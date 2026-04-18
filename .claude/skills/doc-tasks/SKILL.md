@@ -17,13 +17,13 @@ feature 단위 Task 문서 관리 스킬
 
 ## 문서 위치
 
-feature별로 `.claude/docs/<feature>/tasks.md`에 저장합니다.
+feature별로 `${CLAUDE_PROJECT_DIR}/.claude/docs/plans/<feature>/tasks.md`에 저장합니다.
 
 ```
-.claude/docs/
+.claude/docs/plans/
 └── <feature>/
-    ├── plan.md       # 계획 (dev-orchestrator 스킬이 생성)
-    ├── adr.md        # 기술 결정 (dev-orchestrator 스킬이 생성)
+    ├── plan.md       # 계획 (doc-planning / dev-orchestrator 스킬이 생성)
+    ├── adr.md        # 기술 결정 (doc-adr / dev-orchestrator 스킬이 생성)
     └── tasks.md      # 작업 목록 (본 스킬 관리)
 ```
 
