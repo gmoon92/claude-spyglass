@@ -36,6 +36,7 @@ Thumbs.db
 bunfig.toml
 # 패키지 테스트 격리 preload(HOME → 임시 폴더)만 담은 파일은 추적한다 — scripts/test-isolate-home.ts
 !/packages/*/bunfig.toml
+!/bunfig.toml
 
 # Test coverage
 coverage/

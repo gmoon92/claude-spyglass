@@ -9,7 +9,8 @@
  *    → 조각 1개당 행을 두면(2026-12 이전: 조각당 ~250B × 3 구조) 여기서 깨진다.
  *  - 반복되는 system-reminder 는 본문 저장소에 한 번만 — 전체 본문 저장소 증가가 reminder 1벌 수준.
  *
- * 깨지면: 새 컬럼·인덱스·manifest 형식이 요청당 비용을 키웠는지 본다(dbstat 으로 테이블별 확인).
+ * 깨지면: 새 컬럼·인덱스·manifest 형식이 요청당 비용을 키웠는지 본다(macOS 면 dbstat 으로 테이블별 확인).
+ * 측정은 VACUUM 후 page_count 로 한다 — dbstat 은 Linux Bun 내장 SQLite 에 없다.
  */
 
 import { describe, expect, test } from 'bun:test';
@@ -22,21 +23,19 @@ import { splitConversation } from '../artifacts';
 const REQUESTS = 60;
 const REMINDER = '<system-reminder>\n' + '프로젝트 규칙 본문 '.repeat(1100) + '\n</system-reminder>'; // ~20KB
 
-function pageBytes(db: Database, names: string[]): number {
-  const r = db.query(`SELECT COALESCE(SUM(pgsize), 0) AS b FROM dbstat WHERE name IN (${names.map(() => '?').join(',')})`)
-    .get(...names) as { b: number };
-  return r.b;
-}
-
-function objectsOf(db: Database, table: string): string[] {
-  const rows = db.query("SELECT name FROM sqlite_master WHERE tbl_name = ? AND type IN ('table','index')").all(table) as Array<{ name: string }>;
-  return rows.map((r) => r.name);
+/** VACUUM 후 DB 전체 바이트 — dbstat 은 Linux Bun 내장 SQLite 에 없어 page_count 로 잰다. */
+function compactBytes(db: Database): number {
+  db.run('VACUUM');
+  const pc = (db.query('PRAGMA page_count').get() as { page_count: number }).page_count;
+  const ps = (db.query('PRAGMA page_size').get() as { page_size: number }).page_size;
+  return pc * ps;
 }
 
 describe('storage budget — 요청당 관리 오버헤드', () => {
   test('append 대화 60건 + 반복 20KB reminder', () => {
     const db = new Database(':memory:');
     runMigrations(db);
+    const baseline = compactBytes(db); // 빈 스키마
     const messages: Array<{ role: string; content: string }> = [];
     for (let i = 0; i < REQUESTS; i++) {
       messages.push({ role: i % 2 ? 'assistant' : 'user', content: `턴 ${i} 본문 `.repeat(40) + i });
@@ -51,11 +50,12 @@ describe('storage budget — 요청당 관리 오버헤드', () => {
       storeProxyPayloadChunks(db, id, split.chunks, 1_000 + i);
     }
 
-    const artifactTables = objectsOf(db, 'artifacts');
-    const overheadObjects = ['proxy_requests', 'proxy_request_chunks']
-      .flatMap((t) => objectsOf(db, t));
-    const overhead = pageBytes(db, overheadObjects);
-    const content = pageBytes(db, artifactTables);
+    // 전체 − (본문 지운 뒤) = 본문, (본문 지운 뒤) − (빈 스키마) = 관리 오버헤드(행·목록·인덱스).
+    const total = compactBytes(db);
+    db.run('DELETE FROM artifacts');
+    const withoutContent = compactBytes(db);
+    const content = total - withoutContent;
+    const overhead = withoutContent - baseline;
 
     if (process.env.BUDGET_REPORT) console.log(`[budget] overhead/request=${Math.round(overhead / REQUESTS)}B content=${content}B reminder=${Buffer.byteLength(REMINDER)}B`);
     // 요청당 관리 오버헤드 ≤ 2KB
