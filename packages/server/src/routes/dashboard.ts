@@ -34,7 +34,11 @@ const DASHBOARD_CACHE_TTL = 30_000;
 /** 캐시 무효화 debounce 윈도우 (perf pass) — 활성 세션의 hook 폭풍 중 TTL이 무력화되는 회귀 차단. */
 const INVALIDATE_DEBOUNCE_MS = 5_000;
 
-let _dashboardCache: { key: string; data: unknown; ts: number } | null = null;
+/**
+ * 캐시는 DB 연결별로 구분한다 — 키(기간·라이브 버킷)만 보면 다른 DB 로 부른 직전 결과를 돌려준다
+ * (같은 프로세스에서 DB 를 바꿔 가며 부르는 테스트가 순서·시간에 따라 실패하던 원인, 2026-12-07).
+ */
+let _dashboardCache: { db: unknown; key: string; data: unknown; ts: number } | null = null;
 let _invalidateTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
@@ -87,7 +91,7 @@ export const dashboardRouter: RouteHandler = (_req, db: Database, url, path, met
     // 이렇게 하면 INSERT 트리거 외에도 시간 흐름만으로 LIVE 카운트가 줄어들 때 fresh 응답을 받는다.
     const liveBucket = Math.floor(now / LIVE_STALE_THRESHOLD_MS);
     const cacheKey = `${fromTs || 'all'}-${toTs || 'all'}-${liveBucket}`;
-    if (_dashboardCache && _dashboardCache.key === cacheKey && now - _dashboardCache.ts < DASHBOARD_CACHE_TTL) {
+    if (_dashboardCache && _dashboardCache.db === db && _dashboardCache.key === cacheKey && now - _dashboardCache.ts < DASHBOARD_CACHE_TTL) {
       return jsonResponse({ success: true, data: _dashboardCache.data });
     }
 
@@ -119,7 +123,7 @@ export const dashboardRouter: RouteHandler = (_req, db: Database, url, path, met
       types: typeStats,
       active: activeSessions,
     };
-    _dashboardCache = { key: cacheKey, data, ts: now };
+    _dashboardCache = { db, key: cacheKey, data, ts: now };
     return jsonResponse({ success: true, data });
   }
 
