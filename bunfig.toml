@@ -1,0 +1,4 @@
+[test]
+# HOME 을 임시 폴더로 — 테스트가 실제 ~/.spyglass(운영 DB 등)를 건드리지 못하게 (scripts/test-isolate-home.ts)
+# CI 는 저장소 루트에서 `bun test packages/<pkg>` 로 돌리므로 루트에도 필요하다.
+preload = ["./scripts/test-isolate-home.ts"]
