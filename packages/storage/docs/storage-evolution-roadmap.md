@@ -6,6 +6,9 @@
 > 핵심 원칙: **측정 → 결정 → 리팩토링**. CAS·압축·Archive를 "도입"하는 것이 목표가 아니라,
 > "각 기법이 실제로 효과가 있는 데이터에만" 적용하는 것이 목표다.
 
+> **현재 위치 (2026-12-07):** Phase 0~7 구현 완료. Archive 이주는 코드만 있고 기본 꺼짐(`SPYGLASS_ARCHIVE_DAYS` 미설정).
+> 그 뒤 2차 측정·조치는 [`storage-capacity-2-adr.md`](./storage-capacity-2-adr.md), 지켜야 할 규칙은 [`storage-invariants.md`](./storage-invariants.md).
+
 이 문서는 초안 로드맵을 **실제 코드베이스(2026-06 기준)와 대조해 보정한** 버전이다.
 초안의 방향(Git+ELK+Archive, 측정 우선)은 유지하되, 코드와 어긋난 전제를 바로잡았다.
 
@@ -56,7 +59,7 @@ SQLite (Hot Index)              Artifact Store (CAS)        Archive Storage
 
 ---
 
-## Phase 0 — Storage Profiler  ← **지금 여기**
+## Phase 0 — Storage Profiler  (완료 2026-06-30)
 
 **리팩토링·구조 변경·기능 추가 금지. 읽기 전용 분석 도구만.**
 
