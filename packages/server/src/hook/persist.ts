@@ -28,7 +28,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Database } from 'bun:sqlite';
-import { createRequest, getProxyToolUseById, encodeRequestPayload, upsertRequestPayload } from '@spyglass/storage';
+import { createRequest, getProxyToolUseById, encodeRequestPayload, upsertRequestPayload, getRetentionCutoffTs } from '@spyglass/storage';
 import type { Request as DbRequest } from '@spyglass/storage';
 import type { NormalizedHookPayload, SubagentChildToolCall } from './types';
 import type { AssistantTextEntry } from './transcript';
@@ -520,7 +520,11 @@ export function persistAssistantTextResponses(
   // turn 잘못 태깅 회귀를 차단. context.turnId는 fallback으로만 사용 (호출자가 단일 turn임을
   // 명시한 경우 — 일반적으로 인자 생략).
   let inserted = 0;
+  // 보존 기간 밖 메시지는 넣지 않는다 — 오래 이어진(resume) 세션의 transcript 에는 몇 달 전 메시지가
+  // 남아 있어, 매 Stop 마다 다시 넣고 일일 정리가 지우기를 반복했다(2026-12 실측: 9월 메시지 393행 재삽입).
+  const cutoff = getRetentionCutoffTs();
   for (const entry of entries) {
+    if (entry.timestampMs < cutoff) continue;
     const id = `resp-msg-${entry.messageId}`;
     const previewText = entry.text.slice(0, 2000);
     const tokensTotal = entry.tokensInput + entry.tokensOutput;
