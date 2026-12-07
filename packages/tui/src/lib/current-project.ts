@@ -6,6 +6,7 @@
  */
 
 import { basename } from 'node:path';
+import { setting } from '@spyglass/types';
 
 export type CurrentProject = {
   name: string | null;
@@ -13,10 +14,10 @@ export type CurrentProject = {
 };
 
 export function getCurrentProject(): CurrentProject {
-  const showAll = process.env.SPYGLASS_ALL_PROJECTS === '1';
+  const showAll = setting('SPYGLASS_ALL_PROJECTS') === '1';
   if (showAll) return { name: null, showAll: true };
 
-  const explicit = process.env.SPYGLASS_PROJECT?.trim();
+  const explicit = setting('SPYGLASS_PROJECT')?.trim();
   if (explicit) return { name: explicit, showAll: false };
 
   const cwd = process.cwd();

@@ -24,6 +24,7 @@
 
 import { readFile, writeFile, rename, mkdir, unlink, access } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
+import { setting } from '@spyglass/types';
 
 // =============================================================================
 // 경로 / 상수
@@ -47,7 +48,7 @@ export const SERVER_CONFIG_VERSION = 1;
  *   시점에 발동 — config 만 읽고 싶은데 graph 폴더가 미리 생기는 회귀 가능성. 격리 유지.
  */
 function getUserHome(): string {
-  const override = process.env.SPYGLASS_HOME;
+  const override = setting('SPYGLASS_HOME');
   if (override && override.length > 0) return override;
   return process.env.HOME || process.env.USERPROFILE || '/tmp';
 }

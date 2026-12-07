@@ -63,6 +63,7 @@ import {
   restoreProxyHook,
   checkProxyInstalled,
   type ShellSelector,
+  buildProxySnippet,
 } from '../settings/proxy-installer';
 import {
   getCircuitBreaker,
@@ -555,25 +556,8 @@ async function handleGraphDbInstall(req: Request): Promise<Response> {
 function handleProxySnippet(url: URL): Response {
   const shell = (url.searchParams.get('shell') ?? 'zsh').toLowerCase();
   const port = PORT;
-  let snippet = '';
-  if (shell === 'fish') {
-    snippet = `function claude
-  if curl -fsS http://localhost:${port}/health > /dev/null 2>&1
-    ANTHROPIC_BASE_URL=http://localhost:${port} command claude $argv
-  else
-    command claude $argv
-  end
-end`;
-  } else {
-    // bash / zsh / sh 모두 동일.
-    snippet = `claude() {
-  if curl -fsS http://localhost:${port}/health > /dev/null 2>&1; then
-    ANTHROPIC_BASE_URL=http://localhost:${port} command claude "$@"
-  else
-    command claude "$@"
-  fi
-}`;
-  }
+  // 스니펫 문법 SSoT 는 proxy-installer.buildProxySnippet — 여기서 다시 쓰지 않는다(중복 제거).
+  const snippet = buildProxySnippet(shell === 'fish' ? 'fish' : 'zsh', port);
   return jsonResponse({
     success: true,
     data: { shell, port, snippet },

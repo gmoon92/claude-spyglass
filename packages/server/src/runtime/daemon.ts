@@ -36,10 +36,11 @@
  *  - 130: 동일 신호 2회 수신(double-SIGINT 등) force-quit
  */
 
-import { PORT, HOST, SHUTDOWN_TIMEOUT_MS } from './config';
+import { PORT, HOST, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS } from './config';
 import {
   isPortAvailable,
   findProcessesByPort,
+  findServerPids,
   waitForProcessExit,
   waitForPortRelease,
 } from './port';
@@ -50,13 +51,14 @@ import { analyze } from '../cli/analyze';
 import { openCommand } from '../cli/open';
 import { isDiagEnabled } from '../diag-log';
 import { serverLogBucketForToday } from './log-paths';
+import { setting } from '@spyglass/types';
 
 /** double-signal 보호 플래그 — 두 번째 신호는 force-quit로 해석 */
 let shuttingDown = false;
 
 function getPidFile(): string {
   // 운영/임시 인스턴스 분리: 환경변수로 PID 파일 경로 오버라이드 가능
-  return process.env.SPYGLASS_PID_FILE || `${process.env.HOME}/.spyglass/server.pid`;
+  return setting('SPYGLASS_PID_FILE') || `${process.env.HOME}/.spyglass/server.pid`;
 }
 
 /**
@@ -151,7 +153,7 @@ async function commandStart(pidFile: string): Promise<void> {
   //    findProcessesByPort는 -sTCP:LISTEN 필터 → proxy 클라이언트(클로드 코드) 안 잡힘.
   //    PID 파일을 신뢰하지 않는다 — stale + PID 재할당 시 무관한 프로세스를 "Already running"으로
   //    잘못 보고할 수 있기 때문. LISTEN 결과만이 spyglass 식별의 SSoT.
-  const listeningPids = findProcessesByPort(PORT);
+  const listeningPids = findServerPids(PORT, LEGACY_PORTS);
   if (listeningPids.length > 0) {
     console.log(`[Server] Already running (PID: ${listeningPids.join(', ')})`);
     process.exit(0);
@@ -178,7 +180,7 @@ async function commandStart(pidFile: string): Promise<void> {
   let logPath: string | null = null;
   let childStdio: ('ignore' | 'inherit' | number)[] = ['ignore', 'inherit', 'inherit'];
   if (diagOn) {
-    logPath = process.env.SPYGLASS_DAEMON_LOG || serverLogBucketForToday();
+    logPath = setting('SPYGLASS_DAEMON_LOG') || serverLogBucketForToday();
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     const logFd = fs.openSync(logPath, 'a');
     childStdio = ['ignore', logFd, logFd];
@@ -212,7 +214,7 @@ function commandStop(pidFile: string): void {
   // PORT를 LISTEN 중인 spyglass server PID만 SIGTERM.
   // PID 파일을 신뢰하지 않는다 — stale + PID 재할당 시 무관한 프로세스(예: 작업 중인
   // 클로드 코드 CLI)를 죽일 수 있기 때문. LISTEN 결과만이 종료 대상 결정의 SSoT.
-  const listeningPids = findProcessesByPort(PORT);
+  const listeningPids = findServerPids(PORT, LEGACY_PORTS);
 
   if (listeningPids.length === 0) {
     console.log('[Server] Not running');
@@ -245,7 +247,7 @@ async function commandRestart(pidFile: string): Promise<void> {
   //    PID 파일의 savedPid를 무조건 kill 대상에 포함시키던 우회 경로 제거 —
   //    stale + PID 재할당 시 proxy 클라이언트(클로드 코드 CLI 등)를 죽일 수 있기 때문.
   //    LISTEN 결과만이 종료 대상 결정의 단일 SSoT.
-  const listeningPids = findProcessesByPort(PORT);
+  const listeningPids = findServerPids(PORT, LEGACY_PORTS);
 
   if (listeningPids.length === 0) {
     console.log(`[Server] Port ${PORT} is available (no listening server)`);
@@ -289,6 +291,10 @@ async function commandRestart(pidFile: string): Promise<void> {
       process.exit(1);
     }
     console.log(`[Server] Port ${PORT} is now available`);
+    // 옛 포트(SPYGLASS_LEGACY_PORTS)도 예전 서버가 놓을 때까지 기다린다 — 새 서버가 받아야 옛 세션이 이어진다.
+    for (const lp of LEGACY_PORTS) {
+      if (!(await isPortAvailable(lp))) await waitForPortRelease(lp, 5000);
+    }
   }
 
   // 2. 서버 시작
@@ -303,7 +309,7 @@ function commandStatus(pidFile: string): void {
   const fs = require('fs');
 
   // PORT LISTEN 필터로 spyglass server 식별 (PID 파일은 신뢰 X — PID 재할당 시 오탐 위험).
-  const listeningPids = findProcessesByPort(PORT);
+  const listeningPids = findServerPids(PORT, LEGACY_PORTS);
   if (listeningPids.length > 0) {
     console.log(`[Server] Running (PID: ${listeningPids.join(', ')})`);
     console.log(`[Server] Endpoint: http://${HOST}:${PORT}`);

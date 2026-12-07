@@ -1,7 +1,8 @@
 /**
  * @spyglass/types — server/TUI/web 공통 데이터 contract.
  *
- * 런타임 코드 0줄. TS 타입 선언만 모은 패키지 (ADR-006, srp-redesign).
+ * 대부분 TS 타입 선언. 예외로 모든 패키지가 공유해야 하는 작은 런타임 SSoT 두 가지를 둔다:
+ *   cors.ts(허용 origin), settings.ts(설정 파일·기본값 — 흩어진 SPYGLASS_* 읽기의 단일 출처).
  *
  * 사용처:
  *   - packages/server: server/domain/request-normalizer.ts가 이 타입을 import + re-export
@@ -47,3 +48,23 @@ export {
   applyCorsHeaders,
   preflightResponse,
 } from './cors';
+
+// 설정 단일 출처 — ~/.spyglass/config/spyglass.properties + 기본값 레지스트리
+export {
+  DEFAULT_SPYGLASS_PORT,
+  SETTINGS,
+  settingsFilePath,
+  parseProperties,
+  readSettingsFile,
+  resetSettingsCacheForTests,
+  resolveSetting,
+  setting,
+  settingInt,
+  settingFlag,
+  settingsEnv,
+  describeSettings,
+  spyglassBaseUrl,
+  type SettingDef,
+  type SettingKey,
+  type SettingSource,
+} from './settings';

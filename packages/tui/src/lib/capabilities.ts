@@ -1,3 +1,4 @@
+import { settingsEnv } from '@spyglass/types';
 /**
  * capabilities.ts — Terminal capability detection.
  *
@@ -14,7 +15,7 @@ export type Capabilities = {
 };
 
 export function detect(): Capabilities {
-  const env = process.env;
+  const env = settingsEnv(); // 기본값 < 설정 파일 < 환경변수 병합(SPYGLASS_NO_MOTION 등)
   const colorterm = env.COLORTERM ?? '';
   const term = env.TERM ?? '';
   const lang = (env.LANG ?? '') + (env.LC_ALL ?? '');

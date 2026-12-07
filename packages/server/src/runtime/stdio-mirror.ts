@@ -21,6 +21,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isDiagEnabled } from '../diag-log';
 import { serverLogBucketForToday } from './log-paths';
+import { setting } from '@spyglass/types';
 
 let _installed = false;
 
@@ -28,7 +29,8 @@ let _installed = false;
  * 이번 write 의 대상 로그 파일 경로. override 우선, 없으면 오늘자 버킷(자정 롤오버).
  */
 function currentLogPath(): string {
-  if (process.env.SPYGLASS_SERVER_LOG) return process.env.SPYGLASS_SERVER_LOG;
+  const override = setting('SPYGLASS_SERVER_LOG');
+  if (override) return override;
   return serverLogBucketForToday();
 }
 

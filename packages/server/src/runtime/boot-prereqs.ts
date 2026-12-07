@@ -20,6 +20,7 @@
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
+import { settingsEnv } from '@spyglass/types';
 
 /** runtime/ 기준 repo 루트 (dispatch.ts WEB_ROOT 패턴과 동축: runtime → src → server → packages → root). */
 function resolveRepoRoot(): string {
@@ -34,7 +35,7 @@ function resolveRepoRoot(): string {
  */
 export function shouldRunPrereqs(
   repoRoot: string,
-  env: Record<string, string | undefined> = process.env,
+  env: Record<string, string | undefined> = settingsEnv(),
 ): boolean {
   if (env.SPYGLASS_SKIP_BOOT_PREREQS) return false;
   const channel = env.SPYGLASS_UPDATE_CHANNEL;

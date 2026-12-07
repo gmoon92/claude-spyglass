@@ -15,10 +15,31 @@ set -euo pipefail
 # 설정
 # =============================================================================
 
-SPYGLASS_HOST="${SPYGLASS_HOST:-localhost}"
-SPYGLASS_PORT="${SPYGLASS_PORT:-9999}"
-SPYGLASS_COLLECT_ENDPOINT="http://${SPYGLASS_HOST}:${SPYGLASS_PORT}/collect"
-SPYGLASS_EVENTS_ENDPOINT="http://${SPYGLASS_HOST}:${SPYGLASS_PORT}/events"
+# 설정 단일 출처: ~/.spyglass/config/spyglass.properties (KEY=VALUE).
+#   서버(@spyglass/types settings.ts)와 같은 파일·같은 우선순위 — 환경변수 > 파일 > 아래 기본값.
+#   기본값은 settings.ts SETTINGS 와 같아야 한다(spyglass-collect-settings.test.ts 가 대조).
+SPYGLASS_PROPERTIES="${SPYGLASS_HOME:-${HOME}/.spyglass}/config/spyglass.properties"
+if [[ -f "$SPYGLASS_PROPERTIES" ]]; then
+    while IFS= read -r _line || [[ -n "$_line" ]]; do
+        _line="${_line#"${_line%%[![:space:]]*}"}"
+        [[ -z "$_line" || "$_line" == \#* ]] && continue
+        _line="${_line#export }"
+        _key="${_line%%=*}"; _key="${_key%"${_key##*[![:space:]]}"}"
+        [[ "$_key" =~ ^SPYGLASS_[A-Z0-9_]+$ ]] || continue
+        [[ -n "${!_key+x}" ]] && continue   # 환경변수가 우선
+        _val="${_line#*=}"; _val="${_val#"${_val%%[![:space:]]*}"}"; _val="${_val%"${_val##*[![:space:]]}"}"
+        [[ "$_val" == \"*\" || "$_val" == \'*\' ]] && _val="${_val:1:${#_val}-2}"
+        export "$_key=$_val"
+    done < "$SPYGLASS_PROPERTIES"
+    unset _line _key _val
+fi
+
+SPYGLASS_HOST="${SPYGLASS_HOST:-127.0.0.1}"
+SPYGLASS_PORT="${SPYGLASS_PORT:-45277}"
+# 포트 전환 기간에 서버가 함께 받는 옛 포트 — 새 포트에 연결이 거부되면(서버가 아직 옛 코드) 여기로 다시 보낸다.
+SPYGLASS_LEGACY_PORTS="${SPYGLASS_LEGACY_PORTS-9999}"
+SPYGLASS_COLLECT_PATH="/collect"
+SPYGLASS_EVENTS_PATH="/events"
 SPYGLASS_TIMEOUT="${SPYGLASS_TIMEOUT:-1}"
 
 # 로그 설정 — collect 운영 로그·raw 원장 모두 일자별 버킷으로 분리(무한 단일 파일 증가 방지).
@@ -94,24 +115,30 @@ info() {
 
 send_to_spyglass() {
     local json_data="$1"
-    local endpoint="${2:-$SPYGLASS_COLLECT_ENDPOINT}"
+    local path="${2:-$SPYGLASS_COLLECT_PATH}"
 
     # 비동기로 전송 (백그라운드)
     (
-        local response
-        local http_code
+        local port response http_code rc
+        # 기본 포트 → (연결 거부일 때만) 옛 포트 순서. 시간 초과는 다시 보내지 않는다 —
+        # 서버가 이미 받았을 수 있어 중복 기록이 된다.
+        for port in "$SPYGLASS_PORT" ${SPYGLASS_LEGACY_PORTS//,/ }; do
+            rc=0
+            response=$(curl -s -w "\n%{http_code}" \
+                -X POST \
+                -H "Content-Type: application/json" \
+                -d "$json_data" \
+                --max-time "$SPYGLASS_TIMEOUT" \
+                "http://${SPYGLASS_HOST}:${port}${path}" 2>/dev/null) || rc=$?
+            [[ $rc -eq 7 ]] && continue   # 연결 거부 — 다음 포트
+            break
+        done
 
-        response=$(curl -s -w "\n%{http_code}" \
-            -X POST \
-            -H "Content-Type: application/json" \
-            -d "$json_data" \
-            --max-time "$SPYGLASS_TIMEOUT" \
-            "$endpoint" 2>/dev/null || echo -e "\n000")
-
-        http_code=$(echo "$response" | tail -1)
+        http_code=$(echo "${response:-}" | tail -1)
+        [[ $rc -ne 0 ]] && http_code="000"
 
         if [[ "$http_code" != "200" && "$http_code" != "201" && "$http_code" != "000" ]]; then
-            error "Failed to send data: HTTP $http_code (endpoint=$endpoint)"
+            error "Failed to send data: HTTP $http_code (path=$path port=$port)"
         fi
     ) &
 
@@ -122,7 +149,7 @@ send_to_spyglass() {
 send_raw_event() {
     local payload="$1"
     record_raw_payload "$payload"
-    send_to_spyglass "$payload" "$SPYGLASS_EVENTS_ENDPOINT"
+    send_to_spyglass "$payload" "$SPYGLASS_EVENTS_PATH"
 }
 
 # =============================================================================
@@ -197,15 +224,15 @@ except Exception:
     case "$hook_event" in
       "UserPromptSubmit"|"PreToolUse"|"PostToolUse")
         # 정제 로직은 서버(collect.ts)가 담당 — raw payload를 그대로 전달
-        send_to_spyglass "$payload" "$SPYGLASS_COLLECT_ENDPOINT"
+        send_to_spyglass "$payload" "$SPYGLASS_COLLECT_PATH"
         ;;
       "")
         # hook_event_name 없음: 레거시 인수 방식 fallback — /collect로 전달
-        send_to_spyglass "$payload" "$SPYGLASS_COLLECT_ENDPOINT"
+        send_to_spyglass "$payload" "$SPYGLASS_COLLECT_PATH"
         ;;
       *)
         # SessionStart/Stop/SessionEnd 등: /events로 전달 (claude_events 테이블 저장)
-        send_to_spyglass "$payload" "$SPYGLASS_EVENTS_ENDPOINT"
+        send_to_spyglass "$payload" "$SPYGLASS_EVENTS_PATH"
         ;;
     esac
 else

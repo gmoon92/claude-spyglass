@@ -19,12 +19,14 @@
  *         meta-docs(synchronizer).
  */
 
+import { setting } from '@spyglass/types';
+
 /**
  * 스위치 평가 — '1' 또는 'true'(대소문자 무관)면 활성.
  * 모듈 로드 시점 1회 평가하므로 서버를 재기동해야 변경이 반영된다.
  */
 const VERBOSE = (() => {
-  const v = (process.env.SPYGLASS_DIAG_ENABLED || '').trim().toLowerCase();
+  const v = (setting('SPYGLASS_DIAG_ENABLED') || '').trim().toLowerCase();
   return v === '1' || v === 'true';
 })();
 

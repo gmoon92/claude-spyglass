@@ -30,8 +30,10 @@ import { getCurrentProject } from './lib/current-project';
 import { nextTimeRange } from './lib/time-range';
 import type { TimeRange } from './lib/time-range';
 import type { ScreenId, Session } from './types';
+import { setting, spyglassBaseUrl } from '@spyglass/types';
 
-const API_URL = process.env.SPYGLASS_API_URL ?? 'http://127.0.0.1:9999';
+// 서버 주소 — 설정 SSoT(SPYGLASS_API_URL, 없으면 SPYGLASS_HOST·SPYGLASS_PORT 로 조립).
+const API_URL = setting('SPYGLASS_API_URL') ?? spyglassBaseUrl();
 
 export function App(): JSX.Element {
   const [view, setView] = useState<ScreenId>('live');

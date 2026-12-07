@@ -19,6 +19,7 @@ import {
   parseKeyBase64,
   defaultKeyFilePath,
 } from '../crypto';
+import { settingsEnv } from '@spyglass/types';
 
 let cached: Buffer | null | undefined; // undefined=미해석, null=키 없음
 
@@ -35,13 +36,13 @@ function loadKey(env: NodeJS.ProcessEnv): Buffer | null {
 }
 
 /** 활성 키(읽기·쓰기 공용). 키 자료가 있으면 플래그와 무관하게 반환(복호 보장). */
-export function getActiveKey(env: NodeJS.ProcessEnv = process.env): Buffer | null {
+export function getActiveKey(env: NodeJS.ProcessEnv = settingsEnv()): Buffer | null {
   if (cached === undefined) cached = loadKey(env);
   return cached;
 }
 
 /** 신규 쓰기를 암호화할지 — 옵트인 ON + 활성 키 존재 시에만. */
-export function shouldEncrypt(env: NodeJS.ProcessEnv = process.env): boolean {
+export function shouldEncrypt(env: NodeJS.ProcessEnv = settingsEnv()): boolean {
   return isEncryptionEnabled(env) && getActiveKey(env) != null;
 }
 

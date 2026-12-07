@@ -23,6 +23,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { getDiskFreeBytes } from './disk-space';
+import { settingInt } from '@spyglass/types';
 
 /** auto_vacuum pragma 값. */
 const AUTO_VACUUM_NONE = 0;
@@ -44,7 +45,7 @@ export interface VacuumResult {
 }
 
 function fullThresholdBytes(): number {
-  const raw = parseInt(process.env.SPYGLASS_VACUUM_FULL_THRESHOLD_MB ?? '', 10);
+  const raw = settingInt('SPYGLASS_VACUUM_FULL_THRESHOLD_MB') ?? NaN;
   const mb = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_FULL_THRESHOLD_MB;
   return mb * 1024 * 1024;
 }

@@ -101,7 +101,7 @@ class Spyglass < Formula
 
   test do
     # smoke test — help text 출력 + 0 exit.
-    # 9999 점유는 CI 환경에 따라 다르므로 status / serve 는 호출하지 않는다.
+    # 45277(기본 포트) 점유는 CI 환경에 따라 다르므로 status / serve 는 호출하지 않는다.
     assert_match(/spyglass|Usage/i, shell_output("#{bin}/spyglass not-a-real-command 2>&1", 1))
   end
 end

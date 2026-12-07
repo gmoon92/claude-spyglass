@@ -6,37 +6,48 @@
  *   조용히 기본값으로 폴백하지 않도록 별칭으로 함께 읽는다(신철자 우선). non-loopback
  *   바인딩은 경고 대상이다.
  *
- *   pickEnv / isNonLoopbackHost 는 순수 함수라 직접 단위 검증한다.
+ *   우선순위(신철자 env > 설정 파일 > 구철자 env > 기본값)와 isNonLoopbackHost 를 검증한다.
  */
 
 import { describe, it, expect, afterEach } from 'bun:test';
-import { pickEnv, isNonLoopbackHost, LOOPBACK_HOSTS } from '../config';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { resetSettingsCacheForTests, settingsFilePath } from '@spyglass/types';
+import { withLegacyAlias, isNonLoopbackHost, LOOPBACK_HOSTS } from '../config';
 
-describe('pickEnv — 신철자 우선 + 구철자 폴백 (P2.1)', () => {
-  const KEYS = ['__SPY_TEST_A', '__SPY_TEST_B'];
+describe('withLegacyAlias — 신철자 env > 설정 파일 > 구철자 env > 기본값 (P2.1)', () => {
   afterEach(() => {
-    for (const k of KEYS) delete process.env[k];
+    delete process.env.SPYGLASS_HOST;
+    delete process.env.SPGLASS_HOST;
+    rmSync(settingsFilePath(), { force: true });
+    resetSettingsCacheForTests();
+  });
+  const file = (text: string) => {
+    mkdirSync(dirname(settingsFilePath()), { recursive: true });
+    writeFileSync(settingsFilePath(), text);
+    resetSettingsCacheForTests();
+  };
+
+  it('아무것도 없으면 기본값', () => {
+    expect(withLegacyAlias('SPYGLASS_HOST')).toBe('127.0.0.1');
   });
 
-  it('신철자(첫 키)가 설정되면 그 값을 반환', () => {
-    process.env.__SPY_TEST_A = 'new';
-    process.env.__SPY_TEST_B = 'old';
-    expect(pickEnv('__SPY_TEST_A', '__SPY_TEST_B')).toBe('new');
+  it('구철자 env 만 있으면 그것(조용히 기본값으로 떨어지지 않음)', () => {
+    process.env.SPGLASS_HOST = '0.0.0.0';
+    expect(withLegacyAlias('SPYGLASS_HOST')).toBe('0.0.0.0');
   });
 
-  it('신철자 미설정 시 구철자(폴백)로 내려감', () => {
-    process.env.__SPY_TEST_B = 'old';
-    expect(pickEnv('__SPY_TEST_A', '__SPY_TEST_B')).toBe('old');
+  it('설정 파일이 구철자 env 보다 우선', () => {
+    process.env.SPGLASS_HOST = '0.0.0.0';
+    file('SPYGLASS_HOST=10.0.0.1\n');
+    expect(withLegacyAlias('SPYGLASS_HOST')).toBe('10.0.0.1');
   });
 
-  it('빈 문자열은 미설정으로 취급하고 다음 키로 폴백', () => {
-    process.env.__SPY_TEST_A = '';
-    process.env.__SPY_TEST_B = 'old';
-    expect(pickEnv('__SPY_TEST_A', '__SPY_TEST_B')).toBe('old');
-  });
-
-  it('모두 미설정이면 undefined', () => {
-    expect(pickEnv('__SPY_TEST_A', '__SPY_TEST_B')).toBeUndefined();
+  it('신철자 env 가 가장 우선', () => {
+    process.env.SPGLASS_HOST = '0.0.0.0';
+    file('SPYGLASS_HOST=10.0.0.1\n');
+    process.env.SPYGLASS_HOST = '192.168.0.1';
+    expect(withLegacyAlias('SPYGLASS_HOST')).toBe('192.168.0.1');
   });
 });
 

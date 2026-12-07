@@ -15,6 +15,7 @@
 
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
 import fs from 'node:fs';
+import { settingsEnv } from '@spyglass/types';
 
 const ALGO = 'aes-256-gcm';
 const NONCE_LEN = 12;
@@ -25,7 +26,7 @@ const VERSION = 1;
 const ENABLE_VALUES = new Set(['1', 'true', 'yes', 'on']);
 
 /** 암호화 옵트인 여부 (SPYGLASS_ENCRYPTION ∈ {1,true,yes,on}). 기본 OFF. */
-export function isEncryptionEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+export function isEncryptionEnabled(env: NodeJS.ProcessEnv = settingsEnv()): boolean {
   const v = (env.SPYGLASS_ENCRYPTION ?? '').toString().toLowerCase().trim();
   return ENABLE_VALUES.has(v);
 }
@@ -113,7 +114,7 @@ function writeKeyFile(keyPath: string, key: Buffer): void {
  * - 없으면 키파일. 없으면 autoCreate 시 생성(0600). 기동 실패 없음.
  */
 export function resolveEncryptionKey(opts: ResolveKeyOptions = {}): Buffer | null {
-  const env = opts.env ?? process.env;
+  const env = opts.env ?? settingsEnv();
   if (!isEncryptionEnabled(env)) return null;
 
   const envKey = env.SPYGLASS_ENCRYPTION_KEY;

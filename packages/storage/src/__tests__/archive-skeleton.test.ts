@@ -33,10 +33,10 @@ afterEach(() => {
   delete process.env.SPYGLASS_RETENTION_DAYS;
 });
 
-describe('getArchiveDays — 이주 활성 게이트 (기본 OFF)', () => {
-  test('미설정 → null (이주 비활성)', () => {
-    expect(getArchiveDays()).toBeNull();
-    expect(getArchiveCutoffTs()).toBeNull();
+describe('getArchiveDays — 이주 경계 (기본 7일, 보존 30일 — 최근 7일만 DB)', () => {
+  test('미설정 → 기본 7일(설정 SSoT)', () => {
+    expect(getArchiveDays()).toBe(7);
+    expect(getArchiveCutoffTs(1_000_000_000_000)).toBe(1_000_000_000_000 - 7 * 86400_000);
   });
   test('유효값(retention 미만) → 값 + cutoff 계산', () => {
     process.env.SPYGLASS_ARCHIVE_DAYS = '7'; // retention 기본 30

@@ -236,8 +236,9 @@ describe('ServerPanelView (settings-view.js:493 innerHTML#23)', () => {
 
   it('포트 변경 명령 CodeCopyBox(원본 :1483 토글 포트)', () => {
     const html = renderToStaticMarkup(<ServerPanelView server={server} logs={logs} />);
-    // port 9999 → 8888 토글
-    expect(html).toContain('SPYGLASS_PORT=8888 bun run dev');
+    // 포트 변경은 설정 파일 한 줄 — 현재 포트를 보여 준다
+    expect(html).toContain('SPYGLASS_PORT=9999');
+    expect(html).toContain('spyglass.properties');
     expect(html).toContain('settings-code-copy');
   });
 

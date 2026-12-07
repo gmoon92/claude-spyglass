@@ -21,7 +21,7 @@
  *   electron .   →   app.whenReady()
  *                      → buildAppMenu()
  *                      → ensureServer()  (attach or spawn)
- *                      → createMainWindow()  → loadURL(http://127.0.0.1:9999)
+ *                      → createMainWindow()  → loadURL(http://127.0.0.1:45277)
  *   app.on('window-all-closed')  → macOS 외에서만 quit
  *   app.on('activate')           → 창 0개면 재생성
  *   app.on('before-quit')        → shutdownServer (spawned 모드만)
@@ -36,7 +36,8 @@ import { checkForUpdates } from './auto-updater.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const DEFAULT_PORT = 9999;
+// 서버 기본 포트 SSoT 는 packages/types/src/settings.ts(DEFAULT_SPYGLASS_PORT, GLASS 키패드). JS 번들이라 값만 맞춘다.
+const DEFAULT_PORT = 45277;
 const DEFAULT_HOST = '127.0.0.1';
 
 let mainWindow = null;

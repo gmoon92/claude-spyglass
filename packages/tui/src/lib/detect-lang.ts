@@ -1,4 +1,5 @@
 import { type Lang, DEFAULT_LANG, isLang, resolveLang } from '@spyglass/types';
+import { settingsEnv } from '@spyglass/types';
 
 /**
  * Detect the display language from CLI flags, environment variables, or system locale.
@@ -11,7 +12,7 @@ import { type Lang, DEFAULT_LANG, isLang, resolveLang } from '@spyglass/types';
  */
 export function detectLang(
   argv: string[] = process.argv.slice(2),
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = settingsEnv(),
 ): Lang {
   // 1. CLI flag
   for (let i = 0; i < argv.length; i++) {

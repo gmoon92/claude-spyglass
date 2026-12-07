@@ -9,31 +9,41 @@
  */
 
 import { getDefaultDbPath } from '@spyglass/storage';
+import { DEFAULT_SPYGLASS_PORT, resolveSetting, setting, settingInt, type SettingKey } from '@spyglass/types';
 
-/** 기본 포트 */
-export const DEFAULT_PORT = 9999;
+/** 기본 포트 — 단일 출처는 @spyglass/types settings(45277, GLASS 키패드). */
+export const DEFAULT_PORT = DEFAULT_SPYGLASS_PORT;
 
 /**
- * 환경변수를 우선순위대로 읽어 첫 non-empty 값을 반환 (consistency-hardening P2.1).
+ * 설정값 + 구철자 별칭(consistency-hardening P2.1).
  *
- * 배경: 구버전은 `SPGLASS_*` (오타 — Y 누락) 를 썼다. 정상 철자 `SPYGLASS_*` 로 옮기되,
- * 기존에 `SPGLASS_*` 를 설정해 둔 환경이 조용히 기본값으로 폴백하지 않도록 별칭으로
- * 함께 읽는다. 신철자(SPYGLASS_*)가 우선.
+ * 값은 settings(환경변수 > ~/.spyglass/config/spyglass.properties > 기본값)에서 읽는다.
+ * 구버전은 `SPGLASS_*`(오타 — Y 누락)를 썼으므로, 신철자가 환경변수·설정 파일 어디에도 없을 때만
+ * 구철자 환경변수를 하위 호환으로 본다. 우선순위: 신철자 env > 설정 파일 > 구철자 env > 기본값.
  */
-export function pickEnv(...keys: string[]): string | undefined {
-  for (const k of keys) {
-    const v = process.env[k];
-    if (v != null && v.length > 0) return v;
-  }
-  return undefined;
+export function withLegacyAlias(key: SettingKey): string | undefined {
+  const r = resolveSetting(key);
+  // 환경변수·설정 파일에 신철자가 있으면 그것. 없을 때만 구철자 환경변수, 그다음 기본값.
+  if (r.source === 'env' || r.source === 'file') return r.value;
+  const legacy = process.env[key.replace('SPYGLASS_', 'SPGLASS_')];
+  return legacy && legacy.length > 0 ? legacy : r.value;
 }
 
-/** 환경변수에서 설정 — 신철자 SPYGLASS_* 우선, 구철자 SPGLASS_* 폴백(하위 호환). */
-const parsedPort = parseInt(pickEnv('SPYGLASS_PORT', 'SPGLASS_PORT') || `${DEFAULT_PORT}`, 10);
+const parsedPort = parseInt(withLegacyAlias('SPYGLASS_PORT') ?? `${DEFAULT_PORT}`, 10);
 // 잘못된 PORT 값(비숫자 → NaN)은 기본 포트로 폴백 — Bun.serve 기동 에러 방지.
 export const PORT = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_PORT;
-export const HOST = pickEnv('SPYGLASS_HOST', 'SPGLASS_HOST') || '127.0.0.1';
-export const DB_PATH = pickEnv('SPYGLASS_DB_PATH', 'SPGLASS_DB_PATH') || getDefaultDbPath();
+export const HOST = withLegacyAlias('SPYGLASS_HOST') || '127.0.0.1';
+export const DB_PATH = withLegacyAlias('SPYGLASS_DB_PATH') || getDefaultDbPath();
+
+/**
+ * 전환 기간에 함께 받는 옛 포트(기본 9999). 실행 중인 Claude 세션은 시작할 때 받은
+ * ANTHROPIC_BASE_URL(옛 포트)을 계속 쓰므로, 포트를 바꿔도 그 세션들이 끊기지 않게 한다.
+ * PORT 와 같거나 잘못된 값은 뺀다.
+ */
+export const LEGACY_PORTS: number[] = (setting('SPYGLASS_LEGACY_PORTS') ?? '')
+  .split(',')
+  .map((v) => parseInt(v.trim(), 10))
+  .filter((n, i, a) => Number.isFinite(n) && n > 0 && n !== PORT && a.indexOf(n) === i);
 
 /** loopback(루프백) 주소 집합 — 이 외의 바인딩은 외부 노출 경고 대상. */
 export const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
@@ -49,6 +59,4 @@ export function isNonLoopbackHost(host: string): boolean {
  *  - lifecycle: awaitInFlight() 최대 대기
  *  - 기본 10초 — proxy 응답 평균 + dev UX 절충. 환경변수로 override.
  */
-export const SHUTDOWN_TIMEOUT_MS = Number(
-  process.env.SPYGLASS_SHUTDOWN_TIMEOUT_MS ?? 10_000,
-);
+export const SHUTDOWN_TIMEOUT_MS = settingInt('SPYGLASS_SHUTDOWN_TIMEOUT_MS', 10_000)!;

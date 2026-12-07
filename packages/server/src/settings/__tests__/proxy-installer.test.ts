@@ -168,7 +168,7 @@ describe('buildProxySnippet / buildMarkerBlock', () => {
     const bash = buildProxySnippet('bash', 9999);
     expect(zsh).toBe(bash);
     expect(zsh).toContain('claude() {');
-    expect(zsh).toContain('http://localhost:9999/health');
+    expect(zsh).toContain('_p="${_p:-9999}"'); // 설정 파일·환경변수가 없을 때만 쓰는 폴백
   });
 
   it('fish 는 function ... end 문법', () => {
@@ -189,6 +189,39 @@ describe('buildProxySnippet / buildMarkerBlock', () => {
 // =============================================================================
 // installProxyHook — 전체 흐름
 // =============================================================================
+
+describe('buildProxySnippet — 실제 셸 실행', () => {
+  /** /health 에 200 을 주는 서버 + ANTHROPIC_BASE_URL 을 출력하는 가짜 claude 로 스니펫을 돌린다. */
+  async function runSnippet(env: Record<string, string>, properties?: string): Promise<string> {
+    const home = mkdtempSync(join(tmpdir(), 'spyglass-snippet-'));
+    const bin = join(home, 'bin');
+    require('node:fs').mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "BASE=${ANTHROPIC_BASE_URL:-none}"\n', { mode: 0o755 });
+    if (properties !== undefined) {
+      require('node:fs').mkdirSync(join(home, '.spyglass', 'config'), { recursive: true });
+      writeFileSync(join(home, '.spyglass', 'config', 'spyglass.properties'), properties);
+    }
+    const proc = Bun.spawn(['bash', '-c', `${buildProxySnippet('bash', 1)}\nclaude`], {
+      stdout: 'pipe', stderr: 'pipe',
+      env: { PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`, HOME: home, ...env },
+    });
+    const out = (await new Response(proc.stdout).text()).trim();
+    await proc.exited;
+    await rm(home, { recursive: true, force: true });
+    return out;
+  }
+
+  it('설정 파일의 SPYGLASS_PORT 로 연결하고, 환경변수가 우선하며, 서버가 없으면 직접 연결', async () => {
+    const server = Bun.serve({ port: 0, fetch: () => new Response('ok') });
+    try {
+      expect(await runSnippet({}, `SPYGLASS_PORT="${server.port}"\n`)).toBe(`BASE=http://localhost:${server.port}`);
+      expect(await runSnippet({ SPYGLASS_PORT: String(server.port) }, 'SPYGLASS_PORT=1\n')).toBe(`BASE=http://localhost:${server.port}`);
+      expect(await runSnippet({}, 'SPYGLASS_PORT=1\n')).toBe('BASE=none');
+    } finally {
+      server.stop(true);
+    }
+  });
+});
 
 describe('installProxyHook', () => {
   it('빈 .zshrc 신규 작성 + 백업 null (원본 없음)', async () => {
@@ -229,8 +262,8 @@ describe('installProxyHook', () => {
     expect(r2.action).toBe('replaced');
     const txt = readFileSync(rc, 'utf-8');
     // 새 포트 적용 + 옛 포트 사라짐.
-    expect(txt).toContain(':8888');
-    expect(txt).not.toContain(':9999');
+    expect(txt).toContain('_p:-8888');
+    expect(txt).not.toContain('_p:-9999');
     // 마커 1쌍만.
     const opens = txt.match(new RegExp(MARKER_OPEN, 'g')) ?? [];
     expect(opens.length).toBe(1);
