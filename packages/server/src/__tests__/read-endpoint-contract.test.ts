@@ -15,9 +15,11 @@ import {
   SpyglassDatabase,
   createSession,
   createRequest,
+  getRequestStats,
   upsertMetaDocument,
 } from '@spyglass/storage';
 import { apiRouter } from '../api';
+import { invalidateDashboardCacheNow } from '../routes/dashboard';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const TEST_DB_PATH = `/tmp/spyglass-contract-${SUFFIX}.db`;
@@ -239,17 +241,42 @@ describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
   });
 
   it('/api/dashboard — 활성 행만 통계에 카운트 (pre_tool Bash 제외)', async () => {
-    const path = `/api/dashboard?fromTs=${ssotNow - 86400_000}&toTs=${ssotNow + 86400_000}`;
+    const path = `/api/dashboard?from=${ssotNow - 86400_000}&to=${ssotNow + 86400_000}`;
     const res = await apiRouter(new Request(`http://x${path}`), ssotDb.instance);
     const body = await res.json() as {
       success: boolean;
       data: { summary: { totalRequests: number } };
     };
-    // 시드는 총 3행 (bash-pre / agent-pre / bash-tool). 필터링 적용 시:
-    //   - bash-pre: 제외 (pre_tool + 비 Agent)
-    //   - agent-pre: 포함 (Agent 예외)
+    // 대시보드 합계는 stats_hourly(확정된 행만 — 028/031 트리거) 기준이다. 시드 3행 중:
+    //   - bash-pre : 제외 (pre_tool)
+    //   - agent-pre: 아직 제외 — Agent 는 PostToolUse 로 'tool' 이 되는 순간 집계된다
     //   - bash-tool: 포함
-    // → totalRequests >= 2 (다른 시드 데이터 없음).
-    expect(body.data.summary.totalRequests).toBe(2);
+    // (이전 기대값 2 는 파라미터 이름 오타(fromTs)로 기간 조건이 무시되고, 같은 파일 앞 테스트가 다른 DB 로
+    //  남긴 캐시 값을 받아 우연히 통과하던 것 — 캐시를 DB 별로 나눈 뒤 드러났다.)
+    expect(body.data.summary.totalRequests).toBe(1);
+
+    // Agent 가 완료되면(pre_tool → tool) 합계에 들어간다. 실제 완료 처리(persist.mergePostToolIntoPreTool)처럼
+    // event_type 과 소요시간을 함께 갱신해야 stats 트리거(UPDATE OF tokens/duration)가 동작한다.
+    ssotDb.instance.run("UPDATE requests SET event_type = 'tool', duration_ms = 5 WHERE id = 'ssot-agent-pre'");
+    invalidateDashboardCacheNow();
+    const after = await (await apiRouter(new Request(`http://x${path}`), ssotDb.instance)).json() as { data: { summary: { totalRequests: number } } };
+    expect(after.data.summary.totalRequests).toBe(2);
+  });
+
+  it('/api/dashboard 캐시는 DB 별로 구분된다 — 다른 DB 로 부른 직전 결과를 돌려주지 않는다', async () => {
+    const otherPath = `/tmp/spyglass-ssot-other-${SSOT_SUFFIX}.db`;
+    const other = new SpyglassDatabase({ dbPath: otherPath, autoInit: true });
+    try {
+      const path = `/api/dashboard?from=${ssotNow - 86400_000}&to=${ssotNow + 86400_000}`;
+      const a = await (await apiRouter(new Request(`http://x${path}`), other.instance)).json() as { data: { summary: { totalRequests: number } } };
+      const b = await (await apiRouter(new Request(`http://x${path}`), ssotDb.instance)).json() as { data: { summary: { totalRequests: number } } };
+      // 각 DB 를 직접 집계한 값과 같아야 한다(캐시가 다른 DB 결과를 돌려주면 어긋난다).
+      expect(a.data.summary.totalRequests).toBe(getRequestStats(other.instance).total_requests);
+      expect(b.data.summary.totalRequests).toBe(getRequestStats(ssotDb.instance).total_requests);
+      expect(a.data.summary.totalRequests).not.toBe(b.data.summary.totalRequests);
+    } finally {
+      other.close();
+      try { require('fs').unlinkSync(otherPath); } catch {}
+    }
   });
 });
