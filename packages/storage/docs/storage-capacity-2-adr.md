@@ -50,5 +50,6 @@ CAS 본문이 아니라 **CAS 를 관리하는 비용**과 **게이트 밖 컬�
 
 ## 남은 것
 
-- Archive 이주는 여전히 꺼져 있다(`SPYGLASS_ARCHIVE_DAYS` 미설정). 켤 조건과 proxy CAS 행 이주(ADR A7)는 GitHub 이슈로 추적.
+- Archive 이주는 여전히 꺼져 있다(`SPYGLASS_ARCHIVE_DAYS` 미설정). 켤 조건과 proxy CAS 행 이주(ADR A7)를 정해야 한다 —
+  꺼진 기능이 문서에만 남아 잊히지 않도록 별도 추적(이슈 등)이 필요하다.
 - 일일 정리에서 `checkContentColumnLimits` 결과를 경고로 남기는 것은 후속.

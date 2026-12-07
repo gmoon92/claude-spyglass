@@ -101,3 +101,26 @@ bun run packages/storage/src/scripts/profile-storage.ts \
 2. 로드맵을 청크-CAS + 단일 게이트(ArtifactStore) 중심으로 확정 → Phase 2 설계.
 3. 단일 게이트 불변식: `normalize → SHA-256(평문) → exists? → zstd → encrypt → store`
    (해시는 반드시 평문에 — 압축/암호화 후 해시 시 dedup 깨짐).
+
+## 7. 2차 측정과 조치 (2026-12-07, 운영 DB)
+
+> 결정·경위: [`storage-capacity-2-adr.md`](./storage-capacity-2-adr.md). 규칙을 지키는 테스트: [`storage-invariants.md`](./storage-invariants.md).
+
+Phase 0~7 이후 1차 측정이 보지 않은 두 곳이 커졌다. 1차는 "payload 컬럼 3개의 중복률"만 쟀고, **전체 테이블·인덱스 크기**와
+**CAS 를 관리하는 비용**은 재지 않았다.
+
+| 대상 | 조치 전 | 조치 후 | 조치 |
+|---|---|---|---|
+| DB 파일 | 627MB → (사고 시점) 704MB | **153MB** | 아래 전부 + VACUUM 전환 |
+| `proxy_requests` | 173MB (그중 `system_reminder` 160MB) | 21MB | reminder → CAS (Migration 075) |
+| `system_reminder` 서로 다른 값 | 4,610행 중 170개(96.3% 중복) | artifacts 170개로 저장 | 같은 주입문은 한 번만 |
+| 조각 목록 `proxy_request_chunks` + 인덱스 2개 | 344MB (141만 행) | **7.5MB** (`payload_manifest`, 요청당 평균 1.5KB) | 요청당 1행 (Migration 074) |
+| `artifacts` (본문) | 66MB | 70MB | reminder 170개 추가분 |
+| `auto_vacuum` | 0 (NONE) | **2 (INCREMENTAL)** | 같은 연결에서 PRAGMA → VACUUM |
+| freelist | 0 → 이관 후 545MB | 0 | 기동 후 1회 VACUUM |
+| `kuzu_outbox` | 41.5k 행(2.8만 행이 보존 기간 밖) | 다음 일일 정리부터 감소 | 반영 끝난 보존 기간 밖 행 정리 |
+| 요청당 관리 오버헤드(예산 테스트) | 36.9KB | **1.1KB** | 예산 2KB 를 테스트로 강제 |
+
+무손상 검증: 이관 전 복사본(4,902건)과 이관 후 운영 DB 를 행별로 비교 — payload 재조립·system_reminder 원문의 SHA-256 **전수 일치**.
+
+교훈: 측정은 "고른 컬럼"이 아니라 `dbstat` 으로 **전부** 본다. 구현 뒤에는 같은 방법으로 다시 잰다(예산 테스트가 그 역할).
