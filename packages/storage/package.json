@@ -14,7 +14,9 @@
     "src",
     "migrations"
   ],
-  "dependencies": {},
+  "dependencies": {
+    "@spyglass/types": "workspace:*"
+  },
   "scripts": {
     "test": "bun test src/__tests__"
   },

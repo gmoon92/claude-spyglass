@@ -37,7 +37,7 @@ LABEL org.opencontainers.image.source="https://github.com/gmoon92/claude-spyglas
 # 환경 변수
 # HOME을 /data로 설정하면 ~/.spyglass = /data/.spyglass로 매핑된다
 ENV HOME=/data
-ENV SPYGLASS_PORT=9999
+ENV SPYGLASS_PORT=45277
 
 WORKDIR /app
 
@@ -53,11 +53,11 @@ RUN mkdir -p /data/.spyglass/logs /data/.spyglass/timing \
 
 VOLUME ["/data/.spyglass"]
 
-EXPOSE 9999
+EXPOSE 45277 9999
 
 # /health 엔드포인트로 헬스체크
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD bun -e "fetch('http://localhost:${SPYGLASS_PORT:-9999}/health').then(r=>r.ok?process.exit(0):process.exit(1)).catch(()=>process.exit(1))"
+  CMD bun -e "fetch('http://localhost:${SPYGLASS_PORT:-45277}/health').then(r=>r.ok?process.exit(0):process.exit(1)).catch(()=>process.exit(1))"
 
 # 컨테이너는 서버를 PID 1로 실행 (Docker가 시그널 관리)
 CMD ["bun", "run", "packages/server/src/index.ts", "start"]

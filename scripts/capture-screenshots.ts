@@ -1,7 +1,7 @@
 import { chromium, type Page } from 'playwright';
 
 const OUT_DIR = 'docs/images';
-const BASE_URL = 'http://127.0.0.1:9999';
+const BASE_URL = process.env.SPYGLASS_API_URL ?? 'http://127.0.0.1:45277';
 
 async function maskSensitive(page: Page) {
   await page.evaluate(() => {

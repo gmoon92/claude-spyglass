@@ -1,3 +1,4 @@
+import { setting } from './settings';
 /**
  * cors.ts — CORS origin 허용 판단 + 응답 헤더 생성 SSoT.
  *
@@ -40,7 +41,7 @@ const LOCALHOST_HOSTS = new Set<string>(['localhost', '127.0.0.1', '[::1]', '::1
  * 매 호출마다 env 를 읽어 테스트에서 env 주입이 즉시 반영되도록 한다.
  */
 function configuredAllowlist(): Set<string> {
-  const raw = process.env.SPYGLASS_CORS_ORIGINS;
+  const raw = setting('SPYGLASS_CORS_ORIGINS');
   if (!raw) return new Set();
   const out = new Set<string>();
   for (const part of raw.split(',')) {

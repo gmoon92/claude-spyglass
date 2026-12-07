@@ -1,3 +1,4 @@
+import { setting, settingInt } from '@spyglass/types';
 /**
  * retention.ts — 데이터 보존 기간 단일 SSoT.
  *
@@ -31,7 +32,7 @@ export const DEFAULT_RETENTION_DAYS = 30;
  *   - 비숫자: parseInt 가 NaN → 폴백.
  */
 export function getRetentionDays(): number {
-  const raw = parseInt(process.env.SPYGLASS_RETENTION_DAYS ?? '', 10);
+  const raw = settingInt('SPYGLASS_RETENTION_DAYS') ?? NaN;
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_RETENTION_DAYS;
 }
 
@@ -50,17 +51,19 @@ export function getRetentionCutoffTs(now: number = Date.now()): number {
 // =============================================================================
 
 /**
- * Warm Archive 경계 일수. **미설정이 기본 = 이주 비활성**(null).
+ * Warm Archive 경계 일수. **기본 7일**(설정 SSoT `SPYGLASS_ARCHIVE_DAYS`, 2026-12-07 결정).
  *
- * retention(삭제)과 달리 archive 이주는 파괴적(Hot DELETE 동반)이고 경계값 N은 로드맵상
- * 프로덕션 실측으로 정해야 하므로, `SPYGLASS_ARCHIVE_DAYS`가 명시될 때만 활성화한다.
+ * 보존 30일 + Archive 7일 = 최근 7일만 DB(Hot), 7~30일은 날짜별 압축 Archive 파일(Warm).
+ * 처음엔 "프로덕션 실측 후 켠다"로 꺼 뒀지만 켤 조건을 추적하는 장치가 없어 한 번도 켜지지 않았다 —
+ * 옵션 게이트 대신 기본 동작으로 두고, 안전은 이주 회귀 테스트(archive-*-merge.test.ts)가 지킨다.
  * 유효 조건: 정수 && `0 < N < retentionDays`(retention 이내여야 Warm 구간이 성립).
- * 그 외(미설정/음수/0/retention 이상/non-numeric)는 null → 이주 안 함(읽기 병합은 항상 동작).
+ * 0·음수·non-numeric·retention 이상이면 null → 이주 안 함(읽기 병합은 항상 동작).
  *
  * @returns 경계 일수 또는 null(비활성)
  */
 export function getArchiveDays(): number | null {
-  const raw = parseInt(process.env.SPYGLASS_ARCHIVE_DAYS ?? '', 10);
+  // 기본 7일(설정 SSoT) — 0 이하·비정수·보존 일수 이상이면 끔.
+  const raw = parseInt(setting('SPYGLASS_ARCHIVE_DAYS') ?? '', 10);
   if (!Number.isFinite(raw) || raw <= 0) return null;
   return raw < getRetentionDays() ? raw : null;
 }
@@ -91,7 +94,7 @@ export const DEFAULT_RAW_LOG_RETENTION_DAYS = 7;
  * hook-raw·server·collect 버킷 전체를 제어한다. 잘못된 값(0/음수/non-numeric)은 default 폴백.
  */
 export function getRawLogRetentionDays(): number {
-  const raw = parseInt(process.env.SPYGLASS_RAW_LOG_RETENTION_DAYS ?? '', 10);
+  const raw = settingInt('SPYGLASS_RAW_LOG_RETENTION_DAYS') ?? NaN;
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_RAW_LOG_RETENTION_DAYS;
 }
 
@@ -112,6 +115,6 @@ export const DEFAULT_SUMMARY_RETENTION_DAYS = 365;
 
 /** 요약 테이블 보존 일수. 잘못된 값(0/음수/non-numeric)은 default 폴백. */
 export function getSummaryRetentionDays(): number {
-  const raw = parseInt(process.env.SPYGLASS_SUMMARY_RETENTION_DAYS ?? '', 10);
+  const raw = settingInt('SPYGLASS_SUMMARY_RETENTION_DAYS') ?? NaN;
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SUMMARY_RETENTION_DAYS;
 }

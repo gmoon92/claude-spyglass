@@ -14,6 +14,7 @@
 
 import type { RequestMeta, StreamState } from '../types';
 import { diagJson } from '../../diag-log';
+import { setting } from '@spyglass/types';
 
 /** 요청 진입 시 원문 본문 + 헤더 + 파싱 메타를 jsonl 한 줄로 기록 */
 export function diagInbound(
@@ -92,7 +93,7 @@ export function diagOutboundStream(
     responsePreview: state.responsePreview,
     responseHeaders: respHdrObj,
     rawSseLength: rawSseBuffer.length,
-    ...(process.env.SPYGLASS_DIAG_RAW_SSE === '1'
+    ...(setting('SPYGLASS_DIAG_RAW_SSE') === '1'
       ? { rawSse: rawSseBuffer.slice(0, 200_000) }
       : {}),
   });

@@ -13,6 +13,7 @@ import ko from '../locales/ko.json';
 import en from '../locales/en.json';
 import ja from '../locales/ja.json';
 import zh from '../locales/zh.json';
+import { settingsEnv } from '@spyglass/types';
 
 const resources = {
   ko: { translation: ko },
@@ -41,7 +42,7 @@ let initialized = false;
  */
 export function detectLang(
   argv: string[] = process.argv.slice(2),
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv = settingsEnv(),
 ): Lang {
   // 1. CLI flag
   for (let i = 0; i < argv.length; i++) {

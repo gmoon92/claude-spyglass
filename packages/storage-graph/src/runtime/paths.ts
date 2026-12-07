@@ -23,6 +23,7 @@
 
 import { existsSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
+import { setting } from '@spyglass/types';
 
 // =============================================================================
 // 상수 — 경로 SSoT
@@ -60,7 +61,7 @@ const README_BODY = [
  * tmpdir 으로 override 가능하도록 한다. 없으면 OS 표준 home.
  */
 function getUserHome(): string {
-  const override = process.env.SPYGLASS_HOME;
+  const override = setting('SPYGLASS_HOME');
   if (override && override.length > 0) return override;
   // macOS/Linux: HOME, Windows: USERPROFILE — connection.ts와 동일한 fallback 순서 유지.
   return process.env.HOME || process.env.USERPROFILE || '/tmp';

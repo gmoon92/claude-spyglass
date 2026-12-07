@@ -36,7 +36,7 @@ import {
 } from '@spyglass/storage-graph';
 import { clearDiagLogs, getDiagLogDir, logDiagStatus } from '../diag-log';
 import { ensureBootPrerequisites } from './boot-prereqs';
-import { PORT, HOST, DB_PATH, SHUTDOWN_TIMEOUT_MS, isNonLoopbackHost } from './config';
+import { PORT, HOST, DB_PATH, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS, isNonLoopbackHost } from './config';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
@@ -54,6 +54,8 @@ import {
 
 /** 서버 인스턴스 */
 let server: ReturnType<typeof Bun.serve> | null = null;
+/** 전환 기간 옛 포트(SPYGLASS_LEGACY_PORTS) 수신 서버 — 같은 핸들러. */
+let legacyServers: Array<ReturnType<typeof Bun.serve>> = [];
 let db: SpyglassDatabase | null = null;
 
 /**
@@ -186,6 +188,19 @@ export function startServer(options: {
 
   console.log(`[Server] Running on http://${host}:${port}`);
 
+  // 옛 포트도 함께 받는다 — 포트를 바꾸기 전에 띄운 Claude 세션은 ANTHROPIC_BASE_URL 로 옛 포트를 계속 쓴다.
+  //   포트를 명시해 띄운 경우(테스트·임시 인스턴스)는 옛 포트를 잡지 않는다. 다른 프로그램이 쓰고 있으면 경고만.
+  if (options.port === undefined) {
+    for (const lp of LEGACY_PORTS) {
+      try {
+        legacyServers.push(Bun.serve({ port: lp, hostname: host, fetch: (req: Request) => handleRequest(req, db!), idleTimeout: 0 }));
+        console.log(`[Server] Also listening on legacy port ${lp} (SPYGLASS_LEGACY_PORTS) — clear it once old sessions are gone`);
+      } catch (err) {
+        console.warn(`[Server] legacy port ${lp} unavailable — old sessions on it will not reach spyglass:`, (err as Error).message);
+      }
+    }
+  }
+
   // 진단 로그가 켜져 있으면 평문 payload 적재 경고를 부팅 배너에 출력.
   logDiagStatus();
 
@@ -242,8 +257,9 @@ export async function stopServer(): Promise<void> {
 
   // 4. Bun.serve graceful stop (in-flight HTTP 자연 종료 대기)
   if (server) {
-    await server.stop();
+    await Promise.all([server.stop(), ...legacyServers.map((s) => s.stop())]);
     server = null;
+    legacyServers = [];
     console.log('[Server] Stopped');
   }
 

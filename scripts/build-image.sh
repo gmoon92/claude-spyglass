@@ -125,7 +125,7 @@ echo
 echo "Recipient usage:"
 echo "  docker load < ${OUTPUT_BASENAME}"
 echo "  docker run -d --name spyglass \\"
-echo "    -p 9999:9999 \\"
+echo "    -p 45277:45277 \\"
 echo "    -v \"\${HOME}/.spyglass:/data/.spyglass\" \\"
 echo "    ${TAG_VERSIONED}"
 echo

@@ -42,6 +42,31 @@ export function findProcessesByPort(port: number): number[] {
   }
 }
 
+/** 명령줄이 spyglass 서버인지 — 옛 포트(9999 등)는 흔한 번호라 다른 프로그램일 수 있다. */
+export function isSpyglassServerProcess(pid: number): boolean {
+  try {
+    const { execSync } = require('child_process');
+    const cmd = execSync(`ps -o command= -p ${pid}`, { encoding: 'utf-8' }).trim();
+    return /packages\/server\/src\/(index|cli)\.ts|\bspyglass\b/.test(cmd);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 종료·재시작 대상 서버 PID — 기본 포트를 듣는 프로세스 + 옛 포트를 듣는 spyglass 서버.
+ *
+ * 포트를 바꾼 직후(9999 → 45277) 예전 서버는 옛 포트만 듣고 있다. 기본 포트만 보면 그 서버를 못 찾아
+ * 재시작 때 두 서버가 함께 뜨고, 새 서버는 옛 포트를 받지 못한다.
+ */
+export function findServerPids(port: number, legacyPorts: number[]): number[] {
+  const pids = new Set(findProcessesByPort(port));
+  for (const lp of legacyPorts) {
+    for (const pid of findProcessesByPort(lp)) if (isSpyglassServerProcess(pid)) pids.add(pid);
+  }
+  return [...pids];
+}
+
 /**
  * 프로세스가 완전히 종료될 때까지 대기.
  *

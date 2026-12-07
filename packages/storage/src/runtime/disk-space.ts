@@ -18,6 +18,7 @@
  */
 
 import { statfsSync } from 'node:fs';
+import { settingInt } from '@spyglass/types';
 
 /** critical 기본 임계 — 이 미만이면 raw/diag 기록 중단. */
 export const DEFAULT_DISK_MIN_FREE_MB = 200;
@@ -27,19 +28,19 @@ export const DEFAULT_DISK_WARN_FREE_MB = 1024;
 
 const MB = 1024 * 1024;
 
-function envMb(name: string, def: number): number {
-  const raw = parseInt(process.env[name] ?? '', 10);
-  return Number.isFinite(raw) && raw > 0 ? raw : def;
+/** 양의 정수 MB 만 받고, 아니면 기본값. */
+function positiveMb(raw: number | undefined, def: number): number {
+  return raw !== undefined && Number.isFinite(raw) && raw > 0 ? raw : def;
 }
 
 /** critical 임계 바이트. */
 export function getDiskMinFreeBytes(): number {
-  return envMb('SPYGLASS_DISK_MIN_FREE_MB', DEFAULT_DISK_MIN_FREE_MB) * MB;
+  return positiveMb(settingInt('SPYGLASS_DISK_MIN_FREE_MB'), DEFAULT_DISK_MIN_FREE_MB) * MB;
 }
 
 /** warn 임계 바이트. */
 export function getDiskWarnFreeBytes(): number {
-  return envMb('SPYGLASS_DISK_WARN_FREE_MB', DEFAULT_DISK_WARN_FREE_MB) * MB;
+  return positiveMb(settingInt('SPYGLASS_DISK_WARN_FREE_MB'), DEFAULT_DISK_WARN_FREE_MB) * MB;
 }
 
 /**

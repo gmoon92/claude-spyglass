@@ -41,6 +41,8 @@ const ALLOWED: Record<string, string[]> = {
     // 1회성 데이터 이관(Migration 075)과 그 직후 디스크 회수 — 한 번만 일어나고 사용자가 알아야 한다.
     'system_reminder moved to CAS',
     'post-migration VACUUM',
+    // 포트 전환 기간 안내 — 옛 포트를 함께 받는 중임을 알린다(기동 시 1회).
+    'Also listening on legacy port',
   ],
   'runtime/boot-prereqs.ts': ['web/dist missing'],
   'routes/version.ts': ['Self-restart scheduled'],

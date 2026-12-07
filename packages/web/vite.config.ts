@@ -3,6 +3,7 @@ import { cpSync, existsSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { spyglassBaseUrl } from '../types/src/settings';
 
 // P4-10: 운영 진입 전환 — build input = index.html(#react-root) + 데몬 정적 자산 외부화 plugin.
 // - 기존 Vanilla CSS 자산(assets/css/*.css)은 데몬(/assets/*)이 직접 서빙한다. Vite 번들 그래프에
@@ -11,8 +12,9 @@ import react from '@vitejs/plugin-react';
 //   build(dist) 양쪽에서 동일한 CSS24 가 로드된다.
 //   (과거 classic i18n.js(window.I18n) 외부 주입은 react-i18next 단일화로 제거됐다 — i18n SSoT = lib/i18n.ts.)
 // - locales 는 build 후 dist/locales 로 복사(F2, P1-02 §3) — WEB_ROOT→dist 시 /locales/* 정합.
-// - 데몬(9999) 정적 서빙 계약(WEB_ROOT→dist, mimeMap .map, SPA fallback)은 dispatch.ts 에서 처리.
-const DAEMON_TARGET = 'http://127.0.0.1:9999';
+// - 데몬 정적 서빙 계약(WEB_ROOT→dist, mimeMap .map, SPA fallback)은 dispatch.ts 에서 처리.
+// - 데몬 주소는 설정 SSoT(@spyglass/types settings — 환경변수 > ~/.spyglass/config/spyglass.properties > 45277).
+const DAEMON_TARGET = spyglassBaseUrl();
 
 // dispatch.ts 의 정적/REST/SSE 라우팅 prefix 와 1:1 정합.
 // 근거: dispatch.ts:56(/v1)·61(/collect)·69(/events)·77(/api)·82(/health)·152(/locales).

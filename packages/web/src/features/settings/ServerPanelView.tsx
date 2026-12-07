@@ -4,8 +4,8 @@
  * 원본: settings-view.js renderServerSection(:1460-1523). 읽기 전용 — 서버 정보 + 포트 변경 명령
  *   복사 + 로그 목록. 아키텍처 §4.3: Server 는 diag 와 같은 소스라 P2-06 귀속.
  *
- * 무전역: i18n 은 t 콜백. 포트 변경 명령은 CodeCopyBox(onCopy 통지). 포트 토글 규칙(:1483)
- *   9999↔8888 보존.
+ * 무전역: i18n 은 t 콜백. 포트 변경은 설정 파일(~/.spyglass/config/spyglass.properties) 한 줄 —
+ *   CodeCopyBox 로 복사(onCopy 통지).
  *
  * @module features/settings/ServerPanelView
  */
@@ -23,8 +23,8 @@ export interface ServerPanelViewProps {
 
 export function ServerPanelView({ server: s, logs, onCopy }: ServerPanelViewProps) {
   const { t } = useTranslation();
-  // 포트 토글(원본 :1483): 9999면 8888, 아니면 9999.
-  const portCmd = `SPYGLASS_PORT=${s.port === 9999 ? 8888 : 9999} bun run dev`;
+  // 포트는 설정 파일 한 줄로 바꾼다(서버 재시작 후 반영). 현재 값을 그대로 보여 준다.
+  const portCmd = `# ~/.spyglass/config/spyglass.properties\nSPYGLASS_PORT=${s.port}`;
   const files = logs.files || [];
 
   return (

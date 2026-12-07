@@ -3,7 +3,7 @@
  *
  * @description
  *   Electron 메인 프로세스가 BrowserWindow 로딩 전에 호출하여
- *   `http://127.0.0.1:9999/health` 가 준비되어 있는 상태를 보장한다.
+ *   `http://127.0.0.1:45277/health` 가 준비되어 있는 상태를 보장한다.
  *
  * 책임:
  *   1) 기존 spyglass 서버 데몬 감지 (health probe).
@@ -41,7 +41,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let managedChild = null;
 let managedMode = 'none'; // 'none' | 'attached' | 'spawned'
 
-const DEFAULT_PORT = 9999;
+// 서버 기본 포트 SSoT 는 packages/types/src/settings.ts(DEFAULT_SPYGLASS_PORT, GLASS 키패드). JS 번들이라 값만 맞춘다.
+const DEFAULT_PORT = 45277;
 const DEFAULT_HOST = '127.0.0.1';
 const READY_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 200;

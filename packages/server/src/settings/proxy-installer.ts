@@ -135,12 +135,23 @@ async function fileExists(p: string): Promise<boolean> {
  *
  *   조건부 로직: spyglass 가 LISTEN 중일 때만 ANTHROPIC_BASE_URL 주입 — 서버 다운 시 자동
  *   원 Anthropic API 로 폴백. 사용자가 spyglass 끄면 claude 가 영향 받지 않음.
+ *
+ *   포트는 숫자로 박지 않고 실행할 때 읽는다 — 환경변수 SPYGLASS_PORT > 설정 파일
+ *   (~/.spyglass/config/spyglass.properties) > `fallbackPort`(스니펫을 만든 서버의 포트).
+ *   포트를 바꿔도 셸 프로필을 다시 고칠 필요가 없다.
  */
-export function buildProxySnippet(shell: ShellKind, port: number): string {
+export function buildProxySnippet(shell: ShellKind, fallbackPort: number): string {
   if (shell === 'fish') {
     return `function claude
-  if curl -fsS http://localhost:${port}/health > /dev/null 2>&1
-    ANTHROPIC_BASE_URL=http://localhost:${port} command claude $argv
+  set -l p $SPYGLASS_PORT
+  if test -z "$p"
+    set -l home $SPYGLASS_HOME
+    test -z "$home"; and set home $HOME/.spyglass
+    set p (sed -n 's/^[[:space:]]*SPYGLASS_PORT[[:space:]]*=[[:space:]]*//p' $home/config/spyglass.properties 2>/dev/null | tail -1 | tr -d "\\"'")
+  end
+  test -z "$p"; and set p ${fallbackPort}
+  if curl -fsS http://localhost:$p/health > /dev/null 2>&1
+    ANTHROPIC_BASE_URL=http://localhost:$p command claude $argv
   else
     command claude $argv
   end
@@ -148,8 +159,10 @@ end`;
   }
   // bash / zsh.
   return `claude() {
-  if curl -fsS http://localhost:${port}/health > /dev/null 2>&1; then
-    ANTHROPIC_BASE_URL=http://localhost:${port} command claude "$@"
+  local _p="\${SPYGLASS_PORT:-$(sed -n 's/^[[:space:]]*SPYGLASS_PORT[[:space:]]*=[[:space:]]*//p' "\${SPYGLASS_HOME:-$HOME/.spyglass}/config/spyglass.properties" 2>/dev/null | tail -1 | tr -d "\\"'")}"
+  _p="\${_p:-${fallbackPort}}"
+  if curl -fsS "http://localhost:\${_p}/health" > /dev/null 2>&1; then
+    ANTHROPIC_BASE_URL="http://localhost:\${_p}" command claude "$@"
   else
     command claude "$@"
   fi

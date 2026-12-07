@@ -14,6 +14,7 @@ import { sseRouter } from '../sse';
 import { handleProxy } from '../proxy';
 import type { SpyglassDatabase } from '@spyglass/storage';
 import { corsHeaders, preflightResponse } from '@spyglass/types';
+import { setting } from '@spyglass/types';
 
 /**
  * web 정적 파일 루트 — packaged(Electron desktop) 환경에서는 `SPYGLASS_WEB_ROOT`
@@ -24,9 +25,7 @@ import { corsHeaders, preflightResponse } from '@spyglass/types';
  * 경로(`/$bunfs/root/...`)를 반환해 실제 파일에 도달 불가. Electron 메인이 동봉
  * 위치(`process.resourcesPath/app/web`)를 env 로 주입한다.
  */
-const WEB_ROOT: string = process.env.SPYGLASS_WEB_ROOT
-  ? process.env.SPYGLASS_WEB_ROOT
-  : fileURLToPath(new URL('../../../web/dist/', import.meta.url));
+const WEB_ROOT: string = setting('SPYGLASS_WEB_ROOT') || fileURLToPath(new URL('../../../web/dist/', import.meta.url));
 
 /** web 디렉토리 안 파일을 Bun.file 로 반환. subPath 는 '/' 로 시작하는 URL path. */
 function webFile(subPath: string) {
