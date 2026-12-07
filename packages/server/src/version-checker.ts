@@ -21,6 +21,40 @@ export interface VersionCache {
 
 let cache: VersionCache | null = null;
 let checkTimer: ReturnType<typeof setInterval> | null = null;
+/** 진행 중인 조회 장애의 사유. null = 정상. 장애가 이어지는 동안 경고를 반복하지 않기 위한 상태. */
+let failingReason: string | null = null;
+
+/**
+ * 조회 실패 보고 — 장애가 *시작될 때만* 경고 한 줄, 이어지는 동안은 verbose 로만.
+ * 오프라인·슬립·사내망 차단처럼 몇 시간 이어지는 경우 1시간마다 스택 트레이스가 쌓이던 콘솔 잡음 방지.
+ */
+function reportFetchFailure(reason: string): void {
+  if (failingReason === null) {
+    console.warn(`[VersionChecker] latest tag check failed (${reason}) — retrying hourly, repeats hidden until it recovers`);
+  } else {
+    logVerbose(`[VersionChecker] latest tag check still failing (${reason})`);
+  }
+  failingReason = reason;
+}
+
+function reportFetchRecovered(): void {
+  if (failingReason !== null) logVerbose('[VersionChecker] latest tag check recovered');
+  failingReason = null;
+}
+
+/** 오류 객체를 한 줄 사유로 — 스택은 남기지 않는다. */
+function shortReason(err: unknown): string {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  if (e && typeof e.code === 'string' && e.code) return e.code;
+  if (e && typeof e.message === 'string') return e.message.split('\n', 1)[0].slice(0, 120);
+  return String(err).slice(0, 120);
+}
+
+/** 테스트 전용 — 모듈 상태 초기화. */
+export function resetVersionCheckerForTests(): void {
+  cache = null;
+  failingReason = null;
+}
 
 /**
  * package.json 경로를 서버 실행 위치에 관계없이 찾는다.
@@ -45,7 +79,7 @@ function readCurrentVersion(): string {
 
 /**
  * GitHub API(비인증)로 최신 태그를 조회한다.
- * 실패하면 null을 반환하고 조용히 넘어간다(silent fail).
+ * 실패하면 null 을 반환한다. 경고는 장애가 시작될 때 한 줄만(reportFetchFailure).
  */
 async function fetchLatestTag(): Promise<string | null> {
   try {
@@ -56,9 +90,10 @@ async function fetchLatestTag(): Promise<string | null> {
       },
     });
     if (!res.ok) {
-      console.warn(`[VersionChecker] GitHub API failed: ${res.status}`);
+      reportFetchFailure(`HTTP ${res.status}`);
       return null;
     }
+    reportFetchRecovered();
     const tags = await res.json() as Array<{ name: string }>;
     if (!Array.isArray(tags) || tags.length === 0) return null;
     const semverNames = tags
@@ -71,7 +106,7 @@ async function fetchLatestTag(): Promise<string | null> {
       null
     );
   } catch (err) {
-    console.warn('[VersionChecker] Failed to fetch latest tag:', err);
+    reportFetchFailure(shortReason(err));
     return null;
   }
 }
@@ -137,7 +172,8 @@ function buildCache(currentVersion: string, latestTag: string | null): VersionCa
  */
 export async function check(): Promise<void> {
   const currentVersion = readCurrentVersion();
-  const latestTag = await fetchLatestTag();
+  // 조회가 실패하면 마지막으로 알던 최신 태그를 유지한다 — 오프라인 동안 업데이트 배지가 사라지지 않게.
+  const latestTag = (await fetchLatestTag()) ?? cache?.latestTag ?? null;
   cache = buildCache(currentVersion, latestTag);
   logVerbose(
     `[VersionChecker] current=${cache.currentVersion} latest=${cache.latestTag} updateAvailable=${cache.updateAvailable}`
