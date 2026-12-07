@@ -466,6 +466,12 @@ export {
 } from './runtime/disk-space';
 export type { DiskStatus, DiskSpaceReport } from './runtime/disk-space';
 
+// 그래프 반영이 끝난 outbox 정리 (일일 정리)
+export { pruneFlushedOutbox } from './queries/outbox-prune';
+
+// VACUUM 전략 SSoT — 일일 정리와 1회성 이관 직후 회수에서 쓴다.
+export { runVacuumMaintenance, type VacuumResult, type VacuumAction } from './runtime/vacuum';
+
 // 정보성 콘솔 출력 게이트 (server·storage-graph·meta-docs 가 동일 스위치를 보는 SSoT)
 export { isVerboseLogging, logVerbose } from './runtime/log';
 
@@ -518,11 +524,29 @@ export {
   reconstructProxyPayloadText,
   storeProxyPayloadChunks,
   backfillProxyPayloadToCas,
-  MANIFEST_CHUNKS_V1,
+  MANIFEST_CHUNKS,
+  parseManifest,
   type ReconstructedPayload,
   type BackfillCasOptions,
   type BackfillCasResult,
 } from './queries/proxy-payload';
+
+// system_reminder 원문 CAS 저장·복원·1회 이관 (Migration 075)
+export {
+  storeSystemReminder,
+  loadSystemReminderTexts,
+  resolveSystemReminders,
+  migrateSystemRemindersToCas,
+} from './queries/system-reminder';
+
+// 용량 불변식 — TEXT/BLOB 컬럼 정책 레지스트리와 실측 위반 검사
+export {
+  CONTENT_COLUMNS,
+  listContentColumns,
+  checkContentColumnLimits,
+  type ContentPolicy,
+  type ContentColumnViolation,
+} from './content-columns';
 
 export {
   backfillTextPayloads,

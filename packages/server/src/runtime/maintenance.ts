@@ -28,6 +28,7 @@ import {
   FileArchiveStore,
   getArchiveDir,
   logVerbose,
+  pruneFlushedOutbox,
 } from '@spyglass/storage';
 import { deleteOldGraphData, getSyncCursor } from '@spyglass/storage-graph';
 import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
@@ -154,6 +155,14 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
   await deleteOldGraphData(cutoff).catch((err) => {
     console.warn('[Maintenance] graph retention skipped:', err);
   });
+
+  // 그래프 반영이 끝난 outbox 중 보존 기간 밖 행 정리(dead 는 남김). 실패는 흡수.
+  try {
+    const pruned = pruneFlushedOutbox(database.instance, getSyncCursor().current, cutoff);
+    if (pruned > 0) logVerbose(`[Maintenance] pruned ${pruned} flushed outbox row(s)`);
+  } catch (err) {
+    console.warn('[Maintenance] outbox prune skipped:', err);
+  }
 
   let prunedLogBuckets = 0;
   try {

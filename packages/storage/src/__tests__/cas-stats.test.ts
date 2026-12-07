@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createProxyRequest } from '../queries/proxy';
-import { storeProxyPayloadChunks, MANIFEST_CHUNKS_V1 } from '../queries/proxy-payload';
+import { storeProxyPayloadChunks, MANIFEST_CHUNKS } from '../queries/proxy-payload';
 import { splitConversation } from '../artifacts';
 import { getCasStats } from '../queries/cas-stats';
 
@@ -34,7 +34,7 @@ afterEach(() => db.close());
 function seedCas(id: string, body: string): void {
   const chunks = splitConversation(body)!.chunks;
   db.transaction(() => {
-    createProxyRequest(db, { id, timestamp: Date.now(), method: 'POST', path: '/v1/messages', payload_manifest_algo: MANIFEST_CHUNKS_V1 });
+    createProxyRequest(db, { id, timestamp: Date.now(), method: 'POST', path: '/v1/messages', payload_manifest_algo: MANIFEST_CHUNKS });
     storeProxyPayloadChunks(db, id, chunks, Date.now());
   })();
 }

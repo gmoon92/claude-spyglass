@@ -2,7 +2,7 @@
  * cas-stats — CAS(Content-Addressed Storage) 실현 절감 집계 (가시화)
  *
  * @description
- *   artifacts(고유 청크) + proxy_request_chunks(manifest 참조)로부터 "이미 실현된 CAS 절감"을
+ *   artifacts(고유 청크·ref_count)로부터 "이미 실현된 CAS 절감"을
  *   산출한다. system_prompts realized dedup(profiler/collectors/dedup.ts:collectRealizedDedup)과
  *   대칭 구조 — logical = 참조별 평문 크기 합(dedup 안 했다면 저장했을 양), unique = 고유 청크
  *   평문 합, saved = logical - unique.
@@ -19,9 +19,9 @@ import type { Database } from 'bun:sqlite';
 export interface CasStats {
   /** 고유 청크 수 (artifacts 행 수). */
   artifactCount: number;
-  /** 총 청크 참조 수 (proxy_request_chunks 행 수). */
+  /** 총 참조 수 (manifest 조각 + system_reminder_ref — artifacts.ref_count 합). */
   chunkRefCount: number;
-  /** CAS로 저장된 proxy_requests 수 (payload_manifest_algo='chunks/v1'). */
+  /** CAS로 저장된 proxy_requests 수 (payload_manifest_algo='chunks/v2'). */
   casRowCount: number;
   /** dedup 안 했다면 저장했을 평문 총량 (참조별 raw_size 합). */
   logicalBytes: number;
@@ -42,14 +42,15 @@ const SQL_ARTIFACTS = `
          COALESCE(SUM(length(stored_bytes)), 0) AS stored
   FROM artifacts
 `;
-// 참조 집계 — manifest 각 행이 가리키는 청크의 평문 크기 합 = logical.
+// 참조 집계 — ref_count 는 그 artifact 를 가리키는 참조 수(manifest 조각 + system_reminder_ref)라,
+// raw_size × ref_count 의 합이 "중복 제거 전" 평문 크기다. manifest 를 펼쳐 세지 않아도 된다(O(artifacts)).
 const SQL_REFS = `
-  SELECT COUNT(*) AS refs,
-         COALESCE(SUM(a.raw_size), 0) AS logical
-  FROM proxy_request_chunks c
-  JOIN artifacts a ON a.hash = c.chunk_hash
+  SELECT COALESCE(SUM(ref_count), 0) AS refs,
+         COALESCE(SUM(raw_size * ref_count), 0) AS logical
+  FROM artifacts
+  WHERE ref_count > 0
 `;
-const SQL_CAS_ROWS = `SELECT COUNT(*) AS n FROM proxy_requests WHERE payload_manifest_algo = 'chunks/v1'`;
+const SQL_CAS_ROWS = `SELECT COUNT(*) AS n FROM proxy_requests WHERE payload_manifest_algo = 'chunks/v2'`;
 
 /**
  * CAS 실현 절감을 집계한다. 읽기 전용(집계만) — DB 무변경.

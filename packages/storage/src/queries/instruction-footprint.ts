@@ -21,6 +21,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange } from './event';
+import { resolveSystemReminders } from './system-reminder';
 
 /** 표본으로 읽는 세션 수 기본/최대. 요청당 reminder 가 10~60KB 라 상한으로 응답 시간을 묶는다. */
 export const FOOTPRINT_DEFAULT_SESSIONS = 200;
@@ -162,24 +163,30 @@ export function getInstructionFootprint(db: Database, f: FootprintFilter): Footp
   //   GROUP BY + JOIN 패턴(request/turn.ts 의 ROW_NUMBER 대비 측정 이득과 같은 이유)으로 reminder 본문은
   //   선택된 행에서만 읽는다.
   const latestRows = db.query(`
-    SELECT p.session_id AS session_id, p.timestamp AS timestamp, p.system_reminder AS system_reminder
+    SELECT p.session_id AS session_id, p.timestamp AS timestamp, p.system_reminder AS system_reminder,
+           p.system_reminder_ref AS system_reminder_ref
     FROM proxy_requests p
     JOIN (
       SELECT session_id, MAX(timestamp) AS ts
       FROM proxy_requests
-      WHERE system_reminder IS NOT NULL AND session_id IS NOT NULL
+      WHERE (system_reminder IS NOT NULL OR system_reminder_ref IS NOT NULL) AND session_id IS NOT NULL
         AND timestamp >= ? AND timestamp <= ?
       GROUP BY session_id
       ORDER BY ts DESC
       LIMIT ?
     ) m ON p.session_id = m.session_id AND p.timestamp = m.ts
-    WHERE p.system_reminder IS NOT NULL
-  `).all(fromTs, toTs, sessionLimit) as Array<{ session_id: string; timestamp: number; system_reminder: string }>;
+    WHERE (p.system_reminder IS NOT NULL OR p.system_reminder_ref IS NOT NULL)
+  `).all(fromTs, toTs, sessionLimit) as Array<{
+    session_id: string; timestamp: number; system_reminder: string | null; system_reminder_ref: number | null;
+  }>;
+  // Migration 075: 원문은 CAS 참조로 채운다(종류가 적어 캐시 적중이 대부분).
+  resolveSystemReminders(db, latestRows);
 
   const seenSessions = new Set<string>();
   const reminderSizes: number[] = [];
   for (const row of latestRows) {
     if (seenSessions.has(row.session_id)) continue; // 같은 timestamp 의 중복 행 방지
+    if (row.system_reminder == null) continue; // 참조가 GC 로 사라진 경우
     seenSessions.add(row.session_id);
     reminderSizes.push(Buffer.byteLength(row.system_reminder, 'utf8'));
 
@@ -226,9 +233,9 @@ export function getInstructionFootprint(db: Database, f: FootprintFilter): Footp
     ? (db.query(`
       SELECT date(timestamp / 1000, 'unixepoch', 'localtime') AS day,
              COUNT(*) AS requests,
-             AVG(length(CAST(system_reminder AS BLOB))) AS avg
+             AVG(COALESCE(system_reminder_bytes, length(CAST(system_reminder AS BLOB)))) AS avg
       FROM proxy_requests
-      WHERE system_reminder IS NOT NULL AND timestamp >= ? AND timestamp <= ?
+      WHERE (system_reminder IS NOT NULL OR system_reminder_ref IS NOT NULL) AND timestamp >= ? AND timestamp <= ?
       GROUP BY day
       ORDER BY day
     `).all(fromTs, toTs) as Array<{ day: string; requests: number; avg: number }>)

@@ -5,6 +5,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { resolveSystemReminders, storeSystemReminder } from './system-reminder';
 import { encodeText, decodeText } from '../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../runtime/encryption';
 
@@ -65,9 +66,15 @@ export interface ProxyRequest {
   // R3(ⓝ1, Migration 057): request/response/system preview at-rest 암호화 마커(3컬럼 공유).
   // NULL=평문, 'aes256gcm'=암호문(base64-in-TEXT). 읽기 시 decodeText로 분기 복호.
   preview_algo?: string | null;
-  // v66(CAS Phase 3): payload 저장 방식 신호. 'chunks/v1'=proxy_request_chunks로 재조립(CAS),
+  // CAS payload 저장 방식 신호. 'chunks/v2'=payload_manifest(artifact id 목록)로 재조립(Migration 074),
   // NULL=레거시(payload BLOB 직접 decodeBlob). reconstructProxyPayloadText가 이 값으로 분기.
   payload_manifest_algo?: string | null;
+  /** 'chunks/v2' manifest — 조각 순서대로의 artifacts.id 를 쉼표로 이은 값. */
+  payload_manifest?: string | null;
+  /** Migration 075: system_reminder 원문의 artifacts.id. system_reminder 는 읽을 때 이 참조로 채운다. */
+  system_reminder_ref?: number | null;
+  /** system_reminder 평문 바이트 수(본문을 읽지 않는 크기 집계용). */
+  system_reminder_bytes?: number | null;
 }
 
 export interface CreateProxyRequestParams {
@@ -141,7 +148,7 @@ const SQL_CREATE = `
     tool_names, metadata_user_id, client_meta_json,
     payload, payload_raw_size, payload_algo,
     system_hash, system_byte_size, preview_algo,
-    payload_manifest_algo
+    payload_manifest_algo, system_reminder_ref, system_reminder_bytes
   ) VALUES (
     ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?,
@@ -156,7 +163,7 @@ const SQL_CREATE = `
     ?, ?, ?,
     ?, ?, ?,
     ?, ?, ?,
-    ?
+    ?, ?, ?
   )
 `;
 
@@ -240,6 +247,8 @@ export function createProxyRequest(db: Database, p: CreateProxyRequestParams): v
   const sysPrevValue = encPrev(p.system_preview);
   // 셋 다 동일 key로 인코딩되므로 algo는 일치(평문이면 NULL, 암호화면 'aes256gcm'). key 유무로 결정.
   const previewAlgo = key ? 'aes256gcm' : null;
+  // Migration 075: system_reminder 원문은 컬럼에 쓰지 않고 CAS(artifacts)로 — 같은 주입문은 한 번만 저장.
+  const reminder = p.system_reminder ? storeSystemReminder(db, p.system_reminder, p.timestamp) : null;
 
   db.run(SQL_CREATE, [
     p.id, p.timestamp, p.method, p.path,
@@ -260,7 +269,7 @@ export function createProxyRequest(db: Database, p: CreateProxyRequestParams): v
     p.thinking_type ?? null,
     p.temperature ?? null,
     sysPrevValue,
-    p.system_reminder ?? null,
+    null, // system_reminder — retired(content-columns.ts). 원문은 system_reminder_ref 로.
     p.tool_names ?? null,
     p.metadata_user_id ?? null,
     p.client_meta_json ?? null,
@@ -271,6 +280,8 @@ export function createProxyRequest(db: Database, p: CreateProxyRequestParams): v
     p.system_byte_size ?? null,
     previewAlgo,
     p.payload_manifest_algo ?? null,
+    reminder?.ref ?? null,
+    reminder?.bytes ?? null,
   ]);
 }
 
@@ -288,6 +299,7 @@ export function getProxyRequestById(db: Database, id: string): ProxyRequest | nu
   // R3(ⓝ1): preview_algo 분기로 3 preview 컬럼 서버측 복호(평문/암호문 혼재 대응).
   // 현 /messages 라우트는 previews를 직렬화하지 않지만, ProxyRequest 표면을 평문으로 통일해
   // 향후 소비처의 silent corruption을 차단한다(decodeText SSoT).
+  if (row) resolveSystemReminders(db, [row]);
   return decodeProxyPreviews(row);
 }
 

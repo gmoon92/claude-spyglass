@@ -17,8 +17,8 @@ import { getSummaryRetentionDays } from '../../runtime/retention';
  * 삭제 순서 (자식 → 부모):
  *  1. requests       — timestamp 기준 직접 삭제 (FK CASCADE에 의존하지 않음으로써
  *                      세션이 오늘 이후 활동 중이더라도 과거 requests를 정리)
- *  1b. proxy CAS(v66)— 삭제 대상 proxy_requests가 참조하던 artifact ref_count 차감 + manifest 삭제.
- *                      proxy_requests DELETE보다 선행(timestamp 서브쿼리 id 집합이 유효해야 함).
+ *  1b. proxy CAS     — 삭제 대상 proxy_requests 의 manifest·system_reminder_ref 참조 수만큼 artifact
+ *                      ref_count 차감. proxy_requests DELETE보다 선행(삭제 대상 행을 읽어야 함).
  *  2. proxy_requests — timestamp 기준 (sessions FK 없음)
  *  2b. artifacts     — 참조가 0이 된 고아 청크만 삭제 (system_prompts GC와 대칭).
  *  3. claude_events  — timestamp 기준 (sessions FK 없음)
@@ -47,25 +47,30 @@ export function deleteOldData(db: Database, beforeTimestamp: number): number {
   // 1. requests: timestamp 기준 직접 삭제
   run('DELETE FROM requests WHERE timestamp < ?', beforeTimestamp);
 
-  // 1b. proxy CAS(v66): 삭제 대상 proxy_requests가 참조하던 artifact의 ref_count를, 그 요청들의
-  //     manifest 참조 개수만큼 정확히 차감한다. 공유 청크(살아있는 다른 요청도 참조)는 이 차감으로도
-  //     ref_count>0을 유지해 보존된다. 반드시 proxy_requests DELETE보다 선행(id 서브쿼리 유효성).
+  // 1b. proxy CAS: 삭제 대상 proxy_requests 가 참조하던 artifact 의 ref_count 를 참조 개수만큼 정확히 차감한다.
+  //     참조는 두 곳 — payload_manifest(조각 id 목록, Migration 074)와 system_reminder_ref(Migration 075).
+  //     공유 조각(살아있는 다른 요청도 참조)은 이 차감으로도 ref_count>0 을 유지해 보존된다.
+  //     반드시 proxy_requests DELETE 보다 선행(삭제 대상 행을 읽어야 한다).
   run(
     `UPDATE artifacts
-       SET ref_count = ref_count - (
-         SELECT COUNT(*) FROM proxy_request_chunks
-          WHERE proxy_request_chunks.chunk_hash = artifacts.hash
-            AND proxy_request_chunks.request_id IN (SELECT id FROM proxy_requests WHERE timestamp < ?)
-       )
-     WHERE hash IN (
-       SELECT DISTINCT chunk_hash FROM proxy_request_chunks
-        WHERE request_id IN (SELECT id FROM proxy_requests WHERE timestamp < ?)
-     )`,
+        SET ref_count = ref_count - g.n
+       FROM (
+         SELECT id, SUM(n) AS n FROM (
+           SELECT CAST(j.value AS INTEGER) AS id, COUNT(*) AS n
+             FROM proxy_requests p, json_each('[' || p.payload_manifest || ']') j
+            WHERE p.timestamp < ? AND p.payload_manifest IS NOT NULL
+            GROUP BY 1
+           UNION ALL
+           SELECT system_reminder_ref AS id, COUNT(*) AS n
+             FROM proxy_requests
+            WHERE timestamp < ? AND system_reminder_ref IS NOT NULL
+            GROUP BY 1
+         ) GROUP BY id
+       ) g
+      WHERE artifacts.id = g.id`,
     beforeTimestamp,
     beforeTimestamp
   );
-  // manifest 삭제 — ref_count 차감(위)이 proxy_request_chunks를 읽으므로 반드시 그 다음.
-  run('DELETE FROM proxy_request_chunks WHERE request_id IN (SELECT id FROM proxy_requests WHERE timestamp < ?)', beforeTimestamp);
 
   // 2. proxy_requests: timestamp 기준
   run('DELETE FROM proxy_requests WHERE timestamp < ?', beforeTimestamp);

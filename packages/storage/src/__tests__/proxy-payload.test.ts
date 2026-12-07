@@ -4,7 +4,7 @@
  * @description
  *   proxy payload 재조립의 단일 진실 소스. 이 테스트는 최우선 회귀 가드다:
  *   - 레거시 행(payload_manifest_algo=NULL): 기존 decodeBlob 결과와 동일해야 한다.
- *   - CAS 행('chunks/v1'): 청크를 재조립해 원본과 JSON semantic 동일해야 한다.
+ *   - CAS 행('chunks/v2'): 청크를 재조립해 원본과 JSON semantic 동일해야 한다.
  *   - 혼재 DB: 두 종류가 각자 신호 컬럼으로 자동 라우팅.
  *   - artifact 누락: throw가 아니라 graceful error(200 empty 유지).
  *
@@ -56,10 +56,7 @@ function seedLegacy(id: string): void {
 function seedCas(id: string): void {
   const split = splitConversation(BODY)!;
   const store = new SqliteArtifactStore(db, Date.now(), { key: null });
-  split.chunks.forEach((text, seq) => {
-    const ref = store.store(enc.encode(text));
-    db.run('INSERT INTO proxy_request_chunks (request_id, seq, chunk_hash) VALUES (?, ?, ?)', [id, seq, ref.hash]);
-  });
+  const ids = split.chunks.map((text) => store.store(enc.encode(text)).id);
   createProxyRequest(db, {
     id,
     timestamp: Date.now(),
@@ -69,8 +66,8 @@ function seedCas(id: string): void {
     payload_raw_size: enc.encode(BODY).byteLength,
     payload_algo: null,
   });
-  // payload_manifest_algo는 Task5에서 CreateProxyRequestParams에 추가된다. 여기선 직접 UPDATE로 세팅.
-  db.run("UPDATE proxy_requests SET payload_manifest_algo = 'chunks/v1' WHERE id = ?", [id]);
+  // manifest(조각 순서대로의 artifact id 목록)를 손으로 기록 — write path 재현.
+  db.run("UPDATE proxy_requests SET payload_manifest = ?, payload_manifest_algo = 'chunks/v2' WHERE id = ?", [ids.join(','), id]);
 }
 
 function fetchRow(id: string): Parameters<typeof reconstructProxyPayloadText>[1] {
@@ -87,7 +84,7 @@ describe('reconstructProxyPayloadText — 레거시 행', () => {
 });
 
 describe('reconstructProxyPayloadText — CAS 행', () => {
-  test("chunks/v1 행: 재조립 결과가 원본과 JSON semantic 동일", () => {
+  test("chunks/v2 행: 재조립 결과가 원본과 JSON semantic 동일", () => {
     seedCas('cas');
     const r = reconstructProxyPayloadText(db, fetchRow('cas'));
     expect(r.error).toBeNull();
@@ -124,8 +121,7 @@ describe('reconstructProxyPayloadText — graceful 처리', () => {
     // manifest만 있고 artifacts는 비어 있는 손상 상태
     const id = 'broken';
     createProxyRequest(db, { id, timestamp: Date.now(), method: 'POST', path: '/v1/messages' });
-    db.run("UPDATE proxy_requests SET payload_manifest_algo = 'chunks/v1' WHERE id = ?", [id]);
-    db.run('INSERT INTO proxy_request_chunks (request_id, seq, chunk_hash) VALUES (?, ?, ?)', [id, 0, '0'.repeat(64)]);
+    db.run("UPDATE proxy_requests SET payload_manifest = '999999', payload_manifest_algo = 'chunks/v2' WHERE id = ?", [id]);
     const r = reconstructProxyPayloadText(db, fetchRow(id));
     expect(r.text).toBeNull();
     expect(r.error).not.toBeNull();

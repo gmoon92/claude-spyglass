@@ -68,7 +68,7 @@ describe('backfillProxyPayloadToCas — 정상 전환', () => {
     const row = rawRow('p1');
     expect(row.payload).toBeNull();
     expect(row.payload_algo).toBeNull();
-    expect(row.payload_manifest_algo).toBe('chunks/v1');
+    expect(row.payload_manifest_algo).toBe('chunks/v2');
     expect(artifactCount()).toBeGreaterThan(0);
 
     const rec = reconstructProxyPayloadText(db, getProxyRequestById(db, 'p1')!);
