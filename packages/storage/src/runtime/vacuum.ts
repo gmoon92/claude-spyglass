@@ -9,10 +9,12 @@
  *
  *   전략:
  *     - auto_vacuum = INCREMENTAL 인 DB → `PRAGMA incremental_vacuum`(저비용, 추적된 free page만 반환).
- *     - 그 외(NONE 등) + freelist가 임계 이상 → full `VACUUM`. 이 full VACUUM은 동시에
- *       마이그레이션(065)이 설정해 둔 `auto_vacuum = INCREMENTAL`을 **실제로 전환**시킨다
- *       (auto_vacuum 변경은 full VACUUM 1회로만 적용되기 때문). 즉 자동업데이트로 마이그레이션이
- *       퍼지면, 첫 retention 사이클에서 1회 full VACUUM → 이후로는 incremental만으로 유지된다.
+ *     - auto_vacuum = NONE → freelist 크기와 무관하게 1회 full `VACUUM` 으로 INCREMENTAL 전환.
+ *       ⚠️ `PRAGMA auto_vacuum = INCREMENTAL` 은 **같은 연결에서 VACUUM 직전에** 실행해야 파일에 반영된다.
+ *       마이그레이션 065 가 다른 연결에서 설정만 해 두는 방식은 효과가 없었다(2026-12-07 실측: 별도 연결
+ *       → VACUUM 후에도 0, 같은 연결 → 2). 게다가 "freelist ≥ 임계일 때만 full" 조건 때문에 freelist 가
+ *       작은 DB 는 전환 기회조차 없어, 운영 DB 가 계속 NONE 이었다. 전환 후에는 incremental 만 돈다.
+ *     - 그 외(FULL) + freelist가 임계 이상 → full `VACUUM`.
  *     - full VACUUM은 DB 크기만큼의 임시 여유 공간이 필요하므로 disk 가드로 보호.
  *
  * @dependencies bun:sqlite, ./disk-space
@@ -23,12 +25,14 @@ import type { Database } from 'bun:sqlite';
 import { getDiskFreeBytes } from './disk-space';
 
 /** auto_vacuum pragma 값. */
+const AUTO_VACUUM_NONE = 0;
 const AUTO_VACUUM_INCREMENTAL = 2;
 
 /** full VACUUM을 트리거하는 freelist 임계(기본 256MB). env로 조정. */
 const DEFAULT_FULL_THRESHOLD_MB = 256;
 
-export type VacuumAction = 'incremental' | 'full' | 'skipped-disk' | 'skipped-error' | 'noop';
+/** 'convert' = auto_vacuum NONE → INCREMENTAL 전환을 겸한 1회 full VACUUM. */
+export type VacuumAction = 'incremental' | 'full' | 'convert' | 'skipped-disk' | 'skipped-error' | 'noop';
 
 export interface VacuumResult {
   action: VacuumAction;
@@ -96,8 +100,10 @@ export function runVacuumMaintenance(
     };
   }
 
-  // 2) NONE/FULL + freelist가 임계 미만 → 아직 손댈 가치 없음(노이즈성 full VACUUM 회피).
-  if (!force && before < fullThresholdBytes()) {
+  // 2) FULL + freelist가 임계 미만 → 아직 손댈 가치 없음(노이즈성 full VACUUM 회피).
+  //    NONE 은 여기서 멈추지 않는다 — INCREMENTAL 전환 자체가 목적이라 freelist 크기와 무관하게 1회 진행.
+  const needsConversion = autoVacuum === AUTO_VACUUM_NONE;
+  if (!force && !needsConversion && before < fullThresholdBytes()) {
     return {
       action: 'noop',
       autoVacuum,
@@ -133,6 +139,8 @@ export function runVacuumMaintenance(
   //    daily-cleanup이 exit(1) → `&&` 체인 단절 → 서버 재시작 누락 → 업데이트 중단으로 이어진다.
   //    따라서 실패는 흡수하고 다음 사이클(서버가 단독 소유일 때)로 미룬다 — 회수는 결국 수렴한다.
   try {
+    // 같은 연결에서 설정 직후 VACUUM 해야 auto_vacuum 전환이 파일에 기록된다.
+    db.run('PRAGMA auto_vacuum = INCREMENTAL');
     db.run('VACUUM');
   } catch (err) {
     return {
@@ -146,7 +154,7 @@ export function runVacuumMaintenance(
   }
   const after = readFreelistBytes(db);
   return {
-    action: 'full',
+    action: needsConversion ? 'convert' : 'full',
     autoVacuum,
     freelistBytesBefore: before,
     freelistBytesAfter: after,

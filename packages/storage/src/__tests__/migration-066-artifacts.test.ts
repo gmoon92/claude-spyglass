@@ -46,21 +46,21 @@ describe('migration 066 — CAS 구조', () => {
     }
   });
 
-  it('proxy_request_chunks 테이블과 (request_id, seq) PK가 생성된다', () => {
-    expect(hasObject(db, 'table', 'proxy_request_chunks')).toBe(true);
-    const info = db.query(`PRAGMA table_info(proxy_request_chunks)`).all() as Array<{ name: string; pk: number }>;
-    const pkCols = info.filter((r) => r.pk > 0).map((r) => r.name).sort();
-    expect(pkCols).toEqual(['request_id', 'seq']);
+  it('조각 목록은 Migration 074 이후 proxy_requests.payload_manifest 로 옮겨지고 proxy_request_chunks 는 없다', () => {
+    expect(hasObject(db, 'table', 'proxy_request_chunks')).toBe(false);
+    expect(cols(db, 'proxy_requests').has('payload_manifest')).toBe(true);
+    expect(cols(db, 'artifacts').has('id')).toBe(true);
+    expect(hasObject(db, 'index', 'idx_artifacts_id')).toBe(true);
   });
 
   it('proxy_requests에 payload_manifest_algo 신호 컬럼이 추가된다', () => {
     expect(cols(db, 'proxy_requests').has('payload_manifest_algo')).toBe(true);
   });
 
-  it('CAS 인덱스 3종이 생성된다', () => {
+  it('CAS 인덱스가 유지되고 조각 hash 인덱스(idx_prc_chunk_hash)는 074 에서 사라진다', () => {
     expect(hasObject(db, 'index', 'idx_artifacts_last_seen')).toBe(true);
     expect(hasObject(db, 'index', 'idx_artifacts_ref_count')).toBe(true);
-    expect(hasObject(db, 'index', 'idx_prc_chunk_hash')).toBe(true);
+    expect(hasObject(db, 'index', 'idx_prc_chunk_hash')).toBe(false);
   });
 
   it('재실행(runMigrations 재호출)해도 멱등 — 오류 없음', () => {

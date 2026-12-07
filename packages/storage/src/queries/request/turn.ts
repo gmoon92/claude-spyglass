@@ -21,6 +21,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { resolveSystemReminders } from '../system-reminder';
 import type { Request } from '../../schema';
 import { ACTIVE_REQUEST_FILTER_SQL } from './read';
 import { decodeText } from '../../payload-codec';
@@ -351,17 +352,20 @@ export function getTurnsBySession(
     WITH last_reminder_per_turn AS (
       SELECT turn_id, MAX(timestamp) AS ts
       FROM proxy_requests
-      WHERE session_id = ? AND turn_id IS NOT NULL AND system_reminder IS NOT NULL
+      WHERE session_id = ? AND turn_id IS NOT NULL AND (system_reminder IS NOT NULL OR system_reminder_ref IS NOT NULL)
       GROUP BY turn_id
     )
-    SELECT pr.turn_id, pr.system_reminder
+    SELECT pr.turn_id, pr.system_reminder, pr.system_reminder_ref
     FROM proxy_requests pr
     JOIN last_reminder_per_turn l ON pr.turn_id = l.turn_id AND pr.timestamp = l.ts
     WHERE pr.session_id = ?
   `).all(sessionId, sessionId) as Array<{
     turn_id: string;
     system_reminder: string | null;
+    system_reminder_ref: number | null;
   }>;
+  // Migration 075: 원문은 CAS(artifacts)에 있다 — 참조로 채운다(이관 전 행은 원문 컬럼 그대로).
+  resolveSystemReminders(db, reminderRows);
   const reminderByTurn = new Map(reminderRows.map(r => [r.turn_id, r.system_reminder]));
 
   // context-window-derivation: turn 별 첫 anthropic_beta 헤더.

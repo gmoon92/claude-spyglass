@@ -3,7 +3,7 @@
  *
  * @description
  *   WHERE를 (payload IS NOT NULL OR payload_manifest_algo IS NOT NULL)로 확대한 뒤,
- *   CAS 행(payload NULL, manifest='chunks/v1')도 system_hash 백필 대상에 포함되고,
+ *   CAS 행(payload NULL, manifest='chunks/v2')도 system_hash 백필 대상에 포함되고,
  *   reconstructProxyPayloadText 경유로 system을 복원해 system_hash를 채우는지 고정한다.
  *   레거시 행 동작은 무변경이어야 한다(회귀 가드).
  *
@@ -19,7 +19,7 @@ import {
   storeProxyPayloadChunks,
   splitConversation,
   encodeBlob,
-  MANIFEST_CHUNKS_V1,
+  MANIFEST_CHUNKS,
 } from '@spyglass/storage';
 import { normalizeSystem } from '../../proxy/system-hash';
 import { backfillSystemByteSize } from '../analyze';
@@ -50,13 +50,13 @@ function seedLegacy(id: string): void {
   });
 }
 
-/** CAS 행(payload NULL, manifest='chunks/v1', system_hash NULL). */
+/** CAS 행(payload NULL, manifest='chunks/v2', system_hash NULL). */
 function seedCas(id: string): void {
   const chunks = splitConversation(BODY)!.chunks;
   db.transaction(() => {
     createProxyRequest(db, {
       id, timestamp: 2000, method: 'POST', path: '/v1/messages',
-      payload_manifest_algo: MANIFEST_CHUNKS_V1,
+      payload_manifest_algo: MANIFEST_CHUNKS,
     });
     storeProxyPayloadChunks(db, id, chunks, 2000);
   })();
@@ -105,7 +105,7 @@ describe('backfillSystemByteSize — WHERE 확대(정공법 B)', () => {
 
   test('artifact 누락 CAS 행 → graceful(decodeError++), 다른 행은 계속 처리', () => {
     // 손상 CAS 행: manifest 신호만 있고 proxy_request_chunks/artifacts 없음
-    createProxyRequest(db, { id: 'broken', timestamp: 500, method: 'POST', path: '/v1/messages', payload_manifest_algo: MANIFEST_CHUNKS_V1 });
+    createProxyRequest(db, { id: 'broken', timestamp: 500, method: 'POST', path: '/v1/messages', payload_manifest_algo: MANIFEST_CHUNKS });
     seedCas('ok');
     const r = backfillSystemByteSize(db, FULL_RANGE, false);
     expect(r.eligible).toBe(2);

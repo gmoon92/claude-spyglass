@@ -1,0 +1,158 @@
+/**
+ * content-columns — 스키마의 모든 TEXT/BLOB 컬럼 저장 정책 레지스트리 (용량 불변식 SSoT).
+ *
+ * 왜 있나:
+ *   "대용량 본문은 반드시 압축·CAS 게이트를 거친다"는 규칙이 문서·메모리에만 있을 때, 게이트보다
+ *   먼저/나중에 생긴 컬럼(proxy_requests.system_reminder, 160MB 평문·96% 중복)이 규칙 밖으로 빠졌다.
+ *   이 레지스트리에 없는 TEXT/BLOB 컬럼이 스키마에 생기면 테스트(content-columns.test.ts)가 실패한다
+ *   → 컬럼을 추가하는 세션이 정책을 반드시 정해야 한다.
+ *
+ * 정책:
+ *   - codec      : 본문. 쓰기는 payload-codec(encodeText/encodeBlob) 경유, 짝 algo 컬럼 필수(`algo`).
+ *   - cas        : 본문. artifacts(CAS) 에 내용 주소로 저장 — 중복 제거·zstd·ref_count GC.
+ *   - cas-ref    : CAS 참조 목록/키(artifact id 목록 등). 본문 아님.
+ *   - small      : 길이가 짧게 제한된 메타(미리보기·이름·경로·JSON 메타). `maxBytes` 로 상한을 선언하고,
+ *                  checkContentColumnLimits 가 실측 최댓값이 넘으면 위반으로 보고한다.
+ *   - id         : 식별자·해시·enum·타임존 같은 짧은 키.
+ *   - retired    : 더 쓰지 않는 컬럼. 새 행에서 항상 NULL 이어야 한다(값이 있으면 위반).
+ *
+ * 호출자: __tests__/content-columns.test.ts(완전성), profiler·maintenance(checkContentColumnLimits 실측)
+ */
+
+import type { Database } from 'bun:sqlite';
+
+export type ContentPolicy =
+  | { policy: 'codec'; algo: string }
+  | { policy: 'cas' }
+  | { policy: 'cas-ref' }
+  | { policy: 'small'; maxBytes: number }
+  | { policy: 'id' }
+  | { policy: 'retired'; note: string };
+
+const ID: ContentPolicy = { policy: 'id' };
+const small = (maxBytes: number): ContentPolicy => ({ policy: 'small', maxBytes });
+
+/** `table.column` → 정책. 새 TEXT/BLOB 컬럼은 여기에 등록해야 한다. */
+export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
+  // 본문 (게이트 경유)
+  'claude_events.payload': { policy: 'codec', algo: 'payload_algo' },
+  'request_payloads.payload': { policy: 'codec', algo: 'payload_algo' },
+  'system_prompts.content': { policy: 'codec', algo: 'content_algo' },
+  'proxy_requests.payload': { policy: 'codec', algo: 'payload_algo' }, // 레거시(비 conversation) — CAS 행은 NULL
+  'artifacts.stored_bytes': { policy: 'cas' },
+  'proxy_requests.payload_manifest': { policy: 'cas-ref' },
+  'proxy_requests.system_reminder': { policy: 'retired', note: 'Migration 075 부터 artifacts(system_reminder_ref) 로 이관 — 새 행은 NULL' },
+
+  // 미리보기·메타 (상한 선언)
+  'requests.preview': small(8_192), // 2000자 × UTF-8 최대 4바이트
+  'requests.tool_detail': small(1_024),
+  'requests.slash_command': small(512),
+  'proxy_requests.request_preview': small(8_192),
+  'proxy_requests.response_preview': small(8_192),
+  'proxy_requests.system_preview': small(1_024),
+  'proxy_requests.error_message': small(8_192),
+  'proxy_requests.tool_names': small(16_384),
+  'proxy_requests.anthropic_beta': small(2_048),
+  'proxy_requests.client_meta_json': small(4_096),
+  'proxy_requests.client_user_agent': small(1_024),
+  'proxy_requests.metadata_user_id': small(1_024),
+  'claude_events.transcript_path': small(1_024),
+  'claude_events.cwd': small(1_024),
+  'claude_events.task_subject': small(2_048),
+  'meta_documents.description': small(8_192),
+  'meta_documents.frontmatter_json': small(16_384),
+  'meta_documents.file_path': small(1_024),
+  'meta_documents.source_root': small(1_024),
+  'meta_doc_resolutions.cwd': small(1_024),
+  'archive_index.archive_file': small(1_024),
+  'archive_stats_hourly.duration_ms_sketch': small(16_384),
+  'kuzu_outbox.last_error': small(4_096),
+  'anomaly_thresholds.notes': small(2_048),
+  'model_limits.notes': small(2_048),
+  'project_aliases.note': small(1_024),
+  'metadata.value': small(4_096),
+  '_migrations.filename': small(256),
+  '_migrations.app_version': small(64),
+};
+
+/** 나머지 짧은 키 컬럼 — 표 크기를 줄이려 묶어 등록한다. */
+const ID_COLUMNS = [
+  'anomaly_thresholds.project_id', 'anomaly_thresholds.model_id',
+  'archive_index.src_table', 'archive_index.row_id', 'archive_index.session_id', 'archive_index.type',
+  'archive_stats_hourly.model', 'archive_stats_hourly.type', 'archive_stats_hourly.event_type',
+  'archive_stats_proxy_hourly.model',
+  'artifacts.hash', 'artifacts.algo',
+  'claude_events.event_id', 'claude_events.event_type', 'claude_events.session_id', 'claude_events.agent_id',
+  'claude_events.agent_type', 'claude_events.permission_mode', 'claude_events.source', 'claude_events.end_reason',
+  'claude_events.model', 'claude_events.task_id', 'claude_events.notification_type', 'claude_events.payload_algo',
+  'kuzu_outbox.source', 'kuzu_outbox.event_id', 'kuzu_outbox.op',
+  'meta_doc_resolutions.type', 'meta_doc_resolutions.name',
+  'meta_documents.type', 'meta_documents.name', 'meta_documents.source',
+  'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
+  'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',
+  'proxy_requests.stop_reason', 'proxy_requests.error_type', 'proxy_requests.api_request_id',
+  'proxy_requests.session_id', 'proxy_requests.turn_id', 'proxy_requests.client_app',
+  'proxy_requests.anthropic_org_id', 'proxy_requests.anthropic_request_id', 'proxy_requests.thinking_type',
+  'proxy_requests.payload_algo', 'proxy_requests.system_hash', 'proxy_requests.preview_algo',
+  'proxy_requests.payload_manifest_algo',
+  'proxy_tool_uses.tool_use_id', 'proxy_tool_uses.api_request_id', 'proxy_tool_uses.tool_name',
+  'request_payloads.request_id', 'request_payloads.payload_algo',
+  'requests.id', 'requests.session_id', 'requests.type', 'requests.tool_name', 'requests.turn_id', 'requests.model',
+  'requests.source', 'requests.tool_use_id', 'requests.event_type', 'requests.tokens_confidence',
+  'requests.tokens_source', 'requests.parent_tool_use_id', 'requests.api_request_id', 'requests.permission_mode',
+  'requests.agent_id', 'requests.agent_type', 'requests.preview_algo',
+  'sessions.id', 'sessions.project_name', 'sessions.orca_terminal', 'sessions.hub_role',
+  'stats_hourly.model', 'stats_hourly.type', 'stats_hourly.event_type',
+  'stats_meta_usage_hourly.session_id', 'stats_meta_usage_hourly.kind', 'stats_meta_usage_hourly.name',
+  'stats_meta_usage_hourly.project_name',
+  'stats_proxy_hourly.model',
+  'stats_session_hourly.session_id', 'stats_session_hourly.model', 'stats_session_hourly.project_name',
+  'system_prompts.hash', 'system_prompts.content_algo',
+];
+for (const c of ID_COLUMNS) CONTENT_COLUMNS[c] ??= ID;
+
+/** 스키마의 TEXT/BLOB(또는 타입 미지정) 컬럼 목록 — `table.column`. */
+export function listContentColumns(db: Database): string[] {
+  const tables = db.query(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+  ).all() as Array<{ name: string }>;
+  const out: string[] = [];
+  for (const t of tables) {
+    const cols = db.query(`PRAGMA table_info(${t.name})`).all() as Array<{ name: string; type: string }>;
+    for (const c of cols) {
+      const type = (c.type ?? '').toUpperCase();
+      if (type === '' || type.includes('TEXT') || type.includes('BLOB') || type.includes('CHAR') || type.includes('CLOB')) {
+        out.push(`${t.name}.${c.name}`);
+      }
+    }
+  }
+  return out;
+}
+
+export interface ContentColumnViolation {
+  column: string;
+  kind: 'over-limit' | 'retired-not-null';
+  actual: number;
+  limit: number;
+}
+
+/**
+ * 실측 위반 — small 컬럼의 최대 바이트가 상한을 넘었거나, retired 컬럼에 값이 남아 있는지.
+ * 일일 유지보수·프로파일러가 호출한다(테이블 전체 스캔이라 요청 경로에서는 쓰지 않는다).
+ */
+export function checkContentColumnLimits(db: Database): ContentColumnViolation[] {
+  const present = new Set(listContentColumns(db));
+  const out: ContentColumnViolation[] = [];
+  for (const [col, p] of Object.entries(CONTENT_COLUMNS)) {
+    if (!present.has(col)) continue;
+    const [table, column] = col.split('.');
+    if (p.policy === 'small') {
+      const r = db.query(`SELECT COALESCE(MAX(length(CAST(${column} AS BLOB))), 0) AS m FROM ${table}`).get() as { m: number };
+      if (r.m > p.maxBytes) out.push({ column: col, kind: 'over-limit', actual: r.m, limit: p.maxBytes });
+    } else if (p.policy === 'retired') {
+      const r = db.query(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} IS NOT NULL`).get() as { n: number };
+      if (r.n > 0) out.push({ column: col, kind: 'retired-not-null', actual: r.n, limit: 0 });
+    }
+  }
+  return out;
+}

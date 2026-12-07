@@ -206,8 +206,7 @@ export const SCHEMA_META = {
     'proxy_requests',
     'system_prompts',
     // v66: CAS Artifact Layer (066-artifacts.sql)
-    'artifacts',
-    'proxy_request_chunks',
+    'artifacts', // 074: id INTEGER PK AUTOINCREMENT, 조각 목록은 proxy_requests.payload_manifest (proxy_request_chunks 삭제)
     // v67: Archive/ELK Layer (067-archive-index.sql)
     'archive_index',
     'archive_stats_hourly',
@@ -230,7 +229,6 @@ export const SCHEMA_META = {
     // v66: CAS Artifact Layer (066-artifacts.sql)
     'idx_artifacts_last_seen',
     'idx_artifacts_ref_count',
-    'idx_prc_chunk_hash',
     // v67: Archive/ELK Layer (067-archive-index.sql)
     'idx_archive_index_ts',
     'idx_archive_index_session',

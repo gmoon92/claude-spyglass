@@ -34,11 +34,13 @@ import { encodeBlob, decodeBlob, type PayloadAlgo } from '../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../runtime/encryption';
 import { sha256HexBytes } from './chunker';
 
-/** 저장된 청크의 참조. manifest(proxy_request_chunks)는 hash만 보관한다. */
+/** 저장된 청크의 참조. manifest(proxy_requests.payload_manifest)는 id 를 보관한다. */
 export interface ArtifactRef {
+  /** artifacts.id — 재사용되지 않는 정수 키(Migration 074). manifest·reminder 참조는 이 값을 쓴다. */
+  id: number;
   /** SHA-256(평문 content) hex 64자 — content address. */
   hash: string;
-  /** 저장 인코딩 마커(payload_codec): 'zstd' | 'zstd+aes256gcm'. */
+  /** 저장 인코딩 마커(payload_codec): 'zstd' | 'zstd+aes256gcm'. 이미 있던 조각이면 null(재인코딩하지 않음). */
   algo: PayloadAlgo;
   /** 평문 content byte 길이. */
   size: number;
@@ -53,21 +55,31 @@ export interface ArtifactStore {
   store(content: Uint8Array): ArtifactRef;
   /** hash로 평문 content를 복원. 미존재 시 throw. */
   load(hash: string): Uint8Array;
+  /** id 목록을 한 번에 복원(순서·중복 보존). 하나라도 없으면 throw. */
+  loadByIds(ids: number[]): Uint8Array[];
   /** hash 존재 여부. */
   exists(hash: string): boolean;
 }
 
 // single-statement UPSERT (system-prompt.ts:90-96 미러). 동일 hash=동일 평문이므로
 // ON CONFLICT는 stored_bytes/algo/raw_size를 갱신하지 않고 최초 저장값을 보존한다.
-const SQL_UPSERT = `
-  INSERT INTO artifacts (hash, stored_bytes, algo, raw_size, first_seen_at, last_seen_at, ref_count)
-  VALUES (?, ?, ?, ?, ?, ?, 1)
-  ON CONFLICT(hash) DO UPDATE SET
-    last_seen_at = excluded.last_seen_at,
-    ref_count    = ref_count + 1
+// 이미 있으면 참조 +1 (id 유지).
+const SQL_BUMP = `
+  UPDATE artifacts SET last_seen_at = ?, ref_count = ref_count + 1
+   WHERE hash = ?
+  RETURNING id
+`;
+// 새 id 발급 — AUTOINCREMENT 라 GC 로 지워진 id 도 다시 나오지 않는다(Migration 074). 행은 바로 지운다.
+const SQL_NEXT_ID = `INSERT INTO artifact_id_seq DEFAULT VALUES RETURNING id`;
+const SQL_DROP_ID = `DELETE FROM artifact_id_seq WHERE id = ?`;
+const SQL_INSERT = `
+  INSERT INTO artifacts (id, hash, stored_bytes, algo, raw_size, first_seen_at, last_seen_at, ref_count)
+  VALUES (?, ?, ?, ?, ?, ?, ?, 1)
 `;
 
 const SQL_LOAD = `SELECT stored_bytes, algo FROM artifacts WHERE hash = ?`;
+// id 목록은 JSON 배열 한 개로 넘긴다 — 수백 개 id 에 바인딩 상한(999)을 신경 쓰지 않도록.
+const SQL_LOAD_BY_IDS = `SELECT id, stored_bytes, algo FROM artifacts WHERE id IN (SELECT value FROM json_each(?))`;
 const SQL_EXISTS = `SELECT 1 FROM artifacts WHERE hash = ?`;
 
 /**
@@ -92,11 +104,17 @@ export class SqliteArtifactStore implements ArtifactStore {
   store(content: Uint8Array): ArtifactRef {
     // 1) 평문 기준 해시 (불변식 — encodeBlob 이전).
     const hash = sha256HexBytes(content);
-    // 2) 압축(±암호화). 동일 hash가 이미 있으면 UPSERT가 stored_bytes를 덮지 않으므로,
-    //    encode 비용은 최초 저장 때만 실질적 의미가 있지만 계약 단순화를 위해 항상 encode한다.
+    // 2) 이미 있으면 참조 +1 — 인코딩을 다시 하지 않는다(조각 중복률 ~95% 라 대부분 이 경로).
+    const bumped = this.db.query(SQL_BUMP).get(this.nowMs, hash) as { id: number } | null;
+    if (bumped) {
+      return { id: bumped.id, hash, algo: null, size: content.byteLength };
+    }
+    // 3) 새 조각 — 압축(±암호화) 후 시퀀스에서 받은 id 로 저장.
     const { value, algo } = encodeBlob(content, this.key);
-    this.db.run(SQL_UPSERT, [hash, value, algo ?? null, content.byteLength, this.nowMs, this.nowMs]);
-    return { hash, algo, size: content.byteLength };
+    const { id } = this.db.query(SQL_NEXT_ID).get() as { id: number };
+    this.db.run(SQL_DROP_ID, [id]);
+    this.db.run(SQL_INSERT, [id, hash, value, algo ?? null, content.byteLength, this.nowMs, this.nowMs]);
+    return { id, hash, algo, size: content.byteLength };
   }
 
   load(hash: string): Uint8Array {
@@ -105,6 +123,25 @@ export class SqliteArtifactStore implements ArtifactStore {
     const raw = decodeBlob(row.stored_bytes, row.algo, this.key);
     if (raw == null) throw new Error(`SqliteArtifactStore.load: decode returned null for hash ${hash}`);
     return raw;
+  }
+
+  loadByIds(ids: number[]): Uint8Array[] {
+    if (ids.length === 0) return [];
+    const unique = [...new Set(ids)];
+    const rows = this.db.query(SQL_LOAD_BY_IDS).all(JSON.stringify(unique)) as Array<{
+      id: number; stored_bytes: Uint8Array; algo: string | null;
+    }>;
+    const byId = new Map<number, Uint8Array>();
+    for (const r of rows) {
+      const raw = decodeBlob(r.stored_bytes, r.algo, this.key);
+      if (raw == null) throw new Error(`SqliteArtifactStore.loadByIds: decode returned null for id ${r.id}`);
+      byId.set(r.id, raw);
+    }
+    return ids.map((id) => {
+      const raw = byId.get(id);
+      if (!raw) throw new Error(`SqliteArtifactStore.loadByIds: artifact not found for id ${id}`);
+      return raw;
+    });
   }
 
   exists(hash: string): boolean {

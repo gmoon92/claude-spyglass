@@ -17,7 +17,7 @@ import { createProxyRequest, getProxyRequestById } from '../queries/proxy';
 import {
   storeProxyPayloadChunks,
   reconstructProxyPayloadText,
-  MANIFEST_CHUNKS_V1,
+  MANIFEST_CHUNKS,
 } from '../queries/proxy-payload';
 import { splitConversation } from '../artifacts';
 
@@ -43,7 +43,7 @@ function writeCasRow(id: string, body: string, nowMs = Date.now()): void {
       path: '/v1/messages',
       payload: null,
       payload_algo: null,
-      payload_manifest_algo: MANIFEST_CHUNKS_V1,
+      payload_manifest_algo: MANIFEST_CHUNKS,
       payload_raw_size: enc.encode(body).byteLength,
     });
     storeProxyPayloadChunks(db, id, chunks, nowMs);
@@ -60,7 +60,7 @@ describe('CAS 쓰기 왕복', () => {
     writeCasRow('cas1', body);
 
     const row = getProxyRequestById(db, 'cas1')!;
-    expect(row.payload_manifest_algo).toBe(MANIFEST_CHUNKS_V1);
+    expect(row.payload_manifest_algo).toBe(MANIFEST_CHUNKS);
     expect(row.payload).toBeNull(); // 통짜 payload 미저장
 
     const r = reconstructProxyPayloadText(db, row);
@@ -73,7 +73,7 @@ describe('CAS 쓰기 왕복', () => {
     const row = db.query('SELECT payload_manifest_algo FROM proxy_requests WHERE id = ?').get('cas2') as {
       payload_manifest_algo: string | null;
     };
-    expect(row.payload_manifest_algo).toBe(MANIFEST_CHUNKS_V1);
+    expect(row.payload_manifest_algo).toBe(MANIFEST_CHUNKS);
   });
 });
 
@@ -114,7 +114,7 @@ describe('CAS 쓰기 원자성', () => {
           timestamp: Date.now(),
           method: 'POST',
           path: '/v1/messages',
-          payload_manifest_algo: MANIFEST_CHUNKS_V1,
+          payload_manifest_algo: MANIFEST_CHUNKS,
         });
         storeProxyPayloadChunks(db, 'boom', chunks, Date.now());
         throw new Error('boom'); // 롤백 유발
@@ -122,7 +122,6 @@ describe('CAS 쓰기 원자성', () => {
     ).toThrow('boom');
 
     expect(artifactCount()).toBe(0);
-    expect((db.query('SELECT COUNT(*) AS n FROM proxy_request_chunks').get() as { n: number }).n).toBe(0);
     expect(getProxyRequestById(db, 'boom')).toBeNull();
   });
 });

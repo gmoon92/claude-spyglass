@@ -18,7 +18,7 @@ import { logInbound, proxyInfoLog } from '../log-result';
 import { parseRequestBody } from '../request-parser';
 import { extractClientHeaders } from '../audit-headers';
 import { getLastTurnId } from '../../hook';
-import { encodeBlob, getActiveKey, shouldEncrypt, splitConversation, MANIFEST_CHUNKS_V1, type PayloadAlgo } from '@spyglass/storage';
+import { encodeBlob, getActiveKey, shouldEncrypt, splitConversation, MANIFEST_CHUNKS, type PayloadAlgo } from '@spyglass/storage';
 import { applyCorsHeaders } from '@spyglass/types';
 import type { HandlerContext } from './_shared';
 
@@ -63,7 +63,7 @@ export async function buildInboundContext(
     if (split) {
       // CAS(기본): 청크 분해. 통짜 payload는 저장하지 않는다(persist가 artifact로 적재).
       payloadChunks = split.chunks;
-      payloadManifestAlgo = MANIFEST_CHUNKS_V1;
+      payloadManifestAlgo = MANIFEST_CHUNKS;
     } else {
       // 비-conversation 본문 fallback: 통짜 zstd(±암호화). CAS 대상이 아닌 형태(배열/스칼라 등).
       try {

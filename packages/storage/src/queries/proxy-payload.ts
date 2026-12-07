@@ -8,7 +8,8 @@
  *   위험이므로 한 곳에 모은다 — payload-codec.ts와 같은 철학).
  *
  *   분기:
- *     'chunks/v1' (CAS)  : proxy_request_chunks(seq ASC) → 각 청크 artifact load → joinConversation.
+ *     'chunks/v2' (CAS)  : payload_manifest(artifact id 목록, 조각 순서) → artifacts 일괄 load → joinConversation.
+ *                          (v1 = 조각당 1행 proxy_request_chunks — Migration 074 가 v2 로 이관하고 테이블 삭제)
  *     NULL        (레거시): payload BLOB 직접 decodeBlob(payload_algo 분기). 기존 동작 그대로.
  *     그 외/빈 body       : text=null.
  *
@@ -39,16 +40,31 @@ export interface ReconstructedPayload {
 }
 
 /** proxy payload 저장 방식 신호 값 — CAS 청크 매니페스트 v1. */
-export const MANIFEST_CHUNKS_V1 = 'chunks/v1';
+/**
+ * CAS manifest 형식 — proxy_requests.payload_manifest 에 조각 순서대로의 artifacts.id 를 쉼표로 잇는다.
+ * (Migration 074: 조각당 1행이던 proxy_request_chunks(344MB)를 요청당 1행으로.)
+ */
+export const MANIFEST_CHUNKS = 'chunks/v2';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
-const SQL_CHUNKS = `SELECT seq, chunk_hash FROM proxy_request_chunks WHERE request_id = ? ORDER BY seq ASC`;
-const SQL_INSERT_CHUNK = `INSERT INTO proxy_request_chunks (request_id, seq, chunk_hash) VALUES (?, ?, ?)`;
+const SQL_SET_MANIFEST = `UPDATE proxy_requests SET payload_manifest = ?, payload_manifest_algo = '${'chunks/v2'}' WHERE id = ?`;
+const SQL_GET_MANIFEST = `SELECT payload_manifest FROM proxy_requests WHERE id = ?`;
+
+/** manifest 문자열 → artifact id 배열. 형식이 깨졌으면 throw. */
+export function parseManifest(manifest: string | null | undefined): number[] {
+  if (!manifest) return [];
+  return manifest.split(',').map((s) => {
+    const n = Number(s);
+    if (!Number.isInteger(n) || n <= 0) throw new Error(`invalid manifest entry: ${s}`);
+    return n;
+  });
+}
 
 /**
- * proxy payload 청크를 CAS에 저장하고 manifest(proxy_request_chunks)를 기록한다.
+ * proxy payload 청크를 CAS에 저장하고 manifest(proxy_requests.payload_manifest, artifact id 목록)를 기록한다.
+ * proxy_requests 행이 먼저 있어야 한다(createProxyRequest 다음에 호출).
  * reconstructProxyPayloadText의 쓰기 짝 — CAS write/read 로직을 한 모듈(SSoT)에 둔다.
  *
  * 반드시 persistProxyRequest의 db.transaction 안에서 호출되어야 원자적이다(artifact store +
@@ -67,22 +83,20 @@ export function storeProxyPayloadChunks(
 ): void {
   // 쓰기 키 정책: shouldEncrypt() 게이트를 따른다(SqliteArtifactStore 기본 동작 — key 미주입).
   const store = new SqliteArtifactStore(db, nowMs);
-  chunks.forEach((text, seq) => {
-    const ref = store.store(encoder.encode(text));
-    db.run(SQL_INSERT_CHUNK, [requestId, seq, ref.hash]);
-  });
+  const ids = chunks.map((text) => store.store(encoder.encode(text)).id);
+  db.run(SQL_SET_MANIFEST, [ids.join(','), requestId]);
 }
 
 /** reconstructProxyPayloadText가 필요로 하는 최소 행 형태. */
 type PayloadRow = Pick<
   ProxyRequest,
   'id' | 'payload' | 'payload_algo' | 'payload_manifest_algo'
->;
+> & { payload_manifest?: string | null };
 
 /**
  * proxy_requests 한 행의 payload를 원본 평문 JSON 문자열로 복원한다.
  *
- * @param db   bun:sqlite Database (CAS 행이면 artifacts/proxy_request_chunks 조회)
+ * @param db   bun:sqlite Database (CAS 행이면 payload_manifest·artifacts 조회)
  * @param row  최소 {id, payload, payload_algo, payload_manifest_algo}
  * @returns ReconstructedPayload — 실패해도 throw 없이 error 필드로 보고
  */
@@ -91,14 +105,18 @@ export function reconstructProxyPayloadText(db: Database, row: PayloadRow): Reco
   const key = getActiveKey();
 
   // 분기 1 — CAS: manifest(seq 순서)로 청크를 모아 재조립.
-  if (row.payload_manifest_algo === MANIFEST_CHUNKS_V1) {
+  if (row.payload_manifest_algo === MANIFEST_CHUNKS) {
     try {
       const store = new SqliteArtifactStore(db, 0, { key }); // nowMs는 load에 미사용 → 0.
-      const chunkRows = db.query(SQL_CHUNKS).all(row.id) as Array<{ seq: number; chunk_hash: string }>;
-      if (chunkRows.length === 0) {
+      // 목록 조회 경로는 payload_manifest 를 SELECT 하지 않을 수 있어, 없으면 단건 조회로 채운다.
+      const manifest = row.payload_manifest !== undefined
+        ? row.payload_manifest
+        : (db.query(SQL_GET_MANIFEST).get(row.id) as { payload_manifest: string | null } | null)?.payload_manifest;
+      const ids = parseManifest(manifest);
+      if (ids.length === 0) {
         return { text: null, error: 'CAS manifest empty' };
       }
-      const chunkTexts = chunkRows.map((c) => decoder.decode(store.load(c.chunk_hash)));
+      const chunkTexts = store.loadByIds(ids).map((b) => decoder.decode(b));
       return { text: joinConversation(chunkTexts), error: null };
     } catch (err) {
       return { text: null, error: (err as Error).message ?? 'CAS reconstruct failed' };
@@ -133,8 +151,8 @@ const SQL_BACKFILL_SCAN = `
 `;
 const SQL_BACKFILL_CONVERT = `
   UPDATE proxy_requests
-  SET payload = NULL, payload_algo = NULL, payload_manifest_algo = '${MANIFEST_CHUNKS_V1}'
-  WHERE id = ? AND payload_manifest_algo IS NULL
+  SET payload = NULL, payload_algo = NULL, payload_manifest_algo = '${MANIFEST_CHUNKS}'
+  WHERE id = ? AND payload IS NOT NULL
 `;
 const SQL_BACKFILL_SYSHASH = `
   UPDATE proxy_requests SET system_hash = ?, system_byte_size = ?

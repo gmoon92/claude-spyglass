@@ -26,7 +26,10 @@
  *  - server.test (단위 테스트)
  */
 
-import { SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures } from '@spyglass/storage';
+import {
+  SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures,
+  migrateSystemRemindersToCas, runVacuumMaintenance,
+} from '@spyglass/storage';
 import {
   startGraphSyncWorker,
   stopGraphSyncWorker,
@@ -97,6 +100,28 @@ export function startServer(options: {
     if (n !== null) logVerbose(`[Server] meta usage failures backfilled: ${n}`);
   } catch (err) {
     console.warn('[Server] meta usage failure backfill skipped:', err);
+  }
+
+  // Migration 075: 평문 system_reminder 를 CAS 로 1회 이관(metadata 키로 재실행 방지).
+  //   이관으로 생긴 빈 페이지는 30초 뒤 VACUUM 1회로 회수한다 — 이 VACUUM 이 auto_vacuum
+  //   INCREMENTAL 전환도 겸한다. 기동을 막지 않도록 지연 실행하고, 실패는 다음 일일 정리로 미룬다.
+  try {
+    const moved = migrateSystemRemindersToCas(db.instance);
+    if (moved !== null) {
+      console.log(`[Server] system_reminder moved to CAS: ${moved} row(s) — disk space reclaimed in ~30s`);
+      const target = db;
+      setTimeout(() => {
+        if (target !== db) return; // 그 사이 서버가 멈췄거나 다시 떴다
+        try {
+          const r = runVacuumMaintenance(target.instance, dbPath, true);
+          console.log(`[Server] post-migration VACUUM: ${r.action}, reclaimed ${(r.reclaimedBytes / 1048576).toFixed(0)}MB`);
+        } catch (err) {
+          console.warn('[Server] post-migration VACUUM skipped:', err);
+        }
+      }, 30_000).unref?.();
+    }
+  } catch (err) {
+    console.warn('[Server] system_reminder CAS migration skipped:', err);
   }
 
   // Graph projection sync worker — 그래프는 항상 켜진 상태로 고정 (v4.3.x).

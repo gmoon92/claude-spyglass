@@ -38,6 +38,9 @@ const ALLOWED: Record<string, string[]> = {
     '[Server] Running on',
     '[Server] Stopped',
     'in-flight background task(s)',
+    // 1회성 데이터 이관(Migration 075)과 그 직후 디스크 회수 — 한 번만 일어나고 사용자가 알아야 한다.
+    'system_reminder moved to CAS',
+    'post-migration VACUUM',
   ],
   'runtime/boot-prereqs.ts': ['web/dist missing'],
   'routes/version.ts': ['Self-restart scheduled'],

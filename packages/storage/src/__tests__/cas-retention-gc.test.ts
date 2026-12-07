@@ -16,7 +16,7 @@ import { createProxyRequest, getProxyRequestById } from '../queries/proxy';
 import {
   storeProxyPayloadChunks,
   reconstructProxyPayloadText,
-  MANIFEST_CHUNKS_V1,
+  MANIFEST_CHUNKS,
 } from '../queries/proxy-payload';
 import { deleteOldData } from '../queries/session/retention';
 import { splitConversation, sha256HexBytes } from '../artifacts';
@@ -40,7 +40,7 @@ function writeCasRow(id: string, body: string, timestamp: number): void {
       timestamp,
       method: 'POST',
       path: '/v1/messages',
-      payload_manifest_algo: MANIFEST_CHUNKS_V1,
+      payload_manifest_algo: MANIFEST_CHUNKS,
     });
     storeProxyPayloadChunks(db, id, chunks, timestamp);
   })();
@@ -74,7 +74,7 @@ describe('CAS retention GC', () => {
 
     // old 행/매니페스트 소멸
     expect(getProxyRequestById(db, 'old')).toBeNull();
-    expect((db.query("SELECT COUNT(*) AS n FROM proxy_request_chunks WHERE request_id='old'").get() as { n: number }).n).toBe(0);
+    // (manifest 는 proxy_requests 행의 컬럼이라 행과 함께 사라진다)
 
     // OLD 고유 청크는 ref_count 0 → 삭제(고아 회수)
     expect(artifactRef(oldUniqueHash)).toBeNull();
