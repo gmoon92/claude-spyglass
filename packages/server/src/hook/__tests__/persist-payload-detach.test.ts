@@ -183,6 +183,14 @@ describe('persist payload-detach (Migration 063)', () => {
       ...entry, text: 'DIFFERENT-TEXT-should-not-overwrite',
     }], { sessionId, turnId, projectName: 'persist-detach' });
     expect(inserted2).toBe(0);
+
+    // 보존 기간(기본 30일) 밖 메시지는 넣지 않는다 — resume 세션 transcript 의 옛 메시지가
+    // 매 Stop 마다 재삽입되고 일일 정리가 지우기를 반복하던 버그 회귀 가드.
+    const stale = persistAssistantTextResponses(db.instance, [{
+      ...entry, messageId: 'msg_detach_stale', timestampMs: Date.now() - 400 * 24 * 60 * 60 * 1000,
+    }], { sessionId, turnId, projectName: 'persist-detach' });
+    expect(stale).toBe(0);
+    expect(db.instance.query("SELECT 1 FROM requests WHERE id = 'resp-msg-msg_detach_stale'").get()).toBeNull();
     // 기존 off-row payload 가 그대로 보존(덮어쓰기 없음).
     expect(JSON.parse(offRow(db, respId)!.payload as string).text).toBe(entry.text);
     // 행도 단일.
