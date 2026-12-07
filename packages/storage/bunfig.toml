@@ -1,0 +1,3 @@
+[test]
+# HOME 을 임시 폴더로 — 테스트가 실제 ~/.spyglass(운영 DB 등)를 건드리지 못하게 (scripts/test-isolate-home.ts)
+preload = ["../../scripts/test-isolate-home.ts"]
