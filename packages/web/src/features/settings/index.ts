@@ -15,6 +15,7 @@
  * @module features/settings
  */
 export { SettingsHeader, type SettingsHeaderProps } from './SettingsHeader';
+export { SettingsSheet, SETTINGS_SECTION_IDS, type SettingsSheetProps } from './SettingsSheet';
 
 export { DiagPanel, type DiagPanelProps } from './DiagPanel';
 export { ServerPanel, type ServerPanelProps } from './ServerPanel';

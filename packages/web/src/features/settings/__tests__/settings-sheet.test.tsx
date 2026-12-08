@@ -1,0 +1,233 @@
+/**
+ * settings-sheet.test.tsx — 설정 한 장 화면 (C1·C2·C4)
+ *
+ * 지키는 것:
+ *   - 정상이면 초록 줄 네 개(버전·이벤트·API·서버)뿐이고 고치기 버튼이 하나도 없다.
+ *   - 문제 줄에만 버튼이 붙고, 누르면 결과가 그 줄 아래 한 줄로 보인다(셸 흉내 로그 없음). 고친 뒤 상태를 다시 읽는다.
+ *   - 셸 선택·보관 기간·포트 변경·스키마·CAS·"전체 진단 다시 실행" 은 화면에 없다. 기술 값은 진단 정보에만 있다.
+ *   - 구역 id(version·hooks·proxy·config)로 앵커가 달리고, focusId 로 들어오면 그 줄로 스크롤한다.
+ *   - 화면 문구 키는 4개 언어에 모두 있다.
+ *
+ * 입력: 상태 API 계약 예시(status-fixture) + 설정 API 묶음 가짜. 서버 호출은 fixDeps 로 바꾼다.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { ensureDom } from '../../../test-support/ensure-dom';
+import { SettingsSheet, type DiagnosticBundle, type SettingsSheetProps } from '../SettingsSheet';
+import { KNOWN_REASONS } from '../sheet-logic';
+import type { FixDeps } from '../fix-actions';
+import type { DiagData, HookData } from '../types';
+import type { StatusData } from '../status-api';
+import { STATUS_EXAMPLE, withItem } from './status-fixture';
+
+ensureDom();
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const K = 'ui:settings-view.sheet';
+
+const hooks: HookData = {
+  path: '/h/.claude/settings.json', exists: true, parsed: true, spyglassDir: '/s', events: [],
+  registeredCount: 10, expectedCount: 10, fileSize: 1, totalRegistered: 27, profileEventCount: 27, missingProfileEvents: [],
+};
+const tool = (name: string) => ({ name, available: true, version: '1.0', raw: null, installHint: '' });
+const diag: DiagData = {
+  versions: { bun: tool('bun'), claude: tool('claude'), git: tool('git'), curl: tool('curl'), jq: tool('jq') },
+  hooks,
+  graph: { configFile: '/cfg', circuit: { state: 'CLOSED', consecutiveFailures: 0, fallbackRate: 0 }, sync: { running: true, cursor: 1 }, cacheDir: '/g', cacheSizeBytes: 1024 },
+  server: { port: 9999, pid: 1234, uptimeSec: 60, bunVersion: '1.2', spyglassHome: '/h/.spyglass', logsDir: '/l', cwd: '/c' },
+  ladybug: { installed: true },
+  proxy: null,
+  sqlite: null,
+  retention: { days: 30 },
+};
+const bundle: DiagnosticBundle = {
+  diag,
+  sqlite: { dbPath: '/h/.spyglass/spyglass.db', dbSizeBytes: 1024, migration: { version: 75, filename: '075.sql' }, cliVersion: null },
+  ladybug: { method: 'brew', installed: true, version: '0.16', bunAvailable: true, brewAvailable: true, npmAvailable: true },
+  proxy: { shell: 'zsh', profilePath: '/h/.zshrc', profileExisted: true, installed: true, corrupted: false, hasMarkerOpen: true, hasMarkerClose: true },
+  logs: { dir: '/l', files: [] },
+};
+
+const ALL_OK: StatusData = [
+  ['version', 'up-to-date'], ['proxy', 'receiving'],
+].reduce((d, [id, reason]) => withItem(id as 'version', { level: 'ok', reason }, d), STATUS_EXAMPLE);
+
+function fixDeps(): FixDeps {
+  return {
+    hookApply: vi.fn(async () => ({ diff: { applied: [], modified: [], preserved: [], spyglassDir: '', spyglassDirAfter: '' }, backupPath: null, verify: 'ok' as const })),
+    fetchDiag: vi.fn(async () => diag),
+    proxyInstall: vi.fn(async () => ({ installedTo: '/h/.zshrc', shell: 'zsh', backupPath: null, action: 'replaced' as const, nextAction: '', verify: 'ok' as const })),
+    ladybugInstall: vi.fn(async () => null),
+  };
+}
+
+describe('SettingsSheet', () => {
+  let container: HTMLElement;
+  let root: Root;
+  let statusCalls: number;
+  let copied: string[];
+
+  async function mount(status: StatusData | Error, props: Partial<SettingsSheetProps> = {}) {
+    statusCalls = 0;
+    copied = [];
+    const statusFetcher = async () => {
+      statusCalls += 1;
+      if (status instanceof Error) throw status;
+      return status;
+    };
+    await act(async () => {
+      root.render(createElement(SettingsSheet, {
+        onCopy: (text: string) => copied.push(text),
+        statusFetcher,
+        bundleFetcher: async () => bundle,
+        fixDeps: fixDeps(),
+        now: () => 0,
+        ...props,
+      }));
+    });
+    await act(async () => { await Promise.resolve(); });
+  }
+  const $ = (sel: string) => container.querySelector<HTMLElement>(sel);
+  const $$ = (sel: string) => [...container.querySelectorAll<HTMLElement>(sel)];
+  /** 진단 정보(펼침)를 뺀 본문 — 평소 사용자가 보는 부분. */
+  const surface = () => {
+    const clone = container.cloneNode(true) as HTMLElement;
+    clone.querySelector('details')?.remove();
+    return clone.innerHTML;
+  };
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+  });
+
+  it('정상이면 초록 줄 네 개뿐이고 고치기 버튼이 없다', async () => {
+    await mount(ALL_OK);
+    const lines = $$('.sheet-line');
+    expect(lines.map((l) => l.dataset.line)).toEqual(['version', 'hooks', 'proxy', 'config']);
+    expect(lines.every((l) => l.classList.contains('sheet-line--ok'))).toBe(true);
+    expect($$('.sheet-line-action')).toHaveLength(0);
+    expect($('[data-line="config"]')!.textContent).toContain(`${K}.server.running-size`);
+  });
+
+  it('구역 앵커 id 는 상태 API fix 키의 구역 이름과 같다', async () => {
+    await mount(STATUS_EXAMPLE);
+    for (const item of STATUS_EXAMPLE.items) {
+      if (!item.fix) continue;
+      const anchor = item.fix.replace(/^settings#/, '');
+      expect(container.querySelector(`#${anchor}`), anchor).not.toBeNull();
+    }
+  });
+
+  it('탭·셸 선택·보관 기간·포트 변경·스키마·CAS·다시 실행 버튼이 평소 화면에 없다', async () => {
+    await mount(STATUS_EXAMPLE);
+    const html = surface();
+    for (const gone of ['settings-nav', 'data-settings-tab', 'data-proxy-shell', 'settings-refresh-btn', 'port-change', 'retention', 'migration', 'cas-label', 'install-stream']) {
+      expect(html).not.toContain(gone);
+    }
+  });
+
+  it('업데이트(brew) 줄의 버튼은 업데이트 명령을 복사한다', async () => {
+    await mount(STATUS_EXAMPLE);
+    const btn = $('[data-line="version"] .sheet-line-action')!;
+    expect(btn.dataset.fix).toBe('copy');
+    act(() => btn.click());
+    expect(copied).toEqual(['brew upgrade spyglass']);
+  });
+
+  it('git 설치면 업데이트 창을 연다', async () => {
+    const onOpenUpdate = vi.fn();
+    await mount(withItem('version', { detail: { updateChannel: 'git' } }), { onOpenUpdate });
+    act(() => $('[data-line="version"] .sheet-line-action')!.click());
+    expect(onOpenUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('이벤트 수집이 끊겼으면 그 줄에만 고치기, 누르면 결과 한 줄 + 상태 다시 읽기', async () => {
+    const deps = fixDeps();
+    await mount(withItem('hooks', { level: 'error', reason: 'not-registered' }, ALL_OK), { fixDeps: deps });
+    const buttons = $$('.sheet-line-action');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest('.sheet-line')!.getAttribute('data-line')).toBe('hooks');
+    const before = statusCalls;
+    await act(async () => { buttons[0].click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(deps.hookApply).toHaveBeenCalledWith('full');
+    const result = $('[data-line="hooks"] .sheet-line-result')!;
+    expect(result.textContent).toContain(`${K}.result.hooks-ok`);
+    expect($$('.sheet-line-result')).toHaveLength(1);
+    expect(statusCalls).toBeGreaterThan(before);
+  });
+
+  it('프록시가 꺼져 있으면 자동 감지 셸로 설치한다(셸을 고르지 않는다)', async () => {
+    const deps = fixDeps();
+    await mount(withItem('proxy', { level: 'warn', reason: 'not-installed' }, ALL_OK), { fixDeps: deps });
+    await act(async () => { $('[data-line="proxy"] .sheet-line-action')!.click(); });
+    expect(deps.proxyInstall).toHaveBeenCalledWith('auto');
+  });
+
+  it('진단 정보 복사는 펼침 화면과 같은 기술 정보를 담는다', async () => {
+    await mount(STATUS_EXAMPLE);
+    act(() => $('[data-copy-diagnostics]')!.click());
+    const text = copied[0];
+    for (const needle of ['## Status', 'proxy: warn (bypassed)', 'port: 9999', 'schema: v75', 'retention: 30d', 'shell: zsh']) {
+      expect(text).toContain(needle);
+    }
+    expect($('details')!.textContent).toContain('9999');
+  });
+
+  it('상태를 못 읽으면 오류 한 줄을 보이고 진단 정보 복사는 그대로 된다', async () => {
+    await mount(new Error('status 404'));
+    expect($('[role="alert"]')!.textContent).toContain(`${K}.status-failed`);
+    act(() => $('[data-copy-diagnostics]')!.click());
+    expect(copied[0]).toContain('port: 9999');
+    expect(copied[0]).not.toContain('## Status');
+  });
+
+  it('focusId 로 들어오면 그 줄로 스크롤한다', async () => {
+    const spy = vi.fn();
+    const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+    const orig = proto.scrollIntoView;
+    proto.scrollIntoView = spy;
+    try {
+      await mount(STATUS_EXAMPLE, { focusId: 'proxy' });
+      expect(spy).toHaveBeenCalled();
+      expect(spy.mock.contexts[0]).toBe($('#proxy'));
+    } finally {
+      proto.scrollIntoView = orig;
+    }
+  });
+
+  it('관계 그래프는 멈췄을 때만 줄이 생긴다', async () => {
+    await mount(ALL_OK);
+    expect($('[data-line="graph"]')).toBeNull();
+    const stopped = { ...bundle, diag: { ...diag, graph: { ...diag.graph, sync: { running: false, cursor: 1 } } } };
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount(ALL_OK, { bundleFetcher: async () => stopped });
+    expect($('[data-line="graph"]')!.textContent).toContain(`${K}.graph.stopped`);
+  });
+});
+
+describe('설정 한 장 문구 키 — 4개 언어', () => {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../../locales');
+  const sheetOf = (lang: string) =>
+    (JSON.parse(readFileSync(join(dir, lang, 'ui.json'), 'utf8')) as { 'settings-view': { sheet: Record<string, Record<string, string>> } })['settings-view'].sheet;
+
+  it.each(['ko', 'en', 'ja', 'zh'])('%s 에 줄 판정이 만드는 문구 키가 모두 있다', (lang) => {
+    const sheet = sheetOf(lang);
+    for (const [id, reasons] of Object.entries(KNOWN_REASONS)) {
+      for (const r of reasons) expect(sheet[id]?.[r], `${id}.${r}`).toBeTypeOf('string');
+    }
+    for (const lvl of ['ok', 'warn', 'error']) expect(sheet.level[lvl]).toBeTypeOf('string');
+    expect(sheet.version['update-available-brew']).toContain('{{cmd}}');
+  });
+});
