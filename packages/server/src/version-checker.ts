@@ -7,6 +7,7 @@
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { logVerbose } from '@spyglass/storage';
+import { config } from '@spyglass/types';
 
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
