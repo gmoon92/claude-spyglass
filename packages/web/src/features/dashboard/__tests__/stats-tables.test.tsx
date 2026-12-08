@@ -163,6 +163,10 @@ describe('SystemPromptLibrary — 골든마스터', () => {
     expect(html).toContain('syslib-size-warn'); // 20KB 행
     expect(html).toContain('data-syslib-hash="aaaaaaaaaaaa1111"');
     expect(html).toContain('aaaaaaaaaaaa…'); // hash.slice(0,12)
+    // 열 이름은 언어리소스 키로 그린다(영문 Hash·First Seen 하드코딩 제거).
+    expect(html).toContain('ui:syslib.col-hash');
+    expect(html).toContain('ui:syslib.col-last-seen');
+    expect(html).not.toContain('First Seen');
   });
   it('ref_count 정렬 시 상위 hot 강조(syslib-ref-hot)', () => {
     const html = renderToStaticMarkup(

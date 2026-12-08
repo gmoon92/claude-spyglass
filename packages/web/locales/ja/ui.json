@@ -100,7 +100,8 @@
     },
     "footer": {
       "help-title": "キーボードショートカット (?)",
-      "help-aria": "キーボードショートカット"
+      "help-aria": "キーボードショートカット",
+      "tagline": "Claude Spyglass — Claude Code リアルタイムモニター"
     },
     "update-modal": {
       "title": "アップデートあり",
@@ -375,7 +376,15 @@
     "usage-input-tokens": "入力トークン",
     "usage-cache-read": "キャッシュ読み取りトークン",
     "usage-sessions": "セッション数",
-    "usage-period": "使用期間"
+    "usage-period": "使用期間",
+    "col-hash": "ハッシュ",
+    "col-size": "サイズ",
+    "col-segments": "セグメント",
+    "col-refs": "参照",
+    "col-first-seen": "初回",
+    "col-last-seen": "最終",
+    "detail-segments": "セグメント {{n}}",
+    "detail-refs": "参照 {{n}} 回"
   },
   "cache-panel": {
     "hit-rate": {

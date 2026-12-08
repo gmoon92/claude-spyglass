@@ -100,7 +100,8 @@
     },
     "footer": {
       "help-title": "键盘快捷键 (?)",
-      "help-aria": "键盘快捷键"
+      "help-aria": "键盘快捷键",
+      "tagline": "Claude Spyglass — Claude Code 实时监控"
     },
     "update-modal": {
       "title": "有可用更新",
@@ -375,7 +376,15 @@
     "usage-input-tokens": "输入词元",
     "usage-cache-read": "缓存读取词元",
     "usage-sessions": "会话数",
-    "usage-period": "使用期间"
+    "usage-period": "使用期间",
+    "col-hash": "哈希",
+    "col-size": "大小",
+    "col-segments": "片段",
+    "col-refs": "引用",
+    "col-first-seen": "首次出现",
+    "col-last-seen": "最近出现",
+    "detail-segments": "{{n}} 个片段",
+    "detail-refs": "引用 {{n}} 次"
   },
   "cache-panel": {
     "hit-rate": {

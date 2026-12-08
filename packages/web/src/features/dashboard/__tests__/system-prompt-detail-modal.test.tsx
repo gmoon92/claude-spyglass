@@ -79,8 +79,10 @@ describe('SystemPromptDetailModal — 상태 분기', () => {
     expect(out).toContain('class="syslib-detail-hash"');
     expect(out).toContain('hash-full-0001');
     expect(out).toContain('2.0 KB'); // formatBytes
-    expect(out).toContain('seg=3');
-    expect(out).toContain('ref=5');
+    // 조각·참조 수는 언어리소스 문구로 그린다(테스트 t 는 키를 돌려준다).
+    expect(out).toContain('ui:syslib.detail-segments');
+    expect(out).toContain('ui:syslib.detail-refs');
+    expect(out).not.toContain('seg=');
     expect(out).toContain('syslib-detail-content');
     expect(out).toContain('You are a helpful assistant.');
     // 닫기 버튼 계약(data-syslib-close + syslib-detail-close).

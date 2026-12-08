@@ -100,7 +100,8 @@
     },
     "footer": {
       "help-title": "Keyboard shortcuts (?)",
-      "help-aria": "Keyboard shortcuts"
+      "help-aria": "Keyboard shortcuts",
+      "tagline": "Claude Spyglass — real-time Claude Code monitor"
     },
     "update-modal": {
       "title": "Update available",
@@ -375,7 +376,15 @@
     "usage-input-tokens": "Input tokens",
     "usage-cache-read": "Cache-read tokens",
     "usage-sessions": "Sessions",
-    "usage-period": "Period"
+    "usage-period": "Period",
+    "col-hash": "Hash",
+    "col-size": "Size",
+    "col-segments": "Segments",
+    "col-refs": "Refs",
+    "col-first-seen": "First seen",
+    "col-last-seen": "Last seen",
+    "detail-segments": "{{n}} segments",
+    "detail-refs": "{{n}} refs"
   },
   "cache-panel": {
     "hit-rate": {

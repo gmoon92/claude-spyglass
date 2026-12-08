@@ -169,8 +169,8 @@ export function SystemPromptDetailModal({
         <header className="syslib-detail-head">
           <code className="syslib-detail-hash">{detail.hash}</code>
           <span>{formatBytes(detail.byte_size ?? null)}</span>
-          <span>seg={detail.segment_count ?? '?'}</span>
-          <span>ref={detail.ref_count ?? '?'}</span>
+          <span>{t('ui:syslib.detail-segments', { n: detail.segment_count ?? '?' })}</span>
+          <span>{t('ui:syslib.detail-refs', { n: detail.ref_count ?? '?' })}</span>
         </header>
         {detail.usage ? <SystemUsageCard usage={detail.usage} /> : null}
         <pre className="syslib-detail-content">{detail.content ?? ''}</pre>
