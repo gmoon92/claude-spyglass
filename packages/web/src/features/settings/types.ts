@@ -59,6 +59,17 @@ export interface HookData {
   profileEventCount?: number | null;
   /** full 프로필에는 있는데 아직 등록 안 된 event. 옛 서버엔 없음. */
   missingProfileEvents?: string[];
+  /** 훅 스크립트·프로필 위치(claude-hooks.ts HookPaths 1:1). 옛 서버엔 없음. */
+  hookFiles?: HookFiles;
+}
+
+/** 훅 파일 위치 — bundled: 배포판 동봉(SPYGLASS_HOOKS_ROOT), repo: git 저장소. missing 이 있으면 설치가 실패한다. */
+export interface HookFiles {
+  source: 'bundled' | 'repo';
+  spyglassDir: string;
+  script: string;
+  profile: string;
+  missing: string[];
 }
 
 // ── Graph DB (settings.ts handleDiag graph block :222-260 — P2-07 확장) ─────────

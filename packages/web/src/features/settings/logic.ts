@@ -44,10 +44,17 @@ export function isCommentHint(installHint: string): boolean {
  * 원본 :219-227 의 중첩 삼항을 평탄화(동치).
  */
 export function diagHookRowStatus(hooks: HookData): RowStatus {
+  // 훅 파일이 없으면 설치가 실패하므로 settings.json 상태보다 먼저 실패로.
+  if (hookFilesMissing(hooks).length > 0) return 'fail';
   if (!hooks.exists) return 'warn';
   if (!hooks.parsed) return 'fail';
   if (hooks.registeredCount === hooks.expectedCount) return 'ok';
   return 'warn';
+}
+
+/** 서버가 찾지 못한 훅 파일(수집 스크립트·프로필) 경로. 옛 서버·모두 있으면 빈 목록. */
+export function hookFilesMissing(hooks: HookData): string[] {
+  return hooks.hookFiles?.missing ?? [];
 }
 
 // ── Hook 섹션 통합 헬스 상태 (settings-view.js:409-413 healthState) ───────────

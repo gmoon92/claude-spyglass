@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { SettingsRow } from '../../components/settings/SettingsRow';
 import { InlineCopyButton } from '../../components/settings/InlineCopyButton';
 import { formatUptime } from '../../lib/settings-format';
-import { diagHookRowStatus, isCommentHint, versionRowStatus } from './logic';
+import { diagHookRowStatus, hookFilesMissing, isCommentHint, versionRowStatus } from './logic';
 import type { DiagData, VersionInfo, VersionKey } from './types';
 
 export interface DiagPanelViewProps {
@@ -60,7 +60,10 @@ export function DiagPanelView({ data, onJump, onCopy }: DiagPanelViewProps) {
 
   // hook 요약 row(원본 :219-240).
   const hookStatus = diagHookRowStatus(hooks);
-  const hookValue = hooks.exists
+  // 훅 파일이 없으면 설치가 실패하므로 settings.json 상태보다 원인을 먼저 보인다.
+  const hookValue = hookFilesMissing(hooks).length > 0
+    ? t('ui:settings-view.diag.hook-files-missing')
+    : hooks.exists
     ? hooks.parsed
       ? hooks.registeredCount === hooks.expectedCount
         ? t('ui:settings-view.diag.configured')
