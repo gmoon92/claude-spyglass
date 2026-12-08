@@ -116,7 +116,9 @@
       "input": "Input",
       "hit": "Hits",
       "creation": "Creation",
-      "hit-rate": "Hit rate"
+      "hit-rate": "Hit rate",
+      "context-used": "Context used",
+      "context-free": "Remaining"
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"

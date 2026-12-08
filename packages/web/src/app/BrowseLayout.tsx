@@ -41,7 +41,7 @@ import { subTypeOf, SUB_TYPES } from '../features/dashboard/request-types';
 import { SessionDetailContainer } from '../features/session-detail';
 import type { TurnRow } from '../features/session-detail/turns-fetcher';
 import { ContextChart } from '../features/dashboard/ContextChart';
-import { toContextTurns, buildCacheDonut, type SessionTurnLike } from '../features/dashboard/detail-chart-data';
+import { toContextTurns, buildContextDonut, type SessionTurnLike } from '../features/dashboard/detail-chart-data';
 import { DateRangeDropdown } from '../components/DateRangeDropdown';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { useSSEStore } from '../stores/sse-store';
@@ -134,11 +134,14 @@ export function BrowseLayout(): ReactElement {
   //   turns 의 fetch 소유자는 SessionDetailContainer(유일) — 동일 turns 를 onDetailData 콜백으로
   //   상향 수신한다. 과거 여기서 useSessionDetail 을 또 호출해 같은 세션 turns 를 2회 fetch 하던
   //   중복(주의 3)을 제거. selectedSession 없을 땐 컨테이너 미마운트 → 빈 기본값 유지.
-  const [detailData, setDetailData] = useState<{ turns: TurnRow[]; loading: boolean }>({
+  //   contextSaturation: 세션 단건 응답의 context_saturation — 세션 도넛(현재 컨텍스트 %) 입력(ux-clarity A5).
+  type DetailData = { turns: TurnRow[]; loading: boolean; contextSaturation: unknown };
+  const [detailData, setDetailData] = useState<DetailData>({
     turns: [],
     loading: false,
+    contextSaturation: null,
   });
-  const onDetailData = useCallback((d: { turns: TurnRow[]; loading: boolean }) => setDetailData(d), []);
+  const onDetailData = useCallback((d: DetailData) => setDetailData(d), []);
   const detailTurns = detailData.turns;
   const detailLoading = detailData.loading;
 
@@ -148,16 +151,19 @@ export function BrowseLayout(): ReactElement {
     [detailActive, detailTurns],
   );
 
-  // cache 도넛 2-슬라이스(레거시 flat-view.ts SSoT) — i18n 라벨 주입. default 모드엔 빈 배열.
+  // 세션 도넛 — 현재 컨텍스트 사용률 2-슬라이스(사용 중 / 남은 한도). 서버 context_saturation.latest_* 기준이라
+  //   /compact 뒤에는 따라 내려간다. 예전 '캐시 경유 비율' 도넛은 늘 99% 근처라 컨텍스트 %로 오해됐다(ux-clarity A5).
+  //   데이터 키는 레거시 donutMode 'cache' 를 그대로 쓴다(Chart.tsx 가운데 % 산식 = _cacheCreation ÷ 슬라이스 합).
+  const detailContextSaturation = detailData.contextSaturation;
   const donutCache: DonutDatum[] = useMemo(
     () =>
       detailActive
-        ? buildCacheDonut(detailTurns as unknown as SessionTurnLike[], {
-            cache: tx('ui:chart.label.cache'),
-            others: tx('ui:chart.label.others'),
+        ? buildContextDonut(detailContextSaturation, {
+            used: tx('ui:chart.label.context-used'),
+            free: tx('ui:chart.label.context-free'),
           })
         : [],
-    [detailActive, detailTurns],
+    [detailActive, detailContextSaturation],
   );
 
   // 차트 모드 → 도넛 모드 SSoT 동기(레거시 setChartMode: detail→cache / default→model).

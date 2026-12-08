@@ -116,7 +116,9 @@
       "input": "入力",
       "hit": "ヒット",
       "creation": "登録",
-      "hit-rate": "ヒット率"
+      "hit-rate": "ヒット率",
+      "context-used": "コンテキスト使用",
+      "context-free": "残り上限"
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"

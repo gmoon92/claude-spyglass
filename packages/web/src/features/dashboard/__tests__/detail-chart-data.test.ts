@@ -1,14 +1,11 @@
 /**
  * detail-chart-data.test.ts — detail 모드 차트 데이터 파생 순수 함수 검증.
  *
- * cache 도넛 산식: cacheDenom = read + creation + input.
- *  - 슬라이스: cache = read+creation(캐시 적중+신규 등록) / others = input(비캐시).
- *  - _cacheCreation 메타 = read+creation(가운데 캐시 적용 비율 분자), tokens<=0 슬라이스 제거.
+ * 컨텍스트 도넛: used = latest_context_tokens, free = 한도(used ÷ latest_pct) - used.
+ *  - _cacheCreation 메타 = used(가운데 % 분자), tokens<=0 슬라이스 제거(ux-clarity A5).
  */
 import { describe, it, expect } from 'vitest';
-import { toContextTurns, toCacheRequests, buildCacheDonut, type SessionTurnLike } from '../detail-chart-data';
-
-const LABELS = { cache: 'Cache', others: 'Others' };
+import { toContextTurns, buildContextDonut, type SessionTurnLike } from '../detail-chart-data';
 
 describe('toContextTurns', () => {
   it('prompt 필드를 ContextTurn 으로 통과 + turn_index 보존', () => {
@@ -29,75 +26,36 @@ describe('toContextTurns', () => {
   });
 });
 
-describe('toCacheRequests', () => {
-  it('prompt/tool_calls/responses 를 type 부여해 평탄화', () => {
-    const turns: SessionTurnLike[] = [
-      {
-        prompt: { cache_read_tokens: 500, cache_creation_tokens: 50, tokens_input: 10 },
-        tool_calls: [{ tokens_input: 5 }, { tokens_input: 7 }],
-        responses: [{ tokens_input: 0 }],
-      },
-    ];
-    const flat = toCacheRequests(turns);
-    expect(flat.map((r) => r.type)).toEqual(['prompt', 'tool_call', 'tool_call', 'response']);
-    // prompt 만 cache 필드 보유.
-    expect(flat[0].cache_read_tokens).toBe(500);
-    expect(flat[1].tokens_input).toBe(5);
-  });
-});
+describe('buildContextDonut — 현재 컨텍스트 사용률(서버 context_saturation.latest_*)', () => {
+  const L = { used: 'In use', free: 'Free' };
 
-describe('buildCacheDonut — cache=read+creation / others=input', () => {
-  it('cache=read+creation / others=input, _cacheCreation 메타, tokens<=0 제거', () => {
-    const turns: SessionTurnLike[] = [
-      {
-        prompt: { cache_read_tokens: 800, cache_creation_tokens: 20, tokens_input: 180 },
-      },
-    ];
-    // denom = 800 + 20 + 180 = 1000. cache=read+creation=820, others=input=180.
-    const donut = buildCacheDonut(turns, LABELS);
-    expect(donut).toHaveLength(2);
-    const cache = donut.find((d) => d.id === 'cache')!;
-    const others = donut.find((d) => d.id === 'others')!;
-    expect(cache.tokens).toBe(820);
-    expect(cache._cacheCreation).toBe(820);
-    expect(cache.label).toBe('Cache');
-    expect(others.tokens).toBe(180);
-    expect(others.label).toBe('Others');
+  it('used = latest_context_tokens, free = 한도 - used. 가운데 % 분자(_cacheCreation) = used', () => {
+    // 압축 뒤: 최고점 pct 0.968 이지만 지금은 315k / 1M — 도넛은 지금 값을 그린다.
+    const donut = buildContextDonut(
+      { pct: 0.968, context_tokens: 968_000, window_max: 1_000_000, latest_context_tokens: 315_000, latest_pct: 0.315 },
+      L,
+    );
+    expect(donut).toEqual([
+      { id: 'context-used', label: 'In use', tokens: 315_000, _cacheCreation: 315_000 },
+      { id: 'context-free', label: 'Free', tokens: 685_000 },
+    ]);
   });
 
-  it('read+creation=0 → cache 슬라이스 제거(tokens<=0 filter), input 만 others', () => {
-    const turns: SessionTurnLike[] = [
-      { prompt: { cache_read_tokens: 0, cache_creation_tokens: 0, tokens_input: 100 } },
-    ];
-    const donut = buildCacheDonut(turns, LABELS);
-    expect(donut.map((d) => d.id)).toEqual(['others']);
-    expect(donut[0].tokens).toBe(100);
+  it('한도는 latest_pct 로 되살린다(최고점 요청과 모델이 다르면 window_max 와 다를 수 있다)', () => {
+    const donut = buildContextDonut(
+      { window_max: 1_000_000, latest_context_tokens: 100_000, latest_pct: 0.5 },
+      L,
+    );
+    expect(donut.find((d) => d.id === 'context-free')!.tokens).toBe(100_000);
   });
 
-  it('input=0(전부 캐시) → others 슬라이스 제거, cache 만 노출', () => {
-    const turns: SessionTurnLike[] = [
-      { prompt: { cache_read_tokens: 100, cache_creation_tokens: 0, tokens_input: 0 } },
-    ];
-    const donut = buildCacheDonut(turns, LABELS);
-    expect(donut.map((d) => d.id)).toEqual(['cache']);
-    expect(donut[0].tokens).toBe(100);
+  it('값이 없거나 0 이면 빈 배열(도넛 no-data)', () => {
+    expect(buildContextDonut(null, L)).toEqual([]);
+    expect(buildContextDonut({ latest_context_tokens: 0, latest_pct: 0 }, L)).toEqual([]);
   });
 
-  it('tool_calls tokens_input 이 분모(others)에 포함됨(allRequests 분모 재현)', () => {
-    const turns: SessionTurnLike[] = [
-      {
-        prompt: { cache_read_tokens: 0, cache_creation_tokens: 10, tokens_input: 0 },
-        tool_calls: [{ tokens_input: 90 }],
-      },
-    ];
-    // denom = 0 + 10 + 90 = 100. cache=read+creation=10, others=input=90.
-    const donut = buildCacheDonut(turns, LABELS);
-    expect(donut.find((d) => d.id === 'cache')!.tokens).toBe(10);
-    expect(donut.find((d) => d.id === 'others')!.tokens).toBe(90);
-  });
-
-  it('빈 turns → 빈 도넛(모든 슬라이스 tokens=0 제거)', () => {
-    expect(buildCacheDonut([], LABELS)).toEqual([]);
-    expect(buildCacheDonut(null, LABELS)).toEqual([]);
+  it('한도를 넘으면 free 슬라이스는 없다', () => {
+    const donut = buildContextDonut({ latest_context_tokens: 210_000, latest_pct: 1.05 }, L);
+    expect(donut.map((d) => d.id)).toEqual(['context-used']);
   });
 });

@@ -46,6 +46,11 @@ export function parseAnomaliesResponse(json: unknown): SessionAnomalies {
 export interface UseSessionLoadOptions {
   /** anomaly 단건 fetch 완료 시 호출(파싱 결과 전달). */
   onAnomalies?: (a: SessionAnomalies) => void;
+  /**
+   * 값이 바뀌면 같은 세션도 다시 받는다(예: 턴 수). 컨텍스트 도넛이 세션을 처음 열 때 값에 멈추지 않게 한다
+   * (ux-clarity A5). 미지정이면 세션이 바뀔 때만 받는다.
+   */
+  refreshKey?: unknown;
 }
 
 /**
@@ -58,7 +63,7 @@ export interface UseSessionLoadOptions {
  * @param opts onAnomalies 콜백.
  */
 export function useSessionLoad(sessionId: string | null | undefined, opts: UseSessionLoadOptions = {}): void {
-  const { onAnomalies } = opts;
+  const { onAnomalies, refreshKey } = opts;
   useEffect(() => {
     if (!sessionId) return;
     const controller = new AbortController();
@@ -84,5 +89,5 @@ export function useSessionLoad(sessionId: string | null | undefined, opts: UseSe
     })();
 
     return () => controller.abort();
-  }, [sessionId, onAnomalies]);
+  }, [sessionId, onAnomalies, refreshKey]);
 }
