@@ -12,7 +12,7 @@
 
 /** obs-tooltip 콘텐츠 키 집합(카드4 + 카테고리4 + anomaly). 각 키는 .title/.desc i18n 키 베이스. */
 export const OBS_TOOLTIP_KEYS = [
-  'burn-rate',
+  'token-24h',
   'cache-health',
   'live-pulse',
   'tool-categories',
@@ -29,8 +29,8 @@ export const CACHE_PANEL_TOOLTIP_KEYS = ['hit-rate', 'ratio'] as const;
 /** stat-tooltip(command center strip) 콘텐츠 키. */
 export const STAT_TOOLTIP_KEYS = [
   'sessions',
-  'requests',
-  'tokens',
+  'api-requests',
+  'tokens-total',
   'active',
   'avg-duration',
   'p95',

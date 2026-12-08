@@ -367,10 +367,6 @@
     "estimated": "含估算"
   },
   "obs-tooltip": {
-    "burn-rate": {
-      "title": "Burn Rate · 24小时",
-      "desc": "过去24小时 prompt 请求的累计 Token 总量。\n· 大数字: 24小时累计 input+output Token\n· ▲/▼ %: 与昨日同时段相比的变化率\n· sparkline: 每小时 Token 用量的 24 根柱形图"
-    },
     "cache-health": {
       "title": "Cache Health · 提示词缓存",
       "desc": "提示词缓存的当前命中率与24小时趋势。\n· 大数字: cache_read / (input + cache_read)\n· 等级(●): ≥70% green / 30–69% blue / <30% amber\n· 节省: 通过缓存命中复用的输入 Token 累计量"
@@ -601,14 +597,6 @@
     "sessions": {
       "desc": "当前筛选时间段内创建的 Claude Code 会话数。\n执行 claude 命令时会话开始。",
       "title": "总会话数"
-    },
-    "requests": {
-      "desc": "prompt、tool_call、system 类型请求的总数。\n以钩子事件接收为基准。",
-      "title": "总请求数"
-    },
-    "tokens": {
-      "desc": "输入与输出 Token 的总和。\n包含 cache_creation 和 cache_read Token。",
-      "title": "总令牌数"
     },
     "active": {
       "desc": "当前实时运行的会话数。\n以 ended_at 为 NULL 且最近 30 分钟内有活动为基准（storage/_shared.LIVE_STALE_THRESHOLD_MS）。\n圆点颜色：绿色 = SSE 已连接，红色 = 已断开。",

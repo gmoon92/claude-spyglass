@@ -9,16 +9,16 @@
  *   클릭 시 onSelect(value) 통지(FilterBar controlled 선례). 원본의 명령형 클래스 토글(:506-510)은
  *   React 선언형 리렌더로 대체 — idempotent dataset.bound 가드 불필요(아키텍처 §5.5).
  *
- * data-{dataAttr}="{value}" 셀렉터 계약 보존(hook-profile / graph-mode / proxy-shell, 아키텍처 §4.2).
+ * data-{dataAttr}="{value}" 셀렉터 계약 보존(proxy-shell, 아키텍처 §4.2).
  *
- * P2-07 재사용: GraphPanel(graph-mode 3카드) / ProxyPanel(proxy-shell).
+ * 호출처: ProxyPanelView(proxy-shell 셸 선택 카드).
  *
  * @module components/settings/OptionCard
  */
 import { TooltipHost } from './TooltipHost';
 
 export interface OptionCardProps {
-  /** data-* 속성 접미사(예: 'hook-profile' / 'graph-mode' / 'proxy-shell'). 셀렉터 계약. */
+  /** data-* 속성 접미사(예: 'proxy-shell'). 셀렉터 계약. */
   dataAttr: string;
   /** 옵션 값 — data-{dataAttr}="{value}". */
   value: string;
