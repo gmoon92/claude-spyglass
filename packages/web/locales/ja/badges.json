@@ -18,6 +18,22 @@
     },
     "extract": {
       "chars": "計{{n}}文字"
+    },
+    "type": {
+      "prompt": "ユーザー入力",
+      "tool-call": "ツール実行",
+      "system": "システム",
+      "response": "応答"
+    },
+    "anomaly": {
+      "spike": "急増",
+      "loop": "繰り返し",
+      "slow": "遅い"
+    },
+    "role": {
+      "user": "ユーザー",
+      "assistant": "アシスタント",
+      "system": "システム"
     }
   }
 }

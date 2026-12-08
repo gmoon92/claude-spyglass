@@ -13,6 +13,7 @@
  * @module render/cells
  */
 import type { ReactElement, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { ToolIcon } from './badges';
 import { ToolStatusBadge } from './tool-status-badge';
@@ -34,6 +35,18 @@ interface RowLike {
 /** 액션 셀 내부(배지) — 원본 cells.js#makeActionCell → TypeBadge. */
 export { TypeBadge as ActionBadge } from './badges';
 
+/** Target 셀의 역할 이름 → 언어리소스 키(리터럴로 둬 키 존재·미사용 검사가 추적할 수 있게 한다). */
+const ROLE_LABEL_KEYS = {
+  user: 'badges:renderers.role.user',
+  assistant: 'badges:renderers.role.assistant',
+  system: 'badges:renderers.role.system',
+} as const;
+
+function RoleLabel({ role }: { role: keyof typeof ROLE_LABEL_KEYS }): ReactElement {
+  const { t } = useTranslation();
+  return <>{t(ROLE_LABEL_KEYS[role])}</>;
+}
+
 /**
  * Target 셀 내부 — 원본 cells.js#targetInnerHtml.
  * prompt/response/system 은 role-icon(ToolDot) + 라벨. tool_call 은 ToolIcon + 이름(+Skill/Agent detail).
@@ -48,7 +61,7 @@ export function targetInner(r: RowLike): { node: ReactNode; empty: boolean } {
         <span className="target-cell-inner target-role-user">
           <span className="action-name">
             <ToolDot size={12} />
-            user
+            <RoleLabel role="user" />
           </span>
         </span>
       ),
@@ -61,7 +74,7 @@ export function targetInner(r: RowLike): { node: ReactNode; empty: boolean } {
         <span className="target-cell-inner target-role-assistant">
           <span className="action-name">
             <ToolDot size={12} />
-            assistant
+            <RoleLabel role="assistant" />
           </span>
         </span>
       ),
@@ -74,7 +87,7 @@ export function targetInner(r: RowLike): { node: ReactNode; empty: boolean } {
         <span className="target-cell-inner target-role-system">
           <span className="action-name">
             <ToolDot size={12} />
-            system
+            <RoleLabel role="system" />
           </span>
         </span>
       ),

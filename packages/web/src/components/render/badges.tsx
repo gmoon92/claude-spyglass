@@ -15,17 +15,35 @@
  * @module render/badges
  */
 import type { ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SkillDot, McpDot, AgentDot, ToolDot } from '../design-system/icons';
+
+/** 타입 → 배지 문구 키(리터럴로 둬 키 존재·미사용 검사가 추적할 수 있게 한다). */
+const TYPE_LABEL_KEYS: Record<string, string> = {
+  prompt: 'badges:renderers.type.prompt',
+  tool_call: 'badges:renderers.type.tool-call',
+  system: 'badges:renderers.type.system',
+  response: 'badges:renderers.type.response',
+};
+
+/** 이상 배지 → 문구 키. */
+const ANOMALY_LABEL_KEYS: Record<string, string> = {
+  spike: 'badges:renderers.anomaly.spike',
+  loop: 'badges:renderers.anomaly.loop',
+  slow: 'badges:renderers.anomaly.slow',
+};
 
 /**
  * 타입 배지 — prompt / tool_call / system / response / unknown.
  * 원본 badges.js#typeBadge 의 tone map·라벨 분기 1:1.
  */
 export function TypeBadge({ type }: { type: string | null | undefined }): ReactElement {
-  const known = ['prompt', 'tool_call', 'system', 'response'];
+  const { t: tr } = useTranslation();
   const t = type ?? '';
-  const cls = known.includes(t) ? t : 'unknown';
-  const label = known.includes(t) ? t : t || '?';
+  const labelKey = TYPE_LABEL_KEYS[t];
+  const cls = labelKey ? t : 'unknown';
+  // 알려진 타입은 언어리소스 문구, 모르는 타입은 원문 그대로.
+  const label = labelKey ? tr(labelKey) : t || '?';
   const toneMap: Record<string, string> = {
     prompt: 'brand',
     tool_call: 'success',
@@ -33,9 +51,9 @@ export function TypeBadge({ type }: { type: string | null | undefined }): ReactE
     response: 'info',
   };
   const tone = toneMap[t] ?? 'neutral';
-  // 원본은 title/aria-label 에 escHtml(type) — React 자동 이스케이프로 동치(정규화에서 엔티티 디코드).
+  // 툴팁·스크린리더도 보이는 문구와 같게 한다(원문 tool_call 노출 제거). class 는 원문 타입 그대로(CSS 계약).
   return (
-    <span className={`type-badge type-${cls} ds-badge`} data-tone={tone} data-tip={t} aria-label={t}>
+    <span className={`type-badge type-${cls} ds-badge`} data-tone={tone} data-tip={label} aria-label={label}>
       {label}
     </span>
   );
@@ -100,6 +118,7 @@ export function ToolIcon({
  * slow 는 duration 셀로 분리되므로 호출 측에서 제외(원본 makeRequestRow 와 동일).
  */
 export function AnomalyBadges({ flags }: { flags: Set<string> | null | undefined }): ReactElement | null {
+  const { t } = useTranslation();
   if (!flags || flags.size === 0) return null;
   const toneMap: Record<string, string> = { spike: 'warn', loop: 'info', slow: 'warn' };
   return (
@@ -111,7 +130,7 @@ export function AnomalyBadges({ flags }: { flags: Set<string> | null | undefined
           data-tone={toneMap[f] ?? 'neutral'}
           data-mini-badge-tooltip={f}
         >
-          {f}
+          {ANOMALY_LABEL_KEYS[f] ? t(ANOMALY_LABEL_KEYS[f]) : f}
         </span>
       ))}
     </>
@@ -123,9 +142,10 @@ export function AnomalyBadges({ flags }: { flags: Set<string> | null | undefined
  * (원본은 ds-badge·data-tone 없이 badge-slow + tooltip 만)
  */
 export function SlowBadge(): ReactElement {
+  const { t } = useTranslation();
   return (
     <span className="mini-badge badge-slow" data-mini-badge-tooltip="slow">
-      slow
+      {t(ANOMALY_LABEL_KEYS.slow ?? '')}
     </span>
   );
 }

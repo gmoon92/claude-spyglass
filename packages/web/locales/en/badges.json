@@ -18,6 +18,22 @@
     },
     "extract": {
       "chars": "{{n}} chars total"
+    },
+    "type": {
+      "prompt": "User input",
+      "tool-call": "Tool call",
+      "system": "System",
+      "response": "Response"
+    },
+    "anomaly": {
+      "spike": "Spike",
+      "loop": "Loop",
+      "slow": "Slow"
+    },
+    "role": {
+      "user": "User",
+      "assistant": "Assistant",
+      "system": "System"
     }
   }
 }

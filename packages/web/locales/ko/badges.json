@@ -18,6 +18,22 @@
     },
     "extract": {
       "chars": "총 {{n}}자"
+    },
+    "type": {
+      "prompt": "사용자 입력",
+      "tool-call": "도구 실행",
+      "system": "시스템",
+      "response": "응답"
+    },
+    "anomaly": {
+      "spike": "토큰 급증",
+      "loop": "반복 호출",
+      "slow": "느림"
+    },
+    "role": {
+      "user": "사용자",
+      "assistant": "어시스턴트",
+      "system": "시스템"
     }
   }
 }

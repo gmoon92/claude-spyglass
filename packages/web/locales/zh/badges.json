@@ -18,6 +18,22 @@
     },
     "extract": {
       "chars": "共{{n}}字"
+    },
+    "type": {
+      "prompt": "用户输入",
+      "tool-call": "工具调用",
+      "system": "系统",
+      "response": "响应"
+    },
+    "anomaly": {
+      "spike": "激增",
+      "loop": "循环",
+      "slow": "慢"
+    },
+    "role": {
+      "user": "用户",
+      "assistant": "助手",
+      "system": "系统"
     }
   }
 }
