@@ -128,10 +128,6 @@ function resolveServerLaunch(cfg) {
         //   web 은 'git' 이외의 채널에서 git pull 기반 배지/모달을 숨긴다.
         //   Electron 자체 update 흐름은 메인 프로세스의 auto-updater.js 가 담당.
         SPYGLASS_UPDATE_CHANNEL: 'packaged',
-        // Graph projection 비활성 — native @ladybugdb 가 packaged 환경에 미동봉이므로
-        // 'off' 로 명시해 시작 시 native import 시도 자체를 차단 (booting 안전).
-        //   storage-graph 의 circuit breaker 가 동작하긴 하나, 첫 부팅 에러 로그를 피하려 명시.
-        SPYGLASS_GRAPH_MODE: 'off',
       },
     };
   }
