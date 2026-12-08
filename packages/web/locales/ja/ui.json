@@ -82,7 +82,7 @@
       "col-cache": "キャッシュ",
       "col-duration": "応答時間",
       "col-session": "セッション",
-      "cache-tip-title": "プロンプトキャッシュ",
+      "cache-tip-title": "キャッシュ",
       "cache-tip-read": "キャッシュ読み取り",
       "cache-tip-write": "キャッシュ書き込み",
       "cache-tip-tokens": "{{n}} トークン"
