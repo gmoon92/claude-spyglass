@@ -416,7 +416,7 @@
     },
     "cache-hit": {
       "title": "Cache hit rate",
-      "desc": "Share of input tokens read from the cache. Higher means less recomputation, so faster and cheaper.\n· Large number: rate for the most recent hour with data (cache read ÷ (input + cache read))\n· ●: green at 70% or more, blue at 30–69%, orange below 30%\n· Saved: tokens read from the cache in the last 24 hours\n· Line: hourly rate"
+      "desc": "Share of all input (new input + cache write + cache read) that was read from the cache. Higher means less recomputation, so faster and cheaper.\n· Large number: rate for the most recent hour with data\n· ●: green at 70% or more, blue at 30–69%, orange below 30%\n· Saved: tokens read from the cache in the last 24 hours\n· Line: hourly rate\n· 'incl. est.': values for sessions without the proxy were estimated from hook records"
     },
     "last-activity": {
       "title": "Last activity",

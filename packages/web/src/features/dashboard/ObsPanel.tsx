@@ -127,7 +127,10 @@ export function CacheHealthCard({
   const p = payload as CacheHealthPayload;
   const hitPct = ((p.hit_rate_now as number) * 100).toFixed(1);
   const series = (p.buckets ?? []).map((b) => b.hit_rate ?? null);
-  const sub = t('ui:obs-panel.savings', { val: fmtToken(p.savings_tokens_total || 0) });
+  const sub = [
+    t('ui:obs-panel.savings', { val: fmtToken(p.savings_tokens_total || 0) }),
+    p.estimated ? t('ui:obs-panel.estimated') : '',
+  ].filter(Boolean).join(' · ');
   const trendCls = cacheHealthTrendCls(p.hit_rate_now as number);
   return (
     <div className="obs-card obs-card--titled" id="cardCacheHealth" data-obs-tooltip="cache-hit">

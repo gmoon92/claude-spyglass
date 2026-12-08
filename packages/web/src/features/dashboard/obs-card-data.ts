@@ -75,6 +75,8 @@ export interface CacheHealthPayload {
   buckets?: Array<{ hour_ts?: number; hit_rate?: number; savings_tokens?: number }> | null;
   hit_rate_now?: number | null;
   savings_tokens_total?: number;
+  /** 프록시를 거치지 않은 세션의 훅 추정이 섞였는지 — 토큰 카드(A6)와 같은 규칙으로 '추정 포함' 표시. */
+  estimated?: boolean;
 }
 
 /** cache-health 빈 상태 판정 SSoT(원본 obs-panel.js:85). */
