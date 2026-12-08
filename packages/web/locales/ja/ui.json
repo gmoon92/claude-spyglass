@@ -378,10 +378,6 @@
     "title-activity": "最後の活動"
   },
   "obs-tooltip": {
-    "cache-health": {
-      "title": "Cache Health · プロンプトキャッシュ",
-      "desc": "プロンプトキャッシュの現在のヒット率と24時間トレンド。\n· 大きな数値: cache_read / (input + cache_read)\n· グレード(●): ≥70% green / 30–69% blue / <30% amber\n· 節約: キャッシュヒットで再利用された入力トークン累計"
-    },
     "live-pulse": {
       "title": "Live Pulse · リアルタイム活動",
       "desc": "現在のセッション活動状態。\n· 大きなテキスト: 最新イベント発生時刻 (relative)\n· ● n: アクティブセッション数 (直近60秒以内の活動)\n· sparkline: 5分窓のツール呼び出し数 (Phase 2)"

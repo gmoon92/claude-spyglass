@@ -378,10 +378,6 @@
     "title-activity": "Last activity"
   },
   "obs-tooltip": {
-    "cache-health": {
-      "title": "Cache Health · Prompt Cache",
-      "desc": "Current hit ratio and 24h trend for the prompt cache.\n· Large number: cache_read / (input + cache_read)\n· Grade (●): ≥70% green / 30–69% blue / <30% amber\n· Savings: accumulated input tokens reused via cache hits"
-    },
     "live-pulse": {
       "title": "Live Pulse · Real-time Activity",
       "desc": "Current session activity status.\n· Large text: timestamp of the most recent event (relative)\n· ● n: number of active sessions (activity within the last 60s)\n· sparkline: tool calls in a 5-minute window (Phase 2)"

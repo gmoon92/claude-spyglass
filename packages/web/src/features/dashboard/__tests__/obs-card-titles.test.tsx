@@ -12,6 +12,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { i18next } from '../../../lib/i18n';
 import { BurnRateCard, CacheHealthCard, LivePulseCard } from '../ObsPanel';
+import { OBS_TOOLTIP_KEYS } from '../tooltip';
 import koUi from '../../../../locales/ko/ui.json';
 import enUi from '../../../../locales/en/ui.json';
 import jaUi from '../../../../locales/ja/ui.json';
@@ -75,6 +76,14 @@ describe('obs 카드 제목·툴팁', () => {
         expect(ui['obs-tooltip'][k].desc).toBeTruthy();
       }
     }
+  });
+
+  it('툴팁 키 레지스트리와 4개 언어 obs-tooltip 키가 같다(지운 cache-health 가 남지 않고, 새 카드 키가 빠지지 않는다)', () => {
+    const registry = [...OBS_TOOLTIP_KEYS].sort();
+    for (const ui of [koUi, enUi, jaUi, zhUi] as unknown as Array<Record<string, Record<string, unknown>>>) {
+      expect(Object.keys(ui['obs-tooltip']).sort()).toEqual(registry);
+    }
+    expect(registry).not.toContain('cache-health');
   });
 });
 

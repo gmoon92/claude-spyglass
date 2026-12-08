@@ -96,8 +96,8 @@ function miniBadgeContent(key: string, t: TFunc): TooltipContent | null {
 
 /**
  * data-obs-tooltip 값 → i18n 키. 레거시 OBS_TOOLTIP_CONTENT(obs-tooltip.js:12) 1:1.
- * obs 카드/카테고리/anomaly: burn-rate / cache-health / live-pulse / tool-categories /
- *   cat-Agent / cat-Skill / cat-MCP / cat-Native / anomaly.
+ * obs 카드/카테고리/anomaly: features/dashboard/tooltip.ts OBS_TOOLTIP_KEYS 가 목록의 단일 출처
+ *   (token-24h / cache-hit / last-activity / … — ux-clarity D2 에서 cache-health 는 지움).
  */
 function obsContent(key: string, t: TFunc): TooltipContent | null {
   const ns = `ui:obs-tooltip.${key}`;
