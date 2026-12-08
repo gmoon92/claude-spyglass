@@ -34,6 +34,7 @@ import { type ChartTokens } from '../components/Chart';
 import { TimelineChart } from '../components/TimelineChart';
 import { useColResize } from '../components/use-col-resize';
 import { type DataByKind, type DonutDatum } from '../components/chart-data';
+import { RequestTableHead } from '../components/render/RequestTableHead';
 import { RequestRow, buildSearchHaystack } from '../components/render/RequestRow';
 import { SearchBox } from '../components/SearchBox';
 import { FilterBar } from '../components/FilterBar';
@@ -555,12 +556,12 @@ export function BrowseLayout(): ReactElement {
           <div id="defaultView" className={detailActive ? 'right-view' : 'right-view active'}>
             <div className="view-section fill card">
               <div className="view-section-header">
-                <span className="panel-label">Recent requests</span>
+                <span className="panel-label">{tx('ui:html.requests-panel.label')}</span>
                 <div className="feed-controls">
                   <div id="feedSearchContainer" className="feed-search">
                     <SearchBox
                       value={searchQuery}
-                      placeholder="model / tool / message"
+                      placeholder={tx('ui:html.requests-panel.search-placeholder')}
                       clearLabel={tx('ui:search-box.clear-label')}
                       onSearch={setSearchQuery}
                       focusSignal={searchFocusSignal}
@@ -599,20 +600,7 @@ export function BrowseLayout(): ReactElement {
                     <col style={{ width: '90px' }} />
                     <col style={{ width: '88px' }} />
                   </colgroup>
-                  <thead>
-                    <tr>
-                      <th>Time</th>
-                      <th>Action</th>
-                      <th>Target</th>
-                      <th>Model</th>
-                      <th>Message</th>
-                      <th style={{ textAlign: 'right' }}>in</th>
-                      <th style={{ textAlign: 'right' }}>out</th>
-                      <th style={{ textAlign: 'right' }}>Cache</th>
-                      <th style={{ textAlign: 'right' }}>Duration</th>
-                      <th>Session</th>
-                    </tr>
-                  </thead>
+                  <RequestTableHead showSession />
                   <tbody id="requestsBody">
                     {feedFreeze.rows.map((r, i) => (
                       <RequestRow
