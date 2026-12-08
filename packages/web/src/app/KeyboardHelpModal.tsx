@@ -14,17 +14,11 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KEYBOARD_FILTER_KEYS } from './use-keyboard-shortcuts';
+import { i18nKeySeg } from '../components/FilterBar';
 
-/** 필터 키 → 도움말 표시 라벨(레거시 renderKbdHelpModal 하드코딩 텍스트 1:1). */
-const FILTER_KEY_LABELS: Record<string, string> = {
-  all: 'All',
-  agent: 'Agent',
-  skill: 'Skill',
-  mcp: 'MCP',
-};
-
-function filterKeyLabel(key: string): string {
-  return FILTER_KEY_LABELS[key] ?? key; // prompt/system/tool_call 은 키 그대로(레거시 동일).
+/** 필터 키 → 도움말 라벨 키. 화면 필터 버튼(FilterBar)과 같은 `ui:filter-bar.*` 문구를 쓴다. */
+function filterLabelKey(key: string): string {
+  return `ui:filter-bar.${i18nKeySeg(key)}`;
 }
 
 export interface KeyboardHelpModalProps {
@@ -85,7 +79,7 @@ export function KeyboardHelpModal({ open, onClose }: KeyboardHelpModalProps): Re
             {KEYBOARD_FILTER_KEYS.map((key, i) => (
               <div className="kbd-help-row" key={key}>
                 <span className="kbd-key">{i + 1}</span>
-                <span className="kbd-help-desc">{filterKeyLabel(key)}</span>
+                <span className="kbd-help-desc">{t(filterLabelKey(key))}</span>
               </div>
             ))}
           </div>

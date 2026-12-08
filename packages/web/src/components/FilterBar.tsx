@@ -70,7 +70,7 @@ export interface FilterBarProps {
 }
 
 /** 필터 키(data-type 계약, 'tool_call') → i18n 키 세그먼트(하이픈 'tool-call'). 원본 filter-bar.js 매핑 1:1. */
-function i18nKeySeg(key: string): string {
+export function i18nKeySeg(key: string): string {
   return key.replace(/_/g, '-');
 }
 
