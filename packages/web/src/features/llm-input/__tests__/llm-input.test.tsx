@@ -56,10 +56,13 @@ describe('LLMInput — a-head 헤더', () => {
     expect(out).toContain('req-abc123def456'); // req 칩 data-tip(full id)
     // system 핀 칩 — seg·size 요약 + ref 버튼(hash 계약)
     expect(out).toContain('llm-input-syspin');
-    expect(out).toContain('seg 3');
+    // 조각·참조 수는 시스템 프롬프트 라이브러리와 같은 언어리소스 문구(테스트 t 는 키를 돌려준다).
+    expect(out).toContain('ui:syslib.detail-segments');
     expect(out).toContain('2.0 KB');
     expect(out).toContain('data-refs-hash="hash0123456789abcdef"');
-    expect(out).toContain('ref 5');
+    expect(out).toContain('ui:syslib.detail-refs');
+    expect(out).toContain('ui:llm-input.chat.req-label');
+    expect(out).not.toContain('seg 3');
   });
 
   it('systemHash 없음 → system 핀 칩 자리에 pill--empty', () => {

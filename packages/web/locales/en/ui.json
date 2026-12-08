@@ -259,7 +259,8 @@
       "paused": "Past view",
       "paused-tip": "Viewing a past request — auto-update paused. Click 'New requests' to resume live.",
       "new-requests": "{{count}} new ↓",
-      "resize-aria": "Resize chat / inspector"
+      "resize-aria": "Resize chat / inspector",
+      "req-label": "Request {{id}}"
     }
   },
   "meta-docs-view": {

@@ -270,7 +270,7 @@ export function SystemPinChip({ hash, size, content, meta, open, onToggle, onRef
         </span>
         <span className="llm-input-syspin-label">{t('ui:llm-input.chat.system-title')}</span>
         <span className="llm-input-syspin-meta" data-tip={t('ui:llm-input.segment-count-title')}>
-          seg {meta?.segment_count ?? '?'} · {bytes}
+          {t('ui:syslib.detail-segments', { n: meta?.segment_count ?? '?' })} · {bytes}
         </span>
         {efficiency != null ? (
           <span
@@ -293,7 +293,7 @@ export function SystemPinChip({ hash, size, content, meta, open, onToggle, onRef
           onRefsClick?.(hash);
         }}
       >
-        ref {refCount}
+        {t('ui:syslib.detail-refs', { n: refCount })}
       </button>
     </span>
   );

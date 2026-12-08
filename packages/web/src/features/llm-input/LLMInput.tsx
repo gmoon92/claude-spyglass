@@ -182,7 +182,7 @@ export function LLMInput(props: LLMInputProps): ReactElement {
             <ProxyChip proxyList={proxyList} activeId={requestId} onSelect={onSelectProxy} />
           ) : null}
           <span className="llm-input-abar-meta">
-            <span className="pill" data-tip={requestId}>req {requestId.slice(0, 8) || '—'}</span>
+            <span className="pill" data-tip={requestId}>{t('ui:llm-input.chat.req-label', { id: requestId.slice(0, 8) || '—' })}</span>
             {/* system 칩 — req 옆 한 줄 토글 칩(seg·size·ref). 펼치면 헤더 아래 전문(SystemPinBody). */}
             <SystemPinChip
               hash={systemHash}
