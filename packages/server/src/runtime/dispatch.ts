@@ -15,6 +15,7 @@ import { handleProxy } from '../proxy';
 import type { SpyglassDatabase } from '@spyglass/storage';
 import { corsHeaders, preflightResponse } from '@spyglass/types';
 import { config } from '@spyglass/types';
+import { rejectCrossSiteWrite } from './origin-guard';
 
 /**
  * web 정적 파일 루트 — packaged(Electron desktop) 환경에서는 `SPYGLASS_WEB_ROOT`
@@ -43,6 +44,10 @@ export async function handleRequest(req: Request, db: SpyglassDatabase): Promise
   if (req.method === 'OPTIONS') {
     return preflightResponse(req);
   }
+
+  // 다른 사이트에서 온 쓰기 요청(CSRF) 차단 — 라우팅 전에 한 번. 판정은 origin-guard.ts.
+  const blocked = rejectCrossSiteWrite(req);
+  if (blocked) return blocked;
 
   try {
     // /v1/* — Anthropic API 프록시 (ANTHROPIC_BASE_URL 설정 시 활성화)
