@@ -12,6 +12,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useSSEStore, initialSSEState } from '../../../stores/sse-store';
 import type { NewProxyRequestEvent } from '../../../schema/sse-schema';
+import { buildContextDonut, isAwaitingPostCompact } from '../../dashboard/detail-chart-data';
 import { useSessionLoad, SESSION_ANOMALY_REFRESH_MS, type SessionAnomalies } from '../detail-view';
 import { ensureDom } from '../../../test-support/ensure-dom';
 
@@ -94,5 +95,28 @@ describe('useSessionLoad — 실시간 다시 받기', () => {
     act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('도넛 흐름 — 압축 시작에 측정 대기로, 다음 proxy 요청에 압축 후 값으로 바뀐다', async () => {
+    const L = { used: 'u', free: 'f' };
+    const sat = (c: Record<string, unknown>) =>
+      new Response(JSON.stringify({ data: { anomalies: { context_saturation: c } } }));
+    fetchMock.mockImplementationOnce(async () =>
+      sat({ latest_context_tokens: 965_923, latest_pct: 0.966, awaiting_post_compact: true }));
+    act(() => { useSSEStore.getState().applySessionUpdate({ session_id: 's1', action: 'compacting' }); });
+    act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
+    await flush();
+    const waiting = received.at(-1)!.contextSaturation;
+    expect(isAwaitingPostCompact(waiting)).toBe(true);
+    expect(buildContextDonut(waiting, L)).toEqual([]);
+
+    fetchMock.mockImplementationOnce(async () =>
+      sat({ latest_context_tokens: 67_217, latest_pct: 0.067217, awaiting_post_compact: false }));
+    act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'after-compact')); });
+    act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
+    await flush();
+    const after = received.at(-1)!.contextSaturation;
+    expect(isAwaitingPostCompact(after)).toBe(false);
+    expect(buildContextDonut(after, L)[0]).toMatchObject({ id: 'context-used', tokens: 67_217 });
   });
 });
