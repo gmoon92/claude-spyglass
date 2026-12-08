@@ -38,6 +38,9 @@ const I18N_MAP: Record<string, string> = {
   'ui:anomaly.context-saturation.critical.label': '▦ ctx {pct}%',
   'ui:anomaly.context-saturation.critical.tooltip': 'Session context {pct}% used — approaching limit',
   'ui:anomaly.context-saturation.critical.modal': '/clear or /compact recommended',
+  'ui:anomaly.context-saturation.peak': 'session peak {pct}%',
+  'ui:anomaly.context-saturation.awaiting.label': '▦ ctx measuring after compact',
+  'ui:anomaly.context-saturation.awaiting.tooltip': 'Context was compacted — usage updates on the next request',
   'ui:anomaly.agent-spike.tooltip': 'Agent is {n}× parent row',
   'ui:anomaly.agent-spike.modal': 'Agent token spike · ↑×{n} · split session',
   'ui:anomaly.agent-spike.summary': '↑{n}× larger than parent row',
@@ -128,6 +131,37 @@ describe('ContextSaturationBadge 골든마스터', () => {
   });
   it('normal (미노출)', () => {
     expect(renderToStaticMarkup(<ContextSaturationBadge ctxSat={{ stage: 'normal' }} />)).toBe('');
+  });
+});
+
+// ── context-saturation 현재 값(latest_pct) 기준 표시 ─────────────────────────────
+describe('ContextSaturationBadge — 현재 값 기준', () => {
+  it('latest_pct 를 표시하고, 최고점이 더 높으면 툴팁에 세션 최고를 덧붙인다', () => {
+    const html = tsx(<ContextSaturationBadge ctxSat={{ stage: 'warn', pct: 0.97, latest_pct: 0.72 }} />);
+    expect(html).toContain('>▦ ctx 72%<');
+    expect(html).toContain('data-tip="Session context 72% used — approaching limit · session peak 97% · /clear or /compact recommended"');
+  });
+
+  it('최고점과 현재가 같으면 세션 최고를 붙이지 않는다', () => {
+    const html = tsx(<ContextSaturationBadge ctxSat={{ stage: 'critical', pct: 0.9, latest_pct: 0.9 }} />);
+    expect(html).toContain('>▦ ctx 90%<');
+    expect(html).not.toContain('session peak');
+  });
+
+  it('압축 후 측정 대기 — stage 가 없어도 대기 배지를 보여 준다', () => {
+    const html = tsx(
+      <ContextSaturationBadge ctxSat={{ stage: null, pct: 0.97, latest_pct: 0.96, awaiting_post_compact: true }} />,
+    );
+    expect(html).toContain('data-context-saturation-stage="awaiting"');
+    expect(html).toContain('data-tone="muted"');
+    expect(html).toContain('>▦ ctx measuring after compact<');
+    expect(html).toContain('session peak 97%');
+  });
+
+  it('stage 없고 대기도 아니면 미노출(압축 뒤 정상 사용률)', () => {
+    expect(renderToStaticMarkup(
+      <ContextSaturationBadge ctxSat={{ stage: null, pct: 0.97, latest_pct: 0.3, awaiting_post_compact: false }} />,
+    )).toBe('');
   });
 });
 

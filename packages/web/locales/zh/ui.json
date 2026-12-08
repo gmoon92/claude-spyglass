@@ -432,7 +432,12 @@
         "label": "▦ ctx {{pct}}%",
         "tooltip": "会话上下文已使用 {{pct}}% — 接近上限",
         "modal": "建议使用 /clear 或 /compact"
-      }
+      },
+      "awaiting": {
+        "label": "▦ 压缩后等待测量",
+        "tooltip": "上下文已压缩 — 下一次请求后显示压缩后的使用率"
+      },
+      "peak": "会话最高 {{pct}}%"
     },
     "agent-spike": {
       "label": "↑×{{n}}",

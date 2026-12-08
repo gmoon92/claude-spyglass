@@ -201,6 +201,24 @@ describe('applySessionUpdate — 생명주기 패치 (main.js:412-426)', () => {
   });
 });
 
+describe("applySessionUpdate — action='compacting' (압축 시작 신호)", () => {
+  it('세션별 compactSignals 를 1씩 올리고, 캐시에 없는 세션이어도 refetch 신호는 내지 않는다', () => {
+    const s = useSSEStore.getState();
+    s.applySessionUpdate(makeSessUpdate({ session_id: 'ghost', action: 'compacting' }));
+    s.applySessionUpdate(makeSessUpdate({ session_id: 'ghost', action: 'compacting' }));
+    const st = useSSEStore.getState();
+    expect(st.compactSignals.ghost).toBe(2);
+    expect(st.needsSessionsRefetch).toBe(false);
+  });
+
+  it('ended_at 은 건드리지 않는다', () => {
+    useSSEStore.setState({ sessions: [{ id: 's1', ended_at: 7 } as never] });
+    useSSEStore.getState().applySessionUpdate(makeSessUpdate({ session_id: 's1', action: 'compacting' }));
+    const sess = useSSEStore.getState().sessions.find((x) => (x as { id: string }).id === 's1');
+    expect((sess as { ended_at: number | null }).ended_at).toBe(7);
+  });
+});
+
 describe('applyNewProxyRequest — proxy feed prepend(+cap) (main.js:399-409)', () => {
   it('proxy 요청을 proxyFeed 최상단에 prepend', () => {
     useSSEStore.getState().applyNewProxyRequest(makeProxy({ id: 'p1' }));

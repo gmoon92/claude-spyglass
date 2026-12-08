@@ -75,25 +75,41 @@ export function bloatedSysInfo(bs: unknown): BloatedSysInfo | null {
 
 /** context-saturation 배지 표시 정보. 노출 안 함이면 null. */
 export interface ContextSaturationInfo {
-  stage: 'warn' | 'critical';
+  /** 'awaiting' = 압축 후 측정 대기(서버 awaiting_post_compact). */
+  stage: 'warn' | 'critical' | 'awaiting';
+  /** 현재 사용률(latest_pct, 구 응답이면 pct) 정수 %. */
   pct: number | '?';
-  tone: 'warn' | 'error';
-  stageCls: ' is-warn' | ' is-critical';
+  /** 세션 최고 사용률 정수 % — 현재보다 높을 때만(툴팁 보조). 아니면 null. */
+  peakPct: number | null;
+  tone: 'warn' | 'error' | 'muted';
+  stageCls: ' is-warn' | ' is-critical' | ' is-awaiting';
   i18nBase: string;
 }
 
 /**
- * context_saturation → 표시 정보. stage 가 warn/critical 아니면 null(미노출).
- * 원본 badges.js#contextSaturationBadgeFullHtml 의 판정·포맷 1:1.
+ * context_saturation → 표시 정보.
+ *
+ * 서버 계약(metrics detectContextSaturation): stage 는 현재 값(latest_pct) 기준이고, pct 는 세션 최고점 기록이다.
+ * 그래서 배지 숫자는 latest_pct 를 쓰고(없는 구 응답이면 pct), 최고점은 더 높을 때만 툴팁 보조로 돌려준다.
+ * awaiting_post_compact 이면 stage 가 없어도 '압축 후 측정 대기' 로 노출한다.
+ * 그 외 stage 가 warn/critical 이 아니면 null(미노출).
  */
 export function contextSaturationInfo(ctxSat: unknown): ContextSaturationInfo | null {
-  const stage = anomalyStage(ctxSat);
-  if (stage !== 'warn' && stage !== 'critical') return null;
+  const awaiting = !!(ctxSat && typeof ctxSat === 'object'
+    && (ctxSat as { awaiting_post_compact?: unknown }).awaiting_post_compact === true);
+  const stage = awaiting ? 'awaiting' : anomalyStage(ctxSat);
+  if (stage !== 'warn' && stage !== 'critical' && stage !== 'awaiting') return null;
+
+  const peak = toPct(anomalyNum(ctxSat, 'pct'));
+  const current = toPct(anomalyNum(ctxSat, 'latest_pct', 'pct'));
+  const peakPct = typeof peak === 'number' && (current === '?' || peak > current) ? peak : null;
+
   return {
     stage,
-    pct: toPct(anomalyNum(ctxSat, 'pct')),
-    tone: stage === 'critical' ? 'error' : 'warn',
-    stageCls: stage === 'critical' ? ' is-critical' : ' is-warn',
+    pct: current,
+    peakPct,
+    tone: stage === 'critical' ? 'error' : stage === 'warn' ? 'warn' : 'muted',
+    stageCls: stage === 'critical' ? ' is-critical' : stage === 'warn' ? ' is-warn' : ' is-awaiting',
     i18nBase: `ui:anomaly.context-saturation.${stage}`,
   };
 }
