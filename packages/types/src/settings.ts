@@ -3,12 +3,12 @@
  *
  * 새 구조(./config):
  *   - 설정 파일: `${SPYGLASS_HOME:-~/.spyglass}/config/application.yml` (Spring application.yml 과 같은 역할)
- *   - 도메인별 선언: config/domains/{server,paths,storage,crypto,logging,hook,tui,release}.ts
+ *   - 도메인별 선언: config/domains/{server,paths,storage,graph,crypto,logging,hook,tui,release}.ts
  *   - 우선순위: 새 환경변수(SPYGLASS_SERVER_PORT) > 옛 환경변수(SPYGLASS_PORT) > application.yml
  *               > 옛 spyglass.properties > 기본값.
  *
  * 이 파일의 책임: 옛 이름(SPYGLASS_PORT 등)을 키로 받는 기존 함수들이 그대로 동작하게 하는 것뿐이다.
- *   (소비 코드 server/storage/graph/desktop/hook 를 새 API 로 옮기는 일은 다음 작업.)
+ *   새 소비 코드는 옛 이름 대신 config/app-config 의 `config.<domain>.<name>` 을 쓴다.
  *
  * 규칙: 코드에서 `process.env.SPYGLASS_*` 를 직접 읽지 않는다 — `setting()` 또는 `settingsEnv()` 만.
  *   새 설정은 config/domains/ 의 해당 도메인 파일에 등록한다. 지키는 테스트: types `settings-registry.test.ts`.
@@ -38,7 +38,7 @@ export interface SettingDef {
   default?: string;
   description: string;
   /** 속한 도메인(config/domains 의 prefix) — 설정 화면·문서 정렬용. */
-  group: 'server' | 'paths' | 'storage' | 'crypto' | 'logging' | 'hook' | 'tui' | 'release';
+  group: 'server' | 'paths' | 'storage' | 'graph' | 'crypto' | 'logging' | 'hook' | 'tui' | 'release';
 }
 
 /** 옛 이름 → 정의. 도메인 파일에서 만든 읽기 전용 보기(여기 없는 키를 코드에서 읽으면 테스트가 실패한다). */

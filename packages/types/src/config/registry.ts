@@ -15,6 +15,7 @@ import { configPath, envNameForPath, type ConfigPropertyDef } from './schema';
 import { serverConfig } from './domains/server';
 import { pathsConfig } from './domains/paths';
 import { storageConfig } from './domains/storage';
+import { graphConfig } from './domains/graph';
 import { cryptoConfig } from './domains/crypto';
 import { loggingConfig } from './domains/logging';
 import { hookConfig } from './domains/hook';
@@ -26,6 +27,7 @@ export const CONFIG_DOMAINS = [
   serverConfig,
   pathsConfig,
   storageConfig,
+  graphConfig,
   cryptoConfig,
   loggingConfig,
   hookConfig,
