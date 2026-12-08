@@ -12,7 +12,7 @@ export const cryptoConfig = defineConfigDomain({
   prefix: 'crypto',
   title: '암호화',
   properties: {
-    encryption: { legacyEnv: 'SPYGLASS_ENCRYPTION', type: 'flag', description: 'on 이면 본문 at-rest 암호화(AES-256-GCM)' },
+    encryption: { featured: true, legacyEnv: 'SPYGLASS_ENCRYPTION', type: 'flag', description: 'on 이면 본문 at-rest 암호화(AES-256-GCM)' },
     key: { legacyEnv: 'SPYGLASS_ENCRYPTION_KEY', type: 'string', secret: true, description: '암호화 키(base64 32B). 없으면 키 파일' },
   },
 });

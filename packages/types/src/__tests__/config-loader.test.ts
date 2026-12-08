@@ -57,17 +57,10 @@ const PREVIOUS_DEFAULTS: Record<string, string | undefined> = {
   SPYGLASS_NO_MOTION: undefined,
 };
 
-/**
- * 코드에 숫자 상수로 박혀 있다가 설정으로 올린 키(옛 이름 없음 — 키 = 새 환경변수 이름). 값은 그 상수와 같아야 한다.
- *  - graph-db-installer SPAWN_INSTALL_TIMEOUT_MS 180_000 → 180초
- *  - version-checker CHECK_INTERVAL_MS 60*60*1000 → 60분
- */
-const ADDED_DEFAULTS: Record<string, string | undefined> = {
-  SPYGLASS_GRAPH_INSTALL_TIMEOUT_SECONDS: '180',
-  SPYGLASS_RELEASE_UPDATE_CHECK_INTERVAL_MINUTES: '60',
-};
+/** 설정으로 새로 올린 키 — 없다(2026-12-08 결정: 사용자가 바꿀 이유가 없는 값은 내부 상수로 둔다). */
+const ADDED_DEFAULTS: Record<string, string | undefined> = {};
 const ALL_DEFAULTS = { ...PREVIOUS_DEFAULTS, ...ADDED_DEFAULTS };
-const KEY_COUNT = Object.keys(ALL_DEFAULTS).length; // 36
+const KEY_COUNT = Object.keys(ALL_DEFAULTS).length; // 34
 
 /** 테스트가 건드리는 환경변수 — 끝나면 지운다. */
 const TOUCHED_ENV = [
@@ -207,16 +200,23 @@ describe('yml 오류', () => {
 });
 
 describe('ensureConfigFile', () => {
-  test('없으면 만든다 — 모든 값이 주석이라 적용값은 그대로 기본값', () => {
+  test('없으면 만든다 — 바꿀 만한 값(featured)만 주석으로 적고, 적용값은 그대로 기본값', () => {
     const r = ensureConfigFile();
     expect(r).toEqual({ path: configFilePath(), created: true, migrated: [], skipped: [] });
     const text = readFileSync(configFilePath(), 'utf8');
     expect(readConfigFile()).toEqual({});
+    const featured = CONFIG_PROPERTIES.filter((p) => p.def.featured).map((p) => p.path).sort();
+    expect(featured).toEqual(['spyglass.crypto.encryption', 'spyglass.server.port', 'spyglass.storage.archive-days', 'spyglass.storage.retention-days']);
     for (const p of CONFIG_PROPERTIES) {
-      expect(text).toContain(p.def.description);
-      if (!p.def.envOnly) expect(text).toContain(`# ${p.name}:`);
-      expect(text).toContain(p.env);
+      if (p.def.featured) {
+        expect(text).toContain(p.def.description);
+        expect(text).toContain(`# ${p.name}:`);
+        expect(text).toContain(p.env);
+      } else {
+        expect(text).not.toContain(p.env); // 내부 값은 파일에 늘어놓지 않는다(spyglass config 로 본다)
+      }
     }
+    expect(text).toContain('spyglass config');
     for (const row of describeSettings()) expect(row.source === 'default' || row.source === 'unset' || row.key === 'SPYGLASS_HOME').toBe(true);
   });
 
@@ -224,7 +224,7 @@ describe('ensureConfigFile', () => {
     const uncommented = renderConfigTemplate().replace(/^(\s+)# ([a-z][a-z-]*): (.+)$/gm, '$1$2: $3');
     const parsed = parseConfigYaml(uncommented);
     for (const p of CONFIG_PROPERTIES) {
-      if (p.def.default !== undefined) expect(parsed[p.path]).toBe(p.def.default);
+      if (p.def.featured && p.def.default !== undefined) expect(parsed[p.path]).toBe(p.def.default);
     }
   });
 

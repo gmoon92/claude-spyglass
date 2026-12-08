@@ -15,7 +15,7 @@ export const serverConfig = defineConfigDomain({
   prefix: 'server',
   title: '서버',
   properties: {
-    port: { legacyEnv: 'SPYGLASS_PORT', type: 'int', default: String(DEFAULT_SPYGLASS_PORT), description: '서버·proxy 포트. Claude 세션의 ANTHROPIC_BASE_URL 이 이 포트를 가리킨다' },
+    port: { featured: true, legacyEnv: 'SPYGLASS_PORT', type: 'int', default: String(DEFAULT_SPYGLASS_PORT), description: '서버·proxy 포트. Claude 세션의 ANTHROPIC_BASE_URL 이 이 포트를 가리킨다' },
     host: { legacyEnv: 'SPYGLASS_HOST', type: 'string', default: '127.0.0.1', description: '바인드 주소' },
     'legacy-ports': { legacyEnv: 'SPYGLASS_LEGACY_PORTS', type: 'list', default: '9999', description: '전환 기간에 함께 받는 옛 포트(쉼표 구분). 빈 값이면 끔 — 옛 포트로 띄운 세션이 다 끝난 뒤 비운다' },
     'shutdown-timeout-ms': { legacyEnv: 'SPYGLASS_SHUTDOWN_TIMEOUT_MS', type: 'int', default: '10000', description: '종료 시 진행 중 작업을 기다리는 최대 시간(ms)' },

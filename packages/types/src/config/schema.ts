@@ -28,6 +28,12 @@ export interface ConfigPropertyDef {
   readonly secret?: boolean;
   /** true 면 환경변수로만 받는다(yml 이 이 값 아래에 있어 파일로 정할 수 없는 항목 — 예: 데이터 루트). */
   readonly envOnly?: boolean;
+  /**
+   * true 면 처음 만드는 application.yml 에 적는다 — 사용자가 바꿀 만한 값만(포트·보존·Archive·암호화).
+   * 나머지는 파일에 적지 않는다: 내부 값까지 늘어놓으면 "바꿔야 하나?" 하는 신호가 된다(2026-12-08 결정).
+   * 적지 않은 키도 yml 에 직접 쓰면 그대로 적용되고, 전체 목록·실제 값은 `spyglass config` 로 본다.
+   */
+  readonly featured?: boolean;
 }
 
 /** 도메인 하나 — yml 의 `spyglass.<prefix>` 블록 하나에 대응한다. */

@@ -14,11 +14,5 @@ export const releaseConfig = defineConfigDomain({
   properties: {
     'update-channel': { legacyEnv: 'SPYGLASS_UPDATE_CHANNEL', type: 'string', description: '설치 형태(git|tarball|desktop) — 자동 업데이트 경로 결정' },
     'app-version': { legacyEnv: 'SPYGLASS_APP_VERSION', type: 'string', description: '앱 버전 표기 덮어쓰기(데스크톱 번들용)' },
-    'update-check-interval-minutes': {
-      legacyEnv: 'SPYGLASS_RELEASE_UPDATE_CHECK_INTERVAL_MINUTES',
-      type: 'int',
-      default: '60',
-      description: '새 버전(GitHub 태그)을 확인하는 주기(분)',
-    },
   },
 });

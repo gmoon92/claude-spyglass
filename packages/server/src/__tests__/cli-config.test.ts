@@ -51,7 +51,6 @@ describe('spyglass config', () => {
     expect(text).toContain(`config file: ${join(home, 'config', 'application.yml')} (created)`);
     expect(text).toMatch(/spyglass\.storage\.retention-days\s+45\s+env \(SPYGLASS_STORAGE_RETENTION_DAYS\)\s+30/);
     expect(text).toMatch(/spyglass\.server\.port\s+45277\s+default\s+45277/);
-    expect(text).toMatch(/spyglass\.graph\.install-timeout-seconds\s+180\s+default\s+180/);
     expect(text).not.toContain('top-secret');
     expect(text).toContain('********');
   });

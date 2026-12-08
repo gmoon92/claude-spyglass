@@ -69,7 +69,7 @@ bun run dev
 
 ### 設定
 
-所有設定都在 `~/.spyglass/config/application.yml` 這一個檔案中(首次執行時自動建立,預設值以註解形式列出)。移除要修改那一行前的 `#`、改好值後重新啟動伺服器即可。環境變數(如 `SPYGLASS_SERVER_PORT`)優先於檔案。
+設定在 `~/.spyglass/config/application.yml` 這一個檔案中修改。首次執行時只以註解形式列出值得修改的項目(連接埠、保留天數、Archive 天數、加密);其他設定可用 `spyglass config` 查看,依相同格式寫入即可生效。移除要修改那一行前的 `#`、改好值後重新啟動伺服器即可。環境變數(如 `SPYGLASS_SERVER_PORT`)優先於檔案。
 
 ```yaml
 spyglass:

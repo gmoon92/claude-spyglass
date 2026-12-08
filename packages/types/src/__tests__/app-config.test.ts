@@ -17,7 +17,7 @@ import { CONFIG_PROPERTIES, config, configDefaults, configFilePath, configRaw, r
 
 const TOUCHED_ENV = [
   'SPYGLASS_RETENTION_DAYS', 'SPYGLASS_STORAGE_RETENTION_DAYS', 'SPYGLASS_DIAG_RAW_SSE', 'SPYGLASS_LEGACY_PORTS',
-  'SPYGLASS_ARCHIVE_DAYS', 'SPYGLASS_GRAPH_INSTALL_TIMEOUT_SECONDS', 'SPYGLASS_TUI_ALL_PROJECTS',
+  'SPYGLASS_ARCHIVE_DAYS', 'SPYGLASS_TUI_ALL_PROJECTS',
 ];
 const originalHome = process.env.SPYGLASS_HOME;
 
@@ -54,8 +54,6 @@ describe('config 객체 모양', () => {
     expect(config.server.legacyPorts).toEqual(['9999']);
     expect(config.storage.retentionDays).toBe(30);
     expect(config.storage.archiveDays).toBe(7);
-    expect(config.graph.installTimeoutSeconds).toBe(180);
-    expect(config.release.updateCheckIntervalMinutes).toBe(60);
     expect(config.logging.diagRawSse).toBe(false);
     expect(config.tui.apiUrl).toBeUndefined();
     expect(configDefaults.storage.summaryRetentionDays).toBe(365);
@@ -103,13 +101,13 @@ describe('해석', () => {
 });
 
 describe('기본 application.yml', () => {
-  test('새로 올린 키가 주석 기본값·설명과 함께 나가고, 옛 이름이 없으면 "예전 이름" 을 적지 않는다', () => {
+  test('바꿀 만한 값만 적고, 내부 값·빈 도메인 블록은 적지 않는다', () => {
     const text = renderConfigTemplate();
-    expect(text).toContain('  graph:');
-    expect(text).toContain('    # install-timeout-seconds: 180');
-    expect(text).toContain('    # 환경변수: SPYGLASS_GRAPH_INSTALL_TIMEOUT_SECONDS\n');
-    expect(text).toContain('    # update-check-interval-minutes: 60');
-    expect(text).toContain('    # 환경변수: SPYGLASS_RELEASE_UPDATE_CHECK_INTERVAL_MINUTES\n');
-    expect(text).not.toContain('예전 이름 SPYGLASS_GRAPH_INSTALL_TIMEOUT_SECONDS');
+    expect(text).toContain('    # port: 45277');
+    expect(text).toContain('    # retention-days: 30');
+    expect(text).toContain('    # archive-days: 7');
+    expect(text).toContain('    # encryption:');
+    expect(text).not.toContain('  logging:');
+    expect(text).not.toContain('legacy-ports');
   });
 });
