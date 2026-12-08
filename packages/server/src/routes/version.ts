@@ -58,7 +58,7 @@ function isShallowRepository(): boolean {
  * `SPYGLASS_UPDATE_CHANNEL` env 를 그대로 echo. 유효 값이 아니면 'git' fallback.
  * Formula 의 write_env_script / Electron desktop 의 server-process.js 가 주입한다.
  */
-function resolveUpdateChannel(): 'git' | 'brew' | 'packaged' {
+export function resolveUpdateChannel(): 'git' | 'brew' | 'packaged' {
   const v = config.release.updateChannel;
   if (v === 'brew' || v === 'packaged') return v;
   return 'git';
