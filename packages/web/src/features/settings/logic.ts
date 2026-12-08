@@ -87,6 +87,28 @@ export function showProfilePicker(state: HookHealthState): boolean {
 }
 
 /**
+ * 상태줄 "수집 중 (N/M 이벤트)" 의 N·M — 상세 목록과 같은 집합(full 프로필 전체) 기준(A8).
+ *   - N: 등록된 event 수(totalRegistered). 옛 서버면 핵심 셋 등록 수.
+ *   - M: full 프로필 event 수(profileEventCount). 프로필을 못 읽었거나 옛 서버면 핵심 셋 수.
+ */
+export function hookEventCounts(hooks: HookData): { n: number; total: number } {
+  return {
+    n: hooks.totalRegistered ?? hooks.registeredCount,
+    total: hooks.profileEventCount ?? hooks.expectedCount,
+  };
+}
+
+/**
+ * 설치 직후 다시 조회한 hook 상태로 "제대로 다 붙었나" 판정 — 설치 로그 한 줄의 근거.
+ *   ok = 핵심 셋 모두 등록 AND 프로필에서 빠진 event 없음.
+ */
+export function hookInstallCheck(hooks: HookData): { ok: boolean; n: number; total: number } {
+  const { n, total } = hookEventCounts(hooks);
+  const ok = hooks.registeredCount === hooks.expectedCount && (hooks.missingProfileEvents ?? []).length === 0;
+  return { ok, n, total };
+}
+
+/**
  * Hook 프로필 유효성 가드 — full 단일(선택 아님). minimal 제거됨.
  */
 export function isValidHookProfile(value: string): value is HookProfile {
