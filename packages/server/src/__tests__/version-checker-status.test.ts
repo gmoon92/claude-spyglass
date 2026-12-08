@@ -23,8 +23,9 @@ function refuse(): void {
     throw Object.assign(new Error('offline'), { code: 'ConnectionRefused' });
   }) as unknown as typeof fetch;
 }
-function tags(names: string[]): void {
-  globalThis.fetch = (async () => new Response(JSON.stringify(names.map((name) => ({ name }))), { status: 200 })) as unknown as typeof fetch;
+/** 최신 릴리스가 tag 인 GitHub — HEAD releases/latest 는 태그 없는 200(→ 폴백), REST releases/latest 는 tag_name. */
+function release(tag: string): void {
+  globalThis.fetch = (async () => new Response(JSON.stringify({ tag_name: tag }), { status: 200 })) as unknown as typeof fetch;
 }
 
 beforeEach(() => {
@@ -49,7 +50,7 @@ describe('VersionChecker 확인 상태', () => {
 
   it('조회 성공 시 ok + 성공 시각', async () => {
     const before = Date.now();
-    tags(['v0.0.1']);
+    release('v0.0.1');
     await check();
     const c = getVersionCache();
     expect(c.checkStatus).toBe('ok');
@@ -58,7 +59,7 @@ describe('VersionChecker 확인 상태', () => {
   });
 
   it('성공 뒤 실패하면 failed 이지만 마지막 성공 시각은 유지한다', async () => {
-    tags(['v0.0.1']);
+    release('v0.0.1');
     await check();
     const okAt = getVersionCache().lastCheckedAt;
     refuse();
@@ -73,7 +74,7 @@ describe('VersionChecker 확인 상태', () => {
   });
 
   it('응답은 왔지만 semver 태그가 없으면 ok(확인은 성공) — 최신 태그만 비어 있다', async () => {
-    tags(['nightly']);
+    release('nightly');
     await check();
     expect(getVersionCache()).toMatchObject({ checkStatus: 'ok', latestTag: null });
   });
@@ -81,7 +82,7 @@ describe('VersionChecker 확인 상태', () => {
 
 describe('VersionChecker 실행 중 버전', () => {
   it('같은 프로세스에서 디스크 버전이 그대로면 runningVersion = currentVersion, 재시작 불필요', async () => {
-    tags(['v0.0.1']);
+    release('v0.0.1');
     await check();
     const c = getVersionCache();
     expect(c.runningVersion).toBe(c.currentVersion);
@@ -119,7 +120,7 @@ describe('VersionChecker 버전 출처', () => {
 
   it('release.app-version(SPYGLASS_APP_VERSION)이 있으면 package.json 보다 앞선다 — 데스크톱 번들 버전', async () => {
     process.env.SPYGLASS_APP_VERSION = '9.8.7';
-    tags(['v9.8.7']);
+    release('v9.8.7');
     await check();
     expect(getVersionCache()).toMatchObject({
       currentVersion: '9.8.7',
@@ -131,7 +132,7 @@ describe('VersionChecker 버전 출처', () => {
 
   it('app-version 이 없으면 package.json 버전', async () => {
     delete process.env.SPYGLASS_APP_VERSION;
-    tags(['v0.0.1']);
+    release('v0.0.1');
     await check();
     expect(getVersionCache().currentVersion).toMatch(/^\d+\.\d+\.\d+/);
     expect(getVersionCache().currentVersion).not.toBe('9.8.7');

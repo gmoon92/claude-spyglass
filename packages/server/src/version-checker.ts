@@ -17,7 +17,8 @@ import { config } from '@spyglass/types';
 
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
-const GITHUB_TAGS_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/tags`;
+/** REST 폴백 — 최신 릴리스(tag_name). HEAD 경로와 같은 의미. */
+const GITHUB_RELEASES_LATEST_API_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 /** 최신 릴리스 페이지 — HEAD 하면 302 Location 이 최신 태그 페이지를 가리킨다(한도 헤더 없음). */
 const RELEASES_LATEST_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 /** Location 에서 태그 추출 — `/releases/tag/v4.13.0` → 'v4.13.0'. */
@@ -188,33 +189,32 @@ async function fetchLatestReleaseTag(): Promise<string | null> {
   }
 }
 
-/** GitHub REST API(비인증, 시간당 60회)로 semver 태그 중 가장 큰 것. HEAD 가 실패할 때만 쓴다. */
+/**
+ * GitHub REST API(비인증, 시간당 60회) `releases/latest` 의 tag_name. HEAD 가 실패할 때만 쓴다.
+ * HEAD 경로와 같은 "최신 릴리스" 의미 — 태그만 있고 릴리스가 없는 것(빌드 중 등)은 최신으로 보지 않는다.
+ * 404 는 릴리스가 하나도 없다는 뜻이라 확인 성공(태그 없음)으로 본다.
+ */
 async function fetchLatestTagFromApi(): Promise<LatestTagResult> {
   try {
-    const res = await fetch(GITHUB_TAGS_URL, {
+    const res = await fetch(GITHUB_RELEASES_LATEST_API_URL, {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
       },
     });
+    if (res.status === 404) {
+      reportFetchRecovered();
+      return { failed: false, tag: null };
+    }
     if (!res.ok) {
       reportFetchFailure(`HTTP ${res.status}`);
       return { failed: true, tag: null };
     }
     reportFetchRecovered();
-    const tags = await res.json() as Array<{ name: string }>;
-    if (!Array.isArray(tags) || tags.length === 0) return { failed: false, tag: null };
-    const semverNames = tags
-      .map(t => t.name)
-      .filter(n => /^v?\d+\.\d+\.\d+$/.test(n));
-    if (semverNames.length === 0) return { failed: false, tag: null };
-    // isNewer(best, cur) === true 이면 cur이 더 큼.
-    const tag = semverNames.reduce<string | null>(
-      (best, cur) => (best === null || isNewer(best, cur)) ? cur : best,
-      null
-    );
-    return { failed: false, tag };
+    const body = await res.json() as { tag_name?: unknown } | null;
+    const name = typeof body?.tag_name === 'string' ? body.tag_name.trim() : '';
+    return { failed: false, tag: /^v?\d+\.\d+\.\d+$/.test(name) ? name : null };
   } catch (err) {
     reportFetchFailure(shortReason(err));
     return { failed: true, tag: null };

@@ -17,8 +17,9 @@ function refuse(): void {
     throw Object.assign(new Error('Unable to connect. Is the computer able to access the url?'), { code: 'ConnectionRefused' });
   }) as unknown as typeof fetch;
 }
-function tags(names: string[]): void {
-  globalThis.fetch = (async () => new Response(JSON.stringify(names.map((name) => ({ name }))), { status: 200 })) as unknown as typeof fetch;
+/** 최신 릴리스가 tag 인 GitHub — HEAD releases/latest 는 태그 없는 200(→ 폴백), REST releases/latest 는 tag_name. */
+function release(tag: string): void {
+  globalThis.fetch = (async () => new Response(JSON.stringify({ tag_name: tag }), { status: 200 })) as unknown as typeof fetch;
 }
 
 beforeEach(() => {
@@ -42,7 +43,7 @@ describe('VersionChecker 장애 보고', () => {
 
   it('복구 뒤 다시 실패하면 새 장애로 한 번 더 경고한다', async () => {
     refuse(); await check();
-    tags(['v99.0.0']); await check();
+    release('v99.0.0'); await check();
     refuse(); await check(); await check();
     expect(warn).toHaveBeenCalledTimes(2);
   });
@@ -55,7 +56,7 @@ describe('VersionChecker 장애 보고', () => {
   });
 
   it('실패 중에도 마지막으로 알던 최신 태그를 유지한다', async () => {
-    tags(['v99.0.0']); await check();
+    release('v99.0.0'); await check();
     expect(getVersionCache()).toMatchObject({ latestTag: 'v99.0.0', updateAvailable: true });
     refuse(); await check();
     expect(getVersionCache()).toMatchObject({ latestTag: 'v99.0.0', updateAvailable: true });
