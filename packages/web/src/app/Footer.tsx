@@ -19,7 +19,7 @@ export function Footer({ onHelp }: FooterProps): ReactElement {
   const { t } = useTranslation();
   return (
     <footer className="footer">
-      Claude Spyglass — real-time Claude Code monitor
+      {t('ui:html.footer.tagline')}
       <button
         type="button"
         className="footer-help-btn"

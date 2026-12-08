@@ -100,7 +100,8 @@
     },
     "footer": {
       "help-title": "단축키 (?)",
-      "help-aria": "키보드 단축키"
+      "help-aria": "키보드 단축키",
+      "tagline": "Claude Spyglass — Claude Code 실시간 모니터"
     },
     "update-modal": {
       "title": "업데이트 사용 가능",
@@ -375,7 +376,15 @@
     "usage-input-tokens": "입력 토큰",
     "usage-cache-read": "캐시 읽기 토큰",
     "usage-sessions": "세션 수",
-    "usage-period": "사용 기간"
+    "usage-period": "사용 기간",
+    "col-hash": "해시",
+    "col-size": "크기",
+    "col-segments": "조각",
+    "col-refs": "참조",
+    "col-first-seen": "처음 쓰인 시각",
+    "col-last-seen": "마지막 쓰인 시각",
+    "detail-segments": "조각 {{n}}개",
+    "detail-refs": "참조 {{n}}회"
   },
   "cache-panel": {
     "hit-rate": {

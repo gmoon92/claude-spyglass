@@ -33,13 +33,14 @@ export interface SystemPromptLibraryProps {
   onOpenRow?: (hash: string) => void;
 }
 
+/** 열 이름은 언어리소스 키(`ui:syslib.col-*`) — 렌더할 때 t 로 푼다. */
 const HEADERS: Array<{ key: SysLibSortKey; label: string; cls: string }> = [
-  { key: 'hash', label: 'Hash', cls: '' },
-  { key: 'byte_size', label: 'Size', cls: 'num' },
-  { key: 'segment_count', label: 'Seg', cls: 'num' },
-  { key: 'ref_count', label: 'Ref', cls: 'num' },
-  { key: 'first_seen_at', label: 'First Seen', cls: '' },
-  { key: 'last_seen_at', label: 'Last Seen', cls: '' },
+  { key: 'hash', label: 'ui:syslib.col-hash', cls: '' },
+  { key: 'byte_size', label: 'ui:syslib.col-size', cls: 'num' },
+  { key: 'segment_count', label: 'ui:syslib.col-segments', cls: 'num' },
+  { key: 'ref_count', label: 'ui:syslib.col-refs', cls: 'num' },
+  { key: 'first_seen_at', label: 'ui:syslib.col-first-seen', cls: '' },
+  { key: 'last_seen_at', label: 'ui:syslib.col-last-seen', cls: '' },
 ];
 
 const COL_WIDTHS = ['200px', '120px', '80px', '90px', '170px', '170px'];
@@ -84,7 +85,7 @@ export function SystemPromptLibrary({
             const active = sort.key === h.key;
             const dirCls = !active ? '' : sort.dir === 'asc' ? 'sort-asc' : 'sort-desc';
             const cls = `${h.cls} sortable ${dirCls}`.trim();
-            const label = h.key === 'hash' ? 'Hash' : h.label;
+            const label = t(h.label);
             return (
               <th
                 key={h.key}

@@ -34,6 +34,9 @@ describe('Footer — 마크업 + 도움말 배선', () => {
     const html = renderToStaticMarkup(<Footer onHelp={() => {}} />);
     expect(html).toContain('class="footer"');
     expect(html).toContain('footer-help-btn');
+    // 소개 문구는 언어리소스로 그린다(영문 하드코딩 제거).
+    expect(html).toContain('ui:html.footer.tagline');
+    expect(html).not.toContain('real-time Claude Code monitor');
   });
 
   it('도움말 버튼 클릭 시 onHelp 가 호출된다', () => {
