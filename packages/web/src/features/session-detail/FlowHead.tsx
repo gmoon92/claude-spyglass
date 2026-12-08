@@ -35,14 +35,14 @@ interface TurnLike {
 }
 
 /** 복잡도 라벨/톤 — 원본 updateFlowHead(turn-views.js:340-355) 분기 1:1. t 는 호출처(컴포넌트)가 주입. */
-function complexityOf(toolCount: number, t: TFn): { label: string; tone: string } {
+function complexityOf(toolCount: number, t: TFn): { label: string; tone: string; tip: string } {
   if (toolCount > 15) {
-    return { label: t('session:session-detail.turn-views.complexity-high'), tone: 'warn' };
+    return { label: t('session:session-detail.turn-views.complexity-high'), tone: 'warn', tip: t('session:session-detail.turn-views.complexity-high-title') };
   }
   if (toolCount > 5) {
-    return { label: t('session:session-detail.turn-views.complexity-mid'), tone: 'info' };
+    return { label: t('session:session-detail.turn-views.complexity-mid'), tone: 'info', tip: t('session:session-detail.turn-views.complexity-mid-title') };
   }
-  return { label: '', tone: 'neutral' };
+  return { label: '', tone: 'neutral', tip: '' };
 }
 
 /**
@@ -63,7 +63,7 @@ export function FlowHead({
   const promptText = activeTurn?.prompt?.preview || '';
   const summary = activeTurn?.summary ?? null;
   const toolCount = summary?.tool_call_count || 0;
-  const { label: complexityLabel, tone: complexityTone } = complexityOf(toolCount, t);
+  const { label: complexityLabel, tone: complexityTone, tip: complexityTip } = complexityOf(toolCount, t);
   const costPct =
     sessionTotalTokens > 0 ? `${Math.round(((summary?.total_tokens || 0) / sessionTotalTokens) * 100)}%` : '—';
 
@@ -73,21 +73,29 @@ export function FlowHead({
         <span className="turn-line-prompt" id="fhPrompt" data-tip={promptText}>
           {promptText}
         </span>
+        {/* 라벨·뜻 툴팁은 언어리소스(ux-clarity D5 — 예전 'IN'/'OUT' 영문 고정, 설명 없음) */}
         <span className="turn-line-meta">
-          IN <span id="fhTokIn">{activeTurn ? fmtToken(summary?.tokens_input || 0) : '—'}</span>
+          <span data-tip={t('session:session-detail.turn-views.meta-title-in')}>
+            {t('session:session-detail.turn-views.meta-in-label')}{' '}
+            <span id="fhTokIn">{activeTurn ? fmtToken(summary?.tokens_input || 0) : '—'}</span>
+          </span>
           <span className="meta-sep">·</span>
-          OUT <span id="fhTokOut">{activeTurn ? fmtToken(summary?.tokens_output || 0) : '—'}</span>
+          <span data-tip={t('session:session-detail.turn-views.meta-title-out')}>
+            {t('session:session-detail.turn-views.meta-out-label')}{' '}
+            <span id="fhTokOut">{activeTurn ? fmtToken(summary?.tokens_output || 0) : '—'}</span>
+          </span>
           <span className="meta-sep">·</span>
           <span
             className="ds-badge"
             data-tone={complexityTone}
             id="fhComplexity"
+            data-tip={complexityTip || undefined}
             style={complexityLabel ? undefined : { display: 'none' }}
           >
             {complexityLabel}
           </span>
           <span className="meta-sep">·</span>
-          <span id="fhCost">{costPct}</span>
+          <span id="fhCost" data-tip={t('session:session-detail.turn-views.bar-pct-title')}>{costPct}</span>
         </span>
         <span className="flow-head-extra" id="fhExtra">
           {extra}

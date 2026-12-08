@@ -43,7 +43,7 @@ describe('FlowHead — 복잡도/비용 분기(updateFlowHead turn-views.js:340-
     expect(html).toContain('id="fhComplexity"');
     expect(html).toContain('data-tone="warn"');
     expect(html).toContain('complexity-high');
-    expect(html).toContain('<span id="fhCost">50%</span>');
+    expect(html).toMatch(/<span id="fhCost"[^>]*>50%<\/span>/); // D5: 비중 뜻 툴팁(data-tip) 속성 허용
   });
 
   it('5<toolCount<=15 → complexity-mid(info)', () => {
@@ -51,7 +51,7 @@ describe('FlowHead — 복잡도/비용 분기(updateFlowHead turn-views.js:340-
     const html = r(<FlowHead activeTurn={turn} sessionTotalTokens={100} />);
     expect(html).toContain('data-tone="info"');
     expect(html).toContain('complexity-mid');
-    expect(html).toContain('<span id="fhCost">25%</span>');
+    expect(html).toMatch(/<span id="fhCost"[^>]*>25%<\/span>/); // D5: 비중 뜻 툴팁(data-tip) 속성 허용
   });
 
   it('toolCount<=5 → 빈 라벨 + display:none', () => {
@@ -64,7 +64,7 @@ describe('FlowHead — 복잡도/비용 분기(updateFlowHead turn-views.js:340-
   it('sessionTotalTokens=0 → 비용 —', () => {
     const turn: any = { prompt: { preview: 'p' }, summary: { tool_call_count: 0, total_tokens: 0 } };
     const html = r(<FlowHead activeTurn={turn} sessionTotalTokens={0} />);
-    expect(html).toContain('<span id="fhCost">—</span>');
+    expect(html).toMatch(/<span id="fhCost"[^>]*>—<\/span>/); // D5: 비중 뜻 툴팁(data-tip) 속성 허용
   });
 
   it('activeTurn=null → IN/OUT — 골격 유지', () => {

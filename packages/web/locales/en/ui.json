@@ -65,7 +65,8 @@
       "quality-group-label-period": "Quality · {{period}}",
       "volume-group-label-period": "Volume · {{period}}",
       "quality-group-aria-period": "Request quality ({{period}})",
-      "volume-group-aria-period": "Cumulative volume ({{period}})"
+      "volume-group-aria-period": "Cumulative volume ({{period}})",
+      "p95-label": "P95"
     },
     "requests-panel": {
       "label": "Recent requests",
@@ -300,11 +301,11 @@
     "include-deleted-label": "Show deleted",
     "include-deleted-title": "Include items with past invocations that no longer exist on disk",
     "search-placeholder": "Search by name",
-    "card-used-title": "Behavior Definitions invoked at least once",
+    "card-used-title": "Behavior definitions (skills, agents, commands) used at least once.",
     "card-used-label": "Used",
-    "card-unused-title": "In catalog but never invoked",
+    "card-unused-title": "Registered items that have never been used.",
     "card-unused-label": "Unused",
-    "card-orphan-title": "Invoked but not in current catalog (external/deleted definition)",
+    "card-orphan-title": "Items with usage records that are no longer in the registered list (deleted or stored elsewhere).",
     "orphan-path-label": "Unregistered",
     "orphan-tooltip": "This invocation may have originated from another workspace (.claude/) or a built-in/plugin definition. Re-scanning multiple workspaces during sync will merge this row into a catalog entry.",
     "deleted-badge-title": "Definition no longer on disk (soft-deleted)",
@@ -336,7 +337,15 @@
     "col-calls": "Calls",
     "col-tokens": "Tokens",
     "col-pct": "Share",
-    "col-errors": "Errors"
+    "col-errors": "Errors",
+    "col-tool": "Tool",
+    "col-tool-title": "Tool name.",
+    "col-avg-title": "Average time one run of this tool took.",
+    "col-calls-title": "Number of times this tool ran.",
+    "col-tokens-title": "Tokens recorded with this tool's runs.",
+    "col-pct-title": "Share of all tokens taken by this tool.",
+    "col-errors-title": "Number of failed runs of this tool.",
+    "duration-unavailable": "Older records have no run time."
   },
   "syslib": {
     "no-prompts": "No system prompts (dedup catalog is empty)",
@@ -355,11 +364,14 @@
   "cache-panel": {
     "hit-rate": {
       "title": "Cache hit rate",
-      "desc": "Ratio of prompt-cache reads to total input tokens.\n≥70%: green · 30–69%: orange · <30%: red."
+      "desc": "Share of the input that Claude read back from the cache instead of processing it again. Higher is faster and cheaper.\n70% or more is shown in green, 30–69% in orange, below 30% in red."
     },
     "ratio": {
       "title": "Cache write / read ratio",
-      "desc": "Write (initial creation) vs. Read (reuse) ratio of cache tokens.\nstable: Read ≥ 70% — cache is being reused well.\nbuilding: Read < 70% — cache is still being populated."
+      "desc": "Ratio of tokens newly saved to the cache (cache write) to tokens read back from it (cache read).\nStable: reads are 70% or more — saved content is reused well.\nBuilding: reads are below 70% — the cache is still filling up.",
+      "label": "Cache write / read",
+      "stable": "Stable",
+      "building": "Building"
     },
     "precision-tooltip": "{{pct}}% (precise)"
   },
@@ -388,23 +400,23 @@
     },
     "cat-Agent": {
       "title": "Agent",
-      "desc": "Share of sub-agent calls via the Task tool.\nHigher child tool call counts indicate deeper nesting."
+      "desc": "Share of subtasks (a helper Claude that takes over part of the work).\nWhen a subtask splits its work again, the chain gets deeper."
     },
     "cat-Skill": {
       "title": "Skill",
-      "desc": "Share of skill (SKILL.md) invocations.\nUsed to encapsulate domain knowledge and workflows."
+      "desc": "Share of skill (predefined task procedure) runs."
     },
     "cat-MCP": {
       "title": "MCP",
-      "desc": "Share of external tool calls via MCP servers.\nExamples: playwright, context7, sequential-thinking."
+      "desc": "Share of connected tools outside Claude Code (browser, docs, etc.).\nExamples: playwright, context7."
     },
     "cat-Native": {
       "title": "Native",
-      "desc": "Share of Claude Code built-in tool calls.\nRead / Write / Edit / Bash / Grep / Glob, etc."
+      "desc": "Share of basic tools built into Claude Code (reading and writing files, running commands, searching, etc.)."
     },
     "anomaly": {
       "title": "Anomaly detection",
-      "desc": "Count of abnormal patterns in the last 24 hours.\n· Tool error rate ≥5% (30-minute window)\n· Same tool failed ≥3 times consecutively\n· Sub-agent depth ≥3 or fan-out ≥5\n· Turn tokens ≥ p95×2"
+      "desc": "Number of unusual events in the last 24 hours.\n· 5% or more of tool runs failed within 30 minutes\n· The same tool failed 3 or more times in a row\n· Subtasks nested 3 or more levels deep, or split into 5 or more at once\n· A turn used at least twice the tokens of a typically large turn (top 5%)"
     },
     "token-24h": {
       "title": "Tokens · last 24 hours",
@@ -615,7 +627,7 @@
       "cache": "Prompt cache hit"
     },
     "sessions": {
-      "desc": "Number of Claude Code sessions created within the current filter period.\nA session starts when the claude command is executed.",
+      "desc": "Sessions started in the selected period.\nOne session runs from starting Claude Code until you quit it.",
       "title": "Total sessions"
     },
     "active": {
@@ -623,12 +635,12 @@
       "title": "Active sessions"
     },
     "avg-duration": {
-      "desc": "Average response time for prompt-type requests.\nIncludes LLM inference and network latency.",
+      "desc": "Average time Claude took to finish answering each user input.\nLonger means more waiting.",
       "title": "Avg response time"
     },
     "p95": {
-      "desc": "95th percentile of tool_call response times.\nBaseline excluding the slowest 5% of requests.",
-      "title": "P95 response time"
+      "desc": "Out of every 100 tool runs, all but the slowest 5 finished within this time.\nThis counts tool runs, not the user-input responses in the average next to it.",
+      "title": "Slow tool runs (P95)"
     },
     "err": {
       "desc": "Share of tool runs that actually failed. Runs the user stopped on purpose are not counted.\nAbove 0% the number turns red; above 1% the whole card is highlighted in red.",

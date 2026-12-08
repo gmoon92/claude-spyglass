@@ -16,7 +16,7 @@
       "tool-empty": "No tool calls"
     },
     "turn-views": {
-      "bar-pct-title": "This turn's share of total session tokens. All turns in the same session sum to 100% (Turn IN+OUT ÷ session cumulative tokens).",
+      "bar-pct-title": "Share of the session's tokens used by this turn. All turns in a session add up to 100%.",
       "sysrem-chip-title": "{{count}} new system reminder(s) in this turn. Click to view.",
       "sysrem-title": "System Reminder",
       "sysrem-count": "· {{count}}",
@@ -31,8 +31,8 @@
       "top-tool-badge": "Top tool: {{name}} ({{count}} calls)",
       "meta-tool-count": "{{count}} turn(s)",
       "meta-title-tool": "Tools: number of tool_calls executed in this turn",
-      "meta-title-in": "IN: total input tokens for this turn",
-      "meta-title-out": "OUT: total output tokens for this turn",
+      "meta-title-in": "Input tokens sent to Claude in this turn.",
+      "meta-title-out": "Output tokens Claude produced in this turn.",
       "meta-title-dur": "⏱: LLM response time for user prompt",
       "complexity-high": "Complex",
       "complexity-mid": "Moderate",
@@ -51,7 +51,11 @@
       "chip-group-multi": "{{name}} ×{{count}} (group)",
       "chip-group-single": "{{name}} (group)",
       "chip-aria-suffix": "chip — click to jump to row",
-      "active-turn-log-aria": "Active turn request log"
+      "active-turn-log-aria": "Active turn request log",
+      "meta-in-label": "Input",
+      "meta-out-label": "Output",
+      "complexity-high-title": "Claude ran tools more than 15 times in this turn.",
+      "complexity-mid-title": "Claude ran tools 6–15 times in this turn."
     }
   }
 }
