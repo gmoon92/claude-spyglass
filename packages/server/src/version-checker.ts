@@ -2,6 +2,12 @@
  * 버전 체커 — 로컬 package.json 버전과 GitHub 최신 태그를 비교.
  *
  * 변경 이유: 캐싱 정책·갱신 주기·비교 로직 변경 시 한 곳만 수정.
+ *
+ * 최신 태그 출처: `HEAD github.com/<repo>/releases/latest` 의 302 Location(`/releases/tag/vX.Y.Z`)을 먼저 본다.
+ *   REST API(api.github.com)는 비인증 시간당 60회를 서버·데스크톱이 나눠 써서 바닥나면 403 이 이어졌다
+ *   (2026-12-09 실측: x-ratelimit-remaining 0). HEAD 는 한도 헤더가 없다. HEAD 가 실패할 때만 REST 로 폴백.
+ * 확인 시점: 주기(15분) + 화면을 열 때 재확인 요청(GET /api/version?recheck=1). 둘을 합쳐 최소 간격 5분 —
+ *   requestCheck 하나로 모은다.
  */
 
 import { readFileSync } from 'fs';
@@ -12,12 +18,22 @@ import { config } from '@spyglass/types';
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
 const GITHUB_TAGS_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/tags`;
+/** 최신 릴리스 페이지 — HEAD 하면 302 Location 이 최신 태그 페이지를 가리킨다(한도 헤더 없음). */
+const RELEASES_LATEST_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
+/** Location 에서 태그 추출 — `/releases/tag/v4.13.0` → 'v4.13.0'. */
+const RELEASE_TAG_IN_LOCATION = /\/releases\/tag\/(v?\d+\.\d+\.\d+)\/?$/;
+/** 한 번의 GitHub 요청 제한 시간 — 응답이 없을 때 확인이 진행 중으로 계속 남지 않게. */
+const FETCH_TIMEOUT_MS = 10_000;
 
 /**
- * 확인 주기(ms) — 60분. 사용자 설정이 아니라 내부 상수다(2026-12-08 결정: 새 사용자 설정 키를 늘리지 않는다).
- * 데스크톱 앱(packages/desktop/src/main/auto-updater.js CHECK_INTERVAL_MS)도 같은 주기를 쓴다.
+ * 확인 주기(ms) — 15분. 사용자 설정이 아니라 내부 상수다(2026-12-08 결정: 새 사용자 설정 키를 늘리지 않는다).
  */
-const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+const CHECK_INTERVAL_MS = 15 * 60 * 1000;
+/**
+ * 확인 최소 간격(ms) — 5분. 주기와 화면 재확인 요청을 합쳐 이보다 자주 GitHub 를 부르지 않는다.
+ * 실패한 시도도 센다 — 한도 소진·오프라인 때 화면을 열 때마다 다시 두드리지 않게.
+ */
+const MIN_CHECK_GAP_MS = 5 * 60 * 1000;
 function checkIntervalMs(): number {
   return CHECK_INTERVAL_MS;
 }
@@ -48,6 +64,10 @@ let cache: VersionCache | null = null;
 /** 기동 시점 버전 — 처음 읽을 때 한 번 고정한다(getRunningVersion). */
 let runningVersion: string | null = null;
 let checkTimer: ReturnType<typeof setInterval> | null = null;
+/** 마지막으로 조회를 *시작한* 시각(성공·실패 무관). MIN_CHECK_GAP_MS 판정용. */
+let lastAttemptAt: number | null = null;
+/** 진행 중인 조회 — 연달아 요청해도 한 번만 부르게 함께 쓴다. */
+let inflight: Promise<void> | null = null;
 /** 진행 중인 조회 장애의 사유. null = 정상. 장애가 이어지는 동안 경고를 반복하지 않기 위한 상태. */
 let failingReason: string | null = null;
 
@@ -82,6 +102,8 @@ export function resetVersionCheckerForTests(): void {
   cache = null;
   failingReason = null;
   runningVersion = null;
+  lastAttemptAt = null;
+  inflight = null;
 }
 
 /**
@@ -132,12 +154,45 @@ interface LatestTagResult {
 }
 
 /**
- * GitHub API(비인증)로 최신 태그를 조회한다.
- * 실패(네트워크·HTTP 오류)는 failed=true 로 돌려준다. 경고는 장애가 시작될 때 한 줄만(reportFetchFailure).
+ * 최신 태그 조회 — HEAD releases/latest 의 Location 을 먼저, 실패하면 REST API.
+ * 둘 다 실패하면 failed=true. 경고는 장애가 시작될 때 한 줄만(reportFetchFailure).
  */
 async function fetchLatestTag(): Promise<LatestTagResult> {
+  const tag = await fetchLatestReleaseTag();
+  if (tag) {
+    reportFetchRecovered();
+    return { failed: false, tag };
+  }
+  return fetchLatestTagFromApi();
+}
+
+/**
+ * `HEAD releases/latest` → 302 Location 의 태그. 리다이렉트를 따라가지 않는다(redirect: 'manual') —
+ * 따라가면 태그 페이지 HTML 을 받아 Location 을 잃는다. 태그를 못 읽으면 null(호출처가 REST 로 폴백).
+ */
+async function fetchLatestReleaseTag(): Promise<string | null> {
+  try {
+    const res = await fetch(RELEASES_LATEST_URL, {
+      method: 'HEAD',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    const location = res.headers.get('location') ?? '';
+    const m = RELEASE_TAG_IN_LOCATION.exec(location);
+    if (m) return m[1];
+    logVerbose(`[VersionChecker] releases/latest gave no tag (HTTP ${res.status}) — falling back to REST API`);
+    return null;
+  } catch (err) {
+    logVerbose(`[VersionChecker] releases/latest failed (${shortReason(err)}) — falling back to REST API`);
+    return null;
+  }
+}
+
+/** GitHub REST API(비인증, 시간당 60회)로 semver 태그 중 가장 큰 것. HEAD 가 실패할 때만 쓴다. */
+async function fetchLatestTagFromApi(): Promise<LatestTagResult> {
   try {
     const res = await fetch(GITHUB_TAGS_URL, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
@@ -251,6 +306,31 @@ export async function check(): Promise<void> {
 }
 
 /**
+ * 확인 요청 — 주기 타이머와 화면 재확인(GET /api/version?recheck=1)이 함께 쓰는 입구.
+ *   - 진행 중이면 그 조회를 돌려준다(새로 부르지 않음).
+ *   - 마지막 시도 후 MIN_CHECK_GAP_MS 가 안 지났으면 조회하지 않는다.
+ * @returns 이번 요청으로 조회가 진행 중이면 true(새로 시작했거나 이미 진행 중), 간격 안이라 건너뛰었으면 false.
+ */
+export function requestCheck(): Promise<boolean> {
+  if (inflight) return inflight.then(() => true);
+  const now = Date.now();
+  if (lastAttemptAt !== null && now - lastAttemptAt < MIN_CHECK_GAP_MS) return Promise.resolve(false);
+  lastAttemptAt = now;
+  const run = check()
+    .catch(() => {})
+    .finally(() => {
+      if (inflight === run) inflight = null;
+    });
+  inflight = run;
+  return run.then(() => true);
+}
+
+/** 조회가 진행 중인지 — /api/version 이 화면에 "곧 새 값이 온다" 를 알릴 때 쓴다. */
+export function isCheckInFlight(): boolean {
+  return inflight !== null;
+}
+
+/**
  * git pull 성공 후 package.json을 다시 읽어 캐시를 갱신한다.
  * 서버 재시작 없이도 배지가 사라질 수 있도록 currentVersion을 업데이트.
  */
@@ -285,14 +365,13 @@ export function getVersionCache(): VersionCache {
 
 /**
  * 백그라운드 주기 체크를 시작한다.
- *   - checkIntervalMs() 마다(기본 1시간) GitHub API 호출 (currentVersion 재읽기 포함)
+ *   - 즉시 1회 + checkIntervalMs()(15분)마다 requestCheck — 화면 재확인과 합쳐 최소 간격 5분.
  */
 export function startVersionCheckSchedule(): void {
-  // 즉시 1회 실행
-  check().catch(() => {});
+  void requestCheck();
 
   checkTimer = setInterval(() => {
-    check().catch(() => {});
+    void requestCheck();
   }, checkIntervalMs());
 }
 

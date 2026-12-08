@@ -6,18 +6,25 @@
 //
 // SSR 안전: useEffect 는 renderToStaticMarkup 에서 미발화 → fetch/EventSource 미생성(테스트 안전).
 //   fetchVersion 기본 구현은 /api/version GET(5초 timeout). 비정상 응답·예외는 null 반환(컨트롤러 폴백).
+//   화면을 열 때(첫 조회)는 ?recheck=1 로 서버에 최신 태그 재확인을 요청한다(versionUrl).
 
 import { useEffect, useState } from 'react';
 import {
   createVersionCheckController,
+  type FetchVersionOptions,
   type VersionPayload,
   type VersionViewState,
 } from './version-check-controller';
 
+/** /api/version 주소 — recheck 면 서버에 최신 태그 재확인을 요청한다(서버가 최소 간격 5분을 지킨다). */
+export function versionUrl(recheck: boolean): string {
+  return recheck ? '/api/version?recheck=1' : '/api/version';
+}
+
 /** /api/version 기본 fetch — version-check.js refreshBadge(:348-360) 1:1(성공 data 만 반환, 그 외 null). */
-async function defaultFetchVersion(): Promise<VersionPayload | null> {
+async function defaultFetchVersion(opts?: FetchVersionOptions): Promise<VersionPayload | null> {
   try {
-    const res = await fetch('/api/version', { signal: AbortSignal.timeout(5000) });
+    const res = await fetch(versionUrl(Boolean(opts?.recheck)), { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return null;
     const json = (await res.json()) as { success?: boolean; data?: VersionPayload };
     if (!json.success || !json.data) return null;
@@ -38,7 +45,7 @@ export interface UseVersionCheckResult {
 
 export interface UseVersionCheckOptions {
   /** fetch 주입(테스트용) — 미지정 시 /api/version GET. */
-  fetchVersion?: () => Promise<VersionPayload | null>;
+  fetchVersion?: (opts?: FetchVersionOptions) => Promise<VersionPayload | null>;
   /** 폴링 주기(ms) — 미지정 시 10분. */
   intervalMs?: number;
 }
