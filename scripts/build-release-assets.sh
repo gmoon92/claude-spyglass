@@ -9,7 +9,7 @@
 # 사용: scripts/build-release-assets.sh <version> [out-dir]
 #   version 은 루트 package.json 버전과 같아야 한다(다르면 중단 — 버전 기준은 package.json 하나).
 #
-# 호출: .github/workflows/release.yml(macOS 잡 1개) / scripts/release-local.sh(러너를 못 받을 때 로컬에서)
+# 호출: .github/workflows/release.yml(build·build-intel 잡) / scripts/release-local.sh(러너를 둘 다 못 받을 때 로컬에서)
 # 의존성: bun, codesign(ad-hoc), electron-builder(워크스페이스 devDependency), shasum
 set -euo pipefail
 
