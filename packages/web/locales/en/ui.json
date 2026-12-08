@@ -367,10 +367,6 @@
     "estimated": "incl. est."
   },
   "obs-tooltip": {
-    "burn-rate": {
-      "title": "Burn Rate · 24h",
-      "desc": "Cumulative token total for prompt requests over the last 24 hours.\n· Large number: 24h accumulated input+output tokens\n· ▲/▼ %: change vs. the same window yesterday\n· sparkline: 24 hourly bars of token usage"
-    },
     "cache-health": {
       "title": "Cache Health · Prompt Cache",
       "desc": "Current hit ratio and 24h trend for the prompt cache.\n· Large number: cache_read / (input + cache_read)\n· Grade (●): ≥70% green / 30–69% blue / <30% amber\n· Savings: accumulated input tokens reused via cache hits"
@@ -602,14 +598,6 @@
       "desc": "Number of Claude Code sessions created within the current filter period.\nA session starts when the claude command is executed.",
       "title": "Total sessions"
     },
-    "requests": {
-      "desc": "Total count of prompt, tool_call, and system type requests.\nBased on hook event receipts.",
-      "title": "Total requests"
-    },
-    "tokens": {
-      "desc": "Sum of input and output tokens.\nIncludes cache_creation and cache_read tokens.",
-      "title": "Total tokens"
-    },
     "active": {
       "desc": "Number of sessions currently running in real time.\nBased on ended_at NULL + activity within the last 30 minutes (storage/_shared.LIVE_STALE_THRESHOLD_MS).\nDot color: green = SSE connected, red = disconnected.",
       "title": "Live sessions"
@@ -800,7 +788,6 @@
       "installed-to": "Modified file",
       "replaced": "replaced",
       "appended": "appended",
-      "cleaned-graph-exports": "SPYGLASS_GRAPH_MODE exports commented out",
       "undo": "Restore previous shell config",
       "restoring": "Restoring…",
       "restored": "✓ Shell config restored",

@@ -70,7 +70,7 @@ describe('tooltip — 위치 산술', () => {
 
 describe('tooltip — 콘텐츠 키 레지스트리', () => {
   it('obs 키 집합(카드4+카테고리4+anomaly)', () => {
-    expect(OBS_TOOLTIP_KEYS).toContain('burn-rate');
+    expect(OBS_TOOLTIP_KEYS).toContain('token-24h');
     expect(OBS_TOOLTIP_KEYS).toContain('cat-Agent');
     expect(OBS_TOOLTIP_KEYS).toContain('anomaly');
     expect(OBS_TOOLTIP_KEYS).toHaveLength(9);
@@ -80,9 +80,9 @@ describe('tooltip — 콘텐츠 키 레지스트리', () => {
     expect(STAT_TOOLTIP_KEYS).toContain('p95');
   });
   it('tooltipContentKeys: ui.<ns>.<key>.title|desc', () => {
-    expect(tooltipContentKeys('obs-tooltip', 'burn-rate')).toEqual({
-      titleKey: 'ui:obs-tooltip.burn-rate.title',
-      descKey: 'ui:obs-tooltip.burn-rate.desc',
+    expect(tooltipContentKeys('obs-tooltip', 'token-24h')).toEqual({
+      titleKey: 'ui:obs-tooltip.token-24h.title',
+      descKey: 'ui:obs-tooltip.token-24h.desc',
     });
   });
   it('parseCacheTokens: read/write parseInt || 0', () => {

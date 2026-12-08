@@ -367,10 +367,6 @@
     "estimated": "추정 포함"
   },
   "obs-tooltip": {
-    "burn-rate": {
-      "title": "Burn Rate · 24시간",
-      "desc": "최근 24시간 동안 prompt 요청의 누적 토큰 합계.\n· 큰 숫자: 24시간 누적 input+output 토큰\n· ▲/▼ %  : 어제 동시각(24h 이전 같은 윈도우) 대비 변화율\n· sparkline: 1시간 단위 토큰 사용량 24개 막대"
-    },
     "cache-health": {
       "title": "Cache Health · 프롬프트 캐시",
       "desc": "프롬프트 캐시의 현재 hit ratio와 24시간 추세.\n· 큰 숫자: cache_read / (input + cache_read)\n· 등급(●): ≥70% green / 30~69% blue / <30% amber\n· 절감: 캐시 히트로 재사용된 input 토큰 누적"
@@ -601,14 +597,6 @@
     "sessions": {
       "title": "전체 세션",
       "desc": "현재 필터 기간 내 생성된 Claude Code 세션 수.\n세션은 claude 명령 실행 시 시작됩니다."
-    },
-    "requests": {
-      "title": "전체 요청",
-      "desc": "prompt · tool_call · system 타입 요청의 총합.\n훅 이벤트 수신 기준."
-    },
-    "tokens": {
-      "title": "전체 토큰",
-      "desc": "입력 + 출력 토큰의 합산.\ncache_creation · cache_read 토큰 포함."
     },
     "active": {
       "title": "실시간 세션",
