@@ -67,6 +67,8 @@ export type StatusItem =
 export interface StatusData {
   overall: StatusLevel;
   checkedAt: number;
+  /** 로컬 자정 이후 활동한 세션 수(items 밖 메타). 세지 못하면 null. 설정 화면은 쓰지 않는다. */
+  today?: { sessions: number | null };
   /** 모르는 id 가 섞여 올 수 있다 — findItem 으로만 꺼낸다. */
   items: Array<StatusItem | { id: string; level: StatusLevel; reason: string; fix: string | null; detail: unknown }>;
 }
