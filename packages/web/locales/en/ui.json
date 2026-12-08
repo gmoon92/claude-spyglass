@@ -82,7 +82,7 @@
       "col-cache": "Cache",
       "col-duration": "Response time",
       "col-session": "Session",
-      "cache-tip-title": "Prompt cache",
+      "cache-tip-title": "Cache",
       "cache-tip-read": "Cache read",
       "cache-tip-write": "Cache write",
       "cache-tip-tokens": "{{n}} tokens"

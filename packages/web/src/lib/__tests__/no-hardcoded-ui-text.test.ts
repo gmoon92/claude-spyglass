@@ -20,11 +20,6 @@ const ATTR_LITERAL = /\b(aria-label|data-tip|title|placeholder|alt)="([A-Za-z][^
 const TEXT_NODE = /(?<![=-])>\s*([A-Za-z][A-Za-z /·&.,:()'-]*[A-Za-z.)])\s*<\/?[A-Za-z]/g;
 /** 번역하지 않는 표기: 키보드 키 이름. */
 const ALLOWED_TEXT = new Set(['Esc']);
-/**
- * 다른 브랜치가 같은 줄을 고치는 중인 파일(3단계 D5 용어 툴팁 — 캐시 패널 라벨).
- * 그 브랜치가 합쳐지면 이 목록에서 지운다.
- */
-const PENDING_ELSEWHERE = new Set(['features/dashboard/CachePanel.tsx']);
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -41,7 +36,7 @@ function codeLines(file: string): Array<[number, string]> {
     .filter(([, line]) => !/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(line));
 }
 
-const FILES = tsxFiles(SRC_DIR).filter((f) => !PENDING_ELSEWHERE.has(relative(SRC_DIR, f)));
+const FILES = tsxFiles(SRC_DIR);
 
 describe('화면 문구 하드코딩 가드', () => {
   it('사람이 읽는 속성에 영문 리터럴이 없다', () => {
