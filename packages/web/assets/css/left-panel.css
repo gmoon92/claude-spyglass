@@ -263,9 +263,10 @@
 
    update-badge-position 회귀: 과거 metadocs 는 좌측 패널 footer 를 렌더하지 않아 이 fixed 폴백이
    대신 노출됐고, browse 의 사이드바 in-flow footer 와 위치/스타일이 어긋났다. 이제 metadocs 도
-   SidebarVersionFooter 를 grid 마지막 트랙에 렌더하므로 폴백은 사이드바 자체가 없는 settings 에서만 노출한다. */
+   SidebarVersionFooter 를 grid 마지막 트랙에 렌더한다. settings 는 설정 한 장의 첫 줄(버전 줄)이 버전을 보이므로
+   폴백은 어느 모드에서도 노출하지 않는다. */
 .app-shell-update-badge {
   display: none;
 }
-/* settings 모드도 nav 하단에 SidebarVersionFooter(.left-panel-footer)를 in-flow 로 두므로
-   fixed 폴백을 쓰지 않는다 — browse·metadocs 와 동일하게 사이드바(nav)가 배지를 소유. */
+/* settings 모드는 탭 nav 가 없고, 버전·업데이트는 설정 한 장의 버전 줄(features/settings/SettingsSheet)이 보인다 —
+   fixed 폴백 배지를 쓰지 않는다. */
