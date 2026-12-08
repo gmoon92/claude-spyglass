@@ -61,7 +61,11 @@
       "requests-label": "请求",
       "tokens-label": "Token",
       "no-data": "暂无数据",
-      "estimated": "估算"
+      "estimated": "估算",
+      "quality-group-label-period": "质量 · {{period}}",
+      "volume-group-label-period": "累计 · {{period}}",
+      "quality-group-aria-period": "请求质量（{{period}}）",
+      "volume-group-aria-period": "累计量（{{period}}）"
     },
     "requests-panel": {
       "label": "最近请求",
@@ -125,7 +129,8 @@
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"
-    }
+    },
+    "period-label": "期间：{{period}}"
   },
   "left-panel": {
     "no-data": "暂无数据",

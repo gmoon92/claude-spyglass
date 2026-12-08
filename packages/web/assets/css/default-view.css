@@ -288,6 +288,12 @@ canvas { display: block; }
   color: var(--text-dim);
   text-align: center;
 }
+/* 도넛 기간 — 기간 필터를 따르는 숫자임을 알린다(타임라인 '최근 30분' 과 구분, ux-clarity D2). */
+#chartSection .donut-period {
+  font-size: var(--font-micro);
+  color: var(--text-dim);
+  text-align: center;
+}
 
 /* ── CHART SECTION COLLAPSE ─────────────────────────────────────────────── */
 /* grid-template-rows 전환으로 .charts-inner 을 부드럽게 접음 (ADR-001)

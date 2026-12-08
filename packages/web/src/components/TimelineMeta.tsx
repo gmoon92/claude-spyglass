@@ -27,6 +27,11 @@ import type { DashboardSummary } from '../schema/api-schema';
 export interface TimelineMetaProps {
   /** /api/dashboard summary. null 이면 skeleton('--' / '…') 표시(원본 첫 paint 대응). */
   summary: DashboardSummary | null;
+  /**
+   * 숫자가 따르는 기간 필터의 표시 라벨(예: '오늘'). 주면 묶음 라벨이 '품질 · 오늘' 이 된다(ux-clarity D2).
+   * 생략하면 예전 고정 문구('품질 · 전체 기간').
+   */
+  periodLabel?: string;
 }
 
 /** p95(ms) → '519ms' / '1.2s'(api.js:201~202 1:1). null → '--'. */
@@ -44,8 +49,13 @@ function formatErrorRate(rate: number | null | undefined): string {
 /**
  * 차트 헤더 요약 통계 — 품질 3종 + 누적 3종. detail 모드 숨김은 CSS(.chart-mode-detail) 담당.
  */
-export function TimelineMeta({ summary }: TimelineMetaProps): ReactElement {
+export function TimelineMeta({ summary, periodLabel }: TimelineMetaProps): ReactElement {
   const { t } = useTranslation();
+  // 묶음 라벨 — 기간 필터를 따르는 숫자이므로 실제 기간을 적는다. 타임라인 차트의 '최근 30분' 과 구분된다.
+  const groupText = (kind: 'quality' | 'volume', part: 'label' | 'aria'): string =>
+    periodLabel
+      ? t(`ui:html.timeline-meta.${kind}-group-${part}-period`, { period: periodLabel })
+      : t(`ui:html.timeline-meta.${kind}-group-${part === 'label' ? 'label' : 'aria'}`);
   const errorRate = summary?.errorRate ?? null;
   // ux-clarity A6: 요청 = 모델 API 호출 수, 토큰 = 캐시 포함 전체(프록시 실측 우선).
   // 프록시를 거치지 않은 세션의 훅 추정이 섞이면 두 라벨에 '추정' 을 붙인다.
@@ -62,8 +72,8 @@ export function TimelineMeta({ summary }: TimelineMetaProps): ReactElement {
   return (
     <div className="timeline-meta" id="timelineMeta" role="group" aria-label={t('ui:html.timeline-meta.aria')}>
       {/* 그룹 1 — 품질(평균 / P95 / 오류율) */}
-      <div className="timeline-meta-group" role="group" aria-label={t('ui:html.timeline-meta.quality-group-aria')}>
-        <span className="timeline-meta-group-label">{t('ui:html.timeline-meta.quality-group-label')}</span>
+      <div className="timeline-meta-group" role="group" aria-label={groupText('quality', 'aria')}>
+        <span className="timeline-meta-group-label">{groupText('quality', 'label')}</span>
         <div className="header-stat" data-stat-tooltip="avg-duration">
           <span className="header-stat-value" id="statAvgDuration">
             {summary ? formatDuration(summary.avgDurationMs ?? null) : '…'}
@@ -85,8 +95,8 @@ export function TimelineMeta({ summary }: TimelineMetaProps): ReactElement {
       </div>
 
       {/* 그룹 2 — 누적(세션 / 요청 / 토큰) */}
-      <div className="timeline-meta-group" role="group" aria-label={t('ui:html.timeline-meta.volume-group-aria')}>
-        <span className="timeline-meta-group-label">{t('ui:html.timeline-meta.volume-group-label')}</span>
+      <div className="timeline-meta-group" role="group" aria-label={groupText('volume', 'aria')}>
+        <span className="timeline-meta-group-label">{groupText('volume', 'label')}</span>
         <div className="header-stat" data-stat-tooltip="sessions">
           <span className="header-stat-value" id="statSessions">
             {summary ? fmt(summary.totalSessions ?? 0) : '…'}

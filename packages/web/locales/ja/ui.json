@@ -61,7 +61,11 @@
       "requests-label": "リクエスト",
       "tokens-label": "トークン",
       "no-data": "データがありません",
-      "estimated": "推定"
+      "estimated": "推定",
+      "quality-group-label-period": "品質 · {{period}}",
+      "volume-group-label-period": "累積 · {{period}}",
+      "quality-group-aria-period": "リクエスト品質（{{period}}）",
+      "volume-group-aria-period": "累積ボリューム（{{period}}）"
     },
     "requests-panel": {
       "label": "最近のリクエスト",
@@ -125,7 +129,8 @@
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"
-    }
+    },
+    "period-label": "期間: {{period}}"
   },
   "left-panel": {
     "no-data": "データなし",

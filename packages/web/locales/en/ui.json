@@ -61,7 +61,11 @@
       "requests-label": "Requests",
       "tokens-label": "Tokens",
       "no-data": "No data",
-      "estimated": "est."
+      "estimated": "est.",
+      "quality-group-label-period": "Quality · {{period}}",
+      "volume-group-label-period": "Volume · {{period}}",
+      "quality-group-aria-period": "Request quality ({{period}})",
+      "volume-group-aria-period": "Cumulative volume ({{period}})"
     },
     "requests-panel": {
       "label": "Recent requests",
@@ -125,7 +129,8 @@
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"
-    }
+    },
+    "period-label": "Period: {{period}}"
   },
   "left-panel": {
     "no-data": "No data",
