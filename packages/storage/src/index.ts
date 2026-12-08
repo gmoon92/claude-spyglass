@@ -168,6 +168,7 @@ export {
   getCacheStats,
   getTokenUsageTotals,
   getTokenUsageHourly,
+  getCacheUsageHourly,
   // 턴 집계
   getTurnsBySession,
   getTurnPayloads,
@@ -191,6 +192,7 @@ export {
   type CacheStats,
   type TokenUsageTotals,
   type TokenUsageHourRow,
+  type CacheUsageHourRow,
   type TurnItem,
   type TurnToolCall,
   type ConversationRow,

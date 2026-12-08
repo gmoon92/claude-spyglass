@@ -1,24 +1,22 @@
 /**
- * cache-trend.test.ts — computeCacheTrend 특성화 테스트 (T01).
+ * cache-trend.test.ts — computeCacheTrend(캐시 적중률 카드) 계약.
  *
  * @description
- *   현재 프로덕션 동작 고정용 characterization test. 동작 변경 금지.
- *
- *   데이터 소스: storage `getCacheTrendBuckets` → stats_hourly(트리거 사전집계, type='prompt')에서
+ *   기준(ux-clarity A6 과 같은 단일 출처 — storage token-usage.ts getCacheUsageHourly):
+ *    - 프록시를 거친 세션은 proxy_requests(API 호출 1건 = 1행, 실측).
+ *    - 프록시 기록이 없는 세션은 훅 응답·도구 행으로 추정(같은 API 응답은 한 번만), estimated=true.
+ *    - prompt 행은 세지 않는다 — prompt 행 usage 는 직전 턴 마지막 호출 값이라 그 시간의 값이 아니다.
  *   1h 버킷 hit_rate = cache_read / (tokens_input + cache_read), savings_tokens = cache_read.
- *   stats_hourly.hour_ts는 sec → 응답에서 ×1000(ms)로 변환.
- *   계산기는 (1) fillHourSlots 빈슬롯 null/0 채움 (2) 끝에서부터 마지막 valid hit_rate 추출
- *   (3) savings_tokens 합.
+ *   계산기는 (1) fillHourSlots 빈슬롯 null/0 채움 (2) 끝에서부터 마지막 valid hit_rate (3) savings 합.
  *
- *   stats_hourly는 createRequest INSERT 시 AFTER INSERT 트리거가 자동 누적한다.
- *   결정성을 위해 window.from/to를 명시한다.
+ *   재현한 버그: 예전에는 stats_hourly 의 type='prompt' 행만 세서, 직전 턴 값으로 적중률·절감을 냈다.
  *
- * @see packages/server/src/metrics/calculators/cache-trend.ts
- * @see packages/storage/src/queries/metrics/timeseries.ts getCacheTrendBuckets
+ * @see packages/metrics/src/calculators/cache-trend.ts
+ * @see packages/storage/src/queries/request/token-usage.ts getCacheUsageHourly
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { SpyglassDatabase, closeDatabase, createSession, createRequest } from '@spyglass/storage';
+import { SpyglassDatabase, closeDatabase, createSession, createRequest, createProxyRequest } from '@spyglass/storage';
 import { computeCacheTrend } from '../cache-trend';
 import type { TimeWindow } from '../../_shared';
 
@@ -26,12 +24,15 @@ const TEST_DB_PATH = `/tmp/spyglass-cache-trend-${Date.now()}.db`;
 const HOUR = 3_600_000;
 const T0 = 1778904000000; // 2026-05-16 04:00:00 UTC, hour-aligned
 const SESSION = 'cache-sess';
+const HOOK_ONLY = 'hook-only-sess';
+let seq = 0;
 
 let db: SpyglassDatabase;
 
 beforeEach(() => {
   db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
   createSession(db.instance, { id: SESSION, project_name: 'cache', started_at: T0 - 48 * HOUR });
+  createSession(db.instance, { id: HOOK_ONLY, project_name: 'cache', started_at: T0 - 48 * HOUR });
 });
 
 afterEach(() => {
@@ -41,22 +42,34 @@ afterEach(() => {
   }
 });
 
-/** stats_hourly에 누적될 prompt 행 삽입 (트리거 경유) */
+/** 프록시 실측 1건(API 호출 하나) — SESSION 은 프록시를 거친 세션. */
 function insertPrompt(
   id: string,
   timestamp: number,
   fields: { tokens_input?: number; cache_read?: number; cache_create?: number },
 ): void {
-  createRequest(db.instance, {
-    id,
-    session_id: SESSION,
-    timestamp,
-    type: 'prompt',
-    model: 'fx',
-    tokens_input: fields.tokens_input ?? 0,
-    cache_read_tokens: fields.cache_read ?? 0,
-    cache_creation_tokens: fields.cache_create ?? 0,
+  createProxyRequest(db.instance, {
+    id, timestamp, method: 'POST', path: '/v1/messages', status_code: 200, model: 'fx',
+    tokens_input: fields.tokens_input ?? 0, tokens_output: 0,
+    cache_read_tokens: fields.cache_read ?? 0, cache_creation_tokens: fields.cache_create ?? 0,
+    session_id: SESSION, api_request_id: `msg_${id}`,
   });
+}
+
+/** 훅 행 — type 별 event_type 은 수집기와 같게. */
+function insertHook(
+  session: string,
+  type: 'prompt' | 'tool_call' | 'response',
+  timestamp: number,
+  msg: string | null,
+  fields: { tokens_input: number; cache_read: number },
+): void {
+  createRequest(db.instance, {
+    id: `h-${++seq}`, session_id: session, timestamp, type: type as never,
+    event_type: type === 'prompt' ? 'prompt' : type === 'tool_call' ? 'tool' : 'assistant_response',
+    tool_name: type === 'tool_call' ? 'Bash' : undefined, api_request_id: msg, model: 'fx',
+    tokens_input: fields.tokens_input, cache_read_tokens: fields.cache_read, cache_creation_tokens: 0,
+  } as never);
 }
 
 // =============================================================================
@@ -90,11 +103,11 @@ describe('computeCacheTrend — 엣지/경계', () => {
 
   it('input=0, cache_read=0 — denom=0 → hit_rate=null (현재 동작 고정)', () => {
     const window: TimeWindow = { from: T0, to: T0 + HOUR, label: 'custom' };
-    // cache_creation만 있고 input/cache_read 둘 다 0 → stats_hourly에 행은 생기나 denom=0
+    // cache_creation만 있고 input/cache_read 둘 다 0 → 버킷은 생기나 denom=0
     insertPrompt('p1', T0 + 1000, { tokens_input: 0, cache_read: 0, cache_create: 500 });
     const r = computeCacheTrend(db.instance, window);
 
-    // getCacheTrendBuckets: denom>0일 때만 hit_rate, 아니면 null → 빈슬롯과 동일하게 null 유지
+    // denom>0일 때만 hit_rate, 아니면 null → 빈슬롯과 동일하게 null 유지
     expect(r.buckets[0].hit_rate).toBeNull();
     expect(r.buckets[0].savings_tokens).toBe(0);
     expect(r.hit_rate_now).toBeNull();
@@ -149,5 +162,41 @@ describe('computeCacheTrend — 집계/최신값', () => {
     expect(r.buckets.length).toBeLessThanOrEqual(25);
     expect(r.hit_rate_now).toBeNull();
     expect(r.savings_tokens_total).toBe(0);
+  });
+});
+
+// =============================================================================
+// 기준 — 프록시 실측 우선, 프록시 없으면 추정 (prompt 행 제외)
+// =============================================================================
+
+describe('computeCacheTrend — 기준', () => {
+  const window: TimeWindow = { from: T0, to: T0 + HOUR, label: 'custom' };
+
+  it('prompt 행은 세지 않는다(직전 턴 값) — 훅 prompt 행만 있으면 값 없음', () => {
+    insertHook(HOOK_ONLY, 'prompt', T0 + 1000, null, { tokens_input: 1000, cache_read: 9000 });
+    const r = computeCacheTrend(db.instance, window);
+    expect(r.hit_rate_now).toBeNull();
+    expect(r.savings_tokens_total).toBe(0);
+    expect(r.estimated).toBe(false);
+  });
+
+  it('프록시를 거친 세션은 실측만 — 같은 세션의 훅 행은 더하지 않는다', () => {
+    insertPrompt('p1', T0 + 1000, { tokens_input: 100, cache_read: 300 });
+    insertHook(SESSION, 'response', T0 + 1100, 'msg_x', { tokens_input: 5000, cache_read: 5000 });
+    const r = computeCacheTrend(db.instance, window);
+    expect(r.buckets[0].hit_rate).toBe(0.75);
+    expect(r.savings_tokens_total).toBe(300);
+    expect(r.estimated).toBe(false);
+  });
+
+  it('프록시 기록이 없는 세션은 훅 응답·도구 행으로 추정(같은 API 응답은 한 번) + estimated', () => {
+    insertHook(HOOK_ONLY, 'tool_call', T0 + 1000, 'msg_1', { tokens_input: 100, cache_read: 100 });
+    insertHook(HOOK_ONLY, 'tool_call', T0 + 1001, 'msg_1', { tokens_input: 100, cache_read: 100 }); // 병렬 도구 — 같은 응답
+    insertHook(HOOK_ONLY, 'response', T0 + 2000, 'msg_2', { tokens_input: 100, cache_read: 300 });
+    const r = computeCacheTrend(db.instance, window);
+    // input 200, cache_read 400 → 0.6667
+    expect(r.buckets[0].hit_rate).toBeCloseTo(0.6667, 4);
+    expect(r.savings_tokens_total).toBe(400);
+    expect(r.estimated).toBe(true);
   });
 });
