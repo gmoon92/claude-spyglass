@@ -337,13 +337,17 @@ export interface FetchMetaDocsParams {
  * 원본(meta-docs-view.js:510)의 pushLeftCounts/renderHtml/applySort/applyDisplayFilter render·DOM
  * 사이드이펙트는 **제거** — 정렬/표시필터/검색/카운트는 호출처(MetaDocsCatalog + meta-docs-sort) 책임.
  */
-export async function fetchMetaDocs(params: FetchMetaDocsParams = {}): Promise<MetaDocRowRaw[]> {
-  const { project = null, range = {}, signal } = params;
+export async function fetchMetaDocs(
+  // includeDeleted: '삭제된 정의도 표시' 체크박스 — true 면 soft-deleted 행 포함(?includeDeleted=1, ux-clarity A9).
+  params: FetchMetaDocsParams & { includeDeleted?: boolean } = {},
+): Promise<MetaDocRowRaw[]> {
+  const { project = null, range = {}, signal, includeDeleted = false } = params;
   const useProject = project != null && project !== GLOBAL_PROJECT_KEY;
   const url = withQuery(`${API}/api/meta-docs`, {
     project: useProject ? project : undefined,
     fromTs: range.from,
     toTs: range.to,
+    includeDeleted: includeDeleted ? 1 : undefined,
   });
   return fetchParsed<MetaDocRowRaw[], MetaDocRowRaw[]>(url, MetaDocListEnvelope, [], signal);
 }
