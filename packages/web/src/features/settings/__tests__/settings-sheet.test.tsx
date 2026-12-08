@@ -18,11 +18,11 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { SettingsSheet, type DiagnosticBundle, type SettingsSheetProps } from '../SettingsSheet';
-import { KNOWN_REASONS } from '../sheet-logic';
+import { HINT_REASONS, KNOWN_REASONS } from '../sheet-logic';
 import type { FixDeps } from '../fix-actions';
 import type { DiagData, HookData } from '../types';
-import type { StatusData } from '../status-api';
-import { STATUS_EXAMPLE, withItem } from './status-fixture';
+import type { StatusPayload } from '../../../lib/status-api';
+import { envelope, STATUS_EXAMPLE, withItem } from './status-fixture';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,7 +52,7 @@ const bundle: DiagnosticBundle = {
   logs: { dir: '/l', files: [] },
 };
 
-const ALL_OK: StatusData = [
+const ALL_OK: StatusPayload = [
   ['version', 'up-to-date'], ['proxy', 'receiving'],
 ].reduce((d, [id, reason]) => withItem(id as 'version', { level: 'ok', reason }, d), STATUS_EXAMPLE);
 
@@ -71,25 +71,28 @@ describe('SettingsSheet', () => {
   let statusCalls: number;
   let copied: string[];
 
-  async function mount(status: StatusData | Error, props: Partial<SettingsSheetProps> = {}) {
+  const realFetch = globalThis.fetch;
+  async function mount(status: StatusPayload | Error, props: Partial<SettingsSheetProps> = {}) {
     statusCalls = 0;
     copied = [];
-    const statusFetcher = async () => {
-      statusCalls += 1;
-      if (status instanceof Error) throw status;
-      return status;
-    };
+    // 상태 API 만 fetch 로 받는다(설정 API 묶음은 bundleFetcher 로 주입).
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/api/status')) {
+        statusCalls += 1;
+        return status instanceof Error ? new Response('x', { status: 404 }) : new Response(envelope(status), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
     await act(async () => {
       root.render(createElement(SettingsSheet, {
         onCopy: (text: string) => copied.push(text),
-        statusFetcher,
         bundleFetcher: async () => bundle,
         fixDeps: fixDeps(),
         now: () => 0,
         ...props,
       }));
     });
-    await act(async () => { await Promise.resolve(); });
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
   }
   const $ = (sel: string) => container.querySelector<HTMLElement>(sel);
   const $$ = (sel: string) => [...container.querySelectorAll<HTMLElement>(sel)];
@@ -108,6 +111,7 @@ describe('SettingsSheet', () => {
   afterEach(() => {
     act(() => root.unmount());
     document.body.innerHTML = '';
+    globalThis.fetch = realFetch;
   });
 
   it('정상이면 초록 줄 네 개뿐이고 고치기 버튼이 없다', async () => {
@@ -159,7 +163,7 @@ describe('SettingsSheet', () => {
     expect(buttons[0].closest('.sheet-line')!.getAttribute('data-line')).toBe('hooks');
     const before = statusCalls;
     await act(async () => { buttons[0].click(); });
-    await act(async () => { await Promise.resolve(); });
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
     expect(deps.hookApply).toHaveBeenCalledWith('full');
     const result = $('[data-line="hooks"] .sheet-line-result')!;
     expect(result.textContent).toContain(`${K}.result.hooks-ok`);
@@ -219,15 +223,22 @@ describe('SettingsSheet', () => {
 
 describe('설정 한 장 문구 키 — 4개 언어', () => {
   const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../../locales');
-  const sheetOf = (lang: string) =>
-    (JSON.parse(readFileSync(join(dir, lang, 'ui.json'), 'utf8')) as { 'settings-view': { sheet: Record<string, Record<string, string>> } })['settings-view'].sheet;
+  type Tree = Record<string, Record<string, string>>;
+  const uiOf = (lang: string) =>
+    JSON.parse(readFileSync(join(dir, lang, 'ui.json'), 'utf8')) as { status: Tree; 'settings-view': { sheet: Tree & { hint: Tree } } };
 
   it.each(['ko', 'en', 'ja', 'zh'])('%s 에 줄 판정이 만드는 문구 키가 모두 있다', (lang) => {
-    const sheet = sheetOf(lang);
+    const ui = uiOf(lang);
+    const sheet = ui['settings-view'].sheet;
+    // 무엇이 문제인가 — 대시보드와 공용(ui:status.<id>.<reason>).
     for (const [id, reasons] of Object.entries(KNOWN_REASONS)) {
-      for (const r of reasons) expect(sheet[id]?.[r], `${id}.${r}`).toBeTypeOf('string');
+      for (const r of reasons) expect(ui.status[id]?.[r], `status.${id}.${r}`).toBeTypeOf('string');
+    }
+    // 무엇을 하면 되나 — 설정 화면 전용 hint.
+    for (const [id, reasons] of Object.entries(HINT_REASONS)) {
+      for (const r of reasons) expect(sheet.hint[id]?.[r], `hint.${id}.${r}`).toBeTypeOf('string');
     }
     for (const lvl of ['ok', 'warn', 'error']) expect(sheet.level[lvl]).toBeTypeOf('string');
-    expect(sheet.version['update-available-brew']).toContain('{{cmd}}');
+    expect(sheet.hint.version['update-available-brew']).toContain('{{cmd}}');
   });
 });

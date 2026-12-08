@@ -12,7 +12,7 @@
 import { fetchDiag, hookApply } from './hooks-api';
 import { ladybugInstallStream, proxyInstall } from './graph-api';
 import { hookInstallCheck, isInstallSuccess } from './logic';
-import type { StatusLevel } from './status-api';
+import type { StatusLevel } from '../../lib/status-api';
 
 export type InstallKind = 'install-hooks' | 'install-proxy' | 'install-graph' | 'reinstall';
 

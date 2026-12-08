@@ -667,7 +667,7 @@
     "loading": "Loading diagnostics…",
     "sheet": {
       "recheck": "Check again",
-      "status-failed": "Could not load status — {{error}}",
+      "status-failed": "Could not load status",
       "connection-title": "Connections",
       "diagnostics-title": "Having a problem?",
       "copy-diagnostics": "Copy diagnostic info",
@@ -688,49 +688,18 @@
         "working": "Working…"
       },
       "version": {
-        "label": "spyglass {{version}}",
-        "up-to-date": "Up to date",
-        "checking": "Checking for updates",
-        "update-available": "{{tag}} is available",
-        "update-available-brew": "{{tag}} is available — run {{cmd}} in a terminal",
-        "update-available-auto": "{{tag}} is available — the app installs it by itself when idle",
-        "check-failed": "Could not check for updates · last checked {{when}}",
-        "restart-required": "A new version is installed — restart the server to apply it",
-        "migration-lag": "The update needs to finish — restart the server"
+        "label": "spyglass {{version}}"
       },
       "hooks": {
-        "label": "Event collection",
-        "receiving": "Collecting · last event {{when}}",
-        "idle": "On · Claude Code not used recently",
-        "profile-incomplete": "Some events are not connected",
-        "not-registered": "Not connected to Claude Code",
-        "settings-broken": "Cannot read the Claude Code settings file (settings.json)",
-        "script-missing": "The connected collection script file is missing",
-        "not-receiving": "Connected, but no events are arriving — restart running Claude Code sessions"
+        "label": "Event collection"
       },
       "proxy": {
-        "label": "API usage collection",
-        "receiving": "Collecting · last request {{when}}",
-        "idle": "On · not used recently",
-        "bypassed": "{{n}} sessions in the last day did not go through it — restart Claude Code in a new terminal",
-        "not-installed": "Not on — tokens and cost are shown as estimates",
-        "corrupted": "The spyglass block in your shell profile is broken"
+        "label": "API usage collection"
       },
       "server": {
         "label": "Server",
         "running": "Running",
         "running-size": "Running · {{size}} of data"
-      },
-      "disk": {
-        "enough": "Enough disk space",
-        "unknown": "Could not check disk space",
-        "low": "{{free}} left on disk — free up some space",
-        "critical": "{{free}} left on disk — recording is paused"
-      },
-      "config": {
-        "valid": "Settings file OK",
-        "absent": "No settings file · using defaults",
-        "parse-error": "Settings file error · running with defaults — {{error}} ({{path}})"
       },
       "claude": {
         "label": "Claude Code",
@@ -757,6 +726,30 @@
         "graph-ok-restart": "Installed. Restart the server to apply it",
         "reinstall-ok": "Reconnected. Restart running Claude Code sessions",
         "failed": "Could not fix — {{error}}"
+      },
+      "hint": {
+        "version": {
+          "update-available-brew": "run {{cmd}} in a terminal",
+          "update-available-auto": "the app installs it by itself when idle",
+          "check-failed": "last checked {{when}}",
+          "restart-required": "restart the server",
+          "migration-lag": "restart the server"
+        },
+        "hooks": {
+          "receiving": "last event {{when}}",
+          "not-receiving": "restart running Claude Code sessions"
+        },
+        "proxy": {
+          "receiving": "last request {{when}}",
+          "bypassed": "restart Claude Code in a new terminal"
+        },
+        "disk": {
+          "low": "{{free}} left — free up some space",
+          "critical": "{{free}} left"
+        },
+        "config": {
+          "parse-error": "{{error}} ({{path}})"
+        }
       }
     }
   },

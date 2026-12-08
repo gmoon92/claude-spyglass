@@ -667,7 +667,7 @@
     "loading": "診断情報を読み込み中…",
     "sheet": {
       "recheck": "再確認",
-      "status-failed": "状態を読み込めませんでした — {{error}}",
+      "status-failed": "状態を読み込めませんでした",
       "connection-title": "接続状態",
       "diagnostics-title": "問題がありますか？",
       "copy-diagnostics": "診断情報をコピー",
@@ -688,49 +688,18 @@
         "working": "処理中…"
       },
       "version": {
-        "label": "spyglass {{version}}",
-        "up-to-date": "最新バージョンです",
-        "checking": "アップデートを確認中です",
-        "update-available": "{{tag}} のアップデートがあります",
-        "update-available-brew": "{{tag}} のアップデートがあります — ターミナルで {{cmd}}",
-        "update-available-auto": "{{tag}} のアップデートがあります — アプリがアイドル時に自動でインストールします",
-        "check-failed": "アップデートを確認できませんでした · 最終確認 {{when}}",
-        "restart-required": "新しいバージョンがインストールされました — サーバーを再起動すると反映されます",
-        "migration-lag": "アップデートの仕上げが必要です — サーバーを再起動してください"
+        "label": "spyglass {{version}}"
       },
       "hooks": {
-        "label": "イベント収集",
-        "receiving": "収集中 · 最終イベント {{when}}",
-        "idle": "オン · 最近 Claude Code の使用なし",
-        "profile-incomplete": "一部のイベントが接続されていません",
-        "not-registered": "Claude Code に接続されていません",
-        "settings-broken": "Claude Code の設定ファイル(settings.json)を読み込めません",
-        "script-missing": "接続先の収集スクリプトファイルがありません",
-        "not-receiving": "接続済みですがイベントが届きません — 実行中の Claude Code を再起動してください"
+        "label": "イベント収集"
       },
       "proxy": {
-        "label": "API 使用量の収集",
-        "receiving": "収集中 · 最終リクエスト {{when}}",
-        "idle": "オン · 最近の使用なし",
-        "bypassed": "直近 1 日でセッション {{n}} 件が経由していません — 新しいターミナルで Claude Code を再起動してください",
-        "not-installed": "オンになっていません — トークン・コストは推定値で表示されます",
-        "corrupted": "シェル設定ファイルの spyglass ブロックが壊れています"
+        "label": "API 使用量の収集"
       },
       "server": {
         "label": "サーバー",
         "running": "実行中",
         "running-size": "実行中 · データ {{size}}"
-      },
-      "disk": {
-        "enough": "ディスク容量は十分です",
-        "unknown": "ディスク容量を確認できませんでした",
-        "low": "ディスク残り {{free}} — 空き容量を確保してください",
-        "critical": "ディスク残り {{free}} — 記録を一時停止しました"
-      },
-      "config": {
-        "valid": "設定ファイル正常",
-        "absent": "設定ファイルなし · 既定値で動作",
-        "parse-error": "設定ファイルのエラー · 既定値で動作中 — {{error}} ({{path}})"
       },
       "claude": {
         "label": "Claude Code",
@@ -757,6 +726,30 @@
         "graph-ok-restart": "インストールしました。サーバーを再起動すると反映されます",
         "reinstall-ok": "再接続しました。実行中の Claude Code を再起動してください",
         "failed": "修正できませんでした — {{error}}"
+      },
+      "hint": {
+        "version": {
+          "update-available-brew": "ターミナルで {{cmd}}",
+          "update-available-auto": "アプリがアイドル時に自動でインストールします",
+          "check-failed": "最終確認 {{when}}",
+          "restart-required": "サーバーを再起動してください",
+          "migration-lag": "サーバーを再起動してください"
+        },
+        "hooks": {
+          "receiving": "最終イベント {{when}}",
+          "not-receiving": "実行中の Claude Code を再起動してください"
+        },
+        "proxy": {
+          "receiving": "最終リクエスト {{when}}",
+          "bypassed": "新しいターミナルで Claude Code を再起動してください"
+        },
+        "disk": {
+          "low": "残り {{free}} — 空き容量を確保してください",
+          "critical": "残り {{free}}"
+        },
+        "config": {
+          "parse-error": "{{error}} ({{path}})"
+        }
       }
     }
   },
