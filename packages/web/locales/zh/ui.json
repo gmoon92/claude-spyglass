@@ -870,6 +870,100 @@
       "port-change-hint": "在下方配置文件中写入端口，然后重启服务器即可生效。",
       "logs-title": "日志文件",
       "no-logs": "日志目录为空或不存在。"
+    },
+    "sheet": {
+      "recheck": "重新检查",
+      "status-failed": "无法加载状态 — {{error}}",
+      "connection-title": "连接状态",
+      "diagnostics-title": "遇到问题？",
+      "copy-diagnostics": "复制诊断信息",
+      "show-diagnostics": "展开诊断信息",
+      "copied": "已复制",
+      "copy-failed": "复制失败",
+      "level": {
+        "ok": "正常",
+        "warn": "需要确认",
+        "error": "存在问题"
+      },
+      "action": {
+        "fix": "修复",
+        "update": "更新",
+        "recheck": "重新检查",
+        "copy-command": "复制命令",
+        "reinstall": "重新安装连接",
+        "working": "处理中…"
+      },
+      "version": {
+        "label": "spyglass {{version}}",
+        "up-to-date": "已是最新版本",
+        "checking": "正在检查更新",
+        "update-available": "{{tag}} 有可用更新",
+        "update-available-brew": "{{tag}} 有可用更新 — 在终端运行 {{cmd}}",
+        "update-available-auto": "{{tag}} 有可用更新 — 应用会在空闲时自动安装",
+        "check-failed": "无法检查更新 · 上次检查 {{when}}",
+        "restart-required": "新版本已安装 — 重启服务器后生效",
+        "migration-lag": "更新需要收尾 — 请重启服务器"
+      },
+      "hooks": {
+        "label": "事件收集",
+        "receiving": "收集中 · 最近事件 {{when}}",
+        "idle": "已开启 · 最近未使用 Claude Code",
+        "profile-incomplete": "部分事件未连接",
+        "not-registered": "未连接到 Claude Code",
+        "settings-broken": "无法读取 Claude Code 设置文件(settings.json)",
+        "script-missing": "所连接的收集脚本文件不存在",
+        "not-receiving": "已连接但没有收到事件 — 请重启正在运行的 Claude Code"
+      },
+      "proxy": {
+        "label": "API 用量收集",
+        "receiving": "收集中 · 最近请求 {{when}}",
+        "idle": "已开启 · 最近未使用",
+        "bypassed": "最近一天有 {{n}} 个会话未经过它 — 请在新终端中重启 Claude Code",
+        "not-installed": "未开启 — 令牌和费用显示为估算值",
+        "corrupted": "Shell 配置文件中的 spyglass 区块已损坏"
+      },
+      "server": {
+        "label": "服务器",
+        "running": "运行中",
+        "running-size": "运行中 · 数据 {{size}}"
+      },
+      "disk": {
+        "enough": "磁盘空间充足",
+        "unknown": "无法检查磁盘空间",
+        "low": "磁盘剩余 {{free}} — 请释放空间",
+        "critical": "磁盘剩余 {{free}} — 已暂停记录"
+      },
+      "config": {
+        "valid": "设置文件正常",
+        "absent": "无设置文件 · 使用默认值运行",
+        "parse-error": "设置文件错误 · 正以默认值运行 — {{error}} ({{path}})"
+      },
+      "claude": {
+        "label": "Claude Code",
+        "missing": "未安装 — 安装后才会开始记录"
+      },
+      "tools": {
+        "label": "收集工具",
+        "missing": "收集脚本所需的工具缺失: {{tools}}"
+      },
+      "graph": {
+        "label": "关系图",
+        "missing": "图引擎未安装",
+        "missing-no-installer": "图引擎缺失，也找不到可用于安装的 brew 或 npm",
+        "stopped": "已暂停 — 记录仍会保存，稍后会自动重试"
+      },
+      "result": {
+        "hooks-ok": "已连接。请重启正在运行的 Claude Code",
+        "hooks-verify-failed": "已保存 Claude Code 设置文件，但检查失败",
+        "hooks-partial": "仅部分连接 (事件 {{n}}/{{total}} 个)",
+        "proxy-ok": "已连接。请在新终端中重启 Claude Code",
+        "proxy-verify-failed": "Shell 配置文件({{path}})检查失败",
+        "proxy-legacy": "已连接，但 {{path}} 中仍残留旧的 claude() 函数，需要手动删除",
+        "graph-ok": "已安装",
+        "graph-ok-restart": "已安装。重启服务器后生效",
+        "reinstall-ok": "已重新连接。请重启正在运行的 Claude Code",
+        "failed": "修复失败 — {{error}}"
+      }
     }
   },
   "status-line": {

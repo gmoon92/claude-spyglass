@@ -870,6 +870,100 @@
       "port-change-hint": "아래 설정 파일에 포트를 적고 서버를 다시 시작해야 반영됩니다.",
       "logs-title": "로그 파일",
       "no-logs": "로그 디렉토리가 비어 있거나 존재하지 않습니다."
+    },
+    "sheet": {
+      "recheck": "다시 확인",
+      "status-failed": "상태를 불러오지 못했습니다 — {{error}}",
+      "connection-title": "연결 상태",
+      "diagnostics-title": "문제가 있나요?",
+      "copy-diagnostics": "진단 정보 복사",
+      "show-diagnostics": "진단 정보 펼치기",
+      "copied": "복사했습니다",
+      "copy-failed": "복사하지 못했습니다",
+      "level": {
+        "ok": "정상",
+        "warn": "확인이 필요합니다",
+        "error": "문제가 있습니다"
+      },
+      "action": {
+        "fix": "고치기",
+        "update": "업데이트",
+        "recheck": "다시 확인",
+        "copy-command": "명령 복사",
+        "reinstall": "연동 다시 설치",
+        "working": "처리 중…"
+      },
+      "version": {
+        "label": "spyglass {{version}}",
+        "up-to-date": "최신 버전입니다",
+        "checking": "업데이트를 확인하는 중입니다",
+        "update-available": "{{tag}} 업데이트가 있습니다",
+        "update-available-brew": "{{tag}} 업데이트가 있습니다 — 터미널에서 {{cmd}}",
+        "update-available-auto": "{{tag}} 업데이트가 있습니다 — 앱이 쉬는 동안 저절로 설치합니다",
+        "check-failed": "업데이트를 확인하지 못했습니다 · 마지막 확인 {{when}}",
+        "restart-required": "새 버전이 설치됐습니다 — 서버를 다시 시작하면 적용됩니다",
+        "migration-lag": "업데이트 마무리가 필요합니다 — 서버를 다시 시작하세요"
+      },
+      "hooks": {
+        "label": "이벤트 수집",
+        "receiving": "수집 중 · 마지막 이벤트 {{when}}",
+        "idle": "켜져 있음 · 최근 Claude Code 사용 없음",
+        "profile-incomplete": "일부 이벤트가 연결되지 않았습니다",
+        "not-registered": "Claude Code 에 연결되어 있지 않습니다",
+        "settings-broken": "Claude Code 설정 파일(settings.json)을 읽을 수 없습니다",
+        "script-missing": "연결된 수집 스크립트 파일이 없습니다",
+        "not-receiving": "연결은 됐지만 이벤트가 들어오지 않습니다 — 실행 중인 Claude Code 를 다시 시작하세요"
+      },
+      "proxy": {
+        "label": "API 사용량 수집",
+        "receiving": "수집 중 · 마지막 요청 {{when}}",
+        "idle": "켜져 있음 · 최근 사용 없음",
+        "bypassed": "최근 하루 동안 세션 {{n}}개가 거치지 않았습니다 — 새 터미널에서 Claude Code 를 다시 시작하세요",
+        "not-installed": "켜져 있지 않습니다 — 토큰·비용이 추정치로 보입니다",
+        "corrupted": "셸 설정 파일의 spyglass 블록이 깨졌습니다"
+      },
+      "server": {
+        "label": "서버",
+        "running": "실행 중",
+        "running-size": "실행 중 · 데이터 {{size}}"
+      },
+      "disk": {
+        "enough": "디스크 공간이 충분합니다",
+        "unknown": "디스크 공간을 확인하지 못했습니다",
+        "low": "디스크 남은 공간 {{free}} — 공간을 확보하세요",
+        "critical": "디스크 남은 공간 {{free}} — 기록을 일시 중단했습니다"
+      },
+      "config": {
+        "valid": "설정 파일 정상",
+        "absent": "설정 파일 없음 · 기본값으로 동작",
+        "parse-error": "설정 파일 오류 · 기본값으로 동작 중 — {{error}} ({{path}})"
+      },
+      "claude": {
+        "label": "Claude Code",
+        "missing": "설치되어 있지 않습니다 — 설치해야 기록이 쌓입니다"
+      },
+      "tools": {
+        "label": "수집 도구",
+        "missing": "수집 스크립트에 필요한 도구가 없습니다: {{tools}}"
+      },
+      "graph": {
+        "label": "관계 그래프",
+        "missing": "그래프 엔진이 설치되어 있지 않습니다",
+        "missing-no-installer": "그래프 엔진이 없고, 설치에 쓸 brew·npm 도 찾지 못했습니다",
+        "stopped": "잠시 멈췄습니다 — 기록은 그대로 쌓이고, 잠시 뒤 저절로 다시 시도합니다"
+      },
+      "result": {
+        "hooks-ok": "연결했습니다. 실행 중인 Claude Code 를 다시 시작하세요",
+        "hooks-verify-failed": "Claude Code 설정 파일을 저장한 뒤 검사에 실패했습니다",
+        "hooks-partial": "일부만 연결됐습니다 (이벤트 {{n}}/{{total}}개)",
+        "proxy-ok": "연결했습니다. 새 터미널에서 Claude Code 를 다시 시작하세요",
+        "proxy-verify-failed": "셸 설정 파일({{path}}) 검사에 실패했습니다",
+        "proxy-legacy": "연결했습니다. 다만 {{path}} 에 예전 claude() 함수가 남아 있어 직접 지워야 합니다",
+        "graph-ok": "설치했습니다",
+        "graph-ok-restart": "설치했습니다. 서버를 다시 시작하면 적용됩니다",
+        "reinstall-ok": "다시 연결했습니다. 실행 중인 Claude Code 를 다시 시작하세요",
+        "failed": "고치지 못했습니다 — {{error}}"
+      }
     }
   },
   "status-line": {

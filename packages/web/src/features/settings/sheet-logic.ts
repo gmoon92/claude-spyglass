@@ -48,7 +48,7 @@ const K = 'ui:settings-view.sheet';
 export const BREW_UPGRADE = 'brew upgrade spyglass';
 
 /** 줄별로 문구가 있는 reason. 목록에 없는 reason 은 level 공통 문구로 보인다. */
-const KNOWN_REASONS: Record<string, readonly string[]> = {
+export const KNOWN_REASONS: Record<string, readonly string[]> = {
   version: ['up-to-date', 'checking', 'update-available', 'check-failed', 'restart-required', 'migration-lag'],
   hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving'],
   proxy: ['receiving', 'idle', 'bypassed', 'not-installed', 'corrupted'],
