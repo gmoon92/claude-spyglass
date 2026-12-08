@@ -26,7 +26,6 @@
 
 import { existsSync, readFileSync } from 'fs';
 import { resolve as resolvePath } from 'path';
-import { config, configDefaults } from '@spyglass/types';
 
 // =============================================================================
 // 타입
@@ -87,12 +86,12 @@ export type InstallEmit = (event: InstallEvent) => void;
 const SPAWN_PROBE_TIMEOUT_MS = 2500;
 
 /**
- * 설치 명령(brew/bun/npm) 최대 대기(ms) — spyglass.graph.install-timeout-seconds(기본 180초, 네트워크 다운로드 + 컴파일).
- * 0 이하는 즉시 타임아웃이 되므로 선언 기본값으로 되돌린다. 설치를 시작할 때마다 읽는다.
+ * 설치 명령(brew/bun/npm) 최대 대기(ms) — 네트워크 다운로드 + 컴파일 여유.
+ * 사용자 설정이 아니라 내부 상수다(사용자가 바꿀 이유가 없는 값 — 2026-12-08 결정: 새 사용자 설정 키를 늘리지 않는다).
  */
+const SPAWN_INSTALL_TIMEOUT_MS = 180_000;
 function spawnInstallTimeoutMs(): number {
-  const sec = config.graph.installTimeoutSeconds;
-  return (sec > 0 ? sec : configDefaults.graph.installTimeoutSeconds) * 1000;
+  return SPAWN_INSTALL_TIMEOUT_MS;
 }
 const LOG_MAX_BYTES = 8 * 1024;
 

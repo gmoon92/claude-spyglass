@@ -2,7 +2,8 @@
  * config/template — 기본 application.yml 본문을 만든다(파일 쓰기는 하지 않음 — ensure-config-file.ts 가 한다).
  *
  * 책임:
- *   - 모든 도메인을 블록으로, 모든 항목을 "한국어 설명 + 환경변수 이름 + 주석 처리된 기본값" 으로 적는다.
+ *   - 사용자가 바꿀 만한 항목(featured)만 "한국어 설명 + 환경변수 이름 + 주석 처리된 기본값" 으로 적는다.
+ *     나머지 키는 적지 않는다 — 파일에 직접 쓰면 적용되고, 전체 목록은 `spyglass config` 로 본다.
  *   - 옮겨 올 값(옛 spyglass.properties)이 주어지면 그 항목만 주석을 풀어 값을 적는다.
  *   - 옮기지 못한 줄(등록되지 않은 키·파일로 정할 수 없는 키)은 맨 끝에 주석으로 남긴다(값을 잃지 않게).
  *
@@ -21,7 +22,10 @@ export function yamlScalar(value: string): string {
 }
 
 const HEADER = [
-  '# spyglass 설정 파일 — Spring 의 application.yml 처럼 모든 설정이 이 파일 하나에 있습니다.',
+  '# spyglass 설정 파일 — Spring 의 application.yml 처럼 설정은 이 파일 하나에서 바꿉니다.',
+  '#',
+  '# 여기에는 바꿀 만한 값만 적어 두었습니다. 다른 설정과 지금 적용된 값·출처는 `spyglass config` 로 봅니다',
+  '#   (거기 나온 키를 같은 들여쓰기로 이 파일에 적으면 적용됩니다).',
   '#',
   "# 바꾸는 법: 바꿀 줄 맨 앞의 '#' 을 지우고 값을 고친 뒤 서버를 다시 시작합니다.",
   '#   주석으로 남아 있는 값이 기본값입니다.',
@@ -59,8 +63,11 @@ function renderProperty(prefix: string, name: string, def: ConfigPropertyDef, mi
 export function renderConfigTemplate(migrated: Record<string, string> = {}, leftovers: string[] = []): string {
   const out = [...HEADER, `${CONFIG_ROOT}:`];
   for (const domain of CONFIG_DOMAINS) {
+    // 바꿀 만한 항목(featured)과 옛 파일에서 옮겨 온 항목만 적는다. 적을 것이 없는 도메인은 블록째 생략.
+    const entries = Object.entries(domain.properties as Record<string, ConfigPropertyDef>)
+      .filter(([, def]) => def.featured || migrated[def.legacyEnv] !== undefined);
+    if (entries.length === 0) continue;
     out.push('', `  # ── ${domain.title} (${CONFIG_ROOT}.${domain.prefix}.*) ──`, `  ${domain.prefix}:`);
-    const entries = Object.entries(domain.properties as Record<string, ConfigPropertyDef>);
     entries.forEach(([name, def], i) => {
       if (i > 0) out.push('');
       out.push(...renderProperty(domain.prefix, name, def, migrated[def.legacyEnv]));

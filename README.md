@@ -70,7 +70,7 @@ Once the server is running, open **Settings → Integration** in the dashboard a
 
 ### Configuration
 
-All settings live in one file, `~/.spyglass/config/application.yml` (created with commented defaults on first run). Uncomment a line, change it, and restart the server. Environment variables (`SPYGLASS_SERVER_PORT`, …) take precedence.
+Settings are changed in one file, `~/.spyglass/config/application.yml`. On first run it is created with only the values worth changing (port, retention days, archive days, encryption) as commented defaults; see every other setting with `spyglass config` and add it to the file in the same format. Uncomment a line, change it, and restart the server. Environment variables (`SPYGLASS_SERVER_PORT`, …) take precedence.
 
 ```yaml
 spyglass:

@@ -7,19 +7,18 @@
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { logVerbose } from '@spyglass/storage';
-import { config, configDefaults } from '@spyglass/types';
 
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
 const GITHUB_TAGS_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/tags`;
 
 /**
- * 확인 주기(ms) — spyglass.release.update-check-interval-minutes(기본 60분).
- * 0 이하는 GitHub API 를 쉬지 않고 부르게 되므로 선언 기본값으로 되돌린다.
+ * 확인 주기(ms) — 60분. 사용자 설정이 아니라 내부 상수다(2026-12-08 결정: 새 사용자 설정 키를 늘리지 않는다).
+ * 데스크톱 앱(packages/desktop/src/main/auto-updater.js CHECK_INTERVAL_MS)도 같은 주기를 쓴다.
  */
+const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 function checkIntervalMs(): number {
-  const minutes = config.release.updateCheckIntervalMinutes;
-  return (minutes > 0 ? minutes : configDefaults.release.updateCheckIntervalMinutes) * 60 * 1000;
+  return CHECK_INTERVAL_MS;
 }
 
 export interface VersionCache {

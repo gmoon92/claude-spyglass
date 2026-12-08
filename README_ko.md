@@ -69,7 +69,7 @@ bun run dev
 
 ### 설정
 
-모든 설정은 `~/.spyglass/config/application.yml` 파일 하나에 있습니다(처음 실행할 때 기본값이 주석으로 담긴 채 만들어집니다). 바꿀 줄의 `#` 을 지우고 값을 고친 뒤 서버를 다시 시작하세요. 환경변수(`SPYGLASS_SERVER_PORT` 등)가 파일보다 우선합니다.
+설정은 `~/.spyglass/config/application.yml` 파일 하나에서 바꿉니다. 처음 실행할 때 바꿀 만한 값(포트·보존 일수·Archive 일수·암호화)만 주석 기본값으로 담겨 만들어지고, 다른 설정은 `spyglass config` 로 보고 같은 형식으로 적으면 적용됩니다. 바꿀 줄의 `#` 을 지우고 값을 고친 뒤 서버를 다시 시작하세요. 환경변수(`SPYGLASS_SERVER_PORT` 등)가 파일보다 우선합니다.
 
 ```yaml
 spyglass:

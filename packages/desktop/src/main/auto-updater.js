@@ -30,7 +30,7 @@ const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
 const RELEASE_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
 const FETCH_TIMEOUT_MS = 5000;
-/** 확인 주기 — 서버 설정 spyglass.release.update-check-interval-minutes 기본값(60분)과 같은 값. */
+/** 확인 주기 — 서버 version-checker.ts CHECK_INTERVAL_MS(60분)와 같은 값. 사용자 설정 아님. */
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
 /** 같은 실행 안에서 업그레이드를 두 번 돌리지 않는다(주기 확인이 겹칠 때). */
