@@ -80,7 +80,8 @@ export function startServer(options: {
 
   // 이미 실행 중인지 확인
   if (server) {
-    console.log(`[Server] Already running on ${HOST}:${PORT}`);
+    // 실제로 떠 있는 서버의 주소 — 모듈 상수(HOST·PORT)는 포트를 지정해 띄운 서버(테스트 등)와 다를 수 있다.
+    console.log(`[Server] Already running on ${server.hostname}:${server.port}`);
     return server;
   }
 
