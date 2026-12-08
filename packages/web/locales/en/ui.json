@@ -110,6 +110,7 @@
   "chart": {
     "no-data": "No data",
     "count-unit": "{{count}} reqs",
+    "context-limit-unit": "Limit {{count}} tokens",
     "label": {
       "cache": "Cache",
       "others": "Others",

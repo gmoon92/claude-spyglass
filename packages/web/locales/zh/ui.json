@@ -110,6 +110,7 @@
   "chart": {
     "no-data": "暂无数据",
     "count-unit": "{{count}}条",
+    "context-limit-unit": "上限 {{count}} token",
     "label": {
       "cache": "缓存",
       "others": "其他",

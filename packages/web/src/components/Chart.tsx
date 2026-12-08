@@ -501,7 +501,10 @@ function ChartImpl({
         </div>
         <div className="donut-meta">
           <div className="donut-total" id="typeTotal">
-            {t('ui:chart.count-unit', { count: legend.total.toLocaleString() })}
+            {/* cache 모드 도넛은 컨텍스트 사용/남은 한도(토큰) — 합계는 모델 한도라 '건'이 아니라 토큰 한도 문구(ux-clarity A5 후속). */}
+            {t(donutMode === 'cache' ? 'ui:chart.context-limit-unit' : 'ui:chart.count-unit', {
+              count: legend.total.toLocaleString(),
+            })}
           </div>
         </div>
       </div>
