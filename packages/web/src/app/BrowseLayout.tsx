@@ -48,7 +48,7 @@ import {
   isAwaitingPostCompact,
   type SessionTurnLike,
 } from '../features/dashboard/detail-chart-data';
-import { DateRangeDropdown } from '../components/DateRangeDropdown';
+import { DateRangeDropdown, rangeLabel } from '../components/DateRangeDropdown';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
@@ -117,6 +117,8 @@ export function BrowseLayout(): ReactElement {
   const searchFocusSignal = useAppStore((s) => s.searchFocusSignal);
   // 차트 헤더 date-filter — activeRange SSoT(app-store, persist cs.dateRange).
   const activeRange = useAppStore((s) => s.activeRange);
+  // 기간 필터 표시 라벨 — 품질·누적 숫자와 도넛이 따르는 기간(타임라인 '최근 30분' 과 구분, ux-clarity D2).
+  const periodLabel = useMemo(() => rangeLabel(activeRange, tx), [activeRange, tx]);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
 
   // 데이터 population 상태.
@@ -525,7 +527,8 @@ export function BrowseLayout(): ReactElement {
               feedTimestamps={feedTimestamps}
               tokens={FALLBACK_TOKENS}
               donutPending={donutPending}
-              timelineMeta={<TimelineMeta summary={summary} />}
+              timelineMeta={<TimelineMeta summary={summary} periodLabel={periodLabel} />}
+              donutPeriodLabel={detailActive ? undefined : periodLabel}
               contextSlot={
                 <ContextChart
                   turns={contextTurns}

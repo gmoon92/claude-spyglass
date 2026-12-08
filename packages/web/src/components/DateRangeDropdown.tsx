@@ -90,6 +90,15 @@ function formatCustomRange(from: number, to: number): string {
   return `${fmt(from)} ~ ${fmt(to)}`;
 }
 
+/**
+ * 활성 기간의 표시 라벨 — 드롭다운 트리거와 같은 문자열. 대시보드의 기간 표시(품질·누적 묶음, 도넛)가 공유한다
+ * (ux-clarity D2: 예전엔 '전체 기간' 고정 문구라 기간 필터와 어긋났다).
+ */
+export function rangeLabel(ar: ActiveRange, t: (key: string) => string): string {
+  if (ar && ar.type === 'custom') return formatCustomRange(ar.from, ar.to);
+  return t(`ui:main.date-filter.${selectedPreset(ar) ?? 'all'}.label`);
+}
+
 export function DateRangeDropdown({
   activeRange,
   open = false,
@@ -105,10 +114,8 @@ export function DateRangeDropdown({
   const listboxId = `${menuId}-listbox`;
   const selected = selectedPreset(activeRange);
   const isCustom = !!activeRange && activeRange.type === 'custom';
-  // 트리거 라벨 — preset 이면 ui.main.date-filter.<v>.label, custom 이면 ISO range 포맷.
-  const triggerLabel = isCustom
-    ? formatCustomRange((activeRange as { from: number }).from, (activeRange as { to: number }).to)
-    : t(`ui:main.date-filter.${selected ?? 'all'}.label`);
+  // 트리거 라벨 — preset 이면 ui.main.date-filter.<v>.label, custom 이면 ISO range 포맷(rangeLabel 단일 출처).
+  const triggerLabel = rangeLabel(activeRange, t);
   // custom from/to 입력값 controlled state — DOM 역참조(closest/querySelector) 제거. ISO(YYYY-MM-DD) 문자열.
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');

@@ -75,6 +75,11 @@ export interface ChartProps {
   /** 도넛을 그릴 값이 아직 없을 때의 상태 문구(no-data 대신). 예: 압축 후 측정 대기.
    *  활성 도넛이 비어 있을 때만 쓰며, 이때 하단 합계(0)는 숨긴다. title 은 호버 설명(data-tip). */
   donutPending?: { label: string; title?: string } | null;
+  /**
+   * 도넛이 따르는 기간 필터 라벨(예: '오늘') — 주면 도넛 아래에 '기간: 오늘' 을 보인다(ux-clarity D2).
+   * 타임라인(최근 30분 고정)과 달리 도넛은 기간 필터를 따르므로 구분해 준다. 세션 상세(컨텍스트 도넛)에선 생략.
+   */
+  donutPeriodLabel?: string;
 }
 
 // 원본 chart.js COLORS — CSS 변수 미주입 영역(축선/배경/텍스트)의 폴백 상수.
@@ -343,6 +348,7 @@ function ChartImpl({
   timelineMeta,
   contextSlot,
   donutPending = null,
+  donutPeriodLabel,
 }: ChartProps) {
   const { t } = useTranslation();
   const timelineRef = useRef<HTMLCanvasElement>(null);
@@ -514,6 +520,9 @@ function ChartImpl({
                 count: legend.total.toLocaleString(),
               })}
             </div>
+            {donutPeriodLabel ? (
+              <div className="donut-period">{t('ui:chart.period-label', { period: donutPeriodLabel })}</div>
+            ) : null}
           </div>
         )}
       </div>

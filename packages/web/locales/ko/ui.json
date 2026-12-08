@@ -61,7 +61,11 @@
       "requests-label": "요청",
       "tokens-label": "토큰",
       "no-data": "데이터가 없습니다",
-      "estimated": "추정"
+      "estimated": "추정",
+      "quality-group-label-period": "품질 · {{period}}",
+      "volume-group-label-period": "누적 · {{period}}",
+      "quality-group-aria-period": "요청 품질 ({{period}})",
+      "volume-group-aria-period": "누적 볼륨 ({{period}})"
     },
     "requests-panel": {
       "label": "최근 요청",
@@ -125,7 +129,8 @@
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"
-    }
+    },
+    "period-label": "기간: {{period}}"
   },
   "left-panel": {
     "no-data": "데이터가 없습니다",
