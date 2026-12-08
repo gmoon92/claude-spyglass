@@ -2,7 +2,7 @@
  * @spyglass/types — server/TUI/web 공통 데이터 contract.
  *
  * 대부분 TS 타입 선언. 예외로 모든 패키지가 공유해야 하는 작은 런타임 SSoT 두 가지를 둔다:
- *   cors.ts(허용 origin), settings.ts(설정 파일·기본값 — 흩어진 SPYGLASS_* 읽기의 단일 출처).
+ *   cors.ts(허용 origin), config/(설정 — application.yml·도메인별 선언·로더)와 그 호환층 settings.ts.
  *
  * 사용처:
  *   - packages/server: server/domain/request-normalizer.ts가 이 타입을 import + re-export
@@ -49,7 +49,34 @@ export {
   preflightResponse,
 } from './cors';
 
-// 설정 단일 출처 — ~/.spyglass/config/spyglass.properties + 기본값 레지스트리
+// 설정 — 새 구조(config/: application.yml + 도메인별 선언 + 로더). 다음 작업에서 소비 코드가 이쪽으로 옮겨 온다.
+export {
+  CONFIG_ROOT,
+  CONFIG_DOMAINS,
+  CONFIG_PROPERTIES,
+  configPropertyByKey,
+  configPath,
+  envNameForPath,
+  defineConfigDomain,
+  configHome,
+  configFilePath,
+  legacyPropertiesPath,
+  parseConfigYaml,
+  readConfigFile,
+  readLegacyProperties,
+  resetConfigCache,
+  resolveProperty,
+  renderConfigTemplate,
+  ensureConfigFile,
+  type ConfigValueType,
+  type ConfigPropertyDef,
+  type ConfigDomainDef,
+  type ConfigProperty,
+  type ResolvedProperty,
+  type EnsureConfigFileResult,
+} from './config';
+
+// 설정 호환층 — 옛 이름(SPYGLASS_PORT 등)을 키로 받는 기존 API. 정의·해석은 config/ 에 있다.
 export {
   DEFAULT_SPYGLASS_PORT,
   SETTINGS,
@@ -65,6 +92,7 @@ export {
   describeSettings,
   spyglassBaseUrl,
   type SettingDef,
+  type SettingDescription,
   type SettingKey,
   type SettingSource,
 } from './settings';
