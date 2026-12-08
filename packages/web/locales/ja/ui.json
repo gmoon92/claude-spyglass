@@ -133,7 +133,7 @@
     "global-row-title": "user(global) — すべての cwd + グローバルカタログ合算"
   },
   "infra": {
-    "new-requests-banner": "新しいリクエスト {{count}}件 — クリックして最新へ移動"
+    "new-requests-banner": "表の上にマウスがあるため一時停止中 · 新しいリクエスト {{count}}件 — クリックで表示"
   },
   "llm-input": {
     "no-recent-proxy": "最近のプロキシリクエストなし",

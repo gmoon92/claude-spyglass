@@ -456,20 +456,30 @@ canvas { display: block; }
 
 /* ── SCROLL LOCK BANNER ─────────────────────────────────────────────────── */
 /* session-detail-unify ADR-003: 하드코딩 px → 토큰 */
+/* 높이 0 sticky 앵커 — 배너가 표를 밀어내리지 않고 첫 행 위에 겹쳐 뜬다(배너 등장 자체가 행 밀림이 되지 않게, A10). */
 .scroll-lock-banner {
   position: sticky;
   top: 0;
   z-index: 10;
+  height: 0;
+  overflow: visible;
   display: none;
+}
+.scroll-lock-banner.visible { display: block; }
+.scroll-lock-banner-btn {
+  display: block;
+  width: 100%;
   padding: var(--space-1) var(--space-3);
   text-align: center;
   cursor: pointer;
   background: var(--accent-dim);
+  border: none;
   border-bottom: 1px solid var(--accent-border);
   color: var(--accent);
+  font: inherit;
   font-size: var(--text-small);
   font-weight: var(--weight-strong);
   user-select: none;
+  backdrop-filter: blur(4px);
 }
-.scroll-lock-banner.visible { display: block; }
-.scroll-lock-banner:hover { background: var(--accent-border); }
+.scroll-lock-banner-btn:hover { background: var(--accent-border); }

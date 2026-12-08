@@ -133,7 +133,7 @@
     "global-row-title": "user(global) — 모든 cwd + 글로벌 카탈로그 합산"
   },
   "infra": {
-    "new-requests-banner": "새 요청 {{count}}개 — 클릭하여 최신으로 이동"
+    "new-requests-banner": "표 위에 마우스가 있어 목록을 멈춰 두었습니다 · 새 요청 {{count}}개 — 클릭하면 표시"
   },
   "llm-input": {
     "no-recent-proxy": "최근 프록시 요청이 없습니다",

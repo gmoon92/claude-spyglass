@@ -133,7 +133,7 @@
     "global-row-title": "user(global) — all cwds + global catalog"
   },
   "infra": {
-    "new-requests-banner": "{{count}} new request(s) — click to jump to latest"
+    "new-requests-banner": "Paused while your pointer is on the table · {{count}} new request(s) — click to show"
   },
   "llm-input": {
     "no-recent-proxy": "No recent proxy requests",

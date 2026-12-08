@@ -38,6 +38,7 @@ import { RequestRow, buildSearchHaystack } from '../components/render/RequestRow
 import { SearchBox } from '../components/SearchBox';
 import { FilterBar } from '../components/FilterBar';
 import { subTypeOf, SUB_TYPES } from '../features/dashboard/request-types';
+import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { SessionDetailContainer } from '../features/session-detail';
 import type { TurnRow } from '../features/session-detail/turns-fetcher';
 import { ContextChart } from '../features/dashboard/ContextChart';
@@ -211,6 +212,9 @@ export function BrowseLayout(): ReactElement {
       return true;
     });
   }, [feedRows, feedFilter, searchQuery]);
+
+  // 표 위에 포인터가 있는 동안 행 순서를 고정 — 새 요청이 끼어들어 누르려던 행이 밀리지 않게(ux-clarity A10).
+  const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery]));
 
   // 피드 Session 셀(sess-id-link) 클릭 → 상세 이동(원본 feed-interactions.js#wireDefaultViewClicks).
   //   프로젝트 전환 분기 포함(레거시: data-goto-project 가 현재와 다르면 프로젝트도 전환).
@@ -544,8 +548,17 @@ export function BrowseLayout(): ReactElement {
                   </div>
                 </div>
               </div>
-              <div className="feed-body" id="feedBody">
-                <div className="scroll-lock-banner" id="scrollLockBanner" />
+              <div className="feed-body" id="feedBody" {...feedFreeze.bind}>
+                <div
+                  className={feedFreeze.newCount > 0 ? 'scroll-lock-banner visible' : 'scroll-lock-banner'}
+                  id="scrollLockBanner"
+                >
+                  {feedFreeze.newCount > 0 ? (
+                    <button type="button" className="scroll-lock-banner-btn" onClick={feedFreeze.jumpToLatest}>
+                      {tx('ui:infra.new-requests-banner', { count: feedFreeze.newCount })}
+                    </button>
+                  ) : null}
+                </div>
                 <table ref={feedTableRef}>
                   <colgroup>
                     <col style={{ width: '100px' }} />
@@ -574,7 +587,7 @@ export function BrowseLayout(): ReactElement {
                     </tr>
                   </thead>
                   <tbody id="requestsBody">
-                    {filteredFeedRows.map((r, i) => (
+                    {feedFreeze.rows.map((r, i) => (
                       <RequestRow
                         key={(r.id as string) ?? i}
                         r={r}
