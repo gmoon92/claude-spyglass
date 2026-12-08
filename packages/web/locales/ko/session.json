@@ -6,7 +6,8 @@
       "ended": "종료된 세션",
       "live": "라이브 세션",
       "stale": "stale — SessionEnd 누락 의심"
-    }
+    },
+    "prompt-tokens-tip": "프롬프트 행에 기록되는 토큰은 직전 턴 마지막 API 호출 값이라 이 프롬프트의 사용량이 아닙니다. 실제 사용량은 이어지는 도구 호출·응답 행에서 확인하세요."
   },
   "session-detail": {
     "turn-rows": {

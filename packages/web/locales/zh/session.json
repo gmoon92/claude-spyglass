@@ -6,7 +6,8 @@
       "ended": "已结束会话",
       "live": "实时会话",
       "stale": "stale — 可能缺少 SessionEnd"
-    }
+    },
+    "prompt-tokens-tip": "提示行记录的 token 来自上一轮最后一次 API 调用，并非本提示的用量。实际用量请查看其后的工具调用和响应行。"
   },
   "session-detail": {
     "turn-rows": {
