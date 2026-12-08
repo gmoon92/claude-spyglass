@@ -123,6 +123,9 @@ function resolveServerLaunch(cfg) {
         // standalone bin 안의 `import.meta.dir`이 가상 경로라 동적 fs 접근 실패 → env 로 주입.
         SPYGLASS_WEB_ROOT: path.join(process.resourcesPath, 'app', 'web'),
         SPYGLASS_MIGRATIONS_ROOT: path.join(process.resourcesPath, 'app', 'storage', 'migrations'),
+        // 동봉 훅 스크립트·프로필 위치(electron-builder.yml extraResources → app/hooks). 내부 주입 전용 —
+        //   사용자 설정 키가 아니다. 서버가 이 경로로 훅을 설치·진단한다.
+        SPYGLASS_HOOKS_ROOT: path.join(process.resourcesPath, 'app', 'hooks'),
         SPYGLASS_APP_VERSION: app.getVersion(),
         // 배포 채널 표지 — server 가 /api/version 응답에 updateChannel 을 그대로 echo.
         //   web 은 'git' 이외의 채널에서 git pull 기반 배지/모달을 숨긴다.

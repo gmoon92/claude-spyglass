@@ -21,6 +21,43 @@ const read = (rel) => readFileSync(resolve(ROOT, rel), 'utf8');
 const SERVER_PROCESS = 'packages/desktop/src/main/server-process.js';
 const FORMULA = 'tap-template/Formula/spyglass.rb';
 const BUILDER = 'packages/desktop/electron-builder.yml';
+const TARBALL = 'scripts/build-release-tarball.sh';
+
+describe('배포판 훅 동봉 — SPYGLASS_HOOKS_ROOT', () => {
+  // 디렉토리 규약: <HOOKS_ROOT>/spyglass-collect.sh + <HOOKS_ROOT>/settings.hooks.full.json
+  //   DMG  : Resources/app/hooks          (server-process.js 가 주입)
+  //   brew : opt_share/spyglass/hooks     (Formula 가 주입. 업그레이드에도 바뀌지 않는 opt 경로 —
+  //          이 경로가 ~/.claude/settings.json 에 기록되므로 버전이 든 Cellar 경로를 쓰면 업그레이드 뒤 훅이 끊긴다)
+
+  it('DMG: electron-builder 가 훅 스크립트와 프로필을 app/hooks 로 동봉한다', () => {
+    const cfg = Bun.YAML.parse(read(BUILDER));
+    const hooks = cfg.extraResources.filter((r) => r.to === 'app/hooks');
+    const shipped = hooks.flatMap((r) => (r.filter ?? []).map((f) => `${r.from}/${f}`));
+    expect(shipped).toContain('../../hooks/spyglass-collect.sh');
+    expect(shipped).toContain('../../docs/examples/settings.hooks.full.json');
+  });
+
+  it('DMG: 서버 child 에 SPYGLASS_HOOKS_ROOT=Resources/app/hooks 를 주입한다', () => {
+    expect(read(SERVER_PROCESS)).toContain("SPYGLASS_HOOKS_ROOT: path.join(process.resourcesPath, 'app', 'hooks')");
+  });
+
+  it('brew: tarball 이 share/spyglass/hooks 에 훅 스크립트와 프로필을 넣는다', () => {
+    const s = read(TARBALL);
+    expect(s).toContain('mkdir -p "$STAGE_DIR/share/spyglass/hooks"');
+    expect(s).toContain('cp hooks/spyglass-collect.sh docs/examples/settings.hooks.full.json "$STAGE_DIR/share/spyglass/hooks/"');
+  });
+
+  it('brew: Formula 가 SPYGLASS_HOOKS_ROOT 를 opt 경로로 주입한다(Cellar 버전 경로 아님)', () => {
+    const f = read(FORMULA);
+    expect(f).toContain('SPYGLASS_HOOKS_ROOT:      opt_share/"spyglass/hooks"');
+    expect(f).toContain('(share/"spyglass").install Dir["share/spyglass/*"]');
+  });
+
+  it('동봉 원본 파일이 저장소에 있다', () => {
+    expect(() => read('hooks/spyglass-collect.sh')).not.toThrow();
+    expect(() => JSON.parse(read('docs/examples/settings.hooks.full.json'))).not.toThrow();
+  });
+});
 
 describe('배포판 주입 env — 죽은 설정 없음', () => {
   for (const file of [SERVER_PROCESS, FORMULA, BUILDER]) {
