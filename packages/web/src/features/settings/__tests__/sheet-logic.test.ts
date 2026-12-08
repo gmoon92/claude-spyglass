@@ -1,0 +1,211 @@
+/**
+ * sheet-logic.test.ts — 설정 한 장의 줄 판정 (C1·C4)
+ *
+ * 지키는 것:
+ *   - 문구 키는 reason 에서 나오고, 모르는 reason 은 level 공통 문구로 떨어진다(계약: 모르는 값은 무시).
+ *   - 고치기 버튼은 문제 줄 중 화면에서 고칠 수 있는 reason 에만 붙는다. 정상 줄에는 버튼이 없다.
+ *   - 서버 줄은 디스크·설정 파일 중 더 나쁜 쪽을 보인다.
+ *   - Claude Code·수집 도구·관계 그래프 줄은 문제일 때만 생긴다.
+ */
+import { describe, it, expect } from 'vitest';
+import { findItem } from '../status-api';
+import {
+  conditionalLines,
+  hooksLine,
+  levelIcon,
+  proxyLine,
+  serverLine,
+  versionLine,
+  worseLevel,
+} from '../sheet-logic';
+import type { DiagData, LadybugStatus, VersionInfo } from '../types';
+import { STATUS_EXAMPLE, withItem } from './status-fixture';
+
+const rel = (ms: number) => `rel(${ms})`;
+const size = (n: number) => `${n}B`;
+const K = 'ui:settings-view.sheet';
+
+const tool = (name: string, available = true, installHint = ''): VersionInfo => ({
+  name, available, version: available ? '1.0' : null, raw: null, installHint,
+});
+
+function diagWith(patch: Partial<DiagData> = {}): DiagData {
+  return {
+    versions: { bun: tool('bun'), claude: tool('claude'), git: tool('git'), curl: tool('curl'), jq: tool('jq') },
+    hooks: { path: '/h/.claude/settings.json', exists: true, parsed: true, spyglassDir: '/s', events: [], registeredCount: 27, expectedCount: 27, fileSize: 1 },
+    graph: { configFile: '/cfg', circuit: { state: 'CLOSED', consecutiveFailures: 0, fallbackRate: 0 }, sync: { running: true, cursor: 1 }, cacheDir: '/g', cacheSizeBytes: 10 },
+    server: { port: 9999, pid: 1, uptimeSec: 1, bunVersion: '1.2', spyglassHome: '/h', logsDir: '/l', cwd: '/c' },
+    ladybug: { installed: true },
+    proxy: null,
+    sqlite: null,
+    retention: { days: 30 },
+    ...patch,
+  };
+}
+
+const ladybugOk: LadybugStatus = { method: 'brew', installed: true, version: '0.16', bunAvailable: true, brewAvailable: true, npmAvailable: true };
+
+describe('공통', () => {
+  it('worseLevel·levelIcon', () => {
+    expect(worseLevel('ok', 'warn')).toBe('warn');
+    expect(worseLevel('error', 'warn')).toBe('error');
+    expect(levelIcon('ok')).toBe('✓');
+    expect(levelIcon('warn')).toBe('⚠');
+    expect(levelIcon('error')).toBe('✕');
+  });
+
+  it('findItem 은 모르는 id 가 섞여 있어도 아는 id 만 꺼낸다', () => {
+    const data = { ...STATUS_EXAMPLE, items: [{ id: 'future', level: 'error', reason: 'x', fix: null, detail: {} }, ...STATUS_EXAMPLE.items] } as typeof STATUS_EXAMPLE;
+    expect(findItem(data, 'hooks')?.reason).toBe('receiving');
+    expect(findItem(null, 'hooks')).toBeNull();
+  });
+});
+
+describe('버전 줄', () => {
+  it('brew 설치에서 업데이트가 있으면 명령을 문구에 담고 버튼은 명령 복사다', () => {
+    const line = versionLine(findItem(STATUS_EXAMPLE, 'version')!, rel);
+    expect(line.labelVars).toEqual({ version: '4.14.0' });
+    expect(line.messageKey).toBe(`${K}.version.update-available-brew`);
+    expect(line.messageVars).toMatchObject({ tag: 'v4.14.1', cmd: 'brew upgrade spyglass' });
+    expect(line.action).toMatchObject({ kind: 'copy', text: 'brew upgrade spyglass' });
+  });
+
+  it('git 설치에서 업데이트가 있으면 업데이트 창을 여는 버튼', () => {
+    const line = versionLine(findItem(withItem('version', { detail: { updateChannel: 'git' } }), 'version')!, rel);
+    expect(line.messageKey).toBe(`${K}.version.update-available`);
+    expect(line.action?.kind).toBe('open-update');
+  });
+
+  it('데스크톱 앱은 스스로 업데이트하므로 버튼이 없다', () => {
+    const line = versionLine(findItem(withItem('version', { detail: { updateChannel: 'packaged' } }), 'version')!, rel);
+    expect(line.messageKey).toBe(`${K}.version.update-available-auto`);
+    expect(line.action).toBeUndefined();
+  });
+
+  it('확인 실패는 마지막 확인 시각과 다시 확인 버튼', () => {
+    const line = versionLine(findItem(withItem('version', { reason: 'check-failed' }), 'version')!, rel);
+    expect(line.messageVars?.when).toBe('rel(1765262100000)');
+    expect(line.action?.kind).toBe('recheck');
+  });
+
+  it('최신이면 버튼이 없다', () => {
+    const line = versionLine(findItem(withItem('version', { level: 'ok', reason: 'up-to-date' }), 'version')!, rel);
+    expect(line.level).toBe('ok');
+    expect(line.action).toBeUndefined();
+  });
+});
+
+describe('이벤트 수집·API 사용량 수집 줄', () => {
+  it('정상 수집 중이면 마지막 이벤트 시각만, 버튼 없음', () => {
+    const line = hooksLine(findItem(STATUS_EXAMPLE, 'hooks')!, rel);
+    expect(line.messageKey).toBe(`${K}.hooks.receiving`);
+    expect(line.messageVars?.when).toBe('rel(1765262390000)');
+    expect(line.action).toBeUndefined();
+  });
+
+  it.each(['not-registered', 'settings-broken', 'script-missing', 'profile-incomplete'])(
+    '훅 %s 는 고치기 버튼(훅 다시 설치)',
+    (reason) => {
+      const line = hooksLine(findItem(withItem('hooks', { level: 'error', reason }), 'hooks')!, rel);
+      expect(line.action?.kind).toBe('install-hooks');
+    },
+  );
+
+  it('훅 not-receiving 은 설치로 고칠 수 없어 버튼 없이 문구로만 안내한다', () => {
+    const line = hooksLine(findItem(withItem('hooks', { level: 'error', reason: 'not-receiving' }), 'hooks')!, rel);
+    expect(line.messageKey).toBe(`${K}.hooks.not-receiving`);
+    expect(line.action).toBeUndefined();
+  });
+
+  it('프록시 bypassed 는 세션 수를 문구에 담고 버튼 없음(Claude Code 를 다시 시작해야 함)', () => {
+    const line = proxyLine(findItem(STATUS_EXAMPLE, 'proxy')!, rel);
+    expect(line.messageKey).toBe(`${K}.proxy.bypassed`);
+    expect(line.messageVars?.n).toBe(3);
+    expect(line.action).toBeUndefined();
+  });
+
+  it.each(['not-installed', 'corrupted'])('프록시 %s 는 고치기 버튼(프록시 다시 설치)', (reason) => {
+    const line = proxyLine(findItem(withItem('proxy', { level: 'warn', reason }), 'proxy')!, rel);
+    expect(line.action?.kind).toBe('install-proxy');
+  });
+
+  it('모르는 reason 은 level 공통 문구', () => {
+    const line = hooksLine(findItem(withItem('hooks', { level: 'warn', reason: 'brand-new' }), 'hooks')!, rel);
+    expect(line.messageKey).toBe(`${K}.level.warn`);
+  });
+});
+
+describe('서버 줄(디스크 + 설정 파일)', () => {
+  const disk = (d = STATUS_EXAMPLE) => findItem(d, 'disk');
+  const config = (d = STATUS_EXAMPLE) => findItem(d, 'config');
+
+  it('둘 다 정상이면 실행 중 + 데이터 용량', () => {
+    const line = serverLine(disk(), config(), size, 160);
+    expect(line).toMatchObject({ id: 'config', level: 'ok', messageKey: `${K}.server.running-size`, messageVars: { size: '160B' } });
+  });
+
+  it('데이터 용량을 아직 모르면 실행 중만', () => {
+    expect(serverLine(disk(), config(), size, null).messageKey).toBe(`${K}.server.running`);
+  });
+
+  it('디스크 부족이면 남은 공간', () => {
+    const d = withItem('disk', { level: 'error', reason: 'critical', detail: { freeBytes: 180 } });
+    const line = serverLine(disk(d), config(d), size, 160);
+    expect(line).toMatchObject({ level: 'error', messageKey: `${K}.disk.critical`, messageVars: { free: '180B' } });
+  });
+
+  it('설정 파일 오류면 원인 한 줄과 경로', () => {
+    const d = withItem('config', { level: 'warn', reason: 'parse-error', detail: { error: 'bad indent at line 3' } });
+    const line = serverLine(disk(d), config(d), size, 160);
+    expect(line).toMatchObject({
+      level: 'warn',
+      messageKey: `${K}.config.parse-error`,
+      messageVars: { error: 'bad indent at line 3', path: '~/.spyglass/config/application.yml' },
+    });
+  });
+
+  it('둘 다 문제면 더 나쁜 쪽', () => {
+    const d = withItem('disk', { level: 'warn', reason: 'low' }, withItem('config', { level: 'warn', reason: 'parse-error' }));
+    expect(serverLine(disk(d), config(d), size, 1).messageKey).toBe(`${K}.disk.low`);
+    const e = withItem('disk', { level: 'warn', reason: 'low' }, withItem('config', { level: 'error', reason: 'future' }));
+    expect(serverLine(disk(e), config(e), size, 1).messageKey).toBe(`${K}.level.error`);
+  });
+});
+
+describe('문제일 때만 보이는 줄', () => {
+  it('모두 정상이면 줄이 없다', () => {
+    expect(conditionalLines(diagWith(), ladybugOk)).toEqual([]);
+    expect(conditionalLines(null, null)).toEqual([]);
+  });
+
+  it('Claude Code 가 없으면 설치 명령 복사', () => {
+    const d = diagWith();
+    d.versions.claude = tool('claude', false, 'curl x | bash');
+    const [line] = conditionalLines(d, ladybugOk);
+    expect(line).toMatchObject({ id: 'claude', level: 'error', action: { kind: 'copy', text: 'curl x | bash' } });
+  });
+
+  it('curl·jq 가 없으면 한 줄로 묶고, 주석형 안내(# …)는 복사하지 않는다', () => {
+    const d = diagWith();
+    d.versions.curl = tool('curl', false, 'brew install curl');
+    d.versions.jq = tool('jq', false, '# brew install jq');
+    const [line] = conditionalLines(d, ladybugOk);
+    expect(line).toMatchObject({ id: 'tools', messageVars: { tools: 'curl, jq' }, action: { text: 'brew install curl' } });
+  });
+
+  it('관계 그래프 엔진이 없으면 설치 버튼, 설치 도구도 없으면 버튼 없이 안내', () => {
+    const missing: LadybugStatus = { ...ladybugOk, installed: false, version: null };
+    expect(conditionalLines(diagWith(), missing)[0]).toMatchObject({ id: 'graph', action: { kind: 'install-graph' } });
+    const noTool = { ...missing, brewAvailable: false, npmAvailable: false };
+    const line = conditionalLines(diagWith(), noTool)[0];
+    expect(line.messageKey).toBe(`${K}.graph.missing-no-installer`);
+    expect(line.action).toBeUndefined();
+  });
+
+  it('관계 그래프가 멈췄으면(회로 차단·동기화 멈춤) 버튼 없이 안내', () => {
+    const open = diagWith({ graph: { ...diagWith().graph, circuit: { state: 'OPEN', consecutiveFailures: 3, fallbackRate: 1 } } });
+    expect(conditionalLines(open, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped` });
+    const stopped = diagWith({ graph: { ...diagWith().graph, sync: { running: false, cursor: 1 } } });
+    expect(conditionalLines(stopped, ladybugOk)).toHaveLength(1);
+  });
+});
