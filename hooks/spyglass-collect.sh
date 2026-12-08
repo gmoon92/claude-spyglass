@@ -108,6 +108,19 @@ info() {
 # 데이터 전송
 # =============================================================================
 
+# 그 포트에 떠 있는 것이 spyglass 인지 /health 로 확인한다 — 옛 포트에 다른 프로그램이 떠 있으면
+#   프롬프트 원문이 담긴 payload 가 그 프로그램으로 가기 때문이다.
+#   새 서버는 "service":"spyglass" 를 준다. 옛 코드 서버(옛 포트가 원래 기다리는 대상)는 service 필드가 없는
+#   {"status":"ok","timestamp":…,"version":"0.1.0"} 형태라 이것도 인정한다.
+#   jq 없이 문자열 비교. 훅 지연을 줄이려 짧은 타임아웃으로 한 번만 묻는다.
+is_spyglass_at() {
+    local body
+    body=$(curl -fs --max-time 0.5 "http://${SPYGLASS_HOST}:$1/health" 2>/dev/null) || return 1
+    body="${body// /}"
+    [[ "$body" == *'"service":"spyglass"'* ]] && return 0
+    [[ "$body" == *'"status":"ok"'* && "$body" == *'"timestamp":'* && "$body" == *'"version":"0.1.0"'* ]]
+}
+
 send_to_spyglass() {
     local json_data="$1"
     local path="${2:-$SPYGLASS_COLLECT_PATH}"
@@ -115,10 +128,17 @@ send_to_spyglass() {
     # 비동기로 전송 (백그라운드)
     (
         local port response http_code rc
+        local primary_ports=" $SPYGLASS_RUN_PORT $SPYGLASS_PORT "
         # run/server.json 포트 → 환경변수·기본 포트 → 옛 포트 순서(연결 거부일 때만 다음).
         # run 파일이 남은 채 서버가 죽었어도 다음 후보로 간다. 시간 초과는 다시 보내지 않는다 —
         # 서버가 이미 받았을 수 있어 중복 기록이 된다.
         for port in $SPYGLASS_RUN_PORT "$SPYGLASS_PORT" ${SPYGLASS_LEGACY_PORTS//,/ }; do
+            # 옛 포트는 spyglass 로 확인된 경우에만 보낸다(기본 포트와 같은 번호면 확인하지 않는다).
+            if [[ "$primary_ports" != *" $port "* ]] && ! is_spyglass_at "$port"; then
+                info "Skip legacy port $port: not a spyglass server"
+                rc=7
+                continue
+            fi
             rc=0
             response=$(curl -s -w "\n%{http_code}" \
                 -X POST \
