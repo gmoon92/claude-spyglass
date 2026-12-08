@@ -129,9 +129,13 @@ export function TargetCell({ r }: { r: RowLike }): ReactElement {
   );
 }
 
-/** Cache 셀 — 원본 cells.js#makeCacheCell. */
+/**
+ * Cache 셀 — 원본 cells.js#makeCacheCell.
+ * cache_read 가 있으면 행 타입과 관계없이 보인다. 예전엔 prompt 행만 보여 최근 요청 대부분(tool_call·response)이
+ * '—' 로 남아 캐시가 수집되지 않는 것처럼 보였다(ux-clarity A7).
+ */
 export function CacheCell({ r }: { r: RowLike }): ReactElement {
-  if (r.type !== 'prompt' || !r.cache_read_tokens || r.cache_read_tokens <= 0) {
+  if (!r.cache_read_tokens || r.cache_read_tokens <= 0) {
     return (
       <td className="cell-token num cell-empty" data-cell="cache">
         —

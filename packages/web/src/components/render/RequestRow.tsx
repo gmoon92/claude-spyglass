@@ -248,7 +248,8 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
       </td>
       <CacheCell r={r} />
       <td className="cell-token num" data-cell="duration">
-        {formatDuration(r.duration_ms)}
+        {/* 0·누락은 측정하지 않은 값(prompt·response 행) — '0ms' 대신 '—'(ux-clarity A7). */}
+        {(r.duration_ms ?? 0) > 0 ? formatDuration(r.duration_ms) : '—'}
         {hasSlow ? <SlowBadge /> : null}
       </td>
       {opts.showSession ? (
