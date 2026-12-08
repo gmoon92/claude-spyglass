@@ -44,6 +44,10 @@ describe('KeyboardHelpModal — 레거시 renderKbdHelpModal 마크업 동치', 
     // 필터 행은 단축키 매핑 SSoT(7키)에서 파생 — 1~7 키 캡 모두 노출.
     expect(KEYBOARD_FILTER_KEYS).toHaveLength(7);
     for (let i = 1; i <= 7; i++) expect(html).toContain(`<span class="kbd-key">${i}</span>`);
+    // 필터 이름은 화면 필터 버튼과 같은 언어리소스 키(원문 tool_call·All 하드코딩 아님).
+    expect(html).toContain('>ui:filter-bar.all<');
+    expect(html).toContain('>ui:filter-bar.tool-call<');
+    expect(html).not.toContain('>tool_call<');
   });
 
   it('open=false 면 아무것도 렌더하지 않는다(레거시 .visible 제거 동치)', () => {
