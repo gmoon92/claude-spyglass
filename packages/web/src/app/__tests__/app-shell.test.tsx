@@ -61,7 +61,7 @@ describe('AppShell — chrome 마운트', () => {
 
   it('연결 정상 초기 상태 → ErrorBanner 미렌더(SSE onError 전)', () => {
     const html = renderShell(<div />);
-    expect(html).not.toContain('class="error-banner"');
+    expect(html).not.toContain('error-banner');
   });
 
   it('rail 활성 모드는 현재 경로를 따른다(/settings → settings aria-current)', () => {
