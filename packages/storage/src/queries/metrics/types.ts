@@ -56,15 +56,6 @@ export interface BurnRateBucketRow {
   requests: number;
 }
 
-/** Cache Trend 1시간 버킷 (left-panel-observability-revamp ADR-003) */
-export interface CacheTrendBucketRow {
-  hour_ts: number;
-  /** cache_read / (tokens_input + cache_read), denom=0이면 null */
-  hit_rate: number | null;
-  /** cache_read_tokens (절감 토큰 = 캐시로 재사용된 input) */
-  savings_tokens: number;
-}
-
 export interface AnomalyInputRow {
   id: string;
   session_id: string;
