@@ -21,10 +21,8 @@ import {
   getRawLogRetentionCutoffTs,
   getDiskStatus,
   getArchiveCutoffTs,
-  getOldestUnflushedTs,
-  computeSafeArchiveTs,
-  archiveOldData,
-  archiveOldStats,
+  floorToUtcDay,
+  archiveProxyBodies,
   FileArchiveStore,
   getArchiveDir,
   logVerbose,
@@ -185,29 +183,24 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
 }
 
 /**
- * Archive 이주 스텝 — `SPYGLASS_ARCHIVE_DAYS` 설정 시에만 Hot→Warm 이동(ADR A1·A3).
+ * Archive 스텝 — `SPYGLASS_ARCHIVE_DAYS`(기본 7일)이 지난 **proxy 본문 조각만** 날짜별 압축 파일로 옮긴다.
  *
- * 안전 게이트:
- *  - getArchiveCutoffTs()가 null(미설정/무효)이면 즉시 반환 — 기본 비활성.
- *  - graph flush cursor를 통과(getOldestUnflushedTs)한 데이터만 이주(미-flush 이주 시 Ladybug 투영 누락).
- *  - best-effort: 실패는 흡수(retention/자동업데이트 체인 보호).
+ * 행 단위 이주(archiveOldData: requests·claude_events 행, archiveOldStats: 집계 버킷)는 기본 경로에서 쓰지 않는다 —
+ * 세션 턴·세션 요약·서브에이전트 통계·메타 문서 사용 집계·도구 통계 등이 Hot 행만 읽어, 7일 경계로 행을 옮기면
+ * 7~30일 데이터가 그 조회들에서 사라진다(2026-12-07 점검). 공간의 대부분은 proxy 본문 조각(artifacts)이고,
+ * 그것만 옮기면 행 조회는 그대로 둔 채 DB 를 가볍게 할 수 있다(archive/archive-proxy-bodies.ts).
+ * best-effort: 실패는 흡수(retention·자동업데이트 체인 보호).
  */
 function archiveOldDataIfEnabled(database: SpyglassDatabase): void {
   const archiveCutoff = getArchiveCutoffTs();
-  if (archiveCutoff == null) return; // 비활성(기본)
+  if (archiveCutoff == null) return; // 0 으로 끈 경우
   try {
     const db = database.instance;
-    const cursor = getSyncCursor().current; // 마지막으로 graph flush된 outbox id
-    const safeTs = computeSafeArchiveTs(archiveCutoff, getOldestUnflushedTs(db, cursor));
-    const store = new FileArchiveStore(getArchiveDir(db));
-    const r = archiveOldData(db, { safeArchiveTs: safeTs, store });
-    if (r.archived > 0) {
-      logVerbose(`[Maintenance] archived ${r.archived} rows to Warm`, r.byTable);
-    }
-    // 사전집계 버킷 이주(테이블 간 INSERT+DELETE) — 같은 safeTs로 Hot/Archive 시각축 무겹침(UNION exact).
-    const s = archiveOldStats(db, { safeArchiveTs: safeTs });
-    if (s.statsHourly > 0 || s.statsProxy > 0) {
-      logVerbose(`[Maintenance] archived stats buckets to Warm`, s);
+    // UTC 일 경계로 내림 — Archive 파일이 하루 단위라 한 날을 반만 옮기지 않는다.
+    const beforeTs = floorToUtcDay(archiveCutoff);
+    const r = archiveProxyBodies(db, { beforeTs, store: new FileArchiveStore(getArchiveDir(db)) });
+    if (r.requests > 0) {
+      logVerbose(`[Maintenance] archived proxy bodies: ${r.requests} request(s), ${r.chunksWritten} chunk(s) written, ${r.chunksFreed} freed`);
     }
   } catch (err) {
     console.warn('[Maintenance] archive migration skipped:', err);

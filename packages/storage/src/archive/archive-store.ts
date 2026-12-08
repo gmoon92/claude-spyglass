@@ -38,7 +38,8 @@ const decoder = new TextDecoder();
  * @param dir archive 파일 디렉토리(절대경로). 없으면 write 시 생성.
  */
 export class FileArchiveStore implements ArchiveStore {
-  constructor(private readonly dir: string) {}
+  /** archive 파일 폴더 — 읽기 캐시의 키로도 쓴다(같은 폴더면 객체가 달라도 같은 캐시). */
+  constructor(readonly dir: string) {}
 
   private path(archiveFile: string): string {
     return join(this.dir, archiveFile);

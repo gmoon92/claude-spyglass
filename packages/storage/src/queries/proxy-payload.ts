@@ -32,6 +32,9 @@ import { getActiveKey } from '../runtime/encryption';
 import { SqliteArtifactStore, joinConversation, splitConversation, type SplitConversation } from '../artifacts';
 import { upsertSystemPrompt } from './system-prompt';
 import type { ProxyRequest } from './proxy';
+import { MANIFEST_ARCHIVED, loadArchivedProxyChunks } from '../archive/archive-proxy-bodies';
+import { FileArchiveStore } from '../archive/archive-store';
+import { getArchiveDir } from '../archive/load-archive-rows';
 
 /** 재조립 결과. text=복원된 payload 평문(빈 body면 null), error=graceful 실패 메시지. */
 export interface ReconstructedPayload {
@@ -120,6 +123,17 @@ export function reconstructProxyPayloadText(db: Database, row: PayloadRow): Reco
       return { text: joinConversation(chunkTexts), error: null };
     } catch (err) {
       return { text: null, error: (err as Error).message ?? 'CAS reconstruct failed' };
+    }
+  }
+
+  // 분기 1b — 본문을 Archive 파일로 옮긴 행(7일 경과, archive-proxy-bodies.ts): 일자 파일에서 조각을 읽는다.
+  if (row.payload_manifest_algo === MANIFEST_ARCHIVED) {
+    try {
+      const store = new FileArchiveStore(getArchiveDir(db));
+      const chunkTexts = loadArchivedProxyChunks(db, store, row.id, key).map((b) => decoder.decode(b));
+      return { text: joinConversation(chunkTexts), error: null };
+    } catch (err) {
+      return { text: null, error: (err as Error).message ?? 'archived reconstruct failed' };
     }
   }
 

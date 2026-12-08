@@ -59,6 +59,8 @@ export function deleteOldData(db: Database, beforeTimestamp: number): number {
            SELECT CAST(j.value AS INTEGER) AS id, COUNT(*) AS n
              FROM proxy_requests p, json_each('[' || p.payload_manifest || ']') j
             WHERE p.timestamp < ? AND p.payload_manifest IS NOT NULL
+              -- 본문을 Archive 로 옮긴 행('archive/v1')은 옮길 때 이미 차감했다 — 다시 빼면 Hot 이 쓰는 공유 조각까지 지운다.
+              AND p.payload_manifest_algo = 'chunks/v2'
             GROUP BY 1
            UNION ALL
            SELECT system_reminder_ref AS id, COUNT(*) AS n
