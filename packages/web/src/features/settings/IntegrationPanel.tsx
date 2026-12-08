@@ -22,6 +22,7 @@ import { HooksPanelView } from './HooksPanelView';
 import { ProxyPanelView } from './ProxyPanelView';
 import { SettingsSkeleton } from './SettingsSkeleton';
 import { fetchDiag, hookApply } from './hooks-api';
+import { hookInstallCheck } from './logic';
 import { fetchProxySnippet, fetchProxyStatus, proxyInstall } from './graph-api';
 import { useAsyncResource } from './use-settings-diag';
 import type { ProxyShell, ProxySnippet, ProxyStatus } from './types';
@@ -86,8 +87,15 @@ export function IntegrationPanel({ onCopy }: IntegrationPanelProps) {
       const h = await hookApply('full');
       await push({ text: `✓ verify: settings.json ${h.verify === 'ok' ? 'valid JSON' : 'FAILED'}`, tone: h.verify === 'ok' ? 'ok' : 'err' });
       if (h.backupRemoved) await push({ text: '✓ backup removed (confirmed)', tone: 'ok' });
-      const total = diag?.hooks.expectedCount ?? 0;
-      await push({ text: `✓ hook: ${total}/${total} events registered`, tone: 'ok' });
+      // 적용 응답만 믿지 않고 settings.json 을 다시 조회해 실제 등록 수를 찍는다(A8 — 예전엔 expectedCount 를
+      //   두 번 찍어 늘 N/N 이었다). 서버는 apply 직후 diag 캐시를 비우므로 새 값이 온다.
+      try {
+        const fresh = await fetchDiag();
+        const c = hookInstallCheck(fresh.hooks);
+        await push({ text: `${c.ok ? '✓' : '✗'} hook: ${c.n}/${c.total} events registered`, tone: c.ok ? 'ok' : 'err' });
+      } catch (err) {
+        await push({ text: `✗ hook: could not verify (${err instanceof Error ? err.message : String(err)})`, tone: 'err' });
+      }
       if (h.nextAction === 'restart-claude-code') setShowRestart(true);
     } catch (err) {
       await push({ text: `✗ hook: ${err instanceof Error ? err.message : String(err)}`, tone: 'err' }, false);
@@ -116,7 +124,7 @@ export function IntegrationPanel({ onCopy }: IntegrationPanelProps) {
     }
     refetchHooks();
     refetchProxy();
-  }, [selectedShell, diag, refetchHooks, refetchProxy]);
+  }, [selectedShell, refetchHooks, refetchProxy]);
 
   // 최초 로드(데이터 없음)에만 loading 셸. 셸 변경 등 *refetch* 시에는 stale 데이터를 유지해
   //   패널을 언마운트하지 않는다 — 그래야 <details> 아코디언 열림 상태가 보존된다(refetch 시

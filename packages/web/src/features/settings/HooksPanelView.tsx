@@ -15,7 +15,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingsRow } from '../../components/settings/SettingsRow';
-import { hookHealthState } from './logic';
+import { hookEventCounts, hookHealthState } from './logic';
 import type { HookData } from './types';
 
 export interface HooksPanelViewProps {
@@ -36,8 +36,10 @@ export function HooksPanelView({ hooks, onInstall, installing, disabled, result 
   const t = (key: string, vars?: Record<string, unknown>): string => tBase(key, vars) as unknown as string;
   const state = hookHealthState(hooks);
   const installed = state === 'ok';
+  // N/M 은 상세 목록과 같은 기준(full 프로필 전체) — 핵심 셋 10/10 과 상세 27개가 어긋나던 문제(A8).
+  const counts = hookEventCounts(hooks);
   const statusText = installed
-    ? t('ui:settings-view.hooks.status-ok', { n: hooks.registeredCount, total: hooks.expectedCount })
+    ? t('ui:settings-view.hooks.status-ok', { n: counts.n, total: counts.total })
     : t('ui:settings-view.hooks.status-off');
 
   return (

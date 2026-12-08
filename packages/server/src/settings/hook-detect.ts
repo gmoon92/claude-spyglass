@@ -8,7 +8,8 @@
  *   설정 페이지의 "Hook 설정" 섹션이 본 모듈의 출력을 그대로 UI 로 노출.
  *
  * 의존성:
- *   - node:fs/promises (파일 IO) + node:path (경로 join) + node:os (homedir)
+ *   - node:fs/promises (파일 IO)
+ *   - ./claude-hooks getProfilePath — full 프로필 JSON 경로(등록해야 할 이벤트 전체 목록의 단일 출처)
  *
  * 호출 흐름:
  *   routes/settings.ts::handleDiag → detectHookStatus()
@@ -20,11 +21,13 @@
  *   - hook 등록 여부 판정 기준: 해당 event 배열 안에 `command` 가 `spyglass-collect.sh` 를
  *     포함하는 hook 한 개 이상 존재. 사용자가 임의로 손댄 형식도 관대하게 수용.
  *   - `expectedEvents` 는 full 프로필 기준 — 일부가 unregistered 면 [자동 설치] 로 full 재적용 권장.
+ *   - 화면 숫자(등록 N/전체 M)는 핵심 셋이 아니라 *full 프로필 전체* 기준이다(A8). 핵심 셋 기준
+ *     "10/10" 은 상세 목록(27개)과 어긋났고, 프로필에 새로 생긴 이벤트가 빠진 것도 숨겼다.
+ *     프로필을 못 읽으면(서버가 저장소 밖에서 기동 등) profileEventCount=null 로 두고 핵심 셋 기준으로 폴백.
  */
 
 import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { getProfilePath, getSettingsPath } from './claude-hooks';
 
 // =============================================================================
 // 타입
@@ -55,6 +58,12 @@ export interface HookDetectResult {
   registeredCount: number;
   /** 권장 events 총 개수. */
   expectedCount: number;
+  /** spyglass 콜백이 등록된 event 수(핵심 셋 + 그 밖 전부) — 화면 "N/M" 의 N. */
+  totalRegistered: number;
+  /** full 프로필이 등록하는 event 수 — 화면 "N/M" 의 M. 프로필을 못 읽으면 null. */
+  profileEventCount: number | null;
+  /** full 프로필에는 있는데 settings.json 에 spyglass 콜백이 없는 event — 재설치하면 추가된다. */
+  missingProfileEvents: string[];
   /** 사용자가 직접 보고 싶을 수 있는 원본 파일 사이즈 (bytes). exists=false 면 null. */
   fileSize: number | null;
 }
@@ -98,7 +107,10 @@ const SPYGLASS_HOOK_MARKER = 'spyglass-collect.sh';
  *   - 정상: `events[]` 에 권장 셋 + 사용자가 spyglass 콜백을 추가로 단 event 까지 포함.
  */
 export async function detectHookStatus(): Promise<HookDetectResult> {
-  const settingsPath = join(homedir(), '.claude', 'settings.json');
+  // 설치(claude-hooks applyHookProfile)와 같은 경로 함수 — HOME 을 따른다. os.homedir() 는 실행 중 HOME 변경을
+  //   따라가지 않아(Bun), 감지와 설치가 서로 다른 파일을 볼 수 있었다.
+  const settingsPath = getSettingsPath();
+  const profileEvents = await loadProfileEvents();
 
   // 파일 존재/크기 확인 — stat 실패 = 미존재로 간주 (권한 문제도 동일 처리).
   let fileSize: number | null = null;
@@ -108,9 +120,9 @@ export async function detectHookStatus(): Promise<HookDetectResult> {
     exists = st.isFile();
     fileSize = exists ? st.size : null;
   } catch {
-    return emptyResult(settingsPath);
+    return emptyResult(settingsPath, profileEvents);
   }
-  if (!exists) return emptyResult(settingsPath);
+  if (!exists) return emptyResult(settingsPath, profileEvents);
 
   // 파일 읽기 + JSON 파싱 — 깨진 JSON 은 parsed:false 로 폴백.
   let parsed: unknown;
@@ -126,6 +138,7 @@ export async function detectHookStatus(): Promise<HookDetectResult> {
       events: [],
       registeredCount: 0,
       expectedCount: EXPECTED_EVENTS.length,
+      ...profileCounts([], profileEvents),
       fileSize,
     };
   }
@@ -155,8 +168,15 @@ export async function detectHookStatus(): Promise<HookDetectResult> {
     if (seen.has(ev)) continue;
     const cnt = countSpyglassHooks(hooks[ev]);
     if (cnt > 0) {
+      seen.add(ev);
       events.push({ event: ev, count: cnt, expected: false });
     }
+  }
+  // 프로필에는 있는데 아직 안 단 event 도 미등록 행으로 — 상세 목록과 "N/M" 의 M 이 같은 집합이 되게.
+  for (const ev of profileEvents ?? []) {
+    if (seen.has(ev)) continue;
+    seen.add(ev);
+    events.push({ event: ev, count: 0, expected: false });
   }
 
   const registeredCount = events.filter((e) => e.expected && e.count > 0).length;
@@ -169,6 +189,7 @@ export async function detectHookStatus(): Promise<HookDetectResult> {
     events,
     registeredCount,
     expectedCount: EXPECTED_EVENTS.length,
+    ...profileCounts(events, profileEvents),
     fileSize,
   };
 }
@@ -178,7 +199,7 @@ export async function detectHookStatus(): Promise<HookDetectResult> {
 // =============================================================================
 
 /** 파일 없음/접근 불가 시의 빈 결과 — UI 가 "설정 파일이 없습니다" 안내를 그릴 수 있도록. */
-function emptyResult(settingsPath: string): HookDetectResult {
+function emptyResult(settingsPath: string, profileEvents: string[] | null): HookDetectResult {
   return {
     path: settingsPath,
     exists: false,
@@ -187,7 +208,35 @@ function emptyResult(settingsPath: string): HookDetectResult {
     events: [],
     registeredCount: 0,
     expectedCount: EXPECTED_EVENTS.length,
+    ...profileCounts([], profileEvents),
     fileSize: null,
+  };
+}
+
+/**
+ * full 프로필이 등록하는 event 이름 목록. 프로필 파일을 못 읽으면 null(호출처는 핵심 셋 기준으로 폴백).
+ * 프로필 JSON 의 `hooks` 키가 단일 출처 — 이벤트가 추가·삭제돼도 여기 목록을 따로 고치지 않는다.
+ */
+async function loadProfileEvents(): Promise<string[] | null> {
+  try {
+    const parsed = JSON.parse(await readFile(getProfilePath('full'), 'utf-8')) as { hooks?: unknown };
+    if (!parsed.hooks || typeof parsed.hooks !== 'object' || Array.isArray(parsed.hooks)) return null;
+    return Object.keys(parsed.hooks);
+  } catch {
+    return null;
+  }
+}
+
+/** 등록 수·프로필 수·빠진 event — 화면 "N/M" 과 재설치 안내의 근거. */
+function profileCounts(
+  events: HookEventStatus[],
+  profileEvents: string[] | null,
+): Pick<HookDetectResult, 'totalRegistered' | 'profileEventCount' | 'missingProfileEvents'> {
+  const registered = new Set(events.filter((e) => e.count > 0).map((e) => e.event));
+  return {
+    totalRegistered: registered.size,
+    profileEventCount: profileEvents ? profileEvents.length : null,
+    missingProfileEvents: (profileEvents ?? []).filter((ev) => !registered.has(ev)),
   };
 }
 

@@ -53,6 +53,12 @@ export interface HookData {
   registeredCount: number;
   expectedCount: number;
   fileSize: number | null;
+  /** spyglass 콜백이 등록된 event 수(핵심 셋 + 그 밖 전부). 옛 서버엔 없음. */
+  totalRegistered?: number;
+  /** full 프로필이 등록하는 event 수. 서버가 프로필을 못 읽으면 null, 옛 서버엔 없음. */
+  profileEventCount?: number | null;
+  /** full 프로필에는 있는데 아직 등록 안 된 event. 옛 서버엔 없음. */
+  missingProfileEvents?: string[];
 }
 
 // ── Graph DB (settings.ts handleDiag graph block :222-260 — P2-07 확장) ─────────
