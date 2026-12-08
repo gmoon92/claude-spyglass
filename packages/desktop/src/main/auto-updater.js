@@ -5,7 +5,9 @@
  *   electron-updater(Squirrel.Mac)는 Apple Developer ID 서명이 있어야 동작하므로, 설치를 맡은 brew 에 업데이트도 맡긴다.
  *   사용자에게 묻지 않는다(2026-12-08 사용자 결정 — "확인 없이 백그라운드에서 자동 업데이트"):
  *
- *     1) 시작 시 + CHECK_INTERVAL_MS 마다 GitHub latest release 와 app.getVersion() 비교.
+ *     1) 시작 시 + CHECK_INTERVAL_MS 마다 + 창 포커스 때(최소 FOCUS_MIN_INTERVAL_MS 간격) 서버 /api/version 의
+ *        latestTag 와 app.getVersion() 비교(update-source.js). GitHub 확인은 서버 한 곳만 한다 — 앱이 REST API 를
+ *        직접 부르면 비인증 한도를 나눠 써 403 으로 막힌다. 서버가 응답 못 하면 아무것도 하지 않는다.
  *     2) 새 버전 + brew cask 설치 → 뒤에서 `brew upgrade --cask`(brew-upgrade.js). 끝나면 macOS 알림 하나 띄우고,
  *        사용자가 앱을 보고 있지 않을 때(창 포커스가 없을 때) 조용히 재시작한다 — 작업 중 화면이 갑자기 꺼지지 않게.
  *     3) 새 버전 + DMG 직접 설치 → 자동 설치 불가. 클릭하면 다운로드 페이지가 열리는 알림만.
@@ -16,7 +18,7 @@
  *         앱 번들 서버는 server-process.ensureServer 가 이미 교체한다. 개발 서버(git)는 건드리지 않는다.
  *
  * 호출 흐름:
- *   main.js (창 표시 후) → startAutoUpdate()  → checkForUpdates({ interactive: false }) 즉시 + 주기
+ *   main.js (창 표시 후) → startAutoUpdate(serverOrigin) → checkForUpdates({ interactive: false }) 즉시 + 주기 + 창 포커스
  *   main.js (attach 결과 action === 'brew') → autoUpgradeServer(server, reload)
  *   menu.js Help > "Check for Updates…" → checkForUpdates({ interactive: true })
  */
@@ -25,11 +27,8 @@ import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, CASK_FULL_NAME, FORMULA_FULL_NAME } from './brew-upgrade.js';
+import { fetchServerVersion, releaseFromVersion, createCheckGate, FOCUS_MIN_INTERVAL_MS } from './update-source.js';
 
-const REPO_OWNER = 'gmoon92';
-const REPO_NAME = 'claude-spyglass';
-const RELEASE_API = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`;
-const FETCH_TIMEOUT_MS = 5000;
 /** 확인 주기 — 서버 version-checker.ts CHECK_INTERVAL_MS(60분)와 같은 값. 사용자 설정 아님. */
 const CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -39,6 +38,10 @@ let upgrading = false;
 let relaunchPending = false;
 /** brew 가 아직 새 버전을 모르는(tap 갱신 전) 릴리스 — 이번 실행에서는 다시 시도하지 않는다. */
 const tapNotReady = new Set();
+/** 최신 태그를 물어볼 서버 origin — startAutoUpdate 가 정한다. 그 전(서버 준비 전)의 확인은 실패로 처리. */
+let serverOrigin = null;
+/** 창 포커스 확인이 다른 확인과 겹치지 않게 하는 최소 간격 게이트. */
+const checkGate = createCheckGate({ minIntervalMs: FOCUS_MIN_INTERVAL_MS });
 
 /**
  * 디스크에 있는 이 앱 번들의 버전(…/Contents/Info.plist CFBundleShortVersionString).
@@ -86,23 +89,11 @@ function compareSemver(a, b) {
 }
 
 /**
- * GitHub Releases API 의 latest release 조회. 5초 안에 200 응답이 없으면 null.
- * @returns {Promise<{tag_name: string, html_url: string, body: string} | null>}
+ * 서버가 알고 있는 최신 릴리스. 서버가 응답 못 하거나 아직 태그를 모르면 null.
+ * @returns {Promise<{tag_name: string, html_url: string, stale: boolean} | null>}
  */
 async function fetchLatestRelease() {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    const res = await fetch(RELEASE_API, {
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
+  return releaseFromVersion(await fetchServerVersion(serverOrigin));
 }
 
 
@@ -183,13 +174,17 @@ async function installViaBrew(release, interactive) {
  */
 export async function checkForUpdates(opts = {}) {
   const interactive = opts.interactive === true;
+  checkGate.mark();
   const release = await fetchLatestRelease();
+  const checkFailed = () => dialog.showMessageBox({ type: 'warning', title: '업데이트 확인 실패', message: '최신 버전을 확인하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.', buttons: ['확인'] });
   if (!release) {
-    if (interactive) await dialog.showMessageBox({ type: 'warning', title: '업데이트 확인 실패', message: '네트워크 오류로 최신 버전을 확인하지 못했습니다.', buttons: ['확인'] });
+    if (interactive) await checkFailed();
     return;
   }
   const cmp = compareSemver(app.getVersion(), release.tag_name);
   if (cmp === null || cmp >= 0) {
+    // 서버의 최근 확인이 실패했으면 마지막으로 알던 태그일 뿐이라 "최신" 이라고 단정하지 않는다.
+    if (interactive && release.stale) { await checkFailed(); return; }
     if (interactive) await dialog.showMessageBox({ type: 'info', title: '최신 버전입니다', message: `Claude Spyglass v${app.getVersion()} 는 최신 버전입니다.`, buttons: ['확인'] });
     return;
   }
@@ -203,10 +198,17 @@ export async function checkForUpdates(opts = {}) {
   if (interactive) await shell.openExternal(release.html_url).catch(() => {});
 }
 
-/** 시작 시 한 번 + 주기 확인. 실패는 흐름에 영향 없음. */
-export function startAutoUpdate() {
+/**
+ * 시작 시 한 번 + 주기 확인 + 창 포커스 때 확인(마지막 확인 뒤 FOCUS_MIN_INTERVAL_MS 가 지났을 때만). 실패는 흐름에 영향 없음.
+ * @param {string} origin 앱이 띄우거나 붙은 서버 origin — 최신 태그를 이 서버의 /api/version 에서 읽는다.
+ */
+export function startAutoUpdate(origin) {
+  serverOrigin = origin;
   checkForUpdates().catch(() => {});
   setInterval(() => { checkForUpdates().catch(() => {}); }, CHECK_INTERVAL_MS).unref?.();
+  app.on('browser-window-focus', () => {
+    if (checkGate.tryEnter()) checkForUpdates().catch(() => {});
+  });
 }
 
 /**
