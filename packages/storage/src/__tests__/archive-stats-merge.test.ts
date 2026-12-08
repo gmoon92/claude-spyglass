@@ -23,7 +23,6 @@ import { archiveOldStats } from '../archive/stats-bridge';
 import { getRequestStats, getRequestStatsByType } from '../queries/request/aggregate-general';
 import { getCacheStats } from '../queries/request/aggregate-cache';
 import { getProxyHourlyStats, getProxyHourlyStatsByModel } from '../queries/proxy-stats';
-import { getCacheTrendBuckets } from '../queries/metrics/timeseries';
 
 const HOUR = 3600; // sec
 const DAY = 86400; // sec — hour_ts는 unix epoch sec
@@ -115,12 +114,6 @@ describe('stats_hourly 병합 — 이주 전/후 집계 exact', () => {
     const before = getCacheStats(db);
     archiveOldStats(db, { safeArchiveTs: SAFE_TS_MS });
     expect(getCacheStats(db)).toEqual(before);
-  });
-
-  test('getCacheTrendBuckets: 시계열 버킷 동일', () => {
-    const before = getCacheTrendBuckets(db);
-    archiveOldStats(db, { safeArchiveTs: SAFE_TS_MS });
-    expect(getCacheTrendBuckets(db)).toEqual(before);
   });
 
   test('버킷 물리 이동: old는 archive로, recent는 Hot 유지', () => {

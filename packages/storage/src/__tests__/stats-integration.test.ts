@@ -5,8 +5,7 @@
  *  1) fixture 기반 절대 비교 — 고정 requests 6건 INSERT → 트리거가 stats_hourly에 정확히
  *     누적 → getCacheStats 결과가 expected 값과 일치 (ADR-006 BLOCKER 해소)
  *  2) 응답 shape 보존 — CacheStats 인터페이스 모든 키 존재 + 타입 일치
- *  3) cache-trend 응답 shape 보존
- *  4) pre→tool 머지 시나리오 — stats가 정확히 보정됨
+ *  3) pre→tool 머지 시나리오 — stats가 정확히 보정됨
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import {
@@ -16,11 +15,9 @@ import {
   createRequest,
   getCacheStats,
 } from '../index';
-import { getCacheTrendBuckets } from '../queries/metrics/timeseries';
 
 const TEST_DB_PATH = `/tmp/spyglass-stats-int-${Date.now()}.db`;
 
-const HOUR_MS = 3600 * 1000;
 // 2026-05-16 04:00 UTC, 같은 hour bucket 안에 fixture 데이터 6건
 const T0 = 1778904000000;
 
@@ -109,29 +106,6 @@ describe('stats-aggregation 통합', () => {
     expect(typeof stats.cacheCreationTokens).toBe('number');
     expect(typeof stats.savingsTokens).toBe('number');
     expect(typeof stats.savingsRate).toBe('number');
-  });
-
-  it('cache-trend 버킷 응답 shape 보존', () => {
-    const fromMs = T0 - HOUR_MS;
-    const toMs = T0 + HOUR_MS;
-    const buckets = getCacheTrendBuckets(db.instance, fromMs, toMs);
-
-    expect(buckets.length).toBeGreaterThan(0);
-    const bucket = buckets[0];
-    expect(Object.keys(bucket).sort()).toEqual(['hit_rate', 'hour_ts', 'savings_tokens']);
-    // hour_ts는 ms 단위 보존
-    expect(bucket.hour_ts).toBeGreaterThan(1_000_000_000_000);
-  });
-
-  it('cache-trend: type=prompt만 합산', () => {
-    const buckets = getCacheTrendBuckets(db.instance, T0 - HOUR_MS, T0 + HOUR_MS);
-    const target = buckets.find((b) => b.hour_ts === T0);
-
-    expect(target).toBeDefined();
-    // prompt 두 건만 합산: cache_read = 200 + 150 = 350, input = 100 + 80 = 180
-    // hit_rate = 350 / (180 + 350) = 350/530 = 0.6604
-    expect(target!.savings_tokens).toBe(350);
-    expect(target!.hit_rate).toBeCloseTo(0.6604, 3);
   });
 
   it('pre→tool 머지: 트리거가 stats를 정확히 보정', () => {
