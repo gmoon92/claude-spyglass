@@ -11,7 +11,8 @@
  * 의존성: 서버 GET /api/version → { success, data: { latestTag, updateAvailable, checkStatus, ... } }
  *   updateAvailable 은 쓰지 않는다 — 서버 자신의 설치 버전과 비교한 값이라, 앱 버전과의 비교는 auto-updater 가 한다.
  *
- * 호출 흐름: auto-updater.checkForUpdates → fetchServerVersion → releaseFromVersion → (compareSemver · installViaBrew)
+ * 호출 흐름: auto-updater.checkForUpdates → fetchLatestRelease(fetchServerVersion → releaseFromVersion) → (compareSemver · installViaBrew)
+ *            메뉴 "Check for Updates…" 는 recheck — 서버에 재확인을 요청(?recheck=1)하고 checking 이면 한 번 더 받는다.
  *            auto-updater.startAutoUpdate → createCheckGate (창 포커스 확인의 최소 간격)
  */
 
@@ -20,11 +21,19 @@ const RELEASE_PAGE_BASE = 'https://github.com/gmoon92/claude-spyglass/releases/t
 const FETCH_TIMEOUT_MS = 3000;
 /** 창 포커스 때 확인하는 최소 간격. 사용자 설정 아님. */
 export const FOCUS_MIN_INTERVAL_MS = 5 * 60 * 1000;
+/**
+ * 주기 확인 간격 — 서버 version-checker.ts CHECK_INTERVAL_MS 와 같은 15분. 로컬 서버를 읽을 뿐이라 GitHub 한도와 무관.
+ * 사용자 설정 아님.
+ */
+export const CHECK_INTERVAL_MS = 15 * 60 * 1000;
+/** 서버가 조회 중(checking)이라고 답했을 때 다시 받기까지의 대기 — 웹(version-check-controller)과 같은 3초. */
+export const RECHECK_FOLLOWUP_MS = 3000;
 
 /**
  * 서버 /api/version 의 data. 알 수 없으면(서버 주소 없음, 네트워크 오류, 시간 초과, 비정상 응답) null.
  * @param {string|null} origin 서버 origin (예: http://127.0.0.1:45277)
- * @param {{ fetchImpl?: typeof fetch, timeoutMs?: number }} [opts]
+ * @param {{ fetchImpl?: typeof fetch, timeoutMs?: number, recheck?: boolean }} [opts]
+ *   recheck: 서버에 최신 태그 재확인을 요청(?recheck=1). 서버가 최소 간격 5분을 지킨다.
  * @returns {Promise<object|null>}
  */
 export async function fetchServerVersion(origin, opts = {}) {
@@ -33,7 +42,7 @@ export async function fetchServerVersion(origin, opts = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? FETCH_TIMEOUT_MS);
   try {
-    const res = await fetchImpl(`${origin}/api/version`, { signal: controller.signal });
+    const res = await fetchImpl(`${origin}/api/version${opts.recheck ? '?recheck=1' : ''}`, { signal: controller.signal });
     if (!res.ok) return null;
     const body = await res.json();
     return body?.success === true && body.data && typeof body.data === 'object' ? body.data : null;
@@ -42,6 +51,23 @@ export async function fetchServerVersion(origin, opts = {}) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * 서버가 알고 있는 최신 릴리스. recheck 면 서버에 재확인을 요청하고, 응답이 checking(조회 중)이면
+ * RECHECK_FOLLOWUP_MS 뒤 한 번만 더 받아 그 값을 쓴다(다시 받기가 실패하면 첫 응답). 반복하지 않는다.
+ * @param {string|null} origin
+ * @param {{ recheck?: boolean, fetchImpl?: typeof fetch, timeoutMs?: number, sleep?: (ms: number) => Promise<void> }} [opts]
+ * @returns {Promise<{ tag_name: string, html_url: string, stale: boolean } | null>}
+ */
+export async function fetchLatestRelease(origin, opts = {}) {
+  const { recheck = false, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), ...fetchOpts } = opts;
+  let data = await fetchServerVersion(origin, { ...fetchOpts, recheck });
+  if (recheck && data?.checking === true) {
+    await sleep(RECHECK_FOLLOWUP_MS);
+    data = (await fetchServerVersion(origin, fetchOpts)) ?? data;
+  }
+  return releaseFromVersion(data);
 }
 
 /**
