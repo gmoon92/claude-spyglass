@@ -111,3 +111,25 @@ describe('Chart — 설명 툴팁 앵커 범위(A4)', () => {
     expect(host.querySelector('[data-ctx-tooltip]')).toBeNull();
   });
 });
+
+describe('Chart — 도넛 대기 상태(donutPending)', () => {
+  const pending = { label: '▦ 압축 후 측정 대기', title: '다음 요청이 오면 압축 후 사용률을 표시합니다' };
+
+  it('도넛이 비어 있고 donutPending 이 있으면 no-data 대신 대기 문구와 설명 툴팁을 보인다', () => {
+    const html = render({ dataByKind: EMPTY_DATA, donutMode: 'cache', timelineBuckets: [], tokens: TOKENS, donutPending: pending });
+    expect(html).toContain('▦ 압축 후 측정 대기');
+    expect(html).toContain('data-tip="다음 요청이 오면 압축 후 사용률을 표시합니다"');
+    expect(html).not.toContain('ui:chart.no-data');
+  });
+
+  it('대기 중에는 한도 합계(0 토큰)를 보이지 않는다', () => {
+    const html = render({ dataByKind: EMPTY_DATA, donutMode: 'cache', timelineBuckets: [], tokens: TOKENS, donutPending: pending });
+    expect(html).not.toContain('id="typeTotal"');
+  });
+
+  it('donutPending 이 없으면 기존 no-data 그대로', () => {
+    const html = render({ dataByKind: EMPTY_DATA, donutMode: 'cache', timelineBuckets: [], tokens: TOKENS });
+    expect(html).not.toContain('압축 후 측정 대기');
+    expect(html).toContain('id="typeTotal"');
+  });
+});

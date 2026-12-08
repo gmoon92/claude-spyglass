@@ -42,7 +42,12 @@ import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { SessionDetailContainer } from '../features/session-detail';
 import type { TurnRow } from '../features/session-detail/turns-fetcher';
 import { ContextChart } from '../features/dashboard/ContextChart';
-import { toContextTurns, buildContextDonut, type SessionTurnLike } from '../features/dashboard/detail-chart-data';
+import {
+  toContextTurns,
+  buildContextDonut,
+  isAwaitingPostCompact,
+  type SessionTurnLike,
+} from '../features/dashboard/detail-chart-data';
 import { DateRangeDropdown } from '../components/DateRangeDropdown';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { useSSEStore } from '../stores/sse-store';
@@ -165,6 +170,18 @@ export function BrowseLayout(): ReactElement {
           })
         : [],
     [detailActive, detailContextSaturation],
+  );
+  // 압축 직후(다음 요청 전)에는 압축 전 값을 그리지 않고 '압축 후 측정 대기' 를 보인다(배지와 같은 문구 키).
+  //   다음 요청이 오면 SessionDetailContainer 의 useSessionLoad 가 compactSignals·new_proxy_request 로 다시 받아 풀린다.
+  const donutPending = useMemo(
+    () =>
+      detailActive && isAwaitingPostCompact(detailContextSaturation)
+        ? {
+            label: tx('ui:anomaly.context-saturation.awaiting.label'),
+            title: tx('ui:anomaly.context-saturation.awaiting.tooltip'),
+          }
+        : null,
+    [detailActive, detailContextSaturation, tx],
   );
 
   // 차트 모드 → 도넛 모드 SSoT 동기(레거시 setChartMode: detail→cache / default→model).
@@ -507,6 +524,7 @@ export function BrowseLayout(): ReactElement {
               donutMode={donutMode}
               feedTimestamps={feedTimestamps}
               tokens={FALLBACK_TOKENS}
+              donutPending={donutPending}
               timelineMeta={<TimelineMeta summary={summary} />}
               contextSlot={
                 <ContextChart

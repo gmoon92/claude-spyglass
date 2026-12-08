@@ -5,7 +5,12 @@
  *  - _cacheCreation 메타 = used(가운데 % 분자), tokens<=0 슬라이스 제거(ux-clarity A5).
  */
 import { describe, it, expect } from 'vitest';
-import { toContextTurns, buildContextDonut, type SessionTurnLike } from '../detail-chart-data';
+import {
+  toContextTurns,
+  buildContextDonut,
+  isAwaitingPostCompact,
+  type SessionTurnLike,
+} from '../detail-chart-data';
 
 describe('toContextTurns', () => {
   it('prompt 필드를 ContextTurn 으로 통과 + turn_index 보존', () => {
@@ -57,5 +62,29 @@ describe('buildContextDonut — 현재 컨텍스트 사용률(서버 context_sat
   it('한도를 넘으면 free 슬라이스는 없다', () => {
     const donut = buildContextDonut({ latest_context_tokens: 210_000, latest_pct: 1.05 }, L);
     expect(donut.map((d) => d.id)).toEqual(['context-used']);
+  });
+});
+
+describe('컨텍스트 도넛 — 압축 후 측정 대기(awaiting_post_compact)', () => {
+  const L = { used: 'In use', free: 'Free' };
+  // 압축 직후: latest_* 는 아직 압축 전 마지막 요청(965k/97%) — 다음 요청이 와야 압축 후 값이 생긴다.
+  const awaiting = {
+    pct: 0.97, latest_context_tokens: 965_923, latest_pct: 0.966, awaiting_post_compact: true,
+  };
+
+  it('측정 대기면 압축 전 값을 그리지 않는다(빈 도넛)', () => {
+    expect(buildContextDonut(awaiting, L)).toEqual([]);
+  });
+
+  it('isAwaitingPostCompact — 플래그가 true 일 때만 대기', () => {
+    expect(isAwaitingPostCompact(awaiting)).toBe(true);
+    expect(isAwaitingPostCompact({ ...awaiting, awaiting_post_compact: false })).toBe(false);
+    expect(isAwaitingPostCompact(null)).toBe(false);
+    expect(isAwaitingPostCompact({ latest_pct: 0.3 })).toBe(false);
+  });
+
+  it('압축 뒤 첫 요청이 오면(플래그 false) 압축 후 값을 그린다', () => {
+    const after = { latest_context_tokens: 67_217, latest_pct: 0.067217, awaiting_post_compact: false };
+    expect(buildContextDonut(after, L)[0]).toMatchObject({ id: 'context-used', tokens: 67_217 });
   });
 });

@@ -9,6 +9,10 @@
  *       - 한도 = latest_context_tokens / latest_pct(그 요청 모델의 한도). free = 한도 - used.
  *       - _cacheCreation 메타 = used → Chart.tsx 의 cache 모드 가운데 % (분자/슬라이스 합)가 그대로 사용률이 된다.
  *
+ *       - awaiting_post_compact(압축 시작 뒤 아직 새 요청이 없음)면 latest_* 는 압축 전 값이다 → 빈 배열.
+ *         호출처는 isAwaitingPostCompact 로 '압축 후 측정 대기' 문구를 대신 보인다. 다음 요청이 오면
+ *         useSessionLoad(compactSignals·new_proxy_request 다시 받기)가 압축 후 값으로 바꾼다.
+ *
  *     ※ 예전 도넛은 '(cache_read + cache_creation) ÷ 입력' 이었다. Claude Code 에서는 늘 99% 근처라 정보가 없고,
  *       가운데 % 가 컨텍스트 사용률로 오해됐다. turns API 가 tool_calls·responses 의 캐시 필드를 빼먹어
  *       첫 턴만 있는 세션은 0% 로도 보였다(ux-clarity A5 — 사용자 결정으로 컨텍스트 % 로 교체).
@@ -50,15 +54,22 @@ export function toContextTurns(turns: ReadonlyArray<SessionTurnLike> | null | un
 interface ContextSaturationLike {
   latest_context_tokens?: number | null;
   latest_pct?: number | null;
+  awaiting_post_compact?: boolean | null;
+}
+
+/** 압축이 시작됐고 그 뒤 요청이 아직 없어 현재 컨텍스트를 모르는 상태인가(서버 awaiting_post_compact). */
+export function isAwaitingPostCompact(ctxSat: unknown): boolean {
+  return (ctxSat as ContextSaturationLike | null)?.awaiting_post_compact === true;
 }
 
 /**
  * 서버 context_saturation → 현재 컨텍스트 도넛(2-슬라이스). 값이 없으면 빈 배열(no-data).
  *  - used = latest_context_tokens, 한도 = used / latest_pct, free = max(0, 한도 - used).
- *  - tokens<=0 슬라이스 제거.
+ *  - tokens<=0 슬라이스 제거. 압축 후 측정 대기면 빈 배열.
  */
 export function buildContextDonut(ctxSat: unknown, labels: ContextDonutLabels): DonutDatum[] {
   const c = (ctxSat ?? null) as ContextSaturationLike | null;
+  if (isAwaitingPostCompact(c)) return []; // latest_* 는 압축 전 값 — 그리지 않는다.
   const used = Number(c?.latest_context_tokens ?? 0);
   const pct = Number(c?.latest_pct ?? 0);
   if (!(used > 0) || !(pct > 0)) return [];

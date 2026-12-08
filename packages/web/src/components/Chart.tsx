@@ -72,6 +72,9 @@ export interface ChartProps {
    *  형제로 두 캔버스를 두고 .chart-mode-detail 클래스로 display 를 모드별 토글한다. 호출처(BrowseLayout)가
    *  ContextChart 를 주입하고 모드 클래스는 #chartSection 에 부여 — Chart 는 .chart-wrap 레이아웃 소유만. */
   contextSlot?: import('react').ReactNode;
+  /** 도넛을 그릴 값이 아직 없을 때의 상태 문구(no-data 대신). 예: 압축 후 측정 대기.
+   *  활성 도넛이 비어 있을 때만 쓰며, 이때 하단 합계(0)는 숨긴다. title 은 호버 설명(data-tip). */
+  donutPending?: { label: string; title?: string } | null;
 }
 
 // 원본 chart.js COLORS — CSS 변수 미주입 영역(축선/배경/텍스트)의 폴백 상수.
@@ -339,6 +342,7 @@ function ChartImpl({
   donutStyle,
   timelineMeta,
   contextSlot,
+  donutPending = null,
 }: ChartProps) {
   const { t } = useTranslation();
   const timelineRef = useRef<HTMLCanvasElement>(null);
@@ -358,6 +362,7 @@ function ChartImpl({
     typeColors: tokens.typeColors,
     items: activeDonut,
   }, (id) => t(`ui:chart.label.${id}`));
+  const pending = !legend.hasData && donutPending ? donutPending : null;
 
   // 도넛 reveal(슬라이스 sweep + 가운데 카운트업, ease-out 600ms)은 "모드 전환/마운트" 에서만.
   //   prefers-reduced-motion 이면 즉시 완성(useChartReveal 내부 처리).
@@ -493,20 +498,24 @@ function ChartImpl({
               <div
                 className="state-empty"
                 style={{ padding: 0, fontSize: 'var(--font-meta)' }}
+                data-tip={pending?.title}
               >
-                {t('ui:chart.no-data')}
+                {pending ? pending.label : t('ui:chart.no-data')}
               </div>
             )}
           </div>
         </div>
-        <div className="donut-meta">
-          <div className="donut-total" id="typeTotal">
-            {/* cache 모드 도넛은 컨텍스트 사용/남은 한도(토큰) — 합계는 모델 한도라 '건'이 아니라 토큰 한도 문구(ux-clarity A5 후속). */}
-            {t(donutMode === 'cache' ? 'ui:chart.context-limit-unit' : 'ui:chart.count-unit', {
-              count: legend.total.toLocaleString(),
-            })}
+        {/* 대기 중에는 합계가 0 이라 '한도 0 토큰' 같은 틀린 값이 되므로 숨긴다. */}
+        {pending ? null : (
+          <div className="donut-meta">
+            <div className="donut-total" id="typeTotal">
+              {/* cache 모드 도넛은 컨텍스트 사용/남은 한도(토큰) — 합계는 모델 한도라 '건'이 아니라 토큰 한도 문구(ux-clarity A5 후속). */}
+              {t(donutMode === 'cache' ? 'ui:chart.context-limit-unit' : 'ui:chart.count-unit', {
+                count: legend.total.toLocaleString(),
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </>
   );
