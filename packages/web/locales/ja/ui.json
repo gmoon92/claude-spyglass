@@ -1,7 +1,7 @@
 {
   "html": {
     "error-banner": {
-      "msg": "サーバーに接続できません。",
+      "msg": "spyglass サーバーに接続できません。停止中か再起動中の可能性があります。",
       "retry": "再試行"
     },
     "app-rail": {
@@ -168,7 +168,7 @@
     "load-failed": "読み込み失敗: {{message}}",
     "request-not-found": "リクエストが見つかりません ({{id}})",
     "no-system-field": "このリクエストには system フィールドがありません。",
-    "system-load-failed": "本文の読み込み失敗または未存在 — system_hash のみ判明。",
+    "system-load-failed": "システムプロンプト本文を読み込めないか、保存されていません。識別用の値だけが分かっています。",
     "no-messages": "メッセージなし",
     "search-placeholder": "メッセージ検索 (2文字以上)",
     "search-aria-label": "メッセージ検索",
@@ -197,7 +197,7 @@
     "segment-count-title": "元の system 配列で本文として使用されたテキストセグメント数。(通常 idx[0] は課金用ヘッダー、idx[1] 以降が本文)",
     "byte-size-title": "システムプロンプト本文のバイトサイズ。",
     "system-summary-title": "LLM が受け取ったシステムプロンプト本文。元の system 配列 idx[0] の課金用ヘッダーは hash 正規化段階で除去されています。",
-    "payload-decode-failed": "payload デコード失敗",
+    "payload-decode-failed": "元のリクエストを読み取れませんでした。記録が途中で切れているか、形式が壊れている可能性があります。",
     "system-none": "system なし",
     "chat": {
       "view-toggle-aria": "会話/原本ビューの切り替え",
@@ -369,7 +369,7 @@
     "duration-unavailable": "古い記録のため、実行時間がありません。"
   },
   "syslib": {
-    "no-prompts": "システムプロンプトがありません（dedup カタログが空）",
+    "no-prompts": "記録されたシステムプロンプトはまだありません。Claude Code のリクエストがプロキシを経由するとここに表示されます。",
     "view-prompt-aria": "システムプロンプト本文を表示",
     "load-failed": "読み込み失敗: {{message}}",
     "not-found": "本文が見つかりません。",

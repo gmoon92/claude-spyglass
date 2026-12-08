@@ -1,7 +1,7 @@
 {
   "html": {
     "error-banner": {
-      "msg": "无法连接到服务器。",
+      "msg": "无法连接 spyglass 服务器。服务器可能已停止或正在重启。",
       "retry": "重试"
     },
     "app-rail": {
@@ -168,7 +168,7 @@
     "load-failed": "加载失败：{{message}}",
     "request-not-found": "未找到请求 ({{id}})",
     "no-system-field": "该请求没有 system 字段。",
-    "system-load-failed": "正文加载失败或不存在 — 仅知晓 system_hash。",
+    "system-load-failed": "系统提示正文无法加载或未保存。仅知道其识别值。",
     "no-messages": "无消息",
     "search-placeholder": "搜索消息（至少2个字符）",
     "search-aria-label": "搜索消息",
@@ -197,7 +197,7 @@
     "segment-count-title": "原始 system 数组中用作正文的文本段数量。(通常 idx[0] 为计费用头部，idx[1] 起为正文)",
     "byte-size-title": "系统提示词正文的字节大小。",
     "system-summary-title": "LLM 接收到的系统提示词正文。原始 system 数组 idx[0] 的计费用头部已在 hash 规范化阶段移除。",
-    "payload-decode-failed": "载荷解码失败",
+    "payload-decode-failed": "无法读取原始请求。记录可能被截断或格式已损坏。",
     "system-none": "无 system",
     "chat": {
       "view-toggle-aria": "切换对话/原始视图",
@@ -369,7 +369,7 @@
     "duration-unavailable": "旧记录没有执行时间。"
   },
   "syslib": {
-    "no-prompts": "暂无系统提示词（dedup 目录为空）",
+    "no-prompts": "尚未记录系统提示。Claude Code 请求经过代理后会显示在这里。",
     "view-prompt-aria": "查看系统提示词正文",
     "load-failed": "加载失败：{{message}}",
     "not-found": "未找到正文。",

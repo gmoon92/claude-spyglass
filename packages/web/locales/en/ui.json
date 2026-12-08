@@ -1,7 +1,7 @@
 {
   "html": {
     "error-banner": {
-      "msg": "Cannot connect to server.",
+      "msg": "Can't reach the spyglass server. It may be stopped or restarting.",
       "retry": "Retry"
     },
     "app-rail": {
@@ -168,7 +168,7 @@
     "load-failed": "Failed to load: {{message}}",
     "request-not-found": "Request not found ({{id}})",
     "no-system-field": "This request has no system field.",
-    "system-load-failed": "Failed to load body, or it is missing — only system_hash is known.",
+    "system-load-failed": "The system prompt text couldn't be loaded or wasn't saved. Only its identifier is known.",
     "no-messages": "No messages",
     "search-placeholder": "Search messages (2+ chars)",
     "search-aria-label": "Search messages",
@@ -197,7 +197,7 @@
     "segment-count-title": "Number of text segments used as body in the original system array. (idx[0] is usually the billing header; idx[1]+ is the body)",
     "byte-size-title": "Byte size of the system prompt body.",
     "system-summary-title": "System prompt body received by LLM. The billing header at idx[0] of the original system array is removed during hash normalization.",
-    "payload-decode-failed": "payload decode failed",
+    "payload-decode-failed": "Couldn't read the original request. The record may be truncated or malformed.",
     "system-none": "no system",
     "chat": {
       "view-toggle-aria": "Switch between chat and raw view",
@@ -370,7 +370,7 @@
     "duration-unavailable": "Older records have no run time."
   },
   "syslib": {
-    "no-prompts": "No system prompts (dedup catalog is empty)",
+    "no-prompts": "No system prompts recorded yet. They appear here once Claude Code requests go through the proxy.",
     "view-prompt-aria": "View system prompt body",
     "load-failed": "Failed to load: {{message}}",
     "not-found": "Body not found.",
