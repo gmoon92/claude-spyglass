@@ -762,13 +762,9 @@
       "rdb": {
         "title": "대화·이벤트 기록",
         "subtitle": "프롬프트·도구 호출·세션 등 모든 활동 기록을 저장합니다.",
-        "health-ok": "정상 동작 중",
         "size-label": "크기",
         "path-label": "경로",
         "migration-label": "스키마 버전",
-        "engine-label": "엔진",
-        "engine-value": "SQLite (Bun 내장)",
-        "cli-label": "sqlite3 CLI (선택)",
         "cas-label": "CAS 청크 절감"
       },
       "graph": {

@@ -18,7 +18,7 @@ export { SettingsHeader, type SettingsHeaderProps } from './SettingsHeader';
 
 export { DiagPanel, type DiagPanelProps } from './DiagPanel';
 export { ServerPanel, type ServerPanelProps } from './ServerPanel';
-export { StoragePanel, type StoragePanelProps } from './StoragePanel';
+export { StoragePanel } from './StoragePanel';
 export { IntegrationPanel, type IntegrationPanelProps } from './IntegrationPanel';
 
 export { DiagPanelView, type DiagPanelViewProps } from './DiagPanelView';

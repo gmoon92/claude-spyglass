@@ -762,13 +762,9 @@
       "rdb": {
         "title": "对话·事件记录",
         "subtitle": "存储提示词、工具调用、会话等所有活动记录。",
-        "health-ok": "正常运行中",
         "size-label": "大小",
         "path-label": "路径",
         "migration-label": "架构版本",
-        "engine-label": "引擎",
-        "engine-value": "SQLite (Bun 内置)",
-        "cli-label": "sqlite3 CLI (可选)",
         "cas-label": "CAS 分块去重"
       },
       "graph": {
