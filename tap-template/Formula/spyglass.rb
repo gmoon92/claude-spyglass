@@ -1,5 +1,6 @@
 # typed: false
 # frozen_string_literal: true
+
 #
 # spyglass.rb — Homebrew Formula for Claude Spyglass.
 #
@@ -33,19 +34,19 @@
 class Spyglass < Formula
   desc "Local observability for Claude Code (token, cost, anomaly)"
   homepage "https://github.com/gmoon92/claude-spyglass"
+  version "4.12.1"
   license "MIT" # ※ 본 repo 의 실제 LICENSE 와 일치하도록 갱신
-  version "3.1.0"
 
   # ⚠️ on_macos 안에 on_arm/on_intel 중첩 — top-level on_arm 만 쓰면 Linux ARM 머신이
   #     macOS arm64 binary 를 받는 버그가 있다 (steipete/homebrew-tap#19).
   on_macos do
     on_arm do
       url "https://github.com/gmoon92/claude-spyglass/releases/download/v#{version}/spyglass-#{version}-darwin-arm64.tar.gz"
-      sha256 "3f11aed54ff9c6238a97ea524340892079eed4c73c6ef3284e1754e3131c7e23"
+      sha256 "e0e80479047cf01f615d9d0e76337fc445ef74cff429195965b42f9e89d3d42c"
     end
     on_intel do
       url "https://github.com/gmoon92/claude-spyglass/releases/download/v#{version}/spyglass-#{version}-darwin-x64.tar.gz"
-      sha256 "3e6361411ae5e0dffa17b26820838373bda49a88329ebe5b6c356052216c6631"
+      sha256 "f8a471ab2a03524df516a1096fa7450e3927fc13870e4782de2e427da261581c"
     end
   end
 
