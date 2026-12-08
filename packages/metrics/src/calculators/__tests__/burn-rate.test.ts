@@ -1,22 +1,19 @@
 /**
- * burn-rate.test.ts — computeBurnRate 특성화 테스트 (T01).
+ * burn-rate.test.ts — computeBurnRate 테스트 (좌하단 24시간 토큰 카드).
  *
  * @description
- *   현재 프로덕션 동작을 그대로 고정하는 characterization test.
- *   리팩토링/패키지 추출(T02) 전 안전망 확보가 목적이므로, 버그처럼 보여도
- *   동작을 바꾸지 않고 현재 출력을 기대값으로 못박는다.
+ *   ux-clarity A6 결정: 토큰 = 프록시 실측(proxy_requests, API 호출 1건 = 1행) 기준, 캐시 포함 전체.
+ *   프록시를 거치지 않은 세션은 훅 행으로 추정하고 estimated 로 알린다(storage token-usage.ts).
  *
- *   데이터 소스: storage `getBurnRateBuckets` → requests 테이블에서
- *   type='prompt' AND tokens_confidence='high' 행을 1h 버킷으로 SUM(tokens_total)/COUNT.
- *   계산기는 (1) fillHourSlots 빈 슬롯 0채움 (2) 24h 전 동시각 비교 (3) delta_pct 산출.
+ *   재현한 버그(예전 getBurnRateBuckets): prompt 행 tokens_total 만 셌다.
+ *    - prompt 행 usage 는 그 프롬프트가 아니라 직전 턴 마지막 호출 값이고, 캐시·도구 호출 토큰이 빠졌다.
  *
+ *   계산기 몫: (1) fillHourSlots 빈 슬롯 0채움 (2) 24h 전 동시각 비교 (3) delta_pct 산출.
  *   결정성을 위해 Date.now()에 의존하지 않도록 window.from/window.to를 명시한다.
- *
- * @see packages/server/src/metrics/calculators/burn-rate.ts
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { SpyglassDatabase, closeDatabase, createSession, createRequest } from '@spyglass/storage';
+import { SpyglassDatabase, closeDatabase, createSession, createRequest, createProxyRequest } from '@spyglass/storage';
 import { computeBurnRate } from '../burn-rate';
 import type { TimeWindow } from '../../_shared';
 
@@ -25,12 +22,14 @@ const HOUR = 3_600_000;
 // 2026-05-16 04:00:00 UTC — 정확히 hour 경계 (T0 % HOUR === 0)
 const T0 = 1778904000000;
 const SESSION = 'burn-sess';
+const HOOK_ONLY = 'burn-hook-only';
 
 let db: SpyglassDatabase;
 
 beforeEach(() => {
   db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
   createSession(db.instance, { id: SESSION, project_name: 'burn', started_at: T0 - 48 * HOUR });
+  createSession(db.instance, { id: HOOK_ONLY, project_name: 'burn', started_at: T0 - 48 * HOUR });
 });
 
 afterEach(() => {
@@ -40,21 +39,28 @@ afterEach(() => {
   }
 });
 
-/** type='prompt', tokens_confidence='high' 기본값으로 prompt 행 삽입 */
-function insertPrompt(id: string, timestamp: number, tokens_total: number): void {
+/** 프록시 실측 API 호출 1건. tokens 는 입력·출력·캐시쓰기·캐시읽기로 나눠 넣어 캐시 포함 합산을 확인한다. */
+function insertPrompt(id: string, timestamp: number, tokens: number): void {
+  const q = Math.floor(tokens / 4);
+  createProxyRequest(db.instance, {
+    id, timestamp, method: 'POST', path: '/v1/messages', status_code: 200, model: 'fx',
+    tokens_input: q, tokens_output: q, cache_creation_tokens: q, cache_read_tokens: tokens - 3 * q,
+    session_id: SESSION, api_request_id: `msg_${id}`,
+  });
+}
+
+/** 프록시 기록이 없는 세션의 훅 행. */
+function insertHook(id: string, timestamp: number, type: 'prompt' | 'tool_call' | 'response', msg: string | null, tokens: number): void {
   createRequest(db.instance, {
-    id,
-    session_id: SESSION,
-    timestamp,
-    type: 'prompt',
-    model: 'fx',
-    tokens_total,
-    // tokens_confidence는 createRequest 기본값 'high' → 필터 통과
+    id, session_id: HOOK_ONLY, timestamp, type, model: 'fx',
+    event_type: type === 'prompt' ? 'prompt' : type === 'tool_call' ? 'tool' : 'assistant_response',
+    tool_name: type === 'tool_call' ? 'Bash' : undefined, api_request_id: msg,
+    tokens_input: 0, tokens_output: tokens, tokens_total: tokens,
   });
 }
 
 // =============================================================================
-// 엣지 / 실패 케이스 먼저 (red 확인 후 현재 출력으로 고정)
+// 엣지 / 실패 케이스 먼저
 // =============================================================================
 
 describe('computeBurnRate — 엣지/경계', () => {
@@ -63,7 +69,6 @@ describe('computeBurnRate — 엣지/경계', () => {
     const r = computeBurnRate(db.instance, window);
 
     // fillHourSlots: startSlot=floor(T0/HOUR)*HOUR=T0, endSlot=floor((T0+2H)/HOUR)*HOUR=T0+2H
-    // → ts=T0, T0+H, T0+2H 3개 슬롯
     expect(r.buckets).toHaveLength(3);
     expect(r.buckets.map(b => b.hour_ts)).toEqual([T0, T0 + HOUR, T0 + 2 * HOUR]);
     for (const b of r.buckets) {
@@ -72,8 +77,8 @@ describe('computeBurnRate — 엣지/경계', () => {
     }
     expect(r.current_total).toBe(0);
     expect(r.yesterday_same_window).toBe(0);
-    // 현재 동작 고정: current_total=0 이고 yesterday=0 → delta_pct는 null로 시작해 변경 없음
     expect(r.delta_pct).toBeNull();
+    expect(r.estimated).toBe(false);
   });
 
   it('오늘 데이터 있고 어제 0건 — delta_pct=null (어제 0 → 비교 의미 없음)', () => {
@@ -83,37 +88,27 @@ describe('computeBurnRate — 엣지/경계', () => {
 
     expect(r.current_total).toBe(500);
     expect(r.yesterday_same_window).toBe(0);
-    // 현재 동작 고정: yesterday=0 && current>0 → delta_pct=null (소스 burn-rate.ts:55-57)
     expect(r.delta_pct).toBeNull();
   });
 
-  it('tokens_confidence가 high가 아닌 prompt는 집계 제외', () => {
+  it('prompt 행은 직전 턴 값이라 세지 않는다', () => {
     const window: TimeWindow = { from: T0, to: T0 + HOUR, label: 'custom' };
-    insertPrompt('p-high', T0 + 1000, 300);
-    // low confidence — 필터(tokens_confidence='high')에서 제외되어야 함
-    createRequest(db.instance, {
-      id: 'p-low', session_id: SESSION, timestamp: T0 + 2000, type: 'prompt',
-      model: 'fx', tokens_total: 9999, tokens_confidence: 'low',
-    });
+    insertHook('h-prompt', T0 + 1000, 'prompt', null, 9999);
     const r = computeBurnRate(db.instance, window);
-    expect(r.current_total).toBe(300); // low 9999는 제외
-    expect(r.buckets[0].requests).toBe(1);
+    expect(r.current_total).toBe(0);
   });
 
-  it("type이 prompt가 아닌 행(response/tool_call)은 제외", () => {
+  it('프록시 없는 세션은 훅 응답을 추정으로 세고, 병렬 도구 행의 같은 응답은 한 번만 센다', () => {
     const window: TimeWindow = { from: T0, to: T0 + HOUR, label: 'custom' };
-    insertPrompt('p1', T0 + 1000, 200);
-    createRequest(db.instance, {
-      id: 'r1', session_id: SESSION, timestamp: T0 + 2000, type: 'response',
-      model: 'fx', tokens_total: 5000,
-    });
-    createRequest(db.instance, {
-      id: 't1', session_id: SESSION, timestamp: T0 + 3000, type: 'tool_call',
-      model: 'fx', tokens_total: 7000,
-    });
+    insertPrompt('p1', T0 + 500, 200);
+    insertHook('h-t1', T0 + 1000, 'tool_call', 'msg_par', 300);
+    insertHook('h-t2', T0 + 1001, 'tool_call', 'msg_par', 300);
+    insertHook('h-r', T0 + 2000, 'response', 'msg_end', 100);
     const r = computeBurnRate(db.instance, window);
-    expect(r.current_total).toBe(200); // prompt만
-    expect(r.buckets[0].requests).toBe(1);
+    expect(r.current_total).toBe(200 + 300 + 100);
+    expect(r.buckets[0].requests).toBe(3);
+    expect(r.estimated).toBe(true);
+    expect(r.estimated_tokens).toBe(400);
   });
 });
 

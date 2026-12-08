@@ -21,6 +21,7 @@ import {
   getRequestStatsByType,
   getSessionStats,
   getStripStats,
+  getTokenUsageTotals,
   getToolStats,
   LIVE_STALE_THRESHOLD_MS,
 } from '@spyglass/storage';
@@ -105,12 +106,23 @@ export const dashboardRouter: RouteHandler = (_req, db: Database, url, path, met
     const _avgRaw = getAvgPromptDurationMs(db, fromTs, toTs);
     const avgDurationMs = _avgRaw > 0 ? Math.round(_avgRaw) : null;
     const stripStats = getStripStats(db, fromTs, toTs);
+    // 요청·토큰(ux-clarity A6): 요청 = 모델 API 호출 수, 토큰 = 캐시 포함 전체. 프록시 실측 우선,
+    // 프록시를 거치지 않은 세션은 훅 추정(tokensEstimated). requests(getRequestStats)는 기존 위젯용으로 둔다.
+    const tokenUsage = getTokenUsageTotals(db, fromTs, toTs);
 
     const data = {
       summary: {
         totalSessions: sessionStats.total_sessions,
-        totalRequests: requestStats.total_requests,
-        totalTokens: requestStats.total_tokens,
+        totalRequests: tokenUsage.requests,
+        totalTokens: tokenUsage.tokens_total,
+        tokensEstimated: tokenUsage.estimated,
+        estimatedTokens: tokenUsage.estimated_tokens,
+        tokenBreakdown: {
+          input: tokenUsage.tokens_input,
+          output: tokenUsage.tokens_output,
+          cacheCreation: tokenUsage.cache_creation_tokens,
+          cacheRead: tokenUsage.cache_read_tokens,
+        },
         activeSessions: activeSessions.length,
         avgDurationMs,
         p95DurationMs: stripStats.p95_duration_ms,
