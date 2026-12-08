@@ -53,6 +53,9 @@ export interface TurnToolCall {
   parent_tool_use_id: string | null;
   /** data-honesty-ui: 'high'|'low'|'error' (UI에서 신뢰도 표지에 사용) */
   tokens_confidence: string | null;
+  /** 이 호출을 만든 API 응답의 캐시 읽기·쓰기 토큰. optional — orphan 병합 등 일부 생성처는 생략(ux-clarity A5). */
+  cache_read_tokens?: number;
+  cache_creation_tokens?: number;
 }
 
 /**
@@ -72,6 +75,9 @@ export interface TurnResponse {
   model: string | null;
   /** data-honesty-ui: 응답 메타 신뢰도 ('high'|'low'|'error') */
   tokens_confidence: string | null;
+  /** 캐시 읽기·쓰기 토큰(ux-clarity A5 — 예전엔 prompt 에만 실려 세션 캐시 집계가 0% 로 보였다). */
+  cache_read_tokens?: number;
+  cache_creation_tokens?: number;
 }
 
 /** 턴 항목 */
@@ -451,6 +457,8 @@ export function getTurnsBySession(
         model: t.model,
         parent_tool_use_id: t.parent_tool_use_id,
         tokens_confidence: t.tokens_confidence,
+        cache_read_tokens: t.cache_read_tokens ?? 0,
+        cache_creation_tokens: t.cache_creation_tokens ?? 0,
       })),
       responses: respRows.map(r => ({
         id: r.id,
@@ -462,6 +470,8 @@ export function getTurnsBySession(
         tokens_total: r.tokens_total,
         model: r.model,
         tokens_confidence: r.tokens_confidence,
+        cache_read_tokens: r.cache_read_tokens ?? 0,
+        cache_creation_tokens: r.cache_creation_tokens ?? 0,
       })),
       system_hash: sysRow?.system_hash ?? null,
       system_byte_size: sysRow?.system_byte_size ?? null,
