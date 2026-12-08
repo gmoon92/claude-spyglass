@@ -53,35 +53,6 @@
         "fail-not-installed": "Bunがインストールされていません",
         "hint-upgrade": "bun upgradeを実行してください",
         "hint-install": "https://bun.sh/install からインストールしてください"
-      },
-      "settings-json": {
-        "ok": "settings.json 正常",
-        "fail-missing": "settings.jsonがありません",
-        "fail-parse": "settings.json JSONパース失敗",
-        "hint-install": "次を実行してください: curl -fsSL https://raw.githubusercontent.com/gmoon92/claude-spyglass/main/scripts/install.sh | bash",
-        "hint-fix-json": "正しいJSON形式に修正してください"
-      },
-      "hooks-registered": {
-        "ok": "フック登録済み (SPYGLASS_DIR: {dir})",
-        "warn-no-dir": "フック設定あり、ただしSPYGLASS_DIR未設定",
-        "fail-not-registered": "フックが登録されていません",
-        "fail-unavailable": "フック設定の確認不可 (settings.jsonなし)",
-        "hint-set-dir": "env.SPYGLASS_DIRを設定してください (例: ~/.spyglass-src または /path/to/claude-spyglass)",
-        "hint-add-hooks": "settings.jsonにspyglass-collect.shフックを追加してください",
-        "hint-need-settings": "settings.jsonが必要です"
-      },
-      "hook-executable": {
-        "ok": "フックスクリプト実行権限 OK",
-        "warn-no-dir": "SPYGLASS_DIR未設定のためフックスクリプト確認不可",
-        "fail-missing": "フックスクリプトがありません: {path}",
-        "fail-no-permission": "フックスクリプトに実行権限がありません: {path}",
-        "fail-unavailable": "フックスクリプトの場所確認不可",
-        "fail-check-failed": "フックスクリプトの確認失敗",
-        "hint-set-dir": "settings.jsonでenv.SPYGLASS_DIRを設定してください",
-        "hint-check-path": "SPYGLASS_DIRのパスを確認してください",
-        "hint-chmod": "chmod +x {path}",
-        "hint-need-settings": "settings.jsonが必要です",
-        "hint-check-format": "settings.jsonの形式を確認してください"
       }
     },
     "database": {
@@ -103,16 +74,6 @@
         "hint-migrate": "Track 1マイグレーションが未完了の可能性、またはDBを初期化してください",
         "hint-auto-create": "サーバーを実行すると自動的に作成されます",
         "hint-corrupted": "DBファイルが破損している可能性があります"
-      },
-      "recent-activity": {
-        "ok": "直近5分以内に収集活動あり",
-        "warn": "最終収集: {minutes}分前",
-        "warn-no-data": "収集されたデータなし",
-        "warn-unavailable": "直近収集活動の確認不可 (DBなし)",
-        "warn-error": "収集活動の確認中にエラー発生",
-        "hint-run": "Claude Codeを実行し、bun run devを実行してください",
-        "hint-auto-create": "サーバーを実行し、Claude Codeでコマンドを実行してください",
-        "hint-corrupted": "DBが破損している可能性があります"
       }
     },
     "server": {
@@ -120,6 +81,58 @@
         "ok": "ポート {port} 利用可能",
         "warn": "ポート {port} 使用中",
         "hint": "別のプロセスがポートを使用中です。lsof -i :{port}で確認してください"
+      }
+    },
+    "status": {
+      "version": {
+        "up-to-date": "spyglass {version} — 最新バージョン",
+        "checking": "spyglass {version} — 最新バージョン未確認",
+        "update-available": "spyglass {latest} のアップデートがあります (現在 {version})",
+        "update-available-hint": "設定画面 > バージョンからアップデートしてください",
+        "check-failed": "spyglass {version} — 最新バージョンを確認できませんでした",
+        "check-failed-hint": "ネットワークを確認してください。サーバーがまもなく再確認します",
+        "restart-required": "新しいバージョンがインストールされましたが、まだ {version} が実行中です",
+        "restart-required-hint": "spyglass サーバー(またはデスクトップアプリ)を再起動してください",
+        "migration-lag": "DB 構造の更新が完了していません",
+        "migration-lag-hint": "spyglass サーバーを再起動してください。続く場合はサーバーログを確認してください"
+      },
+      "hooks": {
+        "receiving": "イベント収集中 · 最後のイベント {minutes} 分前",
+        "idle": "イベント待機中 — 最近 Claude Code の使用なし",
+        "profile-incomplete": "一部のフックがありません: {events}",
+        "profile-incomplete-hint": "設定画面 > フックで [修正] を押してください",
+        "not-registered": "フックが登録されていません",
+        "not-registered-hint": "設定画面 > フックで [修正] を押してください",
+        "settings-broken": "~/.claude/settings.json を読み取れません (JSON エラー)",
+        "settings-broken-hint": "ファイルの JSON 形式を修正してから再実行してください",
+        "script-missing": "フックが指すスクリプトがありません: {path}",
+        "script-missing-hint": "設定画面 > フックで [修正] を押してください (フォルダを移動した場合はパスが更新されます)",
+        "not-receiving": "Claude Code を使用中ですが、フックイベントが届いていません",
+        "not-receiving-hint": "設定画面 > フックで [修正] を押してから Claude Code を再起動してください"
+      },
+      "proxy": {
+        "receiving": "API 使用量を収集中",
+        "idle": "API 使用量待機中 — 最近のリクエストなし",
+        "not-installed": "プロキシが設定されていません — トークン数は推定値で表示されます",
+        "not-installed-hint": "設定画面 > プロキシからインストールしてください",
+        "bypassed": "直近 24 時間でプロキシを経由しなかったセッション {count} 件",
+        "bypassed-hint": "新しいターミナルで Claude Code を再起動してください (IDE・スクリプト実行はプロキシを経由しない場合があります)",
+        "corrupted": "シェル設定ファイルの spyglass プロキシブロックが壊れています",
+        "corrupted-hint": "設定画面 > プロキシから再インストールしてください"
+      },
+      "disk": {
+        "enough": "ディスク空き容量 {free}MB",
+        "unknown": "ディスク空き容量を測定できませんでした",
+        "low": "ディスク空き容量 {free}MB — 残りが少なくなっています",
+        "low-hint": "ディスク容量を確保してください",
+        "critical": "ディスク空き容量 {free}MB — 付加的な記録を一時停止しました",
+        "critical-hint": "ディスク容量を確保してください。確保されると記録は自動で再開します"
+      },
+      "config": {
+        "valid": "設定ファイル正常 ({path})",
+        "absent": "設定ファイルなし — 既定値で動作",
+        "parse-error": "設定ファイルエラー — 既定値で動作中 ({path}: {error})",
+        "parse-error-hint": "application.yml の形式を修正してからサーバーを再起動してください"
       }
     }
   },

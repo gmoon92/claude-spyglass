@@ -1,21 +1,16 @@
 /**
  * doctor 커맨드 오케스트레이터 — 체크 목록을 차례로 실행하고 결과 요약.
  *
+ * 상태 줄(버전·훅·프록시·디스크·설정 파일)은 화면과 같은 판정 함수 하나로 낸다(B7, checks/status.ts).
+ *   그 밖의 줄(Bun·DB 권한·스키마·포트·무결성)은 개발자용 추가 점검이다.
+ *
  * 변경 이유: 체크 목록 추가/제거·요약 정책 변경 시.
  */
 
 import { log } from './output';
-import {
-  checkBunVersion,
-  checkSettingsJson,
-  checkHooksRegistered,
-  checkHookExecutable,
-} from './checks/environment';
-import {
-  checkDbPermissions,
-  checkDbSchemaVersion,
-  checkRecentActivity,
-} from './checks/database';
+import { checkBunVersion } from './checks/environment';
+import { checkDbPermissions, checkDbSchemaVersion } from './checks/database';
+import { loadStatusReport, statusCheckResults } from './checks/status';
 import { checkServerPort } from './checks/server';
 import {
   checkOrphanRows,
@@ -34,13 +29,9 @@ export async function doctor(fix: boolean = false): Promise<void> {
 
   const checks = [
     checkBunVersion,
-    checkSettingsJson,
-    checkHooksRegistered,
-    checkHookExecutable,
     checkDbPermissions,
     checkDbSchemaVersion,
     checkServerPort,
-    checkRecentActivity,
     // ADR-001 P1: turn 무결성 체크
     checkOrphanRows,
     checkZeroResponseTurns,
@@ -55,8 +46,8 @@ export async function doctor(fix: boolean = false): Promise<void> {
   let failCount = 0;
   let warnCount = 0;
 
-  for (const checkFn of checks) {
-    const result = checkFn();
+  const results = [...statusCheckResults(await loadStatusReport()), ...checks.map((checkFn) => checkFn())];
+  for (const result of results) {
     log(result.status, result.message, result.hint);
 
     if (result.status === 'fail') failCount++;
