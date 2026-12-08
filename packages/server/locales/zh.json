@@ -53,35 +53,6 @@
         "fail-not-installed": "未安装 Bun",
         "hint-upgrade": "请运行 bun upgrade",
         "hint-install": "请从 https://bun.sh/install 安装"
-      },
-      "settings-json": {
-        "ok": "settings.json 正常",
-        "fail-missing": "缺少 settings.json",
-        "fail-parse": "settings.json JSON 解析失败",
-        "hint-install": "请运行: curl -fsSL https://raw.githubusercontent.com/gmoon92/claude-spyglass/main/scripts/install.sh | bash",
-        "hint-fix-json": "请修正为正确的 JSON 格式"
-      },
-      "hooks-registered": {
-        "ok": "钩子已注册 (SPYGLASS_DIR: {dir})",
-        "warn-no-dir": "钩子已配置，但未设置 SPYGLASS_DIR",
-        "fail-not-registered": "钩子未注册",
-        "fail-unavailable": "无法检查钩子 (缺少 settings.json)",
-        "hint-set-dir": "请设置 env.SPYGLASS_DIR (例如: ~/.spyglass-src 或 /path/to/claude-spyglass)",
-        "hint-add-hooks": "请在 settings.json 中添加 spyglass-collect.sh 钩子",
-        "hint-need-settings": "需要 settings.json"
-      },
-      "hook-executable": {
-        "ok": "钩子脚本执行权限 OK",
-        "warn-no-dir": "未设置 SPYGLASS_DIR，无法检查钩子脚本",
-        "fail-missing": "缺少钩子脚本: {path}",
-        "fail-no-permission": "钩子脚本无执行权限: {path}",
-        "fail-unavailable": "无法定位钩子脚本",
-        "fail-check-failed": "钩子脚本检查失败",
-        "hint-set-dir": "请在 settings.json 中设置 env.SPYGLASS_DIR",
-        "hint-check-path": "请检查 SPYGLASS_DIR 路径",
-        "hint-chmod": "chmod +x {path}",
-        "hint-need-settings": "需要 settings.json",
-        "hint-check-format": "请检查 settings.json 格式"
       }
     },
     "database": {
@@ -103,16 +74,6 @@
         "hint-migrate": "Track 1 迁移可能尚未完成，或请重置数据库",
         "hint-auto-create": "启动服务器后将自动创建",
         "hint-corrupted": "数据库文件可能已损坏"
-      },
-      "recent-activity": {
-        "ok": "最近 5 分钟内有采集活动",
-        "warn": "最近采集: {minutes} 分钟前",
-        "warn-no-data": "无已采集数据",
-        "warn-unavailable": "无法检查最近采集活动 (数据库缺失)",
-        "warn-error": "检查采集活动时发生错误",
-        "hint-run": "请运行 Claude Code 并执行 bun run dev",
-        "hint-auto-create": "请启动服务器并在 Claude Code 中执行命令",
-        "hint-corrupted": "数据库可能已损坏"
       }
     },
     "server": {
@@ -120,6 +81,58 @@
         "ok": "端口 {port} 可用",
         "warn": "端口 {port} 正在使用",
         "hint": "其他进程正在使用该端口。请使用 lsof -i :{port} 检查"
+      }
+    },
+    "status": {
+      "version": {
+        "up-to-date": "spyglass {version} — 已是最新版本",
+        "checking": "spyglass {version} — 尚未检查更新",
+        "update-available": "spyglass {latest} 可更新 (当前 {version})",
+        "update-available-hint": "请在 设置 > 版本 中更新",
+        "check-failed": "spyglass {version} — 无法检查最新版本",
+        "check-failed-hint": "请检查网络。服务器稍后会再次检查",
+        "restart-required": "已安装新版本，但仍在运行 {version}",
+        "restart-required-hint": "请重启 spyglass 服务器(或桌面应用)",
+        "migration-lag": "数据库结构更新尚未完成",
+        "migration-lag-hint": "请重启 spyglass 服务器。如仍存在，请查看服务器日志"
+      },
+      "hooks": {
+        "receiving": "正在收集事件 · 最后事件 {minutes} 分钟前",
+        "idle": "等待事件 — 最近未使用 Claude Code",
+        "profile-incomplete": "部分钩子缺失: {events}",
+        "profile-incomplete-hint": "请在 设置 > 钩子 中点击 [修复]",
+        "not-registered": "钩子未注册",
+        "not-registered-hint": "请在 设置 > 钩子 中点击 [修复]",
+        "settings-broken": "无法读取 ~/.claude/settings.json (JSON 错误)",
+        "settings-broken-hint": "请修正文件的 JSON 格式后重新运行",
+        "script-missing": "钩子指向的脚本不存在: {path}",
+        "script-missing-hint": "请在 设置 > 钩子 中点击 [修复] (如果移动了文件夹，路径会被更新)",
+        "not-receiving": "正在使用 Claude Code，但没有收到钩子事件",
+        "not-receiving-hint": "请在 设置 > 钩子 中点击 [修复]，然后重启 Claude Code"
+      },
+      "proxy": {
+        "receiving": "正在收集 API 用量",
+        "idle": "等待 API 用量 — 最近无请求",
+        "not-installed": "未设置代理 — 令牌数显示为估算值",
+        "not-installed-hint": "请在 设置 > 代理 中安装",
+        "bypassed": "最近 24 小时内有 {count} 个会话未经过代理",
+        "bypassed-hint": "请在新终端中重启 Claude Code (IDE 或脚本运行可能不经过代理)",
+        "corrupted": "Shell 配置文件中的 spyglass 代理块已损坏",
+        "corrupted-hint": "请在 设置 > 代理 中重新安装"
+      },
+      "disk": {
+        "enough": "磁盘可用空间 {free}MB",
+        "unknown": "无法测量磁盘可用空间",
+        "low": "磁盘可用空间 {free}MB — 空间不足",
+        "low-hint": "请释放磁盘空间",
+        "critical": "磁盘可用空间 {free}MB — 已暂停附加记录",
+        "critical-hint": "请释放磁盘空间。空间恢复后记录会自动继续"
+      },
+      "config": {
+        "valid": "配置文件正常 ({path})",
+        "absent": "无配置文件 — 使用默认值",
+        "parse-error": "配置文件错误 — 正在使用默认值 ({path}: {error})",
+        "parse-error-hint": "请修正 application.yml 格式后重启服务器"
       }
     }
   },

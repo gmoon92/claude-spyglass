@@ -53,35 +53,6 @@
         "fail-not-installed": "Bun이 설치되지 않았습니다",
         "hint-upgrade": "bun upgrade를 실행하세요",
         "hint-install": "https://bun.sh/install에서 설치하세요"
-      },
-      "settings-json": {
-        "ok": "settings.json 정상",
-        "fail-missing": "settings.json이 없습니다",
-        "fail-parse": "settings.json JSON 파싱 실패",
-        "hint-install": "다음을 실행하세요: curl -fsSL https://raw.githubusercontent.com/gmoon92/claude-spyglass/main/scripts/install.sh | bash",
-        "hint-fix-json": "올바른 JSON 형식으로 수정하세요"
-      },
-      "hooks-registered": {
-        "ok": "훅 등록됨 (SPYGLASS_DIR: {dir})",
-        "warn-no-dir": "훅 설정 있음, 하지만 SPYGLASS_DIR 미설정",
-        "fail-not-registered": "훅이 등록되지 않았습니다",
-        "fail-unavailable": "훅 설정 확인 불가 (settings.json 없음)",
-        "hint-set-dir": "env.SPYGLASS_DIR을 설정하세요 (예: ~/.spyglass-src 또는 /path/to/claude-spyglass)",
-        "hint-add-hooks": "settings.json에 spyglass-collect.sh 훅을 추가하세요",
-        "hint-need-settings": "settings.json이 필요합니다"
-      },
-      "hook-executable": {
-        "ok": "훅 스크립트 실행 권한 OK",
-        "warn-no-dir": "SPYGLASS_DIR이 미설정되어 훅 스크립트 확인 불가",
-        "fail-missing": "훅 스크립트가 없습니다: {path}",
-        "fail-no-permission": "훅 스크립트 실행 권한 없음: {path}",
-        "fail-unavailable": "훅 스크립트 위치 확인 불가",
-        "fail-check-failed": "훅 스크립트 확인 실패",
-        "hint-set-dir": "settings.json에서 env.SPYGLASS_DIR을 설정하세요",
-        "hint-check-path": "SPYGLASS_DIR 경로를 확인하세요",
-        "hint-chmod": "chmod +x {path}",
-        "hint-need-settings": "settings.json이 필요합니다",
-        "hint-check-format": "settings.json 형식을 확인하세요"
       }
     },
     "database": {
@@ -103,16 +74,6 @@
         "hint-migrate": "Track 1 마이그레이션이 아직 완료되지 않았거나, DB를 초기화하세요",
         "hint-auto-create": "서버를 실행하면 자동으로 생성됩니다",
         "hint-corrupted": "DB 파일이 손상되었을 수 있습니다"
-      },
-      "recent-activity": {
-        "ok": "최근 5분 내 수집 활동 있음",
-        "warn": "최근 수집: {minutes}분 전",
-        "warn-no-data": "수집된 데이터 없음",
-        "warn-unavailable": "최근 수집 활동 확인 불가 (DB 없음)",
-        "warn-error": "수집 활동 확인 중 오류 발생",
-        "hint-run": "Claude Code를 실행하고 bun run dev를 실행하세요",
-        "hint-auto-create": "서버를 실행하고 Claude Code에서 명령을 실행하세요",
-        "hint-corrupted": "DB가 손상되었을 수 있습니다"
       }
     },
     "server": {
@@ -120,6 +81,58 @@
         "ok": "포트 {port} 가용",
         "warn": "포트 {port} 사용 중",
         "hint": "다른 프로세스가 포트를 사용 중입니다. lsof -i :{port}로 확인하세요"
+      }
+    },
+    "status": {
+      "version": {
+        "up-to-date": "spyglass {version} — 최신 버전",
+        "checking": "spyglass {version} — 최신 버전 확인 전",
+        "update-available": "spyglass {latest} 업데이트가 있습니다 (지금 {version})",
+        "update-available-hint": "설정 화면 > 버전에서 업데이트하세요",
+        "check-failed": "spyglass {version} — 최신 버전을 확인하지 못했습니다",
+        "check-failed-hint": "네트워크를 확인하세요. 서버가 잠시 후 다시 확인합니다",
+        "restart-required": "새 버전이 설치됐지만 아직 {version} 이(가) 실행 중입니다",
+        "restart-required-hint": "spyglass 서버(또는 데스크톱 앱)를 다시 시작하세요",
+        "migration-lag": "DB 구조 갱신이 끝나지 않았습니다",
+        "migration-lag-hint": "spyglass 서버를 다시 시작하세요. 계속되면 서버 로그를 확인하세요"
+      },
+      "hooks": {
+        "receiving": "이벤트 수집 중 · 마지막 이벤트 {minutes}분 전",
+        "idle": "이벤트 수집 대기 — 최근 Claude Code 사용 없음",
+        "profile-incomplete": "훅 일부가 빠져 있습니다: {events}",
+        "profile-incomplete-hint": "설정 화면 > 훅에서 [고치기]를 누르세요",
+        "not-registered": "훅이 등록되지 않았습니다",
+        "not-registered-hint": "설정 화면 > 훅에서 [고치기]를 누르세요",
+        "settings-broken": "~/.claude/settings.json 을 읽을 수 없습니다 (JSON 오류)",
+        "settings-broken-hint": "파일의 JSON 형식을 고친 뒤 다시 실행하세요",
+        "script-missing": "훅이 가리키는 스크립트가 없습니다: {path}",
+        "script-missing-hint": "설정 화면 > 훅에서 [고치기]를 누르세요 (폴더를 옮겼다면 경로가 새로 잡힙니다)",
+        "not-receiving": "Claude Code 를 쓰는 중인데 훅 이벤트가 들어오지 않습니다",
+        "not-receiving-hint": "설정 화면 > 훅에서 [고치기]를 누른 뒤 Claude Code 를 다시 시작하세요"
+      },
+      "proxy": {
+        "receiving": "API 사용량 수집 중",
+        "idle": "API 사용량 수집 대기 — 최근 요청 없음",
+        "not-installed": "프록시가 설정되지 않았습니다 — 토큰 수치가 추정값으로 표시됩니다",
+        "not-installed-hint": "설정 화면 > 프록시에서 설치하세요",
+        "bypassed": "최근 24시간 동안 프록시를 거치지 않은 세션 {count}개",
+        "bypassed-hint": "새 터미널에서 Claude Code 를 다시 시작하세요 (IDE·스크립트 실행은 프록시를 거치지 않을 수 있습니다)",
+        "corrupted": "셸 설정 파일의 spyglass 프록시 블록이 깨져 있습니다",
+        "corrupted-hint": "설정 화면 > 프록시에서 다시 설치하세요"
+      },
+      "disk": {
+        "enough": "디스크 여유 {free}MB",
+        "unknown": "디스크 여유 공간을 측정하지 못했습니다",
+        "low": "디스크 여유 {free}MB — 공간이 부족해지고 있습니다",
+        "low-hint": "디스크 공간을 확보하세요",
+        "critical": "디스크 여유 {free}MB — 부가 기록을 일시 중단했습니다",
+        "critical-hint": "디스크 공간을 확보하세요. 확보되면 기록이 자동으로 다시 시작됩니다"
+      },
+      "config": {
+        "valid": "설정 파일 정상 ({path})",
+        "absent": "설정 파일 없음 — 기본값으로 동작",
+        "parse-error": "설정 파일 오류 — 기본값으로 동작 중 ({path}: {error})",
+        "parse-error-hint": "application.yml 형식을 고친 뒤 서버를 다시 시작하세요"
       }
     }
   },

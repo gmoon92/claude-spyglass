@@ -53,35 +53,6 @@
         "fail-not-installed": "Bun is not installed",
         "hint-upgrade": "run bun upgrade",
         "hint-install": "install from https://bun.sh/install"
-      },
-      "settings-json": {
-        "ok": "settings.json OK",
-        "fail-missing": "settings.json is missing",
-        "fail-parse": "settings.json JSON parse failed",
-        "hint-install": "run: curl -fsSL https://raw.githubusercontent.com/gmoon92/claude-spyglass/main/scripts/install.sh | bash",
-        "hint-fix-json": "fix to valid JSON format"
-      },
-      "hooks-registered": {
-        "ok": "hooks registered (SPYGLASS_DIR: {dir})",
-        "warn-no-dir": "hooks configured, but SPYGLASS_DIR not set",
-        "fail-not-registered": "hooks are not registered",
-        "fail-unavailable": "cannot check hooks (settings.json missing)",
-        "hint-set-dir": "set env.SPYGLASS_DIR (e.g. ~/.spyglass-src or /path/to/claude-spyglass)",
-        "hint-add-hooks": "add spyglass-collect.sh hooks to settings.json",
-        "hint-need-settings": "settings.json is required"
-      },
-      "hook-executable": {
-        "ok": "hook script executable permission OK",
-        "warn-no-dir": "cannot check hook script (SPYGLASS_DIR not set)",
-        "fail-missing": "hook script missing: {path}",
-        "fail-no-permission": "hook script not executable: {path}",
-        "fail-unavailable": "cannot locate hook script",
-        "fail-check-failed": "hook script check failed",
-        "hint-set-dir": "set env.SPYGLASS_DIR in settings.json",
-        "hint-check-path": "check SPYGLASS_DIR path",
-        "hint-chmod": "chmod +x {path}",
-        "hint-need-settings": "settings.json is required",
-        "hint-check-format": "check settings.json format"
       }
     },
     "database": {
@@ -103,16 +74,6 @@
         "hint-migrate": "Track 1 migration may be incomplete, or reset the DB",
         "hint-auto-create": "will be created automatically when server starts",
         "hint-corrupted": "DB file may be corrupted"
-      },
-      "recent-activity": {
-        "ok": "collection activity within last 5 minutes",
-        "warn": "last collection: {minutes} minutes ago",
-        "warn-no-data": "no collected data",
-        "warn-unavailable": "cannot check recent activity (DB missing)",
-        "warn-error": "error while checking collection activity",
-        "hint-run": "run Claude Code and execute bun run dev",
-        "hint-auto-create": "start the server and run a command in Claude Code",
-        "hint-corrupted": "DB may be corrupted"
       }
     },
     "server": {
@@ -120,6 +81,58 @@
         "ok": "port {port} available",
         "warn": "port {port} in use",
         "hint": "another process is using the port. check with lsof -i :{port}"
+      }
+    },
+    "status": {
+      "version": {
+        "up-to-date": "spyglass {version} — up to date",
+        "checking": "spyglass {version} — not checked for updates yet",
+        "update-available": "spyglass {latest} is available (current {version})",
+        "update-available-hint": "Update from Settings > Version",
+        "check-failed": "spyglass {version} — could not check for the latest version",
+        "check-failed-hint": "Check your network. The server will check again shortly",
+        "restart-required": "A new version is installed, but {version} is still running",
+        "restart-required-hint": "Restart the spyglass server (or the desktop app)",
+        "migration-lag": "The database upgrade has not finished",
+        "migration-lag-hint": "Restart the spyglass server. If it persists, check the server log"
+      },
+      "hooks": {
+        "receiving": "Collecting events · last event {minutes} min ago",
+        "idle": "Waiting for events — Claude Code has not been used recently",
+        "profile-incomplete": "Some hooks are missing: {events}",
+        "profile-incomplete-hint": "Click [Fix] in Settings > Hooks",
+        "not-registered": "Hooks are not registered",
+        "not-registered-hint": "Click [Fix] in Settings > Hooks",
+        "settings-broken": "Cannot read ~/.claude/settings.json (invalid JSON)",
+        "settings-broken-hint": "Fix the JSON in the file and run again",
+        "script-missing": "The hook script does not exist: {path}",
+        "script-missing-hint": "Click [Fix] in Settings > Hooks (if you moved the folder, the path is updated)",
+        "not-receiving": "Claude Code is in use, but no hook events are arriving",
+        "not-receiving-hint": "Click [Fix] in Settings > Hooks, then restart Claude Code"
+      },
+      "proxy": {
+        "receiving": "Collecting API usage",
+        "idle": "Waiting for API usage — no recent requests",
+        "not-installed": "The proxy is not set up — token figures are shown as estimates",
+        "not-installed-hint": "Install it from Settings > Proxy",
+        "bypassed": "{count} session(s) in the last 24 hours did not go through the proxy",
+        "bypassed-hint": "Restart Claude Code in a new terminal (IDE and scripted runs may bypass the proxy)",
+        "corrupted": "The spyglass proxy block in your shell profile is broken",
+        "corrupted-hint": "Reinstall it from Settings > Proxy"
+      },
+      "disk": {
+        "enough": "Free disk space {free}MB",
+        "unknown": "Could not measure free disk space",
+        "low": "Free disk space {free}MB — running low",
+        "low-hint": "Free up disk space",
+        "critical": "Free disk space {free}MB — extra logging is paused",
+        "critical-hint": "Free up disk space. Logging resumes automatically"
+      },
+      "config": {
+        "valid": "Config file OK ({path})",
+        "absent": "No config file — using defaults",
+        "parse-error": "Config file error — using defaults ({path}: {error})",
+        "parse-error-hint": "Fix application.yml and restart the server"
       }
     }
   },

@@ -1,5 +1,5 @@
 /**
- * DB 체크 — 권한·스키마 버전·최근 수집 활동.
+ * DB 체크 — 권한·스키마 버전. 최근 수집 활동은 상태 판정(status/evaluate.ts 훅 줄)이 맡는다(B7).
  *
  * 변경 이유: DB 권한 정책·스키마 버전 임계값·활동 윈도우 정책 변경 시 묶여서 손이 가는 묶음.
  */
@@ -93,75 +93,6 @@ export function checkDbSchemaVersion(): CheckResult {
       status: 'warn',
       message: t('checks.database.schema-version.warn-check-failed'),
       hint: t('checks.database.schema-version.hint-corrupted'),
-    };
-  }
-}
-
-/**
- * 8. 최근 수집 활동 확인 (5분 내)
- */
-export function checkRecentActivity(): CheckResult {
-  if (!existsSync(getDefaultDbPath())) {
-    return {
-      status: 'warn',
-      message: t('checks.database.recent-activity.warn-unavailable'),
-      hint: t('checks.database.recent-activity.hint-auto-create'),
-    };
-  }
-
-  try {
-    const db = getDatabase();
-    const fiveMinutesAgo = Math.floor(Date.now() / 1000) - 5 * 60;
-
-    const result = db.instance.prepare(`
-      SELECT timestamp FROM requests
-      WHERE timestamp > ?
-      ORDER BY timestamp DESC
-      LIMIT 1
-    `).all(fiveMinutesAgo);
-
-    closeDatabase();
-
-    if (result.length > 0) {
-      return {
-        status: 'ok',
-        message: t('checks.database.recent-activity.ok'),
-      };
-    }
-
-    // 최근 수집 시간 조회
-    try {
-      const db2 = getDatabase();
-      const lastResult = db2.instance.prepare(`
-        SELECT timestamp FROM requests
-        ORDER BY timestamp DESC
-        LIMIT 1
-      `).all();
-      closeDatabase();
-
-      if (lastResult.length > 0) {
-        const lastTimestamp = (lastResult[0] as any).timestamp;
-        const minutesAgo = Math.floor((Date.now() / 1000 - lastTimestamp) / 60);
-        return {
-          status: 'warn',
-          message: t('checks.database.recent-activity.warn', { minutes: minutesAgo }),
-          hint: t('checks.database.recent-activity.hint-run'),
-        };
-      }
-    } catch {
-      // ignore
-    }
-
-    return {
-      status: 'warn',
-      message: t('checks.database.recent-activity.warn-no-data'),
-      hint: t('checks.database.recent-activity.hint-run'),
-    };
-  } catch {
-    return {
-      status: 'warn',
-      message: t('checks.database.recent-activity.warn-error'),
-      hint: t('checks.database.recent-activity.hint-corrupted'),
     };
   }
 }
