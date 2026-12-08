@@ -16,6 +16,7 @@ import { startServer, stopServer, isServerRunning } from '../index';
 import { collectHandler } from '../hook';
 import { apiRouter } from '../api';
 import { sseRouter } from '../sse';
+import { getVersionCache } from '../version-checker';
 
 const TEST_DB_PATH = `/tmp/spyglass-server-test-${Date.now()}.db`;
 const TEST_PORT = 19999;
@@ -68,7 +69,9 @@ describe('Server', () => {
 
       const body = await res.json();
       expect(body.status).toBe('ok');
-      expect(body.version).toBe('0.1.0');
+      // 실행 중 버전(하드코딩 0.1.0 아님) — health-identity.test.ts 와 같은 계약.
+      expect(body.version).toBe(getVersionCache().runningVersion);
+      expect(body.version).not.toBe('0.1.0');
     });
   });
 
