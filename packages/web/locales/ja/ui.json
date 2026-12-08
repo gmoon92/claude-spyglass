@@ -10,7 +10,7 @@
       "browse-title": "ブラウズ",
       "metadocs-aria": "メタドキュメント カタログ",
       "metadocs-title": "メタドキュメント",
-      "settings-aria": "設定 — 診断、Hook、Graph DB",
+      "settings-aria": "設定 — バージョン、接続状態、診断情報",
       "settings-title": "設定"
     },
     "settings": {
@@ -121,9 +121,9 @@
       "others": "その他",
       "total": "全体",
       "input": "入力",
-      "hit": "ヒット",
-      "creation": "登録",
-      "hit-rate": "ヒット率",
+      "hit": "キャッシュ読み取り",
+      "creation": "キャッシュ書き込み",
+      "hit-rate": "キャッシュヒット率",
       "context-used": "コンテキスト使用",
       "context-free": "残り上限"
     },
@@ -159,7 +159,7 @@
     "expand-all-title": "すべてのメッセージを展開",
     "collapse-all-title": "すべてのメッセージを折りたたむ",
     "proxy-selector-label": "プロキシリクエスト ({{count}}件)",
-    "banner-text": "このタブは proxy が Anthropic API に送信した <strong>元のペイロード</strong>です — フック観測データ（ターンビュー）と異なる場合があります。",
+    "banner-text": "このタブはプロキシが Anthropic API に送信した <strong>元のペイロード</strong>です — フック観測データ（ターンビュー）と異なる場合があります。",
     "refs-popover-aria-label": "System プロンプト参照リスト",
     "refs-popover-title": "参照リスト",
     "refs-popover-loading": "読み込み中…",
@@ -317,7 +317,7 @@
     "toast-sync-done": "同期完了 — {{summary}}",
     "toast-sync-failed": "同期失敗: {{message}}",
     "sync-restore-label": "同期",
-    "orphan-scope-switch": "孤立行はプロジェクトのコンテキストがないため、全プロジェクトモードに切り替えました。",
+    "orphan-scope-switch": "未登録の呼び出しはプロジェクトを特定できないため、全プロジェクトモードに切り替えました。",
     "refresh-no-change": "変更なし",
     "refresh-add": "{{n}}件追加",
     "refresh-del": "{{n}}件削除",
@@ -348,17 +348,17 @@
     "usage-cache": "キャッシュヒット",
     "usage-reqs": "再利用",
     "usage-input-tokens": "入力トークン",
-    "usage-cache-read": "キャッシュ読取トークン",
+    "usage-cache-read": "キャッシュ読み取りトークン",
     "usage-sessions": "セッション数",
     "usage-period": "使用期間"
   },
   "cache-panel": {
     "hit-rate": {
-      "title": "Cache Hit Rate",
+      "title": "キャッシュヒット率",
       "desc": "全入力トークンのうちプロンプトキャッシュから読み込まれた割合。\n≥70%: green · 30–69%: orange · <30%: red。"
     },
     "ratio": {
-      "title": "Creation / Read Ratio",
+      "title": "キャッシュ書き込み / 読み取り比率",
       "desc": "キャッシュトークンの Write(初回生成) vs Read(再利用) 比率。\nstable: Read ≥ 70% — キャッシュが十分再利用されています。\nbuilding: Read < 70% — キャッシュを蓄積中です。"
     },
     "precision-tooltip": "{{pct}}% (精密値)"
@@ -374,12 +374,12 @@
     "savings": "節約 {{val}}",
     "estimated": "推定含む",
     "title-tokens": "トークン · 直近24時間",
-    "title-cache": "キャッシュ命中率",
+    "title-cache": "キャッシュヒット率",
     "title-activity": "最後の活動"
   },
   "obs-tooltip": {
     "live-pulse": {
-      "title": "Live Pulse · リアルタイム活動",
+      "title": "リアルタイム活動",
       "desc": "現在のセッション活動状態。\n· 大きなテキスト: 最新イベント発生時刻 (relative)\n· ● n: アクティブセッション数 (直近60秒以内の活動)\n· sparkline: 5分窓のツール呼び出し数 (Phase 2)"
     },
     "tool-categories": {
@@ -403,7 +403,7 @@
       "desc": "Claude Code 内蔵ツールの割合。\nRead / Write / Edit / Bash / Grep / Glob 等。"
     },
     "anomaly": {
-      "title": "Anomaly · 異常検知",
+      "title": "異常検知",
       "desc": "過去24時間の異常パターン発生件数。\n· ツールエラー率 ≥5% (30分ウィンドウ)\n· 同一ツール ≥3回連続失敗\n· サブエージェント深さ ≥3 またはファンアウト ≥5\n· ターントークン ≥ p95×2"
     },
     "token-24h": {
@@ -411,7 +411,7 @@
       "desc": "直近 24 時間に使ったトークン(入力 + 出力 + キャッシュ書き込み + キャッシュ読み取り)です。上部の「トークン」と同じ基準です。\n· 大きな数字: 24 時間の合計\n· ▲/▼ %: 昨日の同じ時間帯との比較\n· バー: 1 時間ごとの使用量\n· 「推定含む」: プロキシを経由しないセッションの値をフック記録から推定して加えています"
     },
     "cache-hit": {
-      "title": "キャッシュ命中率",
+      "title": "キャッシュヒット率",
       "desc": "全入力(新しい入力 + キャッシュ書き込み + キャッシュ読み取り)のうちキャッシュから読んだ割合です。高いほど同じ内容を再計算せず、速く安くなります。\n· 大きな数字: データがある直近1時間の割合\n· ●: 70% 以上は緑、30〜69% は青、30% 未満はオレンジ\n· 節約: 直近24時間にキャッシュから読んだトークンの合計\n· 線: 1時間ごとの割合\n· 「推定含む」: プロキシを経由しないセッションの値をフック記録から推定して加えています"
     },
     "last-activity": {
@@ -420,8 +420,8 @@
     }
   },
   "context-chart": {
-    "indicator": "累積 {{value}} / {{limit}} tokens ({{percent}}%)",
-    "footer": "Turn {{turn}} · 最大 {{max}} tokens · モデル上限: {{limit}}{{model}}"
+    "indicator": "累積 {{value}} / {{limit}} トークン ({{percent}}%)",
+    "footer": "ターン {{turn}} · 最大 {{max}} トークン · モデル上限: {{limit}}{{model}}"
   },
   "anomaly": {
     "bloated-sys": {
@@ -620,7 +620,7 @@
     },
     "active": {
       "desc": "現在リアルタイムで実行中のセッション数。\nended_at NULL かつ直近 30 分以内に活動あり(storage/_shared.LIVE_STALE_THRESHOLD_MS)。\nドット色: 緑 = SSE 接続中、赤 = 切断。",
-      "title": "ライブセッション"
+      "title": "アクティブセッション"
     },
     "avg-duration": {
       "desc": "prompt タイプリクエストの平均応答時間。\nLLM 推論とネットワーク遅延を含みます。",
@@ -636,9 +636,9 @@
     },
     "point-hover": {
       "title": "ターン {{turn}}",
-      "accumulated-with-limit": "累積 {{value}} / {{limit}} tokens ({{percent}}%)",
-      "accumulated": "累積 {{value}} tokens",
-      "delta": "前ターン比 {{delta}} tokens",
+      "accumulated-with-limit": "累積 {{value}} / {{limit}} トークン ({{percent}}%)",
+      "accumulated": "累積 {{value}} トークン",
+      "delta": "前ターン比 {{delta}} トークン",
       "model": "モデル {{model}}",
       "compaction": "圧縮({{trigger}}) {{pre}} → {{post}}",
       "compaction-pending": "圧縮({{trigger}}) {{pre}} → 計測待ち",

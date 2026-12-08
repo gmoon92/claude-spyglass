@@ -10,7 +10,7 @@
       "browse-title": "浏览",
       "metadocs-aria": "元文档目录",
       "metadocs-title": "元文档",
-      "settings-aria": "设置 — 诊断、Hook、Graph DB",
+      "settings-aria": "设置 — 版本、连接状态、诊断信息",
       "settings-title": "设置"
     },
     "settings": {
@@ -22,7 +22,7 @@
       "anomaly-aria": "异常检测通知",
       "th-project": "项目",
       "th-session": "会话",
-      "th-token": "Token",
+      "th-token": "词元",
       "th-item": "条目",
       "th-item-title": "此项目中定义的文档数。右侧“全部”还包含此项目中调用的全局文档和未登记调用，因此可能更多。",
       "sync-title": "重新扫描当前 cwd + 全局 + 所有已知 cwd",
@@ -59,7 +59,7 @@
       "volume-group-label": "累计 · 全时段",
       "sessions-label": "会话",
       "requests-label": "请求",
-      "tokens-label": "Token",
+      "tokens-label": "词元",
       "no-data": "暂无数据",
       "estimated": "估算",
       "quality-group-label-period": "质量 · {{period}}",
@@ -115,15 +115,15 @@
   "chart": {
     "no-data": "暂无数据",
     "count-unit": "{{count}}条",
-    "context-limit-unit": "上限 {{count}} token",
+    "context-limit-unit": "上限 {{count}} 词元",
     "label": {
       "cache": "缓存",
       "others": "其他",
       "total": "全部",
       "input": "输入",
-      "hit": "命中",
-      "creation": "写入",
-      "hit-rate": "命中率",
+      "hit": "缓存读取",
+      "creation": "缓存写入",
+      "hit-rate": "缓存命中率",
       "context-used": "已用上下文",
       "context-free": "剩余上限"
     },
@@ -174,7 +174,7 @@
     "ref-other-session-title": "其他会话的引用 — 仅支持在当前会话内跳转",
     "ref-count-btn-title": "复用 {{count}} 次 · 缓存命中 {{pct}}% · 累计输入 {{tokens}} 词元。点击查看复用与缓存详情。",
     "ref-count-btn-title-nostat": "被 {{count}} 条 API 请求引用。点击查看复用详情。",
-    "cache-signal-title": "提示词缓存命中率 {{pct}}%（按输入词元）。过低意味着每次请求都重新计费输入词元。",
+    "cache-signal-title": "缓存命中率 {{pct}}%（按输入词元）。过低意味着每次请求都重新计费输入词元。",
     "ref-count-span-title": "引用此系统提示词（按 hash）的 API 请求数量。",
     "segment-count-title": "原始 system 数组中用作正文的文本段数量。(通常 idx[0] 为计费用头部，idx[1] 起为正文)",
     "byte-size-title": "系统提示词正文的字节大小。",
@@ -259,7 +259,7 @@
       "legend-strength-weak": "偶尔调用 (5-20%)",
       "legend-strength-sparse": "罕见调用 (<5%)",
       "info-aria": "汇总依据",
-      "info-tooltip": "汇总依据：最近 {{days}} 天 / 分母 = 中心文档出现的轮次数。双向 BFS — 左(调用方 -3..-1) → 中心 → 右(被调用 1..3，最多 3 层)。最右侧\"同回合后续\"列展示同回合中位于中心之后、但没有调用因果的元文档 (虚线边)。调用频率 4 档 — 频繁(≥50%) · 常规(20-50%) · 偶尔(5-20%) · 罕见(<5%)。",
+      "info-tooltip": "汇总依据：最近 {{days}} 天 / 分母 = 中心文档出现的轮次数。双向 BFS — 左(调用方 -3..-1) → 中心 → 右(被调用 1..3，最多 3 层)。最右侧\"同轮次后续\"列展示同轮次中位于中心之后、但没有调用因果的元文档 (虚线边)。调用频率 4 档 — 频繁(≥50%) · 常规(20-50%) · 偶尔(5-20%) · 罕见(<5%)。",
       "section-depth-1": "直接调用",
       "section-depth-2": "中转",
       "section-depth-3": "深层",
@@ -275,13 +275,13 @@
       "section-parent-3": "调用方 (-3)",
       "section-parent-2": "调用方 (-2)",
       "section-parent-1": "调用方 (-1)",
-      "section-turn-after": "同回合后续",
-      "legend-flow": "同回合后续",
+      "section-turn-after": "同轮次后续",
+      "legend-flow": "同轮次后续",
       "scope-depth": "深度",
       "scope-seeds": "起点",
       "scope-layers": "层级",
       "legend-call": "直接调用",
-      "legend-after": "回合后续",
+      "legend-after": "轮次后续",
       "node-expand-title": "展开子树",
       "node-collapse-title": "收起子树"
     },
@@ -290,7 +290,7 @@
     "col-source": "路径",
     "col-invocations": "调用数",
     "col-last-used": "最近使用",
-    "col-total-tokens": "累计Token",
+    "col-total-tokens": "累计词元",
     "filter-type-label": "类型",
     "filter-display-label": "显示",
     "filter-all": "全部",
@@ -317,7 +317,7 @@
     "toast-sync-done": "同步完成 — {{summary}}",
     "toast-sync-failed": "同步失败：{{message}}",
     "sync-restore-label": "同步",
-    "orphan-scope-switch": "孤立行无项目上下文，已切换至全项目模式。",
+    "orphan-scope-switch": "未登记调用无法确定所属项目，已切换至全项目模式。",
     "refresh-no-change": "无变化",
     "refresh-add": "+{{n}}个",
     "refresh-del": "-{{n}}个",
@@ -334,7 +334,7 @@
     "no-data": "暂无数据",
     "col-avg": "平均响应",
     "col-calls": "调用次数",
-    "col-tokens": "Token",
+    "col-tokens": "词元",
     "col-pct": "占比",
     "col-errors": "错误"
   },
@@ -354,12 +354,12 @@
   },
   "cache-panel": {
     "hit-rate": {
-      "title": "Cache Hit Rate",
-      "desc": "提示词缓存读取量占总输入 Token 的比例。\n≥70%: green · 30–69%: orange · <30%: red。"
+      "title": "缓存命中率",
+      "desc": "缓存读取量占总输入词元的比例。\n≥70%: green · 30–69%: orange · <30%: red。"
     },
     "ratio": {
-      "title": "Creation / Read Ratio",
-      "desc": "缓存 Token 的 Write（首次写入）vs Read（复用）比率。\nstable: Read ≥ 70% — 缓存复用良好。\nbuilding: Read < 70% — 缓存仍在填充中。"
+      "title": "缓存写入 / 读取比率",
+      "desc": "缓存词元的 Write（首次写入）vs Read（复用）比率。\nstable: Read ≥ 70% — 缓存复用良好。\nbuilding: Read < 70% — 缓存仍在填充中。"
     },
     "precision-tooltip": "{{pct}}%（精确值）"
   },
@@ -373,13 +373,13 @@
     "yesterday": "昨天 {{val}}",
     "savings": "节省 {{val}}",
     "estimated": "含估算",
-    "title-tokens": "Token · 最近24小时",
+    "title-tokens": "词元 · 最近24小时",
     "title-cache": "缓存命中率",
     "title-activity": "最近活动"
   },
   "obs-tooltip": {
     "live-pulse": {
-      "title": "Live Pulse · 实时活动",
+      "title": "实时活动",
       "desc": "当前会话活动状态。\n· 大文本: 最近一次事件发生时间（相对值）\n· ● n: 活跃会话数（最近60秒内有活动）\n· sparkline: 5分钟窗口内的工具调用数（Phase 2）"
     },
     "tool-categories": {
@@ -403,16 +403,16 @@
       "desc": "Claude Code 内置工具占比。\nRead / Write / Edit / Bash / Grep / Glob 等。"
     },
     "anomaly": {
-      "title": "Anomaly · 异常检测",
-      "desc": "过去24小时内异常模式的发生次数。\n· 工具错误率 ≥5%（30分钟窗口）\n· 同一工具连续失败 ≥3次\n· 子代理深度 ≥3 或扇出 ≥5\n· turn Token ≥ p95×2"
+      "title": "异常检测",
+      "desc": "过去24小时内异常模式的发生次数。\n· 工具错误率 ≥5%（30分钟窗口）\n· 同一工具连续失败 ≥3次\n· 子代理深度 ≥3 或扇出 ≥5\n· 轮次词元 ≥ p95×2"
     },
     "token-24h": {
-      "title": "Token · 最近 24 小时",
-      "desc": "最近 24 小时使用的 token（输入 + 输出 + 缓存写入 + 缓存读取），与顶部“Token”口径相同。\n· 大数字：24 小时合计\n· ▲/▼ %：与昨天同一时段相比的变化\n· 柱形：每小时用量\n· “含估算”：未经过代理的会话的值根据钩子记录估算后计入"
+      "title": "词元 · 最近 24 小时",
+      "desc": "最近 24 小时使用的词元（输入 + 输出 + 缓存写入 + 缓存读取），与顶部“词元”口径相同。\n· 大数字：24 小时合计\n· ▲/▼ %：与昨天同一时段相比的变化\n· 柱形：每小时用量\n· “含估算”：未经过代理的会话的值根据钩子记录估算后计入"
     },
     "cache-hit": {
       "title": "缓存命中率",
-      "desc": "全部输入（新输入 + 缓存写入 + 缓存读取）中从缓存读取的比例。越高表示重复内容无需重新计算，更快也更省。\n· 大数字：最近一个有数据的小时的比例\n· ●：70% 及以上为绿色，30–69% 为蓝色，低于 30% 为橙色\n· 节省：最近 24 小时从缓存读取的 token 合计\n· 折线：每小时比例\n· “含估算”：未经过代理的会话的值根据钩子记录估算后计入"
+      "desc": "全部输入（新输入 + 缓存写入 + 缓存读取）中从缓存读取的比例。越高表示重复内容无需重新计算，更快也更省。\n· 大数字：最近一个有数据的小时的比例\n· ●：70% 及以上为绿色，30–69% 为蓝色，低于 30% 为橙色\n· 节省：最近 24 小时从缓存读取的词元合计\n· 折线：每小时比例\n· “含估算”：未经过代理的会话的值根据钩子记录估算后计入"
     },
     "last-activity": {
       "title": "最近活动",
@@ -420,8 +420,8 @@
     }
   },
   "context-chart": {
-    "indicator": "累计 {{value}} / {{limit}} tokens（{{percent}}%）",
-    "footer": "Turn {{turn}} · 最大 {{max}} tokens · 模型上限: {{limit}}{{model}}"
+    "indicator": "累计 {{value}} / {{limit}} 词元（{{percent}}%）",
+    "footer": "轮次 {{turn}} · 最大 {{max}} 词元 · 模型上限: {{limit}}{{model}}"
   },
   "anomaly": {
     "bloated-sys": {
@@ -456,7 +456,7 @@
     "agent-spike": {
       "label": "↑×{{n}}",
       "tooltip": "Agent 是父级 {{n}} 倍",
-      "modal": "Agent token 激增 · ↑×{{n}} · 建议拆分会话",
+      "modal": "Agent 词元激增 · ↑×{{n}} · 建议拆分会话",
       "summary": "↑{{n}}× larger than parent row"
     }
   },
@@ -604,15 +604,15 @@
   },
   "stat-tooltip": {
     "context-growth": {
-      "desc": "显示此会话在对话过程中发送给 Claude 的内容（上下文）累积了多少。\n• 深色区域是目前已累积的量，浅色区域是距模型上限的剩余量。\n• 上限因模型而异，使用 1M 上下文的会话最多显示到 1M 令牌。\n• 接近上限时 Claude Code 会总结之前的对话来缩减（压缩，也可用 /compact）。竖向虚线标出该时点，下一回合起显示缩减后的用量。悬停该回合可查看压缩前 → 后的 tokens。",
-      "title": "累计令牌"
+      "desc": "显示此会话在对话过程中发送给 Claude 的内容（上下文）累积了多少。\n• 深色区域是目前已累积的量，浅色区域是距模型上限的剩余量。\n• 上限因模型而异，使用 1M 上下文的会话最多显示到 1M 词元。\n• 接近上限时 Claude Code 会总结之前的对话来缩减（压缩，也可用 /compact）。竖向虚线标出该时点，下一轮次起显示缩减后的用量。悬停该轮次可查看压缩前 → 后的词元。",
+      "title": "累计词元"
     },
     "badge": {
-      "spike": "Token 数超过会话平均值的 2 倍",
+      "spike": "词元数超过会话平均值的 2 倍",
       "loop": "同一工具连续调用 3 次以上",
       "slow": "执行时间位于前 5%",
       "error": "工具执行失败",
-      "cache": "命中提示词缓存"
+      "cache": "命中缓存"
     },
     "sessions": {
       "desc": "当前筛选时间段内创建的 Claude Code 会话数。\n执行 claude 命令时会话开始。",
@@ -620,7 +620,7 @@
     },
     "active": {
       "desc": "当前实时运行的会话数。\n以 ended_at 为 NULL 且最近 30 分钟内有活动为基准（storage/_shared.LIVE_STALE_THRESHOLD_MS）。\n圆点颜色：绿色 = SSE 已连接，红色 = 已断开。",
-      "title": "实时会话"
+      "title": "活跃会话"
     },
     "avg-duration": {
       "desc": "prompt 类型请求的平均响应时间。\n包含 LLM 推理和网络延迟。",
@@ -635,10 +635,10 @@
       "title": "错误率"
     },
     "point-hover": {
-      "title": "回合 {{turn}}",
-      "accumulated-with-limit": "累计 {{value}} / {{limit}} tokens（{{percent}}%）",
-      "accumulated": "累计 {{value}} tokens",
-      "delta": "较上一轮 {{delta}} tokens",
+      "title": "轮次 {{turn}}",
+      "accumulated-with-limit": "累计 {{value}} / {{limit}} 词元（{{percent}}%）",
+      "accumulated": "累计 {{value}} 词元",
+      "delta": "较上一轮 {{delta}} 词元",
       "model": "模型 {{model}}",
       "compaction": "已压缩（{{trigger}}）{{pre}} → {{post}}",
       "compaction-pending": "已压缩（{{trigger}}）{{pre}} → 等待测量",
@@ -653,12 +653,12 @@
       "desc": "调用模型 API 的次数。\n· 经过代理的会话：代理记录的实际调用次数\n· 未经过代理的会话：根据钩子记录估算（同一响应中的并行工具调用只算 1 次）\n标签带有“估算”时表示包含估算值。"
     },
     "tokens-total": {
-      "title": "Token · 含缓存总计",
-      "desc": "输入 + 输出 + 缓存写入 + 缓存读取 token 之和。\n· 经过代理的会话为实测值，未经过代理的会话根据钩子记录估算。\n· 大部分是缓存读取：每次对话重新发送相同的前段内容并从缓存读取的量。\n标签带有“估算”时表示包含估算值。"
+      "title": "词元 · 含缓存总计",
+      "desc": "输入 + 输出 + 缓存写入 + 缓存读取的词元之和。\n· 经过代理的会话为实测值，未经过代理的会话根据钩子记录估算。\n· 大部分是缓存读取：每次对话重新发送相同的前段内容并从缓存读取的量。\n标签带有“估算”时表示包含估算值。"
     }
   },
   "detail-view": {
-    "total-tokens": "共 {{tokens}} 个token",
+    "total-tokens": "共 {{tokens}} 个词元",
     "ended-at": "结束: {{time}}",
     "turn-count-hint": "会话累计 {{count}} 轮 — 建议 /clear 或开启新会话"
   },
@@ -785,8 +785,8 @@
     "proxy": {
       "receiving": "代理正在收集",
       "idle": "代理空闲",
-      "bypassed": "{{bypassedSessions}} 个会话未经过代理 — 部分 token 为估算",
-      "not-installed": "代理未开启，部分 token 为估算",
+      "bypassed": "{{bypassedSessions}} 个会话未经过代理 — 部分词元为估算",
+      "not-installed": "代理未开启，部分词元为估算",
       "corrupted": "代理的 shell 设置已损坏"
     },
     "disk": {

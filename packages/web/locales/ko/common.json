@@ -11,9 +11,9 @@
   "retry": "다시 시도",
   "server-unavailable": "서버에 연결할 수 없습니다.",
   "token-confidence-error": "토큰 신뢰도 오류 (수집 실패)",
-  "token-confidence-low": "토큰 신뢰도 낮음 (transcript 파싱 실패 또는 proxy fallback)",
+  "token-confidence-low": "토큰 신뢰도 낮음 (transcript 파싱 실패 또는 프록시 대체값)",
   "api-error": {
-    "dashboard-load-failed": "대시보드 로드 실패: {{message}}",
-    "request-list-load-failed": "요청 목록 로드 실패"
+    "dashboard-load-failed": "대시보드 불러오기 실패: {{message}}",
+    "request-list-load-failed": "요청 목록 불러오기 실패"
   }
 }

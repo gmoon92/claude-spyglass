@@ -4,19 +4,19 @@
     "no-data": "暂无数据",
     "status": {
       "ended": "已结束会话",
-      "live": "实时会话",
+      "live": "活跃会话",
       "stale": "stale — 可能缺少 SessionEnd"
     },
-    "prompt-tokens-tip": "提示行记录的 token 来自上一轮最后一次 API 调用，并非本提示的用量。实际用量请查看其后的工具调用和响应行。"
+    "prompt-tokens-tip": "用户输入行记录的词元来自上一轮最后一次 API 调用，并非本次输入的用量。实际用量请查看其后的工具调用和响应行。"
   },
   "session-detail": {
     "turn-rows": {
       "confidence-error": "响应元数据可信度错误（采集失败）",
-      "confidence-low": "响应元数据可信度偏低（proxy 回退）",
+      "confidence-low": "响应元数据可信度偏低（代理回退）",
       "tool-empty": "无工具调用"
     },
     "turn-views": {
-      "bar-pct-title": "该轮次占会话总 Token 的比例。同一会话所有轮次之和为 100%（Turn IN+OUT ÷ 会话累计 Token）。",
+      "bar-pct-title": "该轮次占会话总词元的比例。同一会话所有轮次之和为 100%（轮次输入+输出 ÷ 会话累计词元）。",
       "sysrem-chip-title": "此轮次中新出现的系统提醒 {{count}} 条，点击查看原文。",
       "sysrem-title": "系统提醒",
       "sysrem-count": "· {{count}}条",
@@ -24,15 +24,15 @@
       "tab-log": "日志",
       "tab-llm": "对话",
       "tab-syslib": "System 库",
-      "tab-llm-title": "proxy 发送至 Anthropic API 的原始载荷",
-      "max-cost-badge-title": "此会话中 Token 消耗最多的轮次",
+      "tab-llm-title": "代理发送至 Anthropic API 的原始载荷",
+      "max-cost-badge-title": "此会话中词元消耗最多的轮次",
       "max-cost-badge": "最高消耗轮次：T{{n}}（{{tokens}}）",
       "top-tool-badge-title": "此会话中调用次数最多的工具",
       "top-tool-badge": "最多调用工具：{{name}}（{{count}}次）",
-      "meta-tool-count": "{{count}} 个回合",
+      "meta-tool-count": "{{count}} 个轮次",
       "meta-title-tool": "工具：此轮次执行的 tool_call 数",
-      "meta-title-in": "IN：此轮次的输入 Token 总计",
-      "meta-title-out": "OUT：此轮次的输出 Token 总计",
+      "meta-title-in": "IN：此轮次的输入词元总计",
+      "meta-title-out": "OUT：此轮次的输出词元总计",
       "meta-title-dur": "⏱：用户提示词的 LLM 响应时间",
       "complexity-high": "高",
       "complexity-mid": "中等",

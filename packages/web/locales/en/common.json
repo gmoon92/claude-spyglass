@@ -13,7 +13,7 @@
   "token-confidence-error": "Token confidence error (collection failed)",
   "token-confidence-low": "Low token confidence (transcript parse failed or proxy fallback)",
   "api-error": {
-    "dashboard-load-failed": "Dashboard load failed: {{message}}",
+    "dashboard-load-failed": "Failed to load dashboard: {{message}}",
     "request-list-load-failed": "Failed to load request list"
   }
 }
