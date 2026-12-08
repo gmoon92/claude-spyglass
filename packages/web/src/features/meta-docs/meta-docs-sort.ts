@@ -35,7 +35,7 @@ export interface MetaDocRow {
 
 export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens';
 export type SortDir = 'asc' | 'desc';
-export type DisplayFilter = 'all' | 'unused' | 'orphan';
+export type DisplayFilter = 'all' | 'used' | 'unused' | 'orphan';
 
 /**
  * 카탈로그 등록 여부 SSoT — meta_documents 에 정의가 있으면 id 가 부여된다(등록).
@@ -156,10 +156,13 @@ export function nextSort(
  * 표시 필터 — 행 부분집합 선택(단일 책임). (view.js:1223)
  *  - all    : 모든 행 = 사용 + 미사용 + 미등록 호출(요약 배지 세 개의 합과 같다).
  *             예전엔 orphan 을 노이즈로 보고 뺐지만, 그러면 '전체' 가 배지 합보다 적어 어긋났다(ux-clarity A9 후속).
+ *  - used   : id!=null && invocations>0 ('사용' 배지와 같은 행 — 배지를 누르면 배지 숫자만큼 보인다)
  *  - unused : id!=null && invocations===0
  *  - orphan : id==null (호출만 존재 — 미등록 호출만 볼 때)
+ * 배지(computeRowCounts)와 필터가 같은 술어를 쓴다 — 배지 숫자 = 그 배지를 누른 뒤 행 수.
  */
 export function applyDisplayFilter(rows: ReadonlyArray<MetaDocRow>, display: DisplayFilter): MetaDocRow[] {
+  if (display === 'used') return rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) > 0);
   if (display === 'unused') return rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) === 0);
   if (display === 'orphan') return rows.filter(isOrphan);
   // '전체' = 사용 + 미사용 + 미등록 호출(배지 세 개의 합). 예전엔 미등록을 빼서 '전체' 표가 배지 합보다 적었다

@@ -103,6 +103,7 @@ export const MetaDocsFilterBar = memo(function MetaDocsFilterBar({
   // orphan(미등록 호출)은 showOrphan 일 때만 노출 — 0건이면 호출처가 숨긴다.
   const displays: FilterBtnDef[] = [
     { v: 'all', label: t('ui:meta-docs-view.filter-all') },
+    { v: 'used', label: t('ui:meta-docs-view.filter-used') },
     { v: 'unused', label: t('ui:meta-docs-view.filter-unused') },
     ...(showOrphan ? [{ v: 'orphan', label: t('ui:meta-docs-view.filter-orphan') }] : []),
   ];

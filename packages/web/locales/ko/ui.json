@@ -288,6 +288,7 @@
     "filter-type-label": "타입",
     "filter-display-label": "표시",
     "filter-all": "전체",
+    "filter-used": "사용만",
     "filter-unused": "미사용만",
     "filter-orphan": "미등록 호출만",
     "include-deleted-label": "삭제된 정의도 표시",

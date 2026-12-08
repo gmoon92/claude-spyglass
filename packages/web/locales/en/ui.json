@@ -288,6 +288,7 @@
     "filter-type-label": "Type",
     "filter-display-label": "Show",
     "filter-all": "All",
+    "filter-used": "Used only",
     "filter-unused": "Unused only",
     "filter-orphan": "Unregistered only",
     "include-deleted-label": "Show deleted",

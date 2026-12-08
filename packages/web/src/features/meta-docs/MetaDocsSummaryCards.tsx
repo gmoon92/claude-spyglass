@@ -3,7 +3,7 @@
  *
  * 원본: assets/js/meta-docs-view.js renderLeftSummaryCards(:399) + computeRowCounts(:430).
  *   - 카드 3개(사용/미사용/orphan) — 각 카드 클릭 시 display 필터 전환(data-meta-filter="display").
- *     · used   → display='all'   (전체 보기 — 원본 카드 data-value="all")
+ *     · used   → display='used'  (예전엔 'all' 이라 배지 숫자와 다른 전체 목록이 보였다 — 배지 숫자 = 누른 뒤 행 수)
  *     · unused → display='unused'
  *     · orphan → display='orphan'
  *   - 카운트는 meta-docs-sort.computeRowCounts(SSoT) 재사용 — 호출처(셸)가 전체 카탈로그 rows 주입.
@@ -90,9 +90,9 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
         type="button"
         className="meta-docs-summary-card meta-docs-summary-card--used"
         data-meta-filter="display"
-        data-value="all"
+        data-value="used"
         data-tip={t('ui:meta-docs-view.card-used-title')}
-        onClick={() => onSelectDisplay('all')}
+        onClick={() => onSelectDisplay('used')}
       >
         <span className="meta-docs-summary-card-value">{counts.used}</span>
         <span className="meta-docs-summary-card-label">{t('ui:meta-docs-view.card-used-label')}</span>
