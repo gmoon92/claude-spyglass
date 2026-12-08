@@ -19,6 +19,7 @@
  *   호출 흐름:
  *    - server routes/dashboard.ts → summary.totalRequests·totalTokens·tokensEstimated
  *    - metrics calculators/burn-rate.ts → 좌하단 24시간 토큰 카드(시간 버킷)
+ *    - metrics calculators/cache-trend.ts → 캐시 적중률 카드(getCacheUsageHourly — 같은 호출 목록의 입력·캐시 토큰)
  */
 
 import type { Database } from 'bun:sqlite';
@@ -47,6 +48,16 @@ export interface TokenUsageHourRow {
   tokens: number;
   requests: number;
   estimated_tokens: number;
+}
+
+/** 캐시 적중률용 시간 버킷 1칸. hour_ts 는 ms(시 단위 내림). */
+export interface CacheUsageHourRow {
+  hour_ts: number;
+  tokens_input: number;
+  cache_read_tokens: number;
+  cache_creation_tokens: number;
+  /** 이 시간의 호출 중 훅 추정(프록시 없는 세션)으로 센 수. */
+  estimated_requests: number;
 }
 
 /** 집계 입력 1건 — API 호출 하나. */
@@ -153,6 +164,24 @@ export function getTokenUsageHourly(db: Database, fromTs?: number, toTs?: number
     row.tokens += total;
     row.requests++;
     if (c.estimated) row.estimated_tokens += total;
+    byHour.set(h, row);
+  }
+  return [...byHour.values()].sort((a, b) => a.hour_ts - b.hour_ts);
+}
+
+/**
+ * 캐시 적중률용 시간 버킷(데이터 있는 시간만, 오름차순) — getTokenUsageHourly 와 같은 호출 목록(프록시 실측 우선,
+ * 프록시 없는 세션은 훅 추정·중복 제거, prompt 행 제외). 빈 시간 채우기·적중률 계산은 호출처(metrics cache-trend) 몫.
+ */
+export function getCacheUsageHourly(db: Database, fromTs?: number, toTs?: number): CacheUsageHourRow[] {
+  const byHour = new Map<number, CacheUsageHourRow>();
+  for (const c of collectCalls(db, fromTs, toTs)) {
+    const h = Math.floor(c.timestamp / HOUR_MS) * HOUR_MS;
+    const row = byHour.get(h) ?? { hour_ts: h, tokens_input: 0, cache_read_tokens: 0, cache_creation_tokens: 0, estimated_requests: 0 };
+    row.tokens_input += c.input;
+    row.cache_read_tokens += c.cacheRead;
+    row.cache_creation_tokens += c.cacheCreation;
+    if (c.estimated) row.estimated_requests++;
     byHour.set(h, row);
   }
   return [...byHour.values()].sort((a, b) => a.hour_ts - b.hour_ts);
