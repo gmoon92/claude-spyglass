@@ -47,6 +47,9 @@ function formatErrorRate(rate: number | null | undefined): string {
 export function TimelineMeta({ summary }: TimelineMetaProps): ReactElement {
   const { t } = useTranslation();
   const errorRate = summary?.errorRate ?? null;
+  // ux-clarity A6: 요청 = 모델 API 호출 수, 토큰 = 캐시 포함 전체(프록시 실측 우선).
+  // 프록시를 거치지 않은 세션의 훅 추정이 섞이면 두 라벨에 '추정' 을 붙인다.
+  const estimatedSuffix = summary?.tokensEstimated === true ? ` · ${t('ui:html.timeline-meta.estimated')}` : '';
   // api.js:209~213 — errorRate>0 → is-error, >0.01 → is-critical. summary 없으면 토글 없음.
   const errCardCls = [
     'header-stat',
@@ -90,17 +93,17 @@ export function TimelineMeta({ summary }: TimelineMetaProps): ReactElement {
           </span>
           <span className="header-stat-label">{t('ui:html.timeline-meta.sessions-label')}</span>
         </div>
-        <div className="header-stat" data-stat-tooltip="requests">
+        <div className="header-stat" data-stat-tooltip="api-requests">
           <span className="header-stat-value" id="statRequests">
             {summary ? fmt(summary.totalRequests ?? 0) : '…'}
           </span>
-          <span className="header-stat-label">{t('ui:html.timeline-meta.requests-label')}</span>
+          <span className="header-stat-label">{t('ui:html.timeline-meta.requests-label')}{estimatedSuffix}</span>
         </div>
-        <div className="header-stat" data-stat-tooltip="tokens">
+        <div className="header-stat" data-stat-tooltip="tokens-total">
           <span className="header-stat-value" id="statTokens">
             {summary ? fmtToken(summary.totalTokens ?? 0) : '…'}
           </span>
-          <span className="header-stat-label">{t('ui:html.timeline-meta.tokens-label')}</span>
+          <span className="header-stat-label">{t('ui:html.timeline-meta.tokens-label')}{estimatedSuffix}</span>
         </div>
       </div>
     </div>

@@ -59,7 +59,8 @@
       "sessions-label": "会话",
       "requests-label": "请求",
       "tokens-label": "Token",
-      "no-data": "暂无数据"
+      "no-data": "暂无数据",
+      "estimated": "估算"
     },
     "requests-panel": {
       "label": "最近请求",
@@ -362,7 +363,8 @@
     "no-behavior-defs": "无 Behavior Definitions 调用",
     "recent-activity": "近期活动",
     "yesterday": "昨天 {{val}}",
-    "savings": "节省 {{val}}"
+    "savings": "节省 {{val}}",
+    "estimated": "含估算"
   },
   "obs-tooltip": {
     "burn-rate": {
@@ -400,6 +402,10 @@
     "anomaly": {
       "title": "Anomaly · 异常检测",
       "desc": "过去24小时内异常模式的发生次数。\n· 工具错误率 ≥5%（30分钟窗口）\n· 同一工具连续失败 ≥3次\n· 子代理深度 ≥3 或扇出 ≥5\n· turn Token ≥ p95×2"
+    },
+    "token-24h": {
+      "title": "Token · 最近 24 小时",
+      "desc": "最近 24 小时使用的 token（输入 + 输出 + 缓存写入 + 缓存读取），与顶部“Token”口径相同。\n· 大数字：24 小时合计\n· ▲/▼ %：与昨天同一时段相比的变化\n· 柱形：每小时用量\n· “含估算”：未经过代理的会话的值根据钩子记录估算后计入"
     }
   },
   "context-chart": {
@@ -626,6 +632,14 @@
       "accumulated": "累计 {{value}} tokens",
       "delta": "较上一轮 {{delta}} tokens",
       "model": "模型 {{model}}"
+    },
+    "api-requests": {
+      "title": "请求 · API 调用",
+      "desc": "调用模型 API 的次数。\n· 经过代理的会话：代理记录的实际调用次数\n· 未经过代理的会话：根据钩子记录估算（同一响应中的并行工具调用只算 1 次）\n标签带有“估算”时表示包含估算值。"
+    },
+    "tokens-total": {
+      "title": "Token · 含缓存总计",
+      "desc": "输入 + 输出 + 缓存写入 + 缓存读取 token 之和。\n· 经过代理的会话为实测值，未经过代理的会话根据钩子记录估算。\n· 大部分是缓存读取：每次对话重新发送相同的前段内容并从缓存读取的量。\n标签带有“估算”时表示包含估算值。"
     }
   },
   "detail-view": {

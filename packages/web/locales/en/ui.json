@@ -59,7 +59,8 @@
       "sessions-label": "Sessions",
       "requests-label": "Requests",
       "tokens-label": "Tokens",
-      "no-data": "No data"
+      "no-data": "No data",
+      "estimated": "est."
     },
     "requests-panel": {
       "label": "Recent requests",
@@ -362,7 +363,8 @@
     "no-behavior-defs": "No Behavior Definitions calls",
     "recent-activity": "Recent activity",
     "yesterday": "Yesterday {{val}}",
-    "savings": "Saved {{val}}"
+    "savings": "Saved {{val}}",
+    "estimated": "incl. est."
   },
   "obs-tooltip": {
     "burn-rate": {
@@ -400,6 +402,10 @@
     "anomaly": {
       "title": "Anomaly · Detection",
       "desc": "Count of abnormal patterns in the last 24 hours.\n· Tool error rate ≥5% (30-minute window)\n· Same tool failed ≥3 times consecutively\n· Sub-agent depth ≥3 or fan-out ≥5\n· Turn tokens ≥ p95×2"
+    },
+    "token-24h": {
+      "title": "Tokens · last 24 hours",
+      "desc": "Tokens used in the last 24 hours (input + output + cache write + cache read). Same definition as the top 'Tokens'.\n· Large number: 24-hour total\n· ▲/▼ %: change vs. the same window yesterday\n· Bars: usage per hour\n· 'incl. est.': values for sessions without the proxy were estimated from hook records"
     }
   },
   "context-chart": {
@@ -626,6 +632,14 @@
       "accumulated": "Accumulated {{value}} tokens",
       "delta": "{{delta}} tokens vs. previous turn",
       "model": "Model {{model}}"
+    },
+    "api-requests": {
+      "title": "Requests · API calls",
+      "desc": "Number of model API calls.\n· Sessions through the proxy: actual calls recorded by the proxy\n· Sessions without the proxy: estimated from hook records (parallel tool calls in one response count once)\nAn 'est.' mark on the label means estimates are included."
+    },
+    "tokens-total": {
+      "title": "Tokens · total incl. cache",
+      "desc": "Input + output + cache write + cache read tokens.\n· Measured for sessions through the proxy, estimated from hook records otherwise.\n· Most of it is cache read: the same conversation prefix re-sent and read from cache.\nAn 'est.' mark on the label means estimates are included."
     }
   },
   "detail-view": {
