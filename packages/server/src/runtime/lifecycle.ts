@@ -18,6 +18,7 @@
  *
  * 의존성:
  *  - runtime/config: SHUTDOWN_TIMEOUT_MS
+ *  - runtime/runtime-info: listen 직후 run/server.json 쓰기, 정상 종료 시 지우기
  *  - runtime/in-flight: awaitInFlight (proxy IIFE 추적 완료 대기)
  *  - sse: broadcastUpdate / closeAllConnections (대시보드 종료 알림 + 정리)
  *
@@ -27,6 +28,7 @@
  */
 
 import { legacyPortFetch } from './legacy-port';
+import { writeRuntimeInfo, removeRuntimeInfo } from './runtime-info';
 import {
   SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures,
   migrateSystemRemindersToCas, runVacuumMaintenance,
@@ -189,6 +191,9 @@ export function startServer(options: {
 
   console.log(`[Server] Running on http://${host}:${port}`);
 
+  // 실행 정보(run/server.json) — 셸 훅·claude() 스니펫·데스크톱 앱이 YAML 없이 지금 포트를 찾는다(runtime-info.ts).
+  writeRuntimeInfo({ port: server.port ?? port, host });
+
   // 옛 포트도 함께 받는다 — 포트를 바꾸기 전에 띄운 Claude 세션은 ANTHROPIC_BASE_URL 로 옛 포트를 계속 쓴다.
   //   브라우저 화면 이동만 새 포트로 301(legacy-port.ts) — 옛 북마크가 옛 포트를 닫은 뒤에도 새 포트로 간다.
   //   포트를 명시해 띄운 경우(테스트·임시 인스턴스)는 옛 포트를 잡지 않는다. 다른 프로그램이 쓰고 있으면 경고만.
@@ -262,6 +267,7 @@ export async function stopServer(): Promise<void> {
     await Promise.all([server.stop(), ...legacyServers.map((s) => s.stop())]);
     server = null;
     legacyServers = [];
+    removeRuntimeInfo();
     console.log('[Server] Stopped');
   }
 

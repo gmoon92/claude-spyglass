@@ -136,19 +136,20 @@ async function fileExists(p: string): Promise<boolean> {
  *   조건부 로직: spyglass 가 LISTEN 중일 때만 ANTHROPIC_BASE_URL 주입 — 서버 다운 시 자동
  *   원 Anthropic API 로 폴백. 사용자가 spyglass 끄면 claude 가 영향 받지 않음.
  *
- *   포트는 숫자로 박지 않고 실행할 때 읽는다 — 환경변수 SPYGLASS_PORT > 설정 파일
- *   (~/.spyglass/config/spyglass.properties) > `fallbackPort`(스니펫을 만든 서버의 포트).
+ *   포트는 숫자로 박지 않고 실행할 때 읽는다 — 서버가 listen 직후 쓰는 실행 정보
+ *   `${SPYGLASS_HOME:-~/.spyglass}/run/server.json`(runtime/runtime-info.ts)의 port >
+ *   환경변수 SPYGLASS_SERVER_PORT > SPYGLASS_PORT > `fallbackPort`(스니펫을 만든 서버의 포트).
+ *   JSON 은 jq 없이 sed 한 줄로 port 숫자만 뽑는다(셸은 application.yml 을 읽지 않는다).
  *   포트를 바꿔도 셸 프로필을 다시 고칠 필요가 없다.
  */
 export function buildProxySnippet(shell: ShellKind, fallbackPort: number): string {
   if (shell === 'fish') {
     return `function claude
-  set -l p $SPYGLASS_PORT
-  if test -z "$p"
-    set -l home $SPYGLASS_HOME
-    test -z "$home"; and set home $HOME/.spyglass
-    set p (sed -n 's/^[[:space:]]*SPYGLASS_PORT[[:space:]]*=[[:space:]]*//p' $home/config/spyglass.properties 2>/dev/null | tail -1 | tr -d "\\"'")
-  end
+  set -l home $SPYGLASS_HOME
+  test -z "$home"; and set home $HOME/.spyglass
+  set -l p (sed -n ${RUN_PORT_SED} $home/run/server.json 2>/dev/null | head -1)
+  test -z "$p"; and set p $SPYGLASS_SERVER_PORT
+  test -z "$p"; and set p $SPYGLASS_PORT
   test -z "$p"; and set p ${fallbackPort}
   if curl -fsS http://localhost:$p/health > /dev/null 2>&1
     ANTHROPIC_BASE_URL=http://localhost:$p command claude $argv
@@ -159,8 +160,9 @@ end`;
   }
   // bash / zsh.
   return `claude() {
-  local _p="\${SPYGLASS_PORT:-$(sed -n 's/^[[:space:]]*SPYGLASS_PORT[[:space:]]*=[[:space:]]*//p' "\${SPYGLASS_HOME:-$HOME/.spyglass}/config/spyglass.properties" 2>/dev/null | tail -1 | tr -d "\\"'")}"
-  _p="\${_p:-${fallbackPort}}"
+  local _p
+  _p="$(sed -n ${RUN_PORT_SED} "\${SPYGLASS_HOME:-$HOME/.spyglass}/run/server.json" 2>/dev/null | head -1)"
+  _p="\${_p:-\${SPYGLASS_SERVER_PORT:-\${SPYGLASS_PORT:-${fallbackPort}}}}"
   if curl -fsS "http://localhost:\${_p}/health" > /dev/null 2>&1; then
     ANTHROPIC_BASE_URL="http://localhost:\${_p}" command claude "$@"
   else
@@ -168,6 +170,9 @@ end`;
   fi
 }`;
 }
+
+/** run/server.json 한 줄 JSON 에서 port 숫자만 뽑는 sed 식(작은따옴표 포함) — bash/zsh/fish 공용. */
+const RUN_PORT_SED = `'s/.*"port"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p'`;
 
 /** 마커 페어로 감싼 *완전한 블록* 반환. install 시 파일에 주입되는 텍스트. */
 export function buildMarkerBlock(shell: ShellKind, port: number): string {

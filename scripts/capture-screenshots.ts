@@ -1,7 +1,10 @@
 import { chromium, type Page } from 'playwright';
+import { DEFAULT_SPYGLASS_PORT } from '../packages/types/src';
+import { readRuntimeInfo } from '../packages/server/src/runtime/runtime-info';
 
 const OUT_DIR = 'docs/images';
-const BASE_URL = process.env.SPYGLASS_API_URL ?? 'http://127.0.0.1:45277';
+// 떠 있는 서버의 포트는 run/server.json(서버가 listen 직후 씀) — 없으면 기본 포트.
+const BASE_URL = process.env.SPYGLASS_API_URL ?? `http://127.0.0.1:${readRuntimeInfo()?.port ?? DEFAULT_SPYGLASS_PORT}`;
 
 async function maskSensitive(page: Page) {
   await page.evaluate(() => {
