@@ -231,6 +231,7 @@ export function broadcastNewProxyRequest(p: ProxyBroadcastPayload): void {
  *  - 'token_update': hook이 새 요청을 저장해 total_tokens 증가했을 때
  *  - 'started'     : 새 세션 첫 hook 도달 또는 SessionStart 훅
  *  - 'ended'       : SessionEnd 훅 도달 (ended_at 채워짐)
+ *  - 'compacting'  : PreCompact 훅 도달 (컨텍스트 압축 시작 — 다음 요청 전까지 현재 컨텍스트 값이 압축 전 값)
  *
  * 웹 측은 'session_update' 이벤트 listener에서 캐시 갱신 + 사이드바 재렌더.
  */
@@ -238,7 +239,7 @@ export function broadcastSessionUpdate(sessionData: {
   session_id: string;
   total_tokens?: number;
   request_count?: number;
-  action?: 'started' | 'ended' | 'token_update';
+  action?: 'started' | 'ended' | 'token_update' | 'compacting';
   started_at?: number;
   ended_at?: number | null;
   project_name?: string;
