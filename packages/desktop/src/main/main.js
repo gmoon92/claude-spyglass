@@ -138,7 +138,7 @@ app.whenReady().then(async () => {
     await mainWindow.loadURL(serverOrigin);
 
     // 자동 업데이트(묻지 않음) — 창 표시 뒤 시작해 첫 화면을 막지 않는다. 실패는 흐름에 무관.
-    startAutoUpdate();
+    startAutoUpdate(serverOrigin);
 
     // 앱만 새 버전이고 brew services 서버가 옛 버전이면 묻지 않고 서버도 맞춘다(앱 번들 서버는 ensureServer 가 이미 교체).
     if (result.action === 'brew' && result.server) {
