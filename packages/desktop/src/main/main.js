@@ -25,15 +25,16 @@
  *                      → createMainWindow()  → loadURL(http://<host>:<port>)
  *   app.on('window-all-closed')  → macOS 외에서만 quit
  *   app.on('activate')           → 창 0개면 재생성
- *   app.on('before-quit')        → shutdownServer (spawned 모드만)
+ *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
  */
 
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureServer, shutdownServer } from './server-process.js';
+import { ensureServer, shutdownServer, getManagedMode } from './server-process.js';
 import { buildAppMenu } from './menu.js';
-import { startAutoUpdate, autoUpgradeServer } from './auto-updater.js';
+import { startAutoUpdate, autoUpgradeServer, isRelaunchingForUpdate } from './auto-updater.js';
+import { countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions } from './quit-guard.js';
 import { resolveServerAddress } from './settings.js';
 import { attachWindowDrag } from './window-chrome.js';
 
@@ -165,11 +166,30 @@ app.on('activate', () => {
 });
 
 // graceful shutdown — spawned 모드일 때만 Bun child SIGTERM.
+//   그 전에 앱이 띄운 서버를 프록시로 쓰는 활성 Claude 세션이 있으면 한 번 묻는다(quit-guard.js).
+//   업데이트 재시작·이미 떠 있던 서버(attached)·API 실패·세션 0개면 묻지 않는다.
 let shuttingDown = false;
+let confirming = false;
 app.on('before-quit', async (event) => {
   if (shuttingDown) return;
-  shuttingDown = true;
   event.preventDefault();
+  if (confirming) return; // 확인 창이 열린 채 다시 종료를 누른 경우 — 창을 겹쳐 띄우지 않는다
+  confirming = true;
+  try {
+    const managedMode = getManagedMode();
+    const relaunching = isRelaunchingForUpdate();
+    // 묻지 않을 것이 확실하면 API 도 부르지 않는다(종료 지연 0).
+    const count = managedMode === 'spawned' && !relaunching && serverOrigin
+      ? await countActiveProxySessions(serverOrigin)
+      : null;
+    if (shouldConfirmQuit({ managedMode, relaunching, count })) {
+      const { response } = await dialog.showMessageBox(quitConfirmOptions(count));
+      if (response !== 0) return; // 취소
+    }
+  } finally {
+    confirming = false;
+  }
+  shuttingDown = true;
   try {
     await shutdownServer();
   } finally {

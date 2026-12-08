@@ -121,6 +121,21 @@ function userIsLooking() {
   return BrowserWindow.getAllWindows().some((w) => w.isFocused());
 }
 
+/** 업데이트 재시작 중인가 — main.js before-quit 가 "활성 세션이 끊깁니다" 확인을 건너뛰는 데 쓴다. */
+let relaunchingForUpdate = false;
+
+/** 업데이트를 마친 재시작 진입점(유일). 새 앱이 곧 서버를 다시 띄우므로 종료 확인 없이 진행한다. */
+function relaunchForUpdate() {
+  relaunchingForUpdate = true;
+  app.relaunch();
+  app.quit();
+}
+
+/** @returns {boolean} 업데이트 재시작으로 종료하는 중이면 true. */
+export function isRelaunchingForUpdate() {
+  return relaunchingForUpdate;
+}
+
 /**
  * 설치를 마친 뒤 재시작 — 지금 앱을 보고 있지 않으면 바로, 보고 있으면 다른 곳으로 포커스가 옮겨질 때.
  * 재시작 시 main.js before-quit 가 앱이 띄운 서버를 정리하고, 새 앱이 새 서버를 띄운다.
@@ -128,7 +143,7 @@ function userIsLooking() {
 function relaunchWhenIdle() {
   if (relaunchPending) return;
   relaunchPending = true;
-  const go = () => { app.relaunch(); app.quit(); };
+  const go = relaunchForUpdate;
   if (!userIsLooking()) { go(); return; }
   app.once('browser-window-blur', () => setTimeout(() => { if (!userIsLooking()) go(); else { relaunchPending = false; relaunchWhenIdle(); } }, 500));
 }
@@ -148,7 +163,7 @@ async function installViaBrew(release, interactive) {
     }
     if (ok) {
       notify('Claude Spyglass 업데이트', `v${latest} 를 설치했습니다. 앱을 쓰지 않을 때 다시 시작합니다.`);
-      if (interactive) { app.relaunch(); app.quit(); return; } // 명시 요청이면 바로 재시작
+      if (interactive) { relaunchForUpdate(); return; } // 명시 요청이면 바로 재시작
       relaunchWhenIdle();
       return;
     }
