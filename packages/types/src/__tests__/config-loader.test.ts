@@ -1,7 +1,7 @@
 /**
  * config-loader.test — 새 설정 구조(config/) 검증.
  *
- *  - 34개 키가 도메인 하나에 정확히 한 번씩 속하고, 기본값이 이전 SETTINGS 와 같다(스냅샷 표).
+ *  - 36개 키(이전 34 + 새로 올린 상수 2)가 도메인 하나에 정확히 한 번씩 속하고, 기본값이 이전 SETTINGS·이전 상수와 같다(스냅샷 표).
  *  - 우선순위: 새 환경변수 > 옛 환경변수 > application.yml > spyglass.properties > 기본값.
  *  - yml 문법 오류면 경고 한 번 + 기본값(서버가 죽지 않음).
  *  - ensureConfigFile: 없을 때만 만들고, 있으면 덮지 않으며, properties 값을 옮긴다.
@@ -57,6 +57,18 @@ const PREVIOUS_DEFAULTS: Record<string, string | undefined> = {
   SPYGLASS_NO_MOTION: undefined,
 };
 
+/**
+ * 코드에 숫자 상수로 박혀 있다가 설정으로 올린 키(옛 이름 없음 — 키 = 새 환경변수 이름). 값은 그 상수와 같아야 한다.
+ *  - graph-db-installer SPAWN_INSTALL_TIMEOUT_MS 180_000 → 180초
+ *  - version-checker CHECK_INTERVAL_MS 60*60*1000 → 60분
+ */
+const ADDED_DEFAULTS: Record<string, string | undefined> = {
+  SPYGLASS_GRAPH_INSTALL_TIMEOUT_SECONDS: '180',
+  SPYGLASS_RELEASE_UPDATE_CHECK_INTERVAL_MINUTES: '60',
+};
+const ALL_DEFAULTS = { ...PREVIOUS_DEFAULTS, ...ADDED_DEFAULTS };
+const KEY_COUNT = Object.keys(ALL_DEFAULTS).length; // 36
+
 /** 테스트가 건드리는 환경변수 — 끝나면 지운다. */
 const TOUCHED_ENV = [
   'SPYGLASS_RETENTION_DAYS', 'SPYGLASS_STORAGE_RETENTION_DAYS', 'SPYGLASS_PORT', 'SPYGLASS_SERVER_PORT',
@@ -90,26 +102,26 @@ function writeProperties(text: string): void {
 }
 
 describe('도메인 구성', () => {
-  test('34개 키가 모두 도메인 하나에 정확히 한 번 속한다', () => {
+  test('36개 키가 모두 도메인 하나에 정확히 한 번 속한다', () => {
     const keys = CONFIG_PROPERTIES.map((p) => p.key as string);
-    expect(keys.length).toBe(34);
-    expect(new Set(keys).size).toBe(34);
-    expect([...keys].sort()).toEqual(Object.keys(PREVIOUS_DEFAULTS).sort());
+    expect(keys.length).toBe(KEY_COUNT);
+    expect(new Set(keys).size).toBe(KEY_COUNT);
+    expect([...keys].sort()).toEqual(Object.keys(ALL_DEFAULTS).sort());
     const perDomain = CONFIG_DOMAINS.flatMap((d) => Object.values(d.properties).map((p) => p.legacyEnv as string));
-    expect(perDomain.length).toBe(34);
+    expect(perDomain.length).toBe(KEY_COUNT);
   });
 
-  test('기본값이 이전 SETTINGS 와 같다', () => {
+  test('기본값이 이전 SETTINGS·이전 상수와 같다', () => {
     const now = Object.fromEntries(CONFIG_PROPERTIES.map((p) => [p.key, p.def.default]));
-    expect(now).toEqual(PREVIOUS_DEFAULTS);
-    for (const [k, v] of Object.entries(PREVIOUS_DEFAULTS)) expect((SETTINGS as Record<string, { default?: string }>)[k].default).toBe(v);
+    expect(now).toEqual(ALL_DEFAULTS);
+    for (const [k, v] of Object.entries(ALL_DEFAULTS)) expect((SETTINGS as Record<string, { default?: string }>)[k].default).toBe(v);
   });
 
   test('yml 경로·새 환경변수 이름이 겹치지 않고, 새 이름이 다른 키의 옛 이름과 부딪치지 않는다', () => {
     const paths = CONFIG_PROPERTIES.map((p) => p.path);
     const envs = CONFIG_PROPERTIES.map((p) => p.env);
-    expect(new Set(paths).size).toBe(34);
-    expect(new Set(envs).size).toBe(34);
+    expect(new Set(paths).size).toBe(KEY_COUNT);
+    expect(new Set(envs).size).toBe(KEY_COUNT);
     for (const p of CONFIG_PROPERTIES) {
       expect(p.path).toMatch(/^spyglass\.[a-z]+\.[a-z][a-z-]*$/);
       const clash = CONFIG_PROPERTIES.find((q) => q.key === p.env && q !== p);
@@ -246,7 +258,7 @@ describe('describeSettings', () => {
     writeYml('spyglass:\n  storage:\n    archive-days: 3\n');
     process.env.SPYGLASS_CRYPTO_KEY = 'secret';
     const rows = describeSettings();
-    expect(rows.length).toBe(34);
+    expect(rows.length).toBe(KEY_COUNT);
     const archive = rows.find((r) => r.key === 'SPYGLASS_ARCHIVE_DAYS')!;
     expect(archive).toMatchObject({ path: 'spyglass.storage.archive-days', env: 'SPYGLASS_STORAGE_ARCHIVE_DAYS', value: '3', source: 'file', origin: configFilePath(), default: '7', group: 'storage' });
     const key = rows.find((r) => r.key === 'SPYGLASS_ENCRYPTION_KEY')!;

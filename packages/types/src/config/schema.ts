@@ -17,7 +17,7 @@ export type ConfigValueType = 'string' | 'int' | 'flag' | 'list' | 'path';
 
 /** 설정 한 항목. 값은 지금과 같이 문자열로 다룬다(정수·플래그 해석은 settingInt/settingFlag). */
 export interface ConfigPropertyDef {
-  /** 옛 환경변수 이름(= 기존 SETTINGS 키). 계속 받는다. */
+  /** 옛 환경변수 이름(= 기존 SETTINGS 키). 계속 받는다. 옛 이름이 없는 새 키는 새 환경변수 이름을 그대로 적는다. */
   readonly legacyEnv: string;
   readonly type: ConfigValueType;
   /** 미설정 시 값. undefined = 기본값 없음(꺼짐·자동 결정). */

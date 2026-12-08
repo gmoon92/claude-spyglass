@@ -49,8 +49,13 @@ export {
   preflightResponse,
 } from './cors';
 
-// 설정 — 새 구조(config/: application.yml + 도메인별 선언 + 로더). 다음 작업에서 소비 코드가 이쪽으로 옮겨 온다.
+// 설정 — 새 구조(config/: application.yml + 도메인별 선언 + 로더). 소비 코드는 config.<domain>.<name> 을 쓴다.
 export {
+  config,
+  configDefaults,
+  configRaw,
+  type AppConfig,
+  type RawAppConfig,
   CONFIG_ROOT,
   CONFIG_DOMAINS,
   CONFIG_PROPERTIES,

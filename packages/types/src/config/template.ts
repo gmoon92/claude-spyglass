@@ -41,7 +41,8 @@ function renderProperty(prefix: string, name: string, def: ConfigPropertyDef, mi
     lines.push(`${INDENT}# 이 파일이 그 폴더 안에 있어 여기서는 정할 수 없습니다 — 환경변수 ${env} (예전 이름 ${def.legacyEnv}) 로만 바꿉니다.`);
     return lines;
   }
-  lines.push(`${INDENT}# 환경변수: ${env} (예전 이름 ${def.legacyEnv})${def.default === undefined ? ' · 기본값 없음' : ''}`);
+  const legacy = def.legacyEnv === env ? '' : ` (예전 이름 ${def.legacyEnv})`;
+  lines.push(`${INDENT}# 환경변수: ${env}${legacy}${def.default === undefined ? ' · 기본값 없음' : ''}`);
   if (migrated !== undefined) {
     lines.push(`${INDENT}${name}: ${yamlScalar(migrated)}   # spyglass.properties 에서 옮김`);
   } else {
