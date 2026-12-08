@@ -24,6 +24,7 @@
 
 import type { Database } from 'bun:sqlite';
 import {
+  getLatestCompactionAt,
   getLatestContextProxyForSession,
   getMaxContextProxyForSession,
   getModelMaxTokens,
@@ -620,12 +621,16 @@ export type ContextSaturationStage = 'warn' | 'critical' | null;
 
 /** context-saturation 결과 — stage가 null이면 anomaly 없음(normal/no-data 포함). */
 export interface ContextSaturationResult {
+  /**
+   * 현재 값(latest_pct) 기준 단계. 압축·/clear 로 줄면 따라 내려간다.
+   * awaiting_post_compact 이면 아직 압축 뒤 값이 없어 판정하지 않는다(null).
+   */
   stage: ContextSaturationStage;
-  /** 세션에서 관측된 가장 큰 prompt context 토큰(tokens_input + cache_read + cache_creation). */
+  /** 세션 최고점 — 관측된 가장 큰 prompt context 토큰(tokens_input + cache_read + cache_creation). 기록용. */
   context_tokens: number;
-  /** 그 prompt가 사용한 model + beta 기준 동적 한도. */
+  /** 최고점 요청이 사용한 model + beta 기준 동적 한도. */
   window_max: number;
-  /** context_tokens / window_max (0~1 fraction). window_max == 0이면 0. */
+  /** 세션 최고점 비율: context_tokens / window_max (0~1 fraction). window_max == 0이면 0. 단계 판정에는 쓰지 않는다. */
   pct: number;
   /** 임계값 (0~1 fraction). 클라이언트가 게이지 색·툴팁 표기에 사용. */
   threshold_warn: number;
@@ -642,6 +647,11 @@ export interface ContextSaturationResult {
   latest_at: number | null;
   /** 그 요청의 model. 요청이 없으면 null. */
   latest_model: string | null;
+  /**
+   * 압축 후 측정 대기 — 마지막 본체 요청 뒤에 압축(PreCompact / SessionStart compact)이 있었다.
+   * 이때 latest_* 는 압축 전 값이라 지금 사용률이 아니다. 다음 요청이 오면 false 로 돌아온다.
+   */
+  awaiting_post_compact: boolean;
 }
 
 /** API 응답 직렬화용 — 추가 필드 없으면 ContextSaturationResult와 동일 shape. */
@@ -651,13 +661,12 @@ export type ContextSaturationField = ContextSaturationResult;
  * 세션 1건의 context-saturation 검출.
  *
  * 알고리즘:
- *   1) getMaxContextProxyForSession — 그 세션에서 가장 큰 context(input+caches) proxy 행.
- *      (stage·pct·context_tokens 는 이 "최고점" 기준 — 기존 계약 그대로.)
- *   1') getLatestContextProxyForSession — 가장 최근 대화 요청 행. latest_* 필드만 채운다.
- *   2) windowMax = getModelMaxTokens(db, row.model, row.anthropic_beta) — 동적 한도.
- *   3) contextTokens = tokens_input + cache_read + cache_creation.
- *   4) pct = contextTokens / windowMax (windowMax 0 가드).
- *   5) pct ≥ 0.85 → critical, ≥ 0.70 → warn, 그 외 → null.
+ *   1) getMaxContextProxyForSession — 세션 최고점 행. pct·context_tokens·window_max(기록용)를 채운다.
+ *   2) getLatestContextProxyForSession — 가장 최근 대화 본체 요청 행. latest_* 를 채운다.
+ *   3) 한도 = getModelMaxTokens(db, model, anthropic_beta) — 각 행의 모델 기준 동적 한도.
+ *   4) getLatestCompactionAt 이 latest 요청보다 늦으면 awaiting_post_compact — stage null.
+ *   5) 아니면 latest_pct ≥ 0.85 → critical, ≥ 0.70 → warn, 그 외 → null.
+ *      최고점이 아니라 현재 값으로 판정해야 압축·/clear 뒤에 경고가 풀린다.
  *
  * 세션에 prompt가 없으면(또는 proxy 행이 없으면) no-data로 normal 처리.
  *
@@ -681,16 +690,22 @@ export function detectContextSaturation(
   const windowMax = getModelMaxTokens(db, row.model, row.anthropic_beta);
   const pct = windowMax > 0 ? contextTokens / windowMax : 0;
 
-  let stage: ContextSaturationStage = null;
-  if (pct >= criticalFrac) stage = 'critical';
-  else if (pct >= warnFrac) stage = 'warn';
-
   // latest_*: 최고점이 아니라 "지금" 값. 한도는 그 요청의 model 기준(최고점 요청과 모델이 다를 수 있다).
   const latest = getLatestContextProxyForSession(db, sessionId);
   const latestTokens = latest
     ? (latest.tokens_input ?? 0) + (latest.cache_read_tokens ?? 0) + (latest.cache_creation_tokens ?? 0)
     : 0;
   const latestWindowMax = latest ? getModelMaxTokens(db, latest.model, latest.anthropic_beta) : 0;
+  const latestPct = latestWindowMax > 0 ? latestTokens / latestWindowMax : 0;
+
+  const compactedAt = latest ? getLatestCompactionAt(db, sessionId) : null;
+  const awaitingPostCompact = latest != null && compactedAt != null && compactedAt > latest.timestamp;
+
+  let stage: ContextSaturationStage = null;
+  if (!awaitingPostCompact) {
+    if (latestPct >= criticalFrac) stage = 'critical';
+    else if (latestPct >= warnFrac) stage = 'warn';
+  }
 
   return {
     stage,
@@ -700,9 +715,10 @@ export function detectContextSaturation(
     threshold_warn: warnFrac,
     threshold_critical: criticalFrac,
     latest_context_tokens: latestTokens,
-    latest_pct: latestWindowMax > 0 ? latestTokens / latestWindowMax : 0,
+    latest_pct: latestPct,
     latest_at: latest?.timestamp ?? null,
     latest_model: latest?.model ?? null,
+    awaiting_post_compact: awaitingPostCompact,
   };
 }
 
@@ -718,6 +734,7 @@ function emptyContextSaturation(warnFrac: number, criticalFrac: number): Context
     latest_pct: 0,
     latest_at: null,
     latest_model: null,
+    awaiting_post_compact: false,
   };
 }
 
@@ -734,6 +751,7 @@ export function toContextSaturationField(r: ContextSaturationResult): ContextSat
     latest_pct: r.latest_pct,
     latest_at: r.latest_at,
     latest_model: r.latest_model,
+    awaiting_post_compact: r.awaiting_post_compact,
   };
 }
 

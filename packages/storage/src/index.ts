@@ -224,6 +224,7 @@ export {
   getRecentEvents,
   getEventStats,
   getEventsByTypesInRange,
+  getLatestCompactionAt,
   type EventRangeFilter,
   type ClaudeEvent,
 } from './queries/event';

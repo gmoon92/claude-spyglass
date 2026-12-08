@@ -65,6 +65,7 @@ interface SessionResponse {
         latest_pct: number;
         latest_at: number | null;
         latest_model: string | null;
+        awaiting_post_compact: boolean;
       };
     };
   };
@@ -86,11 +87,13 @@ describe('GET /api/sessions/:id — context_saturation.latest_*', () => {
     expect(cs.latest_pct).toBeCloseTo(0.04, 3);
     expect(cs.latest_at).toBe(NOW + 1_000);
     expect(cs.latest_model).toBe('claude-opus-5-5');
+    expect(cs.stage).toBeNull();                    // 단계는 현재 값(4%) 기준 — 최고점 50%가 아니다
+    expect(cs.awaiting_post_compact).toBe(false);
   });
 
   it('기존 필드는 그대로 존재한다 (추가만, 삭제·의미 변경 없음)', async () => {
     const cs = (await getSession(SESSION_COMPACTED)).data.anomalies.context_saturation;
-    for (const key of ['stage', 'context_tokens', 'window_max', 'pct', 'threshold_warn', 'threshold_critical']) {
+    for (const key of ['stage', 'context_tokens', 'window_max', 'pct', 'threshold_warn', 'threshold_critical', 'awaiting_post_compact']) {
       expect(key in cs).toBe(true);
     }
   });
