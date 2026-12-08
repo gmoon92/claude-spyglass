@@ -1,0 +1,150 @@
+/**
+ * evaluate.test.ts — 상태 판정 함수(B7) 계약. 확정본: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
+ *
+ * 단정:
+ *   - 항목 5개(version·hooks·proxy·disk·config)가 고정 순서, overall 은 가장 나쁜 level.
+ *   - B1: 훅은 settings.json 문자열이 아니라 마지막 이벤트 수신·실제 스크립트 존재로 판정한다.
+ *   - B2: 훅 세션 중 프록시를 거치지 않은 세션이 있으면 주의.
+ *   - B5: 디스크 critical = 문제, warn = 주의, 측정 실패는 막지 않는다.
+ *   - 확인 실패면 "최신" 이라고 단정하지 않는다(A1).
+ */
+
+import { describe, expect, it } from 'bun:test';
+import { evaluateStatus, type StatusInputs } from '../evaluate';
+
+const NOW = 1_765_262_400_000;
+const MIN = 60_000;
+
+function healthy(): StatusInputs {
+  return {
+    now: NOW,
+    recentMs: 30 * MIN,
+    version: {
+      runningVersion: '4.14.0', latestTag: 'v4.14.0', checkStatus: 'ok', lastCheckedAt: NOW - 5 * MIN,
+      restartRequired: false, updateAvailable: false, updateChannel: 'brew', migrationLag: false,
+    },
+    hooks: {
+      settingsExists: true, settingsParsed: true, registered: 27, profileEventCount: 27,
+      missingProfileEvents: [], missingFiles: [], lastEventAt: NOW - 2 * MIN,
+    },
+    proxy: { shell: 'zsh', installed: true, corrupted: false, lastRequestAt: NOW - 2 * MIN, bypassedSessions: 0, windowSeconds: 86400 },
+    disk: { status: 'ok', freeBytes: 50e9, warnBytes: 1024 * 1024 * 1024, criticalBytes: 200 * 1024 * 1024 },
+    config: { path: '/h/.spyglass/config/application.yml', exists: true, error: null },
+  };
+}
+
+type Patch = { [K in keyof StatusInputs]?: Partial<StatusInputs[K]> };
+function withPatch(patch: Patch): StatusInputs {
+  const base = healthy();
+  const out = { ...base } as Record<string, unknown>;
+  for (const [k, v] of Object.entries(patch)) {
+    out[k] = typeof v === 'object' && v !== null ? { ...(base as unknown as Record<string, object>)[k], ...v } : v;
+  }
+  return out as unknown as StatusInputs;
+}
+
+function pick(input: StatusInputs, id: string) {
+  const it = evaluateStatus(input).items.find((i) => i.id === id);
+  if (!it) throw new Error(`no item ${id}`);
+  return { level: it.level, reason: it.reason, fix: it.fix };
+}
+
+describe('evaluateStatus — 전체', () => {
+  it('모두 정상이면 overall ok, 항목 5개 고정 순서, 고칠 곳 없음', () => {
+    const r = evaluateStatus(healthy());
+    expect(r.overall).toBe('ok');
+    expect(r.checkedAt).toBe(NOW);
+    expect(r.items.map((i) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config']);
+    expect(r.items.map((i) => i.reason)).toEqual(['up-to-date', 'receiving', 'receiving', 'enough', 'valid']);
+    expect(r.items.every((i) => i.fix === null)).toBe(true);
+  });
+
+  it('overall 은 가장 나쁜 level', () => {
+    expect(evaluateStatus(withPatch({ version: { updateAvailable: true } })).overall).toBe('warn');
+    expect(evaluateStatus(withPatch({ version: { updateAvailable: true }, disk: { status: 'critical' } })).overall).toBe('error');
+  });
+
+  it('detail 에 화면이 쓰는 값이 들어간다', () => {
+    const r = evaluateStatus(healthy());
+    expect(r.items[0].detail).toMatchObject({ runningVersion: '4.14.0', latestTag: 'v4.14.0', checkStatus: 'ok', updateChannel: 'brew' });
+    expect(r.items[1].detail).toMatchObject({ lastEventAt: NOW - 2 * MIN, registered: 27, missingFiles: [] });
+    expect(r.items[2].detail).toMatchObject({ bypassedSessions: 0, windowSeconds: 86400, shell: 'zsh' });
+  });
+});
+
+describe('version', () => {
+  it('재시작 필요가 업데이트보다 먼저', () => {
+    expect(pick(withPatch({ version: { restartRequired: true, updateAvailable: true } }), 'version'))
+      .toEqual({ level: 'warn', reason: 'restart-required', fix: 'settings#version' });
+  });
+  it('업데이트 있음 · 마이그레이션 지연 · 확인 실패는 주의', () => {
+    expect(pick(withPatch({ version: { updateAvailable: true } }), 'version').reason).toBe('update-available');
+    expect(pick(withPatch({ version: { migrationLag: true } }), 'version').reason).toBe('migration-lag');
+    expect(pick(withPatch({ version: { checkStatus: 'failed' } }), 'version')).toEqual({ level: 'warn', reason: 'check-failed', fix: 'settings#version' });
+  });
+  it('아직 확인 전이면 정상(checking)', () => {
+    expect(pick(withPatch({ version: { checkStatus: 'pending', latestTag: null } }), 'version')).toEqual({ level: 'ok', reason: 'checking', fix: null });
+  });
+});
+
+describe('hooks (B1)', () => {
+  it('settings.json 이 깨졌으면 문제', () => {
+    expect(pick(withPatch({ hooks: { settingsParsed: false } }), 'hooks')).toEqual({ level: 'error', reason: 'settings-broken', fix: 'settings#hooks' });
+  });
+  it('파일이 없거나 등록 0개면 미등록', () => {
+    expect(pick(withPatch({ hooks: { settingsExists: false, settingsParsed: false, registered: 0 } }), 'hooks').reason).toBe('not-registered');
+    expect(pick(withPatch({ hooks: { registered: 0 } }), 'hooks').reason).toBe('not-registered');
+  });
+  it('settings.json 이 가리키는 훅 스크립트가 없으면 문제 — 문자열은 맞아도', () => {
+    expect(pick(withPatch({ hooks: { missingFiles: ['/old/hooks/spyglass-collect.sh'] } }), 'hooks'))
+      .toEqual({ level: 'error', reason: 'script-missing', fix: 'settings#hooks' });
+  });
+  it('프록시 요청은 최근에 왔는데 훅 이벤트가 30분 넘게 없으면 수신 안 됨', () => {
+    expect(pick(withPatch({ hooks: { lastEventAt: NOW - 31 * MIN } }), 'hooks'))
+      .toEqual({ level: 'error', reason: 'not-receiving', fix: 'settings#hooks' });
+    expect(pick(withPatch({ hooks: { lastEventAt: null } }), 'hooks').reason).toBe('not-receiving');
+  });
+  it('둘 다 조용하면 안 쓰는 중(idle) — 정상', () => {
+    expect(pick(withPatch({ hooks: { lastEventAt: NOW - 3 * 60 * MIN }, proxy: { lastRequestAt: NOW - 3 * 60 * MIN } }), 'hooks'))
+      .toEqual({ level: 'ok', reason: 'idle', fix: null });
+  });
+  it('프로필 이벤트 일부 미등록은 주의', () => {
+    expect(pick(withPatch({ hooks: { missingProfileEvents: ['PostCompact'] } }), 'hooks'))
+      .toEqual({ level: 'warn', reason: 'profile-incomplete', fix: 'settings#hooks' });
+  });
+});
+
+describe('proxy (B2)', () => {
+  it('마커 손상은 문제', () => {
+    expect(pick(withPatch({ proxy: { installed: false, corrupted: true } }), 'proxy')).toEqual({ level: 'error', reason: 'corrupted', fix: 'settings#proxy' });
+  });
+  it('미설치 + 최근 요청 없음은 주의(not-installed)', () => {
+    expect(pick(withPatch({ proxy: { installed: false, lastRequestAt: null } }), 'proxy')).toEqual({ level: 'warn', reason: 'not-installed', fix: 'settings#proxy' });
+  });
+  it('미설치여도 요청이 들어오면 설치 안내를 하지 않는다', () => {
+    expect(pick(withPatch({ proxy: { installed: false } }), 'proxy').reason).toBe('receiving');
+  });
+  it('프록시 미경유 세션이 있으면 주의', () => {
+    expect(pick(withPatch({ proxy: { bypassedSessions: 3 } }), 'proxy')).toEqual({ level: 'warn', reason: 'bypassed', fix: 'settings#proxy' });
+  });
+  it('최근 요청이 없으면 idle', () => {
+    expect(pick(withPatch({ proxy: { lastRequestAt: NOW - 31 * MIN } }), 'proxy')).toEqual({ level: 'ok', reason: 'idle', fix: null });
+  });
+});
+
+describe('disk (B5)', () => {
+  it('critical = 문제, warn = 주의, unknown = 정상', () => {
+    expect(pick(withPatch({ disk: { status: 'critical' } }), 'disk')).toEqual({ level: 'error', reason: 'critical', fix: null });
+    expect(pick(withPatch({ disk: { status: 'warn' } }), 'disk')).toEqual({ level: 'warn', reason: 'low', fix: null });
+    expect(pick(withPatch({ disk: { status: 'unknown', freeBytes: null } }), 'disk')).toEqual({ level: 'ok', reason: 'unknown', fix: null });
+  });
+});
+
+describe('config', () => {
+  it('yml 오류는 주의(기본값으로 동작 중)', () => {
+    expect(pick(withPatch({ config: { error: 'bad indentation' } }), 'config')).toEqual({ level: 'warn', reason: 'parse-error', fix: 'settings#config' });
+  });
+  it('파일이 없으면 기본값 — 정상(absent)', () => {
+    expect(pick(withPatch({ config: { exists: false } }), 'config')).toEqual({ level: 'ok', reason: 'absent', fix: null });
+  });
+});
