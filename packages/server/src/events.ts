@@ -145,6 +145,13 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
           console.error('[meta-docs] syncCwd failed on SessionStart:', e);
         }
       }
+    } else if (event.event_type === 'PreCompact') {
+      // 압축 시작 — requests 행이 생기지 않아 new_request 가 안 나가므로 따로 알린다.
+      // 웹 세션 상세가 이 신호로 컨텍스트 값을 다시 받아 '압축 후 측정 대기' 로 바꾼다.
+      broadcastSessionUpdate({
+        session_id: event.session_id,
+        action: 'compacting',
+      });
     } else if (event.event_type === 'Stop') {
       // Stop: 사용자가 본 Claude 응답 텍스트를 requests 테이블에 'response' 타입으로 저장
       saveAssistantResponse(db, payload, event.timestamp, projectRoot);
