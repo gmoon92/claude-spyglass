@@ -16,6 +16,7 @@ import type { SpyglassDatabase } from '@spyglass/storage';
 import { corsHeaders, preflightResponse } from '@spyglass/types';
 import { config } from '@spyglass/types';
 import { rejectCrossSiteWrite } from './origin-guard';
+import { getVersionCache } from '../version-checker';
 
 /**
  * web 정적 파일 루트 — packaged(Electron desktop) 환경에서는 `SPYGLASS_WEB_ROOT`
@@ -31,6 +32,18 @@ const WEB_ROOT: string = config.paths.webRoot || fileURLToPath(new URL('../../..
 /** web 디렉토리 안 파일을 Bun.file 로 반환. subPath 는 '/' 로 시작하는 URL path. */
 function webFile(subPath: string) {
   return Bun.file(pathJoin(WEB_ROOT, subPath.replace(/^\//, '')));
+}
+
+/**
+ * /health 의 version — 실행 중 버전(기동 시점에 고정, version-checker).
+ * 버전을 못 읽어도 /health 는 실패하면 안 된다(프록시 스니펫·데스크톱이 생존 확인에 쓴다) → 'unknown'.
+ */
+function healthVersion(): string {
+  try {
+    return getVersionCache().runningVersion;
+  } catch {
+    return 'unknown';
+  }
 }
 
 /**
@@ -85,7 +98,7 @@ export async function handleRequest(req: Request, db: SpyglassDatabase): Promise
           status: 'ok',
           service: 'spyglass',
           timestamp: Date.now(),
-          version: '0.1.0',
+          version: healthVersion(),
         }),
         {
           headers: {

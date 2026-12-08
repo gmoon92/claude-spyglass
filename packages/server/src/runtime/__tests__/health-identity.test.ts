@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
 import { handleRequest } from '../dispatch';
+import { getVersionCache } from '../../version-checker';
 
 const db = new SpyglassDatabase({ dbPath: join(tmpdir(), `spyglass-health-${Date.now()}.db`), autoInit: true });
 afterAll(() => closeDatabase());
@@ -21,5 +22,12 @@ describe('/health 식별 필드', () => {
     const body = await res.json();
     expect(body.service).toBe('spyglass');
     expect(body.status).toBe('ok');
+  });
+
+  it('version 은 실행 중 버전이다(하드코딩 0.1.0 아님)', async () => {
+    const res = await handleRequest(new Request('http://127.0.0.1:45277/health'), db);
+    const body = await res.json();
+    expect(body.version).toBe(getVersionCache().runningVersion);
+    expect(body.version).not.toBe('0.1.0');
   });
 });
