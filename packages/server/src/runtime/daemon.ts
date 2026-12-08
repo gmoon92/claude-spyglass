@@ -11,6 +11,8 @@
  *    - `restart`: stop + start (PID 파일 모드 기준).
  *    - `status` : 동작 모드(managed daemon / serve / unknown) 표시.
  *    - `doctor` / `analyze` : @see cli/doctor, cli/analyze 위임.
+ *    - `config` : 적용 중인 설정값·출처 표(@see cli/config).
+ *  - 서버를 띄우는 명령(serve/restart)은 먼저 application.yml 을 처음 한 번 만든다(ensureConfigFile — 있으면 그대로).
  *  - graceful shutdown 신호 핸들링: SIGTERM/SIGINT → stopServer → process.exit.
  *
  * 의존성:
@@ -24,11 +26,11 @@
  *  - graceful shutdown deadline/진행도 표시 정책도 여기에 모은다 (단일 SSoT).
  *  - brew lifecycle 충돌 방지 — `serve` 는 launchd 직접 호출용, `start` 는 사용자 편의.
  *
- * 환경 변수:
- *  - SPYGLASS_PID_FILE             — PID 파일 경로 오버라이드 (기본 ~/.spyglass/server.pid)
- *  - SPYGLASS_SHUTDOWN_TIMEOUT_MS  — graceful shutdown deadline (기본 10000)
- *  - SPYGLASS_DAEMON_LOG           — `start` 의 detached child stdout/stderr 리다이렉트 경로
- *                                    (기본 ~/.spyglass/server.log)
+ * 설정(application.yml — 환경변수로 덮을 수 있음):
+ *  - spyglass.paths.pid-file               — PID 파일 경로 (기본 ~/.spyglass/server.pid)
+ *  - spyglass.server.shutdown-timeout-ms   — graceful shutdown deadline (기본 10000)
+ *  - spyglass.logging.daemon-log           — `start` 의 detached child stdout/stderr 리다이렉트 경로
+ *                                            (기본 logs/server/ 일자 버킷)
  *
  * 종료 코드:
  *  - 0: 정상
@@ -49,16 +51,30 @@ import { getInFlightCount } from './in-flight';
 import { doctor } from '../cli/doctor';
 import { analyze } from '../cli/analyze';
 import { openCommand } from '../cli/open';
+import { configCommand } from '../cli/config';
 import { isDiagEnabled } from '../diag-log';
 import { serverLogBucketForToday } from './log-paths';
-import { setting } from '@spyglass/types';
+import { config, ensureConfigFile } from '@spyglass/types';
+
+/**
+ * 서버 기동 전에 application.yml 을 처음 한 번 만든다(있으면 아무것도 안 함).
+ * 만들지 못해도(권한·읽기 전용 디스크) 서버는 기본값으로 떠야 하므로 경고만 남긴다.
+ */
+function prepareConfigFile(): void {
+  try {
+    const r = ensureConfigFile();
+    if (r.created) process.stderr.write(`[Server] Created config file: ${r.path}\n`);
+  } catch (err) {
+    process.stderr.write(`[Server] Could not create config file (using defaults): ${String(err)}\n`);
+  }
+}
 
 /** double-signal 보호 플래그 — 두 번째 신호는 force-quit로 해석 */
 let shuttingDown = false;
 
 function getPidFile(): string {
   // 운영/임시 인스턴스 분리: 환경변수로 PID 파일 경로 오버라이드 가능
-  return setting('SPYGLASS_PID_FILE') || `${process.env.HOME}/.spyglass/server.pid`;
+  return config.paths.pidFile || `${process.env.HOME}/.spyglass/server.pid`;
 }
 
 /**
@@ -180,7 +196,7 @@ async function commandStart(pidFile: string): Promise<void> {
   let logPath: string | null = null;
   let childStdio: ('ignore' | 'inherit' | number)[] = ['ignore', 'inherit', 'inherit'];
   if (diagOn) {
-    logPath = setting('SPYGLASS_DAEMON_LOG') || serverLogBucketForToday();
+    logPath = config.logging.daemonLog || serverLogBucketForToday();
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     const logFd = fs.openSync(logPath, 'a');
     childStdio = ['ignore', logFd, logFd];
@@ -298,6 +314,7 @@ async function commandRestart(pidFile: string): Promise<void> {
   }
 
   // 2. 서버 시작
+  prepareConfigFile();
   startServer();
   writePidFile(pidFile);
   console.log(`[Server] Restarted (PID: ${process.pid})`);
@@ -333,6 +350,7 @@ function commandStatus(pidFile: string): void {
  * PID 파일을 만들지 않고 stdout/stderr 를 그대로 유지한다 — 호스트 supervisor 가 로그/생명주기 책임.
  */
 function commandServe(): void {
+  prepareConfigFile();
   startServer();
   installShutdownHandlers(null);
 }
@@ -372,13 +390,16 @@ export async function dispatchDaemonCommand(args: string[]): Promise<void> {
     case 'open':
       await openCommand();
       break;
+    case 'config':
+      configCommand(rest);
+      break;
     case undefined:
       // 인자 없이 호출 — `serve` 와 동일. brew services 가 `run [opt_bin/"spyglass"]` 만 적어도 동작.
       commandServe();
       break;
     default:
       console.error(`[Server] Unknown command: ${command}`);
-      console.error('Usage: spyglass <serve|start|stop|restart|status|open|doctor|analyze>');
+      console.error('Usage: spyglass <serve|start|stop|restart|status|open|config|doctor|analyze>');
       process.exit(1);
   }
 }
