@@ -8,6 +8,8 @@
  *   타입: StripStats
  *   함수: getStripStats
  *
+ *   오류율은 실제 도구 실패(PostToolUseFailure) 기준 — tool-failure.ts 참조.
+ *
  *   비용(cost_usd / cache_savings_usd)은 정확한 가격 플랜을 알 수 없는 추정치라 제거됨.
  *   P95 계산은 aggregate-latency.ts의 computeP95 헬퍼를 재사용해 중복 제거.
  */
@@ -15,20 +17,7 @@
 import type { Database } from 'bun:sqlite';
 import { computeP95 } from './aggregate-latency';
 import { loadArchivedRequestRows } from './read';
-
-/**
- * tool_detail 오류 패턴 JS 미러 — getStripStats의 SQL LIKE 4종(error/[오류]/エラー/错误)을 archive
- * 원행에 동일 적용(다국어 오류 표기). SQL 표현과 나란히 관리(정책 변경 시 함께 수정).
- */
-function isToolError(toolDetail?: string | null): boolean {
-  if (!toolDetail) return false;
-  return (
-    toolDetail.toLowerCase().includes('error') ||
-    toolDetail.includes('[오류]') ||
-    toolDetail.includes('エラー') ||
-    toolDetail.includes('错误')
-  );
-}
+import { getToolFailures } from './tool-failure';
 
 /** Command Center Strip 통계 */
 export interface StripStats {
@@ -78,33 +67,24 @@ export function getStripStats(
   ].sort((a, b) => a - b);
   const p95_duration_ms = computeP95(durations.map((duration_ms) => ({ duration_ms })));
 
-  // 2. 오류율 — 지정 기간 tool_call PostToolUse 레코드 중 오류 패턴 포함 비율
-  const errorRange = buildRangeClause([
+  // 2. 오류율 — 실패 ÷ (완료 + 실패). 실패한 호출은 완료 행(event_type='tool')이 없고
+  //    PostToolUseFailure 이벤트로만 남는다. 판정 기준은 tool-failure.ts(사용자 중단 제외).
+  const doneRange = buildRangeClause([
     "type = 'tool_call'",
     "event_type = 'tool'",
   ]);
-  const errorStats = db.query(`
-    SELECT
-      COUNT(*) AS total,
-      SUM(CASE
-        WHEN LOWER(tool_detail) LIKE '%error%'
-           OR tool_detail LIKE '%[오류]%'
-           OR tool_detail LIKE '%エラー%'
-           OR tool_detail LIKE '%错误%'
-        THEN 1 ELSE 0
-      END) AS errors
+  const doneRow = db.query(`
+    SELECT COUNT(*) AS total
     FROM requests
-    WHERE ${errorRange.sql}
-  `).get(...errorRange.params) as { total: number; errors: number };
+    WHERE ${doneRange.sql}
+  `).get(...doneRange.params) as { total: number };
 
-  // Archive 구간 오류율 병합 — 동일 필터(tool_call/tool) + tool_detail 오류 패턴 JS 미러.
-  let total = errorStats.total;
-  let errors = errorStats.errors;
+  let completed = doneRow.total;
   for (const r of loadArchivedRequestRows(db, { fromTs, toTs })) {
-    if (r.type !== 'tool_call' || r.event_type !== 'tool') continue;
-    total++;
-    if (isToolError(r.tool_detail)) errors++;
+    if (r.type === 'tool_call' && r.event_type === 'tool') completed++;
   }
+  const errors = getToolFailures(db, { fromTs, toTs }).length;
+  const total = completed + errors;
 
   const error_rate = total > 0 ? errors / total : 0;
 

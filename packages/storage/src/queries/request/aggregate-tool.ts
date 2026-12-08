@@ -11,11 +11,13 @@
  *   데이터 신뢰도 표지 필드 (data-honesty-ui):
  *   - confidence_low_count: tokens_confidence='low' 행 수
  *   - confidence_error_count: tokens_confidence='error' 행 수
- *   - error_count: tool_detail에 'Error' 포함 OR tokens_confidence='error' 행 수 (합산)
+ *   - error_count: 실제 도구 실패(PostToolUseFailure, 사용자 중단 제외) 수 — tool-failure.ts 가 단일 출처.
+ *     실패한 호출은 완료 행이 없어 SQL 집계 뒤 이벤트 기준으로 채운다(withFailures).
  */
 
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
+import { countFailuresBy, getToolFailures, type ToolFailureFilter } from './tool-failure';
 
 /** 도구별 통계 (tool_call 타입만, tool_name 단위 집계) */
 export interface ToolStats {
@@ -35,6 +37,34 @@ export interface SessionToolStats extends ToolStats {
   pct_of_total_tokens: number;
 }
 
+/**
+ * SQL 집계 행에 실제 실패 수(error_count)를 채운다.
+ *  - key: 행의 tool_name 이 raw 이름이면 'tool_name', Agent(<type>)/Skill(<name>) 라벨이면 'label'.
+ *  - addMissing: 완료 행 없이 실패만 있는 도구도 행으로 보여 줄지(도구 탭). 숫자 필드는 0.
+ */
+function withFailures<T extends ToolStats>(
+  db: Database,
+  rows: T[],
+  filter: ToolFailureFilter,
+  key: 'tool_name' | 'label',
+  addMissing: boolean,
+): T[] {
+  const counts = countFailuresBy(getToolFailures(db, filter), key);
+  const out = rows.map((r) => ({ ...r, error_count: counts.get(r.tool_name) ?? 0 }));
+  if (addMissing) {
+    const seen = new Set(rows.map((r) => r.tool_name));
+    for (const [name, n] of counts) {
+      if (seen.has(name)) continue;
+      out.push({
+        tool_name: name, call_count: 0, total_tokens: 0, avg_tokens: 0, avg_duration_ms: 0,
+        max_duration_ms: 0, error_count: n, confidence_low_count: 0, confidence_error_count: 0,
+        pct_of_total_tokens: 0,
+      } as unknown as T);
+    }
+  }
+  return out;
+}
+
 export function getToolStats(
   db: Database,
   limit: number = 20,
@@ -49,7 +79,7 @@ export function getToolStats(
 
   params.push(limit.toString());
 
-  return db.query(`
+  const rows = db.query(`
     SELECT
       tool_name,
       COUNT(*) as call_count,
@@ -57,7 +87,7 @@ export function getToolStats(
       COALESCE(AVG(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE NULL END), 0) as avg_tokens,
       COALESCE(AVG(CASE WHEN duration_ms > 0 THEN duration_ms ELSE NULL END), 0)  AS avg_duration_ms,
       COALESCE(MAX(duration_ms), 0)  AS max_duration_ms,
-      SUM(CASE WHEN tool_detail LIKE '%Error%' OR tool_detail LIKE '%error%' OR tokens_confidence='error' THEN 1 ELSE 0 END) AS error_count,
+      0 AS error_count,
       SUM(CASE WHEN tokens_confidence='low'   THEN 1 ELSE 0 END) AS confidence_low_count,
       SUM(CASE WHEN tokens_confidence='error' THEN 1 ELSE 0 END) AS confidence_error_count
     FROM requests
@@ -66,13 +96,14 @@ export function getToolStats(
     ORDER BY call_count DESC
     LIMIT ?
   `).all(...params) as ToolStats[];
+  return withFailures(db, rows, { fromTs: fromTs || undefined, toTs: toTs || undefined }, 'tool_name', false);
 }
 
 export function getSessionToolStats(
   db: Database,
   sessionId: string
 ): SessionToolStats[] {
-  return db.query(`
+  const rows = db.query(`
     WITH session_total AS (
       SELECT COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 1) AS total
       FROM requests
@@ -86,7 +117,7 @@ export function getSessionToolStats(
       COALESCE(AVG(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE NULL END), 0) AS avg_tokens,
       COALESCE(AVG(CASE WHEN duration_ms > 0 THEN duration_ms ELSE NULL END), 0)  AS avg_duration_ms,
       COALESCE(MAX(duration_ms), 0)  AS max_duration_ms,
-      SUM(CASE WHEN tool_detail LIKE '%Error%' OR tool_detail LIKE '%error%' OR tokens_confidence='error' THEN 1 ELSE 0 END) AS error_count,
+      0 AS error_count,
       SUM(CASE WHEN tokens_confidence='low'   THEN 1 ELSE 0 END) AS confidence_low_count,
       SUM(CASE WHEN tokens_confidence='error' THEN 1 ELSE 0 END) AS confidence_error_count,
       ROUND(COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 0) * 100.0 / (SELECT total FROM session_total), 1) AS pct_of_total_tokens
@@ -98,6 +129,7 @@ export function getSessionToolStats(
     GROUP BY tool_name
     ORDER BY avg_duration_ms DESC
   `).all(sessionId, sessionId) as SessionToolStats[];
+  return withFailures(db, rows, { sessionId }, 'tool_name', true);
 }
 
 /**
@@ -171,7 +203,7 @@ export function getProjectToolStats(
   if (fromTs) params.push(fromTs);
   if (toTs)   params.push(toTs);
 
-  return db.query(`
+  const rows = db.query(`
     WITH project_total AS (
       SELECT COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 1) AS total
       FROM requests
@@ -186,7 +218,7 @@ export function getProjectToolStats(
       COALESCE(AVG(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE NULL END), 0) AS avg_tokens,
       COALESCE(AVG(CASE WHEN duration_ms > 0 THEN duration_ms ELSE NULL END), 0)  AS avg_duration_ms,
       COALESCE(MAX(duration_ms), 0)  AS max_duration_ms,
-      SUM(CASE WHEN tool_detail LIKE '%Error%' OR tool_detail LIKE '%error%' OR tokens_confidence='error' THEN 1 ELSE 0 END) AS error_count,
+      0 AS error_count,
       SUM(CASE WHEN tokens_confidence='low'   THEN 1 ELSE 0 END) AS confidence_low_count,
       SUM(CASE WHEN tokens_confidence='error' THEN 1 ELSE 0 END) AS confidence_error_count,
       ROUND(COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 0) * 100.0 / (SELECT total FROM project_total), 1) AS pct_of_total_tokens
@@ -199,4 +231,5 @@ export function getProjectToolStats(
     GROUP BY ${PROJECT_TOOL_LABEL_EXPR}
     ORDER BY total_tokens DESC, call_count DESC
   `).all(...cteParams, ...params) as SessionToolStats[];
+  return withFailures(db, rows, { projectName, fromTs: fromTs || undefined, toTs: toTs || undefined }, 'label', true);
 }
