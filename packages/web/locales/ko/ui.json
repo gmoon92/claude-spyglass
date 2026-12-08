@@ -879,5 +879,53 @@
       "logs-title": "로그 파일",
       "no-logs": "로그 디렉토리가 비어 있거나 존재하지 않습니다."
     }
+  },
+  "status-line": {
+    "aria": "상태 요약",
+    "overall": {
+      "ok": "정상",
+      "warn": "확인 필요",
+      "error": "문제 있음"
+    },
+    "today-sessions": "오늘 세션 {{count}}개",
+    "last-activity": "마지막 활동 {{when}}",
+    "version-latest": "v{{version}} 최신 ({{when}} 확인)"
+  },
+  "status": {
+    "version": {
+      "up-to-date": "최신 버전",
+      "checking": "업데이트 확인 중",
+      "update-available": "새 버전 {{latestTag}} — 업데이트",
+      "check-failed": "업데이트 확인 실패",
+      "restart-required": "재시작하면 새 버전 적용",
+      "migration-lag": "데이터 업데이트 대기 중"
+    },
+    "hooks": {
+      "receiving": "수집 중",
+      "idle": "최근 30분 활동 없음",
+      "profile-incomplete": "훅 일부가 등록되지 않음",
+      "not-registered": "훅이 등록되지 않아 수집 안 됨",
+      "settings-broken": "Claude Code 설정 파일 오류",
+      "script-missing": "훅 스크립트 파일이 없음",
+      "not-receiving": "훅 기록이 들어오지 않음"
+    },
+    "proxy": {
+      "receiving": "프록시 수집 중",
+      "idle": "프록시 대기 중",
+      "bypassed": "프록시를 거치지 않은 세션 {{bypassedSessions}}개 — 토큰 일부 추정",
+      "not-installed": "프록시가 꺼져 있어 토큰 일부 추정",
+      "corrupted": "프록시 셸 설정이 손상됨"
+    },
+    "disk": {
+      "enough": "디스크 여유 충분",
+      "unknown": "디스크 여유를 확인하지 못함",
+      "low": "디스크 공간 부족",
+      "critical": "디스크가 거의 가득 차 일부 기록 중단"
+    },
+    "config": {
+      "valid": "설정 파일 정상",
+      "absent": "기본 설정 사용 중",
+      "parse-error": "설정 파일 오류 — 기본값으로 동작 중"
+    }
   }
 }
