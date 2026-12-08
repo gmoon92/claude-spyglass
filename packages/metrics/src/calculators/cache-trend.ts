@@ -8,7 +8,8 @@
  *   데이터 기준(ux-clarity A6 과 같은 단일 출처): storage getCacheUsageHourly — 프록시 실측 우선,
  *   프록시 기록이 없는 세션은 훅 추정(같은 API 응답은 한 번). prompt 행은 세지 않는다(직전 턴 값).
  *   예전에는 stats_hourly 의 type='prompt' 행만 세어 직전 턴 값으로 적중률·절감을 냈다.
- *   hit_rate = cache_read / (tokens_input + cache_read), savings_tokens = cache_read (정의는 그대로).
+ *   hit_rate = cache_read / (tokens_input + cache_creation + cache_read) — 전체 입력 중 캐시에서 읽은 비율.
+ *     캐시 쓰기를 빼면 늘 99.9%대라 정보가 없었다(2026-12-09 결정). savings_tokens = cache_read.
  *   estimated: 창 안에 훅 추정이 섞였으면 true — 화면이 '추정' 을 붙인다.
  *
  *   흐름: getCacheUsageHourly raw → fillHourSlots → 마지막 valid hit_rate 추출.
@@ -32,7 +33,7 @@ export function computeCacheTrend(db: Database, window: TimeWindow): CacheTrendP
   const fromMs = window.from ?? (toMs - 24 * 3_600_000);
 
   const raw = getCacheUsageHourly(db, fromMs, toMs).map((r) => {
-    const denom = r.tokens_input + r.cache_read_tokens;
+    const denom = r.tokens_input + r.cache_creation_tokens + r.cache_read_tokens;
     const hit = denom > 0 ? r.cache_read_tokens / denom : null;
     return {
       hour_ts: r.hour_ts,

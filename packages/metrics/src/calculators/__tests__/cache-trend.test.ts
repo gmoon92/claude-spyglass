@@ -6,7 +6,8 @@
  *    - 프록시를 거친 세션은 proxy_requests(API 호출 1건 = 1행, 실측).
  *    - 프록시 기록이 없는 세션은 훅 응답·도구 행으로 추정(같은 API 응답은 한 번만), estimated=true.
  *    - prompt 행은 세지 않는다 — prompt 행 usage 는 직전 턴 마지막 호출 값이라 그 시간의 값이 아니다.
- *   1h 버킷 hit_rate = cache_read / (tokens_input + cache_read), savings_tokens = cache_read.
+ *   1h 버킷 hit_rate = cache_read / (tokens_input + cache_creation + cache_read) — 전체 입력 중 캐시에서 읽은 비율
+ *   (2026-12-09 결정: 캐시 쓰기를 빼면 늘 99.9%대라 정보가 없었다). savings_tokens = cache_read.
  *   계산기는 (1) fillHourSlots 빈슬롯 null/0 채움 (2) 끝에서부터 마지막 valid hit_rate (3) savings 합.
  *
  *   재현한 버그: 예전에는 stats_hourly 의 type='prompt' 행만 세서, 직전 턴 값으로 적중률·절감을 냈다.
@@ -101,16 +102,28 @@ describe('computeCacheTrend — 엣지/경계', () => {
     expect(r.savings_tokens_total).toBe(0);
   });
 
-  it('input=0, cache_read=0 — denom=0 → hit_rate=null (현재 동작 고정)', () => {
+  it('캐시 쓰기만 있으면 입력은 있었지만 읽기 0 → hit_rate=0 (null 아님)', () => {
     const window: TimeWindow = { from: T0, to: T0 + HOUR, label: 'custom' };
-    // cache_creation만 있고 input/cache_read 둘 다 0 → 버킷은 생기나 denom=0
     insertPrompt('p1', T0 + 1000, { tokens_input: 0, cache_read: 0, cache_create: 500 });
     const r = computeCacheTrend(db.instance, window);
-
-    // denom>0일 때만 hit_rate, 아니면 null → 빈슬롯과 동일하게 null 유지
-    expect(r.buckets[0].hit_rate).toBeNull();
+    expect(r.buckets[0].hit_rate).toBe(0);
     expect(r.buckets[0].savings_tokens).toBe(0);
+    expect(r.hit_rate_now).toBe(0);
+  });
+
+  it('input·cache_read·cache_creation 모두 0 — denom=0 → hit_rate=null', () => {
+    const window: TimeWindow = { from: T0, to: T0 + HOUR, label: 'custom' };
+    insertPrompt('p1', T0 + 1000, { tokens_input: 0, cache_read: 0, cache_create: 0 });
+    const r = computeCacheTrend(db.instance, window);
+    expect(r.buckets[0].hit_rate).toBeNull();
     expect(r.hit_rate_now).toBeNull();
+  });
+
+  it('분모에 캐시 쓰기를 넣는다 — input 100 + 쓰기 100 + 읽기 200 → 0.5', () => {
+    const window: TimeWindow = { from: T0, to: T0 + HOUR, label: 'custom' };
+    insertPrompt('p1', T0 + 1000, { tokens_input: 100, cache_create: 100, cache_read: 200 });
+    const r = computeCacheTrend(db.instance, window);
+    expect(r.buckets[0].hit_rate).toBe(0.5);
   });
 });
 
