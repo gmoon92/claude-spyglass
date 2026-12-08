@@ -53,6 +53,7 @@ async function runHook(stdin: string, extraEnv: Record<string, string>): Promise
       HOME: fakeHome,
       SPYGLASS_HOST: '127.0.0.1',
       SPYGLASS_PORT: String(server.port),
+      SPYGLASS_LEGACY_PORTS: '', // 거부돼도 옛 포트(운영 서버)로 넘어가지 않게
       SPYGLASS_TIMEOUT: '3',
       ...extraEnv,
     },

@@ -9,7 +9,7 @@
  * bash 스크립트를 실제 spawn 해 stdin 으로 payload 를 흘려넣고 파일시스템 결과를 확인한다.
  */
 
-import { describe, test, expect, afterEach } from 'bun:test';
+import { describe, test, expect, afterEach, afterAll } from 'bun:test';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdtempSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -17,6 +17,13 @@ import { mkdtempSync, existsSync, readFileSync, readdirSync, rmSync } from 'node
 const SCRIPT = resolve(import.meta.dir, '../../../../hooks/spyglass-collect.sh');
 
 const createdHomes: string[] = [];
+
+/**
+ * 훅이 보내는 곳 — 이 테스트 전용 빈 서버. 포트를 주지 않으면 훅은 기본 포트(45277)로, 거부되면 옛 포트(9999)로
+ * 보내 **실행 중인 운영 서버**에 테스트 요청이 들어간다(2026-12-08 서버 로그의 `discarded … {"t":"x"}`).
+ */
+const sink = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response(null, { status: 204 }) });
+afterAll(() => sink.stop(true));
 
 async function runCollect(
   extraEnv: Record<string, string>,
@@ -31,6 +38,8 @@ async function runCollect(
       HOME: home,
       PATH: process.env.PATH ?? '',
       SPYGLASS_TIMEOUT: '1',
+      SPYGLASS_PORT: String(sink.port),
+      SPYGLASS_LEGACY_PORTS: '',
       ...extraEnv,
     },
     stdout: 'ignore',
