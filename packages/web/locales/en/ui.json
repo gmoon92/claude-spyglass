@@ -91,7 +91,8 @@
       "tabs-aria": "Behavior Definitions sub-tabs",
       "body-aria": "Behavior Definitions body",
       "tool-stats-aria": "Project tool stats",
-      "flow-aria": "Behavior call flow"
+      "flow-aria": "Behavior call flow",
+      "top-calls-aria": "Most called"
     },
     "footer": {
       "help-title": "Keyboard shortcuts (?)",

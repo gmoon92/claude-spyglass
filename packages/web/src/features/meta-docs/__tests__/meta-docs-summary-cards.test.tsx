@@ -77,8 +77,8 @@ describe('MetaDocsBehaviorBars — behavior mini-bar (원본 #metaDocsToolStats 
     expect(html).toContain('obs-cat-pct');
     // 신규(미정의) 클래스로의 회귀 방지 가드.
     expect(html).not.toContain('meta-docs-summary-bars');
-    // 랭킹 계약: type 고정 라벨이 아닌 "top behaviors by invocations" 로 전환.
-    expect(html).toContain('aria-label="top behaviors by invocations"');
+    // 랭킹 계약: type 고정 라벨이 아닌 "호출 많은 순" 목록 라벨(언어리소스)로 전환.
+    expect(html).toContain('aria-label="ui:html.meta-docs.top-calls-aria"');
   });
   it('문서별 invocations 랭킹(desc) — 등록 문서명 + 호출수 노출, unused(0건) 제외', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsBehaviorBars, { rows: ROWS }));

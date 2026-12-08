@@ -63,6 +63,7 @@ function SysLibPane({
   /** 행 클릭 → 본문 상세 모달(원본 .syslib-row 클릭 → showDetailModal). */
   onOpenRow: (hash: string) => void;
 }): ReactElement {
+  const { t } = useTranslation();
   const bodyRef = useRef<HTMLDivElement>(null);
   // useColResize 가 effect 안에서 1회 읽는 tableRef.current 를 #sysLibBody 내부 .syslib-table 로 lazy resolve.
   const tableRef = useMemo<RefObject<HTMLTableElement>>(
@@ -75,7 +76,7 @@ function SysLibPane({
   );
   const hasRows = !!rows && rows.length > 0;
   return (
-    <div id="sysLibBody" className="syslib-body" role="region" aria-label="System prompt library" ref={bodyRef}>
+    <div id="sysLibBody" className="syslib-body" role="region" aria-label={t('ui:html.syslib-body-aria')} ref={bodyRef}>
       <SystemPromptLibrary rows={rows} sort={sort} onSort={onSort} onOpenRow={onOpenRow} />
       {hasRows ? <SysLibColResize key={`syslib-colresize-${String(hasRows)}`} tableRef={tableRef} /> : null}
     </div>
@@ -201,7 +202,7 @@ export function SessionDetailContainer({
       //   inner wrapper(llm-input-body)는 llm-input.css 스크롤/레이아웃 SSoT 라 반드시 유지한다.
       return (
         <div id="detailLlmInputView" className="detail-content">
-          <div id="llmInputBody" className="llm-input-body" role="region" aria-label="API payload">
+          <div id="llmInputBody" className="llm-input-body" role="region" aria-label={t('ui:html.llm-input-aria')}>
             <LLMInput
               sessionId={sessionId}
               requestId={llm.requestId}

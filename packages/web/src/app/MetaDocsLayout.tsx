@@ -436,7 +436,7 @@ export function MetaDocsLayout(): ReactElement {
             누락됐던 회귀를 복원. layout.css 가 --left-panel-width 를 모드 무관 적용한다. */}
         <div
           className="panel-resize-handle"
-          data-tip="Drag to resize · Double-click to fit content"
+          data-tip={tx('ui:html.left-panel.resize-title')}
           ref={widthHandleRef}
         />
 
@@ -505,7 +505,7 @@ export function MetaDocsLayout(): ReactElement {
         <div
           className="panel-vertical-handle"
           id="panelVerticalHandle"
-          data-tip="Drag to resize height"
+          data-tip={tx('ui:html.left-panel.vertical-handle-title')}
           ref={vTopHandleRef}
         />
 
@@ -533,12 +533,12 @@ export function MetaDocsLayout(): ReactElement {
       <section
         id="metaDocsRoot"
         className="meta-docs-root"
-        aria-label="Behavior Definitions catalog"
+        aria-label={tx('ui:html.meta-docs.root-aria')}
         data-testid="meta-docs-root"
         data-meta-subtab={metaSubTab}
       >
         {/* meta-tabs(원본 :794 / initMetaSubTabs:82) — docs/tools 서브탭 + actions 슬롯. */}
-        <div className="meta-tabs" role="tablist" aria-label="Behavior Definitions sub-tabs" id="metaTabBar">
+        <div className="meta-tabs" role="tablist" aria-label={tx('ui:html.meta-docs.tabs-aria')} id="metaTabBar">
           <div className="meta-tabs-list" role="presentation">
             <button
               type="button"
@@ -606,7 +606,7 @@ export function MetaDocsLayout(): ReactElement {
           className="meta-docs-body"
           role="tabpanel"
           aria-labelledby="metaTabDocs"
-          aria-label="Behavior Definitions body"
+          aria-label={tx('ui:html.meta-docs.body-aria')}
           {...(showTools ? { hidden: true } : {})}
         >
           {/* flow ego-graph(원본 renderHtml flowRegion:661) — MetaDocsFlow 가 #metaDocsFlowRegion 내부 SVG 빌드. */}
@@ -622,7 +622,7 @@ export function MetaDocsLayout(): ReactElement {
           <div
             className="panel-vertical-handle meta-docs-flow-handle"
             id="metaDocsFlowHandle"
-            data-tip="Drag to resize height"
+            data-tip={tx('ui:html.left-panel.vertical-handle-title')}
             ref={flowHandleRef}
           />
           {/* 카탈로그 영역(원본 .meta-docs-catalog-area:673) — 1fr + overflow-y:auto. */}
@@ -675,7 +675,7 @@ export function MetaDocsLayout(): ReactElement {
           className="meta-tool-stats-body"
           role="tabpanel"
           aria-labelledby="metaTabToolStats"
-          aria-label="Project tool stats"
+          aria-label={tx('ui:html.meta-docs.tool-stats-aria')}
           {...(showTools ? {} : { hidden: true })}
         >
           {showTools ? (

@@ -38,7 +38,7 @@ export function SettingsLayout(): ReactElement {
       id="settingsView"
       className="settings-view settings-view--router"
       data-testid="settings-layout"
-      aria-label="Settings panel"
+      aria-label={t('ui:html.settings.root-aria')}
     >
       <div className="settings-content">
         <SettingsSheet onCopy={onCopy} focusId={hash.replace(/^#/, '') || undefined} />
