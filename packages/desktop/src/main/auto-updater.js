@@ -34,7 +34,7 @@
  */
 
 import { app, dialog, shell } from 'electron';
-import { isBrewInstall, upgradeWithBrew, CASK_FULL_NAME } from './brew-upgrade.js';
+import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, CASK_FULL_NAME, FORMULA_FULL_NAME } from './brew-upgrade.js';
 
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
@@ -225,4 +225,32 @@ export async function checkForUpdates(opts = {}) {
   if (silent && skippedVersions.has(latest)) return;
 
   await showUpdateDialog(release);
+}
+
+/**
+ * 앱은 새 버전인데 붙은 서버(`brew services`)가 옛 버전일 때 — 서버도 같은 버전으로 올리고 다시 시작하길 권한다.
+ * 앱이 직접 띄운 서버는 앱 재시작 때 함께 바뀌므로 여기 오지 않는다(server-version.js decideServerAction).
+ * @param {{ version: string, channel: string }} server
+ * @param {() => void} onRestarted 서버 재시작 후 화면을 다시 불러오는 콜백
+ */
+export async function offerServerUpgrade(server, onRestarted) {
+  const r = await dialog.showMessageBox({
+    type: 'info',
+    title: '서버도 업데이트하세요',
+    message: `앱은 v${app.getVersion()} 인데 서버는 v${server.version} 입니다.`,
+    detail: `Homebrew 서버(brew services)를 같은 버전으로 올리고 다시 시작합니다.\n  brew upgrade ${FORMULA_FULL_NAME}\n  brew services restart spyglass`,
+    buttons: ['서버도 업데이트', '나중에'],
+    defaultId: 0,
+    cancelId: 1,
+  });
+  if (r.response !== 0) return;
+  const { ok, output } = await upgradeServerWithBrew();
+  if (ok) { onRestarted(); return; }
+  await dialog.showMessageBox({
+    type: 'warning',
+    title: '서버 업데이트 실패',
+    message: 'Homebrew 서버 업데이트에 실패했습니다.',
+    detail: `터미널에서 직접 실행할 수 있습니다:\n  brew upgrade ${FORMULA_FULL_NAME} && brew services restart spyglass\n\n${output.slice(-800)}`,
+    buttons: ['닫기'],
+  });
 }
