@@ -67,6 +67,20 @@ bun run dev
 
 ![Dashboard Settings — Integration tab one-click install](docs/images/settings-integration.png)
 
+### 配置
+
+所有配置都在 `~/.spyglass/config/application.yml` 这一个文件中(首次运行时自动创建,默认值以注释形式列出)。去掉要修改行前的 `#`、改好值后重启服务器即可。环境变量(如 `SPYGLASS_SERVER_PORT`)优先于文件。
+
+```yaml
+spyglass:
+  server:
+    port: 45277      # 服务器 / proxy 端口
+  storage:
+    retention-days: 30
+```
+
+运行 `spyglass config` 可查看所有配置的当前值及其来源。Hook、`claude()` shell 函数和桌面应用会从 `~/.spyglass/run/server.json` 读取正在运行的服务器端口,因此修改端口后无需改动其他地方。
+
 ---
 
 ## 为什么会有这个项目
@@ -188,7 +202,7 @@ Claude Code CLI
         →  POST /collect   (UserPromptSubmit · Pre/PostToolUse)
         →  POST /events    (SessionStart · Stop · SessionEnd · …)
 ── Proxy Path (opt-in) ────────────────────────────────
-Claude Code CLI  →  Spyglass Server :9999/v1/*  →  Anthropic API
+Claude Code CLI  →  Spyglass Server :45277/v1/*  →  Anthropic API
 ── Storage & streaming ────────────────────────────────
 both paths  →  ~/.spyglass/spyglass.db (SQLite)
             →  SSE  GET /events                (live dashboard push)
