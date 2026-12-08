@@ -367,7 +367,10 @@
     "recent-activity": "Recent activity",
     "yesterday": "Yesterday {{val}}",
     "savings": "Saved {{val}}",
-    "estimated": "incl. est."
+    "estimated": "incl. est.",
+    "title-tokens": "Tokens · last 24h",
+    "title-cache": "Cache hit rate",
+    "title-activity": "Last activity"
   },
   "obs-tooltip": {
     "cache-health": {
@@ -405,6 +408,14 @@
     "token-24h": {
       "title": "Tokens · last 24 hours",
       "desc": "Tokens used in the last 24 hours (input + output + cache write + cache read). Same definition as the top 'Tokens'.\n· Large number: 24-hour total\n· ▲/▼ %: change vs. the same window yesterday\n· Bars: usage per hour\n· 'incl. est.': values for sessions without the proxy were estimated from hook records"
+    },
+    "cache-hit": {
+      "title": "Cache hit rate",
+      "desc": "Share of input tokens read from the cache. Higher means less recomputation, so faster and cheaper.\n· Large number: rate for the most recent hour with data (cache read ÷ (input + cache read))\n· ●: green at 70% or more, blue at 30–69%, orange below 30%\n· Saved: tokens read from the cache in the last 24 hours\n· Line: hourly rate"
+    },
+    "last-activity": {
+      "title": "Last activity",
+      "desc": "When a Claude Code session last recorded anything.\n· Large text: last record time of active sessions\n· ● n: number of active sessions (sessions with a record in the last 30 minutes)\n· Shows 'No activity' when no session is active"
     }
   },
   "context-chart": {

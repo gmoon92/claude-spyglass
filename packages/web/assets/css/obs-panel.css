@@ -37,6 +37,23 @@
   transition: background var(--dur-fast) var(--ease),
               border-color var(--dur-fast) var(--ease);
 }
+/* 제목 있는 카드(토큰·캐시·활동) — 맨 위에 제목 줄(ux-clarity D2). 도구 카테고리 카드는 영향 없음. */
+.obs-card--titled {
+  grid-template-areas:
+    "title   title"
+    "value   trend"
+    "sub     spark";
+}
+.obs-card-title {
+  grid-area: title;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.obs-card--titled .obs-card-empty { grid-row: 2 / -1; }
 .obs-card:hover {
   background: var(--raised);
   border-color: var(--border-strong);
