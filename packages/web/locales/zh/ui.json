@@ -590,7 +590,7 @@
   },
   "stat-tooltip": {
     "context-growth": {
-      "desc": "显示此会话在对话过程中发送给 Claude 的内容（上下文）累积了多少。\n• 深色区域是目前已累积的量，浅色区域是距模型上限的剩余量。\n• 上限因模型而异，使用 1M 上下文的会话最多显示到 1M 令牌。\n• 接近上限时 Claude Code 会自动总结之前的对话来缩减，因此刚总结后图表可能与实际用量略有不同。",
+      "desc": "显示此会话在对话过程中发送给 Claude 的内容（上下文）累积了多少。\n• 深色区域是目前已累积的量，浅色区域是距模型上限的剩余量。\n• 上限因模型而异，使用 1M 上下文的会话最多显示到 1M 令牌。\n• 接近上限时 Claude Code 会总结之前的对话来缩减（压缩，也可用 /compact）。竖向虚线标出该时点，下一回合起显示缩减后的用量。悬停该回合可查看压缩前 → 后的 tokens。",
       "title": "累计令牌"
     },
     "badge": {
@@ -625,7 +625,14 @@
       "accumulated-with-limit": "累计 {{value}} / {{limit}} tokens（{{percent}}%）",
       "accumulated": "累计 {{value}} tokens",
       "delta": "较上一轮 {{delta}} tokens",
-      "model": "模型 {{model}}"
+      "model": "模型 {{model}}",
+      "compaction": "已压缩（{{trigger}}）{{pre}} → {{post}}",
+      "compaction-pending": "已压缩（{{trigger}}）{{pre}} → 等待测量",
+      "compaction-trigger": {
+        "auto": "自动",
+        "manual": "/compact",
+        "unknown": "-"
+      }
     },
     "api-requests": {
       "title": "请求 · API 调用",

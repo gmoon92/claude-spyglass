@@ -590,7 +590,7 @@
   },
   "stat-tooltip": {
     "context-growth": {
-      "desc": "このセッションが会話を続ける中で Claude に送る内容(コンテキスト)がどれだけ積み上がったかを表示します。\n• 濃い領域はこれまでに積み上がった量、薄い領域はモデルの上限までの残りです。\n• 上限はモデルごとに異なり、1M コンテキストを使うセッションは 1M トークンまで表示します。\n• 上限に近づくと Claude Code が以前の会話を自動で要約して減らすため、その直後はグラフと実際の使用量が少し異なることがあります。",
+      "desc": "このセッションが会話を続ける中で Claude に送る内容(コンテキスト)がどれだけ積み上がったかを表示します。\n• 濃い領域はこれまでに積み上がった量、薄い領域はモデルの上限までの残りです。\n• 上限はモデルごとに異なり、1M コンテキストを使うセッションは 1M トークンまで表示します。\n• 上限に近づくと Claude Code が以前の会話を要約して減らします(圧縮、/compact でも可能)。縦の点線がその時点で、次のターンから減った量が表示されます。そのターンにホバーすると圧縮前 → 後のトークンを表示します。",
       "title": "累積トークン"
     },
     "badge": {
@@ -625,7 +625,14 @@
       "accumulated-with-limit": "累積 {{value}} / {{limit}} tokens ({{percent}}%)",
       "accumulated": "累積 {{value}} tokens",
       "delta": "前ターン比 {{delta}} tokens",
-      "model": "モデル {{model}}"
+      "model": "モデル {{model}}",
+      "compaction": "圧縮({{trigger}}) {{pre}} → {{post}}",
+      "compaction-pending": "圧縮({{trigger}}) {{pre}} → 計測待ち",
+      "compaction-trigger": {
+        "auto": "自動",
+        "manual": "/compact",
+        "unknown": "-"
+      }
     },
     "api-requests": {
       "title": "リクエスト · API 呼び出し",

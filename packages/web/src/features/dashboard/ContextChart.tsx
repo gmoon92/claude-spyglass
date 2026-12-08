@@ -20,11 +20,15 @@ import {
   computePoints,
   nearestPointByX,
   buildCtxPointHoverDetail,
+  placeCompactionMarkers,
   type ContextTurn,
   type ChartDims,
   type ChartPoint,
   type ContextWindowInfo,
+  type ContextCompaction,
+  type CompactionMarker,
 } from './context-chart-data';
+import { useSessionCompactions } from './use-session-compactions';
 import { useChartReveal } from '../../hooks/use-chart-reveal';
 import { useTooltipStore } from '../../stores/tooltip-store';
 
@@ -41,6 +45,8 @@ function getCssVar(name: string, fallback: string): string {
 export interface ContextChartRender {
   pts: ChartPoint[];
   window: ContextWindowInfo;
+  /** 압축 경계 — 호버한 점 바로 앞 경계의 압축 정보를 툴팁에 싣는 데 쓴다. */
+  markers: CompactionMarker[];
 }
 
 /**
@@ -50,6 +56,7 @@ export interface ContextChartRender {
  * @param hoveredIdx 호버된 점 인덱스(-1=없음). 해당 점은 수직 점선 가이드 + 확대(r=5) + glow 로 강조.
  * @param progress reveal 진행도(0..1, 기본 1=완성). <1 이면 데이터(fill/라인/점)를 좌→우 clip 으로 드러낸다.
  *                 격자선은 clip 밖이라 항상 전체 표시. 반환 pts 는 progress 와 무관하게 항상 full 좌표(hit-test SSoT).
+ * @param compactions 세션 압축 이력 — 턴 사이에 세로 점선 경계로 그린다(placeCompactionMarkers).
  * @returns 그린 점 좌표(ChartPoint[])와 window 정보. 컴포넌트가 mousemove hit-test 에 동일 좌표계로 재사용.
  *          빈 상태/canvas 부재 시 null(컴포넌트가 hit-test 비활성).
  */
@@ -58,6 +65,7 @@ export function drawContextChartToCanvas(
   turns: ReadonlyArray<ContextTurn> | null | undefined,
   hoveredIdx = -1,
   progress = 1,
+  compactions: ReadonlyArray<ContextCompaction> = [],
 ): ContextChartRender | null {
   if (!canvas) return null;
   const model = computeContextChartModel(turns);
@@ -173,9 +181,39 @@ export function drawContextChartToCanvas(
     ctx.restore();
   }
 
+  // 압축 경계 — 압축 뒤 첫 턴 앞(직전 점과의 가운데)에 세로 점선. 양끝이면 차트 가장자리.
+  const markers = placeCompactionMarkers(model.sortedTurns, compactions);
+  if (markers.length > 0) {
+    const compactStroke = getCssVar('--ctx-chart-compact', 'rgba(255,255,255,0.45)');
+    ctx.save();
+    ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = compactStroke;
+    ctx.lineWidth = 1;
+    for (const m of markers) {
+      const x = m.beforeIndex <= 0
+        ? PAD.left
+        : m.beforeIndex >= n
+          ? PAD.left + cW
+          : (pts[m.beforeIndex - 1].cx + pts[m.beforeIndex].cx) / 2;
+      ctx.beginPath();
+      ctx.moveTo(x, PAD.top);
+      ctx.lineTo(x, PAD.top + cH);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
   if (revealing) ctx.restore(); // reveal clip 해제
 
-  return { pts, window: model.window };
+  return { pts, window: model.window, markers };
+}
+
+/** 호버한 점 바로 앞(또는 마지막 점이면 오른쪽 끝)에 놓인 경계의 압축 — 툴팁 보조. 가장 최근 것을 쓴다. */
+function compactionBefore(render: ContextChartRender, idx: number): ContextCompaction | null {
+  const last = render.pts.length - 1;
+  const hit = render.markers.filter((m) => m.beforeIndex === idx || (idx === last && m.beforeIndex > last));
+  return hit.length > 0 ? hit[hit.length - 1].compaction : null;
 }
 
 export interface ContextChartProps {
@@ -202,6 +240,8 @@ export interface ContextChartProps {
  */
 export function ContextChart({ turns, loading = false, sessionKey = null }: ContextChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // 압축 경계 — 세션 압축 이력(서버 SSoT). 압축 신호·측정 대기 해소 시 훅이 다시 받는다.
+  const compactions = useSessionCompactions(sessionKey);
   // 포인트 호버 발행 — tooltip-store(A-2: ctx-point-hover CustomEvent 폐기). action 은 ref 안정.
   const setPointHover = useTooltipStore((s) => s.setPointHover);
   const clearPointHover = useTooltipStore((s) => s.clearPointHover);
@@ -218,9 +258,10 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
       turns,
       hoveredRef.current,
       progressRef.current,
+      compactions,
     );
     if (!renderRef.current) hoveredRef.current = -1; // 빈 상태 → stale 호버 해제
-  }, [turns]);
+  }, [turns, compactions]);
 
   // 세션 전환(sessionKey 변경) → reveal(progress 0→1). 같은 세션의 turns 갱신(SSE 등)은 아래 effect 가
   //   reveal 없이 즉시 redraw 해 "나왔다 사라지는" 깜빡임을 막는다. reveal 시작 시 hover 해제.
@@ -238,7 +279,7 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
   //   그리므로 중복 그리기를 피한다(progress>=1 일 때만 redraw).
   useEffect(() => {
     if (progressRef.current >= 1) redraw();
-  }, [turns, redraw]);
+  }, [turns, compactions, redraw]);
 
   const handleMouseMove = useCallback((e: ReactMouseEvent<HTMLCanvasElement>) => {
     const render = renderRef.current;
@@ -250,7 +291,7 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
     if (idx === hoveredRef.current) {
       // 같은 점 위 이동: 강조는 그대로, 툴팁 위치만 갱신(불필요한 redraw 회피).
       if (idx >= 0) {
-        setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], render.window, e.clientX, e.clientY) });
+        setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], render.window, e.clientX, e.clientY, compactionBefore(render, idx)) });
       }
       return;
     }
@@ -259,11 +300,11 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
     canvas.style.cursor = idx >= 0 ? 'crosshair' : '';
     redraw();
     if (idx >= 0) {
-      setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], render.window, e.clientX, e.clientY) });
+      setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], render.window, e.clientX, e.clientY, compactionBefore(render, idx)) });
     } else {
       clearPointHover();
     }
-    // deps 에 redraw 필수 — redraw 는 useCallback([turns]) 라 turns 변경 시 새로 생성된다.
+    // deps 에 redraw 필수 — redraw 는 useCallback([turns, compactions]) 라 둘이 바뀌면 새로 생성된다.
     //   deps 가 []이면 첫 렌더(turns=[])의 stale redraw 를 캡처해 호버 시 renderRef 를 빈 데이터로
     //   덮어써 이후 hit-test 가 죽는다(턴뷰 점 호버 무반응 회귀의 원인).
   }, [redraw, setPointHover, clearPointHover]);

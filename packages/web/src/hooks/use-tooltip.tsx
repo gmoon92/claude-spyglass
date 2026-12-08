@@ -161,6 +161,15 @@ function pointHoverContent(detail: CtxPointHoverDetail, t: TFunc): TooltipConten
   }
   if (detail.formattedDelta) lines.push(t(`${ns}.delta`, { delta: detail.formattedDelta }));
   if (detail.windowModel) lines.push(t(`${ns}.model`, { model: detail.windowModel }));
+  // 이 턴 바로 앞에서 압축됐으면 전→후 값(측정 대기면 pending 문구).
+  if (detail.compaction) {
+    const c = detail.compaction;
+    const trigger = t(`${ns}.compaction-trigger.${c.trigger ?? 'unknown'}`);
+    const pre = c.pre ?? '?';
+    lines.push(c.post != null
+      ? t(`${ns}.compaction`, { trigger, pre, post: c.post })
+      : t(`${ns}.compaction-pending`, { trigger, pre }));
+  }
   return { title, desc: lines.join('\n') };
 }
 
