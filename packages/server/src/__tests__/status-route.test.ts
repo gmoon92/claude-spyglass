@@ -6,6 +6,7 @@
  *  - { success, data: { overall, checkedAt, items[5] } }, items 순서 version·hooks·proxy·disk·config.
  *  - 각 항목에 level·reason·fix·detail.
  *  - 실제 수집 신호가 반영된다(마지막 훅 이벤트 시각).
+ *  - today.sessions: 로컬 자정 이후 활동한 세션 수 — 대시보드 "오늘" 세션 수와 같은 함수(getSessionStats).
  *  - GET 만. 다른 메서드는 이 라우트가 받지 않는다.
  *
  * HOME 은 preload(scripts/test-isolate-home.ts)가 임시 폴더로 바꿔, 운영 ~/.claude·~/.spyglass 를 읽지 않는다.
@@ -23,12 +24,23 @@ const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`
 const TEST_DB_PATH = join(tmpdir(), `spyglass-status-${SUFFIX}.db`);
 let db: SpyglassDatabase;
 const NOW = Date.now();
+const MIDNIGHT = new Date(NOW).setHours(0, 0, 0, 0);
 
 beforeAll(() => {
   db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
   db.instance
     .query('INSERT INTO claude_events (event_id, event_type, session_id, timestamp) VALUES (?, ?, ?, ?)')
     .run('e1', 'UserPromptSubmit', 's1', NOW - 60_000);
+  const d = db.instance;
+  const session = d.query('INSERT INTO sessions (id, project_name, started_at) VALUES (?, ?, ?)');
+  const request = d.query('INSERT INTO requests (id, session_id, timestamp, type) VALUES (?, ?, ?, ?)');
+  session.run('today-a', 'hub', MIDNIGHT - 3_600_000); // 어제 시작했지만 오늘도 활동 → 오늘 세션
+  request.run('r1', 'today-a', MIDNIGHT - 3_600_000, 'prompt');
+  request.run('r2', 'today-a', MIDNIGHT + 1, 'prompt');
+  session.run('today-b', 'hub', MIDNIGHT + 1);
+  request.run('r3', 'today-b', MIDNIGHT + 2, 'prompt');
+  session.run('yesterday', 'hub', MIDNIGHT - 7_200_000); // 어제만 활동
+  request.run('r4', 'yesterday', MIDNIGHT - 60_000, 'prompt');
   resetStatusCache();
 });
 afterAll(() => {
@@ -72,6 +84,12 @@ describe('GET /api/status', () => {
     const hooks = body.data.items.find((i: { id: string }) => i.id === 'hooks');
     expect(hooks).toMatchObject({ level: 'error', reason: 'not-registered', fix: 'settings#hooks' });
     expect(body.data.overall).toBe('error');
+  });
+
+  it('today.sessions — 로컬 자정 이후 활동한 세션 수(대시보드 "오늘" 과 같은 기준)', async () => {
+    resetStatusCache();
+    const body = await (await call()).json();
+    expect(body.data.today).toEqual({ sessions: 2 });
   });
 
   it('GET 이 아니면 받지 않는다', async () => {
