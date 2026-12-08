@@ -1,0 +1,198 @@
+/**
+ * lib/status-api.ts — GET /api/status 응답 타입 + 읽기 훅 (ux-clarity 2단계, 화면 공용 단일 출처)
+ *
+ * 책임:
+ *  - 상태 API 계약(claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md, 2026-12-09 확정)의
+ *    응답 타입과 정규화(parseStatus). 모르는 id·계약 밖 level 은 버린다.
+ *  - 고치는 곳 키(`<화면>#<구역>`) 해석(parseFixKey), reason → 화면 문구 키(statusReasonKey).
+ *  - useStatus: 진입·창 포커스·주기(기본 60초)마다 다시 읽는다. 서버가 없거나(404) 실패하면 data=null,
+ *    오류를 던지지 않는다(상태 줄이 없어도 나머지 화면은 그대로 동작해야 한다).
+ *
+ * 의존성: react(useState/useEffect/useCallback), fetch. 판정 로직은 서버(evaluateStatus) 몫 — 화면은 받은 level 만 쓴다.
+ *
+ * 호출 흐름:
+ *  - 대시보드 상태 한 줄(D1) → useStatus() → overall 로 점 색, level!=ok 항목의 statusReasonKey 문구, fix 로 이동.
+ *  - 설정 한 장(C1) → 같은 훅·타입(메인이 브랜치를 합칠 때 이 파일로 하나로 맞춘다).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+// ── 타입 ──────────────────────────────────────────────────────────────────────
+export type StatusLevel = 'ok' | 'warn' | 'error';
+export type StatusItemId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config';
+
+export interface VersionStatusDetail {
+  runningVersion?: string;
+  latestTag?: string | null;
+  checkStatus?: string;
+  lastCheckedAt?: number | null;
+  restartRequired?: boolean;
+  updateChannel?: string;
+}
+export interface HooksStatusDetail {
+  lastEventAt?: number | null;
+  registered?: number;
+  profileEventCount?: number;
+  missingProfileEvents?: string[];
+  missingFiles?: string[];
+}
+export interface ProxyStatusDetail {
+  lastRequestAt?: number | null;
+  bypassedSessions?: number;
+  windowSeconds?: number;
+  shell?: string | null;
+}
+export interface DiskStatusDetail {
+  freeBytes?: number | null;
+  warnBytes?: number;
+  criticalBytes?: number;
+}
+export interface ConfigStatusDetail {
+  path?: string;
+  error?: string | null;
+}
+
+interface DetailById {
+  version: VersionStatusDetail;
+  hooks: HooksStatusDetail;
+  proxy: ProxyStatusDetail;
+  disk: DiskStatusDetail;
+  config: ConfigStatusDetail;
+}
+
+/** 항목 1개. reason 은 서버가 주는 코드(문구 아님) — 화면이 statusReasonKey 로 문구를 찾는다. */
+export interface StatusItem<Id extends StatusItemId = StatusItemId> {
+  id: Id;
+  level: StatusLevel;
+  reason: string;
+  /** 고치는 곳 `<화면>#<구역>`. null 이면 고칠 버튼 없음. */
+  fix: string | null;
+  detail: DetailById[Id];
+}
+
+export interface StatusPayload {
+  /** 항목 중 가장 나쁜 level. */
+  overall: StatusLevel;
+  /** 서버 판정 시각(unix ms). */
+  checkedAt: number;
+  items: StatusItem[];
+}
+
+const LEVELS: ReadonlySet<string> = new Set(['ok', 'warn', 'error']);
+const IDS: ReadonlySet<string> = new Set(['version', 'hooks', 'proxy', 'disk', 'config']);
+
+// ── 순수 함수 ─────────────────────────────────────────────────────────────────
+/** 응답 data → StatusPayload. 모양이 틀리면 null, 모르는 id·이상한 level 항목은 버린다. */
+export function parseStatus(raw: unknown): StatusPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as { overall?: unknown; checkedAt?: unknown; items?: unknown };
+  if (typeof r.overall !== 'string' || !LEVELS.has(r.overall)) return null;
+  if (!Array.isArray(r.items)) return null;
+  const items: StatusItem[] = [];
+  for (const it of r.items as Array<Record<string, unknown>>) {
+    if (!it || typeof it !== 'object') continue;
+    if (typeof it.id !== 'string' || !IDS.has(it.id)) continue;
+    if (typeof it.level !== 'string' || !LEVELS.has(it.level)) continue;
+    items.push({
+      id: it.id as StatusItemId,
+      level: it.level as StatusLevel,
+      reason: typeof it.reason === 'string' ? it.reason : '',
+      fix: typeof it.fix === 'string' ? it.fix : null,
+      detail: (it.detail && typeof it.detail === 'object' ? it.detail : {}) as DetailById[StatusItemId],
+    });
+  }
+  return {
+    overall: r.overall as StatusLevel,
+    checkedAt: typeof r.checkedAt === 'number' ? r.checkedAt : 0,
+    items,
+  };
+}
+
+/** id 로 항목 찾기(타입 좁힘). payload 가 없거나 항목이 없으면 null. */
+export function findStatusItem<Id extends StatusItemId>(
+  payload: StatusPayload | null | undefined,
+  id: Id,
+): StatusItem<Id> | null {
+  const found = payload?.items.find((i) => i.id === id);
+  return (found as StatusItem<Id> | undefined) ?? null;
+}
+
+/** 고치는 곳 키 해석 — 'settings#hooks' → { screen:'settings', section:'hooks' }. 형식이 틀리면 null. */
+export function parseFixKey(fix: string | null | undefined): { screen: string; section: string } | null {
+  if (!fix) return null;
+  const m = /^([a-z][a-z0-9-]*)#([a-z][a-z0-9-]*)$/.exec(fix);
+  return m ? { screen: m[1], section: m[2] } : null;
+}
+
+/** reason → 화면 문구 키 `ui:status.<id>.<reason>`(4개 언어 문구는 각 화면 담당이 locales 에 둔다). */
+export function statusReasonKey(item: Pick<StatusItem, 'id' | 'reason'>): string {
+  return `ui:status.${item.id}.${item.reason}`;
+}
+
+// ── 읽기 ──────────────────────────────────────────────────────────────────────
+const STATUS_PATH = '/api/status';
+const DEFAULT_TIMEOUT_MS = 8000;
+const DEFAULT_INTERVAL_MS = 60_000;
+
+/** GET /api/status → StatusPayload. 실패(HTTP 오류·!success·형식 오류·abort)는 null. */
+export async function fetchStatus(signal?: AbortSignal): Promise<StatusPayload | null> {
+  try {
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const res = await fetch(STATUS_PATH, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    if (!json.success) return null;
+    return parseStatus(json.data);
+  } catch {
+    return null;
+  }
+}
+
+export interface StatusState {
+  data: StatusPayload | null;
+  /** 첫 응답 전까지 true. */
+  loading: boolean;
+  /** 바로 다시 읽기(예: 설정을 고친 직후). */
+  refresh: () => void;
+}
+
+export interface UseStatusOptions {
+  /** 주기(ms). 기본 60초, 0 이하면 주기 없이 진입·포커스 때만. */
+  intervalMs?: number;
+}
+
+/** 상태 API 읽기 훅 — 진입·창 포커스·주기마다 다시 읽는다. 겹친 요청은 앞의 것을 취소한다. */
+export function useStatus(options: UseStatusOptions = {}): StatusState {
+  const { intervalMs = DEFAULT_INTERVAL_MS } = options;
+  const [data, setData] = useState<StatusPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const loadRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    let inflight: AbortController | null = null;
+    let cancelled = false;
+    const load = (): void => {
+      inflight?.abort();
+      const ctrl = new AbortController();
+      inflight = ctrl;
+      void fetchStatus(ctrl.signal).then((next) => {
+        if (cancelled || ctrl.signal.aborted) return;
+        setData(next);
+        setLoading(false);
+      });
+    };
+    loadRef.current = load;
+    load();
+    const onFocus = (): void => load();
+    window.addEventListener('focus', onFocus);
+    const timer = intervalMs > 0 ? setInterval(load, intervalMs) : null;
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', onFocus);
+      if (timer) clearInterval(timer);
+      inflight?.abort();
+    };
+  }, [intervalMs]);
+
+  const refresh = useCallback(() => loadRef.current(), []);
+  return { data, loading, refresh };
+}
