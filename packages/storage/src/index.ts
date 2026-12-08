@@ -229,6 +229,9 @@ export {
   type ClaudeEvent,
 } from './queries/event';
 
+// 세션 컨텍스트 압축 이력 — 소비처: server routes/session-compactions.ts
+export { getSessionCompactions, type SessionCompaction } from './queries/compaction';
+
 // 지침 문서 주입 현황 (GET /api/instructions/footprint) — system_reminder 블록 파싱 + InstructionsLoaded 집계, 새 테이블 없음
 export {
   getInstructionFootprint,

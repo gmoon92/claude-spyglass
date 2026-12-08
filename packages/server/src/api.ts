@@ -29,6 +29,7 @@ import { applyCorsHeaders } from '@spyglass/types';
 import { jsonResponse, compressResponse } from './routes/_shared';
 import { sessionsRouter } from './routes/sessions';
 import { sessionSummaryRouter } from './routes/session-summary';
+import { sessionCompactionsRouter } from './routes/session-compactions';
 import { requestsRouter } from './routes/requests';
 import { conversationsRouter } from './routes/conversations';
 import { statsRouter } from './routes/stats';
@@ -64,6 +65,7 @@ export { invalidateDashboardCache };
 const SYNC_ROUTERS = [
   // sessionsRouter 의 /api/sessions/:id catch-all 보다 먼저 — /api/sessions/summary·/:id/summary
   sessionSummaryRouter,
+  sessionCompactionsRouter,
   sessionsRouter,
   requestsRouter,
   conversationsRouter,
