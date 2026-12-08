@@ -151,15 +151,21 @@ describe('TooltipLayer — 설명 툴팁 document 위임', () => {
     cell.setAttribute('data-cache-read', '1500');
     cell.setAttribute('data-cache-write', '300');
     document.body.appendChild(cell);
+    // 토큰 수 문구만 값이 보이게 돌려주는 테스트 t(나머지는 키 그대로).
+    globalThis.__setTestT?.((key, vars) => (key === 'ui:html.requests-panel.cache-tip-tokens' ? `${String(vars?.n)} tok` : key));
     act(() => root.render(<TooltipLayer />));
     act(() => {
       cell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 10, clientY: 10 }));
     });
     const el = document.querySelector('.cache-tooltip');
     expect(el).not.toBeNull();
-    expect(el!.textContent).toContain('Prompt Cache');
-    expect(el!.textContent).toContain('1,500 tokens'); // fmtNum(en-US)
-    expect(el!.textContent).toContain('300 tokens'); // write>0 → Write 행
+    // 문구는 언어리소스 키로 그린다(테스트 t 는 키를 돌려주고 {{n}} 만 채운다).
+    expect(el!.textContent).toContain('ui:html.requests-panel.cache-tip-title');
+    expect(el!.textContent).toContain('ui:html.requests-panel.cache-tip-read');
+    expect(el!.textContent).toContain('ui:html.requests-panel.cache-tip-write'); // write>0 → 쓰기 행
+    expect(el!.textContent).toContain('1,500 tok'); // fmtNum(en-US)
+    expect(el!.textContent).toContain('300 tok');
+    expect(el!.textContent).not.toContain('Prompt Cache');
   });
 
   it('point-hover 활성 중엔 설명 툴팁 mouseover 를 억제(레거시 _pointHoverActive)', () => {

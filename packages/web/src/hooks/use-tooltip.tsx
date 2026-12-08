@@ -179,19 +179,19 @@ interface CacheTip {
   write: number;
 }
 
-/** .cache-tooltip 내부 JSX(레거시 cache-tooltip.js innerHTML 선언화). */
-function CacheBody({ read, write }: CacheTip): ReactElement {
+/** .cache-tooltip 내부 JSX(레거시 cache-tooltip.js innerHTML 선언화). 문구는 언어리소스 `ui:html.requests-panel.cache-tip-*`. */
+function CacheBody({ read, write, t }: CacheTip & { t: TFunc }): ReactElement {
   return (
     <>
-      <div className="cache-tooltip-title">Prompt Cache</div>
+      <div className="cache-tooltip-title">{t('ui:html.requests-panel.cache-tip-title')}</div>
       <div className="cache-tooltip-row">
-        <span className="cache-tooltip-label">Read</span>
-        <span className="cache-tooltip-value read">{fmtNum(read)} tokens</span>
+        <span className="cache-tooltip-label">{t('ui:html.requests-panel.cache-tip-read')}</span>
+        <span className="cache-tooltip-value read">{t('ui:html.requests-panel.cache-tip-tokens', { n: fmtNum(read) })}</span>
       </div>
       {write > 0 ? (
         <div className="cache-tooltip-row">
-          <span className="cache-tooltip-label">Write</span>
-          <span className="cache-tooltip-value write">{fmtNum(write)} tokens</span>
+          <span className="cache-tooltip-label">{t('ui:html.requests-panel.cache-tip-write')}</span>
+          <span className="cache-tooltip-value write">{t('ui:html.requests-panel.cache-tip-tokens', { n: fmtNum(write) })}</span>
         </div>
       ) : null}
     </>
@@ -476,7 +476,7 @@ export function TooltipLayer(): ReactElement | null {
   if (tip.kind === 'cache') {
     return createPortal(
       <div ref={cacheElRef} className="cache-tooltip" style={style}>
-        <CacheBody read={tip.cache.read} write={tip.cache.write} />
+        <CacheBody read={tip.cache.read} write={tip.cache.write} t={t as TFunc} />
       </div>,
       doc.body,
     );

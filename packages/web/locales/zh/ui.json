@@ -81,7 +81,11 @@
       "col-out": "输出",
       "col-cache": "缓存",
       "col-duration": "响应时间",
-      "col-session": "会话"
+      "col-session": "会话",
+      "cache-tip-title": "提示缓存",
+      "cache-tip-read": "缓存读取",
+      "cache-tip-write": "缓存写入",
+      "cache-tip-tokens": "{{n}} 词元"
     },
     "detail-loading": "加载中…",
     "turn-list-aria": "轮次列表",

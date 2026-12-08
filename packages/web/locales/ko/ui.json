@@ -81,7 +81,11 @@
       "col-out": "출력",
       "col-cache": "캐시",
       "col-duration": "응답 시간",
-      "col-session": "세션"
+      "col-session": "세션",
+      "cache-tip-title": "프롬프트 캐시",
+      "cache-tip-read": "캐시 읽기",
+      "cache-tip-write": "캐시 쓰기",
+      "cache-tip-tokens": "{{n}} 토큰"
     },
     "detail-loading": "불러오는 중…",
     "turn-list-aria": "턴 목록",
