@@ -7,11 +7,20 @@
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { logVerbose } from '@spyglass/storage';
+import { config, configDefaults } from '@spyglass/types';
 
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
 const GITHUB_TAGS_URL = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/tags`;
-const CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1시간
+
+/**
+ * 확인 주기(ms) — spyglass.release.update-check-interval-minutes(기본 60분).
+ * 0 이하는 GitHub API 를 쉬지 않고 부르게 되므로 선언 기본값으로 되돌린다.
+ */
+function checkIntervalMs(): number {
+  const minutes = config.release.updateCheckIntervalMinutes;
+  return (minutes > 0 ? minutes : configDefaults.release.updateCheckIntervalMinutes) * 60 * 1000;
+}
 
 export interface VersionCache {
   currentVersion: string;
@@ -30,7 +39,7 @@ let failingReason: string | null = null;
  */
 function reportFetchFailure(reason: string): void {
   if (failingReason === null) {
-    console.warn(`[VersionChecker] latest tag check failed (${reason}) — retrying hourly, repeats hidden until it recovers`);
+    console.warn(`[VersionChecker] latest tag check failed (${reason}) — retrying every ${checkIntervalMs() / 60_000}m, repeats hidden until it recovers`);
   } else {
     logVerbose(`[VersionChecker] latest tag check still failing (${reason})`);
   }
@@ -210,7 +219,7 @@ export function getVersionCache(): VersionCache {
 
 /**
  * 백그라운드 주기 체크를 시작한다.
- *   - 1시간마다 GitHub API 호출 (currentVersion 재읽기 포함)
+ *   - checkIntervalMs() 마다(기본 1시간) GitHub API 호출 (currentVersion 재읽기 포함)
  */
 export function startVersionCheckSchedule(): void {
   // 즉시 1회 실행
@@ -218,7 +227,7 @@ export function startVersionCheckSchedule(): void {
 
   checkTimer = setInterval(() => {
     check().catch(() => {});
-  }, CHECK_INTERVAL_MS);
+  }, checkIntervalMs());
 }
 
 /**
