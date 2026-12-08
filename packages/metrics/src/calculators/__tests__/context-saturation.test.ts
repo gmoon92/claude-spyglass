@@ -8,7 +8,7 @@
  *  - 1M opt-in beta 헤더는 windowMax를 1M로 단락 → 같은 토큰이라도 saturation pct 다름
  */
 
-import { describe, it, expect, beforeEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import {
   detectContextSaturation,
@@ -109,6 +109,10 @@ function insertProxy(
   );
 }
 
+// 축소 시드로 채운 프로세스 단위 캐시를 다음 테스트 파일에 남기지 않는다(뒤 파일의 한도가 틀어진다).
+afterEach(() => {
+  invalidateModelLimitsCache();
+});
 beforeEach(() => {
   invalidateModelLimitsCache();
 });
