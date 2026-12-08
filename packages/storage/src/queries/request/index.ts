@@ -92,6 +92,14 @@ export {
   getStripStats,
 } from './aggregate-strip';
 
+// 토큰 사용량 — 프록시 실측 우선, 훅 추정 보조 (상단 '요청·토큰'·24h 카드)
+export {
+  type TokenUsageTotals,
+  type TokenUsageHourRow,
+  getTokenUsageTotals,
+  getTokenUsageHourly,
+} from './token-usage';
+
 // Cache Intelligence — 히트율/절감 토큰
 export {
   type CacheStats,
