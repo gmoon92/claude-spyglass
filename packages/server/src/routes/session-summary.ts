@@ -12,7 +12,7 @@
  *
  *   조합:
  *   - 메타·토큰·스킬/에이전트/명령: @spyglass/storage getSessionSummaryCore (토큰은 365일 요약 테이블)
- *   - 컨텍스트: summarizeSessionAnomalies 의 context_saturation 중 latest_*·stage
+ *   - 컨텍스트: summarizeSessionAnomalies 의 context_saturation 중 latest_*·stage·awaiting_post_compact
  *   - 마찰: getFrictionSummary(sessionId) 의 totals·repeated_failures
  *
  *   소비자: 허브 orca-workflow(workers.sh), 세션 turns 원문 대신 쓰는 요약 입력.
@@ -45,6 +45,7 @@ function buildSummary(db: Database, sessionId: string, frictionLimit?: number) {
         latest_context_tokens: sat.latest_context_tokens ?? null,
         latest_pct: sat.latest_pct ?? null,
         latest_at: sat.latest_at ?? null,
+        awaiting_post_compact: sat.awaiting_post_compact ?? false,
         window_max: sat.window_max ?? null,
       }
       : null,

@@ -50,7 +50,25 @@ function createTestDb(): Database {
       request_preview TEXT
     );
   `);
+  // claude_events — 압축 이벤트(PreCompact / SessionStart source=compact) 입력.
+  db.run(`
+    CREATE TABLE claude_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_id TEXT NOT NULL UNIQUE,
+      event_type TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      timestamp INTEGER NOT NULL,
+      payload TEXT NOT NULL DEFAULT '{}',
+      source TEXT
+    );
+  `);
   return db;
+}
+
+function insertEvent(db: Database, sessionId: string, eventType: string, timestamp: number, source: string | null = null): void {
+  db.prepare(
+    'INSERT INTO claude_events (event_id, event_type, session_id, timestamp, source) VALUES (?, ?, ?, ?, ?)',
+  ).run(`e-${Math.random().toString(36).slice(2, 10)}`, eventType, sessionId, timestamp, source);
 }
 
 function insertProxy(
@@ -197,8 +215,9 @@ describe('detectContextSaturation — latest_* (세션의 현재 컨텍스트)',
     insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 180_000, timestamp: 1_000 });
     insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 20_000, timestamp: 2_000 });
     const r = detectContextSaturation(db, 's');
-    expect(r.context_tokens).toBe(180_000); // 기존 계약 — 최고점 유지
-    expect(r.stage).toBe('critical');
+    expect(r.context_tokens).toBe(180_000); // 최고점 기록은 유지
+    expect(r.pct).toBeCloseTo(0.9, 3);
+    expect(r.stage).toBeNull();             // 단계는 현재 값(10%) 기준
     expect(r.latest_context_tokens).toBe(20_000);
     expect(r.latest_pct).toBeCloseTo(0.1, 3);
     expect(r.latest_at).toBe(2_000);
@@ -302,5 +321,69 @@ describe('detectContextSaturation — latest_* 는 대화 본체 요청만 본�
     });
     insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 500, timestamp: 2_000, tools_count: 0 });
     expect(detectContextSaturation(db, 's').latest_context_tokens).toBe(30_000);
+  });
+});
+
+describe('detectContextSaturation — stage 는 현재 값(latest_pct) 기준', () => {
+  it('최고점이 critical 이어도 현재 75% 면 warn', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 190_000, timestamp: 1_000 });
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 150_000, timestamp: 2_000 });
+    const r = detectContextSaturation(db, 's');
+    expect(r.pct).toBeCloseTo(0.95, 3);
+    expect(r.stage).toBe('warn');
+  });
+
+  it('현재 값이 85% 이상이면 critical', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 100_000, timestamp: 1_000 });
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 176_000, timestamp: 2_000 });
+    expect(detectContextSaturation(db, 's').stage).toBe('critical');
+  });
+});
+
+describe('detectContextSaturation — 압축 후 측정 대기 (awaiting_post_compact)', () => {
+  it('마지막 본체 요청 뒤에 PreCompact 가 있으면 대기 상태 — stage 는 판정하지 않는다', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 190_000, timestamp: 1_000 });
+    insertEvent(db, 's', 'PreCompact', 1_500);
+    const r = detectContextSaturation(db, 's');
+    expect(r.awaiting_post_compact).toBe(true);
+    expect(r.stage).toBeNull();
+    expect(r.latest_context_tokens).toBe(190_000); // 직전 값은 그대로 둔다(최고점 툴팁·참고용)
+  });
+
+  it('SessionStart(source=compact) 만 있어도 대기 상태', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 190_000, timestamp: 1_000 });
+    insertEvent(db, 's', 'SessionStart', 1_500, 'compact');
+    expect(detectContextSaturation(db, 's').awaiting_post_compact).toBe(true);
+  });
+
+  it('압축 뒤 본체 요청이 오면 대기 해제 — 줄어든 값으로 판정', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 190_000, timestamp: 1_000 });
+    insertEvent(db, 's', 'PreCompact', 1_500);
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 20_000, timestamp: 2_000 });
+    const r = detectContextSaturation(db, 's');
+    expect(r.awaiting_post_compact).toBe(false);
+    expect(r.latest_context_tokens).toBe(20_000);
+    expect(r.stage).toBeNull();
+  });
+
+  it('startup·resume SessionStart 나 다른 세션의 압축은 무관', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 190_000, timestamp: 1_000 });
+    insertEvent(db, 's', 'SessionStart', 1_500, 'resume');
+    insertEvent(db, 'other', 'PreCompact', 1_600);
+    const r = detectContextSaturation(db, 's');
+    expect(r.awaiting_post_compact).toBe(false);
+    expect(r.stage).toBe('critical');
+  });
+
+  it('proxy 행이 없으면 대기 아님', () => {
+    const db = createTestDb();
+    insertEvent(db, 's', 'PreCompact', 1_500);
+    expect(detectContextSaturation(db, 's').awaiting_post_compact).toBe(false);
   });
 });

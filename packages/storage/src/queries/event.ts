@@ -170,6 +170,26 @@ export function getEventsByTypesInRange(db: Database, f: EventRangeFilter): Clau
   return decodeEventRows(merged);
 }
 
+/**
+ * 세션의 마지막 압축 시각(ms) — PreCompact 또는 SessionStart(source=compact) 중 가장 최근 것.
+ *
+ * 압축 한 번에 두 이벤트가 다 오지만(PreCompact → 요약 → SessionStart compact), 훅 등록 상태에 따라
+ * 한쪽만 올 수 있어 둘 다 본다. payload 는 읽지 않는다(시각만 필요).
+ * Hot 테이블만 본다 — 호출자는 "가장 최근 요청 뒤에 압축이 있었나" 만 묻고, 그런 압축은 아카이브 대상이 아니다.
+ *
+ * 호출자: metrics detectContextSaturation (awaiting_post_compact).
+ *
+ * @returns 압축 이벤트가 없으면 null
+ */
+export function getLatestCompactionAt(db: Database, sessionId: string): number | null {
+  const row = db.query<{ ts: number | null }, [string]>(
+    `SELECT MAX(timestamp) AS ts FROM claude_events
+      WHERE session_id = ?
+        AND (event_type = 'PreCompact' OR (event_type = 'SessionStart' AND source = 'compact'))`,
+  ).get(sessionId);
+  return row?.ts ?? null;
+}
+
 export function getEventStats(db: Database): { event_type: string; count: number }[] {
   return db.query(
     'SELECT event_type, COUNT(*) as count FROM claude_events GROUP BY event_type ORDER BY count DESC'
