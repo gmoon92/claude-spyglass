@@ -91,7 +91,8 @@
       "tabs-aria": "메타 문서 서브 탭",
       "body-aria": "메타 문서 본문",
       "tool-stats-aria": "프로젝트 도구 통계",
-      "flow-aria": "호출 흐름 그래프"
+      "flow-aria": "호출 흐름 그래프",
+      "top-calls-aria": "호출 많은 순 목록"
     },
     "footer": {
       "help-title": "단축키 (?)",

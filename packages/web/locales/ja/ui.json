@@ -91,7 +91,8 @@
       "tabs-aria": "Behavior Definitions サブタブ",
       "body-aria": "Behavior Definitions 本文",
       "tool-stats-aria": "プロジェクトツール統計",
-      "flow-aria": "呼び出しフロー"
+      "flow-aria": "呼び出しフロー",
+      "top-calls-aria": "呼び出しの多い順"
     },
     "footer": {
       "help-title": "キーボードショートカット (?)",

@@ -110,7 +110,7 @@ export function BrowseSidebar({
       {/* 수평 너비 드래그 핸들(absolute) — use-panel-resize 가 mousedown/dblclick 결선. */}
       <div
         className="panel-resize-handle"
-        data-tip="Drag to resize · Double-click to fit content"
+        data-tip={tr('ui:html.left-panel.resize-title')}
         ref={widthHandleRef}
       />
 
@@ -120,7 +120,7 @@ export function BrowseSidebar({
         id="anomalyBadge"
         hidden
         type="button"
-        aria-label="Anomaly detected"
+        aria-label={tr('ui:html.left-panel.anomaly-aria')}
       />
 
       {/* ── 1) 프로젝트 섹션 — 레거시 #browserProjectsSection(panel-body > table[colgroup3+thead+tbody]). ── */}
@@ -156,7 +156,7 @@ export function BrowseSidebar({
       <div
         className="panel-vertical-handle"
         id="panelVerticalHandle"
-        data-tip="Drag to resize height"
+        data-tip={tr('ui:html.left-panel.vertical-handle-title')}
         ref={vTopHandleRef}
       />
 
@@ -187,7 +187,7 @@ export function BrowseSidebar({
       <div
         className="panel-vertical-handle"
         id="panelVerticalHandleBottom"
-        data-tip="Drag to resize height"
+        data-tip={tr('ui:html.left-panel.vertical-handle-title')}
         ref={vBottomHandleRef}
       />
 

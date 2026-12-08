@@ -91,7 +91,8 @@
       "tabs-aria": "Behavior Definitions 子标签",
       "body-aria": "Behavior Definitions 正文",
       "tool-stats-aria": "项目工具统计",
-      "flow-aria": "Behavior 调用流程图"
+      "flow-aria": "Behavior 调用流程图",
+      "top-calls-aria": "按调用次数排序"
     },
     "footer": {
       "help-title": "键盘快捷键 (?)",

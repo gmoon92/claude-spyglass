@@ -146,13 +146,14 @@ export interface MetaDocsBehaviorBarsProps {
  *   display:block 으로 노출하고 내부 .obs-panel padding 을 제공. 사용 문서 0건이면 미렌더(grid 트랙만 0px).
  */
 export function MetaDocsBehaviorBars({ rows, topN = DEFAULT_TOP_N }: MetaDocsBehaviorBarsProps): ReactElement | null {
+  const { t } = useTranslation();
   const ranked = rankDocsByInvocations(rows, topN);
   if (ranked.length === 0) return null;
   const maxCalls = Math.max(...ranked.map((b) => b.calls), 1);
   return (
     <div className="meta-docs-tool-stats" id="metaDocsToolStats" data-testid="meta-docs-tool-stats">
       <div className="obs-panel">
-        <div className="obs-card-tools obs-card-meta-docs" role="list" aria-label="top behaviors by invocations">
+        <div className="obs-card-tools obs-card-meta-docs" role="list" aria-label={t('ui:html.meta-docs.top-calls-aria')}>
           {ranked.map((b) => {
             const pct = Math.round((b.calls / maxCalls) * 100);
             return (
