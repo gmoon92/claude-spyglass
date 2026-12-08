@@ -166,6 +166,8 @@ export {
   getStripStats,
   getP95DurationMs,
   getCacheStats,
+  getTokenUsageTotals,
+  getTokenUsageHourly,
   // 턴 집계
   getTurnsBySession,
   getTurnPayloads,
@@ -187,6 +189,8 @@ export {
   type HourlyStats,
   type StripStats,
   type CacheStats,
+  type TokenUsageTotals,
+  type TokenUsageHourRow,
   type TurnItem,
   type TurnToolCall,
   type ConversationRow,
