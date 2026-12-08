@@ -432,7 +432,12 @@
         "label": "▦ ctx {{pct}}%",
         "tooltip": "Session context {{pct}}% used — approaching limit",
         "modal": "/clear or /compact recommended"
-      }
+      },
+      "awaiting": {
+        "label": "▦ ctx measuring after compact",
+        "tooltip": "Context was compacted — usage updates on the next request"
+      },
+      "peak": "session peak {{pct}}%"
     },
     "agent-spike": {
       "label": "↑×{{n}}",

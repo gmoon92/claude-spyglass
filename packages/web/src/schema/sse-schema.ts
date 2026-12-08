@@ -5,7 +5,7 @@
  *   EventSource 로 도착하는 SSE 3 채널 페이로드를 런타임 검증/정규화한다.
  *     - 'new_request'       : NormalizedRequest + 메타(session_total_tokens, event_phase)
  *     - 'new_proxy_request' : ProxyBroadcastPayload + source:'proxy' 마커
- *     - 'session_update'    : 세션 부분 갱신 (started/ended/token_update)
+ *     - 'session_update'    : 세션 부분 갱신 (started/ended/token_update/compacting)
  *
  *   설계 원칙:
  *     1. SSoT 재사용 — 도메인 형태는 packages/types/src/{request,session}.ts 가 SSoT.
@@ -165,7 +165,7 @@ export const SessionUpdateEventSchema = z
     session_id: z.string(),
     total_tokens: z.number().optional(),
     request_count: z.number().optional(),
-    action: z.enum(['started', 'ended', 'token_update']).optional(),
+    action: z.enum(['started', 'ended', 'token_update', 'compacting']).optional(),
     started_at: z.number().optional(),
     ended_at: z.number().nullable().optional(),
     project_name: z.string().optional(),

@@ -432,7 +432,12 @@
         "label": "▦ ctx {{pct}}%",
         "tooltip": "セッションコンテキスト {{pct}}% 使用 — 上限に近づいています",
         "modal": "/clear または /compact を推奨"
-      }
+      },
+      "awaiting": {
+        "label": "▦ 圧縮後の計測待ち",
+        "tooltip": "コンテキストを圧縮しました — 次のリクエストで圧縮後の使用率を表示します"
+      },
+      "peak": "セッション最高 {{pct}}%"
     },
     "agent-spike": {
       "label": "↑×{{n}}",

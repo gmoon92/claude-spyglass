@@ -64,13 +64,18 @@ export interface SSEStoreState {
    * React 계층이 true 를 관찰하면 fetchers.fetchAllSessions 호출 후 setSessions/clearSessionsRefetch 로 닫는다.
    */
   needsSessionsRefetch: boolean;
+  /**
+   * 세션별 압축 시작 신호 횟수(session_update action 'compacting'). 값 자체보다 "바뀌었다"가 의미다 —
+   * 세션 상세(useSessionLoad)가 구독해 컨텍스트 값을 다시 받는다.
+   */
+  compactSignals: Record<string, number>;
 
   // ── 액션 (SSE 3 핸들러 순수 전이) ──
   /** new_request: 세션 total_tokens 패치(+캐시미스 신호) + feed prepend/upsert(+cap). */
   applyNewRequest: (req: NewRequestEvent) => void;
   /** new_proxy_request: proxyFeed prepend(+cap). */
   applyNewProxyRequest: (proxy: NewProxyRequestEvent) => void;
-  /** session_update: started→ended_at=null / ended(+ended_at)→설정. 캐시미스 시 신호. */
+  /** session_update: started→ended_at=null / ended(+ended_at)→설정 / compacting→compactSignals+1. 캐시미스 시 신호. */
   applySessionUpdate: (upd: SessionUpdateEvent) => void;
 
   // ── 시드/신호 제어 (React 계층 결선용) ──
@@ -86,6 +91,7 @@ export const initialSSEState = {
   proxyFeed: [] as NewProxyRequestEvent[],
   sessions: [] as SessionCacheRow[],
   needsSessionsRefetch: false,
+  compactSignals: {} as Record<string, number>,
 };
 
 /**
@@ -139,6 +145,11 @@ export const useSSEStore = create<SSEStoreState>()((set) => ({
   // ── applySessionUpdate (main.js:412-426) ──
   applySessionUpdate: (upd) =>
     set((state) => {
+      // 압축 시작은 세션 생명주기와 무관 — 캐시 여부와 상관없이 신호만 올린다.
+      if (upd.action === 'compacting') {
+        const prev = state.compactSignals[upd.session_id] ?? 0;
+        return { compactSignals: { ...state.compactSignals, [upd.session_id]: prev + 1 } };
+      }
       const idx = state.sessions.findIndex(
         (s) => (s as { id?: string }).id === upd.session_id,
       );

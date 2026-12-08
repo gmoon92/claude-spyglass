@@ -90,11 +90,14 @@ export function ContextSaturationBadge({ ctxSat }: { ctxSat: unknown }): ReactEl
   const { t } = useTranslation();
   const info = contextSaturationInfo(ctxSat);
   if (!info) return null;
-  const { stage, pct, tone, stageCls, i18nBase } = info;
+  const { stage, pct, peakPct, tone, stageCls, i18nBase } = info;
   const label = t(`${i18nBase}.label`, { pct });
   const tooltip = t(`${i18nBase}.tooltip`, { pct });
-  const action = t(`${i18nBase}.modal`, { pct });
-  const fullTip = `${tooltip} · ${action}`;
+  // 대기 배지는 권장 행동이 없다(압축이 이미 진행됨). 최고점은 현재보다 높을 때만 보조로 붙인다.
+  const parts = [tooltip];
+  if (peakPct != null) parts.push(t('ui:anomaly.context-saturation.peak', { pct: peakPct }));
+  if (stage !== 'awaiting') parts.push(t(`${i18nBase}.modal`, { pct }));
+  const fullTip = parts.join(' · ');
   return (
     <span
       className={`badge-context-saturation badge-context-saturation--full${stageCls} ds-badge`}
