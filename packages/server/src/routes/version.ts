@@ -12,7 +12,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { jsonResponse, type RouteHandler } from './_shared';
-import { getVersionCache, refreshAfterUpdate, type VersionCheckStatus } from '../version-checker';
+import { getVersionCache, isCheckInFlight, refreshAfterUpdate, requestCheck, type VersionCheckStatus } from '../version-checker';
 import {
   detectMigrationLag,
   getLastMigrationRun,
@@ -79,6 +79,11 @@ export interface VersionResponseData {
   checkStatus: VersionCheckStatus;
   /** A1: 마지막으로 확인에 성공한 시각(unix ms). 한 번도 성공하지 못했으면 null. */
   lastCheckedAt: number | null;
+  /**
+   * 최신 태그 조회가 진행 중 — 이 응답의 latestTag·checkStatus 는 조회 전 값이다. 화면은 잠시 뒤 한 번 더 받는다.
+   * `?recheck=1`(화면을 열 때) 요청이 조회를 시작했거나 이미 진행 중이면 true. 최소 간격 5분 안이면 false.
+   */
+  checking: boolean;
   latestTag: string | null;
   updateAvailable: boolean;
   /** ADR-005: PRAGMA user_version 현재값 — 폴링 검증용 (옵셔널 — 호환성 보존). */
@@ -130,7 +135,9 @@ export interface UpdateResponseData {
 // GET /api/version
 // =============================================================================
 
-function handleGetVersion(db: Database): Response {
+function handleGetVersion(db: Database, url: URL): Response {
+  // 화면을 열 때 재확인 요청 — 기다리지 않고 지금 값을 돌려준다(라우터가 동기). 최소 간격은 requestCheck 가 지킨다.
+  if (url.searchParams.get('recheck') === '1') void requestCheck();
   const cache = getVersionCache();
 
   // 안전한 기본값 — 어느 데이터 조회 실패해도 응답 자체는 깨지지 않도록.
@@ -160,6 +167,7 @@ function handleGetVersion(db: Database): Response {
     restartRequired: cache.restartRequired,
     checkStatus: cache.checkStatus,
     lastCheckedAt: cache.lastCheckedAt,
+    checking: isCheckInFlight(),
     latestTag: cache.latestTag,
     updateAvailable: cache.updateAvailable,
     dbUserVersion,
@@ -299,12 +307,12 @@ function scheduleSelfRestart(cwd: string): void {
 export const versionRouter: RouteHandler = (
   _req: Request,
   db: Database,
-  _url: URL,
+  url: URL,
   path: string,
   method: string,
 ): Response | null => {
   if (path === '/api/version' && method === 'GET') {
-    return handleGetVersion(db);
+    return handleGetVersion(db, url);
   }
   if (path === '/api/update' && method === 'POST') {
     return handlePostUpdate();

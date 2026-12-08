@@ -29,6 +29,13 @@ export interface VersionPayload {
   updateAvailable?: boolean;
   isShallowRepository?: boolean;
   updateChannel?: string;
+  /** 서버가 최신 태그를 조회하는 중 — 이 응답 값은 조회 전 값이라 잠시 뒤 한 번 더 받는다. 옛 서버엔 없음. */
+  checking?: boolean;
+}
+
+/** fetchVersion 옵션 — recheck: 서버에 최신 태그 재확인을 요청(화면을 열 때만). */
+export interface FetchVersionOptions {
+  recheck?: boolean;
 }
 
 /** 배지 뷰모델 — 상태 + 표시용 버전(컴포넌트 controlled props 로 전달). */
@@ -42,7 +49,7 @@ export interface VersionViewState {
 
 export interface VersionCheckDeps {
   /** /api/version 호출 — 실패/비정상 응답은 null 반환(호출처 폴백). */
-  fetchVersion: () => Promise<VersionPayload | null>;
+  fetchVersion: (opts?: FetchVersionOptions) => Promise<VersionPayload | null>;
   /** 배지 상태 통지(applyBadgeState 결선). */
   onState: (s: VersionViewState) => void;
   /** 응답 payload 보관 통지(원본 cache 결선) — 모달이 버전 비교에 사용. */
@@ -63,6 +70,8 @@ export interface VersionCheckController {
 }
 
 const DEFAULT_INTERVAL_MS = 10 * 60 * 1000;
+/** 서버가 조회 중(checking)이라고 답했을 때 다시 받기까지의 대기 — HEAD 한 번이면 보통 1초 안에 끝난다. */
+const RECHECK_FOLLOWUP_MS = 3000;
 
 /**
  * 버전 폴링 컨트롤러 — fetchVersion 결과를 배지/캐시/shallow 통지로 결선한다.
@@ -76,13 +85,18 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
 
   let cache: VersionPayload | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let followup: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
 
-  async function refresh(): Promise<void> {
+  /**
+   * @param opts.recheck 서버에 재확인 요청(화면을 열 때 1회). 응답이 checking 이면 RECHECK_FOLLOWUP_MS 뒤 한 번만
+   *   더 받는다 — 다시 받는 조회는 recheck 없이라 반복되지 않는다.
+   */
+  async function refresh(opts?: FetchVersionOptions): Promise<void> {
     if (stopped) return;
     let payload: VersionPayload | null;
     try {
-      payload = await fetchVersion();
+      payload = await fetchVersion(opts);
     } catch {
       payload = null;
     }
@@ -119,16 +133,25 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
     // shallow clone 경고는 git pull 로 업데이트하는 git 채널에서만 의미가 있다(brew·데스크톱은 git 저장소가 아님).
     const isGit = !payload.updateChannel || payload.updateChannel === 'git';
     onShallow?.(isGit && Boolean(payload.isShallowRepository));
+
+    if (opts?.recheck && payload.checking && followup === null) {
+      followup = setTimeout(() => { void refresh(); }, RECHECK_FOLLOWUP_MS);
+    }
   }
 
   function start(): void {
     if (stopped) return;
-    void refresh();
+    // 화면을 열 때(마운트) 한 번만 재확인 요청 — 주기 조회는 서버의 마지막 값을 읽기만 한다.
+    void refresh({ recheck: true });
     timer = setInterval(() => { void refresh(); }, intervalMs);
   }
 
   function stop(): void {
     stopped = true;
+    if (followup !== null) {
+      clearTimeout(followup);
+      followup = null;
+    }
     if (timer !== null) {
       clearInterval(timer);
       timer = null;
