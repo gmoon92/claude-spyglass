@@ -8,6 +8,7 @@
  *
  * 계약:
  *   - 최신 태그는 HEAD releases/latest 의 Location 에서 읽는다(redirect: 'manual'). 실패할 때만 REST API 로 폴백.
+ *     폴백도 releases/latest API(tag_name) — 두 경로 모두 "최신 릴리스" 의미(태그만 있고 릴리스가 없는 것은 제외).
  *   - 주기 15분. 화면을 열 때 재확인 요청(GET /api/version?recheck=1)도 받되, 주기·요청 합쳐 최소 간격 5분.
  *     진행 중이면 같은 조회를 함께 쓴다(연달아 열어도 1회).
  *   - checkStatus·lastCheckedAt(A1)은 그대로.
@@ -25,6 +26,7 @@ import {
 } from '../version-checker';
 
 const RELEASES_LATEST = 'https://github.com/gmoon92/claude-spyglass/releases/latest';
+const API_RELEASES_LATEST = 'https://api.github.com/repos/gmoon92/claude-spyglass/releases/latest';
 const realFetch = globalThis.fetch;
 
 interface Call { url: string; method: string; redirect?: string }
@@ -42,7 +44,7 @@ function fakeGitHub(opts: { head: () => Response; rest: () => Response }): void 
 }
 const redirectTo = (tag: string) => () =>
   new Response(null, { status: 302, headers: { location: `https://github.com/gmoon92/claude-spyglass/releases/tag/${tag}` } });
-const restTags = (names: string[]) => () => new Response(JSON.stringify(names.map((name) => ({ name }))), { status: 200 });
+const restLatest = (tag: string) => () => new Response(JSON.stringify({ tag_name: tag }), { status: 200 });
 const rateLimited = () => new Response('rate limited', { status: 403, headers: { 'x-ratelimit-remaining': '0' } });
 
 const headCalls = () => calls.filter((c) => c.url === RELEASES_LATEST).length;
@@ -69,16 +71,23 @@ describe('최신 태그 출처 — HEAD releases/latest 우선', () => {
   });
 
   it('HEAD 가 실패하면 REST API 로 폴백', async () => {
-    fakeGitHub({ head: () => new Response(null, { status: 500 }), rest: restTags(['v4.12.0', 'v4.13.1']) });
+    fakeGitHub({ head: () => new Response(null, { status: 500 }), rest: restLatest('v4.13.1') });
     await check();
     expect(getVersionCache()).toMatchObject({ latestTag: 'v4.13.1', checkStatus: 'ok' });
+    expect(calls.filter((c) => c.url === API_RELEASES_LATEST)).toHaveLength(1);
     expect(restCalls()).toBe(1);
+  });
+
+  it('폴백 API 가 404(릴리스 없음)면 확인은 성공, 최신 태그만 비어 있다', async () => {
+    fakeGitHub({ head: () => new Response(null, { status: 500 }), rest: () => new Response('{"message":"Not Found"}', { status: 404 }) });
+    await check();
+    expect(getVersionCache()).toMatchObject({ checkStatus: 'ok', latestTag: null });
   });
 
   it('Location 에 태그가 없으면(릴리스 없음 등) REST API 로 폴백', async () => {
     fakeGitHub({
       head: () => new Response(null, { status: 302, headers: { location: 'https://github.com/gmoon92/claude-spyglass/releases' } }),
-      rest: restTags(['v1.0.0']),
+      rest: restLatest('v1.0.0'),
     });
     await check();
     expect(getVersionCache().latestTag).toBe('v1.0.0');
