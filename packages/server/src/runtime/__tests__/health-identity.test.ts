@@ -1,0 +1,25 @@
+/**
+ * health-identity.test.ts — /health 가 spyglass 임을 밝히는 고유 필드 계약
+ *
+ * 훅(hooks/spyglass-collect.sh::is_spyglass_at)이 옛 포트로 다시 보내기 전에 이 필드로 spyglass 인지 확인한다.
+ * version 은 판별에 쓰지 않는다(값이 바뀔 수 있다). 필드 이름·값을 바꾸면 훅 판별도 함께 바꿔야 한다.
+ */
+
+import { describe, it, expect, afterAll } from 'bun:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
+import { handleRequest } from '../dispatch';
+
+const db = new SpyglassDatabase({ dbPath: join(tmpdir(), `spyglass-health-${Date.now()}.db`), autoInit: true });
+afterAll(() => closeDatabase());
+
+describe('/health 식별 필드', () => {
+  it('service: "spyglass" 와 status: "ok" 를 준다', async () => {
+    const res = await handleRequest(new Request('http://127.0.0.1:45277/health'), db);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.service).toBe('spyglass');
+    expect(body.status).toBe('ok');
+  });
+});

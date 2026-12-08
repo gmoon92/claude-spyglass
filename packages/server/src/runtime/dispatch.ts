@@ -77,10 +77,13 @@ export async function handleRequest(req: Request, db: SpyglassDatabase): Promise
     }
 
     // /health 헬스체크
+    //   service 는 spyglass 임을 밝히는 고유 필드 — 훅이 옛 포트로 다시 보내기 전에 이것으로 확인한다
+    //   (hooks/spyglass-collect.sh::is_spyglass_at). 바꾸면 훅 판별도 함께 바꾼다.
     if (path === '/health') {
       return new Response(
         JSON.stringify({
           status: 'ok',
+          service: 'spyglass',
           timestamp: Date.now(),
           version: '0.1.0',
         }),
