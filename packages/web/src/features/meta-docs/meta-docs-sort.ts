@@ -154,21 +154,27 @@ export function nextSort(
 
 /**
  * 표시 필터 — 행 부분집합 선택(단일 책임). (view.js:1223)
- *  - all    : 카탈로그 등록 행만 (id!=null). orphan(호출만 존재)은 제외 — 빌트인/외부/삭제된
- *             정의의 호출 잔재라 기본 목록에서는 노이즈이므로 뺀다. 보려면 orphan 필터로 명시 선택.
+ *  - all    : 모든 행 = 사용 + 미사용 + 미등록 호출(요약 배지 세 개의 합과 같다).
+ *             예전엔 orphan 을 노이즈로 보고 뺐지만, 그러면 '전체' 가 배지 합보다 적어 어긋났다(ux-clarity A9 후속).
  *  - unused : id!=null && invocations===0
- *  - orphan : id==null (호출만 존재 — 명시 선택 시에만 노출)
+ *  - orphan : id==null (호출만 존재 — 미등록 호출만 볼 때)
  */
 export function applyDisplayFilter(rows: ReadonlyArray<MetaDocRow>, display: DisplayFilter): MetaDocRow[] {
   if (display === 'unused') return rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) === 0);
   if (display === 'orphan') return rows.filter(isOrphan);
-  return rows.filter(isRegistered);
+  // '전체' = 사용 + 미사용 + 미등록 호출(배지 세 개의 합). 예전엔 미등록을 빼서 '전체' 표가 배지 합보다 적었다
+  //   (ux-clarity A9 후속 — 메인 크롬 확인: 배지 23·60·13 인데 '전체' 70행).
+  return rows.slice();
 }
 
-/** rows → {used,unused,orphan} 카운트(summary 카드 SSoT). (view.js:437) */
+/**
+ * rows → {used,unused,orphan} 카운트(summary 카드 SSoT). (view.js:437)
+ * 세 묶음은 겹치지 않는다 — used 는 등록 문서 중 호출 있는 것만(미등록 호출은 orphan 에만).
+ *   예전엔 used 가 미등록 호출까지 세어 '사용' 배지가 '전체' 표의 사용 행보다 많았다(ux-clarity A9 후속).
+ */
 export function computeRowCounts(rows: ReadonlyArray<MetaDocRow>): { used: number; unused: number; orphan: number } {
   return {
-    used: rows.filter((r) => (r.invocations ?? 0) > 0).length,
+    used: rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) > 0).length,
     unused: rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) === 0).length,
     orphan: rows.filter(isOrphan).length,
   };

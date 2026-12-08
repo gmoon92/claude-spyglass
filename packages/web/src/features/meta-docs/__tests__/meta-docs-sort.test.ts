@@ -126,11 +126,12 @@ describe('nextSort — 토글 전이 (view.js:1049-1058)', () => {
 });
 
 describe('applyDisplayFilter — 행 부분집합 (view.js:1223)', () => {
-  it('all → 카탈로그 등록 행만(orphan 제외)', () => {
+  it('all → 미등록 호출까지 모든 행(배지 사용+미사용+미등록 합과 같음, ux-clarity A9 후속)', () => {
     const out = applyDisplayFilter(ROWS, 'all').map((r) => r.name);
-    // orphan-z(id==null)는 기본 목록에서 제외 — 나머지 3개만.
-    expect(out).not.toContain('orphan-z');
-    expect(out).toHaveLength(3);
+    expect(out).toContain('orphan-z');
+    expect(out).toHaveLength(4);
+    const c = computeRowCounts(ROWS);
+    expect(out).toHaveLength(c.used + c.unused + c.orphan);
   });
   it('unused → id!=null && invocations===0 (alpha 만)', () => {
     const out = applyDisplayFilter(ROWS, 'unused').map((r) => r.name);
@@ -143,10 +144,10 @@ describe('applyDisplayFilter — 행 부분집합 (view.js:1223)', () => {
 });
 
 describe('computeRowCounts — summary 카드 SSoT (view.js:437)', () => {
-  it('used/unused/orphan 카운트 (used 는 invocations>0 이면 orphan 포함, view.js:439)', () => {
-    // used: bravo(5), charlie(9), orphan-z(7) = 3 (orphan 도 inv>0 이면 used 집계)
-    // unused: alpha(id!=null, inv0) = 1 / orphan: orphan-z(id null) = 1
-    expect(computeRowCounts(ROWS)).toEqual({ used: 3, unused: 1, orphan: 1 });
+  it('used/unused/orphan 은 겹치지 않는다 — used 는 등록 문서 중 호출 있는 것만(ux-clarity A9 후속)', () => {
+    // 예전엔 used 가 orphan-z(미등록, 호출 7)까지 세어 '사용' 배지와 '전체' 표가 어긋났다.
+    // used: bravo(5), charlie(9) = 2 / unused: alpha = 1 / orphan: orphan-z = 1
+    expect(computeRowCounts(ROWS)).toEqual({ used: 2, unused: 1, orphan: 1 });
   });
 });
 

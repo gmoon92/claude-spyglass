@@ -92,10 +92,17 @@ function badge(kind: 'used' | 'unused' | 'orphan'): string {
 describe('메타 문서 배지 — 선택 프로젝트 기준', () => {
   it('alpha 선택 시 beta 의 미사용 문서를 세지 않는다', async () => {
     await mountLayout();
-    // projectFiltered: alpha 2행 + 호출 있는 전역 orphan 1행
-    expect(badge('used')).toBe('2');
+    // projectFiltered: alpha 2행 + 호출 있는 전역 orphan 1행. 사용은 등록 문서만(미등록은 orphan 배지에만).
+    expect(badge('used')).toBe('1');
     expect(badge('unused')).toBe('1');
     expect(badge('orphan')).toBe('1');
+  });
+
+  it("'전체' 표는 세 배지의 합(사용+미사용+미등록 호출)을 보인다", async () => {
+    await mountLayout();
+    // 카탈로그 표 행만 센다(좌측 프로젝트 표 행 제외). 예전 '전체' 는 미등록 호출(Explore)을 빼서 2행이었다.
+    const rows = container.querySelectorAll('tr.meta-doc-row');
+    expect(rows.length).toBe(3);
   });
 });
 
