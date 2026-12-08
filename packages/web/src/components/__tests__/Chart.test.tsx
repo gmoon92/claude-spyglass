@@ -82,3 +82,32 @@ describe('drawDonutToCanvas / drawTimelineToCanvas — null 가드(canvas 없음
     expect(() => drawTimelineToCanvas(fakeCanvas, [0, 1, 2], { now: 1_700_000_000_000, locale: 'en-US' })).not.toThrow();
   });
 });
+
+describe('Chart — 설명 툴팁 앵커 범위(A4)', () => {
+  // use-tooltip resolve() 는 closest('[data-ctx-tooltip]') 를 data-stat-tooltip 보다 먼저 본다.
+  //   요청 추이 영역의 통계 카드가 context-growth 앵커 안에 있으면 그 설명이 통계 툴팁을 가린다.
+  function mount(props: Parameters<typeof Chart>[0]): HTMLElement {
+    const host = document.createElement('div');
+    host.innerHTML = render(props);
+    return host;
+  }
+  const META = createElement('div', { 'data-stat-tooltip': 'avg-duration' }, 'avg');
+  const CTX = createElement('canvas', { id: 'contextGrowthChart' });
+
+  it('요청 추이 차트와 통계 카드는 context-growth 툴팁 앵커 밖에 있다', () => {
+    const host = mount({ dataByKind: EMPTY_DATA, donutMode: 'model', timelineBuckets: [1], tokens: TOKENS, timelineMeta: META, contextSlot: CTX });
+    expect(host.querySelector('[data-stat-tooltip]')!.closest('[data-ctx-tooltip]')).toBeNull();
+    expect(host.querySelector('#timelineChart')!.closest('[data-ctx-tooltip]')).toBeNull();
+  });
+
+  it('context-growth 툴팁은 세션 컨텍스트 차트 슬롯에만 붙는다', () => {
+    const host = mount({ dataByKind: EMPTY_DATA, donutMode: 'model', timelineBuckets: [1], tokens: TOKENS, timelineMeta: META, contextSlot: CTX });
+    const anchor = host.querySelector('#contextGrowthChart')!.closest<HTMLElement>('[data-ctx-tooltip]');
+    expect(anchor?.dataset.ctxTooltip).toBe('context-growth');
+  });
+
+  it('컨텍스트 차트 슬롯이 없으면 context-growth 앵커도 없다', () => {
+    const host = mount({ dataByKind: EMPTY_DATA, donutMode: 'model', timelineBuckets: [1], tokens: TOKENS, timelineMeta: META });
+    expect(host.querySelector('[data-ctx-tooltip]')).toBeNull();
+  });
+});

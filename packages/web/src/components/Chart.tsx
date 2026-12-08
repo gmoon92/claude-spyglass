@@ -437,14 +437,15 @@ function ChartImpl({
   const handleTimelineLeave = useCallback(() => clearPointHover(), [clearPointHover]);
 
   // 레거시 default-view.css 의 .charts-inner(grid 2fr 1fr) 2-셀 구조를 그대로 출력한다(WP14).
-  //   - 좌(2fr): .chart-wrap > #timelineChart — timeline canvas. data-ctx-tooltip 은 호출처가
-  //     타임라인 영역에 붙이던 context-growth 툴팁 앵커(원본 index.html .chart-wrap 과 1:1).
+  //   - 좌(2fr): .chart-wrap > #timelineChart — timeline canvas. context-growth 설명 툴팁 앵커는
+  //     contextSlot 만 감싼다. use-tooltip 은 data-ctx-tooltip 을 data-stat-tooltip 보다 먼저 보므로
+  //     .chart-wrap 전체에 붙이면 timelineMeta 통계 카드(평균·P95) 툴팁을 가린다.
   //   - 우(1fr): .donut-section > .donut-wrap > #typeChart.donut-canvas — donut canvas + border-left.
   //   두 캔버스의 레이아웃 관계는 Chart 가 단독 소유하므로 wrapper 도 컴포넌트 내부에 캡슐화한다
   //   (호출처가 .chart-wrap 으로 한 번 더 감싸면 .charts-inner 직계 자식이 1개가 되어 grid 가 붕괴).
   return (
     <>
-      <div className="chart-wrap" data-ctx-tooltip="context-growth">
+      <div className="chart-wrap">
         {/* 레거시 복원 — timeline-meta 요약 통계 블록이 canvas '위'에 위치(index.html :443). */}
         {timelineMeta}
         <canvas
@@ -456,7 +457,11 @@ function ChartImpl({
         />
         {/* detail 모드 #contextGrowthChart — timeline canvas 형제. CSS(.chart-mode-detail)가 display 토글:
             default 모드는 contextSlot 숨김·timeline 노출, detail 모드는 그 반대(default-view.css :254~258). */}
-        {contextSlot}
+        {contextSlot ? (
+          <div className="context-growth-anchor" data-ctx-tooltip="context-growth">
+            {contextSlot}
+          </div>
+        ) : null}
       </div>
       {/* donut-section(레거시 index.html :488~517) — .donut-wrap(canvas + #typeLegend) + .donut-meta(#typeTotal).
           범례·하단 total 은 react-i18next 구독으로 직접 해석(레거시 renderTypeLegend 선언적 복원). */}

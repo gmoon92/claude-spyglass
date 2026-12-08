@@ -256,6 +256,8 @@ canvas { display: block; }
 #chartSection #contextGrowthChart { width: 100%; height: 120px; display: block; }
 #chartSection.chart-mode-detail #timelineChart { display: none; }
 #chartSection:not(.chart-mode-detail) #contextGrowthChart { display: none; }
+/* 툴팁 앵커 wrapper 는 박스를 만들지 않는다 — canvas 가 .chart-wrap(column flex)의 직계처럼 배치되게. */
+.context-growth-anchor { display: contents; }
 
 /* context-chart 빈 상태 / meta는 detail 모드에서만 의미 */
 #chartSection .context-chart-empty[hidden] { display: none; }
