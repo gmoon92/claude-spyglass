@@ -295,7 +295,7 @@ export function MetaDocsLayout(): ReactElement {
     setCatalogLoading(true);
     (async () => {
       const [list, dashboard] = await Promise.all([
-        fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), signal }),
+        fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), includeDeleted, signal }),
         fetchDashboard({}, signal),
       ]);
       if (signal.aborted) return;
@@ -313,7 +313,7 @@ export function MetaDocsLayout(): ReactElement {
         }
       });
     return () => ctrl.abort();
-  }, [selectedProject, refreshKey, activeRange]);
+  }, [selectedProject, refreshKey, activeRange, includeDeleted]);
 
   // ── 카탈로그/랭킹 SSE 라이브 갱신(BrowseLayout 차트 라이브 갱신:417 선례 차용) ──
   //   진행 중 새 도구 호출이 SSE(new_request)로 도착하면(feed prepend) 카탈로그 rows 를 디바운스 재조회한다.
@@ -341,7 +341,7 @@ export function MetaDocsLayout(): ReactElement {
     const delay = Math.max(1500, MIN_INTERVAL_MS - sinceLast);
     const id = setTimeout(() => {
       lastSseFetchRef.current = Date.now();
-      fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), signal })
+      fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), includeDeleted, signal })
         .then((list) => {
           if (signal.aborted) return;
           setRows(list as unknown as MetaDocRow[]);
@@ -354,7 +354,7 @@ export function MetaDocsLayout(): ReactElement {
       clearTimeout(id);
       ctrl.abort();
     };
-  }, [feedHeadId, selectedProject, activeRange]);
+  }, [feedHeadId, selectedProject, activeRange, includeDeleted]);
 
   // tools 탭 도구 통계 population — 원본 tool-stats.js loadProjectToolStats(view.js:311 onActivate).
   //   탭 진입('tools') / 프로젝트 변경 시 재조회(전체 기간 — 카탈로그 fetch 와 동형, range 미부착).
@@ -499,10 +499,11 @@ export function MetaDocsLayout(): ReactElement {
         />
 
         {/* 좌측 요약 카드(원본 #metaDocsSummaryCards / renderLeftSummaryCards:399) — 사용/미사용/orphan + behavior mini-bar.
-            카드 클릭 → display 필터 전환(원본 data-meta-filter="display" 동치). 카운트 SSoT 는 전체 카탈로그 rows.
+            카드 클릭 → display 필터 전환(원본 data-meta-filter="display" 동치). 카운트는 카탈로그 표·랭킹과 같은
+            projectFiltered 로 센다 — 전체 rows 를 세면 다른 프로젝트 문서까지 '미사용'으로 잡혀 표와 어긋났다(ux-clarity A9).
             컴포넌트 root 가 id=metaDocsSummaryCards 를 부여 — meta-docs.css 의 #metaDocsSummaryCards{display:flex}
             (id 셀렉터) 가 가로 1줄 배치를 적용하므로 grid row3(auto) 에 콘텐츠 높이만 차지. */}
-        <MetaDocsSummaryCards rows={rows} onSelectDisplay={setDisplay} />
+        <MetaDocsSummaryCards rows={projectFiltered} onSelectDisplay={setDisplay} />
 
         {/* behavior 랭킹 mini-bar(원본 #metaDocsToolStats / cardToolCategories, :274) — grid row4(auto).
             선택 프로젝트의 문서별 invocations 랭킹(projectFiltered 주입 — 다른 프로젝트 동명 문서 혼입 차단).
