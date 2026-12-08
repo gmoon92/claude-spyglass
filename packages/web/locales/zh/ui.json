@@ -566,7 +566,7 @@
   },
   "stat-tooltip": {
     "context-growth": {
-      "desc": "显示会话期间累计的 input_tokens 流量。\n• 线下方（深色区域）= 已用量，线上方（浅色区域）= 剩余上限。\n• 上限由数据库中的 model_limits 种子（Migration 026）决定 — 管理员可通过 SQL 直接更新模型映射。\n• 附加信号：模型名称带有 [1m] 后缀，或 anthropic-beta 请求头中含有 context-1m-2025-08-07 令牌，则上限提升至 1M。\n• 本图表基于代理观测，可能与 Claude 运行时自动压缩后的实际使用率不同。",
+      "desc": "显示此会话在对话过程中发送给 Claude 的内容（上下文）累积了多少。\n• 深色区域是目前已累积的量，浅色区域是距模型上限的剩余量。\n• 上限因模型而异，使用 1M 上下文的会话最多显示到 1M 令牌。\n• 接近上限时 Claude Code 会自动总结之前的对话来缩减，因此刚总结后图表可能与实际用量略有不同。",
       "title": "累计令牌"
     },
     "badge": {
@@ -601,7 +601,7 @@
       "title": "P95 响应时间"
     },
     "err": {
-      "desc": "tool_call 中错误响应的比率。\n超过 5% 时显示红色警告。",
+      "desc": "工具执行中实际失败的比例。用户主动中断的执行不计入。\n超过 0% 时数字变红，超过 1% 时整个卡片以红色突出显示。",
       "title": "错误率"
     },
     "point-hover": {
@@ -777,7 +777,7 @@
       "shell-pick-title": "选择 shell",
       "engineering-summary": "查看高级工程诊断信息 ▼",
       "engineering-title": "诊断信息",
-      "action-help": "需要点击上方的 [自动注册代理] 按钮才会真正修改 shell 配置。仅选择卡片不会执行注册。",
+      "action-help": "需要点击上方的 [一键安装 Hook · Proxy] 按钮才会真正修改 shell 配置。仅选择卡片不会执行注册。",
       "health-target": "检查的文件: {{path}}",
       "detected-shell": "检测到的 shell",
       "profile-path": "配置文件路径",
@@ -790,7 +790,7 @@
       "marker-found": "shell 配置中存在",
       "marker-not-found": "shell 配置中不存在",
       "marker-explain-title": "什么是标记隔离?",
-      "marker-explain-body": "spyglass 在 ~/.zshrc 等 shell 配置中用两行注释标记自己的区域 (开始/结束)。仅这两行之间的内容由 spyglass 管理，其他用户代码 (export PATH、alias 等) 绝不会被修改。nvm/conda 等工具使用相同方式。点击 [自动注册代理] 按钮即可自动注入这两行。",
+      "marker-explain-body": "spyglass 在 ~/.zshrc 等 shell 配置中用两行注释标记自己的区域 (开始/结束)。仅这两行之间的内容由 spyglass 管理，其他用户代码 (export PATH、alias 等) 绝不会被修改。nvm/conda 等工具使用相同方式。点击上方的 [一键安装 Hook · Proxy] 按钮即可自动注入这两行。",
       "shells": {
         "auto": {
           "label": "自动检测 (推荐)",
@@ -815,7 +815,7 @@
       },
       "health": {
         "ok": "Proxy 状态: 已在 {{shell}} 中正常安装",
-        "warn": "Proxy 状态: 尚未安装 — 点击一次 [自动注册代理] 即可完成",
+        "warn": "Proxy 状态: 尚未安装 — 点击一次 [一键安装 Hook · Proxy] 即可完成",
         "broken": "Proxy 状态: 标记块已损坏 — 请手动修正 shell 配置",
         "missing": "Proxy 状态: shell 配置文件不存在 — 自动注册时会新建"
       }
@@ -824,7 +824,7 @@
       "title": "服务器 / 日志",
       "uptime": "运行时长",
       "port-change-title": "更改端口",
-      "port-change-hint": "设置环境变量后重启服务器。",
+      "port-change-hint": "在下方配置文件中写入端口，然后重启服务器即可生效。",
       "logs-title": "日志文件",
       "no-logs": "日志目录为空或不存在。"
     }
