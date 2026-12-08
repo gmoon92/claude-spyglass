@@ -459,7 +459,11 @@ export function MetaDocsLayout(): ReactElement {
               <thead>
                 <tr className="thead-metadocs">
                   <th>{tx('ui:html.left-panel.th-project') || 'Project'}</th>
-                  <th style={{ textAlign: 'right' }}>{tx('ui:html.left-panel.th-item') || 'Items'}</th>
+                  {/* 항목 = 이 프로젝트 경로에 정의된 문서 수(computeMetaCounts). 오른쪽 '전체' 는 이 프로젝트에서 호출한
+                      전역 문서·미등록 호출까지 더해(filterMetaDocsByProject) 더 클 수 있다 — 기준 차이를 툴팁으로 밝힌다. */}
+                  <th style={{ textAlign: 'right' }} data-tip={tx('ui:html.left-panel.th-item-title')}>
+                    {tx('ui:html.left-panel.th-item') || 'Items'}
+                  </th>
                   <th className="thead-sync-cell">
                     <button
                       type="button"
