@@ -1,34 +1,24 @@
 #
-# release.yml — tag push 시 macOS standalone bin 자동 빌드 · GitHub Release 게시 (tarball-only 배포).
+# release.yml — 한 버전의 릴리스: GitHub Release 생성 → macOS 산출물 빌드·업로드 → Homebrew tap 갱신.
 #
-# 지원 범위: **macOS 전용** (darwin-arm64, darwin-x64). windows/linux 및 앱·설치형 배포는 미지원.
+# 지원 범위: **macOS 전용** (darwin-arm64, darwin-x64).
 #
-# 책임:
-#   1) macos-latest runner 에서 standalone bun bin(darwin arm64/x64) + 자원 staging.
-#   2) 각 tar.gz + sha256 을 동일 GitHub Release 에 업로드(GitHub Release 직접 다운로드 배포).
-#   3) 데스크톱 앱(desktop 잡): spyglass-app-<v>-<arch>.zip/.dmg — Homebrew cask 와 직접 설치용.
+# 트리거 (보통은 auto-release.yml 이 부른다 — 사람이 태그를 직접 만들 필요 없음):
+#   - workflow_call: auto-release.yml 이 package.json 버전이 바뀐 main 푸시를 보고 태그를 만든 뒤 호출
+#   - push tag v*.*.*: 태그를 손으로 푸시한 경우
+#   - workflow_dispatch: 이미 있는 태그의 산출물만 다시 빌드 — gh workflow run release.yml -f tag=v4.12.2
 #
-# 트리거:
-#   git tag v3.1.0 && git push origin v3.1.0
-#   재빌드: gh workflow run release.yml -f tag=v3.1.0   # 이미 있는 태그의 자산만 다시 빌드·업로드
+# 잡:
+#   1) create-release (ubuntu)  릴리스를 한 곳에서만 만든다(동시 생성 race 방지).
+#   2) build (macOS 1대)        scripts/build-release-assets.sh 로 서버 tarball 2개 + 앱 zip/dmg 4개 + sha256 을 만든다.
+#                               예전엔 macOS 잡 3개(서버 arm64·x64, 앱)였다. 2026-12-08 v4.12.1 에서 GitHub macOS arm64 러너
+#                               용량 부족으로 세 잡 모두 "not acquired by Runner" 로 취소됐다 — 필요한 러너를 1대로 줄였다.
+#                               그래도 취소되면 같은 스크립트로 로컬에서: scripts/release-local.sh <version>
+#   3) tap (ubuntu)             scripts/update-tap.sh 로 gmoon92/homebrew-spyglass 의 Formula·Cask 버전·sha256 을 갱신해 푸시.
+#                               저장소 비밀 TAP_TOKEN(tap 저장소 Contents 쓰기 권한 fine-grained 토큰)이 없으면 건너뛰고 안내만 남긴다.
 #
-# runner 라벨:
-#   macos-latest 를 쓴다. 버전 고정 라벨(macos-14 등)은 GitHub 이 이미지를 퇴역시키면 잡이 시작도 못 하고
-#   실패한다(macos-14 는 2026-11-02 퇴역 → v4.11.8 자산 누락). darwin-x64 는 bun --target 교차 빌드라
-#   arm64 runner 에서도 만들어진다.
-#
-# 의존성:
-#   - scripts/build-release-tarball.sh (web staging 은 tar 파이프 — rsync 비의존)
-#   - oven-sh/setup-bun@v2, gh CLI(릴리스 생성/업로드)
-#
-# 비범위:
-#   - 코드 서명(Apple Developer ID)·notarization 범위 밖 — darwin ad-hoc codesign 만.
-#   - windows/linux 빌드 미지원. tap 저장소(gmoon92/homebrew-spyglass) 자동 갱신은 아직 없음 —
-#     desktop 잡 요약의 sha256 으로 cask 를 갱신한다.
-#
-# 동시성 가드:
-#   - 릴리스 생성은 create-release 잡 1곳(매트릭스 동시 생성 race 방지). build 잡은 추가 업로드만.
-#   - fail-fast: false — 한 arch 빌드 실패가 다른 arch 게시를 막지 않게 한다.
+# 버전 기준: 루트 package.json 하나. 태그와 다르면 build 잡이 중단된다(build-release-assets.sh).
+# 서명: ad-hoc(무료). Apple Developer ID·공증 없음 — cask 가 설치 직후 quarantine 을 지운다.
 
 name: release
 
@@ -39,20 +29,26 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "다시 빌드할 기존 태그 (예: v4.11.8)"
+        description: "다시 빌드할 기존 태그 (예: v4.12.2)"
         required: true
+  workflow_call:
+    inputs:
+      tag:
+        description: "릴리스할 태그 (예: v4.12.2)"
+        required: true
+        type: string
+    secrets:
+      TAP_TOKEN:
+        required: false
 
-# 태그 SSoT — push 는 ref 이름, 수동 실행은 입력값. 모든 잡·스텝이 이 값만 본다.
+# 태그 SSoT — push 는 ref 이름, 수동·호출 실행은 입력값. 모든 잡·스텝이 이 값만 본다.
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 permissions:
-  contents: write   # GitHub Release 생성
+  contents: write   # GitHub Release 생성·업로드
 
 jobs:
-  # 릴리스를 단 한 번만 생성한다. 매트릭스 빌드 잡들이 동시에 softprops 로 생성하면
-  # tag_name already_exists race(Validation Failed)로 일부 잡이 finalize 실패한다.
-  # 생성을 이 잡 1곳으로 모으고, build 잡들은 gh release upload(추가만)로 자산만 올린다.
   create-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
@@ -64,8 +60,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
         run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "invalid tag: $TAG"; exit 1; }
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "[release] $TAG 이미 존재 — 재사용(자산은 build 잡이 --clobber 업로드)"
+            echo "[release] $TAG 이미 존재 — 재사용(산출물은 build 잡이 --clobber 업로드)"
           else
             PRE=""; [[ "$TAG" == *-* ]] && PRE="--prerelease"
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
@@ -73,94 +70,10 @@ jobs:
           fi
 
   build:
-    name: Build ${{ matrix.os }}-${{ matrix.arch }}
-    needs: create-release
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-
-    strategy:
-      # 한 arch 빌드 실패가 다른 arch(특히 darwin-arm64) 게시를 막지 않게 한다.
-      fail-fast: false
-      matrix:
-        include:
-          # macOS 전용 — Apple Silicon + Intel.
-          - os: darwin
-            arch: arm64
-            runner: macos-latest
-          - os: darwin
-            arch: x64
-            runner: macos-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          # Bun 1.3.12 darwin-arm64 sig_size 잘림 버그는 본 워크플로의 codesign 단계에서 우회.
-          # 새 Bun release 가 안정화되면 갱신.
-          bun-version: "1.3.12"
-
-      - name: Resolve version from tag
-        id: ver
-        shell: bash
-        run: |
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "invalid tag: $RELEASE_TAG"; exit 1; }
-          V="${RELEASE_TAG#v}"
-          echo "version=${V}" >> "$GITHUB_OUTPUT"
-          echo "is_prerelease=$([[ "${RELEASE_TAG}" == *-* ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
-      - name: Install workspace deps
-        run: bun install --frozen-lockfile
-
-      # build-release-tarball.sh 는 bash 스크립트 — macos runner 에서 실행.
-      - name: Build release archive (${{ matrix.os }}-${{ matrix.arch }})
-        shell: bash
-        run: |
-          ./scripts/build-release-tarball.sh \
-            --version "${{ steps.ver.outputs.version }}" \
-            --os "${{ matrix.os }}" \
-            --arch "${{ matrix.arch }}" \
-            --out-dir dist/release
-
-      # codesign/spctl 검증은 darwin 에서만 (linux/windows 는 서명 없음).
-      - name: Sanity check — darwin bin signature
-        if: matrix.os == 'darwin'
-        shell: bash
-        run: |
-          BIN="dist/release/spyglass-${{ steps.ver.outputs.version }}-${{ matrix.os }}-${{ matrix.arch }}/bin/spyglass"
-          test -x "$BIN" || { echo "bin not executable"; exit 1; }
-          # codesign 검증 — ad-hoc 서명 확인
-          codesign -dv "$BIN" 2>&1 || true
-          # spctl 은 ad-hoc 서명을 거부하지만, 검증 출력 자체는 정보로 남김.
-          spctl --assess --type execute "$BIN" 2>&1 || echo "[release] spctl: ad-hoc signature (expected — not Developer ID)"
-
-      # 자산 업로드: create-release 가 만든 릴리스에 추가만 한다(생성 race 없음).
-      #   darwin=.tar.gz(+.sha256). `.*` glob 으로 존재 산출물만 매칭(확장자 없는 staging 디렉토리 제외).
-      #   --clobber 로 재실행 시 덮어쓰기 멱등.
-      - name: Upload assets to GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ env.RELEASE_TAG }}
-          VER: ${{ steps.ver.outputs.version }}
-          OSN: ${{ matrix.os }}
-          ARCHN: ${{ matrix.arch }}
-        run: |
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
-            dist/release/spyglass-${VER}-${OSN}-${ARCHN}.*
-
-  # 데스크톱 앱(Dock 앱) — Homebrew cask(gmoon92/spyglass/spyglass-app)가 받는 zip 과 직접 설치용 dmg.
-  #   ad-hoc 서명(무료). Developer ID·공증 없음 → cask 가 설치 직후 quarantine 을 지운다.
-  #   앱 버전은 태그에서 주입(extraMetadata.version) — 앱의 업데이트 확인이 이 값과 최신 태그를 비교한다.
-  desktop:
-    name: Build desktop app (darwin arm64+x64)
+    name: Build release assets (macOS, server + app, arm64 + x64)
     needs: create-release
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -170,39 +83,81 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
+          # Bun 1.3.12 darwin-arm64 서명 영역 잘림 버그는 BUN_NO_CODESIGN_MACHO_BINARY + ad-hoc codesign 으로 우회한다.
           bun-version: "1.3.12"
 
       - name: Install workspace deps
         run: bun install --frozen-lockfile
 
-      - name: Build web + server bins + app
+      - name: Build all assets
         shell: bash
-        working-directory: packages/desktop
+        run: ./scripts/build-release-assets.sh "${RELEASE_TAG#v}"
+
+      - name: Sanity check — ad-hoc signatures
+        shell: bash
         run: |
           V="${RELEASE_TAG#v}"
-          bun run build:web
-          bun run build:server-bins
-          ../../node_modules/.bin/electron-builder --mac --publish never \
-            --config electron-builder.yml -c.extraMetadata.version="$V"
-
-      - name: Checksums (cask sha256)
-        shell: bash
-        run: |
-          cd dist/desktop
-          for f in spyglass-app-*.zip spyglass-app-*.dmg; do shasum -a 256 "$f" | tee "$f.sha256"; done
-          {
-            echo "### Homebrew cask 갱신값 (tap-template/Casks/spyglass-app.rb)"
-            echo '```'
-            for f in spyglass-app-*.zip; do echo "$(cut -d' ' -f1 "$f.sha256")  $f"; done
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          codesign -dv "dist/release/spyglass-$V-darwin-arm64/bin/spyglass" 2>&1 | grep -E "Signature" || true
+          codesign -dv "dist/desktop/mac-arm64/Claude Spyglass.app" 2>&1 | grep -E "Signature" || true
 
       - name: Upload assets to GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
+        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/release-assets/*
+
+      - name: Summary
+        shell: bash
         run: |
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
-            dist/desktop/spyglass-app-*.zip dist/desktop/spyglass-app-*.zip.sha256 \
-            dist/desktop/spyglass-app-*.dmg dist/desktop/spyglass-app-*.dmg.sha256
+          { echo "### $RELEASE_TAG 산출물"; echo '```'; (cd dist/release-assets && cat *.sha256); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  tap:
+    name: Update Homebrew tap
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check TAP_TOKEN
+        id: token
+        shell: bash
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          if [[ -z "$TAP_TOKEN" ]]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::TAP_TOKEN 이 없어 tap 갱신을 건너뛴다 — 로컬에서 scripts/update-tap.sh ${RELEASE_TAG#v} <tap 경로> 후 tap 에 커밋·푸시"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout spyglass (scripts)
+        if: steps.token.outputs.present == 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          path: spyglass
+
+      - name: Checkout tap
+        if: steps.token.outputs.present == 'true'
+        uses: actions/checkout@v5
+        with:
+          repository: gmoon92/homebrew-spyglass
+          token: ${{ secrets.TAP_TOKEN }}
+          path: tap
+
+      - name: Update formula + cask and push
+        if: steps.token.outputs.present == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${RELEASE_TAG#v}"
+          ./spyglass/scripts/update-tap.sh "$V" tap
+          cd tap
+          if git diff --quiet; then echo "[tap] 변경 없음"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf 'chore(tap): spyglass %s 로 갱신\n\n- 릴리스 %s 의 sha256 으로 Formula·Cask 버전과 체크섬 갱신\n' "$V" "$RELEASE_TAG" > /tmp/msg
+          git commit -F /tmp/msg
+          git push origin HEAD:main

@@ -1,0 +1,65 @@
+#
+# auto-release.yml — main 에 버전 커밋이 푸시되면 태그를 만들고 릴리스를 이어서 돌린다.
+#
+# 흐름:
+#   scripts/bump-version.sh X.Y.Z → 커밋 `chore(release): 버전 X.Y.Z` → main 푸시
+#     → (이 워크플로) package.json 버전의 태그 vX.Y.Z 가 없으면 생성·푸시
+#     → release.yml 호출(GitHub Release → macOS 빌드 → Homebrew tap 갱신)
+#   평소 커밋(버전이 그대로)은 태그가 이미 있으므로 아무 일도 하지 않는다 — 커밋 수로 버전이 오르지 않는다.
+#
+# 왜 release.yml 을 직접 호출하나: GITHUB_TOKEN 으로 푸시한 태그는 다른 워크플로(push tags 트리거)를 깨우지 않는다.
+#   그래서 태그 생성과 릴리스를 한 워크플로 안에서 이어 붙인다(이중 실행도 없다).
+
+name: auto-release
+
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag version if new
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      created: ${{ steps.v.outputs.created }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Create tag from package.json version
+        id: v
+        shell: bash
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          D="$(node -p "require('./packages/desktop/package.json').version")"
+          [[ "$V" == "$D" ]] || { echo "::error::packages/desktop/package.json($D) 이 루트($V)와 다르다 — scripts/bump-version.sh 로 올릴 것"; exit 1; }
+          TAG="v$V"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            echo "[auto-release] $TAG 이미 있음 — 릴리스 없음"
+          else
+            git tag "$TAG" "$GITHUB_SHA"
+            git push origin "$TAG"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+            echo "[auto-release] $TAG 생성"
+          fi
+
+  release:
+    needs: tag
+    if: needs.tag.outputs.created == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    secrets: inherit
