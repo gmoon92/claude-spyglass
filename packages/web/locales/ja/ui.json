@@ -879,5 +879,53 @@
       "logs-title": "ログファイル",
       "no-logs": "ログディレクトリは空または存在しません。"
     }
+  },
+  "status-line": {
+    "aria": "状態の概要",
+    "overall": {
+      "ok": "正常",
+      "warn": "要確認",
+      "error": "問題あり"
+    },
+    "today-sessions": "今日のセッション {{count}} 件",
+    "last-activity": "最後の活動 {{when}}",
+    "version-latest": "v{{version}} 最新 ({{when}}に確認)"
+  },
+  "status": {
+    "version": {
+      "up-to-date": "最新バージョン",
+      "checking": "更新を確認中",
+      "update-available": "新しいバージョン {{latestTag}} — 更新",
+      "check-failed": "更新の確認に失敗",
+      "restart-required": "再起動すると新しいバージョンを適用",
+      "migration-lag": "データ更新を待機中"
+    },
+    "hooks": {
+      "receiving": "収集中",
+      "idle": "直近30分の活動なし",
+      "profile-incomplete": "一部のフックが未登録",
+      "not-registered": "フック未登録のため収集されていません",
+      "settings-broken": "Claude Code 設定ファイルのエラー",
+      "script-missing": "フックスクリプトのファイルがありません",
+      "not-receiving": "フックの記録が届いていません"
+    },
+    "proxy": {
+      "receiving": "プロキシ収集中",
+      "idle": "プロキシ待機中",
+      "bypassed": "プロキシを経由しないセッション {{bypassedSessions}} 件 — トークンは一部推定",
+      "not-installed": "プロキシがオフのためトークンは一部推定",
+      "corrupted": "プロキシのシェル設定が壊れています"
+    },
+    "disk": {
+      "enough": "ディスク容量は十分",
+      "unknown": "ディスク容量を確認できません",
+      "low": "ディスク容量不足",
+      "critical": "ディスクがほぼ満杯 — 一部の記録を停止中"
+    },
+    "config": {
+      "valid": "設定ファイルは正常",
+      "absent": "既定の設定を使用中",
+      "parse-error": "設定ファイルのエラー — 既定値で動作中"
+    }
   }
 }

@@ -893,5 +893,53 @@
       "cli-hint": "Optional external tool for querying the DB from the command line. Does not affect Spyglass.",
       "cli-label": "Status"
     }
+  },
+  "status-line": {
+    "aria": "Status summary",
+    "overall": {
+      "ok": "All good",
+      "warn": "Needs attention",
+      "error": "Problem"
+    },
+    "today-sessions": "{{count}} sessions today",
+    "last-activity": "Last activity {{when}}",
+    "version-latest": "v{{version}} up to date (checked {{when}})"
+  },
+  "status": {
+    "version": {
+      "up-to-date": "Up to date",
+      "checking": "Checking for updates",
+      "update-available": "New version {{latestTag}} — update",
+      "check-failed": "Update check failed",
+      "restart-required": "Restart to apply the new version",
+      "migration-lag": "Waiting for data update"
+    },
+    "hooks": {
+      "receiving": "Collecting",
+      "idle": "No activity in the last 30 min",
+      "profile-incomplete": "Some hooks are not registered",
+      "not-registered": "Hooks not registered — not collecting",
+      "settings-broken": "Claude Code settings file error",
+      "script-missing": "Hook script file is missing",
+      "not-receiving": "No hook records arriving"
+    },
+    "proxy": {
+      "receiving": "Proxy collecting",
+      "idle": "Proxy idle",
+      "bypassed": "{{bypassedSessions}} sessions bypassed the proxy — some tokens estimated",
+      "not-installed": "Proxy is off — some tokens estimated",
+      "corrupted": "Proxy shell setup is damaged"
+    },
+    "disk": {
+      "enough": "Enough disk space",
+      "unknown": "Could not check disk space",
+      "low": "Low disk space",
+      "critical": "Disk almost full — some recording stopped"
+    },
+    "config": {
+      "valid": "Settings file OK",
+      "absent": "Using default settings",
+      "parse-error": "Settings file error — running with defaults"
+    }
   }
 }
