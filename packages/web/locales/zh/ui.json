@@ -471,8 +471,8 @@
         "modal": "system 膨胀 · /mcp list 检查"
       },
       "critical": {
-        "label": "bloated {{pct}}%",
-        "tooltip": "system 压制 user ({{pct}}%)",
+        "label": "系统过大 {{pct}}%",
+        "tooltip": "系统提示远大于用户输入 ({{pct}}%)",
         "modal": "system 压制 · compact 无效"
       }
     },
@@ -497,7 +497,7 @@
       "label": "↑×{{n}}",
       "tooltip": "Agent 是父级 {{n}} 倍",
       "modal": "Agent 词元激增 · ↑×{{n}} · 建议拆分会话",
-      "summary": "↑{{n}}× larger than parent row"
+      "summary": "↑ 父请求的 {{n}} 倍"
     }
   },
   "main": {
