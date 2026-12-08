@@ -11,8 +11,8 @@
  *   - 이 앱이 brew cask 로 설치됐는지 판단(Caskroom 폴더 존재).
  *   - 업그레이드 실행 후 결과 반환 — 재시작은 호출자(auto-updater.js)가 한다.
  *
- * 호출: auto-updater.js showUpdateDialog → isBrewInstall() → upgradeWithBrew()
- *       auto-updater.js offerServerUpgrade → upgradeServerWithBrew()  (brew services 서버가 앱보다 옛 버전일 때)
+ * 호출: auto-updater.js checkForUpdates → isBrewInstall() → upgradeWithBrew()  (묻지 않고 뒤에서)
+ *       auto-updater.js autoUpgradeServer → upgradeServerWithBrew()  (brew services 서버가 앱보다 옛 버전일 때)
  */
 
 import { execFile } from 'node:child_process';

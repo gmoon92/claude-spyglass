@@ -33,7 +33,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureServer, shutdownServer } from './server-process.js';
 import { buildAppMenu } from './menu.js';
-import { checkForUpdates, offerServerUpgrade } from './auto-updater.js';
+import { startAutoUpdate, autoUpgradeServer } from './auto-updater.js';
 import { resolveServerAddress } from './settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -132,13 +132,12 @@ app.whenReady().then(async () => {
     mainWindow = createMainWindow();
     await mainWindow.loadURL(serverOrigin);
 
-    // 사일런트 업데이트 체크 — 새 버전 발견 시에만 dialog. 네트워크/비교 실패는 침묵.
-    // BrowserWindow 표시 후에 호출해 사용자 첫 페인트를 막지 않는다. 실패는 흐름에 무관.
-    checkForUpdates({ silent: true }).catch(() => {});
+    // 자동 업데이트(묻지 않음) — 창 표시 뒤 시작해 첫 화면을 막지 않는다. 실패는 흐름에 무관.
+    startAutoUpdate();
 
-    // 앱만 새 버전이고 brew services 서버가 옛 버전이면 서버 업데이트를 권한다(앱 번들 서버는 ensureServer 가 이미 교체).
+    // 앱만 새 버전이고 brew services 서버가 옛 버전이면 묻지 않고 서버도 맞춘다(앱 번들 서버는 ensureServer 가 이미 교체).
     if (result.action === 'brew' && result.server) {
-      offerServerUpgrade(result.server, () => {
+      autoUpgradeServer(result.server, () => {
         // brew services restart 직후 서버가 다시 뜰 때까지 잠깐 기다렸다 화면을 다시 불러온다.
         setTimeout(() => { mainWindow?.loadURL(serverOrigin).catch(() => {}); }, 3000);
       }).catch(() => {});

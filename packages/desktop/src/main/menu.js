@@ -30,7 +30,7 @@ export function buildAppMenu() {
         {
           // 명시 체크 — 최신 버전이어도 "최신입니다" 알림으로 사용자에게 결과를 확실히 전달.
           label: 'Check for Updates…',
-          click: () => { checkForUpdates({ silent: false }).catch(() => {}); },
+          click: () => { checkForUpdates({ interactive: true }).catch(() => {}); },
         },
         { type: 'separator' },
         { role: 'services' },
