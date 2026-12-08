@@ -10,6 +10,7 @@
  * 의존성:
  *   - node:fs/promises (파일 IO)
  *   - ./claude-hooks getProfilePath — full 프로필 JSON 경로(등록해야 할 이벤트 전체 목록의 단일 출처)
+ *   - ./claude-hooks resolveHookPaths — 훅 스크립트·프로필 위치(git 저장소 또는 배포판 동봉 SPYGLASS_HOOKS_ROOT)
  *
  * 호출 흐름:
  *   routes/settings.ts::handleDiag → detectHookStatus()
@@ -27,7 +28,7 @@
  */
 
 import { readFile, stat } from 'node:fs/promises';
-import { getProfilePath, getSettingsPath } from './claude-hooks';
+import { getProfilePath, getSettingsPath, resolveHookPaths, type HookPaths } from './claude-hooks';
 
 // =============================================================================
 // 타입
@@ -66,6 +67,8 @@ export interface HookDetectResult {
   missingProfileEvents: string[];
   /** 사용자가 직접 보고 싶을 수 있는 원본 파일 사이즈 (bytes). exists=false 면 null. */
   fileSize: number | null;
+  /** 훅 스크립트·프로필 위치와 빠진 파일 — missing 이 있으면 화면이 "훅 파일을 찾을 수 없음" 을 띄운다. */
+  hookFiles: HookPaths;
 }
 
 // =============================================================================
@@ -107,6 +110,12 @@ const SPYGLASS_HOOK_MARKER = 'spyglass-collect.sh';
  *   - 정상: `events[]` 에 권장 셋 + 사용자가 spyglass 콜백을 추가로 단 event 까지 포함.
  */
 export async function detectHookStatus(): Promise<HookDetectResult> {
+  // 훅 파일 위치는 settings.json 상태와 무관하게 늘 함께 — 파일이 없으면 설치가 실패하므로 진단이 먼저 알린다.
+  return { ...(await detectSettings()), hookFiles: resolveHookPaths() };
+}
+
+/** settings.json 쪽 진단(hookFiles 제외). */
+async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
   // 설치(claude-hooks applyHookProfile)와 같은 경로 함수 — HOME 을 따른다. os.homedir() 는 실행 중 HOME 변경을
   //   따라가지 않아(Bun), 감지와 설치가 서로 다른 파일을 볼 수 있었다.
   const settingsPath = getSettingsPath();
@@ -199,7 +208,7 @@ export async function detectHookStatus(): Promise<HookDetectResult> {
 // =============================================================================
 
 /** 파일 없음/접근 불가 시의 빈 결과 — UI 가 "설정 파일이 없습니다" 안내를 그릴 수 있도록. */
-function emptyResult(settingsPath: string, profileEvents: string[] | null): HookDetectResult {
+function emptyResult(settingsPath: string, profileEvents: string[] | null): Omit<HookDetectResult, 'hookFiles'> {
   return {
     path: settingsPath,
     exists: false,

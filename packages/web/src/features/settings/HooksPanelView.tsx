@@ -15,7 +15,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingsRow } from '../../components/settings/SettingsRow';
-import { hookEventCounts, hookHealthState } from './logic';
+import { hookEventCounts, hookFilesMissing, hookHealthState } from './logic';
 import type { HookData } from './types';
 
 export interface HooksPanelViewProps {
@@ -38,9 +38,14 @@ export function HooksPanelView({ hooks, onInstall, installing, disabled, result 
   const installed = state === 'ok';
   // N/M 은 상세 목록과 같은 기준(full 프로필 전체) — 핵심 셋 10/10 과 상세 27개가 어긋나던 문제(A8).
   const counts = hookEventCounts(hooks);
-  const statusText = installed
-    ? t('ui:settings-view.hooks.status-ok', { n: counts.n, total: counts.total })
-    : t('ui:settings-view.hooks.status-off');
+  // 훅 파일이 없으면 설치가 서버에서 실패한다 — "미설치" 대신 원인을 보여 주고 버튼을 막는다.
+  const missingFiles = hookFilesMissing(hooks);
+  const filesMissing = missingFiles.length > 0;
+  const statusText = filesMissing
+    ? t('ui:settings-view.hooks.files-missing')
+    : installed
+      ? t('ui:settings-view.hooks.status-ok', { n: counts.n, total: counts.total })
+      : t('ui:settings-view.hooks.status-off');
 
   return (
     <>
@@ -51,8 +56,10 @@ export function HooksPanelView({ hooks, onInstall, installing, disabled, result 
 
         {/* 컴팩트 상태 (+ onInstall 제공 시에만 설치 버튼 — 통합 설치 모드에선 상태만). */}
         <div className="settings-install-row">
-          <span className={`settings-inline-status is-${installed ? 'ok' : 'warn'}`}>
-            <span className="settings-inline-status-icon" aria-hidden="true">{installed ? '✓' : '⚠'}</span>
+          <span className={`settings-inline-status is-${installed && !filesMissing ? 'ok' : 'warn'}`}>
+            <span className="settings-inline-status-icon" aria-hidden="true">
+              {filesMissing ? '✕' : installed ? '✓' : '⚠'}
+            </span>
             {statusText}
           </span>
           {onInstall && (
@@ -61,12 +68,20 @@ export function HooksPanelView({ hooks, onInstall, installing, disabled, result 
               className="settings-action-btn settings-action-primary"
               id="hookApplyBtn"
               onClick={onInstall}
-              disabled={installing || disabled}
+              disabled={installing || disabled || filesMissing}
             >
               {installed ? t('ui:settings-view.hooks.reinstall') : t('ui:settings-view.hooks.apply')}
             </button>
           )}
         </div>
+
+        {filesMissing && (
+          <div className="settings-meta" id="hookFilesMissing">
+            {missingFiles.map((p) => (
+              <div key={p}><code>{p}</code></div>
+            ))}
+          </div>
+        )}
 
         {result && <div className="settings-result" id="hookResult">{result}</div>}
 

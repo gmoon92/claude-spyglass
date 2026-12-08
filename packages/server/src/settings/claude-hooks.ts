@@ -12,11 +12,20 @@
  *     3) 쓰기 중 프로세스가 죽어도 원본이 깨지지 않도록 atomic rename
  *
  * 의존성:
+ *   - node:fs (existsSync — 훅 파일 존재 확인)
  *   - node:fs/promises (writeFile, rename, copyFile, mkdir, stat)
  *   - node:path / node:os (경로, homedir, tmpdir 대신 같은 디렉토리 .tmp 사용)
  *
+ * 훅 파일 경로(resolveHookPaths — 단일 출처):
+ *   - git 판: 서버 기동 위치(process.cwd()) = 저장소 루트 — hooks/spyglass-collect.sh, docs/examples/settings.hooks.full.json
+ *   - brew·DMG 판: 패키징이 SPYGLASS_HOOKS_ROOT 를 주입(Formula·packages/desktop/src/main/server-process.js) —
+ *     <ROOT>/spyglass-collect.sh, <ROOT>/settings.hooks.full.json. SPYGLASS_DIR = dirname(ROOT) 라서 프로필 명령
+ *     `bash $SPYGLASS_DIR/hooks/spyglass-collect.sh` 를 고치지 않아도 동봉 스크립트를 가리킨다.
+ *     SPYGLASS_HOOKS_ROOT 는 배포판 내부 주입 경로라 사용자 설정(config 레지스트리)이 아니다.
+ *
  * 호출 흐름:
  *   routes/settings.ts::handleHooksApply
+ *     → resolveHookPaths() — 훅 파일이 없으면 settings.json 을 건드리기 전에 실패
  *     → loadCurrentSettings() 또는 빈 객체로 시작
  *     → loadHookProfile(profile) → ${SPYGLASS_DIR} 치환
  *     → mergeSettings(current, profile, spyglassDir)
@@ -39,8 +48,9 @@
  *     게 의미적으로 일관 — 이 동작은 항상 *백업본* 이 보장하므로 사용자가 원복 가능.
  */
 
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { backupFile, writeAtomic, restoreFromBackup as toolkitRestoreFromBackup, deleteBackup } from './file-edit-toolkit';
 
@@ -59,12 +69,40 @@ export function getSettingsPath(): string {
   return join(home, '.claude', 'settings.json');
 }
 
-/** 본 레포지토리 안의 hook profile JSON 경로. */
+/** 훅 파일 위치 — 설치·진단이 같은 값을 쓴다(resolveHookPaths). */
+export interface HookPaths {
+  /** bundled: 배포판 동봉(SPYGLASS_HOOKS_ROOT), repo: git 저장소(서버 기동 위치). */
+  source: 'bundled' | 'repo';
+  /** settings.json env.SPYGLASS_DIR 로 기록할 값 — 훅 명령이 `$SPYGLASS_DIR/hooks/spyglass-collect.sh` 를 실행. */
+  spyglassDir: string;
+  /** 훅 명령이 실제로 실행할 수집 스크립트 경로(= spyglassDir/hooks/spyglass-collect.sh). */
+  script: string;
+  /** full 프로필 JSON 경로. */
+  profile: string;
+  /** 위 두 파일 중 없는 것 — 비어 있지 않으면 설치하지 않고 진단에 드러낸다. */
+  missing: string[];
+}
+
+/**
+ * 훅 스크립트·프로필 경로 결정(단일 출처).
+ *   SPYGLASS_HOOKS_ROOT 가 있으면 동봉 경로, 없으면 서버 기동 위치(git 저장소 루트).
+ *   script 는 훅 명령이 실제로 부를 경로(spyglassDir/hooks/…)로 계산한다 — 동봉 폴더 이름이 hooks 라서
+ *   <ROOT>/spyglass-collect.sh 와 같다. 이름이 다르면 명령이 가리키는 파일이 없어 missing 에 잡힌다.
+ */
+export function resolveHookPaths(): HookPaths {
+  // 배포판 내부 주입 전용(Formula·데스크톱). 사용자 설정이 아니라 config 레지스트리에 두지 않는다.
+  const root = (process.env.SPYGLASS_HOOKS_ROOT ?? '').trim();
+  const bundled = root.length > 0;
+  const spyglassDir = bundled ? dirname(root) : process.cwd();
+  const script = join(spyglassDir, 'hooks', 'spyglass-collect.sh');
+  const profile = bundled ? join(root, 'settings.hooks.full.json') : join(spyglassDir, 'docs', 'examples', 'settings.hooks.full.json');
+  const missing = [script, profile].filter((p) => !existsSync(p));
+  return { source: bundled ? 'bundled' : 'repo', spyglassDir, script, profile, missing };
+}
+
+/** full 프로필 JSON 경로(resolveHookPaths().profile). full 단일 프로필 — minimal 은 제거됨. */
 export function getProfilePath(_profile: HookProfileKind): string {
-  // `process.cwd()` 는 spyglass 서버가 기동된 디렉토리 — install-guide 가 정의하는 `SPYGLASS_DIR`.
-  // 본 PR 범위에선 서버를 항상 클론 디렉토리에서 기동한다고 가정 (install-guide 3.1).
-  // full 단일 프로필 — minimal 은 제거됨(선택 아님).
-  return join(process.cwd(), 'docs', 'examples', 'settings.hooks.full.json');
+  return resolveHookPaths().profile;
 }
 
 /** hook 프로필 종류 — full 단일(선택 아님). 향후 확장 여지를 위해 타입은 유지. */
@@ -146,13 +184,13 @@ export async function loadCurrentSettings(): Promise<SettingsObject> {
  * spyglass 가 발행한 profile JSON 을 로드하고 `${SPYGLASS_DIR}` placeholder 를 실제 경로로 치환.
  *
  *   - profile 파일 자체는 항상 `<your-name>` placeholder 또는 `$SPYGLASS_DIR` 변수 참조 형식.
- *   - 본 함수는 env.SPYGLASS_DIR 값만 실제 절대 경로(`process.cwd()`) 로 치환.
+ *   - 본 함수는 env.SPYGLASS_DIR 값만 실제 절대 경로(resolveHookPaths().spyglassDir) 로 치환.
  *   - hooks 내부의 `bash $SPYGLASS_DIR/hooks/spyglass-collect.sh` 명령은 *런타임에* Claude Code 가
  *     env 를 주입하므로 치환 X — 원본 그대로 보존.
  */
 export async function loadHookProfile(
   profile: HookProfileKind,
-  spyglassDir: string = process.cwd(),
+  spyglassDir: string = resolveHookPaths().spyglassDir,
 ): Promise<SettingsObject> {
   const path = getProfilePath(profile);
   const txt = await readFile(path, 'utf-8');
@@ -300,7 +338,7 @@ export async function applySettings(merged: SettingsObject): Promise<{ finalSize
  */
 export async function previewHookApply(
   profile: HookProfileKind,
-  spyglassDir: string = process.cwd(),
+  spyglassDir: string = resolveHookPaths().spyglassDir,
 ): Promise<{ diff: DiffSummary; merged: SettingsObject; current: SettingsObject }> {
   const current = await loadCurrentSettings();
   const profileJson = await loadHookProfile(profile, spyglassDir);
@@ -360,8 +398,13 @@ export async function restoreFromBackup(backupPath: string): Promise<{
  */
 export async function applyHookProfile(
   profile: HookProfileKind,
-  spyglassDir: string = process.cwd(),
+  spyglassDir: string = resolveHookPaths().spyglassDir,
 ): Promise<ApplyResult> {
+  // 훅 파일이 없으면 settings.json 을 건드리기 전에 실패 — 없는 스크립트를 가리키는 훅을 써 두면 수집이 조용히 끊긴다.
+  const paths = resolveHookPaths();
+  if (paths.missing.length > 0) {
+    throw new Error(`hook files not found: ${paths.missing.join(', ')}`);
+  }
   const current = await loadCurrentSettings();
   const profileJson = await loadHookProfile(profile, spyglassDir);
   const { merged, diff } = mergeSettings(current, profileJson);
