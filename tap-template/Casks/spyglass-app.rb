@@ -8,7 +8,7 @@
 #   표시를 지운다(postflight_steps, Homebrew 7+). homebrew/cask 공식 저장소는 2026-09-01 부터 이런 앱을 받지 않으므로
 #   개인 tap(gmoon92/homebrew-spyglass)에서만 배포한다.
 #
-# 갱신: 릴리스마다 version 과 두 sha256 을 바꾼다(release.yml desktop 잡이 값을 출력한다).
+# 갱신: 릴리스마다 scripts/update-tap.sh 가 이 파일을 tap 에 복사하고 version 과 두 sha256 만 채운다(이 파일이 단일 출처).
 cask "spyglass-app" do
   arch arm: "arm64", intel: "x64"
 

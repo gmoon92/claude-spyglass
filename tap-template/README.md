@@ -26,13 +26,13 @@ git commit -m "init: spyglass formula skeleton"
 git push origin main
 ```
 
-## 3. 첫 release 후 sha256 채우기
+## 3. 릴리스마다 갱신 — 이 디렉터리가 단일 출처
 
-- 본 repo 에서 `git tag v2.10.0 && git push origin v2.10.0`
-- `.github/workflows/release.yml` 이 자동으로:
-  1. tarball 빌드 + GitHub Release 게시
-  2. **본 tap repo 의 `Formula/spyglass.rb` 의 url + sha256 자동 갱신 PR**
-- 자동 PR 머지
+- `scripts/bump-version.sh X.Y.Z` 커밋을 main 에 푸시하면 `.github/workflows/release.yml` 의 tap 잡이
+  `scripts/update-tap.sh` 로 **이 디렉터리의 Formula·Cask 를 그대로 복사한 뒤 version·sha256 만 채워** tap 에 커밋·푸시한다.
+- 그래서 tap 저장소의 Formula·Cask 를 직접 고치지 않는다. 여기(tap-template)를 고치면 다음 릴리스에 반영된다.
+- 로컬에서: `scripts/update-tap.sh X.Y.Z <tap 경로>` → tap 에서 커밋·푸시.
+- 어긋남 확인: `scripts/update-tap.sh --check <tap 경로>` — version·sha256 말고 다른 곳이 다르면 diff 를 보이고 exit 1.
 
 ## 4. 사용자 흐름
 
@@ -46,10 +46,12 @@ spyglass open   # 포트: ~/.spyglass/config/application.yml 의 spyglass.server
 brew upgrade spyglass
 ```
 
-## 필요한 PAT secret
+## tap 푸시 인증 (release.yml tap 잡)
 
-본 repo `gmoon92/claude-spyglass` 의 Settings → Secrets → Actions 에 추가:
+본 repo `gmoon92/claude-spyglass` 의 Settings → Secrets and variables → Actions 에 **둘 중 하나**:
 
-- **이름**: `HOMEBREW_TAP_TOKEN`
-- **권한**: 본 tap repo `gmoon92/homebrew-spyglass` 의 `repo` + `workflow` scope PAT
-- **만료**: 권장 1년
+- `TAP_DEPLOY_KEY`(권장): tap 저장소 Settings → Deploy keys 에 "Allow write access" 로 등록한 키의 **개인 키**. tap 하나만, 만료 없음.
+- `TAP_TOKEN`: Resource owner `gmoon92`, Repository access "Only select repositories" → `homebrew-spyglass`,
+  Permissions → Repository → Contents: Read and write 인 fine-grained PAT. 만료 전에 갱신.
+
+둘 다 없으면 tap 잡이 실패한다.

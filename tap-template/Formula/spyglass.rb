@@ -29,7 +29,8 @@
 # 플랫폼 (macOS 전용):
 #   - darwin-arm64 / darwin-x64 2개 url+sha256.
 #   - ⚠️ url 은 release.yml 산출물 이름(spyglass-<v>-darwin-<arch>.tar.gz)에 의존.
-#     update-formula.yml(D4)이 두 arch sha256 을 자동 갱신하므로 형식 변경 금지.
+#     scripts/update-tap.sh 가 version 줄과 on_arm/on_intel 블록의 sha256 줄을 채우므로 그 형식은 바꾸지 말 것.
+#   - 이 파일(tap-template)이 단일 출처다. tap 저장소의 사본을 직접 고치지 말 것.
 
 class Spyglass < Formula
   desc "Local observability for Claude Code (token, cost, anomaly)"
