@@ -282,7 +282,7 @@
       "section-depth-2": "전이",
       "section-depth-3": "심층",
       "reset-title": "초기 레이아웃으로 복원",
-      "reset-label": "↺ Reset",
+      "reset-label": "↺ 처음 보기로",
       "zoom-in-title": "확대",
       "zoom-out-title": "축소",
       "empty-no-center": "표시할 메타 문서가 없습니다",
@@ -471,8 +471,8 @@
         "modal": "시스템 비대 · /mcp list 검토"
       },
       "critical": {
-        "label": "bloated {{pct}}%",
-        "tooltip": "system이 user를 압도 ({{pct}}%)",
+        "label": "시스템 과다 {{pct}}%",
+        "tooltip": "시스템 프롬프트가 사용자 입력보다 훨씬 큼 ({{pct}}%)",
         "modal": "시스템 압도 · compact 무효 · CLAUDE.md 축소"
       }
     },
@@ -497,7 +497,7 @@
       "label": "↑×{{n}}",
       "tooltip": "Agent가 부모 대비 {{n}}배",
       "modal": "Agent 토큰 폭증 · ↑×{{n}} · 세션 분리 권장",
-      "summary": "↑{{n}}× larger than parent row"
+      "summary": "↑ 상위 요청의 {{n}}배"
     }
   },
   "main": {

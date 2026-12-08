@@ -282,7 +282,7 @@
       "section-depth-2": "経由",
       "section-depth-3": "深層",
       "reset-title": "初期レイアウトに復元",
-      "reset-label": "↺ Reset",
+      "reset-label": "↺ リセット",
       "zoom-in-title": "拡大",
       "zoom-out-title": "縮小",
       "empty-no-center": "表示できる Behavior Definition がありません",
@@ -471,8 +471,8 @@
         "modal": "system 肥大 · /mcp list 確認"
       },
       "critical": {
-        "label": "bloated {{pct}}%",
-        "tooltip": "system が user を圧迫 ({{pct}}%)",
+        "label": "システム過大 {{pct}}%",
+        "tooltip": "システムプロンプトがユーザー入力を圧迫 ({{pct}}%)",
         "modal": "system 圧迫 · compact 無効"
       }
     },
@@ -497,7 +497,7 @@
       "label": "↑×{{n}}",
       "tooltip": "Agent が親比 {{n}} 倍",
       "modal": "Agent トークン急増 · ↑×{{n}} · セッション分離推奨",
-      "summary": "↑{{n}}× larger than parent row"
+      "summary": "↑ 親リクエストの {{n}} 倍"
     }
   },
   "main": {
