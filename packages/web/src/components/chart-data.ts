@@ -212,6 +212,9 @@ export function cacheItemColor(d: DonutDatum, tokens: CacheTokens): string {
     others: tokens.others,
     total: tokens.others,
     input: tokens.others,
+    // 세션 선택 도넛(현재 컨텍스트 사용률, ux-clarity A5) — 사용 중 = 강조색, 남은 한도 = 흐린색.
+    'context-used': tokens.read,
+    'context-free': tokens.others,
   };
   if (d.id && idMap[d.id]) return idMap[d.id];
   const labelMap: Record<string, string> = {

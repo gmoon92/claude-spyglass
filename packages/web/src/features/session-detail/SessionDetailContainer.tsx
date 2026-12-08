@@ -119,8 +119,10 @@ export interface SessionDetailContainerProps {
    *   이미 useSessionDetail 로 fetch 한다. 별도로 useSessionDetail 을 또 호출하면 같은 세션 turns 를
    *   2회 fetch 하게 되므로(주의 3), 본 컨테이너가 유일한 fetch 소유자로서 결과를 콜백으로 올려준다.
    *   미주입이면 무동작(직접 SSR 렌더 등 단독 사용 시 안전) — 옵셔널 계약.
+   *   contextSaturation: /api/sessions/:id 의 anomalies.context_saturation — 세션 도넛(현재 컨텍스트 %)
+   *   입력. 아직 안 받았으면 null(ux-clarity A5).
    */
-  onDetailData?: (data: { turns: TurnRow[]; loading: boolean }) => void;
+  onDetailData?: (data: { turns: TurnRow[]; loading: boolean; contextSaturation: unknown }) => void;
 }
 
 /**
@@ -152,9 +154,14 @@ export function SessionDetailContainer({
 
   // 로드된 turns 상향 보고 — BrowseLayout 차트가 동일 turns 를 재fetch 하지 않도록(중복 제거).
   //   turns/loading 변화 시에만 통지. onDetailData 는 호출처가 useCallback 으로 안정화(루프 방지).
+  //   contextSaturation 은 아래 useSessionLoad 결과(세션 단건) — 도넛이 현재 컨텍스트 %를 그린다.
+  const [contextSaturation, setContextSaturation] = useState<unknown>(null);
   useEffect(() => {
-    onDetailData?.({ turns, loading });
-  }, [turns, loading, onDetailData]);
+    setContextSaturation(null); // 세션 전환 시 이전 세션 값 제거.
+  }, [sessionId]);
+  useEffect(() => {
+    onDetailData?.({ turns, loading, contextSaturation });
+  }, [turns, loading, contextSaturation, onDetailData]);
 
   // 보조 탭 데이터(원본 setDetailView lazy 로드 대응) — 탭 활성일 때만 fetch.
   const llm = useLlmInput(sessionId, detailTab === 'llm');
@@ -175,12 +182,14 @@ export function SessionDetailContainer({
   // 단건 anomaly fetch — 헤더 뱃지. detail-view.ts#useSessionLoad(AbortController) 재사용.
   //   콜백 호출 전 useSessionLoad 가 anomaly-store(A-2)를 갱신하므로(setBloatedSysFor), 본 컨테이너는
   //   store 수정 없이 store 경로로 사이드바 dot/헤더 뱃지를 흐른다.
-  const onAnomalies = useCallback((_a: SessionAnomalies) => {
+  const onAnomalies = useCallback((a: SessionAnomalies) => {
     // detail-view.ts#useSessionLoad 가 anomaly-store.setBloatedSysFor 를 이미 수행(전역 CustomEvent 폐기).
-    // 헤더 뱃지 추가 결선은 store(detailAnomalies) 소유로, 본 데이터 배선 범위 밖(no-op).
-    void _a;
+    // 헤더 뱃지 추가 결선은 store(detailAnomalies) 소유로, 본 데이터 배선 범위 밖.
+    // context_saturation 만 받아 세션 도넛(onDetailData)으로 올린다(ux-clarity A5).
+    setContextSaturation(a.contextSaturation ?? null);
   }, []);
-  useSessionLoad(sessionId, { onAnomalies });
+  // refreshKey=턴 수 — 새 턴이 쌓이면 현재 컨텍스트 값을 다시 받는다(세션을 처음 연 시점 값에 멈추지 않게).
+  useSessionLoad(sessionId, { onAnomalies, refreshKey: turns.length });
 
   // System 칩(ref) 클릭 → 재사용/캐시 상세 모달. 본문·집계(usage)는 llm 훅이 이미 보유하므로
   // 추가 fetch 없이 SystemPromptDetailModal 을 재사용한다(syslib 탭과 동일 컴포넌트).

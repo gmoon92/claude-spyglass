@@ -116,7 +116,9 @@
       "input": "输入",
       "hit": "命中",
       "creation": "写入",
-      "hit-rate": "命中率"
+      "hit-rate": "命中率",
+      "context-used": "已用上下文",
+      "context-free": "剩余上限"
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"

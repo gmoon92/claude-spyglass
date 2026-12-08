@@ -116,7 +116,9 @@
       "input": "입력",
       "hit": "히트",
       "creation": "등록비용",
-      "hit-rate": "히트율"
+      "hit-rate": "히트율",
+      "context-used": "컨텍스트 사용",
+      "context-free": "남은 한도"
     },
     "footer": {
       "split": "system {{sys}}% / user {{user}}%"
