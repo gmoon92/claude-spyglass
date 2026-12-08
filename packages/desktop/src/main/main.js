@@ -28,7 +28,7 @@
  *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
  */
 
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureServer, shutdownServer, getManagedMode } from './server-process.js';
@@ -36,7 +36,6 @@ import { buildAppMenu } from './menu.js';
 import { startAutoUpdate, autoUpgradeServer, isRelaunchingForUpdate } from './auto-updater.js';
 import { countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions } from './quit-guard.js';
 import { resolveServerAddress } from './settings.js';
-import { attachWindowDrag } from './window-chrome.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -44,6 +43,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 //   무료 배포(ad-hoc 서명)는 빌드마다 서명이 바뀌어 업데이트할 때마다 키체인 암호 창이 다시 뜬다.
 //   이 앱은 비밀을 저장하지 않는 로컬 대시보드라 키체인이 필요 없다. app ready 전에 설정해야 한다.
 if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
+
+// 제목 표시줄을 앱 화면(다크)과 맞춘다 — 시스템이 라이트 모드여도 막대가 밝게 튀지 않게.
+nativeTheme.themeSource = 'dark';
 
 
 let mainWindow = null;
@@ -60,7 +62,9 @@ function createMainWindow() {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#1a1a1a', // favicon 다크 배경과 정합 — 초기 white flash 방지.
-    titleBarStyle: 'hiddenInset',
+    // 표준 macOS 제목 표시줄 — 눈에 보이는 막대 전체가 창 끌기·더블클릭 확대 영역이다.
+    //   예전 hiddenInset(제목 표시줄 숨김)은 끌 곳이 보이지 않아, 끌면 창 대신 화면 글자가 선택됐다(2026-12-09 사용자 제보).
+    title: 'Claude Spyglass',
     show: false,
     webPreferences: {
       contextIsolation: true,
@@ -87,9 +91,6 @@ function createMainWindow() {
     shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
-
-  // 제목 표시줄이 숨겨져 있어 창을 끌 곳을 따로 만든다(window-chrome.js).
-  attachWindowDrag(win);
 
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => {
