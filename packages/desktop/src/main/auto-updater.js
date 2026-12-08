@@ -12,7 +12,9 @@
  *        사용자가 앱을 보고 있지 않을 때(창 포커스가 없을 때) 조용히 재시작한다 — 작업 중 화면이 갑자기 꺼지지 않게.
  *     3) 새 버전 + DMG 직접 설치 → 자동 설치 불가. 클릭하면 다운로드 페이지가 열리는 알림만.
  *     4) 실패 → 알림 하나(클릭 시 다운로드 페이지). 모달 창 없음.
- *   메뉴 "Check for Updates…"(명시 요청)만 결과를 창으로 보여 준다.
+ *   메뉴 "Check for Updates…"(명시 요청)만 결과를 창으로 보여 준다. 이때는 서버에 재확인을 요청(?recheck=1)하고,
+ *   서버가 조회 중(checking)이면 3초 뒤 한 번 더 받아 그 값으로 판단한다. 주기(CHECK_INTERVAL_MS, 서버와 같은 15분)·
+ *   포커스 확인은 서버의 마지막 값을 읽기만 한다.
  *
  *   서버: 앱이 붙은 brew services 서버가 앱과 다른 버전이면 묻지 않고 brew upgrade + services restart(autoUpgradeServer).
  *         앱 번들 서버는 server-process.ensureServer 가 이미 교체한다. 개발 서버(git)는 건드리지 않는다.
@@ -27,10 +29,7 @@ import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, CASK_FULL_NAME, FORMULA_FULL_NAME } from './brew-upgrade.js';
-import { fetchServerVersion, releaseFromVersion, createCheckGate, FOCUS_MIN_INTERVAL_MS } from './update-source.js';
-
-/** 확인 주기 — 서버 version-checker.ts CHECK_INTERVAL_MS(60분)와 같은 값. 사용자 설정 아님. */
-const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+import { fetchLatestRelease as fetchReleaseFromServer, createCheckGate, CHECK_INTERVAL_MS, FOCUS_MIN_INTERVAL_MS } from './update-source.js';
 
 /** 같은 실행 안에서 업그레이드를 두 번 돌리지 않는다(주기 확인이 겹칠 때). */
 let upgrading = false;
@@ -90,10 +89,11 @@ function compareSemver(a, b) {
 
 /**
  * 서버가 알고 있는 최신 릴리스. 서버가 응답 못 하거나 아직 태그를 모르면 null.
+ * @param {boolean} recheck 메뉴 명시 요청이면 서버에 재확인을 요청하고 조회가 끝나길 잠시 기다린다(update-source).
  * @returns {Promise<{tag_name: string, html_url: string, stale: boolean} | null>}
  */
-async function fetchLatestRelease() {
-  return releaseFromVersion(await fetchServerVersion(serverOrigin));
+async function fetchLatestRelease(recheck) {
+  return fetchReleaseFromServer(serverOrigin, { recheck });
 }
 
 
@@ -175,7 +175,8 @@ async function installViaBrew(release, interactive) {
 export async function checkForUpdates(opts = {}) {
   const interactive = opts.interactive === true;
   checkGate.mark();
-  const release = await fetchLatestRelease();
+  // 메뉴 명시 요청만 서버에 재확인을 요청한다 — 주기·포커스 확인은 서버의 마지막 값을 읽는다.
+  const release = await fetchLatestRelease(interactive);
   const checkFailed = () => dialog.showMessageBox({ type: 'warning', title: '업데이트 확인 실패', message: '최신 버전을 확인하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.', buttons: ['확인'] });
   if (!release) {
     if (interactive) await checkFailed();

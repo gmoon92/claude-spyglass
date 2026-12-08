@@ -7,10 +7,21 @@
  *     checkStatus 가 'ok' 가 아니면 stale=true — 새 버전 판단에는 쓰되 "최신" 이라고 단정하지 않는다.
  *   - latestTag 가 없으면(아직 확인 전) null — 아무것도 하지 않는다.
  *   - 창 포커스 확인은 마지막 확인 뒤 최소 간격(5분)이 지나야 다시 한다.
+ *   - 주기는 서버(version-checker CHECK_INTERVAL_MS)와 같은 15분 — 로컬 서버 호출이라 GitHub 한도와 무관.
+ *   - 메뉴 "Check for Updates…" 는 /api/version?recheck=1 로 서버에 재확인을 요청하고, 응답이 checking 이면
+ *     3초 뒤 한 번 더 받아 그 값으로 판단한다(fetchLatestRelease).
  */
 
 import { describe, expect, it } from 'bun:test';
-import { fetchServerVersion, releaseFromVersion, createCheckGate, FOCUS_MIN_INTERVAL_MS } from '../main/update-source.js';
+import {
+  fetchServerVersion,
+  fetchLatestRelease,
+  releaseFromVersion,
+  createCheckGate,
+  CHECK_INTERVAL_MS,
+  FOCUS_MIN_INTERVAL_MS,
+  RECHECK_FOLLOWUP_MS,
+} from '../main/update-source.js';
 
 const ORIGIN = 'http://127.0.0.1:45277';
 const ok = (data) => async () => new Response(JSON.stringify({ success: true, data }), { status: 200 });
@@ -88,5 +99,65 @@ describe('createCheckGate', () => {
 
   it('최소 간격은 5분', () => {
     expect(FOCUS_MIN_INTERVAL_MS).toBe(5 * 60 * 1000);
+  });
+});
+
+describe('재확인 요청(메뉴 "Check for Updates…")', () => {
+  it('recheck 면 /api/version?recheck=1 을 부른다', async () => {
+    let called = '';
+    const fetchImpl = async (url) => { called = url; return ok({ latestTag: 'v4.5.0', checkStatus: 'ok' })(); };
+    await fetchServerVersion(ORIGIN, { fetchImpl, recheck: true });
+    expect(called).toBe(`${ORIGIN}/api/version?recheck=1`);
+  });
+
+  it('checking=true 면 3초 뒤 한 번 더 받아 그 값으로 판단한다(다시 받을 때는 recheck 없이)', async () => {
+    const urls = [];
+    const replies = [
+      { latestTag: 'v4.13.0', checkStatus: 'ok', checking: true },
+      { latestTag: 'v4.14.0', checkStatus: 'ok', checking: false },
+    ];
+    const fetchImpl = async (url) => { urls.push(url); return ok(replies.shift())(); };
+    const waits = [];
+    const sleep = async (ms) => { waits.push(ms); };
+    const r = await fetchLatestRelease(ORIGIN, { recheck: true, fetchImpl, sleep });
+    expect(r?.tag_name).toBe('v4.14.0');
+    expect(urls).toEqual([`${ORIGIN}/api/version?recheck=1`, `${ORIGIN}/api/version`]);
+    expect(waits).toEqual([RECHECK_FOLLOWUP_MS]);
+    expect(RECHECK_FOLLOWUP_MS).toBe(3000);
+  });
+
+  it('checking=false 면 한 번만 받는다', async () => {
+    let n = 0;
+    const fetchImpl = async () => { n++; return ok({ latestTag: 'v4.13.0', checkStatus: 'ok', checking: false })(); };
+    const r = await fetchLatestRelease(ORIGIN, { recheck: true, fetchImpl, sleep: async () => {} });
+    expect(r?.tag_name).toBe('v4.13.0');
+    expect(n).toBe(1);
+  });
+
+  it('다시 받은 응답이 또 checking 이어도 그 값으로 끝낸다(반복 금지)', async () => {
+    let n = 0;
+    const fetchImpl = async () => { n++; return ok({ latestTag: 'v4.13.0', checkStatus: 'pending', checking: true })(); };
+    await fetchLatestRelease(ORIGIN, { recheck: true, fetchImpl, sleep: async () => {} });
+    expect(n).toBe(2);
+  });
+
+  it('다시 받기가 실패하면 첫 응답으로 판단한다', async () => {
+    const replies = [ok({ latestTag: 'v4.13.0', checkStatus: 'ok', checking: true }), async () => { throw new Error('ECONNREFUSED'); }];
+    const fetchImpl = async () => replies.shift()();
+    const r = await fetchLatestRelease(ORIGIN, { recheck: true, fetchImpl, sleep: async () => {} });
+    expect(r?.tag_name).toBe('v4.13.0');
+  });
+
+  it('주기·포커스 확인(recheck 아님)은 checking 이어도 기다리지 않는다', async () => {
+    let n = 0;
+    const fetchImpl = async (url) => { n++; expect(url).toBe(`${ORIGIN}/api/version`); return ok({ latestTag: 'v4.13.0', checkStatus: 'ok', checking: true })(); };
+    await fetchLatestRelease(ORIGIN, { fetchImpl, sleep: async () => { throw new Error('should not wait'); } });
+    expect(n).toBe(1);
+  });
+});
+
+describe('확인 주기', () => {
+  it('서버와 같은 15분', () => {
+    expect(CHECK_INTERVAL_MS).toBe(15 * 60 * 1000);
   });
 });
