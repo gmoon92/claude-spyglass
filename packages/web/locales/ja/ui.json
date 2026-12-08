@@ -110,6 +110,7 @@
   "chart": {
     "no-data": "データなし",
     "count-unit": "{{count}}件",
+    "context-limit-unit": "上限 {{count}} トークン",
     "label": {
       "cache": "キャッシュ",
       "others": "その他",

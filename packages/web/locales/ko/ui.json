@@ -110,6 +110,7 @@
   "chart": {
     "no-data": "데이터가 없습니다",
     "count-unit": "{{count}}건",
+    "context-limit-unit": "한도 {{count}} 토큰",
     "label": {
       "cache": "캐시",
       "others": "그 외",
