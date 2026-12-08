@@ -643,11 +643,15 @@ export function getMaxContextProxyForSession(
  * - 단발 부가 질의(WebSearch 도구의 web_search 질의 등): 도구 1개 + 메시지 1개
  * - 압축 요약 요청: Claude Code 가 압축 직전 대화 전체 뒤에 지시문을 붙여 보낸다. 값이 압축 "전" 이라
  *   압축 뒤의 현재 값으로 쓰면 안 된다. 지시문 첫 줄로 알아본다(request_preview = 마지막 user 메시지).
+ *
+ * 한계: preview 암호화(R3 옵트인, preview_algo 지정)가 켜진 행은 SQL 에서 평문을 볼 수 없어 서브에이전트·압축 요약
+ * 요청을 가려내지 못한다. 그 경우 tools_count·messages_count 조건만 남아 예전(도구 유무) 동작과 같다.
  */
+const NOT_COMPACT_SUMMARY = `COALESCE(request_preview, '') NOT LIKE 'CRITICAL: Respond with TEXT ONLY%'`;
 const MAIN_THREAD_CONDITION = `COALESCE(tools_count, 0) > 0
         AND COALESCE(instr(substr(system_preview, 1, 300), 'cc_is_subagent=true'), 0) = 0
         AND NOT (COALESCE(tools_count, 0) = 1 AND COALESCE(messages_count, 0) <= 1)
-        AND COALESCE(request_preview, '') NOT LIKE 'CRITICAL: Respond with TEXT ONLY%'`;
+        AND ${NOT_COMPACT_SUMMARY}`;
 
 /**
  * 세션의 "현재 컨텍스트" proxy 행 — 가장 최근 대화 본체 요청을 반환.
@@ -673,6 +677,39 @@ export function getLatestContextProxyForSession(
     const row = db.query<SessionContextProxyRow, [string]>(
       `${base} AND ${cond} ORDER BY timestamp DESC LIMIT 1`,
     ).get(sessionId);
+    if (row) return row;
+  }
+  return null;
+}
+
+/**
+ * 시각 ts 바로 앞(before) 또는 바로 뒤(after)의 대화 본체 요청 — 압축 전후 컨텍스트 측정용.
+ *
+ * 후보 조건은 getLatestContextProxyForSession 과 같은 순서(본체 → 도구 있는 행)로 대체하되, 대체 단계에서도
+ * 압축 요약 요청은 뺀다(압축 전 값이라 "압축 후" 로 잡히면 줄어든 양이 0 으로 보인다).
+ * "가장 최근 행" 단계는 두지 않는다 — 전후 비교에 부가 질의 값이 끼면 압축량이 엉뚱하게 나온다.
+ *
+ * 호출자: queries/compaction.ts getSessionCompactions.
+ *
+ * @param direction 'before' = timestamp < ts 중 가장 늦은 행, 'after' = timestamp > ts 중 가장 이른 행
+ * @returns 후보 없으면 null
+ */
+export function getMainThreadContextProxyNear(
+  db: Database,
+  sessionId: string,
+  ts: number,
+  direction: 'before' | 'after',
+): SessionContextProxyRow | null {
+  const cmp = direction === 'before' ? '<' : '>';
+  const order = direction === 'before' ? 'DESC' : 'ASC';
+  for (const cond of [MAIN_THREAD_CONDITION, `COALESCE(tools_count, 0) > 0 AND ${NOT_COMPACT_SUMMARY}`]) {
+    const row = db.query<SessionContextProxyRow, [string, number]>(
+      `SELECT timestamp, model, tokens_input, tokens_output,
+              cache_read_tokens, cache_creation_tokens, anthropic_beta
+         FROM proxy_requests
+        WHERE session_id = ? AND timestamp ${cmp} ? AND ${cond}
+        ORDER BY timestamp ${order} LIMIT 1`,
+    ).get(sessionId, ts);
     if (row) return row;
   }
   return null;
