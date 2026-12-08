@@ -18,6 +18,7 @@
  */
 import { createContext, memo, useContext } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
+import { useTranslation } from 'react-i18next';
 import type { FlowCardNode } from './flow-adapter';
 import type { FlowActiveRow } from './flow-types';
 
@@ -35,23 +36,35 @@ const KIND_TO_ICON: Record<string, string> = { command: 'cmd', skill: 'book', ag
 const KIND_TO_TONE: Record<string, string> = { skill: 'skill', agent: 'agent', tool: 'neutral', mcp: 'mcp', command: 'skill' };
 const KIND_TO_LABEL: Record<string, string> = { skill: 'SKILL', agent: 'AGENT', tool: 'TOOL', mcp: 'MCP', command: 'CMD' };
 
-/** center 노드 카드의 "turns · calls/%" 꼬리말(구 makeNodeFO:310-325 산술 1:1). */
-function computeSubTail(isCenter: boolean, count: number | null, pct: number | null, invocations: number | null): string | null {
+type TFunc = (key: string, vars?: Record<string, unknown>) => string;
+
+/** center 노드 카드의 "턴 · 호출/%" 꼬리말(구 makeNodeFO:310-325 산술 1:1). 문구는 언어리소스. */
+function computeSubTail(
+  isCenter: boolean,
+  count: number | null,
+  pct: number | null,
+  invocations: number | null,
+  t: TFunc,
+): string | null {
   if (count === null) return null;
   if (isCenter) {
-    return invocations !== null && invocations !== count ? ` · ${invocations} calls` : '';
+    return invocations !== null && invocations !== count
+      ? ` · ${t('ui:meta-docs-view.flow.node-calls', { n: invocations })}`
+      : '';
   }
   return pct !== null ? ` · ${Math.round(pct * 1000) / 10}%` : '';
 }
 
 function FlowNodeCardImpl({ data }: NodeProps<FlowCardNode>): React.ReactElement {
   const recenter = useContext(FlowRecenterContext);
+  const { t } = useTranslation();
+  const tf = t as unknown as TFunc;
   const isCenter = data.type === 'center';
   const kind = data.kind;
   const count = typeof data.count === 'number' ? data.count : null;
   const pct = typeof data.pct === 'number' ? data.pct : null;
   const invocations = typeof data.invocations === 'number' ? data.invocations : null;
-  const subTail = computeSubTail(isCenter, count, pct, invocations);
+  const subTail = computeSubTail(isCenter, count, pct, invocations, tf);
   const tone = KIND_TO_TONE[kind];
   const label = KIND_TO_LABEL[kind];
 
@@ -89,7 +102,8 @@ function FlowNodeCardImpl({ data }: NodeProps<FlowCardNode>): React.ReactElement
         {subTail !== null && count !== null ? (
           <div className="sub">
             <b>{count}</b>
-            {` turns${subTail}`}
+            {/* 숫자는 <b> 로 따로 그리고, 단위만 언어리소스(en 은 count 로 turn/turns 를 고른다). */}
+            {` ${tf('ui:meta-docs-view.flow.node-turns', { count })}${subTail}`}
           </div>
         ) : null}
 
@@ -121,7 +135,7 @@ function FlowNodeCardImpl({ data }: NodeProps<FlowCardNode>): React.ReactElement
           {data.pills.map((p) =>
             p === 'hot' ? (
               <span key="hot" className="pill-hot">
-                HOT
+                {tf('ui:meta-docs-view.flow.node-hot')}
               </span>
             ) : (
               <span key={String(p)} className="pill-live">

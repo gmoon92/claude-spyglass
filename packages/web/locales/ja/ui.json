@@ -301,7 +301,10 @@
       "legend-call": "直接呼出",
       "legend-after": "ターン後続",
       "node-expand-title": "サブツリーを展開",
-      "node-collapse-title": "サブツリーを折りたたむ"
+      "node-collapse-title": "サブツリーを折りたたむ",
+      "node-turns": "ターン",
+      "node-calls": "呼び出し {{n}} 回",
+      "node-hot": "よく使う"
     },
     "col-type": "タイプ",
     "col-name": "名前",

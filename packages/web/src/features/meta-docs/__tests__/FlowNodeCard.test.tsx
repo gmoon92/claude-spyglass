@@ -72,15 +72,31 @@ describe('FlowNodeCard — center 카드', () => {
   it('아이콘 SVG + title + HOT pill, center 는 ds-chip 없음', () => {
     expect(container.querySelector('.icon svg')).not.toBeNull();
     expect(container.querySelector('.title')?.textContent).toBe('commit');
-    expect(container.querySelector('.meta-pills .pill-hot')?.textContent).toBe('HOT');
+    // 문구는 언어리소스 키로 그린다(테스트 t 는 키를 돌려준다).
+    expect(container.querySelector('.meta-pills .pill-hot')?.textContent).toBe('ui:meta-docs-view.flow.node-hot');
     expect(container.querySelector('.ds-chip')).toBeNull();
   });
 
   it('sub: invocations===count 면 calls 꼬리말 없음(turns 만)', () => {
     const sub = container.querySelector('.sub') as HTMLElement;
     expect(sub.querySelector('b')?.textContent).toBe('12');
-    expect(sub.textContent).toContain('turns');
-    expect(sub.textContent).not.toContain('calls');
+    expect(sub.textContent).toContain('ui:meta-docs-view.flow.node-turns');
+    expect(sub.textContent).not.toContain('ui:meta-docs-view.flow.node-calls');
+  });
+});
+
+describe('FlowNodeCard — 턴·호출 꼬리말 문구', () => {
+  it('호출 수가 턴 수와 다르면 언어리소스 호출 문구를 붙이고, 턴 단위는 count 로 고른다', () => {
+    const seen: Array<[string, Record<string, unknown> | undefined]> = [];
+    globalThis.__setTestT?.((key, vars) => {
+      seen.push([key, vars]);
+      if (key === 'ui:meta-docs-view.flow.node-calls') return `호출 ${String(vars?.n)}회`;
+      if (key === 'ui:meta-docs-view.flow.node-turns') return '턴';
+      return key;
+    });
+    renderCard({ ...centerData, invocations: 20 } as unknown as FlowNodeData);
+    expect(container.querySelector('.sub')?.textContent).toBe('12 턴 · 호출 20회');
+    expect(seen).toContainEqual(['ui:meta-docs-view.flow.node-turns', { count: 12 }]);
   });
 });
 
