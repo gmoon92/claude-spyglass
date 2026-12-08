@@ -81,7 +81,11 @@
       "col-out": "Out",
       "col-cache": "Cache",
       "col-duration": "Response time",
-      "col-session": "Session"
+      "col-session": "Session",
+      "cache-tip-title": "Prompt cache",
+      "cache-tip-read": "Cache read",
+      "cache-tip-write": "Cache write",
+      "cache-tip-tokens": "{{n}} tokens"
     },
     "detail-loading": "Loading…",
     "turn-list-aria": "Turn list",
