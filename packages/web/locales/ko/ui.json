@@ -567,7 +567,7 @@
   "stat-tooltip": {
     "context-growth": {
       "title": "누적 토큰",
-      "desc": "세션 동안 누적된 input_tokens 흐름을 보여줍니다.\n• 라인 아래(진한 영역) = 사용량, 라인 위(옅은 영역) = 남은 한도.\n• 한도는 DB의 model_limits 시드(Migration 026)를 기준으로 결정합니다 — 운영자는 SQL로 모델 매핑을 직접 갱신할 수 있습니다.\n• 추가 신호: 모델명 [1m] suffix 또는 anthropic-beta 헤더의 context-1m-2025-08-07 토큰이 있으면 1M로 승격.\n• 이 차트는 proxy 관측 기반이며 Claude 런타임의 자동 compact 후 사용률과는 다를 수 있습니다."
+      "desc": "이 세션이 대화를 이어 가며 Claude 에게 보내는 내용(컨텍스트)이 얼마나 쌓였는지 보여 줍니다.\n• 진한 영역은 지금까지 쌓인 양, 옅은 영역은 모델 한도까지 남은 양입니다.\n• 한도는 모델마다 다르고, 1M 컨텍스트를 쓰는 세션은 1M 토큰까지 표시합니다.\n• 한도에 가까워지면 Claude Code 가 이전 대화를 자동으로 요약해 줄이므로, 요약 직후에는 그래프와 실제 사용량이 조금 다를 수 있습니다."
     },
     "badge": {
       "spike": "토큰이 세션 평균의 2배 초과",
@@ -601,7 +601,7 @@
       "desc": "tool_call 응답시간의 95번째 백분위.\n상위 5% 느린 요청을 제외한 기준값."
     },
     "err": {
-      "desc": "tool_call 중 오류 응답 비율.\n5% 초과 시 빨간색 경고로 표시.",
+      "desc": "도구 실행 중 실제로 실패한 비율입니다. 사용자가 직접 중단한 실행은 빼고 셉니다.\n0% 보다 크면 숫자가 빨간색, 1% 를 넘으면 칸 전체가 빨갛게 강조됩니다.",
       "title": "오류율"
     },
     "point-hover": {
@@ -777,7 +777,7 @@
       "shell-pick-title": "셸 선택",
       "engineering-summary": "고급 엔지니어링 진단 정보 보기 ▼",
       "engineering-title": "진단 정보",
-      "action-help": "위의 [프록시 자동 등록] 버튼을 눌러야 실제로 셸 프로필이 수정됩니다. 카드 선택만으로는 등록되지 않습니다.",
+      "action-help": "위쪽 [Hook · Proxy 한 번에 설치] 버튼을 눌러야 실제로 셸 프로필이 수정됩니다. 카드 선택만으로는 등록되지 않습니다.",
       "health-target": "검사 대상 파일: {{path}}",
       "detected-shell": "감지된 셸",
       "profile-path": "프로필 경로",
@@ -790,7 +790,7 @@
       "marker-found": "셸 프로필에 있음",
       "marker-not-found": "셸 프로필에 없음",
       "marker-explain-title": "마커 격리란?",
-      "marker-explain-body": "spyglass 는 ~/.zshrc 같은 셸 프로필 안에서 *자기 영역의 시작과 끝* 을 두 줄짜리 주석으로 표시합니다. 이 두 줄 사이만 spyglass 가 관리하고, 그 외 다른 사용자 코드 (export PATH, alias 등) 는 절대 건드리지 않습니다. nvm/conda 같은 도구도 동일 방식. [프록시 자동 등록] 버튼을 누르면 두 줄이 자동 주입됩니다.",
+      "marker-explain-body": "spyglass 는 ~/.zshrc 같은 셸 프로필 안에서 *자기 영역의 시작과 끝* 을 두 줄짜리 주석으로 표시합니다. 이 두 줄 사이만 spyglass 가 관리하고, 그 외 다른 사용자 코드 (export PATH, alias 등) 는 절대 건드리지 않습니다. nvm/conda 같은 도구도 동일 방식. 위쪽 [Hook · Proxy 한 번에 설치] 버튼을 누르면 두 줄이 자동 주입됩니다.",
       "shells": {
         "auto": {
           "label": "자동 감지 (권장)",
@@ -815,7 +815,7 @@
       },
       "health": {
         "ok": "Proxy 상태: {{shell}} 에 정상 설치되어 있습니다",
-        "warn": "Proxy 상태: 아직 설치되지 않았습니다 — [프록시 자동 등록] 으로 1번에 완료",
+        "warn": "Proxy 상태: 아직 설치되지 않았습니다 — [Hook · Proxy 한 번에 설치] 한 번으로 완료",
         "broken": "Proxy 상태: 마커 블록이 손상되었습니다 — 셸 프로필을 수동으로 정정해 주세요",
         "missing": "Proxy 상태: 셸 프로필 파일이 없습니다 — 자동 등록 시 새로 생성됩니다"
       }
@@ -824,7 +824,7 @@
       "title": "서버 / 로그",
       "uptime": "업타임",
       "port-change-title": "포트 변경",
-      "port-change-hint": "환경변수로 설정 후 서버 재시작이 필요합니다.",
+      "port-change-hint": "아래 설정 파일에 포트를 적고 서버를 다시 시작해야 반영됩니다.",
       "logs-title": "로그 파일",
       "no-logs": "로그 디렉토리가 비어 있거나 존재하지 않습니다."
     }

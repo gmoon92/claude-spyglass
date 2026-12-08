@@ -566,7 +566,7 @@
   },
   "stat-tooltip": {
     "context-growth": {
-      "desc": "Shows the accumulated input_tokens flow during the session.\n• Area below the line (dark) = usage, area above (light) = remaining limit.\n• The limit is determined by the model_limits seed in the DB (Migration 026) — operators can update model mappings directly via SQL.\n• Additional signals: a [1m] suffix in the model name or the context-1m-2025-08-07 token in the anthropic-beta header promotes the limit to 1M.\n• This chart is based on proxy observations and may differ from actual usage after Claude's automatic compaction.",
+      "desc": "Shows how much of what this session sends to Claude (its context) has built up as the conversation goes on.\n• The dark area is what has built up so far; the light area is what is left before the model's limit.\n• Limits differ by model; sessions using a 1M context are shown up to 1M tokens.\n• Near the limit, Claude Code automatically summarizes earlier conversation to shrink it, so right after that the chart may differ slightly from actual usage.",
       "title": "Cumulative tokens"
     },
     "badge": {
@@ -601,7 +601,7 @@
       "title": "P95 response time"
     },
     "err": {
-      "desc": "Ratio of error responses among tool_call requests.\nDisplayed as a red warning when exceeding 5%.",
+      "desc": "Share of tool runs that actually failed. Runs the user stopped on purpose are not counted.\nAbove 0% the number turns red; above 1% the whole card is highlighted in red.",
       "title": "Error rate"
     },
     "point-hover": {
@@ -778,7 +778,7 @@
       "shell-pick-title": "Select shell",
       "engineering-summary": "Advanced engineering details ▼",
       "engineering-title": "Diagnostics",
-      "action-help": "Click [Auto-install proxy] above to actually modify the shell profile. Selecting a card alone does not install anything.",
+      "action-help": "Click [Install Hook · Proxy] at the top to actually modify the shell profile. Selecting a card alone does not install anything.",
       "health-target": "Inspected file: {{path}}",
       "detected-shell": "Detected shell",
       "profile-path": "Profile path",
@@ -791,7 +791,7 @@
       "marker-found": "present in shell profile",
       "marker-not-found": "not in shell profile",
       "marker-explain-title": "What is the marker pair?",
-      "marker-explain-body": "spyglass demarcates *its own region* inside your shell profile (e.g. ~/.zshrc) with two comment lines. Only the content between these two lines is managed by spyglass — your other code (export PATH, aliases, etc.) is never touched. nvm/conda use the same pattern. Click [Auto-install proxy] to inject the two lines automatically.",
+      "marker-explain-body": "spyglass demarcates *its own region* inside your shell profile (e.g. ~/.zshrc) with two comment lines. Only the content between these two lines is managed by spyglass — your other code (export PATH, aliases, etc.) is never touched. nvm/conda use the same pattern. Click [Install Hook · Proxy] at the top to inject the two lines automatically.",
       "shells": {
         "auto": {
           "label": "Auto-detect (recommended)",
@@ -816,7 +816,7 @@
       },
       "health": {
         "ok": "Proxy status: installed in {{shell}}",
-        "warn": "Proxy status: not installed yet — one click of [Auto-install proxy] is enough",
+        "warn": "Proxy status: not installed yet — one click of [Install Hook · Proxy] is enough",
         "broken": "Proxy status: marker block is corrupted — please fix the shell profile manually",
         "missing": "Proxy status: shell profile file does not exist — auto-install will create it"
       }
@@ -825,7 +825,7 @@
       "title": "Server / Logs",
       "uptime": "Uptime",
       "port-change-title": "Change port",
-      "port-change-hint": "Set env var and restart the server.",
+      "port-change-hint": "Put the port in the settings file below, then restart the server.",
       "logs-title": "Log files",
       "no-logs": "Log directory is empty or missing."
     },
