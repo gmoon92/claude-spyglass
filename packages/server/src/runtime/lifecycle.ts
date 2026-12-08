@@ -26,6 +26,7 @@
  *  - server.test (단위 테스트)
  */
 
+import { legacyPortFetch } from './legacy-port';
 import {
   SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures,
   migrateSystemRemindersToCas, runVacuumMaintenance,
@@ -189,11 +190,12 @@ export function startServer(options: {
   console.log(`[Server] Running on http://${host}:${port}`);
 
   // 옛 포트도 함께 받는다 — 포트를 바꾸기 전에 띄운 Claude 세션은 ANTHROPIC_BASE_URL 로 옛 포트를 계속 쓴다.
+  //   브라우저 화면 이동만 새 포트로 301(legacy-port.ts) — 옛 북마크가 옛 포트를 닫은 뒤에도 새 포트로 간다.
   //   포트를 명시해 띄운 경우(테스트·임시 인스턴스)는 옛 포트를 잡지 않는다. 다른 프로그램이 쓰고 있으면 경고만.
   if (options.port === undefined) {
     for (const lp of LEGACY_PORTS) {
       try {
-        legacyServers.push(Bun.serve({ port: lp, hostname: host, fetch: (req: Request) => handleRequest(req, db!), idleTimeout: 0 }));
+        legacyServers.push(Bun.serve({ port: lp, hostname: host, fetch: legacyPortFetch(port, (req: Request) => handleRequest(req, db!)), idleTimeout: 0 }));
         console.log(`[Server] Also listening on legacy port ${lp} (SPYGLASS_LEGACY_PORTS) — clear it once old sessions are gone`);
       } catch (err) {
         console.warn(`[Server] legacy port ${lp} unavailable — old sessions on it will not reach spyglass:`, (err as Error).message);
