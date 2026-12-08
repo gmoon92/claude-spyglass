@@ -74,3 +74,59 @@ describe('detectHookStatus — 프로필 전체 기준 등록 수', () => {
     expect(r.missingProfileEvents.length).toBe(PROFILE_EVENTS.length);
   });
 });
+
+describe('detectHookStatus — 훅 스크립트가 실제로 있는가 (B1)', () => {
+  function writeWith(spyglassDir: string | undefined, command: string): void {
+    mkdirSync(join(tmpHome, '.claude'), { recursive: true });
+    const env = spyglassDir === undefined ? {} : { SPYGLASS_DIR: spyglassDir };
+    const hooks = { UserPromptSubmit: [{ matcher: '*', hooks: [{ type: 'command', command }] }] };
+    writeFileSync(join(tmpHome, '.claude', 'settings.json'), JSON.stringify({ env, hooks }));
+  }
+  function makeScript(dir: string): void {
+    mkdirSync(join(dir, 'hooks'), { recursive: true });
+    writeFileSync(join(dir, 'hooks', 'spyglass-collect.sh'), '#!/bin/bash\n');
+  }
+
+  it('$SPYGLASS_DIR 아래 스크립트가 있으면 빠진 것 없음', async () => {
+    const dir = join(tmpHome, 'spyglass');
+    makeScript(dir);
+    writeWith(dir, 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh');
+    const r = await detectHookStatus();
+    expect(r.scriptPaths).toEqual([join(dir, 'hooks', 'spyglass-collect.sh')]);
+    expect(r.missingScripts).toEqual([]);
+  });
+
+  it('폴더를 옮기거나 지워 스크립트가 없으면 그 경로를 알려 준다 — settings.json 문자열은 그대로여도', async () => {
+    const dir = join(tmpHome, 'moved-away');
+    writeWith(dir, 'bash "${SPYGLASS_DIR}/hooks/spyglass-collect.sh"');
+    const r = await detectHookStatus();
+    expect(r.totalRegistered).toBe(1);
+    expect(r.missingScripts).toEqual([join(dir, 'hooks', 'spyglass-collect.sh')]);
+  });
+
+  it('절대 경로·~ 경로도 확인한다', async () => {
+    makeScript(join(tmpHome, 'abs'));
+    writeWith(undefined, `bash ${join(tmpHome, 'abs', 'hooks', 'spyglass-collect.sh')}`);
+    expect((await detectHookStatus()).missingScripts).toEqual([]);
+    writeWith(undefined, 'bash ~/gone/hooks/spyglass-collect.sh');
+    expect((await detectHookStatus()).missingScripts).toEqual([join(tmpHome, 'gone', 'hooks', 'spyglass-collect.sh')]);
+  });
+
+  it('SPYGLASS_DIR 이 settings.json 에 없으면 훅이 빈 값으로 실행되므로 없는 경로로 본다', async () => {
+    writeWith(undefined, 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh');
+    const saved = process.env.SPYGLASS_DIR;
+    delete process.env.SPYGLASS_DIR;
+    try {
+      expect((await detectHookStatus()).missingScripts).toEqual(['/hooks/spyglass-collect.sh']);
+    } finally {
+      if (saved !== undefined) process.env.SPYGLASS_DIR = saved;
+    }
+  });
+
+  it('모르는 변수가 남으면 판단하지 않는다(오탐 방지)', async () => {
+    writeWith(undefined, 'bash $MY_TOOLS/hooks/spyglass-collect.sh');
+    const r = await detectHookStatus();
+    expect(r.scriptPaths).toEqual([]);
+    expect(r.missingScripts).toEqual([]);
+  });
+});

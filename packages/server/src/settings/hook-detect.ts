@@ -22,11 +22,15 @@
  *   - hook 등록 여부 판정 기준: 해당 event 배열 안에 `command` 가 `spyglass-collect.sh` 를
  *     포함하는 hook 한 개 이상 존재. 사용자가 임의로 손댄 형식도 관대하게 수용.
  *   - `expectedEvents` 는 full 프로필 기준 — 일부가 unregistered 면 [자동 설치] 로 full 재적용 권장.
+ *   - B1: 문자열 등록만으로는 "수집 중" 이 아니다. 훅 명령이 가리키는 스크립트 경로를 settings.json env.SPYGLASS_DIR·HOME 으로
+ *     풀어 실제로 있는지 본다(scriptPaths·missingScripts). 폴더를 옮기거나 지우면 문자열은 그대로인데 훅이 조용히 실패한다.
+ *     모르는 변수가 남으면 판단하지 않는다(오탐 방지). 수신 여부(마지막 이벤트 시각)는 status/collect.ts 가 함께 본다.
  *   - 화면 숫자(등록 N/전체 M)는 핵심 셋이 아니라 *full 프로필 전체* 기준이다(A8). 핵심 셋 기준
  *     "10/10" 은 상세 목록(27개)과 어긋났고, 프로필에 새로 생긴 이벤트가 빠진 것도 숨겼다.
  *     프로필을 못 읽으면(서버가 저장소 밖에서 기동 등) profileEventCount=null 로 두고 핵심 셋 기준으로 폴백.
  */
 
+import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { getProfilePath, getSettingsPath, resolveHookPaths, type HookPaths } from './claude-hooks';
 
@@ -65,6 +69,10 @@ export interface HookDetectResult {
   profileEventCount: number | null;
   /** full 프로필에는 있는데 settings.json 에 spyglass 콜백이 없는 event — 재설치하면 추가된다. */
   missingProfileEvents: string[];
+  /** spyglass 훅 명령이 실행하는 스크립트의 실제 경로(변수를 푼 값, 중복 제거). 풀 수 없는 명령은 빠진다. */
+  scriptPaths: string[];
+  /** scriptPaths 중 디스크에 없는 것 — 훅이 조용히 실패하는 중(B1). */
+  missingScripts: string[];
   /** 사용자가 직접 보고 싶을 수 있는 원본 파일 사이즈 (bytes). exists=false 면 null. */
   fileSize: number | null;
   /** 훅 스크립트·프로필 위치와 빠진 파일 — missing 이 있으면 화면이 "훅 파일을 찾을 수 없음" 을 띄운다. */
@@ -148,6 +156,8 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
       registeredCount: 0,
       expectedCount: EXPECTED_EVENTS.length,
       ...profileCounts([], profileEvents),
+      scriptPaths: [],
+      missingScripts: [],
       fileSize,
     };
   }
@@ -189,6 +199,7 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
   }
 
   const registeredCount = events.filter((e) => e.expected && e.count > 0).length;
+  const scriptPaths = collectScriptPaths(hooks, spyglassDir);
 
   return {
     path: settingsPath,
@@ -199,6 +210,8 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
     registeredCount,
     expectedCount: EXPECTED_EVENTS.length,
     ...profileCounts(events, profileEvents),
+    scriptPaths,
+    missingScripts: scriptPaths.filter((p) => !existsSync(p)),
     fileSize,
   };
 }
@@ -218,6 +231,8 @@ function emptyResult(settingsPath: string, profileEvents: string[] | null): Omit
     registeredCount: 0,
     expectedCount: EXPECTED_EVENTS.length,
     ...profileCounts([], profileEvents),
+    scriptPaths: [],
+    missingScripts: [],
     fileSize: null,
   };
 }
@@ -247,6 +262,49 @@ function profileCounts(
     profileEventCount: profileEvents ? profileEvents.length : null,
     missingProfileEvents: (profileEvents ?? []).filter((ev) => !registered.has(ev)),
   };
+}
+
+/** 모든 event 의 spyglass 훅 명령 → 스크립트 실제 경로(중복 제거). */
+function collectScriptPaths(hooks: Record<string, unknown>, spyglassDir: string | null): string[] {
+  const out = new Set<string>();
+  for (const entry of Object.values(hooks)) {
+    for (const cmd of spyglassCommands(entry)) {
+      const p = hookScriptPath(cmd, spyglassDir);
+      if (p) out.add(p);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * 훅 명령에서 spyglass-collect.sh 경로를 꺼내 변수를 푼다. 풀 수 없으면(모르는 변수) null.
+ *   $SPYGLASS_DIR·${SPYGLASS_DIR} → settings.json env.SPYGLASS_DIR(Claude Code 가 훅에 넘기는 값, 없으면 빈 값),
+ *   ~·$HOME·${HOME} → HOME.
+ */
+export function hookScriptPath(command: string, spyglassDir: string | null): string | null {
+  const m = /(?:^|\s)["']?([^\s"']*spyglass-collect\.sh)/.exec(command);
+  if (!m) return null;
+  const home = process.env.HOME ?? '';
+  const p = m[1]
+    .replace(/\$\{SPYGLASS_DIR\}|\$SPYGLASS_DIR\b/g, spyglassDir ?? '')
+    .replace(/\$\{HOME\}|\$HOME\b/g, home)
+    .replace(/^~(?=\/)/, home);
+  return p.includes('$') ? null : p;
+}
+
+/** 한 event 의 hooks 배열에서 spyglass 명령 문자열들. */
+function spyglassCommands(eventEntry: unknown): string[] {
+  if (!Array.isArray(eventEntry)) return [];
+  const out: string[] = [];
+  for (const group of eventEntry) {
+    const innerHooks = (group as { hooks?: unknown } | null)?.hooks;
+    if (!Array.isArray(innerHooks)) continue;
+    for (const hook of innerHooks) {
+      const cmd = (hook as { command?: unknown } | null)?.command;
+      if (typeof cmd === 'string' && cmd.includes(SPYGLASS_HOOK_MARKER)) out.push(cmd);
+    }
+  }
+  return out;
 }
 
 /**
