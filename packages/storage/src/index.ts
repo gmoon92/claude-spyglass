@@ -333,6 +333,7 @@ export {
   type ProxyRequestSystemRef,
   type ProxySystemUsageStats,
 } from './queries/proxy';
+export { getActiveProxySessions, type ActiveProxySession, type ActiveProxySessions } from './queries/proxy-active-sessions';
 
 // =============================================================================
 // System Prompt Catalog (v22 — content-addressable dedup)

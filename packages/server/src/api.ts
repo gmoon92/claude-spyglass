@@ -38,6 +38,7 @@ import { frictionRouter } from './routes/friction';
 import { instructionsRouter } from './routes/instructions';
 import { projectAliasesRouter } from './routes/project-aliases';
 import { proxyRouter } from './routes/proxy';
+import { proxyActiveSessionsRouter } from './routes/proxy-active-sessions';
 import { systemPromptsRouter } from './routes/system-prompts';
 import { metaDocsRouter } from './routes/meta-docs';
 import { versionRouter } from './routes/version';
@@ -72,6 +73,7 @@ const SYNC_ROUTERS = [
   frictionRouter,
   instructionsRouter,
   proxyRouter,
+  proxyActiveSessionsRouter,
   systemPromptsRouter,
   versionRouter,
 ];
