@@ -2,9 +2,10 @@
  * 설정 단일 출처 가드.
  *
  *  1) 코드에서 SPYGLASS_* 를 process.env 로 직접 읽지 않는다 — settings.ts 의 setting()/settingsEnv() 만.
+ *     (정의·해석이 사는 types/src/config/ 와 호환층 settings.ts 는 예외)
  *     (기본값이 파일마다 흩어져 포트 9999 같은 값이 35개 파일에 박혔던 문제 재발 방지)
  *  2) 코드가 참조하는 SPYGLASS_* 설정은 모두 SETTINGS 에 등록돼 있다.
- *  3) 우선순위: 환경변수 > 설정 파일 > 기본값.
+ *  3) 우선순위: 환경변수 > 설정 파일 > 기본값(옛 properties 경로 기준 — 새 yml 은 config-loader.test.ts).
  */
 
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -19,8 +20,10 @@ const PACKAGES = resolve(import.meta.dir, '../../..');
 
 /** 직접 읽기를 허용하는 곳 — 사유와 함께. */
 const ALLOWED_DIRECT_READ = new Set([
-  'types/src/settings.ts', // SSoT 자체
+  'types/src/settings.ts', // 호환층 자체
 ]);
+/** 설정 정의·해석이 사는 폴더 — 도메인 파일이 옛 환경변수 이름을 문자열로 선언하고, 로더가 환경변수를 읽는다. */
+const ALLOWED_DIRECT_READ_DIR = 'types/src/config/';
 /**
  * spyglass 설정이 아닌 SPYGLASS_* 문자열(설정 레지스트리 대상 아님).
  *  - SPYGLASS_DIR: Claude Code settings.json 의 env 블록 값(훅 경로) — spyglass 프로세스 설정이 아니다
@@ -46,7 +49,7 @@ describe('settings 단일 출처', () => {
     const bad: string[] = [];
     for (const f of files) {
       const rel = relative(PACKAGES, f);
-      if (ALLOWED_DIRECT_READ.has(rel)) continue;
+      if (ALLOWED_DIRECT_READ.has(rel) || rel.startsWith(ALLOWED_DIRECT_READ_DIR)) continue;
       const text = readFileSync(f, 'utf8');
       // 테스트 주입용 env 인자를 받는 함수는, 기본값이 settingsEnv()(설정 SSoT 병합)일 때만 env.X 읽기를 허용한다.
       const injectedEnvOk = text.includes('settingsEnv()');
