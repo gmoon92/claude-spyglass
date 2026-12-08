@@ -78,17 +78,26 @@ extraResources:
       - "!**/*.{md,ts,map}"
 
 mac:
+  # 공백 없는 파일명 — GitHub Release 가 공백을 '.' 로 바꿔 cask url 과 어긋나지 않게.
+  artifactName: spyglass-app-${version}-${arch}.${ext}
   category: public.app-category.developer-tools
   target:
+    # dmg: 직접 내려받는 사용자용 / zip: Homebrew cask(gmoon92/spyglass/spyglass-app)가 받는 파일.
     - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
       arch:
         - arm64
         - x64
   icon: build/icon.png
   hardenedRuntime: false
   gatekeeperAssess: false
-  # 코드 서명 미적용 — 배포 시 `xattr -cr /Applications/Claude\ Spyglass.app` 안내 필요.
-  identity: null
+  # ad-hoc 서명('-') — 무료. Apple Developer ID 가 아니라 Gatekeeper 확인은 통과하지 못하므로
+  #   brew cask 가 설치 직후 quarantine 표시를 지운다(tap-template/Casks/spyglass-app.rb).
+  #   Apple Silicon 은 서명이 아예 없는 실행 파일을 거부하므로 null(서명 안 함) 대신 ad-hoc 으로 둔다.
+  identity: "-"
 
 dmg:
   title: Claude Spyglass ${version}

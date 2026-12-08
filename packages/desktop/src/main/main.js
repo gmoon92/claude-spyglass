@@ -15,6 +15,7 @@
  *   - electron 42.x
  *   - ./server-process.js  — Bun 서버 attach/spawn
  *   - ./menu.js            — macOS 메뉴바
+ *   - ./settings.js        — 서버 주소(설정 파일 포트)
  *   - ../preload/preload.js — Renderer 격리 통신 통로 (현재 노출 API 0개)
  *
  * 호출 흐름:
@@ -33,12 +34,10 @@ import { fileURLToPath } from 'node:url';
 import { ensureServer, shutdownServer } from './server-process.js';
 import { buildAppMenu } from './menu.js';
 import { checkForUpdates } from './auto-updater.js';
+import { resolveServerAddress } from './settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// 서버 기본 포트 SSoT 는 packages/types/src/settings.ts(DEFAULT_SPYGLASS_PORT, GLASS 키패드). JS 번들이라 값만 맞춘다.
-const DEFAULT_PORT = 45277;
-const DEFAULT_HOST = '127.0.0.1';
 
 let mainWindow = null;
 let serverOrigin = null;
@@ -120,12 +119,8 @@ app.whenReady().then(async () => {
   buildAppMenu();
 
   try {
-    // env 별칭: 신철자 SPYGLASS_* 우선, 구철자 SPGLASS_* 폴백 (server config 와 동일 규약).
-    const port = parseInt(
-      process.env.SPYGLASS_PORT || process.env.SPGLASS_PORT || `${DEFAULT_PORT}`,
-      10,
-    );
-    const host = process.env.SPYGLASS_HOST || process.env.SPGLASS_HOST || DEFAULT_HOST;
+    // 포트·호스트: 환경변수 > ~/.spyglass/config/spyglass.properties > 기본(45277) — 서버와 같은 규칙(settings.js).
+    const { port, host } = resolveServerAddress();
     const result = await ensureServer({ port, host });
     serverOrigin = `http://${result.host}:${result.port}`;
 
