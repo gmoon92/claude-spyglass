@@ -15,32 +15,27 @@ set -euo pipefail
 # 설정
 # =============================================================================
 
-# 설정 단일 출처: ~/.spyglass/config/spyglass.properties (KEY=VALUE).
-#   서버(@spyglass/types settings.ts)와 같은 파일·같은 우선순위 — 환경변수 > 파일 > 아래 기본값.
-#   기본값은 settings.ts SETTINGS 와 같아야 한다(spyglass-collect-settings.test.ts 가 대조).
-SPYGLASS_PROPERTIES="${SPYGLASS_HOME:-${HOME}/.spyglass}/config/spyglass.properties"
-if [[ -f "$SPYGLASS_PROPERTIES" ]]; then
-    while IFS= read -r _line || [[ -n "$_line" ]]; do
-        _line="${_line#"${_line%%[![:space:]]*}"}"
-        [[ -z "$_line" || "$_line" == \#* ]] && continue
-        _line="${_line#export }"
-        _key="${_line%%=*}"; _key="${_key%"${_key##*[![:space:]]}"}"
-        [[ "$_key" =~ ^SPYGLASS_[A-Z0-9_]+$ ]] || continue
-        [[ -n "${!_key+x}" ]] && continue   # 환경변수가 우선
-        _val="${_line#*=}"; _val="${_val#"${_val%%[![:space:]]*}"}"; _val="${_val%"${_val##*[![:space:]]}"}"
-        [[ "$_val" == \"*\" || "$_val" == \'*\' ]] && _val="${_val:1:${#_val}-2}"
-        export "$_key=$_val"
-    done < "$SPYGLASS_PROPERTIES"
-    unset _line _key _val
-fi
+# 설정: 사람이 고치는 설정은 ~/.spyglass/config/application.yml 하나지만, 이 훅은 YAML 을 읽지 않는다.
+#   포트는 서버가 listen 직후 쓰는 실행 정보 ${SPYGLASS_HOME:-~/.spyglass}/run/server.json 에서 얻는다
+#   (서버 runtime/runtime-info.ts). 순서: run/server.json → 환경변수 → 아래 기본값.
+#   나머지 값은 환경변수(새 이름 SPYGLASS_<도메인>_<키> > 옛 이름) > 기본값.
+#   기본값은 @spyglass/types 설정 선언과 같아야 한다(collect-script-settings.test.ts 가 대조).
+SPYGLASS_RUN_INFO="${SPYGLASS_PATHS_HOME:-${SPYGLASS_HOME:-${HOME}/.spyglass}}/run/server.json"
 
-SPYGLASS_HOST="${SPYGLASS_HOST:-127.0.0.1}"
-SPYGLASS_PORT="${SPYGLASS_PORT:-45277}"
+# run/server.json 의 port 숫자 — jq 없이 sed 한 줄. 파일이 없거나 깨졌으면 빈 값.
+run_info_port() {
+    [[ -f "$SPYGLASS_RUN_INFO" ]] || return 0
+    sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$SPYGLASS_RUN_INFO" 2>/dev/null | head -1 || true
+}
+
+SPYGLASS_HOST="${SPYGLASS_SERVER_HOST:-${SPYGLASS_HOST:-127.0.0.1}}"
+SPYGLASS_PORT="${SPYGLASS_SERVER_PORT:-${SPYGLASS_PORT:-45277}}"
+SPYGLASS_RUN_PORT="$(run_info_port)"
 # 포트 전환 기간에 서버가 함께 받는 옛 포트 — 새 포트에 연결이 거부되면(서버가 아직 옛 코드) 여기로 다시 보낸다.
-SPYGLASS_LEGACY_PORTS="${SPYGLASS_LEGACY_PORTS-9999}"
+SPYGLASS_LEGACY_PORTS="${SPYGLASS_SERVER_LEGACY_PORTS-${SPYGLASS_LEGACY_PORTS-9999}}"
 SPYGLASS_COLLECT_PATH="/collect"
 SPYGLASS_EVENTS_PATH="/events"
-SPYGLASS_TIMEOUT="${SPYGLASS_TIMEOUT:-1}"
+SPYGLASS_TIMEOUT="${SPYGLASS_HOOK_TIMEOUT:-${SPYGLASS_TIMEOUT:-1}}"
 
 # 로그 설정 — collect 운영 로그·raw 원장 모두 일자별 버킷으로 분리(무한 단일 파일 증가 방지).
 #   TS log-paths.ts 가 SSoT 이며, 디렉토리명(collect/·hook-raw/)·날짜포맷(%Y-%m-%d)·7일 보존
@@ -59,9 +54,9 @@ SPYGLASS_HUB_ENV_KEYS="ORCA_TERMINAL_HANDLE CLAUDE_HUB_SESSION_ROLE"
 
 # DIAG 게이트 — server diag-log.ts 와 동일 판정('1'|'true'만 활성, 기본 off).
 #   ON: collect 로그·raw 원장을 일자 버킷 파일에 기록. OFF: 파일 적재 없이 콘솔(stderr)로만.
-SPYGLASS_DIAG_ENABLED_NORM="$(printf '%s' "${SPYGLASS_DIAG_ENABLED:-}" | tr '[:upper:]' '[:lower:]')"
+SPYGLASS_DIAG_ENABLED_NORM="$(printf '%s' "${SPYGLASS_LOGGING_DIAG_ENABLED:-${SPYGLASS_DIAG_ENABLED:-}}" | tr '[:upper:]' '[:lower:]')"
 # 디스크 critical 임계(MB) — server disk-space SSoT 기본값(200)과 일치.
-SPYGLASS_DISK_MIN_FREE_MB="${SPYGLASS_DISK_MIN_FREE_MB:-200}"
+SPYGLASS_DISK_MIN_FREE_MB="${SPYGLASS_STORAGE_DISK_MIN_FREE_MB:-${SPYGLASS_DISK_MIN_FREE_MB:-200}}"
 
 # =============================================================================
 # 유틸리티 함수
@@ -120,9 +115,10 @@ send_to_spyglass() {
     # 비동기로 전송 (백그라운드)
     (
         local port response http_code rc
-        # 기본 포트 → (연결 거부일 때만) 옛 포트 순서. 시간 초과는 다시 보내지 않는다 —
+        # run/server.json 포트 → 환경변수·기본 포트 → 옛 포트 순서(연결 거부일 때만 다음).
+        # run 파일이 남은 채 서버가 죽었어도 다음 후보로 간다. 시간 초과는 다시 보내지 않는다 —
         # 서버가 이미 받았을 수 있어 중복 기록이 된다.
-        for port in "$SPYGLASS_PORT" ${SPYGLASS_LEGACY_PORTS//,/ }; do
+        for port in $SPYGLASS_RUN_PORT "$SPYGLASS_PORT" ${SPYGLASS_LEGACY_PORTS//,/ }; do
             rc=0
             response=$(curl -s -w "\n%{http_code}" \
                 -X POST \
