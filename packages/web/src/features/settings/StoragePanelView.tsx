@@ -9,13 +9,14 @@
  *
  * 구성:
  *   1) 요약 카드 — 총 용량 + 비율 바(StorageUsageBar) + 보관 기간.
- *   2) 상세 ①「대화·이벤트 기록」(SQLite) — 크기/경로/스키마 버전 + 엔진·sqlite3 CLI.
+ *   2) 상세 ①「대화·이벤트 기록」(SQLite) — 크기/경로/스키마 버전.
+ *      판정 없는 표시(고정 "정상 동작 중" 배지·엔진 상수 행)와 동작과 무관한 sqlite3 CLI 행은 두지 않는다(C3).
  *   3) 상세 ②「관계 흐름 그래프」(Graph) — 캐시/연결 상태/동기화 상태 + 엔진(Ladybug).
  *      미설치 감지 시에만 의존성 설치 카드(설치 SSE 슬롯은 컨테이너 주입).
  *
- * 헬스 배지는 *섹션 제목 줄 우측* 에 배치(StorageSectionHead) — 카드마다 동일 위치라 통일감.
+ * 헬스 배지는 실제 상태를 판정할 수 있는 섹션(그래프)에만 *섹션 제목 줄 우측* 에 둔다(StorageSectionHead).
  * 그래프는 항상 켜진 상태로 고정(v4.3.x) — 모드 선택 카드/env override 배너는 이식하지 않는다.
- * 데이터 페칭과 분리된 *순수 뷰* — 공용 leaf 재사용(HealthBadge/SettingsRow/InlineCopyButton/
+ * 데이터 페칭과 분리된 *순수 뷰* — 공용 leaf 재사용(HealthBadge/SettingsRow/
  * StorageUsageBar, 아키텍처 §1.1).
  *
  * @module features/settings/StoragePanelView
@@ -23,7 +24,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HealthBadge } from '../../components/settings/HealthBadge';
-import { InlineCopyButton } from '../../components/settings/InlineCopyButton';
 import { SettingsRow } from '../../components/settings/SettingsRow';
 import { StorageUsageBar } from '../../components/settings/StorageUsageBar';
 import { formatBytes } from '../../lib/settings-format';
@@ -37,8 +37,6 @@ export interface StoragePanelViewProps {
   ladybug: LadybugStatus | null;
   /** 보관 기간(일) — diag.retention.days. */
   retentionDays: number;
-  /** CLI 명령 복사 통지(무전역 clipboard). */
-  onCopy?: (text: string) => void;
   /** Ladybug 자동 설치 통지(strategy='auto'). */
   onInstall?: (strategy: string) => void;
   /** Ladybug 설치 result 슬롯(#ladybugInstallResult). */
@@ -63,7 +61,6 @@ export function StoragePanelView({
   graph: g,
   ladybug,
   retentionDays,
-  onCopy,
   onInstall,
   installResult,
 }: StoragePanelViewProps) {
@@ -79,7 +76,6 @@ export function StoragePanelView({
   const sqliteSize = sqlite.dbSizeBytes != null ? formatBytes(sqlite.dbSizeBytes) : '—';
   const migVersion = sqlite.migration?.version;
   const migFilename = sqlite.migration?.filename || '—';
-  const cli = sqlite.cliVersion;
   const cas = sqlite.cas; // CAS 실현 절감(옵셔널 — 구버전 서버 응답엔 없음)
 
   // ── Graph 섹션 메타 (친화적 상태값 — raw circuit/cursor 미노출) ───────────
@@ -133,7 +129,6 @@ export function StoragePanelView({
         <StorageSectionHead
           title={t('ui:settings-view.storage.rdb.title')}
           subtitle={t('ui:settings-view.storage.rdb.subtitle')}
-          badge={<HealthBadge variant="ok" icon="✓" label={t('ui:settings-view.storage.rdb.health-ok')} />}
         />
         <SettingsRow
           label={t('ui:settings-view.storage.rdb.size-label')}
@@ -165,33 +160,6 @@ export function StoragePanelView({
           value={migVersion != null ? `v${migVersion}` : '—'}
           tail={<code className="settings-meta">{migFilename}</code>}
         />
-        <SettingsRow
-          label={t('ui:settings-view.storage.rdb.engine-label')}
-          status="ok"
-          value={t('ui:settings-view.storage.rdb.engine-value')}
-        />
-        {cli && (
-          cli.available ? (
-            <SettingsRow
-              label={t('ui:settings-view.storage.rdb.cli-label')}
-              status="ok"
-              value={cli.version || cli.raw || '?'}
-              tail={<code className="settings-meta">sqlite3</code>}
-            />
-          ) : (
-            <SettingsRow
-              label={t('ui:settings-view.storage.rdb.cli-label')}
-              status="warn"
-              value={t('ui:settings-view.diag.missing')}
-              tail={
-                <>
-                  <code className="settings-cmd">brew install sqlite</code>
-                  <InlineCopyButton text="brew install sqlite" title={t('ui:settings-view.proxy.copy')} onCopy={onCopy} />
-                </>
-              }
-            />
-          )
-        )}
       </div>
 
       {/* 상세 ②「관계 흐름 그래프」(Graph). */}

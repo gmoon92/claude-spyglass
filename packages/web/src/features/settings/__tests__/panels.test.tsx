@@ -113,7 +113,12 @@ describe('DiagPanelView (settings-view.js:310 innerHTML#3)', () => {
   const countJumps = (html: string, tab: string) =>
     (html.match(new RegExp(`data-settings-jump="${tab}"`, 'g')) ?? []).length;
 
-  it('jump 버튼(integration/storage) data-settings-jump 보존 — Hook·Proxy→integration, SQLite·Graph→storage', () => {
+  it('항상 초록인 SQLite 행은 없다(C3) — 실제 상태를 판정하지 않는 행은 보이지 않는다', () => {
+    const html = renderToStaticMarkup(<DiagPanelView data={diag} />);
+    expect(html).not.toContain('SQLite');
+  });
+
+  it('jump 버튼(integration/storage) data-settings-jump 보존 — Hook·Proxy→integration, Graph→storage', () => {
     const html = renderToStaticMarkup(<DiagPanelView data={diag} />);
     expect(html).toContain('data-settings-jump="integration"'); // hook row
     expect(html).toContain('data-settings-jump="storage"');
@@ -124,9 +129,9 @@ describe('DiagPanelView (settings-view.js:310 innerHTML#3)', () => {
 
   it('모든 점프 라벨은 "페이지 이동"으로 통일 (jump-page 단일 문구)', () => {
     const html = renderToStaticMarkup(<DiagPanelView data={diag} />);
-    // 4개 행(proxy/hook/sqlite/graph) 모두 동일 라벨 키 사용.
+    // 3개 행(proxy/hook/graph) 모두 동일 라벨 키 사용.
     const labels = html.match(/ui:settings-view\.diag\.jump-page/g) ?? [];
-    expect(labels.length).toBe(4);
+    expect(labels.length).toBe(3);
     // 옛 per-destination 라벨(연동/저장소 개별 문구) 미사용.
     expect(html).not.toContain('jump-integration');
     expect(html).not.toContain('jump-storage');
@@ -134,9 +139,9 @@ describe('DiagPanelView (settings-view.js:310 innerHTML#3)', () => {
     expect(html).not.toContain('jump-proxy');
   });
 
-  it('Hook·Proxy→integration, SQLite·Graph→storage 점프 타깃 유지(설치 상태 무관)', () => {
+  it('Hook·Proxy→integration, Graph→storage 점프 타깃 유지(설치 상태 무관)', () => {
     expect(countJumps(renderToStaticMarkup(<DiagPanelView data={diag} />), 'integration')).toBe(2);
-    expect(countJumps(renderToStaticMarkup(<DiagPanelView data={diag} />), 'storage')).toBe(2);
+    expect(countJumps(renderToStaticMarkup(<DiagPanelView data={diag} />), 'storage')).toBe(1);
   });
 
   it('진단 행 메트릭(10/10, zsh, 마이그레이션 v/파일명) 제거 — 점프 링크만', () => {
@@ -292,7 +297,7 @@ describe('StoragePanelView (SQLite + Graph 통합)', () => {
     expect(html).toContain('ui:settings-view.storage.retention-days');
   });
 
-  it('대화·이벤트 기록(SQLite) 섹션: 경로 + 크기 + 마이그레이션 + 엔진 스펙', () => {
+  it('대화·이벤트 기록(SQLite) 섹션: 경로 + 크기 + 마이그레이션', () => {
     const html = renderToStaticMarkup(
       <StoragePanelView sqlite={sqliteInfo} graph={graphData} ladybug={ladybugInstalled} retentionDays={30} />,
     );
@@ -300,7 +305,14 @@ describe('StoragePanelView (SQLite + Graph 통합)', () => {
     expect(html).toContain('8.0 KB'); // formatBytes(8192)
     expect(html).toContain('v3');
     expect(html).toContain('003_add_index.sql');
-    expect(html).toContain('ui:settings-view.storage.rdb.engine-value'); // 기술 스펙 행
+  });
+
+  it('대화·이벤트 기록 섹션에 판정 없는 표시가 없다(C3) — 고정 "정상 동작 중" 배지·엔진 상수 행', () => {
+    const html = renderToStaticMarkup(
+      <StoragePanelView sqlite={sqliteInfo} graph={graphData} ladybug={ladybugInstalled} retentionDays={30} />,
+    );
+    expect(html).not.toContain('ui:settings-view.storage.rdb.health-ok');
+    expect(html).not.toContain('ui:settings-view.storage.rdb.engine-');
   });
 
   it('관계 흐름 그래프(Graph) 섹션: 친화적 상태값 + Ladybug 스펙. raw circuit/cursor·모드·env 배너 없음', () => {
@@ -334,7 +346,7 @@ describe('StoragePanelView (SQLite + Graph 통합)', () => {
     expect(html).toContain('data-ladybug-install="auto"');
   });
 
-  it('SQLite CLI 미설치 → brew install + inline 복사버튼', () => {
+  it('sqlite3 CLI 는 Spyglass 동작과 무관하므로 미설치여도 경고·설치 명령이 없다(C3)', () => {
     const cliMissing: SqliteInfo = {
       ...sqliteInfo,
       cliVersion: { name: 'sqlite3', available: false, version: null, raw: null, installHint: 'brew install sqlite' },
@@ -342,7 +354,8 @@ describe('StoragePanelView (SQLite + Graph 통합)', () => {
     const html = renderToStaticMarkup(
       <StoragePanelView sqlite={cliMissing} graph={graphData} ladybug={ladybugInstalled} retentionDays={30} />,
     );
-    expect(html).toContain('data-copy-text="brew install sqlite"');
+    expect(html).not.toContain('brew install sqlite');
+    expect(html).not.toContain('ui:settings-view.storage.rdb.cli-label');
   });
 
   it('자동설치 버튼 onClick → onInstall(auto) 배선', () => {

@@ -50,7 +50,7 @@ function renderPanel(
   switch (tab) {
     case 'integration': return <IntegrationPanel onCopy={onCopy} />;
     case 'server': return <ServerPanel onCopy={onCopy} />;
-    case 'storage': return <StoragePanel onCopy={onCopy} />;
+    case 'storage': return <StoragePanel />;
     case 'diag':
     default:
       return <DiagPanel onJump={(x) => onJump(x as SettingsTab)} onCopy={onCopy} />;

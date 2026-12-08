@@ -762,13 +762,9 @@
       "rdb": {
         "title": "会話・イベント記録",
         "subtitle": "プロンプト・ツール呼び出し・セッションなど、すべての活動記録を保存します。",
-        "health-ok": "正常稼働中",
         "size-label": "サイズ",
         "path-label": "パス",
         "migration-label": "スキーマバージョン",
-        "engine-label": "エンジン",
-        "engine-value": "SQLite (Bun 内蔵)",
-        "cli-label": "sqlite3 CLI (任意)",
         "cas-label": "CAS チャンク削減"
       },
       "graph": {

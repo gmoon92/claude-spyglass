@@ -106,10 +106,7 @@ export function DiagPanelView({ data, onJump, onCopy }: DiagPanelViewProps) {
     graphValueText = t('ui:settings-view.diag.installed');
   }
   const graphTail = <JumpButton tab="storage" label={t('ui:settings-view.diag.jump-page')} onJump={onJump} />;
-
-  // 대화·이벤트 기록(SQLite) row — Storage 탭으로 점프. 마이그레이션 상세(버전/파일명)는
-  //   진단을 어수선하게 하므로 *저장소 페이지* 항목으로 이관 — 여기선 점프 링크만.
-  const sqliteTail = <JumpButton tab="storage" label={t('ui:settings-view.diag.jump-page')} onJump={onJump} />;
+  // SQLite 행은 두지 않는다 — 실제 상태를 판정하지 않고 항상 초록으로 그려져 문제를 가렸다(C3).
 
   return (
     <>
@@ -122,10 +119,9 @@ export function DiagPanelView({ data, onJump, onCopy }: DiagPanelViewProps) {
         {versionRow('jq', 'jq')}
       </div>
       <div className="settings-card">
-        {/* Row order matches left sub-tab menu: Proxy → Hook → SQLite → Graph DB(원본 :320). */}
+        {/* Row order matches left sub-tab menu: Proxy → Hook → Graph DB. */}
         {proxyRow}
         <SettingsRow label={t('ui:settings-view.diag.hook-label')} status={hookStatus} value={hookValue} tail={hookTail} />
-        <SettingsRow label="SQLite" status="ok" value={t('ui:settings-view.diag.installed')} tail={sqliteTail} />
         <SettingsRow label="Graph DB" status={graphStatus} value={graphValueText} tail={graphTail} />
       </div>
       <div className="settings-card">

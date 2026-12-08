@@ -18,9 +18,6 @@ import { isInstallSuccess } from './logic';
 import { useAsyncResource } from './use-settings-diag';
 import type { DiagData, InstallEvent, InstallResult, LadybugStatus, SqliteInfo } from './types';
 
-export interface StoragePanelProps {
-  onCopy?: (text: string) => void;
-}
 
 /** Ladybug 설치 SSE result slot 상태(#ladybugInstallResult). */
 type InstallState =
@@ -35,7 +32,7 @@ interface StorageResource {
   ladybug: LadybugStatus | null;
 }
 
-export function StoragePanel({ onCopy }: StoragePanelProps) {
+export function StoragePanel() {
   const { t } = useTranslation();
   // diag(graph/retention) + sqlite/info + graph-db/status 병렬. 단일 AbortSignal 로 모두 취소.
   const fetcher = useCallback(
@@ -153,7 +150,6 @@ export function StoragePanel({ onCopy }: StoragePanelProps) {
         graph={data.diag.graph}
         ladybug={data.ladybug}
         retentionDays={data.diag.retention?.days ?? 0}
-        onCopy={onCopy}
         onInstall={onInstall}
         installResult={installResult}
       />
