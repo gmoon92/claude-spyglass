@@ -4,7 +4,7 @@
     "no-data": "No data",
     "status": {
       "ended": "Ended session",
-      "live": "Live session",
+      "live": "Active session",
       "stale": "stale — SessionEnd possibly missing"
     },
     "prompt-tokens-tip": "The tokens recorded on a prompt row come from the previous turn's last API call, not from this prompt. See the tool call and response rows that follow for actual usage."

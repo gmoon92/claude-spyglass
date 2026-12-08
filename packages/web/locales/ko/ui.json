@@ -10,7 +10,7 @@
       "browse-title": "탐색",
       "metadocs-aria": "메타 문서 카탈로그",
       "metadocs-title": "메타 문서",
-      "settings-aria": "설정 — 진단, Hook, Graph DB",
+      "settings-aria": "설정 — 버전, 연결 상태, 진단 정보",
       "settings-title": "설정"
     },
     "settings": {
@@ -121,9 +121,9 @@
       "others": "그 외",
       "total": "전체",
       "input": "입력",
-      "hit": "히트",
-      "creation": "등록비용",
-      "hit-rate": "히트율",
+      "hit": "캐시 읽기",
+      "creation": "캐시 쓰기",
+      "hit-rate": "캐시 적중률",
       "context-used": "컨텍스트 사용",
       "context-free": "남은 한도"
     },
@@ -145,12 +145,12 @@
   },
   "llm-input": {
     "no-recent-proxy": "최근 프록시 요청이 없습니다",
-    "no-session-proxy": "이 세션에는 proxy 요청이 없습니다",
+    "no-session-proxy": "이 세션에는 프록시 요청이 없습니다",
     "session-id-label": "세션 ID:",
     "load-failed": "불러오기 실패: {{message}}",
     "request-not-found": "요청을 찾을 수 없습니다 ({{id}})",
     "no-system-field": "이 요청에 system 필드가 없습니다.",
-    "system-load-failed": "본문 로딩 실패 또는 미존재 — system_hash만 알려진 상태.",
+    "system-load-failed": "본문 불러오기 실패 또는 미존재 — system_hash만 알려진 상태.",
     "no-messages": "메시지 없음",
     "search-placeholder": "메시지 검색 (2자 이상)",
     "search-aria-label": "메시지 검색",
@@ -158,8 +158,8 @@
     "collapse-all": "전체 접기",
     "expand-all-title": "모든 메시지 펼치기",
     "collapse-all-title": "모든 메시지 접기",
-    "proxy-selector-label": "Proxy 요청 ({{count}}건)",
-    "banner-text": "이 탭은 proxy가 Anthropic API에 전송한 <strong>원본 페이로드</strong>입니다 — 훅 관측 데이터(턴 뷰)와 다를 수 있습니다.",
+    "proxy-selector-label": "프록시 요청 ({{count}}건)",
+    "banner-text": "이 탭은 프록시가 Anthropic API에 전송한 <strong>원본 페이로드</strong>입니다 — 훅 관측 데이터(턴 뷰)와 다를 수 있습니다.",
     "refs-popover-aria-label": "System 프롬프트 참조 목록",
     "refs-popover-title": "참조 목록",
     "refs-popover-loading": "불러오는 중…",
@@ -170,11 +170,11 @@
     "refs-close-label": "닫기",
     "ref-session-unspecified": "세션 미지정",
     "ref-session-current": "현재 세션",
-    "ref-jump-title": "이 proxy 요청으로 점프",
+    "ref-jump-title": "이 프록시 요청으로 점프",
     "ref-other-session-title": "다른 세션의 참조 — 점프는 현재 세션 내에서만 지원",
     "ref-count-btn-title": "{{count}}회 재사용 · 캐시 적중 {{pct}}% · 누적 입력 {{tokens}} 토큰. 클릭하여 재사용·캐시 상세 보기.",
     "ref-count-btn-title-nostat": "API 요청 {{count}}건이 참조. 클릭하여 재사용 상세 보기.",
-    "cache-signal-title": "프롬프트 캐시 적중률 {{pct}}% (입력 토큰 기준). 낮으면 매 요청마다 입력 토큰을 다시 과금.",
+    "cache-signal-title": "캐시 적중률 {{pct}}% (입력 토큰 기준). 낮으면 매 요청마다 입력 토큰을 다시 과금.",
     "ref-count-span-title": "이 시스템 프롬프트(hash 기준)를 참조한 API 요청 수.",
     "segment-count-title": "원본 system 배열에서 본문으로 사용된 텍스트 세그먼트 수. (보통 idx[0]은 결제용 헤더, idx[1] 이후가 본문)",
     "byte-size-title": "시스템 프롬프트 본문의 바이트 크기.",
@@ -189,7 +189,7 @@
       "system-tip": "Claude에게 매 요청마다 함께 전달되는 규칙·역할 안내문입니다. 대화의 첫 발화가 아니라 대화 전체에 깔린 무대 설정이에요.",
       "system-sub": "· 이 대화에 매번 깔리는 규칙",
       "system-context-title": "시스템 컨텍스트",
-      "system-context-tip": "Claude에게 주입된 컨텍스트·리마인더(프로젝트 지침·스킬 목록·hook 출력 등)입니다. Claude가 한 말이 아니라 시스템이 대화 중간에 끼워 넣은 안내라 기본 접힘으로 둡니다.",
+      "system-context-tip": "Claude에게 주입된 컨텍스트·리마인더(프로젝트 지침·스킬 목록·훅 출력 등)입니다. Claude가 한 말이 아니라 시스템이 대화 중간에 끼워 넣은 안내라 기본 접힘으로 둡니다.",
       "speaker-user": "당신",
       "speaker-claude": "Claude",
       "injected-recap-label": "자동 요약 지시 (하네스 주입)",
@@ -317,7 +317,7 @@
     "toast-sync-done": "동기화 완료 — {{summary}}",
     "toast-sync-failed": "동기화 실패: {{message}}",
     "sync-restore-label": "동기화",
-    "orphan-scope-switch": "orphan은 어느 프로젝트 호출인지 단정할 수 없어 전체 프로젝트 모드로 전환했습니다.",
+    "orphan-scope-switch": "미등록 호출은 어느 프로젝트 호출인지 단정할 수 없어 전체 프로젝트 모드로 전환했습니다.",
     "refresh-no-change": "변동 없음",
     "refresh-add": "{{n}}개 추가",
     "refresh-del": "{{n}}개 삭제",
@@ -354,11 +354,11 @@
   },
   "cache-panel": {
     "hit-rate": {
-      "title": "Cache Hit Rate",
-      "desc": "전체 입력 토큰 중 프롬프트 캐시에서 읽힌 비율.\n70% 이상: green · 30~69%: orange · 30% 미만: red."
+      "title": "캐시 적중률",
+      "desc": "전체 입력 토큰 중 캐시에서 읽힌 비율.\n70% 이상: green · 30~69%: orange · 30% 미만: red."
     },
     "ratio": {
-      "title": "Creation / Read Ratio",
+      "title": "캐시 쓰기 / 읽기 비율",
       "desc": "캐시 토큰의 Write(초기 생성) vs Read(재사용) 비율.\nstable: Read ≥ 70% — 캐시가 잘 재사용되고 있음.\nbuilding: Read < 70% — 캐시를 채우는 중."
     },
     "precision-tooltip": "{{pct}}% (정밀)"
@@ -367,7 +367,7 @@
     "no-data": "데이터 없음",
     "no-cache": "캐시 미발생",
     "no-activity": "활동 없음",
-    "no-tool-calls": "도구 호출 없음",
+    "no-tool-calls": "도구 실행 없음",
     "no-behavior-defs": "메타 문서 호출 없음",
     "recent-activity": "최근 활동",
     "yesterday": "어제 {{val}}",
@@ -379,15 +379,15 @@
   },
   "obs-tooltip": {
     "live-pulse": {
-      "title": "Live Pulse · 실시간 활동",
-      "desc": "현재 세션 활동 상태.\n· 큰 텍스트: 가장 최근 이벤트 발생 시각 (relative)\n· ● n  : 활성 세션 수 (최근 60초 내 활동)\n· sparkline: 5분창 도구 호출 수 (Phase 2)"
+      "title": "실시간 활동",
+      "desc": "현재 세션 활동 상태.\n· 큰 텍스트: 가장 최근 이벤트 발생 시각 (relative)\n· ● n  : 활성 세션 수 (최근 60초 내 활동)\n· sparkline: 5분창 도구 실행 수 (Phase 2)"
     },
     "tool-categories": {
       "title": "Tool Categories · 도구 분류",
-      "desc": "최근 24시간 도구 호출의 카테고리별 분포.\n· Agent : 서브에이전트 호출 (Task)\n· Skill : 스킬 실행\n· MCP   : MCP 서버 도구 호출\n· Native: 내장 도구 (Read/Write/Bash/Edit 등)"
+      "desc": "최근 24시간 도구 실행의 카테고리별 분포.\n· Agent : 서브에이전트 호출 (Task)\n· Skill : 스킬 실행\n· MCP   : MCP 서버 도구 실행\n· Native: 내장 도구 (Read/Write/Bash/Edit 등)"
     },
     "cat-Agent": {
-      "desc": "Task 도구를 통한 서브에이전트 호출 비중.\n자식 도구 호출이 많을수록 깊이가 깊어집니다.",
+      "desc": "Task 도구를 통한 서브에이전트 호출 비중.\n자식 도구 실행이 많을수록 깊이가 깊어집니다.",
       "title": "Agent"
     },
     "cat-Skill": {
@@ -396,15 +396,15 @@
     },
     "cat-MCP": {
       "title": "MCP",
-      "desc": "MCP 서버를 통한 외부 도구 호출 비중.\n예: playwright, context7, sequential-thinking."
+      "desc": "MCP 서버를 통한 외부 도구 실행 비중.\n예: playwright, context7, sequential-thinking."
     },
     "cat-Native": {
       "title": "Native",
       "desc": "Claude Code 내장 도구 비중.\nRead / Write / Edit / Bash / Grep / Glob 등."
     },
     "anomaly": {
-      "title": "Anomaly · 이상 감지",
-      "desc": "최근 24시간 내 비정상 패턴 발생 건수.\n· 도구 실패율 ≥5% (30분 윈도우)\n· 동일 도구 ≥3회 연속 실패\n· 서브에이전트 깊이 ≥3 또는 팬아웃 ≥5\n· turn 토큰 ≥ p95×2"
+      "title": "이상 감지",
+      "desc": "최근 24시간 내 이상 감지 건수.\n· 도구 실패율 ≥5% (30분 윈도우)\n· 동일 도구 ≥3회 연속 실패\n· 서브에이전트 깊이 ≥3 또는 팬아웃 ≥5\n· 턴 토큰 ≥ p95×2"
     },
     "token-24h": {
       "title": "토큰 · 최근 24시간",
@@ -420,8 +420,8 @@
     }
   },
   "context-chart": {
-    "indicator": "누적 {{value}} / {{limit}} tokens ({{percent}}%)",
-    "footer": "Turn {{turn}} · 최대 {{max}} tokens · 모델 한도: {{limit}}{{model}}"
+    "indicator": "누적 {{value}} / {{limit}} 토큰 ({{percent}}%)",
+    "footer": "턴 {{turn}} · 최대 {{max}} 토큰 · 모델 한도: {{limit}}{{model}}"
   },
   "anomaly": {
     "bloated-sys": {
@@ -612,23 +612,23 @@
       "loop": "동일 도구 연속 3회 이상 호출",
       "slow": "실행 시간 상위 5% 초과",
       "error": "도구 실행 실패",
-      "cache": "프롬프트 캐시 히트"
+      "cache": "캐시 적중"
     },
     "sessions": {
       "title": "전체 세션",
       "desc": "현재 필터 기간 내 생성된 Claude Code 세션 수.\n세션은 claude 명령 실행 시 시작됩니다."
     },
     "active": {
-      "title": "실시간 세션",
+      "title": "활성 세션",
       "desc": "지금 실시간으로 실행 중인 세션 수.\nended_at NULL + 직전 30분 이내 활동 기준 (storage/_shared.LIVE_STALE_THRESHOLD_MS).\n도트 색: 녹색=SSE 연결됨, 빨강=끊김."
     },
     "avg-duration": {
       "title": "평균 응답 시간",
-      "desc": "prompt 타입 요청의 평균 응답시간.\nLLM 추론 + 네트워크 지연 포함."
+      "desc": "prompt 타입 요청의 평균 응답 시간.\nLLM 추론 + 네트워크 지연 포함."
     },
     "p95": {
       "title": "P95 응답 시간",
-      "desc": "tool_call 응답시간의 95번째 백분위.\n상위 5% 느린 요청을 제외한 기준값."
+      "desc": "tool_call 응답 시간의 95번째 백분위.\n상위 5% 느린 요청을 제외한 기준값."
     },
     "err": {
       "desc": "도구 실행 중 실제로 실패한 비율입니다. 사용자가 직접 중단한 실행은 빼고 셉니다.\n0% 보다 크면 숫자가 빨간색, 1% 를 넘으면 칸 전체가 빨갛게 강조됩니다.",
@@ -636,9 +636,9 @@
     },
     "point-hover": {
       "title": "턴 {{turn}}",
-      "accumulated-with-limit": "누적 {{value}} / {{limit}} tokens ({{percent}}%)",
-      "accumulated": "누적 {{value}} tokens",
-      "delta": "전 턴 대비 {{delta}} tokens",
+      "accumulated-with-limit": "누적 {{value}} / {{limit}} 토큰 ({{percent}}%)",
+      "accumulated": "누적 {{value}} 토큰",
+      "delta": "전 턴 대비 {{delta}} 토큰",
       "model": "모델 {{model}}",
       "compaction": "압축({{trigger}}) {{pre}} → {{post}}",
       "compaction-pending": "압축({{trigger}}) {{pre}} → 측정 대기",
@@ -650,7 +650,7 @@
     },
     "api-requests": {
       "title": "요청 · API 호출",
-      "desc": "모델 API 를 부른 횟수입니다.\n· 프록시를 거친 세션: 프록시가 기록한 실제 호출 수\n· 프록시를 거치지 않은 세션: 훅 기록으로 추정(한 응답에 묶인 병렬 도구 호출은 1번)\n라벨에 '추정' 이 붙으면 추정값이 섞여 있습니다."
+      "desc": "모델 API 를 부른 횟수입니다.\n· 프록시를 거친 세션: 프록시가 기록한 실제 호출 수\n· 프록시를 거치지 않은 세션: 훅 기록으로 추정(한 응답에 묶인 병렬 도구 실행은 1번)\n라벨에 '추정' 이 붙으면 추정값이 섞여 있습니다."
     },
     "tokens-total": {
       "title": "토큰 · 캐시 포함 전체",

@@ -10,7 +10,7 @@
       "browse-title": "Browse",
       "metadocs-aria": "Behavior Definitions catalog",
       "metadocs-title": "Behavior Definitions",
-      "settings-aria": "Settings — Diagnostics, Hook, Graph DB",
+      "settings-aria": "Settings — version, connection status, diagnostics",
       "settings-title": "Settings"
     },
     "settings": {
@@ -121,9 +121,9 @@
       "others": "Others",
       "total": "Total",
       "input": "Input",
-      "hit": "Hits",
-      "creation": "Creation",
-      "hit-rate": "Hit rate",
+      "hit": "Cache read",
+      "creation": "Cache write",
+      "hit-rate": "Cache hit rate",
       "context-used": "Context used",
       "context-free": "Remaining"
     },
@@ -150,7 +150,7 @@
     "load-failed": "Failed to load: {{message}}",
     "request-not-found": "Request not found ({{id}})",
     "no-system-field": "This request has no system field.",
-    "system-load-failed": "Body load failed or missing — only system_hash is known.",
+    "system-load-failed": "Failed to load body, or it is missing — only system_hash is known.",
     "no-messages": "No messages",
     "search-placeholder": "Search messages (2+ chars)",
     "search-aria-label": "Search messages",
@@ -317,7 +317,7 @@
     "toast-sync-done": "Sync complete — {{summary}}",
     "toast-sync-failed": "Sync failed: {{message}}",
     "sync-restore-label": "Sync",
-    "orphan-scope-switch": "Orphan rows have no project context — switched to all-projects mode.",
+    "orphan-scope-switch": "Unregistered calls have no project context — switched to all-projects mode.",
     "refresh-no-change": "No changes",
     "refresh-add": "+{{n}}",
     "refresh-del": "-{{n}}",
@@ -354,11 +354,11 @@
   },
   "cache-panel": {
     "hit-rate": {
-      "title": "Cache Hit Rate",
+      "title": "Cache hit rate",
       "desc": "Ratio of prompt-cache reads to total input tokens.\n≥70%: green · 30–69%: orange · <30%: red."
     },
     "ratio": {
-      "title": "Creation / Read Ratio",
+      "title": "Cache write / read ratio",
       "desc": "Write (initial creation) vs. Read (reuse) ratio of cache tokens.\nstable: Read ≥ 70% — cache is being reused well.\nbuilding: Read < 70% — cache is still being populated."
     },
     "precision-tooltip": "{{pct}}% (precise)"
@@ -379,7 +379,7 @@
   },
   "obs-tooltip": {
     "live-pulse": {
-      "title": "Live Pulse · Real-time Activity",
+      "title": "Real-time activity",
       "desc": "Current session activity status.\n· Large text: timestamp of the most recent event (relative)\n· ● n: number of active sessions (activity within the last 60s)\n· sparkline: tool calls in a 5-minute window (Phase 2)"
     },
     "tool-categories": {
@@ -403,7 +403,7 @@
       "desc": "Share of Claude Code built-in tool calls.\nRead / Write / Edit / Bash / Grep / Glob, etc."
     },
     "anomaly": {
-      "title": "Anomaly · Detection",
+      "title": "Anomaly detection",
       "desc": "Count of abnormal patterns in the last 24 hours.\n· Tool error rate ≥5% (30-minute window)\n· Same tool failed ≥3 times consecutively\n· Sub-agent depth ≥3 or fan-out ≥5\n· Turn tokens ≥ p95×2"
     },
     "token-24h": {
@@ -620,7 +620,7 @@
     },
     "active": {
       "desc": "Number of sessions currently running in real time.\nBased on ended_at NULL + activity within the last 30 minutes (storage/_shared.LIVE_STALE_THRESHOLD_MS).\nDot color: green = SSE connected, red = disconnected.",
-      "title": "Live sessions"
+      "title": "Active sessions"
     },
     "avg-duration": {
       "desc": "Average response time for prompt-type requests.\nIncludes LLM inference and network latency.",

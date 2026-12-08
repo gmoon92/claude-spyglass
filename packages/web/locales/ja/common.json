@@ -11,7 +11,7 @@
   "retry": "再試行",
   "server-unavailable": "サーバーに接続できません。",
   "token-confidence-error": "トークン信頼度エラー（収集失敗）",
-  "token-confidence-low": "トークン信頼度低下（transcript 解析失敗または proxy フォールバック）",
+  "token-confidence-low": "トークン信頼度低下（transcript 解析失敗またはプロキシの代替値）",
   "api-error": {
     "dashboard-load-failed": "ダッシュボード読み込み失敗: {{message}}",
     "request-list-load-failed": "リクエストリスト読み込み失敗"

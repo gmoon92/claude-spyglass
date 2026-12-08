@@ -10,8 +10,8 @@
   "load-failed": "加载失败：{{message}}",
   "retry": "重试",
   "server-unavailable": "无法连接到服务器。",
-  "token-confidence-error": "Token 可信度错误（采集失败）",
-  "token-confidence-low": "Token 可信度偏低（transcript 解析失败或 proxy 回退）",
+  "token-confidence-error": "词元可信度错误（采集失败）",
+  "token-confidence-low": "词元可信度偏低（transcript 解析失败或代理回退）",
   "api-error": {
     "dashboard-load-failed": "仪表板加载失败：{{message}}",
     "request-list-load-failed": "请求列表加载失败"
