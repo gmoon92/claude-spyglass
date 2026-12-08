@@ -259,7 +259,8 @@
       "paused": "과거 보기",
       "paused-tip": "특정 과거 요청을 보는 중 — 자동 갱신 일시정지. '새 요청'을 누르면 실시간으로 복귀합니다.",
       "new-requests": "새 요청 {{count}} ↓",
-      "resize-aria": "대화·인스펙터 폭 조절"
+      "resize-aria": "대화·인스펙터 폭 조절",
+      "req-label": "요청 {{id}}"
     }
   },
   "meta-docs-view": {

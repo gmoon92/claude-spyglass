@@ -259,7 +259,8 @@
       "paused": "過去表示",
       "paused-tip": "過去のリクエストを表示中 — 自動更新は一時停止。「新着」を押すとリアルタイムに復帰します。",
       "new-requests": "新着 {{count}} ↓",
-      "resize-aria": "会話・インスペクターの幅調整"
+      "resize-aria": "会話・インスペクターの幅調整",
+      "req-label": "リクエスト {{id}}"
     }
   },
   "meta-docs-view": {

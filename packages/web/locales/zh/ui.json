@@ -259,7 +259,8 @@
       "paused": "查看历史",
       "paused-tip": "正在查看历史请求 — 自动更新已暂停。点击\"新请求\"恢复实时。",
       "new-requests": "新请求 {{count}} ↓",
-      "resize-aria": "调整对话 / 检查器宽度"
+      "resize-aria": "调整对话 / 检查器宽度",
+      "req-label": "请求 {{id}}"
     }
   },
   "meta-docs-view": {
