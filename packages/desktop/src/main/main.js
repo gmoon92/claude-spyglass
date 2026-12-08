@@ -38,6 +38,11 @@ import { resolveServerAddress } from './settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// macOS 키체인을 쓰지 않는다 — Electron 은 쿠키 등 저장 데이터 암호화 키를 키체인('<앱> Safe Storage')에 두는데,
+//   무료 배포(ad-hoc 서명)는 빌드마다 서명이 바뀌어 업데이트할 때마다 키체인 암호 창이 다시 뜬다.
+//   이 앱은 비밀을 저장하지 않는 로컬 대시보드라 키체인이 필요 없다. app ready 전에 설정해야 한다.
+if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
+
 
 let mainWindow = null;
 let serverOrigin = null;
