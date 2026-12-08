@@ -11,7 +11,7 @@
  *     (원본은 _generation 카운터로 stale setState 가드 :177,186 — React 에선 AbortController.)
  */
 
-import type { DiagData, HookApplyData, HookPreviewData, HookProfile, HookRestoreData } from './types';
+import type { DiagData, HookApplyData, HookProfile } from './types';
 
 /** 응답 envelope 공통 형태(api.js 전반과 동일 — success/data/error). */
 interface Envelope<T> {
@@ -36,15 +36,6 @@ export async function fetchDiag(signal?: AbortSignal): Promise<DiagData> {
   return unwrap<DiagData>(res, 'diag fetch failed');
 }
 
-/** GET /api/settings/hooks/preview?profile= — diff 미리보기(원본 :522). */
-export async function hookPreview(profile: HookProfile, signal?: AbortSignal): Promise<HookPreviewData> {
-  const res = await fetch(
-    `/api/settings/hooks/preview?profile=${encodeURIComponent(profile)}`,
-    signal ? { signal } : undefined,
-  );
-  return unwrap<HookPreviewData>(res, 'preview failed');
-}
-
 /** POST /api/settings/hooks/apply — 프로필 적용(원본 :536). body { profile }. */
 export async function hookApply(profile: HookProfile): Promise<HookApplyData> {
   const res = await fetch('/api/settings/hooks/apply', {
@@ -53,16 +44,6 @@ export async function hookApply(profile: HookProfile): Promise<HookApplyData> {
     body: JSON.stringify({ profile }),
   });
   return unwrap<HookApplyData>(res, 'apply failed');
-}
-
-/** POST /api/settings/hooks/restore — 백업 복구(원본 :621). body { backupPath }. */
-export async function hookRestore(backupPath: string): Promise<HookRestoreData> {
-  const res = await fetch('/api/settings/hooks/restore', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backupPath }),
-  });
-  return unwrap<HookRestoreData>(res, 'restore failed');
 }
 
 /** GET /api/settings/logs — 로그 파일 목록(ServerPanel, 원본 :1467). */

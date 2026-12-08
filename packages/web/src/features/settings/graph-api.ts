@@ -20,13 +20,10 @@ import type {
   InstallResult,
   LadybugStatus,
   ProxyInstallResult,
-  ProxyRestoreResult,
-  ProxySnippet,
   ProxyShell,
   ProxyStatus,
   SqliteInfo,
 } from './types';
-import { snippetShell } from './logic';
 
 /** 응답 envelope 공통 형태(hooks-api.ts Envelope 와 동일 — SSoT 의도상 재선언 최소화). */
 interface Envelope<T> {
@@ -136,15 +133,6 @@ export async function fetchSqliteInfo(signal?: AbortSignal): Promise<SqliteInfo>
 
 // ── Proxy ──────────────────────────────────────────────────────────────────
 
-/** GET /api/settings/proxy/snippet?shell= — 미리보기 스니펫(원본 :1177). 'auto'→'zsh' 정규화. */
-export async function fetchProxySnippet(shell: ProxyShell, signal?: AbortSignal): Promise<ProxySnippet> {
-  const res = await fetch(
-    `/api/settings/proxy/snippet?shell=${encodeURIComponent(snippetShell(shell))}`,
-    signal ? { signal } : undefined,
-  );
-  return unwrap<ProxySnippet>(res, 'proxy snippet failed');
-}
-
 /** GET /api/settings/proxy/status?shell= — 설치 상태(원본 :1178). 'auto' 그대로 전달. */
 export async function fetchProxyStatus(shell: ProxyShell, signal?: AbortSignal): Promise<ProxyStatus> {
   const res = await fetch(
@@ -164,12 +152,3 @@ export async function proxyInstall(shell: ProxyShell): Promise<ProxyInstallResul
   return unwrap<ProxyInstallResult>(res, 'install failed');
 }
 
-/** POST /api/settings/proxy/restore — 백업 복구(원본 :1425). body { backupPath, shell }. */
-export async function proxyRestore(backupPath: string, shell: ProxyShell): Promise<ProxyRestoreResult> {
-  const res = await fetch('/api/settings/proxy/restore', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backupPath, shell }),
-  });
-  return unwrap<ProxyRestoreResult>(res, 'restore failed');
-}

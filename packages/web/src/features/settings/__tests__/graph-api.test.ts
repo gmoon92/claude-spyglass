@@ -9,10 +9,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import {
   fetchGraphDbStatus,
   fetchSqliteInfo,
-  fetchProxySnippet,
   fetchProxyStatus,
   proxyInstall,
-  proxyRestore,
   parseSseBuffer,
   consumeInstallStream,
   ladybugInstallStream,
@@ -70,18 +68,6 @@ describe('fetchSqliteInfo (settings-view.js:1072)', () => {
   });
 });
 
-describe('fetchProxySnippet (settings-view.js:1177)', () => {
-  it("shell='auto' → snippet?shell=zsh 로 정규화(원본 :1177)", async () => {
-    responder = () => ({ success: true, data: { shell: 'zsh', port: 9999, snippet: 'claude(){...}' } });
-    await fetchProxySnippet('auto');
-    expect(calls[0].url).toBe('/api/settings/proxy/snippet?shell=zsh');
-  });
-  it("shell='fish' 그대로 전달", async () => {
-    await fetchProxySnippet('fish');
-    expect(calls[0].url).toBe('/api/settings/proxy/snippet?shell=fish');
-  });
-});
-
 describe('fetchProxyStatus (settings-view.js:1178)', () => {
   it("shell='auto' 그대로 전달(snippet 과 달리 status 는 정규화 X)", async () => {
     responder = () => ({ success: true, data: { shell: 'zsh', profilePath: '/h/.zshrc', profileExisted: true, installed: false, corrupted: false, hasMarkerOpen: false, hasMarkerClose: false } });
@@ -107,20 +93,6 @@ describe('proxyInstall (settings-view.js:1353)', () => {
   it('success=false → throw(원본 :1359)', async () => {
     responder = () => ({ success: false, error: 'install failed' });
     await expect(proxyInstall('auto')).rejects.toThrow('install failed');
-  });
-});
-
-describe('proxyRestore (settings-view.js:1425)', () => {
-  it('POST restore + body { backupPath, shell }', async () => {
-    responder = () => ({ success: true, data: { targetPath: '/h/.zshrc', mode: 'restore-backup', restoredFrom: '/h/.zshrc.bak-1', preRestoreBackup: '/h/.zshrc.bak-2', removedBlock: false } });
-    const d = await proxyRestore('/h/.zshrc.bak-1', 'zsh');
-    expect(calls[0].url).toBe('/api/settings/proxy/restore');
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ backupPath: '/h/.zshrc.bak-1', shell: 'zsh' });
-    expect(d.restoredFrom).toBe('/h/.zshrc.bak-1');
-  });
-  it('success=false → throw(원본 :1431)', async () => {
-    responder = () => ({ success: false, error: 'restore failed' });
-    await expect(proxyRestore('/bak', 'auto')).rejects.toThrow('restore failed');
   });
 });
 

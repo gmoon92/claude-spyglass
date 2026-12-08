@@ -14,17 +14,15 @@
 export { SettingsSheet, SETTINGS_SECTION_IDS, type SettingsSheetProps } from './SettingsSheet';
 
 export { useAsyncResource, type AsyncState, type AsyncStatus } from './use-settings-diag';
-export { fetchDiag, fetchLogs, hookApply, hookPreview, hookRestore } from './hooks-api';
+export { fetchDiag, fetchLogs, hookApply } from './hooks-api';
 export {
   fetchGraphDbStatus,
   ladybugInstallStream,
   consumeInstallStream,
   parseSseBuffer,
   fetchSqliteInfo,
-  fetchProxySnippet,
   fetchProxyStatus,
   proxyInstall,
-  proxyRestore,
 } from './graph-api';
 
 export * from './types';
