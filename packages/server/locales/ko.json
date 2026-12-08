@@ -78,9 +78,10 @@
     },
     "server": {
       "port": {
-        "ok": "포트 {port} 가용",
-        "warn": "포트 {port} 사용 중",
-        "hint": "다른 프로세스가 포트를 사용 중입니다. lsof -i :{port}로 확인하세요"
+        "ok": "포트 {port} 비어 있음 — 서버 꺼짐",
+        "running": "spyglass 서버 실행 중 (포트 {port})",
+        "warn": "포트 {port} 를 다른 프로그램이 쓰고 있습니다",
+        "hint": "lsof -i :{port} 로 어떤 프로그램인지 확인하세요"
       }
     },
     "status": {
