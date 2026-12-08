@@ -301,7 +301,10 @@
       "legend-call": "직접 호출",
       "legend-after": "턴 후속",
       "node-expand-title": "하위 펼치기",
-      "node-collapse-title": "하위 접기"
+      "node-collapse-title": "하위 접기",
+      "node-turns": "턴",
+      "node-calls": "호출 {{n}}회",
+      "node-hot": "자주 씀"
     },
     "col-type": "타입",
     "col-name": "이름",

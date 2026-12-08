@@ -301,7 +301,11 @@
       "legend-call": "Direct call",
       "legend-after": "Turn follow-up",
       "node-expand-title": "Expand subtree",
-      "node-collapse-title": "Collapse subtree"
+      "node-collapse-title": "Collapse subtree",
+      "node-turns": "turns",
+      "node-calls": "{{n}} calls",
+      "node-hot": "Hot",
+      "node-turns_one": "turn"
     },
     "col-type": "Type",
     "col-name": "Name",

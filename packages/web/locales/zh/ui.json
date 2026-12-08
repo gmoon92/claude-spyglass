@@ -301,7 +301,10 @@
       "legend-call": "直接调用",
       "legend-after": "轮次后续",
       "node-expand-title": "展开子树",
-      "node-collapse-title": "收起子树"
+      "node-collapse-title": "收起子树",
+      "node-turns": "轮次",
+      "node-calls": "调用 {{n}} 次",
+      "node-hot": "常用"
     },
     "col-type": "类型",
     "col-name": "名称",
