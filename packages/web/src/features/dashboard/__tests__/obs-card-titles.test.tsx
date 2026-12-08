@@ -77,3 +77,32 @@ describe('obs 카드 제목·툴팁', () => {
     }
   });
 });
+
+describe('캐시 적중률 카드 — 추정 표시·정의 (ops: cache-trend estimated, 분모 = 새 입력 + 캐시 쓰기 + 캐시 읽기)', () => {
+  const base = { buckets: [{ hit_rate: 0.9 }], hit_rate_now: 0.9, savings_tokens_total: 100 };
+
+  it('estimated 면 토큰 카드와 같은 추정 표시를 붙인다', () => {
+    const html = renderToStaticMarkup(<CacheHealthCard payload={{ ...base, estimated: true }} />);
+    expect(html).toMatch(/class="obs-card-sub">[^<]*t:ui:obs-panel\.estimated/);
+  });
+
+  it('estimated 가 아니면 붙이지 않는다', () => {
+    const html = renderToStaticMarkup(<CacheHealthCard payload={base} />);
+    expect(html).not.toContain('obs-panel.estimated');
+  });
+
+  it('툴팁 정의는 전체 입력(새 입력 + 캐시 쓰기 + 캐시 읽기) 기준 — 4개 언어', () => {
+    const expected: Record<string, string[]> = {
+      ko: ['새 입력', '캐시 쓰기', '캐시 읽기'],
+      en: ['new input', 'cache write', 'cache read'],
+      ja: ['新しい入力', 'キャッシュ書き込み', 'キャッシュ読み取り'],
+      zh: ['新输入', '缓存写入', '缓存读取'],
+    };
+    const all = { ko: koUi, en: enUi, ja: jaUi, zh: zhUi } as unknown as Record<string, Record<string, Record<string, any>>>;
+    for (const [lang, words] of Object.entries(expected)) {
+      const desc: string = all[lang]['obs-tooltip']['cache-hit'].desc;
+      for (const w of words) expect(desc, `${lang}: ${w}`).toContain(w);
+      expect(desc, `${lang}: 예전 분모 문구가 남음`).not.toMatch(/\(input \+ cache read\)|입력 \+ 캐시 읽기\)\)/);
+    }
+  });
+});
