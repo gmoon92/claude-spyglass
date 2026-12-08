@@ -53,3 +53,12 @@ export {
   deleteExpiredArchive,
   type ArchiveGcResult,
 } from './archive-retention';
+
+// proxy 본문 조각만 Archive (행은 Hot) — 일일 정리 기본 경로(ADR A7 대체)
+export {
+  archiveProxyBodies,
+  loadArchivedProxyChunks,
+  MANIFEST_ARCHIVED,
+  PROXY_BODIES_TABLE,
+  type ProxyBodyArchiveResult,
+} from './archive-proxy-bodies';

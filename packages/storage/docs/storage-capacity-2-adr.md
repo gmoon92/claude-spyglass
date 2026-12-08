@@ -90,8 +90,32 @@ CAS 본문이 아니라 **CAS 를 관리하는 비용**과 **게이트 밖 컬�
 - 동시 쓰기 부하(여러 세션이 동시에 요청)는 재지 않았다. 쓰기 경로가 짧아져 나빠질 이유는 없지만 수치는 없다.
 - `kuzu_outbox` 정리 효과는 다음 일일 정리 후에 확인(보존 기간 밖 2.8만 행 대상).
 
+### B7. proxy 본문을 Archive 로 — 기본 켬, 7일 (2026-12-08 추가)
+
+- 설정: 보존 30일(`SPYGLASS_RETENTION_DAYS`), Archive 경계 7일(`SPYGLASS_ARCHIVE_DAYS`). 값은
+  `~/.spyglass/config/spyglass.properties` 한 곳에서 읽는다(환경변수가 우선, `@spyglass/types` settings).
+- 옮기는 것은 **본문 조각만**(`archive/archive-proxy-bodies.ts`). proxy_requests 행은 Hot 에 남아 기존 조회는 그대로이고,
+  원문을 다시 열 때만 Archive 를 읽는다. 요청 행·이벤트 행 통째 이주는 기본 경로에서 뺐다 — Hot 만 읽는 조회
+  (턴·세션 요약·서브에이전트·도구 통계)가 7~30일치를 잃기 때문이다.
+- 공유 조각: 옮기는 요청이 쓰는 조각을 그날 Archive 파일에 복사하고 메인 DB 참조 수만 뺀다. 보존 정리(1b)는
+  `chunks/v2` 행만 차감해 이중 차감이 없다.
+- 형식: UTC 날짜별 SQLite 파일 `<YYYY-MM-DD>.proxy_bodies.db`(조각 id PK, 메인 DB 저장 형태 그대로 — 암호화 시 암호문).
+  보존 기간이 지나면 `deleteExpiredArchive` 가 날짜 파일째 지운다.
+
+형식 비교 (운영 DB 복사본, proxy 4,338건 이주, 원문 5,359건 전수 sha256 일치):
+
+| 형식 | 메인 DB | Archive | 옮긴 요청 열기 | 비고 |
+|---|---|---|---|---|
+| 이주 전 | 148MB | – | 6ms | |
+| 날짜별 JSONL+zstd(평문) | 95MB | 24.7MB | warm 1.4ms / cold 130ms | 파일 통째 해제, 4천 건 연속 시 메모리 1.9GB |
+| 시간별 JSONL+zstd | 95MB | 44.9MB | 80~88ms | 바쁜 한 시간 파일이 풀면 42MB |
+| **날짜별 SQLite(채택)** | **91MB** | 79MB | **평균 5.8ms / p95 13ms** | Hot(6.0ms)과 같음, 이주 1.7초 |
+
+채택 이유: 목적은 메인 DB 를 가볍게 하는 것이고(-39%), 옮긴 원문을 여는 비용이 Hot 과 같아야 한다. 통파일 압축은
+디스크가 가장 작지만 요청 하나를 위해 파일 전체를 풀어야 해 상주 서버의 메모리·지연을 감당할 수 없었다.
+대가는 디스크 총량 +22MB(조각 단위 압축이라 파일 전체 압축보다 크다).
+
 ## 남은 것
 
-- Archive 이주는 여전히 꺼져 있다(`SPYGLASS_ARCHIVE_DAYS` 미설정). 켤 조건과 proxy CAS 행 이주(ADR A7)를 정해야 한다 —
-  꺼진 기능이 문서에만 남아 잊히지 않도록 별도 추적(이슈 등)이 필요하다.
+- 서버 재시작 후 다음 일일 정리에서 운영 Archive 실측(메인 DB 크기·Archive 폴더 크기)을 이 표에 덧붙인다.
 - 일일 정리에서 `checkContentColumnLimits` 결과를 경고로 남기는 것은 후속.
