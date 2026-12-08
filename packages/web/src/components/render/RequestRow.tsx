@@ -240,13 +240,25 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
           <span className="cell-msg-empty" aria-label={t('session:rows.empty-message')} />
         </td>
       )}
-      <td className="cell-token num" data-cell="in">
-        {(r.tokens_input ?? 0) > 0 ? fmtToken(r.tokens_input) : '—'}
-      </td>
-      <td className="cell-token num" data-cell="out">
-        {(r.tokens_output ?? 0) > 0 ? fmtToken(r.tokens_output) : '—'}
-      </td>
-      <CacheCell r={r} />
+      {/* prompt 행 usage 는 직전 턴 마지막 API 호출 값(UserPromptSubmit 시점 transcript) — 이 프롬프트의 토큰이
+          아니고 직전 response 행과 같은 값이라 비우고 툴팁으로 이유를 알린다(ux-clarity A6). */}
+      {r.type === 'prompt' ? (
+        <>
+          <td className="cell-token num cell-empty" data-cell="in" data-tip={t('session:rows.prompt-tokens-tip')}>—</td>
+          <td className="cell-token num cell-empty" data-cell="out" data-tip={t('session:rows.prompt-tokens-tip')}>—</td>
+          <td className="cell-token num cell-empty" data-cell="cache" data-tip={t('session:rows.prompt-tokens-tip')}>—</td>
+        </>
+      ) : (
+        <>
+          <td className="cell-token num" data-cell="in">
+            {(r.tokens_input ?? 0) > 0 ? fmtToken(r.tokens_input) : '—'}
+          </td>
+          <td className="cell-token num" data-cell="out">
+            {(r.tokens_output ?? 0) > 0 ? fmtToken(r.tokens_output) : '—'}
+          </td>
+          <CacheCell r={r} />
+        </>
+      )}
       <td className="cell-token num" data-cell="duration">
         {/* 0·누락은 측정하지 않은 값(prompt·response 행) — '0ms' 대신 '—'(ux-clarity A7). */}
         {(r.duration_ms ?? 0) > 0 ? formatDuration(r.duration_ms) : '—'}
