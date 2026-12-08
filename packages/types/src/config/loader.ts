@@ -10,7 +10,7 @@
  *   빈 문자열 환경변수도 "설정됨"으로 본다(명시적으로 끄는 용도 — 예: SPYGLASS_LEGACY_PORTS=).
  *
  * 실패 처리: yml 문법 오류·최상위가 객체가 아님 → 경로마다 경고 한 번(console.warn) 후 파일이 없는 것처럼 동작.
- *   서버가 설정 파일 하나 때문에 죽지 않게 한다.
+ *   서버가 설정 파일 하나 때문에 죽지 않게 한다. 오류 내용은 configFileError() 로 읽는다(상태 API·doctor 가 "설정 파일 오류" 로 보인다).
  *
  * 캐시: 파일은 처음 읽을 때 한 번 읽고 경로별로 캐시한다(값을 바꾸면 서버 재시작으로 반영). 테스트는 resetConfigCache().
  *
@@ -69,6 +69,8 @@ export function legacyPropertiesPath(): string {
 const ymlCache = new Map<string, Record<string, string>>();
 const propertiesCache = new Map<string, Record<string, string>>();
 const warned = new Set<string>();
+/** 경로별 마지막 읽기 오류 — 상태 화면이 "기본값으로 동작 중" 을 알리는 근거. */
+const fileErrors = new Map<string, string>();
 
 function warnOnce(path: string, message: string): void {
   if (warned.has(path)) return;
@@ -115,11 +117,19 @@ export function readConfigFile(path = configFilePath()): Record<string, string> 
   try {
     if (existsSync(path)) parsed = parseConfigYaml(readFileSync(path, 'utf8'));
   } catch (e) {
-    warnOnce(path, e instanceof Error ? e.message : String(e));
+    const message = e instanceof Error ? e.message : String(e);
+    fileErrors.set(path, message);
+    warnOnce(path, message);
     parsed = {};
   }
   ymlCache.set(path, parsed);
   return parsed;
+}
+
+/** application.yml 을 읽지 못한 이유 한 줄. 정상이거나 파일이 없으면 null. 아직 안 읽었으면 지금 읽는다(캐시). */
+export function configFileError(path = configFilePath()): string | null {
+  readConfigFile(path);
+  return fileErrors.get(path) ?? null;
 }
 
 /** `KEY=VALUE` 텍스트 파싱(옛 spyglass.properties). 주석·빈 줄·잘못된 줄은 건너뛴다. */
@@ -156,6 +166,7 @@ export function resetConfigCache(): void {
   ymlCache.clear();
   propertiesCache.clear();
   warned.clear();
+  fileErrors.clear();
 }
 
 // ---------------------------------------------------------------------------
