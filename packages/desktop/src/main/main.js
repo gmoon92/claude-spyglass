@@ -35,6 +35,7 @@ import { ensureServer, shutdownServer } from './server-process.js';
 import { buildAppMenu } from './menu.js';
 import { startAutoUpdate, autoUpgradeServer } from './auto-updater.js';
 import { resolveServerAddress } from './settings.js';
+import { attachWindowDrag } from './window-chrome.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +86,9 @@ function createMainWindow() {
     shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
+
+  // 제목 표시줄이 숨겨져 있어 창을 끌 곳을 따로 만든다(window-chrome.js).
+  attachWindowDrag(win);
 
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => {
