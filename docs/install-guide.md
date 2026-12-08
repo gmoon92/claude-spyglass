@@ -147,9 +147,9 @@ bun 워크스페이스(`packages/*`)가 한 번에 설치됩니다.
 > ```
 >
 > 만약 prebuilt 가 다운로드되지 않으면 (네트워크/방화벽 등) `cmake>=3.15` + `python>=3.9` +
-> `clang(C++20)` 으로 소스 컴파일이 trigger 됩니다. 본 경로는 권장하지 않으며 대신
-> `SPYGLASS_GRAPH_MODE=off` 로 graph 기능 자체를 dormant 상태로 비활성화해 사용할 수
-> 있습니다 (§5.2 운영 모드 참조).
+> `clang(C++20)` 으로 소스 컴파일이 trigger 됩니다. 본 경로는 권장하지 않습니다.
+> 컴파일에 실패해도 spyglass 는 멈추지 않고 SQLite 로 폴백해 동작합니다 (§9.2 참조).
+> 그래프를 끄는 옵션은 없습니다 (`SPYGLASS_GRAPH_MODE` 는 v4.3.x 에서 제거됨).
 
 ### 3.3 서버 기동
 
@@ -596,33 +596,19 @@ spyglass 가 사용하는 모든 로컬 데이터는 `~/.spyglass/` 하위에 �
     └── sync_state.json         # sync worker cursor 메타
 ```
 
-### 9.2 그래프 DB 운영 모드
+### 9.2 그래프 DB 동작
 
-환경변수 `SPYGLASS_GRAPH_MODE` 로 제어합니다.
+그래프는 항상 켜져 있습니다. 서버가 부팅하면 sync worker 가 SQLite 기록을 그래프로 옮기고,
+그래프 조회가 실패하면 회로 차단기가 열려 SQLite 경로로 자동 폴백합니다. 사용자가 고를 모드는 없습니다.
 
-| 모드 | 사용자 영향 | Ladybug native 로드 | 권장 시나리오 |
-|---|---|---|---|
-| `off` | SQLite 100% (변경 없음) | 안 함 (완전 dormant) | 그래프 기능 비활성, 안전 폴백 |
-| `shadow` (기본) | SQLite 100% | 백그라운드 sync + 비교 로그만 | 신규 설치, 정확성 검증 |
-| `primary` | Ladybug 응답 (실패 시 자동 SQLite fallback) | 활성 | 본격 graph 시각화 |
-
-```bash
-# 기본 shadow 모드 (사용자 영향 0, 백그라운드 sync 만)
-bun run dev
-
-# 모든 그래프 기능 끄기 — 이전 버전과 동일 동작
-SPYGLASS_GRAPH_MODE=off bun run dev
-
-# Ladybug 응답 우선 사용 (실패 시 SQLite 자동 폴백)
-SPYGLASS_GRAPH_MODE=primary bun run dev
-```
+> 이전 버전의 `SPYGLASS_GRAPH_MODE`(`off`·`shadow`·`primary`) 는 v4.3.x 에서 제거됐습니다.
+> 지금은 설정해도 서버가 읽지 않습니다. 셸 설정에 남아 있다면 지워도 됩니다.
 
 운영 상태 확인:
 
 ```bash
 curl http://localhost:9999/api/graph/status | jq
 # {
-#   "mode": "shadow",
 #   "circuit": { "state": "CLOSED", "consecutiveFailures": 0, "fallbackRate": 0 },
 #   "sync":    { "running": true, "totalProcessed": 1234, "cursor": 5678, "circuitState": "CLOSED" }
 # }
@@ -646,15 +632,12 @@ rm -rf ~/.spyglass/graph
 미러링됩니다.
 
 ```bash
-# 모드 / 회로 / 워커 로그 실시간 모니터
-tail -f ~/.spyglass/logs/server.log | grep -E '\[graph-(circuit|sync|shadow|route|flag)\]'
+# 회로 / 워커 / 조회 로그 실시간 모니터
+tail -f ~/.spyglass/logs/server.log | grep -E '\[graph-(circuit|sync|cursor|retention|route)\]'
 
 # 예시 출력:
-# [graph-flag] cached mode=shadow (SPYGLASS_GRAPH_MODE=shadow)
-# [graph-sync] worker starting (mode=shadow, tick=200ms)
-# [graph-sync] tick batch=42 processed=42 cursor=12345
+# [graph-sync] worker starting (tick=200ms)
 # [graph-circuit] state: CLOSED → OPEN (consecutive_failures=3 ...)
-# [graph-shadow] result nodes=12 edges=8
 ```
 
 ### 9.5 다운그레이드 시나리오
@@ -767,8 +750,8 @@ cp "$(ls -1t ${HOME}/.claude/settings.json.bak-* 2>/dev/null | head -1)" "${HOME
 
 ### Q2. 그래프 DB 로그가 별도 파일로 나오나요?
 
-**아니요**. 모든 그래프 관련 로그(`[graph-circuit]`, `[graph-sync]`, `[graph-shadow]`, `[graph-route]`,
-`[graph-flag]`)는 spyglass 서버의 표준 출력으로 통합되어 `~/.spyglass/logs/server.log` 에 기록됩니다.
+**아니요**. 모든 그래프 관련 로그(`[graph-circuit]`, `[graph-sync]`, `[graph-cursor]`, `[graph-retention]`,
+`[graph-route]`)는 spyglass 서버의 표준 출력으로 통합되어 `~/.spyglass/logs/server.log` 에 기록됩니다.
 
 ### Q3. 그래프 DB 가 죽으면 spyglass 가 멈추나요?
 
@@ -778,8 +761,8 @@ cp "$(ls -1t ${HOME}/.claude/settings.json.bak-* 2>/dev/null | head -1)" "${HOME
 ### Q4. 디스크 사용량이 늘어나나요?
 
 `~/.spyglass/graph/` 에 데이터 규모의 30% 정도가 추가됩니다 *(추정)*. payload BLOB 은 복제하지 않고
-포인터만 보관하므로 절대값은 크지 않습니다. 디스크가 부담되면 `SPYGLASS_GRAPH_MODE=off` 로 graph
-폴더 자체를 비워둘 수 있습니다.
+포인터만 보관하므로 절대값은 크지 않습니다. 그래프를 끄는 옵션은 없지만, 보관 기간이 지난 기록은
+그래프에서도 함께 정리됩니다.
 
 ### Q5. 그래프 DB 가 망가지면 데이터 손실 위험이 있나요?
 
