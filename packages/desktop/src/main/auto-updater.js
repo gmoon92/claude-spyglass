@@ -3,16 +3,13 @@
  *
  * @description
  *   electron-updater 는 macOS 에서 Apple Developer ID 코드 서명이 필수다.
- *   서명을 적용하지 않은 현 상태에서는 무료로 동작하는 반자동 방식을 채택:
+ *   무료 배포(ad-hoc 서명 + 개인 Homebrew tap)에서 동작하는 방식을 쓴다:
  *
  *     1) GitHub Releases API 로 latest tag 조회.
  *     2) 현재 `app.getVersion()` 과 시맨틱 버전 비교.
  *     3) 새 버전이면 native dialog 알림.
- *     4) "다운로드 페이지 열기" 클릭 시 외부 브라우저로 release 페이지 이동.
- *     5) 사용자가 DMG 를 직접 받아 기존 앱을 덮어씌우는 것으로 업데이트 완료.
- *
- *   "백그라운드 다운로드 + 재시작 시 자동 적용" 은 electron-updater + 코드 서명이
- *   필요하므로 본 모듈 범위 밖이다.
+ *     4) brew cask 로 설치한 앱이면 "지금 업데이트" → `brew upgrade --cask`(brew-upgrade.js) → 앱 재시작.
+ *        brew 설치가 아니면(DMG 직접 설치) "다운로드 페이지 열기" → 외부 브라우저로 release 페이지.
  *
  * 책임:
  *   - `checkForUpdates({ silent })` 단일 진입점.
@@ -37,6 +34,7 @@
  */
 
 import { app, dialog, shell } from 'electron';
+import { isBrewInstall, upgradeWithBrew, CASK_FULL_NAME } from './brew-upgrade.js';
 
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
@@ -101,7 +99,7 @@ async function fetchLatestRelease() {
 /**
  * 새 버전 발견 시 사용자에게 알림 다이얼로그를 띄운다.
  * 사용자 선택:
- *   - 0 "다운로드 페이지 열기"  → shell.openExternal(release.html_url)
+ *   - 0 brew 설치: "지금 업데이트" → brew upgrade 후 재시작 / 그 외: "다운로드 페이지 열기"
  *   - 1 "이 버전 건너뛰기"     → skippedVersions 에 기록 (세션 한정)
  *   - 2 "나중에"               → no-op
  */
@@ -110,6 +108,7 @@ async function showUpdateDialog(release) {
   const latest = normalizeTag(release.tag_name);
   // body 가 매우 길 수 있어 다이얼로그 가독성을 위해 500자로 절단.
   const notes = (release.body || '').slice(0, 500);
+  const viaBrew = isBrewInstall();
 
   const result = await dialog.showMessageBox({
     type: 'info',
@@ -118,17 +117,48 @@ async function showUpdateDialog(release) {
     detail:
       `현재 버전: v${current}\n` +
       `최신 버전: v${latest}\n\n` +
+      (viaBrew ? 'Homebrew 로 업데이트한 뒤 앱을 다시 시작합니다.\n\n' : '') +
       (notes ? '변경사항:\n' + notes : ''),
-    buttons: ['다운로드 페이지 열기', '이 버전 건너뛰기', '나중에'],
+    buttons: [viaBrew ? '지금 업데이트' : '다운로드 페이지 열기', '이 버전 건너뛰기', '나중에'],
     defaultId: 0,
     cancelId: 2,
   });
 
   if (result.response === 0) {
-    await shell.openExternal(release.html_url).catch(() => {});
+    if (viaBrew) await updateViaBrew(release);
+    else await shell.openExternal(release.html_url).catch(() => {});
   } else if (result.response === 1) {
     skippedVersions.add(latest);
   }
+}
+
+/**
+ * brew 로 업그레이드하고 성공하면 앱을 다시 시작한다. 실패하면 출력 끝부분과 함께 다운로드 페이지를 권한다.
+ * 다시 시작할 때 main.js before-quit 가 앱이 띄운 서버를 정리하고, 새 앱이 서버를 다시 띄운다.
+ */
+async function updateViaBrew(release) {
+  const { ok, output } = await upgradeWithBrew();
+  if (ok) {
+    await dialog.showMessageBox({
+      type: 'info',
+      title: '업데이트 완료',
+      message: '업데이트를 설치했습니다. 앱을 다시 시작합니다.',
+      buttons: ['확인'],
+    });
+    app.relaunch();
+    app.quit();
+    return;
+  }
+  const r = await dialog.showMessageBox({
+    type: 'warning',
+    title: '업데이트 실패',
+    message: 'Homebrew 업데이트에 실패했습니다.',
+    detail: `터미널에서 직접 실행할 수 있습니다:\n  brew upgrade --cask ${CASK_FULL_NAME}\n\n${output.slice(-800)}`,
+    buttons: ['다운로드 페이지 열기', '닫기'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (r.response === 0) await shell.openExternal(release.html_url).catch(() => {});
 }
 
 /**
