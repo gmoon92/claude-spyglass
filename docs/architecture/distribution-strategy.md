@@ -107,7 +107,7 @@ cmux(`manaflow-ai/cmux`)는 네이티브 앱을 **Cask + DMG + Developer ID 서�
 | 페이즈 | 이름 | 목표 | 핵심 산출 | 상태 |
 |--------|------|------|----------|:----:|
 | **D1** | Formula 동작 | sha256 충전 + version 동기화로 `brew install spyglass` 완전 동작 | tap repo Formula(v3.1.0, 실 sha256 2개) | ✅ 완료 |
-| **D2** | LadybugDB 번들 | arch별 `.node` 동봉 + lazy import resolution + `GRAPH_MODE` 해제 | `build-release-tarball.sh` native 단계, Formula env | ✅ 완료 |
+| **D2** | LadybugDB 번들 | arch별 `.node` 동봉 + lazy import resolution + `GRAPH_MODE` 해제(이후 v4.3.x에서 그래프 모드 자체 제거) | `build-release-tarball.sh` native 단계, Formula env | ✅ 완료 |
 | **D3** | 업데이트 일원화 | git pull 경로 제거(`install.sh`·`/api/update` brew 가드), web에 `brew upgrade` 안내 배너 | `version.ts`·`version-check.js`·`install.sh` | ⏸ 보류 |
 | **D4** | release 자동화 | cmux식 `update-formula.yml` 차용(2-arch sha256 자동 갱신), matrix x64 prebuilt 확보 | `.github/workflows/update-formula.yml` | ⏸ 보류 |
 | **D5** | desktop 폐기 | `packages/desktop`·`electron-builder`·`desktop:*` 제거, `updateChannel` packaged 분기 정리 | desktop 제거 커밋 | ⏸ 보류 |
@@ -125,7 +125,7 @@ cmux(`manaflow-ai/cmux`)는 네이티브 앱을 **Cask + DMG + Developer ID 서�
 
 **D2 — LadybugDB 번동**:
 - `scripts/build-release-tarball.sh`: arch별 `@ladybugdb/core`+`core-darwin-<arch>`를 `share/spyglass/native/node_modules`에 동봉.
-- `tap-template/Formula/spyglass.rb`: `write_env_script`에 `NODE_PATH` 주입 + `SPYGLASS_GRAPH_MODE` `off`→`shadow`.
+- `tap-template/Formula/spyglass.rb`: `write_env_script`에 `NODE_PATH` 주입 + `SPYGLASS_GRAPH_MODE` `off`→`shadow`. (당시 기록 — v4.3.x에서 그래프 모드를 제거해 지금 Formula·서버에는 이 변수가 없다.)
 - 빌드 검증: `./scripts/build-release-tarball.sh --arch arm64` → tarball 31M(native 포함).
 - graph 스모크: `/api/graph/status` mode=shadow·circuit CLOSED·sync running ✅.
 

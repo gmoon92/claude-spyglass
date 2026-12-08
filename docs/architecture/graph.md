@@ -39,7 +39,7 @@ flowchart TD
     WORKER --> CURSOR
 ```
 
-- **모드 게이트**: `SPYGLASS_GRAPH_MODE='off'`이면 tick은 즉시 반환하고 outbox만 누적.
+- **항상 켜짐**: 모드 게이트 없음. `SPYGLASS_GRAPH_MODE`는 v4.3.x에서 제거됐고 서버가 읽지 않는다. Ladybug 실패는 회로 차단기가 받아 SQLite로 폴백.
 - **회로 차단기**: 연속 실패 시 OPEN. RDB·SSE 무영향.
 - **retention**: `deleteOldGraphData(cutoff)`가 Event/ToolCall/Turn/Session 노드만 `DETACH DELETE`. MetaDocument/Agent 보존.
 
