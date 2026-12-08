@@ -59,6 +59,14 @@ function DeltaTrend({ delta }: { delta: DeltaView }): ReactElement {
   );
 }
 
+/**
+ * 카드 제목 — 무엇을 센 숫자인지 한 줄로(ux-clarity D2). 예전엔 제목 없이 숫자만 있어 의미를 알 수 없었다.
+ * 상세 정의는 카드 루트의 data-obs-tooltip 툴팁이 맡는다.
+ */
+function CardTitle({ text }: { text: string }): ReactElement {
+  return <span className="obs-card-title">{text}</span>;
+}
+
 /** 빈 상태 — dim 텍스트 한 줄(원본 emptyCard). */
 function EmptyCard({ message }: { message: string }): ReactElement {
   return <span className="obs-card-empty">{message}</span>;
@@ -73,7 +81,8 @@ export function BurnRateCard({
   const { t } = useTranslation();
   if (isBurnRateEmpty(payload)) {
     return (
-      <div className="obs-card" id="cardBurnRate">
+      <div className="obs-card obs-card--titled" id="cardBurnRate" data-obs-tooltip="token-24h">
+        <CardTitle text={t('ui:obs-panel.title-tokens')} />
         <EmptyCard message={t('ui:obs-panel.no-data')} />
       </div>
     );
@@ -88,7 +97,8 @@ export function BurnRateCard({
   // 정의(ux-clarity A6): 상단 '토큰'과 같은 캐시 포함 전체. 프록시 없는 세션의 훅 추정이 섞이면 '추정' 표시.
   const estimatedMark = p.estimated ? t('ui:obs-panel.estimated') : '';
   return (
-    <div className="obs-card" id="cardBurnRate" data-obs-tooltip="token-24h">
+    <div className="obs-card obs-card--titled" id="cardBurnRate" data-obs-tooltip="token-24h">
+      <CardTitle text={t('ui:obs-panel.title-tokens')} />
       <span className="obs-card-value">{fmtToken(total)}</span>
       <DeltaTrend delta={classifyDelta(p.delta_pct)} />
       <span className="obs-card-sub">{[sub, estimatedMark].filter(Boolean).join(' · ')}</span>
@@ -108,7 +118,8 @@ export function CacheHealthCard({
   const { t } = useTranslation();
   if (isCacheHealthEmpty(payload)) {
     return (
-      <div className="obs-card" id="cardCacheHealth">
+      <div className="obs-card obs-card--titled" id="cardCacheHealth" data-obs-tooltip="cache-hit">
+        <CardTitle text={t('ui:obs-panel.title-cache')} />
         <EmptyCard message={t('ui:obs-panel.no-cache')} />
       </div>
     );
@@ -119,7 +130,8 @@ export function CacheHealthCard({
   const sub = t('ui:obs-panel.savings', { val: fmtToken(p.savings_tokens_total || 0) });
   const trendCls = cacheHealthTrendCls(p.hit_rate_now as number);
   return (
-    <div className="obs-card" id="cardCacheHealth">
+    <div className="obs-card obs-card--titled" id="cardCacheHealth" data-obs-tooltip="cache-hit">
+      <CardTitle text={t('ui:obs-panel.title-cache')} />
       <span className="obs-card-value">{hitPct}%</span>
       <span className={`obs-card-trend ${trendCls}`}>
         <span className="obs-card-trend-icon">●</span>
@@ -141,7 +153,8 @@ export function LivePulseCard({
   const { t } = useTranslation();
   if (isLivePulseEmpty(payload)) {
     return (
-      <div className="obs-card" id="cardLivePulse">
+      <div className="obs-card obs-card--titled" id="cardLivePulse" data-obs-tooltip="last-activity">
+        <CardTitle text={t('ui:obs-panel.title-activity')} />
         <EmptyCard message={t('ui:obs-panel.no-activity')} />
       </div>
     );
@@ -150,7 +163,8 @@ export function LivePulseCard({
   const lastTxt = p.last_event_ts ? fmtRelative(p.last_event_ts) : '—';
   const series = Array.isArray(p.recent_calls) ? p.recent_calls : [];
   return (
-    <div className="obs-card" id="cardLivePulse">
+    <div className="obs-card obs-card--titled" id="cardLivePulse" data-obs-tooltip="last-activity">
+      <CardTitle text={t('ui:obs-panel.title-activity')} />
       <span className="obs-card-value">{lastTxt}</span>
       <span className={`obs-card-trend ${(p.active_count ?? 0) > 0 ? 'is-up' : ''}`}>
         <span className="obs-card-trend-icon">●</span>
