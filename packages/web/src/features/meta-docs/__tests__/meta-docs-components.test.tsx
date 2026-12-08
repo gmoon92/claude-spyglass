@@ -97,12 +97,12 @@ describe('MetaDocsCatalog — 테이블 마크업 (view.js:682-704)', () => {
     expect(html).toContain('aria-sort="descending"');
     expect(html).toContain('sort-desc');
   });
-  it('정렬 적용 → 행 순서 (invocations desc: designer(12),committer(0); orphan ghost 는 all 에서 제외)', () => {
+  it('정렬 적용 → 행 순서 (invocations desc: designer(12),ghost(3),committer(0); 전체는 미등록 호출 포함)', () => {
     const html = renderToStaticMarkup(
       <MetaDocsCatalog rows={ROWS} sort={{ key: 'invocations', dir: 'desc' }} />,
     );
     const order = [...html.matchAll(/data-name="([^"]+)"/g)].map((m) => m[1]);
-    expect(order).toEqual(['designer', 'committer']);
+    expect(order).toEqual(['designer', 'ghost', 'committer']);
   });
   it('display=unused 필터 → committer 만', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} display="unused" />);
@@ -111,10 +111,10 @@ describe('MetaDocsCatalog — 테이블 마크업 (view.js:682-704)', () => {
   });
   it('searchTerm 필터 → 비매칭 행 hidden 속성 (view.js:1019 동치)', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} searchTerm="design" />);
-    // designer 만 visible — committer 는 hidden. ghost(orphan)는 all 에서 이미 제외되어 행 자체가 없음.
+    // designer 만 visible — committer·ghost(미등록 호출, 전체에 포함)는 hidden.
     expect(html).toContain('data-name="designer"');
     expect(html).toMatch(/data-name="committer"[^>]*hidden/);
-    expect(html).not.toContain('data-name="ghost"');
+    expect(html).toMatch(/data-name="ghost"[^>]*hidden/);
   });
 });
 

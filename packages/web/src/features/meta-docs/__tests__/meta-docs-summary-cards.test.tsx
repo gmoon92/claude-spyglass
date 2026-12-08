@@ -31,11 +31,17 @@ const noop = (_: DisplayFilter): void => {
 describe('MetaDocsSummaryCards — 좌측 요약 카드 (원본 renderLeftSummaryCards)', () => {
   it('used/unused/orphan 카운트 렌더(computeRowCounts SSoT)', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsSummaryCards, { rows: ROWS, onSelectDisplay: noop }));
-    // used = invocations>0 → 4(commit,Explore,cmd,reviewer), unused = id!=null && inv==0 → 1(idle), orphan = id==null → 1(Explore)
+    // used = 등록 && invocations>0 → 3(commit,cmd,reviewer), unused = id!=null && inv==0 → 1(idle), orphan = id==null → 1(Explore)
     expect(html).toContain('meta-docs-summary-card--used');
     expect(html).toContain('meta-docs-summary-card--unused');
     expect(html).toContain('meta-docs-summary-card--orphan');
-    expect(html).toContain('>4<'); // used value(카운트는 orphan 포함 — 랭킹만 orphan 제외)
+    expect(html).toContain('>3<'); // used value — 미등록 호출(Explore)은 orphan 카드에만(ux-clarity A9 후속)
+  });
+  it("orphan 카드 라벨은 영문 'orphan' 대신 '미등록 호출' 문구 키를 쓴다", () => {
+    const html = renderToStaticMarkup(createElement(MetaDocsSummaryCards, { rows: ROWS, onSelectDisplay: noop }));
+    const label = html.match(/meta-docs-summary-card--orphan[\s\S]*?meta-docs-summary-card-label">([^<]*)</)?.[1];
+    expect(label).not.toBe('orphan');
+    expect(label).toBe('ui:meta-docs-view.orphan-path-label');
   });
   it('카드 display 필터 계약 보존(data-meta-filter/data-value)', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsSummaryCards, { rows: ROWS, onSelectDisplay: noop }));

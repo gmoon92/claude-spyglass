@@ -117,7 +117,7 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
         onClick={() => onSelectDisplay('orphan')}
       >
         <span className="meta-docs-summary-card-value">{counts.orphan}</span>
-        <span className="meta-docs-summary-card-label">orphan</span>
+        <span className="meta-docs-summary-card-label">{t('ui:meta-docs-view.orphan-path-label')}</span>
       </button>
     </div>
   );
