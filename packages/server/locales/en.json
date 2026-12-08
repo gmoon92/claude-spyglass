@@ -78,9 +78,10 @@
     },
     "server": {
       "port": {
-        "ok": "port {port} available",
-        "warn": "port {port} in use",
-        "hint": "another process is using the port. check with lsof -i :{port}"
+        "ok": "Port {port} is free — server is not running",
+        "running": "spyglass server is running (port {port})",
+        "warn": "Port {port} is used by another program",
+        "hint": "Run lsof -i :{port} to see which program it is"
       }
     },
     "status": {

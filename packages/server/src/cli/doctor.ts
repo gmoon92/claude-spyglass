@@ -27,11 +27,8 @@ import { t } from '../i18n';
 export async function doctor(fix: boolean = false): Promise<void> {
   console.log(`\n${t('doctor.title')}\n`);
 
-  const checks = [
-    checkBunVersion,
-    checkDbPermissions,
-    checkDbSchemaVersion,
-    checkServerPort,
+  const environmentChecks = [checkBunVersion, checkDbPermissions, checkDbSchemaVersion];
+  const integrityChecks = [
     // ADR-001 P1: turn 무결성 체크
     checkOrphanRows,
     checkZeroResponseTurns,
@@ -46,7 +43,12 @@ export async function doctor(fix: boolean = false): Promise<void> {
   let failCount = 0;
   let warnCount = 0;
 
-  const results = [...statusCheckResults(await loadStatusReport()), ...checks.map((checkFn) => checkFn())];
+  const results = [
+    ...statusCheckResults(await loadStatusReport()),
+    ...environmentChecks.map((checkFn) => checkFn()),
+    await checkServerPort(),
+    ...integrityChecks.map((checkFn) => checkFn()),
+  ];
   for (const result of results) {
     log(result.status, result.message, result.hint);
 

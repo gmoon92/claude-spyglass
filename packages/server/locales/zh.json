@@ -78,9 +78,10 @@
     },
     "server": {
       "port": {
-        "ok": "端口 {port} 可用",
-        "warn": "端口 {port} 正在使用",
-        "hint": "其他进程正在使用该端口。请使用 lsof -i :{port} 检查"
+        "ok": "端口 {port} 空闲 — 服务器未运行",
+        "running": "spyglass 服务器运行中 (端口 {port})",
+        "warn": "端口 {port} 被其他程序占用",
+        "hint": "请运行 lsof -i :{port} 查看是哪个程序"
       }
     },
     "status": {
