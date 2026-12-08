@@ -10,13 +10,13 @@
  *
  * 의존성:
  *  - lib/status-api.ts — GET /api/status 타입·useStatus·statusReasonKey·parseFixKey(판정은 서버 몫).
- *  - api/fetchers.fetchDashboard + app/compute-range.rangeToParams — '오늘 세션 수'(상태 API 범위 밖).
+ *  - '오늘 세션 N개' 는 상태 API 의 today.sessions(메인 결정 2026-12-09). 없는 옛 서버면 그 칸을 숨긴다.
  *  - react-router-dom useNavigate — `settings#hooks` → `/settings#hooks`. 설정 화면은 location.hash 로 구역을 찾는다.
  *
- * 호출 흐름: BrowseLayout(라우터 안일 때) → <StatusLine/> → useStatus + useTodaySessions
+ * 호출 흐름: BrowseLayout(라우터 안일 때) → <StatusLine/> → useStatus
  *   → buildStatusLine(순수) → <StatusLineView/> → 칸 클릭 → navigate(fixToPath(fix)).
  */
-import { memo, useEffect, useState, type ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -29,8 +29,6 @@ import {
   type StatusLevel,
   type StatusPayload,
 } from '../../lib/status-api';
-import { fetchDashboard } from '../../api/fetchers';
-import { rangeToParams } from '../../app/compute-range';
 import { fmtRelative } from '../../lib/formatters';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
 
@@ -154,41 +152,13 @@ export const StatusLineView = memo(function StatusLineView({ cells, onOpenFix }:
 });
 
 // ── 컨테이너 ──────────────────────────────────────────────────────────────────
-const TODAY_INTERVAL_MS = 60_000;
-
-/** 오늘(로컬 자정 이후) 세션 수 — /api/dashboard summary.totalSessions. 실패하면 null. */
-function useTodaySessions(): number | null {
-  const [count, setCount] = useState<number | null>(null);
-  useEffect(() => {
-    let ctrl: AbortController | null = null;
-    const load = (): void => {
-      ctrl?.abort();
-      const mine = new AbortController();
-      ctrl = mine;
-      void fetchDashboard(rangeToParams({ type: 'preset', value: 'today' }), mine.signal).then((d) => {
-        if (mine.signal.aborted) return;
-        const n = d?.summary?.totalSessions;
-        setCount(typeof n === 'number' ? n : null);
-      });
-    };
-    load();
-    const timer = setInterval(load, TODAY_INTERVAL_MS);
-    return () => {
-      clearInterval(timer);
-      ctrl?.abort();
-    };
-  }, []);
-  return count;
-}
-
 /** 대시보드 상태 한 줄 — 라우터 안에서만 렌더(useNavigate). 상태 API 가 없으면 아무것도 그리지 않는다. */
 export function StatusLine(): ReactElement | null {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data } = useStatus();
-  const today = useTodaySessions();
   const tx: TFunc = (key, vars) => t(key, vars) as unknown as string;
-  const cells = buildStatusLine(data, today, tx, (ts) => (ts ? fmtRelative(ts) : ''));
+  const cells = buildStatusLine(data, data?.today?.sessions ?? null, tx, (ts) => (ts ? fmtRelative(ts) : ''));
   if (!cells) return null;
   return (
     <StatusLineView

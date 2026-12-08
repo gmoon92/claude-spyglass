@@ -167,16 +167,14 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
 }
 
+let dashboardCalls = 0;
+
 function mount(statusBody: unknown, statusCode = 200): Promise<void> {
+  dashboardCalls = 0;
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input.toString();
     if (url.includes('/api/status')) return new Response(JSON.stringify(statusBody), { status: statusCode });
-    if (url.includes('/api/dashboard')) {
-      return new Response(JSON.stringify({ success: true, data: {
-        summary: { totalSessions: 6, totalRequests: 0, totalTokens: 0, activeSessions: 0, avgDurationMs: null, p95DurationMs: null, errorRate: null },
-        requests: null, projects: [], types: [], active: [],
-      } }), { status: 200 });
-    }
+    if (url.includes('/api/dashboard')) dashboardCalls++;
     return new Response('{}', { status: 404 });
   }) as unknown as typeof fetch;
   return act(async () => {
@@ -197,10 +195,24 @@ describe('StatusLine — 컨테이너', () => {
     expect(container.querySelector('.status-line')).toBeNull();
   });
 
-  it('문제 칸을 누르면 설정의 그 구역으로 간다', async () => {
+  it('오늘 세션 수는 상태 API 의 today.sessions — /api/dashboard 는 부르지 않는다', async () => {
     await mount(statusEnvelope());
     await flush();
     expect(container.querySelector('[data-status-cell="today"]')?.textContent).toBeTruthy();
+    expect(dashboardCalls).toBe(0);
+  });
+
+  it('옛 서버(today 없음)면 오늘 세션 칸을 숨긴다', async () => {
+    await mount(statusEnvelope({ today: undefined }));
+    await flush();
+    expect(container.querySelector('.status-line')).not.toBeNull();
+    expect(container.querySelector('[data-status-cell="today"]')).toBeNull();
+    expect(dashboardCalls).toBe(0);
+  });
+
+  it('문제 칸을 누르면 설정의 그 구역으로 간다', async () => {
+    await mount(statusEnvelope());
+    await flush();
     const proxy = container.querySelector<HTMLButtonElement>('button[data-status-cell="proxy"]');
     if (!proxy) throw new Error('proxy cell not found');
     await act(async () => { proxy.click(); });

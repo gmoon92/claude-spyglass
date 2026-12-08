@@ -74,6 +74,11 @@ export interface StatusPayload {
   overall: StatusLevel;
   /** 서버 판정 시각(unix ms). */
   checkedAt: number;
+  /**
+   * 오늘(서버 로컬 자정 이후) 요약 — 대시보드 한 줄 '오늘 세션 N개'(메인 결정 2026-12-09).
+   * 이 필드가 없는 옛 서버면 null — 화면은 그 칸을 숨긴다.
+   */
+  today: { sessions: number } | null;
   items: StatusItem[];
 }
 
@@ -100,9 +105,11 @@ export function parseStatus(raw: unknown): StatusPayload | null {
       detail: (it.detail && typeof it.detail === 'object' ? it.detail : {}) as DetailById[StatusItemId],
     });
   }
+  const today = (r as { today?: { sessions?: unknown } }).today;
   return {
     overall: r.overall as StatusLevel,
     checkedAt: typeof r.checkedAt === 'number' ? r.checkedAt : 0,
+    today: today && typeof today.sessions === 'number' ? { sessions: today.sessions } : null,
     items,
   };
 }
