@@ -634,16 +634,30 @@ export function getMaxContextProxyForSession(
 }
 
 /**
- * 세션의 "현재 컨텍스트" proxy 행 — 가장 최근 요청을 반환.
+ * 대화 본체 요청만 남기는 조건 (getLatestContextProxyForSession 1순위).
  *
- * 부가 질의 제외: 한 세션의 proxy 행에는 대화 본체 요청 말고도 도구 정의가 없는 부가 질의
- * (제목 생성·압축 요약 등, tools_count = 0)가 섞여 있고 컨텍스트 규모가 전혀 다르다.
- * 그래서 tools_count > 0 인 가장 최근 행을 우선하고, 그런 행이 하나도 없으면 가장 최근 행을 쓴다.
- * 서브에이전트 요청도 도구를 갖기 때문에 대화 본체와 완전히 구분되지는 않는다(근사).
+ * 한 세션의 proxy 행에는 본체 요청 말고도 컨텍스트 규모가 전혀 다른 요청이 같은 session_id 로 섞인다.
+ * - 도구 없는 부가 질의(제목 생성 등): tools_count = 0
+ * - 서브에이전트 요청: Claude Code 가 system 첫 줄 billing 헤더에 `cc_is_subagent=true` 를 붙인다
+ *   (server proxy/request-parser.ts detectSubagent 와 같은 규칙). system_preview 가 그 첫 줄부터 담는다.
+ * - 단발 부가 질의(WebSearch 도구의 web_search 질의 등): 도구 1개 + 메시지 1개
+ * - 압축 요약 요청: Claude Code 가 압축 직전 대화 전체 뒤에 지시문을 붙여 보낸다. 값이 압축 "전" 이라
+ *   압축 뒤의 현재 값으로 쓰면 안 된다. 지시문 첫 줄로 알아본다(request_preview = 마지막 user 메시지).
+ */
+const MAIN_THREAD_CONDITION = `COALESCE(tools_count, 0) > 0
+        AND COALESCE(instr(substr(system_preview, 1, 300), 'cc_is_subagent=true'), 0) = 0
+        AND NOT (COALESCE(tools_count, 0) = 1 AND COALESCE(messages_count, 0) <= 1)
+        AND COALESCE(request_preview, '') NOT LIKE 'CRITICAL: Respond with TEXT ONLY%'`;
+
+/**
+ * 세션의 "현재 컨텍스트" proxy 행 — 가장 최근 대화 본체 요청을 반환.
+ *
+ * 후보 순서: ① 대화 본체 요청(MAIN_THREAD_CONDITION) ② 도구를 가진 행 ③ 가장 최근 행.
+ * 본체를 가려낼 단서가 없는 행(옛 데이터·다른 클라이언트)만 있는 세션도 값을 잃지 않게 단계적으로 대체한다.
  *
  * 인덱스: idx_proxy_requests_session_id(session_id, timestamp DESC) 를 뒤에서부터 훑어 첫 일치 행에서 멈춘다.
  *
- * 호출자: metrics detectContextSaturation (GET /api/sessions/:id 의 latest_* 필드 — Stop 훅 가드용).
+ * 호출자: metrics detectContextSaturation (GET /api/sessions/:id 의 latest_* 필드 — 배지·도넛·Stop 훅 가드).
  *
  * @returns 후보 없으면 null
  */
@@ -655,13 +669,13 @@ export function getLatestContextProxyForSession(
             cache_read_tokens, cache_creation_tokens, anthropic_beta
        FROM proxy_requests
       WHERE session_id = ?`;
-  const withTools = db.query<SessionContextProxyRow, [string]>(
-    `${base} AND COALESCE(tools_count, 0) > 0 ORDER BY timestamp DESC LIMIT 1`,
-  ).get(sessionId);
-  if (withTools) return withTools;
-  return db.query<SessionContextProxyRow, [string]>(
-    `${base} ORDER BY timestamp DESC LIMIT 1`,
-  ).get(sessionId) ?? null;
+  for (const cond of [MAIN_THREAD_CONDITION, 'COALESCE(tools_count, 0) > 0', '1']) {
+    const row = db.query<SessionContextProxyRow, [string]>(
+      `${base} AND ${cond} ORDER BY timestamp DESC LIMIT 1`,
+    ).get(sessionId);
+    if (row) return row;
+  }
+  return null;
 }
 
 // =============================================================================
