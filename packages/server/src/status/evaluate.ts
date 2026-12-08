@@ -1,0 +1,186 @@
+/**
+ * status/evaluate.ts — spyglass 상태 판정의 단일 함수(B7). 화면(GET /api/status)과 CLI `spyglass doctor` 가 같이 쓴다.
+ *
+ * 책임:
+ *   이미 모은 입력(StatusInputs)만 보고 항목별 level(ok·warn·error)·reason·고치는 곳(fix)을 정한다.
+ *   파일·DB·네트워크를 직접 보지 않는다(순수 함수 — 테스트 가능). 입력 수집은 status/collect.ts.
+ *
+ * 화면 문구는 주지 않는다. reason 이 문구 키(`status.<id>.<reason>`)이고, 4개 언어 문구는 web locales·서버 i18n 에 있다.
+ *
+ * 의존성: 없음(타입만). 기준 시간 30분은 호출자가 LIVE_STALE_THRESHOLD_MS 로 넘긴다.
+ *
+ * 호출 흐름:
+ *   routes/status.ts  → collectStatusInputs → evaluateStatus → JSON
+ *   cli/doctor.ts     → collectStatusInputs → evaluateStatus → 줄마다 출력
+ */
+
+export type StatusLevel = 'ok' | 'warn' | 'error';
+export type StatusId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config';
+
+export interface StatusItem {
+  id: StatusId;
+  level: StatusLevel;
+  /** 문구 키 — 화면은 `status.<id>.<reason>` 로 번역한다. */
+  reason: string;
+  /** 고치는 곳 `<화면>#<구역>`. null 이면 고칠 버튼 없음. */
+  fix: string | null;
+  detail: Record<string, unknown>;
+}
+
+export interface StatusReport {
+  overall: StatusLevel;
+  checkedAt: number;
+  items: StatusItem[];
+}
+
+export interface StatusInputs {
+  now: number;
+  /** "최근" 의 기준(ms) — 활성 세션 판정과 같은 30분(LIVE_STALE_THRESHOLD_MS). */
+  recentMs: number;
+  version: {
+    runningVersion: string;
+    latestTag: string | null;
+    checkStatus: 'pending' | 'ok' | 'failed';
+    lastCheckedAt: number | null;
+    restartRequired: boolean;
+    updateAvailable: boolean;
+    updateChannel: string;
+    migrationLag: boolean;
+  };
+  hooks: {
+    /** ~/.claude/settings.json 이 있는가. */
+    settingsExists: boolean;
+    /** JSON 으로 읽혔는가. exists 인데 false 면 깨진 파일. */
+    settingsParsed: boolean;
+    /** spyglass 훅이 등록된 이벤트 수. */
+    registered: number;
+    /** full 프로필의 이벤트 수(모르면 null). */
+    profileEventCount: number | null;
+    missingProfileEvents: string[];
+    /** settings.json 이 가리키는데 디스크에 없는 훅 스크립트 경로. */
+    missingFiles: string[];
+    /** 마지막 훅 이벤트 수신 시각(unix ms). 한 번도 없으면 null. */
+    lastEventAt: number | null;
+  };
+  proxy: {
+    shell: string;
+    /** 셸 프로필에 시작·끝 마커가 모두 있다. */
+    installed: boolean;
+    /** 마커가 한쪽만 있다. */
+    corrupted: boolean;
+    lastRequestAt: number | null;
+    /** windowSeconds 안에 훅 이벤트는 있는데 프록시 요청이 0건인 세션 수. */
+    bypassedSessions: number;
+    windowSeconds: number;
+  };
+  disk: {
+    status: 'ok' | 'warn' | 'critical' | 'unknown';
+    freeBytes: number | null;
+    warnBytes: number;
+    criticalBytes: number;
+  };
+  config: {
+    path: string;
+    exists: boolean;
+    /** 읽기·문법 오류 한 줄. 정상이면 null. */
+    error: string | null;
+  };
+}
+
+const LEVEL_RANK: Record<StatusLevel, number> = { ok: 0, warn: 1, error: 2 };
+
+/** 입력 → 항목 5개(순서 고정) + 가장 나쁜 level. */
+export function evaluateStatus(input: StatusInputs): StatusReport {
+  const items = [
+    evaluateVersion(input),
+    evaluateHooks(input),
+    evaluateProxy(input),
+    evaluateDisk(input),
+    evaluateConfig(input),
+  ];
+  const overall = items.reduce<StatusLevel>((worst, it) => (LEVEL_RANK[it.level] > LEVEL_RANK[worst] ? it.level : worst), 'ok');
+  return { overall, checkedAt: input.now, items };
+}
+
+function item(id: StatusId, level: StatusLevel, reason: string, fix: string | null, detail: Record<string, unknown>): StatusItem {
+  return { id, level, reason, fix, detail };
+}
+
+function isRecent(at: number | null, input: StatusInputs): boolean {
+  return at !== null && input.now - at <= input.recentMs;
+}
+
+function evaluateVersion(input: StatusInputs): StatusItem {
+  const v = input.version;
+  const detail = {
+    runningVersion: v.runningVersion,
+    latestTag: v.latestTag,
+    checkStatus: v.checkStatus,
+    lastCheckedAt: v.lastCheckedAt,
+    restartRequired: v.restartRequired,
+    updateChannel: v.updateChannel,
+  };
+  const fix = 'settings#version';
+  // 새 버전이 이미 설치돼 있으면 "업데이트" 보다 "다시 시작" 이 먼저다.
+  if (v.restartRequired) return item('version', 'warn', 'restart-required', fix, detail);
+  if (v.updateAvailable) return item('version', 'warn', 'update-available', fix, detail);
+  if (v.migrationLag) return item('version', 'warn', 'migration-lag', fix, detail);
+  // 확인 실패면 "최신" 이라고 단정하지 않는다(A1).
+  if (v.checkStatus === 'failed') return item('version', 'warn', 'check-failed', fix, detail);
+  if (v.checkStatus === 'pending') return item('version', 'ok', 'checking', null, detail);
+  return item('version', 'ok', 'up-to-date', null, detail);
+}
+
+function evaluateHooks(input: StatusInputs): StatusItem {
+  const h = input.hooks;
+  const detail = {
+    lastEventAt: h.lastEventAt,
+    registered: h.registered,
+    profileEventCount: h.profileEventCount,
+    missingProfileEvents: h.missingProfileEvents,
+    missingFiles: h.missingFiles,
+  };
+  const fix = 'settings#hooks';
+  if (h.settingsExists && !h.settingsParsed) return item('hooks', 'error', 'settings-broken', fix, detail);
+  if (!h.settingsExists || h.registered === 0) return item('hooks', 'error', 'not-registered', fix, detail);
+  if (h.missingFiles.length > 0) return item('hooks', 'error', 'script-missing', fix, detail);
+  const eventsRecent = isRecent(h.lastEventAt, input);
+  // B1: settings.json 문자열이 아니라 실제 수신으로 판정 — Claude Code 를 쓰는 중(프록시 요청은 옴)인데 훅 이벤트가 없으면 고장.
+  if (!eventsRecent && isRecent(input.proxy.lastRequestAt, input)) return item('hooks', 'error', 'not-receiving', fix, detail);
+  if (h.missingProfileEvents.length > 0) return item('hooks', 'warn', 'profile-incomplete', fix, detail);
+  return item('hooks', 'ok', eventsRecent ? 'receiving' : 'idle', null, detail);
+}
+
+function evaluateProxy(input: StatusInputs): StatusItem {
+  const p = input.proxy;
+  const detail = {
+    lastRequestAt: p.lastRequestAt,
+    bypassedSessions: p.bypassedSessions,
+    windowSeconds: p.windowSeconds,
+    shell: p.shell,
+  };
+  const fix = 'settings#proxy';
+  const recent = isRecent(p.lastRequestAt, input);
+  if (p.corrupted) return item('proxy', 'error', 'corrupted', fix, detail);
+  // 프로필 마커가 없어도 요청이 들어오면(직접 ANTHROPIC_BASE_URL 지정 등) 설치 안내는 하지 않는다.
+  if (!p.installed && !recent) return item('proxy', 'warn', 'not-installed', fix, detail);
+  // B2: 설치는 됐는데 프록시를 거치지 않은 세션(IDE·비대화형 실행·설치 전에 연 터미널).
+  if (p.bypassedSessions > 0) return item('proxy', 'warn', 'bypassed', fix, detail);
+  return item('proxy', 'ok', recent ? 'receiving' : 'idle', null, detail);
+}
+
+function evaluateDisk(input: StatusInputs): StatusItem {
+  const d = input.disk;
+  const detail = { freeBytes: d.freeBytes, warnBytes: d.warnBytes, criticalBytes: d.criticalBytes };
+  if (d.status === 'critical') return item('disk', 'error', 'critical', null, detail);
+  if (d.status === 'warn') return item('disk', 'warn', 'low', null, detail);
+  // 측정 실패는 막지 않는다(disk-space.ts 와 같은 정책).
+  return item('disk', 'ok', d.status === 'unknown' ? 'unknown' : 'enough', null, detail);
+}
+
+function evaluateConfig(input: StatusInputs): StatusItem {
+  const c = input.config;
+  const detail = { path: c.path, error: c.error };
+  if (c.error) return item('config', 'warn', 'parse-error', 'settings#config', detail);
+  return item('config', 'ok', c.exists ? 'valid' : 'absent', null, detail);
+}
