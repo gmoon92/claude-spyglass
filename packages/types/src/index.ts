@@ -65,6 +65,7 @@ export {
   defineConfigDomain,
   configHome,
   configFilePath,
+  configFileError,
   legacyPropertiesPath,
   parseConfigYaml,
   readConfigFile,

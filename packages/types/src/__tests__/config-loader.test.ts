@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
-  CONFIG_DOMAINS, CONFIG_PROPERTIES, configFilePath, ensureConfigFile, legacyPropertiesPath, parseConfigYaml,
+  CONFIG_DOMAINS, CONFIG_PROPERTIES, configFileError, configFilePath, ensureConfigFile, legacyPropertiesPath, parseConfigYaml,
   readConfigFile, renderConfigTemplate, resetConfigCache, resolveProperty,
 } from '../config';
 import { SETTINGS, describeSettings, setting, settingInt, settingsEnv, spyglassBaseUrl } from '../settings';
@@ -188,6 +188,20 @@ describe('yml 오류', () => {
       readConfigFile();
       expect(warn).toHaveBeenCalledTimes(1);
       expect(String(warn.mock.calls[0][0])).toContain(configFilePath());
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('오류 내용을 configFileError 로 읽는다 — 상태 화면의 "설정 파일 오류" 근거', () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(configFileError()).toBeNull(); // 파일 없음
+      writeYml('spyglass:\n  server:\n    port: 1\n');
+      expect(configFileError()).toBeNull(); // 정상
+      writeYml('spyglass:\n  server: [1,\n   port: :\n');
+      expect(configFileError()).toEqual(expect.any(String));
+      expect(configFileError()!.length).toBeGreaterThan(0);
     } finally {
       warn.mockRestore();
     }
