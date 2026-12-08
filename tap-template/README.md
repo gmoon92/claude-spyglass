@@ -40,7 +40,7 @@ git push origin main
 brew tap gmoon92/spyglass
 brew install spyglass
 spyglass start
-open http://127.0.0.1:9999
+spyglass open   # 포트: ~/.spyglass/config/application.yml 의 spyglass.server.port (기본 45277)
 
 # 업데이트
 brew upgrade spyglass

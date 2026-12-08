@@ -125,7 +125,7 @@ echo
 echo "Recipient usage:"
 echo "  docker load < ${OUTPUT_BASENAME}"
 echo "  docker run -d --name spyglass \\"
-echo "    -p 45277:45277 \\"
+echo "    -p 45277:45277 \\"   # 호스트·컨테이너 포트를 같게 — 훅은 ~/.spyglass/run/server.json 의 (컨테이너) 포트로 호출
 echo "    -v \"\${HOME}/.spyglass:/data/.spyglass\" \\"
 echo "    ${TAG_VERSIONED}"
 echo

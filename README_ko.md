@@ -67,6 +67,20 @@ bun run dev
 
 ![Dashboard Settings — Integration tab one-click install](docs/images/settings-integration.png)
 
+### 설정
+
+모든 설정은 `~/.spyglass/config/application.yml` 파일 하나에 있습니다(처음 실행할 때 기본값이 주석으로 담긴 채 만들어집니다). 바꿀 줄의 `#` 을 지우고 값을 고친 뒤 서버를 다시 시작하세요. 환경변수(`SPYGLASS_SERVER_PORT` 등)가 파일보다 우선합니다.
+
+```yaml
+spyglass:
+  server:
+    port: 45277      # 서버·proxy 포트
+  storage:
+    retention-days: 30
+```
+
+`spyglass config` 로 모든 설정의 현재 값과 출처를 볼 수 있습니다. 훅·`claude()` 셸 함수·데스크톱 앱은 떠 있는 서버의 포트를 `~/.spyglass/run/server.json` 에서 찾으므로, 포트를 바꿔도 다른 곳을 고칠 필요가 없습니다.
+
 ---
 
 ## 왜 만들었나
@@ -188,7 +202,7 @@ Claude Code CLI
         →  POST /collect   (UserPromptSubmit · Pre/PostToolUse)
         →  POST /events    (SessionStart · Stop · SessionEnd · …)
 ── Proxy Path (opt-in) ────────────────────────────────
-Claude Code CLI  →  Spyglass Server :9999/v1/*  →  Anthropic API
+Claude Code CLI  →  Spyglass Server :45277/v1/*  →  Anthropic API
 ── Storage & streaming ────────────────────────────────
 both paths  →  ~/.spyglass/spyglass.db (SQLite)
             →  SSE  GET /events                (live dashboard push)
