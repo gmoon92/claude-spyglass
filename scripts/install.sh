@@ -307,7 +307,7 @@ step_finish() {
   echo "  3. Verify environment:"
   echo "     bun run doctor"
   echo "  4. Open dashboard (while server is running):"
-  echo "     open http://localhost:45277   (포트: ~/.spyglass/config/spyglass.properties 의 SPYGLASS_PORT)"
+  echo "     open http://localhost:45277   (포트를 바꾸려면 ~/.spyglass/config/application.yml 의 spyglass.server.port)"
   echo ""
   log_info "For detailed configuration, see:"
   log_hint "$SPYGLASS_DIR/README.md (Hooks section)"

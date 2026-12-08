@@ -15,14 +15,14 @@
  *   - electron 42.x
  *   - ./server-process.js  — Bun 서버 attach/spawn
  *   - ./menu.js            — macOS 메뉴바
- *   - ./settings.js        — 서버 주소(설정 파일 포트)
+ *   - ./settings.js        — 서버 주소(run/server.json·환경변수·application.yml 포트)
  *   - ../preload/preload.js — Renderer 격리 통신 통로 (현재 노출 API 0개)
  *
  * 호출 흐름:
  *   electron .   →   app.whenReady()
  *                      → buildAppMenu()
  *                      → ensureServer()  (attach or spawn)
- *                      → createMainWindow()  → loadURL(http://127.0.0.1:45277)
+ *                      → createMainWindow()  → loadURL(http://<host>:<port>)
  *   app.on('window-all-closed')  → macOS 외에서만 quit
  *   app.on('activate')           → 창 0개면 재생성
  *   app.on('before-quit')        → shutdownServer (spawned 모드만)
@@ -124,7 +124,7 @@ app.whenReady().then(async () => {
   buildAppMenu();
 
   try {
-    // 포트·호스트: 환경변수 > ~/.spyglass/config/spyglass.properties > 기본(45277) — 서버와 같은 규칙(settings.js).
+    // 포트·호스트: run/server.json(떠 있는 서버) > 환경변수 > config/application.yml > 기본 — settings.js.
     const { port, host } = resolveServerAddress();
     const result = await ensureServer({ port, host });
     serverOrigin = `http://${result.host}:${result.port}`;

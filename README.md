@@ -68,6 +68,20 @@ Once the server is running, open **Settings → Integration** in the dashboard a
 
 ![Dashboard Settings — Integration tab one-click install](docs/images/settings-integration.png)
 
+### Configuration
+
+All settings live in one file, `~/.spyglass/config/application.yml` (created with commented defaults on first run). Uncomment a line, change it, and restart the server. Environment variables (`SPYGLASS_SERVER_PORT`, …) take precedence.
+
+```yaml
+spyglass:
+  server:
+    port: 45277      # server / proxy port
+  storage:
+    retention-days: 30
+```
+
+Run `spyglass config` to see every setting with its current value and where it came from. Hooks, the `claude()` shell function and the desktop app find the running server's port in `~/.spyglass/run/server.json`, so changing the port needs no other edits.
+
 ---
 
 ## Why this exists
@@ -190,7 +204,7 @@ Claude Code CLI
         →  POST /collect   (UserPromptSubmit · Pre/PostToolUse)
         →  POST /events    (SessionStart · Stop · SessionEnd · …)
 ── Proxy Path (opt-in) ────────────────────────────────
-Claude Code CLI  →  Spyglass Server :9999/v1/*  →  Anthropic API
+Claude Code CLI  →  Spyglass Server :45277/v1/*  →  Anthropic API
 ── Storage & streaming ────────────────────────────────
 both paths  →  ~/.spyglass/spyglass.db (SQLite)
             →  SSE  GET /events                (live dashboard push)

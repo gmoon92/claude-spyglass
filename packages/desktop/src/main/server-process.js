@@ -3,7 +3,7 @@
  *
  * @description
  *   Electron 메인 프로세스가 BrowserWindow 로딩 전에 호출하여
- *   `http://127.0.0.1:45277/health` 가 준비되어 있는 상태를 보장한다.
+ *   `http://<host>:<port>/health`(포트는 settings.js 가 정함) 가 준비되어 있는 상태를 보장한다.
  *
  * 책임:
  *   1) 기존 spyglass 서버 데몬 감지 (health probe).
@@ -34,6 +34,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
+import { DEFAULT_HOST, DEFAULT_PORT } from './settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,9 +42,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let managedChild = null;
 let managedMode = 'none'; // 'none' | 'attached' | 'spawned'
 
-// 서버 기본 포트 SSoT 는 packages/types/src/settings.ts(DEFAULT_SPYGLASS_PORT, GLASS 키패드). JS 번들이라 값만 맞춘다.
-const DEFAULT_PORT = 45277;
-const DEFAULT_HOST = '127.0.0.1';
 const READY_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 200;
 const SHUTDOWN_GRACE_MS = 5_000;
@@ -103,7 +101,9 @@ function resolveBunBin() {
 function resolveServerLaunch(cfg) {
   const baseEnv = {
     ...process.env,
-    // 신철자(서버가 우선 읽음) + 구철자 별칭(구버전 server 바이너리 호환) 둘 다 주입.
+    // 새 이름(SPYGLASS_SERVER_*, 서버가 가장 먼저 읽음) + 옛 이름 + 구철자 별칭(구버전 server 바이너리 호환) 모두 주입.
+    SPYGLASS_SERVER_PORT: String(cfg.port),
+    SPYGLASS_SERVER_HOST: cfg.host,
     SPYGLASS_PORT: String(cfg.port),
     SPYGLASS_HOST: cfg.host,
     SPGLASS_PORT: String(cfg.port),

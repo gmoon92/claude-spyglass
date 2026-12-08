@@ -4,14 +4,16 @@ services:
     container_name: spyglass
     restart: unless-stopped
     ports:
-      # 호스트:컨테이너 — 훅·proxy 가 localhost:45277(GLASS)로 호출. 9999 는 포트 전환 기간용(SPYGLASS_LEGACY_PORTS)
+      # 호스트:컨테이너 — 같은 번호로 둘 것. 훅·proxy 는 ~/.spyglass/run/server.json(컨테이너 서버가 기동 때 씀)의 포트로 호출한다.
+      # 9999 는 포트 전환 기간용(application.yml 의 spyglass.server.legacy-ports)
       - "45277:45277"
       - "9999:9999"
     volumes:
       # ~/.spyglass를 컨테이너에 바인드 마운트 — DB·로그·타이밍 파일이 호스트에 영구 보관됨
       - "${HOME}/.spyglass:/data/.spyglass"
     environment:
-      SPYGLASS_PORT: 45277
+      # 컨테이너 안 포트는 위 매핑과 맞게 고정(환경변수 > application.yml). 나머지 설정은 ~/.spyglass/config/application.yml
+      SPYGLASS_SERVER_PORT: 45277
     healthcheck:
       test: ["CMD", "bun", "-e", "fetch('http://localhost:45277/health').then(r=>r.ok?process.exit(0):process.exit(1)).catch(()=>process.exit(1))"]
       interval: 30s
