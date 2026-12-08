@@ -4,7 +4,7 @@
  * 왜: 앱만 업데이트되고 이미 떠 있던 서버가 옛 버전으로 남으면(앱이 attach 만 한 경우) 화면·수집 기능이 어긋난다.
  *   서버를 누가 돌리느냐(/api/version 의 updateChannel)로 처리를 나눈다:
  *     packaged — 앱 번들 서버(옛 앱이 띄우고 남은 것) → 멈추고 새 번들 서버를 띄운다(replace)
- *     brew     — `brew services` 로 도는 서버 → 사용자에게 "서버도 업데이트" 를 권한다(brew)
+ *     brew     — `brew services` 로 도는 서버 → 묻지 않고 brew upgrade + services restart(brew)
  *     git/기타 — 개발 서버(bun run dev) → 건드리지 않는다(leave). 개발자가 직접 재시작한다.
  *
  * 책임:
@@ -13,7 +13,7 @@
  *   - stopBundledServer: run/server.json 의 pid 가 **앱 번들 서버 바이너리**일 때만 SIGTERM → 포트가 풀릴 때까지 대기
  *
  * 호출 흐름: server-process.ensureServer → (attach 직후) fetchServerVersion → decideServerAction → [replace] stopBundledServer
- *            main.js → [brew] auto-updater.offerServerUpgrade
+ *            main.js → [brew] auto-updater.autoUpgradeServer (묻지 않음)
  */
 
 import { execFileSync } from 'node:child_process';
