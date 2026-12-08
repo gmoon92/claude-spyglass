@@ -26,6 +26,7 @@
 
 import { existsSync, readFileSync } from 'fs';
 import { resolve as resolvePath } from 'path';
+import { config, configDefaults } from '@spyglass/types';
 
 // =============================================================================
 // 타입
@@ -84,7 +85,15 @@ export type InstallEmit = (event: InstallEvent) => void;
 // =============================================================================
 
 const SPAWN_PROBE_TIMEOUT_MS = 2500;
-const SPAWN_INSTALL_TIMEOUT_MS = 180_000; // 3분 — 네트워크 다운로드 + 컴파일 고려.
+
+/**
+ * 설치 명령(brew/bun/npm) 최대 대기(ms) — spyglass.graph.install-timeout-seconds(기본 180초, 네트워크 다운로드 + 컴파일).
+ * 0 이하는 즉시 타임아웃이 되므로 선언 기본값으로 되돌린다. 설치를 시작할 때마다 읽는다.
+ */
+function spawnInstallTimeoutMs(): number {
+  const sec = config.graph.installTimeoutSeconds;
+  return (sec > 0 ? sec : configDefaults.graph.installTimeoutSeconds) * 1000;
+}
 const LOG_MAX_BYTES = 8 * 1024;
 
 // =============================================================================
@@ -302,7 +311,7 @@ export async function installLadybug(strategy: InstallStrategy): Promise<Install
 async function runBrewInstallStreaming(emit: InstallEmit): Promise<InstallResult> {
   const cmd = ['brew', 'install', 'ladybug'];
   emit({ type: 'start', cmd });
-  const result = await spawnStreaming(cmd, SPAWN_INSTALL_TIMEOUT_MS, undefined, emit);
+  const result = await spawnStreaming(cmd, spawnInstallTimeoutMs(), undefined, emit);
   const log = combineLog(result.stdout, result.stderr);
 
   if (result.exitCode !== 0) {
@@ -313,7 +322,7 @@ async function runBrewInstallStreaming(emit: InstallEmit): Promise<InstallResult
       log,
       restartRequired: false,
       error: result.timedOut
-        ? `brew install timed out after ${SPAWN_INSTALL_TIMEOUT_MS / 1000}s`
+        ? `brew install timed out after ${spawnInstallTimeoutMs() / 1000}s`
         : `brew install exited ${result.exitCode}`,
     };
     emit({ type: 'done', result: installResult });
@@ -339,7 +348,7 @@ async function runBunInstallStreaming(emit: InstallEmit): Promise<InstallResult>
   const cwd = findMonorepoRoot();
   const cmd = ['bun', 'install'];
   emit({ type: 'start', cmd, cwd });
-  const result = await spawnStreaming(cmd, SPAWN_INSTALL_TIMEOUT_MS, cwd, emit);
+  const result = await spawnStreaming(cmd, spawnInstallTimeoutMs(), cwd, emit);
   const log = combineLog(result.stdout, result.stderr);
 
   if (result.exitCode !== 0) {
@@ -351,7 +360,7 @@ async function runBunInstallStreaming(emit: InstallEmit): Promise<InstallResult>
       log,
       restartRequired: false,
       error: result.timedOut
-        ? `bun install timed out after ${SPAWN_INSTALL_TIMEOUT_MS / 1000}s`
+        ? `bun install timed out after ${spawnInstallTimeoutMs() / 1000}s`
         : `bun install exited ${result.exitCode}`,
       hints,
     };
@@ -377,7 +386,7 @@ async function runNpmInstallStreaming(emit: InstallEmit): Promise<InstallResult>
   const cwd = findMonorepoRoot();
   const cmd = ['npm', 'install'];
   emit({ type: 'start', cmd, cwd });
-  const result = await spawnStreaming(cmd, SPAWN_INSTALL_TIMEOUT_MS, cwd, emit);
+  const result = await spawnStreaming(cmd, spawnInstallTimeoutMs(), cwd, emit);
   const log = combineLog(result.stdout, result.stderr);
 
   if (result.exitCode !== 0) {
@@ -390,7 +399,7 @@ async function runNpmInstallStreaming(emit: InstallEmit): Promise<InstallResult>
       log,
       restartRequired: false,
       error: result.timedOut
-        ? `npm install timed out after ${SPAWN_INSTALL_TIMEOUT_MS / 1000}s`
+        ? `npm install timed out after ${spawnInstallTimeoutMs() / 1000}s`
         : `npm install exited ${result.exitCode}`,
       hints,
     };
