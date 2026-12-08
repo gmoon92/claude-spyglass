@@ -32,6 +32,13 @@ describe('parseStatus — 응답 정규화', () => {
     expect(findStatusItem(s, 'version')?.detail).toMatchObject({ latestTag: 'v4.14.1' });
   });
 
+  it('today.sessions 를 읽고, 없거나 숫자가 아니면 null(옛 서버)', () => {
+    expect(parseStatus(STATUS_FIXTURE)?.today).toEqual({ sessions: 6 });
+    const { today: _omit, ...old } = STATUS_FIXTURE;
+    expect(parseStatus(old)?.today).toBeNull();
+    expect(parseStatus({ ...STATUS_FIXTURE, today: { sessions: 'x' } })?.today).toBeNull();
+  });
+
   it('모르는 id 는 버린다', () => {
     const s = parseStatus({ ...STATUS_FIXTURE, items: [...STATUS_FIXTURE.items, { id: 'graph', level: 'error', reason: 'x', fix: null, detail: {} }] });
     expect(s?.items.map((i) => i.id)).not.toContain('graph');

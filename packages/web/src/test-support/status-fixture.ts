@@ -7,10 +7,14 @@
  * 호출 흐름: 테스트 → statusEnvelope()/STATUS_FIXTURE → fetch 목 응답 또는 parseStatus 입력.
  */
 
-/** 계약 예시의 data 부분(overall warn — version 업데이트 있음, proxy 미경유 세션 3개). */
+/**
+ * 계약 예시의 data 부분(overall warn — version 업데이트 있음, proxy 미경유 세션 3개).
+ * today 는 메인 결정(2026-12-09 — D1 '오늘 세션 N개' 를 상태 API 가 같이 준다)으로 더한 선택 필드.
+ */
 export const STATUS_FIXTURE = {
   overall: 'warn',
   checkedAt: 1765262400000,
+  today: { sessions: 6 },
   items: [
     {
       id: 'version', level: 'warn', reason: 'update-available', fix: 'settings#version',
