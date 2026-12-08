@@ -228,6 +228,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           state={view.badge}
           currentVersion={view.currentVersion}
           latestTag={view.latestTag}
+          runningVersion={view.runningVersion}
+          lastCheckedAt={view.lastCheckedAt}
           onOpen={openModal}
         />
       </div>

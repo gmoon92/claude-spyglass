@@ -12,7 +12,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { jsonResponse, type RouteHandler } from './_shared';
-import { getVersionCache, refreshAfterUpdate } from '../version-checker';
+import { getVersionCache, refreshAfterUpdate, type VersionCheckStatus } from '../version-checker';
 import {
   detectMigrationLag,
   getLastMigrationRun,
@@ -69,7 +69,16 @@ function resolveUpdateChannel(): 'git' | 'brew' | 'packaged' {
 // =============================================================================
 
 export interface VersionResponseData {
+  /** 디스크에 설치된 버전(package.json). git pull 직후에는 runningVersion 보다 앞설 수 있다. */
   currentVersion: string;
+  /** A1: 이 서버 프로세스가 실제로 돌리고 있는 버전(기동 시점 고정). */
+  runningVersion: string;
+  /** A1: 설치 버전 ≠ 실행 중 버전 — 서버를 다시 시작해야 새 버전이 적용된다. */
+  restartRequired: boolean;
+  /** A1: 최신 태그 확인 상태 — 'failed' 면 화면이 "최신" 을 단정하지 않는다. */
+  checkStatus: VersionCheckStatus;
+  /** A1: 마지막으로 확인에 성공한 시각(unix ms). 한 번도 성공하지 못했으면 null. */
+  lastCheckedAt: number | null;
   latestTag: string | null;
   updateAvailable: boolean;
   /** ADR-005: PRAGMA user_version 현재값 — 폴링 검증용 (옵셔널 — 호환성 보존). */
@@ -147,6 +156,10 @@ function handleGetVersion(db: Database): Response {
 
   const data: VersionResponseData = {
     currentVersion: cache.currentVersion,
+    runningVersion: cache.runningVersion,
+    restartRequired: cache.restartRequired,
+    checkStatus: cache.checkStatus,
+    lastCheckedAt: cache.lastCheckedAt,
     latestTag: cache.latestTag,
     updateAvailable: cache.updateAvailable,
     dbUserVersion,

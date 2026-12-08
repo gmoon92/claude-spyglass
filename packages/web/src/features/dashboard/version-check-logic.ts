@@ -36,21 +36,56 @@ export function tSafe(
   return translated && translated !== key ? translated : fallback;
 }
 
-export type BadgeState = 'available' | 'latest' | 'loading';
+/**
+ * 배지 상태.
+ *  - available      : (git) 새 버전이 있음(클릭 → 업데이트 모달)
+ *  - brew-available : (brew) 새 버전이 있음(클릭 → `brew upgrade spyglass` 복사)
+ *  - auto-update    : (packaged 데스크톱 앱) 앱이 스스로 업데이트 — 버전만 표시, 버튼 없음
+ *  - restart        : 설치된 버전이 실행 중 버전과 다름 — 서버를 다시 시작해야 적용
+ *  - check-failed   : 최신 태그 확인 실패 — "최신" 이라고 단정할 수 없음
+ *  - latest         : 확인 성공 + 최신
+ *  - loading        : 정보 없음·확인 전
+ */
+export type BadgeState =
+  | 'available'
+  | 'brew-available'
+  | 'auto-update'
+  | 'restart'
+  | 'check-failed'
+  | 'latest'
+  | 'loading';
+
+/** 서버 /api/version 의 확인 상태(packages/server/src/version-checker.ts VersionCheckStatus 1:1). */
+export type VersionCheckStatus = 'pending' | 'ok' | 'failed';
 
 /**
  * 배지 표시 상태 결정(원본 applyBadgeState 진입 전 판정 + update-badge-fix ADR-001).
- *  - updateAvailable && !isSameVersion → 'available'
- *  - currentVersion 있고 동일 → 'latest'
- *  - 그 외(정보 없음) → 'loading'
+ *  - updateChannel 'packaged'          → 'auto-update' (데스크톱 앱이 brew 로 설치·재시작까지 맡는다)
+ *  - updateAvailable && !isSameVersion → brew 면 'brew-available', 그 외 'available'
+ *                                         (업데이트가 재시작까지 하므로 restart 보다 앞)
+ *  - restartRequired                   → 'restart'
+ *  - checkStatus 'failed'              → 'check-failed'
+ *  - checkStatus 'pending'             → 'loading'
+ *  - currentVersion 있음               → 'latest' (checkStatus 'ok', 또는 필드가 없는 옛 서버)
+ *  - 그 외(정보 없음)                   → 'loading'
  */
 export function resolveBadgeState(input: {
   currentVersion?: string;
   latestTag?: string;
   updateAvailable?: boolean;
+  restartRequired?: boolean;
+  checkStatus?: VersionCheckStatus;
+  /** 서버 /api/version updateChannel — 'git'|'brew'|'packaged'. 없으면 git 으로 본다. */
+  updateChannel?: string;
 }): BadgeState {
-  const { currentVersion, latestTag, updateAvailable } = input;
-  if (updateAvailable && !isSameVersion(currentVersion, latestTag)) return 'available';
-  if (currentVersion && isSameVersion(currentVersion, currentVersion)) return 'latest';
+  const { currentVersion, latestTag, updateAvailable, restartRequired, checkStatus, updateChannel } = input;
+  if (updateChannel === 'packaged') return 'auto-update';
+  if (updateAvailable && !isSameVersion(currentVersion, latestTag)) {
+    return updateChannel === 'brew' ? 'brew-available' : 'available';
+  }
+  if (restartRequired) return 'restart';
+  if (checkStatus === 'failed') return 'check-failed';
+  if (checkStatus === 'pending') return 'loading';
+  if (normalizeTag(currentVersion)) return 'latest';
   return 'loading';
 }

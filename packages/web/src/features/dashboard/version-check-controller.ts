@@ -11,11 +11,20 @@
 //
 // 레이어: features leaf(주입형, 무전역). useVersionCheck(React)가 이 컨트롤러를 effect 로 감싼다.
 
-import { resolveBadgeState, type BadgeState } from './version-check-logic';
+import { resolveBadgeState, type BadgeState, type VersionCheckStatus } from './version-check-logic';
 
 /** /api/version 응답 data 형태(version-check.js cache 1:1, 모두 옵셔널 — 트랙 A 미적용 호환). */
 export interface VersionPayload {
+  /** 디스크에 설치된 버전. */
   currentVersion?: string;
+  /** 서버 프로세스가 실제로 돌리는 버전(기동 시점 고정). 옛 서버엔 없음. */
+  runningVersion?: string;
+  /** 설치 버전 ≠ 실행 중 버전 — 재시작해야 적용. */
+  restartRequired?: boolean;
+  /** 최신 태그 확인 상태. 옛 서버엔 없음. */
+  checkStatus?: VersionCheckStatus;
+  /** 마지막으로 확인에 성공한 시각(unix ms). */
+  lastCheckedAt?: number | null;
   latestTag?: string;
   updateAvailable?: boolean;
   isShallowRepository?: boolean;
@@ -26,7 +35,9 @@ export interface VersionPayload {
 export interface VersionViewState {
   badge: BadgeState;
   currentVersion?: string;
+  runningVersion?: string;
   latestTag?: string;
+  lastCheckedAt?: number | null;
 }
 
 export interface VersionCheckDeps {
@@ -57,7 +68,7 @@ const DEFAULT_INTERVAL_MS = 10 * 60 * 1000;
  * 버전 폴링 컨트롤러 — fetchVersion 결과를 배지/캐시/shallow 통지로 결선한다.
  * refreshBadge(:347-387) 의 분기를 1:1 보존:
  *   - 응답 null → cache 있으면 latest, 없으면 loading 유지.
- *   - updateChannel !== 'git' → 배지/경고 비활성(loading, shallow=false).
+ *   - updateChannel 은 resolveBadgeState 가 채널별 상태로 나눈다(brew-available·auto-update). shallow 경고는 git 만.
  *   - 정상 → resolveBadgeState(currentVersion/latestTag/updateAvailable) + shallow 토글.
  */
 export function createVersionCheckController(deps: VersionCheckDeps): VersionCheckController {
@@ -90,20 +101,24 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
     cache = payload;
     onCache?.(payload);
 
-    // 'git' 이외 채널 — in-place 업데이트 무의미 → 배지/경고 비활성(원본 :367-372 1:1).
-    if (payload.updateChannel && payload.updateChannel !== 'git') {
-      onState({ badge: 'loading' });
-      onShallow?.(false);
-      return;
-    }
-
     const badge = resolveBadgeState({
       currentVersion: payload.currentVersion,
       latestTag: payload.latestTag,
       updateAvailable: payload.updateAvailable,
+      restartRequired: payload.restartRequired,
+      checkStatus: payload.checkStatus,
+      updateChannel: payload.updateChannel,
     });
-    onState({ badge, currentVersion: payload.currentVersion, latestTag: payload.latestTag });
-    onShallow?.(Boolean(payload.isShallowRepository));
+    onState({
+      badge,
+      currentVersion: payload.currentVersion,
+      runningVersion: payload.runningVersion,
+      latestTag: payload.latestTag,
+      lastCheckedAt: payload.lastCheckedAt,
+    });
+    // shallow clone 경고는 git pull 로 업데이트하는 git 채널에서만 의미가 있다(brew·데스크톱은 git 저장소가 아님).
+    const isGit = !payload.updateChannel || payload.updateChannel === 'git';
+    onShallow?.(isGit && Boolean(payload.isShallowRepository));
   }
 
   function start(): void {

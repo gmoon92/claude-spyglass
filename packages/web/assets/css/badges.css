@@ -770,6 +770,46 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   50%      { opacity: 1.0; }
 }
 
+/* ── 상태 D~G (A1, 2026-12): 확인 실패·재시작 필요·채널별(brew·데스크톱) ─────────
+   기존 A~C 규칙은 그대로 두고 덧붙인다. 아이콘은 마크업의 SVG 클래스를 상태별로 1종만 노출. */
+.update-badge--brew-available .update-badge-icon--brew-available { display: block; }
+.update-badge--auto-update    .update-badge-icon--auto-update    { display: block; }
+.update-badge--restart        .update-badge-icon--restart        { display: block; }
+.update-badge--check-failed   .update-badge-icon--check-failed   { display: block; }
+
+/* D: BREW-AVAILABLE ─ available 과 같은 accent 톤(클릭 → 명령 복사) */
+.update-badge--brew-available {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+.update-badge--brew-available:hover  { background: var(--accent-bg-medium); }
+.update-badge--brew-available:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+
+/* E: AUTO-UPDATE ─ latest 와 같은 중립 톤(앱이 알아서 업데이트, 클릭 비활성) */
+.update-badge--auto-update {
+  background: var(--surface);
+  color: var(--text-muted);
+  border-color: var(--border);
+  cursor: default;
+}
+.update-badge--auto-update:hover { background: var(--surface); color: var(--text-muted); }
+.update-badge--auto-update .update-badge-icon--auto-update { color: var(--green); opacity: 0.8; }
+
+/* F: RESTART / G: CHECK-FAILED ─ 경고 톤(행동이 필요하거나 상태를 단정할 수 없음), 클릭 비활성 */
+.update-badge--restart,
+.update-badge--check-failed {
+  background: var(--surface);
+  color: var(--text-muted);
+  border-color: var(--border);
+  cursor: default;
+}
+.update-badge--restart:hover,
+.update-badge--check-failed:hover { background: var(--surface); color: var(--text-muted); }
+.update-badge--restart .update-badge-icon--restart,
+.update-badge--check-failed .update-badge-icon--check-failed { color: var(--warn); }
+.update-badge--restart { color: var(--warn); }
+
 /* ── UPDATE MODAL ─────────────────────────────────────────────────────────── */
 .update-modal-overlay {
   position: fixed;

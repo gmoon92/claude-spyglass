@@ -37,6 +37,8 @@ export function SidebarVersionFooter(): ReactElement {
         state={view.badge}
         currentVersion={view.currentVersion}
         latestTag={view.latestTag}
+        runningVersion={view.runningVersion}
+        lastCheckedAt={view.lastCheckedAt}
         onOpen={openModal}
       />
     </div>
