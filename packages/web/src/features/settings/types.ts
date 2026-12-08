@@ -203,13 +203,6 @@ export interface ProxyStatus {
   hasMarkerClose: boolean;
 }
 
-/** GET /api/settings/proxy/snippet 응답 data — handleProxySnippet(:677-680). 미리보기 코드박스. */
-export interface ProxySnippet {
-  shell: string;
-  port: number;
-  snippet: string;
-}
-
 /** POST /api/settings/proxy/install 응답 data — proxy-installer.ts InstallResult(:334-341) 1:1. */
 export interface ProxyInstallResult {
   installedTo: string;
@@ -223,15 +216,6 @@ export interface ProxyInstallResult {
   verify?: 'ok' | 'failed' | 'skipped';
   /** 검증 성공으로 이번 백업을 삭제했으면 true. */
   backupRemoved?: boolean;
-}
-
-/** POST /api/settings/proxy/restore 응답 data — proxy-installer.ts restoreProxyHook(:392-399) 1:1. */
-export interface ProxyRestoreResult {
-  targetPath: string;
-  mode: 'restore-backup' | 'uninstall-block';
-  restoredFrom: string | null;
-  preRestoreBackup: string | null;
-  removedBlock: boolean;
 }
 
 // ── 서버 메타 (settings.ts handleDiag server :263-271) ────────────────────────
@@ -274,18 +258,13 @@ export interface LogsData {
   files: LogFile[];
 }
 
-// ── /api/settings/hooks/{preview,apply} 응답 data.diff (settings-view.js renderHookDiff) ─
+// ── /api/settings/hooks/apply 응답 data.diff (settings-view.js renderHookDiff) ─
 export interface HookDiff {
   applied: string[];
   modified: string[];
   preserved: string[];
   spyglassDir: string;
   spyglassDirAfter: string;
-}
-
-/** preview 응답 data. */
-export interface HookPreviewData {
-  diff: HookDiff;
 }
 
 /** apply 응답 data — backupPath + nextAction(재시작 안내) 포함. */
@@ -300,17 +279,5 @@ export interface HookApplyData {
   backupRemoved?: boolean;
 }
 
-/** restore 응답 data — bindUndoButton 이 읽는 형태(settings-view.js:628-634). */
-export interface HookRestoreData {
-  restoredFrom: string;
-  preRestoreBackup?: string;
-}
-
 /** Hook 프로필 — full 단일(선택 아님). minimal 제거됨. */
 export type HookProfile = 'full';
-
-/** 진단 row 상태 — rowHtml status(settings-view.js:1534) 와 1:1. */
-export type RowStatus = 'ok' | 'warn' | 'fail';
-
-/** Hook 통합 헬스 상태 — renderHooksSection healthState(settings-view.js:409-413). */
-export type HookHealthState = 'ok' | 'warn' | 'missing' | 'broken';

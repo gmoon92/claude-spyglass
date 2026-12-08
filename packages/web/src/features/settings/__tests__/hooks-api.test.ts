@@ -7,7 +7,7 @@
  *   성공/실패/abort 분기. DOM 없이 순수 async 함수로 테스트.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { fetchDiag, hookPreview, hookApply, hookRestore } from '../hooks-api';
+import { fetchDiag, hookApply } from '../hooks-api';
 
 // ── fetch mock 하네스 ─────────────────────────────────────────────────────────
 type MockCall = { url: string; init?: RequestInit };
@@ -50,23 +50,6 @@ describe('fetchDiag (settings-view.js:181)', () => {
   });
 });
 
-describe('hookPreview (settings-view.js:522)', () => {
-  it('GET preview?profile= + diff 반환', async () => {
-    responder = () => ({ success: true, data: { diff: { applied: ['Stop'], modified: [], preserved: [], spyglassDir: '', spyglassDirAfter: '/x' } } });
-    const data = await hookPreview('full');
-    expect(calls[0].url).toBe('/api/settings/hooks/preview?profile=full');
-    expect(data.diff.applied).toEqual(['Stop']);
-  });
-  it('profile URL 인코딩', async () => {
-    await hookPreview('full');
-    expect(calls[0].url).toContain('profile=full');
-  });
-  it('success=false → throw', async () => {
-    responder = () => ({ success: false, error: 'preview failed' });
-    await expect(hookPreview('full')).rejects.toThrow('preview failed');
-  });
-});
-
 describe('hookApply (settings-view.js:536)', () => {
   it('POST apply + JSON body { profile }', async () => {
     responder = () => ({ success: true, data: { diff: { applied: [], modified: [], preserved: [], spyglassDir: '', spyglassDirAfter: '' }, backupPath: '/bak' } });
@@ -87,17 +70,3 @@ describe('hookApply (settings-view.js:536)', () => {
   });
 });
 
-describe('hookRestore (settings-view.js:621)', () => {
-  it('POST restore + JSON body { backupPath }', async () => {
-    responder = () => ({ success: true, data: { restoredFrom: '/bak', preRestoreBackup: '/pre' } });
-    const data = await hookRestore('/bak');
-    expect(calls[0].url).toBe('/api/settings/hooks/restore');
-    expect(calls[0].init?.method).toBe('POST');
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ backupPath: '/bak' });
-    expect(data.restoredFrom).toBe('/bak');
-  });
-  it('success=false → throw', async () => {
-    responder = () => ({ success: false, error: 'restore failed' });
-    await expect(hookRestore('/bak')).rejects.toThrow('restore failed');
-  });
-});
