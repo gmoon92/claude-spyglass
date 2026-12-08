@@ -7,8 +7,9 @@
  *
  * 책임:
  *   1) 기존 spyglass 서버 데몬 감지 (health probe).
- *   2) 데몬이 없을 때만 `bun packages/server/src/index.ts start` 를 child process 로 spawn.
- *   3) Electron 앱 종료 시, **자기가 spawn 한 경우에만** graceful SIGTERM → 5s 후 SIGKILL.
+ *   2) 이미 떠 있는 서버의 버전이 앱과 다르면 server-version.js 로 처리(앱 번들 서버만 교체).
+ *   3) 데몬이 없을 때만 `bun packages/server/src/index.ts start` 를 child process 로 spawn.
+ *   4) Electron 앱 종료 시, **자기가 spawn 한 경우에만** graceful SIGTERM → 5s 후 SIGKILL.
  *
  * 의존성:
  *   - `bun` 실행 파일이 PATH 또는 통상 설치 경로(`/opt/homebrew/bin/bun`, `~/.bun/bin/bun`)에 존재.
@@ -34,7 +35,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
-import { DEFAULT_HOST, DEFAULT_PORT } from './settings.js';
+import { DEFAULT_HOST, DEFAULT_PORT, runtimeInfoPath } from './settings.js';
+import { fetchServerVersion, decideServerAction, stopBundledServer } from './server-version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -166,10 +168,16 @@ export async function ensureServer(opts = {}) {
   const port = opts.port ?? DEFAULT_PORT;
   const host = opts.host ?? DEFAULT_HOST;
 
-  // 1) 이미 떠 있으면 attach — 결정 사항: 기존 데몬과 공존, kill 금지.
+  // 1) 이미 떠 있으면 attach — 기존 서버와 공존한다. 단 버전이 앱과 다르면 서버를 누가 돌리느냐로 나눈다(server-version.js):
+  //    앱 번들 서버(옛 앱이 남긴 것)만 멈추고 새로 띄운다. 개발 서버·brew 서버는 멈추지 않는다.
   if (await probeHealth(host, port)) {
-    managedMode = 'attached';
-    return { mode: 'attached', host, port };
+    const server = await fetchServerVersion(host, port);
+    const action = decideServerAction({ server, appVersion: app.getVersion() });
+    const replaced = action === 'replace' && (await stopBundledServer(runtimeInfoPath(), host, port, probeHealth));
+    if (!replaced) {
+      managedMode = 'attached';
+      return { mode: 'attached', host, port, server, action };
+    }
   }
 
   // 2) spawn
@@ -200,7 +208,7 @@ export async function ensureServer(opts = {}) {
 
   await waitUntilReady(host, port);
   managedMode = 'spawned';
-  return { mode: 'spawned', host, port };
+  return { mode: 'spawned', host, port, action: 'ok' };
 }
 
 /**

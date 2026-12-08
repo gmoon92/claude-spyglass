@@ -12,6 +12,7 @@
  *   - 업그레이드 실행 후 결과 반환 — 재시작은 호출자(auto-updater.js)가 한다.
  *
  * 호출: auto-updater.js showUpdateDialog → isBrewInstall() → upgradeWithBrew()
+ *       auto-updater.js offerServerUpgrade → upgradeServerWithBrew()  (brew services 서버가 앱보다 옛 버전일 때)
  */
 
 import { execFile } from 'node:child_process';
@@ -20,6 +21,8 @@ import path from 'node:path';
 
 export const CASK_TOKEN = 'spyglass-app';
 export const CASK_FULL_NAME = `gmoon92/spyglass/${CASK_TOKEN}`;
+/** 서버 formula — `brew services` 로 도는 서버(앱이 attach 만 하는 경우). */
+export const FORMULA_FULL_NAME = 'gmoon92/spyglass/spyglass';
 const UPGRADE_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** Apple Silicon(/opt/homebrew) → Intel(/usr/local) 순서로 brew 를 찾는다. 없으면 null. */
@@ -39,11 +42,28 @@ export function isBrewInstall(brew = findBrew()) {
  * @returns {Promise<{ ok: boolean, output: string }>}
  */
 export function upgradeWithBrew(brew = findBrew()) {
+  return runBrew(brew, ['upgrade', '--cask', CASK_FULL_NAME]);
+}
+
+/**
+ * `brew services` 로 도는 서버를 앱과 같은 버전으로: `brew upgrade` 후 `brew services restart`.
+ * 이미 최신이면 upgrade 는 아무것도 하지 않고 restart 만 한다.
+ * @returns {Promise<{ ok: boolean, output: string }>}
+ */
+export async function upgradeServerWithBrew(brew = findBrew()) {
+  const up = await runBrew(brew, ['upgrade', FORMULA_FULL_NAME]);
+  if (!up.ok) return up;
+  const re = await runBrew(brew, ['services', 'restart', 'spyglass']);
+  return { ok: re.ok, output: `${up.output}\n${re.output}`.trim() };
+}
+
+/** brew 실행 공통부 — 실패해도 throw 하지 않고 결과로 돌려준다. */
+function runBrew(brew, args) {
   if (!brew) return Promise.resolve({ ok: false, output: 'brew 를 찾지 못했습니다.' });
   return new Promise((resolve) => {
     execFile(
       brew,
-      ['upgrade', '--cask', CASK_FULL_NAME],
+      args,
       {
         timeout: UPGRADE_TIMEOUT_MS,
         maxBuffer: 4 * 1024 * 1024,
