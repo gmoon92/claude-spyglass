@@ -70,7 +70,18 @@
     },
     "requests-panel": {
       "label": "最近请求",
-      "load-more": "加载更多"
+      "load-more": "加载更多",
+      "search-placeholder": "搜索模型、工具、消息",
+      "col-time": "时间",
+      "col-action": "类型",
+      "col-target": "对象",
+      "col-model": "模型",
+      "col-message": "消息",
+      "col-in": "输入",
+      "col-out": "输出",
+      "col-cache": "缓存",
+      "col-duration": "响应时间",
+      "col-session": "会话"
     },
     "detail-loading": "加载中…",
     "turn-list-aria": "轮次列表",

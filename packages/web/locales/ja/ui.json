@@ -70,7 +70,18 @@
     },
     "requests-panel": {
       "label": "最近のリクエスト",
-      "load-more": "もっと見る"
+      "load-more": "もっと見る",
+      "search-placeholder": "モデル・ツール・メッセージを検索",
+      "col-time": "時刻",
+      "col-action": "種類",
+      "col-target": "対象",
+      "col-model": "モデル",
+      "col-message": "メッセージ",
+      "col-in": "入力",
+      "col-out": "出力",
+      "col-cache": "キャッシュ",
+      "col-duration": "応答時間",
+      "col-session": "セッション"
     },
     "detail-loading": "読み込み中…",
     "turn-list-aria": "ターン一覧",

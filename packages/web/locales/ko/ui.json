@@ -70,7 +70,18 @@
     },
     "requests-panel": {
       "label": "최근 요청",
-      "load-more": "더 보기"
+      "load-more": "더 보기",
+      "search-placeholder": "모델·도구·메시지 검색",
+      "col-time": "시간",
+      "col-action": "종류",
+      "col-target": "대상",
+      "col-model": "모델",
+      "col-message": "메시지",
+      "col-in": "입력",
+      "col-out": "출력",
+      "col-cache": "캐시",
+      "col-duration": "응답 시간",
+      "col-session": "세션"
     },
     "detail-loading": "불러오는 중…",
     "turn-list-aria": "턴 목록",

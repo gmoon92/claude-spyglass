@@ -70,7 +70,18 @@
     },
     "requests-panel": {
       "label": "Recent requests",
-      "load-more": "Load more"
+      "load-more": "Load more",
+      "search-placeholder": "Search model, tool, message",
+      "col-time": "Time",
+      "col-action": "Type",
+      "col-target": "Target",
+      "col-model": "Model",
+      "col-message": "Message",
+      "col-in": "In",
+      "col-out": "Out",
+      "col-cache": "Cache",
+      "col-duration": "Response time",
+      "col-session": "Session"
     },
     "detail-loading": "Loading…",
     "turn-list-aria": "Turn list",

@@ -25,6 +25,7 @@
 import { useRef, type ReactNode, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useColResize } from '../../components/use-col-resize';
+import { RequestTableHead } from '../../components/render/RequestTableHead';
 import { TurnRows } from './TurnRows';
 
 interface RowLike {
@@ -100,19 +101,7 @@ export function SessionLog({
                 w ? <col key={i} style={{ width: w }} /> : <col key={i} />,
               )}
             </colgroup>
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Action</th>
-                <th>Target</th>
-                <th>Model</th>
-                <th>Message</th>
-                <th style={{ textAlign: 'right' }}>in</th>
-                <th style={{ textAlign: 'right' }}>out</th>
-                <th style={{ textAlign: 'right' }}>Cache</th>
-                <th style={{ textAlign: 'right' }}>Duration</th>
-              </tr>
-            </thead>
+            <RequestTableHead />
             <tbody id="turnLogBody" ref={logBodyRef as RefObject<HTMLTableSectionElement> | undefined}>
               <TurnRows turn={activeTurn} anomalyFlags={anomalyFlags} showSession={showSession} />
             </tbody>

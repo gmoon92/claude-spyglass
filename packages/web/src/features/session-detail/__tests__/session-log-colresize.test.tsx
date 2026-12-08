@@ -86,13 +86,15 @@ describe('colgroup/thead 안정 노드 — tbody 데이터 변경에 불변', ()
 });
 
 describe('표 골격 구조 계약', () => {
-  it('9개 col + 4개 고정폭 우측정렬 헤더(in/out/Cache/Duration)', () => {
+  it('9개 col + 4개 고정폭 우측정렬 헤더(입력/출력/캐시/응답 시간)', () => {
     const html = renderToStaticMarkup(<SessionLog activeTurn={turnA} />);
     // `<colgroup` 자기 자신을 세지 않도록 `<col` 뒤 공백/`>`/`/` 만 카운트.
     const cols = colgroupOf(html).match(/<col(?=[\s/>])/g) ?? [];
     expect(cols.length).toBe(9);
-    expect(theadOf(html)).toContain('Time');
-    expect(theadOf(html)).toContain('Duration');
+    // 열 이름은 언어리소스 키로 그린다(테스트 t 는 키를 그대로 돌려준다).
+    expect(theadOf(html)).toContain('ui:html.requests-panel.col-time');
+    expect(theadOf(html)).toContain('ui:html.requests-panel.col-duration');
+    expect(theadOf(html)).not.toContain('ui:html.requests-panel.col-session');
   });
 
   it('flowPane 슬롯 주입 시 log-pane 앞에 렌더', () => {
