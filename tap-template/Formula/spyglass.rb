@@ -63,11 +63,14 @@ class Spyglass < Formula
     #   - NODE_PATH: 동봉된 @ladybugdb native(share/spyglass/native/node_modules)를 가리켜
     #     client.ts 의 동적 import('@ladybugdb/core') 가 resolve 되게 한다(PoC 검증 D2-01).
     #     graph projection 은 항상 켜져 있고(모드 개념 없음), 실패하면 circuit breaker 가 SQLite 로 폴백한다.
+    #   - SPYGLASS_HOOKS_ROOT: 동봉 훅 스크립트·프로필(share/spyglass/hooks). 서버가 이 경로를
+    #     ~/.claude/settings.json 에 등록하므로 업그레이드에도 바뀌지 않는 opt 경로를 준다(Cellar 경로는 버전이 든다).
     (bin/"spyglass").write_env_script libexec/"spyglass-bin",
       SPYGLASS_WEB_ROOT:        share/"spyglass/web",
       SPYGLASS_MIGRATIONS_ROOT: share/"spyglass/migrations",
       NODE_PATH:                share/"spyglass/native/node_modules",
       SPYGLASS_APP_VERSION:     version.to_s,
+      SPYGLASS_HOOKS_ROOT:      opt_share/"spyglass/hooks",
       SPYGLASS_UPDATE_CHANNEL:  "brew"
   end
 

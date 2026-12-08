@@ -62,6 +62,16 @@ extraResources:
     to: app/web
     filter:
       - "**/*"
+  # Claude Code 훅 — 수집 스크립트 + 훅 프로필. 서버가 SPYGLASS_HOOKS_ROOT(=Resources/app/hooks, server-process.js 주입)
+  #   로 찾아 `~/.claude/settings.json` 에 등록한다. 소스 트리 밖(저장소 루트)에서 가져온다.
+  - from: ../../hooks
+    to: app/hooks
+    filter:
+      - spyglass-collect.sh
+  - from: ../../docs/examples
+    to: app/hooks
+    filter:
+      - settings.hooks.full.json
   # DB 마이그레이션 SQL — migrator.ts 가 SPYGLASS_MIGRATIONS_ROOT 로 readdir.
   - from: ../storage/migrations
     to: app/storage/migrations

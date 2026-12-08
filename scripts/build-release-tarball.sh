@@ -148,6 +148,12 @@ mkdir -p "$STAGE_DIR/share/spyglass/web"
 tar -cf - -C packages/web/dist . \
   | tar -xf - -C "$STAGE_DIR/share/spyglass/web"
 
+# Claude Code 훅 — 수집 스크립트 + 훅 프로필. Formula 가 SPYGLASS_HOOKS_ROOT=opt_share/spyglass/hooks 로 주입하고,
+#   서버가 이 경로로 `~/.claude/settings.json` 에 훅을 등록한다.
+echo "[build] staging hooks/..."
+mkdir -p "$STAGE_DIR/share/spyglass/hooks"
+cp hooks/spyglass-collect.sh docs/examples/settings.hooks.full.json "$STAGE_DIR/share/spyglass/hooks/"
+
 echo "[build] staging migrations/..."
 mkdir -p "$STAGE_DIR/share/spyglass/migrations"
 cp packages/storage/migrations/*.sql "$STAGE_DIR/share/spyglass/migrations/"
