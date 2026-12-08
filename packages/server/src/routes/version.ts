@@ -19,7 +19,7 @@ import {
   getLatestMigrationFile,
   type MigrationRunResult,
 } from '@spyglass/storage';
-import { setting } from '@spyglass/types';
+import { config } from '@spyglass/types';
 
 // =============================================================================
 // 부팅 시점 1회 산출 — shallow clone 여부 캐시 (ADR-007)
@@ -59,7 +59,7 @@ function isShallowRepository(): boolean {
  * Formula 의 write_env_script / Electron desktop 의 server-process.js 가 주입한다.
  */
 function resolveUpdateChannel(): 'git' | 'brew' | 'packaged' {
-  const v = setting('SPYGLASS_UPDATE_CHANNEL');
+  const v = config.release.updateChannel;
   if (v === 'brew' || v === 'packaged') return v;
   return 'git';
 }
