@@ -31,14 +31,14 @@
 import { readdirSync, readFileSync, appendFileSync, openSync, fsyncSync, closeSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import type { Database } from 'bun:sqlite';
-import { setting } from '@spyglass/types';
+import { config } from '@spyglass/types';
 
 // 마이그레이션 SQL 디렉토리 — packaged 환경(Electron desktop)에서는
 // `import.meta.dir`이 standalone executable 가상 경로(`/$bunfs/root/...`)를 반환해
 // 실제 파일에 도달하지 못한다. 그래서 `SPYGLASS_MIGRATIONS_ROOT` env 가 설정돼 있으면
 // 그 절대 경로를 사용한다 (Electron 메인 프로세스가 동봉 위치를 주입).
 // dev 모드에서는 env 미설정 → 기존 동작 그대로.
-const MIGRATIONS_DIR = setting('SPYGLASS_MIGRATIONS_ROOT') || join(import.meta.dir, '..', 'migrations');
+const MIGRATIONS_DIR = config.paths.migrationsRoot || join(import.meta.dir, '..', 'migrations');
 
 // =============================================================================
 // ADR-002: 마이그레이션 번호 한도 (001~999, 3자리 padding)
@@ -170,7 +170,7 @@ export function getLatestMigrationFile(db: Database): string | null {
  * 실패 시 null 반환 — 메타테이블은 NULL 허용.
  */
 function readAppVersion(): string | null {
-  const override = setting('SPYGLASS_APP_VERSION');
+  const override = config.release.appVersion;
   if (override) return override;
   try {
     // packages/storage/src/migrator.ts → 프로젝트 루트 package.json

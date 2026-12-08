@@ -23,14 +23,14 @@
 
 import type { Database } from 'bun:sqlite';
 import { getDiskFreeBytes } from './disk-space';
-import { settingInt } from '@spyglass/types';
+import { config, configDefaults } from '@spyglass/types';
 
 /** auto_vacuum pragma 값. */
 const AUTO_VACUUM_NONE = 0;
 const AUTO_VACUUM_INCREMENTAL = 2;
 
-/** full VACUUM을 트리거하는 freelist 임계(기본 256MB). env로 조정. */
-const DEFAULT_FULL_THRESHOLD_MB = 256;
+/** full VACUUM을 트리거하는 freelist 임계(기본 256MB) — spyglass.storage.vacuum-full-threshold-mb 의 선언 기본값. */
+const DEFAULT_FULL_THRESHOLD_MB: number = configDefaults.storage.vacuumFullThresholdMb;
 
 /** 'convert' = auto_vacuum NONE → INCREMENTAL 전환을 겸한 1회 full VACUUM. */
 export type VacuumAction = 'incremental' | 'full' | 'convert' | 'skipped-disk' | 'skipped-error' | 'noop';
@@ -45,7 +45,7 @@ export interface VacuumResult {
 }
 
 function fullThresholdBytes(): number {
-  const raw = settingInt('SPYGLASS_VACUUM_FULL_THRESHOLD_MB') ?? NaN;
+  const raw = config.storage.vacuumFullThresholdMb;
   const mb = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_FULL_THRESHOLD_MB;
   return mb * 1024 * 1024;
 }

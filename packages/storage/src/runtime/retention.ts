@@ -1,4 +1,4 @@
-import { setting, settingInt } from '@spyglass/types';
+import { config, configDefaults, configRaw } from '@spyglass/types';
 /**
  * retention.ts — 데이터 보존 기간 단일 SSoT.
  *
@@ -8,21 +8,18 @@ import { setting, settingInt } from '@spyglass/types';
  *   는 본 모듈의 `getRetentionCutoffTs()` 를 호출하므로, retention 기간 변경 시 본 파일만
  *   수정하면 양쪽이 자동으로 같이 움직인다.
  *
- * 우선순위:
- *   1) `process.env.SPYGLASS_RETENTION_DAYS` — 운영자 오버라이드.
- *   2) `DEFAULT_RETENTION_DAYS` — 30일.
+ * 값: application.yml `spyglass.storage.retention-days`(환경변수 SPYGLASS_STORAGE_RETENTION_DAYS 로 덮음).
+ *   기본값 숫자는 types config/domains 에만 적고, 여기 DEFAULT_* 는 그 값을 그대로 노출한다.
  *
- *   env 가 0 이하 / non-numeric 이면 default 폴백 — 잘못된 값으로 인한 *전체 데이터 즉시
+ *   설정값이 0 이하 / non-numeric 이면 default 폴백 — 잘못된 값으로 인한 *전체 데이터 즉시
  *   삭제* 사고 방지.
  *
  * @see packages/server/src/runtime/maintenance.ts — 일별 스케줄러 호출자
  * @see packages/storage-graph/src/queries/retention.ts — 그래프 cutoff 적용 SoT
  */
 
-/**
- * 기본 보존 기간 — 운영자가 SPYGLASS_RETENTION_DAYS 를 지정하지 않았을 때 사용.
- */
-export const DEFAULT_RETENTION_DAYS = 30;
+/** 기본 보존 기간(30일) — spyglass.storage.retention-days 의 선언 기본값. */
+export const DEFAULT_RETENTION_DAYS: number = configDefaults.storage.retentionDays;
 
 /**
  * env 변수에서 retention 일수를 읽어 반환. 잘못된 값(음수/0/non-numeric) 은 default 폴백.
@@ -32,7 +29,7 @@ export const DEFAULT_RETENTION_DAYS = 30;
  *   - 비숫자: parseInt 가 NaN → 폴백.
  */
 export function getRetentionDays(): number {
-  const raw = settingInt('SPYGLASS_RETENTION_DAYS') ?? NaN;
+  const raw = config.storage.retentionDays;
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_RETENTION_DAYS;
 }
 
@@ -63,7 +60,8 @@ export function getRetentionCutoffTs(now: number = Date.now()): number {
  */
 export function getArchiveDays(): number | null {
   // 기본 7일(설정 SSoT) — 0 이하·비정수·보존 일수 이상이면 끔.
-  const raw = parseInt(setting('SPYGLASS_ARCHIVE_DAYS') ?? '', 10);
+  // 빈 값·비정수도 "끔" 이어야 하므로(SPYGLASS_ARCHIVE_DAYS= 로 끈다) 변환 전 문자열을 본다.
+  const raw = parseInt(configRaw.storage.archiveDays ?? '', 10);
   if (!Number.isFinite(raw) || raw <= 0) return null;
   return raw < getRetentionDays() ? raw : null;
 }
@@ -87,14 +85,14 @@ export function getArchiveCutoffTs(now: number = Date.now()): number | null {
  *   DIAG 활성 시에만 기록된다. 영구 자산이 아니므로 RDB(30일)보다 짧게 잡아 디스크 비대화를 막는다.
  *   server·collect 운영 로그도 raw 원장과 동일 정책을 공유한다(maintenance prune SSoT).
  */
-export const DEFAULT_RAW_LOG_RETENTION_DAYS = 7;
+export const DEFAULT_RAW_LOG_RETENTION_DAYS: number = configDefaults.logging.rawLogRetentionDays;
 
 /**
  * 파일 로그 버킷 보존 일수. `SPYGLASS_RAW_LOG_RETENTION_DAYS` 오버라이드 — 이 env 하나가
  * hook-raw·server·collect 버킷 전체를 제어한다. 잘못된 값(0/음수/non-numeric)은 default 폴백.
  */
 export function getRawLogRetentionDays(): number {
-  const raw = settingInt('SPYGLASS_RAW_LOG_RETENTION_DAYS') ?? NaN;
+  const raw = config.logging.rawLogRetentionDays;
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_RAW_LOG_RETENTION_DAYS;
 }
 
@@ -111,10 +109,10 @@ export function getRawLogRetentionCutoffTs(now: number = Date.now()): number {
  *   요약은 세션·시간 단위로 접힌 작은 행이라 길게 둬도 부담이 적고, 30일 넘는 추이(주간·월간
  *   업무일지)를 남기는 것이 존재 이유다. `SPYGLASS_SUMMARY_RETENTION_DAYS` 로 덮어쓴다.
  */
-export const DEFAULT_SUMMARY_RETENTION_DAYS = 365;
+export const DEFAULT_SUMMARY_RETENTION_DAYS: number = configDefaults.storage.summaryRetentionDays;
 
 /** 요약 테이블 보존 일수. 잘못된 값(0/음수/non-numeric)은 default 폴백. */
 export function getSummaryRetentionDays(): number {
-  const raw = settingInt('SPYGLASS_SUMMARY_RETENTION_DAYS') ?? NaN;
+  const raw = config.storage.summaryRetentionDays;
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SUMMARY_RETENTION_DAYS;
 }

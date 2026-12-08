@@ -12,19 +12,19 @@
  *   - warn (기본 1GB 미만): 경고만.
  *   - 측정 실패(statfs 예외)는 'unknown' — 차단하지 않는다(가드가 정상 흐름을 막지 않도록).
  *
- * env (잘못된 값 = 0/음수/non-numeric 은 default 폴백):
- *   - SPYGLASS_DISK_MIN_FREE_MB   — critical 임계 (기본 200)
- *   - SPYGLASS_DISK_WARN_FREE_MB  — warn 임계 (기본 1024)
+ * 설정 application.yml (잘못된 값 = 0/음수/non-numeric 은 default 폴백):
+ *   - spyglass.storage.disk-min-free-mb   — critical 임계 (기본 200)
+ *   - spyglass.storage.disk-warn-free-mb  — warn 임계 (기본 1024)
  */
 
 import { statfsSync } from 'node:fs';
-import { settingInt } from '@spyglass/types';
+import { config, configDefaults } from '@spyglass/types';
 
 /** critical 기본 임계 — 이 미만이면 raw/diag 기록 중단. */
-export const DEFAULT_DISK_MIN_FREE_MB = 200;
+export const DEFAULT_DISK_MIN_FREE_MB: number = configDefaults.storage.diskMinFreeMb;
 
 /** warn 기본 임계 — 이 미만이면 경고. */
-export const DEFAULT_DISK_WARN_FREE_MB = 1024;
+export const DEFAULT_DISK_WARN_FREE_MB: number = configDefaults.storage.diskWarnFreeMb;
 
 const MB = 1024 * 1024;
 
@@ -35,12 +35,12 @@ function positiveMb(raw: number | undefined, def: number): number {
 
 /** critical 임계 바이트. */
 export function getDiskMinFreeBytes(): number {
-  return positiveMb(settingInt('SPYGLASS_DISK_MIN_FREE_MB'), DEFAULT_DISK_MIN_FREE_MB) * MB;
+  return positiveMb(config.storage.diskMinFreeMb, DEFAULT_DISK_MIN_FREE_MB) * MB;
 }
 
 /** warn 임계 바이트. */
 export function getDiskWarnFreeBytes(): number {
-  return positiveMb(settingInt('SPYGLASS_DISK_WARN_FREE_MB'), DEFAULT_DISK_WARN_FREE_MB) * MB;
+  return positiveMb(config.storage.diskWarnFreeMb, DEFAULT_DISK_WARN_FREE_MB) * MB;
 }
 
 /**
