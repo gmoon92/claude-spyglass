@@ -1,0 +1,81 @@
+/**
+ * GET /api/status — 라우트 계약 테스트(HTTP 경계). 판정 규칙은 status/__tests__/evaluate.test.ts 가 고정한다.
+ * 확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
+ *
+ * 단정:
+ *  - { success, data: { overall, checkedAt, items[5] } }, items 순서 version·hooks·proxy·disk·config.
+ *  - 각 항목에 level·reason·fix·detail.
+ *  - 실제 수집 신호가 반영된다(마지막 훅 이벤트 시각).
+ *  - GET 만. 다른 메서드는 이 라우트가 받지 않는다.
+ *
+ * HOME 은 preload(scripts/test-isolate-home.ts)가 임시 폴더로 바꿔, 운영 ~/.claude·~/.spyglass 를 읽지 않는다.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { unlinkSync } from 'node:fs';
+import { SpyglassDatabase } from '@spyglass/storage';
+import { apiRouter } from '../api';
+import { resetStatusCache } from '../routes/status';
+
+const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
+const TEST_DB_PATH = join(tmpdir(), `spyglass-status-${SUFFIX}.db`);
+let db: SpyglassDatabase;
+const NOW = Date.now();
+
+beforeAll(() => {
+  db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
+  db.instance
+    .query('INSERT INTO claude_events (event_id, event_type, session_id, timestamp) VALUES (?, ?, ?, ?)')
+    .run('e1', 'UserPromptSubmit', 's1', NOW - 60_000);
+  resetStatusCache();
+});
+afterAll(() => {
+  db.close();
+  for (const f of [TEST_DB_PATH, `${TEST_DB_PATH}-wal`, `${TEST_DB_PATH}-shm`]) {
+    try { unlinkSync(f); } catch { /* 없으면 무시 */ }
+  }
+});
+
+function call(method = 'GET'): Promise<Response> {
+  return apiRouter(new Request('http://127.0.0.1:45277/api/status', { method }), db.instance);
+}
+
+describe('GET /api/status', () => {
+  it('overall·checkedAt·항목 5개를 준다', async () => {
+    const res = await call();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.success).toBe(true);
+    expect(['ok', 'warn', 'error']).toContain(body.data.overall);
+    expect(typeof body.data.checkedAt).toBe('number');
+    expect(body.data.items.map((i: { id: string }) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config']);
+    for (const it of body.data.items) {
+      expect(['ok', 'warn', 'error']).toContain(it.level);
+      expect(typeof it.reason).toBe('string');
+      expect(it.fix === null || typeof it.fix === 'string').toBe(true);
+      expect(typeof it.detail).toBe('object');
+    }
+  });
+
+  it('마지막 훅 이벤트 시각이 detail 에 들어간다', async () => {
+    resetStatusCache();
+    const body = await (await call()).json();
+    const hooks = body.data.items.find((i: { id: string }) => i.id === 'hooks');
+    expect(hooks.detail.lastEventAt).toBe(NOW - 60_000);
+  });
+
+  it('격리된 HOME 에는 settings.json 이 없으므로 훅은 미등록(문제)', async () => {
+    resetStatusCache();
+    const body = await (await call()).json();
+    const hooks = body.data.items.find((i: { id: string }) => i.id === 'hooks');
+    expect(hooks).toMatchObject({ level: 'error', reason: 'not-registered', fix: 'settings#hooks' });
+    expect(body.data.overall).toBe('error');
+  });
+
+  it('GET 이 아니면 받지 않는다', async () => {
+    const res = await call('DELETE');
+    expect(res.status).toBe(404);
+  });
+});

@@ -45,6 +45,7 @@ import { metaDocsRouter } from './routes/meta-docs';
 import { versionRouter } from './routes/version';
 import { graphRouter } from './routes/graph';
 import { settingsRouter } from './routes/settings';
+import { statusRouter } from './routes/status';
 
 // 외부 호환: invalidateDashboardCache는 dashboard 라우터로 이전됐으나
 // 기존 import 경로(`./api`)를 보존하기 위해 re-export.
@@ -122,6 +123,10 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   //   다른 prefix 와 완전히 분리되어 우선순위는 상대적이지 않다.
   const settingsResponse = await settingsRouter(req, db);
   if (settingsResponse) return settingsResponse;
+
+  // /api/status — 상태 한 번에(비동기 — settings.json·셸 프로필 파일 IO). 대시보드 한 줄·설정 한 장·doctor 공용 판정.
+  const statusResponse = await statusRouter(req, db);
+  if (statusResponse) return statusResponse;
 
   for (const handler of SYNC_ROUTERS) {
     const res = handler(req, db, url, path, method);
