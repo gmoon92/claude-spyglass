@@ -27,7 +27,7 @@ export function ErrorBanner({ visible, onRetry }: ErrorBannerProps): ReactElemen
   const { t } = useTranslation();
   if (!visible) return null;
   return (
-    <div className="error-banner" role="alert">
+    <div className="error-banner visible" role="alert">
       <svg
         className="ds-icon"
         data-icon="info"

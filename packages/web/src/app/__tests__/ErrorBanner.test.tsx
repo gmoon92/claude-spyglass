@@ -26,8 +26,13 @@ describe('ErrorBanner — 가시성 계약', () => {
 
   it('visible=true 면 .error-banner + retry 버튼을 노출한다(#errorBanner 1:1)', () => {
     const html = renderToStaticMarkup(<ErrorBanner visible onRetry={() => {}} />);
-    expect(html).toContain('class="error-banner"');
+    expect(html).toContain('error-banner');
     expect(html).toContain('retry-btn');
+  });
+
+  it('visible=true 면 .visible 클래스를 붙여 높이를 연다(header.css 는 .error-banner 를 max-height:0 으로 접어 둔다)', () => {
+    const html = renderToStaticMarkup(<ErrorBanner visible onRetry={() => {}} />);
+    expect(html).toContain('class="error-banner visible"');
   });
 
   it('메시지 텍스트를 노출한다(연결 실패 안내)', () => {
