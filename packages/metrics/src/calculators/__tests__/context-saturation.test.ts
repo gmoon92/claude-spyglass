@@ -44,7 +44,10 @@ function createTestDb(): Database {
       cache_creation_tokens INTEGER DEFAULT 0,
       cache_read_tokens INTEGER DEFAULT 0,
       anthropic_beta TEXT,
-      tools_count INTEGER DEFAULT 0
+      tools_count INTEGER DEFAULT 0,
+      messages_count INTEGER DEFAULT 0,
+      system_preview TEXT,
+      request_preview TEXT
     );
   `);
   return db;
@@ -62,12 +65,16 @@ function insertProxy(
     cache_read_tokens: number;
     anthropic_beta: string;
     tools_count: number;
+    messages_count: number;
+    system_preview: string;
+    request_preview: string;
   }>,
 ): void {
   db.prepare(
     `INSERT INTO proxy_requests
-     (id, timestamp, session_id, model, tokens_input, cache_creation_tokens, cache_read_tokens, anthropic_beta, tools_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     (id, timestamp, session_id, model, tokens_input, cache_creation_tokens, cache_read_tokens, anthropic_beta,
+      tools_count, messages_count, system_preview, request_preview)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     overrides.id ?? `r-${Math.random().toString(36).slice(2, 8)}`,
     overrides.timestamp ?? Date.now(),
@@ -78,6 +85,9 @@ function insertProxy(
     overrides.cache_read_tokens ?? 0,
     overrides.anthropic_beta ?? null,
     overrides.tools_count ?? 10, // 기본: 도구를 가진 대화 본체 요청
+    overrides.messages_count ?? 20,
+    overrides.system_preview ?? 'x-anthropic-billing-header: cc_version=2.1.339.abc; cc_entrypoint=cli; You are Claude Code',
+    overrides.request_preview ?? null,
   );
 }
 
@@ -238,5 +248,59 @@ describe('detectContextSaturation — latest_* (세션의 현재 컨텍스트)',
     insertProxy(db, { session_id: 'other', model: 'claude-haiku-4-5', tokens_input: 190_000, timestamp: 9_000 });
     insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 10_000, timestamp: 1_000 });
     expect(detectContextSaturation(db, 's').latest_context_tokens).toBe(10_000);
+  });
+});
+
+describe('detectContextSaturation — latest_* 는 대화 본체 요청만 본다', () => {
+  const SUBAGENT_SYSTEM =
+    'x-anthropic-billing-header: cc_version=2.1.339.abc; cc_entrypoint=cli; cc_is_subagent=true; You are a Claude agent';
+
+  it('서브에이전트 요청(billing 헤더 cc_is_subagent=true)이 더 최근이어도 건너뛴다', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 140_000, timestamp: 1_000 });
+    insertProxy(db, {
+      session_id: 's', model: 'claude-haiku-4-5', tokens_input: 20_000, timestamp: 2_000,
+      tools_count: 5, messages_count: 9, system_preview: SUBAGENT_SYSTEM,
+    });
+    const r = detectContextSaturation(db, 's');
+    expect(r.latest_context_tokens).toBe(140_000);
+    expect(r.latest_at).toBe(1_000);
+  });
+
+  it('도구 1개짜리 단발 부가 질의(web_search 등, messages_count ≤ 1)가 더 최근이어도 건너뛴다', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 140_000, timestamp: 1_000 });
+    insertProxy(db, {
+      session_id: 's', model: 'claude-haiku-4-5', tokens_input: 2_850, timestamp: 2_000,
+      tools_count: 1, messages_count: 1,
+    });
+    expect(detectContextSaturation(db, 's').latest_context_tokens).toBe(140_000);
+  });
+
+  it('압축 요약 요청(마지막 user 메시지가 압축 지시문)은 압축 전 값이라 건너뛴다', () => {
+    const db = createTestDb();
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 170_000, timestamp: 1_000 });
+    insertProxy(db, {
+      session_id: 's', model: 'claude-haiku-4-5', tokens_input: 172_000, timestamp: 2_000,
+      request_preview: 'CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n- Do NOT use Read',
+    });
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 15_000, timestamp: 3_000 });
+    expect(detectContextSaturation(db, 's').latest_context_tokens).toBe(15_000);
+
+    // 압축 직후 다음 본체 요청이 아직 없으면 압축 요약 요청 대신 그 앞의 본체 요청을 쓴다.
+    db.run('DELETE FROM proxy_requests WHERE timestamp = 3000');
+    const r = detectContextSaturation(db, 's');
+    expect(r.latest_context_tokens).toBe(170_000);
+    expect(r.latest_at).toBe(1_000);
+  });
+
+  it('본체 후보가 하나도 없으면 도구 있는 행 → 가장 최근 행 순으로 대체한다', () => {
+    const db = createTestDb();
+    insertProxy(db, {
+      session_id: 's', model: 'claude-haiku-4-5', tokens_input: 30_000, timestamp: 1_000,
+      tools_count: 5, system_preview: SUBAGENT_SYSTEM,
+    });
+    insertProxy(db, { session_id: 's', model: 'claude-haiku-4-5', tokens_input: 500, timestamp: 2_000, tools_count: 0 });
+    expect(detectContextSaturation(db, 's').latest_context_tokens).toBe(30_000);
   });
 });
