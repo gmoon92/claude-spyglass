@@ -8,7 +8,7 @@
  *   - Claude Code·수집 도구·관계 그래프 줄은 문제일 때만 생긴다.
  */
 import { describe, it, expect } from 'vitest';
-import { findItem } from '../status-api';
+import { findStatusItem as findItem } from '../../../lib/status-api';
 import {
   conditionalLines,
   hooksLine,
@@ -54,37 +54,36 @@ describe('공통', () => {
     expect(levelIcon('error')).toBe('✕');
   });
 
-  it('findItem 은 모르는 id 가 섞여 있어도 아는 id 만 꺼낸다', () => {
-    const data = { ...STATUS_EXAMPLE, items: [{ id: 'future', level: 'error', reason: 'x', fix: null, detail: {} }, ...STATUS_EXAMPLE.items] } as typeof STATUS_EXAMPLE;
-    expect(findItem(data, 'hooks')?.reason).toBe('receiving');
-    expect(findItem(null, 'hooks')).toBeNull();
-  });
 });
 
 describe('버전 줄', () => {
   it('brew 설치에서 업데이트가 있으면 명령을 문구에 담고 버튼은 명령 복사다', () => {
     const line = versionLine(findItem(STATUS_EXAMPLE, 'version')!, rel);
     expect(line.labelVars).toEqual({ version: '4.14.0' });
-    expect(line.messageKey).toBe(`${K}.version.update-available-brew`);
-    expect(line.messageVars).toMatchObject({ tag: 'v4.14.1', cmd: 'brew upgrade spyglass' });
+    expect(line.messageKey).toBe('ui:status.version.update-available');
+    expect(line.messageVars).toMatchObject({ latestTag: 'v4.14.1' });
+    expect(line.hintKey).toBe(`${K}.hint.version.update-available-brew`);
+    expect(line.hintVars).toMatchObject({ cmd: 'brew upgrade spyglass' });
     expect(line.action).toMatchObject({ kind: 'copy', text: 'brew upgrade spyglass' });
   });
 
   it('git 설치에서 업데이트가 있으면 업데이트 창을 여는 버튼', () => {
     const line = versionLine(findItem(withItem('version', { detail: { updateChannel: 'git' } }), 'version')!, rel);
-    expect(line.messageKey).toBe(`${K}.version.update-available`);
+    expect(line.messageKey).toBe('ui:status.version.update-available');
+    expect(line.hintKey).toBeUndefined();
     expect(line.action?.kind).toBe('open-update');
   });
 
   it('데스크톱 앱은 스스로 업데이트하므로 버튼이 없다', () => {
     const line = versionLine(findItem(withItem('version', { detail: { updateChannel: 'packaged' } }), 'version')!, rel);
-    expect(line.messageKey).toBe(`${K}.version.update-available-auto`);
+    expect(line.hintKey).toBe(`${K}.hint.version.update-available-auto`);
     expect(line.action).toBeUndefined();
   });
 
   it('확인 실패는 마지막 확인 시각과 다시 확인 버튼', () => {
     const line = versionLine(findItem(withItem('version', { reason: 'check-failed' }), 'version')!, rel);
-    expect(line.messageVars?.when).toBe('rel(1765262100000)');
+    expect(line.hintKey).toBe(`${K}.hint.version.check-failed`);
+    expect(line.hintVars?.when).toBe('rel(1765262100000)');
     expect(line.action?.kind).toBe('recheck');
   });
 
@@ -98,8 +97,9 @@ describe('버전 줄', () => {
 describe('이벤트 수집·API 사용량 수집 줄', () => {
   it('정상 수집 중이면 마지막 이벤트 시각만, 버튼 없음', () => {
     const line = hooksLine(findItem(STATUS_EXAMPLE, 'hooks')!, rel);
-    expect(line.messageKey).toBe(`${K}.hooks.receiving`);
-    expect(line.messageVars?.when).toBe('rel(1765262390000)');
+    expect(line.messageKey).toBe('ui:status.hooks.receiving');
+    expect(line.hintKey).toBe(`${K}.hint.hooks.receiving`);
+    expect(line.hintVars?.when).toBe('rel(1765262390000)');
     expect(line.action).toBeUndefined();
   });
 
@@ -113,14 +113,16 @@ describe('이벤트 수집·API 사용량 수집 줄', () => {
 
   it('훅 not-receiving 은 설치로 고칠 수 없어 버튼 없이 문구로만 안내한다', () => {
     const line = hooksLine(findItem(withItem('hooks', { level: 'error', reason: 'not-receiving' }), 'hooks')!, rel);
-    expect(line.messageKey).toBe(`${K}.hooks.not-receiving`);
+    expect(line.messageKey).toBe('ui:status.hooks.not-receiving');
+    expect(line.hintKey).toBe(`${K}.hint.hooks.not-receiving`);
     expect(line.action).toBeUndefined();
   });
 
   it('프록시 bypassed 는 세션 수를 문구에 담고 버튼 없음(Claude Code 를 다시 시작해야 함)', () => {
     const line = proxyLine(findItem(STATUS_EXAMPLE, 'proxy')!, rel);
-    expect(line.messageKey).toBe(`${K}.proxy.bypassed`);
-    expect(line.messageVars?.n).toBe(3);
+    expect(line.messageKey).toBe('ui:status.proxy.bypassed');
+    expect(line.messageVars?.bypassedSessions).toBe(3);
+    expect(line.hintKey).toBe(`${K}.hint.proxy.bypassed`);
     expect(line.action).toBeUndefined();
   });
 
@@ -151,7 +153,7 @@ describe('서버 줄(디스크 + 설정 파일)', () => {
   it('디스크 부족이면 남은 공간', () => {
     const d = withItem('disk', { level: 'error', reason: 'critical', detail: { freeBytes: 180 } });
     const line = serverLine(disk(d), config(d), size, 160);
-    expect(line).toMatchObject({ level: 'error', messageKey: `${K}.disk.critical`, messageVars: { free: '180B' } });
+    expect(line).toMatchObject({ level: 'error', messageKey: 'ui:status.disk.critical', hintVars: expect.objectContaining({ free: '180B' }) });
   });
 
   it('설정 파일 오류면 원인 한 줄과 경로', () => {
@@ -159,14 +161,15 @@ describe('서버 줄(디스크 + 설정 파일)', () => {
     const line = serverLine(disk(d), config(d), size, 160);
     expect(line).toMatchObject({
       level: 'warn',
-      messageKey: `${K}.config.parse-error`,
-      messageVars: { error: 'bad indent at line 3', path: '~/.spyglass/config/application.yml' },
+      messageKey: 'ui:status.config.parse-error',
+      hintKey: `${K}.hint.config.parse-error`,
+      hintVars: expect.objectContaining({ error: 'bad indent at line 3', path: '~/.spyglass/config/application.yml' }),
     });
   });
 
   it('둘 다 문제면 더 나쁜 쪽', () => {
     const d = withItem('disk', { level: 'warn', reason: 'low' }, withItem('config', { level: 'warn', reason: 'parse-error' }));
-    expect(serverLine(disk(d), config(d), size, 1).messageKey).toBe(`${K}.disk.low`);
+    expect(serverLine(disk(d), config(d), size, 1).messageKey).toBe('ui:status.disk.low');
     const e = withItem('disk', { level: 'warn', reason: 'low' }, withItem('config', { level: 'error', reason: 'future' }));
     expect(serverLine(disk(e), config(e), size, 1).messageKey).toBe(`${K}.level.error`);
   });

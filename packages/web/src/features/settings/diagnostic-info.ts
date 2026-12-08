@@ -11,11 +11,11 @@
  * @module features/settings/diagnostic-info
  */
 import { formatBytes, formatUptime } from '../../lib/settings-format';
-import type { StatusData } from './status-api';
+import type { StatusPayload } from '../../lib/status-api';
 import type { DiagData, LadybugStatus, LogsData, ProxyStatus, SqliteInfo } from './types';
 
 export interface DiagnosticSources {
-  status: StatusData | null;
+  status: StatusPayload | null;
   diag: DiagData | null;
   sqlite: SqliteInfo | null;
   ladybug: LadybugStatus | null;

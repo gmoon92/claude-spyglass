@@ -12,7 +12,7 @@
  *
  * 호출 흐름:
  *  - 대시보드 상태 한 줄(D1) → useStatus() → overall 로 점 색, level!=ok 항목의 statusReasonKey 문구, fix 로 이동.
- *  - 설정 한 장(C1) → 같은 훅·타입(메인이 브랜치를 합칠 때 이 파일로 하나로 맞춘다).
+ *  - 설정 한 장(C1, features/settings/SettingsSheet) → useStatus({ keepLastOnError: true }), findStatusItem·statusReasonKey.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -165,11 +165,16 @@ export interface StatusState {
 export interface UseStatusOptions {
   /** 주기(ms). 기본 60초, 0 이하면 주기 없이 진입·포커스 때만. */
   intervalMs?: number;
+  /**
+   * 다시 읽다 실패하면 이전 값을 그대로 둔다(기본 false — 실패하면 data=null).
+   * 설정 한 장은 줄이 깜빡이며 사라지지 않게 true 로 쓴다. 첫 읽기 실패는 어느 쪽이든 null.
+   */
+  keepLastOnError?: boolean;
 }
 
 /** 상태 API 읽기 훅 — 진입·창 포커스·주기마다 다시 읽는다. 겹친 요청은 앞의 것을 취소한다. */
 export function useStatus(options: UseStatusOptions = {}): StatusState {
-  const { intervalMs = DEFAULT_INTERVAL_MS } = options;
+  const { intervalMs = DEFAULT_INTERVAL_MS, keepLastOnError = false } = options;
   const [data, setData] = useState<StatusPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const loadRef = useRef<() => void>(() => {});
@@ -183,7 +188,7 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
       inflight = ctrl;
       void fetchStatus(ctrl.signal).then((next) => {
         if (cancelled || ctrl.signal.aborted) return;
-        setData(next);
+        setData((prev) => (next === null && keepLastOnError ? prev : next));
         setLoading(false);
       });
     };
@@ -198,7 +203,7 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
       if (timer) clearInterval(timer);
       inflight?.abort();
     };
-  }, [intervalMs]);
+  }, [intervalMs, keepLastOnError]);
 
   const refresh = useCallback(() => loadRef.current(), []);
   return { data, loading, refresh };

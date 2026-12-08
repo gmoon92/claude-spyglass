@@ -667,7 +667,7 @@
     "loading": "正在加载诊断信息…",
     "sheet": {
       "recheck": "重新检查",
-      "status-failed": "无法加载状态 — {{error}}",
+      "status-failed": "无法加载状态",
       "connection-title": "连接状态",
       "diagnostics-title": "遇到问题？",
       "copy-diagnostics": "复制诊断信息",
@@ -688,49 +688,18 @@
         "working": "处理中…"
       },
       "version": {
-        "label": "spyglass {{version}}",
-        "up-to-date": "已是最新版本",
-        "checking": "正在检查更新",
-        "update-available": "{{tag}} 有可用更新",
-        "update-available-brew": "{{tag}} 有可用更新 — 在终端运行 {{cmd}}",
-        "update-available-auto": "{{tag}} 有可用更新 — 应用会在空闲时自动安装",
-        "check-failed": "无法检查更新 · 上次检查 {{when}}",
-        "restart-required": "新版本已安装 — 重启服务器后生效",
-        "migration-lag": "更新需要收尾 — 请重启服务器"
+        "label": "spyglass {{version}}"
       },
       "hooks": {
-        "label": "事件收集",
-        "receiving": "收集中 · 最近事件 {{when}}",
-        "idle": "已开启 · 最近未使用 Claude Code",
-        "profile-incomplete": "部分事件未连接",
-        "not-registered": "未连接到 Claude Code",
-        "settings-broken": "无法读取 Claude Code 设置文件(settings.json)",
-        "script-missing": "所连接的收集脚本文件不存在",
-        "not-receiving": "已连接但没有收到事件 — 请重启正在运行的 Claude Code"
+        "label": "事件收集"
       },
       "proxy": {
-        "label": "API 用量收集",
-        "receiving": "收集中 · 最近请求 {{when}}",
-        "idle": "已开启 · 最近未使用",
-        "bypassed": "最近一天有 {{n}} 个会话未经过它 — 请在新终端中重启 Claude Code",
-        "not-installed": "未开启 — 令牌和费用显示为估算值",
-        "corrupted": "Shell 配置文件中的 spyglass 区块已损坏"
+        "label": "API 用量收集"
       },
       "server": {
         "label": "服务器",
         "running": "运行中",
         "running-size": "运行中 · 数据 {{size}}"
-      },
-      "disk": {
-        "enough": "磁盘空间充足",
-        "unknown": "无法检查磁盘空间",
-        "low": "磁盘剩余 {{free}} — 请释放空间",
-        "critical": "磁盘剩余 {{free}} — 已暂停记录"
-      },
-      "config": {
-        "valid": "设置文件正常",
-        "absent": "无设置文件 · 使用默认值运行",
-        "parse-error": "设置文件错误 · 正以默认值运行 — {{error}} ({{path}})"
       },
       "claude": {
         "label": "Claude Code",
@@ -757,6 +726,30 @@
         "graph-ok-restart": "已安装。重启服务器后生效",
         "reinstall-ok": "已重新连接。请重启正在运行的 Claude Code",
         "failed": "修复失败 — {{error}}"
+      },
+      "hint": {
+        "version": {
+          "update-available-brew": "在终端运行 {{cmd}}",
+          "update-available-auto": "应用会在空闲时自动安装",
+          "check-failed": "上次检查 {{when}}",
+          "restart-required": "请重启服务器",
+          "migration-lag": "请重启服务器"
+        },
+        "hooks": {
+          "receiving": "最近事件 {{when}}",
+          "not-receiving": "请重启正在运行的 Claude Code"
+        },
+        "proxy": {
+          "receiving": "最近请求 {{when}}",
+          "bypassed": "请在新终端中重启 Claude Code"
+        },
+        "disk": {
+          "low": "剩余 {{free}} — 请释放空间",
+          "critical": "剩余 {{free}}"
+        },
+        "config": {
+          "parse-error": "{{error}} ({{path}})"
+        }
       }
     }
   },

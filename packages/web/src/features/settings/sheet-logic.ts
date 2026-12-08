@@ -2,15 +2,19 @@
  * features/settings/sheet-logic.ts — 설정 한 장의 줄 판정 (순수 함수)
  *
  * 책임: 상태 API 항목(id·level·reason)과 진단 데이터를 화면 줄(SheetLine)로 바꾼다.
- *   - 문구는 reason → 언어리소스 키(ui:settings-view.sheet.<줄>.<reason>). 모르는 reason 은 level 공통 문구.
+ *   - "무엇이 문제인가" 문구는 대시보드 상태 한 줄과 같은 키(lib/status-api statusReasonKey →
+ *     ui:status.<id>.<reason>)를 쓴다. 변수는 detail 을 그대로 넘긴다(대시보드와 같은 방식).
+ *   - 설정 화면에만 있는 "무엇을 하면 되나·근거 값"(마지막 이벤트 시각, 업데이트 명령, 남은 공간 등)은
+ *     ui:settings-view.sheet.hint.<id>.<reason> 로 문구 옆에 붙인다.
+ *   - 모르는 reason 은 level 공통 문구(ui:settings-view.sheet.level.<level>).
  *   - 고치기 버튼은 문제 줄에만, 화면에서 바로 고칠 수 있는 reason 에만 붙인다. 사용자가 해야 하는 일
- *     (Claude Code 다시 시작 등)은 버튼 없이 문구로만 안내한다.
- *   - 판정 자체(어떤 상태가 warn 인지)는 서버가 한다(status-api 계약). 여기서 새로 판정하는 것은 상태 API 에
+ *     (Claude Code 다시 시작 등)은 버튼 없이 hint 문구로만 안내한다.
+ *   - 판정 자체(어떤 상태가 warn 인지)는 서버가 한다(상태 API 계약). 여기서 새로 판정하는 것은 상태 API 에
  *     없는 조건부 줄(Claude Code·수집 도구·관계 그래프)뿐이다.
  *
  * @module features/settings/sheet-logic
  */
-import type { StatusLevel, StatusItem } from './status-api';
+import { statusReasonKey, type StatusItem, type StatusLevel } from '../../lib/status-api';
 import type { DiagData, LadybugStatus, VersionKey } from './types';
 
 /** 줄 오른쪽 버튼이 하는 일. 실행은 SettingsSheet 가 맡는다. */
@@ -38,6 +42,9 @@ export interface SheetLine {
   labelVars?: Record<string, unknown>;
   messageKey: string;
   messageVars?: Record<string, unknown>;
+  /** 문구 옆에 붙는 할 일·근거 값(설정 화면 전용). */
+  hintKey?: string;
+  hintVars?: Record<string, unknown>;
   action?: SheetAction;
 }
 
@@ -47,13 +54,22 @@ export type RelTime = (ms: number) => string;
 const K = 'ui:settings-view.sheet';
 export const BREW_UPGRADE = 'brew upgrade spyglass';
 
-/** 줄별로 문구가 있는 reason. 목록에 없는 reason 은 level 공통 문구로 보인다. */
+/** ui:status.<id>.<reason> 문구가 있는 reason(상태 API 계약 판정표). 그 밖은 level 공통 문구. */
 export const KNOWN_REASONS: Record<string, readonly string[]> = {
   version: ['up-to-date', 'checking', 'update-available', 'check-failed', 'restart-required', 'migration-lag'],
   hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving'],
   proxy: ['receiving', 'idle', 'bypassed', 'not-installed', 'corrupted'],
   disk: ['enough', 'unknown', 'low', 'critical'],
   config: ['valid', 'absent', 'parse-error'],
+};
+
+/** 설정 화면이 문구 옆에 붙이는 hint 가 있는 reason. 키: ui:settings-view.sheet.hint.<id>.<reason>. */
+export const HINT_REASONS: Record<string, readonly string[]> = {
+  version: ['update-available-brew', 'update-available-auto', 'check-failed', 'restart-required', 'migration-lag'],
+  hooks: ['receiving', 'not-receiving'],
+  proxy: ['receiving', 'bypassed'],
+  disk: ['low', 'critical'],
+  config: ['parse-error'],
 };
 
 const LEVEL_RANK: Record<StatusLevel, number> = { ok: 0, warn: 1, error: 2 };
@@ -66,37 +82,51 @@ export function levelIcon(level: StatusLevel): string {
   return level === 'ok' ? '✓' : level === 'warn' ? '⚠' : '✕';
 }
 
-function messageKey(id: string, item: { level: StatusLevel; reason: string }): string {
-  return KNOWN_REASONS[id]?.includes(item.reason) ? `${K}.${id}.${item.reason}` : `${K}.level.${item.level}`;
+/** 공용 문구 키(+detail 변수)와, 설정 화면 hint 키. hintReason 을 주면 reason 대신 그 이름으로 hint 를 찾는다. */
+function texts(
+  item: StatusItem,
+  extra: Record<string, unknown> = {},
+  hintReason: string = item.reason,
+): Pick<SheetLine, 'messageKey' | 'messageVars' | 'hintKey' | 'hintVars'> {
+  const known = KNOWN_REASONS[item.id]?.includes(item.reason);
+  const vars = { ...(item.detail as Record<string, unknown>), ...extra };
+  const hasHint = HINT_REASONS[item.id]?.includes(hintReason);
+  return {
+    messageKey: known ? statusReasonKey(item) : `${K}.level.${item.level}`,
+    messageVars: vars,
+    ...(hasHint ? { hintKey: `${K}.hint.${item.id}.${hintReason}`, hintVars: vars } : {}),
+  };
 }
 
-function when(ms: number | null | undefined, rel: RelTime): string | undefined {
-  return ms ? rel(ms) : undefined;
+function when(ms: number | null | undefined, rel: RelTime): string {
+  return ms ? rel(ms) : '—';
 }
 
 // ── 버전 ─────────────────────────────────────────────────────────────────────
 
-export function versionLine(item: Extract<StatusItem, { id: 'version' }>, rel: RelTime): SheetLine {
+export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLine {
   const d = item.detail;
   let action: SheetAction | undefined;
+  // 업데이트 방법은 설치 경로마다 다르다 — brew 는 명령 안내, 데스크톱 앱은 스스로 업데이트한다.
+  let hintReason = item.reason;
   if (item.reason === 'update-available') {
-    if (d.updateChannel === 'brew') action = { kind: 'copy', labelKey: `${K}.action.copy-command`, text: BREW_UPGRADE };
-    else if (d.updateChannel !== 'packaged') action = { kind: 'open-update', labelKey: `${K}.action.update` };
+    if (d.updateChannel === 'brew') {
+      hintReason = 'update-available-brew';
+      action = { kind: 'copy', labelKey: `${K}.action.copy-command`, text: BREW_UPGRADE };
+    } else if (d.updateChannel === 'packaged') {
+      hintReason = 'update-available-auto';
+    } else {
+      action = { kind: 'open-update', labelKey: `${K}.action.update` };
+    }
   } else if (item.reason === 'check-failed') {
     action = { kind: 'recheck', labelKey: `${K}.action.recheck` };
   }
-  // 업데이트 방법은 설치 경로마다 다르다 — brew 는 명령 안내, 데스크톱 앱은 스스로 업데이트한다.
-  let key = messageKey('version', item);
-  if (item.reason === 'update-available' && d.updateChannel === 'brew') key = `${K}.version.update-available-brew`;
-  if (item.reason === 'update-available' && d.updateChannel === 'packaged') key = `${K}.version.update-available-auto`;
-  const messageVars = { tag: d.latestTag ?? '', when: when(d.lastCheckedAt, rel) ?? '—', cmd: BREW_UPGRADE };
   return {
     id: 'version',
     level: item.level,
     labelKey: `${K}.version.label`,
-    labelVars: { version: d.runningVersion },
-    messageKey: key,
-    messageVars,
+    labelVars: { version: d.runningVersion ?? '' },
+    ...texts(item, { when: when(d.lastCheckedAt, rel), cmd: BREW_UPGRADE }, hintReason),
     action,
   };
 }
@@ -106,29 +136,24 @@ export function versionLine(item: Extract<StatusItem, { id: 'version' }>, rel: R
 const HOOK_FIXABLE = new Set(['profile-incomplete', 'not-registered', 'settings-broken', 'script-missing']);
 const PROXY_FIXABLE = new Set(['not-installed', 'corrupted']);
 
-export function hooksLine(item: Extract<StatusItem, { id: 'hooks' }>, rel: RelTime): SheetLine {
+export function hooksLine(item: StatusItem<'hooks'>, rel: RelTime): SheetLine {
   return {
     id: 'hooks',
     level: item.level,
     labelKey: `${K}.hooks.label`,
-    messageKey: messageKey('hooks', item),
-    messageVars: { when: when(item.detail.lastEventAt, rel) ?? '—' },
+    ...texts(item, { when: when(item.detail.lastEventAt, rel) }),
     action: item.level !== 'ok' && HOOK_FIXABLE.has(item.reason)
       ? { kind: 'install-hooks', labelKey: `${K}.action.fix` }
       : undefined,
   };
 }
 
-export function proxyLine(item: Extract<StatusItem, { id: 'proxy' }>, rel: RelTime): SheetLine {
+export function proxyLine(item: StatusItem<'proxy'>, rel: RelTime): SheetLine {
   return {
     id: 'proxy',
     level: item.level,
     labelKey: `${K}.proxy.label`,
-    messageKey: messageKey('proxy', item),
-    messageVars: {
-      when: when(item.detail.lastRequestAt, rel) ?? '—',
-      n: item.detail.bypassedSessions,
-    },
+    ...texts(item, { when: when(item.detail.lastRequestAt, rel) }),
     action: item.level !== 'ok' && PROXY_FIXABLE.has(item.reason)
       ? { kind: 'install-proxy', labelKey: `${K}.action.fix` }
       : undefined,
@@ -142,8 +167,8 @@ export function proxyLine(item: Extract<StatusItem, { id: 'proxy' }>, rel: RelTi
  * 둘 다 정상이면 "실행 중 · 데이터 N" (dataSize 는 진단 데이터가 오기 전이면 없음).
  */
 export function serverLine(
-  disk: Extract<StatusItem, { id: 'disk' }> | null,
-  config: Extract<StatusItem, { id: 'config' }> | null,
+  disk: StatusItem<'disk'> | null,
+  config: StatusItem<'config'> | null,
   formatSize: (bytes: number) => string,
   dataBytes: number | null,
 ): SheetLine {
@@ -158,19 +183,10 @@ export function serverLine(
   // 더 나쁜 쪽을 보인다. 같으면 디스크가 먼저(기록이 멈추는 쪽).
   if (disk && LEVEL_RANK[diskLevel] >= LEVEL_RANK[configLevel]) {
     const free = disk.detail.freeBytes;
-    return {
-      ...base,
-      level: disk.level,
-      messageKey: messageKey('disk', disk),
-      messageVars: { free: free != null ? formatSize(free) : '—' },
-    };
+    return { ...base, level: disk.level, ...texts(disk, { free: free != null ? formatSize(free) : '—' }) };
   }
-  return {
-    ...base,
-    level: config!.level,
-    messageKey: messageKey('config', config!),
-    messageVars: { path: config!.detail.path, error: config!.detail.error ?? '' },
-  };
+  const c = config!;
+  return { ...base, level: c.level, ...texts(c, { path: c.detail.path ?? '', error: c.detail.error ?? '' }) };
 }
 
 // ── 상태 API 에 없는, 문제일 때만 보이는 줄 ─────────────────────────────────────

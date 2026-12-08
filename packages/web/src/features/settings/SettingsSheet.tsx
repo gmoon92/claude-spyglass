@@ -35,7 +35,7 @@ import {
   type SheetAction,
   type SheetLine,
 } from './sheet-logic';
-import { fetchStatus, findItem, useStatus, type StatusData } from './status-api';
+import { findStatusItem as findItem, useStatus } from '../../lib/status-api';
 import { useAsyncResource } from './use-settings-diag';
 
 /** 상태 API fix 키의 구역 이름 — 이 id 로 줄에 앵커를 단다. */
@@ -60,7 +60,6 @@ export interface SettingsSheetProps {
   onCopy: (text: string) => void;
   /** 처음 열 때 스크롤할 구역 id(location.hash). */
   focusId?: string;
-  statusFetcher?: (signal: AbortSignal) => Promise<StatusData>;
   bundleFetcher?: (signal: AbortSignal) => Promise<DiagnosticBundle>;
   fixDeps?: FixDeps;
   /** 업데이트 창 열기 — 기본은 AppShell 의 단일 업데이트 모달. */
@@ -91,7 +90,10 @@ function StatusLine({
     <div className={`sheet-line sheet-line--${line.level}`} id={line.id} data-line={line.id}>
       <span className="sheet-line-icon" aria-hidden="true">{levelIcon(line.level)}</span>
       <span className="sheet-line-label">{t(line.labelKey, line.labelVars)}</span>
-      <span className="sheet-line-message">{t(line.messageKey, line.messageVars)}</span>
+      <span className="sheet-line-message">
+        {t(line.messageKey, line.messageVars)}
+        {line.hintKey && <span className="sheet-line-hint"> · {t(line.hintKey, line.hintVars)}</span>}
+      </span>
       {action && (
         <button
           type="button"
@@ -115,7 +117,6 @@ function StatusLine({
 export function SettingsSheet({
   onCopy,
   focusId,
-  statusFetcher = fetchStatus,
   bundleFetcher = fetchDiagnosticBundle,
   fixDeps = defaultFixDeps,
   onOpenUpdate,
@@ -126,7 +127,8 @@ export function SettingsSheet({
   const openModal = useVersionStore((s) => s.openModal);
   const openUpdate = onOpenUpdate ?? openModal;
 
-  const status = useStatus(statusFetcher);
+  // 다시 읽다 실패해도 줄이 사라지지 않게 이전 값을 둔다. 첫 읽기 실패(서버에 API 없음 등)는 data=null.
+  const status = useStatus({ keepLastOnError: true });
   const bundle = useAsyncResource(bundleFetcher);
   const b = bundle.data;
 
@@ -134,9 +136,9 @@ export function SettingsSheet({
   const [results, setResults] = useState<Record<string, FixResult>>({});
 
   const recheck = useCallback(() => {
-    status.refetch();
+    status.refresh();
     bundle.refetch();
-  }, [status.refetch, bundle.refetch]);
+  }, [status.refresh, bundle.refetch]);
 
   // ── 줄 만들기 ───────────────────────────────────────────────────────────────
   const lines = useMemo(() => {
@@ -216,13 +218,13 @@ export function SettingsSheet({
         </button>
       </header>
 
-      {!status.data && status.error && (
+      {!status.data && !status.loading && (
         <div className="sheet-line sheet-line--error" role="alert">
           <span className="sheet-line-icon" aria-hidden="true">{levelIcon('error')}</span>
-          <span className="sheet-line-message">{t(`${K}.status-failed`, { error: status.error })}</span>
+          <span className="sheet-line-message">{t(`${K}.status-failed`)}</span>
         </div>
       )}
-      {!status.data && !status.error && <div className="settings-loading">{t('ui:settings-view.loading')}</div>}
+      {status.loading && <div className="settings-loading">{t('ui:settings-view.loading')}</div>}
 
       {lines.version && <section className="settings-sheet-section">{renderLine(lines.version)}</section>}
 

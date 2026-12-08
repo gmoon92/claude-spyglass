@@ -78,8 +78,8 @@ let root: Root;
 let latest: StatusState | null = null;
 let calls = 0;
 
-function Probe({ intervalMs }: { intervalMs?: number }): null {
-  latest = useStatus({ intervalMs });
+function Probe({ intervalMs, keepLastOnError }: { intervalMs?: number; keepLastOnError?: boolean }): null {
+  latest = useStatus({ intervalMs, keepLastOnError });
   return null;
 }
 
@@ -141,6 +141,23 @@ describe('useStatus', () => {
     await act(async () => { vi.advanceTimersByTime(60_000); });
     await flush();
     expect(calls).toBe(3);
+  });
+
+  it('다시 읽다 실패하면 기본은 null, keepLastOnError 면 이전 값을 둔다', async () => {
+    let ok = true;
+    mockFetch(() => (ok ? new Response(JSON.stringify(statusEnvelope()), { status: 200 }) : new Response('x', { status: 500 })));
+    await act(async () => { root.render(<Probe keepLastOnError />); });
+    await flush();
+    ok = false;
+    await act(async () => { latest?.refresh(); });
+    await flush();
+    expect(latest?.data?.overall).toBe('warn');
+
+    await act(async () => { root.render(<Probe />); });
+    await flush();
+    await act(async () => { latest?.refresh(); });
+    await flush();
+    expect(latest?.data).toBeNull();
   });
 
   it('refresh() 로 바로 다시 읽는다', async () => {

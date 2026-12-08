@@ -721,6 +721,7 @@ body[data-app-mode="settings"] .main-layout {
 .sheet-line--error .sheet-line-icon { color: var(--danger-red, #e0413e); }
 .sheet-line-label { color: var(--text-1); font-weight: 600; }
 .sheet-line-message { color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
+.sheet-line-hint { color: var(--text-3); }
 .sheet-line-action {
   appearance: none;
   border: 1px solid var(--accent);

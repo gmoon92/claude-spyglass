@@ -3,7 +3,7 @@
  *
  * 설정 한 장(SettingsSheet) + 페칭 + 타입/로직 barrel.
  *   - 화면: SettingsSheet — 버전 줄 / 연결 상태 / 진단 정보(탭 없음)
- *   - 줄 판정: status-api(상태 API 임시 타입·훅) + sheet-logic, 고치기: fix-actions, 진단 정보: diagnostic-info
+ *   - 줄 판정: lib/status-api(상태 API 공용 타입·훅) + sheet-logic, 고치기: fix-actions, 진단 정보: diagnostic-info
  *   - 페칭: useAsyncResource + hooks-api(diag/hook/logs) + graph-api(graph/sqlite/proxy/install SSE)
  *   - 순수 로직: logic.ts(상태/헬스 결정), types.ts(/api/settings/* web-local contract)
  *
