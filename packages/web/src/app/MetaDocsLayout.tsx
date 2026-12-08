@@ -391,6 +391,13 @@ export function MetaDocsLayout(): ReactElement {
     [],
   );
 
+  // 요약 배지 클릭 → 그 배지의 표시 필터 + 타입 '전체'. 배지는 타입과 무관하게 projectFiltered 전체를 세므로,
+  //   타입 필터가 걸려 있으면 배지 숫자와 표 행 수가 달라진다 — 배지 숫자 = 누른 뒤 행 수가 되게 타입을 푼다.
+  const onSelectBadge = useCallback((value: DisplayFilter): void => {
+    setType('all');
+    setDisplay(value);
+  }, []);
+
   // 필터 버튼 클릭 → 그룹별 상태 갱신(원본 onMetaContainerClick 분기 동치).
   const onFilterChange = useCallback((group: MetaFilterGroup, value: string): void => {
     if (group === 'type') setType(value as TypeFilter);
@@ -503,7 +510,7 @@ export function MetaDocsLayout(): ReactElement {
             projectFiltered 로 센다 — 전체 rows 를 세면 다른 프로젝트 문서까지 '미사용'으로 잡혀 표와 어긋났다(ux-clarity A9).
             컴포넌트 root 가 id=metaDocsSummaryCards 를 부여 — meta-docs.css 의 #metaDocsSummaryCards{display:flex}
             (id 셀렉터) 가 가로 1줄 배치를 적용하므로 grid row3(auto) 에 콘텐츠 높이만 차지. */}
-        <MetaDocsSummaryCards rows={projectFiltered} onSelectDisplay={setDisplay} />
+        <MetaDocsSummaryCards rows={projectFiltered} onSelectDisplay={onSelectBadge} />
 
         {/* behavior 랭킹 mini-bar(원본 #metaDocsToolStats / cardToolCategories, :274) — grid row4(auto).
             선택 프로젝트의 문서별 invocations 랭킹(projectFiltered 주입 — 다른 프로젝트 동명 문서 혼입 차단).

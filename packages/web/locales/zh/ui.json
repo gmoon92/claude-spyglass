@@ -288,6 +288,7 @@
     "filter-type-label": "类型",
     "filter-display-label": "显示",
     "filter-all": "全部",
+    "filter-used": "仅已使用",
     "filter-unused": "仅未使用",
     "filter-orphan": "仅未登记调用",
     "include-deleted-label": "显示已删除",
