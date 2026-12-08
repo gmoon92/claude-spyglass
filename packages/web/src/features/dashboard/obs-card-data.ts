@@ -24,6 +24,9 @@ export interface BurnRatePayload {
   current_total?: number;
   yesterday_same_window?: number;
   delta_pct?: number | null;
+  /** 프록시를 거치지 않은 세션의 훅 추정 몫이 섞였는지(ux-clarity A6). */
+  estimated?: boolean;
+  estimated_tokens?: number;
 }
 
 /** burn-rate 빈 상태 판정 SSoT(원본 obs-panel.js:55). */

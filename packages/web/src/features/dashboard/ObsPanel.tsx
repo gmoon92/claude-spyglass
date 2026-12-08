@@ -85,11 +85,13 @@ export function BurnRateCard({
     (p.yesterday_same_window ?? 0) > 0
       ? t('ui:obs-panel.yesterday', { val: fmtToken(p.yesterday_same_window) })
       : '';
+  // 정의(ux-clarity A6): 상단 '토큰'과 같은 캐시 포함 전체. 프록시 없는 세션의 훅 추정이 섞이면 '추정' 표시.
+  const estimatedMark = p.estimated ? t('ui:obs-panel.estimated') : '';
   return (
-    <div className="obs-card" id="cardBurnRate">
+    <div className="obs-card" id="cardBurnRate" data-obs-tooltip="token-24h">
       <span className="obs-card-value">{fmtToken(total)}</span>
       <DeltaTrend delta={classifyDelta(p.delta_pct)} />
-      <span className="obs-card-sub">{sub}</span>
+      <span className="obs-card-sub">{[sub, estimatedMark].filter(Boolean).join(' · ')}</span>
       <span className="obs-card-spark">
         <SparklineBars values={values} width={SPARK_W} height={SPARK_H} />
       </span>
