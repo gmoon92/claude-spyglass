@@ -378,10 +378,6 @@
     "title-activity": "最近活动"
   },
   "obs-tooltip": {
-    "cache-health": {
-      "title": "Cache Health · 提示词缓存",
-      "desc": "提示词缓存的当前命中率与24小时趋势。\n· 大数字: cache_read / (input + cache_read)\n· 等级(●): ≥70% green / 30–69% blue / <30% amber\n· 节省: 通过缓存命中复用的输入 Token 累计量"
-    },
     "live-pulse": {
       "title": "Live Pulse · 实时活动",
       "desc": "当前会话活动状态。\n· 大文本: 最近一次事件发生时间（相对值）\n· ● n: 活跃会话数（最近60秒内有活动）\n· sparkline: 5分钟窗口内的工具调用数（Phase 2）"

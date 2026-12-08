@@ -378,10 +378,6 @@
     "title-activity": "마지막 활동"
   },
   "obs-tooltip": {
-    "cache-health": {
-      "title": "Cache Health · 프롬프트 캐시",
-      "desc": "프롬프트 캐시의 현재 hit ratio와 24시간 추세.\n· 큰 숫자: cache_read / (input + cache_read)\n· 등급(●): ≥70% green / 30~69% blue / <30% amber\n· 절감: 캐시 히트로 재사용된 input 토큰 누적"
-    },
     "live-pulse": {
       "title": "Live Pulse · 실시간 활동",
       "desc": "현재 세션 활동 상태.\n· 큰 텍스트: 가장 최근 이벤트 발생 시각 (relative)\n· ● n  : 활성 세션 수 (최근 60초 내 활동)\n· sparkline: 5분창 도구 호출 수 (Phase 2)"

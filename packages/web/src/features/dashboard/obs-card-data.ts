@@ -79,7 +79,7 @@ export interface CacheHealthPayload {
   estimated?: boolean;
 }
 
-/** cache-health 빈 상태 판정 SSoT(원본 obs-panel.js:85). */
+/** 캐시 카드(CacheHealthCard) 빈 상태 판정 SSoT(원본 obs-panel.js:85). */
 export function isCacheHealthEmpty(p: CacheHealthPayload | null | undefined): boolean {
   return !p || !Array.isArray(p.buckets) || p.hit_rate_now == null;
 }

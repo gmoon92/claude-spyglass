@@ -10,10 +10,11 @@
  * @module features/dashboard/tooltip
  */
 
-/** obs-tooltip 콘텐츠 키 집합(카드4 + 카테고리4 + anomaly). 각 키는 .title/.desc i18n 키 베이스. */
+/** obs-tooltip 콘텐츠 키 집합(카드4 + 카테고리4 + anomaly + 활동 카드). 각 키는 .title/.desc i18n 키 베이스. */
 export const OBS_TOOLTIP_KEYS = [
   'token-24h',
-  'cache-health',
+  'cache-hit', // ux-clarity D2: 캐시 카드 툴팁(예전 cache-health 는 분모 정의가 틀려 지움)
+  'last-activity', // ux-clarity D2: 활동 카드 툴팁
   'live-pulse',
   'tool-categories',
   'cat-Agent',

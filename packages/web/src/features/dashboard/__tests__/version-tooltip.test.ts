@@ -69,11 +69,11 @@ describe('tooltip — 위치 산술', () => {
 });
 
 describe('tooltip — 콘텐츠 키 레지스트리', () => {
-  it('obs 키 집합(카드4+카테고리4+anomaly)', () => {
+  it('obs 키 집합(카드4+카테고리4+anomaly+활동 카드)', () => {
     expect(OBS_TOOLTIP_KEYS).toContain('token-24h');
     expect(OBS_TOOLTIP_KEYS).toContain('cat-Agent');
     expect(OBS_TOOLTIP_KEYS).toContain('anomaly');
-    expect(OBS_TOOLTIP_KEYS).toHaveLength(9);
+    expect(OBS_TOOLTIP_KEYS).toHaveLength(10);
   });
   it('cache-panel 키 / stat 키', () => {
     expect([...CACHE_PANEL_TOOLTIP_KEYS]).toEqual(['hit-rate', 'ratio']);
