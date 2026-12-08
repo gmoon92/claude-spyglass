@@ -1,4 +1,4 @@
-import { settingsEnv } from '@spyglass/types';
+import { config } from '@spyglass/types';
 /**
  * capabilities.ts — Terminal capability detection.
  *
@@ -15,7 +15,7 @@ export type Capabilities = {
 };
 
 export function detect(): Capabilities {
-  const env = settingsEnv(); // 기본값 < 설정 파일 < 환경변수 병합(SPYGLASS_NO_MOTION 등)
+  const env = process.env; // 터미널 표준 변수(COLORTERM·TERM·LANG·NO_COLOR) — spyglass 설정이 아니다
   const colorterm = env.COLORTERM ?? '';
   const term = env.TERM ?? '';
   const lang = (env.LANG ?? '') + (env.LC_ALL ?? '');
@@ -24,7 +24,7 @@ export function detect(): Capabilities {
   const isLinuxConsole = term === 'linux';
   const inScreen = term.startsWith('screen');
   const noColor = env.NO_COLOR != null && env.NO_COLOR !== '';
-  const noMotion = env.SPYGLASS_NO_MOTION === '1';
+  const noMotion = config.tui.noMotion; // spyglass.tui.no-motion (1/true/on/yes)
 
   return {
     truecolor: truecolor && !isLinuxConsole && !noColor,
