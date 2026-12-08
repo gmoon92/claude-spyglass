@@ -133,7 +133,7 @@
     "global-row-title": "user(global) — 所有 cwd + 全局目录合并"
   },
   "infra": {
-    "new-requests-banner": "新增 {{count}} 条请求 — 点击跳转至最新"
+    "new-requests-banner": "鼠标位于表格上方，列表已暂停 · 新增 {{count}} 条请求 — 点击显示"
   },
   "llm-input": {
     "no-recent-proxy": "暂无最近的代理请求",
