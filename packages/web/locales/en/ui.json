@@ -24,6 +24,7 @@
       "th-session": "Sessions",
       "th-token": "Tokens",
       "th-item": "Items",
+      "th-item-title": "Number of documents defined in this project. The 'All' list on the right also includes global documents and unregistered calls used in this project, so it can be larger.",
       "sync-title": "Re-scan current cwd + global + all known cwds",
       "sync-label": "Sync",
       "vertical-handle-title": "Drag to resize height"

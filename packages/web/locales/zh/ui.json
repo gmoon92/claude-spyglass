@@ -24,6 +24,7 @@
       "th-session": "会话",
       "th-token": "Token",
       "th-item": "条目",
+      "th-item-title": "此项目中定义的文档数。右侧“全部”还包含此项目中调用的全局文档和未登记调用，因此可能更多。",
       "sync-title": "重新扫描当前 cwd + 全局 + 所有已知 cwd",
       "sync-label": "同步",
       "vertical-handle-title": "拖动调整高度"
