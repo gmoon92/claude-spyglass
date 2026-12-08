@@ -590,7 +590,7 @@
   },
   "stat-tooltip": {
     "context-growth": {
-      "desc": "Shows how much of what this session sends to Claude (its context) has built up as the conversation goes on.\n• The dark area is what has built up so far; the light area is what is left before the model's limit.\n• Limits differ by model; sessions using a 1M context are shown up to 1M tokens.\n• Near the limit, Claude Code automatically summarizes earlier conversation to shrink it, so right after that the chart may differ slightly from actual usage.",
+      "desc": "Shows how much of what this session sends to Claude (its context) has built up as the conversation goes on.\n• The dark area is what has built up so far; the light area is what is left before the model's limit.\n• Limits differ by model; sessions using a 1M context are shown up to 1M tokens.\n• Near the limit, Claude Code summarizes earlier conversation to shrink it (compaction, also via /compact). The dashed vertical line marks it, and the reduced amount shows from the next turn. Hover that turn to see tokens before → after.",
       "title": "Cumulative tokens"
     },
     "badge": {
@@ -625,7 +625,14 @@
       "accumulated-with-limit": "Accumulated {{value}} / {{limit}} tokens ({{percent}}%)",
       "accumulated": "Accumulated {{value}} tokens",
       "delta": "{{delta}} tokens vs. previous turn",
-      "model": "Model {{model}}"
+      "model": "Model {{model}}",
+      "compaction": "Compacted ({{trigger}}) {{pre}} → {{post}}",
+      "compaction-pending": "Compacted ({{trigger}}) {{pre}} → measuring",
+      "compaction-trigger": {
+        "auto": "auto",
+        "manual": "/compact",
+        "unknown": "-"
+      }
     },
     "api-requests": {
       "title": "Requests · API calls",

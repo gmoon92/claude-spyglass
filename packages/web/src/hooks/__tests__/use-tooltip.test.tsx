@@ -95,6 +95,18 @@ describe('TooltipLayer — point-hover store 구독(A-2)', () => {
     expect(el!.querySelector('.stat-tooltip-title')?.textContent).toBe('__TURN__');
   });
 
+  it('detail.compaction 이 있으면 압축 전→후 줄을 덧붙인다(측정 대기면 pending 문구)', () => {
+    act(() => root.render(<TooltipLayer />));
+    act(() => useTooltipStore.getState().setPointHover({
+      kind: 'ctx', detail: { ...ctxDetail, compaction: { trigger: 'auto', pre: '965.9K (97%)', post: '67.2K (7%)' } },
+    }));
+    expect(document.querySelector('.stat-tooltip')!.textContent).toContain('ui:stat-tooltip.point-hover.compaction');
+    act(() => useTooltipStore.getState().setPointHover({
+      kind: 'ctx', detail: { ...ctxDetail, compaction: { trigger: 'auto', pre: '965.9K (97%)', post: null } },
+    }));
+    expect(document.querySelector('.stat-tooltip')!.textContent).toContain('ui:stat-tooltip.point-hover.compaction-pending');
+  });
+
   it('store.clearPointHover() → Portal 숨김(다음 설명 툴팁 복원 가능 상태)', () => {
     act(() => root.render(<TooltipLayer />));
     act(() => useTooltipStore.getState().setPointHover({ kind: 'ctx', detail: ctxDetail }));

@@ -24,6 +24,8 @@ export interface ContextTurn {
     tokens_input?: number;
     window_max?: number;
     bloated_sys?: BloatedSys | null;
+    /** 턴 시작 시각(ms) — 압축 경계 배치(placeCompactionMarkers)에 쓴다. */
+    timestamp?: number;
   } | null;
   bloated_sys?: BloatedSys | null;
 }
@@ -90,6 +92,44 @@ export function extractBloatedSysFromTurns(
   return null;
 }
 
+/** 턴의 컨텍스트 값 — context_tokens 우선, 없으면 tokens_input. */
+function turnContextValue(t: ContextTurn): number {
+  return t.prompt?.context_tokens || t.prompt?.tokens_input || 0;
+}
+
+/** 서버 GET /api/sessions/:id/compactions 한 건(차트에 필요한 필드만). */
+export interface ContextCompaction {
+  at: number;
+  completed_at: number | null;
+  trigger: 'auto' | 'manual' | null;
+  pre_tokens: number | null;
+  /** null = 압축 뒤 요청이 아직 없음(측정 대기). */
+  post_tokens: number | null;
+  window_max: number | null;
+}
+
+/** 압축 경계 — sortedTurns[beforeIndex] 앞에 그린다. beforeIndex = n 이면 오른쪽 끝. */
+export interface CompactionMarker {
+  beforeIndex: number;
+  compaction: ContextCompaction;
+}
+
+/**
+ * 압축을 차트 x 위치(턴 사이)에 배치한다.
+ * 기준은 완료 시각(없으면 시작) 이후 처음 시작한 턴 — 압축 중에 입력한 턴은 압축 전 값으로 측정되므로 경계 앞에 둔다.
+ * 턴에 timestamp 가 없으면 그 턴은 비교에서 건너뛴다.
+ */
+export function placeCompactionMarkers(
+  sortedTurns: ReadonlyArray<ContextTurn>,
+  compactions: ReadonlyArray<ContextCompaction> | null | undefined,
+): CompactionMarker[] {
+  return (compactions || []).map((c) => {
+    const boundary = c.completed_at ?? c.at;
+    const idx = sortedTurns.findIndex((t) => (t.prompt?.timestamp ?? -Infinity) >= boundary);
+    return { beforeIndex: idx < 0 ? sortedTurns.length : idx, compaction: c };
+  });
+}
+
 /** 차트 계산 결과(컴포넌트가 캔버스에 그릴 입력). */
 export interface ContextChartModel {
   sortedTurns: ContextTurn[];
@@ -108,11 +148,12 @@ export function computeContextChartModel(
   turns: ReadonlyArray<ContextTurn> | null | undefined,
 ): ContextChartModel | null {
   if (!hasValidContextData(turns)) return null;
+  // 토큰을 못 채운 턴(0)은 뺀다 — 0 으로 그리면 압축처럼 보이는 가짜 하락이 생긴다.
   const sortedTurns = (turns || [])
-    .filter((t) => t.prompt)
+    .filter((t) => t.prompt && turnContextValue(t) > 0)
     .slice()
     .sort((a, b) => (a.turn_index ?? 0) - (b.turn_index ?? 0));
-  const values = sortedTurns.map((t) => t.prompt!.context_tokens || t.prompt!.tokens_input || 0);
+  const values = sortedTurns.map(turnContextValue);
   const window = resolveSessionContextWindow(sortedTurns);
   const maxVal = Math.max(window.size, ...values);
   const latest = values[values.length - 1];
@@ -211,6 +252,8 @@ export interface CtxPointHoverDetail {
   usagePercent: string | null;
   clientX: number;
   clientY: number;
+  /** 이 점 바로 앞에 압축 경계가 있을 때만 — 전/후 값은 'N.NK (P%)' 형식, post null = 측정 대기. */
+  compaction?: { trigger: 'auto' | 'manual' | null; pre: string | null; post: string | null };
 }
 
 /**
@@ -222,8 +265,9 @@ export function buildCtxPointHoverDetail(
   windowInfo: ContextWindowInfo,
   clientX: number,
   clientY: number,
+  compaction?: ContextCompaction | null,
 ): CtxPointHoverDetail {
-  return {
+  const detail: CtxPointHoverDetail = {
     turnIndex: pt.turnIndex,
     formattedValue: fmtK(pt.value),
     formattedDelta: pt.delta !== null ? fmtDelta(pt.delta) : null,
@@ -233,6 +277,13 @@ export function buildCtxPointHoverDetail(
     clientX,
     clientY,
   };
+  if (compaction) {
+    const size = compaction.window_max ?? windowInfo.size;
+    const fmt = (n: number | null) =>
+      n == null ? null : size > 0 ? `${fmtK(n)} (${Math.round((n / size) * 100)}%)` : fmtK(n);
+    detail.compaction = { trigger: compaction.trigger, pre: fmt(compaction.pre_tokens), post: fmt(compaction.post_tokens) };
+  }
+  return detail;
 }
 
 /** 'NK'(>=1000) / 정수 문자열(원본 fmtK). */

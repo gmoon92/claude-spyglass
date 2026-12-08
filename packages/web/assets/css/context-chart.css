@@ -6,6 +6,7 @@
   --ctx-chart-fill-normal:    rgba(217,119,87,0.22);  /* 라인 아래 = 사용량 (진한 fill) */
   --ctx-chart-fill-remaining: rgba(255,255,255,0.025);/* 라인 위 = 남은 한도 (매우 옅음) */
   --ctx-chart-stroke:         var(--accent);          /* 꺾은선 stroke */
+  --ctx-chart-compact:        var(--text-muted);      /* 압축 경계 세로 점선 (테마 따라감) */
 }
 
 /* contextGrowthChart canvas는 #chartSection .chart-wrap 안에 timelineChart와 sibling.
