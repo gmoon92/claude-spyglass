@@ -56,8 +56,9 @@ const missing = new Set<string>();
 for (const pkgJson of pkgJsons) {
   const ownerDir = dirname(pkgJson);
   for (const dep of readDeps(pkgJson)) {
-    // 워크스페이스 내부 패키지(@spyglass/*)는 심볼릭 링크라 별도 설치 대상 아님 — 제외.
-    if (dep.startsWith('@spyglass/')) continue;
+    // 워크스페이스 내부 패키지(@spyglass/*)도 검사한다 — 링크도 `bun install` 이 패키지별 node_modules 에
+    // 만든다. 패키지 사이 의존이 새로 생긴 커밋을 pull 한 뒤 링크가 없어 "Cannot find module '@spyglass/types'"
+    // 로 죽던 문제(4.12.0, storage → types)를 여기서 자동 복구한다.
     if (!isInstalled(dep, ownerDir)) missing.add(dep);
   }
 }
