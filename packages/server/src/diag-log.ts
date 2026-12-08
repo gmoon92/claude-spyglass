@@ -48,7 +48,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { shouldSuppressNonEssentialWrites, isVerboseLogging } from '@spyglass/storage';
-import { setting } from '@spyglass/types';
+import { config } from '@spyglass/types';
 
 /**
  * 플래그 평가는 storage/runtime/log.ts 가 SSoT — 진단 파일 기록과 정보성 콘솔 출력이
@@ -58,7 +58,7 @@ const ENABLED = isVerboseLogging();
 
 const HOME = process.env.HOME || process.env.USERPROFILE || process.cwd();
 const DEFAULT_LOG_DIR = resolve(HOME, '.spyglass', 'logs');
-const LOG_DIR = setting('SPYGLASS_DIAG_LOG_DIR') || DEFAULT_LOG_DIR;
+const LOG_DIR = config.logging.diagLogDir || DEFAULT_LOG_DIR;
 
 let initialized = false;
 

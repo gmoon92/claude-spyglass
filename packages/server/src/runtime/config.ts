@@ -1,5 +1,5 @@
 /**
- * 서버 런타임 설정 — 환경변수에서 PORT/HOST/DB_PATH/shutdown deadline 결정.
+ * 서버 런타임 설정 — application.yml(spyglass.server.*·paths.*)에서 PORT/HOST/DB_PATH/shutdown deadline 결정.
  *
  * 변경 이유: 환경변수 키·기본값·디폴트 설정 변경 시 한 곳만 수정.
  *
@@ -9,7 +9,7 @@
  */
 
 import { getDefaultDbPath } from '@spyglass/storage';
-import { DEFAULT_SPYGLASS_PORT, resolveSetting, setting, settingInt, type SettingKey } from '@spyglass/types';
+import { DEFAULT_SPYGLASS_PORT, config, resolveSetting, type SettingKey } from '@spyglass/types';
 
 /** 기본 포트 — 단일 출처는 @spyglass/types settings(45277, GLASS 키패드). */
 export const DEFAULT_PORT = DEFAULT_SPYGLASS_PORT;
@@ -17,7 +17,7 @@ export const DEFAULT_PORT = DEFAULT_SPYGLASS_PORT;
 /**
  * 설정값 + 구철자 별칭(consistency-hardening P2.1).
  *
- * 값은 settings(환경변수 > ~/.spyglass/config/spyglass.properties > 기본값)에서 읽는다.
+ * 값은 settings(환경변수 > ~/.spyglass/config/application.yml > 기본값)에서 읽는다.
  * 구버전은 `SPGLASS_*`(오타 — Y 누락)를 썼으므로, 신철자가 환경변수·설정 파일 어디에도 없을 때만
  * 구철자 환경변수를 하위 호환으로 본다. 우선순위: 신철자 env > 설정 파일 > 구철자 env > 기본값.
  */
@@ -40,9 +40,8 @@ export const DB_PATH = withLegacyAlias('SPYGLASS_DB_PATH') || getDefaultDbPath()
  * ANTHROPIC_BASE_URL(옛 포트)을 계속 쓰므로, 포트를 바꿔도 그 세션들이 끊기지 않게 한다.
  * PORT 와 같거나 잘못된 값은 뺀다.
  */
-export const LEGACY_PORTS: number[] = (setting('SPYGLASS_LEGACY_PORTS') ?? '')
-  .split(',')
-  .map((v) => parseInt(v.trim(), 10))
+export const LEGACY_PORTS: number[] = config.server.legacyPorts
+  .map((v) => parseInt(v, 10))
   .filter((n, i, a) => Number.isFinite(n) && n > 0 && n !== PORT && a.indexOf(n) === i);
 
 /** loopback(루프백) 주소 집합 — 이 외의 바인딩은 외부 노출 경고 대상. */
@@ -57,6 +56,6 @@ export function isNonLoopbackHost(host: string): boolean {
  * graceful shutdown deadline (ms).
  *  - daemon: SIGTERM/SIGINT 핸들러의 guard timer
  *  - lifecycle: awaitInFlight() 최대 대기
- *  - 기본 10초 — proxy 응답 평균 + dev UX 절충. 환경변수로 override.
+ *  - 기본 10초(spyglass.server.shutdown-timeout-ms) — proxy 응답 평균 + dev UX 절충.
  */
-export const SHUTDOWN_TIMEOUT_MS = settingInt('SPYGLASS_SHUTDOWN_TIMEOUT_MS', 10_000)!;
+export const SHUTDOWN_TIMEOUT_MS = config.server.shutdownTimeoutMs;
