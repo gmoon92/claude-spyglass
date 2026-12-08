@@ -15,16 +15,24 @@ import { runMigrations } from '../migrator';
 import { createEvent } from '../queries/event';
 import { createProxyRequest } from '../queries/proxy';
 import { getSessionCompactions } from '../queries/compaction';
+import { invalidateModelLimitsCache } from '../domain/model-limits';
 
 let db: Database;
 let seq = 0;
 
+// 모델 한도 시드·관측 캐시는 DB 가 아니라 프로세스 단위다. 같은 프로세스에서 앞서 돈 테스트 파일이
+//   축소 시드(claude-opus-5 없음)로 캐시를 채워 두면 window_max 가 관측 최대(902000)로 떨어진다.
+//   bun 의 파일 실행 순서는 파일 시스템마다 달라(CI 리눅스에서만 실패) 매 테스트 앞뒤로 비운다.
 beforeEach(() => {
+  invalidateModelLimitsCache();
   db = new Database(':memory:');
   runMigrations(db);
   seq = 0;
 });
-afterEach(() => db.close());
+afterEach(() => {
+  db.close();
+  invalidateModelLimitsCache();
+});
 
 const MAIN_SYSTEM = 'x-anthropic-billing-header: cc_version=2.1.339.abc; cc_entrypoint=cli; You are Claude Code';
 const SUB_SYSTEM = 'x-anthropic-billing-header: cc_version=2.1.339.abc; cc_entrypoint=cli; cc_is_subagent=true; You are a Claude agent';
