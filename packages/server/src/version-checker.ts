@@ -21,13 +21,31 @@ function checkIntervalMs(): number {
   return CHECK_INTERVAL_MS;
 }
 
+/**
+ * 최신 태그 확인 상태 — 화면이 "최신" 을 단정해도 되는지 판단하는 근거.
+ *   - pending : 기동 후 아직 한 번도 조회하지 않음
+ *   - ok      : 마지막 조회 성공(태그가 없어도 응답을 받았으면 성공)
+ *   - failed  : 마지막 조회 실패(오프라인·HTTP 오류) — latestTag 는 마지막으로 알던 값일 수 있다
+ */
+export type VersionCheckStatus = 'pending' | 'ok' | 'failed';
+
 export interface VersionCache {
+  /** 디스크에 설치된 버전(package.json 을 매번 다시 읽음). git pull 직후에는 실행 중 버전보다 앞선다. */
   currentVersion: string;
+  /** 이 서버 프로세스가 기동할 때 읽은 버전 — 실제로 돌고 있는 코드의 버전. */
+  runningVersion: string;
+  /** 설치 버전과 실행 중 버전이 다름 → 서버를 다시 시작해야 새 버전이 적용된다. */
+  restartRequired: boolean;
   latestTag: string | null;
   updateAvailable: boolean;
+  checkStatus: VersionCheckStatus;
+  /** 마지막으로 조회에 *성공한* 시각(unix ms). 한 번도 성공하지 못했으면 null. */
+  lastCheckedAt: number | null;
 }
 
 let cache: VersionCache | null = null;
+/** 기동 시점 버전 — 처음 읽을 때 한 번 고정한다(getRunningVersion). */
+let runningVersion: string | null = null;
 let checkTimer: ReturnType<typeof setInterval> | null = null;
 /** 진행 중인 조회 장애의 사유. null = 정상. 장애가 이어지는 동안 경고를 반복하지 않기 위한 상태. */
 let failingReason: string | null = null;
@@ -62,6 +80,7 @@ function shortReason(err: unknown): string {
 export function resetVersionCheckerForTests(): void {
   cache = null;
   failingReason = null;
+  runningVersion = null;
 }
 
 /**
@@ -79,6 +98,11 @@ function findPackageJsonPath(): string {
  * 로컬 package.json에서 버전을 읽는다.
  */
 function readCurrentVersion(): string {
+  // 데스크톱 번들은 SPYGLASS_APP_VERSION(release.app-version)으로 앱 버전을 주입한다 — 번들 안 package.json 은
+  //   앱 버전과 다를 수 있고, 데스크톱(server-version.js decideServerAction)이 /api/version 의 currentVersion 으로
+  //   "서버가 앱과 같은 버전인가" 를 판단하므로 주입값이 있으면 그것이 기준이다.
+  const appVersion = config.release.appVersion;
+  if (appVersion && appVersion.trim()) return appVersion.trim();
   const path = findPackageJsonPath();
   const raw = readFileSync(path, 'utf-8');
   const pkg = JSON.parse(raw);
@@ -86,10 +110,31 @@ function readCurrentVersion(): string {
 }
 
 /**
- * GitHub API(비인증)로 최신 태그를 조회한다.
- * 실패하면 null 을 반환한다. 경고는 장애가 시작될 때 한 줄만(reportFetchFailure).
+ * 실행 중 버전 — 처음 호출될 때 디스크 버전을 읽어 고정한다.
+ * 서버 기동 직후 startVersionCheckSchedule → check() 가 처음 부르므로 기동 시점 버전이 된다.
+ * 이후 git pull 로 package.json 이 바뀌어도 이 값은 바뀌지 않는다(같은 프로세스가 옛 코드를 돌리는 중).
  */
-async function fetchLatestTag(): Promise<string | null> {
+function getRunningVersion(): string {
+  if (runningVersion === null) runningVersion = readCurrentVersion();
+  return runningVersion;
+}
+
+/** 실행 중 버전과 설치 버전이 숫자로 다른가 — 'v' 접두 같은 표기 차이는 같은 버전으로 본다. */
+export function isRestartRequired(running: string, installed: string): boolean {
+  return running.replace(/[^0-9.]/g, '') !== installed.replace(/[^0-9.]/g, '');
+}
+
+/** 최신 태그 조회 결과 — failed 면 tag 는 null. 응답은 받았는데 semver 태그가 없으면 failed=false, tag=null. */
+interface LatestTagResult {
+  failed: boolean;
+  tag: string | null;
+}
+
+/**
+ * GitHub API(비인증)로 최신 태그를 조회한다.
+ * 실패(네트워크·HTTP 오류)는 failed=true 로 돌려준다. 경고는 장애가 시작될 때 한 줄만(reportFetchFailure).
+ */
+async function fetchLatestTag(): Promise<LatestTagResult> {
   try {
     const res = await fetch(GITHUB_TAGS_URL, {
       headers: {
@@ -99,23 +144,24 @@ async function fetchLatestTag(): Promise<string | null> {
     });
     if (!res.ok) {
       reportFetchFailure(`HTTP ${res.status}`);
-      return null;
+      return { failed: true, tag: null };
     }
     reportFetchRecovered();
     const tags = await res.json() as Array<{ name: string }>;
-    if (!Array.isArray(tags) || tags.length === 0) return null;
+    if (!Array.isArray(tags) || tags.length === 0) return { failed: false, tag: null };
     const semverNames = tags
       .map(t => t.name)
       .filter(n => /^v?\d+\.\d+\.\d+$/.test(n));
-    if (semverNames.length === 0) return null;
+    if (semverNames.length === 0) return { failed: false, tag: null };
     // isNewer(best, cur) === true 이면 cur이 더 큼.
-    return semverNames.reduce<string | null>(
+    const tag = semverNames.reduce<string | null>(
       (best, cur) => (best === null || isNewer(best, cur)) ? cur : best,
       null
     );
+    return { failed: false, tag };
   } catch (err) {
     reportFetchFailure(shortReason(err));
-    return null;
+    return { failed: true, tag: null };
   }
 }
 
@@ -161,13 +207,24 @@ function computeUpdateAvailable(current: string, latest: string | null): boolean
 
 /**
  * 캐시를 (재)구성한다. latestTag가 null이면 기존 캐시의 latestTag를 유지.
+ * checkStatus·lastCheckedAt 은 호출처가 이번 조회 결과로 정한다(조회 없는 갱신은 이전 값 유지).
  */
-function buildCache(currentVersion: string, latestTag: string | null): VersionCache {
+function buildCache(
+  currentVersion: string,
+  latestTag: string | null,
+  checkStatus: VersionCheckStatus,
+  lastCheckedAt: number | null,
+): VersionCache {
   const effectiveLatest = latestTag ?? cache?.latestTag ?? null;
+  const running = getRunningVersion();
   return {
     currentVersion,
+    runningVersion: running,
+    restartRequired: isRestartRequired(running, currentVersion),
     latestTag: effectiveLatest,
     updateAvailable: computeUpdateAvailable(currentVersion, effectiveLatest),
+    checkStatus,
+    lastCheckedAt,
   };
 }
 
@@ -179,10 +236,14 @@ function buildCache(currentVersion: string, latestTag: string | null): VersionCa
  * 서버 시작 시와 setInterval 콜백에서 호출.
  */
 export async function check(): Promise<void> {
+  getRunningVersion(); // 첫 호출(기동 직후)에 실행 중 버전을 고정 — 아래 디스크 읽기보다 먼저.
   const currentVersion = readCurrentVersion();
+  const result = await fetchLatestTag();
   // 조회가 실패하면 마지막으로 알던 최신 태그를 유지한다 — 오프라인 동안 업데이트 배지가 사라지지 않게.
-  const latestTag = (await fetchLatestTag()) ?? cache?.latestTag ?? null;
-  cache = buildCache(currentVersion, latestTag);
+  //   대신 checkStatus='failed' 로 "확인 실패" 를 알려, 화면이 최신이라고 단정하지 않게 한다.
+  const latestTag = result.tag ?? cache?.latestTag ?? null;
+  const lastCheckedAt = result.failed ? cache?.lastCheckedAt ?? null : Date.now();
+  cache = buildCache(currentVersion, latestTag, result.failed ? 'failed' : 'ok', lastCheckedAt);
   logVerbose(
     `[VersionChecker] current=${cache.currentVersion} latest=${cache.latestTag} updateAvailable=${cache.updateAvailable}`
   );
@@ -194,7 +255,7 @@ export async function check(): Promise<void> {
  */
 export function refreshAfterUpdate(): void {
   const currentVersion = readCurrentVersion();
-  cache = buildCache(currentVersion, cache?.latestTag ?? null);
+  cache = buildCache(currentVersion, cache?.latestTag ?? null, cache?.checkStatus ?? 'pending', cache?.lastCheckedAt ?? null);
   logVerbose(
     `[VersionChecker] Refreshed after update: current=${cache.currentVersion} updateAvailable=${cache.updateAvailable}`
   );
@@ -202,15 +263,20 @@ export function refreshAfterUpdate(): void {
 
 /**
  * 현재 캐시된 버전 정보를 반환한다.
- * 캐시가 없으면 기본값(최신 태그 null, 업데이트 불가)을 반환.
+ * 캐시가 없으면 기본값(최신 태그 null, 업데이트 불가, 확인 대기)을 반환.
  */
 export function getVersionCache(): VersionCache {
   if (!cache) {
+    const running = getRunningVersion();
     const currentVersion = readCurrentVersion();
     return {
       currentVersion,
+      runningVersion: running,
+      restartRequired: isRestartRequired(running, currentVersion),
       latestTag: null,
       updateAvailable: false,
+      checkStatus: 'pending',
+      lastCheckedAt: null,
     };
   }
   return cache;
