@@ -16,7 +16,7 @@
       "tool-empty": "无工具调用"
     },
     "turn-views": {
-      "bar-pct-title": "该轮次占会话总词元的比例。同一会话所有轮次之和为 100%（轮次输入+输出 ÷ 会话累计词元）。",
+      "bar-pct-title": "此轮次占会话全部词元的比例。一个会话的所有轮次加起来为 100%。",
       "sysrem-chip-title": "此轮次中新出现的系统提醒 {{count}} 条，点击查看原文。",
       "sysrem-title": "系统提醒",
       "sysrem-count": "· {{count}}条",
@@ -31,8 +31,8 @@
       "top-tool-badge": "最多调用工具：{{name}}（{{count}}次）",
       "meta-tool-count": "{{count}} 个轮次",
       "meta-title-tool": "工具：此轮次执行的 tool_call 数",
-      "meta-title-in": "IN：此轮次的输入词元总计",
-      "meta-title-out": "OUT：此轮次的输出词元总计",
+      "meta-title-in": "此轮次发送给 Claude 的输入词元数。",
+      "meta-title-out": "此轮次 Claude 输出的词元数。",
       "meta-title-dur": "⏱：用户提示词的 LLM 响应时间",
       "complexity-high": "高",
       "complexity-mid": "中等",
@@ -51,7 +51,11 @@
       "chip-group-multi": "{{name}} ×{{count}} (组)",
       "chip-group-single": "{{name}} (组)",
       "chip-aria-suffix": "芯片 — 点击跳转到对应行",
-      "active-turn-log-aria": "活动轮次请求日志"
+      "active-turn-log-aria": "活动轮次请求日志",
+      "meta-in-label": "输入",
+      "meta-out-label": "输出",
+      "complexity-high-title": "此轮次执行工具超过 15 次。",
+      "complexity-mid-title": "此轮次执行工具 6–15 次。"
     }
   }
 }

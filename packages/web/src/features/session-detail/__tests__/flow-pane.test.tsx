@@ -53,7 +53,7 @@ describe('FlowPane 골격', () => {
     expect(html).toContain('id="flowHeadActive"');
     // 활성 턴 메타 — 복잡도 mid(tool_call_count 7), 비용 30/40=75%.
     expect(html).toContain('complexity-mid');
-    expect(html).toContain('<span id="fhCost">75%</span>');
+    expect(html).toMatch(/<span id="fhCost"[^>]*>75%<\/span>/); // D5: 비중 뜻 툴팁(data-tip) 속성 허용
   });
 
   it('활성 turn-line(is-active) + chip-flow 임베드', () => {

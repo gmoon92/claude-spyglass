@@ -39,8 +39,9 @@ export interface ToolStatsMatrixProps {
   loading?: boolean;
 }
 
+/** 열 머리 — label 은 언어리소스 키, 뜻 툴팁은 `${label}-title`(ux-clarity D5). */
 const HEADERS: Array<{ key: ToolStatsSortKey; label: string; cls: string }> = [
-  { key: 'tool', label: 'Tool', cls: 'ts-mx-tool' },
+  { key: 'tool', label: 'ui:tool-stats.col-tool', cls: 'ts-mx-tool' },
   { key: 'avg', label: 'ui:tool-stats.col-avg', cls: 'ts-mx-num' },
   { key: 'calls', label: 'ui:tool-stats.col-calls', cls: 'ts-mx-num' },
   { key: 'tokens', label: 'ui:tool-stats.col-tokens', cls: 'ts-mx-num' },
@@ -80,11 +81,12 @@ export function ToolStatsMatrix({
           const state = sortState(sort, h.key);
           const dirCls = state === 'idle' ? '' : state === 'asc' ? 'sort-asc' : 'sort-desc';
           const cls = `ts-mx-cell ${h.cls} sortable ${dirCls}`.trim();
-          const label = h.key === 'tool' ? 'Tool' : t(h.label);
+          const label = t(h.label);
           return (
             <div
               key={h.key}
               data-ts-sort={h.key}
+              data-tip={t(`${h.label}-title`)}
               className={cls}
               tabIndex={0}
               role="columnheader"
@@ -113,7 +115,7 @@ export function ToolStatsMatrix({
             <div
               className="ts-mx-cell ts-mx-num"
               {...(r.durUnavailable
-                ? { 'data-duration-unavailable': 'true', 'data-tip': 'duration unavailable for older data' }
+                ? { 'data-duration-unavailable': 'true', 'data-tip': t('ui:tool-stats.duration-unavailable') }
                 : {})}
             >
               <span className="ts-mx-val">{fmtDur(r.durMs)}</span>

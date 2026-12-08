@@ -65,7 +65,8 @@
       "quality-group-label-period": "品質 · {{period}}",
       "volume-group-label-period": "累積 · {{period}}",
       "quality-group-aria-period": "リクエスト品質（{{period}}）",
-      "volume-group-aria-period": "累積ボリューム（{{period}}）"
+      "volume-group-aria-period": "累積ボリューム（{{period}}）",
+      "p95-label": "P95"
     },
     "requests-panel": {
       "label": "最近のリクエスト",
@@ -300,11 +301,11 @@
     "include-deleted-label": "削除済みも表示",
     "include-deleted-title": "過去の呼び出し履歴はあるがディスクから消えた項目も含めます",
     "search-placeholder": "名前で検索",
-    "card-used-title": "1回以上呼び出された Behavior Definitions",
+    "card-used-title": "1回以上使われたメタドキュメント(スキル・エージェント・コマンド)の数です。",
     "card-used-label": "使用済",
-    "card-unused-title": "カタログにあるが呼び出し0件",
+    "card-unused-title": "登録されているが、一度も使われていない項目の数です。",
     "card-unused-label": "未使用",
-    "card-orphan-title": "呼び出しはあるが現在のカタログにない（外部/削除された定義）",
+    "card-orphan-title": "使用記録はあるが、今の登録一覧にない項目の数です(削除済み、または別の場所にあります)。",
     "orphan-path-label": "未登録",
     "orphan-tooltip": "この呼び出しは別のワークスペース(.claude/)またはビルトイン/プラグイン定義から発生した可能性があります。同期時に複数のワークスペースをスキャンするとこの行がカタログ行に統合されます。",
     "deleted-badge-title": "現在ディスクから消えた定義 (soft-deleted)",
@@ -336,7 +337,15 @@
     "col-calls": "呼び出し",
     "col-tokens": "トークン",
     "col-pct": "貢献度",
-    "col-errors": "エラー"
+    "col-errors": "エラー",
+    "col-tool": "ツール",
+    "col-tool-title": "ツール名です。",
+    "col-avg-title": "このツールを1回実行するのにかかった平均時間です。",
+    "col-calls-title": "このツールを実行した回数です。",
+    "col-tokens-title": "このツールの実行とともに記録されたトークン数です。",
+    "col-pct-title": "全トークンのうち、このツールが占める割合です。",
+    "col-errors-title": "このツールの実行が失敗した回数です。",
+    "duration-unavailable": "古い記録のため、実行時間がありません。"
   },
   "syslib": {
     "no-prompts": "システムプロンプトがありません（dedup カタログが空）",
@@ -355,11 +364,14 @@
   "cache-panel": {
     "hit-rate": {
       "title": "キャッシュヒット率",
-      "desc": "全入力トークンのうちプロンプトキャッシュから読み込まれた割合。\n≥70%: green · 30–69%: orange · <30%: red。"
+      "desc": "Claude への入力のうち、以前送った内容をキャッシュから読み直した割合です。高いほど速く安くなります。\n70%以上は緑、30〜69%はオレンジ、30%未満は赤で表示します。"
     },
     "ratio": {
       "title": "キャッシュ書き込み / 読み取り比率",
-      "desc": "キャッシュトークンの Write(初回生成) vs Read(再利用) 比率。\nstable: Read ≥ 70% — キャッシュが十分再利用されています。\nbuilding: Read < 70% — キャッシュを蓄積中です。"
+      "desc": "キャッシュに新しく保存した量(キャッシュ書き込み)と、保存済みの内容を読み直した量(キャッシュ読み取り)の比率です。\n安定: 読み取りが70%以上 — 保存した内容をよく再利用しています。\n蓄積中: 読み取りが70%未満 — まだキャッシュを貯めています。",
+      "label": "キャッシュ書き込み / 読み取り",
+      "stable": "安定",
+      "building": "蓄積中"
     },
     "precision-tooltip": "{{pct}}% (精密値)"
   },
@@ -388,23 +400,23 @@
     },
     "cat-Agent": {
       "title": "Agent",
-      "desc": "Task ツール経由のサブエージェント呼び出しの割合。\n子ツール呼び出しが多いほど深さが増します。"
+      "desc": "サブタスク(作業の一部を任された補助の Claude)の割合です。\nサブタスクがさらに作業を分けると段階が深くなります。"
     },
     "cat-Skill": {
       "title": "Skill",
-      "desc": "スキル(SKILL.md)呼び出しの割合。\nドメイン知識・ワークフローのカプセル化に活用されます。"
+      "desc": "スキル(あらかじめ決めた作業手順)を使った割合です。"
     },
     "cat-MCP": {
       "title": "MCP",
-      "desc": "MCP サーバー経由の外部ツール呼び出しの割合。\n例: playwright, context7, sequential-thinking。"
+      "desc": "Claude Code の外の連携ツール(ブラウザ・ドキュメントなど)を使った割合です。\n例: playwright, context7。"
     },
     "cat-Native": {
       "title": "Native",
-      "desc": "Claude Code 内蔵ツールの割合。\nRead / Write / Edit / Bash / Grep / Glob 等。"
+      "desc": "Claude Code に組み込まれた基本ツール(ファイルの読み書き、コマンド実行、検索など)の割合です。"
     },
     "anomaly": {
       "title": "異常検知",
-      "desc": "過去24時間の異常パターン発生件数。\n· ツールエラー率 ≥5% (30分ウィンドウ)\n· 同一ツール ≥3回連続失敗\n· サブエージェント深さ ≥3 またはファンアウト ≥5\n· ターントークン ≥ p95×2"
+      "desc": "最近24時間に普段と違うことが起きた件数です。\n· 30分間でツール実行の5%以上が失敗\n· 同じツールが3回以上続けて失敗\n· サブタスクが3段階以上深くなる、または一度に5つ以上に分かれる\n· 1ターンのトークンが普段の大きいターン(上位5%)の2倍以上"
     },
     "token-24h": {
       "title": "トークン · 直近 24 時間",
@@ -615,7 +627,7 @@
       "cache": "プロンプトキャッシュヒット"
     },
     "sessions": {
-      "desc": "現在のフィルター期間内に作成された Claude Code セッション数。\nセッションは claude コマンド実行時に開始されます。",
+      "desc": "選んだ期間に始まったセッション数です。\nClaude Code を起動してから終了するまでが1セッションです。",
       "title": "総セッション数"
     },
     "active": {
@@ -623,12 +635,12 @@
       "title": "アクティブセッション"
     },
     "avg-duration": {
-      "desc": "prompt タイプリクエストの平均応答時間。\nLLM 推論とネットワーク遅延を含みます。",
+      "desc": "ユーザー入力1回に対して Claude が回答を終えるまでの平均時間です。\n長いほど待ち時間が長くなります。",
       "title": "平均応答時間"
     },
     "p95": {
-      "desc": "tool_call 応答時間の第 95 百分位。\n上位 5% の遅延リクエストを除いた基準値。",
-      "title": "P95応答時間"
+      "desc": "ツール実行100回のうち、最も遅い5回を除けばすべてこの時間内に終わりました。\n隣の平均(ユーザー入力への応答)とは数える対象が違います。",
+      "title": "遅いツール実行(P95)"
     },
     "err": {
       "desc": "ツール実行のうち実際に失敗した割合です。ユーザーが自分で中断した実行は数えません。\n0% を超えると数値が赤、1% を超えると枠全体が赤く強調されます。",

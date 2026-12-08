@@ -65,7 +65,8 @@
       "quality-group-label-period": "质量 · {{period}}",
       "volume-group-label-period": "累计 · {{period}}",
       "quality-group-aria-period": "请求质量（{{period}}）",
-      "volume-group-aria-period": "累计量（{{period}}）"
+      "volume-group-aria-period": "累计量（{{period}}）",
+      "p95-label": "P95"
     },
     "requests-panel": {
       "label": "最近请求",
@@ -300,11 +301,11 @@
     "include-deleted-label": "显示已删除",
     "include-deleted-title": "包含有历史调用记录但已从磁盘删除的条目",
     "search-placeholder": "按名称搜索",
-    "card-used-title": "至少被调用过一次的 Behavior Definitions",
+    "card-used-title": "至少被使用过一次的元文档(Skill、Agent、命令)数量。",
     "card-used-label": "已使用",
-    "card-unused-title": "在目录中但从未被调用",
+    "card-unused-title": "已登记但从未使用过的项目数量。",
     "card-unused-label": "未使用",
-    "card-orphan-title": "有调用记录但不在当前目录中（外部/已删除定义）",
+    "card-orphan-title": "有使用记录但不在当前登记列表中的项目数量(已删除或位于其他位置)。",
     "orphan-path-label": "未登记",
     "orphan-tooltip": "此调用可能来自其他工作区(.claude/)或内置/插件定义。同步时同时扫描多个工作区将把此行合并为目录条目。",
     "deleted-badge-title": "当前已从磁盘删除的定义 (soft-deleted)",
@@ -336,7 +337,15 @@
     "col-calls": "调用次数",
     "col-tokens": "词元",
     "col-pct": "占比",
-    "col-errors": "错误"
+    "col-errors": "错误",
+    "col-tool": "工具",
+    "col-tool-title": "工具名称。",
+    "col-avg-title": "该工具每次执行的平均耗时。",
+    "col-calls-title": "该工具的调用次数。",
+    "col-tokens-title": "与该工具调用一起记录的词元数。",
+    "col-pct-title": "该工具占全部词元的比例。",
+    "col-errors-title": "该工具调用失败的次数。",
+    "duration-unavailable": "旧记录没有执行时间。"
   },
   "syslib": {
     "no-prompts": "暂无系统提示词（dedup 目录为空）",
@@ -355,11 +364,14 @@
   "cache-panel": {
     "hit-rate": {
       "title": "缓存命中率",
-      "desc": "缓存读取量占总输入词元的比例。\n≥70%: green · 30–69%: orange · <30%: red。"
+      "desc": "发送给 Claude 的输入中，从缓存重新读取之前内容的比例。越高越快、越省。\n70% 及以上显示为绿色，30–69% 为橙色，低于 30% 为红色。"
     },
     "ratio": {
       "title": "缓存写入 / 读取比率",
-      "desc": "缓存词元的 Write（首次写入）vs Read（复用）比率。\nstable: Read ≥ 70% — 缓存复用良好。\nbuilding: Read < 70% — 缓存仍在填充中。"
+      "desc": "新写入缓存的量(缓存写入)与从缓存重新读取的量(缓存读取)之比。\n稳定：读取占 70% 及以上 — 已保存的内容被充分复用。\n积累中：读取低于 70% — 缓存仍在积累。",
+      "label": "缓存写入 / 读取",
+      "stable": "稳定",
+      "building": "积累中"
     },
     "precision-tooltip": "{{pct}}%（精确值）"
   },
@@ -388,23 +400,23 @@
     },
     "cat-Agent": {
       "title": "Agent",
-      "desc": "通过 Task 工具进行的子代理调用占比。\n子工具调用越多，嵌套深度越深。"
+      "desc": "子任务(接手部分工作的辅助 Claude)所占比例。\n子任务再次分派工作时，层级会加深。"
     },
     "cat-Skill": {
       "title": "Skill",
-      "desc": "技能（SKILL.md）调用占比。\n用于封装领域知识与工作流。"
+      "desc": "使用技能(预先定义的工作流程)的比例。"
     },
     "cat-MCP": {
       "title": "MCP",
-      "desc": "通过 MCP 服务器的外部工具调用占比。\n示例：playwright、context7、sequential-thinking。"
+      "desc": "使用 Claude Code 之外连接工具(浏览器、文档等)的比例。\n例如：playwright、context7。"
     },
     "cat-Native": {
       "title": "Native",
-      "desc": "Claude Code 内置工具占比。\nRead / Write / Edit / Bash / Grep / Glob 等。"
+      "desc": "Claude Code 内置基础工具(读写文件、执行命令、搜索等)所占比例。"
     },
     "anomaly": {
       "title": "异常检测",
-      "desc": "过去24小时内异常模式的发生次数。\n· 工具错误率 ≥5%（30分钟窗口）\n· 同一工具连续失败 ≥3次\n· 子代理深度 ≥3 或扇出 ≥5\n· 轮次词元 ≥ p95×2"
+      "desc": "最近 24 小时内出现异常情况的次数。\n· 30 分钟内工具调用失败率达到 5% 及以上\n· 同一工具连续失败 3 次及以上\n· 子任务嵌套 3 层及以上，或一次分派 5 个及以上\n· 单个轮次的词元达到平时较大轮次(前 5%)的 2 倍及以上"
     },
     "token-24h": {
       "title": "词元 · 最近 24 小时",
@@ -615,7 +627,7 @@
       "cache": "命中缓存"
     },
     "sessions": {
-      "desc": "当前筛选时间段内创建的 Claude Code 会话数。\n执行 claude 命令时会话开始。",
+      "desc": "所选期间内开始的会话数。\n从启动 Claude Code 到退出为一个会话。",
       "title": "总会话数"
     },
     "active": {
@@ -623,12 +635,12 @@
       "title": "活跃会话"
     },
     "avg-duration": {
-      "desc": "prompt 类型请求的平均响应时间。\n包含 LLM 推理和网络延迟。",
+      "desc": "每次用户输入后，Claude 完成回答所用的平均时间。\n越长表示等待越久。",
       "title": "平均响应时间"
     },
     "p95": {
-      "desc": "tool_call 响应时间的第 95 百分位。\n排除最慢 5% 请求后的基准值。",
-      "title": "P95 响应时间"
+      "desc": "每 100 次工具调用中，除最慢的 5 次外都在此时间内完成。\n与旁边的平均值(用户输入的响应)统计对象不同。",
+      "title": "较慢的工具调用(P95)"
     },
     "err": {
       "desc": "工具执行中实际失败的比例。用户主动中断的执行不计入。\n超过 0% 时数字变红，超过 1% 时整个卡片以红色突出显示。",

@@ -84,7 +84,7 @@ export function TimelineMeta({ summary, periodLabel }: TimelineMetaProps): React
           <span className="header-stat-value" id="stat-p95">
             {summary ? formatP95(summary.p95DurationMs) : '--'}
           </span>
-          <span className="header-stat-label">P95</span>
+          <span className="header-stat-label">{t('ui:html.timeline-meta.p95-label')}</span>
         </div>
         <div className={errCardCls} data-stat-tooltip="err">
           <span className="header-stat-value" id="stat-error-rate">

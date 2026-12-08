@@ -46,9 +46,9 @@ export function CachePanel({ data }: CachePanelProps): ReactElement | null {
   return (
     <div className="cache-panel" id="cachePanel">
       <div className="cache-panel-overall" id="cachePanelOverall">
-        {/* Hit Rate 섹션 */}
+        {/* 캐시 적중률 섹션 — 라벨·상태 문구는 언어리소스(ux-clarity D5, 예전 'Hit Rate' 영문 고정) */}
         <div className="cache-section" data-cache-panel-tooltip="hit-rate">
-          <span className="cache-panel-label">Hit Rate</span>
+          <span className="cache-panel-label">{t('ui:cache-panel.hit-rate.title')}</span>
           <div className="cache-bar-wrap">
             <div
               id="cacheHitFill"
@@ -63,9 +63,9 @@ export function CachePanel({ data }: CachePanelProps): ReactElement | null {
           </span>
         </div>
 
-        {/* Creation vs Read 비율 섹션 */}
+        {/* 캐시 쓰기 / 읽기 비율 섹션 */}
         <div className="cache-section" data-cache-panel-tooltip="ratio">
-          <span className="cache-panel-label">Creation / Read</span>
+          <span className="cache-panel-label">{t('ui:cache-panel.ratio.label')}</span>
           <div className="cache-ratio-wrap">
             <div
               id="cacheRatioCreate"
@@ -81,7 +81,7 @@ export function CachePanel({ data }: CachePanelProps): ReactElement | null {
             />
           </div>
           <span className="cache-ratio-label" id="cacheRatioLabel">
-            {ratio.ratioLabel}
+            {t(`ui:cache-panel.ratio.${ratio.ratioLabel}`)}
           </span>
         </div>
       </div>

@@ -16,7 +16,7 @@
       "tool-empty": "ツール呼び出しなし"
     },
     "turn-views": {
-      "bar-pct-title": "このターンがセッション全体のトークンに占める割合。同じセッションの全ターン合計が 100%（ターンの入力+出力 ÷ セッション累積トークン）。",
+      "bar-pct-title": "このターンがセッション全体のトークンに占める割合です。1セッションの全ターンを足すと100%になります。",
       "sysrem-chip-title": "このターンで新たに登場したシステムリマインダー {{count}}件。クリックで原文を表示。",
       "sysrem-title": "システムリマインダー",
       "sysrem-count": "· {{count}}件",
@@ -31,8 +31,8 @@
       "top-tool-badge": "最多呼び出し Tool: {{name}}（{{count}}回）",
       "meta-tool-count": "ターン {{count}}個",
       "meta-title-tool": "ツール: このターンで実行された tool_call 数",
-      "meta-title-in": "IN: このターンの入力トークン合計",
-      "meta-title-out": "OUT: このターンの出力トークン合計",
+      "meta-title-in": "このターンで Claude に送った入力トークン数です。",
+      "meta-title-out": "このターンで Claude が出力したトークン数です。",
       "meta-title-dur": "⏱: ユーザープロンプトの LLM 応答時間",
       "complexity-high": "複雑",
       "complexity-mid": "中程度",
@@ -51,7 +51,11 @@
       "chip-group-multi": "{{name}} ×{{count}} (グループ)",
       "chip-group-single": "{{name}} (グループ)",
       "chip-aria-suffix": "チップ — クリックで該当行へ移動",
-      "active-turn-log-aria": "アクティブターンリクエストログ"
+      "active-turn-log-aria": "アクティブターンリクエストログ",
+      "meta-in-label": "入力",
+      "meta-out-label": "出力",
+      "complexity-high-title": "このターンでツールを15回より多く実行しました。",
+      "complexity-mid-title": "このターンでツールを6〜15回実行しました。"
     }
   }
 }
