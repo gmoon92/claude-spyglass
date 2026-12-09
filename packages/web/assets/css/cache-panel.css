@@ -192,6 +192,16 @@
 
 .usage-section + .usage-section { border-left: 1px solid var(--border); }
 
+/* 칸 라벨은 좁은 폭 안에서 줄바꿈한다(D7 후속) — 한 줄(nowrap)로 두면 en 'REQUESTS THAT USED THE MOST TOKENS'
+   가 칸 폭을 거의 다 가져가 1024px 화면에서 요청 내용이 41px('Write …')만 남았다.
+   목록이 3줄이라 라벨이 2~3줄이 되어도 칸 높이는 그대로다. */
+.usage-section > .cache-panel-label {
+  flex: 0 1 auto;
+  max-width: 96px;
+  white-space: normal;
+  line-height: 1.35;
+}
+
 .usage-day-bars {
   display: flex;
   align-items: flex-end;
