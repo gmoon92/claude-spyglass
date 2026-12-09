@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
+  buildUnifiedFlowQuery,
   toFlowNodes,
   toFlowEdges,
   toGraphEdges,
@@ -86,5 +87,20 @@ describe('toGraphEdges', () => {
       { id: 'e1', source: 'center', target: 'a' },
       { id: 'e2', source: 'a', target: 'center' },
     ]);
+  });
+});
+
+// ux-clarity 점검 M-10: 흐름 그래프도 선택 프로젝트로 센다.
+describe('buildUnifiedFlowQuery', () => {
+  const args = { centerKind: 'skill', centerName: 'commit', project: 'claude-spyglass', depth: 3 };
+  it('선택 프로젝트를 project 로 싣는다', () => {
+    const q = buildUnifiedFlowQuery(args, { from: 1, to: 2 });
+    expect(q.get('project')).toBe('claude-spyglass');
+    expect(q.get('fromTs')).toBe('1');
+    expect(q.get('center_name')).toBe('commit');
+  });
+  it('전체 보기·미선택이면 project 를 싣지 않는다', () => {
+    expect(buildUnifiedFlowQuery({ ...args, project: '__global__' }, {}).has('project')).toBe(false);
+    expect(buildUnifiedFlowQuery({ ...args, project: null }, {}).has('project')).toBe(false);
   });
 });

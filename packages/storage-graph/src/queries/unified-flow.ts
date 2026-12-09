@@ -117,6 +117,11 @@ export interface UnifiedFlowParams {
   /** 가변 깊이 상한 (1~30). 현재 타임라인 복원은 turn 범위라 meta 기록용. 기본 30. */
   depth?: number;
   project?: string | null;
+  /**
+   * 프로젝트 세션 ID 목록(별칭 포함, 호출자가 SQLite sessions 에서 푼 값). 주어지면 이 세션의 시드만 쓴다.
+   * null/미지정이면 전체 — 그래프에는 프로젝트 이름 별칭이 없어 이름 대신 세션 ID 로 거른다(ux-clarity 점검 M-10).
+   */
+  projectSessionIds?: string[] | null;
   fromTs?: number;
   toTs?: number;
   /** seed (center 메타가 사용된) ToolCall 최대 개수. 기본 32. */
@@ -178,7 +183,7 @@ export async function getUnifiedFlow(
   const seeds = await fetchCenterSeeds(client, {
     centerKind: params.centerKind,
     centerName: params.centerName,
-    project: params.project ?? null,
+    projectSessionIds: params.projectSessionIds ?? null,
     fromTs: params.fromTs ?? null,
     toTs: params.toTs ?? null,
     maxSeeds,
@@ -249,7 +254,7 @@ interface SeedRow {
 interface FetchCenterSeedsParams {
   centerKind: MetaDocKind;
   centerName: string;
-  project: string | null;
+  projectSessionIds: string[] | null;
   fromTs: number | null;
   toTs: number | null;
   maxSeeds: number;
@@ -270,7 +275,7 @@ async function fetchCenterSeeds(
   const conds: string[] = [];
   if (p.fromTs !== null) conds.push('seed.started_at >= $fromTs');
   if (p.toTs !== null) conds.push('seed.started_at <= $toTs');
-  if (p.project !== null) conds.push('seed.session_id IN $projectSessionIds');
+  if (p.projectSessionIds !== null) conds.push('seed.session_id IN $projectSessionIds');
   const whereClause = conds.length > 0 ? `WHERE ${conds.join(' AND ')}` : '';
 
   const cypher =
@@ -287,7 +292,7 @@ async function fetchCenterSeeds(
     centerName: p.centerName,
     fromTs: p.fromTs,
     toTs: p.toTs,
-    projectSessionIds: [],
+    projectSessionIds: p.projectSessionIds ?? [],
   });
 
   return result.rows.map((r) => ({
