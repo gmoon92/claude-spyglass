@@ -52,7 +52,7 @@
       "aria": "요약 지표",
       "quality-group-aria": "요청 품질 (전체 기간)",
       "quality-group-label": "품질 · 전체 기간",
-      "avg-label": "평균",
+      "avg-label": "평균 도구 실행",
       "error-rate-label": "오류율",
       "volume-group-aria": "누적 볼륨 (전체 기간)",
       "volume-group-label": "누적 · 전체 기간",
@@ -64,7 +64,7 @@
       "volume-group-label-period": "누적 · {{period}}",
       "quality-group-aria-period": "요청 품질 ({{period}})",
       "volume-group-aria-period": "누적 볼륨 ({{period}})",
-      "p95-label": "P95"
+      "p95-label": "도구 실행 P95"
     },
     "requests-panel": {
       "label": "최근 요청",
@@ -499,12 +499,12 @@
       "desc": "선택한 기간에 시작된 세션 수입니다.\nClaude Code 를 한 번 켜서 끌 때까지가 세션 하나입니다."
     },
     "avg-duration": {
-      "title": "평균 응답 시간",
-      "desc": "사용자 입력 한 번에 Claude 가 답을 마칠 때까지 걸린 평균 시간입니다.\n길수록 기다리는 시간이 깁니다."
+      "title": "평균 도구 실행 시간",
+      "desc": "도구(Read·Bash 등)를 한 번 실행하는 데 걸린 평균 시간입니다.\nClaude 가 답을 쓰는 시간은 들어가지 않습니다."
     },
     "p95": {
       "title": "느린 도구 실행(P95)",
-      "desc": "도구 실행 100번 중 가장 느린 5번을 빼면 모두 이 시간 안에 끝났습니다.\n옆의 평균(사용자 입력 응답)과는 세는 대상이 다릅니다."
+      "desc": "도구 실행 100번 중 가장 느린 5번을 빼면 모두 이 시간 안에 끝났습니다.\n평균은 짧은데 이 값이 길면 가끔 아주 오래 걸리는 도구 실행이 있다는 뜻입니다."
     },
     "err": {
       "desc": "도구 실행 중 실제로 실패한 비율입니다. 사용자가 직접 중단한 실행은 빼고 셉니다.\n0% 보다 크면 숫자가 빨간색, 1% 를 넘으면 칸 전체가 빨갛게 강조됩니다.",

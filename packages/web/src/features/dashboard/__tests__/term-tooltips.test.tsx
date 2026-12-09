@@ -110,3 +110,27 @@ describe('툴팁 문구 — 개발자 말 없이, 4개 언어', () => {
     for (const k of keys) expect(at(ui, k), k).toBeTruthy();
   });
 });
+
+// ux-clarity D-17: 상단 '평균'·P95 는 도구 실행 시간(aggregate-latency.ts, type='tool_call' AND event_type='tool')이다.
+//   81d632d 가 툴팁을 "사용자 입력 응답 시간" 으로 잘못 확정한 적이 있어 라벨·툴팁이 도구 실행을 말하는지 고정한다.
+describe('평균·P95 — 실제 값(도구 실행 시간)에 맞는 라벨·툴팁', () => {
+  const TOOL = { ko: /도구/, en: /tool/i, ja: /ツール/, zh: /工具/ };
+  const USER_INPUT = { ko: /사용자 입력/, en: /user input/i, ja: /ユーザー入力/, zh: /用户输入/ };
+  const LOCALES = { ko: koUi, en: enUi, ja: jaUi, zh: zhUi } as unknown as Record<keyof typeof TOOL, any>;
+  for (const lang of Object.keys(LOCALES) as Array<keyof typeof TOOL>) {
+    it(`${lang}: 라벨·툴팁이 도구 실행을 말하고 '사용자 입력 응답' 이라 하지 않는다`, () => {
+      const ui = LOCALES[lang];
+      const texts = [
+        ui.html['timeline-meta']['avg-label'],
+        ui.html['timeline-meta']['p95-label'],
+        ui['stat-tooltip']['avg-duration'].title,
+        ui['stat-tooltip']['avg-duration'].desc,
+        ui['stat-tooltip'].p95.desc,
+      ];
+      for (const s of texts) {
+        expect(s, s).toMatch(TOOL[lang]);
+        expect(s, s).not.toMatch(USER_INPUT[lang]);
+      }
+    });
+  }
+});
