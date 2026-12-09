@@ -100,6 +100,8 @@ export function BrowseLayout(): ReactElement {
   const setSessions = useSSEStore((s) => s.setSessions);
   // SSE 캐시미스 신호(sse-store) — true 면 좌측 세션 목록을 네트워크로 재시드해야 한다(기능 결함 #11).
   const needsSessionsRefetch = useSSEStore((s) => s.needsSessionsRefetch);
+  // SSE 재연결 신호(ops #14) — 끊긴 동안 빠진 요청·세션·통계를 다시 읽는다(아래 population effect 의존성).
+  const sseResyncs = useSSEStore((s) => s.resyncs);
   // 좌측 세션 목록 초기/전환 로딩 — 첫 시드 fetch 전(또는 프로젝트 전환 중) 빈 목록을 "데이터 없음" 대신
   //   스켈레톤으로 보여주기 위한 표지. 초기값 true(마운트 직후 population fetch 예정).
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -346,7 +348,8 @@ export function BrowseLayout(): ReactElement {
       /* silent — fetcher 가 이미 안전 폴백(null/[]). UI 는 빈 상태 유지(원본 silent catch 동치). */
     });
     return () => ctrl.abort();
-  }, [setSessions, activeRange]);
+    // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
+  }, [setSessions, activeRange, sseResyncs]);
 
   // 모델 도넛 — selectedProject 스코프 fetch 를 메인 population 에서 분리(A3 연쇄 리로드 방지).
   //   model-usage 만 selectedProject 에 의존하므로 별도 effect 로 떼어내, 프로젝트 전환/auto-select 시

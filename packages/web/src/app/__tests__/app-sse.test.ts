@@ -64,3 +64,27 @@ describe('buildAppSSECallbacks — 생명주기 합성(onOpen/onError)', () => {
     expect(cb.onOpen === undefined || typeof cb.onOpen === 'function').toBe(true);
   });
 });
+
+// ops #14: 재연결 뒤 끊긴 구간의 요청이 최근 요청 표에서 영구히 빠졌다(이벤트 id 없음 + 재조회 없음).
+//   → 끊겼다가 다시 연결되면 sse-store.resyncs 를 올려, 화면(BrowseLayout·세션 상세)이 다시 읽게 한다.
+describe('buildAppSSECallbacks — 재연결 뒤 다시 읽기 신호(ops #14)', () => {
+  it('첫 연결은 신호를 올리지 않는다', () => {
+    const cb = buildAppSSECallbacks({});
+    cb.onOpen?.();
+    expect(useSSEStore.getState().resyncs).toBe(0);
+  });
+
+  it('끊겼다가 다시 연결되면 한 번 올리고, 주입한 onOpen 도 부른다', () => {
+    let opened = 0;
+    const cb = buildAppSSECallbacks({ onOpen: () => { opened += 1; } });
+    cb.onOpen?.();
+    cb.onError?.();
+    cb.onError?.(); // 재시도 중 여러 번 실패해도
+    cb.onOpen?.();
+    expect(useSSEStore.getState().resyncs).toBe(1);
+    expect(opened).toBe(2);
+    cb.onOpen?.(); // 끊김 없이 다시 open 이 와도 올리지 않는다
+    expect(useSSEStore.getState().resyncs).toBe(1);
+  });
+});
+

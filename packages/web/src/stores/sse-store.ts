@@ -69,6 +69,11 @@ export interface SSEStoreState {
    * 세션 상세(useSessionLoad)가 구독해 컨텍스트 값을 다시 받는다.
    */
   compactSignals: Record<string, number>;
+  /**
+   * SSE 가 끊겼다가 다시 연결된 횟수(ops #14). 끊긴 동안의 이벤트는 다시 오지 않으므로(이벤트 id 없음),
+   * 이 값이 바뀌면 화면(BrowseLayout 목록·통계, 세션 상세)이 서버에서 다시 읽어 빈 구간을 메운다.
+   */
+  resyncs: number;
 
   // ── 액션 (SSE 3 핸들러 순수 전이) ──
   /** new_request: 세션 total_tokens 패치(+캐시미스 신호) + feed prepend/upsert(+cap). */
@@ -83,6 +88,8 @@ export interface SSEStoreState {
   setSessions: (sessions: SessionCacheRow[]) => void;
   /** refetch 신호 내림(fetch 완료 후). */
   clearSessionsRefetch: () => void;
+  /** 재연결 신호 올리기(app-sse 가 끊김 뒤 onOpen 에서 부른다). */
+  markResync: () => void;
 }
 
 /** 진짜 초기값 — 테스트 beforeEach 복원 SSoT(app-store initialState 패턴). */
@@ -92,6 +99,7 @@ export const initialSSEState = {
   sessions: [] as SessionCacheRow[],
   needsSessionsRefetch: false,
   compactSignals: {} as Record<string, number>,
+  resyncs: 0,
 };
 
 /**
@@ -172,4 +180,5 @@ export const useSSEStore = create<SSEStoreState>()((set) => ({
   // ── 시드/신호 제어 ──
   setSessions: (sessions) => set({ sessions, needsSessionsRefetch: false }),
   clearSessionsRefetch: () => set({ needsSessionsRefetch: false }),
+  markResync: () => set((state) => ({ resyncs: state.resyncs + 1 })),
 }));
