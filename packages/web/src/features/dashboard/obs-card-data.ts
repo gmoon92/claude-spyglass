@@ -73,15 +73,29 @@ export function classifyDelta(deltaPct: number | null | undefined): DeltaView {
 // ── W2. Cache Health ──────────────────────────────────────────────────────────
 export interface CacheHealthPayload {
   buckets?: Array<{ hour_ts?: number; hit_rate?: number; savings_tokens?: number }> | null;
+  /** 데이터가 있는 가장 최근 1시간의 비율(선의 끝). */
   hit_rate_now?: number | null;
+  /** 기간(최근 24시간) 전체 비율 — 카드 큰 숫자. 오른쪽 캐시 패널과 같은 정의(ux-clarity X3). 옛 서버엔 없다. */
+  hit_rate_window?: number | null;
+  /** 기간 동안 캐시에서 읽은 토큰 수(절감량이 아니다 — 화면 '캐시 읽기'). */
   savings_tokens_total?: number;
   /** 프록시를 거치지 않은 세션의 훅 추정이 섞였는지 — 토큰 카드(A6)와 같은 규칙으로 '추정 포함' 표시. */
   estimated?: boolean;
 }
 
+/**
+ * 카드 큰 숫자·톤에 쓰는 비율 — 기간 전체 비율(hit_rate_window), 옛 서버면 최근 1시간(hit_rate_now). 없으면 null.
+ * 예전에는 최근 1시간 값을 보여 같은 화면 오른쪽 캐시 패널(기간 비율)과 값이 갈렸다(X3).
+ */
+export function cacheHealthRate(p: CacheHealthPayload | null | undefined): number | null {
+  if (!p) return null;
+  if (typeof p.hit_rate_window === 'number') return p.hit_rate_window;
+  return typeof p.hit_rate_now === 'number' ? p.hit_rate_now : null;
+}
+
 /** 캐시 카드(CacheHealthCard) 빈 상태 판정 SSoT(원본 obs-panel.js:85). */
 export function isCacheHealthEmpty(p: CacheHealthPayload | null | undefined): boolean {
-  return !p || !Array.isArray(p.buckets) || p.hit_rate_now == null;
+  return !p || !Array.isArray(p.buckets) || cacheHealthRate(p) == null;
 }
 
 /** hit_rate_now → 트렌드 톤 클래스(원본: ≥0.7 is-up / ≥0.3 is-down / else is-warn). */

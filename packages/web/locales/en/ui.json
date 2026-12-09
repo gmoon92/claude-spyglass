@@ -337,7 +337,7 @@
   "cache-panel": {
     "hit-rate": {
       "title": "Cache hit rate",
-      "desc": "Share of the input that Claude read back from the cache instead of processing it again. Higher is faster and cheaper.\n70% or more is shown in green, 30–69% in orange, below 30% in red."
+      "desc": "Share of all input sent to Claude (new input + cache write + cache read) that was read back from the cache. Higher is faster and cheaper.\nThe period follows the date filter at the top. It uses the same basis as the 'Cache hit rate' card at the bottom left, so the same period gives the same value (the card covers the last 24 hours).\n70% or more is shown in green, 30–69% in orange, below 30% in red."
     },
     "ratio": {
       "title": "Cache write / read ratio",
@@ -356,7 +356,7 @@
     "no-behavior-defs": "No Behavior Definitions calls",
     "recent-activity": "Recent activity",
     "yesterday": "Yesterday {{val}}",
-    "savings": "Saved {{val}}",
+    "savings": "Cache read {{val}}",
     "estimated": "incl. est.",
     "title-tokens": "Tokens · last 24h",
     "title-cache": "Cache hit rate",
@@ -389,7 +389,7 @@
     },
     "cache-hit": {
       "title": "Cache hit rate",
-      "desc": "Share of all input (new input + cache write + cache read) that was read from the cache. Higher means less recomputation, so faster and cheaper.\n· Large number: rate for the most recent hour with data\n· ●: green at 70% or more, blue at 30–69%, orange below 30%\n· Saved: tokens read from the cache in the last 24 hours\n· Line: hourly rate\n· 'incl. est.': values for sessions without the proxy were estimated from hook records"
+      "desc": "Share of all input (new input + cache write + cache read) that was read from the cache. Higher means less recomputation, so faster and cheaper.\n· Large number: rate over the last 24 hours — same basis as the cache panel on the right, so the same period gives the same value\n· ●: green at 70% or more, blue at 30–69%, orange below 30%\n· Cache read: tokens read from the cache in the last 24 hours (the amount read, not the amount saved)\n· Line: hourly rate\n· 'incl. est.': values for sessions without the proxy were estimated from hook records"
     },
     "last-activity": {
       "title": "Last activity",

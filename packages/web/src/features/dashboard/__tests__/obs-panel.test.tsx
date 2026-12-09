@@ -119,6 +119,22 @@ describe('CacheHealthCard — 골든마스터', () => {
     expect(low).toContain('obs-card-trend is-warn');
   });
 
+  it('큰 숫자·톤은 기간 전체 비율(hit_rate_window) — 오른쪽 캐시 패널과 같은 정의(ux-clarity X3)', () => {
+    const html = renderToStaticMarkup(
+      <CacheHealthCard payload={{ buckets: [{ hit_rate: 0.9 }, { hit_rate: 0.2 }], hit_rate_now: 0.2, hit_rate_window: 0.75 }} />,
+    );
+    expect(html).toContain('75.0%');
+    expect(html).not.toContain('20.0%');
+    expect(html).toContain('obs-card-trend is-up');
+  });
+
+  it('옛 서버(hit_rate_window 없음)는 hit_rate_now 로 그린다', () => {
+    const html = renderToStaticMarkup(
+      <CacheHealthCard payload={{ buckets: [{ hit_rate: 0.5 }], hit_rate_now: 0.5 }} />,
+    );
+    expect(html).toContain('50.0%');
+  });
+
   it('line sparkline + savings 라벨', () => {
     const html = renderToStaticMarkup(
       <CacheHealthCard
