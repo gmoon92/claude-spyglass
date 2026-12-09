@@ -208,7 +208,10 @@
       "legend-toggle": "Show legend & guide",
       "new-requests": "{{count}} new ↓",
       "resize-aria": "Resize chat / inspector",
-      "req-label": "Request {{id}}"
+      "req-label": "Request {{id}}",
+      "proxy-chip": "Request {{n}} · {{model}}",
+      "proxy-chip-tip": "Request {{n}} of {{count}} that went through the proxy in this session ({{in}} input · {{out}} output tokens). Click to pick another request.",
+      "proxy-option": "Request {{n}} · {{time}} · {{model}} · {{in}} in · {{out}} out"
     }
   },
   "meta-docs-view": {

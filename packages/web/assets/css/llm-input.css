@@ -195,7 +195,6 @@
   cursor: pointer;
 }
 .llm-input-abar-proxy b { color: var(--text-1); }
-.llm-input-abar-proxy-dim { color: var(--text-3); }
 .llm-input-abar-proxy-select {
   position: absolute;
   inset: 0;

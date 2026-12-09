@@ -208,7 +208,10 @@
       "legend-toggle": "凡例・案内を開く",
       "new-requests": "新着 {{count}} ↓",
       "resize-aria": "会話・インスペクターの幅調整",
-      "req-label": "リクエスト {{id}}"
+      "req-label": "リクエスト {{id}}",
+      "proxy-chip": "{{n}}番目のリクエスト · {{model}}",
+      "proxy-chip-tip": "このセッションでプロキシを経由したリクエスト {{count}}件のうち {{n}}番目です(入力 {{in}} · 出力 {{out}} トークン)。クリックすると別のリクエストを選べます。",
+      "proxy-option": "{{n}}番目 · {{time}} · {{model}} · 入力 {{in}} · 出力 {{out}}"
     }
   },
   "meta-docs-view": {

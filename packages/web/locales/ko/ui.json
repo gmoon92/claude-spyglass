@@ -208,7 +208,10 @@
       "legend-toggle": "범례·안내 펼치기",
       "new-requests": "새 요청 {{count}} ↓",
       "resize-aria": "대화·인스펙터 폭 조절",
-      "req-label": "요청 {{id}}"
+      "req-label": "요청 {{id}}",
+      "proxy-chip": "{{n}}번째 요청 · {{model}}",
+      "proxy-chip-tip": "이 세션에서 프록시를 거친 요청 {{count}}건 중 {{n}}번째입니다(입력 {{in}} · 출력 {{out}} 토큰). 눌러서 다른 요청을 고릅니다.",
+      "proxy-option": "{{n}}번째 · {{time}} · {{model}} · 입력 {{in}} · 출력 {{out}}"
     }
   },
   "meta-docs-view": {

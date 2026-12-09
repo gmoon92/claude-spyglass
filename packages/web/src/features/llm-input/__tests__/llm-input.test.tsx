@@ -98,6 +98,15 @@ describe('LLMInput — proxy 셀렉터(세션 데이터 props)', () => {
     expect(out).toContain('value="p-002"');
   });
 
+  it("칩은 'N번째 요청 · 모델 라벨', 토큰은 툴팁으로 — 개발자 표기(#2 · claude-… · 10+5) 없음 (nondev #17)", () => {
+    globalThis.__setTestT?.((k, v) => (v ? `${k}|${JSON.stringify(v)}` : k));
+    const out = html(<LLMInput {...baseProps} requestId="p-002" proxyList={proxyList} />);
+    expect(out).toContain('ui:llm-input.chat.proxy-chip|{&quot;n&quot;:2,&quot;model&quot;:&quot;Haiku 3.5&quot;}');
+    expect(out).toContain('ui:llm-input.chat.proxy-chip-tip|{&quot;count&quot;:2,&quot;n&quot;:2,&quot;in&quot;:&quot;10&quot;,&quot;out&quot;:&quot;5&quot;}');
+    expect(out).not.toMatch(/>#\d/);
+    expect(out).not.toContain('10+5');
+  });
+
   it('proxyList 비면 칩 생략(전역 latest 폴백)', () => {
     const out = html(<LLMInput {...baseProps} proxyList={[]} />);
     expect(out).not.toContain('llm-input-abar-proxy');

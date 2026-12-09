@@ -23,7 +23,8 @@
  */
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fmtTime, fmtToken, shortModelName } from '../../lib/formatters';
+import { fmtTime, fmtToken } from '../../lib/formatters';
+import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { Info } from '../../components/design-system/icons/Info';
 import { Bolt } from '../../components/design-system/icons/Bolt';
@@ -85,9 +86,15 @@ export interface LLMInputProps {
   onFollowLatest?: () => void;
 }
 
+/** 모델 ID → 요청 표와 같은 짧은 라벨('Opus 5.5'). 없으면 '?'. */
+const modelLabel = (model: string | null | undefined): string => (model ? modelChipLabel(model, modelClassOf(model)) : '?');
+/** 토큰 수 — 0 이면 '—'. */
+const tokOrDash = (n: number | null | undefined): string => (n ? fmtToken(n) : '—');
+
 /**
- * 세션 proxy 칩 — a-bar 한 줄 압축(payload-chat-redesign 2차). 현재 선택 proxy 를 `#idx · model · tokens`
- * 칩으로 요약하고, 칩 위에 투명 native `<select>` 를 겹쳐 클릭 시 214건 드롭다운을 그대로 펼친다
+ * 세션 proxy 칩 — a-bar 한 줄 압축(payload-chat-redesign 2차). 현재 선택 proxy 를 'N번째 요청 · 모델'
+ * 칩으로 요약하고(nondev #17: `#48 · claude-opus-5-5 · 2+240` 같은 개발자 표기 대신), 토큰은 툴팁·목록으로 내린다.
+ * 칩 위에 칩 위에 투명 native `<select>` 를 겹쳐 클릭 시 214건 드롭다운을 그대로 펼친다
  * (기능 100% 유지 + 한 줄 점유). 원본 renderProxySelector 의 option 라벨 계약 유지.
  */
 function ProxyChip({
@@ -103,15 +110,16 @@ function ProxyChip({
   const total = proxyList.length;
   const activeIdx = proxyList.findIndex((r) => r.id === activeId);
   const cur = activeIdx >= 0 ? proxyList[activeIdx] : null;
-  const curModel = cur?.model ? shortModelName(cur.model) : '?';
-  const curTok =
-    cur && (cur.tokens_input || cur.tokens_output)
-      ? `${fmtToken(cur.tokens_input ?? 0)}+${fmtToken(cur.tokens_output ?? 0)}`
-      : '—';
+  const n = activeIdx >= 0 ? activeIdx + 1 : '?';
+  const tip = t('ui:llm-input.chat.proxy-chip-tip', {
+    count: total,
+    n,
+    in: tokOrDash(cur?.tokens_input),
+    out: tokOrDash(cur?.tokens_output),
+  });
   return (
-    <span className="llm-input-abar-proxy" data-tip={t('ui:llm-input.proxy-selector-label', { count: total })}>
-      <b>#{activeIdx >= 0 ? activeIdx + 1 : '?'}</b>
-      <span className="llm-input-abar-proxy-dim"> · {curModel} · {curTok}</span>
+    <span className="llm-input-abar-proxy" data-tip={tip}>
+      <b>{t('ui:llm-input.chat.proxy-chip', { n, model: modelLabel(cur?.model) })}</b>
       <Chevron dir="down" size={10} />
       {/* 투명 native select — 칩 전체를 덮어 클릭 시 옵션 드롭다운 노출(접근성·키보드 보존). */}
       <select
@@ -122,14 +130,13 @@ function ProxyChip({
         onChange={(e) => onSelect?.(e.currentTarget.value)}
       >
         {proxyList.map((r, i) => {
-          const idx = i + 1;
-          const ts = r.timestamp ? fmtTime(r.timestamp) : '—';
-          const model = r.model ? shortModelName(r.model) : '?';
-          const tokIn = r.tokens_input ?? 0;
-          const tokOut = r.tokens_output ?? 0;
-          const tok = tokIn || tokOut ? `${fmtToken(tokIn)}+${fmtToken(tokOut)}` : '—';
-          const idShort = (r.id || '').slice(0, 12);
-          const label = `#${idx}  ${ts} · ${model} · ${tok} · ${idShort}…`;
+          const label = t('ui:llm-input.chat.proxy-option', {
+            n: i + 1,
+            time: r.timestamp ? fmtTime(r.timestamp) : '—',
+            model: modelLabel(r.model),
+            in: tokOrDash(r.tokens_input),
+            out: tokOrDash(r.tokens_output),
+          });
           return (
             <option key={r.id} value={r.id}>
               {label}

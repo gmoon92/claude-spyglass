@@ -208,7 +208,10 @@
       "legend-toggle": "展开图例与说明",
       "new-requests": "新请求 {{count}} ↓",
       "resize-aria": "调整对话 / 检查器宽度",
-      "req-label": "请求 {{id}}"
+      "req-label": "请求 {{id}}",
+      "proxy-chip": "第 {{n}} 个请求 · {{model}}",
+      "proxy-chip-tip": "本会话中经过代理的 {{count}} 个请求里的第 {{n}} 个(输入 {{in}} · 输出 {{out}} 词元)。点击可选择其他请求。",
+      "proxy-option": "第 {{n}} 个 · {{time}} · {{model}} · 输入 {{in}} · 输出 {{out}}"
     }
   },
   "meta-docs-view": {
