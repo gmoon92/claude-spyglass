@@ -40,7 +40,9 @@ export function tSafe(
  * 배지 상태.
  *  - available      : (git) 새 버전이 있음(클릭 → 업데이트 모달)
  *  - brew-available : (brew) 새 버전이 있음(클릭 → `brew upgrade spyglass` 복사)
- *  - auto-update    : (packaged 데스크톱 앱) 앱이 스스로 업데이트 — 버전만 표시, 버튼 없음
+ *  - app-pending    : (packaged 데스크톱 앱) 새 버전이 있음 — 앱이 알리면 앱에서 누른다(이 화면에는 버튼 없음)
+ *  - app-update     : (데스크톱 앱 안) 앱이 업데이트를 제안함 — 클릭 → 앱이 설치 후 다시 시작(applyDesktopUpdate)
+ *  - app-updating   : (데스크톱 앱 안) 앱이 설치 중
  *  - restart        : 설치된 버전이 실행 중 버전과 다름 — 서버를 다시 시작해야 적용
  *  - check-failed   : 최신 태그 확인 실패 — "최신" 이라고 단정할 수 없음
  *  - latest         : 확인 성공 + 최신
@@ -49,7 +51,9 @@ export function tSafe(
 export type BadgeState =
   | 'available'
   | 'brew-available'
-  | 'auto-update'
+  | 'app-pending'
+  | 'app-update'
+  | 'app-updating'
   | 'restart'
   | 'check-failed'
   | 'latest'
@@ -60,8 +64,8 @@ export type VersionCheckStatus = 'pending' | 'ok' | 'failed';
 
 /**
  * 배지 표시 상태 결정(원본 applyBadgeState 진입 전 판정 + update-badge-fix ADR-001).
- *  - updateChannel 'packaged'          → 'auto-update' (데스크톱 앱이 brew 로 설치·재시작까지 맡는다)
- *  - updateAvailable && !isSameVersion → brew 면 'brew-available', 그 외 'available'
+ *  - updateAvailable && !isSameVersion → packaged 면 'app-pending'(앱이 알리고 사용자가 앱에서 누른다),
+ *                                         brew 면 'brew-available', 그 외 'available'
  *                                         (업데이트가 재시작까지 하므로 restart 보다 앞)
  *  - restartRequired                   → 'restart'
  *  - checkStatus 'failed'              → 'check-failed'
@@ -79,8 +83,8 @@ export function resolveBadgeState(input: {
   updateChannel?: string;
 }): BadgeState {
   const { currentVersion, latestTag, updateAvailable, restartRequired, checkStatus, updateChannel } = input;
-  if (updateChannel === 'packaged') return 'auto-update';
   if (updateAvailable && !isSameVersion(currentVersion, latestTag)) {
+    if (updateChannel === 'packaged') return 'app-pending';
     return updateChannel === 'brew' ? 'brew-available' : 'available';
   }
   if (restartRequired) return 'restart';
@@ -88,4 +92,20 @@ export function resolveBadgeState(input: {
   if (checkStatus === 'pending') return 'loading';
   if (normalizeTag(currentVersion)) return 'latest';
   return 'loading';
+}
+
+/**
+ * 데스크톱 앱 안에서는 앱의 업데이트 제안이 우선한다(사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작).
+ * 앱은 tap 이 새 버전을 알 때만 제안하므로, 서버의 updateAvailable 보다 앱 상태가 정확하다.
+ *  - 설치 중 → 'app-updating', 제안 있음 → 'app-update', 그 외 → 서버 기준 상태 그대로.
+ *
+ * @param desktop lib/desktop-update DesktopUpdateState. 데스크톱 밖이면 null.
+ */
+export function applyDesktopUpdate(
+  state: BadgeState,
+  desktop: { available: boolean; installing: boolean; version?: string | null } | null,
+): BadgeState {
+  if (desktop?.installing) return 'app-updating';
+  if (desktop?.available) return 'app-update';
+  return state;
 }

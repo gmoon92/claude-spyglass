@@ -24,7 +24,8 @@ export type FixKind =
   | 'install-graph'
   | 'open-update'
   | 'copy'
-  | 'recheck';
+  | 'recheck'
+  | 'desktop-update';
 
 export interface SheetAction {
   kind: FixKind;
@@ -104,10 +105,14 @@ function when(ms: number | null | undefined, rel: RelTime): string {
 
 // ── 버전 ─────────────────────────────────────────────────────────────────────
 
-export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLine {
+/**
+ * @param opts.desktopUpdate 데스크톱 앱 안이고 앱이 업데이트를 제안했다(lib/desktop-update) — [업데이트] 를 누르면
+ *   앱이 설치 후 다시 시작한다. 브라우저에서 보면 false 라 안내 문구만.
+ */
+export function versionLine(item: StatusItem<'version'>, rel: RelTime, opts: { desktopUpdate?: boolean } = {}): SheetLine {
   const d = item.detail;
   let action: SheetAction | undefined;
-  // 업데이트 방법은 설치 경로마다 다르다 — brew 는 명령 안내, 데스크톱 앱은 스스로 업데이트한다.
+  // 업데이트 방법은 설치 경로마다 다르다 — brew 는 명령 안내, 데스크톱 앱은 앱에서 눌러 설치·다시 시작한다.
   let hintReason = item.reason;
   if (item.reason === 'update-available') {
     if (d.updateChannel === 'brew') {
@@ -115,6 +120,7 @@ export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLin
       action = { kind: 'copy', labelKey: `${K}.action.copy-command`, text: BREW_UPGRADE };
     } else if (d.updateChannel === 'packaged') {
       hintReason = 'update-available-auto';
+      if (opts.desktopUpdate) action = { kind: 'desktop-update', labelKey: `${K}.action.update` };
     } else {
       action = { kind: 'open-update', labelKey: `${K}.action.update` };
     }
