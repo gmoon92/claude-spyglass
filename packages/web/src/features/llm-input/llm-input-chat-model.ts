@@ -329,16 +329,19 @@ export function inspectorPayloadOf(item: ChatItem, t: InspectorTFunc): Inspector
     case 'action': {
       // 본문 구역 이름도 사람이 읽는 말로(예전 '[input]'·'[result · error]'·'(no input)'). 값(JSON·결과 본문)은 원본 그대로.
       const inputBlock =
-        item.input !== undefined ? `[${t('ui:llm-input.chat.inspector-section-input')}]\n${safeJson(item.input)}` : '';
+        item.input !== undefined
+          ? `[${t('ui:llm-input.chat.inspector-section-input')}]\n${safeJson(item.input)}`
+          : t('ui:llm-input.chat.inspector-no-input');
       const res = item.result;
       const resultLabel = res?.isError
         ? t('ui:llm-input.chat.inspector-section-result-error')
         : t('ui:llm-input.chat.inspector-section-result');
-      const resultBlock = res ? `\n\n[${resultLabel}]\n${res.preview}` : '';
+      // 결과가 아직 없으면 말풍선(ChatRoom)과 같은 '실행 대기 / 결과 미수신' 줄 — 예전엔 결과 구역이 아예 없었다.
+      const resultBody = res ? res.preview : t('ui:llm-input.chat.result-pending');
       return {
         title: item.toolName || t('ui:llm-input.chat.legend-tool-use'),
         meta: `${t('ui:llm-input.chat.legend-tool-use')} · ${idx}${pairId}`,
-        text: `${inputBlock}${resultBlock}`.trim() || t('ui:llm-input.chat.inspector-no-input'),
+        text: `${inputBlock}\n\n[${resultLabel}]\n${resultBody}`,
         raw,
       };
     }
