@@ -19,12 +19,17 @@
  * @see packages/server/src/metrics/calculators/proxy-trend.ts
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
 import { computeProxyTrend } from '../proxy-trend';
 import type { TimeWindow } from '../../_shared';
 
-const TEST_DB_PATH = `/tmp/spyglass-proxy-trend-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-proxy-trend-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 const HOUR = 3_600_000;
 const T0 = 1778904000000; // 2026-05-16 04:00:00 UTC, hour-aligned (sec bucket = 1778904000)
 
@@ -198,3 +203,6 @@ describe('computeProxyTrend — 집계/최신값', () => {
     expect(r.avg_response_time_ms_now).toBeNull();
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

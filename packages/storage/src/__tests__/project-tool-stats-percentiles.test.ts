@@ -5,10 +5,15 @@
  * 중앙값(p50)·P95 를 같이 내고, 시간이 0(기록 없음)인 행은 백분위에서 뺀다.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase, createSession, createRequest, getProjectToolStats } from '../index';
 
-const TEST_DB_PATH = `/tmp/spyglass-tool-pct-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-tool-pct-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 
 describe('getProjectToolStats — p50/p95', () => {
   let db: SpyglassDatabase;
@@ -53,3 +58,6 @@ describe('getProjectToolStats — p50/p95', () => {
     expect(read.p95_duration_ms).toBe(0);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

@@ -13,7 +13,10 @@
  * @see packages/server/src/metrics/router.ts
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase, createSession, createRequest } from '@spyglass/storage';
 import { metricsRouter } from '../router';
 import { servedPorts } from '@spyglass/types';
@@ -21,7 +24,9 @@ import { servedPorts } from '@spyglass/types';
 /** 이 서버가 내준 화면의 Origin — CORS 는 이 서버 포트(설정값)의 화면만 허용한다(types served-endpoints). */
 const SERVED_ORIGIN = `http://localhost:${[...servedPorts()][0]}`;
 
-const TEST_DB_PATH = `/tmp/spyglass-metrics-router-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-metrics-router-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 const HOUR = 3_600_000;
 const T0 = 1778904000000;
 const SESSION = 'router-sess';
@@ -279,3 +284,6 @@ describe('metricsRouter — 데이터 반영', () => {
     expect(Array.isArray(body.data)).toBe(true);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

@@ -16,7 +16,9 @@
  */
 
 import { describe, it, expect, afterAll } from 'bun:test';
-import { existsSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { existsSync, readdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
 import { handleRequest } from '../dispatch';
@@ -31,7 +33,9 @@ const DIST_ASSETS = fileURLToPath(new URL('../../../../web/dist/assets', import.
 const hasSourcemap =
   hasDist && existsSync(DIST_ASSETS) && readdirSync(DIST_ASSETS).some((f) => f.endsWith('.js.map'));
 
-const db = new SpyglassDatabase({ dbPath: `/tmp/spyglass-dispatch-${Date.now()}.db`, autoInit: true });
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-dispatch-'));
+const db = new SpyglassDatabase({ dbPath: join(TEST_DIR, 'test.db'), autoInit: true });
 afterAll(() => closeDatabase());
 
 function get(path: string, accept?: string): Promise<Response> {
@@ -112,3 +116,6 @@ describe.if(hasDist)('dispatch 정적 서빙 — dist 진입/SPA fallback/mime (
     expect(loc.headers.get('content-type')).toContain('application/json');
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

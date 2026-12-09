@@ -39,7 +39,9 @@ import { SpyglassDatabase, closeDatabase, countMetaDocs } from '@spyglass/storag
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
 
-const TEST_DB_PATH = `/tmp/spyglass-sync-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = fs.mkdtempSync(path.join(realOs.tmpdir(), 'spyglass-sync-'));
+const TEST_DB_PATH = path.join(TEST_DIR, 'test.db');
 let db: SpyglassDatabase;
 let HOME: string;       // realpath 정규화된 mock home
 let HOME_BASE: string;  // tmp 베이스(정리용)
@@ -403,3 +405,6 @@ describe('syncAllKnownCwds', () => {
     expect(r.cwds).toEqual([]);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { fs.rmSync(TEST_DIR, { recursive: true, force: true }); });

@@ -13,7 +13,10 @@
  *  - orphan용: 카탈로그 미등록 skill 'phantom' 호출 1건(최근)
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   SpyglassDatabase,
   closeDatabase,
@@ -23,7 +26,9 @@ import {
   upsertMetaDocument,
 } from '../index';
 
-const TEST_DB_PATH = `/tmp/spyglass-meta-usage-test-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-meta-usage-test-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 
 describe('listMetaDocsWithUsage — fromTs/toTs date range', () => {
   let db: SpyglassDatabase;
@@ -191,7 +196,7 @@ describe('listMetaDocsWithUsage — fromTs/toTs date range', () => {
  *  - orphan 카탈로그 미등록 호출도 동일 필터를 받는다.
  */
 describe('listMetaDocsWithUsage — project 필터', () => {
-  const dbPath = `/tmp/spyglass-meta-project-test-${Date.now()}.db`;
+  const dbPath = join(TEST_DIR, 'project.db');
   let db: SpyglassDatabase;
   const now = Date.now();
   const t0  = now - 60_000;
@@ -303,3 +308,6 @@ describe('listMetaDocsWithUsage — project 필터', () => {
     expect(reviewer!.invocations).toBe(0);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

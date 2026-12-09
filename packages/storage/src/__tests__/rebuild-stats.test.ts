@@ -6,7 +6,10 @@
  *  - --since 범위 필터 동작
  *  - 두 번 실행해도 결과 동일
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   SpyglassDatabase,
   closeDatabase,
@@ -15,7 +18,9 @@ import {
 } from '../index';
 import { rebuildStatsHourly } from '../queries/stats/build-aggregate';
 
-const TEST_DB_PATH = `/tmp/spyglass-rebuild-stats-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-rebuild-stats-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 const T1 = 1778904000000; // bucket 1778904000
 const T2 = T1 + 3600 * 1000; // 1시간 후, bucket 1778907600
 
@@ -124,3 +129,6 @@ describe('rebuildStatsHourly', () => {
     expect(stats.n).toBe(0);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

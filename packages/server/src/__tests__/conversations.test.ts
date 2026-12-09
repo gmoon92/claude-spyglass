@@ -5,7 +5,10 @@
  *   날짜 경계·project 필터·role 매핑·전문 추출 3종·툴 제외·세션 그룹핑·400 케이스 검증.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpyglassDatabase, createSession, createRequest, type CreateRequestParams } from '@spyglass/storage';
 import { apiRouter } from '../api';
 
@@ -14,9 +17,11 @@ const DAY1 = '2026-06-01';
 const DAY2 = '2026-06-02';
 const dayStart = (date: string) => new Date(`${date}T00:00:00.000`).getTime();
 
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-conversations-test-'));
 let testCounter = 0;
 function testDbPath() {
-  return `/tmp/spyglass-conversations-test-${Date.now()}-${++testCounter}.db`;
+  return join(TEST_DIR, `t-${++testCounter}.db`);
 }
 
 interface ConversationMessage {
@@ -183,3 +188,6 @@ describe('GET /api/conversations', () => {
     expect(status).toBe(400);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

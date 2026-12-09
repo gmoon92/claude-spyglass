@@ -11,8 +11,9 @@
  *  - 누적: 같은 bucket 동일 model/type → request_count 누적
  *  - ADR-003 1차 가정 검증: 코드베이스에 model/timestamp 컬럼 UPDATE가 없음
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { readFileSync, readdirSync, statSync } from 'fs';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { tmpdir } from 'node:os';
+import { readFileSync, readdirSync, statSync, mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
 import {
   SpyglassDatabase,
@@ -22,7 +23,9 @@ import {
   createRequests,
 } from '../index';
 
-const TEST_DB_PATH = `/tmp/spyglass-stats-trigger-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-stats-trigger-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 
 // 2026-05-16 04:00:00.000 UTC. (1778904000000 / 1000 / 3600) * 3600 = 1778904000.
 const FIXED_MS = 1778904000000;
@@ -368,3 +371,6 @@ describe('stats_hourly trigger', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

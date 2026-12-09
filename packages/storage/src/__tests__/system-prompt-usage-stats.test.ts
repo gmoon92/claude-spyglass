@@ -4,10 +4,15 @@
  * 핵심 검증: cache_hit_pct = cache_read / (cache_read + cache_create + input) · 100.
  * 저효율(낮은 pct)이 "비용 누수" 신호라 정확도가 중요 — 운영 DB 실측에서 0.2% 케이스가 나왔다.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase, getSystemPromptUsageStats } from '../index';
 
-const TEST_DB_PATH = `/tmp/spyglass-sys-usage-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-sys-usage-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 const T0 = 1778904000000;
 const HASH_A = 'a'.repeat(64);
 const HASH_MISS = 'f'.repeat(64);
@@ -106,3 +111,6 @@ describe('getSystemPromptUsageStats', () => {
     expect(s.cache_hit_pct).toBeCloseTo(80, 1);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });
