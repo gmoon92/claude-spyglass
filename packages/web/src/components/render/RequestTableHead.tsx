@@ -6,6 +6,7 @@
  *  - 열 이름은 언어리소스 `ui:html.requests-panel.col-*` 에서 읽는다(영문 하드코딩 금지).
  *
  * 세션 열은 여러 세션이 섞이는 대시보드 표에만 있다(showSession).
+ * th 의 data-cell 은 행 td 와 같은 값 — 좁은 화면에서 CSS 가 열(머리·셀)을 함께 숨기는 기준이다(D7).
  *
  * @module render/RequestTableHead
  */
@@ -19,16 +20,16 @@ export function RequestTableHead({ showSession = false }: { showSession?: boolea
   return (
     <thead>
       <tr>
-        <th>{t('ui:html.requests-panel.col-time')}</th>
-        <th>{t('ui:html.requests-panel.col-action')}</th>
-        <th>{t('ui:html.requests-panel.col-target')}</th>
-        <th>{t('ui:html.requests-panel.col-model')}</th>
-        <th>{t('ui:html.requests-panel.col-message')}</th>
-        <th style={RIGHT}>{t('ui:html.requests-panel.col-in')}</th>
-        <th style={RIGHT}>{t('ui:html.requests-panel.col-out')}</th>
-        <th style={RIGHT}>{t('ui:html.requests-panel.col-cache')}</th>
-        <th style={RIGHT}>{t('ui:html.requests-panel.col-duration')}</th>
-        {showSession ? <th>{t('ui:html.requests-panel.col-session')}</th> : null}
+        <th data-cell="time">{t('ui:html.requests-panel.col-time')}</th>
+        <th data-cell="action">{t('ui:html.requests-panel.col-action')}</th>
+        <th data-cell="target">{t('ui:html.requests-panel.col-target')}</th>
+        <th data-cell="model">{t('ui:html.requests-panel.col-model')}</th>
+        <th data-cell="msg">{t('ui:html.requests-panel.col-message')}</th>
+        <th data-cell="in" style={RIGHT}>{t('ui:html.requests-panel.col-in')}</th>
+        <th data-cell="out" style={RIGHT}>{t('ui:html.requests-panel.col-out')}</th>
+        <th data-cell="cache" style={RIGHT}>{t('ui:html.requests-panel.col-cache')}</th>
+        <th data-cell="duration" style={RIGHT}>{t('ui:html.requests-panel.col-duration')}</th>
+        {showSession ? <th data-cell="sess">{t('ui:html.requests-panel.col-session')}</th> : null}
       </tr>
     </thead>
   );

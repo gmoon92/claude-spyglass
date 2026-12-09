@@ -594,17 +594,20 @@ export function BrowseLayout(): ReactElement {
                   ) : null}
                 </div>
                 <table ref={feedTableRef}>
+                  {/* 기본 열 너비는 default-view.css(.feed-col-*)가 정한다 — 피드 영역이 좁으면(1024px 화면 등)
+                      컨테이너 쿼리로 너비를 줄이고 in/out/cache 를 숨겨 MESSAGE·SESSION 이 화면 안에 남게 한다.
+                      인라인 style 로 두면 CSS 가 덮지 못하므로 넣지 않는다(드래그로 바꾼 너비만 인라인으로 붙는다). */}
                   <colgroup>
-                    <col style={{ width: '100px' }} />
-                    <col style={{ width: '88px' }} />
-                    <col style={{ width: '120px' }} />
-                    <col style={{ width: '130px' }} />
-                    <col />
-                    <col style={{ width: '48px' }} />
-                    <col style={{ width: '48px' }} />
-                    <col style={{ width: '52px' }} />
-                    <col style={{ width: '90px' }} />
-                    <col style={{ width: '88px' }} />
+                    <col className="feed-col-time" />
+                    <col className="feed-col-action" />
+                    <col className="feed-col-target" />
+                    <col className="feed-col-model" />
+                    <col className="feed-col-msg" />
+                    <col className="feed-col-in" />
+                    <col className="feed-col-out" />
+                    <col className="feed-col-cache" />
+                    <col className="feed-col-duration" />
+                    <col className="feed-col-sess" />
                   </colgroup>
                   <RequestTableHead showSession />
                   <tbody id="requestsBody">
