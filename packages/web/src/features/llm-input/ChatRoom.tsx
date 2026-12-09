@@ -423,7 +423,7 @@ function ResultChip({ result }: { result: NonNullable<ChatItem['result']> }): Re
         </span>
         {result.toolUseId ? (
           <span className="chat-result-ru" data-tip={t('ui:llm-input.chat.tool-result-tip')}>
-            tool_result · {result.toolUseId}
+            {t('ui:llm-input.chat.tool-result-chip', { id: result.toolUseId })}
           </span>
         ) : null}
       </div>
@@ -456,7 +456,7 @@ function ActionCall({
         <ToolIcon toolName={item.toolName} eventType={res ? null : 'pre_tool'} />
         <span className="chat-act-name">{item.toolName || 'tool'}</span>
         <span className="chat-act-orig" data-tip={t('ui:llm-input.chat.tool-use-tip')}>
-          tool_use
+          {t('ui:llm-input.chat.tool-use-chip')}
         </span>
         {tone ? <Chip tone={tone} label={tone.toUpperCase()} /> : null}
         {item.toolUseId ? <span className="chat-act-id">{item.toolUseId}</span> : null}
