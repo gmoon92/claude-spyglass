@@ -30,6 +30,7 @@ import {
   classifyDelta,
   isCacheHealthEmpty,
   cacheHealthTrendCls,
+  cacheHealthRate,
   isLivePulseEmpty,
   computeToolCategories,
   computeAnomalyBadge,
@@ -152,13 +153,14 @@ export function CacheHealthCard({
     );
   }
   const p = payload as CacheHealthPayload;
-  const hitPct = ((p.hit_rate_now as number) * 100).toFixed(1);
+  const rate = cacheHealthRate(p) as number; // 기간 전체 비율 — 오른쪽 캐시 패널과 같은 정의(X3)
+  const hitPct = (rate * 100).toFixed(1);
   const series = (p.buckets ?? []).map((b) => b.hit_rate ?? null);
   const sub = [
     t('ui:obs-panel.savings', { val: fmtToken(p.savings_tokens_total || 0) }),
     p.estimated ? t('ui:obs-panel.estimated') : '',
   ].filter(Boolean).join(' · ');
-  const trendCls = cacheHealthTrendCls(p.hit_rate_now as number);
+  const trendCls = cacheHealthTrendCls(rate);
   return (
     <div className="obs-card obs-card--titled" id="cardCacheHealth" data-obs-tooltip="cache-hit">
       <CardTitle text={t('ui:obs-panel.title-cache')} />
