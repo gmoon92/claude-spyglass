@@ -9,7 +9,8 @@
 
 import { memo, useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { normalizeTag, tSafe, type BadgeState } from './version-check-logic';
+import { normalizeTag, tSafe, applyDesktopUpdate, type BadgeState } from './version-check-logic';
+import { useDesktopUpdate } from '../../lib/desktop-update';
 
 /** brew 채널 업데이트 명령 — brew-available 배지를 누르면 클립보드로 복사한다. */
 export const BREW_UPGRADE_COMMAND = 'brew upgrade spyglass';
@@ -44,11 +45,26 @@ function resolveLabel(
   t: TFn,
 ): { label: string; aria: string; title?: string } {
   const running = normalizeTag(runningVersion ?? currentVersion ?? '');
-  if (state === 'auto-update') {
+  if (state === 'app-update') {
+    const tag = `v${normalizeTag(latestTag ?? '')}`;
     return {
-      label: tSafe(t, 'ui:version-check.auto-update', { tag: `v${running}` }, `Updates automatically · v${running}`),
-      aria: tSafe(t, 'ui:version-check.auto-update-aria', { tag: running }, `The app updates itself — running v${running}`),
-      title: tSafe(t, 'ui:version-check.auto-update-title', undefined, 'The desktop app installs new versions by itself and restarts when idle.'),
+      label: tSafe(t, 'ui:version-check.app-update', { tag }, `Update available · ${tag}`),
+      aria: tSafe(t, 'ui:version-check.app-update-aria', { tag }, `Update available — ${tag}. Click to update and restart the app`),
+      title: tSafe(t, 'ui:version-check.app-update-title', undefined, 'Click to update, then the app restarts. The app never closes before you click.'),
+    };
+  }
+  if (state === 'app-updating') {
+    return {
+      label: tSafe(t, 'ui:version-check.updating', undefined, 'Updating…'),
+      aria: tSafe(t, 'ui:version-check.updating', undefined, 'Updating…'),
+    };
+  }
+  if (state === 'app-pending') {
+    const tag = `v${normalizeTag(latestTag ?? '')}`;
+    return {
+      label: tSafe(t, 'ui:version-check.app-pending', { tag }, `New ${tag} · update in the app`),
+      aria: tSafe(t, 'ui:version-check.app-pending-aria', { tag }, `New version ${tag} — update from the desktop app`),
+      title: tSafe(t, 'ui:version-check.app-pending-title', undefined, 'When the desktop app shows the update, click it there to install and restart.'),
     };
   }
   if (state === 'brew-available') {
@@ -104,10 +120,14 @@ function resolveLabel(
  *   불변 시 재렌더 생략(props 안정 전제: 호출처가 onOpen/t 를 안정 참조로 주입).
  */
 export const UpdateBadge = memo(function UpdateBadge({
-  state, currentVersion, latestTag, runningVersion, lastCheckedAt, onOpen,
+  state: serverState, currentVersion, latestTag: serverLatestTag, runningVersion, lastCheckedAt, onOpen,
 }: UpdateBadgeProps): ReactElement {
   const { t: tBase } = useTranslation();
   const t: TFn = (key, vars) => tBase(key, vars) as unknown as string;
+  // 데스크톱 앱 안이면 앱의 제안(누르면 설치·다시 시작)이 우선한다. 브라우저에서는 desktop.state 가 null.
+  const desktop = useDesktopUpdate();
+  const state = applyDesktopUpdate(serverState, desktop.state);
+  const latestTag = desktop.state?.available && desktop.state.version ? desktop.state.version : serverLatestTag;
   const { label, aria, title } = resolveLabel(state, currentVersion, latestTag, runningVersion, lastCheckedAt, t);
   // brew-available 클릭 → 명령 복사 후 잠깐 "복사됨" 표시(모달 없음 — brew 는 터미널에서 업그레이드).
   const [copied, setCopied] = useState(false);
@@ -119,6 +139,10 @@ export const UpdateBadge = memo(function UpdateBadge({
   const onClick = () => {
     if (state === 'available') {
       onOpen();
+      return;
+    }
+    if (state === 'app-update') {
+      desktop.apply(); // 앱이 활성 세션 확인 → 설치 → 다시 시작
       return;
     }
     if (state === 'brew-available') {
@@ -139,13 +163,13 @@ export const UpdateBadge = memo(function UpdateBadge({
       onClick={onClick}
     >
       {/* available — 패키지 박스 + 위로 가는 흐름 */}
-      <svg className="update-badge-icon update-badge-icon--available update-badge-icon--brew-available" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <svg className="update-badge-icon update-badge-icon--available update-badge-icon--brew-available update-badge-icon--app-update update-badge-icon--app-pending" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
         <path d="M7 1L12.5 3.5V10.5L7 13L1.5 10.5V3.5L7 1Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
         <path d="M1.5 3.5L7 6L12.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
         <path d="M7 6V13" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
       </svg>
       {/* latest — 체크 마크 */}
-      <svg className="update-badge-icon update-badge-icon--latest update-badge-icon--auto-update" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <svg className="update-badge-icon update-badge-icon--latest" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
         <circle cx="7" cy="7" r="5.25" stroke="currentColor" strokeWidth="1.25" fill="none" />
         <path d="M4.5 7.25L6.25 9L9.5 5.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -161,7 +185,7 @@ export const UpdateBadge = memo(function UpdateBadge({
         <circle cx="7" cy="9.75" r="0.75" fill="currentColor" />
       </svg>
       {/* loading — 작은 도트 */}
-      <svg className="update-badge-icon update-badge-icon--loading" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <svg className="update-badge-icon update-badge-icon--loading update-badge-icon--app-updating" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
         <circle cx="7" cy="7" r="2" fill="currentColor" />
       </svg>
       <span className="update-badge-text">{text}</span>

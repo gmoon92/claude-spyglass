@@ -12,7 +12,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { resolveBadgeState } from '../version-check-logic';
+import { resolveBadgeState, applyDesktopUpdate } from '../version-check-logic';
 import { createVersionCheckController, type VersionPayload, type VersionViewState } from '../version-check-controller';
 import { UpdateBadge, BREW_UPGRADE_COMMAND } from '../UpdateBadge';
 
@@ -116,11 +116,19 @@ describe('UpdateBadge — 새 상태 표시', () => {
 });
 
 describe('채널별 배지 — git 외 채널도 영원히 "확인 중" 이 아니다', () => {
-  it('packaged(데스크톱 앱) → auto-update (새 버전이 있어도 앱이 알아서 설치)', () => {
-    expect(resolveBadgeState({ currentVersion: '1.0.0', updateChannel: 'packaged', checkStatus: 'ok' })).toBe('auto-update');
+  it('packaged(데스크톱 앱): 새 버전이 있으면 app-pending(앱에서 업데이트), 없으면 일반 상태', () => {
+    expect(resolveBadgeState({ currentVersion: '1.0.0', updateChannel: 'packaged', checkStatus: 'ok' })).toBe('latest');
     expect(
       resolveBadgeState({ currentVersion: '1.0.0', latestTag: '1.1.0', updateAvailable: true, updateChannel: 'packaged' }),
-    ).toBe('auto-update');
+    ).toBe('app-pending');
+    expect(resolveBadgeState({ currentVersion: '1.0.0', updateChannel: 'packaged', checkStatus: 'failed' })).toBe('check-failed');
+  });
+
+  it('applyDesktopUpdate: 앱 안에서는 앱의 제안이 우선(제안 → app-update, 설치 중 → app-updating)', () => {
+    expect(applyDesktopUpdate('app-pending', { available: true, version: '1.1.0', installing: false })).toBe('app-update');
+    expect(applyDesktopUpdate('latest', { available: true, version: '1.1.0', installing: true })).toBe('app-updating');
+    expect(applyDesktopUpdate('app-pending', { available: false, version: null, installing: false })).toBe('app-pending');
+    expect(applyDesktopUpdate('available', null)).toBe('available');
   });
 
   it('brew + 새 버전 → brew-available', () => {
@@ -146,16 +154,48 @@ describe('채널별 배지 — git 외 채널도 영원히 "확인 중" 이 아�
       await ctrl.refresh();
       ctrl.stop();
     }
-    expect(states).toEqual(['brew-available', 'auto-update']);
+    expect(states).toEqual(['brew-available', 'app-pending']);
     expect(shallow).toEqual([false, false]);
   });
 
-  it('auto-update 배지는 실행 중 버전과 자동 업데이트 문구, 클릭해도 모달을 열지 않는다', () => {
+  it('app-pending 배지는 새 버전과 "앱에서 업데이트", 클릭해도 아무것도 하지 않는다', () => {
     const html = renderToStaticMarkup(
-      <UpdateBadge state="auto-update" currentVersion="1.0.0" runningVersion="1.0.0" onOpen={() => {}} />,
+      <UpdateBadge state="app-pending" currentVersion="1.0.0" latestTag="v1.1.0" onOpen={() => {}} />,
     );
-    expect(html).toContain('update-badge--auto-update');
-    expect(html).toContain('Updates automatically · v1.0.0');
+    expect(html).toContain('update-badge--app-pending');
+    expect(html).toContain('New v1.1.0 · update in the app');
+  });
+
+  it('데스크톱 앱 안에서 앱이 제안하면 [업데이트] 배지, 누르면 앱에 설치·다시 시작을 요청한다', async () => {
+    ensureDom();
+    const apply = vi.fn(async () => true);
+    let push: ((s: unknown) => void) | null = null;
+    (window as unknown as { electronAPI?: unknown }).electronAPI = {
+      update: {
+        getState: async () => ({ available: true, version: '1.1.0', installing: false }),
+        apply,
+        onState: (cb: (s: unknown) => void) => { push = cb; return () => { push = null; }; },
+      },
+    };
+    const onOpen = vi.fn();
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<UpdateBadge state="app-pending" currentVersion="1.0.0" latestTag="v1.1.0" onOpen={onOpen} />);
+    });
+    const btn = host.querySelector('button')!;
+    expect(btn.className).toContain('update-badge--app-update');
+    expect(btn.textContent).toContain('Update available · v1.1.0');
+    await act(async () => { btn.click(); });
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(onOpen).not.toHaveBeenCalled();
+    // 설치가 시작되면 앱이 상태를 보낸다 → 업데이트 중
+    await act(async () => { push?.({ available: true, version: '1.1.0', installing: true }); });
+    expect(host.querySelector('button')!.className).toContain('update-badge--app-updating');
+    act(() => root.unmount());
+    host.remove();
+    delete (window as unknown as { electronAPI?: unknown }).electronAPI;
   });
 
   it('brew-available 배지는 새 버전과 brew 명령을 보이고, 클릭하면 명령을 복사한다(모달 아님)', async () => {

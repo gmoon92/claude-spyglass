@@ -774,7 +774,9 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 /* ── 상태 D~G (A1, 2026-12): 확인 실패·재시작 필요·채널별(brew·데스크톱) ─────────
    기존 A~C 규칙은 그대로 두고 덧붙인다. 아이콘은 마크업의 SVG 클래스를 상태별로 1종만 노출. */
 .update-badge--brew-available .update-badge-icon--brew-available { display: block; }
-.update-badge--auto-update    .update-badge-icon--auto-update    { display: block; }
+.update-badge--app-update     .update-badge-icon--app-update     { display: block; }
+.update-badge--app-pending    .update-badge-icon--app-pending    { display: block; }
+.update-badge--app-updating   .update-badge-icon--app-updating   { display: block; }
 .update-badge--restart        .update-badge-icon--restart        { display: block; }
 .update-badge--check-failed   .update-badge-icon--check-failed   { display: block; }
 
@@ -787,15 +789,27 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 .update-badge--brew-available:hover  { background: var(--accent-bg-medium); }
 .update-badge--brew-available:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
 
-/* E: AUTO-UPDATE ─ latest 와 같은 중립 톤(앱이 알아서 업데이트, 클릭 비활성) */
-.update-badge--auto-update {
+/* E: 데스크톱 앱 업데이트(사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작)
+   APP-UPDATE  : 앱 안에서 앱이 제안함 — available 과 같은 accent 톤(클릭 → 앱이 설치 후 다시 시작)
+   APP-PENDING : 새 버전이 있음 — 앱에서 누른다(이 배지는 클릭 비활성, 중립 톤)
+   APP-UPDATING: 설치 중 — loading 과 같은 옅은 호흡 */
+.update-badge--app-update {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+.update-badge--app-update:hover  { background: var(--accent-bg-medium); }
+.update-badge--app-update:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+.update-badge--app-pending,
+.update-badge--app-updating {
   background: var(--surface);
   color: var(--text-muted);
   border-color: var(--border);
   cursor: default;
 }
-.update-badge--auto-update:hover { background: var(--surface); color: var(--text-muted); }
-.update-badge--auto-update .update-badge-icon--auto-update { color: var(--green); opacity: 0.8; }
+.update-badge--app-pending:hover,
+.update-badge--app-updating:hover { background: var(--surface); color: var(--text-muted); }
+.update-badge--app-updating { animation: update-badge-loading-pulse 2.2s ease-in-out infinite; }
 
 /* F: RESTART / G: CHECK-FAILED ─ 경고 톤(행동이 필요하거나 상태를 단정할 수 없음), 클릭 비활성 */
 .update-badge--restart,

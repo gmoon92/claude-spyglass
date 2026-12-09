@@ -612,7 +612,13 @@
     "shallow": {
       "warning": "shallow clone 환경 — 자동 업데이트 실패 위험",
       "body": "이 설치본은 git shallow clone입니다. 자동 업데이트가 실패할 수 있으므로 아래 명령으로 full clone으로 승격하길 권장합니다."
-    }
+    },
+    "app-update": "업데이트 있음 · {{tag}}",
+    "app-update-aria": "새 버전 {{tag}} — 누르면 업데이트한 뒤 앱을 다시 시작합니다",
+    "app-update-title": "누르면 업데이트한 뒤 앱을 다시 시작합니다. 누르기 전에는 앱이 꺼지지 않습니다.",
+    "app-pending": "새 버전 {{tag}} · 앱에서 업데이트",
+    "app-pending-aria": "새 버전 {{tag}} — 데스크톱 앱에서 업데이트합니다",
+    "app-pending-title": "데스크톱 앱이 업데이트를 알리면 알림이나 앱 메뉴에서 눌러 설치합니다."
   },
   "default-view": {
     "timeline-meta": {
@@ -780,7 +786,7 @@
       "hint": {
         "version": {
           "update-available-brew": "터미널에서 {{cmd}}",
-          "update-available-auto": "앱이 쉬는 동안 저절로 설치합니다",
+          "update-available-auto": "앱 알림이나 앱 메뉴에서 누르면 설치한 뒤 다시 시작합니다",
           "check-failed": "마지막 확인 {{when}}",
           "restart-required": "서버를 다시 시작하세요",
           "migration-lag": "서버를 다시 시작하세요"

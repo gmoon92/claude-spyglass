@@ -612,7 +612,13 @@
     "shallow": {
       "warning": "shallow clone 環境 — 自動アップデートが失敗する可能性",
       "body": "このインストールは git の shallow clone です。自動アップデートが失敗する可能性があるため、下記コマンドで full clone に昇格することを推奨します。"
-    }
+    },
+    "app-update": "アップデートあり · {{tag}}",
+    "app-update-aria": "新しいバージョン {{tag}} — クリックするとアップデート後にアプリを再起動します",
+    "app-update-title": "クリックするとアップデート後にアプリを再起動します。クリックするまでアプリは終了しません。",
+    "app-pending": "新しいバージョン {{tag}} · アプリでアップデート",
+    "app-pending-aria": "新しいバージョン {{tag}} — デスクトップアプリでアップデートします",
+    "app-pending-title": "デスクトップアプリがアップデートを通知したら、通知かアプリメニューでクリックしてインストールします。"
   },
   "default-view": {
     "timeline-meta": {
@@ -780,7 +786,7 @@
       "hint": {
         "version": {
           "update-available-brew": "ターミナルで {{cmd}}",
-          "update-available-auto": "アプリがアイドル時に自動でインストールします",
+          "update-available-auto": "アプリの通知かアプリメニューでクリックするとインストールして再起動します",
           "check-failed": "最終確認 {{when}}",
           "restart-required": "サーバーを再起動してください",
           "migration-lag": "サーバーを再起動してください"

@@ -612,7 +612,13 @@
     "shallow": {
       "warning": "shallow clone 环境 — 自动更新可能失败",
       "body": "当前安装是 git shallow clone。自动更新可能失败，建议使用下方命令升级为 full clone。"
-    }
+    },
+    "app-update": "有可用更新 · {{tag}}",
+    "app-update-aria": "新版本 {{tag}} — 点击后更新并重启应用",
+    "app-update-title": "点击后更新并重启应用。点击之前应用不会关闭。",
+    "app-pending": "新版本 {{tag}} · 在应用中更新",
+    "app-pending-aria": "新版本 {{tag}} — 在桌面应用中更新",
+    "app-pending-title": "桌面应用提示更新后，点击通知或应用菜单即可安装。"
   },
   "default-view": {
     "timeline-meta": {
@@ -780,7 +786,7 @@
       "hint": {
         "version": {
           "update-available-brew": "在终端运行 {{cmd}}",
-          "update-available-auto": "应用会在空闲时自动安装",
+          "update-available-auto": "点击应用通知或应用菜单即可安装并重启",
           "check-failed": "上次检查 {{when}}",
           "restart-required": "请重启服务器",
           "migration-lag": "请重启服务器"

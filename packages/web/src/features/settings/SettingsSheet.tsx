@@ -22,6 +22,7 @@
  * @module features/settings/SettingsSheet
  */
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useDesktopUpdate } from '../../lib/desktop-update';
 import { useTranslation } from 'react-i18next';
 import { fmtRelative } from '../../lib/formatters';
 import { formatBytes } from '../../lib/settings-format';
@@ -173,6 +174,9 @@ export function SettingsSheet({
   const t: T = (key, vars) => tBase(key, vars) as unknown as string;
   const openModal = useVersionStore((s) => s.openModal);
   const openUpdate = onOpenUpdate ?? openModal;
+  // 데스크톱 앱 안이면 앱의 업데이트 제안 — [업데이트] 를 누르면 앱이 설치 후 다시 시작한다(브라우저에서는 null).
+  const desktopUpdate = useDesktopUpdate();
+  const desktopOffer = desktopUpdate.state?.available === true && !desktopUpdate.state.installing;
 
   // 다시 읽다 실패해도 줄이 사라지지 않게 이전 값을 둔다. 첫 읽기 실패(서버에 API 없음 등)는 data=null.
   const status = useStatus({ keepLastOnError: true });
@@ -205,7 +209,7 @@ export function SettingsSheet({
       ? b.sqlite.dbSizeBytes + (b.diag?.graph.cacheSizeBytes ?? 0)
       : null;
     return {
-      version: version ? versionLine(version, fmtRelative) : null,
+      version: version ? versionLine(version, fmtRelative, { desktopUpdate: desktopOffer }) : null,
       connection: data
         ? [
             ...(hooks ? [hooksLine(hooks, fmtRelative)] : []),
@@ -215,7 +219,7 @@ export function SettingsSheet({
         : [],
       extra: conditionalLines(b?.diag ?? null, b?.ladybug ?? null),
     };
-  }, [status.data, b]);
+  }, [status.data, b, desktopOffer]);
 
   // ── 앵커로 스크롤 — 줄이 그려진 뒤 한 번 ─────────────────────────────────────
   const ready = !!status.data;
@@ -285,11 +289,12 @@ export function SettingsSheet({
     (line: SheetLine, action: SheetAction) => {
       if (action.kind === 'copy') onCopy(action.text ?? '');
       else if (action.kind === 'open-update') openUpdate();
+      else if (action.kind === 'desktop-update') desktopUpdate.apply();
       else if (action.kind === 'recheck') recheck();
       else if (touches(action.kind).hooks || touches(action.kind).proxy) void openPreview(line.id, action.kind);
       else void runInstall(line.id, action.kind);
     },
-    [onCopy, openUpdate, recheck, runInstall, openPreview],
+    [onCopy, openUpdate, recheck, runInstall, openPreview, desktopUpdate.apply],
   );
 
   const previewFor = (target: string) =>

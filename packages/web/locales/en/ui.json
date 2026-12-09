@@ -613,7 +613,13 @@
     "shallow": {
       "warning": "Shallow clone — auto-update may fail",
       "body": "This install is a git shallow clone. Auto-update may fail; promote to a full clone with the command below."
-    }
+    },
+    "app-update": "Update available · {{tag}}",
+    "app-update-aria": "Update available — {{tag}}. Click to update and restart the app",
+    "app-update-title": "Click to update, then the app restarts. The app never closes before you click.",
+    "app-pending": "New {{tag}} · update in the app",
+    "app-pending-aria": "New version {{tag}} — update from the desktop app",
+    "app-pending-title": "When the desktop app shows the update, click its notification or app menu item to install."
   },
   "default-view": {
     "timeline-meta": {
@@ -781,7 +787,7 @@
       "hint": {
         "version": {
           "update-available-brew": "run {{cmd}} in a terminal",
-          "update-available-auto": "the app installs it by itself when idle",
+          "update-available-auto": "click the app's notification or app menu to install and restart",
           "check-failed": "last checked {{when}}",
           "restart-required": "restart the server",
           "migration-lag": "restart the server"

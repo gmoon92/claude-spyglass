@@ -74,10 +74,16 @@ describe('버전 줄', () => {
     expect(line.action?.kind).toBe('open-update');
   });
 
-  it('데스크톱 앱은 스스로 업데이트하므로 버튼이 없다', () => {
+  it('데스크톱 앱: 브라우저에서 보면 앱에서 누르라는 안내만(버튼 없음)', () => {
     const line = versionLine(findItem(withItem('version', { detail: { updateChannel: 'packaged' } }), 'version')!, rel);
     expect(line.hintKey).toBe(`${K}.hint.version.update-available-auto`);
     expect(line.action).toBeUndefined();
+  });
+
+  it('데스크톱 앱 안에서 앱이 업데이트를 제안하면 [업데이트] 버튼(누르면 설치 후 다시 시작)', () => {
+    const item = findItem(withItem('version', { detail: { updateChannel: 'packaged' } }), 'version')!;
+    const line = versionLine(item, rel, { desktopUpdate: true });
+    expect(line.action).toEqual({ kind: 'desktop-update', labelKey: `${K}.action.update` });
   });
 
   it('확인 실패는 마지막 확인 시각과 다시 확인 버튼', () => {
