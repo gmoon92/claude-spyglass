@@ -358,3 +358,21 @@ describe('Sidebar — 스토어 연동(selectedProject ↔ app-store)', () => {
     expect(html).toContain('table-empty'); // sessions 비어있음
   });
 });
+
+// X6(디자인 워커): 프로젝트 표 '세션' 열 값이 실제로는 활성(라이브) 세션 수였다(툴팁 '라이브 8개').
+//   → 활성/전체 를 함께 보인다(활성이 없으면 전체만). 툴팁에 두 수를 풀어 쓴다.
+describe('ProjectList — 세션 열은 활성/전체', () => {
+  const rows = [
+    { project_name: 'alpha', total_tokens: 1000, active_count: 2, session_count: 12 },
+    { project_name: 'beta', total_tokens: 500, active_count: 0, session_count: 7 },
+  ];
+  it('활성이 있으면 "2 / 12", 없으면 전체 "7"', () => {
+    const html = renderToStaticMarkup(
+      <ProjectList projects={rows} selectedProject={null} isMetaMode={false} metaCounts={null} />,
+    );
+    expect(html).toMatch(/proj-sess-active">2<\/span><span class="proj-sess-sep">\/<\/span><span class="proj-sess-total">12</);
+    expect(html).toMatch(/data-project="beta"[\s\S]*?<span class="proj-sess-total">7</);
+    expect(html).toContain('ui:left-panel.live-count');
+  });
+});
+

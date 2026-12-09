@@ -149,7 +149,7 @@
   },
   "left-panel": {
     "no-data": "データなし",
-    "live-count": "{{count}} ライブ",
+    "live-count": "セッション {{total}}件 · 現在アクティブ {{count}}件",
     "select-project": "プロジェクトを選択",
     "session-count": "{{project}} · {{count}}件",
     "global-row-label": "全体",

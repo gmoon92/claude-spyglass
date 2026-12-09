@@ -149,7 +149,7 @@
   },
   "left-panel": {
     "no-data": "No data",
-    "live-count": "{{count}} live",
+    "live-count": "{{total}} sessions · {{count}} active now",
     "select-project": "Select a project",
     "session-count": "{{project}} · {{count}}",
     "global-row-label": "All",

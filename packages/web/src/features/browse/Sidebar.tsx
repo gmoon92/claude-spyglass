@@ -44,6 +44,8 @@ export interface ProjectLike {
   project_name: string;
   total_tokens?: number;
   active_count?: number | null;
+  /** 기간 안 전체 세션 수(서버 dashboard.projects). 세션 열은 "활성 / 전체" 로 보인다(X6). */
+  session_count?: number | null;
 }
 
 /** 세션 행 데이터(원본 _allSessions 항목 — renderBrowserSessions 필터/정렬 기준 필드). */
@@ -157,6 +159,8 @@ function BrowseProjectRow({
   const { t } = useTranslation();
   const pct = Math.max(1, Math.round(((p.total_tokens || 0) / maxT) * 100));
   const active = p.active_count ?? 0;
+  // 세션 열 — 예전엔 활성(라이브) 수만 보여 헤더 '세션' 과 달랐다(X6). 활성/전체를 함께, 활성이 없으면 전체만.
+  const total = p.session_count ?? null;
   const sessCls = active > 0 ? ' proj-active' : '';
   return (
     <tr
@@ -167,8 +171,14 @@ function BrowseProjectRow({
       <td className="cell-proj-name" data-tip={p.project_name || ''}>
         {p.project_name || '—'}
       </td>
-      <td className={`num cell-proj-sess${sessCls}`} style={{ textAlign: 'right' }} data-tip={t('ui:left-panel.live-count', { count: active })}>
-        {active === 0 ? '—' : <span className="proj-sess-active">{fmt(active)}</span>}
+      <td
+        className={`num cell-proj-sess${sessCls}`}
+        style={{ textAlign: 'right' }}
+        data-tip={t('ui:left-panel.live-count', { count: active, total: total ?? '—' })}
+      >
+        {active > 0 ? <span className="proj-sess-active">{fmt(active)}</span> : null}
+        {active > 0 && total != null ? <span className="proj-sess-sep">/</span> : null}
+        {total != null ? <span className="proj-sess-total">{fmt(total)}</span> : active > 0 ? null : '—'}
       </td>
       <td>
         <div className="bar-cell" style={{ justifyContent: 'flex-end', gap: '4px' }}>
