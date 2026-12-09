@@ -77,13 +77,13 @@ describe('fetchSessionTurns — turns/prologue 파싱', () => {
   it('HTTP !ok → 빈 결과(throw 없음)', async () => {
     mockFetch(500, { data: [] });
     const out = await fetchSessionTurns('sess-3');
-    expect(out).toEqual({ turns: [], prologue: [] });
+    expect(out).toEqual({ turns: [], prologue: [], failed: true }); // 실패는 0건과 구분(ops #16)
   });
 
   it('스키마 미스(turn_id 누락) → 빈 결과(throw 없음)', async () => {
     mockFetch(200, { data: [{ turn_index: 1 }] });
     const out = await fetchSessionTurns('sess-4');
-    expect(out).toEqual({ turns: [], prologue: [] });
+    expect(out).toEqual({ turns: [], prologue: [], failed: true }); // 실패는 0건과 구분(ops #16)
   });
 });
 

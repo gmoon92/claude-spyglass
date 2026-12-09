@@ -1,0 +1,119 @@
+/**
+ * session-detail-refetch.test.tsx — 세션 상세 재조회 실패·멈춤 회귀 테스트 (ops #16, #14)
+ *
+ * 재현한 문제:
+ *  - 세션 상세를 보는 중 턴 재조회(라이브 갱신)가 실패하면 빈 결과로 바뀌어 상세 화면이 통째로 비었다.
+ *  - 턴 조회는 호출자 signal 이 있으면 타임아웃을 걸지 않아, 서버가 응답 없이 멈추면 로딩이 끝나지 않았다.
+ *  - SSE 가 끊겼다 다시 연결돼도 세션 상세는 다시 읽지 않아 끊긴 동안의 턴이 빠졌다.
+ *
+ * 검증 핵심:
+ *  - fetchSessionTurns: 실패(HTTP·형식·예외·타임아웃)는 failed=true 로 실제 0건과 구분한다.
+ *    호출자 signal 이 있어도 타임아웃이 함께 걸린다.
+ *  - useSessionDetail: 라이브 재조회가 실패하면 직전 턴을 그대로 둔다. 재연결 신호(resyncs)에 다시 읽는다.
+ *    첫 조회가 실패하면 loading 을 풀고 loadFailed 를 올린다.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { ensureDom } from '../../../test-support/ensure-dom';
+import { fetchSessionTurns } from '../turns-fetcher';
+import { useSessionDetail } from '../use-session-detail';
+import { useSSEStore, initialSSEState } from '../../../stores/sse-store';
+
+ensureDom();
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = realFetch;
+  vi.useRealTimers();
+});
+
+const ok = (turns: unknown[]) => new Response(JSON.stringify({ success: true, data: turns, prologue: [] }), { status: 200 });
+
+describe('fetchSessionTurns — 실패와 0건 구분', () => {
+  it('정상 0건은 failed 없음', async () => {
+    globalThis.fetch = vi.fn(async () => ok([])) as unknown as typeof fetch;
+    const out = await fetchSessionTurns('s1');
+    expect(out.turns).toEqual([]);
+    expect(out.failed).toBeFalsy();
+  });
+
+  it('HTTP 오류·형식 오류·예외는 failed=true', async () => {
+    globalThis.fetch = vi.fn(async () => new Response('x', { status: 500 })) as unknown as typeof fetch;
+    expect((await fetchSessionTurns('s1')).failed).toBe(true);
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ data: [{ nope: 1 }] }), { status: 200 })) as unknown as typeof fetch;
+    expect((await fetchSessionTurns('s1')).failed).toBe(true);
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('network'); }) as unknown as typeof fetch;
+    expect((await fetchSessionTurns('s1')).failed).toBe(true);
+  });
+
+  it('호출자 signal 이 있어도 타임아웃이 걸려 멈춘 서버에서 끝난다', async () => {
+    globalThis.fetch = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_res, rej) => {
+      init?.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
+    })) as unknown as typeof fetch;
+    const caller = new AbortController();
+    const out = await fetchSessionTurns('s1', caller.signal, { includePayload: false, timeoutMs: 20 });
+    expect(out.failed).toBe(true);
+    expect(caller.signal.aborted).toBe(false);
+  });
+});
+
+describe('useSessionDetail — 재조회 실패에도 화면 유지', () => {
+  let container: HTMLElement;
+  let root: Root;
+  let api: ReturnType<typeof useSessionDetail>;
+  let mode: 'ok' | 'fail' = 'ok';
+  let calls = 0;
+
+  function Harness({ sid }: { sid: string }) {
+    api = useSessionDetail(sid);
+    return null;
+  }
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
+  };
+
+  beforeEach(() => {
+    useSSEStore.setState({ ...initialSSEState, feed: [], proxyFeed: [], sessions: [] });
+    mode = 'ok';
+    calls = 0;
+    globalThis.fetch = vi.fn(async () => {
+      calls += 1;
+      return mode === 'ok'
+        ? ok([{ turn_id: 'T1', turn_index: 1 }, { turn_id: 'T2', turn_index: 2 }])
+        : new Response('down', { status: 503 });
+    }) as unknown as typeof fetch;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('재연결 신호에 다시 읽고, 실패하면 직전 턴을 그대로 둔다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await act(async () => { root.render(createElement(Harness, { sid: 's1' })); });
+    await flush();
+    expect(api.turns.map((t) => t.turn_id)).toEqual(['T1', 'T2']);
+    const before = calls;
+
+    mode = 'fail';
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await act(async () => { vi.advanceTimersByTime(500); });
+    await flush();
+    expect(calls).toBe(before + 1); // 재연결 뒤 다시 읽었다
+    expect(api.turns.map((t) => t.turn_id)).toEqual(['T1', 'T2']); // 실패해도 비우지 않는다
+  });
+
+  it('첫 조회가 실패하면 로딩을 풀고 loadFailed 를 올린다', async () => {
+    mode = 'fail';
+    await act(async () => { root.render(createElement(Harness, { sid: 's2' })); });
+    await flush();
+    expect(api.loading).toBe(false);
+    expect(api.loadFailed).toBe(true);
+    expect(api.turns).toEqual([]);
+  });
+});
