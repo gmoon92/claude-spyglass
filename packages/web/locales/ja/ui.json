@@ -828,7 +828,9 @@
     },
     "today-sessions": "今日のセッション {{count}} 件",
     "last-activity": "最後の活動 {{when}}",
-    "version-latest": "v{{version}} 最新 ({{when}}に確認)"
+    "version-latest": "v{{version}} 最新 ({{when}}に確認)",
+    "gap": "記録の空白 {{range}}",
+    "gap-tip": "この間 spyglass サーバーが停止していたため、Claude Code の利用記録を受け取れませんでした。この区間の記録は復元できません。"
   },
   "status": {
     "version": {

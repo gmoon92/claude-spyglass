@@ -12,7 +12,7 @@ import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
-import { buildStatusLine, StatusLineView, StatusLine, fixToPath } from '../StatusLine';
+import { buildStatusLine, StatusLineView, StatusLine, fixToPath, formatGapRange } from '../StatusLine';
 import { parseStatus, type StatusPayload } from '../../../lib/status-api';
 import { STATUS_FIXTURE, statusEnvelope } from '../../../test-support/status-fixture';
 import { ensureDom } from '../../../test-support/ensure-dom';
@@ -98,6 +98,37 @@ describe('buildStatusLine — 칸 구성', () => {
   });
 });
 
+describe('수집 공백 칸(B3)', () => {
+  const at = (h: number, m: number, day = 9): number => new Date(2026, 11, day, h, m).getTime();
+  const NOW = at(15, 0);
+
+  it('gap 이 있으면 마지막 활동 칸 바로 뒤에 주황 칸 + 툴팁, 누를 곳은 없다', () => {
+    const cells = buildStatusLine({ ...ALL_OK, gap: { from: at(9, 5), to: at(11, 42) } }, 6, t, rel, NOW)!;
+    expect(cells.map((c) => c.key)).toEqual(['overall', 'today', 'hooks', 'gap', 'version']);
+    const gap = cells.find((c) => c.key === 'gap')!;
+    expect(gap.tone).toBe('warn');
+    expect(gap.text).toBe('ui:status-line.gap|{"range":"09:05~11:42"}');
+    expect(gap.tip).toBe('ui:status-line.gap-tip');
+    expect(gap.fix).toBeNull();
+  });
+
+  it('gap 이 없으면 칸도 없다', () => {
+    expect(buildStatusLine(ALL_OK, 6, t, rel, NOW)!.some((c) => c.key === 'gap')).toBe(false);
+  });
+
+  it('구간 표기: 오늘이면 시각만, 다른 날이면 날짜를 붙인다', () => {
+    expect(formatGapRange(at(9, 5), at(11, 42), NOW)).toBe('09:05~11:42');
+    expect(formatGapRange(at(22, 10, 8), at(23, 0, 8), NOW)).toBe('12/08 22:10~23:00');
+    expect(formatGapRange(at(23, 30, 8), at(8, 2), NOW)).toBe('12/08 23:30~12/09 08:02');
+  });
+
+  it('칸에 툴팁(data-tip)이 붙는다', () => {
+    const cells = buildStatusLine({ ...ALL_OK, gap: { from: at(9, 5), to: at(11, 42) } }, 6, t, rel, NOW)!;
+    const html = renderToStaticMarkup(<StatusLineView cells={cells} onOpenFix={() => {}} />);
+    expect(html).toMatch(/<span[^>]*data-status-cell="gap"[^>]*data-tone="warn"[^>]*data-tip="ui:status-line.gap-tip"/);
+  });
+});
+
 describe('fixToPath', () => {
   it("'settings#hooks' → '/settings#hooks'", () => {
     expect(fixToPath('settings#hooks')).toBe('/settings#hooks');
@@ -133,7 +164,8 @@ describe('문구 키 — 4개 언어', () => {
         for (const r of reasons) expect(ui.status?.[id]?.[r], `${id}.${r}`).toBeTruthy();
       }
       const sl = ui['status-line'];
-      for (const k of ['today-sessions', 'last-activity', 'version-latest', 'aria']) expect(sl[k], k).toBeTruthy();
+      for (const k of ['today-sessions', 'last-activity', 'version-latest', 'aria', 'gap', 'gap-tip']) expect(sl[k], k).toBeTruthy();
+      expect(sl.gap).toContain('{{range}}');
       for (const k of ['ok', 'warn', 'error']) expect(sl.overall[k]).toBeTruthy();
     }
   });

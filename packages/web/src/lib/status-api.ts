@@ -79,6 +79,11 @@ export interface StatusPayload {
    * 이 필드가 없는 옛 서버면 null — 화면은 그 칸을 숨긴다.
    */
   today: { sessions: number } | null;
+  /**
+   * 서버가 꺼져 있어 수집하지 못한 최근 구간(unix ms) — 다시 켜진 지 24시간 안의 것만(B3).
+   * 없거나 이 필드가 없는 옛 서버면 null.
+   */
+  gap: { from: number; to: number } | null;
   items: StatusItem[];
 }
 
@@ -106,10 +111,15 @@ export function parseStatus(raw: unknown): StatusPayload | null {
     });
   }
   const today = (r as { today?: { sessions?: unknown } }).today;
+  const gap = (r as { gap?: { from?: unknown; to?: unknown } | null }).gap;
   return {
     overall: r.overall as StatusLevel,
     checkedAt: typeof r.checkedAt === 'number' ? r.checkedAt : 0,
     today: today && typeof today.sessions === 'number' ? { sessions: today.sessions } : null,
+    gap:
+      gap && typeof gap.from === 'number' && typeof gap.to === 'number' && gap.to >= gap.from
+        ? { from: gap.from, to: gap.to }
+        : null,
     items,
   };
 }

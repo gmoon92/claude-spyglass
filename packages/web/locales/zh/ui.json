@@ -828,7 +828,9 @@
     },
     "today-sessions": "今天 {{count}} 个会话",
     "last-activity": "最近活动 {{when}}",
-    "version-latest": "v{{version}} 已是最新（{{when}}检查）"
+    "version-latest": "v{{version}} 已是最新（{{when}}检查）",
+    "gap": "记录中断 {{range}}",
+    "gap-tip": "这段时间 spyglass 服务器未运行，未能接收 Claude Code 的使用记录。该时段的记录无法恢复。"
   },
   "status": {
     "version": {

@@ -828,7 +828,9 @@
     },
     "today-sessions": "오늘 세션 {{count}}개",
     "last-activity": "마지막 활동 {{when}}",
-    "version-latest": "v{{version}} 최신 ({{when}} 확인)"
+    "version-latest": "v{{version}} 최신 ({{when}} 확인)",
+    "gap": "수집 공백 {{range}}",
+    "gap-tip": "이 시간 동안 spyglass 서버가 꺼져 있어 Claude Code 사용 기록을 받지 못했습니다. 이 구간의 기록은 되살릴 수 없습니다."
   },
   "status": {
     "version": {

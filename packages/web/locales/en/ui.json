@@ -829,7 +829,9 @@
     },
     "today-sessions": "{{count}} sessions today",
     "last-activity": "Last activity {{when}}",
-    "version-latest": "v{{version}} up to date (checked {{when}})"
+    "version-latest": "v{{version}} up to date (checked {{when}})",
+    "gap": "Not recorded {{range}}",
+    "gap-tip": "The spyglass server was off during this time, so Claude Code activity was not recorded. This period can't be recovered."
   },
   "status": {
     "version": {
