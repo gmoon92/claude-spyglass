@@ -66,6 +66,7 @@ export {
   configHome,
   configFilePath,
   configFileError,
+  ignoredConfigKeys,
   legacyPropertiesPath,
   parseConfigYaml,
   readConfigFile,

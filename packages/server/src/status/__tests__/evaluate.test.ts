@@ -29,7 +29,7 @@ function healthy(): StatusInputs {
     },
     proxy: { shell: 'zsh', installed: true, corrupted: false, lastRequestAt: NOW - 2 * MIN, bypassedSessions: 0, windowSeconds: 86400 },
     disk: { status: 'ok', freeBytes: 50e9, warnBytes: 1024 * 1024 * 1024, criticalBytes: 200 * 1024 * 1024 },
-    config: { path: '/h/.spyglass/config/application.yml', exists: true, error: null },
+    config: { path: '/h/.spyglass/config/application.yml', exists: true, error: null, ignoredKeys: [] },
   };
 }
 
@@ -146,5 +146,12 @@ describe('config', () => {
   });
   it('파일이 없으면 기본값 — 정상(absent)', () => {
     expect(pick(withPatch({ config: { exists: false } }), 'config')).toEqual({ level: 'ok', reason: 'absent', fix: null });
+  });
+  it('쓰이지 않는 키는 detail.ignoredKeys 로만 알린다 — 판정(level·reason)은 그대로', () => {
+    const r = evaluateStatus(withPatch({ config: { ignoredKeys: ['spyglass.graph.install-timeout-seconds'] } }));
+    const c = r.items.find((i) => i.id === 'config')!;
+    expect(c).toMatchObject({ level: 'ok', reason: 'valid' });
+    expect(c.detail.ignoredKeys).toEqual(['spyglass.graph.install-timeout-seconds']);
+    expect(r.overall).toBe('ok');
   });
 });

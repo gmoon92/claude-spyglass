@@ -70,6 +70,33 @@ describe('statusCheckResults', () => {
   }
 });
 
+describe('statusCheckResults — 설정 파일의 쓰이지 않는 키 (1ea694b 뒤 점검)', () => {
+  const withIgnored = (keys: string[]): StatusReport => ({
+    overall: 'ok',
+    checkedAt: Date.now(),
+    items: [{ id: 'config', level: 'ok', reason: 'valid', fix: null, detail: { path: '/h/a.yml', error: null, ignoredKeys: keys } }],
+  });
+
+  for (const lang of ['ko', 'en', 'ja', 'zh'] as const) {
+    it(`${lang}: 설정 파일 줄 다음에 주의 한 줄 — 키 이름과 고치는 법`, async () => {
+      await i18n.changeLanguage(lang);
+      const r = statusCheckResults(withIgnored(['spyglass.graph.install-timeout-seconds', 'spyglass.server.prot']));
+      expect(r.map((x) => x.status)).toEqual(['ok', 'warn']);
+      expect(r[1].message).toContain('spyglass.graph.install-timeout-seconds, spyglass.server.prot');
+      expect(r[1].message.startsWith('checks.')).toBe(false);
+      expect(r[1].message).not.toContain('{');
+      expect(r[1].hint && !r[1].hint.startsWith('checks.')).toBe(true);
+    });
+  }
+
+  it('없으면 줄을 더하지 않는다(예전 서버 응답처럼 필드가 없어도)', () => {
+    expect(statusCheckResults(withIgnored([])).length).toBe(1);
+    const old = withIgnored([]);
+    delete (old.items[0].detail as Record<string, unknown>).ignoredKeys;
+    expect(statusCheckResults(old).length).toBe(1);
+  });
+});
+
 describe('loadStatusReport', () => {
   const remote: StatusReport = { overall: 'warn', checkedAt: 1, items: [] };
 

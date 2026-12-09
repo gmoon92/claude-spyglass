@@ -133,7 +133,9 @@
         "valid": "설정 파일 정상 ({path})",
         "absent": "설정 파일 없음 — 기본값으로 동작",
         "parse-error": "설정 파일 오류 — 기본값으로 동작 중 ({path}: {error})",
-        "parse-error-hint": "application.yml 형식을 고친 뒤 서버를 다시 시작하세요"
+        "parse-error-hint": "application.yml 형식을 고친 뒤 서버를 다시 시작하세요",
+        "ignored-keys": "설정 파일에 적혀 있지만 쓰이지 않는 키 {count}개: {keys}",
+        "ignored-keys-hint": "지금 버전에서 없어졌거나 이름이 틀린 키입니다. application.yml 에서 지우거나 spyglass config 로 바른 이름을 확인하세요"
       }
     }
   },

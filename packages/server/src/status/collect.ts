@@ -6,7 +6,7 @@
  *   - 훅        : settings/hook-detect(등록·프로필·스크립트 실제 존재) + storage 마지막 훅 이벤트 시각
  *   - 프록시    : settings/proxy-installer(셸 프로필 마커) + storage 마지막 프록시 요청·미경유 세션 수
  *   - 디스크    : storage disk-space(임계값 단일 출처) — DB 폴더 기준
- *   - 설정 파일 : types config loader(application.yml 읽기 오류)
+ *   - 설정 파일 : types config loader(application.yml 읽기 오류·쓰이지 않는 키)
  *   "최근" 기준은 활성 세션과 같은 LIVE_STALE_THRESHOLD_MS(30분).
  *
  * 의존성: @spyglass/storage, @spyglass/types, ../version-checker, ../settings/*, ../routes/version(resolveUpdateChannel), ../runtime/config
@@ -27,7 +27,7 @@ import {
   getDiskMinFreeBytes,
   getDiskWarnFreeBytes,
 } from '@spyglass/storage';
-import { configFileError, configFilePath } from '@spyglass/types';
+import { configFileError, configFilePath, ignoredConfigKeys } from '@spyglass/types';
 import { getVersionCache } from '../version-checker';
 import { detectHookStatus } from '../settings/hook-detect';
 import { checkProxyInstalled } from '../settings/proxy-installer';
@@ -97,6 +97,7 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       path: cfgPath,
       exists: existsSync(cfgPath),
       error: configFileError(cfgPath),
+      ignoredKeys: ignoredConfigKeys(cfgPath),
     },
   };
 }

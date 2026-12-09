@@ -133,7 +133,9 @@
         "valid": "配置文件正常 ({path})",
         "absent": "无配置文件 — 使用默认值",
         "parse-error": "配置文件错误 — 正在使用默认值 ({path}: {error})",
-        "parse-error-hint": "请修正 application.yml 格式后重启服务器"
+        "parse-error-hint": "请修正 application.yml 格式后重启服务器",
+        "ignored-keys": "设置文件中写了但未被使用的键 {count} 个：{keys}",
+        "ignored-keys-hint": "这些键在当前版本中已移除或名称有误。请从 application.yml 中删除，或用 spyglass config 确认正确的名称"
       }
     }
   },
