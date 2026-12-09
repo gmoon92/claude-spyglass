@@ -49,7 +49,9 @@
       "update-badge-aria-latest": "최신 버전 — v{{tag}}",
       "update-badge-aria-loading": "업데이트 확인 중",
       "toggle-title": "접기 / 펼치기",
-      "toggle-aria": "접기"
+      "toggle-aria": "접기",
+      "scope": "{{project}} — 세션 목록·모델 도넛에만 적용",
+      "scope-tip": "프로젝트 선택은 왼쪽 세션 목록과 모델별 도넛에만 적용됩니다. 위 지표·캐시·사용량·최근 요청 표·타입별 도넛은 모든 프로젝트 기준입니다."
     },
     "timeline-meta": {
       "aria": "요약 지표",
@@ -139,7 +141,11 @@
       "context-used": "컨텍스트 사용",
       "context-free": "남은 한도"
     },
-    "period-label": "기간: {{period}}"
+    "period-label": "기간: {{period}}",
+    "scope-project": "프로젝트: {{project}}",
+    "scope-project-tip": "이 모델별 도넛은 왼쪽에서 고른 프로젝트 기준입니다.",
+    "scope-all": "모든 프로젝트",
+    "scope-all-tip": "타입별 도넛은 프로젝트 선택과 관계없이 모든 프로젝트 기준입니다."
   },
   "left-panel": {
     "no-data": "데이터가 없습니다",

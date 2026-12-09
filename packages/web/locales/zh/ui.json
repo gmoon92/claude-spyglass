@@ -49,7 +49,9 @@
       "update-badge-aria-latest": "已是最新 — v{{tag}}",
       "update-badge-aria-loading": "正在检查更新",
       "toggle-title": "折叠 / 展开",
-      "toggle-aria": "折叠"
+      "toggle-aria": "折叠",
+      "scope": "{{project}} — 仅用于会话列表和按模型环形图",
+      "scope-tip": "所选项目只筛选左侧会话列表和按模型的环形图。上方指标、缓存、用量、最近请求表和按类型环形图统计所有项目。"
     },
     "timeline-meta": {
       "aria": "摘要指标",
@@ -139,7 +141,11 @@
       "context-used": "已用上下文",
       "context-free": "剩余上限"
     },
-    "period-label": "期间：{{period}}"
+    "period-label": "期间：{{period}}",
+    "scope-project": "项目：{{project}}",
+    "scope-project-tip": "此按模型的环形图仅统计左侧所选的项目。",
+    "scope-all": "所有项目",
+    "scope-all-tip": "按类型的环形图与所选项目无关，统计所有项目。"
   },
   "left-panel": {
     "no-data": "暂无数据",
