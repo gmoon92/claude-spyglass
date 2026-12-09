@@ -99,7 +99,8 @@ export function SessionRow({
             {shortId}
           </span>
           <span className="sess-row-time">{rel}</span>
-          <span className="sess-row-tokens">{fmtToken(s.total_tokens)}</span>
+          {/* 세션 전체 토큰 — 대시보드 '토큰' 과 같은 정의(캐시 포함, 같은 응답 한 번). 서버 이주 076 이 계산(D-23). */}
+          <span className="sess-row-tokens" data-tip={t('session:rows.tokens-tip')}>{fmtToken(s.total_tokens)}</span>
           {ctxChip ? (
             <span className="sess-row-ctx" data-tone={ctxChip.tone} data-tip={ctxChip.tip}>
               {ctxChip.label}
