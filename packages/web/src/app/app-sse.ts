@@ -13,6 +13,7 @@
 
 import type { SSECallbacks } from '../hooks/use-sse';
 import { createSSEStoreCallbacks } from '../features/sse';
+import { useSSEStore } from '../stores/sse-store';
 
 /** App 이 주입하는 연결 생명주기 핸들러(선택). 데이터 채널은 sse-store 가 SSoT. */
 export interface AppSSELifecycle {
@@ -28,9 +29,21 @@ export interface AppSSELifecycle {
  *   - onOpen/onError → 호출처 주입(미지정 시 undefined — useSSE 가 안전 호출).
  */
 export function buildAppSSECallbacks(lifecycle: AppSSELifecycle): SSECallbacks {
+  // 끊김 뒤 다시 연결되면 sse-store.resyncs 를 올린다(ops #14) — 끊긴 동안의 이벤트는 서버가 다시 보내지
+  //   않으므로(이벤트 id 없음) 화면이 다시 읽어 빈 구간을 메우게 한다. 첫 연결은 화면이 이미 읽으므로 제외.
+  let lostSinceOpen = false;
   return {
     ...createSSEStoreCallbacks(),
-    onOpen: lifecycle.onOpen,
-    onError: lifecycle.onError,
+    onOpen: () => {
+      if (lostSinceOpen) {
+        lostSinceOpen = false;
+        useSSEStore.getState().markResync();
+      }
+      lifecycle.onOpen?.();
+    },
+    onError: () => {
+      lostSinceOpen = true;
+      lifecycle.onError?.();
+    },
   };
 }
