@@ -16,6 +16,7 @@ import type { Database } from 'bun:sqlite';
 import type { Request, RequestType } from '../../schema';
 import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
+import { inScope, scopeSql, type ProjectScope } from '../project-scope';
 import { queryPartitioned, getArchiveDir, loadArchiveRows, FileArchiveStore, archiveHasRowsInRange, getArchiveIndexRows } from '../../archive';
 
 /**
@@ -179,12 +180,14 @@ export function getAllRequests(
   db: Database,
   limit: number = 100,
   fromTs?: number,
-  toTs?: number
+  toTs?: number,
+  scope?: ProjectScope | null,
 ): RequestQueryResult[] {
   const conditions: string[] = [ACTIVE_REQUEST_FILTER_SQL];
   const params: (string | number)[] = [];
   if (fromTs) { conditions.push('timestamp >= ?'); params.push(fromTs); }
   if (toTs)   { conditions.push('timestamp <= ?'); params.push(toTs); }
+  if (scope) { const sc = scopeSql(scope); conditions.push(sc.sql); params.push(...sc.params); }
   const where = `WHERE ${conditions.join(' AND ')}`;
   // Hot(raw) + Archive(raw) 병합 후 일괄 decode. archive_index 비면 Hot-only(무변경).
   const merged = queryPartitioned<RequestQueryResult>(db, {
@@ -196,7 +199,7 @@ export function getAllRequests(
     hotQuery: () =>
       db.query(`SELECT * FROM requests ${where} ORDER BY timestamp DESC LIMIT ?`)
         .all(...params, limit) as RequestQueryResult[],
-    loadArchive: (idx) => loadRequestArchiveRows(db, idx),
+    loadArchive: (idx) => loadRequestArchiveRows(db, idx).filter((r) => inScope(scope, r.session_id)),
     tsOf: (r) => r.timestamp,
   });
   return decodeRequestRows(merged);
@@ -249,12 +252,14 @@ export function getRequestsByType(
   limit: number = 100,
   offset: number = 0,
   fromTs?: number,
-  toTs?: number
+  toTs?: number,
+  scope?: ProjectScope | null,
 ): RequestQueryResult[] {
   const conditions = ["type = ?", ACTIVE_REQUEST_FILTER_SQL];
   const params: (string | number)[] = [type];
   if (fromTs !== undefined) { conditions.push('timestamp >= ?'); params.push(fromTs); }
   if (toTs   !== undefined) { conditions.push('timestamp <= ?'); params.push(toTs); }
+  if (scope) { const sc = scopeSql(scope); conditions.push(sc.sql); params.push(...sc.params); }
   // offset은 Hot+Archive 통합 순서 기준 → cap(limit+offset)개를 병합 후 slice(offset). archive_index
   // 비면 merged=hot(cap개) → slice가 기존 LIMIT/OFFSET과 동일(무변경).
   const cap = limit + offset;
@@ -267,7 +272,7 @@ export function getRequestsByType(
     hotQuery: () =>
       db.query(`SELECT * FROM requests WHERE ${conditions.join(' AND ')} ORDER BY timestamp DESC LIMIT ?`)
         .all(...params, cap) as RequestQueryResult[],
-    loadArchive: (idx) => loadRequestArchiveRows(db, idx).filter((r) => r.type === type),
+    loadArchive: (idx) => loadRequestArchiveRows(db, idx).filter((r) => r.type === type && inScope(scope, r.session_id)),
     tsOf: (r) => r.timestamp,
   });
   return decodeRequestRows(merged.slice(offset, offset + limit));

@@ -34,6 +34,7 @@ import {
   isValidTimeZone,
   parseModelTier,
   getToolStats,
+  resolveProjectScope,
 } from '@spyglass/storage';
 import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
 
@@ -127,8 +128,10 @@ export const statsRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path === '/api/stats/cache' && method === 'GET') {
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs   = url.searchParams.get('to')   ? parseInt(url.searchParams.get('to')!,   10) : undefined;
-    const stats = getCacheStats(db, fromTs, toTs);
-    return jsonResponse({ success: true, data: stats });
+    // ?project= — 그 프로젝트 세션의 캐시 합계(프로젝트 선택 전체 적용). 비우면 전체.
+    const project = url.searchParams.get('project')?.trim() || null;
+    const stats = getCacheStats(db, fromTs, toTs, resolveProjectScope(db, project));
+    return jsonResponse({ success: true, data: stats, meta: { project } });
   }
 
   // GET /api/stats/proxy — proxy_requests 사전 집계 통계 (응답시간/TTFT/비용/에러율)

@@ -15,6 +15,8 @@ import type { Database } from 'bun:sqlite';
 import type { RequestType } from '../../schema';
 import { statsHourlyUnionSource } from '../../archive/stats-bridge';
 import { loadArchivedRequestRows } from './read';
+import type { ProjectScope } from '../project-scope';
+import { scopedRequestStats, scopedTypeStats } from './aggregate-project';
 
 /** 요청 통계 결과 */
 export interface RequestStats {
@@ -49,7 +51,9 @@ export interface TypeStats {
  *
  * fromTs/toTs는 ms 단위, stats_hourly hour_ts는 sec 단위이므로 변환 필수.
  */
-export function getRequestStats(db: Database, fromTs?: number, toTs?: number): RequestStats {
+export function getRequestStats(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): RequestStats {
+  // 프로젝트 범위 — 요약 표에 프로젝트 축이 없어 원본에서 다시 센다(aggregate-project).
+  if (scope) return scopedRequestStats(db, scope, fromTs, toTs);
   // 원본 필터 `event_type IS NULL OR event_type='tool'`를 stats_hourly의 NULL→'' 정규화
   // 컨벤션에 맞춰 `event_type IN ('tool','')`로 재현. (stats-event-type-dim ADR-004)
   const conditions: string[] = ["event_type IN ('tool','')"];
@@ -134,7 +138,8 @@ export function getRequestStatsBySession(
  *   - pre_tool 행이 type='tool_call' count에서 제외됨 → 약간 감소
  *   - 이는 회귀가 아닌 버그 수정으로 분류
  */
-export function getRequestStatsByType(db: Database, fromTs?: number, toTs?: number): TypeStats[] {
+export function getRequestStatsByType(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): TypeStats[] {
+  if (scope) return scopedTypeStats(db, scope, fromTs, toTs) as TypeStats[];
   const conditions: string[] = [];
   const params: number[] = [];
 

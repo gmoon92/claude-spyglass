@@ -262,6 +262,9 @@ export {
   type UpsertProjectAliasResult,
 } from './queries/project-alias';
 
+// 프로젝트 범위 — 대시보드 집계를 한 프로젝트로 좁힘(?project=, 프로젝트 선택 전체 적용)
+export { resolveProjectScope, scopeSql, inScope, type ProjectScope } from './queries/project-scope';
+
 // 마찰 신호 집계 (GET /api/friction) — claude_events 위의 읽기 전용 집계, 새 테이블 없음
 export {
   getFrictionSummary,

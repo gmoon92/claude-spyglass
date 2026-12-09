@@ -18,6 +18,7 @@ import type { Database } from 'bun:sqlite';
 import { computeP95 } from './aggregate-latency';
 import { loadArchivedRequestRows } from './read';
 import { getToolFailures } from './tool-failure';
+import { inScope, scopeSql, type ProjectScope } from '../project-scope';
 
 /** Command Center Strip 통계 */
 export interface StripStats {
@@ -36,15 +37,19 @@ export interface StripStats {
 export function getStripStats(
   db: Database,
   fromTs?: number,
-  toTs?: number
+  toTs?: number,
+  scope?: ProjectScope | null,
 ): StripStats {
-  const buildRangeClause = (baseConditions: string[]): { sql: string; params: number[] } => {
+  const buildRangeClause = (baseConditions: string[]): { sql: string; params: (number | string)[] } => {
     const conditions = [...baseConditions];
-    const params: number[] = [];
+    const params: (number | string)[] = [];
     if (fromTs !== undefined) { conditions.push('timestamp >= ?'); params.push(fromTs); }
     if (toTs   !== undefined) { conditions.push('timestamp <= ?'); params.push(toTs); }
+    if (scope) { const sc = scopeSql(scope); conditions.push(sc.sql); params.push(...sc.params); }
     return { sql: conditions.join(' AND '), params };
   };
+  // archive 원행은 SQL 밖이라 프로젝트 범위를 JS 로 거른다.
+  const archived = loadArchivedRequestRows(db, { fromTs, toTs }).filter((r) => inScope(scope, r.session_id));
 
   // 1. P95 duration_ms — 지정 기간 tool_call PostToolUse 레코드
   const durationRange = buildRangeClause([
@@ -61,7 +66,7 @@ export function getStripStats(
   // Hot + Archive duration 합쳐 정렬 후 P95(비가법 — 전체 표본 필요). archive 원행은 동일 필터 재현.
   const durations = [
     ...durationRows.map((r) => r.duration_ms),
-    ...loadArchivedRequestRows(db, { fromTs, toTs })
+    ...archived
       .filter((r) => r.type === 'tool_call' && r.event_type === 'tool' && r.duration_ms != null && r.duration_ms > 0)
       .map((r) => r.duration_ms),
   ].sort((a, b) => a - b);
@@ -80,10 +85,10 @@ export function getStripStats(
   `).get(...doneRange.params) as { total: number };
 
   let completed = doneRow.total;
-  for (const r of loadArchivedRequestRows(db, { fromTs, toTs })) {
+  for (const r of archived) {
     if (r.type === 'tool_call' && r.event_type === 'tool') completed++;
   }
-  const errors = getToolFailures(db, { fromTs, toTs }).length;
+  const errors = getToolFailures(db, { fromTs, toTs, projectName: scope?.project }).length;
   const total = completed + errors;
 
   const error_rate = total > 0 ? errors / total : 0;
