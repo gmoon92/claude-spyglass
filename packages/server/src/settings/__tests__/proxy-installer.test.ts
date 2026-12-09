@@ -248,21 +248,22 @@ describe('installProxyHook', () => {
     expect(txt).toContain(MARKER_CLOSE);
   });
 
-  it('기존 사용자 코드 보존 + 마커 append + 검증 후 백업 삭제', async () => {
+  it('기존 사용자 코드 보존 + 마커 append + 백업은 남긴다(설정 화면 되돌리기)', async () => {
     process.env.SHELL = '/bin/zsh';
     const rc = join(tmpHome, '.zshrc');
     writeFileSync(rc, 'export FOO=bar\nalias ll="ls -la"\n');
     const r = await installProxyHook({ shell: 'auto', port: 9999 });
-    // 구문 검증(zsh -n) 통과 → 이번 백업 삭제(누적 방지) → backupPath null.
+    // 구문 검증(zsh -n) 통과여도 백업은 지우지 않는다 — 설치 전 내용 그대로.
     expect(r.verify).not.toBe('failed');
-    expect(r.backupRemoved).toBe(true);
-    expect(r.backupPath).toBe(null);
+    expect(r.backupRemoved).toBe(false);
+    expect(r.unchanged).toBe(false);
+    expect(readFileSync(r.backupPath!, 'utf-8')).toBe('export FOO=bar\nalias ll="ls -la"\n');
     const txt = readFileSync(rc, 'utf-8');
     expect(txt).toContain('export FOO=bar');
     expect(txt).toContain('alias ll="ls -la"');
     expect(txt).toContain(MARKER_OPEN);
-    // .bak-* 누적 없음.
-    expect(require('node:fs').readdirSync(tmpHome).some((f: string) => f.includes('.bak-'))).toBe(false);
+    // 이번 설치 백업 하나만 — 누적은 종류별 최근 5개로 막는다(backup-history 테스트).
+    expect(require('node:fs').readdirSync(tmpHome).filter((f: string) => f.includes('.bak-'))).toHaveLength(1);
   });
 
   it('두 번째 호출은 *교체* (idempotent)', async () => {

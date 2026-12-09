@@ -28,7 +28,12 @@
  *     → 1) detectShellProfile(shell) — SHELL env / 홈 디렉토리 탐색
  *     → 2) readFile(profile) — 없으면 빈 문자열
  *     → 3) replaceOrAppendMarkerBlock(content, snippet)
- *     → 4) backupFile(profile) → writeAtomic(profile, next)
+ *     → 4) 바뀌는 것이 없으면 여기서 끝(쓰기·백업 없음)
+ *     → 5) backupFile(profile) → writeAtomic(profile, next) — 백업은 지우지 않는다(설정 화면 [프록시 설치 되돌리기])
+ *     → 6) pruneBackups(profile) — 종류별 최근 5개만 (backup-history.ts)
+ *
+ *   routes/settings.ts::handleProxyPreview  → previewProxyInstall({shell?, port}) — 바뀌는 줄·지문(파일은 그대로)
+ *   routes/settings.ts::handleProxyUndo     → proxyUndoPoint(shell?) — 되돌릴 설치가 있으면 그 백업
  *
  *   routes/settings.ts::handleProxyRestore → restoreProxyHook(backupPath?, shell?)
  *     → 옵션 A: backupPath 가 있으면 file-edit-toolkit::restoreFromBackup
@@ -48,8 +53,8 @@ import {
   backupFile,
   writeAtomic,
   restoreFromBackup as toolkitRestoreFromBackup,
-  deleteBackup,
 } from './file-edit-toolkit';
+import { fileFingerprint, findUndoPoint, pruneBackups, type UndoPoint } from './backup-history';
 
 // =============================================================================
 // 타입 / 상수
@@ -323,7 +328,7 @@ export async function checkProxyInstalled(
 export interface InstallResult {
   installedTo: string;
   shell: ShellKind;
-  /** 검증 성공 후 백업을 삭제하므로 보통 null. 검증 실패로 백업을 *유지* 한 경우에만 경로 존재. */
+  /** 설치 전 백업 — 지우지 않고 남긴다(설정 화면 [프록시 설치 되돌리기]). 원본이 없었거나 바뀐 것이 없으면 null. */
   backupPath: string | null;
   action: 'replaced' | 'appended';
   nextAction: string;
@@ -331,8 +336,78 @@ export interface InstallResult {
   legacyUnmarked: boolean;
   /** 설치 후 구문 검증(`<shell> -n`) 통과 여부. 검증 도구가 없으면 'skipped'. */
   verify: 'ok' | 'failed' | 'skipped';
-  /** 검증 성공으로 *이번 설치 백업을 삭제* 했으면 true (백업 누적 방지). */
+  /** 예전 응답과의 호환용 — 이제 백업을 지우지 않으므로 항상 false. 누적은 종류별 최근 5개로 막는다. */
   backupRemoved: boolean;
+  /** 바꿀 것이 없어 셸 프로필을 쓰지 않았으면 true(백업도 만들지 않는다). */
+  unchanged: boolean;
+}
+
+/** 미리보기 뒤 셸 프로필이 바뀌어 설치를 멈췄다 — 화면이 미리보기를 다시 받아야 한다. */
+export class ProfileChangedError extends Error {
+  constructor() {
+    super('shell profile changed after the preview — preview again before installing');
+    this.name = 'ProfileChangedError';
+  }
+}
+
+/** 프록시 설치 미리보기 — 파일은 그대로 두고 바뀌는 줄만 계산한다. */
+export interface ProxyPreview {
+  shell: ShellKind;
+  profilePath: string;
+  /** 셸 프로필이 이미 있었는지(없으면 새로 만든다). */
+  existed: boolean;
+  /** appended: 파일 끝에 블록 추가, replaced: 기존 블록 교체, unchanged: 그대로. */
+  action: 'appended' | 'replaced' | 'unchanged';
+  /** 지워지는 줄(기존 블록에만 있던 줄). */
+  removed: string[];
+  /** 생기는 줄(새 블록에만 있는 줄). */
+  added: string[];
+  /** 마커 밖에 예전 claude() 함수가 남아 있음 — 설치해도 직접 지워야 한다. */
+  legacyUnmarked: boolean;
+  /** 바꿀 것이 없음. */
+  noop: boolean;
+  /** install 에 그대로 돌려준다 — 그 사이 파일이 바뀌면 설치하지 않는다. */
+  fingerprint: string;
+}
+
+/**
+ * 두 줄 목록의 차이 — 최장 공통 부분열(LCS)로 지워지는 줄·생기는 줄을 순서대로.
+ *   블록은 수십 줄이라 O(n·m) 로 충분하다. `fi`·`}` 처럼 같은 줄이 여러 번 나와도 위치대로 비교한다.
+ */
+export function lineDiff(before: string[], after: string[]): { removed: string[]; added: string[] } {
+  const n = before.length;
+  const m = after.length;
+  const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i][j] = before[i] === after[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+  const removed: string[] = [];
+  const added: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (before[i] === after[j]) {
+      i++;
+      j++;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      removed.push(before[i++]);
+    } else {
+      added.push(after[j++]);
+    }
+  }
+  while (i < n) removed.push(before[i++]);
+  while (j < m) added.push(after[j++]);
+  return { removed, added };
+}
+
+/** 본문에서 마커 블록(마커 줄 포함)만 줄 단위로. 없으면 빈 배열. */
+function markerBlockLines(content: string): string[] {
+  const openIdx = content.indexOf(MARKER_OPEN);
+  const closeIdx = content.indexOf(MARKER_CLOSE);
+  if (openIdx < 0 || closeIdx < openIdx) return [];
+  return content.slice(openIdx, closeIdx + MARKER_CLOSE.length).split('\n');
 }
 
 /**
@@ -390,8 +465,13 @@ export function hasStrayProxyOutsideMarkers(content: string): boolean {
 export async function installProxyHook(args: {
   shell?: ShellSelector;
   port: number;
+  /** 미리보기 때 받은 지문. 다르면 쓰지 않고 ProfileChangedError. 없으면 검사하지 않는다(예전 호출 호환). */
+  expectFingerprint?: string;
 }): Promise<InstallResult> {
   const { shell: detectedShell, profilePath, existed } = await detectShellProfile(args.shell ?? 'auto');
+  if (args.expectFingerprint !== undefined && args.expectFingerprint !== (await fileFingerprint(profilePath))) {
+    throw new ProfileChangedError();
+  }
   const current = existed ? await readFile(profilePath, 'utf-8') : '';
 
   // 마커 블록 idempotent 교체/추가.
@@ -400,36 +480,73 @@ export async function installProxyHook(args: {
 
   // 마커 밖 stray 프록시 함수 검사 — 최종 content 기준(마커 블록 제외하고 시그니처 잔존 시 중복).
   const legacyUnmarked = hasStrayProxyOutsideMarkers(replaced.content);
+  const nextAction = `Open a new terminal or run: source ${profilePath}`;
+
+  // 바꿀 것이 없으면 쓰지도 백업하지도 않는다 — 다시 설치를 눌러도 백업이 쌓이지 않는다.
+  if (existed && replaced.content === current) {
+    return {
+      installedTo: profilePath, shell: detectedShell, backupPath: null, action: replaced.action,
+      legacyUnmarked, verify: 'skipped', backupRemoved: false, unchanged: true, nextAction,
+    };
+  }
 
   // 백업 + atomic write.
   const backupPath = await backupFile(profilePath);
   await writeAtomic(profilePath, replaced.content);
 
-  // 구문 검증(`<shell> -n`) — 통과 시 백업 삭제(누적 방지), 실패 시 백업에서 복원 + 백업 유지.
+  // 구문 검증(`<shell> -n`) — 실패하면 백업에서 복원한다. 백업은 어느 쪽이든 남긴다(되돌리기·진단).
+  //   복원하면 지금 파일 = 백업이 되어 되돌리기 지점(findUndoPoint)은 저절로 없어진다.
   const verify = await validateShellSyntax(detectedShell, profilePath);
-  let finalBackupPath: string | null = backupPath;
-  let backupRemoved = false;
   if (verify === 'failed' && backupPath) {
-    // 우리가 쓴 블록이 구문 오류를 유발 — 안전하게 원복하고 백업은 남겨 사용자 진단 가능.
     try {
       await toolkitRestoreFromBackup(backupPath, profilePath);
     } catch { /* 복원 실패는 흡수 — 백업 경로는 응답에 남아 수동 복원 가능 */ }
-  } else if (backupPath) {
-    // 검증 ok/skipped(셸 미설치) — 확정. 이번 설치 백업 삭제로 .bak-* 누적 방지.
-    backupRemoved = await deleteBackup(backupPath);
-    if (backupRemoved) finalBackupPath = null;
   }
+  await pruneBackups(profilePath);
 
   return {
     installedTo: profilePath,
     shell: detectedShell,
-    backupPath: finalBackupPath,
+    backupPath,
     action: replaced.action,
     legacyUnmarked,
     verify,
-    backupRemoved,
-    nextAction: `Open a new terminal or run: source ${profilePath}`,
+    backupRemoved: false,
+    unchanged: false,
+    nextAction,
   };
+}
+
+/**
+ * 설치 미리보기 — 파일은 그대로. 마커가 한쪽만 있는 등 설치할 수 없는 상태면 설치와 같은 오류로 throw.
+ *   지문을 먼저 읽는다 — 미리보기를 만드는 사이 파일이 바뀌면 설치 때 지문이 달라 멈춘다(안전한 쪽).
+ */
+export async function previewProxyInstall(args: { shell?: ShellSelector; port: number }): Promise<ProxyPreview> {
+  const { shell, profilePath, existed } = await detectShellProfile(args.shell ?? 'auto');
+  const fingerprint = await fileFingerprint(profilePath);
+  const current = existed ? await readFile(profilePath, 'utf-8') : '';
+  const block = buildMarkerBlock(shell, args.port);
+  const next = replaceOrAppendMarkerBlock(current, block);
+  const legacyUnmarked = hasStrayProxyOutsideMarkers(next.content);
+  const noop = existed && next.content === current;
+  const diff = noop ? { removed: [], added: [] } : lineDiff(markerBlockLines(current), block.split('\n'));
+  return {
+    shell,
+    profilePath,
+    existed,
+    action: noop ? 'unchanged' : next.action,
+    removed: diff.removed,
+    added: diff.added,
+    legacyUnmarked,
+    noop,
+    fingerprint,
+  };
+}
+
+/** 설정 화면 [프록시 설치 되돌리기] 지점 — 감지한 셸 프로필의 가장 최근 설치 백업이 지금 파일과 다를 때만. */
+export async function proxyUndoPoint(shell: ShellSelector = 'auto'): Promise<UndoPoint | null> {
+  const { profilePath } = await detectShellProfile(shell);
+  return findUndoPoint(profilePath);
 }
 
 /**
