@@ -83,10 +83,16 @@ describe('MetaDocsCatalog — 에이전트 행 실제 모델 칩', () => {
     expect(explore).toContain('data-tip="ui:meta-docs-view.agent-models-tip"');
   });
 
-  it('분류표에 없는 모델(Fable)은 모델불명 대신 모델 ID 를 보인다', () => {
+  it('Fable 은 분류표대로 Fable 칩과 라벨로 보인다', () => {
     const fable = summarizeAgentModels([row('designer', 'claude-fable-5-2', 2)]);
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} agentModels={fable} />);
-    expect(html).toMatch(/model-chip-unknown model-chip-mini ds-chip"[^>]*>claude-fable-5-2</);
+    expect(html).toMatch(/model-chip-fable model-chip-mini ds-chip"[^>]*>Fable 5\.2</);
+  });
+
+  it('분류표에 없는 모델은 모델불명 대신 모델 ID 를 보인다', () => {
+    const other = summarizeAgentModels([row('designer', 'claude-mythos-5', 2)]);
+    const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} agentModels={other} />);
+    expect(html).toMatch(/model-chip-unknown model-chip-mini ds-chip"[^>]*>claude-mythos-5</);
   });
 
   it('에이전트가 아닌 행·기록 없는 에이전트·데이터 없음은 칩이 없다', () => {

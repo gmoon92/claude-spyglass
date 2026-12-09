@@ -22,6 +22,7 @@ describe('modelClassOf', () => {
     expect(modelClassOf('claude-3-5-haiku-20241022')).toBe('haiku');
     expect(modelClassOf('claude-sonnet-4-5-20250929')).toBe('sonnet');
     expect(modelClassOf('claude-opus-4-7-20260101')).toBe('opus');
+    expect(modelClassOf('claude-fable-5-2')).toBe('fable');
   });
   it('synthetic / external / unknown', () => {
     expect(modelClassOf('<synthetic>')).toBe('synthetic');
@@ -42,6 +43,8 @@ describe('modelChipLabel — i18n 라벨 고정', () => {
   it('claude 신형 → "Family Major.Minor"', () => {
     expect(modelChipLabel('claude-sonnet-4-5-20250929', 'sonnet')).toBe('Sonnet 4.5');
     expect(modelChipLabel('claude-opus-4-7-20260101', 'opus')).toBe('Opus 4.7');
+    expect(modelChipLabel('claude-fable-5-2', 'fable')).toBe('Fable 5.2');
+    expect(modelChipLabel('claude-fable-5', 'fable')).toBe('Fable 5');
   });
   it('external(kimi) → 앞 2토큰 capitalized', () => {
     expect(modelChipLabel('kimi-k2-0905-preview', 'external')).toBe('Kimi k2');

@@ -15,7 +15,7 @@ import type { DataByKind } from '../chart-data';
 import { useAppStore } from '../../stores/app-store';
 
 const TOKENS = {
-  modelTokens: { haiku: '#7dd3fc', sonnet: '#d97757', opus: '#a78bfa', external: '#f472b6', synthetic: '#6e7681', unknown: '#6e7681' },
+  modelTokens: { haiku: '#7dd3fc', sonnet: '#d97757', opus: '#a78bfa', fable: '#2dd4bf', external: '#f472b6', synthetic: '#6e7681', unknown: '#6e7681' },
   cacheTokens: { read: '#10B981', creation: '#B794F6', others: '#6E7681' },
   typeColors: { prompt: '#d97757', tool_call: '#4ade80', system: '#f59e0b' },
 };

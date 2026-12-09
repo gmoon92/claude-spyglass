@@ -280,7 +280,7 @@
   --chip-skill-border: var(--sub-type-skill-border);
 
   /* ── 모델 시각 구분 (ADR-data-trust-visual-001) ───────────────────────── */
-  /* Haiku=sky / Sonnet=accent orange / Opus=violet / external=pink / synthetic=neutral / unknown=dim */
+  /* Haiku=sky / Sonnet=accent orange / Opus=violet / Fable=teal / external=pink / synthetic=neutral / unknown=dim */
   --model-haiku-color:     #7dd3fc;          /* sky */
   --model-haiku-bg:        rgba(125,211,252,0.12);
   --model-haiku-border:    rgba(125,211,252,0.35);
@@ -290,6 +290,9 @@
   --model-opus-color:      #a78bfa;          /* violet */
   --model-opus-bg:         rgba(167,139,250,0.14);
   --model-opus-border:     rgba(167,139,250,0.40);
+  --model-fable-color:     #2dd4bf;          /* teal — Claude 5 Fable */
+  --model-fable-bg:        rgba(45,212,191,0.12);
+  --model-fable-border:    rgba(45,212,191,0.38);
   --model-external-color:  #f472b6;          /* pink (kimi-*) */
   --model-external-bg:     rgba(244,114,182,0.12);
   --model-external-border: rgba(244,114,182,0.35);

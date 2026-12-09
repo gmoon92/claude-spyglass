@@ -47,6 +47,7 @@ export interface ModelTokens {
   haiku: string;
   sonnet: string;
   opus: string;
+  fable: string;
   external: string;
   synthetic: string;
   unknown: string;
@@ -110,6 +111,7 @@ function modelClassOf(model?: string | null): ModelClass {
   if (m.includes('haiku')) return 'haiku';
   if (m.includes('sonnet')) return 'sonnet';
   if (m.includes('opus')) return 'opus';
+  if (m.includes('fable')) return 'fable';
   if (m.startsWith('kimi-') || m.startsWith('kimi')) return 'external';
   return 'unknown';
 }

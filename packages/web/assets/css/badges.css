@@ -581,6 +581,7 @@ tr[data-type="tool_call"] td.cell-msg .prompt-preview {
 .model-chip-haiku     { color: var(--model-haiku-color);     background: var(--model-haiku-bg);     border-color: var(--model-haiku-border); }
 .model-chip-sonnet    { color: var(--model-sonnet-color);    background: var(--model-sonnet-bg);    border-color: var(--model-sonnet-border); }
 .model-chip-opus      { color: var(--model-opus-color);      background: var(--model-opus-bg);      border-color: var(--model-opus-border); }
+.model-chip-fable     { color: var(--model-fable-color);     background: var(--model-fable-bg);     border-color: var(--model-fable-border); }
 .model-chip-external  { color: var(--model-external-color);  background: var(--model-external-bg);  border-color: var(--model-external-border); }
 .model-chip-synthetic { color: var(--model-synthetic-color); background: var(--model-synthetic-bg); border-color: var(--model-synthetic-border); }
 .model-chip-synthetic::before { background: var(--model-synthetic-color); opacity: 0.6; }

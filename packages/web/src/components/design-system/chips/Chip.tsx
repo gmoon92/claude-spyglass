@@ -29,6 +29,7 @@ export type ChipTone =
   | 'haiku'
   | 'sonnet'
   | 'opus'
+  | 'fable'
   | 'external'
   | 'unknown';
 
