@@ -114,11 +114,16 @@ export function ToolStatsMatrix({
             </div>
             <div
               className="ts-mx-cell ts-mx-num"
-              {...(r.durUnavailable
-                ? { 'data-duration-unavailable': 'true', 'data-tip': t('ui:tool-stats.duration-unavailable') }
-                : {})}
+              {...(r.durNotMeasured
+                ? { 'data-duration-not-measured': 'true', 'data-tip': t('ui:tool-stats.duration-not-measured') }
+                : r.durUnavailable
+                  ? { 'data-duration-unavailable': 'true', 'data-tip': t('ui:tool-stats.duration-unavailable') }
+                  : {})}
             >
-              <span className="ts-mx-val">{fmtDur(r.durMs)}</span>
+              <span className="ts-mx-val">{r.durNotMeasured ? '—' : fmtDur(r.durMs)}</span>
+              {r.p95Ms > 0 ? (
+                <span className="ts-mx-sub">{t('ui:tool-stats.p95-sub', { value: fmtDur(r.p95Ms) })}</span>
+              ) : null}
               <span className="ts-mx-bar ds-bar-track">
                 <span
                   className="ts-mx-bar-fill ts-mx-bar-fill--avg ds-bar-fill"

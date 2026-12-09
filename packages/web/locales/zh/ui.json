@@ -282,19 +282,21 @@
   },
   "tool-stats": {
     "no-data": "暂无数据",
-    "col-avg": "平均响应",
+    "col-avg": "典型执行时间",
     "col-calls": "调用次数",
     "col-tokens": "词元",
     "col-pct": "占比",
     "col-errors": "错误",
     "col-tool": "工具",
     "col-tool-title": "工具名称。",
-    "col-avg-title": "该工具每次执行的平均耗时。",
+    "col-avg-title": "执行时间的中位数(一半执行比这更快结束)。下方小字 P95 表示最慢的 5% 比这更久。平均值会被一次很长的执行严重拉高，因此不使用。",
     "col-calls-title": "该工具的调用次数。",
     "col-tokens-title": "与该工具调用一起记录的词元数。",
     "col-pct-title": "该工具占全部词元的比例。",
     "col-errors-title": "该工具调用失败的次数。",
-    "duration-unavailable": "旧记录没有执行时间。"
+    "duration-unavailable": "旧记录没有执行时间。",
+    "p95-sub": "P95 {{value}}",
+    "duration-not-measured": "技能和代理不测量执行时间。记录的值只到开始调用为止，与实际工作时间不同。"
   },
   "syslib": {
     "no-prompts": "尚未记录系统提示。Claude Code 请求经过代理后会显示在这里。",

@@ -15,6 +15,9 @@ import { getCollator } from '../../lib/i18n-utils';
 export interface ToolStatRow {
   tool_name?: string;
   avg_duration_ms?: number;
+  /** 실행 시간 중앙값·P95(ms) — 서버 getProjectToolStats(M-7). 없으면 평균으로 대신한다. */
+  p50_duration_ms?: number;
+  p95_duration_ms?: number;
   call_count?: number;
   total_tokens?: number;
   pct_of_total_tokens?: number;
@@ -59,9 +62,24 @@ function cmpNumber(a: number | undefined, b: number | undefined): number {
   return (a ?? 0) - (b ?? 0);
 }
 
+/**
+ * Skill·Agent 는 실행 시간을 재지 않는다 — 기록된 값은 호출을 시작한 순간까지라(Agent(Explore) 12ms, 실제로는 수 분)
+ * 뜻이 없다(ux-clarity 점검 M-7). 라벨은 서버 PROJECT_TOOL_LABEL_EXPR 규칙(Agent(<type>)·Skill(<name>)).
+ */
+export function isDurationMeasured(toolName: string | null | undefined): boolean {
+  const n = String(toolName ?? '');
+  return !(n === 'Skill' || n === 'Agent' || n.startsWith('Skill(') || n.startsWith('Agent('));
+}
+
+/** 표에 보이는 실행 시간(중앙값, 없으면 평균). 재지 않는 도구는 0 — 정렬에서 기록 없음과 같이 맨 끝. */
+export function displayDurationMs(r: ToolStatRow): number {
+  if (!isDurationMeasured(r.tool_name)) return 0;
+  return r.p50_duration_ms || r.avg_duration_ms || 0;
+}
+
 const COMPARATORS: Record<ToolStatsSortKey, (a: ToolStatRow, b: ToolStatRow) => number> = {
   tool: (a, b) => cmpString(a.tool_name, b.tool_name),
-  avg: (a, b) => cmpNumber(a.avg_duration_ms, b.avg_duration_ms),
+  avg: (a, b) => displayDurationMs(a) - displayDurationMs(b),
   calls: (a, b) => cmpNumber(a.call_count, b.call_count),
   tokens: (a, b) => cmpNumber(a.total_tokens, b.total_tokens),
   pct: (a, b) => cmpNumber(a.pct_of_total_tokens, b.pct_of_total_tokens),

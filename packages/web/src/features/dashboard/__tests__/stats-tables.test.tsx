@@ -70,9 +70,9 @@ describe('tool-stats-sort — 정렬 전이/dispatcher', () => {
 });
 
 describe('computeMatrixView — 행 산술(duration 0 제외 max)', () => {
-  it('maxDur 는 0 행 제외(Read durMs=0 무시 → max=1200)', () => {
+  it('maxDur 는 0 행·Agent 제외(Read durMs=0 무시, Agent 는 시간을 재지 않음 — M-7 → max=500)', () => {
     const v = computeMatrixView(TS_ROWS);
-    expect(v.maxDur).toBe(1200);
+    expect(v.maxDur).toBe(500);
     expect(v.maxCalls).toBe(30);
   });
   it('durMs=0 행 → durUnavailable + bar 0', () => {

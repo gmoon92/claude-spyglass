@@ -35,3 +35,24 @@ describe('MetaDocsToolStats — P3-09 ToolStatsMatrix 위임 (arch §2.2)', () =
     expect(html).toContain('tool-icon-mcp');
   });
 });
+
+// ux-clarity 점검 M-7: 평균은 21분짜리 한 번에 끌려간다 — 중앙값과 P95 를 보이고, Skill·Agent 는 시간을 재지 않는다.
+describe('도구 탭 실행 시간 — 중앙값·P95', () => {
+  const rows: ToolStatRow[] = [
+    { tool_name: 'Bash', call_count: 100, avg_duration_ms: 2666, p50_duration_ms: 127, p95_duration_ms: 8965 },
+    { tool_name: 'Agent(Explore)', call_count: 8, avg_duration_ms: 11.6, p50_duration_ms: 5, p95_duration_ms: 40 },
+    { tool_name: 'Skill(commit)', call_count: 30, avg_duration_ms: 3, p50_duration_ms: 2, p95_duration_ms: 4 },
+  ];
+  it('평균 대신 중앙값을 큰 글자로, P95 를 작은 글자로 보인다', () => {
+    const html = renderToStaticMarkup(createElement(MetaDocsToolStats, { stats: rows }));
+    expect(html).toContain('>127ms<');
+    expect(html).not.toContain('2.7s');
+    expect(html).toContain('ui:tool-stats.p95-sub');
+  });
+  it('Skill·Agent 행은 실행 시간을 — 로 두고 이유를 툴팁으로 밝힌다', () => {
+    const html = renderToStaticMarkup(createElement(MetaDocsToolStats, { stats: rows }));
+    expect(html.match(/data-duration-not-measured="true"/g)).toHaveLength(2);
+    expect(html).toContain('ui:tool-stats.duration-not-measured');
+    expect(html).not.toContain('>5ms<');
+  });
+});

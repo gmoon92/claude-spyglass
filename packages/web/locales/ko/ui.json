@@ -282,19 +282,21 @@
   },
   "tool-stats": {
     "no-data": "데이터가 없습니다",
-    "col-avg": "평균 응답",
+    "col-avg": "보통 실행 시간",
     "col-calls": "호출",
     "col-tokens": "토큰",
     "col-pct": "기여도",
     "col-errors": "오류",
     "col-tool": "도구",
     "col-tool-title": "도구 이름입니다.",
-    "col-avg-title": "이 도구를 한 번 실행하는 데 걸린 평균 시간입니다.",
+    "col-avg-title": "실행 시간의 중앙값입니다(절반은 이보다 빨리 끝남). 아래 작은 글자 P95 는 느린 쪽 5% 가 이보다 오래 걸렸다는 뜻입니다. 평균은 아주 긴 한 번에 크게 흔들려 쓰지 않습니다.",
     "col-calls-title": "이 도구를 실행한 횟수입니다.",
     "col-tokens-title": "이 도구 실행과 함께 기록된 토큰 수입니다.",
     "col-pct-title": "전체 토큰 중 이 도구가 차지한 비율입니다.",
     "col-errors-title": "이 도구 실행이 실패한 횟수입니다.",
-    "duration-unavailable": "예전 기록이라 실행 시간이 남아 있지 않습니다."
+    "duration-unavailable": "예전 기록이라 실행 시간이 남아 있지 않습니다.",
+    "p95-sub": "P95 {{value}}",
+    "duration-not-measured": "스킬·에이전트는 실행 시간을 재지 않습니다. 기록된 값은 호출을 시작한 순간까지라 실제 작업 시간과 다릅니다."
   },
   "syslib": {
     "no-prompts": "아직 기록된 시스템 프롬프트가 없습니다. Claude Code 요청이 프록시를 거치면 여기에 쌓입니다.",
