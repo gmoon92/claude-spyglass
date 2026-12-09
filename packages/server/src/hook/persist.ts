@@ -160,7 +160,11 @@ export function saveRequest(
     // ADR-001 P1-E: PostToolUse일 때 tool_use_id로 정확한 api_request_id 조회.
     // PreToolUse 시점엔 아직 응답 도착 전이라 null. 응답이 늦게 도착해도 PostToolUse 시점엔
     // proxy_tool_uses에 INSERT 완료된 상태이므로 조회 가능.
-    const resolvedApiRequestId = isPostTool ? resolveApiRequestId(db, toolUseId) : null;
+    // 프록시가 없으면(미스) transcript 의 응답 id(msg_xxx, 프록시와 같은 값)로 채운다 — 같은 응답의 병렬 도구 행을
+    // 토큰 집계(storage token-usage.ts)가 한 번만 세게(ux-clarity A6·D-3). 나중에 온 프록시 backfill 도 같은 값이다.
+    const resolvedApiRequestId = isPostTool
+      ? (resolveApiRequestId(db, toolUseId) ?? payload.transcript_message_id ?? null)
+      : null;
 
     // PostToolUse: 기존 pre_tool 레코드 Upsert 시도
     if (isPostTool && toolUseId) {

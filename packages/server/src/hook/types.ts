@@ -85,6 +85,11 @@ export interface NormalizedHookPayload {
   //  - 사용자가 `/foo` 입력 시 prompt에 <command-name>foo</command-name>로 들어옴
   //  - Behavior Definitions(type='command') 카탈로그와 매칭되는 키
   slash_command?: string | null;
+  /**
+   * 이 도구 호출이 속한 API 응답 id(transcript message.id). 프록시 매칭(proxy_tool_uses)이 없을 때
+   * api_request_id 로 쓴다 — 프록시 없는 세션도 같은 응답의 병렬 도구 행을 한 번만 세게(ux-clarity A6·D-3).
+   */
+  transcript_message_id?: string | null;
 }
 
 /** /collect 엔드포인트 응답 본문 */
@@ -125,6 +130,11 @@ export interface TranscriptUsage {
   cacheCreationTokens: TokenResult;
   cacheReadTokens: TokenResult;
   model: string;
+  /**
+   * usage 를 읽은 assistant 줄의 응답 id(message.id = Anthropic msg_xxx, 프록시 api_request_id 와 같은 값).
+   * parseTranscript 에 toolUseId 를 넘겼고 그 tool_use 가 같은 응답에 있을 때만 채운다(아니면 undefined).
+   */
+  messageId?: string;
 }
 
 /**
