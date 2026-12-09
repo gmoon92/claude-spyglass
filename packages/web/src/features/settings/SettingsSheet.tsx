@@ -234,7 +234,8 @@ export function SettingsSheet({
             serverLine(findItem(data, 'disk'), findItem(data, 'config'), formatBytes, dataBytes),
           ]
         : [],
-      extra: conditionalLines(b?.diag ?? null, b?.ladybug ?? null),
+      // 훅 이벤트를 받은 적이 있으면 Claude Code·curl 은 훅 셸에 있다 — 서버 PATH 기준 도구 없음 오경보를 막는다.
+      extra: conditionalLines(b?.diag ?? null, b?.ladybug ?? null, typeof hooks?.detail.lastEventAt === 'number'),
     };
   }, [status.data, b, desktopOffer]);
 
