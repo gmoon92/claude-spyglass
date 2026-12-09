@@ -35,6 +35,11 @@ const CHECK_INTERVAL_MS = 15 * 60 * 1000;
  * 실패한 시도도 센다 — 한도 소진·오프라인 때 화면을 열 때마다 다시 두드리지 않게.
  */
 const MIN_CHECK_GAP_MS = 5 * 60 * 1000;
+/**
+ * 사용자가 [다시 확인] 을 눌렀을 때의 최소 간격(ms) — 30초. "확인 실패" 를 보고 누른 사람에게 5분을 기다리게 하지 않되,
+ * 연타로 GitHub 한도(비인증 시간당 60회)를 쓰지 않게 한다. GET /api/version?recheck=now.
+ */
+export const USER_RECHECK_GAP_MS = 30 * 1000;
 function checkIntervalMs(): number {
   return CHECK_INTERVAL_MS;
 }
@@ -308,13 +313,13 @@ export async function check(): Promise<void> {
 /**
  * 확인 요청 — 주기 타이머와 화면 재확인(GET /api/version?recheck=1)이 함께 쓰는 입구.
  *   - 진행 중이면 그 조회를 돌려준다(새로 부르지 않음).
- *   - 마지막 시도 후 MIN_CHECK_GAP_MS 가 안 지났으면 조회하지 않는다.
+ *   - 마지막 시도 후 minGapMs(기본 MIN_CHECK_GAP_MS, [다시 확인] 은 USER_RECHECK_GAP_MS) 가 안 지났으면 조회하지 않는다.
  * @returns 이번 요청으로 조회가 진행 중이면 true(새로 시작했거나 이미 진행 중), 간격 안이라 건너뛰었으면 false.
  */
-export function requestCheck(): Promise<boolean> {
+export function requestCheck(minGapMs: number = MIN_CHECK_GAP_MS): Promise<boolean> {
   if (inflight) return inflight.then(() => true);
   const now = Date.now();
-  if (lastAttemptAt !== null && now - lastAttemptAt < MIN_CHECK_GAP_MS) return Promise.resolve(false);
+  if (lastAttemptAt !== null && now - lastAttemptAt < minGapMs) return Promise.resolve(false);
   lastAttemptAt = now;
   const run = check()
     .catch(() => {})
