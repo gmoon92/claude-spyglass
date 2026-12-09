@@ -16,7 +16,7 @@ import { runMigrations } from '../migrator';
 import { createRequest } from '../queries/request/write';
 import { createSession } from '../queries/session/write';
 import { createProxyRequest } from '../queries/proxy';
-import { getTokenUsageHourly, getTokenUsageTotals } from '../queries/request/token-usage';
+import { getCacheUsageHourly, getTokenUsageHourly, getTokenUsageTotals } from '../queries/request/token-usage';
 
 const HOUR = 3_600_000;
 let db: Database;
@@ -117,4 +117,97 @@ describe('getTokenUsageHourly — 시간 버킷', () => {
       { hour_ts: 11 * HOUR, tokens: 4, requests: 1, estimated_tokens: 4 },
     ]);
   });
+});
+
+describe('getTokenUsageTotals — 응답 id 가 없는 옛 훅 행(프록시 없는 세션, 수정 전에 쌓인 데이터)', () => {
+  const u = { i: 3, o: 120, cr: 9000, cc: 400 };
+  const one = 3 + 120 + 9000 + 400;
+
+  it('같은 응답 usage 를 가진 id 없는 병렬 도구 행은 한 번만 센다', () => {
+    hook('hookonly', 'tool_call', 1000, null, u);
+    hook('hookonly', 'tool_call', 1001, null, u);
+    const t = getTokenUsageTotals(db);
+    expect(t.requests).toBe(1);
+    expect(t.tokens_total).toBe(one);
+  });
+
+  it('id 없는 도구 행과 같은 응답의 응답 행(id 있음)도 한 번만 센다', () => {
+    hook('hookonly', 'tool_call', 1000, null, u);
+    hook('hookonly', 'response', 1002, 'msg_x', u);
+    expect(getTokenUsageTotals(db).requests).toBe(1);
+  });
+
+  it('id 가 서로 다른 응답은 usage 가 같아도 따로 센다', () => {
+    hook('hookonly', 'tool_call', 1000, 'msg_a', u);
+    hook('hookonly', 'tool_call', 2000, 'msg_b', u);
+    expect(getTokenUsageTotals(db).requests).toBe(2);
+  });
+
+  it('usage 가 다르면 id 가 없어도 따로 세고, 토큰 0 행끼리는 묶지 않는다', () => {
+    hook('hookonly', 'tool_call', 1000, null, u);
+    hook('hookonly', 'tool_call', 2000, null, { ...u, cr: 9100 });
+    hook('hookonly', 'tool_call', 3000, null, { i: 0, o: 0, cr: 0, cc: 0 });
+    hook('hookonly', 'tool_call', 3001, null, { i: 0, o: 0, cr: 0, cc: 0 });
+    expect(getTokenUsageTotals(db).requests).toBe(4);
+  });
+
+  it('다른 세션의 같은 usage 는 묶지 않는다', () => {
+    createSession(db, { id: 'hookonly2', project_name: 'hub', started_at: 1 });
+    hook('hookonly', 'tool_call', 1000, null, u);
+    hook('hookonly2', 'tool_call', 1000, null, u);
+    expect(getTokenUsageTotals(db).requests).toBe(2);
+  });
+});
+
+describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·캐시 카드가 같은 행을 다시 올리지 않는다', () => {
+  const u = { i: 1, o: 10, cr: 100, cc: 0 };
+
+  it('공유 중에도 새 행이 들어오면 바로 반영한다', () => {
+    const now = Date.now();
+    hook('hookonly', 'tool_call', now - 1000, 'msg_1', u);
+    expect(getTokenUsageTotals(db, now - HOUR, now + HOUR).requests).toBe(1);
+    hook('hookonly', 'tool_call', now - 500, 'msg_2', { ...u, cr: 200 });
+    expect(getTokenUsageTotals(db, now - HOUR, now + HOUR).requests).toBe(2);
+    proxy('proxied', now - 100, u);
+    expect(getTokenUsageTotals(db, now - HOUR, now + HOUR).requests).toBe(3);
+  });
+
+  it('공유 목록을 기간별로 걸러도 따로 계산한 값과 같다', () => {
+    const now = Date.now();
+    hook('hookonly', 'tool_call', now - 30 * HOUR, 'msg_old', u);
+    hook('hookonly', 'tool_call', now - 2 * HOUR, 'msg_new', { ...u, cr: 300 });
+    const today = getTokenUsageTotals(db, now - 24 * HOUR, now);
+    const yesterday = getTokenUsageTotals(db, now - 48 * HOUR, now - 24 * HOUR);
+    const all = getTokenUsageTotals(db);
+    expect([today.requests, yesterday.requests, all.requests]).toEqual([1, 1, 2]);
+    expect(today.tokens_total).toBe(311);
+    expect(yesterday.tokens_total).toBe(111);
+  });
+
+  it('성능: 1만 2천 행에서 대시보드 4번 호출(요약·24시간 오늘·어제·캐시)이 행을 한 번만 올린다', () => {
+    const now = Date.now();
+    const insert = db.prepare(`INSERT INTO requests (id, session_id, timestamp, type, event_type, tool_name,
+      api_request_id, tokens_input, tokens_output, tokens_total, cache_read_tokens, cache_creation_tokens, duration_ms)
+      VALUES (?, 'hookonly', ?, 'tool_call', 'tool', 'Bash', ?, 1, 10, 11, ?, 0, 0)`);
+    db.transaction(() => {
+      for (let n = 0; n < 12_000; n++) insert.run(`perf-${n}`, now - (n % 47) * HOUR - n, n % 3 === 0 ? null : `msg_${n >> 1}`, n);
+    })();
+    // 스캔 횟수 — requests 를 올리는 쿼리를 센다(시간 비교는 병렬 실행 부하에 흔들려 결정적 단정을 쓴다).
+    let scans = 0;
+    const query = db.query.bind(db);
+    (db as unknown as { query: typeof db.query }).query = ((sql: string) => {
+      if (/FROM requests\s+WHERE event_type IN/.test(sql)) scans++;
+      return query(sql);
+    }) as typeof db.query;
+
+    const t0 = performance.now();
+    getTokenUsageTotals(db, now - 24 * HOUR, now);             // 요약(기본 24시간)
+    getTokenUsageHourly(db, now - 24 * HOUR, now + 5);         // 24시간 카드 오늘
+    getTokenUsageHourly(db, now - 48 * HOUR, now - 24 * HOUR); // 24시간 카드 어제
+    getCacheUsageHourly(db, now - 24 * HOUR, now + 9);         // 캐시 카드
+    const elapsed = performance.now() - t0;
+
+    expect(scans).toBe(1); // 예전: 4
+    expect(elapsed).toBeLessThan(2_000); // 실측 수십 ms(단독). 부하에서도 넘지 않을 상한.
+  }, 30_000); // 행 넣기(트리거·색인)가 1초 남짓 걸린다
 });
