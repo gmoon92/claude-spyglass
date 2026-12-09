@@ -73,7 +73,7 @@ describe('tooltip — 콘텐츠 키 레지스트리', () => {
     expect(OBS_TOOLTIP_KEYS).toContain('token-24h');
     expect(OBS_TOOLTIP_KEYS).toContain('cat-Agent');
     expect(OBS_TOOLTIP_KEYS).toContain('anomaly');
-    expect(OBS_TOOLTIP_KEYS).toHaveLength(10);
+    expect(OBS_TOOLTIP_KEYS).toHaveLength(8);
   });
   it('cache-panel 키 / stat 키', () => {
     expect([...CACHE_PANEL_TOOLTIP_KEYS]).toEqual(['hit-rate', 'ratio']);

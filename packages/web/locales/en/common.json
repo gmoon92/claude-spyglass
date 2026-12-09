@@ -6,14 +6,6 @@
     "days-ago": "{{n}}d ago"
   },
   "close": "Close",
-  "no-data": "No data",
-  "load-failed": "Failed to load: {{message}}",
-  "retry": "Retry",
-  "server-unavailable": "Cannot connect to server.",
   "token-confidence-error": "Token confidence error (collection failed)",
-  "token-confidence-low": "Low token confidence (transcript parse failed or proxy fallback)",
-  "api-error": {
-    "dashboard-load-failed": "Failed to load dashboard: {{message}}",
-    "request-list-load-failed": "Failed to load request list"
-  }
+  "token-confidence-low": "Low token confidence (transcript parse failed or proxy fallback)"
 }

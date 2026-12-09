@@ -17,8 +17,7 @@
       "privacy-mask-tip-on": "隠すがオン — ぼかした項目はマウスを乗せた所だけ見えます。押すとオフになります。"
     },
     "settings": {
-      "root-aria": "設定パネル",
-      "nav-aria": "設定サブタブ"
+      "root-aria": "設定パネル"
     },
     "left-panel": {
       "resize-title": "ドラッグで幅調整 · ダブルクリックでコンテンツ幅に合わせる",
@@ -33,9 +32,7 @@
       "vertical-handle-title": "ドラッグで高さ調整"
     },
     "session-panel": {
-      "label": "セッション",
-      "hint": "プロジェクトを選択してください",
-      "empty": "プロジェクトを選択してください"
+      "label": "セッション"
     },
     "sidebar-toggle": {
       "title": "左パネルを切り替え (⌘B)",
@@ -45,7 +42,6 @@
       "label": "リクエスト推移（リアルタイム）",
       "subtitle": "直近30分 · リアルタイム",
       "lang-switcher-aria": "言語を選択",
-      "update-badge-aria": "アップデートあり",
       "update-badge-aria-available": "アップデートあり — v{{tag}}",
       "update-badge-aria-latest": "最新版 — v{{tag}}",
       "update-badge-aria-loading": "アップデートを確認中",
@@ -63,7 +59,6 @@
       "sessions-label": "セッション",
       "requests-label": "リクエスト",
       "tokens-label": "トークン",
-      "no-data": "データがありません",
       "estimated": "推定",
       "quality-group-label-period": "品質 · {{period}}",
       "volume-group-label-period": "累積 · {{period}}",
@@ -73,7 +68,6 @@
     },
     "requests-panel": {
       "label": "最近のリクエスト",
-      "load-more": "もっと見る",
       "search-placeholder": "モデル・ツール・メッセージを検索",
       "col-time": "時刻",
       "col-action": "種類",
@@ -91,14 +85,12 @@
       "cache-tip-tokens": "{{n}} トークン"
     },
     "detail-loading": "読み込み中…",
-    "turn-list-aria": "ターン一覧",
     "llm-input-aria": "API ペイロード",
     "meta-docs": {
       "root-aria": "Behavior Definitions カタログ",
       "tabs-aria": "Behavior Definitions サブタブ",
       "body-aria": "Behavior Definitions 本文",
       "tool-stats-aria": "プロジェクトツール統計",
-      "flow-aria": "呼び出しフロー",
       "top-calls-aria": "呼び出しの多い順"
     },
     "footer": {
@@ -112,20 +104,13 @@
       "current-version": "現在",
       "latest-version": "最新",
       "note": "インストール後、サーバーが一時的に再起動されます。",
-      "body": "アップデートしますか？",
       "cancel": "キャンセル",
       "confirm": "アップデート",
       "updating": "更新中…",
       "success": "インストール完了 — サーバーを再起動します。まもなく自動的に再読み込みされます。",
       "error-local-changes": "ローカルの変更があるため更新できません。変更を整理してから再試行してください。",
       "error-generic": "更新に失敗しました。ターミナルで git pull を手動で実行してください。",
-      "migration-section-label": "スキーママイグレーション",
-      "migration-files-toggle": "適用ファイルを表示",
-      "migration-files-collapse": "閉じる",
-      "local-changes-cmd-label": "推奨コマンド",
-      "local-changes-retry": "整理後に再試行",
-      "copy": "コピー",
-      "copied": "コピー済み"
+      "copy": "コピー"
     },
     "dashboard-warning": {
       "shallow-cmd-label": "推奨コマンド",
@@ -148,9 +133,6 @@
       "context-used": "コンテキスト使用",
       "context-free": "残り上限"
     },
-    "footer": {
-      "split": "system {{sys}}% / user {{user}}%"
-    },
     "period-label": "期間: {{period}}"
   },
   "left-panel": {
@@ -165,50 +147,20 @@
     "new-requests-banner": "表の上にマウスがあるため一時停止中 · 新しいリクエスト {{count}}件 — クリックで表示"
   },
   "llm-input": {
-    "no-recent-proxy": "最近のプロキシリクエストなし",
-    "no-session-proxy": "このセッションにはプロキシリクエストがありません",
-    "session-id-label": "セッション ID:",
-    "load-failed": "読み込み失敗: {{message}}",
-    "request-not-found": "リクエストが見つかりません ({{id}})",
-    "no-system-field": "このリクエストには system フィールドがありません。",
     "system-load-failed": "システムプロンプト本文を読み込めないか、保存されていません。識別用の値だけが分かっています。",
     "no-messages": "メッセージなし",
     "search-placeholder": "メッセージ検索 (2文字以上)",
-    "search-aria-label": "メッセージ検索",
-    "expand-all": "すべて展開",
-    "collapse-all": "すべて折りたたむ",
-    "expand-all-title": "すべてのメッセージを展開",
-    "collapse-all-title": "すべてのメッセージを折りたたむ",
     "proxy-selector-label": "プロキシリクエスト ({{count}}件)",
     "banner-text": "このタブはプロキシが Anthropic API に送信した <strong>元のペイロード</strong>です — フック観測データ（ターンビュー）と異なる場合があります。",
-    "refs-popover-aria-label": "System プロンプト参照リスト",
-    "refs-popover-title": "参照リスト",
-    "refs-popover-loading": "読み込み中…",
-    "refs-popover-wait": "しばらくお待ちください…",
-    "refs-popover-count": "{{count}}件 · 新しい順 · hash {{hash}}…",
-    "refs-popover-empty": "参照リクエストがありません。",
-    "refs-popover-load-failed": "読み込み失敗: {{message}}",
-    "refs-close-label": "閉じる",
-    "ref-session-unspecified": "セッション未指定",
-    "ref-session-current": "現在のセッション",
-    "ref-jump-title": "このプロキシリクエストへジャンプ",
-    "ref-other-session-title": "別セッションの参照 — ジャンプは現在のセッション内のみ対応",
     "ref-count-btn-title": "{{count}}回再利用 · キャッシュヒット {{pct}}% · 累計入力 {{tokens}} トークン。クリックで再利用・キャッシュ詳細。",
     "ref-count-btn-title-nostat": "API リクエスト {{count}}件が参照。クリックで再利用詳細を表示。",
     "cache-signal-title": "プロンプトキャッシュヒット率 {{pct}}%（入力トークン基準）。低いとリクエストごとに入力トークンを再課金。",
-    "ref-count-span-title": "このシステムプロンプト（hash 基準）を参照する API リクエスト数。",
     "segment-count-title": "元の system 配列で本文として使用されたテキストセグメント数。(通常 idx[0] は課金用ヘッダー、idx[1] 以降が本文)",
-    "byte-size-title": "システムプロンプト本文のバイトサイズ。",
-    "system-summary-title": "LLM が受け取ったシステムプロンプト本文。元の system 配列 idx[0] の課金用ヘッダーは hash 正規化段階で除去されています。",
     "payload-decode-failed": "元のリクエストを読み取れませんでした。記録が途中で切れているか、形式が壊れている可能性があります。",
     "system-none": "system なし",
     "chat": {
-      "view-toggle-aria": "会話/原本ビューの切り替え",
-      "view-chat": "会話",
-      "view-raw": "原本",
       "system-title": "システムプロンプト",
       "system-tip": "リクエストごとに Claude へ毎回渡される規則・役割の説明です。会話の最初の発言ではなく、会話全体に敷かれた舞台設定です。",
-      "system-sub": "· この会話に毎回敷かれる規則",
       "system-context-title": "システムコンテキスト",
       "system-context-tip": "Claudeに注入されたコンテキスト・リマインダー(プロジェクト指針・スキル一覧・hook出力など)です。Claudeの発言ではなく、システムが会話の途中に挿入した案内なので既定では折りたたみます。",
       "speaker-user": "あなた",
@@ -217,7 +169,6 @@
       "injected-caveat-label": "ローカルコマンド注意書き (ハーネス挿入)",
       "injected-slash-label": "スラッシュコマンド入力",
       "injected-tip": "人が直接入力した発言ではなく、Claude Code のハーネスが user ロールで挿入したメッセージです。実際のユーザー発言と区別するため別表示にしています。",
-      "raw-pin-tip": "このメッセージの原本データ(JSON)を表示",
       "thinking-tip": "回答前の Claude の内部推論(thinking)です。あなたへの発言ではなく『内なる思考』なので既定で折りたたまれます。",
       "thinking-label": "Claude の内なる思考",
       "thinking-redacted": "封印された思考",
@@ -227,40 +178,28 @@
       "thinking-empty-tip": "Claude はマルチターン再送時、過去ターンの思考本文を省きsignature のみを送ります。本文はその応答が生成された時点にのみ存在します。",
       "tool-use-tip": "Claude がツール使用を要求したもの(tool_use)です。まだ結果ではなく『要求』の段階です。",
       "tool-use-sub": "{{tool}} 実行要求 ·",
-      "input-view": "input を表示",
       "result-pending": "実行待ち / 結果未受信",
       "result-error": "ツール失敗",
       "result-ok": "完了",
-      "result-view": "結果を表示",
       "tool-result-tip": "ツールを実行した環境(CLI)が Claude へ返した応答です。あなたが入力したものではありません。tool_use_id で上の要求と対応します。",
       "orphan": "対応する tool_use が見つからない結果 ({{id}}) — サブエージェント境界か収集漏れの可能性",
       "unknown": "その他のパート: {{type}}",
-      "recorded": "録画された会話を再生中(リアルタイムではありません)",
       "search-clear": "検索をクリア",
       "legend-text": "text · 発言",
       "legend-thinking": "thinking · 内なる思考",
       "legend-tool-use": "tool_use · ツール要求",
       "legend-tool-result": "tool_result · ツール応答",
       "stateless": "このセッションの API 呼び出しは毎回会話全体を再送します(なぜ繰り返す?)",
-      "stateless-tip": "Claude は状態を持たないため、呼び出しごとにこれまでの会話全体を再送します。内容の繰り返しは正常です。",
       "parallel": "並列ツール要求 {{count}} 件(同時実行)",
-      "more": "もっと見る",
-      "collapse": "折りたたむ",
-      "inspect": "詳細",
       "inspect-tip": "クリックすると右のインスペクターに全文・原文が表示されます(会話を隠しません)",
       "inspector-aria": "インスペクターパネル",
       "inspector-full": "全文",
       "inspector-raw": "原文",
-      "inspector-search": "この本文内を検索",
       "inspector-empty": "選択された項目なし",
       "inspector-empty-hint": "吹き出し・カードをクリックすると、ここに全文・原文が表示されます。",
       "jump-latest": "最新の会話へ",
       "typing": "作成中…",
       "legend-toggle": "凡例・案内を開く",
-      "live": "リアルタイム",
-      "live-tip": "このセッションに新しい呼び出しが届くと自動で最新ペイロードに更新されます(SSE)。",
-      "paused": "過去表示",
-      "paused-tip": "過去のリクエストを表示中 — 自動更新は一時停止。「新着」を押すとリアルタイムに復帰します。",
       "new-requests": "新着 {{count}} ↓",
       "resize-aria": "会話・インスペクターの幅調整",
       "req-label": "リクエスト {{id}}"
@@ -271,41 +210,13 @@
     "tab-tools-label": "ツール",
     "flow": {
       "scope-center": "中心",
-      "scope-window": "ウィンドウ: 過去{{days}}日",
-      "scope-turns": "観測: {{turns}}/{{total}}ターン",
-      "scope-calls": "{{calls}} 回呼出 (同ターン重複を含む)",
-      "legend-main": "トリガーフロー",
-      "legend-normal": "通常",
-      "legend-strength-strong": "頻繁な呼出 (≥50%)",
-      "legend-strength-medium": "通常 (20-50%)",
-      "legend-strength-weak": "時々 (5-20%)",
-      "legend-strength-sparse": "稀 (<5%)",
-      "info-aria": "集計基準",
-      "info-tooltip": "集計基準: 過去 {{days}} 日 / 分母は中心ドキュメントが出現したターン数。双方向 BFS — 左(呼出元 -3..-1) → 中心 → 右(呼出先 1..3、最大 3 段階)。最右端の\"同ターン後続\"列は呼出因果は無いが同じターン内で中心以降に登場したメタドキュメント (破線エッジ)。呼出頻度 4 段階 — 頻繁(≥50%)・通常(20-50%)・時々(5-20%)・稀(<5%)。",
-      "section-depth-1": "直接呼出",
-      "section-depth-2": "経由",
-      "section-depth-3": "深層",
-      "reset-title": "初期レイアウトに復元",
       "reset-label": "↺ リセット",
       "zoom-in-title": "拡大",
       "zoom-out-title": "縮小",
       "empty-no-center": "表示できる Behavior Definition がありません",
-      "empty-no-center-project": "{{project}} で使用された Behavior Definition がありません",
       "empty-zero-turns": "{{name}} の呼び出し履歴がまだありません",
       "empty-hint": "フローは直近ターンから計算されます。選択範囲で1ターン以上実行されると表示されます。",
       "fetch-failed": "フローの読み込みに失敗しました: {{message}}",
-      "section-parent-3": "呼出元 (-3)",
-      "section-parent-2": "呼出元 (-2)",
-      "section-parent-1": "呼出元 (-1)",
-      "section-turn-after": "同ターン後続",
-      "legend-flow": "同ターン後続",
-      "scope-depth": "深さ",
-      "scope-seeds": "起点",
-      "scope-layers": "レイヤー",
-      "legend-call": "直接呼出",
-      "legend-after": "ターン後続",
-      "node-expand-title": "サブツリーを展開",
-      "node-collapse-title": "サブツリーを折りたたむ",
       "node-turns": "ターン",
       "node-calls": "呼び出し {{n}} 回",
       "node-hot": "よく使う"
@@ -332,32 +243,13 @@
     "card-orphan-title": "使用記録はあるが、今の登録一覧にない項目の数です(削除済み、または別の場所にあります)。",
     "orphan-path-label": "未登録",
     "orphan-tooltip": "この呼び出しは別のワークスペース(.claude/)またはビルトイン/プラグイン定義から発生した可能性があります。同期時に複数のワークスペースをスキャンするとこの行がカタログ行に統合されます。",
-    "deleted-badge-title": "現在ディスクから消えた定義 (soft-deleted)",
     "empty-project-title": "{{project}} に登録された Behavior Definitions がありません",
     "empty-project-hint": "このプロジェクトは SessionStart で同期されていない可能性があります。左 thead の<strong>同期</strong>ボタンをクリックすると既知の全ワークスペースを再スキャンします。",
     "empty-global-title": "Behavior Definitions がありません — SessionStart 後に自動同期されます",
-    "load-failed": "読み込み失敗: {{message}}",
-    "syncing-label": "同期中…",
-    "toast-sync-start": "同期開始…",
-    "toast-sync-done": "同期完了 — {{summary}}",
-    "toast-sync-failed": "同期失敗: {{message}}",
-    "sync-restore-label": "同期",
-    "orphan-scope-switch": "未登録の呼び出しはプロジェクトを特定できないため、全プロジェクトモードに切り替えました。",
-    "refresh-no-change": "変更なし",
-    "refresh-add": "{{n}}件追加",
-    "refresh-del": "{{n}}件削除",
-    "refresh-global": "グローバル {{detail}}",
-    "refresh-project": "プロジェクト {{detail}}",
-    "refresh-workspaces": "ワークスペース {{n}}個",
-    "refresh-no-result": "結果なし",
     "agent-model-runs": "{{model}} {{count}}回",
     "agent-models-tip": "このエージェントが実際に使ったモデル(実行回数、直近30日の記録内): {{list}}"
   },
   "tool-stats": {
-    "select-project": "プロジェクトを選択してください",
-    "select-project-hint": "左パネルでプロジェクトを選択するとツール別パフォーマンスマトリクスが表示されます。",
-    "load-failed": "データを読み込めません",
-    "retry": "再試行",
     "no-data": "データなし",
     "col-avg": "平均応答",
     "col-calls": "呼び出し",
@@ -376,7 +268,6 @@
   "syslib": {
     "no-prompts": "記録されたシステムプロンプトはまだありません。Claude Code のリクエストがプロキシを経由するとここに表示されます。",
     "view-prompt-aria": "システムプロンプト本文を表示",
-    "load-failed": "読み込み失敗: {{message}}",
     "not-found": "本文が見つかりません。",
     "modal-load-failed": "読み込み失敗: {{message}}",
     "close-label": "閉じる",
@@ -424,14 +315,6 @@
     "title-activity": "最後の活動"
   },
   "obs-tooltip": {
-    "live-pulse": {
-      "title": "リアルタイム活動",
-      "desc": "現在のセッション活動状態。\n· 大きなテキスト: 最新イベント発生時刻 (relative)\n· ● n: アクティブセッション数 (直近60秒以内の活動)\n· sparkline: 5分窓のツール呼び出し数 (Phase 2)"
-    },
-    "tool-categories": {
-      "title": "Tool Categories · 分類",
-      "desc": "過去24時間のツール呼び出しカテゴリ別分布。\n· Agent : サブエージェント呼び出し (Task)\n· Skill : スキル実行\n· MCP   : MCP サーバー経由の外部ツール呼び出し\n· Native: 内蔵ツール (Read/Write/Bash/Edit 等)"
-    },
     "cat-Agent": {
       "title": "Agent",
       "desc": "サブタスク(作業の一部を任された補助の Claude)の割合です。\nサブタスクがさらに作業を分けると段階が深くなります。"
@@ -465,10 +348,6 @@
       "desc": "Claude Code のセッションに最後に記録が入った時刻です。\n· 大きな文字: 活動中セッションの最後の記録時刻\n· ● n: 活動中のセッション数(直近30分以内に記録があるセッション)\n· 活動中のセッションがなければ「アクティビティなし」と表示されます"
     }
   },
-  "context-chart": {
-    "indicator": "累積 {{value}} / {{limit}} トークン ({{percent}}%)",
-    "footer": "ターン {{turn}} · 最大 {{max}} トークン · モデル上限: {{limit}}{{model}}"
-  },
   "anomaly": {
     "bloated-sys": {
       "warn": {
@@ -500,7 +379,6 @@
       "peak": "セッション最高 {{pct}}%"
     },
     "agent-spike": {
-      "label": "↑×{{n}}",
       "tooltip": "Agent が親比 {{n}} 倍",
       "modal": "Agent トークン急増 · ↑×{{n}} · セッション分離推奨",
       "summary": "↑ 親リクエストの {{n}} 倍"
@@ -530,22 +408,16 @@
       },
       "custom": {
         "label": "カスタム範囲…",
-        "title": "任意の開始日／終了日を指定",
         "apply": "適用",
         "from": "開始日",
         "to": "終了日",
-        "warn-long-range": "90日を超える検索はサーバー負荷の恐れがあります",
-        "label-with-range": "カスタム ({{from}} 〜 {{to}})",
-        "ephemeral-toast": "カスタム範囲はページ再読み込み時にリセットされます"
+        "label-with-range": "カスタム ({{from}} 〜 {{to}})"
       },
       "all": {
         "label": "全期間",
         "title": "収集した全期間のデータを表示"
       },
       "trigger-aria": "期間選択"
-    },
-    "system-filter": {
-      "title": "System ライブラリタブへ移動"
     },
     "kbd-help": {
       "title": "キーボードショートカット",
@@ -584,31 +456,6 @@
     "brew-available-title": "クリックでコピー: {{cmd}}",
     "brew-copied": "コピーしました: {{cmd}}",
     "updating": "アップデート中…",
-    "confirm": "アップデート",
-    "local-changes-error": "ローカルに変更があります。commit または stash してから再試行してください。",
-    "update-failed": "アップデートに失敗しました。",
-    "success": "アップデート完了。ターミナルで bun run dev を実行して再起動してください。",
-    "restarting": "アップデート完了。サーバーを再起動しています…",
-    "restart-complete": "再起動完了。ページを再読み込みします…",
-    "restart-timeout": "サーバーが復帰しませんでした。手動でページを再読み込みしてください。",
-    "network-error": "ネットワークエラー: {{message}}",
-    "update-request-failed": "アップデートリクエスト失敗",
-    "migration": {
-      "applied": "マイグレーション {{n}} 件を適用 (v{{from}} → v{{to}})",
-      "applied-single": "マイグレーション 1 件を適用 (v{{from}} → v{{to}})",
-      "none": "スキーマ変更なし",
-      "none-detail": "DB バージョン v{{version}} · 今回のアップデートにマイグレーションはありません。",
-      "failed": "マイグレーション失敗",
-      "failed-file": "失敗したファイル: {{file}}",
-      "failed-guide": "サーバーログを確認し、必要に応じて運用ガイドの復旧手順に従ってください。",
-      "duration": "{{ms}}ms"
-    },
-    "local-changes": {
-      "title": "git の変更を検出",
-      "body": "working tree に未コミットの変更があるため自動アップデートを実行できません。下記コマンドで変更を整理してから再試行してください。",
-      "files-label": "変更ファイル",
-      "files-more": "他 {{n}} 件"
-    },
     "shallow": {
       "warning": "shallow clone 環境 — 自動アップデートが失敗する可能性",
       "body": "このインストールは git の shallow clone です。自動アップデートが失敗する可能性があるため、下記コマンドで full clone に昇格することを推奨します。"
@@ -620,22 +467,8 @@
     "app-pending-aria": "新しいバージョン {{tag}} — デスクトップアプリでアップデートします",
     "app-pending-title": "デスクトップアプリがアップデートを通知したら、通知かアプリメニューでクリックしてインストールします。"
   },
-  "default-view": {
-    "timeline-meta": {
-      "prefix-quality": "品質",
-      "prefix-volume": "累積",
-      "aria-quality": "リクエスト品質",
-      "aria-volume": "累積ボリューム"
-    },
-    "layout": {
-      "expand": "展開する",
-      "collapse": "折りたたむ",
-      "go-home": "ホームへ移動"
-    }
-  },
   "filter-bar": {
     "all": "全て",
-    "all-title": "すべてのリクエストを表示",
     "request-type": "リクエスト種別",
     "tool-category": "ツール分類",
     "prompt": "ユーザー入力",
@@ -662,17 +495,11 @@
     "badge": {
       "spike": "トークン数がセッション平均の 2 倍を超過",
       "loop": "同一ツールを 3 回以上連続呼び出し",
-      "slow": "実行時間が上位 5% 超",
-      "error": "ツール実行失敗",
-      "cache": "プロンプトキャッシュヒット"
+      "slow": "実行時間が上位 5% 超"
     },
     "sessions": {
       "desc": "選んだ期間に始まったセッション数です。\nClaude Code を起動してから終了するまでが1セッションです。",
       "title": "総セッション数"
-    },
-    "active": {
-      "desc": "現在リアルタイムで実行中のセッション数。\nended_at NULL かつ直近 30 分以内に活動あり(storage/_shared.LIVE_STALE_THRESHOLD_MS)。\nドット色: 緑 = SSE 接続中、赤 = 切断。",
-      "title": "アクティブセッション"
     },
     "avg-duration": {
       "desc": "ユーザー入力1回に対して Claude が回答を終えるまでの平均時間です。\n長いほど待ち時間が長くなります。",
