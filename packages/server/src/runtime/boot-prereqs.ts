@@ -19,13 +19,8 @@
 
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { fileURLToPath } from 'url';
 import { settingsEnv } from '@spyglass/types';
-
-/** runtime/ 기준 repo 루트 (dispatch.ts WEB_ROOT 패턴과 동축: runtime → src → server → packages → root). */
-function resolveRepoRoot(): string {
-  return fileURLToPath(new URL('../../../../', import.meta.url));
-}
+import { normalizeChannel, sourceRoot } from './install-layout';
 
 /**
  * source(git clone) 환경에서만 prereq 를 실행할지 판정 (순수 함수 — 테스트 대상).
@@ -38,8 +33,8 @@ export function shouldRunPrereqs(
   env: Record<string, string | undefined> = settingsEnv(),
 ): boolean {
   if (env.SPYGLASS_SKIP_BOOT_PREREQS) return false;
-  const channel = env.SPYGLASS_UPDATE_CHANNEL;
-  if (channel === 'packaged' || channel === 'brew') return false;
+  // 채널 판별은 install-layout 한 곳 — env 를 인자로 받는 건 테스트 주입용이다.
+  if (normalizeChannel(env.SPYGLASS_UPDATE_CHANNEL) !== 'git') return false;
   // source 환경 표지: 부팅 보강에 쓰는 스크립트/빌드 대상이 실제로 존재해야 한다.
   return (
     existsSync(join(repoRoot, 'scripts', 'ensure-ladybug.ts')) &&
@@ -74,7 +69,7 @@ function runStep(label: string, args: string[], cwd: string): void {
  * source 환경이 아니면 전체 no-op.
  */
 export function ensureBootPrerequisites(): void {
-  const repoRoot = resolveRepoRoot();
+  const repoRoot = sourceRoot();
   if (!shouldRunPrereqs(repoRoot)) return;
 
   // Ladybug: 이미 lbugjs.node 가 있으면 ensure-ladybug.ts 가 즉시 통과(0ms).

@@ -19,7 +19,7 @@ import {
   getLatestMigrationFile,
   type MigrationRunResult,
 } from '@spyglass/storage';
-import { config } from '@spyglass/types';
+import { resolveUpdateChannel, sourceRoot } from '../runtime/install-layout';
 
 // =============================================================================
 // 부팅 시점 1회 산출 — shallow clone 여부 캐시 (ADR-007)
@@ -33,9 +33,15 @@ let isShallowCache: boolean = false;
 let isShallowResolved = false;
 
 function refreshShallowFlag(): void {
+  // git 판만 의미가 있다. brew 서비스의 cwd 는 HOMEBREW_PREFIX(Homebrew 자체 저장소)라 cwd 로 보면 엉뚱한 저장소를 본다.
+  if (resolveUpdateChannel() !== 'git') {
+    isShallowCache = false;
+    isShallowResolved = true;
+    return;
+  }
   try {
     const proc = Bun.spawnSync(['git', 'rev-parse', '--is-shallow-repository'], {
-      cwd: process.cwd(),
+      cwd: sourceRoot(),
     });
     if (proc.exitCode !== 0) {
       isShallowCache = false;
@@ -54,15 +60,8 @@ function isShallowRepository(): boolean {
   return isShallowCache;
 }
 
-/**
- * `SPYGLASS_UPDATE_CHANNEL` env 를 그대로 echo. 유효 값이 아니면 'git' fallback.
- * Formula 의 write_env_script / Electron desktop 의 server-process.js 가 주입한다.
- */
-export function resolveUpdateChannel(): 'git' | 'brew' | 'packaged' {
-  const v = config.release.updateChannel;
-  if (v === 'brew' || v === 'packaged') return v;
-  return 'git';
-}
+// 채널 판별은 runtime/install-layout 한 곳 — 호출처 호환을 위해 다시 내보낸다.
+export { resolveUpdateChannel } from '../runtime/install-layout';
 
 // =============================================================================
 // /api/version 응답 contract — TypeScript 타입 SSoT (ADR-004, ADR-005, ADR-007)
@@ -190,7 +189,14 @@ function handleGetVersion(db: Database, url: URL): Response {
 // =============================================================================
 
 function handlePostUpdate(): Response {
-  const cwd = process.cwd();
+  // git pull 업데이트는 git 판만. brew 는 `brew upgrade`, 데스크톱 앱은 앱이 스스로 업데이트한다.
+  //   예전엔 채널을 보지 않고 cwd 에서 git pull 했다 — brew 서비스 cwd(HOMEBREW_PREFIX)는 Homebrew 자체 git 저장소다.
+  const channel = resolveUpdateChannel();
+  if (channel !== 'git') {
+    return jsonResponse({ success: false, error: 'not_git_channel', data: { updateChannel: channel } }, 409);
+  }
+  // 저장소 루트는 서버 코드 위치 기준(install-layout) — 서버를 어느 폴더에서 띄웠든 같다.
+  const cwd = sourceRoot();
 
   // 1. 로컬 변경 여부 확인
   const statusProc = Bun.spawnSync(['git', 'status', '--porcelain'], { cwd });

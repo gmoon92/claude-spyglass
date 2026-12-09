@@ -17,7 +17,8 @@
  *   - node:path / node:os (경로, homedir, tmpdir 대신 같은 디렉토리 .tmp 사용)
  *
  * 훅 파일 경로(resolveHookPaths — 단일 출처):
- *   - git 판: 서버 기동 위치(process.cwd()) = 저장소 루트 — hooks/spyglass-collect.sh, docs/examples/settings.hooks.full.json
+ *   - git 판: 저장소 루트(runtime/install-layout sourceRoot — 서버 코드 위치 기준, cwd 와 무관) —
+ *     hooks/spyglass-collect.sh, docs/examples/settings.hooks.full.json
  *   - brew·DMG 판: 패키징이 SPYGLASS_HOOKS_ROOT 를 주입(Formula·packages/desktop/src/main/server-process.js) —
  *     <ROOT>/spyglass-collect.sh, <ROOT>/settings.hooks.full.json. SPYGLASS_DIR = dirname(ROOT) 라서 프로필 명령
  *     `bash $SPYGLASS_DIR/hooks/spyglass-collect.sh` 를 고치지 않아도 동봉 스크립트를 가리킨다.
@@ -53,6 +54,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { backupFile, writeAtomic, restoreFromBackup as toolkitRestoreFromBackup, deleteBackup } from './file-edit-toolkit';
+import { sourceRoot } from '../runtime/install-layout';
 
 // =============================================================================
 // 경로 / 상수
@@ -71,7 +73,7 @@ export function getSettingsPath(): string {
 
 /** 훅 파일 위치 — 설치·진단이 같은 값을 쓴다(resolveHookPaths). */
 export interface HookPaths {
-  /** bundled: 배포판 동봉(SPYGLASS_HOOKS_ROOT), repo: git 저장소(서버 기동 위치). */
+  /** bundled: 배포판 동봉(SPYGLASS_HOOKS_ROOT), repo: git 저장소(install-layout sourceRoot). */
   source: 'bundled' | 'repo';
   /** settings.json env.SPYGLASS_DIR 로 기록할 값 — 훅 명령이 `$SPYGLASS_DIR/hooks/spyglass-collect.sh` 를 실행. */
   spyglassDir: string;
@@ -85,7 +87,7 @@ export interface HookPaths {
 
 /**
  * 훅 스크립트·프로필 경로 결정(단일 출처).
- *   SPYGLASS_HOOKS_ROOT 가 있으면 동봉 경로, 없으면 서버 기동 위치(git 저장소 루트).
+ *   SPYGLASS_HOOKS_ROOT 가 있으면 동봉 경로, 없으면 git 저장소 루트(sourceRoot — 서버를 어느 폴더에서 띄웠든 같다).
  *   script 는 훅 명령이 실제로 부를 경로(spyglassDir/hooks/…)로 계산한다 — 동봉 폴더 이름이 hooks 라서
  *   <ROOT>/spyglass-collect.sh 와 같다. 이름이 다르면 명령이 가리키는 파일이 없어 missing 에 잡힌다.
  */
@@ -93,7 +95,7 @@ export function resolveHookPaths(): HookPaths {
   // 배포판 내부 주입 전용(Formula·데스크톱). 사용자 설정이 아니라 config 레지스트리에 두지 않는다.
   const root = (process.env.SPYGLASS_HOOKS_ROOT ?? '').trim();
   const bundled = root.length > 0;
-  const spyglassDir = bundled ? dirname(root) : process.cwd();
+  const spyglassDir = bundled ? dirname(root) : sourceRoot();
   const script = join(spyglassDir, 'hooks', 'spyglass-collect.sh');
   const profile = bundled ? join(root, 'settings.hooks.full.json') : join(spyglassDir, 'docs', 'examples', 'settings.hooks.full.json');
   const missing = [script, profile].filter((p) => !existsSync(p));
