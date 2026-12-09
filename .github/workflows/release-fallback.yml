@@ -10,7 +10,7 @@
 #     빌드 실패    → build 잡 failure — Intel 에서도 같이 실패하므로 다시 돌지 않는다
 #
 # 흐름: (auto-release 또는 release run 완료) → gate(ubuntu): 결론·build 잡·태그 확인 → release.yml 을 runner=macos-26-intel 로 호출
-#   create-release 는 이미 있는 릴리스를 재사용, build 잡의 tap 가드가 이미 갱신된 버전이면 멈춘다.
+#   create-release 는 이미 있는 릴리스(공개 전 draft)를 재사용하고 tap 갱신 뒤 공개한다, build 잡의 tap 가드가 이미 갱신된 버전이면 멈춘다.
 #
 # 제약(공식 문서 "Events that trigger workflows" → workflow_run):
 #   - 이 파일이 기본 브랜치(main)에 있어야 동작한다.

@@ -1,5 +1,5 @@
 #
-# release.yml — 한 버전의 릴리스: GitHub Release 생성 → macOS 산출물 빌드·업로드 → Homebrew tap 갱신.
+# release.yml — 한 버전의 릴리스: GitHub Release(draft) 생성 → macOS 산출물 빌드·업로드 → Homebrew tap 갱신 → 릴리스 공개.
 #
 # 지원 범위: **macOS 전용** (darwin-arm64, darwin-x64).
 #
@@ -9,11 +9,21 @@
 #   - workflow_dispatch: 이미 있는 태그의 산출물만 다시 빌드 — gh workflow run release.yml -f tag=v4.12.2
 #
 # 잡:
-#   1) create-release (ubuntu)   릴리스를 한 곳에서만 만든다(동시 생성 race 방지).
+#   1) create-release (ubuntu)   릴리스를 한 곳에서만 만든다(동시 생성 race 방지). draft 로 만든다(아래 "공개 순서").
 #   2) build (macOS)             scripts/build-release-assets.sh 로 서버 tarball 2개 + 앱 zip/dmg 4개 + sha256 을
 #                                만든다(arm64·x64 모두 교차 빌드라 러너 arch 와 무관). 러너 라벨은 inputs.runner, 기본 macos-latest.
-#   3) tap (ubuntu)              scripts/update-tap.sh 로 tap-template 을 gmoon92/homebrew-spyglass 에 그리고(버전·sha256 채움) 푸시.
+#   3) tap (ubuntu)              scripts/update-tap.sh 로 tap-template 을 gmoon92/homebrew-spyglass 에 그리고(버전·sha256 채움) 푸시한 뒤
+#                                릴리스를 공개한다(draft 해제).
 #   arm64 러너를 못 받았을 때의 Intel 대체 빌드는 이 파일이 아니라 release-fallback.yml 이 맡는다(아래).
+#
+# 공개 순서 — 릴리스는 tap 이 갱신된 뒤에 공개한다(4.16.1 부터):
+#   - 서버 업데이트 알림(version-checker: releases/latest)과 데스크톱 알림은 공개된 최신 릴리스를 본다. 예전처럼 릴리스를 먼저
+#     공개하면 산출물·tap 이 따라오기 전(러너 대기 최대 15분 + Intel 대체 빌드)에 "업데이트 있음" 이 떠서, 그대로 누른 사용자가
+#     빈 릴리스·옛 tap 을 받았다. draft 는 releases/latest 에 잡히지 않는다.
+#   - draft 도 gh release view·upload·download 는 그대로 된다(쓰기 권한 토큰 기준) — update-tap.sh 의 sha256 다운로드 포함.
+#   - tap 푸시와 공개 사이 몇 초는 tap 이 아직 draft 인 산출물 URL 을 가리킨다(이때 brew 설치는 404). 공개는 tap 바로 다음 스텝이다.
+#   - tap 잡이 실패하면 릴리스는 draft 로 남는다. tap 을 손으로 마무리한 뒤 gh release edit <tag> --draft=false 로 공개한다.
+#   - 이미 공개된 릴리스(4.16.0 이전·손으로 공개)는 그대로 쓴다 — draft 로 되돌리지 않는다.
 #
 # 러너 대기 — 운영 노하우 (2026-12-08 근거: run 48068256917·48073817252·48078659697·48095657366 의 잡 기록·annotation):
 #   - GitHub 가 macOS arm64 호스티드 러너 용량 부족을 공지했다("Due to capacity constraints, jobs targeting macOS arm64
@@ -99,11 +109,12 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "invalid tag: $TAG"; exit 1; }
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "[release] $TAG 이미 존재 — 재사용(산출물은 build 잡이 --clobber 업로드)"
+            echo "[release] $TAG 이미 존재 — 재사용(산출물은 build 잡이 --clobber 업로드, 공개는 tap 잡)"
           else
             PRE=""; [[ "$TAG" == *-* ]] && PRE="--prerelease"
+            # draft — tap 이 갱신된 뒤 tap 잡이 공개한다(머리 주석 "공개 순서").
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "$TAG" --generate-notes $PRE
+              --title "$TAG" --generate-notes --draft $PRE
           fi
 
   build:
@@ -191,7 +202,7 @@ jobs:
           if [[ -n "$TAP_DEPLOY_KEY" ]]; then echo "[tap] deploy key 사용"
           elif [[ -n "$TAP_TOKEN" ]]; then echo "[tap] TAP_TOKEN 사용"
           else
-            echo "::error::TAP_DEPLOY_KEY·TAP_TOKEN 이 둘 다 없어 tap 을 갱신할 수 없다 — 저장소 비밀을 등록하거나 로컬에서 scripts/update-tap.sh ${RELEASE_TAG#v} <tap 경로> 후 tap 에 커밋·푸시"
+            echo "::error::TAP_DEPLOY_KEY·TAP_TOKEN 이 둘 다 없어 tap 을 갱신할 수 없다(릴리스는 draft 로 남음) — 저장소 비밀을 등록하거나 로컬에서 scripts/update-tap.sh ${RELEASE_TAG#v} <tap 경로> 후 tap 에 커밋·푸시하고 gh release edit $RELEASE_TAG --draft=false"
             exit 1
           fi
 
@@ -229,3 +240,13 @@ jobs:
           git add Formula/spyglass.rb Casks/spyglass-app.rb
           git commit -F "$RUNNER_TEMP/msg"
           git push origin HEAD:main
+
+      - name: Publish release (after tap)
+        # tap 이 이 버전을 가리킨 뒤에만 공개한다 — 위 스텝이 실패하면 여기까지 오지 않아 draft 로 남는다.
+        # tap 변경이 없던 경우(이미 같은 내용)도 공개한다. 이미 공개된 릴리스면 아무것도 바뀌지 않는다.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "[release] $RELEASE_TAG 공개"

@@ -19,8 +19,10 @@
 #   1) 태그를 detach 로 체크아웃한 임시 워크트리를 만들고 bun install --frozen-lockfile
 #      — 공유 체크아웃에서 빌드하면 다른 세션의 미커밋 변경이 electron-builder 산출물에 섞인다(실제로 일어남)
 #   2) build-release-assets.sh 로 CI 와 같은 산출물 생성
-#   3) GitHub Release(없으면 생성)에 --clobber 업로드
-#   4) (--tap) 태그 코드의 update-tap.sh 로 tap 갱신 → 커밋 → 푸시
+#   3) GitHub Release(없으면 draft 로 생성)에 --clobber 업로드
+#   4) (--tap) 태그 코드의 update-tap.sh 로 tap 갱신 → 커밋 → 푸시 → 릴리스 공개(draft 해제)
+#      --tap 이 없으면 draft 로 남기고, tap 을 손으로 마무리한 뒤 공개하는 명령을 알려 준다.
+#   공개를 tap 뒤로 미루는 이유는 release.yml 머리 주석 "공개 순서" — 공개된 최신 릴리스가 곧 업데이트 알림이다.
 #   임시 워크트리는 성공·실패와 상관없이 지운다(--no-upload 면 산출물을 보도록 남긴다). 종료 코드는 그대로 남긴다 —
 #   tap 단계가 실패하면 업로드는 끝났어도 0 이 아닌 값으로 끝난다(4.15.0 실측: tap 경로를 못 찾았는데 0 으로 끝남).
 set -euo pipefail
@@ -30,7 +32,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --tap)       TAP="${2:?--tap <경로>}"; shift 2 ;;
     --no-upload) UPLOAD=0; shift ;;
-    -h|--help)   sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,27p' "$0"; exit 0 ;;
     -*)          echo "[release-local] 모르는 옵션: $1" >&2; exit 1 ;;
     *)           [[ -z "$V" ]] || { echo "[release-local] 버전은 하나만" >&2; exit 1; }; V="$1"; shift ;;
   esac
@@ -107,17 +109,21 @@ bun install --frozen-lockfile
 (( UPLOAD == 1 )) || exit 0
 
 # --- 3) 업로드 -----------------------------------------------------------------
-gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "$TAG" --generate-notes
+# 없으면 draft 로 만든다(CI 와 같은 기준). 이미 있으면 공개 여부와 상관없이 그대로 쓴다.
+PRE=""; [[ "$TAG" == *-* ]] && PRE="--prerelease"
+gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
+  || gh release create "$TAG" --repo "$REPO" --title "$TAG" --generate-notes --draft $PRE
 gh release upload "$TAG" --repo "$REPO" --clobber dist/release-assets/*
 echo "[release-local] $TAG 업로드 완료"
 
-# --- 4) tap --------------------------------------------------------------------
+# --- 4) tap → 공개 ---------------------------------------------------------------
+PUBLISH_CMD="gh release edit $TAG --repo $REPO --draft=false"
 if [[ -z "$TAP" ]]; then
-  echo "[release-local] tap 은 갱신하지 않았다 — 곧바로: scripts/update-tap.sh $V <tap 경로> 후 tap 에서 커밋·푸시 (다시 업로드하지 말 것)"
+  echo "[release-local] tap 은 갱신하지 않았다(릴리스는 아직 공개 전일 수 있다) — 곧바로: scripts/update-tap.sh $V <tap 경로> 후 tap 에서 커밋·푸시하고 $PUBLISH_CMD (다시 업로드하지 말 것)"
   exit 0
 fi
-# 여기서부터 실패하면 업로드는 끝났고 tap 만 남은 상태다 — 다시 업로드하지 말고 tap 만 마무리하라고 알린다.
-tap_die() { die "tap 단계 실패: $* — 업로드는 끝났다. 다시 올리지 말고: scripts/update-tap.sh $V $TAP 후 tap 에서 커밋·푸시"; }
+# 여기서부터 실패하면 업로드는 끝났고 tap·공개만 남은 상태다 — 다시 업로드하지 말고 tap 만 마무리하라고 알린다.
+tap_die() { die "tap 단계 실패: $* — 업로드는 끝났다. 다시 올리지 말고: scripts/update-tap.sh $V $TAP 후 tap 에서 커밋·푸시하고 $PUBLISH_CMD"; }
 [[ -z "$(git -C "$TAP" status --porcelain)" ]] || tap_die "커밋 안 된 변경이 생겼다($TAP)"
 git -C "$TAP" pull -q --ff-only origin main || tap_die "git pull 실패"
 ./scripts/update-tap.sh "$V" "$TAP" || tap_die "update-tap.sh 실패"
@@ -130,3 +136,6 @@ else
   git -C "$TAP" push -q origin HEAD:main || tap_die "git push 실패"
   echo "[release-local] tap 푸시 완료: $(git -C "$TAP" log --oneline -1)"
 fi
+# tap 이 이 버전을 가리킨 뒤에만 공개한다. 이미 공개된 릴리스면 아무것도 바뀌지 않는다.
+$PUBLISH_CMD || die "공개 실패 — tap 은 끝났다. $PUBLISH_CMD 만 다시"
+echo "[release-local] $TAG 공개"
