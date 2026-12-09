@@ -126,3 +126,25 @@ export function buildUnifiedFlowQuery(
   if (args.project && args.project !== globalKey) params.set('project', args.project);
   return params;
 }
+
+/**
+ * 처음 보기에서 글자를 읽을 수 있는 최소 배율. 전체 맞춤이 이보다 작아지면(노드가 많음) 처음 보기는
+ * 중심과 바로 이웃만 맞춘다 — 예전엔 최소 배율 0.25 까지 줄어 글자를 읽을 수 없었다(nondev#22).
+ * 전체 그림은 [전체 보기] 버튼이 따로 연다.
+ */
+export const READABLE_ZOOM = 0.7;
+
+/** 처음 보기 초점 — 중심 노드 + 중심과 엣지로 바로 이어진 노드(들어오는·나가는 쪽 모두). 중심이 없으면 []. */
+export function initialFocusNodeIds(
+  nodes: ReadonlyArray<{ id: string; data?: { type?: unknown } }>,
+  edges: ReadonlyArray<{ source: string; target: string }>,
+): string[] {
+  const center = nodes.find((n) => n.data?.type === 'center');
+  if (!center) return [];
+  const ids = new Set<string>([center.id]);
+  for (const e of edges) {
+    if (e.source === center.id) ids.add(e.target);
+    if (e.target === center.id) ids.add(e.source);
+  }
+  return [...ids];
+}

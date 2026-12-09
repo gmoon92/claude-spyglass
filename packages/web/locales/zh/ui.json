@@ -240,7 +240,10 @@
       "fetch-failed": "加载流程失败：{{message}}",
       "node-turns": "轮次",
       "node-calls": "调用 {{n}} 次",
-      "node-hot": "常用"
+      "node-hot": "常用",
+      "fit-all-label": "查看全部",
+      "fit-all-title": "将整个图适配到一屏。文档较多时文字会变小。",
+      "reset-title": "以可读的大小重新显示中心及其直接相连的文档"
     },
     "col-type": "类型",
     "col-name": "名称",
