@@ -89,39 +89,54 @@ describe('Collect API', () => {
     });
 
     it('should accumulate session tokens', () => {
+      // 세션 토큰 = 토큰 단일 출처 정의(이주 076 트리거): 도구·응답 행의 입력+출력+캐시, prompt 행은 직전 턴 값이라 제외.
       const sessionId = 'session-3';
 
-      // 첫 번째 요청
+      // 직전 턴 값을 가진 prompt 행 — 세지 않는다
+      processHookEvent(db.instance, {
+        id: 'req-3p',
+        session_id: sessionId,
+        project_name: 'test',
+        timestamp: Date.now(),
+        event_type: 'prompt',
+        request_type: 'prompt',
+        tokens_input: 1184,
+        tokens_output: 25,
+        tokens_total: 1209,
+        source: 'test',
+      });
+
+      // 도구 행 두 개(서로 다른 응답)
       processHookEvent(db.instance, {
         id: 'req-3a',
         session_id: sessionId,
         project_name: 'test',
         timestamp: Date.now(),
-        event_type: 'prompt',
-        request_type: 'prompt',
+        event_type: 'tool',
+        request_type: 'tool_call',
+        tool_name: 'Read',
         tokens_input: 100,
         tokens_output: 50,
         tokens_total: 150,
+        cache_read_tokens: 1000,
         source: 'test',
       });
-
-      // 두 번째 요청
       processHookEvent(db.instance, {
         id: 'req-3b',
         session_id: sessionId,
         project_name: 'test',
         timestamp: Date.now(),
-        event_type: 'prompt',
-        request_type: 'prompt',
+        event_type: 'tool',
+        request_type: 'tool_call',
+        tool_name: 'Read',
         tokens_input: 200,
         tokens_output: 100,
         tokens_total: 300,
         source: 'test',
       });
 
-      // 세션 토큰 누적 확인
       const session = getSessionById(db.instance, sessionId);
-      expect(session?.total_tokens).toBe(450); // 150 + 300
+      expect(session?.total_tokens).toBe(1450); // (100+50+1000) + (200+100), prompt 행 제외
     });
 
     it('should reject invalid payload', () => {
@@ -272,7 +287,7 @@ describe('Collect API', () => {
           session_id: sessionId,
           project_name: 'multi-test',
           timestamp: Date.now(),
-          event_type: req.type,
+          event_type: req.type === 'tool_call' ? 'tool' : req.type,
           request_type: req.type as 'prompt' | 'tool_call',
           tool_name: req.tool,
           tokens_input: req.tokens,
@@ -288,7 +303,8 @@ describe('Collect API', () => {
 
       // 세션 토큰 합계 확인
       const session = getSessionById(db.instance, sessionId);
-      expect(session?.total_tokens).toBe(350); // 100 + 50 + 200
+      // prompt 행은 직전 턴 값이라 세지 않는다(이주 076) — 도구 행 입력 50 + 출력 25.
+      expect(session?.total_tokens).toBe(75);
     });
   });
 });

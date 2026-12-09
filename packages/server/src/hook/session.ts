@@ -3,12 +3,12 @@
  *
  * 책임:
  *  - 세션 INSERT OR IGNORE (FK 제약 보장)
- *  - sessions.total_tokens 누적 업데이트
+ *  - sessions.total_tokens 는 storage 트리거(076)가 다시 계산 — 여기서는 더하지 않는다
  *  - 인메모리 활성 세션 캐시 (DB SELECT 비용 절감)
  *
  * 외부 노출 안 함 (handler/persist에서만 사용):
  *  - ensureSession(db, payload)            : 세션 존재 보장
- *  - updateSessionTotalTokens(db, payload) : total_tokens 누적
+ *  - updateSessionTotalTokens(db, payload) : 아무것도 하지 않음(트리거가 계산, 호환 위해 남김)
  *
  * 호출자:
  *  - handler.ts (processHookEvent): 매 요청 시 ensureSession 호출
@@ -90,16 +90,12 @@ export function ensureSession(
 }
 
 /**
- * 세션 토큰 누적 업데이트.
+ * 세션 토큰 갱신 — 지금은 아무것도 하지 않는다.
  *
- * 호출 시점: saveRequest 성공 + (Upsert merge OR pre_tool 아닌 일반 INSERT)
- *  - pre_tool은 토큰=0이라 카운트 제외 (PostToolUse에서 합쳐짐)
+ * sessions.total_tokens 는 storage 이주 076 의 트리거가 행이 바뀔 때마다 토큰 단일 출처 정의
+ * (프록시 실측 우선, 훅은 같은 응답 한 번, 캐시 포함, prompt 행 제외)로 다시 계산한다(ux-clarity 결정1·D-23).
+ * 예전처럼 여기서 입력+출력을 더하면 트리거 값 위에 두 번 더해진다. 호출부(processor)는 그대로 둔다.
  */
-export function updateSessionTotalTokens(db: Database, payload: NormalizedHookPayload): void {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (db as any).run(
-    'UPDATE sessions SET total_tokens = total_tokens + ? WHERE id = ?',
-    payload.tokens_total,
-    payload.session_id,
-  );
+export function updateSessionTotalTokens(_db: Database, _payload: NormalizedHookPayload): void {
+  // 의도적으로 비움 — 위 설명.
 }
