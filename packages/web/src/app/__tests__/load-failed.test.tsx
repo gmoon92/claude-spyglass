@@ -21,10 +21,7 @@ import { LoadFailed } from '../../components/LoadFailed';
 import { SessionList } from '../../features/browse/Sidebar';
 import { useObsCards, type ObsCardsState } from '../../features/browse/use-obs-cards';
 import { BurnRateCard, CacheHealthCard, LivePulseCard } from '../../features/dashboard/ObsPanel';
-import koUi from '../../../locales/ko/ui.json';
-import enUi from '../../../locales/en/ui.json';
-import jaUi from '../../../locales/ja/ui.json';
-import zhUi from '../../../locales/zh/ui.json';
+import { LANGS, loadLocale, under } from '../../test-support/locales';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -126,9 +123,9 @@ describe('통계 카드 — 실패와 0건', () => {
 });
 
 describe('문구 — 4개 언어', () => {
-  it.each([['ko', koUi], ['en', enUi], ['ja', jaUi], ['zh', zhUi]] as const)('%s', (_l, ui) => {
-    const g = (ui as any)['load-failed'];
-    for (const k of ['message', 'retry', 'tip']) expect(g?.[k], k).toBeTruthy();
+  it.each(LANGS)('%s', (l) => {
+    const g = under(loadLocale(l, 'ui'), 'load-failed');
+    for (const k of ['message', 'retry', 'tip']) expect(g[k], k).toBeTruthy();
   });
 });
 
