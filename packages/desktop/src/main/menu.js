@@ -3,19 +3,22 @@
  *
  * 책임:
  *   - macOS HIG 를 따르는 표준 메뉴 구조(App / Edit / View / Window / Help)를 만든다.
- *   - 기능 추가는 하지 않는다 (마이그레이션 범위) — Electron 기본 role 들로만 구성.
+ *   - 업데이트 제안이 있으면 앱 메뉴 맨 위에 "spyglass X.Y.Z 업데이트 — 누르면 업데이트 후 다시 시작" 항목을 둔다
+ *     (사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작).
  *
- * 의존성: electron.Menu, electron.app
- * 호출 흐름: main.js → buildAppMenu() → Menu.setApplicationMenu()
+ * 의존성: electron.Menu, electron.app, auto-updater(checkForUpdates·applyUpdate), update-offer(updateMenuLabel)
+ * 호출 흐름: main.js → buildAppMenu(offer) → Menu.setApplicationMenu()  (제안이 바뀔 때마다 다시)
  */
 
 import { Menu, app, shell } from 'electron';
-import { checkForUpdates } from './auto-updater.js';
+import { checkForUpdates, applyUpdate } from './auto-updater.js';
+import { updateMenuLabel } from './update-offer.js';
 
 /**
  * macOS 표준 메뉴를 빌드해서 활성화한다. macOS 외 플랫폼에서는 메뉴 자체를 비활성(null)으로 둔다.
+ * @param {{ version: string } | null} [offer] 업데이트 제안(auto-updater updateOffer.get()). 있으면 업데이트 항목을 단다.
  */
-export function buildAppMenu() {
+export function buildAppMenu(offer = null) {
   if (process.platform !== 'darwin') {
     Menu.setApplicationMenu(null);
     return;
@@ -25,6 +28,9 @@ export function buildAppMenu() {
     {
       label: app.name,
       submenu: [
+        ...(updateMenuLabel(offer)
+          ? [{ label: updateMenuLabel(offer), click: () => { applyUpdate().catch(() => {}); } }, { type: 'separator' }]
+          : []),
         { role: 'about' },
         { type: 'separator' },
         {

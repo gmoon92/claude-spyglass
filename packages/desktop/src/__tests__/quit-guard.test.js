@@ -59,3 +59,14 @@ describe('quitConfirmOptions', () => {
     expect(o.cancelId).toBe(1);
   });
 });
+
+describe('updateConfirmOptions — 클릭한 업데이트의 다시 시작 전 확인(사용자 결정 2026-12-10)', () => {
+  it('세션 수와 "업데이트 후 다시 시작" 버튼, 기본은 취소', async () => {
+    const { updateConfirmOptions } = await import('../main/quit-guard.js');
+    const o = updateConfirmOptions(2, '4.16.0');
+    expect(o.message).toContain('2개');
+    expect(o.buttons).toEqual(['업데이트 후 다시 시작', '취소']);
+    expect(o.defaultId).toBe(1);
+    expect(o.cancelId).toBe(1);
+  });
+});

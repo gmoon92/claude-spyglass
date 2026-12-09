@@ -16,7 +16,7 @@
  *   - ./server-process.js  — Bun 서버 attach/spawn
  *   - ./menu.js            — macOS 메뉴바
  *   - ./settings.js        — 서버 주소(run/server.json·환경변수·application.yml 포트)
- *   - ../preload/preload.js — Renderer 격리 통신 통로 (현재 노출 API 0개)
+ *   - ../preload/preload.cjs — Renderer 격리 통신 통로 (업데이트 상태·적용 IPC)
  *
  * 호출 흐름:
  *   electron .   →   app.whenReady()
@@ -26,15 +26,17 @@
  *   app.on('window-all-closed')  → macOS 외에서만 quit
  *   app.on('activate')           → 창 0개면 재생성
  *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
+ *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'
+ *   ipcMain 'update:get-state' / 'update:apply' → updateOffer 상태 / applyUpdate(사용자가 눌렀을 때만)
  */
 
-import { app, BrowserWindow, dialog, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureServer, shutdownServer, getManagedMode } from './server-process.js';
 import { buildAppMenu } from './menu.js';
-import { startAutoUpdate, autoUpgradeServer, isRelaunchingForUpdate } from './auto-updater.js';
-import { countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions } from './quit-guard.js';
+import { startAutoUpdate, autoUpgradeServer, isRelaunchingForUpdate, updateOffer, applyUpdate } from './auto-updater.js';
+import { countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions, updateConfirmOptions } from './quit-guard.js';
 import { resolveServerAddress } from './settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -71,7 +73,7 @@ function createMainWindow() {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
     },
   });
 
@@ -126,6 +128,38 @@ function showStartupError(message) {
   win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }
 
+/** IPC 를 보낸 쪽이 우리 서버 화면인가 — 다른 origin(차단돼 있지만 방어)에서 온 업데이트 요청은 무시한다. */
+function fromOurPage(event) {
+  const url = event.senderFrame?.url ?? '';
+  return Boolean(serverOrigin) && url.startsWith(serverOrigin);
+}
+
+/**
+ * 업데이트 다시 시작 전 확인 — 종료 확인(before-quit)과 같은 조건(앱이 띄운 서버 + 활성 프록시 세션 1개 이상).
+ * 확인은 설치 전에 받고, 설치 뒤 재시작(isRelaunchingForUpdate)은 before-quit 가 다시 묻지 않는다.
+ * @returns {Promise<boolean>} 진행해도 되면 true
+ */
+async function confirmUpdateRestart(version) {
+  const managedMode = getManagedMode();
+  const count = managedMode === 'spawned' && serverOrigin ? await countActiveProxySessions(serverOrigin) : null;
+  if (!shouldConfirmQuit({ managedMode, relaunching: false, count })) return true;
+  const { response } = await dialog.showMessageBox(updateConfirmOptions(count, version));
+  return response === 0;
+}
+
+// 화면(웹)의 업데이트 배지가 쓰는 IPC — 상태 읽기 / 사용자가 누른 [업데이트].
+ipcMain.handle('update:get-state', () => updateOffer.rendererState());
+ipcMain.handle('update:apply', (event) => {
+  if (!fromOurPage(event) || !updateOffer.get()) return false;
+  applyUpdate().catch(() => {});
+  return true;
+});
+// 제안이 바뀌면 메뉴 항목과 열린 창에 알린다.
+updateOffer.subscribe((state) => {
+  buildAppMenu(updateOffer.get());
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update:state', state);
+});
+
 app.whenReady().then(async () => {
   buildAppMenu();
 
@@ -138,8 +172,8 @@ app.whenReady().then(async () => {
     mainWindow = createMainWindow();
     await mainWindow.loadURL(serverOrigin);
 
-    // 자동 업데이트(묻지 않음) — 창 표시 뒤 시작해 첫 화면을 막지 않는다. 실패는 흐름에 무관.
-    startAutoUpdate(serverOrigin);
+    // 업데이트 확인(알림만, 설치·재시작은 사용자가 눌렀을 때) — 창 표시 뒤 시작해 첫 화면을 막지 않는다.
+    startAutoUpdate(serverOrigin, { confirmRestart: confirmUpdateRestart });
 
     // 앱만 새 버전이고 brew services 서버가 옛 버전이면 묻지 않고 서버도 맞춘다(앱 번들 서버는 ensureServer 가 이미 교체).
     if (result.action === 'brew' && result.server) {
