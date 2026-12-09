@@ -4,6 +4,7 @@
  * 지키는 것:
  *   - 정상이면 초록 줄 네 개(버전·이벤트·API·서버)뿐이고 고치기 버튼이 하나도 없다.
  *   - 문제 줄에만 버튼이 붙고, 누르면 결과가 그 줄 아래 한 줄로 보인다(셸 흉내 로그 없음). 고친 뒤 상태를 다시 읽는다.
+ *     훅 설치는 미리보기를 거친다(자세한 흐름은 hook-preview.test.tsx).
  *   - 셸 선택·보관 기간·포트 변경·스키마·CAS·"전체 진단 다시 실행" 은 화면에 없다. 기술 값은 진단 정보에만 있다.
  *   - 구역 id(version·hooks·proxy·config)로 앵커가 달리고, focusId 로 들어오면 그 줄로 스크롤한다.
  *   - 화면 문구 키는 4개 언어에 모두 있다.
@@ -17,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { ensureDom } from '../../../test-support/ensure-dom';
-import { SettingsSheet, type DiagnosticBundle, type SettingsSheetProps } from '../SettingsSheet';
+import { SettingsSheet, type DiagnosticBundle, type HookDeps, type SettingsSheetProps } from '../SettingsSheet';
 import { HINT_REASONS, KNOWN_REASONS } from '../sheet-logic';
 import type { FixDeps } from '../fix-actions';
 import type { DiagData, HookData } from '../types';
@@ -65,6 +66,21 @@ function fixDeps(): FixDeps {
   };
 }
 
+function hookDeps(): HookDeps {
+  return {
+    preview: vi.fn(async () => ({
+      profile: 'full' as const,
+      diff: { applied: ['Stop'], modified: [], preserved: [], spyglassDir: 'unchanged', spyglassDirAfter: '/s' },
+      changes: [{ event: 'Stop', kind: 'added' as const, removed: [], added: ['bash $SPYGLASS_DIR/hooks/spyglass-collect.sh'], foreignRemoved: [] }],
+      noop: false,
+      unreadable: false,
+      fingerprint: 'fp1',
+    })),
+    fetchUndo: vi.fn(async () => null),
+    restore: vi.fn(async () => ({ restoredFrom: '/b', preRestoreBackup: null, finalSize: 1 })),
+  };
+}
+
 describe('SettingsSheet', () => {
   let container: HTMLElement;
   let root: Root;
@@ -88,6 +104,7 @@ describe('SettingsSheet', () => {
         onCopy: (text: string) => copied.push(text),
         bundleFetcher: async () => bundle,
         fixDeps: fixDeps(),
+        hookDeps: hookDeps(),
         now: () => 0,
         ...props,
       }));
@@ -164,7 +181,12 @@ describe('SettingsSheet', () => {
     const before = statusCalls;
     await act(async () => { buttons[0].click(); });
     for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
-    expect(deps.hookApply).toHaveBeenCalledWith('full');
+    // 바로 쓰지 않고 미리보기부터 — [적용] 을 눌러야 미리보기 지문과 함께 적용한다.
+    expect(deps.hookApply).not.toHaveBeenCalled();
+    await act(async () => { $('[data-line="hooks"] [data-hook-apply]')!.click(); });
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    expect(deps.hookApply).toHaveBeenCalledWith('full', 'fp1');
+    expect($('[data-hook-preview]')).toBeNull();
     const result = $('[data-line="hooks"] .sheet-line-result')!;
     expect(result.textContent).toContain(`${K}.result.hooks-ok`);
     expect($$('.sheet-line-result')).toHaveLength(1);

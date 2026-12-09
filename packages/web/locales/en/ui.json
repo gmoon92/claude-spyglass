@@ -770,7 +770,10 @@
         "graph-ok": "Installed",
         "graph-ok-restart": "Installed. Restart the server to apply it",
         "reinstall-ok": "Reconnected. Restart running Claude Code sessions",
-        "failed": "Could not fix — {{error}}"
+        "failed": "Could not fix — {{error}}",
+        "hooks-changed": "The settings file changed after the preview, so nothing was applied. Click again to review the changes",
+        "undo-ok": "Restored. Restart the running Claude Code",
+        "undo-failed": "Could not restore — {{error}}"
       },
       "hint": {
         "version": {
@@ -795,6 +798,25 @@
         "config": {
           "parse-error": "{{error}} ({{path}})"
         }
+      },
+      "preview": {
+        "title": "What changes in the Claude Code settings file (~/.claude/settings.json)",
+        "noop": "No hook changes",
+        "unreadable": "The settings file cannot be read, so it will be rewritten. The current file is kept as a backup",
+        "kind-added": "added",
+        "kind-replaced": "replaced",
+        "dir": "Collector script location (SPYGLASS_DIR) changes to {{path}}",
+        "foreign": "{{n}} hook(s) added by other tools will be removed. To keep using them, add them back after applying",
+        "show-diff": "Show changes",
+        "backup-note": "The file is backed up before applying, so you can go back with [Undo hook install]",
+        "apply": "Apply",
+        "cancel": "Cancel"
+      },
+      "undo": {
+        "button": "Undo hook install",
+        "title": "Restore the Claude Code settings file from before the hook install ({{when}})",
+        "confirm": "Restore the settings file from before the hook install ({{when}}). Changes made after the install are reverted too. The current file is backed up first.",
+        "apply": "Restore"
       }
     }
   },

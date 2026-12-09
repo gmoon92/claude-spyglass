@@ -330,6 +330,43 @@ body[data-app-mode="settings"] .main-layout {
 .settings-sheet-diag-row code { font-family: var(--font-data); color: var(--text-2); }
 .settings-sheet-reinstall { margin: 14px 0 0 4px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 
+/* 훅 설치 미리보기·되돌리기 확인 (E2) — 줄 아래(grid 2열부터) 또는 진단 칸 안에 붙는다. */
+.hook-preview {
+  grid-column: 2 / -1;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+  max-width: 100%;
+  min-width: 0;
+}
+.hook-preview-title { color: var(--text-1); font-weight: 600; font-size: 13px; }
+.hook-preview-note { color: var(--text-2); }
+.hook-preview-warn { color: var(--warn); overflow-wrap: anywhere; }
+.hook-preview-warn ul,
+.hook-preview-events { margin: 2px 0 0; padding-left: 18px; }
+.hook-preview code { font-family: var(--font-data); overflow-wrap: anywhere; }
+.hook-preview-kind { color: var(--text-3); }
+.hook-preview-diff summary { cursor: pointer; color: var(--text-3); }
+.hook-preview-diff pre {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 240px;
+  overflow: auto;
+  font-family: var(--font-data);
+  font-size: 11px;
+  background: var(--surface);
+  border-radius: 6px;
+  white-space: pre;
+}
+.hook-preview-actions { display: flex; gap: 8px; margin-top: 4px; }
+
 /* 좁은 화면 — 라벨·문구·버튼을 두 줄로. */
 @media (max-width: 640px) {
   .sheet-line { grid-template-columns: 18px 1fr auto; }
