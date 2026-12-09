@@ -56,6 +56,14 @@ describe('hasValidContextData / computeContextChartModel', () => {
     expect(computeContextChartModel([])).toBeNull();
     expect(computeContextChartModel([{ prompt: { model: 'x', context_tokens: 0, tokens_input: 0 } }])).toBeNull();
   });
+  it('context_tokens 가 0 이면(아직 호출 전) prompt 행 tokens_input(직전 턴 값)으로 대신하지 않는다 — D-7', () => {
+    const m = computeContextChartModel([
+      { turn_index: 1, prompt: { model: 'x', context_tokens: 4000, tokens_input: 1184 } },
+      { turn_index: 2, prompt: { model: 'x', context_tokens: 0, tokens_input: 4000 } },
+    ])!;
+    expect(m.values).toEqual([4000]);
+    expect(m.latest).toBe(4000);
+  });
   it('정렬/값/maxVal/latest/pct 계산', () => {
     const m = computeContextChartModel(turns)!;
     expect(m.values).toEqual([1000, 5000, 12000]);
