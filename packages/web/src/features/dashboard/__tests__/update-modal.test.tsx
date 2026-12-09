@@ -121,3 +121,43 @@ describe('UpdateModal — 토글 + 버전 비교', () => {
     expect(html).toContain('1.1.0'); // 최신
   });
 });
+
+// 디자인 워커 보고: 업데이트 창 DOM 이 같은 버전끼리 "4.15.0 → v4.15.0" 을 들고 있었다.
+//   서버(computeUpdateAvailable)·배지(isSameVersion)는 'v' 를 떼고 비교해 같은 버전을 "업데이트 있음" 으로 보지 않는다.
+//   남은 문제 두 가지: (1) 표기가 섞였다(현재는 v 없음, 최신은 v 붙음 — 배지는 v 를 붙여 씀).
+//   (2) 창이 열린 채 다른 곳에서 업데이트되거나 다시 확인해 같은 버전이 되면, 같은 버전을 들고 "업데이트" 버튼이 남는다.
+describe('UpdateModal — 같은 버전(F 후속 버그)', () => {
+  it('현재·최신 모두 배지처럼 v 를 붙여 같은 모양으로 보인다', () => {
+    const html = renderToStaticMarkup(
+      <UpdateModal open currentVersion="4.14.0" latestTag="v4.15.0"
+        onConfirm={() => {}} onCancel={() => {}} onClose={() => {}} />,
+    );
+    expect(html).toContain('>v4.14.0<');
+    expect(html).toContain('>v4.15.0<');
+    expect(html).not.toContain('vv');
+  });
+
+  it('열린 채 같은 버전이 되면 열지 않고 onClose 로 닫는다', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    let closed = 0;
+    const props = { onConfirm: () => {}, onCancel: () => {}, onClose: () => { closed += 1; } };
+    act(() => root.render(<UpdateModal open currentVersion="4.14.0" latestTag="v4.15.0" {...props} />));
+    expect(container.innerHTML).toContain('update-modal-overlay open');
+    act(() => root.render(<UpdateModal open currentVersion="4.15.0" latestTag="v4.15.0" {...props} />));
+    expect(container.innerHTML).not.toContain('update-modal-overlay open');
+    expect(closed).toBe(1);
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('업데이트 진행 중·성공 메시지가 있으면 같은 버전이어도 닫지 않는다(재시작 대기)', () => {
+    const html = renderToStaticMarkup(
+      <UpdateModal open busy currentVersion="4.15.0" latestTag="v4.15.0" successMessage="done"
+        onConfirm={() => {}} onCancel={() => {}} onClose={() => {}} />,
+    );
+    expect(html).toContain('update-modal-overlay open');
+  });
+});
+
