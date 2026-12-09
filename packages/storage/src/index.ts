@@ -148,6 +148,8 @@ export {
   getRequestsByType,
   getRequestsWithFilter,
   getTopTokenRequests,
+  type TopTokenRequest,
+  type TopTokenRange,
   // 대화 프로젝션 — GET /api/conversations (주간 보고·패턴 분석)
   getConversationRows,
   // 수정

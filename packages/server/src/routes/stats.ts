@@ -35,7 +35,7 @@ import {
   parseModelTier,
   getToolStats,
 } from '@spyglass/storage';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
 
 export const statsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/stats/sessions/daily — 허브 업무일지용 세션 × 일자 토큰 합계 (stats_session_hourly)
@@ -149,10 +149,3 @@ export const statsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   return null;
 };
-
-/** ms epoch 쿼리 파라미터 — 없으면 null, 정수가 아니면 undefined(→ 400). */
-function parseMsParam(v: string | null): number | null | undefined {
-  if (v == null || v === '') return null;
-  if (!/^\d+$/.test(v)) return undefined;
-  return Number(v);
-}
