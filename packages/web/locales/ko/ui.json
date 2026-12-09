@@ -223,7 +223,12 @@
       "proxy-chip-tip": "이 세션에서 프록시를 거친 요청 {{count}}건 중 {{n}}번째입니다(입력 {{in}} · 출력 {{out}} 토큰). 눌러서 다른 요청을 고릅니다.",
       "proxy-option": "{{n}}번째 · {{time}} · {{model}} · 입력 {{in}} · 출력 {{out}}",
       "tool-use-chip": "도구 요청",
-      "tool-result-chip": "도구 결과 · {{id}}"
+      "tool-result-chip": "도구 결과 · {{id}}",
+      "inspector-msg-index": "{{n}}번째 메시지",
+      "inspector-pair-id": "짝 번호 {{id}}",
+      "inspector-kind-user": "사용자 입력",
+      "inspector-kind-assistant": "Claude 답변",
+      "inspector-kind-injected": "끼워 넣은 메시지"
     }
   },
   "meta-docs-view": {

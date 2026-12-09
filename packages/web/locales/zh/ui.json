@@ -223,7 +223,12 @@
       "proxy-chip-tip": "本会话中经过代理的 {{count}} 个请求里的第 {{n}} 个(输入 {{in}} · 输出 {{out}} 词元)。点击可选择其他请求。",
       "proxy-option": "第 {{n}} 个 · {{time}} · {{model}} · 输入 {{in}} · 输出 {{out}}",
       "tool-use-chip": "工具请求",
-      "tool-result-chip": "工具结果 · {{id}}"
+      "tool-result-chip": "工具结果 · {{id}}",
+      "inspector-msg-index": "第 {{n}} 条消息",
+      "inspector-pair-id": "配对编号 {{id}}",
+      "inspector-kind-user": "用户输入",
+      "inspector-kind-assistant": "Claude 回答",
+      "inspector-kind-injected": "插入的消息"
     }
   },
   "meta-docs-view": {
