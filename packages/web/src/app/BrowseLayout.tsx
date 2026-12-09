@@ -67,6 +67,7 @@ import {
 } from '../api/fetchers';
 import { fetchModelUsage } from '../features/dashboard/metrics-fetchers';
 import { CachePanel } from '../features/dashboard/CachePanel';
+import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import type { CacheStats } from '../features/dashboard/cache-stats';
 import type { DashboardSummary } from '../schema/api-schema';
 import { TimelineMeta } from '../components/TimelineMeta';
@@ -480,6 +481,8 @@ export function BrowseLayout(): ReactElement {
               <span className="detail-tokens" id="detailTokens" />
               <span className="detail-ended-at" id="detailEndedAt" />
               <div className="detail-agg-badges" id="detailBadges" />
+              {/* 마찰 신호(ux-clarity F2) — 같은 도구 연속 실패·권한 거부. #detailBadges 안쪽은 건드리지 않는다. */}
+              <FrictionBadges sessionId={detailActive ? selectedSession : null} />
             </div>
             {/* actions(원본 chart-actions) — date-filter + lang-switcher + 차트 접기. */}
             <div className="chart-actions">

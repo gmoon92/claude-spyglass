@@ -56,6 +56,14 @@
       "meta-out-label": "输出",
       "complexity-high-title": "此轮次执行工具超过 15 次。",
       "complexity-mid-title": "此轮次执行工具 6–15 次。"
+    },
+    "friction": {
+      "aria": "受阻信号",
+      "repeat": "{{tool}} 连续失败 {{count}} 次",
+      "repeat-tip": "{{tool}} 工具连续失败了 {{count}} 次(每次失败间隔不超过 10 分钟)。可能在重复同一种做法。",
+      "repeat-tip-error": "{{tool}} 工具连续失败了 {{count}} 次(每次失败间隔不超过 10 分钟)。可能在重复同一种做法。\n最后的错误：{{error}}",
+      "denied": "权限被拒绝 {{count}} 次",
+      "denied-tip": "此会话中工具使用权限被拒绝了 {{count}} 次。对经常被拒绝的工具，可考虑是否允许。"
     }
   }
 }

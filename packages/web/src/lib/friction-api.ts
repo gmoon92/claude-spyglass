@@ -1,0 +1,86 @@
+/**
+ * lib/friction-api.ts — GET /api/friction 응답을 세션 하나의 마찰 신호로 읽기 (ux-clarity F2)
+ *
+ * 책임:
+ *  - 서버 마찰 집계(storage queries/friction.ts getFrictionSummary)에서 화면이 쓰는 두 가지만 뽑는다:
+ *    같은 도구 연속 실패(repeated_failures, 이 세션 것만)와 권한 거부 수(by_session.permission_denied).
+ *  - 연속 실패마다 그 도구의 마지막 오류문(top_failing_tools.last_error, 서버가 첫 줄 200자로 자른 것)을 붙인다.
+ *  - 모양이 틀리거나 요청이 실패하면 null — 배지는 조용히 숨는다(세션 상세 나머지는 그대로).
+ *
+ * 의존성: react(useState/useEffect), fetch. 집계 규칙(연속 판정 10분 간격·최소 3회)은 서버 몫.
+ *
+ * 호출 흐름: BrowseLayout .chart-detail-meta → FrictionBadges(sessionId) → useSessionFriction
+ *   → fetchSessionFriction → GET /api/friction?session_id=&from=0 → parseFriction.
+ */
+import { useEffect, useState } from 'react';
+
+/** 같은 도구가 끊김 없이 연달아 실패한 묶음 하나. */
+export interface FrictionRepeat {
+  tool: string;
+  streak: number;
+  /** 그 도구의 마지막 오류문(첫 줄). 경로가 섞일 수 있어 화면에는 툴팁으로만 보인다. */
+  lastError: string | null;
+}
+
+export interface SessionFriction {
+  /** 연속 실패 — 서버 순서(많은 순) 그대로. */
+  repeats: FrictionRepeat[];
+  permissionDenied: number;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/** 응답 data → 이 세션의 마찰 신호. 모양이 틀리면 null. */
+export function parseFriction(raw: unknown, sessionId: string): SessionFriction | null {
+  if (!isObj(raw) || !isObj(raw.totals) || !Array.isArray(raw.repeated_failures)) return null;
+  const lastErrors = new Map<string, string | null>();
+  for (const t of Array.isArray(raw.top_failing_tools) ? raw.top_failing_tools : []) {
+    if (isObj(t) && typeof t.tool_name === 'string') {
+      lastErrors.set(t.tool_name, typeof t.last_error === 'string' ? t.last_error : null);
+    }
+  }
+  const repeats: FrictionRepeat[] = [];
+  for (const r of raw.repeated_failures) {
+    if (!isObj(r) || r.session_id !== sessionId || typeof r.tool_name !== 'string') continue;
+    repeats.push({ tool: r.tool_name, streak: num(r.streak), lastError: lastErrors.get(r.tool_name) ?? null });
+  }
+  const row = (Array.isArray(raw.by_session) ? raw.by_session : []).find(
+    (s): s is Obj => isObj(s) && s.session_id === sessionId,
+  );
+  return { repeats, permissionDenied: num(row?.permission_denied) };
+}
+
+const DEFAULT_TIMEOUT_MS = 8000;
+
+/** 세션 하나의 전체 기간(from=0) 마찰 신호. 실패(HTTP 오류·!success·형식 오류·abort)는 null. */
+export async function fetchSessionFriction(sessionId: string, signal?: AbortSignal): Promise<SessionFriction | null> {
+  try {
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const qs = new URLSearchParams({ session_id: sessionId, from: '0' });
+    const res = await fetch(`/api/friction?${qs.toString()}`, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    return json.success ? parseFriction(json.data, sessionId) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 세션이 바뀔 때마다 한 번 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. */
+export function useSessionFriction(sessionId: string | null | undefined): SessionFriction | null {
+  const [data, setData] = useState<SessionFriction | null>(null);
+  useEffect(() => {
+    setData(null);
+    if (!sessionId) return;
+    const ctrl = new AbortController();
+    void fetchSessionFriction(sessionId, ctrl.signal).then((next) => {
+      if (!ctrl.signal.aborted) setData(next);
+    });
+    return () => ctrl.abort();
+  }, [sessionId]);
+  return data;
+}

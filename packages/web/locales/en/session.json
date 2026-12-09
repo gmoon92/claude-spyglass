@@ -56,6 +56,14 @@
       "meta-out-label": "Output",
       "complexity-high-title": "Claude ran tools more than 15 times in this turn.",
       "complexity-mid-title": "Claude ran tools 6–15 times in this turn."
+    },
+    "friction": {
+      "aria": "Friction signals",
+      "repeat": "{{tool}} failed {{count}}× in a row",
+      "repeat-tip": "The {{tool}} tool failed {{count}} times in a row (each within 10 minutes of the last). Claude may be repeating the same approach.",
+      "repeat-tip-error": "The {{tool}} tool failed {{count}} times in a row (each within 10 minutes of the last). Claude may be repeating the same approach.\nLast error: {{error}}",
+      "denied": "Permission denied {{count}}×",
+      "denied-tip": "Tool permission was denied {{count}} times in this session. Consider whether to allow tools that are often denied."
     }
   }
 }
