@@ -39,6 +39,7 @@ import {
   SidebarVersionFooter,
 } from '../dashboard';
 import { useObsCards } from './use-obs-cards';
+import { useSSEStore } from '../../stores/sse-store';
 import { usePanelResize } from './use-panel-resize';
 import { useTranslation } from 'react-i18next';
 
@@ -60,6 +61,8 @@ export interface BrowseSidebarProps {
   onSelectSession?: (id: string) => void;
   /** 세션 목록 초기/전환 fetch 대기 — 빈 목록을 스켈레톤으로(SessionList 로 위임). */
   sessionsLoading?: boolean;
+  /** 세션 목록 조회 실패(ops #15) — 빈 목록을 "불러오기 실패 [다시 시도]" 로(SessionList 로 위임). */
+  sessionsLoadFailed?: boolean;
   /** 통계카드 폴링 주기(ms) — 미지정 시 30s(use-obs-cards 기본). 테스트에서 0(폴링 없음) 주입 가능. */
   obsIntervalMs?: number;
   /** 패널 크롬 라벨(thead/세션 헤더) — 미지정 시 레거시 영문 폴백. */
@@ -78,12 +81,15 @@ export function BrowseSidebar({
   onSelectProject,
   onSelectSession,
   sessionsLoading,
+  sessionsLoadFailed,
   obsIntervalMs,
   chromeLabels,
 }: BrowseSidebarProps): ReactElement {
   // i18n — react-i18next 단일 경로. 언어 변경 시 useTranslation 구독으로 재렌더 → tr() 재평가.
   const { t: tr } = useTranslation();
   const obs = useObsCards(obsIntervalMs != null ? { intervalMs: obsIntervalMs } : {});
+  // [다시 시도] — 재연결 신호와 같은 경로로 목록·통계·카드를 다시 읽는다(ops #14·#15).
+  const markResync = useSSEStore((s) => s.markResync);
   const { panelRef, widthHandleRef, vTopHandleRef, vBottomHandleRef, vProjectsRef, vSessionsRef, vToolsRef } =
     usePanelResize();
   // 버전 배지 footer — version-store 구독·모달 결선·i18n 해석을 SidebarVersionFooter(단일 출처)가
@@ -178,6 +184,8 @@ export function BrowseSidebar({
                 selectedSession={selectedSession}
                 onSelectSession={onSelectSession}
                 loading={sessionsLoading}
+                loadFailed={sessionsLoadFailed}
+                onRetry={markResync}
               />
             </tbody>
           </table>
@@ -196,9 +204,9 @@ export function BrowseSidebar({
       <div className="panel-section tool-stats-section" id="panelTools" ref={vToolsRef}>
         <div className="panel-body">
           <div className="obs-panel" id="obsPanel">
-            <BurnRateCard payload={obs.burnRate} />
-            <CacheHealthCard payload={obs.cacheHealth} />
-            <LivePulseCard payload={obs.livePulse} />
+            <BurnRateCard payload={obs.burnRate} failed={obs.failed.burnRate} onRetry={markResync} />
+            <CacheHealthCard payload={obs.cacheHealth} failed={obs.failed.cacheHealth} onRetry={markResync} />
+            <LivePulseCard payload={obs.livePulse} failed={obs.failed.livePulse} onRetry={markResync} />
           </div>
         </div>
       </div>

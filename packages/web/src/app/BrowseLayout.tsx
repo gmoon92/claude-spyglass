@@ -61,12 +61,14 @@ import { rangeToParams, rangeToMetricParams, buildModelUsageParams } from './com
 import {
   fetchDashboard,
   fetchAllSessions,
-  fetchRequests,
+  fetchAllSessionsResult,
+  fetchRequestsResult,
   fetchCacheStats,
   type RequestRow as RequestRowData,
 } from '../api/fetchers';
 import { fetchModelUsage } from '../features/dashboard/metrics-fetchers';
 import { CachePanel } from '../features/dashboard/CachePanel';
+import { LoadFailed } from '../components/LoadFailed';
 import { UsageInsights } from '../features/dashboard/UsageInsights';
 import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import type { CacheStats } from '../features/dashboard/cache-stats';
@@ -102,6 +104,7 @@ export function BrowseLayout(): ReactElement {
   const needsSessionsRefetch = useSSEStore((s) => s.needsSessionsRefetch);
   // SSE 재연결 신호(ops #14) — 끊긴 동안 빠진 요청·세션·통계를 다시 읽는다(아래 population effect 의존성).
   const sseResyncs = useSSEStore((s) => s.resyncs);
+  const markResync = useSSEStore((s) => s.markResync);
   // 좌측 세션 목록 초기/전환 로딩 — 첫 시드 fetch 전(또는 프로젝트 전환 중) 빈 목록을 "데이터 없음" 대신
   //   스켈레톤으로 보여주기 위한 표지. 초기값 true(마운트 직후 population fetch 예정).
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -137,6 +140,9 @@ export function BrowseLayout(): ReactElement {
   const [donutModel, setDonutModel] = useState<DonutDatum[]>([]);
   // 피드 시드 — 초기 /api/requests. 이후 SSE feed 가 우선(id-dedup 병합).
   const [seedRequests, setSeedRequests] = useState<RequestRowData[]>([]);
+  // 조회 실패 표시(ops #15) — 실제 0건과 구분해 "불러오기 실패 [다시 시도]" 를 보인다.
+  const [feedLoadFailed, setFeedLoadFailed] = useState(false);
+  const [sessionsLoadFailed, setSessionsLoadFailed] = useState(false);
   // 차트 헤더 timeline-meta 통계(/api/dashboard summary) — 레거시 fetchDashboard stat 쓰기 복원.
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   // cache-panel-overall(/api/stats/cache) — 레거시 fetchCacheStats→renderCachePanel 복원.
@@ -317,10 +323,12 @@ export function BrowseLayout(): ReactElement {
     // 세션 목록 — 도착 즉시 setSessions + 로딩 해제(A4). 과거엔 5개 Promise.all 의 .finally 에서만
     //   sessionsLoading 을 풀어, 세션이 먼저 와도 가장 느린 요청(dashboard 등)이 끝날 때까지 좌측
     //   세션 스켈레톤이 유지됐다. 영역별 독립 로딩으로 분리 — 세션은 자기 응답 속도로 표시된다.
-    fetchAllSessions(restRange, 500, signal)
-      .then((allSessions) => {
+    fetchAllSessionsResult(restRange, 500, signal)
+      .then(({ rows: allSessions, failed }) => {
         if (signal.aborted) return;
-        setSessions(allSessions as unknown as Parameters<typeof setSessions>[0]);
+        // 실패면 직전 목록을 두고 실패만 표시한다(ops #15) — 빈 배열로 덮으면 "세션 없음" 으로 보였다.
+        if (!failed) setSessions(allSessions as unknown as Parameters<typeof setSessions>[0]);
+        setSessionsLoadFailed(failed);
         setSessionsLoading(false);
       })
       .catch(() => {
@@ -332,14 +340,16 @@ export function BrowseLayout(): ReactElement {
     (async () => {
       const [dashboard, requests, cache] = await Promise.all([
         fetchDashboard(restRange, signal),
-        fetchRequests({ limit: 200, range: restRange }, signal),
+        fetchRequestsResult({ limit: 200, range: restRange }, signal),
         fetchCacheStats(restRange, signal),
       ]);
       if (signal.aborted) return;
       const derived = deriveBrowseData(dashboard);
       setProjects(derived.projects);
       setDonutType(derived.donutType);
-      setSeedRequests(requests);
+      // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
+      if (!requests.failed) setSeedRequests(requests.rows);
+      setFeedLoadFailed(requests.failed);
       // timeline-meta 통계 — fetchDashboard summary 재사용(별도 /api/stats 불요, api.js 와 동일 SoT).
       setSummary((dashboard?.summary as DashboardSummary | undefined) ?? null);
       // cache-panel-overall — /api/stats/cache 응답(camelCase hitRate/cacheReadTokens/cacheCreationTokens).
@@ -456,6 +466,7 @@ export function BrowseLayout(): ReactElement {
         sessionsLoading={sessionsLoading}
         onSelectProject={handleSelectProject}
         onSelectSession={handleSelectSession}
+        sessionsLoadFailed={sessionsLoadFailed}
       />
 
       <main className="right-panel" data-testid="browse-main">
@@ -616,6 +627,14 @@ export function BrowseLayout(): ReactElement {
                   </colgroup>
                   <RequestTableHead showSession />
                   <tbody id="requestsBody">
+                    {/* 불러오기 실패(ops #15) — 보일 행이 없을 때만. 실제 0건은 지금처럼 빈 표. */}
+                    {feedLoadFailed && feedFreeze.rows.length === 0 ? (
+                      <tr className="feed-load-failed">
+                        <td colSpan={10}>
+                          <LoadFailed onRetry={markResync} />
+                        </td>
+                      </tr>
+                    ) : null}
                     {feedFreeze.rows.map((r, i) => (
                       <RequestRow
                         key={(r.id as string) ?? i}

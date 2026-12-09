@@ -145,3 +145,39 @@ html[data-privacy-mask] :is(
 ):is(:hover, :focus-within) {
   filter: none;
 }
+
+/* === 불러오기 실패(ops #15) — components/LoadFailed.tsx =================================
+   API 실패를 "데이터 없음" 과 구분한다. 표 빈 행·카드·세션 상세에서 같은 모양. */
+.load-failed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warn);
+  font-size: var(--text-meta);
+}
+
+.load-failed-retry {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.load-failed-retry:hover,
+.load-failed-retry:focus-visible { background: var(--surface); }
+
+.feed-load-failed td,
+.session-load-failed td {
+  padding: 12px 16px;
+  text-align: center;
+}
+
+.detail-load-failed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}

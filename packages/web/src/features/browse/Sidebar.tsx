@@ -29,6 +29,7 @@
 import { cloneElement, memo, useEffect } from 'react';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadFailed } from '../../components/LoadFailed';
 import { fmt, fmtToken } from '../../lib/formatters';
 import { SessionRow } from '../../components/render/SessionRow';
 import { Skeleton } from '../../components/Skeleton';
@@ -366,6 +367,9 @@ export interface SessionListProps {
   onSelectSession?: (id: string) => void;
   /** 초기/전환 fetch 대기 중 여부 — 빈 목록을 no-data 대신 스켈레톤 행으로(로딩 오해 방지). */
   loading?: boolean;
+  /** 세션 목록 조회 실패(ops #15) — 빈 목록을 no-data 대신 "불러오기 실패 [다시 시도]" 로. */
+  loadFailed?: boolean;
+  onRetry?: () => void;
 }
 
 /**
@@ -380,6 +384,8 @@ export function SessionList({
   selectedSession,
   onSelectSession,
   loading = false,
+  loadFailed = false,
+  onRetry,
 }: SessionListProps): ReactElement {
   const { t } = useTranslation();
   const list = selectedProject ? sortSessions(sessions.filter((s) => s.project_name === selectedProject)) : [];
@@ -407,6 +413,16 @@ export function SessionList({
             </tr>
           ))}
         </>
+      );
+    }
+    // 조회 실패면 "세션 없음" 이라고 단정하지 않는다(ops #15).
+    if (loadFailed) {
+      return (
+        <tr className="session-load-failed">
+          <td colSpan={4}>
+            <LoadFailed onRetry={onRetry} />
+          </td>
+        </tr>
       );
     }
     return (

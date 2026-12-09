@@ -20,6 +20,7 @@
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LoadFailed } from '../../components/LoadFailed';
 import { fmt, fmtToken, fmtRelative } from '../../lib/formatters';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { SparklineBars, SparklineLine } from './Sparkline';
@@ -75,10 +76,23 @@ function EmptyCard({ message }: { message: string }): ReactElement {
 // ── W1. Burn Rate ─────────────────────────────────────────────────────────────
 export function BurnRateCard({
   payload,
+  failed = false,
+  onRetry,
 }: {
   payload: BurnRatePayload | null;
+  /** 불러오기 실패(ops #15) — 보여 줄 값이 없으면 "없음" 대신 불러오기 실패를 보인다. */
+  failed?: boolean;
+  onRetry?: () => void;
 }): ReactElement {
   const { t } = useTranslation();
+  if (failed && isBurnRateEmpty(payload)) {
+    return (
+      <div className="obs-card obs-card--titled" id="cardBurnRate" data-obs-tooltip="token-24h">
+        <CardTitle text={t('ui:obs-panel.title-tokens')} />
+        <LoadFailed onRetry={onRetry} />
+      </div>
+    );
+  }
   if (isBurnRateEmpty(payload)) {
     return (
       <div className="obs-card obs-card--titled" id="cardBurnRate" data-obs-tooltip="token-24h">
@@ -112,10 +126,23 @@ export function BurnRateCard({
 // ── W2. Cache Health ──────────────────────────────────────────────────────────
 export function CacheHealthCard({
   payload,
+  failed = false,
+  onRetry,
 }: {
   payload: CacheHealthPayload | null;
+  /** 불러오기 실패(ops #15) — 보여 줄 값이 없으면 "없음" 대신 불러오기 실패를 보인다. */
+  failed?: boolean;
+  onRetry?: () => void;
 }): ReactElement {
   const { t } = useTranslation();
+  if (failed && isCacheHealthEmpty(payload)) {
+    return (
+      <div className="obs-card obs-card--titled" id="cardCacheHealth" data-obs-tooltip="cache-hit">
+        <CardTitle text={t('ui:obs-panel.title-cache')} />
+        <LoadFailed onRetry={onRetry} />
+      </div>
+    );
+  }
   if (isCacheHealthEmpty(payload)) {
     return (
       <div className="obs-card obs-card--titled" id="cardCacheHealth" data-obs-tooltip="cache-hit">
@@ -150,10 +177,23 @@ export function CacheHealthCard({
 // ── W3. Live Pulse ────────────────────────────────────────────────────────────
 export function LivePulseCard({
   payload,
+  failed = false,
+  onRetry,
 }: {
   payload: LivePulsePayload | null;
+  /** 불러오기 실패(ops #15) — 보여 줄 값이 없으면 "없음" 대신 불러오기 실패를 보인다. */
+  failed?: boolean;
+  onRetry?: () => void;
 }): ReactElement {
   const { t } = useTranslation();
+  if (failed && isLivePulseEmpty(payload)) {
+    return (
+      <div className="obs-card obs-card--titled" id="cardLivePulse" data-obs-tooltip="last-activity">
+        <CardTitle text={t('ui:obs-panel.title-activity')} />
+        <LoadFailed onRetry={onRetry} />
+      </div>
+    );
+  }
   if (isLivePulseEmpty(payload)) {
     return (
       <div className="obs-card obs-card--titled" id="cardLivePulse" data-obs-tooltip="last-activity">

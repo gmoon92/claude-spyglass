@@ -40,6 +40,8 @@ import { Tab } from '../../components/design-system/primitives/Tab';
 import { useColResize } from '../../components/use-col-resize';
 import { DetailView } from './DetailView';
 import { useSessionDetail } from './use-session-detail';
+import { LoadFailed } from '../../components/LoadFailed';
+import { useSSEStore } from '../../stores/sse-store';
 import type { TurnRow } from './turns-fetcher';
 import { useSessionLoad, type SessionAnomalies } from './detail-view';
 import { useLlmInput, useSystemPromptLibrary, useSysLibDetail } from './use-detail-aux';
@@ -151,7 +153,10 @@ export function SessionDetailContainer({
     agentSpike,
     spikeSamples,
     loading,
+    loadFailed,
   } = useSessionDetail(sessionId);
+  // [다시 시도] — 재연결 신호와 같은 경로(useSessionDetail 이 resyncs 에 다시 읽는다, ops #14·#16).
+  const markResync = useSSEStore((s) => s.markResync);
 
   // 로드된 turns 상향 보고 — BrowseLayout 차트가 동일 turns 를 재fetch 하지 않도록(중복 제거).
   //   turns/loading 변화 시에만 통지. onDetailData 는 호출처가 useCallback 으로 안정화(루프 방지).
@@ -265,6 +270,14 @@ export function SessionDetailContainer({
     }
     // log(턴뷰) — 본 데이터 배선의 1급 결선. 원본 #detailTurnView.detail-content 래퍼 복원
     //   (탭 본문 컨테이너 SSoT — detail-view.css `.detail-content{flex:1;overflow-y:auto}`).
+    // 첫 조회 실패 + 보일 턴 없음 → 빈 상세 대신 불러오기 실패(ops #15·#16).
+    if (loadFailed && turns.length === 0) {
+      return (
+        <div id="detailTurnView" className="detail-content detail-load-failed">
+          <LoadFailed onRetry={markResync} />
+        </div>
+      );
+    }
     return (
       <div id="detailTurnView" className="detail-content">
         <DetailView
