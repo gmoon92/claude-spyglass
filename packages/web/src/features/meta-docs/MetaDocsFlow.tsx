@@ -35,6 +35,8 @@ import {
   toFlowEdges,
   toGraphEdges,
   buildUnifiedFlowQuery,
+  initialFocusNodeIds,
+  READABLE_ZOOM,
   FLOW_NODE_TYPE,
   FLOW_EDGE_TYPE,
   type FlowCardNode,
@@ -131,8 +133,28 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
   recenterRef.current = onRecenter;
   const recenter = useCallback((row: FlowActiveRow) => recenterRef.current?.(row), []);
 
-  const { fitView, zoomIn, zoomOut } = useReactFlow();
+  const { fitView, zoomIn, zoomOut, getZoom, getNodes, getEdges } = useReactFlow();
   const nodesInitialized = useNodesInitialized();
+
+  // 처음 보기 — 전체 맞춤이 읽을 수 있는 배율(READABLE_ZOOM)보다 작아지면 중심과 바로 이웃만 맞춘다.
+  //   노드가 많은 그래프에서 전체 맞춤이 최소 배율까지 줄어 글자를 읽을 수 없었다(nondev#22).
+  //   전체 그림은 [전체 보기] 버튼(fitAll)이 따로 연다.
+  const fitInitial = useCallback(
+    async (duration: number): Promise<void> => {
+      await fitView({ padding: 0.12, duration: 0, maxZoom: 1 });
+      if (getZoom() >= READABLE_ZOOM) {
+        if (duration > 0) await fitView({ padding: 0.12, duration, maxZoom: 1 });
+        return;
+      }
+      const focus = initialFocusNodeIds(getNodes(), getEdges());
+      if (focus.length === 0) return;
+      await fitView({ nodes: focus.map((id) => ({ id })), padding: 0.12, duration, minZoom: READABLE_ZOOM, maxZoom: 1 });
+    },
+    [fitView, getZoom, getNodes, getEdges],
+  );
+  const fitAll = useCallback((): void => {
+    void fitView({ padding: 0.12, duration: 600, maxZoom: 1 });
+  }, [fitView]);
 
   // ── fetch: activeRow → unified-flow → nodes/edges(opacity:0, 측정 대기) ──
   useEffect(() => {
@@ -198,13 +220,11 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
     setLaidOut(true);
     // 배치 반영 후 화면맞춤(구 computeFitView 대체).
     requestAnimationFrame(() => {
-      try {
-        void fitView({ padding: 0.12, duration: 0, maxZoom: 1 });
-      } catch {
+      fitInitial(0).catch(() => {
         /* viewport 미준비(언마운트 경합) 무시 */
-      }
+      });
     });
-  }, [status, nodesInitialized, laidOut, layers, nodes, setNodes, fitView]);
+  }, [status, nodesInitialized, laidOut, layers, nodes, setNodes, fitInitial]);
 
   // ── 하이라이트: 선택 노드(click, 영구) 우선 → 없으면 hover 엣지(임시) → BFS path → 노드/엣지 data 플래그.
   //    선언형 — 구 applyFullPathSelection/applyEdgeHoverHighlight 동치(classList 토글 폐기). flowing 은 click 채널만.
@@ -329,9 +349,20 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
             <button
               type="button"
               className="flow-reset-btn"
+              data-tip={t('ui:meta-docs-view.flow.fit-all-title')}
+              onClick={fitAll}
+            >
+              {t('ui:meta-docs-view.flow.fit-all-label')}
+            </button>
+            <button
+              type="button"
+              className="flow-reset-btn"
+              data-tip={t('ui:meta-docs-view.flow.reset-title')}
               onClick={() => {
                 setSelectedNodeId(null);
-                void fitView({ padding: 0.12, duration: 600, maxZoom: 1 });
+                void fitInitial(600).catch(() => {
+                  /* 언마운트 경합 무시 */
+                });
               }}
             >
               {t('ui:meta-docs-view.flow.reset-label')}

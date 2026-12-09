@@ -7,6 +7,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildUnifiedFlowQuery,
+  initialFocusNodeIds,
+  READABLE_ZOOM,
   toFlowNodes,
   toFlowEdges,
   toGraphEdges,
@@ -102,5 +104,30 @@ describe('buildUnifiedFlowQuery', () => {
   it('전체 보기·미선택이면 project 를 싣지 않는다', () => {
     expect(buildUnifiedFlowQuery({ ...args, project: '__global__' }, {}).has('project')).toBe(false);
     expect(buildUnifiedFlowQuery({ ...args, project: null }, {}).has('project')).toBe(false);
+  });
+});
+
+// nondev#22: 노드가 많으면 전체 맞춤이 최소 배율까지 줄어 글자를 읽을 수 없었다 — 처음 보기는 중심과 바로 이웃만 맞춘다.
+describe('initialFocusNodeIds', () => {
+  const nodes = [
+    { id: 'c', data: { type: 'center' } },
+    { id: 'a', data: { type: 'spoke' } },
+    { id: 'b', data: { type: 'spoke' } },
+    { id: 'far', data: { type: 'spoke' } },
+  ];
+  const edges = [
+    { source: 'a', target: 'c' },
+    { source: 'c', target: 'b' },
+    { source: 'b', target: 'far' },
+  ];
+  it('중심과 엣지로 바로 이어진 노드만 고른다(양방향)', () => {
+    expect(initialFocusNodeIds(nodes, edges).sort()).toEqual(['a', 'b', 'c']);
+  });
+  it('중심이 없으면 빈 목록', () => {
+    expect(initialFocusNodeIds([{ id: 'x', data: { type: 'spoke' } }], [])).toEqual([]);
+  });
+  it('읽을 수 있는 최소 배율은 전체 보기 최소 배율보다 크다', () => {
+    expect(READABLE_ZOOM).toBeGreaterThan(0.25);
+    expect(READABLE_ZOOM).toBeLessThanOrEqual(1);
   });
 });

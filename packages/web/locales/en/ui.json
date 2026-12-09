@@ -241,7 +241,10 @@
       "node-turns": "turns",
       "node-calls": "{{n}} calls",
       "node-hot": "Hot",
-      "node-turns_one": "turn"
+      "node-turns_one": "turn",
+      "fit-all-label": "Show all",
+      "fit-all-title": "Fit the whole graph on screen. Text gets small when there are many documents.",
+      "reset-title": "Show the center and its direct neighbors again at a readable size"
     },
     "col-type": "Type",
     "col-name": "Name",

@@ -240,7 +240,10 @@
       "fetch-failed": "흐름을 불러오지 못했습니다: {{message}}",
       "node-turns": "턴",
       "node-calls": "호출 {{n}}회",
-      "node-hot": "자주 씀"
+      "node-hot": "자주 씀",
+      "fit-all-label": "전체 보기",
+      "fit-all-title": "그래프 전체를 한 화면에 맞춥니다. 문서가 많으면 글자가 작아집니다.",
+      "reset-title": "중심과 바로 이어진 문서를 글자가 읽히는 크기로 다시 봅니다"
     },
     "col-type": "타입",
     "col-name": "이름",

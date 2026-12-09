@@ -240,7 +240,10 @@
       "fetch-failed": "フローの読み込みに失敗しました: {{message}}",
       "node-turns": "ターン",
       "node-calls": "呼び出し {{n}} 回",
-      "node-hot": "よく使う"
+      "node-hot": "よく使う",
+      "fit-all-label": "全体を表示",
+      "fit-all-title": "グラフ全体を1画面に収めます。文書が多いと文字が小さくなります。",
+      "reset-title": "中心と直接つながった文書を、文字が読める大きさでもう一度表示します"
     },
     "col-type": "タイプ",
     "col-name": "名前",
