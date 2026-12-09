@@ -70,3 +70,45 @@ describe('진단 정보', () => {
     expect(text().split('\n').slice(0, 3)).toEqual(['# spyglass diagnostic info', 'generated: 1970-01-01T00:00:00.000Z', 'browser: UA']);
   });
 });
+
+describe('진단 정보 — 홈 경로는 ~ 로 (settings.md #23)', () => {
+  const HOME = '/Users/alex';
+  const homeDiag: DiagData = {
+    ...diag,
+    hooks: { ...diag.hooks, path: `${HOME}/.claude/settings.json`, spyglassDir: `${HOME}/.spyglass/app`, hookFiles: { ...diag.hooks.hookFiles!, script: `${HOME}/.spyglass/app/hooks/spyglass-collect.sh` } },
+    server: { ...diag.server, spyglassHome: `${HOME}/.spyglass`, logsDir: `${HOME}/.spyglass/logs`, cwd: `${HOME}/work/hub` },
+    graph: { ...diag.graph, cacheDir: '/Users/alexander/cache' },
+  };
+  const src: DiagnosticSources = {
+    status: { ...STATUS_EXAMPLE, items: STATUS_EXAMPLE.items.map((it) => (it.id === 'hooks' ? { ...it, detail: { ...it.detail, scriptPath: `${HOME}/x.sh` } } : it)) },
+    diag: homeDiag,
+    sqlite: { ...sqlite, dbPath: `${HOME}/.spyglass/spyglass.db` },
+    ladybug,
+    proxy: { ...proxy, profilePath: `${HOME}/.zshrc` },
+    logs: { ...logs, dir: `${HOME}/.spyglass/logs` },
+  };
+
+  it('복사 텍스트에 홈 경로가 남지 않고 ~ 로 바뀐다 — 상태 detail JSON 안도', () => {
+    const out = text(src);
+    expect(out).not.toContain(`${HOME}/`);
+    for (const needle of [
+      'settings.json: ~/.claude/settings.json', 'home: ~/.spyglass', 'cwd: ~/work/hub', 'logsDir: ~/.spyglass/logs',
+      'profile: ~/.zshrc', 'db: ~/.spyglass/spyglass.db', 'dir: ~/.spyglass/logs', '"scriptPath":"~/x.sh"',
+    ]) expect(out).toContain(needle);
+  });
+
+  it('이름이 홈으로 시작할 뿐인 다른 폴더는 그대로 둔다', () => {
+    expect(text(src)).toContain('/Users/alexander/cache');
+  });
+
+  it('settings.json 경로가 없으면 셸 설정 파일 위치로 홈을 안다', () => {
+    const out = text({ ...src, diag: null });
+    expect(out).toContain('profile: ~/.zshrc');
+    expect(out).toContain('db: ~/.spyglass/spyglass.db');
+  });
+
+  it('홈을 알 수 없으면 경로를 그대로 둔다', () => {
+    const out = text({ status: null, diag: null, sqlite: src.sqlite, ladybug: null, proxy: null, logs: null });
+    expect(out).toContain(`db: ${HOME}/.spyglass/spyglass.db`);
+  });
+});

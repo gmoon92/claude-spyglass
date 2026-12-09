@@ -8,6 +8,10 @@
  * 라벨은 번역하지 않는다 — 이슈에 붙여 넣어 개발자가 읽는 정보라 어느 언어 화면에서 복사해도 같아야 한다.
  * 받은 데이터가 없는 섹션은 빠진다(조회 실패한 API 가 있어도 나머지는 복사된다).
  *
+ * 개인 경로: 이슈에 그대로 붙여 넣으므로 홈 폴더(사용자 이름이 들어 있다)는 `~` 로 바꾼다(settings.md #23).
+ *   브라우저는 홈 위치를 모르므로 받은 경로로 안다 — settings.json(`<홈>/.claude/settings.json`, 서버가 HOME 으로 정한다)
+ *   또는 셸 설정 파일(`<홈>/.zshrc` 등 홈 바로 아래). 둘 다 없으면 바꾸지 않는다. 펼침 화면과 복사 텍스트가 같다.
+ *
  * @module features/settings/diagnostic-info
  */
 import { formatBytes, formatUptime } from '../../lib/settings-format';
@@ -32,7 +36,30 @@ const yesNo = (v: boolean) => (v ? 'yes' : 'no');
 const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString() : '—');
 const list = (xs: readonly string[] | undefined) => (xs && xs.length > 0 ? xs.join(', ') : '—');
 
+/** 받은 경로에서 홈 폴더를 안다. 모르면 null. */
+export function homeDirOf(src: Pick<DiagnosticSources, 'diag' | 'proxy'>): string | null {
+  const settings = src.diag?.hooks.path.match(/^(\/.+)\/\.claude\/settings\.json$/);
+  if (settings) return settings[1];
+  const profile = src.proxy?.profilePath.match(/^(\/.+)\/\.(?:zshrc|zprofile|bashrc|bash_profile|profile)$/);
+  return profile ? profile[1] : null;
+}
+
+/**
+ * 글 안의 홈 경로를 `~` 로. 경로 앞머리일 때만(앞이 글 처음·공백·따옴표·괄호·=, 뒤가 / 나 끝·공백·따옴표·괄호) —
+ * `/Users/alexander` 처럼 이름이 홈으로 시작할 뿐인 다른 폴더는 그대로 둔다.
+ */
+export function tildeHome(text: string, home: string | null): string {
+  if (!home) return text;
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(^|[\\s"'(=])${escaped}(?=[/\\s"')]|$)`, 'g'), '$1~');
+}
+
 export function buildDiagnosticSections(src: DiagnosticSources): DiagnosticSection[] {
+  const home = homeDirOf(src);
+  return collectSections(src).map((s) => ({ ...s, rows: s.rows.map(([k, v]): [string, string] => [k, tildeHome(v, home)]) }));
+}
+
+function collectSections(src: DiagnosticSources): DiagnosticSection[] {
   const out: DiagnosticSection[] = [];
   const { status, diag, sqlite, ladybug, proxy, logs } = src;
 
