@@ -565,16 +565,28 @@ button.status-line-cell:focus-visible { outline: 1px solid var(--border); outlin
 }
 .scroll-lock-banner-btn:hover { background: var(--accent-border); }
 
-/* === 프로젝트 적용 범위(dev.md:146, D-16) — ProjectScopeHint.tsx =====================
-   프로젝트를 골랐을 때만 차트 머리에 "my-project — 세션 목록·모델 도넛에만 적용". */
+/* === 프로젝트 필터 칩 — ProjectFilterChip.tsx ===================================
+   프로젝트를 골랐을 때만 차트 머리에 "프로젝트: my-project ✕". 이름은 말줄임, ✕ 는 늘 보인다. */
 #chartSection .chart-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 8px;
-  border: 1px solid var(--border);
+  max-width: 280px;
+  padding: 1px 4px 1px 8px;
+  border: 1px solid var(--accent-border);
   border-radius: var(--radius-sm);
-  color: var(--text-muted);
+  color: var(--text-2);
   font-size: var(--text-meta);
 }
+#chartSection .chart-scope-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chartSection .chart-scope-clear {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+  cursor: pointer;
+}
+#chartSection .chart-scope-clear:hover { color: var(--text-1); }

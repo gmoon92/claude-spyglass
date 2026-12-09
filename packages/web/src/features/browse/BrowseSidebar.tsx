@@ -95,13 +95,13 @@ export function BrowseSidebar({
   // 버전 배지 footer — version-store 구독·모달 결선·i18n 해석을 SidebarVersionFooter(단일 출처)가
   //   캡슐화한다(버그 #6 + update-badge-position/i18n 회귀). 호출처는 라벨러를 주입하지 않는다.
 
-  // 세션 패널 hint — renderBrowserSessions(:155/169) 1:1: 미선택 → select-project, 선택 → session-count.
+  // 세션 패널 hint — 선택 → "p · n개", 미선택 → "모든 프로젝트 · n개"(미선택 = 모든 프로젝트, 프로젝트 선택 전체 적용).
   const sessionHint = selectedProject
     ? tr('ui:left-panel.session-count', {
         project: selectedProject,
         count: sessions.filter((s) => s.project_name === selectedProject).length,
       })
-    : tr('ui:left-panel.select-project');
+    : tr('ui:left-panel.all-sessions', { count: sessions.length });
 
   // 패널 크롬 라벨(thead/세션 panel-label) — 레거시 정적 i18n 1:1 (index.html data-i18n).
   //   chromeLabels prop 으로 명시 주입되면 그것을 우선(테스트·호출처 override), 미지정 시 i18n 어댑터

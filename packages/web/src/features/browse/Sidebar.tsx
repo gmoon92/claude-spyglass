@@ -384,7 +384,7 @@ export interface SessionListProps {
 
 /**
  * 세션 리스트 — 원본 renderBrowserSessions(:154-180) JSX 대응물.
- *  - 미선택 → 빈 행(colspan 4) + select-project 힌트.
+ *  - 미선택 → 모든 프로젝트의 세션을 최근순으로(프로젝트 선택 전체 적용 — 미선택 = 모든 프로젝트).
  *  - 선택 프로젝트 필터 + sortSessions 정렬 후 SessionRow(P2-04) 재사용.
  *  - 세션 0 → no-data 행. onSelectSession 은 cloneElement 로 각 행 onClick 주입(SessionRow 무변경).
  */
@@ -398,18 +398,10 @@ export function SessionList({
   onRetry,
 }: SessionListProps): ReactElement {
   const { t } = useTranslation();
-  const list = selectedProject ? sortSessions(sessions.filter((s) => s.project_name === selectedProject)) : [];
+  // 미선택이면 모든 세션 — 예전엔 "프로젝트를 선택하세요" 빈 행이었지만, 이제 미선택이 "모든 프로젝트" 라 목록도 전부다.
+  const list = sortSessions(selectedProject ? sessions.filter((s) => s.project_name === selectedProject) : [...sessions]);
   // 보이는 세션들의 현재 컨텍스트 % — 행 칩(ux-clarity F1). 훅이라 이른 반환보다 앞에서 부른다.
   const ctxById = useSessionsContext(list.map((s) => s.id));
-  if (!selectedProject) {
-    return (
-      <tr>
-        <td colSpan={4} className="table-empty" data-tip={t('ui:left-panel.select-project')}>
-          —
-        </td>
-      </tr>
-    );
-  }
   if (!list.length) {
     // 로딩 중 → 스켈레톤 행(테이블 구조 유지). "데이터 없음"이 fetch 대기 중 뜨는 오해를 막는다.
     if (loading) {
@@ -437,7 +429,15 @@ export function SessionList({
     }
     return (
       <tr>
-        <td colSpan={4} className="table-empty" data-tip={t('ui:left-panel.session-count', { project: selectedProject, count: 0 })}>
+        <td
+          colSpan={4}
+          className="table-empty"
+          data-tip={
+            selectedProject
+              ? t('ui:left-panel.session-count', { project: selectedProject, count: 0 })
+              : t('ui:left-panel.all-sessions', { count: 0 })
+          }
+        >
           {t('ui:left-panel.no-data')}
         </td>
       </tr>

@@ -50,8 +50,9 @@
       "update-badge-aria-loading": "Checking for updates",
       "toggle-title": "Collapse / expand",
       "toggle-aria": "Collapse",
-      "scope": "{{project}} — applies to the session list and model donut only",
-      "scope-tip": "The selected project filters only the session list on the left and the model donut. The stats, cache, usage, recent requests table and type donut cover all projects."
+      "scope": "Project: {{project}}",
+      "scope-tip": "Dashboard numbers, donuts, cache, the recent requests table and the request trend count only this project's sessions. The three cards on the left (Tokens · last 24h, Cache hit rate, Last activity) cover all projects. Click ✕ or the project again to go back to all projects.",
+      "scope-clear": "Clear project selection"
     },
     "timeline-meta": {
       "aria": "Summary stats",
@@ -145,19 +146,15 @@
       "context-used": "Context used",
       "context-free": "Remaining"
     },
-    "period-label": "Period: {{period}}",
-    "scope-project": "Project: {{project}}",
-    "scope-project-tip": "This model donut covers only the project chosen on the left.",
-    "scope-all": "All projects",
-    "scope-all-tip": "The type donut covers all projects, regardless of the selected project."
+    "period-label": "Period: {{period}}"
   },
   "left-panel": {
     "no-data": "No data",
     "live-count": "{{total}} sessions · {{count}} active now",
-    "select-project": "Select a project",
     "session-count": "{{project}} · {{count}}",
     "global-row-label": "All",
-    "global-row-title": "Shows items registered in all projects and in your user (global) settings together."
+    "global-row-title": "Shows items registered in all projects and in your user (global) settings together.",
+    "all-sessions": "All projects · {{count}}"
   },
   "infra": {
     "new-requests-banner": "Paused while your pointer is on the table · {{count}} new request(s) — click to show"

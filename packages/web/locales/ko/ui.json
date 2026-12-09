@@ -50,8 +50,9 @@
       "update-badge-aria-loading": "업데이트 확인 중",
       "toggle-title": "접기 / 펼치기",
       "toggle-aria": "접기",
-      "scope": "{{project}} — 세션 목록·모델 도넛에만 적용",
-      "scope-tip": "프로젝트 선택은 왼쪽 세션 목록과 모델별 도넛에만 적용됩니다. 위 지표·캐시·사용량·최근 요청 표·타입별 도넛은 모든 프로젝트 기준입니다."
+      "scope": "프로젝트: {{project}}",
+      "scope-tip": "대시보드의 숫자·도넛·캐시·최근 요청 표·요청 추이를 이 프로젝트 세션만으로 셉니다. 왼쪽 카드 3장(토큰 · 최근 24시간, 캐시 적중률, 마지막 활동)은 모든 프로젝트 기준입니다. ✕ 를 누르거나 프로젝트를 다시 누르면 모든 프로젝트로 돌아갑니다.",
+      "scope-clear": "프로젝트 선택 풀기"
     },
     "timeline-meta": {
       "aria": "요약 지표",
@@ -145,19 +146,15 @@
       "context-used": "컨텍스트 사용",
       "context-free": "남은 한도"
     },
-    "period-label": "기간: {{period}}",
-    "scope-project": "프로젝트: {{project}}",
-    "scope-project-tip": "이 모델별 도넛은 왼쪽에서 고른 프로젝트 기준입니다.",
-    "scope-all": "모든 프로젝트",
-    "scope-all-tip": "타입별 도넛은 프로젝트 선택과 관계없이 모든 프로젝트 기준입니다."
+    "period-label": "기간: {{period}}"
   },
   "left-panel": {
     "no-data": "데이터가 없습니다",
     "live-count": "세션 {{total}}개 · 지금 활성 {{count}}개",
-    "select-project": "프로젝트를 선택하세요",
     "session-count": "{{project}} · {{count}}개",
     "global-row-label": "전체",
-    "global-row-title": "모든 프로젝트와 사용자 전체(전역)에 등록된 항목을 합쳐 봅니다."
+    "global-row-title": "모든 프로젝트와 사용자 전체(전역)에 등록된 항목을 합쳐 봅니다.",
+    "all-sessions": "모든 프로젝트 · {{count}}개"
   },
   "infra": {
     "new-requests-banner": "표 위에 마우스가 있어 목록을 멈춰 두었습니다 · 새 요청 {{count}}개 — 클릭하면 표시"

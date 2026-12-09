@@ -50,8 +50,9 @@
       "update-badge-aria-loading": "正在检查更新",
       "toggle-title": "折叠 / 展开",
       "toggle-aria": "折叠",
-      "scope": "{{project}} — 仅用于会话列表和按模型环形图",
-      "scope-tip": "所选项目只筛选左侧会话列表和按模型的环形图。上方指标、缓存、用量、最近请求表和按类型环形图统计所有项目。"
+      "scope": "项目: {{project}}",
+      "scope-tip": "仪表盘的数字、环形图、缓存、最近请求表和请求趋势只统计该项目的会话。左侧 3 张卡片(词元 · 最近24小时、缓存命中率、最近活动)按所有项目统计。点击 ✕ 或再次点击该项目即可回到所有项目。",
+      "scope-clear": "取消项目选择"
     },
     "timeline-meta": {
       "aria": "摘要指标",
@@ -145,19 +146,15 @@
       "context-used": "已用上下文",
       "context-free": "剩余上限"
     },
-    "period-label": "期间：{{period}}",
-    "scope-project": "项目：{{project}}",
-    "scope-project-tip": "此按模型的环形图仅统计左侧所选的项目。",
-    "scope-all": "所有项目",
-    "scope-all-tip": "按类型的环形图与所选项目无关，统计所有项目。"
+    "period-label": "期间：{{period}}"
   },
   "left-panel": {
     "no-data": "暂无数据",
     "live-count": "会话 {{total}} 个 · 当前活跃 {{count}} 个",
-    "select-project": "请选择项目",
     "session-count": "{{project}} · {{count}}个",
     "global-row-label": "全部",
-    "global-row-title": "合并显示所有项目和用户全局中登记的条目。"
+    "global-row-title": "合并显示所有项目和用户全局中登记的条目。",
+    "all-sessions": "所有项目 · {{count}} 个"
   },
   "infra": {
     "new-requests-banner": "鼠标位于表格上方，列表已暂停 · 新增 {{count}} 条请求 — 点击显示"
