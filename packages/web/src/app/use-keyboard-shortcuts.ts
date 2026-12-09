@@ -99,7 +99,11 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp }: Ke
         s.setSearchQuery('');
         return;
       }
-      if (s.rightView === 'detail') s.setRightView('default');
+      if (s.rightView === 'detail') {
+        s.setRightView('default');
+        // 세션 선택도 푼다(X7) — 남기면 왼쪽 세션 행의 선택 표시가 상세를 닫은 뒤에도 남았다.
+        s.setSelectedSession(null);
+      }
     }
 
     const onKey = (e: KeyboardEvent): void => {
