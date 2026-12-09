@@ -40,7 +40,8 @@ import {
   countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions, updateConfirmOptions,
   shouldConfirmServerRestart, serverRestartConfirmOptions,
 } from './quit-guard.js';
-import { resolveServerAddress } from './settings.js';
+import { resolveServerAddress, DEFAULT_PORT } from './settings.js';
+import { startupErrorHtml } from './startup-error.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -106,28 +107,20 @@ function createMainWindow() {
 }
 
 /**
- * 사용자에게 서버 기동 실패를 표시하는 최소 에러 창.
+ * 서버 기동 실패 창 — 무엇이 안 됐는지·해 볼 일·오류 원문(접힘)을 시스템 언어로 보인다(startup-error.js).
  * 별도 다이얼로그 모듈 없이 BrowserWindow + data: URL 로 처리한다.
  */
 function showStartupError(message) {
   const win = new BrowserWindow({
-    width: 560,
-    height: 320,
+    width: 600,
+    height: 420,
     backgroundColor: '#1a1a1a',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
-  const html = `
-    <html><head><meta charset="utf-8"><title>spyglass</title>
-    <style>
-      body{background:#1a1a1a;color:#f0ede8;font-family:-apple-system,Segoe UI,sans-serif;padding:32px;margin:0;}
-      h1{color:#d97757;font-size:18px;margin:0 0 12px;}
-      pre{white-space:pre-wrap;font-size:12px;color:#a0a0a0;background:#0d0d0d;padding:12px;border-radius:6px;}
-    </style></head>
-    <body>
-      <h1>spyglass server failed to start</h1>
-      <pre>${String(message).replace(/[<>&]/g, (c) => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</pre>
-    </body></html>
-  `;
+  // 안내 문구의 포트는 앱이 띄우려던 주소와 같게(설정 파일·환경변수로 바꿨을 수 있다).
+  let port = DEFAULT_PORT;
+  try { port = resolveServerAddress().port; } catch { /* 기본 포트로 안내 */ }
+  const html = startupErrorHtml(message, { locale: app.getLocale(), port });
   win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 }
 
