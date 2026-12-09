@@ -11,6 +11,8 @@
  *   데이터 신뢰도 표지 필드 (data-honesty-ui):
  *   - confidence_low_count: tokens_confidence='low' 행 수
  *   - confidence_error_count: tokens_confidence='error' 행 수
+ *   - total_tokens·avg_tokens·pct_of_total_tokens: 같은 응답의 토큰은 (도구, 응답)마다 한 번(RESPONSE_KEY_EXPR).
+ *     호출 수·실행 시간은 실행마다 센다.
  *   - error_count: 실제 도구 실패(PostToolUseFailure, 사용자 중단 제외) 수 — tool-failure.ts 가 단일 출처.
  *     실패한 호출은 완료 행이 없어 SQL 집계 뒤 이벤트 기준으로 채운다(withFailures).
  */
@@ -19,6 +21,40 @@ import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
 import { scopeSql, type ProjectScope } from '../project-scope';
 import { countFailuresBy, getToolFailures, type ToolFailureFilter } from './tool-failure';
+
+/**
+ * 같은 API 응답을 가리는 키 — 토큰을 응답마다 한 번만 더하기 위해 쓴다(ux-clarity D-3 후속, 4.16.1).
+ *
+ * transcript 는 한 응답의 블록마다 같은 usage 를 반복해 적어, 한 응답에서 같은 도구를 병렬로 3번 실행하면
+ * 도구 행 3개가 같은 응답 토큰을 갖는다. 그대로 더하면 도구 탭 토큰이 실행 수만큼 부풀었다.
+ * 규칙은 대시보드 토큰(token-usage.ts dedupeHookRows)과 같다:
+ *  - 응답 id(api_request_id)가 있으면 세션 + id.
+ *  - 없으면(그 수정 전에 쌓인 프록시 없는 행) 세션 + usage 4값(입력·출력·캐시 쓰기·읽기).
+ *  - 토큰이 모두 0 이면 행마다 따로(묶을 근거가 없다).
+ * 호출 수·실행 시간은 실행마다 세므로 이 키를 쓰지 않는다 — 토큰 합·평균에만 쓴다.
+ */
+const RESPONSE_KEY_EXPR = `
+  CASE
+    WHEN COALESCE(api_request_id, '') <> ''
+      THEN 'id|' || session_id || '|' || api_request_id
+    WHEN COALESCE(tokens_input, 0) + COALESCE(tokens_output, 0)
+         + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0) > 0
+      THEN 'u|' || session_id || '|' || COALESCE(tokens_input, 0) || '|' || COALESCE(tokens_output, 0)
+           || '|' || COALESCE(cache_creation_tokens, 0) || '|' || COALESCE(cache_read_tokens, 0)
+    ELSE 'row|' || id
+  END
+`.trim();
+
+/** 행마다 '같은 응답 안 첫 행' 순번 — partitionBy 앞에 묶음(도구 라벨 등)을 더하면 (묶음, 응답)마다 첫 행이 1. */
+function responseRank(partitionPrefix?: string): string {
+  const parts = partitionPrefix ? `${partitionPrefix}, ${RESPONSE_KEY_EXPR}` : RESPONSE_KEY_EXPR;
+  return `ROW_NUMBER() OVER (PARTITION BY ${parts} ORDER BY timestamp, id)`;
+}
+
+/** 응답마다 한 번 센 토큰 합(신뢰도 high 만) — 기여도 분모. rows 는 resp_rn 을 가진 서브쿼리. */
+const DEDUP_TOKEN_SUM = `SUM(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE 0 END)`;
+/** (도구, 응답)마다 한 번 센 토큰 평균. */
+const DEDUP_TOKEN_AVG = `AVG(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE NULL END)`;
 
 /** 도구별 통계 (tool_call 타입만, tool_name 단위 집계) */
 export interface ToolStats {
@@ -91,18 +127,23 @@ export function getToolStats(
   params.push(limit.toString());
 
   const rows = db.query(`
+    WITH base AS (
+      SELECT tool_name, tokens_total, tokens_confidence, duration_ms,
+             ${responseRank('tool_name')} AS resp_rn
+      FROM requests
+      WHERE ${conditions.join(' AND ')}
+    )
     SELECT
       tool_name,
       COUNT(*) as call_count,
-      COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 0) as total_tokens,
-      COALESCE(AVG(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE NULL END), 0) as avg_tokens,
+      COALESCE(${DEDUP_TOKEN_SUM}, 0) as total_tokens,
+      COALESCE(${DEDUP_TOKEN_AVG}, 0) as avg_tokens,
       COALESCE(AVG(CASE WHEN duration_ms > 0 THEN duration_ms ELSE NULL END), 0)  AS avg_duration_ms,
       COALESCE(MAX(duration_ms), 0)  AS max_duration_ms,
       0 AS error_count,
       SUM(CASE WHEN tokens_confidence='low'   THEN 1 ELSE 0 END) AS confidence_low_count,
       SUM(CASE WHEN tokens_confidence='error' THEN 1 ELSE 0 END) AS confidence_error_count
-    FROM requests
-    WHERE ${conditions.join(' AND ')}
+    FROM base
     GROUP BY tool_name
     ORDER BY call_count DESC
     LIMIT ?
@@ -116,27 +157,35 @@ export function getSessionToolStats(
 ): SessionToolStats[] {
   const rows = db.query(`
     WITH session_total AS (
-      SELECT COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 1) AS total
+      SELECT COALESCE(${DEDUP_TOKEN_SUM}, 1) AS total
+      FROM (
+        SELECT tokens_total, tokens_confidence, ${responseRank()} AS resp_rn
+        FROM requests
+        WHERE session_id = ?
+          AND (event_type IS NULL OR event_type = 'tool')
+      )
+    ),
+    base AS (
+      SELECT tool_name, tokens_total, tokens_confidence, duration_ms,
+             ${responseRank('tool_name')} AS resp_rn
       FROM requests
       WHERE session_id = ?
+        AND type = 'tool_call'
+        AND tool_name IS NOT NULL
         AND (event_type IS NULL OR event_type = 'tool')
     )
     SELECT
       tool_name,
       COUNT(*) AS call_count,
-      COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 0) AS total_tokens,
-      COALESCE(AVG(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE NULL END), 0) AS avg_tokens,
+      COALESCE(${DEDUP_TOKEN_SUM}, 0) AS total_tokens,
+      COALESCE(${DEDUP_TOKEN_AVG}, 0) AS avg_tokens,
       COALESCE(AVG(CASE WHEN duration_ms > 0 THEN duration_ms ELSE NULL END), 0)  AS avg_duration_ms,
       COALESCE(MAX(duration_ms), 0)  AS max_duration_ms,
       0 AS error_count,
       SUM(CASE WHEN tokens_confidence='low'   THEN 1 ELSE 0 END) AS confidence_low_count,
       SUM(CASE WHEN tokens_confidence='error' THEN 1 ELSE 0 END) AS confidence_error_count,
-      ROUND(COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 0) * 100.0 / (SELECT total FROM session_total), 1) AS pct_of_total_tokens
-    FROM requests
-    WHERE session_id = ?
-      AND type = 'tool_call'
-      AND tool_name IS NOT NULL
-      AND (event_type IS NULL OR event_type = 'tool')
+      ROUND(COALESCE(${DEDUP_TOKEN_SUM}, 0) * 100.0 / (SELECT total FROM session_total), 1) AS pct_of_total_tokens
+    FROM base
     GROUP BY tool_name
     ORDER BY avg_duration_ms DESC
   `).all(sessionId, sessionId) as SessionToolStats[];
@@ -216,30 +265,38 @@ export function getProjectToolStats(
 
   const rows = db.query(`
     WITH project_total AS (
-      SELECT COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 1) AS total
+      SELECT COALESCE(${DEDUP_TOKEN_SUM}, 1) AS total
+      FROM (
+        SELECT tokens_total, tokens_confidence, ${responseRank()} AS resp_rn
+        FROM requests
+        WHERE ${projectClause}
+          AND (event_type IS NULL OR event_type = 'tool')
+          ${tsWhereExtra}
+      )
+    ),
+    base AS (
+      SELECT ${PROJECT_TOOL_LABEL_EXPR} AS label, tokens_total, tokens_confidence, duration_ms,
+             ${responseRank(PROJECT_TOOL_LABEL_EXPR)} AS resp_rn
       FROM requests
       WHERE ${projectClause}
+        AND type = 'tool_call'
+        AND tool_name IS NOT NULL
         AND (event_type IS NULL OR event_type = 'tool')
         ${tsWhereExtra}
     )
     SELECT
-      ${PROJECT_TOOL_LABEL_EXPR} AS tool_name,
+      label AS tool_name,
       COUNT(*) AS call_count,
-      COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 0) AS total_tokens,
-      COALESCE(AVG(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE NULL END), 0) AS avg_tokens,
+      COALESCE(${DEDUP_TOKEN_SUM}, 0) AS total_tokens,
+      COALESCE(${DEDUP_TOKEN_AVG}, 0) AS avg_tokens,
       COALESCE(AVG(CASE WHEN duration_ms > 0 THEN duration_ms ELSE NULL END), 0)  AS avg_duration_ms,
       COALESCE(MAX(duration_ms), 0)  AS max_duration_ms,
       0 AS error_count,
       SUM(CASE WHEN tokens_confidence='low'   THEN 1 ELSE 0 END) AS confidence_low_count,
       SUM(CASE WHEN tokens_confidence='error' THEN 1 ELSE 0 END) AS confidence_error_count,
-      ROUND(COALESCE(SUM(CASE WHEN tokens_confidence='high' THEN tokens_total ELSE 0 END), 0) * 100.0 / (SELECT total FROM project_total), 1) AS pct_of_total_tokens
-    FROM requests
-    WHERE ${projectClause}
-      AND type = 'tool_call'
-      AND tool_name IS NOT NULL
-      AND (event_type IS NULL OR event_type = 'tool')
-      ${tsWhereExtra}
-    GROUP BY ${PROJECT_TOOL_LABEL_EXPR}
+      ROUND(COALESCE(${DEDUP_TOKEN_SUM}, 0) * 100.0 / (SELECT total FROM project_total), 1) AS pct_of_total_tokens
+    FROM base
+    GROUP BY label
     ORDER BY total_tokens DESC, call_count DESC
   `).all(...cteParams, ...params) as SessionToolStats[];
 
