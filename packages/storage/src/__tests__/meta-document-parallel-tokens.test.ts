@@ -61,3 +61,35 @@ describe('listMetaDocsWithUsage — 병렬 호출 응답 토큰', () => {
     expect(rows.find((r) => r.name === 'Explore')).toMatchObject({ invocations: 4, total_tokens: 180 });
   });
 });
+
+// 같은 '응답 토큰' 이름인 도구 탭은 토큰을 정확히 읽은(high) 행만 더한다 — 메타 문서도 같은 규칙.
+describe('listMetaDocsWithUsage — 응답 토큰은 high 만(도구 탭과 같은 규칙)', () => {
+  let db: SpyglassDatabase;
+  const now = Date.now();
+  const add = (id: string, apiRequestId: string, confidence: 'high' | 'low' | 'error', i: number, o: number): void => {
+    createRequest(db.instance, {
+      id, session_id: 's1', timestamp: now - 60_000, type: 'tool_call',
+      tool_name: 'Skill', tool_detail: 'commit', tool_use_id: `tu-${id}`, event_type: 'tool',
+      tokens_input: i, tokens_output: o, tokens_total: i + o, tokens_confidence: confidence,
+      duration_ms: 5, api_request_id: apiRequestId,
+    });
+  };
+
+  beforeEach(() => {
+    db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
+    createSession(db.instance, { id: 's1', project_name: 'p', started_at: now - 3_600_000 });
+    add('h1', 'msg_H', 'high', 100, 50);
+    add('l1', 'msg_L', 'low', 999, 1);
+    add('e1', 'msg_E', 'error', 500, 0);
+  });
+
+  afterEach(() => {
+    closeDatabase();
+    try { require('fs').unlinkSync(TEST_DB_PATH); } catch { /* ignore */ }
+  });
+
+  it('low·error 행은 호출 수에는 들어가고 토큰에는 들어가지 않는다', () => {
+    const commit = listMetaDocsWithUsage(db.instance, {}).find((r) => r.name === 'commit')!;
+    expect(commit).toMatchObject({ invocations: 3, total_tokens: 150 });
+  });
+});

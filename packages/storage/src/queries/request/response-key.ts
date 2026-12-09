@@ -1,6 +1,6 @@
 /**
  * 같은 API 응답 판정 — 도구 탭(aggregate-tool.ts)·메타 문서(meta-document.ts) 토큰 집계가 함께 쓰는 SQL 조각.
- * 두 화면 모두 '응답 토큰' 을 보이므로 같은 응답을 같은 규칙으로 한 번만 더한다.
+ * 두 화면 모두 '응답 토큰' 을 보이므로 같은 규칙으로 더한다: 같은 응답은 한 번, 토큰을 정확히 읽은(high) 행만.
  */
 
 /**
@@ -31,3 +31,12 @@ export function responseRank(partitionPrefix?: string): string {
   const parts = partitionPrefix ? `${partitionPrefix}, ${RESPONSE_KEY_EXPR}` : RESPONSE_KEY_EXPR;
   return `ROW_NUMBER() OVER (PARTITION BY ${parts} ORDER BY timestamp, id)`;
 }
+
+/**
+ * '응답 토큰' 합 — 같은 응답 안 첫 행(resp_rn = 1)이면서 토큰을 정확히 읽은(tokens_confidence='high') 행만 더한다.
+ * low·error 행은 호출 수에는 들어가지만 토큰에는 들어가지 않는다. 쓰는 쪽 서브쿼리는 resp_rn·tokens_confidence·
+ * tokens_total 을 가져야 한다.
+ */
+export const DEDUP_TOKEN_SUM = `SUM(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE 0 END)`;
+/** '응답 토큰' 평균 — DEDUP_TOKEN_SUM 과 같은 행만. */
+export const DEDUP_TOKEN_AVG = `AVG(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE NULL END)`;
