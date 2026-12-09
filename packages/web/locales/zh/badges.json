@@ -23,7 +23,11 @@
       "prompt": "用户输入",
       "tool-call": "工具调用",
       "system": "系统",
-      "response": "响应"
+      "response": "响应",
+      "prompt-tip": "用户发给 Claude 的消息。",
+      "tool-call-tip": "Claude 使用工具(如读取文件、运行命令)的记录。",
+      "system-tip": "Claude Code 在对话中自动附加的提示。",
+      "response-tip": "Claude 回复用户的内容。"
     },
     "anomaly": {
       "spike": "激增",

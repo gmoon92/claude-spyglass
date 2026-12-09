@@ -27,9 +27,12 @@
       "th-token": "词元",
       "th-item": "条目",
       "th-item-title": "此项目中定义的文档数。右侧“全部”还包含此项目中调用的全局文档和未登记调用，因此可能更多。",
-      "sync-title": "重新扫描当前 cwd + 全局 + 所有已知 cwd",
+      "sync-title": "重新读取当前项目、用户全局以及之前见过的所有项目文件夹中的 Skill、Agent 和命令文件，并刷新列表。",
       "sync-label": "同步",
-      "vertical-handle-title": "拖动调整高度"
+      "vertical-handle-title": "拖动调整高度",
+      "th-project-tip": "运行 Claude Code 的文件夹名称。",
+      "th-session-tip": "此项目的会话数。一个会话是从启动 Claude Code 到退出为止的一次对话。",
+      "session-id-tip": "会话编号 {{id}} — 用于区分一次对话。"
     },
     "session-panel": {
       "label": "会话"
@@ -82,7 +85,10 @@
       "cache-tip-title": "缓存",
       "cache-tip-read": "缓存读取",
       "cache-tip-write": "缓存写入",
-      "cache-tip-tokens": "{{n}} 词元"
+      "cache-tip-tokens": "{{n}} 词元",
+      "col-in-tip": "此请求中 Claude 新读取的输入词元。从缓存重新读取的部分在“缓存”列。",
+      "col-out-tip": "此请求中 Claude 生成的内容量(词元)。",
+      "col-cache-tip": "未重新处理先前内容、而是从缓存读取的词元。越多越快、越便宜。"
     },
     "detail-loading": "加载中…",
     "llm-input-aria": "API 载荷",
@@ -141,7 +147,7 @@
     "select-project": "请选择项目",
     "session-count": "{{project}} · {{count}}个",
     "global-row-label": "全部",
-    "global-row-title": "user(global) — 所有 cwd + 全局目录合并"
+    "global-row-title": "合并显示所有项目和用户全局中登记的条目。"
   },
   "infra": {
     "new-requests-banner": "鼠标位于表格上方，列表已暂停 · 新增 {{count}} 条请求 — 点击显示"
@@ -155,7 +161,7 @@
     "ref-count-btn-title": "复用 {{count}} 次 · 缓存命中 {{pct}}% · 累计输入 {{tokens}} 词元。点击查看复用与缓存详情。",
     "ref-count-btn-title-nostat": "被 {{count}} 条 API 请求引用。点击查看复用详情。",
     "cache-signal-title": "缓存命中率 {{pct}}%（按输入词元）。过低意味着每次请求都重新计费输入词元。",
-    "segment-count-title": "原始 system 数组中用作正文的文本段数量。(通常 idx[0] 为计费用头部，idx[1] 起为正文)",
+    "segment-count-title": "此系统提示词分成几段发送。第一段通常是计费用的头部，不计入。",
     "payload-decode-failed": "无法读取原始请求。记录可能被截断或格式已损坏。",
     "system-none": "无 system",
     "chat": {
@@ -247,7 +253,10 @@
     "empty-project-hint": "此项目可能从未通过 SessionStart 同步。点击左侧表头的<strong>同步</strong>按钮可重新扫描所有已知工作区。",
     "empty-global-title": "没有 Behavior Definitions — SessionStart 后将自动同步",
     "agent-model-runs": "{{model}} {{count}}次",
-    "agent-models-tip": "该 Agent 实际使用的模型(运行次数，最近30天记录内): {{list}}"
+    "agent-models-tip": "该 Agent 实际使用的模型(运行次数，最近30天记录内): {{list}}",
+    "type-tip-agent": "Claude 分派部分工作的辅助 Claude 的定义。",
+    "type-tip-skill": "预先定义的工作流程，Claude 需要时调用。",
+    "type-tip-command": "通过 /名称 直接运行的预制命令(斜杠命令)。"
   },
   "tool-stats": {
     "no-data": "暂无数据",
@@ -284,7 +293,10 @@
     "col-first-seen": "首次出现",
     "col-last-seen": "最近出现",
     "detail-segments": "{{n}} 个片段",
-    "detail-refs": "引用 {{n}} 次"
+    "detail-refs": "引用 {{n}} 次",
+    "col-hash-tip": "用于判断系统提示词是否相同的指纹。内容哪怕差一个字，值也会不同。",
+    "col-segments-tip": "此系统提示词分段发送的段数。",
+    "col-refs-tip": "附带此系统提示词发送的请求数。越多表示越常用。"
   },
   "cache-panel": {
     "hit-rate": {
@@ -536,7 +548,8 @@
   "detail-view": {
     "total-tokens": "共 {{tokens}} 个词元",
     "ended-at": "结束: {{time}}",
-    "turn-count-hint": "会话累计 {{count}} 轮 — 建议 /clear 或开启新会话"
+    "turn-count-hint": "会话累计 {{count}} 轮 — 建议 /clear 或开启新会话",
+    "turn-marker-tip": "第 {{n}} 轮次 — 一次用户输入及 Claude 随后完成的工作。"
   },
   "settings-view": {
     "title": "设置",

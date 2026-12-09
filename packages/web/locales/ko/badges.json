@@ -23,7 +23,11 @@
       "prompt": "사용자 입력",
       "tool-call": "도구 실행",
       "system": "시스템",
-      "response": "응답"
+      "response": "응답",
+      "prompt-tip": "사용자가 Claude 에게 보낸 메시지입니다.",
+      "tool-call-tip": "Claude 가 파일 읽기·명령 실행 같은 도구를 쓴 기록입니다.",
+      "system-tip": "Claude Code 가 대화 중에 자동으로 덧붙인 안내입니다.",
+      "response-tip": "Claude 가 사용자에게 보낸 답입니다."
     },
     "anomaly": {
       "spike": "토큰 급증",

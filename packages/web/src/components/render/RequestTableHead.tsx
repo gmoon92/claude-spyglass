@@ -25,9 +25,9 @@ export function RequestTableHead({ showSession = false }: { showSession?: boolea
         <th data-cell="target">{t('ui:html.requests-panel.col-target')}</th>
         <th data-cell="model">{t('ui:html.requests-panel.col-model')}</th>
         <th data-cell="msg">{t('ui:html.requests-panel.col-message')}</th>
-        <th data-cell="in" style={RIGHT}>{t('ui:html.requests-panel.col-in')}</th>
-        <th data-cell="out" style={RIGHT}>{t('ui:html.requests-panel.col-out')}</th>
-        <th data-cell="cache" style={RIGHT}>{t('ui:html.requests-panel.col-cache')}</th>
+        <th data-cell="in" style={RIGHT} data-tip={t('ui:html.requests-panel.col-in-tip')}>{t('ui:html.requests-panel.col-in')}</th>
+        <th data-cell="out" style={RIGHT} data-tip={t('ui:html.requests-panel.col-out-tip')}>{t('ui:html.requests-panel.col-out')}</th>
+        <th data-cell="cache" style={RIGHT} data-tip={t('ui:html.requests-panel.col-cache-tip')}>{t('ui:html.requests-panel.col-cache')}</th>
         <th data-cell="duration" style={RIGHT}>{t('ui:html.requests-panel.col-duration')}</th>
         {showSession ? <th data-cell="sess">{t('ui:html.requests-panel.col-session')}</th> : null}
       </tr>

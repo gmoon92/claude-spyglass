@@ -23,7 +23,11 @@
       "prompt": "User input",
       "tool-call": "Tool call",
       "system": "System",
-      "response": "Response"
+      "response": "Response",
+      "prompt-tip": "A message the user sent to Claude.",
+      "tool-call-tip": "A record of Claude using a tool, such as reading a file or running a command.",
+      "system-tip": "A notice Claude Code added to the conversation automatically.",
+      "response-tip": "Claude's answer to the user."
     },
     "anomaly": {
       "spike": "Spike",

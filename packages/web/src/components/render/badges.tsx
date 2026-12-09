@@ -26,6 +26,14 @@ const TYPE_LABEL_KEYS: Record<string, string> = {
   response: 'badges:renderers.type.response',
 };
 
+/** 타입 → 뜻 툴팁 키(D5). 정적 키로 둬야 미사용 키 검사가 쓰임을 본다. */
+const TYPE_TIP_KEYS: Record<string, string> = {
+  prompt: 'badges:renderers.type.prompt-tip',
+  tool_call: 'badges:renderers.type.tool-call-tip',
+  system: 'badges:renderers.type.system-tip',
+  response: 'badges:renderers.type.response-tip',
+};
+
 /** 이상 배지 → 문구 키. */
 const ANOMALY_LABEL_KEYS: Record<string, string> = {
   spike: 'badges:renderers.anomaly.spike',
@@ -51,9 +59,10 @@ export function TypeBadge({ type }: { type: string | null | undefined }): ReactE
     response: 'info',
   };
   const tone = toneMap[t] ?? 'neutral';
-  // 툴팁·스크린리더도 보이는 문구와 같게 한다(원문 tool_call 노출 제거). class 는 원문 타입 그대로(CSS 계약).
+  // 스크린리더는 보이는 문구와 같게(원문 tool_call 노출 제거), 툴팁은 뜻을 한 문장으로(D5). class 는 원문 타입 그대로(CSS 계약).
+  const tip = labelKey ? tr(TYPE_TIP_KEYS[t]) : label;
   return (
-    <span className={`type-badge type-${cls} ds-badge`} data-tone={tone} data-tip={label} aria-label={label}>
+    <span className={`type-badge type-${cls} ds-badge`} data-tone={tone} data-tip={tip} aria-label={label}>
       {label}
     </span>
   );
