@@ -44,6 +44,9 @@ import {
   MetaDocsSummaryCards,
   MetaDocsBehaviorBars,
   fetchProjectToolStats,
+  fetchSubagentModels,
+  summarizeAgentModels,
+  type AgentModels,
   nextSort,
   DEFAULT_SORT,
   applyDisplayFilter,
@@ -189,6 +192,8 @@ export function MetaDocsLayout(): ReactElement {
   const [projects, setProjects] = useState<ProjectLike[]>([]);
   // 카탈로그 fetch 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지).
   const [catalogLoading, setCatalogLoading] = useState(false);
+  // 에이전트 행 실제 모델 칩(F4) — /api/stats/subagents. 실패·로딩 중엔 null(칩 없음).
+  const [agentModels, setAgentModels] = useState<AgentModels | null>(null);
 
   // 카탈로그 컨트롤 — 원본 모듈 state(meta-docs-view.js:46) 동치(레이아웃 로컬).
   const [type, setType] = useState<TypeFilter>('all');
@@ -314,6 +319,20 @@ export function MetaDocsLayout(): ReactElement {
       });
     return () => ctrl.abort();
   }, [selectedProject, refreshKey, activeRange, includeDeleted]);
+
+  // 에이전트 실제 모델(F4) — 카탈로그와 같은 프로젝트·기간·동기화 시점으로 조회. 칩은 보조 정보라 실패는 조용히 숨긴다.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const range = rangeToParams(activeRange);
+    fetchSubagentModels({ project: selectedProject, from: range.from, to: range.to, signal: ctrl.signal })
+      .then((list) => {
+        if (!ctrl.signal.aborted) setAgentModels(summarizeAgentModels(list));
+      })
+      .catch(() => {
+        /* silent — fetcher 가 이미 [] 안전 폴백 */
+      });
+    return () => ctrl.abort();
+  }, [selectedProject, refreshKey, activeRange]);
 
   // ── 카탈로그/랭킹 SSE 라이브 갱신(BrowseLayout 차트 라이브 갱신:417 선례 차용) ──
   //   진행 중 새 도구 호출이 SSE(new_request)로 도착하면(feed prepend) 카탈로그 rows 를 디바운스 재조회한다.
@@ -658,6 +677,7 @@ export function MetaDocsLayout(): ReactElement {
               activeRowName={flowRow?.name ?? null}
               tableRef={catalogTableRef}
               loading={catalogLoading}
+              agentModels={agentModels}
             />
             {/* col-resize 결선기 — 테이블이 실제 존재할 때만 마운트(catalogHasRows key 로 등장 시 재부착). */}
             {catalogHasRows ? (

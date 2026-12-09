@@ -21,6 +21,8 @@ import { useTranslation } from 'react-i18next';
 import { SortHead, type SortState } from '../../components/design-system/markers/SortHead';
 import { SkeletonRows } from '../../components/Skeleton';
 import { MetaDocTypeBadge } from './MetaDocTypeBadge';
+import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
+import type { AgentModelUse, AgentModels } from './subagent-models';
 import {
   applyDisplayFilter,
   applySort,
@@ -65,6 +67,8 @@ export interface MetaDocsCatalogProps {
   tableRef?: RefObject<HTMLTableElement>;
   /** fetch 대기 중 여부 — 미로드 시 스켈레톤(빈 상태 오해 방지). */
   loading?: boolean;
+  /** 에이전트 이름 → 실제로 돈 모델(F4, /api/stats/subagents). 없으면 칩을 그리지 않는다. */
+  agentModels?: AgentModels | null;
 }
 
 const HEADERS: Array<{ key: MetaDocSortKey; label: string; cls: string }> = [
@@ -108,6 +112,37 @@ function PathCell({ row }: { row: MetaDocRow }): ReactElement {
   );
 }
 
+/**
+ * 에이전트 행 이름 옆 실제 모델 칩(F4) — 가장 많이 돈 모델 하나 + 다른 모델 수(+N).
+ *  색·라벨은 요청 표 모델 칩(model-classify)과 같다. 툴팁에 모델별 실행 수를 모두 적는다.
+ */
+/**
+ * 칩 라벨 — 요청 표와 같은 라벨. 다만 분류표에 없는 모델(예: Fable)은 '모델 불명' 대신 모델 ID 를 그대로 쓴다:
+ *  여기선 모델이 실제로 기록돼 있으므로 '불명' 이라 쓰면 틀린 말이 된다.
+ */
+function agentModelLabel(model: string): string {
+  const cls = modelClassOf(model);
+  return cls === 'unknown' ? model : modelChipLabel(model, cls);
+}
+
+function AgentModelChip({ uses }: { uses: ReadonlyArray<AgentModelUse> }): ReactElement | null {
+  const { t } = useTranslation();
+  const top = uses[0];
+  if (!top) return null;
+  const cls = modelClassOf(top.model);
+  const list = uses
+    .map((u) => t('ui:meta-docs-view.agent-model-runs', { model: agentModelLabel(u.model), count: u.runs }))
+    .join(' · ');
+  return (
+    <span className="meta-doc-agent-model" data-tip={t('ui:meta-docs-view.agent-models-tip', { list })}>
+      <span className={`model-chip model-chip-${cls} model-chip-mini ds-chip`} data-tone={cls}>
+        {agentModelLabel(top.model)}
+      </span>
+      {uses.length > 1 ? <span className="meta-doc-agent-model-more">{`+${uses.length - 1}`}</span> : null}
+    </span>
+  );
+}
+
 // memo: 검색 키 입력 등 부모(MetaDocsLayout) 재렌더 시, props(rows/sort/display/searchTerm/콜백)가
 //   불변이면 카탈로그 재렌더를 건너뛴다. onSort/onRowClick 은 호출처가 useCallback 으로 안정화한다(C3).
 export const MetaDocsCatalog = memo(function MetaDocsCatalog({
@@ -122,6 +157,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   activeRowName = null,
   tableRef,
   loading = false,
+  agentModels = null,
 }: MetaDocsCatalogProps): ReactElement {
   const { t } = useTranslation();
   // 표시필터 → 정렬(순수 lib). 원본 loadMetaDocsLibrary 순서(view.js:521-522) 동치.
@@ -214,6 +250,9 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
               </td>
               <td>
                 <span className="meta-doc-name">{String(r.name ?? '')}</span>
+                {r.type === 'agent' && agentModels?.get(String(r.name ?? '')) ? (
+                  <AgentModelChip uses={agentModels.get(String(r.name ?? '')) ?? []} />
+                ) : null}
               </td>
               <td>
                 {orphan ? (

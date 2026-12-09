@@ -349,7 +349,9 @@
     "refresh-global": "全局 {{detail}}",
     "refresh-project": "项目 {{detail}}",
     "refresh-workspaces": "{{n}}个工作区",
-    "refresh-no-result": "无结果"
+    "refresh-no-result": "无结果",
+    "agent-model-runs": "{{model}} {{count}}次",
+    "agent-models-tip": "该 Agent 实际使用的模型(运行次数，最近30天记录内): {{list}}"
   },
   "tool-stats": {
     "select-project": "请选择项目",
