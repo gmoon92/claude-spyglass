@@ -44,6 +44,7 @@ const MODEL_TOKENS = {
   haiku: '#7dd3fc',
   sonnet: '#d97757',
   opus: '#a78bfa',
+  fable: '#2dd4bf',
   external: '#f472b6',
   synthetic: '#6e7681',
   unknown: '#6e7681',
@@ -145,6 +146,7 @@ describe('modelColor — modelClassOf SSoT + variant (chart.js modelColor)', () 
     expect(modelColor('claude-3-5-haiku', 0, [{ model: 'claude-3-5-haiku' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.haiku);
     expect(modelColor('claude-sonnet-4-5', 0, [{ model: 'claude-sonnet-4-5' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.sonnet);
     expect(modelColor('claude-opus-4-7', 0, [{ model: 'claude-opus-4-7' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.opus);
+    expect(modelColor('claude-fable-5-2', 0, [{ model: 'claude-fable-5-2' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.fable);
     expect(modelColor('kimi-k2', 0, [{ model: 'kimi-k2' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.external);
   });
   it('synthetic/unknown 은 variant 미적용(항상 base)', () => {

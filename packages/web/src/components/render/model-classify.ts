@@ -10,9 +10,9 @@ import { i18next } from '../../lib/i18n';
 /**
  * 모델 분류 — ADR-data-trust-visual-001
  * @param {string|null} model
- * @returns {'haiku'|'sonnet'|'opus'|'external'|'synthetic'|'unknown'}
+ * @returns {'haiku'|'sonnet'|'opus'|'fable'|'external'|'synthetic'|'unknown'}
  */
-export function modelClassOf(model: string | null | undefined): 'haiku' | 'sonnet' | 'opus' | 'external' | 'synthetic' | 'unknown' {
+export function modelClassOf(model: string | null | undefined): 'haiku' | 'sonnet' | 'opus' | 'fable' | 'external' | 'synthetic' | 'unknown' {
   if (!model) return 'unknown';
   const m = String(model).toLowerCase();
   if (m === 'synthetic' || m === '<synthetic>') return 'synthetic';
@@ -20,6 +20,7 @@ export function modelClassOf(model: string | null | undefined): 'haiku' | 'sonne
   if (m.includes('haiku'))  return 'haiku';
   if (m.includes('sonnet')) return 'sonnet';
   if (m.includes('opus'))   return 'opus';
+  if (m.includes('fable'))  return 'fable';
   if (m.startsWith('kimi-') || m.startsWith('kimi'))           return 'external';
   return 'unknown';
 }
@@ -74,8 +75,8 @@ export function modelChipLabel(model: string | null | undefined, cls: string): s
   }
   // claude-{family}-{major}-{minor}-{date} 또는 claude-{major}-{minor}-{family}-{date}
   const m = String(model);
-  // 신형: claude-(haiku|sonnet|opus)-{major}-{minor}
-  let match = m.match(/claude-(haiku|sonnet|opus)-(\d+)(?:[-.](\d+))?/i);
+  // 신형: claude-(haiku|sonnet|opus|fable)-{major}-{minor}
+  let match = m.match(/claude-(haiku|sonnet|opus|fable)-(\d+)(?:[-.](\d+))?/i);
   if (match) {
     const family = match[1].charAt(0).toUpperCase() + match[1].slice(1);
     const ver = match[3] ? `${match[2]}.${match[3]}` : match[2];
@@ -89,7 +90,7 @@ export function modelChipLabel(model: string | null | undefined, cls: string): s
     return `${family} ${ver}`;
   }
   // 기타 — family 단어만 추출
-  const fm = m.match(/(haiku|sonnet|opus)/i);
+  const fm = m.match(/(haiku|sonnet|opus|fable)/i);
   if (fm) return fm[1].charAt(0).toUpperCase() + fm[1].slice(1);
   return m;
 }

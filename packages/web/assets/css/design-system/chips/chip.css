@@ -40,6 +40,7 @@
 .ds-chip[data-tone="haiku"]    { color: var(--model-haiku-color);    background: rgba(125, 211, 252, 0.10); border-color: rgba(125, 211, 252, 0.30); }
 .ds-chip[data-tone="sonnet"]   { color: var(--model-sonnet-color);   background: rgba(255, 122, 69,  0.10); border-color: rgba(255, 122, 69,  0.30); }
 .ds-chip[data-tone="opus"]     { color: var(--model-opus-color);     background: rgba(167, 139, 250, 0.10); border-color: rgba(167, 139, 250, 0.30); }
+.ds-chip[data-tone="fable"]    { color: var(--model-fable-color);    background: rgba(45, 212, 191, 0.10);  border-color: rgba(45, 212, 191, 0.30); }
 .ds-chip[data-tone="external"] { color: var(--model-external-color); background: rgba(244, 114, 182, 0.10); border-color: rgba(244, 114, 182, 0.30); }
 .ds-chip[data-tone="unknown"]  { color: var(--text-3); border-color: var(--border-strong); border-style: dashed; }
 .ds-chip[data-tone="neutral"]  { color: var(--text-3); background: var(--badge-grad-neutral); border-color: var(--border-strong); }
