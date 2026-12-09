@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { fmt, formatDuration, fmtToken, fmtRelative, fmtTime, fmtDate, fmtTimestamp, escHtml, shortModelName } from '../formatters';
+import { fmt, formatDuration, fmtToken, fmtRelative, fmtTime, fmtDate, fmtTimestamp, fmtClock, escHtml, shortModelName } from '../formatters';
 
 // fmtRelative 가 i18next.t 를 사용하므로 테스트 t 를 ko fallback 으로 주입(vitest.setup __setTestT).
 //   afterEach 자동 복원 대응으로 각 테스트 전 재주입한다.
@@ -265,6 +265,30 @@ describe('fmtTimestamp', () => {
     const ts = new Date().getTime();
     const result = fmtTimestamp(ts);
     expect(result).toMatch(/\d{2}:\d{2}/);
+  });
+});
+
+// ── fmtClock 테스트 (표 시간 열 — 상대 시각은 툴팁으로, D7) ────────────────────
+
+describe('fmtClock', () => {
+  it('null/undefined → "—"', () => {
+    expect(fmtClock(null)).toBe('—');
+    expect(fmtClock(undefined)).toBe('—');
+  });
+
+  it('오늘 시각은 HH:mm 만 — 상대 시각을 붙이지 않는다', () => {
+    const ts = Date.now() - 30 * 60 * 1000;
+    const result = fmtClock(ts);
+    expect(result).not.toContain('·');
+    expect(result).not.toContain('전');
+    expect(fmtTimestamp(ts).startsWith(result)).toBe(true);
+  });
+
+  it('다른 날은 날짜를 앞에 붙이고 상대 시각은 없다', () => {
+    const ts = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    const result = fmtClock(ts);
+    expect(result).not.toContain('·');
+    expect(fmtTimestamp(ts)).toBe(`${result} · ${fmtRelative(ts)}`);
   });
 });
 

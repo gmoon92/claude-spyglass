@@ -66,7 +66,8 @@ export function fmtDate(ts: string | number | null | undefined) {
     : d.toLocaleDateString(getLocale(), { month: '2-digit', day: '2-digit' }) + ' ' + fmtTime(ts);
 }
 
-export function fmtTimestamp(ts: string | number | null | undefined) {
+/** 표 시간 열용 시각 — 오늘이면 'HH:mm', 다른 날이면 날짜를 앞에 붙인다(상대 시각 없음). */
+export function fmtClock(ts: string | number | null | undefined) {
   if (!ts) return '—';
   const d = new Date(toDateArg(ts));
   const isToday = d.toDateString() === new Date().toDateString();
@@ -74,8 +75,15 @@ export function fmtTimestamp(ts: string | number | null | undefined) {
   // hourCycle:'h23' — 24시간제 고정(fmtTime 주석 참조: ICU 버전 무관 결정론 + 로그 시각 적합).
   const time  = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const prefix = isToday ? '' : d.toLocaleDateString(locale, { month: '2-digit', day: '2-digit' }) + ' ';
-  const rel    = fmtRelative(ts);
-  return rel ? `${prefix}${time} · ${rel}` : `${prefix}${time}`;
+  return `${prefix}${time}`;
+}
+
+/** 시각 + 상대 시각('00:12 · 35분 전') — 표에서는 툴팁으로 쓴다. */
+export function fmtTimestamp(ts: string | number | null | undefined) {
+  if (!ts) return '—';
+  const clock = fmtClock(ts);
+  const rel   = fmtRelative(ts);
+  return rel ? `${clock} · ${rel}` : clock;
 }
 
 export function escHtml(s: unknown) {
