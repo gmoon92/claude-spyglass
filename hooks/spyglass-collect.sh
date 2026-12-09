@@ -31,8 +31,9 @@ run_info_port() {
 SPYGLASS_HOST="${SPYGLASS_SERVER_HOST:-${SPYGLASS_HOST:-127.0.0.1}}"
 SPYGLASS_PORT="${SPYGLASS_SERVER_PORT:-${SPYGLASS_PORT:-45277}}"
 SPYGLASS_RUN_PORT="$(run_info_port)"
-# 포트 전환 기간에 서버가 함께 받는 옛 포트 — 새 포트에 연결이 거부되면(서버가 아직 옛 코드) 여기로 다시 보낸다.
-SPYGLASS_LEGACY_PORTS="${SPYGLASS_SERVER_LEGACY_PORTS-${SPYGLASS_LEGACY_PORTS-9999}}"
+# 포트를 바꾸는 동안 서버가 함께 받는 옛 포트(설정 spyglass.server.legacy-ports, 기본 없음) —
+#   새 포트에 연결이 거부되면(서버가 아직 옛 포트만 들음) 여기로 다시 보낸다.
+SPYGLASS_LEGACY_PORTS="${SPYGLASS_SERVER_LEGACY_PORTS-${SPYGLASS_LEGACY_PORTS-}}"
 SPYGLASS_COLLECT_PATH="/collect"
 SPYGLASS_EVENTS_PATH="/events"
 SPYGLASS_TIMEOUT="${SPYGLASS_HOOK_TIMEOUT:-${SPYGLASS_TIMEOUT:-1}}"

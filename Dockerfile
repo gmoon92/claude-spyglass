@@ -56,8 +56,8 @@ RUN mkdir -p /data/.spyglass/logs /data/.spyglass/timing \
 
 VOLUME ["/data/.spyglass"]
 
-# 45277: 서버·proxy, 9999: 포트 전환 기간의 옛 포트(spyglass.server.legacy-ports)
-EXPOSE 45277 9999
+# 45277: 서버·proxy
+EXPOSE 45277
 
 # /health 엔드포인트로 헬스체크
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

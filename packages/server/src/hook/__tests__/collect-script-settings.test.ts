@@ -60,8 +60,13 @@ describe('spyglass-collect.sh 설정', () => {
     const script = readFileSync(SCRIPT, 'utf8');
     expect(script).toContain(`SPYGLASS_PORT="\${SPYGLASS_SERVER_PORT:-\${SPYGLASS_PORT:-${SETTINGS.SPYGLASS_PORT.default}}}"`);
     expect(script).toContain(`SPYGLASS_HOST="\${SPYGLASS_SERVER_HOST:-\${SPYGLASS_HOST:-${SETTINGS.SPYGLASS_HOST.default}}}"`);
-    expect(script).toContain(`SPYGLASS_LEGACY_PORTS="\${SPYGLASS_SERVER_LEGACY_PORTS-\${SPYGLASS_LEGACY_PORTS-${SETTINGS.SPYGLASS_LEGACY_PORTS.default}}}"`);
+    expect(script).toContain(`SPYGLASS_LEGACY_PORTS="\${SPYGLASS_SERVER_LEGACY_PORTS-\${SPYGLASS_LEGACY_PORTS-${SETTINGS.SPYGLASS_LEGACY_PORTS.default ?? ''}}}"`);
     expect(script).toContain(`SPYGLASS_TIMEOUT="\${SPYGLASS_HOOK_TIMEOUT:-\${SPYGLASS_TIMEOUT:-${SETTINGS.SPYGLASS_TIMEOUT.default}}}"`);
+  });
+
+  it('옛 포트 기본값은 없다 — 9999 는 4.16.0 에서 뺐다(ux-clarity 결정 4)', () => {
+    expect(SETTINGS.SPYGLASS_LEGACY_PORTS.default ?? '').toBe('');
+    expect(readFileSync(SCRIPT, 'utf8')).not.toContain('9999');
   });
 
   it('run/server.json 의 포트로 보낸다 — 환경변수보다 우선', async () => {

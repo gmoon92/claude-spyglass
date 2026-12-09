@@ -36,7 +36,7 @@ export const HOST = withLegacyAlias('SPYGLASS_HOST') || '127.0.0.1';
 export const DB_PATH = withLegacyAlias('SPYGLASS_DB_PATH') || getDefaultDbPath();
 
 /**
- * 전환 기간에 함께 받는 옛 포트(기본 9999). 실행 중인 Claude 세션은 시작할 때 받은
+ * 함께 받는 옛 포트(spyglass.server.legacy-ports, 기본 없음 — 4.16.0 에서 9999 를 뺐다). 실행 중인 Claude 세션은 시작할 때 받은
  * ANTHROPIC_BASE_URL(옛 포트)을 계속 쓰므로, 포트를 바꿔도 그 세션들이 끊기지 않게 한다.
  * PORT 와 같거나 잘못된 값은 뺀다.
  */
