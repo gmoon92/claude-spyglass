@@ -41,6 +41,7 @@ import { clearDiagLogs, getDiagLogDir, logDiagStatus } from '../diag-log';
 import { ensureBootPrerequisites } from './boot-prereqs';
 import { PORT, HOST, DB_PATH, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS, isNonLoopbackHost } from './config';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
+import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -138,6 +139,9 @@ export function startServer(options: {
   } catch (e) {
     console.error('[Server] graph sync worker failed to start (continuing without graph):', e);
   }
+
+  // 수집 공백(B3) — 직전 종료와 이번 부팅 사이가 1분 이상이면 공백으로 남기고, 하트비트를 시작한다.
+  startCollectionGapTracker(db.instance);
 
   // 일별 유지보수 스케줄 시작 (시작 시 즉시 + 1시간 인터벌로 날짜 변경 감지)
   startMaintenanceSchedule(db);
@@ -284,8 +288,9 @@ export async function stopServer(): Promise<void> {
     );
   }
 
-  // 6. DB close
+  // 6. DB close — 닫기 전에 정상 종료 시각을 적어 다음 부팅의 수집 공백이 여기서부터 잡히게 한다.
   if (db) {
+    stopCollectionGapTracker(db.instance);
     closeDatabase();
     db = null;
     logVerbose('[Server] Database closed');

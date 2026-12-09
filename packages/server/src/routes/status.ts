@@ -4,9 +4,11 @@
  * 책임: HTTP 경계와 짧은 캐시만. 입력 수집은 status/collect.ts, 판정은 status/evaluate.ts(doctor 와 공용, B7).
  *   대시보드 한 줄(D1)과 설정 한 장(C1)이 같은 응답을 쓴다. 문구는 주지 않고 reason 코드만 준다.
  *
- * 응답: { success, data: { overall, checkedAt, items: [{ id, level, reason, fix, detail }], today: { sessions } } }
+ * 응답: { success, data: { overall, checkedAt, items: [{ id, level, reason, fix, detail }], today: { sessions }, gap } }
  *   today.sessions: 로컬 자정 이후 활동한 세션 수 — 대시보드 "오늘" 과 같은 함수(getSessionStats). 판정 항목이 아닌 메타 값.
  *     세지 못하면 null.
+ *   gap: 서버가 꺼져 있어 수집하지 못한 최근 구간 { from, to }(unix ms) — 다시 켜진 지 24시간 안의 가장 최근 것(B3).
+ *     없거나 읽지 못하면 null. 판정 항목이 아니라 overall 에 영향을 주지 않는다.
  *   확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
  *
  * 캐시: 10초 — 여러 화면이 진입·포커스·주기로 읽어도 settings.json·셸 프로필·DB 를 매번 다시 보지 않게.
@@ -20,9 +22,10 @@ import { getSessionStats } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
 import { collectStatusInputs } from '../status/collect';
 import { evaluateStatus, type StatusReport } from '../status/evaluate';
+import { recentCollectionGap, type CollectionGap } from '../runtime/collection-gap';
 
 const STATUS_CACHE_TTL_MS = 10_000;
-type StatusResponseData = StatusReport & { today: { sessions: number | null } };
+type StatusResponseData = StatusReport & { today: { sessions: number | null }; gap: CollectionGap | null };
 let cached: { data: StatusResponseData; at: number } | null = null;
 
 export async function statusRouter(req: Request, db: Database): Promise<Response | null> {
@@ -31,7 +34,10 @@ export async function statusRouter(req: Request, db: Database): Promise<Response
   const now = Date.now();
   if (!cached || now - cached.at >= STATUS_CACHE_TTL_MS) {
     const report = evaluateStatus(await collectStatusInputs(db, now));
-    cached = { data: { ...report, today: { sessions: countTodaySessions(db, now) } }, at: now };
+    cached = {
+      data: { ...report, today: { sessions: countTodaySessions(db, now) }, gap: findRecentGap(db, now) },
+      at: now,
+    };
   }
   return jsonResponse({ success: true, data: cached.data });
 }
@@ -40,6 +46,15 @@ export async function statusRouter(req: Request, db: Database): Promise<Response
 function countTodaySessions(db: Database, now: number): number | null {
   try {
     return getSessionStats(db, now, new Date(now).setHours(0, 0, 0, 0)).total_sessions;
+  } catch {
+    return null;
+  }
+}
+
+/** 최근 수집 공백. 읽지 못하면 null — 상태 응답 전체를 막지 않는다. */
+function findRecentGap(db: Database, now: number): CollectionGap | null {
+  try {
+    return recentCollectionGap(db, now);
   } catch {
     return null;
   }
