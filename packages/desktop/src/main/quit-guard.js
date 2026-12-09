@@ -11,7 +11,10 @@
  * 의존성: 서버 GET /api/proxy/active-sessions → { success, data: { count, window_seconds, sessions } }
  *
  * 호출 흐름: main.js before-quit → countActiveProxySessions → shouldConfirmQuit → (dialog quitConfirmOptions)
+ * 문구: desktop-text.js(시스템 언어).
  */
+
+import { desktopText } from './desktop-text.js';
 
 /** API 응답을 기다리는 최대 시간 — 종료를 붙잡지 않도록 짧게. */
 const COUNT_TIMEOUT_MS = 1000;
@@ -51,22 +54,26 @@ export function shouldConfirmQuit({ managedMode, relaunching, count }) {
 }
 
 /**
- * dialog.showMessageBox 옵션. 기본 버튼은 취소(실수로 Enter 를 눌러도 세션이 끊기지 않게).
- * 문구는 데스크톱의 기존 방식(한국어 직접 기재, auto-updater.js 와 같음)을 따른다.
- * @param {number} count
+ * 확인 창 공통 모양 — 기본 버튼은 취소(실수로 Enter 를 눌러도 세션이 끊기지 않게).
+ * @param {string} title
+ * @param {string} message
+ * @param {string} detail
+ * @param {string} ok 진행 버튼
+ * @param {string} cancel 취소 버튼(기본)
  */
-export function quitConfirmOptions(count) {
-  return {
-    type: 'warning',
-    title: 'Claude Spyglass 종료',
-    message: `프록시를 쓰는 활성 Claude 세션 ${count}개가 끊깁니다.`,
-    detail:
-      '종료하면 이 세션들의 다음 요청부터 오류가 납니다.\n' +
-      '세션을 끝내고 다시 시작하면 spyglass 없이 바로 연결됩니다.',
-    buttons: ['그래도 종료', '취소'],
-    defaultId: 1,
-    cancelId: 1,
-  };
+function confirmBox(title, message, detail, ok, cancel) {
+  return { type: 'warning', title, message, detail, buttons: [ok, cancel], defaultId: 1, cancelId: 1 };
+}
+
+/**
+ * 앱 종료 확인 창 옵션. 문구는 시스템 언어로(desktop-text.js).
+ * @param {number} count
+ * @param {string | null} [locale] app.getLocale()
+ */
+export function quitConfirmOptions(count, locale) {
+  const t = desktopText(locale);
+  const q = t.quitConfirm;
+  return confirmBox(q.title, q.message(count), q.detail, q.ok, t.cancel);
 }
 
 /**
@@ -74,19 +81,12 @@ export function quitConfirmOptions(count) {
  * 묻는 조건은 종료와 같다(shouldConfirmQuit). 확인은 설치 전에 받고, 설치 뒤 재시작은 다시 묻지 않는다.
  * @param {number} count 활성 프록시 세션 수
  * @param {string} version 설치할 버전
+ * @param {string | null} [locale] app.getLocale()
  */
-export function updateConfirmOptions(count, version) {
-  return {
-    type: 'warning',
-    title: `Claude Spyglass ${version} 업데이트`,
-    message: `업데이트 후 다시 시작하면 프록시를 쓰는 활성 Claude 세션 ${count}개가 끊깁니다.`,
-    detail:
-      '다시 시작하는 동안 이 세션들의 요청이 오류가 납니다.\n' +
-      '세션을 끝낸 뒤 업데이트하거나, 나중에 메뉴에서 업데이트할 수 있습니다.',
-    buttons: ['업데이트 후 다시 시작', '취소'],
-    defaultId: 1,
-    cancelId: 1,
-  };
+export function updateConfirmOptions(count, version, locale) {
+  const t = desktopText(locale);
+  const u = t.updateConfirm;
+  return confirmBox(u.title(version), u.message(count), u.detail, u.ok, t.cancel);
 }
 
 /**
@@ -102,17 +102,10 @@ export function shouldConfirmServerRestart(count) {
  * 서버 업그레이드 다시 시작 전 확인 창 옵션. 기본 버튼은 취소.
  * @param {number} count 활성 프록시 세션 수
  * @param {string} serverVersion 지금 서버 버전
+ * @param {string | null} [locale] app.getLocale()
  */
-export function serverRestartConfirmOptions(count, serverVersion) {
-  return {
-    type: 'warning',
-    title: 'spyglass 서버 업데이트',
-    message: `서버(v${serverVersion})를 다시 시작하면 프록시를 쓰는 활성 Claude 세션 ${count}개가 끊깁니다.`,
-    detail:
-      '다시 시작하는 동안 이 세션들의 요청이 오류가 납니다.\n' +
-      '세션을 끝낸 뒤 업데이트하거나, 나중에 메뉴에서 업데이트할 수 있습니다.',
-    buttons: ['업데이트 후 서버 다시 시작', '취소'],
-    defaultId: 1,
-    cancelId: 1,
-  };
+export function serverRestartConfirmOptions(count, serverVersion, locale) {
+  const t = desktopText(locale);
+  const r = t.serverRestartConfirm;
+  return confirmBox(r.title, r.message(count, serverVersion), r.detail, r.ok, t.cancel);
 }

@@ -4,13 +4,15 @@
  * 배경: 예전 창은 영문 한 줄("spyglass server failed to start")과 스택만 보여, 개발자가 아닌 사용자는
  *   무엇을 해야 할지 알 수 없었다. 무엇이 안 됐는지, 해 볼 일, 문제를 알릴 때 쓸 오류 원문을 나눠 보인다.
  *
- * 언어: 시스템 언어(app.getLocale())의 앞부분으로 ko·ja·zh 를 고르고, 그 밖은 en.
- *   앱 메인 프로세스에는 언어리소스 로더가 없어 이 창의 문구만 여기에 둔다.
+ * 언어: 시스템 언어(app.getLocale())의 앞부분으로 ko·ja·zh 를 고르고, 그 밖은 en(desktop-text.js pickLang).
+ *   이 창은 HTML 한 장이라 문구를 이 파일에 둔다. 다른 대화상자·알림·메뉴 문구는 desktop-text.js.
  *
  * 순수 함수만 둔다(electron 미의존) — 테스트에서 바로 부른다.
  */
 
-/** @typedef {'ko' | 'en' | 'ja' | 'zh'} Lang */
+import { pickLang } from './desktop-text.js';
+
+/** @typedef {import('./desktop-text.js').Lang} Lang */
 
 const MESSAGES = {
   ko: {
@@ -55,18 +57,7 @@ const MESSAGES = {
   },
 };
 
-/**
- * 시스템 언어 → 창 문구 언어. 'ko-KR'·'ja'·'zh-CN'·'zh-TW' 처럼 앞부분만 본다.
- * @param {string | null | undefined} locale
- * @returns {Lang}
- */
-export function pickLang(locale) {
-  const l = String(locale ?? '').toLowerCase();
-  if (l.startsWith('ko')) return 'ko';
-  if (l.startsWith('ja')) return 'ja';
-  if (l.startsWith('zh')) return 'zh';
-  return 'en';
-}
+export { pickLang };
 
 const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
 
