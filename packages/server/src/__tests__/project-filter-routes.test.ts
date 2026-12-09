@@ -155,3 +155,15 @@ describe('GET /api/requests/top?project=', () => {
   });
 });
 
+describe('GET /api/sessions/active?project=', () => {
+  it('그 프로젝트의 활성 세션만, meta.project', async () => {
+    const all = await get<{ data: Array<{ id: string }>; meta: { project: string | null } }>('/api/sessions/active');
+    expect(all.meta.project).toBeNull();
+    expect(all.data.map((s) => s.id).sort()).toEqual(['a1', 'b1', 'b2']); // 방금 활동한 세션 3개 — 빈 목록으로 통과하지 않게
+    const beta = await get<{ data: Array<{ id: string }>; meta: { project: string | null } }>('/api/sessions/active?project=beta');
+    expect(beta.meta.project).toBe('beta');
+    for (const s of beta.data) expect(['b1', 'b2']).toContain(s.id);
+    expect(beta.data.length).toBe(all.data.filter((s) => s.id.startsWith('b')).length);
+  });
+});
+

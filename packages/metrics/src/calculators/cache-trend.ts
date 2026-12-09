@@ -16,7 +16,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { getCacheUsageHourly } from '@spyglass/storage';
+import { getCacheUsageHourly, type ProjectScope } from '@spyglass/storage';
 import { fillHourSlots, type TimeWindow } from '../_shared';
 
 export interface CacheTrendPayload {
@@ -34,12 +34,13 @@ export interface CacheTrendPayload {
   estimated: boolean;
 }
 
-export function computeCacheTrend(db: Database, window: TimeWindow): CacheTrendPayload {
+/** scope 가 있으면 그 프로젝트 세션의 호출만(?project=, 프로젝트 선택 전체 적용). */
+export function computeCacheTrend(db: Database, window: TimeWindow, scope?: ProjectScope | null): CacheTrendPayload {
   const now = Date.now();
   const toMs   = window.to   ?? now;
   const fromMs = window.from ?? (toMs - 24 * 3_600_000);
 
-  const rawRows = getCacheUsageHourly(db, fromMs, toMs);
+  const rawRows = getCacheUsageHourly(db, fromMs, toMs, scope);
   const raw = rawRows.map((r) => {
     const denom = r.tokens_input + r.cache_creation_tokens + r.cache_read_tokens;
     const hit = denom > 0 ? r.cache_read_tokens / denom : null;

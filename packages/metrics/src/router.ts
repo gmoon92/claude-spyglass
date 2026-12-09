@@ -42,6 +42,7 @@ import {
   getTurnsPerSession,
   getModelMaxTokens,
   getAllModelLimits,
+  resolveProjectScope,
 } from '@spyglass/storage';
 import { corsHeaders } from '@spyglass/types';
 import { categorizeToolName, ALL_TOOL_CATEGORIES, type ToolCategory } from './tool-category';
@@ -276,16 +277,19 @@ export async function metricsRouter(req: Request, db: Database): Promise<Respons
   // 9) Burn Rate (left-panel-observability-revamp ADR-003)
   // -------------------------------------------------------------------------
   if (path === '/api/metrics/burn-rate') {
-    const data = computeBurnRate(db, window);
-    return jsonResponse({ success: true, data, meta }, cors);
+    // ?project= — 왼쪽 토큰 카드를 그 프로젝트로 좁힌다(프로젝트 선택 전체 적용). 비우면 전체.
+    const project = url.searchParams.get('project')?.trim() || null;
+    const data = computeBurnRate(db, window, resolveProjectScope(db, project));
+    return jsonResponse({ success: true, data, meta: { ...meta, project } }, cors);
   }
 
   // -------------------------------------------------------------------------
   // 10) Cache Trend (left-panel-observability-revamp ADR-003)
   // -------------------------------------------------------------------------
   if (path === '/api/metrics/cache-trend') {
-    const data = computeCacheTrend(db, window);
-    return jsonResponse({ success: true, data, meta }, cors);
+    const project = url.searchParams.get('project')?.trim() || null;
+    const data = computeCacheTrend(db, window, resolveProjectScope(db, project));
+    return jsonResponse({ success: true, data, meta: { ...meta, project } }, cors);
   }
 
   // -------------------------------------------------------------------------
