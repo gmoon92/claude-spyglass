@@ -127,10 +127,11 @@ export function BrowseSidebar({
       <div className="panel-section flex-section" id="browserProjectsSection" ref={vProjectsRef}>
         <div className="panel-body">
           <table className="browser-projects-table">
+            {/* 열 너비는 left-panel.css(.proj-col-*) — 패널 폭에 따라 토큰 막대를 접는다(D7). */}
             <colgroup>
               <col />
-              <col style={{ width: '52px' }} />
-              <col style={{ width: '92px' }} />
+              <col className="proj-col-sess" />
+              <col className="proj-col-tok" />
             </colgroup>
             <thead>
               <tr className="thead-browse">
