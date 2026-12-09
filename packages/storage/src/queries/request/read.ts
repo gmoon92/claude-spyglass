@@ -358,10 +358,12 @@ export function getTopTokenRequests(
   limit: number = 10,
   sessionId?: string,
   range: TopTokenRange = {},
+  scope?: ProjectScope | null,
 ): TopTokenRequest[] {
   const where: string[] = [];
   const params: Array<string | number> = [];
   if (sessionId) { where.push('session_id = ?'); params.push(sessionId); }
+  if (scope) { const sc = scopeSql(scope); where.push(sc.sql); params.push(...sc.params); }
   if (range.fromTs != null) { where.push('timestamp >= ?'); params.push(range.fromTs); }
   if (range.toTs != null) { where.push('timestamp <= ?'); params.push(range.toTs); }
 

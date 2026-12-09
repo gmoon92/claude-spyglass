@@ -139,3 +139,17 @@ describe('GET /api/stats/cache?project=', () => {
     expect(beta.data.cacheReadTokens).toBe(0);
   });
 });
+
+describe('GET /api/requests/top?project=', () => {
+  it('그 프로젝트 세션 요청 중 토큰 많은 순, meta.project', async () => {
+    const b = await get<{ data: Array<{ session_id: string; tokens_total: number }>; meta: { project: string | null } }>(
+      `/api/requests/top?limit=5&${RANGE}&project=beta`,
+    );
+    expect(b.meta.project).toBe('beta');
+    expect(b.data.map((r) => [r.session_id, r.tokens_total])).toEqual([['b2', 300], ['b1', 200]]);
+    const all = await get<{ data: Array<{ session_id: string }>; meta: { project: string | null } }>(`/api/requests/top?limit=1&${RANGE}`);
+    expect(all.data.map((r) => r.session_id)).toEqual(['a1']); // 프롬프트 1000
+    expect(all.meta.project).toBeNull();
+  });
+});
+

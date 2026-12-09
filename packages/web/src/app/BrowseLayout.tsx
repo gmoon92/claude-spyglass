@@ -143,6 +143,8 @@ export function BrowseLayout(): ReactElement {
   //   지표·도넛·캐시·최근 요청 표·타임라인이 모두 이 값을 따른다(프로젝트 선택 전체 적용).
   const projectFilter = projectFilterOf(selectedProject);
   const projectSessions = useProjectSessions(projectFilter, usageRange, sseResyncs);
+  // 사용량 한 줄(일별 추이·Top 요청)도 프로젝트 필터를 따른다.
+  const usageInsightsRange = useMemo(() => ({ ...usageRange, project: projectFilter }), [usageRange, projectFilter]);
   const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions), [sessions, projectSessions]);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
 
@@ -590,7 +592,7 @@ export function BrowseLayout(): ReactElement {
                 fetchCacheStats 결과 결선. CachePanel 이 .cache-panel 래퍼까지 출력하므로 추가 래핑하지 않는다. */}
             <CachePanel data={cacheStats} />
             {/* 사용량 한 줄(ux-clarity F3) — 일별 추이·토큰 많이 쓴 요청. 기본 화면에서만(세션 상세엔 그 세션 기준 정보가 따로 있다). */}
-            {detailActive ? null : <UsageInsights range={usageRange} onSelectSession={handleSelectSession} />}
+            {detailActive ? null : <UsageInsights range={usageInsightsRange} onSelectSession={handleSelectSession} />}
           </div>
         </div>
 
