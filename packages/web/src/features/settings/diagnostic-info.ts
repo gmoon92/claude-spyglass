@@ -15,7 +15,7 @@
  * @module features/settings/diagnostic-info
  */
 import { formatBytes, formatUptime } from '../../lib/settings-format';
-import type { StatusPayload } from '../../lib/status-api';
+import { findStatusItem, type StatusPayload } from '../../lib/status-api';
 import type { DiagData, LadybugStatus, LogsData, ProxyStatus, SqliteInfo } from './types';
 
 export interface DiagnosticSources {
@@ -64,6 +64,8 @@ function collectSections(src: DiagnosticSources): DiagnosticSection[] {
   const { status, diag, sqlite, ladybug, proxy, logs } = src;
 
   if (status) {
+    // 설정 파일에 적혀 있지만 쓰이지 않는 키(지운 키·오타) — 판정은 정상이라 detail 에만 있어 따로 한 줄로 드러낸다.
+    const ignored = findStatusItem(status, 'config')?.detail.ignoredKeys;
     out.push({
       title: 'Status',
       rows: [
@@ -73,6 +75,7 @@ function collectSections(src: DiagnosticSources): DiagnosticSection[] {
           it.id,
           `${it.level} (${it.reason}) ${JSON.stringify(it.detail)}`,
         ]),
+        ...(Array.isArray(ignored) && ignored.length > 0 ? [['config ignored keys', ignored.map(String).join(', ')] as [string, string]] : []),
       ],
     });
   }

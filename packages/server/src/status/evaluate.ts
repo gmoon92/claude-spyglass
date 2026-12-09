@@ -84,6 +84,11 @@ export interface StatusInputs {
     exists: boolean;
     /** 읽기·문법 오류 한 줄. 정상이면 null. */
     error: string | null;
+    /**
+     * 적혀 있지만 쓰이지 않는 키(지운 키·오타·환경변수 전용 키) — @spyglass/types ignoredConfigKeys.
+     * 판정은 바꾸지 않고 detail 로만 넘긴다(doctor 주의 한 줄·진단 정보). 기본값으로 잘 돌고 있어서다.
+     */
+    ignoredKeys: string[];
   };
 }
 
@@ -180,7 +185,7 @@ function evaluateDisk(input: StatusInputs): StatusItem {
 
 function evaluateConfig(input: StatusInputs): StatusItem {
   const c = input.config;
-  const detail = { path: c.path, error: c.error };
+  const detail = { path: c.path, error: c.error, ignoredKeys: c.ignoredKeys };
   if (c.error) return item('config', 'warn', 'parse-error', 'settings#config', detail);
   return item('config', 'ok', c.exists ? 'valid' : 'absent', null, detail);
 }

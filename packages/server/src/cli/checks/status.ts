@@ -58,14 +58,24 @@ async function computeLocally(): Promise<StatusReport> {
   }
 }
 
-/** 판정 결과 → doctor 줄. 항목 순서 그대로. */
+/**
+ * 판정 결과 → doctor 줄. 항목 순서 그대로.
+ * 설정 파일에 쓰이지 않는 키(detail.ignoredKeys)가 있으면 설정 파일 줄 다음에 주의 한 줄을 더한다 — 지운 키·오타는
+ * 조용히 무시되어 사용자가 적용됐다고 믿기 쉽다. 예전 서버 응답에는 이 필드가 없다(그때는 줄을 더하지 않는다).
+ */
 export function statusCheckResults(report: StatusReport): CheckResult[] {
-  return report.items.map((item) => {
+  return report.items.flatMap((item) => {
     const vars = messageVars(item.detail);
     const key = `checks.status.${item.id}.${item.reason}`;
     const result: CheckResult = { status: LEVEL_TO_CHECK[item.level], message: t(key, vars) };
     if (item.level !== 'ok') result.hint = t(`${key}-hint`, vars);
-    return result;
+    const ignored = item.id === 'config' && Array.isArray(item.detail.ignoredKeys) ? item.detail.ignoredKeys.map(String) : [];
+    if (ignored.length === 0) return [result];
+    return [result, {
+      status: 'warn' as const,
+      message: t('checks.status.config.ignored-keys', { count: ignored.length, keys: ignored.join(', ') }),
+      hint: t('checks.status.config.ignored-keys-hint'),
+    }];
   });
 }
 

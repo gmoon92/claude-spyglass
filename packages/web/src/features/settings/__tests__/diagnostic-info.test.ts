@@ -58,6 +58,15 @@ describe('진단 정보', () => {
     expect(text()).toContain('proxy: warn (bypassed) {"lastRequestAt":1765262380000,"bypassedSessions":3');
   });
 
+  it('설정 파일에 쓰이지 않는 키가 있으면 따로 한 줄 — 없으면 줄이 없다', () => {
+    const withIgnored = {
+      ...STATUS_EXAMPLE,
+      items: STATUS_EXAMPLE.items.map((it) => (it.id === 'config' ? { ...it, detail: { ...it.detail, ignoredKeys: ['spyglass.graph.install-timeout-seconds'] } } : it)),
+    };
+    expect(text({ ...all, status: withIgnored })).toContain('config ignored keys: spyglass.graph.install-timeout-seconds');
+    expect(text()).not.toContain('config ignored keys');
+  });
+
   it('조회에 실패한 출처는 빠지고 나머지는 남는다', () => {
     const out = text({ status: null, diag, sqlite: null, ladybug: null, proxy: null, logs: null });
     expect(out).not.toContain('## Status');

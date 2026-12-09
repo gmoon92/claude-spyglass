@@ -21,7 +21,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { configPropertyByKey, type ConfigProperty, type SettingKey } from './registry';
+import { CONFIG_PROPERTIES, configPropertyByKey, type ConfigProperty, type SettingKey } from './registry';
 
 export type SettingSource = 'env' | 'file' | 'default' | 'unset';
 
@@ -159,6 +159,18 @@ export function readLegacyProperties(path = legacyPropertiesPath()): Record<stri
   }
   propertiesCache.set(path, parsed);
   return parsed;
+}
+
+/**
+ * application.yml 에 적혀 있지만 아무 값에도 쓰이지 않는 키(yml 경로, 이름순).
+ *   - 등록되지 않은 키: 버전이 오르며 지운 키(4.13~4.15 의 graph.install-timeout-seconds·release.update-check-interval-minutes 등)나 오타.
+ *   - 환경변수로만 정하는 키(envOnly — paths.home): 파일에 적어도 무시된다.
+ *   조용히 무시되면 사용자는 적용됐다고 믿는다 — doctor·상태 API(config detail)·진단 정보가 이 목록으로 알린다.
+ *   파일이 없거나 읽지 못하면 빈 목록(읽기 오류는 configFileError 가 따로 알린다).
+ */
+export function ignoredConfigKeys(path = configFilePath()): string[] {
+  const used = new Set(CONFIG_PROPERTIES.filter((p) => !p.def.envOnly).map((p) => p.path));
+  return Object.keys(readConfigFile(path)).filter((k) => !used.has(k)).sort();
 }
 
 /** 테스트 전용 — 파일 캐시와 경고 기록 비우기. */

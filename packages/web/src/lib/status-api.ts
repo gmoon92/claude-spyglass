@@ -49,6 +49,8 @@ export interface DiskStatusDetail {
 export interface ConfigStatusDetail {
   path?: string;
   error?: string | null;
+  /** 적혀 있지만 쓰이지 않는 키(지운 키·오타) — 판정은 바꾸지 않는다. 예전 서버에는 없다. */
+  ignoredKeys?: string[];
 }
 
 interface DetailById {

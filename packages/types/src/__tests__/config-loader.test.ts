@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   CONFIG_DOMAINS, CONFIG_PROPERTIES, configFileError, configFilePath, ensureConfigFile, legacyPropertiesPath, parseConfigYaml,
-  readConfigFile, renderConfigTemplate, resetConfigCache, resolveProperty,
+  ignoredConfigKeys, readConfigFile, renderConfigTemplate, resetConfigCache, resolveProperty,
 } from '../config';
 import { SETTINGS, describeSettings, setting, settingInt, settingsEnv, spyglassBaseUrl } from '../settings';
 
@@ -210,6 +210,46 @@ describe('yml 오류', () => {
   test('최상위가 목록이면 오류로 본다', () => {
     expect(() => parseConfigYaml('- a\n- b\n')).toThrow();
     expect(parseConfigYaml('')).toEqual({});
+  });
+});
+
+describe('쓰이지 않는 yml 키 (1ea694b 뒤 점검)', () => {
+  test('4.13~4.15 에 있다가 지운 키·오타는 적혀 있어도 아무 값에도 쓰이지 않는다 — ignoredConfigKeys 가 알려 준다', () => {
+    writeYml([
+      'spyglass:',
+      '  server:',
+      '    port: 4000',
+      '    prot: 5000',
+      '  graph:',
+      '    install-timeout-seconds: 600',
+      '  release:',
+      '    update-check-interval-minutes: 5',
+      '  paths:',
+      '    home: /elsewhere', // 환경변수로만 정하는 키 — 파일에 적어도 무시된다
+      '',
+    ].join('\n'));
+    expect(resolveProperty('SPYGLASS_PORT').value).toBe('4000');
+    expect(ignoredConfigKeys()).toEqual([
+      'spyglass.graph.install-timeout-seconds',
+      'spyglass.paths.home',
+      'spyglass.release.update-check-interval-minutes',
+      'spyglass.server.prot',
+    ]);
+  });
+
+  test('주석으로만 남은 기본 템플릿·정상 키만 있는 파일·없는 파일·깨진 파일은 빈 목록', () => {
+    expect(ignoredConfigKeys()).toEqual([]);
+    writeYml(renderConfigTemplate());
+    expect(ignoredConfigKeys()).toEqual([]);
+    writeYml('spyglass:\n  server:\n    port: 4000\n');
+    expect(ignoredConfigKeys()).toEqual([]);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      writeYml('spyglass:\n  server: [1,\n');
+      expect(ignoredConfigKeys()).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
