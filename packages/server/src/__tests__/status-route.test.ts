@@ -7,6 +7,7 @@
  *  - 각 항목에 level·reason·fix·detail.
  *  - 실제 수집 신호가 반영된다(마지막 훅 이벤트 시각).
  *  - today.sessions: 로컬 자정 이후 활동한 세션 수 — 대시보드 "오늘" 세션 수와 같은 함수(getSessionStats).
+ *  - gap: 서버가 꺼져 있던 최근 구간 { from, to } 또는 null(B3). overall 에는 영향이 없다.
  *  - GET 만. 다른 메서드는 이 라우트가 받지 않는다.
  *
  * HOME 은 preload(scripts/test-isolate-home.ts)가 임시 폴더로 바꿔, 운영 ~/.claude·~/.spyglass 를 읽지 않는다.
@@ -19,6 +20,7 @@ import { unlinkSync } from 'node:fs';
 import { SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { resetStatusCache } from '../routes/status';
+import { markAlive, recordBootGap } from '../runtime/collection-gap';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const TEST_DB_PATH = join(tmpdir(), `spyglass-status-${SUFFIX}.db`);
@@ -90,6 +92,25 @@ describe('GET /api/status', () => {
     resetStatusCache();
     const body = await (await call()).json();
     expect(body.data.today).toEqual({ sessions: 2 });
+  });
+
+  it('gap — 공백이 없으면 null', async () => {
+    resetStatusCache();
+    const body = await (await call()).json();
+    expect(body.data.gap).toBeNull();
+  });
+
+  it('gap — 다시 켜진 지 24시간 안의 수집 공백을 { from, to } 로 주고, overall 은 바꾸지 않는다', async () => {
+    resetStatusCache();
+    const before = (await (await call()).json()).data.overall;
+    const from = NOW - 3 * 3_600_000;
+    const to = NOW - 3_600_000;
+    markAlive(db.instance, from);
+    recordBootGap(db.instance, to);
+    resetStatusCache();
+    const body = await (await call()).json();
+    expect(body.data.gap).toEqual({ from, to });
+    expect(body.data.overall).toBe(before);
   });
 
   it('GET 이 아니면 받지 않는다', async () => {
