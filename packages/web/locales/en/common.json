@@ -5,5 +5,5 @@
   "formatters.days-ago": "{{n}}d ago",
   "close": "Close",
   "token-confidence-error": "Token confidence error (collection failed)",
-  "token-confidence-low": "Low token confidence (transcript parse failed or proxy fallback)"
+  "token-confidence-low": "Low token confidence (couldn't read the conversation record, or used the proxy value instead)"
 }

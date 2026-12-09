@@ -137,7 +137,7 @@
         "parse-error": "設定ファイルエラー — 既定値で動作中 ({path}: {error})",
         "parse-error-hint": "application.yml の形式を修正してからサーバーを再起動してください",
         "ignored-keys": "設定ファイルに書かれているが使われていないキー {count} 個: {keys}",
-        "ignored-keys-hint": "このバージョンで廃止されたか、名前が間違っているキーです。application.yml から削除するか、spyglass config で正しい名前を確認してください"
+        "ignored-keys-hint": "このバージョンで廃止されたか、名前が間違っているキーです。application.yml から削除してください。正しい名前は spyglass config で確認できます"
       }
     }
   },

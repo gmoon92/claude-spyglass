@@ -90,7 +90,7 @@ describe('새 문구 키 — 4개 언어', () => {
 // ux-clarity M-8: '전체' 는 실제로 원본 보관 기간(기본 30일) 안의 기록이다. 라벨·툴팁이 이를 숨기지 않는지 고정.
 describe('기간 전체 — 보관된 기록만이라는 것을 말한다', () => {
   it('라벨은 보관분, 툴팁은 보관 기간(기본 30일)을 적는다', () => {
-    expect(msg('ko', 'main.date-filter.all.label', 'ui')).toBe('보관된 전체');
+    expect(msg('ko', 'main.date-filter.all.label', 'ui')).toBe('보관 기록 전체');
     expect(msg('ko', 'main.date-filter.all.title', 'ui')).toMatch(/30일/);
     expect(msg('en', 'main.date-filter.all.title', 'ui')).toMatch(/30 days/);
     expect(msg('ko', 'html.timeline-meta.quality-group-label', 'ui')).not.toMatch(/전체 기간/);
