@@ -42,14 +42,10 @@
  *     그래도 충돌하면 `-${random}` 추가 폴백.
  *   - atomic write: 같은 디렉토리에 `.tmp-<random>` 파일 작성 → fsync → rename. 다른 디렉토리
  *     (예: /tmp) 사용 X — cross-fs rename 은 atomic 보장 안 됨.
- *   - merge 정책: hooks 객체는 *완전 치환* (사용자가 다른 도구의 hook 을 등록했어도 같은 event
- *     안에 spyglass 콜백을 추가하려면 별도 PR — 본 PR 범위 밖). env.SPYGLASS_DIR 만 주입.
- *
- *     [심화 정책 — 2026-05-26]
- *     사용자 보호 vs 의도: 사용자가 spyglass 가 아닌 다른 hook 콜백을 직접 추가했다면 그건
- *     `~/.claude/settings.json` 의 다른 키나 사용자 정의 매니저로 관리할 가능성이 높다. 본 PR
- *     은 *spyglass 가 권장하는 프로필을 통째로 적용* 하는 동작이므로 hooks 키 자체를 갈아끼는
- *     게 의미적으로 일관 — 이 동작은 항상 *백업본* 이 보장하므로 사용자가 원복 가능.
+ *   - merge 정책: 프로필 이벤트마다 *spyglass 훅만* 바꾼다(mergeHookEvent). 같은 이벤트에 다른 도구가
+ *     단 훅은 그대로 남는다 — 예전에는 이벤트 배열을 통째로 바꿔 다른 도구 훅이 지워졌다(ops#1).
+ *     spyglass 훅은 command 에 SPYGLASS_HOOK_MARK 가 들어 있는 훅이다(hook-detect 와 같은 기준).
+ *     env.SPYGLASS_DIR 만 주입.
  */
 
 import { existsSync } from 'node:fs';
@@ -63,6 +59,9 @@ import { sourceRoot } from '../runtime/install-layout';
 // =============================================================================
 // 경로 / 상수
 // =============================================================================
+
+/** spyglass 훅을 알아보는 표시 — command 에 이 글자가 있으면 spyglass 훅(hook-detect 와 같은 기준). */
+export const SPYGLASS_HOOK_MARK = 'spyglass-collect.sh';
 
 /** `~/.claude/settings.json` 절대 경로.
  *
@@ -230,14 +229,11 @@ export async function loadHookProfile(
  * current 와 profile 을 병합 — 본 PR 의 핵심 *불변식 2* 가 여기 구현된다.
  *
  *   1) profile 의 `env.SPYGLASS_DIR` 을 current.env 에 *덮어쓰기 주입*. current.env 의 다른 키는 보존.
- *   2) profile 의 `hooks.*` event 들을 current.hooks 에 *덮어쓰기 주입*. profile 에 없는 event 는 보존.
+ *   2) profile 의 `hooks.*` event 마다 spyglass 훅만 바꾼다(mergeHookEvent). 다른 도구 훅과 profile 에 없는 event 는 보존.
  *   3) 그 외 top-level 키 (`model`, `enabledPlugins`, `autoMemoryEnabled`, `statusLine` ...) 는 *건드리지 않음*.
  *
- *   다이아몬드 시나리오:
- *     사용자가 PreToolUse 에 다른 도구의 콜백을 등록해 두었으면 본 병합으로 *덮어쓰임*.
- *     이 케이스는 사용자가 의도적으로 spyglass 가 아닌 hook 을 단 케이스라 우리 책임 밖이지만,
- *     백업본이 항상 보존되므로 사용자가 원복 + 직접 합칠 수 있다 — UI 의 미리보기 단계에서
- *     diff.modified 로 사용자에게 명시.
+ *   다른 도구 훅: 사용자가 PreToolUse 에 다른 도구의 콜백을 등록해 두었으면 그대로 남고 spyglass 훅만 더해진다.
+ *     diff.modified 는 "이미 있던 event 에 손댔다" 는 뜻이다(다른 도구 훅이 지워졌다는 뜻이 아니다).
  *
  *   불변성 (immutability): current 와 profile 어느 쪽도 mutate 하지 않는다. 깊은 복사 후 병합.
  */
@@ -292,7 +288,7 @@ export function mergeSettings(
     } else {
       applied.push(event);
     }
-    currentHooks[event] = value;
+    currentHooks[event] = mergeHookEvent(currentHooks[event], value);
   }
 
   // current 에 있지만 profile 에 없는 hook event — 보존 (사용자 설정 보호).
@@ -462,6 +458,44 @@ export async function applyHookProfile(
 // =============================================================================
 // 가드
 // =============================================================================
+
+/**
+ * 이벤트 하나 병합 — current 의 spyglass 훅만 빼고 profile 묶음을 그 자리에 넣는다.
+ *
+ *   - 묶음({ matcher, hooks: [...] })에서 spyglass 훅(표시가 있거나 profile 의 훅과 똑같은 훅)만 뺀다. 다른 훅이 남은 묶음은 그대로 두고, spyglass 훅만
+ *     있던 묶음은 없앤다. 처음부터 비어 있던 묶음이나 모양이 다른 항목은 건드리지 않는다.
+ *   - profile 묶음은 spyglass 훅이 처음 있던 자리에 넣는다(없었으면 맨 뒤). 그래서 한 번 설치한 뒤 다시 설치하면
+ *     결과가 같아 "바꿀 것 없음" 이 된다 — 맨 뒤에만 붙이면 다른 훅이 뒤에 있을 때마다 순서가 바뀌어 매번 쓴다.
+ *   - current 가 배열이 아니면(Claude Code 가 읽지 못하는 모양) profile 값으로 바꾼다. 원래 값은 백업에 남는다.
+ */
+function mergeHookEvent(current: JsonValue | undefined, profile: JsonValue): JsonValue {
+  if (!Array.isArray(current) || !Array.isArray(profile)) return profile;
+  const profileHooks = new Set(
+    profile.flatMap((g) => (isPlainObject(g) && Array.isArray(g.hooks) ? g.hooks.map((h) => JSON.stringify(h)) : [])),
+  );
+  const isOurs = (h: JsonValue) => isSpyglassHook(h) || profileHooks.has(JSON.stringify(h));
+  const kept: JsonValue[] = [];
+  let insertAt: number | null = null;
+  for (const group of current) {
+    if (!isPlainObject(group) || !Array.isArray(group.hooks)) {
+      kept.push(group);
+      continue;
+    }
+    const others = group.hooks.filter((h) => !isOurs(h));
+    if (others.length === group.hooks.length) {
+      kept.push(group);
+      continue;
+    }
+    if (insertAt === null) insertAt = kept.length;
+    if (others.length > 0) kept.push({ ...group, hooks: others });
+  }
+  kept.splice(insertAt ?? kept.length, 0, ...profile);
+  return kept;
+}
+
+function isSpyglassHook(hook: JsonValue): boolean {
+  return isPlainObject(hook) && typeof hook.command === 'string' && hook.command.includes(SPYGLASS_HOOK_MARK);
+}
 
 function isPlainObject(v: unknown): v is Record<string, JsonValue> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);

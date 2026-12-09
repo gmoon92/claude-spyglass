@@ -100,15 +100,15 @@ describe('mergeSettings — 사용자 top-level 키 보존', () => {
     const current: SettingsObject = {
       hooks: {
         // 기존 spyglass 등록
-        PreToolUse: [{ hooks: [{ type: 'command', command: 'old-spyglass' }] }],
+        PreToolUse: [{ hooks: [{ type: 'command', command: '/old/hooks/spyglass-collect.sh' }] }],
         // 사용자가 직접 단 외부 도구 hook — 본 PR 정책상 *유지* (다른 event 라면)
         CustomEvent: [{ hooks: [{ type: 'command', command: 'my-tool' }] }],
       },
     };
     const profile: SettingsObject = {
       hooks: {
-        PreToolUse: [{ hooks: [{ type: 'command', command: 'new-spyglass' }] }], // modified
-        PostToolUse: [{ hooks: [{ type: 'command', command: 'new-spyglass' }] }], // applied
+        PreToolUse: [{ hooks: [{ type: 'command', command: 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh' }] }], // modified
+        PostToolUse: [{ hooks: [{ type: 'command', command: 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh' }] }], // applied
       },
     };
 
@@ -120,9 +120,9 @@ describe('mergeSettings — 사용자 top-level 키 보존', () => {
 
     const mergedHooks = merged.hooks as Record<string, unknown>;
     expect(mergedHooks.CustomEvent).toBeDefined(); // 보존
-    // PreToolUse 는 profile 값으로 덮어쓰여야 함
+    // PreToolUse 의 예전 spyglass 훅은 profile 값으로 바뀐다(한 개만 남는다)
     const pre = mergedHooks.PreToolUse as Array<{ hooks: Array<{ command: string }> }>;
-    expect(pre[0].hooks[0].command).toBe('new-spyglass');
+    expect(pre).toEqual((profile.hooks as Record<string, unknown>).PreToolUse as typeof pre);
   });
 
   it('입력 객체를 mutate 하지 않는다 (immutability)', () => {
@@ -379,17 +379,17 @@ describe('mergeSettings — 멱등성 (재적용 안정)', () => {
     expect(JSON.stringify(third)).toBe(JSON.stringify(second));
   });
 
-  it('이벤트별 hook 배열이 증식하지 않음 (append 아님, 키 단위 치환)', () => {
+  it('이벤트별 hook 배열이 증식하지 않음 — 다른 도구 훅은 남고 spyglass 훅은 한 번만', () => {
     const user = {
       hooks: { PreToolUse: [{ matcher: 'OtherTool', hooks: [{ type: 'command', command: 'other' }] }] },
     };
     const first = mergeSettings(user, profile).merged as any;
     const second = mergeSettings(first, profile).merged as any;
     const third = mergeSettings(second, profile).merged as any;
-    // 완전 치환 정책 — 재적용해도 배열 길이 1 유지 (중복 삽입 0).
-    expect(first.hooks.PreToolUse.length).toBe(1);
-    expect(second.hooks.PreToolUse.length).toBe(1);
-    expect(third.hooks.PreToolUse.length).toBe(1);
+    // spyglass 훅만 바꾸는 병합 — 다른 도구 묶음 1 + spyglass 묶음 1, 재적용해도 그대로 (중복 삽입 0).
+    expect(first.hooks.PreToolUse).toEqual([user.hooks.PreToolUse[0], profile.hooks.PreToolUse[0]]);
+    expect(second.hooks.PreToolUse.length).toBe(2);
+    expect(third.hooks.PreToolUse).toEqual(first.hooks.PreToolUse);
     expect(first.hooks.Stop.length).toBe(1);
     expect(third.hooks.Stop.length).toBe(1);
   });
