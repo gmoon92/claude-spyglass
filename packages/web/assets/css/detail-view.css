@@ -124,3 +124,19 @@
   border-top: 1px solid var(--border);
   background: var(--white-bg-subtle) !important;
 }
+
+/* === 마찰 신호 배지(ux-clarity F2) — .chart-detail-meta 안 #detailBadges 다음 ===========
+   FrictionBadges.tsx: 같은 도구 연속 실패·권한 거부. 색은 .ds-badge[data-tone="warn"] 그대로. */
+.detail-friction {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.detail-friction-badge {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
