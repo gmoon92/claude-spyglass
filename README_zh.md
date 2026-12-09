@@ -36,15 +36,19 @@ spyglass open
 spyglass start
 spyglass open
 
-# 更新:
+# 更新(如果用 brew services 运行，服务也会随之重启):
 brew upgrade spyglass
 ```
+
+有新版本时，仪表盘会显示更新徽章，点击即可复制此命令。
 
 打包的二进制文件已内嵌 Bun 运行时 — **无需在系统中单独安装 Bun。**
 
 ### 2. Local agent 模式 — Electron 应用
 
 将相同的后端包裹在感知 dock 的外壳中。当 dock 可见性与操作系统集成很重要时（日常在本机使用）使用它。请从 GitHub Releases 下载 DMG。
+
+有新版本时，应用会通过通知和应用菜单告诉你。不会自动安装，点击后才会安装并重启。此时如果有 Claude 会话正在使用代理，重启会中断它们，因此会先询问你。
 
 ### 卸载
 
@@ -62,10 +66,13 @@ bun install
 bun run dev
 ```
 
-服务器运行后，在仪表盘中打开 **Settings → Integration**，点击
-**"Hook · Proxy 한 번에 설치"**，即可一键完成 hook 与 proxy 的设置。
+### 连接采集(钩子 · 代理)
 
-![Dashboard Settings — Integration tab one-click install](docs/images/settings-integration.png)
+服务器运行后，打开仪表盘左侧栏的 **设置**(齿轮)。所有内容都在一页上：**事件收集**(钩子)和 **API 用量收集**(代理)两行显示是否已连接，需要处理的行会有 **修复** 按钮。
+
+- **修复** 会先显示 `~/.claude/settings.json` 或 shell 配置文件中将要改动的地方，点击 **应用** 后才会写入。
+- 改动前会备份原文件，可用 **撤销钩子安装** / **撤销代理安装** 恢复。
+- 连接后请重启 Claude Code(代理需在新终端中)。
 
 ### 配置
 
