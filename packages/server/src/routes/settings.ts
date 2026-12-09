@@ -19,7 +19,7 @@
  * 엔드포인트 표:
  *   GET  /api/settings/diag                  — 전체 진단 (binary versions + hooks + graph + ports)
  *   GET  /api/settings/hooks/preview?profile — 미리보기 (diff + merged 결과, 파일 미수정)
- *   POST /api/settings/hooks/apply           — 백업 + 병합 + atomic write (fingerprint 가 다르면 409)
+ *   POST /api/settings/hooks/apply           — 백업 + 병합 + atomic write (fingerprint 가 다르거나 settings.json 이 깨졌으면 409)
  *   GET  /api/settings/hooks/undo            — 설정 화면 [되돌리기] 지점(최근 설치 백업, 지금 파일과 다를 때만)
  *   GET  /api/settings/proxy/snippet?shell   — claude() 조건부 프록시 함수 스니펫
  *   GET  /api/settings/proxy/preview?shell   — 프록시 설치 미리보기(바뀌는 줄·지문, 파일 미수정)
@@ -59,6 +59,7 @@ import {
   applyHookProfile,
   restoreFromBackup,
   SettingsChangedError,
+  SettingsUnreadableError,
   type HookProfileKind,
 } from '../settings/claude-hooks';
 import { describeHookChanges, findUndoPoint, isSettingsUnreadable, settingsFingerprint } from '../settings/hook-install';
@@ -368,7 +369,7 @@ async function handleHooksPreview(url: URL): Promise<Response> {
       changes,
       // 바꿀 것이 없음 — env.SPYGLASS_DIR 도 그대로이고 모든 이벤트가 unchanged.
       noop: !unreadable && diff.spyglassDir === 'unchanged' && changes.every((c) => c.kind === 'unchanged'),
-      // settings.json 이 깨져 있어 설치하면 hooks·env 만 남은 새 파일이 된다(원본은 백업에 남는다).
+      // settings.json 이 깨져 있어 설치할 수 없다 — apply 는 409(settings-unreadable). 사용자가 직접 고친다.
       unreadable,
       // apply 에 그대로 돌려준다 — 그 사이 파일이 바뀌면 적용하지 않는다.
       fingerprint,
@@ -407,6 +408,10 @@ async function handleHooksApply(req: Request): Promise<Response> {
     // 미리보기 뒤 파일이 바뀜 — 쓰지 않았다. 화면은 미리보기를 다시 받는다.
     if (err instanceof SettingsChangedError) {
       return jsonResponse({ success: false, error: err.message, data: { reason: 'settings-changed' } }, 409);
+    }
+    // settings.json 이 깨져 있다 — 쓰지 않았다. 화면은 직접 고치라고 안내한다(doctor 와 같은 기준).
+    if (err instanceof SettingsUnreadableError) {
+      return jsonResponse({ success: false, error: err.message, data: { reason: 'settings-unreadable' } }, 409);
     }
     throw err;
   }

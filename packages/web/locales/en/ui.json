@@ -628,7 +628,8 @@
         "hooks-changed": "The settings file changed after the preview, so nothing was applied. Click again to review the changes",
         "undo-ok": "Restored. Restart the running Claude Code",
         "undo-failed": "Could not restore — {{error}}",
-        "proxy-undo-ok": "Restored. Restart Claude Code in a new terminal"
+        "proxy-undo-ok": "Restored. Restart Claude Code in a new terminal",
+        "hooks-unreadable": "The settings file (~/.claude/settings.json) is not valid JSON, so nothing was written. Fix it by hand and try again"
       },
       "hint": {
         "version": {
@@ -640,7 +641,8 @@
         },
         "hooks": {
           "receiving": "last event {{when}}",
-          "not-receiving": "restart running Claude Code sessions"
+          "not-receiving": "restart running Claude Code sessions",
+          "settings-broken": "Fix the JSON error in ~/.claude/settings.json by hand, then press [Check again]. spyglass does not rewrite a broken file"
         },
         "proxy": {
           "receiving": "last request {{when}}",
@@ -657,7 +659,7 @@
       "preview": {
         "title": "What changes in the Claude Code settings file (~/.claude/settings.json)",
         "noop": "No hook changes",
-        "unreadable": "The settings file cannot be read, so it will be rewritten. The current file is kept as a backup",
+        "unreadable": "The settings file is not valid JSON, so it can't be installed. Fix the file by hand and try again",
         "kind-added": "added",
         "kind-replaced": "replaced",
         "dir": "Collector script location (SPYGLASS_DIR) changes to {{path}}",

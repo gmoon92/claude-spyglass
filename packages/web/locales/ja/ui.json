@@ -627,7 +627,8 @@
         "hooks-changed": "プレビューの後に設定ファイルが変わったため、適用しませんでした。もう一度押して変更内容を確認してください",
         "undo-ok": "元に戻しました。実行中の Claude Code を再起動してください",
         "undo-failed": "元に戻せませんでした — {{error}}",
-        "proxy-undo-ok": "元に戻しました。新しいターミナルで Claude Code を再起動してください"
+        "proxy-undo-ok": "元に戻しました。新しいターミナルで Claude Code を再起動してください",
+        "hooks-unreadable": "設定ファイル(~/.claude/settings.json)が正しい JSON ではないため書き込みませんでした。手で直してからもう一度押してください"
       },
       "hint": {
         "version": {
@@ -639,7 +640,8 @@
         },
         "hooks": {
           "receiving": "最終イベント {{when}}",
-          "not-receiving": "実行中の Claude Code を再起動してください"
+          "not-receiving": "実行中の Claude Code を再起動してください",
+          "settings-broken": "~/.claude/settings.json の JSON エラーを手で直してから [再確認] を押してください。spyglass は壊れたファイルを書き換えません"
         },
         "proxy": {
           "receiving": "最終リクエスト {{when}}",
@@ -656,7 +658,7 @@
       "preview": {
         "title": "Claude Code 設定ファイル(~/.claude/settings.json)で変わる箇所",
         "noop": "フックの変更はありません",
-        "unreadable": "設定ファイルを読み取れないため、新しく書き込みます。今のファイルはバックアップに残ります",
+        "unreadable": "設定ファイルが正しい JSON ではないためインストールできません。ファイルを手で直してからもう一度押してください",
         "kind-added": "追加",
         "kind-replaced": "置き換え",
         "dir": "収集スクリプトの場所(SPYGLASS_DIR)を {{path}} に変えます",

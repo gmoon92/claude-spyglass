@@ -27,7 +27,8 @@
  * 호출 흐름:
  *   routes/settings.ts::handleHooksApply
  *     → resolveHookPaths() — 훅 파일이 없으면 settings.json 을 건드리기 전에 실패
- *     → loadCurrentSettings() 또는 빈 객체로 시작
+ *     → settings.json 이 있는데 JSON 객체가 아니면 쓰지 않고 SettingsUnreadableError(사용자가 직접 고친다 — doctor 와 같은 기준)
+ *     → loadCurrentSettings() 또는 빈 객체로 시작(파일이 없을 때)
  *     → loadHookProfile(profile) → ${SPYGLASS_DIR} 치환
  *     → mergeSettings(current, profile, spyglassDir)
  *     → diffSummary(before, after)  ← UI 표시용
@@ -169,6 +170,17 @@ export class SettingsChangedError extends Error {
   }
 }
 
+/**
+ * settings.json 이 있는데 JSON 객체로 읽히지 않아 설치를 멈췄다 — 쓰지도 백업하지도 않았다.
+ *   예전에는 {} 로 읽고 spyglass 훅만 넣어 새로 써서, 사용자의 다른 Claude Code 설정이 백업에만 남았다.
+ */
+export class SettingsUnreadableError extends Error {
+  constructor() {
+    super('~/.claude/settings.json is not a valid JSON object — fix it by hand, then install again');
+    this.name = 'SettingsUnreadableError';
+  }
+}
+
 // =============================================================================
 // 로딩 — current + profile
 // =============================================================================
@@ -176,9 +188,8 @@ export class SettingsChangedError extends Error {
 /**
  * 현재 `~/.claude/settings.json` 을 파싱해 반환. 파일이 없거나 JSON 이 깨졌으면 *빈 객체*.
  *
- * 깨진 JSON 을 만나도 throw 하지 않는다 — UI 가 "원본을 백업 후 새로 작성" 시나리오를 지원해야
- * 하기 때문. 단, 깨진 JSON 위에 단순 덮어쓰면 사용자가 손댄 내용을 잃을 위험이 있으므로
- * 호출 측(routes/settings.ts) 이 *적용 전* 미리보기 API 로 사용자에게 다시 확인하는 흐름.
+ * 깨진 JSON 을 만나도 throw 하지 않는다 — 미리보기가 "읽을 수 없음" 을 보이려면 결과가 있어야 한다.
+ * 적용(applyHookProfile)은 깨진 파일이면 쓰지 않고 SettingsUnreadableError 로 멈춘다.
  */
 export async function loadCurrentSettings(): Promise<SettingsObject> {
   const path = getSettingsPath();
@@ -427,13 +438,14 @@ export async function applyHookProfile(
     throw new SettingsChangedError();
   }
   const raw = await readFile(getSettingsPath(), 'utf-8').catch(() => null);
+  // 있는데 깨진 파일은 고치지 않는다 — {} 로 읽고 쓰면 사용자의 다른 설정이 사라진다. 사용자가 직접 고친다.
+  if (raw !== null && !isJsonObject(raw)) throw new SettingsUnreadableError();
   const current = await loadCurrentSettings();
   const profileJson = await loadHookProfile(profile, spyglassDir);
   const { merged, diff } = mergeSettings(current, profileJson);
 
-  // 읽을 수 있는 파일이고 병합 결과가 같으면 쓰지 않는다(깨진 파일은 {} 로 읽혀 같아 보일 수 있어 제외).
-  const readable = raw !== null && isJsonObject(raw);
-  if (readable && JSON.stringify(current) === JSON.stringify(merged)) {
+  // 병합 결과가 같으면 쓰지 않는다. 파일이 없으면(raw null) 새로 만든다.
+  if (raw !== null && JSON.stringify(current) === JSON.stringify(merged)) {
     return { backupPath: null, profile, diff, finalSize: Buffer.byteLength(raw ?? '', 'utf-8'), verify: 'ok', backupRemoved: false, unchanged: true };
   }
 
