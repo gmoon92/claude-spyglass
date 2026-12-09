@@ -1,0 +1,45 @@
+/**
+ * features/browse/project-sessions.ts — 선택 프로젝트의 세션을 따로 읽어 전체 목록에 더하기 (ops #26)
+ *
+ * 책임:
+ *  - 전체 세션 목록은 최근 500건 상한이라, 오래 안 쓴 프로젝트를 고르면 세션이 없거나 일부만 보였다.
+ *    선택 프로젝트의 세션을 /api/projects/:name/sessions(날짜 필터 기간 포함)로 따로 읽어 더한다.
+ *  - 같은 id 는 전체 목록 쪽(sse-store — SSE 로 토큰·종료가 갱신됨)을 쓴다.
+ *
+ * 의존성: react(useState/useEffect), api/fetchers fetchSessionsByProject.
+ *
+ * 호출 흐름: BrowseLayout → useProjectSessions(selectedProject, range, resyncs)
+ *   → mergeSessionLists(sse-store.sessions, 프로젝트분) → BrowseSidebar sessions.
+ */
+import { useEffect, useState } from 'react';
+import { fetchSessionsByProject, type RangeParams } from '../../api/fetchers';
+import type { Session } from '@spyglass/types';
+
+/** 프로젝트별 조회 상한 — 서버 기본(100)보다 넉넉히. 한 프로젝트 목록이라 화면 부담이 작다. */
+export const PROJECT_SESSIONS_LIMIT = 500;
+
+/** 전체 목록 뒤에 없는 id 만 더한다. 더할 것이 없으면 같은 배열(참조 유지). */
+export function mergeSessionLists<T extends { id: string }>(all: readonly T[], extra: readonly T[]): T[] {
+  if (extra.length === 0) return all as T[];
+  const seen = new Set(all.map((s) => s.id));
+  const add = extra.filter((s) => !seen.has(s.id));
+  return add.length === 0 ? (all as T[]) : [...all, ...add];
+}
+
+/**
+ * 선택 프로젝트의 세션(기간 안). 프로젝트·기간·재연결 신호가 바뀌면 다시 읽는다.
+ * 실패하면 직전 값을 둔다(전체 목록은 그대로 보이므로 따로 실패 표시는 하지 않는다).
+ */
+export function useProjectSessions(project: string | null, range: RangeParams, resyncs: number): Session[] {
+  const [rows, setRows] = useState<{ project: string | null; list: Session[] }>({ project: null, list: [] });
+  const { from, to } = range;
+  useEffect(() => {
+    if (!project) return;
+    const ctrl = new AbortController();
+    void fetchSessionsByProject(project, PROJECT_SESSIONS_LIMIT, ctrl.signal, { from, to }).then((list) => {
+      if (!ctrl.signal.aborted) setRows({ project, list });
+    });
+    return () => ctrl.abort();
+  }, [project, from, to, resyncs]);
+  return rows.project === project ? rows.list : [];
+}
