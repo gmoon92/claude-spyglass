@@ -30,6 +30,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from './project-alias';
+import { responseRank } from './request/response-key';
 
 // =============================================================================
 // 타입 정의
@@ -339,15 +340,20 @@ export function listMetaDocsWithUsage(
       CASE tool_name WHEN 'Agent' THEN 'agent' ELSE 'skill' END AS type,
       tool_detail AS name,
       COUNT(*) AS invocations,
-      COALESCE(SUM(tokens_total), 0)  AS total_tokens,
+      -- 응답 토큰은 (문서, 응답)마다 한 번 — 한 응답에서 병렬로 3번 부르면 행 3개가 같은 응답 토큰을 가진다.
+      COALESCE(SUM(CASE WHEN resp_rn = 1 THEN tokens_total ELSE 0 END), 0) AS total_tokens,
       COALESCE(SUM(duration_ms),  0)  AS total_duration_ms,
       MAX(timestamp) AS last_used_at,
       MIN(timestamp) AS first_used_at
-    FROM requests
-    WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
-      AND (event_type IS NULL OR event_type != 'pre_tool')
-      AND timestamp >= ? AND timestamp <= ?
-      ${projectClause}
+    FROM (
+      SELECT tool_name, tool_detail, tokens_total, duration_ms, timestamp,
+             ${responseRank('tool_name, tool_detail')} AS resp_rn
+      FROM requests
+      WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
+        AND (event_type IS NULL OR event_type != 'pre_tool')
+        AND timestamp >= ? AND timestamp <= ?
+        ${projectClause}
+    )
     GROUP BY tool_name, tool_detail
     UNION ALL
     SELECT 'command', slash_command, COUNT(*),
