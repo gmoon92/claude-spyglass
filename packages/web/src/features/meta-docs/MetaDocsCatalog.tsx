@@ -74,13 +74,22 @@ export interface MetaDocsCatalogProps {
 const HEADERS: Array<{ key: MetaDocSortKey; label: string; cls: string }> = [
   { key: 'type', label: 'ui:meta-docs-view.col-type', cls: '' },
   { key: 'name', label: 'ui:meta-docs-view.col-name', cls: '' },
-  { key: 'source', label: 'ui:meta-docs-view.col-source', cls: '' },
+  { key: 'source', label: 'ui:meta-docs-view.col-source', cls: 'meta-doc-col-source' },
   { key: 'invocations', label: 'ui:meta-docs-view.col-invocations', cls: 'num' },
   { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: '' },
   { key: 'total_tokens', label: 'ui:meta-docs-view.col-total-tokens', cls: 'num' },
 ];
 
-const COL_WIDTHS = ['96px', '180px', '280px', '70px', '150px', '100px'];
+// 열 너비는 meta-docs.css(.meta-doc-col-*) — 경로 열만 가변이고, 목록 영역이 좁으면(1024px 화면 등)
+// 경로 열을 숨긴다(D7). 6열을 모두 고정 폭(합 876px)으로 두면 좁은 화면에서 최근 사용·누적 토큰이 잘렸다.
+const COL_CLASSES = [
+  'meta-doc-col-type',
+  'meta-doc-col-name',
+  'meta-doc-col-source',
+  'meta-doc-col-calls',
+  'meta-doc-col-last',
+  'meta-doc-col-tokens',
+];
 
 /** 컬럼 정렬 상태 → SortHead SortState(idle/asc/desc). (view.js:733) */
 function sortStateFor(sort: { key: MetaDocSortKey; dir: SortDir }, key: MetaDocSortKey): SortState {
@@ -195,8 +204,8 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   return (
     <table className="meta-docs-table" ref={tableRef}>
       <colgroup>
-        {COL_WIDTHS.map((w, i) => (
-          <col key={i} style={{ width: w }} />
+        {COL_CLASSES.map((c) => (
+          <col key={c} className={c} />
         ))}
       </colgroup>
       <thead>
@@ -254,7 +263,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                   <AgentModelChip uses={agentModels.get(String(r.name ?? '')) ?? []} />
                 ) : null}
               </td>
-              <td>
+              <td className="meta-doc-col-source">
                 {orphan ? (
                   <span
                     className="meta-doc-source-orphan"
