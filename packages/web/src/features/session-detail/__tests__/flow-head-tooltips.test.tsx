@@ -11,10 +11,7 @@ import './_dom-stub';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FlowHead } from '../FlowHead';
-import koSession from '../../../../locales/ko/session.json';
-import enSession from '../../../../locales/en/session.json';
-import jaSession from '../../../../locales/ja/session.json';
-import zhSession from '../../../../locales/zh/session.json';
+import { LANGS, loadLocale, under } from '../../../test-support/locales';
 
 beforeEach(() => {
   globalThis.__setTestT?.((key) => key);
@@ -49,8 +46,8 @@ describe('FlowHead — 입력·출력·복잡도·비중 툴팁', () => {
 });
 
 describe('FlowHead 문구 — 4개 언어', () => {
-  it.each([['ko', koSession], ['en', enSession], ['ja', jaSession], ['zh', zhSession]] as const)('%s — 새 키가 있고 설명에 영문 약어(IN/OUT)가 없다', (_l, s) => {
-    const tv = (s as any)['session-detail']['turn-views'];
+  it.each(LANGS)('%s — 새 키가 있고 설명에 영문 약어(IN/OUT)가 없다', (lang) => {
+    const tv = under(loadLocale(lang, 'session'), 'session-detail.turn-views');
     for (const k of ['meta-in-label', 'meta-out-label', 'complexity-high-title', 'complexity-mid-title']) expect(tv[k], k).toBeTruthy();
     for (const k of ['meta-title-in', 'meta-title-out', 'bar-pct-title']) expect(tv[k], k).not.toMatch(/\bIN\b|\bOUT\b/);
   });

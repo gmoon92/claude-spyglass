@@ -13,9 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { LANGS, msg } from '../../../test-support/locales';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { SettingsSheet, type DiagnosticBundle, type PreviewDeps } from '../SettingsSheet';
 import { proxyDiffText } from '../InstallPreviewPanel';
@@ -293,18 +291,13 @@ describe('graph-api — 프록시 미리보기·되돌리기 호출', () => {
 });
 
 describe('프록시 미리보기·되돌리기 문구 키 — 4개 언어', () => {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../../locales');
   const KEYS = [
     'result.proxy-undo-ok',
     'proxy-preview.title', 'proxy-preview.noop', 'proxy-preview.appended', 'proxy-preview.created', 'proxy-preview.replaced',
     'proxy-preview.legacy', 'proxy-preview.backup-note',
     'proxy-undo.button', 'proxy-undo.title', 'proxy-undo.confirm', 'proxy-undo.apply',
   ];
-  it.each(['ko', 'en', 'ja', 'zh'])('%s', (lang) => {
-    const sheet = JSON.parse(readFileSync(join(dir, lang, 'ui.json'), 'utf8'))['settings-view'].sheet;
-    for (const key of KEYS) {
-      const value = key.split('.').reduce((o: Record<string, unknown> | undefined, k) => o?.[k] as Record<string, unknown> | undefined, sheet);
-      expect(value, key).toBeTypeOf('string');
-    }
+  it.each(LANGS)('%s', (lang) => {
+    for (const key of KEYS) expect(msg(lang, `ui:settings-view.sheet.${key}`), key).toBeTypeOf('string');
   });
 });

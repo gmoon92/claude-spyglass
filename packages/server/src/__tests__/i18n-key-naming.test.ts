@@ -14,6 +14,7 @@ const PROJECT_ROOT = resolve(__dirname, '../../../..');
 const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
 const NSS = ['common', 'request', 'badges', 'session', 'ui'] as const;
 const KEBAB_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 const EXCEPTIONS = new Set([
   'cat-Agent', 'cat-Skill', 'cat-MCP', 'cat-Native',
   // 시간범위 preset 식별자 — api.js VALID_PRESETS('1h'|'7d'|'30d')와 1:1 대응하는
@@ -21,11 +22,16 @@ const EXCEPTIONS = new Set([
   '1h', '7d', '30d',
 ]);
 
+/**
+ * 키 이름의 마디를 모두 모은다. web locales 는 평평한 키("a-b.c-d": "…")라 키 하나를 '.' 로 나눈 마디마다,
+ * server·tui 의 중첩 JSON 은 단계마다 검사한다 — 두 모양 모두 같은 마디 집합이 나온다.
+ */
 function collectKeys(obj: unknown, out: { key: string; path: string }[], path: string[] = []) {
   if (obj === null || typeof obj !== 'object') return;
   for (const k of Object.keys(obj as Record<string, unknown>)) {
-    const newPath = [...path, k];
-    out.push({ key: k, path: newPath.join('.') });
+    const segments = k.split('.');
+    const newPath = [...path, ...segments];
+    for (const seg of segments) out.push({ key: seg, path: newPath.join('.') });
     const v = (obj as Record<string, unknown>)[k];
     if (typeof v === 'object') collectKeys(v, out, newPath);
   }
@@ -40,7 +46,8 @@ function audit(file: string, name: string, violations: Violation[]) {
   collectKeys(data, collected);
   for (const { key, path } of collected) {
     if (EXCEPTIONS.has(key)) continue;
-    if (!KEBAB_RE.test(key)) {
+    // i18next 복수형 접미사(_one·_other 등)는 키 이름이 아니라 i18next 규약이라 떼고 본다.
+    if (!KEBAB_RE.test(key.replace(PLURAL_SUFFIX, ''))) {
       violations.push({ file: name, key, path });
     }
   }

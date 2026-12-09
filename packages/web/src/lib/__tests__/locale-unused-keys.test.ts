@@ -28,31 +28,20 @@ import { DATE_RANGE_PRESETS } from '../../components/DateRangeDropdown';
 import { CACHE_SLICE_IDS } from '../../components/chart-data';
 import { CATEGORY_CLASS } from '../../features/dashboard/obs-card-data';
 import { HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
+import { LANGS, loadLocale } from '../../test-support/locales';
 
-const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const LOCALES_DIR = join(WEB_DIR, 'locales');
-const SRC_DIR = join(WEB_DIR, 'src');
-const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
+const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const NAMESPACES = ['ui', 'common', 'badges', 'request', 'session'] as const;
 type Ns = (typeof NAMESPACES)[number];
 
 /** 일부러 남기는 키(`ns:키` → 사유). 비어 있는 것이 정상. */
 const KEEP: Record<string, string> = {};
 
-type Json = { [k: string]: unknown };
-
-function flatten(obj: Json, prefix = ''): string[] {
-  return Object.entries(obj).flatMap(([k, v]) => {
-    const key = prefix ? `${prefix}.${k}` : k;
-    return v !== null && typeof v === 'object' ? flatten(v as Json, key) : [key];
-  });
-}
-
 /** i18next 복수형 접미. */
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 
 function loadKeys(lang: string, ns: Ns): string[] {
-  return flatten(JSON.parse(readFileSync(join(LOCALES_DIR, lang, `${ns}.json`), 'utf8')) as Json);
+  return Object.keys(loadLocale(lang, ns)); // 평평한 키(test-support/locales)
 }
 
 /** 잎 키 목록 → 잎이 아닌 묶음 경로(`ns:a`, `ns:a.b` …). */

@@ -17,10 +17,7 @@ import { rangeLabel } from '../DateRangeDropdown';
 import { TimelineMeta } from '../TimelineMeta';
 import { Chart } from '../Chart';
 import type { DataByKind } from '../chart-data';
-import koUi from '../../../locales/ko/ui.json';
-import enUi from '../../../locales/en/ui.json';
-import jaUi from '../../../locales/ja/ui.json';
-import zhUi from '../../../locales/zh/ui.json';
+import { LANGS, msg } from '../../test-support/locales';
 
 type TestT = (key: string, vars?: Record<string, unknown>) => string;
 const t: TestT = (key, vars) => (vars?.period != null ? `${key}|${String(vars.period)}` : key);
@@ -81,12 +78,11 @@ describe('Chart — 도넛 기간 표시', () => {
 
 describe('새 문구 키 — 4개 언어', () => {
   it('{{period}} 를 쓰는 키가 모두 있다', () => {
-    for (const ui of [koUi, enUi, jaUi, zhUi] as unknown as Array<Record<string, Record<string, any>>>) {
-      const tm = ui.html['timeline-meta'];
+    for (const lang of LANGS) {
       for (const k of ['quality-group-label-period', 'volume-group-label-period', 'quality-group-aria-period', 'volume-group-aria-period']) {
-        expect(tm[k]).toContain('{{period}}');
+        expect(msg(lang, `ui:html.timeline-meta.${k}`)).toContain('{{period}}');
       }
-      expect(ui.chart['period-label']).toContain('{{period}}');
+      expect(msg(lang, 'ui:chart.period-label')).toContain('{{period}}');
     }
   });
 });

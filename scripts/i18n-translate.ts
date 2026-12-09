@@ -30,6 +30,9 @@ const LANG_NAMES: Record<string, string> = {
 const ALL_PACKAGES = ['web', 'tui'] as const;
 type Package = typeof ALL_PACKAGES[number];
 
+/** 언어리소스를 한 줄에 키 하나인 평평한 JSON("a.b.c": "…")으로 쓰는 패키지 — 중첩으로 되돌리지 않는다. */
+const FLAT_KEY_PACKAGES: ReadonlySet<Package> = new Set<Package>(['web']);
+
 /** 처리 결과 행 */
 interface ResultRow {
   pkg: Package;
@@ -371,9 +374,8 @@ async function processNamespace({
   const existingTarget = readJson(targetPath);
   const existingFlat = flatten(existingTarget);
   const mergedFlat = { ...existingFlat, ...valid };
-  const mergedNested = unflatten(mergedFlat);
 
-  writeJson(targetPath, mergedNested);
+  writeJson(targetPath, FLAT_KEY_PACKAGES.has(pkg) ? mergedFlat : unflatten(mergedFlat));
   row.translated = Object.keys(valid).length;
 
   return row;

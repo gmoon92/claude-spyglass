@@ -14,10 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { RequestRow } from '../index';
-import koSession from '../../../../locales/ko/session.json';
-import enSession from '../../../../locales/en/session.json';
-import jaSession from '../../../../locales/ja/session.json';
-import zhSession from '../../../../locales/zh/session.json';
+import { LANGS, msg } from '../../../test-support/locales';
 
 function row(type: 'prompt' | 'tool_call' | 'response') {
   return {
@@ -61,8 +58,8 @@ describe('prompt 행 토큰 셀', () => {
   it('빈 이유를 툴팁으로 알린다(4개 언어에 문구가 있다)', () => {
     const html = render(row('prompt'));
     expect(td(html, 'in').tip).toBe('session:rows.prompt-tokens-tip');
-    for (const rows of [koSession.rows, enSession.rows, jaSession.rows, zhSession.rows]) {
-      expect((rows as Record<string, unknown>)['prompt-tokens-tip']).toBeTruthy();
+    for (const lang of LANGS) {
+      expect(msg(lang, 'session:rows.prompt-tokens-tip')).toBeTruthy();
     }
   });
 

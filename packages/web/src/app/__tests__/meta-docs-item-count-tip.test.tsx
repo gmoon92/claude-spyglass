@@ -14,10 +14,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useAppStore } from '../../stores/app-store';
 import { ensureDom } from '../../test-support/ensure-dom';
-import koUi from '../../../locales/ko/ui.json';
-import enUi from '../../../locales/en/ui.json';
-import jaUi from '../../../locales/ja/ui.json';
-import zhUi from '../../../locales/zh/ui.json';
+import { LANGS, msg } from '../../test-support/locales';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,14 +45,14 @@ describe("프로젝트 표 '항목' 열 머리 툴팁", () => {
     const th = container.querySelectorAll<HTMLElement>('tr.thead-metadocs th')[1];
     expect(th).toBeTruthy();
     expect(th.getAttribute('data-tip')).toBe('ui:html.left-panel.th-item-title');
-    const ko = koUi.html['left-panel']['th-item-title'];
+    const ko = msg('ko', 'ui:html.left-panel.th-item-title') ?? '';
     expect(ko).toContain('이 프로젝트에 정의된 문서 수');
     expect(ko).toContain("'전체'");
   });
 
   it('4개 언어 모두 문구가 있다', () => {
-    for (const ui of [koUi, enUi, jaUi, zhUi]) {
-      const v = (ui.html['left-panel'] as Record<string, string>)['th-item-title'];
+    for (const lang of LANGS) {
+      const v = msg(lang, 'ui:html.left-panel.th-item-title') ?? '';
       expect(typeof v).toBe('string');
       expect(v.length).toBeGreaterThan(0);
     }

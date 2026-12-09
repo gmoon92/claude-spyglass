@@ -6,14 +6,12 @@
  * D8: 'dedup 카탈로그'·'payload decode'·'system_hash' 처럼 내부 용어로만 상황을 말하던 안내문을
  *   무슨 일인지·왜 그런지 알 수 있는 문장으로 바꿨다. 4개 언어 모두 내부 용어가 돌아오지 않게 지킨다.
  *
- * 의존성: packages/web/locales/{ko,en,ja,zh}/ui.json 을 파일로 직접 읽는다.
+ * 의존성: packages/web/locales/{ko,en,ja,zh}/ui.json 을 test-support/locales 로 읽는다.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { loadLocale } from '../../test-support/locales';
+import type { FlatLocale } from '../locale-flat';
 
-const LOCALES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../locales');
 const LANGS = ['ko', 'ja', 'zh'] as const;
 /** 번역돼야 하는 키와, 값에 남으면 안 되는 영문 표기. */
 const MUST_TRANSLATE: Record<string, RegExp> = {
@@ -22,16 +20,14 @@ const MUST_TRANSLATE: Record<string, RegExp> = {
   'anomaly.agent-spike.summary': /larger than|parent row/i,
 };
 
-type Json = Record<string, unknown>;
-
-function at(obj: Json, path: string): string {
-  const v = path.split('.').reduce<unknown>((o, k) => (o as Json | undefined)?.[k], obj);
-  if (typeof v !== 'string') throw new Error(`missing string key: ${path}`);
+function at(flat: FlatLocale, key: string): string {
+  const v = flat[key];
+  if (typeof v !== 'string') throw new Error(`missing string key: ${key}`);
   return v;
 }
 
 describe.each(LANGS)('영문 그대로였던 문구 번역 — %s', (lang) => {
-  const ui = JSON.parse(readFileSync(join(LOCALES_DIR, lang, 'ui.json'), 'utf8')) as Json;
+  const ui = loadLocale(lang, 'ui');
 
   it.each(Object.entries(MUST_TRANSLATE))('%s', (key, english) => {
     expect(at(ui, key)).not.toMatch(english);
@@ -50,7 +46,7 @@ const PLAIN_MESSAGES: Record<string, RegExp> = {
 };
 
 describe.each(['ko', 'en', 'ja', 'zh'] as const)('막연한·내부 용어 안내문 교체(D8) — %s', (lang) => {
-  const ui = JSON.parse(readFileSync(join(LOCALES_DIR, lang, 'ui.json'), 'utf8')) as Json;
+  const ui = loadLocale(lang, 'ui');
 
   it.each(Object.entries(PLAIN_MESSAGES))('%s 에 내부 용어가 없다', (key, jargon) => {
     expect(at(ui, key)).not.toMatch(jargon);

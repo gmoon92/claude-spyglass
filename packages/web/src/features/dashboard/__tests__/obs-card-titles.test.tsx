@@ -13,10 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { i18next } from '../../../lib/i18n';
 import { BurnRateCard, CacheHealthCard, LivePulseCard } from '../ObsPanel';
 import { OBS_TOOLTIP_KEYS } from '../tooltip';
-import koUi from '../../../../locales/ko/ui.json';
-import enUi from '../../../../locales/en/ui.json';
-import jaUi from '../../../../locales/ja/ui.json';
-import zhUi from '../../../../locales/zh/ui.json';
+import { LANGS, childNames, loadLocale, msg } from '../../../test-support/locales';
 
 beforeAll(async () => { await i18next.changeLanguage('en'); });
 afterAll(async () => { await i18next.changeLanguage('ko'); });
@@ -69,19 +66,19 @@ describe('obs 카드 제목·툴팁', () => {
   }
 
   it('제목·툴팁 문구가 4개 언어에 있다', () => {
-    for (const ui of [koUi, enUi, jaUi, zhUi] as unknown as Array<Record<string, Record<string, any>>>) {
-      for (const k of ['title-tokens', 'title-cache', 'title-activity']) expect(ui['obs-panel'][k]).toBeTruthy();
+    for (const lang of LANGS) {
+      for (const k of ['title-tokens', 'title-cache', 'title-activity']) expect(msg(lang, `ui:obs-panel.${k}`)).toBeTruthy();
       for (const k of ['cache-hit', 'last-activity']) {
-        expect(ui['obs-tooltip'][k].title).toBeTruthy();
-        expect(ui['obs-tooltip'][k].desc).toBeTruthy();
+        expect(msg(lang, `ui:obs-tooltip.${k}.title`)).toBeTruthy();
+        expect(msg(lang, `ui:obs-tooltip.${k}.desc`)).toBeTruthy();
       }
     }
   });
 
   it('툴팁 키 레지스트리와 4개 언어 obs-tooltip 키가 같다(지운 cache-health 가 남지 않고, 새 카드 키가 빠지지 않는다)', () => {
     const registry = [...OBS_TOOLTIP_KEYS].sort();
-    for (const ui of [koUi, enUi, jaUi, zhUi] as unknown as Array<Record<string, Record<string, unknown>>>) {
-      expect(Object.keys(ui['obs-tooltip']).sort()).toEqual(registry);
+    for (const lang of LANGS) {
+      expect(childNames(loadLocale(lang, 'ui'), 'obs-tooltip').sort()).toEqual(registry);
     }
     expect(registry).not.toContain('cache-health');
   });
@@ -107,9 +104,8 @@ describe('캐시 적중률 카드 — 추정 표시·정의 (ops: cache-trend es
       ja: ['新しい入力', 'キャッシュ書き込み', 'キャッシュ読み取り'],
       zh: ['新输入', '缓存写入', '缓存读取'],
     };
-    const all = { ko: koUi, en: enUi, ja: jaUi, zh: zhUi } as unknown as Record<string, Record<string, Record<string, any>>>;
     for (const [lang, words] of Object.entries(expected)) {
-      const desc: string = all[lang]['obs-tooltip']['cache-hit'].desc;
+      const desc = msg(lang, 'ui:obs-tooltip.cache-hit.desc') ?? '';
       for (const w of words) expect(desc, `${lang}: ${w}`).toContain(w);
       expect(desc, `${lang}: 예전 분모 문구가 남음`).not.toMatch(/\(input \+ cache read\)|입력 \+ 캐시 읽기\)\)/);
     }
