@@ -13,6 +13,10 @@ import {
   getSessionById,
 } from '@spyglass/storage';
 import { processHookEvent, collectHandler, handleHookHttpRequest, type NormalizedHookPayload } from '../hook';
+import { servedPorts } from '@spyglass/types';
+
+/** 이 서버가 내준 화면의 Origin — CORS 는 이 서버 포트(설정값)의 화면만 허용한다(types served-endpoints). */
+const SERVED_ORIGIN = `http://localhost:${[...servedPorts()][0]}`;
 
 const TEST_DB_PATH = `/tmp/spyglass-collect-test-${Date.now()}.db`;
 
@@ -168,7 +172,7 @@ describe('Collect API', () => {
       const req = new Request('http://localhost:9999/collect', {
         method: 'POST',
         // CORS SSoT 전환(보안): 와일드카드('*') 제거 후 동작 검증을 위해 허용 origin 명시.
-        headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
+        headers: { 'Content-Type': 'application/json', Origin: SERVED_ORIGIN },
         body: JSON.stringify(payload),
       });
 
@@ -181,7 +185,7 @@ describe('Collect API', () => {
       expect(body.saved).toBe(true);
 
       // CORS 헤더 확인 — 와일드카드 대신 허용 origin echo + Vary: Origin.
-      expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3000');
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(SERVED_ORIGIN);
       expect(res.headers.get('Vary')).toBe('Origin');
     });
 

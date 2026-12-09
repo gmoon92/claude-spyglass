@@ -21,6 +21,10 @@ import { unlinkSync } from 'fs';
 import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
 import { handleHookHttpRequest } from '../http-entry';
 import type { HookProcessResult } from '../types';
+import { servedPorts } from '@spyglass/types';
+
+/** 이 서버가 내준 화면의 Origin — CORS 는 이 서버 포트(설정값)의 화면만 허용한다(types served-endpoints). */
+const SERVED_ORIGIN = `http://localhost:${[...servedPorts()][0]}`;
 
 const TEST_DB_PATH = `/tmp/spyglass-http-entry-${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}.db`;
 
@@ -28,7 +32,7 @@ function postJson(body: unknown): Request {
   return new Request('http://localhost/collect', {
     method: 'POST',
     // CORS SSoT 전환(보안): 허용 origin(localhost) 을 명시해 echo 동작을 검증.
-    headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:3000' },
+    headers: { 'Content-Type': 'application/json', Origin: SERVED_ORIGIN },
     body: JSON.stringify(body),
   });
 }
@@ -103,7 +107,7 @@ describe('T3 — /collect 진입점 검증 + 응답 shape', () => {
     expect(typeof body.request_id).toBe('string');
     expect(body.request_id.startsWith('pre-')).toBe(true); // PreToolUseHandler prefix
     // CORS SSoT 전환: 와일드카드('*') 대신 허용 origin echo + Vary: Origin (jsonResponse contract)
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3000');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(SERVED_ORIGIN);
     expect(res.headers.get('Vary')).toBe('Origin');
   });
 
