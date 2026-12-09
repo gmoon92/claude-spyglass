@@ -211,6 +211,15 @@ describe('useKeyboardShortcuts — 레거시 wireKeyboard 동작 동치', () => 
     expect(useAppStore.getState().rightView).toBe('default');
   });
 
+  // X7(디자인 워커): Esc 로 세션 상세에서 돌아와도 왼쪽 세션 행의 선택 표시가 남았다(selectedSession 유지).
+  it('ESC 로 상세에서 돌아오면 세션 선택도 풀린다(왼쪽 행 선택 표시 제거)', () => {
+    mount();
+    useAppStore.setState({ rightView: 'detail', selectedSession: 'sess-1' });
+    pressKey({ key: 'Escape' });
+    expect(useAppStore.getState().rightView).toBe('default');
+    expect(useAppStore.getState().selectedSession).toBeNull();
+  });
+
   it('ESC 우선순위 4 — detail 뷰면 default 로 복귀(레거시 onCloseDetail)', () => {
     mount();
     useAppStore.setState({ rightView: 'detail' });
