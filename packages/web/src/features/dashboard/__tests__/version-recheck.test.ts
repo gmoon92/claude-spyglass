@@ -78,3 +78,51 @@ describe('version-check-controller — 화면을 열 때 재확인', () => {
     ctrl.stop();
   });
 });
+
+describe('recheckNow — 설정 화면 [다시 확인] (C1)', () => {
+  it("versionUrl('now') 는 ?recheck=now", () => {
+    expect(versionUrl('now')).toBe('/api/version?recheck=now');
+  });
+
+  it('recheck=now 로 요청하고 checking 이 풀릴 때까지 다시 받아 배지를 바꾼 뒤 끝난다', async () => {
+    const replies: VersionPayload[] = [
+      { currentVersion: '1.0.0', latestTag: '1.0.0', checkStatus: 'failed', checking: true },
+      { currentVersion: '1.0.0', latestTag: '1.0.0', checkStatus: 'failed', checking: true },
+      { currentVersion: '1.0.0', latestTag: '1.1.0', updateAvailable: true, checkStatus: 'ok', checking: false },
+    ];
+    const asks: Array<boolean | 'now' | undefined> = [];
+    const states: string[] = [];
+    const ctrl = createVersionCheckController({
+      fetchVersion: async (opts) => { asks.push(opts?.recheck); return replies.shift() ?? null; },
+      onState: (s) => states.push(s.badge),
+      intervalMs: 60 * 60_000,
+    });
+    let done = false;
+    void ctrl.recheckNow().then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(done).toBe(true);
+    expect(asks).toEqual(['now', undefined, undefined]);
+    expect(states.at(-1)).toBe('available');
+    // 화면을 열 때의 3초 뒤 한 번 더 받기는 걸지 않는다 — 더 받지 않는다.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asks.length).toBe(3);
+    ctrl.stop();
+  });
+
+  it('서버가 계속 조회 중이어도 약 10초 뒤에는 끝난다', async () => {
+    let n = 0;
+    const ctrl = createVersionCheckController({
+      fetchVersion: async () => { n++; return { currentVersion: '1.0.0', checking: true }; },
+      onState: () => {},
+      intervalMs: 60 * 60_000,
+    });
+    let done = false;
+    void ctrl.recheckNow().then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(done).toBe(true);
+    expect(n).toBe(11);
+    ctrl.stop();
+  });
+});

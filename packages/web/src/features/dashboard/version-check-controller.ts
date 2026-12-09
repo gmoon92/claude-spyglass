@@ -33,9 +33,13 @@ export interface VersionPayload {
   checking?: boolean;
 }
 
-/** fetchVersion 옵션 — recheck: 서버에 최신 태그 재확인을 요청(화면을 열 때만). */
+/**
+ * fetchVersion 옵션 — recheck: 서버에 최신 태그 재확인을 요청.
+ *   true : 화면을 열 때(서버 최소 간격 5분).
+ *   'now': 사용자가 설정 화면 [다시 확인] 을 눌렀을 때(서버 최소 간격 30초).
+ */
 export interface FetchVersionOptions {
-  recheck?: boolean;
+  recheck?: boolean | 'now';
 }
 
 /** 배지 뷰모델 — 상태 + 표시용 버전(컴포넌트 controlled props 로 전달). */
@@ -61,8 +65,10 @@ export interface VersionCheckDeps {
 }
 
 export interface VersionCheckController {
-  /** 1회 갱신 — fetchVersion → resolveBadgeState → onState/onCache/onShallow. stop 후 no-op. */
-  refresh: () => Promise<void>;
+  /** 1회 갱신 — fetchVersion → resolveBadgeState → onState/onCache/onShallow. 받은 payload(없으면 null). stop 후 no-op. */
+  refresh: () => Promise<VersionPayload | null>;
+  /** 지금 다시 확인([다시 확인]) — 서버에 재확인을 요청하고, 조회가 끝날 때까지(최대 약 10초) 다시 받아 배지를 바꾼다. */
+  recheckNow: () => Promise<void>;
   /** 폴링 시작 — 즉시 1회 + intervalMs 마다 refresh. */
   start: () => void;
   /** 정지 — interval clear + 이후 통지 차단(언마운트 cleanup). */
@@ -72,6 +78,9 @@ export interface VersionCheckController {
 const DEFAULT_INTERVAL_MS = 10 * 60 * 1000;
 /** 서버가 조회 중(checking)이라고 답했을 때 다시 받기까지의 대기 — HEAD 한 번이면 보통 1초 안에 끝난다. */
 const RECHECK_FOLLOWUP_MS = 3000;
+/** [다시 확인] 뒤 조회가 끝났는지 다시 받는 간격·횟수 — 사용자가 기다리는 중이라 짧게, 서버 조회 시간 상한(약 10초)까지. */
+const RECHECK_NOW_POLL_MS = 1000;
+const RECHECK_NOW_MAX_POLLS = 10;
 
 /**
  * 버전 폴링 컨트롤러 — fetchVersion 결과를 배지/캐시/shallow 통지로 결선한다.
@@ -92,15 +101,15 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
    * @param opts.recheck 서버에 재확인 요청(화면을 열 때 1회). 응답이 checking 이면 RECHECK_FOLLOWUP_MS 뒤 한 번만
    *   더 받는다 — 다시 받는 조회는 recheck 없이라 반복되지 않는다.
    */
-  async function refresh(opts?: FetchVersionOptions): Promise<void> {
-    if (stopped) return;
+  async function refresh(opts?: FetchVersionOptions): Promise<VersionPayload | null> {
+    if (stopped) return null;
     let payload: VersionPayload | null;
     try {
       payload = await fetchVersion(opts);
     } catch {
       payload = null;
     }
-    if (stopped) return;
+    if (stopped) return null;
 
     if (!payload) {
       // 응답 없음 — cache 있으면 latest, 없으면 loading(원본 catch/!ok 분기 1:1).
@@ -109,7 +118,7 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
       } else {
         onState({ badge: 'loading' });
       }
-      return;
+      return null;
     }
 
     cache = payload;
@@ -134,8 +143,18 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
     const isGit = !payload.updateChannel || payload.updateChannel === 'git';
     onShallow?.(isGit && Boolean(payload.isShallowRepository));
 
-    if (opts?.recheck && payload.checking && followup === null) {
+    // 화면을 열 때만 한 번 더 받는다 — [다시 확인](recheck 'now')은 recheckNow 가 끝날 때까지 직접 받는다.
+    if (opts?.recheck === true && payload.checking && followup === null) {
       followup = setTimeout(() => { void refresh(); }, RECHECK_FOLLOWUP_MS);
+    }
+    return payload;
+  }
+
+  async function recheckNow(): Promise<void> {
+    let payload = await refresh({ recheck: 'now' });
+    for (let i = 0; payload?.checking && !stopped && i < RECHECK_NOW_MAX_POLLS; i++) {
+      await new Promise((resolve) => setTimeout(resolve, RECHECK_NOW_POLL_MS));
+      payload = await refresh();
     }
   }
 
@@ -158,5 +177,5 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
     }
   }
 
-  return { refresh, start, stop };
+  return { refresh, recheckNow, start, stop };
 }

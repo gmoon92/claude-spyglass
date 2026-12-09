@@ -150,11 +150,14 @@ const STATUS_PATH = '/api/status';
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_INTERVAL_MS = 60_000;
 
-/** GET /api/status → StatusPayload. 실패(HTTP 오류·!success·형식 오류·abort)는 null. */
-export async function fetchStatus(signal?: AbortSignal): Promise<StatusPayload | null> {
+/**
+ * GET /api/status → StatusPayload. 실패(HTTP 오류·!success·형식 오류·abort)는 null.
+ * @param fresh 서버 10초 캐시를 건너뛰고 새로 판정(?fresh=1) — 사용자가 [다시 확인] 을 눌렀을 때.
+ */
+export async function fetchStatus(signal?: AbortSignal, fresh = false): Promise<StatusPayload | null> {
   try {
     const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
-    const res = await fetch(STATUS_PATH, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    const res = await fetch(fresh ? `${STATUS_PATH}?fresh=1` : STATUS_PATH, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!res.ok) return null;
     const json = (await res.json()) as { success?: boolean; data?: unknown };
     if (!json.success) return null;
@@ -168,8 +171,8 @@ export interface StatusState {
   data: StatusPayload | null;
   /** 첫 응답 전까지 true. */
   loading: boolean;
-  /** 바로 다시 읽기(예: 설정을 고친 직후). */
-  refresh: () => void;
+  /** 바로 다시 읽기(예: 설정을 고친 직후). fresh 면 서버 캐시도 건너뛴다([다시 확인]). */
+  refresh: (opts?: { fresh?: boolean }) => void;
 }
 
 export interface UseStatusOptions {
@@ -187,16 +190,16 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
   const { intervalMs = DEFAULT_INTERVAL_MS, keepLastOnError = false } = options;
   const [data, setData] = useState<StatusPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const loadRef = useRef<() => void>(() => {});
+  const loadRef = useRef<(fresh?: boolean) => void>(() => {});
 
   useEffect(() => {
     let inflight: AbortController | null = null;
     let cancelled = false;
-    const load = (): void => {
+    const load = (fresh = false): void => {
       inflight?.abort();
       const ctrl = new AbortController();
       inflight = ctrl;
-      void fetchStatus(ctrl.signal).then((next) => {
+      void fetchStatus(ctrl.signal, fresh).then((next) => {
         if (cancelled || ctrl.signal.aborted) return;
         setData((prev) => (next === null && keepLastOnError ? prev : next));
         setLoading(false);
@@ -206,7 +209,7 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
     load();
     const onFocus = (): void => load();
     window.addEventListener('focus', onFocus);
-    const timer = intervalMs > 0 ? setInterval(load, intervalMs) : null;
+    const timer = intervalMs > 0 ? setInterval(() => load(), intervalMs) : null;
     return () => {
       cancelled = true;
       window.removeEventListener('focus', onFocus);
@@ -215,6 +218,6 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
     };
   }, [intervalMs, keepLastOnError]);
 
-  const refresh = useCallback(() => loadRef.current(), []);
+  const refresh = useCallback((opts?: { fresh?: boolean }) => loadRef.current(opts?.fresh === true), []);
   return { data, loading, refresh };
 }
