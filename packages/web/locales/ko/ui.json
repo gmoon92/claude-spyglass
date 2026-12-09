@@ -99,7 +99,9 @@
       "tabs-aria": "메타 문서 서브 탭",
       "body-aria": "메타 문서 본문",
       "tool-stats-aria": "프로젝트 도구 통계",
-      "top-calls-aria": "호출 많은 순 목록"
+      "top-calls-aria": "호출 많은 순 목록",
+      "top-calls-title": "호출 많은 순",
+      "top-calls-title-tip": "완료된 호출 수로 줄 세운 메타 문서입니다. 같은 이름이 여러 프로젝트에 있어도 한 줄로 셉니다."
     },
     "footer": {
       "help-title": "단축키 (?)",
@@ -269,7 +271,8 @@
     "agent-models-tip": "이 에이전트가 실제로 쓴 모델(실행 횟수, 최근 30일 기록 안): {{list}}",
     "type-tip-agent": "Claude 가 일을 나눠 맡기는 보조 Claude 의 정의입니다.",
     "type-tip-skill": "미리 정해 둔 작업 절차입니다. Claude 가 필요할 때 불러 씁니다.",
-    "type-tip-command": "/이름 으로 직접 실행하는 미리 만든 명령(슬래시 명령)입니다."
+    "type-tip-command": "/이름 으로 직접 실행하는 미리 만든 명령(슬래시 명령)입니다.",
+    "other-locations-tip": "같은 이름의 정의가 다른 경로에 {{count}}곳 더 있습니다: {{list}}. 호출 수는 이름 기준으로 한 번만 셉니다."
   },
   "tool-stats": {
     "no-data": "데이터가 없습니다",

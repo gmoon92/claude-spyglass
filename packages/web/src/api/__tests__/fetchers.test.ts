@@ -368,6 +368,12 @@ describe('fetchMetaDocs (meta-docs-view.js:460 데이터 역전)', () => {
     expect(rows[1].id).toBeUndefined();
   });
 
+  it('이름당 1행으로 받는다(?group=name) — 경로마다 1행이면 같은 스킬이 두 번 세어진다(M-2)', async () => {
+    responder = () => ({ data: [] });
+    await fetchMetaDocs();
+    expect(calls[0].url).toContain('group=name');
+  });
+
   it('project 인자 → ?project= 부착(meta-docs-project-filter-parity)', async () => {
     responder = () => ({ data: [] });
     await fetchMetaDocs({ project: 'claude-code-system' });

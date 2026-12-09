@@ -392,7 +392,10 @@ export async function fetchMetaDocs(
 ): Promise<MetaDocRowRaw[]> {
   const { project = null, range = {}, signal, includeDeleted = false } = params;
   const useProject = project != null && project !== GLOBAL_PROJECT_KEY;
+  // group=name — 이름당 1행(정의 위치는 sources[] 로 접힘). 경로마다 1행이면 허브·toy 가 같이 쓰는 스킬이
+  //   두 줄로 나와 배지·랭킹에 두 번 들어갔다(ux-clarity 점검 M-2·M-14, commit 36·36).
   const url = withQuery(`${API}/api/meta-docs`, {
+    group: 'name',
     project: useProject ? project : undefined,
     fromTs: range.from,
     toTs: range.to,

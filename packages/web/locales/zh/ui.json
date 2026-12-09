@@ -99,7 +99,9 @@
       "tabs-aria": "Behavior Definitions 子标签",
       "body-aria": "Behavior Definitions 正文",
       "tool-stats-aria": "项目工具统计",
-      "top-calls-aria": "按调用次数排序"
+      "top-calls-aria": "按调用次数排序",
+      "top-calls-title": "调用最多",
+      "top-calls-title-tip": "按已完成调用次数排序的元文档。同名定义即使存在于多个项目中，也只算一行。"
     },
     "footer": {
       "help-title": "键盘快捷键 (?)",
@@ -269,7 +271,8 @@
     "agent-models-tip": "该 Agent 实际使用的模型(运行次数，最近30天记录内): {{list}}",
     "type-tip-agent": "Claude 分派部分工作的辅助 Claude 的定义。",
     "type-tip-skill": "预先定义的工作流程，Claude 需要时调用。",
-    "type-tip-command": "通过 /名称 直接运行的预制命令(斜杠命令)。"
+    "type-tip-command": "通过 /名称 直接运行的预制命令(斜杠命令)。",
+    "other-locations-tip": "同名定义还存在于另外 {{count}} 处：{{list}}。调用次数按名称只计一次。"
   },
   "tool-stats": {
     "no-data": "暂无数据",

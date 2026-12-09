@@ -764,6 +764,16 @@ body[data-app-mode="metadocs"] #metaDocsToolStats {
 .meta-docs-tool-stats .obs-panel {
   padding: var(--space-2);
 }
+/* 호출 순위 제목(M-14) — 막대만 있으면 무엇의 순위인지 몰랐다. obs-card-title 과 같은 글자 체계. */
+.meta-docs-top-calls-title {
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  color: var(--text-3);
+  margin-bottom: var(--space-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* cardToolCategories 단일 카드 컨테이너이므로 obs-panel gap은 의미 없음 — 그대로 유지 OK. */
 
 /* === 좌측 thead 모드별 분기 + [동기화] 셀 (meta-docs feedback ADR 2026-05-14) ===
@@ -1085,4 +1095,11 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .meta-doc-agent-model-more {
   font-size: 10px;
   color: var(--text-3, #a0a0a0);
+}
+/* 같은 이름 정의가 다른 경로에도 있음(+N, M-2) — 툴팁에 경로 목록. */
+.meta-doc-other-locations {
+  margin-left: 4px;
+  font-size: 10px;
+  color: var(--text-3, #a0a0a0);
+  vertical-align: middle;
 }
