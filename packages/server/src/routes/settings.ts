@@ -45,6 +45,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { getLatestMigrationFile, getRetentionDays, getCasStats, type CasStats } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
+import { invalidateStatusCache } from './status';
 import { probeAllVersions, probeSqlite3, type VersionProbeResult } from '../settings/version-probe';
 import { detectHookStatus } from '../settings/hook-detect';
 import {
@@ -106,10 +107,12 @@ let _diagCache: { data: unknown; ts: number } | null = null;
  * /api/settings/diag 응답 캐시 무효화 — 즉시.
  *
  * 호출자: mutation 핸들러 (hooks apply/restore, graph-db install, proxy install/
- *   restore). 다음 GET /api/settings/diag 요청이 fresh 데이터를 받도록 보장.
+ *   restore). 다음 GET /api/settings/diag·/api/status 요청이 fresh 데이터를 받도록 보장.
  */
 function invalidateDiagCacheNow(): void {
   _diagCache = null;
+  // 상태 API(설정 한 장·대시보드 한 줄)도 같은 순간 낡는다 — 비우지 않으면 고친 직후 10초 동안 고치기 전 상태가 보인다.
+  invalidateStatusCache();
 }
 
 // =============================================================================

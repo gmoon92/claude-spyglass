@@ -12,7 +12,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { jsonResponse, type RouteHandler } from './_shared';
-import { getVersionCache, isCheckInFlight, refreshAfterUpdate, requestCheck, type VersionCheckStatus } from '../version-checker';
+import { getVersionCache, isCheckInFlight, refreshAfterUpdate, requestCheck, USER_RECHECK_GAP_MS, type VersionCheckStatus } from '../version-checker';
 import {
   detectMigrationLag,
   getLastMigrationRun,
@@ -135,8 +135,12 @@ export interface UpdateResponseData {
 // =============================================================================
 
 function handleGetVersion(db: Database, url: URL): Response {
-  // 화면을 열 때 재확인 요청 — 기다리지 않고 지금 값을 돌려준다(라우터가 동기). 최소 간격은 requestCheck 가 지킨다.
-  if (url.searchParams.get('recheck') === '1') void requestCheck();
+  // 재확인 요청 — 기다리지 않고 지금 값을 돌려준다(라우터가 동기). 화면은 checking 이 풀릴 때까지 다시 받는다.
+  //   recheck=1  : 화면을 열 때. 최소 간격 5분(requestCheck 기본).
+  //   recheck=now: 사용자가 설정 화면 [다시 확인] 을 눌렀을 때. 최소 간격 30초(USER_RECHECK_GAP_MS).
+  const recheck = url.searchParams.get('recheck');
+  if (recheck === '1') void requestCheck();
+  else if (recheck === 'now') void requestCheck(USER_RECHECK_GAP_MS);
   const cache = getVersionCache();
 
   // 안전한 기본값 — 어느 데이터 조회 실패해도 응답 자체는 깨지지 않도록.

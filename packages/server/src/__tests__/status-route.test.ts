@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
 import { SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
-import { resetStatusCache } from '../routes/status';
+import { invalidateStatusCache } from '../routes/status';
 import { markAlive, recordBootGap } from '../runtime/collection-gap';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -43,7 +43,7 @@ beforeAll(() => {
   request.run('r3', 'today-b', MIDNIGHT + 2, 'prompt');
   session.run('yesterday', 'hub', MIDNIGHT - 7_200_000); // 어제만 활동
   request.run('r4', 'yesterday', MIDNIGHT - 60_000, 'prompt');
-  resetStatusCache();
+  invalidateStatusCache();
 });
 afterAll(() => {
   db.close();
@@ -74,14 +74,14 @@ describe('GET /api/status', () => {
   });
 
   it('마지막 훅 이벤트 시각이 detail 에 들어간다', async () => {
-    resetStatusCache();
+    invalidateStatusCache();
     const body = await (await call()).json();
     const hooks = body.data.items.find((i: { id: string }) => i.id === 'hooks');
     expect(hooks.detail.lastEventAt).toBe(NOW - 60_000);
   });
 
   it('격리된 HOME 에는 settings.json 이 없으므로 훅은 미등록(문제)', async () => {
-    resetStatusCache();
+    invalidateStatusCache();
     const body = await (await call()).json();
     const hooks = body.data.items.find((i: { id: string }) => i.id === 'hooks');
     expect(hooks).toMatchObject({ level: 'error', reason: 'not-registered', fix: 'settings#hooks' });
@@ -89,25 +89,25 @@ describe('GET /api/status', () => {
   });
 
   it('today.sessions — 로컬 자정 이후 활동한 세션 수(대시보드 "오늘" 과 같은 기준)', async () => {
-    resetStatusCache();
+    invalidateStatusCache();
     const body = await (await call()).json();
     expect(body.data.today).toEqual({ sessions: 2 });
   });
 
   it('gap — 공백이 없으면 null', async () => {
-    resetStatusCache();
+    invalidateStatusCache();
     const body = await (await call()).json();
     expect(body.data.gap).toBeNull();
   });
 
   it('gap — 다시 켜진 지 24시간 안의 수집 공백을 { from, to } 로 주고, overall 은 바꾸지 않는다', async () => {
-    resetStatusCache();
+    invalidateStatusCache();
     const before = (await (await call()).json()).data.overall;
     const from = NOW - 3 * 3_600_000;
     const to = NOW - 3_600_000;
     markAlive(db.instance, from);
     recordBootGap(db.instance, to);
-    resetStatusCache();
+    invalidateStatusCache();
     const body = await (await call()).json();
     expect(body.data.gap).toEqual({ from, to });
     expect(body.data.overall).toBe(before);

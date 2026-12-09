@@ -12,6 +12,8 @@
  *   확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
  *
  * 캐시: 10초 — 여러 화면이 진입·포커스·주기로 읽어도 settings.json·셸 프로필·DB 를 매번 다시 보지 않게.
+ *   `?fresh=1`(설정 화면 [다시 확인])은 캐시를 건너뛰고 새로 판정한다 — 사용자가 파일을 직접 고친 뒤 바로 확인한다.
+ *   설정을 바꾸는 요청(routes/settings.ts 훅·프록시 설치·되돌리기 등)은 성공하면 invalidateStatusCache 로 비운다.
  *
  * 의존성: ../status/collect, ../status/evaluate, @spyglass/storage getSessionStats
  * 호출 흐름: api.ts (비동기 라우터) → statusRouter → collectStatusInputs → evaluateStatus
@@ -29,10 +31,11 @@ type StatusResponseData = StatusReport & { today: { sessions: number | null }; g
 let cached: { data: StatusResponseData; at: number } | null = null;
 
 export async function statusRouter(req: Request, db: Database): Promise<Response | null> {
-  const path = new URL(req.url).pathname;
-  if (path !== '/api/status' || req.method !== 'GET') return null;
+  const url = new URL(req.url);
+  if (url.pathname !== '/api/status' || req.method !== 'GET') return null;
   const now = Date.now();
-  if (!cached || now - cached.at >= STATUS_CACHE_TTL_MS) {
+  const fresh = url.searchParams.get('fresh') === '1';
+  if (fresh || !cached || now - cached.at >= STATUS_CACHE_TTL_MS) {
     const report = evaluateStatus(await collectStatusInputs(db, now));
     cached = {
       data: { ...report, today: { sessions: countTodaySessions(db, now) }, gap: findRecentGap(db, now) },
@@ -60,7 +63,7 @@ function findRecentGap(db: Database, now: number): CollectionGap | null {
   }
 }
 
-/** 테스트 전용 — 캐시 비우기. */
-export function resetStatusCache(): void {
+/** 캐시 비우기 — 설정을 바꾼 직후 다음 읽기가 새로 판정하게(routes/settings.ts). 테스트도 쓴다. */
+export function invalidateStatusCache(): void {
   cached = null;
 }

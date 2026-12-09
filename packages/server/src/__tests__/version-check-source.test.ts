@@ -186,6 +186,21 @@ describe('GET /api/version?recheck=1 — 화면을 열 때 재확인', () => {
     expect(getVersionCache().latestTag).toBe('v4.13.0');
   });
 
+  it('recheck=now([다시 확인])는 30초만 지나면 5분 안이어도 조회한다 — 30초 안이면 하지 않는다', async () => {
+    fakeGitHub({ head: redirectTo('v4.13.0'), rest: rateLimited });
+    await get('?recheck=1');
+    await requestCheck();
+    now += 10_000;
+    const tooSoon = await get('?recheck=now');
+    expect(headCalls()).toBe(1);
+    expect(tooSoon.checking).toBe(false);
+    now += 30_000;
+    const again = await get('?recheck=now');
+    expect(headCalls()).toBe(2);
+    expect(again.checking).toBe(true);
+    await requestCheck();
+  });
+
   it('5분 안에 다시 열면 조회하지 않는다(checking=false)', async () => {
     fakeGitHub({ head: redirectTo('v4.13.0'), rest: rateLimited });
     await get('?recheck=1');
