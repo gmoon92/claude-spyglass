@@ -7,13 +7,18 @@
  * 같은 세션 + 같은 usage 4값이면 같은 응답으로 본다(token-usage.ts 와 같은 규칙). 호출 수는 실행마다 센다.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   SpyglassDatabase, closeDatabase, createSession, createRequest,
   getProjectToolStats, getSessionToolStats, getToolStats,
 } from '../index';
 
-const TEST_DB_PATH = `/tmp/spyglass-tool-dedup-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-tool-dedup-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 
 describe('도구 통계 — 병렬 실행 응답 토큰은 한 번만', () => {
   let db: SpyglassDatabase;
@@ -94,3 +99,6 @@ describe('도구 통계 — 병렬 실행 응답 토큰은 한 번만', () => {
     expect(m.get('Bash')).toMatchObject({ call_count: 3, total_tokens: 140 });
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

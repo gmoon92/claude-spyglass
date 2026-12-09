@@ -5,7 +5,10 @@
  * 메타 문서 '응답 토큰' 열은 이걸 그대로 더해 3배가 됐다. 호출 수는 3, 토큰은 응답마다 한 번.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   SpyglassDatabase,
   closeDatabase,
@@ -14,7 +17,9 @@ import {
   listMetaDocsWithUsage,
 } from '../index';
 
-const TEST_DB_PATH = `/tmp/spyglass-meta-parallel-tokens-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-meta-parallel-tokens-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 
 describe('listMetaDocsWithUsage — 병렬 호출 응답 토큰', () => {
   let db: SpyglassDatabase;
@@ -93,3 +98,6 @@ describe('listMetaDocsWithUsage — 응답 토큰은 high 만(도구 탭과 같�
     expect(commit).toMatchObject({ invocations: 3, total_tokens: 150 });
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });
