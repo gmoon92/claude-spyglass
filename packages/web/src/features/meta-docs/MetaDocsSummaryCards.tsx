@@ -28,7 +28,7 @@
  */
 import { memo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { computeRowCounts, isRegistered, type MetaDocRow, type DisplayFilter } from './meta-docs-sort';
+import { computeRowCounts, isUsed, type MetaDocRow, type DisplayFilter } from './meta-docs-sort';
 import { ToolIcon } from '../../components/render/badges';
 import { metaDocIconName } from './MetaDocTypeBadge';
 
@@ -53,7 +53,7 @@ interface RankedDoc {
 /**
  * behavior 문서별 invocations 랭킹 Top N — 단일 책임(순수).
  *  - 미등록(orphan, id==null) 행은 제외 — 카탈로그에 정의가 없는 호출 잔재(빌트인/외부/삭제된 정의)는
- *    "어떤 behavior 인지" 가 불명확해 랭킹 노이즈다. 등록 판정은 meta-docs-sort.isRegistered SSoT 재사용.
+ *    "어떤 behavior 인지" 가 불명확해 랭킹 노이즈다. 빌트인·플러그인 사용은 넣는다(meta-docs-sort.isUsed SSoT, M-12).
  *  - 호출 0건(unused) · 무명 행도 제외(랭킹은 "실제 사용된 등록 문서"만).
  *  - 정렬: invocations desc, 동률 시 name asc(결정적). 카탈로그 기본 정렬과 동치.
  *  - type 고정 합산을 폐기 — agent/skill/command 구분 없이 실제 호출 순위를 노출한다.
@@ -63,7 +63,7 @@ export function rankDocsByInvocations(rows: ReadonlyArray<MetaDocRow>, topN: num
   //   commit·commit 처럼 같은 이름이 두 줄로 나왔다(ux-clarity 점검 M-14). 서버 group=name 응답이면 이미 한 행이다.
   const byName = new Map<string, RankedDoc>();
   for (const r of rows) {
-    if (!isRegistered(r) || (r.invocations ?? 0) <= 0 || !r.name) continue;
+    if (!isUsed(r) || !r.name) continue;
     const type = String(r.type ?? '');
     const key = `${type}:${String(r.name)}`;
     const calls = r.invocations ?? 0;

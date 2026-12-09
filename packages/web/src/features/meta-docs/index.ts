@@ -16,6 +16,8 @@ export {
   nextSort,
   applyDisplayFilter,
   computeRowCounts,
+  isExternalDefinition,
+  isUsed,
   visibleBySearch,
   shortenPath,
   formatTokens,

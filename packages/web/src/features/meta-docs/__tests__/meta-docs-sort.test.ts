@@ -15,6 +15,7 @@ import {
   nextSort,
   applyDisplayFilter,
   computeRowCounts,
+  isExternalDefinition,
   visibleBySearch,
   shortenPath,
   formatTokens,
@@ -179,5 +180,27 @@ describe('포맷 헬퍼 (view.js:1339,1354)', () => {
   it('shortenPath: 60자 초과 가운데 …', () => {
     const long = '/x'.repeat(40);
     expect(shortenPath(long)).toContain('…');
+  });
+});
+
+// ux-clarity 점검 M-12: 정의 파일이 없는 호출 중 빌트인 에이전트(Explore 등)·플러그인(이름에 ':')은
+//   Claude Code·플러그인이 정의한 정상 사용이다 — '미등록 호출' 에서 빼고 '사용' 으로 센다.
+describe('빌트인·플러그인 호출 구분', () => {
+  const rows: MetaDocRow[] = [
+    { id: 1, type: 'skill', name: 'commit', invocations: 5 },
+    { id: null, type: 'agent', name: 'Explore', invocations: 8 },
+    { id: null, type: 'skill', name: 'git:commit', invocations: 7 },
+    { id: null, type: 'skill', name: 'gpt-review', invocations: 2 }, // 지워진 정의 — 진짜 미등록
+  ];
+  it('빌트인 에이전트·플러그인 이름을 알아본다', () => {
+    expect(isExternalDefinition(rows[1])).toBe(true);
+    expect(isExternalDefinition(rows[2])).toBe(true);
+    expect(isExternalDefinition(rows[3])).toBe(false);
+    expect(isExternalDefinition(rows[0])).toBe(false); // 등록 문서는 해당 없음
+  });
+  it('배지: 빌트인·플러그인은 사용, 나머지 정의 없는 호출만 미등록', () => {
+    expect(computeRowCounts(rows)).toEqual({ used: 3, unused: 0, orphan: 1 });
+    expect(applyDisplayFilter(rows, 'orphan').map((r) => r.name)).toEqual(['gpt-review']);
+    expect(applyDisplayFilter(rows, 'used').map((r) => r.name)).toEqual(['commit', 'Explore', 'git:commit']);
   });
 });

@@ -260,11 +260,11 @@
     "include-deleted-label": "削除済みも表示",
     "include-deleted-title": "過去の呼び出し履歴はあるがディスクから消えた項目も含めます",
     "search-placeholder": "名前で検索",
-    "card-used-title": "1回以上使われたメタドキュメント(スキル・エージェント・コマンド)の数です。",
+    "card-used-title": "1回以上使われたメタドキュメント(スキル・エージェント・コマンド)の数です。Claude Code・プラグインが定義したビルトインも含みます。",
     "card-used-label": "使用済",
     "card-unused-title": "登録されているが、一度も使われていない項目の数です。",
     "card-unused-label": "未使用",
-    "card-orphan-title": "使用記録はあるが、今の登録一覧にない項目の数です(削除済み、または別の場所にあります)。",
+    "card-orphan-title": "定義ファイルなしで呼び出しだけが残った項目の数です(削除済み、または別の場所にあります)。ビルトイン・プラグインはここに数えません。",
     "orphan-path-label": "未登録",
     "orphan-tooltip": "この呼び出しは別のワークスペース(.claude/)またはビルトイン/プラグイン定義から発生した可能性があります。同期時に複数のワークスペースをスキャンするとこの行がカタログ行に統合されます。",
     "empty-project-title": "{{project}} に登録された Behavior Definitions がありません",
@@ -281,7 +281,9 @@
     "failures-label": "失敗 {{count}}",
     "failures-tip": "失敗した呼び出し {{count}} 回です(ユーザーが止めたものは除く)。試行は合計 {{attempts}} 回です。",
     "agent-run-tokens": "実行 {{tokens}}",
-    "agent-run-tokens-tip": "このエージェントがサブタスクとして実際に使ったトークン {{total}} です({{runs}} 回実行、直近30日)。入力 {{input}} · 出力 {{output}} · キャッシュ書き込み {{cacheWrite}} · キャッシュ読み込み {{cacheRead}}。"
+    "agent-run-tokens-tip": "このエージェントがサブタスクとして実際に使ったトークン {{total}} です({{runs}} 回実行、直近30日)。入力 {{input}} · 出力 {{output}} · キャッシュ書き込み {{cacheWrite}} · キャッシュ読み込み {{cacheRead}}。",
+    "external-path-label": "ビルトイン・プラグイン",
+    "external-tooltip": "Claude Code またはプラグインが定義したエージェント・スキルです。自分の .claude/ フォルダーにファイルがないためパスはありませんが、正常な使用として「使用」に数えます。"
   },
   "tool-stats": {
     "no-data": "データなし",

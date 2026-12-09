@@ -29,7 +29,7 @@ const ROWS = [
   { id: 2, type: 'skill', name: 'a-idle', source: 'projectSettings', source_root: '/w/alpha', invocations: 0 },
   { id: 3, type: 'skill', name: 'b-idle1', source: 'projectSettings', source_root: '/w/beta', invocations: 0 },
   { id: 4, type: 'skill', name: 'b-idle2', source: 'projectSettings', source_root: '/w/beta', invocations: 0 },
-  { type: 'agent', name: 'Explore', source_root: null, invocations: 2 },
+  { type: 'agent', name: 'ghost-agent', source_root: null, invocations: 2 },
 ];
 
 function jsonResponse(body: unknown): Response {
@@ -100,7 +100,7 @@ describe('메타 문서 배지 — 선택 프로젝트 기준', () => {
 
   it("'전체' 표는 세 배지의 합(사용+미사용+미등록 호출)을 보인다", async () => {
     await mountLayout();
-    // 카탈로그 표 행만 센다(좌측 프로젝트 표 행 제외). 예전 '전체' 는 미등록 호출(Explore)을 빼서 2행이었다.
+    // 카탈로그 표 행만 센다(좌측 프로젝트 표 행 제외). 예전 '전체' 는 미등록 호출(ghost-agent)을 빼서 2행이었다.
     const rows = container.querySelectorAll('tr.meta-doc-row');
     expect(rows.length).toBe(3);
   });

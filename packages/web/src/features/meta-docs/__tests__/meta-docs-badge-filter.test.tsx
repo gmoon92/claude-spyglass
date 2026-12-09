@@ -23,7 +23,7 @@ const ROWS: MetaDocRow[] = [
   { id: 2, type: 'skill', name: 'idle', invocations: 0 },
   { id: 3, type: 'command', name: 'cmd', invocations: 2 },
   { id: 4, type: 'agent', name: 'quiet', invocations: 0 },
-  { id: null, type: 'agent', name: 'Explore', invocations: 15 },
+  { id: null, type: 'agent', name: 'ghost-agent', invocations: 15 }, // 정의 없는 호출(빌트인 아님)
 ];
 
 describe("applyDisplayFilter 'used'", () => {

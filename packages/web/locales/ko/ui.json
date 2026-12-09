@@ -260,11 +260,11 @@
     "include-deleted-label": "삭제된 정의도 표시",
     "include-deleted-title": "과거 호출 이력은 있으나 디스크에서 사라진 항목까지 포함합니다",
     "search-placeholder": "이름 검색",
-    "card-used-title": "한 번 이상 쓰인 메타 문서(스킬·에이전트·명령) 수입니다.",
+    "card-used-title": "한 번 이상 쓰인 메타 문서(스킬·에이전트·명령) 수입니다. Claude Code·플러그인이 정의한 빌트인도 포함합니다.",
     "card-used-label": "사용",
     "card-unused-title": "등록되어 있지만 한 번도 쓰이지 않은 항목 수입니다.",
     "card-unused-label": "미사용",
-    "card-orphan-title": "사용 기록은 있지만 지금 등록 목록에 없는 항목 수입니다(삭제되었거나 다른 위치에 있음).",
+    "card-orphan-title": "정의 파일 없이 호출만 남은 항목 수입니다(삭제되었거나 다른 위치에 있음). 빌트인·플러그인은 여기에 세지 않습니다.",
     "orphan-path-label": "미등록 호출",
     "orphan-tooltip": "이 호출은 다른 워크스페이스(.claude/) 또는 빌트인/플러그인 정의에서 발생했을 수 있습니다. 동기화 시 다중 작업 공간을 함께 스캔하면 이 행이 카탈로그 행으로 합쳐집니다.",
     "empty-project-title": "{{project}} 프로젝트에 등록된 메타 문서가 없습니다",
@@ -281,7 +281,9 @@
     "failures-label": "실패 {{count}}",
     "failures-tip": "실패한 호출 {{count}}회입니다(사용자가 멈춘 것은 뺌). 시도는 모두 {{attempts}}회입니다.",
     "agent-run-tokens": "실행 {{tokens}}",
-    "agent-run-tokens-tip": "이 에이전트가 하위 작업으로 실제로 쓴 토큰 {{total}}입니다({{runs}}회 실행, 최근 30일). 입력 {{input}} · 출력 {{output}} · 캐시 쓰기 {{cacheWrite}} · 캐시 읽기 {{cacheRead}}."
+    "agent-run-tokens-tip": "이 에이전트가 하위 작업으로 실제로 쓴 토큰 {{total}}입니다({{runs}}회 실행, 최근 30일). 입력 {{input}} · 출력 {{output}} · 캐시 쓰기 {{cacheWrite}} · 캐시 읽기 {{cacheRead}}.",
+    "external-path-label": "빌트인·플러그인",
+    "external-tooltip": "Claude Code 나 플러그인이 정의한 에이전트·스킬입니다. 내 .claude/ 폴더에 파일이 없어 경로가 없지만 정상 사용으로 '사용' 에 셉니다."
   },
   "tool-stats": {
     "no-data": "데이터가 없습니다",
