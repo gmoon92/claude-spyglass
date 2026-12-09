@@ -118,7 +118,8 @@ html[data-privacy-mask] :is(
   .llm-input-syspin-body,
   .syslib-detail-content,
   .meta-doc-source-root,
-  .settings-sheet-diag-row dd
+  .settings-sheet-diag-row dd,
+  .usage-top-text
 ) {
   filter: blur(5px);
   transition: filter var(--dur-fast) ease;
@@ -139,7 +140,8 @@ html[data-privacy-mask] :is(
   .llm-input-syspin-body,
   .syslib-detail-content,
   .meta-doc-source-root,
-  .settings-sheet-diag-row dd
+  .settings-sheet-diag-row dd,
+  .usage-top-text
 ):is(:hover, :focus-within) {
   filter: none;
 }

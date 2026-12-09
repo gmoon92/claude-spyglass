@@ -135,7 +135,7 @@ describe('가리기 CSS — 가리는 칸이 실제 화면에 있다', () => {
     for (const c of [
       'prompt-preview', 'prompt-expand-content', 'sess-row-preview', 'turn-line-prompt',
       'chat-bubble-body', 'chat-act-sub', 'chat-inspector-body', 'syslib-detail-content',
-      'meta-doc-source-root', 'settings-sheet-diag-row',
+      'meta-doc-source-root', 'settings-sheet-diag-row', 'usage-top-text',
     ]) expect(classes, c).toContain(c);
   });
 
