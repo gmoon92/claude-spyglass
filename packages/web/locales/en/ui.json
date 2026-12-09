@@ -50,12 +50,12 @@
     },
     "timeline-meta": {
       "aria": "Summary stats",
-      "quality-group-aria": "Request quality (all time)",
-      "quality-group-label": "Quality · all time",
+      "quality-group-aria": "Request quality (all stored)",
+      "quality-group-label": "Quality · all stored",
       "avg-label": "Avg tool call",
       "error-rate-label": "Error rate",
-      "volume-group-aria": "Cumulative volume (all time)",
-      "volume-group-label": "Volume · all time",
+      "volume-group-aria": "Cumulative volume (all stored)",
+      "volume-group-label": "Volume · all stored",
       "sessions-label": "Sessions",
       "requests-label": "Requests",
       "tokens-label": "Tokens",
@@ -415,8 +415,8 @@
         "label-with-range": "Custom ({{from}} – {{to}})"
       },
       "all": {
-        "label": "All",
-        "title": "Show data for the entire collected period"
+        "label": "All stored",
+        "title": "Shows every record still stored. Raw records are deleted after the retention period (30 days by default), so nothing older is here."
       },
       "trigger-aria": "Select date range"
     },

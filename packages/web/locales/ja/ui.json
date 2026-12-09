@@ -50,12 +50,12 @@
     },
     "timeline-meta": {
       "aria": "サマリー指標",
-      "quality-group-aria": "リクエスト品質（全期間）",
-      "quality-group-label": "品質 · 全期間",
+      "quality-group-aria": "リクエスト品質（保存分すべて）",
+      "quality-group-label": "品質 · 保存分すべて",
       "avg-label": "平均ツール実行",
       "error-rate-label": "エラー率",
-      "volume-group-aria": "累積ボリューム（全期間）",
-      "volume-group-label": "累積 · 全期間",
+      "volume-group-aria": "累積ボリューム（保存分すべて）",
+      "volume-group-label": "累積 · 保存分すべて",
       "sessions-label": "セッション",
       "requests-label": "リクエスト",
       "tokens-label": "トークン",
@@ -414,8 +414,8 @@
         "label-with-range": "カスタム ({{from}} 〜 {{to}})"
       },
       "all": {
-        "label": "全期間",
-        "title": "収集した全期間のデータを表示"
+        "label": "保存分すべて",
+        "title": "保存中の記録をすべて表示します。元の記録は保存期間(既定 30日)を過ぎると削除されるため、それより古い記録はありません。"
       },
       "trigger-aria": "期間選択"
     },

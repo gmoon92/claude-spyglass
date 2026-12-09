@@ -50,12 +50,12 @@
     },
     "timeline-meta": {
       "aria": "摘要指标",
-      "quality-group-aria": "请求质量（全时段）",
-      "quality-group-label": "质量 · 全时段",
+      "quality-group-aria": "请求质量（全部已保存）",
+      "quality-group-label": "质量 · 全部已保存",
       "avg-label": "平均工具调用",
       "error-rate-label": "错误率",
-      "volume-group-aria": "累计量（全时段）",
-      "volume-group-label": "累计 · 全时段",
+      "volume-group-aria": "累计量（全部已保存）",
+      "volume-group-label": "累计 · 全部已保存",
       "sessions-label": "会话",
       "requests-label": "请求",
       "tokens-label": "词元",
@@ -414,8 +414,8 @@
         "label-with-range": "自定义 ({{from}} ~ {{to}})"
       },
       "all": {
-        "label": "全部",
-        "title": "显示全部收集时段的数据"
+        "label": "全部已保存",
+        "title": "显示仍保存的全部记录。原始记录超过保留期(默认 30 天)后会被删除，因此没有更早的记录。"
       },
       "trigger-aria": "选择日期范围"
     },
