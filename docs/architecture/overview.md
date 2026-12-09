@@ -151,7 +151,7 @@ stdout/stderr → ~/.spyglass/logs/server.log"]
     S2["2) clearDiagLogs()"]
     S3["3) getDatabase({ dbPath })
 SQLite 연결 + WAL pragma + 마이그레이션"]
-    S4["4) refreshGraphModeFromFile() + startGraphSyncWorker()"]
+    S4["4) startGraphSyncWorker()"]
     S5["5) startMaintenanceSchedule(db)
 일별 유지보수(RDB + 그래프 retention)"]
     S6["6) startVersionCheckSchedule()

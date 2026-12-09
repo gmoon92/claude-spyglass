@@ -24,8 +24,8 @@
  *   - 모든 Ladybug 호출은 `client.query()` 를 단일 진입점으로 통과시킨다. 직접 native
  *     handle 을 노출하지 않음으로써, 향후 fork 교체(Bighorn 등) 시 본 파일만 수정.
  *   - native module 은 `await import('@ladybugdb/core')` 로 로드하므로 패키지가 install
- *     안 되어 있어도 본 파일이 *import 자체에서* 깨지지 않음 — 그래프 모드가 off
- *     이면 절대 호출되지 않으므로 안전.
+ *     안 되어 있어도 본 파일이 *import 자체에서* 깨지지 않음 — 그때는 connect() 가 실패하고
+ *     회로 차단기가 OPEN 으로 바뀌어 SQLite 로 폴백한다(그래프는 항상 켜짐, 모드 게이트 없음).
  *   - `closeLadybugClient()` 는 멱등 — server shutdown hook 에서 안전하게 호출 가능.
  *
  * @see ${CLAUDE_PROJECT_DIR}/.claude/.tmp/plans/spyglass/graph-db-research/02-electron-runtime.md
@@ -303,7 +303,7 @@ export class LadybugClient {
 }
 
 // =============================================================================
-// 글로벌 싱글톤 — 그래프 모드가 활성화된 동안 1개 연결 유지
+// 글로벌 싱글톤 — 서버가 떠 있는 동안 1개 연결 유지
 // =============================================================================
 
 let globalClient: LadybugClient | null = null;
