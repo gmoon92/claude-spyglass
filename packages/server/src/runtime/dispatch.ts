@@ -15,7 +15,7 @@ import { handleProxy } from '../proxy';
 import type { SpyglassDatabase } from '@spyglass/storage';
 import { corsHeaders, preflightResponse } from '@spyglass/types';
 import { config } from '@spyglass/types';
-import { rejectCrossSiteWrite } from './origin-guard';
+import { rejectCrossSiteWrite, rejectForeignHost } from './origin-guard';
 import { getVersionCache } from '../version-checker';
 
 /**
@@ -52,6 +52,10 @@ function healthVersion(): string {
 export async function handleRequest(req: Request, db: SpyglassDatabase): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname;
+
+  // 이 서버 주소가 아닌 Host(DNS rebinding) — 프리플라이트 포함 모든 요청에서 먼저. 판정은 origin-guard.ts.
+  const foreignHost = rejectForeignHost(req);
+  if (foreignHost) return foreignHost;
 
   // CORS 프리플라이트 — origin 허용 판단·헤더 부여는 SSoT(preflightResponse)가 책임.
   if (req.method === 'OPTIONS') {

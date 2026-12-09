@@ -1,4 +1,5 @@
 import { setting } from './settings';
+import { isServedAddress } from './served-endpoints';
 /**
  * cors.ts — CORS origin 허용 판단 + 응답 헤더 생성 SSoT.
  *
@@ -19,8 +20,10 @@ import { setting } from './settings';
  *     런타임 함수를 export 하는 선례가 있어 "타입만" 패키지가 아니다.
  *
  *   동작:
- *     - 기본 허용 origin = localhost 계열 (http://localhost:*, http://127.0.0.1:*,
- *       http://[::1]:* — 포트 무관, http/https 무관).
+ *     - 기본 허용 origin = 이 서버가 내준 화면뿐 — http + 이 서버가 받는 주소(served-endpoints.ts:
+ *       루프백·등록된 바인드 주소, 이 서버가 듣는 포트). 같은 PC 의 다른 포트(localhost:3000 같은
+ *       다른 개발 서버)는 허용하지 않는다(대화 기록 읽기·쓰기 요청 차단). vite dev 서버는 프록시가
+ *       Origin 을 서버 주소로 바꿔 보낸다(web/vite.config.ts).
  *     - 추가 allowlist 는 env `SPYGLASS_CORS_ORIGINS` (콤마 구분, 정확 일치).
  *     - 허용 origin → 그 origin 을 echo + `Vary: Origin`.
  *     - Origin 헤더 없는 요청(curl·동일 출처 server-side fetch 등) → CORS 헤더 미부여.
@@ -31,9 +34,6 @@ import { setting } from './settings';
 /** 허용 메서드/헤더 — preflight 와 실제 응답에서 공통 사용. */
 const ALLOW_METHODS = 'GET, POST, OPTIONS';
 const ALLOW_HEADERS = 'Content-Type';
-
-/** localhost 계열 host (포트 제외) 화이트리스트. */
-const LOCALHOST_HOSTS = new Set<string>(['localhost', '127.0.0.1', '[::1]', '::1']);
 
 /**
  * env `SPYGLASS_CORS_ORIGINS` 를 파싱해 정규화된 origin 집합으로 반환.
@@ -52,18 +52,18 @@ function configuredAllowlist(): Set<string> {
 }
 
 /**
- * origin 문자열이 localhost 계열인지 판정 (포트·스킴 무관).
+ * origin 이 이 서버가 내준 화면인가 — http + 이 서버 주소(호스트 이름·포트).
  * 잘못된 형식(파싱 불가)이면 false.
  */
-function isLocalhostOrigin(origin: string): boolean {
+function isServedOrigin(origin: string): boolean {
   let url: URL;
   try {
     url = new URL(origin);
   } catch {
     return false;
   }
-  // URL.hostname 은 IPv6 의 대괄호를 벗긴 '::1' 형태를 준다.
-  return LOCALHOST_HOSTS.has(url.hostname) || LOCALHOST_HOSTS.has(`[${url.hostname}]`);
+  if (url.protocol !== 'http:') return false;
+  return isServedAddress(url.hostname, url.port ? Number(url.port) : 80);
 }
 
 /**
@@ -73,7 +73,7 @@ function isLocalhostOrigin(origin: string): boolean {
  */
 export function resolveAllowedOrigin(origin: string | null | undefined): string | null {
   if (!origin) return null;
-  if (isLocalhostOrigin(origin)) return origin;
+  if (isServedOrigin(origin)) return origin;
   // env allowlist 는 정확 일치 (후행 슬래시만 정규화).
   const normalized = origin.replace(/\/+$/, '');
   if (configuredAllowlist().has(normalized)) return origin;

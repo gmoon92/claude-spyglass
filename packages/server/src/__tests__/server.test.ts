@@ -95,14 +95,15 @@ describe('Server', () => {
     it('should handle OPTIONS request', async () => {
       startServer({ port: TEST_PORT });
 
-      // CORS SSoT 전환(보안): 와일드카드('*') 제거. 허용 origin(localhost) 을 명시하면
-      // preflight 가 그 origin 을 echo + Methods/Headers/Vary 를 내려준다.
+      // CORS SSoT(보안): 와일드카드('*') 없음. 이 서버가 내준 화면(루프백 + 이 서버가 실제로 듣는 포트)만
+      // preflight 가 그 origin 을 echo + Methods/Headers/Vary 를 내려준다. 포트는 startServer 가 등록한 값이다.
+      const origin = `http://localhost:${TEST_PORT}`;
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`, {
         method: 'OPTIONS',
-        headers: { Origin: 'http://localhost:3000' },
+        headers: { Origin: origin },
       });
       expect(res.status).toBe(204);
-      expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3000');
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
       expect(res.headers.get('Access-Control-Allow-Methods')).toBe('GET, POST, OPTIONS');
       expect(res.headers.get('Vary')).toBe('Origin');
     });
@@ -117,6 +118,34 @@ describe('Server', () => {
       });
       expect(res.status).toBe(204);
       expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    });
+
+    it('같은 PC 의 다른 포트(다른 개발 서버) origin 에는 CORS 헤더를 주지 않는다', async () => {
+      startServer({ port: TEST_PORT });
+
+      const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'http://localhost:3000' },
+      });
+      expect(res.status).toBe(204);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    });
+  });
+
+  describe('Host 검사 (DNS rebinding)', () => {
+    it('이 서버 주소가 아닌 Host 로 온 GET 은 403', async () => {
+      startServer({ port: TEST_PORT });
+
+      // fetch 는 Host 를 URL 로 정하므로, 공격 도메인을 127.0.0.1 로 돌린 상황을 Host 헤더로 흉내 낸다.
+      const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`, { headers: { Host: `evil.example:${TEST_PORT}` } });
+      expect(res.status).toBe(403);
+    });
+
+    it('이 서버 주소의 Host 는 통과', async () => {
+      startServer({ port: TEST_PORT });
+
+      const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`);
+      expect(res.status).toBe(200);
     });
   });
 });
