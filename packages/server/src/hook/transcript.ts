@@ -36,11 +36,16 @@ import type { TokenResult, TranscriptUsage, SubagentChildToolCall } from './type
  *  - usage 필드 부재(드물지만 model만 있는 케이스): error='NO_USAGE', model은 채움
  *  - 성공: value=n, confidence='high', source='transcript'
  *
+ * toolUseId(선택, PostToolUse): usage 를 읽은 응답(message.id)이 그 tool_use 를 담은 응답과 같으면 messageId 로 돌려준다.
+ *  transcript 는 한 응답의 블록마다 줄을 따로 쓰고 같은 usage 를 반복해 적는다 → 병렬 도구 행들이 같은 usage 를 갖는다.
+ *  messageId 가 중복 제거 열쇠(api_request_id)가 된다(storage token-usage.ts). 다르면 비워 둔다 — 그 usage 는 이 도구의
+ *  응답 값이 아니므로 열쇠로 묶으면 안 된다.
+ *
  * 알려진 한계 — 새 세션 첫 prompt:
  *  transcript에 user 라인만 1개 있을 때(`NO_ASSISTANT_LINE`)는 model='', tokens=0.
  *  이 케이스는 proxy 측 backfill로 보정한다. (proxy/backfill.ts)
  */
-export function parseTranscript(transcriptPath: string): TranscriptUsage {
+export function parseTranscript(transcriptPath: string, toolUseId?: string): TranscriptUsage {
   const errorResult = (err: string): TokenResult => ({
     value: null,
     confidence: 'error',
@@ -101,12 +106,14 @@ export function parseTranscript(transcriptPath: string): TranscriptUsage {
         diagLog('model-trace',
           `parseTranscript: OK path=${transcriptPath} lines=${lines.length} model='${extractedModel}'`,
         );
+        const lastId = typeof message.id === 'string' ? message.id : undefined;
         return {
           inputTokens: successResult((usage?.input_tokens as number) ?? 0),
           outputTokens: successResult((usage?.output_tokens as number) ?? 0),
           cacheCreationTokens: successResult((usage?.cache_creation_input_tokens as number) ?? 0),
           cacheReadTokens: successResult((usage?.cache_read_input_tokens as number) ?? 0),
           model: extractedModel,
+          messageId: lastId && toolUseId && findToolUseMessageId(lines, i, toolUseId) === lastId ? lastId : undefined,
         };
       } catch {
         diagLog('model-trace', `parseTranscript: PARSE_ERROR path=${transcriptPath} lineIdx=${i}`);
@@ -130,6 +137,26 @@ export function parseTranscript(transcriptPath: string): TranscriptUsage {
   }
 
   return defaultResult;
+}
+
+/**
+ * tool_use id 를 담은 assistant 줄의 message.id — fromIdx 부터 앞으로(과거 쪽) 찾는다. 도구의 응답은 보통 끝 가까이에 있다.
+ * 못 찾거나 깨진 줄만 있으면 undefined.
+ */
+function findToolUseMessageId(lines: string[], fromIdx: number, toolUseId: string): string | undefined {
+  for (let i = fromIdx; i >= 0; i--) {
+    if (!lines[i].includes(toolUseId)) continue; // 대부분의 줄은 파싱하지 않는다
+    try {
+      const entry = JSON.parse(lines[i]) as Record<string, unknown>;
+      if (entry.type !== 'assistant') continue;
+      const message = entry.message as Record<string, unknown> | undefined;
+      const content = message?.content;
+      if (Array.isArray(content) && content.some((c) => (c as Record<string, unknown>)?.type === 'tool_use' && (c as Record<string, unknown>).id === toolUseId)) {
+        return typeof message?.id === 'string' ? message.id : undefined;
+      }
+    } catch { /* 깨진 줄은 건너뛴다 */ }
+  }
+  return undefined;
 }
 
 /**

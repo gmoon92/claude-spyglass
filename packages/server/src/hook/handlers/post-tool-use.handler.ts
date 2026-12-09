@@ -88,6 +88,7 @@ export class PostToolUseHandler implements HookEventHandler {
       cache_read_tokens: transcriptData?.cacheReadTokens.value ?? 0,
       tokens_confidence: tokensConfidence,
       tokens_source: tokensSource,
+      transcript_message_id: transcriptData?.messageId ?? null,
       ...extractHookAuditMeta(raw),
     };
 

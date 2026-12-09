@@ -51,7 +51,9 @@ export function resolveTranscriptContext(
       + `session=${raw.session_id ?? '-'} agentId=${raw.agent_id ?? '-'} `
       + `transcript_path=${mainPath ?? '(missing)'}`,
   );
-  const mainData = mainPath ? parseTranscript(mainPath) : null;
+  // PostToolUse 면 tool_use_id 를 넘겨 그 도구의 응답 id 도 받는다(중복 제거 열쇠 — transcript.ts parseTranscript).
+  const toolUseId = raw.hook_event_name === 'PostToolUse' ? (raw.tool_use_id ?? undefined) : undefined;
+  const mainData = mainPath ? parseTranscript(mainPath, toolUseId) : null;
 
   if (!mainPath || !raw.session_id) {
     diagLog('model-trace',
@@ -64,7 +66,7 @@ export function resolveTranscriptContext(
   if (raw.agent_id) {
     const subPath = resolveSubagentTranscriptPath(mainPath, raw.session_id, raw.agent_id);
     diagLog('model-trace', `resolveCtx: branch=subagent-internal subPath=${subPath}`);
-    return { transcriptData: parseTranscript(subPath) };
+    return { transcriptData: parseTranscript(subPath, toolUseId) };
   }
 
   // 2) Agent tool PostToolUse: 서브 transcript에서 model만 보정
