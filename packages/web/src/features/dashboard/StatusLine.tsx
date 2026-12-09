@@ -11,6 +11,7 @@
  * 의존성:
  *  - lib/status-api.ts — GET /api/status 타입·useStatus·statusReasonKey·parseFixKey(판정은 서버 몫).
  *  - '오늘 세션 N개' 는 상태 API 의 today.sessions(메인 결정 2026-12-09). 없는 옛 서버면 그 칸을 숨긴다.
+ *  - '수집 공백 HH:MM~HH:MM' 은 상태 API 의 gap(B3) — 서버가 꺼져 기록하지 못한 구간. 주황 칸 + 툴팁, 누를 곳 없음.
  *  - react-router-dom useNavigate — `settings#hooks` → `/settings#hooks`. 설정 화면은 location.hash 로 구역을 찾는다.
  *
  * 호출 흐름: BrowseLayout(라우터 안일 때) → <StatusLine/> → useStatus
@@ -34,10 +35,12 @@ import { ROUTE_PATHS } from '../../app/app-mode-route';
 
 // ── 뷰 모델(순수) ─────────────────────────────────────────────────────────────
 export interface StatusCell {
-  /** 'overall' | 'today' | 상태 항목 id. data-status-cell 값. */
-  key: 'overall' | 'today' | StatusItemId;
+  /** 'overall' | 'today' | 'gap' | 상태 항목 id. data-status-cell 값. */
+  key: 'overall' | 'today' | 'gap' | StatusItemId;
   tone: StatusLevel;
   text: string;
+  /** 마우스를 올렸을 때 보일 설명. */
+  tip?: string;
   /** 고치는 곳 키(`settings#hooks`). null 이면 누를 수 없다. */
   fix: string | null;
 }
@@ -49,6 +52,23 @@ const SEVERITY: Record<StatusLevel, number> = { ok: 0, warn: 1, error: 2 };
 /** 정상일 때도 보이는 항목(수집 = 마지막 활동, 버전). 나머지는 문제일 때만. */
 const ALWAYS_SHOWN: ReadonlyArray<StatusItemId> = ['hooks', 'version'];
 const PROBLEM_ONLY: ReadonlyArray<StatusItemId> = ['proxy', 'disk', 'config'];
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/**
+ * 공백 구간 표기(브라우저 로컬 시각, 24시간제).
+ *  둘 다 오늘이면 'HH:MM~HH:MM', 아니면 날짜를 붙인다('MM/DD HH:MM~HH:MM', 날짜가 다르면 끝에도 날짜).
+ */
+export function formatGapRange(from: number, to: number, now: number): string {
+  const a = new Date(from);
+  const b = new Date(to);
+  const today = new Date(now).toDateString();
+  const hm = (d: Date): string => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const md = (d: Date): string => `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`;
+  if (a.toDateString() === today && b.toDateString() === today) return `${hm(a)}~${hm(b)}`;
+  if (a.toDateString() === b.toDateString()) return `${md(a)} ${hm(a)}~${hm(b)}`;
+  return `${md(a)} ${hm(a)}~${md(b)} ${hm(b)}`;
+}
 
 /** 문제 항목 문구 — reason 문구 키에 detail 값을 그대로 넘긴다(latestTag·bypassedSessions 등). */
 function reasonText(item: StatusItem, t: TFunc): string {
@@ -71,7 +91,7 @@ function okText(item: StatusItem, t: TFunc, rel: RelFunc): string {
 
 /**
  * 상태 응답 → 한 줄의 칸 목록. 응답이 없으면 null(줄을 그리지 않음).
- *  순서: 전체 · 오늘 세션 · 수집(마지막 활동) · 버전 · 문제 항목(프록시·디스크·설정).
+ *  순서: 전체 · 오늘 세션 · 수집(마지막 활동) · 수집 공백 · 버전 · 문제 항목(프록시·디스크·설정).
  *  전체 칸은 가장 나쁜 항목(error → warn, 같은 등급이면 응답 순서)의 고치는 곳으로 간다.
  */
 export function buildStatusLine(
@@ -79,6 +99,7 @@ export function buildStatusLine(
   todaySessions: number | null,
   t: TFunc,
   rel: RelFunc,
+  now: number = Date.now(),
 ): StatusCell[] | null {
   if (!status) return null;
   const worst = status.items
@@ -95,6 +116,16 @@ export function buildStatusLine(
     if (!item) continue;
     const ok = item.level === 'ok';
     cells.push({ key: id, tone: item.level, text: ok ? okText(item, t, rel) : reasonText(item, t), fix: ok ? null : item.fix });
+    // 수집 공백은 수집(마지막 활동) 칸 바로 뒤 — 같은 '기록이 되나' 이야기다.
+    if (id === 'hooks' && status.gap) {
+      cells.push({
+        key: 'gap',
+        tone: 'warn',
+        text: t('ui:status-line.gap', { range: formatGapRange(status.gap.from, status.gap.to, now) }),
+        tip: t('ui:status-line.gap-tip'),
+        fix: null,
+      });
+    }
   }
   for (const id of PROBLEM_ONLY) {
     const item = findStatusItem(status, id);
@@ -142,7 +173,7 @@ export const StatusLineView = memo(function StatusLineView({ cells, onOpenFix }:
             {inner}
           </button>
         ) : (
-          <span key={c.key} className="status-line-cell" data-status-cell={c.key} data-tone={c.tone}>
+          <span key={c.key} className="status-line-cell" data-status-cell={c.key} data-tone={c.tone} data-tip={c.tip}>
             {inner}
           </span>
         );

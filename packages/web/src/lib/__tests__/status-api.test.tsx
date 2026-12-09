@@ -32,6 +32,14 @@ describe('parseStatus — 응답 정규화', () => {
     expect(findStatusItem(s, 'version')?.detail).toMatchObject({ latestTag: 'v4.14.1' });
   });
 
+  it('gap 을 { from, to } 로 읽고, 없거나 모양이 틀리면 null(옛 서버)', () => {
+    expect(parseStatus(STATUS_FIXTURE)?.gap).toBeNull();
+    expect(parseStatus({ ...STATUS_FIXTURE, gap: { from: 1, to: 2 } })?.gap).toEqual({ from: 1, to: 2 });
+    expect(parseStatus({ ...STATUS_FIXTURE, gap: null })?.gap).toBeNull();
+    expect(parseStatus({ ...STATUS_FIXTURE, gap: { from: 'x', to: 2 } })?.gap).toBeNull();
+    expect(parseStatus({ ...STATUS_FIXTURE, gap: { from: 5, to: 2 } })?.gap).toBeNull();
+  });
+
   it('today.sessions 를 읽고, 없거나 숫자가 아니면 null(옛 서버)', () => {
     expect(parseStatus(STATUS_FIXTURE)?.today).toEqual({ sessions: 6 });
     const { today: _omit, ...old } = STATUS_FIXTURE;
