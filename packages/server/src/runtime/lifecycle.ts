@@ -67,11 +67,12 @@ let db: SpyglassDatabase | null = null;
  * 서버 시작
  */
 export function startServer(options: {
+  /** 0 이면 OS 가 빈 포트를 고른다(테스트 — 고정 포트는 동시에 도는 다른 테스트 run 과 부딪힌다). 실제 포트는 server.port. */
   port?: number;
   host?: string;
   dbPath?: string;
 } = {}): ReturnType<typeof Bun.serve> {
-  const port = options.port || PORT;
+  const port = options.port ?? PORT;
   const host = options.host || HOST;
   const dbPath = options.dbPath || DB_PATH;
 
@@ -195,7 +196,7 @@ export function startServer(options: {
     idleTimeout: 0,  // SSE 연결 유지: Bun 기본값 10초 비활성화
   });
 
-  console.log(`[Server] Running on http://${host}:${port}`);
+  console.log(`[Server] Running on http://${host}:${server.port ?? port}`);
 
   // 실행 정보(run/server.json) — 셸 훅·claude() 스니펫·데스크톱 앱이 YAML 없이 지금 포트를 찾는다(runtime-info.ts).
   writeRuntimeInfo({ port: server.port ?? port, host });
