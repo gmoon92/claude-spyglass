@@ -23,7 +23,11 @@ import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange } from '../event';
 import { projectNameIn } from '../project-alias';
 
-/** 한 번에 읽는 실패 이벤트 상한(friction 의 FRICTION_MAX_LIMIT 과 같은 값). */
+/**
+ * 한 번에 읽는 실패 이벤트 수(페이지 크기, friction 의 FRICTION_MAX_LIMIT 과 같은 값).
+ * 상한이 아니다 — 페이지를 이어 읽어 끝까지 센다. 예전에는 이 값에서 말없이 잘라 오류율·도구별 오류 수가
+ * 실제보다 작게 나올 수 있었다(dfc2524). 페이지로 나누는 까닭은 복호한 payload 를 한꺼번에 들고 있지 않기 위해서다.
+ */
 export const TOOL_FAILURE_SCAN_LIMIT = 20_000;
 
 /** 실패 1건 — 집계 입력. */
@@ -75,14 +79,6 @@ function toolLabel(toolName: string, input: Record<string, unknown> | undefined)
  * 기간·세션·프로젝트로 거른 도구 실패 목록(사용자 중단 제외).
  */
 export function getToolFailures(db: Database, f: ToolFailureFilter = {}): ToolFailure[] {
-  const events = getEventsByTypesInRange(db, {
-    eventTypes: ['PostToolUseFailure'],
-    fromTs: f.fromTs,
-    toTs: f.toTs,
-    sessionId: f.sessionId,
-    limit: TOOL_FAILURE_SCAN_LIMIT,
-  });
-
   let allowed: Set<string> | null = null;
   if (f.projectName != null) {
     const m = projectNameIn(db, 'project_name', f.projectName);
@@ -91,14 +87,49 @@ export function getToolFailures(db: Database, f: ToolFailureFilter = {}): ToolFa
   }
 
   const out: ToolFailure[] = [];
-  for (const e of events) {
-    if (allowed && !allowed.has(e.session_id)) continue;
+  forEachFailureEvent(db, f, (e) => {
+    if (allowed && !allowed.has(e.session_id)) return;
     const p = parsePayload(e.payload);
-    if (p.is_interrupt === true) continue;
+    if (p.is_interrupt === true) return;
     const tool = p.tool_name || 'unknown';
     out.push({ session_id: e.session_id, tool_name: tool, label: toolLabel(tool, p.tool_input) });
-  }
+  });
   return out;
+}
+
+/**
+ * 범위 안 실패 이벤트를 최신부터 페이지로 끝까지 훑는다(빠짐·중복 없음).
+ *
+ * 다음 페이지는 이전 페이지의 가장 이른 시각을 끝(포함)으로 다시 읽는다. 같은 ms 에 여러 건이 몰려 페이지 경계가
+ * 그 한가운데 떨어지면 그 시각의 행이 다시 오므로, 경계 시각에서 이미 본 event_id 는 건너뛴다. 한 페이지가 전부
+ * 이미 본 행이면(같은 ms 가 페이지보다 많음) 페이지를 두 배로 넓혀 반드시 앞으로 나아간다.
+ */
+function forEachFailureEvent(
+  db: Database,
+  f: ToolFailureFilter,
+  visit: (e: { session_id: string; payload: string }) => void,
+): void {
+  let toTs = f.toTs;
+  let limit = TOOL_FAILURE_SCAN_LIMIT;
+  let edgeTs: number | null = null;
+  let seenAtEdge = new Set<string>();
+  for (;;) {
+    const events = getEventsByTypesInRange(db, {
+      eventTypes: ['PostToolUseFailure'], fromTs: f.fromTs, toTs, sessionId: f.sessionId, limit,
+    });
+    let fresh = 0;
+    for (const e of events) {
+      if (e.timestamp === edgeTs && seenAtEdge.has(e.event_id)) continue;
+      fresh++;
+      visit(e);
+    }
+    if (events.length < limit) return;
+    const minTs = events[events.length - 1].timestamp;
+    if (fresh === 0) { limit *= 2; continue; }
+    if (minTs !== edgeTs) { edgeTs = minTs; seenAtEdge = new Set(); }
+    for (const e of events) if (e.timestamp === minTs) seenAtEdge.add(e.event_id);
+    toTs = minTs;
+  }
 }
 
 /** 실패 목록 → 키별 건수. */

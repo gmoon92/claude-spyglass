@@ -98,3 +98,20 @@ describe('도구별 error_count — 실제 실패 기준', () => {
     expect(all.find((r) => r.tool_name === 'Bash')!.error_count).toBe(3);
   });
 });
+
+describe('실패가 많아도 말없이 자르지 않는다 — dfc2524 상한', () => {
+  it('2만 건 + 1 의 실패를 모두 센다(같은 ms 에 몰린 6,000건 포함)', async () => {
+    const { getToolFailures, TOOL_FAILURE_SCAN_LIMIT } = await import('../queries/request/tool-failure');
+    const N = TOOL_FAILURE_SCAN_LIMIT + 1;
+    db.transaction(() => {
+      // 앞 6,000건은 같은 ms — 페이지 경계가 같은 시각 한가운데 떨어져도 빠짐·중복이 없어야 한다.
+      for (let i = 0; i < N; i++) failed(i % 2 ? 's1' : 's2', i % 3 ? 'Bash' : 'Read', {}, false, i < 6000 ? 5000 : 5000 + i);
+    })();
+    done('s1', 'Bash', 'ls'); // 도구 표 행이 생기도록 완료 1건
+    const all = getToolFailures(db);
+    expect(all.length).toBe(N);
+    expect(getToolFailures(db, { projectName: 'hub' }).length).toBe(Math.floor(N / 2));
+    const bash = getToolStats(db).find((t) => t.tool_name === 'Bash');
+    expect(bash?.error_count).toBe(all.filter((f) => f.tool_name === 'Bash').length);
+  }, 60_000);
+});
