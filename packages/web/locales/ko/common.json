@@ -1,10 +1,8 @@
 {
-  "formatters": {
-    "just-now": "방금",
-    "minutes-ago": "{{n}}분 전",
-    "hours-ago": "{{n}}시간 전",
-    "days-ago": "{{n}}일 전"
-  },
+  "formatters.just-now": "방금",
+  "formatters.minutes-ago": "{{n}}분 전",
+  "formatters.hours-ago": "{{n}}시간 전",
+  "formatters.days-ago": "{{n}}일 전",
   "close": "닫기",
   "token-confidence-error": "토큰 신뢰도 오류 (수집 실패)",
   "token-confidence-low": "토큰 신뢰도 낮음 (transcript 파싱 실패 또는 프록시 대체값)"

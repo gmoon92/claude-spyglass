@@ -14,10 +14,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { i18next } from '../../../lib/i18n';
-import koSession from '../../../../locales/ko/session.json';
-import enSession from '../../../../locales/en/session.json';
-import jaSession from '../../../../locales/ja/session.json';
-import zhSession from '../../../../locales/zh/session.json';
+import { msg } from '../../../test-support/locales';
 
 // 신규 TSX(barrel 경유 — barrel 완전성 동시 검증).
 import { RequestRow, SessionRow, TargetCell } from '../index';
@@ -304,9 +301,9 @@ describe('SessionRow 토큰 툴팁 — 정의를 적는다(ux-clarity D-23)', ()
     expect(tsx(<SessionRow s={s} isSelected={false} />)).toContain('<span class="sess-row-tokens" data-tip="session:rows.tokens-tip">');
   });
 
-  it.each([['ko', koSession, '캐시 읽기'], ['en', enSession, 'cache read'], ['ja', jaSession, 'キャッシュ読み取り'], ['zh', zhSession, '缓存读取']] as const)(
-    '%s 문구는 캐시 포함 정의를 적는다', (_l, json, word) => {
-      expect(json.rows['tokens-tip']).toContain(word);
+  it.each([['ko', '캐시 읽기'], ['en', 'cache read'], ['ja', 'キャッシュ読み取り'], ['zh', '缓存读取']] as const)(
+    '%s 문구는 캐시 포함 정의를 적는다', (lang, word) => {
+      expect(msg(lang, 'session:rows.tokens-tip')).toContain(word);
     },
   );
 });

@@ -1,10 +1,8 @@
 {
-  "formatters": {
-    "just-now": "just now",
-    "minutes-ago": "{{n}}m ago",
-    "hours-ago": "{{n}}h ago",
-    "days-ago": "{{n}}d ago"
-  },
+  "formatters.just-now": "just now",
+  "formatters.minutes-ago": "{{n}}m ago",
+  "formatters.hours-ago": "{{n}}h ago",
+  "formatters.days-ago": "{{n}}d ago",
   "close": "Close",
   "token-confidence-error": "Token confidence error (collection failed)",
   "token-confidence-low": "Low token confidence (transcript parse failed or proxy fallback)"

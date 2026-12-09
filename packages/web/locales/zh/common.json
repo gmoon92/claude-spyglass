@@ -1,10 +1,8 @@
 {
-  "formatters": {
-    "just-now": "刚刚",
-    "minutes-ago": "{{n}}分钟前",
-    "hours-ago": "{{n}}小时前",
-    "days-ago": "{{n}}天前"
-  },
+  "formatters.just-now": "刚刚",
+  "formatters.minutes-ago": "{{n}}分钟前",
+  "formatters.hours-ago": "{{n}}小时前",
+  "formatters.days-ago": "{{n}}天前",
   "close": "关闭",
   "token-confidence-error": "词元可信度错误（采集失败）",
   "token-confidence-low": "词元可信度偏低（transcript 解析失败或代理回退）"
