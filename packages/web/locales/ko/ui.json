@@ -50,12 +50,12 @@
     },
     "timeline-meta": {
       "aria": "요약 지표",
-      "quality-group-aria": "요청 품질 (전체 기간)",
-      "quality-group-label": "품질 · 전체 기간",
+      "quality-group-aria": "요청 품질 (보관된 전체)",
+      "quality-group-label": "품질 · 보관된 전체",
       "avg-label": "평균 도구 실행",
       "error-rate-label": "오류율",
-      "volume-group-aria": "누적 볼륨 (전체 기간)",
-      "volume-group-label": "누적 · 전체 기간",
+      "volume-group-aria": "누적 볼륨 (보관된 전체)",
+      "volume-group-label": "누적 · 보관된 전체",
       "sessions-label": "세션",
       "requests-label": "요청",
       "tokens-label": "토큰",
@@ -414,8 +414,8 @@
         "label-with-range": "사용자 지정 ({{from}} ~ {{to}})"
       },
       "all": {
-        "label": "전체",
-        "title": "수집된 전체 기간 데이터 표시"
+        "label": "보관된 전체",
+        "title": "보관 중인 기록 전체를 봅니다. 원본 기록은 보관 기간(기본 30일)이 지나면 지워져, 그보다 오래된 기록은 없습니다."
       },
       "trigger-aria": "날짜 범위 선택"
     },
