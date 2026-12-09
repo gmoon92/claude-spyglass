@@ -21,12 +21,7 @@ import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
 import { scopeSql, type ProjectScope } from '../project-scope';
 import { countFailuresBy, getToolFailures, type ToolFailureFilter } from './tool-failure';
-import { responseRank } from './response-key';
-
-/** 응답마다 한 번 센 토큰 합(신뢰도 high 만) — 기여도 분모. rows 는 resp_rn 을 가진 서브쿼리. */
-const DEDUP_TOKEN_SUM = `SUM(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE 0 END)`;
-/** (도구, 응답)마다 한 번 센 토큰 평균. */
-const DEDUP_TOKEN_AVG = `AVG(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE NULL END)`;
+import { DEDUP_TOKEN_AVG, DEDUP_TOKEN_SUM, responseRank } from './response-key';
 
 /** 도구별 통계 (tool_call 타입만, tool_name 단위 집계) */
 export interface ToolStats {
