@@ -30,6 +30,8 @@ export type ChipTone =
   | 'sonnet'
   | 'opus'
   | 'fable'
+  | 'mythos'
+  | 'other'
   | 'external'
   | 'unknown';
 

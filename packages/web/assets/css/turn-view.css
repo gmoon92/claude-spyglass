@@ -402,6 +402,8 @@
 .turn-line-model[data-tone="sonnet"]   { color: var(--model-sonnet-color);   border-color: var(--model-sonnet-border); }
 .turn-line-model[data-tone="opus"]     { color: var(--model-opus-color);     border-color: var(--model-opus-border); }
 .turn-line-model[data-tone="fable"]    { color: var(--model-fable-color);    border-color: var(--model-fable-border); }
+.turn-line-model[data-tone="mythos"]   { color: var(--model-mythos-color);   border-color: var(--model-mythos-border); }
+.turn-line-model[data-tone="other"]    { color: var(--model-other-color);    border-color: var(--model-other-border); }
 .turn-line-model[data-tone="external"] { color: var(--model-external-color); border-color: var(--model-external-border); }
 .turn-line-model[data-tone="synthetic"] { color: var(--model-synthetic-color); border-color: var(--model-synthetic-border); border-style: dashed; }
 .turn-line-model[data-tone="unknown"]   { color: var(--model-unknown-color);   border-color: var(--model-unknown-border);  border-style: dashed; }

@@ -48,6 +48,9 @@ export interface ModelTokens {
   sonnet: string;
   opus: string;
   fable: string;
+  mythos: string;
+  /** 모델 값은 있는데 모르는 패밀리 — 중립 색. */
+  other: string;
   external: string;
   synthetic: string;
   unknown: string;
@@ -112,8 +115,9 @@ function modelClassOf(model?: string | null): ModelClass {
   if (m.includes('sonnet')) return 'sonnet';
   if (m.includes('opus')) return 'opus';
   if (m.includes('fable')) return 'fable';
+  if (m.includes('mythos')) return 'mythos';
   if (m.startsWith('kimi-') || m.startsWith('kimi')) return 'external';
-  return 'unknown';
+  return 'other';
 }
 
 // ── chart-policy.js setChartMode 의 모드 매핑 — lib/chart-mode SSoT re-export ────

@@ -280,7 +280,8 @@
   --chip-skill-border: var(--sub-type-skill-border);
 
   /* ── 모델 시각 구분 (ADR-data-trust-visual-001) ───────────────────────── */
-  /* Haiku=sky / Sonnet=accent orange / Opus=violet / Fable=teal / external=pink / synthetic=neutral / unknown=dim */
+  /* Haiku=sky / Sonnet=accent orange / Opus=violet / Fable=teal / Mythos=lime / external=pink
+     other=slate(모델 값은 있는데 모르는 패밀리) / synthetic=neutral / unknown=dim(모델 값 없음) */
   --model-haiku-color:     #7dd3fc;          /* sky */
   --model-haiku-bg:        rgba(125,211,252,0.12);
   --model-haiku-border:    rgba(125,211,252,0.35);
@@ -293,6 +294,12 @@
   --model-fable-color:     #2dd4bf;          /* teal — Claude 5 Fable */
   --model-fable-bg:        rgba(45,212,191,0.12);
   --model-fable-border:    rgba(45,212,191,0.38);
+  --model-mythos-color:    #a3e635;          /* lime — Claude 5 Mythos */
+  --model-mythos-bg:       rgba(163,230,53,0.12);
+  --model-mythos-border:   rgba(163,230,53,0.38);
+  --model-other-color:     #94a3b8;          /* slate — 모르는 새 패밀리(중립, unknown 보다 밝고 실선) */
+  --model-other-bg:        rgba(148,163,184,0.10);
+  --model-other-border:    rgba(148,163,184,0.35);
   --model-external-color:  #f472b6;          /* pink (kimi-*) */
   --model-external-bg:     rgba(244,114,182,0.12);
   --model-external-border: rgba(244,114,182,0.35);

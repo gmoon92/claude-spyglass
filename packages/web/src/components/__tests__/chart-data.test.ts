@@ -45,6 +45,8 @@ const MODEL_TOKENS = {
   sonnet: '#d97757',
   opus: '#a78bfa',
   fable: '#2dd4bf',
+  mythos: '#a3e635',
+  other: '#94a3b8',
   external: '#f472b6',
   synthetic: '#6e7681',
   unknown: '#6e7681',
@@ -147,13 +149,22 @@ describe('modelColor — modelClassOf SSoT + variant (chart.js modelColor)', () 
     expect(modelColor('claude-sonnet-4-5', 0, [{ model: 'claude-sonnet-4-5' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.sonnet);
     expect(modelColor('claude-opus-4-7', 0, [{ model: 'claude-opus-4-7' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.opus);
     expect(modelColor('claude-fable-5-2', 0, [{ model: 'claude-fable-5-2' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.fable);
+    expect(modelColor('claude-mythos-5', 0, [{ model: 'claude-mythos-5' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.mythos);
+    // 모델 값은 있는데 모르는 패밀리 → 중립(other), 값이 없을 때만 unknown
+    expect(modelColor('claude-nova-6-1', 0, [{ model: 'claude-nova-6-1' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.other);
+    expect(modelColor(null, 0, [{ model: null }], MODEL_TOKENS)).toBe(MODEL_TOKENS.unknown);
     expect(modelColor('kimi-k2', 0, [{ model: 'kimi-k2' }], MODEL_TOKENS)).toBe(MODEL_TOKENS.external);
   });
   it('synthetic/unknown 은 variant 미적용(항상 base)', () => {
     const items = [{ model: 'synthetic' }, { model: 'synthetic' }];
     expect(modelColor('synthetic', 1, items, MODEL_TOKENS)).toBe(MODEL_TOKENS.synthetic);
+    const u = [{ model: null }, { model: null }];
+    expect(modelColor(null, 1, u, MODEL_TOKENS)).toBe(MODEL_TOKENS.unknown);
+  });
+  it('모르는 모델(other)은 중립 색이고, 여럿이면 서로 구분되게 variant 를 준다', () => {
     const u = [{ model: 'weird-x' }, { model: 'weird-y' }];
-    expect(modelColor('weird-y', 1, u, MODEL_TOKENS)).toBe(MODEL_TOKENS.unknown);
+    expect(modelColor('weird-x', 0, u, MODEL_TOKENS)).toBe(MODEL_TOKENS.other);
+    expect(modelColor('weird-y', 1, u, MODEL_TOKENS)).not.toBe(MODEL_TOKENS.other);
   });
   it('같은 카테고리 i번째(i>0)는 darker variant', () => {
     const items = [{ model: 'claude-opus-4-7' }, { model: 'claude-opus-4-1' }];
