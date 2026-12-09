@@ -10,6 +10,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { LLMInput } from '../LLMInput';
 import type { MessageLike } from '../llm-input-state';
+import { LANGS, msg } from '../../../test-support/locales';
 
 beforeAll(() => {
   // i18n 기본 t(passthrough)는 vitest.setup 가 담당 — window 만 보장(루트 bun test 대응).
@@ -203,5 +204,38 @@ describe('LLMInput — 검색 하이라이트(initialSearch prop 경유, 좌/우
     const messages: MessageLike[] = [{ role: 'assistant', content: 'the needle in haystack' }];
     const out = html(<LLMInput {...baseProps} messages={messages} initialSearch="n" />);
     expect(out).not.toContain('llm-input-mark');
+  });
+});
+
+// ux-clarity nondev 후속: 대화 화면 범례·칩·툴팁에 API 이름(tool_use·tool_result·tool_use_id·signature)과
+//   '하네스' 같은 개발자 말을 보이지 않는다. 칩은 언어리소스로 그리고, 4개 언어 문구에 개발자 말이 없는지 고정한다.
+describe('LLMInput — 대화 화면 개발자 말 없음', () => {
+  it('도구 요청·결과 칩이 API 이름 대신 언어리소스로 그려진다', () => {
+    const messages: MessageLike[] = [
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok', is_error: false }] },
+    ];
+    const out = html(<LLMInput {...baseProps} messages={messages} />);
+    expect(out).toContain('ui:llm-input.chat.tool-use-chip');
+    expect(out).toContain('ui:llm-input.chat.tool-result-chip');
+    expect(out).not.toMatch(/>\s*tool_use\s*</);
+    expect(out).not.toContain('tool_result ·');
+  });
+
+  it('범례·칩·툴팁 문구(4개 언어)에 개발자 말이 없다', () => {
+    const DEV = /tool_use|tool_result|signature|payload|페이로드|ペイロード|载荷|하네스|harness|ハーネス|框架|\btext ·|thinking ·|user 역할|user role|user ロール|user 角色|파트|パート/i;
+    const KEYS = [
+      'legend-text', 'legend-thinking', 'legend-tool-use', 'legend-tool-result',
+      'injected-recap-label', 'injected-caveat-label', 'injected-tip',
+      'thinking-empty-body', 'thinking-empty-tip', 'tool-use-tip', 'tool-result-tip',
+      'orphan', 'unknown', 'tool-use-chip', 'tool-result-chip',
+    ].map((k) => `llm-input.chat.${k}`).concat('llm-input.banner-text');
+    for (const lang of LANGS) {
+      for (const key of KEYS) {
+        const s = msg(lang, key, 'ui');
+        expect(s, `${lang} ${key}`).toBeTruthy();
+        expect(s, `${lang} ${key}: ${s}`).not.toMatch(DEV);
+      }
+    }
   });
 });
