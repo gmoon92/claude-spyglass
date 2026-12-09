@@ -11,8 +11,8 @@
  *      되돌린 뒤에는 그 백업과 지금 파일이 같아져 버튼이 저절로 사라진다.
  *
  * 백업 이름(file-edit-toolkit 이 만든다):
- *   설치 전     settings.json.bak-YYYYMMDD-HHMMSS[-rand]
- *   되돌리기 전 settings.json.bak-YYYYMMDD-HHMMSS-pre-restore[-rand]
+ *   설치 전     settings.json.spyglass-bak-YYYYMMDD-HHMMSS[-rand]
+ *   되돌리기 전 settings.json.spyglass-bak-YYYYMMDD-HHMMSS-pre-restore[-rand]
  *   이 두 모양만 다룬다. 다른 이름의 파일은 읽지도 지우지도 않는다.
  *
  * 의존성: 백업 목록·정리·되돌리기 지점·지문은 backup-history.ts(셸 프로필과 공용)에 위임한다.

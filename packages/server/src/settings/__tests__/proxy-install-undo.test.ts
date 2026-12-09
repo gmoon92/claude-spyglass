@@ -54,7 +54,7 @@ afterEach(async () => {
 });
 
 const USER_RC = 'export FOO=bar\nalias ll="ls -la"\n';
-const bakNames = () => readdirSync(tmp).filter((n) => n.startsWith('.zshrc.bak-')).sort();
+const bakNames = () => readdirSync(tmp).filter((n) => n.startsWith('.zshrc.spyglass-bak-')).sort();
 function route(path: string, init?: RequestInit): Promise<Response | null> {
   return settingsRouter(new Request(`http://localhost${path}`, init), {} as Database);
 }
@@ -156,19 +156,55 @@ describe('backup-history — 대상 파일별 정리', () => {
       writeFileSync(join(tmp, name), 'x');
       utimesSync(join(tmp, name), sec, sec);
     };
-    for (let i = 0; i < 7; i++) make(`.zshrc.bak-20260101-00000${i}`, 1000 + i);
-    for (let i = 0; i < 6; i++) make(`.zshrc.bak-20260102-00000${i}-pre-restore`, 2000 + i);
-    make('settings.json.bak-20260101-000000', 1);
+    for (let i = 0; i < 7; i++) make(`.zshrc.spyglass-bak-20260101-00000${i}`, 1000 + i);
+    for (let i = 0; i < 6; i++) make(`.zshrc.spyglass-bak-20260102-00000${i}-pre-restore`, 2000 + i);
+    make('settings.json.spyglass-bak-20260101-000000', 1);
     make('.zshrc.bak-manual', 1);
-    make('.zshrcXbak-20260101-000000', 1); // 점이 정규식 아무 글자로 새지 않는지
+    make('.zshrcXspyglass-bak-20260101-000000', 1); // 점이 정규식 아무 글자로 새지 않는지
     expect((await pruneBackups(rc)).length).toBe(3);
     const left = await listBackups(rc);
     expect(left.filter((b) => b.kind === 'install').length).toBe(BACKUP_KEEP);
     expect(left.filter((b) => b.kind === 'pre-restore').length).toBe(BACKUP_KEEP);
-    expect(existsSync(join(tmp, '.zshrc.bak-20260101-000000'))).toBe(false);
-    for (const keep of ['settings.json.bak-20260101-000000', '.zshrc.bak-manual', '.zshrcXbak-20260101-000000']) {
+    expect(existsSync(join(tmp, '.zshrc.spyglass-bak-20260101-000000'))).toBe(false);
+    for (const keep of ['settings.json.spyglass-bak-20260101-000000', '.zshrc.bak-manual', '.zshrcXspyglass-bak-20260101-000000']) {
       expect(existsSync(join(tmp, keep)), keep).toBe(true);
     }
+  });
+});
+
+describe('사용자가 직접 만든 백업은 건드리지 않는다 (6e0755d 위험)', () => {
+  // 사람들이 흔히 쓰는 모양: cp ~/.zshrc ~/.zshrc.bak-$(date +%Y%m%d-%H%M%S)
+  const MANUAL = '.zshrc.bak-20250101-120000';
+
+  it('정리는 spyglass 가 만든 백업만 세고 지운다 — 같은 날짜 모양의 사용자 백업은 남는다', async () => {
+    writeFileSync(join(tmp, MANUAL), 'my own copy');
+    utimesSync(join(tmp, MANUAL), 1, 1); // 가장 오래됨 — 예전에는 맨 먼저 지워졌다
+    writeFileSync(rc, USER_RC);
+    for (let i = 0; i < BACKUP_KEEP + 1; i++) {
+      writeFileSync(rc, `${USER_RC}# ${i}\n`);
+      await installProxyHook({ port: 9999 });
+      writeFileSync(rc, `${USER_RC}# edited ${i}\n`);
+    }
+    expect(readFileSync(join(tmp, MANUAL), 'utf-8')).toBe('my own copy');
+    expect((await listBackups(rc)).map((b) => b.path)).not.toContain(join(tmp, MANUAL));
+    expect((await listBackups(rc)).filter((b) => b.kind === 'install').length).toBe(BACKUP_KEEP);
+  });
+
+  it('사용자 백업이 가장 최근이어도 [되돌리기] 지점이 되지 않는다', async () => {
+    writeFileSync(rc, USER_RC);
+    await installProxyHook({ port: 9999 });
+    const point = await proxyUndoPoint();
+    writeFileSync(join(tmp, MANUAL), 'my own copy');
+    utimesSync(join(tmp, MANUAL), Date.now() / 1000 + 60, Date.now() / 1000 + 60);
+    expect((await proxyUndoPoint())?.backupPath).toBe(point?.backupPath);
+  });
+
+  it('되돌리기는 spyglass 백업 이름만 받는다 — 사용자 백업 경로는 거부', async () => {
+    writeFileSync(rc, USER_RC);
+    writeFileSync(join(tmp, MANUAL), 'my own copy');
+    const res = await post('/api/settings/proxy/restore', { backupPath: join(tmp, MANUAL), shell: 'auto' });
+    expect(res!.status).toBe(400);
+    expect(readFileSync(rc, 'utf-8')).toBe(USER_RC);
   });
 });
 
@@ -211,7 +247,7 @@ describe('라우트 응답 형태', () => {
     expect(await (await route('/api/settings/proxy/undo'))!.json()).toEqual({ success: true, data: { undo: null } });
     await installProxyHook({ port: 9999 });
     const { data } = (await (await route('/api/settings/proxy/undo?shell=auto'))!.json()) as { data: { undo: { backupPath: string; createdAt: number } } };
-    expect(data.undo.backupPath.startsWith(`${rc}.bak-`)).toBe(true);
+    expect(data.undo.backupPath.startsWith(`${rc}.spyglass-bak-`)).toBe(true);
     expect(typeof data.undo.createdAt).toBe('number');
     const restored = await post('/api/settings/proxy/restore', { backupPath: data.undo.backupPath, shell: 'auto' });
     expect(restored!.status).toBe(200);

@@ -243,20 +243,20 @@ describe('restoreFromBackup — Undo 흐름', () => {
     expect(restored).toEqual({ model: 'original' });
   });
 
-  it('path traversal 시도는 거부된다 (.bak- prefix 가드)', async () => {
+  it('path traversal 시도는 거부된다 (spyglass 백업 이름 가드)', async () => {
     await expect(restoreFromBackup('/etc/passwd')).rejects.toThrow(/backup/);
     await expect(restoreFromBackup(`${tmpHome}/.claude/random.json`)).rejects.toThrow(/backup/);
   });
 
   it('존재하지 않는 백업 경로는 명확한 에러', async () => {
     const settingsPath = join(tmpHome, '.claude', 'settings.json');
-    await expect(restoreFromBackup(`${settingsPath}.bak-19990101-000000`))
+    await expect(restoreFromBackup(`${settingsPath}.spyglass-bak-19990101-000000`))
       .rejects.toThrow(/failed to read backup/);
   });
 
   it('백업 파일이 깨진 JSON 이면 거부', async () => {
     const settingsPath = join(tmpHome, '.claude', 'settings.json');
-    const fakeBak = `${settingsPath}.bak-20990101-000000`;
+    const fakeBak = `${settingsPath}.spyglass-bak-20990101-000000`;
     writeFileSync(fakeBak, '{ broken json');
     await expect(restoreFromBackup(fakeBak)).rejects.toThrow(/failed to read backup/);
   });
@@ -272,11 +272,11 @@ describe('backupSettings — 충돌 회피', () => {
     expect(result).toBe(null);
   });
 
-  it('원본이 있으면 settings.json.bak-YYYYMMDD-HHMMSS 형식으로 백업', async () => {
+  it('원본이 있으면 settings.json.spyglass-bak-YYYYMMDD-HHMMSS 형식으로 백업', async () => {
     writeFileSync(join(tmpHome, '.claude', 'settings.json'), JSON.stringify({ model: 'x' }));
     const result = await backupSettings();
     expect(result).not.toBe(null);
-    expect(result).toMatch(/settings\.json\.bak-\d{8}-\d{6}(-[a-z0-9]+)?$/);
+    expect(result).toMatch(/settings\.json\.spyglass-bak-\d{8}-\d{6}(-[a-z0-9]+)?$/);
     expect(existsSync(result!)).toBe(true);
   });
 

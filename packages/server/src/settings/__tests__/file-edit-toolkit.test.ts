@@ -43,12 +43,12 @@ describe('backupFile', () => {
     expect(r).toBe(null);
   });
 
-  it('대상 파일 존재 시 .bak-YYYYMMDD-HHMMSS 형식 백업 생성', async () => {
+  it('대상 파일 존재 시 .spyglass-bak-YYYYMMDD-HHMMSS 형식 백업 생성', async () => {
     const target = join(tmpHome, 'config.txt');
     writeFileSync(target, 'hello');
     const r = await backupFile(target);
     expect(r).not.toBe(null);
-    expect(r).toMatch(/config\.txt\.bak-\d{8}-\d{6}(-[a-z0-9]+)?$/);
+    expect(r).toMatch(/config\.txt\.spyglass-bak-\d{8}-\d{6}(-[a-z0-9]+)?$/);
     expect(existsSync(r!)).toBe(true);
     expect(readFileSync(r!, 'utf-8')).toBe('hello');
   });
