@@ -36,15 +36,19 @@ spyglass open
 spyglass start
 spyglass open
 
-# 업데이트:
+# 업데이트(brew services 로 돌리고 있으면 서비스도 다시 시작됩니다):
 brew upgrade spyglass
 ```
+
+새 버전이 나오면 대시보드에 업데이트 배지가 뜨고, 누르면 이 명령을 복사합니다.
 
 번들된 바이너리에 Bun 런타임이 내장되어 있어 **시스템에 Bun을 따로 설치할 필요가 없습니다.**
 
 ### 2. Local agent 모드 — Electron 앱
 
 같은 백엔드를 dock 인식 셸로 감싼 형태입니다. dock 가시성과 OS 통합이 중요할 때(매일 로컬에서 사용하는 경우) 사용하세요. GitHub Releases에서 DMG를 내려받으세요.
+
+새 버전이 나오면 앱 알림과 앱 메뉴로 알려 줍니다. 저절로 설치되지 않고, 눌러야 설치한 뒤 다시 시작합니다. 그때 프록시를 쓰는 Claude 세션이 있으면 다시 시작하면 끊기므로 먼저 묻습니다.
 
 ### 제거
 
@@ -62,10 +66,13 @@ bun install
 bun run dev
 ```
 
-서버가 실행되면 대시보드에서 **Settings → Integration**을 열고
-**"Hook · Proxy 한 번에 설치"**를 클릭하면 hook과 proxy를 한 번에 설정할 수 있습니다.
+### 수집 연결 (훅 · 프록시)
 
-![Dashboard Settings — Integration tab one-click install](docs/images/settings-integration.png)
+서버가 실행되면 대시보드 왼쪽 줄의 **설정**(톱니) 을 여세요. 한 장에 다 있습니다. **이벤트 수집**(훅)과 **API 사용량 수집**(프록시) 줄이 연결됐는지 보여 주고, 손볼 곳이 있는 줄에는 **고치기** 버튼이 있습니다.
+
+- **고치기** 는 `~/.claude/settings.json` 이나 셸 설정 파일에서 바뀌는 곳을 먼저 보여 줍니다. **적용** 을 눌러야 씁니다.
+- 바꾸기 전 파일을 백업해 두므로 **훅 설치 되돌리기** / **프록시 설치 되돌리기** 로 돌아갈 수 있습니다.
+- 연결한 뒤에는 Claude Code 를 다시 시작하세요(프록시는 새 터미널에서).
 
 ### 설정
 

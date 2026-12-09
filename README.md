@@ -36,9 +36,11 @@ spyglass open
 spyglass start
 spyglass open
 
-# Update:
+# Update (also restarts the service if you use brew services):
 brew upgrade spyglass
 ```
+
+When a new version is out, the dashboard shows an update badge with this command to copy.
 
 The bundled binary embeds the Bun runtime — **no system Bun required**.
 
@@ -46,6 +48,8 @@ The bundled binary embeds the Bun runtime — **no system Bun required**.
 
 Same backend wrapped in a dock-aware shell. Use when dock visibility and OS
 integration matter (daily on-machine use). Download the DMG from GitHub Releases.
+
+When a new version is out, the app tells you with a notification and in the app menu. Nothing installs on its own: click it to install and restart. If Claude sessions are using the proxy at that moment, the app asks first, because restarting cuts them off.
 
 ### Uninstall
 
@@ -63,10 +67,13 @@ bun install
 bun run dev
 ```
 
-Once the server is running, open **Settings → Integration** in the dashboard and click
-**"Hook · Proxy 한 번에 설치"** for one-click setup of hooks and proxy.
+### Connect collection (hooks · proxy)
 
-![Dashboard Settings — Integration tab one-click install](docs/images/settings-integration.png)
+Once the server is running, open **Settings** (gear icon on the left rail) in the dashboard. Everything is on one page: the **Event collection** (hooks) and **API usage collection** (proxy) rows show whether they are connected, and a row that needs attention has a **Fix** button.
+
+- **Fix** first shows exactly what will change in `~/.claude/settings.json` or your shell profile. Nothing is written until you click **Apply**.
+- The previous file is backed up, so **Undo hook install** / **Undo proxy install** takes you back.
+- After connecting, restart Claude Code (for the proxy, in a new terminal).
 
 ### Configuration
 

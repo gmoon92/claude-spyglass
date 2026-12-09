@@ -34,11 +34,11 @@ flowchart TB
         cc["Claude Code"]
 
         subgraph chA["채널 A: 훅"]
-            hook["이벤트 발생 시<br/>bash $SPYGLASS_DIR/hooks/spyglass-collect.sh<br/>HTTP POST 127.0.0.1:9999/collect 또는 /events<br/>(이벤트 종류에 따라 분기)"]
+            hook["이벤트 발생 시<br/>bash $SPYGLASS_DIR/hooks/spyglass-collect.sh<br/>HTTP POST 127.0.0.1:45277/collect 또는 /events<br/>(이벤트 종류에 따라 분기)"]
         end
 
         subgraph chB["채널 B: 프록시"]
-            proxy["ANTHROPIC_BASE_URL=http://127.0.0.1:9999<br/>/v1/* → spyglass → Anthropic API"]
+            proxy["ANTHROPIC_BASE_URL=http://127.0.0.1:45277<br/>/v1/* → spyglass → Anthropic API"]
         end
 
         server["spyglass 서버<br/>(Bun, bun run dev)"]
@@ -160,12 +160,12 @@ bun run dev
 
 `bun run dev`는 `restart` 동작입니다 — 기존에 실행 중이던 spyglass 서버 프로세스가 있으면 종료 후 재기동하고, stale PID 파일이 있으면 자동으로 정리합니다. **터미널을 점유하는 포그라운드 프로세스**이므로 별도 셸/탭에서 실행하거나 `nohup ... &`로 분리해야 합니다. PID는 `~/.spyglass/server.pid`에 기록됩니다.
 
-기본 바인딩: `127.0.0.1:9999` (loopback only).
+기본 바인딩: `127.0.0.1:45277` (loopback only).
 
 ### 3.4 헬스체크
 
 ```bash
-curl -sf http://127.0.0.1:9999/health && echo OK
+curl -sf http://127.0.0.1:45277/health && echo OK
 # OK
 ```
 
@@ -183,25 +183,20 @@ curl -sf http://127.0.0.1:9999/health && echo OK
 
 ```bash
 # macOS
-open http://127.0.0.1:9999/settings
+open http://127.0.0.1:45277/settings
 
 # Linux
-xdg-open http://127.0.0.1:9999/settings
+xdg-open http://127.0.0.1:45277/settings
 ```
 
-**연동(Integration)** 탭으로 이동한 뒤, 상단 **"Hook · Proxy 한 번에 설치"** 버튼을 클릭합니다.
+설정은 한 장짜리 화면입니다(탭 없음). 대시보드 왼쪽 줄의 **설정**(톱니)으로도 열 수 있습니다.
 
-![설정 페이지 — 연동 탭 자동 설치](./images/settings-integration.png)
+- **이벤트 수집**(훅)과 **API 사용량 수집**(프록시) 줄이 연결 상태를 보여 주고, 손볼 곳이 있는 줄에만 **[고치기]** 버튼이 보입니다. 이미 정상인 줄에는 버튼이 없습니다.
+- **[고치기]** 는 먼저 바뀌는 곳을 보여 줍니다. 훅은 `~/.claude/settings.json` 에서, 프록시는 셸 설정 파일(zsh/bash 등)에서 바뀌는 줄입니다. **[적용]** 을 눌러야 파일을 씁니다.
+- 적용하기 전 파일을 백업해 두므로 **[훅 설치 되돌리기]**·**[프록시 설치 되돌리기]** 로 돌아갈 수 있습니다.
+- 결과는 그 줄에 한 줄로 나옵니다. 연결한 뒤에는 Claude Code 를 **완전히 종료하고 다시 실행**해야 훅이 로드됩니다(프록시는 새 터미널에서).
 
-이 버튼 하나로 다음 작업이 모두 처리됩니다:
-
-1. **Hook (이벤트 수집)** — `~/.claude/settings.json`에 `env.SPYGLASS_DIR`과 전체 이벤트 훅을 자동 병합
-2. **Proxy (API 메트릭 수집)** — 사용 중인 셸(zsh/bash 등) 프로필에 조건부 프록시 함수를 자동 등록
-3. 구문 검증(valid JSON / 셸 문법 체크) 및 백업 자동 정리
-
-설치 후 Claude Code를 **완전히 종료하고 다시 실행**해야 훅이 로드됩니다.
-
-> 버튼 클릭 시 실시간 진행 로그가 화면에 표시되며, 각 단계의 성공/실패 여부를 바로 확인할 수 있습니다.
+> 그래도 상태가 바뀌지 않으면 **[다시 확인]** 을 누르거나, 아래 **문제가 있나요?** 의 **[진단 정보 복사]** 로 상태를 복사해 알려 주세요.
 
 ### 방법 B: 수동 병합 (jq 사용 — 고급)
 
@@ -239,7 +234,7 @@ fi
 
 spyglass 는 **full 프로파일을 기본이자 유일한 권장 구성**으로 제공합니다. 일부 이벤트만 등록하면
 시각화·통계·관계 흐름 그래프가 불완전해지므로, 전체 HOOK_EVENTS 를 등록하는 full 을 사용하세요.
-(대시보드 설정 → **연동** 탭의 **"Hook · Proxy 한 번에 설치"** 버튼이 이 full 프로파일을 원클릭으로 적용합니다.)
+(대시보드 **설정**의 이벤트 수집 줄 **[고치기]** 가 이 full 프로파일을 적용합니다.)
 
 | 프로파일 | 훅 수 | 수집 범위 | 예제 |
 |---------|------|----------|------|
@@ -307,7 +302,7 @@ jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
   "env": {
     "SPYGLASS_DIR": "/Users/alice/.spyglass-src",   // 필수
     "SPYGLASS_HOST": "localhost",                    // 선택, 기본값: localhost
-    "SPYGLASS_PORT": "9999",                         // 선택, 기본값: 9999
+    "SPYGLASS_PORT": "45277",                         // 선택, 기본값: 45277
     "SPYGLASS_TIMEOUT": "1"                          // 선택, 기본값: 1 (초)
   }
 }
@@ -317,7 +312,7 @@ jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
 |------|------|--------|
 | `SPYGLASS_DIR` | 클론된 저장소 절대 경로 | **필수** |
 | `SPYGLASS_HOST` | 서버 호스트 | `localhost` |
-| `SPYGLASS_PORT` | 서버 포트 | `9999` |
+| `SPYGLASS_PORT` | 서버 포트 | `45277` |
 | `SPYGLASS_TIMEOUT` | 훅 → 서버 HTTP 타임아웃(초) | `1` |
 
 ### 4.7 Claude Code 재시작
@@ -345,7 +340,7 @@ jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
 spyglass 서버는 `/v1/*` 경로의 요청을 **투명 프록시**로 처리합니다.
 
 ```
-Claude Code  →  spyglass:9999/v1/messages  →  https://api.anthropic.com/v1/messages
+Claude Code  →  spyglass:45277/v1/messages  →  https://api.anthropic.com/v1/messages
                      │ 메타 기록
                      └→ proxy_requests 테이블
 ```
@@ -358,7 +353,7 @@ Claude Code  →  spyglass:9999/v1/messages  →  https://api.anthropic.com/v1/m
 
 #### 방법 1 — 대시보드 자동 설치 (권장)
 
-§4의 **"Hook · Proxy 한 번에 설치"** 버튼을 사용하면 Proxy 설정도 동시에 완료됩니다.
+대시보드 **설정**의 **API 사용량 수집** 줄에서 **[고치기]** → **[적용]** 을 누르면 셸 설정 파일에 조건부 프록시 함수를 넣습니다(§4 방법 A 와 같은 미리보기·백업·되돌리기).
 
 설치 후 터미널을 **재시작**하거나 `source ~/.zshrc` (또는 `~/.bashrc`)를 실행해야 셸 함수가 로드됩니다.
 
@@ -369,8 +364,8 @@ Claude Code  →  spyglass:9999/v1/messages  →  https://api.anthropic.com/v1/m
 ```bash
 # spyglass가 실행 중이면 프록시 경유, 아니면 직접 연결
 claude() {
-  if curl -sf http://localhost:9999/health > /dev/null 2>&1; then
-    ANTHROPIC_BASE_URL=http://localhost:9999 command claude "$@"
+  if curl -sf http://localhost:45277/health > /dev/null 2>&1; then
+    ANTHROPIC_BASE_URL=http://localhost:45277 command claude "$@"
   else
     command claude "$@"
   fi
@@ -382,8 +377,8 @@ claude() {
 ```bash
 kimi() {
   local model="kimi-k2.6"
-  if curl -sf http://localhost:9999/health > /dev/null 2>&1; then
-    ANTHROPIC_BASE_URL=http://localhost:9999 \
+  if curl -sf http://localhost:45277/health > /dev/null 2>&1; then
+    ANTHROPIC_BASE_URL=http://localhost:45277 \
     ANTHROPIC_AUTH_TOKEN="<moonshot-api-key>" \
     ANTHROPIC_MODEL="$model" \
     command claude --dangerously-skip-permissions "$@"
@@ -405,7 +400,7 @@ Claude Code가 실행될 때마다 자동으로 프록시를 경유합니다.
 {
   "env": {
     "SPYGLASS_DIR": "/Users/alice/.spyglass-src",
-    "ANTHROPIC_BASE_URL": "http://localhost:9999"
+    "ANTHROPIC_BASE_URL": "http://localhost:45277"
   }
 }
 ```
@@ -492,10 +487,10 @@ sqlite3 "${HOME}/.spyglass/spyglass.db" \
 
 ```bash
 # macOS
-open http://127.0.0.1:9999
+open http://127.0.0.1:45277
 
 # Linux
-xdg-open http://127.0.0.1:9999
+xdg-open http://127.0.0.1:45277
 ```
 
 최소 한 번의 Claude Code 세션이 수집되면 세션 목록·실시간 피드·통계가 표시됩니다.
@@ -561,6 +556,14 @@ sqlite3 "${HOME}/.spyglass/spyglass.db" "VACUUM; ANALYZE;"
 
 ## 8. 업데이트
 
+새 버전이 나오면 대시보드의 업데이트 배지와 **설정**의 버전 줄이 알려 주고, 설치 방법에 맞는 방법을 안내합니다. 저절로 설치되지 않습니다.
+
+| 설치 방법 | 업데이트 |
+|---|---|
+| Homebrew | `brew upgrade spyglass` — brew services 로 돌리고 있으면 서비스도 다시 시작됩니다. 배지를 누르면 이 명령을 복사합니다 |
+| 데스크톱 앱(DMG) | 앱 알림이나 앱 메뉴에서 누르면 설치한 뒤 다시 시작합니다. 그때 프록시를 쓰는 Claude 세션이 있으면 끊기므로 먼저 묻습니다 |
+| 소스(이 문서의 git clone) | 대시보드 업데이트 배지에서 받거나, 아래처럼 직접 받습니다 |
+
 ```bash
 cd "${HOME}/.spyglass-src"
 git pull
@@ -607,7 +610,7 @@ spyglass 가 사용하는 모든 로컬 데이터는 `~/.spyglass/` 하위에 �
 운영 상태 확인:
 
 ```bash
-curl http://localhost:9999/api/graph/status | jq
+curl http://localhost:45277/api/graph/status | jq
 # {
 #   "circuit": { "state": "CLOSED", "consecutiveFailures": 0, "fallbackRate": 0 },
 #   "sync":    { "running": true, "totalProcessed": 1234, "cursor": 5678, "circuitState": "CLOSED" }
@@ -651,14 +654,14 @@ v4.4.1 이상에서 이전 버전으로 다운그레이드 시:
 
 ## 10. 문제 해결
 
-### 10.1 `curl http://127.0.0.1:9999/health`가 실패
+### 10.1 `curl http://127.0.0.1:45277/health`가 실패
 
 ```bash
 # 1) 서버 상태 확인
 cd "${HOME}/.spyglass-src" && bun run status
 
-# 2) 포트 충돌 확인 (다른 프로세스가 9999를 점유 중인지)
-lsof -iTCP:9999 -sTCP:LISTEN
+# 2) 포트 충돌 확인 (다른 프로세스가 45277를 점유 중인지)
+lsof -iTCP:45277 -sTCP:LISTEN
 
 # 3) 그냥 재기동 — bun run dev 가 stale PID 파일을 자동 정리합니다
 cd "${HOME}/.spyglass-src" && bun run dev
@@ -676,18 +679,18 @@ cd "${HOME}/.spyglass-src" && bun run doctor
 1. **글로벌 설정 확인** — `jq '.env.SPYGLASS_DIR, (.hooks|keys|length)' ~/.claude/settings.json`
 2. **훅 스크립트 실행 권한** — `ls -l "$(jq -r '.env.SPYGLASS_DIR' ~/.claude/settings.json)/hooks/spyglass-collect.sh"`
 3. **Claude Code 재시작 여부** — 설정 변경 후 반드시 재시작
-4. **서버 실행 여부** — `curl -sf http://127.0.0.1:9999/health`
+4. **서버 실행 여부** — `curl -sf http://127.0.0.1:45277/health`
 5. **훅 로그** — `tail "${HOME}/.spyglass/logs/collect.log"` 에 오류가 있는지
 
 ### 10.3 프록시 경유 시 API 요청이 실패
 
 ```bash
 # 1) spyglass 서버 동작 확인
-curl -sf http://localhost:9999/health && echo OK
+curl -sf http://localhost:45277/health && echo OK
 
 # 2) ANTHROPIC_BASE_URL 값 확인 (trailing slash 금지)
 echo "$ANTHROPIC_BASE_URL"
-# http://localhost:9999  (/ 없이)
+# http://localhost:45277  (/ 없이)
 
 # 3) proxy_requests 테이블에 행이 쌓이는지 확인
 sqlite3 "${HOME}/.spyglass/spyglass.db" \
