@@ -252,10 +252,11 @@ describe('Request module contract (SRP Phase 1 골든 테스트)', () => {
       expect(bashStat?.call_count).toBeGreaterThanOrEqual(2);
     });
 
-    it('getCacheStats: 캐시 토큰 합계 (cacheReadTokens/cacheCreationTokens)', () => {
+    it('getCacheStats: prompt 행은 세지 않는다(직전 턴 값 — 토큰 단일 출처, ux-clarity D-9)', () => {
+      // 픽스처의 캐시 토큰은 prompt 행(a-prompt)에만 있다 → 0.
       const stats = getCacheStats(db.instance);
-      expect(stats.cacheReadTokens).toBeGreaterThanOrEqual(50);
-      expect(stats.cacheCreationTokens).toBeGreaterThanOrEqual(30);
+      expect(stats.cacheReadTokens).toBe(0);
+      expect(stats.cacheCreationTokens).toBe(0);
     });
 
     it('getP95DurationMs: P95 duration 계산', () => {

@@ -21,7 +21,14 @@ import { fillHourSlots, type TimeWindow } from '../_shared';
 
 export interface CacheTrendPayload {
   buckets: Array<{ hour_ts: number; hit_rate: number | null; savings_tokens: number }>;
+  /** 데이터가 있는 가장 최근 1시간의 비율(선의 끝). */
   hit_rate_now: number | null;
+  /**
+   * 기간 전체 비율 = 기간 합 cache_read ÷ (input + creation + read). 카드 큰 숫자 — 오른쪽 캐시 패널(getCacheStats)과
+   * 같은 출처·같은 정의라 같은 기간이면 같은 값이다(ux-clarity X3). 분모 0 이면 null.
+   */
+  hit_rate_window: number | null;
+  /** 기간 동안 캐시에서 읽은 토큰 수(절감량이 아니다 — 화면 '캐시 읽기'). */
   savings_tokens_total: number;
   /** 프록시를 거치지 않은 세션의 훅 추정이 섞였는가. */
   estimated: boolean;
@@ -32,7 +39,8 @@ export function computeCacheTrend(db: Database, window: TimeWindow): CacheTrendP
   const toMs   = window.to   ?? now;
   const fromMs = window.from ?? (toMs - 24 * 3_600_000);
 
-  const raw = getCacheUsageHourly(db, fromMs, toMs).map((r) => {
+  const rawRows = getCacheUsageHourly(db, fromMs, toMs);
+  const raw = rawRows.map((r) => {
     const denom = r.tokens_input + r.cache_creation_tokens + r.cache_read_tokens;
     const hit = denom > 0 ? r.cache_read_tokens / denom : null;
     return {
@@ -54,6 +62,11 @@ export function computeCacheTrend(db: Database, window: TimeWindow): CacheTrendP
     if (buckets[i].hit_rate !== null) { hit_rate_now = buckets[i].hit_rate; break; }
   }
   const savings_tokens_total = buckets.reduce((s, b) => s + b.savings_tokens, 0);
+  const sums = rawRows.reduce((a, r) => ({
+    read: a.read + r.cache_read_tokens,
+    denom: a.denom + r.tokens_input + r.cache_creation_tokens + r.cache_read_tokens,
+  }), { read: 0, denom: 0 });
+  const hit_rate_window = sums.denom > 0 ? Math.round((sums.read / sums.denom) * 10_000) / 10_000 : null;
 
-  return { buckets, hit_rate_now, savings_tokens_total, estimated: raw.some((r) => r.estimated) };
+  return { buckets, hit_rate_now, hit_rate_window, savings_tokens_total, estimated: raw.some((r) => r.estimated) };
 }

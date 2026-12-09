@@ -17,7 +17,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { SpyglassDatabase, closeDatabase, createSession, createRequest, createProxyRequest } from '@spyglass/storage';
+import { SpyglassDatabase, closeDatabase, createSession, createRequest, createProxyRequest, getCacheStats } from '@spyglass/storage';
 import { computeCacheTrend } from '../cache-trend';
 import type { TimeWindow } from '../../_shared';
 
@@ -211,5 +211,45 @@ describe('computeCacheTrend — 기준', () => {
     expect(r.buckets[0].hit_rate).toBeCloseTo(0.6667, 4);
     expect(r.savings_tokens_total).toBe(400);
     expect(r.estimated).toBe(true);
+  });
+});
+
+// =============================================================================
+// X3·D-9·D-21: 왼쪽 카드와 오른쪽 캐시 패널이 같은 출처·같은 정의
+// =============================================================================
+
+describe('캐시 적중률 두 곳 — 같은 기간이면 같은 값', () => {
+  it('카드 큰 숫자는 기간 전체 비율(hit_rate_window) — 마지막 1시간 값이 아니다', () => {
+    const window: TimeWindow = { from: T0, to: T0 + 3 * HOUR - 1, label: 'custom' };
+    insertPrompt('p1', T0 + 1000, { tokens_input: 100, cache_read: 900 });            // 90%
+    insertPrompt('p2', T0 + 2 * HOUR + 1000, { tokens_input: 500, cache_read: 500 }); // 50%
+    const r = computeCacheTrend(db.instance, window);
+    expect(r.hit_rate_now).toBe(0.5);
+    expect(r.hit_rate_window).toBe(0.7); // 1400 / 2000
+  });
+
+  it('오른쪽 캐시 패널(getCacheStats)과 카드 기간 비율이 같다 — 프록시 실측·훅 추정(중복 제거)·prompt 행 제외', () => {
+    const window: TimeWindow = { from: T0, to: T0 + 2 * HOUR - 1, label: 'custom' };
+    insertPrompt('p1', T0 + 1000, { tokens_input: 100, cache_read: 900, cache_create: 50 });
+    // 프록시 없는 세션: 같은 응답의 병렬 도구 2행 + 응답 행 → 한 번
+    insertHook(HOOK_ONLY, 'tool_call', T0 + HOUR + 10, 'msg_h', { tokens_input: 10, cache_read: 300 });
+    insertHook(HOOK_ONLY, 'tool_call', T0 + HOUR + 11, 'msg_h', { tokens_input: 10, cache_read: 300 });
+    insertHook(HOOK_ONLY, 'response', T0 + HOUR + 12, 'msg_h', { tokens_input: 10, cache_read: 300 });
+    // prompt 행(직전 턴 값)은 세지 않는다
+    insertHook(HOOK_ONLY, 'prompt', T0 + HOUR + 20, null, { tokens_input: 1184, cache_read: 0 });
+
+    const card = computeCacheTrend(db.instance, window);
+    const panel = getCacheStats(db.instance, window.from, window.to);
+    expect(panel.cacheReadTokens).toBe(1200);
+    expect(panel.cacheCreationTokens).toBe(50);
+    expect(panel.hitRate).toBe(card.hit_rate_window!);
+    expect(panel.hitRate).toBe(Math.round((1200 / (110 + 50 + 1200)) * 10_000) / 10_000);
+  });
+
+  it('패널은 ms 경계 그대로 거른다 — 시간 버킷으로 넓히지 않는다', () => {
+    insertPrompt('p1', T0 + 1000, { tokens_input: 100, cache_read: 100 });
+    insertPrompt('p2', T0 + 40 * 60_000, { tokens_input: 0, cache_read: 800 });
+    // 같은 시간 버킷이지만 p2 는 기간 밖
+    expect(getCacheStats(db.instance, T0, T0 + 30 * 60_000).cacheReadTokens).toBe(100);
   });
 });

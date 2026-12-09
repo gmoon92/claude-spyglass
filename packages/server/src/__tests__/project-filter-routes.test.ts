@@ -27,8 +27,8 @@ beforeAll(() => {
   createSession(db.instance, { id: 'a1', project_name: 'alpha', started_at: NOW - 10_000 });
   createSession(db.instance, { id: 'b1', project_name: 'beta', started_at: NOW - 10_000 });
   createSession(db.instance, { id: 'b2', project_name: 'beta', started_at: NOW - 10_000 });
-  tool('a1', 10, 100);
-  prompt('a1', 1000, 3000);
+  tool('a1', 10, 100, 3000);
+  prompt('a1', 1000, 3000); // prompt 행 캐시는 직전 턴 값이라 캐시·토큰 집계에서 빠진다
   tool('b1', 40, 200);
   tool('b2', 60, 300);
 });
@@ -42,11 +42,12 @@ afterAll(() => {
   }
 });
 
-function tool(session: string, duration: number, tokens: number): void {
+function tool(session: string, duration: number, tokens: number, cacheRead = 0): void {
   createRequest(db.instance, {
     id: `r-${++seq}`, session_id: session, timestamp: NOW + seq, type: 'tool_call', event_type: 'tool', tool_name: 'Bash',
     tokens_input: tokens, tokens_output: 0, tokens_total: tokens, duration_ms: duration, tokens_confidence: 'high',
-  });
+    cache_read_tokens: cacheRead,
+  } as never);
 }
 function prompt(session: string, input: number, cacheRead: number): void {
   createRequest(db.instance, {
@@ -80,7 +81,7 @@ describe('GET /api/dashboard?project=', () => {
     expect(b.success).toBe(true);
     expect(b.data.project).toBeNull();
     expect(b.data.summary.totalSessions).toBe(3);
-    expect(b.data.summary.totalTokens).toBe(600); // 도구 행 3건(프롬프트 행은 호출 수에서 제외)
+    expect(b.data.summary.totalTokens).toBe(3600); // 도구 행 3건 600 + a1 캐시 읽기 3000(프롬프트 행은 제외)
   });
 
   it('있으면 지표·유형은 그 프로젝트, projects 는 전체', async () => {
@@ -134,7 +135,8 @@ describe('GET /api/stats/cache?project=', () => {
     );
     expect(alpha.meta.project).toBe('alpha');
     expect(alpha.data.cacheReadTokens).toBe(3000);
-    expect(alpha.data.hitRate).toBeCloseTo(3000 / (100 + 1000 + 3000), 4);
+    // 토큰 단일 출처 — 도구 응답 행만(prompt 행 제외): 입력 100 + 캐시 읽기 3000
+    expect(alpha.data.hitRate).toBeCloseTo(3000 / (100 + 3000), 4);
     const beta = await get<{ data: { cacheReadTokens: number } }>(`/api/stats/cache?${RANGE}&project=beta`);
     expect(beta.data.cacheReadTokens).toBe(0);
   });
