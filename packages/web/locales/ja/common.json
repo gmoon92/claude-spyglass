@@ -1,10 +1,8 @@
 {
-  "formatters": {
-    "just-now": "たった今",
-    "minutes-ago": "{{n}}分前",
-    "hours-ago": "{{n}}時間前",
-    "days-ago": "{{n}}日前"
-  },
+  "formatters.just-now": "たった今",
+  "formatters.minutes-ago": "{{n}}分前",
+  "formatters.hours-ago": "{{n}}時間前",
+  "formatters.days-ago": "{{n}}日前",
   "close": "閉じる",
   "token-confidence-error": "トークン信頼度エラー（収集失敗）",
   "token-confidence-low": "トークン信頼度低下（transcript 解析失敗またはプロキシの代替値）"

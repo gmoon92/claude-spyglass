@@ -1,43 +1,27 @@
 {
-  "renderers": {
-    "tool-status": {
-      "error": "エラー"
-    },
-    "tool-hint": {
-      "lines": "[{{n}}行]",
-      "error": "[エラー]",
-      "saved": "[保存済み]",
-      "files": "[{{n}}ファイル]",
-      "matches": "[{{n}}件マッチ]",
-      "failed": "[失敗]"
-    },
-    "model": {
-      "unknown": "不明モデル",
-      "synthetic": "SDK合成",
-      "no-info": "モデル情報なし"
-    },
-    "extract": {
-      "chars": "計{{n}}文字"
-    },
-    "type": {
-      "prompt": "ユーザー入力",
-      "tool-call": "ツール実行",
-      "system": "システム",
-      "response": "応答",
-      "prompt-tip": "ユーザーが Claude に送ったメッセージです。",
-      "tool-call-tip": "Claude がファイルの読み取りやコマンド実行などのツールを使った記録です。",
-      "system-tip": "Claude Code が会話中に自動で付け加えた案内です。",
-      "response-tip": "Claude がユーザーに返した回答です。"
-    },
-    "anomaly": {
-      "spike": "急増",
-      "loop": "繰り返し",
-      "slow": "遅い"
-    },
-    "role": {
-      "user": "ユーザー",
-      "assistant": "アシスタント",
-      "system": "システム"
-    }
-  }
+  "renderers.tool-status.error": "エラー",
+  "renderers.tool-hint.lines": "[{{n}}行]",
+  "renderers.tool-hint.error": "[エラー]",
+  "renderers.tool-hint.saved": "[保存済み]",
+  "renderers.tool-hint.files": "[{{n}}ファイル]",
+  "renderers.tool-hint.matches": "[{{n}}件マッチ]",
+  "renderers.tool-hint.failed": "[失敗]",
+  "renderers.model.unknown": "不明モデル",
+  "renderers.model.synthetic": "SDK合成",
+  "renderers.model.no-info": "モデル情報なし",
+  "renderers.extract.chars": "計{{n}}文字",
+  "renderers.type.prompt": "ユーザー入力",
+  "renderers.type.tool-call": "ツール実行",
+  "renderers.type.system": "システム",
+  "renderers.type.response": "応答",
+  "renderers.type.prompt-tip": "ユーザーが Claude に送ったメッセージです。",
+  "renderers.type.tool-call-tip": "Claude がファイルの読み取りやコマンド実行などのツールを使った記録です。",
+  "renderers.type.system-tip": "Claude Code が会話中に自動で付け加えた案内です。",
+  "renderers.type.response-tip": "Claude がユーザーに返した回答です。",
+  "renderers.anomaly.spike": "急増",
+  "renderers.anomaly.loop": "繰り返し",
+  "renderers.anomaly.slow": "遅い",
+  "renderers.role.user": "ユーザー",
+  "renderers.role.assistant": "アシスタント",
+  "renderers.role.system": "システム"
 }
