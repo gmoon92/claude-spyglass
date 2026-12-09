@@ -170,3 +170,21 @@ describe('MetaDocsFilterBar — 타입/표시/includeDeleted (view.js:836-908)',
     expect(html).toContain('data-value="unused"');
   });
 });
+
+// ux-clarity 점검 M-2: 이름당 1행 — 같은 이름이 다른 경로에도 있으면 경로 열에 '+N' 과 경로 목록 툴팁.
+describe('MetaDocsCatalog — 다른 정의 위치 표시', () => {
+  it('sources 에 다른 경로가 있으면 +N 을 붙이고, 없으면 붙이지 않는다', () => {
+    const shared: MetaDocRow = {
+      id: 7, type: 'skill', name: 'commit', source: 'projectSettings', source_root: '/p/hub',
+      file_path: '/p/hub/.claude/skills/commit/SKILL.md', invocations: 36,
+      sources: [
+        { id: 7, source: 'projectSettings', source_root: '/p/hub', file_path: '/p/hub/.claude/skills/commit/SKILL.md' },
+        { id: 8, source: 'projectSettings', source_root: '/p/toy', file_path: '/p/toy/.claude/skills/commit/SKILL.md' },
+      ],
+    };
+    const html = renderToStaticMarkup(<MetaDocsCatalog rows={[shared, ROWS[0]]} />);
+    expect(html.match(/meta-doc-other-locations/g)).toHaveLength(1);
+    expect(html).toContain('+1');
+    expect(html).toContain('ui:meta-docs-view.other-locations-tip count=1 list=/p/toy/.claude/skills/commit/SKILL.md');
+  });
+});

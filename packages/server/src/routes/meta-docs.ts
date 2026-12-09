@@ -235,6 +235,10 @@ export function groupMetaDocsByName(rows: MetaDocRowWithExists[]) {
       id: rep.id,
       type: rep.type,
       name: rep.name,
+      // 대표 위치 — 카탈로그 경로 열·프로젝트 판정에 쓴다. 다른 위치는 sources[] 에 있다.
+      source: rep.source,
+      source_root: rep.source_root,
+      source_root_exists: rep.source_root_exists,
       description: rep.description,
       user_invocable: rep.user_invocable,
       file_path: rep.file_path,

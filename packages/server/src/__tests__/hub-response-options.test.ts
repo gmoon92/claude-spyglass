@@ -52,6 +52,8 @@ describe('groupMetaDocsByName', () => {
     expect(out).toHaveLength(2);
     const commit = out.find((r) => r.name === 'commit')!;
     expect(commit).toMatchObject({ id: 1, invocations: 20, file_path: '/hub/x', source_roots: ['/toy', '/hub'], deleted_at: null });
+    // 대표 위치(웹 카탈로그 경로 열·프로젝트 판정) — 실제로 있는 경로가 대표가 된다.
+    expect(commit).toMatchObject({ source: 'projectSettings', source_root: '/hub', source_root_exists: true });
     expect(commit.sources).toHaveLength(2);
   });
   it('모든 행이 삭제됐으면 deleted_at 은 가장 늦은 값', () => {

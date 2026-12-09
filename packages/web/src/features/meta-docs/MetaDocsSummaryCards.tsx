@@ -58,15 +58,19 @@ interface RankedDoc {
  *  - 정렬: invocations desc, 동률 시 name asc(결정적). 카탈로그 기본 정렬과 동치.
  *  - type 고정 합산을 폐기 — agent/skill/command 구분 없이 실제 호출 순위를 노출한다.
  */
-function rankDocsByInvocations(rows: ReadonlyArray<MetaDocRow>, topN: number): RankedDoc[] {
-  return rows
-    .filter((r) => isRegistered(r) && (r.invocations ?? 0) > 0 && r.name)
-    .map((r) => ({
-      key: r.id != null ? `id:${r.id}` : `name:${String(r.name)}`,
-      name: String(r.name),
-      type: String(r.type ?? ''),
-      calls: r.invocations ?? 0,
-    }))
+export function rankDocsByInvocations(rows: ReadonlyArray<MetaDocRow>, topN: number): RankedDoc[] {
+  // 이름(type,name)당 한 줄 — 호출 수는 이름 기준이라 경로마다 같은 값이 붙는다. 경로별 행을 그대로 세우면
+  //   commit·commit 처럼 같은 이름이 두 줄로 나왔다(ux-clarity 점검 M-14). 서버 group=name 응답이면 이미 한 행이다.
+  const byName = new Map<string, RankedDoc>();
+  for (const r of rows) {
+    if (!isRegistered(r) || (r.invocations ?? 0) <= 0 || !r.name) continue;
+    const type = String(r.type ?? '');
+    const key = `${type}:${String(r.name)}`;
+    const calls = r.invocations ?? 0;
+    const prev = byName.get(key);
+    if (!prev || calls > prev.calls) byName.set(key, { key, name: String(r.name), type, calls });
+  }
+  return [...byName.values()]
     .sort((a, b) => b.calls - a.calls || a.name.localeCompare(b.name))
     .slice(0, topN);
 }
@@ -153,6 +157,10 @@ export function MetaDocsBehaviorBars({ rows, topN = DEFAULT_TOP_N }: MetaDocsBeh
   return (
     <div className="meta-docs-tool-stats" id="metaDocsToolStats" data-testid="meta-docs-tool-stats">
       <div className="obs-panel">
+        {/* 제목 — 막대 목록만 있으면 무엇의 순위인지 알 수 없었다(M-14). */}
+        <div className="meta-docs-top-calls-title" data-tip={t('ui:html.meta-docs.top-calls-title-tip')}>
+          {t('ui:html.meta-docs.top-calls-title')}
+        </div>
         <div className="obs-card-tools obs-card-meta-docs" role="list" aria-label={t('ui:html.meta-docs.top-calls-aria')}>
           {ranked.map((b) => {
             const pct = Math.round((b.calls / maxCalls) * 100);

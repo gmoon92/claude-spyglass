@@ -133,3 +133,22 @@ describe('MetaDocsBehaviorBars — behavior mini-bar (원본 #metaDocsToolStats 
     expect(renderToStaticMarkup(createElement(MetaDocsBehaviorBars, { rows: allUnused }))).toBe('');
   });
 });
+
+// ux-clarity 점검 M-14·X5: 같은 이름이 경로마다 한 행씩 오면 랭킹에 commit·commit 두 줄이 나왔다.
+describe('MetaDocsBehaviorBars — 이름당 한 줄과 제목', () => {
+  it('같은 (type,name) 행이 여럿이어도 한 줄만 나온다', () => {
+    const dup: MetaDocRow[] = [
+      { id: 1, type: 'skill', name: 'commit', source_root: '/p/hub', invocations: 36 },
+      { id: 2, type: 'skill', name: 'commit', source_root: '/p/toy', invocations: 36 },
+      { id: 3, type: 'skill', name: 'push', source_root: '/p/hub', invocations: 5 },
+    ];
+    const html = renderToStaticMarkup(createElement(MetaDocsBehaviorBars, { rows: dup }));
+    expect(html.match(/role="listitem"/g)).toHaveLength(2);
+  });
+  it('무엇의 순위인지 제목을 붙인다', () => {
+    const html = renderToStaticMarkup(
+      createElement(MetaDocsBehaviorBars, { rows: [{ id: 1, type: 'skill', name: 'commit', invocations: 3 }] }),
+    );
+    expect(html).toContain('ui:html.meta-docs.top-calls-title');
+  });
+});

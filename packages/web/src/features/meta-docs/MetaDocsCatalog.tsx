@@ -112,12 +112,30 @@ function ariaSortValue(
 
 /** 경로 셀 — file_path 우선, 없으면 source_root, 둘 다 없으면 —. (view.js:830) */
 function PathCell({ row }: { row: MetaDocRow }): ReactElement {
+  const { t } = useTranslation();
   const path = row.file_path || row.source_root || null;
   if (!path) return <span className="meta-doc-na">—</span>;
+  // 같은 이름이 다른 경로에도 정의돼 있으면(허브·toy 공유 스킬) '+N' 으로 알린다 — 행은 이름당 하나다(M-2).
+  const others = (row.sources ?? [])
+    .map((l) => l.file_path || l.source_root || '')
+    .filter((p) => p !== '' && p !== path);
   return (
-    <span className="meta-doc-source-root" data-tip={String(path)}>
-      {shortenPath(String(path))}
-    </span>
+    <>
+      <span className="meta-doc-source-root" data-tip={String(path)}>
+        {shortenPath(String(path))}
+      </span>
+      {others.length > 0 ? (
+        <span
+          className="meta-doc-other-locations"
+          data-tip={t('ui:meta-docs-view.other-locations-tip', {
+            count: others.length,
+            list: others.map((p) => shortenPath(p)).join(', '),
+          })}
+        >
+          {`+${others.length}`}
+        </span>
+      ) : null}
+    </>
   );
 }
 

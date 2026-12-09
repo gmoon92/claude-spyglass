@@ -5,7 +5,7 @@
  *   카탈로그에 섞여 노출되던 문제 — source_root basename 기준으로 좁혀 해소한다.
  */
 import { describe, it, expect } from 'vitest';
-import { filterMetaDocsByProject, isGlobalMetaDoc, metaDocProjectKey } from '../project-filter';
+import { countMetaDocsByProject, filterMetaDocsByProject, isGlobalMetaDoc, metaDocProjectKey } from '../project-filter';
 import type { MetaDocRow } from '../meta-docs-sort';
 
 const GLOBAL = '__global__';
@@ -65,5 +65,70 @@ describe('filterMetaDocsByProject', () => {
     // claude-spyglass commit 은 1개만 남아야(rv-iso commit) — 경로로 구분
     expect(out.filter((r) => r.name === 'commit')).toHaveLength(1);
     expect(out.find((r) => r.name === 'commit')!.source_root).toContain('rv-iso');
+  });
+});
+
+// ux-clarity 점검 M-2·M-11: 서버 group=name 응답(이름당 1행 + sources[]) 기준.
+describe('filterMetaDocsByProject — 이름당 1행(group=name)', () => {
+  const hub = '/Users/x/IdeaProjects/claude-hub';
+  const toy = '/Users/x/IdeaProjects/toy';
+  const commit: MetaDocRow = {
+    id: 10, type: 'skill', name: 'commit', source: 'projectSettings', source_root: hub,
+    file_path: `${hub}/.claude/skills/commit/SKILL.md`, invocations: 26,
+    sources: [
+      { id: 10, source: 'projectSettings', source_root: hub, file_path: `${hub}/.claude/skills/commit/SKILL.md`, deleted_at: null },
+      { id: 11, source: 'projectSettings', source_root: toy, file_path: `${toy}/.claude/skills/commit/SKILL.md`, deleted_at: null },
+    ],
+  };
+  const archOnlyToy: MetaDocRow = {
+    id: 12, type: 'agent', name: 'architect', source: 'projectSettings', source_root: toy, invocations: 0,
+    sources: [{ id: 12, source: 'projectSettings', source_root: toy, file_path: null, deleted_at: null }],
+  };
+
+  it('M-11: 다른 프로젝트 경로의 정의라도 이 프로젝트에서 호출됐으면 남는다', () => {
+    const out = filterMetaDocsByProject([commit, archOnlyToy], 'claude-spyglass', GLOBAL);
+    expect(out.map((r) => r.name)).toEqual(['commit']);
+  });
+
+  it('정의 위치 중 선택 프로젝트가 있으면 그 위치를 대표로 보여 준다', () => {
+    const out = filterMetaDocsByProject([commit, archOnlyToy], 'toy', GLOBAL);
+    const c = out.find((r) => r.name === 'commit')!;
+    expect(c.source_root).toBe(toy);
+    expect(c.file_path).toBe(`${toy}/.claude/skills/commit/SKILL.md`);
+    expect(c.invocations).toBe(26);
+    expect(out.find((r) => r.name === 'architect')).toBeDefined(); // 미사용이어도 이 프로젝트 소속
+  });
+
+  it('예전 형태(경로마다 1행)로 와도 같은 이름은 한 행만 남는다', () => {
+    const flat: MetaDocRow[] = [
+      { id: 1, type: 'skill', name: 'commit', source: 'projectSettings', source_root: hub, invocations: 26 },
+      { id: 2, type: 'skill', name: 'commit', source: 'projectSettings', source_root: toy, invocations: 26 },
+    ];
+    expect(filterMetaDocsByProject(flat, 'claude-spyglass', GLOBAL)).toHaveLength(1);
+  });
+
+  it('미등록 호출은 실패만 있어도 남는다(사용 흔적)', () => {
+    const ghost: MetaDocRow = { id: null, type: 'agent', name: 'ghost', invocations: 0, failures: 2 };
+    expect(filterMetaDocsByProject([ghost], 'claude-spyglass', GLOBAL)).toHaveLength(1);
+  });
+});
+
+describe('countMetaDocsByProject — 좌측 프로젝트 항목 수', () => {
+  it('이름당 1행이라도 정의가 있는 경로마다 1씩 센다', () => {
+    const rows: MetaDocRow[] = [
+      {
+        id: 1, type: 'skill', name: 'commit', source: 'projectSettings', source_root: '/p/hub', invocations: 3,
+        sources: [
+          { id: 1, source: 'projectSettings', source_root: '/p/hub', file_path: null, deleted_at: null },
+          { id: 2, source: 'projectSettings', source_root: '/p/toy', file_path: null, deleted_at: null },
+        ],
+      },
+      { id: 3, type: 'skill', name: 'g', source: 'userSettings', source_root: '/home/.claude', invocations: 0 },
+      { id: null, type: 'agent', name: 'Explore', invocations: 4 },
+    ];
+    const c = countMetaDocsByProject(rows);
+    expect(c.projects).toEqual({ hub: 1, toy: 1 });
+    expect(c.global).toBe(1);
+    expect(c.total).toBe(3);
   });
 });

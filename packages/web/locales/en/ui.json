@@ -99,7 +99,9 @@
       "tabs-aria": "Behavior Definitions sub-tabs",
       "body-aria": "Behavior Definitions body",
       "tool-stats-aria": "Project tool stats",
-      "top-calls-aria": "Most called"
+      "top-calls-aria": "Most called",
+      "top-calls-title": "Most called",
+      "top-calls-title-tip": "Meta documents ranked by completed calls. A name defined in several projects counts as one line."
     },
     "footer": {
       "help-title": "Keyboard shortcuts (?)",
@@ -270,7 +272,8 @@
     "agent-models-tip": "Models this agent actually ran on (runs, within the last 30 days of records): {{list}}",
     "type-tip-agent": "Definition of a helper Claude that Claude hands part of the work to.",
     "type-tip-skill": "A predefined procedure that Claude loads when it needs it.",
-    "type-tip-command": "A prebuilt command you run yourself by typing /name (slash command)."
+    "type-tip-command": "A prebuilt command you run yourself by typing /name (slash command).",
+    "other-locations-tip": "The same name is also defined in {{count}} other place(s): {{list}}. Calls are counted once per name."
   },
   "tool-stats": {
     "no-data": "No data",

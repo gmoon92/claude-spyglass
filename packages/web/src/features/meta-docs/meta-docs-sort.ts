@@ -25,12 +25,30 @@ export interface MetaDocRow {
   source_root?: string | null;
   source_root_exists?: boolean | null;
   file_path?: string | null;
+  /** 완료된 호출 수(실패 시도 제외 — 도구 탭·일별 요약과 같은 정의, ux-clarity 점검 M-5). */
   invocations?: number | null;
+  /** 실패한 호출 수(PostToolUseFailure). 시도 수 = invocations + failures. */
+  failures?: number | null;
   last_used_at?: number | null;
   total_tokens?: number | null;
   deleted_at?: number | string | null;
   description?: string | null;
+  /**
+   * 같은 이름 정의가 있는 경로들(서버 group=name). 허브·toy 처럼 스킬 폴더를 공유하면 둘 이상이다.
+   * 호출 수는 이름 기준이라 경로마다 나누지 않는다 — 경로마다 한 행씩 두면 같은 호출이 두 번 세어졌다(M-2).
+   */
+  sources?: MetaDocLocation[] | null;
   [k: string]: unknown;
+}
+
+/** 정의 위치 1곳(group=name 응답의 sources[] 원소). */
+export interface MetaDocLocation {
+  id?: number | string | null;
+  source?: string | null;
+  source_root?: string | null;
+  file_path?: string | null;
+  deleted_at?: number | string | null;
+  source_root_exists?: boolean | null;
 }
 
 export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens';

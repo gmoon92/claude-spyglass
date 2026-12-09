@@ -51,8 +51,8 @@ import {
   DEFAULT_SORT,
   applyDisplayFilter,
   computeRowCounts,
+  countMetaDocsByProject,
   filterMetaDocsByProject,
-  isGlobalMetaDoc,
   type MetaDocRow,
   type MetaDocSortKey,
   type SortDir,
@@ -84,27 +84,6 @@ import { LangSwitcher } from '../components/LangSwitcher';
 
 /** GLOBAL_PROJECT_KEY(left-panel.js:17 / fetchers GLOBAL_PROJECT_KEY) — userSettings 글로벌 집계 키. */
 const GLOBAL_PROJECT_KEY = '__global__';
-
-/**
- * 좌측 프로젝트 카운트 계산 — 원본 pushLeftCounts(meta-docs-view.js:580) 동치(순수).
- *   source==='userSettings' || source_root==null → global. 그 외 source_root basename 그룹핑.
- */
-function computeMetaCounts(rows: MetaDocRow[]): MetaCounts {
-  const projects: Record<string, number> = Object.create(null);
-  let global = 0;
-  for (const r of rows) {
-    // isGlobalMetaDoc / source_root basename 그룹핑은 project-filter.ts SSoT 와 동일 판정을 공유한다
-    // (좌측 카운트와 우측 노출 행이 어긋나지 않도록).
-    if (isGlobalMetaDoc(r)) {
-      global += 1;
-      continue;
-    }
-    const base = String(r.source_root).split('/').filter(Boolean).pop();
-    if (!base) continue;
-    projects[base] = (projects[base] ?? 0) + 1;
-  }
-  return { projects, global, total: rows.length };
-}
 
 /**
  * 정렬 결과 첫 "초점" 행 → flow activeRow 변환 — 원본 autoLoadFirstRowFlow(meta-docs-view.js:557) 우선순위.
@@ -266,8 +245,9 @@ export function MetaDocsLayout(): ReactElement {
     [projectFiltered, type],
   );
 
-  // 좌측 카운트 — 전체 카탈로그(프로젝트/type 필터 전) 기준(원본 pushLeftCounts 는 probe rows 전체).
-  const metaCounts = useMemo(() => computeMetaCounts(rows), [rows]);
+  // 좌측 카운트 — 전체 카탈로그(프로젝트/type 필터 전) 기준. 이름당 1행이라도 정의가 있는 경로마다 센다
+  //   (countMetaDocsByProject — 우측 필터와 같은 위치 판정, project-filter SSoT).
+  const metaCounts: MetaCounts = useMemo(() => countMetaDocsByProject(rows), [rows]);
 
   // orphan(미등록 호출) 필터 노출 여부 — 전체 카탈로그 기준 orphan 0건이면 버튼 숨김(UI 노이즈 제거).
   //   단 현재 orphan 필터가 활성이면 0건이어도 유지해 사용자가 필터를 빠져나올 수 있게 한다.
@@ -478,7 +458,7 @@ export function MetaDocsLayout(): ReactElement {
               <thead>
                 <tr className="thead-metadocs">
                   <th data-tip={tx('ui:html.left-panel.th-project-tip')}>{tx('ui:html.left-panel.th-project') || 'Project'}</th>
-                  {/* 항목 = 이 프로젝트 경로에 정의된 문서 수(computeMetaCounts). 오른쪽 '전체' 는 이 프로젝트에서 호출한
+                  {/* 항목 = 이 프로젝트 경로에 정의된 문서 수(countMetaDocsByProject). 오른쪽 '전체' 는 이 프로젝트에서 호출한
                       전역 문서·미등록 호출까지 더해(filterMetaDocsByProject) 더 클 수 있다 — 기준 차이를 툴팁으로 밝힌다. */}
                   <th style={{ textAlign: 'right' }} data-tip={tx('ui:html.left-panel.th-item-title')}>
                     {tx('ui:html.left-panel.th-item') || 'Items'}

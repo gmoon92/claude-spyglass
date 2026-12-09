@@ -99,7 +99,9 @@
       "tabs-aria": "Behavior Definitions サブタブ",
       "body-aria": "Behavior Definitions 本文",
       "tool-stats-aria": "プロジェクトツール統計",
-      "top-calls-aria": "呼び出しの多い順"
+      "top-calls-aria": "呼び出しの多い順",
+      "top-calls-title": "呼び出しの多い順",
+      "top-calls-title-tip": "完了した呼び出し数で並べたメタ文書です。同じ名前が複数のプロジェクトにあっても1行として数えます。"
     },
     "footer": {
       "help-title": "キーボードショートカット (?)",
@@ -269,7 +271,8 @@
     "agent-models-tip": "このエージェントが実際に使ったモデル(実行回数、直近30日の記録内): {{list}}",
     "type-tip-agent": "Claude が作業を分けて任せる補助 Claude の定義です。",
     "type-tip-skill": "あらかじめ決めておいた作業手順です。Claude が必要なときに呼び出して使います。",
-    "type-tip-command": "/名前 で直接実行する、あらかじめ作ったコマンド(スラッシュコマンド)です。"
+    "type-tip-command": "/名前 で直接実行する、あらかじめ作ったコマンド(スラッシュコマンド)です。",
+    "other-locations-tip": "同じ名前の定義がほかに{{count}}か所あります: {{list}}。呼び出し数は名前ごとに1回だけ数えます。"
   },
   "tool-stats": {
     "no-data": "データなし",

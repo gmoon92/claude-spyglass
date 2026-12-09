@@ -23,6 +23,7 @@ export {
   DEFAULT_DIR,
   DEFAULT_SORT,
   type MetaDocRow,
+  type MetaDocLocation,
   type MetaDocSortKey,
   type SortDir,
   type DisplayFilter,
@@ -46,7 +47,7 @@ export {
   type SubagentUsageRow,
 } from './subagent-models';
 // 프로젝트(source_root) 카탈로그 필터 — 좌측 프로젝트 선택 시 해당 경로 문서로 좁힘(순수 SSoT).
-export { filterMetaDocsByProject, isGlobalMetaDoc, metaDocProjectKey } from './project-filter';
+export { countMetaDocsByProject, filterMetaDocsByProject, isGlobalMetaDoc, metaDocLocations, metaDocProjectKey, type MetaDocProjectCounts } from './project-filter';
 // flow 순수 lib (arch §4.2 추출 — 컴포넌트가 호출). flow-camera 는 xyflow viewport 내장으로 대체·폐기됨.
 export { collectFullPathNodes, collectHoverPathNodes, collectEdgesBetween, buildAdjacency, bfsCollect, type FlowEdge } from './flow-graph';
 export { computeEdgeD, chooseAnchors, anchorPoint, offsetOutward, EDGE_END_OFFSET, type FlowBox, type Side } from './flow-edge';
