@@ -27,7 +27,7 @@ import {
   getActiveSessions,
   getAllSessions,
   getEventsBySession,
-  getMaxContextProxyForSession,
+  getLatestContextProxyForSession,
   getProjectToolStats,
   getRequestsBySession,
   getRequestStatsBySession,
@@ -286,8 +286,8 @@ function absorbOrphansIntoFirstTurn(turns: TurnItem[], orphans: Request[]): Turn
  *
  * - turn_id: `implicit-<sessionId>` (고유, 안정)
  * - turn_index: 1
- * - prompt 토큰 합: proxy_requests에서 컨텍스트가 가장 큰 행으로 추정. 없으면 0
- *   → context-chart의 hasValid 체크(context_tokens > 0 || tokens_input > 0)와 자연스럽게 정합
+ * - prompt 토큰 합: 지금 컨텍스트(getLatestContextProxyForSession — 도넛과 같은 행). 없으면 0
+ *   한 턴짜리라 차트의 유일한 점이 곧 도넛 값이어야 한다. 세션 최고점을 쓰면 압축 뒤 어긋난다(ux-clarity D-7).
  * - tool_calls / responses: orphan에서 type별 분기, timestamp 오름차순
  */
 function buildImplicitTurnFromOrphans(
@@ -299,7 +299,7 @@ function buildImplicitTurnFromOrphans(
   const sorted = orphans.slice().sort((a, b) => a.timestamp - b.timestamp);
   const startedAt = sorted[0]?.timestamp ?? Date.now();
 
-  const proxyCtx = getMaxContextProxyForSession(db, sessionId);
+  const proxyCtx = getLatestContextProxyForSession(db, sessionId);
   const promptInput = proxyCtx?.tokens_input ?? 0;
   const promptOutput = proxyCtx?.tokens_output ?? 0;
   const cacheRead = proxyCtx?.cache_read_tokens ?? 0;
