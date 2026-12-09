@@ -19,6 +19,7 @@ import {
   classifyInjectedUserText,
   type ChatItem,
 } from '../llm-input-chat-model';
+import { loadLocale } from '../../../test-support/locales';
 
 /** i18n 스텁 — 라벨 키를 그대로 반환(번역 무관 구조 검증). */
 const tStub = (k: string): string => k;
@@ -210,7 +211,7 @@ describe('inspectorPayloadOf', () => {
     const p = inspectorPayloadOf(item, tStub);
     expect(p.text).toBe('긴 답변 본문');
     expect(p.raw).toContain('"role"'); // 원본 message JSON
-    expect(p.meta).toContain('#1');
+    expect(p.meta).toContain('ui:llm-input.chat.inspector-msg-index'); // '#1' 대신 언어리소스 번호
   });
 
   it('action 아이템 → input + result preview 를 전문에 합성(지어내지 않음)', () => {
@@ -256,5 +257,41 @@ describe('lastInspectablePayload', () => {
       ]),
     );
     expect(lastInspectablePayload(items, tStub)?.title).toBe('Grep');
+  });
+});
+
+// 인스펙터 머리줄(title·meta)에 개발자 말('tool_use · #1 · toolu_…', 'user · #3', 'thinking · #2',
+// 'injected ·', 'system ·', 'tool_result') 이 그대로 보였다 — 종류·번호를 언어리소스로 쓴다.
+describe('inspectorPayloadOf — 머리줄 문구는 언어리소스', () => {
+  const ko = loadLocale('ko');
+  const tKo = (k: string, vars?: Record<string, unknown>): string => {
+    const key = k.replace(/^ui:/, '');
+    let s = ko[key];
+    if (s === undefined) return `MISSING:${k}`;
+    for (const [n, v] of Object.entries(vars ?? {})) s = s.split(`{{${n}}}`).join(String(v));
+    return s;
+  };
+  const RAW = /\b(tool_use|tool_result|thinking|injected|system|user|assistant|part)\b|#\d/;
+  const items: ChatItem[] = [
+    { kind: 'text', role: 'user', msgIndex: 2, text: '안녕' },
+    { kind: 'text', role: 'assistant', msgIndex: 3, text: '네' },
+    { kind: 'think', role: 'assistant', msgIndex: 1, text: '생각' },
+    { kind: 'action', role: 'assistant', msgIndex: 0, toolName: 'Read', toolUseId: 'toolu_01AB', input: {} },
+    { kind: 'action', role: 'assistant', msgIndex: 0, toolUseId: null },
+    { kind: 'orphan-result', role: 'user', msgIndex: 4, toolUseId: 'toolu_09ZZ', text: 'x' },
+    { kind: 'injected', role: 'user', msgIndex: 5, injectedKind: 'recap', text: 'r' },
+    { kind: 'system', role: 'system', msgIndex: 6, text: 's' },
+    { kind: 'unknown', role: 'user', msgIndex: 7, partType: 'image' },
+  ];
+  it.each(items.map((it) => [it.kind + '/' + it.role, it] as const))('%s — 원문 종류 표기·#번호가 없다', (_n, item) => {
+    const p = inspectorPayloadOf(item, tKo);
+    expect(p.meta).not.toMatch(RAW);
+    expect(p.title).not.toMatch(RAW);
+    expect(`${p.title} ${p.meta}`).not.toContain('MISSING:');
+  });
+  it('번호는 1부터 세고, 도구 짝 번호 값은 남긴다', () => {
+    expect(inspectorPayloadOf(items[0], tKo).meta).toContain('3번째 메시지');
+    expect(inspectorPayloadOf(items[3], tKo).meta).toContain('toolu_01AB');
+    expect(inspectorPayloadOf(items[5], tKo).meta).toContain('toolu_09ZZ');
   });
 });

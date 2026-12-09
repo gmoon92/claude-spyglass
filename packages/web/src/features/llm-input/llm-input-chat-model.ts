@@ -268,8 +268,8 @@ export function groupParallelActions(items: ChatItem[]): ChatRenderItem[] {
 /**
  * 상시 인스펙터(우측 패널)에 띄울 단일 항목 페이로드.
  * ChatRoom 의 ↗ 버튼 클릭과 '진입 시 마지막 항목 기본 노출' 이 **공유**하는 표현(호출측 재계산 금지).
- *   - title: 항목 종류·화자 식별(예: 'Claude 답변', 'Read', 'tool_result')
- *   - meta : 보조 메타 한 줄(role · #index · 바이트 등)
+ *   - title: 항목 종류·화자 식별(예: 'Claude', 'Read', '도구 결과') — 모두 언어리소스
+ *   - meta : 보조 메타 한 줄(종류 · n번째 메시지 · 크기/짝 번호) — 모두 언어리소스
  *   - text : 전문(full) 탭 본문 — 사람이 읽는 평이 텍스트
  *   - raw  : 원본(raw) 탭 본문 — 원본 part/메시지 JSON
  */
@@ -297,15 +297,19 @@ function safeJson(value: unknown): string {
  * title/meta 라벨만 t(i18n)로 조립하고, text/raw 추출(핵심)은 본 함수가 소유한다(SSoT).
  */
 export function inspectorPayloadOf(item: ChatItem, t: InspectorTFunc): InspectorPayload {
-  const idx = `#${item.msgIndex + 1}`;
   const raw = safeJson(item.raw);
+  // 머리줄은 사람이 읽는 말로 — 예전엔 'tool_use · #1 · toolu_…'·'user · #3' 처럼 원본 필드명이 그대로 보였다.
+  //   종류 라벨은 대화 범례(legend-*)와 같은 말을 쓰고, 도구 짝 번호(toolu_…) 값은 결과와 맞춰 보는 데 쓰므로 남긴다.
+  const idx = t('ui:llm-input.chat.inspector-msg-index', { n: item.msgIndex + 1 });
+  const pairId = item.toolUseId ? ` · ${t('ui:llm-input.chat.inspector-pair-id', { id: item.toolUseId })}` : '';
+  const size = ` · ${formatBytes((item.text ?? '').length)}`;
   switch (item.kind) {
     case 'text': {
-      const who = item.role === 'user' ? 'user' : 'assistant';
       const label = item.role === 'user' ? t('ui:llm-input.chat.speaker-user') : t('ui:llm-input.chat.speaker-claude');
+      const kind = item.role === 'user' ? t('ui:llm-input.chat.inspector-kind-user') : t('ui:llm-input.chat.inspector-kind-assistant');
       return {
-        title: `${label} (${who})`,
-        meta: `${who} · ${idx} · ${formatBytes((item.text ?? '').length)}`,
+        title: label,
+        meta: `${kind} · ${idx}${size}`,
         text: item.text ?? '',
         raw,
       };
@@ -314,7 +318,7 @@ export function inspectorPayloadOf(item: ChatItem, t: InspectorTFunc): Inspector
       const thinkBody = (item.text ?? '').trim();
       return {
         title: item.redacted ? t('ui:llm-input.chat.thinking-redacted') : t('ui:llm-input.chat.thinking-label'),
-        meta: `thinking · ${idx}`,
+        meta: `${t('ui:llm-input.chat.legend-thinking')} · ${idx}`,
         // redacted=봉인 안내 / 본문 빈(서명만 재전송)=미포함 안내 / 그 외=본문.
         text: item.redacted
           ? t('ui:llm-input.chat.thinking-redacted-body')
@@ -323,41 +327,40 @@ export function inspectorPayloadOf(item: ChatItem, t: InspectorTFunc): Inspector
       };
     }
     case 'action': {
-      const name = item.toolName || 'tool';
       const inputBlock = item.input !== undefined ? `[input]\n${safeJson(item.input)}` : '';
       const res = item.result;
       const resultBlock = res ? `\n\n[result${res.isError ? ' · error' : ''}]\n${res.preview}` : '';
       return {
-        title: name,
-        meta: `tool_use · ${idx}${item.toolUseId ? ` · ${item.toolUseId}` : ''}`,
+        title: item.toolName || t('ui:llm-input.chat.legend-tool-use'),
+        meta: `${t('ui:llm-input.chat.legend-tool-use')} · ${idx}${pairId}`,
         text: `${inputBlock}${resultBlock}`.trim() || '(no input)',
         raw,
       };
     }
     case 'orphan-result':
       return {
-        title: 'tool_result',
-        meta: `tool_result · ${idx}${item.toolUseId ? ` · ${item.toolUseId}` : ''}`,
+        title: t('ui:llm-input.chat.legend-tool-result'),
+        meta: `${t('ui:llm-input.chat.legend-tool-result')} · ${idx}${pairId}`,
         text: item.result?.preview ?? item.text ?? '',
         raw,
       };
     case 'injected':
       return {
         title: t(injectedLabelKey(item.injectedKind)),
-        meta: `injected · ${idx} · ${formatBytes((item.text ?? '').length)}`,
+        meta: `${t('ui:llm-input.chat.inspector-kind-injected')} · ${idx}${size}`,
         text: item.text ?? '',
         raw,
       };
     case 'system':
       return {
         title: t('ui:llm-input.chat.system-context-title'),
-        meta: `system · ${idx} · ${formatBytes((item.text ?? '').length)}`,
+        meta: `${t('ui:llm-input.chat.system-context-title')} · ${idx}${size}`,
         text: item.text ?? '',
         raw,
       };
     default:
       return {
-        title: item.partType ?? 'part',
+        title: t('ui:llm-input.chat.unknown', { type: item.partType ?? '?' }),
         meta: idx,
         text: '',
         raw,

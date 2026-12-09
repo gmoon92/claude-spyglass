@@ -223,7 +223,12 @@
       "proxy-chip-tip": "Request {{n}} of {{count}} that went through the proxy in this session ({{in}} input · {{out}} output tokens). Click to pick another request.",
       "proxy-option": "Request {{n}} · {{time}} · {{model}} · {{in}} in · {{out}} out",
       "tool-use-chip": "Tool request",
-      "tool-result-chip": "Tool result · {{id}}"
+      "tool-result-chip": "Tool result · {{id}}",
+      "inspector-msg-index": "message {{n}}",
+      "inspector-pair-id": "pair ID {{id}}",
+      "inspector-kind-user": "user input",
+      "inspector-kind-assistant": "Claude reply",
+      "inspector-kind-injected": "inserted message"
     }
   },
   "meta-docs-view": {

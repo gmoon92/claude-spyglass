@@ -223,7 +223,12 @@
       "proxy-chip-tip": "このセッションでプロキシを経由したリクエスト {{count}}件のうち {{n}}番目です(入力 {{in}} · 出力 {{out}} トークン)。クリックすると別のリクエストを選べます。",
       "proxy-option": "{{n}}番目 · {{time}} · {{model}} · 入力 {{in}} · 出力 {{out}}",
       "tool-use-chip": "ツール要求",
-      "tool-result-chip": "ツール結果 · {{id}}"
+      "tool-result-chip": "ツール結果 · {{id}}",
+      "inspector-msg-index": "{{n}}番目のメッセージ",
+      "inspector-pair-id": "ペア番号 {{id}}",
+      "inspector-kind-user": "ユーザー入力",
+      "inspector-kind-assistant": "Claude の回答",
+      "inspector-kind-injected": "差し込まれたメッセージ"
     }
   },
   "meta-docs-view": {
