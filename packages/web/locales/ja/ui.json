@@ -50,8 +50,9 @@
       "update-badge-aria-loading": "アップデートを確認中",
       "toggle-title": "折りたたむ / 展開する",
       "toggle-aria": "折りたたむ",
-      "scope": "{{project}} — セッション一覧とモデル別ドーナツのみに適用",
-      "scope-tip": "プロジェクトの選択は左のセッション一覧とモデル別ドーナツにだけ適用されます。上の指標・キャッシュ・使用量・最近のリクエスト表・タイプ別ドーナツはすべてのプロジェクトが対象です。"
+      "scope": "プロジェクト: {{project}}",
+      "scope-tip": "ダッシュボードの数値・ドーナツ・キャッシュ・最近のリクエスト表・リクエスト推移をこのプロジェクトのセッションだけで集計します。左のカード3枚(トークン · 直近24時間、キャッシュヒット率、最後の活動)はすべてのプロジェクト基準です。✕ かプロジェクトをもう一度押すと、すべてのプロジェクトに戻ります。",
+      "scope-clear": "プロジェクト選択を解除"
     },
     "timeline-meta": {
       "aria": "サマリー指標",
@@ -145,19 +146,15 @@
       "context-used": "コンテキスト使用",
       "context-free": "残り上限"
     },
-    "period-label": "期間: {{period}}",
-    "scope-project": "プロジェクト: {{project}}",
-    "scope-project-tip": "このモデル別ドーナツは、左で選んだプロジェクトだけが対象です。",
-    "scope-all": "すべてのプロジェクト",
-    "scope-all-tip": "タイプ別ドーナツは、プロジェクトの選択に関係なくすべてのプロジェクトが対象です。"
+    "period-label": "期間: {{period}}"
   },
   "left-panel": {
     "no-data": "データなし",
     "live-count": "セッション {{total}}件 · 現在アクティブ {{count}}件",
-    "select-project": "プロジェクトを選択",
     "session-count": "{{project}} · {{count}}件",
     "global-row-label": "全体",
-    "global-row-title": "すべてのプロジェクトとユーザー全体(グローバル)に登録された項目をまとめて表示します。"
+    "global-row-title": "すべてのプロジェクトとユーザー全体(グローバル)に登録された項目をまとめて表示します。",
+    "all-sessions": "すべてのプロジェクト · {{count}}件"
   },
   "infra": {
     "new-requests-banner": "表の上にマウスがあるため一時停止中 · 新しいリクエスト {{count}}件 — クリックで表示"

@@ -67,13 +67,14 @@ describe('BrowseSidebar — left-panel 골격 + 리사이저 셀렉터 계약', 
     expect(html).toContain('class="panel-header"');
     expect(html).toContain('class="panel-label"');
     expect(html).toContain('id="sessionPaneHint"');
-    // 미선택 프로젝트 → ui.left-panel.select-project 힌트(useTranslation 직접 구독).
-    expect(html).toContain('ui:left-panel.select-project');
+    // 미선택 프로젝트 = 모든 프로젝트 → ui.left-panel.all-sessions 힌트(useTranslation 직접 구독).
+    expect(html).toContain('ui:left-panel.all-sessions');
   });
 
-  it('미선택 프로젝트일 때 세션 hint 가 selectProject 라벨이다', () => {
+  it('미선택 프로젝트일 때 세션 hint 가 "모든 프로젝트 · n개" 다', () => {
     const html = render();
-    expect(html).toContain('>ui:left-panel.select-project<');
+    expect(html).toContain('ui:left-panel.all-sessions');
+    expect(html).not.toContain('ui:left-panel.select-project');
   });
 
   it('floating anomaly badge 는 hidden 으로 마운트된다(원본 ADR-006)', () => {

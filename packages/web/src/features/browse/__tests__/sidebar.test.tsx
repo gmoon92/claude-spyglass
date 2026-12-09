@@ -285,11 +285,19 @@ describe('SessionList — selectedProject 필터 + 세션 행 렌더', () => {
     document.body.innerHTML = '';
   });
 
-  it('selectedProject 미선택 시 select-project 힌트 + 빈 행', () => {
+  // 프로젝트 선택 전체 적용: 미선택 = 모든 프로젝트 — 목록도 모든 세션(예전엔 "프로젝트를 선택하세요" 빈 행).
+  it('selectedProject 미선택 시 모든 프로젝트의 세션을 보인다', () => {
     const html = renderToStaticMarkup(
       <SessionList sessions={SESSIONS} selectedProject={null} selectedSession={null} />
     );
+    expect(html).not.toContain('table-empty');
+    for (const s of SESSIONS) expect(html).toContain(`data-session-id="${s.id}"`);
+  });
+
+  it('미선택이고 세션이 없으면 모든 프로젝트 0개 힌트의 빈 행', () => {
+    const html = renderToStaticMarkup(<SessionList sessions={[]} selectedProject={null} selectedSession={null} />);
     expect(html).toContain('table-empty');
+    expect(html).toContain('ui:left-panel.all-sessions');
   });
 
   it('selectedProject 의 세션만 SessionRow 로 렌더(타 프로젝트 제외)', () => {

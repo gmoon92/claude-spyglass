@@ -70,7 +70,8 @@ import { fetchModelUsage } from '../features/dashboard/metrics-fetchers';
 import { CachePanel } from '../features/dashboard/CachePanel';
 import { LoadFailed } from '../components/LoadFailed';
 import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
-import { donutScopeFor, ProjectScopeHint } from '../features/browse/ProjectScopeHint';
+import { ProjectFilterChip } from '../features/browse/ProjectFilterChip';
+import { filterRowsByProject, projectFilterOf, projectSessionIds } from '../features/browse/project-filter';
 import { UsageInsights } from '../features/dashboard/UsageInsights';
 import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import type { CacheStats } from '../features/dashboard/cache-stats';
@@ -89,6 +90,9 @@ const FALLBACK_TOKENS: ChartTokens = {
 
 /** RequestRow 가 받는 RowLike 최소 형태(피드 이벤트/REST 행 공용). */
 type FeedRowLike = { id?: string | null; [k: string]: unknown };
+
+/** 필터와 다른 시드 대신 쓰는 빈 배열 — 매 렌더 새 배열을 만들지 않게(memo 보존). */
+const EMPTY_ROWS: RequestRowData[] = [];
 
 export function BrowseLayout(): ReactElement {
   // i18n — react-i18next 단일 경로. 자식 컴포넌트는 각자 useTranslation 으로 직접 구독한다(무전역).
@@ -135,7 +139,10 @@ export function BrowseLayout(): ReactElement {
   // 사용량 한 줄(F3)의 "토큰을 가장 많이 쓴 요청" 기간 — 날짜 필터를 바꿀 때만 다시 계산한다.
   const usageRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
   // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
-  const projectSessions = useProjectSessions(selectedProject, usageRange, sseResyncs);
+  // 대시보드 프로젝트 필터 — 출처는 스토어 selectedProject 하나(미선택·메타 문서 가상 키 = 모든 프로젝트).
+  //   지표·도넛·캐시·최근 요청 표·타임라인이 모두 이 값을 따른다(프로젝트 선택 전체 적용).
+  const projectFilter = projectFilterOf(selectedProject);
+  const projectSessions = useProjectSessions(projectFilter, usageRange, sseResyncs);
   const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions), [sessions, projectSessions]);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
 
@@ -145,6 +152,8 @@ export function BrowseLayout(): ReactElement {
   const [donutModel, setDonutModel] = useState<DonutDatum[]>([]);
   // 피드 시드 — 초기 /api/requests. 이후 SSE feed 가 우선(id-dedup 병합).
   const [seedRequests, setSeedRequests] = useState<RequestRowData[]>([]);
+  // 시드가 어느 필터로 받은 것인지 — 프로젝트를 바꾼 직후 이전 프로젝트 시드가 섞여 보이지 않게.
+  const [seedProject, setSeedProject] = useState<string | null>(null);
   // 조회 실패 표시(ops #15) — 실제 0건과 구분해 "불러오기 실패 [다시 시도]" 를 보인다.
   const [feedLoadFailed, setFeedLoadFailed] = useState(false);
   const [sessionsLoadFailed, setSessionsLoadFailed] = useState(false);
@@ -220,11 +229,19 @@ export function BrowseLayout(): ReactElement {
   );
 
   // 피드 행 — 라이브 feed(head=최신) + 초기 시드 병합. 동일 id 는 라이브 우선.
+  //   프로젝트 필터가 있으면 그 프로젝트 세션 행만 — SSE 행에는 project_name 이 없어 세션 id 로 거른다
+  //   (project-filter.ts). 타임라인 입력(feedTimestamps)도 이 행에서 나오므로 함께 좁혀진다.
+  const seedForFilter = seedProject === projectFilter ? seedRequests : EMPTY_ROWS;
+  const filterIds = useMemo(
+    () => projectSessionIds(projectFilter, sidebarSessions, seedForFilter as ReadonlyArray<{ session_id?: unknown }>),
+    [projectFilter, sidebarSessions, seedForFilter],
+  );
   const feedRows: FeedRowLike[] = useMemo(() => {
     const liveIds = new Set(feed.map((r) => r.id));
-    const seedTail = seedRequests.filter((r) => !liveIds.has(r.id as string));
-    return [...(feed as unknown as FeedRowLike[]), ...(seedTail as unknown as FeedRowLike[])];
-  }, [feed, seedRequests]);
+    const seedTail = seedForFilter.filter((r) => !liveIds.has(r.id as string));
+    const rows = [...(feed as unknown as FeedRowLike[]), ...(seedTail as unknown as FeedRowLike[])];
+    return filterRowsByProject(rows as Array<FeedRowLike & { session_id?: unknown }>, filterIds);
+  }, [feed, seedForFilter, filterIds]);
 
   // 타임라인 버킷 입력(feed timestamp epoch ms 배열) — feed 변경 시에만 갱신(ref 안정).
   //   30초 sliding window tick 과 bucketizeByMinute 파생은 TimelineChart 가 로컬 소유한다(병목 #2):
@@ -259,12 +276,13 @@ export function BrowseLayout(): ReactElement {
   // 피드 Session 셀(sess-id-link) 클릭 → 상세 이동(원본 feed-interactions.js#wireDefaultViewClicks).
   //   프로젝트 전환 분기 포함(레거시: data-goto-project 가 현재와 다르면 프로젝트도 전환).
   const onGotoSession = useMemo(
-    () => (id: string, project: string) => {
-      if (project && project !== selectedProject) setSelectedProject(project);
+    // 프로젝트 필터는 바꾸지 않는다 — 예전엔 행의 프로젝트로 전환했는데, 이제 선택이 대시보드 전체 필터라
+    //   "모든 프로젝트" 에서 세션 하나를 열면 돌아왔을 때 대시보드가 그 프로젝트로 좁혀져 있었다.
+    () => (id: string, _project: string) => {
       setSelectedSession(id);
       setRightView('detail');
     },
-    [selectedProject, setSelectedProject, setSelectedSession, setRightView],
+    [setSelectedSession, setRightView],
   );
 
   // RequestRow opts — 안정 ref(useMemo)로 묶어 RequestRow(memo)의 shallow 비교를 보존한다.
@@ -277,7 +295,11 @@ export function BrowseLayout(): ReactElement {
   );
 
   // BrowseSidebar 콜백 — useCallback으로 안정화해 MemoProjectList/SessionList 의 memo를 보호.
-  const handleSelectProject = useCallback((p: string) => setSelectedProject(p), [setSelectedProject]);
+  // 고른 프로젝트를 다시 누르면 풀린다(모든 프로젝트).
+  const handleSelectProject = useCallback(
+    (p: string) => setSelectedProject(useAppStore.getState().selectedProject === p ? null : p),
+    [setSelectedProject],
+  );
   const handleSelectSession = useCallback(
     (id: string) => {
       setSelectedSession(id);
@@ -339,21 +361,32 @@ export function BrowseLayout(): ReactElement {
       .catch(() => {
         if (!signal.aborted) setSessionsLoading(false);
       });
+    return () => ctrl.abort();
+    // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 세션 목록은 프로젝트 필터와 무관(왼쪽은 모든 세션에서 고른다).
+  }, [setSessions, activeRange, sseResyncs]);
 
-    // 차트/통계/피드 시드 — project 무관(restRange 만). selectedProject 를 deps 에서 뺀 핵심:
-    //   이 4요청은 진입 auto-select 가 selectedProject 를 채워도 재발화하지 않는다.
+  // 차트/통계/피드 시드 — 프로젝트 필터를 따른다(프로젝트 선택 전체 적용). 예전엔 진입 auto-select 가
+  //   프로젝트를 채울 때 재발화하지 않도록 project 를 deps 에서 뺐지만, 이제 auto-select 가 없고
+  //   필터를 바꾸면 이 4개 숫자 묶음을 다시 읽는 것이 맞다. projects(왼쪽 표)는 서버가 늘 전체로 준다.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const { signal } = ctrl;
+    const restRange = rangeToParams(activeRange);
     (async () => {
       const [dashboard, requests, cache] = await Promise.all([
-        fetchDashboard(restRange, signal),
-        fetchRequestsResult({ limit: 200, range: restRange }, signal),
-        fetchCacheStats(restRange, signal),
+        fetchDashboard(restRange, signal, projectFilter),
+        fetchRequestsResult({ limit: 200, range: restRange, project: projectFilter }, signal),
+        fetchCacheStats(restRange, signal, projectFilter),
       ]);
       if (signal.aborted) return;
       const derived = deriveBrowseData(dashboard);
-      setProjects(derived.projects);
+      if (dashboard) setProjects(derived.projects);
       setDonutType(derived.donutType);
       // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
-      if (!requests.failed) setSeedRequests(requests.rows);
+      if (!requests.failed) {
+        setSeedRequests(requests.rows);
+        setSeedProject(projectFilter);
+      }
       setFeedLoadFailed(requests.failed);
       // timeline-meta 통계 — fetchDashboard summary 재사용(별도 /api/stats 불요, api.js 와 동일 SoT).
       setSummary((dashboard?.summary as DashboardSummary | undefined) ?? null);
@@ -364,7 +397,7 @@ export function BrowseLayout(): ReactElement {
     });
     return () => ctrl.abort();
     // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
-  }, [setSessions, activeRange, sseResyncs]);
+  }, [activeRange, sseResyncs, projectFilter]);
 
   // 모델 도넛 — selectedProject 스코프 fetch 를 메인 population 에서 분리(A3 연쇄 리로드 방지).
   //   model-usage 만 selectedProject 에 의존하므로 별도 effect 로 떼어내, 프로젝트 전환/auto-select 시
@@ -373,7 +406,7 @@ export function BrowseLayout(): ReactElement {
   useEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
-    const modelUsageParams = buildModelUsageParams(rangeToMetricParams(activeRange), selectedProject);
+    const modelUsageParams = buildModelUsageParams(rangeToMetricParams(activeRange), projectFilter);
     (async () => {
       const modelUsage = await fetchModelUsage(modelUsageParams, signal);
       if (signal.aborted) return;
@@ -382,7 +415,7 @@ export function BrowseLayout(): ReactElement {
       /* silent — fetchModelUsage 안전 폴백([]). 도넛은 직전 값 유지. */
     });
     return () => ctrl.abort();
-  }, [activeRange, selectedProject]);
+  }, [activeRange, projectFilter]);
 
   // SSE 캐시미스 → 세션 목록 재시드(기능 결함 #11) — sse-store.needsSessionsRefetch 구독·처리.
   //   SSE 가 캐시에 없는 세션을 참조하면 store 가 needsSessionsRefetch=true 로 신호한다(sse-store).
@@ -415,14 +448,14 @@ export function BrowseLayout(): ReactElement {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const restRange = rangeToParams(activeRange);
-    const modelUsageParams = buildModelUsageParams(rangeToMetricParams(activeRange), selectedProject);
+    const modelUsageParams = buildModelUsageParams(rangeToMetricParams(activeRange), projectFilter);
     // SSE 버스트 합치기(차트는 즉시성 less 중요) — 1.5s 디바운스.
     const id = setTimeout(() => {
       (async () => {
         const [dashboard, modelUsage, cache] = await Promise.all([
-          fetchDashboard(restRange, signal),
+          fetchDashboard(restRange, signal, projectFilter),
           fetchModelUsage(modelUsageParams, signal),
-          fetchCacheStats(restRange, signal),
+          fetchCacheStats(restRange, signal, projectFilter),
         ]);
         if (signal.aborted) return;
         const derived = deriveBrowseData(dashboard);
@@ -438,27 +471,10 @@ export function BrowseLayout(): ReactElement {
       clearTimeout(id);
       ctrl.abort();
     };
-  }, [feedHeadId, detailActive, activeRange, selectedProject]);
+  }, [feedHeadId, detailActive, activeRange, projectFilter]);
 
-  // 진입 시 프로젝트 auto-select — 레거시 autoActivateProject(main.js:242) 1:1.
-  //   selectedProject 가 비어있고 데이터가 도착하면 가장 최근 활동 프로젝트를 선택해 세션 리스트를 노출한다
-  //   (미선택 → '프로젝트를 선택하세요' 빈 상태 회귀 방지). 우선순위:
-  //     1) 가장 최근 활동(last_activity_at || started_at) 세션의 project_name
-  //     2) 폴백: 첫 프로젝트(projects[0])
-  //   (레거시의 localStorage 저장 키는 app-store 가 selectedProject 를 persist 하지 않으므로 생략 — 매 진입
-  //    시 최근 활동 기준으로 재선택. stores 불변 유지.)
-  //   detail 뷰로의 전환은 하지 않는다(세션은 사용자가 클릭) — 좌측 세션 리스트 노출이 목적.
-  useEffect(() => {
-    if (selectedProject) return;
-    if (!projects.length) return;
-    const latest = sessions.reduce<(typeof sessions)[number] | null>((best, s) => {
-      const act = Number(s.last_activity_at ?? s.started_at ?? 0) || 0;
-      const bestAct = best ? Number(best.last_activity_at ?? best.started_at ?? 0) || 0 : -1;
-      return act > bestAct ? s : best;
-    }, null);
-    const target = latest?.project_name || projects[0]?.project_name;
-    if (target) setSelectedProject(target);
-  }, [selectedProject, projects, sessions, setSelectedProject]);
+  // 진입 시 프로젝트 auto-select 는 없앴다 — 선택이 대시보드 전체 필터가 되면서, 자동으로 고르면 대시보드가
+  //   늘 한 프로젝트로 좁혀졌다. 미선택 = 모든 프로젝트이고, 왼쪽 세션 목록도 모든 세션을 최근순으로 보인다.
 
   return (
     // Fragment — .main-layout(AppShell) grid 직계 자식으로 left-panel·right-panel 전개.
@@ -466,7 +482,7 @@ export function BrowseLayout(): ReactElement {
       <BrowseSidebar
         projects={projects}
         sessions={sidebarSessions}
-        selectedProject={selectedProject}
+        selectedProject={projectFilter}
         selectedSession={selectedSession}
         sessionsLoading={sessionsLoading}
         onSelectProject={handleSelectProject}
@@ -491,7 +507,7 @@ export function BrowseLayout(): ReactElement {
             <div className="chart-default-meta">
               <span className="panel-label">{tx('ui:html.chart-section.label')}</span>
               <span className="panel-hint" id="chartSubtitle">{tx('ui:html.chart-section.subtitle')}</span>
-              <ProjectScopeHint project={selectedProject} />
+              <ProjectFilterChip project={detailActive ? null : projectFilter} onClear={() => setSelectedProject(null)} />
             </div>
             {/* detail-meta(원본 chart-detail-meta) — 세션 선택 시 세션ID/프로젝트 노출.
                 레거시 setChartMode 가 hidden 속성을 토글(default-view.css :87 .chart-detail-meta[hidden]).
@@ -562,7 +578,6 @@ export function BrowseLayout(): ReactElement {
               donutPending={donutPending}
               timelineMeta={<TimelineMeta summary={summary} periodLabel={periodLabel} />}
               donutPeriodLabel={detailActive ? undefined : periodLabel}
-              donutScope={detailActive ? undefined : donutScopeFor(tx, selectedProject, donutMode)}
               contextSlot={
                 <ContextChart
                   turns={contextTurns}

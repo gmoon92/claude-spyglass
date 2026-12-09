@@ -180,8 +180,10 @@ const ActiveListEnvelope = ApiListEnvelopeSchema(ActiveSessionRowSchema);
 export async function fetchDashboard(
   range: RangeParams = {},
   signal?: AbortSignal,
+  project?: string | null,
 ): Promise<DashboardData | null> {
-  const url = withQuery(`${API}/api/dashboard`, { from: range.from, to: range.to });
+  // project — 지표·요청 유형을 그 프로젝트로 좁힌다(projects 표는 늘 전체). null 이면 모든 프로젝트.
+  const url = withQuery(`${API}/api/dashboard`, { from: range.from, to: range.to, project: project ?? undefined });
   return fetchParsed<DashboardData, null>(url, DashboardEnvelopeSchema, null, signal);
 }
 
@@ -198,6 +200,8 @@ export interface FetchRequestsParams {
   /** 페이지 오프셋. 원본 reqOffset(api.js:148, 모듈 상태였음). */
   offset?: number;
   range?: RangeParams;
+  /** 그 프로젝트 세션의 요청만(프로젝트 선택 전체 적용). null/미지정 = 모든 프로젝트. */
+  project?: string | null;
 }
 
 /**
@@ -220,12 +224,12 @@ export async function fetchRequestsResult(
   params: FetchRequestsParams = {},
   signal?: AbortSignal,
 ): Promise<{ rows: RequestRow[]; failed: boolean }> {
-  const { filter = 'all', limit = 200, offset = 0, range = {} } = params;
+  const { filter = 'all', limit = 200, offset = 0, range = {}, project } = params;
   const base =
     filter === 'all'
       ? `${API}/api/requests`
       : `${API}/api/requests/by-type/${encodeURIComponent(filter)}`;
-  const url = withQuery(base, { limit, offset, from: range.from, to: range.to });
+  const url = withQuery(base, { limit, offset, from: range.from, to: range.to, project: project ?? undefined });
   const r = await fetchParsedResult<RequestRow[], RequestRow[]>(url, RequestListEnvelope, [], signal);
   return { rows: r.data, failed: r.failed };
 }
@@ -282,8 +286,12 @@ export async function fetchSessionsByProject(
 // =============================================================================
 
 /** GET /api/stats/cache — raw data 반환. 원본(api.js:354) renderCachePanel 제거. */
-export async function fetchCacheStats(range: RangeParams = {}, signal?: AbortSignal): Promise<CacheStats | null> {
-  const url = withQuery(`${API}/api/stats/cache`, { from: range.from, to: range.to });
+export async function fetchCacheStats(
+  range: RangeParams = {},
+  signal?: AbortSignal,
+  project?: string | null,
+): Promise<CacheStats | null> {
+  const url = withQuery(`${API}/api/stats/cache`, { from: range.from, to: range.to, project: project ?? undefined });
   return fetchParsed<CacheStats, null>(url, CacheStatsEnvelope, null, signal);
 }
 
