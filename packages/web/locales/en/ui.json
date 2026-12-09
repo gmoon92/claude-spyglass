@@ -11,7 +11,10 @@
       "metadocs-aria": "Behavior Definitions catalog",
       "metadocs-title": "Behavior Definitions",
       "settings-aria": "Settings — version, connection status, diagnostics",
-      "settings-title": "Settings"
+      "settings-title": "Settings",
+      "privacy-mask-aria": "Hide content",
+      "privacy-mask-tip-off": "Hide content — before sharing your screen or taking a capture, blur conversation text and paths. Numbers stay visible.",
+      "privacy-mask-tip-on": "Hide content is on — blurred items show only where you hover. Click to turn off."
     },
     "settings": {
       "root-aria": "Settings panel",

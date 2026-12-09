@@ -14,6 +14,7 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AppMode } from '../stores/app-store';
+import { PrivacyMaskButton } from './PrivacyMaskButton';
 
 /** rail 모드 순서 SSoT — index.html 버튼 순서(browse → metadocs → settings) 1:1. */
 export const APP_RAIL_MODES: readonly AppMode[] = ['browse', 'metadocs', 'settings'] as const;
@@ -109,6 +110,8 @@ export function AppRail({ appMode, onSelect }: AppRailProps): ReactElement {
           </button>
         );
       })}
+      {/* 화면 공유·캡처용 가리기(ux-clarity E4) — 모드가 아니라 상태 토글이라 data-app-mode 없이 맨 아래. */}
+      <PrivacyMaskButton />
     </aside>
   );
 }

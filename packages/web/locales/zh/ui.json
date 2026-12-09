@@ -11,7 +11,10 @@
       "metadocs-aria": "元文档目录",
       "metadocs-title": "元文档",
       "settings-aria": "设置 — 版本、连接状态、诊断信息",
-      "settings-title": "设置"
+      "settings-title": "设置",
+      "privacy-mask-aria": "隐藏",
+      "privacy-mask-tip-off": "隐藏 — 共享屏幕或截图前点击，可模糊对话内容和路径。数字仍正常显示。",
+      "privacy-mask-tip-on": "隐藏已开启 — 模糊的内容仅在鼠标悬停处显示。点击关闭。"
     },
     "settings": {
       "root-aria": "设置面板",

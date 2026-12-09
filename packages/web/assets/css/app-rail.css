@@ -85,3 +85,14 @@
 /* === 좁은 화면(모바일 등) — rail 숨김 또는 가로 변환은 추후 별도 룰 ====== */
 /* 현재 left-panel이 좁은 폭에서 가로 모드로 전환되는 룰 옆에 추가 가능
    본 PR은 데스크탑 전용 패턴만 정의. */
+
+/* === 가리기 버튼(ux-clarity E4) — 모드 버튼과 떨어뜨려 맨 아래, 켜짐은 강조 ============ */
+.app-rail-mask-btn {
+  margin-top: auto;
+}
+
+.app-rail-mask-btn[aria-pressed="true"] {
+  background: var(--accent-bg-medium);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
