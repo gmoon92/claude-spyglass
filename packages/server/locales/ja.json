@@ -109,7 +109,9 @@
         "script-missing": "フックが指すスクリプトがありません: {path}",
         "script-missing-hint": "設定画面 > フックで [修正] を押してください (フォルダを移動した場合はパスが更新されます)",
         "not-receiving": "Claude Code を使用中ですが、フックイベントが届いていません",
-        "not-receiving-hint": "設定画面 > フックで [修正] を押してから Claude Code を再起動してください"
+        "not-receiving-hint": "設定画面 > フックで [修正] を押してから Claude Code を再起動してください",
+        "dir-mismatch": "フックが別の spyglass フォルダのスクリプトを使っています: {dir} (現在のサーバー: {serverDir})",
+        "dir-mismatch-hint": "設定画面 > フックで [修正] を押してください (現在のサーバーのフォルダで登録し直します)"
       },
       "proxy": {
         "receiving": "API 使用量を収集中",

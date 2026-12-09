@@ -150,7 +150,7 @@ describe('StatusLineView', () => {
 describe('문구 키 — 4개 언어', () => {
   const REASONS: Record<string, string[]> = {
     version: ['up-to-date', 'checking', 'update-available', 'check-failed', 'restart-required', 'migration-lag'],
-    hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving'],
+    hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving', 'dir-mismatch'],
     proxy: ['receiving', 'idle', 'bypassed', 'not-installed', 'corrupted'],
     disk: ['enough', 'unknown', 'low', 'critical'],
     config: ['valid', 'absent', 'parse-error'],

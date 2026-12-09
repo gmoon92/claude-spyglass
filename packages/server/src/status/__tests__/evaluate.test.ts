@@ -26,6 +26,7 @@ function healthy(): StatusInputs {
     hooks: {
       settingsExists: true, settingsParsed: true, registered: 27, profileEventCount: 27,
       missingProfileEvents: [], missingFiles: [], lastEventAt: NOW - 2 * MIN,
+      registeredDir: '/opt/spyglass', serverDir: '/opt/spyglass',
     },
     proxy: { shell: 'zsh', installed: true, corrupted: false, lastRequestAt: NOW - 2 * MIN, bypassedSessions: 0, windowSeconds: 86400 },
     disk: { status: 'ok', freeBytes: 50e9, warnBytes: 1024 * 1024 * 1024, criticalBytes: 200 * 1024 * 1024 },
@@ -107,6 +108,17 @@ describe('hooks (B1)', () => {
   it('둘 다 조용하면 안 쓰는 중(idle) — 정상', () => {
     expect(pick(withPatch({ hooks: { lastEventAt: NOW - 3 * 60 * MIN }, proxy: { lastRequestAt: NOW - 3 * 60 * MIN } }), 'hooks'))
       .toEqual({ level: 'ok', reason: 'idle', fix: null });
+  });
+  it('settings.json 의 SPYGLASS_DIR 이 지금 서버 폴더와 다르면 주의 — 다른 설치본 스크립트로 수집 중', () => {
+    expect(pick(withPatch({ hooks: { registeredDir: '/old/claude-spyglass' } }), 'hooks'))
+      .toEqual({ level: 'warn', reason: 'dir-mismatch', fix: 'settings#hooks' });
+  });
+  it('SPYGLASS_DIR 을 모르면(등록 안 됨·값 없음) 폴더 비교를 하지 않는다', () => {
+    expect(pick(withPatch({ hooks: { registeredDir: null } }), 'hooks').reason).toBe('receiving');
+  });
+  it('스크립트가 없거나 수신이 안 되는 문제가 폴더 불일치보다 먼저다', () => {
+    expect(pick(withPatch({ hooks: { registeredDir: '/old', missingFiles: ['/old/hooks/spyglass-collect.sh'] } }), 'hooks').reason).toBe('script-missing');
+    expect(pick(withPatch({ hooks: { registeredDir: '/old', lastEventAt: null } }), 'hooks').reason).toBe('not-receiving');
   });
   it('프로필 이벤트 일부 미등록은 주의', () => {
     expect(pick(withPatch({ hooks: { missingProfileEvents: ['PostCompact'] } }), 'hooks'))

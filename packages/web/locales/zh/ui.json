@@ -722,7 +722,8 @@
       "not-registered": "钩子未注册，未在收集",
       "settings-broken": "Claude Code 设置文件错误",
       "script-missing": "钩子脚本文件缺失",
-      "not-receiving": "没有收到钩子记录"
+      "not-receiving": "没有收到钩子记录",
+      "dir-mismatch": "正在使用其他文件夹的钩子脚本收集"
     },
     "proxy": {
       "receiving": "代理正在收集",

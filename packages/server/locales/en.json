@@ -109,7 +109,9 @@
         "script-missing": "The hook script does not exist: {path}",
         "script-missing-hint": "Click [Fix] in Settings > Hooks (if you moved the folder, the path is updated)",
         "not-receiving": "Claude Code is in use, but no hook events are arriving",
-        "not-receiving-hint": "Click [Fix] in Settings > Hooks, then restart Claude Code"
+        "not-receiving-hint": "Click [Fix] in Settings > Hooks, then restart Claude Code",
+        "dir-mismatch": "Hooks use scripts from another spyglass folder: {dir} (this server: {serverDir})",
+        "dir-mismatch-hint": "Click [Fix] in Settings > Hooks (re-registers them with this server's folder)"
       },
       "proxy": {
         "receiving": "Collecting API usage",

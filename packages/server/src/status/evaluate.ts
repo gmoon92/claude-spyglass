@@ -61,6 +61,10 @@ export interface StatusInputs {
     missingFiles: string[];
     /** 마지막 훅 이벤트 수신 시각(unix ms). 한 번도 없으면 null. */
     lastEventAt: number | null;
+    /** settings.json env.SPYGLASS_DIR(실제 경로로 정리). 없으면 null. */
+    registeredDir: string | null;
+    /** 지금 서버의 훅 폴더(resolveHookPaths().spyglassDir, 실제 경로로 정리). */
+    serverDir: string;
   };
   proxy: {
     shell: string;
@@ -144,6 +148,8 @@ function evaluateHooks(input: StatusInputs): StatusItem {
     profileEventCount: h.profileEventCount,
     missingProfileEvents: h.missingProfileEvents,
     missingFiles: h.missingFiles,
+    registeredDir: h.registeredDir,
+    serverDir: h.serverDir,
   };
   const fix = 'settings#hooks';
   if (h.settingsExists && !h.settingsParsed) return item('hooks', 'error', 'settings-broken', fix, detail);
@@ -152,6 +158,8 @@ function evaluateHooks(input: StatusInputs): StatusItem {
   const eventsRecent = isRecent(h.lastEventAt, input);
   // B1: settings.json 문자열이 아니라 실제 수신으로 판정 — Claude Code 를 쓰는 중(프록시 요청은 옴)인데 훅 이벤트가 없으면 고장.
   if (!eventsRecent && isRecent(input.proxy.lastRequestAt, input)) return item('hooks', 'error', 'not-receiving', fix, detail);
+  // 옛 경로에 사본이 남아 있으면 스크립트는 있어 정상처럼 보이지만 다른 설치본(다른 버전) 스크립트로 수집한다.
+  if (h.registeredDir !== null && h.registeredDir !== h.serverDir) return item('hooks', 'warn', 'dir-mismatch', fix, detail);
   if (h.missingProfileEvents.length > 0) return item('hooks', 'warn', 'profile-incomplete', fix, detail);
   return item('hooks', 'ok', eventsRecent ? 'receiving' : 'idle', null, detail);
 }

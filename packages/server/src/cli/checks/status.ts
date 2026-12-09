@@ -93,5 +93,7 @@ function messageVars(d: Record<string, unknown>): Record<string, string | number
     minutes: lastEventAt === null ? 0 : Math.max(0, Math.round((Date.now() - lastEventAt) / 60_000)),
     free: typeof d.freeBytes === 'number' ? Math.round(d.freeBytes / (1024 * 1024)) : 0,
     error: str(d.error),
+    dir: str(d.registeredDir),
+    serverDir: str(d.serverDir),
   };
 }

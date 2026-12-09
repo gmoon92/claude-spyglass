@@ -722,7 +722,8 @@
       "not-registered": "훅이 등록되지 않아 수집 안 됨",
       "settings-broken": "Claude Code 설정 파일 오류",
       "script-missing": "훅 스크립트 파일이 없음",
-      "not-receiving": "훅 기록이 들어오지 않음"
+      "not-receiving": "훅 기록이 들어오지 않음",
+      "dir-mismatch": "다른 폴더의 훅 스크립트로 수집 중"
     },
     "proxy": {
       "receiving": "프록시 수집 중",

@@ -723,7 +723,8 @@
       "not-registered": "Hooks not registered — not collecting",
       "settings-broken": "Claude Code settings file error",
       "script-missing": "Hook script file is missing",
-      "not-receiving": "No hook records arriving"
+      "not-receiving": "No hook records arriving",
+      "dir-mismatch": "Collecting with hook scripts from another folder"
     },
     "proxy": {
       "receiving": "Proxy collecting",
