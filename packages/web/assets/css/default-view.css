@@ -358,7 +358,7 @@ button.status-line-cell:focus-visible { outline: 1px solid var(--border); outlin
    기본 너비는 여기서만 정한다(BrowseLayout colgroup 은 클래스만). 드래그로 바꾼 너비는 col 인라인
    style 로 붙어 이 값을 이긴다. MESSAGE 만 가변 열 — 고정 열 합이 피드 폭을 넘으면 MESSAGE 가 0px 이
    되고 SESSION 이 가로 스크롤 밖으로 밀린다(1024px 화면: 고정 합 764px > 피드 690px). */
-.feed-col-time     { width: 100px; }
+.feed-col-time     { width: 120px; } /* 다른 날 행은 날짜가 붙는다 — ko '12. 09. 00:12' 116px */
 .feed-col-action   { width: 88px; }
 .feed-col-target   { width: 120px; }
 .feed-col-model    { width: 130px; }
@@ -381,7 +381,7 @@ button.status-line-cell:focus-visible { outline: 1px solid var(--border); outlin
   /* 응답 시간 머리('RESPONSE TIME')는 두 줄로 — 숫자 열을 머리 길이만큼 넓히면 MESSAGE 가 줄어든다.
      keep-all: ja·zh 머리가 글자 중간에서 끊기지 않게 한다. */
   #feedBody th[data-cell="duration"] { white-space: normal; word-break: keep-all; }
-  .feed-col-time     { width: 72px; }
+  .feed-col-time     { width: 72px; } /* 오늘 'HH:mm' 기준. 다른 날 행은 말줄임 + 툴팁(전체 표기) */
   .feed-col-action   { width: 84px; }
   .feed-col-model    { width: 116px; }
   .feed-col-duration { width: 84px; }
