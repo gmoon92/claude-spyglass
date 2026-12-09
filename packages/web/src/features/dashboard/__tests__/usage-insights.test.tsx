@@ -11,6 +11,7 @@
  *  - UsageInsightsView: 막대마다 날짜·토큰·세션 수 툴팁, Top 은 3개, 누르면 그 세션으로 이동.
  *    요청 한 줄은 원문이라 가리기 클래스(usage-top-text)를 단다.
  *  - UsageInsights: 마운트하면 두 API 를 한 번씩 읽는다(tz 포함). 실패하면 조용히 숨는다.
+ *    top 은 대시보드 날짜 필터 기간(from/to)을 붙이고, 기간이 바뀌면 다시 읽는다(F3 후속).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -157,6 +158,33 @@ describe('UsageInsights — 읽기와 이동', () => {
     expect(row).not.toBeNull();
     await act(async () => { row!.click(); });
     expect(onSelect).toHaveBeenCalledWith('sess-9');
+  });
+
+  it('기간 없이 열면 top 에 from/to 를 붙이지 않는다', async () => {
+    mock(true);
+    await act(async () => { root.render(<UsageInsights onSelectSession={() => {}} />); });
+    await flush();
+    const top = urls.find((u) => u.includes('/api/requests/top?')) ?? '';
+    expect(top).not.toContain('from=');
+    expect(top).not.toContain('to=');
+  });
+
+  it('날짜 필터 기간을 top 에 붙이고, 기간이 바뀌면 다시 읽는다', async () => {
+    mock(true);
+    await act(async () => { root.render(<UsageInsights range={{ from: 1000, to: 2000 }} onSelectSession={() => {}} />); });
+    await flush();
+    expect(urls.filter((u) => u.includes('/api/requests/top?'))).toEqual([
+      expect.stringMatching(/from=1000&to=2000/),
+    ]);
+    // 같은 기간 값(새 객체)으로 다시 그리면 다시 읽지 않는다
+    await act(async () => { root.render(<UsageInsights range={{ from: 1000, to: 2000 }} onSelectSession={() => {}} />); });
+    await flush();
+    expect(urls.filter((u) => u.includes('/api/requests/top?'))).toHaveLength(1);
+    await act(async () => { root.render(<UsageInsights range={{ from: 3000, to: 4000 }} onSelectSession={() => {}} />); });
+    await flush();
+    const tops = urls.filter((u) => u.includes('/api/requests/top?'));
+    expect(tops).toHaveLength(2);
+    expect(tops[1]).toMatch(/from=3000&to=4000/);
   });
 
   it('둘 다 실패하면 조용히 숨는다', async () => {
