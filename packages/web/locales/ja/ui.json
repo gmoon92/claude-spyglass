@@ -240,7 +240,7 @@
   "meta-docs-view.type-tip-command": "/名前 で直接実行する、あらかじめ作ったコマンド(スラッシュコマンド)です。",
   "meta-docs-view.other-locations-tip": "同じ名前の定義がほかに{{count}}か所あります: {{list}}。呼び出し数は名前ごとに1回だけ数えます。",
   "meta-docs-view.col-invocations-tip": "完了した呼び出しの数です。失敗した呼び出しは横に別に表示します。ツールタブの呼び出し数と同じ基準です。",
-  "meta-docs-view.col-total-tokens-tip": "この文書を呼び出した Claude の応答の入力・出力トークンの合計です。キャッシュ書き込み・キャッシュ読み取りは含まず、1 つの応答が複数回呼び出しても、その応答は 1 回だけ数えます。スキル・エージェントが実行中に使ったトークンではありません。エージェントが実際に使ったトークンは下の行に別に表示します。",
+  "meta-docs-view.col-total-tokens-tip": "この文書を呼び出した Claude の応答の入力・出力トークンの合計です。キャッシュ書き込み・キャッシュ読み取りは含まず、トークンを正確に読めた呼び出しだけを数えます。1 つの応答が複数回呼び出しても、その応答は 1 回だけ数えます。スキル・エージェントが実行中に使ったトークンではありません。エージェントが実際に使ったトークンは下の行に別に表示します。",
   "meta-docs-view.failures-label": "失敗 {{count}}",
   "meta-docs-view.failures-tip": "失敗した呼び出し {{count}} 回です(ユーザーが止めたものは除く)。試行は合計 {{attempts}} 回です。",
   "meta-docs-view.agent-run-tokens": "実行 {{tokens}}",
