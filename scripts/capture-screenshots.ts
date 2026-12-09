@@ -108,30 +108,14 @@ async function capture() {
   await page.screenshot({ path: `${OUT_DIR}/meta-docs-catalog.png`, type: 'png' });
   console.log('✓ meta-docs-catalog.png');
 
-  // ── 4. Settings → Integration tab ──
+  // ── 4. Settings (한 장짜리 — 탭 없음) ──
   await page.goto(`${BASE_URL}/settings`);
   await page.waitForTimeout(2000);
   await setEnglish(page);
   await dismissUpdateDialog(page);
-  // Click Integration tab
-  const integrationTab = page.getByRole('tab', { name: /Integration|연동/ });
-  if (await integrationTab.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await integrationTab.click();
-    await page.waitForTimeout(500);
-  }
   await maskSensitive(page);
-  await page.screenshot({ path: `${OUT_DIR}/settings-integration.png`, type: 'png' });
-  console.log('✓ settings-integration.png');
-
-  // ── 5. Settings → Server/Logs tab ──
-  const serverTab = page.getByRole('tab', { name: /Server|서버/ });
-  if (await serverTab.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await serverTab.click();
-    await page.waitForTimeout(500);
-  }
-  await maskSensitive(page);
-  await page.screenshot({ path: `${OUT_DIR}/settings-server-logs.png`, type: 'png' });
-  console.log('✓ settings-server-logs.png');
+  await page.screenshot({ path: `${OUT_DIR}/settings.png`, type: 'png' });
+  console.log('✓ settings.png');
 
   await browser.close();
   console.log('Done.');
