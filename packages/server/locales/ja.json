@@ -179,6 +179,12 @@
       "summary-parent-candidate": "  candidate(NULL): {n}",
       "summary-parent-applied": "  applied:        {n}  (TODO: transcript 再パースは後続パッチ — 新規収集は T-07 で自動正常化)",
       "summary-dry-run-tail": "actual changes were NOT written. Re-run without --dry-run to apply."
+    },
+    "stop": {
+      "active-sessions": "プロキシを使っている Claude セッションが {count} 件あります。サーバーを止めるとそのセッションのリクエストが失敗します。",
+      "confirm": "それでも止めますか? [y/N]",
+      "cancelled": "止めませんでした。",
+      "use-force": "それでも止める場合は spyglass stop --force を実行してください。"
     }
   },
   "doctor": {

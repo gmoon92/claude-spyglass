@@ -7,7 +7,8 @@
  *                 PID 파일 안 만들고 stdout/stderr 그대로 유지.
  *    - `start`  : background daemonize. 자기 자신을 `serve` 모드로 detached spawn 후
  *                 PID 기록하고 부모 즉시 종료. 사용자 편의 wrapper.
- *    - `stop`   : LISTEN PID에 SIGTERM (manual·serve·launchd 모드 무관).
+ *    - `stop`   : LISTEN PID에 SIGTERM (manual·serve·launchd 모드 무관). 프록시를 쓰는 활성 세션이 있으면
+ *                 먼저 묻는다(터미널이 아니면 끄지 않음, `--force` 면 묻지 않음 — stop-guard.ts).
  *    - `restart`: stop + start (PID 파일 모드 기준).
  *    - `status` : 동작 모드(managed daemon / serve / unknown) 표시.
  *    - `doctor` / `analyze` : @see cli/doctor, cli/analyze 위임.
@@ -47,6 +48,8 @@ import {
   waitForPortRelease,
 } from './port';
 import { startServer, stopServer } from './lifecycle';
+import { decideStop, fetchActiveProxySessionCount } from './stop-guard';
+import { t } from '../i18n';
 import { getInFlightCount } from './in-flight';
 import { doctor } from '../cli/doctor';
 import { analyze } from '../cli/analyze';
@@ -224,7 +227,18 @@ async function commandStart(pidFile: string): Promise<void> {
   process.exit(0);
 }
 
-function commandStop(pidFile: string): void {
+/** 터미널에 질문을 보이고 한 줄 답을 받는다. */
+async function askLine(question: string): Promise<string> {
+  const { createInterface } = require('readline') as typeof import('readline');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await new Promise<string>((resolve) => rl.question(question, resolve));
+  } finally {
+    rl.close();
+  }
+}
+
+async function commandStop(pidFile: string, force: boolean): Promise<void> {
   const fs = require('fs');
 
   // PORT를 LISTEN 중인 spyglass server PID만 SIGTERM.
@@ -238,6 +252,24 @@ function commandStop(pidFile: string): void {
       try { fs.unlinkSync(pidFile); } catch {}
     }
     process.exit(0);
+  }
+
+  // 프록시를 쓰는 활성 Claude 세션이 있으면 먼저 묻는다(B4) — 끄면 그 세션의 API 호출이 실패한다.
+  const count = force ? null : await fetchActiveProxySessionCount(`http://${HOST}:${PORT}`);
+  const decision = await decideStop({
+    count,
+    force,
+    isTTY: Boolean(process.stdin.isTTY),
+    ask: () => askLine(`${t('cli.stop.active-sessions', { count: count ?? 0 })} ${t('cli.stop.confirm')} `),
+  });
+  if (decision === 'cancel') {
+    console.log(t('cli.stop.cancelled'));
+    process.exit(0);
+  }
+  if (decision === 'refuse') {
+    console.error(t('cli.stop.active-sessions', { count: count ?? 0 }));
+    console.error(t('cli.stop.use-force'));
+    process.exit(1);
   }
 
   for (const pid of listeningPids) {
@@ -373,7 +405,7 @@ export async function dispatchDaemonCommand(args: string[]): Promise<void> {
       await commandStart(pidFile);
       break;
     case 'stop':
-      commandStop(pidFile);
+      await commandStop(pidFile, rest.includes('--force'));
       break;
     case 'restart':
       await commandRestart(pidFile);

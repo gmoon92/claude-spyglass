@@ -179,6 +179,12 @@
       "summary-parent-candidate": "  candidate(NULL): {n}",
       "summary-parent-applied": "  applied:        {n}  (TODO: transcript re-parse is a follow-up patch — new collection auto-normalized via T-07)",
       "summary-dry-run-tail": "actual changes were NOT written. Re-run without --dry-run to apply."
+    },
+    "stop": {
+      "active-sessions": "{count} Claude session(s) are using the proxy. Stopping the server makes their requests fail.",
+      "confirm": "Stop anyway? [y/N]",
+      "cancelled": "Not stopped.",
+      "use-force": "To stop anyway, run spyglass stop --force."
     }
   },
   "doctor": {

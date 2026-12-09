@@ -118,7 +118,9 @@
       "success": "安装完成 — 服务器正在重启，页面将自动刷新。",
       "error-local-changes": "存在本地更改，无法更新。请清理后重试。",
       "error-generic": "更新失败。请在终端中手动运行 git pull。",
-      "copy": "复制"
+      "copy": "复制",
+      "active-sessions": "有 {{count}} 个 Claude 会话正在使用代理。服务器重启的几秒钟内，这些会话的请求可能会失败。",
+      "confirm-anyway": "仍然更新"
     },
     "dashboard-warning": {
       "shallow-cmd-label": "推荐命令",

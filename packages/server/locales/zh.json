@@ -179,6 +179,12 @@
       "summary-parent-candidate": "  candidate(NULL): {n}",
       "summary-parent-applied": "  applied:        {n}  (TODO: transcript 重新解析将在后续 patch — 新数据通过 T-07 自动规范化)",
       "summary-dry-run-tail": "actual changes were NOT written. Re-run without --dry-run to apply."
+    },
+    "stop": {
+      "active-sessions": "有 {count} 个 Claude 会话正在使用代理。停止服务器会导致这些会话的请求失败。",
+      "confirm": "仍然停止吗? [y/N]",
+      "cancelled": "未停止。",
+      "use-force": "如需仍然停止，请运行 spyglass stop --force。"
     }
   },
   "doctor": {

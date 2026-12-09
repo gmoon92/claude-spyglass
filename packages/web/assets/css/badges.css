@@ -965,6 +965,15 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   font-size: var(--text-small);
   font-weight: 500;
 }
+.update-modal-warn {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--badge-grad-warn);
+  color: var(--warn);
+  font-size: var(--text-small);
+  font-weight: 500;
+}
 .update-modal-success {
   margin-top: 12px;
   padding: 8px 12px;

@@ -41,6 +41,11 @@ export interface UpdateModalProps {
   successMessage?: string;
   /** doUpdate 진행 중 — confirm 버튼 비활성 + 라벨을 updating 으로 교체(중복 POST 방지). */
   busy?: boolean;
+  /**
+   * 프록시를 쓰는 활성 Claude 세션 수(서버가 확인을 요구했을 때만, B4). 있으면 재시작 동안 끊긴다는 안내를 보이고
+   * 확정 버튼을 "그래도 업데이트" 로 바꾼다 — 누르면 호출처가 확인 값을 붙여 다시 요청한다.
+   */
+  activeSessions?: number;
 }
 
 /**
@@ -48,8 +53,9 @@ export interface UpdateModalProps {
  * memo: AppShell 로컬 state(connected/leftPanelHidden) 변화로부터 격리 — open/버전/콜백 불변 시 재렌더 생략.
  */
 export const UpdateModal = memo(function UpdateModal({
-  open, currentVersion, latestTag, onConfirm, onCancel, onClose, errorMessage, successMessage, busy,
+  open, currentVersion, latestTag, onConfirm, onCancel, onClose, errorMessage, successMessage, busy, activeSessions,
 }: UpdateModalProps): ReactElement {
+  const askSessions = typeof activeSessions === 'number' && activeSessions > 0;
   const { t } = useTranslation();
   // 같은 버전이면 보여 줄 업데이트가 없다 — 진행 중·성공 메시지(재시작 대기)는 예외.
   const nothingToUpdate = isSameVersion(currentVersion, latestTag) && !busy && !successMessage;
@@ -100,6 +106,11 @@ export const UpdateModal = memo(function UpdateModal({
           <p className="update-modal-note">
             {t('ui:html.update-modal.note', undefined) || 'The server will briefly restart after installation.'}
           </p>
+          {askSessions ? (
+            <div className="update-modal-warn" role="alert">
+              {t('ui:html.update-modal.active-sessions', { count: activeSessions })}
+            </div>
+          ) : null}
         </div>
         <div className="update-modal-actions">
           <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onCancel}>
@@ -114,7 +125,9 @@ export const UpdateModal = memo(function UpdateModal({
           >
             {busy
               ? (t('ui:html.update-modal.updating', undefined) || 'Updating…')
-              : (t('ui:html.update-modal.confirm', undefined) || 'Update')}
+              : askSessions
+                ? t('ui:html.update-modal.confirm-anyway')
+                : (t('ui:html.update-modal.confirm', undefined) || 'Update')}
           </button>
         </div>
         {errorMessage ? <div className="update-modal-error">{errorMessage}</div> : null}
