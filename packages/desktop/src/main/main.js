@@ -35,8 +35,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureServer, shutdownServer, getManagedMode } from './server-process.js';
 import { buildAppMenu } from './menu.js';
-import { startAutoUpdate, autoUpgradeServer, isRelaunchingForUpdate, updateOffer, applyUpdate } from './auto-updater.js';
-import { countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions, updateConfirmOptions } from './quit-guard.js';
+import { startAutoUpdate, offerServerUpgrade, isRelaunchingForUpdate, updateOffer, serverUpgradeOffer, applyUpdate } from './auto-updater.js';
+import {
+  countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions, updateConfirmOptions,
+  shouldConfirmServerRestart, serverRestartConfirmOptions,
+} from './quit-guard.js';
 import { resolveServerAddress } from './settings.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -154,11 +157,24 @@ ipcMain.handle('update:apply', (event) => {
   applyUpdate().catch(() => {});
   return true;
 });
-// 제안이 바뀌면 메뉴 항목과 열린 창에 알린다.
+/**
+ * 앱이 붙은 brew services 서버를 다시 시작하기 전 확인 — 서버 자체를 다시 시작하므로 모드와 무관하게
+ * 활성 프록시 세션이 있으면 묻는다(quit-guard shouldConfirmServerRestart).
+ * @returns {Promise<boolean>} 진행해도 되면 true
+ */
+async function confirmServerRestart(serverVersion) {
+  const count = serverOrigin ? await countActiveProxySessions(serverOrigin) : null;
+  if (!shouldConfirmServerRestart(count)) return true;
+  const { response } = await dialog.showMessageBox(serverRestartConfirmOptions(count, serverVersion));
+  return response === 0;
+}
+
+// 제안이 바뀌면 메뉴 항목과 열린 창에 알린다(화면 배지는 앱 업데이트만 — 서버 맞추기는 메뉴·알림).
 updateOffer.subscribe((state) => {
-  buildAppMenu(updateOffer.get());
+  buildAppMenu(updateOffer.get(), serverUpgradeOffer.get());
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update:state', state);
 });
+serverUpgradeOffer.subscribe(() => buildAppMenu(updateOffer.get(), serverUpgradeOffer.get()));
 
 app.whenReady().then(async () => {
   buildAppMenu();
@@ -175,12 +191,14 @@ app.whenReady().then(async () => {
     // 업데이트 확인(알림만, 설치·재시작은 사용자가 눌렀을 때) — 창 표시 뒤 시작해 첫 화면을 막지 않는다.
     startAutoUpdate(serverOrigin, { confirmRestart: confirmUpdateRestart });
 
-    // 앱만 새 버전이고 brew services 서버가 옛 버전이면 묻지 않고 서버도 맞춘다(앱 번들 서버는 ensureServer 가 이미 교체).
+    // 앱만 새 버전이고 brew services 서버가 옛 버전이면 알리기만 한다 — 누르면 확인 후 서버를 맞추고 다시 시작
+    //   (사용자 결정: 갑자기 꺼지지 않게). 앱 번들 서버는 ensureServer 가 이미 교체한다.
     if (result.action === 'brew' && result.server) {
-      autoUpgradeServer(result.server, () => {
+      offerServerUpgrade(result.server, {
+        confirm: confirmServerRestart,
         // brew services restart 직후 서버가 다시 뜰 때까지 잠깐 기다렸다 화면을 다시 불러온다.
-        setTimeout(() => { mainWindow?.loadURL(serverOrigin).catch(() => {}); }, 3000);
-      }).catch(() => {});
+        onRestarted: () => { setTimeout(() => { mainWindow?.loadURL(serverOrigin).catch(() => {}); }, 3000); },
+      });
     }
   } catch (err) {
     showStartupError(err?.stack || err?.message || String(err));

@@ -3,7 +3,7 @@
  *
  * 책임:
  *   - macOS HIG 를 따르는 표준 메뉴 구조(App / Edit / View / Window / Help)를 만든다.
- *   - 업데이트 제안이 있으면 앱 메뉴 맨 위에 "spyglass X.Y.Z 업데이트 — 누르면 업데이트 후 다시 시작" 항목을 둔다
+ *   - 업데이트 제안(앱·brew services 서버)이 있으면 앱 메뉴 맨 위에 "spyglass X.Y.Z 업데이트 — 누르면 업데이트 후 다시 시작" 항목을 둔다
  *     (사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작).
  *
  * 의존성: electron.Menu, electron.app, auto-updater(checkForUpdates·applyUpdate), update-offer(updateMenuLabel)
@@ -11,14 +11,15 @@
  */
 
 import { Menu, app, shell } from 'electron';
-import { checkForUpdates, applyUpdate } from './auto-updater.js';
-import { updateMenuLabel } from './update-offer.js';
+import { checkForUpdates, applyUpdate, applyServerUpgrade } from './auto-updater.js';
+import { updateMenuLabel, serverUpdateMenuLabel } from './update-offer.js';
 
 /**
  * macOS 표준 메뉴를 빌드해서 활성화한다. macOS 외 플랫폼에서는 메뉴 자체를 비활성(null)으로 둔다.
  * @param {{ version: string } | null} [offer] 업데이트 제안(auto-updater updateOffer.get()). 있으면 업데이트 항목을 단다.
+ * @param {{ version: string } | null} [serverOffer] brew services 서버 맞추기 제안(serverUpgradeOffer.get()).
  */
-export function buildAppMenu(offer = null) {
+export function buildAppMenu(offer = null, serverOffer = null) {
   if (process.platform !== 'darwin') {
     Menu.setApplicationMenu(null);
     return;
@@ -29,8 +30,12 @@ export function buildAppMenu(offer = null) {
       label: app.name,
       submenu: [
         ...(updateMenuLabel(offer)
-          ? [{ label: updateMenuLabel(offer), click: () => { applyUpdate().catch(() => {}); } }, { type: 'separator' }]
+          ? [{ label: updateMenuLabel(offer), click: () => { applyUpdate().catch(() => {}); } }]
           : []),
+        ...(serverUpdateMenuLabel(serverOffer)
+          ? [{ label: serverUpdateMenuLabel(serverOffer), click: () => { applyServerUpgrade().catch(() => {}); } }]
+          : []),
+        ...(offer || serverOffer ? [{ type: 'separator' }] : []),
         { role: 'about' },
         { type: 'separator' },
         {
