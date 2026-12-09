@@ -22,7 +22,7 @@ import { SETTINGS, describeSettings, setting, settingInt, settingsEnv, spyglassB
 /** 이전 settings.ts 의 SETTINGS 기본값 그대로(값 없음 = undefined). 동작 변화가 없음을 지키는 스냅샷. */
 const PREVIOUS_DEFAULTS: Record<string, string | undefined> = {
   SPYGLASS_PORT: '45277',
-  SPYGLASS_LEGACY_PORTS: '9999',
+  SPYGLASS_LEGACY_PORTS: undefined, // 4.16.0 에서 9999 기본값을 뺐다(ux-clarity 결정 4)
   SPYGLASS_HOST: '127.0.0.1',
   SPYGLASS_SHUTDOWN_TIMEOUT_MS: '10000',
   SPYGLASS_CORS_ORIGINS: undefined,

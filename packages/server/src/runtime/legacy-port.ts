@@ -1,5 +1,5 @@
 /**
- * legacy-port — 옛 포트(SPYGLASS_LEGACY_PORTS, 기본 9999)로 들어온 요청 처리.
+ * legacy-port — 옛 포트(spyglass.server.legacy-ports, 기본 없음)로 들어온 요청 처리.
  *
  * 책임:
  *   - 브라우저 화면 이동(주소창·북마크·새로고침)은 새 포트의 같은 경로로 **301 영구 이동**시킨다.

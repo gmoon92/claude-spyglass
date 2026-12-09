@@ -4,10 +4,9 @@ services:
     container_name: spyglass
     restart: unless-stopped
     ports:
-      # 호스트:컨테이너 — 같은 번호로 둘 것. 훅·proxy 는 ~/.spyglass/run/server.json(컨테이너 서버가 기동 때 씀)의 포트로 호출한다.
-      # 9999 는 포트 전환 기간용(application.yml 의 spyglass.server.legacy-ports)
+      # 호스트:컨테이너 — 같은 번호로 둘 것. 훅·proxy 는 ~/.spyglass/run/server.json(컨테이너 서버가 기동 때 씀)의 포트로 호출하고,
+      # 서버는 자기가 듣는 포트로 온 요청만 받는다(Host 검사 — 다른 번호로 매핑하면 403).
       - "45277:45277"
-      - "9999:9999"
     volumes:
       # ~/.spyglass를 컨테이너에 바인드 마운트 — DB·로그·타이밍 파일이 호스트에 영구 보관됨
       - "${HOME}/.spyglass:/data/.spyglass"

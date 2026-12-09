@@ -51,7 +51,7 @@ describe('config 객체 모양', () => {
 
   test('기본값 — 종류대로 바뀐다', () => {
     expect(config.server.port).toBe(45277);
-    expect(config.server.legacyPorts).toEqual(['9999']);
+    expect(config.server.legacyPorts).toEqual([]); // 옛 포트 기본값 없음(4.16.0, ux-clarity 결정 4)
     expect(config.storage.retentionDays).toBe(30);
     expect(config.storage.archiveDays).toBe(7);
     expect(config.logging.diagRawSse).toBe(false);
