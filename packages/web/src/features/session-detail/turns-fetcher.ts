@@ -42,15 +42,26 @@ const TurnsEnvelopeSchema = z
 export interface SessionTurnsResult {
   turns: TurnRow[];
   prologue: PrologueRow[];
+  /**
+   * 불러오지 못함(HTTP 오류·형식 오류·네트워크·타임아웃·abort) — 실제 0건과 구분한다(ops #15·#16).
+   * 호출처는 이 값이 true 면 직전 화면을 비우지 않는다.
+   */
+  failed?: boolean;
 }
 
 const EMPTY: SessionTurnsResult = { turns: [], prologue: [] };
+const FAILED: SessionTurnsResult = { turns: [], prologue: [], failed: true };
+/**
+ * 턴 조회 타임아웃. 호출자 signal(세션 전환 취소)과 함께 건다 — 예전엔 signal 이 있으면 타임아웃이 없어
+ * 서버가 응답 없이 멈추면 로딩이 끝나지 않았다(ops #16). 긴 세션도 payload=0 이면 수 초 안이라 넉넉히 잡는다.
+ */
+const TURNS_TIMEOUT_MS = 20_000;
 
 /**
  * GET /api/sessions/:id/turns — {turns, prologue} raw 반환.
  *   원본 loadSessionDetail 의 setDetailTurns/setDetailPrologue/applyDetailFilter 사이드이펙트는
  *   **제거** — 필터/활성 턴/렌더는 호출처(useSessionDetail) 책임.
- *   실패(HTTP/스키마/abort)는 throw 없이 빈 결과 폴백(api/fetchers.ts silent catch 동형).
+ *   실패(HTTP/스키마/abort/타임아웃)는 throw 없이 빈 결과 + failed=true(실제 0건과 구분).
  *
  * @param sessionId 대상 세션(falsy 면 빈 결과).
  * @param signal AbortController.signal — 세션 변경 시 직전 요청 abort.
@@ -58,7 +69,7 @@ const EMPTY: SessionTurnsResult = { turns: [], prologue: [] };
 export async function fetchSessionTurns(
   sessionId: string | null | undefined,
   signal?: AbortSignal,
-  opts?: { includePayload?: boolean },
+  opts?: { includePayload?: boolean; timeoutMs?: number },
 ): Promise<SessionTurnsResult> {
   if (!sessionId) return EMPTY;
   try {
@@ -67,14 +78,15 @@ export async function fetchSessionTurns(
     //   서버 기본은 payload 포함이므로 ?payload=0 일 때만 명시.
     const qs = opts?.includePayload === false ? '?payload=0' : '';
     const url = `${API}/api/sessions/${encodeURIComponent(sessionId)}/turns${qs}`;
-    const res = await fetch(url, { signal: signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
-    if (!res.ok) return EMPTY;
+    const timeout = AbortSignal.timeout(opts?.timeoutMs ?? TURNS_TIMEOUT_MS);
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    if (!res.ok) return FAILED;
     const json: unknown = await res.json();
     const parsed = TurnsEnvelopeSchema.safeParse(json);
-    if (!parsed.success) return EMPTY;
+    if (!parsed.success) return FAILED;
     return { turns: parsed.data.data, prologue: parsed.data.prologue ?? [] };
   } catch {
-    return EMPTY;
+    return FAILED;
   }
 }
 

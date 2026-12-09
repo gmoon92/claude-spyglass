@@ -44,6 +44,8 @@ export interface UseSessionDetailResult {
   spikeSamples: number[];
   /** turns 도착 전 로딩 표시(첫 fetch 미완료). */
   loading: boolean;
+  /** 첫 조회를 불러오지 못함(실제 0건과 구분 — ops #15·#16). 다음 성공 조회에서 내려간다. */
+  loadFailed: boolean;
 }
 
 /**
@@ -126,6 +128,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   const [turns, setTurns] = useState<TurnRow[]>([]);
   const [prologue, setPrologue] = useState<PrologueRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
   // 명시 활성 턴(사용자 칩/마커 클릭). null 이면 최신 턴 자동 폴백(resolveActiveTurnId).
   const [explicitTurnId, setExplicitTurnId] = useState<string | null>(null);
 
@@ -135,6 +138,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       setPrologue([]);
       setExplicitTurnId(null);
       setLoading(false);
+      setLoadFailed(false);
       return;
     }
     const controller = new AbortController();
@@ -151,6 +155,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       if (signal.aborted) return;
       setTurns(fast.turns);
       setPrologue(fast.prologue);
+      setLoadFailed(fast.failed === true);
       setLoading(false);
     })();
     return () => controller.abort();
@@ -163,6 +168,8 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   //   turns 자체를 SSE 로 패치하는 채널은 없으므로(turns 는 단건 fetch SSoT), 재fetch 가 정공법이다.
   //   새 turns 배열은 useMemo([turns])/React.memo(TurnLine) 를 정상 무효화한다.
   const feed = useSSEStore((s) => s.feed);
+  // SSE 재연결 신호(ops #14) — 끊긴 동안의 턴을 다시 읽는다(아래 라이브 재fetch 의존성).
+  const resyncs = useSSEStore((s) => s.resyncs);
   // 현재 세션 head(최신) feed 이벤트 id — 새 요청 prepend 시 변함(라이브 신호).
   const liveSignal = useMemo(() => {
     if (!sessionId) return '';
@@ -188,9 +195,11 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       //   carryPayloads 로 보존 병합해 펼침 본문이 깜빡이지 않게 한다 — 빠진 turn 은 on-demand effect 가 채움.
       fetchSessionTurns(sessionId, ctrl.signal, { includePayload: false })
         .then((result) => {
-          if (ctrl.signal.aborted) return;
+          // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
+          if (ctrl.signal.aborted || result.failed) return;
           setTurns((prev) => carryPayloads(result.turns, prev));
           setPrologue(result.prologue);
+          setLoadFailed(false);
         })
         .catch(() => { /* silent — 레거시 refreshDetailSession catch 동치 */ });
     }, 400);
@@ -198,7 +207,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       clearTimeout(id);
       ctrl.abort();
     };
-  }, [sessionId, liveSignal]);
+  }, [sessionId, liveSignal, resyncs]);
 
   // 활성 턴 ID — 명시값 우선, 없으면 최신 턴(turn-views.js:923-925).
   const activeTurnId = useMemo(() => resolveActiveTurnId(turns, explicitTurnId), [turns, explicitTurnId]);
@@ -263,5 +272,6 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     agentSpike,
     spikeSamples,
     loading,
+    loadFailed,
   };
 }
