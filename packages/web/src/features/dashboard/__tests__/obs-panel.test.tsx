@@ -103,20 +103,20 @@ describe('CacheHealthCard — 골든마스터', () => {
     expect(html).toContain('t:ui:obs-panel.no-cache');
   });
 
-  it('hit_rate 임계 톤: ≥0.7 is-up / ≥0.3 is-down / <0.3 is-warn', () => {
+  it('hit_rate 임계 톤(공용 hitRateTone): ≥0.7 is-good / ≥0.3 is-warn / <0.3 is-bad — 캐시 패널과 같은 색', () => {
     const high = renderToStaticMarkup(
       <CacheHealthCard payload={{ buckets: [{ hit_rate: 0.8 }], hit_rate_now: 0.8 }} />,
     );
-    expect(high).toContain('obs-card-trend is-up');
+    expect(high).toContain('obs-card-trend is-good');
     expect(high).toContain('80.0%');
     const mid = renderToStaticMarkup(
       <CacheHealthCard payload={{ buckets: [{ hit_rate: 0.5 }], hit_rate_now: 0.5 }} />,
     );
-    expect(mid).toContain('obs-card-trend is-down');
+    expect(mid).toContain('obs-card-trend is-warn');
     const low = renderToStaticMarkup(
       <CacheHealthCard payload={{ buckets: [{ hit_rate: 0.1 }], hit_rate_now: 0.1 }} />,
     );
-    expect(low).toContain('obs-card-trend is-warn');
+    expect(low).toContain('obs-card-trend is-bad');
   });
 
   it('큰 숫자·톤은 기간 전체 비율(hit_rate_window) — 오른쪽 캐시 패널과 같은 정의(ux-clarity X3)', () => {
@@ -125,7 +125,7 @@ describe('CacheHealthCard — 골든마스터', () => {
     );
     expect(html).toContain('75.0%');
     expect(html).not.toContain('20.0%');
-    expect(html).toContain('obs-card-trend is-up');
+    expect(html).toContain('obs-card-trend is-good');
   });
 
   it('옛 서버(hit_rate_window 없음)는 hit_rate_now 로 그린다', () => {

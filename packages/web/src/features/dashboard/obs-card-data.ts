@@ -18,6 +18,8 @@
  * @module features/dashboard/obs-card-data
  */
 
+import { hitRateTone } from './hit-rate-tone';
+
 // ── W1. Burn Rate ────────────────────────────────────────────────────────────
 export interface BurnRatePayload {
   buckets?: Array<{ hour_ts?: number; tokens?: number; requests?: number }> | null;
@@ -98,11 +100,13 @@ export function isCacheHealthEmpty(p: CacheHealthPayload | null | undefined): bo
   return !p || !Array.isArray(p.buckets) || cacheHealthRate(p) == null;
 }
 
-/** hit_rate_now → 트렌드 톤 클래스(원본: ≥0.7 is-up / ≥0.3 is-down / else is-warn). */
-export function cacheHealthTrendCls(hitRateNow: number): string {
-  if (hitRateNow >= 0.7) return 'is-up';
-  if (hitRateNow >= 0.3) return 'is-down';
-  return 'is-warn';
+/**
+ * 적중률 → 캐시 카드 점 색 클래스(obs-panel.css .obs-card-trend.is-good/is-warn/is-bad).
+ * 톤은 공용 hitRateTone — 캐시 패널 막대와 같은 경계·색(정상 초록·주의 주황·나쁨 빨강). 예전엔 is-up(초록)·
+ * is-down(파랑)·is-warn(주황)이라 같은 적중률이 패널과 다른 색이었다.
+ */
+export function cacheHealthTrendCls(rate: number): string {
+  return `is-${hitRateTone(rate)}`;
 }
 
 // ── W3. Live Pulse ────────────────────────────────────────────────────────────

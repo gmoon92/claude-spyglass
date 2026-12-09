@@ -120,6 +120,9 @@
 .obs-card-trend.is-up   { color: var(--success); }
 .obs-card-trend.is-down { color: var(--info); }
 .obs-card-trend.is-warn { color: var(--warn); }
+/* 캐시 적중률 점(cacheHealthTrendCls) — 상태 톤. 주의는 위 is-warn 을 같이 쓴다(hit-rate-tone.ts). */
+.obs-card-trend.is-good { color: var(--success); }
+.obs-card-trend.is-bad  { color: var(--error); }
 .obs-card-trend-icon {
   font-size: 10px;
   line-height: 1;

@@ -9,6 +9,11 @@
  * @module features/dashboard/cache-stats
  */
 
+import { hitRateTone, HIT_RATE_DS_TONE, type HitRateTone } from './hit-rate-tone';
+
+/** 캐시 패널 막대 클래스(cache-panel.css .cache-bar-fill.is-*) — 톤은 공용 hitRateTone. */
+const PANEL_TONE_CLS: Record<HitRateTone, string> = { good: 'is-high', warn: 'is-mid', bad: 'is-low' };
+
 /** 세션 요청 1건(필요 필드만). 원본 _detailAllRequests 항목. */
 export interface CacheRequestLike {
   event_type?: string;
@@ -71,7 +76,7 @@ export interface HitRateView {
 /**
  * hit_rate(0..1) → 바 뷰모델.
  * 경계 어휘(hit-rate-precision): 99<pctExact<100 → '>99%', 0<pctExact<1 → '<1%'.
- * 톤: pct≥70 high/success, ≥30 mid/warn, else low/error.
+ * 톤: hit-rate-tone.hitRateTone(공용 — 캐시 카드와 같은 경계·색) → is-high/success, is-mid/warn, is-low/error.
  */
 export function computeHitRateView(hitRate: number | null | undefined): HitRateView {
   const rateRaw = hitRate ?? 0;
@@ -80,8 +85,9 @@ export function computeHitRateView(hitRate: number | null | undefined): HitRateV
   const isNearCeiling = pctExact > 99 && pctExact < 100;
   const isNearFloor = pctExact > 0 && pctExact < 1;
   const labelText = isNearCeiling ? '>99%' : isNearFloor ? '<1%' : `${pct}%`;
-  const legacyToneCls = pct >= 70 ? 'is-high' : pct >= 30 ? 'is-mid' : 'is-low';
-  const dsTone = pct >= 70 ? 'success' : pct >= 30 ? 'warn' : 'error';
+  const tone = hitRateTone(rateRaw);
+  const legacyToneCls = PANEL_TONE_CLS[tone];
+  const dsTone = HIT_RATE_DS_TONE[tone];
   return { pct, labelText, pctExact, legacyToneCls, dsTone };
 }
 
