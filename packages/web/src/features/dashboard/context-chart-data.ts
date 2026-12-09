@@ -65,11 +65,9 @@ export function resolveSessionContextWindow(sortedTurns: ReadonlyArray<ContextTu
   };
 }
 
-/** 유효 데이터 존재 여부(빈 상태 판정) — prompt 있고 context_tokens|tokens_input>0 인 턴. */
+/** 유효 데이터 존재 여부(빈 상태 판정) — prompt 있고 컨텍스트 값 > 0 인 턴. */
 export function hasValidContextData(turns: ReadonlyArray<ContextTurn> | null | undefined): boolean {
-  return (turns || []).some(
-    (t) => !!t.prompt && ((t.prompt.context_tokens || 0) > 0 || (t.prompt.tokens_input || 0) > 0),
-  );
+  return (turns || []).some((t) => !!t.prompt && turnContextValue(t) > 0);
 }
 
 /** stage 우선, status 별칭 호환. null/'normal' 외 → anomaly. */
@@ -92,9 +90,14 @@ export function extractBloatedSysFromTurns(
   return null;
 }
 
-/** 턴의 컨텍스트 값 — context_tokens 우선, 없으면 tokens_input. */
+/**
+ * 턴의 컨텍스트 값 — 서버가 준 context_tokens(그 턴 마지막 대화 본체 호출의 입력 + 캐시, ux-clarity D-7).
+ * 0 은 "아직 호출 전" 이라 그대로 둔다 — prompt 행 tokens_input 은 직전 턴 값이라 대신 쓰면 한 턴씩 밀린다.
+ * context_tokens 가 아예 없는 입력(필드 누락)만 tokens_input 으로 대신한다.
+ */
 function turnContextValue(t: ContextTurn): number {
-  return t.prompt?.context_tokens || t.prompt?.tokens_input || 0;
+  const ctx = t.prompt?.context_tokens;
+  return typeof ctx === 'number' ? ctx : t.prompt?.tokens_input || 0;
 }
 
 /** 서버 GET /api/sessions/:id/compactions 한 건(차트에 필요한 필드만). */
