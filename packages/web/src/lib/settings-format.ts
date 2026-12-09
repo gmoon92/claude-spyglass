@@ -1,7 +1,7 @@
 /**
  * lib/settings-format.ts — 바이트/업타임/상대시각 포맷터 (P2-06)
  *
- * 원본: settings-view.js:1546-1568 의 formatBytes/formatUptime/formatRelTime 순수함수.
+ * 원본: settings-view.js:1546-1568 의 formatBytes/formatUptime 순수함수(formatRelTime 은 부르는 곳이 없어 지움 — 상대 시각은 lib/formatters fmtRelative).
  *   SSoT 1:1 이식(재구현 금지 — 아키텍처 §1.1 주의). 순수함수라 lib/ 로 승격(architecture.md:46,60).
  *   ServerPanel(로그 크기/시각) + 진단 카드(uptime)에서 재사용 → P2-07 SqlitePanel 도 재사용.
  */
@@ -22,13 +22,4 @@ export function formatUptime(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   return `${h}h ${m}m`;
-}
-
-/** 절대 ms → 상대 "Ns/Nm/Nh/Nd ago"(원본 :1562). */
-export function formatRelTime(ms: number): string {
-  const delta = Date.now() - ms;
-  if (delta < 60_000) return `${Math.floor(delta / 1000)}s ago`;
-  if (delta < 3_600_000) return `${Math.floor(delta / 60_000)}m ago`;
-  if (delta < 86_400_000) return `${Math.floor(delta / 3_600_000)}h ago`;
-  return `${Math.floor(delta / 86_400_000)}d ago`;
 }

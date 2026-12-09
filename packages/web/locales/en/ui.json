@@ -17,8 +17,7 @@
       "privacy-mask-tip-on": "Hide content is on — blurred items show only where you hover. Click to turn off."
     },
     "settings": {
-      "root-aria": "Settings panel",
-      "nav-aria": "Settings sub-tabs"
+      "root-aria": "Settings panel"
     },
     "left-panel": {
       "resize-title": "Drag to resize · Double-click to fit content",
@@ -33,9 +32,7 @@
       "vertical-handle-title": "Drag to resize height"
     },
     "session-panel": {
-      "label": "Sessions",
-      "hint": "Select a project",
-      "empty": "Please select a project"
+      "label": "Sessions"
     },
     "sidebar-toggle": {
       "title": "Toggle left panel (⌘B)",
@@ -45,7 +42,6 @@
       "label": "Request trend (live)",
       "subtitle": "Last 30 min · live",
       "lang-switcher-aria": "Select language",
-      "update-badge-aria": "Update available",
       "update-badge-aria-available": "Update available — v{{tag}}",
       "update-badge-aria-latest": "Up to date — v{{tag}}",
       "update-badge-aria-loading": "Checking for updates",
@@ -63,7 +59,6 @@
       "sessions-label": "Sessions",
       "requests-label": "Requests",
       "tokens-label": "Tokens",
-      "no-data": "No data",
       "estimated": "est.",
       "quality-group-label-period": "Quality · {{period}}",
       "volume-group-label-period": "Volume · {{period}}",
@@ -73,7 +68,6 @@
     },
     "requests-panel": {
       "label": "Recent requests",
-      "load-more": "Load more",
       "search-placeholder": "Search model, tool, message",
       "col-time": "Time",
       "col-action": "Type",
@@ -91,14 +85,12 @@
       "cache-tip-tokens": "{{n}} tokens"
     },
     "detail-loading": "Loading…",
-    "turn-list-aria": "Turn list",
     "llm-input-aria": "API payload",
     "meta-docs": {
       "root-aria": "Behavior Definitions catalog",
       "tabs-aria": "Behavior Definitions sub-tabs",
       "body-aria": "Behavior Definitions body",
       "tool-stats-aria": "Project tool stats",
-      "flow-aria": "Behavior call flow",
       "top-calls-aria": "Most called"
     },
     "footer": {
@@ -112,20 +104,13 @@
       "current-version": "Current",
       "latest-version": "Latest",
       "note": "The server will briefly restart after installation.",
-      "body": "Would you like to update?",
       "cancel": "Cancel",
       "confirm": "Update",
       "updating": "Updating…",
       "success": "Installed — the server is restarting. The page will reload automatically.",
       "error-local-changes": "Local changes prevent the update. Clean them up and try again.",
       "error-generic": "Update failed. Please run git pull manually in your terminal.",
-      "migration-section-label": "Schema migrations",
-      "migration-files-toggle": "Show applied files",
-      "migration-files-collapse": "Hide",
-      "local-changes-cmd-label": "Suggested commands",
-      "local-changes-retry": "Retry after cleanup",
-      "copy": "Copy",
-      "copied": "Copied"
+      "copy": "Copy"
     },
     "dashboard-warning": {
       "shallow-cmd-label": "Suggested command",
@@ -148,9 +133,6 @@
       "context-used": "Context used",
       "context-free": "Remaining"
     },
-    "footer": {
-      "split": "system {{sys}}% / user {{user}}%"
-    },
     "period-label": "Period: {{period}}"
   },
   "left-panel": {
@@ -165,50 +147,20 @@
     "new-requests-banner": "Paused while your pointer is on the table · {{count}} new request(s) — click to show"
   },
   "llm-input": {
-    "no-recent-proxy": "No recent proxy requests",
-    "no-session-proxy": "This session has no proxy requests",
-    "session-id-label": "Session ID:",
-    "load-failed": "Failed to load: {{message}}",
-    "request-not-found": "Request not found ({{id}})",
-    "no-system-field": "This request has no system field.",
     "system-load-failed": "The system prompt text couldn't be loaded or wasn't saved. Only its identifier is known.",
     "no-messages": "No messages",
     "search-placeholder": "Search messages (2+ chars)",
-    "search-aria-label": "Search messages",
-    "expand-all": "Expand all",
-    "collapse-all": "Collapse all",
-    "expand-all-title": "Expand all messages",
-    "collapse-all-title": "Collapse all messages",
     "proxy-selector-label": "Proxy requests ({{count}})",
     "banner-text": "This tab shows the <strong>original payload</strong> sent by the proxy to the Anthropic API — it may differ from hook observation data (Turn view).",
-    "refs-popover-aria-label": "System prompt references",
-    "refs-popover-title": "References",
-    "refs-popover-loading": "Loading…",
-    "refs-popover-wait": "Please wait…",
-    "refs-popover-count": "{{count}} · newest first · hash {{hash}}…",
-    "refs-popover-empty": "No reference requests found.",
-    "refs-popover-load-failed": "Failed to load: {{message}}",
-    "refs-close-label": "Close",
-    "ref-session-unspecified": "No session",
-    "ref-session-current": "Current session",
-    "ref-jump-title": "Jump to this proxy request",
-    "ref-other-session-title": "Reference from another session — jump only supported within current session",
     "ref-count-btn-title": "Reused {{count}}× · {{pct}}% cache hit · {{tokens}} input tokens. Click for reuse & cache details.",
     "ref-count-btn-title-nostat": "Referenced by {{count}} API request(s). Click for reuse details.",
     "cache-signal-title": "Prompt cache hit rate {{pct}}% (by input tokens). Low = input tokens re-billed every request.",
-    "ref-count-span-title": "Number of API requests referencing this system prompt (by hash).",
     "segment-count-title": "Number of text segments used as body in the original system array. (idx[0] is usually the billing header; idx[1]+ is the body)",
-    "byte-size-title": "Byte size of the system prompt body.",
-    "system-summary-title": "System prompt body received by LLM. The billing header at idx[0] of the original system array is removed during hash normalization.",
     "payload-decode-failed": "Couldn't read the original request. The record may be truncated or malformed.",
     "system-none": "no system",
     "chat": {
-      "view-toggle-aria": "Switch between chat and raw view",
-      "view-chat": "Chat",
-      "view-raw": "Raw",
       "system-title": "System prompt",
       "system-tip": "Instructions sent to Claude with every request. Not the first message of the conversation, but the stage setting applied throughout.",
-      "system-sub": "· rules applied to every turn",
       "system-context-title": "System context",
       "system-context-tip": "Context/reminders injected for Claude (project instructions, skill catalog, hook output, etc.). Not something Claude said — it's guidance the system inserted mid-conversation, so it's collapsed by default.",
       "speaker-user": "You",
@@ -217,7 +169,6 @@
       "injected-caveat-label": "Local-command caveat (harness-injected)",
       "injected-slash-label": "Slash command input",
       "injected-tip": "Not something a person typed — this message was inserted by the Claude Code harness under the user role. Shown separately to distinguish it from real user messages.",
-      "raw-pin-tip": "View this message's raw data (JSON)",
       "thinking-tip": "Claude's internal reasoning before answering (thinking). Not speech directed at you, so it stays collapsed by default.",
       "thinking-label": "Claude's thinking",
       "thinking-redacted": "Redacted thinking",
@@ -227,40 +178,28 @@
       "thinking-empty-tip": "On multi-turn resends, Claude omits prior turns' thinking bodies and sends only the signature. The body exists only when that response was generated.",
       "tool-use-tip": "Claude requested a tool call (tool_use). This is the request, not the result yet.",
       "tool-use-sub": "{{tool}} requested ·",
-      "input-view": "view input",
       "result-pending": "awaiting / no result received",
       "result-error": "tool failed",
       "result-ok": "done",
-      "result-view": "view result",
       "tool-result-tip": "Response returned to Claude by the environment (CLI) that ran the tool. Not something you typed. Paired to the request above via tool_use_id.",
       "orphan": "Result with no matching tool_use ({{id}}) — may be a subagent boundary or a collection gap",
       "unknown": "Other part: {{type}}",
-      "recorded": "Replaying a recorded conversation (not live)",
       "search-clear": "Clear search",
       "legend-text": "text · message",
       "legend-thinking": "thinking · inner thought",
       "legend-tool-use": "tool_use · tool request",
       "legend-tool-result": "tool_result · tool response",
       "stateless": "Each API call in this session resends the whole conversation (why the repeats?)",
-      "stateless-tip": "Claude is stateless, so every call resends the entire conversation so far. Repeated content is normal.",
       "parallel": "{{count}} parallel tool requests (run together)",
-      "more": "Show more",
-      "collapse": "Show less",
-      "inspect": "Details",
       "inspect-tip": "Click to show full text & raw in the right inspector (doesn't cover the chat)",
       "inspector-aria": "Inspector panel",
       "inspector-full": "Full",
       "inspector-raw": "Raw",
-      "inspector-search": "Search within this content",
       "inspector-empty": "Nothing selected",
       "inspector-empty-hint": "Click a bubble or card to show its full text & raw here.",
       "jump-latest": "Jump to latest",
       "typing": "Composing…",
       "legend-toggle": "Show legend & guide",
-      "live": "Live",
-      "live-tip": "Auto-updates to the latest payload when a new call arrives in this session (SSE).",
-      "paused": "Past view",
-      "paused-tip": "Viewing a past request — auto-update paused. Click 'New requests' to resume live.",
       "new-requests": "{{count}} new ↓",
       "resize-aria": "Resize chat / inspector",
       "req-label": "Request {{id}}"
@@ -271,41 +210,13 @@
     "tab-tools-label": "Tools",
     "flow": {
       "scope-center": "Center",
-      "scope-window": "window: last {{days}} days",
-      "scope-turns": "observed: {{turns}}/{{total}} turns",
-      "scope-calls": "{{calls}} calls (same-turn repeats counted)",
-      "legend-main": "Trigger flow",
-      "legend-normal": "Normal",
-      "legend-strength-strong": "Frequent (≥50%)",
-      "legend-strength-medium": "Regular (20-50%)",
-      "legend-strength-weak": "Occasional (5-20%)",
-      "legend-strength-sparse": "Rare (<5%)",
-      "info-aria": "Aggregation basis",
-      "info-tooltip": "Aggregation: last {{days}} days / denominator = turns where the center document appears. Bidirectional BFS — left (caller chain -3..-1) → center → right (callees 1..3, up to 3 hops). The rightmost \"turn follow-up\" column shows meta documents that appeared in the same turn after the center, without a call chain (dashed edges). Call frequency in 4 tiers — Frequent (≥50%) · Regular (20-50%) · Occasional (5-20%) · Rare (<5%).",
-      "section-depth-1": "Direct calls",
-      "section-depth-2": "Transit",
-      "section-depth-3": "Deep",
-      "reset-title": "Restore initial layout",
       "reset-label": "↺ Reset",
       "zoom-in-title": "Zoom in",
       "zoom-out-title": "Zoom out",
       "empty-no-center": "No behavior definitions to visualize",
-      "empty-no-center-project": "No behavior definitions used in {{project}}",
       "empty-zero-turns": "No invocations recorded for {{name}} yet",
       "empty-hint": "Flow is computed from recent turns. It appears once at least one turn has run in the selected scope.",
       "fetch-failed": "Failed to load flow: {{message}}",
-      "section-parent-3": "Caller (-3)",
-      "section-parent-2": "Caller (-2)",
-      "section-parent-1": "Caller (-1)",
-      "section-turn-after": "Turn follow-up",
-      "legend-flow": "Turn follow-up",
-      "scope-depth": "depth",
-      "scope-seeds": "seeds",
-      "scope-layers": "layers",
-      "legend-call": "Direct call",
-      "legend-after": "Turn follow-up",
-      "node-expand-title": "Expand subtree",
-      "node-collapse-title": "Collapse subtree",
       "node-turns": "turns",
       "node-calls": "{{n}} calls",
       "node-hot": "Hot",
@@ -333,32 +244,13 @@
     "card-orphan-title": "Items with usage records that are no longer in the registered list (deleted or stored elsewhere).",
     "orphan-path-label": "Unregistered",
     "orphan-tooltip": "This invocation may have originated from another workspace (.claude/) or a built-in/plugin definition. Re-scanning multiple workspaces during sync will merge this row into a catalog entry.",
-    "deleted-badge-title": "Definition no longer on disk (soft-deleted)",
     "empty-project-title": "No Behavior Definitions registered for {{project}}",
     "empty-project-hint": "This project may never have been synced via SessionStart. Click the <strong>Sync</strong> button in the left thead to re-scan all known workspaces.",
     "empty-global-title": "No Behavior Definitions — auto-synced after SessionStart",
-    "load-failed": "Failed to load: {{message}}",
-    "syncing-label": "Syncing…",
-    "toast-sync-start": "Sync started…",
-    "toast-sync-done": "Sync complete — {{summary}}",
-    "toast-sync-failed": "Sync failed: {{message}}",
-    "sync-restore-label": "Sync",
-    "orphan-scope-switch": "Unregistered calls have no project context — switched to all-projects mode.",
-    "refresh-no-change": "No changes",
-    "refresh-add": "+{{n}}",
-    "refresh-del": "-{{n}}",
-    "refresh-global": "Global {{detail}}",
-    "refresh-project": "Project {{detail}}",
-    "refresh-workspaces": "{{n}} workspace(s)",
-    "refresh-no-result": "No results",
     "agent-model-runs": "{{model}} ×{{count}}",
     "agent-models-tip": "Models this agent actually ran on (runs, within the last 30 days of records): {{list}}"
   },
   "tool-stats": {
-    "select-project": "Select a project",
-    "select-project-hint": "Select a project in the left panel to view the per-tool performance matrix.",
-    "load-failed": "Failed to load data",
-    "retry": "Retry",
     "no-data": "No data",
     "col-avg": "Avg resp.",
     "col-calls": "Calls",
@@ -377,7 +269,6 @@
   "syslib": {
     "no-prompts": "No system prompts recorded yet. They appear here once Claude Code requests go through the proxy.",
     "view-prompt-aria": "View system prompt body",
-    "load-failed": "Failed to load: {{message}}",
     "not-found": "Body not found.",
     "modal-load-failed": "Failed to load: {{message}}",
     "close-label": "Close",
@@ -425,14 +316,6 @@
     "title-activity": "Last activity"
   },
   "obs-tooltip": {
-    "live-pulse": {
-      "title": "Real-time activity",
-      "desc": "Current session activity status.\n· Large text: timestamp of the most recent event (relative)\n· ● n: number of active sessions (activity within the last 60s)\n· sparkline: tool calls in a 5-minute window (Phase 2)"
-    },
-    "tool-categories": {
-      "title": "Tool Categories · Distribution",
-      "desc": "Category breakdown of tool calls over the last 24 hours.\n· Agent : sub-agent calls (Task)\n· Skill : skill invocations\n· MCP   : external tool calls via MCP server\n· Native: built-in tools (Read/Write/Bash/Edit, etc.)"
-    },
     "cat-Agent": {
       "title": "Agent",
       "desc": "Share of subtasks (a helper Claude that takes over part of the work).\nWhen a subtask splits its work again, the chain gets deeper."
@@ -466,10 +349,6 @@
       "desc": "When a Claude Code session last recorded anything.\n· Large text: last record time of active sessions\n· ● n: number of active sessions (sessions with a record in the last 30 minutes)\n· Shows 'No activity' when no session is active"
     }
   },
-  "context-chart": {
-    "indicator": "Accumulated {{value}} / {{limit}} tokens ({{percent}}%)",
-    "footer": "Turn {{turn}} · Max {{max}} tokens · Model limit: {{limit}}{{model}}"
-  },
   "anomaly": {
     "bloated-sys": {
       "warn": {
@@ -501,7 +380,6 @@
       "peak": "session peak {{pct}}%"
     },
     "agent-spike": {
-      "label": "↑×{{n}}",
       "tooltip": "Agent is {{n}}× parent row",
       "modal": "Agent token spike · ↑×{{n}} · split session",
       "summary": "↑{{n}}× larger than parent row"
@@ -531,22 +409,16 @@
       },
       "custom": {
         "label": "Custom range…",
-        "title": "Pick arbitrary start/end dates",
         "apply": "Apply",
         "from": "From",
         "to": "To",
-        "warn-long-range": "Ranges over 90 days may strain the server",
-        "label-with-range": "Custom ({{from}} – {{to}})",
-        "ephemeral-toast": "Custom ranges reset on page reload"
+        "label-with-range": "Custom ({{from}} – {{to}})"
       },
       "all": {
         "label": "All",
         "title": "Show data for the entire collected period"
       },
       "trigger-aria": "Select date range"
-    },
-    "system-filter": {
-      "title": "Go to System library tab"
     },
     "kbd-help": {
       "title": "Keyboard shortcuts",
@@ -585,31 +457,6 @@
     "brew-available-title": "Click to copy: {{cmd}}",
     "brew-copied": "Copied: {{cmd}}",
     "updating": "Updating…",
-    "confirm": "Update",
-    "local-changes-error": "You have local changes. Commit or stash them and try again.",
-    "update-failed": "Update failed.",
-    "success": "Update complete. Restart with bun run dev in your terminal.",
-    "restarting": "Update complete. Restarting server…",
-    "restart-complete": "Restart complete. Reloading page…",
-    "restart-timeout": "Server did not come back. Please reload the page manually.",
-    "network-error": "Network error: {{message}}",
-    "update-request-failed": "Update request failed",
-    "migration": {
-      "applied": "{{n}} migrations applied (v{{from}} → v{{to}})",
-      "applied-single": "1 migration applied (v{{from}} → v{{to}})",
-      "none": "No schema changes",
-      "none-detail": "DB v{{version}} · no migrations in this update.",
-      "failed": "Migration failed",
-      "failed-file": "Failed file: {{file}}",
-      "failed-guide": "Check server logs and follow the recovery steps in the ops guide if needed.",
-      "duration": "{{ms}}ms"
-    },
-    "local-changes": {
-      "title": "Git changes detected",
-      "body": "Your working tree has uncommitted changes, so auto-update cannot proceed. Clean them up with the commands below, then retry.",
-      "files-label": "Changed files",
-      "files-more": "+{{n}} more"
-    },
     "shallow": {
       "warning": "Shallow clone — auto-update may fail",
       "body": "This install is a git shallow clone. Auto-update may fail; promote to a full clone with the command below."
@@ -621,22 +468,8 @@
     "app-pending-aria": "New version {{tag}} — update from the desktop app",
     "app-pending-title": "When the desktop app shows the update, click its notification or app menu item to install."
   },
-  "default-view": {
-    "timeline-meta": {
-      "prefix-quality": "Quality",
-      "prefix-volume": "Volume",
-      "aria-quality": "Request quality",
-      "aria-volume": "Cumulative volume"
-    },
-    "layout": {
-      "expand": "Expand",
-      "collapse": "Collapse",
-      "go-home": "Go home"
-    }
-  },
   "filter-bar": {
     "all": "All",
-    "all-title": "Show all requests",
     "request-type": "Request type",
     "tool-category": "Tool category",
     "prompt": "User input",
@@ -663,17 +496,11 @@
     "badge": {
       "spike": "Token count exceeds 2× the session average",
       "loop": "Same tool called 3 or more times consecutively",
-      "slow": "Execution time in the top 5%",
-      "error": "Tool execution failed",
-      "cache": "Prompt cache hit"
+      "slow": "Execution time in the top 5%"
     },
     "sessions": {
       "desc": "Sessions started in the selected period.\nOne session runs from starting Claude Code until you quit it.",
       "title": "Total sessions"
-    },
-    "active": {
-      "desc": "Number of sessions currently running in real time.\nBased on ended_at NULL + activity within the last 30 minutes (storage/_shared.LIVE_STALE_THRESHOLD_MS).\nDot color: green = SSE connected, red = disconnected.",
-      "title": "Active sessions"
     },
     "avg-duration": {
       "desc": "Average time Claude took to finish answering each user input.\nLonger means more waiting.",

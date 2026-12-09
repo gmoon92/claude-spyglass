@@ -10,13 +10,12 @@
  * @module features/dashboard/tooltip
  */
 
-/** obs-tooltip 콘텐츠 키 집합(카드4 + 카테고리4 + anomaly + 활동 카드). 각 키는 .title/.desc i18n 키 베이스. */
+/** obs-tooltip 콘텐츠 키 집합(카드 + 카테고리4 + anomaly). 각 키는 .title/.desc i18n 키 베이스.
+ *  화면이 쓰는 키만 둔다 — live-pulse(활동 카드는 last-activity)·tool-categories(툴팁 없음)는 D6 에서 지움. */
 export const OBS_TOOLTIP_KEYS = [
   'token-24h',
   'cache-hit', // ux-clarity D2: 캐시 카드 툴팁(예전 cache-health 는 분모 정의가 틀려 지움)
   'last-activity', // ux-clarity D2: 활동 카드 툴팁
-  'live-pulse',
-  'tool-categories',
   'cat-Agent',
   'cat-Skill',
   'cat-MCP',
@@ -32,7 +31,6 @@ export const STAT_TOOLTIP_KEYS = [
   'sessions',
   'api-requests',
   'tokens-total',
-  'active',
   'avg-duration',
   'p95',
   'err',
@@ -40,7 +38,8 @@ export const STAT_TOOLTIP_KEYS = [
 
 /** stat-tooltip ctx/badge 보조 키. */
 export const CTX_TOOLTIP_KEYS = ['context-growth'] as const;
-export const MINI_BADGE_KEYS = ['spike', 'loop', 'slow', 'error', 'cache'] as const;
+/** 미니 배지는 spike·loop·slow 만 만들어진다(error·cache 배지 없음 — D6 에서 문구 지움). */
+export const MINI_BADGE_KEYS = ['spike', 'loop', 'slow'] as const;
 
 /** title/desc i18n 키 빌더 — 'ui:<ns>.<key>.title|desc'(원본 getter 규칙 SSoT). */
 export function tooltipContentKeys(ns: string, key: string): { titleKey: string; descKey: string } {

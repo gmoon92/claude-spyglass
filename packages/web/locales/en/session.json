@@ -1,7 +1,6 @@
 {
   "rows": {
     "empty-message": "No message",
-    "no-data": "No data",
     "status": {
       "ended": "Ended session",
       "live": "Active session",
@@ -15,11 +14,6 @@
     }
   },
   "session-detail": {
-    "turn-rows": {
-      "confidence-error": "Response metadata confidence error (collection failed)",
-      "confidence-low": "Low response metadata confidence (proxy fallback)",
-      "tool-empty": "No tool calls"
-    },
     "turn-views": {
       "bar-pct-title": "Share of the session's tokens used by this turn. All turns in a session add up to 100%.",
       "sysrem-chip-title": "{{count}} new system reminder(s) in this turn. Click to view.",
@@ -35,24 +29,16 @@
       "top-tool-badge-title": "Most frequently called tool in this session",
       "top-tool-badge": "Top tool: {{name}} ({{count}} calls)",
       "meta-tool-count": "{{count}} turn(s)",
-      "meta-title-tool": "Tools: number of tool_calls executed in this turn",
       "meta-title-in": "Input tokens sent to Claude in this turn.",
       "meta-title-out": "Output tokens Claude produced in this turn.",
-      "meta-title-dur": "⏱: LLM response time for user prompt",
       "complexity-high": "Complex",
       "complexity-mid": "Moderate",
-      "system-changed": "System prompt changed in this turn (hash 8-char prefix)",
-      "system-started": "System prompt started in this turn (hash 8-char prefix)",
       "response-chip-label": "Assistant response",
-      "payload-btn-title": "View API payload closest to this turn's timestamp",
-      "payload-btn-aria": "View API payload",
       "prologue-aria": "Session prologue",
       "prologue-title": "Session Prologue",
       "prologue-hint": "Activity before prompt registration",
       "prologue-hint-title": "Tools and responses that arrived before the first user prompt was registered. May occur due to session resume or missing hooks.",
       "prologue-transcript-tag": "Assistant response supplemented from transcript",
-      "prompt-row-aria": "User prompt",
-      "prompt-icon-aria": "User prompt",
       "chip-group-multi": "{{name}} ×{{count}} (group)",
       "chip-group-single": "{{name}} (group)",
       "chip-aria-suffix": "chip — click to jump to row",
