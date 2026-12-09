@@ -11,7 +11,10 @@
       "metadocs-aria": "メタドキュメント カタログ",
       "metadocs-title": "メタドキュメント",
       "settings-aria": "設定 — バージョン、接続状態、診断情報",
-      "settings-title": "設定"
+      "settings-title": "設定",
+      "privacy-mask-aria": "隠す",
+      "privacy-mask-tip-off": "隠す — 画面共有やキャプチャの前に押すと、会話の内容とパスをぼかします。数値はそのまま表示されます。",
+      "privacy-mask-tip-on": "隠すがオン — ぼかした項目はマウスを乗せた所だけ見えます。押すとオフになります。"
     },
     "settings": {
       "root-aria": "設定パネル",

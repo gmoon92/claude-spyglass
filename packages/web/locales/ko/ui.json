@@ -11,7 +11,10 @@
       "metadocs-aria": "메타 문서 카탈로그",
       "metadocs-title": "메타 문서",
       "settings-aria": "설정 — 버전, 연결 상태, 진단 정보",
-      "settings-title": "설정"
+      "settings-title": "설정",
+      "privacy-mask-aria": "가리기",
+      "privacy-mask-tip-off": "가리기 — 화면 공유·캡처 전에 누르면 대화 내용과 경로를 흐리게 합니다. 숫자는 그대로 보입니다.",
+      "privacy-mask-tip-on": "가리기 켜짐 — 흐린 칸은 마우스를 올린 곳만 보입니다. 누르면 끕니다."
     },
     "settings": {
       "root-aria": "설정 패널",
