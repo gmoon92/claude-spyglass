@@ -270,3 +270,28 @@
 }
 /* settings 모드는 탭 nav 가 없고, 버전·업데이트는 설정 한 장의 버전 줄(features/settings/SettingsSheet)이 보인다 —
    fixed 폴백 배지를 쓰지 않는다. */
+
+/* 세션 행 현재 컨텍스트 % 칩(ux-clarity F1) — render/SessionRow.tsx sess-row-ctx.
+   진행 중 세션이 70% 이상이면 warn, 85% 이상(압축 임박)이면 error 톤. 끝난 세션·보통은 muted. */
+.sess-row-ctx {
+  font-family: var(--font-data);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  color: var(--text-3);
+  cursor: help;
+}
+.sess-row-ctx[data-tone="warn"] {
+  color: var(--color-warn);
+  background: var(--color-warn-soft);
+  border-color: rgba(240,183,47,0.35);
+}
+.sess-row-ctx[data-tone="error"] {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border-color: rgba(244,113,116,0.45);
+}

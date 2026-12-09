@@ -33,6 +33,7 @@ import { fmt, fmtToken } from '../../lib/formatters';
 import { SessionRow } from '../../components/render/SessionRow';
 import { Skeleton } from '../../components/Skeleton';
 import { useAnomalyStore } from '../../stores/anomaly-store';
+import { useSessionsContext } from './use-sessions-context';
 
 /** 가상 'user (global)' 행 식별자 — 원본 left-panel.js:17 GLOBAL_PROJECT_KEY 1:1. metadocs 전용. */
 export const GLOBAL_PROJECT_KEY = '__global__';
@@ -381,6 +382,9 @@ export function SessionList({
   loading = false,
 }: SessionListProps): ReactElement {
   const { t } = useTranslation();
+  const list = selectedProject ? sortSessions(sessions.filter((s) => s.project_name === selectedProject)) : [];
+  // 보이는 세션들의 현재 컨텍스트 % — 행 칩(ux-clarity F1). 훅이라 이른 반환보다 앞에서 부른다.
+  const ctxById = useSessionsContext(list.map((s) => s.id));
   if (!selectedProject) {
     return (
       <tr>
@@ -390,7 +394,6 @@ export function SessionList({
       </tr>
     );
   }
-  const list = sortSessions(sessions.filter((s) => s.project_name === selectedProject));
   if (!list.length) {
     // 로딩 중 → 스켈레톤 행(테이블 구조 유지). "데이터 없음"이 fetch 대기 중 뜨는 오해를 막는다.
     if (loading) {
@@ -418,7 +421,7 @@ export function SessionList({
     <>
       {list.map((s) => {
         // SessionRow(P2-04)는 onClick 미보유 — cloneElement 로 <tr> 루트에 비침습 주입.
-        const row = SessionRow({ s, isSelected: selectedSession === s.id });
+        const row = SessionRow({ s, isSelected: selectedSession === s.id, ctx: ctxById[s.id] ?? null });
         return cloneElement(row, { key: s.id, onClick: () => onSelectSession?.(s.id) });
       })}
     </>

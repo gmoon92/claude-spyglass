@@ -7,7 +7,12 @@
       "live": "Active session",
       "stale": "stale — SessionEnd possibly missing"
     },
-    "prompt-tokens-tip": "The tokens recorded on a prompt row come from the previous turn's last API call, not from this prompt. See the tool call and response rows that follow for actual usage."
+    "prompt-tokens-tip": "The tokens recorded on a prompt row come from the previous turn's last API call, not from this prompt. See the tool call and response rows that follow for actual usage.",
+    "context": {
+      "tip": "Context {{pct}}% used",
+      "warn": "Context {{pct}}% used — may be auto-compacted soon",
+      "critical": "Context {{pct}}% used — auto-compaction is imminent"
+    }
   },
   "session-detail": {
     "turn-rows": {

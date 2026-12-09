@@ -7,7 +7,12 @@
       "live": "活跃会话",
       "stale": "stale — 可能缺少 SessionEnd"
     },
-    "prompt-tokens-tip": "用户输入行记录的词元来自上一轮最后一次 API 调用，并非本次输入的用量。实际用量请查看其后的工具调用和响应行。"
+    "prompt-tokens-tip": "用户输入行记录的词元来自上一轮最后一次 API 调用，并非本次输入的用量。实际用量请查看其后的工具调用和响应行。",
+    "context": {
+      "tip": "当前上下文已用 {{pct}}%",
+      "warn": "当前上下文已用 {{pct}}% — 可能很快会自动压缩",
+      "critical": "当前上下文已用 {{pct}}% — 即将自动压缩"
+    }
   },
   "session-detail": {
     "turn-rows": {
