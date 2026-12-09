@@ -9,12 +9,20 @@
  *
  *   훅 추정 규칙(예전 집계가 틀린 이유를 피한다):
  *    - transcript 는 한 API 응답의 블록마다 같은 usage 를 반복해 적는다. 그래서 병렬 도구 행들이 같은 usage 를
- *      갖는다 → api_request_id(message id)가 같으면 한 번만 센다. id 가 없는 행은 행마다 1건.
+ *      갖는다 → api_request_id(message id)가 같으면 한 번만 센다. 훅이 프록시 없이도 transcript 의 응답 id 를
+ *      도구 행에 남긴다(server hook/persist.ts).
+ *    - id 가 없는 행(그 수정 전에 쌓인 프록시 없는 세션 행)은 같은 세션 + 같은 usage 4값(입력·출력·캐시 쓰기·읽기)이면
+ *      같은 응답으로 본다. 한 응답의 줄들은 usage 가 모두 같고(실제 transcript 240건 확인), 다른 응답이 4값까지 같을
+ *      일은 사실상 없다. 토큰이 모두 0 인 행은 묶지 않는다(행마다 1건).
  *    - prompt 행 usage 는 UserPromptSubmit 시점 transcript 의 마지막 assistant 값(= 직전 턴 마지막 호출)이라
  *      그 프롬프트의 값이 아니고, 직전 response 행과 겹친다 → 제외한다.
  *    - pre_tool(진행 중) 행은 usage 가 0 이라 제외한다.
  *
  *   의존성: requests(Hot) + archive 원행(loadArchivedRequestRows), proxy_requests(보관 이주 대상 아님 — 원행 유지).
+ *
+ *   한 번 계산 공유: 대시보드 한 화면이 요약·24시간 카드(오늘·어제)·캐시 카드로 같은 행을 4번 올리던 것을 막는다.
+ *   호출 목록(UsageCall[])을 DB 연결마다 잠깐(SHARE_TTL_MS) 들고 있고, 그 사이 이 연결의 쓰기(total_changes)가
+ *   없으면 같은 목록을 기간으로 걸러 쓴다. 기간이 열린 끝(현재 근처)이면 최근 48시간까지 넓혀 한 번에 올린다.
  *
  *   호출 흐름:
  *    - server routes/dashboard.ts → summary.totalRequests·totalTokens·tokensEstimated
@@ -63,6 +71,8 @@ export interface CacheUsageHourRow {
 
 /** 집계 입력 1건 — API 호출 하나. */
 interface UsageCall {
+  /** 프로젝트 범위 거르기용. 세션을 모르는 프록시 행은 null. */
+  sessionId: string | null;
   timestamp: number;
   input: number;
   output: number;
@@ -81,8 +91,11 @@ function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string
   return { sql: conds.length ? conds.join(' AND ') : '1=1', params };
 }
 
-/** 기간 안의 API 호출 목록 — 프록시 실측 + 프록시 없는 세션의 훅 추정(중복 제거). */
-function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): UsageCall[] {
+/**
+ * 기간 안의 API 호출 목록 — 프록시 실측 + 프록시 없는 세션의 훅 추정(중복 제거). 시각 오름차순.
+ * 프로젝트 범위는 여기서 거르지 않는다(공유 목록이라) — collectCalls 가 sessionId 로 거른다.
+ */
+function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
   const pr = rangeClause('timestamp', fromTs, toTs);
   const proxyRows = db.query(`
     SELECT session_id, timestamp,
@@ -95,10 +108,8 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
   const calls: UsageCall[] = [];
   const proxied = new Set<string>();
   for (const r of proxyRows) {
-    // 프로젝트 범위 — 세션을 모르는 프록시 행은 어느 프로젝트인지 몰라 뺀다.
-    if (!inScope(scope, r.session_id)) continue;
     if (r.session_id) proxied.add(r.session_id);
-    calls.push({ timestamp: r.timestamp, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
+    calls.push({ sessionId: r.session_id, timestamp: r.timestamp, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
   }
 
   const hr = rangeClause('timestamp', fromTs, toTs);
@@ -107,21 +118,14 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
            tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
     FROM requests
     WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
-  `).all(...hr.params) as Array<{
-    id: string; session_id: string; timestamp: number; api_request_id: string | null;
-    tokens_input: number | null; tokens_output: number | null;
-    cache_creation_tokens: number | null; cache_read_tokens: number | null;
-  }>;
+  `).all(...hr.params) as HookRow[];
   const archived = loadArchivedRequestRows(db, { fromTs, toTs })
     .filter((r) => r.event_type === 'tool' || r.event_type === 'assistant_response');
 
-  const seen = new Set<string>();
-  for (const r of [...hot, ...(archived as unknown as typeof hot)]) {
-    if (proxied.has(r.session_id) || !inScope(scope, r.session_id)) continue;
-    const key = r.api_request_id ? `${r.session_id}|${r.api_request_id}` : `row|${r.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
+  const hookRows = [...hot, ...(archived as unknown as HookRow[])].filter((r) => !proxied.has(r.session_id));
+  for (const r of dedupeHookRows(hookRows)) {
     calls.push({
+      sessionId: r.session_id,
       timestamp: r.timestamp,
       input: r.tokens_input ?? 0,
       output: r.tokens_output ?? 0,
@@ -130,7 +134,87 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
       estimated: true,
     });
   }
-  return calls;
+  return calls.sort((a, b) => a.timestamp - b.timestamp);
+}
+
+interface HookRow {
+  id: string; session_id: string; timestamp: number; api_request_id: string | null;
+  tokens_input: number | null; tokens_output: number | null;
+  cache_creation_tokens: number | null; cache_read_tokens: number | null;
+}
+
+/**
+ * 훅 행을 API 호출 단위로 줄인다. id 있는 행을 먼저 id 로 묶고(usage 지문도 기록), id 없는 옛 행은 같은 세션의
+ * usage 지문이 이미 있으면 같은 응답으로 본다. 토큰이 모두 0 인 id 없는 행은 묶지 않는다.
+ */
+function dedupeHookRows(rows: HookRow[]): HookRow[] {
+  const out: HookRow[] = [];
+  const seenId = new Set<string>();
+  const seenUsage = new Set<string>();
+  const usageKey = (r: HookRow): string | null => {
+    const i = r.tokens_input ?? 0, o = r.tokens_output ?? 0, cc = r.cache_creation_tokens ?? 0, cr = r.cache_read_tokens ?? 0;
+    return i + o + cc + cr > 0 ? `${r.session_id}|${i}|${o}|${cc}|${cr}` : null;
+  };
+  for (const r of rows) {
+    if (!r.api_request_id) continue;
+    const key = `${r.session_id}|${r.api_request_id}`;
+    if (seenId.has(key)) continue;
+    seenId.add(key);
+    const u = usageKey(r);
+    if (u) seenUsage.add(u);
+    out.push(r);
+  }
+  for (const r of rows) {
+    if (r.api_request_id) continue;
+    const u = usageKey(r);
+    if (u) {
+      if (seenUsage.has(u)) continue;
+      seenUsage.add(u);
+    }
+    out.push(r);
+  }
+  return out;
+}
+
+/** 공유 목록을 들고 있는 시간. 이 안에서도 이 연결의 쓰기가 있으면 새로 올린다. */
+const SHARE_TTL_MS = 5_000;
+/**
+ * 시작을 최근 이만큼까지 넓혀 올린다 — 24시간 카드의 '어제 같은 시간'(48시간 전부터)까지 한 번에.
+ * 1시간 여유: 호출처마다 Date.now() 를 따로 읽어 '48시간 전' 이 몇 ms 씩 어긋나도 다시 올리지 않게.
+ */
+const SHARE_WIDEN_MS = 49 * HOUR_MS;
+
+interface SharedCalls { fromTs: number | undefined; builtAt: number; changes: number; calls: UsageCall[] }
+const shared = new WeakMap<Database, SharedCalls>();
+
+function totalChanges(db: Database): number {
+  const row = db.query('SELECT total_changes() AS c').get() as { c: number } | null;
+  return row?.c ?? 0;
+}
+
+/**
+ * 기간 안의 API 호출 목록(공유). 들고 있는 목록이 기간 시작을 덮고, 시간·쓰기 조건이 맞으면 걸러 쓴다.
+ * 목록은 만든 시각까지의 행이라, 그 뒤 to 가 미래여도 새 행이 없다는 것은 total_changes 로 확인한다.
+ */
+function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): UsageCall[] {
+  const now = Date.now();
+  const changes = totalChanges(db);
+  let entry = shared.get(db);
+  const covers = entry
+    && now - entry.builtAt < SHARE_TTL_MS
+    && entry.changes === changes
+    && (entry.fromTs === undefined || (fromTs !== undefined && fromTs >= entry.fromTs));
+  if (!covers) {
+    // 시작을 넓히고 끝은 열어 둔다 — 같은 화면의 다른 기간(오늘·어제·요약)이 이 목록을 함께 쓴다.
+    const scanFrom = fromTs === undefined ? undefined : Math.min(fromTs, now - SHARE_WIDEN_MS);
+    entry = { fromTs: scanFrom, builtAt: now, changes, calls: scanCalls(db, scanFrom, undefined) };
+    shared.set(db, entry);
+  }
+  const calls = entry!.calls;
+  if (fromTs === undefined && toTs === undefined && !scope) return calls;
+  // 프로젝트 범위 — 세션을 모르는 프록시 행은 어느 프로젝트인지 몰라 뺀다(inScope).
+  return calls.filter((c) => (fromTs === undefined || c.timestamp >= fromTs) && (toTs === undefined || c.timestamp <= toTs)
+    && inScope(scope, c.sessionId));
 }
 
 function callTotal(c: UsageCall): number {
