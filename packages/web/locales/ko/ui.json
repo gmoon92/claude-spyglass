@@ -228,7 +228,11 @@
       "inspector-pair-id": "짝 번호 {{id}}",
       "inspector-kind-user": "사용자 입력",
       "inspector-kind-assistant": "Claude 답변",
-      "inspector-kind-injected": "끼워 넣은 메시지"
+      "inspector-kind-injected": "끼워 넣은 메시지",
+      "inspector-section-input": "입력값",
+      "inspector-section-result": "결과",
+      "inspector-section-result-error": "결과 · 실패",
+      "inspector-no-input": "(입력값 없음)"
     }
   },
   "meta-docs-view": {

@@ -228,7 +228,11 @@
       "inspector-pair-id": "pair ID {{id}}",
       "inspector-kind-user": "user input",
       "inspector-kind-assistant": "Claude reply",
-      "inspector-kind-injected": "inserted message"
+      "inspector-kind-injected": "inserted message",
+      "inspector-section-input": "Input",
+      "inspector-section-result": "Result",
+      "inspector-section-result-error": "Result · failed",
+      "inspector-no-input": "(no input)"
     }
   },
   "meta-docs-view": {

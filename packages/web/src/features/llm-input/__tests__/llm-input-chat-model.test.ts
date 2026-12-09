@@ -295,3 +295,40 @@ describe('inspectorPayloadOf — 머리줄 문구는 언어리소스', () => {
     expect(inspectorPayloadOf(items[5], tKo).meta).toContain('toolu_09ZZ');
   });
 });
+
+// 인스펙터 '전문' 탭 본문의 '[input]'·'[result · error]'·'(no input)' 도 원문이었다 — 언어리소스로 쓴다.
+describe('inspectorPayloadOf — 전문 탭 본문 구역 이름은 언어리소스', () => {
+  const ko = loadLocale('ko');
+  const tKo = (k: string, vars?: Record<string, unknown>): string => {
+    let s = ko[k.replace(/^ui:/, '')];
+    if (s === undefined) return `MISSING:${k}`;
+    for (const [n, v] of Object.entries(vars ?? {})) s = s.split(`{{${n}}}`).join(String(v));
+    return s;
+  };
+  const RAW = /\[input\]|\[result|\(no input\)|MISSING:/;
+  it('입력값·결과 구역', () => {
+    const items = toChatModel([
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '파일 내용', is_error: false }] },
+    ]);
+    const { text } = inspectorPayloadOf(items[0], tKo);
+    expect(text).not.toMatch(RAW);
+    expect(text).toContain('[입력값]');
+    expect(text).toContain('[결과]');
+    expect(text).toContain('a.ts');
+    expect(text).toContain('파일 내용');
+  });
+  it('실패한 결과', () => {
+    const items = toChatModel([
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_2', name: 'Bash', input: { command: 'x' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_2', content: 'boom', is_error: true }] },
+    ]);
+    const { text } = inspectorPayloadOf(items[0], tKo);
+    expect(text).not.toMatch(RAW);
+    expect(text).toContain('[결과 · 실패]');
+  });
+  it('입력값도 결과도 없음', () => {
+    const item: ChatItem = { kind: 'action', role: 'assistant', msgIndex: 0, toolName: 'X' };
+    expect(inspectorPayloadOf(item, tKo).text).toBe('(입력값 없음)');
+  });
+});
