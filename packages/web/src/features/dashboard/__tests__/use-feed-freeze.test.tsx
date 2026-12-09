@@ -108,4 +108,28 @@ describe('useFeedFreeze', () => {
     expect(ids()).toEqual(['b']);
     expect(api.newCount).toBe(0);
   });
+
+  // 디자인 워커 보고: 마우스가 표 위에 있는 채로 첫 로드하면 표는 비고 "새 요청 200개" 배너만 떴다.
+  //   빈 표에서 멈추면 지킬 행이 없는데도 빈 목록을 고정해, 첫 로드 행 전부를 '새 요청' 으로 보류했다.
+  it('빈 표에서 멈췄다가 첫 로드가 오면 그 행을 그대로 보이고 새 요청으로 세지 않는다', () => {
+    render([]);
+    act(() => api.bind.onMouseEnter());
+    render([row('c'), row('b'), row('a')]);
+    expect(ids()).toEqual(['c', 'b', 'a']);
+    expect(api.newCount).toBe(0);
+    expect(api.paused).toBe(true);
+    // 그 뒤로는 첫 로드 행 기준으로 멈춘다
+    render([row('d'), row('c'), row('b'), row('a')]);
+    expect(ids()).toEqual(['c', 'b', 'a']);
+    expect(api.newCount).toBe(1);
+  });
+
+  it('필터 결과가 비어 있는 채 멈춘 뒤 행이 오면 그 행을 보인다', () => {
+    render([row('a')], 'all');
+    act(() => api.bind.onMouseEnter());
+    render([], 'prompt');
+    render([row('p')], 'prompt');
+    expect(ids()).toEqual(['p']);
+    expect(api.newCount).toBe(0);
+  });
 });
