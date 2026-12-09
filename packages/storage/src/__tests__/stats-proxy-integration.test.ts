@@ -7,11 +7,16 @@
  *  - 응답시간/TTFT 평균이 AVG와 일치
  *  - 백필 idempotent (DELETE+INSERT 단일 트랜잭션)
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase } from '../index';
 import { rebuildStatsProxyHourly } from '../queries/stats/build-proxy-aggregate';
 
-const TEST_DB_PATH = `/tmp/spyglass-proxy-int-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-proxy-int-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 const T0 = 1778904000000;
 
 interface ProxyFixture {
@@ -221,3 +226,6 @@ describe('stats_proxy_hourly 통합 회귀', () => {
     expect(statsRows.n).toBe(distinctCombos.n);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

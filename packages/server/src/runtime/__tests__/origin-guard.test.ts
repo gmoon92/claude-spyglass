@@ -17,13 +17,16 @@
  */
 
 import { describe, it, expect, afterAll, beforeAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
 import { registerServedEndpoints, resetServedEndpoints } from '@spyglass/types';
 import { handleRequest } from '../dispatch';
 
-const db = new SpyglassDatabase({ dbPath: join(tmpdir(), `spyglass-origin-guard-${Date.now()}.db`), autoInit: true });
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-origin-guard-'));
+const db = new SpyglassDatabase({ dbPath: join(TEST_DIR, 'test.db'), autoInit: true });
 // 이 서버가 듣는 포트를 고정한다 — 개발자 설정 파일·환경변수와 무관하게.
 beforeAll(() => registerServedEndpoints({ ports: [45277, 9999] }));
 afterAll(() => {
@@ -129,3 +132,6 @@ describe('Host 검사 (DNS rebinding)', () => {
     expect(res.status).toBe(404);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

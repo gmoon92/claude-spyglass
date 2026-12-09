@@ -6,13 +6,16 @@
  */
 
 import { describe, it, expect, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
 import { handleRequest } from '../dispatch';
 import { getVersionCache } from '../../version-checker';
 
-const db = new SpyglassDatabase({ dbPath: join(tmpdir(), `spyglass-health-${Date.now()}.db`), autoInit: true });
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-health-'));
+const db = new SpyglassDatabase({ dbPath: join(TEST_DIR, 'test.db'), autoInit: true });
 afterAll(() => closeDatabase());
 
 describe('/health 식별 필드', () => {
@@ -31,3 +34,6 @@ describe('/health 식별 필드', () => {
     expect(body.version).not.toBe('0.1.0');
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

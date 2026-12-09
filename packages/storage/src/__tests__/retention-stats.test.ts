@@ -5,7 +5,10 @@
  *  - cutoff 이전 requests를 대량 삭제 → stats_hourly의 옛 bucket이 사라져야 함
  *  - cutoff 시각이 걸친 hour 버킷에서 일부만 삭제될 때, 남은 행으로 stats가 재집계됨
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   SpyglassDatabase,
   closeDatabase,
@@ -14,7 +17,9 @@ import {
 } from '../index';
 import { deleteOldData } from '../queries/session/retention';
 
-const TEST_DB_PATH = `/tmp/spyglass-retention-stats-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-retention-stats-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 
 // 2026-05-13 00:00 UTC, +1h, +2h, +3h
 const HOUR_MS = 3600 * 1000;
@@ -102,3 +107,6 @@ describe('retention → stats_hourly 보정', () => {
     expect(after.n).toBe(0);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

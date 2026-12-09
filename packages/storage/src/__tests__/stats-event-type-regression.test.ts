@@ -7,7 +7,10 @@
  *  - 컬럼별 절대값 비교 (회귀 0)
  *  - avg_duration_ms는 부동소수점 ±0.01 허용 (실수 나눗셈 정밀도)
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   SpyglassDatabase,
   closeDatabase,
@@ -17,7 +20,9 @@ import {
   getRequestStatsByType,
 } from '../index';
 
-const TEST_DB_PATH = `/tmp/spyglass-event-type-reg-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-event-type-reg-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 const T0 = 1778904000000; // 2026-05-16 04:00 UTC
 
 interface Reference {
@@ -168,3 +173,6 @@ describe('stats-event-type-dim 회귀 검증', () => {
     expect(rows.find((r) => r.event_type === 'assistant_response')!.n).toBe(2);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });

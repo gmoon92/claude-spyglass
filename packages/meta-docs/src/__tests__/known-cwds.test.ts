@@ -37,7 +37,9 @@ import { SpyglassDatabase, closeDatabase } from '@spyglass/storage';
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
 
-const TEST_DB_PATH = `/tmp/spyglass-known-cwds-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = fs.mkdtempSync(path.join(realOs.tmpdir(), 'spyglass-known-cwds-'));
+const TEST_DB_PATH = path.join(TEST_DIR, 'test.db');
 // 모든 tmp 디렉토리는 이 베이스 아래에 만들고 afterEach에서 통째로 지운다.
 // realpathSync로 정규화(여기서 만든 dir이 실제 존재하도록 먼저 생성).
 //
@@ -261,3 +263,6 @@ describe('discoverKnownCwds — 하이픈 디코딩(merge variants)', () => {
     expect(r).toEqual([fs.realpathSync(wsA), fs.realpathSync(wsZ)]);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { fs.rmSync(TEST_DIR, { recursive: true, force: true }); });

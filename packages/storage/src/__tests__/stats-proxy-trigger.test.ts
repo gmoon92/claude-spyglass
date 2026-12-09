@@ -1,11 +1,16 @@
 /**
  * stats_proxy_hourly 트리거 + 재집계 단위 테스트 (proxy-hourly ADR-001~005).
  */
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SpyglassDatabase, closeDatabase } from '../index';
 import { rebuildStatsProxyHourly } from '../queries/stats/build-proxy-aggregate';
 
-const TEST_DB_PATH = `/tmp/spyglass-proxy-trg-${Date.now()}.db`;
+// 실행마다 따로 만든 임시 폴더 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 정리가 이쪽 DB 를 지운다.
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-proxy-trg-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
 const T0 = 1778904000000;
 const BUCKET = 1778904000;
 
@@ -183,3 +188,6 @@ describe('stats_proxy_hourly trigger', () => {
     expect(after).toEqual(before);
   });
 });
+
+// 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });
