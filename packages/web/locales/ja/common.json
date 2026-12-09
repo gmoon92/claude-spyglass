@@ -5,5 +5,5 @@
   "formatters.days-ago": "{{n}}日前",
   "close": "閉じる",
   "token-confidence-error": "トークン信頼度エラー（収集失敗）",
-  "token-confidence-low": "トークン信頼度低下（transcript 解析失敗またはプロキシの代替値）"
+  "token-confidence-low": "トークン信頼度低下（会話の記録を読めなかったか、プロキシの値で代用）"
 }

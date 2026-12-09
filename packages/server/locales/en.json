@@ -137,7 +137,7 @@
         "parse-error": "Config file error — using defaults ({path}: {error})",
         "parse-error-hint": "Fix application.yml and restart the server",
         "ignored-keys": "{count} key(s) in the settings file are not used: {keys}",
-        "ignored-keys-hint": "These keys were removed in this version or are misspelled. Delete them from application.yml, or check the correct names with spyglass config"
+        "ignored-keys-hint": "These keys were removed in this version or are misspelled. Delete them from application.yml. You can check the correct names with spyglass config"
       }
     }
   },

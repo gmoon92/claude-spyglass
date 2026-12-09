@@ -5,5 +5,5 @@
   "formatters.days-ago": "{{n}}일 전",
   "close": "닫기",
   "token-confidence-error": "토큰 신뢰도 오류 (수집 실패)",
-  "token-confidence-low": "토큰 신뢰도 낮음 (transcript 파싱 실패 또는 프록시 대체값)"
+  "token-confidence-low": "토큰 신뢰도 낮음 (대화 기록을 읽지 못했거나 프록시 값으로 대신함)"
 }
