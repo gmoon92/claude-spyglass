@@ -9,9 +9,20 @@
 //   본 컴포넌트는 fetch/POST 를 직접 하지 않는다(doUpdate 오케스트레이션은 호출처/훅이 onConfirm 으로 주입).
 //
 // 레이어: features 컴포넌트(controlled, 무전역).
+//
+// 같은 버전 가드: 열린 채로 다른 곳에서 업데이트되거나 다시 확인해 현재 = 최신이 되면
+//   (업데이트 진행 중·성공 메시지 표시 중이 아니면) 창을 열지 않고 onClose 로 닫는다.
+//   버전은 배지(UpdateBadge)와 같이 'v' 를 붙여 보인다(현재 '4.15.0' 과 최신 태그 'v4.15.0' 이 섞이지 않게).
 
-import { memo, type ReactElement } from 'react';
+import { memo, useEffect, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isSameVersion, normalizeTag } from './version-check-logic';
+
+/** 표시용 버전 — 배지와 같이 'v' 접두. 값이 없으면 '—'. */
+function showVersion(v: string | undefined): string {
+  const n = normalizeTag(v);
+  return n ? `v${n}` : '—';
+}
 
 export interface UpdateModalProps {
   /** 모달 가시성 — true 면 .open 모디파이어(원본 classList 토글 1:1). */
@@ -40,7 +51,13 @@ export const UpdateModal = memo(function UpdateModal({
   open, currentVersion, latestTag, onConfirm, onCancel, onClose, errorMessage, successMessage, busy,
 }: UpdateModalProps): ReactElement {
   const { t } = useTranslation();
-  const overlayClass = `update-modal-overlay${open ? ' open' : ''}`;
+  // 같은 버전이면 보여 줄 업데이트가 없다 — 진행 중·성공 메시지(재시작 대기)는 예외.
+  const nothingToUpdate = isSameVersion(currentVersion, latestTag) && !busy && !successMessage;
+  const visible = open && !nothingToUpdate;
+  useEffect(() => {
+    if (open && nothingToUpdate) onClose();
+  }, [open, nothingToUpdate, onClose]);
+  const overlayClass = `update-modal-overlay${visible ? ' open' : ''}`;
   return (
     <div
       className={overlayClass}
@@ -67,14 +84,14 @@ export const UpdateModal = memo(function UpdateModal({
         <div className="update-modal-body">
           <div className="update-version-compare">
             <div className="update-version-cell">
-              <span className="update-version-num">{currentVersion ?? '—'}</span>
+              <span className="update-version-num">{showVersion(currentVersion)}</span>
               <span className="update-version-label">
                 {t('ui:html.update-modal.current-version', undefined) || 'Current'}
               </span>
             </div>
             <span className="update-version-arrow" aria-hidden="true">→</span>
             <div className="update-version-cell update-version-cell--new">
-              <span className="update-version-num">{latestTag ?? '—'}</span>
+              <span className="update-version-num">{showVersion(latestTag)}</span>
               <span className="update-version-label">
                 {t('ui:html.update-modal.latest-version', undefined) || 'Latest'}
               </span>
