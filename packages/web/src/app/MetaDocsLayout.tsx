@@ -46,7 +46,9 @@ import {
   fetchProjectToolStats,
   fetchSubagentModels,
   summarizeAgentModels,
+  summarizeAgentTokens,
   type AgentModels,
+  type AgentTokens,
   nextSort,
   DEFAULT_SORT,
   applyDisplayFilter,
@@ -173,6 +175,8 @@ export function MetaDocsLayout(): ReactElement {
   const [catalogLoading, setCatalogLoading] = useState(false);
   // 에이전트 행 실제 모델 칩(F4) — /api/stats/subagents. 실패·로딩 중엔 null(칩 없음).
   const [agentModels, setAgentModels] = useState<AgentModels | null>(null);
+  // 에이전트 행 하위 작업 실사용 토큰(M-6) — 같은 /api/stats/subagents 응답에서 파생.
+  const [agentTokens, setAgentTokens] = useState<AgentTokens | null>(null);
 
   // 카탈로그 컨트롤 — 원본 모듈 state(meta-docs-view.js:46) 동치(레이아웃 로컬).
   const [type, setType] = useState<TypeFilter>('all');
@@ -306,7 +310,9 @@ export function MetaDocsLayout(): ReactElement {
     const range = rangeToParams(activeRange);
     fetchSubagentModels({ project: selectedProject, from: range.from, to: range.to, signal: ctrl.signal })
       .then((list) => {
-        if (!ctrl.signal.aborted) setAgentModels(summarizeAgentModels(list));
+        if (ctrl.signal.aborted) return;
+        setAgentModels(summarizeAgentModels(list));
+        setAgentTokens(summarizeAgentTokens(list));
       })
       .catch(() => {
         /* silent — fetcher 가 이미 [] 안전 폴백 */
@@ -658,6 +664,7 @@ export function MetaDocsLayout(): ReactElement {
               tableRef={catalogTableRef}
               loading={catalogLoading}
               agentModels={agentModels}
+              agentTokens={agentTokens}
             />
             {/* col-resize 결선기 — 테이블이 실제 존재할 때만 마운트(catalogHasRows key 로 등장 시 재부착). */}
             {catalogHasRows ? (

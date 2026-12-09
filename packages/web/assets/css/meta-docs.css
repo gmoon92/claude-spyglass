@@ -1096,6 +1096,20 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
   font-size: 10px;
   color: var(--text-3, #a0a0a0);
 }
+/* 실패 수(M-5) — 완료 호출 수 옆에 따로. 오류 색은 토큰으로만. */
+.meta-doc-failures {
+  margin-left: 6px;
+  font-size: 10px;
+  color: var(--error);
+  white-space: nowrap;
+}
+/* 에이전트 하위 작업 실사용 토큰(M-6) — 호출 생성 토큰과 단위가 달라 아래 줄로 분리. */
+.meta-doc-agent-run-tokens {
+  display: block;
+  font-size: 10px;
+  color: var(--text-3, #a0a0a0);
+  white-space: nowrap;
+}
 /* 같은 이름 정의가 다른 경로에도 있음(+N, M-2) — 툴팁에 경로 목록. */
 .meta-doc-other-locations {
   margin-left: 4px;

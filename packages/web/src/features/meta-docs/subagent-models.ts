@@ -87,3 +87,35 @@ export function summarizeAgentModels(rows: ReadonlyArray<SubagentUsageRow>): Age
   }
   return out;
 }
+
+/** 에이전트 하나가 하위 작업으로 실제로 쓴 토큰(/api/stats/subagents, 모델 합산). */
+export interface AgentRunTokens {
+  runs: number;
+  total: number;
+  input: number;
+  output: number;
+  cacheWrite: number;
+  cacheRead: number;
+}
+
+/** 에이전트 이름 → 실사용 토큰. 카탈로그 '호출 생성 토큰' 과 단위가 달라 따로 보인다(ux-clarity 점검 M-6). */
+export type AgentTokens = ReadonlyMap<string, AgentRunTokens>;
+
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/** 행(에이전트 × 모델)을 에이전트별로 합친다. unknown 에이전트·실행 0 행은 뺀다. */
+export function summarizeAgentTokens(rows: ReadonlyArray<SubagentUsageRow>): AgentTokens {
+  const out = new Map<string, AgentRunTokens>();
+  for (const r of rows) {
+    if (!r.agent_type || r.agent_type === 'unknown' || !(r.runs > 0)) continue;
+    const a = out.get(r.agent_type) ?? { runs: 0, total: 0, input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
+    a.runs += r.runs;
+    a.total += num(r.tokens_total);
+    a.input += num(r.tokens_input);
+    a.output += num(r.tokens_output);
+    a.cacheWrite += num(r.cache_creation_tokens);
+    a.cacheRead += num(r.cache_read_tokens);
+    out.set(r.agent_type, a);
+  }
+  return out;
+}
