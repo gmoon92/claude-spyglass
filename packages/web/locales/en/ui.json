@@ -52,7 +52,7 @@
       "aria": "Summary stats",
       "quality-group-aria": "Request quality (all time)",
       "quality-group-label": "Quality · all time",
-      "avg-label": "Avg",
+      "avg-label": "Avg tool call",
       "error-rate-label": "Error rate",
       "volume-group-aria": "Cumulative volume (all time)",
       "volume-group-label": "Volume · all time",
@@ -64,7 +64,7 @@
       "volume-group-label-period": "Volume · {{period}}",
       "quality-group-aria-period": "Request quality ({{period}})",
       "volume-group-aria-period": "Cumulative volume ({{period}})",
-      "p95-label": "P95"
+      "p95-label": "Tool call P95"
     },
     "requests-panel": {
       "label": "Recent requests",
@@ -500,11 +500,11 @@
       "title": "Total sessions"
     },
     "avg-duration": {
-      "desc": "Average time Claude took to finish answering each user input.\nLonger means more waiting.",
-      "title": "Avg response time"
+      "desc": "Average time a single tool call (Read, Bash, etc.) took.\nTime Claude spends writing its answer is not included.",
+      "title": "Avg tool call time"
     },
     "p95": {
-      "desc": "Out of every 100 tool runs, all but the slowest 5 finished within this time.\nThis counts tool runs, not the user-input responses in the average next to it.",
+      "desc": "Out of every 100 tool calls, all but the slowest 5 finished within this time.\nIf the average is short but this is long, some tool calls occasionally take very long.",
       "title": "Slow tool runs (P95)"
     },
     "err": {

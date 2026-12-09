@@ -52,7 +52,7 @@
       "aria": "摘要指标",
       "quality-group-aria": "请求质量（全时段）",
       "quality-group-label": "质量 · 全时段",
-      "avg-label": "平均",
+      "avg-label": "平均工具调用",
       "error-rate-label": "错误率",
       "volume-group-aria": "累计量（全时段）",
       "volume-group-label": "累计 · 全时段",
@@ -64,7 +64,7 @@
       "volume-group-label-period": "累计 · {{period}}",
       "quality-group-aria-period": "请求质量（{{period}}）",
       "volume-group-aria-period": "累计量（{{period}}）",
-      "p95-label": "P95"
+      "p95-label": "工具调用 P95"
     },
     "requests-panel": {
       "label": "最近请求",
@@ -499,11 +499,11 @@
       "title": "总会话数"
     },
     "avg-duration": {
-      "desc": "每次用户输入后，Claude 完成回答所用的平均时间。\n越长表示等待越久。",
-      "title": "平均响应时间"
+      "desc": "每次工具调用(Read、Bash 等)所用的平均时间。\n不包括 Claude 撰写回答的时间。",
+      "title": "平均工具调用时间"
     },
     "p95": {
-      "desc": "每 100 次工具调用中，除最慢的 5 次外都在此时间内完成。\n与旁边的平均值(用户输入的响应)统计对象不同。",
+      "desc": "每 100 次工具调用中，除最慢的 5 次外都在此时间内完成。\n如果平均值很短而此值很长，说明偶尔有耗时很长的工具调用。",
       "title": "较慢的工具调用(P95)"
     },
     "err": {

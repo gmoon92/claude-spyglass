@@ -52,7 +52,7 @@
       "aria": "サマリー指標",
       "quality-group-aria": "リクエスト品質（全期間）",
       "quality-group-label": "品質 · 全期間",
-      "avg-label": "平均",
+      "avg-label": "平均ツール実行",
       "error-rate-label": "エラー率",
       "volume-group-aria": "累積ボリューム（全期間）",
       "volume-group-label": "累積 · 全期間",
@@ -64,7 +64,7 @@
       "volume-group-label-period": "累積 · {{period}}",
       "quality-group-aria-period": "リクエスト品質（{{period}}）",
       "volume-group-aria-period": "累積ボリューム（{{period}}）",
-      "p95-label": "P95"
+      "p95-label": "ツール実行 P95"
     },
     "requests-panel": {
       "label": "最近のリクエスト",
@@ -499,11 +499,11 @@
       "title": "総セッション数"
     },
     "avg-duration": {
-      "desc": "ユーザー入力1回に対して Claude が回答を終えるまでの平均時間です。\n長いほど待ち時間が長くなります。",
-      "title": "平均応答時間"
+      "desc": "ツール(Read・Bash など)を1回実行するのにかかった平均時間です。\nClaude が回答を書く時間は含まれません。",
+      "title": "平均ツール実行時間"
     },
     "p95": {
-      "desc": "ツール実行100回のうち、最も遅い5回を除けばすべてこの時間内に終わりました。\n隣の平均(ユーザー入力への応答)とは数える対象が違います。",
+      "desc": "ツール実行100回のうち、最も遅い5回を除けばすべてこの時間内に終わりました。\n平均は短いのにこの値が長い場合、ときどき非常に時間のかかるツール実行があるということです。",
       "title": "遅いツール実行(P95)"
     },
     "err": {
