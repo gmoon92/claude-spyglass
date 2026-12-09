@@ -70,6 +70,23 @@ describe('ToolStatsMatrix — 열 머리 뜻 툴팁', () => {
   });
 });
 
+describe("도구 탭 '토큰' — 대시보드 토큰과 다른 뜻을 라벨·툴팁에 밝힌다(ux-clarity 결정1)", () => {
+  // 도구 행 토큰 = 그 도구를 실행한 응답의 입력+출력(캐시 제외), 병렬 실행이면 실행마다 같은 응답 값.
+  const DIFF: Record<string, { label: RegExp; cache: RegExp; dashboard: RegExp }> = {
+    ko: { label: /응답/, cache: /캐시 쓰기·읽기/, dashboard: /대시보드 '토큰'/ },
+    en: { label: /[Rr]esponse/, cache: /[Cc]ache write and cache read/, dashboard: /dashboard 'Tokens'/ },
+    ja: { label: /応答/, cache: /キャッシュ書き込み・キャッシュ読み取り/, dashboard: /ダッシュボードの「トークン」/ },
+    zh: { label: /响应/, cache: /缓存写入和缓存读取/, dashboard: /仪表盘的「词元」/ },
+  };
+  it.each(LANGS)('%s', (lang) => {
+    expect(msg(lang, 'ui:tool-stats.col-tokens')).toMatch(DIFF[lang].label);
+    const tip = msg(lang, 'ui:tool-stats.col-tokens-title') ?? '';
+    expect(tip).toMatch(DIFF[lang].cache);
+    expect(tip).toMatch(DIFF[lang].dashboard);
+    expect(msg(lang, 'ui:tool-stats.col-pct-title')).toMatch(DIFF[lang].label);
+  });
+});
+
 describe('TimelineMeta — P95 라벨', () => {
   it('P95 라벨을 언어리소스 키로 그린다', () => {
     const html = renderToStaticMarkup(
