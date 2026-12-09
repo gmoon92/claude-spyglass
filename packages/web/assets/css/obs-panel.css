@@ -26,7 +26,9 @@
   grid-template-areas:
     "value   trend"
     "sub     spark";
-  column-gap: var(--space-3);
+  /* 224px 패널에서 en 'Yesterday 338.0M' 이 간격 12px·스파크 76px 에 밀려 잘렸다 — 간격·스파크를 줄여
+     아래 줄 글자 칸을 93→103px 로 넓힌다(D7). */
+  column-gap: var(--space-2);
   row-gap: 2px;
   padding: var(--space-2) var(--space-3);
   min-height: 56px;
@@ -129,7 +131,7 @@
   align-self: end;
   justify-self: end;
   height: 24px;
-  width: 76px;
+  width: 64px;
   color: var(--accent);
   display: flex;
   align-items: flex-end;
