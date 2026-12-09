@@ -15,6 +15,7 @@
  * @module features/session-detail/TurnSpine
  */
 import { Fragment, memo, useMemo, type ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChipFlow } from './ChipFlow';
 import { SpineArrow } from './Chip';
 
@@ -44,6 +45,7 @@ export const TurnLine = memo(function TurnLine({
   isActive: boolean;
   onMarkerClick?: (turnId: string) => void;
 }): ReactElement {
+  const { t } = useTranslation();
   const indexLabel = `T${turn.turn_index}`;
   const cls = `turn-line${isActive ? ' is-active' : ''}`;
   const ariaSel = isActive ? 'true' : 'false';
@@ -54,7 +56,7 @@ export const TurnLine = memo(function TurnLine({
   const marker = (
     <span className="ds-turn-marker" {...(isActive ? { 'data-state': 'active' } : {})} onClick={onMarker}>
       <span className="marker-dot" />
-      <span className="marker-index">{indexLabel}</span>
+      <span className="marker-index" data-tip={t('ui:detail-view.turn-marker-tip', { n: turn.turn_index })}>{indexLabel}</span>
     </span>
   );
 

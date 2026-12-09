@@ -34,11 +34,11 @@ export interface SystemPromptLibraryProps {
 }
 
 /** 열 이름은 언어리소스 키(`ui:syslib.col-*`) — 렌더할 때 t 로 푼다. */
-const HEADERS: Array<{ key: SysLibSortKey; label: string; cls: string }> = [
-  { key: 'hash', label: 'ui:syslib.col-hash', cls: '' },
+const HEADERS: Array<{ key: SysLibSortKey; label: string; cls: string; tip?: string }> = [
+  { key: 'hash', label: 'ui:syslib.col-hash', cls: '', tip: 'ui:syslib.col-hash-tip' },
   { key: 'byte_size', label: 'ui:syslib.col-size', cls: 'num' },
-  { key: 'segment_count', label: 'ui:syslib.col-segments', cls: 'num' },
-  { key: 'ref_count', label: 'ui:syslib.col-refs', cls: 'num' },
+  { key: 'segment_count', label: 'ui:syslib.col-segments', cls: 'num', tip: 'ui:syslib.col-segments-tip' },
+  { key: 'ref_count', label: 'ui:syslib.col-refs', cls: 'num', tip: 'ui:syslib.col-refs-tip' },
   { key: 'first_seen_at', label: 'ui:syslib.col-first-seen', cls: '' },
   { key: 'last_seen_at', label: 'ui:syslib.col-last-seen', cls: '' },
 ];
@@ -94,6 +94,7 @@ export function SystemPromptLibrary({
                 tabIndex={0}
                 role="columnheader"
                 aria-sort={ariaSort(sort, h.key)}
+                {...(h.tip ? { 'data-tip': t(h.tip) } : {})}
                 onClick={onSort ? () => onSort(h.key) : undefined}
               >
                 {label}

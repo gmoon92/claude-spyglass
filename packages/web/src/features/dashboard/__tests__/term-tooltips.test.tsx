@@ -18,7 +18,10 @@ import { CachePanel } from '../CachePanel';
 import { ToolStatsMatrix } from '../ToolStatsMatrix';
 import { TimelineMeta } from '../../../components/TimelineMeta';
 import type { ToolStatRow } from '../tool-stats-sort';
-import { LANGS, loadLocale } from '../../../test-support/locales';
+import { LANGS, loadLocale, msg } from '../../../test-support/locales';
+import { RequestTableHead } from '../../../components/render/RequestTableHead';
+import { TypeBadge } from '../../../components/render/badges';
+import { MetaDocTypeBadge } from '../../meta-docs/MetaDocTypeBadge';
 
 beforeEach(() => {
   (globalThis as { __setTestT?: (fn: (key: string) => string) => void }).__setTestT?.((key) => `t:${key}`);
@@ -116,21 +119,56 @@ describe('툴팁 문구 — 개발자 말 없이, 4개 언어', () => {
 describe('평균·P95 — 실제 값(도구 실행 시간)에 맞는 라벨·툴팁', () => {
   const TOOL = { ko: /도구/, en: /tool/i, ja: /ツール/, zh: /工具/ };
   const USER_INPUT = { ko: /사용자 입력/, en: /user input/i, ja: /ユーザー入力/, zh: /用户输入/ };
-  const LOCALES = { ko: koUi, en: enUi, ja: jaUi, zh: zhUi } as unknown as Record<keyof typeof TOOL, any>;
-  for (const lang of Object.keys(LOCALES) as Array<keyof typeof TOOL>) {
+  for (const lang of LANGS) {
     it(`${lang}: 라벨·툴팁이 도구 실행을 말하고 '사용자 입력 응답' 이라 하지 않는다`, () => {
-      const ui = LOCALES[lang];
       const texts = [
-        ui.html['timeline-meta']['avg-label'],
-        ui.html['timeline-meta']['p95-label'],
-        ui['stat-tooltip']['avg-duration'].title,
-        ui['stat-tooltip']['avg-duration'].desc,
-        ui['stat-tooltip'].p95.desc,
-      ];
+        'html.timeline-meta.avg-label',
+        'html.timeline-meta.p95-label',
+        'stat-tooltip.avg-duration.title',
+        'stat-tooltip.avg-duration.desc',
+        'stat-tooltip.p95.desc',
+      ].map((k) => msg(lang, k, 'ui') ?? `(없음: ${k})`);
       for (const s of texts) {
         expect(s, s).toMatch(TOOL[lang]);
         expect(s, s).not.toMatch(USER_INPUT[lang]);
       }
     });
   }
+});
+
+// ux-clarity D5 남은 것: 요청 표 입력·출력·캐시 머리, 타입 배지, 프로젝트·세션 머리, 세션 번호, SYSTEM 라이브러리 열, 턴 번호,
+//   메타 문서 종류 배지에 뜻 툴팁을 단다. 개발자 말 툴팁 3개(cwd 재스캔, system 배열 idx[0], user(global))는 쉬운 말로.
+
+describe('D5 — 남은 용어 툴팁', () => {
+  it('요청 표 입력·출력·캐시 머리에 툴팁', () => {
+    const html = renderToStaticMarkup(<table><RequestTableHead /></table>);
+    for (const c of ['in', 'out', 'cache']) {
+      expect(html).toContain(`data-cell="${c}" style="text-align:right" data-tip="t:ui:html.requests-panel.col-${c}-tip"`);
+    }
+  });
+
+  it('타입 배지·메타 문서 종류 배지 툴팁은 이름이 아니라 뜻', () => {
+    expect(renderToStaticMarkup(<TypeBadge type="tool_call" />)).toContain('data-tip="t:badges:renderers.type.tool-call-tip"');
+    expect(renderToStaticMarkup(<MetaDocTypeBadge type="command" />)).toContain('data-tip="t:ui:meta-docs-view.type-tip-command"');
+  });
+
+  it('새 툴팁 키가 4개 언어에 있고, 개발자 말이 없다', () => {
+    const DEV = /cwd|idx\[|system 배열|system array|system 配列|system 数组|user\(global\)/i;
+    const KEYS = [
+      'ui:html.requests-panel.col-in-tip', 'ui:html.requests-panel.col-out-tip', 'ui:html.requests-panel.col-cache-tip',
+      'ui:html.left-panel.th-project-tip', 'ui:html.left-panel.th-session-tip', 'ui:html.left-panel.session-id-tip',
+      'ui:html.left-panel.sync-title', 'ui:left-panel.global-row-title', 'ui:llm-input.segment-count-title',
+      'ui:syslib.col-hash-tip', 'ui:syslib.col-segments-tip', 'ui:syslib.col-refs-tip',
+      'ui:detail-view.turn-marker-tip',
+      'ui:meta-docs-view.type-tip-agent', 'ui:meta-docs-view.type-tip-skill', 'ui:meta-docs-view.type-tip-command',
+      ...['prompt', 'tool-call', 'system', 'response'].map((k) => `badges:renderers.type.${k}-tip`),
+    ];
+    for (const lang of LANGS) {
+      for (const key of KEYS) {
+        const s = msg(lang, key);
+        expect(s, `${lang} ${key}`).toBeTruthy();
+        expect(s, s).not.toMatch(DEV);
+      }
+    }
+  });
 });

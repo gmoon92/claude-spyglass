@@ -135,8 +135,8 @@ export function BrowseSidebar({
             </colgroup>
             <thead>
               <tr className="thead-browse">
-                <th>{thProject}</th>
-                <th style={{ textAlign: 'right' }}>{thSession}</th>
+                <th data-tip={tr('ui:html.left-panel.th-project-tip')}>{thProject}</th>
+                <th style={{ textAlign: 'right' }} data-tip={tr('ui:html.left-panel.th-session-tip')}>{thSession}</th>
                 <th style={{ textAlign: 'right' }}>{thToken}</th>
               </tr>
             </thead>

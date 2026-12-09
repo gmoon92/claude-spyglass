@@ -27,9 +27,12 @@
       "th-token": "Tokens",
       "th-item": "Items",
       "th-item-title": "Number of documents defined in this project. The 'All' list on the right also includes global documents and unregistered calls used in this project, so it can be larger.",
-      "sync-title": "Re-scan current cwd + global + all known cwds",
+      "sync-title": "Re-reads skill, agent and command files in the current project, your user folder and every project folder seen before, and refreshes the list.",
       "sync-label": "Sync",
-      "vertical-handle-title": "Drag to resize height"
+      "vertical-handle-title": "Drag to resize height",
+      "th-project-tip": "Name of the folder where Claude Code was run.",
+      "th-session-tip": "Number of sessions in this project. A session is one conversation, from starting Claude Code until you quit it.",
+      "session-id-tip": "Session ID {{id}} — identifies one conversation."
     },
     "session-panel": {
       "label": "Sessions"
@@ -82,7 +85,10 @@
       "cache-tip-title": "Cache",
       "cache-tip-read": "Cache read",
       "cache-tip-write": "Cache write",
-      "cache-tip-tokens": "{{n}} tokens"
+      "cache-tip-tokens": "{{n}} tokens",
+      "col-in-tip": "Input tokens Claude newly read for this request. Tokens re-read from cache are in the 'Cache' column.",
+      "col-out-tip": "Tokens Claude generated for this request.",
+      "col-cache-tip": "Tokens read from cache instead of processing earlier content again. More means faster and cheaper."
     },
     "detail-loading": "Loading…",
     "llm-input-aria": "API payload",
@@ -141,7 +147,7 @@
     "select-project": "Select a project",
     "session-count": "{{project}} · {{count}}",
     "global-row-label": "All",
-    "global-row-title": "user(global) — all cwds + global catalog"
+    "global-row-title": "Shows items registered in all projects and in your user (global) settings together."
   },
   "infra": {
     "new-requests-banner": "Paused while your pointer is on the table · {{count}} new request(s) — click to show"
@@ -155,7 +161,7 @@
     "ref-count-btn-title": "Reused {{count}}× · {{pct}}% cache hit · {{tokens}} input tokens. Click for reuse & cache details.",
     "ref-count-btn-title-nostat": "Referenced by {{count}} API request(s). Click for reuse details.",
     "cache-signal-title": "Prompt cache hit rate {{pct}}% (by input tokens). Low = input tokens re-billed every request.",
-    "segment-count-title": "Number of text segments used as body in the original system array. (idx[0] is usually the billing header; idx[1]+ is the body)",
+    "segment-count-title": "How many pieces this system prompt was sent in. The first piece is usually a billing header and is not counted.",
     "payload-decode-failed": "Couldn't read the original request. The record may be truncated or malformed.",
     "system-none": "no system",
     "chat": {
@@ -248,7 +254,10 @@
     "empty-project-hint": "This project may never have been synced via SessionStart. Click the <strong>Sync</strong> button in the left thead to re-scan all known workspaces.",
     "empty-global-title": "No Behavior Definitions — auto-synced after SessionStart",
     "agent-model-runs": "{{model}} ×{{count}}",
-    "agent-models-tip": "Models this agent actually ran on (runs, within the last 30 days of records): {{list}}"
+    "agent-models-tip": "Models this agent actually ran on (runs, within the last 30 days of records): {{list}}",
+    "type-tip-agent": "Definition of a helper Claude that Claude hands part of the work to.",
+    "type-tip-skill": "A predefined procedure that Claude loads when it needs it.",
+    "type-tip-command": "A prebuilt command you run yourself by typing /name (slash command)."
   },
   "tool-stats": {
     "no-data": "No data",
@@ -285,7 +294,10 @@
     "col-first-seen": "First seen",
     "col-last-seen": "Last seen",
     "detail-segments": "{{n}} segments",
-    "detail-refs": "{{n}} refs"
+    "detail-refs": "{{n}} refs",
+    "col-hash-tip": "A fingerprint that tells whether system prompts are identical. Any change in content gives a different value.",
+    "col-segments-tip": "Number of pieces this system prompt was sent in.",
+    "col-refs-tip": "Number of requests sent with this system prompt. Higher means it was used more often."
   },
   "cache-panel": {
     "hit-rate": {
@@ -537,7 +549,8 @@
   "detail-view": {
     "total-tokens": "Total {{tokens}} tokens",
     "ended-at": "Ended: {{time}}",
-    "turn-count-hint": "Session {{count}} turns accumulated — /clear or start a new session"
+    "turn-count-hint": "Session {{count}} turns accumulated — /clear or start a new session",
+    "turn-marker-tip": "Turn {{n}} — one user input and the work Claude did in response."
   },
   "settings-view": {
     "title": "Settings",

@@ -27,9 +27,12 @@
       "th-token": "トークン",
       "th-item": "項目",
       "th-item-title": "このプロジェクトで定義されたドキュメント数です。右側の「全て」には、このプロジェクトで呼び出したグローバルドキュメントと未登録の呼び出しも含まれるため、多くなることがあります。",
-      "sync-title": "現在の cwd + グローバル + 既知のすべての cwd を再スキャン",
+      "sync-title": "現在のプロジェクト・ユーザー全体・これまでに見たすべてのプロジェクトフォルダーのスキル・エージェント・コマンドファイルを読み直し、一覧を更新します。",
       "sync-label": "同期",
-      "vertical-handle-title": "ドラッグで高さ調整"
+      "vertical-handle-title": "ドラッグで高さ調整",
+      "th-project-tip": "Claude Code を実行したフォルダー名です。",
+      "th-session-tip": "このプロジェクトのセッション数です。セッションは Claude Code を起動してから終了するまでの1回の会話です。",
+      "session-id-tip": "セッション番号 {{id}} — 1つの会話を区別する番号です。"
     },
     "session-panel": {
       "label": "セッション"
@@ -82,7 +85,10 @@
       "cache-tip-title": "キャッシュ",
       "cache-tip-read": "キャッシュ読み取り",
       "cache-tip-write": "キャッシュ書き込み",
-      "cache-tip-tokens": "{{n}} トークン"
+      "cache-tip-tokens": "{{n}} トークン",
+      "col-in-tip": "このリクエストで Claude が新たに読んだ入力トークンです。キャッシュから読み直した分は「キャッシュ」列にあります。",
+      "col-out-tip": "このリクエストで Claude が生成した量(トークン)です。",
+      "col-cache-tip": "前に送った内容を再処理せずキャッシュから読んだトークンです。多いほど速く安くなります。"
     },
     "detail-loading": "読み込み中…",
     "llm-input-aria": "API ペイロード",
@@ -141,7 +147,7 @@
     "select-project": "プロジェクトを選択",
     "session-count": "{{project}} · {{count}}件",
     "global-row-label": "全体",
-    "global-row-title": "user(global) — すべての cwd + グローバルカタログ合算"
+    "global-row-title": "すべてのプロジェクトとユーザー全体(グローバル)に登録された項目をまとめて表示します。"
   },
   "infra": {
     "new-requests-banner": "表の上にマウスがあるため一時停止中 · 新しいリクエスト {{count}}件 — クリックで表示"
@@ -155,7 +161,7 @@
     "ref-count-btn-title": "{{count}}回再利用 · キャッシュヒット {{pct}}% · 累計入力 {{tokens}} トークン。クリックで再利用・キャッシュ詳細。",
     "ref-count-btn-title-nostat": "API リクエスト {{count}}件が参照。クリックで再利用詳細を表示。",
     "cache-signal-title": "プロンプトキャッシュヒット率 {{pct}}%（入力トークン基準）。低いとリクエストごとに入力トークンを再課金。",
-    "segment-count-title": "元の system 配列で本文として使用されたテキストセグメント数。(通常 idx[0] は課金用ヘッダー、idx[1] 以降が本文)",
+    "segment-count-title": "このシステムプロンプトがいくつの断片に分けて送られたかです。先頭の断片は通常、課金用のヘッダーなので数えません。",
     "payload-decode-failed": "元のリクエストを読み取れませんでした。記録が途中で切れているか、形式が壊れている可能性があります。",
     "system-none": "system なし",
     "chat": {
@@ -247,7 +253,10 @@
     "empty-project-hint": "このプロジェクトは SessionStart で同期されていない可能性があります。左 thead の<strong>同期</strong>ボタンをクリックすると既知の全ワークスペースを再スキャンします。",
     "empty-global-title": "Behavior Definitions がありません — SessionStart 後に自動同期されます",
     "agent-model-runs": "{{model}} {{count}}回",
-    "agent-models-tip": "このエージェントが実際に使ったモデル(実行回数、直近30日の記録内): {{list}}"
+    "agent-models-tip": "このエージェントが実際に使ったモデル(実行回数、直近30日の記録内): {{list}}",
+    "type-tip-agent": "Claude が作業を分けて任せる補助 Claude の定義です。",
+    "type-tip-skill": "あらかじめ決めておいた作業手順です。Claude が必要なときに呼び出して使います。",
+    "type-tip-command": "/名前 で直接実行する、あらかじめ作ったコマンド(スラッシュコマンド)です。"
   },
   "tool-stats": {
     "no-data": "データなし",
@@ -284,7 +293,10 @@
     "col-first-seen": "初回",
     "col-last-seen": "最終",
     "detail-segments": "セグメント {{n}}",
-    "detail-refs": "参照 {{n}} 回"
+    "detail-refs": "参照 {{n}} 回",
+    "col-hash-tip": "同じシステムプロンプトかを見分ける指紋です。内容が1文字でも違えば値が変わります。",
+    "col-segments-tip": "このシステムプロンプトが分けて送られた断片の数です。",
+    "col-refs-tip": "このシステムプロンプトを一緒に送ったリクエスト数です。多いほどよく使われています。"
   },
   "cache-panel": {
     "hit-rate": {
@@ -536,7 +548,8 @@
   "detail-view": {
     "total-tokens": "合計 {{tokens}} トークン",
     "ended-at": "終了: {{time}}",
-    "turn-count-hint": "セッション {{count}} ターン累積 — /clear または新しいセッションを推奨"
+    "turn-count-hint": "セッション {{count}} ターン累積 — /clear または新しいセッションを推奨",
+    "turn-marker-tip": "{{n}}番目のターン — ユーザー入力1回と、それに続く Claude の作業のまとまりです。"
   },
   "settings-view": {
     "title": "設定",

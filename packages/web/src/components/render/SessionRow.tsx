@@ -95,7 +95,7 @@ export function SessionRow({
     <tr className={`clickable${isSelected ? ' row-selected' : ''}`} data-session-id={s.id}>
       <td colSpan={4} className="sess-row-cell" style={{ padding: '5px 10px' }}>
         <div className="sess-row-header">
-          <span className="sess-id" data-tip={s.id}>
+          <span className="sess-id" data-tip={t('ui:html.left-panel.session-id-tip', { id: s.id })}>
             {shortId}
           </span>
           <span className="sess-row-time">{rel}</span>

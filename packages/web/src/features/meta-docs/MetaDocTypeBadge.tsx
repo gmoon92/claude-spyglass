@@ -10,6 +10,7 @@
  * @module features/meta-docs/MetaDocTypeBadge
  */
 import type { ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ToolIcon } from '../../components/render/badges';
 
 /**
@@ -22,14 +23,27 @@ export function metaDocIconName(type: string | null | undefined): 'Agent' | 'Ski
   return String(type ?? '').toLowerCase() === 'agent' ? 'Agent' : 'Skill';
 }
 
+/** 종류 → 뜻 툴팁 키(D5). 정적 키로 둬야 미사용 키 검사가 쓰임을 본다. */
+const TYPE_TIP_KEYS: Record<string, string> = {
+  agent: 'ui:meta-docs-view.type-tip-agent',
+  skill: 'ui:meta-docs-view.type-tip-skill',
+  command: 'ui:meta-docs-view.type-tip-command',
+};
+
 export function MetaDocTypeBadge({ type }: { type: string | null | undefined }): ReactElement {
+  const { t } = useTranslation();
   const safe = String(type ?? '').toLowerCase();
   const isAgent = safe === 'agent';
   const iconName = metaDocIconName(type); // skill·command 은 Skill fish-eye 글리프
   const toneCls = isAgent ? 'tool-chip-agent' : 'tool-chip-skill'; // 색 SSoT
   const label = safe.toUpperCase();
+  // 종류 이름(AGENT·SKILL·COMMAND)은 원문 유지(용어표), 뜻은 툴팁으로(D5).
+  const tipKey = TYPE_TIP_KEYS[safe] ?? null;
   return (
-    <span className={`tool-chip agent-chip ${toneCls} meta-doc-type meta-doc-type-${safe}`}>
+    <span
+      className={`tool-chip agent-chip ${toneCls} meta-doc-type meta-doc-type-${safe}`}
+      {...(tipKey ? { 'data-tip': t(tipKey) } : {})}
+    >
       <ToolIcon toolName={iconName} />
       <span className="agent-chip-name">{label}</span>
     </span>
