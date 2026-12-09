@@ -11,7 +11,8 @@
       "tip": "Context {{pct}}% used",
       "warn": "Context {{pct}}% used — may be auto-compacted soon",
       "critical": "Context {{pct}}% used — auto-compaction is imminent"
-    }
+    },
+    "tokens-tip": "Total tokens since the session started (input + output + cache write + cache read — same basis as the dashboard 'Tokens'). Always the whole session, regardless of the date filter."
   },
   "session-detail": {
     "turn-views": {
