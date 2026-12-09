@@ -327,8 +327,18 @@ describe('inspectorPayloadOf — 전문 탭 본문 구역 이름은 언어리소
     expect(text).not.toMatch(RAW);
     expect(text).toContain('[결과 · 실패]');
   });
-  it('입력값도 결과도 없음', () => {
+  it('입력값도 결과도 없음 — 입력값 없음 + 결과 미수신 줄', () => {
     const item: ChatItem = { kind: 'action', role: 'assistant', msgIndex: 0, toolName: 'X' };
-    expect(inspectorPayloadOf(item, tKo).text).toBe('(입력값 없음)');
+    expect(inspectorPayloadOf(item, tKo).text).toBe('(입력값 없음)\n\n[결과]\n실행 대기 / 결과 미수신');
+  });
+  // 결과가 아직 없는 도구 요청 — 말풍선은 '실행 대기 / 결과 미수신' 을 보이는데 인스펙터 본문엔 결과 구역이 아예 없었다.
+  it('결과 미수신 — 말풍선과 같은 줄을 결과 구역에 보인다', () => {
+    const items = toChatModel([
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_3', name: 'Read', input: { file_path: 'b.ts' } }] },
+    ]);
+    const { text } = inspectorPayloadOf(items[0], tKo);
+    expect(text).toContain('[입력값]');
+    expect(text).toContain('b.ts');
+    expect(text.endsWith('[결과]\n실행 대기 / 결과 미수신')).toBe(true);
   });
 });
