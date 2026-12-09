@@ -25,6 +25,7 @@
 import {
   countTurnsForSession,
   getActiveSessions,
+  resolveProjectScope,
   getAllSessions,
   getEventsBySession,
   getLatestContextProxyForSession,
@@ -80,8 +81,11 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/sessions/active
   if (path === '/api/sessions/active' && method === 'GET') {
-    const sessions = getActiveSessions(db);
-    return jsonResponse({ success: true, data: sessions });
+    // ?project= — 왼쪽 활성 카드를 그 프로젝트 세션으로 좁힌다(별칭 포함, 프로젝트 선택 전체 적용). 비우면 전체.
+    const project = url.searchParams.get('project')?.trim() || null;
+    const scope = resolveProjectScope(db, project);
+    const sessions = getActiveSessions(db).filter((s) => !scope || scope.sessionIds.has(s.id));
+    return jsonResponse({ success: true, data: sessions, meta: { project } });
   }
 
   // GET /api/sessions/:id/requests — ADR-001 (log-view-unification): 응답 직전 정규화

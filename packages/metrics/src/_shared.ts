@@ -22,6 +22,8 @@ export interface MetricMeta {
   to?: number;
   /** 응답 생성 시각 (ms) */
   generated_at: number;
+  /** ?project= 로 좁힌 프로젝트(없으면 null = 모든 프로젝트) — burn-rate·cache-trend */
+  project?: string | null;
 }
 
 export interface MetricsResponse<T> {
