@@ -23,6 +23,7 @@ import { extractFirstPrompt } from './extract';
 import { BloatedSysBadge } from './anomaly-badges';
 import { getBloatedSysFor } from '../../stores/anomaly-store';
 import { StatusActive, StatusStale, StatusEnded } from '../design-system/icons';
+import { sessionContextChip, type SessionContextLike } from './session-context';
 
 /** i18n 번역 함수 시그니처 — SessionRow 는 SessionList 가 함수로 호출(JSX 아님)하므로 useTranslation 훅
  *  대신 t 를 prop 으로 주입받는다(rules-of-hooks 회피). */
@@ -46,7 +47,18 @@ interface SessionLike {
  *   인스턴스(i18next.t) 폴백 — SessionRow 는 함수/JSX 양쪽으로 호출되고, 골든 동치 테스트는 t 미주입으로
  *   렌더하므로 안전 폴백(키 미해석 시 i18next 가 key 자체를 반환).
  */
-export function SessionRow({ s, isSelected, t: tProp }: { s: SessionLike; isSelected: boolean; t?: TFn }): ReactElement {
+export function SessionRow({
+  s,
+  isSelected,
+  t: tProp,
+  ctx = null,
+}: {
+  s: SessionLike;
+  isSelected: boolean;
+  t?: TFn;
+  /** 현재 컨텍스트 %(/api/sessions/context 한 건). 없으면 칩을 그리지 않는다(ux-clarity F1). */
+  ctx?: SessionContextLike | null;
+}): ReactElement {
   // t 해석 — prop 우선, 없으면 react-i18next 인스턴스(i18next.t) 폴백.
   const t: TFn = tProp ?? ((k, vars) => i18next.t(k, vars));
   // live_state 단일 분기 — 클라 자체 stale 판정 금지(서버 권위). 구버전 폴백: ended_at 기준.
@@ -76,6 +88,8 @@ export function SessionRow({ s, isSelected, t: tProp }: { s: SessionLike; isSele
   const rel = fmtRelative(s.started_at);
   // bloated dot 소스 — 단건 fetch(s.bloated_sys) 우선, 없으면 anomaly-store 비반응형 읽기(원본 동치).
   const bloatedSrc = s.bloated_sys || getBloatedSysFor(s.id);
+  // 현재 컨텍스트 % 칩 — 진행 중 세션이 70%·85% 를 넘으면 경고·압축 임박 톤(ux-clarity F1).
+  const ctxChip = sessionContextChip(ctx, liveState, t);
 
   return (
     <tr className={`clickable${isSelected ? ' row-selected' : ''}`} data-session-id={s.id}>
@@ -86,6 +100,11 @@ export function SessionRow({ s, isSelected, t: tProp }: { s: SessionLike; isSele
           </span>
           <span className="sess-row-time">{rel}</span>
           <span className="sess-row-tokens">{fmtToken(s.total_tokens)}</span>
+          {ctxChip ? (
+            <span className="sess-row-ctx" data-tone={ctxChip.tone} data-tip={ctxChip.tip}>
+              {ctxChip.label}
+            </span>
+          ) : null}
           <span
             className={`sess-row-status${statusCls} ds-dot`}
             data-tone={statusTone}
