@@ -91,7 +91,8 @@ export async function upgradeServerWithBrew(brew = findBrew(), opts = {}) {
  *   execFileImpl 은 테스트용(brew 를 실제로 실행하지 않는다).
  */
 function runBrew(brew, args, opts = {}) {
-  if (!brew) return Promise.resolve({ ok: false, output: 'brew 를 찾지 못했습니다.' });
+  // output 은 brew 원문 출력 자리라(대화상자 detail 에 그대로 붙는다) 셸 오류처럼 영어로 둔다.
+  if (!brew) return Promise.resolve({ ok: false, output: 'brew: command not found' });
   const run = opts.execFileImpl ?? execFile;
   return new Promise((resolve) => {
     run(

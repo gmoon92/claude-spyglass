@@ -6,7 +6,7 @@
  * 단정:
  *   - 새 버전을 찾으면 제안만 기록한다(설치 없음). 같은 버전은 알림을 한 번만 띄운다.
  *   - 제안이 바뀌면 구독자(메뉴·화면)에 알린다. 화면에 보낼 상태는 { available, version, installing }.
- *   - 메뉴 항목 문구는 버전과 "누르면 업데이트 후 다시 시작" 을 담는다. 제안이 없으면 항목이 없다.
+ *   - 메뉴 항목 문구는 버전과 "다시 시작" 을 담는다(시스템 언어, desktop-text.test.js). 제안이 없으면 항목이 없다.
  *   - tap 이 아는 버전이 최신 릴리스 이상일 때만 준비됨(isTapReady).
  */
 
@@ -60,7 +60,7 @@ describe('createUpdateOffer', () => {
 
 describe('updateMenuLabel', () => {
   it('제안이 있으면 버전과 "누르면 업데이트 후 다시 시작"', () => {
-    expect(updateMenuLabel(offer('4.16.0'))).toBe('spyglass 4.16.0 업데이트 — 누르면 업데이트 후 다시 시작');
+    expect(updateMenuLabel(offer('4.16.0'), 'ko')).toBe('새 버전(v4.16.0)으로 업데이트 (앱 다시 시작)');
   });
   it('없으면 null(메뉴 항목 없음)', () => {
     expect(updateMenuLabel(null)).toBeNull();
@@ -80,7 +80,7 @@ describe('isTapReady', () => {
 
 describe('serverUpdateMenuLabel — brew services 서버 맞추기도 알림 → 클릭(사용자 결정을 서버에도 적용)', () => {
   it('서버 버전과 "누르면 업데이트 후 서버 다시 시작"', () => {
-    expect(serverUpdateMenuLabel({ version: '4.15.0', html_url: '' })).toBe('spyglass 서버 4.15.0 → 앱과 같은 버전으로 — 누르면 업데이트 후 서버 다시 시작');
+    expect(serverUpdateMenuLabel({ version: '4.15.0', html_url: '' }, 'ko')).toBe('서버(v4.15.0)를 앱과 같은 버전으로 맞추기 (서버 다시 시작)');
   });
   it('없으면 null', () => {
     expect(serverUpdateMenuLabel(null)).toBeNull();

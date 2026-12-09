@@ -36,6 +36,10 @@ import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, fetchTapCaskVers
 import { fetchLatestRelease as fetchReleaseFromServer, createCheckGate, CHECK_INTERVAL_MS, FOCUS_MIN_INTERVAL_MS } from './update-source.js';
 import { createTapRetryGate, classifyUpgrade, compareSemver, normalizeTag, isTapReady } from './update-retry.js';
 import { createUpdateOffer } from './update-offer.js';
+import { desktopText } from './desktop-text.js';
+
+/** 대화상자·알림 문구 — 부를 때마다 시스템 언어로 고른다(app ready 뒤에만 불린다). */
+const text = () => desktopText(app.getLocale());
 
 /** 같은 실행 안에서 업그레이드를 두 번 돌리지 않는다(버튼을 연달아 누를 때). */
 let upgrading = false;
@@ -119,7 +123,8 @@ async function offerViaBrew(release, interactive) {
   }
   updateOffer.set({ version: latest, html_url: release.html_url });
   if (updateOffer.shouldNotify(latest)) {
-    notify('Claude Spyglass 업데이트', `v${latest} 가 있습니다. 누르면 업데이트 후 다시 시작합니다.`, () => { applyUpdate().catch(() => {}); });
+    const t = text();
+    notify(t.notify.updateTitle, t.notify.updateBody(latest), () => { applyUpdate().catch(() => {}); });
   }
   return 'offered';
 }
@@ -134,6 +139,7 @@ export async function applyUpdate() {
   if (!(await confirmRestart(offer.version))) return;
   upgrading = true;
   updateOffer.setInstalling(true);
+  const t = text();
   try {
     const { ok, output } = await upgradeWithBrew();
     const result = classifyUpgrade({ ok, runningVersion: app.getVersion(), diskVersion: bundleVersionOnDisk() });
@@ -144,11 +150,11 @@ export async function applyUpdate() {
     if (result === 'not-ready') {
       // tap 확인 뒤 사이에 무언가 어긋났다 — 재시작하지 않는다(재시작 루프 방지). 다음 주기에 다시 확인.
       tapRetry.markNotReady(offer.version);
-      await dialog.showMessageBox({ type: 'info', title: '아직 설치할 수 없습니다', message: `v${offer.version} 가 Homebrew 에 아직 올라오지 않았습니다. 잠시 후 자동으로 다시 확인합니다.`, buttons: ['확인'] });
+      await dialog.showMessageBox({ type: 'info', title: t.notReady.title, message: t.notReady.message(offer.version), buttons: [t.ok] });
       return;
     }
-    await dialog.showMessageBox({ type: 'warning', title: '업데이트 실패', message: 'Homebrew 업데이트에 실패했습니다.',
-      detail: `터미널에서 직접 실행할 수 있습니다:\n  brew upgrade --cask ${CASK_FULL_NAME}\n\n${output.slice(-800)}`, buttons: ['닫기'] });
+    await dialog.showMessageBox({ type: 'warning', title: t.updateFailed.title, message: t.updateFailed.message,
+      detail: `${t.updateFailed.runYourself}\n  brew upgrade --cask ${CASK_FULL_NAME}\n\n${output.slice(-800)}`, buttons: [t.close] });
   } finally {
     upgrading = false;
     updateOffer.setInstalling(false);
@@ -164,7 +170,8 @@ export async function checkForUpdates(opts = {}) {
   checkGate.mark();
   // 메뉴 명시 요청만 서버에 재확인을 요청한다 — 주기·포커스 확인은 서버의 마지막 값을 읽는다.
   const release = await fetchLatestRelease(interactive);
-  const checkFailed = () => dialog.showMessageBox({ type: 'warning', title: '업데이트 확인 실패', message: '최신 버전을 확인하지 못했습니다. 잠시 후 자동으로 다시 확인합니다.', buttons: ['확인'] });
+  const t = text();
+  const checkFailed = () => dialog.showMessageBox({ type: 'warning', title: t.checkFailed.title, message: t.checkFailed.message, buttons: [t.ok] });
   if (!release) {
     if (interactive) await checkFailed();
     return;
@@ -173,7 +180,7 @@ export async function checkForUpdates(opts = {}) {
   if (cmp === null || cmp >= 0) {
     // 서버의 최근 확인이 실패했으면 마지막으로 알던 태그일 뿐이라 "최신" 이라고 단정하지 않는다.
     if (interactive && release.stale) { await checkFailed(); return; }
-    if (interactive) await dialog.showMessageBox({ type: 'info', title: '최신 버전입니다', message: `Claude Spyglass v${app.getVersion()} 는 최신 버전입니다.`, buttons: ['확인'] });
+    if (interactive) await dialog.showMessageBox({ type: 'info', title: t.upToDate.title, message: t.upToDate.message(app.getVersion()), buttons: [t.ok] });
     return;
   }
   if (isBrewInstall()) {
@@ -181,14 +188,14 @@ export async function checkForUpdates(opts = {}) {
     if (!interactive) return;
     const latest = normalizeTag(release.tag_name);
     if (state === 'offered') {
-      const { response } = await dialog.showMessageBox({ type: 'info', title: '새 버전이 있습니다',
-        message: `Claude Spyglass v${latest} 로 업데이트할 수 있습니다.`, detail: `현재 v${app.getVersion()}`,
-        buttons: ['업데이트 후 다시 시작', '나중에'], defaultId: 0, cancelId: 1 });
+      const { response } = await dialog.showMessageBox({ type: 'info', title: t.available.title,
+        message: t.available.message(latest), detail: t.available.current(app.getVersion()),
+        buttons: [t.available.ok, t.later], defaultId: 0, cancelId: 1 });
       if (response === 0) await applyUpdate();
       return;
     }
     if (state === 'not-ready') {
-      await dialog.showMessageBox({ type: 'info', title: '아직 설치할 수 없습니다', message: `v${latest} 가 Homebrew 에 아직 올라오지 않았습니다. 잠시 후 자동으로 다시 확인합니다.`, buttons: ['확인'] });
+      await dialog.showMessageBox({ type: 'info', title: t.notReady.title, message: t.notReady.message(latest), buttons: [t.ok] });
       return;
     }
     await checkFailed();
@@ -196,7 +203,7 @@ export async function checkForUpdates(opts = {}) {
   }
   // DMG 직접 설치 — 자동 설치 불가. 다운로드 페이지로 가는 알림만.
   const latest = normalizeTag(release.tag_name);
-  notify('Claude Spyglass 새 버전', `v${latest} — 클릭하면 다운로드 페이지가 열립니다.`, () => shell.openExternal(release.html_url).catch(() => {}));
+  notify(t.notify.downloadTitle, t.notify.downloadBody(latest), () => shell.openExternal(release.html_url).catch(() => {}));
   if (interactive) await shell.openExternal(release.html_url).catch(() => {});
 }
 
@@ -227,8 +234,8 @@ export function offerServerUpgrade(server, hooks = {}) {
   serverUpgradeHooks = { ...serverUpgradeHooks, ...hooks };
   if (!serverUpgradeOffer.set({ version: server.version, html_url: '' })) return;
   if (serverUpgradeOffer.shouldNotify(server.version)) {
-    notify('spyglass 서버 업데이트', `서버 v${server.version} 를 앱과 같은 버전으로 맞출 수 있습니다. 누르면 업데이트 후 서버를 다시 시작합니다.`,
-      () => { applyServerUpgrade().catch(() => {}); });
+    const t = text();
+    notify(t.notify.serverTitle, t.notify.serverBody(server.version), () => { applyServerUpgrade().catch(() => {}); });
   }
 }
 
@@ -246,8 +253,9 @@ export async function applyServerUpgrade() {
       serverUpgradeHooks.onRestarted();
       return;
     }
-    await dialog.showMessageBox({ type: 'warning', title: '서버 업데이트 실패', message: 'Homebrew 로 서버를 업데이트하지 못했습니다.',
-      detail: `터미널에서 직접 실행할 수 있습니다:\n  brew upgrade ${FORMULA_FULL_NAME} && brew services restart spyglass\n\n${output.slice(-800)}`, buttons: ['닫기'] });
+    const t = text();
+    await dialog.showMessageBox({ type: 'warning', title: t.serverFailed.title, message: t.serverFailed.message,
+      detail: `${t.updateFailed.runYourself}\n  brew upgrade ${FORMULA_FULL_NAME} && brew services restart spyglass\n\n${output.slice(-800)}`, buttons: [t.close] });
   } finally {
     serverUpgrading = false;
     serverUpgradeOffer.setInstalling(false);

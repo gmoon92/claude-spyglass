@@ -139,7 +139,7 @@ async function confirmUpdateRestart(version) {
   const managedMode = getManagedMode();
   const count = managedMode === 'spawned' && serverOrigin ? await countActiveProxySessions(serverOrigin) : null;
   if (!shouldConfirmQuit({ managedMode, relaunching: false, count })) return true;
-  const { response } = await dialog.showMessageBox(updateConfirmOptions(count, version));
+  const { response } = await dialog.showMessageBox(updateConfirmOptions(count, version, app.getLocale()));
   return response === 0;
 }
 
@@ -158,7 +158,7 @@ ipcMain.handle('update:apply', (event) => {
 async function confirmServerRestart(serverVersion) {
   const count = serverOrigin ? await countActiveProxySessions(serverOrigin) : null;
   if (!shouldConfirmServerRestart(count)) return true;
-  const { response } = await dialog.showMessageBox(serverRestartConfirmOptions(count, serverVersion));
+  const { response } = await dialog.showMessageBox(serverRestartConfirmOptions(count, serverVersion, app.getLocale()));
   return response === 0;
 }
 
@@ -229,7 +229,7 @@ app.on('before-quit', async (event) => {
       ? await countActiveProxySessions(serverOrigin)
       : null;
     if (shouldConfirmQuit({ managedMode, relaunching, count })) {
-      const { response } = await dialog.showMessageBox(quitConfirmOptions(count));
+      const { response } = await dialog.showMessageBox(quitConfirmOptions(count, app.getLocale()));
       if (response !== 0) return; // 취소
     }
   } finally {
