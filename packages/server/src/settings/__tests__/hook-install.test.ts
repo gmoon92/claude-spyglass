@@ -1,0 +1,241 @@
+/**
+ * hook-install.test.ts — 훅 설치 미리보기·백업 보관·되돌리기 (E2)
+ *
+ * 배경: 설치 버튼이 미리보기 없이 settings.json 의 훅 이벤트를 통째로 바꾸고, 검증에 성공하면 백업을 지웠다.
+ *   되돌리기 API 는 있었지만 되돌릴 백업이 남지 않았다.
+ *
+ * 계약:
+ *   - 미리보기(GET /hooks/preview)는 이벤트별 바뀌는 줄·다른 도구 훅 삭제·바꿀 것 없음·지문을 준다.
+ *   - 적용은 백업을 남긴다. 바꿀 것이 없으면 쓰지도 백업하지도 않는다. 백업은 종류별 최근 5개만.
+ *   - 미리보기 뒤 파일이 바뀌면(지문 불일치) 쓰지 않고 409.
+ *   - 되돌리기 지점(GET /hooks/undo)은 최근 설치 백업이 지금 파일과 다를 때만 있고, 되돌리면 사라진다.
+ *
+ * 격리: HOME 을 임시 폴더로, SPYGLASS_HOOKS_ROOT 를 임시 동봉 폴더로 바꾼다. 쓰기 전에 대상이 임시 HOME 인지 확인한다.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import type { Database } from 'bun:sqlite';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { applyHookProfile, getSettingsPath, restoreFromBackup, SettingsChangedError, type SettingsObject } from '../claude-hooks';
+import {
+  BACKUP_KEEP,
+  describeHookChanges,
+  findUndoPoint,
+  listSettingsBackups,
+  pruneSettingsBackups,
+  settingsFingerprint,
+} from '../hook-install';
+import { settingsRouter } from '../../routes/settings';
+
+const REPO = join(import.meta.dir, '..', '..', '..', '..', '..');
+const saved = { home: process.env.HOME, root: process.env.SPYGLASS_HOOKS_ROOT };
+let tmp = '';
+
+beforeEach(() => {
+  tmp = mkdtempSync(join(tmpdir(), 'spyglass-hook-install-'));
+  process.env.HOME = join(tmp, 'home');
+  mkdirSync(join(process.env.HOME, '.claude'), { recursive: true });
+  const root = join(tmp, 'app', 'hooks');
+  mkdirSync(root, { recursive: true });
+  copyFileSync(join(REPO, 'hooks', 'spyglass-collect.sh'), join(root, 'spyglass-collect.sh'));
+  copyFileSync(join(REPO, 'docs', 'examples', 'settings.hooks.full.json'), join(root, 'settings.hooks.full.json'));
+  process.env.SPYGLASS_HOOKS_ROOT = root;
+  // 운영 ~/.claude/settings.json 에 닿지 않는지 — 아니면 여기서 멈춘다.
+  expect(getSettingsPath()).toBe(join(tmp, 'home', '.claude', 'settings.json'));
+});
+
+afterEach(async () => {
+  process.env.HOME = saved.home;
+  if (saved.root === undefined) delete process.env.SPYGLASS_HOOKS_ROOT;
+  else process.env.SPYGLASS_HOOKS_ROOT = saved.root;
+  await rm(tmp, { recursive: true, force: true });
+});
+
+const OTHER_TOOL = 'node /opt/other-tool/guard.js';
+const userSettings: SettingsObject = {
+  model: 'opus',
+  hooks: {
+    PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: OTHER_TOOL }] }],
+    MyCustomEvent: [{ hooks: [{ type: 'command', command: 'echo keep' }] }],
+  },
+};
+
+function writeSettings(obj: unknown): void {
+  writeFileSync(getSettingsPath(), JSON.stringify(obj, null, 2) + '\n');
+}
+function readSettings(): string {
+  return readFileSync(getSettingsPath(), 'utf-8');
+}
+function backupNames(): string[] {
+  return readdirSync(join(tmp, 'home', '.claude')).filter((n) => n.startsWith('settings.json.bak-')).sort();
+}
+function route(path: string, init?: RequestInit): Promise<Response | null> {
+  return settingsRouter(new Request(`http://localhost${path}`, init), {} as Database);
+}
+function post(path: string, body: unknown): Promise<Response | null> {
+  return route(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+describe('describeHookChanges', () => {
+  it('새 이벤트는 added, 내용이 같으면 unchanged, 다르면 replaced 와 지워지는·생기는 줄', () => {
+    const spy = [{ matcher: '*', hooks: [{ type: 'command', command: 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh', timeout: 1 }] }];
+    const current: SettingsObject = {
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: OTHER_TOOL }] }], Stop: spy },
+    };
+    const merged: SettingsObject = { hooks: { PreToolUse: spy, Stop: spy, SessionStart: spy } };
+    const changes = describeHookChanges(current, merged);
+    expect(changes.map((c) => [c.event, c.kind])).toEqual([
+      ['PreToolUse', 'replaced'],
+      ['SessionStart', 'added'],
+      ['Stop', 'unchanged'],
+    ]);
+    expect(changes[0]).toMatchObject({
+      removed: [`[Bash] ${OTHER_TOOL}`],
+      added: ['bash $SPYGLASS_DIR/hooks/spyglass-collect.sh'],
+      foreignRemoved: [`[Bash] ${OTHER_TOOL}`],
+    });
+    expect(changes[1].foreignRemoved).toEqual([]);
+  });
+
+  it('옵션(timeout)만 바뀐 spyglass 훅은 replaced 지만 다른 도구 삭제는 없다', () => {
+    const cmd = 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh';
+    const current: SettingsObject = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd, timeout: 5 }] }] } };
+    const merged: SettingsObject = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd, timeout: 1 }] }] } };
+    const [c] = describeHookChanges(current, merged);
+    expect(c).toMatchObject({ kind: 'replaced', removed: [cmd], added: [cmd], foreignRemoved: [] });
+  });
+});
+
+describe('applyHookProfile — 백업을 남긴다', () => {
+  it('설치 뒤 백업이 남고 내용은 설치 전 파일이다 (예전: 검증 성공 시 삭제)', async () => {
+    writeSettings(userSettings);
+    const before = readSettings();
+    const r = await applyHookProfile('full');
+    expect(r.verify).toBe('ok');
+    expect(r.unchanged).toBe(false);
+    expect(r.backupPath).not.toBeNull();
+    expect(existsSync(r.backupPath!)).toBe(true);
+    expect(readFileSync(r.backupPath!, 'utf-8')).toBe(before);
+    // 설치는 사용자 키와 프로필 밖 이벤트를 남긴다.
+    const after = JSON.parse(readSettings());
+    expect(after.model).toBe('opus');
+    expect(after.hooks.MyCustomEvent).toEqual(userSettings.hooks && (userSettings.hooks as SettingsObject).MyCustomEvent);
+  });
+
+  it('바꿀 것이 없으면 쓰지도 백업하지도 않는다', async () => {
+    writeSettings(userSettings);
+    await applyHookProfile('full');
+    const names = backupNames();
+    const text = readSettings();
+    const again = await applyHookProfile('full');
+    expect(again).toMatchObject({ unchanged: true, backupPath: null, verify: 'ok' });
+    expect(backupNames()).toEqual(names);
+    expect(readSettings()).toBe(text);
+  });
+
+  it('미리보기 지문과 다르면 쓰지 않고 SettingsChangedError', async () => {
+    writeSettings(userSettings);
+    const fp = await settingsFingerprint();
+    writeSettings({ ...userSettings, model: 'sonnet' }); // 미리보기 뒤 다른 곳에서 바뀜
+    const text = readSettings();
+    await expect(applyHookProfile('full', undefined, { expectFingerprint: fp })).rejects.toBeInstanceOf(SettingsChangedError);
+    expect(readSettings()).toBe(text);
+    expect(backupNames()).toEqual([]);
+  });
+
+  it('깨진 settings.json 은 바꿀 것이 없어 보여도 쓰고, 원본은 백업에 남는다', async () => {
+    writeFileSync(getSettingsPath(), '{ broken');
+    const r = await applyHookProfile('full');
+    expect(r.unchanged).toBe(false);
+    expect(readFileSync(r.backupPath!, 'utf-8')).toBe('{ broken');
+  });
+});
+
+describe('pruneSettingsBackups', () => {
+  it('종류별로 최근 5개만 남기고, 규칙에 맞지 않는 이름은 건드리지 않는다', async () => {
+    const dir = join(tmp, 'home', '.claude');
+    const make = (name: string, sec: number) => {
+      writeFileSync(join(dir, name), '{}');
+      utimesSync(join(dir, name), sec, sec);
+    };
+    for (let i = 0; i < 7; i++) make(`settings.json.bak-20260101-00000${i}`, 1000 + i);
+    for (let i = 0; i < 6; i++) make(`settings.json.bak-20260102-00000${i}-pre-restore`, 2000 + i);
+    make('settings.json.bak-manual-copy', 1);
+    const removed = await pruneSettingsBackups();
+    expect(removed.length).toBe(3);
+    const left = await listSettingsBackups();
+    expect(left.filter((b) => b.kind === 'install').length).toBe(BACKUP_KEEP);
+    expect(left.filter((b) => b.kind === 'pre-restore').length).toBe(BACKUP_KEEP);
+    // 가장 오래된 것부터 지워졌다.
+    expect(existsSync(join(dir, 'settings.json.bak-20260101-000000'))).toBe(false);
+    expect(existsSync(join(dir, 'settings.json.bak-20260101-000006'))).toBe(true);
+    expect(existsSync(join(dir, 'settings.json.bak-manual-copy'))).toBe(true);
+  });
+});
+
+describe('findUndoPoint', () => {
+  it('설치 전에는 없고, 설치 뒤 생기고, 되돌리면 사라진다', async () => {
+    writeSettings(userSettings);
+    const before = readSettings();
+    expect(await findUndoPoint()).toBeNull();
+    const r = await applyHookProfile('full');
+    const undo = await findUndoPoint();
+    expect(undo?.backupPath).toBe(r.backupPath!);
+    await restoreFromBackup(undo!.backupPath);
+    expect(readSettings()).toBe(before);
+    expect(await findUndoPoint()).toBeNull();
+  });
+});
+
+describe('라우트 응답 형태', () => {
+  it('GET /hooks/preview — changes·noop·unreadable·fingerprint, 파일은 그대로', async () => {
+    writeSettings(userSettings);
+    const text = readSettings();
+    const res = (await route('/api/settings/hooks/preview?profile=full'))!;
+    expect(res.status).toBe(200);
+    const { data } = (await res.json()) as { data: Record<string, unknown> };
+    expect(data).toMatchObject({ profile: 'full', noop: false, unreadable: false, fingerprint: await settingsFingerprint() });
+    const changes = data.changes as Array<{ event: string; kind: string; foreignRemoved: string[] }>;
+    expect(changes.find((c) => c.event === 'PreToolUse')).toMatchObject({ kind: 'replaced', foreignRemoved: [`[Bash] ${OTHER_TOOL}`] });
+    expect(readSettings()).toBe(text);
+  });
+
+  it('설치 뒤 미리보기는 noop', async () => {
+    writeSettings(userSettings);
+    await applyHookProfile('full');
+    const { data } = (await (await route('/api/settings/hooks/preview?profile=full'))!.json()) as { data: { noop: boolean } };
+    expect(data.noop).toBe(true);
+  });
+
+  it('POST /hooks/apply — 지문이 맞으면 적용, 다르면 409 와 reason', async () => {
+    writeSettings(userSettings);
+    const stale = await post('/api/settings/hooks/apply', { profile: 'full', fingerprint: 'deadbeefdeadbeef' });
+    expect(stale!.status).toBe(409);
+    expect(await stale!.json()).toMatchObject({ success: false, data: { reason: 'settings-changed' } });
+    const ok = await post('/api/settings/hooks/apply', { profile: 'full', fingerprint: await settingsFingerprint() });
+    expect(ok!.status).toBe(200);
+    const { data } = (await ok!.json()) as { data: { backupPath: string; unchanged: boolean; backupRemoved: boolean } };
+    expect(data.unchanged).toBe(false);
+    expect(data.backupRemoved).toBe(false);
+    expect(existsSync(data.backupPath)).toBe(true);
+  });
+
+  it('POST /hooks/apply — fingerprint 가 문자열이 아니면 400', async () => {
+    const res = await post('/api/settings/hooks/apply', { profile: 'full', fingerprint: 1 });
+    expect(res!.status).toBe(400);
+  });
+
+  it('GET /hooks/undo — 설치 뒤 { undo: { backupPath, createdAt } }, 되돌린 뒤 { undo: null }', async () => {
+    writeSettings(userSettings);
+    expect(await (await route('/api/settings/hooks/undo'))!.json()).toEqual({ success: true, data: { undo: null } });
+    await applyHookProfile('full');
+    const { data } = (await (await route('/api/settings/hooks/undo'))!.json()) as { data: { undo: { backupPath: string; createdAt: number } } };
+    expect(data.undo.backupPath).toContain('settings.json.bak-');
+    expect(typeof data.undo.createdAt).toBe('number');
+    const restored = await post('/api/settings/hooks/restore', { backupPath: data.undo.backupPath });
+    expect(restored!.status).toBe(200);
+    expect(await (await route('/api/settings/hooks/undo'))!.json()).toEqual({ success: true, data: { undo: null } });
+  });
+});

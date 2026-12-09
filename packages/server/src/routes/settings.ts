@@ -19,7 +19,8 @@
  * 엔드포인트 표:
  *   GET  /api/settings/diag                  — 전체 진단 (binary versions + hooks + graph + ports)
  *   GET  /api/settings/hooks/preview?profile — 미리보기 (diff + merged 결과, 파일 미수정)
- *   POST /api/settings/hooks/apply           — 백업 + 병합 + atomic write
+ *   POST /api/settings/hooks/apply           — 백업 + 병합 + atomic write (fingerprint 가 다르면 409)
+ *   GET  /api/settings/hooks/undo            — 설정 화면 [되돌리기] 지점(최근 설치 백업, 지금 파일과 다를 때만)
  *   GET  /api/settings/proxy/snippet?shell   — claude() 조건부 프록시 함수 스니펫
  *   GET  /api/settings/logs                  — ~/.spyglass/logs/ 디렉토리 스캔
  *
@@ -56,8 +57,10 @@ import {
   previewHookApply,
   applyHookProfile,
   restoreFromBackup,
+  SettingsChangedError,
   type HookProfileKind,
 } from '../settings/claude-hooks';
+import { describeHookChanges, findUndoPoint, isSettingsUnreadable, settingsFingerprint } from '../settings/hook-install';
 import {
   installProxyHook,
   restoreProxyHook,
@@ -130,6 +133,9 @@ export async function settingsRouter(
     }
     if (path === '/api/settings/hooks/restore' && method === 'POST') {
       return await handleHooksRestore(req);
+    }
+    if (path === '/api/settings/hooks/undo' && method === 'GET') {
+      return jsonResponse({ success: true, data: { undo: await findUndoPoint() } });
     }
     if (path === '/api/settings/graph-db/status' && method === 'GET') {
       return await handleGraphDbStatus();
@@ -337,12 +343,24 @@ async function handleHooksPreview(url: URL): Promise<Response> {
       400,
     );
   }
+  // 지문을 먼저 읽는다 — 미리보기를 만드는 사이 파일이 바뀌면 적용 때 지문이 달라 409 가 난다(안전한 쪽).
+  const fingerprint = await settingsFingerprint();
   const { diff, merged, current } = await previewHookApply(profile);
+  const changes = describeHookChanges(current, merged);
+  const unreadable = await isSettingsUnreadable();
   return jsonResponse({
     success: true,
     data: {
       profile,
       diff,
+      // 이벤트별 바뀌는 줄(E2 미리보기). foreignRemoved 는 다른 도구가 단 훅 — 설치하면 지워진다.
+      changes,
+      // 바꿀 것이 없음 — env.SPYGLASS_DIR 도 그대로이고 모든 이벤트가 unchanged.
+      noop: !unreadable && diff.spyglassDir === 'unchanged' && changes.every((c) => c.kind === 'unchanged'),
+      // settings.json 이 깨져 있어 설치하면 hooks·env 만 남은 새 파일이 된다(원본은 백업에 남는다).
+      unreadable,
+      // apply 에 그대로 돌려준다 — 그 사이 파일이 바뀌면 적용하지 않는다.
+      fingerprint,
       // UI 가 사용자에게 보여줄 수 있는 *압축된* before/after — 전체 JSON 은 너무 길어 hooks/env 만.
       before: { env: current.env ?? null, hooks: current.hooks ?? null },
       after: { env: merged.env ?? null, hooks: merged.hooks ?? null },
@@ -355,9 +373,9 @@ async function handleHooksPreview(url: URL): Promise<Response> {
 // =============================================================================
 
 async function handleHooksApply(req: Request): Promise<Response> {
-  let body: { profile?: string } = {};
+  let body: { profile?: string; fingerprint?: unknown } = {};
   try {
-    body = (await req.json()) as { profile?: string };
+    body = (await req.json()) as { profile?: string; fingerprint?: unknown };
   } catch {
     return jsonResponse({ success: false, error: 'invalid JSON body' }, 400);
   }
@@ -368,7 +386,19 @@ async function handleHooksApply(req: Request): Promise<Response> {
       400,
     );
   }
-  const result = await applyHookProfile(profile);
+  if (body.fingerprint !== undefined && typeof body.fingerprint !== 'string') {
+    return jsonResponse({ success: false, error: 'fingerprint must be a string' }, 400);
+  }
+  let result;
+  try {
+    result = await applyHookProfile(profile, undefined, { expectFingerprint: body.fingerprint });
+  } catch (err) {
+    // 미리보기 뒤 파일이 바뀜 — 쓰지 않았다. 화면은 미리보기를 다시 받는다.
+    if (err instanceof SettingsChangedError) {
+      return jsonResponse({ success: false, error: err.message, data: { reason: 'settings-changed' } }, 409);
+    }
+    throw err;
+  }
   // diag 캐시 무효화 — hooks 상태가 변경되었으므로 다음 GET /api/settings/diag 가 fresh 조회.
   invalidateDiagCacheNow();
   // PR 2 — Claude Code 재시작 안내를 응답에 명시 (UI 가 sticky banner 로 노출).
