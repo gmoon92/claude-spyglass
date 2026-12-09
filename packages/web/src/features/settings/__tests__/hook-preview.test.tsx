@@ -146,10 +146,29 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     expect($('.hook-preview-diff')).toBeNull();
   });
 
-  it('깨진 설정 파일이면 새로 쓴다는 경고', async () => {
-    await mount(HOOKS_BROKEN, { hook: hookDeps({ hookPreview: vi.fn(async () => preview({ unreadable: true })) }) });
+  it('깨진 설정 파일이면 설치할 수 없다고 알리고 [적용] 을 막는다 (예전: 새로 쓴다는 경고만)', async () => {
+    const fix = fixDeps();
+    await mount(HOOKS_BROKEN, { fix, hook: hookDeps({ hookPreview: vi.fn(async () => preview({ unreadable: true })) }) });
     await click('[data-line="hooks"] .sheet-line-action');
     expect($('[data-preview-unreadable]')!.textContent).toContain(`${K}.preview.unreadable`);
+    expect(($('[data-preview-apply]') as HTMLButtonElement).disabled).toBe(true);
+    expect(fix.hookApply).not.toHaveBeenCalled();
+  });
+
+  it('연동 다시 설치도 설정 파일이 깨져 있으면 [적용] 을 막는다', async () => {
+    await mount(STATUS_EXAMPLE, { hook: hookDeps({ hookPreview: vi.fn(async () => preview({ unreadable: true })) }) });
+    await click('[data-fix="reinstall"]');
+    expect(($('[data-preview-apply]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('서버가 깨진 설정 파일이라고 409 를 주면 직접 고치라는 주의 한 줄', async () => {
+    const fix = fixDeps({ hookApply: vi.fn(async () => { throw new ApiError('broken', 409, 'settings-unreadable'); }) });
+    await mount(HOOKS_BROKEN, { fix });
+    await click('[data-line="hooks"] .sheet-line-action');
+    await click('[data-preview-apply]');
+    const result = $('[data-line="hooks"] .sheet-line-result')!;
+    expect(result.className).toContain('sheet-line-result--warn');
+    expect(result.textContent).toContain(`${K}.result.hooks-unreadable`);
   });
 
   it('미리보기를 못 받으면 쓰지 않고 실패 한 줄', async () => {
@@ -275,7 +294,7 @@ describe('hooks-api — 미리보기·되돌리기 호출', () => {
 
 describe('E2 문구 키 — 4개 언어', () => {
   const KEYS = [
-    'result.hooks-changed', 'result.undo-ok', 'result.undo-failed',
+    'result.hooks-changed', 'result.undo-ok', 'result.undo-failed', 'result.hooks-unreadable', 'hint.hooks.settings-broken',
     'preview.title', 'preview.noop', 'preview.unreadable', 'preview.kind-added', 'preview.kind-replaced', 'preview.dir',
     'preview.foreign', 'preview.show-diff', 'preview.backup-note', 'preview.apply', 'preview.cancel',
     'undo.button', 'undo.title', 'undo.confirm', 'undo.apply',

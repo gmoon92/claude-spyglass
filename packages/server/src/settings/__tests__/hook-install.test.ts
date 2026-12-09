@@ -18,7 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyHookProfile, getSettingsPath, restoreFromBackup, SettingsChangedError, type SettingsObject } from '../claude-hooks';
+import { applyHookProfile, getSettingsPath, restoreFromBackup, SettingsChangedError, SettingsUnreadableError, type SettingsObject } from '../claude-hooks';
 import {
   BACKUP_KEEP,
   describeHookChanges,
@@ -145,11 +145,23 @@ describe('applyHookProfile — 백업을 남긴다', () => {
     expect(backupNames()).toEqual([]);
   });
 
-  it('깨진 settings.json 은 바꿀 것이 없어 보여도 쓰고, 원본은 백업에 남는다', async () => {
-    writeFileSync(getSettingsPath(), '{ broken');
+  it('깨진 settings.json 은 쓰지도 백업하지도 않고 SettingsUnreadableError (예전: {} 로 읽고 새로 씀)', async () => {
+    writeFileSync(getSettingsPath(), '{ "model": "opus", broken');
+    await expect(applyHookProfile('full')).rejects.toBeInstanceOf(SettingsUnreadableError);
+    expect(readSettings()).toBe('{ "model": "opus", broken');
+    expect(backupNames()).toEqual([]);
+  });
+
+  it('JSON 이지만 객체가 아닌 settings.json 도 같다', async () => {
+    writeFileSync(getSettingsPath(), '[]');
+    await expect(applyHookProfile('full')).rejects.toBeInstanceOf(SettingsUnreadableError);
+    expect(readSettings()).toBe('[]');
+  });
+
+  it('settings.json 이 없으면 새로 만든다', async () => {
     const r = await applyHookProfile('full');
-    expect(r.unchanged).toBe(false);
-    expect(readFileSync(r.backupPath!, 'utf-8')).toBe('{ broken');
+    expect(r).toMatchObject({ unchanged: false, backupPath: null, verify: 'ok' });
+    expect(Object.keys(JSON.parse(readSettings()).hooks).length).toBeGreaterThan(0);
   });
 });
 
@@ -269,6 +281,17 @@ describe('라우트 응답 형태', () => {
     expect(data.unchanged).toBe(false);
     expect(data.backupRemoved).toBe(false);
     expect(existsSync(data.backupPath)).toBe(true);
+  });
+
+  it('POST /hooks/apply — 깨진 settings.json 이면 409 settings-unreadable, 미리보기는 unreadable', async () => {
+    writeFileSync(getSettingsPath(), '{ broken');
+    const { data: pv } = (await (await route('/api/settings/hooks/preview?profile=full'))!.json()) as { data: { unreadable: boolean; noop: boolean; fingerprint: string } };
+    expect(pv).toMatchObject({ unreadable: true, noop: false });
+    const res = await post('/api/settings/hooks/apply', { profile: 'full', fingerprint: pv.fingerprint });
+    expect(res!.status).toBe(409);
+    expect(await res!.json()).toMatchObject({ success: false, data: { reason: 'settings-unreadable' } });
+    expect(readSettings()).toBe('{ broken');
+    expect(backupNames()).toEqual([]);
   });
 
   it('POST /hooks/apply — fingerprint 가 문자열이 아니면 400', async () => {

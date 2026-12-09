@@ -86,6 +86,8 @@ export async function runFix(kind: InstallKind, deps: FixDeps = defaultFixDeps, 
   } catch (err) {
     // 미리보기 뒤 다른 곳에서 settings.json 을 고쳤다 — 쓰지 않았으니 다시 눌러 새 미리보기를 보면 된다.
     if (err instanceof ApiError && err.reason === 'settings-changed') return { tone: 'warn', key: `${K}.hooks-changed` };
+    // settings.json 이 깨져 있다 — 서버가 쓰지 않았다. 사용자가 직접 고쳐야 한다.
+    if (err instanceof ApiError && err.reason === 'settings-unreadable') return { tone: 'warn', key: `${K}.hooks-unreadable` };
     return { tone: 'error', key: `${K}.failed`, vars: { error: message(err) } };
   }
 }

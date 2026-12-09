@@ -4,6 +4,7 @@
  * 책임: 사용자 파일을 고치는 설치(이벤트 수집 훅·API 사용량 프록시·연동 다시 설치)를 누르면 바로 쓰지 않고,
  *   바뀌는 곳을 먼저 보여 준다. 다시 설치는 두 칸(훅·프록시)을 한 번에 보이고 [적용] 하나로 둘 다 한다.
  *   - 훅 칸: Claude Code 설정 파일에서 바뀌는 이벤트와 "추가"·"바꿈", 다른 도구가 단 훅이 지워지면 경고.
+ *     설정 파일이 깨져 있으면(unreadable) 설치할 수 없다고 알리고 [적용] 을 막는다 — 직접 고친 뒤 다시 누른다.
  *   - 프록시 칸: 셸 설정 파일에서 spyglass 블록을 더하는지·바꾸는지, 마커 밖 예전 claude() 함수가 남았는지.
  *   - 줄 단위 비교(- 지워짐 / + 생김)는 "바뀌는 내용 보기" 를 펼쳐야 보인다.
  *   - [적용] 은 미리보기 지문을 함께 보낸다(그 사이 파일이 바뀌면 서버가 쓰지 않는다 — fix-actions).
@@ -110,6 +111,8 @@ export interface InstallPreviewPanelProps {
 
 export function InstallPreviewPanel({ t, hook, proxy, busy, onApply, onCancel }: InstallPreviewPanelProps): ReactElement {
   const loading = hook === null || proxy === null;
+  // 깨진 settings.json 은 서버도 쓰지 않는다(409). 다시 설치도 훅부터 하므로 같이 막는다.
+  const blocked = hook?.unreadable === true;
   return (
     <div className="hook-preview" data-install-preview role="group" aria-label={t(`${P}.apply`)}>
       {loading && <div className="hook-preview-note">{t('ui:settings-view.loading')}</div>}
@@ -120,7 +123,7 @@ export function InstallPreviewPanel({ t, hook, proxy, busy, onApply, onCancel }:
           type="button"
           className="settings-action-btn settings-action-primary"
           data-preview-apply
-          disabled={loading || busy}
+          disabled={loading || busy || blocked}
           onClick={onApply}
         >
           {busy ? t('ui:settings-view.sheet.action.working') : t(`${P}.apply`)}

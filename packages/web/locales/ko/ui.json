@@ -627,7 +627,8 @@
         "hooks-changed": "미리보기 뒤에 설정 파일이 바뀌어 적용하지 않았습니다. 다시 눌러 바뀐 내용을 확인하세요",
         "undo-ok": "되돌렸습니다. 실행 중인 Claude Code 를 다시 시작하세요",
         "undo-failed": "되돌리지 못했습니다 — {{error}}",
-        "proxy-undo-ok": "되돌렸습니다. 새 터미널에서 Claude Code 를 다시 시작하세요"
+        "proxy-undo-ok": "되돌렸습니다. 새 터미널에서 Claude Code 를 다시 시작하세요",
+        "hooks-unreadable": "설정 파일(~/.claude/settings.json)이 올바른 JSON 이 아니라 쓰지 않았습니다. 직접 고친 뒤 다시 누르세요"
       },
       "hint": {
         "version": {
@@ -639,7 +640,8 @@
         },
         "hooks": {
           "receiving": "마지막 이벤트 {{when}}",
-          "not-receiving": "실행 중인 Claude Code 를 다시 시작하세요"
+          "not-receiving": "실행 중인 Claude Code 를 다시 시작하세요",
+          "settings-broken": "~/.claude/settings.json 의 JSON 오류를 직접 고친 뒤 [다시 확인]을 누르세요. spyglass 는 깨진 파일을 고쳐 쓰지 않습니다"
         },
         "proxy": {
           "receiving": "마지막 요청 {{when}}",
@@ -656,7 +658,7 @@
       "preview": {
         "title": "Claude Code 설정 파일(~/.claude/settings.json)에서 바뀌는 곳",
         "noop": "훅은 바뀌는 것이 없습니다",
-        "unreadable": "설정 파일을 읽을 수 없어 새로 씁니다. 지금 파일은 백업으로 남습니다",
+        "unreadable": "설정 파일이 올바른 JSON 이 아니라 설치할 수 없습니다. 파일을 직접 고친 뒤 다시 누르세요",
         "kind-added": "추가",
         "kind-replaced": "바꿈",
         "dir": "수집 스크립트 위치(SPYGLASS_DIR)를 {{path}} 로 바꿉니다",

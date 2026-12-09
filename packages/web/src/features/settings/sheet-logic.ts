@@ -67,7 +67,7 @@ export const KNOWN_REASONS: Record<string, readonly string[]> = {
 /** 설정 화면이 문구 옆에 붙이는 hint 가 있는 reason. 키: ui:settings-view.sheet.hint.<id>.<reason>. */
 export const HINT_REASONS: Record<string, readonly string[]> = {
   version: ['update-available-brew', 'update-available-auto', 'check-failed', 'restart-required', 'migration-lag'],
-  hooks: ['receiving', 'not-receiving'],
+  hooks: ['receiving', 'not-receiving', 'settings-broken'],
   proxy: ['receiving', 'bypassed'],
   disk: ['low', 'critical'],
   config: ['parse-error'],
@@ -139,7 +139,8 @@ export function versionLine(item: StatusItem<'version'>, rel: RelTime, opts: { d
 
 // ── 이벤트 수집(훅)·API 사용량 수집(프록시) ─────────────────────────────────────
 
-const HOOK_FIXABLE = new Set(['profile-incomplete', 'not-registered', 'settings-broken', 'script-missing']);
+// settings-broken 은 고치기가 없다 — 깨진 settings.json 을 spyglass 가 고쳐 쓰면 다른 설정이 사라져서, 직접 고치라고만 안내한다(doctor 와 같은 기준).
+const HOOK_FIXABLE = new Set(['profile-incomplete', 'not-registered', 'script-missing']);
 const PROXY_FIXABLE = new Set(['not-installed', 'corrupted']);
 
 export function hooksLine(item: StatusItem<'hooks'>, rel: RelTime): SheetLine {

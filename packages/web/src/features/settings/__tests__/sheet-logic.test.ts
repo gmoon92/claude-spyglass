@@ -109,13 +109,20 @@ describe('이벤트 수집·API 사용량 수집 줄', () => {
     expect(line.action).toBeUndefined();
   });
 
-  it.each(['not-registered', 'settings-broken', 'script-missing', 'profile-incomplete'])(
+  it.each(['not-registered', 'script-missing', 'profile-incomplete'])(
     '훅 %s 는 고치기 버튼(훅 다시 설치)',
     (reason) => {
       const line = hooksLine(findItem(withItem('hooks', { level: 'error', reason }), 'hooks')!, rel);
       expect(line.action?.kind).toBe('install-hooks');
     },
   );
+
+  it('훅 settings-broken 은 고치기 없이 직접 고치라는 안내 (예전: [고치기] 가 {} 로 새로 씀)', () => {
+    const line = hooksLine(findItem(withItem('hooks', { level: 'error', reason: 'settings-broken' }), 'hooks')!, rel);
+    expect(line.messageKey).toBe('ui:status.hooks.settings-broken');
+    expect(line.hintKey).toBe(`${K}.hint.hooks.settings-broken`);
+    expect(line.action).toBeUndefined();
+  });
 
   it('훅 not-receiving 은 설치로 고칠 수 없어 버튼 없이 문구로만 안내한다', () => {
     const line = hooksLine(findItem(withItem('hooks', { level: 'error', reason: 'not-receiving' }), 'hooks')!, rel);
