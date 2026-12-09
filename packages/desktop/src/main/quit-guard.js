@@ -42,7 +42,7 @@ export async function countActiveProxySessions(origin, opts = {}) {
 /**
  * 확인 창을 띄울지.
  *   - managedMode 'spawned' : 앱이 띄운 서버만 앱 종료와 함께 꺼진다. 'attached'(brew services 등)는 계속 돈다.
- *   - relaunching           : 자동 업데이트 재시작은 사용자가 자리에 없을 때 일어나므로 묻지 않는다.
+ *   - relaunching           : 업데이트 재시작은 설치 전에 이미 물었으므로(updateConfirmOptions) 다시 묻지 않는다.
  *   - count                 : 1 이상일 때만. null(알 수 없음)이면 묻지 않는다.
  * @param {{ managedMode: string, relaunching: boolean, count: number|null }} s
  */
@@ -64,6 +64,26 @@ export function quitConfirmOptions(count) {
       '종료하면 이 세션들의 다음 요청부터 오류가 납니다.\n' +
       '세션을 끝내고 다시 시작하면 spyglass 없이 바로 연결됩니다.',
     buttons: ['그래도 종료', '취소'],
+    defaultId: 1,
+    cancelId: 1,
+  };
+}
+
+/**
+ * 사용자가 누른 업데이트의 다시 시작 전 확인(사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작).
+ * 묻는 조건은 종료와 같다(shouldConfirmQuit). 확인은 설치 전에 받고, 설치 뒤 재시작은 다시 묻지 않는다.
+ * @param {number} count 활성 프록시 세션 수
+ * @param {string} version 설치할 버전
+ */
+export function updateConfirmOptions(count, version) {
+  return {
+    type: 'warning',
+    title: `Claude Spyglass ${version} 업데이트`,
+    message: `업데이트 후 다시 시작하면 프록시를 쓰는 활성 Claude 세션 ${count}개가 끊깁니다.`,
+    detail:
+      '다시 시작하는 동안 이 세션들의 요청이 오류가 납니다.\n' +
+      '세션을 끝낸 뒤 업데이트하거나, 나중에 메뉴에서 업데이트할 수 있습니다.',
+    buttons: ['업데이트 후 다시 시작', '취소'],
     defaultId: 1,
     cancelId: 1,
   };

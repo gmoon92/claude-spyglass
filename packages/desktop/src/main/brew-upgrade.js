@@ -24,6 +24,13 @@ export const CASK_FULL_NAME = `gmoon92/spyglass/${CASK_TOKEN}`;
 /** 서버 formula — `brew services` 로 도는 서버(앱이 attach 만 하는 경우). */
 export const FORMULA_FULL_NAME = 'gmoon92/spyglass/spyglass';
 const UPGRADE_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * 업그레이드 명령에만 주는 brew 자동 갱신 주기(초). brew 는 upgrade 전 `brew update` 를 마지막 갱신 뒤
+ * HOMEBREW_AUTO_UPDATE_SECS(기본 86400 = 24시간)가 지나야 한다(Homebrew utils/auto-update.sh). spyglass tap 은
+ * git tap 이라 그때만 새 버전을 알게 되므로, 기본값이면 릴리스 뒤 하루 가까이 upgrade 가 no-op 이다.
+ * 사용자 설정이 아니라 이 명령 한 번에만 주는 값이다(사용자의 brew 설정 파일은 바꾸지 않는다).
+ */
+export const TAP_AUTO_UPDATE_SECS = 300;
 
 /** Apple Silicon(/opt/homebrew) → Intel(/usr/local) 순서로 brew 를 찾는다. 없으면 null. */
 export function findBrew(candidates = ['/opt/homebrew/bin/brew', '/usr/local/bin/brew']) {
@@ -41,8 +48,28 @@ export function isBrewInstall(brew = findBrew()) {
  * `brew upgrade --cask` 실행. 실패해도 throw 하지 않고 결과로 돌려준다.
  * @returns {Promise<{ ok: boolean, output: string }>}
  */
-export function upgradeWithBrew(brew = findBrew()) {
-  return runBrew(brew, ['upgrade', '--cask', CASK_FULL_NAME]);
+export function upgradeWithBrew(brew = findBrew(), opts = {}) {
+  return runBrew(brew, ['upgrade', '--cask', CASK_FULL_NAME], { ...opts, refreshTap: true });
+}
+
+/**
+ * tap 이 아는 이 앱의 새 버전 — `brew outdated --cask --json=v2` (설치·재시작 없음, 확인만).
+ * tap 을 새로 받아(TAP_AUTO_UPDATE_SECS) 설치판보다 새 버전이 있으면 그 버전, 없으면 null.
+ * @returns {Promise<{ ok: boolean, version: string | null }>}
+ */
+export async function fetchTapCaskVersion(brew = findBrew(), opts = {}) {
+  const { ok, output } = await runBrew(brew, ['outdated', '--cask', '--json=v2', CASK_FULL_NAME], { ...opts, refreshTap: true });
+  if (!ok) return { ok: false, version: null };
+  try {
+    // 자동 갱신 안내 등이 앞에 섞일 수 있어 첫 '{' 부터 읽는다.
+    const json = JSON.parse(output.slice(output.indexOf('{')));
+    const casks = Array.isArray(json?.casks) ? json.casks : null;
+    if (!casks) return { ok: false, version: null };
+    const hit = casks.find((c) => typeof c?.name === 'string' && (c.name === CASK_TOKEN || c.name.endsWith(`/${CASK_TOKEN}`)));
+    return { ok: true, version: typeof hit?.current_version === 'string' ? hit.current_version : null };
+  } catch {
+    return { ok: false, version: null };
+  }
 }
 
 /**
@@ -50,18 +77,23 @@ export function upgradeWithBrew(brew = findBrew()) {
  * 이미 최신이면 upgrade 는 아무것도 하지 않고 restart 만 한다.
  * @returns {Promise<{ ok: boolean, output: string }>}
  */
-export async function upgradeServerWithBrew(brew = findBrew()) {
-  const up = await runBrew(brew, ['upgrade', FORMULA_FULL_NAME]);
+export async function upgradeServerWithBrew(brew = findBrew(), opts = {}) {
+  const up = await runBrew(brew, ['upgrade', FORMULA_FULL_NAME], { ...opts, refreshTap: true });
   if (!up.ok) return up;
-  const re = await runBrew(brew, ['services', 'restart', 'spyglass']);
+  const re = await runBrew(brew, ['services', 'restart', 'spyglass'], opts);
   return { ok: re.ok, output: `${up.output}\n${re.output}`.trim() };
 }
 
-/** brew 실행 공통부 — 실패해도 throw 하지 않고 결과로 돌려준다. */
-function runBrew(brew, args) {
+/**
+ * brew 실행 공통부 — 실패해도 throw 하지 않고 결과로 돌려준다.
+ * @param {{ refreshTap?: boolean, execFileImpl?: typeof execFile }} [opts] refreshTap 이면 tap 을 새로 받게 한다(TAP_AUTO_UPDATE_SECS).
+ *   execFileImpl 은 테스트용(brew 를 실제로 실행하지 않는다).
+ */
+function runBrew(brew, args, opts = {}) {
   if (!brew) return Promise.resolve({ ok: false, output: 'brew 를 찾지 못했습니다.' });
+  const run = opts.execFileImpl ?? execFile;
   return new Promise((resolve) => {
-    execFile(
+    run(
       brew,
       args,
       {
@@ -69,6 +101,7 @@ function runBrew(brew, args) {
         maxBuffer: 4 * 1024 * 1024,
         // 대화형 질문·색상 코드 없이 실행. PATH 는 brew 가 내부 도구(curl 등)를 찾을 수 있게 보강.
         env: { ...process.env, HOMEBREW_NO_ENV_HINTS: '1', HOMEBREW_NO_COLOR: '1', NONINTERACTIVE: '1',
+          ...(opts.refreshTap ? { HOMEBREW_AUTO_UPDATE_SECS: String(TAP_AUTO_UPDATE_SECS) } : {}),
           PATH: `${path.dirname(brew)}:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH ?? ''}` },
       },
       (err, stdout, stderr) => {

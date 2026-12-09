@@ -1,42 +1,49 @@
 /**
- * auto-updater.js — 묻지 않는 자동 업데이트 (무료 배포: ad-hoc 서명 + 개인 Homebrew tap).
+ * auto-updater.js — 데스크톱 앱 업데이트: 알림 → 사용자가 누르면 설치·다시 시작 (무료 배포: ad-hoc 서명 + 개인 Homebrew tap).
  *
  * @description
  *   electron-updater(Squirrel.Mac)는 Apple Developer ID 서명이 있어야 동작하므로, 설치를 맡은 brew 에 업데이트도 맡긴다.
- *   사용자에게 묻지 않는다(2026-12-08 사용자 결정 — "확인 없이 백그라운드에서 자동 업데이트"):
+ *   사용자 결정(2026-12-10): "업데이트가 있으면 알림이 있고, 누르면 바로 업데이트. 갑자기 꺼지고 바로 업데이트하면 안 된다."
+ *   그래서 앱이 스스로 설치하거나 다시 시작하지 않는다. 항상 "알림 → 클릭" 하나다(켜기/끄기 설정 없음).
  *
  *     1) 시작 시 + CHECK_INTERVAL_MS 마다 + 창 포커스 때(최소 FOCUS_MIN_INTERVAL_MS 간격) 서버 /api/version 의
- *        latestTag 와 app.getVersion() 비교(update-source.js). GitHub 확인은 서버 한 곳만 한다 — 앱이 REST API 를
- *        직접 부르면 비인증 한도를 나눠 써 403 으로 막힌다. 서버가 응답 못 하면 아무것도 하지 않는다.
- *     2) 새 버전 + brew cask 설치 → 뒤에서 `brew upgrade --cask`(brew-upgrade.js). 끝나면 macOS 알림 하나 띄우고,
- *        사용자가 앱을 보고 있지 않을 때(창 포커스가 없을 때) 조용히 재시작한다 — 작업 중 화면이 갑자기 꺼지지 않게.
- *     3) 새 버전 + DMG 직접 설치 → 자동 설치 불가. 클릭하면 다운로드 페이지가 열리는 알림만.
- *     4) 실패 → 알림 하나(클릭 시 다운로드 페이지). 모달 창 없음.
- *   메뉴 "Check for Updates…"(명시 요청)만 결과를 창으로 보여 준다. 이때는 서버에 재확인을 요청(?recheck=1)하고,
- *   서버가 조회 중(checking)이면 3초 뒤 한 번 더 받아 그 값으로 판단한다. 주기(CHECK_INTERVAL_MS, 서버와 같은 15분)·
- *   포커스 확인은 서버의 마지막 값을 읽기만 한다.
+ *        latestTag 와 app.getVersion() 비교(update-source.js). GitHub 확인은 서버 한 곳만 한다.
+ *     2) 새 버전 + brew cask 설치 → tap 이 그 버전을 아는지 확인(`brew outdated --cask`, 설치 없음). 릴리스가 tap 보다
+ *        먼저 생기므로 tap 이 모르면 TAP_RETRY_MS 뒤 다시 확인한다(update-retry.js — 예전 영구 Set 은 앱을 다시 켤 때까지
+ *        그 버전을 건너뛰어 ~23시간 정체했다).
+ *        tap 이 알면 제안만 기록한다(update-offer.js): macOS 알림 한 번 + 앱 메뉴 항목 + 화면(IPC update:state).
+ *     3) 사용자가 알림·메뉴·화면 [업데이트] 를 누르면 applyUpdate: 활성 프록시 세션이 있으면 먼저 묻고
+ *        (quit-guard updateConfirmOptions) → `brew upgrade --cask` → 번들이 바뀌었으면 다시 시작.
+ *     4) 새 버전 + DMG 직접 설치 → 자동 설치 불가. 클릭하면 다운로드 페이지가 열리는 알림만.
+ *   메뉴 "Check for Updates…"(명시 요청)는 서버에 재확인을 요청(?recheck=1)하고 결과를 창으로 보여 준다.
+ *   새 버전이 준비돼 있으면 그 창에서 [업데이트 후 다시 시작] 을 고를 수 있다.
  *
  *   서버: 앱이 붙은 brew services 서버가 앱과 다른 버전이면 묻지 않고 brew upgrade + services restart(autoUpgradeServer).
  *         앱 번들 서버는 server-process.ensureServer 가 이미 교체한다. 개발 서버(git)는 건드리지 않는다.
  *
  * 호출 흐름:
- *   main.js (창 표시 후) → startAutoUpdate(serverOrigin) → checkForUpdates({ interactive: false }) 즉시 + 주기 + 창 포커스
+ *   main.js (창 표시 후) → startAutoUpdate(serverOrigin, { confirmRestart }) → checkForUpdates({ interactive: false }) 즉시 + 주기 + 창 포커스
+ *   main.js ipcMain 'update:apply' / 메뉴 업데이트 항목 / 알림 클릭 → applyUpdate()
  *   main.js (attach 결과 action === 'brew') → autoUpgradeServer(server, reload)
  *   menu.js Help > "Check for Updates…" → checkForUpdates({ interactive: true })
  */
 
-import { app, BrowserWindow, dialog, Notification, shell } from 'electron';
+import { app, dialog, Notification, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, CASK_FULL_NAME, FORMULA_FULL_NAME } from './brew-upgrade.js';
+import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, fetchTapCaskVersion, CASK_FULL_NAME, FORMULA_FULL_NAME } from './brew-upgrade.js';
 import { fetchLatestRelease as fetchReleaseFromServer, createCheckGate, CHECK_INTERVAL_MS, FOCUS_MIN_INTERVAL_MS } from './update-source.js';
+import { createTapRetryGate, classifyUpgrade, compareSemver, normalizeTag, isTapReady } from './update-retry.js';
+import { createUpdateOffer } from './update-offer.js';
 
-/** 같은 실행 안에서 업그레이드를 두 번 돌리지 않는다(주기 확인이 겹칠 때). */
+/** 같은 실행 안에서 업그레이드를 두 번 돌리지 않는다(버튼을 연달아 누를 때). */
 let upgrading = false;
-/** 설치를 마치고 재시작을 기다리는 중. */
-let relaunchPending = false;
-/** brew 가 아직 새 버전을 모르는(tap 갱신 전) 릴리스 — 이번 실행에서는 다시 시도하지 않는다. */
-const tapNotReady = new Set();
+/** 업데이트 제안(알림·메뉴·화면이 같은 상태를 본다). main.js 가 구독해 메뉴·화면에 알린다. */
+export const updateOffer = createUpdateOffer();
+/** 다시 시작 전 확인(활성 프록시 세션) — main.js 가 startAutoUpdate 로 넣는다. 없으면 묻지 않는다. */
+let confirmRestart = async () => true;
+/** brew 가 아직 새 버전을 모르는(tap 갱신 전) 릴리스 — TAP_RETRY_MS 뒤 다시 시도한다(update-retry.js). */
+const tapRetry = createTapRetryGate();
 /** 최신 태그를 물어볼 서버 origin — startAutoUpdate 가 정한다. 그 전(서버 준비 전)의 확인은 실패로 처리. */
 let serverOrigin = null;
 /** 창 포커스 확인이 다른 확인과 겹치지 않게 하는 최소 간격 게이트. */
@@ -53,38 +60,6 @@ function bundleVersionOnDisk() {
   } catch {
     return null;
   }
-}
-
-/**
- * 'v2.9.0', 'V 2.9.0 ', '2.9.0' 등을 '2.9.0' 으로 정규화한다.
- * 비교/표시 양쪽에서 사용 — packages/web/assets/js/version-check.js 의 normalizeTag 와 동일 규칙.
- */
-function normalizeTag(s) {
-  if (typeof s !== 'string') return '';
-  return s.trim().replace(/^[vV]/, '');
-}
-
-/**
- * '2.9.0' → [2, 9, 0]. pre-release 접미사(`-rc.1` 등)는 제거 후 비교.
- * 형식이 안 맞으면 null.
- */
-function parseSemver(s) {
-  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(normalizeTag(s));
-  if (!m) return null;
-  return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
-}
-
-/**
- * @returns {-1 | 0 | 1 | null} -1 = a<b, 0 = 같음, 1 = a>b, null = 비교 불가.
- */
-function compareSemver(a, b) {
-  const pa = parseSemver(a);
-  const pb = parseSemver(b);
-  if (!pa || !pb) return null;
-  for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
-  }
-  return 0;
 }
 
 /**
@@ -107,11 +82,6 @@ function notify(title, body, onClick) {
   } catch { /* 알림 실패는 업데이트 흐름과 무관 */ }
 }
 
-/** 앱 창 중 포커스된 것이 있으면 사용자가 보고 있는 중이다. */
-function userIsLooking() {
-  return BrowserWindow.getAllWindows().some((w) => w.isFocused());
-}
-
 /** 업데이트 재시작 중인가 — main.js before-quit 가 "활성 세션이 끊깁니다" 확인을 건너뛰는 데 쓴다. */
 let relaunchingForUpdate = false;
 
@@ -128,43 +98,54 @@ export function isRelaunchingForUpdate() {
 }
 
 /**
- * 설치를 마친 뒤 재시작 — 지금 앱을 보고 있지 않으면 바로, 보고 있으면 다른 곳으로 포커스가 옮겨질 때.
- * 재시작 시 main.js before-quit 가 앱이 띄운 서버를 정리하고, 새 앱이 새 서버를 띄운다.
+ * tap 이 새 버전을 알면 제안을 기록하고 알린다(설치 없음).
+ * @returns {Promise<'offered' | 'not-ready' | 'skipped' | 'unknown'>}
  */
-function relaunchWhenIdle() {
-  if (relaunchPending) return;
-  relaunchPending = true;
-  const go = relaunchForUpdate;
-  if (!userIsLooking()) { go(); return; }
-  app.once('browser-window-blur', () => setTimeout(() => { if (!userIsLooking()) go(); else { relaunchPending = false; relaunchWhenIdle(); } }, 500));
+async function offerViaBrew(release, interactive) {
+  const latest = normalizeTag(release.tag_name);
+  if (updateOffer.get()?.version === latest) return 'offered';
+  if (!interactive && tapRetry.shouldSkip(latest)) return 'skipped';
+  const tap = await fetchTapCaskVersion();
+  if (!tap.ok) return 'unknown';
+  if (!isTapReady(tap.version, latest)) {
+    tapRetry.markNotReady(latest);
+    return 'not-ready';
+  }
+  updateOffer.set({ version: latest, html_url: release.html_url });
+  if (updateOffer.shouldNotify(latest)) {
+    notify('Claude Spyglass 업데이트', `v${latest} 가 있습니다. 누르면 업데이트 후 다시 시작합니다.`, () => { applyUpdate().catch(() => {}); });
+  }
+  return 'offered';
 }
 
-/** brew 로 뒤에서 설치 → 알림 → 한가할 때 재시작. 실패는 알림 하나. */
-async function installViaBrew(release, interactive) {
-  const latest = normalizeTag(release.tag_name);
-  if (upgrading || relaunchPending || (!interactive && tapNotReady.has(latest))) return;
+/**
+ * 사용자가 누른 업데이트 — 확인(활성 세션) → brew 설치 → 번들이 바뀌었으면 다시 시작.
+ * 사용자가 누르기 전에는 부르지 않는다(알림 클릭·메뉴 항목·화면 [업데이트]·Check for Updates 창).
+ */
+export async function applyUpdate() {
+  const offer = updateOffer.get();
+  if (!offer || upgrading) return;
+  if (!(await confirmRestart(offer.version))) return;
   upgrading = true;
+  updateOffer.setInstalling(true);
   try {
     const { ok, output } = await upgradeWithBrew();
-    // brew 가 성공해도 tap 이 아직 옛 버전이면 아무것도 안 바뀐다 — 그때 재시작하면 같은 확인을 반복하는 재시작 루프가 된다.
-    if (ok && compareSemver(app.getVersion(), bundleVersionOnDisk() ?? '') !== -1) {
-      tapNotReady.add(latest);
-      if (interactive) await dialog.showMessageBox({ type: 'info', title: '아직 설치할 수 없습니다', message: `v${latest} 가 Homebrew 에 아직 올라오지 않았습니다. 잠시 후 자동으로 다시 확인합니다.`, buttons: ['확인'] });
+    const result = classifyUpgrade({ ok, runningVersion: app.getVersion(), diskVersion: bundleVersionOnDisk() });
+    if (result === 'installed') {
+      relaunchForUpdate(); // 확인은 설치 전에 받았다 — before-quit 는 다시 묻지 않는다
       return;
     }
-    if (ok) {
-      notify('Claude Spyglass 업데이트', `v${latest} 를 설치했습니다. 앱을 쓰지 않을 때 다시 시작합니다.`);
-      if (interactive) { relaunchForUpdate(); return; } // 명시 요청이면 바로 재시작
-      relaunchWhenIdle();
+    if (result === 'not-ready') {
+      // tap 확인 뒤 사이에 무언가 어긋났다 — 재시작하지 않는다(재시작 루프 방지). 다음 주기에 다시 확인.
+      tapRetry.markNotReady(offer.version);
+      await dialog.showMessageBox({ type: 'info', title: '아직 설치할 수 없습니다', message: `v${offer.version} 가 Homebrew 에 아직 올라오지 않았습니다. 잠시 후 자동으로 다시 확인합니다.`, buttons: ['확인'] });
       return;
     }
-    notify('Claude Spyglass 업데이트 실패', `터미널: brew upgrade --cask ${CASK_FULL_NAME}`, () => shell.openExternal(release.html_url).catch(() => {}));
-    if (interactive) {
-      await dialog.showMessageBox({ type: 'warning', title: '업데이트 실패', message: 'Homebrew 업데이트에 실패했습니다.',
-        detail: `터미널에서 직접 실행할 수 있습니다:\n  brew upgrade --cask ${CASK_FULL_NAME}\n\n${output.slice(-800)}`, buttons: ['닫기'] });
-    }
+    await dialog.showMessageBox({ type: 'warning', title: '업데이트 실패', message: 'Homebrew 업데이트에 실패했습니다.',
+      detail: `터미널에서 직접 실행할 수 있습니다:\n  brew upgrade --cask ${CASK_FULL_NAME}\n\n${output.slice(-800)}`, buttons: ['닫기'] });
   } finally {
     upgrading = false;
+    updateOffer.setInstalling(false);
   }
 }
 
@@ -190,7 +171,21 @@ export async function checkForUpdates(opts = {}) {
     return;
   }
   if (isBrewInstall()) {
-    await installViaBrew(release, interactive);
+    const state = await offerViaBrew(release, interactive);
+    if (!interactive) return;
+    const latest = normalizeTag(release.tag_name);
+    if (state === 'offered') {
+      const { response } = await dialog.showMessageBox({ type: 'info', title: '새 버전이 있습니다',
+        message: `Claude Spyglass v${latest} 로 업데이트할 수 있습니다.`, detail: `현재 v${app.getVersion()}`,
+        buttons: ['업데이트 후 다시 시작', '나중에'], defaultId: 0, cancelId: 1 });
+      if (response === 0) await applyUpdate();
+      return;
+    }
+    if (state === 'not-ready') {
+      await dialog.showMessageBox({ type: 'info', title: '아직 설치할 수 없습니다', message: `v${latest} 가 Homebrew 에 아직 올라오지 않았습니다. 잠시 후 자동으로 다시 확인합니다.`, buttons: ['확인'] });
+      return;
+    }
+    await checkFailed();
     return;
   }
   // DMG 직접 설치 — 자동 설치 불가. 다운로드 페이지로 가는 알림만.
@@ -202,9 +197,11 @@ export async function checkForUpdates(opts = {}) {
 /**
  * 시작 시 한 번 + 주기 확인 + 창 포커스 때 확인(마지막 확인 뒤 FOCUS_MIN_INTERVAL_MS 가 지났을 때만). 실패는 흐름에 영향 없음.
  * @param {string} origin 앱이 띄우거나 붙은 서버 origin — 최신 태그를 이 서버의 /api/version 에서 읽는다.
+ * @param {{ confirmRestart?: (version: string) => Promise<boolean> }} [opts] 업데이트 다시 시작 전 확인(main.js 가 넣는다).
  */
-export function startAutoUpdate(origin) {
+export function startAutoUpdate(origin, opts = {}) {
   serverOrigin = origin;
+  if (typeof opts.confirmRestart === 'function') confirmRestart = opts.confirmRestart;
   checkForUpdates().catch(() => {});
   setInterval(() => { checkForUpdates().catch(() => {}); }, CHECK_INTERVAL_MS).unref?.();
   app.on('browser-window-focus', () => {
