@@ -13,7 +13,7 @@
  *
  * @module render/RequestRow
  */
-import { Fragment, memo, useEffect, useMemo, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   escHtml,
@@ -133,16 +133,28 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
   //   container.dataset.expanded 를 React state 로 대체. 같은 preview 재클릭 시 닫힘(토글) 보존.
   const [expanded, setExpanded] = useState(false);
 
-  // msg 셀 클릭 위임 — 원본 resolveExpandTarget(expand.ts) 와 동치:
-  //   클릭 타깃이 [data-expand-id] 를 (자신 또는 조상으로) 가지면 토글.
-  //   ContextPreview(React JSX) 가 .prompt-preview[data-expand-id] 를 렌더하므로 onClick 을 직접
-  //   달 수도 있으나, 위임 한 곳으로 통일(원본 closest 위임)해 회귀를 줄인다.
-  const onMsgCellClick = (e: MouseEvent<HTMLTableCellElement>): void => {
+  // 행 클릭 → 펼침 토글. 예전엔 MESSAGE 셀의 미리보기([data-expand-id])만 받았는데, 1024px 화면에선 그 열이
+  //   좁아 대부분의 클릭이 다른 셀에 떨어져 "눌러도 변화가 없다" 로 보였다(X8). 미리보기가 있는 행이면 어느 셀을
+  //   눌러도 토글하되, 자기 동작이 있는 요소(세션 링크·버튼·링크)와 글자를 끌어 고른 경우는 건드리지 않는다.
+  const rowRef = useRef<HTMLTableRowElement | null>(null);
+  const userExpandRef = useRef(false);
+  const onRowClick = (e: MouseEvent<HTMLTableRowElement>): void => {
     if (!rid) return;
-    const el = (e.target as HTMLElement).closest('[data-expand-id]');
-    if (!el) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('a, button, input, select, textarea, [data-goto-session]')) return;
+    if (!target.closest('[data-expand-id]') && (window.getSelection?.()?.toString() ?? '') !== '') return;
+    userExpandRef.current = true;
     setExpanded((v) => !v);
   };
+
+  // 펼친 행이 스크롤 영역 밖(목록 아래쪽)에 생기면 보이지 않았다(X8) — 사용자가 펼쳤을 때만 가장 가까운 위치로
+  //   끌어온다. ESC·칩 점프 같은 다른 경로는 각자 스크롤을 다루므로 건드리지 않는다.
+  useEffect(() => {
+    if (!expanded || !userExpandRef.current) return;
+    userExpandRef.current = false;
+    const next = rowRef.current?.nextElementSibling as HTMLElement | null;
+    if (next?.classList.contains('prompt-expand-row')) next.scrollIntoView?.({ block: 'nearest' });
+  }, [expanded]);
 
   // ESC 우회 제거 — 펼쳐진 동안 expand-store 에 자신의 collapse 콜백을 등록한다.
   //   use-keyboard-shortcuts 의 ESC 가 DOM .click() 대신 collapseTopExpanded() 로 이 콜백을 호출해
@@ -212,8 +224,10 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
   return (
     <Fragment>
     <tr
+      ref={rowRef}
       data-chip-key={chipKeyAttr}
       className={rowCls}
+      onClick={previewData && rid ? onRowClick : undefined}
       data-type={r.type ?? ''}
       data-sub-type={subTypeOf(r)}
       data-trust={trustOf(r)}
@@ -235,7 +249,7 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
       )}
       <ModelCell r={r} />
       {previewData ? (
-        <td className="cell-msg" data-cell="msg" onClick={onMsgCellClick}>
+        <td className="cell-msg" data-cell="msg">
           <ContextPreview data={previewData} />
         </td>
       ) : (

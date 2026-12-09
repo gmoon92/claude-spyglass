@@ -1413,3 +1413,6 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 @media (prefers-reduced-motion: reduce) {
   .update-modal-migration[data-state="failed"] .update-modal-migration-glyph { animation: none; }
 }
+
+/* 미리보기가 있는 요청 행은 어느 셀을 눌러도 펼친다(X8, RequestRow onRowClick) — 손가락 커서로 알린다. */
+tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }

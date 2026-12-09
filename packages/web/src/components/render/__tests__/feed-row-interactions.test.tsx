@@ -158,3 +158,45 @@ describe('기능 2 — 프롬프트/메시지 펼치기', () => {
     expect(expandRow!.querySelector('td')!.getAttribute('colspan')).toBe('9');
   });
 });
+
+// X8(디자인 워커): 1024px 화면에서 최근 요청 행을 눌러도 변화가 안 보였다.
+//   원인 1 — 펼침은 MESSAGE 셀의 미리보기만 받았다. 좁은 화면에선 그 열이 좁아 대부분의 클릭이 다른 셀에 떨어졌다.
+//   원인 2 — 목록 아래쪽 행은 펼친 내용이 스크롤 영역 밖에 생겨 보이지 않았다.
+describe('X8 — 행 어디를 눌러도 펼치고, 펼친 내용이 보이게 스크롤', () => {
+  it('시각 셀을 눌러도 펼친다', () => {
+    act(() => { root.render(<RequestRow r={promptRow()} opts={{ showSession: true }} />); });
+    const time = container.querySelector<HTMLElement>('td[data-cell="time"]')!;
+    act(() => { time.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(container.querySelector('tr.prompt-expand-row[data-expand-for="req-1"]')).toBeTruthy();
+    // 미리보기 클릭도 그대로 토글(두 번 토글되지 않는다)
+    act(() => { container.querySelector<HTMLElement>('.prompt-preview')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(container.querySelector('[data-expand-for]')).toBeNull();
+  });
+
+  it('세션 링크 클릭은 펼치지 않는다', () => {
+    act(() => { root.render(<RequestRow r={promptRow()} opts={{ showSession: true, onGotoSession: () => {} }} />); });
+    act(() => { container.querySelector<HTMLElement>('.sess-id-link')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(container.querySelector('[data-expand-for]')).toBeNull();
+  });
+
+  it('펼치면 펼친 행을 스크롤 영역 안으로 가져온다(가장 가까운 위치)', () => {
+    const calls: unknown[] = [];
+    const orig = (HTMLElement.prototype as any).scrollIntoView;
+    (HTMLElement.prototype as any).scrollIntoView = function (this: HTMLElement, arg: unknown) { calls.push([this.className, arg]); };
+    try {
+      act(() => { root.render(<RequestRow r={promptRow()} opts={{ showSession: true }} />); });
+      act(() => { container.querySelector<HTMLElement>('td[data-cell="duration"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+      expect(calls).toEqual([['prompt-expand-row', { block: 'nearest' }]]);
+    } finally {
+      (HTMLElement.prototype as any).scrollIntoView = orig;
+    }
+  });
+
+  it('미리보기가 없는 행은 눌러도 아무 일 없다', () => {
+    const r = { ...promptRow(), payload: null, preview: null };
+    act(() => { root.render(<RequestRow r={r} opts={{ showSession: true }} />); });
+    act(() => { container.querySelector<HTMLElement>('td[data-cell="time"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(container.querySelector('[data-expand-for]')).toBeNull();
+  });
+});
+
