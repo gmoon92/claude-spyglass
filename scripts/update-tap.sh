@@ -58,7 +58,13 @@ TAP="${2:?tap 저장소 경로}"
 SHA_DIR="${UPDATE_TAP_SHA_DIR:-}"
 if [[ -z "$SHA_DIR" ]]; then
   SHA_DIR="$TMP/sha"
-  gh release download "v$V" --repo "$REPO" --dir "$SHA_DIR" --pattern '*.sha256'
+  # 다운로드가 끊기는 일이 있다(4.15.0 실측: connection reset by peer) — 3번까지 다시 받는다.
+  for try in 1 2 3; do
+    if gh release download "v$V" --repo "$REPO" --dir "$SHA_DIR" --pattern '*.sha256' --clobber; then break; fi
+    (( try < 3 )) || { echo "[update-tap] v$V 의 .sha256 을 3번 시도했지만 받지 못했다" >&2; exit 1; }
+    echo "[update-tap] 다운로드 실패 — $((try * 5))초 뒤 다시(${try}/3)" >&2
+    sleep $((try * 5))
+  done
 fi
 sum() {
   local s; s="$(cut -d' ' -f1 "$SHA_DIR/$1")"
