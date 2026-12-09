@@ -26,6 +26,7 @@
 
 import { existsSync, readFileSync } from 'fs';
 import { resolve as resolvePath } from 'path';
+import { sourceRoot } from '../runtime/install-layout';
 
 // =============================================================================
 // 타입
@@ -157,7 +158,7 @@ function detectViaNpmModule(): LadybugInstallStatus {
   ];
 
   for (const rel of candidates) {
-    const absPath = resolvePath(process.cwd(), rel);
+    const absPath = resolvePath(sourceRoot(), rel);
     if (!existsSync(absPath)) continue;
     try {
       const pkg = JSON.parse(readFileSync(absPath, 'utf8'));
@@ -589,9 +590,9 @@ function hasBunLockfile(): boolean {
   return existsSync(resolvePath(root, 'bun.lock')) || existsSync(resolvePath(root, 'bun.lockb'));
 }
 
-/** monorepo 루트 추정 — package.json 의 workspaces 필드가 있는 디렉토리 위로 탐색. */
+/** monorepo 루트 추정 — 서버 코드 위치(install-layout sourceRoot)에서 workspaces 가 있는 디렉토리까지 위로 탐색. cwd 와 무관. */
 function findMonorepoRoot(): string {
-  let cur = process.cwd();
+  let cur = sourceRoot();
   for (let i = 0; i < 6; i++) {
     const pkgPath = resolvePath(cur, 'package.json');
     if (existsSync(pkgPath)) {
@@ -604,5 +605,5 @@ function findMonorepoRoot(): string {
     if (parent === cur) break;
     cur = parent;
   }
-  return process.cwd();
+  return sourceRoot();
 }

@@ -18,9 +18,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { applyHookProfile, getProfilePath, getSettingsPath, resolveHookPaths } from '../claude-hooks';
 import { detectHookStatus } from '../hook-detect';
+import { sourceRoot } from '../../runtime/install-layout';
 
-const REPO_PROFILE = join(process.cwd(), 'docs', 'examples', 'settings.hooks.full.json');
-const REPO_SCRIPT = join(process.cwd(), 'hooks', 'spyglass-collect.sh');
+// git 판 소스 위치는 cwd 가 아니라 서버 코드 위치(install-layout.sourceRoot) — 저장소 밖에서 띄워도 같다(B6).
+const REPO_ROOT = sourceRoot();
+const REPO_PROFILE = join(REPO_ROOT, 'docs', 'examples', 'settings.hooks.full.json');
+const REPO_SCRIPT = join(REPO_ROOT, 'hooks', 'spyglass-collect.sh');
 
 const saved = { home: process.env.HOME, root: process.env.SPYGLASS_HOOKS_ROOT };
 let tmp = '';
@@ -56,8 +59,19 @@ describe('resolveHookPaths', () => {
   it('주입이 없으면(git 판) 저장소 루트 기준', () => {
     delete process.env.SPYGLASS_HOOKS_ROOT;
     const p = resolveHookPaths();
-    expect(p).toMatchObject({ source: 'repo', spyglassDir: process.cwd(), script: REPO_SCRIPT, profile: REPO_PROFILE });
+    expect(p).toMatchObject({ source: 'repo', spyglassDir: REPO_ROOT, script: REPO_SCRIPT, profile: REPO_PROFILE, missing: [] });
     expect(getProfilePath('full')).toBe(REPO_PROFILE);
+  });
+
+  it('git 판을 저장소 밖에서 띄워도(cwd 가 다른 폴더) 저장소의 훅 파일을 가리킨다', () => {
+    delete process.env.SPYGLASS_HOOKS_ROOT;
+    const cwd = process.cwd();
+    process.chdir(tmp);
+    try {
+      expect(resolveHookPaths()).toMatchObject({ source: 'repo', spyglassDir: REPO_ROOT, script: REPO_SCRIPT, missing: [] });
+    } finally {
+      process.chdir(cwd);
+    }
   });
 
   it('SPYGLASS_HOOKS_ROOT 가 있으면 동봉 경로, SPYGLASS_DIR 은 그 상위', () => {

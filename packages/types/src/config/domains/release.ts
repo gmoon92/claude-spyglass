@@ -12,7 +12,7 @@ export const releaseConfig = defineConfigDomain({
   prefix: 'release',
   title: '배포·업데이트',
   properties: {
-    'update-channel': { legacyEnv: 'SPYGLASS_UPDATE_CHANNEL', type: 'string', description: '설치 형태(git|tarball|desktop) — 자동 업데이트 경로 결정' },
+    'update-channel': { legacyEnv: 'SPYGLASS_UPDATE_CHANNEL', type: 'string', description: '설치 형태(git|brew|packaged, 배포판이 주입) — 업데이트 방법 결정' },
     'app-version': { legacyEnv: 'SPYGLASS_APP_VERSION', type: 'string', description: '앱 버전 표기 덮어쓰기(데스크톱 번들용)' },
   },
 });

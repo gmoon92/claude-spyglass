@@ -31,7 +31,7 @@ import { configFileError, configFilePath } from '@spyglass/types';
 import { getVersionCache } from '../version-checker';
 import { detectHookStatus } from '../settings/hook-detect';
 import { checkProxyInstalled } from '../settings/proxy-installer';
-import { resolveUpdateChannel } from '../routes/version';
+import { resolveUpdateChannel } from '../runtime/install-layout';
 import { DB_PATH } from '../runtime/config';
 import type { StatusInputs } from './evaluate';
 
