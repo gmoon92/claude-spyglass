@@ -69,6 +69,7 @@ import {
 import { fetchModelUsage } from '../features/dashboard/metrics-fetchers';
 import { CachePanel } from '../features/dashboard/CachePanel';
 import { LoadFailed } from '../components/LoadFailed';
+import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
 import { UsageInsights } from '../features/dashboard/UsageInsights';
 import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import type { CacheStats } from '../features/dashboard/cache-stats';
@@ -132,6 +133,9 @@ export function BrowseLayout(): ReactElement {
   const periodLabel = useMemo(() => rangeLabel(activeRange, tx), [activeRange, tx]);
   // 사용량 한 줄(F3)의 "토큰을 가장 많이 쓴 요청" 기간 — 날짜 필터를 바꿀 때만 다시 계산한다.
   const usageRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
+  // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
+  const projectSessions = useProjectSessions(selectedProject, usageRange, sseResyncs);
+  const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions), [sessions, projectSessions]);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
 
   // 데이터 population 상태.
@@ -460,7 +464,7 @@ export function BrowseLayout(): ReactElement {
     <>
       <BrowseSidebar
         projects={projects}
-        sessions={sessions}
+        sessions={sidebarSessions}
         selectedProject={selectedProject}
         selectedSession={selectedSession}
         sessionsLoading={sessionsLoading}

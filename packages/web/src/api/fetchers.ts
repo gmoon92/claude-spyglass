@@ -261,8 +261,18 @@ export async function fetchAllSessionsResult(
  * 원본(api.js:364)의 getAllSessions().filter merge + setAllSessions + renderBrowserSessions 는
  * **제거** — merge 는 store(호출처) 책임. 본 fetcher 는 프로젝트 결과만 반환.
  */
-export async function fetchSessionsByProject(projectName: string, limit = 200, signal?: AbortSignal): Promise<Session[]> {
-  const url = withQuery(`${API}/api/projects/${encodeURIComponent(projectName)}/sessions`, { limit });
+export async function fetchSessionsByProject(
+  projectName: string,
+  limit = 200,
+  signal?: AbortSignal,
+  range: RangeParams = {},
+): Promise<Session[]> {
+  // range: 날짜 필터 기간(ops #26 — 전체 목록과 같은 기간으로 프로젝트 세션을 따로 읽는다).
+  const url = withQuery(`${API}/api/projects/${encodeURIComponent(projectName)}/sessions`, {
+    limit,
+    from: range.from,
+    to: range.to,
+  });
   const rows = await fetchParsed<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
   return rows as unknown as Session[];
 }
