@@ -37,6 +37,14 @@ export interface SessionToolStats extends ToolStats {
   pct_of_total_tokens: number;
 }
 
+/** 프로젝트 도구 탭 행 — 실행 시간 백분위를 더한다(ux-clarity 점검 M-7). */
+export interface ProjectToolStats extends SessionToolStats {
+  /** 실행 시간 중앙값(ms, 최근접 순위). 시간 기록(>0)이 없으면 0. */
+  p50_duration_ms: number;
+  /** 실행 시간 P95(ms, 최근접 순위). 시간 기록(>0)이 없으면 0. */
+  p95_duration_ms: number;
+}
+
 /**
  * SQL 집계 행에 실제 실패 수(error_count)를 채운다.
  *  - key: 행의 tool_name 이 raw 이름이면 'tool_name', Agent(<type>)/Skill(<name>) 라벨이면 'label'.
@@ -180,7 +188,7 @@ export function getProjectToolStats(
   projectName: string | null,
   fromTs?: number,
   toTs?: number
-): SessionToolStats[] {
+): ProjectToolStats[] {
   // projectName null → project_name 필터 제거(전체 세션). 그 외엔 sessions JOIN 으로 프로젝트 한정.
   const hasProject = projectName != null;
   // 프로젝트 별칭(Migration 070): 이름 하나를 별칭 포함 IN 목록으로 푼다.
@@ -231,5 +239,33 @@ export function getProjectToolStats(
     GROUP BY ${PROJECT_TOOL_LABEL_EXPR}
     ORDER BY total_tokens DESC, call_count DESC
   `).all(...cteParams, ...params) as SessionToolStats[];
-  return withFailures(db, rows, { projectName, fromTs: fromTs || undefined, toTs: toTs || undefined }, 'label', true);
+
+  // 실행 시간 백분위(M-7) — 평균은 21분짜리 한 번에 끌려가 대부분의 실행과 동떨어졌다. 최근접 순위:
+  //   p = 순위가 q·n 이상인 가장 작은 값. 시간 기록 없는 행(0)은 뺀다(평균의 duration_ms > 0 조건과 같다).
+  const pct = db.query(`
+    WITH d AS (
+      SELECT ${PROJECT_TOOL_LABEL_EXPR} AS label, duration_ms,
+             ROW_NUMBER() OVER (PARTITION BY ${PROJECT_TOOL_LABEL_EXPR} ORDER BY duration_ms) AS rn,
+             COUNT(*)     OVER (PARTITION BY ${PROJECT_TOOL_LABEL_EXPR}) AS n
+      FROM requests
+      WHERE ${projectClause}
+        AND type = 'tool_call'
+        AND tool_name IS NOT NULL
+        AND (event_type IS NULL OR event_type = 'tool')
+        AND duration_ms > 0
+        ${tsWhereExtra}
+    )
+    SELECT label,
+           MIN(CASE WHEN rn * 100 >= n * 50 THEN duration_ms END) AS p50,
+           MIN(CASE WHEN rn * 100 >= n * 95 THEN duration_ms END) AS p95
+    FROM d
+    GROUP BY label
+  `).all(...params) as Array<{ label: string; p50: number | null; p95: number | null }>;
+  const pctByLabel = new Map(pct.map((p) => [p.label, p]));
+  const withPct: ProjectToolStats[] = rows.map((r) => {
+    const p = pctByLabel.get(r.tool_name);
+    return { ...r, p50_duration_ms: p?.p50 ?? 0, p95_duration_ms: p?.p95 ?? 0 };
+  });
+  return withFailures(db, withPct, { projectName, fromTs: fromTs || undefined, toTs: toTs || undefined }, 'label', true)
+    .map((r) => ({ ...r, p50_duration_ms: r.p50_duration_ms ?? 0, p95_duration_ms: r.p95_duration_ms ?? 0 }));
 }

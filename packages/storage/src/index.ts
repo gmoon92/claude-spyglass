@@ -189,6 +189,7 @@ export {
   type TypeStats,
   type ToolStats,
   type SessionToolStats,
+  type ProjectToolStats,
   type HourlyStats,
   type StripStats,
   type CacheStats,

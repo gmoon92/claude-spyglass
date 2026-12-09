@@ -71,6 +71,7 @@ export {
 export {
   type ToolStats,
   type SessionToolStats,
+  type ProjectToolStats,
   getToolStats,
   getSessionToolStats,
   getProjectToolStats,
