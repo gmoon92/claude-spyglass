@@ -239,6 +239,7 @@ export function groupMetaDocsByName(rows: MetaDocRowWithExists[]) {
       user_invocable: rep.user_invocable,
       file_path: rep.file_path,
       invocations: Math.max(...g.map((r) => r.invocations)),
+      failures: Math.max(...g.map((r) => r.failures)),
       total_tokens: Math.max(...g.map((r) => r.total_tokens)),
       total_duration_ms: Math.max(...g.map((r) => r.total_duration_ms)),
       last_used_at: maxOf(g.map((r) => r.last_used_at)),

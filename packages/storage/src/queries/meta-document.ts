@@ -5,7 +5,8 @@
  *  - .claude/{agents,skills,commands} 디렉토리에서 발견된 Behavior Definitions 정의를
  *    DB에 보존 (multi-source row 모델 — 동일 이름이 여러 source에 있을 수 있음).
  *  - cwd → 호출 매핑(meta_doc_resolutions)을 함께 관리.
- *  - 집계 VIEW(v_meta_doc_usage)와 카탈로그를 LEFT JOIN한 결과 조회 함수 제공.
+ *  - requests 사용 집계(완료된 호출만)와 카탈로그를 LEFT JOIN한 결과 조회 함수 제공.
+ *    실패 수는 stats_meta_usage_hourly, 폴더 이름(별칭)으로 부른 호출은 정의 행으로 합친다.
  *
  * 데이터 모델 (meta_documents 테이블):
  *  - type        : 'agent' | 'skill' | 'command'
@@ -85,7 +86,10 @@ export interface MetaDocUsageRow {
   description: string | null;
   user_invocable: number | null;
   file_path: string | null;
+  /** 완료된 호출 수(PostToolUse 로 확정된 행). 실패한 시도는 failures 로 따로 센다 — 도구 탭·일별 요약과 같은 정의. */
   invocations: number;
+  /** 실패한 호출 수(PostToolUseFailure, 사용자 중단 제외 — stats_meta_usage_hourly). 시도 수 = invocations + failures. */
+  failures: number;
   total_tokens: number;
   total_duration_ms: number;
   last_used_at: number | null;
@@ -244,9 +248,7 @@ export interface ListMetaDocsFilter {
   /** soft-deleted 포함 여부 (기본 false). */
   includeDeleted?: boolean;
   /**
-   * 사용 집계 시간 윈도우(Unix ms). 둘 중 하나라도 지정되면 v_meta_doc_usage VIEW 대신
-   * requests 테이블 인라인 GROUP BY로 invocations/tokens/last_used_at을 산출한다.
-   * 미지정 시 전체 기간(VIEW 사용).
+   * 사용 집계 시간 윈도우(Unix ms). 미지정 시 전체 기간(원본 보존 기간 안).
    *
    * meta-docs-date-range-filter (2026-05-21): 카탈로그 영역이 글로벌 date-range 필터에
    * 무관하게 노출되던 회귀를 수정. 화면 상단 #dateFilter가 발행하는 active-range를
@@ -272,7 +274,7 @@ export interface ListMetaDocsFilter {
 }
 
 /**
- * 카탈로그를 v_meta_doc_usage VIEW와 LEFT JOIN하여 한 표로 반환.
+ * 카탈로그를 사용 집계와 LEFT JOIN하여 한 표로 반환.
  *
  * - 카탈로그에만 있고 호출 0건 → invocations=0, last_used_at=null (정리 후보)
  * - 호출만 있고 카탈로그 미존재 → 카탈로그 컬럼이 null인 행 (id=null로 식별)
@@ -313,21 +315,17 @@ export function listMetaDocsWithUsage(
   // (카탈로그에 없는 호출은 어디 source인지 모르므로 source_root 필터 시 자동 제외)
   const includeOrphans = filter.source_root === undefined;
 
-  // meta-docs-date-range-filter (2026-05-21):
-  //   filter.fromTs/toTs 중 하나라도 주어지면 v_meta_doc_usage VIEW(=전체 기간 집계) 대신
-  //   인라인 GROUP BY 서브쿼리를 사용해 시간 윈도우로 좁힌다.
-  //   - VIEW의 컬럼 셰이프(type/name/invocations/total_tokens/total_duration_ms/
-  //     last_used_at/first_used_at)와 동일하게 맞춰서 호출부 SQL은 변경 없이 사용.
-  //   - usageParams는 인라인 사용 시 'fromTs ≤ timestamp ≤ toTs' 바인딩에 사용된다.
-  //
-  // meta-docs-project-filter-parity (2026-05-21):
-  //   filter.project가 주어지면 위 VIEW는 sessions JOIN을 지원하지 않으므로 동일하게
-  //   인라인 경로로 강제 전환하고, 각 분기 WHERE에 sessions(project_name=?) 제약을 끼운다.
-  //   project만 주어지고 range는 없는 경우에도 인라인 경로를 타며, 이때 timestamp 절은
-  //   [0, MAX_SAFE_INTEGER] 로 사실상 무효화된다.
-  const hasRange = filter.fromTs !== undefined || filter.toTs !== undefined;
+  // 사용 집계 — 단일 `WITH usage` CTE 로 묶어 LEFT JOIN + orphan UNION 양쪽에서 재사용(SQLite 가 1회 materialize).
+  //   - Skill/Agent 는 `tool_name IN ('Agent','Skill')` + `GROUP BY tool_name, tool_detail` 로 써야
+  //     부분 인덱스(idx_requests_meta_doc*)가 채택된다(meta-docs-query-cte 2026-06-07).
+  //   - 호출 수는 **완료된 호출만** 센다(ux-clarity 점검 M-5). 실패한 호출은 PostToolUse 가 오지 않아
+  //     pre_tool 행으로 남는데, 예전엔 이 행까지 세어 도구 탭(완료만)·일별 요약(calls)과 숫자가 달랐다.
+  //     규칙은 stats_meta_usage_hourly 트리거(073)와 같다 — 실패 수는 아래 failures 로 따로 붙인다.
+  //   - 예전의 전체 기간 경로(v_meta_doc_usage VIEW)는 pre_tool 을 거르지 못해 쓰지 않는다. 기간이 없으면
+  //     timestamp 절을 [0, MAX_SAFE_INTEGER] 로 무효화한다.
+  //   - project 가 주어지면 sessions(project_name, 별칭 포함) 세션의 호출만 합산한다
+  //     (meta-docs-project-filter-parity — 흐름 그래프와 같은 집계).
   const hasProject = filter.project !== undefined && filter.project !== '';
-  const useInline = hasRange || hasProject;
   const rangeFrom = filter.fromTs !== undefined ? filter.fromTs : 0;
   const rangeTo   = filter.toTs   !== undefined ? filter.toTs   : Number.MAX_SAFE_INTEGER;
   // 프로젝트 별칭(Migration 070): 개명 전 이름의 세션도 같은 프로젝트로 묶어 IN 목록으로 푼다.
@@ -336,20 +334,7 @@ export function listMetaDocsWithUsage(
     ? `AND session_id IN (SELECT id FROM sessions WHERE ${projectMatch.sql})`
     : '';
 
-  // meta-docs-query-cte (2026-06-07): 사용 집계를 단일 `WITH usage` CTE 로 묶어
-  //   LEFT JOIN + orphan UNION 양쪽에서 재사용한다. 두 가지 동시 개선:
-  //   (1) agent/skill 통합 IN-form — `tool_name = 'Agent'` 단일 등치는 부분 인덱스
-  //       idx_requests_meta_doc(tool_name IN ('Agent','Skill')) 의 가드를 구문적으로 함의하지
-  //       못해 옵티마이저가 idx_requests_timestamp 풀스캔 + TEMP B-TREE 로 떨어졌다.
-  //       `tool_name IN ('Agent','Skill')` + `GROUP BY tool_name, tool_detail` 로 쓰면
-  //       covering idx_requests_meta_doc 가 채택되고 GROUP BY 정렬용 TEMP B-TREE 도 사라진다.
-  //       VIEW 와 동일한 type 리터럴('agent'/'skill') 셰이프는 CASE tool_name 매핑으로 보존.
-  //   (2) CTE materialize — 과거엔 동일 집계 서브쿼리를 LEFT JOIN 용/orphan 용으로 2번
-  //       인라인해 두 번 계산했다. SQLite 는 여러 번 참조되는 CTE 를 MATERIALIZE 하므로
-  //       usage 가 1회만 계산된다(바인딩 파라미터도 절반).
-  //   range='all'(useInline=false) 경로는 기존 v_meta_doc_usage VIEW 를 CTE 로 감싸 동일하게
-  //   1회 materialize — VIEW 를 두 번 참조하던 중복 계산도 함께 제거된다.
-  const usageCte = useInline ? `
+  const usageCte = `
     SELECT
       CASE tool_name WHEN 'Agent' THEN 'agent' ELSE 'skill' END AS type,
       tool_detail AS name,
@@ -360,6 +345,7 @@ export function listMetaDocsWithUsage(
       MIN(timestamp) AS first_used_at
     FROM requests
     WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
+      AND (event_type IS NULL OR event_type != 'pre_tool')
       AND timestamp >= ? AND timestamp <= ?
       ${projectClause}
     GROUP BY tool_name, tool_detail
@@ -373,15 +359,12 @@ export function listMetaDocsWithUsage(
       AND timestamp >= ? AND timestamp <= ?
       ${projectClause}
     GROUP BY slash_command
-  ` : `SELECT * FROM v_meta_doc_usage`;
+  `;
 
-  // CTE 는 1회만 바인딩(materialize). useInline 시 2 분기 × (from, to, project?) 파라미터.
-  //   range만이면 4개, project까지면 4 + 2×(별칭 포함 이름 수)개. range='all' 이면 0개.
-  const usageCteParams: (string | number)[] = useInline
-    ? (projectMatch
-        ? [rangeFrom, rangeTo, ...projectMatch.params, rangeFrom, rangeTo, ...projectMatch.params]
-        : [rangeFrom, rangeTo, rangeFrom, rangeTo])
-    : [];
+  // CTE 는 1회만 바인딩(materialize). 2 분기 × (from, to, project?) 파라미터.
+  const usageCteParams: (string | number)[] = projectMatch
+    ? [rangeFrom, rangeTo, ...projectMatch.params, rangeFrom, rangeTo, ...projectMatch.params]
+    : [rangeFrom, rangeTo, rangeFrom, rangeTo];
 
   const sql = `
     WITH usage AS (${usageCte})
@@ -420,11 +403,10 @@ export function listMetaDocsWithUsage(
     )
     ${orphanFilter}
     ` : ''}
-    ORDER BY invocations DESC, last_used_at DESC
   `;
 
   // 바인딩 순서 (CTE materialize 로 usage 파라미터는 1회만):
-  //   1) WITH usage 의 CTE 파라미터 (useInline 시 range만 4개 / project까지 4 + 2×이름 수, 'all'이면 0개)
+  //   1) WITH usage 의 CTE 파라미터 (range 4개 / project 까지면 4 + 2×이름 수)
   //   2) 카탈로그 LEFT 조건 (type/source_root)
   //   3) (orphan) type 필터 파라미터 — usage 는 CTE 재참조라 추가 바인딩 없음
   const allParams: (string | number)[] = [
@@ -432,7 +414,140 @@ export function listMetaDocsWithUsage(
     ...leftParams,
     ...(includeOrphans ? orphanParams : []),
   ];
-  return db.query(sql).all(...allParams) as unknown as MetaDocUsageRow[];
+  const rows = (db.query(sql).all(...allParams) as Array<Omit<MetaDocUsageRow, 'failures'>>)
+    .map((r) => ({ ...r, failures: 0 }));
+
+  const aliases = buildAliasMap(rows);
+  const merged = includeOrphans ? mergeAliasOrphans(rows, aliases) : rows;
+  addFailures(db, merged, aliases, {
+    fromTs: filter.fromTs, toTs: filter.toTs, project: hasProject ? filter.project! : undefined,
+    type: filter.type, includeOrphans,
+  });
+  return merged.sort(compareUsage);
+}
+
+/** 기본 순서 — invocations desc, 동률이면 last_used_at desc(없는 행 뒤로). 예전 SQL ORDER BY 와 같다. */
+function compareUsage(a: MetaDocUsageRow, b: MetaDocUsageRow): number {
+  if (b.invocations !== a.invocations) return b.invocations - a.invocations;
+  return (b.last_used_at ?? -Infinity) - (a.last_used_at ?? -Infinity);
+}
+
+const aliasKey = (type: string, name: string): string => `${type}\u0000${name}`;
+
+/**
+ * 정의 파일 위치에서 나오는 호출 이름 — 스킬은 폴더 이름(`skills/<dir>/SKILL.md`), 에이전트·명령은 파일 이름.
+ * Claude Code 는 frontmatter name 과 폴더 이름 어느 쪽으로도 부를 수 있어(예: `cc:fetch` ↔ `claudecode-fetch`)
+ * 두 이름의 호출이 모두 requests 에 남는다(ux-clarity 점검 M-12).
+ */
+export function metaDocCallAlias(type: MetaDocType, filePath: string | null): string | null {
+  if (!filePath) return null;
+  const parts = filePath.split(/[\\/]/).filter(Boolean);
+  const base = parts[parts.length - 1];
+  if (!base) return null;
+  if (type === 'skill') return base === 'SKILL.md' && parts.length >= 2 ? parts[parts.length - 2] : null;
+  return base.endsWith('.md') ? base.slice(0, -3) : null;
+}
+
+/**
+ * (type, 별칭) → 정의 이름. 지금 있는 정의(삭제 안 됨)만 보고, 별칭이 다른 정의의 이름과 같으면
+ * 그 정의가 이긴다(별칭으로 가로채지 않는다).
+ */
+function buildAliasMap(rows: ReadonlyArray<Omit<MetaDocUsageRow, 'failures'>>): Map<string, string> {
+  const names = new Set<string>();
+  for (const r of rows) if (r.id != null && r.deleted_at == null) names.add(aliasKey(r.type, r.name));
+  const map = new Map<string, string>();
+  for (const r of rows) {
+    if (r.id == null || r.deleted_at != null) continue;
+    const alias = metaDocCallAlias(r.type, r.file_path);
+    if (!alias || alias === r.name || names.has(aliasKey(r.type, alias))) continue;
+    map.set(aliasKey(r.type, alias), r.name);
+  }
+  return map;
+}
+
+/** 별칭 이름으로 잡힌 미등록 행을 정의 행(같은 이름의 모든 경로 행)에 더하고 미등록 행은 지운다. */
+function mergeAliasOrphans(rows: MetaDocUsageRow[], aliases: Map<string, string>): MetaDocUsageRow[] {
+  if (aliases.size === 0) return rows;
+  const out: MetaDocUsageRow[] = [];
+  const pending: MetaDocUsageRow[] = [];
+  for (const r of rows) {
+    if (r.id == null && aliases.has(aliasKey(r.type, r.name))) pending.push(r);
+    else out.push(r);
+  }
+  for (const o of pending) {
+    const target = aliases.get(aliasKey(o.type, o.name))!;
+    for (const r of out) {
+      if (r.id == null || r.type !== o.type || r.name !== target) continue;
+      r.invocations += o.invocations;
+      r.total_tokens += o.total_tokens;
+      r.total_duration_ms += o.total_duration_ms;
+      r.last_used_at = maxNullable(r.last_used_at, o.last_used_at);
+      r.first_used_at = minNullable(r.first_used_at, o.first_used_at);
+    }
+  }
+  return out;
+}
+
+function maxNullable(a: number | null, b: number | null): number | null {
+  return a == null ? b : b == null ? a : Math.max(a, b);
+}
+function minNullable(a: number | null, b: number | null): number | null {
+  return a == null ? b : b == null ? a : Math.min(a, b);
+}
+
+/**
+ * 실패 수를 붙인다 — stats_meta_usage_hourly.failures(PostToolUseFailure, 사용자 중단 제외)가 단일 출처.
+ * 시간 버킷이라 기간 경계는 시 단위로 넓게 잡힌다(일별 요약 getMetaUsageDaily 와 같은 규칙).
+ * 정의 행이 없는 이름의 실패는 미등록 행으로 더한다(완료 호출 0 이어도 사용 흔적이다).
+ */
+function addFailures(
+  db: Database,
+  rows: MetaDocUsageRow[],
+  aliases: Map<string, string>,
+  f: { fromTs?: number; toTs?: number; project?: string; type?: MetaDocType; includeOrphans: boolean },
+): void {
+  const where: string[] = ['h.failures > 0'];
+  const params: Array<string | number> = [];
+  if (f.fromTs !== undefined) { where.push('h.hour_ts >= ?'); params.push(Math.floor(f.fromTs / 1000 / 3600) * 3600); }
+  if (f.toTs !== undefined) { where.push('h.hour_ts <= ?'); params.push(Math.floor(f.toTs / 1000)); }
+  if (f.type) { where.push('h.kind = ?'); params.push(f.type); }
+  if (f.project) {
+    const m = projectNameIn(db, 'COALESCE(s.project_name, h.project_name)', f.project);
+    where.push(m.sql);
+    params.push(...m.params);
+  }
+  const failures = db.query(`
+    SELECT h.kind AS type, h.name AS name, SUM(h.failures) AS failures
+      FROM stats_meta_usage_hourly h
+      LEFT JOIN sessions s ON s.id = h.session_id
+     WHERE ${where.join(' AND ')}
+     GROUP BY h.kind, h.name
+  `).all(...params) as Array<{ type: MetaDocType; name: string; failures: number }>;
+  if (failures.length === 0) return;
+
+  const byKey = new Map<string, MetaDocUsageRow[]>();
+  for (const r of rows) {
+    const k = aliasKey(r.type, r.name);
+    const list = byKey.get(k);
+    if (list) list.push(r); else byKey.set(k, [r]);
+  }
+  for (const fl of failures) {
+    const name = aliases.get(aliasKey(fl.type, fl.name)) ?? fl.name;
+    const targets = byKey.get(aliasKey(fl.type, name));
+    if (targets) {
+      for (const r of targets) r.failures += fl.failures;
+      continue;
+    }
+    if (!f.includeOrphans) continue;
+    const orphan: MetaDocUsageRow = {
+      id: null, type: fl.type, name, source: null, source_root: null, description: null,
+      user_invocable: null, file_path: null, invocations: 0, failures: fl.failures,
+      total_tokens: 0, total_duration_ms: 0, last_used_at: null, first_used_at: null,
+      first_seen_at: null, deleted_at: null,
+    };
+    rows.push(orphan);
+    byKey.set(aliasKey(fl.type, name), [orphan]);
+  }
 }
 
 /**
