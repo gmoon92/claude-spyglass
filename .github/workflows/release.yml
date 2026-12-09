@@ -10,27 +10,31 @@
 #
 # 잡:
 #   1) create-release (ubuntu)   릴리스를 한 곳에서만 만든다(동시 생성 race 방지).
-#   2) build (macOS arm64)       scripts/build-release-assets.sh 로 서버 tarball 2개 + 앱 zip/dmg 4개 + sha256 을
-#                                만든다(arm64·x64 모두 교차 빌드).
-#   3) build-intel (macOS Intel) build 가 러너를 못 받아 cancelled 로 끝났을 때만 같은 절차를 Intel 러너에서 돈다.
-#   4) tap (ubuntu)              scripts/update-tap.sh 로 tap-template 을 gmoon92/homebrew-spyglass 에 그리고(버전·sha256 채움) 푸시.
+#   2) build (macOS)             scripts/build-release-assets.sh 로 서버 tarball 2개 + 앱 zip/dmg 4개 + sha256 을
+#                                만든다(arm64·x64 모두 교차 빌드라 러너 arch 와 무관). 러너 라벨은 inputs.runner, 기본 macos-latest.
+#   3) tap (ubuntu)              scripts/update-tap.sh 로 tap-template 을 gmoon92/homebrew-spyglass 에 그리고(버전·sha256 채움) 푸시.
+#   arm64 러너를 못 받았을 때의 Intel 대체 빌드는 이 파일이 아니라 release-fallback.yml 이 맡는다(아래).
 #
-# 러너 대기 — 운영 노하우 (2026-12-08 근거: run 48068256917·48073817252·48078659697 의 잡 기록·annotation):
+# 러너 대기 — 운영 노하우 (2026-12-08 근거: run 48068256917·48073817252·48078659697·48095657366 의 잡 기록·annotation):
 #   - GitHub 가 macOS arm64 호스티드 러너 용량 부족을 공지했다("Due to capacity constraints, jobs targeting macOS arm64
 #     runners may experience longer queue times."). macos-latest 는 macos-26-arm64 라서 이 풀에 걸린다.
 #   - 대기 중 잡은 5분 간격으로 러너를 다시 요청하는 것으로 보인다: 받는 시점이 5분03~04초에 몰렸고, 끝내 못 받으면
-#     15분 00초에 "not acquired by Runner … even after multiple attempts" 로 잡만 cancelled(run 은 failure)가 된다.
+#     15분 00초에 "not acquired by Runner … even after multiple attempts" 로 잡은 cancelled, run 은 failure 가 된다.
+#     사람이 취소하면 run 이 cancelled 다 — release-fallback.yml 은 이 차이로 둘을 가른다.
+#   - 같은 run 안의 후속 잡으로는 대체 빌드를 못 한다(4.15.0 실측, run 48095657366): 앞 잡이 cancelled 면 후속 잡에서
+#     cancelled() 가 참이 되어 `!cancelled() && needs.build.result == 'cancelled'` 잡이 skipped 됐다. always() 로 바꾸면
+#     사람이 run 을 취소해도 돌고, 취소 때 if 를 다시 계산해 참이면 그 잡은 취소되지 않는다(공식 문서 "Workflow cancellation
+#     reference") — 사람이 멈출 수 없는 Intel 빌드가 된다. 그래서 run 이 끝난 뒤 별도 워크플로(workflow_run)로 넘긴다.
 #   - 기다릴지 끊을지 기준 (로컬 릴리스는 4.14.1 실측 102초 — 오래 걸리는 건 러너 대기뿐):
-#       기본      run 을 그냥 둔다. 15분 뒤 build-intel 이 Intel 러너로 이어 받는다(사람 손 없이 끝까지 감).
-#       급할 때   build 가 5분 넘게 queued 면(5분03초 재요청에도 못 받은 것) run 을 취소하고
-#                 scripts/release-local.sh <version> --tap ../homebrew-spyglass 로 끝낸다.
-#                 run 을 취소하면 build-intel 도 돌지 않는다(!cancelled()). 둘 다 올리는 일을 막으려고
-#                 release-local.sh 는 CI run 이 남아 있으면 시작하지 않는다.
+#       기본      run 을 그냥 둔다. 15분 뒤 release-fallback 이 Intel 러너로 이어 받는다(사람 손 없이 끝까지 감).
+#       급할 때   build 가 5분 넘게 queued 면 run 을 취소하고 scripts/release-local.sh <version> --tap ../homebrew-spyglass.
+#                 사람이 취소한 run 은 release-fallback 이 이어 받지 않는다. 둘 다 올리는 일을 막으려고
+#                 release-local.sh 는 CI 릴리스 run(auto-release·release·release-fallback)이 남아 있으면 시작하지 않는다.
 #       금지      CI 가 빌드 중이거나 tap 이 이미 그 버전인데 로컬로 다시 올리기 — sha256 이 바뀌어 brew 설치가 깨진다
-#                 (두 빌드 잡과 release-local.sh 가 tap 버전을 보고 거부한다).
-#   - Intel 러너까지 못 받으면 run 이 failure 로 끝나 GitHub 실패 메일이 온다 → 위 '급할 때' 와 같이 로컬로.
+#                 (build 잡과 release-local.sh 가 tap 버전을 보고 거부한다).
+#   - Intel 러너까지 못 받으면 release-fallback run 이 failure 로 끝나 GitHub 실패 메일이 온다 → 위 '급할 때' 와 같이 로컬로.
 #   - 큐 대기에는 timeout-minutes 가 적용되지 않는다(실행 시간에만 적용). 대기 상한은 GitHub 의 15분뿐이다.
-#   - -large/-xlarge 라벨은 유료 larger runner 라 쓰지 않는다. macos-26-intel 이 사라지면 macos-15-intel 로 바꾼다.
+#   - -large/-xlarge 라벨은 유료 larger runner 라 쓰지 않는다. macos-26-intel 이 사라지면 release-fallback.yml 의 라벨을 macos-15-intel 로.
 #
 # tap 인증 (둘 중 하나, 저장소 Settings → Secrets and variables → Actions):
 #   - TAP_DEPLOY_KEY: tap 저장소 deploy key(Allow write access)의 개인 키 — 권장. 그 저장소 하나만, 만료 없음.
@@ -52,12 +56,22 @@ on:
       tag:
         description: "다시 빌드할 기존 태그 (예: v4.12.2)"
         required: true
+      runner:
+        description: "빌드 러너 — arm64 가 안 잡히면 Intel"
+        type: choice
+        options: [macos-latest, macos-26-intel, macos-15-intel]
+        default: macos-latest
   workflow_call:
     inputs:
       tag:
         description: "릴리스할 태그 (예: v4.12.2)"
         required: true
         type: string
+      runner:
+        description: "빌드 러너 라벨 (기본 macos-latest = arm64, release-fallback 은 macos-26-intel)"
+        required: false
+        type: string
+        default: macos-latest
     secrets:
       TAP_DEPLOY_KEY:
         required: false
@@ -93,13 +107,11 @@ jobs:
           fi
 
   build:
-    name: Build release assets (macOS arm64 runner)
+    name: Build release assets (${{ inputs.runner || 'macos-latest' }})
     needs: create-release
-    runs-on: macos-latest   # = macos-26-arm64. 용량 부족 시 15분 뒤 cancelled → build-intel
-    timeout-minutes: 40
-    # build-intel 이 이 스텝을 그대로 복사해 쓴다 — 고칠 때 두 곳 함께.
-    #   로컬 액션(./.github/actions/…)으로 빼지 않은 이유: 로컬 액션은 체크아웃한 **태그** 코드에서 찾으므로,
-    #   그 액션이 없는 옛 태그를 workflow_dispatch 로 다시 빌드하면 깨진다.
+    # push(tag) 트리거엔 inputs 가 없어 기본값. macos-latest = macos-26-arm64 — 용량 부족이면 15분 뒤 cancelled → release-fallback.
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    timeout-minutes: 60
     # 호스트 arch 와 무관하다: 서버는 bun --target 교차 컴파일, 앱은 electron-builder 가 arm64·x64 를 모두 만든다
     #   (네이티브 의존성 없음). 그래서 어느 macOS 러너에서 돌아도 산출물 6개 + sha256 이 같다.
     steps:
@@ -149,71 +161,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
-        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/release-assets/*
-
-      - name: Summary
-        shell: bash
         run: |
-          { echo "### $RELEASE_TAG 산출물 (러너 $(uname -m))"; echo '```'; (cd dist/release-assets && cat *.sha256); echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-  build-intel:
-    name: Build release assets (macOS Intel runner, fallback)
-    needs: [create-release, build]
-    # 러너를 못 받은 잡은 cancelled 로, run 은 failure 로 끝난다 → !cancelled() 가 참이라 여기로 온다.
-    # 사람이 run 을 취소하면 !cancelled() 가 거짓이라 돌지 않는다.
-    # 빌드 자체가 실패(failure)한 경우는 Intel 에서도 같이 실패하므로 다시 돌지 않는다.
-    if: ${{ !cancelled() && needs.create-release.result == 'success' && needs.build.result == 'cancelled' }}
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    # 스텝은 build 와 똑같이 유지한다(고칠 때 두 곳 함께).
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ env.RELEASE_TAG }}
-
-      - name: Refuse if tap already points to this version
-        # 빌드는 재현되지 않는다(같은 태그도 sha256 이 매번 바뀜). tap 이 이미 이 버전이면 다시 올리는 순간 brew 설치가 깨진다.
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          V="${RELEASE_TAG#v}"
+          # 빌드하는 몇 분 사이에 로컬 릴리스가 tap 을 먼저 갱신했을 수 있다 — 올리기 직전에 한 번 더 본다.
           TAP_V="$(gh api repos/gmoon92/homebrew-spyglass/contents/Formula/spyglass.rb -H "Accept: application/vnd.github.raw" \
                     | sed -nE 's/^  version "([^"]+)".*/\1/p' | head -1)"
-          echo "[release] tap version: ${TAP_V:-?} / release: $V"
-          if [[ "$TAP_V" == "$V" ]]; then
-            echo "::error::tap 이 이미 $V 를 가리킨다 — 다시 빌드·업로드하면 sha256 이 바뀌어 brew 설치가 깨진다. 고칠 것이 있으면 새 버전으로"
+          if [[ "$TAP_V" == "${TAG#v}" ]]; then
+            echo "::error::빌드 중에 tap 이 ${TAG#v} 로 갱신됐다 — 올리지 않는다(올리면 sha256 이 tap 과 어긋난다)"
             exit 1
           fi
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          # Bun 1.3.12 darwin-arm64 서명 영역 잘림 버그는 BUN_NO_CODESIGN_MACHO_BINARY + ad-hoc codesign 으로 우회한다.
-          bun-version: "1.3.12"
-
-      - name: Install workspace deps
-        run: bun install --frozen-lockfile
-
-      - name: Build all assets
-        shell: bash
-        run: ./scripts/build-release-assets.sh "${RELEASE_TAG#v}"
-
-      - name: Sanity check — ad-hoc signatures
-        shell: bash
-        run: |
-          V="${RELEASE_TAG#v}"
-          echo "[release] runner arch: $(uname -m)"
-          codesign -dv "dist/release/spyglass-$V-darwin-arm64/bin/spyglass" 2>&1 | grep -E "Signature" || true
-          codesign -dv "dist/desktop/mac-arm64/Claude Spyglass.app" 2>&1 | grep -E "Signature" || true
-
-      - name: Upload assets to GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ env.RELEASE_TAG }}
-        run: gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/release-assets/*
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber dist/release-assets/*
 
       - name: Summary
         shell: bash
@@ -222,9 +178,7 @@ jobs:
 
   tap:
     name: Update Homebrew tap
-    needs: [build, build-intel]
-    # 두 빌드 중 하나가 성공하면 돈다(build-intel 은 보통 skipped).
-    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build-intel.result == 'success') }}
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

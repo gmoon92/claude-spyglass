@@ -1,0 +1,86 @@
+#
+# release-fallback.yml — 릴리스 run 이 macOS arm64 러너를 못 받아 실패하면, 같은 태그를 Intel 러너로 다시 빌드한다.
+#
+# 왜 별도 워크플로인가 (release.yml 머리 주석 "러너 대기" 참고):
+#   같은 run 안 후속 잡으로 두면, 앞 잡이 cancelled 일 때 후속 잡에서 cancelled() 가 참이 되어 `!cancelled()` 조건 잡이 skipped 된다
+#   (4.15.0 run 48095657366 실측). always() 로 두면 사람이 run 을 취소해도 돌고 취소되지도 않는다(공식 문서 Workflow cancellation reference).
+#   run 이 끝난 뒤 결론으로 가르면 둘이 깔끔하게 갈린다:
+#     러너 미확보  → build 잡 cancelled, run conclusion failure   (48073817252·48095657366)
+#     사람이 취소  → run conclusion cancelled                     (48085343448·48090913084)
+#     빌드 실패    → build 잡 failure — Intel 에서도 같이 실패하므로 다시 돌지 않는다
+#
+# 흐름: (auto-release 또는 release run 완료) → gate(ubuntu): 결론·build 잡·태그 확인 → release.yml 을 runner=macos-26-intel 로 호출
+#   create-release 는 이미 있는 릴리스를 재사용, build 잡의 tap 가드가 이미 갱신된 버전이면 멈춘다.
+#
+# 제약(공식 문서 "Events that trigger workflows" → workflow_run):
+#   - 이 파일이 기본 브랜치(main)에 있어야 동작한다.
+#   - workflow_run 연쇄는 3단계까지 — auto-release → release-fallback 은 2단계.
+#   - 이 워크플로가 부르는 release.yml 은 이 run 의 일부라 다시 release-fallback 을 깨우지 않는다(무한 반복 없음).
+#   - Intel 러너까지 못 받으면 이 run 이 failure → GitHub 실패 메일 → scripts/release-local.sh <version> --tap <tap 경로>.
+
+name: release-fallback
+
+on:
+  workflow_run:
+    workflows: [auto-release, release]
+    types: [completed]
+
+permissions:
+  contents: write   # release.yml 이 릴리스 업로드
+  actions: read     # gate 가 실패한 run 의 잡 목록을 읽는다
+
+concurrency:
+  group: release-fallback-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Decide Intel fallback
+    # push 로 시작된 run 만(사람이 workflow_dispatch 로 돌린 재빌드는 사람이 runner 를 골라 다시 돌린다).
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.decide.outputs.tag }}
+      fallback: ${{ steps.decide.outputs.fallback }}
+    steps:
+      - name: Check failed run
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          echo "[fallback] 실패한 run: $RUN_URL"
+          BUILD="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
+                    --jq '.jobs[] | select(.name | test("Build release assets")) | .conclusion')"
+          echo "[fallback] build 잡 결론: ${BUILD:-없음}"
+          if ! grep -qx cancelled <<<"$BUILD"; then
+            echo "fallback=false" >> "$GITHUB_OUTPUT"
+            echo "[fallback] build 잡이 러너 미확보(cancelled)가 아니다 — 대체 빌드 안 함"
+            exit 0
+          fi
+          V="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$SHA" -H "Accept: application/vnd.github.raw" | jq -r .version)"
+          TAG="v$V"
+          TAG_SHA="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha 2>/dev/null || true)"
+          if [[ "$TAG_SHA" != "$SHA" ]]; then
+            echo "::error::태그 $TAG(${TAG_SHA:-없음})가 실패한 run 의 커밋($SHA)과 다르다 — 대체 빌드를 하지 않는다"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "fallback=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::arm64 러너를 받지 못한 $TAG 를 Intel 러너(macos-26-intel)로 다시 빌드한다"
+
+  release:
+    needs: gate
+    if: needs.gate.outputs.fallback == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.gate.outputs.tag }}
+      runner: macos-26-intel
+    secrets: inherit
