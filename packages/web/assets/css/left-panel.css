@@ -303,7 +303,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
-  padding: 0 4px;
+  padding: 0 1px;
   border-radius: 3px;
   border: 1px solid transparent;
   color: var(--text-3);
@@ -319,3 +319,10 @@
   background: var(--color-danger-soft);
   border-color: rgba(244,113,116,0.45);
 }
+
+/* 세션 행 한 줄 폭(D7 후속) — 컨텍스트 % 칩이 더해지며 224px 패널에서 [ID·시각·토큰·%·상태] 합이
+   셀 안쪽을 넘어 세션 ID 가 'e5a3…' 4자로 줄었다. 셀 여백 12→4px·항목 간격 8→4px·칩 여백 4→1px 로
+   en 최장(ID 8자 53 + '35m ago' 47 + 토큰 40 + 칩 26 + 상태 8 + 간격 16px)이 1024px 실측으로 들어간다. */
+#browserSessionsBody td { padding-left: 4px; padding-right: 4px; }
+#browserSessionsBody tr td:first-child { padding-left: 2px; } /* + 투명 border 2px = 4px */
+#browserSessionsBody .sess-row-header { gap: 4px; }
