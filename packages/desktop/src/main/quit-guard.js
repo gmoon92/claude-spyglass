@@ -88,3 +88,31 @@ export function updateConfirmOptions(count, version) {
     cancelId: 1,
   };
 }
+
+/**
+ * 앱이 붙은 brew services 서버를 업그레이드하고 다시 시작하기 전에 물을지 — 서버 자체를 다시 시작하므로
+ * 앱 종료와 달리 모드(spawned/attached)와 무관하게 활성 세션이 1개 이상이면 묻는다. 모르면(null) 묻지 않는다.
+ * @param {number|null} count
+ */
+export function shouldConfirmServerRestart(count) {
+  return typeof count === 'number' && count > 0;
+}
+
+/**
+ * 서버 업그레이드 다시 시작 전 확인 창 옵션. 기본 버튼은 취소.
+ * @param {number} count 활성 프록시 세션 수
+ * @param {string} serverVersion 지금 서버 버전
+ */
+export function serverRestartConfirmOptions(count, serverVersion) {
+  return {
+    type: 'warning',
+    title: 'spyglass 서버 업데이트',
+    message: `서버(v${serverVersion})를 다시 시작하면 프록시를 쓰는 활성 Claude 세션 ${count}개가 끊깁니다.`,
+    detail:
+      '다시 시작하는 동안 이 세션들의 요청이 오류가 납니다.\n' +
+      '세션을 끝낸 뒤 업데이트하거나, 나중에 메뉴에서 업데이트할 수 있습니다.',
+    buttons: ['업데이트 후 서버 다시 시작', '취소'],
+    defaultId: 1,
+    cancelId: 1,
+  };
+}

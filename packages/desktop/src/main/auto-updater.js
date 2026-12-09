@@ -18,13 +18,14 @@
  *   메뉴 "Check for Updates…"(명시 요청)는 서버에 재확인을 요청(?recheck=1)하고 결과를 창으로 보여 준다.
  *   새 버전이 준비돼 있으면 그 창에서 [업데이트 후 다시 시작] 을 고를 수 있다.
  *
- *   서버: 앱이 붙은 brew services 서버가 앱과 다른 버전이면 묻지 않고 brew upgrade + services restart(autoUpgradeServer).
+ *   서버: 앱이 붙은 brew services 서버가 앱과 다른 버전이면 같은 방식으로 알리기만 한다(offerServerUpgrade).
+ *         누르면 활성 세션 확인 → brew upgrade + services restart(applyServerUpgrade). 사용자 결정을 서버에도 적용(2026-12-10).
  *         앱 번들 서버는 server-process.ensureServer 가 이미 교체한다. 개발 서버(git)는 건드리지 않는다.
  *
  * 호출 흐름:
  *   main.js (창 표시 후) → startAutoUpdate(serverOrigin, { confirmRestart }) → checkForUpdates({ interactive: false }) 즉시 + 주기 + 창 포커스
  *   main.js ipcMain 'update:apply' / 메뉴 업데이트 항목 / 알림 클릭 → applyUpdate()
- *   main.js (attach 결과 action === 'brew') → autoUpgradeServer(server, reload)
+ *   main.js (attach 결과 action === 'brew') → offerServerUpgrade(server, reload) → (알림·메뉴 클릭) applyServerUpgrade()
  *   menu.js Help > "Check for Updates…" → checkForUpdates({ interactive: true })
  */
 
@@ -42,6 +43,11 @@ let upgrading = false;
 export const updateOffer = createUpdateOffer();
 /** 다시 시작 전 확인(활성 프록시 세션) — main.js 가 startAutoUpdate 로 넣는다. 없으면 묻지 않는다. */
 let confirmRestart = async () => true;
+/** 앱이 붙은 brew services 서버 맞추기 제안(version = 지금 서버 버전). 메뉴가 구독한다. */
+export const serverUpgradeOffer = createUpdateOffer();
+/** 서버 업그레이드 다시 시작 전 확인·완료 후 화면 다시 불러오기 — offerServerUpgrade 가 받는다. */
+let serverUpgradeHooks = { confirm: async () => true, onRestarted: () => {} };
+let serverUpgrading = false;
 /** brew 가 아직 새 버전을 모르는(tap 갱신 전) 릴리스 — TAP_RETRY_MS 뒤 다시 시도한다(update-retry.js). */
 const tapRetry = createTapRetryGate();
 /** 최신 태그를 물어볼 서버 origin — startAutoUpdate 가 정한다. 그 전(서버 준비 전)의 확인은 실패로 처리. */
@@ -210,17 +216,40 @@ export function startAutoUpdate(origin, opts = {}) {
 }
 
 /**
- * 앱이 붙은 brew services 서버가 앱과 다른 버전이면 묻지 않고 같은 버전으로 올리고 다시 시작한다.
+ * 앱이 붙은 brew services 서버가 앱과 다른 버전이면 알리기만 한다(앱 메뉴 항목 + macOS 알림 한 번).
+ * 서버를 다시 시작하면 그 서버를 쓰는 프록시 세션이 끊기므로, 사용자가 누를 때만 applyServerUpgrade 가 돈다.
  * 앱 번들 서버는 server-process.ensureServer 가 이미 교체하므로 여기 오지 않는다(server-version.js decideServerAction).
  * @param {{ version: string, channel: string }} server
- * @param {() => void} onRestarted 서버 재시작 후 화면을 다시 불러오는 콜백
+ * @param {{ confirm?: (serverVersion: string) => Promise<boolean>, onRestarted?: () => void }} [hooks]
+ *   confirm: 다시 시작 전 확인(main.js — 활성 세션), onRestarted: 서버 재시작 후 화면 다시 불러오기
  */
-export async function autoUpgradeServer(server, onRestarted) {
-  const { ok } = await upgradeServerWithBrew();
-  if (ok) {
-    notify('spyglass 서버 업데이트', `서버를 v${server.version} 에서 앱과 같은 버전으로 올리고 다시 시작했습니다.`);
-    onRestarted();
-    return;
+export function offerServerUpgrade(server, hooks = {}) {
+  serverUpgradeHooks = { ...serverUpgradeHooks, ...hooks };
+  if (!serverUpgradeOffer.set({ version: server.version, html_url: '' })) return;
+  if (serverUpgradeOffer.shouldNotify(server.version)) {
+    notify('spyglass 서버 업데이트', `서버 v${server.version} 를 앱과 같은 버전으로 맞출 수 있습니다. 누르면 업데이트 후 서버를 다시 시작합니다.`,
+      () => { applyServerUpgrade().catch(() => {}); });
   }
-  notify('spyglass 서버 업데이트 실패', `터미널: brew upgrade ${FORMULA_FULL_NAME} && brew services restart spyglass`);
+}
+
+/** 사용자가 누른 서버 맞추기 — 확인(활성 세션) → brew upgrade + services restart → 화면 다시 불러오기. */
+export async function applyServerUpgrade() {
+  const offer = serverUpgradeOffer.get();
+  if (!offer || serverUpgrading) return;
+  if (!(await serverUpgradeHooks.confirm(offer.version))) return;
+  serverUpgrading = true;
+  serverUpgradeOffer.setInstalling(true);
+  try {
+    const { ok, output } = await upgradeServerWithBrew();
+    if (ok) {
+      serverUpgradeOffer.set(null);
+      serverUpgradeHooks.onRestarted();
+      return;
+    }
+    await dialog.showMessageBox({ type: 'warning', title: '서버 업데이트 실패', message: 'Homebrew 로 서버를 업데이트하지 못했습니다.',
+      detail: `터미널에서 직접 실행할 수 있습니다:\n  brew upgrade ${FORMULA_FULL_NAME} && brew services restart spyglass\n\n${output.slice(-800)}`, buttons: ['닫기'] });
+  } finally {
+    serverUpgrading = false;
+    serverUpgradeOffer.setInstalling(false);
+  }
 }

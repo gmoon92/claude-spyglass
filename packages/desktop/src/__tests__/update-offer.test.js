@@ -11,7 +11,7 @@
  */
 
 import { describe, expect, it } from 'bun:test';
-import { createUpdateOffer, updateMenuLabel } from '../main/update-offer.js';
+import { createUpdateOffer, updateMenuLabel, serverUpdateMenuLabel } from '../main/update-offer.js';
 import { isTapReady } from '../main/update-retry.js';
 
 const offer = (version = '4.16.0') => ({ version, html_url: `https://example.invalid/v${version}` });
@@ -75,5 +75,14 @@ describe('isTapReady', () => {
   it('tap 이 옛 버전이거나 모르면 준비 안 됨', () => {
     expect(isTapReady('4.15.0', '4.16.0')).toBe(false);
     expect(isTapReady(null, '4.16.0')).toBe(false);
+  });
+});
+
+describe('serverUpdateMenuLabel — brew services 서버 맞추기도 알림 → 클릭(사용자 결정을 서버에도 적용)', () => {
+  it('서버 버전과 "누르면 업데이트 후 서버 다시 시작"', () => {
+    expect(serverUpdateMenuLabel({ version: '4.15.0', html_url: '' })).toBe('spyglass 서버 4.15.0 → 앱과 같은 버전으로 — 누르면 업데이트 후 서버 다시 시작');
+  });
+  it('없으면 null', () => {
+    expect(serverUpdateMenuLabel(null)).toBeNull();
   });
 });

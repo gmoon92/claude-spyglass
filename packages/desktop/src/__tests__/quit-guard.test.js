@@ -70,3 +70,21 @@ describe('updateConfirmOptions — 클릭한 업데이트의 다시 시작 전 �
     expect(o.cancelId).toBe(1);
   });
 });
+
+describe('서버 업그레이드 다시 시작 전 확인 — 앱이 붙은 brew services 서버도 세션을 끊는다', () => {
+  it('활성 세션이 1개 이상일 때만 묻는다(모드와 무관 — 서버 자체를 다시 시작하므로)', async () => {
+    const { shouldConfirmServerRestart } = await import('../main/quit-guard.js');
+    expect(shouldConfirmServerRestart(2)).toBe(true);
+    expect(shouldConfirmServerRestart(0)).toBe(false);
+    expect(shouldConfirmServerRestart(null)).toBe(false);
+  });
+
+  it('창 옵션: 세션 수와 "업데이트 후 서버 다시 시작" 버튼, 기본은 취소', async () => {
+    const { serverRestartConfirmOptions } = await import('../main/quit-guard.js');
+    const o = serverRestartConfirmOptions(3, '4.15.0');
+    expect(o.message).toContain('3개');
+    expect(o.buttons).toEqual(['업데이트 후 서버 다시 시작', '취소']);
+    expect(o.defaultId).toBe(1);
+    expect(o.cancelId).toBe(1);
+  });
+});
