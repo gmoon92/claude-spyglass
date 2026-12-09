@@ -198,8 +198,8 @@ export function serverLine(
 
 // ── 상태 API 에 없는, 문제일 때만 보이는 줄 ─────────────────────────────────────
 
-/** 훅 수집 스크립트가 쓰는 외부 도구 — 없으면 이벤트가 안 들어온다. */
-const COLLECT_TOOLS: VersionKey[] = ['curl', 'jq'];
+/** 훅 수집 스크립트가 쓰는 외부 도구 — 없으면 이벤트가 안 들어온다. jq 는 쓰지 않는다(hooks/spyglass-collect.sh). */
+const COLLECT_TOOLS: VersionKey[] = ['curl'];
 
 /** 명령으로 보이는 설치 안내만 복사 대상으로 쓴다(`# …` 주석형 안내는 제외). */
 function commandHint(hint: string): string | undefined {
@@ -207,11 +207,17 @@ function commandHint(hint: string): string | undefined {
   return h && !h.startsWith('#') ? h : undefined;
 }
 
-export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus | null): SheetLine[] {
+/**
+ * 상태 API 에 없는, 문제일 때만 보이는 줄(Claude Code·curl 없음, 관계 그래프).
+ * @param hookEventSeen 훅 이벤트를 받은 적이 있는가 — 있으면 Claude Code 와 curl 은 훅이 도는 셸에 있다는 증거라
+ *   도구 없음 줄을 만들지 않는다. 도구 확인은 서버 PATH 기준이라 brew 서비스·데스크톱 앱 서버에서는
+ *   사용자 셸에만 있는 claude(~/.local/bin 등)를 못 찾아 오경보를 냈다. 같은 이유로 상태 한 줄에는 도구 칸을 두지 않는다.
+ */
+export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus | null, hookEventSeen = false): SheetLine[] {
   if (!diag) return [];
   const lines: SheetLine[] = [];
   const claude = diag.versions.claude;
-  if (!claude.available) {
+  if (!claude.available && !hookEventSeen) {
     const cmd = commandHint(claude.installHint);
     lines.push({
       id: 'claude',
@@ -221,7 +227,7 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       action: cmd ? { kind: 'copy', labelKey: `${K}.action.copy-command`, text: cmd } : undefined,
     });
   }
-  const missingTools = COLLECT_TOOLS.filter((k) => !diag.versions[k].available);
+  const missingTools = hookEventSeen ? [] : COLLECT_TOOLS.filter((k) => !diag.versions[k].available);
   if (missingTools.length > 0) {
     const cmds = missingTools.map((k) => commandHint(diag.versions[k].installHint)).filter((c): c is string => !!c);
     lines.push({

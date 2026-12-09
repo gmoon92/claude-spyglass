@@ -201,12 +201,27 @@ describe('문제일 때만 보이는 줄', () => {
     expect(line).toMatchObject({ id: 'claude', level: 'error', action: { kind: 'copy', text: 'curl x | bash' } });
   });
 
-  it('curl·jq 가 없으면 한 줄로 묶고, 주석형 안내(# …)는 복사하지 않는다', () => {
+  it('curl 이 없으면 설치 안내 줄, 주석형 안내(# …)는 복사하지 않는다', () => {
     const d = diagWith();
     d.versions.curl = tool('curl', false, 'brew install curl');
-    d.versions.jq = tool('jq', false, '# brew install jq');
     const [line] = conditionalLines(d, ladybugOk);
-    expect(line).toMatchObject({ id: 'tools', messageVars: { tools: 'curl, jq' }, action: { text: 'brew install curl' } });
+    expect(line).toMatchObject({ id: 'tools', messageVars: { tools: 'curl' }, action: { text: 'brew install curl' } });
+    d.versions.curl = tool('curl', false, '# preinstalled');
+    expect(conditionalLines(d, ladybugOk)[0].action).toBeUndefined();
+  });
+
+  it('jq 는 훅 스크립트가 쓰지 않으므로 없어도 줄을 만들지 않는다', () => {
+    const d = diagWith();
+    d.versions.jq = tool('jq', false, '# brew install jq');
+    expect(conditionalLines(d, ladybugOk)).toEqual([]);
+  });
+
+  it('훅 이벤트를 받은 적이 있으면 Claude Code·curl 없음 줄을 만들지 않는다 — 서버 PATH(brew·앱)와 사용자 셸이 달라 생기는 오경보', () => {
+    const d = diagWith();
+    d.versions.claude = tool('claude', false, 'curl x | bash');
+    d.versions.curl = tool('curl', false, 'brew install curl');
+    expect(conditionalLines(d, ladybugOk, true)).toEqual([]);
+    expect(conditionalLines(d, ladybugOk, false).map((l) => l.id)).toEqual(['claude', 'tools']);
   });
 
   it('관계 그래프 엔진이 없으면 설치 버튼, 설치 도구도 없으면 버튼 없이 안내', () => {
