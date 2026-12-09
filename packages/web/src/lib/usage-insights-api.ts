@@ -4,20 +4,20 @@
  * 책임:
  *  - 일별 추이: GET /api/stats/sessions/daily(세션 × 일자 토큰, 브라우저 시간대)를 날짜별로 더해
  *    최근 n 일 칸을 만든다. 기록 없는 날도 0 으로 채운다.
- *  - 토큰 많이 쓴 요청: GET /api/requests/top(보관 중인 요청 전체에서 tokens_total 큰 순)을
- *    화면 한 줄(사용자 입력 미리보기 / 도구 이름+대상 / 모델)로 바꾼다.
+ *  - 토큰 많이 쓴 요청: GET /api/requests/top(대시보드 날짜 필터 기간 안에서 tokens_total 큰 순, payload 원문 없음)을
+ *    화면 한 줄(사용자 입력 미리보기 / 도구 이름+대상 / 모델)로 바꾼다. 기간이 없으면(전체) 보관 중인 요청 전체.
  *  - 모양이 틀리거나 요청이 실패하면 null — 화면은 그 칸을 숨긴다.
  *
  * 의존성: react(useState/useEffect), fetch. 서버 API 는 그대로 쓴다(새 API 없음).
  *
- * 호출 흐름: BrowseLayout(대시보드 기본 화면) → UsageInsights → useUsageInsights
- *   → fetchDaily + fetchTop → parseDaily / parseTop.
+ * 호출 흐름: BrowseLayout(대시보드 기본 화면, rangeToParams(activeRange)) → UsageInsights(range) → useUsageInsights
+ *   → fetchDaily + fetchTop(range) → parseDaily / parseTop.
  */
 import { useEffect, useState } from 'react';
 
 /** 일별 칸 수. */
 export const USAGE_DAYS = 14;
-/** /api/requests/top 에서 읽을 개수(화면은 앞 3개). payload 가 함께 오므로 작게 둔다. */
+/** /api/requests/top 에서 읽을 개수(화면은 토큰 0 을 뺀 앞 3개). */
 export const TOP_LIMIT = 5;
 const TIMEOUT_MS = 8000;
 
@@ -134,8 +134,17 @@ export async function fetchDaily(now: number, signal: AbortSignal): Promise<Dail
   return parseDaily(await getData(`/api/stats/sessions/daily?${qs.toString()}`, signal), keys);
 }
 
-export async function fetchTop(signal: AbortSignal): Promise<TopRequest[] | null> {
-  return parseTop(await getData(`/api/requests/top?limit=${TOP_LIMIT}`, signal));
+/** 대시보드 날짜 필터 기간(ms, 둘 다 포함). 비어 있으면 전체. */
+export interface TopRange {
+  from?: number;
+  to?: number;
+}
+
+export async function fetchTop(range: TopRange, signal: AbortSignal): Promise<TopRequest[] | null> {
+  const qs = new URLSearchParams({ limit: String(TOP_LIMIT) });
+  if (range.from != null) qs.set('from', String(Math.floor(range.from)));
+  if (range.to != null) qs.set('to', String(Math.floor(range.to)));
+  return parseTop(await getData(`/api/requests/top?${qs.toString()}`, signal));
 }
 
 export interface UsageInsightsData {
@@ -143,8 +152,9 @@ export interface UsageInsightsData {
   top: TopRequest[] | null;
 }
 
-/** 마운트할 때와 창에 다시 돌아올 때(focus) 두 API 를 읽는다. */
-export function useUsageInsights(): UsageInsightsData {
+/** 마운트할 때, 기간이 바뀔 때, 창에 다시 돌아올 때(focus) 두 API 를 읽는다. */
+export function useUsageInsights(range: TopRange = {}): UsageInsightsData {
+  const { from, to } = range;
   const [data, setData] = useState<UsageInsightsData>({ daily: null, top: null });
   useEffect(() => {
     let ctrl = new AbortController();
@@ -152,7 +162,7 @@ export function useUsageInsights(): UsageInsightsData {
       ctrl.abort();
       ctrl = new AbortController();
       const c = ctrl;
-      void Promise.all([fetchDaily(Date.now(), c.signal), fetchTop(c.signal)]).then(([daily, top]) => {
+      void Promise.all([fetchDaily(Date.now(), c.signal), fetchTop({ from, to }, c.signal)]).then(([daily, top]) => {
         if (!c.signal.aborted) setData({ daily, top });
       });
     };
@@ -162,6 +172,6 @@ export function useUsageInsights(): UsageInsightsData {
       window.removeEventListener('focus', load);
       ctrl.abort();
     };
-  }, []);
+  }, [from, to]);
   return data;
 }

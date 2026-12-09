@@ -896,7 +896,7 @@
     "today": "Today {{tokens}}",
     "average": "{{days}}-day avg {{tokens}}",
     "top-label": "Requests that used the most tokens",
-    "top-tip": "Stored requests ordered by tokens used. Click one to open the session it belongs to.",
+    "top-tip": "Requests in the period chosen in the date filter, ordered by tokens used. Click one to open the session it belongs to.",
     "top-row-tip": "{{tokens}} tokens · {{time}} · click to open the session"
   }
 }

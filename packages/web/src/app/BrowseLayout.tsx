@@ -125,6 +125,8 @@ export function BrowseLayout(): ReactElement {
   const inRouter = useInRouterContext();
   // 기간 필터 표시 라벨 — 품질·누적 숫자와 도넛이 따르는 기간(타임라인 '최근 30분' 과 구분, ux-clarity D2).
   const periodLabel = useMemo(() => rangeLabel(activeRange, tx), [activeRange, tx]);
+  // 사용량 한 줄(F3)의 "토큰을 가장 많이 쓴 요청" 기간 — 날짜 필터를 바꿀 때만 다시 계산한다.
+  const usageRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
 
   // 데이터 population 상태.
@@ -552,7 +554,7 @@ export function BrowseLayout(): ReactElement {
                 fetchCacheStats 결과 결선. CachePanel 이 .cache-panel 래퍼까지 출력하므로 추가 래핑하지 않는다. */}
             <CachePanel data={cacheStats} />
             {/* 사용량 한 줄(ux-clarity F3) — 일별 추이·토큰 많이 쓴 요청. 기본 화면에서만(세션 상세엔 그 세션 기준 정보가 따로 있다). */}
-            {detailActive ? null : <UsageInsights onSelectSession={handleSelectSession} />}
+            {detailActive ? null : <UsageInsights range={usageRange} onSelectSession={handleSelectSession} />}
           </div>
         </div>
 
