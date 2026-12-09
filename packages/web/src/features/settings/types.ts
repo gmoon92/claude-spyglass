@@ -277,6 +277,37 @@ export interface HookApplyData {
   verify?: 'ok' | 'failed';
   /** 검증 성공으로 이번 백업을 삭제했으면 true. */
   backupRemoved?: boolean;
+  /** 바꿀 것이 없어 settings.json 을 쓰지 않았으면 true. */
+  unchanged?: boolean;
+}
+
+/** 미리보기의 이벤트 하나 — 서버 settings/hook-install.ts HookChange. */
+export interface HookChange {
+  event: string;
+  kind: 'added' | 'replaced' | 'unchanged';
+  removed: string[];
+  added: string[];
+  /** 다른 도구가 단 훅 중 설치하면 지워지는 것. */
+  foreignRemoved: string[];
+}
+
+/** GET /api/settings/hooks/preview 응답 data. */
+export interface HookPreviewData {
+  profile: HookProfile;
+  diff: HookDiff;
+  changes: HookChange[];
+  /** 바꿀 것이 없음. */
+  noop: boolean;
+  /** settings.json 이 깨져 있어 새로 쓰게 됨(원본은 백업에 남음). */
+  unreadable: boolean;
+  /** apply 에 돌려줄 지문 — 그 사이 파일이 바뀌면 서버가 409. */
+  fingerprint: string;
+}
+
+/** GET /api/settings/hooks/undo 응답 data.undo — 설정 화면 [되돌리기] 지점. */
+export interface HookUndoPoint {
+  backupPath: string;
+  createdAt: number;
 }
 
 /** Hook 프로필 — full 단일(선택 아님). minimal 제거됨. */

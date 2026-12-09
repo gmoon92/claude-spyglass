@@ -769,7 +769,10 @@
         "graph-ok": "설치했습니다",
         "graph-ok-restart": "설치했습니다. 서버를 다시 시작하면 적용됩니다",
         "reinstall-ok": "다시 연결했습니다. 실행 중인 Claude Code 를 다시 시작하세요",
-        "failed": "고치지 못했습니다 — {{error}}"
+        "failed": "고치지 못했습니다 — {{error}}",
+        "hooks-changed": "미리보기 뒤에 설정 파일이 바뀌어 적용하지 않았습니다. 다시 눌러 바뀐 내용을 확인하세요",
+        "undo-ok": "되돌렸습니다. 실행 중인 Claude Code 를 다시 시작하세요",
+        "undo-failed": "되돌리지 못했습니다 — {{error}}"
       },
       "hint": {
         "version": {
@@ -794,6 +797,25 @@
         "config": {
           "parse-error": "{{error}} ({{path}})"
         }
+      },
+      "preview": {
+        "title": "Claude Code 설정 파일(~/.claude/settings.json)에서 바뀌는 곳",
+        "noop": "훅은 바뀌는 것이 없습니다",
+        "unreadable": "설정 파일을 읽을 수 없어 새로 씁니다. 지금 파일은 백업으로 남습니다",
+        "kind-added": "추가",
+        "kind-replaced": "바꿈",
+        "dir": "수집 스크립트 위치(SPYGLASS_DIR)를 {{path}} 로 바꿉니다",
+        "foreign": "다른 도구가 단 훅 {{n}}개가 지워집니다. 계속 쓰려면 적용한 뒤 직접 다시 넣어야 합니다",
+        "show-diff": "바뀌는 내용 보기",
+        "backup-note": "적용하기 전 파일을 백업해 두므로 [훅 설치 되돌리기] 로 돌아갈 수 있습니다",
+        "apply": "적용",
+        "cancel": "취소"
+      },
+      "undo": {
+        "button": "훅 설치 되돌리기",
+        "title": "훅 설치({{when}}) 전의 Claude Code 설정 파일로 되돌립니다",
+        "confirm": "훅 설치({{when}}) 전의 설정 파일로 되돌립니다. 설치 뒤에 바꾼 내용도 함께 돌아갑니다. 지금 파일은 따로 백업해 둡니다.",
+        "apply": "되돌리기"
       }
     }
   },

@@ -9,7 +9,7 @@
  *
  * @module features/settings/fix-actions
  */
-import { fetchDiag, hookApply } from './hooks-api';
+import { ApiError, fetchDiag, hookApply, hookRestore } from './hooks-api';
 import { ladybugInstallStream, proxyInstall } from './graph-api';
 import { hookInstallCheck, isInstallSuccess } from './logic';
 import type { StatusLevel } from '../../lib/status-api';
@@ -42,8 +42,13 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-async function installHooks(deps: FixDeps): Promise<FixResult> {
-  const applied = await deps.hookApply('full');
+/** 미리보기에서 받은 지문 — 적용 직전 settings.json 이 그대로인지 서버가 본다. */
+export interface FixOptions {
+  fingerprint?: string;
+}
+
+async function installHooks(deps: FixDeps, opts: FixOptions): Promise<FixResult> {
+  const applied = opts.fingerprint === undefined ? await deps.hookApply('full') : await deps.hookApply('full', opts.fingerprint);
   if (applied.verify === 'failed') return { tone: 'error', key: `${K}.hooks-verify-failed` };
   // 적용 응답만 믿지 않고 settings.json 을 다시 읽어 실제로 다 붙었는지 본다.
   const check = hookInstallCheck((await deps.fetchDiag()).hooks);
@@ -67,17 +72,29 @@ async function installGraph(deps: FixDeps): Promise<FixResult> {
 }
 
 /** 고치기 실행. 예외는 결과 한 줄(실패 + 원인)로 바꾼다. */
-export async function runFix(kind: InstallKind, deps: FixDeps = defaultFixDeps): Promise<FixResult> {
+export async function runFix(kind: InstallKind, deps: FixDeps = defaultFixDeps, opts: FixOptions = {}): Promise<FixResult> {
   try {
-    if (kind === 'install-hooks') return await installHooks(deps);
+    if (kind === 'install-hooks') return await installHooks(deps, opts);
     if (kind === 'install-proxy') return await installProxy(deps);
     if (kind === 'install-graph') return await installGraph(deps);
     // 다시 설치 — 훅이 실패하면 프록시는 건드리지 않는다.
-    const hooks = await installHooks(deps);
+    const hooks = await installHooks(deps, opts);
     if (hooks.tone === 'error') return hooks;
     const proxy = await installProxy(deps);
     return proxy.tone === 'ok' ? { tone: 'ok', key: `${K}.reinstall-ok` } : proxy;
   } catch (err) {
+    // 미리보기 뒤 다른 곳에서 settings.json 을 고쳤다 — 쓰지 않았으니 다시 눌러 새 미리보기를 보면 된다.
+    if (err instanceof ApiError && err.reason === 'settings-changed') return { tone: 'warn', key: `${K}.hooks-changed` };
     return { tone: 'error', key: `${K}.failed`, vars: { error: message(err) } };
+  }
+}
+
+/** 훅 설치 되돌리기 — 설치 전 백업으로. 지금 파일은 서버가 따로 백업한다. */
+export async function runHookUndo(backupPath: string, restore: typeof hookRestore = hookRestore): Promise<FixResult> {
+  try {
+    await restore(backupPath);
+    return { tone: 'ok', key: `${K}.undo-ok` };
+  } catch (err) {
+    return { tone: 'error', key: `${K}.undo-failed`, vars: { error: message(err) } };
   }
 }
