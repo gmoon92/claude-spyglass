@@ -24,6 +24,7 @@ import type { Database } from 'bun:sqlite';
 import { resolveSystemReminders } from '../system-reminder';
 import type { Request } from '../../schema';
 import { ACTIVE_REQUEST_FILTER_SQL } from './read';
+import { getMainThreadContextByTurn } from '../proxy';
 import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
 
@@ -392,6 +393,9 @@ export function getTurnsBySession(
   }>;
   const betaByTurn = new Map(betaRows.map(b => [b.turn_id, b.anthropic_beta]));
 
+  // D-7: 턴마다 마지막 대화 본체 프록시 호출의 컨텍스트(세션 범위 1쿼리).
+  const proxyContextByTurn = getMainThreadContextByTurn(db, sessionId);
+
   const turns: TurnItem[] = turnSummaries.map((summary, idx) => {
     const prompt = promptMap.get(summary.turn_id);
     const toolCalls = toolCallsByTurn.get(summary.turn_id) || [];
@@ -414,8 +418,11 @@ export function getTurnsBySession(
       duration_ms = last.timestamp + last.duration_ms - first;
     }
 
-    // context_tokens: prompt 실제 입력+캐시. 0이면 0 그대로 노출 (왜곡 fallback 제거 — data-honesty-ui)
-    const contextTokens = (prompt?.tokens_input || 0) + promptCacheRead + promptCacheCreate;
+    // context_tokens: 이 턴의 마지막 대화 본체 호출 컨텍스트(입력 + 캐시) — 세션 컨텍스트 차트(ux-clarity D-7).
+    //   prompt 행 usage 는 직전 턴 마지막 호출 값이라 쓰지 않는다(차트가 한 턴씩 밀리고 도넛과 어긋났다).
+    //   ① 프록시 본체 요청(도넛과 같은 조건) ② 없으면 이 턴의 마지막 메인 도구·응답 행(서브에이전트 자식 제외)
+    //   ③ 둘 다 없으면 0(첫 호출 전) — 0 은 그대로 노출(data-honesty-ui).
+    const contextTokens = proxyContextByTurn.get(summary.turn_id) ?? lastMainRowContext([...toolCalls, ...respRows]);
 
     return {
       turn_id: summary.turn_id,
@@ -557,4 +564,22 @@ export function getOrphanRowsBySession(db: Database, sessionId: string): Request
     if (r.payload != null) r.payload = decodeText(r.payload, r.payload_algo, key) ?? r.payload;
   }
   return rows;
+}
+
+/**
+ * 훅 행으로 본 턴의 마지막 메인 호출 컨텍스트(입력 + 캐시 쓰기 + 캐시 읽기) — 프록시가 없을 때(D-7).
+ * 서브에이전트 자식 행(parent_tool_use_id 있음)은 다른 대화라 뺀다. 토큰이 0 인 행(진행 중·추출 실패)은 건너뛴다.
+ */
+function lastMainRowContext(rows: Array<{
+  timestamp: number; parent_tool_use_id?: string | null; tokens_input?: number | null;
+  cache_read_tokens?: number | null; cache_creation_tokens?: number | null;
+}>): number {
+  let best: { ts: number; ctx: number } | null = null;
+  for (const r of rows) {
+    if (r.parent_tool_use_id) continue;
+    const ctx = (r.tokens_input ?? 0) + (r.cache_read_tokens ?? 0) + (r.cache_creation_tokens ?? 0);
+    if (ctx <= 0) continue;
+    if (!best || r.timestamp >= best.ts) best = { ts: r.timestamp, ctx };
+  }
+  return best?.ctx ?? 0;
 }

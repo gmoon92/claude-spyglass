@@ -683,6 +683,29 @@ export function getLatestContextProxyForSession(
 }
 
 /**
+ * 턴마다 마지막 대화 본체 요청의 컨텍스트(입력 + 캐시 쓰기 + 캐시 읽기) — 세션 컨텍스트 차트(ux-clarity D-7).
+ *
+ * 조건은 getLatestContextProxyForSession 1순위(MAIN_THREAD_CONDITION)와 같다 — 마지막 턴 값이 도넛(현재 컨텍스트)과 같다.
+ * turn_id 가 없는 행은 고르지 않는다. 대체 단계는 두지 않는다(턴에 본체 요청이 없으면 호출처가 훅 행으로 대체).
+ *
+ * 인덱스: idx_proxy_requests_session_turn_ts(session_id, turn_id, timestamp) — 세션 범위만 훑는다.
+ *
+ * @returns turn_id → 그 턴의 마지막 본체 요청 컨텍스트
+ */
+export function getMainThreadContextByTurn(db: Database, sessionId: string): Map<string, number> {
+  const rows = db.query<{ turn_id: string; ctx: number }, [string]>(
+    `SELECT turn_id,
+            COALESCE(tokens_input,0) + COALESCE(cache_read_tokens,0) + COALESCE(cache_creation_tokens,0) AS ctx
+       FROM proxy_requests
+      WHERE session_id = ? AND turn_id IS NOT NULL AND ${MAIN_THREAD_CONDITION}
+      ORDER BY timestamp ASC`,
+  ).all(sessionId);
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(r.turn_id, r.ctx); // 오름차순이라 마지막 값이 남는다
+  return out;
+}
+
+/**
  * 시각 ts 바로 앞(before) 또는 바로 뒤(after)의 대화 본체 요청 — 압축 전후 컨텍스트 측정용.
  *
  * 후보 조건은 getLatestContextProxyForSession 과 같은 순서(본체 → 도구 있는 행)로 대체하되, 대체 단계에서도

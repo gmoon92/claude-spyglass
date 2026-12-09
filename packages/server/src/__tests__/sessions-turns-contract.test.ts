@@ -15,6 +15,7 @@ import {
   SpyglassDatabase,
   createSession,
   createRequest,
+  createProxyRequest,
 } from '@spyglass/storage';
 import { apiRouter } from '../api';
 
@@ -29,14 +30,29 @@ const SESSION_NORMAL   = crypto.randomUUID();   // prompt + tool_call + response
 const SESSION_ORPHAN   = crypto.randomUUID();   // 정상 turn + orphan 행 (turn_id NULL)
 const SESSION_IMPLICIT = crypto.randomUUID();   // prompt 0건, orphan 만
 const SESSION_EMPTY    = crypto.randomUUID();   // 행 0개
+const SESSION_IMPLICIT_COMPACTED = crypto.randomUUID(); // prompt 0건 + 압축 뒤 컨텍스트가 줄어든 프록시 행
 
 beforeAll(() => {
   db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
 
-  for (const sid of [SESSION_NORMAL, SESSION_ORPHAN, SESSION_IMPLICIT, SESSION_EMPTY]) {
+  for (const sid of [SESSION_NORMAL, SESSION_ORPHAN, SESSION_IMPLICIT, SESSION_EMPTY, SESSION_IMPLICIT_COMPACTED]) {
     createSession(db.instance, {
       id: sid, project_name: 'turns-test', started_at: NOW - 30_000,
     });
+  }
+
+  // SESSION_IMPLICIT_COMPACTED — 압축 전 최고점 150k, 압축 뒤 지금 30k. 도넛(현재 컨텍스트)은 30k.
+  createRequest(db.instance, {
+    id: 'ic-orphan-tool', session_id: SESSION_IMPLICIT_COMPACTED, timestamp: NOW,
+    type: 'tool_call', tool_name: 'Bash', event_type: 'tool',
+    tokens_input: 0, tokens_output: 0, tokens_total: 0,
+  });
+  for (const [id, ts, read] of [['ic-p1', NOW - 2000, 150_000], ['ic-p2', NOW - 1000, 30_000]] as const) {
+    createProxyRequest(db.instance, {
+      id, timestamp: ts, method: 'POST', path: '/v1/messages', status_code: 200, model: 'claude-opus-5-5',
+      tokens_input: 5, tokens_output: 10, cache_read_tokens: read, cache_creation_tokens: 0,
+      session_id: SESSION_IMPLICIT_COMPACTED, tools_count: 20, messages_count: 5,
+    } as never);
   }
 
   // SESSION_NORMAL — prompt + tool_call + response 가 하나의 turn 으로 결합.
@@ -167,6 +183,16 @@ describe('GET /api/sessions/:id/turns — R-T 6단계 join 무결성', () => {
     expect(turn.prompt!.id.startsWith('implicit-')).toBe(true);
     expect(turn.tool_calls.length).toBe(1);
     expect(turn.tool_calls[0].id).toBe('i-orphan-tool');
+  });
+
+  it('implicit turn 컨텍스트 = 도넛의 현재 값(세션 최고점 아님) — D-7', async () => {
+    const res = await apiRouter(
+      new Request(`http://x/api/sessions/${SESSION_IMPLICIT_COMPACTED}/turns`),
+      db.instance,
+    );
+    const body = await res.json() as TurnsResponse;
+    expect(body.meta?.implicit_turn).toBe(true);
+    expect((body.data[0].prompt as { context_tokens?: number }).context_tokens).toBe(30_005);
   });
 
   it('빈 세션 — turns=[] 반환', async () => {
