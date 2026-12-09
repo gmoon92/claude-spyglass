@@ -465,11 +465,11 @@ export function MetaDocsLayout(): ReactElement {
         <div className="panel-section flex-section" id="browserProjectsSection" ref={vProjectsRef}>
           <div className="panel-body">
             <table className="browser-projects-table">
-              {/* colgroup — 원본 index.html(:178) 3컬럼 폭(이름 가변 | 항목 52px | 동기화 92px). */}
+              {/* colgroup — 3컬럼(이름 가변 | 항목 | 동기화). 너비는 left-panel.css(.proj-col-*)(D7). */}
               <colgroup>
                 <col />
-                <col style={{ width: '52px' }} />
-                <col style={{ width: '92px' }} />
+                <col className="proj-col-count" />
+                <col className="proj-col-sync" />
               </colgroup>
               {/* metadocs thead(원본 tr.thead-metadocs, index.html:192) — [프로젝트 | 항목 | 동기화].
                   browse thead 는 metadocs 전용 레이아웃이라 미렌더(원본은 body[data-app-mode] CSS 로 단일 행만
