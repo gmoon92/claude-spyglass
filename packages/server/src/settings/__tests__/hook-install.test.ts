@@ -153,6 +153,55 @@ describe('applyHookProfile — 백업을 남긴다', () => {
   });
 });
 
+describe('applyHookProfile — 다른 도구의 훅을 남긴다 (ops#1)', () => {
+  const SPY = 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh';
+  const commandsOf = (event: unknown): string[] =>
+    (event as Array<{ hooks: Array<{ command: string }> }>).flatMap((g) => g.hooks.map((h) => h.command));
+
+  it('같은 이벤트에 걸린 다른 도구 훅은 그대로 두고 spyglass 훅만 더한다', async () => {
+    writeSettings(userSettings);
+    await applyHookProfile('full');
+    const after = JSON.parse(readSettings());
+    expect(after.hooks.PreToolUse).toContainEqual({ matcher: 'Bash', hooks: [{ type: 'command', command: OTHER_TOOL }] });
+    expect(commandsOf(after.hooks.PreToolUse)).toEqual([OTHER_TOOL, SPY]);
+  });
+
+  it('예전 spyglass 훅은 새 것으로 바꾸고, 같은 묶음에 넣어 둔 다른 훅은 남긴다', async () => {
+    writeSettings({
+      hooks: {
+        Stop: [
+          { matcher: '*', hooks: [{ type: 'command', command: '/old/place/hooks/spyglass-collect.sh', timeout: 5 }, { type: 'command', command: 'say done' }] },
+          { hooks: [{ type: 'command', command: 'notify-send stop' }] },
+        ],
+      },
+    });
+    await applyHookProfile('full');
+    const after = JSON.parse(readSettings());
+    expect(commandsOf(after.hooks.Stop)).toEqual([SPY, 'say done', 'notify-send stop']);
+    const profile = JSON.parse(readFileSync(join(REPO, 'docs', 'examples', 'settings.hooks.full.json'), 'utf-8'));
+    expect(after.hooks.Stop[0]).toEqual(profile.hooks.Stop[0]);
+  });
+
+  it('다시 설치해도 바뀌지 않는다 — 다른 도구 훅이 섞여 있어도 쓰지 않고 백업도 늘지 않는다', async () => {
+    writeSettings(userSettings);
+    await applyHookProfile('full');
+    const text = readSettings();
+    const names = backupNames();
+    expect(await applyHookProfile('full')).toMatchObject({ unchanged: true, backupPath: null });
+    expect(readSettings()).toBe(text);
+    expect(backupNames()).toEqual(names);
+  });
+
+  it('미리보기도 다른 도구 훅이 지워진다고 하지 않는다', async () => {
+    writeSettings(userSettings);
+    const { data } = (await (await route('/api/settings/hooks/preview?profile=full'))!.json()) as {
+      data: { changes: Array<{ event: string; kind: string; removed: string[]; foreignRemoved: string[] }> };
+    };
+    expect(data.changes.flatMap((c) => c.foreignRemoved)).toEqual([]);
+    expect(data.changes.find((c) => c.event === 'PreToolUse')).toMatchObject({ kind: 'replaced', removed: [], added: [SPY] });
+  });
+});
+
 describe('pruneSettingsBackups', () => {
   it('종류별로 최근 5개만 남기고, 규칙에 맞지 않는 이름은 건드리지 않는다', async () => {
     const dir = join(tmp, 'home', '.claude');
@@ -198,7 +247,7 @@ describe('라우트 응답 형태', () => {
     const { data } = (await res.json()) as { data: Record<string, unknown> };
     expect(data).toMatchObject({ profile: 'full', noop: false, unreadable: false, fingerprint: await settingsFingerprint() });
     const changes = data.changes as Array<{ event: string; kind: string; foreignRemoved: string[] }>;
-    expect(changes.find((c) => c.event === 'PreToolUse')).toMatchObject({ kind: 'replaced', foreignRemoved: [`[Bash] ${OTHER_TOOL}`] });
+    expect(changes.find((c) => c.event === 'PreToolUse')).toMatchObject({ kind: 'replaced', foreignRemoved: [] });
     expect(readSettings()).toBe(text);
   });
 

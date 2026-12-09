@@ -21,7 +21,7 @@
  * @module settings/hook-install
  */
 import { readFile } from 'node:fs/promises';
-import { getSettingsPath, type JsonValue, type SettingsObject } from './claude-hooks';
+import { getSettingsPath, SPYGLASS_HOOK_MARK, type JsonValue, type SettingsObject } from './claude-hooks';
 import {
   BACKUP_KEEP,
   fileFingerprint,
@@ -49,8 +49,6 @@ export interface HookChange {
 
 /** 백업 파일 하나(backup-history BackupEntry 와 같다). */
 export type SettingsBackup = BackupEntry;
-
-const SPYGLASS_MARK = 'spyglass-collect.sh';
 
 function isPlainObject(v: unknown): v is Record<string, JsonValue> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -81,7 +79,8 @@ function hookLines(value: JsonValue | undefined): Array<{ key: string; text: str
 
 /**
  * 설치 전(current)과 후(merged)의 hooks 를 이벤트별로 비교한다. 이벤트 이름순.
- *   설치는 프로필에 있는 이벤트만 통째로 바꾸므로 merged 에 있는 이벤트만 본다(나머지는 그대로 남는다).
+ *   설치는 프로필에 있는 이벤트의 spyglass 훅만 바꾸므로 merged 에 있는 이벤트만 본다(나머지는 그대로 남는다).
+ *   foreignRemoved 는 이제 보통 비어 있다 — 이벤트 값이 배열이 아니어서 통째로 바뀌는 경우만 남는다.
  */
 export function describeHookChanges(current: SettingsObject, merged: SettingsObject): HookChange[] {
   const before = isPlainObject(current.hooks) ? current.hooks : {};
@@ -104,7 +103,7 @@ export function describeHookChanges(current: SettingsObject, merged: SettingsObj
       kind: had ? 'replaced' : 'added',
       removed,
       added,
-      foreignRemoved: removed.filter((t) => !t.includes(SPYGLASS_MARK)),
+      foreignRemoved: removed.filter((t) => !t.includes(SPYGLASS_HOOK_MARK)),
     });
   }
   return changes;
