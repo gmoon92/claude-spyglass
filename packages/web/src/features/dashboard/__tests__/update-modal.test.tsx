@@ -161,3 +161,22 @@ describe('UpdateModal — 같은 버전(F 후속 버그)', () => {
   });
 });
 
+describe('UpdateModal — 프록시를 쓰는 활성 세션 확인(B4)', () => {
+  it('activeSessions 가 있으면 끊김 안내와 "그래도 업데이트" 버튼', () => {
+    const html = renderToStaticMarkup(
+      <UpdateModal open activeSessions={2} onConfirm={() => {}} onCancel={() => {}} onClose={() => {}} />,
+    );
+    expect(html).toContain('update-modal-warn');
+    expect(html).toContain('ui:html.update-modal.active-sessions');
+    expect(html).toContain('ui:html.update-modal.confirm-anyway');
+  });
+
+  it('없으면 안내 없이 평소 버튼', () => {
+    const html = renderToStaticMarkup(
+      <UpdateModal open onConfirm={() => {}} onCancel={() => {}} onClose={() => {}} />,
+    );
+    expect(html).not.toContain('update-modal-warn');
+    expect(html).not.toContain('confirm-anyway');
+  });
+});
+

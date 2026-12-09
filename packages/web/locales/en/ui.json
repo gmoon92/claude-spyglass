@@ -118,7 +118,9 @@
       "success": "Installed — the server is restarting. The page will reload automatically.",
       "error-local-changes": "Local changes prevent the update. Clean them up and try again.",
       "error-generic": "Update failed. Please run git pull manually in your terminal.",
-      "copy": "Copy"
+      "copy": "Copy",
+      "active-sessions": "{{count}} Claude session(s) are using the proxy. Their requests may fail for the few seconds the server takes to restart.",
+      "confirm-anyway": "Update anyway"
     },
     "dashboard-warning": {
       "shallow-cmd-label": "Suggested command",

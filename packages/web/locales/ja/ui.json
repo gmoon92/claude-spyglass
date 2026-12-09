@@ -118,7 +118,9 @@
       "success": "インストール完了 — サーバーを再起動します。まもなく自動的に再読み込みされます。",
       "error-local-changes": "ローカルの変更があるため更新できません。変更を整理してから再試行してください。",
       "error-generic": "更新に失敗しました。ターミナルで git pull を手動で実行してください。",
-      "copy": "コピー"
+      "copy": "コピー",
+      "active-sessions": "プロキシを使っている Claude セッションが {{count}} 件あります。サーバーが再起動する数秒の間、そのセッションのリクエストが失敗することがあります。",
+      "confirm-anyway": "それでも更新"
     },
     "dashboard-warning": {
       "shallow-cmd-label": "推奨コマンド",

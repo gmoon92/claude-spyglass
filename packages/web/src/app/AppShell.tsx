@@ -37,6 +37,7 @@ import {
   UpdateModal,
   useVersionCheck,
 } from '../features/dashboard';
+import { requestUpdate } from '../features/dashboard/update-request';
 import { useVersionStore } from '../stores/version-store';
 import { copyToClipboard } from '../lib/clipboard';
 
@@ -108,12 +109,15 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const [updating, setUpdating] = useState(false);
   const [updateError, setUpdateError] = useState<string | undefined>(undefined);
   const [updateSuccess, setUpdateSuccess] = useState<string | undefined>(undefined);
+  // 서버가 "프록시를 쓰는 활성 세션 N개" 로 확인을 요구하면 그 수(B4). 있으면 다음 확정은 확인 값을 붙여 보낸다.
+  const [activeSessions, setActiveSessions] = useState<number | undefined>(undefined);
 
   // 모달 닫기 — 진행 중(updating)엔 차단(재시작 응답 유실 방지) + 결과 메시지 초기화(다음 진입 잔여 방지).
   const handleModalClose = useCallback(() => {
     if (updating) return;
     setUpdateError(undefined);
     setUpdateSuccess(undefined);
+    setActiveSessions(undefined);
     closeModal();
   }, [updating, closeModal]);
 
@@ -152,34 +156,31 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 업데이트 확정 — POST /api/update(routes/version.ts): git pull + bun install 후 1.2s 뒤 서버 자기 재시작.
   //   성공 응답은 재시작 "전"에 작성되므로(restarting:true), 성공 메시지 노출 후 잠시 뒤 reload 하여 새 버전 회수.
   //   409(local_changes)·500(pull/install 실패)은 메시지 분기. updating 가드로 중복 POST 차단.
+  //   409(active_proxy_sessions)면 세션 수를 모달에 보이고, 다시 누르면 확인 값을 붙여 보낸다(update-request.ts).
   const onConfirmUpdate = useCallback(async () => {
     if (updating) return;
     setUpdating(true);
     setUpdateError(undefined);
     setUpdateSuccess(undefined);
-    try {
-      const res = await fetch('/api/update', { method: 'POST' });
-      const json = (await res.json().catch(() => null)) as
-        | { success?: boolean; error?: string }
-        | null;
-      if (res.ok && json?.success) {
-        setUpdateSuccess(t('ui:html.update-modal.success'));
-        // 서버 재시작(1.2s) + 부팅 여유 후 reload — 재시작 중 연결 실패는 SSE 재연결/이 reload 가 흡수.
-        setTimeout(() => {
-          try { (globalThis as { location?: Location }).location?.reload(); } catch { /* noop */ }
-        }, 4000);
-        return; // 성공 경로는 reload 까지 updating 유지(버튼 비활성 + "업데이트 중…").
-      }
-      const key = json?.error === 'local_changes'
-        ? 'ui:html.update-modal.error-local-changes'
-        : 'ui:html.update-modal.error-generic';
-      setUpdateError(t(key));
-      setUpdating(false);
-    } catch {
-      setUpdateError(t('ui:html.update-modal.error-generic'));
-      setUpdating(false);
+    // 활성 세션 안내를 이미 보여 줬으면(activeSessions) 이번 확정이 그 확인이다.
+    const result = await requestUpdate(activeSessions !== undefined);
+    if (result.kind === 'restarting') {
+      setUpdateSuccess(t('ui:html.update-modal.success'));
+      // 서버 재시작(1.2s) + 부팅 여유 후 reload — 재시작 중 연결 실패는 SSE 재연결/이 reload 가 흡수.
+      setTimeout(() => {
+        try { (globalThis as { location?: Location }).location?.reload(); } catch { /* noop */ }
+      }, 4000);
+      return; // 성공 경로는 reload 까지 updating 유지(버튼 비활성 + "업데이트 중…").
     }
-  }, [updating, t]);
+    if (result.kind === 'active-sessions') {
+      setActiveSessions(result.count);
+    } else {
+      setUpdateError(t(result.kind === 'local-changes'
+        ? 'ui:html.update-modal.error-local-changes'
+        : 'ui:html.update-modal.error-generic'));
+    }
+    setUpdating(false);
+  }, [updating, activeSessions, t]);
 
   const onDismissShallow = useCallback(() => {
     try {
@@ -245,6 +246,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         onClose={handleModalClose}
         busy={updating}
         errorMessage={updateError}
+        activeSessions={activeSessions}
         successMessage={updateSuccess}
       />
 

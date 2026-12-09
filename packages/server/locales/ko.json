@@ -179,6 +179,12 @@
       "summary-parent-candidate": "  candidate(NULL): {n}",
       "summary-parent-applied": "  applied:        {n}  (TODO: transcript 재파싱은 후속 패치 — 신규 수집은 T-07로 자동 정상화)",
       "summary-dry-run-tail": "actual changes were NOT written. Re-run without --dry-run to apply."
+    },
+    "stop": {
+      "active-sessions": "프록시를 쓰는 Claude 세션 {count}개가 있습니다. 서버를 끄면 그 세션의 요청이 실패합니다.",
+      "confirm": "그래도 끌까요? [y/N]",
+      "cancelled": "끄지 않았습니다.",
+      "use-force": "그래도 끄려면 spyglass stop --force 로 실행하세요."
     }
   },
   "doctor": {

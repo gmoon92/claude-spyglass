@@ -15,6 +15,7 @@ import { jsonResponse, type RouteHandler } from './_shared';
 import { getVersionCache, isCheckInFlight, refreshAfterUpdate, requestCheck, USER_RECHECK_GAP_MS, type VersionCheckStatus } from '../version-checker';
 import {
   detectMigrationLag,
+  getActiveProxySessions,
   getLastMigrationRun,
   getLatestMigrationFile,
   type MigrationRunResult,
@@ -192,13 +193,34 @@ function handleGetVersion(db: Database, url: URL): Response {
 // POST /api/update
 // =============================================================================
 
-function handlePostUpdate(): Response {
+/** 활성 세션이 있어도 업데이트한다는 확인 — 화면이 세션 수를 보여 준 뒤 이 값을 붙여 다시 부른다. */
+const CONFIRM_ACTIVE_SESSIONS_PARAM = 'confirm-active-sessions';
+
+/**
+ * 프록시를 쓰는 활성 Claude 세션이 있으면 업데이트 전에 확인을 받는다(B4).
+ *   업데이트는 서버를 다시 시작하므로 그동안 그 세션들의 API 호출이 실패한다. 확인 없이 부르면 409 + 세션 수,
+ *   `?confirm-active-sessions=1` 이면 통과. 판정 규칙은 storage getActiveProxySessions(데스크톱 종료 확인과 같다).
+ * @returns 막아야 하면 409 응답, 아니면 null.
+ */
+export function activeSessionsGate(db: Database, url: URL): Response | null {
+  if (url.searchParams.get(CONFIRM_ACTIVE_SESSIONS_PARAM) === '1') return null;
+  const { sessions, windowSeconds } = getActiveProxySessions(db, Date.now());
+  if (sessions.length === 0) return null;
+  return jsonResponse(
+    { success: false, error: 'active_proxy_sessions', data: { count: sessions.length, window_seconds: windowSeconds } },
+    409,
+  );
+}
+
+function handlePostUpdate(db: Database, url: URL): Response {
   // git pull 업데이트는 git 판만. brew 는 `brew upgrade`, 데스크톱 앱은 앱이 스스로 업데이트한다.
   //   예전엔 채널을 보지 않고 cwd 에서 git pull 했다 — brew 서비스 cwd(HOMEBREW_PREFIX)는 Homebrew 자체 git 저장소다.
   const channel = resolveUpdateChannel();
   if (channel !== 'git') {
     return jsonResponse({ success: false, error: 'not_git_channel', data: { updateChannel: channel } }, 409);
   }
+  const gate = activeSessionsGate(db, url);
+  if (gate) return gate;
   // 저장소 루트는 서버 코드 위치 기준(install-layout) — 서버를 어느 폴더에서 띄웠든 같다.
   const cwd = sourceRoot();
 
@@ -325,7 +347,7 @@ export const versionRouter: RouteHandler = (
     return handleGetVersion(db, url);
   }
   if (path === '/api/update' && method === 'POST') {
-    return handlePostUpdate();
+    return handlePostUpdate(db, url);
   }
   return null;
 };
