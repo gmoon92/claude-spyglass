@@ -86,14 +86,27 @@ async function fetchParsed<T, F>(
   fallback: F,
   signal?: AbortSignal,
 ): Promise<T | F> {
+  return (await fetchParsedResult<T, F>(url, schema, fallback, signal)).data;
+}
+
+/**
+ * fetchParsed 와 같되 실패 여부를 함께 돌려준다(ops #15) — 실패(HTTP·형식·네트워크·타임아웃)와
+ * 실제 0건을 화면이 구분해 "불러오기 실패 [다시 시도]" 를 보이게 한다.
+ */
+async function fetchParsedResult<T, F>(
+  url: string,
+  schema: z.ZodTypeAny,
+  fallback: F,
+  signal?: AbortSignal,
+): Promise<{ data: T | F; failed: boolean }> {
   try {
     const res = await fetch(url, { signal: withTimeout(signal) });
-    if (!res.ok) return fallback;
+    if (!res.ok) return { data: fallback, failed: true };
     const json: unknown = await res.json();
     const parsed = parseApiEnvelope<{ data: T }>(schema as z.ZodType<{ data: T }>, json);
-    return parsed.ok && parsed.data ? parsed.data.data : fallback;
+    return parsed.ok && parsed.data ? { data: parsed.data.data, failed: false } : { data: fallback, failed: true };
   } catch {
-    return fallback;
+    return { data: fallback, failed: true };
   }
 }
 
@@ -202,6 +215,21 @@ export async function fetchRequests(params: FetchRequestsParams = {}, signal?: A
   return fetchParsed<RequestRow[], RequestRow[]>(url, RequestListEnvelope, [], signal);
 }
 
+/** fetchRequests 와 같되 실패 여부를 함께(ops #15). 대시보드 최근 요청 표가 쓴다. */
+export async function fetchRequestsResult(
+  params: FetchRequestsParams = {},
+  signal?: AbortSignal,
+): Promise<{ rows: RequestRow[]; failed: boolean }> {
+  const { filter = 'all', limit = 200, offset = 0, range = {} } = params;
+  const base =
+    filter === 'all'
+      ? `${API}/api/requests`
+      : `${API}/api/requests/by-type/${encodeURIComponent(filter)}`;
+  const url = withQuery(base, { limit, offset, from: range.from, to: range.to });
+  const r = await fetchParsedResult<RequestRow[], RequestRow[]>(url, RequestListEnvelope, [], signal);
+  return { rows: r.data, failed: r.failed };
+}
+
 // =============================================================================
 // 3. Sessions — raw Session[] 반환 (원본 setAllSessions + renderBrowserSessions 제거: :348-349,369-370)
 // =============================================================================
@@ -215,6 +243,17 @@ export async function fetchAllSessions(range: RangeParams = {}, limit = 500, sig
   const rows = await fetchParsed<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
   // SessionRowSchema 는 passthrough — 호출처가 Session 으로 소비. 좁히기 캐스팅(any 미사용).
   return rows as unknown as Session[];
+}
+
+/** fetchAllSessions 와 같되 실패 여부를 함께(ops #15). 좌측 세션 목록이 쓴다. */
+export async function fetchAllSessionsResult(
+  range: RangeParams = {},
+  limit = 500,
+  signal?: AbortSignal,
+): Promise<{ rows: Session[]; failed: boolean }> {
+  const url = withQuery(`${API}/api/sessions`, { limit, from: range.from, to: range.to });
+  const r = await fetchParsedResult<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
+  return { rows: r.data as unknown as Session[], failed: r.failed };
 }
 
 /**

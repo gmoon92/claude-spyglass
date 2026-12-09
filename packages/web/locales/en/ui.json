@@ -744,5 +744,10 @@
     "top-label": "Requests that used the most tokens",
     "top-tip": "Requests in the period chosen in the date filter, ordered by tokens used. Click one to open the session it belongs to.",
     "top-row-tip": "{{tokens}} tokens · {{time}} · click to open the session"
+  },
+  "load-failed": {
+    "message": "Failed to load",
+    "retry": "Retry",
+    "tip": "Could not read from the server. Check that the server is running, then retry. When there is really no data, \"No data\" is shown instead."
   }
 }

@@ -17,6 +17,7 @@
 
 import { useEffect, useState } from 'react';
 import type { BurnRatePayload, CacheHealthPayload, LivePulsePayload } from '../dashboard/obs-card-data';
+import { useSSEStore } from '../../stores/sse-store';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -26,16 +27,18 @@ interface ActiveSessionRow {
   last_activity_at?: number | null;
 }
 
-/** envelope { success, data } unwrap — 실패(HTTP/!success/abort) 시 null(원본 safeJson 동치). */
-async function safeJson<T>(path: string, signal: AbortSignal): Promise<T | null> {
+/**
+ * envelope { success, data } unwrap. 실패(HTTP/!success/네트워크/타임아웃)는 failed=true 로 실제 빈 값과 구분한다(ops #15).
+ */
+async function safeJson<T>(path: string, signal: AbortSignal): Promise<{ data: T | null; failed: boolean }> {
   try {
     const res = await fetch(path, { signal });
-    if (!res.ok) return null;
+    if (!res.ok) return { data: null, failed: true };
     const json = (await res.json()) as { success?: boolean; data?: T };
-    if (!json.success) return null;
-    return (json.data ?? null) as T | null;
+    if (!json.success) return { data: null, failed: true };
+    return { data: (json.data ?? null) as T | null, failed: false };
   } catch {
-    return null;
+    return { data: null, failed: true };
   }
 }
 
@@ -50,6 +53,8 @@ export interface ObsCardsState {
   burnRate: BurnRatePayload | null;
   cacheHealth: CacheHealthPayload | null;
   livePulse: LivePulsePayload | null;
+  /** 카드별 마지막 조회 실패 여부(ops #15). 실패하면 직전 값을 그대로 두고 이 값만 올린다. */
+  failed: { burnRate: boolean; cacheHealth: boolean; livePulse: boolean };
 }
 
 export interface UseObsCardsOptions {
@@ -69,7 +74,10 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
     burnRate: null,
     cacheHealth: null,
     livePulse: null,
+    failed: { burnRate: false, cacheHealth: false, livePulse: false },
   });
+  // SSE 재연결·[다시 시도] 신호(ops #14·#15) — 바뀌면 바로 다시 읽는다.
+  const resyncs = useSSEStore((s) => s.resyncs);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -87,7 +95,13 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
         safeJson<ActiveSessionRow[]>('/api/sessions/active', signal),
       ]);
       if (cancelled || ctrl.signal.aborted) return;
-      setState({ burnRate: burn, cacheHealth: cache, livePulse: toLivePulse(active) });
+      // 실패한 카드는 직전 값을 둔다(활성 세션 카드는 실패를 "0개" 로 합성하지 않는다).
+      setState((prev) => ({
+        burnRate: burn.failed ? prev.burnRate : burn.data,
+        cacheHealth: cache.failed ? prev.cacheHealth : cache.data,
+        livePulse: active.failed ? prev.livePulse : toLivePulse(active.data),
+        failed: { burnRate: burn.failed, cacheHealth: cache.failed, livePulse: active.failed },
+      }));
     };
 
     void load();
@@ -100,9 +114,9 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
       if (timer) clearInterval(timer);
       inflight?.abort();
     };
-    // 마운트 1회 시작 / 언마운트 1회 정지. intervalMs 는 안정 참조 가정(호출처 상수/useMemo).
+    // 마운트 시작 / 언마운트 정지 + 재연결·다시 시도 신호(resyncs)마다 다시 시작. intervalMs 는 안정 참조 가정.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [resyncs]);
 
   return state;
 }
