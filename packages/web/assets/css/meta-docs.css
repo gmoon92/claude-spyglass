@@ -36,6 +36,7 @@
    - 좌·우·하단 풀폭을 채우고, 상단은 flow-region과의 시각 갭(margin)을 가진다.
    - bg=surface-alt 로 body(surface)와 대비 → 사용자 요청 "왼쪽패널과 컨텐트 사이의 빈 영역" 느낌. */
 .meta-docs-catalog-area {
+  container: meta-catalog / inline-size; /* 목록 표 열 구성은 이 영역 폭 기준(D7) */
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -309,6 +310,17 @@
   background: var(--surface-alt);
 }
 .meta-docs-table thead th.num { text-align: right; }
+
+/* 열 너비(D7) — 경로만 가변. 영역이 좁으면 경로 열을 숨겨 나머지(이름·호출·최근 사용·누적 토큰)가
+   잘리지 않게 한다. 경로는 행 툴팁·흐름 그래프에서도 볼 수 있다. 780px = 고정 열 합 616 + 경로 최소 160. */
+.meta-doc-col-type   { width: 96px; }
+.meta-doc-col-name   { width: 180px; }
+.meta-doc-col-calls  { width: 70px; }
+.meta-doc-col-last   { width: 150px; }
+.meta-doc-col-tokens { width: 120px; } /* en 'TOTAL TOKENS' + 정렬 표시 114px */
+@container meta-catalog (max-width: 780px) {
+  .meta-docs-table .meta-doc-col-source { display: none; }
+}
 
 /* 헤더 정렬 가능 표식 — 모든 컬럼 공통 */
 .meta-docs-table thead th.sortable {
@@ -850,6 +862,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
  */
 .meta-docs-summary-cards {
   flex-direction: row;
+  flex-wrap: wrap; /* 패널이 좁거나 라벨이 긴 언어(en 'unregistered')면 카드를 다음 줄로 내린다(D7) */
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
   flex: 0 0 auto;
@@ -857,7 +870,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 }
 
 .meta-docs-summary-card {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: row;
   align-items: baseline;
