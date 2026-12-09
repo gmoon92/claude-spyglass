@@ -241,7 +241,7 @@
   "meta-docs-view.type-tip-command": "A prebuilt command you run yourself by typing /name (slash command).",
   "meta-docs-view.other-locations-tip": "The same name is also defined in {{count}} other place(s): {{list}}. Calls are counted once per name.",
   "meta-docs-view.col-invocations-tip": "Completed calls. Failed calls are shown separately next to it. Same basis as the call count in the Tools tab.",
-  "meta-docs-view.col-total-tokens-tip": "Input and output tokens of the Claude responses that called this document. Cache write and cache read are not included, and a response that calls it several times is counted only once. Not the tokens the skill or agent used while running. For agents, the tokens actually used are shown on the line below.",
+  "meta-docs-view.col-total-tokens-tip": "Input and output tokens of the Claude responses that called this document. Cache write and cache read are not included, and only calls whose tokens were read exactly are counted. A response that calls it several times is counted only once. Not the tokens the skill or agent used while running. For agents, the tokens actually used are shown on the line below.",
   "meta-docs-view.failures-label": "{{count}} failed",
   "meta-docs-view.failures-tip": "{{count}} failed call(s), excluding ones you stopped. {{attempts}} attempt(s) in total.",
   "meta-docs-view.agent-run-tokens": "Run {{tokens}}",

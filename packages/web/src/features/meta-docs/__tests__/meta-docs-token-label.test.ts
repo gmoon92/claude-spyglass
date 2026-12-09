@@ -8,11 +8,11 @@
 import { describe, it, expect } from 'vitest';
 import { LANGS, msg } from '../../../test-support/locales';
 
-const RE: Record<string, { cache: RegExp; once: RegExp; notUsed: RegExp; perRun: RegExp }> = {
-  ko: { cache: /캐시 쓰기·읽기/, once: /한 번만/, notUsed: /스킬·에이전트가 실행되며 쓴 토큰이 아닙니다/, perRun: /실행마다/ },
-  en: { cache: /[Cc]ache write and cache read/, once: /only once/, notUsed: /[Nn]ot the tokens the skill or agent used/, perRun: /once per run/ },
-  ja: { cache: /キャッシュ書き込み・キャッシュ読み取り/, once: /1 回だけ/, notUsed: /スキル・エージェントが実行中に使ったトークンではありません/, perRun: /実行ごと/ },
-  zh: { cache: /缓存写入和缓存读取/, once: /只计一次/, notUsed: /不是技能或代理运行时使用的词元/, perRun: /按每次运行/ },
+const RE: Record<string, { cache: RegExp; once: RegExp; notUsed: RegExp; perRun: RegExp; exact: RegExp }> = {
+  ko: { cache: /캐시 쓰기·읽기/, once: /한 번만/, notUsed: /스킬·에이전트가 실행되며 쓴 토큰이 아닙니다/, perRun: /실행마다/, exact: /정확히 읽은/ },
+  en: { cache: /[Cc]ache write and cache read/, once: /only once/, notUsed: /[Nn]ot the tokens the skill or agent used/, perRun: /once per run/, exact: /read exactly/ },
+  ja: { cache: /キャッシュ書き込み・キャッシュ読み取り/, once: /1 回だけ/, notUsed: /スキル・エージェントが実行中に使ったトークンではありません/, perRun: /実行ごと/, exact: /正確に読めた/ },
+  zh: { cache: /缓存写入和缓存读取/, once: /只计一次/, notUsed: /不是技能或代理运行时使用的词元/, perRun: /按每次运行/, exact: /读取准确/ },
 };
 
 describe('메타 문서 토큰 열 이름·툴팁', () => {
@@ -24,6 +24,7 @@ describe('메타 문서 토큰 열 이름·툴팁', () => {
     expect(tip).toMatch(RE[lang].cache);
     expect(tip).toMatch(RE[lang].once);
     expect(tip).toMatch(RE[lang].notUsed);
+    expect(tip).toMatch(RE[lang].exact); // 도구 탭과 같이 토큰을 정확히 읽은 호출만(storage DEDUP_TOKEN_SUM)
   });
   it.each(LANGS)('%s: 도구 탭 툴팁도 같은 응답은 한 번만 — 실행마다 들어간다는 문장이 없다', (lang) => {
     const tip = msg(lang, 'ui:tool-stats.col-tokens-title') ?? '';

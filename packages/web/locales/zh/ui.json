@@ -240,7 +240,7 @@
   "meta-docs-view.type-tip-command": "通过 /名称 直接运行的预制命令(斜杠命令)。",
   "meta-docs-view.other-locations-tip": "同名定义还存在于另外 {{count}} 处：{{list}}。调用次数按名称只计一次。",
   "meta-docs-view.col-invocations-tip": "已完成的调用次数。失败的调用在旁边单独显示。与工具标签页的调用次数口径相同。",
-  "meta-docs-view.col-total-tokens-tip": "调用此文档的 Claude 响应的输入、输出词元之和。不含缓存写入和缓存读取，一个响应多次调用时该响应只计一次。不是技能或代理运行时使用的词元。代理实际使用的词元在下一行单独显示。",
+  "meta-docs-view.col-total-tokens-tip": "调用此文档的 Claude 响应的输入、输出词元之和。不含缓存写入和缓存读取，只统计词元读取准确的调用。一个响应多次调用时该响应只计一次。不是技能或代理运行时使用的词元。代理实际使用的词元在下一行单独显示。",
   "meta-docs-view.failures-label": "失败 {{count}}",
   "meta-docs-view.failures-tip": "失败的调用 {{count}} 次(不含用户中止)。共尝试 {{attempts}} 次。",
   "meta-docs-view.agent-run-tokens": "运行 {{tokens}}",
