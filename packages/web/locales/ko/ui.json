@@ -349,7 +349,9 @@
     "refresh-global": "글로벌 {{detail}}",
     "refresh-project": "프로젝트 {{detail}}",
     "refresh-workspaces": "작업 공간 {{n}}개",
-    "refresh-no-result": "결과 없음"
+    "refresh-no-result": "결과 없음",
+    "agent-model-runs": "{{model}} {{count}}회",
+    "agent-models-tip": "이 에이전트가 실제로 쓴 모델(실행 횟수, 최근 30일 기록 안): {{list}}"
   },
   "tool-stats": {
     "select-project": "프로젝트를 선택하세요",

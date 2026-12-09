@@ -1059,3 +1059,17 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 /* ADR-004 후속: 세션 도구 탭이 메타 모드 [도구 통계]와 중복이라 제거되면서,
  *   우상단 outbound 링크 ".ts-mx-outbound"도 함께 사라짐. 관련 룰 전부 삭제. */
+
+/* 에이전트 행 실제 모델 칩(F4) — 이름 옆 작은 칩 + 다른 모델 수(+N). 툴팁에 모델별 실행 수. */
+.meta-doc-agent-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.meta-doc-agent-model .model-chip-mini { margin-left: 0; }
+.meta-doc-agent-model-more {
+  font-size: 10px;
+  color: var(--text-3, #a0a0a0);
+}

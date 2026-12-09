@@ -350,7 +350,9 @@
     "refresh-global": "Global {{detail}}",
     "refresh-project": "Project {{detail}}",
     "refresh-workspaces": "{{n}} workspace(s)",
-    "refresh-no-result": "No results"
+    "refresh-no-result": "No results",
+    "agent-model-runs": "{{model}} ×{{count}}",
+    "agent-models-tip": "Models this agent actually ran on (runs, within the last 30 days of records): {{list}}"
   },
   "tool-stats": {
     "select-project": "Select a project",
