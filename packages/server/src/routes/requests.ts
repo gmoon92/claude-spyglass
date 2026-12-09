@@ -20,6 +20,7 @@ import {
   getRequestById,
   getRequestsByType,
   getTopTokenRequests,
+  resolveProjectScope,
 } from '@spyglass/storage';
 import { normalizeRequests } from '../domain/request-normalizer';
 import { enrichWithAnomalies } from '../domain/anomaly-enricher';
@@ -46,10 +47,13 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
     const limit = parseInt(url.searchParams.get('limit') || '100', 10);
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const rawRequests = getAllRequests(db, limit, fromTs, toTs);
+    // ?project= — 그 프로젝트 세션의 요청만(프로젝트 선택 전체 적용). 비우면 전체.
+    const project = url.searchParams.get('project')?.trim() || null;
+    const scope = resolveProjectScope(db, project);
+    const rawRequests = getAllRequests(db, limit, fromTs, toTs, scope);
     const requests = enrichWithAnomalies(db, normalizeRequests(rawRequests));
-    const p95DurationMs = getP95DurationMs(db, fromTs, toTs);
-    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit, p95DurationMs } });
+    const p95DurationMs = getP95DurationMs(db, fromTs, toTs, scope);
+    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit, p95DurationMs, project } });
   }
 
   // GET /api/requests/:id/payload — 단건 full payload lazy-load (additive).
@@ -92,9 +96,10 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
     const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10));
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs   = url.searchParams.get('to')   ? parseInt(url.searchParams.get('to')!,   10) : undefined;
-    const rawRequests = getRequestsByType(db, type, limit, offset, fromTs, toTs);
+    const project = url.searchParams.get('project')?.trim() || null;
+    const rawRequests = getRequestsByType(db, type, limit, offset, fromTs, toTs, resolveProjectScope(db, project));
     const requests = enrichWithAnomalies(db, normalizeRequests(rawRequests));
-    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit, offset } });
+    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit, offset, project } });
   }
 
   return null;

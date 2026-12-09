@@ -24,6 +24,7 @@ import {
   getTokenUsageTotals,
   getToolStats,
   LIVE_STALE_THRESHOLD_MS,
+  resolveProjectScope,
 } from '@spyglass/storage';
 import { jsonResponse, type RouteHandler } from './_shared';
 
@@ -86,31 +87,37 @@ export const dashboardRouter: RouteHandler = (_req, db: Database, url, path, met
     const now = Date.now();
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
+    // ?project= — 지표·요청 유형·도구·라이브 세션을 그 프로젝트로 좁힌다(프로젝트 선택 전체 적용).
+    //   projects(왼쪽 프로젝트 표)는 고를 대상이라 늘 전체. 비우면 기존 전체 집계 그대로.
+    const project = url.searchParams.get('project')?.trim() || null;
 
     // 캐시 키에 날짜 범위 + 라이브 술어 시간 버킷 포함.
     // 시간 버킷(floor(now/STALE_THRESHOLD)) 변경 = stale 경계 통과 → 자연 무효화.
     // 이렇게 하면 INSERT 트리거 외에도 시간 흐름만으로 LIVE 카운트가 줄어들 때 fresh 응답을 받는다.
     const liveBucket = Math.floor(now / LIVE_STALE_THRESHOLD_MS);
-    const cacheKey = `${fromTs || 'all'}-${toTs || 'all'}-${liveBucket}`;
+    const cacheKey = `${fromTs || 'all'}-${toTs || 'all'}-${liveBucket}-${project ?? '*'}`;
     if (_dashboardCache && _dashboardCache.db === db && _dashboardCache.key === cacheKey && now - _dashboardCache.ts < DASHBOARD_CACHE_TTL) {
       return jsonResponse({ success: true, data: _dashboardCache.data });
     }
 
     // now를 한 응답 안에서 1회 결정 → 모든 LIVE 카운트가 같은 시각 기준으로 일관 보장.
-    const sessionStats = getSessionStats(db, now, fromTs, toTs);
-    const requestStats = getRequestStats(db, fromTs, toTs);
+    const scope = resolveProjectScope(db, project);
+    const sessionStats = getSessionStats(db, now, fromTs, toTs, project ?? undefined);
+    const requestStats = getRequestStats(db, fromTs, toTs, scope);
     const projectStats = getProjectStats(db, 5, now, fromTs, toTs);
-    const toolStats = getToolStats(db, 5, fromTs, toTs);
-    const typeStats = getRequestStatsByType(db, fromTs, toTs);
-    const activeSessions = getActiveSessions(db, now);
-    const _avgRaw = getAvgPromptDurationMs(db, fromTs, toTs);
+    const toolStats = getToolStats(db, 5, fromTs, toTs, scope);
+    const typeStats = getRequestStatsByType(db, fromTs, toTs, scope);
+    const activeSessions = getActiveSessions(db, now).filter((s) => !scope || scope.sessionIds.has(s.id));
+    const _avgRaw = getAvgPromptDurationMs(db, fromTs, toTs, scope);
     const avgDurationMs = _avgRaw > 0 ? Math.round(_avgRaw) : null;
-    const stripStats = getStripStats(db, fromTs, toTs);
+    const stripStats = getStripStats(db, fromTs, toTs, scope);
     // 요청·토큰(ux-clarity A6): 요청 = 모델 API 호출 수, 토큰 = 캐시 포함 전체. 프록시 실측 우선,
     // 프록시를 거치지 않은 세션은 훅 추정(tokensEstimated). requests(getRequestStats)는 기존 위젯용으로 둔다.
-    const tokenUsage = getTokenUsageTotals(db, fromTs, toTs);
+    const tokenUsage = getTokenUsageTotals(db, fromTs, toTs, scope);
 
     const data = {
+      /** 집계를 좁힌 프로젝트(없으면 null = 모든 프로젝트). projects 는 늘 전체. */
+      project,
       summary: {
         totalSessions: sessionStats.total_sessions,
         totalRequests: tokenUsage.requests,

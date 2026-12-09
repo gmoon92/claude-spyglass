@@ -17,6 +17,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
+import { scopeSql, type ProjectScope } from '../project-scope';
 import { countFailuresBy, getToolFailures, type ToolFailureFilter } from './tool-failure';
 
 /** 도구별 통계 (tool_call 타입만, tool_name 단위 집계) */
@@ -77,13 +78,15 @@ export function getToolStats(
   db: Database,
   limit: number = 20,
   fromTs?: number,
-  toTs?: number
+  toTs?: number,
+  scope?: ProjectScope | null,
 ): ToolStats[] {
   const conditions: string[] = ["type = 'tool_call'", 'tool_name IS NOT NULL', "(event_type IS NULL OR event_type = 'tool')"];
   const params: (number | string)[] = [];
 
   if (fromTs) { conditions.push('timestamp >= ?'); params.push(fromTs); }
   if (toTs) { conditions.push('timestamp <= ?'); params.push(toTs); }
+  if (scope) { const sc = scopeSql(scope); conditions.push(sc.sql); params.push(...sc.params); }
 
   params.push(limit.toString());
 
@@ -104,7 +107,7 @@ export function getToolStats(
     ORDER BY call_count DESC
     LIMIT ?
   `).all(...params) as ToolStats[];
-  return withFailures(db, rows, { fromTs: fromTs || undefined, toTs: toTs || undefined }, 'tool_name', false);
+  return withFailures(db, rows, { fromTs: fromTs || undefined, toTs: toTs || undefined, projectName: scope?.project }, 'tool_name', false);
 }
 
 export function getSessionToolStats(

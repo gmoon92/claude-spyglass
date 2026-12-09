@@ -36,8 +36,9 @@ export function getSessionStats(
   now: number = Date.now(),
   fromTs?: number,
   toTs?: number,
+  projectName?: string,
 ): SessionStats {
-  const m = aggregateSessionStatus(db, now, { fromTs, toTs });
+  const m = aggregateSessionStatus(db, now, { fromTs, toTs, projectName });
   return {
     total_sessions: m.totalSessions,
     total_tokens: m.totalTokens,

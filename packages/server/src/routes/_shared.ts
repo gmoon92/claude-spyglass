@@ -29,6 +29,8 @@ export interface ApiResponse<T = unknown> {
     limit?: number;
     offset?: number;
     p95DurationMs?: number;
+    /** ?project= 로 좁힌 프로젝트(없으면 null = 모든 프로젝트) — requests·stats/cache */
+    project?: string | null;
     /** ADR-001 P1: prologue 배열 길이 (편의용) */
     prologue_count?: number;
     /** prompt 행이 없는 진행 중 세션을 단일 implicit turn으로 합성해 반환한 경우 표지 */

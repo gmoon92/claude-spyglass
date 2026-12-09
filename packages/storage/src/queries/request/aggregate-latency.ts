@@ -15,6 +15,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { loadArchivedRequestRows } from './read';
+import { inScope, scopeSql, type ProjectScope } from '../project-scope';
 
 /**
  * P95 duration_ms 계산 — duration_ms 오름차순 정렬된 행 배열에서 95번째 백분위 값을 반환.
@@ -38,9 +39,11 @@ function archivedToolDurations(
   fromTs?: number,
   toTs?: number,
   upperMs?: number,
+  scope?: ProjectScope | null,
 ): number[] {
   const out: number[] = [];
   for (const r of loadArchivedRequestRows(db, { fromTs, toTs })) {
+    if (!inScope(scope, r.session_id)) continue;
     const d = r.duration_ms;
     if (r.type === 'tool_call' && r.event_type === 'tool' && d != null && d > 0 && (upperMs == null || d < upperMs)) {
       out.push(d);
@@ -63,7 +66,8 @@ function archivedToolDurations(
 export function getAvgPromptDurationMs(
   db: Database,
   fromTs?: number,
-  toTs?: number
+  toTs?: number,
+  scope?: ProjectScope | null,
 ): number {
   const conditions: string[] = [
     "type = 'tool_call'",
@@ -71,10 +75,11 @@ export function getAvgPromptDurationMs(
     'duration_ms > 0',
     'duration_ms < 600000',
   ];
-  const params: number[] = [];
+  const params: (number | string)[] = [];
 
   if (fromTs !== undefined) { conditions.push('timestamp >= ?'); params.push(fromTs); }
   if (toTs   !== undefined) { conditions.push('timestamp <= ?'); params.push(toTs); }
+  if (scope) { const sc = scopeSql(scope); conditions.push(sc.sql); params.push(...sc.params); }
 
   // Hot: AVG 대신 SUM/COUNT로 받아 archive와 가법 합산 후 평균(교차 평균 오류 방지).
   const hot = db.query(`
@@ -85,7 +90,7 @@ export function getAvgPromptDurationMs(
 
   let sum = hot.s;
   let count = hot.c;
-  for (const d of archivedToolDurations(db, fromTs, toTs, 600000)) { sum += d; count++; }
+  for (const d of archivedToolDurations(db, fromTs, toTs, 600000, scope)) { sum += d; count++; }
   return count > 0 ? sum / count : 0;
 }
 
@@ -96,17 +101,19 @@ export function getAvgPromptDurationMs(
 export function getP95DurationMs(
   db: Database,
   fromTs?: number,
-  toTs?: number
+  toTs?: number,
+  scope?: ProjectScope | null,
 ): number {
   const conditions: string[] = [
     "type = 'tool_call'",
     "event_type = 'tool'",
     'duration_ms > 0',
   ];
-  const params: number[] = [];
+  const params: (number | string)[] = [];
 
   if (fromTs !== undefined) { conditions.push('timestamp >= ?'); params.push(fromTs); }
   if (toTs   !== undefined) { conditions.push('timestamp <= ?'); params.push(toTs); }
+  if (scope) { const sc = scopeSql(scope); conditions.push(sc.sql); params.push(...sc.params); }
 
   const rows = db.query(`
     SELECT duration_ms
@@ -117,7 +124,7 @@ export function getP95DurationMs(
   // Hot + Archive duration을 합쳐 정렬 후 P95(percentile은 비가법 — 전체 표본이 필요).
   const merged = [
     ...rows.map((r) => r.duration_ms),
-    ...archivedToolDurations(db, fromTs, toTs),
+    ...archivedToolDurations(db, fromTs, toTs, undefined, scope),
   ].sort((a, b) => a - b);
   return computeP95(merged.map((duration_ms) => ({ duration_ms })));
 }

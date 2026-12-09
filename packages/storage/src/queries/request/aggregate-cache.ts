@@ -14,6 +14,8 @@
 
 import type { Database } from 'bun:sqlite';
 import { statsHourlyUnionSource } from '../../archive/stats-bridge';
+import type { ProjectScope } from '../project-scope';
+import { scopedCacheTotals } from './aggregate-project';
 
 /** 캐시 히트율·절감 토큰 통계 (USD 환산은 신뢰도 낮아 제거됨) */
 export interface CacheStats {
@@ -54,7 +56,8 @@ export interface CacheStats {
 export function getCacheStats(
   db: Database,
   fromTs?: number,
-  toTs?: number
+  toTs?: number,
+  scope?: ProjectScope | null,
 ): CacheStats {
   const conditions: string[] = [
     "type IN ('prompt','tool_call','response')",
@@ -74,7 +77,8 @@ export function getCacheStats(
     params.push(toBucket);
   }
 
-  const row = db.query(`
+  // 프로젝트 범위 — 요약 표에 프로젝트 축이 없어 원본에서 다시 센다(aggregate-project).
+  const row = scope ? scopedCacheTotals(db, scope, fromTs, toTs) : db.query(`
     SELECT
       COALESCE(SUM(tokens_input), 0)          AS tokens_input,
       COALESCE(SUM(cache_creation_tokens), 0) AS cache_creation_tokens,

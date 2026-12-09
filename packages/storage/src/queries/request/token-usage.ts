@@ -24,6 +24,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { loadArchivedRequestRows } from './read';
+import { inScope, type ProjectScope } from '../project-scope';
 
 /** 기간 합계. */
 export interface TokenUsageTotals {
@@ -81,7 +82,7 @@ function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string
 }
 
 /** 기간 안의 API 호출 목록 — 프록시 실측 + 프록시 없는 세션의 훅 추정(중복 제거). */
-function collectCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
+function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): UsageCall[] {
   const pr = rangeClause('timestamp', fromTs, toTs);
   const proxyRows = db.query(`
     SELECT session_id, timestamp,
@@ -94,6 +95,8 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[]
   const calls: UsageCall[] = [];
   const proxied = new Set<string>();
   for (const r of proxyRows) {
+    // 프로젝트 범위 — 세션을 모르는 프록시 행은 어느 프로젝트인지 몰라 뺀다.
+    if (!inScope(scope, r.session_id)) continue;
     if (r.session_id) proxied.add(r.session_id);
     calls.push({ timestamp: r.timestamp, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
   }
@@ -114,7 +117,7 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[]
 
   const seen = new Set<string>();
   for (const r of [...hot, ...(archived as unknown as typeof hot)]) {
-    if (proxied.has(r.session_id)) continue;
+    if (proxied.has(r.session_id) || !inScope(scope, r.session_id)) continue;
     const key = r.api_request_id ? `${r.session_id}|${r.api_request_id}` : `row|${r.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -134,13 +137,13 @@ function callTotal(c: UsageCall): number {
   return c.input + c.output + c.cacheCreation + c.cacheRead;
 }
 
-/** 기간 합계(from/to 생략 = 전체). */
-export function getTokenUsageTotals(db: Database, fromTs?: number, toTs?: number): TokenUsageTotals {
+/** 기간 합계(from/to 생략 = 전체). scope 가 있으면 그 프로젝트 세션의 호출만. */
+export function getTokenUsageTotals(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): TokenUsageTotals {
   const t: TokenUsageTotals = {
     requests: 0, tokens_input: 0, tokens_output: 0, cache_creation_tokens: 0, cache_read_tokens: 0,
     tokens_total: 0, estimated_requests: 0, estimated_tokens: 0, estimated: false,
   };
-  for (const c of collectCalls(db, fromTs, toTs)) {
+  for (const c of collectCalls(db, fromTs, toTs, scope)) {
     const total = callTotal(c);
     t.requests++;
     t.tokens_input += c.input;
@@ -155,9 +158,9 @@ export function getTokenUsageTotals(db: Database, fromTs?: number, toTs?: number
 }
 
 /** 시간 버킷 합계(데이터 있는 시간만, 오름차순). 빈 시간 채우기는 호출처(metrics fillHourSlots) 몫. */
-export function getTokenUsageHourly(db: Database, fromTs?: number, toTs?: number): TokenUsageHourRow[] {
+export function getTokenUsageHourly(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): TokenUsageHourRow[] {
   const byHour = new Map<number, TokenUsageHourRow>();
-  for (const c of collectCalls(db, fromTs, toTs)) {
+  for (const c of collectCalls(db, fromTs, toTs, scope)) {
     const h = Math.floor(c.timestamp / HOUR_MS) * HOUR_MS;
     const row = byHour.get(h) ?? { hour_ts: h, tokens: 0, requests: 0, estimated_tokens: 0 };
     const total = callTotal(c);
@@ -173,9 +176,9 @@ export function getTokenUsageHourly(db: Database, fromTs?: number, toTs?: number
  * 캐시 적중률용 시간 버킷(데이터 있는 시간만, 오름차순) — getTokenUsageHourly 와 같은 호출 목록(프록시 실측 우선,
  * 프록시 없는 세션은 훅 추정·중복 제거, prompt 행 제외). 빈 시간 채우기·적중률 계산은 호출처(metrics cache-trend) 몫.
  */
-export function getCacheUsageHourly(db: Database, fromTs?: number, toTs?: number): CacheUsageHourRow[] {
+export function getCacheUsageHourly(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): CacheUsageHourRow[] {
   const byHour = new Map<number, CacheUsageHourRow>();
-  for (const c of collectCalls(db, fromTs, toTs)) {
+  for (const c of collectCalls(db, fromTs, toTs, scope)) {
     const h = Math.floor(c.timestamp / HOUR_MS) * HOUR_MS;
     const row = byHour.get(h) ?? { hour_ts: h, tokens_input: 0, cache_read_tokens: 0, cache_creation_tokens: 0, estimated_requests: 0 };
     row.tokens_input += c.input;
