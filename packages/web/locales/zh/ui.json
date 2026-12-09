@@ -37,7 +37,7 @@
   "html.chart-section.toggle-title": "折叠 / 展开",
   "html.chart-section.toggle-aria": "折叠",
   "html.chart-section.scope": "项目: {{project}}",
-  "html.chart-section.scope-tip": "仪表盘的数字、环形图、缓存、用量、最近请求表和请求趋势只统计该项目的会话。左侧 3 张卡片(词元 · 最近24小时、缓存命中率、最近活动)按所有项目统计。点击 ✕ 或再次点击该项目即可回到所有项目。",
+  "html.chart-section.scope-tip": "仪表盘的数字、环形图、缓存、用量、最近请求表、请求趋势和左侧 3 张卡片只统计该项目的会话。点击 ✕ 或再次点击该项目即可回到所有项目。",
   "html.chart-section.scope-clear": "取消项目选择",
   "html.timeline-meta.aria": "摘要指标",
   "html.timeline-meta.quality-group-aria": "请求质量（全部已保存）",

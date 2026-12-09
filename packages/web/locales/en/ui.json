@@ -37,7 +37,7 @@
   "html.chart-section.toggle-title": "Collapse / expand",
   "html.chart-section.toggle-aria": "Collapse",
   "html.chart-section.scope": "Project: {{project}}",
-  "html.chart-section.scope-tip": "Dashboard numbers, donuts, cache, usage, the recent requests table and the request trend count only this project's sessions. The three cards on the left (Tokens · last 24h, Cache hit rate, Last activity) cover all projects. Click ✕ or the project again to go back to all projects.",
+  "html.chart-section.scope-tip": "Dashboard numbers, donuts, cache, usage, the recent requests table, the request trend and the three cards on the left count only this project's sessions. Click ✕ or the project again to go back to all projects.",
   "html.chart-section.scope-clear": "Clear project selection",
   "html.timeline-meta.aria": "Summary stats",
   "html.timeline-meta.quality-group-aria": "Request quality (all stored)",

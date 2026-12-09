@@ -37,7 +37,7 @@
   "html.chart-section.toggle-title": "접기 / 펼치기",
   "html.chart-section.toggle-aria": "접기",
   "html.chart-section.scope": "프로젝트: {{project}}",
-  "html.chart-section.scope-tip": "대시보드의 숫자·도넛·캐시·사용량·최근 요청 표·요청 추이를 이 프로젝트 세션만으로 셉니다. 왼쪽 카드 3장(토큰 · 최근 24시간, 캐시 적중률, 마지막 활동)은 모든 프로젝트 기준입니다. ✕ 를 누르거나 프로젝트를 다시 누르면 모든 프로젝트로 돌아갑니다.",
+  "html.chart-section.scope-tip": "대시보드의 숫자·도넛·캐시·사용량·최근 요청 표·요청 추이와 왼쪽 카드 3장을 이 프로젝트 세션만으로 셉니다. ✕ 를 누르거나 프로젝트를 다시 누르면 모든 프로젝트로 돌아갑니다.",
   "html.chart-section.scope-clear": "프로젝트 선택 풀기",
   "html.timeline-meta.aria": "요약 지표",
   "html.timeline-meta.quality-group-aria": "요청 품질 (보관 기록 전체)",

@@ -37,7 +37,7 @@
   "html.chart-section.toggle-title": "折りたたむ / 展開する",
   "html.chart-section.toggle-aria": "折りたたむ",
   "html.chart-section.scope": "プロジェクト: {{project}}",
-  "html.chart-section.scope-tip": "ダッシュボードの数値・ドーナツ・キャッシュ・使用量・最近のリクエスト表・リクエスト推移をこのプロジェクトのセッションだけで集計します。左のカード3枚(トークン · 直近24時間、キャッシュヒット率、最後の活動)はすべてのプロジェクト基準です。✕ かプロジェクトをもう一度押すと、すべてのプロジェクトに戻ります。",
+  "html.chart-section.scope-tip": "ダッシュボードの数値・ドーナツ・キャッシュ・使用量・最近のリクエスト表・リクエスト推移と左のカード3枚を、このプロジェクトのセッションだけで集計します。✕ かプロジェクトをもう一度押すと、すべてのプロジェクトに戻ります。",
   "html.chart-section.scope-clear": "プロジェクト選択を解除",
   "html.timeline-meta.aria": "サマリー指標",
   "html.timeline-meta.quality-group-aria": "リクエスト品質（保存分すべて）",
