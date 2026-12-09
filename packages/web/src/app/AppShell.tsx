@@ -90,11 +90,14 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
   //   결과를 version-store 에 기록해, 위치가 분리된 사이드바 배지(트리거)와 셸 모달/경고(오버레이)가
   //   동일 SSoT 를 구독하게 한다(버그 #6 — 배지 이중 렌더 + 폴러 중복 제거).
-  const { view, cache, isShallow } = useVersionCheck();
+  const { view, cache, isShallow, recheckNow } = useVersionCheck();
   const setVersion = useVersionStore((s) => s.setVersion);
   useEffect(() => {
     setVersion({ view, cache, isShallow });
   }, [view, cache, isShallow, setVersion]);
+  // 설정 화면 [다시 확인] 이 같은 폴러로 지금 재확인하게 — 배지와 설정 줄이 같은 값을 보인다.
+  const setRecheckNow = useVersionStore((s) => s.setRecheckNow);
+  useEffect(() => setRecheckNow(recheckNow), [recheckNow, setRecheckNow]);
 
   // 모달 open 상태 — 사이드바 배지가 열 수 있도록 version-store 가 소유(위치 분리 트리거↔오버레이 결합).
   const modalOpen = useVersionStore((s) => s.modalOpen);

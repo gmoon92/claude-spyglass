@@ -90,16 +90,19 @@ describe('SettingsSheet', () => {
   let container: HTMLElement;
   let root: Root;
   let statusCalls: number;
+  let statusUrls: string[];
   let copied: string[];
 
   const realFetch = globalThis.fetch;
   async function mount(status: StatusPayload | Error, props: Partial<SettingsSheetProps> = {}) {
     statusCalls = 0;
+    statusUrls = [];
     copied = [];
     // 상태 API 만 fetch 로 받는다(설정 API 묶음은 bundleFetcher 로 주입).
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes('/api/status')) {
         statusCalls += 1;
+        statusUrls.push(String(input));
         return status instanceof Error ? new Response('x', { status: 404 }) : new Response(envelope(status), { status: 200 });
       }
       return new Response('{}', { status: 404 });
@@ -134,6 +137,29 @@ describe('SettingsSheet', () => {
     act(() => root.unmount());
     document.body.innerHTML = '';
     globalThis.fetch = realFetch;
+  });
+
+  it('[다시 확인] 은 상태를 서버 캐시 없이 새로 읽고 버전도 지금 다시 확인한다 — 끝나면 상태를 한 번 더 (C1)', async () => {
+    let finish: () => void = () => {};
+    const recheckVersion = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    await mount(STATUS_EXAMPLE, { recheckVersion });
+    expect(statusUrls).toEqual(['/api/status']);
+    await act(async () => { $('[data-sheet-recheck]')!.click(); });
+    expect(recheckVersion).toHaveBeenCalledTimes(1);
+    expect(statusUrls).toEqual(['/api/status', '/api/status?fresh=1']);
+    await act(async () => { finish(); await Promise.resolve(); });
+    expect(statusUrls).toEqual(['/api/status', '/api/status?fresh=1', '/api/status?fresh=1']);
+  });
+
+  it('[고치기] 뒤에는 상태를 새로 읽되 버전은 다시 확인하지 않는다', async () => {
+    const recheckVersion = vi.fn(async () => {});
+    await mount(withItem('hooks', { level: 'error', reason: 'not-registered' }, STATUS_EXAMPLE), { recheckVersion });
+    await act(async () => { $('[data-line="hooks"] .sheet-line-action')!.click(); });
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    await act(async () => { $('[data-preview-apply]')!.click(); });
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    expect(statusUrls.at(-1)).toBe('/api/status?fresh=1');
+    expect(recheckVersion).not.toHaveBeenCalled();
   });
 
   it('정상이면 초록 줄 네 개뿐이고 고치기 버튼이 없다', async () => {

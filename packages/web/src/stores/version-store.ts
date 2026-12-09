@@ -29,6 +29,12 @@ export interface VersionStoreState {
   setVersion: (next: { view: VersionViewState; cache: VersionPayload | null; isShallow: boolean }) => void;
   openModal: () => void;
   closeModal: () => void;
+  /**
+   * 지금 다시 확인 — 단일 폴러(AppShell useVersionCheck)가 넣는다. 설정 화면 [다시 확인] 이 불러 배지까지 같은 값으로 바꾼다.
+   * AppShell 밖(테스트·폴러 없음)에서는 아무것도 하지 않고 끝난다.
+   */
+  recheckNow: () => Promise<void>;
+  setRecheckNow: (fn: () => Promise<void>) => void;
 }
 
 export const useVersionStore = create<VersionStoreState>((set) => ({
@@ -39,4 +45,6 @@ export const useVersionStore = create<VersionStoreState>((set) => ({
   setVersion: ({ view, cache, isShallow }) => set({ view, cache, isShallow }),
   openModal: () => set({ modalOpen: true }),
   closeModal: () => set({ modalOpen: false }),
+  recheckNow: () => Promise.resolve(),
+  setRecheckNow: (fn) => set({ recheckNow: fn }),
 }));

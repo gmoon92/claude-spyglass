@@ -14,6 +14,10 @@
  * 데이터: 줄 판정은 상태 API(useStatus), 문제일 때만 보이는 줄·진단 정보·데이터 용량은 설정 API 묶음.
  *   설정 API 하나가 실패해도 나머지는 그린다(Promise.allSettled).
  *
+ * 다시 읽기(C1): [다시 확인] 은 상태를 서버 캐시 없이 새로 판정하고(?fresh=1), 버전도 지금 다시 확인한다
+ *   (version-store recheckNow — 조회가 끝나면 사이드바 배지와 이 줄이 같은 값으로 바뀐다). [고치기]·되돌리기 뒤에는
+ *   버전은 두고 상태·묶음·되돌리기 지점만 새로 읽는다(서버도 설정을 바꾼 요청 뒤 상태 캐시를 비운다).
+ *
  * 연동 설치(E2·프록시): 이벤트 수집·API 사용량 고치기와 연동 다시 설치는 바로 쓰지 않고 미리보기
  *   (InstallPreviewPanel)를 먼저 연다. 다시 설치는 훅·프록시 두 칸을 한 번에 보인다. [적용] 이 미리보기 지문을 보내
  *   그 사이 바뀐 파일은 덮어쓰지 않는다. 설치 백업은 남고, 가장 최근 설치 전으로 돌아가는 [훅 설치 되돌리기]·
@@ -109,9 +113,14 @@ export interface SettingsSheetProps {
   onOpenUpdate?: () => void;
   /** 진단 정보 텍스트 첫 줄용(테스트 고정). */
   now?: () => number;
+  /** 버전 지금 다시 확인 — 기본은 AppShell 의 단일 버전 폴러(version-store recheckNow). 조회가 끝나면 끝난다. */
+  recheckVersion?: () => Promise<void>;
 }
 
 const K = 'ui:settings-view.sheet';
+
+/** 기본 버전 재확인 — 렌더마다 새 함수를 만들지 않게 모듈 수준에 둔다. */
+const defaultRecheckVersion = (): Promise<void> => useVersionStore.getState().recheckNow();
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -169,6 +178,7 @@ export function SettingsSheet({
   previewDeps = defaultPreviewDeps,
   onOpenUpdate,
   now = Date.now,
+  recheckVersion = defaultRecheckVersion,
 }: SettingsSheetProps): ReactElement {
   const { t: tBase } = useTranslation();
   const t: T = (key, vars) => tBase(key, vars) as unknown as string;
@@ -192,12 +202,19 @@ export function SettingsSheet({
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [undoConfirm, setUndoConfirm] = useState<UndoKind | null>(null);
 
-  const recheck = useCallback(() => {
-    status.refresh();
+  // [고치기]·되돌리기 뒤 — 바뀐 파일 기준으로 다시 읽는다. 버전은 그대로라 다시 확인하지 않는다(GitHub 호출 아낌).
+  const reload = useCallback(() => {
+    status.refresh({ fresh: true });
     bundle.refetch();
     hookUndo.refetch();
     proxyUndo.refetch();
   }, [status.refresh, bundle.refetch, hookUndo.refetch, proxyUndo.refetch]);
+
+  // [다시 확인] — 파일을 직접 고친 뒤나 "확인 실패" 를 보고 누른다. 버전 조회가 끝나면 상태를 한 번 더 새로 읽는다.
+  const recheck = useCallback(() => {
+    reload();
+    void recheckVersion().then(() => status.refresh({ fresh: true }), () => {});
+  }, [reload, recheckVersion, status.refresh]);
 
   // ── 줄 만들기 ───────────────────────────────────────────────────────────────
   const lines = useMemo(() => {
@@ -235,9 +252,9 @@ export function SettingsSheet({
       const r = await runFix(kind, fixDeps, opts);
       setResults((cur) => ({ ...cur, [resultId]: r }));
       setBusy(null);
-      recheck();
+      reload();
     },
-    [fixDeps, recheck],
+    [fixDeps, reload],
   );
 
   /** 사용자 파일을 고치는 설치는 미리보기부터. 한 칸이라도 못 받으면 쓰지 않고 실패 한 줄. */
@@ -282,8 +299,8 @@ export function SettingsSheet({
     setResults((cur) => ({ ...cur, [resultId]: r }));
     setUndoConfirm(null);
     setBusy(null);
-    recheck();
-  }, [undoConfirm, undoPoints.hooks, undoPoints.proxy, previewDeps, recheck]);
+    reload();
+  }, [undoConfirm, undoPoints.hooks, undoPoints.proxy, previewDeps, reload]);
 
   const onAction = useCallback(
     (line: SheetLine, action: SheetAction) => {
