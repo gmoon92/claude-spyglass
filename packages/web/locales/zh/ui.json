@@ -774,7 +774,8 @@
         "failed": "修复失败 — {{error}}",
         "hooks-changed": "预览后设置文件发生了变化，因此未应用。请再次点击查看变更",
         "undo-ok": "已恢复。请重新启动正在运行的 Claude Code",
-        "undo-failed": "无法恢复 — {{error}}"
+        "undo-failed": "无法恢复 — {{error}}",
+        "proxy-undo-ok": "已恢复。请在新终端中重新启动 Claude Code"
       },
       "hint": {
         "version": {
@@ -817,6 +818,21 @@
         "button": "撤销钩子安装",
         "title": "恢复为钩子安装({{when}})之前的 Claude Code 设置文件",
         "confirm": "恢复为钩子安装({{when}})之前的设置文件。安装后所做的更改也会一并恢复。当前文件会另行备份。",
+        "apply": "恢复"
+      },
+      "proxy-preview": {
+        "title": "Shell 设置文件({{path}})中将变更的位置",
+        "noop": "代理没有变更",
+        "appended": "在文件末尾添加 spyglass 代理块。其他内容保持不变",
+        "created": "文件不存在，将新建文件并写入 spyglass 代理块",
+        "replaced": "只替换已有的 spyglass 代理块。其他内容保持不变",
+        "legacy": "代理块之外还留有旧的 claude() 函数。应用后请手动删除",
+        "backup-note": "应用前会备份文件，可通过 [撤销代理安装] 恢复"
+      },
+      "proxy-undo": {
+        "button": "撤销代理安装",
+        "title": "恢复为代理安装({{when}})之前的 Shell 设置文件",
+        "confirm": "恢复为代理安装({{when}})之前的 Shell 设置文件。安装后所做的更改也会一并恢复。当前文件会另行备份。",
         "apply": "恢复"
       }
     }

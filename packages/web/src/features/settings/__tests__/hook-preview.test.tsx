@@ -17,8 +17,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureDom } from '../../../test-support/ensure-dom';
-import { SettingsSheet, type DiagnosticBundle, type HookDeps } from '../SettingsSheet';
-import { diffText } from '../HookPreviewPanel';
+import { SettingsSheet, type DiagnosticBundle, type PreviewDeps } from '../SettingsSheet';
+import { diffText } from '../InstallPreviewPanel';
 import { runFix, runHookUndo, type FixDeps } from '../fix-actions';
 import { ApiError, fetchHookUndo, hookApply, hookPreview, hookRestore } from '../hooks-api';
 import type { HookPreviewData } from '../types';
@@ -58,11 +58,18 @@ function fixDeps(over: Partial<FixDeps> = {}): FixDeps {
     ...over,
   };
 }
-function hookDeps(over: Partial<HookDeps> = {}): HookDeps {
+function hookDeps(over: Partial<PreviewDeps> = {}): PreviewDeps {
   return {
-    preview: vi.fn(async () => preview()),
-    fetchUndo: vi.fn(async () => null),
-    restore: vi.fn(async () => ({ restoredFrom: '/b', preRestoreBackup: '/p', finalSize: 1 })),
+    hookPreview: vi.fn(async () => preview()),
+    fetchHookUndo: vi.fn(async () => null),
+    hookRestore: vi.fn(async () => ({ restoredFrom: '/b', preRestoreBackup: '/p', finalSize: 1 })),
+    proxyPreview: vi.fn(async () => ({
+      shell: 'zsh', profilePath: '/h/.zshrc', existed: true, action: 'appended' as const,
+      removed: [], added: ['# >>> spyglass proxy >>>', 'claude() {', '}', '# <<< spyglass proxy <<<'],
+      legacyUnmarked: false, noop: false, fingerprint: 'pfp',
+    })),
+    fetchProxyUndo: vi.fn(async () => null),
+    proxyRestore: vi.fn(async () => ({ restoredFrom: '/z', preRestoreBackup: null })),
     ...over,
   };
 }
@@ -75,7 +82,7 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
   async function flush() {
     for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
   }
-  async function mount(status: StatusPayload, deps: { fix?: FixDeps; hook?: HookDeps } = {}) {
+  async function mount(status: StatusPayload, deps: { fix?: FixDeps; hook?: PreviewDeps } = {}) {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) =>
       String(input).includes('/api/status') ? new Response(envelope(status), { status: 200 }) : new Response('{}', { status: 404 }),
     ) as unknown as typeof fetch;
@@ -84,7 +91,7 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
         onCopy: () => {},
         bundleFetcher: async () => bundle,
         fixDeps: deps.fix ?? fixDeps(),
-        hookDeps: deps.hook ?? hookDeps(),
+        previewDeps: deps.hook ?? hookDeps(),
         now: () => 0,
       }));
     });
@@ -112,7 +119,7 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     await mount(HOOKS_BROKEN, { fix });
     await click('[data-line="hooks"] .sheet-line-action');
     expect(fix.hookApply).not.toHaveBeenCalled();
-    const panel = $('[data-line="hooks"] [data-hook-preview]')!;
+    const panel = $('[data-line="hooks"] [data-install-preview]')!;
     // 그대로인 이벤트는 목록에 없다.
     expect([...panel.querySelectorAll<HTMLElement>('[data-change]')].map((li) => [li.dataset.change, li.dataset.kind])).toEqual([
       ['PreToolUse', 'replaced'],
@@ -127,14 +134,14 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     const fix = fixDeps();
     await mount(HOOKS_BROKEN, { fix });
     await click('[data-line="hooks"] .sheet-line-action');
-    await click('[data-hook-cancel]');
-    expect($('[data-hook-preview]')).toBeNull();
+    await click('[data-preview-cancel]');
+    expect($('[data-install-preview]')).toBeNull();
     expect(fix.hookApply).not.toHaveBeenCalled();
   });
 
   it('바꿀 것이 없으면 그렇게 알린다', async () => {
     const empty = preview({ noop: true, changes: preview().changes.map((c) => ({ ...c, kind: 'unchanged' as const, removed: [], added: [], foreignRemoved: [] })) });
-    await mount(HOOKS_BROKEN, { hook: hookDeps({ preview: vi.fn(async () => empty) }) });
+    await mount(HOOKS_BROKEN, { hook: hookDeps({ hookPreview: vi.fn(async () => empty) }) });
     await click('[data-line="hooks"] .sheet-line-action');
     expect($('[data-preview-noop]')!.textContent).toContain(`${K}.preview.noop`);
     expect($('[data-change]')).toBeNull();
@@ -142,16 +149,16 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
   });
 
   it('깨진 설정 파일이면 새로 쓴다는 경고', async () => {
-    await mount(HOOKS_BROKEN, { hook: hookDeps({ preview: vi.fn(async () => preview({ unreadable: true })) }) });
+    await mount(HOOKS_BROKEN, { hook: hookDeps({ hookPreview: vi.fn(async () => preview({ unreadable: true })) }) });
     await click('[data-line="hooks"] .sheet-line-action');
     expect($('[data-preview-unreadable]')!.textContent).toContain(`${K}.preview.unreadable`);
   });
 
   it('미리보기를 못 받으면 쓰지 않고 실패 한 줄', async () => {
     const fix = fixDeps();
-    await mount(HOOKS_BROKEN, { fix, hook: hookDeps({ preview: vi.fn(async () => { throw new Error('preview boom'); }) }) });
+    await mount(HOOKS_BROKEN, { fix, hook: hookDeps({ hookPreview: vi.fn(async () => { throw new Error('preview boom'); }) }) });
     await click('[data-line="hooks"] .sheet-line-action');
-    expect($('[data-hook-preview]')).toBeNull();
+    expect($('[data-install-preview]')).toBeNull();
     expect($('[data-line="hooks"] .sheet-line-result')!.textContent).toContain(`${K}.result.failed`);
     expect(fix.hookApply).not.toHaveBeenCalled();
   });
@@ -160,7 +167,7 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     const fix = fixDeps({ hookApply: vi.fn(async () => { throw new ApiError('changed', 409, 'settings-changed'); }) });
     await mount(HOOKS_BROKEN, { fix });
     await click('[data-line="hooks"] .sheet-line-action');
-    await click('[data-hook-apply]');
+    await click('[data-preview-apply]');
     const result = $('[data-line="hooks"] .sheet-line-result')!;
     expect(result.className).toContain('sheet-line-result--warn');
     expect(result.textContent).toContain(`${K}.result.hooks-changed`);
@@ -171,37 +178,37 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     await mount(STATUS_EXAMPLE, { fix });
     await click('[data-fix="reinstall"]');
     expect(fix.hookApply).not.toHaveBeenCalled();
-    expect($('#reinstall [data-hook-preview]')).not.toBeNull();
-    await click('#reinstall [data-hook-apply]');
+    expect($('#reinstall [data-install-preview]')).not.toBeNull();
+    await click('#reinstall [data-preview-apply]');
     expect(fix.hookApply).toHaveBeenCalledWith('full', 'fp1');
-    expect(fix.proxyInstall).toHaveBeenCalledWith('auto');
+    expect(fix.proxyInstall).toHaveBeenCalledWith('auto', 'pfp');
     expect($('#reinstall .sheet-line-result')!.textContent).toContain(`${K}.result.reinstall-ok`);
   });
 
   it('되돌릴 설치가 없으면 [훅 설치 되돌리기] 가 없다', async () => {
     await mount(STATUS_EXAMPLE);
-    expect($('[data-hook-undo]')).toBeNull();
+    expect($('[data-undo="hooks"]')).toBeNull();
   });
 
   it('되돌릴 설치가 있으면 버튼 → 한 번 더 확인 → 그 백업으로 되돌리고 다시 읽는다', async () => {
     const fetchUndo = vi.fn()
       .mockResolvedValueOnce({ backupPath: '/h/.claude/settings.json.bak-20261209-101010', createdAt: Date.now() - 60_000 })
       .mockResolvedValue(null);
-    const hook = hookDeps({ fetchUndo });
+    const hook = hookDeps({ fetchHookUndo: fetchUndo });
     await mount(STATUS_EXAMPLE, { hook });
-    const btn = $('[data-hook-undo]')!;
+    const btn = $('[data-undo="hooks"]')!;
     expect(btn.textContent).toContain(`${K}.undo.button`);
     expect(btn.getAttribute('title')).toContain(`${K}.undo.title`);
-    await click('[data-hook-undo]');
-    expect(hook.restore).not.toHaveBeenCalled();
-    expect($('[data-hook-undo-confirm]')!.textContent).toContain(`${K}.undo.confirm`);
-    await click('[data-hook-undo-apply]');
-    expect(hook.restore).toHaveBeenCalledWith('/h/.claude/settings.json.bak-20261209-101010');
-    expect($('[data-undo-result]')!.textContent).toContain(`${K}.result.undo-ok`);
+    await click('[data-undo="hooks"]');
+    expect(hook.hookRestore).not.toHaveBeenCalled();
+    expect($('[data-undo-confirm="hooks"]')!.textContent).toContain(`${K}.undo.confirm`);
+    await click('[data-undo-apply="hooks"]');
+    expect(hook.hookRestore).toHaveBeenCalledWith('/h/.claude/settings.json.bak-20261209-101010');
+    expect($('[data-undo-result="hooks"]')!.textContent).toContain(`${K}.result.undo-ok`);
     // 되돌린 뒤 다시 읽으면 되돌릴 것이 없어 버튼이 사라진다.
     expect(fetchUndo.mock.calls.length).toBeGreaterThan(1);
-    expect($('[data-hook-undo]')).toBeNull();
-    expect($('[data-hook-undo-confirm]')).toBeNull();
+    expect($('[data-undo="hooks"]')).toBeNull();
+    expect($('[data-undo-confirm="hooks"]')).toBeNull();
   });
 });
 

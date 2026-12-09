@@ -15,11 +15,14 @@
  *     consumeInstallStream 으로 reader 루프를 분리해 mock reader 로 단위 테스트 가능.
  */
 
+import { ApiError } from './hooks-api';
 import type {
+  HookUndoPoint,
   InstallEvent,
   InstallResult,
   LadybugStatus,
   ProxyInstallResult,
+  ProxyPreviewData,
   ProxyShell,
   ProxyStatus,
   SqliteInfo,
@@ -35,7 +38,11 @@ interface Envelope<T> {
 /** envelope 검사 후 data 추출 — success=false 면 throw(원본 :708,1073,1180). */
 async function unwrap<T>(res: Response, fallbackMsg: string): Promise<T> {
   const json = (await res.json()) as Envelope<T>;
-  if (!json.success) throw new Error(json.error || fallbackMsg);
+  if (!json.success) {
+    // 409 settings-changed 같은 이유를 화면이 가를 수 있게 ApiError 로(hooks-api 와 같은 형태).
+    const reason = (json.data as { reason?: unknown } | undefined)?.reason;
+    throw new ApiError(json.error || fallbackMsg, res.status, typeof reason === 'string' ? reason : undefined);
+  }
   return json.data as T;
 }
 
@@ -143,12 +150,34 @@ export async function fetchProxyStatus(shell: ProxyShell, signal?: AbortSignal):
 }
 
 /** POST /api/settings/proxy/install — 셸 프로필 자동 등록(원본 :1353). body { shell }. */
-export async function proxyInstall(shell: ProxyShell): Promise<ProxyInstallResult> {
+export async function proxyInstall(shell: ProxyShell, fingerprint?: string): Promise<ProxyInstallResult> {
   const res = await fetch('/api/settings/proxy/install', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ shell }),
+    body: JSON.stringify({ shell, fingerprint }),
   });
   return unwrap<ProxyInstallResult>(res, 'install failed');
+}
+
+/** GET /api/settings/proxy/preview — 셸 프로필에서 바뀌는 줄(파일은 그대로). */
+export async function proxyPreview(shell: ProxyShell): Promise<ProxyPreviewData> {
+  const res = await fetch(`/api/settings/proxy/preview?shell=${shell}`);
+  return unwrap<ProxyPreviewData>(res, 'proxy preview failed');
+}
+
+/** GET /api/settings/proxy/undo — 설정 화면 [프록시 설치 되돌리기] 지점. 없으면 null. */
+export async function fetchProxyUndo(signal?: AbortSignal): Promise<HookUndoPoint | null> {
+  const res = await fetch('/api/settings/proxy/undo?shell=auto', signal ? { signal } : undefined);
+  return (await unwrap<{ undo: HookUndoPoint | null }>(res, 'proxy undo point failed')).undo;
+}
+
+/** POST /api/settings/proxy/restore — 설치 전 백업으로 되돌린다(지금 파일은 서버가 따로 백업). */
+export async function proxyRestore(backupPath: string): Promise<{ restoredFrom: string | null; preRestoreBackup: string | null }> {
+  const res = await fetch('/api/settings/proxy/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backupPath, shell: 'auto' }),
+  });
+  return unwrap(res, 'proxy restore failed');
 }
 

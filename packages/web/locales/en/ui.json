@@ -775,7 +775,8 @@
         "failed": "Could not fix — {{error}}",
         "hooks-changed": "The settings file changed after the preview, so nothing was applied. Click again to review the changes",
         "undo-ok": "Restored. Restart the running Claude Code",
-        "undo-failed": "Could not restore — {{error}}"
+        "undo-failed": "Could not restore — {{error}}",
+        "proxy-undo-ok": "Restored. Restart Claude Code in a new terminal"
       },
       "hint": {
         "version": {
@@ -818,6 +819,21 @@
         "button": "Undo hook install",
         "title": "Restore the Claude Code settings file from before the hook install ({{when}})",
         "confirm": "Restore the settings file from before the hook install ({{when}}). Changes made after the install are reverted too. The current file is backed up first.",
+        "apply": "Restore"
+      },
+      "proxy-preview": {
+        "title": "What changes in the shell settings file ({{path}})",
+        "noop": "No proxy changes",
+        "appended": "Adds the spyglass proxy block at the end of the file. Everything else stays as is",
+        "created": "The file does not exist, so it is created with the spyglass proxy block",
+        "replaced": "Replaces only the existing spyglass proxy block. Everything else stays as is",
+        "legacy": "An old claude() function remains outside the block. Remove it yourself after applying",
+        "backup-note": "The file is backed up before applying, so you can go back with [Undo proxy install]"
+      },
+      "proxy-undo": {
+        "button": "Undo proxy install",
+        "title": "Restore the shell settings file from before the proxy install ({{when}})",
+        "confirm": "Restore the shell settings file from before the proxy install ({{when}}). Changes made after the install are reverted too. The current file is backed up first.",
         "apply": "Restore"
       }
     }

@@ -216,6 +216,24 @@ export interface ProxyInstallResult {
   verify?: 'ok' | 'failed' | 'skipped';
   /** 검증 성공으로 이번 백업을 삭제했으면 true. */
   backupRemoved?: boolean;
+  /** 바꿀 것이 없어 셸 프로필을 쓰지 않았으면 true. */
+  unchanged?: boolean;
+}
+
+/** GET /api/settings/proxy/preview 응답 data — proxy-installer.ts ProxyPreview. */
+export interface ProxyPreviewData {
+  shell: string;
+  profilePath: string;
+  /** 셸 프로필이 이미 있었는지(없으면 새로 만든다). */
+  existed: boolean;
+  action: 'appended' | 'replaced' | 'unchanged';
+  removed: string[];
+  added: string[];
+  /** 마커 밖에 예전 claude() 함수가 남아 있음. */
+  legacyUnmarked: boolean;
+  noop: boolean;
+  /** install 에 돌려줄 지문 — 그 사이 파일이 바뀌면 서버가 409. */
+  fingerprint: string;
 }
 
 // ── 서버 메타 (settings.ts handleDiag server :263-271) ────────────────────────

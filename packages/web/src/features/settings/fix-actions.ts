@@ -42,9 +42,10 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** 미리보기에서 받은 지문 — 적용 직전 settings.json 이 그대로인지 서버가 본다. */
+/** 미리보기에서 받은 지문 — 적용 직전 파일이 그대로인지 서버가 본다(훅: settings.json, 프록시: 셸 프로필). */
 export interface FixOptions {
   fingerprint?: string;
+  proxyFingerprint?: string;
 }
 
 async function installHooks(deps: FixDeps, opts: FixOptions): Promise<FixResult> {
@@ -56,8 +57,8 @@ async function installHooks(deps: FixDeps, opts: FixOptions): Promise<FixResult>
   return { tone: 'ok', key: `${K}.hooks-ok` };
 }
 
-async function installProxy(deps: FixDeps): Promise<FixResult> {
-  const p = await deps.proxyInstall('auto');
+async function installProxy(deps: FixDeps, opts: FixOptions): Promise<FixResult> {
+  const p = opts.proxyFingerprint === undefined ? await deps.proxyInstall('auto') : await deps.proxyInstall('auto', opts.proxyFingerprint);
   if (p.verify === 'failed') return { tone: 'error', key: `${K}.proxy-verify-failed`, vars: { path: p.installedTo } };
   if (p.legacyUnmarked) return { tone: 'warn', key: `${K}.proxy-legacy`, vars: { path: p.installedTo } };
   return { tone: 'ok', key: `${K}.proxy-ok` };
@@ -75,12 +76,12 @@ async function installGraph(deps: FixDeps): Promise<FixResult> {
 export async function runFix(kind: InstallKind, deps: FixDeps = defaultFixDeps, opts: FixOptions = {}): Promise<FixResult> {
   try {
     if (kind === 'install-hooks') return await installHooks(deps, opts);
-    if (kind === 'install-proxy') return await installProxy(deps);
+    if (kind === 'install-proxy') return await installProxy(deps, opts);
     if (kind === 'install-graph') return await installGraph(deps);
     // 다시 설치 — 훅이 실패하면 프록시는 건드리지 않는다.
     const hooks = await installHooks(deps, opts);
     if (hooks.tone === 'error') return hooks;
-    const proxy = await installProxy(deps);
+    const proxy = await installProxy(deps, opts);
     return proxy.tone === 'ok' ? { tone: 'ok', key: `${K}.reinstall-ok` } : proxy;
   } catch (err) {
     // 미리보기 뒤 다른 곳에서 settings.json 을 고쳤다 — 쓰지 않았으니 다시 눌러 새 미리보기를 보면 된다.
@@ -89,11 +90,19 @@ export async function runFix(kind: InstallKind, deps: FixDeps = defaultFixDeps, 
   }
 }
 
-/** 훅 설치 되돌리기 — 설치 전 백업으로. 지금 파일은 서버가 따로 백업한다. */
-export async function runHookUndo(backupPath: string, restore: typeof hookRestore = hookRestore): Promise<FixResult> {
+/**
+ * 설치 되돌리기 — 설치 전 백업으로. 지금 파일은 서버가 따로 백업한다.
+ * okKey: 훅은 `undo-ok`(Claude Code 다시 시작), 프록시는 `proxy-undo-ok`(새 터미널).
+ */
+export async function runHookUndo(
+  backupPath: string,
+  restore: (backupPath: string) => Promise<unknown> = hookRestore,
+  okKey: 'undo-ok' | 'proxy-undo-ok' = 'undo-ok',
+): Promise<FixResult> {
   try {
     await restore(backupPath);
-    return { tone: 'ok', key: `${K}.undo-ok` };
+    // 키는 통째로 적는다 — 언어리소스 미사용 검사가 정확한 키로 읽는다.
+    return { tone: 'ok', key: okKey === 'proxy-undo-ok' ? `${K}.proxy-undo-ok` : `${K}.undo-ok` };
   } catch (err) {
     return { tone: 'error', key: `${K}.undo-failed`, vars: { error: message(err) } };
   }
