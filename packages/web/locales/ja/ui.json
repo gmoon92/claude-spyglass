@@ -722,7 +722,8 @@
       "not-registered": "フック未登録のため収集されていません",
       "settings-broken": "Claude Code 設定ファイルのエラー",
       "script-missing": "フックスクリプトのファイルがありません",
-      "not-receiving": "フックの記録が届いていません"
+      "not-receiving": "フックの記録が届いていません",
+      "dir-mismatch": "別フォルダのフックスクリプトで収集中"
     },
     "proxy": {
       "receiving": "プロキシ収集中",

@@ -109,7 +109,9 @@
         "script-missing": "훅이 가리키는 스크립트가 없습니다: {path}",
         "script-missing-hint": "설정 화면 > 훅에서 [고치기]를 누르세요 (폴더를 옮겼다면 경로가 새로 잡힙니다)",
         "not-receiving": "Claude Code 를 쓰는 중인데 훅 이벤트가 들어오지 않습니다",
-        "not-receiving-hint": "설정 화면 > 훅에서 [고치기]를 누른 뒤 Claude Code 를 다시 시작하세요"
+        "not-receiving-hint": "설정 화면 > 훅에서 [고치기]를 누른 뒤 Claude Code 를 다시 시작하세요",
+        "dir-mismatch": "훅이 다른 spyglass 폴더의 스크립트를 씁니다: {dir} (지금 서버: {serverDir})",
+        "dir-mismatch-hint": "설정 화면 > 훅에서 [고치기]를 누르세요 (지금 서버 폴더로 다시 등록합니다)"
       },
       "proxy": {
         "receiving": "API 사용량 수집 중",

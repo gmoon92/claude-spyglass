@@ -109,7 +109,9 @@
         "script-missing": "钩子指向的脚本不存在: {path}",
         "script-missing-hint": "请在 设置 > 钩子 中点击 [修复] (如果移动了文件夹，路径会被更新)",
         "not-receiving": "正在使用 Claude Code，但没有收到钩子事件",
-        "not-receiving-hint": "请在 设置 > 钩子 中点击 [修复]，然后重启 Claude Code"
+        "not-receiving-hint": "请在 设置 > 钩子 中点击 [修复]，然后重启 Claude Code",
+        "dir-mismatch": "钩子正在使用另一个 spyglass 文件夹中的脚本: {dir} (当前服务器: {serverDir})",
+        "dir-mismatch-hint": "请在 设置 > 钩子 中点击 [修复] (将使用当前服务器的文件夹重新注册)"
       },
       "proxy": {
         "receiving": "正在收集 API 用量",

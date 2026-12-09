@@ -109,7 +109,7 @@ describe('이벤트 수집·API 사용량 수집 줄', () => {
     expect(line.action).toBeUndefined();
   });
 
-  it.each(['not-registered', 'script-missing', 'profile-incomplete'])(
+  it.each(['not-registered', 'script-missing', 'profile-incomplete', 'dir-mismatch'])(
     '훅 %s 는 고치기 버튼(훅 다시 설치)',
     (reason) => {
       const line = hooksLine(findItem(withItem('hooks', { level: 'error', reason }), 'hooks')!, rel);

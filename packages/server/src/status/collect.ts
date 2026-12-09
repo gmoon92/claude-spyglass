@@ -17,7 +17,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   LIVE_STALE_THRESHOLD_MS,
@@ -30,6 +30,7 @@ import {
 import { configFileError, configFilePath, ignoredConfigKeys } from '@spyglass/types';
 import { getVersionCache } from '../version-checker';
 import { detectHookStatus } from '../settings/hook-detect';
+import { resolveHookPaths } from '../settings/claude-hooks';
 import { checkProxyInstalled } from '../settings/proxy-installer';
 import { resolveUpdateChannel } from '../runtime/install-layout';
 import { DB_PATH } from '../runtime/config';
@@ -78,6 +79,8 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       missingProfileEvents: hooks.missingProfileEvents,
       missingFiles: hooks.missingScripts,
       lastEventAt: signals.lastEventAt,
+      registeredDir: hooks.spyglassDir === null ? null : realDir(hooks.spyglassDir),
+      serverDir: realDir(resolveHookPaths().spyglassDir),
     },
     proxy: {
       shell: proxy.shell,
@@ -100,4 +103,13 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       ignoredKeys: ignoredConfigKeys(cfgPath),
     },
   };
+}
+
+/** 폴더를 실제 경로로 정리한다(심볼릭 링크·끝 슬래시) — brew 의 opt 링크와 Cellar 경로를 같은 폴더로 본다. 없으면 그대로. */
+function realDir(p: string): string {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p.replace(/\/+$/, '');
+  }
 }
