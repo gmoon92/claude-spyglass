@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { hitRateTone } from '../hit-rate-tone';
 import { computeHitRateView } from '../cache-stats';
 import { cacheHealthTrendCls } from '../obs-card-data';
+import { msg } from '../../../test-support/locales';
 
 const CSS_DIR = join(__dirname, '../../../../assets/css');
 const css = (f: string) => readFileSync(join(CSS_DIR, f), 'utf8');
@@ -48,4 +49,28 @@ describe('캐시 패널과 캐시 카드의 색이 같다', () => {
     const cardCls = cacheHealthTrendCls(rate);
     expect(colorVar(obs, `.obs-card-trend.${cardCls}`, 'color')).toBe(want);
   });
+});
+
+// 색을 맞춘 뒤에도 캐시 카드 툴팁(obs-tooltip.cache-hit.desc)은 4개 언어 모두 예전 색 '초록·파랑·주황'을 적고 있었다.
+// 두 툴팁이 화면과 같은 색 이름(초록·주황·빨강)을 같은 순서로 쓰는지 고정한다.
+describe('캐시 적중률 툴팁의 색 이름 — 화면 색과 같다', () => {
+  const COLORS: Record<string, { use: [string, string, string]; old: string }> = {
+    ko: { use: ['초록', '주황', '빨강'], old: '파랑' },
+    en: { use: ['green', 'orange', 'red'], old: 'blue' },
+    ja: { use: ['緑', 'オレンジ', '赤'], old: '青' },
+    zh: { use: ['绿色', '橙色', '红色'], old: '蓝色' },
+  };
+  const order = (text: string, words: string[]) => words.map((w) => text.indexOf(w));
+
+  for (const [lang, { use, old }] of Object.entries(COLORS)) {
+    it(`${lang}: 캐시 카드·캐시 패널 툴팁 모두 ${use.join('·')}`, () => {
+      for (const key of ['obs-tooltip.cache-hit.desc', 'cache-panel.hit-rate.desc']) {
+        const text = msg(lang, key, 'ui') ?? '';
+        const pos = order(text, use);
+        expect(pos.every((p) => p >= 0), `${lang} ${key}`).toBe(true);
+        expect([...pos].sort((a, b) => a - b), `${lang} ${key} 순서`).toEqual(pos);
+        expect(text, `${lang} ${key}`).not.toContain(old);
+      }
+    });
+  }
 });
