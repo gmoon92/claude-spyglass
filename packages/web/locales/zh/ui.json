@@ -247,7 +247,7 @@
     "col-source": "路径",
     "col-invocations": "调用数",
     "col-last-used": "最近使用",
-    "col-total-tokens": "累计词元",
+    "col-total-tokens": "调用生成词元",
     "filter-type-label": "类型",
     "filter-display-label": "显示",
     "filter-all": "全部",
@@ -272,7 +272,13 @@
     "type-tip-agent": "Claude 分派部分工作的辅助 Claude 的定义。",
     "type-tip-skill": "预先定义的工作流程，Claude 需要时调用。",
     "type-tip-command": "通过 /名称 直接运行的预制命令(斜杠命令)。",
-    "other-locations-tip": "同名定义还存在于另外 {{count}} 处：{{list}}。调用次数按名称只计一次。"
+    "other-locations-tip": "同名定义还存在于另外 {{count}} 处：{{list}}。调用次数按名称只计一次。",
+    "col-invocations-tip": "已完成的调用次数。失败的调用在旁边单独显示。与工具标签页的调用次数口径相同。",
+    "col-total-tokens-tip": "调用此文档的 Claude 响应上记录的词元总和。不是技能或代理运行时使用的词元。代理实际使用的词元在下一行单独显示。",
+    "failures-label": "失败 {{count}}",
+    "failures-tip": "失败的调用 {{count}} 次(不含用户中止)。共尝试 {{attempts}} 次。",
+    "agent-run-tokens": "运行 {{tokens}}",
+    "agent-run-tokens-tip": "此代理作为子任务实际使用的词元 {{total}}(运行 {{runs}} 次，最近 30 天)。输入 {{input}} · 输出 {{output}} · 缓存写入 {{cacheWrite}} · 缓存读取 {{cacheRead}}。"
   },
   "tool-stats": {
     "no-data": "暂无数据",

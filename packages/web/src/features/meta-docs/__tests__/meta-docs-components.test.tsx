@@ -188,3 +188,30 @@ describe('MetaDocsCatalog — 다른 정의 위치 표시', () => {
     expect(html).toContain('ui:meta-docs-view.other-locations-tip count=1 list=/p/toy/.claude/skills/commit/SKILL.md');
   });
 });
+
+// ux-clarity 점검 M-5·M-6: '호출' 은 완료만 세고 실패는 따로, 토큰 열은 무엇의 토큰인지 밝힌다.
+describe('MetaDocsCatalog — 실패 수와 토큰의 뜻', () => {
+  const doc: MetaDocRow = {
+    id: 9, type: 'skill', name: 'blog-editor', source: 'projectSettings', source_root: '/p/hub',
+    file_path: '/p/hub/x/SKILL.md', invocations: 13, failures: 1, total_tokens: 500,
+  };
+  it('실패가 있으면 호출 수 옆에 따로 보인다(완료 13 · 실패 1)', () => {
+    const html = renderToStaticMarkup(<MetaDocsCatalog rows={[doc, ROWS[0]]} />);
+    expect(html).toContain('>13<');
+    expect(html.match(/meta-doc-failures/g)).toHaveLength(1);
+    expect(html).toContain('ui:meta-docs-view.failures-label count=1');
+    expect(html).toContain('ui:meta-docs-view.failures-tip count=1 attempts=14');
+  });
+  it('호출·토큰 열 머리에 뜻 툴팁을 단다', () => {
+    const html = renderToStaticMarkup(<MetaDocsCatalog rows={[doc]} />);
+    expect(html).toContain('data-tip="ui:meta-docs-view.col-invocations-tip"');
+    expect(html).toContain('data-tip="ui:meta-docs-view.col-total-tokens-tip"');
+  });
+  it('에이전트 행에는 하위 작업이 실제로 쓴 토큰을 따로 한 줄 보인다', () => {
+    const agent: MetaDocRow = { ...ROWS[0], name: 'designer' };
+    const agentTokens = new Map([['designer', { runs: 2, total: 1_500_000, input: 10, output: 20, cacheWrite: 30, cacheRead: 1_499_940 }]]);
+    const html = renderToStaticMarkup(<MetaDocsCatalog rows={[agent]} agentTokens={agentTokens} />);
+    expect(html).toContain('meta-doc-agent-run-tokens');
+    expect(html).toContain('ui:meta-docs-view.agent-run-tokens tokens=1.5M');
+  });
+});

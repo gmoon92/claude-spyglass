@@ -245,9 +245,9 @@
     "col-type": "타입",
     "col-name": "이름",
     "col-source": "경로",
-    "col-invocations": "횟수",
+    "col-invocations": "호출",
     "col-last-used": "최근 적용",
-    "col-total-tokens": "누적 토큰",
+    "col-total-tokens": "호출 생성 토큰",
     "filter-type-label": "타입",
     "filter-display-label": "표시",
     "filter-all": "전체",
@@ -272,7 +272,13 @@
     "type-tip-agent": "Claude 가 일을 나눠 맡기는 보조 Claude 의 정의입니다.",
     "type-tip-skill": "미리 정해 둔 작업 절차입니다. Claude 가 필요할 때 불러 씁니다.",
     "type-tip-command": "/이름 으로 직접 실행하는 미리 만든 명령(슬래시 명령)입니다.",
-    "other-locations-tip": "같은 이름의 정의가 다른 경로에 {{count}}곳 더 있습니다: {{list}}. 호출 수는 이름 기준으로 한 번만 셉니다."
+    "other-locations-tip": "같은 이름의 정의가 다른 경로에 {{count}}곳 더 있습니다: {{list}}. 호출 수는 이름 기준으로 한 번만 셉니다.",
+    "col-invocations-tip": "완료된 호출 수입니다. 실패한 호출은 옆에 따로 표시합니다. 도구 탭의 호출 수와 같은 기준입니다.",
+    "col-total-tokens-tip": "이 문서를 부른 Claude 응답에 기록된 토큰을 더한 값입니다. 스킬·에이전트가 실행되며 쓴 토큰이 아닙니다. 에이전트는 실제로 쓴 토큰을 아래 줄에 따로 표시합니다.",
+    "failures-label": "실패 {{count}}",
+    "failures-tip": "실패한 호출 {{count}}회입니다(사용자가 멈춘 것은 뺌). 시도는 모두 {{attempts}}회입니다.",
+    "agent-run-tokens": "실행 {{tokens}}",
+    "agent-run-tokens-tip": "이 에이전트가 하위 작업으로 실제로 쓴 토큰 {{total}}입니다({{runs}}회 실행, 최근 30일). 입력 {{input}} · 출력 {{output}} · 캐시 쓰기 {{cacheWrite}} · 캐시 읽기 {{cacheRead}}."
   },
   "tool-stats": {
     "no-data": "데이터가 없습니다",

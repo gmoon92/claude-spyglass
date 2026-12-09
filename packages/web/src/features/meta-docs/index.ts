@@ -42,7 +42,9 @@ export { fetchProjectToolStats, type FetchProjectToolStatsParams } from './tool-
 export {
   fetchSubagentModels,
   summarizeAgentModels,
+  summarizeAgentTokens,
   type AgentModels,
+  type AgentTokens,
   type AgentModelUse,
   type SubagentUsageRow,
 } from './subagent-models';

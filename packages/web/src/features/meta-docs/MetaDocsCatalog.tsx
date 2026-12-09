@@ -22,7 +22,7 @@ import { SortHead, type SortState } from '../../components/design-system/markers
 import { SkeletonRows } from '../../components/Skeleton';
 import { MetaDocTypeBadge } from './MetaDocTypeBadge';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
-import type { AgentModelUse, AgentModels } from './subagent-models';
+import type { AgentModelUse, AgentModels, AgentRunTokens, AgentTokens } from './subagent-models';
 import {
   applyDisplayFilter,
   applySort,
@@ -69,15 +69,19 @@ export interface MetaDocsCatalogProps {
   loading?: boolean;
   /** 에이전트 이름 → 실제로 돈 모델(F4, /api/stats/subagents). 없으면 칩을 그리지 않는다. */
   agentModels?: AgentModels | null;
+  /** 에이전트 이름 → 하위 작업 실사용 토큰(/api/stats/subagents). 토큰 열 아래 한 줄로 따로 보인다(M-6). */
+  agentTokens?: AgentTokens | null;
 }
 
-const HEADERS: Array<{ key: MetaDocSortKey; label: string; cls: string }> = [
+// tip: 뜻이 숫자만으로 드러나지 않는 열에만 단다 — '호출' 은 완료만 센다는 것(M-5), '토큰' 은 호출을 만든
+//   응답의 토큰이지 스킬·에이전트가 실행 중 쓴 토큰이 아니라는 것(M-6).
+const HEADERS: Array<{ key: MetaDocSortKey; label: string; cls: string; tip?: string }> = [
   { key: 'type', label: 'ui:meta-docs-view.col-type', cls: '' },
   { key: 'name', label: 'ui:meta-docs-view.col-name', cls: '' },
   { key: 'source', label: 'ui:meta-docs-view.col-source', cls: 'meta-doc-col-source' },
-  { key: 'invocations', label: 'ui:meta-docs-view.col-invocations', cls: 'num' },
+  { key: 'invocations', label: 'ui:meta-docs-view.col-invocations', cls: 'num', tip: 'ui:meta-docs-view.col-invocations-tip' },
   { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: '' },
-  { key: 'total_tokens', label: 'ui:meta-docs-view.col-total-tokens', cls: 'num' },
+  { key: 'total_tokens', label: 'ui:meta-docs-view.col-total-tokens', cls: 'num', tip: 'ui:meta-docs-view.col-total-tokens-tip' },
 ];
 
 // 열 너비는 meta-docs.css(.meta-doc-col-*) — 경로 열만 가변이고, 목록 영역이 좁으면(1024px 화면 등)
@@ -148,6 +152,39 @@ function agentModelLabel(model: string): string {
   return modelChipLabel(model, modelClassOf(model));
 }
 
+/** 에이전트 하위 작업 실사용 토큰 한 줄 — 호출 생성 토큰과 단위가 달라 같은 숫자 칸에 섞지 않는다(M-6). */
+function AgentRunTokensLine({ usage }: { usage: AgentRunTokens }): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="meta-doc-agent-run-tokens"
+      data-tip={t('ui:meta-docs-view.agent-run-tokens-tip', {
+        total: formatTokens(usage.total),
+        input: formatTokens(usage.input),
+        output: formatTokens(usage.output),
+        cacheWrite: formatTokens(usage.cacheWrite),
+        cacheRead: formatTokens(usage.cacheRead),
+        runs: usage.runs,
+      })}
+    >
+      {t('ui:meta-docs-view.agent-run-tokens', { tokens: formatTokens(usage.total) })}
+    </span>
+  );
+}
+
+/** 실패 수 — 완료 호출 옆에 따로(시도 = 완료 + 실패). 0 이면 그리지 않는다(M-5). */
+function FailuresBadge({ failures, invocations }: { failures: number; invocations: number }): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <span
+      className="meta-doc-failures"
+      data-tip={t('ui:meta-docs-view.failures-tip', { count: failures, attempts: invocations + failures })}
+    >
+      {t('ui:meta-docs-view.failures-label', { count: failures })}
+    </span>
+  );
+}
+
 function AgentModelChip({ uses }: { uses: ReadonlyArray<AgentModelUse> }): ReactElement | null {
   const { t } = useTranslation();
   const top = uses[0];
@@ -181,6 +218,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   tableRef,
   loading = false,
   agentModels = null,
+  agentTokens = null,
 }: MetaDocsCatalogProps): ReactElement {
   const { t } = useTranslation();
   // 표시필터 → 정렬(순수 lib). 원본 loadMetaDocsLibrary 순서(view.js:521-522) 동치.
@@ -229,6 +267,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
             return (
               <th
                 key={h.key}
+                {...(h.tip ? { 'data-tip': t(h.tip) } : {})}
                 data-meta-sort={h.key}
                 className={cls}
                 tabIndex={0}
@@ -290,9 +329,17 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                   <PathCell row={r} />
                 )}
               </td>
-              <td className="num">{inv.toLocaleString()}</td>
+              <td className="num">
+                {inv.toLocaleString()}
+                {(r.failures ?? 0) > 0 ? <FailuresBadge failures={r.failures ?? 0} invocations={inv} /> : null}
+              </td>
               <td>{lastUsedStr ?? <span className="meta-doc-na">—</span>}</td>
-              <td className="num">{tokens}</td>
+              <td className="num">
+                {tokens}
+                {r.type === 'agent' && agentTokens?.get(String(r.name ?? '')) ? (
+                  <AgentRunTokensLine usage={agentTokens.get(String(r.name ?? ''))!} />
+                ) : null}
+              </td>
             </tr>
           );
         })}

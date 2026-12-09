@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MetaDocsCatalog } from '../MetaDocsCatalog';
-import { fetchSubagentModels, summarizeAgentModels, type SubagentUsageRow } from '../subagent-models';
+import { fetchSubagentModels, summarizeAgentModels, summarizeAgentTokens, type SubagentUsageRow } from '../subagent-models';
 import type { MetaDocRow } from '../meta-docs-sort';
 
 const row = (agent_type: string, model: string, runs: number): SubagentUsageRow => ({ agent_type, model, runs });
@@ -103,5 +103,17 @@ describe('MetaDocsCatalog — 에이전트 행 실제 모델 칩', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} agentModels={models} />);
     expect(html.match(/meta-doc-agent-model"/g)).toHaveLength(1);
     expect(renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} />)).not.toContain('meta-doc-agent-model');
+  });
+});
+
+describe('summarizeAgentTokens — 하위 작업 실사용 토큰(M-6)', () => {
+  it('에이전트별로 모델을 합쳐 토큰과 실행 수를 더한다(unknown 제외)', () => {
+    const out = summarizeAgentTokens([
+      { agent_type: 'Explore', model: 'claude-haiku-5-5', runs: 2, tokens_total: 100, tokens_input: 1, tokens_output: 2, cache_creation_tokens: 3, cache_read_tokens: 94 },
+      { agent_type: 'Explore', model: 'claude-opus-5-5', runs: 1, tokens_total: 50, tokens_input: 5, tokens_output: 5, cache_creation_tokens: 0, cache_read_tokens: 40 },
+      { agent_type: 'unknown', model: 'x', runs: 1, tokens_total: 9 },
+    ]);
+    expect(out.get('Explore')).toEqual({ runs: 3, total: 150, input: 6, output: 7, cacheWrite: 3, cacheRead: 134 });
+    expect(out.has('unknown')).toBe(false);
   });
 });

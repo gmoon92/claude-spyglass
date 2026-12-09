@@ -247,7 +247,7 @@
     "col-source": "パス",
     "col-invocations": "呼出数",
     "col-last-used": "最終適用",
-    "col-total-tokens": "累計トークン",
+    "col-total-tokens": "呼び出し生成トークン",
     "filter-type-label": "タイプ",
     "filter-display-label": "表示",
     "filter-all": "全て",
@@ -272,7 +272,13 @@
     "type-tip-agent": "Claude が作業を分けて任せる補助 Claude の定義です。",
     "type-tip-skill": "あらかじめ決めておいた作業手順です。Claude が必要なときに呼び出して使います。",
     "type-tip-command": "/名前 で直接実行する、あらかじめ作ったコマンド(スラッシュコマンド)です。",
-    "other-locations-tip": "同じ名前の定義がほかに{{count}}か所あります: {{list}}。呼び出し数は名前ごとに1回だけ数えます。"
+    "other-locations-tip": "同じ名前の定義がほかに{{count}}か所あります: {{list}}。呼び出し数は名前ごとに1回だけ数えます。",
+    "col-invocations-tip": "完了した呼び出しの数です。失敗した呼び出しは横に別に表示します。ツールタブの呼び出し数と同じ基準です。",
+    "col-total-tokens-tip": "この文書を呼び出した Claude の応答に記録されたトークンの合計です。スキル・エージェントが実行中に使ったトークンではありません。エージェントは実際に使ったトークンを下の行に別に表示します。",
+    "failures-label": "失敗 {{count}}",
+    "failures-tip": "失敗した呼び出し {{count}} 回です(ユーザーが止めたものは除く)。試行は合計 {{attempts}} 回です。",
+    "agent-run-tokens": "実行 {{tokens}}",
+    "agent-run-tokens-tip": "このエージェントがサブタスクとして実際に使ったトークン {{total}} です({{runs}} 回実行、直近30日)。入力 {{input}} · 出力 {{output}} · キャッシュ書き込み {{cacheWrite}} · キャッシュ読み込み {{cacheRead}}。"
   },
   "tool-stats": {
     "no-data": "データなし",

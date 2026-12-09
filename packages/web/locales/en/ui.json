@@ -248,7 +248,7 @@
     "col-source": "Path",
     "col-invocations": "Calls",
     "col-last-used": "Last used",
-    "col-total-tokens": "Total tokens",
+    "col-total-tokens": "Call tokens",
     "filter-type-label": "Type",
     "filter-display-label": "Show",
     "filter-all": "All",
@@ -273,7 +273,13 @@
     "type-tip-agent": "Definition of a helper Claude that Claude hands part of the work to.",
     "type-tip-skill": "A predefined procedure that Claude loads when it needs it.",
     "type-tip-command": "A prebuilt command you run yourself by typing /name (slash command).",
-    "other-locations-tip": "The same name is also defined in {{count}} other place(s): {{list}}. Calls are counted once per name."
+    "other-locations-tip": "The same name is also defined in {{count}} other place(s): {{list}}. Calls are counted once per name.",
+    "col-invocations-tip": "Completed calls. Failed calls are shown separately next to it. Same basis as the call count in the Tools tab.",
+    "col-total-tokens-tip": "Tokens recorded on the Claude responses that called this document. Not the tokens the skill or agent used while running. For agents, the tokens actually used are shown on the line below.",
+    "failures-label": "{{count}} failed",
+    "failures-tip": "{{count}} failed call(s), excluding ones you stopped. {{attempts}} attempt(s) in total.",
+    "agent-run-tokens": "Run {{tokens}}",
+    "agent-run-tokens-tip": "Tokens this agent actually used as a sub-task: {{total}} ({{runs}} run(s), last 30 days). Input {{input}} · Output {{output}} · Cache write {{cacheWrite}} · Cache read {{cacheRead}}."
   },
   "tool-stats": {
     "no-data": "No data",
