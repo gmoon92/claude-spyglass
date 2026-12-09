@@ -64,9 +64,45 @@ export type DisplayFilter = 'all' | 'used' | 'unused' | 'orphan';
 export function isRegistered(r: MetaDocRow): boolean {
   return r.id != null;
 }
-/** orphan(미등록 호출) 여부 — isRegistered 의 여집합. */
+/**
+ * Claude Code 가 직접 정의한 빌트인 에이전트·스킬 이름. 사용자 파일에 정의가 없어 카탈로그에 등록되지 않지만
+ * 정상 사용이다(ux-clarity 점검 M-12). Claude Code 버전마다 늘 수 있다 — 목록에 없는 빌트인은 예전처럼
+ * '미등록 호출' 로 보일 뿐 숫자가 틀어지지는 않는다.
+ */
+const BUILTIN_AGENTS: ReadonlySet<string> = new Set([
+  'general-purpose', 'Explore', 'Plan', 'statusline-setup', 'claude-code-guide', 'output-style-setup',
+]);
+const BUILTIN_SKILLS: ReadonlySet<string> = new Set([
+  'claude-in-chrome', 'update-config', 'keybindings-help', 'simplify', 'fewer-permission-prompts', 'loop',
+  'schedule', 'claude-api', 'init', 'security-review', 'code-review', 'run', 'plugin-authoring',
+  'workflow-authoring', 'dataviz', 'artifact-design', 'artifact-diagramming', 'artifact-capabilities',
+]);
+
+/**
+ * 정의 파일이 없지만 빌트인·플러그인이 정의한 호출인가 — 플러그인 스킬·에이전트는 `플러그인:이름` 꼴이다.
+ * 등록 문서(id 있음)는 해당 없음.
+ */
+export function isExternalDefinition(r: MetaDocRow): boolean {
+  if (r.id != null) return false;
+  const name = String(r.name ?? '');
+  if (name === '') return false;
+  if (name.includes(':')) return true;
+  if (r.type === 'agent') return BUILTIN_AGENTS.has(name);
+  if (r.type === 'skill') return BUILTIN_SKILLS.has(name);
+  return false;
+}
+
+/** 사용 — 등록 문서나 빌트인·플러그인 정의 중 완료 호출이 있는 것('사용' 배지·'사용만' 필터·호출 순위). */
+export function isUsed(r: MetaDocRow): boolean {
+  return (isRegistered(r) || isExternalDefinition(r)) && (r.invocations ?? 0) > 0;
+}
+
+/**
+ * orphan(미등록 호출) 여부 — 정의 없는 호출 중 빌트인·플러그인 사용(isUsed)을 뺀 것.
+ * 예전엔 Explore·플러그인 스킬까지 여기에 들어가 '지워졌거나 다른 위치에 있음' 으로 잘못 안내했다(M-12).
+ */
 export function isOrphan(r: MetaDocRow): boolean {
-  return r.id == null;
+  return r.id == null && !isUsed(r);
 }
 
 /** 정렬 가능 컬럼 SSoT (view.js:1247). */
@@ -174,13 +210,13 @@ export function nextSort(
  * 표시 필터 — 행 부분집합 선택(단일 책임). (view.js:1223)
  *  - all    : 모든 행 = 사용 + 미사용 + 미등록 호출(요약 배지 세 개의 합과 같다).
  *             예전엔 orphan 을 노이즈로 보고 뺐지만, 그러면 '전체' 가 배지 합보다 적어 어긋났다(ux-clarity A9 후속).
- *  - used   : id!=null && invocations>0 ('사용' 배지와 같은 행 — 배지를 누르면 배지 숫자만큼 보인다)
+ *  - used   : isUsed — 등록 문서·빌트인·플러그인 중 호출 있음('사용' 배지와 같은 행)
  *  - unused : id!=null && invocations===0
- *  - orphan : id==null (호출만 존재 — 미등록 호출만 볼 때)
+ *  - orphan : isOrphan — 정의 없는 호출 중 빌트인·플러그인이 아닌 것(미등록 호출만 볼 때)
  * 배지(computeRowCounts)와 필터가 같은 술어를 쓴다 — 배지 숫자 = 그 배지를 누른 뒤 행 수.
  */
 export function applyDisplayFilter(rows: ReadonlyArray<MetaDocRow>, display: DisplayFilter): MetaDocRow[] {
-  if (display === 'used') return rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) > 0);
+  if (display === 'used') return rows.filter(isUsed);
   if (display === 'unused') return rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) === 0);
   if (display === 'orphan') return rows.filter(isOrphan);
   // '전체' = 사용 + 미사용 + 미등록 호출(배지 세 개의 합). 예전엔 미등록을 빼서 '전체' 표가 배지 합보다 적었다
@@ -195,7 +231,7 @@ export function applyDisplayFilter(rows: ReadonlyArray<MetaDocRow>, display: Dis
  */
 export function computeRowCounts(rows: ReadonlyArray<MetaDocRow>): { used: number; unused: number; orphan: number } {
   return {
-    used: rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) > 0).length,
+    used: rows.filter(isUsed).length,
     unused: rows.filter((r) => isRegistered(r) && (r.invocations ?? 0) === 0).length,
     orphan: rows.filter(isOrphan).length,
   };

@@ -29,6 +29,7 @@ import {
   visibleBySearch,
   shortenPath,
   formatTokens,
+  isExternalDefinition,
   DEFAULT_SORT,
   type MetaDocRow,
   type MetaDocSortKey,
@@ -283,9 +284,11 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
       </thead>
       <tbody>
         {sorted.map((r, idx) => {
-          const orphan = r.id == null;
+          // 정의 없는 호출 — 빌트인·플러그인(정상 사용, M-12)과 진짜 미등록을 나눠 표시한다.
+          const external = isExternalDefinition(r);
+          const orphan = r.id == null && !external;
           const deleted = r.deleted_at != null;
-          const unused = !orphan && (r.invocations ?? 0) === 0;
+          const unused = r.id != null && (r.invocations ?? 0) === 0;
           const cls = ['meta-doc-row', orphan ? 'meta-doc-orphan' : '', deleted ? 'meta-doc-deleted' : '', unused ? 'meta-doc-unused' : '']
             .filter(Boolean)
             .join(' ');
@@ -317,7 +320,15 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                 ) : null}
               </td>
               <td className="meta-doc-col-source">
-                {orphan ? (
+                {external ? (
+                  <span
+                    className="meta-doc-source-external"
+                    data-tip={t('ui:meta-docs-view.external-tooltip')}
+                    tabIndex={0}
+                  >
+                    {t('ui:meta-docs-view.external-path-label')}
+                  </span>
+                ) : orphan ? (
                   <span
                     className="meta-doc-source-orphan"
                     data-tip={t('ui:meta-docs-view.orphan-tooltip')}

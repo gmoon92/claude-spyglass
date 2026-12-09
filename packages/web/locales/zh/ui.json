@@ -260,11 +260,11 @@
     "include-deleted-label": "显示已删除",
     "include-deleted-title": "包含有历史调用记录但已从磁盘删除的条目",
     "search-placeholder": "按名称搜索",
-    "card-used-title": "至少被使用过一次的元文档(Skill、Agent、命令)数量。",
+    "card-used-title": "至少被使用过一次的元文档(Skill、Agent、命令)数量，包括 Claude Code 或插件定义的内置项。",
     "card-used-label": "已使用",
     "card-unused-title": "已登记但从未使用过的项目数量。",
     "card-unused-label": "未使用",
-    "card-orphan-title": "有使用记录但不在当前登记列表中的项目数量(已删除或位于其他位置)。",
+    "card-orphan-title": "没有定义文件、只留下调用记录的项目数量(已删除或位于其他位置)。内置项和插件不计入此处。",
     "orphan-path-label": "未登记",
     "orphan-tooltip": "此调用可能来自其他工作区(.claude/)或内置/插件定义。同步时同时扫描多个工作区将把此行合并为目录条目。",
     "empty-project-title": "{{project}} 项目中没有已注册的 Behavior Definitions",
@@ -281,7 +281,9 @@
     "failures-label": "失败 {{count}}",
     "failures-tip": "失败的调用 {{count}} 次(不含用户中止)。共尝试 {{attempts}} 次。",
     "agent-run-tokens": "运行 {{tokens}}",
-    "agent-run-tokens-tip": "此代理作为子任务实际使用的词元 {{total}}(运行 {{runs}} 次，最近 30 天)。输入 {{input}} · 输出 {{output}} · 缓存写入 {{cacheWrite}} · 缓存读取 {{cacheRead}}。"
+    "agent-run-tokens-tip": "此代理作为子任务实际使用的词元 {{total}}(运行 {{runs}} 次，最近 30 天)。输入 {{input}} · 输出 {{output}} · 缓存写入 {{cacheWrite}} · 缓存读取 {{cacheRead}}。",
+    "external-path-label": "内置·插件",
+    "external-tooltip": "由 Claude Code 或插件定义的代理或技能。你的 .claude/ 文件夹中没有对应文件，因此没有路径，但作为正常使用计入“使用”。"
   },
   "tool-stats": {
     "no-data": "暂无数据",

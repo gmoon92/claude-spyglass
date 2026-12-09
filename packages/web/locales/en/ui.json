@@ -261,11 +261,11 @@
     "include-deleted-label": "Show deleted",
     "include-deleted-title": "Include items with past invocations that no longer exist on disk",
     "search-placeholder": "Search by name",
-    "card-used-title": "Behavior definitions (skills, agents, commands) used at least once.",
+    "card-used-title": "Behavior definitions (skills, agents, commands) used at least once, including built-ins defined by Claude Code or plugins.",
     "card-used-label": "Used",
     "card-unused-title": "Registered items that have never been used.",
     "card-unused-label": "Unused",
-    "card-orphan-title": "Items with usage records that are no longer in the registered list (deleted or stored elsewhere).",
+    "card-orphan-title": "Items called without a definition file (deleted or stored elsewhere). Built-ins and plugins are not counted here.",
     "orphan-path-label": "Unregistered",
     "orphan-tooltip": "This invocation may have originated from another workspace (.claude/) or a built-in/plugin definition. Re-scanning multiple workspaces during sync will merge this row into a catalog entry.",
     "empty-project-title": "No Behavior Definitions registered for {{project}}",
@@ -282,7 +282,9 @@
     "failures-label": "{{count}} failed",
     "failures-tip": "{{count}} failed call(s), excluding ones you stopped. {{attempts}} attempt(s) in total.",
     "agent-run-tokens": "Run {{tokens}}",
-    "agent-run-tokens-tip": "Tokens this agent actually used as a sub-task: {{total}} ({{runs}} run(s), last 30 days). Input {{input}} · Output {{output}} · Cache write {{cacheWrite}} · Cache read {{cacheRead}}."
+    "agent-run-tokens-tip": "Tokens this agent actually used as a sub-task: {{total}} ({{runs}} run(s), last 30 days). Input {{input}} · Output {{output}} · Cache write {{cacheWrite}} · Cache read {{cacheRead}}.",
+    "external-path-label": "Built-in · plugin",
+    "external-tooltip": "An agent or skill defined by Claude Code or a plugin. It has no file in your .claude/ folder, so there is no path, but it counts as normal use under 'Used'."
   },
   "tool-stats": {
     "no-data": "No data",

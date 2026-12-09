@@ -215,3 +215,18 @@ describe('MetaDocsCatalog — 실패 수와 토큰의 뜻', () => {
     expect(html).toContain('ui:meta-docs-view.agent-run-tokens tokens=1.5M');
   });
 });
+
+// ux-clarity 점검 M-12: 빌트인·플러그인 호출은 '미등록 호출' 대신 '빌트인·플러그인' 으로 표시한다.
+describe('MetaDocsCatalog — 빌트인·플러그인 표시', () => {
+  it('Explore·플러그인 스킬은 external 라벨, 진짜 미등록은 orphan 라벨', () => {
+    const rows: MetaDocRow[] = [
+      { id: null, type: 'agent', name: 'Explore', invocations: 8 },
+      { id: null, type: 'skill', name: 'git:commit', invocations: 3 },
+      { id: null, type: 'skill', name: 'gpt-review', invocations: 2 },
+    ];
+    const html = renderToStaticMarkup(<MetaDocsCatalog rows={rows} />);
+    expect(html.match(/meta-doc-source-external"/g)).toHaveLength(2);
+    expect(html.match(/meta-doc-source-orphan"/g)).toHaveLength(1);
+    expect(html.match(/meta-doc-orphan/g)).toHaveLength(1); // 행 강조도 진짜 미등록만
+  });
+});

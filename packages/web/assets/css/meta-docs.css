@@ -486,6 +486,20 @@
   outline-offset: 2px;
   border-radius: 2px;
 }
+/* 빌트인·플러그인 정의(M-12) — 정상 사용이라 경고색 대신 보조 글자색. */
+.meta-doc-source-external {
+  display: inline-block;
+  color: var(--text-3, #a0a0a0);
+  font-size: 11.5px;
+  border-bottom: 1px dotted var(--text-3, #a0a0a0);
+  cursor: help;
+  padding-bottom: 1px;
+}
+.meta-doc-source-external:focus-visible {
+  outline: 2px solid var(--accent, #FF7A45);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
 /* ── Behavior Definitions 카드 리스트 (테이블 대체) ─────────────────────────────── */
 .meta-doc-list {
