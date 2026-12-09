@@ -70,6 +70,7 @@ import { fetchModelUsage } from '../features/dashboard/metrics-fetchers';
 import { CachePanel } from '../features/dashboard/CachePanel';
 import { LoadFailed } from '../components/LoadFailed';
 import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
+import { donutScopeFor, ProjectScopeHint } from '../features/browse/ProjectScopeHint';
 import { UsageInsights } from '../features/dashboard/UsageInsights';
 import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import type { CacheStats } from '../features/dashboard/cache-stats';
@@ -490,6 +491,7 @@ export function BrowseLayout(): ReactElement {
             <div className="chart-default-meta">
               <span className="panel-label">{tx('ui:html.chart-section.label')}</span>
               <span className="panel-hint" id="chartSubtitle">{tx('ui:html.chart-section.subtitle')}</span>
+              <ProjectScopeHint project={selectedProject} />
             </div>
             {/* detail-meta(원본 chart-detail-meta) — 세션 선택 시 세션ID/프로젝트 노출.
                 레거시 setChartMode 가 hidden 속성을 토글(default-view.css :87 .chart-detail-meta[hidden]).
@@ -560,6 +562,7 @@ export function BrowseLayout(): ReactElement {
               donutPending={donutPending}
               timelineMeta={<TimelineMeta summary={summary} periodLabel={periodLabel} />}
               donutPeriodLabel={detailActive ? undefined : periodLabel}
+              donutScope={detailActive ? undefined : donutScopeFor(tx, selectedProject, donutMode)}
               contextSlot={
                 <ContextChart
                   turns={contextTurns}

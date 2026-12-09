@@ -564,3 +564,17 @@ button.status-line-cell:focus-visible { outline: 1px solid var(--border); outlin
   backdrop-filter: blur(4px);
 }
 .scroll-lock-banner-btn:hover { background: var(--accent-border); }
+
+/* === 프로젝트 적용 범위(dev.md:146, D-16) — ProjectScopeHint.tsx =====================
+   프로젝트를 골랐을 때만 차트 머리에 "my-project — 세션 목록·모델 도넛에만 적용". */
+#chartSection .chart-scope {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--text-meta);
+}

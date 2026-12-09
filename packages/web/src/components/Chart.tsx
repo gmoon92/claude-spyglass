@@ -80,6 +80,11 @@ export interface ChartProps {
    * 타임라인(최근 30분 고정)과 달리 도넛은 기간 필터를 따르므로 구분해 준다. 세션 상세(컨텍스트 도넛)에선 생략.
    */
   donutPeriodLabel?: string;
+  /**
+   * 도넛이 어느 프로젝트 기준인지(ops/dev #146) — 프로젝트를 골랐을 때만 준다. 모델별 도넛은 선택 프로젝트,
+   * 타입별 도넛은 모든 프로젝트 기준이라 둘을 구분해 보인다. text 는 한 줄, tip 은 툴팁.
+   */
+  donutScope?: { text: string; tip: string };
 }
 
 // 원본 chart.js COLORS — CSS 변수 미주입 영역(축선/배경/텍스트)의 폴백 상수.
@@ -349,6 +354,7 @@ function ChartImpl({
   contextSlot,
   donutPending = null,
   donutPeriodLabel,
+  donutScope,
 }: ChartProps) {
   const { t } = useTranslation();
   const timelineRef = useRef<HTMLCanvasElement>(null);
@@ -522,6 +528,9 @@ function ChartImpl({
             </div>
             {donutPeriodLabel ? (
               <div className="donut-period">{t('ui:chart.period-label', { period: donutPeriodLabel })}</div>
+            ) : null}
+            {donutScope ? (
+              <div className="donut-period donut-scope" data-tip={donutScope.tip}>{donutScope.text}</div>
             ) : null}
           </div>
         )}
