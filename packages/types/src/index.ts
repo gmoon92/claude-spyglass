@@ -49,6 +49,15 @@ export {
   preflightResponse,
 } from './cors';
 
+// 이 서버가 받는 주소 — Host 검사(DNS rebinding)·Origin 허용의 공통 기준.
+export {
+  registerServedEndpoints,
+  resetServedEndpoints,
+  servedPorts,
+  isServedHostname,
+  isServedAddress,
+} from './served-endpoints';
+
 // 설정 — 새 구조(config/: application.yml + 도메인별 선언 + 로더). 소비 코드는 config.<domain>.<name> 을 쓴다.
 export {
   config,

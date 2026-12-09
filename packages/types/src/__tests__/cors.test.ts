@@ -3,13 +3,14 @@
  *
  * @description
  *   `Access-Control-Allow-Origin: '*'` 전면 제거 후의 새 동작을 단언한다:
- *     - 허용: localhost 계열(포트·스킴 무관) + env allowlist(정확 일치)
+ *     - 허용: 이 서버가 내준 화면(http + 루프백 + 이 서버 포트) + env allowlist(정확 일치)
+ *       같은 PC 의 다른 포트(다른 개발 서버)·https 는 비허용(ux-clarity 점검 #20)
  *     - 허용 시 origin echo + Vary: Origin
  *     - Origin 부재·비허용 → CORS 헤더 미부여(차단은 하지 않음)
  *     - preflight(OPTIONS) 204 + 허용 시 Methods/Headers 동봉
  */
 
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import {
   resolveAllowedOrigin,
   corsHeaders,
@@ -18,11 +19,17 @@ import {
   applyCorsHeaders,
   preflightResponse,
 } from '../cors';
+import { registerServedEndpoints, resetServedEndpoints } from '../served-endpoints';
 
 const ENV_KEY = 'SPYGLASS_CORS_ORIGINS';
 
+// 이 서버가 듣는 포트를 고정한다 — 설정 파일·환경변수와 무관하게.
+const PORT = 45277;
+const LEGACY = 9999;
+beforeEach(() => registerServedEndpoints({ ports: [PORT, LEGACY] }));
 afterEach(() => {
   delete process.env[ENV_KEY];
+  resetServedEndpoints();
 });
 
 function reqWithOrigin(origin: string | null): Request {
@@ -35,32 +42,39 @@ function reqWithOrigin(origin: string | null): Request {
 // resolveAllowedOrigin — 판단 SSoT
 // =============================================================================
 
-describe('resolveAllowedOrigin — localhost 계열', () => {
-  it('http://localhost:포트 (포트 무관) 허용', () => {
-    expect(resolveAllowedOrigin('http://localhost:3000')).toBe('http://localhost:3000');
-    expect(resolveAllowedOrigin('http://localhost:5173')).toBe('http://localhost:5173');
-    expect(resolveAllowedOrigin('http://localhost')).toBe('http://localhost');
+describe('resolveAllowedOrigin — 이 서버가 내준 화면', () => {
+  it('루프백 이름 3가지 + 이 서버 포트는 허용', () => {
+    for (const o of [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`, `http://[::1]:${PORT}`]) {
+      expect(resolveAllowedOrigin(o)).toBe(o);
+    }
   });
 
-  it('http://127.0.0.1:포트 허용', () => {
-    expect(resolveAllowedOrigin('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080');
-    expect(resolveAllowedOrigin('http://127.0.0.1')).toBe('http://127.0.0.1');
+  it('이 서버가 함께 듣는 옛 포트도 허용', () => {
+    expect(resolveAllowedOrigin(`http://127.0.0.1:${LEGACY}`)).toBe(`http://127.0.0.1:${LEGACY}`);
   });
 
-  it('IPv6 루프백 http://[::1]:포트 허용', () => {
-    expect(resolveAllowedOrigin('http://[::1]:3000')).toBe('http://[::1]:3000');
-    expect(resolveAllowedOrigin('http://[::1]')).toBe('http://[::1]');
+  it('같은 PC 의 다른 포트(다른 개발 서버)는 비허용', () => {
+    expect(resolveAllowedOrigin('http://localhost:3000')).toBeNull();
+    expect(resolveAllowedOrigin('http://localhost:5173')).toBeNull();
+    expect(resolveAllowedOrigin('http://127.0.0.1:8080')).toBeNull();
+    expect(resolveAllowedOrigin('http://localhost')).toBeNull();
   });
 
-  it('https localhost 도 허용 (스킴 무관)', () => {
-    expect(resolveAllowedOrigin('https://localhost:3000')).toBe('https://localhost:3000');
+  it('https 는 비허용 — spyglass 는 http 로만 화면을 낸다', () => {
+    expect(resolveAllowedOrigin(`https://localhost:${PORT}`)).toBeNull();
+  });
+
+  it('등록된 바인드 주소(루프백 아님)의 화면은 허용', () => {
+    registerServedEndpoints({ ports: [PORT], hostnames: ['192.168.0.10'] });
+    expect(resolveAllowedOrigin(`http://192.168.0.10:${PORT}`)).toBe(`http://192.168.0.10:${PORT}`);
+    expect(resolveAllowedOrigin(`http://192.168.0.11:${PORT}`)).toBeNull();
   });
 });
 
 describe('resolveAllowedOrigin — 비허용/엣지', () => {
   it('외부 origin 은 비허용(null)', () => {
     expect(resolveAllowedOrigin('https://evil.example.com')).toBeNull();
-    expect(resolveAllowedOrigin('http://attacker.io:3000')).toBeNull();
+    expect(resolveAllowedOrigin('http://attacker.io:45277')).toBeNull();
   });
 
   it('localhost 를 부분 문자열로 위장한 도메인은 비허용', () => {
@@ -107,13 +121,13 @@ describe('resolveAllowedOrigin — env allowlist (SPYGLASS_CORS_ORIGINS)', () =>
 
 describe('corsHeaders — 허용 시 echo + Vary', () => {
   it('허용 origin → Allow-Origin echo + Vary: Origin', () => {
-    const h = corsHeaders(reqWithOrigin('http://localhost:3000'));
-    expect(h['Access-Control-Allow-Origin']).toBe('http://localhost:3000');
+    const h = corsHeaders(reqWithOrigin('http://localhost:45277'));
+    expect(h['Access-Control-Allow-Origin']).toBe('http://localhost:45277');
     expect(h['Vary']).toBe('Origin');
   });
 
   it('와일드카드(*) 는 절대 반환하지 않는다', () => {
-    const h = corsHeaders(reqWithOrigin('http://localhost:3000'));
+    const h = corsHeaders(reqWithOrigin('http://localhost:45277'));
     expect(h['Access-Control-Allow-Origin']).not.toBe('*');
   });
 });
@@ -145,10 +159,10 @@ describe('withCorsHeaders — base 헤더 병합', () => {
   it('base 헤더 보존 + 허용 시 CORS 추가', () => {
     const h = withCorsHeaders(
       { 'Content-Type': 'application/json' },
-      reqWithOrigin('http://localhost:3000'),
+      reqWithOrigin('http://localhost:45277'),
     );
     expect(h['Content-Type']).toBe('application/json');
-    expect(h['Access-Control-Allow-Origin']).toBe('http://localhost:3000');
+    expect(h['Access-Control-Allow-Origin']).toBe('http://localhost:45277');
   });
 
   it('비허용 시 base 만 유지', () => {
@@ -164,8 +178,8 @@ describe('withCorsHeaders — base 헤더 병합', () => {
 describe('applyCorsHeaders — Headers in-place', () => {
   it('허용 시 Headers 에 CORS set', () => {
     const headers = new Headers({ 'X-Test': '1' });
-    applyCorsHeaders(headers, reqWithOrigin('http://localhost:3000'));
-    expect(headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3000');
+    applyCorsHeaders(headers, reqWithOrigin('http://localhost:45277'));
+    expect(headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:45277');
     expect(headers.get('Vary')).toBe('Origin');
     expect(headers.get('X-Test')).toBe('1');
   });
@@ -183,9 +197,9 @@ describe('applyCorsHeaders — Headers in-place', () => {
 
 describe('preflightResponse', () => {
   it('허용 origin → 204 + Allow-Origin/Methods/Headers', () => {
-    const res = preflightResponse(reqWithOrigin('http://localhost:3000'));
+    const res = preflightResponse(reqWithOrigin('http://localhost:45277'));
     expect(res.status).toBe(204);
-    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3000');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:45277');
     expect(res.headers.get('Access-Control-Allow-Methods')).toBe('GET, POST, OPTIONS');
     expect(res.headers.get('Access-Control-Allow-Headers')).toBe('Content-Type');
     expect(res.headers.get('Vary')).toBe('Origin');

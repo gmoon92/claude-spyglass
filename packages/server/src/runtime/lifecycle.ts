@@ -39,7 +39,8 @@ import {
 } from '@spyglass/storage-graph';
 import { clearDiagLogs, getDiagLogDir, logDiagStatus } from '../diag-log';
 import { ensureBootPrerequisites } from './boot-prereqs';
-import { PORT, HOST, DB_PATH, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS, isNonLoopbackHost } from './config';
+import { PORT, HOST, DB_PATH, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS, isNonLoopbackHost, servedHostnamesForBind } from './config';
+import { registerServedEndpoints } from '@spyglass/types';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
 import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
 import { handleRequest } from './dispatch';
@@ -212,6 +213,12 @@ export function startServer(options: {
       }
     }
   }
+
+  // 이 서버가 실제로 받는 주소를 알린다 — Host 검사(DNS rebinding)·Origin 허용이 이 값만 인정한다(served-endpoints).
+  registerServedEndpoints({
+    ports: [server.port ?? port, ...legacyServers.map((ls) => ls.port ?? 0)],
+    hostnames: servedHostnamesForBind(host),
+  });
 
   // 진단 로그가 켜져 있으면 평문 payload 적재 경고를 부팅 배너에 출력.
   logDiagStatus();

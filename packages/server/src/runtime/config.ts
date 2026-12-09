@@ -52,6 +52,34 @@ export function isNonLoopbackHost(host: string): boolean {
   return !LOOPBACK_HOSTS.has(host);
 }
 
+/** 모든 인터페이스에 바인딩하는 주소. */
+const WILDCARD_HOSTS = new Set(['0.0.0.0', '::', '[::]', '']);
+
+/**
+ * 바인드 주소 → Host 검사·Origin 허용에 더할 호스트 이름(루프백은 늘 허용이라 넣지 않는다).
+ *   - 루프백: 없음
+ *   - 특정 주소(192.168.0.10 등): 그 주소
+ *   - 모든 인터페이스(0.0.0.0·::): 이 PC 의 인터페이스 주소 전부 + 컴퓨터 이름(.local 포함) + 바인드 주소 자체
+ *     — 같은 네트워크의 다른 PC 가 IP 나 이름으로 화면을 연다. 데스크톱 앱은 설정 주소(0.0.0.0)를 그대로 연다.
+ * @param interfaces 테스트 주입용(os.networkInterfaces() 형태). @param machineName 테스트 주입용(os.hostname()).
+ */
+export function servedHostnamesForBind(
+  host: string,
+  interfaces: Record<string, Array<{ address: string }> | undefined> = require('os').networkInterfaces(),
+  machineName: string = require('os').hostname(),
+): string[] {
+  if (LOOPBACK_HOSTS.has(host)) return [];
+  if (!WILDCARD_HOSTS.has(host)) return [host];
+  const out = new Set<string>(host ? [host] : []);
+  for (const list of Object.values(interfaces)) for (const a of list ?? []) out.add(a.address);
+  const name = machineName.toLowerCase();
+  if (name) {
+    out.add(name);
+    if (!name.endsWith('.local')) out.add(`${name}.local`);
+  }
+  return [...out];
+}
+
 /**
  * graceful shutdown deadline (ms).
  *  - daemon: SIGTERM/SIGINT 핸들러의 guard timer

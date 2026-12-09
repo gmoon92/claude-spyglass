@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { cpSync, existsSync } from 'node:fs';
 import { defineConfig } from 'vite';
-import type { Plugin } from 'vite';
+import type { Plugin, ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import { spyglassBaseUrl } from '../types/src/settings';
 
@@ -99,7 +99,7 @@ function externalizeDaemonAssets(): Plugin {
 }
 
 const proxy = Object.fromEntries(
-  PROXY_PREFIXES.map((prefix) => [
+  PROXY_PREFIXES.map((prefix): [string, ProxyOptions] => [
     prefix,
     {
       target: DAEMON_TARGET,
@@ -108,6 +108,14 @@ const proxy = Object.fromEntries(
       // http-proxy 는 기본적으로 응답을 버퍼링하지 않고 스트림을 그대로 흘려보내므로
       // EventSource 핸드셰이크/재연결이 보존된다. WebSocket 아님 → ws:false.
       ws: false,
+      // 서버는 자기가 내준 화면의 Origin(자기 포트)만 허용한다(types served-endpoints·cors.ts) —
+      //   dev 화면(5173)의 쓰기 요청이 403 이 되지 않게 Origin 을 서버 주소로 바꿔 보낸다.
+      //   changeOrigin 은 Host 만 바꾸고 Origin 은 그대로 둔다.
+      configure: (p) => {
+        p.on('proxyReq', (proxyReq) => {
+          if (proxyReq.getHeader('origin')) proxyReq.setHeader('origin', DAEMON_TARGET);
+        });
+      },
     },
   ])
 );
