@@ -366,6 +366,9 @@ body[data-app-mode="settings"] .main-layout {
   white-space: pre;
 }
 .hook-preview-actions { display: flex; gap: 8px; margin-top: 4px; }
+/* 연동 다시 설치는 훅·프록시 두 칸을 한 번에 — 칸 사이에 선. */
+.install-preview-section { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.install-preview-section + .install-preview-section { border-top: 1px solid var(--border-soft); padding-top: 8px; }
 
 /* 좁은 화면 — 라벨·문구·버튼을 두 줄로. */
 @media (max-width: 640px) {

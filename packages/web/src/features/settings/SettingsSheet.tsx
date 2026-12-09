@@ -14,9 +14,10 @@
  * 데이터: 줄 판정은 상태 API(useStatus), 문제일 때만 보이는 줄·진단 정보·데이터 용량은 설정 API 묶음.
  *   설정 API 하나가 실패해도 나머지는 그린다(Promise.allSettled).
  *
- * 훅 설치(E2): 이벤트 수집 고치기·연동 다시 설치는 바로 쓰지 않고 미리보기(HookPreviewPanel)를 먼저 연다.
- *   [적용] 이 미리보기 지문을 보내 그 사이 바뀐 파일은 덮어쓰지 않는다. 설치 백업은 남고, 가장 최근 설치 전으로
- *   돌아가는 [훅 설치 되돌리기] 가 "문제가 있나요?" 칸에 보인다(되돌릴 것이 있을 때만).
+ * 연동 설치(E2·프록시): 이벤트 수집·API 사용량 고치기와 연동 다시 설치는 바로 쓰지 않고 미리보기
+ *   (InstallPreviewPanel)를 먼저 연다. 다시 설치는 훅·프록시 두 칸을 한 번에 보인다. [적용] 이 미리보기 지문을 보내
+ *   그 사이 바뀐 파일은 덮어쓰지 않는다. 설치 백업은 남고, 가장 최근 설치 전으로 돌아가는 [훅 설치 되돌리기]·
+ *   [프록시 설치 되돌리기] 가 "문제가 있나요?" 칸에 보인다(되돌릴 것이 있을 때만).
  *
  * @module features/settings/SettingsSheet
  */
@@ -26,11 +27,11 @@ import { fmtRelative } from '../../lib/formatters';
 import { formatBytes } from '../../lib/settings-format';
 import { useVersionStore } from '../../stores/version-store';
 import { buildDiagnosticSections, formatDiagnosticText, type DiagnosticSources } from './diagnostic-info';
-import { defaultFixDeps, runFix, runHookUndo, type FixDeps, type FixResult, type InstallKind } from './fix-actions';
-import { fetchGraphDbStatus, fetchProxyStatus, fetchSqliteInfo } from './graph-api';
+import { defaultFixDeps, runFix, runHookUndo, type FixDeps, type FixOptions, type FixResult, type InstallKind } from './fix-actions';
+import { fetchGraphDbStatus, fetchProxyStatus, fetchProxyUndo, fetchSqliteInfo, proxyPreview, proxyRestore } from './graph-api';
 import { fetchDiag, fetchHookUndo, fetchLogs, hookPreview, hookRestore } from './hooks-api';
-import { HookPreviewPanel, HookUndoConfirm } from './HookPreviewPanel';
-import type { HookPreviewData, HookProfile, HookUndoPoint } from './types';
+import { InstallPreviewPanel, UndoConfirm } from './InstallPreviewPanel';
+import type { HookPreviewData, HookProfile, HookUndoPoint, ProxyPreviewData, ProxyShell } from './types';
 import {
   conditionalLines,
   hooksLine,
@@ -62,21 +63,39 @@ export async function fetchDiagnosticBundle(signal: AbortSignal): Promise<Diagno
   return { diag, sqlite, ladybug, proxy, logs };
 }
 
-/** 훅 미리보기·되돌리기 서버 호출 — 테스트에서 가짜로 바꾼다. */
-export interface HookDeps {
-  preview: (profile: HookProfile) => Promise<HookPreviewData>;
-  fetchUndo: (signal: AbortSignal) => Promise<HookUndoPoint | null>;
-  restore: typeof hookRestore;
+/** 설치 미리보기·되돌리기 서버 호출(훅·프록시) — 테스트에서 가짜로 바꾼다. */
+export interface PreviewDeps {
+  hookPreview: (profile: HookProfile) => Promise<HookPreviewData>;
+  fetchHookUndo: (signal: AbortSignal) => Promise<HookUndoPoint | null>;
+  hookRestore: (backupPath: string) => Promise<unknown>;
+  proxyPreview: (shell: ProxyShell) => Promise<ProxyPreviewData>;
+  fetchProxyUndo: (signal: AbortSignal) => Promise<HookUndoPoint | null>;
+  proxyRestore: (backupPath: string) => Promise<unknown>;
 }
 
-export const defaultHookDeps: HookDeps = { preview: hookPreview, fetchUndo: fetchHookUndo, restore: hookRestore };
+export const defaultPreviewDeps: PreviewDeps = {
+  hookPreview,
+  fetchHookUndo,
+  hookRestore,
+  proxyPreview,
+  fetchProxyUndo,
+  proxyRestore,
+};
 
-/** 열린 미리보기 — 어느 줄(target)에서 어떤 설치(kind)를 하려는지. data=null 이면 불러오는 중. */
+/** 설치가 어느 파일을 고치는지 — 미리보기 칸을 정한다. 그래프 엔진 설치는 사용자 파일을 고치지 않아 미리보기 없음. */
+function touches(kind: InstallKind): { hooks: boolean; proxy: boolean } {
+  return { hooks: kind === 'install-hooks' || kind === 'reinstall', proxy: kind === 'install-proxy' || kind === 'reinstall' };
+}
+
+/** 열린 미리보기 — 어느 줄(target)에서 어떤 설치(kind)를 하려는지. 칸 값 null = 불러오는 중, undefined = 칸 없음. */
 interface PreviewState {
   target: string;
   kind: InstallKind;
-  data: HookPreviewData | null;
+  hook?: HookPreviewData | null;
+  proxy?: ProxyPreviewData | null;
 }
+
+type UndoKind = 'hooks' | 'proxy';
 
 export interface SettingsSheetProps {
   onCopy: (text: string) => void;
@@ -84,7 +103,7 @@ export interface SettingsSheetProps {
   focusId?: string;
   bundleFetcher?: (signal: AbortSignal) => Promise<DiagnosticBundle>;
   fixDeps?: FixDeps;
-  hookDeps?: HookDeps;
+  previewDeps?: PreviewDeps;
   /** 업데이트 창 열기 — 기본은 AppShell 의 단일 업데이트 모달. */
   onOpenUpdate?: () => void;
   /** 진단 정보 텍스트 첫 줄용(테스트 고정). */
@@ -146,7 +165,7 @@ export function SettingsSheet({
   focusId,
   bundleFetcher = fetchDiagnosticBundle,
   fixDeps = defaultFixDeps,
-  hookDeps = defaultHookDeps,
+  previewDeps = defaultPreviewDeps,
   onOpenUpdate,
   now = Date.now,
 }: SettingsSheetProps): ReactElement {
@@ -160,19 +179,21 @@ export function SettingsSheet({
   const bundle = useAsyncResource(bundleFetcher);
   const b = bundle.data;
 
-  const undo = useAsyncResource(hookDeps.fetchUndo);
-  const undoPoint = undo.data;
+  const hookUndo = useAsyncResource(previewDeps.fetchHookUndo);
+  const proxyUndo = useAsyncResource(previewDeps.fetchProxyUndo);
+  const undoPoints: Record<UndoKind, HookUndoPoint | null> = { hooks: hookUndo.data, proxy: proxyUndo.data };
 
   const [busy, setBusy] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, FixResult>>({});
   const [preview, setPreview] = useState<PreviewState | null>(null);
-  const [undoConfirm, setUndoConfirm] = useState(false);
+  const [undoConfirm, setUndoConfirm] = useState<UndoKind | null>(null);
 
   const recheck = useCallback(() => {
     status.refresh();
     bundle.refetch();
-    undo.refetch();
-  }, [status.refresh, bundle.refetch, undo.refetch]);
+    hookUndo.refetch();
+    proxyUndo.refetch();
+  }, [status.refresh, bundle.refetch, hookUndo.refetch, proxyUndo.refetch]);
 
   // ── 줄 만들기 ───────────────────────────────────────────────────────────────
   const lines = useMemo(() => {
@@ -205,9 +226,9 @@ export function SettingsSheet({
 
   // ── 버튼 ────────────────────────────────────────────────────────────────────
   const runInstall = useCallback(
-    async (resultId: string, kind: InstallKind, fingerprint?: string) => {
+    async (resultId: string, kind: InstallKind, opts: FixOptions = {}) => {
       setBusy(resultId);
-      const r = await runFix(kind, fixDeps, { fingerprint });
+      const r = await runFix(kind, fixDeps, opts);
       setResults((cur) => ({ ...cur, [resultId]: r }));
       setBusy(null);
       recheck();
@@ -215,45 +236,57 @@ export function SettingsSheet({
     [fixDeps, recheck],
   );
 
-  /** 훅을 건드리는 설치는 미리보기부터. 미리보기를 못 받으면 쓰지 않고 실패 한 줄. */
+  /** 사용자 파일을 고치는 설치는 미리보기부터. 한 칸이라도 못 받으면 쓰지 않고 실패 한 줄. */
   const openPreview = useCallback(
     async (target: string, kind: InstallKind) => {
-      setPreview({ target, kind, data: null });
+      const what = touches(kind);
+      setPreview({ target, kind, hook: what.hooks ? null : undefined, proxy: what.proxy ? null : undefined });
       setResults(({ [target]: _drop, ...rest }) => rest);
       try {
-        const data = await hookDeps.preview('full');
-        setPreview((cur) => (cur && cur.target === target ? { ...cur, data } : cur));
+        const [hook, proxy] = await Promise.all([
+          what.hooks ? previewDeps.hookPreview('full') : Promise.resolve(undefined),
+          what.proxy ? previewDeps.proxyPreview('auto') : Promise.resolve(undefined),
+        ]);
+        setPreview((cur) => (cur && cur.target === target ? { ...cur, hook, proxy } : cur));
       } catch (err) {
         setPreview(null);
         const error = err instanceof Error ? err.message : String(err);
         setResults((cur) => ({ ...cur, [target]: { tone: 'error', key: `${K}.result.failed`, vars: { error } } }));
       }
     },
-    [hookDeps],
+    [previewDeps],
   );
 
   const applyPreview = useCallback(async () => {
-    if (!preview?.data) return;
-    await runInstall(preview.target, preview.kind, preview.data.fingerprint);
+    if (!preview || preview.hook === null || preview.proxy === null) return;
+    await runInstall(preview.target, preview.kind, {
+      fingerprint: preview.hook?.fingerprint,
+      proxyFingerprint: preview.proxy?.fingerprint,
+    });
     setPreview(null);
   }, [preview, runInstall]);
 
   const confirmUndo = useCallback(async () => {
-    if (!undoPoint) return;
-    setBusy('undo');
-    const r = await runHookUndo(undoPoint.backupPath, hookDeps.restore);
-    setResults((cur) => ({ ...cur, undo: r }));
-    setUndoConfirm(false);
+    const kind = undoConfirm;
+    const point = kind ? undoPoints[kind] : null;
+    if (!kind || !point) return;
+    const resultId = kind === 'proxy' ? 'proxy-undo' : 'undo';
+    setBusy(resultId);
+    const r = kind === 'proxy'
+      ? await runHookUndo(point.backupPath, previewDeps.proxyRestore, 'proxy-undo-ok')
+      : await runHookUndo(point.backupPath, previewDeps.hookRestore);
+    setResults((cur) => ({ ...cur, [resultId]: r }));
+    setUndoConfirm(null);
     setBusy(null);
     recheck();
-  }, [undoPoint, hookDeps, recheck]);
+  }, [undoConfirm, undoPoints.hooks, undoPoints.proxy, previewDeps, recheck]);
 
   const onAction = useCallback(
     (line: SheetLine, action: SheetAction) => {
       if (action.kind === 'copy') onCopy(action.text ?? '');
       else if (action.kind === 'open-update') openUpdate();
       else if (action.kind === 'recheck') recheck();
-      else if (action.kind === 'install-hooks') void openPreview(line.id, action.kind);
+      else if (touches(action.kind).hooks || touches(action.kind).proxy) void openPreview(line.id, action.kind);
       else void runInstall(line.id, action.kind);
     },
     [onCopy, openUpdate, recheck, runInstall, openPreview],
@@ -261,9 +294,10 @@ export function SettingsSheet({
 
   const previewFor = (target: string) =>
     preview?.target === target ? (
-      <HookPreviewPanel
+      <InstallPreviewPanel
         t={t}
-        data={preview.data}
+        hook={preview.hook}
+        proxy={preview.proxy}
         busy={busy === target}
         onApply={() => void applyPreview()}
         onCancel={() => setPreview(null)}
@@ -323,32 +357,47 @@ export function SettingsSheet({
           <button type="button" className="settings-action-btn settings-action-primary" data-copy-diagnostics onClick={copyDiagnostics}>
             {t(`${K}.copy-diagnostics`)}
           </button>
-          {undoPoint && (
+          {undoPoints.hooks && (
             <button
               type="button"
               className="settings-action-btn settings-action-secondary"
-              data-hook-undo
-              title={t(`${K}.undo.title`, { when: fmtRelative(undoPoint.createdAt) })}
+              data-undo="hooks"
+              title={t(`${K}.undo.title`, { when: fmtRelative(undoPoints.hooks.createdAt) })}
               disabled={busy === 'undo'}
-              onClick={() => setUndoConfirm(true)}
+              onClick={() => setUndoConfirm('hooks')}
             >
               {t(`${K}.undo.button`)}
             </button>
           )}
+          {undoPoints.proxy && (
+            <button
+              type="button"
+              className="settings-action-btn settings-action-secondary"
+              data-undo="proxy"
+              title={t(`${K}.proxy-undo.title`, { when: fmtRelative(undoPoints.proxy.createdAt) })}
+              disabled={busy === 'proxy-undo'}
+              onClick={() => setUndoConfirm('proxy')}
+            >
+              {t(`${K}.proxy-undo.button`)}
+            </button>
+          )}
         </div>
-        {undoConfirm && undoPoint && (
-          <HookUndoConfirm
+        {undoConfirm && undoPoints[undoConfirm] && (
+          <UndoConfirm
             t={t}
-            when={fmtRelative(undoPoint.createdAt)}
-            busy={busy === 'undo'}
+            kind={undoConfirm}
+            when={fmtRelative(undoPoints[undoConfirm]!.createdAt)}
+            busy={busy === (undoConfirm === 'proxy' ? 'proxy-undo' : 'undo')}
             onConfirm={() => void confirmUndo()}
-            onCancel={() => setUndoConfirm(false)}
+            onCancel={() => setUndoConfirm(null)}
           />
         )}
-        {results.undo && (
-          <div className={`sheet-line-result sheet-line-result--${results.undo.tone}`} role="status" data-undo-result>
-            {levelIcon(results.undo.tone)} {t(results.undo.key, results.undo.vars)}
-          </div>
+        {(['undo', 'proxy-undo'] as const).map((id) =>
+          results[id] ? (
+            <div key={id} className={`sheet-line-result sheet-line-result--${results[id].tone}`} role="status" data-undo-result={id === 'undo' ? 'hooks' : 'proxy'}>
+              {levelIcon(results[id].tone)} {t(results[id].key, results[id].vars)}
+            </div>
+          ) : null,
         )}
         <details className="settings-details settings-sheet-diag">
           <summary>{t(`${K}.show-diagnostics`)}</summary>

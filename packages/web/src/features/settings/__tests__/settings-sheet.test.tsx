@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { ensureDom } from '../../../test-support/ensure-dom';
-import { SettingsSheet, type DiagnosticBundle, type HookDeps, type SettingsSheetProps } from '../SettingsSheet';
+import { SettingsSheet, type DiagnosticBundle, type PreviewDeps, type SettingsSheetProps } from '../SettingsSheet';
 import { HINT_REASONS, KNOWN_REASONS } from '../sheet-logic';
 import type { FixDeps } from '../fix-actions';
 import type { DiagData, HookData } from '../types';
@@ -66,9 +66,9 @@ function fixDeps(): FixDeps {
   };
 }
 
-function hookDeps(): HookDeps {
+function previewDeps(): PreviewDeps {
   return {
-    preview: vi.fn(async () => ({
+    hookPreview: vi.fn(async () => ({
       profile: 'full' as const,
       diff: { applied: ['Stop'], modified: [], preserved: [], spyglassDir: 'unchanged', spyglassDirAfter: '/s' },
       changes: [{ event: 'Stop', kind: 'added' as const, removed: [], added: ['bash $SPYGLASS_DIR/hooks/spyglass-collect.sh'], foreignRemoved: [] }],
@@ -76,8 +76,15 @@ function hookDeps(): HookDeps {
       unreadable: false,
       fingerprint: 'fp1',
     })),
-    fetchUndo: vi.fn(async () => null),
-    restore: vi.fn(async () => ({ restoredFrom: '/b', preRestoreBackup: null, finalSize: 1 })),
+    fetchHookUndo: vi.fn(async () => null),
+    hookRestore: vi.fn(async () => ({ restoredFrom: '/b', preRestoreBackup: null, finalSize: 1 })),
+    proxyPreview: vi.fn(async () => ({
+      shell: 'zsh', profilePath: '/h/.zshrc', existed: true, action: 'appended' as const,
+      removed: [], added: ['# >>> spyglass proxy >>>', 'claude() {', '}', '# <<< spyglass proxy <<<'],
+      legacyUnmarked: false, noop: false, fingerprint: 'pfp',
+    })),
+    fetchProxyUndo: vi.fn(async () => null),
+    proxyRestore: vi.fn(async () => ({ restoredFrom: '/z', preRestoreBackup: null })),
   };
 }
 
@@ -104,7 +111,7 @@ describe('SettingsSheet', () => {
         onCopy: (text: string) => copied.push(text),
         bundleFetcher: async () => bundle,
         fixDeps: fixDeps(),
-        hookDeps: hookDeps(),
+        previewDeps: previewDeps(),
         now: () => 0,
         ...props,
       }));
@@ -183,21 +190,24 @@ describe('SettingsSheet', () => {
     for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
     // 바로 쓰지 않고 미리보기부터 — [적용] 을 눌러야 미리보기 지문과 함께 적용한다.
     expect(deps.hookApply).not.toHaveBeenCalled();
-    await act(async () => { $('[data-line="hooks"] [data-hook-apply]')!.click(); });
+    await act(async () => { $('[data-line="hooks"] [data-preview-apply]')!.click(); });
     for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
     expect(deps.hookApply).toHaveBeenCalledWith('full', 'fp1');
-    expect($('[data-hook-preview]')).toBeNull();
+    expect($('[data-install-preview]')).toBeNull();
     const result = $('[data-line="hooks"] .sheet-line-result')!;
     expect(result.textContent).toContain(`${K}.result.hooks-ok`);
     expect($$('.sheet-line-result')).toHaveLength(1);
     expect(statusCalls).toBeGreaterThan(before);
   });
 
-  it('프록시가 꺼져 있으면 자동 감지 셸로 설치한다(셸을 고르지 않는다)', async () => {
+  it('프록시가 꺼져 있으면 자동 감지 셸로 설치한다(셸을 고르지 않는다) — 미리보기를 거쳐', async () => {
     const deps = fixDeps();
     await mount(withItem('proxy', { level: 'warn', reason: 'not-installed' }, ALL_OK), { fixDeps: deps });
     await act(async () => { $('[data-line="proxy"] .sheet-line-action')!.click(); });
-    expect(deps.proxyInstall).toHaveBeenCalledWith('auto');
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    expect(deps.proxyInstall).not.toHaveBeenCalled();
+    await act(async () => { $('[data-line="proxy"] [data-preview-apply]')!.click(); });
+    expect(deps.proxyInstall).toHaveBeenCalledWith('auto', 'pfp');
   });
 
   it('진단 정보 복사는 펼침 화면과 같은 기술 정보를 담는다', async () => {
