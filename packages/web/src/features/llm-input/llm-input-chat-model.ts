@@ -327,13 +327,18 @@ export function inspectorPayloadOf(item: ChatItem, t: InspectorTFunc): Inspector
       };
     }
     case 'action': {
-      const inputBlock = item.input !== undefined ? `[input]\n${safeJson(item.input)}` : '';
+      // 본문 구역 이름도 사람이 읽는 말로(예전 '[input]'·'[result · error]'·'(no input)'). 값(JSON·결과 본문)은 원본 그대로.
+      const inputBlock =
+        item.input !== undefined ? `[${t('ui:llm-input.chat.inspector-section-input')}]\n${safeJson(item.input)}` : '';
       const res = item.result;
-      const resultBlock = res ? `\n\n[result${res.isError ? ' · error' : ''}]\n${res.preview}` : '';
+      const resultLabel = res?.isError
+        ? t('ui:llm-input.chat.inspector-section-result-error')
+        : t('ui:llm-input.chat.inspector-section-result');
+      const resultBlock = res ? `\n\n[${resultLabel}]\n${res.preview}` : '';
       return {
         title: item.toolName || t('ui:llm-input.chat.legend-tool-use'),
         meta: `${t('ui:llm-input.chat.legend-tool-use')} · ${idx}${pairId}`,
-        text: `${inputBlock}${resultBlock}`.trim() || '(no input)',
+        text: `${inputBlock}${resultBlock}`.trim() || t('ui:llm-input.chat.inspector-no-input'),
         raw,
       };
     }

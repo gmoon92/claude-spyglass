@@ -228,7 +228,11 @@
       "inspector-pair-id": "配对编号 {{id}}",
       "inspector-kind-user": "用户输入",
       "inspector-kind-assistant": "Claude 回答",
-      "inspector-kind-injected": "插入的消息"
+      "inspector-kind-injected": "插入的消息",
+      "inspector-section-input": "输入值",
+      "inspector-section-result": "结果",
+      "inspector-section-result-error": "结果 · 失败",
+      "inspector-no-input": "(无输入值)"
     }
   },
   "meta-docs-view": {

@@ -228,7 +228,11 @@
       "inspector-pair-id": "ペア番号 {{id}}",
       "inspector-kind-user": "ユーザー入力",
       "inspector-kind-assistant": "Claude の回答",
-      "inspector-kind-injected": "差し込まれたメッセージ"
+      "inspector-kind-injected": "差し込まれたメッセージ",
+      "inspector-section-input": "入力値",
+      "inspector-section-result": "結果",
+      "inspector-section-result-error": "結果 · 失敗",
+      "inspector-no-input": "(入力値なし)"
     }
   },
   "meta-docs-view": {
