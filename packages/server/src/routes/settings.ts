@@ -22,6 +22,8 @@
  *   POST /api/settings/hooks/apply           — 백업 + 병합 + atomic write (fingerprint 가 다르면 409)
  *   GET  /api/settings/hooks/undo            — 설정 화면 [되돌리기] 지점(최근 설치 백업, 지금 파일과 다를 때만)
  *   GET  /api/settings/proxy/snippet?shell   — claude() 조건부 프록시 함수 스니펫
+ *   GET  /api/settings/proxy/preview?shell   — 프록시 설치 미리보기(바뀌는 줄·지문, 파일 미수정)
+ *   GET  /api/settings/proxy/undo?shell      — 설정 화면 [프록시 설치 되돌리기] 지점
  *   GET  /api/settings/logs                  — ~/.spyglass/logs/ 디렉토리 스캔
  *
  * 정책 (사용자 명시):
@@ -63,6 +65,9 @@ import {
 import { describeHookChanges, findUndoPoint, isSettingsUnreadable, settingsFingerprint } from '../settings/hook-install';
 import {
   installProxyHook,
+  previewProxyInstall,
+  proxyUndoPoint,
+  ProfileChangedError,
   restoreProxyHook,
   checkProxyInstalled,
   type ShellSelector,
@@ -157,6 +162,13 @@ export async function settingsRouter(
     }
     if (path === '/api/settings/proxy/restore' && method === 'POST') {
       return await handleProxyRestore(req);
+    }
+    if (path === '/api/settings/proxy/preview' && method === 'GET') {
+      return await handleProxyPreview(url);
+    }
+    if (path === '/api/settings/proxy/undo' && method === 'GET') {
+      const shell = parseShellSelector(url.searchParams.get('shell') ?? undefined);
+      return jsonResponse({ success: true, data: { undo: await proxyUndoPoint(shell) } });
     }
     if (path === '/api/settings/logs' && method === 'GET') {
       return await handleLogs();
@@ -626,18 +638,40 @@ async function handleProxyStatus(url: URL): Promise<Response> {
 }
 
 async function handleProxyInstall(req: Request): Promise<Response> {
-  let body: { shell?: string } = {};
+  let body: { shell?: string; fingerprint?: unknown } = {};
   try {
-    body = (await req.json().catch(() => ({}))) as { shell?: string };
+    body = (await req.json().catch(() => ({}))) as { shell?: string; fingerprint?: unknown };
   } catch {
     // 빈 body 허용 — shell 자동 탐지로 진행.
   }
   const shell = parseShellSelector(body.shell);
+  if (body.fingerprint !== undefined && typeof body.fingerprint !== 'string') {
+    return jsonResponse({ success: false, error: 'fingerprint must be a string' }, 400);
+  }
   try {
-    const result = await installProxyHook({ shell, port: PORT });
+    const result = await installProxyHook({ shell, port: PORT, expectFingerprint: body.fingerprint });
     // diag 캐시 무효화 — proxy.installed / profilePath 가 변경.
     invalidateDiagCacheNow();
     return jsonResponse({ success: true, data: result });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    // 미리보기 뒤 셸 프로필이 바뀜 — 쓰지 않았다. 화면은 미리보기를 다시 받는다(훅 설치와 같은 409).
+    if (err instanceof ProfileChangedError) {
+      return jsonResponse({ success: false, error: msg, data: { reason: 'settings-changed' } }, 409);
+    }
+    return jsonResponse({ success: false, error: msg }, 400);
+  }
+}
+
+// =============================================================================
+// /api/settings/proxy/preview — 설치 미리보기(파일 미수정)
+// =============================================================================
+
+/** 바뀌는 줄·예전 함수 잔존·바꿀 것 없음·지문. 마커가 깨져 설치할 수 없으면 설치와 같은 400. */
+async function handleProxyPreview(url: URL): Promise<Response> {
+  const shell = parseShellSelector(url.searchParams.get('shell') ?? undefined);
+  try {
+    return jsonResponse({ success: true, data: await previewProxyInstall({ shell, port: PORT }) });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return jsonResponse({ success: false, error: msg }, 400);

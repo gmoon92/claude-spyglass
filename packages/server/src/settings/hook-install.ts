@@ -15,20 +15,24 @@
  *   되돌리기 전 settings.json.bak-YYYYMMDD-HHMMSS-pre-restore[-rand]
  *   이 두 모양만 다룬다. 다른 이름의 파일은 읽지도 지우지도 않는다.
  *
- * 의존성: node:fs/promises, node:crypto. settings.json 경로는 claude-hooks.getSettingsPath(HOME 을 따른다).
+ * 의존성: 백업 목록·정리·되돌리기 지점·지문은 backup-history.ts(셸 프로필과 공용)에 위임한다.
+ *   settings.json 경로는 claude-hooks.getSettingsPath(HOME 을 따른다).
  *
  * @module settings/hook-install
  */
-import { createHash } from 'node:crypto';
-import { readdir, readFile, stat, unlink } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { getSettingsPath, type JsonValue, type SettingsObject } from './claude-hooks';
+import {
+  BACKUP_KEEP,
+  fileFingerprint,
+  findUndoPoint as findUndoPointOf,
+  listBackups,
+  pruneBackups,
+  type BackupEntry,
+  type UndoPoint,
+} from './backup-history';
 
-/** 종류별로 남길 백업 수 — 사용자 설정이 아니라 고정값(내재화 원칙). */
-export const BACKUP_KEEP = 5;
-
-/** settings.json 이 없을 때의 지문. */
-export const MISSING_FINGERPRINT = 'missing';
+export { BACKUP_KEEP, MISSING_FINGERPRINT, type UndoPoint } from './backup-history';
 
 /** 이벤트 하나의 변화. */
 export interface HookChange {
@@ -43,21 +47,9 @@ export interface HookChange {
   foreignRemoved: string[];
 }
 
-/** 백업 파일 하나. */
-export interface SettingsBackup {
-  path: string;
-  kind: 'install' | 'pre-restore';
-  mtimeMs: number;
-}
+/** 백업 파일 하나(backup-history BackupEntry 와 같다). */
+export type SettingsBackup = BackupEntry;
 
-/** 설정 화면 [되돌리기] 지점. */
-export interface UndoPoint {
-  backupPath: string;
-  /** 백업을 만든 시각(= 설치한 시각). */
-  createdAt: number;
-}
-
-const BACKUP_RE = /^settings\.json\.bak-\d{8}-\d{6}(?:-[a-z0-9]+)?(-pre-restore(?:-[a-z0-9]+)?)?$/;
 const SPYGLASS_MARK = 'spyglass-collect.sh';
 
 function isPlainObject(v: unknown): v is Record<string, JsonValue> {
@@ -119,13 +111,8 @@ export function describeHookChanges(current: SettingsObject, merged: SettingsObj
 }
 
 /** settings.json 원문의 sha256(앞 16자). 없으면 MISSING_FINGERPRINT. */
-export async function settingsFingerprint(): Promise<string> {
-  try {
-    const text = await readFile(getSettingsPath(), 'utf-8');
-    return createHash('sha256').update(text).digest('hex').slice(0, 16);
-  } catch {
-    return MISSING_FINGERPRINT;
-  }
+export function settingsFingerprint(): Promise<string> {
+  return fileFingerprint(getSettingsPath());
 }
 
 /** settings.json 이 있는데 JSON 객체로 읽히지 않으면 true — 설치하면 파일을 새로 쓰게 된다. */
@@ -144,67 +131,16 @@ export async function isSettingsUnreadable(): Promise<boolean> {
 }
 
 /** settings.json 백업 목록 — 최신순. 이름 규칙에 맞는 파일만. */
-export async function listSettingsBackups(): Promise<SettingsBackup[]> {
-  const dir = dirname(getSettingsPath());
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch {
-    return [];
-  }
-  const out: SettingsBackup[] = [];
-  for (const name of names) {
-    const m = BACKUP_RE.exec(name);
-    if (!m) continue;
-    const path = join(dir, name);
-    try {
-      const st = await stat(path);
-      if (!st.isFile()) continue;
-      out.push({ path, kind: m[1] ? 'pre-restore' : 'install', mtimeMs: st.mtimeMs });
-    } catch {
-      // 목록을 읽는 사이 지워짐 — 건너뛴다.
-    }
-  }
-  // 같은 초에 만든 백업은 mtime 이 같을 수 있어 이름(시각이 들어 있다)으로 한 번 더 가른다.
-  return out.sort((x, y) => y.mtimeMs - x.mtimeMs || basename(y.path).localeCompare(basename(x.path)));
+export function listSettingsBackups(): Promise<SettingsBackup[]> {
+  return listBackups(getSettingsPath());
 }
 
-/** 종류별로 최근 keep 개만 남기고 지운다. 지운 경로를 돌려준다(실패는 건너뛴다). */
-export async function pruneSettingsBackups(keep: number = BACKUP_KEEP): Promise<string[]> {
-  const all = await listSettingsBackups();
-  const removed: string[] = [];
-  for (const kind of ['install', 'pre-restore'] as const) {
-    for (const b of all.filter((x) => x.kind === kind).slice(keep)) {
-      try {
-        await unlink(b.path);
-        removed.push(b.path);
-      } catch {
-        // 권한·이미 없음 — 정리는 최선 노력.
-      }
-    }
-  }
-  return removed;
+/** 종류별로 최근 keep 개만 남기고 지운다. 지운 경로를 돌려준다. */
+export function pruneSettingsBackups(keep: number = BACKUP_KEEP): Promise<string[]> {
+  return pruneBackups(getSettingsPath(), keep);
 }
 
-/**
- * [되돌리기] 지점 — 가장 최근 설치 백업이 지금 settings.json 과 다를 때만.
- *   같으면(이미 되돌렸거나 설치가 아무것도 바꾸지 않음) null 이라 버튼을 보이지 않는다.
- */
-export async function findUndoPoint(): Promise<UndoPoint | null> {
-  const latest = (await listSettingsBackups()).find((b) => b.kind === 'install');
-  if (!latest) return null;
-  let backupText: string;
-  try {
-    backupText = await readFile(latest.path, 'utf-8');
-  } catch {
-    return null;
-  }
-  let currentText: string | null = null;
-  try {
-    currentText = await readFile(getSettingsPath(), 'utf-8');
-  } catch {
-    currentText = null;
-  }
-  if (currentText === backupText) return null;
-  return { backupPath: latest.path, createdAt: latest.mtimeMs };
+/** 설정 화면 [훅 설치 되돌리기] 지점 — 가장 최근 설치 백업이 지금 settings.json 과 다를 때만. */
+export function findUndoPoint(): Promise<UndoPoint | null> {
+  return findUndoPointOf(getSettingsPath());
 }
