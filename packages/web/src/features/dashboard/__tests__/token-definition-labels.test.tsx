@@ -17,10 +17,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { i18next } from '../../../lib/i18n';
 import { BurnRateCard } from '../ObsPanel';
 import { TimelineMeta } from '../../../components/TimelineMeta';
-import koUi from '../../../../locales/ko/ui.json';
-import enUi from '../../../../locales/en/ui.json';
-import jaUi from '../../../../locales/ja/ui.json';
-import zhUi from '../../../../locales/zh/ui.json';
+import { LANGS, msg } from '../../../test-support/locales';
 
 beforeAll(async () => { await i18next.changeLanguage('en'); });
 afterAll(async () => { await i18next.changeLanguage('ko'); });
@@ -79,15 +76,13 @@ describe('BurnRateCard — 24시간 토큰', () => {
 
 describe('새 문구 키 — 4개 언어', () => {
   it('툴팁·추정 표시 키가 모두 있다', () => {
-    for (const ui of [koUi, enUi, jaUi, zhUi] as Array<Record<string, Record<string, any>>>) {
-      expect(ui['stat-tooltip']['api-requests'].title).toBeTruthy();
-      expect(ui['stat-tooltip']['api-requests'].desc).toBeTruthy();
-      expect(ui['stat-tooltip']['tokens-total'].title).toBeTruthy();
-      expect(ui['stat-tooltip']['tokens-total'].desc).toBeTruthy();
-      expect(ui['obs-tooltip']['token-24h'].title).toBeTruthy();
-      expect(ui['obs-tooltip']['token-24h'].desc).toBeTruthy();
-      expect(ui.html['timeline-meta'].estimated).toBeTruthy();
-      expect(ui['obs-panel'].estimated).toBeTruthy();
+    for (const lang of LANGS) {
+      for (const k of [
+        'stat-tooltip.api-requests.title', 'stat-tooltip.api-requests.desc',
+        'stat-tooltip.tokens-total.title', 'stat-tooltip.tokens-total.desc',
+        'obs-tooltip.token-24h.title', 'obs-tooltip.token-24h.desc',
+        'html.timeline-meta.estimated', 'obs-panel.estimated',
+      ]) expect(msg(lang, k, 'ui'), `${lang} ${k}`).toBeTruthy();
     }
   });
 });

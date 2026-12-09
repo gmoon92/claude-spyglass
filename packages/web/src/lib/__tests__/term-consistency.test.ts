@@ -8,16 +8,14 @@
  *     `{{tokens}}` 같은 치환 변수는 번역 대상이 아니라 빼고 본다.
  *   - 기준표: claude-hub `.claude/.tmp/extensions/spyglass-ux/glossary.md`(3단계 D4, 메인 승인 2026-12-09).
  *
- * 의존성: packages/web/locales/{ko,en,ja,zh}/*.json 을 파일로 직접 읽는다(i18next 초기화 불필요).
+ * 의존성: packages/web/locales/{ko,en,ja,zh}/*.json 을 test-support/locales 로 읽는다(i18next 초기화 불필요).
  *
  * 호출 흐름: vitest → loadValues(lang) → 언어별 BANNED 정규식 → 걸린 키 목록이 비어 있어야 통과.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-
-const LOCALES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../locales');
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { LOCALES_DIR, loadLocale } from '../../test-support/locales';
 
 /** 언어 → [쓰지 않는 표기, 통일어 설명]. 식별자(proxy_requests·system_hash 등)는 단어 경계로 피한다. */
 const BANNED: Record<'ko' | 'en' | 'ja' | 'zh', Array<[RegExp, string]>> = {
@@ -76,19 +74,12 @@ const BANNED: Record<'ko' | 'en' | 'ja' | 'zh', Array<[RegExp, string]>> = {
   ],
 };
 
-/** 언어 폴더의 모든 json 값을 `ns:a.b.c` → 문자열로 펼친다. */
+/** 언어 폴더의 모든 json 값을 `ns:key` → 문자열로 모은다(평평한 키, test-support/locales). */
 function loadValues(lang: string): Map<string, string> {
   const out = new Map<string, string>();
-  const dir = join(LOCALES_DIR, lang);
-  for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+  for (const file of readdirSync(join(LOCALES_DIR, lang)).filter((f) => f.endsWith('.json'))) {
     const ns = file.slice(0, -'.json'.length);
-    const walk = (node: unknown, path: string[]): void => {
-      if (typeof node === 'string') out.set(`${ns}:${path.join('.')}`, node);
-      else if (node && typeof node === 'object') {
-        for (const [k, v] of Object.entries(node as Record<string, unknown>)) walk(v, [...path, k]);
-      }
-    };
-    walk(JSON.parse(readFileSync(join(dir, file), 'utf8')), []);
+    for (const [k, v] of Object.entries(loadLocale(lang, ns))) out.set(`${ns}:${k}`, v);
   }
   return out;
 }

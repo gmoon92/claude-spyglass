@@ -20,10 +20,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { buildDays, parseDaily, parseTop, type DailyPoint, type TopRequest } from '../../../lib/usage-insights-api';
 import { UsageInsights, UsageInsightsView } from '../UsageInsights';
-import koUi from '../../../../locales/ko/ui.json';
-import enUi from '../../../../locales/en/ui.json';
-import jaUi from '../../../../locales/ja/ui.json';
-import zhUi from '../../../../locales/zh/ui.json';
+import { LANGS, loadLocale, under } from '../../../test-support/locales';
 
 ensureDom();
 
@@ -197,8 +194,8 @@ describe('UsageInsights — 읽기와 이동', () => {
 });
 
 describe('문구 — 4개 언어', () => {
-  it.each([['ko', koUi], ['en', enUi], ['ja', jaUi], ['zh', zhUi]] as const)('%s', (_l, ui) => {
-    const u = (ui as any)['usage-insights'];
+  it.each(LANGS)('%s', (lang) => {
+    const u = under(loadLocale(lang, 'ui'), 'usage-insights');
     for (const k of ['aria', 'daily-label', 'daily-tip', 'day-tip', 'today', 'average', 'top-label', 'top-tip', 'top-row-tip']) {
       expect(u?.[k], k).toBeTruthy();
     }

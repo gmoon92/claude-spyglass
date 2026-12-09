@@ -16,10 +16,7 @@ import { buildStatusLine, StatusLineView, StatusLine, fixToPath, formatGapRange 
 import { parseStatus, type StatusPayload } from '../../../lib/status-api';
 import { STATUS_FIXTURE, statusEnvelope } from '../../../test-support/status-fixture';
 import { ensureDom } from '../../../test-support/ensure-dom';
-import koUi from '../../../../locales/ko/ui.json';
-import enUi from '../../../../locales/en/ui.json';
-import jaUi from '../../../../locales/ja/ui.json';
-import zhUi from '../../../../locales/zh/ui.json';
+import { LANGS, msg } from '../../../test-support/locales';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -159,14 +156,13 @@ describe('문구 키 — 4개 언어', () => {
     config: ['valid', 'absent', 'parse-error'],
   };
   it('계약의 모든 reason 과 한 줄 문구가 있다', () => {
-    for (const ui of [koUi, enUi, jaUi, zhUi] as unknown as Array<Record<string, Record<string, any>>>) {
+    for (const lang of LANGS) {
       for (const [id, reasons] of Object.entries(REASONS)) {
-        for (const r of reasons) expect(ui.status?.[id]?.[r], `${id}.${r}`).toBeTruthy();
+        for (const r of reasons) expect(msg(lang, `ui:status.${id}.${r}`), `${id}.${r}`).toBeTruthy();
       }
-      const sl = ui['status-line'];
-      for (const k of ['today-sessions', 'last-activity', 'version-latest', 'aria', 'gap', 'gap-tip']) expect(sl[k], k).toBeTruthy();
-      expect(sl.gap).toContain('{{range}}');
-      for (const k of ['ok', 'warn', 'error']) expect(sl.overall[k]).toBeTruthy();
+      for (const k of ['today-sessions', 'last-activity', 'version-latest', 'aria', 'gap', 'gap-tip']) expect(msg(lang, `ui:status-line.${k}`), k).toBeTruthy();
+      expect(msg(lang, 'ui:status-line.gap')).toContain('{{range}}');
+      for (const k of ['ok', 'warn', 'error']) expect(msg(lang, `ui:status-line.overall.${k}`)).toBeTruthy();
     }
   });
 });

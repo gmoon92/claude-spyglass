@@ -18,10 +18,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { parseFriction, type SessionFriction } from '../../../lib/friction-api';
 import { FrictionBadges, FrictionBadgesView } from '../FrictionBadges';
-import koSession from '../../../../locales/ko/session.json';
-import enSession from '../../../../locales/en/session.json';
-import jaSession from '../../../../locales/ja/session.json';
-import zhSession from '../../../../locales/zh/session.json';
+import { LANGS, loadLocale, under } from '../../../test-support/locales';
 
 ensureDom();
 
@@ -138,8 +135,8 @@ describe('FrictionBadges — 읽기', () => {
 });
 
 describe('문구 — 4개 언어', () => {
-  it.each([['ko', koSession], ['en', enSession], ['ja', jaSession], ['zh', zhSession]] as const)('%s', (_l, s) => {
-    const f = (s as any)['session-detail'].friction;
+  it.each(LANGS)('%s', (lang) => {
+    const f = under(loadLocale(lang, 'session'), 'session-detail.friction');
     for (const k of ['aria', 'repeat', 'repeat-tip', 'repeat-tip-error', 'denied', 'denied-tip']) expect(f?.[k], k).toBeTruthy();
     expect(f.repeat).toContain('{{tool}}');
     expect(f.repeat).toContain('{{count}}');

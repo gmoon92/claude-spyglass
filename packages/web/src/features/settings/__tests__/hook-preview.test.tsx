@@ -13,9 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { LANGS, msg } from '../../../test-support/locales';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { SettingsSheet, type DiagnosticBundle, type PreviewDeps } from '../SettingsSheet';
 import { diffText } from '../InstallPreviewPanel';
@@ -276,18 +274,13 @@ describe('hooks-api — 미리보기·되돌리기 호출', () => {
 });
 
 describe('E2 문구 키 — 4개 언어', () => {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../../locales');
   const KEYS = [
     'result.hooks-changed', 'result.undo-ok', 'result.undo-failed',
     'preview.title', 'preview.noop', 'preview.unreadable', 'preview.kind-added', 'preview.kind-replaced', 'preview.dir',
     'preview.foreign', 'preview.show-diff', 'preview.backup-note', 'preview.apply', 'preview.cancel',
     'undo.button', 'undo.title', 'undo.confirm', 'undo.apply',
   ];
-  it.each(['ko', 'en', 'ja', 'zh'])('%s', (lang) => {
-    const sheet = JSON.parse(readFileSync(join(dir, lang, 'ui.json'), 'utf8'))['settings-view'].sheet;
-    for (const key of KEYS) {
-      const value = key.split('.').reduce((o: Record<string, unknown> | undefined, k) => o?.[k] as Record<string, unknown> | undefined, sheet);
-      expect(value, key).toBeTypeOf('string');
-    }
+  it.each(LANGS)('%s', (lang) => {
+    for (const key of KEYS) expect(msg(lang, `ui:settings-view.sheet.${key}`), key).toBeTypeOf('string');
   });
 });

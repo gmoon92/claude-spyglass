@@ -93,7 +93,15 @@ function extractLiteralKeys(content: string): string[] {
   return keys;
 }
 
+/**
+ * 키 찾기 — 평평한 키(web locales: 한 줄에 키 하나, "a.b.c": "…")를 먼저 보고, 없으면 중첩 경로를 따라간다
+ * (server·tui locales 는 중첩 JSON 그대로). i18next keySeparator:false 인 web 해석과 같다.
+ */
 function getByPath(obj: unknown, parts: string[]): unknown {
+  if (obj != null && typeof obj === 'object' && parts.length > 1) {
+    const flat = (obj as Record<string, unknown>)[parts.join('.')];
+    if (flat !== undefined) return flat;
+  }
   let cur: unknown = obj;
   for (const part of parts) {
     if (cur == null || typeof cur !== 'object') return undefined;

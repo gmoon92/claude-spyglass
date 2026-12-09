@@ -6,25 +6,19 @@
  *   - 세션 컨텍스트 차트 툴팁에 구현 세부(마이그레이션·SQL·DB 시드)가 들어가지 않는지.
  *   (프록시 안내문·포트 변경 안내 검사는 해당 설정 화면이 설정 한 장으로 바뀌며 문구째 지워져 뺐다.)
  *
- * 의존성: packages/web/locales/{ko,en,ja,zh}/ui.json 을 파일로 직접 읽는다(i18next 초기화 불필요).
+ * 의존성: packages/web/locales/{ko,en,ja,zh}/ui.json 을 test-support/locales 로 읽는다(i18next 초기화 불필요).
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { LANGS, loadLocale } from '../../test-support/locales';
+import type { FlatLocale } from '../locale-flat';
 
-const LOCALES_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../locales');
-const LANGS = ['ko', 'en', 'ja', 'zh'] as const;
-
-type Json = Record<string, unknown>;
-
-function loadUi(lang: string): Json {
-  return JSON.parse(readFileSync(join(LOCALES_DIR, lang, 'ui.json'), 'utf8')) as Json;
+function loadUi(lang: string): FlatLocale {
+  return loadLocale(lang, 'ui');
 }
 
-function at(obj: Json, path: string): string {
-  const v = path.split('.').reduce<unknown>((o, k) => (o as Json | undefined)?.[k], obj);
-  if (typeof v !== 'string') throw new Error(`missing string key: ${path}`);
+function at(flat: FlatLocale, key: string): string {
+  const v = flat[key];
+  if (typeof v !== 'string') throw new Error(`missing string key: ${key}`);
   return v;
 }
 

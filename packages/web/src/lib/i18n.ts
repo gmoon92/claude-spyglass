@@ -9,7 +9,9 @@
 //     (/locales/{lng}/{ns}.json). 부팅 시 loadNamespaces 로 5개를 일괄 선로드한다.
 //     커스텀 backend 는 fetch 실패를 빈 리소스로 graceful 폴백한다(오프라인/테스트 환경에서 changeLanguage
 //     가 hang 하지 않도록 — i18next-http-backend 는 실패를 콜백 에러로 넘겨 jsdom 상대경로 fetch 시 행).
-//   - 키는 `<ns>:<path>` colon 분리(i18next 기본 nsSeparator ':') — 예: t('ui:cache-panel.hit-rate.desc').
+//   - 키는 `<ns>:<key>` colon 분리(i18next 기본 nsSeparator ':') — 예: t('ui:cache-panel.hit-rate.desc').
+//     <key> 는 평평한 키 하나다(keySeparator:false) — 언어리소스 파일이 "한 줄에 키 하나" 라
+//     'cache-panel.hit-rate.desc' 전체가 키 이름이다. 로더는 받은 JSON 을 flattenLocale 로 펴서 싣는다.
 //     defaultNS='ui'(전체 호출의 ~94%)라 ui 키는 colon 없이도 해석되지만, 호출부는 명시 colon 을 쓴다.
 //   - 보간은 i18next 기본 `{{var}}` double-brace(locales JSON 도 {{var}} 포맷).
 //
@@ -18,6 +20,7 @@
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import type { BackendModule, ReadCallback } from 'i18next';
+import { flattenLocale } from './locale-flat';
 
 /** 지원 언어 — 레거시 i18n.js SUPPORTED_LANGS 1:1. */
 export const SUPPORTED_LANGS = ['ko', 'en', 'ja', 'zh'] as const;
@@ -65,23 +68,33 @@ const lazyNsBackend: BackendModule = {
   read(language: string, namespace: string, callback: ReadCallback): void {
     fetch(`/locales/${language}/${namespace}.json`)
       .then((res) => (res.ok ? res.json() : {}))
-      .then((data) => callback(null, data))
+      // 중첩 JSON 이 와도 평평한 키로 펴서 싣는다(keySeparator:false 와 짝).
+      .then((data) => callback(null, flattenLocale(data)))
       .catch(() => callback(null, {}));
   },
 };
+
+/**
+ * 키 해석 옵션 — 앱 인스턴스와 검사 테스트(i18n-flat-keys.test.ts)가 같은 값을 쓴다.
+ *   키 안의 '.' 은 경로가 아니라 키 이름의 일부(평평한 언어리소스). nsSeparator ':' 와 {{var}} 보간,
+ *   복수형 접미사(_one/_other)는 i18next 기본 그대로.
+ */
+export const I18N_KEY_OPTIONS = {
+  fallbackLng: 'ko',
+  supportedLngs: SUPPORTED_LANGS as unknown as string[],
+  ns: NAMESPACES as unknown as string[],
+  defaultNS: 'ui',
+  keySeparator: false,
+  interpolation: { escapeValue: false },
+  returnNull: false,
+} as const;
 
 void i18next
   .use(lazyNsBackend)
   .use(initReactI18next)
   .init({
     lng: resolveInitialLang(),
-    fallbackLng: 'ko',
-    supportedLngs: SUPPORTED_LANGS as unknown as string[],
-    ns: NAMESPACES as unknown as string[],
-    defaultNS: 'ui',
-    // i18next 기본: nsSeparator ':', keySeparator '.', interpolation {{var}}.
-    interpolation: { escapeValue: false },
-    returnNull: false,
+    ...I18N_KEY_OPTIONS,
     // SSR/테스트(renderToStaticMarkup)에서 렌더 중 suspend 회피 — 미로드 시 key 폴백 렌더 후 loaded 자가치유.
     react: { useSuspense: false },
   })

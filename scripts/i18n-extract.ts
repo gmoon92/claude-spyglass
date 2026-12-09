@@ -29,11 +29,14 @@ const PACKAGE_CONFIGS = {
     dirs: [path.join(PROJECT_ROOT, 'packages/web/assets/js')],
     extensions: ['.js'],
     localeDir: path.join(PROJECT_ROOT, 'packages/web/locales/ko'),
+    // web 언어리소스는 한 줄에 키 하나인 평평한 JSON("a.b.c": "…") — 중첩으로 다시 쓰지 않는다.
+    flatKeys: true,
   },
   tui: {
     dirs: [path.join(PROJECT_ROOT, 'packages/tui/src')],
     extensions: ['.ts', '.tsx'],
     localeDir: path.join(PROJECT_ROOT, 'packages/tui/locales/ko'),
+    flatKeys: false,
   },
 } as const;
 
@@ -396,6 +399,7 @@ function mergeToLocale(
   items: ExtractedItem[],
   localeDir: string,
   dryRun: boolean,
+  flatKeys: boolean,
 ): MergeResult {
   // namespace → 항목 그룹화
   const grouped = new Map<string, ExtractedItem[]>();
@@ -418,11 +422,13 @@ function mergeToLocale(
         continue;
       }
       // key = "auto.{basename}.{index}" — namespace prefix 제외 (namespace는 파일명으로 분리됨)
-      if (hasNestedKey(existing, item.key)) {
+      if (flatKeys ? item.key in existing : hasNestedKey(existing, item.key)) {
         skipped++;
         continue;
       }
-      setNestedKey(existing, item.key, item.value);
+      // 평평한 언어리소스는 키 하나를 그대로 끝에 덧붙인다(기존 키 순서 유지).
+      if (flatKeys) existing[item.key] = item.value;
+      else setNestedKey(existing, item.key, item.value);
       added++;
     }
 
@@ -525,7 +531,7 @@ async function main(): Promise<void> {
     }
 
     // 머지
-    const { added, skipped } = mergeToLocale(pkgItems, config.localeDir, dryRun);
+    const { added, skipped } = mergeToLocale(pkgItems, config.localeDir, dryRun, config.flatKeys);
     totalMerged += added;
     totalSkipped += skipped;
     allItems.push(...pkgItems);

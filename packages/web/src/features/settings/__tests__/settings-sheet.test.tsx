@@ -14,9 +14,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { LANGS, msg } from '../../../test-support/locales';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { SettingsSheet, type DiagnosticBundle, type PreviewDeps, type SettingsSheetProps } from '../SettingsSheet';
 import { HINT_REASONS, KNOWN_REASONS } from '../sheet-logic';
@@ -254,23 +252,16 @@ describe('SettingsSheet', () => {
 });
 
 describe('설정 한 장 문구 키 — 4개 언어', () => {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), '../../../../locales');
-  type Tree = Record<string, Record<string, string>>;
-  const uiOf = (lang: string) =>
-    JSON.parse(readFileSync(join(dir, lang, 'ui.json'), 'utf8')) as { status: Tree; 'settings-view': { sheet: Tree & { hint: Tree } } };
-
-  it.each(['ko', 'en', 'ja', 'zh'])('%s 에 줄 판정이 만드는 문구 키가 모두 있다', (lang) => {
-    const ui = uiOf(lang);
-    const sheet = ui['settings-view'].sheet;
+  it.each(LANGS)('%s 에 줄 판정이 만드는 문구 키가 모두 있다', (lang) => {
     // 무엇이 문제인가 — 대시보드와 공용(ui:status.<id>.<reason>).
     for (const [id, reasons] of Object.entries(KNOWN_REASONS)) {
-      for (const r of reasons) expect(ui.status[id]?.[r], `status.${id}.${r}`).toBeTypeOf('string');
+      for (const r of reasons) expect(msg(lang, `ui:status.${id}.${r}`), `status.${id}.${r}`).toBeTypeOf('string');
     }
     // 무엇을 하면 되나 — 설정 화면 전용 hint.
     for (const [id, reasons] of Object.entries(HINT_REASONS)) {
-      for (const r of reasons) expect(sheet.hint[id]?.[r], `hint.${id}.${r}`).toBeTypeOf('string');
+      for (const r of reasons) expect(msg(lang, `ui:settings-view.sheet.hint.${id}.${r}`), `hint.${id}.${r}`).toBeTypeOf('string');
     }
-    for (const lvl of ['ok', 'warn', 'error']) expect(sheet.level[lvl]).toBeTypeOf('string');
-    expect(sheet.hint.version['update-available-brew']).toContain('{{cmd}}');
+    for (const lvl of ['ok', 'warn', 'error']) expect(msg(lang, `ui:settings-view.sheet.level.${lvl}`)).toBeTypeOf('string');
+    expect(msg(lang, 'ui:settings-view.sheet.hint.version.update-available-brew')).toContain('{{cmd}}');
   });
 });

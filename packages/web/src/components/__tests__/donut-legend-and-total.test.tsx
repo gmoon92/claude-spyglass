@@ -17,10 +17,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { Chart } from '../Chart';
 import type { DataByKind } from '../chart-data';
-import koUi from '../../../locales/ko/ui.json';
-import enUi from '../../../locales/en/ui.json';
-import jaUi from '../../../locales/ja/ui.json';
-import zhUi from '../../../locales/zh/ui.json';
+import { LANGS, msg } from '../../test-support/locales';
 
 const CSS = readFileSync(
   resolve(dirname(fileURLToPath(import.meta.url)), '../../../assets/css/default-view.css'),
@@ -93,8 +90,8 @@ describe('도넛 하단 합계 단위', () => {
   });
 
   it('새 문구 키가 4개 언어에 있고 {{count}} 를 쓴다', () => {
-    for (const ui of [koUi, enUi, jaUi, zhUi] as unknown as Array<{ chart: Record<string, string> }>) {
-      expect(ui.chart['context-limit-unit']).toContain('{{count}}');
+    for (const lang of LANGS) {
+      expect(msg(lang, 'ui:chart.context-limit-unit')).toContain('{{count}}');
     }
   });
 });

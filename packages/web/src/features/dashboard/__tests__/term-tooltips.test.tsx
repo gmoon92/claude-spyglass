@@ -18,17 +18,14 @@ import { CachePanel } from '../CachePanel';
 import { ToolStatsMatrix } from '../ToolStatsMatrix';
 import { TimelineMeta } from '../../../components/TimelineMeta';
 import type { ToolStatRow } from '../tool-stats-sort';
-import koUi from '../../../../locales/ko/ui.json';
-import enUi from '../../../../locales/en/ui.json';
-import jaUi from '../../../../locales/ja/ui.json';
-import zhUi from '../../../../locales/zh/ui.json';
+import { LANGS, loadLocale } from '../../../test-support/locales';
 
 beforeEach(() => {
   (globalThis as { __setTestT?: (fn: (key: string) => string) => void }).__setTestT?.((key) => `t:${key}`);
 });
 
-type Ui = Record<string, any>;
-const ALL: Array<[string, Ui]> = [['ko', koUi], ['en', enUi], ['ja', jaUi], ['zh', zhUi]];
+type Ui = Record<string, string>;
+const ALL: Array<[string, Ui]> = LANGS.map((l) => [l, loadLocale(l, 'ui')]);
 
 // 렌더는 it 안에서 한다 — describe 본문은 beforeEach(t stub 주입)보다 먼저 실행된다.
 describe('CachePanel — 라벨을 언어리소스로', () => {
@@ -93,7 +90,7 @@ describe('툴팁 문구 — 개발자 말 없이, 4개 언어', () => {
       (k): [string, RegExp] => [`obs-tooltip.${k}.desc`, /Task|SKILL\.md|[Ss]ub-agent|서브에이전트|サブエージェント|子代理|[Ff]an-out|팬아웃|ファンアウト|扇出|p95×2|Read ?\/ ?Write/],
     ),
   ];
-  const at = (ui: Ui, path: string): unknown => path.split('.').reduce<any>((o, k) => o?.[k], ui);
+  const at = (ui: Ui, key: string): unknown => ui[key];
 
   it.each(ALL)('%s — 다시 쓴 문구에 개발자 말이 없다', (_lang, ui) => {
     for (const [path, banned] of PLAIN) {
