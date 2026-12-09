@@ -10,7 +10,7 @@
  *   - settings/version-probe   (bun/claude/git/curl/jq 버전 조회)
  *   - settings/hook-detect     (현재 ~/.claude/settings.json 의 spyglass hook 등록 상태)
  *   - settings/claude-hooks    (Hook 자동 병합 — 백업/병합/atomic write)
- *   - @spyglass/storage-graph  (graph mode/circuit/sync 상태)
+ *   - @spyglass/storage-graph  (그래프 회로·동기화 상태)
  *   - node:fs (graph 캐시 디렉토리 크기, 로그 디렉토리 스캔)
  *
  * 호출 흐름:
@@ -34,7 +34,6 @@
  * 디자인 결정:
  *   - 모든 응답은 `{success, data}` 표준 (jsonResponse SSoT 재사용).
  *   - 실패는 throw 하지 않고 `{success:false, error}` 4xx/5xx 응답 — UI 가 토스트로 안내.
- *   - graph mode 전환은 *런타임만* — 영속화는 사용자가 셸 export 로. 보안 + 단순성.
  *
  * 비범위:
  *   - 서버 자체 재시작 / 포트 동적 변경 — 본 PR 범위 밖 (보안/UX 검토 필요). 명령어 복사만.
