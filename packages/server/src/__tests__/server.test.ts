@@ -17,9 +17,19 @@ import { collectHandler } from '../hook';
 import { apiRouter } from '../api';
 import { sseRouter } from '../sse';
 import { getVersionCache } from '../version-checker';
+import { servedPorts } from '@spyglass/types';
 
-const TEST_DB_PATH = `/tmp/spyglass-server-test-${Date.now()}.db`;
-const TEST_PORT = 19999;
+// pid 까지 붙인다 — 같은 ms 에 시작한 다른 run 과 DB 파일을 나눠 쓰면 상대 afterEach 가 지워 disk I/O error 가 난다.
+const TEST_DB_PATH = `/tmp/spyglass-server-test-${Date.now()}-${process.pid}.db`;
+// 고정 포트를 쓰지 않는다 — 여러 워크트리·세션이 같은 머신에서 bun test 를 동시에 돌리면 EADDRINUSE 로 흔들린다
+//   (4.16.0 실측: 'Host 검사 403' 이 전체 실행 중 한 번 실패). 포트 0 으로 띄워 OS 가 고른 포트를 쓴다.
+let TEST_PORT = 0;
+/** 빈 포트로 서버를 띄우고 그 포트를 TEST_PORT 에 둔다. */
+function startTestServer(): ReturnType<typeof startServer> {
+  const server = startServer({ port: 0 });
+  TEST_PORT = server.port!;
+  return server;
+}
 
 // startServer() 가 부팅 전제조건(Ladybug·web build) 보강을 수행하므로, 테스트에서는 비활성화
 // (자식 spawnSync 부작용·지연 차단). boot-prereqs 게이트 자체는 boot-prereqs.test.ts 가 검증.
@@ -44,7 +54,7 @@ describe('Server', () => {
     it('should start and stop server', async () => {
       expect(isServerRunning()).toBe(false);
 
-      const server = startServer({ port: TEST_PORT });
+      const server = startTestServer();
       expect(server).toBeDefined();
       expect(isServerRunning()).toBe(true);
 
@@ -52,9 +62,19 @@ describe('Server', () => {
       expect(isServerRunning()).toBe(false);
     });
 
+    it('포트 0 이면 OS 가 고른 빈 포트로 뜨고 그 포트를 Host 검사에 쓴다 — 고정 포트는 동시에 도는 다른 테스트와 부딪힌다', async () => {
+      const server = startServer({ port: 0 });
+      const port = server.port!;
+      expect(port).toBeGreaterThan(0);
+      expect(port).not.toBe(45277);
+      expect(servedPorts().has(port)).toBe(true);
+      const res = await fetch(`http://127.0.0.1:${port}/health`);
+      expect(res.status).toBe(200);
+    });
+
     it('should return existing server if already running', () => {
-      const server1 = startServer({ port: TEST_PORT });
-      const server2 = startServer({ port: TEST_PORT });
+      const server1 = startTestServer();
+      const server2 = startTestServer();
 
       expect(server1).toBe(server2);
     });
@@ -62,7 +82,7 @@ describe('Server', () => {
 
   describe('Health Endpoint', () => {
     it('should return health status', async () => {
-      startServer({ port: TEST_PORT });
+      startTestServer();
 
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`);
       expect(res.status).toBe(200);
@@ -77,7 +97,7 @@ describe('Server', () => {
 
   describe('Root Endpoint', () => {
     it('should return API info with Accept: application/json', async () => {
-      startServer({ port: TEST_PORT });
+      startTestServer();
 
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/`, {
         headers: { 'Accept': 'application/json' },
@@ -93,7 +113,7 @@ describe('Server', () => {
 
   describe('CORS', () => {
     it('should handle OPTIONS request', async () => {
-      startServer({ port: TEST_PORT });
+      startTestServer();
 
       // CORS SSoT(보안): 와일드카드('*') 없음. 이 서버가 내준 화면(루프백 + 이 서버가 실제로 듣는 포트)만
       // preflight 가 그 origin 을 echo + Methods/Headers/Vary 를 내려준다. 포트는 startServer 가 등록한 값이다.
@@ -109,7 +129,7 @@ describe('Server', () => {
     });
 
     it('should not emit CORS headers for disallowed origin (preflight)', async () => {
-      startServer({ port: TEST_PORT });
+      startTestServer();
 
       // 비허용 origin → CORS 헤더 미부여(요청 차단은 하지 않음, 204 유지).
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`, {
@@ -121,7 +141,7 @@ describe('Server', () => {
     });
 
     it('같은 PC 의 다른 포트(다른 개발 서버) origin 에는 CORS 헤더를 주지 않는다', async () => {
-      startServer({ port: TEST_PORT });
+      startTestServer();
 
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`, {
         method: 'OPTIONS',
@@ -134,7 +154,7 @@ describe('Server', () => {
 
   describe('Host 검사 (DNS rebinding)', () => {
     it('이 서버 주소가 아닌 Host 로 온 GET 은 403', async () => {
-      startServer({ port: TEST_PORT });
+      startTestServer();
 
       // fetch 는 Host 를 URL 로 정하므로, 공격 도메인을 127.0.0.1 로 돌린 상황을 Host 헤더로 흉내 낸다.
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`, { headers: { Host: `evil.example:${TEST_PORT}` } });
@@ -142,7 +162,7 @@ describe('Server', () => {
     });
 
     it('이 서버 주소의 Host 는 통과', async () => {
-      startServer({ port: TEST_PORT });
+      startTestServer();
 
       const res = await fetch(`http://127.0.0.1:${TEST_PORT}/health`);
       expect(res.status).toBe(200);
