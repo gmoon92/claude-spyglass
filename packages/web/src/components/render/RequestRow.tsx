@@ -20,6 +20,7 @@ import {
   fmtToken,
   formatDuration,
   fmtTimestamp,
+  fmtClock,
 } from '../../lib/formatters';
 import { subTypeOf } from '../../features/dashboard/request-types';
 import { trustOf, rowTrustClass } from './model-classify';
@@ -124,7 +125,7 @@ function TargetCellWithBadges({ r, extra }: { r: RowLike; extra: ReactNode }): R
  */
 export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLike; opts?: RequestRowOpts }): ReactElement {
   const { t } = useTranslation();
-  const fmtTs = opts.fmtTime || fmtTimestamp;
+  const fmtTs = opts.fmtTime || fmtClock;
   const flags = opts.anomalyFlags || null;
   const rid = r.id ?? '';
 
@@ -219,7 +220,9 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
       data-request-id={r.id ?? ''}
       data-search-haystack={haystack}
     >
-      <td className="cell-time num" data-cell="time">
+      {/* 열에는 시각만 — '00:12 · 35분 전' 을 다 넣으면 1024px 화면에서 상대 시각이 '00:12 · 3…' 로 잘렸다.
+          상대 시각까지 붙인 전체 표기는 툴팁으로 본다(nondev #13). */}
+      <td className="cell-time num" data-cell="time" data-tip={r.timestamp ? fmtTimestamp(r.timestamp) : undefined}>
         {fmtTs(r.timestamp)}
       </td>
       <td className="cell-action" data-cell="action">
