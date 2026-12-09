@@ -126,11 +126,12 @@ function browserTimeZone(): string {
   }
 }
 
-export async function fetchDaily(now: number, signal: AbortSignal): Promise<DailyPoint[] | null> {
+export async function fetchDaily(now: number, signal: AbortSignal, project?: string | null): Promise<DailyPoint[] | null> {
   const { keys, from } = buildDays(now);
   const qs = new URLSearchParams({ from: String(from), to: String(now) });
   const tz = browserTimeZone();
   if (tz) qs.set('tz', tz);
+  if (project) qs.set('project', project);
   return parseDaily(await getData(`/api/stats/sessions/daily?${qs.toString()}`, signal), keys);
 }
 
@@ -138,12 +139,15 @@ export async function fetchDaily(now: number, signal: AbortSignal): Promise<Dail
 export interface TopRange {
   from?: number;
   to?: number;
+  /** 대시보드 프로젝트 필터 — 일별 추이와 Top 요청을 그 프로젝트로 좁힌다. null/미지정 = 모든 프로젝트. */
+  project?: string | null;
 }
 
 export async function fetchTop(range: TopRange, signal: AbortSignal): Promise<TopRequest[] | null> {
   const qs = new URLSearchParams({ limit: String(TOP_LIMIT) });
   if (range.from != null) qs.set('from', String(Math.floor(range.from)));
   if (range.to != null) qs.set('to', String(Math.floor(range.to)));
+  if (range.project) qs.set('project', range.project);
   return parseTop(await getData(`/api/requests/top?${qs.toString()}`, signal));
 }
 
@@ -154,7 +158,7 @@ export interface UsageInsightsData {
 
 /** 마운트할 때, 기간이 바뀔 때, 창에 다시 돌아올 때(focus) 두 API 를 읽는다. */
 export function useUsageInsights(range: TopRange = {}): UsageInsightsData {
-  const { from, to } = range;
+  const { from, to, project } = range;
   const [data, setData] = useState<UsageInsightsData>({ daily: null, top: null });
   useEffect(() => {
     let ctrl = new AbortController();
@@ -162,7 +166,7 @@ export function useUsageInsights(range: TopRange = {}): UsageInsightsData {
       ctrl.abort();
       ctrl = new AbortController();
       const c = ctrl;
-      void Promise.all([fetchDaily(Date.now(), c.signal), fetchTop({ from, to }, c.signal)]).then(([daily, top]) => {
+      void Promise.all([fetchDaily(Date.now(), c.signal, project), fetchTop({ from, to, project }, c.signal)]).then(([daily, top]) => {
         if (!c.signal.aborted) setData({ daily, top });
       });
     };
@@ -172,6 +176,6 @@ export function useUsageInsights(range: TopRange = {}): UsageInsightsData {
       window.removeEventListener('focus', load);
       ctrl.abort();
     };
-  }, [from, to]);
+  }, [from, to, project]);
   return data;
 }

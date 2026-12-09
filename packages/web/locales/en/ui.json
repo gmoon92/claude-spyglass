@@ -51,7 +51,7 @@
       "toggle-title": "Collapse / expand",
       "toggle-aria": "Collapse",
       "scope": "Project: {{project}}",
-      "scope-tip": "Dashboard numbers, donuts, cache, the recent requests table and the request trend count only this project's sessions. The three cards on the left (Tokens · last 24h, Cache hit rate, Last activity) cover all projects. Click ✕ or the project again to go back to all projects.",
+      "scope-tip": "Dashboard numbers, donuts, cache, usage, the recent requests table and the request trend count only this project's sessions. The three cards on the left (Tokens · last 24h, Cache hit rate, Last activity) cover all projects. Click ✕ or the project again to go back to all projects.",
       "scope-clear": "Clear project selection"
     },
     "timeline-meta": {

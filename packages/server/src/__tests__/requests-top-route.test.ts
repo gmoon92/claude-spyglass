@@ -7,7 +7,7 @@
  *
  * 검증 범위:
  *  - 응답 모양: data[] 는 tokens_total 큰 순, payload·payload_algo 없음, preview 는 있음.
- *    meta.{from,to,limit}.
+ *    meta.{from,to,limit,project}.
  *  - from/to(ms, 둘 다 포함)·session_id·limit(1~100 로 자름) 해석.
  *  - from/to 가 정수가 아니면 400.
  */
@@ -51,7 +51,7 @@ afterAll(() => {
 interface TopResponse {
   success: boolean;
   data: Array<Record<string, unknown>>;
-  meta: { from: number | null; to: number | null; limit: number };
+  meta: { from: number | null; to: number | null; limit: number; project: string | null };
   error?: string;
 }
 
@@ -72,7 +72,7 @@ describe('GET /api/requests/top', () => {
     }
     expect(body.data[0]).toMatchObject({ session_id: 's1', type: 'prompt', tokens_total: 900, preview: 'preview old-big' });
     expect(JSON.stringify(body)).not.toContain('secret body');
-    expect(body.meta).toEqual({ from: null, to: null, limit: 10 });
+    expect(body.meta).toEqual({ from: null, to: null, limit: 10, project: null });
   });
 
   it('from/to(둘 다 포함)로 기간을 좁힌다', async () => {

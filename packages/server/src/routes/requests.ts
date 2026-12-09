@@ -85,8 +85,12 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
     const rawLimit = parseInt(url.searchParams.get('limit') || '', 10);
     const limit = Number.isFinite(rawLimit) ? Math.min(TOP_MAX_LIMIT, Math.max(1, rawLimit)) : TOP_DEFAULT_LIMIT;
     const sessionId = url.searchParams.get('session_id') || undefined;
-    const requests = getTopTokenRequests(db, limit, sessionId, { fromTs: from ?? undefined, toTs: to ?? undefined });
-    return jsonResponse({ success: true, data: requests, meta: { from, to, limit } });
+    // ?project= — 그 프로젝트 세션의 요청 중에서 고른다(프로젝트 선택 전체 적용). 비우면 전체.
+    const project = url.searchParams.get('project')?.trim() || null;
+    const requests = getTopTokenRequests(
+      db, limit, sessionId, { fromTs: from ?? undefined, toTs: to ?? undefined }, resolveProjectScope(db, project),
+    );
+    return jsonResponse({ success: true, data: requests, meta: { from, to, limit, project } });
   }
 
   // GET /api/requests/by-type/:type — ADR-001: 응답 직전 정규화 + anomaly 부여 (ADR-003)
