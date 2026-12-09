@@ -33,7 +33,7 @@
  *     → mergeSettings(current, profile, spyglassDir)
  *     → diffSummary(before, after)  ← UI 표시용
  *     → 바뀌는 것이 없으면 여기서 끝(쓰기·백업 없음)
- *     → backupSettings(currentPath)  ← bak-YYYYMMDD-HHMMSS — 지우지 않는다(설정 화면 [되돌리기])
+ *     → backupSettings(currentPath)  ← spyglass-bak-YYYYMMDD-HHMMSS — 지우지 않는다(설정 화면 [되돌리기])
  *     → applySettings(merged) atomic
  *     → pruneSettingsBackups() — 종류별 최근 5개만 (hook-install.ts)
  *   미리보기·되돌리기 지점은 hook-install.ts(describeHookChanges·settingsFingerprint·findUndoPoint).
@@ -55,6 +55,7 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { backupFile, writeAtomic, restoreFromBackup as toolkitRestoreFromBackup } from './file-edit-toolkit';
 import { pruneSettingsBackups, settingsFingerprint } from './hook-install';
+import { isBackupOf } from './backup-history';
 import { sourceRoot } from '../runtime/install-layout';
 
 // =============================================================================
@@ -374,11 +375,11 @@ export async function previewHookApply(
  *
  * 동작:
  *   1) backupPath 가 실제 settings.json 백업 형식인지 검증
- *      ( `${SETTINGS_PATH}.bak-...` prefix + `.bak-` substring )
+ *      (같은 폴더의 `settings.json.spyglass-bak-<시각>` — backup-history.isBackupOf)
  *      — 임의 파일을 settings.json 으로 덮어쓰는 path traversal 공격 방어.
  *   2) backupPath 존재 확인.
  *   3) *현재* settings.json 도 다시 한 번 백업 — 원복 자체에 대한 안전망.
- *      (이름: `settings.json.bak-<ts>-pre-restore`).
+ *      (이름: `settings.json.spyglass-bak-<ts>-pre-restore`).
  *   4) backupPath 내용을 atomic 으로 settings.json 에 복사 (read → applySettings).
  *
  * @throws backupPath 형식 위반 / 파일 미존재 / 깨진 JSON.
@@ -390,11 +391,10 @@ export async function restoreFromBackup(backupPath: string): Promise<{
 }> {
   const settingsPath = getSettingsPath();
   // ── 1) Path traversal 가드 (claude-hooks 도메인 책임) ───────────────
-  // backupPath 는 반드시 `${settingsPath}.bak-` prefix 로 시작해야 한다 — 그 외 임의 경로를
-  // settings.json 으로 복사하지 못하도록 차단. 단순 startsWith 검증으로 충분 (디렉토리는
-  // settingsPath 의 dirname 으로 강제됨).
-  if (!backupPath.startsWith(`${settingsPath}.bak-`)) {
-    throw new Error('backupPath must be a settings.json backup (.bak- prefix in ~/.claude/)');
+  // backupPath 는 settings.json 옆에 spyglass 가 만든 백업이어야 한다 — 그 외 임의 경로나 사용자가 직접 만든
+  // `settings.json.bak-…` 를 settings.json 으로 복사하지 못하도록 차단.
+  if (!isBackupOf(settingsPath, backupPath)) {
+    throw new Error('backupPath must be a spyglass backup of settings.json (settings.json.spyglass-bak-… in ~/.claude/)');
   }
   // ── 2) 백업 파일 JSON 검증 (settings 도메인 한정 — JSON 만 허용) ──
   try {

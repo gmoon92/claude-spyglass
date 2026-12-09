@@ -78,8 +78,14 @@ async function ensureTmpDir(): Promise<string> {
 // [불변식 1] backupFile — 절대 덮어쓰지 않는 백업
 // =============================================================================
 
+/** spyglass 백업 이름표 — `<대상>.spyglass-bak-<시각>`. backup-history 가 이 이름만 다룬다. */
+export const BACKUP_TAG = 'spyglass-bak';
+
 /**
- * 대상 파일을 `<target>.bak-YYYYMMDD-HHMMSS` 로 복사.
+ * 대상 파일을 `<target>.spyglass-bak-YYYYMMDD-HHMMSS` 로 복사.
+ *
+ *   - 이름에 spyglass 를 넣는다 — 사람들이 직접 만드는 `<target>.bak-<날짜>` 와 구별해, 정리·되돌리기(backup-history)가
+ *     사용자 백업을 지우거나 되돌리기 지점으로 쓰지 않게 한다(6e0755d 뒤 점검에서 확인한 위험).
  *
  *   - 대상 파일이 없으면 *null 반환* — 백업할 게 없는 상태.
  *   - 동일 초 안에 두 번 호출되면 `-${random}` 추가 suffix 로 충돌 회피.
@@ -98,11 +104,11 @@ export async function backupFile(targetPath: string): Promise<string | null> {
   }
 
   const ts = formatTimestamp(new Date());
-  let backupPath = `${targetPath}.bak-${ts}`;
+  let backupPath = `${targetPath}.${BACKUP_TAG}-${ts}`;
   // 충돌 회피 — 동일 ts 이미 있으면 random 6글자 suffix 폴백.
   try {
     await stat(backupPath);
-    backupPath = `${targetPath}.bak-${ts}-${randomSuffix(6)}`;
+    backupPath = `${targetPath}.${BACKUP_TAG}-${ts}-${randomSuffix(6)}`;
   } catch {
     // 정상 — backupPath 사용 가능.
   }
@@ -209,7 +215,7 @@ export async function restoreFromBackup(
     const st = await stat(targetPath);
     if (st.isFile()) {
       const ts = formatTimestamp(new Date());
-      let pre = `${targetPath}.bak-${ts}-pre-restore`;
+      let pre = `${targetPath}.${BACKUP_TAG}-${ts}-pre-restore`;
       try {
         await stat(pre);
         pre += `-${randomSuffix(4)}`;
@@ -229,7 +235,7 @@ export async function restoreFromBackup(
  * 백업 파일 삭제 — *검증 성공 후 확정* 시 호출해 백업 누적을 방지.
  *   - backupPath 가 null/빈값이면 no-op (백업 없던 케이스).
  *   - 삭제 실패(이미 없음/권한)는 흡수 — 백업 정리는 best-effort 이지 치명 동작 아님.
- *   - 안전: spyglass 가 backupFile 로 만든 `.bak-…` 만 호출 측이 넘긴다(임의 경로 삭제 아님).
+ *   - 안전: spyglass 가 backupFile 로 만든 `.spyglass-bak-…` 만 호출 측이 넘긴다(임의 경로 삭제 아님).
  *   반환: 실제 삭제했으면 true.
  */
 export async function deleteBackup(backupPath: string | null | undefined): Promise<boolean> {

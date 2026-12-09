@@ -54,7 +54,7 @@ import {
   writeAtomic,
   restoreFromBackup as toolkitRestoreFromBackup,
 } from './file-edit-toolkit';
-import { fileFingerprint, findUndoPoint, pruneBackups, type UndoPoint } from './backup-history';
+import { fileFingerprint, findUndoPoint, isBackupOf, pruneBackups, type UndoPoint } from './backup-history';
 
 // =============================================================================
 // 타입 / 상수
@@ -553,8 +553,8 @@ export async function proxyUndoPoint(shell: ShellSelector = 'auto'): Promise<Und
  * 셸 프로필 원복 — 두 모드.
  *
  *   - backupPath 가 주어지면 file-edit-toolkit::restoreFromBackup 으로 *백업 전체 복원*.
- *     이 경우 path traversal 가드는 *호출 측* (settings.ts) 가 책임 — 본 함수는 백업 prefix
- *     매칭만 확인 (셸 프로필 형식: `.bak-YYYYMMDD-HHMMSS`).
+ *     경로 가드: 같은 폴더의 spyglass 백업 이름(`.spyglass-bak-YYYYMMDD-HHMMSS`, backup-history.isBackupOf)만 받는다.
+ *     사용자가 직접 만든 `.zshrc.bak-<날짜>` 는 거부한다.
  *   - backupPath 가 없으면 *마커 블록만 제거* (단순 uninstall — 다른 사용자 코드는 보존).
  */
 export async function restoreProxyHook(args: {
@@ -570,9 +570,9 @@ export async function restoreProxyHook(args: {
   const { profilePath } = await detectShellProfile(args.shell ?? 'auto');
 
   if (args.backupPath) {
-    // 백업 복원 — toolkit 위임. path traversal 가드: 백업 경로가 *같은 디렉토리* + .bak- prefix.
-    if (!args.backupPath.startsWith(`${profilePath}.bak-`)) {
-      throw new Error('backupPath must be a backup of the detected shell profile (.bak- prefix)');
+    // 백업 복원 — toolkit 위임. 경로 가드: 같은 폴더에 spyglass 가 만든 백업만.
+    if (!isBackupOf(profilePath, args.backupPath)) {
+      throw new Error('backupPath must be a spyglass backup of the detected shell profile (.spyglass-bak-)');
     }
     const r = await toolkitRestoreFromBackup(args.backupPath, profilePath);
     return {

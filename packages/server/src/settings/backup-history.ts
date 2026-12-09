@@ -2,16 +2,17 @@
  * settings/backup-history.ts — 설치 백업 보관·정리·되돌리기 지점·지문 (대상 파일 공용)
  *
  * 책임: spyglass 가 사용자 파일(~/.claude/settings.json, 셸 프로필)을 고칠 때 남긴 백업을 다룬다.
- *   - listBackups: `<대상>.bak-…` 백업 목록(최신순). 설치 전 백업과 되돌리기 전 백업을 나눈다.
+ *   - listBackups: `<대상>.spyglass-bak-…` 백업 목록(최신순). 설치 전 백업과 되돌리기 전 백업을 나눈다.
  *   - pruneBackups: 종류별로 최근 BACKUP_KEEP 개만 남긴다(백업은 지우지 않고 남기되 끝없이 쌓이지 않게).
  *   - findUndoPoint: 설정 화면 [되돌리기] 지점 — 가장 최근 설치 백업이 지금 파일과 다를 때만.
  *     되돌리면 그 백업과 지금 파일이 같아져 버튼이 저절로 사라진다.
  *   - fileFingerprint: 미리보기와 적용 사이에 파일이 바뀌었는지 알아내는 지문.
  *
  * 백업 이름(file-edit-toolkit 이 만든다):
- *   설치 전     <대상>.bak-YYYYMMDD-HHMMSS[-rand]
- *   되돌리기 전 <대상>.bak-YYYYMMDD-HHMMSS-pre-restore[-rand]
- *   이 두 모양만 다룬다. 다른 이름의 파일은 읽지도 지우지도 않는다.
+ *   설치 전     <대상>.spyglass-bak-YYYYMMDD-HHMMSS[-rand]
+ *   되돌리기 전 <대상>.spyglass-bak-YYYYMMDD-HHMMSS-pre-restore[-rand]
+ *   이 두 모양만 다룬다. 다른 이름의 파일은 읽지도 지우지도 않는다 — 사용자가 직접 만든 `<대상>.bak-<날짜>` 나
+ *   이름표가 없던 예전 백업(`.bak-…`)도 그대로 둔다. 되돌리기 복원도 isBackupOf 로 이 이름만 받는다.
  *
  * 호출: hook-install.ts(settings.json), proxy-installer.ts(셸 프로필).
  *
@@ -20,6 +21,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
+import { BACKUP_TAG } from './file-edit-toolkit';
 
 /** 종류별로 남길 백업 수 — 사용자 설정이 아니라 고정값(내재화 원칙). */
 export const BACKUP_KEEP = 5;
@@ -43,7 +45,12 @@ export interface UndoPoint {
 
 function backupPattern(target: string): RegExp {
   const name = basename(target).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^${name}\\.bak-\\d{8}-\\d{6}(?:-[a-z0-9]+)?(-pre-restore(?:-[a-z0-9]+)?)?$`);
+  return new RegExp(`^${name}\\.${BACKUP_TAG}-\\d{8}-\\d{6}(?:-[a-z0-9]+)?(-pre-restore(?:-[a-z0-9]+)?)?$`);
+}
+
+/** backupPath 가 target 옆에 spyglass 가 만든 백업인지 — 되돌리기 복원의 경로 가드(다른 파일로 덮어쓰지 않게). */
+export function isBackupOf(target: string, backupPath: string): boolean {
+  return dirname(backupPath) === dirname(target) && backupPattern(target).test(basename(backupPath));
 }
 
 /** 대상 파일 원문의 sha256(앞 16자). 없으면 MISSING_FINGERPRINT. */

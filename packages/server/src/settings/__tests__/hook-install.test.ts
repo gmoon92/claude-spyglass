@@ -69,7 +69,7 @@ function readSettings(): string {
   return readFileSync(getSettingsPath(), 'utf-8');
 }
 function backupNames(): string[] {
-  return readdirSync(join(tmp, 'home', '.claude')).filter((n) => n.startsWith('settings.json.bak-')).sort();
+  return readdirSync(join(tmp, 'home', '.claude')).filter((n) => n.startsWith('settings.json.spyglass-bak-')).sort();
 }
 function route(path: string, init?: RequestInit): Promise<Response | null> {
   return settingsRouter(new Request(`http://localhost${path}`, init), {} as Database);
@@ -221,18 +221,20 @@ describe('pruneSettingsBackups', () => {
       writeFileSync(join(dir, name), '{}');
       utimesSync(join(dir, name), sec, sec);
     };
-    for (let i = 0; i < 7; i++) make(`settings.json.bak-20260101-00000${i}`, 1000 + i);
-    for (let i = 0; i < 6; i++) make(`settings.json.bak-20260102-00000${i}-pre-restore`, 2000 + i);
+    for (let i = 0; i < 7; i++) make(`settings.json.spyglass-bak-20260101-00000${i}`, 1000 + i);
+    for (let i = 0; i < 6; i++) make(`settings.json.spyglass-bak-20260102-00000${i}-pre-restore`, 2000 + i);
     make('settings.json.bak-manual-copy', 1);
+    make('settings.json.bak-20250101-120000', 1); // 사람이 직접 만든 날짜 모양 백업
     const removed = await pruneSettingsBackups();
     expect(removed.length).toBe(3);
     const left = await listSettingsBackups();
     expect(left.filter((b) => b.kind === 'install').length).toBe(BACKUP_KEEP);
     expect(left.filter((b) => b.kind === 'pre-restore').length).toBe(BACKUP_KEEP);
     // 가장 오래된 것부터 지워졌다.
-    expect(existsSync(join(dir, 'settings.json.bak-20260101-000000'))).toBe(false);
-    expect(existsSync(join(dir, 'settings.json.bak-20260101-000006'))).toBe(true);
+    expect(existsSync(join(dir, 'settings.json.spyglass-bak-20260101-000000'))).toBe(false);
+    expect(existsSync(join(dir, 'settings.json.spyglass-bak-20260101-000006'))).toBe(true);
     expect(existsSync(join(dir, 'settings.json.bak-manual-copy'))).toBe(true);
+    expect(existsSync(join(dir, 'settings.json.bak-20250101-120000'))).toBe(true);
   });
 });
 
@@ -304,7 +306,7 @@ describe('라우트 응답 형태', () => {
     expect(await (await route('/api/settings/hooks/undo'))!.json()).toEqual({ success: true, data: { undo: null } });
     await applyHookProfile('full');
     const { data } = (await (await route('/api/settings/hooks/undo'))!.json()) as { data: { undo: { backupPath: string; createdAt: number } } };
-    expect(data.undo.backupPath).toContain('settings.json.bak-');
+    expect(data.undo.backupPath).toContain('settings.json.spyglass-bak-');
     expect(typeof data.undo.createdAt).toBe('number');
     const restored = await post('/api/settings/hooks/restore', { backupPath: data.undo.backupPath });
     expect(restored!.status).toBe(200);

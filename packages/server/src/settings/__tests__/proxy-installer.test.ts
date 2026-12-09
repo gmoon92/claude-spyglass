@@ -263,7 +263,7 @@ describe('installProxyHook', () => {
     expect(txt).toContain('alias ll="ls -la"');
     expect(txt).toContain(MARKER_OPEN);
     // 이번 설치 백업 하나만 — 누적은 종류별 최근 5개로 막는다(backup-history 테스트).
-    expect(require('node:fs').readdirSync(tmpHome).filter((f: string) => f.includes('.bak-'))).toHaveLength(1);
+    expect(require('node:fs').readdirSync(tmpHome).filter((f: string) => f.includes('.spyglass-bak-'))).toHaveLength(1);
   });
 
   it('두 번째 호출은 *교체* (idempotent)', async () => {
@@ -301,7 +301,7 @@ describe('restoreProxyHook', () => {
     process.env.SHELL = '/bin/zsh';
     const rc = join(tmpHome, '.zshrc');
     writeFileSync(rc, 'export FOO=bar\n');
-    const backup = `${rc}.bak-20260101-000000`;
+    const backup = `${rc}.spyglass-bak-20260101-000000`;
     writeFileSync(backup, 'export FOO=bar\n');
     // 사용자가 파일을 변경.
     writeFileSync(rc, 'export FOO=bar\nextra=line\n');
@@ -329,7 +329,7 @@ describe('restoreProxyHook', () => {
     process.env.SHELL = '/bin/zsh';
     writeFileSync(join(tmpHome, '.zshrc'), '');
     await expect(restoreProxyHook({ backupPath: '/etc/passwd', shell: 'auto' }))
-      .rejects.toThrow(/\.bak-/);
+      .rejects.toThrow(/spyglass-bak-/);
   });
 
   it('마커 없을 때 uninstall-block 호출 → removed:false + 변경 없음', async () => {

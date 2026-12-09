@@ -443,11 +443,11 @@ async function handleHooksApply(req: Request): Promise<Response> {
  *
  *   요청: { backupPath: string }  ← apply 응답의 data.backupPath 그대로 다시 전송.
  *
- *   백엔드는 backupPath 가 `settings.json.bak-` prefix 형식인지 *반드시* 검증
+ *   백엔드는 backupPath 가 settings.json 옆의 spyglass 백업(`settings.json.spyglass-bak-…`)인지 *반드시* 검증
  *   (claude-hooks.ts::restoreFromBackup 내부) — 임의 경로의 파일을 settings.json 으로
  *   복사하는 path traversal 차단.
  *
- *   원복 자체도 안전을 위해 "현재 상태" 를 `settings.json.bak-<ts>-pre-restore` 로 한 번 더
+ *   원복 자체도 안전을 위해 "현재 상태" 를 `settings.json.spyglass-bak-<ts>-pre-restore` 로 한 번 더
  *   백업한 뒤 진행 (Undo 의 Undo).
  */
 async function handleHooksRestore(req: Request): Promise<Response> {
