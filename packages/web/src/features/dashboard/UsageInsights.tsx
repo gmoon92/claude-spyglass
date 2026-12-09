@@ -1,7 +1,7 @@
 /**
  * features/dashboard/UsageInsights.tsx — 대시보드 사용량 한 줄 (ux-clarity F3)
  *
- *   [일별 사용량 ▁▃▅▂▇ 오늘 1.2M · 14일 평균 0.8M] [토큰을 가장 많이 쓴 요청: 1) 3.1M 버그 고쳐줘 …]
+ *   [일별 사용량 ▁▃▅▂▇ 오늘 1.2M · 쓴 날 9일 평균 0.8M] [토큰을 가장 많이 쓴 요청: 1) 3.1M 버그 고쳐줘 …]
  *
  * 책임:
  *  - "요즘 얼마나 쓰나": 최근 14일 날짜별 토큰 막대. 막대마다 날짜·토큰·세션 수 툴팁.
@@ -39,7 +39,10 @@ export function UsageInsightsView({ daily, top, onSelectSession }: UsageInsights
 
   const max = days ? Math.max(...days.map((d) => d.tokens)) : 0;
   const today = days ? days[days.length - 1] : null;
-  const avg = days ? days.reduce((s, d) => s + d.tokens, 0) / days.length : 0;
+  // 평균은 쓴 날로만 나눈다 — 쉰 날(0)까지 14로 나누면 하루 사용량의 절반쯤으로 보여, 옆 '토큰 · 최근 24시간' 카드와
+  // 규모가 어긋나 보였다(ux-clarity X4). 정의(입력+출력+캐시 쓰기·읽기)는 카드와 같다.
+  const usedDays = days ? days.filter((d) => d.tokens > 0) : [];
+  const avg = usedDays.length ? usedDays.reduce((s, d) => s + d.tokens, 0) / usedDays.length : 0;
 
   return (
     <div className="usage-insights" role="group" aria-label={t(`${K}.aria`)}>
@@ -62,7 +65,7 @@ export function UsageInsightsView({ daily, top, onSelectSession }: UsageInsights
           <span className="usage-daily-sum">
             {t(`${K}.today`, { tokens: fmtToken(today?.tokens) })}
             {' · '}
-            {t(`${K}.average`, { days: days.length, tokens: fmtToken(Math.round(avg)) })}
+            {t(`${K}.average`, { days: usedDays.length, tokens: fmtToken(Math.round(avg)) })}
           </span>
         </div>
       ) : null}

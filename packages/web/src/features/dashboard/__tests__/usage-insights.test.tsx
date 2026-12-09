@@ -95,6 +95,17 @@ describe('UsageInsightsView', () => {
     expect(html).toContain(`${K}.average({"days":2,"tokens":"1.5M"})`);
   });
 
+  it('평균은 쓴 날로만 나눈다 — 쉰 날(0)까지 나누면 24시간 카드와 규모가 어긋나 보인다(ux-clarity X4)', () => {
+    const withIdle: DailyPoint[] = [
+      { date: '2026-12-06', tokens: 0, sessions: 0 },
+      { date: '2026-12-07', tokens: 0, sessions: 0 },
+      { date: '2026-12-08', tokens: 2_000_000, sessions: 3 },
+      { date: '2026-12-09', tokens: 1_000_000, sessions: 1 },
+    ];
+    const html = unq(renderToStaticMarkup(<UsageInsightsView daily={withIdle} top={[]} onSelectSession={() => {}} />));
+    expect(html).toContain(`${K}.average({"days":2,"tokens":"1.5M"})`);
+  });
+
   it('Top 은 3개, 원문 칸은 가리기 클래스', () => {
     const html = unq(renderToStaticMarkup(<UsageInsightsView daily={daily} top={top} onSelectSession={() => {}} />));
     expect(html.match(/class="usage-top-row"/g)?.length).toBe(3);
