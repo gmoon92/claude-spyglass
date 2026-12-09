@@ -871,5 +871,16 @@
       "absent": "Using default settings",
       "parse-error": "Settings file error — running with defaults"
     }
+  },
+  "usage-insights": {
+    "aria": "Usage summary",
+    "daily-label": "Daily usage",
+    "daily-tip": "Tokens used per day over the last 14 days (including cache write and cache read). Hover a bar to see that day's tokens and session count.",
+    "day-tip": "{{date}} · {{tokens}} tokens · {{sessions}} sessions",
+    "today": "Today {{tokens}}",
+    "average": "{{days}}-day avg {{tokens}}",
+    "top-label": "Requests that used the most tokens",
+    "top-tip": "Stored requests ordered by tokens used. Click one to open the session it belongs to.",
+    "top-row-tip": "{{tokens}} tokens · {{time}} · click to open the session"
   }
 }

@@ -169,3 +169,103 @@
     transition: none;
   }
 }
+
+/* === 사용량 한 줄(ux-clarity F3) — charts-inner 4번째 행, CachePanel 아래 전체 폭 ===========
+   UsageInsights.tsx: 왼쪽 일별 토큰 막대(14일), 오른쪽 토큰을 가장 많이 쓴 요청 3개. 기본 화면에서만 보인다. */
+.usage-insights {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: stretch;
+  min-height: 52px;
+  font-size: var(--text-meta);
+}
+
+.usage-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 8px 16px;
+  flex: 1;
+  min-width: 0;
+}
+
+.usage-section + .usage-section { border-left: 1px solid var(--border); }
+
+.usage-day-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 28px;
+  flex: 1;
+  min-width: 84px;
+  max-width: 220px;
+}
+
+/* 막대 칸 전체가 툴팁 대상 — 0 인 날도 마우스를 올릴 수 있게 칸 높이를 채운다. */
+.usage-day {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  cursor: default;
+}
+
+.usage-day-bar {
+  display: block;
+  width: 100%;
+  min-height: 1px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+.usage-day:hover .usage-day-bar { opacity: 1; }
+
+.usage-daily-sum {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.usage-top-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.usage-top-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 1px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.usage-top-row:hover,
+.usage-top-row:focus-visible { background: var(--surface); }
+
+.usage-top-tokens {
+  flex-shrink: 0;
+  min-width: 40px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-top-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

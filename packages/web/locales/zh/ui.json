@@ -870,5 +870,16 @@
       "absent": "正在使用默认设置",
       "parse-error": "设置文件错误 — 以默认值运行"
     }
+  },
+  "usage-insights": {
+    "aria": "用量概览",
+    "daily-label": "每日用量",
+    "daily-tip": "最近 14 天每天使用的词元(含缓存写入和缓存读取)。将鼠标移到柱上可查看当天的词元和会话数。",
+    "day-tip": "{{date}} · 词元 {{tokens}} · 会话 {{sessions}} 个",
+    "today": "今天 {{tokens}}",
+    "average": "{{days}} 天平均 {{tokens}}",
+    "top-label": "使用词元最多的请求",
+    "top-tip": "按使用的词元从多到少列出已保存的请求。点击可打开该请求所在的会话。",
+    "top-row-tip": "词元 {{tokens}} · {{time}} · 点击打开会话"
   }
 }
