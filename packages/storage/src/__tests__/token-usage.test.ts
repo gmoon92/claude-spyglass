@@ -189,6 +189,9 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     const insert = db.prepare(`INSERT INTO requests (id, session_id, timestamp, type, event_type, tool_name,
       api_request_id, tokens_input, tokens_output, tokens_total, cache_read_tokens, cache_creation_tokens, duration_ms)
       VALUES (?, 'hookonly', ?, 'tool_call', 'tool', 'Bash', ?, 1, 10, 11, ?, 0, 0)`);
+    // 넣는 속도는 측정 대상이 아니다 — 세션 토큰 트리거(이주 076)가 행마다 세션을 다시 세면 1만 행 시딩이 제곱으로
+    // 느려지므로 시딩 동안만 뺀다. 트리거 비용 상한은 session-total-tokens.test.ts 가 따로 본다.
+    db.run('DROP TRIGGER IF EXISTS trg_session_tokens_after_request_insert');
     db.transaction(() => {
       for (let n = 0; n < 12_000; n++) insert.run(`perf-${n}`, now - (n % 47) * HOUR - n, n % 3 === 0 ? null : `msg_${n >> 1}`, n);
     })();
