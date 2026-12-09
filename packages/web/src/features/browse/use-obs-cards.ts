@@ -18,6 +18,8 @@
 import { useEffect, useState } from 'react';
 import type { BurnRatePayload, CacheHealthPayload, LivePulsePayload } from '../dashboard/obs-card-data';
 import { useSSEStore } from '../../stores/sse-store';
+import { useAppStore } from '../../stores/app-store';
+import { projectFilterOf } from './project-filter';
 
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_INTERVAL_MS = 30_000;
@@ -78,6 +80,8 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
   });
   // SSE 재연결·[다시 시도] 신호(ops #14·#15) — 바뀌면 바로 다시 읽는다.
   const resyncs = useSSEStore((s) => s.resyncs);
+  // 프로젝트 필터 — 대시보드 나머지와 같은 출처(스토어 selectedProject). 고르면 카드 3장도 그 프로젝트로 좁혀진다.
+  const project = useAppStore((s) => projectFilterOf(s.selectedProject));
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -89,10 +93,11 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
       const ctrl = new AbortController();
       inflight = ctrl;
       const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]);
+      const q = project ? `?project=${encodeURIComponent(project)}` : '';
       const [burn, cache, active] = await Promise.all([
-        safeJson<BurnRatePayload>('/api/metrics/burn-rate', signal),
-        safeJson<CacheHealthPayload>('/api/metrics/cache-trend', signal),
-        safeJson<ActiveSessionRow[]>('/api/sessions/active', signal),
+        safeJson<BurnRatePayload>(`/api/metrics/burn-rate${q}`, signal),
+        safeJson<CacheHealthPayload>(`/api/metrics/cache-trend${q}`, signal),
+        safeJson<ActiveSessionRow[]>(`/api/sessions/active${q}`, signal),
       ]);
       if (cancelled || ctrl.signal.aborted) return;
       // 실패한 카드는 직전 값을 둔다(활성 세션 카드는 실패를 "0개" 로 합성하지 않는다).
@@ -114,9 +119,10 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
       if (timer) clearInterval(timer);
       inflight?.abort();
     };
-    // 마운트 시작 / 언마운트 정지 + 재연결·다시 시도 신호(resyncs)마다 다시 시작. intervalMs 는 안정 참조 가정.
+    // 마운트 시작 / 언마운트 정지 + 재연결·다시 시도 신호(resyncs)·프로젝트 필터가 바뀔 때마다 다시 시작.
+    //   intervalMs 는 안정 참조 가정.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resyncs]);
+  }, [resyncs, project]);
 
   return state;
 }
