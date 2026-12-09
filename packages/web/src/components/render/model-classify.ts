@@ -7,12 +7,24 @@
 import { escHtml } from '../../lib/formatters';
 import { i18next } from '../../lib/i18n';
 
+/** 색을 따로 가진 Claude 모델 패밀리. 새 패밀리는 여기와 CSS 토큰(--model-<family>-*)에 더한다. */
+export const CLAUDE_FAMILIES = ['haiku', 'sonnet', 'opus', 'fable', 'mythos'] as const;
+
+export type ModelClass =
+  | (typeof CLAUDE_FAMILIES)[number]
+  | 'external'
+  | 'synthetic'
+  /** 모델 값은 있는데 아는 패밀리가 아님(새 패밀리 등) — 중립 색 + 모델 ID·추정 라벨. */
+  | 'other'
+  /** 모델 값이 정말 없음 — 이때만 '모델불명'. */
+  | 'unknown';
+
 /**
  * 모델 분류 — ADR-data-trust-visual-001
+ *  '모델불명'(unknown)은 모델 값이 없을 때만이다. 값이 있는데 모르는 모델이면 'other' — 화면이 '불명' 이라 말하지 않게.
  * @param {string|null} model
- * @returns {'haiku'|'sonnet'|'opus'|'fable'|'external'|'synthetic'|'unknown'}
  */
-export function modelClassOf(model: string | null | undefined): 'haiku' | 'sonnet' | 'opus' | 'fable' | 'external' | 'synthetic' | 'unknown' {
+export function modelClassOf(model: string | null | undefined): ModelClass {
   if (!model) return 'unknown';
   const m = String(model).toLowerCase();
   if (m === 'synthetic' || m === '<synthetic>') return 'synthetic';
@@ -21,8 +33,9 @@ export function modelClassOf(model: string | null | undefined): 'haiku' | 'sonne
   if (m.includes('sonnet')) return 'sonnet';
   if (m.includes('opus'))   return 'opus';
   if (m.includes('fable'))  return 'fable';
+  if (m.includes('mythos')) return 'mythos';
   if (m.startsWith('kimi-') || m.startsWith('kimi'))           return 'external';
-  return 'unknown';
+  return 'other';
 }
 
 /**
@@ -62,6 +75,8 @@ export function trustOf(r: { model?: string | null; tokens_source?: string | nul
  * 예: "claude-sonnet-4-5-20250929" → "Sonnet 4.5"
  *     "claude-opus-4-7-20260101"   → "Opus 4.7"
  *     "kimi-k2-0905-preview"        → "Kimi k2"
+ *     "claude-nova-6-1"             → "Nova 6.1"   (모르는 새 패밀리 — 이름 추정)
+ *     "gpt-x-mini"                  → "gpt-x-mini" (Claude 형식도 아님 — ID 그대로)
  *     null                          → "모델불명"
  *     "<synthetic>" / "synthetic"   → "SDK 합성"
  */
@@ -75,8 +90,9 @@ export function modelChipLabel(model: string | null | undefined, cls: string): s
   }
   // claude-{family}-{major}-{minor}-{date} 또는 claude-{major}-{minor}-{family}-{date}
   const m = String(model);
-  // 신형: claude-(haiku|sonnet|opus|fable)-{major}-{minor}
-  let match = m.match(/claude-(haiku|sonnet|opus|fable)-(\d+)(?:[-.](\d+))?/i);
+  // 신형: claude-{family}-{major}-{minor} — 모르는 새 패밀리도 같은 형식이면 이름을 추정한다.
+  //   minor 는 1~2자리만(뒤의 -20250514 같은 날짜를 버전으로 읽지 않게).
+  let match = m.match(/claude-([a-z]+)-(\d+)(?:[-.](\d{1,2}))?(?!\d)/i);
   if (match) {
     const family = match[1].charAt(0).toUpperCase() + match[1].slice(1);
     const ver = match[3] ? `${match[2]}.${match[3]}` : match[2];
@@ -90,7 +106,7 @@ export function modelChipLabel(model: string | null | undefined, cls: string): s
     return `${family} ${ver}`;
   }
   // 기타 — family 단어만 추출
-  const fm = m.match(/(haiku|sonnet|opus|fable)/i);
+  const fm = m.match(/(haiku|sonnet|opus|fable|mythos)/i);
   if (fm) return fm[1].charAt(0).toUpperCase() + fm[1].slice(1);
   return m;
 }

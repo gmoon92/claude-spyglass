@@ -125,13 +125,9 @@ function PathCell({ row }: { row: MetaDocRow }): ReactElement {
  * 에이전트 행 이름 옆 실제 모델 칩(F4) — 가장 많이 돈 모델 하나 + 다른 모델 수(+N).
  *  색·라벨은 요청 표 모델 칩(model-classify)과 같다. 툴팁에 모델별 실행 수를 모두 적는다.
  */
-/**
- * 칩 라벨 — 요청 표와 같은 라벨. 다만 분류표에 없는 모델(예: Mythos)은 '모델 불명' 대신 모델 ID 를 그대로 쓴다:
- *  여기선 모델이 실제로 기록돼 있으므로 '불명' 이라 쓰면 틀린 말이 된다.
- */
+/** 칩 라벨 — 요청 표와 같은 라벨(모르는 패밀리도 '불명' 이 아니라 추정 이름·ID). */
 function agentModelLabel(model: string): string {
-  const cls = modelClassOf(model);
-  return cls === 'unknown' ? model : modelChipLabel(model, cls);
+  return modelChipLabel(model, modelClassOf(model));
 }
 
 function AgentModelChip({ uses }: { uses: ReadonlyArray<AgentModelUse> }): ReactElement | null {

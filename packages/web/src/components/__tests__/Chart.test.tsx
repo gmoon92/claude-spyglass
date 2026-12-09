@@ -19,7 +19,7 @@ import {
   drawTimelineToCanvas,
 } from '../Chart';
 
-const MODEL_TOKENS = { haiku: '#7dd3fc', sonnet: '#d97757', opus: '#a78bfa', fable: '#2dd4bf', external: '#f472b6', synthetic: '#6e7681', unknown: '#6e7681' };
+const MODEL_TOKENS = { haiku: '#7dd3fc', sonnet: '#d97757', opus: '#a78bfa', fable: '#2dd4bf', mythos: '#a3e635', other: '#94a3b8', external: '#f472b6', synthetic: '#6e7681', unknown: '#6e7681' };
 const CACHE_TOKENS = { read: '#10B981', creation: '#B794F6', others: '#6E7681' };
 const TYPE_COLORS = { prompt: '#d97757', tool_call: '#4ade80', system: '#f59e0b' };
 

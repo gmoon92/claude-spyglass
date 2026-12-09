@@ -58,7 +58,7 @@ describe('TimelineMeta — 묶음 라벨에 실제 기간', () => {
 });
 
 const TOKENS = {
-  modelTokens: { haiku: '#1', sonnet: '#2', opus: '#3', fable: '#7', external: '#4', synthetic: '#5', unknown: '#6' },
+  modelTokens: { haiku: '#1', sonnet: '#2', opus: '#3', fable: '#7', mythos: '#8', other: '#9', external: '#4', synthetic: '#5', unknown: '#6' },
   cacheTokens: { read: '#7', creation: '#8', others: '#9' },
   typeColors: { prompt: '#a', tool_call: '#b', system: '#c' },
 };
