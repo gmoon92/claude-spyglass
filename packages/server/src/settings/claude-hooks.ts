@@ -31,8 +31,11 @@
  *     → loadHookProfile(profile) → ${SPYGLASS_DIR} 치환
  *     → mergeSettings(current, profile, spyglassDir)
  *     → diffSummary(before, after)  ← UI 표시용
- *     → backupSettings(currentPath)  ← bak-YYYYMMDD-HHMMSS
+ *     → 바뀌는 것이 없으면 여기서 끝(쓰기·백업 없음)
+ *     → backupSettings(currentPath)  ← bak-YYYYMMDD-HHMMSS — 지우지 않는다(설정 화면 [되돌리기])
  *     → applySettings(merged) atomic
+ *     → pruneSettingsBackups() — 종류별 최근 5개만 (hook-install.ts)
+ *   미리보기·되돌리기 지점은 hook-install.ts(describeHookChanges·settingsFingerprint·findUndoPoint).
  *
  * 디자인 결정:
  *   - 백업 suffix 는 *초 단위* (HHMMSS) — 1초 안에 동일 적용을 두 번 호출해도 충돌 가능성 ↓.
@@ -53,7 +56,8 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { backupFile, writeAtomic, restoreFromBackup as toolkitRestoreFromBackup, deleteBackup } from './file-edit-toolkit';
+import { backupFile, writeAtomic, restoreFromBackup as toolkitRestoreFromBackup } from './file-edit-toolkit';
+import { pruneSettingsBackups, settingsFingerprint } from './hook-install';
 import { sourceRoot } from '../runtime/install-layout';
 
 // =============================================================================
@@ -142,7 +146,7 @@ export interface DiffSummary {
 }
 
 export interface ApplyResult {
-  /** 백업본 절대 경로. 검증 성공 후 삭제하면 null. */
+  /** 백업본 절대 경로 — 지우지 않고 남긴다(설정 화면 [되돌리기]). 원본이 없었거나 바뀐 것이 없으면 null. */
   backupPath: string | null;
   /** 사용된 프로필. */
   profile: HookProfileKind;
@@ -152,8 +156,18 @@ export interface ApplyResult {
   finalSize: number;
   /** 적용 후 JSON 유효성 검증 통과 여부. */
   verify: 'ok' | 'failed';
-  /** 검증 성공으로 이번 백업을 삭제했으면 true (백업 누적 방지). */
+  /** 예전 응답과의 호환용 — 이제 백업을 지우지 않으므로 항상 false. 누적은 종류별 최근 5개로 막는다. */
   backupRemoved: boolean;
+  /** 바꿀 것이 없어 settings.json 을 쓰지 않았으면 true(백업도 만들지 않는다). */
+  unchanged: boolean;
+}
+
+/** 미리보기 뒤 settings.json 이 바뀌어 적용을 멈췄다 — 화면이 미리보기를 다시 받아야 한다. */
+export class SettingsChangedError extends Error {
+  constructor() {
+    super('settings.json changed after the preview — preview again before applying');
+    this.name = 'SettingsChangedError';
+  }
 }
 
 // =============================================================================
@@ -397,19 +411,35 @@ export async function restoreFromBackup(backupPath: string): Promise<{
 
 /**
  * 백업 → 병합 → atomic write 전체 흐름. 백업 실패면 throw (사용자 보호).
+ *
+ *   expectFingerprint: 미리보기 때 받은 settings.json 지문. 다르면 쓰지 않고 SettingsChangedError —
+ *     사용자가 확인한 내용과 다른 파일 위에 덮어쓰지 않는다. 없으면 검사하지 않는다(예전 호출 호환).
+ *   바뀌는 것이 없으면 쓰지도 백업하지도 않는다 — 다시 설치를 눌러도 백업이 쌓이지 않는다.
+ *   백업은 지우지 않는다(되돌리기용). 쓴 뒤 종류별 최근 BACKUP_KEEP 개만 남긴다.
  */
 export async function applyHookProfile(
   profile: HookProfileKind,
   spyglassDir: string = resolveHookPaths().spyglassDir,
+  opts: { expectFingerprint?: string } = {},
 ): Promise<ApplyResult> {
   // 훅 파일이 없으면 settings.json 을 건드리기 전에 실패 — 없는 스크립트를 가리키는 훅을 써 두면 수집이 조용히 끊긴다.
   const paths = resolveHookPaths();
   if (paths.missing.length > 0) {
     throw new Error(`hook files not found: ${paths.missing.join(', ')}`);
   }
+  if (opts.expectFingerprint !== undefined && opts.expectFingerprint !== (await settingsFingerprint())) {
+    throw new SettingsChangedError();
+  }
+  const raw = await readFile(getSettingsPath(), 'utf-8').catch(() => null);
   const current = await loadCurrentSettings();
   const profileJson = await loadHookProfile(profile, spyglassDir);
   const { merged, diff } = mergeSettings(current, profileJson);
+
+  // 읽을 수 있는 파일이고 병합 결과가 같으면 쓰지 않는다(깨진 파일은 {} 로 읽혀 같아 보일 수 있어 제외).
+  const readable = raw !== null && isJsonObject(raw);
+  if (readable && JSON.stringify(current) === JSON.stringify(merged)) {
+    return { backupPath: null, profile, diff, finalSize: Buffer.byteLength(raw ?? '', 'utf-8'), verify: 'ok', backupRemoved: false, unchanged: true };
+  }
 
   // 백업 실패 = critical. 백업 없이는 변경하지 않는다.
   const backupPath = await backupSettings();
@@ -423,15 +453,10 @@ export async function applyHookProfile(
     verify = 'failed';
   }
 
-  // 검증 통과 + 백업 존재 → 백업 삭제(누적 방지). 검증 실패 시 백업 유지(복원 가능).
-  let finalBackupPath: string | null = backupPath;
-  let backupRemoved = false;
-  if (verify === 'ok' && backupPath) {
-    backupRemoved = await deleteBackup(backupPath);
-    if (backupRemoved) finalBackupPath = null;
-  }
+  // 백업은 남긴다(되돌리기). 오래된 것만 정리 — 방금 만든 백업은 가장 최근이라 지워지지 않는다.
+  await pruneSettingsBackups();
 
-  return { backupPath: finalBackupPath, profile, diff, finalSize, verify, backupRemoved };
+  return { backupPath, profile, diff, finalSize, verify, backupRemoved: false, unchanged: false };
 }
 
 // =============================================================================
@@ -440,4 +465,12 @@ export async function applyHookProfile(
 
 function isPlainObject(v: unknown): v is Record<string, JsonValue> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isJsonObject(text: string): boolean {
+  try {
+    return isPlainObject(JSON.parse(text));
+  } catch {
+    return false;
+  }
 }
