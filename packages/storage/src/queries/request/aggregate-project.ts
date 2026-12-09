@@ -96,14 +96,3 @@ export function scopedTypeStats(db: Database, scope: ProjectScope, fromTs?: numb
     .sort((a, b) => b.total_tokens - a.total_tokens);
 }
 
-/** getCacheStats 의 입력 합계 — prompt·tool_call·response 행. */
-export function scopedCacheTotals(db: Database, scope: ProjectScope, fromTs?: number, toTs?: number) {
-  const t = { tokens_input: 0, cache_creation_tokens: 0, cache_read_tokens: 0 };
-  for (const r of scopedRows(db, scope, fromTs, toTs)) {
-    if (r.type !== 'prompt' && r.type !== 'tool_call' && r.type !== 'response') continue;
-    t.tokens_input += r.tokens_input;
-    t.cache_creation_tokens += r.cache_creation_tokens;
-    t.cache_read_tokens += r.cache_read_tokens;
-  }
-  return t;
-}

@@ -28,6 +28,7 @@
  *    - server routes/dashboard.ts → summary.totalRequests·totalTokens·tokensEstimated
  *    - metrics calculators/burn-rate.ts → 좌하단 24시간 토큰 카드(시간 버킷)
  *    - metrics calculators/cache-trend.ts → 캐시 적중률 카드(getCacheUsageHourly — 같은 호출 목록의 입력·캐시 토큰)
+ *    - storage aggregate-cache.ts getCacheStats → 오른쪽 캐시 패널(getCacheUsageTotals — 같은 호출 목록, 기간 합)
  */
 
 import type { Database } from 'bun:sqlite';
@@ -272,4 +273,30 @@ export function getCacheUsageHourly(db: Database, fromTs?: number, toTs?: number
     byHour.set(h, row);
   }
   return [...byHour.values()].sort((a, b) => a.hour_ts - b.hour_ts);
+}
+
+/** 캐시 적중률용 기간 합계. */
+export interface CacheUsageTotals {
+  tokens_input: number;
+  cache_read_tokens: number;
+  cache_creation_tokens: number;
+  /** 훅 추정(프록시 없는 세션)으로 센 호출이 섞였는가. */
+  estimated: boolean;
+}
+
+/**
+ * 캐시 적중률용 기간 합계 — getCacheUsageHourly 와 같은 호출 목록을 기간 경계(ms) 그대로 합한다.
+ * 오른쪽 캐시 패널과 왼쪽 캐시 카드가 같은 기간이면 같은 값을 내게 하는 출처(ux-clarity D-9·D-21·X3).
+ */
+export function getCacheUsageTotals(
+  db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null,
+): CacheUsageTotals {
+  const t: CacheUsageTotals = { tokens_input: 0, cache_read_tokens: 0, cache_creation_tokens: 0, estimated: false };
+  for (const c of collectCalls(db, fromTs, toTs, scope)) {
+    t.tokens_input += c.input;
+    t.cache_read_tokens += c.cacheRead;
+    t.cache_creation_tokens += c.cacheCreation;
+    if (c.estimated) t.estimated = true;
+  }
+  return t;
 }

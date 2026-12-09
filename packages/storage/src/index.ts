@@ -171,6 +171,7 @@ export {
   getTokenUsageTotals,
   getTokenUsageHourly,
   getCacheUsageHourly,
+  getCacheUsageTotals,
   // 턴 집계
   getTurnsBySession,
   getTurnPayloads,

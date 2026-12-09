@@ -116,8 +116,15 @@ describe('범위 집계', () => {
     expect(sum((s) => getCacheStats(db, undefined, undefined, s).cacheReadTokens)).toBe(getCacheStats(db).cacheReadTokens);
     const typeCount = (rows: { count: number }[]) => rows.reduce((n, r) => n + r.count, 0);
     expect(sum((s) => typeCount(getRequestStatsByType(db, undefined, undefined, s)))).toBe(typeCount(getRequestStatsByType(db)));
+    // 캐시는 토큰 단일 출처(prompt 행 제외 — 직전 턴 값). a1 에 캐시를 실은 응답 행을 더해 범위 거르기를 본다.
+    createRequest(db, {
+      id: 'c-a1', session_id: 'a1', timestamp: 2000, type: 'response' as never, event_type: 'assistant_response',
+      api_request_id: 'msg_c', tokens_input: 1000, tokens_output: 0, tokens_total: 1000, tokens_confidence: 'high',
+      cache_read_tokens: 4000, cache_creation_tokens: 500,
+    } as never);
+    expect(sum((s) => getCacheStats(db, undefined, undefined, s).cacheReadTokens)).toBe(getCacheStats(db).cacheReadTokens);
     const cache = getCacheStats(db, undefined, undefined, alpha);
-    // 입력 100(도구) + 1000(프롬프트), 읽기 4000, 쓰기 500 → 4000 / 5600
+    // 입력 100(도구) + 1000(응답), 읽기 4000, 쓰기 500 → 4000 / 5600
     expect(cache.cacheReadTokens).toBe(4000);
     expect(cache.hitRate).toBeCloseTo(4000 / 5600, 4);
     expect(getCacheStats(db, undefined, undefined, resolveProjectScope(db, 'beta')).cacheReadTokens).toBe(0);

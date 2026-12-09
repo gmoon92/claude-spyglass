@@ -21,7 +21,6 @@ import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { archiveOldStats } from '../archive/stats-bridge';
 import { getRequestStats, getRequestStatsByType } from '../queries/request/aggregate-general';
-import { getCacheStats } from '../queries/request/aggregate-cache';
 import { getProxyHourlyStats, getProxyHourlyStatsByModel } from '../queries/proxy-stats';
 
 const HOUR = 3600; // sec
@@ -110,11 +109,8 @@ describe('stats_hourly 병합 — 이주 전/후 집계 exact', () => {
     expect(getRequestStatsByType(db)).toEqual(before);
   });
 
-  test('getCacheStats: 캐시 히트율/절감 동일', () => {
-    const before = getCacheStats(db);
-    archiveOldStats(db, { safeArchiveTs: SAFE_TS_MS });
-    expect(getCacheStats(db)).toEqual(before);
-  });
+  // getCacheStats 는 stats_hourly 를 읽지 않는다(토큰 단일 출처 token-usage.ts — 요청 원행 + archive 원행).
+  // archive 원행 합산은 token-usage 쪽(loadArchivedRequestRows) 이 맡는다.
 
   test('버킷 물리 이동: old는 archive로, recent는 Hot 유지', () => {
     archiveOldStats(db, { safeArchiveTs: SAFE_TS_MS });

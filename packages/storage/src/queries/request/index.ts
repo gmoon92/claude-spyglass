@@ -100,9 +100,11 @@ export {
   type TokenUsageTotals,
   type TokenUsageHourRow,
   type CacheUsageHourRow,
+  type CacheUsageTotals,
   getTokenUsageTotals,
   getTokenUsageHourly,
   getCacheUsageHourly,
+  getCacheUsageTotals,
 } from './token-usage';
 
 // Cache Intelligence — 히트율/절감 토큰
