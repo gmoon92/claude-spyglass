@@ -7,10 +7,11 @@
  *
  *   포함 라우트 (3개):
  *   - GET /api/requests
- *   - GET /api/requests/top
+ *   - GET /api/requests/top?from=&to=&session_id=&limit=  (토큰 큰 순, payload 원문 제외)
  *   - GET /api/requests/by-type/:type
  *
- *   3개 모두 NormalizedRequest 정규화를 거쳐 응답하는 공통 패턴 (ADR-001 log-view-unification).
+ *   목록·by-type 은 NormalizedRequest 정규화를 거쳐 응답한다(ADR-001 log-view-unification).
+ *   top 은 대시보드 "토큰을 가장 많이 쓴 요청"용 — 정규화 없이 행 그대로, payload 원문은 storage 에서 뺀다.
  */
 
 import {
@@ -22,7 +23,11 @@ import {
 } from '@spyglass/storage';
 import { normalizeRequests } from '../domain/request-normalizer';
 import { enrichWithAnomalies } from '../domain/anomaly-enricher';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
+
+/** /api/requests/top limit 기본값과 상한. */
+const TOP_DEFAULT_LIMIT = 10;
+const TOP_MAX_LIMIT = 100;
 
 /**
  * 응답 직전 anomaly 필드 부여 (anomaly-bloated-sys ADR-003).
@@ -68,10 +73,16 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/requests/top
   if (path === '/api/requests/top' && method === 'GET') {
-    const limit = parseInt(url.searchParams.get('limit') || '10', 10);
+    const from = parseMsParam(url.searchParams.get('from'));
+    const to = parseMsParam(url.searchParams.get('to'));
+    if (from === undefined || to === undefined) {
+      return jsonResponse({ success: false, error: 'from/to must be ms epoch integers' }, 400);
+    }
+    const rawLimit = parseInt(url.searchParams.get('limit') || '', 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(TOP_MAX_LIMIT, Math.max(1, rawLimit)) : TOP_DEFAULT_LIMIT;
     const sessionId = url.searchParams.get('session_id') || undefined;
-    const requests = getTopTokenRequests(db, limit, sessionId);
-    return jsonResponse({ success: true, data: requests });
+    const requests = getTopTokenRequests(db, limit, sessionId, { fromTs: from ?? undefined, toTs: to ?? undefined });
+    return jsonResponse({ success: true, data: requests, meta: { from, to, limit } });
   }
 
   // GET /api/requests/by-type/:type — ADR-001: 응답 직전 정규화 + anomaly 부여 (ADR-003)

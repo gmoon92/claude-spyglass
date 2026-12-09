@@ -320,25 +320,49 @@ export function getRequestsWithFilter(
   return decodeRequestRows(db.query(sql).all(...params as any[]) as RequestQueryResult[]);
 }
 
+/** getTopTokenRequests 결과 행 — payload 원문(사용자 입력·도구 입출력 전체)은 싣지 않는다. */
+export type TopTokenRequest = Omit<RequestQueryResult, 'payload' | 'payload_algo'>;
+
+/** getTopTokenRequests 기간. ms epoch, 둘 다 포함. */
+export interface TopTokenRange {
+  fromTs?: number;
+  toTs?: number;
+}
+
+/** payload 를 뺀 requests 컬럼 목록(DB 별 캐시) — 정렬 단계에서 payload 를 읽지 않게 SELECT * 대신 쓴다. */
+const topColumnsCache = new WeakMap<Database, string>();
+function topColumns(db: Database): string {
+  let cols = topColumnsCache.get(db);
+  if (!cols) {
+    const names = (db.query('PRAGMA table_info(requests)').all() as Array<{ name: string }>)
+      .map((c) => c.name)
+      .filter((n) => n !== 'payload' && n !== 'payload_algo');
+    cols = names.map((n) => `"${n}"`).join(', ');
+    topColumnsCache.set(db, cols);
+  }
+  return cols;
+}
+
 /**
- * 토큰 사용량 상위 요청 조회
+ * 토큰 사용량 상위 요청 조회 (Hot 테이블만 — Archive 로 옮겨진 오래된 요청은 대상이 아니다).
+ *
+ * payload 는 빼고 돌려준다(GET /api/requests/top 이 원문을 내보내지 않게). preview 는 복호화해 싣는다.
  */
 export function getTopTokenRequests(
   db: Database,
   limit: number = 10,
-  sessionId?: string
-): RequestQueryResult[] {
-  let sql = 'SELECT * FROM requests';
-  const params: string[] = [];
+  sessionId?: string,
+  range: TopTokenRange = {},
+): TopTokenRequest[] {
+  const where: string[] = [];
+  const params: Array<string | number> = [];
+  if (sessionId) { where.push('session_id = ?'); params.push(sessionId); }
+  if (range.fromTs != null) { where.push('timestamp >= ?'); params.push(range.fromTs); }
+  if (range.toTs != null) { where.push('timestamp <= ?'); params.push(range.toTs); }
 
-  if (sessionId) {
-    sql += ' WHERE session_id = ?';
-    params.push(sessionId);
-  }
-
-  sql += ' ORDER BY tokens_total DESC LIMIT ?';
-
-  return decodeRequestRows(db.query(sql).all(...params, limit) as RequestQueryResult[]);
+  const sql = `SELECT ${topColumns(db)} FROM requests${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`
+    + ' ORDER BY tokens_total DESC LIMIT ?';
+  return decodeRequestRows(db.query(sql).all(...params, limit) as TopTokenRequest[]);
 }
 
 // =============================================================================

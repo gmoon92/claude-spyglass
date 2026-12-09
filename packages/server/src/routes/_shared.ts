@@ -46,6 +46,9 @@ export interface ApiResponse<T = unknown> {
     /** /api/sessions/:id/turns: since_turn 범위와 실제 반환한 턴 수(total 은 전체 턴 수) */
     since_turn?: number;
     returned?: number;
+    /** /api/requests/top: 적용한 기간(ms, 둘 다 포함 — 없으면 null) */
+    from?: number | null;
+    to?: number | null;
   };
 }
 
@@ -136,3 +139,10 @@ export type RouteHandler = (
   path: string,
   method: string,
 ) => Response | null;
+
+/** ms epoch 쿼리 파라미터 — 없으면 null, 0 이상 정수가 아니면 undefined(호출부가 400 으로 응답). */
+export function parseMsParam(v: string | null): number | null | undefined {
+  if (v == null || v === '') return null;
+  if (!/^\d+$/.test(v)) return undefined;
+  return Number(v);
+}

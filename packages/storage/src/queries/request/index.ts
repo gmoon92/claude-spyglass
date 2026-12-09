@@ -29,6 +29,8 @@ export {
   getRequestsByType,
   getRequestsWithFilter,
   getTopTokenRequests,
+  type TopTokenRequest,
+  type TopTokenRange,
   getChildRequestsByParentToolUseId,
   getChildRequestsByParents,
 } from './read';
