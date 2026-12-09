@@ -147,3 +147,26 @@ describe('Unified Flow — Set A (/refactor 표준)', () => {
     expect(center!.data.name).toBe('/refactor');
   });
 });
+
+// ux-clarity 점검 M-10: 흐름 그래프가 프로젝트 선택을 무시해 카탈로그 숫자와 어긋났다.
+describe('Unified Flow — 프로젝트 세션 필터', () => {
+  test('projectSessionIds 가 주어지면 그 세션의 시드만 쓴다(다른 세션만 있으면 빈 응답)', async () => {
+    const client = createMockClient();
+    seedSetA(client);
+    const all = await getUnifiedFlow(client, { centerKind: 'command', centerName: '/refactor', depth: 3 });
+    expect(all.meta.seedCount).toBeGreaterThan(0);
+
+    const other = await getUnifiedFlow(client, {
+      centerKind: 'command', centerName: '/refactor', depth: 3, projectSessionIds: ['some-other-session'],
+    });
+    expect(other.meta.seedCount).toBe(0);
+    expect(other.nodes).toHaveLength(0);
+  });
+
+  test('null 이면 거르지 않는다(전체 보기)', async () => {
+    const client = createMockClient();
+    seedSetA(client);
+    const r = await getUnifiedFlow(client, { centerKind: 'command', centerName: '/refactor', depth: 3, projectSessionIds: null });
+    expect(r.meta.seedCount).toBeGreaterThan(0);
+  });
+});

@@ -267,7 +267,12 @@ export class MockLadybugClient {
     );
     const limitMatch = text.match(/LIMIT\s+(\d+)/i);
     const limit = limitMatch ? parseInt(limitMatch[1], 10) : seeds.length;
+    // 프로젝트 필터 — 쿼리가 `seed.session_id IN $projectSessionIds` 를 쓸 때만 거른다(실 Cypher 와 같은 계약).
+    const sessionFilter = /seed\.session_id IN \$projectSessionIds/.test(text) && Array.isArray(params.projectSessionIds)
+      ? new Set((params.projectSessionIds as unknown[]).map(String))
+      : null;
     return seeds
+      .filter((tc) => sessionFilter === null || sessionFilter.has(String(tc.props.session_id)))
       .sort((a, b) => Number(a.props.started_at) - Number(b.props.started_at))
       .slice(0, limit)
       .map((tc) => ({

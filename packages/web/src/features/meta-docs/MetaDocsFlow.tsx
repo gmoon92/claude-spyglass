@@ -34,6 +34,7 @@ import {
   toFlowNodes,
   toFlowEdges,
   toGraphEdges,
+  buildUnifiedFlowQuery,
   FLOW_NODE_TYPE,
   FLOW_EDGE_TYPE,
   type FlowCardNode,
@@ -73,13 +74,7 @@ export interface MetaDocsFlowProps {
 // fetch — unified-flow (구 flow.js:289 동치)
 // =============================================================================
 async function fetchUnifiedFlow(args: FlowArgs, getDateRange: () => { from?: number; to?: number }): Promise<UnifiedFlowPayload> {
-  const params = new URLSearchParams();
-  params.set('center_kind', args.centerKind);
-  params.set('center_name', args.centerName);
-  if (typeof args.depth === 'number') params.set('depth', String(args.depth));
-  const dr = getDateRange();
-  if (dr.from !== undefined) params.set('fromTs', String(dr.from));
-  if (dr.to !== undefined) params.set('toTs', String(dr.to));
+  const params = buildUnifiedFlowQuery(args, getDateRange());
   const res = await fetch('/api/graph/unified-flow?' + params.toString());
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();

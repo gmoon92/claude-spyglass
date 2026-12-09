@@ -14,6 +14,7 @@
  */
 import type { Node, Edge } from '@xyflow/react';
 import { computePositions, type RawFlowNode, type FlowColumn, type PositionedNode } from './flow-layout';
+import type { FlowArgs } from './flow-types';
 
 /** unified-flow 원시 엣지 — flow-graph.FlowEdge(id/source/target) + 표시 메타(type/strength). */
 export interface RawFlowEdge {
@@ -105,4 +106,23 @@ export function toGraphEdges(edges: ReadonlyArray<{ id: string; source: string; 
   target: string;
 }> {
   return edges.map((e) => ({ id: e.id, source: e.source, target: e.target }));
+}
+
+/**
+ * unified-flow 요청 쿼리(순수). 프로젝트가 선택되면 project 를 싣는다 — 서버가 그 프로젝트 세션의 호출만 센다.
+ * 예전엔 project 를 보내지 않아 흐름 그래프만 전체 프로젝트 기준이라 카탈로그 숫자와 어긋났다(ux-clarity 점검 M-10).
+ */
+export function buildUnifiedFlowQuery(
+  args: FlowArgs,
+  range: { from?: number; to?: number },
+  globalKey = '__global__',
+): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set('center_kind', args.centerKind);
+  params.set('center_name', args.centerName);
+  if (typeof args.depth === 'number') params.set('depth', String(args.depth));
+  if (range.from !== undefined) params.set('fromTs', String(range.from));
+  if (range.to !== undefined) params.set('toTs', String(range.to));
+  if (args.project && args.project !== globalKey) params.set('project', args.project);
+  return params;
 }

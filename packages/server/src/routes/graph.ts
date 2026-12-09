@@ -30,6 +30,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { projectNameIn } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
 import {
   getCircuitBreaker,
@@ -116,7 +117,7 @@ export async function graphRouter(req: Request, db: Database): Promise<Response 
 
   // 통합 flow — ego(좌→우 의존성) + sequential(위→아래 인과) 단일 SoT.
   if (path === '/api/graph/unified-flow') {
-    return await handleUnifiedFlow(url);
+    return await handleUnifiedFlow(url, db);
   }
 
   return null;
@@ -177,13 +178,26 @@ const ALLOWED_KINDS: ReadonlyArray<MetaDocKind> = ['command', 'skill', 'agent', 
  *   depth     : 1~30 (선택, 기본 30) — Ladybug 가변 path 상한 30 과 동일.
  *               (과거 1~7 제한은 SQLite ego BFS 잔재. 그래프 DB 이관 후 무제한 정책.)
  *   fromTs, toTs : unix ms (선택)
- *   project   : 선택 (현재 미사용 — graph DB 의 project filter PR 후)
+ *   project   : 선택 — 그 프로젝트(별칭 포함) 세션의 호출만 센다. SQLite sessions 에서 세션 ID 를 풀어
+ *               그래프 쿼리(시드·코호트 턴 수·중심 지표)에 넘긴다. 예전엔 무시해 카탈로그 숫자와
+ *               어긋났다(ux-clarity 점검 M-10). '__global__' 이거나 없으면 전체.
  *
  * 응답:
  *   { success: true, data: { nodes, edges, columns, meta } }
  *   center 미지정 / kind 미지원 / graph DB 미가용 시 빈 응답 + note.
  */
-async function handleUnifiedFlow(url: URL): Promise<Response> {
+/**
+ * 프로젝트 이름(별칭 포함) → 세션 ID 목록. 전체 보기면 null(거르지 않음).
+ * 그래프 Session 노드에는 개명 전 이름(별칭)이 반영되지 않아 SQLite 를 단일 출처로 쓴다.
+ */
+export function resolveProjectSessionIds(db: Database, project: string | null): string[] | null {
+  if (!project || project === '__global__' || project === '__all__') return null;
+  const m = projectNameIn(db, 'project_name', project);
+  const rows = db.query(`SELECT id FROM sessions WHERE ${m.sql}`).all(...m.params) as Array<{ id: string }>;
+  return rows.map((r) => r.id);
+}
+
+async function handleUnifiedFlow(url: URL, db: Database): Promise<Response> {
   const centerKindRaw = url.searchParams.get('center_kind');
   const centerName = url.searchParams.get('center_name');
   const depthRaw = url.searchParams.get('depth');
@@ -212,8 +226,9 @@ async function handleUnifiedFlow(url: URL): Promise<Response> {
 
   try {
     const client = await getLadybugClient();
-    const raw = await getUnifiedFlow(client, { centerKind, centerName, depth, fromTs, toTs });
-    const enriched = await enrichUnifiedFlow(raw, client, centerKind, centerName, fromTs, toTs);
+    const projectSessionIds = resolveProjectSessionIds(db, url.searchParams.get('project'));
+    const raw = await getUnifiedFlow(client, { centerKind, centerName, depth, fromTs, toTs, projectSessionIds });
+    const enriched = await enrichUnifiedFlow(raw, client, centerKind, centerName, fromTs, toTs, projectSessionIds);
     breaker.recordSuccess();
     return jsonResponse({ success: true, data: enriched });
   } catch (err) {
@@ -276,20 +291,23 @@ async function enrichUnifiedFlow(
   centerName: string,
   fromTs: number | undefined,
   toTs: number | undefined,
+  sessionIds: string[] | null = null,
 ): Promise<UnifiedFlowResult> {
   if (raw.nodes.length === 0) return raw;
 
   // ── 1) cohort (kind, name) 단위 distinct turn count ──────────────────────
   const cohortPairs = collectCohortPairs(raw.nodes, centerKind, centerName);
-  const statsByKey = await fetchCohortTurnCounts(client, cohortPairs, fromTs, toTs);
+  const statsByKey = await fetchCohortTurnCounts(client, cohortPairs, fromTs, toTs, sessionIds);
 
   // ── 2) centerTurns / centerInvocations / totalTurns ─────────────────────
+  //   프로젝트가 선택되면 카드 숫자·백분율도 그 프로젝트 세션으로 센다(시드와 같은 범위, M-10).
   const { centerTurns, centerInvocations, totalTurns } = await fetchCenterMetrics(
     client,
     centerKind,
     centerName,
     fromTs,
     toTs,
+    sessionIds,
   );
 
   // ── 3) (kind, name) 합성 — raw ToolCall 단위 → 카드 단위 ────────────────
@@ -367,6 +385,7 @@ async function fetchCohortTurnCounts(
   pairs: KindNamePair[],
   fromTs: number | undefined,
   toTs: number | undefined,
+  sessionIds: string[] | null = null,
 ): Promise<Map<string, CohortStat>> {
   const map = new Map<string, CohortStat>();
   if (pairs.length === 0) return map;
@@ -383,6 +402,7 @@ async function fetchCohortTurnCounts(
   const timeConds: string[] = [];
   if (fromTs !== undefined) { timeConds.push('tc.started_at >= $fromTs'); params.fromTs = fromTs; }
   if (toTs !== undefined) { timeConds.push('tc.started_at <= $toTs'); params.toTs = toTs; }
+  if (sessionIds !== null) { timeConds.push('tc.session_id IN $sessionIds'); params.sessionIds = sessionIds; }
   const timeClause = timeConds.length > 0 ? ` AND ${timeConds.join(' AND ')}` : '';
 
   const cypher =
@@ -410,11 +430,13 @@ async function fetchCenterMetrics(
   centerName: string,
   fromTs: number | undefined,
   toTs: number | undefined,
+  sessionIds: string[] | null = null,
 ): Promise<{ centerTurns: number; centerInvocations: number; totalTurns: number }> {
   const params: Record<string, unknown> = { centerKind, centerName };
   const timeConds: string[] = [];
   if (fromTs !== undefined) { timeConds.push('tc.started_at >= $fromTs'); params.fromTs = fromTs; }
   if (toTs !== undefined) { timeConds.push('tc.started_at <= $toTs'); params.toTs = toTs; }
+  if (sessionIds !== null) { timeConds.push('tc.session_id IN $sessionIds'); params.sessionIds = sessionIds; }
   const timeClause = timeConds.length > 0 ? ` WHERE ${timeConds.join(' AND ')}` : '';
 
   let centerTurns = 0;
@@ -441,6 +463,7 @@ async function fetchCenterMetrics(
     const turnConds: string[] = [];
     if (fromTs !== undefined) { turnConds.push('t.started_at >= $fromTs'); turnParams.fromTs = fromTs; }
     if (toTs !== undefined) { turnConds.push('t.started_at <= $toTs'); turnParams.toTs = toTs; }
+    if (sessionIds !== null) { turnConds.push('t.session_id IN $sessionIds'); turnParams.sessionIds = sessionIds; }
     const turnWhere = turnConds.length > 0 ? ` WHERE ${turnConds.join(' AND ')}` : '';
     const r2 = await client.query(`MATCH (t:Turn)${turnWhere} RETURN count(DISTINCT t.id) AS totalTurns`, turnParams);
     if (r2.rows.length > 0) totalTurns = Number(r2.rows[0].totalTurns) || 0;
