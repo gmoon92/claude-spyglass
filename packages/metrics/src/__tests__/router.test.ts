@@ -16,6 +16,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { SpyglassDatabase, closeDatabase, createSession, createRequest } from '@spyglass/storage';
 import { metricsRouter } from '../router';
+import { servedPorts } from '@spyglass/types';
+
+/** 이 서버가 내준 화면의 Origin — CORS 는 이 서버 포트(설정값)의 화면만 허용한다(types served-endpoints). */
+const SERVED_ORIGIN = `http://localhost:${[...servedPorts()][0]}`;
 
 const TEST_DB_PATH = `/tmp/spyglass-metrics-router-${Date.now()}.db`;
 const HOUR = 3_600_000;
@@ -41,7 +45,7 @@ function get(path: string): Request {
   // 와일드카드('*') 제거 후 동작이라, 허용 origin 헤더를 부여해 새 contract 를 검증.
   return new Request(`http://localhost${path}`, {
     method: 'GET',
-    headers: { Origin: 'http://localhost:3000' },
+    headers: { Origin: SERVED_ORIGIN },
   });
 }
 
@@ -82,7 +86,7 @@ describe('metricsRouter — 응답 봉투', () => {
     expect(res).not.toBeNull();
     expect(res!.headers.get('Content-Type')).toBe('application/json');
     // CORS SSoT 전환: 와일드카드('*') 대신 허용 origin echo + Vary: Origin.
-    expect(res!.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:3000');
+    expect(res!.headers.get('Access-Control-Allow-Origin')).toBe(SERVED_ORIGIN);
     expect(res!.headers.get('Vary')).toBe('Origin');
     const body = await res!.json();
     expect(body.success).toBe(true);
