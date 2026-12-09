@@ -230,6 +230,8 @@ if [ -f "${HOME}/.claude/settings.json" ]; then
 fi
 ```
 
+> 직접 만든 `settings.json.bak-<날짜>` 는 spyglass 가 지우거나 덮어쓰지 않습니다. spyglass 가 설정 화면 **[고치기]** 로 바꿀 때 만드는 백업은 이름이 `settings.json.spyglass-bak-<시각>` 으로 따로입니다.
+
 #### 4.3 훅 프로파일 (full 단일 — 선택 아님)
 
 spyglass 는 **full 프로파일을 기본이자 유일한 권장 구성**으로 제공합니다. 일부 이벤트만 등록하면
@@ -737,8 +739,15 @@ cd "${HOME}/.spyglass-src" && bun run dev
 
 `~/.claude/settings.json`에서 `env.SPYGLASS_DIR`과 spyglass 관련 `hooks` 항목을 제거하거나, 백업 파일로 복원합니다.
 
+- 설정 화면 **[고치기]** 로 훅을 넣었다면 **[훅 설치 되돌리기]** 가 가장 쉽습니다. 넣기 직전 파일로 돌아갑니다.
+- 서버를 띄울 수 없으면 백업 파일을 직접 복사합니다. spyglass 백업은 `settings.json.spyglass-bak-<시각>` 이고,
+  `-pre-restore` 로 끝나는 것은 되돌리기 직전 상태라 설치 전 파일이 아닙니다.
+
 ```bash
-# 가장 최근 백업으로 복원
+# spyglass 가 훅을 넣기 직전에 만든 가장 최근 백업으로 복원
+cp "$(ls -1t ${HOME}/.claude/settings.json.spyglass-bak-* 2>/dev/null | grep -v -- '-pre-restore' | head -1)" "${HOME}/.claude/settings.json"
+
+# §4 방법 B 에서 직접 만든 백업(settings.json.bak-<날짜>)으로 복원
 cp "$(ls -1t ${HOME}/.claude/settings.json.bak-* 2>/dev/null | head -1)" "${HOME}/.claude/settings.json"
 ```
 
