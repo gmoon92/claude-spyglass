@@ -9,10 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ProjectScopeHint, donutScopeFor } from '../ProjectScopeHint';
 import { Chart } from '../../../components/Chart';
 import type { DataByKind } from '../../../components/chart-data';
-import koUi from '../../../../locales/ko/ui.json';
-import enUi from '../../../../locales/en/ui.json';
-import jaUi from '../../../../locales/ja/ui.json';
-import zhUi from '../../../../locales/zh/ui.json';
+import { LANGS, loadLocale } from '../../../test-support/locales';
 
 const t = (k: string, v?: Record<string, unknown>) => (v ? `${k}(${JSON.stringify(v)})` : k);
 
@@ -50,11 +47,11 @@ describe('donutScopeFor', () => {
 });
 
 describe('문구 — 4개 언어', () => {
-  it.each([['ko', koUi], ['en', enUi], ['ja', jaUi], ['zh', zhUi]] as const)('%s', (_l, ui) => {
-    const u = ui as any;
-    for (const k of ['scope-project', 'scope-project-tip', 'scope-all', 'scope-all-tip']) expect(u.chart[k], k).toBeTruthy();
-    expect(u.chart['scope-project']).toContain('{{project}}');
-    expect(u.html['chart-section'].scope).toContain('{{project}}');
-    expect(u.html['chart-section']['scope-tip']).toBeTruthy();
+  it.each(LANGS)('%s', (l) => {
+    const f = loadLocale(l, 'ui');
+    for (const k of ['scope-project', 'scope-project-tip', 'scope-all', 'scope-all-tip']) expect(f[`chart.${k}`], k).toBeTruthy();
+    expect(f['chart.scope-project']).toContain('{{project}}');
+    expect(f['html.chart-section.scope']).toContain('{{project}}');
+    expect(f['html.chart-section.scope-tip']).toBeTruthy();
   });
 });
