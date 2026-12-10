@@ -9,6 +9,7 @@
 import type { ReactElement } from 'react';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import type { StorageRow, TextRef } from './storage-logic';
+import { StorageRowSkeletons } from './SettingsSkeleton';
 
 const K = 'ui:settings-view.sheet.storage';
 
@@ -54,7 +55,7 @@ export function StorageSection({ t, rows, loading, failed }: StorageSectionProps
       ) : failed ? (
         <p className="storage-note" role="status">{t(`${K}.failed`)}</p>
       ) : loading ? (
-        <p className="storage-note">{t(`${K}.loading`)}</p>
+        <StorageRowSkeletons label={t(`${K}.loading`)} />
       ) : null}
     </section>
   );

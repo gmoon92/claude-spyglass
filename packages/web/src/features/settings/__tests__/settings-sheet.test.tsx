@@ -491,6 +491,41 @@ describe('SettingsSheet', () => {
     expect($('[data-line="graph"] .sheet-line-result')!.textContent).toContain(`${K}.result.graph-restarted`);
     expect(statusCalls).toBeGreaterThan(before);
   });
+
+  it('상태 응답 전에도 카드 제목과 줄 자리를 먼저 잡는다(ST7) — 응답이 오며 카드가 끼어들어 아래를 밀지 않게', async () => {
+    // 상태 API·저장 공간이 아직 안 온 상태(서버를 막 켰을 때 6초 넘게 이렇다).
+    globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    await act(async () => {
+      root.render(createElement(SettingsSheet, {
+        onCopy: () => {},
+        bundleFetcher: () => new Promise<DiagnosticBundle>(() => {}),
+        storageFetcher: () => new Promise<never>(() => {}),
+        fixDeps: fixDeps(),
+        previewDeps: previewDeps(),
+        now: () => 0,
+      }));
+    });
+    // 연결 카드: 제목 + 줄 4개 자리(예전에는 카드 없이 '불러오는 중…' 한 줄).
+    const conn = $('[aria-labelledby="sheet-connection-title"]')!;
+    expect(conn).not.toBeNull();
+    expect(conn.querySelector('#sheet-connection-title')!.textContent).toBe('ui:settings-view.sheet.connection-title');
+    expect(conn.querySelectorAll('[data-skeleton-line]')).toHaveLength(4);
+    // 보조기술에는 '불러오는 중' 을 한 번 알린다(눈에는 줄 모양만).
+    expect(conn.querySelector('[role="status"] .sr-only')!.textContent).toBe('ui:settings-view.loading');
+    expect($('.settings-loading')).toBeNull();
+    // 저장 공간: 줄 5개 + 자세히 자리.
+    expect($$('#storage [data-skeleton-row]')).toHaveLength(5);
+    expect($('#storage .storage-note')).toBeNull();
+    // 진단: 그래프 줄 + 진단 줄 둘 자리, 진단 정보 줄은 그대로.
+    expect($$('#diagnostics [data-skeleton-line]')).toHaveLength(3);
+    expect($('#diagnostics [data-line="diag-info"]')).not.toBeNull();
+  });
+
+  it('응답이 오면 스켈레톤은 사라지고 실제 줄로 바뀐다', async () => {
+    await mount(STATUS_EXAMPLE);
+    expect($$('[data-skeleton-line]')).toHaveLength(0);
+    expect($('[aria-labelledby="sheet-connection-title"] [data-line]')).not.toBeNull();
+  });
 });
 
 describe('설정 한 장 문구 키 — 4개 언어', () => {

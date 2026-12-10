@@ -84,6 +84,9 @@ body[data-app-mode="settings"] .panel-resize-handle {
 body[data-app-mode="settings"] .main-layout {
   grid-template-columns: 0 1fr !important;
   gap: 0 !important;
+  /* 칸 전환(layout.css 200ms)을 끈다(5.0.1 ST7) — data-app-mode 는 마운트 뒤(app-ready 뒤) 붙어서, 설정을 새로고침하면
+     왼쪽 칸이 220px→0 으로 줄어드는 동안 설정 화면 전체가 가로로 밀렸다(layout-shift 약 0.12). 왼쪽 패널은 이 모드에서 숨겨져 있어 애니메이션이 보일 것도 없다. */
+  transition: none !important;
 }
 
 .settings-title {
@@ -467,3 +470,14 @@ body[data-app-mode="settings"] .main-layout {
 /* 보조 줄은 칸을 옮기지 않고 이름 글자만 들여 쓴다 — 값 x 는 위 줄과 같다. 이름은 꺾지 않는다. */
 .storage-kv-row--secondary { padding-top: 0; font-size: 12px; }
 .storage-kv-row--secondary .storage-kv-label { color: var(--text-3); padding-left: 12px; white-space: nowrap; }
+
+/* 첫 그림 스켈레톤(5.0.1 ST7) — 실제 줄과 같은 높이로 자리를 먼저 잡는다(연결·진단 sheet-line 52px, 저장 공간 줄 32px + 자세히 39px). */
+.sheet-line--skeleton { min-height: 52px; }
+.sheet-line--skeleton .sk-line { display: block; height: 10px; }
+.storage-kv-row--skeleton { min-height: 32px; align-items: center; }
+.storage-kv-row--skeleton .sk-line { display: block; height: 10px; }
+.storage-details-skeleton { height: 39px; display: flex; align-items: center; padding: 0 12px 0 40px; margin-top: 2px; }
+.settings-sheet .sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
