@@ -37,10 +37,12 @@ describe('설정 줄 격자 — 연결·저장 공간이 같은 x 에서 값을 
     const gap = (selector: string) => /column-gap:\s*([^;]+);/.exec(css.slice(css.indexOf(`${selector} {`)))?.[1].trim();
     expect(gap('.storage-kv-row')).toBe(gap('.sheet-line'));
   });
-  it('저장 공간 값은 고정폭 글꼴이 아니라 숫자 폭만 맞춘다, 보조 줄 이름은 꺾지 않는다', () => {
+  it('저장 공간 값은 고정폭 숫자(데이터 글꼴 + 숫자 폭, 5.0.1 대조 ST5), 이름은 흐린 글, 보조 줄 이름은 꺾지 않는다', () => {
     const value = css.slice(css.indexOf('.storage-kv-value {'), css.indexOf('}', css.indexOf('.storage-kv-value {')));
-    expect(value).not.toContain('font-family');
+    expect(value).toContain('font-family: var(--font-data)');
     expect(value).toContain('tabular-nums');
+    expect(css).toMatch(/\.storage-kv-label \{[^}]*color: var\(--text-3\)/);
+    expect(css).not.toContain('.storage-kv-value--good');
     expect(css).toMatch(/\.storage-kv-row--secondary \.storage-kv-label \{[^}]*white-space: nowrap/);
   });
 });
