@@ -97,7 +97,6 @@
      handle-width 4px는 픽셀 격자 보호 위해 그대로 유지. */
   /* left-rail-meta-docs ADR-003: 좌측 앱 모드 rail 폭. 3-column 그리드의 첫 컬럼.
      56px = 40 (button hit area) + 16 (padding 8+8). 시각 노이즈 최소화 + Fitts 기준 충족. */
-  --app-rail-width:            56px;
   --left-panel-width:          224px;
   --tool-stats-height:         128px;
   --project-panel-height:      172px;
@@ -437,4 +436,36 @@ html, body {
 code, pre, kbd, samp {
   font-family: var(--font-data);
   font-feature-settings: 'tnum' 1, 'zero' 1;
+}
+
+/* ── 주 화면 v4 기초(기획자 대장 컨펌 시안 — 허브 .claude/docs/design/spyglass-layout/layout.css 1절) ──────────
+   시안 토큰 이름을 앱 값에 잇는다. 면 층위·글자·상태 색은 위 값과 같고(이름만 시안 쪽), 시안에만 있는 값(대표 색·경계선·
+   연한 상태 색·강조)만 새로 둔다. 새 화면 CSS(shell.css 등)는 이 이름을 쓴다. */
+:root {
+  --l0-canvas: var(--bg);
+  --l1-frame:  var(--surface);      /* 레일·상단 줄 — 화면이 바뀌어도 그대로인 틀 */
+  --l2-card:   var(--surface-alt);
+  --l3-raised: var(--raised);
+  --l4-float:  var(--floating);
+  --line:        var(--border);
+  --line-strong: var(--border-strong);
+  --edge: #30333a;                  /* 틀·카드 경계(시안은 .review 에만 정의 — 앱은 전역) */
+  --brand:       #D97757;
+  --brand-hover: #E58A6B;
+  --brand-soft:  rgba(217, 119, 87, 0.14);
+  --brand-line:  rgba(217, 119, 87, 0.45);
+  --on-brand:    #0A0A0B;
+  --ok: var(--success);
+  --ok-soft:    rgba(63, 185, 80, 0.12);
+  --warn-soft:  rgba(240, 183, 47, 0.12);
+  --error-soft: rgba(244, 113, 116, 0.12);
+  --info-soft:  rgba(88, 166, 255, 0.12);
+  --flash:      rgba(217, 119, 87, 0.18);
+  --font-num: var(--font-data);
+  --fs-body: 13px; --fs-small: 12px; --fs-micro: 11px;
+  --fw-medium: 500;
+  --radius-s: 4px; --radius-m: 6px;
+  --rail-w: 68px;                   /* 시안 실제 그리드 값(토큰 72px 가 아니라 68px) */
+  --icon-s: 16px;
+  --frame-shadow: 0 18px 60px rgb(0 0 0 / .25);
 }

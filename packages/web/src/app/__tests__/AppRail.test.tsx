@@ -1,61 +1,84 @@
 /**
- * AppRail.test.tsx — 좌측 앱 모드 rail TSX 동작 동치 (P4-09)
+ * AppRail.test.tsx — 레일(주 화면 v4 R-1·R-2, 기획자 대장 컨펌 시안 foundation.html)
  *
- * 원본: assets/js/app-rail.js (initAppRail/setRailActive/syncRailButtons) +
- *   index.html .app-rail aside(:130-165, 3 모드 버튼).
- *
- * 전략:
- *  - 마크업/aria-current 계약: renderToStaticMarkup 으로 검증(원본 syncRailButtons 1:1).
- *    AppRail 이 react-i18next useTranslation 으로 직접 구독 → vitest.setup 기본 passthrough t.
- *  - 클릭 배선: 컴포넌트가 hook 을 쓰므로 createRoot+act 라이브 렌더 후 DOM 버튼 click.
- *
- * 신규 계약(원본 대비): rail 은 controlled — appMode prop 으로 aria-current 를 선언적으로 도출하고
- *   onSelect 콜백에 raw mode 만 전달(app-rail.js 의 applyAppMode 주입 패턴 1:1).
+ * 단정:
+ *  - 칸 순서: 홈 · 세션 · 문서 건강 (위) / 가리기 · 설정 (아래). 아이콘 아래 이름 글자.
+ *  - 현재 화면은 주소에서 정한다(pathToRailPage): '/'·모르는 경로 → 홈, '/sessions…' → 세션, '/docs…'(옛 '/meta-docs…') → 문서 건강,
+ *    '/settings' → 설정. 4.17 에는 세션 목록 화면이 없어 '/sessions/:id' 도 세션 칸이다.
+ *  - 누르면 그 화면 주소로(railPath) — 세션은 마지막으로 연 세션 상세, 없으면 '/sessions'.
+ *  - 문서 건강 칸에 손볼 문서 수(값이 있을 때만), 설정 칸에 고칠 것 점 — 점은 버튼 이름에 합쳐 읽힌다.
+ *  - 가리기 버튼: 이름 '가리기' / 켜지면 '가리는 중', aria-pressed.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../test-support/ensure-dom';
-import { AppRail, APP_RAIL_MODES } from '../AppRail';
+import { AppRail, RAIL_PAGES, pathToRailPage, railPath } from '../AppRail';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe('AppRail — 마크업 계약', () => {
-  it('3 모드 버튼(browse/metadocs/settings)을 data-app-mode 로 노출한다', () => {
-    const html = renderToStaticMarkup(<AppRail appMode="browse" onSelect={() => {}} />);
-    for (const mode of APP_RAIL_MODES) {
-      expect(html).toContain(`data-app-mode="${mode}"`);
-    }
-  });
+const K = 'ui:rail';
 
-  it('.app-rail aside + aria-label 을 노출한다(index.html :130 1:1)', () => {
-    const html = renderToStaticMarkup(<AppRail appMode="browse" onSelect={() => {}} />);
-    expect(html).toContain('class="app-rail"');
-    expect(html).toContain('aria-label');
+describe('pathToRailPage · railPath — 주소가 출처', () => {
+  it('주소 → 레일 칸', () => {
+    expect(pathToRailPage('/')).toBe('home');
+    expect(pathToRailPage('/no-such')).toBe('home');
+    expect(pathToRailPage('/sessions')).toBe('sessions');
+    expect(pathToRailPage('/sessions/abc')).toBe('sessions');
+    expect(pathToRailPage('/docs')).toBe('docs');
+    expect(pathToRailPage('/docs/tools')).toBe('docs');
+    expect(pathToRailPage('/meta-docs')).toBe('docs');
+    expect(pathToRailPage('/settings')).toBe('settings');
   });
-
-  it('활성 모드 버튼에만 aria-current="page" 가 부여된다(syncRailButtons 1:1)', () => {
-    const html = renderToStaticMarkup(<AppRail appMode="metadocs" onSelect={() => {}} />);
-    // metadocs 버튼은 aria-current, 나머지는 미부여 — aria-current 출현 횟수 정확히 1.
-    const occurrences = html.match(/aria-current="page"/g) ?? [];
-    expect(occurrences.length).toBe(1);
-    // metadocs 버튼 마크업 안에 aria-current 가 들어있는지 — 버튼 순서 무관 단정 위해 슬라이스 검사.
-    const metaIdx = html.indexOf('data-app-mode="metadocs"');
-    const slice = html.slice(metaIdx - 120, metaIdx + 120);
-    expect(slice).toContain('aria-current="page"');
-  });
-
-  it('appMode=settings 일 때 settings 버튼이 활성(aria-current)', () => {
-    const html = renderToStaticMarkup(<AppRail appMode="settings" onSelect={() => {}} />);
-    const settingsIdx = html.indexOf('data-app-mode="settings"');
-    const slice = html.slice(settingsIdx - 120, settingsIdx + 120);
-    expect(slice).toContain('aria-current="page"');
+  it('레일 칸 → 주소, 세션은 마지막으로 연 세션', () => {
+    expect(railPath('home', null)).toBe('/');
+    expect(railPath('sessions', null)).toBe('/sessions');
+    expect(railPath('sessions', 'a/b')).toBe('/sessions/a%2Fb');
+    expect(railPath('docs', null)).toBe('/docs');
+    expect(railPath('settings', null)).toBe('/settings');
   });
 });
 
-describe('AppRail — 클릭 배선', () => {
+describe('AppRail — 마크업', () => {
+  const render = (props: Partial<Parameters<typeof AppRail>[0]> = {}) => renderToStaticMarkup(
+    <AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={() => {}} {...props} />,
+  );
+
+  it('홈·세션·문서 건강·설정 네 칸과 이름 글자, 순서는 위 셋 → 가리기 → 설정', () => {
+    const html = render();
+    expect(RAIL_PAGES).toEqual(['home', 'sessions', 'docs', 'settings']);
+    const order = ['data-rail-page="home"', 'data-rail-page="sessions"', 'data-rail-page="docs"', 'data-privacy-mask-toggle', 'data-rail-page="settings"']
+      .map((s) => html.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    for (const p of RAIL_PAGES) expect(html).toContain(`${K}.${p}`);
+    expect(html).toContain('class="product-rail"');
+  });
+
+  it('현재 화면 칸에만 aria-current="page"', () => {
+    const html = render({ page: 'docs' });
+    expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(/<button[^>]*data-rail-page="docs"[^>]*>/.exec(html)?.[0]).toContain('aria-current="page"');
+  });
+
+  it('손볼 문서 수는 값이 있을 때만, 설정 점은 고칠 것이 있을 때만 — 점은 버튼 이름에 합친다', () => {
+    expect(render()).not.toContain('rail-count');
+    expect(render()).not.toContain('rail-dot');
+    const html = render({ docsToFix: 4, settingsAlert: true });
+    expect(html).toMatch(/class="rail-count data-num"[^>]*>4</);
+    expect(html).toContain('class="rail-dot"');
+    expect(html).toContain(`${K}.settings-alert-aria`);
+    expect(html).toContain(`${K}.docs-count-aria`);
+  });
+
+  it('손볼 문서 0 이면 숫자를 보이지 않는다', () => {
+    expect(render({ docsToFix: 0 })).not.toContain('rail-count');
+  });
+});
+
+describe('AppRail — 누르기', () => {
   let container: HTMLElement;
   let root: Root;
   beforeEach(() => {
@@ -68,14 +91,12 @@ describe('AppRail — 클릭 배선', () => {
     document.body.innerHTML = '';
   });
 
-  it('버튼 클릭 시 onSelect(mode) 가 호출된다(app-rail.js 클릭 위임 1:1)', () => {
+  it('칸을 누르면 onSelect(그 칸)', () => {
     const calls: string[] = [];
-    act(() => root.render(<AppRail appMode="browse" onSelect={(m) => calls.push(m)} />));
-    const buttons = container.querySelectorAll('[data-app-mode]');
-    expect(buttons.length).toBe(3);
-    const metaBtn = container.querySelector<HTMLElement>('[data-app-mode="metadocs"]')!;
-    expect(metaBtn).toBeTruthy();
-    act(() => metaBtn.click());
-    expect(calls).toEqual(['metadocs']);
+    act(() => root.render(<AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={(p) => calls.push(p)} />));
+    expect(container.querySelectorAll('[data-rail-page]')).toHaveLength(4);
+    act(() => container.querySelector<HTMLElement>('[data-rail-page="docs"]')!.click());
+    act(() => container.querySelector<HTMLElement>('[data-rail-page="sessions"]')!.click());
+    expect(calls).toEqual(['docs', 'sessions']);
   });
 });

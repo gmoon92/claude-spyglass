@@ -8,9 +8,9 @@
  */
 export { App, AppRoutes, AppModeSync, AppRoutesWithMemoryRouter } from './App';
 export { AppShell } from './AppShell';
-export { AppRail, APP_RAIL_MODES, type AppRailProps } from './AppRail';
+export { AppRail, RAIL_PAGES, pathToRailPage, railPath, type AppRailProps, type RailPage } from './AppRail';
+export { AppStatusBar, type AppStatusBarProps } from './AppStatusBar';
 export { ErrorBanner, type ErrorBannerProps } from './ErrorBanner';
-export { Footer, type FooterProps } from './Footer';
 export { DashboardWarning, SHALLOW_FIX_COMMAND, type DashboardWarningProps } from './DashboardWarning';
 export { BrowseLayout } from './BrowseLayout';
 export { MetaDocsLayout } from './MetaDocsLayout';
