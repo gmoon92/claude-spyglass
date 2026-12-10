@@ -15,6 +15,8 @@
  * 호출 흐름: MetaDocsLayout [문서] 탭 → useDocsHealth → <DocsHealthOverview health onOpenDoc>.
  */
 import { useState, type ReactElement, type ReactNode } from 'react';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { useTranslation } from 'react-i18next';
 import {
   deriveDocsHealthState,
@@ -145,7 +147,7 @@ function ScopeItem({ data }: { data: DocsHealth }): ReactElement | null {
   return (
     <div data-basis="scope" data-tip={t('ui:docs-health.strip.scope-tip')}>
       <dt>{t('ui:docs-health.strip.scope')}</dt>
-      <dd className={all ? undefined : DH_MASK_CLASS}>{all ? t('ui:docs-health.strip.scope-all') : names.join(', ')}</dd>
+      <dd className={all ? undefined : DH_MASK_CLASS}>{all ? t('ui:docs-health.strip.scope-all') : <PrivacyGuard kind="path">{names.join(', ')}</PrivacyGuard>}</dd>
     </div>
   );
 }
@@ -259,6 +261,7 @@ function FixHead(): ReactElement {
 }
 
 function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean; onOpen: () => void }): ReactElement {
+  const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const total = hit.called_turns + hit.manual_turns;
   const pct = total > 0 ? Math.round((hit.called_turns / total) * 100) : 0;
@@ -276,7 +279,7 @@ function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean;
             {t('ui:docs-health.fix.sentence', { total, called: hit.called_turns })}
           </span>
           <span className="dh-sigs">
-            {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`} data-tip={s}>{s}</code>)}
+            {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`} data-tip={privacyMasked ? undefined : s}><PrivacyGuard kind="input">{s}</PrivacyGuard></code>)}
           </span>
         </span>
       </button>

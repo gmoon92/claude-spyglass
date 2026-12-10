@@ -19,7 +19,7 @@
 import { useEffect, useRef } from 'react';
 import { useAnomalyStore } from '../../stores/anomaly-store';
 import { useSSEStore, type SSEStoreState } from '../../stores/sse-store';
-import { sessionTitleOf, type SessionTitle } from './session-title';
+import { sessionAliasOf, sessionTitleOf, type SessionAlias, type SessionTitle } from './session-title';
 
 /** 단건 응답에서 추출한 anomaly 묶음. */
 export interface SessionAnomalies {
@@ -28,6 +28,8 @@ export interface SessionAnomalies {
   turnCount: number | null;
   /** 세션 제목 = 첫 사람 입력(4.17 F31). 같은 단건 응답에 실려 와 머리가 따로 받지 않는다. */
   title: SessionTitle;
+  /** 가리기 별칭 번호(4.17 E5). */
+  alias: SessionAlias;
 }
 
 /**
@@ -37,13 +39,13 @@ export interface SessionAnomalies {
  */
 export function parseAnomaliesResponse(json: unknown): SessionAnomalies {
   const data = (json as { data?: Record<string, unknown> } | null)?.data ?? null;
-  if (!data) return { bloatedSys: null, contextSaturation: null, turnCount: null, title: { state: 'unknown' } };
+  if (!data) return { bloatedSys: null, contextSaturation: null, turnCount: null, title: { state: 'unknown' }, alias: { session: null, project: null } };
   const anomalies = (data.anomalies as Record<string, unknown> | undefined) ?? undefined;
   const bloatedSys = anomalies?.bloated_sys ?? data.bloated_sys ?? null;
   const contextSaturation = anomalies?.context_saturation ?? null;
   const tc = data.turn_count;
   const turnCount = typeof tc === 'number' && Number.isFinite(tc) ? tc : null;
-  return { bloatedSys, contextSaturation, turnCount, title: sessionTitleOf(data) };
+  return { bloatedSys, contextSaturation, turnCount, title: sessionTitleOf(data), alias: sessionAliasOf(data) };
 }
 
 /** useSessionLoad 콜백 — anomaly 도착 시 헤더 갱신 위임(순환 차단: store/detail 측이 주입). */

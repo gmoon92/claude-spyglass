@@ -29,6 +29,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { ToolIcon } from '../../components/render/badges';
 import { Chip, type ChipTone } from '../../components/design-system/chips/Chip';
 import {
@@ -181,7 +182,7 @@ function ClampText({ text, term }: { text: string; term: string }): ReactElement
   return (
     <div className={`chat-clamp${expanded ? ' chat-clamp--open' : ''}`}>
       <div className="chat-clamp-content">
-        <Highlighted text={body} term={term} />
+        <PrivacyGuard kind="content"><Highlighted text={body} term={term} /></PrivacyGuard>
       </div>
     </div>
   );
@@ -304,7 +305,7 @@ export function SystemPinBody({ content }: { content?: string | null }): ReactEl
   const { t } = useTranslation();
   return (
     <div className="llm-input-syspin-body">
-      {content ? <pre>{content}</pre> : <p className="chat-pin-sub">{t('ui:llm-input.system-load-failed')}</p>}
+      {content ? <pre><PrivacyGuard kind="content">{content}</PrivacyGuard></pre> : <p className="chat-pin-sub">{t('ui:llm-input.system-load-failed')}</p>}
     </div>
   );
 }
@@ -463,7 +464,7 @@ function ActionCall({
       </div>
       {sub ? (
         <div className="chat-act-sub">
-          {t('ui:llm-input.chat.tool-use-sub', { tool: item.toolName || 'tool' })} <code>{sub}</code>
+          {t('ui:llm-input.chat.tool-use-sub', { tool: item.toolName || 'tool' })} <code><PrivacyGuard kind="input">{sub}</PrivacyGuard></code>
         </div>
       ) : null}
       {res ? (
@@ -680,7 +681,7 @@ function InspectorPanel({
       </div>
       {insp ? (
         <div className="chat-inspector-body">
-          <Highlighted text={src} term={term} />
+          <PrivacyGuard kind="content"><Highlighted text={src} term={term} /></PrivacyGuard>
         </div>
       ) : (
         <div className="chat-inspector-body chat-inspector-body--empty">

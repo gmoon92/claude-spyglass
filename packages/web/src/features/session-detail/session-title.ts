@@ -18,3 +18,12 @@ export function sessionTitleOf(row: unknown): SessionTitle {
   const text = (v as { text?: unknown } | undefined)?.text;
   return typeof text === 'string' && text ? { state: 'text', text } : { state: 'unknown' };
 }
+
+/** 가리기 별칭 번호(4.17 E5, 서버 Migration 081) — 세션 alias_no·프로젝트 project_alias_no. 없으면 null(번호 없이 가림). */
+export interface SessionAlias { session: number | null; project: number | null }
+
+export function sessionAliasOf(row: unknown): SessionAlias {
+  const r = (row && typeof row === 'object' ? row : {}) as { alias_no?: unknown; project_alias_no?: unknown };
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return { session: n(r.alias_no), project: n(r.project_alias_no) };
+}

@@ -34,6 +34,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Note } from '../../components/design-system/icons';
 import { computePopoverPosition, type PopoverPosition } from './system-reminder-popover';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
 
 /**
  * 신규 reminder 칩 + 팝오버. 원본 buildSystemReminderChip(turn-views.js:794) + popover controller 동치.
@@ -178,7 +179,7 @@ export function SystemReminderChip({
       <div className="turn-system-reminder-popover-body">
         {reminders.map((body, i) => (
           <pre key={i} className="turn-system-reminder-item">
-            {body}
+            <PrivacyGuard kind="content">{body}</PrivacyGuard>
           </pre>
         ))}
       </div>

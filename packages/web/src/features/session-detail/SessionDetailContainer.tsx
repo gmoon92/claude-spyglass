@@ -42,7 +42,7 @@ import { useColResize } from '../../components/use-col-resize';
 import { DetailView } from './DetailView';
 import { useSessionDetail } from './use-session-detail';
 import { SubagentRunsContext, useSubagentRuns } from './use-subagent-runs';
-import type { SessionTitle } from './session-title';
+import type { SessionAlias, SessionTitle } from './session-title';
 import { LoadFailed } from '../../components/LoadFailed';
 import { useSSEStore } from '../../stores/sse-store';
 import type { TurnRow } from './turns-fetcher';
@@ -128,7 +128,7 @@ export interface SessionDetailContainerProps {
    *   contextSaturation: /api/sessions/:id 의 anomalies.context_saturation — 세션 도넛(현재 컨텍스트 %)
    *   입력. 아직 안 받았으면 null(ux-clarity A5).
    */
-  onDetailData?: (data: { turns: TurnRow[]; loading: boolean; contextSaturation: unknown; title: SessionTitle }) => void;
+  onDetailData?: (data: { turns: TurnRow[]; loading: boolean; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias }) => void;
 }
 
 /**
@@ -169,13 +169,15 @@ export function SessionDetailContainer({
   const [contextSaturation, setContextSaturation] = useState<unknown>(null);
   // 세션 제목 = 첫 사람 입력(4.17 F31) — 같은 단건 응답에서 꺼내 머리(BrowseLayout)로 올린다.
   const [title, setTitle] = useState<SessionTitle>({ state: 'unknown' });
+  const [alias, setAlias] = useState<SessionAlias>({ session: null, project: null });
   useEffect(() => {
     setContextSaturation(null); // 세션 전환 시 이전 세션 값 제거.
     setTitle({ state: 'unknown' });
+    setAlias({ session: null, project: null });
   }, [sessionId]);
   useEffect(() => {
-    onDetailData?.({ turns, loading, contextSaturation, title });
-  }, [turns, loading, contextSaturation, title, onDetailData]);
+    onDetailData?.({ turns, loading, contextSaturation, title, alias });
+  }, [turns, loading, contextSaturation, title, alias, onDetailData]);
 
   // 보조 탭 데이터(원본 setDetailView lazy 로드 대응) — 탭 활성일 때만 fetch.
   const llm = useLlmInput(sessionId, detailTab === 'llm');
@@ -202,6 +204,7 @@ export function SessionDetailContainer({
     // context_saturation 만 받아 세션 도넛(onDetailData)으로 올린다(ux-clarity A5).
     setContextSaturation(a.contextSaturation ?? null);
     setTitle(a.title);
+    setAlias(a.alias);
   }, []);
   // refreshKey=턴 수 — 새 턴이 쌓이면 현재 컨텍스트 값을 다시 받는다(세션을 처음 연 시점 값에 멈추지 않게).
   useSessionLoad(sessionId, { onAnomalies, refreshKey: turns.length });

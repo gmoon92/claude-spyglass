@@ -15,6 +15,7 @@
  * 호출 흐름: BrowseLayout .charts-inner(기본 화면) → <UsageInsights project sessions onOpenSession/> → useUsageToday → View.
  */
 import { Fragment, type ReactElement } from 'react';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { USAGE_METHOD } from './usage-method';
@@ -29,6 +30,9 @@ export interface UsageSessionLike {
   id: string;
   project_name?: string | null;
   first_prompt_payload?: string | null;
+  /** 가리기 고정 별칭 번호(4.17 E5, 서버 Migration 081). */
+  alias_no?: number | null;
+  project_alias_no?: number | null;
 }
 
 export interface UsageInsightsViewProps {
@@ -52,6 +56,7 @@ export function usageHasContent(data: UsageToday | null | undefined): boolean {
 /** 순수 뷰. 보일 것이 없으면 null. */
 export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsightsViewProps): ReactElement | null {
   const { t, i18n } = useTranslation();
+  const pa = usePrivacyAlias();
   if (!data) return null;
   const hasDays = data.days.some((d) => d.weight > 0);
   const top = data.topSessions.filter((s) => s.weight > 0);
@@ -135,8 +140,9 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
                     onClick={() => onOpenSession(s.sessionId)}
                   >
                     <span className="usage-top-tokens">{fmtToken(s.weight)}</span>
-                    <span className="usage-top-text">{title}</span>
-                    {row?.project_name ? <span className="usage-top-project">{row.project_name}</span> : null}
+                    {/* 가리기(4.17 E5): 제목은 '세션 n', 프로젝트는 '프로젝트 n'(서버 고정 번호 alias_no·project_alias_no). */}
+                    <span className="usage-top-text">{pa.session(row?.alias_no ?? null, title)}</span>
+                    {row?.project_name ? <span className="usage-top-project">{pa.project(row?.project_alias_no ?? null, row.project_name)}</span> : null}
                   </button>
                 </li>
               );

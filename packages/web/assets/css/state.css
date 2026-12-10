@@ -96,60 +96,14 @@ td.state-empty-cell,
   font-size: var(--font-meta);
 }
 
-/* === 가리기(화면 공유·캡처용, ux-clarity E4) ================================
-   켜짐 표시: <html data-privacy-mask> — src/lib/privacy-mask.ts 가 붙이고 뗀다.
-   흐리는 칸: 프롬프트·도구 입력(명령·경로)·대화 본문·시스템 프롬프트·파일 경로·진단 정보.
-   숫자 지표(토큰·시간·비율)와 도구 이름은 그대로 둔다. 마우스를 올리거나 키보드로 들어간 칸만 보인다.
-   (그 칸의 호버 툴팁이 원문을 보이는 것도 같은 '올린 곳만 보임' 이라 따로 가리지 않는다.)
-   새 화면에 원문이 나오면 아래 목록에 클래스를 더한다(목록 클래스가 소스에 있는지는
-   src/lib/__tests__/privacy-mask.test.tsx 가 확인한다). */
-html[data-privacy-mask] :is(
-  .prompt-preview,
-  .prompt-expand-content,
-  .sess-row-preview,
-  .detail-session-title,
-  .turn-line-prompt,
-  .turn-system-reminder-popover-body,
-  .chat-clamp-content,
-  .chat-bubble-body,
-  .chat-system-body,
-  .chat-injected-body,
-  .chat-act-sub,
-  .chat-inspector-body,
-  .llm-input-syspin-body,
-  .syslib-detail-content,
-  .meta-doc-source-root,
-  .settings-sheet-diag-row dd,
-  .usage-top-text,
-  .usage-top-project,
-  .dh-masked
-) {
-  filter: blur(5px);
-  transition: filter var(--dur-fast) ease;
-}
-
-html[data-privacy-mask] :is(
-  .prompt-preview,
-  .prompt-expand-content,
-  .sess-row-preview,
-  .detail-session-title,
-  .turn-line-prompt,
-  .turn-system-reminder-popover-body,
-  .chat-clamp-content,
-  .chat-bubble-body,
-  .chat-system-body,
-  .chat-injected-body,
-  .chat-act-sub,
-  .chat-inspector-body,
-  .llm-input-syspin-body,
-  .syslib-detail-content,
-  .meta-doc-source-root,
-  .settings-sheet-diag-row dd,
-  .usage-top-text,
-  .usage-top-project,
-  .dh-masked
-):is(:hover, :focus-within) {
-  filter: none;
+/* === 가리기(화면 공유·캡처용, 4.17 E5 — 흐림 대신 별칭) ==================
+   켜짐 표시: <html data-privacy-mask> — src/lib/privacy-mask.ts 가 붙이고 뗀다(데스크톱 메뉴 막대도 이 표시를 읽는다).
+   원문을 흐리지 않는다 — 켜지면 화면이 원문 대신 별칭을 그린다(src/lib/privacy-alias.ts, src/components/PrivacyGuard.tsx).
+   세션 제목 '세션 n'·프로젝트 '프로젝트 n'(서버 고정 번호), 입력 '입력 가림', 경로 '경로 가림', 본문·진단 정보 '내용 가림'.
+   흐림은 글자가 화면·DOM 에 남고 마우스를 올리면 보였다. 이 절에는 별칭 칸의 모양만 둔다. */
+.privacy-alias {
+  color: var(--text-3);
+  font-style: normal;
 }
 
 /* === 불러오기 실패(ops #15) — components/LoadFailed.tsx =================================

@@ -112,35 +112,41 @@ describe('앱 레일 가리기 버튼', () => {
   });
 });
 
-describe('가리기 CSS — 가리는 칸이 실제 화면에 있다', () => {
+describe('가리기 — 흐림 대신 별칭(4.17 E5)', () => {
   const css = readFileSync(join(WEB, 'assets/css/state.css'), 'utf8');
-  const block = css.slice(css.indexOf('/* === 가리기'));
-  const classes = [...new Set([...block.matchAll(/\.([a-z][a-z0-9-]+)/g)].map((m) => m[1]))];
 
-  /** src 아래 .tsx 전체 본문(테스트 제외). */
+  /** src 아래 파일 본문(테스트 제외) — 경로 → 본문. */
   const sources = (() => {
-    const out: string[] = [];
+    const out = new Map<string, string>();
     const walk = (d: string): void => {
       for (const n of readdirSync(d)) {
         const p = join(d, n);
         if (statSync(p).isDirectory()) { if (n !== '__tests__') walk(p); }
-        else if (p.endsWith('.tsx')) out.push(readFileSync(p, 'utf8'));
+        else if (p.endsWith('.tsx')) out.set(p, readFileSync(p, 'utf8'));
       }
     };
     walk(join(WEB, 'src'));
-    return out.join('\n');
+    return out;
   })();
 
-  it('필수 칸(요청 미리보기·세션 첫 입력·턴 입력·대화 본문·시스템 프롬프트·경로·진단 정보)을 가린다', () => {
-    for (const c of [
-      'prompt-preview', 'prompt-expand-content', 'sess-row-preview', 'turn-line-prompt',
-      'chat-bubble-body', 'chat-act-sub', 'chat-inspector-body', 'syslib-detail-content',
-      'meta-doc-source-root', 'settings-sheet-diag-row', 'usage-top-text',
-    ]) expect(classes, c).toContain(c);
+  it('흐림을 쓰지 않는다 — 켜짐 표시로 글자를 흐리거나 숨기는 CSS 가 없다', () => {
+    expect(css).not.toMatch(/html\[data-privacy-mask\][^{]*\{[^}]*(filter|blur|opacity)/);
+    expect(css).toContain('.privacy-alias');
   });
 
-  it('가리는 클래스가 모두 화면 소스에 있다(이름이 바뀌면 실패)', () => {
-    expect(classes.length).toBeGreaterThan(5);
-    for (const c of classes) expect(sources.includes(`"${c}"`) || sources.includes(`${c} `) || sources.includes(` ${c}`), c).toBe(true);
+  it('원문 칸(요청 미리보기·첫 입력·턴 입력·대화 본문·시스템 프롬프트·경로·진단 정보·홈 비싼 세션)을 그리는 파일이 별칭 도우미를 쓴다', () => {
+    for (const c of [
+      'prompt-preview', 'prompt-expand-content', 'sess-row-preview', 'turn-line-prompt',
+      'chat-clamp-content', 'chat-act-sub', 'chat-inspector-body', 'llm-input-syspin-body', 'syslib-detail-content',
+      'meta-doc-source-root', 'settings-sheet-diag-row', 'usage-top-text', 'turn-system-reminder-popover-body',
+    ]) {
+      // className 속성 안에 쓰인 경우만(주석에 이름만 나오는 파일은 제외).
+      const used = new RegExp(`className=["{\`][^"}\`]*(?<![\\w-])${c}(?![\\w-])`);
+      const files = [...sources].filter(([, body]) => used.test(body));
+      expect(files.length, c).toBeGreaterThan(0);
+      for (const [path, body] of files) {
+        expect(/PrivacyGuard|usePrivacyAlias|SessionRowPreview/.test(body), `${c} @ ${path}`).toBe(true);
+      }
+    }
   });
 });

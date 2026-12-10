@@ -21,6 +21,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { _promptCache, fullDetailFromPayload, type AskQuestion } from './extract';
 import { AskUserQuestionCard } from './AskUserQuestionCard';
+import { PrivacyGuard } from '../PrivacyGuard';
 
 /**
  * 펼침 행 — 원본 expand.ts#togglePromptExpand 의 table 모드 출력(boxHtml 포함)과 동치.
@@ -82,7 +83,7 @@ export function PromptExpandRow({ rid, cols }: { rid: string; cols: number }): R
                 contentRef.current = el;
               }}
             >
-              <AskUserQuestionCard questions={(cached as { questions: AskQuestion[] }).questions} />
+              <PrivacyGuard kind="input"><AskUserQuestionCard questions={(cached as { questions: AskQuestion[] }).questions} /></PrivacyGuard>
             </div>
           ) : (
             <pre
@@ -92,7 +93,7 @@ export function PromptExpandRow({ rid, cols }: { rid: string; cols: number }): R
                 contentRef.current = el;
               }}
             >
-              {fullText ?? (typeof cached === 'string' ? cached : '')}
+              <PrivacyGuard kind="input">{fullText ?? (typeof cached === 'string' ? cached : '')}</PrivacyGuard>
             </pre>
           )}
         </div>
