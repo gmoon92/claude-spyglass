@@ -58,6 +58,7 @@ export interface SessionLike {
   last_activity_at?: string | number | null;
   live_state?: string | null;
   first_prompt_payload?: string | null;
+  first_human_prompt?: { text: string } | null;
   total_tokens?: number;
   bloated_sys?: unknown;
 }

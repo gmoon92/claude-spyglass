@@ -732,5 +732,6 @@
   "docs-health.detail.facts.merged": "{{count}} places merged (same file)",
   "docs-health.detail.facts.model": "Actual model",
   "docs-health.detail.facts.model-session": "Model of the calling session",
-  "docs-health.detail.facts.last-called": "Last called"
+  "docs-health.detail.facts.last-called": "Last called",
+  "detail-view.auto-only-title": "Automated input only"
 }

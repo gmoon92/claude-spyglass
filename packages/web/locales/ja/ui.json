@@ -731,5 +731,6 @@
   "docs-health.detail.facts.merged": "同じファイル {{count}} か所を統合",
   "docs-health.detail.facts.model": "実際のモデル",
   "docs-health.detail.facts.model-session": "呼んだセッションのモデル",
-  "docs-health.detail.facts.last-called": "最後の呼び出し"
+  "docs-health.detail.facts.last-called": "最後の呼び出し",
+  "detail-view.auto-only-title": "自動入力のみのセッション"
 }
