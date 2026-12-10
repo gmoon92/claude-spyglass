@@ -155,6 +155,12 @@ describe('DocsHealthDetail — 동작', () => {
     expect(container.querySelectorAll('[data-dhd-turn]')).toHaveLength(5);
     act(() => { (container.querySelector('[data-action="all"]') as HTMLButtonElement).click(); });
     expect(container.querySelectorAll('[data-dhd-turn]')).toHaveLength(8);
+    // 디자이너 3 직접 대조 #13: 펼친 뒤에는 [접기] 로 처음 5개로 돌아간다(단추가 사라지지 않는다).
+    const collapse = container.querySelector('[data-action="collapse"]') as HTMLButtonElement | null;
+    expect(collapse?.textContent).toContain('ui:docs-health.detail.evidence.collapse');
+    act(() => { collapse!.click(); });
+    expect(container.querySelectorAll('[data-dhd-turn]')).toHaveLength(5);
+    expect(container.querySelector('[data-action="all"]')).not.toBeNull();
   });
 
   it('[연계 흐름] 슬롯이 있으면 두 탭, 고르면 그 내용을 그린다 / 없으면 탭이 없다', () => {

@@ -708,6 +708,7 @@
   "docs-health.detail.evidence.none": "No missed turns in this period",
   "docs-health.detail.evidence.none-body": "Every command in the rule was run through the skill.",
   "docs-health.detail.evidence.show-all": "Show all {{count}}",
+  "docs-health.detail.evidence.collapse": "Show less",
   "docs-health.detail.evidence.recent-only": "Showing the latest {{shown}} (of {{total}} turns).",
   "docs-health.detail.evidence.open-tip": "Open session details",
   "docs-health.detail.rules.title": "Rule source",

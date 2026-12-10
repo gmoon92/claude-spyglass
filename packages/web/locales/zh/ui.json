@@ -707,6 +707,7 @@
   "docs-health.detail.evidence.none": "此期间没有遗漏的轮次",
   "docs-health.detail.evidence.none-body": "规则中的命令都通过技能执行了。",
   "docs-health.detail.evidence.show-all": "显示全部 {{count}} 个",
+  "docs-health.detail.evidence.collapse": "收起",
   "docs-health.detail.evidence.recent-only": "只显示最近 {{shown}} 个（共 {{total}} 轮）。",
   "docs-health.detail.evidence.open-tip": "打开会话详情",
   "docs-health.detail.rules.title": "规则出处",
