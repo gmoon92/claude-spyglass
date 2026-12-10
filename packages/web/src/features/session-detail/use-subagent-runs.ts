@@ -20,6 +20,7 @@ const RunSchema = z.object({
   agent_tool_use_id: z.string().nullable(),
   turn_id: z.string().nullable(),
   tokens_total: z.number(),
+  first_at: z.number(),
 }).passthrough();
 const Envelope = z.object({ success: z.literal(true), data: z.array(RunSchema) }).passthrough();
 

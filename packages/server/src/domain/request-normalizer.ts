@@ -230,6 +230,8 @@ function toolCallToRequest(
     preview: tc.preview ?? undefined,
     event_type: tc.event_type,
     parent_tool_use_id: tc.parent_tool_use_id,
+    // Agent 칩 ↔ 서브에이전트 실행 키(4.17 F26). 빠뜨리면 웹 agentChipUsage 가 실행을 잇지 못한다(5.0.0 S1).
+    tool_use_id: tc.tool_use_id ?? undefined,
     tokens_confidence: tc.tokens_confidence ?? undefined,
   };
 }

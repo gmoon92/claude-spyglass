@@ -22,7 +22,7 @@ const turn = {
   ],
 };
 const runs = (tokens: number, linked = true): SubagentRun[] => [
-  { agent_id: 'a1', agent_type: 'Explore', agent_tool_use_id: linked ? 'tuA' : 'other', turn_id: 'T9', tokens_total: tokens },
+  { agent_id: 'a1', agent_type: 'Explore', agent_tool_use_id: linked ? 'tuA' : 'other', turn_id: 'T9', tokens_total: tokens, first_at: 0 },
 ];
 
 function render(value: SubagentRun[] | null | undefined) {
