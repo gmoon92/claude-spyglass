@@ -73,7 +73,7 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
           ) : data.typicalWeight === 0 ? (
             // 기록은 7일 넘게 있는데 지금 시각까지는 평소 거의 안 썼다(중앙값 0) — 나눌 수 없을 뿐 비교 전이 아니다(검증 R-U7).
             <span className="usage-compare usage-compare--none" data-tip={t(`${K}.compare-tip`)}>
-              <b>{t(`${K}.typical-zero`)}</b>
+              <b>{data.weight > 0 ? t(`${K}.typical-zero`) : t(`${K}.today-none`)}</b>
             </span>
           ) : (
             <span className="usage-compare usage-compare--none" data-tip={t(`${K}.no-compare-tip`)}>
