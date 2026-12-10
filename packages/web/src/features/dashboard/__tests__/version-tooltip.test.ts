@@ -9,7 +9,6 @@ import {
   positionAbovePoint,
   parseCacheTokens,
   tooltipContentKeys,
-  OBS_TOOLTIP_KEYS,
   CACHE_PANEL_TOOLTIP_KEYS,
   STAT_TOOLTIP_KEYS,
 } from '../tooltip';
@@ -39,20 +38,14 @@ describe('tooltip — 위치 산술', () => {
 });
 
 describe('tooltip — 콘텐츠 키 레지스트리', () => {
-  it('obs 키 집합(카드4+카테고리4+anomaly+활동 카드)', () => {
-    expect(OBS_TOOLTIP_KEYS).toContain('token-24h');
-    expect(OBS_TOOLTIP_KEYS).toContain('cat-Agent');
-    expect(OBS_TOOLTIP_KEYS).toContain('anomaly');
-    expect(OBS_TOOLTIP_KEYS).toHaveLength(8);
-  });
   it('cache-panel 키 / stat 키', () => {
     expect([...CACHE_PANEL_TOOLTIP_KEYS]).toEqual(['hit-rate', 'ratio']);
     expect(STAT_TOOLTIP_KEYS).toContain('p95');
   });
   it('tooltipContentKeys: ui.<ns>.<key>.title|desc', () => {
-    expect(tooltipContentKeys('obs-tooltip', 'token-24h')).toEqual({
-      titleKey: 'ui:obs-tooltip.token-24h.title',
-      descKey: 'ui:obs-tooltip.token-24h.desc',
+    expect(tooltipContentKeys('stat-tooltip', 'p95')).toEqual({
+      titleKey: 'ui:stat-tooltip.p95.title',
+      descKey: 'ui:stat-tooltip.p95.desc',
     });
   });
   it('parseCacheTokens: read/write parseInt || 0', () => {

@@ -714,7 +714,7 @@
  *   body[data-app-mode="metadocs"] → #metaDocsRoot { display: ... },  .right-panel { display: none }
  *
  * 좌측 패널 축약:
- *   metadocs 모드에서 .tool-stats-section(obs-panel), 세션 섹션은 숨김.
+ *   metadocs 모드에서 세션 섹션은 숨김.
  *   대신 #metaDocsSummaryCards (사용/미사용/orphan 3카드)가 노출.
  * ========================================================================== */
 
@@ -737,11 +737,9 @@
 body[data-app-mode="browse"] .meta-docs-root { display: none; }
 body[data-app-mode="metadocs"] .right-panel { display: none; }
 
-/* 좌측 패널 축약 — metadocs 모드에서 obs-panel + 세션 + 하단 핸들만 숨김.
+/* 좌측 패널 축약 — metadocs 모드에서 세션 섹션만 숨김.
    상단 핸들(#panelVerticalHandle)은 메타 모드에서도 [프로젝트 ↔ 요약 카드] 분할에 재활용. */
-body[data-app-mode="metadocs"] #panelTools,
-body[data-app-mode="metadocs"] #browserSessionsSection,
-body[data-app-mode="metadocs"] #panelVerticalHandleBottom {
+body[data-app-mode="metadocs"] #browserSessionsSection {
   display: none;
 }
 

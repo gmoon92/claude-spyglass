@@ -2,27 +2,22 @@
 //
 // 원본: spyglass-legacy-ref index.html <aside class="left-panel">(:167~376) 골격 +
 //   left-panel.js renderBrowserProjects/renderBrowserSessions +
-//   obs-panel.js 하단 통계카드 3종(Burn Rate / Cache Health / Live Pulse) +
-//   panel-resize.js / left-panel-vertical-resize.js 리사이저(수평 1 + 수직 2) +
-//   version-check.js #updateBadge(footer).
+//   panel-resize.js / left-panel-vertical-resize.js 리사이저(수평 1 + 수직 1).
+//   하단 관측 카드 3종(토큰 최근 24시간 · 캐시 적중률 · 마지막 활동)은 5.0.0 에서 뺐다(기획 대장 결정 —
+//   원 토큰이 1차 크기로 다시 보여 D1 과 어긋나고, '사용량 오늘' 과 숫자가 헷갈리며, 캐시 적중률은 자세히와 겹쳤다).
 //
-// 레거시 grid 트랙 순서(left-panel.css :26-32 — 6 row, browse 모드):
+// grid 트랙 순서(left-panel.css — browse 모드):
 //   1) #browserProjectsSection (panel-section flex-section) — 프로젝트 테이블
 //   2) #panelVerticalHandle              — 프로젝트 ↔ 세션 상하 분할
-//   3) #browserSessionsSection (panel-section flex-section) — panel-header + 세션 테이블
-//   4) #panelVerticalHandleBottom        — 세션 ↔ obs 상하 분할
-//   5) #panelTools (panel-section tool-stats-section) — obs-panel 카드 3종
-//   6) (없음 — 업데이트 배지는 주 화면 v4 에서 상단 줄로 옮겼다)
+//   3) #browserSessionsSection (panel-section flex-section) — panel-header + 세션 테이블(남는 높이를 모두 쓴다)
 //   (.panel-resize-handle / #anomalyBadge 는 absolute/floating — grid 트랙 비대상.)
 //
 // 규칙 준수:
 //   - Sidebar(public) 시그니처 불변. 프로젝트/세션을 별도 섹션 두 벌로 쪼개야 하므로
 //     합성 Sidebar 대신 그 내부 ProjectList / SessionList 를 직접 조합(둘 다 Sidebar.tsx export).
 //     SessionRow 재사용 경로는 SessionList 내부에 그대로 보존.
-//   - 통계카드(BurnRateCard/CacheHealthCard/LivePulseCard)는 features/dashboard import 만, payload 는
-//     use-obs-cards SoT. UpdateBadge/UpdateModal 도 features/dashboard import 만.
-//   - 사이드이펙트(fetch/리사이저/버전폴링)는 전부 훅 내부(use-obs-cards / use-panel-resize / useVersionCheck).
-//   - data-testid / 셀렉터 계약(panel-resize-handle, panel-vertical-handle, panel-section, obs-panel,
+//   - 사이드이펙트(리사이저)는 훅 내부(use-panel-resize).
+//   - data-testid / 셀렉터 계약(panel-resize-handle, panel-vertical-handle, panel-section,
 //     left-panel-footer, update-badge, browser-projects-table) 보존.
 
 import { type ReactElement } from 'react';
@@ -32,12 +27,6 @@ import {
   type ProjectLike,
   type SessionLike,
 } from './Sidebar';
-import {
-  BurnRateCard,
-  CacheHealthCard,
-  LivePulseCard,
-} from '../dashboard';
-import { useObsCards } from './use-obs-cards';
 import { Skeleton } from '../../components/Skeleton';
 import { useSSEStore } from '../../stores/sse-store';
 import { usePanelResize } from './use-panel-resize';
@@ -65,15 +54,12 @@ export interface BrowseSidebarProps {
   projectsLoading?: boolean;
   /** 세션 목록 조회 실패(ops #15) — 빈 목록을 "불러오기 실패 [다시 시도]" 로(SessionList 로 위임). */
   sessionsLoadFailed?: boolean;
-  /** 통계카드 폴링 주기(ms) — 미지정 시 30s(use-obs-cards 기본). 테스트에서 0(폴링 없음) 주입 가능. */
-  obsIntervalMs?: number;
   /** 패널 크롬 라벨(thead/세션 헤더) — 미지정 시 레거시 영문 폴백. */
   chromeLabels?: BrowseSidebarChromeLabels;
 }
 
 /**
- * 브라우즈 좌측 패널 전체 — 프로젝트 섹션 / 수직핸들 / 세션 섹션(panel-header) / 수직핸들2 /
- *   obs 통계카드 3종 / update-badge footer. 레거시 left-panel 구조 1:1.
+ * 브라우즈 좌측 패널 전체 — 프로젝트 섹션 / 수직핸들 / 세션 섹션(panel-header).
  */
 export function BrowseSidebar({
   projects,
@@ -85,16 +71,13 @@ export function BrowseSidebar({
   sessionsLoading,
   projectsLoading,
   sessionsLoadFailed,
-  obsIntervalMs,
   chromeLabels,
 }: BrowseSidebarProps): ReactElement {
   // i18n — react-i18next 단일 경로. 언어 변경 시 useTranslation 구독으로 재렌더 → tr() 재평가.
   const { t: tr } = useTranslation();
-  const obs = useObsCards(obsIntervalMs != null ? { intervalMs: obsIntervalMs } : {});
-  // [다시 시도] — 재연결 신호와 같은 경로로 목록·통계·카드를 다시 읽는다(ops #14·#15).
+  // [다시 시도] — 재연결 신호와 같은 경로로 목록·통계를 다시 읽는다(ops #14·#15).
   const markResync = useSSEStore((s) => s.markResync);
-  const { panelRef, widthHandleRef, vTopHandleRef, vBottomHandleRef, vProjectsRef, vSessionsRef, vToolsRef } =
-    usePanelResize();
+  const { panelRef, widthHandleRef, vTopHandleRef, vProjectsRef, vSessionsRef } = usePanelResize();
 
   // 세션 패널 hint — 선택 → "p · n개", 미선택 → "모든 프로젝트 · n개"(미선택 = 모든 프로젝트, 프로젝트 선택 전체 적용).
   const sessionHint = selectedProject
@@ -192,25 +175,6 @@ export function BrowseSidebar({
               />
             </tbody>
           </table>
-        </div>
-      </div>
-
-      {/* ── 4) 세션 ↔ obs 상하 분할 핸들(레거시 #panelVerticalHandleBottom). ── */}
-      <div
-        className="panel-vertical-handle"
-        id="panelVerticalHandleBottom"
-        data-tip={tr('ui:html.left-panel.vertical-handle-title')}
-        ref={vBottomHandleRef}
-      />
-
-      {/* ── 5) obs 통계카드 3종 — 레거시 #panelTools(panel-body > obs-panel). payload 는 use-obs-cards SoT. ── */}
-      <div className="panel-section tool-stats-section" id="panelTools" ref={vToolsRef}>
-        <div className="panel-body">
-          <div className="obs-panel" id="obsPanel">
-            <BurnRateCard payload={obs.burnRate} failed={obs.failed.burnRate} onRetry={markResync} loading={obs.loading} />
-            <CacheHealthCard payload={obs.cacheHealth} failed={obs.failed.cacheHealth} onRetry={markResync} loading={obs.loading} />
-            <LivePulseCard payload={obs.livePulse} failed={obs.failed.livePulse} onRetry={markResync} loading={obs.loading} />
-          </div>
         </div>
       </div>
     </aside>

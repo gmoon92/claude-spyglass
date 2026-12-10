@@ -26,7 +26,6 @@ import { dirname, join } from 'node:path';
 import { FILTER_GROUPS } from '../../components/FilterBar';
 import { DATE_RANGE_PRESETS } from '../../components/DateRangeDropdown';
 import { CACHE_SLICE_IDS } from '../../components/chart-data';
-import { CATEGORY_CLASS } from '../../features/dashboard/obs-card-data';
 import { DIAGNOSTIC_LINE_KEYS, HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
 import { LANGS, loadLocale } from '../../test-support/locales';
 
@@ -137,7 +136,6 @@ export function dynamicValues(src: string): Record<string, string[]> {
     // hooks/use-tooltip.tsx: data-*-tooltip 값 → <ns>.<값>.title/.desc
     'ui:cache-panel.': cross(attr('cache-panel'), ['title', 'desc']),
     'ui:stat-tooltip.': cross([...attr('stat'), ...attr('ctx')], ['title', 'desc']),
-    'ui:obs-tooltip.': cross([...attr('obs'), ...Object.keys(CATEGORY_CLASS).map((c) => `cat-${c}`)], ['title', 'desc']),
     // 미니 배지: badges.tsx AnomalyBadges 의 flags(lib/anomaly.ts flags.add) 중 키가 있는 것만 툴팁이 뜬다.
     'ui:stat-tooltip.badge.': [...attr('mini-badge'), ...[...src.matchAll(/flags\.add\('([\w-]+)'\)/g)].map((m) => m[1])],
     // use-tooltip.tsx pointHoverContent: ns='ui:stat-tooltip.point-hover' — compaction-trigger 는 서버 auto|manual, 없으면 unknown.

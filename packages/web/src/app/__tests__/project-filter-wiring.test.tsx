@@ -7,8 +7,8 @@
  *
  * 검증 핵심:
  *  - 미선택 = 모든 프로젝트 — project 없이 읽고, 진입해도 프로젝트를 자동으로 고르지 않는다.
- *  - 프로젝트를 고르면 dashboard·requests·stats/cache·사용량(daily·top)·왼쪽 카드 3장(burn-rate·cache-trend·sessions/active)을
- *    project 로 다시 읽는다. 세션 목록은 그대로 전체.
+ *  - 프로젝트를 고르면 dashboard·requests·stats/cache·사용량(daily·top)을 project 로 다시 읽는다
+ *    (왼쪽 카드 3장은 5.0.0 에서 빼서 burn-rate·cache-trend·sessions/active 를 읽지 않는다). 세션 목록은 그대로 전체.
  *  - 실시간 행(SSE)도 그 프로젝트 세션만 표에 남는다.
  *  - 고른 프로젝트를 다시 누르거나 칩 ✕ 를 누르면 풀린다.
  */
@@ -88,7 +88,8 @@ describe('BrowseLayout — 프로젝트 필터', () => {
     expect(useAppStore.getState().selectedProject).toBeNull();
     expect(projectOf('/api/dashboard')).toEqual([null]);
     expect(projectOf('/api/requests')).toEqual([null]);
-    expect(projectOf('/api/metrics/burn-rate')).toEqual([null]);
+    // 왼쪽 관측 카드 3장을 5.0.0 에서 뺐다 — 그 API 를 읽지 않는다.
+    expect(projectOf('/api/metrics/burn-rate')).toEqual([]);
     expect(feedIds()).toEqual(['ra', 'rb']);
     // 세션 목록은 모든 세션
     expect(container.querySelectorAll('[data-session-id]').length).toBe(2);
@@ -108,10 +109,8 @@ describe('BrowseLayout — 프로젝트 필터', () => {
     expect(projectOf('/api/stats/cache')).toContain('beta');
     // 홈 일별 카드(5.0 F05·AS-13)는 /api/usage/today 하나로 사용량·평소 대비·14일·비싼 세션을 받는다 — 프로젝트를 따른다.
     expect(projectOf('/api/usage/today')).toContain('beta');
-    // 왼쪽 카드 3장(토큰·캐시 적중률·활성)도
-    expect(projectOf('/api/metrics/burn-rate')).toContain('beta');
-    expect(projectOf('/api/metrics/cache-trend')).toContain('beta');
-    expect(projectOf('/api/sessions/active')).toContain('beta');
+    // 왼쪽 카드 3장(토큰·캐시 적중률·활성)은 5.0.0 에서 뺐다 — 읽지 않는다.
+    for (const path of ['/api/metrics/burn-rate', '/api/metrics/cache-trend', '/api/sessions/active']) expect(projectOf(path)).toEqual([]);
     // 세션 목록 전체는 다시 읽지 않는다(왼쪽은 모든 세션에서 고른다)
     expect(urls.some((u) => new URL(u, 'http://x').pathname === '/api/sessions')).toBe(false);
     expect(feedIds()).toEqual(['rb']);

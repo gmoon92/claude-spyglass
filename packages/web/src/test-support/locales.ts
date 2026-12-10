@@ -47,7 +47,7 @@ export function under(flat: FlatLocale, prefix: string): FlatLocale {
   return out;
 }
 
-/** prefix 바로 아래 이름들(중복 없이, 등장 순서) — 예: childNames(flat, 'obs-tooltip') → ['token-24h', 'cache-hit', …]. */
+/** prefix 바로 아래 이름들(중복 없이, 등장 순서) — 예: childNames(flat, 'stat-tooltip') → ['sessions', 'p95', …]. */
 export function childNames(flat: FlatLocale, prefix: string): string[] {
   return [...new Set(Object.keys(under(flat, prefix)).map((k) => k.split('.')[0]))];
 }

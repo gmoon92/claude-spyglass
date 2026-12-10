@@ -8,7 +8,7 @@
  * 색 뜻(CSS 토큰): 정상 good → --success(초록), 주의 warn → --warn(주황), 나쁨 bad → --error(빨강).
  *  경계: 70% 이상 정상, 30% 이상 주의, 그 밖은 나쁨. 비율(0..1) 원값으로 비교한다(표시 반올림과 무관).
  *
- * 호출 흐름: cache-stats.computeHitRateView(캐시 패널 막대) · obs-card-data.cacheHealthTrendCls(캐시 카드 점).
+ * 호출 흐름: cache-stats.computeHitRateView(캐시 패널 막대). 왼쪽 위 캐시 카드는 5.0.0 에서 뺐다.
  */
 
 export type HitRateTone = 'good' | 'warn' | 'bad';
