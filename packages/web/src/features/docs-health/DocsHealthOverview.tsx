@@ -14,7 +14,7 @@
  * 의존성: lib/docs-health-api(DocsHealthState·deriveDocsHealthState), ./parts. CSS: meta-docs.css "문서 건강" 절.
  * 호출 흐름: MetaDocsLayout [문서] 탭 → useDocsHealth → <DocsHealthOverview health onOpenDoc>.
  */
-import type { ReactElement, ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   deriveDocsHealthState,
@@ -37,6 +37,8 @@ interface Props {
 }
 
 const DAY_MS = 86_400_000;
+/** 이름이 바뀐 문서 묶음에서 처음 보이는 줄 수 — 나머지는 [n개 더 보기]. */
+const GHOST_PREVIEW = 3;
 
 export function DocsHealthOverview({ health, onOpenDoc }: Props): ReactElement {
   const { t } = useTranslation();
@@ -201,27 +203,40 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
         {data.rules.length > 0 ? <span className="dh-faint">{t('ui:docs-health.fix.rules-count', { count: data.rules.length })}</span> : null}
       </div>
       {body}
-      {ghost.length > 0 ? (
-        <div className="dh-table dh-group" role="table" data-group="ghost">
-          <p className="dh-group-title">{t('ui:docs-health.fix.ghost-group')}</p>
-          {ghost.map((g) => (
-            <div className="dh-row dh-row-static" role="row" key={`${g.kind}:${g.name}`} data-doc={g.name}>
-              <span className="dh-row-main" role="cell">
-                <DocKindTag kind="ghost" iconOnly />
-                <span className="dh-doc-name">{g.name}</span>
-                <span className="dh-sentence">{t('ui:docs-health.fix.ghost-sentence', { count: g.calls })}</span>
-              </span>
-              <span className="dh-faint" role="cell">{t('ui:docs-health.fix.ghost-unregistered')}</span>
-              <span className="dh-go" role="cell">{t('ui:docs-health.fix.ghost-go')}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {ghost.length > 0 ? <GhostGroup ghost={ghost} /> : null}
       {held > 0 && !view.noRules ? (
         <p className="dh-held" data-count={held}>
           <span>{t('ui:docs-health.fix.held', { count: held })}</span>
           <span className="dh-faint">{t('ui:docs-health.fix.held-note')}</span>
         </p>
+      ) : null}
+    </div>
+  );
+}
+
+function GhostGroup({ ghost }: { ghost: NonNullable<DocsHealth['overview']>['ghost'] }): ReactElement {
+  const { t } = useTranslation();
+  const [all, setAll] = useState(false);
+  const shown = all ? ghost : ghost.slice(0, GHOST_PREVIEW);
+  const rest = ghost.length - GHOST_PREVIEW;
+  return (
+    <div className="dh-table dh-group" role="table" data-group="ghost">
+      <p className="dh-group-title">{t('ui:docs-health.fix.ghost-group')}</p>
+      {shown.map((g) => (
+        <div className="dh-row dh-row-static" role="row" key={`${g.kind}:${g.name}`} data-doc={g.name}>
+          <span className="dh-row-main" role="cell">
+            <DocKindTag kind="ghost" iconOnly />
+            <span className="dh-doc-name">{g.name}</span>
+            <span className="dh-sentence">{t('ui:docs-health.fix.ghost-sentence', { count: g.calls })}</span>
+          </span>
+          <span className="dh-faint" role="cell">{t('ui:docs-health.fix.ghost-unregistered')}</span>
+          <span className="dh-go" role="cell">{t('ui:docs-health.fix.ghost-go')}</span>
+        </div>
+      ))}
+      {rest > 0 ? (
+        <button type="button" className="dh-more" data-action="more" aria-expanded={all} onClick={() => setAll((v) => !v)}>
+          {all ? t('ui:docs-health.fix.ghost-less') : t('ui:docs-health.fix.ghost-more', { count: rest })}
+        </button>
       ) : null}
     </div>
   );

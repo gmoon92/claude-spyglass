@@ -829,5 +829,7 @@
   "docs-health.state.retry": "Try again",
   "docs-health.state.empty-title": "Nothing to judge yet",
   "docs-health.state.empty-body": "Called turns build up as you work",
-  "docs-health.fix.broad-go": "Check the rule"
+  "docs-health.fix.broad-go": "Check the rule",
+  "docs-health.fix.ghost-more": "Show {{count}} more",
+  "docs-health.fix.ghost-less": "Show less"
 }

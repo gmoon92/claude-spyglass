@@ -828,5 +828,7 @@
   "docs-health.state.retry": "重试",
   "docs-health.state.empty-title": "还没有可判定的记录",
   "docs-health.state.empty-body": "工作时会积累调用轮次",
-  "docs-health.fix.broad-go": "检查规则"
+  "docs-health.fix.broad-go": "检查规则",
+  "docs-health.fix.ghost-more": "再显示 {{count}} 个",
+  "docs-health.fix.ghost-less": "收起"
 }

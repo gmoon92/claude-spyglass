@@ -145,6 +145,18 @@ describe('클릭', () => {
     expect(copy).toHaveBeenCalledWith(expect.stringContaining('old-report'));
     expect(host.textContent).toContain('ui:docs-health.cleanup.copied');
   });
+  it('이름이 바뀐 문서는 3줄만 보이고 나머지는 더 보기로 편다', () => {
+    const raw = mergedData();
+    raw.ghost = Array.from({ length: 5 }, (_, i) => ({ kind: 'skill', name: `old-${i}`, calls: 5 - i, last_used_at: null }));
+    mount(<DocsHealthOverview health={ready(parsed(raw))} onOpenDoc={() => {}} />);
+    const rows = () => host.querySelectorAll('[data-group="ghost"] [role="row"]').length;
+    expect(rows()).toBe(3);
+    const more = host.querySelector('[data-group="ghost"] [data-action="more"]') as HTMLButtonElement;
+    expect(more.textContent).toContain('ui:docs-health.fix.ghost-more');
+    act(() => more.click());
+    expect(rows()).toBe(5);
+    expect((host.querySelector('[data-group="ghost"] [data-action="more"]') as HTMLElement).textContent).toContain('ui:docs-health.fix.ghost-less');
+  });
   it('정리 후보가 없으면 빈 문장', () => {
     const raw = { ...mergedData(), cleanup: [] };
     mount(<DocsHealthCleanup data={parsed(raw)} copy={async () => true} />);
