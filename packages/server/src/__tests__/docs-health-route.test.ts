@@ -146,6 +146,21 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(second.body.data.summary).toHaveProperty('needs_fix');
   });
 
+  // 콜드 응답 시간(ADR-009 5): 잘린 Bash 행 payload 풀기가 대부분이다. 원본 행은 바뀌지 않으므로 푼 명령을
+  //   요청 id 로 메모해, 결과 캐시(5분)가 지난 뒤 다시 계산할 때는 새 행만 푼다. (이 테스트는 payload 를 지우므로 맨 끝)
+  it('결과 캐시가 지나도 이미 푼 Bash 명령은 다시 읽지 않는다(요청 id 메모)', async () => {
+    clearDocsHealthCache();
+    await get();
+    const t3 = db.instance.query(
+      "SELECT id FROM requests WHERE turn_id = 'T3' AND tool_name = 'Bash' AND tool_detail LIKE 'cd %'",
+    ).get() as { id: string };
+    db.instance.query('DELETE FROM request_payloads WHERE request_id = ?').run(t3.id);
+    clearDocsHealthCache();
+    const { body } = await get();
+    const commit = body.data.rule_hits.find((h: any) => h.doc === 'commit');
+    expect(commit.evidence.map((e: any) => e.turn_id)).toEqual(['T3']);
+  });
+
   it('GET 이외는 처리하지 않는다', async () => {
     const res = await apiRouter(new Request('http://127.0.0.1:45277/api/docs-health', { method: 'POST' }), db.instance);
     expect(res.status).toBe(404);
