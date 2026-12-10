@@ -39,7 +39,7 @@ import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { SessionDetailContainer } from '../features/session-detail';
 import { ContextChart } from '../features/dashboard/ContextChart';
 import { DateRangeDropdown, rangeLabel } from '../components/DateRangeDropdown';
-import { useInRouterContext } from 'react-router-dom';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
@@ -65,6 +65,9 @@ import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import { TimelineMeta } from '../components/TimelineMeta';
 import { LangSwitcher } from '../components/LangSwitcher';
 import { SessionTitleText } from '../features/session-detail/SessionTitleText';
+import { useStatus } from '../lib/status-api';
+import { gettingStartedView, type GettingStartedView } from '../features/getting-started/getting-started';
+import { GettingStarted, FirstRecordNotice, useFirstRecordNotice } from '../features/getting-started/GettingStarted';
 
 /**
  * Chart 색 토큰 폴백 — design-tokens.css 주입 전(SSR/초기) 안전 기본.
@@ -74,6 +77,12 @@ const FALLBACK_TOKENS: ChartTokens = {
   cacheTokens: { read: '#10B981', creation: '#B794F6', others: '#6E7681' },
   typeColors: { prompt: '#d97757', tool_call: '#4ade80', system: '#f59e0b' },
 };
+
+/** 시작하기 — [연결하기] 가 설정의 그 줄로 가야 해서 라우터 안에서만 그린다(라우터 없이 BrowseLayout 만 렌더하는 테스트 호환). */
+function GettingStartedRouted({ view }: { view: GettingStartedView }): ReactElement {
+  const navigate = useNavigate();
+  return <GettingStarted view={view} onGo={(path) => navigate(path)} />;
+}
 
 export function BrowseLayout(): ReactElement {
   // i18n — react-i18next 단일 경로. 자식 컴포넌트는 각자 useTranslation 으로 직접 구독한다(무전역).
@@ -147,6 +156,14 @@ export function BrowseLayout(): ReactElement {
   });
 
   // 표 위에 포인터가 있는 동안 행 순서를 고정 — 새 요청이 끼어들어 누르려던 행이 밀리지 않게(ux-clarity A10).
+  // 시작하기(F07) — 서버가 받은 기록이 전혀 없을 때만 홈 대신 3단계. 상태는 진입·포커스 때만 다시 읽고(주기는 상단 줄 몫),
+  //   첫 기록 도착은 SSE 로 세션·요청이 들어오는 순간 안다(liveCount). 보이다 사라지면 띠 '첫 기록이 들어왔습니다' 한 번.
+  const { data: statusData } = useStatus({ intervalMs: 0 });
+  const liveCount = sessions.length + feed.length + seedRequests.length;
+  const setup = gettingStartedView(statusData, liveCount, tx);
+  const showSetup = setup.show && !detailActive && inRouter;
+  const firstRecord = useFirstRecordNotice(showSetup);
+
   const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery]));
 
   // 피드 Session 셀(sess-id-link) 클릭 → 상세 이동(원본 feed-interactions.js#wireDefaultViewClicks).
@@ -252,7 +269,9 @@ export function BrowseLayout(): ReactElement {
         sessionsLoadFailed={sessionsLoadFailed}
       />
 
-      <main className="right-panel" data-testid="browse-main">
+      <main className={showSetup ? 'right-panel right-panel--setup' : 'right-panel'} data-testid="browse-main">
+        {showSetup ? <GettingStartedRouted view={setup} /> : null}
+        {firstRecord.visible && !showSetup ? <FirstRecordNotice onClose={firstRecord.dismiss} /> : null}
         {/* 상태 한 줄(ux-clarity D1) — 수집·업데이트·설정 누락을 한 줄로. 칸을 누르면 설정의 그 구역(/settings#hooks)으로
             가므로 라우터 안에서만 그린다(라우터 없이 BrowseLayout 만 렌더하는 테스트 호환). */}
         {/* ── chartSection(원본 :395) — 차트 섹션 카드. CSS 는 #chartSection/.view-section 키. ──
