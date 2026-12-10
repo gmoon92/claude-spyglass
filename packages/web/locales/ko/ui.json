@@ -582,6 +582,6 @@
   "status.limits.ok": "구독 한도 여유",
   "status.limits.no-data": "구독 한도 정보 없음",
   "status.limits.warning": "구독 한도 가까움",
-  "status.limits.throttled": "요청 거절 {{count_429_1h}}번 · 최근 1시간",
+  "status.limits.throttled": "최근 1시간 요청 거절 {{count_429_1h}}번",
   "status.limits.rejected": "구독 한도 도달"
 }
