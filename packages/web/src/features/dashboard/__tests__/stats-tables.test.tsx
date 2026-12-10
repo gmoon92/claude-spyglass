@@ -101,9 +101,10 @@ describe('ToolStatsMatrix — 골든마스터', () => {
     expect(html).toContain('ts-mx-head');
     expect(html).toContain('data-ts-sort="tokens"');
     expect(html).toContain('aria-sort="descending"');
-    expect(html).toContain('ts-mx-bar-fill--avg ds-bar-fill');
-    expect(html).toContain('data-tone="success"'); // calls bar
-    expect(html).toContain('mini-badge badge-error ds-badge'); // Bash error_count 2
+    // 5.0.1 T3: 한 줄 행 — 막대·실패 알약 없이 숫자만(실패는 그냥 숫자, 색은 실패율 칸).
+    expect(html).not.toContain('ts-mx-bar');
+    expect(html).not.toContain('mini-badge');
+    expect(html).toMatch(/ts-mx-err"><span class="ts-mx-val">2</); // Bash error_count 2
     expect(html).toContain('data-duration-unavailable="true"'); // Read durMs 0
     expect(html).toContain('confidence-low-mark'); // Read low conf
   });
