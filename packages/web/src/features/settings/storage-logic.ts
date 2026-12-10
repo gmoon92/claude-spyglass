@@ -38,6 +38,10 @@ export interface StorageRow {
   sub: TextRef | null;
   /** 값 색 — good(아낀 공간), warn·error(디스크 판정), null(기본). */
   tone: 'good' | 'warn' | 'error' | null;
+  /** 위 줄에 딸린 보조 줄(들여 쓰고 작게) — 압축으로 아낀 공간은 1차 숫자(사용)의 보조다. */
+  secondary?: boolean;
+  /** 이름 칸 툴팁 문구 키. */
+  tipKey?: string;
 }
 
 export interface StorageRowOptions {
@@ -67,7 +71,8 @@ export function storageRows(u: StorageUsage, o: StorageRowOptions): { main: Stor
 
   const main: StorageRow[] = [
     row('used', `${K}.used`, { value: o.fmtSize(u.total_bytes) }),
-    sizeRow('saved', `${K}.saved`, u.saved_bytes, o.fmtSize, 'good'),
+    // 압축으로 아낀 공간 — 사용 아래 보조 줄(기획 결정: 1차 숫자는 사용). 같은 내용 한 번만 저장(CAS)으로 줄인 크기.
+    { ...sizeRow('saved', `${K}.saved`, u.saved_bytes, o.fmtSize, 'good'), secondary: true, tipKey: `${K}.saved-tip` },
     sizeRow('disk-free', `${K}.disk-free`, u.disk_free_bytes, o.fmtSize, diskTone),
     cleanup
       ? row('last-cleanup', `${K}.last-cleanup`, {

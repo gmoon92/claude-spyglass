@@ -396,3 +396,6 @@ body[data-app-mode="settings"] .main-layout {
 .storage-details { margin: 2px 0 0 12px; }
 .storage-details .storage-kv-row { padding-left: 0; }
 .storage-note { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--text-3); }
+/* 보조 줄 — 위 줄(1차 숫자)에 딸린 값. 들여 쓰고 작게(압축으로 아낀 공간). */
+.storage-kv-row--secondary { padding-top: 0; padding-left: 24px; font-size: 12px; }
+.storage-kv-row--secondary .storage-kv-label { font-weight: 500; color: var(--text-2); }

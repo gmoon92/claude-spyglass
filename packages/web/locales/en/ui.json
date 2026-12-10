@@ -546,7 +546,7 @@
   "status.limits.rejected": "Subscription limit reached",
   "settings-view.sheet.storage.title": "Storage",
   "settings-view.sheet.storage.used": "Used",
-  "settings-view.sheet.storage.saved": "Saved by compression",
+  "settings-view.sheet.storage.saved": "Space saved by compression",
   "settings-view.sheet.storage.disk-free": "Free disk space",
   "settings-view.sheet.storage.last-cleanup": "Last cleanup",
   "settings-view.sheet.storage.retention": "Retention",
@@ -667,5 +667,6 @@
   "top.cond.limits.throttled": "{{count}} requests rejected",
   "top.cond.limits.throttled-tip": "HTTP 429 in the last hour, last at {{at}}. This does not mean the subscription limit was reached",
   "usage-insights.typical-zero": "You rarely use it by this time",
-  "usage-insights.today-none": "No usage yet today"
+  "usage-insights.today-none": "No usage yet today",
+  "settings-view.sheet.storage.saved-tip": "Size saved by storing identical content only once. Without it, this much more space would be used."
 }
