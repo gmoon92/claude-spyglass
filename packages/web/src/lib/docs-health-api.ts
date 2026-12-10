@@ -7,8 +7,8 @@
  *      · 문서 건강 개요(docs·summary·ghost·cleanup)는 서버가 아직 안 줄 수 있다(feat/docs-health-merge 전) → overview=null.
  *        있는데 모양이 틀리면 null(읽지 못함). 행 하나가 틀리면 그 행만 버린다.
  *      · broad(한 단어 서명 규칙)·auto_invocable(K2 자동 호출 대상 여부)이 없는 서버도 읽는다(false·null).
- *  - ruleRatio: 문서 하나의 규칙 결과를 비율로 보일지, 표본이 작아 턴 수(`4 / 6턴`)로 보일지 정한다(기획 6-1 ③).
- *  - deriveDocsHealthState: 화면 상태 ①~⑦ 판정에 쓰는 값(규칙 없음·놓침 0·보류 수·표본 작음·데이터 없음 등).
+ *  - ruleRatio: 문서 하나의 규칙 결과를 % 로 보일지, 사례가 적어 '사례 n/10' 으로 보일지 정한다(기획 K5).
+ *  - deriveDocsHealthState: 화면 상태 ①~⑦ 판정에 쓰는 값(규칙 없음·놓침 0·보류 수·데이터 없음 등).
  *  - fetchDocsHealth / useDocsHealth: 기간·프로젝트가 바뀔 때 읽는다. 상태는 loading(계산 중)·ready·unreadable(읽지 못함).
  *    "없음"(ready 인데 규칙·문서 0)과 "읽지 못함"을 다른 값으로 준다(CON-019).
  *
@@ -23,8 +23,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
 // ── 상수 ──────────────────────────────────────────────────────────────────────
-/** 이 턴 수 미만이면 비율 대신 턴 수를 보인다(기획 6-1 ③ "표본이 작음(사람 턴 20 미만)"). */
-export const SMALL_SAMPLE_TURNS = 20;
+/**
+ * 분모가 이 수 미만이면 % 대신 '사례 n/10' 을 보인다(기획 K5). 분모 = 불림 + 강한 신호 놓침(규칙 기반)
+ * + 사람이 '맞음' 으로 판정한 놓침(5.1, 아직 데이터 없음). 사람 턴 20 은 5.1 판정 후보 기준이라 여기서 쓰지 않는다.
+ */
+export const RATE_MIN_CASES = 10;
 /** 전체 프로젝트를 뜻하는 가상 키(api/fetchers GLOBAL_PROJECT_KEY 와 같은 값) — 쿼리를 붙이지 않는다. */
 const GLOBAL_PROJECT_KEY = '__global__';
 const DOCS_HEALTH_PATH = '/api/docs-health';
@@ -334,16 +337,19 @@ export function parseDocsHealth(raw: unknown): DocsHealth | null {
 // ── 화면 판정 ─────────────────────────────────────────────────────────────────
 export type RuleRatio =
   | { kind: 'none' }
-  | { kind: 'count'; called: number; total: number }
+  | { kind: 'count'; called: number; total: number; needed: number }
   | { kind: 'rate'; rate: number; called: number; total: number };
 
-/** 규칙 결과 → 비율 또는 턴 수. 분모(불린 + 손으로 한 턴)가 0 이면 none, SMALL_SAMPLE_TURNS 미만이면 턴 수. */
+/**
+ * 규칙 결과 → % 또는 사례 수. 분모(불린 턴 + 규칙 기반 놓침 턴)가 0 이면 none, RATE_MIN_CASES 미만이면
+ * count(화면은 '사례 {total}/{needed}'), 그 이상이면 rate.
+ */
 export function ruleRatio(rule: Pick<DocRuleResult, 'called_turns' | 'manual_turns'> | null | undefined): RuleRatio {
   if (!rule) return { kind: 'none' };
   const called = rule.called_turns;
   const total = called + rule.manual_turns;
   if (total <= 0) return { kind: 'none' };
-  if (total < SMALL_SAMPLE_TURNS) return { kind: 'count', called, total };
+  if (total < RATE_MIN_CASES) return { kind: 'count', called, total, needed: RATE_MIN_CASES };
   return { kind: 'rate', rate: called / total, called, total };
 }
 
@@ -354,8 +360,6 @@ export interface DocsHealthViewState {
   noMisses: boolean;
   /** 손볼 문서 수(놓침이 있는 규칙 문서, broad 제외). 서버 needs_fix 가 있으면 그 값. */
   needsFix: number;
-  /** ③ 사람 턴 표본이 SMALL_SAMPLE_TURNS 미만. */
-  smallSample: boolean;
   /** ④ 판정 보류 — 원문 만료·저장소 판정 불가로 보류한 턴 합(규칙 문서별 held_turns). */
   heldTurns: number;
   /** ④·⑦ 출처를 모르는 턴으로 시작한 묶음(데이터 바닥 전 기간 포함). */
@@ -380,7 +384,6 @@ export function deriveDocsHealthState(d: DocsHealth): DocsHealthViewState {
     noRules,
     noMisses: !noRules && missing.length === 0,
     needsFix,
-    smallSample: d.rule_summary.human_turns < SMALL_SAMPLE_TURNS,
     heldTurns: d.rule_hits.reduce((sum, h) => sum + h.held_turns, 0),
     unknownTurns: d.rule_summary.unknown_turns,
     ghostCalls: ov ? Math.max(ov.summary.ghost_calls, ov.ghost.reduce((s, g) => s + g.calls, 0)) : 0,

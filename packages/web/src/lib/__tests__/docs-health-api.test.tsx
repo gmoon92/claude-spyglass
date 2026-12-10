@@ -6,7 +6,7 @@
  *    broad 표지는 feat/docs-health-merge 가 더한다. K2 auto_invocable 은 아직 없다 → 없어도 깨지지 않는다.
  *  - CON-019: "읽지 못함"(요청 실패·모양 틀림)과 "없음"(규칙 0·문서 0)을 다른 값으로 준다.
  *  - CON-030: 판정 보류(held·unknown) 수를 놓침과 따로 센다.
- *  - 기획 6-1 ③: 표본이 작으면(20턴 미만) 비율 대신 `4 / 6턴`.
+ *  - 기획 K5: 분모(불림 + 강한 신호 놓침)가 10 미만이면 % 대신 '사례 n/10'. 20턴은 5.1 판정 후보 기준이라 여기서 쓰지 않는다.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
@@ -17,7 +17,7 @@ import {
   ruleRatio,
   deriveDocsHealthState,
   useDocsHealth,
-  SMALL_SAMPLE_TURNS,
+  RATE_MIN_CASES,
   type DocsHealthState,
   type DocsHealthQuery,
 } from '../docs-health-api';
@@ -102,15 +102,22 @@ describe('parseDocsHealth — 응답 정규화', () => {
   });
 });
 
-describe('ruleRatio — 비율 또는 턴 수(기획 6-1 ③)', () => {
+describe('ruleRatio — 비율 또는 사례 수(기획 K5)', () => {
+  it('기준은 10', () => {
+    expect(RATE_MIN_CASES).toBe(10);
+  });
   it('규칙이 없거나 분모가 0 이면 none', () => {
     expect(ruleRatio(null)).toEqual({ kind: 'none' });
     expect(ruleRatio({ called_turns: 0, manual_turns: 0 })).toEqual({ kind: 'none' });
   });
-  it(`분모가 ${SMALL_SAMPLE_TURNS}턴 미만이면 턴 수(4 / 6)`, () => {
-    expect(ruleRatio({ called_turns: 4, manual_turns: 2 })).toEqual({ kind: 'count', called: 4, total: 6 });
+  it('분모가 10 미만이면 사례 수(사례 6/10)', () => {
+    expect(ruleRatio({ called_turns: 4, manual_turns: 2 })).toEqual({ kind: 'count', called: 4, total: 6, needed: 10 });
+    expect(ruleRatio({ called_turns: 0, manual_turns: 9 })).toEqual({ kind: 'count', called: 0, total: 9, needed: 10 });
   });
-  it(`분모가 ${SMALL_SAMPLE_TURNS}턴 이상이면 비율`, () => {
+  it('분모가 정확히 10 이면 비율(경계)', () => {
+    expect(ruleRatio({ called_turns: 3, manual_turns: 7 })).toEqual({ kind: 'rate', rate: 0.3, called: 3, total: 10 });
+  });
+  it('분모가 10 이상이면 비율', () => {
     expect(ruleRatio({ called_turns: 4, manual_turns: 25 })).toEqual({ kind: 'rate', rate: 4 / 29, called: 4, total: 29 });
   });
 });
@@ -118,7 +125,7 @@ describe('ruleRatio — 비율 또는 턴 수(기획 6-1 ③)', () => {
 describe('deriveDocsHealthState — 화면 상태 판정(기획 6-1 ①~⑦)', () => {
   it('합친 응답: 규칙 있음, 손볼 문서는 서버 needs_fix, 보류 수는 held 합과 출처 모름', () => {
     const s = deriveDocsHealthState(parseDocsHealth(mergedData())!);
-    expect(s).toMatchObject({ noRules: false, noMisses: false, needsFix: 1, heldTurns: 2, unknownTurns: 7, smallSample: false, noData: false, ghostCalls: 2, cleanupCount: 2, overviewReady: true });
+    expect(s).toMatchObject({ noRules: false, noMisses: false, needsFix: 1, heldTurns: 2, unknownTurns: 7, noData: false, ghostCalls: 2, cleanupCount: 2, overviewReady: true });
   });
 
   it('HR2 만 있는 서버: 손볼 문서 수는 broad 가 아닌 놓침 규칙 수로 센다', () => {
@@ -145,9 +152,9 @@ describe('deriveDocsHealthState — 화면 상태 판정(기획 6-1 ①~⑦)', (
     expect(s.needsFix).toBe(0);
   });
 
-  it(`③ 사람 턴이 ${SMALL_SAMPLE_TURNS} 미만이면 smallSample`, () => {
+  it('사람 턴 20 기준(5.1 판정 후보)은 5.0 화면 상태에 없다 — 표본 크기는 문서별 ruleRatio 가 정한다', () => {
     const s = deriveDocsHealthState(parseDocsHealth({ ...ruleOnlyData(), rule_summary: { human_turns: 6, auto_only_turns: 0, unknown_turns: 0, decoded_commands: 0 } })!);
-    expect(s.smallSample).toBe(true);
+    expect('smallSample' in s).toBe(false);
   });
 
   it('데이터 없음: 사람 턴 0 이고 문서도 0', () => {
