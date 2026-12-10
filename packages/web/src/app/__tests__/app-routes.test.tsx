@@ -64,10 +64,22 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
     expect(html).not.toContain('data-testid="settings-layout"');
   });
 
-  it('"/meta-docs" → MetaDocsLayout 마운트', async () => {
+  it('옛 "/meta-docs" 는 화면을 그리지 않고 /docs 로 바꿔 보낸다(Navigate — SSR 은 빈 마크업, 이동은 browse-route-sync.test)', async () => {
     const html = await renderAt('/meta-docs');
+    expect(html).not.toContain('data-testid="browse-main"');
+    expect(html).not.toContain('data-testid="settings-layout"');
+  });
+
+  it('"/docs" → MetaDocsLayout 마운트(4.17 주소, 옛 /meta-docs 는 바꿔 보냄 — browse-route-sync.test)', async () => {
+    const html = await renderAt('/docs');
     expect(html).toContain('data-testid="meta-docs-root"');
     expect(html).not.toContain('data-testid="browse-main"');
+  });
+
+  it('"/sessions/:id" → BrowseLayout 마운트(세션 주소 — 지금 탐색 화면에서 상세)', async () => {
+    const html = await renderAt('/sessions/abc');
+    expect(html).toContain('data-testid="browse-main"');
+    expect(html).not.toContain('data-testid="meta-docs-root"');
   });
 
   it('"/settings" → SettingsLayout 마운트', async () => {
@@ -92,7 +104,7 @@ describe('레이아웃 마운트 계약 — 핵심 컨테이너 region', () => {
   });
 
   it('MetaDocsLayout 은 메타 카탈로그 region 을 마운트한다', async () => {
-    const html = await renderAt('/meta-docs');
+    const html = await renderAt('/docs');
     expect(html).toContain('class="meta-docs-catalog-area"');
   });
 

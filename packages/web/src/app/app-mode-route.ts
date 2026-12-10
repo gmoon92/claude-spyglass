@@ -15,14 +15,18 @@ import type { AppMode } from '../stores/app-store';
 /**
  * 모드별 라우트 경로 상수 — 라우터 <Route path> 와 useNavigate 가 공유하는 SSoT.
  *   browse   → '/'           (기본. 좌측 패널 + 우측 default/detail)
- *   metadocs → '/meta-docs'  (메타 문서 카탈로그/flow/tool-stats)
+ *   metadocs → '/docs'  (메타 문서 카탈로그/flow/tool-stats — 4.17 문서 건강 주소, ADR-417 ADR-001.
+ *                        옛 '/meta-docs' 는 App.tsx LegacyMetaDocsRedirect 가 바꿔 보낸다)
  *   settings → '/settings'   (진단/Hook/Graph/SQLite/Proxy 6 패널)
  */
 export const ROUTE_PATHS = {
   browse: '/',
-  metadocs: '/meta-docs',
+  metadocs: '/docs',
   settings: '/settings',
 } as const;
+
+/** 4.16 까지의 메타 문서 주소 — 즐겨찾기·옛 링크를 /docs 로 바꿔 보낸다. */
+export const LEGACY_METADOCS_PATH = '/meta-docs';
 
 /**
  * appMode → path 매핑(키 집합 = setAppMode 가드와 동일: browse/metadocs/settings).
@@ -41,12 +45,16 @@ export function appModeToPath(mode: AppMode): string {
 
 /**
  * 경로 → appMode 역변환. prefix 기준으로 하위 세그먼트도 흡수한다.
- *   '/meta-docs', '/meta-docs/x' → 'metadocs'
+ *   '/docs', '/docs/tools', 옛 '/meta-docs/x' → 'metadocs'
  *   '/settings',  '/settings/diag' → 'settings'
  *   그 외(미지/빈 문자열) → 'browse' 폴백(main.js applyAppMode 무효값 가드 1:1).
  */
 export function pathToAppMode(path: string): AppMode {
   if (path === ROUTE_PATHS.metadocs || path.startsWith(`${ROUTE_PATHS.metadocs}/`)) {
+    return 'metadocs';
+  }
+  // 옛 주소 — 바꿔 보내기(LegacyMetaDocsRedirect) 직전 한 렌더 동안 모드가 browse 로 깜빡이지 않게.
+  if (path === LEGACY_METADOCS_PATH || path.startsWith(`${LEGACY_METADOCS_PATH}/`)) {
     return 'metadocs';
   }
   if (path === ROUTE_PATHS.settings || path.startsWith(`${ROUTE_PATHS.settings}/`)) {

@@ -7,6 +7,7 @@
 //   App        — 최상위. BrowserRouter + 최상위 SSE 바인딩(useSSE) + AppModeSync + AppRoutes.
 //   AppRoutes  — Routes 정의(테스트 진입점: MemoryRouter 로 감싸 경로별 레이아웃 마운트 검증).
 //   AppModeSync— app-store.appMode ↔ URL 양방향 동기(applyAppMode 의 선언적 대체, app-mode-route SSoT).
+//   BrowseRouteSync — 세션 상세 주소(/sessions/:id)·홈 앵커 ↔ 탐색 화면 상태(ADR-417 ADR-001).
 //
 // init 순서(tasks.json verify §2: store hydrate → 라우터 마운트 → SSE 연결):
 //   1) store hydrate: app-store persist 미들웨어가 모듈 로드 시 자동 복원(activeRange). 별도 호출 불요.
@@ -21,11 +22,13 @@
 import { Suspense, lazy, useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import {
-  BrowserRouter, MemoryRouter, Routes, Route,
+  BrowserRouter, MemoryRouter, Navigate, Routes, Route,
   useLocation, useNavigate,
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
-import { ROUTE_PATHS, appModeToPath, pathToAppMode } from './app-mode-route';
+import { LEGACY_METADOCS_PATH, ROUTE_PATHS, appModeToPath, pathToAppMode } from './app-mode-route';
+import { SESSION_ROUTE } from './browse-route';
+import { BrowseRouteSync } from './BrowseRouteSync';
 import { BrowseLayout } from './BrowseLayout';
 import { AppShell } from './AppShell';
 
@@ -80,11 +83,21 @@ export function AppModeSync(): null {
 }
 
 /**
+ * 옛 /meta-docs(4.16 까지의 메타 문서 주소) → /docs 로 바꿔 보낸다(replace). 하위 경로·쿼리·해시는 그대로 —
+ *   즐겨찾기·옛 링크가 한 번에 새 주소로 간다(ADR-417 ADR-001 결정 1).
+ */
+export function LegacyMetaDocsRedirect(): ReactElement {
+  const { pathname, search, hash } = useLocation();
+  const rest = pathname.slice(LEGACY_METADOCS_PATH.length);
+  return <Navigate replace to={{ pathname: `${ROUTE_PATHS.metadocs}${rest}`, search, hash }} />;
+}
+
+/**
  * Routes 정의(테스트 진입점). 라우터 컨텍스트(Browser/Memory)는 호출처가 제공한다.
- *   '/'           → BrowseLayout
- *   '/meta-docs'  → MetaDocsLayout
- *   '/settings'   → SettingsLayout
- *   그 외          → '/' 리다이렉트(main.js applyAppMode 무효값 가드 1:1).
+ *   '/'·'/sessions/:id'·그 외 → BrowseLayout(경로 없는 레이아웃 라우트 하나 — 세션을 열고 닫아도 다시 마운트되지 않는다)
+ *   '/docs/*'      → MetaDocsLayout(4.17 문서 건강 주소, '/docs/tools' 는 [도구] 탭 자리)
+ *   '/meta-docs/*' → '/docs' 로 바꿔 보냄
+ *   '/settings'    → SettingsLayout
  */
 export function AppRoutes(): ReactElement {
   return (
@@ -92,13 +105,19 @@ export function AppRoutes(): ReactElement {
     //   추가 마크업 없음). browse/미지 경로는 동기라 즉시 렌더(Suspense 무발화).
     <Suspense fallback={null}>
       <Routes>
-        <Route path={ROUTE_PATHS.browse} element={<BrowseLayout />} />
-        <Route path={ROUTE_PATHS.metadocs} element={<MetaDocsLayout />} />
+        {/* 탐색 화면 — '/'·세션 주소·미지 경로가 한 레이아웃 라우트를 공유한다. React Router 는 다른 <Route> 로
+            옮겨 가면 element 를 새로 마운트하므로(형제 라우트 = 다른 트리 위치), 각각 <Route element={<BrowseLayout/>}> 로
+            두면 세션을 열 때마다 BrowseLayout 이 다시 마운트되어 데이터를 다시 받는다. 경로 없는 부모 하나에 두면
+            자식만 바뀌고 BrowseLayout 은 그대로다(자식 element 는 없음 — BrowseLayout 이 Outlet 을 쓰지 않는다).
+            미지 경로도 여기서 BrowseLayout(main.js applyAppMode 무효값 가드 1:1, SSR 단일 렌더에서도 결정적). */}
+        <Route element={<BrowseLayout />}>
+          <Route index element={null} />
+          <Route path={SESSION_ROUTE} element={null} />
+          <Route path="*" element={null} />
+        </Route>
+        <Route path={`${ROUTE_PATHS.metadocs}/*`} element={<MetaDocsLayout />} />
+        <Route path={`${LEGACY_METADOCS_PATH}/*`} element={<LegacyMetaDocsRedirect />} />
         <Route path={ROUTE_PATHS.settings} element={<SettingsLayout />} />
-        {/* 미지 경로 → BrowseLayout 직접 렌더(main.js applyAppMode 무효값 가드 1:1).
-            Navigate(리다이렉트) 대신 직접 마운트해 SSR 단일 렌더에서도 결정적으로 browse 를 노출하고,
-            클라이언트에서는 AppModeSync 가 store.appMode='browse' 로 정정하며 '/' 로 URL 을 정규화한다. */}
-        <Route path="*" element={<BrowseLayout />} />
       </Routes>
     </Suspense>
   );
@@ -116,6 +135,7 @@ export function App(): ReactElement {
   return (
     <BrowserRouter>
       <AppModeSync />
+      <BrowseRouteSync />
       <AppShell>
         <AppRoutes />
       </AppShell>
