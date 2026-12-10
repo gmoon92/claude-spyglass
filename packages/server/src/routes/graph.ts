@@ -286,13 +286,13 @@ function emptyUnifiedFlow(
  *   6) 엣지 (멤버 → group) 재라우팅 + dedup + strength 결정 (pct 기반)
  *
  * 카드 표면 SSoT (이전 ego/sequential 양쪽과 동일):
- *   - count : distinct turn count
- *   - pct   : count / centerTurns (0~1)
+ *   - count : 중심 문서와 같은 턴에 함께 쓰인 distinct turn count(동시 등장)
+ *   - pct   : count / centerTurns (0~1 — 동시 등장이라 100% 를 넘지 않는다)
  *   - invocations : center 만, COUNT(*)
  *   - subRows : MCP 그룹 카드의 도구 리스트
  *   - pills : ['hot'] (center 한정)
  */
-async function enrichUnifiedFlow(
+export async function enrichUnifiedFlow(
   raw: UnifiedFlowResult,
   client: LadybugClient,
   centerKind: MetaDocKind,
@@ -305,7 +305,9 @@ async function enrichUnifiedFlow(
 
   // ── 1) cohort (kind, name) 단위 distinct turn count ──────────────────────
   const cohortPairs = collectCohortPairs(raw.nodes, centerKind, centerName);
-  const statsByKey = await fetchCohortTurnCounts(client, cohortPairs, fromTs, toTs, sessionIds);
+  const statsByKey = await fetchCohortTurnCounts(
+    client, cohortPairs, fromTs, toTs, sessionIds, { kind: centerKind, name: centerName },
+  );
 
   // ── 2) centerTurns / centerInvocations / totalTurns ─────────────────────
   //   프로젝트가 선택되면 카드 숫자·백분율도 그 프로젝트 세션으로 센다(시드와 같은 범위, M-10).
@@ -322,7 +324,7 @@ async function enrichUnifiedFlow(
   const synth = synthesizeByKindName(raw, centerKind, centerName, statsByKey, centerTurns, centerInvocations);
 
   // ── 4) MCP 그룹핑 — column 별 같은 server 2+ → group ────────────────────
-  const grouped = applyMcpGrouping(synth.nodes, synth.columns, centerTurns);
+  const grouped = applyMcpGrouping(synth.nodes, synth.columns, centerTurns, statsByKey);
 
   // ── 5) center HOT pill ───────────────────────────────────────────────────
   const centerPills: ('hot')[] | undefined =
@@ -374,10 +376,16 @@ function collectCohortPairs(
 interface CohortStat {
   count: number;
   pct: number;
+  /** count 를 이룬 턴 id(중심과 같은 턴) — MCP 묶음 카드가 멤버 턴을 겹치지 않게 합칠 때 쓴다. 응답에는 싣지 않는다. */
+  turnIds?: string[];
 }
 
 /**
- * cohort 의 각 (kind, name) 가 등장한 distinct turn 수.
+ * cohort 의 각 (kind, name) 가 **중심 문서와 같은 턴에** 함께 쓰인 distinct turn 수(동시 등장).
+ *
+ * 카드 라벨 `n 턴 · p%` 의 p = n / 중심 턴 수다. 예전에는 n 을 기간 전체에서 그 문서가 쓰인 턴으로 세어
+ * 이웃을 중심보다 자주 쓰면 100% 를 넘었다(검증: '29 턴 116%'). 그래서 중심 문서의 턴 id 를 먼저 읽고
+ * `tc.turn_id IN $centerTurnIds` 로 거른다(시간·프로젝트 범위는 중심 턴 수 fetchCenterMetrics 와 같다).
  *
  * Cypher 패턴 (Ladybug walk semantic — 가변 IN list):
  *   UNWIND $pairs AS p
@@ -394,9 +402,12 @@ async function fetchCohortTurnCounts(
   fromTs: number | undefined,
   toTs: number | undefined,
   sessionIds: string[] | null = null,
+  center: KindNamePair | null = null,
 ): Promise<Map<string, CohortStat>> {
   const map = new Map<string, CohortStat>();
   if (pairs.length === 0) return map;
+  const centerTurnIds = center ? await fetchCenterTurnIds(client, center, fromTs, toTs, sessionIds) : null;
+  if (centerTurnIds !== null && centerTurnIds.length === 0) return map;
 
   // OR 분기로 풀어내기 — UNWIND 대신 안전한 표현.
   const conds: string[] = [];
@@ -411,25 +422,54 @@ async function fetchCohortTurnCounts(
   if (fromTs !== undefined) { timeConds.push('tc.started_at >= $fromTs'); params.fromTs = fromTs; }
   if (toTs !== undefined) { timeConds.push('tc.started_at <= $toTs'); params.toTs = toTs; }
   if (sessionIds !== null) { timeConds.push('tc.session_id IN $sessionIds'); params.sessionIds = sessionIds; }
+  if (centerTurnIds !== null) { timeConds.push('tc.turn_id IN $centerTurnIds'); params.centerTurnIds = centerTurnIds; }
   const timeClause = timeConds.length > 0 ? ` AND ${timeConds.join(' AND ')}` : '';
 
   const cypher =
     `MATCH (md:MetaDocument) <-[:USES]- (tc:ToolCall) ` +
     `WHERE (${conds.join(' OR ')})${timeClause} ` +
-    `RETURN md.kind AS kind, md.name AS name, count(DISTINCT tc.turn_id) AS turnCount`;
+    `RETURN md.kind AS kind, md.name AS name, collect(DISTINCT tc.turn_id) AS turnIds`;
 
   try {
     const result = await client.query(cypher, params);
     // centerTurns 가 0 이면 pct 계산 불가 — 호출자가 0 처리.
     for (const r of result.rows) {
       const key = `${String(r.kind)}::${String(r.name)}`;
-      const count = Number(r.turnCount) || 0;
-      map.set(key, { count, pct: 0 }); // pct 는 centerTurns 알아낸 후 채움
+      const turnIds = Array.isArray(r.turnIds) ? (r.turnIds as unknown[]).map(String) : [];
+      map.set(key, { count: turnIds.length, pct: 0, turnIds }); // pct 는 centerTurns 알아낸 후 채움
     }
   } catch (err) {
     console.warn(`[graph-route] fetchCohortTurnCounts failed: ${err}`);
   }
   return map;
+}
+
+/** 중심 문서가 쓰인 턴 id(시간·프로젝트 범위는 fetchCenterMetrics 의 centerTurns 와 같다). */
+async function fetchCenterTurnIds(
+  client: LadybugClient,
+  center: KindNamePair,
+  fromTs: number | undefined,
+  toTs: number | undefined,
+  sessionIds: string[] | null,
+): Promise<string[]> {
+  const params: Record<string, unknown> = { centerKind: center.kind, centerName: center.name };
+  const conds: string[] = [];
+  if (fromTs !== undefined) { conds.push('tc.started_at >= $fromTs'); params.fromTs = fromTs; }
+  if (toTs !== undefined) { conds.push('tc.started_at <= $toTs'); params.toTs = toTs; }
+  if (sessionIds !== null) { conds.push('tc.session_id IN $sessionIds'); params.sessionIds = sessionIds; }
+  const where = conds.length > 0 ? ` WHERE ${conds.join(' AND ')}` : '';
+  try {
+    const r = await client.query(
+      `MATCH (md:MetaDocument {kind: $centerKind, name: $centerName}) <-[:USES]- (tc:ToolCall)${where} ` +
+        `RETURN collect(DISTINCT tc.turn_id) AS turnIds`,
+      params,
+    );
+    const ids = r.rows[0]?.turnIds;
+    return Array.isArray(ids) ? (ids as unknown[]).map(String) : [];
+  } catch (err) {
+    console.warn(`[graph-route] fetchCenterTurnIds failed: ${err}`);
+    return [];
+  }
 }
 
 async function fetchCenterMetrics(
@@ -536,7 +576,7 @@ function synthesizeByKindName(
     const stat = statsByKey.get(cardId);
     const count = stat?.count ?? 0;
     const pct = centerTurns > 0 ? count / centerTurns : 0;
-    statsByKey.set(cardId, { count, pct }); // pct 채움 (다른 호출자도 참조 가능)
+    statsByKey.set(cardId, { count, pct, turnIds: stat?.turnIds }); // pct 채움 (다른 호출자도 참조 가능)
 
     const existing = cardsByKey.get(cardId);
     if (!existing) {
@@ -595,6 +635,7 @@ function applyMcpGrouping(
   cards: UnifiedFlowNode[],
   columns: UnifiedFlowColumn[],
   centerTurns: number,
+  statsByKey: Map<string, CohortStat> = new Map(),
 ): {
   nodes: UnifiedFlowNode[];
   columns: UnifiedFlowColumn[];
@@ -642,7 +683,12 @@ function applyMcpGrouping(
         for (const m of members) memberToGroupId.set(m.id, groupId);
 
         // group 카드 합성.
-        const totalCount = members.reduce((s, m) => s + (m.data.count ?? 0), 0);
+        // 묶음 턴 수 = 멤버 중 아무 도구나 중심과 함께 쓰인 **고유** 턴 수. 멤버 수를 그냥 더하면 한 턴에 두 도구를
+        //   쓴 턴을 두 번 세어 100% 를 넘는다. 턴 id 를 모르면(통계 없음) 예전처럼 더한다.
+        const memberTurns = members.map((m) => statsByKey.get(m.id)?.turnIds);
+        const totalCount = memberTurns.every((t) => t !== undefined)
+          ? new Set(memberTurns.flatMap((t) => t!)).size
+          : members.reduce((s, m) => s + (m.data.count ?? 0), 0);
         const pct = centerTurns > 0 ? totalCount / centerTurns : 0;
         const earliest = members.reduce(
           (mn, m) => Math.min(mn, m.data.started_at),
