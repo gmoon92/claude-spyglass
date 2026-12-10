@@ -1,5 +1,6 @@
 /**
- * GET /api/sessions/:id — first_human_prompt (4.17 F31). 고르는 규칙은 domain/__tests__/session-title.test.ts.
+ * first_human_prompt (4.17 F31) — 상세(GET /api/sessions/:id)와 목록(GET /api/sessions, /api/projects/:name/sessions)이
+ * 같은 글을 싣는다. 고르는 규칙은 domain/__tests__/session-title.test.ts.
  * 여기서는 응답에 실리는지, 자동 입력만 있으면 null 인지, 기존 필드가 그대로인지만 본다.
  */
 
@@ -45,5 +46,25 @@ describe('GET /api/sessions/:id — first_human_prompt', () => {
   it('자동 입력만 있으면 null', async () => {
     const { body } = await detail('auto-only');
     expect(body.data.first_human_prompt).toBeNull();
+  });
+});
+
+describe('세션 목록 — first_human_prompt (상세 제목과 같은 글)', () => {
+  async function list(path: string) {
+    const res = await apiRouter(new Request(`http://x${path}`), db.instance);
+    return (await res.json() as { data: Array<Record<string, unknown>> }).data;
+  }
+  const byId = (rows: Array<Record<string, unknown>>, id: string) => rows.find((r) => r.id === id);
+
+  it('GET /api/sessions 의 각 세션에 상세와 같은 제목을 싣고, 기존 first_prompt_payload 는 그대로 둔다', async () => {
+    const rows = await list('/api/sessions');
+    expect(byId(rows, 'worker')?.first_human_prompt).toEqual({ request_id: 'w2', timestamp: 3000, text: '결제 모듈 테스트를 정리해 줘' });
+    expect(byId(rows, 'auto-only')?.first_human_prompt).toBeNull();
+    expect(byId(rows, 'worker')).toHaveProperty('first_prompt_payload');
+  });
+
+  it('GET /api/projects/:name/sessions 도 같은 글을 싣는다', async () => {
+    const rows = await list('/api/projects/demo/sessions');
+    expect((byId(rows, 'worker')?.first_human_prompt as { text: string }).text).toBe('결제 모듈 테스트를 정리해 줘');
   });
 });
