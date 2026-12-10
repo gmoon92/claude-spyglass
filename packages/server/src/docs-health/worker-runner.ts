@@ -9,6 +9,7 @@
  * 배포: `bun build --compile` 단일 실행 파일에서는 compute-worker.ts 를 추가 진입점으로 넣어야 한다
  *   (scripts/build-release-tarball.sh, packages/desktop build:server-bin).
  */
+import type { TurnHitSummaryRow } from '@spyglass/storage';
 import type { DocsHealthRange, DocsHealthResult, DocsHealthRunner } from '../hit-rate/service';
 
 const COMPUTE_TIMEOUT_MS = 60_000;
@@ -22,7 +23,7 @@ const WORKER_SPEC = import.meta.dir.startsWith('/$bunfs')
   ? './docs-health/compute-worker.ts'
   : new URL('./compute-worker.ts', import.meta.url).href;
 
-type Pending = { resolve: (v: DocsHealthResult) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
+type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> };
 
 export interface WorkerRunner extends DocsHealthRunner {
   /** Worker 를 끝낸다(서버 정지). */
@@ -51,13 +52,13 @@ export function createWorkerRunner(dbPath: string): WorkerRunner | null {
   };
   const spawn = (): Worker => {
     const w = new Worker(WORKER_SPEC);
-    w.onmessage = (event: MessageEvent<{ id: number; ok: boolean; value?: DocsHealthResult; error?: string }>) => {
+    w.onmessage = (event: MessageEvent<{ id: number; ok: boolean; value?: unknown; error?: string }>) => {
       const p = pending.get(event.data.id);
       if (!p) return;
       clearTimeout(p.timer);
       pending.delete(event.data.id);
       everSucceeded = true;
-      if (event.data.ok && event.data.value) p.resolve(event.data.value);
+      if (event.data.ok && event.data.value !== undefined) p.resolve(event.data.value);
       else p.reject(new Error(event.data.error ?? 'docs-health worker failed'));
     };
     w.onerror = (event: ErrorEvent) => {
@@ -80,29 +81,31 @@ export function createWorkerRunner(dbPath: string): WorkerRunner | null {
     return null;
   }
 
+  const send = <T>(op: 'docs-health' | 'turn-hits', range: DocsHealthRange, now: number): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      let w: Worker;
+      try {
+        w = worker ?? (worker = spawn());
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error(String(err)));
+        return;
+      }
+      const id = ++seq;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`docs-health worker timed out after ${COMPUTE_TIMEOUT_MS}ms`));
+        // 멈춘 Worker 는 버린다 — 다음 계산이 새로 띄운다.
+        failAll('docs-health worker restarted after timeout');
+        drop();
+      }, COMPUTE_TIMEOUT_MS);
+      pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+      w.postMessage({ id, op, dbPath, range, now });
+    });
+
   return {
     isUsable: () => usable,
-    compute(range: DocsHealthRange, now: number): Promise<DocsHealthResult> {
-      return new Promise<DocsHealthResult>((resolve, reject) => {
-        let w: Worker;
-        try {
-          w = worker ?? (worker = spawn());
-        } catch (err) {
-          reject(err instanceof Error ? err : new Error(String(err)));
-          return;
-        }
-        const id = ++seq;
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new Error(`docs-health worker timed out after ${COMPUTE_TIMEOUT_MS}ms`));
-          // 멈춘 Worker 는 버린다 — 다음 계산이 새로 띄운다.
-          failAll('docs-health worker restarted after timeout');
-          drop();
-        }, COMPUTE_TIMEOUT_MS);
-        pending.set(id, { resolve, reject, timer });
-        w.postMessage({ id, dbPath, range, now });
-      });
-    },
+    compute: (range, now) => send<DocsHealthResult>('docs-health', range, now),
+    computeTurnHits: (range, now) => send<TurnHitSummaryRow[]>('turn-hits', range, now),
     stop(): void {
       failAll('docs-health worker stopped');
       // terminate 대신 닫기 메시지 — Bun 1.3.12 는 모듈(125개)을 불러오는 중인 Worker 를 terminate 하면

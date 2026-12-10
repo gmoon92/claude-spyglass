@@ -74,6 +74,13 @@ export interface DocsHealthRunner {
   compute(range: DocsHealthRange, now: number): Promise<DocsHealthResult>;
   /** false 면 이 환경에서 못 쓰는 실행기(첫 계산 전에 죽은 Worker 등) — 동기 계산으로 돌아간다. 없으면 쓸 수 있음. */
   isUsable?(): boolean;
+  /** 턴 단위 히트 요약 행(5.1 E4)을 메인 스레드 밖에서 판정한다. 없으면 호출처가 동기로 판정한다. */
+  computeTurnHits?(range: DocsHealthRange, now: number): Promise<TurnHitSummaryRow[]>;
+}
+
+/** 지금 넣힌 실행기(못 쓰게 됐으면 null) — 유지보수의 턴 요약 스냅샷이 같은 Worker 를 쓴다. */
+export function activeDocsHealthRunner(): DocsHealthRunner | null {
+  return runner && runner.isUsable?.() !== false ? runner : null;
 }
 
 let runner: DocsHealthRunner | null = null;

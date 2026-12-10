@@ -10,6 +10,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { snapshotTurnHits } from '../docs-health/turn-snapshot';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -151,6 +152,10 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
   // 회수 용량 — 정리 전후 DB(본체+WAL) 크기 차이(저장 공간 줄, 4.17 F30). 잴 수 없으면 null.
   const dbPath = database.getStatus().path;
   const bytesBefore = await dbFilesBytes(dbPath);
+  // 턴 단위 히트 요약(5.1 E4) — 원본을 지우기 전에 묶음별 판정을 365일 표에 찍는다. 실패해도 정리는 이어 간다.
+  await snapshotTurnHits(database.instance, { now: Date.now(), retentionCutoff: cutoff }).catch((err) => {
+    console.warn('[Maintenance] turn hit summary snapshot skipped:', err);
+  });
   // 실제 DB 경로를 함께 넘겨 full VACUUM의 임시 공간 disk 가드가 올바른 파일시스템을 보게 한다.
   const deletedSessions = runRetentionCycle(database.instance, cutoff, dbPath);
 
