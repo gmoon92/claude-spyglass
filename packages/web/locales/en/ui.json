@@ -792,6 +792,7 @@
   "docs-health.fix.no-rule-body": "With a sentence like Skill(\"name\") only in CLAUDE.md or rules, turns that skip the rule are found",
   "docs-health.fix.no-rule-note": "Until then only called and uncalled documents are shown",
   "docs-health.fix.zero": "Every rule was followed",
+  "docs-health.fix.no-human": "No human input in this period",
   "docs-health.fix.broad-group": "Broad rules",
   "docs-health.fix.ghost-group": "Renamed documents",
   "docs-health.fix.ghost-sentence": "Called {{count}} times by the old name",

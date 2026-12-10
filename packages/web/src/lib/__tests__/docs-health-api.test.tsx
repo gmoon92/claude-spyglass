@@ -317,7 +317,8 @@ describe('useDocsHealth — 계산 중 다시 읽기', () => {
 
   it('계산 중이 상한을 넘기면 읽지 못함(무한히 기다리지 않는다)', async () => {
     mockFetch(() => computing(5000));
-    await act(async () => { root.render(<Probe query={{}} />); });
+    // 지난 값 캐시가 없는 기간·프로젝트로 — 캐시가 있으면 그 값을 보인 채 다시 읽기만 멈춘다.
+    await act(async () => { root.render(<Probe query={{ project: 'never-computed' }} />); });
     await flush();
     for (let t = 0; t <= COMPUTING_GIVE_UP_MS; t += 5000) await advance(5000);
     expect(latest?.status).toBe('unreadable');
@@ -416,6 +417,25 @@ describe('useDocsHealth', () => {
     await flush();
     expect(latest?.status).toBe('ready');
     expect(new URL(urls[urls.length - 1], 'http://x').searchParams.get('project')).toBe('toy');
+  });
+
+  it('같은 기간·프로젝트로 다시 열면(뒤로 가기) 지난 값을 바로 보이고 뒤에서 다시 읽는다(직접 대조 #3)', async () => {
+    mockFetch(() => ok());
+    await act(async () => { root.render(<Probe query={{ from: 7, to: 8, project: 'again' }} />); });
+    await flush();
+    expect(latest?.status).toBe('ready');
+    act(() => root.unmount());
+    root = createRoot(container);
+    let release: () => void = () => {};
+    mockFetch(() => new Promise<Response>((res) => { release = () => res(ok(ruleOnlyData())); }));
+    await act(async () => { root.render(<Probe query={{ from: 7, to: 8, project: 'again' }} />); });
+    expect(latest?.status).toBe('ready');
+    expect(latest?.refreshing).toBe(true);
+    expect(latest?.data?.overview).not.toBeNull();
+    await act(async () => { release(); });
+    await flush();
+    expect(latest?.refreshing).toBe(false);
+    expect(latest?.data?.overview).toBeNull();
   });
 
   it('같은 쿼리 객체를 새로 만들어 넘겨도 다시 읽지 않는다', async () => {

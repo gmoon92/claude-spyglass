@@ -791,6 +791,7 @@
   "docs-health.fix.no-rule-body": "在 CLAUDE.md 或 rules 中写有类似 Skill(\"名称\") 专用 的句子时，会查找违反规则的轮次",
   "docs-health.fix.no-rule-note": "在此之前只显示被调用和未被调用的文档",
   "docs-health.fix.zero": "所有规则都已遵守",
+  "docs-health.fix.no-human": "此期间没有人工输入",
   "docs-health.fix.broad-group": "宽泛规则",
   "docs-health.fix.ghost-group": "已改名的文档",
   "docs-health.fix.ghost-sentence": "以旧名称调用 {{count}} 次",

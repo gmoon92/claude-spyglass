@@ -1199,7 +1199,8 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
    /docs/:docId 면 본문을 가로로 나눠 오른쪽에 상세(.dh-detail-dock, 상세 스타일은 위 .dhd-*). */
 .meta-docs-body.dh-with-detail { flex-direction: row; }
 .meta-docs-body.dh-with-detail > .meta-docs-catalog-area { flex: 1 1 auto; min-width: 0; }
-.dh-detail-dock { flex: 0 0 clamp(320px, 36%, 460px); min-width: 0; min-height: 0; display: flex; }
+/* 폭은 공용 상세 패널과 같은 380px(직접 대조 #12). */
+.dh-detail-dock { flex: 0 0 380px; min-width: 0; min-height: 0; display: flex; }
 .dh-detail-dock > * { flex: 1 1 auto; }
 .dh-detail-dock:focus { outline: none; }
 /* 1100 아래에서는 본문 폭을 지키고 상세를 오른쪽 서랍으로 띄운다(시안 대조 #1). */
@@ -1207,7 +1208,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
   .meta-docs-body.dh-with-detail { flex-direction: column; }
   .dh-detail-dock {
     position: fixed; top: var(--shell-top-height, 52px); right: 0; bottom: 0; z-index: 40;
-    width: min(460px, 92vw); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+    width: min(380px, 92vw); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
   }
 }
 
@@ -1291,6 +1292,8 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 .dh-kind { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 12px; }
 .dh-kind-icon { display: inline-flex; }
+/* 종류 아이콘은 중립 회색 — 주의 색은 손볼 점(.dh-fix-mark)에만(K10, 직접 대조 #6). 공용 tool-icon-* 색·글로우를 덮는다. */
+.dh-kind-icon .tool-icon { color: var(--text-3); filter: none; }
 .dh-kind-ghost { color: var(--text-3); }
 .dh-tag { display: inline-flex; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text-3); font-size: 11px; white-space: nowrap; }
 .dh-ratio small { color: var(--text-3); margin-left: 1px; }

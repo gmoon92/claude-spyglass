@@ -494,6 +494,18 @@ export interface DocsHealthState {
  * 서버가 계산 중(202)이면 계산 중을 유지하며 retry_after_ms 마다 다시 읽고, 지난 값(stale)이면 값을 보이며 다시 읽는다.
  * 계산 중이 COMPUTING_GIVE_UP_MS 를 넘으면 읽지 못함, 지난 값은 그때 다시 읽기만 멈춘다.
  */
+/**
+ * 기간·프로젝트별 마지막 값 — 뒤로 가기·탭 왕복으로 화면이 다시 붙을 때 처음부터 '계산 중'을 보이지 않고
+ * 지난 값을 바로 보이며 뒤에서 다시 읽는다(디자이너 직접 대조 #3). 다른 기간 값은 섞지 않는다(키가 다르다).
+ */
+const lastByKey = new Map<string, DocsHealth>();
+const LAST_KEEP = 8;
+function remember(key: string, data: DocsHealth): void {
+  lastByKey.delete(key);
+  lastByKey.set(key, data);
+  if (lastByKey.size > LAST_KEEP) lastByKey.delete(lastByKey.keys().next().value as string);
+}
+
 export function useDocsHealth(query: DocsHealthQuery): DocsHealthState {
   // 값으로 비교할 원시값 — 전역 키는 전체(null)와 같은 요청이다.
   const from = isNum(query.from) ? query.from : undefined;
@@ -501,9 +513,11 @@ export function useDocsHealth(query: DocsHealthQuery): DocsHealthState {
   const project = query.project && query.project !== GLOBAL_PROJECT_KEY ? query.project : null;
   const key = buildUrl({ from, to, project });
 
-  const [state, setState] = useState<{ key: string; status: DocsHealthStatus; data: DocsHealth | null; refreshing: boolean }>(
-    { key, status: 'loading', data: null, refreshing: false },
-  );
+  const initial = (k: string): { key: string; status: DocsHealthStatus; data: DocsHealth | null; refreshing: boolean } => {
+    const cached = lastByKey.get(k);
+    return cached ? { key: k, status: 'ready', data: cached, refreshing: true } : { key: k, status: 'loading', data: null, refreshing: false };
+  };
+  const [state, setState] = useState(() => initial(key));
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
@@ -511,7 +525,7 @@ export function useDocsHealth(query: DocsHealthQuery): DocsHealthState {
     setState((prev) =>
       prev.key === key && prev.status === 'ready'
         ? { ...prev, refreshing: true }
-        : { key, status: 'loading', data: null, refreshing: false },
+        : initial(key),
     );
     const ctrl = new AbortController();
     const started = Date.now();
@@ -533,6 +547,7 @@ export function useDocsHealth(query: DocsHealthQuery): DocsHealthState {
         }
         if (r?.kind === 'ready') {
           const again = r.stale && !overdue;
+          remember(key, r.data);
           setState({ key, status: 'ready', data: r.data, refreshing: again });
           if (again) timer = setTimeout(read, r.retryAfterMs);
           return;
@@ -547,6 +562,9 @@ export function useDocsHealth(query: DocsHealthQuery): DocsHealthState {
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
   // 쿼리가 막 바뀐 렌더(effect 전)에도 이전 기간·프로젝트 값을 보이지 않는다.
-  if (state.key !== key) return { status: 'loading', data: null, refreshing: false, refresh };
+  if (state.key !== key) {
+    const cached = lastByKey.get(key);
+    return cached ? { status: 'ready', data: cached, refreshing: true, refresh } : { status: 'loading', data: null, refreshing: false, refresh };
+  }
   return { status: state.status, data: state.data, refreshing: state.refreshing, refresh };
 }
