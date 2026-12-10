@@ -3,7 +3,7 @@
  *
  * 책임: 진행 바 단일 컴포넌트 스타일.
  *       .ds-bar-track 트랙과 .ds-bar-fill[data-tone] 채움 영역으로 구성된다.
- *       tone 별 그라데이션(--grad-*/--badge-grad-*)과 글로우(--glow-*)를
+ *       tone 별 그라데이션(--grad-*, --badge-grad-*)과 글로우(--glow-*)를
  *       CSS 변수만으로 표현한다. hex 값은 사용하지 않는다.
  *
  * 흡수 대상:
