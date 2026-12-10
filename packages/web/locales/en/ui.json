@@ -665,5 +665,6 @@
   "fix.raw": "Full diff and file location",
   "fix.path-masked": "Path hidden",
   "top.cond.limits.throttled": "{{count}} requests rejected",
-  "top.cond.limits.throttled-tip": "HTTP 429 in the last hour, last at {{at}}. This does not mean the subscription limit was reached"
+  "top.cond.limits.throttled-tip": "HTTP 429 in the last hour, last at {{at}}. This does not mean the subscription limit was reached",
+  "usage-insights.typical-zero": "Usually idle by this time"
 }

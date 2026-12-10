@@ -85,6 +85,13 @@ describe('UsageInsightsView', () => {
     expect(html).not.toContain(`${K}.ratio(`);
   });
 
+  it('기록은 7일 넘게 있는데 이 시각까지는 평소 거의 안 썼으면(중앙값 0) 비교 전이 아니라 그 사실을 보인다(검증 R-U7)', () => {
+    const html = view(today({ ratio: null, typicalWeight: 0, daysOfHistory: 9 }));
+    expect(html).toContain(`${K}.typical-zero`);
+    expect(html).not.toContain(`${K}.no-compare`);
+    expect(html).not.toContain(`${K}.history(`);
+  });
+
   it('14일 막대는 사용량 기준, 오늘 칸 표시, 빈 날은 기록 없음', () => {
     const html = view(today());
     expect(html.match(/class="usage-day-bar"/g)?.length).toBe(14);
@@ -171,7 +178,7 @@ describe('문구 — 4개 언어', () => {
   const KEYS = [
     'aria', 'label', 'label-tip', 'period', 'today-aria', 'ratio', 'typical', 'compare-tip', 'no-compare', 'history',
     'no-compare-tip', 'day-tip', 'day-empty', 'method', 'method-input', 'method-output', 'method-cache-write',
-    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip',
+    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip', 'typical-zero',
   ];
   /** 칸 이름처럼 짧아야 하는 문구 — 영어도 짧게(최종본 6-8, 1024 폭). */
   const SHORT = ['label', 'period', 'no-compare', 'method', 'top-label', 'top-period'];
