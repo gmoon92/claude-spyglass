@@ -17,6 +17,7 @@ import { Menu, app, shell } from 'electron';
 import { checkForUpdates, applyUpdate, applyServerUpgrade } from './auto-updater.js';
 import { updateMenuLabel, serverUpdateMenuLabel } from './update-offer.js';
 import { desktopText } from './desktop-text.js';
+import { REPO_URL } from './update-source.js';
 
 /**
  * macOS 표준 메뉴를 빌드해서 활성화한다. macOS 외 플랫폼에서는 메뉴 자체를 비활성(null)으로 둔다.
@@ -107,7 +108,7 @@ export function buildAppMenu(offer = null, serverOffer = null) {
         {
           label: m.github,
           click: async () => {
-            await shell.openExternal('https://github.com/');
+            await shell.openExternal(REPO_URL);
           },
         },
       ],
