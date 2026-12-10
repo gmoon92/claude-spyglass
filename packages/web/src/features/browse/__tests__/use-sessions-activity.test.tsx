@@ -1,5 +1,5 @@
 /**
- * @vitest-environment happy-dom
+ * @vitest-environment jsdom
  *
  * useSessionsActivity — 보이는 세션 id 묶음으로 /api/sessions/activity 를 한 번 부르고 결과를 id → 값으로 준다(4.17 F08).
  * 다시 받기 규칙은 공용 훅(use-session-batch)이라 use-sessions-context.test 가 함께 지킨다.
