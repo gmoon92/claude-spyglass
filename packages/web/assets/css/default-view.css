@@ -569,10 +569,13 @@ canvas { display: block; }
 
 /* 홈 최근 요청 머리(H4) — 1024px 등 좁으면 필터 칩이 두 줄로 꺾였다. 칩은 한 줄(넘치면 가로 스크롤), 검색칸이 먼저 줄어든다.
    세션 상세의 같은 컨트롤(.view-tab-bar-controls)은 건드리지 않는다. '최근 요청' 제목 nowrap 은 compact #9. */
-#defaultView .view-section-header > .feed-controls { flex-wrap: nowrap; min-width: 0; }
-#defaultView .type-filter-btns { flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+/* 컨트롤 묶음은 제목 뒤 남는 폭을 다 쓰고 오른쪽에 붙는다(N1) — 내용 폭(flex 0 1 auto)에 맞추면 Chrome 이 가로 스크롤 칩 줄의
+   내용 폭을 실제보다 작게 세어 1440 에서도 마지막 'MCP' 칩이 22px 잘렸다. */
+#defaultView .view-section-header > .feed-controls { flex: 1 1 auto; justify-content: flex-end; flex-wrap: nowrap; min-width: 0; }
+#defaultView .type-filter-btns { flex: 0 1 auto; flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; }
 #defaultView .type-filter-btns::-webkit-scrollbar { display: none; }
 #defaultView .type-filter-btns .filter-group { flex-wrap: nowrap; flex-shrink: 0; }
-#defaultView .feed-search { flex: 0 1 200px; min-width: 110px; }
+/* 좁아지면 검색칸이 먼저 160px 까지 준다(줄어드는 몫은 기준 폭 × flex-shrink 비례라 1000 으로 칩 줄보다 먼저), 그다음 칩 줄이 가로 스크롤. */
+#defaultView .feed-search { flex: 0 1000 200px; min-width: 160px; }
 #defaultView .feed-search .feed-search-input { width: 100%; }
 #defaultView .feed-search .feed-search-input:focus { width: 100%; }
