@@ -468,7 +468,7 @@
   "settings-view.sheet.claude.missing": "Not installed — nothing is recorded without it",
   "settings-view.sheet.tools.label": "Collection tools",
   "settings-view.sheet.tools.missing": "Tools the collection script needs are missing: {{tools}}",
-  "settings-view.sheet.graph.label": "Relation graph",
+  "settings-view.sheet.graph.label": "Relationship graph",
   "settings-view.sheet.graph.missing": "The graph engine is not installed",
   "settings-view.sheet.graph.missing-no-installer": "The graph engine is missing, and neither brew nor npm was found to install it",
   "settings-view.sheet.graph.stopped": "Stopped — records are still saved; restart it to catch up on what was missed",
@@ -574,7 +574,7 @@
   "load-failed.retry": "Retry",
   "load-failed.tip": "Could not read from the server. Check that the server is running, then retry. When there is really no data, \"No data\" is shown instead.",
   "settings-view.sheet.action.restart": "Restart",
-  "settings-view.sheet.graph.restart-confirm": "Restart the relation graph. It catches up from the records saved while it was stopped, and does not change records or settings.",
+  "settings-view.sheet.graph.restart-confirm": "Restart the relationship graph. It catches up from the records saved while it was stopped, and does not change records or settings.",
   "settings-view.sheet.result.graph-restarted": "Restarted — catching up on the missed records",
   "settings-view.sheet.result.graph-restart-stuck": "Restarted, but it is still stopped — copy the diagnostic info and report it"
 }
