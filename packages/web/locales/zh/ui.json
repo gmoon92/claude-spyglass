@@ -830,5 +830,8 @@
   "docs-health.state.empty-body": "工作时会积累调用轮次",
   "docs-health.fix.broad-go": "检查规则",
   "docs-health.fix.ghost-more": "再显示 {{count}} 个",
-  "docs-health.fix.ghost-less": "收起"
+  "docs-health.fix.ghost-less": "收起",
+  "docs-health.catalog.col-misses": "规则遗漏",
+  "docs-health.catalog.col-misses-tip": "规则要求用此技能完成却手动完成的人工轮次数",
+  "docs-health.catalog.no-rule": "无规则"
 }

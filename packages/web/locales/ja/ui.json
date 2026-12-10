@@ -830,5 +830,8 @@
   "docs-health.state.empty-body": "作業すると呼ばれたターンがたまります",
   "docs-health.fix.broad-go": "規則を確認",
   "docs-health.fix.ghost-more": "あと {{count}} 件を表示",
-  "docs-health.fix.ghost-less": "折りたたむ"
+  "docs-health.fix.ghost-less": "折りたたむ",
+  "docs-health.catalog.col-misses": "ルール見落とし",
+  "docs-health.catalog.col-misses-tip": "ルールがこのスキルで行うよう定めた作業を手で行った人のターン数です",
+  "docs-health.catalog.no-rule": "ルールなし"
 }

@@ -831,5 +831,8 @@
   "docs-health.state.empty-body": "Called turns build up as you work",
   "docs-health.fix.broad-go": "Check the rule",
   "docs-health.fix.ghost-more": "Show {{count}} more",
-  "docs-health.fix.ghost-less": "Show less"
+  "docs-health.fix.ghost-less": "Show less",
+  "docs-health.catalog.col-misses": "Rule misses",
+  "docs-health.catalog.col-misses-tip": "Human turns where the work a rule assigns to this skill was done by hand",
+  "docs-health.catalog.no-rule": "No rule"
 }
