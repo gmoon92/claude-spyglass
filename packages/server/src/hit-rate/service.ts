@@ -23,6 +23,7 @@ import { extractRules, matchSignature, type HitRule } from './rules';
 import { judgeRuleMisses, type JudgeCommand, type JudgeResult, type RuleHit } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
+import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -42,7 +43,10 @@ export interface RuleMissesResult {
   };
 }
 
-const cache = new Map<string, { at: number; value: RuleMissesResult }>();
+/** GET /api/docs-health 응답 data — 규칙 기반 놓침(HR2) 필드에 문서 건강 필드를 더한 것. */
+export type DocsHealthResult = RuleMissesResult & DocsOverview;
+
+const cache = new Map<string, { at: number; value: DocsHealthResult }>();
 
 /** 테스트·설정 변경용 캐시 비우기. */
 export function clearDocsHealthCache(): void {
@@ -122,7 +126,7 @@ function makeGitRootOf(): (dir: string) => string | null {
 
 const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
 
-/** 조회 시 계산. 캐시를 보지 않는다 — 라우트는 getRuleMisses 를 쓴다. */
+/** 조회 시 계산. 캐시를 보지 않는다 — 라우트는 getDocsHealth 를 쓴다. */
 export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMissesResult {
   const rules = collectRules(db);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project });
@@ -163,18 +167,19 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMis
 }
 
 /**
+ * 문서 건강 응답 — 규칙 기반 놓침을 계산하고 문서 건강 개요(docs-health/overview)를 더해 함께 캐시한다.
  * 캐시 키는 요청 매개변수 그대로(기본 기간이면 'default') — 기본 기간은 매 요청 `to=now` 라 값으로 키를 만들면 늘 빗나간다.
  * 캐시된 값은 계산한 시점의 range 를 그대로 담는다.
  */
-export function getRuleMisses(
+export function getDocsHealth(
   db: Database,
   cacheKey: string,
   range: DocsHealthRange,
   now = Date.now(),
-): { value: RuleMissesResult; cached: boolean } {
+): { value: DocsHealthResult; cached: boolean } {
   const hit = cache.get(cacheKey);
   if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { value: hit.value, cached: true };
-  const value = computeRuleMisses(db, range);
+  const value = mergeDocsHealth(computeRuleMisses(db, range), buildDocsOverview(db, range, now));
   cache.set(cacheKey, { at: now, value });
   return { value, cached: false };
 }

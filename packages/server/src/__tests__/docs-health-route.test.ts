@@ -111,6 +111,27 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(second.body.data).toEqual(first.body.data);
   });
 
+  it('HR2 필드는 그대로 두고 문서 건강 필드(docs·summary·ghost·cleanup)를 더한다', async () => {
+    clearDocsHealthCache();
+    const { body } = await get();
+    expect(Object.keys(body.data).sort()).toEqual(
+      ['cleanup', 'docs', 'ghost', 'range', 'rule_hits', 'rule_summary', 'rules', 'summary'],
+    );
+    // 카탈로그에 있는 commit 문서 행에 규칙 결과가 붙는다(이름으로).
+    const commit = body.data.docs.find((d: any) => d.name === 'commit');
+    expect(commit.rule).toMatchObject({ called_turns: 1, manual_turns: 1, held_turns: 0, hit_rate: 0.5 });
+    expect(body.data.summary.needs_fix).toBe(2); // commit·push 놓침
+  });
+
+  it('캐시된 응답도 문서 건강 필드를 함께 준다(같은 cacheKey)', async () => {
+    clearDocsHealthCache();
+    await get('?project=hub');
+    const second = await get('?project=hub');
+    expect(second.body.meta.cached).toBe(true);
+    expect(second.body.data.docs).toBeArray();
+    expect(second.body.data.summary).toHaveProperty('needs_fix');
+  });
+
   it('GET 이외는 처리하지 않는다', async () => {
     const res = await apiRouter(new Request('http://127.0.0.1:45277/api/docs-health', { method: 'POST' }), db.instance);
     expect(res.status).toBe(404);

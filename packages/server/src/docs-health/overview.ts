@@ -15,7 +15,7 @@
  *
  * 의존성: @spyglass/storage(listMetaDocsWithUsage·getMetaDocTurnStats·getMetaDocLastCalls·getSubagentUsage·docKey),
  *   routes/meta-docs(collapseLinkedCopies·makeRealpathOf·buildSourceRootExistsCache).
- * 호출 흐름: routes/docs-health.ts(HR2 합친 뒤) → getRuleMisses + buildDocsOverview → mergeDocsHealth → 응답.
+ * 호출 흐름: routes/docs-health.ts → hit-rate/service getDocsHealth(computeRuleMisses + buildDocsOverview → mergeDocsHealth, 5분 캐시) → 응답.
  */
 import type { Database } from 'bun:sqlite';
 import { basename } from 'node:path';
