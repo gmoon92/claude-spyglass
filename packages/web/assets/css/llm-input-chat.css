@@ -481,6 +481,9 @@ button.chat-action.chat-selected { outline-offset: -2px; }
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  /* 남는 너비만 쓰고 넘치면 줄어든다 — 토글(flex-shrink 0) 밑으로 글이 들어가지 않게(5.0.0 S7). */
+  flex: 1 1 auto;
+  overflow: hidden;
   min-width: 0;
   color: var(--text-1);
   font-weight: var(--weight-strong);
@@ -488,6 +491,9 @@ button.chat-action.chat-selected { outline-offset: -2px; }
 }
 .chat-inspector-title .chat-ico { color: var(--text-4); flex-shrink: 0; }
 .chat-inspector-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* 좁으면 메타가 먼저 말줄임되고 제목은 끝까지 남긴다(제목은 너무 길 때만 줄어든다). */
+.chat-inspector-title > .chat-inspector-label { flex: 0 1 auto; max-width: 70%; }
+.chat-inspector-title > .chat-inspector-meta { flex: 0 100 auto; }
 .chat-inspector-toggle {
   margin-left: auto;
   display: inline-flex;
@@ -509,13 +515,22 @@ button.chat-action.chat-selected { outline-offset: -2px; }
 }
 .chat-inspector-toggle button.on { background: var(--raised); color: var(--text-1); }
 .chat-inspector-toggle button:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
-/* 메타(역할·#idx·byte) — 제목 옆 인라인(hd 한 줄 통합). 비강조 data 톤. */
+/* 메타(종류, n번째 메시지, 크기) — 제목 옆 인라인(hd 한 줄 통합). 비강조 data 톤.
+   칸 사이는 가운데점 대신 세로 구분선. 넘치면 말줄임(5.0.0 S7 — 예전엔 줄지 않아 토글 밑으로 들어갔다). */
 .chat-inspector-meta {
   font-size: var(--text-small);
   font-family: var(--font-data);
   font-weight: var(--weight-normal);
   color: var(--text-4);
-  flex-shrink: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-inspector-meta-part + .chat-inspector-meta-part {
+  margin-left: var(--space-2);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--border);
 }
 .chat-inspector-body {
   flex: 1;
