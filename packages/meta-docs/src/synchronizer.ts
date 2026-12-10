@@ -5,6 +5,7 @@
  *  - 주어진 cwd의 project chain + 글로벌(`~/.claude`)을 스캔하여 meta_documents 테이블에 upsert.
  *  - 스캔에 등장하지 않은 기존 행을 deleted_at으로 soft delete (해당 source/source_root 한정).
  *  - cwd별 호출 매핑(meta_doc_resolutions)을 chain 우선순위에 맞춰 다시 계산해 일괄 교체.
+ *  - 문서 내용 해시를 이력(meta_document_versions, Migration 079)에 남긴다 — 같은 내용이면 last_seen_at 만.
  *
  * 호출 트리거:
  *  - SessionStart hook (events.ts)        → syncCwd(cwd)
@@ -24,13 +25,15 @@
  * 의존성: storage 카탈로그 함수, scanner, resolver.
  */
 
-import { existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import type { Database } from 'bun:sqlite';
 import {
   upsertMetaDocument,
   markMissingAsDeleted,
   softDeleteBySourceRoot,
   replaceResolutionsForCwd,
+  recordMetaDocumentVersion,
   type MetaDocSource,
   type MetaDocType,
   type UpsertMetaDocParams,
@@ -304,7 +307,22 @@ function upsertOne(db: Database, c: MetaDocCandidate, seenAt: number): number {
     frontmatter_json: c.frontmatter_json,
     seen_at: seenAt,
   };
-  return upsertMetaDocument(db, params);
+  const id = upsertMetaDocument(db, params);
+  // 내용 이력(Migration 079, ADR-008 결정 2): 해시는 scanner 가 아니라 여기서 계산한다
+  //   — scanner.ts 는 설명 원문(DF1) 담당이라 같은 파일을 둘이 고치지 않게 나눴다(CON-026).
+  const hash = contentHashOf(c.file_path);
+  if (hash) recordMetaDocumentVersion(db, { meta_document_id: id, content_hash: hash, seen_at: seenAt });
+  return id;
+}
+
+/** 파일 전체(frontmatter + 본문) sha256 hex. 경로가 없거나(built-in) 읽지 못하면 null — 이력을 남기지 않는다. */
+function contentHashOf(filePath: string | null): string | null {
+  if (!filePath) return null;
+  try {
+    return createHash('sha256').update(readFileSync(filePath)).digest('hex');
+  } catch {
+    return null;
+  }
 }
 
 function catalogKey(c: { type: MetaDocType; name: string; source: MetaDocSource; source_root: string | null }): string {
