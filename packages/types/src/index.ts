@@ -123,3 +123,6 @@ export {
   type SettingKey,
   type SettingSource,
 } from './settings';
+
+// 빌트인·플러그인 정의 판정 — 카탈로그·문서 건강 공용(단일 출처)
+export { BUILTIN_AGENTS, BUILTIN_SKILLS, isExternalDocName } from './external-docs';

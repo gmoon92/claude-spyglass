@@ -12,6 +12,9 @@
  * @module features/meta-docs/meta-docs-sort
  */
 import { getCollator } from '../../lib/i18n-utils';
+// 빌트인·플러그인 판정 규칙의 단일 출처(서버 문서 건강 개요와 공용). 웹은 @spyglass/types 를 타입으로만 쓴다 —
+//   index 가 Node 전용 설정 로더(node:fs·Bun.YAML)까지 끌어와 브라우저 번들에 넣을 수 없어, 의존성 없는 이 파일만 가져온다.
+import { isExternalDocName } from '../../../../types/src/external-docs';
 
 /**
  * 카탈로그 행(/api/meta-docs). id==null → orphan(호출만 존재), invocations==0 && id!=null → unused.
@@ -65,31 +68,13 @@ export function isRegistered(r: MetaDocRow): boolean {
   return r.id != null;
 }
 /**
- * Claude Code 가 직접 정의한 빌트인 에이전트·스킬 이름. 사용자 파일에 정의가 없어 카탈로그에 등록되지 않지만
- * 정상 사용이다(ux-clarity 점검 M-12). Claude Code 버전마다 늘 수 있다 — 목록에 없는 빌트인은 예전처럼
- * '미등록 호출' 로 보일 뿐 숫자가 틀어지지는 않는다.
- */
-const BUILTIN_AGENTS: ReadonlySet<string> = new Set([
-  'general-purpose', 'Explore', 'Plan', 'statusline-setup', 'claude-code-guide', 'output-style-setup',
-]);
-const BUILTIN_SKILLS: ReadonlySet<string> = new Set([
-  'claude-in-chrome', 'update-config', 'keybindings-help', 'simplify', 'fewer-permission-prompts', 'loop',
-  'schedule', 'claude-api', 'init', 'security-review', 'code-review', 'run', 'plugin-authoring',
-  'workflow-authoring', 'dataviz', 'artifact-design', 'artifact-diagramming', 'artifact-capabilities',
-]);
-
-/**
  * 정의 파일이 없지만 빌트인·플러그인이 정의한 호출인가 — 플러그인 스킬·에이전트는 `플러그인:이름` 꼴이다.
- * 등록 문서(id 있음)는 해당 없음.
+ * 빌트인은 사용자 파일에 정의가 없어 카탈로그에 등록되지 않지만 정상 사용이다(ux-clarity 점검 M-12).
+ * 등록 문서(id 있음)는 해당 없음. 목록에 없는 빌트인은 '미등록 호출' 로 보일 뿐 숫자가 틀어지지는 않는다.
  */
 export function isExternalDefinition(r: MetaDocRow): boolean {
-  if (r.id != null) return false;
-  const name = String(r.name ?? '');
-  if (name === '') return false;
-  if (name.includes(':')) return true;
-  if (r.type === 'agent') return BUILTIN_AGENTS.has(name);
-  if (r.type === 'skill') return BUILTIN_SKILLS.has(name);
-  return false;
+  // 규칙(빌트인 목록·플러그인 이름)은 @spyglass/types 단일 출처 — 문서 건강 개요(서버 헛도는 호출)와 같은 판정.
+  return r.id == null && isExternalDocName(r.type == null ? null : String(r.type), r.name == null ? null : String(r.name));
 }
 
 /** 사용 — 등록 문서나 빌트인·플러그인 정의 중 완료 호출이 있는 것('사용' 배지·'사용만' 필터·호출 순위). */
