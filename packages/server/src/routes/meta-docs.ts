@@ -45,7 +45,7 @@ import { jsonResponse } from './_shared';
 import { syncCwd, syncGlobalOnce, syncAllKnownCwds, pruneDeadSourceRoots } from '@spyglass/meta-docs';
 
 /** source_root 경로 존재 여부 캐시 — 같은 요청 안에서 반복 stat 호출 방지. */
-function buildSourceRootExistsCache(rows: { source_root?: string | null }[]): Map<string, boolean> {
+export function buildSourceRootExistsCache(rows: { source_root?: string | null }[]): Map<string, boolean> {
   const cache = new Map<string, boolean>();
   for (const r of rows) {
     const root = r.source_root;
@@ -60,7 +60,7 @@ function buildSourceRootExistsCache(rows: { source_root?: string | null }[]): Ma
  * 프로젝트가 다른 프로젝트의 `.claude/skills` 를 링크해 쓰면 같은 SKILL.md 가 source_root 마다 다른
  * file_path 로 저장된다. 실제 경로로 비교해야 같은 파일인지 안다.
  */
-function makeRealpathOf(): (p: string) => string {
+export function makeRealpathOf(): (p: string) => string {
   const cache = new Map<string, string>();
   return (p) => {
     let real = cache.get(p);
@@ -229,7 +229,7 @@ async function refreshHandler(req: Request, db: Database): Promise<Response> {
 // 행 접기 — group=name((type, name) 당 1행, 허브 API 함정 2)·링크 복사본(같은 실제 파일 1행)
 // =============================================================================
 
-type MetaDocRowWithExists = ReturnType<typeof listMetaDocsWithUsage>[number] & { source_root_exists: boolean | null };
+export type MetaDocRowWithExists = ReturnType<typeof listMetaDocsWithUsage>[number] & { source_root_exists: boolean | null };
 
 /**
  * 같은 (type, name) 의 카탈로그 행들을 하나로 접는다.
