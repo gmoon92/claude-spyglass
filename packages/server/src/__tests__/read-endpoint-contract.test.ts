@@ -11,6 +11,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { closeLadybugClient } from '@spyglass/storage-graph';
 import {
   SpyglassDatabase,
   createSession,
@@ -78,6 +79,8 @@ beforeAll(() => {
 });
 
 afterAll(() => {
+  // /api/graph/* 계약 검사가 기본 경로(임시 HOME)의 그래프를 연다 — 다음 파일로 열린 채 넘기지 않는다.
+  closeLadybugClient();
   try { db.close(); } catch {}
   try { require('fs').unlinkSync(TEST_DB_PATH); } catch {}
 });
