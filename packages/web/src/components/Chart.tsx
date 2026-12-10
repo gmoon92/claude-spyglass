@@ -222,6 +222,11 @@ export interface TimelineHitPoint {
  * 점 좌표는 computeTimelinePoints(순수) 가 결정.
  * @returns 그린 점의 x 좌표 + 버킷 인덱스 배열(컴포넌트가 mousemove hit-test 에 재사용). 미그림 시 null.
  */
+/** 최근 30분 버킷이 모두 0 — 선·점·면을 그리지 않는다(5.0.0 빈 DB 대조 E3: 바닥 주황 선과 끝 점이 값처럼 보였다). */
+export function isTimelineEmpty(buckets: readonly number[]): boolean {
+  return buckets.every((v) => !v);
+}
+
 export function drawTimelineToCanvas(
   canvas: HTMLCanvasElement | null,
   buckets: number[],
@@ -263,7 +268,7 @@ export function drawTimelineToCanvas(
     ctx.moveTo(padL, y);
     ctx.lineTo(w - padR, y);
     ctx.stroke();
-    if (t > 0) {
+    if (t > 0 && !isTimelineEmpty(data)) {
       ctx.fillStyle = COLORS.textDim;
       ctx.font = '9px monospace';
       ctx.textAlign = 'right';
@@ -285,6 +290,8 @@ export function drawTimelineToCanvas(
   });
 
   const pts = computeTimelinePoints(data, dims);
+  // 모두 0 이면 격자와 시각만 — 바닥에 그은 선·끝 점·y 라벨(1·1 중복)은 값처럼 읽힌다.
+  if (isTimelineEmpty(data)) return pts.map((p, i) => ({ x: p.x, index: i }));
 
   // area fill (orange gradient)
   const grad = ctx.createLinearGradient(0, padT, 0, padT + chartH);

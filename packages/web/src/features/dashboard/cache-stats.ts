@@ -28,7 +28,16 @@ export interface CacheStats {
   hitRate: number;
   cacheReadTokens: number;
   cacheCreationTokens: number;
-  totalInputTokens: number;
+  /** 세션 계산(computeSessionCacheStats)에만 있다 — 전체 /api/stats/cache 응답에는 없다. */
+  totalInputTokens?: number;
+}
+
+/**
+ * 적중률을 말할 근거가 있는가 — 캐시 읽기·쓰기·일반 입력 토큰이 하나라도 있다.
+ * 없으면 적중률 '0%' 는 측정값이 아니라 분모 0 이다(5.0.0 빈 DB 대조 E2: '기록 없음' 으로 보인다).
+ */
+export function hasCacheRecords(data: CacheStats): boolean {
+  return (data.cacheReadTokens || 0) + (data.cacheCreationTokens || 0) + (data.totalInputTokens || 0) > 0;
 }
 
 /**

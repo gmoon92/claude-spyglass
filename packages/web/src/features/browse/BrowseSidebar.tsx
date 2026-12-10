@@ -38,6 +38,7 @@ import {
   LivePulseCard,
 } from '../dashboard';
 import { useObsCards } from './use-obs-cards';
+import { Skeleton } from '../../components/Skeleton';
 import { useSSEStore } from '../../stores/sse-store';
 import { usePanelResize } from './use-panel-resize';
 import { useTranslation } from 'react-i18next';
@@ -173,7 +174,8 @@ export function BrowseSidebar({
         <div className="panel-header">
           <span className="panel-label">{sessionPanelLabel}</span>
           <span className="panel-hint" id="sessionPaneHint">
-            {sessionHint}
+            {/* 첫 시드 전에는 '모든 프로젝트 · 0개' 가 가짜 값이라 스켈레톤(H1). */}
+            {sessionsLoading ? <Skeleton variant="line" width={90} /> : sessionHint}
           </span>
         </div>
         <div className="panel-body">

@@ -32,4 +32,11 @@ describe('HomePulseView', () => {
     expect(none).toMatch(/data-pulse="active"[\s\S]*?>—</);
     expect(none).not.toMatch(/data-pulse="blocked"[\s\S]*?pulse-value--warn/);
   });
+
+  it('첫 응답 전에는 숫자 칸이 스켈레톤 — "—"·"0" 을 값처럼 보이지 않는다(H1), 줄마다 앞 아이콘(H5)', () => {
+    const html = renderToStaticMarkup(<HomePulseView active={null} blocked={null} docsToFix={null} loading />);
+    expect(html.match(/pulse-value--loading/g)).toHaveLength(3);
+    expect(html).not.toContain('>—<');
+    expect(html.match(/class="icon pulse-icon"/g)).toHaveLength(3);
+  });
 });

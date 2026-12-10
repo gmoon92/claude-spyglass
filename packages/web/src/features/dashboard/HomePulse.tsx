@@ -14,6 +14,8 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
+import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
+import { Skeleton } from '../../components/Skeleton';
 import { useDocsToFix } from '../topbar/use-top-data';
 
 const K = 'ui:home-pulse';
@@ -25,6 +27,8 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 
 export interface PulseCounts {
+  /** 첫 응답 전 — 숫자 칸을 스켈레톤으로(H1: '— 세션' 은 값처럼 읽혔다). */
+  loading?: boolean;
   active: number | null;
   blocked: number | null;
   /** 막힌 세션 중 연속 실패가 가장 긴 세션(누르면 연다). */
@@ -63,7 +67,7 @@ async function getData(url: string, signal: AbortSignal): Promise<unknown> {
  *   생겼는데 활동 중이 1분 동안 0 으로 남지 않게 한다(F07 고친 뒤 확인 F4).
  */
 export function usePulseCounts(refreshKey?: string): PulseCounts {
-  const [counts, setCounts] = useState<PulseCounts>({ active: null, blocked: null, firstBlocked: null });
+  const [counts, setCounts] = useState<PulseCounts>({ loading: true, active: null, blocked: null, firstBlocked: null });
   const reload = useRef<() => void>(() => {});
   useEffect(() => {
     let ctrl = new AbortController();
@@ -75,7 +79,7 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
         getData('/api/sessions/active', c.signal),
         getData(`/api/friction?from=${Date.now() - FRICTION_WINDOW_MS}`, c.signal),
       ]).then(([active, friction]) => {
-        if (!c.signal.aborted) setCounts(pulseCounts(active, friction));
+        if (!c.signal.aborted) setCounts({ ...pulseCounts(active, friction), loading: false });
       });
     };
     reload.current = load;
@@ -105,35 +109,41 @@ export interface HomePulseViewProps {
   onOpenBlocked?: () => void;
   /** 손볼 문서 줄 — 라우터 안에서만 링크(테스트·라우터 없는 렌더 호환). */
   docsLink?: boolean;
+  /** 첫 응답 전 — 숫자 칸은 스켈레톤(없음·모름과 다른 모양). */
+  loading?: boolean;
 }
 
 /** 순수 뷰 — 한 줄 = 이름 · 숫자 · 단위(가운데점 없이 칸으로 나눈다). */
-export function HomePulseView({ active, blocked, docsToFix, onOpenBlocked, docsLink = false }: HomePulseViewProps): ReactElement {
+export function HomePulseView({ active, blocked, docsToFix, onOpenBlocked, docsLink = false, loading = false }: HomePulseViewProps): ReactElement {
   const { t } = useTranslation();
-  const value = (n: number | null, warn: boolean) => (
-    <b className={`pulse-value data-num${warn && n ? ' pulse-value--warn' : ''}`}>{n == null ? '—' : n}</b>
-  );
-  const body = (label: string, n: number | null, unit: string, warn: boolean) => (
+  const value = (n: number | null, warn: boolean) =>
+    loading ? (
+      <span className="pulse-value pulse-value--loading" aria-busy="true"><Skeleton variant="line" width={18} /></span>
+    ) : (
+      <b className={`pulse-value data-num${warn && n ? ' pulse-value--warn' : ''}`}>{n == null ? '—' : n}</b>
+    );
+  // 줄마다 앞 아이콘(H5, 시안 pulse() — live·blocked·doc-health, 16px).
+  const body = (icon: ShellIconName, label: string, n: number | null, unit: string, warn: boolean) => (
     <>
-      <span className="pulse-label">{t(label)}</span>
+      <span className="pulse-label"><ShellIcon name={icon} className="pulse-icon" />{t(label)}</span>
       {value(n, warn)}
       <small className="pulse-unit">{t(unit)}</small>
     </>
   );
   return (
     <section className="home-pulse" aria-label={t(`${K}.aria`)}>
-      <div className="pulse-row" data-pulse="active">{body(`${K}.active`, active, `${K}.unit-sessions`, false)}</div>
+      <div className="pulse-row" data-pulse="active">{body('live', `${K}.active`, active, `${K}.unit-sessions`, false)}</div>
       {onOpenBlocked && blocked ? (
         <button type="button" className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)} onClick={onOpenBlocked}>
-          {body(`${K}.blocked`, blocked, `${K}.unit-sessions`, true)}
+          {body('blocked', `${K}.blocked`, blocked, `${K}.unit-sessions`, true)}
         </button>
       ) : (
-        <div className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)}>{body(`${K}.blocked`, blocked, `${K}.unit-sessions`, true)}</div>
+        <div className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)}>{body('blocked', `${K}.blocked`, blocked, `${K}.unit-sessions`, true)}</div>
       )}
       {docsLink ? (
-        <Link className="pulse-row" data-pulse="docs" to={ROUTE_PATHS.metadocs}>{body(`${K}.docs`, docsToFix, `${K}.unit-docs`, true)}</Link>
+        <Link className="pulse-row" data-pulse="docs" to={ROUTE_PATHS.metadocs}>{body('doc-health', `${K}.docs`, docsToFix, `${K}.unit-docs`, true)}</Link>
       ) : (
-        <div className="pulse-row" data-pulse="docs">{body(`${K}.docs`, docsToFix, `${K}.unit-docs`, true)}</div>
+        <div className="pulse-row" data-pulse="docs">{body('doc-health', `${K}.docs`, docsToFix, `${K}.unit-docs`, true)}</div>
       )}
     </section>
   );
@@ -152,6 +162,7 @@ export function HomePulse({ onOpenSession, refreshKey }: { onOpenSession: (sessi
       docsToFix={docsToFix}
       onOpenBlocked={first ? () => onOpenSession(first) : undefined}
       docsLink={inRouter}
+      loading={counts.loading}
     />
   );
 }

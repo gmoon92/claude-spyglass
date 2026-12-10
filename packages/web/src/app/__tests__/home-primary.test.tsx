@@ -25,7 +25,7 @@ function stubFetch(): void {
       weight: 1200, tokens: 27_100_000, typical_weight: null, ratio: null, days_of_history: 3, as_of: NOW, day_start: NOW - 3_600_000,
       days: [{ day_start: NOW - 3_600_000, weight: 1200 }], top_sessions: [],
     };
-    else if (url.includes('/api/stats/cache')) data = { hitRate: 0.93, cacheReadTokens: 0, cacheCreationTokens: 0, savingsTokens: 0, savingsRate: 0 };
+    else if (url.includes('/api/stats/cache')) data = { hitRate: 0.93, cacheReadTokens: 930, cacheCreationTokens: 70, savingsTokens: 930, savingsRate: 0.93 };
     else if (url.includes('/api/friction')) data = { totals: {}, repeated_failures: [], top_failing_tools: [], by_session: [] };
     return new Response(JSON.stringify({ success: true, data }), { status: 200 });
   }) as unknown as typeof fetch;
@@ -85,5 +85,19 @@ describe('홈 1차 자리', () => {
     act(() => root.render(<BrowseLayout />));
     await flush();
     expect($('[data-home-detail-toggle]')!.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('자세히를 연달아 누르면 누른 수대로 바뀐다(H3) — 화살표는 왼쪽 하나, 펼치면 위로', async () => {
+    act(() => root.render(<BrowseLayout />));
+    await flush();
+    const toggle = $('[data-home-detail-toggle]')!;
+    const seen: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      act(() => { toggle.click(); });
+      seen.push(toggle.getAttribute('aria-expanded')!);
+    }
+    expect(seen).toEqual(['true', 'false', 'true', 'false', 'true']);
+    expect($('#chartSection')!.classList.contains('chart-collapsed')).toBe(false);
+    expect(toggle.querySelector('.home-detail-chevron')!.getAttribute('class')).toContain('is-open');
   });
 });

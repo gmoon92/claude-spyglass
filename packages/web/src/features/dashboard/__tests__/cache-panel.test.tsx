@@ -91,7 +91,7 @@ describe('CachePanel — 골든마스터', () => {
   it('정상 → hit fill width/tone + 라벨 + 비율 바 + precision tooltip', () => {
     const html = renderToStaticMarkup(
       <CachePanel
-        data={{ hitRate: 0.85, cacheReadTokens: 800, cacheCreationTokens: 200, totalInputTokens: 0 }}
+        data={{ hitRate: 0.85, cacheReadTokens: 800, cacheCreationTokens: 200, totalInputTokens: 1000 }}
       />,
     );
     expect(html).toContain('id="cacheHitFill"');
@@ -119,7 +119,7 @@ describe('CachePanel — 골든마스터', () => {
   it('경계 라벨 >99% 도 렌더', () => {
     const html = renderToStaticMarkup(
       <CachePanel
-        data={{ hitRate: 0.995, cacheReadTokens: 995, cacheCreationTokens: 5, totalInputTokens: 0 }}
+        data={{ hitRate: 0.995, cacheReadTokens: 995, cacheCreationTokens: 5, totalInputTokens: 1000 }}
       />,
     );
     expect(html).toContain('&gt;99%'); // JSX escape of >
