@@ -19,6 +19,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { basename } from 'node:path';
+import { isExternalDocName } from '@spyglass/types';
 import {
   docKey, getMetaDocLastCalls, getMetaDocTurnStats, getSubagentUsage, listMetaDocsWithUsage,
 } from '@spyglass/storage';
@@ -153,7 +154,8 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   for (const r of folded) {
     const key = docKey(r.type, r.name);
     if (r.id == null) {
-      if (r.invocations > 0) {
+      // 빌트인·플러그인 정의 호출은 정상 사용이라 헛도는 호출이 아니다(카탈로그와 같은 규칙 — @spyglass/types).
+      if (r.invocations > 0 && !isExternalDocName(r.type, r.name)) {
         ghost.push({ kind: r.type, name: r.name, calls: r.invocations, last_used_at: r.last_used_at });
         cleanup.push({ kind: r.type, name: r.name, id: null, reason: 'ghost', last_called_at: lastCalls.get(key)?.last_called_at ?? r.last_used_at });
       }
