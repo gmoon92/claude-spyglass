@@ -102,6 +102,12 @@ export interface JudgeResult {
     auto_only_turns: number;
     /** 출처를 모르는 턴으로 시작한 묶음 수(보류). */
     unknown_turns: number;
+    /**
+     * 서로 다른 보류 묶음 수 — 출처 모름 묶음 ∪ 어느 규칙에서든 보류된 묶음. 화면의 "판정 보류 n턴" 은 이 값 하나를 쓴다.
+     * 규칙별 held_turns 를 더하고 unknown_turns 를 또 더하면 같은 묶음을 여러 번 센다(한 묶음이 규칙 둘에 걸리거나,
+     * 출처 모름 묶음은 규칙 held 에도 들어간다).
+     */
+    held_groups: number;
   };
 }
 
@@ -209,6 +215,8 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
   for (const c of input.commands) byTurn.get(`${c.session_id}\u0000${c.turn_id}`)?.commands.push(c);
 
   const limit = deps.evidenceLimit ?? 20;
+  // 보류된 묶음(규칙과 무관하게 한 번만) — 출처 모름 묶음은 규칙 후보가 없어도 보류다(CON-030).
+  const heldGroups = new Set<Group>(groups.filter((g) => g.origin === 'unknown'));
   const docs: RuleHit[] = rules.map((rule) => {
     const hit: RuleHit = {
       doc: rule.doc, kind: rule.kind, signatures: rule.signatures,
@@ -225,7 +233,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
       const called = direct || g.skills.has(rule.doc);
       if (g.origin === 'unknown') {
         if (called || judgeCommands(g, rule, deps) !== null) hit.held_turns += 1;
-        continue;
+        continue; // 출처 모름 묶음은 이미 heldGroups 에 있다
       }
       if (called) {
         hit.called_turns += 1;
@@ -241,6 +249,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
         hit.evidence.push({ session_id: g.session_id, turn_id: g.turn_id, at: v.at, command_excerpt: v.excerpt });
       } else if (v?.kind === 'unsure') {
         hit.held_turns += 1;
+        heldGroups.add(g);
       }
     }
     const denom = hit.called_turns + hit.manual_turns;
@@ -255,6 +264,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
       human_turns: groups.filter((g) => g.origin === 'human').length,
       auto_only_turns: groups.filter((g) => g.origin === 'auto-only').length,
       unknown_turns: groups.filter((g) => g.origin === 'unknown').length,
+      held_groups: heldGroups.size,
     },
   };
 }

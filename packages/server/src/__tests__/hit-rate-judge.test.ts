@@ -98,6 +98,32 @@ describe('judgeRuleMisses — 묶음 판정', () => {
   });
 });
 
+describe('judgeRuleMisses — 서로 다른 보류 묶음 수(held_groups)', () => {
+  it('한 묶음이 규칙 둘에 보류되고 출처 모름 묶음이 있어도 묶음 수만큼만 센다', () => {
+    const inp = input();
+    // T1 사람: 지금 없는 경로에서 커밋·푸시 → commit·push 둘 다 보류(한 묶음).
+    prompt(inp, 'T1', 'human'); bash(inp, 'T1', 'git commit -m a && git push', '/gone/worktree');
+    // T2 출처 모름: 푸시 후보 → push 보류이자 출처 모름 묶음.
+    prompt(inp, 'T2', 'unknown'); bash(inp, 'T2', 'git push');
+    // T3 출처 모름: 규칙 후보 없음 — 출처 모름 묶음이라 보류에 든다.
+    prompt(inp, 'T3', 'unknown'); bash(inp, 'T3', 'ls');
+    // T4 사람: 판정됨(놓침) — 보류 아님.
+    prompt(inp, 'T4', 'human'); bash(inp, 'T4', 'git commit -m b');
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
+    expect(hitOf(r, 'commit').held_turns).toBe(1);
+    expect(hitOf(r, 'push').held_turns).toBe(2);
+    expect(r.summary.unknown_turns).toBe(2);
+    // 규칙별 합 + 출처 모름(1+2+2=5)이 아니라 T1·T2·T3 세 묶음.
+    expect(r.summary.held_groups).toBe(3);
+  });
+
+  it('보류가 없으면 0', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human'); bash(inp, 'T1', 'git commit -m a');
+    expect(judgeRuleMisses(inp, RULES, { gitRootOf }).summary.held_groups).toBe(0);
+  });
+});
+
 describe('judgeRuleMisses — 저장소 범위(R3)', () => {
   it('규칙 저장소 밖(제품 레포)에서 실행한 명령은 세지 않는다', () => {
     const inp = input();
