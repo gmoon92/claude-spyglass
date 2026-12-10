@@ -122,3 +122,19 @@ describe('runCleanupNow 가 결과를 남긴다', () => {
     expect(readSizeSamples(db.instance)).toHaveLength(1);
   });
 });
+
+describe('압축 절약(CAS) 메모 — 저장 공간 API 가 느리지 않게(검증 팀: 4.5초)', () => {
+  it('10분 안에는 다시 세지 않고, 정리 뒤(clearCasStatsCache)나 10분 뒤에는 다시 센다', async () => {
+    const { cachedCasStats, clearCasStatsCache } = await import('../runtime/storage-usage');
+    clearCasStatsCache();
+    let n = 0;
+    const compute = () => { n += 1; return { savedBytes: 100 * n } as never; };
+    const t = 1_000_000;
+    expect(cachedCasStats(db.instance, t, compute).savedBytes).toBe(100);
+    expect(cachedCasStats(db.instance, t + 9 * 60_000, compute).savedBytes).toBe(100);
+    expect(n).toBe(1);
+    clearCasStatsCache();
+    expect(cachedCasStats(db.instance, t + 9 * 60_000, compute).savedBytes).toBe(200);
+    expect(cachedCasStats(db.instance, t + 20 * 60_000, compute).savedBytes).toBe(300);
+  });
+});

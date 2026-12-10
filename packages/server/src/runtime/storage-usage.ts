@@ -18,7 +18,7 @@ import type { Database } from 'bun:sqlite';
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { getArchiveDir, getCasStats, getDiskFreeBytes, getMetadata, setMetadata } from '@spyglass/storage';
+import { getArchiveDir, getCasStats, getDiskFreeBytes, getMetadata, setMetadata, type CasStats } from '@spyglass/storage';
 import { getGraphDir } from '@spyglass/storage-graph';
 import { DB_PATH } from './config';
 import { dirSizeBytes } from './dir-size';
@@ -92,6 +92,7 @@ export function recordCleanupResult(db: Database, r: CleanupRecordInput): void {
     retention_days: r.retentionDays,
   };
   setMetadata(db, CLEANUP_KEY, JSON.stringify(last));
+  clearCasStatsCache(); // 정리로 조각이 지워졌다 — 압축 절약을 다음에 다시 센다
   if (r.totalBytes == null) return;
   const key = localDateKey(r.at);
   const samples = readSizeSamples(db).filter((s) => localDateKey(s.at) !== key);
@@ -119,6 +120,29 @@ export async function dbFilesBytes(dbPath: string = DB_PATH): Promise<number | n
   const main = await fileSize(dbPath);
   if (main == null) return null;
   return main + ((await fileSize(`${dbPath}-wal`)) ?? 0);
+}
+
+/**
+ * 압축 절약(CAS) 통계 메모 — 집계가 운영 사본에서 약 1.9초라(artifacts 전체 합) 저장 공간 줄·sqlite/info 가 느렸다
+ * (검증 팀: /api/settings/storage 4.5초, sqlite/info 9초). 분 단위로 바뀌는 숫자가 아니라 10분 메모하고,
+ * 자동 정리 뒤에는 비운다(recordCleanupResult 가 부른다).
+ */
+const CAS_TTL_MS = 10 * 60_000;
+const casMemo = new WeakMap<Database, { at: number; gen: number; stats: CasStats }>();
+/** clearCasStatsCache 가 올리는 세대 — 세대가 다른 메모는 버린다(WeakMap 은 통째로 비울 수 없다). */
+let casGeneration = 0;
+
+export function cachedCasStats(db: Database, now: number = Date.now(), compute: (d: Database) => CasStats = getCasStats): CasStats {
+  const m = casMemo.get(db);
+  if (m && m.gen === casGeneration && now - m.at < CAS_TTL_MS) return m.stats;
+  const stats = compute(db);
+  casMemo.set(db, { at: now, gen: casGeneration, stats });
+  return stats;
+}
+
+/** 메모를 비운다(정리 뒤·테스트). */
+export function clearCasStatsCache(): void {
+  casGeneration += 1;
 }
 
 export interface StorageUsage {
@@ -158,7 +182,7 @@ export async function collectStorageUsage(db: Database, paths: StoragePaths = de
     dirSizeBytes(paths.logsDir).catch(() => null),
   ]);
   let saved: number | null = null;
-  try { saved = getCasStats(db).savedBytes; } catch { saved = null; }
+  try { saved = cachedCasStats(db).savedBytes; } catch { saved = null; }
   const items = { db: dbMain, wal, graph, archive, logs };
   return {
     total_bytes: Object.values(items).reduce<number>((s, v) => s + (v ?? 0), 0),

@@ -45,7 +45,7 @@ import type { Database } from 'bun:sqlite';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { getLatestMigrationFile, getRetentionDays, getCasStats, type CasStats } from '@spyglass/storage';
+import { getLatestMigrationFile, getRetentionDays, type CasStats } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
 import { invalidateStatusCache } from './status';
 import { probeAllVersions, probeSqlite3, type VersionProbeResult } from '../settings/version-probe';
@@ -87,7 +87,7 @@ import {
 } from '@spyglass/storage-graph';
 import { PORT, DB_PATH } from '../runtime/config';
 import { dirSizeBytes } from '../runtime/dir-size';
-import { collectStorageUsage } from '../runtime/storage-usage';
+import { cachedCasStats, collectStorageUsage } from '../runtime/storage-usage';
 
 // =============================================================================
 // 모듈 스코프 캐시 — /api/settings/diag 응답 (방안 A, dashboard.ts 패턴 복제)
@@ -355,7 +355,7 @@ async function collectSqliteInfo(db: Database): Promise<{
   // CAS 실현 절감(artifacts + proxy_request_chunks 집계) — 저장소 패널 dedup 카드용. 집계 실패는 0 폴백.
   let cas: CasStats;
   try {
-    cas = getCasStats(db);
+    cas = cachedCasStats(db); // 집계가 느려(약 2초) 10분 메모 — 저장 공간 줄과 같은 값
   } catch (err) {
     console.warn('[settings-route] getCasStats failed:', err);
     cas = { artifactCount: 0, chunkRefCount: 0, casRowCount: 0, logicalBytes: 0, uniqueBytes: 0, storedBytes: 0, savedBytes: 0, savedPct: 0 };
