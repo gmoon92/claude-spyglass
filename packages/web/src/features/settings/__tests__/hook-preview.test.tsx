@@ -141,6 +141,27 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     expect(fix.hookApply).not.toHaveBeenCalled();
   });
 
+  // 5.0.0 #4(디자이너 4 반복 동작 대조): 창을 닫으면 초점이 body 로 빠져 다음 Tab 이 맨 위 상단 줄 상태 단추로 갔다.
+  it('[취소] 로 닫으면 초점이 연 [고치기] 단추로 돌아간다', async () => {
+    await mount(HOOKS_BROKEN);
+    const opener = $('[data-line="hooks"] .sheet-line-action')!;
+    opener.focus();
+    await click('[data-line="hooks"] .sheet-line-action');
+    expect(document.activeElement?.hasAttribute('data-preview-cancel')).toBe(true);
+    await click('[data-preview-cancel]');
+    expect(document.activeElement).toBe($('[data-line="hooks"] .sheet-line-action'));
+  });
+
+  it('Esc 로 닫아도 초점이 연 [고치기] 단추로 돌아간다', async () => {
+    await mount(HOOKS_BROKEN);
+    $('[data-line="hooks"] .sheet-line-action')!.focus();
+    await click('[data-line="hooks"] .sheet-line-action');
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await flush();
+    expect($('[data-install-preview]')).toBeNull();
+    expect(document.activeElement).toBe($('[data-line="hooks"] .sheet-line-action'));
+  });
+
   it('바꿀 것이 없으면 그렇게 알린다', async () => {
     const empty = preview({ noop: true, changes: preview().changes.map((c) => ({ ...c, kind: 'unchanged' as const, removed: [], added: [], foreignRemoved: [] })) });
     await mount(HOOKS_BROKEN, { hook: hookDeps({ hookPreview: vi.fn(async () => empty) }) });
