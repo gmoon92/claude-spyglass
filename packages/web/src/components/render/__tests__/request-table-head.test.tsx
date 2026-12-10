@@ -33,3 +33,29 @@ describe('RequestTableHead', () => {
     }
   });
 });
+
+describe('RequestTableHead — 열 정렬(AS-13, 선택)', () => {
+  it('sort·onSort 가 없으면 지금과 같다 — 정렬 단추·aria-sort 없음(피드 표 불변)', () => {
+    const html = renderToStaticMarkup(<table><RequestTableHead showSession /></table>);
+    expect(html).not.toContain('aria-sort');
+    expect(html).not.toContain('<button');
+  });
+
+  it('onSort 가 있으면 출력·응답 시간 머리만 정렬 단추, 켜진 열은 aria-sort 방향', () => {
+    const html = renderToStaticMarkup(
+      <table><RequestTableHead sort={{ key: 'out', dir: 'desc' }} onSort={() => {}} /></table>,
+    );
+    expect(html.match(/<button/g)).toHaveLength(2);
+    expect(html).toMatch(/<th[^>]*data-cell="out"[^>]*aria-sort="descending"/);
+    expect(html).toMatch(/<th[^>]*data-cell="duration"[^>]*aria-sort="none"/);
+    expect(html).toMatch(/data-sort-key="out"[^>]*>ui:html\.requests-panel\.col-out</);
+    expect(html).not.toMatch(/data-cell="in"[^>]*aria-sort/);
+  });
+
+  it('오름차순은 ascending', () => {
+    const html = renderToStaticMarkup(
+      <table><RequestTableHead sort={{ key: 'duration', dir: 'asc' }} onSort={() => {}} /></table>,
+    );
+    expect(html).toMatch(/<th[^>]*data-cell="duration"[^>]*aria-sort="ascending"/);
+  });
+});

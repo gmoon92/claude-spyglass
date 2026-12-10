@@ -20,12 +20,15 @@
  *  - col-resize 부착은 production 주력 훅 useColResize(tableRef, { storageKey })
  *    — 마운트 1회 핸들 부착 + 드래그/Auto-fit + storageKey 별 너비 영속(feed/metadocs/syslib 선례).
  *
+ * 열 정렬(AS-13, 현행 H5): 정렬 상태는 여기서 든다 — 턴을 바꿔도 유지된다. 출력·응답 시간 머리를 누르면 내림 → 오름 → 꺼짐(nextSort).
+ *   머리 안의 단추만 바뀌고 <colgroup>·<th> 노드는 그대로라 col-resize 너비는 지켜진다.
+ *
  * @module features/session-detail/SessionLog
  */
-import { useRef, type ReactNode, type ReactElement, type RefObject } from 'react';
+import { useCallback, useRef, useState, type ReactNode, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useColResize } from '../../components/use-col-resize';
-import { RequestTableHead } from '../../components/render/RequestTableHead';
+import { RequestTableHead, type RequestSort, type RequestSortKey } from '../../components/render/RequestTableHead';
 import { TurnRows } from './TurnRows';
 
 interface RowLike {
@@ -56,6 +59,12 @@ export const LOG_TABLE_COLS: ReadonlyArray<string | null> = [
   '90px', // Duration ("DURATION" uppercase 헤더가 잘리지 않는 최소폭)
 ];
 
+/** 같은 머리를 다시 누르면 내림 → 오름 → 꺼짐. 다른 머리면 그 열 내림차순부터(큰 값이 먼저 — "어디서 많이 썼나"). */
+export function nextSort(cur: RequestSort | null, key: RequestSortKey): RequestSort | null {
+  if (!cur || cur.key !== key) return { key, dir: 'desc' };
+  return cur.dir === 'desc' ? { key, dir: 'asc' } : null;
+}
+
 interface SessionLogProps {
   /** 활성 턴(LogPane tbody 에 행으로 렌더). 없으면 빈 tbody. */
   activeTurn?: TurnLike | null;
@@ -81,6 +90,8 @@ export function SessionLog({
 }: SessionLogProps): ReactElement {
   const { t } = useTranslation();
   const tableRef = useRef<HTMLTableElement | null>(null);
+  const [sort, setSort] = useState<RequestSort | null>(null);
+  const onSort = useCallback((key: RequestSortKey) => setSort((cur) => nextSort(cur, key)), []);
 
   // col-resize 핸들 부착 + 너비 영속 — production 주력 훅(마운트 1회 부착, storageKey 별 분리).
   useColResize(tableRef as RefObject<HTMLTableElement>, { storageKey: 'session-log' });
@@ -101,9 +112,9 @@ export function SessionLog({
                 w ? <col key={i} style={{ width: w }} /> : <col key={i} />,
               )}
             </colgroup>
-            <RequestTableHead />
+            <RequestTableHead sort={sort} onSort={onSort} />
             <tbody id="turnLogBody" ref={logBodyRef as RefObject<HTMLTableSectionElement> | undefined}>
-              <TurnRows turn={activeTurn} anomalyFlags={anomalyFlags} showSession={showSession} />
+              <TurnRows turn={activeTurn} anomalyFlags={anomalyFlags} showSession={showSession} sort={sort} />
             </tbody>
           </table>
         </div>
