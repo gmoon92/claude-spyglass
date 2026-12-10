@@ -295,39 +295,6 @@ canvas { display: block; }
   text-align: center;
 }
 
-/* ── 상태 한 줄(ux-clarity D1) ── 대시보드 맨 위. 정상은 흐리게, 문제 칸만 주황·빨강. 누를 수 있는 칸은 밑줄. */
-.status-line {
-  display: flex; flex-wrap: wrap; align-items: center;
-  gap: var(--space-1) var(--space-3);
-  flex-shrink: 0;            /* .right-panel(flex column·gap) 안에서 눌리지 않게 */
-  padding: var(--space-1) var(--space-3);
-  font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  color: var(--text-3);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-.status-line-cell {
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  white-space: nowrap;
-  color: inherit;
-}
-.status-line-cell + .status-line-cell::before {
-  content: "·"; margin-right: var(--space-2); color: var(--text-4);
-}
-.status-line-cell[data-tone="ok"] .status-line-dot { color: var(--success); }
-.status-line-cell[data-tone="warn"] { color: var(--warn); }
-.status-line-cell[data-tone="error"] { color: var(--error); }
-.status-line-cell[data-status-cell="overall"] { color: var(--text-1); font-weight: 600; }
-.status-line-cell[data-status-cell="overall"][data-tone="warn"] .status-line-dot { color: var(--warn); }
-.status-line-cell[data-status-cell="overall"][data-tone="error"] .status-line-dot { color: var(--error); }
-button.status-line-cell {
-  background: none; border: 0; padding: 0; font: inherit; cursor: pointer;
-}
-button.status-line-cell .status-line-text { text-decoration: underline; text-underline-offset: 2px; }
-button.status-line-cell:focus-visible { outline: 1px solid var(--border); outline-offset: 2px; }
-
 /* ── CHART SECTION COLLAPSE ─────────────────────────────────────────────── */
 /* grid-template-rows 전환으로 .charts-inner 을 부드럽게 접음 (ADR-001)
    .card flex display 보다 우선 — !important 없이 specificity 해결 */

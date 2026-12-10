@@ -52,6 +52,9 @@ import { findStatusItem as findItem, useStatus } from '../../lib/status-api';
 import { useAsyncResource } from './use-settings-diag';
 
 /** 상태 API fix 키의 구역 이름 — 이 id 로 줄에 앵커를 단다. */
+/** 이동해 온 줄 강조 시간(ms) — 시안 flashTo 1.4초. */
+const FLASH_MS = 1400;
+
 export const SETTINGS_SECTION_IDS = ['version', 'hooks', 'proxy', 'config'] as const;
 
 export type DiagnosticBundle = Omit<DiagnosticSources, 'status'>;
@@ -249,7 +252,13 @@ export function SettingsSheet({
   const ready = !!status.data;
   useEffect(() => {
     if (!ready || !focusId) return;
-    document.getElementById(focusId)?.scrollIntoView?.({ block: 'center' });
+    const el = document.getElementById(focusId);
+    if (!el) return;
+    el.scrollIntoView?.({ block: 'center' });
+    // 상단 줄 조건에서 왔을 때 그 줄을 1.4초 강조한다(주 화면 v4 T-1 — "설정의 그 줄로 이동·강조"). 모양은 shell.css .is-flash.
+    el.classList.add('is-flash');
+    const timer = window.setTimeout(() => el.classList.remove('is-flash'), FLASH_MS);
+    return () => { window.clearTimeout(timer); el.classList.remove('is-flash'); };
   }, [ready, focusId]);
 
   // ── 버튼 ────────────────────────────────────────────────────────────────────

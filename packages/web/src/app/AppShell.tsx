@@ -28,6 +28,8 @@ import { pathToAppMode } from './app-mode-route';
 import { useTranslation } from 'react-i18next';
 import { AppRail, pathToRailPage, railPath, type RailPage } from './AppRail';
 import { AppStatusBar } from './AppStatusBar';
+import { TopStatus, useTopStatus } from '../features/topbar/TopStatus';
+import { useDocsToFix } from '../features/topbar/use-top-data';
 import { ErrorBanner } from './ErrorBanner';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
@@ -93,6 +95,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   );
   useSSE(useMemo(() => buildAppSSECallbacks(lifecycle), [lifecycle]));
 
+  // 상단 줄 전체 상태·조건 칸(T-1·T-5) — 같은 값으로 레일 설정 점(고칠 것 = 오류 조건)도 정한다.
+  const topStatus = useTopStatus(connected);
+  const settingsAlert = topStatus.all.some((c) => c.tone === 'danger');
+  // 레일 문서 건강 칸 숫자(손볼 문서 수) — 없으면 숨김.
+  const docsToFix = useDocsToFix();
+
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
   //   결과를 version-store 에 기록해, 위치가 분리된 사이드바 배지(트리거)와 셸 모달/경고(오버레이)가
   //   동일 SSoT 를 구독하게 한다(버그 #6 — 배지 이중 렌더 + 폴러 중복 제거).
@@ -157,8 +165,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       {/* 주 화면 v4 틀(시안 product()): 1행 상단 줄(가로 전체) / 2행 레일 | 화면. 화면 칸 안에 연결 끊김·업데이트 띠,
           그 아래 기존 레이아웃 그리드(.main-layout — 왼쪽 패널 + 내용)가 들어간다. */}
       <div className="app-shell" data-testid="app-shell">
-      <AppStatusBar helpOpen={helpOpen} onHelp={onHelp} />
-      <AppRail page={railPage} docsToFix={null} settingsAlert={false} onSelect={onRail} />
+      <AppStatusBar
+        status={<TopStatus view={topStatus} onGo={(path) => navigate(path)} />}
+        helpOpen={helpOpen}
+        onHelp={onHelp}
+      />
+      <AppRail page={railPage} docsToFix={docsToFix} settingsAlert={settingsAlert} onSelect={onRail} />
       <section className="product-view">
       <ErrorBanner visible={!connected} onRetry={onRetry} />
       <UpdateBands

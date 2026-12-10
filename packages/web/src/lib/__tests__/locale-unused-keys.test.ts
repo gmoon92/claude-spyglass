@@ -155,8 +155,6 @@ export function dynamicValues(src: string): Record<string, string[]> {
     // TimelineMeta.tsx groupText(kind, part): 기간이 있으면 -period.
     'ui:html.timeline-meta.': ['quality', 'volume'].flatMap((k) => ['label', 'aria'].flatMap((p) => [`${k}-group-${p}`, `${k}-group-${p}-period`])),
     'ui:main.date-filter.': cross(DATE_RANGE_PRESETS, ['label', 'title']),
-    // StatusLine.tsx overall: StatusLevel ok|warn|error
-    'ui:status-line.overall.': ['ok', 'warn', 'error'],
     // cache-stats ratioLabel — 읽기 70% 이상 stable, 아니면 building.
     'ui:cache-panel.ratio.': ['stable', 'building'],
     'ui:status.': statusIds(KNOWN_REASONS),

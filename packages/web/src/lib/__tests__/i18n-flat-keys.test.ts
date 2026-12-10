@@ -29,13 +29,13 @@ async function instance(lng: string, resources?: Record<string, Record<string, R
 describe('평평한 키 해석', () => {
   it('ns:키 — 점이 들어간 키 이름을 하나로 찾는다', async () => {
     const i = await instance('ko');
-    expect(i.t('ui:status-line.today-sessions', { count: 6 })).toBe(loadLocale('ko', 'ui')['status-line.today-sessions'].replace('{{count}}', '6'));
+    expect(i.t('ui:top.more', { count: 6 })).toBe(loadLocale('ko', 'ui')['top.more'].replace('{{count}}', '6'));
     expect(i.t('session:rows.prompt-tokens-tip')).toBe(loadLocale('ko', 'session')['rows.prompt-tokens-tip']);
   });
 
   it('defaultNS(ui) 는 ns 없이도 찾는다', async () => {
     const i = await instance('en');
-    expect(i.t('status-line.gap', { range: '09:05~11:42' })).toContain('09:05~11:42');
+    expect(i.t('top.cond.gap', { duration: '1 hr 52 min' })).toContain('1 hr 52 min');
   });
 
   it('복수형 — _one 이 있으면 count 1 에 쓰고, 그 밖에는 기본 키로 폴백한다', async () => {
@@ -54,7 +54,7 @@ describe('평평한 키 해석', () => {
 
   it('없는 키는 키 문자열을 그대로 돌려준다(중간 경로가 묶음이어도 객체를 내지 않는다)', async () => {
     const i = await instance('ko');
-    expect(i.t('ui:status-line')).toBe('status-line');
+    expect(i.t('ui:top.cond')).toBe('top.cond');
     expect(i.t('ui:no.such.key')).toBe('no.such.key');
   });
 
