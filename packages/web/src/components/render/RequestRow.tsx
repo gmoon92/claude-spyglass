@@ -15,6 +15,7 @@
  */
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
 import {
   escHtml,
   fmtToken,
@@ -138,6 +139,13 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
   //   눌러도 토글하되, 자기 동작이 있는 요소(세션 링크·버튼·링크)와 글자를 끌어 고른 경우는 건드리지 않는다.
   const rowRef = useRef<HTMLTableRowElement | null>(null);
   const userExpandRef = useRef(false);
+  // 키보드 펼치기(ops #29) — Enter·Space 가 행 클릭과 같은 토글. 클릭 경로의 '선택 중이면 무시' 가드는
+  //   마우스 드래그 선택용이라 키보드에는 걸지 않는다.
+  const toggleByKey = (): void => {
+    userExpandRef.current = true;
+    setExpanded((v) => !v);
+  };
+
   const onRowClick = (e: MouseEvent<HTMLTableRowElement>): void => {
     if (!rid) return;
     const target = e.target as HTMLElement;
@@ -228,6 +236,7 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
       data-chip-key={chipKeyAttr}
       className={rowCls}
       onClick={previewData && rid ? onRowClick : undefined}
+      {...(previewData && rid ? { ...rowKeyProps<HTMLTableRowElement>(toggleByKey), 'aria-expanded': expanded } : {})}
       data-type={r.type ?? ''}
       data-sub-type={subTypeOf(r)}
       data-trust={trustOf(r)}
@@ -289,6 +298,13 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
             data-goto-project={r.project_name || ''}
             data-tip={r.session_id || ''}
             onClick={onSessClick}
+            {...(gotoSession
+              ? {
+                  role: 'button',
+                  tabIndex: 0,
+                  onKeyDown: onActivateKey<HTMLSpanElement>(() => gotoSession(r.session_id || '', r.project_name || '')),
+                }
+              : {})}
           >
             {r.session_id ? r.session_id.slice(0, 12) + '…' : '—'}
           </span>

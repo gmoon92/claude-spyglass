@@ -16,6 +16,7 @@
  */
 import { Fragment, memo, useMemo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { onTabKey } from '../../lib/keyboard-a11y';
 import { ChipFlow } from './ChipFlow';
 import { SpineArrow } from './Chip';
 
@@ -30,6 +31,8 @@ interface TurnLike {
  * 한 턴을 turn-spine inline 컨테이너로 렌더. 원본 turnLineHtml(turn-views.js:254) 동치.
  *  - 비활성: 마커 단일. data-turn 은 마커가 아닌 turn-line 에(원본 동일), title=prompt preview.
  *  - 활성: 마커 + .chip-flow(ChipFlow). data-state="active", aria-selected.
+ *  - 키보드(ops #29, 탭 패턴): 고른 턴만 tabIndex 0(나머지 -1) — Tab 한 번에 턴 줄로 들어오고,
+ *    좌·우 화살표·Home·End 로 턴 사이를 옮기고 Enter·Space 로 고른다(lib/keyboard-a11y onTabKey).
  *
  * 마커 클릭(원본 main.js:803-804 `.turn-line[data-turn]` 위임 → toggleTurn):
  *  - 비활성 마커 클릭 시 onMarkerClick(turn_id) 으로 활성 턴 전환을 위임한다.
@@ -70,6 +73,8 @@ export const TurnLine = memo(function TurnLine({
         role="tab"
         aria-selected={ariaSel}
         onClick={onMarker}
+        tabIndex={-1}
+        onKeyDown={onTabKey<HTMLSpanElement>(onMarker)}
         {...titleProps}
       >
         {marker}
@@ -81,7 +86,14 @@ export const TurnLine = memo(function TurnLine({
   //   활성 turn-line 자체에는 onClick 미부여 — 활성 턴 재선택은 무동작(원본 toggleTurn 가드 동치),
   //   칩 클릭은 FlowPane 칩 위임이 따로 처리한다.
   return (
-    <span className={cls} data-turn={turn.turn_id} role="tab" aria-selected={ariaSel}>
+    <span
+      className={cls}
+      data-turn={turn.turn_id}
+      role="tab"
+      aria-selected={ariaSel}
+      tabIndex={0}
+      onKeyDown={onTabKey<HTMLSpanElement>()}
+    >
       {marker}
       <span className="chip-flow">
         <ChipFlow turn={turn as Record<string, unknown>} />
