@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 // ── 타입 ──────────────────────────────────────────────────────────────────────
 export type StatusLevel = 'ok' | 'warn' | 'error';
-export type StatusItemId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config' | 'graph';
+export type StatusItemId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config' | 'graph' | 'limits';
 
 export interface VersionStatusDetail {
   runningVersion?: string;
@@ -59,6 +59,15 @@ export interface GraphStatusDetail {
   circuit?: string;
 }
 
+/** 구독 한도(F04) — 창 값은 /api/usage/limits 와 같은 모양(리셋이 지난 창은 null). 4.17 전 서버에는 이 항목이 없다. */
+export interface LimitsStatusDetail {
+  five_hour?: { used_percentage: number; resets_at: number; status: string | null } | null;
+  seven_day?: { used_percentage: number; resets_at: number; status: string | null } | null;
+  observed_at?: number | null;
+  count_429_1h?: number;
+  last_429_at?: number | null;
+}
+
 interface DetailById {
   version: VersionStatusDetail;
   hooks: HooksStatusDetail;
@@ -66,6 +75,7 @@ interface DetailById {
   disk: DiskStatusDetail;
   config: ConfigStatusDetail;
   graph: GraphStatusDetail;
+  limits: LimitsStatusDetail;
 }
 
 /** 항목 1개. reason 은 서버가 주는 코드(문구 아님) — 화면이 statusReasonKey 로 문구를 찾는다. */
@@ -97,7 +107,7 @@ export interface StatusPayload {
 }
 
 const LEVELS: ReadonlySet<string> = new Set(['ok', 'warn', 'error']);
-const IDS: ReadonlySet<string> = new Set(['version', 'hooks', 'proxy', 'disk', 'config', 'graph']);
+const IDS: ReadonlySet<string> = new Set(['version', 'hooks', 'proxy', 'disk', 'config', 'graph', 'limits']);
 
 // ── 순수 함수 ─────────────────────────────────────────────────────────────────
 /** 응답 data → StatusPayload. 모양이 틀리면 null, 모르는 id·이상한 level 항목은 버린다. */

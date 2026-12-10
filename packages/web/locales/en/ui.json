@@ -579,5 +579,10 @@
   "meta-docs-view.flow.unreadable": "Couldn't read the relationship graph — records are still saved",
   "meta-docs-view.flow.unreadable-action": "Restart it in Settings",
   "status.graph.ready": "Relationship graph OK",
-  "status.graph.unreadable": "Can't read the relationship graph"
+  "status.graph.unreadable": "Can't read the relationship graph",
+  "status.limits.ok": "Subscription limit OK",
+  "status.limits.no-data": "No subscription limit info",
+  "status.limits.warning": "Close to subscription limit",
+  "status.limits.throttled": "{{count_429_1h}} request(s) rejected · last hour",
+  "status.limits.rejected": "Subscription limit reached"
 }
