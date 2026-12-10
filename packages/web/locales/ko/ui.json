@@ -747,5 +747,6 @@
   "settings-view.sheet.diag.limit.not-read-hint": "6시간 동안 한도 헤더 없음",
   "settings-view.sheet.diag.limit.no-subscription": "구독 한도 정보 없음",
   "settings-view.sheet.diag.limit.no-responses": "확인할 응답 없음",
-  "settings-view.sheet.diag.limit.unreadable": "읽지 못함"
+  "settings-view.sheet.diag.limit.unreadable": "읽지 못함",
+  "docs-health.rail.scope-tip": "모든 프로젝트, 최근 30일 기준입니다"
 }
