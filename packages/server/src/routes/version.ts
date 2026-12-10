@@ -166,11 +166,12 @@ function handleGetVersion(db: Database, url: URL): Response {
     dbUserVersion = lag.current;
     latestMigrationFile = getLatestMigrationFile(db);
 
-    // current < latest 면 미적용 상태 — 클라이언트에 안내
-    if (lag.current < lag.latest) {
+    // 적용 안 된 파일이 있으면 미적용 상태 — 클라이언트에 안내. 번호 사이 빈칸(높은 번호를 먼저 받은 DB)은
+    //   current < latest 로 잡히지 않아 pending 으로 판단하고, 안내 파일도 처음 빠진 파일로 준다.
+    if (lag.pending.length > 0) {
       migrationLag = {
         current: lag.current,
-        latestFile: lag.latestFile,
+        latestFile: lag.pending[0] ?? lag.latestFile,
       };
     }
   } catch (err) {

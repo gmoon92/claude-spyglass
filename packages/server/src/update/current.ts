@@ -26,7 +26,8 @@ export function gatherUpdateInputs(db: Database, now: number = Date.now()): Deci
   let migrationLag = false;
   try {
     const lag = detectMigrationLag(db);
-    migrationLag = lag.current < lag.latest;
+    // 빠진 번호(높은 번호를 먼저 받은 DB)도 지연이다 — current < latest 만으로는 놓친다.
+    migrationLag = lag.pending.length > 0;
   } catch { /* 모르면 지연 없음 */ }
   let activeSessions = 0;
   try {
