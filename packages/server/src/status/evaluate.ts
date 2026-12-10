@@ -15,7 +15,7 @@
  */
 
 export type StatusLevel = 'ok' | 'warn' | 'error';
-export type StatusId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config' | 'graph';
+export type StatusId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config' | 'graph' | 'limits';
 
 export interface StatusItem {
   id: StatusId;
@@ -104,11 +104,26 @@ export interface StatusInputs {
     error: string | null;
     circuit: string;
   };
+  /**
+   * 구독 한도(F04, ADR-003 결정 1) — 값은 /api/usage/limits 와 같은 함수(storage getUsageLimits: 리셋이 지난 창·status 는 이미 null),
+   * 429 수·마지막 시각은 F11 수집기 진단과 같은 쿼리(getCollectorDiagnosticCounts, 최근 1시간 /v1/messages).
+   */
+  limits: {
+    /** ok: 한도 헤더 관측 · none: 헤더 없는 응답('{}', API 키 등) · unknown: 관측 없음. */
+    state: 'ok' | 'none' | 'unknown';
+    /** 헤더 status 원문(allowed·allowed_warning·rejected). 리셋이 지났으면 null. */
+    status: string | null;
+    five_hour: unknown;
+    seven_day: unknown;
+    observed_at: number | null;
+    count_429_1h: number;
+    last_429_at: number | null;
+  };
 }
 
 const LEVEL_RANK: Record<StatusLevel, number> = { ok: 0, warn: 1, error: 2 };
 
-/** 입력 → 항목 6개(순서 고정, graph 는 4.17 에 맨 뒤로 더함) + 가장 나쁜 level. */
+/** 입력 → 항목 7개(순서 고정, graph·limits 는 4.17 에 맨 뒤로 더함) + 가장 나쁜 level. */
 export function evaluateStatus(input: StatusInputs): StatusReport {
   const items = [
     evaluateVersion(input),
@@ -117,6 +132,7 @@ export function evaluateStatus(input: StatusInputs): StatusReport {
     evaluateDisk(input),
     evaluateConfig(input),
     evaluateGraph(input),
+    evaluateLimits(input),
   ];
   const overall = items.reduce<StatusLevel>((worst, it) => (LEVEL_RANK[it.level] > LEVEL_RANK[worst] ? it.level : worst), 'ok');
   return { overall, checkedAt: input.now, items };
@@ -216,4 +232,25 @@ function evaluateGraph(input: StatusInputs): StatusItem {
   const detail = { client: g.client, error: g.error, circuit: g.circuit };
   if (g.client === 'failed' || g.circuit === 'OPEN') return item('graph', 'warn', 'unreadable', 'settings#graph', detail);
   return item('graph', 'ok', 'ready', null, detail);
+}
+
+/**
+ * 구독 한도 — 상단 줄·메뉴 막대·(5.1) 알림이 같은 판정을 쓴다(ADR-003 결정 1). 고칠 곳이 없어 fix 는 null.
+ *   rejected  : 헤더 status rejected — "한도에 닿았습니다" 는 이때만(CON-009). 요청이 막히므로 문제.
+ *   throttled : 최근 1시간 429 가 있고 rejected 아님 — "요청 거절 n번". 경고 헤더보다 먼저(지금 실제로 요청이 거절되고 있다).
+ *   warning   : 헤더 allowed_warning.
+ *   ok        : 한도 헤더를 관측(리셋이 지나 status 가 비었어도 — 지난 rejected 를 붙잡지 않는다, CON-010).
+ *   no-data   : 구독 아님·관측 없음. 문턱(%)은 두지 않고 헤더 status 를 그대로 쓴다(CON-011).
+ */
+function evaluateLimits(input: StatusInputs): StatusItem {
+  const l = input.limits;
+  const detail = {
+    five_hour: l.five_hour, seven_day: l.seven_day, observed_at: l.observed_at,
+    count_429_1h: l.count_429_1h, last_429_at: l.last_429_at,
+  };
+  if (l.status === 'rejected') return item('limits', 'error', 'rejected', null, detail);
+  if (l.count_429_1h > 0) return item('limits', 'warn', 'throttled', null, detail);
+  if (l.status === 'allowed_warning') return item('limits', 'warn', 'warning', null, detail);
+  if (l.state === 'ok') return item('limits', 'ok', 'ok', null, detail);
+  return item('limits', 'ok', 'no-data', null, detail);
 }

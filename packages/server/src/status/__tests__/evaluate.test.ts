@@ -32,6 +32,7 @@ function healthy(): StatusInputs {
     disk: { status: 'ok', freeBytes: 50e9, warnBytes: 1024 * 1024 * 1024, criticalBytes: 200 * 1024 * 1024 },
     config: { path: '/h/.spyglass/config/application.yml', exists: true, error: null, ignoredKeys: [] },
     graph: { client: 'ready', error: null, circuit: 'CLOSED' },
+    limits: { state: 'ok', status: 'allowed', five_hour: null, seven_day: null, observed_at: NOW - MIN, count_429_1h: 0, last_429_at: null },
   };
 }
 
@@ -56,8 +57,8 @@ describe('evaluateStatus — 전체', () => {
     const r = evaluateStatus(healthy());
     expect(r.overall).toBe('ok');
     expect(r.checkedAt).toBe(NOW);
-    expect(r.items.map((i) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config', 'graph']);
-    expect(r.items.map((i) => i.reason)).toEqual(['up-to-date', 'receiving', 'receiving', 'enough', 'valid', 'ready']);
+    expect(r.items.map((i) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config', 'graph', 'limits']);
+    expect(r.items.map((i) => i.reason)).toEqual(['up-to-date', 'receiving', 'receiving', 'enough', 'valid', 'ready', 'ok']);
     expect(r.items.every((i) => i.fix === null)).toBe(true);
   });
 
@@ -106,6 +107,34 @@ describe('graph (P2) — 읽지 못함을 정상처럼 보이지 않는다', () 
   it('아직 열기 전(idle)·반쯤 열림은 정상 — 기동 직후를 문제로 보이지 않는다', () => {
     expect(pick(withPatch({ graph: { client: 'idle' } }), 'graph')).toEqual({ level: 'ok', reason: 'ready', fix: null });
     expect(pick(withPatch({ graph: { circuit: 'HALF_OPEN' } }), 'graph').level).toBe('ok');
+  });
+});
+
+describe('limits (F04, ADR-003 결정 1) — 한도 도달은 헤더 rejected 일 때만(CON-009)', () => {
+  const W = { used_percentage: 99, resets_at: NOW + 3_600_000, status: 'allowed_warning' };
+  it('헤더 rejected → 문제 · rejected', () => {
+    expect(pick(withPatch({ limits: { status: 'rejected' } }), 'limits')).toEqual({ level: 'error', reason: 'rejected', fix: null });
+  });
+  it('최근 1시간 429 만 있고 rejected 가 아니면 주의 · throttled(요청 거절 n번) — 경고 헤더보다 먼저', () => {
+    const input = withPatch({ limits: { status: 'allowed_warning', count_429_1h: 3, last_429_at: NOW - 5 * MIN } });
+    expect(pick(input, 'limits')).toEqual({ level: 'warn', reason: 'throttled', fix: null });
+    expect(evaluateStatus(input).items[6].detail).toMatchObject({ count_429_1h: 3, last_429_at: NOW - 5 * MIN });
+  });
+  it('429 와 rejected 가 같이 있으면 rejected', () => {
+    expect(pick(withPatch({ limits: { status: 'rejected', count_429_1h: 2 } }), 'limits').reason).toBe('rejected');
+  });
+  it('헤더 allowed_warning → 주의 · warning, 창 값은 detail 로', () => {
+    const input = withPatch({ limits: { status: 'allowed_warning', seven_day: W } });
+    expect(pick(input, 'limits')).toEqual({ level: 'warn', reason: 'warning', fix: null });
+    expect(evaluateStatus(input).items[6].detail).toMatchObject({ seven_day: W, five_hour: null });
+  });
+  it('구독 아님(헤더 없음 none)·관측 없음(unknown) → 정상 · no-data, 429 가 있으면 throttled', () => {
+    expect(pick(withPatch({ limits: { state: 'none', status: null } }), 'limits')).toEqual({ level: 'ok', reason: 'no-data', fix: null });
+    expect(pick(withPatch({ limits: { state: 'unknown', status: null, observed_at: null } }), 'limits').reason).toBe('no-data');
+    expect(pick(withPatch({ limits: { state: 'none', status: null, count_429_1h: 1 } }), 'limits').reason).toBe('throttled');
+  });
+  it('리셋이 지나 status 가 비면(서버가 null) 정상 · ok — 지난 rejected 를 붙잡지 않는다(CON-010)', () => {
+    expect(pick(withPatch({ limits: { state: 'ok', status: null } }), 'limits')).toEqual({ level: 'ok', reason: 'ok', fix: null });
   });
 });
 

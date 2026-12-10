@@ -69,8 +69,12 @@ describe('GET /api/status', () => {
     expect(body.success).toBe(true);
     expect(['ok', 'warn', 'error']).toContain(body.data.overall);
     expect(typeof body.data.checkedAt).toBe('number');
-    expect(body.data.items.map((i: { id: string }) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config', 'graph']);
-    expect(body.data.items[5]).toMatchObject({ level: 'ok', reason: 'ready', fix: null });
+    // 순서 계약은 evaluate.test.ts 한 곳 — 여기서는 앞 다섯과 graph·limits(4.17 에 뒤로 더함)가 있는지만 본다.
+    const ids = body.data.items.map((i: { id: string }) => i.id);
+    expect(ids.slice(0, 5)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config']);
+    expect(ids).toContain('graph');
+    expect(ids).toContain('limits');
+    expect(body.data.items.find((i: { id: string }) => i.id === 'graph')).toMatchObject({ level: 'ok', reason: 'ready', fix: null });
     for (const it of body.data.items) {
       expect(['ok', 'warn', 'error']).toContain(it.level);
       expect(typeof it.reason).toBe('string');

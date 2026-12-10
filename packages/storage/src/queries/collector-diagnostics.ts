@@ -10,7 +10,8 @@
  *     그중 한도 헤더가 있는 응답('{}' 아님). 그리고 보관 기간 안에 구독 헤더(representative-claim)를 받은 적이 있는지 —
  *     구독 계정이었는데 헤더가 끊기면 "읽지 못함", 처음부터 없었으면 API 키 사용자라 "정보 없음"(ADR-003 결정 4).
  *
- * 호출자: server status/collect.ts collectDiagnosticInputs
+ * 호출자: server status/collect.ts collectDiagnosticInputs(F11 진단), collectStatusInputs(F04 limits 항목의 429 수·마지막 시각 —
+ *   "최근 1시간 429" 의 정의가 두 곳에 생기지 않게 같은 쿼리를 쓴다)
  */
 
 import type { Database } from 'bun:sqlite';
@@ -21,7 +22,8 @@ export const API_WINDOW_MS = 60 * 60 * 1000;
 export const LIMIT_HEADER_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 export interface CollectorDiagnosticCounts {
-  api: { windowMs: number; total: number; rateLimited: number; serverErrors: number };
+  /** lastRateLimitedAt: 창 안 마지막 429 시각(ms), 없으면 null — F04 limits 항목의 last_429_at. */
+  api: { windowMs: number; total: number; rateLimited: number; serverErrors: number; lastRateLimitedAt: number | null };
   limitHeaders: { windowMs: number; responses: number; withHeaders: number; subscriberSeen: boolean };
 }
 
@@ -29,10 +31,11 @@ export function getCollectorDiagnosticCounts(db: Database, nowMs: number): Colle
   const api = db.query(`
     SELECT COUNT(*)                                                  AS total,
            COALESCE(SUM(status_code = 429), 0)                       AS rateLimited,
-           COALESCE(SUM(status_code BETWEEN 500 AND 599), 0)         AS serverErrors
+           COALESCE(SUM(status_code BETWEEN 500 AND 599), 0)         AS serverErrors,
+           MAX(CASE WHEN status_code = 429 THEN timestamp END)       AS lastRateLimitedAt
       FROM proxy_requests
      WHERE timestamp >= ? AND timestamp <= ? AND path = '/v1/messages'
-  `).get(nowMs - API_WINDOW_MS, nowMs) as { total: number; rateLimited: number; serverErrors: number };
+  `).get(nowMs - API_WINDOW_MS, nowMs) as { total: number; rateLimited: number; serverErrors: number; lastRateLimitedAt: number | null };
 
   // 부분 색인 idx_proxy_requests_rate_limit(timestamp) WHERE rate_limit_json IS NOT NULL 을 탄다.
   const headers = db.query(`

@@ -143,6 +143,16 @@
         "ready": "关系图正常",
         "unreadable": "无法读取关系图 — 记录仍会保存 ({error})",
         "unreadable-hint": "请在设置 > 关系图中点击 [重新启动]。如果仍然如此，请查看服务器日志中的 [graph-client] 行"
+      },
+      "limits": {
+        "ok": "订阅额度充足",
+        "no-data": "无订阅额度信息 — 使用 API 密钥或尚未观测到",
+        "warning": "接近订阅额度",
+        "warning-hint": "请在 spyglass 界面顶部栏查看额度恢复时间",
+        "throttled": "最近 1 小时请求被拒 {count} 次 (HTTP 429)",
+        "throttled-hint": "Claude Code 会自动重试。如持续出现，请稍作休息",
+        "rejected": "已达订阅额度 — 恢复前请求将被拒绝",
+        "rejected-hint": "请等待额度恢复(见 spyglass 界面顶部栏)"
       }
     }
   },
