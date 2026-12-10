@@ -83,6 +83,7 @@ const ID_COLUMNS = [
   'archive_index.src_table', 'archive_index.row_id', 'archive_index.session_id', 'archive_index.type',
   'archive_stats_hourly.model', 'archive_stats_hourly.type', 'archive_stats_hourly.event_type',
   'archive_stats_proxy_hourly.model',
+  'alias_counters.kind', // Migration 081 — 'session'·'project'
   'artifacts.hash', 'artifacts.algo',
   'claude_events.event_id', 'claude_events.event_type', 'claude_events.session_id', 'claude_events.agent_id',
   'claude_events.agent_type', 'claude_events.permission_mode', 'claude_events.source', 'claude_events.end_reason',
@@ -92,6 +93,7 @@ const ID_COLUMNS = [
   'meta_documents.type', 'meta_documents.name', 'meta_documents.source',
   'meta_document_versions.content_hash', // Migration 079 — sha256 hex 64자
   'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
+  'project_alias_numbers.project_name', // Migration 081 — 가리기 별칭 번호의 프로젝트 이름 키
   'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',
   'proxy_requests.stop_reason', 'proxy_requests.error_type', 'proxy_requests.api_request_id',
   'proxy_requests.session_id', 'proxy_requests.turn_id', 'proxy_requests.client_app',
