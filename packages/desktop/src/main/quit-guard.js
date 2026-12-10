@@ -44,14 +44,16 @@ export async function countActiveProxySessions(origin, opts = {}) {
 }
 
 /**
- * 확인 창을 띄울지.
- *   - managedMode 'spawned' : 앱이 띄운 서버만 앱 종료와 함께 꺼진다. 'attached'(brew services 등)는 계속 돈다.
- *   - relaunching           : 업데이트 재시작은 설치 전에 확인 창에서 이미 물었으므로 다시 묻지 않는다.
- *   - count                 : 1 이상일 때만. null(알 수 없음)이면 묻지 않는다.
- * @param {{ managedMode: string, relaunching: boolean, count: number|null }} s
+ * 확인 창을 띄울지 — 종료 확인 창이 기록 영향을 말한다(기획 대장 확정: 메뉴 막대 ⑦ 을 "종료"·"아이콘 닫기"로 줄였으므로
+ *   "기록이 멈춥니다 / 기록은 계속됩니다" 는 이 창이 반드시 말해야 한다).
+ *   - managedMode 'spawned'  : 앱이 띄운 서버는 앱 종료와 함께 꺼진다 — 세션 수와 무관하게 묻는다(0개면 "기록이 멈춥니다").
+ *   - managedMode 'attached' : 이미 떠 있던 서버(brew services 등)는 계속 돈다 — "아이콘 닫기 · 기록은 계속됩니다".
+ *   - managedMode 'none'     : 서버가 없다(시작 실패 등) — 묻지 않는다.
+ *   - relaunching            : 업데이트 재시작은 설치 전에 확인 창에서 이미 물었으므로 다시 묻지 않는다.
+ * @param {{ managedMode: string, relaunching: boolean, count?: number|null }} s count 는 문구에만 쓴다
  */
-export function shouldConfirmQuit({ managedMode, relaunching, count }) {
-  return managedMode === 'spawned' && !relaunching && typeof count === 'number' && count > 0;
+export function shouldConfirmQuit({ managedMode, relaunching }) {
+  return !relaunching && (managedMode === 'spawned' || managedMode === 'attached');
 }
 
 /**
@@ -68,13 +70,23 @@ function confirmBox(title, message, detail, ok, cancel) {
 
 /**
  * 앱 종료 확인 창 옵션. 문구는 시스템 언어로(desktop-text.js).
- * @param {number} count
+ *   - attached: 아이콘 닫기 — 기록은 계속된다.
+ *   - spawned + 프록시 세션 1개 이상: 그 세션들이 끊긴다(기존).
+ *   - spawned + 세션 0개·알 수 없음: 기록이 멈춘다.
+ * @param {number|null} count 지금 프록시를 쓰는 세션 수(spawned 일 때만 센다)
  * @param {string | null} [locale] app.getLocale()
+ * @param {string} [managedMode] 'spawned' | 'attached'
  */
-export function quitConfirmOptions(count, locale) {
+export function quitConfirmOptions(count, locale, managedMode = 'spawned') {
   const t = desktopText(locale);
+  if (managedMode === 'attached') {
+    const d = t.quitDetach;
+    return confirmBox(d.title, d.message, d.detail, d.ok, t.cancel);
+  }
   const q = t.quitConfirm;
-  return confirmBox(q.title, q.message(count), q.detail, q.ok, t.cancel);
+  if (typeof count === 'number' && count > 0) return confirmBox(q.title, q.message(count), q.detail, q.ok, t.cancel);
+  const s = t.quitStop;
+  return confirmBox(q.title, s.message, s.detail, s.ok, t.cancel);
 }
 
 /**

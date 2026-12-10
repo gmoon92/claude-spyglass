@@ -69,6 +69,17 @@ export const DESKTOP_TEXT = {
       detail: '종료하면 이 세션들의 다음 요청부터 실패합니다.\n세션을 끝내고 다시 시작하면 spyglass 없이 바로 연결됩니다.',
       ok: '그래도 종료',
     },
+    quitStop: {
+      message: '종료하면 기록이 멈춥니다.',
+      detail: '다시 켜면 그때부터 다시 기록합니다.',
+      ok: '종료',
+    },
+    quitDetach: {
+      title: '아이콘 닫기',
+      message: '창과 아이콘이 닫힙니다.',
+      detail: '이미 떠 있던 서버가 계속 돌아 기록은 계속됩니다.',
+      ok: '닫기',
+    },
     updateDialog: {
       title: (v) => `새 버전 v${v} 로 업데이트할 수 있습니다`,
       versions: (cur, v) => `지금 v${cur} → v${v}`,
@@ -126,6 +137,7 @@ export const DESKTOP_TEXT = {
       attentionMore: '세션 더 보기',
       /** ⑤ 업데이트 — 버전은 배지. */
       update: '업데이트',
+      updateFailed: '업데이트 실패',
       /** ⑥⑦ — 제품명 없이. 기록 영향 설명은 종료 확인 창(quit-guard)이 맡는다. */
       open: '열기',
       quit: '종료',
@@ -210,6 +222,17 @@ export const DESKTOP_TEXT = {
       detail: 'If you quit, their next requests will fail.\nEnd those sessions and start them again to connect directly without spyglass.',
       ok: 'Quit anyway',
     },
+    quitStop: {
+      message: 'Quitting stops recording.',
+      detail: 'Recording starts again when you reopen the app.',
+      ok: 'Quit',
+    },
+    quitDetach: {
+      title: 'Close icon',
+      message: 'The window and icon will close.',
+      detail: 'The server that was already running keeps going, so recording continues.',
+      ok: 'Close',
+    },
     updateDialog: {
       title: (v) => `Spyglass v${v} is ready to install`,
       versions: (cur, v) => `Now v${cur} → v${v}`,
@@ -259,6 +282,7 @@ export const DESKTOP_TEXT = {
       maskedSession: (i) => `Session ${i}`,
       attentionMore: 'More sessions',
       update: 'Update',
+      updateFailed: 'Update failed',
       open: 'Open',
       quit: 'Quit',
       quitExternal: 'Close icon',
@@ -340,6 +364,17 @@ export const DESKTOP_TEXT = {
       detail: '終了すると、これらのセッションの次のリクエストから失敗します。\nセッションを終えて起動し直すと、spyglass を通さずにそのまま接続されます。',
       ok: 'それでも終了',
     },
+    quitStop: {
+      message: '終了すると記録が止まります。',
+      detail: 'もう一度開くと、そこから記録を再開します。',
+      ok: '終了',
+    },
+    quitDetach: {
+      title: 'アイコンを閉じる',
+      message: 'ウィンドウとアイコンを閉じます。',
+      detail: 'すでに動いていたサーバーは動き続けるので、記録は続きます。',
+      ok: '閉じる',
+    },
     updateDialog: {
       title: (v) => `新しいバージョン v${v} にアップデートできます`,
       versions: (cur, v) => `現在 v${cur} → v${v}`,
@@ -389,6 +424,7 @@ export const DESKTOP_TEXT = {
       maskedSession: (i) => `セッション ${i}`,
       attentionMore: 'セッションをもっと見る',
       update: 'アップデート',
+      updateFailed: 'アップデート失敗',
       open: '開く',
       quit: '終了',
       quitExternal: 'アイコンを閉じる',
@@ -470,6 +506,17 @@ export const DESKTOP_TEXT = {
       detail: '退出后，这些会话从下一个请求起将会失败。\n结束这些会话并重新启动后，会不经过 spyglass 直接连接。',
       ok: '仍然退出',
     },
+    quitStop: {
+      message: '退出后将停止记录。',
+      detail: '重新打开后会从那时起继续记录。',
+      ok: '退出',
+    },
+    quitDetach: {
+      title: '关闭图标',
+      message: '窗口和图标将关闭。',
+      detail: '原本已在运行的服务器会继续运行，因此记录会继续。',
+      ok: '关闭',
+    },
     updateDialog: {
       title: (v) => `可以更新到新版本 v${v}`,
       versions: (cur, v) => `当前 v${cur} → v${v}`,
@@ -519,6 +566,7 @@ export const DESKTOP_TEXT = {
       maskedSession: (i) => `会话 ${i}`,
       attentionMore: '查看更多会话',
       update: '更新',
+      updateFailed: '更新失败',
       open: '打开',
       quit: '退出',
       quitExternal: '关闭图标',

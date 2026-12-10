@@ -30,7 +30,7 @@
  *   ipcMain 'app:login-item:get'·'app:login-item:set' → 로그인 시 시작(login-item.js)
  *   첫 창·첫 업데이트 확인 뒤 → askLoginAfter → login-ask.js askLoginItemOnce(패키징 macOS 첫 실행에 한 번 묻기, 5.0.0 C1)
  *   ipcMain 'app:privacy-mask' → 화면 가리기 상태(메뉴 막대 ④ 이름 가림) · 메뉴 막대 ⑤ → openUpdateFromTray
- *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
+ *   app.on('before-quit')        → (종료 확인 창 — 기록 영향, quit-guard.js) → shutdownServer (spawned 모드만)
  *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'(UpdateInfo 모양)
  *   ipcMain 'update:get-state' → 세션 수를 새로 세어 UpdateInfo
  *   ipcMain 'update:apply'     → 창 안 확인 창을 쓰는 화면이면 applyUpdate(이미 확인함), 옛 화면이면 openUpdateDialog(macOS 확인)
@@ -415,8 +415,8 @@ app.on('activate', () => {
 });
 
 // graceful shutdown — spawned 모드일 때만 Bun child SIGTERM.
-//   그 전에 앱이 띄운 서버를 프록시로 쓰는 활성 Claude 세션이 있으면 한 번 묻는다(quit-guard.js).
-//   업데이트 재시작·이미 떠 있던 서버(attached)·API 실패·세션 0개면 묻지 않는다.
+//   그 전에 확인 창이 기록 영향을 말한다(quit-guard.js): 앱이 띄운 서버면 "끊기는 세션 n개" 또는 "기록이 멈춥니다",
+//   이미 떠 있던 서버(attached)면 "아이콘 닫기 · 기록은 계속됩니다". 업데이트 재시작·서버 없음은 묻지 않는다.
 let shuttingDown = false;
 let confirming = false;
 app.on('before-quit', async (event) => {
@@ -430,12 +430,12 @@ app.on('before-quit', async (event) => {
   try {
     const managedMode = getManagedMode();
     const relaunching = isRelaunchingForUpdate();
-    // 묻지 않을 것이 확실하면 API 도 부르지 않는다(종료 지연 0).
+    // 세션 수는 앱이 띄운 서버일 때만 센다(문구 — 끊기는 세션 수). 외부 서버·업데이트 재시작이면 API 를 부르지 않는다.
     const count = managedMode === 'spawned' && !relaunching && serverOrigin
       ? await countActiveProxySessions(serverOrigin)
       : null;
     if (shouldConfirmQuit({ managedMode, relaunching, count })) {
-      const { response } = await dialog.showMessageBox(quitConfirmOptions(count, app.getLocale()));
+      const { response } = await dialog.showMessageBox(quitConfirmOptions(count, app.getLocale(), managedMode));
       if (response !== 0) { setQuitting(false); return; } // 취소 — 앱을 계속 쓴다
     }
   } finally {

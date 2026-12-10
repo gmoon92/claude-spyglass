@@ -35,28 +35,49 @@ describe('countActiveProxySessions', () => {
   });
 });
 
-describe('shouldConfirmQuit', () => {
-  it('앱이 띄운 서버 + 업데이트 재시작 아님 + 세션 1개 이상일 때만 묻는다', () => {
+describe('shouldConfirmQuit — 종료 확인 창이 기록 영향을 말한다(기획 대장 확정, 메뉴 막대 ⑦ 을 "종료"·"아이콘 닫기"로 줄였으므로)', () => {
+  it('앱이 띄운 서버는 세션 수와 무관하게 묻는다(세션 0개도 — "기록이 멈춥니다")', () => {
     expect(shouldConfirmQuit({ managedMode: 'spawned', relaunching: false, count: 2 })).toBe(true);
+    expect(shouldConfirmQuit({ managedMode: 'spawned', relaunching: false, count: 0 })).toBe(true);
+    expect(shouldConfirmQuit({ managedMode: 'spawned', relaunching: false, count: null })).toBe(true);
   });
-
-  it('그 외에는 묻지 않는다', () => {
-    expect(shouldConfirmQuit({ managedMode: 'spawned', relaunching: false, count: 0 })).toBe(false);
-    expect(shouldConfirmQuit({ managedMode: 'spawned', relaunching: false, count: null })).toBe(false);
-    // 이미 떠 있던 서버(brew services 등)에 붙은 경우 — 앱을 꺼도 서버는 계속 돈다
-    expect(shouldConfirmQuit({ managedMode: 'attached', relaunching: false, count: 5 })).toBe(false);
-    // 자동 업데이트 재시작 — 사용자가 자리에 없을 수 있어 확인 창이 업데이트를 멈추면 안 된다
+  it('이미 떠 있던 서버에 붙은 경우도 묻는다 — "기록은 계속됩니다"(아이콘 닫기)', () => {
+    expect(shouldConfirmQuit({ managedMode: 'attached', relaunching: false, count: null })).toBe(true);
+  });
+  it('업데이트 재시작·서버 없음은 묻지 않는다', () => {
+    // 자동 업데이트 재시작 — 설치 전에 확인 창에서 이미 물었다. 사용자가 자리에 없을 수 있어 멈추면 안 된다
     expect(shouldConfirmQuit({ managedMode: 'spawned', relaunching: true, count: 5 })).toBe(false);
+    expect(shouldConfirmQuit({ managedMode: 'attached', relaunching: true, count: null })).toBe(false);
+    expect(shouldConfirmQuit({ managedMode: 'none', relaunching: false, count: null })).toBe(false);
   });
 });
 
-describe('quitConfirmOptions', () => {
-  it('세션 수를 문구에 넣고 기본 버튼은 취소', () => {
-    const o = quitConfirmOptions(2, 'ko');
+describe('quitConfirmOptions — 모드별 문구, 기본 버튼은 취소', () => {
+  it('앱이 띄운 서버 + 세션 있음: 세션이 끊긴다', () => {
+    const o = quitConfirmOptions(2, 'ko', 'spawned');
     expect(o.message).toContain('2개');
     expect(o.buttons).toHaveLength(2);
     expect(o.defaultId).toBe(1);
     expect(o.cancelId).toBe(1);
+  });
+  it('앱이 띄운 서버 + 세션 없음·알 수 없음: 기록이 멈춘다', () => {
+    for (const n of [0, null]) {
+      const o = quitConfirmOptions(n, 'ko', 'spawned');
+      expect(o.message).toContain('기록이 멈춥니다');
+      expect(o.defaultId).toBe(1);
+    }
+  });
+  it('외부 서버: 아이콘 닫기 — 기록은 계속된다', () => {
+    const o = quitConfirmOptions(null, 'ko', 'attached');
+    expect(o.title).toBe('아이콘 닫기');
+    expect(o.detail).toContain('기록은 계속됩니다');
+    expect(o.buttons[0]).toBe('닫기');
+    expect(o.cancelId).toBe(1);
+  });
+  it('영어 문구에 한글이 없다', () => {
+    for (const [n, m] of [[2, 'spawned'], [0, 'spawned'], [null, 'attached']]) {
+      expect(JSON.stringify(quitConfirmOptions(n, 'en', m))).not.toMatch(/[가-힣]/);
+    }
   });
 });
 
