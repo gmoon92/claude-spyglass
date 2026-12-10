@@ -53,6 +53,7 @@ function fixDeps(over: Partial<FixDeps> = {}): FixDeps {
     fetchDiag: vi.fn(async () => ({ hooks: { registeredCount: 10, expectedCount: 10, totalRegistered: 27, profileEventCount: 27, missingProfileEvents: [] } }) as never),
     proxyInstall: vi.fn(async () => ({ installedTo: '/h/.zshrc', shell: 'zsh', backupPath: null, action: 'replaced' as const, nextAction: '', verify: 'ok' as const })),
     ladybugInstall: vi.fn(async () => null),
+    graphRestart: vi.fn(async () => ({ running: true, circuitState: 'CLOSED' })),
     ...over,
   };
 }

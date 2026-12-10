@@ -133,6 +133,17 @@ export async function ladybugInstallStream(
 // ── SQLite ───────────────────────────────────────────────────────────────────
 
 /** GET /api/settings/sqlite/info — DB 파일 + 마이그레이션 + CLI(원본 :1072). */
+/**
+ * POST /api/settings/graph-db/restart — 관계 그래프 [다시 시작]: 회로를 닫고 동기화 워커를 다시 돌린다(cursor 유지).
+ * 응답은 다시 시작한 뒤의 상태 — 아직 멈춰 있으면 호출자가 실패 한 줄로 보인다.
+ */
+export async function graphRestart(): Promise<{ running: boolean; circuitState: string }> {
+  const res = await fetch('/api/settings/graph-db/restart', { method: 'POST' });
+  const json = (await res.json().catch(() => null)) as { success?: boolean; error?: string; data?: { running?: unknown; circuitState?: unknown } } | null;
+  if (!res.ok || !json?.success || !json.data) throw new Error(json?.error ?? `HTTP ${res.status}`);
+  return { running: json.data.running === true, circuitState: String(json.data.circuitState) };
+}
+
 export async function fetchSqliteInfo(signal?: AbortSignal): Promise<SqliteInfo> {
   const res = await fetch('/api/settings/sqlite/info', signal ? { signal } : undefined);
   return unwrap<SqliteInfo>(res, 'sqlite info failed');

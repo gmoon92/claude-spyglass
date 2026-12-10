@@ -470,7 +470,7 @@
   "settings-view.sheet.graph.label": "관계 그래프",
   "settings-view.sheet.graph.missing": "그래프 엔진이 설치되어 있지 않습니다",
   "settings-view.sheet.graph.missing-no-installer": "그래프 엔진이 없고, 설치에 쓸 brew·npm 도 찾지 못했습니다",
-  "settings-view.sheet.graph.stopped": "잠시 멈췄습니다 — 기록은 그대로 쌓이고, 잠시 뒤 저절로 다시 시도합니다",
+  "settings-view.sheet.graph.stopped": "멈췄습니다 — 기록은 그대로 쌓이고, 다시 시작하면 밀린 것부터 반영합니다",
   "settings-view.sheet.result.hooks-ok": "연결했습니다. 실행 중인 Claude Code 를 다시 시작하세요",
   "settings-view.sheet.result.hooks-verify-failed": "Claude Code 설정 파일을 저장한 뒤 검사에 실패했습니다",
   "settings-view.sheet.result.hooks-partial": "일부만 연결됐습니다 (이벤트 {{n}}/{{total}}개)",
@@ -571,5 +571,9 @@
   "usage-insights.top-row-tip": "토큰 {{tokens}} · {{time}} · 누르면 세션으로 이동",
   "load-failed.message": "불러오기 실패",
   "load-failed.retry": "다시 시도",
-  "load-failed.tip": "서버에서 읽지 못했습니다. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요. 실제로 기록이 없을 때는 이 문구 대신 \"데이터 없음\" 이 보입니다."
+  "load-failed.tip": "서버에서 읽지 못했습니다. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요. 실제로 기록이 없을 때는 이 문구 대신 \"데이터 없음\" 이 보입니다.",
+  "settings-view.sheet.action.restart": "다시 시작",
+  "settings-view.sheet.graph.restart-confirm": "관계 그래프를 다시 시작합니다. 멈춘 동안 쌓인 기록부터 이어서 반영하고, 기록·설정은 바꾸지 않습니다.",
+  "settings-view.sheet.result.graph-restarted": "다시 시작했습니다 — 밀린 기록을 이어서 반영합니다",
+  "settings-view.sheet.result.graph-restart-stuck": "다시 시작했지만 아직 멈춰 있습니다 — 진단 정보를 복사해 알려 주세요"
 }

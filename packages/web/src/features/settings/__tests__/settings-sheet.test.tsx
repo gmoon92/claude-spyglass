@@ -61,6 +61,7 @@ function fixDeps(): FixDeps {
     fetchDiag: vi.fn(async () => diag),
     proxyInstall: vi.fn(async () => ({ installedTo: '/h/.zshrc', shell: 'zsh', backupPath: null, action: 'replaced' as const, nextAction: '', verify: 'ok' as const })),
     ladybugInstall: vi.fn(async () => null),
+    graphRestart: vi.fn(async () => ({ running: true, circuitState: 'CLOSED' })),
   };
 }
 
@@ -275,6 +276,30 @@ describe('SettingsSheet', () => {
     await mount(ALL_OK, { bundleFetcher: async () => stopped });
     expect($('[data-line="graph"]')!.textContent).toContain(`${K}.graph.stopped`);
   });
+  it('관계 그래프가 멈췄으면 [다시 시작] — 확인 한 번 뒤에만 다시 시작하고 결과 한 줄 + 상태 다시 읽기', async () => {
+    const deps = fixDeps();
+    const stopped = { ...bundle, diag: { ...diag, graph: { ...diag.graph, circuit: { state: 'OPEN', consecutiveFailures: 5, fallbackRate: 1 } } } };
+    await mount(ALL_OK, { fixDeps: deps, bundleFetcher: async () => stopped });
+    const btn = $('[data-line="graph"] .sheet-line-action')!;
+    expect(btn.getAttribute('data-fix')).toBe('restart-graph');
+
+    // 누르면 확인 칸만 — 아직 다시 시작하지 않는다. [취소] 하면 아무것도 하지 않는다.
+    await act(async () => { btn.click(); });
+    expect($('[data-graph-restart-confirm]')).not.toBeNull();
+    expect(deps.graphRestart).not.toHaveBeenCalled();
+    await act(async () => { $('[data-graph-restart-cancel]')!.click(); });
+    expect($('[data-graph-restart-confirm]')).toBeNull();
+    expect(deps.graphRestart).not.toHaveBeenCalled();
+
+    await act(async () => { $('[data-line="graph"] .sheet-line-action')!.click(); });
+    const before = statusCalls;
+    await act(async () => { $('[data-graph-restart-apply]')!.click(); });
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    expect(deps.graphRestart).toHaveBeenCalledOnce();
+    expect($('[data-graph-restart-confirm]')).toBeNull();
+    expect($('[data-line="graph"] .sheet-line-result')!.textContent).toContain(`${K}.result.graph-restarted`);
+    expect(statusCalls).toBeGreaterThan(before);
+  });
 });
 
 describe('설정 한 장 문구 키 — 4개 언어', () => {
@@ -289,5 +314,10 @@ describe('설정 한 장 문구 키 — 4개 언어', () => {
     }
     for (const lvl of ['ok', 'warn', 'error']) expect(msg(lang, `ui:settings-view.sheet.level.${lvl}`)).toBeTypeOf('string');
     expect(msg(lang, 'ui:settings-view.sheet.hint.version.update-available-brew')).toContain('{{cmd}}');
+    // 관계 그래프 [다시 시작] — 버튼·확인·결과.
+    for (const k of ['action.restart', 'graph.restart-confirm', 'result.graph-restarted', 'result.graph-restart-stuck']) {
+      expect(msg(lang, `ui:settings-view.sheet.${k}`), k).toBeTypeOf('string');
+    }
   });
+
 });

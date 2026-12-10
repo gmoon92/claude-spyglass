@@ -470,7 +470,7 @@
   "settings-view.sheet.graph.label": "関係グラフ",
   "settings-view.sheet.graph.missing": "グラフエンジンがインストールされていません",
   "settings-view.sheet.graph.missing-no-installer": "グラフエンジンがなく、インストールに使う brew・npm も見つかりません",
-  "settings-view.sheet.graph.stopped": "一時停止中 — 記録はそのまま保存され、しばらくすると自動で再試行します",
+  "settings-view.sheet.graph.stopped": "停止中 — 記録はそのまま保存されます。再起動すると溜まった分から反映します",
   "settings-view.sheet.result.hooks-ok": "接続しました。実行中の Claude Code を再起動してください",
   "settings-view.sheet.result.hooks-verify-failed": "Claude Code の設定ファイルを保存しましたが、検査に失敗しました",
   "settings-view.sheet.result.hooks-partial": "一部だけ接続されました (イベント {{n}}/{{total}} 件)",
@@ -571,5 +571,9 @@
   "usage-insights.top-row-tip": "トークン {{tokens}} · {{time}} · クリックでセッションへ移動",
   "load-failed.message": "読み込み失敗",
   "load-failed.retry": "再試行",
-  "load-failed.tip": "サーバーから読み込めませんでした。サーバーが起動しているか確認してから再試行してください。実際に記録がないときは、この文言の代わりに「データなし」が表示されます。"
+  "load-failed.tip": "サーバーから読み込めませんでした。サーバーが起動しているか確認してから再試行してください。実際に記録がないときは、この文言の代わりに「データなし」が表示されます。",
+  "settings-view.sheet.action.restart": "再起動",
+  "settings-view.sheet.graph.restart-confirm": "関係グラフを再起動します。停止中に溜まった記録から続けて反映し、記録や設定は変更しません。",
+  "settings-view.sheet.result.graph-restarted": "再起動しました — 溜まった記録を続けて反映します",
+  "settings-view.sheet.result.graph-restart-stuck": "再起動しましたが、まだ停止しています — 診断情報をコピーして報告してください"
 }
