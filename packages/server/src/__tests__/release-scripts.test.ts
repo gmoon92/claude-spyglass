@@ -18,6 +18,10 @@
  *     tap 버전은 로컬 bare 저장소에서 읽는다. 처음 보는 gh 호출은 99 로 실패한다(실제 호출이 새어 나가지 않게).
  *   - tap 은 경로에 gmoon92/homebrew-spyglass 가 들어간 로컬 bare 저장소다(release-local.sh 의 origin 확인 통과용).
  *   - 빌드(build-release-assets.sh)·bun install 은 가짜로 바꾼다 — 빌드 자체는 이 테스트의 대상이 아니다.
+ *   - pgrep 도 가짜다. release-local.sh 는 "이 Mac 에서 다른 릴리스 빌드가 도는가" 를 pgrep 으로 기계 전체에서 찾는데,
+ *     이 테스트를 두 군데서 동시에 돌리면(check-all 둘, CI 와 로컬) 서로의 가짜 build-release-assets.sh 를 보고 멈췄다
+ *     (2026-12-11 check-all 실측: "다른 릴리스 빌드가 이 Mac 에서 돌고 있다" — 상대 테스트의 9.9.9 빌드).
+ *     FAKE_PGREP_HIT 를 주면 걸린 것처럼 답한다(가드 자체는 아래 사전 확인 테스트가 지킨다).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
@@ -125,6 +129,8 @@ function makeSandbox(): Sandbox {
   // 가짜 도구
   writeExec(join(bin, 'gh'), FAKE_GH);
   writeExec(join(bin, 'bun'), '#!/bin/sh\nexit 0\n');
+  // 가짜 pgrep — 기계의 다른 프로세스(동시에 도는 같은 테스트 포함)를 보지 않는다.
+  writeExec(join(bin, 'pgrep'), '#!/bin/sh\nif [ -n "$FAKE_PGREP_HIT" ]; then echo "$FAKE_PGREP_HIT"; exit 0; fi\nexit 1\n');
 
   // 스크립트 저장소 — 실제 스크립트·템플릿 + 가짜 빌드, 태그 v9.9.9
   for (const s of ['release-local.sh', 'update-tap.sh', 'bump-version.sh']) {
@@ -252,6 +258,13 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
       expect(again.out).toContain(`tap 이 이미 ${V}`);
       expect(releaseCalls(sb)).toEqual([]);
     }, 60_000);
+
+    it('이 Mac 에서 다른 릴리스 빌드가 돌고 있으면 거부(가짜 pgrep 이 걸렸다고 답함)', () => {
+      const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], { FAKE_PGREP_HIT: '4242 /usr/bin/env bash ./scripts/build-release-assets.sh 9.9.8' });
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('다른 릴리스 빌드');
+      expect(releaseCalls(sb)).toEqual([]);
+    });
 
     it('CI 릴리스 run 이 진행 중이면 거부', () => {
       const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], {
