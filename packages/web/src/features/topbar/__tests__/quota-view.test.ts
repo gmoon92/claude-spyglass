@@ -1,0 +1,80 @@
+/**
+ * quota-view.test.ts — 상단 줄 한도 칸(주 화면 v4 T-2 · F04 · 6-1①~⑨)
+ *
+ * 데이터: GET /api/usage/limits(서버가 리셋 지난 창을 이미 뺀다). 판정은 헤더 status 그대로 — 우리 문턱 없음(기획 확정 4).
+ * 단정:
+ *  - 칸이 없음: 구독 아님(state none)·관측 없음(unknown)·두 창 모두 없음(대응표 absent·unread — 한도 헤더 실패는 상단 줄에 안 띄움, F11).
+ *  - 정상(회색): 5시간 값(없으면 주간). 경고: 막힌 쪽 창(헤더 status 가 난 쪽, 같으면 representative_claim). 막힘: "한도 도달", 값 없음.
+ *  - 다시 차는 시각: 오늘이면 15:40, 내일이면 "내일 09:00", 그 뒤면 요일과 시각(개발 문서 6-2).
+ *  - 관측이 15분을 넘으면 "○분 전"(관측 지남) — 값은 그대로 둔다(끊긴 동안에도 마지막 수신값, 대응표 6-1⑨).
+ *  - 팝오버 줄: 5시간 · 주간(값이 없으면 —), 막힌 쪽만 색.
+ */
+import { describe, it, expect } from 'vitest';
+import { readQuota, quotaChip, resetLabel, STALE_MS } from '../quota-view';
+
+const NOW = new Date(2026, 11, 11, 10, 42).getTime(); // 금요일
+const at = (d: number, h: number, m: number): number => new Date(2026, 11, d, h, m).getTime();
+const t = (k: string, v?: Record<string, unknown>): string => (v ? `${k}${JSON.stringify(v)}` : k);
+
+function limits(over: Record<string, unknown> = {}) {
+  return {
+    state: 'ok', observed_at: NOW - 2 * 60000, status: 'allowed', representative_claim: 'five_hour',
+    five_hour: { used_percentage: 62, resets_at: at(11, 15, 40), status: 'allowed' },
+    seven_day: { used_percentage: 41, resets_at: at(14, 9, 0), status: 'allowed' },
+    ...over,
+  };
+}
+
+describe('readQuota — 응답 읽기', () => {
+  it('구독 아님·관측 없음·두 창 없음이면 null(칸 없음)', () => {
+    expect(readQuota(limits({ state: 'none', five_hour: null, seven_day: null }))).toBeNull();
+    expect(readQuota(limits({ state: 'unknown' }))).toBeNull();
+    expect(readQuota(limits({ five_hour: null, seven_day: null }))).toBeNull();
+    expect(readQuota(null)).toBeNull();
+  });
+  it('경고·막힘은 헤더 status 로만, 막힌 쪽 창', () => {
+    expect(readQuota(limits())).toMatchObject({ reason: 'ok', bind: null });
+    expect(readQuota(limits({ seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } }))).toMatchObject({ reason: 'warning', bind: 'week' });
+    expect(readQuota(limits({ five_hour: { used_percentage: 100, resets_at: at(11, 15, 40), status: 'rejected' }, seven_day: { used_percentage: 90, resets_at: at(14, 9, 0), status: 'allowed_warning' } }))).toMatchObject({ reason: 'rejected', bind: 'five' });
+    // 사용률이 높아도 헤더가 allowed 면 정상(우리 문턱 없음)
+    expect(readQuota(limits({ seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed' } }))).toMatchObject({ reason: 'ok' });
+  });
+});
+
+describe('resetLabel — 다시 차는 시각', () => {
+  it('오늘 15:40 · 내일 09:00 · 그 뒤는 요일', () => {
+    expect(resetLabel(at(11, 15, 40), NOW, 'ko', t)).toBe('15:40');
+    expect(resetLabel(at(12, 9, 0), NOW, 'ko', t)).toBe('ui:quota.tomorrow{"time":"09:00"}');
+    expect(resetLabel(at(14, 9, 0), NOW, 'en', t)).toBe('ui:quota.weekday-time{"weekday":"Mon","time":"09:00"}');
+  });
+});
+
+describe('quotaChip — 칸 한 개', () => {
+  const chip = (over = {}, now = NOW) => quotaChip(readQuota(limits(over))!, now, 'ko', t);
+  it('정상 — 회색, 5시간 62%, 15:40', () => {
+    expect(chip()).toMatchObject({ tone: 'neutral', icon: 'gauge', name: 'ui:quota.five', value: '62%', reset: '15:40', stale: null });
+  });
+  it('5시간 값이 없으면 주간', () => {
+    expect(chip({ five_hour: null })).toMatchObject({ name: 'ui:quota.week', value: '41%' });
+  });
+  it('경고 — 막힌 쪽(주간) 99%, 노랑', () => {
+    expect(chip({ seven_day: { used_percentage: 99.4, resets_at: at(14, 9, 0), status: 'allowed_warning' } }))
+      .toMatchObject({ tone: 'warning', icon: 'warn', name: 'ui:quota.week', value: '99%', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}' });
+  });
+  it('막힘 — "한도 도달", 값 없음, 빨강', () => {
+    expect(chip({ five_hour: { used_percentage: 100, resets_at: at(11, 15, 40), status: 'rejected' } }))
+      .toMatchObject({ tone: 'danger', icon: 'error', name: 'ui:quota.rejected', value: null, reset: '15:40' });
+  });
+  it('관측이 15분을 넘으면 "○분 전" 을 붙인다(값은 그대로)', () => {
+    expect(STALE_MS).toBe(15 * 60000);
+    expect(chip({ observed_at: NOW - 20 * 60000 })).toMatchObject({ value: '62%', stale: 'ui:quota.stale{"n":20}' });
+    expect(chip({ observed_at: NOW - 14 * 60000 }).stale).toBeNull();
+  });
+  it('팝오버 줄 — 5시간·주간, 값 없는 창은 null, 막힌 쪽만 색', () => {
+    const c = chip({ five_hour: null, seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } });
+    expect(c.rows).toEqual([
+      { name: 'ui:quota.five', pct: null, tone: 'neutral', reset: null },
+      { name: 'ui:quota.week', pct: 99, tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}' },
+    ]);
+  });
+});

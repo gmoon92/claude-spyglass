@@ -1,0 +1,117 @@
+/**
+ * quota-chip.test.tsx — 상단 줄 한도 칸 화면(주 화면 v4 T-2 · F13 팝오버 · 앵커 limits)
+ *
+ * 단정:
+ *  - 칸: 아이콘·이름·값·다시 차는 시각, 관측 지남이면 그 표시. 막힘이면 값 없음.
+ *  - 누르면 팝오버(5시간·주간 줄, 값 없는 창은 —, 관측 시각·출처). 바깥 클릭·Esc 로 닫히고 Esc 는 다른 Esc 처리로 새지 않는다.
+ *  - 앵커: 감싼 요소 id="limits", 주소 해시가 #limits 면 처음부터 열린다(메뉴 막대 ② 한도 줄).
+ *  - 요청 거절(429) 줄은 값이 있을 때만(서버 F04 뒤).
+ *  - 값이 없으면(구독 아님 등) 칸 자체가 없다.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { ensureDom } from '../../../test-support/ensure-dom';
+import { QuotaChip, QuotaChipView } from '../QuotaChip';
+import type { QuotaChipView as View } from '../quota-view';
+
+ensureDom();
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const view = (over: Partial<View> = {}): View => ({
+  tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null,
+  rows: [
+    { name: 'FIVE', pct: null, tone: 'neutral', reset: null },
+    { name: 'WEEK', pct: 99, tone: 'warning', reset: 'MON 09:00' },
+  ],
+  ...over,
+});
+
+describe('QuotaChipView — 마크업', () => {
+  it('칸: 색·이름·값·시각, 앵커 id', () => {
+    const html = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={null} last429At={null} />);
+    expect(html).toContain('id="limits"');
+    expect(html).toContain('class="quota-chip warning"');
+    expect(html).toMatch(/<span class="q-name">WEEK<\/span><b class="data-num">99%<\/b><small class="data-num">MON 09:00<\/small>/);
+    expect(html).not.toContain('quota-fly');
+  });
+  it('막힘이면 값 없음, 관측 지남이면 표시', () => {
+    const html = renderToStaticMarkup(<QuotaChipView view={view({ tone: 'danger', icon: 'error', name: 'HIT', value: null, stale: '20m' })} observedAt={1} count429={null} last429At={null} />);
+    expect(html).not.toContain('<b class="data-num">');
+    expect(html).toContain('class="q-stale"');
+  });
+  it('처음부터 열기 — 팝오버 줄(값 없는 창은 —), 429 줄은 값이 있을 때만', () => {
+    const html = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={Date.now()} count429={3} last429At={Date.now()} initiallyOpen />);
+    expect(html).toContain('class="quota-fly"');
+    expect(html).toContain('data-quota-row="empty"');
+    expect(html).toContain('data-quota-row="warning"');
+    expect(html).toContain('ui:quota.throttled');
+    const no429 = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={null} last429At={null} initiallyOpen />);
+    expect(no429).not.toContain('ui:quota.throttled');
+  });
+});
+
+describe('QuotaChipView — 열고 닫기', () => {
+  let container: HTMLElement;
+  let root: Root;
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => root.render(<QuotaChipView view={view()} observedAt={null} count429={null} last429At={null} />));
+  });
+  afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; });
+  const chip = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>('.quota-chip')!;
+  const fly = (): Element | null => container.querySelector('.quota-fly');
+
+  it('누르면 열리고 바깥을 누르면 닫힌다', () => {
+    act(() => chip().click());
+    expect(chip().getAttribute('aria-expanded')).toBe('true');
+    expect(fly()).not.toBeNull();
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(fly()).toBeNull();
+  });
+  it('Esc 는 팝오버만 닫는다', () => {
+    let leaked = 0;
+    const other = (e: KeyboardEvent): void => { if (e.key === 'Escape') leaked += 1; };
+    document.addEventListener('keydown', other);
+    act(() => chip().click());
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(fly()).toBeNull();
+    expect(leaked).toBe(0);
+    document.removeEventListener('keydown', other);
+  });
+});
+
+describe('QuotaChip — 데이터·앵커', () => {
+  let container: HTMLElement;
+  let root: Root;
+  const realFetch = globalThis.fetch;
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; globalThis.fetch = realFetch; });
+  const flush = async (): Promise<void> => { for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); }); };
+  const respond = (data: unknown): void => {
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ success: true, data }), { status: 200 })) as unknown as typeof fetch;
+  };
+  const ok = { state: 'ok', observed_at: Date.now(), status: 'allowed', representative_claim: 'five_hour',
+    five_hour: { used_percentage: 62, resets_at: Date.now() + 3600e3, status: 'allowed' }, seven_day: null };
+
+  it('#limits 로 들어오면 팝오버가 열려 있다', async () => {
+    respond(ok);
+    act(() => root.render(<MemoryRouter initialEntries={['/#limits']}><QuotaChip /></MemoryRouter>));
+    await flush();
+    expect(container.querySelector('.quota-chip')?.getAttribute('aria-expanded')).toBe('true');
+  });
+  it('구독이 아니면(state none) 칸이 없다', async () => {
+    respond({ state: 'none', observed_at: Date.now(), status: null, representative_claim: null, five_hour: null, seven_day: null });
+    act(() => root.render(<MemoryRouter><QuotaChip /></MemoryRouter>));
+    await flush();
+    expect(container.querySelector('.quota-chip')).toBeNull();
+  });
+});

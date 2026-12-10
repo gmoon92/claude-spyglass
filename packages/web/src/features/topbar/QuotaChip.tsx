@@ -1,0 +1,164 @@
+/**
+ * features/topbar/QuotaChip.tsx — 상단 줄 한도 칸 + 팝오버 (주 화면 v4 T-2 · F04 · F13 팝오버)
+ *
+ * 입력: 기획자 대장이 컨펌한 시안(review-v4.js quotaChip()·quotaContent()). 시안의 <details> 대신 버튼 + 팝오버로 만들고
+ *   바깥 클릭·Esc 로 닫는다(시안에 없음 — 앱에 필요). "닿는 시각 예고"(4.18 자리 표시)는 그리지 않는다.
+ *
+ * 책임:
+ *  - QuotaChipView(그리기만): 칸(아이콘 · 이름 · 값 · 다시 차는 시각 · 관측 지남)과 팝오버(5시간·주간 줄 + 미터, 관측 시각·출처,
+ *    요청 거절 횟수 — 서버 F04 뒤).
+ *  - 앵커 limits: 칸을 감싼 요소가 id="limits". 주소 해시가 #limits 면(메뉴 막대 ② 한도 줄) 팝오버를 연다.
+ *  - QuotaChip: useUsageLimits(GET /api/usage/limits, 60초·창 포커스) → readQuota → quotaChip. 값이 없으면 칸 없음.
+ *    다시 읽다 실패해도(서버 끊김) 마지막 값을 둔다 — 대응표 6-1⑨ "끊김이면 마지막 수신값", 관측 지남 표시가 오래됨을 알린다.
+ *
+ * 의존성: react-router-dom(useLocation), react-i18next, quota-view, app/shell/ShellIcon.
+ * 호출 흐름: AppShell → AppStatusBar actions → <QuotaChip/>
+ */
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { ShellIcon } from '../../app/shell/ShellIcon';
+import { HOME_ANCHORS } from '../../app/browse-route';
+import { quotaChip, readQuota, type QuotaChipView as View, type QuotaInput } from './quota-view';
+
+const LIMITS_INTERVAL_MS = 60_000;
+
+/** GET /api/usage/limits — 실패하면 이전 값을 둔다(끊긴 동안 마지막 수신값). */
+export function useUsageLimits(): QuotaInput | null {
+  const [q, setQ] = useState<QuotaInput | null>(null);
+  useEffect(() => {
+    let ctrl: AbortController | null = null;
+    const load = async (): Promise<void> => {
+      ctrl?.abort();
+      ctrl = new AbortController();
+      try {
+        const res = await fetch('/api/usage/limits', { signal: ctrl.signal });
+        if (!res.ok) return;
+        const body = (await res.json()) as { data?: unknown };
+        setQ(readQuota(body.data));
+      } catch {
+        // 끊김·취소 — 마지막 값 유지
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, LIMITS_INTERVAL_MS);
+    const onFocus = (): void => { void load(); };
+    window.addEventListener('focus', onFocus);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); ctrl?.abort(); };
+  }, []);
+  return q;
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+const hhmm = (ms: number): string => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+
+export interface QuotaChipViewProps {
+  view: View;
+  observedAt: number | null;
+  count429: number | null;
+  last429At: number | null;
+  /** 처음부터 열기(#limits). */
+  initiallyOpen?: boolean;
+}
+
+export function QuotaChipView({ view, observedAt, count429, last429At, initiallyOpen = false }: QuotaChipViewProps): ReactElement {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(initiallyOpen);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (initiallyOpen) setOpen(true); }, [initiallyOpen]);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent): void => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false); };
+    // capture — 전역 Esc 체인보다 먼저 받아 팝오버만 닫는다.
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); e.preventDefault();
+      setOpen(false);
+      btnRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey, true); };
+  }, [open]);
+
+  return (
+    <span className="quota-pop" id={HOME_ANCHORS.limits} ref={wrapRef}>
+      <button
+        ref={btnRef}
+        type="button"
+        className={`quota-chip ${view.tone}`}
+        data-quota={view.tone}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-label={t('ui:quota.aria')}
+        data-tip={t('ui:quota.reset-tip', { at: view.reset })}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <ShellIcon name={view.icon} />
+        <span className="q-name">{view.name}</span>
+        {view.value ? <b className="data-num">{view.value}</b> : null}
+        <small className="data-num">{view.reset}</small>
+        {view.stale ? <small className="q-stale" data-tip={t('ui:quota.stale-tip')}>{view.stale}</small> : null}
+      </button>
+      {open ? (
+        <div className="quota-fly" role="dialog" aria-label={t('ui:quota.aria')}>
+          <div className="quota-grid">
+            {view.rows.map((r) => (r.pct === null ? (
+              <span key={r.name} className="quota-row" data-quota-row="empty">
+                <span className="q-label">{r.name}</span>
+                <span className="q-val faint" data-tip={t('ui:quota.empty-tip')}>—</span>
+                <span /><span />
+              </span>
+            ) : (
+              <span key={r.name} className="quota-row" data-quota-row={r.tone}>
+                <span className="q-label">{r.name}</span>
+                <b className={`data-num q-val ${r.tone}`}>{`${Math.round(r.pct)}%`}</b>
+                <span className="q-bar">
+                  <svg className="meter-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label={`${r.name} ${Math.round(r.pct)}%`}>
+                    <rect className="meter-track" width="100" height="6" />
+                    <rect className={`meter-fill ${r.tone}`} width={Math.max(1, Math.min(100, r.pct))} height="6" />
+                  </svg>
+                </span>
+                <small className="data-num" data-tip={t('ui:quota.reset-col-tip')}>{r.reset}</small>
+              </span>
+            )))}
+          </div>
+          {count429 !== null ? (
+            <dl className="kv">
+              <dt data-tip={t('ui:quota.throttled-tip')}>{t('ui:quota.throttled')}</dt>
+              <dd className="kv-val data-num warning">{t('ui:quota.throttled-count', { count: count429 })}</dd>
+              <dd className="kv-sub">{t('ui:quota.throttled-window')}</dd>
+              {last429At !== null ? (<><dt>{t('ui:quota.last')}</dt><dd className="kv-val data-num">{hhmm(last429At)}</dd><dd className="kv-sub" /></>) : null}
+            </dl>
+          ) : null}
+          <p className="quota-meta" data-tip={t('ui:quota.source-tip')}>
+            {observedAt !== null ? <span className="data-num">{view.stale ?? t('ui:quota.observed', { at: hhmm(observedAt) })}</span> : null}
+            <span>{t('ui:quota.source')}</span>
+          </p>
+        </div>
+      ) : null}
+    </span>
+  );
+}
+
+export function QuotaChip(): ReactElement | null {
+  const { i18n, t } = useTranslation();
+  const location = useLocation();
+  const q = useUsageLimits();
+  // 그릴 때마다 지금 시각으로(다시 차는 시각·관측 지남이 시간이 지나며 바뀐다). 값은 60초마다 다시 읽힌다.
+  const view = useMemo(
+    () => (q ? quotaChip(q, Date.now(), i18n.language, (k, v) => t(k, v) as unknown as string) : null),
+    [q, i18n.language, t],
+  );
+  if (!q || !view) return null;
+  return (
+    <QuotaChipView
+      view={view}
+      observedAt={q.observedAt}
+      count429={q.count429}
+      last429At={q.last429At}
+      initiallyOpen={location.hash === `#${HOME_ANCHORS.limits}`}
+    />
+  );
+}
