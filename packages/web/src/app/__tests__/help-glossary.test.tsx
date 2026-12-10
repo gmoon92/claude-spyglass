@@ -1,16 +1,16 @@
 /**
- * help-glossary.test.tsx — `?` 도움말 창의 [용어]·[단축키] 탭(F09). 용어 문장은 화면 툴팁과 같은 언어리소스 키를 다시 쓴다.
- *
- * 다루는 용어: 사용량(비용 무게, 계산 방식) · 컨텍스트 창(구독 한도와 다름) · 5시간·주간 구독 한도 · 캐시 적중률.
+ * help-glossary.test.tsx — `?` 도움말 창의 [용어]·[단축키] 탭(5.0.1 F09). 용어는 기획 확정본(glossary-501.md) 18개,
+ * 키 help.glossary.<키>.term/.desc — 화면 툴팁도 같은 키를 쓴다. 히트율은 5.1 이라 없다.
  */
 import '../../test-support/ensure-dom';
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { KeyboardHelpModal } from '../KeyboardHelpModal';
-import { USAGE_METHOD } from '../../features/dashboard/usage-method';
+import { GLOSSARY, KeyboardHelpModal } from '../KeyboardHelpModal';
 import { LANGS, msg } from '../../test-support/locales';
+
+const ALL = GLOSSARY.flatMap((g) => g.terms);
 
 describe('도움말 창 탭', () => {
   it('[용어]가 먼저 열리고 [단축키] 패널은 숨겨 둔다 — 두 패널 모두 마크업에 있다', () => {
@@ -22,16 +22,16 @@ describe('도움말 창 탭', () => {
     expect(html).toMatch(/role="tabpanel"[^>]*data-help-panel="glossary"(?![^>]*hidden)/);
   });
 
-  it('용어 넷은 화면 툴팁과 같은 키를 쓴다', () => {
+  it('용어 18개를 세 묶음(사용량과 한도·문서 건강·저장과 가리기)으로, 히트율은 없다', () => {
+    expect(GLOSSARY.map((g) => g.section)).toEqual(['usage', 'docs', 'storage']);
+    expect(ALL).toHaveLength(18);
+    expect(ALL).not.toContain('hit-rate');
     const html = renderToStaticMarkup(<KeyboardHelpModal open onClose={() => {}} />);
-    for (const key of [
-      'ui:usage-insights.label', 'ui:usage-insights.label-tip', 'ui:usage-insights.method', 'ui:usage-insights.not-billing',
-      'ui:stat-tooltip.context-growth.desc',
-      'ui:quota.aria', 'ui:quota.source-tip', 'ui:quota.throttled-tip',
-      'ui:obs-tooltip.cache-hit.title', 'ui:obs-tooltip.cache-hit.desc',
-    ]) expect(html, key).toContain(key);
-    // 계산 방식 배수는 사용량 칸과 같은 출처(USAGE_METHOD).
-    for (const [, factor] of USAGE_METHOD) expect(html).toContain(factor);
+    for (const s of ['usage', 'docs', 'storage']) expect(html).toContain(`ui:help.glossary.section.${s}`);
+    for (const k of ALL) {
+      expect(html).toContain(`ui:help.glossary.${k}.term`);
+      expect(html).toContain(`ui:help.glossary.${k}.desc`);
+    }
   });
 
   it('탭을 누르면 패널이 바뀐다', () => {
@@ -49,13 +49,18 @@ describe('도움말 창 탭', () => {
     container.remove();
   });
 
-  it('새로 더한 키(탭 이름·용어 제목·두 문장)는 4개 언어에 있고 줄표·가운데점이 없다', () => {
+  it('4개 언어에 모든 용어·묶음 이름이 있고 줄표·가운데점이 없다, 보관 기간은 서버 일수를 받는다', () => {
+    const keys = ['help.title', 'help.tab.glossary', 'help.tab.keys',
+      ...GLOSSARY.map((g) => `help.glossary.section.${g.section}`),
+      ...ALL.flatMap((k) => [`help.glossary.${k}.term`, `help.glossary.${k}.desc`])];
     for (const lang of LANGS) {
-      for (const k of ['help.title', 'help.tab.glossary', 'help.tab.keys', 'help.glossary.context.title', 'help.glossary.context.vs-quota', 'help.glossary.quota.desc']) {
+      for (const k of keys) {
         const v = msg(lang, `ui:${k}`);
         expect(v, `${lang} ${k}`).toBeTruthy();
         expect(v, `${lang} ${k}`).not.toMatch(/·|—/);
       }
+      expect(msg(lang, 'ui:help.glossary.retention.desc')).toContain('{{days}}');
+      expect(msg(lang, 'ui:help.glossary.retention.desc')).toContain('{{summaryDays}}');
     }
   });
 });

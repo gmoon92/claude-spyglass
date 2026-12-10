@@ -100,7 +100,8 @@ describe('UsageInsightsView', () => {
 
   it('큰 숫자 쪽 기간은 오늘, 최근 14일은 막대 쪽에 둔다(디자이너 대조 4 — 큰 숫자가 14일 합계로 읽히지 않게)', () => {
     const html = view(today());
-    const number = html.indexOf('usage-weight');
+    // 큰 숫자 칸(class) — 툴팁 키 help.glossary.usage-weight.desc 와 헷갈리지 않게 class 로 찾는다.
+    const number = html.indexOf('class="usage-weight"');
     const bars = html.indexOf('usage-day-bars');
     expect(html.indexOf(`${K}.period-today`)).toBeGreaterThan(-1);
     expect(html.indexOf(`${K}.period-today`)).toBeLessThan(number);
@@ -196,7 +197,7 @@ describe('UsageInsights — 읽기와 이동', () => {
 
 describe('문구 — 4개 언어', () => {
   const KEYS = [
-    'aria', 'label', 'label-tip', 'period', 'today-aria', 'ratio', 'typical', 'compare-tip', 'no-compare', 'history',
+    'aria', 'label', 'period', 'today-aria', 'ratio', 'typical', 'no-compare', 'history',
     'no-compare-tip', 'day-tip', 'day-empty', 'method', 'method-input', 'method-output', 'method-cache-write',
     'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip', 'typical-zero', 'today-none', 'period-today',
   ];

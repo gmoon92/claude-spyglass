@@ -27,6 +27,7 @@ import { FILTER_GROUPS } from '../../components/FilterBar';
 import { DATE_RANGE_PRESETS } from '../../components/DateRangeDropdown';
 import { CACHE_SLICE_IDS } from '../../components/chart-data';
 import { DIAGNOSTIC_LINE_KEYS, HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
+import { GLOSSARY } from '../../app/KeyboardHelpModal';
 import { LANGS, loadLocale } from '../../test-support/locales';
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -160,6 +161,9 @@ export function dynamicValues(src: string): Record<string, string[]> {
     'ui:settings-view.sheet.level.': ['ok', 'warn', 'error'],
     // sheet-logic.ts diagnosticLines: 수집기 자기 진단 줄(4.17 F11).
     'ui:settings-view.sheet.diag.': [...DIAGNOSTIC_LINE_KEYS],
+    // KeyboardHelpModal [용어](5.0.1 F09): 묶음 이름과 용어마다 term·desc.
+    'ui:help.glossary.section.': GLOSSARY.map((g) => g.section),
+    'ui:help.glossary.': GLOSSARY.flatMap((g) => g.terms.flatMap((k) => [`${k}.term`, `${k}.desc`])),
   };
 }
 
