@@ -44,8 +44,9 @@ const TS_ROWS: ToolStatRow[] = [
 ];
 
 describe('tool-stats-sort — 정렬 전이/dispatcher', () => {
-  it('기본 정렬 tokens desc', () => {
-    expect(TS_DEFAULT).toEqual({ key: 'tokens', dir: 'desc' });
+  // 5.0.1 DH-4: [도구] 탭은 실패율 높은 순으로 시작한다(시안).
+  it('기본 정렬 fail_rate desc', () => {
+    expect(TS_DEFAULT).toEqual({ key: 'fail_rate', dir: 'desc' });
   });
   it('같은 키 재클릭 → 방향 토글', () => {
     expect(tsNextSort({ key: 'tokens', dir: 'desc' }, 'tokens')).toEqual({ key: 'tokens', dir: 'asc' });

@@ -2,7 +2,8 @@
  * features/dashboard/ToolStatsMatrix.tsx — 프로젝트 도구별 성능 매트릭스 (P3-09)
  *
  * 원본: assets/js/tool-stats.js renderMatrix (#metaToolStatsBody innerHTML, 6 사이트).
- *  - 1행 1도구, 6컬럼(Tool/Avg/Calls/Tokens/%/Err). 헤더 클릭 정렬(컨트롤드).
+ *  - 1행 1도구, 7컬럼(도구·실패율·실패·호출·보통 실행 시간·P95·토큰 — 5.0.1 DH-4 시안 열). 헤더 클릭 정렬(컨트롤드),
+ *    기본은 실패율 높은 순. 예전 기여도 열은 토큰 칸 아래 작은 % 로 남겼다.
  *  - F10(5.0.1): MCP 도구가 있으면 기본 도구 + MCP 서버별 묶음 행(도구 수·호출·실패 합)으로 나눈다(tool-stats-group.ts).
  *    묶음 안 행 순서는 정렬 결과 그대로. MCP 도구가 없으면 묶음 없이 예전 표.
  *  - 본 컴포넌트는 동일 마크업(ts-mx-*)을 JSX 로 렌더. 산술/정렬은 tool-stats-view.ts /
@@ -52,14 +53,15 @@ export interface ToolStatsMatrixProps {
 /** 열 머리 — label 은 언어리소스 키, 뜻 툴팁은 `${label}-title`(ux-clarity D5). */
 const HEADERS: Array<{ key: ToolStatsSortKey; label: string; cls: string }> = [
   { key: 'tool', label: 'ui:tool-stats.col-tool', cls: 'ts-mx-tool' },
-  { key: 'avg', label: 'ui:tool-stats.col-avg', cls: 'ts-mx-num' },
-  { key: 'calls', label: 'ui:tool-stats.col-calls', cls: 'ts-mx-num' },
-  { key: 'tokens', label: 'ui:tool-stats.col-tokens', cls: 'ts-mx-num' },
-  { key: 'pct', label: 'ui:tool-stats.col-pct', cls: 'ts-mx-num' },
+  { key: 'fail_rate', label: 'ui:tool-stats.col-fail-rate', cls: 'ts-mx-num' },
   { key: 'errors', label: 'ui:tool-stats.col-errors', cls: 'ts-mx-err' },
+  { key: 'calls', label: 'ui:tool-stats.col-calls', cls: 'ts-mx-num' },
+  { key: 'avg', label: 'ui:tool-stats.col-avg', cls: 'ts-mx-num' },
+  { key: 'p95', label: 'ui:tool-stats.col-p95', cls: 'ts-mx-num' },
+  { key: 'tokens', label: 'ui:tool-stats.col-tokens', cls: 'ts-mx-num' },
 ];
 
-const DEFAULT_SORT = { key: 'tokens' as ToolStatsSortKey, dir: 'desc' as SortDir };
+const DEFAULT_SORT = { key: 'fail_rate' as ToolStatsSortKey, dir: 'desc' as SortDir };
 
 export function ToolStatsMatrix({
   stats,
@@ -100,74 +102,70 @@ export function ToolStatsMatrix({
   // F10: MCP 도구가 있으면 기본 도구 + 서버별 묶음. 없으면 null(평평한 표).
   const groups = groupToolStats(sorted);
 
+  // 열 순서(5.0.1 DH-4, 시안): 도구 · 실패율 · 실패 · 호출 · 보통 실행 시간 · P95 · 토큰.
   const rowEl = (r: MatrixRowView, row: ToolStatRow | undefined, key: string): ReactElement => (
-          <div className="ts-mx-row" key={key}>
-            <div className="ts-mx-cell ts-mx-tool">
-              {renderIcon?.(r.toolName)}
-              <span className="ts-mx-tool-name" data-tip={r.toolName}>
-                <ToolNameLabel name={r.toolName} />
-                {r.hasLowConf ? (
-                  <sup className="confidence-low-mark" data-tip={t(r.confTipKey)}>
-                    *
-                  </sup>
-                ) : null}
-              </span>
-            </div>
-            <div
-              className="ts-mx-cell ts-mx-num"
-              {...(r.durNotMeasured
-                ? { 'data-duration-not-measured': 'true', 'data-tip': t('ui:tool-stats.duration-not-measured') }
-                : r.durUnavailable
-                  ? { 'data-duration-unavailable': 'true', 'data-tip': t('ui:tool-stats.duration-unavailable') }
-                  : {})}
-            >
-              <span className="ts-mx-val">{r.durNotMeasured ? '—' : fmtDur(r.durMs)}</span>
-              {r.p95Ms > 0 ? (
-                <span className="ts-mx-sub">{t('ui:tool-stats.p95-sub', { value: fmtDur(r.p95Ms) })}</span>
-              ) : null}
-              <span className="ts-mx-bar ds-bar-track">
-                <span
-                  className="ts-mx-bar-fill ts-mx-bar-fill--avg ds-bar-fill"
-                  data-tone="warn"
-                  style={{ width: `${r.durBarPct}%` }}
-                />
-              </span>
-            </div>
-            <div className="ts-mx-cell ts-mx-num">
-              <span className="ts-mx-val">{r.callCount}</span>
-              <span className="ts-mx-bar ds-bar-track">
-                <span
-                  className="ts-mx-bar-fill ts-mx-bar-fill--calls ds-bar-fill"
-                  data-tone="success"
-                  style={{ width: `${r.callPct}%` }}
-                />
-              </span>
-            </div>
-            <div className="ts-mx-cell ts-mx-num">
-              <span className="ts-mx-val">{fmtToken(row?.total_tokens ?? 0)}</span>
-              <span className="ts-mx-sub">{r.tokPct.toFixed(1)}%</span>
-            </div>
-            <div className="ts-mx-cell ts-mx-num">
-              <span className="ts-mx-bar ds-bar-track">
-                <span
-                  className="ts-mx-bar-fill ts-mx-bar-fill--tokens ds-bar-fill"
-                  data-tone="brand"
-                  style={{ width: `${r.tokBarPct}%` }}
-                />
-              </span>
-            </div>
-            <div className="ts-mx-cell ts-mx-err">
-              {r.errorCount > 0 ? (
-                <span className="ts-err-cell">
-                  <span className="mini-badge badge-error ds-badge" data-tone="error">
-                    {r.errorCount}
-                  </span>
-                </span>
-              ) : (
-                <span className="ts-err-cell ts-err-cell--none">—</span>
-              )}
-            </div>
-          </div>
+    <div className="ts-mx-row" key={key}>
+      <div className="ts-mx-cell ts-mx-tool">
+        {renderIcon?.(r.toolName)}
+        <span className="ts-mx-tool-name" data-tip={r.toolName}>
+          <ToolNameLabel name={r.toolName} />
+          {r.hasLowConf ? (
+            <sup className="confidence-low-mark" data-tip={t(r.confTipKey)}>
+              *
+            </sup>
+          ) : null}
+        </span>
+      </div>
+      <div className={`ts-mx-cell ts-mx-num${r.errorCount ? ' ts-mx-fail' : ' ts-mx-faint'}`}>
+        <span className="ts-mx-val">{`${(r.failRate * 100).toFixed(1)}%`}</span>
+      </div>
+      <div className="ts-mx-cell ts-mx-err">
+        {r.errorCount > 0 ? (
+          <span className="ts-err-cell">
+            <span className="mini-badge badge-error ds-badge" data-tone="error">
+              {r.errorCount}
+            </span>
+          </span>
+        ) : (
+          <span className="ts-err-cell ts-err-cell--none">—</span>
+        )}
+      </div>
+      <div className="ts-mx-cell ts-mx-num">
+        <span className="ts-mx-val">{r.callCount}</span>
+        <span className="ts-mx-bar ds-bar-track">
+          <span
+            className="ts-mx-bar-fill ts-mx-bar-fill--calls ds-bar-fill"
+            data-tone="success"
+            style={{ width: `${r.callPct}%` }}
+          />
+        </span>
+      </div>
+      <div
+        className="ts-mx-cell ts-mx-num"
+        {...(r.durNotMeasured
+          ? { 'data-duration-not-measured': 'true', 'data-tip': t('ui:tool-stats.duration-not-measured') }
+          : r.durUnavailable
+            ? { 'data-duration-unavailable': 'true', 'data-tip': t('ui:tool-stats.duration-unavailable') }
+            : {})}
+      >
+        <span className="ts-mx-val">{r.durNotMeasured ? '—' : fmtDur(r.durMs)}</span>
+        <span className="ts-mx-bar ds-bar-track">
+          <span
+            className="ts-mx-bar-fill ts-mx-bar-fill--avg ds-bar-fill"
+            data-tone="warn"
+            style={{ width: `${r.durBarPct}%` }}
+          />
+        </span>
+      </div>
+      <div className="ts-mx-cell ts-mx-num">
+        <span className="ts-mx-val">{r.durNotMeasured || r.p95Ms <= 0 ? '—' : fmtDur(r.p95Ms)}</span>
+      </div>
+      <div className="ts-mx-cell ts-mx-num">
+        <span className="ts-mx-val">{fmtToken(row?.total_tokens ?? 0)}</span>
+        {/* 보고 있는 범위 토큰 중 이 도구 몫 — 예전 기여도 열을 이 작은 글자로 남긴다. */}
+        <span className="ts-mx-sub">{r.tokPct.toFixed(1)}%</span>
+      </div>
+    </div>
   );
 
   return (

@@ -7,7 +7,7 @@
  *
  * @module features/dashboard/tool-stats-view
  */
-import { displayDurationMs, isDurationMeasured, type ToolStatRow } from './tool-stats-sort';
+import { displayDurationMs, failRate, isDurationMeasured, type ToolStatRow } from './tool-stats-sort';
 
 /** 매트릭스 행 1건 뷰모델. */
 export interface MatrixRowView {
@@ -30,6 +30,8 @@ export interface MatrixRowView {
   confTipKey: string;
   /** error_count(>0 이면 badge). */
   errorCount: number;
+  /** 실패율(0~1) = 실패 / (완료 + 실패) — tool-stats-sort failRate. */
+  failRate: number;
 }
 
 /** 매트릭스 전체 뷰모델(빈/정상). max 산정은 duration 0 제외. */
@@ -77,6 +79,7 @@ export function computeMatrixView(stats: ReadonlyArray<ToolStatRow>): MatrixView
       hasLowConf,
       confTipKey,
       errorCount: s.error_count || 0,
+      failRate: failRate(s),
     };
   });
 

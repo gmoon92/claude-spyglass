@@ -58,8 +58,10 @@ describe('ToolStatsMatrix — 열 머리 뜻 툴팁', () => {
   const render = (): string => renderToStaticMarkup(<ToolStatsMatrix stats={TS_ROWS} />);
   it('모든 열 머리에 data-tip(언어리소스 키)', () => {
     const html = render();
-    for (const col of ['tool', 'avg', 'calls', 'tokens', 'pct', 'errors']) {
-      expect(html).toMatch(new RegExp(`data-ts-sort="${col}"[^>]*data-tip="t:ui:tool-stats\\.col-${col}-title"`));
+    // 5.0.1 DH-4 열(정렬 키 → 언어리소스 열 이름). 정렬 키 fail_rate 의 키 이름은 kebab(col-fail-rate).
+    const cols: Array<[string, string]> = [['tool', 'tool'], ['fail_rate', 'fail-rate'], ['errors', 'errors'], ['calls', 'calls'], ['avg', 'avg'], ['p95', 'p95'], ['tokens', 'tokens']];
+    for (const [col, key] of cols) {
+      expect(html).toMatch(new RegExp(`data-ts-sort="${col}"[^>]*data-tip="t:ui:tool-stats\\.col-${key}-title"`));
     }
   });
   it("'Tool' 열 이름과 '실행 시간 없음' 툴팁도 언어리소스", () => {
@@ -121,7 +123,7 @@ describe('툴팁 문구 — 개발자 말 없이, 4개 언어', () => {
     const keys = [
       'cache-panel.ratio.label', 'cache-panel.ratio.stable', 'cache-panel.ratio.building',
       'tool-stats.col-tool', 'tool-stats.duration-unavailable',
-      ...['tool', 'avg', 'calls', 'tokens', 'pct', 'errors'].map((c) => `tool-stats.col-${c}-title`),
+      ...['tool', 'fail-rate', 'errors', 'calls', 'avg', 'p95', 'tokens'].map((c) => `tool-stats.col-${c}-title`),
       'html.timeline-meta.p95-label',
     ];
     for (const k of keys) expect(at(ui, k), k).toBeTruthy();
