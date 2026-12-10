@@ -45,6 +45,7 @@ import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance
 import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
 import { startPromptOriginBackfill } from '../hook/prompt-origin-backfill';
 import { startSlashCommandBackfill } from '../hook/slash-command-backfill';
+import { warmDocsHealth } from '../routes/docs-health';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -60,6 +61,9 @@ import {
 } from '../version-checker';
 
 /** 서버 인스턴스 */
+/** 문서 건강 예열을 서버 시작 뒤 얼마나 미룰지 — 카탈로그 배경 동기화가 먼저 끝나게. */
+const DOCS_HEALTH_WARM_DELAY_MS = 5_000;
+
 let server: ReturnType<typeof Bun.serve> | null = null;
 /** 전환 기간 옛 포트(SPYGLASS_LEGACY_PORTS) 수신 서버 — 같은 핸들러. */
 let legacyServers: Array<ReturnType<typeof Bun.serve>> = [];
@@ -192,6 +196,22 @@ export function startServer(options: {
     }
   } catch (e) {
     console.error('[Server] meta-docs bootstrap sync failed:', e);
+  }
+
+  // 문서 건강(/api/docs-health) 예열 — 콜드 계산이 2초를 넘을 수 있어(잘린 Bash payload 풀기) 서버가 뜬 뒤
+  //   배경에서 기본 매개변수로 한 번 계산해 메모·캐시를 채운다. 시작을 막지 않고, 실패해도 조용히 넘긴다.
+  //   카탈로그 동기화(위 setImmediate)가 먼저 돌도록 잠시 뒤에 한다.
+  {
+    const target = db;
+    const timer = setTimeout(() => {
+      if (target !== db) return;
+      try {
+        logVerbose(`[Server] docs-health warmed in ${warmDocsHealth(target.instance)}ms`);
+      } catch (err) {
+        logVerbose(`[Server] docs-health warm-up skipped: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }, DOCS_HEALTH_WARM_DELAY_MS);
+    timer.unref?.();
   }
 
   // 보안 경고 (consistency-hardening P2.1): loopback 이 아닌 주소에 바인딩하면 평문 at-rest

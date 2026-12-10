@@ -20,6 +20,7 @@
  *   meta: { cached, computed_ms } — 같은 매개변수는 5분 캐시
  */
 
+import type { Database } from 'bun:sqlite';
 import { getDocsHealth } from '../hit-rate/service';
 import { jsonResponse, type RouteHandler } from './_shared';
 
@@ -33,6 +34,24 @@ function numParam(url: URL, key: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+/** 캐시 키 — 요청 매개변수 그대로(기본 기간이면 'default'). 예열과 라우트가 같은 키를 써야 예열이 맞는다. */
+function cacheKeyOf(fromParam?: number, toParam?: number, project?: string): string {
+  return `${fromParam ?? 'default'}|${toParam ?? 'now'}|${project ?? ''}`;
+}
+
+/**
+ * 예열 — 기본 매개변수(최근 30일·전체 프로젝트)로 한 번 계산해 푼 Bash 명령 메모와 5분 결과 캐시를 채운다.
+ * 콜드 계산은 잘린 Bash 행 payload 를 1만 행 넘게 읽어 2초를 넘을 수 있어, 서버가 뜬 뒤 배경에서 부른다
+ * (runtime/lifecycle.ts). 결과 캐시가 지난 뒤에도 메모(1시간)가 남아 첫 사용자 요청은 새 행만 푼다.
+ *
+ * @returns 걸린 시간(ms)
+ */
+export function warmDocsHealth(db: Database, now: number = Date.now()): number {
+  const started = Date.now();
+  getDocsHealth(db, cacheKeyOf(), { from: now - DEFAULT_WINDOW_MS, to: now }, now);
+  return Date.now() - started;
+}
+
 export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path !== '/api/docs-health' || method !== 'GET') return null;
 
@@ -42,7 +61,7 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   const project = url.searchParams.get('project') || undefined;
   const to = toParam ?? now;
   const from = fromParam ?? to - DEFAULT_WINDOW_MS;
-  const cacheKey = `${fromParam ?? 'default'}|${toParam ?? 'now'}|${project ?? ''}`;
+  const cacheKey = cacheKeyOf(fromParam, toParam, project);
 
   const started = Date.now();
   const { value, cached } = getDocsHealth(db, cacheKey, { from, to, project }, now);
