@@ -11,13 +11,17 @@
  *   - 주의: 수집 일부 이상(수집 공백·디스크). 프록시 미설치·업데이트 있음(version warn)만으로는 띄우지 않는다.
  *     (한도·손볼 세션 주의는 2·3단계)
  *   - 정상: 위 조건 없음. 기록 0건이면 ① "아직 기록이 없습니다 — 시작하기…".
- * 단정 — 메뉴 줄: ① 문구·누르면 갈 곳, 끊김이면 "마지막 확인 ○분 전", 다시 시작 실패면 "진단 정보 복사",
- *   ⑥ "spyglass 열기 ⌘O", ⑦ 앱이 띄운 서버면 "spyglass 종료 — 기록이 멈춥니다", 외부 서버면 "아이콘만 닫습니다 — 기록은 계속됩니다".
- *   업데이트 중에는 ⑥⑦ 흐림. 툴팁은 앱 이름과 상태.
+ * 단정 — 메뉴 줄(사용자 합격 수정 시안 2026-12-11, menubar.js rowsFor): 한 줄 = 한 정보. 이름은 제목(label),
+ *   값(%·배·개·회·버전)은 배지(value), 보조 정보(다시 차는 시각·마지막 기록·마지막 확인)는 부제목(detail).
+ *   줄표·가운데점 나열·제품명 없음 — ⑥ "열기 ⌘O", ⑦ "종료 ⌘Q"(외부 서버면 "아이콘 닫기"). 묶음 사이 구분선.
+ *   끊김이면 ① 부제목이 "마지막 확인 ○분 전", 다시 시작 실패면 "진단 정보 복사". 업데이트 중에는 ⑥⑦ 흐림.
+ * 단정 — Electron 으로 옮기기(menuItemText): MenuItem 에 배지가 없다(Electron 42 MenuItemConstructorOptions) →
+ *   값은 제목 뒤에 붙이고, 부제목은 sublabel(macOS 14.4+). 14.4 미만은 시안의 한 줄 호환안(제목·값·보조 정보를 한 줄로).
+ * 단정 — 아이콘(기획자 대장 결정): 주의·끊김만 색 점 이미지(밝은·어두운 막대 두 벌), 정상·판정 전은 흑백 템플릿.
  */
 
 import { describe, expect, it } from 'bun:test';
-import { judgeTray, trayMenuRows, trayTooltip, trayBesideText, PENDING_TIMEOUT_MS } from '../main/tray-state.js';
+import { judgeTray, trayMenuRows, trayTooltip, trayBesideText, menuItemText, supportsSublabel, trayIcon, PENDING_TIMEOUT_MS } from '../main/tray-state.js';
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
@@ -113,80 +117,76 @@ describe('judgeTray — 모양 4개, 겹치면 앞이 보인다', () => {
   });
 });
 
-describe('trayMenuRows — ①⑥⑦', () => {
+
+/** 줄 → [제목, 값, 부제목] — 구분선은 '—' 로 적는다(배열 비교용). */
+const flat = (rs) => rs.map((r) => (r.type === 'separator' ? '—' : [r.label, r.value ?? '', r.detail ?? '']));
+
+describe('trayMenuRows — ①⑥⑦ (1단계 줄, 수정 시안 문구)', () => {
   const rows = (j, over = {}) => trayMenuRows(j, { now: NOW, managedMode: 'spawned', locale: 'ko', ...over });
-  const labels = (rs) => rs.filter((r) => r.type !== 'separator').map((r) => r.label);
 
-  it('정상 — ① 은 홈으로, ⑥ 열기 ⌘O, ⑦ 종료(앱이 띄운 서버)', () => {
+  it('정상 — ① 제목 "정상" + 부제목 "마지막 기록 3분 전" → 홈, 구분선, ⑥ 열기 ⌘O, ⑦ 종료 ⌘Q', () => {
     const rs = rows(judgeTray(input()));
-    expect(labels(rs)).toEqual(['정상 · 마지막 기록 3분 전', 'spyglass 열기', 'spyglass 종료 — 기록이 멈춥니다']);
+    expect(flat(rs)).toEqual([['정상', '', '마지막 기록 3분 전'], '—', ['열기', '', ''], ['종료', '', '']]);
     expect(rs[0]).toMatchObject({ action: { type: 'open', path: '/' }, enabled: true });
-    expect(rs.find((r) => r.label === 'spyglass 열기')).toMatchObject({ accelerator: 'CommandOrControl+O', action: { type: 'open', path: '/' } });
-    expect(rs.at(-1)).toMatchObject({ accelerator: 'CommandOrControl+Q', action: { type: 'quit' } });
-    expect(rs.some((r) => r.type === 'separator')).toBe(true);
+    expect(rs[2]).toMatchObject({ accelerator: 'CommandOrControl+O', action: { type: 'open', path: '/' } });
+    expect(rs[3]).toMatchObject({ accelerator: 'CommandOrControl+Q', action: { type: 'quit' } });
   });
 
-  it('외부 서버에 붙어 있으면 ⑦ 은 "아이콘만 닫습니다 — 기록은 계속됩니다"', () => {
-    expect(labels(rows(judgeTray(input({ managedMode: 'attached' })), { managedMode: 'attached' })).at(-1)).toBe('아이콘만 닫습니다 — 기록은 계속됩니다');
+  it('외부 서버에 붙어 있으면 ⑦ 은 "아이콘 닫기"(기록 영향 설명은 메뉴에 두지 않는다)', () => {
+    expect(rows(judgeTray(input({ managedMode: 'attached' })), { managedMode: 'attached' }).at(-1).label).toBe('아이콘 닫기');
   });
 
-  it('훅 — ① 고치기는 설정의 훅 구역, 그 아래 마지막 확인 시각(누를 수 없음)', () => {
+  it('훅 — "이벤트 수집 고치기" + 부제목 마지막 확인 → 설정의 훅 구역', () => {
     const rs = rows(judgeTray(input({ status: status({ hooks: 'error', hooksReason: 'not-registered' }) })));
-    expect(rs[0]).toMatchObject({ label: 'Claude Code 기록이 들어오지 않습니다 — 고치기…', action: { type: 'open', path: '/settings#hooks' } });
-    expect(rs[1]).toMatchObject({ label: '마지막 확인 방금', enabled: false });
+    expect(flat(rs)[0]).toEqual(['이벤트 수집 고치기', '', '마지막 확인 방금']);
+    expect(rs[0].action).toEqual({ type: 'open', path: '/settings#hooks' });
   });
 
-  it('앱 서버 중단 — ① 다시 시작, 실패하면 "다시 시작하지 못했습니다" + 진단 정보 복사', () => {
+  it('앱 서버 중단 — "수집 다시 시작", 실패하면 "재시작 실패" + 진단 정보 복사', () => {
     const stopped = rows(judgeTray(input({ serverExited: true, health: { lastOkAt: NOW - 3 * MIN, consecutiveFailures: 2 } })));
-    expect(stopped[0]).toMatchObject({ label: '기록이 멈췄습니다 — 다시 시작', action: { type: 'restart-server' } });
-    expect(stopped[1]).toMatchObject({ label: '마지막 확인 3분 전', enabled: false });
+    expect(flat(stopped)[0]).toEqual(['수집 다시 시작', '', '마지막 확인 3분 전']);
+    expect(stopped[0].action).toEqual({ type: 'restart-server' });
     const failed = rows(judgeTray(input({ serverExited: true, restartFailed: true })));
-    expect(labels(failed).slice(0, 3)).toEqual(['다시 시작하지 못했습니다', '마지막 확인 방금', '진단 정보 복사']);
+    expect(flat(failed).slice(0, 2)).toEqual([['재시작 실패', '', '마지막 확인 방금'], ['진단 정보 복사', '', '']]);
     expect(failed[0].action).toEqual({ type: 'show-recovery' });
-    expect(failed[2].action).toEqual({ type: 'copy-diagnostics' });
+    expect(failed[1].action).toEqual({ type: 'copy-diagnostics' });
   });
 
-  it('외부 서버 응답 없음 — ① 확인 방법 보기(복구 안내)', () => {
+  it('외부 서버 응답 없음 — "서버 연결 확인" → 복구 안내', () => {
     const j = judgeTray(input({ managedMode: 'attached', health: { lastOkAt: NOW - 3 * MIN, consecutiveFailures: 2 } }));
-    expect(rows(j, { managedMode: 'attached' })[0]).toMatchObject({ label: '서버가 응답하지 않습니다 — 확인 방법 보기', action: { type: 'show-recovery' } });
+    expect(rows(j, { managedMode: 'attached' })[0]).toMatchObject({ label: '서버 연결 확인', detail: '마지막 확인 3분 전', action: { type: 'show-recovery' } });
   });
 
-  it('수집 공백은 홈, 디스크는 설정 · 첫 실행은 홈의 시작하기', () => {
-    expect(rows(judgeTray(input({ status: status({ gap: { from: 1, to: 2 } }) })))[0]).toMatchObject({ label: '수집 공백이 있습니다 — 확인하기…', action: { type: 'open', path: '/' } });
-    expect(rows(judgeTray(input({ status: status({ disk: 'warn' }) })))[0]).toMatchObject({ label: '저장 공간이 부족합니다 — 확인하기…', action: { type: 'open', path: '/settings' } });
-    expect(rows(judgeTray(input({ status: status({ lastEventAt: null, hooksReason: 'idle' }) })))[0]).toMatchObject({ label: '아직 기록이 없습니다 — 시작하기…', action: { type: 'open', path: '/' } });
+  it('수집 공백은 홈, 디스크는 설정, 첫 실행은 "시작하기" + "첫 기록 대기"', () => {
+    expect(rows(judgeTray(input({ status: status({ gap: { from: 1, to: 2 } }) })))[0]).toMatchObject({ label: '수집 공백', action: { type: 'open', path: '/' } });
+    expect(rows(judgeTray(input({ status: status({ disk: 'warn' }) })))[0]).toMatchObject({ label: '저장 공간 부족', action: { type: 'open', path: '/settings' } });
+    expect(rows(judgeTray(input({ status: status({ lastEventAt: null, hooksReason: 'idle' }) })))[0]).toMatchObject({ label: '시작하기', detail: '첫 기록 대기', action: { type: 'open', path: '/' } });
   });
 
-  it('업데이트 중 — ① 안내(누를 수 없음), ⑥⑦ 흐림', () => {
+  it('업데이트 중 — "업데이트 중" + "잠시 후 다시 시작"(누를 수 없음), ⑥⑦ 흐림', () => {
     const rs = rows(judgeTray(input({ updating: true })));
-    expect(rs[0]).toMatchObject({ label: '업데이트하는 중 — 잠시 후 다시 시작합니다', enabled: false });
+    expect(rs[0]).toMatchObject({ label: '업데이트 중', detail: '잠시 후 다시 시작', enabled: false });
     expect(rs.filter((r) => r.action).every((r) => r.enabled === false)).toBe(true);
   });
 
-  it('판정 전 — ① "수집 상태 확인 중"(누를 수 없음), ⑥⑦ 는 쓸 수 있다', () => {
+  it('판정 전 — "수집 상태 확인 중"(누를 수 없음), ⑥⑦ 는 쓸 수 있다', () => {
     const rs = rows(judgeTray(input({ startedAt: NOW - 1000, health: { lastOkAt: null, consecutiveFailures: 0 }, status: null })));
     expect(rs[0]).toMatchObject({ label: '수집 상태 확인 중', enabled: false });
     expect(rs.at(-1).enabled).toBe(true);
   });
 
   it('지난 시각은 분·시간·일로', () => {
-    const at = (ms) => labels(rows(judgeTray(input({ status: status({ lastEventAt: NOW - ms }) }))))[0];
-    expect(at(10_000)).toBe('정상 · 마지막 기록 방금');
-    expect(at(2 * 60 * MIN)).toBe('정상 · 마지막 기록 2시간 전');
-    expect(at(3 * 24 * 60 * MIN)).toBe('정상 · 마지막 기록 3일 전');
-  });
-
-  it('다른 언어로도 같은 줄 — 영어에 한글이 없다', () => {
-    const en = labels(rows(judgeTray(input({ status: status({ hooks: 'error', hooksReason: 'not-registered' }) })), { locale: 'en' }));
-    expect(en.join('')).not.toMatch(/[가-힣]/);
-    expect(en).toHaveLength(4);
+    const at2 = (ms) => rows(judgeTray(input({ status: status({ lastEventAt: NOW - ms }) })))[0].detail;
+    expect(at2(10_000)).toBe('마지막 기록 방금');
+    expect(at2(2 * 60 * MIN)).toBe('마지막 기록 2시간 전');
+    expect(at2(3 * 24 * 60 * MIN)).toBe('마지막 기록 3일 전');
   });
 });
 
-describe('trayTooltip — 앱 이름과 상태(VoiceOver 가 읽는다)', () => {
+describe('trayTooltip — 앱 이름과 상태(VoiceOver 가 읽는다), 가운데점 없음', () => {
   it('모양 이름을 붙인다', () => {
-    expect(trayTooltip('normal', 'ko')).toBe('spyglass · 정상');
-    expect(trayTooltip('offline', 'ko')).toBe('spyglass · 끊김');
+    expect(trayTooltip('normal', 'ko')).toBe('spyglass 정상');
+    expect(trayTooltip('offline', 'ko')).toBe('spyglass 끊김');
     expect(trayTooltip('pending', 'en')).not.toMatch(/[가-힣]/);
   });
 });
@@ -247,87 +247,132 @@ describe('trayBesideText — 아이콘 옆 글자는 한도 경고일 때만', (
   });
 });
 
-describe('trayMenuRows — ②③④⑤ (2·3단계)', () => {
+
+describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', () => {
   const j2 = (over = {}) => judgeTray(input({ now: T0, startedAt: T0 - 10 * MIN, health: { lastOkAt: T0, consecutiveFailures: 0 }, status: status({ lastEventAt: T0 - 3 * MIN }), ...over }));
   const rows = (j, over = {}) => trayMenuRows(j, { now: T0, managedMode: 'spawned', locale: 'ko', limits: LIMITS, today: { ratio: 1.3, sessions: 7 }, attention: [], masked: false, update: null, ...over });
-  const labels = (rs) => rs.filter((r) => r.type !== 'separator').map((r) => r.label);
 
-  it('정상 — ① ② 5시간·주간 ③ 오늘, 다시 차는 시각은 오늘이면 시각만·다른 날이면 요일과 시각', () => {
-    expect(labels(rows(j2()))).toEqual([
-      '정상 · 마지막 기록 3분 전',
-      '5시간 62% · 15:40 다시 참',
-      '주간 41% · 월 09:00 다시 참',
-      '오늘 평소의 1.3배',
-      'spyglass 열기',
-      'spyglass 종료 — 기록이 멈춥니다',
+  it('정상 — 묶음마다 구분선: ① / ② 주간·5시간(값 배지, 부제목 다시 차는 시각) / ③ 오늘 / ⑥⑦', () => {
+    expect(flat(rows(j2()))).toEqual([
+      ['정상', '', '마지막 기록 3분 전'],
+      '—',
+      ['주간', '41%', '월 09:00 다시 참'],
+      ['5시간', '62%', '15:40 다시 참'],
+      '—',
+      ['오늘 사용량', '1.3배', '평소 대비'],
+      '—',
+      ['열기', '', ''], ['종료', '', ''],
     ]);
-    expect(rows(j2())[1].action).toEqual({ type: 'open', path: '/' });
+    expect(rows(j2())[2].action).toEqual({ type: 'open', path: '/' });
   });
 
-  it('② 는 한도 값이 없으면(API 키·수집 전·오래된 값) 나오지 않는다, 창 하나만 있으면 그 줄만', () => {
-    expect(labels(rows(j2(), { limits: null }))).not.toContain('5시간 62% · 15:40 다시 참');
-    expect(labels(rows(j2(), { limits: { ...LIMITS, five: null } })).filter((l) => l.includes('다시 참'))).toEqual(['주간 41% · 월 09:00 다시 참']);
+  it('② 는 한도 값이 없으면(API 키·수집 전·오래된 값) 묶음째 없다, 창 하나만 있으면 그 줄만', () => {
+    expect(flat(rows(j2(), { limits: null })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([]);
+    expect(flat(rows(j2(), { limits: { ...LIMITS, five: null } })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([['주간', '41%', '월 09:00 다시 참']]);
   });
 
-  it('① 한도 막힘 — "5시간 한도에 닿았습니다 · 15:40 다시 참" → 홈', () => {
+  it('① 한도 막힘 — "5시간 한도 도달" + 부제목 "15:40 다시 참" → 홈', () => {
     const j = j2({ quota: { window: 'five', status: 'rejected', pct: 100, resetsAt: at(10, 15, 40) } });
-    expect(rows(j)[0]).toMatchObject({ label: '5시간 한도에 닿았습니다 · 15:40 다시 참', action: { type: 'open', path: '/' } });
+    expect(rows(j)[0]).toMatchObject({ label: '5시간 한도 도달', detail: '15:40 다시 참', action: { type: 'open', path: '/' } });
     const w = j2({ quota: { window: 'week', status: 'rejected', pct: 100, resetsAt: at(14, 9, 0) } });
-    expect(rows(w)[0].label).toBe('주간 한도에 닿았습니다 · 월 09:00 다시 참');
+    expect(flat(rows(w))[0]).toEqual(['주간 한도 도달', '', '월 09:00 다시 참']);
   });
 
-  it('③ 평소 대비가 없으면 세션 수, 오늘 기록이 없으면 줄 없음', () => {
-    expect(labels(rows(j2(), { today: { ratio: null, sessions: 7 } }))).toContain('오늘 세션 7개');
-    expect(labels(rows(j2(), { today: { ratio: null, sessions: 0 } })).some((l) => l.startsWith('오늘'))).toBe(false);
-    expect(labels(rows(j2(), { today: { ratio: 0.134, sessions: 3 } }))).toContain('오늘 평소의 0.13배');
-    expect(labels(rows(j2(), { today: { ratio: 12.6, sessions: 3 } }))).toContain('오늘 평소의 13배');
+  it('③ 평소 대비가 없으면 "오늘 세션" + 개수, 오늘 기록이 없으면 줄 없음', () => {
+    expect(flat(rows(j2(), { today: { ratio: null, sessions: 7 } }))).toContainEqual(['오늘 세션', '7개', '']);
+    expect(flat(rows(j2(), { today: { ratio: null, sessions: 0 } })).some((r) => String(r[0]).startsWith('오늘'))).toBe(false);
+    expect(flat(rows(j2(), { today: { ratio: 0.134, sessions: 3 } }))).toContainEqual(['오늘 사용량', '0.13배', '평소 대비']);
+    expect(flat(rows(j2(), { today: { ratio: 12.6, sessions: 3 } }))).toContainEqual(['오늘 사용량', '13배', '평소 대비']);
   });
 
-  it('④ 손볼 세션 최대 3줄 + "손볼 세션 n개 더…", 누르면 그 세션', () => {
+  it('④ 손볼 세션 최대 3줄(이름 · 이유 부제목 · 값 배지) + "세션 더 보기 2개", 누르면 그 세션', () => {
     const rs = rows(j2({ attention: ATTN }), { attention: ATTN });
-    const ls = labels(rs);
-    expect(ls).toContain('계측 도구 — Bash 4번 연속 실패');
-    expect(ls).toContain('릴리스 검증 — 컨텍스트 87%');
-    expect(ls).toContain('웹 클라이언트 — 컨텍스트 85%');
-    expect(ls).not.toContain('넷째 — 컨텍스트 86%');
-    expect(ls).toContain('손볼 세션 2개 더…');
-    expect(rs.find((r) => r.label === '계측 도구 — Bash 4번 연속 실패').action).toEqual({ type: 'open', path: '/?session=s2' });
-    expect(rs.find((r) => r.label === '손볼 세션 2개 더…').action).toEqual({ type: 'open', path: '/' });
+    const f = flat(rs);
+    expect(f).toContainEqual(['계측 도구', '4회', 'Bash 연속 실패']);
+    expect(f).toContainEqual(['릴리스 검증', '87%', '컨텍스트']);
+    expect(f).toContainEqual(['웹 클라이언트', '85%', '컨텍스트']);
+    expect(f.some((r) => r[0] === '넷째')).toBe(false);
+    expect(f).toContainEqual(['세션 더 보기', '2개', '']);
+    expect(rs.find((r) => r.label === '계측 도구').action).toEqual({ type: 'open', path: '/?session=s2' });
+    expect(rs.find((r) => r.label === '세션 더 보기').action).toEqual({ type: 'open', path: '/' });
   });
 
   it('④ 가리기가 켜져 있으면 이름 대신 번호', () => {
-    const ls = labels(rows(j2({ attention: ATTN }), { attention: ATTN, masked: true }));
-    expect(ls).toContain('세션 1 — Bash 4번 연속 실패');
-    expect(ls).toContain('세션 3 — 컨텍스트 85%');
-    expect(ls.join('')).not.toMatch(/계측 도구|릴리스 검증|웹 클라이언트/);
+    const f = flat(rows(j2({ attention: ATTN }), { attention: ATTN, masked: true }));
+    expect(f).toContainEqual(['세션 1', '4회', 'Bash 연속 실패']);
+    expect(f).toContainEqual(['세션 3', '85%', '컨텍스트']);
+    expect(JSON.stringify(f)).not.toMatch(/계측 도구|릴리스 검증|웹 클라이언트/);
   });
 
-  it('⑤ 업데이트 있음 — 기존 확인 창으로, 줄 순서는 ①②③④⑤ 구분선 ⑥⑦', () => {
+  it('⑤ 업데이트 — "업데이트" + 버전 배지 → 기존 확인 창, 묶음 순서 ①②③④⑤⑥⑦', () => {
     const rs = rows(j2({ attention: ATTN.slice(0, 1) }), { attention: ATTN.slice(0, 1), update: { version: 'v4.18.0' } });
-    expect(labels(rs)).toEqual([
-      '정상 · 마지막 기록 3분 전', '5시간 62% · 15:40 다시 참', '주간 41% · 월 09:00 다시 참', '오늘 평소의 1.3배',
-      '계측 도구 — Bash 4번 연속 실패', '업데이트 있음 · v4.18.0…', 'spyglass 열기', 'spyglass 종료 — 기록이 멈춥니다',
+    expect(flat(rs)).toEqual([
+      ['정상', '', '마지막 기록 3분 전'], '—',
+      ['주간', '41%', '월 09:00 다시 참'], ['5시간', '62%', '15:40 다시 참'], '—',
+      ['오늘 사용량', '1.3배', '평소 대비'], '—',
+      ['계측 도구', '4회', 'Bash 연속 실패'], '—',
+      ['업데이트', 'v4.18.0', ''], '—',
+      ['열기', '', ''], ['종료', '', ''],
     ]);
-    expect(rs.find((r) => r.label?.startsWith('업데이트 있음')).action).toEqual({ type: 'update' });
+    expect(rs.find((r) => r.label === '업데이트').action).toEqual({ type: 'update' });
   });
 
-  it('끊긴 동안 ②③④ 는 숨기고 ⑤ 는 남긴다(훅 미등록 + 업데이트 — 시안)', () => {
+  it('끊긴 동안 ②③④ 는 숨기고 ⑤ 는 남긴다(훅 미등록 + 업데이트)', () => {
     const j = j2({ status: status({ hooks: 'error', hooksReason: 'not-registered' }), attention: ATTN });
-    const ls = labels(rows(j, { attention: ATTN, update: { version: 'v4.18.0' } }));
-    expect(ls).toEqual(['Claude Code 기록이 들어오지 않습니다 — 고치기…', '마지막 확인 방금', '업데이트 있음 · v4.18.0…', 'spyglass 열기', 'spyglass 종료 — 기록이 멈춥니다']);
+    expect(flat(rows(j, { attention: ATTN, update: { version: 'v4.18.0' } }))).toEqual([
+      ['이벤트 수집 고치기', '', '마지막 확인 방금'], '—', ['업데이트', 'v4.18.0', ''], '—', ['열기', '', ''], ['종료', '', ''],
+    ]);
   });
 
   it('첫 실행에서는 ②~⑤ 가 나오지 않는다, 업데이트 중에는 ⑤ 도 없다', () => {
     const first = j2({ status: status({ lastEventAt: null, hooksReason: 'idle' }) });
-    expect(labels(rows(first, { update: { version: 'v4.18.0' } }))).toEqual(['아직 기록이 없습니다 — 시작하기…', 'spyglass 열기', 'spyglass 종료 — 기록이 멈춥니다']);
-    expect(labels(rows(j2({ updating: true }), { update: { version: 'v4.18.0' } }))).toEqual(['업데이트하는 중 — 잠시 후 다시 시작합니다', 'spyglass 열기', 'spyglass 종료 — 기록이 멈춥니다']);
+    expect(flat(rows(first, { update: { version: 'v4.18.0' } }))).toEqual([['시작하기', '', '첫 기록 대기'], '—', ['열기', '', ''], ['종료', '', '']]);
+    expect(flat(rows(j2({ updating: true }), { update: { version: 'v4.18.0' } }))).toEqual([['업데이트 중', '', '잠시 후 다시 시작'], '—', ['열기', '', ''], ['종료', '', '']]);
   });
 
-  it('영어 — 요일·시각도 그 언어로, 한글 없음(세션 이름은 데이터라 가리기로 뺀다)', () => {
-    const ls = labels(rows(j2({ attention: ATTN }), { attention: ATTN, masked: true, locale: 'en', update: { version: 'v4.18.0' } }));
-    expect(ls.join('\n')).not.toMatch(/[가-힣]/);
-    expect(ls).toContain('5 hr 62% · resets 15:40');
-    expect(ls).toContain('Weekly 41% · resets Mon 09:00');
-    expect(ls).toContain('Session 1 — Bash failed 4 times in a row');
+  it('줄표·가운데점·제품명이 화면 글자에 없다(4개 언어)', () => {
+    for (const locale of ['ko', 'en', 'ja', 'zh']) {
+      const text = JSON.stringify(flat(rows(j2({ attention: ATTN }), { attention: ATTN, masked: true, locale, update: { version: 'v4.18.0' } })).filter((r) => r !== '—'));
+      expect(text).not.toMatch(/[—·]/);
+      expect(text).not.toMatch(/spyglass/i);
+    }
+  });
+
+  it('영어 — 요일·시각도 그 언어로, 한글 없음', () => {
+    const f = flat(rows(j2({ attention: ATTN }), { attention: ATTN, masked: true, locale: 'en' }));
+    expect(JSON.stringify(f)).not.toMatch(/[가-힣]/);
+    expect(f).toContainEqual(['Weekly', '41%', 'Resets Mon 09:00']);
+    expect(f).toContainEqual(['Session 1', '4×', 'Bash failing repeatedly']);
+  });
+});
+
+describe('menuItemText — 배지 없는 Electron MenuItem 으로 옮기기', () => {
+  const row = { label: '주간', value: '58%', detail: '월 09:00 다시 참' };
+  it('macOS 14.4+ — 값은 제목 뒤(전각 공백), 보조 정보는 sublabel', () => {
+    expect(menuItemText(row, { sublabel: true, locale: 'ko' })).toEqual({ label: '주간　58%', sublabel: '월 09:00 다시 참' });
+    expect(menuItemText({ label: '열기' }, { sublabel: true, locale: 'ko' })).toEqual({ label: '열기' });
+  });
+  it('14.4 미만 — 시안의 한 줄 호환안(제목·값·보조 정보를 한 줄로)', () => {
+    expect(menuItemText(row, { sublabel: false, locale: 'ko' })).toEqual({ label: '주간　58%　월 09:00 다시 참' });
+    expect(menuItemText({ label: '정상', detail: '마지막 기록 방금' }, { sublabel: false, locale: 'en' }).label).toBe('정상   마지막 기록 방금');
+  });
+  it('sublabel 지원은 macOS 14.4 이상', () => {
+    expect(supportsSublabel('darwin', '14.4.0')).toBe(true);
+    expect(supportsSublabel('darwin', '15.1')).toBe(true);
+    expect(supportsSublabel('darwin', '14.3.1')).toBe(false);
+    expect(supportsSublabel('darwin', '13.6.0')).toBe(false);
+    expect(supportsSublabel('linux', '20.0')).toBe(false);
+  });
+});
+
+describe('trayIcon — 주의·끊김만 색 점(밝은·어두운 막대 두 벌), 나머지는 흑백 템플릿', () => {
+  it('정상·판정 전은 템플릿', () => {
+    expect(trayIcon('normal', false)).toEqual({ file: 'tray-normalTemplate.png', template: true });
+    expect(trayIcon('pending', true)).toEqual({ file: 'tray-pendingTemplate.png', template: true });
+  });
+  it('주의·끊김은 막대 밝기에 맞는 색 점 이미지', () => {
+    expect(trayIcon('warning', false)).toEqual({ file: 'tray-warning-light.png', template: false });
+    expect(trayIcon('warning', true)).toEqual({ file: 'tray-warning-dark.png', template: false });
+    expect(trayIcon('offline', true)).toEqual({ file: 'tray-offline-dark.png', template: false });
   });
 });
