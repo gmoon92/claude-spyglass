@@ -3,7 +3,9 @@
  * 확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
  *
  * 단정:
- *  - { success, data: { overall, checkedAt, items[5] } }, items 순서 version·hooks·proxy·disk·config.
+ *  - { success, data: { overall, checkedAt, items[6] } }, items 순서 version·hooks·proxy·disk·config·graph(4.17 P2 에 맨 뒤로 더함).
+ *  - 그래프 항목은 늘 있다. 그래프 클라이언트·회로는 모듈 전역 상태라 같은 프로세스의 다른 테스트가 실패 상태로 남길 수 있다 —
+ *    beforeAll 에서 닫고 초기화해 이 테스트가 그래프 상태에 기대지 않게 한다(열기 전 idle = 정상).
  *  - 각 항목에 level·reason·fix·detail.
  *  - 실제 수집 신호가 반영된다(마지막 훅 이벤트 시각).
  *  - today.sessions: 로컬 자정 이후 활동한 세션 수 — 대시보드 "오늘" 세션 수와 같은 함수(getSessionStats).
@@ -21,6 +23,7 @@ import { SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { invalidateStatusCache } from '../routes/status';
 import { markAlive, recordBootGap } from '../runtime/collection-gap';
+import { closeLadybugClient, resetCircuitBreaker } from '@spyglass/storage-graph';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const TEST_DB_PATH = join(tmpdir(), `spyglass-status-${SUFFIX}.db`);
@@ -29,6 +32,8 @@ const NOW = Date.now();
 const MIDNIGHT = new Date(NOW).setHours(0, 0, 0, 0);
 
 beforeAll(() => {
+  closeLadybugClient();
+  resetCircuitBreaker();
   db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
   db.instance
     .query('INSERT INTO claude_events (event_id, event_type, session_id, timestamp) VALUES (?, ?, ?, ?)')
@@ -57,14 +62,15 @@ function call(method = 'GET'): Promise<Response> {
 }
 
 describe('GET /api/status', () => {
-  it('overall·checkedAt·항목 5개를 준다', async () => {
+  it('overall·checkedAt·항목 6개를 준다(그래프 포함, 열기 전 그래프는 정상)', async () => {
     const res = await call();
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(['ok', 'warn', 'error']).toContain(body.data.overall);
     expect(typeof body.data.checkedAt).toBe('number');
-    expect(body.data.items.map((i: { id: string }) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config']);
+    expect(body.data.items.map((i: { id: string }) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config', 'graph']);
+    expect(body.data.items[5]).toMatchObject({ level: 'ok', reason: 'ready', fix: null });
     for (const it of body.data.items) {
       expect(['ok', 'warn', 'error']).toContain(it.level);
       expect(typeof it.reason).toBe('string');
