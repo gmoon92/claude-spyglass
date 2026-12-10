@@ -21,11 +21,13 @@ function run(args: Partial<FeedRowsArgs>): FeedRows {
 }
 
 const seed = (rows: Array<Record<string, unknown>>) => rows as unknown as RequestRowData[];
+/** SSE 피드 행 — 실제 스토어 행처럼 id 밖의 필드(type·timestamp·session_id)를 더 갖는다. */
+const live = (rows: Array<Record<string, unknown>>) => rows as FeedRowsArgs['feed'];
 
 describe('useFeedRows', () => {
   it('라이브 행이 앞, 같은 id 는 라이브 우선으로 한 번만', () => {
     const r = run({
-      feed: [{ id: 'b', type: 'prompt', timestamp: 3, v: 'live' }],
+      feed: live([{ id: 'b', type: 'prompt', timestamp: 3, v: 'live' }]),
       seedRequests: seed([{ id: 'b', type: 'prompt', timestamp: 2, v: 'seed' }, { id: 'a', type: 'prompt', timestamp: 1 }]),
     });
     expect(r.filteredFeedRows.map((x) => [x.id, x.v ?? null])).toEqual([['b', 'live'], ['a', null]]);
@@ -42,7 +44,7 @@ describe('useFeedRows', () => {
       projectFilter: 'p1',
       seedProject: 'p1',
       sidebarSessions: [{ id: 's1', project_name: 'p1' }, { id: 's2', project_name: 'p2' }],
-      feed: [{ id: 'x', type: 'prompt', session_id: 's2', timestamp: 2 }],
+      feed: live([{ id: 'x', type: 'prompt', session_id: 's2', timestamp: 2 }]),
       seedRequests: seed([{ id: 'y', type: 'prompt', session_id: 's1', timestamp: 1 }]),
     });
     expect(r.filteredFeedRows.map((x) => x.id)).toEqual(['y']);
@@ -50,7 +52,7 @@ describe('useFeedRows', () => {
 
   it('종류 필터는 표 행만 거르고 타임라인 입력은 그대로', () => {
     const r = run({
-      feed: [{ id: 'p', type: 'prompt', timestamp: 2 }, { id: 't', type: 'tool_call', timestamp: 1 }],
+      feed: live([{ id: 'p', type: 'prompt', timestamp: 2 }, { id: 't', type: 'tool_call', timestamp: 1 }]),
       feedFilter: 'prompt',
     });
     expect(r.filteredFeedRows.map((x) => x.id)).toEqual(['p']);
