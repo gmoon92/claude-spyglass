@@ -25,8 +25,7 @@ export type FixKind =
   | 'restart-graph'
   | 'open-update'
   | 'copy'
-  | 'recheck'
-  | 'desktop-update';
+  | 'recheck';
 
 export interface SheetAction {
   kind: FixKind;
@@ -54,11 +53,10 @@ export interface SheetLine {
 export type RelTime = (ms: number) => string;
 
 const K = 'ui:settings-view.sheet';
-export const BREW_UPGRADE = 'brew upgrade spyglass';
 
 /** ui:status.<id>.<reason> 문구가 있는 reason(상태 API 계약 판정표). 그 밖은 level 공통 문구. */
 export const KNOWN_REASONS: Record<string, readonly string[]> = {
-  version: ['up-to-date', 'checking', 'update-available', 'check-failed', 'restart-required', 'migration-lag'],
+  version: ['up-to-date', 'checking', 'update-available', 'check-failed'],
   hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving', 'dir-mismatch'],
   proxy: ['receiving', 'idle', 'bypassed', 'not-installed', 'corrupted'],
   disk: ['enough', 'unknown', 'low', 'critical'],
@@ -67,7 +65,7 @@ export const KNOWN_REASONS: Record<string, readonly string[]> = {
 
 /** 설정 화면이 문구 옆에 붙이는 hint 가 있는 reason. 키: ui:settings-view.sheet.hint.<id>.<reason>. */
 export const HINT_REASONS: Record<string, readonly string[]> = {
-  version: ['update-available-brew', 'update-available-auto', 'check-failed', 'restart-required', 'migration-lag'],
+  version: ['check-failed'],
   hooks: ['receiving', 'not-receiving', 'settings-broken'],
   proxy: ['receiving', 'bypassed'],
   disk: ['low', 'critical'],
@@ -107,24 +105,14 @@ function when(ms: number | null | undefined, rel: RelTime): string {
 // ── 버전 ─────────────────────────────────────────────────────────────────────
 
 /**
- * @param opts.desktopUpdate 데스크톱 앱 안이고 앱이 업데이트를 제안했다(lib/desktop-update) — [업데이트] 를 누르면
- *   앱이 설치 후 다시 시작한다. 브라우저에서 보면 false 라 안내 문구만.
+ * 버전 줄 — 업데이트가 있으면(update-available) 설치 방식과 상관없이 [업데이트] 가 확인 창을 연다(update-flow-plan 5-1).
+ *   무엇을 할지(서버 설치·앱·명령 복사)는 확인 창이 정한다. 확인 실패는 [다시 확인].
  */
-export function versionLine(item: StatusItem<'version'>, rel: RelTime, opts: { desktopUpdate?: boolean } = {}): SheetLine {
+export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLine {
   const d = item.detail;
   let action: SheetAction | undefined;
-  // 업데이트 방법은 설치 경로마다 다르다 — brew 는 명령 안내, 데스크톱 앱은 앱에서 눌러 설치·다시 시작한다.
-  let hintReason = item.reason;
   if (item.reason === 'update-available') {
-    if (d.updateChannel === 'brew') {
-      hintReason = 'update-available-brew';
-      action = { kind: 'copy', labelKey: `${K}.action.copy-command`, text: BREW_UPGRADE };
-    } else if (d.updateChannel === 'packaged') {
-      hintReason = 'update-available-auto';
-      if (opts.desktopUpdate) action = { kind: 'desktop-update', labelKey: `${K}.action.update` };
-    } else {
-      action = { kind: 'open-update', labelKey: `${K}.action.update` };
-    }
+    action = { kind: 'open-update', labelKey: `${K}.action.update` };
   } else if (item.reason === 'check-failed') {
     action = { kind: 'recheck', labelKey: `${K}.action.recheck` };
   }
@@ -133,7 +121,7 @@ export function versionLine(item: StatusItem<'version'>, rel: RelTime, opts: { d
     level: item.level,
     labelKey: `${K}.version.label`,
     labelVars: { version: d.runningVersion ?? '' },
-    ...texts(item, { when: when(d.lastCheckedAt, rel), cmd: BREW_UPGRADE }, hintReason),
+    ...texts(item, { when: when(d.lastCheckedAt, rel) }),
     action,
   };
 }

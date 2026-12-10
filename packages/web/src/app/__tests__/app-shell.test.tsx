@@ -6,7 +6,7 @@
  *
  * 전략(app-routes.test 선례 — SSR): renderToStaticMarkup 으로 chrome 마운트 구조만 검증.
  *   useEffect 미발화 → SSE/폴링 fetch 미생성(EventSource/네트워크 안전). 배지 초기 loading 렌더.
- *   AppRail/Footer/UpdateBadge/UpdateModal 마운트 + 콘텐츠(children) 슬롯을 단정한다.
+ *   AppRail/Footer/UpdateBadge 마운트 + 콘텐츠(children) 슬롯을 단정한다(확인 창·띠는 업데이트가 있을 때만).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -52,11 +52,11 @@ describe('AppShell — chrome 마운트', () => {
     expect(html).toContain('footer-help-btn');
   });
 
-  it('UpdateBadge(초기 loading) + UpdateModal(overlay)을 마운트한다', () => {
+  it('UpdateBadge(초기 loading)를 마운트하고, 확인 창·업데이트 띠는 업데이트가 없으면 그리지 않는다', () => {
     const html = renderShell(<div />);
     expect(html).toContain('update-badge--loading'); // 폴링 미발화(SSR) → 초기 loading.
-    expect(html).toContain('update-modal-overlay');
-    expect(html).not.toContain('update-modal-overlay open'); // 초기 닫힘.
+    expect(html).not.toContain('update-dialog'); // state none → 창 없음.
+    expect(html).not.toContain('update-band');
   });
 
   it('연결 정상 초기 상태 → ErrorBanner 미렌더(SSE onError 전)', () => {

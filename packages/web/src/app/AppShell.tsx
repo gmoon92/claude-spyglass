@@ -10,7 +10,7 @@
 //   - ErrorBanner: SSE onError → connected=false 시 노출, onRetry 는 강제 reload(원본 retryBtn 동치).
 //     SSE 생명주기(onOpen/onError)는 본 셸이 보유한 connected 상태와 SSEBinding 으로 결선.
 //   - Footer: 도움말 진입(onHelp) — 오버레이 자체는 후속 chrome(본 범위 밖, no-op 가능).
-//   - UpdateBadge/UpdateModal: useVersionCheck 폴링 결과를 controlled props 로. 모달 open 은 셸 로컬 상태.
+//   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 배지(StoreUpdateBadge)·확인 창(UpdateDialog)·띠(UpdateBands).
 //   - DashboardWarning: useVersionCheck.isShallow + localStorage dismiss(원본 SHALLOW_DISMISS_KEY).
 //
 // SSR 안전: 모든 fetch/EventSource 는 useEffect(useSSE/useVersionCheck) 안 → renderToStaticMarkup 미발화.
@@ -32,12 +32,10 @@ import { Footer } from './Footer';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
 import { DashboardWarning } from './DashboardWarning';
-import {
-  UpdateBadge,
-  UpdateModal,
-  useVersionCheck,
-} from '../features/dashboard';
-import { requestUpdate } from '../features/dashboard/update-request';
+import { StoreUpdateBadge, useVersionCheck } from '../features/dashboard';
+import { useUpdateFlow } from '../features/update/use-update-flow';
+import { UpdateDialog } from '../features/update/UpdateDialog';
+import { UpdateBands } from '../features/update/UpdateBands';
 import { useVersionStore } from '../stores/version-store';
 import { copyToClipboard } from '../lib/clipboard';
 
@@ -55,14 +53,14 @@ function readShallowDismissed(): boolean {
 }
 
 /**
- * 앱 chrome 셸 — rail + 콘텐츠(children) + footer + error-banner + update-modal + dashboard-warning.
+ * 앱 chrome 셸 — rail + 콘텐츠(children) + footer + error-banner + 업데이트 띠·확인 창 + dashboard-warning.
  * 라우터 컨텍스트 안에서 마운트해야 한다(useLocation/AppModeSync 의존).
  */
 export function AppShell({ children }: { children: ReactNode }): ReactElement {
-  // i18n — react-i18next 단일 경로. chrome 컴포넌트(AppRail/ErrorBanner/Footer/UpdateBadge/UpdateModal/
+  // i18n — react-i18next 단일 경로. chrome 컴포넌트(AppRail/ErrorBanner/Footer/UpdateBadge/UpdateDialog/
   //   DashboardWarning/KeyboardHelpModal)는 각자 useTranslation 으로 직접 구독한다(무전역). 본 셸은
   //   자기 JSX(사이드바 토글 버튼 aria/title)에서만 t 를 직접 쓴다.
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const location = useLocation();
   const setAppMode = useAppStore((s) => s.setAppMode);
 
@@ -91,7 +89,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
   //   결과를 version-store 에 기록해, 위치가 분리된 사이드바 배지(트리거)와 셸 모달/경고(오버레이)가
   //   동일 SSoT 를 구독하게 한다(버그 #6 — 배지 이중 렌더 + 폴러 중복 제거).
-  const { view, cache, isShallow, recheckNow } = useVersionCheck();
+  const { view, cache, isShallow, recheckNow, refresh } = useVersionCheck();
   const setVersion = useVersionStore((s) => s.setVersion);
   useEffect(() => {
     setVersion({ view, cache, isShallow });
@@ -100,26 +98,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const setRecheckNow = useVersionStore((s) => s.setRecheckNow);
   useEffect(() => setRecheckNow(recheckNow), [recheckNow, setRecheckNow]);
 
-  // 모달 open 상태 — 사이드바 배지가 열 수 있도록 version-store 가 소유(위치 분리 트리거↔오버레이 결합).
-  const modalOpen = useVersionStore((s) => s.modalOpen);
-  const openModal = useVersionStore((s) => s.openModal);
-  const closeModal = useVersionStore((s) => s.closeModal);
-
-  // doUpdate 진행/결과 — POST /api/update 오케스트레이션 상태(원본 version-check.js doUpdate 결선).
-  const [updating, setUpdating] = useState(false);
-  const [updateError, setUpdateError] = useState<string | undefined>(undefined);
-  const [updateSuccess, setUpdateSuccess] = useState<string | undefined>(undefined);
-  // 서버가 "프록시를 쓰는 활성 세션 N개" 로 확인을 요구하면 그 수(B4). 있으면 다음 확정은 확인 값을 붙여 보낸다.
-  const [activeSessions, setActiveSessions] = useState<number | undefined>(undefined);
-
-  // 모달 닫기 — 진행 중(updating)엔 차단(재시작 응답 유실 방지) + 결과 메시지 초기화(다음 진입 잔여 방지).
-  const handleModalClose = useCallback(() => {
-    if (updating) return;
-    setUpdateError(undefined);
-    setUpdateSuccess(undefined);
-    setActiveSessions(undefined);
-    closeModal();
-  }, [updating, closeModal]);
+  // 업데이트 흐름(update-flow-plan) — 서버·앱 상태 합치기, 처음 발견한 버전 한 번 자동으로 묻기, [지금 업데이트],
+  //   다시 연결, 띠. 확인 창 열림은 version-store 가 소유(사이드바 배지가 연다).
+  const updateFlow = useUpdateFlow({ refresh, lang: i18n.language });
 
   // 좌측 패널 접기(#btnPanelCollapse + ⌘B) — 원본 main.js#toggleLeftPanel(:911) + 단축키(:917).
   //   .main-layout 에 left-panel-hidden 클래스를 토글(원본 클래스 1:1).
@@ -153,35 +134,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
     try { (globalThis as { location?: Location }).location?.reload(); } catch { /* noop */ }
   }, []);
 
-  // 업데이트 확정 — POST /api/update(routes/version.ts): git pull + bun install 후 1.2s 뒤 서버 자기 재시작.
-  //   성공 응답은 재시작 "전"에 작성되므로(restarting:true), 성공 메시지 노출 후 잠시 뒤 reload 하여 새 버전 회수.
-  //   409(local_changes)·500(pull/install 실패)은 메시지 분기. updating 가드로 중복 POST 차단.
-  //   409(active_proxy_sessions)면 세션 수를 모달에 보이고, 다시 누르면 확인 값을 붙여 보낸다(update-request.ts).
-  const onConfirmUpdate = useCallback(async () => {
-    if (updating) return;
-    setUpdating(true);
-    setUpdateError(undefined);
-    setUpdateSuccess(undefined);
-    // 활성 세션 안내를 이미 보여 줬으면(activeSessions) 이번 확정이 그 확인이다.
-    const result = await requestUpdate(activeSessions !== undefined);
-    if (result.kind === 'restarting') {
-      setUpdateSuccess(t('ui:html.update-modal.success'));
-      // 서버 재시작(1.2s) + 부팅 여유 후 reload — 재시작 중 연결 실패는 SSE 재연결/이 reload 가 흡수.
-      setTimeout(() => {
-        try { (globalThis as { location?: Location }).location?.reload(); } catch { /* noop */ }
-      }, 4000);
-      return; // 성공 경로는 reload 까지 updating 유지(버튼 비활성 + "업데이트 중…").
-    }
-    if (result.kind === 'active-sessions') {
-      setActiveSessions(result.count);
-    } else {
-      setUpdateError(t(result.kind === 'local-changes'
-        ? 'ui:html.update-modal.error-local-changes'
-        : 'ui:html.update-modal.error-generic'));
-    }
-    setUpdating(false);
-  }, [updating, activeSessions, t]);
-
   const onDismissShallow = useCallback(() => {
     try {
       (globalThis as { localStorage?: Storage }).localStorage?.setItem(SHALLOW_DISMISS_KEY, '1');
@@ -198,6 +150,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       <div className="app-shell" data-testid="app-shell">
       {/* 연결 실패 배너 — .app-shell grid row1(auto). main-layout 보다 먼저 와야 row 정합. */}
       <ErrorBanner visible={!connected} onRetry={onRetry} />
+      <UpdateBands
+        restarting={updateFlow.restarting}
+        done={updateFlow.done}
+        doneUrl={updateFlow.doneUrl}
+        onCloseDone={updateFlow.onCloseDone}
+      />
 
       <div className={`main-layout${leftPanelHidden ? ' left-panel-hidden' : ''}`}>
         <AppRail appMode={activeMode} onSelect={setAppMode} />
@@ -228,26 +186,19 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           (2) 과거 .app-shell 형제로 직접 둬 position 없는 width:100% 버튼이 footer 아래 전폭으로 깔리던
               stray 제거. 배지는 version-store 구독(단일 폴러 결과)으로 controlled. */}
       <div className="app-shell-update-badge">
-        <UpdateBadge
-          state={view.badge}
-          currentVersion={view.currentVersion}
-          latestTag={view.latestTag}
-          runningVersion={view.runningVersion}
-          lastCheckedAt={view.lastCheckedAt}
-          onOpen={openModal}
-        />
+        <StoreUpdateBadge />
       </div>
-      <UpdateModal
-        open={modalOpen}
-        currentVersion={cache?.currentVersion ?? view.currentVersion}
-        latestTag={cache?.latestTag ?? view.latestTag}
-        onConfirm={onConfirmUpdate}
-        onCancel={handleModalClose}
-        onClose={handleModalClose}
-        busy={updating}
-        errorMessage={updateError}
-        activeSessions={activeSessions}
-        successMessage={updateSuccess}
+      <UpdateDialog
+        open={updateFlow.open}
+        info={updateFlow.info}
+        primary={updateFlow.primary}
+        inApp={updateFlow.inApp}
+        auto={updateFlow.auto}
+        notes={updateFlow.notes}
+        copied={updateFlow.copied}
+        onPrimary={updateFlow.onPrimary}
+        onLater={updateFlow.onLater}
+        onCopyCommand={updateFlow.onCopyCommand}
       />
 
       <DashboardWarning

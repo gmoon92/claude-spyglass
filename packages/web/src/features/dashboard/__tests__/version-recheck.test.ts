@@ -48,7 +48,7 @@ describe('version-check-controller — 화면을 열 때 재확인', () => {
     });
     ctrl.start();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(states).toEqual(['loading', 'available']);
+    expect(states).toEqual(['loading', 'update']);
     ctrl.stop();
   });
 
@@ -104,7 +104,7 @@ describe('recheckNow — 설정 화면 [다시 확인] (C1)', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(done).toBe(true);
     expect(asks).toEqual(['now', undefined, undefined]);
-    expect(states.at(-1)).toBe('available');
+    expect(states.at(-1)).toBe('update');
     // 화면을 열 때의 3초 뒤 한 번 더 받기는 걸지 않는다 — 더 받지 않는다.
     await vi.advanceTimersByTimeAsync(5000);
     expect(asks.length).toBe(3);

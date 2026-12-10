@@ -149,7 +149,8 @@ describe('StatusLineView', () => {
 
 describe('문구 키 — 4개 언어', () => {
   const REASONS: Record<string, string[]> = {
-    version: ['up-to-date', 'checking', 'update-available', 'check-failed', 'restart-required', 'migration-lag'],
+    // 업데이트 흐름(4.17.0): 설치됨·재시작 필요·데이터 대기는 서버가 update-available 하나로 낸다.
+    version: ['up-to-date', 'checking', 'update-available', 'check-failed'],
     hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving', 'dir-mismatch'],
     proxy: ['receiving', 'idle', 'bypassed', 'not-installed', 'corrupted'],
     disk: ['enough', 'unknown', 'low', 'critical'],
@@ -162,6 +163,7 @@ describe('문구 키 — 4개 언어', () => {
       }
       for (const k of ['today-sessions', 'last-activity', 'version-latest', 'aria', 'gap', 'gap-tip']) expect(msg(lang, `ui:status-line.${k}`), k).toBeTruthy();
       expect(msg(lang, 'ui:status-line.gap')).toContain('{{range}}');
+      expect(msg(lang, 'ui:status.version.update-available')).toContain('{{updateVersion}}');
       for (const k of ['ok', 'warn', 'error']) expect(msg(lang, `ui:status-line.overall.${k}`)).toBeTruthy();
     }
   });

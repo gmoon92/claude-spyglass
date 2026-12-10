@@ -189,19 +189,16 @@ describe('SettingsSheet', () => {
     }
   });
 
-  it('업데이트(brew) 줄의 버튼은 업데이트 명령을 복사한다', async () => {
-    await mount(STATUS_EXAMPLE);
-    const btn = $('[data-line="version"] .sheet-line-action')!;
-    expect(btn.dataset.fix).toBe('copy');
-    act(() => btn.click());
-    expect(copied).toEqual(['brew upgrade spyglass']);
-  });
-
-  it('git 설치면 업데이트 창을 연다', async () => {
-    const onOpenUpdate = vi.fn();
-    await mount(withItem('version', { detail: { updateChannel: 'git' } }), { onOpenUpdate });
-    act(() => $('[data-line="version"] .sheet-line-action')!.click());
-    expect(onOpenUpdate).toHaveBeenCalledOnce();
+  it('업데이트 줄의 [업데이트] 는 설치 방식(brew·git)과 상관없이 확인 창을 연다', async () => {
+    for (const updateChannel of ['brew', 'git']) {
+      const onOpenUpdate = vi.fn();
+      await mount(withItem('version', { detail: { updateChannel } }), { onOpenUpdate });
+      const btn = $('[data-line="version"] .sheet-line-action')!;
+      expect(btn.dataset.fix).toBe('open-update');
+      act(() => btn.click());
+      expect(onOpenUpdate).toHaveBeenCalledOnce();
+      expect(copied).toEqual([]);
+    }
   });
 
   it('이벤트 수집이 끊겼으면 그 줄에만 고치기, 누르면 결과 한 줄 + 상태 다시 읽기', async () => {
@@ -313,7 +310,6 @@ describe('설정 한 장 문구 키 — 4개 언어', () => {
       for (const r of reasons) expect(msg(lang, `ui:settings-view.sheet.hint.${id}.${r}`), `hint.${id}.${r}`).toBeTypeOf('string');
     }
     for (const lvl of ['ok', 'warn', 'error']) expect(msg(lang, `ui:settings-view.sheet.level.${lvl}`)).toBeTypeOf('string');
-    expect(msg(lang, 'ui:settings-view.sheet.hint.version.update-available-brew')).toContain('{{cmd}}');
     // 관계 그래프 [다시 시작] — 버튼·확인·결과.
     for (const k of ['action.restart', 'graph.restart-confirm', 'result.graph-restarted', 'result.graph-restart-stuck']) {
       expect(msg(lang, `ui:settings-view.sheet.${k}`), k).toBeTypeOf('string');

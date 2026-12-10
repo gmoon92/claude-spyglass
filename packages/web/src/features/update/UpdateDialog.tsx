@@ -1,0 +1,205 @@
+/**
+ * features/update/UpdateDialog.tsx — 업데이트 확인 창 하나(update-flow-plan 5절). 옛 UpdateModal 을 대신한다.
+ *
+ * 책임: UpdateInfo.state 로 세 화면을 보인다.
+ *  - 확인(available): 제목 "새 버전 {tag} 로 업데이트할 수 있습니다" — 이미 설치된 경우도 같은 제목("설치됨" 이라는 말을 쓰지 않는다).
+ *    버전 줄, 바뀐 점 3줄 + 전체 보기, 다시 시작 안내, 활성 세션 주의 띠(열 때 미리 — 확인은 한 번), 주 버튼 + [나중에].
+ *    주 버튼 이름은 행동 이름(지금 업데이트·명령 복사·다운로드 페이지 열기)이고 세션이 있어도 바뀌지 않는다.
+ *  - 진행(installing): 단계 ① 내려받기 ② 설치 ③ 다시 시작(이미 설치된 경우 ③만). 창을 닫아도 계속된다.
+ *  - 실패(failed): "업데이트하지 못했습니다 — 지금 버전은 그대로 쓸 수 있습니다" + 이유 + [다시 시도]·[명령 복사] + 접힌 자세히.
+ *
+ * 의존성: update-model(PrimaryKind·progressSteps), 디자인 시스템 아이콘, CSS badges.css(.update-modal*·.update-dialog*).
+ * 호출 흐름: AppShell → useUpdateFlow → <UpdateDialog …controlled props />.
+ */
+import { memo, type ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
+import { Refresh, StatusActive, StatusEnded, Warn } from '../../components/design-system/icons';
+import { progressSteps, showTag, type PrimaryKind } from './update-model';
+import type { ReleaseNotes } from './update-api';
+
+export interface UpdateDialogProps {
+  open: boolean;
+  info: UpdateInfo;
+  primary: PrimaryKind;
+  inApp: boolean;
+  /** 자동으로 열렸는가 — [나중에] 아래 안내 한 줄. */
+  auto: boolean;
+  notes: ReleaseNotes | null;
+  copied: boolean;
+  onPrimary: () => void;
+  onLater: () => void;
+  onCopyCommand: () => void;
+}
+
+/** 실패 이유 → 문구 키. 고정 표라 계약에 이유가 늘면 타입 검사가 잡는다. */
+const REASON_KEY: Record<UpdateFailReason, string> = {
+  'local-changes': 'ui:update.failed.reason.local-changes',
+  'pull-failed': 'ui:update.failed.reason.pull-failed',
+  'install-failed': 'ui:update.failed.reason.install-failed',
+  'brew-failed': 'ui:update.failed.reason.brew-failed',
+  'restart-timeout': 'ui:update.failed.reason.restart-timeout',
+  other: 'ui:update.failed.reason.other',
+};
+const STEP_KEY = { download: 'ui:update.progress.download', install: 'ui:update.progress.install', restart: 'ui:update.progress.restart' } as const;
+
+export const UpdateDialog = memo(function UpdateDialog(props: UpdateDialogProps): ReactElement | null {
+  const { open, info, onLater } = props;
+  const { t } = useTranslation();
+  if (!open || info.state === 'none') return null;
+  const tag = showTag(info.version);
+  const title = info.state === 'installing'
+    ? t('ui:update.progress.title', { tag })
+    : info.state === 'failed'
+      ? t('ui:update.failed.title')
+      : t('ui:update.dialog.title', { tag });
+  return (
+    <div
+      className="update-modal-overlay open update-dialog"
+      data-state={info.state}
+      onClick={(e) => { if (e.target === e.currentTarget) onLater(); }}
+    >
+      <div className="update-modal" role="dialog" aria-modal="true" aria-labelledby="updateDialogTitle">
+        <button type="button" className="update-modal-close" aria-label={t('ui:update.dialog.close')} onClick={onLater}>
+          <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+            <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+        <div className="update-modal-title" id="updateDialogTitle">{title}</div>
+        {info.state === 'installing' ? <Progress {...props} /> : info.state === 'failed' ? <Failed {...props} /> : <Confirm {...props} />}
+      </div>
+    </div>
+  );
+});
+
+function Confirm({ info, primary, inApp, auto, notes, copied, onPrimary, onLater }: UpdateDialogProps): ReactElement {
+  const { t } = useTranslation();
+  const tag = showTag(info.version);
+  const releaseUrl = notes?.url ?? info.releaseUrl;
+  const showSessions = info.activeSessions > 0 && (primary === 'update' || primary === 'app');
+  const primaryLabel = primary === 'copy'
+    ? (copied ? t('ui:update.dialog.copied') : t('ui:update.dialog.copy-command'))
+    : primary === 'download'
+      ? t('ui:update.dialog.download-page')
+      : t('ui:update.dialog.update-now');
+  return (
+    <>
+      <div className="update-modal-body">
+        <p className="update-dialog-versions">{t('ui:update.dialog.versions', { current: showTag(info.current), tag })}</p>
+        {info.pending === 'migration' ? <p className="update-modal-note">{t('ui:update.dialog.pending-migration')}</p> : null}
+        {notes?.items.length || releaseUrl ? (
+          <section className="update-dialog-notes" aria-label={t('ui:update.dialog.whats-new')}>
+            {notes?.items.length ? (
+              <>
+                <div className="update-dialog-notes-head">{t('ui:update.dialog.whats-new')}</div>
+                <ul className="update-dialog-notes-list">
+                  {notes.items.map((item, i) => <li key={i}>{item}</li>)}
+                </ul>
+              </>
+            ) : null}
+            {releaseUrl ? (
+              <a className="update-dialog-notes-link" href={releaseUrl} target="_blank" rel="noopener noreferrer">
+                {t('ui:update.dialog.release-notes')} ↗
+              </a>
+            ) : null}
+          </section>
+        ) : null}
+        {primary === 'update' ? <p className="update-modal-note">{t('ui:update.dialog.restart-note')}</p> : null}
+        {primary === 'app' || (inApp && primary === 'download') ? (
+          <p className="update-modal-note">{t('ui:update.dialog.restart-note-app')}</p>
+        ) : null}
+        {primary === 'copy' && info.command ? (
+          <div className="update-modal-cmd-block">
+            <code className="update-modal-cmd">{info.command}</code>
+            <p className="update-modal-note">{t('ui:update.dialog.command-note')}</p>
+          </div>
+        ) : null}
+        {showSessions ? (
+          <div className="update-modal-warn" role="note">
+            <Warn size={14} />
+            <span>{t('ui:update.dialog.active-sessions', { count: info.activeSessions })}</span>
+          </div>
+        ) : null}
+      </div>
+      <div className="update-modal-actions">
+        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater}>
+          {t('ui:update.dialog.later')}
+        </button>
+        {primary !== 'none' ? (
+          <button type="button" className="update-modal-btn update-modal-btn-primary" onClick={onPrimary} autoFocus>
+            {primaryLabel}
+          </button>
+        ) : null}
+      </div>
+      {auto ? <p className="update-dialog-hint">{t('ui:update.dialog.later-hint')}</p> : null}
+    </>
+  );
+}
+
+function Progress({ info, onLater }: UpdateDialogProps): ReactElement {
+  const { t } = useTranslation();
+  const steps = progressSteps(info);
+  const current = Math.max(0, steps.indexOf(info.phase ?? steps[0]));
+  return (
+    <>
+      <div className="update-modal-body">
+        <ol className="update-dialog-steps">
+          {steps.map((step, i) => {
+            const state = i < current ? 'done' : i === current ? 'current' : 'upcoming';
+            return (
+              <li key={step} className="update-dialog-step" data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
+                {state === 'done' ? <StatusActive size={12} /> : state === 'current' ? <Refresh size={12} className="update-dialog-spin" /> : <StatusEnded size={12} />}
+                <span>{t(STEP_KEY[step])}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="update-modal-note">{t('ui:update.progress.close-hint')}</p>
+      </div>
+      <div className="update-modal-actions">
+        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater}>
+          {t('ui:update.dialog.close')}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Failed({ info, primary, copied, onPrimary, onLater, onCopyCommand }: UpdateDialogProps): ReactElement {
+  const { t } = useTranslation();
+  const reason = info.failure?.reason ?? 'other';
+  const log = info.failure?.log ?? [];
+  const canRetry = primary === 'update' || primary === 'app';
+  return (
+    <>
+      <div className="update-modal-body">
+        <p className="update-dialog-failed-body">{t('ui:update.failed.body', { current: showTag(info.current) })}</p>
+        <div className="update-modal-warn" role="alert">
+          <Warn size={14} />
+          <span>{t(REASON_KEY[reason] ?? REASON_KEY.other)}</span>
+        </div>
+        {log.length ? (
+          <details className="update-dialog-details">
+            <summary>{t('ui:update.failed.details')}</summary>
+            <pre>{log.join('\n')}</pre>
+          </details>
+        ) : null}
+      </div>
+      <div className="update-modal-actions">
+        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater}>
+          {t('ui:update.dialog.close')}
+        </button>
+        {info.command ? (
+          <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onCopyCommand}>
+            {copied ? t('ui:update.dialog.copied') : t('ui:update.dialog.copy-command')}
+          </button>
+        ) : null}
+        {canRetry ? (
+          <button type="button" className="update-modal-btn update-modal-btn-primary" onClick={onPrimary}>
+            {t('ui:update.failed.retry')}
+          </button>
+        ) : null}
+      </div>
+    </>
+  );
+}

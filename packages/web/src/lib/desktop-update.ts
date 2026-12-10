@@ -1,29 +1,22 @@
 /**
- * lib/desktop-update.ts — 데스크톱 앱(Electron) 안에서 도는 화면의 업데이트 다리.
+ * lib/desktop-update.ts — 데스크톱 앱 안에서 앱의 업데이트 다리(window.electronAPI.update)를 쓴다.
  *
- * 책임: 데스크톱 preload(packages/desktop/src/preload/preload.cjs)가 노출한 `window.electronAPI.update` 를 읽는다.
- *   - 앱이 업데이트를 제안했는지(available·version)·설치 중인지(installing)를 구독한다.
- *   - 사용자가 [업데이트] 를 누르면 apply() — 앱이 활성 세션 확인 → 설치 → 다시 시작한다.
- *   일반 브라우저에서는 다리가 없어 null(제안 없음)이다.
- *   사용자 결정(2026-12-10): 앱은 알림만 하고, 누를 때만 설치·다시 시작한다.
+ * 책임:
+ *  - getState / onState: 앱이 보내는 업데이트 상태. 새 모양은 @spyglass/types UpdateInfo, 옛 앱은 {available, version, installing}.
+ *    화면은 해석하지 않고 그대로 넘긴다 — 판정은 features/update/update-model mergeDesktop 한 곳.
+ *  - apply: [지금 업데이트](앱이 설치하고 다시 연다).
+ *  - onOpenDialog: 앱 알림·메뉴·앱 배지가 창 안 확인 창을 열 때(IPC update:open-dialog, update-flow-plan 5-1). 옛 앱엔 없다.
  *
- * 의존성: 없음(window 전역만). 호출 흐름: UpdateBadge·SettingsSheet → useDesktopUpdate → bridge.apply().
- *
- * @module lib/desktop-update
+ * 브라우저(앱 밖)에서는 다리가 없어 state null, inApp false.
+ * 호출 흐름: features/update/use-update-flow → useDesktopUpdate.
  */
 import { useCallback, useEffect, useState } from 'react';
 
-/** 앱이 화면에 보내는 업데이트 상태(desktop update-offer.js RendererUpdateState). */
-export interface DesktopUpdateState {
-  available: boolean;
-  version: string | null;
-  installing: boolean;
-}
-
 interface DesktopUpdateBridge {
-  getState: () => Promise<DesktopUpdateState>;
+  getState: () => Promise<unknown>;
   apply: () => Promise<boolean>;
-  onState: (cb: (s: DesktopUpdateState) => void) => () => void;
+  onState: (cb: (s: unknown) => void) => () => void;
+  onOpenDialog?: (cb: () => void) => () => void;
 }
 
 /** 데스크톱 앱 안이면 업데이트 다리, 아니면 null. */
@@ -36,25 +29,30 @@ export function getDesktopUpdateBridge(): DesktopUpdateBridge | null {
     : null;
 }
 
-function normalize(s: unknown): DesktopUpdateState | null {
-  if (!s || typeof s !== 'object') return null;
-  const o = s as Partial<DesktopUpdateState>;
-  return { available: o.available === true, version: typeof o.version === 'string' ? o.version : null, installing: o.installing === true };
+export interface UseDesktopUpdateResult {
+  /** 앱이 보낸 상태(해석 전). 앱 밖·아직 못 받음이면 null. */
+  state: unknown;
+  /** 데스크톱 앱 안인가. */
+  inApp: boolean;
+  apply: () => void;
 }
 
 /**
- * 앱의 업데이트 상태와 적용 함수. 데스크톱 밖이면 state null, apply 는 아무것도 하지 않는다.
+ * @param onOpenDialog 앱이 확인 창을 열라고 할 때 — 바뀌어도 다시 구독하지 않게 호출처가 안정 참조로 준다.
  */
-export function useDesktopUpdate(): { state: DesktopUpdateState | null; apply: () => void } {
-  const [state, setState] = useState<DesktopUpdateState | null>(null);
+export function useDesktopUpdate(onOpenDialog?: () => void): UseDesktopUpdateResult {
+  const [state, setState] = useState<unknown>(null);
+  const [inApp, setInApp] = useState(false);
   useEffect(() => {
     const bridge = getDesktopUpdateBridge();
     if (!bridge) return undefined;
+    setInApp(true);
     let alive = true;
-    bridge.getState().then((s) => { if (alive) setState(normalize(s)); }, () => {});
-    const off = bridge.onState((s) => { if (alive) setState(normalize(s)); });
-    return () => { alive = false; off(); };
-  }, []);
+    bridge.getState().then((s) => { if (alive) setState(s ?? null); }, () => {});
+    const off = bridge.onState((s) => { if (alive) setState(s ?? null); });
+    const offOpen = onOpenDialog && typeof bridge.onOpenDialog === 'function' ? bridge.onOpenDialog(onOpenDialog) : undefined;
+    return () => { alive = false; off(); offOpen?.(); };
+  }, [onOpenDialog]);
   const apply = useCallback(() => { void getDesktopUpdateBridge()?.apply().catch(() => {}); }, []);
-  return { state, apply };
+  return { state, inApp, apply };
 }

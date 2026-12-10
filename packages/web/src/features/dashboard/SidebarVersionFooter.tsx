@@ -21,26 +21,33 @@
 import { type ReactElement } from 'react';
 import { UpdateBadge } from './UpdateBadge';
 import { useVersionStore } from '../../stores/version-store';
+import { resolveBadge } from '../update/update-model';
 
 /**
- * 좌측 패널 하단 update-badge footer — 레거시 .left-panel-footer 1:1.
- *   version-store(단일 폴러 결과, 버그 #6) 를 구독해 controlled 뱃지를 렌더하고,
- *   available 클릭 시 store.openModal 로 AppShell 의 단일 UpdateModal 을 연다(트리거만 보유).
- *   라벨은 UpdateBadge 가 react-i18next(useTranslation)로 스스로 해석 — 주입 불요(update-badge-i18n 회귀 해소).
+ * 스토어에 연결된 배지 — 최종 업데이트 상태(서버 + 앱 다리, use-update-flow 가 기록)로 배지를 고른다.
+ *   update·updating 을 누르면 AppShell 의 단일 확인 창을 연다(store.openModal). 사이드바·설정 fallback 공용.
  */
-export function SidebarVersionFooter(): ReactElement {
+export function StoreUpdateBadge(): ReactElement {
   const view = useVersionStore((s) => s.view);
+  const update = useVersionStore((s) => s.update);
   const openModal = useVersionStore((s) => s.openModal);
+  const running = view.runningVersion ?? view.currentVersion;
+  return (
+    <UpdateBadge
+      kind={resolveBadge(update, view.checkStatus, Boolean(running))}
+      tag={update.version}
+      running={running}
+      lastCheckedAt={view.lastCheckedAt}
+      onOpen={() => openModal(false)}
+    />
+  );
+}
+
+/** 좌측 패널 하단 update-badge footer — 레거시 .left-panel-footer 1:1. */
+export function SidebarVersionFooter(): ReactElement {
   return (
     <div className="left-panel-footer">
-      <UpdateBadge
-        state={view.badge}
-        currentVersion={view.currentVersion}
-        latestTag={view.latestTag}
-        runningVersion={view.runningVersion}
-        lastCheckedAt={view.lastCheckedAt}
-        onOpen={openModal}
-      />
+      <StoreUpdateBadge />
     </div>
   );
 }

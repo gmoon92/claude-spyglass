@@ -48,6 +48,8 @@ export interface UseVersionCheckResult {
   isShallow: boolean;
   /** 지금 다시 확인 — 조회가 끝나 배지가 바뀐 뒤 끝난다(설정 화면 [다시 확인]). 마운트 전·정지 뒤에는 바로 끝난다. */
   recheckNow: () => Promise<void>;
+  /** 한 번 받기(재확인 없이) — 업데이트 진행 중 2초 간격 다시 연결 확인. 받지 못하면 null. */
+  refresh: () => Promise<VersionPayload | null>;
 }
 
 export interface UseVersionCheckOptions {
@@ -86,5 +88,6 @@ export function useVersionCheck(options: UseVersionCheckOptions = {}): UseVersio
   }, []);
 
   const recheckNow = useCallback(() => ctrlRef.current?.recheckNow() ?? Promise.resolve(), []);
-  return { view, cache, isShallow, recheckNow };
+  const refresh = useCallback(() => ctrlRef.current?.refresh() ?? Promise.resolve(null), []);
+  return { view, cache, isShallow, recheckNow, refresh };
 }
