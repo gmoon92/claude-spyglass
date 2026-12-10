@@ -54,7 +54,7 @@ export interface MetaDocLocation {
   source_root_exists?: boolean | null;
 }
 
-export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses';
+export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses' | 'interrupts';
 export type SortDir = 'asc' | 'desc';
 export type DisplayFilter = 'all' | 'used' | 'unused' | 'orphan';
 
@@ -92,7 +92,7 @@ export function isOrphan(r: MetaDocRow): boolean {
 
 /** 정렬 가능 컬럼 SSoT (view.js:1247). */
 export const SORTABLE_KEYS: ReadonlySet<MetaDocSortKey> = new Set<MetaDocSortKey>([
-  'type', 'name', 'source', 'invocations', 'last_used_at', 'total_tokens', 'rule_misses',
+  'type', 'name', 'source', 'invocations', 'last_used_at', 'total_tokens', 'rule_misses', 'interrupts',
 ]);
 
 /** 컬럼별 기본 정렬 방향 — 텍스트 asc, 숫자/시간 desc (view.js:1252). */
@@ -104,6 +104,7 @@ export const DEFAULT_DIR: Record<MetaDocSortKey, SortDir> = {
   last_used_at: 'desc',
   total_tokens: 'desc',
   rule_misses: 'desc',
+  interrupts: 'desc',
 };
 
 /** 초기 정렬 — invocations desc (view.js:56-57). */
@@ -166,17 +167,22 @@ const COMPARATORS: Record<MetaDocSortKey, (a: MetaDocRow, b: MetaDocRow, dir: So
   },
   total_tokens: (a, b) => cmpNumber(a.total_tokens, b.total_tokens),
   // 규칙 놓침(문서 건강 rule.manual_turns) — 규칙이 없는 행(null)은 방향과 관계없이 뒤로.
-  rule_misses: (a, b, dir) => {
-    const va = typeof a.rule_misses === 'number' ? a.rule_misses : null;
-    const vb = typeof b.rule_misses === 'number' ? b.rule_misses : null;
-    if (va === null && vb === null) return 0;
-    if (va === null || vb === null) {
-      const sign = dir === 'desc' ? -1 : 1;
-      return va === null ? sign : -sign;
-    }
-    return va - vb;
-  },
+  rule_misses: (a, b, dir) => cmpNullLast(a.rule_misses, b.rule_misses, dir),
+  // 중단(문서 건강 interrupts, 5.0.1 DH-3) — 문서 건강을 못 읽은 행(null)은 방향과 관계없이 뒤로.
+  interrupts: (a, b, dir) => cmpNullLast(a.interrupts, b.interrupts, dir),
 };
+
+/** 숫자 비교 — 값 없는 행(null)은 방향과 관계없이 뒤로. */
+function cmpNullLast(a: unknown, b: unknown, dir: SortDir): number {
+  const va = typeof a === 'number' ? a : null;
+  const vb = typeof b === 'number' ? b : null;
+  if (va === null && vb === null) return 0;
+  if (va === null || vb === null) {
+    const sign = dir === 'desc' ? -1 : 1;
+    return va === null ? sign : -sign;
+  }
+  return va - vb;
+}
 
 /**
  * 정렬 dispatcher — sort 키/dir 만 받아 새 배열 반환(원본 불변, slice). (view.js:1330)

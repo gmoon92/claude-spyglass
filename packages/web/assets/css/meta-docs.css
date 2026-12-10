@@ -321,6 +321,7 @@
 .meta-doc-col-name   { width: 180px; }
 .meta-doc-col-calls  { width: 70px; }
 .meta-doc-col-misses { width: 96px; } /* 규칙 놓침 — 숫자 + 넓은 규칙 꼬리표 */
+.meta-doc-col-interrupts { width: 64px; } /* 중단 — 숫자(5.0.1 DH-3) */
 .meta-doc-col-last   { width: 150px; }
 .meta-doc-col-tokens { width: 120px; } /* en 'TOTAL TOKENS' + 정렬 표시 114px */
 @container meta-catalog (max-width: 872px) {

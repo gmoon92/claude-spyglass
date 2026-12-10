@@ -90,6 +90,8 @@ const HEADERS: Array<{ key: MetaDocSortKey; label: string; cls: string; tip?: st
   { key: 'source', label: 'ui:meta-docs-view.col-source', cls: 'meta-doc-col-source' },
   { key: 'invocations', label: 'ui:meta-docs-view.col-invocations', cls: 'num', tip: 'ui:meta-docs-view.col-invocations-tip' },
   { key: 'rule_misses', label: 'ui:docs-health.catalog.col-misses', cls: 'num', tip: 'ui:docs-health.catalog.col-misses-tip' },
+  // 5.0.1 DH-3 — 시안 문서 표의 '중단'(사용자가 멈춘 호출). 문서 건강 overview.docs[].interrupts.
+  { key: 'interrupts', label: 'ui:docs-health.catalog.col-interrupts', cls: 'num', tip: 'ui:docs-health.catalog.col-interrupts-tip' },
   { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: '' },
   { key: 'total_tokens', label: 'ui:meta-docs-view.col-total-tokens', cls: 'num', tip: 'ui:meta-docs-view.col-total-tokens-tip' },
 ];
@@ -102,6 +104,7 @@ const COL_CLASSES = [
   'meta-doc-col-source',
   'meta-doc-col-calls',
   'meta-doc-col-misses',
+  'meta-doc-col-interrupts',
   'meta-doc-col-last',
   'meta-doc-col-tokens',
 ];
@@ -213,6 +216,13 @@ function RuleMissesCell({ id, rules }: { id: number | null; rules: ReadonlyMap<n
   );
 }
 
+/** 중단 칸 — 문서 건강을 못 읽었으면 '-', 0 은 흐리게(시안 문서 표). */
+function InterruptsCell({ id, interrupts }: { id: number | null; interrupts: ReadonlyMap<number, number> | null }): ReactElement {
+  if (interrupts === null) return <span className="meta-doc-na">-</span>;
+  const n = id != null ? interrupts.get(id) ?? 0 : 0;
+  return n > 0 ? <>{n.toLocaleString()}</> : <span className="meta-doc-na">0</span>;
+}
+
 function AgentModelChip({ uses }: { uses: ReadonlyArray<AgentModelUse> }): ReactElement | null {
   const { t } = useTranslation();
   const top = uses[0];
@@ -250,9 +260,13 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   healthDocs = null,
 }: MetaDocsCatalogProps): ReactElement {
   const { t } = useTranslation();
-  // 문서 id → 규칙 결과. 정렬(rule_misses)과 칸이 같이 쓴다.
+  // 문서 id → 규칙 결과·중단 수. 정렬(rule_misses·interrupts)과 칸이 같이 쓴다.
   const rules = useMemo(
     () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.rule] as const)) : null),
+    [healthDocs],
+  );
+  const interrupts = useMemo(
+    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.interrupts] as const)) : null),
     [healthDocs],
   );
   // 표시필터 → 정렬(순수 lib). 원본 loadMetaDocsLibrary 순서(view.js:521-522) 동치.
@@ -262,10 +276,14 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   const sorted = useMemo(() => {
     const filtered = applyDisplayFilter(rows, display);
     const withMisses = rules
-      ? filtered.map((r) => ({ ...r, rule_misses: typeof r.id === 'number' ? rules.get(r.id)?.manual_turns ?? null : null }))
+      ? filtered.map((r) => ({
+        ...r,
+        rule_misses: typeof r.id === 'number' ? rules.get(r.id)?.manual_turns ?? null : null,
+        interrupts: typeof r.id === 'number' ? interrupts?.get(r.id) ?? null : null,
+      }))
       : filtered;
     return applySort(withMisses, sort.key, sort.dir);
-  }, [rows, display, sort.key, sort.dir, rules]);
+  }, [rows, display, sort.key, sort.dir, rules, interrupts]);
 
   // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
   if (loading && sorted.length === 0) {
@@ -387,6 +405,9 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
               </td>
               <td className="num">
                 <RuleMissesCell id={typeof r.id === 'number' ? r.id : null} rules={rules} />
+              </td>
+              <td className="num">
+                <InterruptsCell id={typeof r.id === 'number' ? r.id : null} interrupts={interrupts} />
               </td>
               <td>{lastUsedStr ?? <span className="meta-doc-na">—</span>}</td>
               <td className="num">
