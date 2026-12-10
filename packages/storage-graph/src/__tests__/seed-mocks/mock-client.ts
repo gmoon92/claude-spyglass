@@ -271,9 +271,11 @@ export class MockLadybugClient {
     const sessionFilter = /seed\.session_id IN \$projectSessionIds/.test(text) && Array.isArray(params.projectSessionIds)
       ? new Set((params.projectSessionIds as unknown[]).map(String))
       : null;
+    // 정렬 방향은 쿼리를 따른다(실 Cypher 와 같은 계약) — DESC LIMIT 이면 최근 것부터 자른다.
+    const dir = /ORDER BY seed\.started_at DESC/i.test(text) ? -1 : 1;
     return seeds
       .filter((tc) => sessionFilter === null || sessionFilter.has(String(tc.props.session_id)))
-      .sort((a, b) => Number(a.props.started_at) - Number(b.props.started_at))
+      .sort((a, b) => dir * (Number(a.props.started_at) - Number(b.props.started_at)))
       .slice(0, limit)
       .map((tc) => ({
         tool_use_id: tc.props.tool_use_id,

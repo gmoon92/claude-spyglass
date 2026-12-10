@@ -266,7 +266,7 @@ interface FetchCenterSeedsParams {
  *   MATCH (md:MetaDocument {kind, name}) <-[:USES]- (seed:ToolCall)
  *   WHERE (선택적 시간 필터)
  *   RETURN seed.tool_use_id, seed.started_at, seed.turn_id, seed.session_id
- *   ORDER BY seed.started_at ASC LIMIT $maxSeeds
+ *   ORDER BY seed.started_at DESC LIMIT $maxSeeds   (상한은 최근 사용부터 — 돌려줄 땐 오름차순)
  */
 async function fetchCenterSeeds(
   client: LadybugClient,
@@ -284,7 +284,8 @@ async function fetchCenterSeeds(
     `${whereClause} ` +
     `RETURN seed.tool_use_id AS tool_use_id, seed.started_at AS started_at, ` +
     `       seed.turn_id AS turn_id, seed.session_id AS session_id ` +
-    `ORDER BY seed.started_at ASC ` +
+    // 상한은 최근 사용 쪽에서 자른다 — 앞에서 자르면 maxSeeds 번 넘게 쓴 문서의 최근 사용이 흐름에서 빠진다.
+    `ORDER BY seed.started_at DESC ` +
     `LIMIT ${p.maxSeeds}`;
 
   const result = await client.query(cypher, {
@@ -295,12 +296,15 @@ async function fetchCenterSeeds(
     projectSessionIds: p.projectSessionIds ?? [],
   });
 
-  return result.rows.map((r) => ({
-    tool_use_id: String(r.tool_use_id),
-    started_at: Number(r.started_at),
-    turn_id: r.turn_id === null || r.turn_id === undefined ? null : String(r.turn_id),
-    session_id: String(r.session_id),
-  }));
+  // 받은 건 최근 순 — 뒤 단계(turn 집합·center 시각)가 기대는 시간 오름차순으로 되돌린다.
+  return result.rows
+    .map((r) => ({
+      tool_use_id: String(r.tool_use_id),
+      started_at: Number(r.started_at),
+      turn_id: r.turn_id === null || r.turn_id === undefined ? null : String(r.turn_id),
+      session_id: String(r.session_id),
+    }))
+    .sort((a, b) => a.started_at - b.started_at);
 }
 
 // =============================================================================
