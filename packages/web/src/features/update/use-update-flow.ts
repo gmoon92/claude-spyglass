@@ -17,6 +17,7 @@ import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
 import { useVersionStore } from '../../stores/version-store';
 import type { VersionPayload } from '../dashboard/version-check-controller';
 import { useDesktopUpdate } from '../../lib/desktop-update';
+import { fetchStatus, hasNoRecordsYet } from '../../lib/status-api';
 import {
   doneToShow, mergeDesktop, primaryKind, resolveUpdateInfo, sameVersion, shouldAutoOpen, type PrimaryKind,
 } from './update-model';
@@ -113,14 +114,26 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
     return () => { alive = false; };
   }, []);
 
-  // 처음 발견한 버전 → 한 번 자동으로 연다(결정 1). 연 즉시 서버에 기록한다.
+  // 이번 실행이 시작하기 상태(받은 기록 0건)로 시작했나 — 실행 첫 상태 읽기로 한 번 정하고 실행 내내 고정한다.
+  //   시작하기 중에는 자동 창 대신 상단 배지만(기획 대장 결정 A, 5.0.1). 시작하기가 이 실행 안에서 끝나도
+  //   그 순간 창이 뜨지 않게 다시 판정하지 않는다 — 다음 실행(새로 띄움)부터 '자동 창 한 번' 규칙이 돈다.
+  //   읽기 전(undefined)에는 열지 않는다. 못 읽었으면 판정 근거가 없어 지금처럼(false).
+  const [setupAtLaunch, setSetupAtLaunch] = useState<boolean | undefined>(undefined);
   useEffect(() => {
-    if (open || !shouldAutoOpen(info, prompt?.promptedVersion)) return;
+    let alive = true;
+    void fetchStatus().then((s) => { if (alive) setSetupAtLaunch(hasNoRecordsYet(s)); });
+    return () => { alive = false; };
+  }, []);
+
+  // 처음 발견한 버전 → 한 번 자동으로 연다(결정 1). 연 즉시 서버에 기록한다.
+  //   시작하기로 시작한 실행이면 열지도 기록하지도 않는다 — 다음 실행에 같은 버전을 한 번 묻는다.
+  useEffect(() => {
+    if (open || setupAtLaunch !== false || !shouldAutoOpen(info, prompt?.promptedVersion)) return;
     const version = info.version as string;
     setPrompt((p) => (p ? { ...p, promptedVersion: version } : p));
     void savePrompt({ promptedVersion: version });
     openModal(true);
-  }, [info, prompt?.promptedVersion, open, openModal]);
+  }, [info, prompt?.promptedVersion, open, openModal, setupAtLaunch]);
 
   // 바뀐 점 — 창을 열 때만, 버전마다 한 번.
   const [notes, setNotes] = useState<ReleaseNotes | null>(null);

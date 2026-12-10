@@ -188,6 +188,18 @@ export function findStatusItem<Id extends StatusItemId>(
   return (found as StatusItem<Id> | undefined) ?? null;
 }
 
+/**
+ * 서버가 받은 기록이 아직 하나도 없나(시작하기 상태) — 훅 마지막 수신·프록시 마지막 요청이 둘 다 없다.
+ * 두 항목이 없는 옛 서버거나 상태를 못 읽었으면 판정 근거가 없어 false(지금처럼 동작).
+ * 쓰는 곳: 시작하기 보일 조건(features/getting-started), 업데이트 자동 창 보류(features/update use-update-flow).
+ */
+export function hasNoRecordsYet(payload: StatusPayload | null | undefined): boolean {
+  const hooks = findStatusItem(payload, 'hooks');
+  const proxy = findStatusItem(payload, 'proxy');
+  if (!hooks || !proxy) return false;
+  return hooks.detail.lastEventAt == null && proxy.detail.lastRequestAt == null;
+}
+
 /** 고치는 곳 키 해석 — 'settings#hooks' → { screen:'settings', section:'hooks' }. 형식이 틀리면 null. */
 export function parseFixKey(fix: string | null | undefined): { screen: string; section: string } | null {
   if (!fix) return null;

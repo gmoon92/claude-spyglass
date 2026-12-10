@@ -11,6 +11,22 @@ import { useVersionStore } from '../../../stores/version-store';
 import type { VersionPayload } from '../../dashboard/version-check-controller';
 import { RECONNECT_POLL_MS, useUpdateFlow, type UpdateFlow } from '../use-update-flow';
 import * as api from '../update-api';
+import { statusEnvelope } from '../../../test-support/status-fixture';
+
+// 이번 실행이 시작하기 상태(받은 기록 0건)로 시작했는지 — 기본은 기록 있음.
+let statusHasRecords = true;
+function statusPayload(): unknown {
+  const env = statusEnvelope();
+  for (const i of env.data.items as Array<{ id: string; detail: Record<string, unknown> }>) {
+    if (i.id === 'hooks') i.detail.lastEventAt = statusHasRecords ? 1 : null;
+    if (i.id === 'proxy') i.detail.lastRequestAt = statusHasRecords ? 1 : null;
+  }
+  return env.data;
+}
+vi.mock('../../../lib/status-api', async (orig) => ({
+  ...(await orig<typeof import('../../../lib/status-api')>()),
+  fetchStatus: vi.fn(async () => statusPayload()),
+}));
 
 vi.mock('../update-api', () => ({
   startUpdate: vi.fn(),
@@ -46,10 +62,12 @@ describe('useUpdateFlow', () => {
   }
   async function mount(): Promise<void> {
     await act(async () => { root.render(<Probe />); });
-    await act(async () => {}); // fetchPrompt 결과 반영
+    await act(async () => {}); // fetchPrompt·fetchStatus 결과 반영
+    await act(async () => {});
   }
 
   beforeEach(() => {
+    statusHasRecords = true;
     vi.mocked(api.fetchPrompt).mockResolvedValue({ promptedVersion: null, doneSeenVersion: null });
     vi.mocked(api.savePrompt).mockClear();
     vi.mocked(api.startUpdate).mockReset();
@@ -72,6 +90,32 @@ describe('useUpdateFlow', () => {
     await mount();
     expect(flow.open).toBe(true);
     expect(flow.auto).toBe(true);
+    expect(api.savePrompt).toHaveBeenCalledWith({ promptedVersion: 'v4.16.2' });
+  });
+
+  it('시작하기 상태(받은 기록 0건)로 시작한 실행에서는 자동 창을 띄우지 않고 배지만 둔다 — 물어본 버전도 남기지 않는다', async () => {
+    statusHasRecords = false;
+    setServer(available);
+    await mount();
+    expect(flow.open).toBe(false);
+    expect(flow.info.state).toBe('available');
+    expect(useVersionStore.getState().view.badge).toBe('update');
+    expect(api.savePrompt).not.toHaveBeenCalled();
+  });
+
+  it('시작하기가 같은 실행 안에서 끝나도(첫 기록) 창을 띄우지 않고, 다음 실행부터 한 번 연다', async () => {
+    statusHasRecords = false;
+    setServer(available);
+    await mount();
+    statusHasRecords = true; // 첫 기록이 들어옴
+    await act(async () => { setServer({ ...available, activeSessions: 1 }); });
+    await act(async () => {});
+    expect(flow.open).toBe(false);
+    // 다음 실행 — 새로 띄우면 기록이 있으므로 처음 발견한 버전 한 번 자동으로
+    act(() => root.unmount());
+    root = createRoot(container);
+    await mount();
+    expect(flow.open).toBe(true);
     expect(api.savePrompt).toHaveBeenCalledWith({ promptedVersion: 'v4.16.2' });
   });
 
