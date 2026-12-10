@@ -174,12 +174,21 @@ describe('computeCacheTrend — 집계/최신값', () => {
     expect(r.buckets).toHaveLength(3);
   });
 
-  it('window.from/to 미지정 — Date.now() 기반 24h 윈도우 형태', () => {
+  // 4.17 P1(ADR-002 결정 4): '전체'(from 없음) = 보관 기간 전체. 예전에는 24시간으로 바뀌어 캐시 패널 '전체' 와 달랐다.
+  it("'전체'(from 없음) — 기록이 없으면 지금 시간 한 칸", () => {
     const r = computeCacheTrend(db.instance, { label: 'all' });
-    expect(r.buckets.length).toBeGreaterThanOrEqual(24);
-    expect(r.buckets.length).toBeLessThanOrEqual(25);
+    expect(r.buckets.length).toBe(1);
     expect(r.hit_rate_now).toBeNull();
     expect(r.savings_tokens_total).toBe(0);
+  });
+
+  it("'전체'(from 없음) — 3일 전 기록까지 기간 적중률에 들어간다", () => {
+    insertPrompt('old', T0 - 72 * HOUR, { tokens_input: 100, cache_read: 0 });
+    insertPrompt('new', T0, { tokens_input: 0, cache_read: 100 });
+    const r = computeCacheTrend(db.instance, { label: 'all', to: T0 + 10 });
+    expect(r.buckets[0].hour_ts).toBe(T0 - 72 * HOUR);
+    expect(r.hit_rate_window).toBe(0.5);
+    expect(r.savings_tokens_total).toBe(100);
   });
 });
 

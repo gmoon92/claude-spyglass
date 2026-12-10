@@ -195,12 +195,20 @@ describe('computeProxyTrend — 집계/최신값', () => {
     expect(r.total_requests).toBe(2);
   });
 
-  it('window.from/to 미지정 — Date.now() 기반 24h 윈도우 형태', () => {
+  // 4.17 P1(ADR-002 결정 4): '전체'(from 없음) = 보관 기간 전체. 예전에는 24시간으로 바뀌었다.
+  it("'전체'(from 없음) — 기록이 없으면 지금 시간 한 칸", () => {
     const r = computeProxyTrend(db.instance, { label: 'all' });
-    expect(r.buckets.length).toBeGreaterThanOrEqual(24);
-    expect(r.buckets.length).toBeLessThanOrEqual(25);
+    expect(r.buckets.length).toBe(1);
     expect(r.total_requests).toBe(0);
     expect(r.avg_response_time_ms_now).toBeNull();
+  });
+
+  it("'전체'(from 없음) — 3일 전 기록부터 센다", () => {
+    insertProxy('old', { timestamp: T0 - 72 * HOUR, status_code: 200, response_time_ms: 100 });
+    insertProxy('new', { timestamp: T0, status_code: 200, response_time_ms: 100 });
+    const r = computeProxyTrend(db.instance, { label: 'all', to: T0 + 10 });
+    expect(r.total_requests).toBe(2);
+    expect(r.buckets[0].hour_ts).toBe(T0 - 72 * HOUR);
   });
 });
 

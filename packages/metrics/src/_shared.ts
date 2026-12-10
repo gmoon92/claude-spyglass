@@ -113,6 +113,17 @@ export function buildMeta(window: TimeWindow): MetricMeta {
 // =============================================================================
 
 /**
+ * 기간 시작(ms). from 이 없으면('전체') **보관 기간 전체** — 남아 있는 기록의 첫 시간부터다.
+ * 대시보드·캐시 패널의 '전체'(from 없이 남은 행 전체)와 같은 정의다. 4.17 P1 전에는 시간 버킷 계산기 셋
+ * (burn-rate·cache-trend·proxy-trend)만 '전체' 를 24시간으로 바꿔 화면마다 기간이 달랐다.
+ * 기록이 없으면 to 의 시간 한 칸.
+ */
+export function periodStartMs(window: TimeWindow, rawRows: ReadonlyArray<{ hour_ts: number }>, toMs: number): number {
+  if (window.from !== undefined) return window.from;
+  return rawRows.length > 0 ? Math.min(...rawRows.map((r) => r.hour_ts)) : toMs;
+}
+
+/**
  * 1h 단위로 정렬된 buckets를 N개 슬롯으로 채운다 (빈 버킷=0).
  * builder가 만드는 출력 타입을 그대로 보존해 호출 측 cast가 불필요하도록 한다.
  *

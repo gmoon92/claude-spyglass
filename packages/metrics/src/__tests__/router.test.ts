@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, afterAll } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, closeDatabase, createSession, createRequest } from '@spyglass/storage';
+import { SpyglassDatabase, closeDatabase, createSession, createRequest, createProxyRequest } from '@spyglass/storage';
 import { metricsRouter } from '../router';
 import { servedPorts } from '@spyglass/types';
 
@@ -216,18 +216,20 @@ describe('metricsRouter — 빈 데이터 응답 형태', () => {
 // =============================================================================
 
 describe('metricsRouter — 데이터 반영', () => {
+  // 4.17 P1(ADR-002 결정 4): 도넛은 대시보드 '요청·토큰' 과 같은 호출 목록(token-usage)을 센다 — prompt 행이 아니라
+  // API 호출(프록시 실측, 프록시 없는 세션은 응답 단위 훅 행). 아래 행은 프록시 없는 세션의 도구 행 = 호출 1건씩.
   it('model-usage: percentage 비율 산출 + 봉투', async () => {
     createRequest(db.instance, {
-      id: 'm1', session_id: SESSION, timestamp: T0, type: 'prompt',
-      model: 'alpha', tokens_input: 100, tokens_total: 100,
+      id: 'm1', session_id: SESSION, timestamp: T0, type: 'tool_call', event_type: 'tool',
+      model: 'alpha', tokens_input: 100, api_request_id: 'msg_m1', tokens_total: 100,
     });
     createRequest(db.instance, {
-      id: 'm2', session_id: SESSION, timestamp: T0 + 1000, type: 'prompt',
-      model: 'alpha', tokens_input: 100, tokens_total: 100,
+      id: 'm2', session_id: SESSION, timestamp: T0 + 1000, type: 'tool_call', event_type: 'tool',
+      model: 'alpha', tokens_input: 100, api_request_id: 'msg_m2', tokens_total: 100,
     });
     createRequest(db.instance, {
-      id: 'm3', session_id: SESSION, timestamp: T0 + 2000, type: 'prompt',
-      model: 'beta', tokens_input: 50, tokens_total: 50,
+      id: 'm3', session_id: SESSION, timestamp: T0 + 2000, type: 'tool_call', event_type: 'tool',
+      model: 'beta', tokens_input: 50, api_request_id: 'msg_m3', tokens_total: 50,
     });
     const d = (await (await call(`/api/metrics/model-usage?from=${T0 - HOUR}&to=${T0 + HOUR}`))!.json()).data;
     // request_count 내림차순/구현 순서와 무관하게 model→pct 매핑으로 검증
@@ -245,16 +247,16 @@ describe('metricsRouter — 데이터 반영', () => {
     createSession(db.instance, { id: 'sess-a', project_name: 'proj-a', started_at: T0 - HOUR });
     createSession(db.instance, { id: 'sess-b', project_name: 'proj-b', started_at: T0 - HOUR });
     createRequest(db.instance, {
-      id: 'pa1', session_id: 'sess-a', timestamp: T0, type: 'prompt',
-      model: 'alpha', tokens_input: 100, tokens_total: 100,
+      id: 'pa1', session_id: 'sess-a', timestamp: T0, type: 'tool_call', event_type: 'tool',
+      model: 'alpha', tokens_input: 100, api_request_id: 'msg_pa1', tokens_total: 100,
     });
     createRequest(db.instance, {
-      id: 'pa2', session_id: 'sess-a', timestamp: T0 + 1000, type: 'prompt',
-      model: 'alpha', tokens_input: 100, tokens_total: 100,
+      id: 'pa2', session_id: 'sess-a', timestamp: T0 + 1000, type: 'tool_call', event_type: 'tool',
+      model: 'alpha', tokens_input: 100, api_request_id: 'msg_pa2', tokens_total: 100,
     });
     createRequest(db.instance, {
-      id: 'pb1', session_id: 'sess-b', timestamp: T0 + 2000, type: 'prompt',
-      model: 'beta', tokens_input: 50, tokens_total: 50,
+      id: 'pb1', session_id: 'sess-b', timestamp: T0 + 2000, type: 'tool_call', event_type: 'tool',
+      model: 'beta', tokens_input: 50, api_request_id: 'msg_pb1', tokens_total: 50,
     });
 
     const win = `from=${T0 - HOUR}&to=${T0 + HOUR}`;
@@ -273,6 +275,24 @@ describe('metricsRouter — 데이터 반영', () => {
     // 미존재 프로젝트 → 빈 배열.
     const none = (await (await call(`/api/metrics/model-usage?${win}&project=nope`))!.json()).data;
     expect(none).toEqual([]);
+  });
+
+  it('model-usage: prompt 행은 세지 않는다(직전 턴 값)', async () => {
+    createRequest(db.instance, {
+      id: 'pp1', session_id: SESSION, timestamp: T0, type: 'prompt',
+      model: 'alpha', tokens_input: 100, tokens_total: 100,
+    });
+    expect((await (await call(`/api/metrics/model-usage?from=${T0 - HOUR}&to=${T0 + HOUR}`))!.json()).data).toEqual([]);
+  });
+
+  // 4.17 P1: 적중률 분모에 캐시 쓰기를 넣는다(다른 화면과 같은 식, storage domain/token-math.ts). 예전 값은 2000/2040 = 0.9804.
+  it('cache-matrix: 적중률 = 읽기 / (입력 + 쓰기 + 읽기)', async () => {
+    createProxyRequest(db.instance, {
+      id: 'cm1', timestamp: T0, method: 'POST', path: '/v1/messages', session_id: SESSION, model: 'alpha',
+      tokens_input: 40, tokens_output: 5, cache_creation_tokens: 100, cache_read_tokens: 2000,
+    });
+    const d = (await (await call(`/api/metrics/cache-matrix?from=${T0 - HOUR}&to=${T0 + HOUR}`))!.json()).data;
+    expect(d).toEqual([{ model: 'alpha', total_input: 40, cache_read: 2000, cache_create: 100, hit_rate: 0.9346 }]);
   });
 
   it('anomalies-timeseries: bucket=day 파라미터 전달 동작', async () => {
