@@ -96,14 +96,14 @@ describe('pickAttention — 손볼 세션', () => {
 
   it('연속 실패 먼저, 그다음 컨텍스트 높은 순 — warn(70%대)·활성 아닌 세션은 빼고', () => {
     expect(pickAttention(active, context, friction)).toEqual([
-      { id: 's2', name: '계측 도구', reason: { kind: 'failures', tool: 'Bash', streak: 4 } },
-      { id: 's1', name: '릴리스 검증', reason: { kind: 'context', pct: 87 } },
-      { id: 's3', name: '웹 클라이언트', reason: { kind: 'context', pct: 85 } },
+      { id: 's2', name: '계측 도구', aliasNo: null, reason: { kind: 'failures', tool: 'Bash', streak: 4 } },
+      { id: 's1', name: '릴리스 검증', aliasNo: null, reason: { kind: 'context', pct: 87 } },
+      { id: 's3', name: '웹 클라이언트', aliasNo: null, reason: { kind: 'context', pct: 85 } },
     ]);
   });
   it('한 세션이 둘 다면 연속 실패 한 줄만, 같은 세션 여러 도구면 가장 긴 연속', () => {
     const f = { repeated_failures: [{ session_id: 's1', tool_name: 'Edit', streak: 3 }, { session_id: 's1', tool_name: 'Bash', streak: 5 }] };
-    expect(pickAttention(active, context, f).filter((a) => a.id === 's1')).toEqual([{ id: 's1', name: '릴리스 검증', reason: { kind: 'failures', tool: 'Bash', streak: 5 } }]);
+    expect(pickAttention(active, context, f).filter((a) => a.id === 's1')).toEqual([{ id: 's1', name: '릴리스 검증', aliasNo: null, reason: { kind: 'failures', tool: 'Bash', streak: 5 } }]);
   });
   it('압축 직후 측정 대기는 컨텍스트로 세지 않는다(서버 stage null)', () => {
     expect(pickAttention(active, { s1: { latest_pct: 0.9, stage: null, awaiting_post_compact: true } }, null)).toEqual([]);
@@ -126,6 +126,19 @@ describe('readToday — 오늘도 0 이면 quiet 아님(검증 msg_c4a2cbb62abc 
   it('평소 0 + 오늘 0(또는 오늘 값 없음)이면 quiet false', () => {
     expect(readToday({ ratio: null, weight: 0, typical_weight: 0, days_of_history: 9 }, { sessions: 0 }).quiet).toBe(false);
     expect(readToday({ ratio: null, typical_weight: 0, days_of_history: 9 }, { sessions: 0 }).quiet).toBe(false);
+  });
+});
+
+describe('pickAttention — 가리기 고정 번호(alias_no, E5 기획 대장 결정)', () => {
+  it('서버가 준 alias_no 를 그대로 싣는다(정리로 지워져도 당겨지지 않는 번호)', () => {
+    const active = [{ id: 's1', project_name: 'a', alias_no: 12 }, { id: 's2', project_name: 'b', alias_no: 3 }];
+    const context = { s1: { latest_pct: 0.9, stage: 'critical' }, s2: { latest_pct: 0.88, stage: 'critical' } };
+    expect(pickAttention(active, context, null).map((a) => [a.id, a.aliasNo])).toEqual([['s1', 12], ['s2', 3]]);
+  });
+  it('옛 서버(필드 없음)·숫자가 아니면 null — 화면은 목록 위치 번호로 대신한다', () => {
+    const active = [{ id: 's1', project_name: 'a' }, { id: 's2', project_name: 'b', alias_no: 'x' }];
+    const context = { s1: { latest_pct: 0.9, stage: 'critical' }, s2: { latest_pct: 0.88, stage: 'critical' } };
+    expect(pickAttention(active, context, null).map((a) => a.aliasNo)).toEqual([null, null]);
   });
 });
 
