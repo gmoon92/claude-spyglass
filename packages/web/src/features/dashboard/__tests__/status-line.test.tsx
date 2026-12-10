@@ -81,6 +81,19 @@ describe('buildStatusLine — 칸 구성', () => {
     expect(hooks.text).toContain('ui:status.hooks.not-registered');
   });
 
+  it('P2: 관계 그래프는 읽지 못할 때만 칸이 생기고 설정 그래프 줄로 간다(정상·옛 서버는 칸 없음)', () => {
+    expect(buildStatusLine(ALL_OK, 0, t, rel)!.map((c) => c.key)).not.toContain('graph');
+    const okGraph: StatusPayload = { ...ALL_OK, items: [...ALL_OK.items, { id: 'graph', level: 'ok', reason: 'ready', fix: null, detail: {} }] };
+    expect(buildStatusLine(okGraph, 0, t, rel)!.map((c) => c.key)).not.toContain('graph');
+    const bad: StatusPayload = {
+      ...ALL_OK, overall: 'warn',
+      items: [...ALL_OK.items, { id: 'graph', level: 'warn', reason: 'unreadable', fix: 'settings#graph', detail: { client: 'failed', error: 'x', circuit: 'CLOSED' } }],
+    };
+    const cell = buildStatusLine(bad, 0, t, rel)!.find((c) => c.key === 'graph')!;
+    expect(cell).toMatchObject({ tone: 'warn', fix: 'settings#graph' });
+    expect(cell.text).toContain('ui:status.graph.unreadable');
+  });
+
   it('오늘 세션 수를 모르면 그 칸은 뺀다', () => {
     expect(buildStatusLine(ALL_OK, null, t, rel)!.map((c) => c.key)).not.toContain('today');
   });

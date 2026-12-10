@@ -48,8 +48,8 @@ describe('parseStatus — 응답 정규화', () => {
   });
 
   it('모르는 id 는 버린다', () => {
-    const s = parseStatus({ ...STATUS_FIXTURE, items: [...STATUS_FIXTURE.items, { id: 'graph', level: 'error', reason: 'x', fix: null, detail: {} }] });
-    expect(s?.items.map((i) => i.id)).not.toContain('graph');
+    const s = parseStatus({ ...STATUS_FIXTURE, items: [...STATUS_FIXTURE.items, { id: 'not-a-status-item', level: 'error', reason: 'x', fix: null, detail: {} }] });
+    expect(s?.items.map((i) => i.id)).not.toContain('not-a-status-item');
   });
 
   it('level·overall 이 계약 밖이거나 모양이 틀리면 null', () => {

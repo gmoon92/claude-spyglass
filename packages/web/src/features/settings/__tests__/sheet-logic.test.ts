@@ -218,4 +218,11 @@ describe('문제일 때만 보이는 줄', () => {
     const stopped = diagWith({ graph: { ...diagWith().graph, sync: { running: false, cursor: 1 } } });
     expect(conditionalLines(stopped, ladybugOk)).toHaveLength(1);
   });
+
+  it('P2: 회로·동기화가 정상이어도 클라이언트를 열지 못했으면 멈춤 + [다시 시작] — 예전엔 줄이 숨었다', () => {
+    const failed = diagWith({ graph: { ...diagWith().graph, client: { state: 'failed', error: 'Database path cannot be a directory' } } });
+    expect(conditionalLines(failed, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped`, action: { kind: 'restart-graph' } });
+    const ready = diagWith({ graph: { ...diagWith().graph, client: { state: 'ready', error: null } } });
+    expect(conditionalLines(ready, ladybugOk)).toHaveLength(0);
+  });
 });
