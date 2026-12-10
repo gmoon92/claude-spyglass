@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactElement, type Reac
 import { Copy } from '../../components/design-system/icons/Copy';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { StatusLevelIcon } from '../../components/design-system/icons/StatusLevelIcon';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useTranslation } from 'react-i18next';
 import { fmtClock, fmtRelative } from '../../lib/formatters';
 import { formatBytes } from '../../lib/settings-format';
@@ -56,6 +57,7 @@ import {
 import { findStatusItem as findItem, useStatus } from '../../lib/status-api';
 import { useAsyncResource } from './use-settings-diag';
 import { LangSwitcher } from '../../components/LangSwitcher';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
 
 /** 상태 API fix 키의 구역 이름 — 이 id 로 줄에 앵커를 단다. */
 /** 이동해 온 줄 강조 시간(ms) — 시안 flashTo 1.4초. */
@@ -400,13 +402,19 @@ export function SettingsSheet({
     () => buildDiagnosticSections({ status: status.data, ...(b ?? { diag: null, sqlite: null, ladybug: null, proxy: null, logs: null }) }),
     [status.data, b],
   );
-  const copyDiagnostics = () =>
-    onCopy(formatDiagnosticText(sections, now(), typeof navigator !== 'undefined' ? navigator.userAgent : ''));
+  // 가리기(4.17 E5)가 켜져 있으면 복사도 가린다 — 화면 진단 행과 같은 규칙으로 값마다 '내용 가림'(이름은 그대로).
+  const copyDiagnostics = () => {
+    const out = privacy.masked
+      ? sections.map((s) => ({ ...s, rows: s.rows.map(([k, v]) => [k, privacy.content(String(v))] as [string, string]) }))
+      : sections;
+    onCopy(formatDiagnosticText(out, now(), typeof navigator !== 'undefined' ? navigator.userAgent : ''));
+  };
 
   const primaryId = useMemo(
     () => (lines ? primaryFixLine([...(lines.version ? [lines.version] : []), ...lines.connection, ...lines.extra]) : null),
     [lines],
   );
+  const privacy = usePrivacyAlias();
   const diagLines = useMemo(() => diagnosticLines(status.data?.diagnostics ?? []), [status.data]);
   const renderLine = (line: SheetLine) => (
     <StatusLine
@@ -514,7 +522,7 @@ export function SettingsSheet({
                 {s.rows.map(([k, v]) => (
                   <div key={k} className="settings-sheet-diag-row">
                     <dt>{k}</dt>
-                    <dd><code>{v}</code></dd>
+                    <dd><code><PrivacyGuard kind="content">{v}</PrivacyGuard></code></dd>
                   </div>
                 ))}
               </dl>

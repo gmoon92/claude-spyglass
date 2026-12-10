@@ -70,6 +70,7 @@ import { SessionTitleText } from '../features/session-detail/SessionTitleText';
 import { useStatus } from '../lib/status-api';
 import { gettingStartedView, type GettingStartedView } from '../features/getting-started/getting-started';
 import { GettingStarted, FirstRecordNotice, useFirstRecordNotice } from '../features/getting-started/GettingStarted';
+import { PrivacyGuard } from '../components/PrivacyGuard';
 
 /**
  * Chart 색 토큰 폴백 — design-tokens.css 주입 전(SSR/초기) 안전 기본.
@@ -146,7 +147,7 @@ export function BrowseLayout(): ReactElement {
     projects, donutType, donutModel, seedRequests, seedProject, feedLoadFailed, summary, cacheStats,
   } = useDashboardData({ activeRange, sseResyncs, projectFilter, feedHeadId, detailActive });
   // 세션 상세 차트(컨텍스트 추이·세션 도넛) — turns 는 SessionDetailContainer 가 받아 onDetailData 로 올린다.
-  const { onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle } = useDetailChartData(detailActive, tx);
+  const { onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle, detailAlias } = useDetailChartData(detailActive, tx);
 
   const dataByKind: DataByKind = useMemo(
     () => ({ type: donutType, model: donutModel, cache: donutCache }),
@@ -337,11 +338,11 @@ export function BrowseLayout(): ReactElement {
                 default 모드에선 hidden 으로 숨기고 detail 모드에서 노출(chart-default-meta 와 자리 교대). */}
             <div className="chart-detail-meta" hidden={!detailActive}>
               {/* 세션 제목 = 첫 사람 입력(4.17 F31). 없으면 '자동 입력만 있는 세션', 모르면(옛 서버) 그리지 않고 ID 만. */}
-              <SessionTitleText title={detailTitle} className="detail-session-title" />
+              <SessionTitleText title={detailTitle} aliasNo={detailAlias.session} className="detail-session-title" />
               <span className="detail-session-id" id="detailSessionId" data-tip={selectedSession ?? ''}>
                 {selectedSession ? `${selectedSession.slice(0, 8)}…` : ''}
               </span>
-              <span className="detail-project" id="detailProject">{selectedProject ?? ''}</span>
+              <span className="detail-project" id="detailProject"><PrivacyGuard kind="project" aliasNo={detailAlias.project}>{selectedProject ?? ''}</PrivacyGuard></span>
               <span className="detail-tokens" id="detailTokens" />
               <span className="detail-ended-at" id="detailEndedAt" />
               <div className="detail-agg-badges" id="detailBadges" />

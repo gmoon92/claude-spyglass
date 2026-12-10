@@ -17,6 +17,7 @@
  * @module features/meta-docs/MetaDocsCatalog
  */
 import { memo, useMemo, type ReactElement, type RefObject } from 'react';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { SortHead, type SortState } from '../../components/design-system/markers/SortHead';
@@ -131,8 +132,11 @@ function ariaSortValue(
 /** 경로 셀 — file_path 우선, 없으면 source_root, 둘 다 없으면 —. (view.js:830) */
 function PathCell({ row }: { row: MetaDocRow }): ReactElement {
   const { t } = useTranslation();
+  const pa = usePrivacyAlias();
   const path = row.file_path || row.source_root || null;
   if (!path) return <span className="meta-doc-na">—</span>;
+  // 가리기(4.17 E5): 경로·다른 위치 목록 툴팁 모두 '경로 가림'. '+N' 수는 원문이 아니라 그대로 둔다.
+  if (pa.masked) return <span className="meta-doc-source-root"><span className="privacy-alias">{pa.path('')}</span></span>;
   // 같은 이름이 다른 경로에도 정의돼 있으면(허브·toy 공유 스킬) '+N' 으로 알린다 — 행은 이름당 하나다(M-2).
   const others = (row.sources ?? [])
     .map((l) => l.file_path || l.source_root || '')

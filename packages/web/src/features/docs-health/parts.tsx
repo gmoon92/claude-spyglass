@@ -22,8 +22,8 @@ import { metaDocIconName } from '../meta-docs/MetaDocTypeBadge';
 import { ruleRatio, type DocRuleResult } from '../../lib/docs-health-api';
 
 /**
- * 가리기 대상 클래스 — state.css "가리기" 목록에 있다. privacy-mask.test 는 목록 클래스가 소스에
- * 큰따옴표 문자열로 있는지 보므로 이 값만 큰따옴표로 둔다.
+ * 가리기 대상 표지 클래스 — 원문 칸임을 알리는 이름표다. 4.17 E5 부터 흐림 CSS 는 없고, 실제 가림은 칸 안의
+ * PrivacyGuard(components/PrivacyGuard.tsx)가 별칭으로 한다.
  */
 export const DH_MASK_CLASS = "dh-masked";
 

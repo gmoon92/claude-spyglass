@@ -16,6 +16,8 @@
  * 의존성: react-router-dom(Link), react-i18next, lib/docs-health-api(타입), ./doc-detail-model, ./parts, app/browse-route(sessionTurnPath).
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { DocHealthRow, DocsHealth, RuleEvidence } from '../../lib/docs-health-api';
@@ -44,6 +46,7 @@ export interface DocsHealthDetailProps {
 }
 
 export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }: DocsHealthDetailProps): ReactElement {
+  const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('evidence');
   const [showAll, setShowAll] = useState(false);
@@ -93,7 +96,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }
         </div>
         {closeBtn}
         {/* 홈 아래 경로는 ~/ 로 줄인다 — 사용자 이름이 화면에 남지 않게(시안 대조 #5). 가리기는 그대로. */}
-        {path ? <div className={`dhd-path ${DH_MASK_CLASS}`} title={shortenPath(path)}>{shortenPath(path)}</div> : null}
+        {path ? <div className={`dhd-path ${DH_MASK_CLASS}`} title={privacyMasked ? undefined : shortenPath(path)}><PrivacyGuard kind="path">{shortenPath(path)}</PrivacyGuard></div> : null}
         {m.broad ? <p className="dhd-note">{t('ui:docs-health.detail.broad-note')}</p> : null}
       </header>
       {flow ? (
@@ -181,7 +184,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
       {m.noAuto ? <p className="dhd-note">{t('ui:docs-health.detail.no-auto-note')}</p> : null}
       <p className="dhd-scope">
         {m.repoRoot
-          ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}>{shortenPath(m.repoRoot)}</span></>
+          ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}><PrivacyGuard kind="path">{shortenPath(m.repoRoot)}</PrivacyGuard></span></>
           : t('ui:docs-health.detail.scope.all')}
       </p>
     </section>
@@ -227,7 +230,7 @@ function EvidenceRow({ e }: { e: RuleEvidence }): ReactElement {
     <li data-dhd-turn>
       <Link className="dhd-turn" to={sessionTurnPath(e.session_id, e.turn_id)} data-tip={t('ui:docs-health.detail.evidence.open-tip')}>
         <span className="dhd-turn-meta data-num">{fmtDayTime(e.at)}</span>
-        <span className={`dhd-turn-cmd ${DH_MASK_CLASS}`}>{e.command_excerpt}</span>
+        <span className={`dhd-turn-cmd ${DH_MASK_CLASS}`}><PrivacyGuard kind="input">{e.command_excerpt}</PrivacyGuard></span>
         <span className="dhd-turn-side" title={e.session_id}>{e.session_id.slice(0, 8)}<Chevron /></span>
       </Link>
     </li>
@@ -249,8 +252,8 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
           .filter((d): d is DocHealthRow => !!d);
         return (
           <figure key={`${r.source_file}:${r.sentence}`} className="dhd-rule">
-            <p className={DH_MASK_CLASS}>{withCode(r.sentence)}</p>
-            <small className={DH_MASK_CLASS}>{shortenPath(r.source_file)}</small>
+            <p className={DH_MASK_CLASS}><PrivacyGuard kind="content">{withCode(r.sentence)}</PrivacyGuard></p>
+            <small className={DH_MASK_CLASS}><PrivacyGuard kind="path">{shortenPath(r.source_file)}</PrivacyGuard></small>
             {others.length ? (
               <span className="dhd-rule-others">
                 {t('ui:docs-health.detail.rules.same-sentence')}
@@ -264,7 +267,7 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
       })}
       <div className="dhd-scope">
         <span>{t('ui:docs-health.detail.rules.signatures')}</span>
-        {sigs.map((s) => <code key={s} className={`dhd-code ${DH_MASK_CLASS}`}>{s}</code>)}
+        {sigs.map((s) => <code key={s} className={`dhd-code ${DH_MASK_CLASS}`}><PrivacyGuard kind="input">{s}</PrivacyGuard></code>)}
       </div>
     </section>
   );
@@ -282,7 +285,7 @@ function Facts({ row, merged }: { row: DocHealthRow; merged: number }): ReactEle
           <dt>{t('ui:docs-health.detail.facts.calls')}</dt><dd className="data-num">{t('ui:docs-health.detail.facts.calls-value', { count: row.calls })}</dd>
           <dt>{t('ui:docs-health.detail.facts.projects')}</dt>
           <dd>
-            <span className={DH_MASK_CLASS}>{row.projects.join(', ') || '—'}</span>
+            <span className={DH_MASK_CLASS}>{row.projects.length ? <PrivacyGuard kind="project">{row.projects.join(', ')}</PrivacyGuard> : '—'}</span>
             {merged > 1 ? <span className="dhd-faint"> {t('ui:docs-health.detail.facts.merged', { count: merged })}</span> : null}
           </dd>
           <dt>{t('ui:docs-health.detail.facts.model')}</dt><dd>{model ?? <span className="dhd-faint">{t('ui:docs-health.detail.facts.model-session')}</span>}</dd>

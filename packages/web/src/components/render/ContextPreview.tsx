@@ -15,6 +15,7 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { contextPreviewData, type ContextPreviewData } from './extract';
 import type { RowTextReader } from '../../lib/view-types';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 
 interface ContextPreviewProps {
   /** 행 데이터(미지정 시 data 직접 주입). */
@@ -33,9 +34,18 @@ interface ContextPreviewProps {
  */
 export function ContextPreview({ r, maxLen = 60, data: dataProp }: ContextPreviewProps): ReactElement | null {
   const { t } = useTranslation();
+  const pa = usePrivacyAlias();
   // data prop 우선(중복 캐시 write 회피), 없으면 r 로 계산.
   const data = dataProp !== undefined ? dataProp : r ? contextPreviewData(r, maxLen) : null;
   if (!data) return null;
+  // 가리기(4.17 E5): 미리보기·툴팁 모두 원문 대신 '입력 가림'. 펼침 행(PromptExpandRow)도 따로 가린다.
+  if (pa.masked) {
+    return (
+      <span className="prompt-preview" data-expand-id={data.expandId}>
+        <span className="privacy-alias">{pa.input('')}</span>
+      </span>
+    );
+  }
 
   const tooltip = data.tooltipTruncated
     ? `${data.tooltipBase}… (${t('badges:renderers.extract.chars', { n: data.rawLength.toLocaleString() })})`

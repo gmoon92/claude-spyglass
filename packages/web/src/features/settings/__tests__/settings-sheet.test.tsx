@@ -12,6 +12,7 @@
  * 입력: 상태 API 계약 예시(status-fixture) + 설정 API 묶음 가짜. 서버 호출은 fixDeps 로 바꾼다.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { LANGS, msg } from '../../../test-support/locales';
@@ -359,6 +360,21 @@ describe('SettingsSheet', () => {
       expect(text).toContain(needle);
     }
     expect($('details')!.textContent).toContain('9999');
+  });
+
+  it('가리기가 켜져 있으면 진단 정보 화면과 복사 모두 값이 "내용 가림" 이다(4.17 E5 — 복사도 가린다)', async () => {
+    setPrivacyMask(true);
+    try {
+      await mount(STATUS_EXAMPLE);
+      act(() => $('[data-copy-diagnostics]')!.click());
+      const text = copied[0];
+      expect(text).toContain('port: ui:privacy.content');
+      expect(text).not.toContain('9999');
+      expect(text).not.toContain('zsh');
+      expect($('details')!.textContent).not.toContain('9999');
+    } finally {
+      setPrivacyMask(false);
+    }
   });
 
   it('상태를 못 읽으면 오류 한 줄을 보이고 진단 정보 복사는 그대로 된다', async () => {

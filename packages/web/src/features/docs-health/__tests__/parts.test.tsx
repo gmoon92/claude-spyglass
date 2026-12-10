@@ -69,12 +69,14 @@ describe('꼬리표', () => {
   });
 });
 
-describe('가리기 클래스', () => {
-  it('DH_MASK_CLASS 가 state.css 가리기 목록에 있다', () => {
-    const css = readFileSync(join(__dirname, '../../../../assets/css/state.css'), 'utf8');
+describe('가리기 — 흐림 대신 별칭(4.17 E5)', () => {
+  it('DH_MASK_CLASS 를 쓰는 화면이 칸 안에서 PrivacyGuard 로 원문을 가린다', () => {
     expect(DH_MASK_CLASS).toBe('dh-masked');
-    const blocks = css.split('html[data-privacy-mask] :is(').slice(1).map((b) => b.split(')')[0]);
-    expect(blocks.length).toBeGreaterThanOrEqual(2);
-    for (const b of blocks) expect(b).toContain(`.${DH_MASK_CLASS}`);
+    for (const file of ['DocsHealthOverview.tsx', 'DocsHealthDetail.tsx']) {
+      const src = readFileSync(join(__dirname, '..', file), 'utf8');
+      const uses = (src.match(/DH_MASK_CLASS\}/g) ?? []).length + (src.match(/DH_MASK_CLASS`/g) ?? []).length;
+      const guards = (src.match(/<PrivacyGuard /g) ?? []).length;
+      expect(guards, file).toBeGreaterThanOrEqual(uses);
+    }
   });
 });

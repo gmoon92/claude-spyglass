@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { CloseButton } from '../../components/design-system/primitives/CloseButton';
 import { formatBytes } from './syslib-sort';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
 import {
   cacheEfficiencyLevel,
   formatTokenCompact,
@@ -173,7 +174,7 @@ export function SystemPromptDetailModal({
           <span>{t('ui:syslib.detail-refs', { n: detail.ref_count ?? '?' })}</span>
         </header>
         {detail.usage ? <SystemUsageCard usage={detail.usage} /> : null}
-        <pre className="syslib-detail-content">{detail.content ?? ''}</pre>
+        <pre className="syslib-detail-content"><PrivacyGuard kind="content">{detail.content ?? ''}</PrivacyGuard></pre>
       </div>
     );
   }

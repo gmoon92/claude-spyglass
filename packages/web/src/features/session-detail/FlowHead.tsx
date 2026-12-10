@@ -18,6 +18,8 @@
 import { fmtToken } from '../../lib/formatters';
 import { useTranslation } from 'react-i18next';
 import type { ReactElement, ReactNode } from 'react';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 
 /** i18n 번역 함수 시그니처(react-i18next t). */
 type TFn = (key: string, vars?: Record<string, unknown>) => string;
@@ -63,6 +65,7 @@ export function FlowHead({
   const promptText = activeTurn?.prompt?.preview || '';
   const summary = activeTurn?.summary ?? null;
   const toolCount = summary?.tool_call_count || 0;
+  const pa = usePrivacyAlias();
   const { label: complexityLabel, tone: complexityTone, tip: complexityTip } = complexityOf(toolCount, t);
   const costPct =
     sessionTotalTokens > 0 ? `${Math.round(((summary?.total_tokens || 0) / sessionTotalTokens) * 100)}%` : '—';
@@ -70,8 +73,8 @@ export function FlowHead({
   return (
     <header className="flow-head">
       <div className="flow-head-row flow-head-active" id="flowHeadActive">
-        <span className="turn-line-prompt" id="fhPrompt" data-tip={promptText}>
-          {promptText}
+        <span className="turn-line-prompt" id="fhPrompt" data-tip={pa.masked ? undefined : promptText}>
+          <PrivacyGuard kind="input">{promptText}</PrivacyGuard>
         </span>
         {/* 라벨·뜻 툴팁은 언어리소스(ux-clarity D5 — 예전 'IN'/'OUT' 영문 고정, 설명 없음) */}
         <span className="turn-line-meta">
