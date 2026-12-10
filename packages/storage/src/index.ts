@@ -90,6 +90,8 @@ export {
   runRetentionCycle,
   pruneSummaryTables,
   getSessionSummaryCore,
+  getSessionActivity,
+  type SessionActivity,
   listSessionIdsForSummary,
   getSessionWindowActivity,
   type SessionWindowActivity,
