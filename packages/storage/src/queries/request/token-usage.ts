@@ -429,13 +429,17 @@ interface PastDay {
  *   오늘만 매번 센다.
  */
 const PAST_TTL_MS = HOUR_MS;
-const pastMemo = new WeakMap<Database, { dayStart: number; builtAt: number; days: Map<number, PastDay> }>();
+const pastMemo = new WeakMap<Database, Map<string, { dayStart: number; builtAt: number; days: Map<number, PastDay> }>>();
 
-function pastDays(db: Database, dayStart: number, from: number, now: number): Map<number, PastDay> {
-  const memo = pastMemo.get(db);
+function pastDays(db: Database, dayStart: number, from: number, now: number, scope: ProjectScope | null): Map<number, PastDay> {
+  // 프로젝트마다 따로 둔다(범위 없음 = '').
+  const byScope = pastMemo.get(db) ?? new Map();
+  pastMemo.set(db, byScope);
+  const memoKey = scope?.project ?? '';
+  const memo = byScope.get(memoKey);
   if (memo && memo.dayStart === dayStart && now - memo.builtAt < PAST_TTL_MS) return memo.days;
   const acc = new Map<number, { full: number; tokens: number; sessions: Set<string>; pts: Array<[number, number]> }>();
-  for (const c of collectCalls(db, from, dayStart - 1)) {
+  for (const c of collectCalls(db, from, dayStart - 1, scope)) {
     const start = localDayStart(c.timestamp);
     const d = acc.get(start) ?? { full: 0, tokens: 0, sessions: new Set<string>(), pts: [] };
     const w = usageWeight(c);
@@ -454,7 +458,7 @@ function pastDays(db: Database, dayStart: number, from: number, now: number): Ma
     for (const [off, w] of d.pts) { run += w; offs.push(off); cum.push(run); }
     days.set(start, { full: d.full, tokens: d.tokens, sessions: d.sessions.size, offs, cum });
   }
-  pastMemo.set(db, { dayStart, builtAt: now, days });
+  byScope.set(memoKey, { dayStart, builtAt: now, days });
   return days;
 }
 
@@ -479,8 +483,9 @@ function upTo(day: PastDay, elapsed: number): number {
  *   "지금과 같은 시각" 은 자정부터 지난 시간(ms)으로 잰다. 일광 절약 시간이 바뀌는 날은 한 시간 어긋난다.
  * 호출 목록은 다른 토큰 숫자와 같은 collectCalls(프록시 실측 + 훅 추정, 중복 제거)다. 지난 날은 메모(pastDays).
  * 함께 주는 것: 최근 14일 일별(days, 홈 14일 막대), 오늘 사용량 큰 세션 3개(top_sessions, 홈 비싼 세션).
+ * scope 가 있으면 그 프로젝트 세션의 호출만 센다(홈 프로젝트 필터 — 세션을 모르는 프록시 호출은 빠진다).
  */
-export function getUsageToday(db: Database, now: number = Date.now()): UsageToday {
+export function getUsageToday(db: Database, now: number = Date.now(), scope: ProjectScope | null = null): UsageToday {
   const dayStart = localDayStart(now);
   const elapsed = now - dayStart;
   const from = new Date(dayStart);
@@ -493,6 +498,7 @@ export function getUsageToday(db: Database, now: number = Date.now()): UsageToda
   const todaySessions = new Set<string>();
   const todayBySession = new Map<string, { weight: number; tokens: number }>();
   for (const c of scanCalls(db, dayStart, now)) {
+    if (!inScope(scope, c.sessionId)) continue;
     const w = usageWeight(c);
     const total = callTotal(c);
     weight += w;
@@ -506,7 +512,7 @@ export function getUsageToday(db: Database, now: number = Date.now()): UsageToda
     }
   }
 
-  const past = pastDays(db, dayStart, from.getTime(), now);
+  const past = pastDays(db, dayStart, from.getTime(), now, scope);
   const used = [...past.values()].filter((d) => d.full > 0);
   const typical = used.length >= USAGE_TODAY_MIN_DAYS ? round(median(used.map((d) => upTo(d, elapsed))), 1) : null;
 

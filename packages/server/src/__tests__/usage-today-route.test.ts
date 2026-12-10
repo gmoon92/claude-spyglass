@@ -60,6 +60,11 @@ describe('GET /api/usage/today', () => {
     expect(body.data.tokens).toBe(20);
   });
 
+  it('?project= 면 그 프로젝트 세션의 호출만 센다(세션 모르는 호출은 빠진다)', async () => {
+    const body = await (await apiRouter(new Request('http://127.0.0.1:45277/api/usage/today?project=hub'), db.instance)).json();
+    expect(body.data.weight).toBe(0); // 위에서 넣은 호출은 session_id 가 없다
+  });
+
   it('GET 만 받는다', async () => {
     const res = await call('POST');
     expect(res.status).not.toBe(200);

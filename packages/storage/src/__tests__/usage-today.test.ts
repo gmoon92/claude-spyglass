@@ -15,6 +15,7 @@ import { runMigrations } from '../migrator';
 import { createSession } from '../queries/session/write';
 import { createProxyRequest } from '../queries/proxy';
 import { getUsageToday } from '../queries/request/token-usage';
+import { resolveProjectScope } from '../queries/project-scope';
 import { usageWeight } from '../domain/usage-weight';
 
 let db: Database;
@@ -36,7 +37,7 @@ beforeEach(() => {
   createSession(db, { id: 's', project_name: 'hub', started_at: 1 });
   createSession(db, { id: 's2', project_name: 'hub', started_at: 1 });
   createSession(db, { id: 's3', project_name: 'hub', started_at: 1 });
-  createSession(db, { id: 's4', project_name: 'hub', started_at: 1 });
+  createSession(db, { id: 's4', project_name: 'toy', started_at: 1 });
 });
 afterEach(() => db.close());
 
@@ -153,5 +154,17 @@ describe('getUsageToday', () => {
     expect(r.typical_weight).toBe(100);
     expect(getUsageToday(db, NOW + 61 * 60_000).typical_weight).toBe(100); // 1시간 지나면 다시 만든다 — 중앙값은 그대로
     expect(getUsageToday(db, NOW + 61 * 60_000).days[10].weight).toBe(5000);
+  });
+
+  it('프로젝트로 좁히면 그 프로젝트 세션의 호출만 센다 — 오늘·평소·일별·비싼 세션 모두(홈 프로젝트 필터)', () => {
+    for (let d = -7; d <= -1; d++) { call(at(d, 9)); call(at(d, 9), { o: 40 }, 's4'); }
+    call(at(0, 9)); call(at(0, 9), { o: 60 }, 's4');
+    const hub = getUsageToday(db, NOW, resolveProjectScope(db, 'hub'));
+    const toy = getUsageToday(db, NOW, resolveProjectScope(db, 'toy'));
+    expect([hub.weight, hub.typical_weight, hub.ratio]).toEqual([100, 100, 1]);
+    expect([toy.weight, toy.typical_weight, toy.ratio]).toEqual([300, 200, 1.5]);
+    expect(toy.top_sessions.map((x) => x.session_id)).toEqual(['s4']);
+    expect(hub.days[12].weight).toBe(100);
+    expect(getUsageToday(db, NOW).weight).toBe(400); // 범위 없음 = 전체(메모도 따로)
   });
 });
