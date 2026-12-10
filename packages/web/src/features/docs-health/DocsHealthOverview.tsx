@@ -85,7 +85,7 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
   const { t } = useTranslation();
   const view = deriveDocsHealthState(data);
   const ov = data.overview;
-  const held = view.heldTurns + view.unknownTurns;
+  const held = view.heldTotal;
   const days = Math.max(1, Math.round((data.range.to - data.range.from) / DAY_MS));
   return (
     <div className="dh-strip-wrap">
@@ -164,7 +164,7 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const fix = missed.filter((h) => !h.broad && h.auto_invocable);
   const broad = missed.filter((h) => h.broad);
   const ghost = ov?.ghost ?? [];
-  const held = view.heldTurns + view.unknownTurns;
+  const held = view.heldTotal;
   const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
 
   let body: ReactNode;
