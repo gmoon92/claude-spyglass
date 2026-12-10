@@ -184,3 +184,13 @@ tr.row-selected td:first-child {
 .th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 /* 정렬 방향은 단추 안 Chevron 아이콘(RequestTableHead, 5.0.0 S5) — 글자 화살표(::after)는 쓰지 않는다. */
 .th-sort { display: inline-flex; align-items: center; gap: 2px; }
+
+/* 세션 목록 끝 보관 안내(F12) — 빈 상태(.table-empty)와 구분되는 보조 한 줄. 행 선택·hover 대상이 아니다. */
+.session-retention-note:hover { background: none; }
+.table-note {
+  padding: 10px 12px;
+  text-align: center;
+  font-size: var(--text-small);
+  color: var(--text-3);
+  white-space: normal;
+}

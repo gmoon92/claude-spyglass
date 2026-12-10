@@ -314,7 +314,7 @@
   "main.date-filter.custom.from": "開始日",
   "main.date-filter.custom.to": "終了日",
   "main.date-filter.custom.label-with-range": "カスタム ({{from}} 〜 {{to}})",
-  "main.date-filter.all.label": "保存分すべて",
+  "main.date-filter.all.label": "保管期間すべて",
   "main.date-filter.all.title": "保存中の記録をすべて表示します。元の記録は保存期間(既定 30日)を過ぎると削除されるため、それより古い記録はありません。",
   "main.date-filter.trigger-aria": "期間選択",
   "main.kbd-help.title": "キーボードショートカット",
@@ -836,5 +836,8 @@
   "settings-view.sheet.language.label": "表示言語",
   "settings-view.sheet.hint.hooks.not-registered": "新しい記録を受け取れません",
   "settings-view.sheet.claude.missing-hint": "インストールしないと記録されません",
-  "settings-view.sheet.graph.stopped-hint": "再起動すると溜まった記録から反映します"
+  "settings-view.sheet.graph.stopped-hint": "再起動すると溜まった記録から反映します",
+  "main.date-filter.all.label-days": "保管期間すべて({{days}} 日)",
+  "left-panel.retention-note": "{{days}} 日より古いセッションは要約だけが残ります",
+  "left-panel.retention-note-unknown": "保管期間より古いセッションは要約だけが残ります"
 }

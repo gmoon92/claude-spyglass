@@ -30,6 +30,22 @@ describe('rangeLabel', () => {
   it('프리셋은 드롭다운 라벨 키', () => {
     expect(rangeLabel({ type: 'preset', value: 'today' }, t)).toBe('ui:main.date-filter.today.label');
   });
+  it('F12: 전체는 보관 일수를 알면 "보관 기간 전체(n일)", 모르면 일수 없이', () => {
+    const tv: TestT = (key, vars) => (vars ? `${key}|${JSON.stringify(vars)}` : key);
+    expect(rangeLabel({ type: 'preset', value: 'all' }, tv, 30)).toBe('ui:main.date-filter.all.label-days|{"days":30}');
+    expect(rangeLabel(null, t, null)).toBe('ui:main.date-filter.all.label');
+    expect(rangeLabel({ type: 'preset', value: 'today' }, t, 30)).toBe('ui:main.date-filter.today.label');
+  });
+  it('4개 언어 — 전체 라벨·세션 목록 보관 안내에 줄표·가운데점이 없다', () => {
+    for (const lang of LANGS) {
+      for (const k of ['ui:main.date-filter.all.label', 'ui:main.date-filter.all.label-days', 'ui:left-panel.retention-note', 'ui:left-panel.retention-note-unknown']) {
+        const v = msg(lang, k);
+        expect(v, `${lang} ${k}`).toBeTruthy();
+        expect(v, `${lang} ${k}`).not.toMatch(/·|—/);
+      }
+      expect(msg(lang, 'ui:main.date-filter.all.label-days')).toContain('{{days}}');
+    }
+  });
   it('null 은 전체', () => {
     expect(rangeLabel(null, t)).toBe('ui:main.date-filter.all.label');
   });
@@ -90,7 +106,9 @@ describe('새 문구 키 — 4개 언어', () => {
 // ux-clarity M-8: '전체' 는 실제로 원본 보관 기간(기본 30일) 안의 기록이다. 라벨·툴팁이 이를 숨기지 않는지 고정.
 describe('기간 전체 — 보관된 기록만이라는 것을 말한다', () => {
   it('라벨은 보관분, 툴팁은 보관 기간(기본 30일)을 적는다', () => {
-    expect(msg('ko', 'main.date-filter.all.label', 'ui')).toBe('보관 기록 전체');
+    // F12: "보관 기간 전체", 일수를 알면 "보관 기간 전체(30일)"(서버 값).
+    expect(msg('ko', 'main.date-filter.all.label', 'ui')).toBe('보관 기간 전체');
+    expect(msg('ko', 'main.date-filter.all.label-days', 'ui')).toBe('보관 기간 전체({{days}}일)');
     expect(msg('ko', 'main.date-filter.all.title', 'ui')).toMatch(/30일/);
     expect(msg('en', 'main.date-filter.all.title', 'ui')).toMatch(/30 days/);
     expect(msg('ko', 'html.timeline-meta.quality-group-label', 'ui')).not.toMatch(/전체 기간/);

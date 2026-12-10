@@ -314,7 +314,7 @@
   "main.date-filter.custom.from": "起始日",
   "main.date-filter.custom.to": "结束日",
   "main.date-filter.custom.label-with-range": "自定义 ({{from}} ~ {{to}})",
-  "main.date-filter.all.label": "全部已保存",
+  "main.date-filter.all.label": "保留期内全部",
   "main.date-filter.all.title": "显示仍保存的全部记录。原始记录超过保留期(默认 30 天)后会被删除，因此没有更早的记录。",
   "main.date-filter.trigger-aria": "选择日期范围",
   "main.kbd-help.title": "键盘快捷键",
@@ -836,5 +836,8 @@
   "settings-view.sheet.language.label": "界面语言",
   "settings-view.sheet.hint.hooks.not-registered": "无法接收新记录",
   "settings-view.sheet.claude.missing-hint": "安装后才会开始记录",
-  "settings-view.sheet.graph.stopped-hint": "重新启动后会从积压的记录开始同步"
+  "settings-view.sheet.graph.stopped-hint": "重新启动后会从积压的记录开始同步",
+  "main.date-filter.all.label-days": "保留期内全部({{days}} 天)",
+  "left-panel.retention-note": "超过 {{days}} 天的会话只保留汇总",
+  "left-panel.retention-note-unknown": "超过保留期的会话只保留汇总"
 }

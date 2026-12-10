@@ -24,6 +24,7 @@ import {
   sortSessions,
   createAnomalySubscription,
 } from '../Sidebar';
+import { resetRetentionForTests } from '../../../lib/retention';
 import { useAppStore } from '../../../stores/app-store';
 import { useAnomalyStore } from '../../../stores/anomaly-store';
 
@@ -315,6 +316,28 @@ describe('SessionList — selectedProject 필터 + 세션 행 렌더', () => {
     expect(html).toContain('sess-row-cell'); // SessionRow(P2-04) 마크업
     expect(html).toContain('data-session-id="aaaaaaaa-1"');
     expect(html).not.toContain('data-session-id="bbbbbbbb-2"'); // beta 제외
+  });
+
+  it('F12: 목록 끝에 보관 안내 한 줄 — 일수는 서버 값, 읽기 전엔 일수 없이(빈 목록에는 없음)', async () => {
+    resetRetentionForTests();
+    const html = renderToStaticMarkup(<SessionList sessions={SESSIONS} selectedProject={null} selectedSession={null} />);
+    expect(html).toMatch(/data-retention-note[^>]*>.*ui:left-panel\.retention-note-unknown/s);
+    // 마지막 행이 안내다.
+    expect(html.lastIndexOf('data-retention-note')).toBeGreaterThan(html.lastIndexOf('data-session-id'));
+    expect(renderToStaticMarkup(<SessionList sessions={[]} selectedProject={null} selectedSession={null} />)).not.toContain('data-retention-note');
+
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(JSON.stringify({ success: true, data: { days: 30, summaryDays: 365 } }))) as unknown as typeof fetch;
+    try {
+      await act(async () => { root.render(<table><tbody><SessionList sessions={SESSIONS} selectedProject={null} selectedSession={null} /></tbody></table>); });
+      await act(async () => { await Promise.resolve(); });
+      const note = container.querySelector('[data-retention-note]')!;
+      expect(note.textContent).toContain('ui:left-panel.retention-note');
+      expect(note.textContent).not.toContain('unknown');
+    } finally {
+      globalThis.fetch = realFetch;
+      resetRetentionForTests();
+    }
   });
 
   it('선택 프로젝트에 세션이 없으면 no-data 행', () => {
