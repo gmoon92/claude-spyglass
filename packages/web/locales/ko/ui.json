@@ -12,7 +12,7 @@
   "help.glossary.doc.term": "문서",
   "help.glossary.hook.desc": "Claude Code 가 일할 때마다 spyglass 에 알려 주는 연결입니다. 등록되지 않으면 기록이 들어오지 않습니다.",
   "help.glossary.hook.term": "훅",
-  "help.glossary.mask.desc": "화면 공유 전에 세션 제목과 메시지를 흐리게 가립니다.",
+  "help.glossary.mask.desc": "화면을 공유하기 전에 켜 둡니다. 세션 제목과 프로젝트 이름은 '세션 3', '프로젝트 1' 같은 별칭으로 바뀝니다. 경로와 입력, 대화 내용은 '경로 가림' 같은 가림 표시로 바뀝니다. 복사한 글에도 적용됩니다.",
   "help.glossary.mask.term": "가리기",
   "help.glossary.missed.desc": "그 문서를 썼어야 했는데 쓰지 않은 턴입니다. 규칙 문서에 \"이 일은 스킬로만\" 이 있는데 손으로 한 경우가 대표적입니다.",
   "help.glossary.missed.term": "놓침",

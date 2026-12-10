@@ -12,7 +12,7 @@
   "help.glossary.doc.term": "Docs",
   "help.glossary.hook.desc": "The connection Claude Code uses to tell spyglass what it is doing. Without them, nothing is recorded.",
   "help.glossary.hook.term": "Hooks",
-  "help.glossary.mask.desc": "Blurs session titles and messages before you share your screen.",
+  "help.glossary.mask.desc": "Turn it on before you share your screen. Session titles and project names become aliases such as 'Session 3' and 'Project 1'. Paths, input, and conversation content become hidden labels such as 'Path hidden'. Copied text is masked too.",
   "help.glossary.mask.term": "Privacy mask",
   "help.glossary.missed.desc": "Turns where the doc should have been used but was not, for example work your rules say must go through a skill.",
   "help.glossary.missed.term": "Missed",
