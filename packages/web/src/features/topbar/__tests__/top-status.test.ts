@@ -106,3 +106,23 @@ describe('buildTopStatus — 전체 상태(T-5)', () => {
     expect(r.chips.map((c) => c.id)).toEqual(['hooks']);
   });
 });
+
+describe('한도 항목(F04, /api/status limits) — 조건 칸에는 요청 거절(429)만', () => {
+  const withLimits = (reason: string, detail: object = {}) => {
+    const s = status();
+    s.items.push({ id: 'limits', level: reason === 'rejected' ? 'error' : reason === 'ok' || reason === 'no-data' ? 'ok' : 'warn', reason, fix: 'settings#limits', detail } as StatusPayload['items'][number]);
+    return s;
+  };
+  it('요청 거절은 주의 칸 "요청 거절 n번"', () => {
+    const c = buildConditions(withLimits('throttled', { count_429_1h: 3, last_429_at: new Date(2026, 11, 11, 10, 19).getTime() }), t, NOW);
+    expect(c).toHaveLength(1);
+    expect(c[0]).toMatchObject({ id: 'limits', tone: 'warning', label: 'ui:top.cond.limits.throttled{"count":3}', path: '/settings#limits' });
+    expect(c[0].tip).toBe('ui:top.cond.limits.throttled-tip{"at":"10:19"}');
+  });
+  it('주의·도달·정상·값 없음은 조건 칸이 아니다 — 한도 칸이 맡는다(전체 상태도 바꾸지 않음)', () => {
+    for (const r of ['warning', 'rejected', 'ok', 'no-data']) {
+      expect(buildConditions(withLimits(r), t, NOW)).toEqual([]);
+      expect(buildTopStatus({ connected: true, loading: false, t, rel, now: NOW, status: withLimits(r) }).overall.tone).toBe('good');
+    }
+  });
+});

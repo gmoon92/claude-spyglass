@@ -67,6 +67,20 @@ export function readQuota(data: unknown): QuotaInput | null {
   };
 }
 
+/**
+ * 서버 한도 판정(F04 — /api/status 의 limits 항목) → 판정 입력. 서버가 정한 reason(ok·warning·rejected·throttled·no-data)을
+ * 그대로 쓰고, 창 값·막힌 쪽은 /api/usage/limits 와 같은 모양의 detail 에서 읽는다. 429 횟수·마지막 시각을 싣는다.
+ * 값 없음(no-data)이거나 창이 모두 없으면 null — 칸 없음. 4.17 전 서버(이 항목 없음)는 readQuota(/api/usage/limits)로 대신한다.
+ */
+export function readStatusLimits(item: { reason: string; detail: unknown }): QuotaInput | null {
+  if (item.reason === 'no-data' || !isObj(item.detail)) return null;
+  const d = item.detail;
+  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day });
+  if (!base) return null;
+  const reason: QuotaReason = item.reason === 'warning' || item.reason === 'rejected' || item.reason === 'throttled' ? item.reason : 'ok';
+  return { ...base, reason, count429: num(d.count_429_1h), last429At: num(d.last_429_at) };
+}
+
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 const hhmm = (ms: number): string => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 

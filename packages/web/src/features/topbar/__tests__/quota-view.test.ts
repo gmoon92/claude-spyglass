@@ -10,7 +10,7 @@
  *  - 팝오버 줄: 5시간 · 주간(값이 없으면 —), 막힌 쪽만 색.
  */
 import { describe, it, expect } from 'vitest';
-import { readQuota, quotaChip, resetLabel, STALE_MS } from '../quota-view';
+import { readQuota, readStatusLimits, quotaChip, resetLabel, STALE_MS } from '../quota-view';
 
 const NOW = new Date(2026, 11, 11, 10, 42).getTime(); // 금요일
 const at = (d: number, h: number, m: number): number => new Date(2026, 11, d, h, m).getTime();
@@ -76,5 +76,29 @@ describe('quotaChip — 칸 한 개', () => {
       { name: 'ui:quota.five', pct: null, tone: 'neutral', reset: null },
       { name: 'ui:quota.week', pct: 99, tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}' },
     ]);
+  });
+});
+
+describe('readStatusLimits — 서버 한도 판정(F04 /api/status limits)', () => {
+  const item = (reason: string, detail: Record<string, unknown> = {}) => ({
+    reason,
+    detail: {
+      five_hour: { used_percentage: 62, resets_at: at(11, 15, 40), status: 'allowed' },
+      seven_day: { used_percentage: 41, resets_at: at(14, 9, 0), status: 'allowed' },
+      observed_at: NOW - 60000, count_429_1h: 0, last_429_at: null, ...detail,
+    },
+  });
+  it('서버 reason 을 그대로 — 요청 거절이면 429 횟수·마지막 시각을 싣는다', () => {
+    expect(readStatusLimits(item('ok'))).toMatchObject({ reason: 'ok', count429: 0 });
+    expect(readStatusLimits(item('throttled', { count_429_1h: 3, last_429_at: NOW - 60000 }))).toMatchObject({ reason: 'throttled', count429: 3, last429At: NOW - 60000 });
+    expect(readStatusLimits(item('warning', { seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } }))).toMatchObject({ reason: 'warning', bind: 'week' });
+  });
+  it('값 없음(no-data)·창이 모두 없음이면 null', () => {
+    expect(readStatusLimits(item('no-data'))).toBeNull();
+    expect(readStatusLimits(item('ok', { five_hour: null, seven_day: null }))).toBeNull();
+  });
+  it('요청 거절이어도 칸은 회색(429 는 한도 도달이 아니다 — CON-009)', () => {
+    const c = quotaChip(readStatusLimits(item('throttled', { count_429_1h: 3 }))!, NOW, 'ko', t);
+    expect(c.tone).toBe('neutral');
   });
 });
