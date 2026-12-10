@@ -32,6 +32,17 @@ export type { NormalizedTurnItem } from './turn';
 
 export type { Session, SessionLiveState } from './session';
 
+// 업데이트 흐름 계약 — GET /api/version 의 update 묶음(서버 판정 packages/server/src/update/decide.ts).
+export type {
+  UpdateInfo,
+  UpdateState,
+  UpdateAction,
+  UpdatePhase,
+  UpdateFailReason,
+  UpdateBlockedReason,
+  UpdatePending,
+} from './update';
+
 // i18n contract — server/tui/web가 공통으로 사용하는 언어 타입 + 상수.
 // 런타임 함수(resolveLang/isLang)와 상수(LANG_META/SUPPORTED_LANGS/DEFAULT_LANG)를 포함하므로
 // 'export type'이 아닌 일반 'export'를 사용한다.
