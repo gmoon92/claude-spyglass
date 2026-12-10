@@ -45,7 +45,7 @@ function renderBrowse(): string {
 
 function renderMetaDocs(): string {
   return renderToStaticMarkup(
-    <MemoryRouter initialEntries={['/meta-docs']}>
+    <MemoryRouter initialEntries={['/docs']}>
       <MetaDocsLayout />
     </MemoryRouter>,
   );

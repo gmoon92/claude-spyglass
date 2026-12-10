@@ -19,13 +19,13 @@ import type { AppMode } from '../../stores/app-store';
 describe('app-mode-route — appMode ↔ path 매핑', () => {
   it('ROUTE_PATHS 는 3 모드의 경로 상수를 노출한다', () => {
     expect(ROUTE_PATHS.browse).toBe('/');
-    expect(ROUTE_PATHS.metadocs).toBe('/meta-docs');
+    expect(ROUTE_PATHS.metadocs).toBe('/docs');
     expect(ROUTE_PATHS.settings).toBe('/settings');
   });
 
   it('appModeToPath — 각 모드를 고정 경로로 변환', () => {
     expect(appModeToPath('browse')).toBe('/');
-    expect(appModeToPath('metadocs')).toBe('/meta-docs');
+    expect(appModeToPath('metadocs')).toBe('/docs');
     expect(appModeToPath('settings')).toBe('/settings');
   });
 
@@ -33,6 +33,13 @@ describe('app-mode-route — appMode ↔ path 매핑', () => {
     expect(pathToAppMode('/')).toBe('browse');
     expect(pathToAppMode('/meta-docs')).toBe('metadocs');
     expect(pathToAppMode('/settings')).toBe('settings');
+  });
+
+  it('pathToAppMode — 4.17 주소(ADR-417 ADR-001): /docs·/docs/tools 는 문서, 세션 주소는 탐색', () => {
+    expect(pathToAppMode('/docs')).toBe('metadocs');
+    expect(pathToAppMode('/docs/tools')).toBe('metadocs');
+    expect(pathToAppMode('/sessions/abc')).toBe('browse');
+    expect(pathToAppMode('/docsx')).toBe('browse');
   });
 
   it('pathToAppMode — 미지 경로는 browse 로 폴백(main.js applyAppMode 무효값 가드 1:1)', () => {
