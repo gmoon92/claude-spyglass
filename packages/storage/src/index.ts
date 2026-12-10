@@ -127,6 +127,9 @@ export {
   type ProjectStatusMetrics,
 } from './domain/session-status';
 export { cacheHitRate, rowTokensSql } from './domain/token-math';
+// 사용량(비용 무게)과 오늘 평소 대비 — 4.17 F05(ADR-002). 웹·데스크톱은 받은 값만 그린다.
+export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weight';
+export { getUsageToday, type UsageToday } from './queries/request/token-usage';
 
 // =============================================================================
 // Request CRUD

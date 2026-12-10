@@ -35,6 +35,7 @@
 import type { Database } from 'bun:sqlite';
 import { loadArchivedRequestRows } from './read';
 import { inScope, type ProjectScope } from '../project-scope';
+import { usageWeight } from '../../domain/usage-weight';
 
 /** 기간 합계. */
 export interface TokenUsageTotals {
@@ -338,4 +339,88 @@ export function getCacheUsageTotals(
     if (c.estimated) t.estimated = true;
   }
   return t;
+}
+
+/** 오늘 사용량과 평소 대비(GET /api/usage/today). */
+export interface UsageToday {
+  /** 오늘 자정(로컬)부터 지금까지 사용량(비용 무게, 소수 첫째 자리). */
+  weight: number;
+  /** 같은 범위의 토큰 4종 합(원 토큰 — 2차 글자). */
+  tokens: number;
+  /** 지난 14일 중 쓴 날의 "같은 시각까지 누적" 중앙값. 쓴 날이 7일 미만이면 null. */
+  typical_weight: number | null;
+  /** weight / typical_weight(소수 둘째 자리). typical 이 null 이거나 0 이면 null — 화면은 오늘 값만. */
+  ratio: number | null;
+  /** 지난 14일 중 쓴 날 수. */
+  days_of_history: number;
+  /** 계산 기준 시각(ms). */
+  as_of: number;
+  /** 오늘 시작(로컬 자정, ms). */
+  day_start: number;
+}
+
+/** 평소 비교에 쓰는 지난 날 수. */
+const USAGE_TODAY_DAYS = 14;
+/** 쓴 날이 이보다 적으면 평소와 비교하지 않는다(ADR-002 CON-007). */
+const USAGE_TODAY_MIN_DAYS = 7;
+
+/** 서버가 도는 Mac 의 로컬 자정(ms). 서버·화면·메뉴 막대가 같은 기기라 로컬 시간대가 사용자 시간대다. */
+function localDayStart(ts: number): number {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+const round = (n: number, digits: number): number => Math.round(n * 10 ** digits) / 10 ** digits;
+
+/**
+ * 오늘 사용량과 평소 대비 — 홈 "오늘" 카드·메뉴 막대 ③ "오늘 평소의 1.3배" 의 단일 출처(ADR-002 결정 3).
+ *
+ * 평소 = 지난 14일 중 쓴 날(그날 하루 사용량 > 0)들의 "자정부터 지금과 같은 시각까지" 누적 사용량의 중앙값.
+ *   하루 전체 평균과 비교하면 아침에 열 때 늘 "평소보다 적음" 이 되므로 같은 시각까지만 잰다.
+ *   평균이 아니라 중앙값 — 하루 크게 쓴 날 하나가 평소를 끌어올리지 않게.
+ *   "지금과 같은 시각" 은 자정부터 지난 시간(ms)으로 잰다. 일광 절약 시간이 바뀌는 날은 한 시간 어긋난다.
+ * 호출 목록은 다른 토큰 숫자와 같은 collectCalls(프록시 실측 + 훅 추정, 중복 제거)다.
+ */
+export function getUsageToday(db: Database, now: number = Date.now()): UsageToday {
+  const dayStart = localDayStart(now);
+  const elapsed = now - dayStart;
+  const from = new Date(dayStart);
+  from.setDate(from.getDate() - USAGE_TODAY_DAYS);
+
+  let weight = 0;
+  let tokens = 0;
+  // 지난 날별: 하루 전체 사용량(쓴 날 판정)과 같은 시각까지 누적.
+  const past = new Map<number, { full: number; upTo: number }>();
+  for (const c of collectCalls(db, from.getTime(), now)) {
+    const w = usageWeight(c);
+    const start = localDayStart(c.timestamp);
+    if (start === dayStart) {
+      weight += w;
+      tokens += callTotal(c);
+      continue;
+    }
+    const day = past.get(start) ?? { full: 0, upTo: 0 };
+    day.full += w;
+    if (c.timestamp - start <= elapsed) day.upTo += w;
+    past.set(start, day);
+  }
+
+  const used = [...past.values()].filter((d) => d.full > 0);
+  const typical = used.length >= USAGE_TODAY_MIN_DAYS ? round(median(used.map((d) => d.upTo)), 1) : null;
+  return {
+    weight: round(weight, 1),
+    tokens,
+    typical_weight: typical,
+    ratio: typical ? round(weight / typical, 2) : null,
+    days_of_history: used.length,
+    as_of: now,
+    day_start: dayStart,
+  };
 }

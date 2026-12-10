@@ -1,0 +1,116 @@
+/**
+ * 오늘 사용량(비용 무게)과 평소 대비 — getUsageToday (4.17 F05, ADR-002 결정 1·3).
+ *
+ * 결정:
+ *  - 사용량 = 입력 1 + 출력 5 + 캐시 쓰기 1.25 + 캐시 읽기 0.1(공개 단가 비율, 5분 캐시 가정).
+ *  - 평소 = 지난 14일 중 쓴 날(그날 사용량 > 0)의 "같은 시각까지 누적" 중앙값.
+ *    예전 홈 평균은 하루 전체 평균이라 아침에 열면 늘 "평소보다 적음" 이었다.
+ *  - 쓴 날이 7일 미만이면 비교하지 않는다(ratio·typical null) — 화면은 오늘 값만.
+ *  - 토큰 목록은 token-usage 단일 출처(프록시 실측 + 훅 추정)를 그대로 쓴다.
+ */
+
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { runMigrations } from '../migrator';
+import { createSession } from '../queries/session/write';
+import { createProxyRequest } from '../queries/proxy';
+import { getUsageToday } from '../queries/request/token-usage';
+import { usageWeight } from '../domain/usage-weight';
+
+let db: Database;
+let seq = 0;
+
+/** 로컬 시각(서버가 도는 Mac 의 시간대)으로 날짜를 만든다 — 하루 경계가 로컬 자정이다. */
+const at = (dayOffset: number, hour: number, min = 0): number => {
+  const d = new Date(2026, 11, 20, 0, 0, 0, 0);
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(hour, min, 0, 0);
+  return d.getTime();
+};
+const NOW = at(0, 10); // 오늘 10:00
+
+beforeEach(() => {
+  db = new Database(':memory:');
+  runMigrations(db);
+  seq = 0;
+  createSession(db, { id: 's', project_name: 'hub', started_at: 1 });
+});
+afterEach(() => db.close());
+
+/** 출력 20토큰 = 사용량 100. */
+function call(ts: number, u: { i?: number; o?: number; cc?: number; cr?: number } = { o: 20 }): void {
+  createProxyRequest(db, {
+    id: `p-${++seq}`, timestamp: ts, method: 'POST', path: '/v1/messages', status_code: 200,
+    model: 'claude-opus-5-5', tokens_input: u.i ?? 0, tokens_output: u.o ?? 0, cache_read_tokens: u.cr ?? 0,
+    cache_creation_tokens: u.cc ?? 0, session_id: 's', api_request_id: `msg_${seq}`,
+  });
+}
+
+describe('usageWeight', () => {
+  it('입력 1 · 출력 5 · 캐시 쓰기 1.25 · 캐시 읽기 0.1', () => {
+    expect(usageWeight({ input: 1000, output: 100, cacheCreation: 400, cacheRead: 10000 })).toBe(3000);
+    expect(usageWeight({ input: 0, output: 0, cacheCreation: 0, cacheRead: 0 })).toBe(0);
+  });
+});
+
+describe('getUsageToday', () => {
+  it('오늘 같은 시각까지 누적을 지난 쓴 날들의 같은 시각까지 누적 중앙값과 비교한다', () => {
+    for (let d = -8; d <= -1; d++) call(at(d, 9)); // 지난 8일, 매일 09:00 에 100
+    call(at(0, 8)); call(at(0, 9, 30), { o: 6 }); // 오늘 100 + 30
+    const r = getUsageToday(db, NOW);
+    expect(r).toEqual({
+      weight: 130, tokens: 26, typical_weight: 100, ratio: 1.3, days_of_history: 8,
+      as_of: NOW, day_start: at(0, 0),
+    });
+  });
+
+  it('지금 시각 뒤에 쓴 양은 평소에 넣지 않는다(그날은 쓴 날로는 센다)', () => {
+    for (let d = -7; d <= -1; d++) { call(at(d, 9)); call(at(d, 15), { o: 200 }); } // 15:00 은 지금(10:00) 뒤
+    call(at(0, 9));
+    const r = getUsageToday(db, NOW);
+    expect(r.typical_weight).toBe(100);
+    expect(r.ratio).toBe(1);
+    expect(r.days_of_history).toBe(7);
+  });
+
+  it('쓴 날이 7일 미만이면 비교하지 않는다 — 0 이나 1 로 바꾸지 않고 null', () => {
+    for (let d = -6; d <= -1; d++) call(at(d, 9));
+    call(at(0, 9));
+    const r = getUsageToday(db, NOW);
+    expect(r.weight).toBe(100);
+    expect(r.days_of_history).toBe(6);
+    expect(r.typical_weight).toBeNull();
+    expect(r.ratio).toBeNull();
+  });
+
+  it('평소는 14일 전 자정부터 — 15일 전 날은 넣지 않는다', () => {
+    call(at(-15, 9)); call(at(-15, 23, 59));
+    for (let d = -14; d <= -9; d++) call(at(d, 9));
+    call(at(0, 9));
+    expect(getUsageToday(db, NOW).days_of_history).toBe(6);
+  });
+
+  it('지난 날들이 이 시각까지는 늘 0 이었으면(늦게 쓰는 사람) ratio 는 null — 나눌 수 없다', () => {
+    for (let d = -7; d <= -1; d++) call(at(d, 20));
+    call(at(0, 9));
+    const r = getUsageToday(db, NOW);
+    expect(r.typical_weight).toBe(0);
+    expect(r.ratio).toBeNull();
+  });
+
+  it('오늘 아직 안 썼으면 weight 0 · ratio 0', () => {
+    for (let d = -7; d <= -1; d++) call(at(d, 9));
+    const r = getUsageToday(db, NOW);
+    expect(r.weight).toBe(0);
+    expect(r.ratio).toBe(0);
+  });
+
+  it('짝수 개면 가운데 둘의 평균, ratio 는 소수 둘째 자리', () => {
+    const per = [20, 20, 20, 40, 40, 60, 60, 60]; // 사용량 100·100·100·200·200·300·300·300 → 중앙값 200
+    per.forEach((o, i) => call(at(-8 + i, 9), { o }));
+    call(at(0, 9), { o: 50 }); // 250
+    const r = getUsageToday(db, NOW);
+    expect(r.typical_weight).toBe(200);
+    expect(r.ratio).toBe(1.25);
+  });
+});
