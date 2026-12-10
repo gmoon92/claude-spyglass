@@ -65,6 +65,11 @@ export interface AppStoreState {
   prevState: PrevState;
   // ── 기존 라우팅 상태 (state.js:19-27) ──
   rightView: string;
+  /**
+   * 세션 상세를 열 때 한 번만 쓰는 턴 고르기 표지(홈 비싼 세션 → 가장 큰 턴, 4.17 AS-13).
+   * 상세가 턴을 다 받으면 그 턴을 고르고 null 로 되돌린다. 주소에는 남기지 않는다(새로고침하면 평소처럼 연다).
+   */
+  turnFocus: 'largest' | null;
   detailTab: string;
   selectedProject: string | null;
   selectedSession: string | null;
@@ -96,6 +101,7 @@ export interface AppStoreState {
   setPrevState: (s: PrevState) => void;
   clearPrevState: () => void;
   setRightView: (v: string) => void;
+  setTurnFocus: (f: 'largest' | null) => void;
   setDetailTab: (t: string) => void;
   setSelectedProject: (p: string | null) => void;
   setSelectedSession: (s: string | null) => void;
@@ -125,6 +131,7 @@ export const initialState = {
   metaSubTab: 'docs' as MetaSubTab,
   prevState: null as PrevState,
   rightView: 'default',
+  turnFocus: null as 'largest' | null,
   detailTab: 'log',
   selectedProject: null as string | null,
   selectedSession: null as string | null,
@@ -225,6 +232,7 @@ export const useAppStore = create<AppStoreState>()(persist((set) => ({
 
   // ── 기존 라우팅 상태 (state.js:66-82) ──
   setRightView: (v) => set({ rightView: v }),
+  setTurnFocus: (f) => set({ turnFocus: f }),
   setDetailTab: (t) => set({ detailTab: t }),
   setSelectedProject: (p) => set({ selectedProject: p }),
   setSelectedSession: (s) => set({ selectedSession: s }),

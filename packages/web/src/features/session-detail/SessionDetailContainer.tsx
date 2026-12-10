@@ -29,6 +29,7 @@
  * @see packages/web/assets/js/session-detail/turn-views.js#setDetailView (원본 탭 스위치, :569-585)
  * @see packages/web/assets/js/views/detail-view.js#loadSession (원본 세션 로드)
  */
+import { useTurnFocus } from './turn-focus';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/app-store';
@@ -155,6 +156,8 @@ export function SessionDetailContainer({
     loading,
     loadFailed,
   } = useSessionDetail(sessionId);
+  // 홈 비싼 세션에서 열었으면(store.turnFocus) 받기가 끝난 뒤 가장 큰 턴을 고른다(4.17 AS-13).
+  useTurnFocus(turns, loading, setActiveTurnId);
   // [다시 시도] — 재연결 신호와 같은 경로(useSessionDetail 이 resyncs 에 다시 읽는다, ops #14·#16).
   const markResync = useSSEStore((s) => s.markResync);
 
