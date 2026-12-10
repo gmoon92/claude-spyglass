@@ -3,7 +3,7 @@
  *
  * 원본: tool-stats.js loadProjectToolStats(:66). fetch → 파싱 → raw rows(사이드이펙트 0).
  *   - 정상 envelope({success,data}) → rows 반환.
- *   - project null → fetch 생략(원본 select-project 빈 상태) → [].
+ *   - project null(전체) → 전체 도구 통계 /api/tool-stats 를 부른다(P3 — 예전엔 요청을 건너뛰어 빈 표였다).
  *   - HTTP 실패/abort/스키마 실패 → [] 안전 폴백.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -29,12 +29,17 @@ describe('fetchProjectToolStats — 프로젝트 도구 통계 colocated fetcher
     expect(rows[0]?.tool_name).toBe('Bash');
   });
 
-  it('project null → fetch 생략 → []', async () => {
-    const spy = vi.fn();
-    globalThis.fetch = spy as unknown as typeof fetch;
-    const rows = await fetchProjectToolStats({ project: null });
-    expect(rows).toEqual([]);
-    expect(spy).not.toHaveBeenCalled();
+  it('P3: project null(전체)·전체 sentinel → /api/tool-stats(프로젝트 없이) — 빈 표가 아니다', async () => {
+    for (const project of [null, '', '__global__']) {
+      const spy = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ success: true, data: [{ tool_name: 'Bash' }] }) }) as unknown as Response);
+      globalThis.fetch = spy as unknown as typeof fetch;
+      const rows = await fetchProjectToolStats({ project, from: 5 });
+      expect(rows.map((r) => r.tool_name)).toEqual(['Bash']);
+      const url = String(spy.mock.calls[0]?.[0]);
+      expect(url).toMatch(/^\/api\/tool-stats\?/);
+      expect(url).not.toContain('project=');
+      expect(url).toContain('from=5');
+    }
   });
 
   it('HTTP 실패 → [] 폴백', async () => {
@@ -54,7 +59,8 @@ describe('fetchProjectToolStats — 프로젝트 도구 통계 colocated fetcher
     globalThis.fetch = spy as unknown as typeof fetch;
     await fetchProjectToolStats({ project: 'my proj', from: 100, to: 200 });
     const url = String(spy.mock.calls[0]?.[0]);
-    expect(url).toContain('/api/projects/my%20proj/tool-stats');
+    expect(url).toContain('/api/tool-stats?');
+    expect(url).toContain('project=my+proj');
     expect(url).toContain('from=100');
     expect(url).toContain('to=200');
   });
