@@ -178,7 +178,12 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   } else {
     body = (
       <>
-        {fix.length === 0 ? <p className="dh-note dh-faint" data-group="fix">{t('ui:docs-health.fix.zero')}</p> : null}
+        {/* 사람 입력이 0턴이면 '지켜졌다'가 아니라 판정할 턴이 없다(없음과 지켜짐을 나눈다, 직접 대조 #5). */}
+        {fix.length === 0 ? (
+          <p className="dh-note dh-faint" data-group="fix">
+            {data.rule_summary.human_turns === 0 ? t('ui:docs-health.fix.no-human') : t('ui:docs-health.fix.zero')}
+          </p>
+        ) : null}
         {fix.length > 0 ? (
           <div className="dh-table" role="table" data-group="fix">
             <FixHead />

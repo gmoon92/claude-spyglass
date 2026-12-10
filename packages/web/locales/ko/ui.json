@@ -791,6 +791,7 @@
   "docs-health.fix.no-rule-body": "CLAUDE.md 나 rules 에 Skill(\"이름\") 로만 같은 문장이 있으면 규칙을 어긴 턴을 찾습니다",
   "docs-health.fix.no-rule-note": "그때까지는 불린 문서와 안 불린 문서만 봅니다",
   "docs-health.fix.zero": "모든 규칙이 지켜졌습니다",
+  "docs-health.fix.no-human": "이 기간에 사람 입력이 없습니다",
   "docs-health.fix.broad-group": "넓은 규칙",
   "docs-health.fix.ghost-group": "이름이 바뀐 문서",
   "docs-health.fix.ghost-sentence": "옛 이름으로 {{count}}번 불림",

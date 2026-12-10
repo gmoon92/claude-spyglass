@@ -47,7 +47,7 @@ export function DocsHealthCleanup({ data, copy = clipboardCopy }: Props): ReactE
     setCopied(await copy(text));
   };
   return (
-    <details className="dh-cleanup" open={list.length > 0}>
+    <details className="dh-cleanup">
       <summary className="dh-section-head">
         <h3>{t('ui:docs-health.cleanup.title')}</h3>
         <b className="dh-num">{list.length}</b>

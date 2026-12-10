@@ -57,6 +57,15 @@ describe('상태', () => {
     raw.summary = { ...(raw.summary as object), needs_fix: 0 };
     expect(html(ready(parsed(raw)))).toContain('ui:docs-health.fix.zero');
   });
+  it('사람 입력이 0턴이면 모든 규칙이 지켜졌습니다 대신 사람 입력이 없다고(직접 대조 #5)', () => {
+    const raw = mergedData();
+    raw.rule_hits = (raw.rule_hits as Array<Record<string, unknown>>).map((x) => ({ ...x, manual_turns: 0, called_turns: 0, guided_turns: 0 }));
+    raw.rule_summary = { ...(raw.rule_summary as object), human_turns: 0 };
+    raw.summary = { ...(raw.summary as object), needs_fix: 0 };
+    const h = html(ready(parsed(raw)));
+    expect(h).toContain('ui:docs-health.fix.no-human');
+    expect(h).not.toContain('ui:docs-health.fix.zero');
+  });
   it('다시 계산 중 표시', () => {
     expect(html(ready(parsed(mergedData()), { refreshing: true }))).toContain('ui:docs-health.strip.refreshing');
   });
@@ -166,6 +175,8 @@ describe('클릭', () => {
   it('정리 후보: 근거·제안, 파일은 고치지 않음, 목록 복사', async () => {
     const copy = vi.fn(async () => true);
     mount(<DocsHealthCleanup data={parsed(mergedData())} copy={copy} />);
+    // 시안대로 처음엔 접혀 있다(직접 대조 #11).
+    expect((host.querySelector('details.dh-cleanup') as HTMLDetailsElement).open).toBe(false);
     const text = host.textContent ?? '';
     expect(text).toContain('old-report');
     expect(text).toContain('ui:docs-health.cleanup.why-unused');

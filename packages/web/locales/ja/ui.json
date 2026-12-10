@@ -791,6 +791,7 @@
   "docs-health.fix.no-rule-body": "CLAUDE.md や rules に Skill(\"名前\") だけで のような文があると、規則を守らなかったターンを探します",
   "docs-health.fix.no-rule-note": "それまでは呼ばれた文書と呼ばれない文書だけを表示します",
   "docs-health.fix.zero": "すべての規則が守られました",
+  "docs-health.fix.no-human": "この期間に人の入力がありません",
   "docs-health.fix.broad-group": "広い規則",
   "docs-health.fix.ghost-group": "名前が変わった文書",
   "docs-health.fix.ghost-sentence": "旧名で {{count}} 回呼ばれた",
