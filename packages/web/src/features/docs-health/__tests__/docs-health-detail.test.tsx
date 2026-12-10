@@ -78,6 +78,43 @@ describe('DocsHealthDetail — 규칙 문서(push)', () => {
   });
 });
 
+describe('DocsHealthDetail — 시안 대조(디자이너 3 #5·#15)', () => {
+  /** 홈 아래 실제 경로(사용자 이름 포함)를 가진 데이터. */
+  const homeData = (): DocsHealth => {
+    const d = data();
+    d.overview!.docs.find((r) => r.id === 11)!.real_path = '/Users/alice/hub/.claude/skills/push/SKILL.md';
+    const rule = d.rules.find((r) => r.doc === 'push')!;
+    rule.source_file = '/Users/alice/hub/CLAUDE.md';
+    rule.repo_root = '/home/alice/hub';
+    return d;
+  };
+
+  it('#5 머리·저장소 범위·규칙 출처의 홈 경로를 ~/ 로 줄인다(사용자 이름을 보이지 않는다)', () => {
+    const h = html(homeData(), 11);
+    expect(h).not.toContain('alice');
+    expect(h).toContain('~/hub/.claude/skills/push/SKILL.md');
+    expect(h).toContain('~/hub/CLAUDE.md');
+    expect(h).toMatch(/dh-masked[^>]*>~\/hub</);
+  });
+
+  it('#15 근거 턴 날짜는 월·일·시:분(초 없음)', () => {
+    const h = html(data(), 11);
+    const turn = /<li data-dhd-turn="true">([\s\S]*?)<\/li>/.exec(h)?.[1] ?? '';
+    expect(turn).not.toMatch(/\d{1,2}:\d{2}:\d{2}/);
+    expect(turn).toMatch(/\d{1,2}:\d{2}/);
+  });
+
+  it('#15 규칙 문장 안 백틱은 code 로 그린다', () => {
+    const h = html(data(), 11);
+    expect(h).toMatch(/<p class="[^"]*dh-masked[^"]*">[^<]*<code[^>]*>git push<\/code>/);
+    expect(h).not.toContain('`git push`');
+  });
+
+  it('제목에 tabIndex=-1 — 본 화면이 열 때 초점을 옮긴다', () => {
+    expect(html(data(), 11)).toMatch(/<h2[^>]*tabindex="-1"/);
+  });
+});
+
 describe('DocsHealthDetail — 다른 상태', () => {
   it('규칙 없는 문서(pm): 규칙 없음 안내와 불린 턴', () => {
     const h = html(data(), 12);
