@@ -30,6 +30,8 @@ export function TopUpdateBadge(): ReactElement | null {
   const { t } = useTranslation();
   const update = useVersionStore((s) => s.update);
   const openModal = useVersionStore((s) => s.openModal);
+  // 창이 열렸는지 여는 단추가 알린다(5.0.1 U2).
+  const modalOpen = useVersionStore((s) => s.modalOpen);
   const kind = topUpdateKind(update);
   if (!kind) return null;
   if (kind === 'installing') {
@@ -47,6 +49,7 @@ export function TopUpdateBadge(): ReactElement | null {
       className={`top-badge ${failed ? 'danger' : 'info'}`}
       data-top-update={kind}
       aria-haspopup="dialog"
+      aria-expanded={modalOpen}
       data-tip={failed ? t('ui:top.update.retry-tip') : update.version ?? undefined}
       onClick={() => openModal(false)}
     >
