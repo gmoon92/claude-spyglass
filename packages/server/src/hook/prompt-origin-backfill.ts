@@ -17,7 +17,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { decodeText } from '@spyglass/storage';
+import { decodeText, logVerbose } from '@spyglass/storage';
 import { classifyPromptOrigin, type PromptOrigin } from './prompt-origin';
 
 export interface PromptOriginBackfillOptions {
@@ -94,7 +94,7 @@ export function startPromptOriginBackfill(db: Database, key: Buffer | null, isCu
       for (const o of Object.keys(total) as PromptOrigin[]) total[o] += r.byOrigin[o];
       if (!r.done) { setTimeout(tick, TICK_MS).unref?.(); return; }
       const n = total.human + total.auto + total.unknown;
-      if (n > 0) console.log(`[Server] prompt origin backfilled: ${n} row(s) (human ${total.human}, auto ${total.auto}, unknown ${total.unknown})`);
+      if (n > 0) logVerbose(`[Server] prompt origin backfilled: ${n} row(s) (human ${total.human}, auto ${total.auto}, unknown ${total.unknown})`);
     } catch (err) {
       console.warn('[Server] prompt origin backfill stopped:', err);
     }
