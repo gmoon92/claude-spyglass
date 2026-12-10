@@ -177,6 +177,11 @@ export class LadybugClient {
 
       this.state = 'ready';
     } catch (err) {
+      // 연 핸들은 닫는다 — 열기 도중 closeLadybugClient 가 불리면 이 인스턴스는 버려진 채 Database 를 잡고 남았다.
+      closeNative(this.connHandle);
+      closeNative(this.dbHandle);
+      this.connHandle = null;
+      this.dbHandle = null;
       this.lastError = err;
       this.state = 'failed';
       // 첫 실패 사유는 여기서 한 번만 남긴다 — 이후 호출은 위 'failed' 가드에서 "previously failed" 로만 거절돼
@@ -227,7 +232,12 @@ export class LadybugClient {
       } else {
         raw = await this.connHandle.query(cypher);
       }
-      const rows = await this.normalizeResult(raw);
+      let rows: Record<string, unknown>[];
+      try {
+        rows = await this.normalizeResult(raw);
+      } finally {
+        closeNative(raw); // 읽었으면 바로 닫는다 — 연결을 닫은 뒤 GC 가 거두게 두지 않는다(closeNative 주석)
+      }
       return { rows, durationMs: Date.now() - started };
     } catch (err) {
       getCircuitBreaker().recordFailure(err);
@@ -263,12 +273,8 @@ export class LadybugClient {
   /** 연결 종료 — 멱등. server shutdown hook 에서 호출. */
   close(): void {
     if (this.state === 'closed') return;
-    try {
-      if (this.connHandle?.close) this.connHandle.close();
-      if (this.dbHandle?.close) this.dbHandle.close();
-    } catch {
-      // close 실패는 무시 — 어차피 프로세스 종료 임박.
-    }
+    closeNative(this.connHandle);
+    closeNative(this.dbHandle);
     this.connHandle = null;
     this.dbHandle = null;
     this.native = null;
@@ -307,6 +313,25 @@ export class LadybugClient {
       }
     }
     return [];
+  }
+}
+
+/**
+ * 네이티브 객체(QueryResult·Connection·Database)를 지금 닫는다 — 실패는 흡수.
+ *
+ * 왜: Ladybug 0.16 의 네이티브 객체는 닫지 않으면 GC 가 거둘 때 소멸자에서 닫힌다. 연결을 닫고 같은 경로로 다시 연 뒤
+ *   (5.0.0 [다시 시작]) 옛 QueryResult 를 GC 가 거두면, 이미 닫혀 새 연결이 다시 받은 파일 디스크립터를 건드려
+ *   새 연결의 WAL 이름 바꾸기·읽기가 실패했다(client-reopen.test.ts). closeSync 를 먼저 쓴다 — async close() 는
+ *   던져도 거부된 Promise 가 되어 try/catch 를 빠져나가 처리되지 않은 오류로 남는다.
+ */
+function closeNative(obj: unknown): void {
+  const o = obj as { closeSync?: () => void; close?: () => unknown } | null;
+  if (!o || typeof o !== 'object') return;
+  try {
+    if (typeof o.closeSync === 'function') o.closeSync();
+    else if (typeof o.close === 'function') void Promise.resolve(o.close()).catch(() => {});
+  } catch {
+    /* 이미 닫힘·초기화 중 — 무시 */
   }
 }
 
