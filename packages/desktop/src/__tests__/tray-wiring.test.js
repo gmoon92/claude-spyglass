@@ -122,3 +122,10 @@ describe('2·3단계 연결 — 가리기·옆 글자·업데이트', () => {
     expect(body).toContain('/api/usage/limits');
   });
 });
+
+describe('메뉴 막대 문구는 desktop-text.js 한 곳에', () => {
+  it('tray-state.js 코드(주석 제외)에는 화면 글자 조합(구분 기호 — ·)이 없다', () => {
+    const code = read('main/tray-state.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code).not.toMatch(/[—·]/);
+  });
+});
