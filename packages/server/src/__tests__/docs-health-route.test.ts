@@ -1,0 +1,118 @@
+/**
+ * GET /api/docs-health — 규칙 기반 놓침 첫 판(HR2) 계약
+ *
+ * 운영 조건 그대로 만든다: 카탈로그가 본 프로젝트 루트(.git + CLAUDE.md 규칙 문장), 그 안에 따로 git 인 제품 레포,
+ * 훅이 남긴 프롬프트·Skill·Bash 행(Bash 앞 80자 잘림, 원문·cwd 는 payload).
+ *  - 규칙 = CLAUDE.md 와 .claude/rules 문장. 응답 rules 에 근거 파일·문장·서명.
+ *  - rule_hits: 사람 턴 묶음마다 불림·놓침·보류, 근거 턴. 제품 레포 안 실행은 세지 않는다.
+ *  - 같은 매개변수는 5분 캐시(meta.cached).
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SpyglassDatabase, createSession, createRequest } from '@spyglass/storage';
+import { apiRouter } from '../api';
+import { clearDocsHealthCache } from '../hit-rate/service';
+
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-health-'));
+const TEST_DB_PATH = join(TEST_DIR, 'test.db');
+const ROOT = realpathSync(mkdtempSync(join(TEST_DIR, 'hub-')));
+const PRODUCT = join(ROOT, 'workspace', 'product');
+let db: SpyglassDatabase;
+const NOW = Date.now();
+let seq = 0;
+
+const req = (p: Record<string, unknown>): void => {
+  seq += 1;
+  createRequest(db.instance, {
+    id: `r${seq}`, timestamp: NOW - 60_000 + seq * 10, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p,
+  } as never);
+};
+const prompt = (turn: string, text: string): void =>
+  req({ session_id: 's1', turn_id: turn, type: 'prompt', payload: JSON.stringify({ prompt: text, cwd: ROOT }) });
+const bash = (turn: string, command: string, cwd = ROOT): void =>
+  req({
+    session_id: 's1', turn_id: turn, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command.slice(0, 80),
+    payload: JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command } }),
+  });
+const skill = (turn: string, name: string): void =>
+  req({ session_id: 's1', turn_id: turn, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: name });
+
+beforeAll(() => {
+  mkdirSync(join(ROOT, '.git'));
+  mkdirSync(join(ROOT, '.claude', 'rules'), { recursive: true });
+  mkdirSync(join(PRODUCT, '.git'), { recursive: true });
+  writeFileSync(join(ROOT, 'CLAUDE.md'), '# 규칙\n\n- **Git**: 커밋은 `Skill("commit")`, 푸시는 `Skill("push")` 로 합니다. `git commit`·`git push` 를 직접 실행하지 않습니다.\n');
+  writeFileSync(join(ROOT, '.claude', 'rules', 'notify.md'), '- 알림은 `Skill("notify")` 로만 하고 `curl` 로 웹훅을 부르지 않는다.\n');
+
+  db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
+  db.instance.query('INSERT INTO meta_documents (type, name, source, source_root) VALUES (?, ?, ?, ?)').run('skill', 'commit', 'projectSettings', ROOT);
+  createSession(db.instance, { id: 's1', project_name: 'hub', started_at: NOW - 3_600_000 });
+
+  // T1 사람: 스킬로 커밋(불림). T2 자동 알림: 같은 묶음.
+  prompt('T1', '커밋해 줘'); skill('T1', 'commit'); bash('T1', 'git commit -m a');
+  prompt('T2', 'You have 1 orchestration message. Run `orca orchestration check`.'); bash('T2', 'git commit -m b');
+  // T3 사람: 앞 80자가 cd 로 차서 잘린 손 커밋(놓침) + 제품 레포 안 푸시(세지 않음).
+  prompt('T3', '정리하고 올려 줘');
+  bash('T3', `cd ${ROOT} && bun test ./packages/server/src/__tests__/a.test.ts ./packages/b.test.ts && git commit -m c`);
+  bash('T3', 'git push origin main', PRODUCT);
+  // T4 사람: 루트에서 손 푸시(놓침).
+  prompt('T4', '푸시'); bash('T4', 'git push');
+});
+afterAll(() => {
+  db.close();
+  rmSync(TEST_DIR, { recursive: true, force: true });
+});
+
+async function get(query = ''): Promise<{ status: number; body: any }> {
+  const res = await apiRouter(new Request(`http://127.0.0.1:45277/api/docs-health${query}`), db.instance);
+  return { status: res.status, body: await res.json() };
+}
+
+describe('GET /api/docs-health — 규칙 기반 놓침', () => {
+  it('CLAUDE.md·rules 문장에서 규칙을 뽑아 근거와 함께 준다', async () => {
+    clearDocsHealthCache();
+    const { status, body } = await get();
+    expect(status).toBe(200);
+    expect(body.data.rules.map((r: any) => [r.doc, r.signatures, r.repo_root])).toEqual([
+      ['commit', ['git commit'], ROOT],
+      ['push', ['git push'], ROOT],
+      ['notify', ['curl'], ROOT],
+    ]);
+    expect(body.data.rules[0].source_file).toBe(join(ROOT, 'CLAUDE.md'));
+  });
+
+  it('사람 턴 묶음마다 불림·놓침, 잘린 행은 원문으로, 제품 레포 실행은 제외', async () => {
+    clearDocsHealthCache();
+    const { body } = await get();
+    const hit = (doc: string) => body.data.rule_hits.find((h: any) => h.doc === doc);
+    expect(hit('commit')).toMatchObject({ called_turns: 1, manual_turns: 1, held_turns: 0, hit_rate: 0.5 });
+    expect(hit('commit').evidence).toEqual([expect.objectContaining({ session_id: 's1', turn_id: 'T3', command_excerpt: 'git commit -m c' })]);
+    expect(hit('push')).toMatchObject({ called_turns: 0, manual_turns: 1, held_turns: 0 });
+    expect(hit('push').evidence.map((e: any) => e.turn_id)).toEqual(['T4']);
+    expect(hit('notify')).toMatchObject({ called_turns: 0, manual_turns: 0, hit_rate: null });
+    expect(body.data.rule_summary).toMatchObject({ human_turns: 3, auto_only_turns: 0, unknown_turns: 0 });
+  });
+
+  it('기간 밖이면 묶음이 없다', async () => {
+    const { body } = await get(`?from=${NOW + 1}&to=${NOW + 2}`);
+    expect(body.data.rule_summary.human_turns).toBe(0);
+    expect(body.data.range).toEqual({ from: NOW + 1, to: NOW + 2 });
+  });
+
+  it('같은 매개변수는 캐시에서 준다', async () => {
+    clearDocsHealthCache();
+    const first = await get('?project=hub');
+    const second = await get('?project=hub');
+    expect(first.body.meta.cached).toBe(false);
+    expect(second.body.meta.cached).toBe(true);
+    expect(second.body.data).toEqual(first.body.data);
+  });
+
+  it('GET 이외는 처리하지 않는다', async () => {
+    const res = await apiRouter(new Request('http://127.0.0.1:45277/api/docs-health', { method: 'POST' }), db.instance);
+    expect(res.status).toBe(404);
+  });
+});
