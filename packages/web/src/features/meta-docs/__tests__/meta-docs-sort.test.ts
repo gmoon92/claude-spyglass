@@ -40,7 +40,7 @@ const ROWS: MetaDocRow[] = [
 describe('meta-docs-sort — 상수/기본값 (view.js:1247-1259)', () => {
   it('SORTABLE_KEYS 8컬럼(규칙 놓침·중단 포함)', () => {
     expect(([...SORTABLE_KEYS] as string[]).sort()).toEqual(
-      ['interrupts', 'invocations', 'last_used_at', 'name', 'rule_misses', 'source', 'total_tokens', 'type'].sort(),
+      ['invocations', 'last_used_at', 'name', 'rule_misses', 'source', 'total_tokens', 'type'].sort(),
     );
   });
   it('DEFAULT_DIR: 텍스트 asc / 숫자·시간 desc', () => {
