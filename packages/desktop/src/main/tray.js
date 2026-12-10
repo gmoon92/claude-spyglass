@@ -10,20 +10,22 @@
  *   - 서버 확인 주기는 tray-poller.js(60초 틱 하나에 생존 확인 하나, /api/status 120초, 세부 확인 300초, 실패 백오프).
  *     절전 중 멈춤·깨어나면 한 번. 세부 확인(checkDetail)은 활성 세션·한도·오늘을 묻고, 활성 세션이 있을 때만
  *     컨텍스트·연속 실패를 묻는다. 서버 응답을 판정 입력으로 고르는 것은 tray-data.js.
- *   - 아이콘 옆 글자(한도 경고 82%·막힘 15:40)는 Tray.setTitle.
+ *   - 아이콘 옆 글자(한도 경고 82%·막힘 15:40)는 Tray.setTitle. 주의·끊김 아이콘은 색 점 이미지(막대 밝기별 두 벌),
+ *     메뉴가 열린 동안(눌린 상태)은 흑백 템플릿.
+ *   - 메뉴 줄 제목·값·보조 정보는 menuItemText 로 label·sublabel(macOS 14.4+, 그 아래는 한 줄 호환안).
  *   - 메뉴가 열려 있는 동안은 다시 그리지 않는다(줄 순서 고정) — 닫힐 때 밀린 것을 반영한다.
  *   - 메뉴 줄의 할 일(open·restart-server·show-recovery·copy-diagnostics·update·quit)을 main.js 가 준 함수로 실행한다.
  *     quit 은 app.quit() — 기존 before-quit(활성 세션 확인, quit-guard.js)을 그대로 거친다.
  *
- * 의존성: electron(Tray·Menu·nativeImage·powerMonitor·app), tray-state.js, tray-data.js, tray-poller.js.
+ * 의존성: electron(Tray·Menu·nativeImage·nativeTheme·systemPreferences·powerMonitor·app), tray-state.js, tray-data.js, tray-poller.js.
  * 호출 흐름: main.js app.whenReady → startTray(ctx) → poller.start
  *            server-process onManagedExit → tray.serverExited() · 업데이트·가리기 상태 변경 → tray.refresh()
  */
 
-import { app, Menu, nativeImage, powerMonitor, Tray } from 'electron';
+import { app, Menu, nativeImage, nativeTheme, powerMonitor, systemPreferences, Tray } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { judgeTray, trayBesideText, trayMenuRows, trayTooltip } from './tray-state.js';
+import { judgeTray, menuItemText, supportsSublabel, trayBesideText, trayIcon, trayMenuRows, trayTooltip } from './tray-state.js';
 import { pickAttention, pickQuota, readLimits, readToday } from './tray-data.js';
 import { createTrayPoller } from './tray-poller.js';
 
@@ -38,12 +40,35 @@ const MAX_CONTEXT_IDS = 100;
 /** /api/usage/today 가 없는 서버(404)면 이만큼 쉰다 — 서버가 업데이트되면 다시 쓴다. */
 const TODAY_RETRY_MS = 60 * 60_000;
 
-/** 모양별 템플릿 이미지 — 이름이 Template 로 끝나 macOS 가 메뉴 막대 밝기에 맞춰 색을 바꾼다. @2x 는 Electron 이 고른다. */
-function iconFor(shape) {
+/**
+ * 아이콘 이미지 — 정상·판정 전은 템플릿(이름이 Template 로 끝나 macOS 가 막대 밝기·강조에 맞춰 색을 바꾼다), 주의·끊김은
+ * 색 점이 든 색 이미지(tray-state.js trayIcon — 막대 밝기별 두 벌). @2x 는 Electron 이 같은 이름으로 고른다.
+ */
+function iconFor(shape, dark) {
+  const { file, template } = trayIcon(shape, dark);
+  const img = nativeImage.createFromPath(path.join(ICON_DIR, file));
+  img.setTemplateImage(template);
+  return img;
+}
+
+/** 눌린(메뉴가 열린) 상태 — 늘 템플릿. 색 이미지는 macOS 가 강조 배경에 맞춰 바꾸지 않아, 열린 동안은 흑백으로 대비를 지킨다. */
+function pressedIconFor(shape) {
   const img = nativeImage.createFromPath(path.join(ICON_DIR, `tray-${shape}Template.png`));
   img.setTemplateImage(true);
   return img;
 }
+
+/**
+ * 메뉴 막대가 어두운가 — 시스템 외관(AppleInterfaceStyle)을 직접 읽는다. 이 앱은 창 제목 표시줄을 맞추려고
+ * nativeTheme.themeSource = 'dark' 로 고정해서(main.js) nativeTheme.shouldUseDarkColors 는 늘 true 다 — 막대 판단에 못 쓴다.
+ * 밝은 모드에서도 배경 그림 따라 막대가 어둡게 보이는 경우는 구분하지 못한다(실기기 확인 항목).
+ */
+function menuBarIsDark() {
+  try { return systemPreferences.getUserDefault('AppleInterfaceStyle', 'string') === 'Dark'; } catch { return false; }
+}
+
+/** MenuItem.sublabel 이 보이는 macOS 인가(14.4+) — 실행 중 바뀌지 않는다. */
+const SUBLABEL = supportsSublabel(process.platform, typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : '0');
 
 /**
  * @param {{
@@ -69,9 +94,9 @@ export function startTray(ctx) {
   let todayRetryAt = 0;
   let menuOpen = false;
   let dirty = false;
-  let shownShape = null;
+  let shownIcon = null;
 
-  const tray = new Tray(iconFor('pending'));
+  const tray = new Tray(iconFor('pending', menuBarIsDark()));
 
   const fetchJson = async (route, onStatus) => {
     const origin = ctx.getOrigin();
@@ -158,9 +183,12 @@ export function startTray(ctx) {
     const x = inputs(now);
     const j = judge(now, x);
     const locale = app.getLocale();
-    if (j.shape !== shownShape) {
-      tray.setImage(iconFor(j.shape));
-      shownShape = j.shape;
+    const dark = menuBarIsDark();
+    const iconKey = `${j.shape}:${dark}`;
+    if (iconKey !== shownIcon) {
+      tray.setImage(iconFor(j.shape, dark));
+      tray.setPressedImage(pressedIconFor(j.shape));
+      shownIcon = iconKey;
     }
     // 옆 글자 — 숫자 폭을 고정해 82% → 83% 처럼 바뀔 때 메뉴 막대 항목이 흔들리지 않게(Electron Tray.setTitle fontType, macOS).
     tray.setTitle(trayBesideText(j, { now, locale }), { fontType: 'monospacedDigit' });
@@ -174,7 +202,8 @@ export function startTray(ctx) {
     const menu = Menu.buildFromTemplate(rows.map((r) => (r.type === 'separator'
       ? { type: 'separator' }
       : {
-        label: r.label,
+        // 제목·값·보조 정보 → label·sublabel(배지 없음 — tray-state.js menuItemText).
+        ...menuItemText(r, { sublabel: SUBLABEL, locale }),
         enabled: r.enabled !== false,
         ...(r.accelerator ? { accelerator: r.accelerator } : {}),
         ...(r.action ? { click: () => run(r.action) } : {}),
@@ -188,6 +217,9 @@ export function startTray(ctx) {
     tray.setContextMenu(menu);
   }
 
+  // 시스템 외관(밝게·어둡게)이 바뀌면 색 점 이미지 벌을 바꾼다. themeSource 를 고정해도 시스템 변경 때 updated 가 온다
+  //   (Electron nativeTheme 'updated' — 기저 NSApp effectiveAppearance 변경). 못 받더라도 60초 틱마다 다시 그리며 맞춘다.
+  nativeTheme.on('updated', () => render());
   powerMonitor.on('suspend', () => poller.pause());
   powerMonitor.on('resume', () => { poller.resume().catch(() => {}); });
 
