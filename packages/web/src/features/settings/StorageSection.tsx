@@ -1,0 +1,60 @@
+/**
+ * features/settings/StorageSection.tsx — 설정 한 장의 '저장 공간' 묶음(4.17 F30). 줄 만들기는 storage-logic.ts.
+ *
+ * 화면: 본 줄(사용·압축 절약·디스크 여유·마지막 정리·보관) + [자세히] 펼침(항목별 크기·하루 증가).
+ *   한 줄은 이름 · 값 · 보조 문구 세 칸이다(가운데점·줄표로 잇지 않는다 — 시안 v4 문구 규칙).
+ * 데이터는 SettingsSheet 가 따로 읽는다(GET /api/settings/storage — 크기를 재느라 느릴 수 있어 다른 줄을 막지 않게).
+ * [오래된 기록 정리]는 5.1 이라 두지 않는다.
+ */
+import type { ReactElement } from 'react';
+import type { StorageRow, TextRef } from './storage-logic';
+
+const K = 'ui:settings-view.sheet.storage';
+
+type T = (key: string, vars?: Record<string, unknown>) => string;
+
+export interface StorageSectionProps {
+  t: T;
+  /** 줄 — 응답이 오기 전이면 null. */
+  rows: { main: StorageRow[]; detail: StorageRow[] } | null;
+  loading: boolean;
+  /** 읽지 못함 — "저장 공간을 확인할 수 없습니다" 한 줄(빈 표처럼 보이지 않게). */
+  failed: boolean;
+}
+
+const text = (t: T, ref: TextRef | null): string => (ref ? t(ref.key, ref.vars) : '');
+
+function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
+  return (
+    <dl className="storage-kv">
+      {rows.map((r) => (
+        <div className="storage-kv-row" key={r.id} data-storage-row={r.id}>
+          <dt className="storage-kv-label">{t(r.labelKey)}</dt>
+          <dd className={`storage-kv-value${r.tone ? ` storage-kv-value--${r.tone}` : ''}`}>{r.value ?? text(t, r.valueKey)}</dd>
+          <dd className="storage-kv-sub">{text(t, r.sub)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function StorageSection({ t, rows, loading, failed }: StorageSectionProps): ReactElement {
+  return (
+    <section className="settings-sheet-section" id="storage" aria-labelledby="sheet-storage-title" data-storage-section>
+      <h3 className="settings-section-title" id="sheet-storage-title">{t(`${K}.title`)}</h3>
+      {rows ? (
+        <>
+          <Rows t={t} rows={rows.main} />
+          <details className="settings-details storage-details">
+            <summary>{t(`${K}.details`)}</summary>
+            <Rows t={t} rows={rows.detail} />
+          </details>
+        </>
+      ) : failed ? (
+        <p className="storage-note" role="status">{t(`${K}.failed`)}</p>
+      ) : loading ? (
+        <p className="storage-note">{t(`${K}.loading`)}</p>
+      ) : null}
+    </section>
+  );
+}

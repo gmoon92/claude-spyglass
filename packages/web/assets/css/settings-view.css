@@ -376,3 +376,23 @@ body[data-app-mode="settings"] .main-layout {
   .sheet-line-message { grid-column: 2 / -1; grid-row: 2; }
   .settings-sheet-diag-row { grid-template-columns: 1fr; gap: 0; }
 }
+
+/* 저장 공간(4.17 F30) — 한 줄 = 이름 · 값 · 보조 문구 세 칸. 가운데점 대신 칸 간격으로 나눈다(시안 v4 kv). */
+.storage-kv { margin: 0; display: flex; flex-direction: column; }
+.storage-kv-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 160px) minmax(90px, auto) 1fr;
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+.storage-kv-label { color: var(--text-1); font-weight: 600; }
+.storage-kv-value { margin: 0; font-family: var(--font-data); color: var(--text-1); }
+.storage-kv-value--good { color: var(--success); }
+.storage-kv-value--warn { color: var(--warn); }
+.storage-kv-value--error { color: var(--danger-red, #e0413e); }
+.storage-kv-sub { margin: 0; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
+.storage-details { margin: 2px 0 0 12px; }
+.storage-details .storage-kv-row { padding-left: 0; }
+.storage-note { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--text-3); }

@@ -122,10 +122,10 @@ describe('SettingsSheet', () => {
   }
   const $ = (sel: string) => container.querySelector<HTMLElement>(sel);
   const $$ = (sel: string) => [...container.querySelectorAll<HTMLElement>(sel)];
-  /** 진단 정보(펼침)를 뺀 본문 — 평소 사용자가 보는 부분. */
+  /** 진단 정보(펼침)를 뺀 본문 — 평소 사용자가 보는 부분. 저장 공간 [자세히] 도 펼침이라 진단 칸을 콕 집어 뺀다. */
   const surface = () => {
     const clone = container.cloneNode(true) as HTMLElement;
-    clone.querySelector('details')?.remove();
+    clone.querySelector('details.settings-sheet-diag')?.remove();
     return clone.innerHTML;
   };
 
@@ -170,6 +170,66 @@ describe('SettingsSheet', () => {
     expect(lines.every((l) => l.classList.contains('sheet-line--ok'))).toBe(true);
     expect($$('.sheet-line-action')).toHaveLength(0);
     expect($('[data-line="config"]')!.textContent).toContain(`${K}.server.running-size`);
+  });
+
+  describe('저장 공간(F30)', () => {
+    const USAGE = {
+      total_bytes: 380_000_000,
+      items: { db: 225_000_000, wal: null, graph: 23_000_000, archive: 110_000_000, logs: 2_600_000 },
+      saved_bytes: 6_200_000_000,
+      disk_free_bytes: 2_100_000_000,
+      daily_growth_bytes: null,
+      last_cleanup: { at: new Date().setHours(3, 0, 0, 0), deleted_sessions: 12, freed_bytes: 1, retention_days: 30 },
+    };
+    const row = (id: string) => $(`[data-storage-row="${id}"]`)!;
+
+    it('서버 줄 아래 새 묶음 — 본 줄 다섯과 [자세히] 의 항목별 크기·하루 증가, 한 줄 한 정보', async () => {
+      await mount(ALL_OK, { storageFetcher: async () => USAGE });
+      const section = $('[data-storage-section]')!;
+      expect(section).not.toBeNull();
+      // 서버 줄(연결 묶음) 뒤, 진단 앞.
+      expect(section.compareDocumentPosition($('#sheet-connection-title')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+      expect(section.compareDocumentPosition($('#diagnostics')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect([...section.querySelectorAll('.storage-kv')[0].querySelectorAll('[data-storage-row]')].map((e) => e.getAttribute('data-storage-row')))
+        .toEqual(['used', 'saved', 'disk-free', 'last-cleanup', 'retention']);
+      expect(row('used').textContent).toContain('362.4 MB');
+      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('03:00');
+      expect(row('last-cleanup').querySelector('.storage-kv-sub')!.textContent).toContain('cleaned-sessions');
+      expect(row('retention').textContent).toContain('retention-raw');
+      // [자세히] — 잴 수 없는 항목·하루 증가 빈 상태.
+      expect(section.querySelector('details.storage-details')).not.toBeNull();
+      expect(row('wal').querySelector('.storage-kv-value')!.textContent).toBe('ui:settings-view.sheet.storage.unknown');
+      expect(row('daily-growth').querySelector('.storage-kv-value')!.textContent).toBe('ui:settings-view.sheet.storage.growth-pending');
+      // 가운데점·줄표로 잇지 않는다.
+      expect(section.textContent).not.toMatch(/·|—/);
+    });
+
+    it('디스크 여유 색은 disk 판정 — 부족이면 문제 색', async () => {
+      await mount(withItem('disk', { level: 'error', reason: 'critical' }, ALL_OK), { storageFetcher: async () => USAGE });
+      expect(row('disk-free').querySelector('.storage-kv-value--error')).not.toBeNull();
+    });
+
+    it('정리 기록이 없으면 "아직 정리 전", 읽지 못하면 확인할 수 없다는 한 줄(빈 칸이 아니다)', async () => {
+      await mount(ALL_OK, { storageFetcher: async () => ({ ...USAGE, last_cleanup: null }) });
+      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('ui:settings-view.sheet.storage.not-cleaned');
+      act(() => root.unmount());
+      root = createRoot(container);
+      await mount(ALL_OK, { storageFetcher: async () => { throw new Error('boom'); } });
+      expect($('[data-storage-section]')!.textContent).toContain('ui:settings-view.sheet.storage.failed');
+    });
+
+    it('4개 언어에 저장 공간 문구가 다 있다', () => {
+      const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'not-cleaned', 'cleaned-sessions',
+        'retention-raw', 'retention-summary', 'details', 'item.db', 'item.wal', 'item.graph', 'item.archive', 'item.logs',
+        'daily-growth', 'growth-pending', 'growth-value', 'failed', 'loading'];
+      for (const lang of LANGS) {
+        for (const k of keys) {
+          const v = msg(lang, `ui:settings-view.sheet.storage.${k}`);
+          expect(v, `${lang} ${k}`).toBeTruthy();
+          expect(v, `${lang} ${k}`).not.toMatch(/·|—/);
+        }
+      }
+    });
   });
 
   it('구역 앵커 id 는 상태 API fix 키의 구역 이름과 같다', async () => {
