@@ -10,11 +10,24 @@
 //   실제 1-7 키 동작과 표가 항상 일치한다(레거시는 하드코딩 — 매핑·표 이중 관리였음).
 //
 // 레이어: app 셸 컴포넌트(controlled, 무전역). i18n 키 ui.main.kbd-help.* (4 locale 기존재).
+//
+// 탭 [용어]·[단축키](5.0 F09): 용어는 처음 쓰는 사람이 화면 숫자를 읽는 데 필요한 넷 — 사용량(비용 무게)·컨텍스트 창·
+//   5시간·주간 구독 한도·캐시 적중률. 문장은 화면 툴팁과 같은 언어리소스 키를 다시 쓴다(따로 쓰면 두 곳이 어긋난다).
+//   툴팁에 없는 두 문장(컨텍스트 창 한도가 구독 한도와 다르다는 것, 구독 한도가 무엇인지)만 help.glossary.* 로 더했다.
+//   두 패널을 모두 그리고 고르지 않은 쪽은 hidden — 단축키 마크업 계약(keyboard-shortcuts.test)을 그대로 지킨다.
+//   언어 선택은 설정으로 옮겼으니(배치 v4) 이 창에 두지 않는다.
 
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { KEYBOARD_FILTER_KEYS } from './use-keyboard-shortcuts';
 import { i18nKeySeg } from '../components/FilterBar';
+import { USAGE_METHOD } from '../features/dashboard/usage-method';
+
+type HelpTab = 'glossary' | 'keys';
+const TABS: ReadonlyArray<{ id: HelpTab; labelKey: string }> = [
+  { id: 'glossary', labelKey: 'ui:help.tab.glossary' },
+  { id: 'keys', labelKey: 'ui:help.tab.keys' },
+];
 
 /** 필터 키 → 도움말 라벨 키. 화면 필터 버튼(FilterBar)과 같은 `ui:filter-bar.*` 문구를 쓴다. */
 function filterLabelKey(key: string): string {
@@ -31,6 +44,7 @@ export interface KeyboardHelpModalProps {
 /** 단축키 도움말 모달 — 레거시 #kbdHelpBackdrop(role=dialog) 1:1. i18n 은 useTranslation 직접 구독. */
 export function KeyboardHelpModal({ open, onClose }: KeyboardHelpModalProps): ReactElement | null {
   const { t } = useTranslation();
+  const [tab, setTab] = useState<HelpTab>('glossary');
   if (!open) return null;
   return (
     <div
@@ -46,7 +60,7 @@ export function KeyboardHelpModal({ open, onClose }: KeyboardHelpModalProps): Re
     >
       <div className="kbd-help-modal" role="document">
         <div className="kbd-help-header">
-          <span className="kbd-help-title" id="kbdHelpTitle">{t('ui:main.kbd-help.title')}</span>
+          <span className="kbd-help-title" id="kbdHelpTitle">{t('ui:help.title')}</span>
           <button
             className="kbd-help-close ds-close-btn"
             id="kbdHelpClose"
@@ -58,7 +72,60 @@ export function KeyboardHelpModal({ open, onClose }: KeyboardHelpModalProps): Re
             ×
           </button>
         </div>
-        <div className="kbd-help-body">
+        <div className="help-tabs" role="tablist" aria-labelledby="kbdHelpTitle">
+          {TABS.map(({ id, labelKey }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`help-tab-${id}`}
+              aria-selected={tab === id ? 'true' : 'false'}
+              aria-controls={`help-panel-${id}`}
+              data-help-tab={id}
+              className={tab === id ? 'help-tab is-active' : 'help-tab'}
+              onClick={() => setTab(id)}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
+        </div>
+        <div className="kbd-help-body help-glossary" role="tabpanel" id="help-panel-glossary" aria-labelledby="help-tab-glossary" data-help-panel="glossary" hidden={tab !== 'glossary'}>
+          <dl className="help-terms">
+            <div className="help-term">
+              <dt>{t('ui:usage-insights.label')}</dt>
+              <dd>
+                <p>{t('ui:usage-insights.label-tip')}</p>
+                <p className="help-term-sub">{t('ui:usage-insights.method')}</p>
+                <dl className="help-method">
+                  {USAGE_METHOD.map(([key, factor]) => (
+                    <div key={key}><dt>{t(key)}</dt><dd>{factor}</dd></div>
+                  ))}
+                </dl>
+                <p className="help-term-note">{t('ui:usage-insights.not-billing')}</p>
+              </dd>
+            </div>
+            <div className="help-term">
+              <dt>{t('ui:help.glossary.context.title')}</dt>
+              <dd>
+                <p className="help-pre">{t('ui:stat-tooltip.context-growth.desc')}</p>
+                <p>{t('ui:help.glossary.context.vs-quota')}</p>
+              </dd>
+            </div>
+            <div className="help-term">
+              <dt>{t('ui:quota.aria')}</dt>
+              <dd>
+                <p>{t('ui:help.glossary.quota.desc')}</p>
+                <p className="help-term-note">{t('ui:quota.source-tip')}</p>
+                <p className="help-term-note">{t('ui:quota.throttled-tip')}</p>
+              </dd>
+            </div>
+            <div className="help-term">
+              <dt>{t('ui:obs-tooltip.cache-hit.title')}</dt>
+              <dd><p className="help-pre">{t('ui:obs-tooltip.cache-hit.desc')}</p></dd>
+            </div>
+          </dl>
+        </div>
+        <div className="kbd-help-body" role="tabpanel" id="help-panel-keys" aria-labelledby="help-tab-keys" data-help-panel="keys" hidden={tab !== 'keys'}>
           <div className="kbd-help-section">
             <div className="kbd-help-section-title">{t('ui:main.kbd-help.section.nav')}</div>
             <div className="kbd-help-row">
