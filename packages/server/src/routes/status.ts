@@ -4,30 +4,33 @@
  * 책임: HTTP 경계와 짧은 캐시만. 입력 수집은 status/collect.ts, 판정은 status/evaluate.ts(doctor 와 공용, B7).
  *   대시보드 한 줄(D1)과 설정 한 장(C1)이 같은 응답을 쓴다. 문구는 주지 않고 reason 코드만 준다.
  *
- * 응답: { success, data: { overall, checkedAt, items: [{ id, level, reason, fix, detail }], today: { sessions }, gap } }
+ * 응답: { success, data: { overall, checkedAt, items: [{ id, level, reason, fix, detail }], today: { sessions }, gap, diagnostics } }
  *   today.sessions: 로컬 자정 이후 활동한 세션 수 — 대시보드 "오늘" 과 같은 함수(getSessionStats). 판정 항목이 아닌 메타 값.
  *     세지 못하면 null.
  *   gap: 서버가 꺼져 있어 수집하지 못한 최근 구간 { from, to }(unix ms) — 다시 켜진 지 24시간 안의 가장 최근 것(B3).
  *     없거나 읽지 못하면 null. 판정 항목이 아니라 overall 에 영향을 주지 않는다.
+ *   diagnostics: 수집기 자기 진단(4.17 F11) [api-errors, limit-headers] — items 와 같은 모양, 설정 진단 칸에만 보인다.
+ *     overall 에 영향을 주지 않는다(status/diagnostics.ts).
  *   확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
  *
  * 캐시: 10초 — 여러 화면이 진입·포커스·주기로 읽어도 settings.json·셸 프로필·DB 를 매번 다시 보지 않게.
  *   `?fresh=1`(설정 화면 [다시 확인])은 캐시를 건너뛰고 새로 판정한다 — 사용자가 파일을 직접 고친 뒤 바로 확인한다.
  *   설정을 바꾸는 요청(routes/settings.ts 훅·프록시 설치·되돌리기 등)은 성공하면 invalidateStatusCache 로 비운다.
  *
- * 의존성: ../status/collect, ../status/evaluate, @spyglass/storage getSessionStats
+ * 의존성: ../status/collect, ../status/evaluate, ../status/diagnostics, @spyglass/storage getSessionStats
  * 호출 흐름: api.ts (비동기 라우터) → statusRouter → collectStatusInputs → evaluateStatus
  */
 
 import type { Database } from 'bun:sqlite';
 import { getSessionStats } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
-import { collectStatusInputs } from '../status/collect';
+import { collectDiagnosticInputs, collectStatusInputs } from '../status/collect';
+import { evaluateDiagnostics, type DiagnosticItem } from '../status/diagnostics';
 import { evaluateStatus, type StatusReport } from '../status/evaluate';
 import { recentCollectionGap, type CollectionGap } from '../runtime/collection-gap';
 
 const STATUS_CACHE_TTL_MS = 10_000;
-type StatusResponseData = StatusReport & { today: { sessions: number | null }; gap: CollectionGap | null };
+type StatusResponseData = StatusReport & { today: { sessions: number | null }; gap: CollectionGap | null; diagnostics: DiagnosticItem[] };
 let cached: { data: StatusResponseData; at: number } | null = null;
 
 export async function statusRouter(req: Request, db: Database): Promise<Response | null> {
@@ -38,7 +41,12 @@ export async function statusRouter(req: Request, db: Database): Promise<Response
   if (fresh || !cached || now - cached.at >= STATUS_CACHE_TTL_MS) {
     const report = evaluateStatus(await collectStatusInputs(db, now));
     cached = {
-      data: { ...report, today: { sessions: countTodaySessions(db, now) }, gap: findRecentGap(db, now) },
+      data: {
+        ...report,
+        today: { sessions: countTodaySessions(db, now) },
+        gap: findRecentGap(db, now),
+        diagnostics: evaluateDiagnostics(collectDiagnosticInputs(db, now)),
+      },
       at: now,
     };
   }

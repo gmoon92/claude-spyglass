@@ -607,6 +607,14 @@ export {
 
 export { getCasStats, type CasStats } from './queries/cas-stats';
 
+// 수집기 자기 진단 원천 수 — API 429·5xx, 한도 헤더 읽기 (4.17 F11, GET /api/status diagnostics)
+export {
+  API_WINDOW_MS,
+  LIMIT_HEADER_WINDOW_MS,
+  getCollectorDiagnosticCounts,
+  type CollectorDiagnosticCounts,
+} from './queries/collector-diagnostics';
+
 // 허브 연동 요약 — 서브에이전트 종류 × 실제 모델 사용량 (GET /api/stats/subagents)
 // + 세션 상세 칩에 붙일 실행별 실제 사용량 (GET /api/sessions/:id/subagent-usage)
 export {
