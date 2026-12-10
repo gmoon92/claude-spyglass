@@ -123,3 +123,37 @@
 .is-flash { animation: shell-flash 1.4s ease-out; }
 @keyframes shell-flash { 0%, 30% { background: var(--flash); } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .is-flash { animation: none; } }
+
+/* ── 상단 줄: 한도 칸 + 팝오버 (T-2 · F04 · F13, 시안 layout.css 386~405 · 816~829) ── */
+.quota-pop { position: relative; display: inline-flex; }
+.quota-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-s); border: 1px solid var(--line); background: none; color: var(--text-3); font: inherit; font-size: var(--fs-small); white-space: nowrap; cursor: pointer; }
+.quota-chip .q-name { color: var(--text-3); }
+.quota-chip b { color: var(--text-1); font-weight: var(--fw-medium); }
+.quota-chip small { color: var(--text-3); }
+.quota-chip .q-stale { color: var(--warn); }
+.quota-chip.warning { background: var(--warn-soft); border-color: var(--warn-soft); }
+.quota-chip.warning > .icon, .quota-chip.warning b { color: var(--warn); }
+.quota-chip.danger { background: var(--error-soft); border-color: var(--error-soft); }
+.quota-chip.danger > .icon, .quota-chip.danger .q-name { color: var(--error); }
+.quota-chip[aria-expanded="true"] { border-color: var(--line-strong); }
+.quota-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.quota-fly { position: absolute; z-index: 50; top: calc(100% + 6px); right: 0; width: 340px; padding: 14px; background: var(--l4-float); border: 1px solid var(--line-strong); border-radius: var(--radius-m); box-shadow: var(--frame-shadow); display: grid; gap: 12px; color: var(--text-2); }
+.quota-grid { display: grid; grid-template-columns: max-content max-content minmax(60px, 1fr) max-content; gap: 10px 12px; align-items: center; }
+.quota-row { display: contents; }
+.quota-grid .q-label { color: var(--text-3); font-size: var(--fs-small); }
+.quota-grid .q-val { text-align: right; font-size: 14px; color: var(--text-1); }
+.quota-grid .q-val.warning { color: var(--warn); }
+.quota-grid .q-val.danger { color: var(--error); }
+.quota-grid .q-val.faint { color: var(--text-4); }
+.quota-grid small { color: var(--text-3); font-size: var(--fs-small); }
+.quota-fly .meter-bar { display: block; width: 100%; height: 6px; border-radius: 3px; }
+.quota-fly .meter-track { fill: var(--l3-raised); }
+.quota-fly .meter-fill { fill: var(--text-3); }
+.quota-fly .meter-fill.warning { fill: var(--warn); }
+.quota-fly .meter-fill.danger { fill: var(--error); }
+.quota-fly .kv { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 20px; row-gap: 6px; align-items: baseline; margin: 0; }
+.quota-fly .kv dt { color: var(--text-3); font-size: var(--fs-small); }
+.quota-fly .kv .kv-val { color: var(--text-1); text-align: right; margin: 0; }
+.quota-fly .kv .kv-val.warning { color: var(--warn); }
+.quota-fly .kv .kv-sub { color: var(--text-3); font-size: var(--fs-small); margin: 0; }
+.quota-meta { display: flex; gap: 12px; align-items: center; color: var(--text-3); font-size: var(--fs-small); margin: 0; }

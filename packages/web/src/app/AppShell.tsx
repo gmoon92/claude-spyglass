@@ -30,6 +30,7 @@ import { AppRail, pathToRailPage, railPath, type RailPage } from './AppRail';
 import { AppStatusBar } from './AppStatusBar';
 import { TopStatus, useTopStatus } from '../features/topbar/TopStatus';
 import { useDocsToFix } from '../features/topbar/use-top-data';
+import { QuotaChip } from '../features/topbar/QuotaChip';
 import { ErrorBanner } from './ErrorBanner';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
@@ -167,6 +168,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       <div className="app-shell" data-testid="app-shell">
       <AppStatusBar
         status={<TopStatus view={topStatus} onGo={(path) => navigate(path)} />}
+        actions={<QuotaChip />}
         helpOpen={helpOpen}
         onHelp={onHelp}
       />

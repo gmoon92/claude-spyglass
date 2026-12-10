@@ -41,7 +41,8 @@ export function legacySessionId(search: string): string | null {
 
 /** 홈 화면의 앵커 id — 주소 /#<id> 로 그 칸을 연다. */
 export const HOME_ANCHORS = {
-  /** 구독 한도 칸(F04 웹) — 메뉴 막대 ② 한도 줄·① 한도 도달이 연다. */
+  /** 구독 한도 칸 — 주 화면 v4 에서 상단 줄로 갔다(QuotaChip 이 이 id 를 달고, 해시가 이 값이면 팝오버를 연다).
+   *  메뉴 막대 ② 한도 줄·① 한도 도달이 /#limits 로 연다. */
   limits: 'limits',
 } as const;
 
