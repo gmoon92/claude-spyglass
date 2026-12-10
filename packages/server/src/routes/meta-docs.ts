@@ -224,37 +224,44 @@ export function groupMetaDocsByName(rows: MetaDocRowWithExists[]) {
     const g = groups.get(k);
     if (g) g.push(r); else groups.set(k, [r]);
   }
+  return [...groups.values()].map(foldRows);
+}
+
+/**
+ * 같은 정의로 볼 행 묶음을 1행으로 접는다(group=name 공용).
+ * 대표 행은 삭제 안 된 행 → 실제 존재하는 source_root → 먼저 나온 행 순.
+ * 사용 집계는 행마다 같은 값이 복사돼 있어 더하지 않는다(최댓값/최솟값).
+ */
+function foldRows(g: MetaDocRowWithExists[]) {
   const rank = (r: MetaDocRowWithExists) => (r.deleted_at == null ? 0 : 2) + (r.source_root_exists === false ? 1 : 0);
   const maxOf = (vs: Array<number | null>) => vs.reduce<number | null>((a, v) => (v == null ? a : a == null ? v : Math.max(a, v)), null);
   const minOf = (vs: Array<number | null>) => vs.reduce<number | null>((a, v) => (v == null ? a : a == null ? v : Math.min(a, v)), null);
 
-  return [...groups.values()].map((g) => {
-    const rep = [...g].sort((a, b) => rank(a) - rank(b))[0];
-    const roots = [...new Set(g.map((r) => r.source_root).filter((v): v is string => v != null))];
-    return {
-      id: rep.id,
-      type: rep.type,
-      name: rep.name,
-      // 대표 위치 — 카탈로그 경로 열·프로젝트 판정에 쓴다. 다른 위치는 sources[] 에 있다.
-      source: rep.source,
-      source_root: rep.source_root,
-      source_root_exists: rep.source_root_exists,
-      description: rep.description,
-      user_invocable: rep.user_invocable,
-      file_path: rep.file_path,
-      invocations: Math.max(...g.map((r) => r.invocations)),
-      failures: Math.max(...g.map((r) => r.failures)),
-      total_tokens: Math.max(...g.map((r) => r.total_tokens)),
-      total_duration_ms: Math.max(...g.map((r) => r.total_duration_ms)),
-      last_used_at: maxOf(g.map((r) => r.last_used_at)),
-      first_used_at: minOf(g.map((r) => r.first_used_at)),
-      first_seen_at: minOf(g.map((r) => r.first_seen_at)),
-      deleted_at: g.some((r) => r.deleted_at == null) ? null : maxOf(g.map((r) => r.deleted_at)),
-      source_roots: roots,
-      sources: g.map((r) => ({
-        id: r.id, source: r.source, source_root: r.source_root, file_path: r.file_path,
-        deleted_at: r.deleted_at, source_root_exists: r.source_root_exists,
-      })),
-    };
-  });
+  const rep = [...g].sort((a, b) => rank(a) - rank(b))[0];
+  const roots = [...new Set(g.map((r) => r.source_root).filter((v): v is string => v != null))];
+  return {
+    id: rep.id,
+    type: rep.type,
+    name: rep.name,
+    // 대표 위치 — 카탈로그 경로 열·프로젝트 판정에 쓴다. 다른 위치는 sources[] 에 있다.
+    source: rep.source,
+    source_root: rep.source_root,
+    source_root_exists: rep.source_root_exists,
+    description: rep.description,
+    user_invocable: rep.user_invocable,
+    file_path: rep.file_path,
+    invocations: Math.max(...g.map((r) => r.invocations)),
+    failures: Math.max(...g.map((r) => r.failures)),
+    total_tokens: Math.max(...g.map((r) => r.total_tokens)),
+    total_duration_ms: Math.max(...g.map((r) => r.total_duration_ms)),
+    last_used_at: maxOf(g.map((r) => r.last_used_at)),
+    first_used_at: minOf(g.map((r) => r.first_used_at)),
+    first_seen_at: minOf(g.map((r) => r.first_seen_at)),
+    deleted_at: g.some((r) => r.deleted_at == null) ? null : maxOf(g.map((r) => r.deleted_at)),
+    source_roots: roots,
+    sources: g.map((r) => ({
+      id: r.id, source: r.source, source_root: r.source_root, file_path: r.file_path,
+      deleted_at: r.deleted_at, source_root_exists: r.source_root_exists,
+    })),
+  };
 }
