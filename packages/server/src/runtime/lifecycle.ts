@@ -31,7 +31,7 @@ import { legacyPortFetch } from './legacy-port';
 import { writeRuntimeInfo, removeRuntimeInfo } from './runtime-info';
 import {
   SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures,
-  migrateSystemRemindersToCas, runVacuumMaintenance,
+  migrateSystemRemindersToCas, runVacuumMaintenance, getActiveKey,
 } from '@spyglass/storage';
 import {
   startGraphSyncWorker,
@@ -43,6 +43,7 @@ import { PORT, HOST, DB_PATH, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS, isNonLoopbackHo
 import { registerServedEndpoints } from '@spyglass/types';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
 import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
+import { startPromptOriginBackfill } from '../hook/prompt-origin-backfill';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -144,6 +145,12 @@ export function startServer(options: {
 
   // 수집 공백(B3) — 직전 종료와 이번 부팅 사이가 1분 이상이면 공백으로 남기고, 하트비트를 시작한다.
   startCollectionGapTracker(db.instance);
+
+  // Migration 078(DF3): 이전 프롬프트 행의 턴 출처를 배경에서 채운다 — 시작을 막지 않고, 서버가 멈추면 그친다.
+  {
+    const target = db;
+    startPromptOriginBackfill(target.instance, getActiveKey(), () => target === db);
+  }
 
   // 일별 유지보수 스케줄 시작 (시작 시 즉시 + 1시간 인터벌로 날짜 변경 감지)
   startMaintenanceSchedule(db);

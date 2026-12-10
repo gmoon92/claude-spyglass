@@ -333,6 +333,8 @@ export function saveRequest(
         tool_user_modified: payload.tool_user_modified ?? null,
         // v24: Behavior Definitions 카탈로그 매칭용 슬래시 커맨드 이름
         slash_command: payload.slash_command ?? null,
+        // Migration 078: 턴 출처(사람/자동) — 프롬프트 행만 값이 있다.
+        prompt_origin: payload.prompt_origin ?? null,
       });
     };
 

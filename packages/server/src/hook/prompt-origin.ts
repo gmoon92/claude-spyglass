@@ -1,0 +1,56 @@
+/**
+ * hook 모듈 — 턴 출처(사람/자동) 분류 (4.17 DF3, ADR-008 결정 1, Migration 078 requests.prompt_origin)
+ *
+ * 왜 있나:
+ *   히트율 분모는 "사람이 친 턴" 이다. UserPromptSubmit 으로 들어오는 프롬프트에는 사람 입력과 자동 입력
+ *   (백그라운드 작업 알림, 오케스트레이션 메일 알림, 로컬 명령 안내문 등)이 섞여 온다. 훅 payload 에는 출처
+ *   표지가 없어(키: session_id·transcript_path·cwd·prompt_id·permission_mode·hook_event_name·prompt)
+ *   프롬프트 앞부분 꼴로 가른다. 자연어 해석(LLM)은 쓰지 않는다 — 결정적이어야 같은 입력이 늘 같은 값이 된다.
+ *
+ * 규칙(앞 공백과 앞쪽 <system-reminder> 블록을 걷어 낸 뒤의 시작 부분):
+ *   - auto   : AUTO_PREFIXES·AUTO_PATTERNS 로 시작 / 걷어 낸 뒤 빈 입력
+ *   - unknown: 문자열이 아님 / UNKNOWN_PREFIXES(누가 보냈는지 앞부분으로 가릴 수 없는 꼴)
+ *   - human  : 그 밖 전부(붙여 넣기 `<pasted_content`, 슬래시 명령 `/x`·`<command-name>` 포함)
+ *   모르면 unknown — 사람으로 세지 않는다(CON-027). 새 자동 꼴이 생기면 사람으로 잘못 갈 수 있어 규칙 표를
+ *   테스트(__tests__/prompt-origin.test.ts)로 고정한다.
+ *
+ * 호출 흐름: handlers/user-prompt-submit.handler.ts(새 행) · prompt-origin-backfill.ts(4.17 이전 행)
+ * 의존성: 없음(순수 함수)
+ */
+
+export type PromptOrigin = 'human' | 'auto' | 'unknown';
+
+/** 자동 입력의 시작 꼴 — 실제로 들어온 앞부분(샌드박스 사본 1,027행) + Claude Code 가 사용자 대신 넣는 안내문. */
+const AUTO_PREFIXES: readonly string[] = [
+  '<task-notification',            // 백그라운드 작업 끝 알림(218건)
+  '[SYSTEM NOTIFICATION',          // 자동 알림 꼴
+  '<local-command-caveat>',        // 로컬 명령(! …) 뒤 안내문
+  '<local-command-stdout>',        // 로컬 명령 출력
+  'This session is being continued from a previous conversation', // 컨텍스트 압축 뒤 이어쓰기 요약
+];
+
+/** 자동 입력의 시작 정규식. */
+const AUTO_PATTERNS: readonly RegExp[] = [
+  /^You have \d+ orchestration messages?\b/, // Orca 오케스트레이션 메일 알림(286건, 앞 공백 있는 것 포함)
+];
+
+/**
+ * 앞부분만으로는 사람·자동을 가릴 수 없는 꼴 — 판정 보류.
+ * 한도 리셋 문구는 Claude Code 가 넣는지 사람이 이어 하기로 보낸 것인지 페이로드로 알 수 없다(12건).
+ */
+const UNKNOWN_PREFIXES: readonly string[] = [
+  'Your claude.ai usage limit has reset',
+];
+
+/** 앞쪽에 붙은 <system-reminder>…</system-reminder> 블록(여러 개 가능)을 걷어 낸다. */
+const LEADING_REMINDERS = /^(?:\s*<system-reminder>[\s\S]*?<\/system-reminder>)+/;
+
+export function classifyPromptOrigin(prompt: unknown): PromptOrigin {
+  if (typeof prompt !== 'string') return 'unknown';
+  const head = prompt.replace(LEADING_REMINDERS, '').trimStart();
+  if (head === '') return 'auto';
+  if (UNKNOWN_PREFIXES.some((p) => head.startsWith(p))) return 'unknown';
+  if (AUTO_PREFIXES.some((p) => head.startsWith(p))) return 'auto';
+  if (AUTO_PATTERNS.some((re) => re.test(head))) return 'auto';
+  return 'human';
+}
