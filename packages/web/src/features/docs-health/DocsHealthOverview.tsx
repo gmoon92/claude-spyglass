@@ -1,0 +1,270 @@
+/**
+ * features/docs-health/DocsHealthOverview.tsx — 문서 건강 본 화면 1차 (5.0)
+ *
+ * 책임:
+ *  - 상태: 읽는 중(aria-busy) · 읽지 못함(없음과 구분, 다시 시도, CON-019) · 데이터 없음 · 다시 계산 중.
+ *  - 요약 띠 네 칸(손볼 문서·불린 문서·안 불린 문서·헛도는 호출) + 기준 줄(기간·사람 입력·자동 입력 제외·판정 보류·규칙 범위).
+ *  - 손볼 문서 목록: 규칙 놓침(manual_turns) 많은 순. 넓은 규칙(broad)·자동 호출 대상 아님은 손볼 수에서 빼고(K9·K2)
+ *    넓은 규칙은 따로 '넓은 규칙' 묶음에 색 없이 둔다(행동 글자 '규칙 확인'). 이름이 바뀐 문서(ghost) 묶음.
+ *  - 불린 턴과 지침 적용 중(guided_turns)은 가운데점 없이 두 칸으로 나눈다.
+ *  - 규칙이 없으면(①) 손볼 칸은 빈 값과 안내, 놓침 0(②)이면 '모든 규칙이 지켜졌습니다', 판정 보류(④)는 따로 센다(CON-030).
+ *
+ * 숫자 색: 히트율에는 문턱 색을 칠하지 않는다(K10). 주의 색은 손볼 문서 표식(.dh-fix-mark)에만.
+ * 가리기: 명령 서명·규칙 범위(저장소 경로)는 DH_MASK_CLASS.
+ * 의존성: lib/docs-health-api(DocsHealthState·deriveDocsHealthState), ./parts. CSS: meta-docs.css "문서 건강" 절.
+ * 호출 흐름: MetaDocsLayout [문서] 탭 → useDocsHealth → <DocsHealthOverview health onOpenDoc>.
+ */
+import type { ReactElement, ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  deriveDocsHealthState,
+  type DocsHealth,
+  type DocsHealthState,
+  type RuleHit,
+} from '../../lib/docs-health-api';
+import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RuleRatioText } from './parts';
+
+/** 문서 행을 열 때 넘기는 값 — id 가 없으면(카탈로그에 없는 문서) 그래프 재중심만 한다. */
+export interface OpenDocTarget {
+  id: number | null;
+  kind: string;
+  name: string;
+}
+
+interface Props {
+  health: DocsHealthState;
+  onOpenDoc: (doc: OpenDocTarget) => void;
+}
+
+const DAY_MS = 86_400_000;
+
+export function DocsHealthOverview({ health, onOpenDoc }: Props): ReactElement {
+  const { t } = useTranslation();
+  if (health.status === 'loading' || (health.status === 'ready' && !health.data)) {
+    return (
+      <section className="dh-overview dh-state" aria-busy="true" aria-label={t('ui:docs-health.section.aria')}>
+        <div className="dh-strip dh-strip-skeleton" aria-hidden="true">
+          <span className="sk" /><span className="sk" /><span className="sk" /><span className="sk" />
+        </div>
+        <p className="dh-faint">{t('ui:docs-health.state.loading')}</p>
+      </section>
+    );
+  }
+  if (health.status === 'unreadable' || !health.data) {
+    return (
+      <section className="dh-overview dh-state" role="alert" aria-label={t('ui:docs-health.section.aria')}>
+        <p className="dh-state-title">{t('ui:docs-health.state.failed-title')}</p>
+        <p className="dh-faint">{t('ui:docs-health.state.failed-body')}</p>
+        <button type="button" className="ds-btn ds-btn-sm" onClick={health.refresh}>{t('ui:docs-health.state.retry')}</button>
+      </section>
+    );
+  }
+  const data = health.data;
+  const view = deriveDocsHealthState(data);
+  if (view.noData) {
+    return (
+      <section className="dh-overview dh-state" aria-label={t('ui:docs-health.section.aria')}>
+        <p className="dh-state-title">{t('ui:docs-health.state.empty-title')}</p>
+        <p className="dh-faint">{t('ui:docs-health.state.empty-body')}</p>
+      </section>
+    );
+  }
+  return (
+    <section className="dh-overview" aria-label={t('ui:docs-health.section.aria')}>
+      <SummaryStrip data={data} refreshing={health.refreshing} />
+      <FixSection data={data} onOpenDoc={onOpenDoc} />
+    </section>
+  );
+}
+
+// ── 요약 띠 ────────────────────────────────────────────────────────────────
+
+function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: boolean }): ReactElement {
+  const { t } = useTranslation();
+  const view = deriveDocsHealthState(data);
+  const ov = data.overview;
+  const held = view.heldTurns + view.unknownTurns;
+  const days = Math.max(1, Math.round((data.range.to - data.range.from) / DAY_MS));
+  return (
+    <div className="dh-strip-wrap">
+      <div className="dh-strip" role="list" aria-label={t('ui:docs-health.strip.aria')}>
+        <StripCell
+          id="fix"
+          label={t('ui:docs-health.strip.fix')}
+          value={view.noRules ? null : view.needsFix}
+          tip={view.noRules ? t('ui:docs-health.strip.fix-none-tip') : t('ui:docs-health.strip.fix-tip')}
+          alert={!view.noRules && view.needsFix > 0}
+        />
+        <StripCell id="called" label={t('ui:docs-health.strip.called')} value={ov ? ov.summary.called : null} tip={t('ui:docs-health.strip.called-tip')} />
+        <StripCell id="unused" label={t('ui:docs-health.strip.unused')} value={ov ? ov.summary.unused : null} tip={t('ui:docs-health.strip.unused-tip')} />
+        <StripCell id="ghost" label={t('ui:docs-health.strip.ghost')} value={ov ? view.ghostCalls : null} tip={t('ui:docs-health.strip.ghost-tip')} />
+      </div>
+      <dl className="dh-basis">
+        <div data-basis="period" data-count={days}>
+          <dd>{t('ui:docs-health.strip.period', { count: days })}</dd>
+        </div>
+        <div data-basis="human" data-count={data.rule_summary.human_turns}>
+          <dt>{t('ui:docs-health.strip.basis')}</dt>
+          <dd>{t('ui:docs-health.strip.basis-value', { count: data.rule_summary.human_turns })}</dd>
+        </div>
+        <div data-basis="auto" data-count={data.rule_summary.auto_only_turns} data-tip={t('ui:docs-health.strip.excluded-tip')}>
+          <dt>{t('ui:docs-health.strip.excluded')}</dt>
+          <dd>{t('ui:docs-health.strip.excluded-value', { count: data.rule_summary.auto_only_turns })}</dd>
+        </div>
+        {held > 0 ? (
+          <div data-basis="held" data-count={held} data-tip={t('ui:docs-health.strip.held-tip')}>
+            <dt>{t('ui:docs-health.strip.held')}</dt>
+            <dd>{t('ui:docs-health.strip.held-value', { count: held })}</dd>
+          </div>
+        ) : null}
+        <ScopeItem data={data} />
+        {refreshing ? <div className="dh-refreshing" role="status">{t('ui:docs-health.strip.refreshing')}</div> : null}
+      </dl>
+    </div>
+  );
+}
+
+function StripCell({ id, label, value, tip, alert = false }: { id: string; label: string; value: number | null; tip: string; alert?: boolean }): ReactElement {
+  return (
+    <div className={alert ? 'dh-cell dh-cell-alert' : 'dh-cell'} role="listitem" data-cell={id} data-tip={tip}>
+      <span className="dh-cell-label">{label}</span>
+      <b className="dh-num">{value === null ? '-' : value}</b>
+    </div>
+  );
+}
+
+/** 규칙 범위 — 규칙 파일이 있는 저장소. 저장소를 모르는 규칙이 하나라도 있으면 '모든 저장소'. */
+function ScopeItem({ data }: { data: DocsHealth }): ReactElement | null {
+  const { t } = useTranslation();
+  if (data.rules.length === 0) return null;
+  const roots = data.rules.map((r) => r.repo_root);
+  const all = roots.some((r) => !r);
+  const names = [...new Set(roots.filter((r): r is string => !!r).map((r) => r.replace(/\/+$/, '').split('/').pop() || r))];
+  return (
+    <div data-basis="scope" data-tip={t('ui:docs-health.strip.scope-tip')}>
+      <dt>{t('ui:docs-health.strip.scope')}</dt>
+      <dd className={all ? undefined : DH_MASK_CLASS}>{all ? t('ui:docs-health.strip.scope-all') : names.join(', ')}</dd>
+    </div>
+  );
+}
+
+// ── 손볼 문서 ──────────────────────────────────────────────────────────────
+
+function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: OpenDocTarget) => void }): ReactElement {
+  const { t } = useTranslation();
+  const view = deriveDocsHealthState(data);
+  const ov = data.overview;
+  const idOf = (h: RuleHit): number | null => {
+    const docs = ov?.docs ?? [];
+    return (docs.find((d) => d.name === h.doc && d.kind === h.kind) ?? docs.find((d) => d.name === h.doc))?.id ?? null;
+  };
+  const missed = data.rule_hits.filter((h) => h.manual_turns > 0).sort((a, b) => b.manual_turns - a.manual_turns || a.doc.localeCompare(b.doc));
+  const fix = missed.filter((h) => !h.broad && h.auto_invocable);
+  const broad = missed.filter((h) => h.broad);
+  const ghost = ov?.ghost ?? [];
+  const held = view.heldTurns + view.unknownTurns;
+  const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
+
+  let body: ReactNode;
+  if (view.noRules) {
+    body = (
+      <div className="dh-note">
+        <p className="dh-state-title">{t('ui:docs-health.fix.no-rule-title')}</p>
+        <p className="dh-faint">{t('ui:docs-health.fix.no-rule-body')}</p>
+        <p className="dh-faint">{t('ui:docs-health.fix.no-rule-note')}</p>
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        {fix.length === 0 ? <p className="dh-note dh-faint" data-group="fix">{t('ui:docs-health.fix.zero')}</p> : null}
+        {fix.length > 0 ? (
+          <div className="dh-table" role="table" data-group="fix">
+            <FixHead />
+            {fix.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} onOpen={() => open(h)} />)}
+          </div>
+        ) : null}
+        {broad.length > 0 ? (
+          <div className="dh-table dh-group" role="table" data-group="broad">
+            <p className="dh-group-title">{t('ui:docs-health.fix.broad-group')}</p>
+            {broad.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} broad onOpen={() => open(h)} />)}
+          </div>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <div className="dh-fix">
+      <div className="dh-section-head">
+        <h3>{t('ui:docs-health.fix.title')}</h3>
+        {view.noRules ? null : <span className="dh-faint">{t('ui:docs-health.fix.order')}</span>}
+        {data.rules.length > 0 ? <span className="dh-faint">{t('ui:docs-health.fix.rules-count', { count: data.rules.length })}</span> : null}
+      </div>
+      {body}
+      {ghost.length > 0 ? (
+        <div className="dh-table dh-group" role="table" data-group="ghost">
+          <p className="dh-group-title">{t('ui:docs-health.fix.ghost-group')}</p>
+          {ghost.map((g) => (
+            <div className="dh-row dh-row-static" role="row" key={`${g.kind}:${g.name}`} data-doc={g.name}>
+              <span className="dh-row-main" role="cell">
+                <DocKindTag kind="ghost" iconOnly />
+                <span className="dh-doc-name">{g.name}</span>
+                <span className="dh-sentence">{t('ui:docs-health.fix.ghost-sentence', { count: g.calls })}</span>
+              </span>
+              <span className="dh-faint" role="cell">{t('ui:docs-health.fix.ghost-unregistered')}</span>
+              <span className="dh-go" role="cell">{t('ui:docs-health.fix.ghost-go')}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {held > 0 && !view.noRules ? (
+        <p className="dh-held" data-count={held}>
+          <span>{t('ui:docs-health.fix.held', { count: held })}</span>
+          <span className="dh-faint">{t('ui:docs-health.fix.held-note')}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function FixHead(): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <div className="dh-row dh-row-head" role="row">
+      <span role="columnheader">{t('ui:docs-health.fix.col-doc')}</span>
+      <span role="columnheader" className="dh-col-num">{t('ui:docs-health.fix.col-called')}</span>
+      <span role="columnheader" className="dh-col-num" data-tip={t('ui:docs-health.fix.col-guided-tip')}>{t('ui:docs-health.fix.col-guided')}</span>
+      <span role="columnheader" className="dh-col-num">{t('ui:docs-health.fix.col-rate')}</span>
+      <span role="columnheader" className="dh-col-num" data-tip={t('ui:docs-health.fix.col-manual-tip')}>{t('ui:docs-health.fix.col-manual')}</span>
+      <span role="columnheader" />
+    </div>
+  );
+}
+
+function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean; onOpen: () => void }): ReactElement {
+  const { t } = useTranslation();
+  const total = hit.called_turns + hit.manual_turns;
+  const pct = total > 0 ? Math.round((hit.called_turns / total) * 100) : 0;
+  return (
+    <div className={broad ? 'dh-row dh-row-broad' : 'dh-row'} role="row" data-doc={hit.doc}>
+      <button type="button" className="dh-row-main" role="cell" onClick={onOpen}>
+        {broad ? null : <span className="dh-fix-mark" aria-hidden="true" />}
+        <DocKindTag kind={hit.kind} iconOnly />
+        <span className="dh-doc-name">{hit.doc}</span>
+        {broad ? <BroadRuleTag /> : null}
+        <span className="dh-sentence" data-called={hit.called_turns} data-total={total}>
+          {t('ui:docs-health.fix.sentence', { total, called: hit.called_turns })}
+        </span>
+        <span className="dh-meter" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+        <span className="dh-sigs">
+          {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`}>{s}</code>)}
+        </span>
+      </button>
+      <span role="cell" className="dh-col-num" data-col="called">{hit.called_turns}</span>
+      <span role="cell" className="dh-col-num dh-faint" data-col="guided">{hit.guided_turns}</span>
+      <span role="cell" className="dh-col-num" data-col="rate"><RuleRatioText rule={hit} /></span>
+      <span role="cell" className="dh-col-num" data-col="manual">{hit.manual_turns}</span>
+      <span role="cell" className="dh-go">{broad ? t('ui:docs-health.fix.broad-go') : t('ui:docs-health.fix.go')}</span>
+    </div>
+  );
+}
