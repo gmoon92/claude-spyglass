@@ -38,7 +38,7 @@
  * 의존성: storage 카탈로그 함수, meta-docs/synchronizer.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import type { Database } from 'bun:sqlite';
 import { getMetaUsageDaily, isValidTimeZone, listMetaDocsWithUsage, type MetaDocType, type MetaUsageKind } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
@@ -53,6 +53,23 @@ function buildSourceRootExistsCache(rows: { source_root?: string | null }[]): Ma
     cache.set(root, existsSync(root));
   }
   return cache;
+}
+
+/**
+ * 파일의 실제 경로(심볼릭 링크를 푼 경로) — 같은 요청 안에서 캐시한다. 파일이 없으면 받은 경로 그대로.
+ * 프로젝트가 다른 프로젝트의 `.claude/skills` 를 링크해 쓰면 같은 SKILL.md 가 source_root 마다 다른
+ * file_path 로 저장된다. 실제 경로로 비교해야 같은 파일인지 안다.
+ */
+function makeRealpathOf(): (p: string) => string {
+  const cache = new Map<string, string>();
+  return (p) => {
+    let real = cache.get(p);
+    if (real === undefined) {
+      try { real = realpathSync(p); } catch { real = p; }
+      cache.set(p, real);
+    }
+    return real;
+  };
 }
 
 const ALLOWED_TYPES: MetaDocType[] = ['agent', 'skill', 'command'];
@@ -109,12 +126,16 @@ export async function metaDocsRouter(req: Request, db: Database): Promise<Respon
     if (group && group !== 'name') {
       return jsonResponse({ success: false, error: 'group must be "name"' }, 400);
     }
+    const realpathOf = makeRealpathOf();
     if (group === 'name') {
-      const grouped = groupMetaDocsByName(dataWithExists);
+      const grouped = groupMetaDocsByName(dataWithExists, realpathOf);
       return jsonResponse({ success: true, data: grouped, meta: { total: grouped.length } });
     }
 
-    return jsonResponse({ success: true, data: dataWithExists, meta: { total: dataWithExists.length } });
+    // source_root 로 좁힌 요청은 그 프로젝트의 카탈로그라 행을 그대로 준다. 전체 목록은 링크로 같은
+    //   파일을 가리키는 행을 1행으로 접는다(보이는 프로젝트는 source_roots·sources 로 남는다).
+    const data2 = source_root === undefined ? collapseLinkedCopies(dataWithExists, realpathOf) : dataWithExists;
+    return jsonResponse({ success: true, data: data2, meta: { total: data2.length } });
   }
 
   // GET /api/meta-docs/usage/daily
@@ -205,7 +226,7 @@ async function refreshHandler(req: Request, db: Database): Promise<Response> {
 }
 
 // =============================================================================
-// group=name — (type, name) 당 1행으로 접기 (허브 API 함정 2)
+// 행 접기 — group=name((type, name) 당 1행, 허브 API 함정 2)·링크 복사본(같은 실제 파일 1행)
 // =============================================================================
 
 type MetaDocRowWithExists = ReturnType<typeof listMetaDocsWithUsage>[number] & { source_root_exists: boolean | null };
@@ -217,23 +238,42 @@ type MetaDocRowWithExists = ReturnType<typeof listMetaDocsWithUsage>[number] & {
  * 있다 — 더하지 않고 하나만 쓴다(행마다 다를 수 없지만 안전하게 최댓값/최솟값).
  * 대표 행(id·description·file_path 등)은 삭제 안 된 행 → 실제 존재하는 source_root → 먼저 나온 행 순.
  */
-export function groupMetaDocsByName(rows: MetaDocRowWithExists[]) {
-  const groups = new Map<string, MetaDocRowWithExists[]>();
-  for (const r of rows) {
-    const k = `${r.type}\u0000${r.name}`;
-    const g = groups.get(k);
-    if (g) g.push(r); else groups.set(k, [r]);
-  }
-  return [...groups.values()].map(foldRows);
+export function groupMetaDocsByName(rows: MetaDocRowWithExists[], realpathOf: (p: string) => string = (p) => p) {
+  return foldBy(rows, (r) => `${r.type}\u0000${r.name}`, realpathOf);
 }
 
 /**
- * 같은 정의로 볼 행 묶음을 1행으로 접는다(group=name 공용).
- * 대표 행은 삭제 안 된 행 → 실제 존재하는 source_root → 먼저 나온 행 순.
+ * 링크로 같은 실제 파일을 가리키는 행(같은 type·name·실제 경로)을 1행으로 접는다.
+ * 이름만 같은 서로 다른 파일과 file_path 가 없는 행(호출만 있는 orphan)은 따로 남는다.
+ */
+export function collapseLinkedCopies(rows: MetaDocRowWithExists[], realpathOf: (p: string) => string) {
+  let orphan = 0;
+  return foldBy(
+    rows,
+    (r) => (r.file_path == null ? `\u0001${orphan++}` : `${r.type}\u0000${r.name}\u0000${realpathOf(r.file_path)}`),
+    realpathOf,
+  );
+}
+
+function foldBy(rows: MetaDocRowWithExists[], keyOf: (r: MetaDocRowWithExists) => string, realpathOf: (p: string) => string) {
+  const groups = new Map<string, MetaDocRowWithExists[]>();
+  for (const r of rows) {
+    const k = keyOf(r);
+    const g = groups.get(k);
+    if (g) g.push(r); else groups.set(k, [r]);
+  }
+  return [...groups.values()].map((g) => foldRows(g, realpathOf));
+}
+
+/**
+ * 같은 정의로 볼 행 묶음을 1행으로 접는다(group=name·링크 복사본 접기 공용).
+ * 대표 행은 삭제 안 된 행 → 실제 존재하는 source_root → 원본 파일(링크가 아닌 경로) → 먼저 나온 행 순.
  * 사용 집계는 행마다 같은 값이 복사돼 있어 더하지 않는다(최댓값/최솟값).
  */
-function foldRows(g: MetaDocRowWithExists[]) {
-  const rank = (r: MetaDocRowWithExists) => (r.deleted_at == null ? 0 : 2) + (r.source_root_exists === false ? 1 : 0);
+function foldRows(g: MetaDocRowWithExists[], realpathOf: (p: string) => string) {
+  const isLink = (r: MetaDocRowWithExists) => r.file_path != null && realpathOf(r.file_path) !== r.file_path;
+  const rank = (r: MetaDocRowWithExists) =>
+    (r.deleted_at == null ? 0 : 4) + (r.source_root_exists === false ? 2 : 0) + (isLink(r) ? 1 : 0);
   const maxOf = (vs: Array<number | null>) => vs.reduce<number | null>((a, v) => (v == null ? a : a == null ? v : Math.max(a, v)), null);
   const minOf = (vs: Array<number | null>) => vs.reduce<number | null>((a, v) => (v == null ? a : a == null ? v : Math.min(a, v)), null);
 
