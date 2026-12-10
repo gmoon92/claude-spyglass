@@ -317,7 +317,6 @@
   "main.date-filter.all.label": "保留期内全部",
   "main.date-filter.all.title": "显示仍保存的全部记录。原始记录超过保留期(默认 30 天)后会被删除，因此没有更早的记录。",
   "main.date-filter.trigger-aria": "选择日期范围",
-  "main.kbd-help.title": "键盘快捷键",
   "main.kbd-help.close": "关闭",
   "main.kbd-help.section.nav": "导航",
   "main.kbd-help.section.filter": "筛选",
@@ -839,5 +838,11 @@
   "settings-view.sheet.graph.stopped-hint": "重新启动后会从积压的记录开始同步",
   "main.date-filter.all.label-days": "保留期内全部({{days}} 天)",
   "left-panel.retention-note": "超过 {{days}} 天的会话只保留汇总",
-  "left-panel.retention-note-unknown": "超过保留期的会话只保留汇总"
+  "left-panel.retention-note-unknown": "超过保留期的会话只保留汇总",
+  "help.title": "帮助",
+  "help.tab.glossary": "术语",
+  "help.tab.keys": "快捷键",
+  "help.glossary.context.title": "上下文窗口",
+  "help.glossary.context.vs-quota": "这里的上限是模型一次能读取的量，与订阅限额不同。",
+  "help.glossary.quota.desc": "Claude 订阅在每个 5 小时窗口和每周窗口内可使用的量。用完后，在恢复之前请求会被拒绝。"
 }

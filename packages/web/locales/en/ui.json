@@ -318,7 +318,6 @@
   "main.date-filter.all.label": "All retained",
   "main.date-filter.all.title": "Shows every record still stored. Raw records are deleted after the retention period (30 days by default), so nothing older is here.",
   "main.date-filter.trigger-aria": "Select date range",
-  "main.kbd-help.title": "Keyboard shortcuts",
   "main.kbd-help.close": "Close",
   "main.kbd-help.section.nav": "Navigation",
   "main.kbd-help.section.filter": "Filter",
@@ -840,5 +839,11 @@
   "settings-view.sheet.graph.stopped-hint": "Restart it to catch up on missed records",
   "main.date-filter.all.label-days": "All retained ({{days}} days)",
   "left-panel.retention-note": "Sessions older than {{days}} days keep only summaries",
-  "left-panel.retention-note-unknown": "Sessions older than the retention period keep only summaries"
+  "left-panel.retention-note-unknown": "Sessions older than the retention period keep only summaries",
+  "help.title": "Help",
+  "help.tab.glossary": "Terms",
+  "help.tab.keys": "Shortcuts",
+  "help.glossary.context.title": "Context window",
+  "help.glossary.context.vs-quota": "This limit is how much the model can read at once. It is not the subscription limit.",
+  "help.glossary.quota.desc": "How much your Claude subscription can use in each 5-hour window and each weekly window. Once used up, requests are rejected until it resets."
 }

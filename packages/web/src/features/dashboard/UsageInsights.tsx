@@ -14,9 +14,10 @@
  *   components/render/extract(extractFirstPrompt — 세션 행과 같은 제목), react-i18next(ui:usage-insights.*).
  * 호출 흐름: BrowseLayout .charts-inner(기본 화면) → <UsageInsights project sessions onOpenSession/> → useUsageToday → View.
  */
-import type { ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
+import { USAGE_METHOD } from './usage-method';
 import { extractFirstPrompt } from '../../components/render/extract';
 import { useUsageToday, type UsageToday } from '../../lib/usage-insights-api';
 import { Chevron } from '../../components/design-system/icons/Chevron';
@@ -108,10 +109,9 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
         <details className="usage-method">
           <summary><Chevron className="ds-chevron usage-method-chevron" size={10} aria-hidden="true" />{t(`${K}.method`)}</summary>
           <dl>
-            <dt>{t(`${K}.method-input`)}</dt><dd>× 1</dd>
-            <dt>{t(`${K}.method-cache-write`)}</dt><dd>× 1.25</dd>
-            <dt>{t(`${K}.method-cache-read`)}</dt><dd>× 0.1</dd>
-            <dt>{t(`${K}.method-output`)}</dt><dd>× 5</dd>
+            {USAGE_METHOD.map(([key, factor]) => (
+              <Fragment key={key}><dt>{t(key)}</dt><dd>{factor}</dd></Fragment>
+            ))}
           </dl>
           <p>{t(`${K}.raw-today`, { tokens: fmtToken(data.tokens) })}</p>
           <p>{t(`${K}.not-billing`)}</p>

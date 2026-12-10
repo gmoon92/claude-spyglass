@@ -317,7 +317,6 @@
   "main.date-filter.all.label": "보관 기간 전체",
   "main.date-filter.all.title": "보관 중인 기록 전체를 봅니다. 원본 기록은 보관 기간(기본 30일)이 지나면 지워져, 그보다 오래된 기록은 없습니다.",
   "main.date-filter.trigger-aria": "날짜 범위 선택",
-  "main.kbd-help.title": "키보드 단축키",
   "main.kbd-help.close": "닫기",
   "main.kbd-help.section.nav": "탐색",
   "main.kbd-help.section.filter": "필터",
@@ -839,5 +838,11 @@
   "settings-view.sheet.graph.stopped-hint": "다시 시작하면 밀린 기록부터 반영합니다",
   "main.date-filter.all.label-days": "보관 기간 전체({{days}}일)",
   "left-panel.retention-note": "{{days}}일보다 오래된 세션은 요약만 남습니다",
-  "left-panel.retention-note-unknown": "보관 기간보다 오래된 세션은 요약만 남습니다"
+  "left-panel.retention-note-unknown": "보관 기간보다 오래된 세션은 요약만 남습니다",
+  "help.title": "도움말",
+  "help.tab.glossary": "용어",
+  "help.tab.keys": "단축키",
+  "help.glossary.context.title": "컨텍스트 창",
+  "help.glossary.context.vs-quota": "여기서 말하는 한도는 모델이 한 번에 읽을 수 있는 양이고, 구독 한도와는 다릅니다.",
+  "help.glossary.quota.desc": "Claude 구독이 5시간 창과 주간 창마다 쓸 수 있는 양입니다. 다 쓰면 다시 찰 때까지 요청이 거절됩니다."
 }
