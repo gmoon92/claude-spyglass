@@ -20,6 +20,7 @@ import type { ReactElement } from 'react';
 import { i18next } from '../../lib/i18n';
 import { fmtToken, fmtRelative } from '../../lib/formatters';
 import { extractFirstPrompt } from './extract';
+import { sessionTitleOf } from '../../features/session-detail/session-title';
 import { BloatedSysBadge } from './anomaly-badges';
 import { getBloatedSysFor } from '../../stores/anomaly-store';
 import { StatusActive, StatusStale, StatusEnded } from '../design-system/icons';
@@ -35,6 +36,8 @@ interface SessionLike {
   ended_at?: string | number | null;
   live_state?: string | null;
   first_prompt_payload?: string | null;
+  /** 첫 사람 입력(4.17 F31). 없으면 null(자동 입력만), 필드 자체가 없으면 옛 서버. */
+  first_human_prompt?: { text: string } | null;
   total_tokens?: number;
   bloated_sys?: unknown;
 }
@@ -84,7 +87,9 @@ export function SessionRow({
     statusTone = 'active';
   }
   const shortId = s.id.slice(0, 8);
-  const preview = extractFirstPrompt(s.first_prompt_payload);
+  // 미리보기 = 첫 사람 입력(4.17 F31, 상세 머리와 같은 글). 옛 서버(필드 없음)면 예전처럼 첫 프롬프트.
+  const title = sessionTitleOf(s);
+  const preview = title.state === 'text' ? title.text : title.state === 'unknown' ? extractFirstPrompt(s.first_prompt_payload) : '';
   const rel = fmtRelative(s.started_at);
   // bloated dot 소스 — 단건 fetch(s.bloated_sys) 우선, 없으면 anomaly-store 비반응형 읽기(원본 동치).
   const bloatedSrc = s.bloated_sys || getBloatedSysFor(s.id);
@@ -120,6 +125,8 @@ export function SessionRow({
           <div className="sess-row-preview" data-tip={preview}>
             {preview}
           </div>
+        ) : title.state === 'none' ? (
+          <div className="sess-row-preview is-auto">{t('ui:detail-view.auto-only-title')}</div>
         ) : null}
       </td>
     </tr>

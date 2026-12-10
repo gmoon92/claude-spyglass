@@ -731,5 +731,6 @@
   "docs-health.detail.facts.merged": "合并了同一文件的 {{count}} 处",
   "docs-health.detail.facts.model": "实际模型",
   "docs-health.detail.facts.model-session": "调用会话的模型",
-  "docs-health.detail.facts.last-called": "最后调用"
+  "docs-health.detail.facts.last-called": "最后调用",
+  "detail-view.auto-only-title": "仅有自动输入的会话"
 }

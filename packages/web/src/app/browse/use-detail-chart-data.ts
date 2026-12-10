@@ -22,9 +22,10 @@ import {
 } from '../../features/dashboard/detail-chart-data';
 import type { TurnRow } from '../../features/session-detail/turns-fetcher';
 import { useAppStore } from '../../stores/app-store';
+import type { SessionTitle } from '../../features/session-detail/session-title';
 
 /** SessionDetailContainer.onDetailData 가 올려 주는 값. */
-export type DetailData = { turns: TurnRow[]; loading: boolean; contextSaturation: unknown };
+export type DetailData = { turns: TurnRow[]; loading: boolean; contextSaturation: unknown; title: SessionTitle };
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -34,6 +35,8 @@ export interface DetailChartData {
   contextTurns: ReturnType<typeof toContextTurns>;
   donutCache: DonutDatum[];
   donutPending: { label: string; title: string } | null;
+  /** 세션 제목 = 첫 사람 입력(4.17 F31). 상세 머리가 쓴다. */
+  detailTitle: SessionTitle;
 }
 
 export function useDetailChartData(detailActive: boolean, tx: Translate): DetailChartData {
@@ -42,6 +45,7 @@ export function useDetailChartData(detailActive: boolean, tx: Translate): Detail
     turns: [],
     loading: false,
     contextSaturation: null,
+    title: { state: 'unknown' },
   });
   const onDetailData = useCallback((d: DetailData) => setDetailData(d), []);
   const detailTurns = detailData.turns;
@@ -86,5 +90,5 @@ export function useDetailChartData(detailActive: boolean, tx: Translate): Detail
     setChartMode(detailActive ? 'detail' : 'default');
   }, [detailActive, setChartMode]);
 
-  return { onDetailData, detailLoading, contextTurns, donutCache, donutPending };
+  return { onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle: detailData.title };
 }

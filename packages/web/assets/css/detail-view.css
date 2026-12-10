@@ -1,6 +1,9 @@
 /* ── DETAIL META (ADR-017 — chartSection 헤더 안에 배치) ───────────────── */
 /* 기존 .detail-header DOM은 제거됨. .chart-detail-meta 자손으로 동작 */
 .detail-session-id { font-size: var(--font-meta); color: var(--accent); font-family: monospace; flex-shrink: 0; font-weight: var(--weight-strong); }
+/* 세션 제목 = 첫 사람 입력(4.17 F31). 머리에서 가장 먼저 읽히고, 넘치면 말줄임. 자동 입력만 있으면 흐린 글씨. */
+.detail-session-title { font-size: var(--font-meta); font-weight: var(--weight-strong); min-width: 0; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-session-title.is-auto, .sess-row-preview.is-auto { font-weight: normal; opacity: 0.7; }
 .detail-project    { font-size: var(--font-meta); color: var(--text-muted); flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail-tokens     { font-size: var(--font-meta); color: var(--text); flex-shrink: 0; white-space: nowrap; margin-left: auto; font-weight: var(--weight-strong); }
 .detail-ended-at   { font-size: var(--font-meta); color: var(--text-muted); flex-shrink: 0; white-space: nowrap; }
