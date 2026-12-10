@@ -85,6 +85,8 @@ export interface NormalizedHookPayload {
   //  - 사용자가 `/foo` 입력 시 prompt에 <command-name>foo</command-name>로 들어옴
   //  - Behavior Definitions(type='command') 카탈로그와 매칭되는 키
   slash_command?: string | null;
+  /** Migration 078: 프롬프트 행 턴 출처 — prompt-origin.ts classifyPromptOrigin. 다른 행은 없음. */
+  prompt_origin?: 'human' | 'auto' | 'unknown' | null;
   /**
    * 이 도구 호출이 속한 API 응답 id(transcript message.id). 프록시 매칭(proxy_tool_uses)이 없을 때
    * api_request_id 로 쓴다 — 프록시 없는 세션도 같은 응답의 병렬 도구 행을 한 번만 세게(ux-clarity A6·D-3).
