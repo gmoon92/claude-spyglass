@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
+import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, TOOL_COMMAND_MAX } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
 import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeResult, type RuleHit } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
@@ -266,13 +266,20 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange, now: num
 
   const signatures = rules.flatMap((r) => r.signatures);
   const visibleMatch = (cmd: string): boolean => signatures.some((s) => matchSignature(cmd, s) !== null);
-  // 풀 행: 잘린 행 전부 + 앞 80자에 서명이 보이는 행(저장소 판정에 cwd 가 필요).
-  const toDecode = rules.length === 0 ? [] : events.bash.filter((b) => b.truncated || visibleMatch(b.detail));
+  // 이미 아는 원문: tool_command(Migration 082) 또는 잘리지 않은 앞 80자. 상한(4,096자)에 닿은 원문은 뒤가 잘렸을 수 있어 모름.
+  const knownCommand = (b: (typeof events.bash)[number]): string | null =>
+    b.command !== null && b.command.length < TOOL_COMMAND_MAX ? b.command : b.truncated ? null : b.detail;
+  // payload 를 풀 행: 원문을 모르는 행(082 이전·채우기 전) + 원문에 서명이 맞은 행(저장소 판정에 cwd 가 필요).
+  //   원문을 알고 서명이 없는 행은 판정에 쓰이지 않아 풀지 않는다 — 콜드 계산의 행마다 payload 조회를 없앤다.
+  const toDecode = rules.length === 0 ? [] : events.bash.filter((b) => {
+    const known = knownCommand(b);
+    return known === null || visibleMatch(known);
+  });
   const decoded = loadBashCommandsMemo(db, toDecode.map((b) => b.id), now);
   const commands: JudgeCommand[] = toDecode.map((b) => {
     const d = decoded.get(b.id);
-    // 원문을 못 풀면 보이는 앞부분만(서명이 보이면 cwd 없이 → 보류), 안 보이면 판정에 쓰지 않는다.
-    const command = d?.command ?? (visibleMatch(b.detail) ? b.detail : null);
+    // 원문을 못 풀면 아는 원문, 그것도 없으면 보이는 앞부분만(서명이 보이면 cwd 없이 → 보류), 안 보이면 판정에 쓰지 않는다.
+    const command = d?.command ?? knownCommand(b) ?? b.command ?? (visibleMatch(b.detail) ? b.detail : null);
     return { session_id: b.session_id, turn_id: b.turn_id, timestamp: b.timestamp, command, cwd: d?.cwd ?? null };
   });
 

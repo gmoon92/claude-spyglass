@@ -53,7 +53,9 @@ beforeAll(() => {
   createSession(db.instance, { id: 's1', project_name: 'hub', started_at: NOW - 3_600_000 });
 
   // T1 사람: 스킬로 커밋(불림). T2 자동 알림: 같은 묶음.
+  //   앞 80자를 넘지만 서명이 없는 명령 — 원문 컬럼(082)으로 보이므로 payload 를 풀 필요가 없다.
   prompt('T1', '커밋해 줘'); skill('T1', 'commit'); bash('T1', 'git commit -m a');
+  bash('T1', `cd ${ROOT} && bun test ./packages/a.test.ts ./packages/b.test.ts ./packages/c.test.ts ./packages/d.test.ts`);
   prompt('T2', 'You have 1 orchestration message. Run `orca orchestration check`.'); bash('T2', 'git commit -m b');
   // T2 와 T3 사이 컨텍스트 압축 — 없으면 T3 손 커밋은 T1 의 commit 지침이 남은 '지침 적용 중'(불림)이다.
   seq += 1;
@@ -101,6 +103,13 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(hit('push').evidence.map((e: any) => e.turn_id)).toEqual(['T4']);
     expect(hit('notify')).toMatchObject({ called_turns: 0, manual_turns: 0, hit_rate: null });
     expect(body.data.rule_summary).toMatchObject({ human_turns: 3, auto_only_turns: 0, unknown_turns: 0 });
+  });
+
+  it('payload 는 서명이 맞은 Bash 행(저장소 판정용 cwd)만 푼다 — 원문은 tool_command 로 본다(082)', async () => {
+    clearDocsHealthCache();
+    const { body } = await get();
+    // Bash 6행 중 서명(git commit·git push·curl)이 맞은 5행만. 서명 없는 긴 명령은 풀지 않는다.
+    expect(body.data.rule_summary.decoded_commands).toBe(5);
   });
 
   it('기간 밖이면 묶음이 없다', async () => {

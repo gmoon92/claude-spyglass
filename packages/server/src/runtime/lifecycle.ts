@@ -44,6 +44,7 @@ import { registerServedEndpoints } from '@spyglass/types';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
 import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
 import { startPromptOriginBackfill } from '../hook/prompt-origin-backfill';
+import { startBashCommandBackfill } from '../hook/bash-command-backfill';
 import { startSlashCommandBackfill } from '../hook/slash-command-backfill';
 import { warmDocsHealth } from '../routes/docs-health';
 import { setDocsHealthRunner } from '../hit-rate/service';
@@ -159,6 +160,12 @@ export function startServer(options: {
   {
     const target = db;
     startPromptOriginBackfill(target.instance, getActiveKey(), () => target === db);
+  }
+
+  // Migration 082: 이전 Bash 행의 원문 명령을 배경에서 채운다 — 문서 건강 계산이 행마다 payload 를 읽지 않게. 시작을 막지 않는다.
+  {
+    const target = db;
+    startBashCommandBackfill(target.instance, getActiveKey(), () => target === db);
   }
 
   // 일별 유지보수 스케줄 시작 (시작 시 즉시 + 1시간 인터벌로 날짜 변경 감지)
