@@ -603,7 +603,7 @@
   "settings-view.sheet.storage.failed": "无法确认存储空间",
   "settings-view.sheet.storage.loading": "正在确认存储空间",
   "usage-insights.label": "用量",
-  "usage-insights.label-tip": "按公开单价比例为各类令牌加权后的值。这不是账单金额。",
+  "usage-insights.label-tip": "按公开单价比例为各类词元加权后的值。这不是账单金额。",
   "usage-insights.period": "最近 14 天",
   "usage-insights.today-aria": "今天用量 {{weight}}",
   "usage-insights.ratio": "平时的 {{ratio}} 倍",
@@ -618,7 +618,7 @@
   "usage-insights.method-output": "输出",
   "usage-insights.method-cache-write": "缓存写入",
   "usage-insights.method-cache-read": "缓存读取",
-  "usage-insights.raw-today": "今天原始令牌 {{tokens}}",
+  "usage-insights.raw-today": "今天原始词元 {{tokens}}",
   "usage-insights.not-billing": "这不是账单金额",
   "usage-insights.top-period": "今天"
 }

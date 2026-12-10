@@ -46,8 +46,8 @@ describe('평평한 키 해석', () => {
 
   it('{{var}} 여러 개를 치환한다', async () => {
     const i = await instance('en');
-    const out = i.t('ui:usage-insights.average', { days: 14, tokens: '63.4M' });
-    expect(out).toContain('14');
+    const out = i.t('ui:usage-insights.day-tip', { date: 'Dec 4', weight: '63.4M' });
+    expect(out).toContain('Dec 4');
     expect(out).toContain('63.4M');
     expect(out).not.toContain('{{');
   });
