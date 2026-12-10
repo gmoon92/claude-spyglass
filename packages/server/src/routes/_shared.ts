@@ -35,6 +35,8 @@ export interface ApiResponse<T = unknown> {
     prologue_count?: number;
     /** prompt 행이 없는 진행 중 세션을 단일 implicit turn으로 합성해 반환한 경우 표지 */
     implicit_turn?: boolean;
+    /** /api/proxy-requests?session_id=: 세션 전체 건수(상한을 넘으면 data 는 가장 최근 limit 건) */
+    session_total?: number;
     /** /api/conversations: MAX_ROWS 상한에 걸려 결과가 잘렸는지 표지 */
     truncated?: boolean;
     /** /api/friction: 집계에 쓴 이벤트 수(상한에 걸렸으면 truncated=true) */

@@ -320,6 +320,7 @@ export {
   createProxyRequest,
   getRecentProxyRequests,
   getProxyRequestsBySession,
+  countProxyRequestsBySession,
   getProxyRequestsBySystemHash,
   getSystemPromptUsageStats,
   getProxyRequestById,

@@ -70,6 +70,8 @@ export interface LLMInputProps {
   decodeError?: string | null;
   /** 세션 proxy 목록 — 있으면 드롭다운 렌더, 비면 생략(전역 latest 폴백). */
   proxyList?: ProxyMeta[];
+  /** 세션 전체 proxy 요청 수 — proxyList 가 상한으로 잘렸으면(최근 것만) 번호·건수를 세션 기준으로 맞춘다. 없으면 목록 길이. */
+  proxyTotal?: number;
   /** 드롭다운 변경 콜백(레거시 renderLlmInput 위임). */
   onSelectProxy?: (id: string) => void;
   /** ref_count 칩 클릭 — 레거시 팝오버(fetch+append) 위임. presentation 은 fetch 안 함. */
@@ -99,18 +101,22 @@ const tokOrDash = (n: number | null | undefined): string => (n ? fmtToken(n) : '
  */
 function ProxyChip({
   proxyList,
+  proxyTotal,
   activeId,
   onSelect,
 }: {
   proxyList: ProxyMeta[];
+  proxyTotal?: number;
   activeId: string;
   onSelect?: (id: string) => void;
 }): ReactElement {
   const { t } = useTranslation();
-  const total = proxyList.length;
+  // 목록은 세션의 최근 것들(오름차순) — 앞에서 빠진 건수만큼 번호를 민다(643건 중 마지막 500건이면 144번째부터).
+  const total = Math.max(proxyList.length, proxyTotal ?? 0);
+  const offset = total - proxyList.length;
   const activeIdx = proxyList.findIndex((r) => r.id === activeId);
   const cur = activeIdx >= 0 ? proxyList[activeIdx] : null;
-  const n = activeIdx >= 0 ? activeIdx + 1 : '?';
+  const n = activeIdx >= 0 ? offset + activeIdx + 1 : '?';
   const tip = t('ui:llm-input.chat.proxy-chip-tip', {
     count: total,
     n,
@@ -131,7 +137,7 @@ function ProxyChip({
       >
         {proxyList.map((r, i) => {
           const label = t('ui:llm-input.chat.proxy-option', {
-            n: i + 1,
+            n: offset + i + 1,
             time: r.timestamp ? fmtTime(r.timestamp) : '—',
             model: modelLabel(r.model),
             in: tokOrDash(r.tokens_input),
@@ -164,6 +170,7 @@ export function LLMInput(props: LLMInputProps): ReactElement {
     messages,
     decodeError = null,
     proxyList = [],
+    proxyTotal,
     onSelectProxy,
     onRefsClick,
     initialSearch = '',
@@ -186,7 +193,7 @@ export function LLMInput(props: LLMInputProps): ReactElement {
       <div className="llm-input-abar-head">
         <div className="llm-input-abar">
           {proxyList.length > 0 ? (
-            <ProxyChip proxyList={proxyList} activeId={requestId} onSelect={onSelectProxy} />
+            <ProxyChip proxyList={proxyList} proxyTotal={proxyTotal} activeId={requestId} onSelect={onSelectProxy} />
           ) : null}
           <span className="llm-input-abar-meta">
             <span className="pill" data-tip={requestId}>{t('ui:llm-input.chat.req-label', { id: requestId.slice(0, 8) || '—' })}</span>

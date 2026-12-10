@@ -27,25 +27,42 @@ function signalOf(signal?: AbortSignal): AbortSignal {
 // ── proxy 목록(세션 컨텍스트 셀렉터 + latest 선택) ───────────────────────────
 const ProxyMetaSchema = z.object({ id: z.string() }).passthrough();
 export type ProxyMetaRow = z.infer<typeof ProxyMetaSchema>;
-const ProxyListEnvelope = z.object({ data: z.array(ProxyMetaSchema) }).passthrough();
+const ProxyListEnvelope = z
+  .object({
+    data: z.array(ProxyMetaSchema),
+    meta: z.object({ session_total: z.number().optional() }).passthrough().optional(),
+  })
+  .passthrough();
+
+/** 세션 proxy 목록 — rows 는 오름차순(상한을 넘으면 가장 최근 것들), total 은 세션 전체 건수. */
+export interface SessionProxyList {
+  rows: ProxyMetaRow[];
+  total: number;
+}
+
+const EMPTY_PROXY_LIST: SessionProxyList = { rows: [], total: 0 };
 
 /**
- * GET /api/proxy-requests?session_id=&limit=500 — 세션의 proxy 요청 메타 목록(timestamp 오름차순 가정).
- * 원본 ensureSessionProxyList. 실패/abort 는 빈 배열 폴백.
+ * GET /api/proxy-requests?session_id=&limit=500 — 세션의 proxy 요청 메타 목록(timestamp 오름차순).
+ * 서버는 상한을 넘으면 가장 최근 500건을 주고 meta.session_total 에 전체 건수를 싣는다(버그 H1 —
+ * 예전엔 앞에서 500건을 잘라 긴 세션의 최근 대화가 빠졌다). session_total 이 없으면 받은 건수가 전체.
+ * 원본 ensureSessionProxyList. 실패/abort 는 빈 목록 폴백.
  */
 export async function fetchSessionProxyList(
   sessionId: string | null | undefined,
   signal?: AbortSignal,
-): Promise<ProxyMetaRow[]> {
-  if (!sessionId) return [];
+): Promise<SessionProxyList> {
+  if (!sessionId) return EMPTY_PROXY_LIST;
   try {
     const url = `${API}/api/proxy-requests?session_id=${encodeURIComponent(sessionId)}&limit=500`;
     const res = await fetch(url, { signal: signalOf(signal) });
-    if (!res.ok) return [];
+    if (!res.ok) return EMPTY_PROXY_LIST;
     const parsed = ProxyListEnvelope.safeParse(await res.json());
-    return parsed.success ? parsed.data.data : [];
+    if (!parsed.success) return EMPTY_PROXY_LIST;
+    const rows = parsed.data.data;
+    return { rows, total: Math.max(rows.length, parsed.data.meta?.session_total ?? 0) };
   } catch {
-    return [];
+    return EMPTY_PROXY_LIST;
   }
 }
 

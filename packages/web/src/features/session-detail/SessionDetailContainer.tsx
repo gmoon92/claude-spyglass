@@ -218,6 +218,7 @@ export function SessionDetailContainer({
               messages={llm.messages as never}
               decodeError={llm.decodeError}
               proxyList={llm.proxyList as never}
+              proxyTotal={llm.proxyTotal}
               onSelectProxy={llm.selectProxy}
               isLive={llm.isLive}
               pendingNewCount={llm.pendingNewCount}

@@ -108,6 +108,16 @@ describe('LLMInput — proxy 셀렉터(세션 데이터 props)', () => {
     expect(out).not.toContain('10+5');
   });
 
+  it('목록이 상한으로 잘렸으면 번호·건수는 세션 기준(643건 중 643번째) — 버그 H1', () => {
+    globalThis.__setTestT?.((k, v) => (v ? `${k}|${JSON.stringify(v)}` : k));
+    const out = html(<LLMInput {...baseProps} requestId="p-002" proxyList={proxyList} proxyTotal={643} />);
+    expect(out).toContain('ui:llm-input.chat.proxy-chip|{&quot;n&quot;:643,');
+    expect(out).toContain('ui:llm-input.chat.proxy-chip-tip|{&quot;count&quot;:643,&quot;n&quot;:643,');
+    expect(out).toContain('ui:llm-input.proxy-selector-label|{&quot;count&quot;:643}');
+    expect(out).toContain('ui:llm-input.chat.proxy-option|{&quot;n&quot;:642,');
+    expect(out).not.toContain('ui:llm-input.chat.proxy-option|{&quot;n&quot;:1,');
+  });
+
   it('proxyList 비면 칩 생략(전역 latest 폴백)', () => {
     const out = html(<LLMInput {...baseProps} proxyList={[]} />);
     expect(out).not.toContain('llm-input-abar-proxy');

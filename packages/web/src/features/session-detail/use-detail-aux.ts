@@ -47,7 +47,10 @@ export interface UseLlmInputResult {
   systemMeta: SystemPromptResult['meta'];
   messages: unknown[];
   decodeError: string | null;
+  /** 세션 proxy 요청 오름차순 — 상한(500)을 넘는 세션은 가장 최근 것들만. */
   proxyList: ProxyMetaRow[];
+  /** 세션 전체 proxy 요청 수(proxyList 가 잘렸으면 그보다 크다) — 칩 번호를 세션 기준으로 맞춘다. */
+  proxyTotal: number;
   /** 셀렉터 변경 — 다른 proxy 요청 선택(원본 renderLlmInput 재호출). 수동 선택은 LIVE 추적 해제. */
   selectProxy: (id: string) => void;
   /**
@@ -84,6 +87,10 @@ export function useLlmInput(
   enabled: boolean,
 ): UseLlmInputResult {
   const [proxyList, setProxyList] = useState<ProxyMetaRow[]>([]);
+  const [proxyTotal, setProxyTotal] = useState(0);
+  // SSE effect 가 "이미 목록에 있나" 를 updater 밖에서 보려는 거울(updater 안 setState 는 StrictMode 에서 두 번 돈다).
+  const proxyListRef = useRef<ProxyMetaRow[]>(proxyList);
+  proxyListRef.current = proxyList;
   const [requestId, setRequestId] = useState<string>('');
   const [systemHash, setSystemHash] = useState<string | null>(null);
   const [systemSize, setSystemSize] = useState<number | null>(null);
@@ -115,9 +122,10 @@ export function useLlmInput(
     lastSeenProxyRef.current = null;
     lastHookRef.current = null;
     (async () => {
-      const list = await fetchSessionProxyList(sessionId, controller.signal);
+      const { rows: list, total } = await fetchSessionProxyList(sessionId, controller.signal);
       if (controller.signal.aborted) return;
       setProxyList(list);
+      setProxyTotal(total);
       const latest = pickLatest(list);
       setRequestId(latest ? latest.id : '');
       if (latest) lastSeenProxyRef.current = latest.id;
@@ -133,7 +141,11 @@ export function useLlmInput(
     lastSeenProxyRef.current = newest.id;
     // ProxyMetaRow 는 { id } + passthrough — NewProxyRequestEvent 가 그대로 호환(셀렉터 칩 필드 보유).
     const row = newest as unknown as ProxyMetaRow;
-    setProxyList((prev) => (prev.some((r) => r.id === row.id) ? prev : [row, ...prev]));
+    // 목록은 오름차순 — 새 요청은 끝에 붙인다(앞에 붙이면 새 요청이 "1번째"가 되고 번호가 밀린다).
+    if (!proxyListRef.current.some((r) => r.id === row.id)) {
+      setProxyList((prev) => (prev.some((r) => r.id === row.id) ? prev : [...prev, row]));
+      setProxyTotal((n) => n + 1);
+    }
     // 새 proxy(완성 턴) 도착 = "작성 중" 종료 — 메시지가 도착했으니 타이핑 버블 해제.
     setTyping(false);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
@@ -221,6 +233,7 @@ export function useLlmInput(
     messages,
     decodeError,
     proxyList,
+    proxyTotal,
     selectProxy,
     isLive: following,
     pendingNewCount,
