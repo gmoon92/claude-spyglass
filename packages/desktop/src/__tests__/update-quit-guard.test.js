@@ -7,6 +7,8 @@
  *   반환값을 그대로 response 로 넘기고(시트 경로의 "음수면 cancelId" 보정 없음), 버튼 tag 는 순번이다. AppKit 의
  *   NSModalResponseCancel 은 0 이라, 사용자가 누르지 않고 모달이 끝나면 첫 버튼(= 업데이트 후 다시 시작)과 구별되지 않는다.
  *   → response 만 믿지 않고, 종료 요청이 들어왔으면 확인 뒤에도 진행하지 않는다.
+ * 버그 2(ops 확인): Caskroom/spyglass-app 이 있는 머신에서는 개발 실행(electron ., 패키징 안 됨)도 isBrewInstall()=true 라
+ *   알림을 누르면 진짜 `brew upgrade --cask` 가 돌았다. → 패키징된 앱만 brew 로 업데이트·서버 맞추기를 한다.
  *
  * electron·brew·업데이트 출처는 모듈 mock(화면에 아무것도 띄우지 않는다).
  */
@@ -94,6 +96,33 @@ describe('확인 창이 열린 채 종료 요청', () => {
     updater.offerServerUpgrade({ version: '4.15.0', channel: 'brew' }, {
       confirm: async () => { updater.setQuitting(true); return true; },
     });
+    await updater.applyServerUpgrade();
+    expect(calls.serverUpgrade).toBe(0);
+  });
+});
+
+describe('개발 실행(패키징 안 된 앱)', () => {
+  it('Caskroom 이 있어도 brew 업데이트를 제안·실행하지 않는다', async () => {
+    electronApp.isPackaged = false;
+    await updater.checkForUpdates();
+    expect(updater.updateOffer.get()).toBeNull();
+    await updater.applyUpdate();
+    expect(calls.upgrade).toBe(0);
+  });
+
+  it('주기 확인은 조용히 넘어가고, 메뉴 확인은 릴리스 페이지만 연다', async () => {
+    electronApp.isPackaged = false;
+    await updater.checkForUpdates();
+    expect(calls.external).toBe(0);
+    await updater.checkForUpdates({ interactive: true });
+    expect(calls.external).toBe(1);
+    expect(calls.upgrade).toBe(0);
+  });
+
+  it('brew services 서버 맞추기도 제안하지 않는다', async () => {
+    electronApp.isPackaged = false;
+    updater.offerServerUpgrade({ version: '4.15.0', channel: 'brew' }, { confirm: async () => true });
+    expect(updater.serverUpgradeOffer.get()).toBeNull();
     await updater.applyServerUpgrade();
     expect(calls.serverUpgrade).toBe(0);
   });
