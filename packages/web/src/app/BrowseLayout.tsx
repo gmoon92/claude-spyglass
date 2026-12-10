@@ -40,7 +40,6 @@ import { SessionDetailContainer } from '../features/session-detail';
 import { ContextChart } from '../features/dashboard/ContextChart';
 import { DateRangeDropdown, rangeLabel } from '../components/DateRangeDropdown';
 import { useInRouterContext } from 'react-router-dom';
-import { StatusLine } from '../features/dashboard/StatusLine';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
@@ -235,7 +234,6 @@ export function BrowseLayout(): ReactElement {
       <main className="right-panel" data-testid="browse-main">
         {/* 상태 한 줄(ux-clarity D1) — 수집·업데이트·설정 누락을 한 줄로. 칸을 누르면 설정의 그 구역(/settings#hooks)으로
             가므로 라우터 안에서만 그린다(라우터 없이 BrowseLayout 만 렌더하는 테스트 호환). */}
-        {inRouter ? <StatusLine /> : null}
         {/* ── chartSection(원본 :395) — 차트 섹션 카드. CSS 는 #chartSection/.view-section 키. ──
             이슈1: detail 모드(세션 선택) 시 chart-mode-detail 클래스 부여(레거시 setChartMode).
             CSS(default-view.css :88~95,:254~258)가 이 클래스로 timeline/timeline-meta/chart-default-meta 를

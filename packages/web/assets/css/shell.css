@@ -82,3 +82,44 @@
   .product-rail button[aria-current]::before { inset: auto 10px -4px; width: auto; height: 2px; }
   .product-view { grid-column: 1; grid-row: 3; }
 }
+
+/* ── 상단 줄: 전체 상태 · 조건 칸 · 외 n건 (T-1·T-5, 시안 layout.css 353~384) ── */
+.app-status .signal { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
+.app-status .signal--good { background: var(--ok); }
+.app-status .signal--warning { background: var(--warn); }
+.app-status .signal--danger { background: var(--error); }
+.app-status .signal--neutral { background: var(--text-4); }
+.overall { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; flex: none; min-width: 0; }
+.overall b { font-weight: var(--fw-medium); color: var(--text-1); }
+.overall.good b, .overall.neutral b { color: var(--text-2); }
+.overall small { color: var(--text-3); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; }
+/* 문제일 때 보조 자리는 "이유" — 회색이 아니라 그 등급 색(기획자 대장 조건 T-5: 회색은 정상일 때만). */
+.overall.warning small { color: var(--warn); }
+.overall.danger small { color: var(--error); }
+.conditions { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.cond { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 320px; height: 28px; padding: 0 10px; border-radius: var(--radius-s); border: 1px solid var(--line); background: var(--l2-card); color: var(--text-2); font: inherit; font-size: var(--fs-small); white-space: nowrap; cursor: pointer; }
+.cond span { overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
+.cond.warning { border-color: var(--warn-soft); background: var(--warn-soft); }
+.cond.warning > .icon { color: var(--warn); }
+.cond.danger { border-color: var(--error-soft); background: var(--error-soft); }
+.cond.danger > .icon { color: var(--error); }
+.cond:hover { border-color: var(--line-strong); }
+.cond.more { color: var(--text-3); flex: none; }
+.cond:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.issues-pop { position: absolute; z-index: 50; top: calc(100% + 4px); left: 200px; width: min(420px, calc(100% - 32px)); background: var(--l4-float); border: 1px solid var(--line-strong); border-radius: var(--radius-m); padding: 6px; display: grid; gap: 2px; box-shadow: var(--frame-shadow); }
+.issues-pop .cond { max-width: none; width: 100%; justify-content: flex-start; }
+.issues-pop .cond .icon:last-child { margin-left: auto; }
+
+/* 좁은 창 — 대응표 6-1 제약: 1024 에서 한 줄. 1280 아래 조건 칸 1개(JS — TopStatus NARROW_QUERY, "외 n건" 에 셈). */
+@media (max-width: 1279px) { .cond { max-width: 240px; } }
+@media (max-width: 1100px) {
+  .cond { max-width: 200px; }
+  .overall b { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .overall small { max-width: 160px; }
+}
+@media (max-width: 720px) { .conditions { display: none; } }
+
+/* 설정 줄 강조 — 상단 줄 조건에서 왔을 때 1.4초(시안 .is-flash). 모션 줄이기면 강조 없이 이동만. */
+.is-flash { animation: shell-flash 1.4s ease-out; }
+@keyframes shell-flash { 0%, 30% { background: var(--flash); } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .is-flash { animation: none; } }
