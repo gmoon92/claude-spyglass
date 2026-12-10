@@ -26,7 +26,7 @@ describe('DocsHealthDetail — 규칙 문서(push)', () => {
   it('판정: 히트율 %·네 칸·지침 적용 중·손볼 문서', () => {
     const h = html(data(), 11);
     expect(h).toContain('push');
-    expect(h).toContain('data-dhd="rate"');
+    expect(h).toContain('data-ratio="rate"');
     expect(h).toContain('14'); // 4/29 = 13.8% → 14
     expect(h).toContain('ui:docs-health.detail.count.called');
     expect(h).toContain('ui:docs-health.detail.count.guided');
@@ -55,9 +55,9 @@ describe('DocsHealthDetail — 규칙 문서(push)', () => {
     const hit = d.rule_hits.find((x) => x.doc === 'push')!;
     hit.called_turns = 2; hit.manual_turns = 3;
     const h = html(d, 11);
-    expect(h).toContain('data-dhd="count"');
-    expect(h).toContain('ui:docs-health.detail.ratio.cases');
-    expect(h).not.toContain('data-dhd="rate"');
+    expect(h).toContain('data-ratio="count"');
+    expect(h).toContain('ui:docs-health.ratio.cases');
+    expect(h).not.toContain('data-ratio="rate"');
   });
 
   it('넓은 규칙·자동 호출 대상 아님 꼬리표', () => {
@@ -65,8 +65,8 @@ describe('DocsHealthDetail — 규칙 문서(push)', () => {
     d.rule_hits.find((x) => x.doc === 'push')!.broad = true;
     d.overview!.docs.find((r) => r.id === 11)!.auto_invocable = false;
     const h = html(d, 11);
-    expect(h).toContain('ui:docs-health.detail.tag.broad');
-    expect(h).toContain('ui:docs-health.detail.tag.no-auto');
+    expect(h).toContain('ui:docs-health.broad.label');
+    expect(h).toContain('ui:docs-health.manual-only.label');
     expect(h).not.toContain('ui:docs-health.detail.needs-fix');
   });
 

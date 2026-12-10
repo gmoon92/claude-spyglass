@@ -10,10 +10,10 @@
  *  - 원문(문서 경로·프로젝트 이름·명령 발췌·규칙 문장·근거 파일)에는 가리기 클래스(DH_MASK_CLASS)를 붙인다(CON-031).
  *  - Esc 와 닫기 단추는 onClose(호출처가 /docs 로 간다 — 주소가 출처, ADR-001).
  *
- * 공용 부품(종류 표지·넓은 규칙 꼬리표·비율 글자)은 웹 조수 parts.tsx 가 나오면 그것으로 바꾼다(5.0.1 공용화 — 개발 대장 결정).
- *   그때까지는 이 파일 아래쪽 작은 함수로 둔다. 판정 자체는 서버 몫이고 여기서는 doc-detail-model 이 고른 값을 그린다.
+ * 종류 표지·넓은 규칙·직접 부르는 문서 꼬리표·비율 글자·가리기 클래스는 본 화면과 같은 공용 부품(parts.tsx)을 쓴다.
+ *   판정 자체는 서버 몫이고 여기서는 doc-detail-model 이 고른 값을 그린다.
  *
- * 의존성: react-router-dom(Link), react-i18next, lib/docs-health-api(타입), ./doc-detail-model, app/browse-route(sessionPath).
+ * 의존성: react-router-dom(Link), react-i18next, lib/docs-health-api(타입), ./doc-detail-model, ./parts, app/browse-route(sessionPath).
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -23,9 +23,7 @@ import { sessionPath } from '../../app/browse-route';
 import { fmt, fmtDate } from '../../lib/formatters';
 import { Chevron, Info, Warn } from '../../components/design-system/icons';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
-
-/** 가리기 대상 원문에 붙이는 클래스(웹 조수 parts.tsx DH_MASK_CLASS 와 같은 값 — state.css 가리기 목록). */
-export const DH_MASK_CLASS = 'dh-masked';
+import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText } from './parts';
 /** 근거 턴을 처음에 몇 개 보일지(시안: 5개, [n개 모두 보기]). */
 const FIRST_TURNS = 5;
 
@@ -85,9 +83,9 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }
       <header className="dhd-head">
         <div className="dhd-title">
           <h2 title={m.row.name}>{m.row.name}</h2>
-          <span className="dhd-tag">{t(KIND_KEY[m.row.kind] ?? KIND_KEY.other)}</span>
-          {m.noAuto ? <span className="dhd-tag" data-tip={t('ui:docs-health.detail.tag.no-auto-tip')}>{t('ui:docs-health.detail.tag.no-auto')}</span> : null}
-          {m.broad ? <span className="dhd-tag" data-tip={t('ui:docs-health.detail.tag.broad-tip')}>{t('ui:docs-health.detail.tag.broad')}</span> : null}
+          <DocKindTag kind={m.row.kind} />
+          {m.noAuto ? <ManualOnlyTag /> : null}
+          {m.broad ? <BroadRuleTag /> : null}
           {m.needsFix ? <span className="dhd-fix" data-tip={t('ui:docs-health.detail.needs-fix-tip')}><Warn size={12} />{t('ui:docs-health.detail.needs-fix')}</span> : null}
         </div>
         {closeBtn}
@@ -152,20 +150,12 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
     );
   }
   const h = m.hit;
-  const r = m.ratio;
   return (
     <section className="dhd-sec">
       <div className="dhd-verdict">
         <span>{t('ui:docs-health.detail.rate-label')}</span>
-        {r.kind === 'rate' ? (
-          <strong data-dhd="rate" className="data-num">{Math.round(r.rate * 100)}<small>%</small></strong>
-        ) : r.kind === 'count' ? (
-          <strong data-dhd="count" data-tip={t('ui:docs-health.detail.ratio.cases-tip', { needed: r.needed })}>
-            {t('ui:docs-health.detail.ratio.cases', { total: r.total, needed: r.needed })}
-          </strong>
-        ) : (
-          <strong data-dhd="none">—</strong>
-        )}
+        {/* 본 화면 표와 같은 비율 글자 — 분모 10 미만 '사례 n/10', 이상 'n%'(기획 K5). */}
+        <strong className="dhd-big"><RuleRatioText rule={h} /></strong>
         <p>{h.manual_turns === 0
           ? t('ui:docs-health.detail.line.no-miss')
           : t('ui:docs-health.detail.line.called-of', { total: h.called_turns + h.manual_turns, called: h.called_turns })}</p>
@@ -310,13 +300,7 @@ function State({ tone, title, body }: { tone: 'neutral' | 'info'; title: string;
   );
 }
 
-/** 문서 종류 → 언어리소스 키. 모르는 종류(옛 이름 등)는 other. 키를 통째로 적어 미사용 키 검사가 읽게 한다. */
-const KIND_KEY: Record<string, string> = {
-  skill: 'ui:docs-health.detail.kind.skill',
-  agent: 'ui:docs-health.detail.kind.agent',
-  command: 'ui:docs-health.detail.kind.command',
-  other: 'ui:docs-health.detail.kind.other',
-};
+/** 탭 이름 키 — 키를 통째로 적어 미사용 키 검사가 읽게 한다. */
 const TAB_KEY: Record<Tab, string> = {
   evidence: 'ui:docs-health.detail.tab.evidence',
   flow: 'ui:docs-health.detail.tab.flow',
