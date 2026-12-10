@@ -236,6 +236,22 @@ describe('SettingsSheet', () => {
     });
   });
 
+  it('수집기 자기 진단 두 줄을 진단 구역에 그린다 — 4.17 F11', async () => {
+    await mount({
+      ...ALL_OK,
+      diagnostics: [
+        { id: 'api-errors', level: 'warn', reason: 'errors', detail: { rateLimited: 3, serverErrors: 0 } },
+        { id: 'limit-headers', level: 'warn', reason: 'not-read', detail: {} },
+      ],
+    });
+    const diag = $$('#diagnostics .sheet-line');
+    expect(diag.map((l) => l.dataset.line)).toEqual(['api-errors', 'limit-headers']);
+    expect(diag.every((l) => l.classList.contains('sheet-line--warn'))).toBe(true);
+    expect(diag[0].textContent).toContain(`${K}.diag.api.errors`);
+    expect(diag[1].textContent).toContain(`${K}.diag.limit.not-read-hint`);
+    expect($$('#diagnostics .sheet-line-action')).toHaveLength(0);
+  });
+
   it('구역 앵커 id 는 상태 API fix 키의 구역 이름과 같다', async () => {
     await mount(STATUS_EXAMPLE);
     for (const item of STATUS_EXAMPLE.items) {

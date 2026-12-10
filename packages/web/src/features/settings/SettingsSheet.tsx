@@ -47,6 +47,7 @@ import {
   serverLine,
   versionLine,
   type SheetAction,
+  diagnosticLines,
   type SheetLine,
 } from './sheet-logic';
 import { findStatusItem as findItem, useStatus } from '../../lib/status-api';
@@ -394,6 +395,7 @@ export function SettingsSheet({
     () => (lines ? primaryFixLine([...(lines.version ? [lines.version] : []), ...lines.connection, ...lines.extra]) : null),
     [lines],
   );
+  const diagLines = useMemo(() => diagnosticLines(status.data?.diagnostics ?? []), [status.data]);
   const renderLine = (line: SheetLine) => (
     <StatusLine
       key={line.id}
@@ -439,6 +441,8 @@ export function SettingsSheet({
 
       <section className="settings-sheet-section" id="diagnostics" aria-labelledby="sheet-diagnostics-title">
         <h3 className="settings-section-title" id="sheet-diagnostics-title">{t(`${K}.diagnostics-title`)}</h3>
+        {/* 수집기 자기 진단(4.17 F11) — API 응답·한도 정보. 상단 줄에는 띄우지 않고 여기에만 그린다. */}
+        {diagLines.map(renderLine)}
         <div className="settings-sheet-diag-actions">
           <button type="button" className="settings-action-btn settings-action-primary" data-copy-diagnostics onClick={copyDiagnostics}>
             {t(`${K}.copy-diagnostics`)}

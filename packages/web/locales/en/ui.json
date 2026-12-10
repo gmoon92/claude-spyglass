@@ -734,5 +734,19 @@
   "docs-health.detail.facts.model-session": "Model of the calling session",
   "docs-health.detail.facts.last-called": "Last called",
   "detail-view.auto-only-title": "Automated input only",
-  "llm-input.chat.proxy-recent": "Latest {{shown}} of {{count}}"
+  "llm-input.chat.proxy-recent": "Latest {{shown}} of {{count}}",
+  "settings-view.sheet.diag.api.label": "API responses",
+  "settings-view.sheet.diag.api.normal": "OK",
+  "settings-view.sheet.diag.api.no-requests": "No requests",
+  "settings-view.sheet.diag.api.errors": "429 rejections: {{count}}",
+  "settings-view.sheet.diag.api.unreadable": "Can't read",
+  "settings-view.sheet.diag.api.hint": "5xx in the last hour: {{count}}",
+  "settings-view.sheet.diag.limit.label": "Limit info",
+  "settings-view.sheet.diag.limit.reading": "OK",
+  "settings-view.sheet.diag.limit.reading-hint": "Seen {{count}} times in 6 hours",
+  "settings-view.sheet.diag.limit.not-read": "Can't read",
+  "settings-view.sheet.diag.limit.not-read-hint": "No limit headers for 6 hours",
+  "settings-view.sheet.diag.limit.no-subscription": "No subscription limits",
+  "settings-view.sheet.diag.limit.no-responses": "No responses to check",
+  "settings-view.sheet.diag.limit.unreadable": "Can't read"
 }

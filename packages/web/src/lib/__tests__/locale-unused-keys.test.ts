@@ -27,7 +27,7 @@ import { FILTER_GROUPS } from '../../components/FilterBar';
 import { DATE_RANGE_PRESETS } from '../../components/DateRangeDropdown';
 import { CACHE_SLICE_IDS } from '../../components/chart-data';
 import { CATEGORY_CLASS } from '../../features/dashboard/obs-card-data';
-import { HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
+import { DIAGNOSTIC_LINE_KEYS, HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
 import { LANGS, loadLocale } from '../../test-support/locales';
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -160,6 +160,8 @@ export function dynamicValues(src: string): Record<string, string[]> {
     'ui:status.': statusIds(KNOWN_REASONS),
     'ui:settings-view.sheet.hint.': statusIds(HINT_REASONS),
     'ui:settings-view.sheet.level.': ['ok', 'warn', 'error'],
+    // sheet-logic.ts diagnosticLines: 수집기 자기 진단 줄(4.17 F11).
+    'ui:settings-view.sheet.diag.': [...DIAGNOSTIC_LINE_KEYS],
   };
 }
 
