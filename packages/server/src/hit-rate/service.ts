@@ -18,9 +18,9 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, TOOL_COMMAND_MAX } from '@spyglass/storage';
+import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
-import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeResult, type RuleHit } from './judge';
+import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
@@ -250,6 +250,28 @@ const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
 
 /** 조회 시 계산. 캐시를 보지 않는다 — 라우트는 getDocsHealth 를 쓴다. */
 export function computeRuleMisses(db: Database, range: DocsHealthRange, now: number = Date.now()): RuleMissesResult {
+  return judgeRange(db, range, now).result;
+}
+
+/**
+ * 묶음별 판정(5.1 E4 턴 단위 히트 요약) — 응답(computeRuleMisses)과 같은 판정에서 나온다(복제하지 않는다).
+ * 자동 호출 대상이 아닌 문서(K2)의 놓침은 응답처럼 세지 않으므로 그 manual 행은 남기지 않는다.
+ */
+export function computeTurnHits(db: Database, range: DocsHealthRange, now: number = Date.now()): TurnHitSummaryRow[] {
+  const { turns, manualOnly } = judgeRange(db, range, now);
+  return turns
+    .filter((t) => !(t.verdict === 'manual' && manualOnly.has(t.doc)))
+    .map((t) => ({
+      session_id: t.session_id, turn_id: t.turn_id, turn_at: t.at, origin: t.origin,
+      doc: t.doc, kind: t.kind, verdict: t.verdict, excerpt: t.excerpt,
+    }));
+}
+
+function judgeRange(
+  db: Database,
+  range: DocsHealthRange,
+  now: number,
+): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string> } {
   const rules = collectRules(db);
   const manualOnly = listManualOnlyDocNames(db);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project });
@@ -289,7 +311,7 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange, now: num
     rules,
     { gitRootOf: makeGitRootOf(), homeDir: homedir() },
   );
-  return {
+  return { turns: judged.turns, manualOnly, result: {
     range: { from: range.from, to: range.to },
     rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
     rule_hits: judged.docs.map((h) => {
@@ -303,7 +325,7 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange, now: num
       decoded_prompts: events.decoded_prompts,
       compaction_sessions: compactionSessions.length,
     },
-  };
+  } };
 }
 
 /** 압축 한도 — 한 세션의 기간 안 압축은 많아야 수백 번이다. */
