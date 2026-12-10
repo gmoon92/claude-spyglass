@@ -176,6 +176,8 @@ export function persistProxyRequest(
       cacheReadTokens: state.usage.cache_read_input_tokens ?? 0,
       proxyStartMs: ctx.startMs,
       isSubagent: ctx.reqMeta.isSubagent ?? null,
+      // 도구 목록 없는 곁가지 요청(보안 점검·제목·쿼터·WebFetch 요약)은 hook 행을 채우지 않는다(nondev #2).
+      toolsCount: ctx.reqMeta.toolsCount,
     });
   })();
   return backfilledIds;

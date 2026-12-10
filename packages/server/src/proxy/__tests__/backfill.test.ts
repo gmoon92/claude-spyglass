@@ -316,3 +316,30 @@ describe('backfillRequestFromProxy — isSubagent 로 메인/서브 행 구분',
     expect(backfillRequestFromProxy(db, baseParams).sort()).toEqual(['main-1', 'sub-1']);
   });
 });
+
+// =============================================================================
+// nondev #2: 도구 목록이 없는 곁가지 요청(보안 점검·제목 생성·쿼터 확인·WebFetch 요약)은 채우지 않는다
+//   운영 실측: Claude Code 가 도구 실행 직전 'security monitor' 요청(claude-sonnet-5, tools 0, max_tokens 64)을
+//   보낸다. 시간 윈도우만 보던 백필이 이것으로 진행 중 도구 행(model NULL)을 채워 화면에 'Sonnet 5' 가 보였고,
+//   끝난 뒤에도 그 행의 api_request_id 가 곁가지 요청 id 로 남았다(메인 도구 행 ↔ sonnet-5 요청 연결 460여 건).
+// =============================================================================
+
+describe('backfillRequestFromProxy — 도구 없는 곁가지 요청', () => {
+  test('toolsCount 0 이면 진행 중 도구 행의 모델·요청 id 를 채우지 않는다', () => {
+    const db = createTestDb();
+    insertRow(db, { id: 'pre-1', event_type: 'pre_tool', tool_name: 'mcp__claude-in-chrome__javascript_tool', model: null, tokens_source: 'unavailable' });
+    const ids = backfillRequestFromProxy(db, { ...baseParams, model: 'claude-sonnet-5', apiRequestId: 'msg_monitor', toolsCount: 0 });
+    expect(ids).toEqual([]);
+    const row = getRow(db, 'pre-1');
+    expect(row?.model).toBeNull();
+    expect(row?.api_request_id).toBeNull();
+    expect(row?.tokens_source).toBe('unavailable');
+  });
+
+  test('도구 목록이 있는 대화 요청은 그대로 채운다', () => {
+    const db = createTestDb();
+    insertRow(db, { id: 'pre-1', event_type: 'pre_tool', model: null });
+    expect(backfillRequestFromProxy(db, { ...baseParams, toolsCount: 12 })).toEqual(['pre-1']);
+    expect(getRow(db, 'pre-1')?.model).toBe('claude-opus-4-7');
+  });
+});

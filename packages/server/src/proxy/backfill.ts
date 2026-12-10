@@ -47,6 +47,13 @@ interface BackfillParams {
    * 채워 버린다(서브에이전트 첫 도구 행에 부모 모델이 기록되던 버그).
    */
   isSubagent?: boolean | null;
+  /**
+   * 요청 본문의 tools 개수(request-parser toolsCount). 0 이면 대화 턴이 아닌 곁가지 요청이다
+   * (도구 실행 직전 보안 점검·세션 제목 생성·쿼터 확인·WebFetch 요약). 이런 요청은 채우지 않는다 —
+   * 시간 윈도우만 보면 진행 중 도구 행에 곁가지 모델(claude-sonnet-5)·요청 id 가 박혔다(nondev #2).
+   * 생략(undefined/null)이면 판정 불가 → 기존 동작.
+   */
+  toolsCount?: number | null;
   proxyStartMs: number;
 }
 
@@ -68,6 +75,7 @@ interface BackfillParams {
  */
 export function backfillRequestFromProxy(db: Database, p: BackfillParams): string[] {
   if (!p.sessionId || !p.model) return [];
+  if (p.toolsCount === 0) return [];
   const lo = p.proxyStartMs - 30_000;
   const hi = p.proxyStartMs + 5_000;
 
