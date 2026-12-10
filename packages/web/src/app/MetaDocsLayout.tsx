@@ -213,6 +213,10 @@ export function MetaDocsLayout(): ReactElement {
   // tools 탭 도구 통계 — null=미로드(빈 매트릭스). 정렬은 컨트롤드(원본 tool-stats.js 전역 폐기).
   const [toolStats, setToolStats] = useState<ToolStatRow[] | null>(null);
   const [toolsLoading, setToolsLoading] = useState(false);
+  // 도구 통계 읽지 못함 — 0건과 나눠 '불러오기 실패 + 다시 시도'(기획 결정 msg_1b7ebdf0b7b7). toolsRetry 로 다시 읽는다.
+  const [toolsFailed, setToolsFailed] = useState(false);
+  const [toolsRetry, setToolsRetry] = useState(0);
+  const retryTools = useCallback(() => setToolsRetry((n) => n + 1), []);
   const [toolSort, setToolSort] = useState<{ key: ToolStatsSortKey; dir: ToolSortDir }>(DEFAULT_TOOL_SORT);
 
 
@@ -414,16 +418,17 @@ export function MetaDocsLayout(): ReactElement {
       const range = rangeToParams(activeRange);
       const rows = await fetchProjectToolStats({ project: selectedProject, from: range.from, to: range.to, signal });
       if (signal.aborted) return;
+      setToolsFailed(rows === null);
       setToolStats(rows);
     })()
       .catch(() => {
-        /* silent — fetcher 가 이미 [] 안전 폴백. 미로드 유지(원본 silent catch 동치). */
+        /* fetcher 가 실패를 null 로 준다 — 여기까지 오는 예외는 없다. */
       })
       .finally(() => {
         if (!signal.aborted) setToolsLoading(false);
       });
     return () => ctrl.abort();
-  }, [selectedProject, metaSubTab, activeRange]);
+  }, [selectedProject, metaSubTab, activeRange, toolsRetry]);
 
   // 핸들러 — useCallback 으로 안정화해 memo 된 자식(MetaDocsCatalog/MetaDocsToolStats/MetaDocsFilterBar)의
   //   shallow 비교를 보존한다(검색 키 입력 등 셸 재렌더가 자식 재렌더로 번지지 않게 함, C3).
@@ -738,7 +743,7 @@ export function MetaDocsLayout(): ReactElement {
           {...(showTools ? {} : { hidden: true })}
         >
           {showTools ? (
-            <MetaDocsToolStats stats={toolStats} sort={toolSort} onSort={onToolSort} loading={toolsLoading} />
+            <MetaDocsToolStats stats={toolStats} sort={toolSort} onSort={onToolSort} loading={toolsLoading} failed={toolsFailed} onRetry={retryTools} />
           ) : null}
         </div>
       </section>

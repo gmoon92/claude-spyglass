@@ -55,7 +55,8 @@ function withQuery(base: string, params: Record<string, string | number | undefi
  *  정렬/empty/error 표현은 호출처(ToolStatsMatrix)가 책임.
  *  예전엔 project 가 없으면 요청을 건너뛰어 도구 탭이 '전체' 에서 늘 빈 표였다(P3).
  */
-export async function fetchProjectToolStats(params: FetchProjectToolStatsParams): Promise<ToolStatRow[]> {
+/** 성공하면 행(0건이면 []), 읽지 못하면 null — 0건과 읽지 못함을 화면이 나눠 보인다(CON-019). */
+export async function fetchProjectToolStats(params: FetchProjectToolStatsParams): Promise<ToolStatRow[] | null> {
   const project = params.project && params.project !== GLOBAL_PROJECT_KEY ? params.project : undefined;
   const url = withQuery(`${API}/api/tool-stats`, {
     project,
@@ -64,14 +65,14 @@ export async function fetchProjectToolStats(params: FetchProjectToolStatsParams)
   });
   try {
     const res = await fetch(url, { signal: params.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const json: unknown = await res.json();
     const parsed = parseApiEnvelope<{ data: ToolStatRow[] }>(
       ToolStatsEnvelope as z.ZodType<{ data: ToolStatRow[] }>,
       json,
     );
-    return parsed.ok && parsed.data ? parsed.data.data : [];
+    return parsed.ok && parsed.data ? parsed.data.data : null;
   } catch {
-    return [];
+    return null;
   }
 }
