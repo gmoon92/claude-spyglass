@@ -7,6 +7,7 @@
  * [오래된 기록 정리]는 5.1 이라 두지 않는다.
  */
 import type { ReactElement } from 'react';
+import { Chevron } from '../../components/design-system/icons/Chevron';
 import type { StorageRow, TextRef } from './storage-logic';
 
 const K = 'ui:settings-view.sheet.storage';
@@ -46,7 +47,7 @@ export function StorageSection({ t, rows, loading, failed }: StorageSectionProps
         <>
           <Rows t={t} rows={rows.main} />
           <details className="settings-details storage-details">
-            <summary>{t(`${K}.details`)}</summary>
+            <summary><Chevron className="ds-chevron settings-details-chevron" size={10} />{t(`${K}.details`)}</summary>
             <Rows t={t} rows={rows.detail} />
           </details>
         </>
