@@ -11,7 +11,7 @@
  *   — Claude Code statusline 의 rate_limits.five_hour/seven_day(used_percentage 0~100, resets_at 초)와 같은 값이다.
  *
  * 규칙:
- *   - 마지막 관측 1행만 쓴다. 계정(조직)이 바뀌어도 이전 계정 값과 섞지 않는다. 조직 ID 는 돌려주지 않는다.
+ *   - 마지막 관측 1행만 쓴다(응답이 끝난 시각 기준 — latestByEnd). 계정(조직)이 바뀌어도 이전 계정 값과 섞지 않는다. 조직 ID 는 돌려주지 않는다.
  *   - 값이 '{}' 면 state 'none'(응답은 왔는데 한도 헤더가 없다 — API 키 등). 값 있는 행이 없으면 'unknown'.
  *   - 리셋 시각이 지난 창은 뺀다(statusline 과 같은 규칙). 묶이는 창 리셋(`reset`)이 지났으면 status·claim 도 뺀다.
  *   - 퍼센트는 소수 첫째 자리까지(0.45 × 100 = 45.000…01 같은 부동소수 잔여를 지운다).
@@ -33,7 +33,7 @@ export interface UsageLimitWindow {
 export interface UsageLimits {
   /** ok=한도 관측 있음, none=응답은 왔는데 한도 정보 없음(구독 아님), unknown=관측 없음 */
   state: 'ok' | 'none' | 'unknown';
-  /** 마지막 관측(그 응답을 받은 요청) 시각(ms). */
+  /** 마지막 관측 시각(ms) — 그 응답이 끝난 시각(요청 시작 + 응답 시간). */
   observed_at: number | null;
   /** 전체 상태(헤더 unified-status). */
   status: string | null;
@@ -43,11 +43,18 @@ export interface UsageLimits {
   seven_day: UsageLimitWindow | null;
 }
 
-const SQL_LATEST = `
-  SELECT timestamp, rate_limit_json FROM proxy_requests
+/**
+ * "최신" 후보 — 값이 있는 행 중 요청 시작이 늦은 LATEST_CANDIDATES 행(077 부분 색인을 그대로 탄다).
+ * 헤더는 응답과 함께 오므로 최신은 **응답이 끝난 시각**(timestamp + response_time_ms)이 가장 늦은 행이다(ADR-003 2).
+ * 시작 순으로 1행만 고르면 늦게 끝난 긴 스트림의 더 새 헤더가 그 뒤에 시작한 짧은 요청에 밀린다.
+ * 끝난 시각 정렬은 색인을 못 타므로 후보만 읽어 JS 에서 고른다. 동시에 도는 요청이 이보다 많을 일은 없다.
+ */
+const LATEST_CANDIDATES = 20;
+const SQL_LATEST_CANDIDATES = `
+  SELECT timestamp, response_time_ms, rate_limit_json FROM proxy_requests
   WHERE rate_limit_json IS NOT NULL
   ORDER BY timestamp DESC
-  LIMIT 1
+  LIMIT ${LATEST_CANDIDATES}
 `;
 
 const EMPTY: Omit<UsageLimits, 'state' | 'observed_at'> = {
@@ -55,7 +62,7 @@ const EMPTY: Omit<UsageLimits, 'state' | 'observed_at'> = {
 };
 
 export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
-  const row = db.query(SQL_LATEST).get() as { timestamp: number; rate_limit_json: string } | null;
+  const row = latestByEnd(db.query(SQL_LATEST_CANDIDATES).all() as CandidateRow[]);
   if (!row) return { state: 'unknown', observed_at: null, ...EMPTY };
 
   let headers: Record<string, string>;
@@ -64,18 +71,30 @@ export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
   } catch {
     return { state: 'unknown', observed_at: null, ...EMPTY };
   }
-  if (Object.keys(headers).length === 0) return { state: 'none', observed_at: row.timestamp, ...EMPTY };
+  if (Object.keys(headers).length === 0) return { state: 'none', observed_at: row.endedAt, ...EMPTY };
 
   const resetMs = epochSecToMs(headers['reset']);
   const claimExpired = resetMs != null && resetMs <= nowMs;
   return {
     state: 'ok',
-    observed_at: row.timestamp,
+    observed_at: row.endedAt,
     status: claimExpired ? null : headers['status'] ?? null,
     representative_claim: claimExpired ? null : headers['representative-claim'] ?? null,
     five_hour: toWindow(headers, '5h', nowMs),
     seven_day: toWindow(headers, '7d', nowMs),
   };
+}
+
+interface CandidateRow { timestamp: number; response_time_ms: number | null; rate_limit_json: string }
+
+/** 응답이 끝난 시각이 가장 늦은 후보(같으면 먼저 읽은 — 시작이 늦은 — 행). 응답 시간이 없으면 시작 시각. */
+function latestByEnd(rows: CandidateRow[]): { endedAt: number; rate_limit_json: string } | null {
+  let best: { endedAt: number; rate_limit_json: string } | null = null;
+  for (const r of rows) {
+    const endedAt = r.timestamp + (r.response_time_ms ?? 0);
+    if (!best || endedAt > best.endedAt) best = { endedAt, rate_limit_json: r.rate_limit_json };
+  }
+  return best;
 }
 
 function toWindow(headers: Record<string, string>, key: '5h' | '7d', nowMs: number): UsageLimitWindow | null {
