@@ -950,6 +950,14 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
   background: var(--red-bg-subtle);
   border-color: var(--error);
 }
+/* 값이 0 인 칩 — 중립(빈 DB 대조 DE3). 색은 할 일이 있을 때만 쓴다. */
+.meta-docs-summary-card.is-zero {
+  background: transparent;
+  border-color: var(--border);
+}
+.meta-docs-summary-card.is-zero .meta-docs-summary-card-value {
+  color: var(--text-2);
+}
 
 /* =============================================================================
  * 딥링크 행 flash 애니메이션 (ADR-003 — T-04에서 활용)

@@ -26,6 +26,8 @@ export interface DocsHealthFlowSectionProps {
   /** 카드를 두 번 눌러 중심을 바꿨을 때 — 호출처가 activeRow 를 바꾼다. */
   onRecenter?: (row: FlowActiveRow) => void;
   variant?: 'section' | 'panel';
+  /** 문서 수 — 0 이면 절을 그리지 않는다(빈 DB 에서 제목·빈 상자만 남지 않게, 대조 DE2). 모르면 생략. */
+  docCount?: number;
 }
 
 /** 문서 건강 문서 행(id·kind·name) → 그래프 중심 행. 본 화면과 상세가 같이 쓴다. */
@@ -39,8 +41,10 @@ export function DocsHealthFlowSection({
   dateRange,
   onRecenter,
   variant = 'section',
-}: DocsHealthFlowSectionProps): ReactElement {
+  docCount,
+}: DocsHealthFlowSectionProps): ReactElement | null {
   const { t } = useTranslation();
+  if (docCount === 0) return null;
   const body = activeRow ? (
     <MetaDocsFlow activeRow={activeRow} project={project} dateRange={dateRange} onRecenter={onRecenter} />
   ) : (

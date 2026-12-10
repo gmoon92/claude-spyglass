@@ -285,6 +285,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
       ) : (
         <div className="state-empty">
           <span className="state-empty-title">{t('ui:meta-docs-view.empty-global-title')}</span>
+          <span className="state-empty-hint">{t('ui:meta-docs-view.empty-global-hint')}</span>
         </div>
       );
     return <>{empty}</>;
