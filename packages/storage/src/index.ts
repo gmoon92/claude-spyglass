@@ -615,6 +615,9 @@ export {
 
 export { getCasStats, type CasStats } from './queries/cas-stats';
 
+// 가리기 고정 별칭 번호 — 세션 alias_no 는 sessions 행에, 프로젝트는 이 Map 으로 (4.17 E5, Migration 081)
+export { assignSessionAliasNumbers, projectAliasNumbers } from './queries/alias-numbers';
+
 // 수집기 자기 진단 원천 수 — API 429·5xx, 한도 헤더 읽기 (4.17 F11, GET /api/status diagnostics)
 export {
   API_WINDOW_MS,

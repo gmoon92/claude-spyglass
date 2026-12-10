@@ -39,6 +39,7 @@ import {
   getSessionById,
   getSessionsByProject,
   getSessionPromptPreviews,
+  projectAliasNumbers,
   getSessionSubagentRuns,
   getSessionToolStats,
   getTurnsBySession,
@@ -65,6 +66,15 @@ function firstHumanPrompt(db: Database, sessionId: string) {
 
 function withFirstHumanPrompt<T extends { id: string }>(db: Database, sessions: T[]) {
   return sessions.map((s) => ({ ...s, first_human_prompt: firstHumanPrompt(db, s.id) }));
+}
+
+/**
+ * 4.17 E5: 가리기 별칭 "프로젝트 n" 의 번호. 세션 번호(alias_no)는 sessions 행에 이미 있다(Migration 081).
+ * 합쳐진 이름은 대표 이름의 번호(storage projectAliasNumbers). 번호가 없으면 null — 화면이 번호 없이 가린다.
+ */
+function withProjectAliasNo<T extends { project_name?: string | null }>(db: Database, sessions: T[]) {
+  const nums = projectAliasNumbers(db);
+  return sessions.map((s) => ({ ...s, project_alias_no: (s.project_name && nums.get(s.project_name)) ?? null }));
 }
 
 /**
@@ -96,7 +106,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const limit = parseInt(url.searchParams.get('limit') || '100', 10);
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = withFirstHumanPrompt(db, getAllSessions(db, limit, fromTs, toTs));
+    const sessions = withProjectAliasNo(db, withFirstHumanPrompt(db, getAllSessions(db, limit, fromTs, toTs)));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
   }
 
@@ -105,7 +115,8 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     // ?project= — 왼쪽 활성 카드를 그 프로젝트 세션으로 좁힌다(별칭 포함, 프로젝트 선택 전체 적용). 비우면 전체.
     const project = url.searchParams.get('project')?.trim() || null;
     const scope = resolveProjectScope(db, project);
-    const sessions = getActiveSessions(db).filter((s) => !scope || scope.sessionIds.has(s.id));
+    // 4.17 E5: 메뉴 막대(tray-state.js)가 이 응답의 alias_no·project_alias_no 로 가린 이름을 만든다.
+    const sessions = withProjectAliasNo(db, getActiveSessions(db).filter((s) => !scope || scope.sessionIds.has(s.id)));
     return jsonResponse({ success: true, data: sessions, meta: { project } });
   }
 
@@ -237,7 +248,8 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const turn_count = countTurnsForSession(db, id);
     // 4.17 F31: 머리 제목 = 첫 사람 입력. 자동 입력만 있으면 null(화면이 "자동 입력만 있는 세션" + ID).
     const first_human_prompt = firstHumanPrompt(db, id);
-    return jsonResponse({ success: true, data: { ...session, anomalies, turn_count, first_human_prompt } });
+    const [withAlias] = withProjectAliasNo(db, [session]);
+    return jsonResponse({ success: true, data: { ...withAlias, anomalies, turn_count, first_human_prompt } });
   }
 
   return helperFallthrough(_req, db, url, path, method);
@@ -441,7 +453,7 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     const limit = parseInt(url.searchParams.get('limit') || '100', 10);
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = withFirstHumanPrompt(db, getSessionsByProject(db, projectName, limit, fromTs, toTs));
+    const sessions = withProjectAliasNo(db, withFirstHumanPrompt(db, getSessionsByProject(db, projectName, limit, fromTs, toTs)));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
   }
 

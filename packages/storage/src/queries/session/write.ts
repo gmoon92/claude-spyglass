@@ -9,6 +9,7 @@
 
 import type { Database } from 'bun:sqlite';
 import type { CreateSessionParams, UpdateSessionParams } from './types';
+import { assignSessionAliasNumbers } from '../alias-numbers';
 
 // =============================================================================
 // 생성 (Create)
@@ -29,12 +30,16 @@ export function createSession(
   params: CreateSessionParams
 ): string {
   const stmt = db.prepare(SQL_CREATE_SESSION);
-  stmt.run(
-    params.id,
-    params.project_name,
-    params.started_at,
-    params.total_tokens ?? 0
-  );
+  // 처음 기록될 때 고정 별칭 번호(4.17 E5, Migration 081). 같은 트랜잭션이라 번호가 두 번 나가지 않는다.
+  db.transaction(() => {
+    stmt.run(
+      params.id,
+      params.project_name,
+      params.started_at,
+      params.total_tokens ?? 0
+    );
+    assignSessionAliasNumbers(db, params.id, params.project_name, params.started_at);
+  })();
   return params.id;
 }
 
@@ -49,6 +54,7 @@ export function createSessions(
   const insert = db.transaction((items: CreateSessionParams[]) => {
     for (const item of items) {
       stmt.run(item.id, item.project_name, item.started_at, item.total_tokens ?? 0);
+      assignSessionAliasNumbers(db, item.id, item.project_name, item.started_at);
     }
   });
   insert(sessions);
