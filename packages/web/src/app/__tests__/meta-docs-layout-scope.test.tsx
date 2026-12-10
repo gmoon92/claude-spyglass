@@ -22,6 +22,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 import { i18next } from '../../lib/i18n';
+import { MemoryRouter } from 'react-router-dom';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useAppStore } from '../../stores/app-store';
 import { ensureDom } from '../../test-support/ensure-dom';
@@ -96,7 +97,7 @@ afterEach(() => {
 
 async function mountLayout(): Promise<void> {
   await act(async () => {
-    root.render(<MetaDocsLayout />);
+    root.render(<MemoryRouter initialEntries={['/docs']}><MetaDocsLayout /></MemoryRouter>);
   });
   // 카탈로그/대시보드 fetch 의 async 체인(Promise.all → setState) flush — 여러 microtask 라운드.
   for (let i = 0; i < 5; i++) {

@@ -791,7 +791,7 @@
   "docs-health.fix.col-called": "呼ばれたターン",
   "docs-health.fix.col-guided": "指示適用中",
   "docs-health.fix.col-guided-tip": "呼ばれたターンのうち、前に読み込んだ指示がまだ適用中だったターン",
-  "docs-health.fix.col-rate": "呼ばれた割合",
+  "docs-health.fix.col-rate": "ルールどおり呼ばれた割合",
   "docs-health.fix.col-manual": "手で行ったターン",
   "docs-health.fix.col-manual-tip": "規則を守らずコマンドを直接実行した人のターン",
   "docs-health.fix.sentence": "{{total}} 回中 {{called}} 回呼ばれた",

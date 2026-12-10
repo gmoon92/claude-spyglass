@@ -791,7 +791,7 @@
   "docs-health.fix.col-called": "불린 턴",
   "docs-health.fix.col-guided": "지침 적용 중",
   "docs-health.fix.col-guided-tip": "불린 턴 가운데 앞서 불러 둔 지침이 아직 적용 중인 턴",
-  "docs-health.fix.col-rate": "불린 비율",
+  "docs-health.fix.col-rate": "규칙대로 불린 비율",
   "docs-health.fix.col-manual": "손으로 한 턴",
   "docs-health.fix.col-manual-tip": "규칙을 어기고 명령을 직접 실행한 사람 턴",
   "docs-health.fix.sentence": "{{total}}번 중 {{called}}번 불림",
