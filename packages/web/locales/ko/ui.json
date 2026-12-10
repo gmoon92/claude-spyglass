@@ -732,5 +732,6 @@
   "docs-health.detail.facts.model": "실제 모델",
   "docs-health.detail.facts.model-session": "부른 세션 모델",
   "docs-health.detail.facts.last-called": "마지막 호출",
-  "detail-view.auto-only-title": "자동 입력만 있는 세션"
+  "detail-view.auto-only-title": "자동 입력만 있는 세션",
+  "llm-input.chat.proxy-recent": "{{count}}건 중 최근 {{shown}}건"
 }

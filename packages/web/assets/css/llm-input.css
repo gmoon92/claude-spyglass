@@ -180,6 +180,12 @@
 .llm-input-abar-spacer { flex: 1; min-width: var(--space-3); }
 
 /* proxy 칩 — 현재 선택 요약 + 투명 native select(클릭 시 214건 드롭다운). */
+/* 목록이 상한으로 잘렸을 때 칩 옆 범위 한 칸(4.17 F31). 칩보다 한 단계 흐리게. */
+.llm-input-abar-proxy-scope {
+  color: var(--text-muted);
+  font-size: var(--font-meta);
+  white-space: nowrap;
+}
 .llm-input-abar-proxy {
   position: relative;
   display: inline-flex;
