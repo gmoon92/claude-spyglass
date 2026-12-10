@@ -4,6 +4,7 @@
  * 책임:
  *   메뉴 막대 ③ "오늘 평소의 1.3배" 와 홈 "오늘" 카드가 같은 숫자를 보이게, 오늘 사용량과 평소 대비를 한 번에 준다.
  *
+ * 요청: ?project=<이름>(선택) — 그 프로젝트 세션의 호출만. 없으면 전체.
  * 응답: { success, data: { weight, tokens, typical_weight, ratio, days_of_history, as_of, day_start, days, top_sessions } }
  *   - weight         : 오늘 로컬 자정부터 지금까지 사용량(입력 1·출력 5·캐시 쓰기 1.25·캐시 읽기 0.1)
  *   - tokens         : 같은 범위의 원 토큰(4종 합) — 2차 글자
@@ -17,10 +18,12 @@
  * 호출 흐름: api.ts SYNC_ROUTERS → usageTodayRouter
  */
 
-import { getUsageToday } from '@spyglass/storage';
+import { getUsageToday, resolveProjectScope } from '@spyglass/storage';
 import { jsonResponse, type RouteHandler } from './_shared';
 
-export const usageTodayRouter: RouteHandler = (_req, db, _url, path, method) => {
+export const usageTodayRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path !== '/api/usage/today' || method !== 'GET') return null;
-  return jsonResponse({ success: true, data: getUsageToday(db, Date.now()) });
+  // ?project= — 홈 프로젝트 필터와 같은 범위(별칭 포함). 없으면 전체(메뉴 막대).
+  const scope = resolveProjectScope(db, url.searchParams.get('project'));
+  return jsonResponse({ success: true, data: getUsageToday(db, Date.now(), scope) });
 };
