@@ -33,7 +33,8 @@ describe('parseDocsHealth — 응답 정규화', () => {
     expect(d).not.toBeNull();
     expect(d!.range).toEqual({ from: FIXTURE_FROM, to: FIXTURE_TO });
     expect(d!.rules.map((r) => [r.doc, r.broad])).toEqual([['push', false], ['gchat', true]]);
-    expect(d!.rule_hits[0]).toMatchObject({ doc: 'push', called_turns: 4, manual_turns: 25, held_turns: 2, direct_turns: 1 });
+    expect(d!.rule_hits[0]).toMatchObject({ doc: 'push', called_turns: 4, guided_turns: 1, manual_turns: 25, held_turns: 2, direct_turns: 1, auto_invocable: true });
+    expect(d!.rules[0].auto_invocable).toBe(true);
     expect(d!.rule_hits[0].evidence[0]).toEqual({ session_id: 's-1', turn_id: 't-9', at: FIXTURE_TO - 86_400_000, command_excerpt: 'git push origin main' });
     expect(d!.rule_summary).toEqual({ human_turns: 500, auto_only_turns: 12, unknown_turns: 7, decoded_commands: 140 });
     expect(d!.overview?.docs.map((r) => r.name)).toEqual(['push', 'pm', 'old-report']);
@@ -49,12 +50,14 @@ describe('parseDocsHealth — 응답 정규화', () => {
     expect(d).not.toBeNull();
     expect(d!.overview).toBeNull();
     expect(d!.rule_hits).toHaveLength(2);
-    // broad 가 없는 서버: 표지 없음(false)으로 읽는다.
-    expect(d!.rules.every((r) => r.broad === false)).toBe(true);
+    // broad·auto_invocable·guided_turns 가 없는 서버: 표지 없음(false)·자동 호출 대상(true)·0 으로 읽는다.
+    expect(d!.rules.every((r) => r.broad === false && r.auto_invocable === true)).toBe(true);
+    expect(d!.rule_hits.every((h) => h.guided_turns === 0 && h.auto_invocable === true)).toBe(true);
   });
 
-  it('K2 auto_invocable 이 없으면 null, 있으면 그대로(true/false)', () => {
-    expect(parseDocsHealth(mergedData())!.overview!.docs[0].auto_invocable).toBeNull();
+  it('문서 행 K2 auto_invocable: 없으면 null, 있으면 그대로(true/false)', () => {
+    expect(parseDocsHealth(mergedData())!.overview!.docs[0].auto_invocable).toBe(true);
+    expect(parseDocsHealth(mergedData())!.overview!.docs[1].auto_invocable).toBeNull();
     const data = mergedData();
     const docs = data.docs as Array<Record<string, unknown>>;
     docs[0] = { ...docs[0], auto_invocable: false };
@@ -128,12 +131,14 @@ describe('deriveDocsHealthState — 화면 상태 판정(기획 6-1 ①~⑦)', (
     expect(s).toMatchObject({ noRules: false, noMisses: false, needsFix: 1, heldTurns: 2, unknownTurns: 7, noData: false, ghostCalls: 2, cleanupCount: 2, overviewReady: true });
   });
 
-  it('HR2 만 있는 서버: 손볼 문서 수는 broad 가 아닌 놓침 규칙 수로 센다', () => {
+  it('HR2 만 있는 서버: 손볼 문서 수는 broad 가 아니고 자동 호출 대상인 놓침 규칙 수로 센다', () => {
     const data = ruleOnlyData();
     (data.rule_hits as Array<Record<string, unknown>>)[1].broad = true;
     const s = deriveDocsHealthState(parseDocsHealth(data)!);
     expect(s.overviewReady).toBe(false);
     expect(s.needsFix).toBe(1);
+    (data.rule_hits as Array<Record<string, unknown>>)[0].auto_invocable = false;
+    expect(deriveDocsHealthState(parseDocsHealth(data)!).needsFix).toBe(0);
     expect(s.ghostCalls).toBe(0);
   });
 
