@@ -128,7 +128,8 @@ export function decideUpdate(i: DecideInputs): UpdateInfo {
     const reached = !isOlder(i.running, r.target);
     if (reached) {
       // 목표 버전으로 떠 있다 — 진행 중이었든 실패였든 끝난 것. 완료 띠는 24시간.
-      if (r.phase !== 'failed' && i.now - r.updatedAt <= DONE_VISIBLE_MS) {
+      // 같은 버전으로 다시 시작만 한 경우(git 에 받을 것이 없었음·마이그레이션)는 "업데이트했습니다" 가 아니다.
+      if (r.phase !== 'failed' && isOlder(r.from, r.target) && i.now - r.updatedAt <= DONE_VISIBLE_MS) {
         base.done = { from: asTag(r.from), to: asTag(r.target), at: r.updatedAt };
       }
     } else if (r.phase === 'failed') {
