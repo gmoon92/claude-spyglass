@@ -1329,3 +1329,6 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 /* 왼쪽 요약 칩 — 처음 불러오는 동안 숫자 자리 스켈레톤(검증 DH-5). 칩 폭에 맞춰 짧게. */
 .meta-docs-summary-card-value[aria-busy="true"] .sk-line--inline { width: 1.6em; height: 12px; }
+
+/* 문서 파일이 없는 행(빌트인·플러그인·미등록 호출) — 상세가 없어 누를 수 없음을 기본 화살표로 보인다(5.0.1). */
+.meta-doc-row.is-static, .meta-doc-row.is-static td { cursor: default; }

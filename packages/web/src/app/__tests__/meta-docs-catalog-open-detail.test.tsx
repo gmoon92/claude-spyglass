@@ -28,6 +28,7 @@ beforeEach(() => {
       return json({ data: [
         { id: 41, type: 'skill', name: 'commit', invocations: 3, file_path: '/x/commit/SKILL.md' },
         { id: 42, type: 'agent', name: 'Explore', invocations: 1, file_path: null },
+        { id: null, type: 'agent', name: 'general-purpose', invocations: 5, file_path: null },
       ] });
     }
     return json({ data: [] });
@@ -53,5 +54,18 @@ describe('카탈로그 행 → 문서 상세', () => {
     if (!row) throw new Error('catalog row not found');
     act(() => { row.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(path).toBe('/docs/42');
+  });
+  it('문서 파일이 없는 행(빌트인·플러그인·미등록, id 없음)은 누를 수 없음을 보이고 이유를 툴팁으로(검증 관찰 1)', async () => {
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={['/docs']}><MetaDocsLayout /><LocationProbe /></MemoryRouter>);
+    });
+    for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
+    const row = [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')].find((tr) => tr.textContent?.includes('general-purpose'));
+    if (!row) throw new Error('catalog row not found');
+    expect(row.classList.contains('is-static')).toBe(true);
+    expect(row.getAttribute('data-tip')).toContain('ui:meta-docs-view.no-detail-tip');
+    expect(row.hasAttribute('tabindex')).toBe(false);
+    act(() => { row.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(path).toBe('/docs');
   });
 });

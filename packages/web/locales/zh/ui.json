@@ -228,6 +228,7 @@
   "meta-docs-view.agent-run-tokens-tip": "此代理作为子任务实际使用的词元 {{total}}(运行 {{runs}} 次，最近 30 天)。输入 {{input}} · 输出 {{output}} · 缓存写入 {{cacheWrite}} · 缓存读取 {{cacheRead}}。",
   "meta-docs-view.external-path-label": "内置·插件",
   "meta-docs-view.external-tooltip": "由 Claude Code 或插件定义的代理或技能。你的 .claude/ 文件夹中没有对应文件，因此没有路径，但作为正常使用计入“使用”。",
+  "meta-docs-view.no-detail-tip": "没有已登记的文档文件，无法打开详情",
   "tool-stats.no-data": "暂无数据",
   "tool-stats.col-avg": "典型执行时间",
   "tool-stats.col-calls": "调用次数",
