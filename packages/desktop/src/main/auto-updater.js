@@ -124,6 +124,15 @@ export function setQuitting(on) {
 }
 
 /**
+ * brew 로 업데이트·서버 맞추기를 해도 되는 실행인가 — 패키징된 앱만.
+ * 개발 실행(electron ., app.isPackaged=false)은 이 머신에 cask 가 깔려 있으면 isBrewInstall()=true 라 알림을 누르면
+ * 진짜 `brew upgrade --cask` 가 돌았다(ops 확인). 개발 실행은 설치된 앱과 무관하니 brew 를 건드리지 않는다.
+ */
+function brewUpdatable() {
+  return app.isPackaged === true && isBrewInstall();
+}
+
+/**
  * tap 이 새 버전을 알면 제안을 기록하고 알린다(설치 없음).
  * @returns {Promise<'offered' | 'not-ready' | 'skipped' | 'unknown'>}
  */
@@ -151,7 +160,7 @@ async function offerViaBrew(release, interactive) {
  */
 export async function applyUpdate() {
   const offer = updateOffer.get();
-  if (!offer || upgrading || quitting) return;
+  if (!offer || upgrading || quitting || !brewUpdatable()) return;
   if (!(await confirmRestart(offer.version))) return;
   if (quitting) return; // 확인 창이 열린 동안 종료 요청 — 창이 사용자 클릭 없이 0 으로 끝났을 수 있다(setQuitting 참고)
   upgrading = true;
@@ -200,7 +209,12 @@ export async function checkForUpdates(opts = {}) {
     if (interactive) await dialog.showMessageBox({ type: 'info', title: t.upToDate.title, message: t.upToDate.message(app.getVersion()), buttons: [t.ok] });
     return;
   }
-  if (isBrewInstall()) {
+  if (!app.isPackaged) {
+    // 개발 실행 — brew 도 알림도 쓰지 않는다. 메뉴로 직접 확인했을 때만 릴리스 페이지를 연다.
+    if (interactive) await shell.openExternal(release.html_url).catch(() => {});
+    return;
+  }
+  if (brewUpdatable()) {
     const state = await offerViaBrew(release, interactive);
     if (!interactive) return;
     const latest = normalizeTag(release.tag_name);
@@ -252,6 +266,7 @@ export function startAutoUpdate(origin, opts = {}) {
  *   confirm: 다시 시작 전 확인(main.js — 활성 세션), onRestarted: 서버 재시작 후 화면 다시 불러오기
  */
 export function offerServerUpgrade(server, hooks = {}) {
+  if (!app.isPackaged) return; // 개발 실행은 brew services 서버를 건드리지 않는다(brewUpdatable 참고)
   serverUpgradeHooks = { ...serverUpgradeHooks, ...hooks };
   if (!serverUpgradeOffer.set({ version: server.version, html_url: '' })) return;
   if (serverUpgradeOffer.shouldNotify(server.version)) {
@@ -263,7 +278,7 @@ export function offerServerUpgrade(server, hooks = {}) {
 /** 사용자가 누른 서버 맞추기 — 확인(활성 세션) → brew upgrade + services restart → 화면 다시 불러오기. */
 export async function applyServerUpgrade() {
   const offer = serverUpgradeOffer.get();
-  if (!offer || serverUpgrading || quitting) return;
+  if (!offer || serverUpgrading || quitting || !app.isPackaged) return;
   if (!(await serverUpgradeHooks.confirm(offer.version))) return;
   if (quitting) return; // 확인 창이 열린 동안 종료 요청(setQuitting 참고)
   serverUpgrading = true;
