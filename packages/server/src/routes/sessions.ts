@@ -14,7 +14,7 @@
  *   - GET /api/sessions/:id/tool-stats
  *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
  *   - GET /api/sessions/:id/events
- *   - GET /api/sessions/:id  (catch-all — 마지막에 배치)
+ *   - GET /api/sessions/:id  (catch-all — 마지막에 배치, 4.17 F31 first_human_prompt 포함)
  *   - GET /api/projects/:name/sessions
  *   - GET /api/tool-stats?project&from&to (P3 — 프로젝트 없으면 전체, 행마다 source)
  *   - GET /api/projects/:name/tool-stats  (ADR-004 — /api/tool-stats?project= 별칭)
@@ -36,6 +36,7 @@ import {
   getRequestStatsBySession,
   getSessionById,
   getSessionsByProject,
+  getSessionPromptPreviews,
   getSessionSubagentRuns,
   getSessionToolStats,
   getTurnsBySession,
@@ -49,6 +50,7 @@ import { normalizeRequests, normalizeTurns, type NormalizedTurn } from '../domai
 import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomaly-enricher';
 import { jsonResponse, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
+import { pickFirstHumanPrompt } from '../domain/session-title';
 
 /**
  * context-window-unify: turns 응답 prompt에 서버 SSoT 한도(model_limits + 1M opt-in 규칙)를
@@ -214,7 +216,9 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     }
     const anomalies = summarizeSessionAnomalies(db, id);
     const turn_count = countTurnsForSession(db, id);
-    return jsonResponse({ success: true, data: { ...session, anomalies, turn_count } });
+    // 4.17 F31: 머리 제목 = 첫 사람 입력. 자동 입력만 있으면 null(화면이 "자동 입력만 있는 세션" + ID).
+    const first_human_prompt = pickFirstHumanPrompt(getSessionPromptPreviews(db, id));
+    return jsonResponse({ success: true, data: { ...session, anomalies, turn_count, first_human_prompt } });
   }
 
   return helperFallthrough(_req, db, url, path, method);

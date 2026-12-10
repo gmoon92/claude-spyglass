@@ -15,6 +15,7 @@
  *   테스트(__tests__/prompt-origin.test.ts)로 고정한다.
  *
  * 호출 흐름: handlers/user-prompt-submit.handler.ts(새 행) · prompt-origin-backfill.ts(4.17 이전 행)
+ *   · domain/session-title.ts(세션 제목 — 분류 전 행 판정)
  * 의존성: 없음(순수 함수)
  */
 
@@ -45,7 +46,7 @@ const UNKNOWN_PREFIXES: readonly string[] = [
 /** 앞쪽에 붙은 <system-reminder>…</system-reminder> 블록(여러 개 가능)을 걷어 낸다. */
 const LEADING_REMINDERS = /^(?:\s*<system-reminder>[\s\S]*?<\/system-reminder>)+/;
 
-/** 판정에 쓰는 앞부분 — 앞쪽 <system-reminder> 블록과 앞 공백을 걷어 낸 글. */
+/** 판정에 쓰는 앞부분 — 앞쪽 <system-reminder> 블록과 앞 공백을 걷어 낸 글. 세션 제목(domain/session-title.ts)도 같은 기준을 쓴다. */
 export function promptHead(prompt: string): string {
   return prompt.replace(LEADING_REMINDERS, '').trimStart();
 }

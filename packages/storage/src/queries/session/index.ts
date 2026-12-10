@@ -26,6 +26,9 @@ export {
   getActiveSessions,
 } from './read';
 
+// 세션 제목 후보(사람·분류 전 프롬프트 미리보기, 4.17 F31)
+export { getSessionPromptPreviews, type SessionPromptPreview } from './prompt-previews';
+
 // 생성·수정·단건/단일테이블 삭제 (setSessionHubEnv: 허브 환경 태그 — Migration 069)
 export {
   createSession,
