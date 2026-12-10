@@ -7,11 +7,12 @@
  *    주 버튼 이름은 행동 이름(지금 업데이트·명령 복사·다운로드 페이지 열기)이고 세션이 있어도 바뀌지 않는다.
  *  - 진행(installing): 단계 ① 내려받기 ② 설치 ③ 다시 시작(이미 설치된 경우 ③만). 창을 닫아도 계속된다.
  *  - 실패(failed): "업데이트하지 못했습니다 — 지금 버전은 그대로 쓸 수 있습니다" + 이유 + [다시 시도]·[명령 복사] + 접힌 자세히.
+ *  - 첫 초점: 저절로 뜬 창(auto)은 [나중에], 사용자가 연 창은 주 버튼. Esc 는 어느 화면이든 onLater(기획 대장 결정 2026-12-11).
  *
  * 의존성: update-model(PrimaryKind·progressSteps), 디자인 시스템 아이콘, CSS badges.css(.update-modal*·.update-dialog*).
  * 호출 흐름: AppShell → useUpdateFlow → <UpdateDialog …controlled props />.
  */
-import { memo, type ReactElement } from 'react';
+import { memo, useEffect, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
 import { Refresh, StatusActive, StatusEnded, Warn } from '../../components/design-system/icons';
@@ -23,7 +24,7 @@ export interface UpdateDialogProps {
   info: UpdateInfo;
   primary: PrimaryKind;
   inApp: boolean;
-  /** 자동으로 열렸는가 — [나중에] 아래 안내 한 줄. */
+  /** 자동으로 열렸는가 — [나중에] 아래 안내 한 줄, 첫 초점이 [나중에]. */
   auto: boolean;
   notes: ReleaseNotes | null;
   copied: boolean;
@@ -46,7 +47,21 @@ const STEP_KEY = { download: 'ui:update.progress.download', install: 'ui:update.
 export const UpdateDialog = memo(function UpdateDialog(props: UpdateDialogProps): ReactElement | null {
   const { open, info, onLater } = props;
   const { t } = useTranslation();
-  if (!open || info.state === 'none') return null;
+  const visible = open && info.state !== 'none';
+  // Esc = [나중에]. 캡처 단계에서 받아 멈춘다 — 앱 단축키(app/use-keyboard-shortcuts, document 버블 단계)가
+  //   같은 Esc 로 뒤 화면의 상세를 닫거나 검색어를 지우지 않게 한다(SystemReminderChip 과 같은 방식).
+  useEffect(() => {
+    if (!visible) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onLater();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [visible, onLater]);
+  if (!visible) return null;
   const tag = showTag(info.version);
   const title = info.state === 'installing'
     ? t('ui:update.progress.title', { tag })
@@ -77,6 +92,7 @@ function Confirm({ info, primary, inApp, auto, notes, copied, onPrimary, onLater
   const tag = showTag(info.version);
   const releaseUrl = notes?.url ?? info.releaseUrl;
   const showSessions = info.activeSessions > 0 && (primary === 'update' || primary === 'app');
+  const laterFirst = auto || primary === 'none';
   const primaryLabel = primary === 'copy'
     ? (copied ? t('ui:update.dialog.copied') : t('ui:update.dialog.copy-command'))
     : primary === 'download'
@@ -122,11 +138,13 @@ function Confirm({ info, primary, inApp, auto, notes, copied, onPrimary, onLater
         ) : null}
       </div>
       <div className="update-modal-actions">
-        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater}>
+        {/* 첫 초점: 저절로 뜬 창은 [나중에](하던 입력의 Enter 로 업데이트되지 않게), 사용자가 연 창은 주 버튼.
+            주 버튼이 없으면 [나중에]. 대표 색(주 버튼 클래스)은 초점과 무관하다. */}
+        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater} autoFocus={laterFirst}>
           {t('ui:update.dialog.later')}
         </button>
         {primary !== 'none' ? (
-          <button type="button" className="update-modal-btn update-modal-btn-primary" onClick={onPrimary} autoFocus>
+          <button type="button" className="update-modal-btn update-modal-btn-primary" onClick={onPrimary} autoFocus={!laterFirst}>
             {primaryLabel}
           </button>
         ) : null}
