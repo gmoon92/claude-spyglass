@@ -1005,16 +1005,6 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   transition: color var(--dur-fast) var(--ease);
 }
 .update-modal-migration-files-summary::-webkit-details-marker { display: none; }
-.update-modal-migration-files-summary::before {
-  content: "▸";
-  display: inline-block;
-  font-size: 9px;
-  transition: transform var(--dur-fast) var(--ease);
-  color: var(--text-dim);
-}
-.update-modal-migration-files[open] .update-modal-migration-files-summary::before {
-  transform: rotate(90deg);
-}
 .update-modal-migration-files-summary:hover { color: var(--text); }
 .update-modal-migration-files-summary:focus-visible {
   outline: 1px solid var(--border-strong);
@@ -1387,7 +1377,11 @@ tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
 .update-dialog-spin { animation: update-spin 1.2s linear infinite; }
 .update-dialog-failed-body { margin: 0; }
 .update-dialog-details { margin-top: var(--space-2); font-size: var(--font-meta); }
-.update-dialog-details summary { cursor: pointer; color: var(--text-muted); }
+.update-dialog-details summary { cursor: pointer; color: var(--text-muted); list-style: none; display: inline-flex; align-items: center; gap: var(--space-1); }
+.update-dialog-details summary::-webkit-details-marker { display: none; }
+/* 접힘 표시는 공용 Chevron(5.0.0 #8) — 열리면 아래로. */
+.update-dialog-chevron { flex-shrink: 0; transition: transform var(--dur-fast) ease; }
+.update-dialog-details[open] > summary .update-dialog-chevron { transform: rotate(90deg); }
 .update-dialog-details pre {
   margin: var(--space-1) 0 0;
   max-height: 160px;

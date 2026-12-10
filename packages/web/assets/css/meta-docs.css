@@ -1313,8 +1313,10 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-cleanup { margin: var(--space-4) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .dh-cleanup > summary { cursor: pointer; list-style: none; }
 .dh-cleanup > summary::-webkit-details-marker { display: none; }
-.dh-cleanup > summary::before { content: '▸'; color: var(--text-3); }
-.dh-cleanup[open] > summary::before { content: '▾'; }
+.dh-cleanup > summary { align-items: center; }
+/* 접힘 표시는 공용 Chevron(5.0.0 #8) — 열리면 아래로. */
+.dh-cleanup-chevron { flex-shrink: 0; color: var(--text-3); transition: transform var(--dur-fast) ease; }
+.dh-cleanup[open] > summary .dh-cleanup-chevron { transform: rotate(90deg); }
 .dh-cleanup-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1fr) auto; }
 .dh-cleanup-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2); }
 .dh-row-static .dh-go::after { content: none; }

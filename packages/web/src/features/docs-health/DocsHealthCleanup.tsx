@@ -11,6 +11,7 @@ import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CleanupCandidate, DocsHealth } from '../../lib/docs-health-api';
 import { DocKindTag } from './parts';
+import { Chevron } from '../../components/design-system/icons';
 
 interface Props {
   data: DocsHealth;
@@ -49,6 +50,8 @@ export function DocsHealthCleanup({ data, copy = clipboardCopy }: Props): ReactE
   return (
     <details className="dh-cleanup">
       <summary className="dh-section-head">
+        {/* 접힘 표시 — 공용 Chevron, 열리면 아래로(5.0.0 #8 — 예전 CSS 글자 ▸/▾). */}
+        <Chevron className="dh-cleanup-chevron" size={12} aria-hidden="true" />
         <h3>{t('ui:docs-health.cleanup.title')}</h3>
         <b className="dh-num">{list.length}</b>
         <span className="dh-faint">{t('ui:docs-health.cleanup.basis')}</span>
