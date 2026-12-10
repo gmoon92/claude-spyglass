@@ -6,7 +6,7 @@
  *      · HR2 규칙 기반 놓침(range·rules·rule_hits·rule_summary)은 꼭 있어야 한다. 틀리면 null(읽지 못함).
  *      · 문서 건강 개요(docs·summary·ghost·cleanup)는 서버가 아직 안 줄 수 있다(feat/docs-health-merge 전) → overview=null.
  *        있는데 모양이 틀리면 null(읽지 못함). 행 하나가 틀리면 그 행만 버린다.
- *      · broad(한 단어 서명 규칙)·auto_invocable(K2 자동 호출 대상 여부)이 없는 서버도 읽는다(false·null).
+ *      · broad(한 단어 서명 규칙)·auto_invocable(K2 자동 호출 대상 여부)·guided_turns 가 없는 서버도 읽는다.
  *  - ruleRatio: 문서 하나의 규칙 결과를 % 로 보일지, 사례가 적어 '사례 n/10' 으로 보일지 정한다(기획 K5).
  *  - deriveDocsHealthState: 화면 상태 ①~⑦ 판정에 쓰는 값(규칙 없음·놓침 0·보류 수·데이터 없음 등).
  *  - fetchDocsHealth / useDocsHealth: 기간·프로젝트가 바뀔 때 읽는다. 상태는 loading(계산 중)·ready·unreadable(읽지 못함).
@@ -46,6 +46,8 @@ export interface DocsHealthRule {
   repo_root: string | null;
   /** 서명이 모두 한 단어인 규칙 — 손볼 문서 수·순위에서 빠진다. 이 표지가 없는 서버면 false. */
   broad: boolean;
+  /** 모델이 스스로 부를 수 있는 문서인가(K2). false 면 놓침을 세지 않는다. 이 표지가 없는 서버면 true. */
+  auto_invocable: boolean;
 }
 
 /** 놓친 턴 근거(hit-rate/judge RuleEvidence). command_excerpt 는 가리기 대상(CON-031). */
@@ -61,13 +63,18 @@ export interface RuleHit {
   doc: string;
   kind: string;
   signatures: string[];
+  /** 불린 턴. guided_turns 를 포함한다. */
   called_turns: number;
+  /** 불린 턴 중 앞서 불러 둔 지침이 아직 적용 중인 턴(압축 없음). 없는 서버면 0. */
+  guided_turns: number;
   direct_turns: number;
   manual_turns: number;
   held_turns: number;
   /** called / (called + manual). 분모 0 이면 null. */
   hit_rate: number | null;
   broad: boolean;
+  /** false 면 자동 호출 대상이 아닌 문서 — 서버가 manual 0 으로 준다. 없는 서버면 true. */
+  auto_invocable: boolean;
   evidence: RuleEvidence[];
 }
 
@@ -198,6 +205,7 @@ function parseRule(o: Obj): DocsHealthRule | null {
     sentence: str(o.sentence),
     repo_root: strOrNull(o.repo_root),
     broad: o.broad === true,
+    auto_invocable: o.auto_invocable !== false,
   };
 }
 
@@ -214,11 +222,13 @@ function parseRuleHit(o: Obj): RuleHit | null {
     kind: str(o.kind) || 'skill',
     signatures: strList(o.signatures),
     called_turns: o.called_turns,
+    guided_turns: num(o.guided_turns),
     direct_turns: num(o.direct_turns),
     manual_turns: o.manual_turns,
     held_turns: num(o.held_turns),
     hit_rate: numOrNull(o.hit_rate),
     broad: o.broad === true,
+    auto_invocable: o.auto_invocable !== false,
     evidence: rows(o.evidence, parseEvidence),
   };
 }
@@ -358,7 +368,7 @@ export interface DocsHealthViewState {
   noRules: boolean;
   /** ② 규칙은 있는데 놓침이 0. */
   noMisses: boolean;
-  /** 손볼 문서 수(놓침이 있는 규칙 문서, broad 제외). 서버 needs_fix 가 있으면 그 값. */
+  /** 손볼 문서 수(놓침이 있는 규칙 문서, broad·자동 호출 대상 아님 제외). 서버 needs_fix 가 있으면 그 값. */
   needsFix: number;
   /** ④ 판정 보류 — 원문 만료·저장소 판정 불가로 보류한 턴 합(규칙 문서별 held_turns). */
   heldTurns: number;
@@ -378,7 +388,7 @@ export function deriveDocsHealthState(d: DocsHealth): DocsHealthViewState {
   const ov = d.overview;
   const noRules = d.rules.length === 0;
   const missing = d.rule_hits.filter((h) => h.manual_turns > 0);
-  const needsFix = ov?.summary.needs_fix ?? missing.filter((h) => !h.broad).length;
+  const needsFix = ov?.summary.needs_fix ?? missing.filter((h) => !h.broad && h.auto_invocable).length;
   const docCount = ov ? Math.max(ov.summary.docs, ov.docs.length) : 0;
   return {
     noRules,

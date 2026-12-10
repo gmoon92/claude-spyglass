@@ -5,7 +5,7 @@
  *  - HR2 규칙 기반 놓침: server/src/hit-rate/service.ts RuleMissesResult(range·rules·rule_hits·rule_summary),
  *    hit-rate/judge.ts RuleHit·RuleEvidence, hit-rate/rules.ts HitRule.
  *  - 문서 건강 개요: server/src/docs-health/overview.ts DocsOverview(docs·summary·ghost·cleanup).
- *  - broad(한 단어 서명 규칙 표지)와 docs[].rule.broad 는 feat/docs-health-merge 가 더한다.
+ *  - broad(한 단어 서명 규칙 표지)·auto_invocable(K2)·guided_turns(지침 적용 중, called 에 포함)는 feat/docs-health-merge 가 더했다.
  * 수치는 기획 문서 6-1 의 예(push 스킬 29번 중 4번)를 본뜬 가짜 값이다.
  */
 
@@ -50,8 +50,10 @@ export function ruleOnlyData(): Record<string, unknown> {
 /** feat/docs-health-merge 뒤 응답의 data — HR2 필드 + broad + 문서 건강 개요. */
 export function mergedData(): Record<string, unknown> {
   const base = ruleOnlyData();
-  const rules = (base.rules as Array<Record<string, unknown>>).map((r) => ({ ...r, broad: r.doc === 'gchat' }));
-  const ruleHits = (base.rule_hits as Array<Record<string, unknown>>).map((h) => ({ ...h, broad: h.doc === 'gchat' }));
+  const rules = (base.rules as Array<Record<string, unknown>>).map((r) => ({ ...r, broad: r.doc === 'gchat', auto_invocable: true }));
+  const ruleHits = (base.rule_hits as Array<Record<string, unknown>>).map((h) => ({
+    ...h, broad: h.doc === 'gchat', auto_invocable: true, guided_turns: h.doc === 'push' ? 1 : 0,
+  }));
   return {
     ...base,
     rules,
@@ -64,7 +66,7 @@ export function mergedData(): Record<string, unknown> {
           { project: 'hub', source: 'project', file_path: '/repo/hub/.claude/skills/push/SKILL.md' },
           { project: 'toy', source: 'project', file_path: '/repo/toy/.claude/skills/push/SKILL.md' },
         ],
-        has_description: true, calls: 4, failures: 0, interrupts: 1, turns: 4,
+        auto_invocable: true, has_description: true, calls: 4, failures: 0, interrupts: 1, turns: 4,
         last_used_at: FIXTURE_TO - DAY, last_called_at: FIXTURE_TO - DAY, unused_days: 1, first_seen_at: FIXTURE_FROM,
         actual_models: [],
         rule: { called_turns: 4, manual_turns: 25, held_turns: 2, hit_rate: 4 / 29, broad: false },
