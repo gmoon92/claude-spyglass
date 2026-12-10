@@ -131,6 +131,11 @@ describe('진행·실패·완료', () => {
     expect(u).toMatchObject({ state: 'none', done: { from: 'v4.16.1', to: 'v4.16.2' } });
   });
 
+  it('같은 버전으로 다시 시작만 했으면 완료 띠를 보이지 않는다', () => {
+    const r = run({ target: '4.16.1', from: '4.16.1', phase: 'restart' });
+    expect(decideUpdate(input({ run: r })).done).toBeNull();
+  });
+
   it('완료 기록은 24시간 뒤 사라진다', () => {
     const r = run({ phase: 'done', updatedAt: NOW - DONE_VISIBLE_MS - 1 });
     expect(decideUpdate(input({ running: '4.16.2', installed: '4.16.2', latestTag: 'v4.16.2', run: r })).done).toBeNull();
