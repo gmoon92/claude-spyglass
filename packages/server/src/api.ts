@@ -43,6 +43,7 @@ import { projectAliasesRouter } from './routes/project-aliases';
 import { proxyRouter } from './routes/proxy';
 import { proxyActiveSessionsRouter } from './routes/proxy-active-sessions';
 import { usageLimitsRouter } from './routes/usage-limits';
+import { usageTodayRouter } from './routes/usage-today';
 import { systemPromptsRouter } from './routes/system-prompts';
 import { metaDocsRouter } from './routes/meta-docs';
 import { versionRouter } from './routes/version';
@@ -83,6 +84,7 @@ const SYNC_ROUTERS = [
   proxyRouter,
   proxyActiveSessionsRouter,
   usageLimitsRouter,
+  usageTodayRouter,
   systemPromptsRouter,
   versionRouter,
 ];
