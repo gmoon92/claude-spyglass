@@ -363,7 +363,7 @@ export function MetaDocsLayout(): ReactElement {
 
   // tools 탭 도구 통계 population — 원본 tool-stats.js loadProjectToolStats(view.js:311 onActivate).
   //   탭 진입('tools') / 프로젝트 변경 시 재조회(전체 기간 — 카탈로그 fetch 와 동형, range 미부착).
-  //   AbortController 로 in-flight 취소. project null → fetcher 가 [] 반환(원본 select-project 빈 상태).
+  //   AbortController 로 in-flight 취소. project null(전체) → fetcher 가 전체 도구 통계를 부른다(P3).
   useEffect(() => {
     if (metaSubTab !== 'tools') return;
     const ctrl = new AbortController();
