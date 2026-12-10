@@ -1273,8 +1273,9 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 .dh-kind { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 12px; }
 .dh-kind-icon { display: inline-flex; }
-/* 종류 아이콘은 중립 회색 — 주의 색은 손볼 점(.dh-fix-mark)에만(K10, 직접 대조 #6). 공용 tool-icon-* 색·글로우를 덮는다. */
-.dh-kind-icon .tool-icon { color: var(--text-3); filter: none; }
+/* 종류·패널 아이콘 — 주 화면 아이콘 세트 16px, 중립색(문서 표 .meta-doc-kind-icon 과 같은 크기, 5.0.1 #5). */
+.dh-kind-svg { flex: none; width: 16px; height: 16px; color: var(--text-3); }
+.dhd-icon { flex: none; width: 16px; height: 16px; }
 .dh-kind-ghost { color: var(--text-3); }
 .dh-tag { display: inline-flex; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text-3); font-size: 11px; white-space: nowrap; }
 .dh-ratio small { color: var(--text-3); margin-left: 1px; }
