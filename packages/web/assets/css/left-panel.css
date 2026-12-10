@@ -11,7 +11,7 @@
      3) 세션 리스트            : minmax(80px, var(--sessions-panel-height, 1fr))
      4) vertical-handle-bottom : auto (8px, 세션/옵저빌리티 상하 분할 드래그 핸들)
      5) panelTools             : minmax(80px, 1fr) — 남는 공간 흡수.
-     6) left-panel-footer      : auto (업데이트 뱃지 거처)
+     6) (빈 트랙 — 업데이트 배지는 주 화면 v4 에서 상단 줄로)
 
    메타 모드 (body[data-app-mode="metadocs"]):
      #panelTools / #browserSessionsSection / #panelVerticalHandle{,Bottom}이
@@ -260,40 +260,6 @@
    .tool-categories / .cat-row / .cat-name / .cat-bar / .cat-count / .cat-pct
    는 obs-panel.css의 .obs-cat-* 클래스로 대체되어 제거되었습니다.
    detail view 도구 매트릭스는 tool-stats.css의 ts-mx-* 클래스를 사용하세요. */
-
-/* ── LEFT PANEL FOOTER ────────────────────────────────────────────────── */
-/* 업데이트 뱃지(v prefix 제거 된 latestTag 사용)의 거처.
-   panel-section과 동일한 surface 톤이지만, border-top으로 시각 분리.
-
-   update-badge-fix ADR-002 — footer는 항상 grid 마지막 트랙(끝선 -1)을 차지한다.
-   메타 모드(4 visible 자식)에서 footer가 1fr filler 트랙으로 자동 배치되어
-   하단 공간을 통째로 점유하던 회귀 방지. 자식 개수가 모드별로 달라져도 안정.
-   `align-self: end`는 grid item이 트랙 안에서 위쪽으로 늘어지지 않도록 보강. */
-.left-panel-footer {
-  display: flex;
-  padding: var(--space-2);
-  border-top: 1px solid var(--border);
-  flex-shrink: 0;
-  min-height: 0;
-  grid-row-end: -1;
-  align-self: end;
-}
-
-/* 버그 #6 — AppShell fallback update-badge (사이드바 footer 가 배지를 소유하지 않는 모드용).
-   노드는 항상 마운트해 AppShell chrome 마운트 계약(app-shell.test SSR)을 보존하되,
-   기본 숨김으로 둔다: (1) browse·metadocs 는 .left-panel-footer(SidebarVersionFooter)가 배지를 소유하므로 중복 제거,
-   (2) body[data-app-mode] 가 effect 로 세팅되기 전(초기 프레임)·SSR 에도 노출되지 않아 깜빡임 없음
-       — 과거 .app-shell 형제로 직접 둬 position 없는 width:100% 버튼이 footer 아래 전폭으로 깔리던 stray 제거.
-
-   update-badge-position 회귀: 과거 metadocs 는 좌측 패널 footer 를 렌더하지 않아 이 fixed 폴백이
-   대신 노출됐고, browse 의 사이드바 in-flow footer 와 위치/스타일이 어긋났다. 이제 metadocs 도
-   SidebarVersionFooter 를 grid 마지막 트랙에 렌더한다. settings 는 설정 한 장의 첫 줄(버전 줄)이 버전을 보이므로
-   폴백은 어느 모드에서도 노출하지 않는다. */
-.app-shell-update-badge {
-  display: none;
-}
-/* settings 모드는 탭 nav 가 없고, 버전·업데이트는 설정 한 장의 버전 줄(features/settings/SettingsSheet)이 보인다 —
-   fixed 폴백 배지를 쓰지 않는다. */
 
 /* 세션 행 현재 컨텍스트 % 칩(ux-clarity F1) — render/SessionRow.tsx sess-row-ctx.
    진행 중 세션이 70% 이상이면 warn, 85% 이상(압축 임박)이면 error 톤. 끝난 세션·보통은 muted. */

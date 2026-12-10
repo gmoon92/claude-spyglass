@@ -144,11 +144,11 @@ describe('BrowseSidebar — 프로젝트 테이블 thead-browse(colgroup + 3컬�
   });
 });
 
-describe('BrowseSidebar — left-panel-footer + update-badge', () => {
-  it('footer 에 update-badge 를 마운트한다(레거시 .left-panel-footer)', () => {
+describe('BrowseSidebar — 업데이트 배지 없음(주 화면 v4 T-3: 상단 줄 한 곳)', () => {
+  it('사이드바 아래 버전 배지(.left-panel-footer)를 그리지 않는다', () => {
     const html = render();
-    expect(html).toContain('class="left-panel-footer"');
-    expect(html).toContain('update-badge');
+    expect(html).not.toContain('left-panel-footer');
+    expect(html).not.toContain('update-badge');
   });
 });
 

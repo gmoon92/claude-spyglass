@@ -5,10 +5,12 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ensureDom } from '../../../test-support/ensure-dom';
 import type { UpdateInfo } from '@spyglass/types';
 import { UpdateDialog, type UpdateDialogProps } from '../UpdateDialog';
 import { UpdateBands } from '../UpdateBands';
-import { UpdateBadge } from '../../dashboard/UpdateBadge';
 
 const base: UpdateInfo = {
   state: 'available', version: 'v4.16.2', current: 'v4.16.1', action: 'install-restart', command: null, downloadUrl: null,
@@ -118,54 +120,44 @@ describe('확인 창 — 실패 화면', () => {
   });
 });
 
-describe('배지 — 업데이트 상태는 둘', () => {
-  const badge = (kind: Parameters<typeof UpdateBadge>[0]['kind'], extra = {}) =>
-    renderToStaticMarkup(<UpdateBadge kind={kind} tag="v4.16.2" running="4.16.1" onOpen={noop} {...extra} />);
-
-  it('update → "업데이트 있음" 라벨, 창을 연다(aria-haspopup)', () => {
-    const html = badge('update');
-    expect(html).toContain('update-badge--update');
-    expect(html).toContain('ui:update.badge');
-    expect(html).toContain('aria-haspopup="dialog"');
-  });
-
-  it('updating → "업데이트 중…", 눌러도 진행 창', () => {
-    const html = badge('updating');
-    expect(html).toContain('ui:update.badge-updating');
-    expect(html).toContain('aria-haspopup="dialog"');
-  });
-
-  it('확인 실패는 경고 없이 실행 중 버전만 + 툴팁', () => {
-    const html = badge('check-failed', { lastCheckedAt: null });
-    expect(html).toContain('update-badge--check-failed');
-    expect(html).toContain('<span class="update-badge-text">v4.16.1</span>');
-    expect(html).toContain('data-tip="ui:version-check.check-failed-title-never"');
-    expect(html).not.toContain('aria-haspopup');
-  });
-
-  it('latest·loading 은 누를 수 없다', () => {
-    expect(badge('latest')).not.toContain('aria-haspopup');
-    expect(badge('loading')).not.toContain('aria-haspopup');
-  });
-});
-
-describe('띠', () => {
-  it('다시 시작하는 중 띠는 닫기 버튼이 없다(저절로 사라진다)', () => {
+describe('띠 — U-2 완료 띠는 정상 색·확인 아이콘, 5초 뒤 저절로 닫힘', () => {
+  it('다시 시작 띠: "다시 시작 중" + "곧 다시 연결", 닫기 버튼 없음(저절로 사라진다)', () => {
     const html = renderToStaticMarkup(<UpdateBands restarting done={null} doneUrl={null} onCloseDone={noop} />);
     expect(html).toContain('data-band="restarting"');
-    expect(html).toContain('ui:update.progress.restart');
+    expect(html).toContain('class="notice info"');
+    expect(html).toContain('ui:update.band.restarting');
+    expect(html).toContain('ui:update.band.reconnect');
     expect(html).not.toContain('<button');
   });
 
-  it('완료 띠: 새 버전 + 바뀐 점 링크 + 닫기', () => {
-    const onClose = vi.fn();
+  it('완료 띠: 정상 색(notice good)·새 버전·바뀐 점 링크·닫기(툴팁 5초)', () => {
     const html = renderToStaticMarkup(
-      <UpdateBands restarting={false} done={{ from: 'v4.16.1', to: 'v4.16.2', at: 1 }} doneUrl="https://example.test/r" onCloseDone={onClose} />,
+      <UpdateBands restarting={false} done={{ from: 'v4.16.1', to: 'v4.16.2', at: 1 }} doneUrl="https://example.test/r" onCloseDone={noop} />,
     );
     expect(html).toContain('data-band="done"');
-    expect(html).toContain('ui:update.done.title');
+    expect(html).toContain('class="notice good"');
+    expect(html).toContain('ui:update.band.done');
     expect(html).toContain('href="https://example.test/r"');
-    expect(html).toContain('<button');
+    expect(html).toContain('ui:update.band.auto-close');
+    expect(html).not.toContain('data-variant="info"');
+  });
+
+  it('완료 띠는 5초 뒤 저절로 닫힌다(onCloseDone)', () => {
+    vi.useFakeTimers();
+    ensureDom();
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const onClose = vi.fn();
+    act(() => root.render(<UpdateBands restarting={false} done={{ from: 'v4.16.1', to: 'v4.16.2', at: 1 }} doneUrl={null} onCloseDone={onClose} />));
+    act(() => { vi.advanceTimersByTime(4999); });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
+    host.remove();
+    vi.useRealTimers();
   });
 
   it('보일 것이 없으면 그리지 않는다', () => {

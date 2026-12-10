@@ -688,112 +688,11 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 .turn-row[data-trust="synthetic"]:hover,
 .turn-row[data-trust="unknown"]:hover { opacity: 0.95; }
 
-/* ── UPDATE BADGE ─────────────────────────────────────────────────────────── */
-/* update-badge-dual-state:
-   배지는 항상 노출되는 "버전 상태 인디케이터" — 세 상태(available / latest / loading)를
-   모디파이어 클래스로 시각 분기. 베이스 룰은 톤-중립(레이아웃·타이포만), 색·hover는
-   각 모디파이어에서만 정의 (ADR-001).
-
-   인접 모드(메타/로그)와 무관하게 footer 한 줄을 항상 차지 → 레이아웃 점프 없음 (ADR-002). */
-.update-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-ui);
-  font-size: var(--font-meta);
-  font-weight: var(--weight-strong);
-  background: transparent;
-  color: inherit;
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
-}
-/* update-badge-fix follow-up (2026-05-16) — hidden 회귀 픽스 보조 룰.
-   본 feature(update-badge-dual-state)에선 hidden을 더 이상 사용하지 않지만,
-   외부 호출자가 hidden을 토글할 가능성에 대비해 보조 룰 유지. */
-.update-badge[hidden] { display: none; }
-.update-badge-icon {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  display: block;
-}
-.update-badge-text {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* 아이콘 토글 — 모디파이어별로 1종만 노출(마크업엔 상태별 SVG 가 모두 있다).
-   업데이트 흐름(update-flow-plan, 2026-12): 업데이트 상태는 update·updating 둘뿐이다. "설치됨 · 재시작 필요" 같은
-   중간 상태는 update 로 보인다. 그 밖은 latest·check-failed·loading — 확인 실패는 경고하지 않는다(설정에서만 말함). */
-.update-badge-icon { display: none; }
-.update-badge--update       .update-badge-icon--update       { display: block; }
-.update-badge--updating     .update-badge-icon--updating     { display: block; }
-.update-badge--latest       .update-badge-icon--latest       { display: block; }
-.update-badge--check-failed .update-badge-icon--loading      { display: block; }
-.update-badge--loading      .update-badge-icon--loading      { display: block; }
-
-/* ── UPDATE ─ accent 톤, 클릭 → 확인 창 ─────────────────────────────────── */
-.update-badge--update {
-  background: var(--accent-dim);
-  color: var(--accent);
-  border-color: var(--accent-border);
-}
-.update-badge--update:hover  { background: var(--accent-bg-medium); }
-.update-badge--update:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
-
-/* ── UPDATING ─ accent 글자 + 돌아가는 아이콘, 클릭 → 진행 창 ───────────── */
-.update-badge--updating {
-  background: var(--surface);
-  color: var(--accent);
-  border-color: var(--accent-border);
-}
-.update-badge--updating:hover { background: var(--accent-dim); }
-.update-badge--updating:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
-.update-badge--updating .update-badge-icon--updating { animation: update-spin 1.2s linear infinite; }
-
-/* ── LATEST / CHECK-FAILED ─ 중립 톤, 정보 표시(클릭 비활성) ───────────── */
-.update-badge--latest,
-.update-badge--check-failed {
-  background: var(--surface);
-  color: var(--text-muted);
-  border-color: var(--border);
-  cursor: default;
-}
-/* hover 는 베이스와 동일 톤 — "변화 없음"을 시각으로 전달 */
-.update-badge--latest:hover,
-.update-badge--check-failed:hover { background: var(--surface); color: var(--text-muted); }
-.update-badge--latest:focus-visible,
-.update-badge--check-failed:focus-visible { outline: 1px solid var(--border); outline-offset: 1px; }
-/* 미세한 성공 시그널 — 체크 아이콘은 확인에 성공했을 때만(latest). 확인 실패는 중립 도트로 "최신" 이라 단정하지 않는다. */
-.update-badge--latest .update-badge-icon--latest { color: var(--green); opacity: 0.8; }
-
-/* ── LOADING ─ 진입 직후 자리잡기 placeholder ───────────────────────────── */
-.update-badge--loading {
-  background: var(--surface);
-  color: var(--text-dim);
-  border-color: var(--border);
-  cursor: default;
-  /* 아주 옅은 호흡 — 부재가 아니라 "확인 중"임을 알린다 */
-  animation: update-badge-loading-pulse 2.2s ease-in-out infinite;
-}
-.update-badge--loading:hover { background: var(--surface); }
-.update-badge--loading:focus-visible { outline: 1px solid var(--border); outline-offset: 1px; }
-@keyframes update-badge-loading-pulse {
-  0%, 100% { opacity: 0.7; }
-  50%      { opacity: 1.0; }
-}
+/* ── UPDATE SPIN ── 업데이트 확인 창 진행 아이콘(.update-dialog-spin). 사이드바 버전 배지는 주 화면 v4 에서 상단 줄로 옮기며 없앴다. */
 @keyframes update-spin {
   to { transform: rotate(360deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .update-badge--updating .update-badge-icon--updating,
   .update-dialog-spin { animation: none; }
 }
 

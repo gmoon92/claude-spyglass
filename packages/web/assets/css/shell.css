@@ -157,3 +157,28 @@
 .quota-fly .kv .kv-val.warning { color: var(--warn); }
 .quota-fly .kv .kv-sub { color: var(--text-3); font-size: var(--fs-small); margin: 0; }
 .quota-meta { display: flex; gap: 12px; align-items: center; color: var(--text-3); font-size: var(--fs-small); margin: 0; }
+
+/* ── 상단 줄 배지: 업데이트(T-3·U-3) · 가리는 중(T-4) — 시안 layout.css .top-badge ── */
+.top-badge { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--radius-s); border: 1px solid var(--line); background: none; color: var(--text-2); font: inherit; font-size: var(--fs-small); white-space: nowrap; }
+button.top-badge { cursor: pointer; }
+.top-badge span { color: var(--text-1); }
+.top-badge.info { background: var(--info-soft); }
+.top-badge.info > .icon { color: var(--info); }
+.top-badge.danger { background: var(--error-soft); }
+.top-badge.danger > .icon { color: var(--error); }
+.top-badge.masking { background: var(--l3-raised); }
+.top-badge:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* ── 화면 칸 맨 위 띠: 다시 시작 중 · 업데이트 완료(U-2) — 시안 layout.css .notice ── */
+.product-view > .notice { margin: var(--space-4) var(--space-4) 0; }
+.notice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--l2-card); color: var(--text-2); font-size: var(--fs-body); flex: none; }
+.notice b { color: var(--text-1); font-weight: var(--fw-medium); }
+.notice small { color: var(--text-3); font-size: var(--fs-small); }
+.notice.good { background: var(--ok-soft); border-color: var(--ok-soft); }
+.notice.good > .icon { color: var(--ok); }
+.notice.info { background: var(--info-soft); border-color: var(--info-soft); }
+.notice.info > .icon { color: var(--info); }
+.notice-link { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; font-size: var(--fs-small); }
+.notice-close { margin-left: auto; display: inline-grid; place-content: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-2); cursor: pointer; }
+.notice-close:hover { background: var(--l3-raised); }
+.notice-close:focus-visible, .notice-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
