@@ -263,7 +263,7 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
       '—',
       ['열기', '', ''], ['종료', '', ''],
     ]);
-    expect(rows(j2())[2].action).toEqual({ type: 'open', path: '/' });
+    expect(rows(j2())[2].action).toEqual({ type: 'open', path: '/#limits' });
   });
 
   it('② 는 한도 값이 없으면(API 키·수집 전·오래된 값) 묶음째 없다, 창 하나만 있으면 그 줄만', () => {
@@ -271,9 +271,9 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
     expect(flat(rows(j2(), { limits: { ...LIMITS, five: null } })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([['주간', '41%', '월 09:00 다시 참']]);
   });
 
-  it('① 한도 막힘 — "5시간 한도 도달" + 부제목 "15:40 다시 참" → 홈', () => {
+  it('① 한도 막힘 — "5시간 한도 도달" + 부제목 "15:40 다시 참" → 홈 한도 칸(/#limits)', () => {
     const j = j2({ quota: { window: 'five', status: 'rejected', pct: 100, resetsAt: at(10, 15, 40) } });
-    expect(rows(j)[0]).toMatchObject({ label: '5시간 한도 도달', detail: '15:40 다시 참', action: { type: 'open', path: '/' } });
+    expect(rows(j)[0]).toMatchObject({ label: '5시간 한도 도달', detail: '15:40 다시 참', action: { type: 'open', path: '/#limits' } });
     const w = j2({ quota: { window: 'week', status: 'rejected', pct: 100, resetsAt: at(14, 9, 0) } });
     expect(flat(rows(w))[0]).toEqual(['주간 한도 도달', '', '월 09:00 다시 참']);
   });
@@ -293,8 +293,11 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
     expect(f).toContainEqual(['웹 클라이언트', '85%', '컨텍스트']);
     expect(f.some((r) => r[0] === '넷째')).toBe(false);
     expect(f).toContainEqual(['세션 더 보기', '2개', '']);
-    expect(rs.find((r) => r.label === '계측 도구').action).toEqual({ type: 'open', path: '/?session=s2' });
+    expect(rs.find((r) => r.label === '계측 도구').action).toEqual({ type: 'open', path: '/sessions/s2' });
     expect(rs.find((r) => r.label === '세션 더 보기').action).toEqual({ type: 'open', path: '/' });
+    // 세션 id 는 주소 안전하게 — 웹 app/browse-route.ts sessionPath 와 같은 모양
+    const odd = [{ id: 'a/b c', name: 'x', reason: { kind: 'context', pct: 90 } }];
+    expect(rows(j2({ attention: odd }), { attention: odd }).find((r) => r.label === 'x').action).toEqual({ type: 'open', path: '/sessions/a%2Fb%20c' });
   });
 
   it('④ 가리기가 켜져 있으면 이름 대신 번호', () => {
