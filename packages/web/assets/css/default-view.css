@@ -303,6 +303,9 @@ canvas { display: block; }
 .view-section#chartSection {
   display: grid;
   grid-template-rows: auto 1fr;
+  /* 접는 전환(1fr→0fr) 동안 남는 높이가 머리 줄(auto)로 가서 47→108px 로 부풀고 '자세히' 단추가 30px 내려가,
+     빠르게 다시 누르면 단추 밖에 떨어졌다(5.0.0 검증 H3). 남는 높이는 아래로 보낸다. */
+  align-content: start;
   transition: grid-template-rows 0.25s ease;
 }
 #chartSection .charts-inner {
