@@ -289,6 +289,7 @@ function foldRows(g: MetaDocRowWithExists[], realpathOf: (p: string) => string) 
     source_root_exists: rep.source_root_exists,
     description: rep.description,
     user_invocable: rep.user_invocable,
+    auto_invocable: rep.auto_invocable,
     file_path: rep.file_path,
     invocations: Math.max(...g.map((r) => r.invocations)),
     failures: Math.max(...g.map((r) => r.failures)),

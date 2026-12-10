@@ -17,6 +17,7 @@ import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
 import { ACTIVE_REQUEST_FILTER_SQL } from '../request/read';
 import { projectNameIn } from '../project-alias';
+import { modelInvocationDisabledSql } from '../meta-document';
 
 /** Bash tool_detail 이 잘리는 길이(server hook/tool-detail.ts 의 slice(0, 80)). */
 export const BASH_DETAIL_MAX = 80;
@@ -173,6 +174,20 @@ export function listRuleRoots(db: Database): Array<{ source: 'projectSettings' |
        ORDER BY source ASC, source_root ASC`,
     )
     .all() as Array<{ source: 'projectSettings' | 'userSettings'; root: string }>;
+}
+
+/**
+ * 자동 호출 대상이 아닌 문서 이름 — 같은 이름의 활성 파일이 **모두** `disable-model-invocation: true` 일 때만.
+ * 한 곳이라도 모델이 부를 수 있으면 그 이름의 놓침은 센다(규칙은 이름으로 걸린다). 5.1 기획 K2.
+ */
+export function listManualOnlyDocNames(db: Database): Set<string> {
+  const rows = db.query(
+    `SELECT name FROM meta_documents
+      WHERE deleted_at IS NULL
+      GROUP BY name
+     HAVING MIN(CASE WHEN ${modelInvocationDisabledSql('meta_documents')} THEN 1 ELSE 0 END) = 1`,
+  ).all() as { name: string }[];
+  return new Set(rows.map((r) => r.name));
 }
 
 /** 카탈로그의 스킬·에이전트·명령 이름 — 규칙 추출에서 백틱 이름을 명령으로 오인하지 않게 한다. */

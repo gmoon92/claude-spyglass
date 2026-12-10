@@ -89,6 +89,11 @@ export interface MetaDocUsageRow {
   source_root: string | null;
   description: string | null;
   user_invocable: number | null;
+  /**
+   * 모델이 스스로 부를 수 있는 문서인가 — frontmatter `disable-model-invocation: true` 면 false(사용자가 `/이름` 으로만 부름).
+   * 카탈로그에 없는 호출(orphan)은 null. 문서 건강은 false 문서의 놓침을 세지 않는다(5.1 기획 K2).
+   */
+  auto_invocable: boolean | null;
   file_path: string | null;
   /** 완료된 호출 수(PostToolUse 로 확정된 행). 실패한 시도는 failures 로 따로 센다 — 도구 탭·일별 요약과 같은 정의. */
   invocations: number;
@@ -454,6 +459,7 @@ export function listMetaDocsWithUsage(
       d.source_root     AS source_root,
       d.description     AS description,
       d.user_invocable  AS user_invocable,
+      CASE WHEN ${modelInvocationDisabledSql('d')} THEN 0 ELSE 1 END AS auto_invocable,
       d.file_path       AS file_path,
       COALESCE(u.invocations, 0)        AS invocations,
       COALESCE(u.total_tokens, 0)       AS total_tokens,
@@ -469,7 +475,7 @@ export function listMetaDocsWithUsage(
     ${includeOrphans ? `
     UNION ALL
     SELECT
-      NULL, u.type, u.name, NULL, NULL, NULL, NULL, NULL,
+      NULL, u.type, u.name, NULL, NULL, NULL, NULL, NULL, NULL,
       u.invocations, u.total_tokens, u.total_duration_ms,
       u.last_used_at, u.first_used_at, NULL, NULL
     FROM usage u
@@ -492,8 +498,8 @@ export function listMetaDocsWithUsage(
     ...leftParams,
     ...(includeOrphans ? orphanParams : []),
   ];
-  const rows = (db.query(sql).all(...allParams) as Array<Omit<MetaDocUsageRow, 'failures'>>)
-    .map((r) => ({ ...r, failures: 0 }));
+  const rows = (db.query(sql).all(...allParams) as Array<Omit<MetaDocUsageRow, 'failures' | 'auto_invocable'> & { auto_invocable: number | null }>)
+    .map((r) => ({ ...r, auto_invocable: r.auto_invocable == null ? null : r.auto_invocable === 1, failures: 0 }));
 
   const aliases = buildAliasMap(rows);
   const merged = includeOrphans ? mergeAliasOrphans(rows, aliases) : rows;
@@ -502,6 +508,14 @@ export function listMetaDocsWithUsage(
     type: filter.type, includeOrphans,
   });
   return merged.sort(compareUsage);
+}
+
+/**
+ * frontmatter 에 `disable-model-invocation: true`(YAML 불린 또는 따옴표 문자열)가 있는가 — SQL 조건식.
+ * 스캐너가 frontmatter 전체를 frontmatter_json 에 저장하므로 마이그레이션 없이 읽는다.
+ */
+export function modelInvocationDisabledSql(alias: string): string {
+  return `json_extract(${alias}.frontmatter_json, '$."disable-model-invocation"') IN (1, 'true')`;
 }
 
 /** 기본 순서 — invocations desc, 동률이면 last_used_at desc(없는 행 뒤로). 예전 SQL ORDER BY 와 같다. */
@@ -619,7 +633,7 @@ function addFailures(
     if (!f.includeOrphans) continue;
     const orphan: MetaDocUsageRow = {
       id: null, type: fl.type, name, source: null, source_root: null, description: null,
-      user_invocable: null, file_path: null, invocations: 0, failures: fl.failures,
+      user_invocable: null, auto_invocable: null, file_path: null, invocations: 0, failures: fl.failures,
       total_tokens: 0, total_duration_ms: 0, last_used_at: null, first_used_at: null,
       first_seen_at: null, deleted_at: null,
     };
