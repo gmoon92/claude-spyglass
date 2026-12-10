@@ -25,6 +25,8 @@ import {
   getDiskStatus,
   getDiskMinFreeBytes,
   getDiskWarnFreeBytes,
+  getCollectorDiagnosticCounts,
+  type CollectorDiagnosticCounts,
 } from '@spyglass/storage';
 import { configFileError, configFilePath, ignoredConfigKeys } from '@spyglass/types';
 import { getVersionCache } from '../version-checker';
@@ -119,5 +121,17 @@ function graphInputs(): StatusInputs['graph'] {
     return { client: c.state, error: c.error, circuit: getCircuitBreaker().getState() };
   } catch {
     return { client: 'idle', error: null, circuit: 'CLOSED' };
+  }
+}
+
+/**
+ * 수집기 자기 진단 원천 수(4.17 F11). DB 를 읽지 못하면 null — 판정이 "읽지 못함" 으로 드러낸다(빈 값으로 정상처럼 보이지 않게).
+ * 상태 항목 입력(collectStatusInputs)과 따로 둔다 — 진단은 overall 에 넣지 않는다(status/diagnostics.ts).
+ */
+export function collectDiagnosticInputs(db: Database, now: number = Date.now()): CollectorDiagnosticCounts | null {
+  try {
+    return getCollectorDiagnosticCounts(db, now);
+  } catch {
+    return null;
   }
 }
