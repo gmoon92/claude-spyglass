@@ -1,0 +1,135 @@
+/**
+ * getUsageLimits — 구독 한도(5시간·7일 창) 마지막 관측을 화면용 값으로 바꾸는 규칙.
+ *
+ * 입력은 proxy_requests.rate_limit_json(프록시가 응답 헤더 anthropic-ratelimit-unified-* 를 접두 떼고 저장, 077).
+ * 값 형식은 실제 응답 캡처(2026-12-10)로 확정: utilization 0~1 비율 문자열, reset epoch 초 문자열.
+ *
+ *  1) 관측이 없으면 state 'unknown'
+ *  2) 마지막 관측이 '{}'(응답은 왔는데 한도 헤더 없음)면 state 'none' — 구독 아님(API 키 등)
+ *  3) 비율 → 퍼센트, epoch 초 → ms, 창별 status, representative_claim, observed_at
+ *  4) 리셋이 지난 창은 뺀다(묶이는 창의 리셋도 지났으면 status·claim 도 뺀다)
+ *  5) 계정이 바뀌면 마지막 관측만 — 이전 계정 값과 섞지 않고, 조직 ID 는 응답에 넣지 않는다
+ *  6) 077 마이그레이션 컬럼·부분 색인이 있다
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runMigrations } from '../migrator';
+import { createProxyRequest } from '../queries/proxy';
+import { getUsageLimits } from '../queries/usage-limits';
+
+const NOW = Date.UTC(2026, 11, 10, 14, 0); // 2026-12-10 14:00Z
+const SEC = (ms: number) => String(Math.floor(ms / 1000));
+const H = 3_600_000;
+
+const CAPTURED = {
+  '5h-reset': SEC(NOW + 2 * H),
+  '5h-status': 'allowed',
+  '5h-utilization': '0.45',
+  '7d-reset': SEC(NOW + 30 * H),
+  '7d-status': 'allowed_warning',
+  '7d-surpassed-threshold': '0.75',
+  '7d-utilization': '0.99',
+  'fallback-percentage': '0.5',
+  'overage-disabled-reason': 'org_level_disabled',
+  'overage-status': 'rejected',
+  'representative-claim': 'seven_day',
+  'reset': SEC(NOW + 30 * H),
+  'status': 'allowed_warning',
+};
+
+let dir: string;
+let db: Database;
+let seq = 0;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'spyglass-usage-limits-'));
+  db = new Database(join(dir, 'spyglass.db'));
+  runMigrations(db);
+});
+afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+
+function insert(ts: number, rateLimit: Record<string, string> | null, orgId = 'org-a'): void {
+  createProxyRequest(db, {
+    id: `p${++seq}`, timestamp: ts, method: 'POST', path: '/v1/messages', status_code: 200,
+    anthropic_org_id: orgId,
+    rate_limit_json: rateLimit == null ? null : JSON.stringify(rateLimit),
+  });
+}
+
+describe('getUsageLimits', () => {
+  test('관측이 없으면 unknown', () => {
+    insert(NOW - 1000, null); // 옛 행·count_tokens 등은 판단 근거가 아니다
+    expect(getUsageLimits(db, NOW)).toEqual({
+      state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null,
+    });
+  });
+
+  test("마지막 관측이 '{}' 면 none(한도 정보 없음)", () => {
+    insert(NOW - 5000, CAPTURED);
+    insert(NOW - 1000, {});
+    const r = getUsageLimits(db, NOW);
+    expect(r.state).toBe('none');
+    expect(r.observed_at).toBe(NOW - 1000);
+    expect(r.five_hour).toBeNull();
+    expect(r.seven_day).toBeNull();
+  });
+
+  test('캡처 값을 퍼센트·ms 로 바꾼다', () => {
+    insert(NOW - 1000, CAPTURED);
+    expect(getUsageLimits(db, NOW)).toEqual({
+      state: 'ok',
+      observed_at: NOW - 1000,
+      status: 'allowed_warning',
+      representative_claim: 'seven_day',
+      five_hour: { used_percentage: 45, resets_at: Number(CAPTURED['5h-reset']) * 1000, status: 'allowed' },
+      seven_day: { used_percentage: 99, resets_at: Number(CAPTURED['7d-reset']) * 1000, status: 'allowed_warning' },
+    });
+  });
+
+  test('리셋이 지난 창은 뺀다', () => {
+    insert(NOW - 3 * H, { ...CAPTURED, '5h-reset': SEC(NOW - H) });
+    const r = getUsageLimits(db, NOW);
+    expect(r.five_hour).toBeNull();
+    expect(r.seven_day?.used_percentage).toBe(99);
+    expect(r.representative_claim).toBe('seven_day');
+  });
+
+  test('묶이는 창의 리셋도 지났으면 status·claim 도 뺀다', () => {
+    insert(NOW - 40 * H, { ...CAPTURED, '5h-reset': SEC(NOW - 38 * H), '7d-reset': SEC(NOW - H), reset: SEC(NOW - H) });
+    const r = getUsageLimits(db, NOW);
+    expect(r.state).toBe('ok');
+    expect(r.five_hour).toBeNull();
+    expect(r.seven_day).toBeNull();
+    expect(r.status).toBeNull();
+    expect(r.representative_claim).toBeNull();
+  });
+
+  test('숫자가 아닌 값의 창은 뺀다', () => {
+    insert(NOW - 1000, { ...CAPTURED, '5h-utilization': 'n/a' });
+    expect(getUsageLimits(db, NOW).five_hour).toBeNull();
+  });
+
+  test('계정이 바뀌면 마지막 관측만 쓰고 조직 ID 는 넣지 않는다', () => {
+    insert(NOW - 10_000, CAPTURED, 'org-old');
+    const { '7d-utilization': _u, '7d-reset': _r, '7d-status': _s, ...onlyFiveHour } = CAPTURED;
+    insert(NOW - 1000, { ...onlyFiveHour, '5h-utilization': '0.1', 'representative-claim': 'five_hour' }, 'org-new');
+    const r = getUsageLimits(db, NOW);
+    expect(r.five_hour?.used_percentage).toBe(10);
+    expect(r.seven_day).toBeNull(); // 이전 계정의 99% 를 섞지 않는다
+    expect(r.representative_claim).toBe('five_hour');
+    expect(JSON.stringify(r)).not.toContain('org-');
+  });
+
+  test('077 컬럼과 부분 색인이 있고 최신 조회가 색인을 쓴다', () => {
+    const cols = db.query("SELECT name FROM pragma_table_info('proxy_requests')").all().map((c) => (c as { name: string }).name);
+    expect(cols).toContain('rate_limit_json');
+    const plan = db.query(
+      'EXPLAIN QUERY PLAN SELECT timestamp, rate_limit_json FROM proxy_requests WHERE rate_limit_json IS NOT NULL ORDER BY timestamp DESC LIMIT 1',
+    ).all().map((p) => (p as { detail: string }).detail).join(' ');
+    expect(plan).toContain('idx_proxy_requests_rate_limit');
+  });
+});

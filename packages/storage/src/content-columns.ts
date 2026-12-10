@@ -56,6 +56,7 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'proxy_requests.client_meta_json': small(4_096),
   'proxy_requests.client_user_agent': small(1_024),
   'proxy_requests.metadata_user_id': small(1_024),
+  'proxy_requests.rate_limit_json': small(2_048), // Migration 077 — unified-* 헤더 JSON, 실측 약 400B
   'claude_events.transcript_path': small(1_024),
   'claude_events.cwd': small(1_024),
   'claude_events.task_subject': small(2_048),
