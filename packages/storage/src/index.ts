@@ -346,6 +346,7 @@ export {
   createProxyRequest,
   getRecentProxyRequests,
   getProxyRequestsBySession,
+  type SessionProxyRequestRow,
   countProxyRequestsBySession,
   getProxyRequestsBySystemHash,
   getSystemPromptUsageStats,

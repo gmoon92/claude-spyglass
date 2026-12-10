@@ -25,7 +25,15 @@ function newDb(): Database {
       system_hash TEXT,
       system_byte_size INTEGER,
       stop_reason TEXT,
-      api_request_id TEXT
+      api_request_id TEXT,
+      payload BLOB,
+      payload_manifest_algo TEXT,
+      payload_manifest TEXT
+    );
+    -- 목록이 원본 읽기 가능 여부(payload_readable, 5.0.0 S4)를 보관 색인으로 판단한다(067 archive_index).
+    CREATE TABLE archive_index (
+      src_table TEXT NOT NULL, row_id TEXT NOT NULL, session_id TEXT, timestamp INTEGER NOT NULL,
+      type TEXT, archive_file TEXT NOT NULL, PRIMARY KEY (src_table, row_id)
     );
   `);
   return db;
