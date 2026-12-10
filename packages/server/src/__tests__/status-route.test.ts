@@ -87,7 +87,8 @@ describe('GET /api/status', () => {
     invalidateStatusCache();
     const body = await (await call()).json();
     const hooks = body.data.items.find((i: { id: string }) => i.id === 'hooks');
-    expect(hooks.detail.lastEventAt).toBe(NOW - 60_000);
+    // 마지막 수신 = claude_events 와 requests 중 늦은 쪽(F07) — 자정 직후에 돌면 requests(MIDNIGHT+2)가 더 늦다.
+    expect(hooks.detail.lastEventAt).toBe(Math.max(NOW - 60_000, MIDNIGHT + 2));
   });
 
   it('격리된 HOME 에는 settings.json 이 없으므로 훅은 미등록(문제)', async () => {

@@ -33,6 +33,10 @@ function proxyReq(sessionId: string | null, ts: number): void {
     .run(`p-${++seq}`, ts, 'POST', '/v1/messages', sessionId);
 }
 
+function request(ts: number): void {
+  db.query("INSERT INTO requests (id, session_id, timestamp, type) VALUES (?, 's1', ?, 'tool_call')").run(`r-${++seq}`, ts);
+}
+
 describe('getCollectionSignals', () => {
   it('빈 DB 면 시각은 null, 미경유 0', () => {
     expect(getCollectionSignals(db, NOW)).toEqual({
@@ -48,6 +52,22 @@ describe('getCollectionSignals', () => {
     const r = getCollectionSignals(db, NOW);
     expect(r.lastEventAt).toBe(NOW - 10_000);
     expect(r.lastProxyRequestAt).toBe(NOW - 4_000);
+  });
+
+  // 재현(중간 대장 F07): Claude 세션이 이미 열린 채로 spyglass 를 켜면 첫 기록이 /collect(requests)로만 와서
+  //   claude_events 가 비어 있다 — 첫 Stop 전까지 상단 줄이 '첫 기록 대기' 로 남았다. 수신은 두 표 중 늦은 쪽.
+  it('claude_events 가 비고 requests 만 있어도 lastEventAt 은 requests 의 마지막 시각', () => {
+    request(NOW - 20_000);
+    request(NOW - 3_000);
+    expect(getCollectionSignals(db, NOW).lastEventAt).toBe(NOW - 3_000);
+  });
+
+  it('둘 다 있으면 더 늦은 쪽', () => {
+    hook('a', 'UserPromptSubmit', NOW - 10_000);
+    request(NOW - 2_000);
+    expect(getCollectionSignals(db, NOW).lastEventAt).toBe(NOW - 2_000);
+    hook('a', 'Stop', NOW - 1_000);
+    expect(getCollectionSignals(db, NOW).lastEventAt).toBe(NOW - 1_000);
   });
 
   it('일한 훅 세션 중 프록시 요청이 없는 세션만 센다', () => {
