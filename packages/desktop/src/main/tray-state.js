@@ -157,7 +157,7 @@ const ATTENTION_ROWS = 3;
  * @param {TrayJudgement} j
  * @param {{
  *   now: number, managedMode: string, locale?: string | null,
- *   limits?: import('./tray-data.js').Limits | null, today?: { ratio: number | null, sessions: number } | null,
+ *   limits?: import('./tray-data.js').Limits | null, today?: { ratio: number | null, sessions: number, quiet?: boolean } | null,
  *   attention?: import('./tray-data.js').AttentionItem[], masked?: boolean, update?: { version: string, failed?: boolean } | null,
  * }} ctx 2·3단계 값이 없으면 ①⑥⑦ 만
  * @returns {TrayRow[]}
@@ -214,6 +214,8 @@ export function trayMenuRows(j, ctx) {
   const today = [];
   if (showDetail && ctx.today) {
     if (ctx.today.ratio !== null) today.push(row(t.todayUsage, { value: t.ratio(ratioValue(ctx.today.ratio)), detail: t.todayUsageDetail, action: open('/') }));
+    // 평소 이 시각 값이 0(기록은 충분) — 배수 배지 없이 "오늘 사용량 / 평소 이 시각엔 거의 안 씀"(기획 대장 결정).
+    else if (ctx.today.quiet) today.push(row(t.todayUsage, { detail: t.todayQuiet, action: open('/') }));
     else if (ctx.today.sessions > 0) today.push(row(t.todaySessions, { value: t.count(ctx.today.sessions), action: open('/') }));
   }
 

@@ -389,3 +389,13 @@ describe('⑤ 업데이트 실패(검증 4) — 사라지지 않고 "업데이�
   });
 });
 
+describe('③ 평소 이 시각엔 거의 안 씀(기획 대장 결정 msg_40eaff73a547)', () => {
+  it('quiet 면 배수 배지 없이 "오늘 사용량" + 부제목 "평소 이 시각엔 거의 안 씀"', () => {
+    const rs = trayMenuRows(judgeTray(input()), { now: NOW, managedMode: 'spawned', locale: 'ko', today: { ratio: null, sessions: 2, quiet: true } });
+    const row = rs.find((r) => r.label === '오늘 사용량');
+    expect(row).toMatchObject({ detail: '평소 이 시각엔 거의 안 씀', action: { type: 'open', path: '/' } });
+    expect(row.value).toBeUndefined();
+    expect(rs.some((r) => r.label === '오늘 세션')).toBe(false);
+  });
+});
+
