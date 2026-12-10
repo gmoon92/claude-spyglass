@@ -129,3 +129,24 @@ describe('메뉴 막대 문구는 desktop-text.js 한 곳에', () => {
     expect(code).not.toMatch(/[—·]/);
   });
 });
+
+describe('수정 시안·상태 점 연결', () => {
+  const tray = read('main/tray.js');
+  it('주의·끊김 색 점 이미지가 밝은·어두운 막대 두 벌, 16px·32px 로 있다', () => {
+    const dir = path.join(root, 'assets', 'tray');
+    for (const shape of ['warning', 'offline']) {
+      for (const look of ['light', 'dark']) {
+        expect(pngSize(path.join(dir, `tray-${shape}-${look}.png`))).toEqual([16, 16]);
+        expect(pngSize(path.join(dir, `tray-${shape}-${look}@2x.png`))).toEqual([32, 32]);
+      }
+    }
+  });
+  it('메뉴가 열린(눌린) 동안은 흑백 템플릿, 외관이 바뀌면 다시 그린다', () => {
+    expect(tray).toMatch(/tray\.setPressedImage\(pressedIconFor\(/);
+    expect(tray).toMatch(/nativeTheme\.on\('updated'/);
+    expect(tray).toMatch(/getUserDefault\('AppleInterfaceStyle'/);
+  });
+  it('메뉴 줄은 menuItemText 로 label·sublabel', () => {
+    expect(tray).toMatch(/\.\.\.menuItemText\(r, \{ sublabel: SUBLABEL, locale \}\)/);
+  });
+});
