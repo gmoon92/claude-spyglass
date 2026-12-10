@@ -412,7 +412,6 @@
   "settings-view.sheet.proxy.label": "API 用量收集",
   "settings-view.sheet.server.label": "服务器",
   "settings-view.sheet.server.running": "运行中",
-  "settings-view.sheet.server.running-size": "运行中 · 数据 {{size}}",
   "settings-view.sheet.claude.label": "Claude Code",
   "settings-view.sheet.claude.missing": "未安装 — 安装后才会开始记录",
   "settings-view.sheet.tools.label": "收集工具",
@@ -823,5 +822,9 @@
   "docs-health.fix.ghost-less": "收起",
   "docs-health.catalog.col-misses": "规则遗漏",
   "docs-health.catalog.col-misses-tip": "规则要求用此技能完成却手动完成的人工轮次数",
-  "docs-health.catalog.no-rule": "无规则"
+  "docs-health.catalog.no-rule": "无规则",
+  "settings-view.sheet.server.data-size": "数据 {{size}}",
+  "settings-view.sheet.version.update-available": "有可用更新",
+  "settings-view.sheet.version.update-version": "新版本 {{updateVersion}}",
+  "settings-view.sheet.language.label": "界面语言"
 }

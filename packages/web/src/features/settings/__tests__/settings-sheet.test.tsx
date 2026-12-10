@@ -165,11 +165,34 @@ describe('SettingsSheet', () => {
 
   it('정상이면 초록 줄 네 개뿐이고 고치기 버튼이 없다', async () => {
     await mount(ALL_OK);
-    const lines = $$('.sheet-line');
+    // 상태 줄 넷(맨 아래 '화면 언어' 줄은 고르기 칸이라 판정 줄이 아니다).
+    const lines = $$('.sheet-line:not([data-line="language"])');
     expect(lines.map((l) => l.dataset.line)).toEqual(['version', 'hooks', 'proxy', 'config']);
     expect(lines.every((l) => l.classList.contains('sheet-line--ok'))).toBe(true);
     expect($$('.sheet-line-action')).toHaveLength(0);
-    expect($('[data-line="config"]')!.textContent).toContain(`${K}.server.running-size`);
+    expect($('[data-line="config"]')!.textContent).toContain(`${K}.server.data-size`);
+  });
+
+  it('5.0.0 설정 최소안 — 값·설명 두 칸(가운데점 없음), 연결 머리 아래 4줄, 맨 아래 화면 언어, 진단 복사는 quiet', async () => {
+    await mount(ALL_OK);
+    // ① 값과 설명은 다른 칸이고 사이에 가운데점을 붙이지 않는다.
+    const proxy = $('[data-line="proxy"]')!;
+    expect(proxy.querySelector('.sheet-line-message')).not.toBeNull();
+    expect(proxy.querySelector('.sheet-line-hint')).not.toBeNull();
+    expect(proxy.querySelector('.sheet-line-message')!.contains(proxy.querySelector('.sheet-line-hint'))).toBe(false);
+    for (const l of $$('.sheet-line')) expect(l.textContent).not.toContain(' · ');
+    // ② 버전·이벤트 수집·사용량 수집·서버 4줄이 "연결" 머리 한 구역에.
+    const conn = $('#sheet-connection-title')!.closest('section')!;
+    expect([...conn.querySelectorAll('.sheet-line')].map((l) => (l as HTMLElement).dataset.line)).toEqual(['version', 'hooks', 'proxy', 'config']);
+    // ③ 맨 아래 "화면 언어" 한 줄(언어 고르기).
+    const sections = $$('.settings-sheet > section');
+    const last = sections[sections.length - 1];
+    expect(last.querySelector('[data-line="language"]')).not.toBeNull();
+    expect(last.querySelector('select')).not.toBeNull();
+    // ④ 진단 정보 복사는 대표 색이 아닌 quiet 단추.
+    const copy = $('[data-copy-diagnostics]')!;
+    expect(copy.classList.contains('settings-action-primary')).toBe(false);
+    expect(copy.classList.contains('settings-action-quiet')).toBe(true);
   });
 
   describe('저장 공간(F30)', () => {

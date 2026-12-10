@@ -121,12 +121,17 @@ export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLin
   } else if (item.reason === 'check-failed') {
     action = { kind: 'recheck', labelKey: `${K}.action.recheck` };
   }
+  // 업데이트 있음: 상단 줄은 '업데이트 있음 · v' 한 문구(status.version.update-available)지만, 설정은 값·설명 두 칸으로 나눈다(5.0.0 설정 최소안 ①).
+  const split = item.reason === 'update-available'
+    ? { messageKey: `${K}.version.update-available`, hintKey: `${K}.version.update-version`, hintVars: { updateVersion: d.updateVersion ?? '' } }
+    : {};
   return {
     id: 'version',
     level: item.level,
     labelKey: `${K}.version.label`,
     labelVars: { version: d.runningVersion ?? '' },
     ...texts(item, { when: when(d.lastCheckedAt, rel) }),
+    ...split,
     action,
   };
 }
@@ -178,7 +183,8 @@ export function serverLine(
   const configLevel = config?.level ?? 'ok';
   if (diskLevel === 'ok' && configLevel === 'ok') {
     return dataBytes != null
-      ? { ...base, level: 'ok', messageKey: `${K}.server.running-size`, messageVars: { size: formatSize(dataBytes) } }
+      // 값 '실행 중' / 설명 '데이터 n' — 가운데점으로 잇지 않고 칸을 나눈다(5.0.0 설정 최소안 ①).
+      ? { ...base, level: 'ok', messageKey: `${K}.server.running`, hintKey: `${K}.server.data-size`, hintVars: { size: formatSize(dataBytes) } }
       : { ...base, level: 'ok', messageKey: `${K}.server.running` };
   }
   // 더 나쁜 쪽을 보인다. 같으면 디스크가 먼저(기록이 멈추는 쪽).

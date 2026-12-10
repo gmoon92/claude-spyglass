@@ -60,7 +60,8 @@ describe('버전 줄', () => {
     for (const updateChannel of ['git', 'brew', 'packaged'] as const) {
       const line = versionLine(findItem(withItem('version', { detail: { updateChannel } }), 'version')!, rel);
       expect(line.action).toEqual({ kind: 'open-update', labelKey: `${K}.action.update` });
-      expect(line.hintKey).toBeUndefined();
+      // 값 '업데이트 있음' / 설명 '새 버전 x' — 상단 줄 문구(status.version.update-available)의 가운데점을 설정에서는 칸으로 나눈다.
+      expect(line).toMatchObject({ messageKey: `${K}.version.update-available`, hintKey: `${K}.version.update-version` });
     }
   });
 
@@ -132,9 +133,9 @@ describe('서버 줄(디스크 + 설정 파일)', () => {
   const disk = (d = STATUS_EXAMPLE) => findItem(d, 'disk');
   const config = (d = STATUS_EXAMPLE) => findItem(d, 'config');
 
-  it('둘 다 정상이면 실행 중 + 데이터 용량', () => {
+  it('둘 다 정상이면 값 "실행 중" + 설명 "데이터 용량"(가운데점으로 잇지 않는다 — 5.0.0 설정 최소안 ①)', () => {
     const line = serverLine(disk(), config(), size, 160);
-    expect(line).toMatchObject({ id: 'config', level: 'ok', messageKey: `${K}.server.running-size`, messageVars: { size: '160B' } });
+    expect(line).toMatchObject({ id: 'config', level: 'ok', messageKey: `${K}.server.running`, hintKey: `${K}.server.data-size`, hintVars: { size: '160B' } });
   });
 
   it('데이터 용량을 아직 모르면 실행 중만', () => {

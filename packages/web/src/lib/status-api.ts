@@ -27,6 +27,8 @@ export interface VersionStatusDetail {
   lastCheckedAt?: number | null;
   restartRequired?: boolean;
   updateChannel?: string;
+  /** 업데이트하면 실행될 버전(server status/evaluate.ts detail.updateVersion). 설정 버전 줄 설명 칸. */
+  updateVersion?: string | null;
 }
 export interface HooksStatusDetail {
   lastEventAt?: number | null;

@@ -413,7 +413,6 @@
   "settings-view.sheet.proxy.label": "API usage collection",
   "settings-view.sheet.server.label": "Server",
   "settings-view.sheet.server.running": "Running",
-  "settings-view.sheet.server.running-size": "Running · {{size}} of data",
   "settings-view.sheet.claude.label": "Claude Code",
   "settings-view.sheet.claude.missing": "Not installed — nothing is recorded without it",
   "settings-view.sheet.tools.label": "Collection tools",
@@ -824,5 +823,9 @@
   "docs-health.fix.ghost-less": "Show less",
   "docs-health.catalog.col-misses": "Rule misses",
   "docs-health.catalog.col-misses-tip": "Human turns where the work a rule assigns to this skill was done by hand",
-  "docs-health.catalog.no-rule": "No rule"
+  "docs-health.catalog.no-rule": "No rule",
+  "settings-view.sheet.server.data-size": "Data {{size}}",
+  "settings-view.sheet.version.update-available": "Update available",
+  "settings-view.sheet.version.update-version": "New version {{updateVersion}}",
+  "settings-view.sheet.language.label": "Language"
 }
