@@ -21,6 +21,11 @@ import {
   type MigrationRunResult,
 } from '@spyglass/storage';
 import { resolveUpdateChannel, sourceRoot } from '../runtime/install-layout';
+import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
+import { currentUpdate, gatherUpdateInputs } from '../update/current';
+import { decideUpdate } from '../update/decide';
+import { startBrewSelfUpdate } from '../update/brew-self-update';
+import { tailLines, writeUpdateRun } from '../update/run-state';
 
 // =============================================================================
 // 부팅 시점 1회 산출 — shallow clone 여부 캐시 (ADR-007)
@@ -106,6 +111,11 @@ export interface VersionResponseData {
     current: number;
     latestFile: string | null;
   };
+  /**
+   * 업데이트 흐름 묶음(@spyglass/types update.ts) — 화면은 이것만 보고 배지·확인 창·진행·실패를 정한다.
+   * 판정은 update/decide.ts 한 곳. 위 restartRequired·updateAvailable 은 옛 화면·데스크톱 호환용으로 남긴다.
+   */
+  update: UpdateInfo;
 }
 
 // =============================================================================
@@ -113,6 +123,8 @@ export interface VersionResponseData {
 // =============================================================================
 
 export interface UpdateResponseData {
+  /** 시작한 뒤의 update 묶음(state 'installing') — 화면은 이어서 /api/version 을 2초 간격으로 받는다. */
+  update: UpdateInfo;
   currentVersion: string;
   latestTag: string | null;
   updateAvailable: boolean;
@@ -178,6 +190,7 @@ function handleGetVersion(db: Database, url: URL): Response {
     latestMigrationFile,
     isShallowRepository: isShallowRepository(),
     updateChannel: resolveUpdateChannel(),
+    update: currentUpdate(db),
   };
   if (migrationLag) {
     data.migrationLag = migrationLag;
@@ -212,42 +225,95 @@ export function activeSessionsGate(db: Database, url: URL): Response | null {
   );
 }
 
+/** 시작했다는 응답 — 202 + 지금 update 묶음(installing). 진행 중에 다시 불러도 같은 응답(오류 아님). */
+function startedResponse(db: Database, extra: Partial<UpdateResponseData> = {}): Response {
+  const cache = getVersionCache();
+  const data: UpdateResponseData = {
+    update: currentUpdate(db),
+    currentVersion: cache.currentVersion,
+    latestTag: cache.latestTag,
+    updateAvailable: cache.updateAvailable,
+    restarting: true,
+    ...extra,
+  };
+  return jsonResponse({ success: true, data }, 202);
+}
+
+/** 실패 응답 — 실행 기록에 실패를 남겨 다른 탭·다시 연 화면도 같은 실패를 본다. 옛 오류 코드(error)는 그대로. */
+function failedResponse(
+  db: Database,
+  status: number,
+  error: string,
+  reason: UpdateFailReason,
+  output: string,
+  base: { target: string; from: string },
+): Response {
+  const now = Date.now();
+  writeUpdateRun({ ...base, channel: resolveUpdateChannel(), phase: 'failed', startedAt: now, updatedAt: now, failure: { reason, log: tailLines(output) } });
+  return jsonResponse({ success: false, error, data: { update: currentUpdate(db) } }, status);
+}
+
+/**
+ * POST /api/update — [지금 업데이트]. 무엇을 할지는 GET 과 같은 판정(update/decide.ts)이 정한다.
+ *   - 진행 중(installing)이면 새로 시작하지 않고 202 + installing.
+ *   - packaged: 앱이 스스로 한다 → 409 app_channel.
+ *   - 활성 세션 확인(B4) — 화면은 확인 창에서 이미 알렸으므로 처음부터 ?confirm-active-sessions=1.
+ *   - 이미 설치돼 다시 시작만 남았으면(pending) 설치 없이 다시 시작.
+ *   - brew: 실행기(update/brew-self-update.ts)를 띄우고 바로 202. git: pull·install 을 여기서 하고 다시 시작.
+ */
 function handlePostUpdate(db: Database, url: URL): Response {
-  // git pull 업데이트는 git 판만. brew 는 `brew upgrade`, 데스크톱 앱은 앱이 스스로 업데이트한다.
-  //   예전엔 채널을 보지 않고 cwd 에서 git pull 했다 — brew 서비스 cwd(HOMEBREW_PREFIX)는 Homebrew 자체 git 저장소다.
   const channel = resolveUpdateChannel();
-  if (channel !== 'git') {
-    return jsonResponse({ success: false, error: 'not_git_channel', data: { updateChannel: channel } }, 409);
+  if (channel === 'packaged') {
+    return jsonResponse({ success: false, error: 'app_channel', data: { updateChannel: channel } }, 409);
   }
+  // 요청 처리는 동기라 이 판정과 기록 쓰기 사이에 다른 요청이 끼지 않는다 — 실행 기록이 곧 잠금이다.
+  const inputs = gatherUpdateInputs(db);
+  const update = decideUpdate(inputs);
+  if (update.state === 'installing') return startedResponse(db);
   const gate = activeSessionsGate(db, url);
   if (gate) return gate;
+
+  const from = inputs.running;
+  const restartOnly = update.state !== 'none' && update.pending !== null;
+  // 목표 버전 — 다시 시작만이면 설치된 버전, 아니면 새 릴리스. 할 것이 없으면(none) 지금 버전(git 은 예전처럼 pull·재시작).
+  const target = (update.version ?? inputs.installed).replace(/^v/, '');
+
+  if (channel === 'brew') {
+    if (update.state === 'none') {
+      return jsonResponse({ success: false, error: 'no_update', data: { update } }, 409);
+    }
+    const r = startBrewSelfUpdate({ target, from, restartOnly });
+    if (!r.ok) return jsonResponse({ success: false, error: r.reason === 'brew-not-found' ? 'brew_not_found' : 'spawn_failed', data: { update: currentUpdate(db) } }, 500);
+    return startedResponse(db);
+  }
+
+  // ── git ──────────────────────────────────────────────────────────────
   // 저장소 루트는 서버 코드 위치 기준(install-layout) — 서버를 어느 폴더에서 띄웠든 같다.
   const cwd = sourceRoot();
+  if (restartOnly) {
+    // 이미 pull·install 이 끝났다(M1·M2) 또는 마이그레이션만 밀렸다(M6) — 다시 pull 하지 않고 다시 시작만.
+    const now = Date.now();
+    writeUpdateRun({ target, from, channel, phase: 'restart', startedAt: now, updatedAt: now });
+    scheduleSelfRestart(cwd);
+    return startedResponse(db);
+  }
+  const base = { target, from };
 
   // 1. 로컬 변경 여부 확인
   const statusProc = Bun.spawnSync(['git', 'status', '--porcelain'], { cwd });
   if (statusProc.exitCode !== 0) {
-    return jsonResponse(
-      { success: false, error: 'git_status_failed' },
-      500
-    );
+    return failedResponse(db, 500, 'git_status_failed', 'other', statusProc.stderr.toString(), base);
   }
-  const hasLocalChanges = statusProc.stdout.toString().trim().length > 0;
-  if (hasLocalChanges) {
-    return jsonResponse(
-      { success: false, error: 'local_changes' },
-      409
-    );
+  const porcelain = statusProc.stdout.toString().trim();
+  if (porcelain.length > 0) {
+    return failedResponse(db, 409, 'local_changes', 'local-changes', porcelain, base);
   }
 
   // 2. git pull --ff-only
   const pullProc = Bun.spawnSync(['git', 'pull', '--ff-only'], { cwd });
   if (pullProc.exitCode !== 0) {
     const err = pullProc.stderr.toString().trim() || pullProc.stdout.toString().trim();
-    return jsonResponse(
-      { success: false, error: 'pull_failed', data: err },
-      500
-    );
+    return failedResponse(db, 500, 'pull_failed', 'pull-failed', err, base);
   }
 
   // git fetch가 unshallow를 자동 처리했을 수도 있으니 캐시 재산출.
@@ -262,19 +328,14 @@ function handlePostUpdate(db: Database, url: URL): Response {
   if (installProc.exitCode !== 0) {
     const err = installProc.stderr.toString().trim() || installProc.stdout.toString().trim();
     console.error('[VersionRoute] bun install failed after git pull:', err);
-    return jsonResponse(
-      {
-        success: false,
-        error: 'install_failed',
-        data: err,
-      },
-      500
-    );
+    return failedResponse(db, 500, 'install_failed', 'install-failed', err, base);
   }
 
-  // 4. 캐시 갱신 — package.json을 다시 읽어 currentVersion 업데이트
+  // 4. 캐시 갱신 — package.json을 다시 읽어 currentVersion 업데이트. 목표는 실제로 받은 버전.
   refreshAfterUpdate();
-  const cache = getVersionCache();
+  const pulled = getVersionCache().currentVersion.replace(/^v/, '');
+  const now = Date.now();
+  writeUpdateRun({ target: pulled, from, channel, phase: 'restart', startedAt: now, updatedAt: now });
 
   // ADR-004: 본 응답 시점에는 신규 마이그레이션이 아직 적용되지 않았다 (재기동 후 적용됨).
   // 본 프로세스에서 부팅 시 적용된 마이그레이션 결과를 노출 — `from === to && files.length === 0`이면
@@ -285,18 +346,7 @@ function handlePostUpdate(db: Database, url: URL): Response {
   //    detached child로 띄우면 commandRestart가 부모를 SIGTERM으로 종료시키고
   //    새 서버가 같은 PORT를 잡는다. 클라이언트는 polling으로 부활 감지.
   scheduleSelfRestart(cwd);
-
-  const data: UpdateResponseData = {
-    currentVersion: cache.currentVersion,
-    latestTag: cache.latestTag,
-    updateAvailable: cache.updateAvailable,
-    restarting: true,
-    migrationsApplied,
-  };
-  return jsonResponse({
-    success: true,
-    data,
-  });
+  return startedResponse(db, { migrationsApplied });
 }
 
 /**
