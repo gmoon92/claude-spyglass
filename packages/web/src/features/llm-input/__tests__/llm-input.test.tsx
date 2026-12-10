@@ -118,6 +118,15 @@ describe('LLMInput — proxy 셀렉터(세션 데이터 props)', () => {
     expect(out).not.toContain('ui:llm-input.chat.proxy-option|{&quot;n&quot;:1,');
   });
 
+  it('목록이 잘렸으면 칩 옆에 "643건 중 최근 2건" 을 보이고, 다 받았으면 보이지 않는다 — 4.17 F31', () => {
+    globalThis.__setTestT?.((k, v) => (v ? `${k}|${JSON.stringify(v)}` : k));
+    const cut = html(<LLMInput {...baseProps} requestId="p-002" proxyList={proxyList} proxyTotal={643} />);
+    expect(cut).toContain('class="llm-input-abar-proxy-scope"');
+    expect(cut).toContain('ui:llm-input.chat.proxy-recent|{&quot;count&quot;:643,&quot;shown&quot;:2}');
+    const whole = html(<LLMInput {...baseProps} requestId="p-002" proxyList={proxyList} proxyTotal={2} />);
+    expect(whole).not.toContain('llm-input-abar-proxy-scope');
+  });
+
   it('proxyList 비면 칩 생략(전역 latest 폴백)', () => {
     const out = html(<LLMInput {...baseProps} proxyList={[]} />);
     expect(out).not.toContain('llm-input-abar-proxy');

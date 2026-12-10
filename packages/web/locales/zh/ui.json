@@ -732,5 +732,6 @@
   "docs-health.detail.facts.model": "实际模型",
   "docs-health.detail.facts.model-session": "调用会话的模型",
   "docs-health.detail.facts.last-called": "最后调用",
-  "detail-view.auto-only-title": "仅有自动输入的会话"
+  "detail-view.auto-only-title": "仅有自动输入的会话",
+  "llm-input.chat.proxy-recent": "{{count}} 条中最近 {{shown}} 条"
 }

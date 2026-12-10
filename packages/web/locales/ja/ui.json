@@ -732,5 +732,6 @@
   "docs-health.detail.facts.model": "実際のモデル",
   "docs-health.detail.facts.model-session": "呼んだセッションのモデル",
   "docs-health.detail.facts.last-called": "最後の呼び出し",
-  "detail-view.auto-only-title": "自動入力のみのセッション"
+  "detail-view.auto-only-title": "自動入力のみのセッション",
+  "llm-input.chat.proxy-recent": "{{count}}件中 最新{{shown}}件"
 }

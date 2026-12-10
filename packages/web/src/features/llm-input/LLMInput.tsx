@@ -123,7 +123,12 @@ function ProxyChip({
     in: tokOrDash(cur?.tokens_input),
     out: tokOrDash(cur?.tokens_output),
   });
+  // 목록이 상한으로 잘렸으면 칩 옆에 범위를 한 칸으로 보인다(4.17 F31 — 툴팁에만 있어 앞 요청이 빠진 줄 몰랐다).
+  const scope = offset > 0
+    ? <small className="llm-input-abar-proxy-scope">{t('ui:llm-input.chat.proxy-recent', { count: total, shown: proxyList.length })}</small>
+    : null;
   return (
+    <>
     <span className="llm-input-abar-proxy" data-tip={tip}>
       <b>{t('ui:llm-input.chat.proxy-chip', { n, model: modelLabel(cur?.model) })}</b>
       <Chevron dir="down" size={10} />
@@ -151,6 +156,8 @@ function ProxyChip({
         })}
       </select>
     </span>
+    {scope}
+    </>
   );
 }
 
