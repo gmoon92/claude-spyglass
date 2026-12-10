@@ -382,6 +382,7 @@
   "settings-view.sheet.recheck": "Check again",
   "settings-view.sheet.status-failed": "Could not load status",
   "settings-view.sheet.connection-title": "Connections",
+  "settings-view.sheet.display-title": "Display",
   "settings-view.sheet.diagnostics-title": "Having a problem?",
   "settings-view.sheet.copy-diagnostics": "Copy diagnostic info",
   "settings-view.sheet.show-diagnostics": "Show diagnostic info",

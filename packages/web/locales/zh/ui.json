@@ -381,6 +381,7 @@
   "settings-view.sheet.recheck": "重新检查",
   "settings-view.sheet.status-failed": "无法加载状态",
   "settings-view.sheet.connection-title": "连接状态",
+  "settings-view.sheet.display-title": "显示",
   "settings-view.sheet.diagnostics-title": "遇到问题？",
   "settings-view.sheet.copy-diagnostics": "复制诊断信息",
   "settings-view.sheet.show-diagnostics": "展开诊断信息",

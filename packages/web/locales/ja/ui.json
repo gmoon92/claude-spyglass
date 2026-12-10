@@ -381,6 +381,7 @@
   "settings-view.sheet.recheck": "再確認",
   "settings-view.sheet.status-failed": "状態を読み込めませんでした",
   "settings-view.sheet.connection-title": "接続状態",
+  "settings-view.sheet.display-title": "表示",
   "settings-view.sheet.diagnostics-title": "問題がありますか？",
   "settings-view.sheet.copy-diagnostics": "診断情報をコピー",
   "settings-view.sheet.show-diagnostics": "診断情報を表示",

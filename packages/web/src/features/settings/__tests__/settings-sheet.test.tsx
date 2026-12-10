@@ -411,6 +411,19 @@ describe('SettingsSheet', () => {
     await mount(ALL_OK, { bundleFetcher: async () => stopped });
     expect($('[data-line="graph"]')!.textContent).toContain(`${K}.graph.stopped`);
   });
+
+  it('ST-1 카드 4개 — 연결 / 저장 공간 / 진단 / 화면, 버전은 연결 첫 줄, 그래프는 진단, 화면 언어는 화면 카드', async () => {
+    const stopped = { ...bundle, diag: { ...diag, graph: { ...diag.graph, sync: { running: false, cursor: 1 } } } };
+    await mount(ALL_OK, { bundleFetcher: async () => stopped });
+    const cards = $$('.settings-sheet > section.settings-card');
+    expect(cards.map((c) => c.querySelector('.settings-section-title')?.id)).toEqual([
+      'sheet-connection-title', 'sheet-storage-title', 'sheet-diagnostics-title', 'sheet-display-title',
+    ]);
+    expect((cards[0].querySelector('.sheet-line') as HTMLElement).dataset.line).toBe('version');
+    expect($('[data-line="graph"]')!.closest('section')).toBe(cards[2]);
+    expect($('[data-line="language"]')!.closest('section')).toBe(cards[3]);
+    expect(cards[3].querySelector('.settings-section-title')!.textContent).toBe(`${K}.display-title`);
+  });
   it('관계 그래프가 멈췄으면 [다시 시작] — 확인 한 번 뒤에만 다시 시작하고 결과 한 줄 + 상태 다시 읽기', async () => {
     const deps = fixDeps();
     const stopped = { ...bundle, diag: { ...diag, graph: { ...diag.graph, circuit: { state: 'OPEN', consecutiveFailures: 5, fallbackRate: 1 } } } };
