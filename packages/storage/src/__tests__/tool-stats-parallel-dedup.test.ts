@@ -5,6 +5,9 @@
  * 3번 실행하면 도구 행 3개가 같은 응답 토큰을 갖고, 도구 탭 토큰이 3배로 부풀었다.
  * 고친 뒤: 토큰은 (도구, 응답) 마다 한 번만 더한다. 응답 id(api_request_id)가 없는 예전 행은
  * 같은 세션 + 같은 usage 4값이면 같은 응답으로 본다(token-usage.ts 와 같은 규칙). 호출 수는 실행마다 센다.
+ *
+ * 4.17 P1(ADR-002 결정 4): 응답 토큰 = 4종 합(입력+출력+캐시 쓰기+읽기). 예전 기대치는 입력+출력이었다
+ * (msg_A 150 → 1050, Bash 70 → 82). 저장된 tokens_total(입력+출력)은 쓰지 않는다(response-key CALL_TOKENS_COLUMN).
  */
 
 import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
@@ -45,7 +48,7 @@ describe('도구 통계 — 병렬 실행 응답 토큰은 한 번만', () => {
     db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
     createSession(db.instance, { id: 's1', project_name: 'p', started_at: now - 3_600_000 });
     createSession(db.instance, { id: 's2', project_name: 'p', started_at: now - 3_600_000 });
-    // 응답 A: Read 3번 병렬 + Grep 1번 — 네 행 모두 같은 응답 usage(100+50).
+    // 응답 A: Read 3번 병렬 + Grep 1번 — 네 행 모두 같은 응답 usage(100+50+캐시 읽기 900 = 1050).
     tool('Read', 'msg_A', { i: 100, o: 50, cr: 900 });
     tool('Read', 'msg_A', { i: 100, o: 50, cr: 900 });
     tool('Read', 'msg_A', { i: 100, o: 50, cr: 900 });
@@ -72,31 +75,31 @@ describe('도구 통계 — 병렬 실행 응답 토큰은 한 번만', () => {
 
   it('프로젝트 도구 탭: 토큰은 (도구, 응답)마다 한 번, 호출 수는 실행마다', () => {
     const m = byName(getProjectToolStats(db.instance, 'p'));
-    expect(m.get('Read')).toMatchObject({ call_count: 4, total_tokens: 150 + 30, avg_tokens: 90 });
-    expect(m.get('Grep')).toMatchObject({ call_count: 1, total_tokens: 150 });
-    // s1 의 Bash 2행은 한 응답(70), s2 의 Bash 는 다른 응답(70).
-    expect(m.get('Bash')).toMatchObject({ call_count: 3, total_tokens: 140, avg_tokens: 70 });
+    expect(m.get('Read')).toMatchObject({ call_count: 4, total_tokens: 1050 + 30, avg_tokens: 540 });
+    expect(m.get('Grep')).toMatchObject({ call_count: 1, total_tokens: 1050 });
+    // s1 의 Bash 2행은 한 응답(82), s2 의 Bash 는 다른 응답(82).
+    expect(m.get('Bash')).toMatchObject({ call_count: 3, total_tokens: 164, avg_tokens: 82 });
     expect(m.get('Glob')).toMatchObject({ call_count: 2, total_tokens: 0 });
   });
 
-  it('프로젝트 기여도 분모도 응답마다 한 번 — msg_A 150 + msg_B 30 + Bash 70×2 = 320', () => {
+  it('프로젝트 기여도 분모도 응답마다 한 번 — msg_A 1050 + msg_B 30 + Bash 82×2 = 1244', () => {
     const m = byName(getProjectToolStats(db.instance, 'p'));
-    expect(m.get('Read')!.pct_of_total_tokens).toBeCloseTo((180 * 100) / 320, 1);
-    expect(m.get('Grep')!.pct_of_total_tokens).toBeCloseTo((150 * 100) / 320, 1);
+    expect(m.get('Read')!.pct_of_total_tokens).toBeCloseTo((1080 * 100) / 1244, 1);
+    expect(m.get('Grep')!.pct_of_total_tokens).toBeCloseTo((1050 * 100) / 1244, 1);
   });
 
   it('세션 도구 통계도 같은 규칙', () => {
     const m = byName(getSessionToolStats(db.instance, 's1'));
-    expect(m.get('Read')).toMatchObject({ call_count: 4, total_tokens: 180, avg_tokens: 90 });
-    expect(m.get('Bash')).toMatchObject({ call_count: 2, total_tokens: 70 });
-    // s1 분모: 150 + 30 + 70 = 250
-    expect(m.get('Read')!.pct_of_total_tokens).toBeCloseTo((180 * 100) / 250, 1);
+    expect(m.get('Read')).toMatchObject({ call_count: 4, total_tokens: 1080, avg_tokens: 540 });
+    expect(m.get('Bash')).toMatchObject({ call_count: 2, total_tokens: 82 });
+    // s1 분모: 1050 + 30 + 82 = 1162
+    expect(m.get('Read')!.pct_of_total_tokens).toBeCloseTo((1080 * 100) / 1162, 1);
   });
 
   it('전체 도구 통계도 같은 규칙', () => {
     const m = byName(getToolStats(db.instance, 20));
-    expect(m.get('Read')).toMatchObject({ call_count: 4, total_tokens: 180, avg_tokens: 90 });
-    expect(m.get('Bash')).toMatchObject({ call_count: 3, total_tokens: 140 });
+    expect(m.get('Read')).toMatchObject({ call_count: 4, total_tokens: 1080, avg_tokens: 540 });
+    expect(m.get('Bash')).toMatchObject({ call_count: 3, total_tokens: 164 });
   });
 });
 

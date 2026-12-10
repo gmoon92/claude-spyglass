@@ -8,7 +8,8 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { projectNameIn } from '../project-alias';
+import { resolveProjectScope } from '../project-scope';
+import { getTokenUsageByModel } from '../request/token-usage';
 import { buildTimeWindow } from './_shared';
 import type {
   ModelUsageRow,
@@ -19,12 +20,12 @@ import type {
 /**
  * 1) 모델 사용량 비율 (Donut)
  *
- * - prompt 레코드 기준 (실제 모델 호출 1회 = 1 request)
- * - tokens_confidence='high' 만 토큰 합산
- * - percentage는 응답 단계에서 계산 (요청 수 기준)
- * - project 지정 시 sessions JOIN 으로 project_name 스코프 (도넛 프로젝트별 분포).
- *   project 는 requests 에 없고 sessions 에만 있으므로(requests.session_id → sessions.id),
- *   project 인자가 있을 때만 JOIN 한다(미지정 시 전역 — 기존 동작 보존).
+ * - 대시보드 '요청·토큰' 과 같은 호출 목록(token-usage getTokenUsageByModel): 프록시 실측 + 프록시 없는 세션의
+ *   훅 추정(응답 단위 중복 제거). 토큰 = 4종 합(캐시 포함).
+ * - 예전에는 prompt 행을 셌다 — prompt 행 usage 는 직전 턴 마지막 호출 값이라 그 프롬프트의 값이 아니고
+ *   응답 행과 겹친다(token-usage.ts 머리말). 4.17 P1(ADR-002 결정 4)에서 같은 출처로 맞췄다.
+ * - percentage 는 응답 단계에서 계산(요청 수 기준).
+ * - project 지정 시 그 프로젝트(별칭 포함) 세션의 호출만(resolveProjectScope).
  */
 export function getModelUsageStats(
   db: Database,
@@ -32,63 +33,35 @@ export function getModelUsageStats(
   toTs?: number,
   project?: string
 ): ModelUsageRow[] {
-  const params: (number | string)[] = [];
-  // project 스코프 시 sessions alias 필요 → 컬럼에 r. 접두사 부여(JOIN 모호성 회피).
-  const scoped = project != null && project !== '';
-  const col = (c: string): string => (scoped ? `r.${c}` : c);
-  const conds = [`${col('type')} = 'prompt'`, `${col('model')} IS NOT NULL`, `${col('model')} NOT LIKE '<%>'`];
-  conds.push(...buildTimeWindow(col('timestamp'), fromTs, toTs, params as number[]));
-  if (scoped) {
-    // 프로젝트 별칭(Migration 070) 포함
-    const match = projectNameIn(db, 's.project_name', project);
-    conds.push(match.sql);
-    params.push(...match.params);
-  }
-
-  const from = scoped
-    ? 'requests r JOIN sessions s ON s.id = r.session_id'
-    : 'requests';
-
-  return db.query(`
-    SELECT
-      ${col('model')} AS model,
-      COUNT(*) AS request_count,
-      COALESCE(SUM(CASE WHEN ${col('tokens_confidence')}='high' THEN ${col('tokens_total')} ELSE 0 END), 0) AS total_tokens,
-      COALESCE(AVG(CASE WHEN ${col('tokens_confidence')}='high' THEN ${col('tokens_total')} ELSE NULL END), 0) AS avg_tokens
-    FROM ${from}
-    WHERE ${conds.join(' AND ')}
-    GROUP BY ${col('model')}
-    ORDER BY request_count DESC
-  `).all(...params) as ModelUsageRow[];
+  const scope = resolveProjectScope(db, project);
+  return getTokenUsageByModel(db, fromTs, toTs, scope).map((m) => ({
+    model: m.model,
+    request_count: m.requests,
+    total_tokens: m.tokens_total,
+    avg_tokens: m.requests > 0 ? m.tokens_total / m.requests : 0,
+  }));
 }
 
 /**
  * 2) 모델별 캐시 적중률 매트릭스
  *
- * - 행: model
- * - 열: total_input / cache_read / cache_create
- * - hit_rate 계산은 응답 단계에서 (cache_read / (total_input + cache_read))
+ * - 행: model / 열: total_input(캐시 아닌 입력) / cache_read / cache_create
+ * - 출처는 도넛과 같은 호출 목록(getTokenUsageByModel). 예전 prompt 행 합은 위 도넛 설명과 같은 이유로 버렸다.
+ * - 적중률은 응답 단계에서 domain/token-math.ts cacheHitRate 하나로 계산(분모에 캐시 쓰기 포함 — 다른 화면과 같은 식).
  */
 export function getModelCacheMatrix(
   db: Database,
   fromTs?: number,
   toTs?: number
 ): ModelCacheMatrixRow[] {
-  const params: number[] = [];
-  const conds = ["type = 'prompt'", "tokens_confidence = 'high'", 'model IS NOT NULL'];
-  conds.push(...buildTimeWindow('timestamp', fromTs, toTs, params));
-
-  return db.query(`
-    SELECT
-      model,
-      COALESCE(SUM(tokens_input), 0)            AS total_input,
-      COALESCE(SUM(cache_read_tokens), 0)       AS cache_read,
-      COALESCE(SUM(cache_creation_tokens), 0)   AS cache_create
-    FROM requests
-    WHERE ${conds.join(' AND ')}
-    GROUP BY model
-    ORDER BY total_input + cache_read DESC
-  `).all(...params) as ModelCacheMatrixRow[];
+  return getTokenUsageByModel(db, fromTs, toTs)
+    .map((m) => ({
+      model: m.model,
+      total_input: m.tokens_input,
+      cache_read: m.cache_read_tokens,
+      cache_create: m.cache_creation_tokens,
+    }))
+    .sort((a, b) => (b.total_input + b.cache_read) - (a.total_input + a.cache_read));
 }
 
 /**

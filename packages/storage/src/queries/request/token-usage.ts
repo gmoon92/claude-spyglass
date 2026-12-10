@@ -29,6 +29,7 @@
  *    - metrics calculators/burn-rate.ts → 좌하단 24시간 토큰 카드(시간 버킷)
  *    - metrics calculators/cache-trend.ts → 캐시 적중률 카드(getCacheUsageHourly — 같은 호출 목록의 입력·캐시 토큰)
  *    - storage aggregate-cache.ts getCacheStats → 오른쪽 캐시 패널(getCacheUsageTotals — 같은 호출 목록, 기간 합)
+ *    - storage metrics/usage.ts → 모델 도넛·모델별 캐시 표(getTokenUsageByModel — 같은 호출 목록, 모델별 합)
  */
 
 import type { Database } from 'bun:sqlite';
@@ -75,6 +76,8 @@ interface UsageCall {
   /** 프로젝트 범위 거르기용. 세션을 모르는 프록시 행은 null. */
   sessionId: string | null;
   timestamp: number;
+  /** 모델 이름 — 모델 도넛·모델별 캐시 표(getTokenUsageByModel). 모르면 null. */
+  model: string | null;
   input: number;
   output: number;
   cacheCreation: number;
@@ -99,23 +102,23 @@ function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string
 function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
   const pr = rangeClause('timestamp', fromTs, toTs);
   const proxyRows = db.query(`
-    SELECT session_id, timestamp,
+    SELECT session_id, timestamp, model,
            COALESCE(tokens_input, 0) AS i, COALESCE(tokens_output, 0) AS o,
            COALESCE(cache_creation_tokens, 0) AS cc, COALESCE(cache_read_tokens, 0) AS cr
     FROM proxy_requests
     WHERE ${pr.sql}
-  `).all(...pr.params) as Array<{ session_id: string | null; timestamp: number; i: number; o: number; cc: number; cr: number }>;
+  `).all(...pr.params) as Array<{ session_id: string | null; timestamp: number; model: string | null; i: number; o: number; cc: number; cr: number }>;
 
   const calls: UsageCall[] = [];
   const proxied = new Set<string>();
   for (const r of proxyRows) {
     if (r.session_id) proxied.add(r.session_id);
-    calls.push({ sessionId: r.session_id, timestamp: r.timestamp, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
+    calls.push({ sessionId: r.session_id, timestamp: r.timestamp, model: r.model, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
   }
 
   const hr = rangeClause('timestamp', fromTs, toTs);
   const hot = db.query(`
-    SELECT id, session_id, timestamp, api_request_id,
+    SELECT id, session_id, timestamp, api_request_id, model,
            tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
     FROM requests
     WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
@@ -128,6 +131,7 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
     calls.push({
       sessionId: r.session_id,
       timestamp: r.timestamp,
+      model: r.model ?? null,
       input: r.tokens_input ?? 0,
       output: r.tokens_output ?? 0,
       cacheCreation: r.cache_creation_tokens ?? 0,
@@ -139,7 +143,7 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
 }
 
 interface HookRow {
-  id: string; session_id: string; timestamp: number; api_request_id: string | null;
+  id: string; session_id: string; timestamp: number; api_request_id: string | null; model?: string | null;
   tokens_input: number | null; tokens_output: number | null;
   cache_creation_tokens: number | null; cache_read_tokens: number | null;
 }
@@ -240,6 +244,41 @@ export function getTokenUsageTotals(db: Database, fromTs?: number, toTs?: number
   }
   t.estimated = t.estimated_requests > 0;
   return t;
+}
+
+/** 모델별 합계 1행 — 모델 도넛·모델별 캐시 표. */
+export interface TokenUsageByModelRow {
+  model: string;
+  requests: number;
+  tokens_input: number;
+  tokens_output: number;
+  cache_creation_tokens: number;
+  cache_read_tokens: number;
+  /** 입력 + 출력 + 캐시 쓰기 + 캐시 읽기. */
+  tokens_total: number;
+}
+
+/**
+ * 모델별 합계(호출 수 내림차순) — 기간 합과 같은 호출 목록이라 도넛·모델별 캐시 표·대시보드 숫자가 맞는다.
+ * 모델을 모르는 호출과 `<synthetic>` 같은 꺾쇠 이름(실제 모델 호출이 아님)은 뺀다(예전 도넛과 같은 규칙).
+ */
+export function getTokenUsageByModel(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): TokenUsageByModelRow[] {
+  const byModel = new Map<string, TokenUsageByModelRow>();
+  for (const c of collectCalls(db, fromTs, toTs, scope)) {
+    if (!c.model || /^<.*>$/.test(c.model)) continue;
+    let m = byModel.get(c.model);
+    if (!m) {
+      m = { model: c.model, requests: 0, tokens_input: 0, tokens_output: 0, cache_creation_tokens: 0, cache_read_tokens: 0, tokens_total: 0 };
+      byModel.set(c.model, m);
+    }
+    m.requests++;
+    m.tokens_input += c.input;
+    m.tokens_output += c.output;
+    m.cache_creation_tokens += c.cacheCreation;
+    m.cache_read_tokens += c.cacheRead;
+    m.tokens_total += callTotal(c);
+  }
+  return [...byModel.values()].sort((a, b) => b.requests - a.requests || b.tokens_total - a.tokens_total);
 }
 
 /** 시간 버킷 합계(데이터 있는 시간만, 오름차순). 빈 시간 채우기는 호출처(metrics fillHourSlots) 몫. */

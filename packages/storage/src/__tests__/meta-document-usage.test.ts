@@ -13,6 +13,7 @@
  *  - orphan용: 카탈로그 미등록 skill 'phantom' 호출 1건(최근)
  */
 
+// 4.17 P1: 메타 문서 토큰은 4종 합(입력+출력+캐시)이라 시드에 입력 토큰을 함께 둔다(tokens_total 만 두면 0).
 import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -77,7 +78,7 @@ describe('listMetaDocsWithUsage — fromTs/toTs date range', () => {
       tool_detail: 'reviewer',
       turn_id: 'turn-recent',
       event_type: 'tool',
-      tokens_total: 100,
+      tokens_input: 100, tokens_total: 100,
       duration_ms: 50,
     });
     createRequest(db.instance, {
@@ -89,7 +90,7 @@ describe('listMetaDocsWithUsage — fromTs/toTs date range', () => {
       tool_detail: 'reviewer',
       turn_id: 'turn-ancient',
       event_type: 'tool',
-      tokens_total: 999,
+      tokens_input: 999, tokens_total: 999,
       duration_ms: 999,
     });
 
@@ -103,7 +104,7 @@ describe('listMetaDocsWithUsage — fromTs/toTs date range', () => {
       tool_detail: 'analyst',
       turn_id: 'turn-ancient-2',
       event_type: 'tool',
-      tokens_total: 500,
+      tokens_input: 500, tokens_total: 500,
       duration_ms: 100,
     });
 
@@ -117,7 +118,7 @@ describe('listMetaDocsWithUsage — fromTs/toTs date range', () => {
       tool_detail: 'phantom',
       turn_id: 'turn-orphan',
       event_type: 'tool',
-      tokens_total: 10,
+      tokens_input: 10, tokens_total: 10,
       duration_ms: 5,
     });
   });
@@ -224,12 +225,12 @@ describe('listMetaDocsWithUsage — project 필터', () => {
     createRequest(db.instance, {
       id: 'req-rev-A', session_id: 'sess-A', timestamp: t0, type: 'tool_call',
       tool_name: 'Skill', tool_detail: 'reviewer', turn_id: 'turn-A', event_type: 'tool',
-      tokens_total: 10, duration_ms: 5,
+      tokens_input: 10, tokens_total: 10, duration_ms: 5,
     });
     createRequest(db.instance, {
       id: 'req-rev-B', session_id: 'sess-B', timestamp: t0, type: 'tool_call',
       tool_name: 'Skill', tool_detail: 'reviewer', turn_id: 'turn-B', event_type: 'tool',
-      tokens_total: 20, duration_ms: 7,
+      tokens_input: 20, tokens_total: 20, duration_ms: 7,
     });
     // orphan: requests에 session_id 가 있지만 sessions 테이블에는 없음.
     // FK 무시를 위해 raw INSERT (createRequest 는 FK 체크 경로를 통과해야 하므로 직접 SQL).
@@ -243,13 +244,13 @@ describe('listMetaDocsWithUsage — project 필터', () => {
     createRequest(db.instance, {
       id: 'req-ana-A', session_id: 'sess-A', timestamp: t0, type: 'tool_call',
       tool_name: 'Agent', tool_detail: 'analyst', turn_id: 'turn-AA', event_type: 'tool',
-      tokens_total: 50, duration_ms: 10,
+      tokens_input: 50, tokens_total: 50, duration_ms: 10,
     });
     // orphan 카탈로그 미등록 skill 'phantom' — sess-A 와 orphan 세션에서 각 1건
     createRequest(db.instance, {
       id: 'req-phantom-A', session_id: 'sess-A', timestamp: t0, type: 'tool_call',
       tool_name: 'Skill', tool_detail: 'phantom', turn_id: 'turn-PA', event_type: 'tool',
-      tokens_total: 1, duration_ms: 1,
+      tokens_input: 1, tokens_total: 1, duration_ms: 1,
     });
     db.instance
       .query(`
