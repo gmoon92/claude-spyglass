@@ -77,6 +77,20 @@ describe('홈 시작하기', () => {
     expect(container.querySelector('.getting-started')).toBeNull();
     expect(fresh()).toBeGreaterThan(0);
   });
+  it('첫 기록 띠를 [닫기]로 닫으면 초점이 body 로 빠지지 않고 홈 첫 카드로 간다(F5)', async () => {
+    hasRecords = false;
+    await mount();
+    await act(async () => { useSSEStore.setState({ sessions: [{ id: 's-new', project_name: 'p', started_at: Date.now(), ended_at: null }] } as never); });
+    for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
+    const close = container.querySelector<HTMLButtonElement>('.notice .notice-close');
+    if (!close) throw new Error('first-record notice not found');
+    close.focus();
+    await act(async () => { close.click(); });
+    expect(container.querySelector('.notice .notice-close')).toBeNull();
+    const home = container.querySelector('[data-home-primary]');
+    expect(home).not.toBeNull();
+    expect(document.activeElement).toBe(home);
+  });
   it('첫 기록 세션이 SSE 로 오면 지금 볼 것이 1분을 기다리지 않고 활동 중을 다시 읽는다(F4)', async () => {
     hasRecords = true;
     await mount();

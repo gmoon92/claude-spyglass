@@ -276,7 +276,7 @@ export function BrowseLayout(): ReactElement {
         sessionsLoadFailed={sessionsLoadFailed}
       />
 
-      <main className={showSetup ? 'right-panel right-panel--setup' : 'right-panel'} data-testid="browse-main">
+      <main className={showSetup ? 'right-panel right-panel--setup' : 'right-panel'} data-testid="browse-main" tabIndex={-1}>
         {showSetup ? <GettingStartedRouted view={setup} /> : null}
         {firstRecord.visible && !showSetup ? <FirstRecordNotice onClose={firstRecord.dismiss} /> : null}
         {/* 상태 한 줄(ux-clarity D1) — 수집·업데이트·설정 누락을 한 줄로. 칸을 누르면 설정의 그 구역(/settings#hooks)으로
@@ -289,7 +289,7 @@ export function BrowseLayout(): ReactElement {
             옛 요약(요청 추이·모델 원형·캐시)은 아래 '자세히' 로 접힌다. 세션 상세에서는 그 세션 정보가 따로 있어 그리지 않는다. */}
         {/* 시작하기 상태(기록 0)에서는 그리지 않는다 — 0 세션·0 세션·— 개 줄은 할 일이 아니다(F07 고친 뒤 확인 F2). */}
         {detailActive || showSetup ? null : (
-          <section className="home-primary" data-home-primary>
+          <section className="home-primary" data-home-primary tabIndex={-1}>
             {/* 첫 응답 전에는 같은 높이의 스켈레톤 — 카드가 늦게 끼어들어 아래 표를 밀지 않게(layout-shift). */}
             {usageToday === undefined ? (
               <div className="usage-insights usage-insights--loading" aria-busy="true">

@@ -252,3 +252,6 @@ button.top-badge { cursor: pointer; }
 .app-status .top-spin { width: 12px; height: 12px; color: var(--text-3); animation: top-spin 1.2s linear infinite; }
 @keyframes top-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .app-status .top-spin { animation: none; } }
+
+/* 본문은 초점 받을 자리로만 쓴다(tabIndex -1, 홈 첫 카드가 없을 때 첫 기록 띠 닫힘 F5) — 패널 전체 테두리는 그리지 않는다. */
+.right-panel:focus { outline: none; }
