@@ -527,6 +527,15 @@ export function persistAssistantTextResponses(
   // 보존 기간 밖 메시지는 넣지 않는다 — 오래 이어진(resume) 세션의 transcript 에는 몇 달 전 메시지가
   // 남아 있어, 매 Stop 마다 다시 넣고 일일 정리가 지우기를 반복했다(2026-12 실측: 9월 메시지 393행 재삽입).
   const cutoff = getRetentionCutoffTs();
+  // D-24: Stop 이 transcript 기록보다 먼저 오면(첫 턴 등) events.saveAssistantResponse 가 대체 행
+  //   (claude-code-hook, 토큰은 직전 도구 entry 값)을 먼저 넣는다. 같은 메시지의 백필 행이 들어오면 대체 행은 지운다
+  //   — 같은 응답이 2행으로 보이고 토큰이 이중으로 세지던 문제. 같은 메시지 = api_request_id 일치, 또는(프록시가 없어
+  //   id 를 모르는 경우) 같은 내용이 5초 안. payload 는 FK ON DELETE CASCADE 로 함께 지워진다.
+  const dropFallback = db.prepare(`
+    DELETE FROM requests
+    WHERE session_id = ? AND type = 'response' AND source = 'claude-code-hook'
+      AND (api_request_id = ? OR (preview = ? AND ABS(timestamp - ?) <= 5000))
+  `);
   for (const entry of entries) {
     if (entry.timestampMs < cutoff) continue;
     const id = `resp-msg-${entry.messageId}`;
@@ -558,6 +567,7 @@ export function persistAssistantTextResponses(
       if (result.changes > 0) {
         // 새로 INSERT 된 행만 payload 를 off-row 기록(INSERT OR IGNORE 로 skip 된 기존 행은 보존).
         upsertRequestPayload(db, id, enc.value, enc.algo);
+        dropFallback.run(context.sessionId, entry.messageId, previewText, entry.timestampMs);
         inserted++;
       }
     } catch (e) {
