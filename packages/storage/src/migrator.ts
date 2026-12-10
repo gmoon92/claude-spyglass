@@ -3,7 +3,7 @@
  *
  * @description
  * `packages/storage/migrations/` 디렉토리의 SQL 파일을 스캔하여
- * 현재 DB 버전보다 높은 마이그레이션만 순차 실행한다.
+ * 아직 적용되지 않은 마이그레이션만 번호 순으로 실행한다.
  * 각 파일명은 `NNN-description.sql` 형식이며, NNN은 버전 번호이다.
  *
  * 파일 버전 → PRAGMA user_version 자동 매핑:
@@ -13,11 +13,11 @@
  * - 035-add-migrations-meta-table.sql → version 35
  *
  * 실행 흐름:
- * 1. 현재 PRAGMA user_version 조회
+ * 1. 현재 PRAGMA user_version 과 적용 목록(`_migrations`) 조회
  * 2. migrations/ 디렉토리 .sql 파일 정렬 (파일명 기준)
  * 3. 파일명에서 버전 파싱 (001, 002, ...) — 3자리 padding 한도(001~999) 강제
- * 4. currentVersion보다 큰 파일만 트랜잭션으로 실행
- * 5. 각 파일 적용 후 PRAGMA user_version = N 자동 설정
+ * 4. 적용되지 않은 파일만 트랜잭션으로 실행 — 판정은 isApplied (아래 "적용 판정")
+ * 5. 각 파일 적용 후 PRAGMA user_version = max(현재, N) — 빠진 낮은 번호를 실행해도 내려가지 않는다
  * 6. v35 이후 메타테이블(`_migrations`) 존재 시 동일 트랜잭션에서 히스토리 INSERT
  * 7. 실패 시 트랜잭션 롤백 + 예외 throw
  * 8. debug 옵션 켜져 있을 때만 console.log 출력
@@ -88,16 +88,21 @@ export function getLastMigrationRun(): MigrationRunResult {
 }
 
 /**
- * 부팅 직후 user_version과 디렉토리 최신 파일 버전 비교.
- * 이전 부팅에서 마이그레이션이 실패했다면 `current < latest`로 lag 감지.
+ * 부팅 직후 적용 상태와 디렉토리 파일 비교.
+ * 이전 부팅에서 마이그레이션이 실패했거나 빠진 번호가 있으면 `pending` 이 비지 않는다.
  */
 export interface MigrationLag {
-  /** 현재 적용된 user_version */
+  /** 현재 PRAGMA user_version */
   current: number;
   /** 디렉토리에서 발견된 최신 파일 번호 */
   latest: number;
   /** 최신 파일명 (lag 진단 메시지에 노출) */
   latestFile: string | null;
+  /**
+   * 아직 적용되지 않은 파일(번호 순). `current < latest` 만으로는 번호 사이 빈칸
+   * (079 를 먼저 받고 078 이 나중에 온 DB)을 놓치므로 지연 판단은 이것으로 한다.
+   */
+  pending: string[];
 }
 
 export function detectMigrationLag(db: Database): MigrationLag {
@@ -108,12 +113,14 @@ export function detectMigrationLag(db: Database): MigrationLag {
   try {
     files = readdirSync(MIGRATIONS_DIR).filter(f => f.endsWith('.sql')).sort();
   } catch {
-    return { current, latest: current, latestFile: null };
+    return { current, latest: current, latestFile: null, pending: [] };
   }
 
+  const applied = loadAppliedVersions(db);
   // 가장 큰 버전 파일 찾기 — slice(0,3) 한도 가드 통과 파일만 인정
   let latest = 0;
   let latestFile: string | null = null;
+  const pending: string[] = [];
   for (const file of files) {
     const versionStr = file.slice(0, 3);
     const version = parseInt(versionStr, 10);
@@ -122,9 +129,35 @@ export function detectMigrationLag(db: Database): MigrationLag {
       latest = version;
       latestFile = file;
     }
+    if (!isApplied(version, applied, current)) pending.push(file);
   }
 
-  return { current, latest, latestFile };
+  return { current, latest, latestFile, pending };
+}
+
+// =============================================================================
+// 적용 판정 — `_migrations`(적용 목록) 기준
+// =============================================================================
+//
+// 예전 규칙은 "user_version 이하 파일은 건너뜀" 이었다. 두 브랜치가 번호를 나눠 갖고 높은 번호가
+// 먼저 합쳐져 어떤 DB 에 적용되면(user_version=79), 나중에 온 078 은 그 DB 에서 영영 실행되지 않았다.
+//
+// 지금 규칙:
+//   - `_migrations` 가 있으면 그 표에 행이 있는 번호만 적용된 것으로 본다. 035 가 표를 만들 때
+//     1..user_version 을 '(legacy)' 행으로 채웠고(035 SQL), 그 뒤 모든 적용은 같은 트랜잭션에서 행을
+//     넣으므로 이미 운영 중인 DB(076·077 적용)도 빠짐없이 행을 갖는다 — 호환.
+//   - `_migrations` 가 없는 옛 DB(user_version < 35)는 예전처럼 user_version 이하를 적용된 것으로 본다.
+// =============================================================================
+
+/** 적용된 버전 집합. `_migrations` 가 없으면 null(옛 DB — user_version 으로 판정). */
+function loadAppliedVersions(db: Database): Set<number> | null {
+  if (!hasMigrationsMetaTable(db)) return null;
+  const rows = db.query('SELECT version FROM _migrations').all() as Array<{ version: number }>;
+  return new Set(rows.map((r) => r.version));
+}
+
+function isApplied(version: number, applied: Set<number> | null, userVersion: number): boolean {
+  return applied ? applied.has(version) : version <= userVersion;
 }
 
 /**
@@ -309,9 +342,11 @@ export function runMigrations(db: Database, debug: boolean = false): void {
   let currentFile: string | null = null;
 
   try {
-    // 현재 user_version 조회
+    // 현재 user_version 과 적용 목록 조회 — 실행 중 035 가 표를 만들어도 판정은 시작 시점 기준으로 한다
+    //   (표가 없던 옛 DB 는 user_version 보다 큰 파일이 모두 미적용이라 결과가 같다).
     const currentResult = db.query('PRAGMA user_version').get() as { user_version: number } | undefined;
     const currentVersion = currentResult?.user_version ?? 0;
+    const applied = loadAppliedVersions(db);
     fromVersion = currentVersion;
     toVersion = currentVersion;
 
@@ -356,10 +391,10 @@ export function runMigrations(db: Database, debug: boolean = false): void {
         continue;
       }
 
-      // 현재 버전보다 낮거나 같은 마이그레이션은 스킵
-      if (version <= currentVersion) {
+      // 이미 적용된 마이그레이션은 스킵 (적용 판정: isApplied)
+      if (isApplied(version, applied, currentVersion)) {
         if (debug) {
-          console.log(`[migrator] Skipping ${file} (version ${version} <= current ${currentVersion})`);
+          console.log(`[migrator] Skipping ${file} (already applied)`);
         }
         continue;
       }
@@ -410,7 +445,9 @@ export function runMigrations(db: Database, debug: boolean = false): void {
               throw e;
             }
           }
-          db.prepare(`PRAGMA user_version = ${version}`).run();
+          // 빠진 낮은 번호를 나중에 실행해도 user_version 은 내려가지 않는다(지연 감지·/api/version 이 읽는다).
+          const nextVersion = Math.max(toVersion, version);
+          db.prepare(`PRAGMA user_version = ${nextVersion}`).run();
 
           // ADR-001: 메타테이블이 존재할 때 적용 히스토리 INSERT (동일 트랜잭션 — 원자성 보장).
           //   - v35(메타테이블 생성 자체) 마이그레이션은 위 nonPragmaStmts 실행으로 _migrations가
@@ -434,7 +471,7 @@ export function runMigrations(db: Database, debug: boolean = false): void {
 
         const elapsed = Date.now() - fileStartedAt;
         appliedFiles.push(file);
-        toVersion = version;
+        toVersion = Math.max(toVersion, version);
 
         if (debug) {
           console.log(`[migrator] Applied ${file} (version ${version}, ${elapsed}ms)`);
@@ -443,6 +480,16 @@ export function runMigrations(db: Database, debug: boolean = false): void {
         console.error(`[migrator] Error applying ${file}: ${error}`);
         flushPanicLog(error, file);
         throw error;
+      }
+    }
+
+    // user_version 이 적용 목록의 최댓값보다 뒤처져 있으면 맞춘다 — 적용 목록이 기준이라 다시 실행할
+    //   파일이 없어도, 예전에 user_version 만 후퇴한 DB 가 지연으로 잘못 보이지 않게 한다.
+    if (applied && applied.size > 0) {
+      const maxApplied = Math.max(...applied);
+      if (maxApplied > toVersion) {
+        db.prepare(`PRAGMA user_version = ${maxApplied}`).run();
+        toVersion = maxApplied;
       }
     }
 

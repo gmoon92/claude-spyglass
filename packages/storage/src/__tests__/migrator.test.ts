@@ -242,11 +242,9 @@ describe('Migrator — 시나리오 3: 비정상 종료 시뮬레이션', () => 
     db.prepare('PRAGMA user_version = 33').run();
     expect(getUserVersion(db)).toBe(33);
 
-    // 재기동 — 멱등 복구 기대. 33→MAX 재적용 과정에서 다음 재실행이 모두 가드로 skip 되어야 한다:
-    //   - ADD COLUMN(056 etc.) → 'duplicate column name'
-    //   - CREATE TABLE/INDEX → 'already exists'
-    //   - 056 `UPDATE requests SET payload_algo=NULL` + 063 `DROP COLUMN payload/payload_algo`
-    //     → 이미 DROP된 컬럼이라 'no such column' (063 멱등성 — DROP COLUMN 재실행 안전).
+    // 재기동 — 멱등 복구 기대. 적용 판정은 `_migrations` 기준이라 34~MAX 는 다시 실행하지 않고
+    //   user_version 만 적용 목록 최댓값으로 맞춘다. (적용 목록이 없는 옛 DB 의 재실행은 아래 가드가 맡는다:
+    //   ADD COLUMN → 'duplicate column name', CREATE → 'already exists', 063 DROP COLUMN → 'no such column'.)
     runMigrations(db, false);
 
     expect(getUserVersion(db)).toBe(MAX_VERSION);
@@ -328,5 +326,76 @@ describe('Migrator — getLatestMigrationFile 경계 케이스', () => {
   it('메타테이블이 없으면 null 반환', () => {
     // 빈 DB — 메타테이블 미존재
     expect(getLatestMigrationFile(db)).toBeNull();
+  });
+});
+
+// =============================================================================
+// 적용 목록(_migrations) 기준 — 번호 사이 빈칸·순서 뒤바뀜
+// =============================================================================
+// 재현: 두 브랜치가 078·079 를 나눠 갖고 079 가 먼저 합쳐져 어떤 DB 에 적용되면, 예전 규칙
+//   ("user_version 이하 파일은 건너뜀")에서는 나중에 온 078 이 그 DB 에서 영영 실행되지 않았다.
+// 운영 조건 그대로: 실제 마이그레이션 폴더를 전부 적용한 뒤, 최댓값보다 낮은 069 하나를
+//   "받은 적 없는" 상태로 되돌린다(효과·_migrations 행 제거, user_version 은 최댓값 그대로).
+
+describe('Migrator — 적용 목록 기준(빠진 번호 실행)', () => {
+  const GAP_FILE = '069-sessions-hub-env.sql';
+  let db: Database;
+
+  function sessionCols(): Set<string> {
+    const rows = db.query('PRAGMA table_info(sessions)').all() as Array<{ name: string }>;
+    return new Set(rows.map((r) => r.name));
+  }
+
+  /** 069 를 받은 적 없는 DB 로 만든다 — 더 높은 번호는 이미 적용돼 user_version 은 최댓값. */
+  function simulateMissing069(): void {
+    db.prepare('DROP INDEX IF EXISTS idx_sessions_orca_terminal').run();
+    db.prepare('ALTER TABLE sessions DROP COLUMN orca_terminal').run();
+    db.prepare('ALTER TABLE sessions DROP COLUMN hub_role').run();
+    db.prepare('DELETE FROM _migrations WHERE version = 69').run();
+  }
+
+  beforeEach(() => {
+    db = createMemoryDb();
+    runMigrations(db, false);
+    expect(ALL_MIGRATIONS.some((m) => m.file === GAP_FILE)).toBe(true);
+    expect(MAX_VERSION).toBeGreaterThan(69);
+    simulateMissing069();
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  it('더 높은 번호가 이미 적용된 DB 에 빠진 069 가 있으면 실행한다', () => {
+    expect(sessionCols().has('orca_terminal')).toBe(false);
+    expect(getUserVersion(db)).toBe(MAX_VERSION);
+
+    runMigrations(db, false);
+
+    expect(sessionCols().has('orca_terminal')).toBe(true);
+    expect(sessionCols().has('hub_role')).toBe(true);
+    expect(getLastMigrationRun().files).toEqual([GAP_FILE]);
+    const row = db.query('SELECT filename FROM _migrations WHERE version = 69').get() as { filename: string } | null;
+    expect(row?.filename).toBe(GAP_FILE);
+  });
+
+  it('빠진 번호를 실행해도 user_version 은 내려가지 않는다', () => {
+    runMigrations(db, false);
+    expect(getUserVersion(db)).toBe(MAX_VERSION);
+    expect(getLastMigrationRun().to).toBe(MAX_VERSION);
+  });
+
+  it('detectMigrationLag 가 빠진 파일을 pending 으로 알리고, 실행 뒤에는 비운다', () => {
+    expect(detectMigrationLag(db).pending).toEqual([GAP_FILE]);
+    runMigrations(db, false);
+    expect(detectMigrationLag(db).pending).toEqual([]);
+  });
+
+  it('다 적용된 운영 DB 에 다시 돌리면 아무것도 실행하지 않는다(호환)', () => {
+    runMigrations(db, false);
+    const rows = countMigrationRows(db);
+    runMigrations(db, false);
+    expect(getLastMigrationRun().files).toEqual([]);
+    expect(countMigrationRows(db)).toBe(rows);
   });
 });
