@@ -19,6 +19,8 @@
  *   - loginItem.getState()   → Promise<{ supported, enabled } | null>  로그인 시 시작(macOS 로그인 항목) 지금 값
  *   - loginItem.set(enabled) → Promise<{ supported, enabled } | null>  시작하기 안내의 "Mac 을 켤 때 spyglass 도 시작할까요?"
  *                             답을 반영한다. supported=false(개발 실행·macOS 밖)면 아무것도 바꾸지 않는다.
+ *   노출 없이 하는 일: 화면의 가리기 표시(<html data-privacy-mask>, web lib/privacy-mask.ts)를 지켜보다 바뀌면
+ *   'app:privacy-mask' 로 메인에 알린다 — 메뉴 막대 ④ 가 세션 이름 대신 번호를 보일지 정한다. 웹 코드는 그대로 둔다.
  *
  * 보안 원칙:
  *   - ipcRenderer 를 그대로 노출하지 않는다. 채널은 아래 것만(main.js ipcMain 과 같은 이름).
@@ -59,3 +61,22 @@ contextBridge.exposeInMainWorld('electronAPI', Object.freeze({
     },
   }),
 }));
+
+// 가리기 상태를 메인에 알린다(메뉴 막대 ④). 처음 값은 화면이 표시를 붙이기 전일 수 있어 같은 저장소 값도 본다
+//   (web lib/privacy-mask.ts PRIVACY_MASK_STORAGE_KEY — 켜짐이면 '1'). 그 뒤로는 표시가 바뀔 때만.
+const PRIVACY_MASK_ATTR = 'data-privacy-mask';
+const PRIVACY_MASK_STORAGE_KEY = 'spyglass.privacy-mask';
+window.addEventListener('DOMContentLoaded', () => {
+  const root = document.documentElement;
+  let stored = false;
+  try { stored = window.localStorage.getItem(PRIVACY_MASK_STORAGE_KEY) === '1'; } catch { /* 저장소 막힘 — 표시만 본다 */ }
+  let last = null;
+  const report = (on) => {
+    if (on === last) return;
+    last = on;
+    ipcRenderer.send('app:privacy-mask', on);
+  };
+  report(stored || root.hasAttribute(PRIVACY_MASK_ATTR));
+  new MutationObserver(() => report(root.hasAttribute(PRIVACY_MASK_ATTR)))
+    .observe(root, { attributes: true, attributeFilter: [PRIVACY_MASK_ATTR] });
+});
