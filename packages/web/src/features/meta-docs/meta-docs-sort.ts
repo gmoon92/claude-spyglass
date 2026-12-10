@@ -54,7 +54,7 @@ export interface MetaDocLocation {
   source_root_exists?: boolean | null;
 }
 
-export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses';
+export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses' | 'turns' | 'failures';
 export type SortDir = 'asc' | 'desc';
 export type DisplayFilter = 'all' | 'used' | 'unused' | 'orphan';
 
@@ -90,9 +90,12 @@ export function isOrphan(r: MetaDocRow): boolean {
   return r.id == null && !isUsed(r);
 }
 
-/** 정렬 가능 컬럼 SSoT (view.js:1247). */
+/**
+ * 정렬 가능 컬럼 SSoT — 표에 보이는 칸만(5.0.1 대조 #2: 종류·경로·토큰 칸을 빼고 불린 턴·실패 칸을 더함, 중단은 DH-3 A 로 숨김).
+ * type·source·invocations·total_tokens 비교 함수는 남겨 둔다(좌측 호출 순위 등 다른 호출처가 쓴다).
+ */
 export const SORTABLE_KEYS: ReadonlySet<MetaDocSortKey> = new Set<MetaDocSortKey>([
-  'type', 'name', 'source', 'invocations', 'last_used_at', 'total_tokens', 'rule_misses',
+  'name', 'turns', 'rule_misses', 'failures', 'last_used_at',
 ]);
 
 /** 컬럼별 기본 정렬 방향 — 텍스트 asc, 숫자/시간 desc (view.js:1252). */
@@ -104,10 +107,12 @@ export const DEFAULT_DIR: Record<MetaDocSortKey, SortDir> = {
   last_used_at: 'desc',
   total_tokens: 'desc',
   rule_misses: 'desc',
+  turns: 'desc',
+  failures: 'desc',
 };
 
-/** 초기 정렬 — invocations desc (view.js:56-57). */
-export const DEFAULT_SORT: { key: MetaDocSortKey; dir: SortDir } = { key: 'invocations', dir: 'desc' };
+/** 초기 정렬 — 불린 턴 많은 순(5.0.1 대조 #2). 문서 건강을 못 읽은 행은 호출 수로 대신 줄 세운다. */
+export const DEFAULT_SORT: { key: MetaDocSortKey; dir: SortDir } = { key: 'turns', dir: 'desc' };
 
 /** 문자열 비교 — 활성 i18n collator(i18n-utils SSoT 재사용). (view.js:1262) */
 function cmpString(a: unknown, b: unknown): number {
@@ -167,7 +172,18 @@ const COMPARATORS: Record<MetaDocSortKey, (a: MetaDocRow, b: MetaDocRow, dir: So
   total_tokens: (a, b) => cmpNumber(a.total_tokens, b.total_tokens),
   // 규칙 놓침(문서 건강 rule.manual_turns) — 규칙이 없는 행(null)은 방향과 관계없이 뒤로.
   rule_misses: (a, b, dir) => cmpNullLast(a.rule_misses, b.rule_misses, dir),
+  // 불린 턴(문서 건강 turns) — 턴을 모르는 행(문서 건강 못 읽음·등록 안 된 호출)은 칸에 보이는 호출 수로 줄 세운다.
+  turns: (a, b) => {
+    const primary = cmpNumber(turnsOrCalls(a), turnsOrCalls(b));
+    return primary !== 0 ? primary : cmpNumber(a.last_used_at, b.last_used_at);
+  },
+  failures: (a, b) => cmpNumber(a.failures as number | null | undefined, b.failures as number | null | undefined),
 };
+
+/** 불린 턴 정렬 값 — 턴(number)이 있으면 턴, 없으면 호출 수. */
+function turnsOrCalls(r: MetaDocRow): number {
+  return typeof r.turns === 'number' ? r.turns : r.invocations ?? 0;
+}
 
 /** 숫자 비교 — 값 없는 행(null)은 방향과 관계없이 뒤로. */
 function cmpNullLast(a: unknown, b: unknown, dir: SortDir): number {

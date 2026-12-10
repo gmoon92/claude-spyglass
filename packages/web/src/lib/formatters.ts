@@ -58,6 +58,15 @@ export function fmtTime(ts: string | number | null | undefined) {
   return d.toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 }
 
+/**
+ * 날짜·시각 — 월·일·시:분(초 없음, 24시간). 예: ko '11월 24일 23:18', ja·zh '11月24日 23:18'.
+ * 문서 건강 상세 패널(시안 대조 #15)과 문서 표 최근 적용 칸(5.0.1 대조 #2)이 같이 쓴다.
+ */
+export function fmtDayTime(ts: number): string {
+  return new Intl.DateTimeFormat(getLocale(), { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(new Date(ts));
+}
+
 export function fmtDate(ts: string | number | null | undefined) {
   if (!ts) return '—';
   const d = new Date(toDateArg(ts));

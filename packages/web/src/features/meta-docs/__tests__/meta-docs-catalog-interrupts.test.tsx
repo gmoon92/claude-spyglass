@@ -1,6 +1,6 @@
 /**
  * 카탈로그 "중단" 열 — 5.0.1 DH-3 으로 넣었다가 기획 결정으로 숨겼다(셀 출처 없음, 아래).
- * + 기획 확인 #4: 호출 열 이름은 '호출(번)' — 표의 다른 수(턴)와 단위를 가른다.
+ * + 기획 확인 #4: 숫자 칸 이름에 단위를 밝힌다(5.0.1 대조 #2 로 첫 숫자 칸이 '불린 턴').
  *
  */
 import { describe, it, expect } from 'vitest';
@@ -33,7 +33,7 @@ describe('MetaDocsCatalog — 중단 열 숨김(5.0.1)', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs }));
     const heads = [...html.matchAll(/data-meta-sort="([^"]+)"/g)].map((m) => m[1]);
     expect(heads).not.toContain('interrupts');
-    expect(heads.slice(3, 6)).toEqual(['invocations', 'rule_misses', 'last_used_at']);
+    expect(heads.slice(1, 5)).toEqual(['turns', 'rule_misses', 'failures', 'last_used_at']);
     expect(html).not.toContain('col-interrupts');
     expect(html).not.toContain('meta-doc-col-interrupts');
   });
@@ -42,10 +42,10 @@ describe('MetaDocsCatalog — 중단 열 숨김(5.0.1)', () => {
     expect(SORTABLE_KEYS.has('interrupts' as never)).toBe(false);
   });
 
-  it("기획 확인 #4: 호출 열 이름은 '호출(번)' 꼴(4개 언어 모두 단위가 붙는다)", () => {
-    expect(loadLocale('ko', 'ui')['meta-docs-view.col-invocations']).toBe('호출(번)');
-    for (const lang of ['en', 'ja', 'zh'] as const) {
-      expect(loadLocale(lang, 'ui')['meta-docs-view.col-invocations']).toMatch(/\(.+\)/);
-    }
+  it('기획 확인 #4 → 5.0.1 대조 #2: 첫 숫자 칸은 불린 턴 — 4개 언어 모두 턴 단위를 이름에 밝힌다', () => {
+    expect(loadLocale('ko', 'ui')['docs-health.catalog.col-turns']).toBe('불린 턴');
+    expect(loadLocale('en', 'ui')['docs-health.catalog.col-turns']).toMatch(/turn/i);
+    expect(loadLocale('ja', 'ui')['docs-health.catalog.col-turns']).toMatch(/ターン/);
+    expect(loadLocale('zh', 'ui')['docs-health.catalog.col-turns']).toMatch(/轮/);
   });
 });
