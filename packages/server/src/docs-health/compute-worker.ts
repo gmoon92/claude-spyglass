@@ -6,6 +6,7 @@
  *
  * 규약(docs-health/worker-runner.ts 와 짝):
  *   받음 { id, dbPath, range, now } → 보냄 { id, ok: true, value } | { id, ok: false, error }
+ *   받음 { type: 'close' } → DB 를 닫고 스스로 끝난다(실행기 stop — terminate 를 쓰지 않는 이유는 worker-runner.ts).
  *   DB 는 읽기 전용 핸들 하나를 열어 두고 다시 쓴다 — 푼 Bash 명령 메모(hit-rate/service, DB 별 WeakMap)가 Worker 안에 남는다.
  *
  * 의존성: hit-rate/service computeRuleMisses, docs-health/overview buildDocsOverview·mergeDocsHealth.
@@ -30,7 +31,14 @@ function dbFor(path: string): Database {
   return db;
 }
 
-self.onmessage = (event: MessageEvent<{ id: number; dbPath: string; range: { from: number; to: number; project?: string }; now: number }>) => {
+type ComputeMessage = { id: number; dbPath: string; range: { from: number; to: number; project?: string }; now: number };
+
+self.onmessage = (event: MessageEvent<ComputeMessage | { type: 'close' }>) => {
+  if ('type' in event.data) {
+    db?.close();
+    db = null;
+    process.exit(0); // Worker 안의 process.exit 는 이 Worker 만 끝낸다
+  }
   const { id, dbPath, range, now } = event.data;
   try {
     const conn = dbFor(dbPath);

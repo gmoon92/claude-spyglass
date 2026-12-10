@@ -105,7 +105,11 @@ export function createWorkerRunner(dbPath: string): WorkerRunner | null {
     },
     stop(): void {
       failAll('docs-health worker stopped');
-      drop();
+      // terminate 대신 닫기 메시지 — Bun 1.3.12 는 모듈(125개)을 불러오는 중인 Worker 를 terminate 하면
+      //   프로세스째 segfault 로 죽는다(띄운 직후 내리는 server.test 20회 중 5회). 메시지는 Worker 가 초기화를
+      //   마친 뒤에야 처리되므로 그 사이에 끊기지 않는다. 계산 중이면 그 계산이 끝난 뒤 끝난다(unref 라 종료를 막지 않는다).
+      worker?.postMessage({ type: 'close' });
+      worker = null;
     },
   };
 }
