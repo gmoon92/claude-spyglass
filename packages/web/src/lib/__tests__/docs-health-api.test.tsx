@@ -14,6 +14,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import {
   parseDocsHealth,
   fetchDocsHealth,
+  readDocsHealth,
+  COMPUTING_GIVE_UP_MS,
   ruleRatio,
   deriveDocsHealthState,
   useDocsHealth,
@@ -184,6 +186,11 @@ function mockFetch(handler: (url: string) => Response | Promise<Response>): void
   }) as unknown as typeof fetch;
 }
 const ok = (data: unknown = mergedData()): Response => new Response(JSON.stringify(docsHealthEnvelope(data)), { status: 200 });
+// 서버가 Worker 로 계산하는 동안(fix/docs-health-off-main 계약): 값이 없으면 202 computing, 지난 값이면 200 stale.
+const computing = (retry: number | null = 1000): Response =>
+  new Response(JSON.stringify({ success: true, status: 'computing', ...(retry === null ? {} : { retry_after_ms: retry }) }), { status: 202 });
+const stale = (data: unknown = mergedData()): Response =>
+  new Response(JSON.stringify({ ...docsHealthEnvelope(data), status: 'stale', retry_after_ms: 1000 }), { status: 200 });
 
 beforeEach(() => { urls = []; });
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -234,6 +241,113 @@ describe('fetchDocsHealth', () => {
     expect(await fetchDocsHealth({})).toBeNull();
     mockFetch(() => { throw new TypeError('network'); });
     expect(await fetchDocsHealth({})).toBeNull();
+  });
+});
+
+describe('readDocsHealth — 계산 중·지난 값 계약', () => {
+  it('202 computing 은 값 없이 계산 중과 다시 읽을 시간', async () => {
+    mockFetch(() => computing(800));
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 800 });
+  });
+  it('retry_after_ms 가 없거나 이상하면 1500ms, 너무 짧거나 길면 500~5000 으로 자른다', async () => {
+    mockFetch(() => computing(null));
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 1500 });
+    mockFetch(() => computing(10));
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 500 });
+    mockFetch(() => computing(60_000));
+    expect(await readDocsHealth({})).toEqual({ kind: 'computing', retryAfterMs: 5000 });
+  });
+  it('200 stale 은 값과 함께 지난 값 표시, status 가 없으면 ready(옛 서버)', async () => {
+    mockFetch(() => stale());
+    const r = await readDocsHealth({});
+    expect(r?.kind).toBe('ready');
+    expect(r?.kind === 'ready' && r.stale).toBe(true);
+    mockFetch(() => ok());
+    const r2 = await readDocsHealth({});
+    expect(r2?.kind === 'ready' && r2.stale).toBe(false);
+  });
+  it('fetchDocsHealth 는 계산 중이면 null(값이 없다), 지난 값이면 그 값', async () => {
+    mockFetch(() => computing());
+    expect(await fetchDocsHealth({})).toBeNull();
+    mockFetch(() => stale());
+    expect((await fetchDocsHealth({}))?.overview?.docs).toHaveLength(3);
+  });
+});
+
+describe('useDocsHealth — 계산 중 다시 읽기', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let latest: DocsHealthState | null = null;
+  function Probe({ query }: { query: DocsHealthQuery }): null {
+    latest = useDocsHealth(query);
+    return null;
+  }
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+  }
+  async function advance(ms: number): Promise<void> {
+    await act(async () => { vi.advanceTimersByTime(ms); });
+    await flush();
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    latest = null;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  it('202 면 계산 중을 유지하다 retry_after_ms 뒤 다시 읽어 ready', async () => {
+    let n = 0;
+    mockFetch(() => (++n < 3 ? computing(1000) : ok()));
+    await act(async () => { root.render(<Probe query={{}} />); });
+    await flush();
+    expect(latest?.status).toBe('loading');
+    await advance(1000);
+    expect(latest?.status).toBe('loading');
+    await advance(1000);
+    expect(latest?.status).toBe('ready');
+    expect(urls).toHaveLength(3);
+  });
+
+  it('계산 중이 상한을 넘기면 읽지 못함(무한히 기다리지 않는다)', async () => {
+    mockFetch(() => computing(5000));
+    await act(async () => { root.render(<Probe query={{}} />); });
+    await flush();
+    for (let t = 0; t <= COMPUTING_GIVE_UP_MS; t += 5000) await advance(5000);
+    expect(latest?.status).toBe('unreadable');
+    const before = urls.length;
+    await advance(10_000);
+    expect(urls).toHaveLength(before);
+  });
+
+  it('지난 값(stale)은 값을 보이며 refreshing, 다시 읽어 새 값이 오면 refreshing 끝', async () => {
+    let n = 0;
+    mockFetch(() => (++n === 1 ? stale() : ok(ruleOnlyData())));
+    await act(async () => { root.render(<Probe query={{}} />); });
+    await flush();
+    expect(latest?.status).toBe('ready');
+    expect(latest?.refreshing).toBe(true);
+    expect(latest?.data?.overview).not.toBeNull();
+    await advance(1000);
+    expect(latest?.refreshing).toBe(false);
+    expect(latest?.data?.overview).toBeNull();
+  });
+
+  it('언마운트하면 예약한 다시 읽기를 하지 않는다', async () => {
+    mockFetch(() => computing(1000));
+    await act(async () => { root.render(<Probe query={{}} />); });
+    await flush();
+    act(() => root.unmount());
+    root = createRoot(container);
+    const before = urls.length;
+    await advance(3000);
+    expect(urls).toHaveLength(before);
   });
 });
 

@@ -9,7 +9,7 @@
  * 의존성: react. 호출 흐름: AppShell → useDocsToFix() → AppRail docsToFix / TopStatus → useMediaQuery
  */
 import { useEffect, useState } from 'react';
-import { deriveDocsHealthState, fetchDocsHealth, type DocsHealth } from '../../lib/docs-health-api';
+import { COMPUTING_GIVE_UP_MS, deriveDocsHealthState, readDocsHealth, type DocsHealth } from '../../lib/docs-health-api';
 
 export function useMediaQuery(query: string): boolean {
   const [match, setMatch] = useState(false);
@@ -42,20 +42,30 @@ export function useDocsToFix(): number | null {
   useEffect(() => {
     let last = 0;
     let ctrl: AbortController | null = null;
-    const load = async (): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // 쿼리 없이 — 모든 프로젝트·최근 30일(서버 기본, 5분 캐시). 범위는 레일 칸 툴팁이 말한다(docs-health.rail.scope-tip).
+    // 서버가 계산 중(202)이면 숫자를 비워 둔 채 retry_after_ms 뒤 다시 읽는다(상한 COMPUTING_GIVE_UP_MS). 지난 값(stale)은 그대로 쓴다.
+    const read = async (signal: AbortSignal, started: number): Promise<void> => {
+      const r = await readDocsHealth({}, signal);
+      if (signal.aborted) return;
+      if (r?.kind === 'computing') {
+        if (Date.now() - started < COMPUTING_GIVE_UP_MS) timer = setTimeout(() => { void read(signal, started); }, r.retryAfterMs);
+        return;
+      }
+      setCount(docsToFixFrom(r?.kind === 'ready' ? r.data : null));
+    };
+    const load = (): void => {
       if (Date.now() - last < DOCS_REFRESH_MS) return;
       last = Date.now();
       ctrl?.abort();
+      if (timer !== undefined) clearTimeout(timer);
       ctrl = new AbortController();
-      // 쿼리 없이 — 모든 프로젝트·최근 30일(서버 기본, 5분 캐시). 범위는 레일 칸 툴팁이 말한다(docs-health.rail.scope-tip).
-      const d = await fetchDocsHealth({}, ctrl.signal);
-      if (ctrl.signal.aborted) return;
-      setCount(docsToFixFrom(d));
+      void read(ctrl.signal, last);
     };
-    void load();
-    const onFocus = (): void => { void load(); };
+    load();
+    const onFocus = (): void => { load(); };
     window.addEventListener('focus', onFocus);
-    return () => { window.removeEventListener('focus', onFocus); ctrl?.abort(); };
+    return () => { window.removeEventListener('focus', onFocus); ctrl?.abort(); if (timer !== undefined) clearTimeout(timer); };
   }, []);
   return count;
 }
