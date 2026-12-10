@@ -1,0 +1,179 @@
+/**
+ * 문서 건강 첫 판(4.17 HR1·HR7) — /api/docs-health 의 docs·summary·ghost·cleanup 조립.
+ *
+ * 운영에서 본 모양을 그대로 만든다:
+ *  - toy 가 허브의 .claude/skills 폴더를 통째로 링크해 쓴다 → 같은 실제 파일이 카탈로그에 두 행(DF2).
+ *    문서 건강은 실제 파일 하나에 한 행, 걸린 프로젝트는 projects·locations 로 보인다(source_roots·sources 를 쉬운 이름으로).
+ *  - other 는 이름만 같은 자기 commit 을 갖는다 → 다른 파일이라 합치지 않는다.
+ *  - 이름이 바뀐 뒤에도 옛 이름(gpt-review)으로 불린 호출 → 헛도는 호출(ghost).
+ *  - 90일 넘게 안 불린 문서 → 정리 후보. 새로 생긴 지 90일이 안 된 문서는 후보가 아니다.
+ *  - 규칙 기반 놓침(HR2, meta 워커)의 rule_hits 는 그대로 두고 문서 행에 붙이며, 손볼 문서 수(needs_fix)를 낸다.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SpyglassDatabase, createRequest, createSession, upsertMetaDocument } from '@spyglass/storage';
+import { scanRoot } from '@spyglass/meta-docs';
+import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
+
+const DAY = 86_400_000;
+const NOW = Date.now();
+let TMP: string;
+let HUB: string;
+let TOY: string;
+let OTHER: string;
+let db: SpyglassDatabase;
+let seq = 0;
+
+function skill(root: string, name: string, description: string): void {
+  const dir = join(root, '.claude', 'skills', name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: ${description}\n---\nbody\n`);
+}
+function syncRoot(root: string, seenAt: number): void {
+  for (const c of scanRoot(root, 'projectSettings', root)) upsertMetaDocument(db.instance, { ...c, seen_at: seenAt });
+}
+function call(name: string, turn: string, ts: number, opts: { interrupted?: boolean; session?: string } = {}): void {
+  seq += 1;
+  createRequest(db.instance, {
+    id: `r${seq}`, session_id: opts.session ?? 's1', turn_id: turn, timestamp: ts, type: 'tool_call',
+    tool_name: 'Skill', tool_detail: name, tool_use_id: `tu${seq}`, event_type: 'tool',
+    tool_interrupted: opts.interrupted ? 1 : null, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 1,
+  } as never);
+}
+
+let overview: DocsOverview;
+
+beforeAll(() => {
+  TMP = realpathSync(mkdtempSync(join(tmpdir(), 'spyglass-docs-health-')));
+  HUB = join(TMP, 'hub');
+  TOY = join(TMP, 'toy');
+  OTHER = join(TMP, 'other');
+  skill(HUB, 'commit', '변경을 커밋한다');
+  skill(HUB, 'push', '원격에 올린다');
+  skill(HUB, 'old-report', '오래된 보고서');
+  skill(HUB, 'fresh', '새로 만든 스킬');
+  mkdirSync(join(TOY, '.claude'), { recursive: true });
+  symlinkSync(join(HUB, '.claude', 'skills'), join(TOY, '.claude', 'skills'));
+  skill(OTHER, 'commit', '다른 프로젝트의 커밋');
+
+  db = new SpyglassDatabase({ dbPath: join(TMP, 'test.db'), autoInit: true });
+  createSession(db.instance, { id: 's1', project_name: 'hub', started_at: 1 });
+  const longAgo = NOW - 200 * DAY;
+  syncRoot(TOY, longAgo);
+  syncRoot(HUB, longAgo);
+  syncRoot(OTHER, longAgo);
+  upsertMetaDocument(db.instance, { // 생긴 지 열흘 — 정리 후보가 아니다
+    ...scanRoot(HUB, 'projectSettings', HUB).find((c) => c.name === 'fresh')!, seen_at: NOW - 10 * DAY,
+  });
+  db.instance.run(`UPDATE meta_documents SET first_seen_at = ? WHERE name = 'fresh'`, [NOW - 10 * DAY]);
+
+  call('commit', 't1', NOW - 2 * DAY);
+  call('commit', 't1', NOW - 2 * DAY + 1000); // 같은 턴 두 번
+  call('commit', 't2', NOW - DAY, { interrupted: true });
+  call('old-report', 't0', NOW - 120 * DAY); // 120일 전 — 365일 요약에만 의미
+  call('gpt-review', 't3', NOW - DAY); // 카탈로그에 없는 옛 이름
+
+  overview = buildDocsOverview(db.instance, { from: NOW - 30 * DAY, to: NOW }, NOW);
+});
+
+afterAll(() => {
+  try { db.close(); } catch { /* 이미 닫힘 */ }
+  rmSync(TMP, { recursive: true, force: true });
+});
+
+const doc = (name: string, root?: string) =>
+  overview.docs.filter((d) => d.name === name && (!root || d.real_path?.startsWith(root)));
+
+describe('buildDocsOverview — 문서 행', () => {
+  it('링크로 같은 실제 파일은 한 행, 걸린 프로젝트는 projects·locations 로 보인다', () => {
+    const hubCommit = doc('commit', HUB);
+    expect(hubCommit).toHaveLength(1);
+    expect(hubCommit[0].real_path).toBe(join(HUB, '.claude', 'skills', 'commit', 'SKILL.md'));
+    expect(hubCommit[0].projects.sort()).toEqual(['hub', 'toy']);
+    expect(hubCommit[0].locations.map((l) => l.project).sort()).toEqual(['hub', 'toy']);
+  });
+
+  it('이름만 같은 다른 파일은 합치지 않는다', () => {
+    expect(doc('commit')).toHaveLength(2);
+    expect(doc('commit', OTHER)[0].projects).toEqual(['other']);
+  });
+
+  it('호출 수·불린 턴·중단을 따로 센다(같은 턴 두 번 = 턴 하나)', () => {
+    expect(doc('commit', HUB)[0]).toMatchObject({ kind: 'skill', calls: 3, turns: 2, interrupts: 1, has_description: true });
+  });
+
+  it('기간 안에 안 불렸어도 365일 요약의 마지막 호출과 지난 날 수를 준다', () => {
+    const d = doc('old-report')[0];
+    expect(d.calls).toBe(0);
+    expect(d.last_called_at).not.toBeNull();
+    expect(d.unused_days).toBe(120);
+  });
+});
+
+describe('buildDocsOverview — 헛도는 호출·정리 후보·요약', () => {
+  it('카탈로그에 없는 이름으로 불린 호출은 ghost', () => {
+    expect(overview.ghost).toEqual([expect.objectContaining({ kind: 'skill', name: 'gpt-review', calls: 1 })]);
+  });
+
+  it('90일 넘게 안 불린 문서는 정리 후보, 생긴 지 90일이 안 된 문서는 아니다', () => {
+    const unused = overview.cleanup.filter((c) => c.reason === 'unused-90d').map((c) => c.name).sort();
+    expect(unused).toContain('old-report');
+    expect(unused).toContain('push');
+    expect(unused).not.toContain('fresh');
+    expect(unused).not.toContain('commit');
+    expect(overview.cleanup.filter((c) => c.reason === 'ghost').map((c) => c.name)).toEqual(['gpt-review']);
+  });
+
+  it('요약 — 불림·미사용·90일 미사용·헛도는 호출, 손볼 문서는 규칙 결과를 합치기 전에는 null', () => {
+    // 호출은 이름으로 붙는다(requests 에 작업 경로가 없어 파일에 귀속할 수 없다) — 이름이 같은 other 의 commit 도
+    //   같은 호출 수를 받아 "불림" 이 2 다. 프로젝트로 좁히면(project=) 그 프로젝트 세션의 호출만 남는다.
+    expect(overview.summary).toEqual({
+      docs: overview.docs.length,
+      called: 2,
+      unused: overview.docs.length - 2,
+      unused_90d: overview.cleanup.filter((c) => c.reason === 'unused-90d').length,
+      ghost_calls: 1,
+      needs_fix: null,
+    });
+  });
+});
+
+describe('mergeDocsHealth — 규칙 기반 놓침(HR2) 응답에 추가만 한다', () => {
+  const ruleData = {
+    range: { from: NOW - 30 * DAY, to: NOW },
+    rules: [{ doc: 'push', kind: 'skill' }],
+    rule_hits: [
+      { doc: 'push', kind: 'skill', called_turns: 4, direct_turns: 0, manual_turns: 25, held_turns: 1, hit_rate: 0.14, evidence: [] },
+      { doc: 'commit', kind: 'skill', called_turns: 43, direct_turns: 0, manual_turns: 0, held_turns: 0, hit_rate: 1, evidence: [] },
+    ],
+    rule_summary: { human_turns: 500, auto_only_turns: 501, unknown_turns: 0, decoded_commands: 10 },
+  };
+
+  it('HR2 필드는 그대로 두고 docs·summary·ghost·cleanup 을 더한다', () => {
+    const merged = mergeDocsHealth(ruleData, overview);
+    expect(merged.rules).toBe(ruleData.rules);
+    expect(merged.rule_hits).toBe(ruleData.rule_hits);
+    expect(merged.rule_summary).toBe(ruleData.rule_summary);
+    expect(merged.ghost).toBe(overview.ghost);
+    expect(merged.cleanup).toBe(overview.cleanup);
+  });
+
+  it('놓침이 있는 규칙 문서 수가 needs_fix, 문서 행에 rule 이 붙고 놓침 많은 순으로 앞에 온다', () => {
+    const merged = mergeDocsHealth(ruleData, overview);
+    expect(merged.summary.needs_fix).toBe(1);
+    expect(merged.docs[0].name).toBe('push');
+    expect(merged.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 1, hit_rate: 0.14 });
+    // 이름이 같은 다른 파일(other 의 commit)에도 같은 규칙 결과를 붙인다 — 규칙은 이름으로 걸린다.
+    expect(merged.docs.filter((d) => d.name === 'commit').every((d) => d.rule?.called_turns === 43)).toBe(true);
+    expect(merged.docs.find((d) => d.name === 'old-report')!.rule).toBeNull();
+  });
+
+  it('규칙 결과가 없으면(HR2 전 서버·규칙 없음) needs_fix 0, rule 은 모두 null', () => {
+    const merged = mergeDocsHealth({}, overview);
+    expect(merged.summary.needs_fix).toBe(0);
+    expect(merged.docs.every((d) => d.rule === null)).toBe(true);
+  });
+});

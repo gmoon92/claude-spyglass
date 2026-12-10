@@ -1,0 +1,237 @@
+/**
+ * docs-health/overview.ts — 문서 건강 첫 판(4.17 HR1·HR7)의 문서 행·요약·헛도는 호출·정리 후보.
+ *
+ * 책임:
+ *  - buildDocsOverview: 카탈로그(listMetaDocsWithUsage)를 실제 파일 하나에 한 행으로 접고(DF2 의 collapseLinkedCopies 재사용),
+ *    불린 턴·중단(기간), 365일 마지막 호출, 에이전트의 실제 모델을 붙인다. 카탈로그에 없는 이름의 호출은 ghost,
+ *    90일 넘게 안 불린 문서(생긴 지 90일 넘은 것만)와 ghost 는 cleanup 후보 목록이다 — 파일은 고치지 않는다.
+ *  - mergeDocsHealth: 규칙 기반 놓침(HR2, hit-rate/service — meta 워커)의 응답을 그대로 두고 docs·summary·ghost·cleanup 을
+ *    **추가만** 한다. 규칙 결과는 이름으로 문서 행에 붙이고(rule), 놓침이 있는 규칙 문서 수를 needs_fix 로 낸다.
+ *
+ * 이름 정리(DF2): 목록 라우트의 source_roots·sources 는 웹 카탈로그가 쓰므로 그대로 두고, 여기서는
+ *   real_path(링크를 푼 실제 파일) · projects(걸린 프로젝트 폴더 이름) · locations(위치마다 project·source·file_path)로 준다.
+ * 한계: 호출은 이름으로 붙는다(requests 에 작업 경로가 없다) — 이름이 같은 다른 파일도 같은 호출 수를 받는다.
+ *   프로젝트로 좁히면 그 프로젝트 세션의 호출만 센다.
+ *
+ * 의존성: @spyglass/storage(listMetaDocsWithUsage·getMetaDocTurnStats·getMetaDocLastCalls·getSubagentUsage·docKey),
+ *   routes/meta-docs(collapseLinkedCopies·makeRealpathOf·buildSourceRootExistsCache).
+ * 호출 흐름: routes/docs-health.ts(HR2 합친 뒤) → getRuleMisses + buildDocsOverview → mergeDocsHealth → 응답.
+ */
+import type { Database } from 'bun:sqlite';
+import { basename } from 'node:path';
+import {
+  docKey, getMetaDocLastCalls, getMetaDocTurnStats, getSubagentUsage, listMetaDocsWithUsage,
+} from '@spyglass/storage';
+import { buildSourceRootExistsCache, collapseLinkedCopies, makeRealpathOf } from '../routes/meta-docs';
+
+const DAY_MS = 86_400_000;
+/** 정리 후보 기준 — 이 기간 동안 한 번도 안 불렸고, 생긴 지도 이만큼 넘은 문서(최종본 HR7 "90일 동안 한 번도 안 불린 문서"). */
+export const CLEANUP_UNUSED_DAYS = 90;
+
+export interface DocLocation {
+  /** source_root 의 폴더 이름(가리기 대상). 사용자 설정 등 루트가 없으면 null. */
+  project: string | null;
+  source: string | null;
+  file_path: string | null;
+}
+
+export interface DocRuleResult {
+  called_turns: number;
+  manual_turns: number;
+  held_turns: number;
+  hit_rate: number | null;
+}
+
+export interface DocHealthRow {
+  id: number;
+  kind: string;
+  name: string;
+  real_path: string | null;
+  projects: string[];
+  locations: DocLocation[];
+  /** 설명이 있나(빈 값·옛 파싱의 '|'·'>' 는 없음) — 설명이 없으면 자동으로 불리기 어렵다. */
+  has_description: boolean;
+  /** 기간 안 완료된 호출 수(카탈로그 "호출" 과 같다). */
+  calls: number;
+  failures: number;
+  /** 사용자 중단 수(오발 신호). */
+  interrupts: number;
+  /** 기간 안 불린 서로 다른 턴 수. */
+  turns: number;
+  /** 기간 안 마지막 호출. */
+  last_used_at: number | null;
+  /** 365일 요약 기준 마지막 호출(시 단위). 한 번도 없으면 null. */
+  last_called_at: number | null;
+  /** 마지막 호출(없으면 카탈로그 등록)부터 지난 날 수. */
+  unused_days: number | null;
+  first_seen_at: number | null;
+  /** 에이전트가 실제로 돈 모델(실행 수 많은 순). 스킬·명령은 빈 배열. */
+  actual_models: Array<{ model: string; runs: number }>;
+  /** 규칙 기반 놓침 결과(mergeDocsHealth 뒤). 규칙이 없는 문서는 null. */
+  rule: DocRuleResult | null;
+}
+
+export interface DocsHealthSummary {
+  docs: number;
+  called: number;
+  unused: number;
+  unused_90d: number;
+  ghost_calls: number;
+  /** 놓침이 있는 규칙 문서 수 — 규칙 결과를 합치기 전(buildDocsOverview)에는 null. */
+  needs_fix: number | null;
+}
+
+export interface GhostCall {
+  kind: string;
+  name: string;
+  calls: number;
+  last_used_at: number | null;
+}
+
+export interface CleanupCandidate {
+  kind: string;
+  name: string;
+  /** 카탈로그 행 id. ghost 는 null. */
+  id: number | null;
+  reason: 'unused-90d' | 'ghost';
+  last_called_at: number | null;
+}
+
+export interface DocsOverview {
+  docs: DocHealthRow[];
+  summary: DocsHealthSummary;
+  ghost: GhostCall[];
+  cleanup: CleanupCandidate[];
+}
+
+export interface DocsOverviewArgs {
+  from: number;
+  to: number;
+  project?: string;
+}
+
+/** 옛 파싱이 여러 줄 YAML 의 기호만 남긴 값('|'·'>')과 빈 값은 설명이 없는 것으로 본다. */
+function hasDescription(d: string | null): boolean {
+  const t = (d ?? '').trim();
+  return t !== '' && t !== '|' && t !== '>' && t !== '|-' && t !== '>-';
+}
+
+const projectOf = (root: string | null): string | null => (root ? basename(root) : null);
+
+export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: number = Date.now()): DocsOverview {
+  const rows = listMetaDocsWithUsage(db, { fromTs: args.from, toTs: args.to, project: args.project });
+  const exists = buildSourceRootExistsCache(rows);
+  const withExists = rows.map((r) => ({
+    ...r,
+    source_root_exists: r.source_root != null ? (exists.get(r.source_root) ?? false) : null,
+  }));
+  const realpathOf = makeRealpathOf();
+  const folded = collapseLinkedCopies(withExists, realpathOf);
+
+  const turnStats = getMetaDocTurnStats(db, { fromTs: args.from, toTs: args.to, project: args.project });
+  const lastCalls = getMetaDocLastCalls(db);
+  const models = new Map<string, Array<{ model: string; runs: number }>>();
+  for (const u of getSubagentUsage(db, { from: args.from, to: args.to, project: args.project ?? null })) {
+    const list = models.get(u.agent_type) ?? [];
+    list.push({ model: u.model, runs: u.runs });
+    models.set(u.agent_type, list);
+  }
+  for (const list of models.values()) list.sort((a, b) => b.runs - a.runs);
+
+  const cleanupBefore = now - CLEANUP_UNUSED_DAYS * DAY_MS;
+  const docs: DocHealthRow[] = [];
+  const ghost: GhostCall[] = [];
+  const cleanup: CleanupCandidate[] = [];
+
+  for (const r of folded) {
+    const key = docKey(r.type, r.name);
+    if (r.id == null) {
+      if (r.invocations > 0) {
+        ghost.push({ kind: r.type, name: r.name, calls: r.invocations, last_used_at: r.last_used_at });
+        cleanup.push({ kind: r.type, name: r.name, id: null, reason: 'ghost', last_called_at: lastCalls.get(key)?.last_called_at ?? r.last_used_at });
+      }
+      continue;
+    }
+    const last = lastCalls.get(key)?.last_called_at ?? null;
+    const since = last ?? r.first_seen_at;
+    const t = turnStats.get(key);
+    const row: DocHealthRow = {
+      id: r.id,
+      kind: r.type,
+      name: r.name,
+      real_path: r.file_path ? realpathOf(r.file_path) : null,
+      projects: [...new Set(r.sources.map((s) => projectOf(s.source_root)).filter((p): p is string => p != null))],
+      locations: r.sources.map((s) => ({ project: projectOf(s.source_root), source: s.source, file_path: s.file_path })),
+      has_description: hasDescription(r.description),
+      calls: r.invocations,
+      failures: r.failures,
+      interrupts: t?.interrupts ?? 0,
+      turns: t?.turns ?? 0,
+      last_used_at: r.last_used_at,
+      last_called_at: last,
+      unused_days: since != null ? Math.floor((now - since) / DAY_MS) : null,
+      first_seen_at: r.first_seen_at,
+      actual_models: r.type === 'agent' ? (models.get(r.name) ?? []) : [],
+      rule: null,
+    };
+    docs.push(row);
+    const oldEnough = r.first_seen_at != null && r.first_seen_at <= cleanupBefore;
+    if (oldEnough && (last == null || last <= cleanupBefore)) {
+      cleanup.push({ kind: r.type, name: r.name, id: r.id, reason: 'unused-90d', last_called_at: last });
+    }
+  }
+
+  const called = docs.filter((d) => d.calls > 0).length;
+  return {
+    docs,
+    summary: {
+      docs: docs.length,
+      called,
+      unused: docs.length - called,
+      unused_90d: cleanup.filter((c) => c.reason === 'unused-90d').length,
+      ghost_calls: ghost.length,
+      needs_fix: null,
+    },
+    ghost,
+    cleanup,
+  };
+}
+
+/** HR2 rule_hits 한 행에서 쓰는 필드(구조적 — hit-rate 모듈 타입에 기대지 않는다). */
+export interface RuleHitLike {
+  doc: string;
+  kind: string;
+  called_turns: number;
+  manual_turns: number;
+  held_turns?: number;
+  hit_rate: number | null;
+}
+
+/**
+ * 규칙 기반 놓침 응답(range·rules·rule_hits·rule_summary)에 문서 건강 필드를 더한다. HR2 필드는 바꾸지 않는다.
+ * 문서 순서: 놓침 많은 규칙 문서 → 호출 많은 문서 → 이름.
+ */
+export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
+  ruleData: T,
+  overview: DocsOverview,
+): T & DocsOverview {
+  const hits = new Map<string, RuleHitLike>();
+  for (const h of ruleData.rule_hits ?? []) hits.set(docKey(h.kind, h.doc), h);
+  const docs = overview.docs.map((d) => {
+    const h = hits.get(docKey(d.kind, d.name));
+    return {
+      ...d,
+      rule: h ? { called_turns: h.called_turns, manual_turns: h.manual_turns, held_turns: h.held_turns ?? 0, hit_rate: h.hit_rate } : null,
+    };
+  });
+  docs.sort((a, b) =>
+    (b.rule?.manual_turns ?? 0) - (a.rule?.manual_turns ?? 0) || b.calls - a.calls || a.name.localeCompare(b.name));
+  const needsFix = [...hits.values()].filter((h) => h.manual_turns > 0).length;
+  return {
+    ...ruleData,
+    docs,
+    summary: { ...overview.summary, needs_fix: needsFix },
+    ghost: overview.ghost,
+    cleanup: overview.cleanup,
+  };
+}
