@@ -51,7 +51,7 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
-  useAppStore.setState({ selectedSession: null, rightView: 'default' });
+  useAppStore.setState({ selectedSession: null, rightView: 'default', turnFocus: null });
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -111,5 +111,17 @@ describe('옛 /meta-docs → /docs', () => {
     expect(where).toBe('/docs');
     mount(['/meta-docs/tools?x=1#y']);
     expect(where).toBe('/docs/tools?x=1#y');
+  });
+});
+
+describe('BrowseRouteSync — 근거 턴 주소 ?turn=(5.0.0 D4)', () => {
+  it('/sessions/:id?turn=<턴> 으로 들어오면(새로 고침 포함) 세션을 열고 그 턴을 고르라고 표지를 단다, 주소는 그대로', () => {
+    mount(['/sessions/abc?turn=t-9']);
+    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'abc', rightView: 'detail', turnFocus: { turnId: 't-9' } });
+    expect(where).toBe('/sessions/abc?turn=t-9');
+  });
+  it('turn 이 없으면 표지를 달지 않는다', () => {
+    mount(['/sessions/abc']);
+    expect(useAppStore.getState().turnFocus).toBeNull();
   });
 });

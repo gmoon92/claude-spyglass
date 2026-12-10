@@ -38,7 +38,8 @@ describe('DocsHealthDetail — 규칙 문서(push)', () => {
 
   it('근거 턴: 세션 상세로 가는 링크, 명령 발췌는 가리기 클래스', () => {
     const h = html(data(), 11);
-    expect(h).toContain('href="/sessions/s-1"');
+    // 묶음의 사람 턴까지 주소에 싣는다 — 세션 상세가 그 턴을 골라 연다(5.0.0 D4).
+    expect(h).toContain('href="/sessions/s-1?turn=t-9"');
     expect(h).toMatch(/class="[^"]*dh-masked[^"]*"[^>]*>git push origin main</);
   });
 

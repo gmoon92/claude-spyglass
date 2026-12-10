@@ -33,6 +33,20 @@ export function sessionIdFromPath(pathname: string): string | null {
   }
 }
 
+/**
+ * 세션 상세 + 그 안의 턴 주소 — 문서 건강 근거 턴(5.0.0 D4·DH-8). 예: /sessions/abc?turn=t-9
+ * 주소가 출처라(ADR-001) 새로 고침해도 같은 턴이 골라진다(BrowseRouteSync → turnFocus).
+ */
+export function sessionTurnPath(id: string, turnId: string): string {
+  return `${sessionPath(id)}?turn=${encodeURIComponent(turnId)}`;
+}
+
+/** 주소 쿼리의 턴 id(?turn=) — 없거나 비면 null. */
+export function turnIdFromSearch(search: string): string | null {
+  const t = new URLSearchParams(search).get('turn');
+  return t ? t : null;
+}
+
 /** 옛 주소 /?session=<id> 의 id — 없거나 비면 null. */
 export function legacySessionId(search: string): string | null {
   const id = new URLSearchParams(search).get('session');

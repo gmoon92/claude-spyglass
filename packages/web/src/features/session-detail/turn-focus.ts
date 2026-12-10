@@ -4,12 +4,15 @@
  * 책임:
  *  - largestTurnId: 턴 요약(summary.total_tokens)이 가장 큰 턴 id. 같으면 뒤(최근) 턴. 요약이 없으면 0 으로 본다.
  *  - useTurnFocus: store.turnFocus 가 'largest' 이면 턴 받기가 **한 번 시작됐다가 끝난 뒤** 그 턴을 고르고 표지를 지운다.
+ *    { turnId } 이면(문서 건강 근거 턴, 주소 ?turn=) 그 턴을 고른다. 턴을 이미 받아 둔 상세(같은 세션을 다시 연 경우)면
+ *    받기가 다시 일어나지 않으니 그 턴이 목록에 있으면 바로 고른다. 받기가 끝났는데 없으면(잘렸거나 지워짐) 조용히 무시한다.
  *    useSessionDetail 의 첫 렌더는 받기 전이라 loading=false·턴 0 이다 — 그때 지우면 표지가 사라진다(재현 테스트).
  *    상세는 닫으면 언마운트되고 다시 열면 새로 받으므로 "받기 시작 → 끝" 이 늘 한 번 있다.
  *    턴이 없으면 표지만 지운다 — 다음에 여는 다른 세션까지 표지가 남지 않게.
  *
  * 의존성: stores/app-store(turnFocus·setTurnFocus).
- * 호출 흐름: BrowseLayout openSessionLargestTurn(setTurnFocus) → SessionDetailContainer → useTurnFocus(turns, loading, setActiveTurnId).
+ * 호출 흐름: BrowseLayout openSessionLargestTurn(setTurnFocus('largest')) · BrowseRouteSync(?turn= → setTurnFocus({ turnId }))
+ *   → SessionDetailContainer → useTurnFocus(turns, loading, setActiveTurnId).
  */
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '../../stores/app-store';
@@ -35,8 +38,15 @@ export function useTurnFocus(turns: ReadonlyArray<TurnLike>, loading: boolean, p
   const setTurnFocus = useAppStore((s) => s.setTurnFocus);
   const sawLoading = useRef(false);
   useEffect(() => {
-    if (focus !== 'largest') {
+    if (focus === null) {
       sawLoading.current = false;
+      return;
+    }
+    // 특정 턴 — 이미 받아 둔 목록에 있으면 바로 고른다(같은 세션을 다시 열면 받기가 다시 일어나지 않는다).
+    if (typeof focus === 'object' && !loading && turns.some((t) => t.turn_id === focus.turnId)) {
+      sawLoading.current = false;
+      pick(focus.turnId);
+      setTurnFocus(null);
       return;
     }
     if (loading) {
@@ -45,7 +55,7 @@ export function useTurnFocus(turns: ReadonlyArray<TurnLike>, loading: boolean, p
     }
     if (!sawLoading.current) return;
     sawLoading.current = false;
-    const id = largestTurnId(turns);
+    const id = focus === 'largest' ? largestTurnId(turns) : null; // 특정 턴이 끝내 없으면 무시
     if (id) pick(id);
     setTurnFocus(null);
   }, [focus, loading, turns, pick, setTurnFocus]);

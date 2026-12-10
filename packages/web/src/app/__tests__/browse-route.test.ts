@@ -52,3 +52,13 @@ describe('홈 앵커', () => {
     document.body.innerHTML = '';
   });
 });
+
+describe('sessionTurnPath / turnIdFromSearch — 근거 턴 주소(5.0.0 D4)', () => {
+  it('세션 주소에 ?turn= 을 싣고 읽는다', async () => {
+    const { sessionTurnPath, turnIdFromSearch } = await import('../browse-route');
+    expect(sessionTurnPath('s 1', 't/9')).toBe('/sessions/s%201?turn=t%2F9');
+    expect(turnIdFromSearch('?turn=t%2F9')).toBe('t/9');
+    expect(turnIdFromSearch('?x=1')).toBeNull();
+    expect(turnIdFromSearch('?turn=')).toBeNull();
+  });
+});

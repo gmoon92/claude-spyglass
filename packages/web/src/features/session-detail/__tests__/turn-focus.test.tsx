@@ -64,4 +64,30 @@ describe('useTurnFocus', () => {
     expect(pick).not.toHaveBeenCalled();
     expect(useAppStore.getState().turnFocus).toBeNull();
   });
+
+  // 문서 건강 근거 턴(5.0.0 필수, 대응표 D4·DH-8): 주소 ?turn=<turnId> 의 턴을 고른다.
+  it('특정 턴 표지: 받기가 끝난 뒤 그 턴을 고르고 표지를 지운다', () => {
+    useAppStore.setState({ turnFocus: { turnId: 'a' } });
+    act(() => root.render(<Probe turns={[]} loading={false} />));
+    act(() => root.render(<Probe turns={[]} loading />));
+    act(() => root.render(<Probe turns={[turn('a', 1), turn('b', 9)]} loading={false} />));
+    expect(pick).toHaveBeenCalledWith('a');
+    expect(useAppStore.getState().turnFocus).toBeNull();
+  });
+
+  it('특정 턴 표지: 이 세션에 없는 턴이면 조용히 무시하고 표지만 지운다', () => {
+    useAppStore.setState({ turnFocus: { turnId: 'gone' } });
+    act(() => root.render(<Probe turns={[]} loading />));
+    act(() => root.render(<Probe turns={[turn('a', 1)]} loading={false} />));
+    expect(pick).not.toHaveBeenCalled();
+    expect(useAppStore.getState().turnFocus).toBeNull();
+  });
+
+  it('특정 턴 표지: 턴을 이미 받아 둔 상세(같은 세션 다시 열기)면 바로 고른다', () => {
+    useAppStore.setState({ turnFocus: null });
+    act(() => root.render(<Probe turns={[turn('a', 1), turn('b', 9)]} loading={false} />));
+    act(() => { useAppStore.setState({ turnFocus: { turnId: 'a' } }); });
+    expect(pick).toHaveBeenCalledWith('a');
+    expect(useAppStore.getState().turnFocus).toBeNull();
+  });
 });

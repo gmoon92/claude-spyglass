@@ -13,13 +13,13 @@
  * 종류 표지·넓은 규칙·직접 부르는 문서 꼬리표·비율 글자·가리기 클래스는 본 화면과 같은 공용 부품(parts.tsx)을 쓴다.
  *   판정 자체는 서버 몫이고 여기서는 doc-detail-model 이 고른 값을 그린다.
  *
- * 의존성: react-router-dom(Link), react-i18next, lib/docs-health-api(타입), ./doc-detail-model, ./parts, app/browse-route(sessionPath).
+ * 의존성: react-router-dom(Link), react-i18next, lib/docs-health-api(타입), ./doc-detail-model, ./parts, app/browse-route(sessionTurnPath).
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { DocHealthRow, DocsHealth, RuleEvidence } from '../../lib/docs-health-api';
-import { sessionPath } from '../../app/browse-route';
+import { sessionTurnPath } from '../../app/browse-route';
 import { fmt } from '../../lib/formatters';
 import { getLocale } from '../../lib/i18n-utils';
 import { shortenPath } from '../meta-docs/meta-docs-sort';
@@ -218,7 +218,7 @@ function EvidenceRow({ e }: { e: RuleEvidence }): ReactElement {
   const { t } = useTranslation();
   return (
     <li data-dhd-turn>
-      <Link className="dhd-turn" to={sessionPath(e.session_id)} data-tip={t('ui:docs-health.detail.evidence.open-tip')}>
+      <Link className="dhd-turn" to={sessionTurnPath(e.session_id, e.turn_id)} data-tip={t('ui:docs-health.detail.evidence.open-tip')}>
         <span className="dhd-turn-meta data-num">{fmtDayTime(e.at)}</span>
         <span className={`dhd-turn-cmd ${DH_MASK_CLASS}`}>{e.command_excerpt}</span>
         <span className="dhd-turn-side" title={e.session_id}>{e.session_id.slice(0, 8)}<Chevron /></span>
