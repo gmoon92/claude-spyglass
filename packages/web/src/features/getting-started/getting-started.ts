@@ -11,7 +11,7 @@
  *
  * 호출 흐름: BrowseLayout → useStatus + sse-store 세션·피드 수 → gettingStartedView → <GettingStarted/>
  */
-import { findStatusItem, type StatusPayload } from '../../lib/status-api';
+import { findStatusItem, hasNoRecordsYet, type StatusPayload } from '../../lib/status-api';
 import { labelOf, pathOf } from '../topbar/top-status';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
 
@@ -30,11 +30,9 @@ const HIDDEN: GettingStartedView = { show: false, hooks: { done: false, label: n
  * @param liveCount 화면이 이미 가진 세션·요청 수 — SSE 로 첫 기록이 오면 상태를 다시 읽기 전에도 바로 홈으로 바꾼다.
  */
 export function gettingStartedView(status: StatusPayload | null, liveCount: number, t: TFunc): GettingStartedView {
-  if (!status || liveCount > 0) return HIDDEN;
+  if (!status || liveCount > 0 || !hasNoRecordsYet(status)) return HIDDEN;
   const hooks = findStatusItem(status, 'hooks');
-  const proxy = findStatusItem(status, 'proxy');
-  if (!hooks || !proxy) return HIDDEN;
-  if (hooks.detail.lastEventAt != null || proxy.detail.lastRequestAt != null) return HIDDEN;
+  if (!hooks) return HIDDEN;
   const done = hooks.level === 'ok';
   return { show: true, hooks: { done, label: done ? null : labelOf(hooks, t), path: pathOf(hooks) } };
 }
