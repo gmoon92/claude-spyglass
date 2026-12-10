@@ -12,7 +12,7 @@
   "help.glossary.doc.term": "ドキュメント",
   "help.glossary.hook.desc": "Claude Code が作業するたびに spyglass に知らせる接続です。登録されていないと記録が入りません。",
   "help.glossary.hook.term": "フック",
-  "help.glossary.mask.desc": "画面共有の前に、セッションのタイトルとメッセージをぼかして隠します。",
+  "help.glossary.mask.desc": "画面共有の前にオンにします。セッションのタイトルとプロジェクト名は「セッション 3」「プロジェクト 1」のような別名になります。パスと入力、会話の内容は「パスを非表示」のような非表示の印になります。コピーした文にも適用されます。",
   "help.glossary.mask.term": "非表示",
   "help.glossary.missed.desc": "そのドキュメントを使うべきだったのに使わなかったターンです。ルールに「この作業はスキルだけで」とあるのに手で行った場合が代表的です。",
   "help.glossary.missed.term": "取りこぼし",

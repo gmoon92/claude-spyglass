@@ -12,7 +12,7 @@
   "help.glossary.doc.term": "文档",
   "help.glossary.hook.desc": "Claude Code 每次工作时通知 spyglass 的连接。未注册时不会有记录。",
   "help.glossary.hook.term": "钩子",
-  "help.glossary.mask.desc": "在共享屏幕前，将会话标题和消息模糊遮挡。",
+  "help.glossary.mask.desc": "共享屏幕前请开启。会话标题和项目名称会变为“会话 3”“项目 1”这样的别名。路径、输入和对话内容会变为“路径已隐藏”这样的隐藏标记。复制的文字也会替换。",
   "help.glossary.mask.term": "遮挡",
   "help.glossary.missed.desc": "本该使用该文档却没有使用的轮次。典型情况是规则写着“这项工作只用技能”，却手动完成了。",
   "help.glossary.missed.term": "遗漏",
