@@ -25,6 +25,7 @@ import {
   type RuleHit,
 } from '../../lib/docs-health-api';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RuleRatioText } from './parts';
+import { useDocsHealthPeriodLabel } from './period-label';
 
 /** 문서 행을 열 때 넘기는 값 — id 가 없으면(카탈로그에 없는 문서) 그래프 재중심만 한다. */
 export interface OpenDocTarget {
@@ -89,6 +90,7 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
   const ov = data.overview;
   const held = view.heldTotal;
   const days = Math.max(1, Math.round((data.range.to - data.range.from) / DAY_MS));
+  const periodLabel = useDocsHealthPeriodLabel(days, 'ui:docs-health.strip.period');
   return (
     <div className="dh-strip-wrap">
       <div className="dh-strip" role="list" aria-label={t('ui:docs-health.strip.aria')}>
@@ -105,7 +107,7 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
       </div>
       <dl className="dh-basis">
         <div data-basis="period" data-count={days} data-tip={t('ui:docs-health.strip.period-tip')}>
-          <dd>{t('ui:docs-health.strip.period', { count: days })}</dd>
+          <dd>{periodLabel}</dd>
         </div>
         <div data-basis="human" data-count={data.rule_summary.human_turns}>
           <dt>{t('ui:docs-health.strip.basis')}</dt>

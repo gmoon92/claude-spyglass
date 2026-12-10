@@ -28,6 +28,7 @@ import { shortenPath } from '../meta-docs/meta-docs-sort';
 import { Chevron, Info, Warn } from '../../components/design-system/icons';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText } from './parts';
+import { useDocsHealthPeriodLabel } from './period-label';
 /** 근거 턴을 처음에 몇 개 보일지(시안: 5개, [n개 모두 보기]). */
 const FIRST_TURNS = 5;
 
@@ -127,6 +128,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }
 function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactElement {
   const { t } = useTranslation();
   const days = Math.max(1, Math.round((data.range.to - data.range.from) / 86_400_000));
+  const periodLabel = useDocsHealthPeriodLabel(days, 'ui:docs-health.detail.period');
   if (m.row.calls === 0 && m.row.unused_days != null && !m.hit) {
     return (
       <section className="dhd-sec">
@@ -145,7 +147,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
         <div className="dhd-verdict">
           <span>{t('ui:docs-health.detail.count.called')} <TurnBasis /></span>
           <strong className="data-num">{fmt(m.row.turns)}</strong>
-          <p>{t('ui:docs-health.detail.period', { days })}</p>
+          <p>{periodLabel}</p>
         </div>
         <dl className="dhd-counts">
           <Count label={t('ui:docs-health.detail.count.called')} value={m.row.turns} />
