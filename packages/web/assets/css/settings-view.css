@@ -205,14 +205,10 @@ body[data-app-mode="settings"] .main-layout {
   list-style: none;
 }
 .settings-details > summary::-webkit-details-marker { display: none; }
-.settings-details > summary::before {
-  content: '▸ ';
-  display: inline-block;
-  transition: transform var(--dur-fast) ease;
-}
-.settings-details[open] > summary::before {
-  transform: rotate(90deg);
-}
+/* 펼침 머리 화살표 — 공용 Chevron(ds-chevron), 열리면 90도(홈 '계산 방식' .usage-method-chevron 과 같은 방식). */
+.settings-details > summary { display: flex; align-items: center; gap: 6px; }
+.settings-details-chevron { flex-shrink: 0; transition: transform var(--dur-fast) ease; }
+.settings-details[open] > summary .settings-details-chevron { transform: rotate(90deg); }
 .settings-details > summary:hover {
   color: var(--text-1);
 }
@@ -300,7 +296,7 @@ body[data-app-mode="settings"] .main-layout {
   font-size: 13px;
   scroll-margin: 80px;
 }
-.sheet-line-icon { font-weight: 700; text-align: center; }
+.sheet-line-icon { display: inline-flex; align-items: center; justify-content: center; }
 .sheet-line--ok .sheet-line-icon { color: var(--success); }
 .sheet-line--warn { background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .sheet-line--warn .sheet-line-icon { color: var(--warn); }
@@ -334,7 +330,10 @@ body[data-app-mode="settings"] .main-layout {
 .sheet-line-result--warn { color: var(--warn); }
 .sheet-line-result--error { color: var(--danger-red, #e0413e); }
 
-.settings-sheet-diag-actions { display: flex; gap: 8px; margin: 4px 0 8px; }
+/* 진단 단추 줄 — 설정 줄과 같은 왼쪽(줄 안쪽 여백 12px)에 맞춘다. 복사 단추는 아이콘 + 글자. */
+.settings-sheet-diag-actions { display: flex; gap: 8px; margin: 4px 0 8px; padding: 0 12px; }
+.settings-sheet-diag-actions .settings-action-btn { display: inline-flex; align-items: center; gap: 6px; }
+.settings-sheet-diag-actions .settings-copy-icon { width: 14px; height: 14px; }
 .settings-sheet-diag-group { margin: 10px 0 0 4px; }
 .settings-sheet-diag-group dl { margin: 0; }
 .settings-sheet-diag-row {

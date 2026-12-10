@@ -275,6 +275,22 @@ describe('SettingsSheet', () => {
     expect($$('#diagnostics .sheet-line-action')).toHaveLength(0);
   });
 
+  it('5.0.0 설정 손질 — 줄 상태는 아이콘(글자 아님), 펼침 머리는 공용 chevron, 진단 복사는 아이콘 있는 quiet 단추', async () => {
+    await mount(withItem('hooks', { level: 'error', reason: 'not-registered' }, ALL_OK));
+    // #8 연결 줄 상태: 글자 기호 대신 상태 아이콘(svg). 막힘은 막힘 모양.
+    for (const icon of $$('.sheet-line[data-line] .sheet-line-icon')) expect(icon.querySelector('svg') !== null || icon.textContent === '').toBe(true);
+    expect($('[data-line="version"] .sheet-line-icon svg[data-status-icon="ok"]')).not.toBeNull();
+    expect($('[data-line="hooks"] .sheet-line-icon svg[data-status-icon="blocked"]')).not.toBeNull();
+    // #9 펼침 머리: 기본 삼각형 대신 ds-chevron.
+    for (const summary of $$('details.settings-details > summary')) {
+      expect(summary.querySelector('.ds-chevron'), summary.textContent ?? '').not.toBeNull();
+    }
+    // #10 진단 정보 복사: 복사 아이콘 + quiet.
+    const copy = $('[data-copy-diagnostics]')!;
+    expect(copy.classList.contains('settings-action-quiet')).toBe(true);
+    expect(copy.querySelector('svg.settings-copy-icon')).not.toBeNull();
+  });
+
   it('구역 앵커 id 는 상태 API fix 키의 구역 이름과 같다', async () => {
     await mount(STATUS_EXAMPLE);
     for (const item of STATUS_EXAMPLE.items) {

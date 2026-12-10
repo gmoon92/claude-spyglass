@@ -26,6 +26,9 @@
  * @module features/settings/SettingsSheet
  */
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { Copy } from '../../components/design-system/icons/Copy';
+import { Chevron } from '../../components/design-system/icons/Chevron';
+import { StatusLevelIcon } from '../../components/design-system/icons/StatusLevelIcon';
 import { useTranslation } from 'react-i18next';
 import { fmtClock, fmtRelative } from '../../lib/formatters';
 import { formatBytes } from '../../lib/settings-format';
@@ -155,7 +158,7 @@ function StatusLine({
   const { action } = line;
   return (
     <div className={`sheet-line sheet-line--${line.level}`} id={line.id} data-line={line.id}>
-      <span className="sheet-line-icon" aria-hidden="true">{levelIcon(line.level)}</span>
+      <span className="sheet-line-icon" aria-hidden="true"><StatusLevelIcon level={line.level} /></span>
       <span className="sheet-line-label">{t(line.labelKey, line.labelVars)}</span>
       {/* 값 / 설명 두 칸 — 가운데점으로 잇지 않는다(5.0.0 설정 최소안 ①). */}
       <span className="sheet-line-message">{t(line.messageKey, line.messageVars)}</span>
@@ -421,7 +424,7 @@ export function SettingsSheet({
 
       {!status.data && !status.loading && (
         <div className="sheet-line sheet-line--error" role="alert">
-          <span className="sheet-line-icon" aria-hidden="true">{levelIcon('error')}</span>
+          <span className="sheet-line-icon" aria-hidden="true"><StatusLevelIcon level="error" /></span>
           <span className="sheet-line-message">{t(`${K}.status-failed`)}</span>
         </div>
       )}
@@ -445,6 +448,7 @@ export function SettingsSheet({
         {diagLines.map(renderLine)}
         <div className="settings-sheet-diag-actions">
           <button type="button" className="settings-action-btn settings-action-quiet" data-copy-diagnostics onClick={copyDiagnostics}>
+            <Copy />
             {t(`${K}.copy-diagnostics`)}
           </button>
           {undoPoints.hooks && (
@@ -490,7 +494,7 @@ export function SettingsSheet({
           ) : null,
         )}
         <details className="settings-details settings-sheet-diag">
-          <summary>{t(`${K}.show-diagnostics`)}</summary>
+          <summary><Chevron className="ds-chevron settings-details-chevron" size={10} />{t(`${K}.show-diagnostics`)}</summary>
           {sections.map((s) => (
             <div key={s.title} className="settings-sheet-diag-group">
               <div className="settings-card-title">{s.title}</div>
