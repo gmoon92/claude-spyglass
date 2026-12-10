@@ -1,0 +1,115 @@
+/**
+ * tray-data.test.js — 메뉴 막대 ②③④ 가 쓰는 서버 응답 읽기(기획 menubar-plan.md, ADR-417 ADR-002·CON-005).
+ *
+ * 단정 — 계산은 서버 몫, 앱은 받은 값을 고르기만 한다:
+ *   - ② 한도(GET /api/usage/limits): state ok 일 때만. 창 값이 없거나(리셋 지남·구독 아님) 앱 캐시 중에 리셋 시각이 지나면 뺀다.
+ *     경고 판정은 헤더 status(allowed_warning·rejected) 그대로 — 우리 문턱 상수 없음. 둘 다 났으면 막힘(rejected) 쪽,
+ *     같은 단계면 지금 묶이는 창(representative_claim) 쪽 값을 보인다.
+ *   - ③ 오늘(GET /api/usage/today ratio): 서버가 준 평소 대비만 쓴다. 없으면(기록 부족·옛 서버) /api/status 오늘 세션 수.
+ *   - ④ 손볼 세션: 지금 활성 세션 가운데 컨텍스트 stage critical(서버 판정, 85% 이상) 또는 같은 도구 연속 실패.
+ *     연속 실패가 먼저, 그다음 컨텍스트 높은 순. 이름은 프로젝트 이름.
+ */
+
+import { describe, expect, it } from 'bun:test';
+import { readLimits, pickQuota, readToday, pickAttention } from '../main/tray-data.js';
+
+const NOW = 1_800_000_000_000;
+const HOUR = 3_600_000;
+
+function limits(over = {}) {
+  return {
+    state: 'ok', observed_at: NOW - 60_000, status: 'allowed', representative_claim: 'five_hour',
+    five_hour: { used_percentage: 62, resets_at: NOW + 2 * HOUR, status: 'allowed' },
+    seven_day: { used_percentage: 41, resets_at: NOW + 72 * HOUR, status: 'allowed' },
+    ...over,
+  };
+}
+
+describe('readLimits — 신선한 창만', () => {
+  it('state ok — 5시간·주간 창', () => {
+    expect(readLimits(limits(), NOW)).toEqual({
+      claim: 'five', five: { pct: 62, resetsAt: NOW + 2 * HOUR, status: 'allowed' }, week: { pct: 41, resetsAt: NOW + 72 * HOUR, status: 'allowed' },
+    });
+  });
+  it('구독 아님(none)·관측 없음(unknown)·응답 없음은 null — ② 와 옆 글자를 숨긴다', () => {
+    expect(readLimits(limits({ state: 'none', five_hour: null, seven_day: null }), NOW)).toBeNull();
+    expect(readLimits(limits({ state: 'unknown' }), NOW)).toBeNull();
+    expect(readLimits(null, NOW)).toBeNull();
+    expect(readLimits({ state: 'ok', five_hour: null, seven_day: null }, NOW)).toBeNull();
+  });
+  it('앱이 들고 있는 동안 리셋 시각이 지난 창은 뺀다(오래된 값 노출 0)', () => {
+    const r = readLimits(limits(), NOW + 3 * HOUR);
+    expect(r.five).toBeNull();
+    expect(r.week.pct).toBe(41);
+    expect(readLimits(limits({ seven_day: null }), NOW + 3 * HOUR)).toBeNull();
+  });
+});
+
+describe('pickQuota — 헤더 status 가 난 쪽 한도', () => {
+  const read = (over) => readLimits(limits(over), NOW);
+  it('모두 allowed 면 없음(사용률이 높아도 — 우리 문턱 없음)', () => {
+    expect(pickQuota(read({ seven_day: { used_percentage: 99, resets_at: NOW + HOUR, status: 'allowed' } }))).toBeNull();
+    expect(pickQuota(null)).toBeNull();
+  });
+  it('주간만 경고 — 주간 값', () => {
+    const q = pickQuota(read({ seven_day: { used_percentage: 99, resets_at: NOW + HOUR, status: 'allowed_warning' } }));
+    expect(q).toEqual({ window: 'week', status: 'allowed_warning', pct: 99, resetsAt: NOW + HOUR });
+  });
+  it('경고와 막힘이 겹치면 막힘 쪽', () => {
+    const q = pickQuota(read({
+      five_hour: { used_percentage: 100, resets_at: NOW + HOUR, status: 'rejected' },
+      seven_day: { used_percentage: 90, resets_at: NOW + 9 * HOUR, status: 'allowed_warning' },
+    }));
+    expect(q).toMatchObject({ window: 'five', status: 'rejected' });
+  });
+  it('둘 다 경고면 지금 묶이는 창(representative_claim)', () => {
+    const both = { five_hour: { used_percentage: 82, resets_at: NOW + HOUR, status: 'allowed_warning' }, seven_day: { used_percentage: 91, resets_at: NOW + 9 * HOUR, status: 'allowed_warning' } };
+    expect(pickQuota(read({ ...both, representative_claim: 'seven_day' })).window).toBe('week');
+    expect(pickQuota(read({ ...both, representative_claim: 'five_hour' })).window).toBe('five');
+  });
+});
+
+describe('readToday — 평소 대비는 서버 값만', () => {
+  it('ratio 가 있으면 그것', () => {
+    expect(readToday({ ratio: 1.3, days_of_history: 20 }, { sessions: 7 })).toEqual({ ratio: 1.3, sessions: 7 });
+  });
+  it('ratio 없음(기록 부족)·옛 서버(응답 없음)면 세션 수만', () => {
+    expect(readToday({ ratio: null }, { sessions: 7 })).toEqual({ ratio: null, sessions: 7 });
+    expect(readToday(null, { sessions: 2 })).toEqual({ ratio: null, sessions: 2 });
+    expect(readToday(null, null)).toEqual({ ratio: null, sessions: 0 });
+  });
+});
+
+describe('pickAttention — 손볼 세션', () => {
+  const active = [
+    { id: 's1', project_name: '릴리스 검증' },
+    { id: 's2', project_name: '계측 도구' },
+    { id: 's3', project_name: '웹 클라이언트' },
+    { id: 's4', project_name: '조용한 세션' },
+  ];
+  const context = {
+    s1: { latest_pct: 0.87, stage: 'critical', awaiting_post_compact: false },
+    s3: { latest_pct: 0.852, stage: 'critical', awaiting_post_compact: false },
+    s4: { latest_pct: 0.72, stage: 'warn', awaiting_post_compact: false },
+  };
+  const friction = { repeated_failures: [{ session_id: 's2', tool_name: 'Bash', streak: 4 }, { session_id: 'gone', tool_name: 'Edit', streak: 9 }] };
+
+  it('연속 실패 먼저, 그다음 컨텍스트 높은 순 — warn(70%대)·활성 아닌 세션은 빼고', () => {
+    expect(pickAttention(active, context, friction)).toEqual([
+      { id: 's2', name: '계측 도구', reason: { kind: 'failures', tool: 'Bash', streak: 4 } },
+      { id: 's1', name: '릴리스 검증', reason: { kind: 'context', pct: 87 } },
+      { id: 's3', name: '웹 클라이언트', reason: { kind: 'context', pct: 85 } },
+    ]);
+  });
+  it('한 세션이 둘 다면 연속 실패 한 줄만, 같은 세션 여러 도구면 가장 긴 연속', () => {
+    const f = { repeated_failures: [{ session_id: 's1', tool_name: 'Edit', streak: 3 }, { session_id: 's1', tool_name: 'Bash', streak: 5 }] };
+    expect(pickAttention(active, context, f).filter((a) => a.id === 's1')).toEqual([{ id: 's1', name: '릴리스 검증', reason: { kind: 'failures', tool: 'Bash', streak: 5 } }]);
+  });
+  it('압축 직후 측정 대기는 컨텍스트로 세지 않는다(서버 stage null)', () => {
+    expect(pickAttention(active, { s1: { latest_pct: 0.9, stage: null, awaiting_post_compact: true } }, null)).toEqual([]);
+  });
+  it('응답이 없거나 모양이 틀리면 빈 목록', () => {
+    expect(pickAttention(null, null, null)).toEqual([]);
+    expect(pickAttention(active, 'x', { repeated_failures: 'x' })).toEqual([]);
+  });
+});
