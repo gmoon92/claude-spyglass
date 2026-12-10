@@ -722,6 +722,8 @@
   "docs-health.detail.facts.model": "実際のモデル",
   "docs-health.detail.facts.model-session": "呼んだセッションのモデル",
   "docs-health.detail.facts.last-called": "最後の呼び出し",
+  "docs-health.detail.turn-basis": "ターン単位",
+  "docs-health.detail.turn-basis-tip": "この数は人が直接入力したターンの数です。1 ターンで何度呼んでも 1 回と数えます。表の呼び出し(回)とは単位が違います。",
   "detail-view.auto-only-title": "自動入力のみのセッション",
   "llm-input.chat.proxy-recent": "{{count}}件中 最新{{shown}}件",
   "settings-view.sheet.diag.api.label": "API 応答",

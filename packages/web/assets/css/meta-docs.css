@@ -1171,6 +1171,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dhd-sec h3 small { color: var(--text-3); font-weight: normal; font-size: 11px; }
 .dhd-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: end; }
 .dhd-verdict > span { grid-column: 1 / -1; color: var(--text-3); font-size: 12px; }
+.dhd-basis { margin-left: 4px; padding: 0 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-3); font-size: 10px; cursor: help; }
 .dhd-verdict strong { font-family: var(--font-data); font-size: 28px; line-height: 1; color: var(--text-1); }
 .dhd-verdict strong small { font-size: .5em; color: var(--text-3); margin-left: 2px; }
 .dhd-verdict strong [data-ratio="count"] { font-family: var(--font-ui); font-size: 18px; }

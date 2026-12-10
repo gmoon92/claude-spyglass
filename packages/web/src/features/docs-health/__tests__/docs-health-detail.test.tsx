@@ -116,6 +116,15 @@ describe('DocsHealthDetail — 시안 대조(디자이너 3 #5·#15)', () => {
   });
 });
 
+describe("DocsHealthDetail — '턴 기준' 표시(5.0.1 기획 확인 #4)", () => {
+  it('판정 숫자 옆에 턴 기준 표지와 뜻 툴팁(규칙 문서·규칙 없는 문서 모두)', () => {
+    for (const id of [11, 12]) {
+      const h = html(data(), id);
+      expect(h).toMatch(/data-tip="ui:docs-health\.detail\.turn-basis-tip"[^>]*>ui:docs-health\.detail\.turn-basis</);
+    }
+  });
+});
+
 describe('DocsHealthDetail — 다른 상태', () => {
   it('규칙 없는 문서(pm): 규칙 없음 안내와 불린 턴', () => {
     const h = html(data(), 12);
