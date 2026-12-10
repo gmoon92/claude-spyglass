@@ -143,3 +143,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 같은 도구 연속 실패 묶음 수(×N) — 배지 글 뒤에 조금 흐리게(5.0.0 S6). */
+.detail-friction-runs {
+  margin-left: var(--space-1);
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}

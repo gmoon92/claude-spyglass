@@ -42,6 +42,7 @@
   "session-detail.turn-views.complexity-mid-title": "이 턴에서 도구를 6~15번 실행했습니다.",
   "session-detail.friction.aria": "막힘 신호",
   "session-detail.friction.repeat": "{{tool}} {{count}}번 연속 실패",
+  "session-detail.friction.repeat-runs-tip": "이런 연속 실패가 이 세션에서 {{count}}번 있었습니다. 배지 숫자는 그중 가장 긴 연속입니다.",
   "session-detail.friction.repeat-tip": "{{tool}} 도구가 {{count}}번 연달아 실패했습니다(실패 사이 간격 10분 이내). 같은 방법을 반복하고 있을 수 있습니다.",
   "session-detail.friction.repeat-tip-error": "{{tool}} 도구가 {{count}}번 연달아 실패했습니다(실패 사이 간격 10분 이내). 같은 방법을 반복하고 있을 수 있습니다.\n마지막 오류: {{error}}",
   "session-detail.friction.denied": "권한 거부 {{count}}번",
