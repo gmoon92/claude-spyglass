@@ -16,7 +16,8 @@
  *     2) 제안은 update-offer.js 하나 — 메뉴 항목 하나, 화면(IPC update:state, UpdateInfo 모양), 알림(앱이 뒤에 있을 때,
  *        버전마다 한 번). 알림·메뉴·"업데이트 확인…" 은 openUpdateDialog: 창 안 확인 창(IPC update:open-dialog)을 열고,
  *        그럴 수 없을 때(서버 시작 실패 창·옛 화면)만 macOS 확인 창 한 번(quit-guard updateDialogOptions).
- *     3) 확인을 받은 뒤에만 applyUpdate: cask → 붙은 brew 서버(brew upgrade + services restart) → 앱 다시 시작(또는 화면 다시 불러오기).
+ *     3) 확인을 받은 뒤에만 applyUpdate: cask → 붙은 brew 서버(서버에 POST /api/update 로 맡기고 새 버전을 기다림,
+ *        옛 서버면 brew 직접 — server-update.js) → 앱 다시 시작(또는 화면 다시 불러오기).
  *        실패는 state 'failed' + 출력 끝 — 창 안이면 화면이 보이고, 아니면 macOS 실패 창.
  *   종료 요청 중(setQuitting)·개발 실행(app.isPackaged=false)에는 brew 를 돌리지 않는다(4.16.2).
  *
@@ -36,6 +37,7 @@ import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, fetchTapCaskVers
 import { fetchLatestRelease as fetchReleaseFromServer, createCheckGate, releasePageUrl, CHECK_INTERVAL_MS, FOCUS_MIN_INTERVAL_MS } from './update-source.js';
 import { createTapRetryGate, classifyUpgrade, compareSemver, normalizeTag, isTapReady } from './update-retry.js';
 import { createUpdateOffer } from './update-offer.js';
+import { upgradeAttachedServer } from './server-update.js';
 import { desktopText } from './desktop-text.js';
 import { updateDialogOptions } from './quit-guard.js';
 
@@ -241,10 +243,14 @@ export async function applyUpdate() {
       }
     }
     if (p.formula) {
+      // 붙은 brew services 서버 — 서버에 맡기고 새 버전이 뜰 때까지 기다린다. 옛 서버(4.17.0 전)만 앱이 brew 로 직접(server-update.js).
       updateOffer.setPhase('install');
-      const { ok, output } = await upgradeServerWithBrew();
-      if (!ok) {
-        await fail('brew-failed', output, `brew upgrade ${FORMULA_FULL_NAME} && brew services restart spyglass`);
+      const r = await upgradeAttachedServer(serverOrigin, p.version, {
+        onPhase: (phase) => updateOffer.setPhase(phase),
+        brewFallback: () => upgradeServerWithBrew(),
+      });
+      if (!r.ok) {
+        await fail(r.reason, r.log.join('\n'), `brew upgrade ${FORMULA_FULL_NAME} && brew services restart spyglass`);
         return;
       }
       updateOffer.setServer({ version: p.version });
