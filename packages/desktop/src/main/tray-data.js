@@ -72,12 +72,18 @@ export function pickQuota(limits) {
 /**
  * @param {unknown} usageToday GET /api/usage/today data({ ratio|null, ... }) — 옛 서버면 null
  * @param {unknown} statusToday GET /api/status data.today({ sessions })
- * @returns {{ ratio: number | null, sessions: number }}
+ * @returns {{ ratio: number | null, sessions: number, quiet: boolean }} quiet = 기록 7일 이상인데 평소 이 시각 값이 0
  */
 export function readToday(usageToday, statusToday) {
   const ratio = isObj(usageToday) ? num(usageToday.ratio) : null;
   const sessions = isObj(statusToday) ? num(statusToday.sessions) ?? 0 : 0;
-  return { ratio: ratio !== null && ratio > 0 ? ratio : null, sessions };
+  const okRatio = ratio !== null && ratio > 0 ? ratio : null;
+  // 기록은 7일 이상 쌓였는데 평소 이 시각까지 쓴 양이 0 이면 배수를 낼 수 없다(0 으로 나눔) — 기록 부족과 다른 말을 한다
+  //   (기획 대장 결정: "평소 이 시각엔 거의 안 씀"). 기준 일수는 서버 ADR-002(7일).
+  const days = isObj(usageToday) ? num(usageToday.days_of_history) : null;
+  const typical = isObj(usageToday) ? num(usageToday.typical_weight) : null;
+  const quiet = okRatio === null && typical === 0 && days !== null && days >= 7;
+  return { ratio: okRatio, sessions, quiet };
 }
 
 /**

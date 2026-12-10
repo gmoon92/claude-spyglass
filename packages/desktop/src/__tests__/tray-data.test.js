@@ -71,12 +71,12 @@ describe('pickQuota — 헤더 status 가 난 쪽 한도', () => {
 
 describe('readToday — 평소 대비는 서버 값만', () => {
   it('ratio 가 있으면 그것', () => {
-    expect(readToday({ ratio: 1.3, days_of_history: 20 }, { sessions: 7 })).toEqual({ ratio: 1.3, sessions: 7 });
+    expect(readToday({ ratio: 1.3, days_of_history: 20 }, { sessions: 7 })).toEqual({ ratio: 1.3, sessions: 7, quiet: false });
   });
   it('ratio 없음(기록 부족)·옛 서버(응답 없음)면 세션 수만', () => {
-    expect(readToday({ ratio: null }, { sessions: 7 })).toEqual({ ratio: null, sessions: 7 });
-    expect(readToday(null, { sessions: 2 })).toEqual({ ratio: null, sessions: 2 });
-    expect(readToday(null, null)).toEqual({ ratio: null, sessions: 0 });
+    expect(readToday({ ratio: null }, { sessions: 7 })).toEqual({ ratio: null, sessions: 7, quiet: false });
+    expect(readToday(null, { sessions: 2 })).toEqual({ ratio: null, sessions: 2, quiet: false });
+    expect(readToday(null, null)).toEqual({ ratio: null, sessions: 0, quiet: false });
   });
 });
 
@@ -113,3 +113,12 @@ describe('pickAttention — 손볼 세션', () => {
     expect(pickAttention(active, 'x', { repeated_failures: 'x' })).toEqual([]);
   });
 });
+
+describe('readToday — 평소 값이 0 (기획 대장 결정 msg_40eaff73a547)', () => {
+  it('기록 7일 이상인데 평소 이 시각 값이 0 이면 quiet — 기록 부족(7일 미만)과 다르다', () => {
+    expect(readToday({ ratio: null, typical_weight: 0, days_of_history: 7 }, { sessions: 2 })).toEqual({ ratio: null, sessions: 2, quiet: true });
+    expect(readToday({ ratio: null, typical_weight: 0, days_of_history: 6 }, { sessions: 2 }).quiet).toBe(false);
+    expect(readToday({ ratio: null, typical_weight: null, days_of_history: 3 }, { sessions: 2 }).quiet).toBe(false);
+  });
+});
+
