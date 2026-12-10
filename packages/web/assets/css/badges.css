@@ -1425,3 +1425,21 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 
 /* 미리보기가 있는 요청 행은 어느 셀을 눌러도 펼친다(X8, RequestRow onRowClick) — 손가락 커서로 알린다. */
 tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
+
+/* MCP 도구 이름 — 서버 칩 + 도구 이름(nondev #23, components/render/ToolNameLabel.tsx).
+ * 칩 색은 디자인 시스템 .ds-chip[data-tone="mcp"]. 좁은 칸에서 도구 이름만 줄임표로 줄어든다. */
+.mcp-tool-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mcp-server-chip { flex: none; }
+.mcp-tool-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

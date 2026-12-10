@@ -16,6 +16,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { ToolIcon } from './badges';
+import { ToolNameLabel } from './ToolNameLabel';
 import { ToolStatusBadge } from './tool-status-badge';
 import { AgentSpikeBadge } from './anomaly-badges';
 import { ToolDot } from '../design-system/icons';
@@ -112,7 +113,7 @@ export function targetInner(r: RowLike): { node: ReactNode; empty: boolean } {
     nameNode = (
       <span className="action-name">
         <ToolIcon toolName={toolName} eventType={r.event_type ?? null} />
-        {toolName}
+        <ToolNameLabel name={toolName} />
       </span>
     );
   }

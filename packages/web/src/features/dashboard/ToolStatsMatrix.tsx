@@ -18,6 +18,7 @@ import { onActivateKey } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { SkeletonRows } from '../../components/Skeleton';
+import { ToolNameLabel } from '../../components/render/ToolNameLabel';
 import { computeMatrixView } from './tool-stats-view';
 import {
   applySort,
@@ -106,7 +107,7 @@ export function ToolStatsMatrix({
             <div className="ts-mx-cell ts-mx-tool">
               {renderIcon?.(r.toolName)}
               <span className="ts-mx-tool-name" data-tip={r.toolName}>
-                {r.toolName}
+                <ToolNameLabel name={r.toolName} />
                 {r.hasLowConf ? (
                   <sup className="confidence-low-mark" data-tip={t(r.confTipKey)}>
                     *
