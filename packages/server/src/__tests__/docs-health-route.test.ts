@@ -12,7 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createSession, createRequest } from '@spyglass/storage';
+import { SpyglassDatabase, createEvent, createSession, createRequest } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache } from '../hit-rate/service';
 
@@ -54,6 +54,12 @@ beforeAll(() => {
   // T1 사람: 스킬로 커밋(불림). T2 자동 알림: 같은 묶음.
   prompt('T1', '커밋해 줘'); skill('T1', 'commit'); bash('T1', 'git commit -m a');
   prompt('T2', 'You have 1 orchestration message. Run `orca orchestration check`.'); bash('T2', 'git commit -m b');
+  // T2 와 T3 사이 컨텍스트 압축 — 없으면 T3 손 커밋은 T1 의 commit 지침이 남은 '지침 적용 중'(불림)이다.
+  seq += 1;
+  createEvent(db.instance, {
+    event_id: `ev-compact-${seq}`, event_type: 'PreCompact', session_id: 's1',
+    timestamp: NOW - 60_000 + seq * 10, payload: JSON.stringify({ trigger: 'auto' }),
+  });
   // T3 사람: 앞 80자가 cd 로 차서 잘린 손 커밋(놓침) + 제품 레포 안 푸시(세지 않음).
   prompt('T3', '정리하고 올려 줘');
   bash('T3', `cd ${ROOT} && bun test ./packages/server/src/__tests__/a.test.ts ./packages/b.test.ts && git commit -m c`);

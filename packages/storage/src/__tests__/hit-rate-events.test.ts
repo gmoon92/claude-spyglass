@@ -73,7 +73,8 @@ describe('listHitRateEvents', () => {
 
   it('Skill 호출은 활성 행만, Bash 는 앞 80자와 잘림 여부, turn_id 없는 행은 뺀다', () => {
     const ev = listHitRateEvents(db.instance, { fromTs: now, toTs: now + 1000 });
-    expect(ev.skills).toEqual([{ session_id: 's1', turn_id: 'T1', name: 'commit' }]);
+    // timestamp: 지침 적용 중 판정(앞서 부른 뒤 압축이 있었나)에 쓴다.
+    expect(ev.skills).toEqual([{ session_id: 's1', turn_id: 'T1', name: 'commit', timestamp: expect.any(Number) }]);
     expect(ev.bash.map((b) => [b.detail, b.truncated])).toEqual([[LONG.slice(0, 80), true], ['git status', false]]);
   });
 

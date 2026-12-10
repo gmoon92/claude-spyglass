@@ -45,6 +45,8 @@ export interface HitRateSkillRow {
   session_id: string;
   turn_id: string;
   name: string;
+  /** 호출 시각(ms) — 지침 적용 중 판정(앞서 부른 뒤 압축이 있었나)에 쓴다. */
+  timestamp: number;
 }
 
 export interface HitRateBashRow {
@@ -123,7 +125,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
 
   const skills = db
     .query(
-      `SELECT r.session_id, r.turn_id, r.tool_detail AS name
+      `SELECT r.session_id, r.turn_id, r.tool_detail AS name, r.timestamp
        FROM requests r ${join}
        WHERE r.tool_name = 'Skill' AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${w.sql}
        ORDER BY r.timestamp ASC, r.id ASC`,

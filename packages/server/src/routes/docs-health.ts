@@ -11,7 +11,9 @@
  *   응답 data(HR2 필드 + 문서 건강 필드 — docs-health/overview mergeDocsHealth):
  *     range        : 계산한 기간
  *     rules        : [{ doc, kind, signatures, source_file, sentence, repo_root }] — 사용자 문서에서 뽑은 규칙
- *     rule_hits    : [{ doc, kind, signatures, called_turns, direct_turns, manual_turns, held_turns, hit_rate, evidence }]
+ *     rule_hits    : [{ doc, kind, signatures, called_turns, guided_turns, direct_turns, manual_turns, held_turns, hit_rate, evidence,
+ *                      broad, auto_invocable }]
+ *                    called_turns 는 guided_turns(앞서 부르고 압축 없음 — 지침 적용 중)를 포함한다. 로컬 주소 대상 실행은 세지 않는다.
  *                    "턴" 은 사람 턴 묶음. evidence = [{ session_id, turn_id, at, command_excerpt }]
  *     rule_summary : { human_turns, auto_only_turns, unknown_turns, decoded_commands }
  *     docs·summary·ghost·cleanup : 문서 건강 개요(실제 파일 하나에 한 행, 규칙 결과는 docs[].rule) — docs-health/overview.ts
