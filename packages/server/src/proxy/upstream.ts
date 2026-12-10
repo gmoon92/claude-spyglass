@@ -14,47 +14,54 @@
  * 외부 노출 (proxy 내부 전용):
  *  - selectUpstreamUrl(model) : 모델 prefix → upstream URL
  *  - buildForwardHeaders(req) : hop-by-hop 제거된 헤더 생성
- *  - UPSTREAM_URL             : 기본값 (handler에서 비교용)
+ *  - defaultUpstreamUrl()     : 기본값 (handler에서 비교용)
+ *
+ * 환경변수는 **부를 때마다** 읽는다. 예전엔 모듈을 읽을 때 한 번만 읽어, 같은 프로세스에서 먼저 이 모듈을 불러온
+ *   테스트가 기본값으로 굳히면 뒤 테스트의 가짜 upstream 지정이 무시되고 실제 Anthropic API 로 요청이 나갔다.
+ *   요청마다 문자열 몇 개를 읽는 비용이라 캐시하지 않는다.
  *
  * 의존성: @spyglass/storage#logVerbose (게이트 SSoT)
  */
 
 import { isVerboseLogging, logVerbose } from '@spyglass/storage';
 
-export const UPSTREAM_URL = (
-  process.env.ANTHROPIC_UPSTREAM_URL || 'https://api.anthropic.com'
-).replace(/\/$/, '');
+/** 기본 upstream — ANTHROPIC_UPSTREAM_URL(끝 / 제거), 없으면 Anthropic. */
+export function defaultUpstreamUrl(): string {
+  return (process.env.ANTHROPIC_UPSTREAM_URL || 'https://api.anthropic.com').replace(/\/$/, '');
+}
 
 /**
  * 모델 prefix → 커스텀 upstream URL 매핑.
- * 첫 매칭 prefix를 사용. 매칭 없으면 UPSTREAM_URL.
+ * 첫 매칭 prefix를 사용. 매칭 없으면 기본 upstream.
  */
-const CUSTOM_UPSTREAMS: Array<{ prefix: string; url: string }> = [
-  {
-    prefix: 'kimi-',
-    url: (process.env.MOONSHOT_UPSTREAM_URL || 'https://api.moonshot.ai/anthropic').replace(/\/$/, ''),
-  },
-  ...(process.env.CUSTOM_UPSTREAMS || '')
-    .split(',')
-    .filter(Boolean)
-    .map((entry) => {
-      const [prefix, url] = entry.split('=');
-      return { prefix: prefix.trim(), url: url?.trim() || '' };
-    })
-    .filter((e) => e.prefix && e.url),
-];
+function customUpstreams(): Array<{ prefix: string; url: string }> {
+  return [
+    {
+      prefix: 'kimi-',
+      url: (process.env.MOONSHOT_UPSTREAM_URL || 'https://api.moonshot.ai/anthropic').replace(/\/$/, ''),
+    },
+    ...(process.env.CUSTOM_UPSTREAMS || '')
+      .split(',')
+      .filter(Boolean)
+      .map((entry) => {
+        const [prefix, url] = entry.split('=');
+        return { prefix: prefix.trim(), url: url?.trim() || '' };
+      })
+      .filter((e) => e.prefix && e.url),
+  ];
+}
 
 /**
  * model 이름의 prefix가 매칭되는 첫 커스텀 upstream URL을 반환.
- * 매칭 없거나 model이 null이면 기본 UPSTREAM_URL.
+ * 매칭 없거나 model이 null이면 기본 upstream.
  */
 export function selectUpstreamUrl(model: string | null): string {
   if (model) {
-    for (const { prefix, url } of CUSTOM_UPSTREAMS) {
+    for (const { prefix, url } of customUpstreams()) {
       if (model.startsWith(prefix)) return url;
     }
   }
-  return UPSTREAM_URL;
+  return defaultUpstreamUrl();
 }
 
 /**

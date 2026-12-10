@@ -41,6 +41,7 @@ let mode: Mode = 'json';
 let upstream: ReturnType<typeof Bun.serve>;
 let db: SpyglassDatabase;
 let handleProxy: (req: Request, url: URL, db: import('bun:sqlite').Database) => Promise<Response>;
+const savedUpstream = process.env.ANTHROPIC_UPSTREAM_URL;
 
 const MESSAGE = {
   id: 'msg_fake', type: 'message', role: 'assistant', model: 'claude-haiku-5-5',
@@ -79,13 +80,16 @@ beforeAll(async () => {
       return new Response(JSON.stringify(MESSAGE), { headers: { ...common, ...CAPTURED_UNIFIED_HEADERS, 'content-type': 'application/json' } });
     },
   });
-  // upstream.ts 는 모듈을 읽을 때 ANTHROPIC_UPSTREAM_URL 을 한 번 읽는다 — import 전에 정한다.
+  // upstream.ts 는 요청마다 ANTHROPIC_UPSTREAM_URL 을 읽는다(다른 테스트가 먼저 모듈을 불러와도 이 값이 쓰인다).
   process.env.ANTHROPIC_UPSTREAM_URL = `http://127.0.0.1:${upstream.port}`;
   ({ handleProxy } = await import('../handler'));
   db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true });
 });
 
 afterAll(() => {
+  // 요청마다 읽으므로 되돌려 둔다 — 같은 프로세스의 뒤 테스트가 멈춘 가짜 upstream 으로 보내지 않게.
+  if (savedUpstream === undefined) delete process.env.ANTHROPIC_UPSTREAM_URL;
+  else process.env.ANTHROPIC_UPSTREAM_URL = savedUpstream;
   upstream?.stop(true);
   db?.close();
   for (const f of [TEST_DB_PATH, `${TEST_DB_PATH}-wal`, `${TEST_DB_PATH}-shm`]) {

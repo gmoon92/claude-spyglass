@@ -13,7 +13,7 @@
 
 import type { Database } from 'bun:sqlite';
 import type { RequestMeta } from '../types';
-import { selectUpstreamUrl, buildForwardHeaders, UPSTREAM_URL } from '../upstream';
+import { selectUpstreamUrl, buildForwardHeaders, defaultUpstreamUrl } from '../upstream';
 import { logInbound, proxyInfoLog } from '../log-result';
 import { parseRequestBody } from '../request-parser';
 import { extractClientHeaders } from '../audit-headers';
@@ -110,7 +110,7 @@ export async function forwardToUpstream(
   const forwardHeaders = buildForwardHeaders(req);
   const upstreamBase = selectUpstreamUrl(reqMeta.model);
   const targetUrl = `${upstreamBase}${path}`;
-  if (upstreamBase !== UPSTREAM_URL) {
+  if (upstreamBase !== defaultUpstreamUrl()) {
     proxyInfoLog(`[PROXY] Custom upstream: ${upstreamBase} (model=${reqMeta.model})`);
   }
 
