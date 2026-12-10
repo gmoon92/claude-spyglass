@@ -366,12 +366,12 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
             ? [r.description ? String(r.description) : '', t('ui:meta-docs-view.no-detail-tip')].filter(Boolean).join(' ')
             : r.description ? String(r.description) : '';
           return (
+            // 설명 툴팁은 이름 칸에만(5.0.1 D1) — 행 전체에 걸면 [data-tip]{cursor:help} 로 누를 수 있는 행 커서가 물음표가 됐다.
             <tr
               key={rowKey}
-              className={r.id == null ? `${cls} is-static`.trim() : cls}
+              className={`${cls}${r.id == null ? ' is-static' : ''}${clickable ? ' is-clickable' : ''}`}
               data-type={String(r.type ?? '')}
               data-name={String(r.name ?? '')}
-              {...(tip ? { 'data-tip': tip } : {})}
               {...(hidden ? { hidden: true } : {})}
               {...(isActive ? { 'data-flow-active': '1' } : {})}
               onClick={clickable ? () => onRowClick(r) : undefined}
@@ -383,7 +383,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                 <MetaDocTypeBadge type={r.type} />
               </td>
               <td>
-                <span className="meta-doc-name">{String(r.name ?? '')}</span>
+                <span className="meta-doc-name" {...(tip ? { 'data-tip': tip } : {})}>{String(r.name ?? '')}</span>
                 {r.type === 'agent' && agentModels?.get(String(r.name ?? '')) ? (
                   <AgentModelChip uses={agentModels.get(String(r.name ?? '')) ?? []} />
                 ) : null}

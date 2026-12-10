@@ -63,7 +63,8 @@ describe('카탈로그 행 → 문서 상세', () => {
     const row = [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')].find((tr) => tr.textContent?.includes('general-purpose'));
     if (!row) throw new Error('catalog row not found');
     expect(row.classList.contains('is-static')).toBe(true);
-    expect(row.getAttribute('data-tip')).toContain('ui:meta-docs-view.no-detail-tip');
+    // 5.0.1 D1: 설명·이유 툴팁은 행이 아니라 이름 칸에.
+    expect(row.querySelector('.meta-doc-name')?.getAttribute('data-tip')).toContain('ui:meta-docs-view.no-detail-tip');
     expect(row.hasAttribute('tabindex')).toBe(false);
     act(() => { row.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(path).toBe('/docs');
