@@ -30,6 +30,14 @@ export function isBroadRule(signatures: readonly string[]): boolean {
   return signatures.length > 0 && signatures.every((sig) => !/\s/.test(sig.trim()));
 }
 
+/**
+ * 명령 조각의 대상이 로컬 주소(localhost·127.0.0.1·[::1])인가 — 이런 실행은 서명 판정에서 뺀다(기획 대장 결정 2).
+ * 예: 규칙 "웹훅은 `Skill("notify")` 로, `curl` 로 부르지 않는다" 에서 `curl http://127.0.0.1:45277/health` 는 웹훅이 아니다.
+ */
+export function targetsLocalAddress(segment: string): boolean {
+  return /(^|[\s/@'"])(localhost|127\.0\.0\.1)(?=[:/\s'"]|$)|\[::1\]/i.test(segment);
+}
+
 export interface ExtractOptions {
   sourceFile: string;
   repoRoot: string | null;

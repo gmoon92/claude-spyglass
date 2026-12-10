@@ -18,9 +18,9 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
+import { getEventsByTypesInRange, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
-import { judgeRuleMisses, type JudgeCommand, type JudgeResult, type RuleHit } from './judge';
+import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeResult, type RuleHit } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
@@ -159,7 +159,7 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMis
   });
 
   const judged = judgeRuleMisses(
-    { prompts, skills: events.skills, commands },
+    { prompts, skills: events.skills, commands, compactions: loadCompactions(db, range) },
     rules,
     { gitRootOf: makeGitRootOf(), homeDir: homedir() },
   );
@@ -173,6 +173,25 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMis
     }),
     rule_summary: { ...judged.summary, decoded_commands: toDecode.length },
   };
+}
+
+/** 압축 한도 — 30일 기간에 압축은 많아야 수천 번이다. */
+const COMPACTION_EVENT_LIMIT = 50_000;
+
+/**
+ * 기간 안 컨텍스트 압축 시각(세션별) — 지침 적용 중 판정(judge.ts)에 쓴다.
+ * 압축 한 번에 PreCompact·SessionStart(compact)·PostCompact 가 함께 오지만 시각만 쓰므로 묶지 않는다
+ * (앞서 부른 시각과 명령 시각 사이에 하나라도 있으면 압축이 있었던 것). 출처는 queries/compaction.ts 와 같다.
+ */
+function loadCompactions(db: Database, range: DocsHealthRange): JudgeCompaction[] {
+  return getEventsByTypesInRange(db, {
+    eventTypes: ['PreCompact', 'SessionStart', 'PostCompact'],
+    fromTs: range.from,
+    toTs: range.to,
+    limit: COMPACTION_EVENT_LIMIT,
+  })
+    .filter((e) => e.event_type !== 'SessionStart' || e.source === 'compact')
+    .map((e) => ({ session_id: e.session_id, at: e.timestamp }));
 }
 
 /**

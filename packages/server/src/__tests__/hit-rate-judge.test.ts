@@ -43,6 +43,8 @@ describe('judgeRuleMisses — 묶음 판정', () => {
   it('스킬과 명령이 같은 묶음이면 불림, 명령만이면 놓침', () => {
     const inp = input();
     prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit'); bash(inp, 'T1', 'git commit -m a');
+    // 사이 압축 — 없으면 T2 는 지침 적용 중(불림)이다(아래 '지침 적용 중' 묶음).
+    (inp.compactions ??= []).push({ session_id: 's1', at: (ts += 5) });
     prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'cd /hub && git add . && git commit -m b');
     const r = judgeRuleMisses(inp, RULES, { gitRootOf });
     expect(hitOf(r, 'commit')).toMatchObject({ called_turns: 1, manual_turns: 1, held_turns: 0, hit_rate: 0.5 });
@@ -149,5 +151,51 @@ describe('directDocOf — 직접 호출 이름', () => {
     expect(directDocOfPrompt('/push', null)).toBe('push');
     expect(directDocOfPrompt(null, '/commit')).toBe('commit');
     expect(directDocOfPrompt(null, '커밋해 줘')).toBeNull();
+  });
+});
+
+// 기획 대장 결정(msg_87c37bc374f9) 1 — 지침 적용 중: 같은 세션에서 앞서 그 스킬을 불렀고 그 뒤로 압축이 없었으면,
+//   손으로 한 실행도 지침이 컨텍스트에 남아 적용 중인 것으로 보고 "불림(guided)" 으로 센다.
+// 결정 2 — 로컬 주소 제외: 대상이 localhost·127.0.0.1·[::1] 인 실행은 서명 판정에서 뺀다.
+describe('judgeRuleMisses — 지침 적용 중·로컬 주소', () => {
+  const compact = (inp: JudgeInput, session = 's1'): void => {
+    (inp.compactions ??= []).push({ session_id: session, at: (ts += 5) });
+  };
+
+  it('앞서 부르고 압축이 없었으면 손 실행은 지침 적용 중(불림에 포함)', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit');
+    prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'git commit -m b');
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
+    expect(hitOf(r, 'commit')).toMatchObject({ called_turns: 2, guided_turns: 1, manual_turns: 0, hit_rate: 1 });
+    expect(hitOf(r, 'commit').evidence).toEqual([]);
+  });
+
+  it('앞서 불렀어도 사이에 압축이 있었으면 놓침', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit');
+    compact(inp);
+    prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'git commit -m b');
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
+    expect(hitOf(r, 'commit')).toMatchObject({ called_turns: 1, guided_turns: 0, manual_turns: 1 });
+  });
+
+  it('그 세션에서 한 번도 안 불렀으면 놓침(다른 세션의 호출은 무관)', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human', null, 's2'); skill(inp, 'T1', 'commit', 's2');
+    prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'git commit -m b');
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
+    expect(hitOf(r, 'commit')).toMatchObject({ guided_turns: 0, manual_turns: 1 });
+  });
+
+  it('대상이 로컬 주소인 실행은 서명 판정에서 뺀다', () => {
+    const inp = input();
+    const rules = [rule('notify', ['curl'], null)];
+    prompt(inp, 'T1', 'human'); bash(inp, 'T1', 'curl -s http://127.0.0.1:45277/health');
+    prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'curl http://localhost/api && curl -s "http://[::1]:8080/x"');
+    prompt(inp, 'T3', 'human'); bash(inp, 'T3', 'curl -X POST https://chat.example.com/hook');
+    const r = judgeRuleMisses(inp, rules, { gitRootOf });
+    expect(hitOf(r, 'notify')).toMatchObject({ manual_turns: 1, held_turns: 0 });
+    expect(hitOf(r, 'notify').evidence.map((e) => e.turn_id)).toEqual(['T3']);
   });
 });
