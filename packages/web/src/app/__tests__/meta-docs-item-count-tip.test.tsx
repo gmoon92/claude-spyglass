@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useAppStore } from '../../stores/app-store';
 import { ensureDom } from '../../test-support/ensure-dom';
@@ -41,7 +42,7 @@ afterEach(() => {
 
 describe("프로젝트 표 '항목' 열 머리 툴팁", () => {
   it('"이 프로젝트에 정의된 문서 수" 와 오른쪽 전체와의 차이를 밝힌다', async () => {
-    await act(async () => { root.render(<MetaDocsLayout />); });
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/docs']}><MetaDocsLayout /></MemoryRouter>); });
     const th = container.querySelectorAll<HTMLElement>('tr.thead-metadocs th')[1];
     expect(th).toBeTruthy();
     expect(th.getAttribute('data-tip')).toBe('ui:html.left-panel.th-item-title');

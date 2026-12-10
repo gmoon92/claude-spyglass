@@ -791,7 +791,7 @@
   "docs-health.fix.col-called": "调用轮次",
   "docs-health.fix.col-guided": "指引生效中",
   "docs-health.fix.col-guided-tip": "调用轮次中先前加载的指引仍在生效的轮次",
-  "docs-health.fix.col-rate": "调用比例",
+  "docs-health.fix.col-rate": "按规则调用的比例",
   "docs-health.fix.col-manual": "手动执行的轮次",
   "docs-health.fix.col-manual-tip": "违反规则直接执行命令的人工轮次",
   "docs-health.fix.sentence": "{{total}} 次中调用 {{called}} 次",

@@ -39,7 +39,6 @@ import {
   MetaDocsCatalog,
   MetaDocsFilterBar,
   MetaDocsSearch,
-  MetaDocsFlow,
   MetaDocsToolStats,
   MetaDocsSummaryCards,
   MetaDocsBehaviorBars,
@@ -82,6 +81,14 @@ import { fetchMetaDocs, fetchDashboard } from '../api/fetchers';
 import { DateRangeDropdown } from '../components/DateRangeDropdown';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { LangSwitcher } from '../components/LangSwitcher';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useDocsHealth } from '../lib/docs-health-api';
+import { DocsHealthOverview, type OpenDocTarget } from '../features/docs-health/DocsHealthOverview';
+import { DocsHealthCleanup } from '../features/docs-health/DocsHealthCleanup';
+import { DocsHealthDetail } from '../features/docs-health/DocsHealthDetail';
+import { docDetailPath, docIdFromPath } from '../features/docs-health/doc-detail-model';
+import { DocsHealthFlowSection, flowRowOfDoc } from '../features/docs-health/flow/DocsHealthFlowSection';
+import { ROUTE_PATHS } from './app-mode-route';
 
 /** GLOBAL_PROJECT_KEY(left-panel.js:17 / fetchers GLOBAL_PROJECT_KEY) — userSettings 글로벌 집계 키. */
 const GLOBAL_PROJECT_KEY = '__global__';
@@ -266,6 +273,22 @@ export function MetaDocsLayout(): ReactElement {
   // flow 날짜 범위 — 카탈로그와 동일 activeRange→{from,to}. MetaDocsFlow 에 주입해 unified-flow
   //   fetch 의 fromTs/toTs 로 전파(폐기된 window.__getDateRange 전역 대체). activeRange 변경 시만 재계산.
   const flowRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
+
+  // 문서 건강(5.0) — 같은 프로젝트·기간으로 읽는다. 상세는 주소 /docs/:docId 가 출처(ADR-001): 새로고침해도 같은 상세,
+  //   닫기·Esc 는 /docs. 문서 행을 누르면 그래프 중심도 그 문서로 옮긴다.
+  const docsHealth = useDocsHealth({ from: flowRange.from, to: flowRange.to, project: selectedProject });
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const detailDocId = docIdFromPath(pathname);
+  const openHealthDoc = useCallback(
+    (doc: OpenDocTarget) => {
+      setActiveRow(flowRowOfDoc(doc));
+      if (doc.id !== null) navigate(docDetailPath(doc.id));
+    },
+    [navigate],
+  );
+  const closeHealthDoc = useCallback(() => navigate(ROUTE_PATHS.metadocs), [navigate]);
+  const openHealthDocById = useCallback((id: number) => navigate(docDetailPath(id)), [navigate]);
 
   // 카탈로그 테이블 렌더 여부(MetaDocsCatalog 가 표시필터 적용 후 행이 있으면 <table>, 없으면 empty-state).
   //   col-resize 결선기(MetaCatalogColResize)는 테이블이 실제 존재할 때만 마운트해야 핸들이 thead 에 붙는다.
@@ -600,30 +623,17 @@ export function MetaDocsLayout(): ReactElement {
         {/* docs 본문(원본 :797) — flow region + 핸들 + .meta-docs-catalog-area(filters+search+table). */}
         <div
           id="metaDocsBody"
-          className="meta-docs-body"
+          className={detailDocId !== null ? 'meta-docs-body dh-with-detail' : 'meta-docs-body'}
           role="tabpanel"
           aria-labelledby="metaTabDocs"
           aria-label={tx('ui:html.meta-docs.body-aria')}
           {...(showTools ? { hidden: true } : {})}
         >
-          {/* flow ego-graph(원본 renderHtml flowRegion:661) — MetaDocsFlow 가 #metaDocsFlowRegion 내부 SVG 빌드. */}
-          <MetaDocsFlow
-            activeRow={flowRow}
-            project={selectedProject}
-            onRecenter={(row: FlowActiveRow) => setActiveRow(row)}
-            dateRange={flowRange}
-          />
-          {/* resize 핸들(원본 flowHandle:662) — useMetaDocsPanelResize(flowHandleRef)가 드래그 결선.
-              --meta-docs-flow-height + spyglass:meta-docs-flow-split, top=#metaDocsFlowRegion / bottom=.meta-docs-catalog-area
-              (원본 initMetaDocsFlowResize 동치 — topEl 이 .left-panel 자손이 아니라 normal-path 가용높이). */}
-          <div
-            className="panel-vertical-handle meta-docs-flow-handle"
-            id="metaDocsFlowHandle"
-            data-tip={tx('ui:html.left-panel.vertical-handle-title')}
-            ref={flowHandleRef}
-          />
+          {/* 5.0 문서 건강: 위 절반을 차지하던 관계 그래프와 리사이즈 핸들은 빼고(시안 D4), 한 스크롤 안에
+              개요(요약 띠·손볼 문서) → 카탈로그 → 연계 흐름(3차) → 정리 후보 순서로 둔다. */}
           {/* 카탈로그 영역(원본 .meta-docs-catalog-area:673) — 1fr + overflow-y:auto. */}
           <div className="meta-docs-catalog-area" ref={catalogAreaRef}>
+            <DocsHealthOverview health={docsHealth} onOpenDoc={openHealthDoc} />
             {/* 필터 바(원본 renderFilters:836) — type/display/includeDeleted + 검색(.meta-docs-filters 내부). */}
             <div className="meta-docs-filters">
               <MetaDocsFilterBar
@@ -665,7 +675,33 @@ export function MetaDocsLayout(): ReactElement {
                 tableRef={catalogTableRef}
               />
             ) : null}
+            <DocsHealthFlowSection
+              activeRow={flowRow}
+              project={selectedProject}
+              dateRange={flowRange}
+              onRecenter={(row: FlowActiveRow) => setActiveRow(row)}
+            />
+            {docsHealth.status === 'ready' && docsHealth.data ? <DocsHealthCleanup data={docsHealth.data} /> : null}
           </div>
+          {detailDocId !== null ? (
+            <aside className="dh-detail-dock" aria-label={tx('ui:docs-health.section.aria')}>
+              <DocsHealthDetail
+                data={docsHealth.data}
+                docId={detailDocId}
+                onClose={closeHealthDoc}
+                onOpenDoc={openHealthDocById}
+                renderFlow={(row) => (
+                  <DocsHealthFlowSection
+                    variant="panel"
+                    activeRow={flowRowOfDoc(row)}
+                    project={selectedProject}
+                    dateRange={flowRange}
+                    onRecenter={(r: FlowActiveRow) => setActiveRow(r)}
+                  />
+                )}
+              />
+            </aside>
+          ) : null}
         </div>
 
         {/* tools 본문(원본 :809) — 도구 통계 매트릭스. stats=null(미로드) — fetcher 미존재(후속 결선). */}

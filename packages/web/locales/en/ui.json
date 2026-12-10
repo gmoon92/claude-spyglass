@@ -792,7 +792,7 @@
   "docs-health.fix.col-called": "Called turns",
   "docs-health.fix.col-guided": "Guidance active",
   "docs-health.fix.col-guided-tip": "Called turns where guidance loaded earlier was still active",
-  "docs-health.fix.col-rate": "Call rate",
+  "docs-health.fix.col-rate": "Called when the rule applied",
   "docs-health.fix.col-manual": "Done by hand",
   "docs-health.fix.col-manual-tip": "Human turns that ran the command directly against the rule",
   "docs-health.fix.sentence": "Called {{called}} of {{total}} times",

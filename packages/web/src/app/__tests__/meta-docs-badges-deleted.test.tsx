@@ -13,6 +13,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
 import { i18next } from '../../lib/i18n';
+import { MemoryRouter } from 'react-router-dom';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useAppStore } from '../../stores/app-store';
 import { ensureDom } from '../../test-support/ensure-dom';
@@ -80,7 +81,7 @@ async function flush(): Promise<void> {
 }
 
 async function mountLayout(): Promise<void> {
-  await act(async () => { root.render(<MetaDocsLayout />); });
+  await act(async () => { root.render(<MemoryRouter initialEntries={['/docs']}><MetaDocsLayout /></MemoryRouter>); });
   await flush();
 }
 
