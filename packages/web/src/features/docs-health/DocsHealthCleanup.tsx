@@ -75,7 +75,7 @@ export function DocsHealthCleanup({ data, copy = clipboardCopy }: Props): ReactE
           </div>
           <div className="dh-cleanup-foot">
             <span className="dh-faint">{t('ui:docs-health.cleanup.no-edit')}</span>
-            <button type="button" className="ds-btn ds-btn-sm" data-action="copy" onClick={() => void onCopy()}>
+            <button type="button" className="control quiet" data-action="copy" onClick={() => void onCopy()}>
               {copied ? t('ui:docs-health.cleanup.copied') : t('ui:docs-health.cleanup.copy')}
             </button>
           </div>

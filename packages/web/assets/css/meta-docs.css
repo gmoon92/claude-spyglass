@@ -1197,6 +1197,15 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .meta-docs-body.dh-with-detail > .meta-docs-catalog-area { flex: 1 1 auto; min-width: 0; }
 .dh-detail-dock { flex: 0 0 clamp(320px, 36%, 460px); min-width: 0; min-height: 0; display: flex; }
 .dh-detail-dock > * { flex: 1 1 auto; }
+.dh-detail-dock:focus { outline: none; }
+/* 1100 아래에서는 본문 폭을 지키고 상세를 오른쪽 서랍으로 띄운다(시안 대조 #1). */
+@media (max-width: 1100px) {
+  .meta-docs-body.dh-with-detail { flex-direction: column; }
+  .dh-detail-dock {
+    position: fixed; top: var(--shell-top-height, 52px); right: 0; bottom: 0; z-index: 40;
+    width: min(460px, 92vw); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+  }
+}
 
 .dh-overview { display: grid; gap: var(--space-4); padding: var(--space-4) 0 var(--space-3); }
 .dh-state { justify-items: start; gap: var(--space-2); }
@@ -1204,21 +1213,23 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-faint { color: var(--text-3); }
 .dh-num { font-family: var(--font-data); font-weight: 600; color: var(--text-1); }
 
-.dh-strip-wrap { display: grid; gap: var(--space-2); }
-.dh-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
-.dh-cell { display: grid; gap: 2px; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.dh-strip-wrap { display: grid; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
+.dh-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+.dh-cell { display: grid; gap: 2px; padding: var(--space-3); border-right: 1px solid var(--border); }
+.dh-cell:last-child { border-right: 0; }
 .dh-cell-label { color: var(--text-3); font-size: 12px; }
 .dh-cell .dh-num { font-size: 22px; line-height: 1.1; }
-.dh-cell-alert { border-color: var(--color-warn-soft); }
 .dh-cell-alert .dh-num { color: var(--warn); }
 .dh-strip-skeleton .sk { height: 58px; border-radius: var(--radius-md); }
-.dh-basis { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin: 0; color: var(--text-3); font-size: 12px; }
+.dh-basis { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
 .dh-basis > div { display: inline-flex; gap: var(--space-1); }
 .dh-basis dt { color: var(--text-4); }
 .dh-basis dd { margin: 0; color: var(--text-2); }
 .dh-refreshing { color: var(--text-3); }
 @container meta-catalog (max-width: 560px) {
   .dh-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dh-cell:nth-child(2) { border-right: 0; }
+  .dh-cell:nth-child(-n + 2) { border-bottom: 1px solid var(--border); }
 }
 
 .dh-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
@@ -1230,7 +1241,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-table { display: grid; }
 .dh-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(4, minmax(64px, auto)) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, auto) repeat(3, minmax(64px, auto)) minmax(88px, auto);
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-2);
@@ -1239,27 +1250,39 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-row-head { color: var(--text-3); font-size: 11px; padding-top: 0; }
 .dh-col-num { text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 .dh-row-main {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
+  display: grid; gap: 2px; align-content: center;
   min-width: 0; overflow: hidden; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .dh-row-static .dh-row-main { cursor: default; }
+.dh-row-static > :nth-child(2) { grid-column: 2 / -2; justify-self: end; }
+.dh-row-static > .dh-go { grid-column: -2 / -1; }
 .dh-row:has(> .dh-row-main:hover), .dh-row:has(> .dh-row-main:focus-visible) { background: var(--raised); }
 .dh-row-main:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
 .dh-fix-mark { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); flex: none; }
 .dh-doc-name { color: var(--text-1); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .dh-sentence { color: var(--text-2); font-size: 12px; }
-.dh-meter { display: inline-block; width: 72px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.dh-name-line, .dh-sentence-line { display: flex; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.dh-sentence-line { flex-wrap: wrap; }
+.dh-called-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); white-space: nowrap; }
+.dh-called-cell small { font-family: var(--font-data); font-size: 11px; }
+.dh-meter { display: inline-block; flex: 0 0 64px; width: 64px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .dh-meter i { display: block; height: 100%; background: var(--text-3); }
 /* 끊을 자리 없는 긴 서명이 옆 숫자 칸을 덮지 않게 줄어들고 말줄임(전체는 data-tip). */
 .dh-sigs { display: inline-flex; gap: var(--space-1); flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .dh-sig { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text-3); font-family: var(--font-data); font-size: 11px; }
-.dh-go { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.dh-go { color: var(--text-3); font-size: 12px; white-space: nowrap; text-align: right; }
 .dh-go::after { content: ' ›'; }
 .dh-row-broad .dh-doc-name { font-weight: 500; }
 .dh-held { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: 12px; color: var(--text-2); }
-@container meta-catalog (max-width: 640px) {
-  .dh-row { grid-template-columns: minmax(0, 1fr) repeat(2, auto); }
-  .dh-row > [data-col="guided"], .dh-row > [data-col="rate"], .dh-row-head > :nth-child(3), .dh-row-head > :nth-child(4) { display: none; }
+/* 좁을 때는 지침 적용 중 → 손으로 한 턴 순서로 숨기고 1차 숫자(규칙대로 불린 비율)는 남긴다(시안 대조 #2). */
+@container meta-catalog (max-width: 760px) {
+  .dh-row { grid-template-columns: minmax(0, 1fr) minmax(130px, auto) repeat(2, minmax(56px, auto)) auto; }
+  .dh-row > [data-col="guided"], .dh-row-head > :nth-child(3) { display: none; }
+}
+@container meta-catalog (max-width: 600px) {
+  .dh-row { grid-template-columns: minmax(0, 1fr) minmax(120px, auto) minmax(56px, auto) auto; }
+  .dh-row > [data-col="manual"], .dh-row-head > :nth-child(5) { display: none; }
+  .dh-meter { display: none; }
 }
 
 .dh-kind { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 12px; }

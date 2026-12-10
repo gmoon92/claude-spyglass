@@ -57,7 +57,7 @@ export function DocsHealthOverview({ health, onOpenDoc }: Props): ReactElement {
       <section className="dh-overview dh-state" role="alert" aria-label={t('ui:docs-health.section.aria')}>
         <p className="dh-state-title">{t('ui:docs-health.state.failed-title')}</p>
         <p className="dh-faint">{t('ui:docs-health.state.failed-body')}</p>
-        <button type="button" className="ds-btn ds-btn-sm" onClick={health.refresh}>{t('ui:docs-health.state.retry')}</button>
+        <button type="button" className="control quiet" onClick={health.refresh}>{t('ui:docs-health.state.retry')}</button>
       </section>
     );
   }
@@ -102,7 +102,7 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
         <StripCell id="ghost" label={t('ui:docs-health.strip.ghost')} value={ov ? view.ghostCalls : null} tip={t('ui:docs-health.strip.ghost-tip')} />
       </div>
       <dl className="dh-basis">
-        <div data-basis="period" data-count={days}>
+        <div data-basis="period" data-count={days} data-tip={t('ui:docs-health.strip.period-tip')}>
           <dd>{t('ui:docs-health.strip.period', { count: days })}</dd>
         </div>
         <div data-basis="human" data-count={data.rule_summary.human_turns}>
@@ -164,7 +164,6 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const fix = missed.filter((h) => !h.broad && h.auto_invocable);
   const broad = missed.filter((h) => h.broad);
   const ghost = ov?.ghost ?? [];
-  const held = view.heldTotal;
   const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
 
   let body: ReactNode;
@@ -204,12 +203,6 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
       </div>
       {body}
       {ghost.length > 0 ? <GhostGroup ghost={ghost} /> : null}
-      {held > 0 && !view.noRules ? (
-        <p className="dh-held" data-count={held}>
-          <span>{t('ui:docs-health.fix.held', { count: held })}</span>
-          <span className="dh-faint">{t('ui:docs-health.fix.held-note')}</span>
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -225,9 +218,13 @@ function GhostGroup({ ghost }: { ghost: NonNullable<DocsHealth['overview']>['gho
       {shown.map((g) => (
         <div className="dh-row dh-row-static" role="row" key={`${g.kind}:${g.name}`} data-doc={g.name}>
           <span className="dh-row-main" role="cell">
-            <DocKindTag kind="ghost" iconOnly />
-            <span className="dh-doc-name">{g.name}</span>
-            <span className="dh-sentence">{t('ui:docs-health.fix.ghost-sentence', { count: g.calls })}</span>
+            <span className="dh-name-line">
+              <DocKindTag kind="ghost" iconOnly />
+              <span className="dh-doc-name">{g.name}</span>
+            </span>
+            <span className="dh-sentence-line">
+              <span className="dh-sentence">{t('ui:docs-health.fix.ghost-sentence', { count: g.calls })}</span>
+            </span>
           </span>
           <span className="dh-faint" role="cell">{t('ui:docs-health.fix.ghost-unregistered')}</span>
           <span className="dh-go" role="cell">{t('ui:docs-health.fix.ghost-go')}</span>
@@ -263,19 +260,26 @@ function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean;
   return (
     <div className={broad ? 'dh-row dh-row-broad' : 'dh-row'} role="row" data-doc={hit.doc}>
       <button type="button" className="dh-row-main" role="cell" onClick={onOpen}>
-        {broad ? null : <span className="dh-fix-mark" aria-hidden="true" />}
-        <DocKindTag kind={hit.kind} iconOnly />
-        <span className="dh-doc-name">{hit.doc}</span>
-        {broad ? <BroadRuleTag /> : null}
-        <span className="dh-sentence" data-called={hit.called_turns} data-total={total}>
-          {t('ui:docs-health.fix.sentence', { total, called: hit.called_turns })}
+        <span className="dh-name-line">
+          {broad ? null : <span className="dh-fix-mark" aria-hidden="true" />}
+          <DocKindTag kind={hit.kind} iconOnly />
+          <span className="dh-doc-name">{hit.doc}</span>
+          {broad ? <BroadRuleTag /> : null}
         </span>
-        <span className="dh-meter" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
-        <span className="dh-sigs">
-          {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`} data-tip={s}>{s}</code>)}
+        <span className="dh-sentence-line">
+          <span className="dh-sentence" data-called={hit.called_turns} data-total={total}>
+            {t('ui:docs-health.fix.sentence', { total, called: hit.called_turns })}
+          </span>
+          <span className="dh-sigs">
+            {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`} data-tip={s}>{s}</code>)}
+          </span>
         </span>
       </button>
-      <span role="cell" className="dh-col-num" data-col="called">{hit.called_turns}</span>
+      <span role="cell" className="dh-called-cell">
+        <span className="dh-meter" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+        <span className="dh-col-num" data-col="called">{hit.called_turns}</span>
+        <small className="dh-faint">/ {total}</small>
+      </span>
       <span role="cell" className="dh-col-num dh-faint" data-col="guided">{hit.guided_turns}</span>
       <span role="cell" className="dh-col-num" data-col="rate"><RuleRatioText rule={hit} /></span>
       <span role="cell" className="dh-col-num" data-col="manual">{hit.manual_turns}</span>
