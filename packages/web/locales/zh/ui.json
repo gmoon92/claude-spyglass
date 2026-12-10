@@ -470,7 +470,7 @@
   "settings-view.sheet.graph.label": "关系图",
   "settings-view.sheet.graph.missing": "图引擎未安装",
   "settings-view.sheet.graph.missing-no-installer": "图引擎缺失，也找不到可用于安装的 brew 或 npm",
-  "settings-view.sheet.graph.stopped": "已暂停 — 记录仍会保存，稍后会自动重试",
+  "settings-view.sheet.graph.stopped": "已停止 — 记录仍会保存，重新启动后会从积压的记录开始同步",
   "settings-view.sheet.result.hooks-ok": "已连接。请重启正在运行的 Claude Code",
   "settings-view.sheet.result.hooks-verify-failed": "已保存 Claude Code 设置文件，但检查失败",
   "settings-view.sheet.result.hooks-partial": "仅部分连接 (事件 {{n}}/{{total}} 个)",
@@ -571,5 +571,9 @@
   "usage-insights.top-row-tip": "词元 {{tokens}} · {{time}} · 点击打开会话",
   "load-failed.message": "加载失败",
   "load-failed.retry": "重试",
-  "load-failed.tip": "无法从服务器读取。请确认服务器正在运行后重试。确实没有记录时会显示\"暂无数据\"而不是此提示。"
+  "load-failed.tip": "无法从服务器读取。请确认服务器正在运行后重试。确实没有记录时会显示\"暂无数据\"而不是此提示。",
+  "settings-view.sheet.action.restart": "重新启动",
+  "settings-view.sheet.graph.restart-confirm": "重新启动关系图。会从停止期间积累的记录开始继续同步，不会更改记录或设置。",
+  "settings-view.sheet.result.graph-restarted": "已重新启动 — 正在同步积压的记录",
+  "settings-view.sheet.result.graph-restart-stuck": "已重新启动，但仍处于停止状态 — 请复制诊断信息并反馈"
 }

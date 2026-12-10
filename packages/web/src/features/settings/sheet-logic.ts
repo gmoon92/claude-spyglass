@@ -22,6 +22,7 @@ export type FixKind =
   | 'install-hooks'
   | 'install-proxy'
   | 'install-graph'
+  | 'restart-graph'
   | 'open-update'
   | 'copy'
   | 'recheck'
@@ -239,7 +240,8 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       action: cmds.length > 0 ? { kind: 'copy', labelKey: `${K}.action.copy-command`, text: cmds.join('\n') } : undefined,
     });
   }
-  // 관계 그래프 — 정상이면 숨긴다. 엔진이 없으면 설치 버튼, 멈췄으면 자동 재시도 안내만.
+  // 관계 그래프 — 정상이면 숨긴다. 엔진이 없으면 설치 버튼, 멈췄으면 [다시 시작](확인 한 번 — SettingsSheet).
+  //   회로가 열리면 1시간 뒤에야 저절로 다시 시도하고, 동기화가 서 있으면 서버를 다시 띄울 때까지 멈춘 채라 버튼을 둔다.
   if (ladybug && !ladybug.installed) {
     const canInstall = ladybug.brewAvailable || ladybug.npmAvailable;
     lines.push({
@@ -250,7 +252,13 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       action: canInstall ? { kind: 'install-graph', labelKey: `${K}.action.fix` } : undefined,
     });
   } else if (diag.graph.circuit?.state !== 'CLOSED' || !diag.graph.sync?.running) {
-    lines.push({ id: 'graph', level: 'warn', labelKey: `${K}.graph.label`, messageKey: `${K}.graph.stopped` });
+    lines.push({
+      id: 'graph',
+      level: 'warn',
+      labelKey: `${K}.graph.label`,
+      messageKey: `${K}.graph.stopped`,
+      action: { kind: 'restart-graph', labelKey: `${K}.action.restart` },
+    });
   }
   return lines;
 }

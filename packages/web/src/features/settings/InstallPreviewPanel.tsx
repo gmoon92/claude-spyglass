@@ -167,3 +167,30 @@ export function UndoConfirm({ t, kind, when, busy, onConfirm, onCancel }: UndoCo
     </div>
   );
 }
+
+export interface GraphRestartConfirmProps {
+  t: T;
+  busy: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/**
+ * 관계 그래프 [다시 시작] 확인 — 파일을 바꾸지 않으므로 미리보기 없이 무엇을 하는지 한 줄과 확인 버튼만.
+ */
+export function GraphRestartConfirm({ t, busy, onConfirm, onCancel }: GraphRestartConfirmProps): ReactElement {
+  const apply = t('ui:settings-view.sheet.action.restart');
+  return (
+    <div className="hook-preview" data-graph-restart-confirm role="group" aria-label={apply}>
+      <div className="hook-preview-note">{t('ui:settings-view.sheet.graph.restart-confirm')}</div>
+      <div className="hook-preview-actions">
+        <button type="button" className="settings-action-btn settings-action-primary" data-graph-restart-apply disabled={busy} onClick={onConfirm}>
+          {busy ? t('ui:settings-view.sheet.action.working') : apply}
+        </button>
+        <button type="button" className="settings-action-btn settings-action-secondary" data-graph-restart-cancel disabled={busy} onClick={onCancel}>
+          {t(`${P}.cancel`)}
+        </button>
+      </div>
+    </div>
+  );
+}

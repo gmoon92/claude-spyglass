@@ -233,9 +233,9 @@ describe('문제일 때만 보이는 줄', () => {
     expect(line.action).toBeUndefined();
   });
 
-  it('관계 그래프가 멈췄으면(회로 차단·동기화 멈춤) 버튼 없이 안내', () => {
+  it('관계 그래프가 멈췄으면(회로 차단·동기화 멈춤) [다시 시작]', () => {
     const open = diagWith({ graph: { ...diagWith().graph, circuit: { state: 'OPEN', consecutiveFailures: 3, fallbackRate: 1 } } });
-    expect(conditionalLines(open, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped` });
+    expect(conditionalLines(open, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped`, action: { kind: 'restart-graph', labelKey: `${K}.action.restart` } });
     const stopped = diagWith({ graph: { ...diagWith().graph, sync: { running: false, cursor: 1 } } });
     expect(conditionalLines(stopped, ladybugOk)).toHaveLength(1);
   });

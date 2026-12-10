@@ -35,7 +35,7 @@ import { buildDiagnosticSections, formatDiagnosticText, type DiagnosticSources }
 import { defaultFixDeps, runFix, runHookUndo, type FixDeps, type FixOptions, type FixResult, type InstallKind } from './fix-actions';
 import { fetchGraphDbStatus, fetchProxyStatus, fetchProxyUndo, fetchSqliteInfo, proxyPreview, proxyRestore } from './graph-api';
 import { fetchDiag, fetchHookUndo, fetchLogs, hookPreview, hookRestore } from './hooks-api';
-import { InstallPreviewPanel, UndoConfirm } from './InstallPreviewPanel';
+import { GraphRestartConfirm, InstallPreviewPanel, UndoConfirm } from './InstallPreviewPanel';
 import type { HookPreviewData, HookProfile, HookUndoPoint, ProxyPreviewData, ProxyShell } from './types';
 import {
   conditionalLines,
@@ -201,6 +201,8 @@ export function SettingsSheet({
   const [results, setResults] = useState<Record<string, FixResult>>({});
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [undoConfirm, setUndoConfirm] = useState<UndoKind | null>(null);
+  // 관계 그래프 [다시 시작] 확인 칸이 열린 줄 id — 확인 한 번 뒤에만 다시 시작한다.
+  const [graphConfirm, setGraphConfirm] = useState<string | null>(null);
 
   // [고치기]·되돌리기 뒤 — 바뀐 파일 기준으로 다시 읽는다. 버전은 그대로라 다시 확인하지 않는다(GitHub 호출 아낌).
   const reload = useCallback(() => {
@@ -309,14 +311,30 @@ export function SettingsSheet({
       else if (action.kind === 'open-update') openUpdate();
       else if (action.kind === 'desktop-update') desktopUpdate.apply();
       else if (action.kind === 'recheck') recheck();
-      else if (touches(action.kind).hooks || touches(action.kind).proxy) void openPreview(line.id, action.kind);
+      else if (action.kind === 'restart-graph') {
+        setResults(({ [line.id]: _drop, ...rest }) => rest);
+        setGraphConfirm(line.id);
+      } else if (touches(action.kind).hooks || touches(action.kind).proxy) void openPreview(line.id, action.kind);
       else void runInstall(line.id, action.kind);
     },
     [onCopy, openUpdate, recheck, runInstall, openPreview, desktopUpdate.apply],
   );
 
+  const confirmGraphRestart = useCallback(async () => {
+    if (!graphConfirm) return;
+    await runInstall(graphConfirm, 'restart-graph');
+    setGraphConfirm(null);
+  }, [graphConfirm, runInstall]);
+
   const previewFor = (target: string) =>
-    preview?.target === target ? (
+    graphConfirm === target ? (
+      <GraphRestartConfirm
+        t={t}
+        busy={busy === target}
+        onConfirm={() => void confirmGraphRestart()}
+        onCancel={() => setGraphConfirm(null)}
+      />
+    ) : preview?.target === target ? (
       <InstallPreviewPanel
         t={t}
         hook={preview.hook}

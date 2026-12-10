@@ -22,6 +22,7 @@ function deps(over: Partial<FixDeps> = {}): FixDeps {
     fetchDiag: vi.fn(async () => ({ hooks: hooks() }) as DiagData),
     proxyInstall: vi.fn(async () => proxyOk),
     ladybugInstall: vi.fn(async () => ({ status: 'installed', method: 'brew', version: '1', log: '', restartRequired: false }) as InstallResult),
+    graphRestart: vi.fn(async () => ({ running: true, circuitState: 'CLOSED' })),
     ...over,
   };
 }
@@ -57,5 +58,13 @@ describe('runFix', () => {
     expect(await runFix('reinstall', d)).toEqual({ tone: 'error', key: `${K}.failed`, vars: { error: 'EACCES' } });
     expect(d.proxyInstall).not.toHaveBeenCalled();
     expect((await runFix('reinstall', deps())).key).toBe(`${K}.reinstall-ok`);
+  });
+
+  it('관계 그래프 다시 시작: 다시 돌고 회로가 닫혔으면 성공, 아직 멈춰 있으면 실패 한 줄, 요청 오류는 원인', async () => {
+    expect(await runFix('restart-graph', deps())).toEqual({ tone: 'ok', key: `${K}.graph-restarted` });
+    const stuck = deps({ graphRestart: vi.fn(async () => ({ running: true, circuitState: 'OPEN' })) });
+    expect(await runFix('restart-graph', stuck)).toEqual({ tone: 'error', key: `${K}.graph-restart-stuck` });
+    const boom = deps({ graphRestart: vi.fn(async () => { throw new Error('HTTP 403'); }) });
+    expect(await runFix('restart-graph', boom)).toEqual({ tone: 'error', key: `${K}.failed`, vars: { error: 'HTTP 403' } });
   });
 });
