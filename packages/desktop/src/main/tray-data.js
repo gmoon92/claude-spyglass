@@ -90,7 +90,8 @@ export function readToday(usageToday, statusToday) {
 
 /**
  * @typedef {{ kind: 'failures', tool: string, streak: number } | { kind: 'context', pct: number }} AttentionReason
- * @typedef {{ id: string, name: string, reason: AttentionReason }} AttentionItem
+ * @typedef {{ id: string, name: string, aliasNo: number | null, reason: AttentionReason }} AttentionItem
+ *   aliasNo = 가리기 고정 번호(서버 sessions.alias_no — 처음 기록될 때 받고 정리돼도 당겨지지 않는다). 옛 서버면 null.
  */
 
 /**
@@ -103,7 +104,13 @@ export function readToday(usageToday, statusToday) {
 export function pickAttention(active, context, friction) {
   if (!Array.isArray(active)) return [];
   const names = new Map();
-  for (const s of active) if (isObj(s) && typeof s.id === 'string') names.set(s.id, typeof s.project_name === 'string' && s.project_name ? s.project_name : s.id.slice(0, 8));
+  const aliasNos = new Map();
+  for (const s of active) {
+    if (!isObj(s) || typeof s.id !== 'string') continue;
+    names.set(s.id, typeof s.project_name === 'string' && s.project_name ? s.project_name : s.id.slice(0, 8));
+    const no = num(s.alias_no);
+    aliasNos.set(s.id, no !== null && no > 0 ? no : null);
+  }
 
   const failures = new Map();
   for (const r of isObj(friction) && Array.isArray(friction.repeated_failures) ? friction.repeated_failures : []) {
@@ -117,11 +124,11 @@ export function pickAttention(active, context, friction) {
     // stage 는 서버 판정(critical = 85% 이상, 압축 직후 측정 대기면 null) — 여기서 문턱을 다시 정하지 않는다.
     if (!names.has(id) || failures.has(id) || !isObj(c) || c.stage !== 'critical') continue;
     const pct = num(c.latest_pct);
-    if (pct !== null) contexts.push({ id, name: names.get(id), reason: { kind: 'context', pct: Math.round(pct * 100) } });
+    if (pct !== null) contexts.push({ id, name: names.get(id), aliasNo: aliasNos.get(id), reason: { kind: 'context', pct: Math.round(pct * 100) } });
   }
 
   const stuck = [...failures.entries()]
-    .map(([id, reason]) => ({ id, name: names.get(id), reason }))
+    .map(([id, reason]) => ({ id, name: names.get(id), aliasNo: aliasNos.get(id), reason }))
     .sort((a, b) => b.reason.streak - a.reason.streak);
   contexts.sort((a, b) => b.reason.pct - a.reason.pct);
   return [...stuck, ...contexts];

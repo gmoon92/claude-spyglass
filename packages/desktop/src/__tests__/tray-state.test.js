@@ -300,6 +300,13 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
     expect(rows(j2({ attention: odd }), { attention: odd }).find((r) => r.label === 'x').action).toEqual({ type: 'open', path: '/sessions/a%2Fb%20c' });
   });
 
+  it('④ 가리기 번호는 서버 고정 번호(alias_no) — 없으면 목록 위치 번호(옛 서버)', () => {
+    const withNo = [{ ...ATTN[0], aliasNo: 12 }, { ...ATTN[1], aliasNo: null }];
+    const f = flat(rows(j2({ attention: withNo }), { attention: withNo, masked: true }));
+    expect(f).toContainEqual(['세션 12', '4회', 'Bash 연속 실패']);
+    expect(f).toContainEqual(['세션 2', '87%', '컨텍스트']);
+  });
+
   it('④ 가리기가 켜져 있으면 이름 대신 번호', () => {
     const f = flat(rows(j2({ attention: ATTN }), { attention: ATTN, masked: true }));
     expect(f).toContainEqual(['세션 1', '4회', 'Bash 연속 실패']);

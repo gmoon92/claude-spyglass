@@ -220,8 +220,9 @@ export function trayMenuRows(j, ctx) {
   }
 
   // ④ 손볼 세션 — 가리기가 켜져 있으면 이름 대신 번호(화면 공유 중 메뉴를 열어도 세션 이름이 드러나지 않게, 기획 결정 2).
+  //   번호는 서버 고정 번호(alias_no — 웹·공유 요약과 같은 "세션 n"). 옛 서버라 없으면 목록 위치 번호.
   const attention = showDetail ? ctx.attention ?? [] : [];
-  const sessions = attention.slice(0, ATTENTION_ROWS).map((a, i) => row(ctx.masked ? t.maskedSession(i + 1) : a.name, a.reason.kind === 'failures'
+  const sessions = attention.slice(0, ATTENTION_ROWS).map((a, i) => row(ctx.masked ? t.maskedSession(a.aliasNo ?? i + 1) : a.name, a.reason.kind === 'failures'
     ? { value: t.times(a.reason.streak), detail: t.attentionFailures(a.reason.tool), action: open(sessionPath(a.id)) }
     : { value: t.percent(a.reason.pct), detail: t.attentionContext, action: open(sessionPath(a.id)) }));
   // 세션 목록 화면은 4.18 — 그때까지 "세션 더 보기" 는 홈(왼쪽 세션 목록).
