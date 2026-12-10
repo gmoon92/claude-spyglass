@@ -158,7 +158,7 @@ const ATTENTION_ROWS = 3;
  * @param {{
  *   now: number, managedMode: string, locale?: string | null,
  *   limits?: import('./tray-data.js').Limits | null, today?: { ratio: number | null, sessions: number } | null,
- *   attention?: import('./tray-data.js').AttentionItem[], masked?: boolean, update?: { version: string } | null,
+ *   attention?: import('./tray-data.js').AttentionItem[], masked?: boolean, update?: { version: string, failed?: boolean } | null,
  * }} ctx 2·3단계 값이 없으면 ①⑥⑦ 만
  * @returns {TrayRow[]}
  */
@@ -193,8 +193,8 @@ export function trayMenuRows(j, ctx) {
       status.push(row(j.quota.window === 'five' ? t.quotaRejectedFive : t.quotaRejectedWeek, { detail: reset(j.quota.resetsAt), action: open(LIMITS_PATH) }));
       break;
     case 'gap': status.push(row(t.gap, { action: open('/') })); break;
-    // 설정 화면에 저장 공간 구역(앵커)이 아직 없다 — 설정 첫 화면으로(SettingsSheet SETTINGS_SECTION_IDS).
-    case 'disk': status.push(row(t.disk, { action: open('/settings') })); break;
+    // 디스크는 설정의 "서버와 저장 공간" 줄(웹 sheet-logic 의 config 줄, id=config)에 있다 — 그 구역으로.
+    case 'disk': status.push(row(t.disk, { action: open('/settings#config') })); break;
     default: status.push(row(t.normal, { detail: t.lastRecord(ago(t, ctx.now, j.lastEventAt ?? ctx.now)), action: open('/') }));
   }
 
@@ -227,7 +227,8 @@ export function trayMenuRows(j, ctx) {
 
   // ⑤ 업데이트 — 버전은 배지, 누르면 기존 확인 창.
   const update = ctx.update && j.line !== 'updating' && j.line !== 'first-run'
-    ? [row(t.update, { value: ctx.update.version, action: { type: 'update' } })]
+    // 실패해도 줄을 남긴다(사라지면 다시 시도할 곳이 없다 — 웹 상단 줄 "업데이트 실패" 와 같은 뜻). 누르면 같은 확인 창.
+    ? [row(ctx.update.failed ? t.updateFailed : t.update, { value: ctx.update.version, action: { type: 'update' } })]
     : [];
 
   // ⑥⑦ — 업데이트로 다시 시작하는 몇 초 동안은 흐리게. 외부 서버(brew services 등)에 붙어 있으면 앱을 꺼도 서버는 계속 돈다 —
