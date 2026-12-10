@@ -116,9 +116,16 @@ describe('pickAttention — 손볼 세션', () => {
 
 describe('readToday — 평소 값이 0 (기획 대장 결정 msg_40eaff73a547)', () => {
   it('기록 7일 이상인데 평소 이 시각 값이 0 이면 quiet — 기록 부족(7일 미만)과 다르다', () => {
-    expect(readToday({ ratio: null, typical_weight: 0, days_of_history: 7 }, { sessions: 2 })).toEqual({ ratio: null, sessions: 2, quiet: true });
+    expect(readToday({ ratio: null, weight: 0.4, typical_weight: 0, days_of_history: 7 }, { sessions: 2 })).toEqual({ ratio: null, sessions: 2, quiet: true });
     expect(readToday({ ratio: null, typical_weight: 0, days_of_history: 6 }, { sessions: 2 }).quiet).toBe(false);
     expect(readToday({ ratio: null, typical_weight: null, days_of_history: 3 }, { sessions: 2 }).quiet).toBe(false);
+  });
+});
+
+describe('readToday — 오늘도 0 이면 quiet 아님(검증 msg_c4a2cbb62abc — ③ 은 오늘 기록이 있을 때만, 0건 생략)', () => {
+  it('평소 0 + 오늘 0(또는 오늘 값 없음)이면 quiet false', () => {
+    expect(readToday({ ratio: null, weight: 0, typical_weight: 0, days_of_history: 9 }, { sessions: 0 }).quiet).toBe(false);
+    expect(readToday({ ratio: null, typical_weight: 0, days_of_history: 9 }, { sessions: 0 }).quiet).toBe(false);
   });
 });
 

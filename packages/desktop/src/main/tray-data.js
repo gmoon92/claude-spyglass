@@ -82,7 +82,9 @@ export function readToday(usageToday, statusToday) {
   //   (기획 대장 결정: "평소 이 시각엔 거의 안 씀"). 기준 일수는 서버 ADR-002(7일).
   const days = isObj(usageToday) ? num(usageToday.days_of_history) : null;
   const typical = isObj(usageToday) ? num(usageToday.typical_weight) : null;
-  const quiet = okRatio === null && typical === 0 && days !== null && days >= 7;
+  // 오늘도 0(또는 값 없음)이면 줄을 숨긴다 — ③ 은 오늘 기록이 있을 때만(기획, 시안 "0건 생략").
+  const weight = isObj(usageToday) ? num(usageToday.weight) : null;
+  const quiet = okRatio === null && typical === 0 && days !== null && days >= 7 && weight !== null && weight > 0;
   return { ratio: okRatio, sessions, quiet };
 }
 
