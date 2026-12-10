@@ -116,6 +116,11 @@ export interface SettingsSheetProps {
   onCopy: (text: string) => void;
   /** 처음 열 때 스크롤할 구역 id(location.hash). */
   focusId?: string;
+  /**
+   * 이동마다 달라지는 값(location.key). 같은 #구역으로 다시 와도 그 줄을 다시 스크롤·강조한다
+   * (5.0.0 #5 — 예전엔 focusId 가 그대로라 두 번째 누름부터 강조가 나오지 않았다).
+   */
+  focusNonce?: string;
   bundleFetcher?: (signal: AbortSignal) => Promise<DiagnosticBundle>;
   /** 저장 공간(GET /api/settings/storage) — 크기를 재느라 느릴 수 있어 다른 줄과 따로 읽는다. 테스트 주입용. */
   storageFetcher?: (signal: AbortSignal) => Promise<StorageUsage>;
@@ -187,6 +192,7 @@ function StatusLine({
 export function SettingsSheet({
   onCopy,
   focusId,
+  focusNonce,
   bundleFetcher = fetchDiagnosticBundle,
   storageFetcher = fetchStorageUsage,
   fixDeps = defaultFixDeps,
@@ -266,10 +272,13 @@ export function SettingsSheet({
     if (!el) return;
     el.scrollIntoView?.({ block: 'center' });
     // 상단 줄 조건에서 왔을 때 그 줄을 1.4초 강조한다(주 화면 v4 T-1 — "설정의 그 줄로 이동·강조"). 모양은 shell.css .is-flash.
+    //   이미 붙어 있으면 떼고 다시 그려야(offsetWidth 읽기) 애니메이션이 처음부터 다시 돈다.
+    el.classList.remove('is-flash');
+    void el.offsetWidth;
     el.classList.add('is-flash');
     const timer = window.setTimeout(() => el.classList.remove('is-flash'), FLASH_MS);
     return () => { window.clearTimeout(timer); el.classList.remove('is-flash'); };
-  }, [ready, focusId]);
+  }, [ready, focusId, focusNonce]);
 
   // ── 버튼 ────────────────────────────────────────────────────────────────────
   const runInstall = useCallback(

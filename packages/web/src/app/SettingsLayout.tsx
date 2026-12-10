@@ -17,7 +17,7 @@ import { Toast } from '../components/settings/Toast';
 
 export function SettingsLayout(): ReactElement {
   const { t } = useTranslation();
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
   const [toast, setToast] = useState<string | null>(null);
 
   const onCopy = useCallback((text: string) => {
@@ -41,7 +41,7 @@ export function SettingsLayout(): ReactElement {
       aria-label={t('ui:html.settings.root-aria')}
     >
       <div className="settings-content">
-        <SettingsSheet onCopy={onCopy} focusId={hash.replace(/^#/, '') || undefined} />
+        <SettingsSheet onCopy={onCopy} focusId={hash.replace(/^#/, '') || undefined} focusNonce={key} />
       </div>
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </section>
