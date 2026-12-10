@@ -15,7 +15,8 @@
  *   - GET /api/sessions/:id/events
  *   - GET /api/sessions/:id  (catch-all — 마지막에 배치)
  *   - GET /api/projects/:name/sessions
- *   - GET /api/projects/:name/tool-stats  (ADR-004 meta-docs-tool-stats)
+ *   - GET /api/tool-stats?project&from&to (P3 — 프로젝트 없으면 전체, 행마다 source)
+ *   - GET /api/projects/:name/tool-stats  (ADR-004 — /api/tool-stats?project= 별칭)
  *
  *   세션 도메인이 같은 파일에 응집된 이유: 라우트 매칭 우선순위 보존.
  *   예: /api/sessions/:id가 catch-all이라 /api/sessions/active·:id/requests 등
@@ -45,6 +46,7 @@ import {
 import { normalizeRequests, normalizeTurns, type NormalizedTurn } from '../domain/request-normalizer';
 import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomaly-enricher';
 import { jsonResponse, type RouteHandler } from './_shared';
+import { toolSource } from '../mcp-tool-name';
 
 /**
  * context-window-unify: turns 응답 prompt에 서버 SSoT 한도(model_limits + 1M opt-in 규칙)를
@@ -401,27 +403,37 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
   }
 
-  // GET /api/projects/:name/tool-stats (ADR-004 meta-docs-tool-stats)
-  // 프로젝트 단위 도구별 성능 매트릭스. getSessionToolStats와 동일 컬럼 + has_low_confidence 파생.
+  // GET /api/tool-stats?from&to&project? (P3, ADR-006) — 프로젝트를 고르지 않으면 전체. 도구 탭의 기본 요청.
+  if (path === '/api/tool-stats' && method === 'GET') {
+    return toolStatsResponse(db, url, url.searchParams.get('project') || null);
+  }
+
+  // GET /api/projects/:name/tool-stats (ADR-004 meta-docs-tool-stats) — /api/tool-stats?project= 의 별칭(옛 화면 호환).
   const projectToolStatsMatch = path.match(/^\/api\/projects\/([^/]+)\/tool-stats$/);
   if (projectToolStatsMatch && method === 'GET') {
-    const projectNameRaw = decodeURIComponent(projectToolStatsMatch[1]);
-    // 전체 보기 sentinel(클라이언트 GLOBAL_PROJECT_KEY) → null = 모든 프로젝트 합산 도구 통계.
-    //   (메타 '전체' 선택 시 도구 탭이 빈 상태로 보이던 회귀 수정.)
-    const projectName = projectNameRaw === '__global__' || projectNameRaw === '__all__' ? null : projectNameRaw;
-    const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
-    const toTs   = url.searchParams.get('to')   ? parseInt(url.searchParams.get('to')!,   10) : undefined;
-    const rows = getProjectToolStats(db, projectName, fromTs, toTs);
-    // data-honesty-ui: getSessionToolStats 라우트와 동일 파생(SSoT) — has_low_confidence boolean
-    const data = rows.map((r) => ({
-      ...r,
-      has_low_confidence: (r.confidence_low_count ?? 0) + (r.confidence_error_count ?? 0) > 0,
-    }));
-    return jsonResponse({ success: true, data });
+    return toolStatsResponse(db, url, decodeURIComponent(projectToolStatsMatch[1]));
   }
 
   return null;
 };
+
+/**
+ * 도구 통계 응답 — /api/tool-stats 와 /api/projects/:name/tool-stats 공용.
+ *   project null·전체 보기 sentinel(클라이언트 GLOBAL_PROJECT_KEY) → 모든 프로젝트 합산.
+ *   행마다 has_low_confidence(getSessionToolStats 라우트와 같은 파생)와 출처 묶음 source(mcp-tool-name.ts toolSource).
+ */
+function toolStatsResponse(db: Parameters<RouteHandler>[1], url: URL, projectRaw: string | null): Response {
+  const projectName = !projectRaw || projectRaw === '__global__' || projectRaw === '__all__' ? null : projectRaw;
+  const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
+  const toTs   = url.searchParams.get('to')   ? parseInt(url.searchParams.get('to')!,   10) : undefined;
+  const rows = getProjectToolStats(db, projectName, fromTs, toTs);
+  const data = rows.map((r) => ({
+    ...r,
+    has_low_confidence: (r.confidence_low_count ?? 0) + (r.confidence_error_count ?? 0) > 0,
+    source: toolSource(r.tool_name),
+  }));
+  return jsonResponse({ success: true, data });
+}
 
 // =============================================================================
 // turns 범위 파라미터 (허브 요약 #3)

@@ -44,3 +44,29 @@ export function parseMcpToolName(name: string): ParsedMcpToolName | null {
   if (!tool) return null;
   return { server, tool };
 }
+
+/** 도구 통계 행의 출처 묶음(ADR-006) — 기본 도구·MCP 서버·플러그인. */
+export type ToolSource = { kind: 'builtin' | 'mcp' | 'plugin'; name: string | null };
+
+/** Claude Code 가 플러그인 MCP 서버 이름에 붙이는 접두(`mcp__plugin_<플러그인>_<서버>__<도구>`). */
+const PLUGIN_MCP_PREFIX = 'plugin_';
+
+/**
+ * 도구 통계 라벨 → 출처. 웹은 이 값만 읽는다(CON-023 — 이름 해석은 서버 한 곳).
+ *   - `mcp__<server>__<tool>`                → mcp, server
+ *   - `mcp__plugin_<rest>__<tool>`           → plugin, rest (플러그인·서버 이름 모두 `_` 를 쓸 수 있어 둘로 나누지 않는다)
+ *   - `Skill(<plugin>:<skill>)`·`Agent(<plugin>:<agent>)` → plugin, plugin (getProjectToolStats 라벨, aggregate-tool.ts)
+ *   - 그 밖(분리자가 모자란 mcp 이름 포함)    → builtin
+ */
+export function toolSource(label: string): ToolSource {
+  const mcp = parseMcpToolName(label);
+  if (mcp) {
+    return mcp.server.startsWith(PLUGIN_MCP_PREFIX) && mcp.server.length > PLUGIN_MCP_PREFIX.length
+      ? { kind: 'plugin', name: mcp.server.slice(PLUGIN_MCP_PREFIX.length) }
+      : { kind: 'mcp', name: mcp.server };
+  }
+  const inner = /^(?:Skill|Agent)\((.+)\)$/.exec(label)?.[1];
+  const colon = inner ? inner.indexOf(':') : -1;
+  if (inner && colon > 0) return { kind: 'plugin', name: inner.slice(0, colon) };
+  return { kind: 'builtin', name: null };
+}
