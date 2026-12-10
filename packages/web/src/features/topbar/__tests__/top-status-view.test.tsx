@@ -92,3 +92,20 @@ describe('TopStatusView — 목록 열고 닫기', () => {
     expect(goes).toEqual(['/settings#a']);
   });
 });
+
+describe('전체 상태의 이유는 누를 수 있다(디자이너 4 대조 1 — 문제가 하나면 조건 칸이 비어 갈 곳이 없었다)', () => {
+  it('subPath 가 있으면 이유가 단추, 누르면 그 경로', () => {
+    const goes: string[] = [];
+    const c = document.createElement('div');
+    document.body.appendChild(c);
+    const r = createRoot(c);
+    act(() => r.render(<TopStatusView view={{ overall: { tone: 'danger', label: 'BAD', sub: 'REASON', subPath: '/settings#hooks' }, chips: [], all: [] }} onGo={(p) => goes.push(p)} />));
+    const btn = c.querySelector<HTMLButtonElement>('button[data-overall-reason]')!;
+    expect(btn.textContent).toBe('REASON');
+    act(() => btn.click());
+    expect(goes).toEqual(['/settings#hooks']);
+    act(() => r.unmount());
+    c.remove();
+  });
+});
+

@@ -93,13 +93,16 @@ export function TopStatusView({ view, maxChips = MAX_CHIPS, onGo }: TopStatusVie
   useEffect(() => { if (rest <= 0) setOpen(false); }, [rest]);
 
   const go = (path: string): void => { setOpen(false); onGo(path); };
-  const { tone, label, sub } = view.overall;
+  const { tone, label, sub, subPath } = view.overall;
   return (
     <>
       <span className={`overall ${tone}`} data-overall={tone}>
         <span className={`signal signal--${tone}`} aria-hidden="true" />
         <b>{label}</b>
-        {sub ? <small>{sub}</small> : null}
+        {/* 문제일 때 보조 자리는 가장 급한 이유 — 그 칸은 조건 칸에서 빠지므로 여기서 눌러 설정의 그 줄로 간다. */}
+        {sub && subPath ? (
+          <button type="button" className="overall-reason" data-overall-reason="" onClick={() => go(subPath)}>{sub}</button>
+        ) : sub ? <small>{sub}</small> : null}
       </span>
       <span className="conditions">
         {shown.map((c) => <Cond key={c.id} c={c} onGo={go} />)}

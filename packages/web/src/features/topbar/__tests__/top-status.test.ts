@@ -84,7 +84,7 @@ describe('buildTopStatus — 전체 상태(T-5)', () => {
 
   it('문제 — 보조 자리에 가장 급한 이유, 그 항목은 칸에서 빠진다', () => {
     const r = buildTopStatus({ ...base, status: status({}, { hooks: { level: 'error', reason: 'not-registered' }, proxy: { level: 'warn', reason: 'not-installed' } }) });
-    expect(r.overall).toEqual({ tone: 'danger', label: 'ui:top.overall.error', sub: 'ui:top.cond.hooks.not-registered' });
+    expect(r.overall).toEqual({ tone: 'danger', label: 'ui:top.overall.error', sub: 'ui:top.cond.hooks.not-registered', subPath: '/settings#hooks' });
     expect(r.chips.map((c) => c.id)).toEqual(['proxy']);
     expect(r.all.map((c) => c.id)).toEqual(['hooks', 'proxy']);
   });

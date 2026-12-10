@@ -33,7 +33,8 @@ export interface Condition {
 }
 
 export interface TopStatusView {
-  overall: { tone: Tone; label: string; sub: string | null };
+  /** subPath — 보조 자리가 이유일 때 누르면 갈 곳(그 조건의 설정 줄). 정상·연결 끊김 등에는 없다. */
+  overall: { tone: Tone; label: string; sub: string | null; subPath?: string };
   /** 조건 칸에 보일 것(전체 상태 보조로 올라간 첫 이유는 뺌). 폭에 따라 앞에서 1~2개만 보이고 나머지는 "외 n건". */
   chips: Condition[];
   /** "외 n건" 목록 — 전부. */
@@ -162,7 +163,7 @@ export function buildTopStatus(input: {
   }
   const danger = all.some((c) => c.tone === 'danger');
   return {
-    overall: { tone: danger ? 'danger' : 'warning', label: t(danger ? 'ui:top.overall.error' : 'ui:top.overall.warn'), sub: all[0].label },
+    overall: { tone: danger ? 'danger' : 'warning', label: t(danger ? 'ui:top.overall.error' : 'ui:top.overall.warn'), sub: all[0].label, subPath: all[0].path },
     chips: all.slice(1),
     all,
   };
