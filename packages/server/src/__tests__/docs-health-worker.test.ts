@@ -64,4 +64,9 @@ describe('Worker 실행기', () => {
     const commit = r.body.data.rule_hits.find((h: any) => h.doc === 'commit');
     expect(commit.manual_turns).toBe(1);
   });
+
+  it('턴 단위 히트 요약 행(5.1 E4)도 Worker 에서 판정한다', async () => {
+    const rows = await runner!.computeTurnHits!({ from: NOW - 86_400_000, to: NOW }, NOW);
+    expect(rows).toEqual([expect.objectContaining({ session_id: 's1', turn_id: 'T1', doc: 'commit', verdict: 'manual', excerpt: 'git commit -m a' })]);
+  });
 });
