@@ -533,7 +533,7 @@
   "update.failed.retry": "重试",
   "update.failed.details": "详细信息",
   "update.done.whats-new": "查看更新内容",
-  "meta-docs-view.flow.unreadable": "无法读取关系图 — 记录仍会保存",
+  "meta-docs-view.flow.unreadable": "无法读取关系图。记录仍会保存",
   "meta-docs-view.flow.unreadable-action": "在设置中重新启动",
   "status.graph.ready": "关系图正常",
   "status.graph.unreadable": "无法读取关系图",

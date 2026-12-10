@@ -352,6 +352,14 @@
 .meta-docs-flow-region .flow-empty-title {
   color: var(--text-2); font-size: var(--text-h3); font-weight: 600;
 }
+/* 읽지 못함 — 알림 상자처럼 내용 높이만큼, 13px 회색 문장을 왼쪽에(직접 대조 #1). 링크는 accent 토큰(브라우저 기본 파랑·밑줄 아님). */
+.meta-docs-flow-region .flow-empty[data-flow-state="unreadable"] {
+  flex: none; align-items: flex-start; justify-content: flex-start; text-align: left;
+  padding: var(--space-4); font-size: 13px; color: var(--text-3);
+}
+.meta-docs-flow-region .flow-empty[data-flow-state="unreadable"] .flow-empty-title { font-size: 13px; font-weight: normal; color: var(--text-3); }
+.meta-docs-flow-region .flow-empty-action { color: var(--accent); text-decoration: none; }
+.meta-docs-flow-region .flow-empty-action:hover { text-decoration: underline; }
 
 /* ============================================================================
    MCP server 그룹 카드 — sub-row 리스트
@@ -517,7 +525,9 @@
    본 화면 3차 절은 기본 높이, 상세 패널 [연계 흐름] 탭은 낮은 변형. 드래그 리사이즈는 없다
    (예전 메타 문서 화면 위 절반 자리의 --meta-docs-flow-height 를 고정값으로 덮는다).
    ============================================================================ */
-.dh-flow { --meta-docs-flow-height: 380px; }
+.dh-flow { --meta-docs-flow-height: 380px; margin-top: var(--space-5); }
+/* 빈·읽지 못함 상태는 그래프 높이를 잡지 않고 내용만큼 — 큰 빈 상자가 남지 않게(직접 대조 #1). */
+.dh-flow .meta-docs-flow-region:has(> .flow-empty) { height: auto; min-height: 0; }
 .dh-flow--panel { --meta-docs-flow-height: 280px; }
 .dh-flow .meta-docs-flow-region { border-bottom: 0; }
 .dh-flow .dh-flow-hint { color: var(--text-3); font-size: var(--fs-xs, 12px); }

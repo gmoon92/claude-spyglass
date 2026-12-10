@@ -534,7 +534,7 @@
   "update.failed.retry": "Try again",
   "update.failed.details": "Details",
   "update.done.whats-new": "See what's new",
-  "meta-docs-view.flow.unreadable": "Couldn't read the relationship graph — records are still saved",
+  "meta-docs-view.flow.unreadable": "Couldn't read the relationship graph. Records are still saved",
   "meta-docs-view.flow.unreadable-action": "Restart it in Settings",
   "status.graph.ready": "Relationship graph OK",
   "status.graph.unreadable": "Can't read the relationship graph",

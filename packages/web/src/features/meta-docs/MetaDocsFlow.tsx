@@ -104,7 +104,7 @@ export function UnreadableState(): ReactElement {
   return (
     <div className="flow-empty flow-empty-sequential" data-flow-state="unreadable">
       <span className="flow-empty-title">{t('ui:meta-docs-view.flow.unreadable')}</span>
-      <Link to={`${ROUTE_PATHS.settings}#graph`}>{t('ui:meta-docs-view.flow.unreadable-action')}</Link>
+      <Link className="flow-empty-action" to={`${ROUTE_PATHS.settings}#graph`}>{t('ui:meta-docs-view.flow.unreadable-action')}</Link>
     </div>
   );
 }
