@@ -60,31 +60,43 @@ describe('quitConfirmOptions', () => {
   });
 });
 
-describe('updateConfirmOptions — 클릭한 업데이트의 다시 시작 전 확인(사용자 결정 2026-12-10)', () => {
-  it('세션 수와 "업데이트 후 다시 시작" 버튼, 기본은 취소', async () => {
-    const { updateConfirmOptions } = await import('../main/quit-guard.js');
-    const o = updateConfirmOptions(2, '4.16.0', 'ko');
-    expect(o.message).toContain('2개');
-    expect(o.buttons).toEqual(['업데이트 후 다시 시작', '취소']);
-    expect(o.defaultId).toBe(1);
-    expect(o.cancelId).toBe(1);
+describe('restartCutsSessions — [지금 업데이트] 가 프록시 세션을 끊는가', () => {
+  it('붙은 brew 서버를 올리면 모드와 무관하게 끊는다', async () => {
+    const { restartCutsSessions } = await import('../main/quit-guard.js');
+    expect(restartCutsSessions({ formula: true, relaunch: false }, 'attached')).toBe(true);
+  });
+  it('앱을 다시 열 때는 앱이 띄운 서버(spawned)만 끊는다 — 이미 떠 있던 서버는 계속 돈다', async () => {
+    const { restartCutsSessions } = await import('../main/quit-guard.js');
+    expect(restartCutsSessions({ formula: false, relaunch: true }, 'spawned')).toBe(true);
+    expect(restartCutsSessions({ formula: false, relaunch: true }, 'attached')).toBe(false);
+    expect(restartCutsSessions(null, 'spawned')).toBe(false);
   });
 });
 
-describe('서버 업그레이드 다시 시작 전 확인 — 앱이 붙은 brew services 서버도 세션을 끊는다', () => {
-  it('활성 세션이 1개 이상일 때만 묻는다(모드와 무관 — 서버 자체를 다시 시작하므로)', async () => {
-    const { shouldConfirmServerRestart } = await import('../main/quit-guard.js');
-    expect(shouldConfirmServerRestart(2)).toBe(true);
-    expect(shouldConfirmServerRestart(0)).toBe(false);
-    expect(shouldConfirmServerRestart(null)).toBe(false);
-  });
-
-  it('창 옵션: 세션 수와 "업데이트 후 서버 다시 시작" 버튼, 기본은 취소', async () => {
-    const { serverRestartConfirmOptions } = await import('../main/quit-guard.js');
-    const o = serverRestartConfirmOptions(3, '4.15.0', 'ko');
-    expect(o.message).toContain('3개');
-    expect(o.buttons).toEqual(['업데이트 후 서버 다시 시작', '취소']);
-    expect(o.defaultId).toBe(1);
+describe('updateDialogOptions — 창 안 확인 창을 못 띄울 때의 확인 창 하나(4.17.0)', () => {
+  const info = (n, action = 'app') => ({ version: 'v4.17.0', current: 'v4.16.0', action, activeSessions: n });
+  it('버튼은 행동 이름 [지금 업데이트]/[나중에], 세션이 없으면 기본은 지금 업데이트', async () => {
+    const { updateDialogOptions } = await import('../main/quit-guard.js');
+    const o = updateDialogOptions(info(0), { relaunch: true }, 'ko');
+    expect(o.message).toBe('새 버전 v4.17.0 로 업데이트할 수 있습니다');
+    expect(o.detail).toContain('지금 v4.16.0 → v4.17.0');
+    expect(o.detail).toContain('앱이 다시 열립니다');
+    expect(o.detail).not.toContain('세션');
+    expect(o.buttons).toEqual(['지금 업데이트', '나중에']);
+    expect(o.defaultId).toBe(0);
     expect(o.cancelId).toBe(1);
+  });
+  it('세션이 끊기면 같은 창에 세션 수 — 버튼 이름은 그대로, 기본만 [나중에]', async () => {
+    const { updateDialogOptions } = await import('../main/quit-guard.js');
+    const o = updateDialogOptions(info(2), { relaunch: false }, 'ko');
+    expect(o.detail).toContain('Claude 세션이 2개');
+    expect(o.detail).toContain('몇 초 동안 다시 시작');
+    expect(o.buttons).toEqual(['지금 업데이트', '나중에']);
+    expect(o.defaultId).toBe(1);
+  });
+  it('DMG 직접 설치는 [다운로드 페이지 열기]', async () => {
+    const { updateDialogOptions } = await import('../main/quit-guard.js');
+    const o = updateDialogOptions(info(0, 'download'), { relaunch: false }, 'ko');
+    expect(o.buttons).toEqual(['다운로드 페이지 열기', '나중에']);
   });
 });

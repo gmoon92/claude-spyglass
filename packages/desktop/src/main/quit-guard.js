@@ -11,6 +11,7 @@
  * 의존성: 서버 GET /api/proxy/active-sessions → { success, data: { count, window_seconds, sessions } }
  *
  * 호출 흐름: main.js before-quit → countActiveProxySessions → shouldConfirmQuit → (dialog quitConfirmOptions)
+ *            auto-updater openUpdateDialog(창 안 확인 창을 못 띄울 때) → updateDialogOptions · main.js → restartCutsSessions
  * 문구: desktop-text.js(시스템 언어).
  */
 
@@ -45,7 +46,7 @@ export async function countActiveProxySessions(origin, opts = {}) {
 /**
  * 확인 창을 띄울지.
  *   - managedMode 'spawned' : 앱이 띄운 서버만 앱 종료와 함께 꺼진다. 'attached'(brew services 등)는 계속 돈다.
- *   - relaunching           : 업데이트 재시작은 설치 전에 이미 물었으므로(updateConfirmOptions) 다시 묻지 않는다.
+ *   - relaunching           : 업데이트 재시작은 설치 전에 확인 창에서 이미 물었으므로 다시 묻지 않는다.
  *   - count                 : 1 이상일 때만. null(알 수 없음)이면 묻지 않는다.
  * @param {{ managedMode: string, relaunching: boolean, count: number|null }} s
  */
@@ -77,35 +78,38 @@ export function quitConfirmOptions(count, locale) {
 }
 
 /**
- * 사용자가 누른 업데이트의 다시 시작 전 확인(사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작).
- * 묻는 조건은 종료와 같다(shouldConfirmQuit). 확인은 설치 전에 받고, 설치 뒤 재시작은 다시 묻지 않는다.
- * @param {number} count 활성 프록시 세션 수
- * @param {string} version 설치할 버전
- * @param {string | null} [locale] app.getLocale()
+ * [지금 업데이트] 가 프록시 세션을 끊는가 — 끊는 서버가 다시 시작할 때만 확인 창에 세션 수를 보인다.
+ *   - 붙은 brew services 서버를 올리면(formula) 그 서버가 다시 시작한다(모드와 무관).
+ *   - 앱이 띄운 서버(spawned)는 앱을 다시 열면 같이 다시 시작한다. 이미 떠 있던 서버(attached)는 계속 돈다.
+ * @param {{ formula: boolean, relaunch: boolean } | null} plan update-offer.js UpdatePlan
+ * @param {string} managedMode server-process getManagedMode()
  */
-export function updateConfirmOptions(count, version, locale) {
-  const t = desktopText(locale);
-  const u = t.updateConfirm;
-  return confirmBox(u.title(version), u.message(count), u.detail, u.ok, t.cancel);
+export function restartCutsSessions(plan, managedMode) {
+  if (!plan) return false;
+  return plan.formula || (plan.relaunch && managedMode === 'spawned');
 }
 
 /**
- * 앱이 붙은 brew services 서버를 업그레이드하고 다시 시작하기 전에 물을지 — 서버 자체를 다시 시작하므로
- * 앱 종료와 달리 모드(spawned/attached)와 무관하게 활성 세션이 1개 이상이면 묻는다. 모르면(null) 묻지 않는다.
- * @param {number|null} count
- */
-export function shouldConfirmServerRestart(count) {
-  return typeof count === 'number' && count > 0;
-}
-
-/**
- * 서버 업그레이드 다시 시작 전 확인 창 옵션. 기본 버튼은 취소.
- * @param {number} count 활성 프록시 세션 수
- * @param {string} serverVersion 지금 서버 버전
+ * 창 안 확인 창을 띄울 수 없을 때(서버 시작 실패 창·옛 화면) 쓰는 macOS 확인 창 — 확인은 이것 한 번이다.
+ * 문구는 창 안 확인 창(웹 update.dialog.*)과 같은 뜻으로(기획 update-flow-plan.md 5-2·7절).
+ * 세션이 끊기면 같은 창에 세션 수를 보이고 기본 버튼을 [나중에] 로 둔다(버튼 이름은 바꾸지 않는다).
+ * @param {{ version: string, current: string, action: string | null, activeSessions: number }} info rendererState()
+ * @param {{ relaunch: boolean }} plan
  * @param {string | null} [locale] app.getLocale()
  */
-export function serverRestartConfirmOptions(count, serverVersion, locale) {
+export function updateDialogOptions(info, plan, locale) {
   const t = desktopText(locale);
-  const r = t.serverRestartConfirm;
-  return confirmBox(r.title, r.message(count, serverVersion), r.detail, r.ok, t.cancel);
+  const d = t.updateDialog;
+  const bare = (v) => String(v ?? '').replace(/^v/, '');
+  const title = d.title(bare(info.version));
+  const lines = [d.versions(bare(info.current), bare(info.version))];
+  if (info.action === 'download') {
+    lines.push(d.downloadNote);
+    return { type: 'info', title, message: title, detail: lines.join('\n'), buttons: [d.downloadPage, t.later], defaultId: 0, cancelId: 1 };
+  }
+  lines.push(plan.relaunch ? d.restartApp : d.restartServer);
+  const n = info.activeSessions;
+  if (n > 0) lines.push(d.activeSessions(n));
+  return { type: n > 0 ? 'warning' : 'info', title, message: title, detail: lines.join('\n\n'),
+    buttons: [d.updateNow, t.later], defaultId: n > 0 ? 1 : 0, cancelId: 1 };
 }

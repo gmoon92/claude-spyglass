@@ -3,28 +3,27 @@
  *
  * 책임:
  *   - macOS HIG 를 따르는 표준 메뉴 구조(App / Edit / View / Window / Help)를 만든다.
- *   - 업데이트 제안(앱·brew services 서버)이 있으면 앱 메뉴 맨 위에 업데이트 항목(desktop-text menu.update·menu.server)을 둔다
- *     (사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작).
+ *   - 업데이트 제안(앱 + 붙은 brew services 서버, 하나)이 있으면 앱 메뉴 맨 위에 항목 하나(desktop-text menu.update)를 둔다.
+ *     누르면 확인 창이 열린다(창 안, 못 띄우면 macOS 확인 창) — 설치는 확인 뒤에만(사용자 결정 2026-12-10).
  *
  * 언어: 시스템 언어(app.getLocale())로 desktop-text.js 의 메뉴 문구를 고른다. role 항목도 label 을 직접 준다 —
  *   앱 번들에 언어 폴더가 없어 macOS·Electron 이 role 이름을 영어로만 보이기 때문이다.
  *
- * 의존성: electron.Menu, electron.app, auto-updater(checkForUpdates·applyUpdate), update-offer(updateMenuLabel), desktop-text
- * 호출 흐름: main.js → buildAppMenu(offer) → Menu.setApplicationMenu()  (제안이 바뀔 때마다 다시)
+ * 의존성: electron.Menu, electron.app, auto-updater(checkForUpdates·openUpdateDialog), update-offer(updateMenuLabel), desktop-text
+ * 호출 흐름: main.js → buildAppMenu(plan) → Menu.setApplicationMenu()  (제안이 바뀔 때마다 다시)
  */
 
 import { Menu, app, shell } from 'electron';
-import { checkForUpdates, applyUpdate, applyServerUpgrade } from './auto-updater.js';
-import { updateMenuLabel, serverUpdateMenuLabel } from './update-offer.js';
+import { checkForUpdates, openUpdateDialog } from './auto-updater.js';
+import { updateMenuLabel } from './update-offer.js';
 import { desktopText } from './desktop-text.js';
 import { REPO_URL } from './update-source.js';
 
 /**
  * macOS 표준 메뉴를 빌드해서 활성화한다. macOS 외 플랫폼에서는 메뉴 자체를 비활성(null)으로 둔다.
- * @param {{ version: string } | null} [offer] 업데이트 제안(auto-updater updateOffer.get()). 있으면 업데이트 항목을 단다.
- * @param {{ version: string } | null} [serverOffer] brew services 서버 맞추기 제안(serverUpgradeOffer.get()).
+ * @param {{ version: string } | null} [plan] 업데이트 제안(auto-updater updateOffer.plan()). 있으면 업데이트 항목을 단다.
  */
-export function buildAppMenu(offer = null, serverOffer = null) {
+export function buildAppMenu(plan = null) {
   if (process.platform !== 'darwin') {
     Menu.setApplicationMenu(null);
     return;
@@ -33,20 +32,15 @@ export function buildAppMenu(offer = null, serverOffer = null) {
   const locale = app.getLocale();
   const m = desktopText(locale).menu;
   const name = app.name;
-  const updateLabel = updateMenuLabel(offer, locale);
-  const serverLabel = serverUpdateMenuLabel(serverOffer, locale);
+  const updateLabel = updateMenuLabel(plan, locale);
 
   const template = [
     {
       label: app.name,
       submenu: [
         ...(updateLabel
-          ? [{ label: updateLabel, click: () => { applyUpdate().catch(() => {}); } }]
+          ? [{ label: updateLabel, click: () => { openUpdateDialog().catch(() => {}); } }, { type: 'separator' }]
           : []),
-        ...(serverLabel
-          ? [{ label: serverLabel, click: () => { applyServerUpgrade().catch(() => {}); } }]
-          : []),
-        ...(offer || serverOffer ? [{ type: 'separator' }] : []),
         { role: 'about', label: m.about(name) },
         { type: 'separator' },
         {

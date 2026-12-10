@@ -13,7 +13,7 @@
  *   - stopBundledServer: run/server.json 의 pid 가 **앱 번들 서버 바이너리**일 때만 SIGTERM → 포트가 풀릴 때까지 대기
  *
  * 호출 흐름: server-process.ensureServer → (attach 직후) fetchServerVersion → decideServerAction → [replace] stopBundledServer
- *            main.js → [brew] auto-updater.offerServerUpgrade (알림만, 누르면 확인 후 업그레이드)
+ *            main.js → (attached) auto-updater.setBrewServer — brew 서버가 옛 버전이면 앱 업데이트 제안 하나에 합친다
  */
 
 import { execFileSync } from 'node:child_process';

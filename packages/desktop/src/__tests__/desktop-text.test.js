@@ -15,8 +15,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DESKTOP_TEXT, desktopText } from '../main/desktop-text.js';
-import { quitConfirmOptions, updateConfirmOptions, serverRestartConfirmOptions } from '../main/quit-guard.js';
-import { updateMenuLabel, serverUpdateMenuLabel } from '../main/update-offer.js';
+import { quitConfirmOptions, updateDialogOptions } from '../main/quit-guard.js';
+import { updateMenuLabel } from '../main/update-offer.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'];
 const HANGUL = /[가-힣]/;
@@ -57,24 +57,28 @@ describe('확인 창은 시스템 언어로', () => {
     expect(quitConfirmOptions(2, 'ko-KR').message).toMatch(HANGUL);
   });
 
-  it('업데이트·서버 다시 시작 확인 — 영어 시스템에서 한국어가 나오지 않는다', () => {
-    for (const o of [updateConfirmOptions(3, '4.17.0', 'en-US'), serverRestartConfirmOptions(3, '4.15.0', 'en-US')]) {
-      expect(`${o.title}${o.message}${o.detail}${o.buttons.join('')}`).not.toMatch(HANGUL);
-      expect(o.message).toContain('3');
+  it('업데이트 확인 창(창 안 확인 창을 못 띄울 때) — 영어 시스템에서 한국어가 나오지 않고, 버전·세션 수가 들어간다', () => {
+    const info = { version: 'v4.17.0', current: 'v4.16.0', action: 'app', activeSessions: 3 };
+    for (const lang of LANGS) {
+      const o = updateDialogOptions(info, { relaunch: true }, lang);
+      expect(o.message).toContain('4.17.0');
+      expect(o.detail).toContain('4.16.0');
+      expect(o.detail).toContain('3');
     }
-    expect(updateConfirmOptions(3, '4.17.0', 'ja').title).toContain('4.17.0');
-    expect(serverRestartConfirmOptions(3, '4.15.0', 'zh').message).toContain('4.15.0');
+    const en = updateDialogOptions(info, { relaunch: false }, 'en-US');
+    expect(`${en.title}${en.message}${en.detail}${en.buttons.join('')}`).not.toMatch(HANGUL);
+    const dl = updateDialogOptions({ ...info, action: 'download' }, { relaunch: false }, 'en-US');
+    expect(`${dl.detail}${dl.buttons.join('')}`).not.toMatch(HANGUL);
   });
 });
 
 describe('메뉴 항목은 시스템 언어로', () => {
   it('업데이트 항목에 버전이 들어가고, 제안이 없으면 항목이 없다', () => {
     for (const lang of LANGS) {
-      expect(updateMenuLabel({ version: '4.17.0', html_url: '' }, lang)).toContain('4.17.0');
-      expect(serverUpdateMenuLabel({ version: '4.15.0', html_url: '' }, lang)).toContain('4.15.0');
+      expect(updateMenuLabel({ version: '4.17.0' }, lang)).toContain('4.17.0');
       expect(updateMenuLabel(null, lang)).toBeNull();
     }
-    expect(updateMenuLabel({ version: '4.17.0', html_url: '' }, 'en')).not.toMatch(HANGUL);
+    expect(updateMenuLabel({ version: '4.17.0' }, 'en')).not.toMatch(HANGUL);
   });
 });
 
