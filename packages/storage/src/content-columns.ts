@@ -89,6 +89,7 @@ const ID_COLUMNS = [
   'kuzu_outbox.source', 'kuzu_outbox.event_id', 'kuzu_outbox.op',
   'meta_doc_resolutions.type', 'meta_doc_resolutions.name',
   'meta_documents.type', 'meta_documents.name', 'meta_documents.source',
+  'meta_document_versions.content_hash', // Migration 079 — sha256 hex 64자
   'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
   'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',
   'proxy_requests.stop_reason', 'proxy_requests.error_type', 'proxy_requests.api_request_id',

@@ -20,8 +20,10 @@
  *  - frontmatter_json : 원본 frontmatter (JSON 직렬화)
  *  - first_seen_at / last_seen_at / deleted_at (ms)
  *
+ *  - 내용 이력(meta_document_versions, Migration 079): 문서별 내용 해시 구간 — recordMetaDocumentVersion
+ *
  * 호출자:
- *  - server/meta-docs/synchronizer.ts: upsert + soft delete
+ *  - server/meta-docs/synchronizer.ts: upsert + soft delete + 내용 이력
  *  - server/meta-docs/aggregator.ts:   listWithUsage 등 조회
  *  - server/routes/meta-docs.ts:       API 응답
  *
@@ -208,6 +210,60 @@ export function softDeleteBySourceRoot(
        AND deleted_at IS NULL`,
   ).run(now, source_root);
   return Number(result.changes ?? 0);
+}
+
+// =============================================================================
+// 내용 이력 (Migration 079 — DF5, ADR-008 결정 2)
+// =============================================================================
+
+/** 문서 내용 이력 1행 — 같은 내용(해시)이 이어진 구간. */
+export interface MetaDocumentVersionRow {
+  id: number;
+  meta_document_id: number;
+  /** 파일 전체 sha256 hex (meta-docs synchronizer 가 계산) */
+  content_hash: string;
+  first_seen_at: number;
+  last_seen_at: number;
+}
+
+/**
+ * 동기화에서 본 내용 해시를 이력에 남긴다.
+ * 직전 행과 해시가 같으면 그 행의 last_seen_at 만 늘리고, 다르면(처음 포함) 새 행을 넣는다.
+ * 예전 내용으로 되돌려도 새 행이라 "바뀐 날" 이 남는다(079 머리 주석).
+ *
+ * @returns 'inserted' | 'touched'
+ */
+export function recordMetaDocumentVersion(
+  db: Database,
+  params: { meta_document_id: number; content_hash: string; seen_at: number },
+): 'inserted' | 'touched' {
+  const latest = db.query(
+    `SELECT id, content_hash FROM meta_document_versions
+      WHERE meta_document_id = ?
+      ORDER BY first_seen_at DESC, id DESC
+      LIMIT 1`,
+  ).get(params.meta_document_id) as { id: number; content_hash: string } | null;
+
+  if (latest && latest.content_hash === params.content_hash) {
+    db.query(`UPDATE meta_document_versions SET last_seen_at = MAX(last_seen_at, ?) WHERE id = ?`)
+      .run(params.seen_at, latest.id);
+    return 'touched';
+  }
+  db.query(
+    `INSERT INTO meta_document_versions (meta_document_id, content_hash, first_seen_at, last_seen_at)
+     VALUES (?, ?, ?, ?)`,
+  ).run(params.meta_document_id, params.content_hash, params.seen_at, params.seen_at);
+  return 'inserted';
+}
+
+/** 문서 하나의 내용 이력 — 오래된 것부터. */
+export function listMetaDocumentVersions(db: Database, metaDocumentId: number): MetaDocumentVersionRow[] {
+  return db.query(
+    `SELECT id, meta_document_id, content_hash, first_seen_at, last_seen_at
+       FROM meta_document_versions
+      WHERE meta_document_id = ?
+      ORDER BY first_seen_at, id`,
+  ).all(metaDocumentId) as MetaDocumentVersionRow[];
 }
 
 // =============================================================================
