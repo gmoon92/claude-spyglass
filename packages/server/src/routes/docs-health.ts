@@ -18,10 +18,16 @@
  *     rule_summary : { human_turns, auto_only_turns, unknown_turns, decoded_commands }
  *     docs·summary·ghost·cleanup : 문서 건강 개요(실제 파일 하나에 한 행, 규칙 결과는 docs[].rule) — docs-health/overview.ts
  *   meta: { cached, computed_ms } — 같은 매개변수는 5분 캐시
+ *
+ *   계산 상태(5.0.0 — 계산은 Worker 에서, hit-rate/service getDocsHealthState):
+ *     200 { success, status:'ready', data, meta }            — 신선한 값
+ *     200 { success, status:'stale', data, retry_after_ms }  — 캐시가 지나 배경에서 다시 계산 중인 옛 값
+ *     202 { success:true, status:'computing', retry_after_ms } — 값이 아직 없음(data 없음). 같은 매개변수는 계산을 새로 띄우지 않는다
+ *     500 { success:false, error }                           — 배경 계산 실패(한 번 돌려준 뒤 다음 요청이 다시 띄운다)
  */
 
 import type { Database } from 'bun:sqlite';
-import { getDocsHealth } from '../hit-rate/service';
+import { getDocsHealthState } from '../hit-rate/service';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 /** 기본 기간 30일(ADR-009 5 — 응답 시간 통과 기준도 이 기간으로 잰다). */
@@ -40,15 +46,14 @@ function cacheKeyOf(fromParam?: number, toParam?: number, project?: string): str
 }
 
 /**
- * 예열 — 기본 매개변수(최근 30일·전체 프로젝트)로 한 번 계산해 푼 Bash 명령 메모와 5분 결과 캐시를 채운다.
- * 콜드 계산은 잘린 Bash 행 payload 를 1만 행 넘게 읽어 2초를 넘을 수 있어, 서버가 뜬 뒤 배경에서 부른다
- * (runtime/lifecycle.ts). 결과 캐시가 지난 뒤에도 메모(1시간)가 남아 첫 사용자 요청은 새 행만 푼다.
+ * 예열 — 기본 매개변수(최근 30일·전체 프로젝트)의 계산을 띄워 결과 캐시를 채운다. 서버가 뜬 뒤 배경에서 부른다
+ * (runtime/lifecycle.ts). Worker 실행기가 있으면 계산을 띄우기만 하고 바로 돌아온다(이벤트 루프를 막지 않는다).
  *
- * @returns 걸린 시간(ms)
+ * @returns 이 호출이 메인 스레드에서 쓴 시간(ms) — Worker 면 0 에 가깝다
  */
 export function warmDocsHealth(db: Database, now: number = Date.now()): number {
   const started = Date.now();
-  getDocsHealth(db, cacheKeyOf(), { from: now - DEFAULT_WINDOW_MS, to: now }, now);
+  getDocsHealthState(db, cacheKeyOf(), { from: now - DEFAULT_WINDOW_MS, to: now }, now);
   return Date.now() - started;
 }
 
@@ -64,10 +69,26 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   const cacheKey = cacheKeyOf(fromParam, toParam, project);
 
   const started = Date.now();
-  const { value, cached } = getDocsHealth(db, cacheKey, { from, to, project }, now);
-  return jsonResponse({
-    success: true,
-    data: value,
-    meta: { cached, computed_ms: Date.now() - started },
-  });
+  const state = getDocsHealthState(db, cacheKey, { from, to, project }, now);
+  switch (state.status) {
+    case 'computing':
+      return jsonResponse({ success: true, status: 'computing', retry_after_ms: state.retryAfterMs }, 202);
+    case 'failed':
+      return jsonResponse({ success: false, error: state.error }, 500);
+    case 'stale':
+      return jsonResponse({
+        success: true,
+        status: 'stale',
+        data: state.value,
+        retry_after_ms: state.retryAfterMs,
+        meta: { cached: true, computed_ms: Date.now() - started },
+      });
+    default:
+      return jsonResponse({
+        success: true,
+        status: 'ready',
+        data: state.value,
+        meta: { cached: state.cached, computed_ms: Date.now() - started },
+      });
+  }
 };

@@ -23,6 +23,10 @@ export interface ApiResponse<T = unknown> {
   error?: string;
   /** ADR-001 P1: turn_id가 NULL인 행 (session-prologue) — turns 응답 옵션 필드 */
   prologue?: unknown;
+  /** /api/docs-health 계산 상태(5.0.0 — 계산은 Worker): ready·stale(배경에서 다시 계산 중인 옛 값)·computing(202, data 없음). */
+  status?: 'ready' | 'stale' | 'computing';
+  /** status 가 stale·computing 일 때 다시 읽을 간격 추정(ms). */
+  retry_after_ms?: number;
   meta?: {
     total?: number;
     page?: number;

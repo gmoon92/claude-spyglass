@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
+import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
 import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeResult, type RuleHit } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
@@ -59,6 +59,99 @@ const cache = new Map<string, { at: number; value: DocsHealthResult }>();
 /** 테스트·설정 변경용 결과 캐시 비우기. 푼 Bash 명령 메모는 원본이 바뀌지 않으므로 그대로 둔다. */
 export function clearDocsHealthCache(): void {
   cache.clear();
+  inflight.clear();
+  failures.clear();
+}
+
+// -----------------------------------------------------------------------------
+// 계산 실행기 — 메인 스레드 밖 계산(5.0.0 막음: 동기 계산이 이벤트 루프를 막아 /api/status 까지 수 초 멈췄다)
+// -----------------------------------------------------------------------------
+// 운영은 runtime/lifecycle.ts 가 Bun Worker 실행기(docs-health/worker-runner.ts)를 넣는다. 넣지 않으면(테스트·Worker 를
+// 못 쓰는 환경) 지금처럼 요청 안에서 동기로 계산한다. 비동기 실행기일 때만 stale-while-revalidate·계산 중 응답을 쓴다.
+
+/** 문서 건강을 메인 스레드 밖에서 계산하는 실행기. DB 는 실행기가 따로 연다(Worker 는 읽기 전용 핸들). */
+export interface DocsHealthRunner {
+  compute(range: DocsHealthRange, now: number): Promise<DocsHealthResult>;
+  /** false 면 이 환경에서 못 쓰는 실행기(첫 계산 전에 죽은 Worker 등) — 동기 계산으로 돌아간다. 없으면 쓸 수 있음. */
+  isUsable?(): boolean;
+}
+
+let runner: DocsHealthRunner | null = null;
+/** 같은 키의 계산은 한 번만 — 끝나면 지운다. */
+const inflight = new Map<string, Promise<void>>();
+/** 값 없이 실패한 키 — 한 번 실패를 돌려준 뒤 지워, 다음 요청이 다시 계산을 띄운다. */
+const failures = new Map<string, string>();
+/** 직전 계산 시간(ms) — 계산 중 응답의 다시 읽기 간격 추정. */
+let lastComputeMs: number | null = null;
+const DEFAULT_RETRY_AFTER_MS = 1_500;
+
+/** 실행기를 넣는다. null = 동기 계산(기본). */
+export function setDocsHealthRunner(next: DocsHealthRunner | null): void {
+  runner = next;
+}
+
+export type DocsHealthState =
+  | { status: 'ready'; value: DocsHealthResult; cached: boolean }
+  | { status: 'stale'; value: DocsHealthResult; retryAfterMs: number }
+  | { status: 'computing'; retryAfterMs: number }
+  | { status: 'failed'; error: string };
+
+function retryAfterMs(): number {
+  return lastComputeMs !== null ? Math.max(500, Math.min(10_000, Math.round(lastComputeMs))) : DEFAULT_RETRY_AFTER_MS;
+}
+
+function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange, now: number): void {
+  if (inflight.has(cacheKey)) return;
+  const started = Date.now();
+  const job = active
+    .compute(range, now)
+    .then((value) => {
+      // 신선도는 계산을 띄운 요청 시각부터 센다(계산이 길어도 그 사이 바뀐 기록을 놓친 값이라 보수적으로).
+      cache.set(cacheKey, { at: now, value });
+      failures.delete(cacheKey);
+      lastComputeMs = Date.now() - started;
+    })
+    .catch((err: unknown) => {
+      failures.set(cacheKey, err instanceof Error ? err.message : String(err));
+      logVerbose(`[docs-health] background compute failed: ${failures.get(cacheKey)}`);
+    })
+    .finally(() => {
+      inflight.delete(cacheKey);
+    });
+  inflight.set(cacheKey, job);
+}
+
+/**
+ * 문서 건강 상태 — 라우트·예열이 쓴다.
+ *  - 캐시가 신선하면 ready(cached).
+ *  - 비동기 실행기: 옛 값이 있으면 stale 로 바로 주고 배경에서 다시 계산, 없으면 계산을 띄우고 computing.
+ *    값 없이 실패했으면 failed 를 한 번 돌려준다.
+ *  - 실행기가 없으면 동기로 계산해 ready.
+ */
+export function getDocsHealthState(
+  db: Database,
+  cacheKey: string,
+  range: DocsHealthRange,
+  now = Date.now(),
+): DocsHealthState {
+  const hit = cache.get(cacheKey);
+  if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { status: 'ready', value: hit.value, cached: true };
+  const active = runner && runner.isUsable?.() !== false ? runner : null;
+  if (!active) {
+    const { value, cached } = getDocsHealth(db, cacheKey, range, now);
+    return { status: 'ready', value, cached };
+  }
+  if (hit) {
+    kick(active, cacheKey, range, now);
+    return { status: 'stale', value: hit.value, retryAfterMs: retryAfterMs() };
+  }
+  const failed = failures.get(cacheKey);
+  if (failed !== undefined && !inflight.has(cacheKey)) {
+    failures.delete(cacheKey);
+    return { status: 'failed', error: failed };
+  }
+  kick(active, cacheKey, range, now);
+  return { status: 'computing', retryAfterMs: retryAfterMs() };
 }
 
 // -----------------------------------------------------------------------------
