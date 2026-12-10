@@ -41,3 +41,16 @@ describe('SessionRow — 한 일 요약 줄', () => {
     expect(renderToStaticMarkup(SessionRow({ s, isSelected: false, t }))).not.toContain('sess-row-activity');
   });
 });
+
+describe('SessionRow — 한 일 줄 위치(시안: 제목 → 한 일)', () => {
+  it('제목(첫 사람 입력) 줄 바로 아래에 온다', () => {
+    const html = renderToStaticMarkup(SessionRow({
+      s: { ...s, first_human_prompt: { text: '배포 전 집계 다시 확인' } } as never, isSelected: false, t,
+      activity: { files_edited: 1, commands: 0, web: 0, duration_ms: 1 },
+    }));
+    const iTitle = html.indexOf('sess-row-preview');
+    const iWork = html.indexOf('sess-row-activity');
+    expect(iTitle).toBeGreaterThan(0);
+    expect(iWork).toBeGreaterThan(iTitle);
+  });
+});

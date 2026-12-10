@@ -143,8 +143,15 @@ export function SessionRow({
           </span>
           <BloatedSysBadge bloatedSys={bloatedSrc} variant="dot" t={t} />
         </div>
+        {preview ? (
+          <div className="sess-row-preview" data-tip={preview}>
+            {preview}
+          </div>
+        ) : title.state === 'none' ? (
+          <div className="sess-row-preview is-auto">{t('ui:detail-view.auto-only-title')}</div>
+        ) : null}
         {activity !== undefined ? (
-          // 한 칸 한 정보 — 가운데점으로 잇지 않고 칸으로 나눈다. 수만 보인다(경로 원문 없음, CON-024).
+          // 제목(첫 사람 입력) 바로 아래 — 시안 foundation 세션 목록의 '제목 → 한 일' 순서(4.17 F31 뒤). 한 칸 한 정보 — 가운데점으로 잇지 않고 칸으로 나눈다. 수만 보인다(경로 원문 없음, CON-024).
           <div className="sess-row-activity" data-tip={activityCells.length ? t('session:rows.activity.tip') : undefined}>
             {activityCells.map((c) => (
               <span key={c.field} className="sess-row-activity-cell">
@@ -152,13 +159,6 @@ export function SessionRow({
               </span>
             ))}
           </div>
-        ) : null}
-        {preview ? (
-          <div className="sess-row-preview" data-tip={preview}>
-            {preview}
-          </div>
-        ) : title.state === 'none' ? (
-          <div className="sess-row-preview is-auto">{t('ui:detail-view.auto-only-title')}</div>
         ) : null}
       </td>
     </tr>
