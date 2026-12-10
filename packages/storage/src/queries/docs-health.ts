@@ -1,0 +1,74 @@
+/**
+ * queries/docs-health.ts — 문서 건강(4.17 HR1·HR7) 저장소 집계.
+ *
+ * 책임:
+ *  - getMetaDocTurnStats: 기간 안에 문서(Skill·Agent)가 불린 서로 다른 턴 수와 사용자 중단 수.
+ *    카탈로그(listMetaDocsWithUsage)의 "호출" 은 호출 수라, 같은 턴에 세 번 부르면 3 이다 — 문서 건강은 "몇 번의 일" 을 본다.
+ *    완료된 호출만 센다(pre_tool 제외 — 카탈로그·stats_meta_usage_hourly 와 같은 규칙).
+ *  - getMetaDocLastCalls: 365일 요약(stats_meta_usage_hourly)의 문서별 마지막 호출 시각·호출 수.
+ *    원본은 30일 뒤 지워져 "90일 동안 안 불림" 을 원본으로는 알 수 없다.
+ *  키는 `${kind}\u0000${name}`(kind = skill | agent | command) — 카탈로그 행의 type·name 과 같다.
+ *
+ * 의존성: project-alias(projectNameIn).
+ * 호출 흐름: server docs-health/overview.ts → GET /api/docs-health(docs·summary·cleanup).
+ */
+import type { Database } from 'bun:sqlite';
+import { projectNameIn } from './project-alias';
+
+export interface DocTurnStats {
+  turns: number;
+  interrupts: number;
+}
+
+export interface DocLastCall {
+  /** 마지막 호출이 든 시(ms, 시 단위 내림). */
+  last_called_at: number;
+  calls: number;
+}
+
+export interface DocTurnStatsFilter {
+  fromTs: number;
+  toTs: number;
+  project?: string;
+}
+
+export const docKey = (kind: string, name: string): string => `${kind}\u0000${name}`;
+
+export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<string, DocTurnStats> {
+  const params: (string | number)[] = [f.fromTs, f.toTs];
+  let projectClause = '';
+  if (f.project) {
+    const m = projectNameIn(db, 'project_name', f.project);
+    projectClause = `AND session_id IN (SELECT id FROM sessions WHERE ${m.sql})`;
+    params.push(...m.params);
+  }
+  // tool_name IN (...) + tool_detail IS NOT NULL 로 부분 인덱스(idx_requests_meta_doc)를 탄다.
+  const rows = db.query(`
+    SELECT CASE tool_name WHEN 'Agent' THEN 'agent' ELSE 'skill' END AS kind,
+           tool_detail AS name,
+           COUNT(DISTINCT session_id || char(0) || COALESCE(turn_id, id)) AS turns,
+           SUM(CASE WHEN tool_interrupted = 1 THEN 1 ELSE 0 END) AS interrupts
+      FROM requests
+     WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
+       AND (event_type IS NULL OR event_type != 'pre_tool')
+       AND timestamp >= ? AND timestamp <= ?
+       ${projectClause}
+     GROUP BY tool_name, tool_detail
+  `).all(...params) as Array<{ kind: string; name: string; turns: number; interrupts: number }>;
+  const out = new Map<string, DocTurnStats>();
+  for (const r of rows) out.set(docKey(r.kind, r.name), { turns: r.turns, interrupts: r.interrupts ?? 0 });
+  return out;
+}
+
+export function getMetaDocLastCalls(db: Database): Map<string, DocLastCall> {
+  const rows = db.query(`
+    SELECT kind, name, MAX(hour_ts) AS last_hour, SUM(calls) AS calls
+      FROM stats_meta_usage_hourly
+     WHERE calls > 0
+     GROUP BY kind, name
+  `).all() as Array<{ kind: string; name: string; last_hour: number; calls: number }>;
+  const out = new Map<string, DocLastCall>();
+  // hour_ts 는 초 단위(073 트리거: timestamp / 1000 / 3600 * 3600) — ms 로 바꿔 준다.
+  for (const r of rows) out.set(docKey(r.kind, r.name), { last_called_at: r.last_hour * 1000, calls: r.calls });
+  return out;
+}

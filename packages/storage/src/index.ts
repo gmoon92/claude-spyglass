@@ -130,6 +130,8 @@ export { cacheHitRate, rowTokensSql } from './domain/token-math';
 // 사용량(비용 무게)과 오늘 평소 대비 — 4.17 F05(ADR-002). 웹·데스크톱은 받은 값만 그린다.
 export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weight';
 export { getUsageToday, type UsageToday } from './queries/request/token-usage';
+// 문서 건강(4.17 HR1·HR7) — 문서별 불린 턴·중단, 365일 마지막 호출.
+export { getMetaDocTurnStats, getMetaDocLastCalls, docKey, type DocTurnStats, type DocLastCall, type DocTurnStatsFilter } from './queries/docs-health';
 
 // =============================================================================
 // Request CRUD
