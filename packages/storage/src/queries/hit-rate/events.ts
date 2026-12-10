@@ -33,7 +33,7 @@ export interface HitRatePromptRow {
   session_id: string;
   turn_id: string;
   timestamp: number;
-  /** 프롬프트 원문(payload 의 prompt, 없으면 preview). 둘 다 못 읽으면 null. */
+  /** 프롬프트 원문(payload 의 prompt, 없으면 preview). 출처가 저장된 행은 풀지 않아 null, 못 읽어도 null. */
   text: string | null;
   /** DF3 가 저장한 출처(human·auto·unknown). 미분류면 null. */
   stored_origin: string | null;
@@ -64,6 +64,8 @@ export interface HitRateEvents {
   prompts: HitRatePromptRow[];
   skills: HitRateSkillRow[];
   bash: HitRateBashRow[];
+  /** 원문을 푼 프롬프트 행 수 — 출처가 저장된 행은 풀지 않는다(콜드 응답 시간 진단). */
+  decoded_prompts: number;
 }
 
 function safeDecode(value: string | null, algo: string | null, key: Buffer | null): string | null {
@@ -101,10 +103,16 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
   const w = whereRange(db, range);
   const join = range.project ? 'JOIN sessions s ON s.id = r.session_id' : '';
 
+  // 출처(078)가 저장된 행은 원문이 필요 없다 — 출처는 저장값, 직접 호출은 저장된 slash_command(DF4)를 쓴다.
+  // 그래서 payload·preview 를 SQL 에서부터 가져오지 않는다(콜드 계산에서 프롬프트 풀기가 1.3s 를 먹었다).
+  // 미분류(NULL — 4.17 이전·배경 채우기 전) 행만 지금처럼 풀어 서버가 같은 분류기로 본다.
   const promptRows = db
     .query(
       `SELECT r.session_id, r.turn_id, r.timestamp, r.prompt_origin AS stored_origin, r.slash_command,
-              p.payload, p.payload_algo, r.preview, r.preview_algo
+              CASE WHEN r.prompt_origin IS NULL THEN p.payload END AS payload,
+              CASE WHEN r.prompt_origin IS NULL THEN p.payload_algo END AS payload_algo,
+              CASE WHEN r.prompt_origin IS NULL THEN r.preview END AS preview,
+              CASE WHEN r.prompt_origin IS NULL THEN r.preview_algo END AS preview_algo
        FROM requests r ${join}
        LEFT JOIN request_payloads p ON p.request_id = r.id
        WHERE r.type = 'prompt' AND ${w.sql}
@@ -114,7 +122,15 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
       session_id: string; turn_id: string; timestamp: number; stored_origin: string | null; slash_command: string | null;
       payload: string | null; payload_algo: string | null; preview: string | null; preview_algo: string | null;
     }>;
+  let decodedPrompts = 0;
   const prompts = promptRows.map((r) => {
+    if (r.stored_origin !== null) {
+      return {
+        session_id: r.session_id, turn_id: r.turn_id, timestamp: r.timestamp, text: null,
+        stored_origin: r.stored_origin, slash_command: r.slash_command,
+      };
+    }
+    decodedPrompts += 1;
     const fromPayload = hookField(safeDecode(r.payload, r.payload_algo, key), (j) => j.prompt);
     const text = typeof fromPayload === 'string' ? fromPayload : safeDecode(r.preview, r.preview_algo, key);
     return {
@@ -143,7 +159,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
       .all(...w.params) as Array<Omit<HitRateBashRow, 'truncated'>>
   ).map((r) => ({ ...r, truncated: r.detail.length >= BASH_DETAIL_MAX }));
 
-  return { prompts, skills, bash };
+  return { prompts, skills, bash, decoded_prompts: decodedPrompts };
 }
 
 /** 고른 Bash 행의 원문 명령·cwd. payload 가 없거나 못 풀면 그 id 는 지도에 없다. */
