@@ -52,9 +52,30 @@ export type DocsHealthResult = RuleMissesResult & DocsOverview;
 
 const cache = new Map<string, { at: number; value: DocsHealthResult }>();
 
-/** 테스트·설정 변경용 캐시 비우기. */
+/** 테스트·설정 변경용 결과 캐시 비우기. 푼 Bash 명령 메모는 원본이 바뀌지 않으므로 그대로 둔다. */
 export function clearDocsHealthCache(): void {
   cache.clear();
+}
+
+// -----------------------------------------------------------------------------
+// 푼 Bash 명령 메모 — 콜드 응답 시간(ADR-009 5)
+// -----------------------------------------------------------------------------
+// 30일 기간이면 잘린 Bash 행(앞 80자 넘는 명령)이 1만 행을 넘고, 그 payload 를 읽어 푸는 것이 계산의 대부분이다
+// (샌드박스 사본 실측: 10,265행). payload 행은 쓰고 나면 바뀌지 않으므로 푼 결과를 요청 id 로 기억해,
+// 결과 캐시(5분)가 지난 뒤 다시 계산할 때는 새로 생긴 행만 푼다. TTL 은 메모리 상한용이다.
+// DB 마다 따로 둔다 — 테스트처럼 같은 요청 id 를 쓰는 다른 DB 가 섞이지 않게.
+const DECODED_MEMO_TTL_MS = 60 * 60 * 1000;
+type DecodedBash = { command: string | null; cwd: string | null } | null;
+const decodedMemo = new WeakMap<Database, Map<string, { at: number; value: DecodedBash }>>();
+
+function loadBashCommandsMemo(db: Database, ids: string[], now: number): Map<string, DecodedBash> {
+  let memo = decodedMemo.get(db);
+  if (!memo) decodedMemo.set(db, (memo = new Map()));
+  for (const [id, m] of memo) if (now - m.at >= DECODED_MEMO_TTL_MS) memo.delete(id);
+  const missing = ids.filter((id) => !memo!.has(id));
+  const fresh = loadBashCommands(db, missing);
+  for (const id of missing) memo.set(id, { at: now, value: fresh.get(id) ?? null });
+  return new Map(ids.map((id) => [id, memo!.get(id)!.value]));
 }
 
 function safeRealpath(p: string): string | null {
@@ -131,7 +152,7 @@ function makeGitRootOf(): (dir: string) => string | null {
 const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
 
 /** 조회 시 계산. 캐시를 보지 않는다 — 라우트는 getDocsHealth 를 쓴다. */
-export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMissesResult {
+export function computeRuleMisses(db: Database, range: DocsHealthRange, now: number = Date.now()): RuleMissesResult {
   const rules = collectRules(db);
   const manualOnly = listManualOnlyDocNames(db);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project });
@@ -150,7 +171,7 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMis
   const visibleMatch = (cmd: string): boolean => signatures.some((s) => matchSignature(cmd, s) !== null);
   // 풀 행: 잘린 행 전부 + 앞 80자에 서명이 보이는 행(저장소 판정에 cwd 가 필요).
   const toDecode = rules.length === 0 ? [] : events.bash.filter((b) => b.truncated || visibleMatch(b.detail));
-  const decoded = loadBashCommands(db, toDecode.map((b) => b.id));
+  const decoded = loadBashCommandsMemo(db, toDecode.map((b) => b.id), now);
   const commands: JudgeCommand[] = toDecode.map((b) => {
     const d = decoded.get(b.id);
     // 원문을 못 풀면 보이는 앞부분만(서명이 보이면 cwd 없이 → 보류), 안 보이면 판정에 쓰지 않는다.
@@ -207,7 +228,7 @@ export function getDocsHealth(
 ): { value: DocsHealthResult; cached: boolean } {
   const hit = cache.get(cacheKey);
   if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { value: hit.value, cached: true };
-  const value = mergeDocsHealth(computeRuleMisses(db, range), buildDocsOverview(db, range, now));
+  const value = mergeDocsHealth(computeRuleMisses(db, range, now), buildDocsOverview(db, range, now));
   cache.set(cacheKey, { at: now, value });
   return { value, cached: false };
 }
