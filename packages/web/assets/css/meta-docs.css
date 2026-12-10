@@ -1332,3 +1332,5 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 /* 문서 파일이 없는 행(빌트인·플러그인·미등록 호출) — 상세가 없어 누를 수 없음을 기본 화살표로 보인다(5.0.1). */
 .meta-doc-row.is-static, .meta-doc-row.is-static td { cursor: default; }
+/* 누를 수 있는 행은 손 모양(5.0.1 D1). 설명 툴팁은 이름 칸에만 있어, 이름 위에서만 물음표가 된다. */
+.meta-doc-row.is-clickable, .meta-doc-row.is-clickable td { cursor: pointer; }
