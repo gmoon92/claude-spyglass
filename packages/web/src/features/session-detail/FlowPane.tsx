@@ -28,6 +28,7 @@ import { TurnSpine } from './TurnSpine';
 import { PrologueCard } from './PrologueCard';
 import { SystemReminderChip } from './SystemReminderChip';
 import { installChipDelegation, type ChipJumpRefs } from './chip-jump';
+import { useKeepActiveTurnVisible } from './spine-visibility';
 
 interface TurnLike {
   turn_id: string;
@@ -84,6 +85,9 @@ export function FlowPane({
   //   turn-spine / flow-head 안 모든 [data-chip-key] 칩 클릭을 단일 핸들러로 처리(행 점프 + flash + 펼침).
   const flowRef = useRef<HTMLElement | null>(null);
   useEffect(() => installChipDelegation(flowRef.current, chipRefs), [chipRefs]);
+  // 고른 턴이 줄기의 보이지 않는 곳에 있으면 줄기만 스크롤해 보이게 한다(큰 세션에서 근거 턴·가장 큰 턴으로 열 때).
+  const spineRef = useRef<HTMLDivElement | null>(null);
+  useKeepActiveTurnVisible(spineRef, activeTurnId);
 
   const extra = (
     <>
@@ -102,7 +106,7 @@ export function FlowPane({
         data-region="flow"
       >
         <FlowHead activeTurn={activeTurn} sessionTotalTokens={sessionTotalTokens} extra={extra} />
-        <div className="turn-spine" id="turnSpine" role="tablist" aria-label={summaryLabel}>
+        <div ref={spineRef} className="turn-spine" id="turnSpine" role="tablist" aria-label={summaryLabel}>
           <TurnSpine turns={turns} activeTurnId={activeTurnId} onMarkerClick={onMarkerClick} />
         </div>
       </section>
