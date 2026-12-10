@@ -13,6 +13,7 @@
  *
  * @module features/dashboard/ToolStatsMatrix
  */
+import { LoadFailed } from '../../components/LoadFailed';
 import type { ReactElement, ReactNode } from 'react';
 import { onActivateKey } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
@@ -39,6 +40,9 @@ export interface ToolStatsMatrixProps {
   renderIcon?: (toolName: string) => ReactNode;
   /** fetch 대기 중 여부 — true 면 빈 상태("데이터 없음") 대신 스켈레톤(로딩 오해 방지). */
   loading?: boolean;
+  /** 읽지 못함 — 0건('데이터가 없습니다')과 구분해 '불러오기 실패 + 다시 시도'(CON-019). */
+  failed?: boolean;
+  onRetry?: () => void;
 }
 
 /** 열 머리 — label 은 언어리소스 키, 뜻 툴팁은 `${label}-title`(ux-clarity D5). */
@@ -59,11 +63,16 @@ export function ToolStatsMatrix({
   onSort,
   renderIcon,
   loading = false,
+  failed = false,
+  onRetry,
 }: ToolStatsMatrixProps): ReactElement {
   const { t } = useTranslation();
   // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
   if (loading && (!stats || stats.length === 0)) {
     return <SkeletonRows rows={6} className="ts-mx-skeleton" />;
+  }
+  if (failed && (!stats || stats.length === 0)) {
+    return <div className="state-empty"><LoadFailed onRetry={onRetry} /></div>;
   }
   if (!stats || stats.length === 0) {
     return (

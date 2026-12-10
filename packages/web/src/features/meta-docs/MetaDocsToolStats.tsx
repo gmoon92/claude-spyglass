@@ -26,12 +26,15 @@ export interface MetaDocsToolStatsProps {
   onSort?: (key: ToolStatsSortKey) => void;
   /** fetch 대기 중 여부 — 미로드 시 스켈레톤(빈 상태 오해 방지). */
   loading?: boolean;
+  /** 읽지 못함 — 0건과 구분(ToolStatsMatrix failed). */
+  failed?: boolean;
+  onRetry?: () => void;
 }
 
 /** 원본 toolIconHtml 위임 — ToolStatsMatrix renderIcon 슬롯에 ToolIcon(badges) 주입. */
 const renderIcon: ToolStatsMatrixProps['renderIcon'] = (toolName) => <ToolIcon toolName={toolName} />;
 
 // memo: stats/sort 불변(부모 재렌더) 시 매트릭스 재렌더를 건너뛴다.
-export const MetaDocsToolStats = memo(function MetaDocsToolStats({ stats, sort, onSort, loading }: MetaDocsToolStatsProps): ReactElement {
-  return <ToolStatsMatrix stats={stats} sort={sort} onSort={onSort} renderIcon={renderIcon} loading={loading} />;
+export const MetaDocsToolStats = memo(function MetaDocsToolStats({ stats, sort, onSort, loading, failed, onRetry }: MetaDocsToolStatsProps): ReactElement {
+  return <ToolStatsMatrix stats={stats} sort={sort} onSort={onSort} renderIcon={renderIcon} loading={loading} failed={failed} onRetry={onRetry} />;
 });

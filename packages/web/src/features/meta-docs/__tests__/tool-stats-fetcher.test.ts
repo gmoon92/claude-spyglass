@@ -26,7 +26,7 @@ describe('fetchProjectToolStats — 프로젝트 도구 통계 colocated fetcher
     mockFetchOnce({ success: true, data: [{ tool_name: 'Bash', call_count: 10 }] });
     const rows = await fetchProjectToolStats({ project: 'claude-spyglass' });
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.tool_name).toBe('Bash');
+    expect(rows?.[0]?.tool_name).toBe('Bash');
   });
 
   it('P3: project null(전체)·전체 sentinel → /api/tool-stats(프로젝트 없이) — 빈 표가 아니다', async () => {
@@ -34,7 +34,7 @@ describe('fetchProjectToolStats — 프로젝트 도구 통계 colocated fetcher
       const spy = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ success: true, data: [{ tool_name: 'Bash' }] }) }) as unknown as Response);
       globalThis.fetch = spy as unknown as typeof fetch;
       const rows = await fetchProjectToolStats({ project, from: 5 });
-      expect(rows.map((r) => r.tool_name)).toEqual(['Bash']);
+      expect(rows?.map((r) => r.tool_name)).toEqual(['Bash']);
       const url = String(spy.mock.calls[0]?.[0]);
       expect(url).toMatch(/^\/api\/tool-stats\?/);
       expect(url).not.toContain('project=');
@@ -42,14 +42,21 @@ describe('fetchProjectToolStats — 프로젝트 도구 통계 colocated fetcher
     }
   });
 
-  it('HTTP 실패 → [] 폴백', async () => {
+  // 읽지 못함은 null — 결과 0건([])과 구분한다(CON-019, 기획 결정 msg_1b7ebdf0b7b7: 도구 탭 빈 상태는 0건과 읽지 못함을 나눈다).
+  it('HTTP 실패 → null(읽지 못함)', async () => {
     mockFetchOnce({ success: false }, false);
     const rows = await fetchProjectToolStats({ project: 'p' });
-    expect(rows).toEqual([]);
+    expect(rows).toBeNull();
   });
 
-  it('스키마 미부합(data 누락) → [] 폴백', async () => {
+  it('스키마 미부합(data 누락) → null(읽지 못함)', async () => {
     mockFetchOnce({ success: true });
+    const rows = await fetchProjectToolStats({ project: 'p' });
+    expect(rows).toBeNull();
+  });
+
+  it('성공한 빈 결과 → [](0건)', async () => {
+    mockFetchOnce({ success: true, data: [] });
     const rows = await fetchProjectToolStats({ project: 'p' });
     expect(rows).toEqual([]);
   });
