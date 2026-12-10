@@ -165,3 +165,37 @@ describe('U2 — Tab 은 창 안에서만 돈다', () => {
     expect(document.activeElement).toBe(items[items.length - 1]);
   });
 });
+
+// 5.0.1(디자이너 4 msg_2ce3beecda7b): 저절로 뜬 창은 연 단추가 없어, Esc 로 닫으면 초점이 상단 줄 전체 상태 단추로 갔다.
+// 열린 순간 초점이 body(또는 없음)였으면 상단 '업데이트 있음' 배지로 보낸다(다시 열 곳). 입력 칸에 있었다면 그곳으로.
+describe('저절로 뜬 창을 닫으면', () => {
+  function Harness({ open, onLater }: { open: boolean; onLater: () => void }) {
+    return (
+      <>
+        <button type="button" data-top-update="available" id="badge">badge</button>
+        <input id="search" />
+        <UpdateDialog
+          open={open} info={base} primary="update" inApp={false} auto notes={null} copied={false}
+          onPrimary={noop} onLater={onLater} onCopyCommand={noop}
+        />
+      </>
+    );
+  }
+  const openThenEsc = (before: () => void): void => {
+    let open = true;
+    const onLater = (): void => { open = false; act(() => root.render(<Harness open={open} onLater={onLater} />)); };
+    act(() => root.render(<Harness open={false} onLater={onLater} />));
+    before();
+    act(() => root.render(<Harness open onLater={onLater} />));
+    pressEsc();
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  };
+  it('열릴 때 초점이 body 였으면 상단 업데이트 배지로', () => {
+    openThenEsc(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect((document.activeElement as HTMLElement | null)?.id).toBe('badge');
+  });
+  it('열릴 때 초점이 입력 칸이었으면 그 칸으로', () => {
+    openThenEsc(() => (container.querySelector('#search') as HTMLInputElement).focus());
+    expect((document.activeElement as HTMLElement | null)?.id).toBe('search');
+  });
+});

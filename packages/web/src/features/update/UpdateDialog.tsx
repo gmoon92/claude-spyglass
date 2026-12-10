@@ -90,7 +90,8 @@ export const UpdateDialog = memo(function UpdateDialog(props: UpdateDialogProps)
  */
 function DialogFrame({ state, onLater, children }: { state: UpdateInfo['state']; onLater: () => void; children: ReactNode }): ReactElement {
   const boxRef = useRef<HTMLDivElement>(null);
-  useReturnFocus();
+  // 저절로 떠서 연 단추가 없으면(열린 순간 초점이 body) 상단 '업데이트 있음' 배지로 — 다시 열 곳(5.0.1).
+  useReturnFocus(() => document.querySelector<HTMLElement>('button[data-top-update]'));
   useFocusTrap(boxRef);
   return (
     <div

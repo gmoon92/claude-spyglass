@@ -12,7 +12,12 @@ function lostFocus(): boolean {
   return !a || a === document.body || !a.isConnected;
 }
 
-export function useReturnFocus(): void {
+/**
+ * @param fallback 연 단추가 없을 때(열린 순간 초점이 body·없음 — 저절로 뜬 창) 닫힌 뒤 초점 받을 요소(닫히는 순간 찾는다).
+ *   예: 저절로 뜬 업데이트 창 → 상단 '업데이트 있음' 배지(다시 열 곳, 5.0.1).
+ */
+export function useReturnFocus(fallback?: () => HTMLElement | null): void {
+  const [getFallback] = useState(() => fallback);
   // 첫 렌더 시점 — 자식 effect 가 창 안 단추로 초점을 옮기기 전에 연 단추를 잡는다.
   const [opener] = useState<HTMLElement | null>(() =>
     typeof document !== 'undefined' && document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -20,11 +25,15 @@ export function useReturnFocus(): void {
       : null,
   );
   useEffect(() => () => {
-    if (!opener || !opener.isConnected || !lostFocus()) return;
+    if (!opener) {
+      if (getFallback && lostFocus()) getFallback()?.focus();
+      return;
+    }
+    if (!opener.isConnected || !lostFocus()) return;
     opener.focus();
     // 연 단추가 같은 커밋에서 아직 disabled 면(적용 중 등) 다음 프레임에 한 번 더.
     if (document.activeElement !== opener) requestAnimationFrame(() => { if (opener.isConnected && lostFocus()) opener.focus(); });
-  }, [opener]);
+  }, [opener, getFallback]);
 }
 
 /**
