@@ -104,7 +104,7 @@ export function BrowseLayout(): ReactElement {
   const inRouter = useInRouterContext();
   // 기간 필터 표시 라벨 — 품질·누적 숫자와 도넛이 따르는 기간(타임라인 '최근 30분' 과 구분, ux-clarity D2).
   const periodLabel = useMemo(() => rangeLabel(activeRange, tx), [activeRange, tx]);
-  // 사용량 한 줄(F3)의 "토큰을 가장 많이 쓴 요청" 기간 — 날짜 필터를 바꿀 때만 다시 계산한다.
+  // 날짜 필터 기간(REST 매개변수) — 선택 프로젝트 세션 읽기가 쓴다. 날짜 필터를 바꿀 때만 다시 계산한다.
   const usageRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
   // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
   // 대시보드 프로젝트 필터 — 출처는 스토어 selectedProject 하나(미선택·메타 문서 가상 키 = 모든 프로젝트).
@@ -112,7 +112,6 @@ export function BrowseLayout(): ReactElement {
   const projectFilter = projectFilterOf(selectedProject);
   const projectSessions = useProjectSessions(projectFilter, usageRange, sseResyncs);
   // 사용량 한 줄(일별 추이·Top 요청)도 프로젝트 필터를 따른다.
-  const usageInsightsRange = useMemo(() => ({ ...usageRange, project: projectFilter }), [usageRange, projectFilter]);
   const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions), [sessions, projectSessions]);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
 
@@ -177,7 +176,16 @@ export function BrowseLayout(): ReactElement {
       setRightView('detail');
     },
     [setSelectedSession, setRightView],
+  );  // 홈 비싼 세션(4.17 AS-13) — 그 세션 상세를 가장 큰 턴을 고른 채로 연다(상세가 턴을 받으면 고르고 표지를 지운다).
+  const setTurnFocus = useAppStore((s) => s.setTurnFocus);
+  const openSessionLargestTurn = useCallback(
+    (id: string) => {
+      setTurnFocus('largest');
+      handleSelectSession(id);
+    },
+    [setTurnFocus, handleSelectSession],
   );
+
 
   // 피드 테이블 컬럼 리사이즈(원본 col-resize.js) — useColResize 가 th 핸들 부착/드래그/영속.
   const feedTableRef = useRef<HTMLTableElement>(null);
@@ -322,7 +330,7 @@ export function BrowseLayout(): ReactElement {
                 fetchCacheStats 결과 결선. CachePanel 이 .cache-panel 래퍼까지 출력하므로 추가 래핑하지 않는다. */}
             <CachePanel data={cacheStats} />
             {/* 사용량 한 줄(ux-clarity F3) — 일별 추이·토큰 많이 쓴 요청. 기본 화면에서만(세션 상세엔 그 세션 기준 정보가 따로 있다). */}
-            {detailActive ? null : <UsageInsights range={usageInsightsRange} onSelectSession={handleSelectSession} />}
+            {detailActive ? null : <UsageInsights project={projectFilter} sessions={sidebarSessions} onOpenSession={openSessionLargestTurn} />}
           </div>
         </div>
 

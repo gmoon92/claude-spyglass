@@ -1,24 +1,23 @@
 /**
- * usage-insights.test.tsx — 대시보드 사용량 한 줄(일별 추이·토큰 많이 쓴 요청) 회귀 테스트 (ux-clarity F3)
+ * usage-insights.test.tsx — 홈 일별 카드의 사용량(비용 무게)·평소 대비·비싼 세션 (4.17 F05·AS-13, 시안 v4)
  *
  * 재현한 문제:
- *  - 서버는 /api/stats/sessions/daily(세션 × 일자 토큰)와 /api/requests/top(토큰 많은 요청)을 주지만
- *    화면 어디에도 없어 "요즘 얼마나 쓰나", "어디에 토큰이 많이 들었나" 를 알 수 없었다.
+ *  - 큰 숫자 "토큰" 은 98% 가 캐시 읽기라 체감과 맞지 않았다. 평균은 하루 전체 평균이라 아침에 열면 늘 평소보다 적었다.
+ *  - "토큰을 가장 많이 쓴 요청" 은 요청 한 건이라 어느 일이 비쌌는지 알기 어려웠다 → 비싼 "세션" 3개(최종본 4절).
  *
  * 검증 핵심:
- *  - buildDays/parseDaily: 세션별 행을 날짜별로 더하고, 기록 없는 날도 0 으로 채워 14칸을 만든다.
- *  - parseTop: 사용자 입력은 미리보기, 도구 실행은 도구 이름+대상으로 한 줄을 만든다.
- *  - UsageInsightsView: 막대마다 날짜·토큰·세션 수 툴팁, Top 은 3개, 누르면 그 세션으로 이동.
- *    요청 한 줄은 원문이라 가리기 클래스(usage-top-text)를 단다.
- *  - UsageInsights: 마운트하면 두 API 를 한 번씩 읽는다(tz 포함). 실패하면 조용히 숨는다.
- *    top 은 대시보드 날짜 필터 기간(from/to)을 붙이고, 기간이 바뀌면 다시 읽는다(F3 후속).
+ *  - parseUsageToday: /api/usage/today 모양만 받는다. 틀리면 null(카드를 숨긴다).
+ *  - 큰 숫자 = 오늘 사용량, 옆에 평소의 n배와 평소 값. 쓴 날 7일 미만이면 "평소 비교 전" + 쌓인 날 수.
+ *  - 14일 막대는 사용량 기준, 오늘 칸 표시, 빈 날은 "기록 없음" 툴팁.
+ *  - 비싼 세션: 제목(첫 입력)·프로젝트는 가리기 대상 클래스, 누르면 onOpenSession(세션 id).
+ *  - 문구: 한 줄 한 정보 — 줄표·가운데점 없음, 4개 언어, 짧은 칸은 영어도 짧게(6-8).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../../test-support/ensure-dom';
-import { buildDays, parseDaily, parseTop, type DailyPoint, type TopRequest } from '../../../lib/usage-insights-api';
+import { parseUsageToday, type UsageToday } from '../../../lib/usage-insights-api';
 import { UsageInsights, UsageInsightsView } from '../UsageInsights';
 import { LANGS, loadLocale, under } from '../../../test-support/locales';
 
@@ -30,101 +29,109 @@ beforeEach(() => {
 
 const unq = (html: string): string => html.replace(/&quot;/g, '"');
 const K = 'ui:usage-insights';
+const DAY = 86_400_000;
+const T0 = new Date(2026, 11, 1).getTime();
 
-describe('buildDays / parseDaily', () => {
-  it('오늘을 끝으로 n 일의 날짜 키(로컬 기준)', () => {
-    const now = new Date(2026, 11, 9, 15, 0, 0).getTime();
-    const days = buildDays(now, 3);
-    expect(days.keys).toEqual(['2026-12-07', '2026-12-08', '2026-12-09']);
-    expect(days.from).toBe(new Date(2026, 11, 7).getTime());
+function today(over: Partial<UsageToday> = {}): UsageToday {
+  return {
+    weight: 3_100_000, tokens: 25_600_000, typicalWeight: 2_400_000, ratio: 1.3, daysOfHistory: 9,
+    days: Array.from({ length: 14 }, (_, i) => ({ dayStart: T0 + i * DAY, weight: i === 5 ? 0 : (i + 1) * 100_000, tokens: 1, sessions: 1 })),
+    topSessions: [
+      { sessionId: 's-a', weight: 4_800_000, tokens: 1 },
+      { sessionId: 's-b', weight: 1_200_000, tokens: 1 },
+    ],
+    ...over,
+  };
+}
+const sessions = [
+  { id: 's-a', project_name: 'release-check', first_prompt_payload: JSON.stringify({ prompt: '배포 전 집계 확인' }) },
+];
+
+describe('parseUsageToday', () => {
+  it('서버 모양을 화면 모양으로', () => {
+    const r = parseUsageToday({
+      weight: 10, tokens: 20, typical_weight: 5, ratio: 2, days_of_history: 7, as_of: 1, day_start: 0,
+      days: [{ day_start: 0, weight: 10, tokens: 20, sessions: 1 }], top_sessions: [{ session_id: 's', weight: 10, tokens: 20 }],
+    });
+    expect(r).toEqual({
+      weight: 10, tokens: 20, typicalWeight: 5, ratio: 2, daysOfHistory: 7,
+      days: [{ dayStart: 0, weight: 10, tokens: 20, sessions: 1 }], topSessions: [{ sessionId: 's', weight: 10, tokens: 20 }],
+    });
   });
 
-  it('세션별 행을 날짜별로 더하고 빈 날은 0', () => {
-    const rows = [
-      { date: '2026-12-09', session_id: 'a', tokens_total: 100 },
-      { date: '2026-12-09', session_id: 'b', tokens_total: 50 },
-      { date: '2026-12-07', session_id: 'a', tokens_total: 10 },
-      { date: '2026-11-01', session_id: 'z', tokens_total: 999 },
-    ];
-    const pts = parseDaily(rows, ['2026-12-07', '2026-12-08', '2026-12-09']) as DailyPoint[];
-    expect(pts).toEqual([
-      { date: '2026-12-07', tokens: 10, sessions: 1 },
-      { date: '2026-12-08', tokens: 0, sessions: 0 },
-      { date: '2026-12-09', tokens: 150, sessions: 2 },
-    ]);
-  });
-
-  it('모양이 틀리면 null', () => {
-    expect(parseDaily(null, ['2026-12-09'])).toBeNull();
-    expect(parseDaily({ a: 1 }, ['2026-12-09'])).toBeNull();
-  });
-});
-
-describe('parseTop', () => {
-  it('사용자 입력은 미리보기 첫 줄, 도구 실행은 도구 이름 + 대상', () => {
-    const top = parseTop([
-      { id: 'r1', session_id: 's1', type: 'prompt', tokens_total: 900, timestamp: 1, preview: '버그 고쳐줘\n둘째 줄', model: 'claude-opus' },
-      { id: 'r2', session_id: 's2', type: 'tool_call', tokens_total: 500, timestamp: 2, tool_name: 'Read', tool_detail: '/Users/someone/a.ts' },
-      { id: 'r3', session_id: 's3', type: 'system', tokens_total: 100, timestamp: 3, model: 'claude-haiku' },
-      { nope: true },
-    ]) as TopRequest[];
-    expect(top.map((r) => r.text)).toEqual(['버그 고쳐줘', 'Read /Users/someone/a.ts', 'claude-haiku']);
-    expect(top[0]).toMatchObject({ id: 'r1', sessionId: 's1', tokens: 900, kind: 'prompt' });
-  });
-  it('배열이 아니면 null', () => {
-    expect(parseTop({})).toBeNull();
+  it('비교값이 없으면 null 그대로(0 으로 바꾸지 않는다), 모양이 틀리면 null', () => {
+    expect(parseUsageToday({ weight: 1, tokens: 1, typical_weight: null, ratio: null, days_of_history: 3, days: [], top_sessions: [] })
+      ?.ratio).toBeNull();
+    expect(parseUsageToday({ weight: 'x' })).toBeNull();
+    expect(parseUsageToday(null)).toBeNull();
   });
 });
 
 describe('UsageInsightsView', () => {
-  const daily: DailyPoint[] = [
-    { date: '2026-12-08', tokens: 2_000_000, sessions: 3 },
-    { date: '2026-12-09', tokens: 1_000_000, sessions: 1 },
-  ];
-  const top: TopRequest[] = ['a', 'b', 'c', 'd'].map((x, i) => ({
-    id: x, sessionId: `s-${x}`, kind: 'prompt', tokens: 1000 - i, timestamp: i, text: `입력 ${x}`,
-  }));
+  const view = (data: UsageToday | null) =>
+    unq(renderToStaticMarkup(<UsageInsightsView data={data} sessions={sessions} onOpenSession={() => {}} />));
 
-  it('막대마다 날짜·토큰·세션 수 툴팁, 가장 큰 날이 100%', () => {
-    const html = unq(renderToStaticMarkup(<UsageInsightsView daily={daily} top={top} onSelectSession={() => {}} />));
-    expect(html.match(/class="usage-day-bar"/g)?.length).toBe(2);
+  it('큰 숫자는 오늘 사용량, 옆에 평소의 n배와 평소 값', () => {
+    const html = view(today());
+    expect(html).toContain('3.1M');
+    expect(html).toContain(`${K}.ratio({"ratio":1.3})`);
+    expect(html).toContain(`${K}.typical({"weight":"2.4M"})`);
+  });
+
+  it('쓴 날 7일 미만이면 평소 비교 전 + 쌓인 날 수', () => {
+    const html = view(today({ ratio: null, typicalWeight: null, daysOfHistory: 3 }));
+    expect(html).toContain(`${K}.no-compare`);
+    expect(html).toContain(`${K}.history({"days":3})`);
+    expect(html).not.toContain(`${K}.ratio(`);
+  });
+
+  it('14일 막대는 사용량 기준, 오늘 칸 표시, 빈 날은 기록 없음', () => {
+    const html = view(today());
+    expect(html.match(/class="usage-day-bar"/g)?.length).toBe(14);
     expect(html).toContain('height:100%');
-    expect(html).toContain('height:50%');
-    expect(html).toContain(`${K}.day-tip({"date":"2026-12-08","tokens":"2.0M","sessions":3})`);
-    expect(html).toContain(`${K}.today({"tokens":"1.0M"})`);
-    expect(html).toContain(`${K}.average({"days":2,"tokens":"1.5M"})`);
+    expect(html.match(/usage-day is-today/g)?.length).toBe(1);
+    expect(html).toContain(`${K}.day-empty(`);
   });
 
-  it('평균은 쓴 날로만 나눈다 — 쉰 날(0)까지 나누면 24시간 카드와 규모가 어긋나 보인다(ux-clarity X4)', () => {
-    const withIdle: DailyPoint[] = [
-      { date: '2026-12-06', tokens: 0, sessions: 0 },
-      { date: '2026-12-07', tokens: 0, sessions: 0 },
-      { date: '2026-12-08', tokens: 2_000_000, sessions: 3 },
-      { date: '2026-12-09', tokens: 1_000_000, sessions: 1 },
-    ];
-    const html = unq(renderToStaticMarkup(<UsageInsightsView daily={withIdle} top={[]} onSelectSession={() => {}} />));
-    expect(html).toContain(`${K}.average({"days":2,"tokens":"1.5M"})`);
+  it('비싼 세션: 제목·프로젝트는 가리기 클래스, 목록에 없는 세션은 id 앞 8자', () => {
+    const html = view(today());
+    expect(html.match(/class="usage-top-row"/g)?.length).toBe(2);
+    expect(html).toContain('<span class="usage-top-text">배포 전 집계 확인</span>');
+    expect(html).toContain('<span class="usage-top-project">release-check</span>');
+    expect(html).toContain('s-b');
+    expect(html).toContain('4.8M');
   });
 
-  it('Top 은 3개, 원문 칸은 가리기 클래스', () => {
-    const html = unq(renderToStaticMarkup(<UsageInsightsView daily={daily} top={top} onSelectSession={() => {}} />));
-    expect(html.match(/class="usage-top-row"/g)?.length).toBe(3);
-    expect(html).not.toContain('입력 d');
-    expect(html.match(/class="usage-top-text"/g)?.length).toBe(3);
+  it('계산 방식 펼침에 계수와 오늘 원 토큰', () => {
+    const html = view(today());
+    expect(html).toContain(`${K}.method`);
+    expect(html).toContain(`${K}.raw-today({"tokens":"25.6M"})`);
   });
 
-  it('둘 다 없으면 아무것도 그리지 않는다', () => {
-    expect(renderToStaticMarkup(<UsageInsightsView daily={null} top={null} onSelectSession={() => {}} />)).toBe('');
+  it('14일 모두 0 이고 비싼 세션도 없으면 그리지 않는다, 데이터가 없어도', () => {
+    const empty = today({ weight: 0, days: today().days.map((d) => ({ ...d, weight: 0 })), topSessions: [] });
+    expect(view(empty)).toBe('');
+    expect(view(null)).toBe('');
   });
 });
 
 describe('UsageInsights — 읽기와 이동', () => {
-  const realFetch = globalThis.fetch;
   let container: HTMLDivElement;
   let root: Root;
-  const urls: string[] = [];
+  const realFetch = globalThis.fetch;
+  let urls: string[] = [];
+  const body = {
+    weight: 100, tokens: 20, typical_weight: 100, ratio: 1, days_of_history: 7, as_of: 1, day_start: 0,
+    days: [{ day_start: 0, weight: 100, tokens: 20, sessions: 1 }], top_sessions: [{ session_id: 's-a', weight: 100, tokens: 20 }],
+  };
+  const flush = async (): Promise<void> => { await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
+
   beforeEach(() => {
-    urls.length = 0;
+    urls = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({ success: true, data: body }), { status: 200 });
+    }) as unknown as typeof fetch;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -134,84 +141,51 @@ describe('UsageInsights — 읽기와 이동', () => {
     container.remove();
     globalThis.fetch = realFetch;
   });
-  const flush = async (): Promise<void> => {
-    for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
-  };
-  const mock = (ok: boolean): void => {
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      urls.push(url);
-      if (!ok) return new Response('boom', { status: 500 });
-      if (url.includes('/api/requests/top')) {
-        return new Response(JSON.stringify({ success: true, data: [
-          { id: 'r1', session_id: 'sess-9', type: 'prompt', tokens_total: 900, timestamp: 1, preview: 'hello' },
-        ] }), { status: 200 });
-      }
-      return new Response(JSON.stringify({ success: true, data: [] }), { status: 200 });
-    }) as unknown as typeof fetch;
-  };
 
-  it('두 API 를 한 번씩 읽고, 요청을 누르면 그 세션으로 이동', async () => {
-    mock(true);
-    const onSelect = vi.fn();
-    await act(async () => { root.render(<UsageInsights onSelectSession={onSelect} />); });
+  it('/api/usage/today 를 읽고, 비싼 세션을 누르면 그 세션 id 로 연다', async () => {
+    const onOpen = vi.fn();
+    await act(async () => { root.render(<UsageInsights sessions={sessions} onOpenSession={onOpen} />); });
     await flush();
-    expect(urls).toHaveLength(2);
-    const daily = urls.find((u) => u.includes('/api/stats/sessions/daily?')) ?? '';
-    expect(daily).toMatch(/from=\d+/);
-    expect(daily).toMatch(/to=\d+/);
-    expect(daily).toContain('tz=');
-    expect(urls.find((u) => u.includes('/api/requests/top?'))).toContain('limit=5');
-    const row = container.querySelector<HTMLButtonElement>('.usage-top-row');
-    expect(row).not.toBeNull();
-    await act(async () => { row!.click(); });
-    expect(onSelect).toHaveBeenCalledWith('sess-9');
+    expect(urls).toEqual(['/api/usage/today']);
+    act(() => (container.querySelector('.usage-top-row') as HTMLButtonElement).click());
+    expect(onOpen).toHaveBeenCalledWith('s-a');
   });
 
-  it('기간 없이 열면 top 에 from/to 를 붙이지 않는다', async () => {
-    mock(true);
-    await act(async () => { root.render(<UsageInsights onSelectSession={() => {}} />); });
+  it('프로젝트 필터를 붙이고, 바뀌면 다시 읽는다', async () => {
+    await act(async () => { root.render(<UsageInsights project="hub" sessions={[]} onOpenSession={() => {}} />); });
     await flush();
-    const top = urls.find((u) => u.includes('/api/requests/top?')) ?? '';
-    expect(top).not.toContain('from=');
-    expect(top).not.toContain('to=');
+    await act(async () => { root.render(<UsageInsights project="toy" sessions={[]} onOpenSession={() => {}} />); });
+    await flush();
+    expect(urls).toEqual(['/api/usage/today?project=hub', '/api/usage/today?project=toy']);
   });
 
-  it('날짜 필터 기간을 top 에 붙이고, 기간이 바뀌면 다시 읽는다', async () => {
-    mock(true);
-    await act(async () => { root.render(<UsageInsights range={{ from: 1000, to: 2000 }} onSelectSession={() => {}} />); });
+  it('실패하면 조용히 숨는다', async () => {
+    globalThis.fetch = vi.fn(async () => new Response('x', { status: 500 })) as unknown as typeof fetch;
+    await act(async () => { root.render(<UsageInsights sessions={[]} onOpenSession={() => {}} />); });
     await flush();
-    expect(urls.filter((u) => u.includes('/api/requests/top?'))).toEqual([
-      expect.stringMatching(/from=1000&to=2000/),
-    ]);
-    // 같은 기간 값(새 객체)으로 다시 그리면 다시 읽지 않는다
-    await act(async () => { root.render(<UsageInsights range={{ from: 1000, to: 2000 }} onSelectSession={() => {}} />); });
-    await flush();
-    expect(urls.filter((u) => u.includes('/api/requests/top?'))).toHaveLength(1);
-    await act(async () => { root.render(<UsageInsights range={{ from: 3000, to: 4000 }} onSelectSession={() => {}} />); });
-    await flush();
-    const tops = urls.filter((u) => u.includes('/api/requests/top?'));
-    expect(tops).toHaveLength(2);
-    expect(tops[1]).toMatch(/from=3000&to=4000/);
-  });
-
-  it('둘 다 실패하면 조용히 숨는다', async () => {
-    mock(false);
-    await act(async () => { root.render(<UsageInsights onSelectSession={() => {}} />); });
-    await flush();
-    expect(urls).toHaveLength(2);
     expect(container.innerHTML).toBe('');
   });
 });
 
 describe('문구 — 4개 언어', () => {
-  it.each(LANGS)('%s', (lang) => {
+  const KEYS = [
+    'aria', 'label', 'label-tip', 'period', 'today-aria', 'ratio', 'typical', 'compare-tip', 'no-compare', 'history',
+    'no-compare-tip', 'day-tip', 'day-empty', 'method', 'method-input', 'method-output', 'method-cache-write',
+    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip',
+  ];
+  /** 칸 이름처럼 짧아야 하는 문구 — 영어도 짧게(최종본 6-8, 1024 폭). */
+  const SHORT = ['label', 'period', 'no-compare', 'method', 'top-label', 'top-period'];
+
+  it.each(LANGS)('%s — 키가 다 있고, 줄표·가운데점이 없다', (lang) => {
     const u = under(loadLocale(lang, 'ui'), 'usage-insights');
-    for (const k of ['aria', 'daily-label', 'daily-tip', 'day-tip', 'today', 'average', 'top-label', 'top-tip', 'top-row-tip']) {
-      expect(u?.[k], k).toBeTruthy();
-    }
-    expect(u['day-tip']).toContain('{{tokens}}');
-    expect(u['day-tip']).toContain('{{sessions}}');
-    expect(u.average).toContain('{{days}}');
+    for (const k of KEYS) expect(u?.[k], k).toBeTruthy();
+    for (const k of KEYS) expect(u[k], k).not.toMatch(/[·—–]/);
+    expect(u.ratio).toContain('{{ratio}}');
+    expect(u.history).toContain('{{days}}');
+  });
+
+  it.each(LANGS)('%s — 짧은 칸은 18자 이내', (lang) => {
+    const u = under(loadLocale(lang, 'ui'), 'usage-insights');
+    for (const k of SHORT) expect(u[k].length, `${k}: ${u[k]}`).toBeLessThanOrEqual(18);
   });
 });

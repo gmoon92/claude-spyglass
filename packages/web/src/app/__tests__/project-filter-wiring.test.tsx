@@ -106,9 +106,8 @@ describe('BrowseLayout — 프로젝트 필터', () => {
     expect(projectOf('/api/dashboard')).toContain('beta');
     expect(projectOf('/api/requests')).toContain('beta');
     expect(projectOf('/api/stats/cache')).toContain('beta');
-    // 사용량 한 줄(일별 추이·Top 요청)도
-    expect(projectOf('/api/stats/sessions/daily')).toContain('beta');
-    expect(projectOf('/api/requests/top')).toContain('beta');
+    // 홈 일별 카드(5.0 F05·AS-13)는 /api/usage/today 하나로 사용량·평소 대비·14일·비싼 세션을 받는다 — 프로젝트를 따른다.
+    expect(projectOf('/api/usage/today')).toContain('beta');
     // 왼쪽 카드 3장(토큰·캐시 적중률·활성)도
     expect(projectOf('/api/metrics/burn-rate')).toContain('beta');
     expect(projectOf('/api/metrics/cache-trend')).toContain('beta');

@@ -1,93 +1,131 @@
 /**
- * features/dashboard/UsageInsights.tsx — 대시보드 사용량 한 줄 (ux-clarity F3)
- *
- *   [일별 사용량 ▁▃▅▂▇ 오늘 1.2M · 쓴 날 9일 평균 0.8M] [토큰을 가장 많이 쓴 요청: 1) 3.1M 버그 고쳐줘 …]
+ * features/dashboard/UsageInsights.tsx — 홈 일별 카드: 오늘 사용량·평소 대비·14일 막대·비싼 세션 (4.17 F05·AS-13, 시안 v4)
  *
  * 책임:
- *  - "요즘 얼마나 쓰나": 최근 14일 날짜별 토큰 막대. 막대마다 날짜·토큰·세션 수 툴팁.
- *  - "어디에 토큰이 많이 들었나": 날짜 필터 기간 안에서 토큰을 가장 많이 쓴 요청 3개. 누르면 그 세션 상세로 간다.
- *  - 요청 한 줄은 사용자 입력·경로 원문이라 .usage-top-text 로 가리기(E4) 대상에 둔다.
- *  - 두 칸 모두 데이터가 없으면 아무것도 그리지 않는다(대시보드 나머지는 그대로).
+ *  - "오늘 많이 썼나": 큰 숫자는 오늘 사용량(비용 무게 — 토큰 종류마다 공개 단가 비율로 무게를 준 값, 청구 금액 아님).
+ *    옆에 "평소의 1.3배" 와 평소 값. 쓴 날이 7일 미만이면 "평소 비교 전" 과 쌓인 날 수(비교하지 않는다).
+ *  - "요즘 얼마나 쓰나": 최근 14일 사용량 막대(오늘 칸 표시, 빈 날은 "기록 없음").
+ *  - "어디에 많이 들었나": 오늘 사용량 큰 세션 3개. 누르면 그 세션 상세를 가장 큰 턴을 고른 채로 연다(호출처).
+ *    제목(첫 입력)·프로젝트는 가리기 대상(.usage-top-text·.usage-top-project).
+ *  - 보일 것이 없으면(14일 모두 0, 비싼 세션 없음, 읽기 실패) 아무것도 그리지 않는다.
+ *  문구는 한 줄 한 정보 — 줄표·가운데점을 쓰지 않는다(시안 v4 규칙).
  *
- * 의존성: lib/usage-insights-api.ts(useUsageInsights — 집계는 서버 두 API), lib/formatters(fmtToken·fmtDate),
- *   react-i18next(ui:usage-insights.*). 모양은 cache-panel.css(.cache-panel 행)와 같은 결.
- *
- * 호출 흐름: BrowseLayout .charts-inner(CachePanel 다음, 기본 화면에서만) → <UsageInsights range onSelectSession/>
- *   → useUsageInsights → <UsageInsightsView/>.
+ * 의존성: lib/usage-insights-api(useUsageToday — 계산은 서버 /api/usage/today), lib/formatters(fmtToken),
+ *   components/render/extract(extractFirstPrompt — 세션 행과 같은 제목), react-i18next(ui:usage-insights.*).
+ * 호출 흐름: BrowseLayout .charts-inner(기본 화면) → <UsageInsights project sessions onOpenSession/> → useUsageToday → View.
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fmtDate, fmtToken } from '../../lib/formatters';
-import { useUsageInsights, type DailyPoint, type TopRange, type TopRequest } from '../../lib/usage-insights-api';
+import { fmtToken } from '../../lib/formatters';
+import { extractFirstPrompt } from '../../components/render/extract';
+import { useUsageToday, type UsageToday } from '../../lib/usage-insights-api';
 
 const K = 'ui:usage-insights';
-/** 화면에 보일 요청 수. */
-const TOP_SHOWN = 3;
+
+/** 제목을 찾는 데 쓰는 세션 목록 행(sse-store 세션·프로젝트 세션). */
+export interface UsageSessionLike {
+  id: string;
+  project_name?: string | null;
+  first_prompt_payload?: string | null;
+}
 
 export interface UsageInsightsViewProps {
-  daily: DailyPoint[] | null;
-  top: TopRequest[] | null;
-  onSelectSession: (sessionId: string) => void;
+  data: UsageToday | null;
+  sessions: ReadonlyArray<UsageSessionLike>;
+  onOpenSession: (sessionId: string) => void;
+}
+
+/** 첫 입력 한 줄 — 없으면 null(호출처가 id 앞 8자로). */
+function titleOf(s: UsageSessionLike | undefined): string | null {
+  const p = s ? extractFirstPrompt(s.first_prompt_payload) : null;
+  const line = typeof p === 'string' ? p.split('\n')[0].trim() : '';
+  return line || null;
 }
 
 /** 순수 뷰. 보일 것이 없으면 null. */
-export function UsageInsightsView({ daily, top, onSelectSession }: UsageInsightsViewProps): ReactElement | null {
-  const { t } = useTranslation();
-  const days = daily && daily.some((d) => d.tokens > 0) ? daily : null;
-  const rows = (top ?? []).filter((r) => r.tokens > 0).slice(0, TOP_SHOWN);
-  if (!days && rows.length === 0) return null;
+export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsightsViewProps): ReactElement | null {
+  const { t, i18n } = useTranslation();
+  if (!data) return null;
+  const hasDays = data.days.some((d) => d.weight > 0);
+  const top = data.topSessions.filter((s) => s.weight > 0);
+  if (!hasDays && top.length === 0) return null;
 
-  const max = days ? Math.max(...days.map((d) => d.tokens)) : 0;
-  const today = days ? days[days.length - 1] : null;
-  // 평균은 쓴 날로만 나눈다 — 쉰 날(0)까지 14로 나누면 하루 사용량의 절반쯤으로 보여, 옆 '토큰 · 최근 24시간' 카드와
-  // 규모가 어긋나 보였다(ux-clarity X4). 정의(입력+출력+캐시 쓰기·읽기)는 카드와 같다.
-  const usedDays = days ? days.filter((d) => d.tokens > 0) : [];
-  const avg = usedDays.length ? usedDays.reduce((s, d) => s + d.tokens, 0) / usedDays.length : 0;
+  const max = Math.max(0, ...data.days.map((d) => d.weight));
+  const lastIdx = data.days.length - 1;
+  const dateFmt = new Intl.DateTimeFormat(i18n.language || undefined, { month: 'short', day: 'numeric' });
+  const byId = new Map(sessions.map((s) => [s.id, s]));
 
   return (
     <div className="usage-insights" role="group" aria-label={t(`${K}.aria`)}>
-      {days ? (
-        <div className="usage-section usage-daily">
-          <span className="cache-panel-label" data-tip={t(`${K}.daily-tip`)}>
-            {t(`${K}.daily-label`)}
-          </span>
-          <div className="usage-day-bars">
-            {days.map((d) => (
-              <span
-                key={d.date}
-                className="usage-day"
-                data-tip={t(`${K}.day-tip`, { date: d.date, tokens: fmtToken(d.tokens), sessions: d.sessions })}
-              >
-                <span className="usage-day-bar" style={{ height: `${max > 0 ? Math.round((d.tokens / max) * 100) : 0}%` }} />
-              </span>
-            ))}
-          </div>
-          <span className="usage-daily-sum">
-            {t(`${K}.today`, { tokens: fmtToken(today?.tokens) })}
-            {' · '}
-            {t(`${K}.average`, { days: usedDays.length, tokens: fmtToken(Math.round(avg)) })}
-          </span>
+      <div className="usage-section usage-daily">
+        <span className="cache-panel-label" data-tip={t(`${K}.label-tip`)}>
+          {t(`${K}.label`)} <span className="usage-period">{t(`${K}.period`)}</span>
+        </span>
+        <div className="usage-number">
+          <strong className="usage-weight" aria-label={t(`${K}.today-aria`, { weight: fmtToken(data.weight) })}>
+            {fmtToken(data.weight)}
+          </strong>
+          {data.ratio != null && data.typicalWeight != null ? (
+            <span className="usage-compare" data-tip={t(`${K}.compare-tip`)}>
+              <b>{t(`${K}.ratio`, { ratio: data.ratio })}</b>
+              <small>{t(`${K}.typical`, { weight: fmtToken(data.typicalWeight) })}</small>
+            </span>
+          ) : (
+            <span className="usage-compare usage-compare--none" data-tip={t(`${K}.no-compare-tip`)}>
+              <b>{t(`${K}.no-compare`)}</b>
+              <small>{t(`${K}.history`, { days: data.daysOfHistory })}</small>
+            </span>
+          )}
         </div>
-      ) : null}
-      {rows.length > 0 ? (
+        <div className="usage-day-bars">
+          {data.days.map((d, i) => {
+            const date = dateFmt.format(d.dayStart);
+            const tip = d.weight > 0
+              ? t(`${K}.day-tip`, { date, weight: fmtToken(d.weight) })
+              : t(`${K}.day-empty`, { date });
+            return (
+              <span key={d.dayStart} className={i === lastIdx ? 'usage-day is-today' : 'usage-day'} data-tip={tip} aria-label={tip}>
+                <span className="usage-day-bar" style={{ height: `${max > 0 ? Math.round((d.weight / max) * 100) : 0}%` }} />
+              </span>
+            );
+          })}
+        </div>
+        <details className="usage-method">
+          <summary>{t(`${K}.method`)}</summary>
+          <dl>
+            <dt>{t(`${K}.method-input`)}</dt><dd>× 1</dd>
+            <dt>{t(`${K}.method-cache-write`)}</dt><dd>× 1.25</dd>
+            <dt>{t(`${K}.method-cache-read`)}</dt><dd>× 0.1</dd>
+            <dt>{t(`${K}.method-output`)}</dt><dd>× 5</dd>
+          </dl>
+          <p>{t(`${K}.raw-today`, { tokens: fmtToken(data.tokens) })}</p>
+          <p>{t(`${K}.not-billing`)}</p>
+        </details>
+      </div>
+      {top.length > 0 ? (
         <div className="usage-section usage-top">
           <span className="cache-panel-label" data-tip={t(`${K}.top-tip`)}>
-            {t(`${K}.top-label`)}
+            {t(`${K}.top-label`)} <span className="usage-period">{t(`${K}.top-period`)}</span>
           </span>
           <ol className="usage-top-list">
-            {rows.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  className="usage-top-row"
-                  data-tip={t(`${K}.top-row-tip`, { tokens: fmtToken(r.tokens), time: fmtDate(r.timestamp) })}
-                  onClick={() => onSelectSession(r.sessionId)}
-                >
-                  <span className="usage-top-tokens">{fmtToken(r.tokens)}</span>
-                  <span className="usage-top-text">{r.text}</span>
-                </button>
-              </li>
-            ))}
+            {top.map((s) => {
+              const row = byId.get(s.sessionId);
+              const title = titleOf(row) ?? s.sessionId.slice(0, 8);
+              return (
+                <li key={s.sessionId}>
+                  <button
+                    type="button"
+                    className="usage-top-row"
+                    data-tip={t(`${K}.top-row-tip`, { weight: fmtToken(s.weight) })}
+                    onClick={() => onOpenSession(s.sessionId)}
+                  >
+                    <span className="usage-top-tokens">{fmtToken(s.weight)}</span>
+                    <span className="usage-top-text">{title}</span>
+                    {row?.project_name ? <span className="usage-top-project">{row.project_name}</span> : null}
+                  </button>
+                </li>
+              );
+            })}
           </ol>
         </div>
       ) : null}
@@ -95,15 +133,17 @@ export function UsageInsightsView({ daily, top, onSelectSession }: UsageInsights
   );
 }
 
-/** 대시보드 사용량 한 줄 — 읽기 전이거나 둘 다 실패하면 아무것도 그리지 않는다. */
+/** 홈 일별 카드 — 읽기 전이거나 실패하면 아무것도 그리지 않는다. */
 export function UsageInsights({
-  range,
-  onSelectSession,
+  project,
+  sessions,
+  onOpenSession,
 }: {
-  /** 대시보드 날짜 필터 기간 — "토큰을 가장 많이 쓴 요청" 에만 쓴다(일별 추이는 늘 최근 14일). */
-  range?: TopRange;
-  onSelectSession: (sessionId: string) => void;
+  /** 대시보드 프로젝트 필터(null/미지정 = 모든 프로젝트). */
+  project?: string | null;
+  sessions: ReadonlyArray<UsageSessionLike>;
+  onOpenSession: (sessionId: string) => void;
 }): ReactElement | null {
-  const { daily, top } = useUsageInsights(range);
-  return <UsageInsightsView daily={daily} top={top} onSelectSession={onSelectSession} />;
+  const data = useUsageToday(project);
+  return <UsageInsightsView data={data} sessions={sessions} onOpenSession={onOpenSession} />;
 }

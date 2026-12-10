@@ -119,7 +119,8 @@ html[data-privacy-mask] :is(
   .syslib-detail-content,
   .meta-doc-source-root,
   .settings-sheet-diag-row dd,
-  .usage-top-text
+  .usage-top-text,
+  .usage-top-project
 ) {
   filter: blur(5px);
   transition: filter var(--dur-fast) ease;
@@ -141,7 +142,8 @@ html[data-privacy-mask] :is(
   .syslib-detail-content,
   .meta-doc-source-root,
   .settings-sheet-diag-row dd,
-  .usage-top-text
+  .usage-top-text,
+  .usage-top-project
 ):is(:hover, :focus-within) {
   filter: none;
 }
