@@ -28,7 +28,9 @@ describe('storageRows — 본 줄', () => {
     const { main } = rows(FULL);
     expect(main.map((r) => r.id)).toEqual(['used', 'saved', 'disk-free', 'last-cleanup', 'retention']);
     expect(main[0]).toMatchObject({ labelKey: `${K}.used`, value: '1000B', tone: null });
-    expect(main[1]).toMatchObject({ value: '5000B', tone: 'good' });
+    // 압축으로 아낀 공간은 1차 숫자(사용) 아래 보조 줄 + 툴팁(기획 결정 msg_40eaff73a547).
+    expect(main[1]).toMatchObject({ value: '5000B', tone: 'good', secondary: true, tipKey: `${K}.saved-tip` });
+    expect(main[0].secondary).toBeFalsy();
     expect(main[2]).toMatchObject({ value: '9000B', tone: null });
     expect(main[3]).toMatchObject({ value: 'T777', sub: { key: `${K}.cleaned-sessions`, vars: { count: 12 } } });
     expect(main[4]).toMatchObject({ valueKey: { key: `${K}.retention-raw`, vars: { days: 30 } }, sub: { key: `${K}.retention-summary` } });

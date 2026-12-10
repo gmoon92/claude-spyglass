@@ -545,7 +545,7 @@
   "status.limits.rejected": "サブスクリプション上限に到達",
   "settings-view.sheet.storage.title": "ストレージ",
   "settings-view.sheet.storage.used": "使用量",
-  "settings-view.sheet.storage.saved": "圧縮による節約",
+  "settings-view.sheet.storage.saved": "圧縮で節約した容量",
   "settings-view.sheet.storage.disk-free": "ディスク空き容量",
   "settings-view.sheet.storage.last-cleanup": "最終整理",
   "settings-view.sheet.storage.retention": "保管",
@@ -666,5 +666,6 @@
   "top.cond.limits.throttled": "リクエスト拒否 {{count}} 回",
   "top.cond.limits.throttled-tip": "直近1時間の HTTP 429、最後は {{at}}。サブスクリプションの上限に達したという意味ではありません",
   "usage-insights.typical-zero": "普段この時刻まではほとんど使いません",
-  "usage-insights.today-none": "今日はまだ使用がありません"
+  "usage-insights.today-none": "今日はまだ使用がありません",
+  "settings-view.sheet.storage.saved-tip": "同じ内容を一度だけ保存して減らしたサイズです。圧縮しなければ、この分だけ多く使っていました。"
 }

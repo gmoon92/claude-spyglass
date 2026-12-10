@@ -28,8 +28,8 @@ function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
   return (
     <dl className="storage-kv">
       {rows.map((r) => (
-        <div className="storage-kv-row" key={r.id} data-storage-row={r.id}>
-          <dt className="storage-kv-label">{t(r.labelKey)}</dt>
+        <div className={`storage-kv-row${r.secondary ? ' storage-kv-row--secondary' : ''}`} key={r.id} data-storage-row={r.id}>
+          <dt className="storage-kv-label" data-tip={r.tipKey ? t(r.tipKey) : undefined}>{t(r.labelKey)}</dt>
           <dd className={`storage-kv-value${r.tone ? ` storage-kv-value--${r.tone}` : ''}`}>{r.value ?? text(t, r.valueKey)}</dd>
           <dd className="storage-kv-sub">{text(t, r.sub)}</dd>
         </div>
