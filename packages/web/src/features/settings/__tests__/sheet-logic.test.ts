@@ -16,8 +16,7 @@ import {
   proxyLine,
   serverLine,
   versionLine,
-  worseLevel,
-} from '../sheet-logic';
+  worseLevel, primaryFixLine } from '../sheet-logic';
 import type { DiagData, LadybugStatus, VersionInfo } from '../types';
 import { STATUS_EXAMPLE, withItem } from './status-fixture';
 
@@ -224,5 +223,17 @@ describe('문제일 때만 보이는 줄', () => {
     expect(conditionalLines(failed, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped`, action: { kind: 'restart-graph' } });
     const ready = diagWith({ graph: { ...diagWith().graph, client: { state: 'ready', error: null } } });
     expect(conditionalLines(ready, ladybugOk)).toHaveLength(0);
+  });
+});
+
+describe('primaryFixLine — 화면당 대표 색 단추 하나(주 화면 v4 S8)', () => {
+  const line = (id: string, level: 'ok' | 'warn' | 'error', kind?: string) => ({ id, level, labelKey: 'l', messageKey: 'm', ...(kind ? { action: { kind, labelKey: 'a' } } : {}) }) as Parameters<typeof primaryFixLine>[0][number];
+  it('오류 줄의 고치기가 먼저, 없으면 주의 줄의 고치기', () => {
+    expect(primaryFixLine([line('version', 'warn', 'open-update'), line('hooks', 'error', 'install-hooks'), line('proxy', 'warn', 'install-proxy')])).toBe('hooks');
+    expect(primaryFixLine([line('proxy', 'warn', 'install-proxy'), line('graph', 'warn', 'restart-graph')])).toBe('proxy');
+  });
+  it('업데이트·다시 확인·복사는 대표 색이 아니다, 고칠 것이 없으면 null', () => {
+    expect(primaryFixLine([line('version', 'warn', 'open-update'), line('x', 'error', 'copy'), line('y', 'warn', 'recheck')])).toBeNull();
+    expect(primaryFixLine([line('hooks', 'ok')])).toBeNull();
   });
 });

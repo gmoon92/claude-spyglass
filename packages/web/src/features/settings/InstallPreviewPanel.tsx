@@ -2,11 +2,12 @@
  * features/settings/InstallPreviewPanel.tsx — 연동 설치 미리보기와 되돌리기 확인 (E2·프록시)
  *
  * 책임: 사용자 파일을 고치는 설치(이벤트 수집 훅·API 사용량 프록시·연동 다시 설치)를 누르면 바로 쓰지 않고,
- *   바뀌는 곳을 먼저 보여 준다. 다시 설치는 두 칸(훅·프록시)을 한 번에 보이고 [적용] 하나로 둘 다 한다.
+ *   바뀌는 곳을 먼저 보여 주는 창(주 화면 v4 [고치기] 미리보기 — 한 문장 → 되돌릴 수 있나 → 버튼 → 접힌 목록 → 접힌 원문).
+ *   다시 설치는 두 칸(훅·프록시)을 한 번에 보이고 [적용] 하나로 둘 다 한다.
  *   - 훅 칸: Claude Code 설정 파일에서 바뀌는 이벤트와 "추가"·"바꿈", 다른 도구가 단 훅이 지워지면 경고.
  *     설정 파일이 깨져 있으면(unreadable) 설치할 수 없다고 알리고 [적용] 을 막는다 — 직접 고친 뒤 다시 누른다.
  *   - 프록시 칸: 셸 설정 파일에서 spyglass 블록을 더하는지·바꾸는지, 마커 밖 예전 claude() 함수가 남았는지.
- *   - 줄 단위 비교(- 지워짐 / + 생김)는 "바뀌는 내용 보기" 를 펼쳐야 보인다.
+ *   - 줄 단위 비교(- 지워짐 / + 생김)와 파일 위치는 "원문 비교와 파일 위치" 를 펼쳐야 보인다(가리기면 경로 가림).
  *   - [적용] 은 미리보기 지문을 함께 보낸다(그 사이 파일이 바뀌면 서버가 쓰지 않는다 — fix-actions).
  *   UndoConfirm 은 [되돌리기] 를 누른 뒤 한 번 더 확인하는 칸이다(설치 뒤 바꾼 내용도 함께 돌아가므로).
  *
@@ -14,7 +15,9 @@
  *
  * @module features/settings/InstallPreviewPanel
  */
-import type { ReactElement } from 'react';
+import { useEffect, useId, useRef, type ReactElement } from 'react';
+import { usePrivacyMask } from '../../lib/privacy-mask';
+import { ShellIcon } from '../../app/shell/ShellIcon';
 import type { HookPreviewData, ProxyPreviewData } from './types';
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
@@ -35,47 +38,38 @@ export function proxyDiffText(data: ProxyPreviewData): string {
   return [...data.removed.map((l) => `- ${l}`), ...data.added.map((l) => `+ ${l}`)].join('\n');
 }
 
-function HookSection({ t, data }: { t: T; data: HookPreviewData }): ReactElement {
+/** Claude Code 설정 파일 위치(훅 미리보기 응답에 경로가 없다 — 서버 settings/hook-install.ts 가 쓰는 곳). 번역하지 않는 값. */
+const CLAUDE_SETTINGS_PATH = '~/.claude/settings.json';
+const F = 'ui:fix';
+
+/** 훅 칸 — 한 문장(굵게) + 경고. 목록·원문은 버튼 아래 접힘(FixFolds). */
+function HookBlock({ t, data }: { t: T; data: HookPreviewData }): ReactElement {
   const changed = data.changes.filter((c) => c.kind !== 'unchanged');
   const foreign = changed.flatMap((c) => c.foreignRemoved.map((line) => `${c.event}: ${line}`));
   return (
-    <div className="install-preview-section" data-hook-section>
-      <div className="hook-preview-title">{t(`${P}.title`)}</div>
-      {data.unreadable && <div className="hook-preview-warn" data-preview-unreadable>{t(`${P}.unreadable`)}</div>}
-      {data.noop && <div className="hook-preview-note" data-preview-noop>{t(`${P}.noop`)}</div>}
-      {changed.length > 0 && (
-        <ul className="hook-preview-events">
-          {changed.map((c) => (
-            <li key={c.event} data-change={c.event} data-kind={c.kind}>
-              <code>{c.event}</code>{' '}
-              <span className="hook-preview-kind">{c.kind === 'added' ? t(`${P}.kind-added`) : t(`${P}.kind-replaced`)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="fix-block" data-hook-section>
+      <p className="fix-sentence">
+        <b>{data.noop ? <span data-preview-noop>{t(`${P}.noop`)}</span> : t(`${F}.hook-sentence`, { n: changed.length })}</b>
+      </p>
+      {data.unreadable && <p className="fix-warn" data-preview-unreadable><ShellIcon name="warn" />{t(`${P}.unreadable`)}</p>}
       {data.diff.spyglassDir !== 'unchanged' && (
-        <div className="hook-preview-note" data-preview-dir>{t(`${P}.dir`, { path: data.diff.spyglassDirAfter })}</div>
+        <p className="fix-note" data-preview-dir>{t(`${P}.dir`, { path: data.diff.spyglassDirAfter })}</p>
       )}
       {foreign.length > 0 && (
-        <div className="hook-preview-warn" data-preview-foreign>
-          {t(`${P}.foreign`, { n: foreign.length })}
-          <ul>
-            {foreign.map((line) => <li key={line}><code>{line}</code></li>)}
-          </ul>
+        <div className="fix-warn" data-preview-foreign>
+          <ShellIcon name="warn" />
+          <div>
+            {t(`${P}.foreign`, { n: foreign.length })}
+            <ul>{foreign.map((line) => <li key={line}><code>{line}</code></li>)}</ul>
+          </div>
         </div>
       )}
-      {changed.length > 0 && (
-        <details className="hook-preview-diff">
-          <summary>{t(`${P}.show-diff`)}</summary>
-          <pre>{diffText(data)}</pre>
-        </details>
-      )}
-      {!data.noop && <div className="hook-preview-note">{t(`${P}.backup-note`)}</div>}
     </div>
   );
 }
 
-function ProxySection({ t, data }: { t: T; data: ProxyPreviewData }): ReactElement {
+/** 프록시 칸 — 한 문장(굵게) + 무엇을 하나 + 경고. */
+function ProxyBlock({ t, data }: { t: T; data: ProxyPreviewData }): ReactElement {
   const what = data.noop
     ? t(`${PP}.noop`)
     : data.action === 'replaced'
@@ -84,18 +78,54 @@ function ProxySection({ t, data }: { t: T; data: ProxyPreviewData }): ReactEleme
         ? t(`${PP}.appended`)
         : t(`${PP}.created`);
   return (
-    <div className="install-preview-section" data-proxy-section data-action={data.action}>
-      <div className="hook-preview-title">{t(`${PP}.title`, { path: data.profilePath })}</div>
-      <div className="hook-preview-note" data-proxy-what>{what}</div>
-      {data.legacyUnmarked && <div className="hook-preview-warn" data-proxy-legacy>{t(`${PP}.legacy`)}</div>}
-      {!data.noop && (
-        <details className="hook-preview-diff">
-          <summary>{t(`${P}.show-diff`)}</summary>
-          <pre>{proxyDiffText(data)}</pre>
-        </details>
-      )}
-      {!data.noop && <div className="hook-preview-note">{t(`${PP}.backup-note`)}</div>}
+    <div className="fix-block" data-proxy-section data-action={data.action}>
+      {!data.noop && <p className="fix-sentence"><b>{t(`${F}.proxy-sentence`)}</b></p>}
+      <p className="fix-note" data-proxy-what>{what}</p>
+      {data.legacyUnmarked && <p className="fix-warn" data-proxy-legacy><ShellIcon name="warn" />{t(`${PP}.legacy`)}</p>}
     </div>
+  );
+}
+
+/** 접힌 목록 + 접힌 원문 비교·파일 위치(시안 순서: 버튼 다음). 가리기가 켜져 있으면 경로 대신 "경로 가림". */
+function HookFolds({ t, data, masked }: { t: T; data: HookPreviewData; masked: boolean }): ReactElement | null {
+  const changed = data.changes.filter((c) => c.kind !== 'unchanged');
+  if (changed.length === 0) return null;
+  return (
+    <>
+      <details className="fold">
+        <summary><ShellIcon name="chevron-down" />{t(`${F}.hook-list`, { n: changed.length })}</summary>
+        <ul className="fix-events">
+          {changed.map((c) => (
+            <li key={c.event} data-change={c.event} data-kind={c.kind}>
+              <code>{c.event}</code>{' '}
+              <span className="fix-kind">{c.kind === 'added' ? t(`${P}.kind-added`) : t(`${P}.kind-replaced`)}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+      <details className="fold hook-preview-diff">
+        <summary><ShellIcon name="chevron-down" />{t(`${F}.raw`)}</summary>
+        <p className="fix-path data-num">{masked ? t(`${F}.path-masked`) : CLAUDE_SETTINGS_PATH}</p>
+        <pre>{diffText(data)}</pre>
+      </details>
+    </>
+  );
+}
+
+function ProxyFolds({ t, data, masked }: { t: T; data: ProxyPreviewData; masked: boolean }): ReactElement | null {
+  if (data.noop) return null;
+  return (
+    <>
+      <details className="fold">
+        <summary><ShellIcon name="chevron-down" />{t(`${F}.proxy-list`, { n: data.added.length })}</summary>
+        <pre className="fix-lines">{data.added.join('\n')}</pre>
+      </details>
+      <details className="fold hook-preview-diff">
+        <summary><ShellIcon name="chevron-down" />{t(`${F}.raw`)}</summary>
+        <p className="fix-path data-num">{masked ? t(`${F}.path-masked`) : data.profilePath}</p>
+        <pre>{proxyDiffText(data)}</pre>
+      </details>
+    </>
   );
 }
 
@@ -105,32 +135,58 @@ export interface InstallPreviewPanelProps {
   hook?: HookPreviewData | null;
   proxy?: ProxyPreviewData | null;
   busy: boolean;
+  /** 적용이 실패했을 때 이유 — 창을 닫지 않고 안에 보인다(인터랙션 표 "실패하면 창 안에 이유"). */
+  error?: string | null;
   onApply: () => void;
   onCancel: () => void;
 }
 
-export function InstallPreviewPanel({ t, hook, proxy, busy, onApply, onCancel }: InstallPreviewPanelProps): ReactElement {
+/**
+ * [고치기] 미리보기 창(주 화면 v4 ST-1 · C-9 · AS-25, 시안 review-v4.js repairDialog()).
+ * 순서: 제목 → 무엇을 하는지 한 문장 → 되돌릴 수 있나 → [취소]·[적용] → 접힌 목록 → 접힌 원문 비교·파일 위치.
+ * 적용 중에는 [적용] 이 "적용 중" 으로 흐려지고, 실패하면 이유가 창 안에 남는다. Esc·바깥(배경) 누르기·[취소] 로 닫는다(적용 중 제외).
+ */
+export function InstallPreviewPanel({ t, hook, proxy, busy, error = null, onApply, onCancel }: InstallPreviewPanelProps): ReactElement {
   const loading = hook === null || proxy === null;
   // 깨진 settings.json 은 서버도 쓰지 않는다(409). 다시 설치도 훅부터 하므로 같이 막는다.
   const blocked = hook?.unreadable === true;
+  const [masked] = usePrivacyMask();
+  const titleId = useId();
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const titleKey = hook !== undefined && proxy !== undefined ? `${F}.title-both` : proxy !== undefined ? `${F}.title-proxy` : `${F}.title-hooks`;
+  const allNoop = (!hook || hook.noop) && (!proxy || proxy.noop);
+
+  useEffect(() => { cancelRef.current?.focus(); }, []);
+  useEffect(() => {
+    // capture — 전역 Esc 체인(상세 닫기 등)보다 먼저 받아 창만 닫는다.
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || busy) return;
+      e.stopPropagation(); e.preventDefault();
+      onCancel();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [busy, onCancel]);
+
   return (
-    <div className="hook-preview" data-install-preview role="group" aria-label={t(`${P}.apply`)}>
-      {loading && <div className="hook-preview-note">{t('ui:settings-view.loading')}</div>}
-      {hook && <HookSection t={t} data={hook} />}
-      {proxy && <ProxySection t={t} data={proxy} />}
-      <div className="hook-preview-actions">
-        <button
-          type="button"
-          className="settings-action-btn settings-action-primary"
-          data-preview-apply
-          disabled={loading || busy || blocked}
-          onClick={onApply}
-        >
-          {busy ? t('ui:settings-view.sheet.action.working') : t(`${P}.apply`)}
-        </button>
-        <button type="button" className="settings-action-btn settings-action-secondary" data-preview-cancel disabled={busy} onClick={onCancel}>
-          {t(`${P}.cancel`)}
-        </button>
+    <div className="fix-overlay" data-fix-overlay onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
+      <div className="fix-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-install-preview>
+        <h2 id={titleId}>{t(titleKey)}</h2>
+        {loading && <p className="fix-note">{t('ui:settings-view.loading')}</p>}
+        {hook && <HookBlock t={t} data={hook} />}
+        {proxy && <ProxyBlock t={t} data={proxy} />}
+        {!loading && !allNoop && <p className="fix-undo"><ShellIcon name="ok" />{t(`${F}.undo-note`)}</p>}
+        {error && <p className="fix-error" role="alert" data-preview-error><ShellIcon name="error" />{error}</p>}
+        <div className="fix-actions">
+          <button ref={cancelRef} type="button" className="control quiet" data-preview-cancel disabled={busy} onClick={onCancel}>
+            <ShellIcon name="close" /><span>{t(`${P}.cancel`)}</span>
+          </button>
+          <button type="button" className="control primary" data-preview-apply disabled={loading || busy || blocked} onClick={onApply}>
+            <ShellIcon name="ok" /><span>{busy ? t('ui:settings-view.sheet.action.working') : t(`${P}.apply`)}</span>
+          </button>
+        </div>
+        {hook && <HookFolds t={t} data={hook} masked={masked} />}
+        {proxy && <ProxyFolds t={t} data={proxy} masked={masked} />}
       </div>
     </div>
   );

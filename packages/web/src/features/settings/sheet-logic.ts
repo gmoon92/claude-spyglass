@@ -256,3 +256,18 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
   }
   return lines;
 }
+
+/** 대표 색이 될 수 있는 고치기 — 사용자 파일·서버를 고친다. 업데이트·다시 확인·복사는 보조 단추. */
+const PRIMARY_FIX_KINDS: ReadonlySet<string> = new Set(['install-hooks', 'install-proxy', 'install-graph', 'restart-graph']);
+
+/**
+ * 화면당 대표 색 단추 하나(주 화면 v4 S8 — "설정에 대표 색 버튼 넷 → 가장 급한 [고치기] 하나"). 보이는 순서대로
+ * 오류 줄의 고치기가 먼저, 없으면 주의 줄의 고치기. 고칠 것이 없으면 null(대표 색 단추 없음).
+ */
+export function primaryFixLine(lines: readonly SheetLine[]): string | null {
+  for (const level of ['error', 'warn'] as const) {
+    const hit = lines.find((l) => l.level === level && l.action && PRIMARY_FIX_KINDS.has(l.action.kind));
+    if (hit) return hit.id;
+  }
+  return null;
+}

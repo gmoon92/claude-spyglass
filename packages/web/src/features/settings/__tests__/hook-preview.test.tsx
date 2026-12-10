@@ -125,8 +125,11 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
       ['Stop', 'added'],
     ]);
     expect(panel.querySelector('[data-preview-foreign]')!.textContent).toContain(`PreToolUse: ${OTHER}`);
-    expect(panel.querySelector('pre')!.textContent).toBe(`PreToolUse\n- ${OTHER}\n+ ${SPY}\n\nStop\n+ ${SPY}`);
-    expect(panel.textContent).toContain(`${K}.preview.backup-note`);
+    // 원문 비교는 버튼 아래 접힘 "원문 비교와 파일 위치"(주 화면 v4 [고치기] 창 순서).
+    expect(panel.querySelector('.hook-preview-diff pre')!.textContent).toBe(`PreToolUse\n- ${OTHER}\n+ ${SPY}\n\nStop\n+ ${SPY}`);
+    expect(panel.getAttribute('role')).toBe('dialog');
+    expect(panel.textContent).toContain('ui:fix.hook-sentence');
+    expect(panel.textContent).toContain('ui:fix.undo-note');
   });
 
   it('[취소] 하면 쓰지 않고 닫힌다', async () => {
@@ -296,8 +299,8 @@ describe('hooks-api — 미리보기·되돌리기 호출', () => {
 describe('E2 문구 키 — 4개 언어', () => {
   const KEYS = [
     'result.hooks-changed', 'result.undo-ok', 'result.undo-failed', 'result.hooks-unreadable', 'hint.hooks.settings-broken',
-    'preview.title', 'preview.noop', 'preview.unreadable', 'preview.kind-added', 'preview.kind-replaced', 'preview.dir',
-    'preview.foreign', 'preview.show-diff', 'preview.backup-note', 'preview.apply', 'preview.cancel',
+    'preview.noop', 'preview.unreadable', 'preview.kind-added', 'preview.kind-replaced', 'preview.dir',
+    'preview.foreign', 'preview.apply', 'preview.cancel',
     'undo.button', 'undo.title', 'undo.confirm', 'undo.apply',
   ];
   it.each(LANGS)('%s', (lang) => {
