@@ -71,6 +71,19 @@ describe('listHitRateEvents', () => {
     ]);
   });
 
+  it('출처가 저장된 프롬프트는 payload 를 풀지 않는다 — 미분류 행만 풀고 그 수를 준다(콜드 응답 시간)', () => {
+    const before = listHitRateEvents(db.instance, { fromTs: now, toTs: now + 1000 });
+    expect(before.decoded_prompts).toBe(3); // 전부 미분류(NULL)
+    db.instance.query("UPDATE requests SET prompt_origin = 'human' WHERE turn_id IN ('T1', 'U1') AND type = 'prompt'").run();
+    const after = listHitRateEvents(db.instance, { fromTs: now, toTs: now + 1000 });
+    expect(after.decoded_prompts).toBe(1); // T2 만
+    expect(after.prompts.map((p) => [p.turn_id, p.stored_origin, p.text])).toEqual([
+      ['T1', 'human', null],
+      ['T2', null, '<task-notification>x'],
+      ['U1', 'human', null],
+    ]);
+  });
+
   it('Skill 호출은 활성 행만, Bash 는 앞 80자와 잘림 여부, turn_id 없는 행은 뺀다', () => {
     const ev = listHitRateEvents(db.instance, { fromTs: now, toTs: now + 1000 });
     // timestamp: 지침 적용 중 판정(앞서 부른 뒤 압축이 있었나)에 쓴다.
