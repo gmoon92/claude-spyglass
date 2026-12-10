@@ -36,6 +36,7 @@ import { Skeleton } from '../../components/Skeleton';
 import { useAnomalyStore } from '../../stores/anomaly-store';
 import { rowKeyProps } from '../../lib/keyboard-a11y';
 import { useSessionsContext } from './use-sessions-context';
+import { useSessionsActivity } from './use-sessions-activity';
 
 /** 가상 'user (global)' 행 식별자 — 원본 left-panel.js:17 GLOBAL_PROJECT_KEY 1:1. metadocs 전용. */
 export const GLOBAL_PROJECT_KEY = '__global__';
@@ -426,6 +427,8 @@ export function SessionList({
   const list = sortSessions(selectedProject ? sessions.filter((s) => s.project_name === selectedProject) : [...sessions]);
   // 보이는 세션들의 현재 컨텍스트 % — 행 칩(ux-clarity F1). 훅이라 이른 반환보다 앞에서 부른다.
   const ctxById = useSessionsContext(list.map((s) => s.id));
+  // 보이는 세션들의 한 일 요약 — 행 둘째 줄(4.17 F08). 못 받은 세션은 null 로 넘겨 자리만 잡는다.
+  const activityById = useSessionsActivity(list.map((s) => s.id));
   if (!list.length) {
     // 로딩 중 → 스켈레톤 행(테이블 구조 유지). "데이터 없음"이 fetch 대기 중 뜨는 오해를 막는다.
     if (loading) {
@@ -473,7 +476,7 @@ export function SessionList({
         // SessionRow(P2-04)는 onClick 미보유 — cloneElement 로 <tr> 루트에 비침습 주입.
         //   키보드(ops #29)도 같은 자리에서 — Tab 으로 닿고 Enter·Space 로 고른다, 고른 행은 aria-selected.
         const isSelected = selectedSession === s.id;
-        const row = SessionRow({ s, isSelected, ctx: ctxById[s.id] ?? null });
+        const row = SessionRow({ s, isSelected, ctx: ctxById[s.id] ?? null, activity: activityById[s.id] ?? null });
         const select = (): void => onSelectSession?.(s.id);
         return cloneElement(row, {
           key: s.id,
