@@ -164,3 +164,12 @@ describe('띠 — U-2 완료 띠는 정상 색·확인 아이콘, 5초 뒤 저�
     expect(renderToStaticMarkup(<UpdateBands restarting={false} done={null} doneUrl={null} onCloseDone={noop} />)).toBe('');
   });
 });
+
+// 5.0.0 #8(디자이너 4 반복 동작 대조): 실패 '자세히' 접힘이 브라우저 기본 삼각형이었다 — 공용 Chevron 으로.
+describe('UpdateDialog — 실패 자세히 접힘 표시', () => {
+  it('summary 에 공용 Chevron', () => {
+    const html = dialog({ state: 'failed', failure: { reason: 'local-changes', log: ['error: x'] } });
+    expect(html).toMatch(/<summary[^>]*><svg[^>]*class="[^"]*update-dialog-chevron[^"]*"[^>]*data-dir="right"/);
+  });
+});
+

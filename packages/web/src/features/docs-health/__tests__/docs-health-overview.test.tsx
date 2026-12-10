@@ -186,6 +186,12 @@ describe('클릭', () => {
     expect(copy).toHaveBeenCalledWith(expect.stringContaining('old-report'));
     expect(host.textContent).toContain('ui:docs-health.cleanup.copied');
   });
+  // 5.0.0 #8(디자이너 4 반복 동작 대조): 접힘 표시가 CSS 글자 '▸/▾' 였다 — 공용 Chevron 으로.
+  it('정리 후보 접힘 머리에 공용 Chevron(글자 삼각형 아님)', () => {
+    mount(<DocsHealthCleanup data={parsed(mergedData())} copy={async () => true} />);
+    const sum = host.querySelector('details.dh-cleanup > summary')!;
+    expect(sum.querySelector('svg.dh-cleanup-chevron[data-dir]')).not.toBeNull();
+  });
   it('이름이 바뀐 문서는 3줄만 보이고 나머지는 더 보기로 편다', () => {
     const raw = mergedData();
     raw.ghost = Array.from({ length: 5 }, (_, i) => ({ kind: 'skill', name: `old-${i}`, calls: 5 - i, last_used_at: null }));

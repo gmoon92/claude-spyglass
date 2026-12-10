@@ -15,7 +15,7 @@
 import { memo, useEffect, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
-import { Refresh, StatusActive, StatusEnded, Warn } from '../../components/design-system/icons';
+import { Chevron, Refresh, StatusActive, StatusEnded, Warn } from '../../components/design-system/icons';
 import { progressSteps, showTag, type PrimaryKind } from './update-model';
 import type { ReleaseNotes } from './update-api';
 
@@ -198,7 +198,8 @@ function Failed({ info, primary, copied, onPrimary, onLater, onCopyCommand }: Up
         </div>
         {log.length ? (
           <details className="update-dialog-details">
-            <summary>{t('ui:update.failed.details')}</summary>
+            {/* 접힘 표시 — 브라우저 기본 삼각형 대신 공용 Chevron(5.0.0 #8). */}
+            <summary><Chevron className="update-dialog-chevron" size={12} aria-hidden="true" />{t('ui:update.failed.details')}</summary>
             <pre>{log.join('\n')}</pre>
           </details>
         ) : null}
