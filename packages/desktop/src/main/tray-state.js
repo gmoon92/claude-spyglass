@@ -130,6 +130,13 @@ export function trayBesideText(j, ctx) {
     : desktopText(ctx.locale).tray.percent(Math.round(j.quota.pct));
 }
 
+/**
+ * 창에서 열 주소 — 웹 app/browse-route.ts 와 같은 모양(ADR-417 ADR-001: URL 이 화면 상태의 출처).
+ *   세션 상세 /sessions/:id(id 는 인코딩), 홈 한도 칸 /#limits(칸이 그려지면 웹이 스크롤한다).
+ */
+const sessionPath = (id) => `/sessions/${encodeURIComponent(id)}`;
+const LIMITS_PATH = '/#limits';
+
 /** ④ 에 보이는 손볼 세션 수 — 넘치면 "세션 더 보기 n개" 한 줄(기획 상태 변형). */
 const ATTENTION_ROWS = 3;
 
@@ -182,9 +189,8 @@ export function trayMenuRows(j, ctx) {
       break;
     case 'external-down': status.push(row(t.externalDown, { detail: lastCheck, action: { type: 'show-recovery' } })); break;
     case 'hooks': status.push(row(t.hooks, { detail: lastCheck, action: open('/settings#hooks') })); break;
-    // 홈에 한도 칸 앵커가 아직 없다 — 홈으로(시안 목적지 "홈 → 구독 한도").
     case 'quota-rejected':
-      status.push(row(j.quota.window === 'five' ? t.quotaRejectedFive : t.quotaRejectedWeek, { detail: reset(j.quota.resetsAt), action: open('/') }));
+      status.push(row(j.quota.window === 'five' ? t.quotaRejectedFive : t.quotaRejectedWeek, { detail: reset(j.quota.resetsAt), action: open(LIMITS_PATH) }));
       break;
     case 'gap': status.push(row(t.gap, { action: open('/') })); break;
     // 설정 화면에 저장 공간 구역(앵커)이 아직 없다 — 설정 첫 화면으로(SettingsSheet SETTINGS_SECTION_IDS).
@@ -200,7 +206,7 @@ export function trayMenuRows(j, ctx) {
   if (showDetail && ctx.limits) {
     for (const [key, name] of [['week', t.quotaWeek], ['five', t.quotaFive]]) {
       const w = ctx.limits[key];
-      if (w) quota.push(row(name, { value: t.percent(Math.round(w.pct)), detail: reset(w.resetsAt), action: open('/') }));
+      if (w) quota.push(row(name, { value: t.percent(Math.round(w.pct)), detail: reset(w.resetsAt), action: open(LIMITS_PATH) }));
     }
   }
 
@@ -214,9 +220,9 @@ export function trayMenuRows(j, ctx) {
   // ④ 손볼 세션 — 가리기가 켜져 있으면 이름 대신 번호(화면 공유 중 메뉴를 열어도 세션 이름이 드러나지 않게, 기획 결정 2).
   const attention = showDetail ? ctx.attention ?? [] : [];
   const sessions = attention.slice(0, ATTENTION_ROWS).map((a, i) => row(ctx.masked ? t.maskedSession(i + 1) : a.name, a.reason.kind === 'failures'
-    ? { value: t.times(a.reason.streak), detail: t.attentionFailures(a.reason.tool), action: open(`/?session=${encodeURIComponent(a.id)}`) }
-    // 세션 상세는 아직 주소로 열 수 없다(웹이 ?session= 을 읽으면 그 세션) — 지금은 홈이 열린다.
-    : { value: t.percent(a.reason.pct), detail: t.attentionContext, action: open(`/?session=${encodeURIComponent(a.id)}`) }));
+    ? { value: t.times(a.reason.streak), detail: t.attentionFailures(a.reason.tool), action: open(sessionPath(a.id)) }
+    : { value: t.percent(a.reason.pct), detail: t.attentionContext, action: open(sessionPath(a.id)) }));
+  // 세션 목록 화면은 4.18 — 그때까지 "세션 더 보기" 는 홈(왼쪽 세션 목록).
   if (attention.length > ATTENTION_ROWS) sessions.push(row(t.attentionMore, { value: t.count(attention.length - ATTENTION_ROWS), action: open('/') }));
 
   // ⑤ 업데이트 — 버전은 배지, 누르면 기존 확인 창.
