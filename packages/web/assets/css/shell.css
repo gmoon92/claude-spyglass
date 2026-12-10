@@ -246,3 +246,8 @@ button.top-badge { cursor: pointer; }
 .getting-started .steps > li.is-todo > span:first-child, .getting-started .steps > li.is-now > span:first-child { border-color: var(--brand); color: var(--brand); }
 .getting-started .steps > li.is-done > span:first-child { border-color: var(--ok); color: var(--ok); }
 .right-panel > .notice { flex: none; }
+
+/* 확인 중(#3) — 빈 점 대신 작은 진행 표시. 모션 줄이기면 돌지 않는다. */
+.app-status .top-spin { width: 12px; height: 12px; color: var(--text-3); animation: top-spin 1.2s linear infinite; }
+@keyframes top-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .app-status .top-spin { animation: none; } }

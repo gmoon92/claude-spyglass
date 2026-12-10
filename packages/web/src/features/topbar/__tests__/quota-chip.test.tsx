@@ -46,6 +46,9 @@ describe('QuotaChipView — 마크업', () => {
     const html = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={Date.now()} count429={3} last429At={Date.now()} initiallyOpen />);
     expect(html).toContain('class="quota-fly"');
     expect(html).toContain('data-quota-row="empty"');
+    // #7 줄표 대신 "정보 없음"(흐림)
+    expect(html).toContain('ui:quota.no-value');
+    expect(html).not.toContain('>—<');
     expect(html).toContain('data-quota-row="warning"');
     expect(html).toContain('ui:quota.throttled');
     const no429 = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={null} last429At={null} initiallyOpen />);
@@ -66,8 +69,10 @@ describe('QuotaChipView — 열고 닫기', () => {
   const chip = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>('.quota-chip')!;
   const fly = (): Element | null => container.querySelector('.quota-fly');
 
-  it('누르면 열리고 바깥을 누르면 닫힌다', () => {
+  it('누르면 열리고 바깥을 누르면 닫힌다 — 열린 동안은 단추 툴팁을 숨긴다(#6, 팝오버 첫 줄을 가림)', () => {
+    expect(chip().getAttribute('data-tip')).not.toBeNull();
     act(() => chip().click());
+    expect(chip().getAttribute('data-tip')).toBeNull();
     expect(chip().getAttribute('aria-expanded')).toBe('true');
     expect(fly()).not.toBeNull();
     act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });

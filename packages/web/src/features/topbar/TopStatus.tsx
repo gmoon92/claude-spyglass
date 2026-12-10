@@ -32,12 +32,24 @@ export const NARROW_QUERY = '(max-width: 1279px)';
 export function useTopStatus(connected: boolean): { view: View; limits: StatusItem<'limits'> | undefined } {
   const { t } = useTranslation();
   const { data, loading } = useStatus();
+  // 마지막으로 받은 기록 시각 — 끊긴 동안(data 가 사라져도) 보조로 쓴다.
+  const lastEventRef = useRef<number | null>(null);
+  const hooksAt = (data?.items.find((i) => i.id === 'hooks')?.detail as { lastEventAt?: number | null } | undefined)?.lastEventAt;
+  if (typeof hooksAt === 'number') lastEventRef.current = hooksAt;
+  // "n분 전" 이 멈춰 보이지 않게 1분마다 다시 계산한다(T-5 — 새 요청은 하지 않음).
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((n) => n + 1), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
   const view = useMemo(() => buildTopStatus({
     status: data, connected, loading,
     t: (k, v) => t(k, v) as unknown as string,
     rel: (ts) => (ts ? fmtRelative(ts) : ''),
     now: Date.now(),
-  }), [data, connected, loading, t]);
+    lastEventAt: lastEventRef.current,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [data, connected, loading, t, tick]);
   const limits = data?.items.find((i): i is StatusItem<'limits'> => i.id === 'limits');
   return { view, limits };
 }
@@ -97,7 +109,9 @@ export function TopStatusView({ view, maxChips = MAX_CHIPS, onGo }: TopStatusVie
   return (
     <>
       <span className={`overall ${tone}`} data-overall={tone}>
-        <span className={`signal signal--${tone}`} aria-hidden="true" />
+        {view.overall.busy
+          ? <ShellIcon name="pending" className="top-spin" />
+          : <span className={`signal signal--${tone}`} aria-hidden="true" />}
         <b>{label}</b>
         {/* 문제일 때 보조 자리는 가장 급한 이유 — 그 칸은 조건 칸에서 빠지므로 여기서 눌러 설정의 그 줄로 간다. */}
         {sub && subPath ? (

@@ -90,7 +90,8 @@ describe('readStatusLimits — 서버 한도 판정(F04 /api/status limits)', ()
   });
   it('서버 reason 을 그대로 — 요청 거절이면 429 횟수·마지막 시각을 싣는다', () => {
     expect(readStatusLimits(item('ok'))).toMatchObject({ reason: 'ok', count429: 0 });
-    expect(readStatusLimits(item('throttled', { count_429_1h: 3, last_429_at: NOW - 60000 }))).toMatchObject({ reason: 'throttled', count429: 3, last429At: NOW - 60000 });
+    // 결정 A — 한도 칸 판정은 헤더 status(여기선 둘 다 allowed → ok), 429 횟수·마지막 시각은 남긴다
+    expect(readStatusLimits(item('throttled', { count_429_1h: 3, last_429_at: NOW - 60000 }))).toMatchObject({ reason: 'ok', count429: 3, last429At: NOW - 60000 });
     expect(readStatusLimits(item('warning', { seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } }))).toMatchObject({ reason: 'warning', bind: 'week' });
   });
   it('값 없음(no-data)·창이 모두 없음이면 null', () => {
@@ -102,3 +103,20 @@ describe('readStatusLimits — 서버 한도 판정(F04 /api/status limits)', ()
     expect(c.tone).toBe('neutral');
   });
 });
+
+describe('한도 칸 색은 헤더 판정만(기획자 대장 결정 A msg_f58d4f588a49)', () => {
+  const item = (reason: string, seven: Record<string, unknown>) => ({
+    reason,
+    detail: { five_hour: { used_percentage: 62, resets_at: at(11, 15, 40), status: 'allowed' }, seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), ...seven }, observed_at: NOW - 60000, count_429_1h: 3, last_429_at: NOW - 60000 },
+  });
+  it('서버 reason 이 throttled 여도 창이 allowed_warning 이면 주의 색 — 429 횟수는 남는다', () => {
+    const q = readStatusLimits(item('throttled', { status: 'allowed_warning' }))!;
+    expect(q).toMatchObject({ reason: 'warning', bind: 'week', count429: 3 });
+    expect(quotaChip(q, NOW, 'ko', t).tone).toBe('warning');
+  });
+  it('throttled + 창 rejected 면 오류 색, 창이 모두 allowed 면 회색', () => {
+    expect(readStatusLimits(item('throttled', { status: 'rejected' }))!.reason).toBe('rejected');
+    expect(quotaChip(readStatusLimits(item('throttled', { status: 'allowed' }))!, NOW, 'ko', t).tone).toBe('neutral');
+  });
+});
+
