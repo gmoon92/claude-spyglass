@@ -80,7 +80,7 @@ function tokensTotal(r: { tokens_input: number; tokens_output: number; cache_cre
  *   2) runs: 실행 단위 → 대표 agent_type·훅 기록 모델·시각 범위
  *   3) run_calls: 실행의 api_request_id 집합(중복 제거) ↔ proxy 실측 모델·토큰
  *   4) run_model: 실행의 모델 = proxy 모델 중 가장 많이 쓰인 것(없으면 호출자가 훅 기록 모델로), 토큰 합
- * 호출자: getSubagentUsage(종류 × 모델 집계).
+ * 호출자: getSubagentUsage(종류 × 모델 집계), getSessionSubagentRuns(세션의 실행별 값).
  */
 function runCtes(where: string): string {
   return `    WITH sub AS (
@@ -168,3 +168,94 @@ export function getSubagentUsage(db: Database, opts: SubagentUsageOptions = {}):
   });
 }
 
+/** 세션 안 서브에이전트 실행 하나의 실제 사용량 (GET /api/sessions/:id/subagent-usage, 4.17 F26). */
+export interface SessionSubagentRun {
+  agent_id: string;
+  agent_type: string;
+  /** 이 실행을 부른 Agent 호출의 tool_use_id — 세션 상세 칩과 잇는 키. 부모를 모르면 null(훅 경로). */
+  agent_tool_use_id: string | null;
+  /** Agent 호출이 있던 턴. 부모를 모르면 실행 첫 행의 턴. */
+  turn_id: string | null;
+  model: string;
+  model_source: 'proxy' | 'requests';
+  api_requests: number;
+  tokens_input: number;
+  tokens_output: number;
+  cache_creation_tokens: number;
+  cache_read_tokens: number;
+  tokens_total: number;
+  first_at: number;
+  last_at: number;
+}
+
+/** 부모를 거슬러 오르는 최대 단계. Skill·Task 가 겹겹이 있어도 이보다 깊지 않다(무한 반복 방지). */
+const MAX_PARENT_DEPTH = 8;
+
+/**
+ * 세션의 서브에이전트 실행별 실제 사용량. 시작 시각 순.
+ *
+ * 칩 숫자(부모가 Agent 를 부른 응답의 토큰)와 달리 서브에이전트가 스스로 쓴 양이다. 모델·토큰은 runCtes 를 그대로
+ * 써서 /api/stats/subagents 와 같은 값을 낸다(같은 실행이면 합이 같다).
+ *
+ * Agent 호출과 잇기: 실행 행의 parent_tool_use_id 를 따라 올라가 tool_name='Agent' 행을 찾는다.
+ *  - 서브에이전트 안의 Skill/Task 를 부모로 가진 행은 그 Skill/Task 의 부모로 한 번 더 오른다(같은 실행 안에서만).
+ *  - Agent 행은 다른 실행(또는 메인)의 것이어야 한다 — 중첩 서브에이전트는 가장 가까운 Agent 에 붙는다.
+ *  - 여러 Agent 에 닿으면 가장 가까운 것, 같으면 더 많은 행이 가리키는 것.
+ *  - 훅 경로 자식은 parent 가 비어 있을 수 있다(hook/persist.ts 의 모호 보류) → agent_tool_use_id=null.
+ *    같은 턴에 같은 종류를 여럿 부르면 이렇게 남는 일이 많다(운영 사본 실행 39개 중 21개).
+ *    칩이 같은 턴의 같은 종류를 묶어 보일 때는 (turn_id, agent_type) 로 더하면 빠짐이 없다 —
+ *    운영 사본 20묶음 모두 Agent 호출 수와 실행 수가 같았다.
+ */
+export function getSessionSubagentRuns(db: Database, sessionId: string): SessionSubagentRun[] {
+  const sql = `
+    ${runCtes('r.agent_id IS NOT NULL AND r.session_id = ?')},
+    up(agent_id, tid, depth) AS (
+      SELECT DISTINCT agent_id, parent_tool_use_id, 0 FROM sub WHERE parent_tool_use_id IS NOT NULL
+      UNION
+      SELECT up.agent_id, p.parent_tool_use_id, up.depth + 1
+        FROM up
+        JOIN requests p ON p.tool_use_id = up.tid AND p.session_id = ?
+       WHERE p.agent_id = up.agent_id
+         AND p.tool_name <> 'Agent'
+         AND p.parent_tool_use_id IS NOT NULL
+         AND up.depth < ${MAX_PARENT_DEPTH}
+    ),
+    agent_hits AS (
+      SELECT up.agent_id, a.tool_use_id, MAX(a.turn_id) AS turn_id, MIN(up.depth) AS depth, COUNT(*) AS hits
+        FROM up
+        JOIN requests a ON a.tool_use_id = up.tid AND a.session_id = ?
+       WHERE a.tool_name = 'Agent'
+         AND (a.agent_id IS NULL OR a.agent_id <> up.agent_id)
+       GROUP BY up.agent_id, a.tool_use_id
+    ),
+    agent_link AS (
+      SELECT agent_id, tool_use_id, turn_id FROM (
+        SELECT agent_id, tool_use_id, turn_id,
+               ROW_NUMBER() OVER (PARTITION BY agent_id ORDER BY depth ASC, hits DESC, tool_use_id) AS rn
+          FROM agent_hits
+      ) WHERE rn = 1
+    )
+    SELECT runs.agent_id                                          AS agent_id,
+           runs.agent_type                                        AS agent_type,
+           al.tool_use_id                                         AS agent_tool_use_id,
+           COALESCE(al.turn_id,
+             (SELECT s3.turn_id FROM sub s3
+               WHERE s3.agent_id = runs.agent_id AND s3.turn_id IS NOT NULL
+               ORDER BY s3.timestamp LIMIT 1))                    AS turn_id,
+           COALESCE(rm.proxy_model, runs.hook_model, 'unknown')   AS model,
+           CASE WHEN rm.proxy_model IS NOT NULL THEN 'proxy' ELSE 'requests' END AS model_source,
+           COALESCE(rm.api_requests, 0)                           AS api_requests,
+           COALESCE(rm.ti, 0)                                     AS tokens_input,
+           COALESCE(rm.t_out, 0)                                  AS tokens_output,
+           COALESCE(rm.tcc, 0)                                    AS cache_creation_tokens,
+           COALESCE(rm.tcr, 0)                                    AS cache_read_tokens,
+           runs.first_at                                          AS first_at,
+           runs.last_at                                           AS last_at
+      FROM runs
+      LEFT JOIN run_model rm ON rm.agent_id = runs.agent_id
+      LEFT JOIN agent_link al ON al.agent_id = runs.agent_id
+     ORDER BY runs.first_at, runs.agent_id`;
+
+  const rows = db.query(sql).all(sessionId, sessionId, sessionId) as Array<Omit<SessionSubagentRun, 'tokens_total'>>;
+  return rows.map((r) => ({ ...r, tokens_total: tokensTotal(r) }));
+}
