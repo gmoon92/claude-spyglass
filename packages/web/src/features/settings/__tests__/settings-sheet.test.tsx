@@ -164,13 +164,13 @@ describe('SettingsSheet', () => {
     expect(recheckVersion).not.toHaveBeenCalled();
   });
 
-  it('정상이면 초록 줄 네 개뿐이고 고치기 버튼이 없다', async () => {
+  it('정상이면 초록 줄(연결 넷 + 관계 그래프)뿐이고 고치기 버튼이 없다', async () => {
     await mount(ALL_OK);
-    // 상태 줄 넷(맨 아래 '화면 언어' 줄은 고르기 칸이라 판정 줄이 아니다).
-    const lines = $$('.sheet-line:not([data-line="language"])');
-    expect(lines.map((l) => l.dataset.line)).toEqual(['version', 'hooks', 'proxy', 'config']);
+    // 판정 줄(언어 고르기 줄·진단 정보 복사 줄은 판정 줄이 아니다).
+    const lines = $$('.sheet-line:not([data-line="language"]):not([data-line="diag-info"])');
+    expect(lines.map((l) => l.dataset.line)).toEqual(['version', 'hooks', 'proxy', 'config', 'graph']);
     expect(lines.every((l) => l.classList.contains('sheet-line--ok'))).toBe(true);
-    expect($$('.sheet-line-action')).toHaveLength(0);
+    expect($$('.sheet-line-action:not(.is-quiet)')).toHaveLength(0);
     expect($('[data-line="config"]')!.textContent).toContain(`${K}.server.data-size`);
   });
 
@@ -192,8 +192,8 @@ describe('SettingsSheet', () => {
     expect(last.querySelector('select')).not.toBeNull();
     // ④ 진단 정보 복사는 대표 색이 아닌 quiet 단추.
     const copy = $('[data-copy-diagnostics]')!;
-    expect(copy.classList.contains('settings-action-primary')).toBe(false);
-    expect(copy.classList.contains('settings-action-quiet')).toBe(true);
+    expect(copy.classList.contains('is-primary')).toBe(false);
+    expect(copy.classList.contains('is-quiet')).toBe(true);
   });
 
   describe('저장 공간(F30)', () => {
@@ -268,12 +268,12 @@ describe('SettingsSheet', () => {
         { id: 'limit-headers', level: 'warn', reason: 'not-read', detail: {} },
       ],
     });
-    const diag = $$('#diagnostics .sheet-line');
+    const diag = $$('#diagnostics .sheet-line:not([data-line="graph"]):not([data-line="diag-info"])');
     expect(diag.map((l) => l.dataset.line)).toEqual(['api-errors', 'limit-headers']);
     expect(diag.every((l) => l.classList.contains('sheet-line--warn'))).toBe(true);
     expect(diag[0].textContent).toContain(`${K}.diag.api.errors`);
     expect(diag[1].textContent).toContain(`${K}.diag.limit.not-read-hint`);
-    expect($$('#diagnostics .sheet-line-action')).toHaveLength(0);
+    expect($$('#diagnostics .sheet-line-action:not(.is-quiet)')).toHaveLength(0);
   });
 
   it('5.0.0 설정 손질 — 줄 상태는 아이콘(글자 아님), 펼침 머리는 공용 chevron, 진단 복사는 아이콘 있는 quiet 단추', async () => {
@@ -288,7 +288,7 @@ describe('SettingsSheet', () => {
     }
     // #10 진단 정보 복사: 복사 아이콘 + quiet.
     const copy = $('[data-copy-diagnostics]')!;
-    expect(copy.classList.contains('settings-action-quiet')).toBe(true);
+    expect(copy.classList.contains('is-quiet')).toBe(true);
     expect(copy.querySelector('svg.settings-copy-icon')).not.toBeNull();
   });
 
@@ -324,7 +324,7 @@ describe('SettingsSheet', () => {
   it('이벤트 수집이 끊겼으면 그 줄에만 고치기, 누르면 결과 한 줄 + 상태 다시 읽기', async () => {
     const deps = fixDeps();
     await mount(withItem('hooks', { level: 'error', reason: 'not-registered' }, ALL_OK), { fixDeps: deps });
-    const buttons = $$('.sheet-line-action');
+    const buttons = $$('.sheet-line-action:not(.is-quiet)');
     expect(buttons).toHaveLength(1);
     expect(buttons[0].closest('.sheet-line')!.getAttribute('data-line')).toBe('hooks');
     const before = statusCalls;
@@ -418,14 +418,41 @@ describe('SettingsSheet', () => {
     }
   });
 
-  it('관계 그래프는 멈췄을 때만 줄이 생긴다', async () => {
+  it('관계 그래프 줄은 늘 보인다 — 정상이면 정상·동기화 중(단추 없음), 멈추면 [다시 시작]', async () => {
     await mount(ALL_OK);
-    expect($('[data-line="graph"]')).toBeNull();
+    const ok = $('[data-line="graph"]')!;
+    expect(ok.classList.contains('sheet-line--ok')).toBe(true);
+    expect(ok.querySelector('.sheet-line-message')!.textContent).toBe(`${K}.graph.ok`);
+    expect(ok.querySelector('.sheet-line-hint')!.textContent).toBe(`${K}.graph.ok-hint`);
+    expect(ok.querySelector('.sheet-line-action')).toBeNull();
     const stopped = { ...bundle, diag: { ...diag, graph: { ...diag.graph, sync: { running: false, cursor: 1 } } } };
     act(() => root.unmount());
     root = createRoot(container);
     await mount(ALL_OK, { bundleFetcher: async () => stopped });
     expect($('[data-line="graph"]')!.textContent).toContain(`${K}.graph.stopped`);
+    expect($('[data-line="graph"] [data-fix="restart-graph"]')).not.toBeNull();
+  });
+
+  it('5.0.1 대조 — 카드 제목은 연결·진단, 진단 정보는 이름·설명·[복사] 한 줄, 다시 확인·언어 줄은 아이콘', async () => {
+    // ST1 제목 문구(4개 언어 중 ko 기준) — '연결 상태'·'문제가 있나요?' 가 아니다.
+    expect(msg('ko', 'settings-view.sheet.connection-title')).toBe('연결');
+    expect(msg('ko', 'settings-view.sheet.diagnostics-title')).toBe('진단');
+    await mount(ALL_OK);
+    // ST3 진단 정보: 다른 줄과 같은 칸 구조 — 이름 / (값 없음) / 설명 / 오른쪽 [복사].
+    const info = $('#diagnostics .sheet-line[data-line="diag-info"]')!;
+    expect(info).not.toBeNull();
+    expect(info.querySelector('.sheet-line-label')!.textContent).toBe(`${K}.diag-info.label`);
+    expect(info.querySelector('.sheet-line-hint')!.textContent).toBe(`${K}.diag-info.hint`);
+    const copy = info.querySelector('.sheet-line-action[data-copy-diagnostics]')!;
+    expect(copy.textContent).toBe(`${K}.diag-info.copy`);
+    expect(info.textContent).not.toContain(' · ');
+    expect($('.settings-sheet-diag-actions [data-copy-diagnostics]')).toBeNull();
+    // ST6 다시 확인: 새로고침 아이콘 + quiet.
+    expect($('[data-sheet-recheck] svg')).not.toBeNull();
+    // ST6 화면 카드 언어 줄: 지구 아이콘 + '이 브라우저에 저장' 설명.
+    const lang = $('[data-line="language"]')!;
+    expect(lang.querySelector('.sheet-line-icon svg[data-icon="globe"]')).not.toBeNull();
+    expect(lang.querySelector('.sheet-line-hint')!.textContent).toBe(`${K}.language.hint`);
   });
 
   it('ST-1 카드 4개 — 연결 / 저장 공간 / 진단 / 화면, 버전은 연결 첫 줄, 그래프는 진단, 화면 언어는 화면 카드', async () => {

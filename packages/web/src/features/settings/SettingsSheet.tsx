@@ -26,6 +26,8 @@
  * @module features/settings/SettingsSheet
  */
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { Globe } from '../../components/design-system/icons/Globe';
+import { Refresh } from '../../components/design-system/icons/Refresh';
 import { Copy } from '../../components/design-system/icons/Copy';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { StatusLevelIcon } from '../../components/design-system/icons/StatusLevelIcon';
@@ -435,6 +437,7 @@ export function SettingsSheet({
       <header className="settings-sheet-head">
         <h2 className="settings-title">{t('ui:settings-view.title')}</h2>
         <button type="button" className="settings-sheet-recheck" data-sheet-recheck onClick={recheck}>
+          <Refresh size={14} />
           {t(`${K}.recheck`)}
         </button>
       </header>
@@ -462,15 +465,23 @@ export function SettingsSheet({
 
       <section className="settings-sheet-section settings-card" id="diagnostics" aria-labelledby="sheet-diagnostics-title">
         <h3 className="settings-section-title" id="sheet-diagnostics-title">{t(`${K}.diagnostics-title`)}</h3>
-        {/* 관계 그래프 줄은 시안대로 진단 카드 첫 줄(멈췄을 때만 생긴다 — conditionalLines). */}
+        {/* 관계 그래프 줄은 시안대로 진단 카드 첫 줄(늘 보인다, 멈추면 [다시 시작] — conditionalLines). */}
         {lines.extra.filter((l) => l.id === 'graph').map(renderLine)}
         {/* 수집기 자기 진단(4.17 F11) — API 응답·한도 정보. 상단 줄에는 띄우지 않고 여기에만 그린다. */}
         {diagLines.map(renderLine)}
-        <div className="settings-sheet-diag-actions">
-          <button type="button" className="settings-action-btn settings-action-quiet" data-copy-diagnostics onClick={copyDiagnostics}>
+        {/* 진단 정보 — 다른 줄과 같은 칸: 이름 / (값 없음) / 설명 / 오른쪽 [복사](5.0.1 대조 ST3). 대표 색이 아닌 quiet. */}
+        <div className="sheet-line sheet-line--info" data-line="diag-info">
+          <span className="sheet-line-icon" aria-hidden="true"><Copy /></span>
+          <span className="sheet-line-label">{t(`${K}.diag-info.label`)}</span>
+          <span className="sheet-line-message" />
+          <span className="sheet-line-hint">{t(`${K}.diag-info.hint`)}</span>
+          <button type="button" className="sheet-line-action is-quiet" data-copy-diagnostics onClick={copyDiagnostics}>
             <Copy />
-            {t(`${K}.copy-diagnostics`)}
+            {t(`${K}.diag-info.copy`)}
           </button>
+        </div>
+        {(undoPoints.hooks || undoPoints.proxy) && (
+        <div className="settings-sheet-diag-actions">
           {undoPoints.hooks && (
             <button
               type="button"
@@ -496,6 +507,7 @@ export function SettingsSheet({
             </button>
           )}
         </div>
+        )}
         {undoConfirm && undoPoints[undoConfirm] && (
           <UndoConfirm
             t={t}
@@ -550,10 +562,12 @@ export function SettingsSheet({
       {/* 화면 카드 — 화면 언어 한 줄(5.0.0 설정 최소안 ③). 홈 머리의 언어 고르기와 같은 컴포넌트(LangSwitcher). */}
       <section className="settings-sheet-section settings-card" aria-labelledby="sheet-display-title">
         <h3 className="settings-section-title" id="sheet-display-title">{t(`${K}.display-title`)}</h3>
-        <div className="sheet-line sheet-line--ok" data-line="language" id="language">
-          <span className="sheet-line-icon" aria-hidden="true" />
+        {/* 언어 — 지구 아이콘 / 이름 / 고르기 / '이 브라우저에 저장'(5.0.1 대조 ST6). 시안의 '자동(브라우저 언어)' 선택지는 아직 없다. */}
+        <div className="sheet-line sheet-line--info" data-line="language" id="language">
+          <span className="sheet-line-icon" aria-hidden="true"><Globe /></span>
           <span className="sheet-line-label">{t(`${K}.language.label`)}</span>
           <span className="sheet-line-message"><LangSwitcher /></span>
+          <span className="sheet-line-hint">{t(`${K}.language.hint`)}</span>
         </div>
       </section>
     </div>

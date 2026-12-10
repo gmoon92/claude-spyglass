@@ -167,9 +167,11 @@ describe('서버 줄(디스크 + 설정 파일)', () => {
   });
 });
 
-describe('문제일 때만 보이는 줄', () => {
-  it('모두 정상이면 줄이 없다', () => {
-    expect(conditionalLines(diagWith(), ladybugOk)).toEqual([]);
+describe('문제일 때만 보이는 줄(관계 그래프는 늘)', () => {
+  it('모두 정상이면 관계 그래프 정상 줄 하나뿐(단추 없음, 5.0.1 대조 ST2)', () => {
+    expect(conditionalLines(diagWith(), ladybugOk)).toEqual([
+      { id: 'graph', level: 'ok', labelKey: `${K}.graph.label`, messageKey: `${K}.graph.ok`, hintKey: `${K}.graph.ok-hint` },
+    ]);
     expect(conditionalLines(null, null)).toEqual([]);
   });
 
@@ -192,15 +194,15 @@ describe('문제일 때만 보이는 줄', () => {
   it('jq 는 훅 스크립트가 쓰지 않으므로 없어도 줄을 만들지 않는다', () => {
     const d = diagWith();
     d.versions.jq = tool('jq', false, '# brew install jq');
-    expect(conditionalLines(d, ladybugOk)).toEqual([]);
+    expect(conditionalLines(d, ladybugOk).map((l) => l.id)).toEqual(['graph']);
   });
 
   it('훅 이벤트를 받은 적이 있으면 Claude Code·curl 없음 줄을 만들지 않는다 — 서버 PATH(brew·앱)와 사용자 셸이 달라 생기는 오경보', () => {
     const d = diagWith();
     d.versions.claude = tool('claude', false, 'curl x | bash');
     d.versions.curl = tool('curl', false, 'brew install curl');
-    expect(conditionalLines(d, ladybugOk, true)).toEqual([]);
-    expect(conditionalLines(d, ladybugOk, false).map((l) => l.id)).toEqual(['claude', 'tools']);
+    expect(conditionalLines(d, ladybugOk, true).map((l) => l.id)).toEqual(['graph']);
+    expect(conditionalLines(d, ladybugOk, false).map((l) => l.id)).toEqual(['claude', 'tools', 'graph']);
   });
 
   it('관계 그래프 엔진이 없으면 설치 버튼, 설치 도구도 없으면 버튼 없이 안내', () => {
@@ -223,7 +225,7 @@ describe('문제일 때만 보이는 줄', () => {
     const failed = diagWith({ graph: { ...diagWith().graph, client: { state: 'failed', error: 'Database path cannot be a directory' } } });
     expect(conditionalLines(failed, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped`, action: { kind: 'restart-graph' } });
     const ready = diagWith({ graph: { ...diagWith().graph, client: { state: 'ready', error: null } } });
-    expect(conditionalLines(ready, ladybugOk)).toHaveLength(0);
+    expect(conditionalLines(ready, ladybugOk).map((l) => [l.id, l.level])).toEqual([['graph', 'ok']]);
   });
 });
 

@@ -254,29 +254,53 @@ body[data-app-mode="settings"] .main-layout {
 .settings-sheet {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  max-width: 880px;
+  gap: 16px;
+  min-width: 0;
 }
-/* 카드(5.0.1 ST-1) — 시안 .surface: 카드 바탕·테두리·모서리 6px, 머리는 제목과 아래 선, 줄 사이 옅은 선. */
-.settings-card {
+/* 카드(5.0.1 ST-1·대조 ST4) — 시안 .surface: 본문 폭 전체, 카드 바탕·테두리·모서리 6px.
+   머리 띠(46px) 아래와 줄마다 카드 끝에서 끝까지 선. 위 옛 .settings-card 의 안쪽 여백(14·18px)을 지워 선이 들어가지 않게 한다. */
+.settings-sheet .settings-card {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 6px;
-  padding-bottom: 4px;
+  padding: 0;
   gap: 0;
   min-width: 0;
+  overflow: hidden;
 }
 .settings-card > .settings-section-title {
   margin: 0;
-  padding: 12px 16px 10px;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
   font-size: 14px;
   font-weight: 600;
   border-bottom: 1px solid var(--card-border);
 }
-.settings-card > .sheet-line + .sheet-line { border-top: 1px solid var(--border-soft); border-radius: 0; }
+.settings-card > .sheet-line { padding: 10px 16px; min-height: 52px; border-radius: 0; }
+.settings-card > .sheet-line + .sheet-line { border-top: 1px solid var(--card-border); }
+.settings-card > .settings-details { margin: 0; padding: 0; border-top: 1px solid var(--card-border); }
+.settings-card > .settings-details > summary { padding: 10px 16px; margin: 0; }
+.settings-card > .settings-sheet-diag-actions { padding: 0 16px; }
+/* 진단 정보 줄의 복사 아이콘(머리 칸) — 상태가 아닌 안내 줄이라 흐린 색. */
+.sheet-line--info .sheet-line-icon { color: var(--text-3); }
+.sheet-line-icon .settings-copy-icon { width: 14px; height: 14px; }
+/* quiet 줄 단추 — 대표 색·테두리 없이 아이콘 + 글자(진단 정보 [복사]). */
+.sheet-line-action.is-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-weight: 500;
+}
+.sheet-line-action.is-quiet:hover { color: var(--text-1); }
+.sheet-line-action.is-quiet .settings-copy-icon { width: 14px; height: 14px; }
 .settings-sheet-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
@@ -284,11 +308,14 @@ body[data-app-mode="settings"] .main-layout {
   appearance: none;
   border: none;
   background: transparent;
-  color: var(--text-3);
-  font-size: 12px;
-  text-decoration: underline;
+  color: var(--text-2);
+  font-size: 13px;
   cursor: pointer;
-  padding: 0;
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
 }
 .settings-sheet-recheck:hover { color: var(--text-1); }
 .settings-sheet-section {
@@ -323,6 +350,9 @@ body[data-app-mode="settings"] .main-layout {
 .sheet-line-message { color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
 .sheet-line-hint { grid-column: 4; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
 .sheet-line-action { grid-column: 5; }
+/* 값이 없는 줄(진단 정보) — 빈 값 칸의 간격만큼 설명이 밀리지 않게, 설명이 값 칸부터 시작한다. */
+.sheet-line-message:empty { display: none; }
+.sheet-line-message:empty + .sheet-line-hint { grid-column: 3 / 5; }
 /* 화면 언어 줄의 고르기 — 값 칸에 그대로 둔다. */
 .sheet-line[data-line="language"] select { font-size: 13px; }
 .sheet-line-action {
@@ -349,8 +379,6 @@ body[data-app-mode="settings"] .main-layout {
 
 /* 진단 단추 줄 — 설정 줄과 같은 왼쪽(줄 안쪽 여백 12px)에 맞춘다. 복사 단추는 아이콘 + 글자. */
 .settings-sheet-diag-actions { display: flex; gap: 8px; margin: 4px 0 8px; padding: 0 12px; }
-.settings-sheet-diag-actions .settings-action-btn { display: inline-flex; align-items: center; gap: 6px; }
-.settings-sheet-diag-actions .settings-copy-icon { width: 14px; height: 14px; }
 .settings-sheet-diag-group { margin: 10px 0 0 4px; }
 .settings-sheet-diag-group dl { margin: 0; }
 .settings-sheet-diag-row {
@@ -410,6 +438,7 @@ body[data-app-mode="settings"] .main-layout {
   .sheet-line { grid-template-columns: 18px 1fr auto; }
   .sheet-line-message { grid-column: 2 / -1; grid-row: 2; }
   .sheet-line-hint { grid-column: 2 / -1; grid-row: 3; }
+  .sheet-line-message:empty + .sheet-line-hint { grid-column: 2 / -1; grid-row: 2; }
   .sheet-line-action { grid-column: 3; grid-row: 1; }
   .settings-sheet-diag-row { grid-template-columns: 1fr; gap: 0; }
 }
@@ -425,17 +454,16 @@ body[data-app-mode="settings"] .main-layout {
   padding: 6px 12px;
   font-size: 13px;
 }
-.storage-kv-label { grid-column: 2; color: var(--text-1); font-weight: 600; }
-/* 숫자 폭만 맞춘다(고정폭 글꼴은 쓰지 않는다). */
-.storage-kv-value { margin: 0; color: var(--text-1); font-variant-numeric: tabular-nums; }
-.storage-kv-value--good { color: var(--success); }
+.storage-kv-label { grid-column: 2; color: var(--text-3); font-weight: 400; }
+/* 값은 고정폭 숫자(5.0.1 대조 ST5, 시안 저장 공간). 색은 할 일(주의·오류)에만 쓴다. */
+.storage-kv-value { margin: 0; color: var(--text-1); font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 .storage-kv-value--warn { color: var(--warn); }
 .storage-kv-value--error { color: var(--danger-red, #e0413e); }
 .storage-kv-sub { margin: 0; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
 .storage-details { margin: 2px 0 0 0; }
-.storage-details > summary { margin-left: 40px; }
+.settings-card > .storage-kv { padding: 8px 4px; }
 .storage-note { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--text-3); }
 /* 보조 줄 — 위 줄(1차 숫자)에 딸린 값. 들여 쓰고 작게(압축으로 아낀 공간). */
 /* 보조 줄은 칸을 옮기지 않고 이름 글자만 들여 쓴다 — 값 x 는 위 줄과 같다. 이름은 꺾지 않는다. */
 .storage-kv-row--secondary { padding-top: 0; font-size: 12px; }
-.storage-kv-row--secondary .storage-kv-label { font-weight: 500; color: var(--text-2); padding-left: 12px; white-space: nowrap; }
+.storage-kv-row--secondary .storage-kv-label { color: var(--text-3); padding-left: 12px; white-space: nowrap; }
