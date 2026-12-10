@@ -137,7 +137,7 @@ const CONTRACTS: Contract[] = [
     // HR2(규칙 기반 놓침) 필드 + 문서 건강 필드(docs-health/overview mergeDocsHealth)
     path: '/api/docs-health',
     shape: 'object',
-    required: ['range', 'rules', 'rule_hits', 'rule_summary', 'docs', 'summary', 'ghost', 'cleanup'],
+    required: ['range', 'rules', 'rule_hits', 'rule_summary', 'rule_summary.held_groups', 'docs', 'summary', 'ghost', 'cleanup'],
   },
   {
     path: '/api/settings/storage',
@@ -183,9 +183,12 @@ describe('Read Endpoint Contract — Zero-Regression 게이트', () => {
       } else {
         expect(typeof body.data).toBe('object');
         expect(body.data).not.toBeNull();
-        const keys = new Set(Object.keys(body.data as Record<string, unknown>));
         for (const f of c.required) {
-          expect(keys.has(f)).toBe(true);
+          // 'a.b' 는 중첩 필드(예: rule_summary.held_groups) — 경로를 따라 들어가 마지막 키가 있는지 본다.
+          const path = f.split('.');
+          let node = body.data as Record<string, unknown> | undefined;
+          for (const k of path.slice(0, -1)) node = node?.[k] as Record<string, unknown> | undefined;
+          expect(node !== undefined && node !== null && path[path.length - 1] in node).toBe(true);
         }
       }
     });
