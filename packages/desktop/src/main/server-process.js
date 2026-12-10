@@ -13,6 +13,7 @@
  *      (앱을 종료해도 서버가 남고, 포트 충돌로 바로 실패해도 30초를 기다렸다). server-child.js 참조.
  *   4) Electron 앱 종료 시, **자기가 spawn 한 경우에만** graceful SIGTERM → 5s 후 SIGKILL.
  *   5) 준비 전에 서버가 끝나면 기다리지 않고 실패하고, 서버 출력 끝 몇 줄을 오류에 담는다(시작 실패 창 '오류 내용').
+ *   6) 띄운 서버가 앱 모르게 끝나면 onManagedExit 구독자(메뉴 막대 tray.js)에 알린다. 자동 재시작은 하지 않는다.
  *
  * 의존성:
  *   - `bun` 실행 파일이 PATH 또는 통상 설치 경로(`/opt/homebrew/bin/bun`, `~/.bun/bin/bun`)에 존재.
@@ -47,6 +48,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // 모듈 단일 상태 — 동시에 두 번 spawn 되지 않도록 보장.
 let managedChild = null;
 let managedMode = 'none'; // 'none' | 'attached' | 'spawned'
+/** 앱이 띄운 서버가 앱의 종료 요청 없이 끝났을 때 부를 함수들 — 메뉴 막대가 "기록이 멈췄습니다" 를 보인다(tray.js). */
+const managedExitListeners = new Set();
 
 const READY_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 200;
@@ -196,8 +199,10 @@ export async function ensureServer(opts = {}) {
     // 의도된 종료(before-quit 핸들러)에서 발생하는 exit 이벤트는 무시한다.
     // 단, 앱 실행 중 비정상 종료가 발생해도 자동 재시작은 하지 않는다 (사용자 정책).
     if (managedChild === child) {
+      // 앱이 끄지 않았는데 끝났다(shutdownServer 는 먼저 managedChild 를 비운다) — 메뉴 막대에 알린다.
       managedChild = null;
       managedMode = 'none';
+      for (const fn of managedExitListeners) { try { fn({ code, signal }); } catch { /* 구독자 오류는 무시 */ } }
     }
     if (process.env.SPGLASS_DESKTOP_DEBUG) {
       console.log(`[server-process] child exited code=${code} signal=${signal}`);
@@ -231,6 +236,16 @@ export async function shutdownServer() {
   managedMode = 'none';
 
   await stopChild(child, SHUTDOWN_GRACE_MS);
+}
+
+/**
+ * 앱이 띄운 서버가 앱 모르게 끝나면 부를 함수를 등록한다(자동 재시작은 하지 않는다 — 사용자가 메뉴 막대에서 다시 시작).
+ * @param {(e: { code: number | null, signal: string | null }) => void} fn
+ * @returns {() => void} 해제 함수
+ */
+export function onManagedExit(fn) {
+  managedExitListeners.add(fn);
+  return () => managedExitListeners.delete(fn);
 }
 
 /**
