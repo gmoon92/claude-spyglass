@@ -46,6 +46,8 @@ import { startCollectionGapTracker, stopCollectionGapTracker } from './collectio
 import { startPromptOriginBackfill } from '../hook/prompt-origin-backfill';
 import { startSlashCommandBackfill } from '../hook/slash-command-backfill';
 import { warmDocsHealth } from '../routes/docs-health';
+import { setDocsHealthRunner } from '../hit-rate/service';
+import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-runner';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -68,6 +70,8 @@ let server: ReturnType<typeof Bun.serve> | null = null;
 /** 전환 기간 옛 포트(SPYGLASS_LEGACY_PORTS) 수신 서버 — 같은 핸들러. */
 let legacyServers: Array<ReturnType<typeof Bun.serve>> = [];
 let db: SpyglassDatabase | null = null;
+/** 문서 건강 계산 Worker — 서버가 떠 있는 동안 하나. 정지 때 끝낸다. */
+let docsHealthRunner: WorkerRunner | null = null;
 
 /**
  * 서버 시작
@@ -198,8 +202,14 @@ export function startServer(options: {
     console.error('[Server] meta-docs bootstrap sync failed:', e);
   }
 
-  // 문서 건강(/api/docs-health) 예열 — 콜드 계산이 2초를 넘을 수 있어(잘린 Bash payload 풀기) 서버가 뜬 뒤
-  //   배경에서 기본 매개변수로 한 번 계산해 메모·캐시를 채운다. 시작을 막지 않고, 실패해도 조용히 넘긴다.
+  // 문서 건강 계산은 Worker 에서(5.0.0) — 동기 계산이 이벤트 루프를 막아 /api/status 까지 수 초 멈췄다.
+  //   Worker 를 만들 수 없으면(옛 환경) 지금처럼 요청 안에서 동기로 계산한다.
+  docsHealthRunner = createWorkerRunner(dbPath);
+  setDocsHealthRunner(docsHealthRunner);
+  if (!docsHealthRunner) console.warn('[Server] docs-health worker unavailable — computing on the main thread');
+
+  // 문서 건강(/api/docs-health) 예열 — 서버가 뜬 뒤 배경에서 기본 매개변수의 계산을 띄워 캐시를 채운다.
+  //   Worker 면 띄우기만 하고 바로 돌아온다. 시작을 막지 않고, 실패해도 조용히 넘긴다.
   //   카탈로그 동기화(위 setImmediate)가 먼저 돌도록 잠시 뒤에 한다.
   {
     const target = db;
@@ -289,6 +299,10 @@ export async function stopServer(): Promise<void> {
   // 1. 스케줄러 정리
   stopMaintenanceSchedule();
   stopVersionCheckSchedule();
+  // 문서 건강 Worker — 읽기 전용 핸들이 DB 를 잡고 있으니 DB close 전에 끝낸다.
+  setDocsHealthRunner(null);
+  docsHealthRunner?.stop();
+  docsHealthRunner = null;
   // Graph sync worker — DB close 전에 setInterval/Ladybug connection 정리.
   //   timer 가 살아있으면 DB close 후에도 tick 이 발화해 nullDB 참조 위험.
   try {
