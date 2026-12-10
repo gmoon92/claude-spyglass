@@ -40,6 +40,8 @@ export interface DocRuleResult {
   manual_turns: number;
   held_turns: number;
   hit_rate: number | null;
+  /** 서명이 모두 한 단어인 규칙 — 수는 보이되 손볼 문서 수·순위에 넣지 않는다(hit-rate/rules isBroadRule). */
+  broad: boolean;
 }
 
 export interface DocHealthRow {
@@ -205,11 +207,12 @@ export interface RuleHitLike {
   manual_turns: number;
   held_turns?: number;
   hit_rate: number | null;
+  broad?: boolean;
 }
 
 /**
  * 규칙 기반 놓침 응답(range·rules·rule_hits·rule_summary)에 문서 건강 필드를 더한다. HR2 필드는 바꾸지 않는다.
- * 문서 순서: 놓침 많은 규칙 문서 → 호출 많은 문서 → 이름.
+ * 문서 순서: 놓침 많은 규칙 문서 → 호출 많은 문서 → 이름. 한 단어 서명 규칙(broad)은 손볼 문서 수·순위에서 뺀다.
  */
 export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
   ruleData: T,
@@ -221,12 +224,15 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
     const h = hits.get(docKey(d.kind, d.name));
     return {
       ...d,
-      rule: h ? { called_turns: h.called_turns, manual_turns: h.manual_turns, held_turns: h.held_turns ?? 0, hit_rate: h.hit_rate } : null,
+      rule: h
+        ? { called_turns: h.called_turns, manual_turns: h.manual_turns, held_turns: h.held_turns ?? 0, hit_rate: h.hit_rate, broad: h.broad === true }
+        : null,
     };
   });
-  docs.sort((a, b) =>
-    (b.rule?.manual_turns ?? 0) - (a.rule?.manual_turns ?? 0) || b.calls - a.calls || a.name.localeCompare(b.name));
-  const needsFix = [...hits.values()].filter((h) => h.manual_turns > 0).length;
+  // broad 규칙의 놓침은 순위·손볼 문서 수에 넣지 않는다(행에는 수가 그대로 남는다).
+  const rankedMisses = (r: DocRuleResult | null): number => (r && !r.broad ? r.manual_turns : 0);
+  docs.sort((a, b) => rankedMisses(b.rule) - rankedMisses(a.rule) || b.calls - a.calls || a.name.localeCompare(b.name));
+  const needsFix = [...hits.values()].filter((h) => h.manual_turns > 0 && h.broad !== true).length;
   return {
     ...ruleData,
     docs,

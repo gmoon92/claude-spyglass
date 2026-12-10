@@ -22,6 +22,14 @@ export interface HitRule {
   repo_root: string | null;
 }
 
+/**
+ * 서명이 모두 한 단어(예: `curl`)인 규칙 — 손으로 한 다른 일까지 맞아 놓침이 부풀기 쉽다(기획 대장 결정 Q-B1).
+ * 이런 규칙은 표지만 붙이고 손볼 문서 수·순위에서 뺀다(docs-health/overview mergeDocsHealth). 수는 그대로 보인다.
+ */
+export function isBroadRule(signatures: readonly string[]): boolean {
+  return signatures.length > 0 && signatures.every((sig) => !/\s/.test(sig.trim()));
+}
+
 export interface ExtractOptions {
   sourceFile: string;
   repoRoot: string | null;

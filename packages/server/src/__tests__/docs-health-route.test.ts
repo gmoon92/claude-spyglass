@@ -123,6 +123,14 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(body.data.summary.needs_fix).toBe(2); // commit·push 놓침
   });
 
+  it('서명이 한 단어(curl)인 규칙은 rules·rule_hits 행에 broad: true', async () => {
+    clearDocsHealthCache();
+    const { body } = await get();
+    const broadOf = (rows: any[]) => Object.fromEntries(rows.map((r) => [r.doc, r.broad]));
+    expect(broadOf(body.data.rules)).toEqual({ commit: false, push: false, notify: true });
+    expect(broadOf(body.data.rule_hits)).toEqual({ commit: false, push: false, notify: true });
+  });
+
   it('캐시된 응답도 문서 건강 필드를 함께 준다(같은 cacheKey)', async () => {
     clearDocsHealthCache();
     await get('?project=hub');
