@@ -245,7 +245,13 @@ function positionAbove(
  *   [data-obs-tooltip] / [data-cache-panel-tooltip] / .cache-cell 를 감지하고, stores/tooltip-store 의
  *   point-hover 를 구독해 단일 floating 툴팁을 createPortal 로 표시한다(레거시 4개 init* 통합).
  */
-export function TooltipLayer(): ReactElement | null {
+export function TooltipLayer({ closeKey }: {
+  /**
+   * 경로 표지(AppShell 이 location.key 를 넘긴다). 바뀌면 떠 있던 툴팁을 닫는다 — 툴팁을 띄운 채 뒤로 가기·레일 이동을 하면
+   * 트리거가 DOM 에서 빠져 mouseout 이 오지 않아 공용 툴팁이 새 화면에 남았다(5.0.0 셸 동작). 라우터 밖(테스트)에선 생략.
+   */
+  closeKey?: string;
+} = {}): ReactElement | null {
   const { t } = useTranslation();
   const tRef = useRef<TFunc>(t);
   tRef.current = t as TFunc;
@@ -290,6 +296,16 @@ export function TooltipLayer(): ReactElement | null {
     lastPosRef.current = next;
     setPos(next);
   };
+
+  // ── 경로가 바뀌면 닫기 — 설명 툴팁과 차트 점 툴팁 모두(한 곳에서) ──
+  const firstKeyRef = useRef(true);
+  useEffect(() => {
+    if (firstKeyRef.current) { firstKeyRef.current = false; return; }
+    pointHoverActiveRef.current = false;
+    cursorRef.current = null;
+    setTip((cur) => (cur ? null : cur));
+    if (useTooltipStore.getState().pointHover) useTooltipStore.getState().clearPointHover();
+  }, [closeKey]);
 
   // ── point-hover(차트) 구독 — A-2: ctx/timeline CustomEvent → tooltip-store ──
   const pointHover = useTooltipStore((s) => s.pointHover);
