@@ -40,6 +40,7 @@ import { buildDiagnosticSections, formatDiagnosticText, type DiagnosticSources }
 import { defaultFixDeps, runFix, runHookUndo, type FixDeps, type FixOptions, type FixResult, type InstallKind } from './fix-actions';
 import { fetchGraphDbStatus, fetchProxyStatus, fetchProxyUndo, fetchSqliteInfo, fetchStorageUsage, proxyPreview, proxyRestore } from './graph-api';
 import { StorageSection } from './StorageSection';
+import { SheetLineSkeletons } from './SettingsSkeleton';
 import { storageRows, type StorageUsage } from './storage-logic';
 import { fetchDiag, fetchHookUndo, fetchLogs, hookPreview, hookRestore } from './hooks-api';
 import { GraphRestartConfirm, InstallPreviewPanel, UndoConfirm } from './InstallPreviewPanel';
@@ -417,6 +418,8 @@ export function SettingsSheet({
     [lines],
   );
   const privacy = usePrivacyAlias();
+  /** 상태 첫 응답 전 — 카드 줄 자리를 스켈레톤으로(다시 확인 중에는 이전 값을 그대로 둔다). */
+  const pending = status.loading && !status.data;
   const diagLines = useMemo(() => diagnosticLines(status.data?.diagnostics ?? []), [status.data]);
   const renderLine = (line: SheetLine) => (
     <StatusLine
@@ -448,16 +451,21 @@ export function SettingsSheet({
           <span className="sheet-line-message">{t(`${K}.status-failed`)}</span>
         </div>
       )}
-      {status.loading && <div className="settings-loading">{t('ui:settings-view.loading')}</div>}
-
       {/* 카드 넷(5.0.1 ST-1, 시안 foundation.html?page=settings): 연결 / 저장 공간 / 진단 / 화면.
           연결 — 버전이 첫 줄, 이벤트 수집·사용량 수집·서버(5.0.0 설정 최소안 ②), 설치 안내 줄. */}
-      {status.data && (
+      {/* 응답 전에도 카드 제목과 줄 자리를 먼저 잡는다(ST7) — 응답이 오며 카드가 끼어들어 아래를 밀지 않게. */}
+      {(status.data || pending) && (
         <section className="settings-sheet-section settings-card" aria-labelledby="sheet-connection-title">
           <h3 className="settings-section-title" id="sheet-connection-title">{t(`${K}.connection-title`)}</h3>
-          {lines.version && renderLine(lines.version)}
-          {lines.connection.map(renderLine)}
-          {lines.extra.filter((l) => l.id !== 'graph').map(renderLine)}
+          {pending ? (
+            <SheetLineSkeletons count={4} label={t('ui:settings-view.loading')} />
+          ) : (
+            <>
+              {lines.version && renderLine(lines.version)}
+              {lines.connection.map(renderLine)}
+              {lines.extra.filter((l) => l.id !== 'graph').map(renderLine)}
+            </>
+          )}
         </section>
       )}
 
@@ -466,9 +474,16 @@ export function SettingsSheet({
       <section className="settings-sheet-section settings-card" id="diagnostics" aria-labelledby="sheet-diagnostics-title">
         <h3 className="settings-section-title" id="sheet-diagnostics-title">{t(`${K}.diagnostics-title`)}</h3>
         {/* 관계 그래프 줄은 시안대로 진단 카드 첫 줄(늘 보인다, 멈추면 [다시 시작] — conditionalLines). */}
-        {lines.extra.filter((l) => l.id === 'graph').map(renderLine)}
-        {/* 수집기 자기 진단(4.17 F11) — API 응답·한도 정보. 상단 줄에는 띄우지 않고 여기에만 그린다. */}
-        {diagLines.map(renderLine)}
+        {pending ? (
+          // 관계 그래프 줄 + 진단 줄 둘(API 응답·한도 정보) 자리.
+          <SheetLineSkeletons count={3} />
+        ) : (
+          <>
+            {lines.extra.filter((l) => l.id === 'graph').map(renderLine)}
+            {/* 수집기 자기 진단(4.17 F11) — API 응답·한도 정보. 상단 줄에는 띄우지 않고 여기에만 그린다. */}
+            {diagLines.map(renderLine)}
+          </>
+        )}
         {/* 진단 정보 — 다른 줄과 같은 칸: 이름 / (값 없음) / 설명 / 오른쪽 [복사](5.0.1 대조 ST3). 대표 색이 아닌 quiet. */}
         <div className="sheet-line sheet-line--info" data-line="diag-info">
           <span className="sheet-line-icon" aria-hidden="true"><Copy /></span>
