@@ -134,6 +134,12 @@ const CONTRACTS: Contract[] = [
     required: ['weight', 'tokens', 'typical_weight', 'ratio', 'days_of_history', 'as_of', 'day_start'],
   },
   {
+    // HR2(규칙 기반 놓침) 필드 + 문서 건강 필드(docs-health/overview mergeDocsHealth)
+    path: '/api/docs-health',
+    shape: 'object',
+    required: ['range', 'rules', 'rule_hits', 'rule_summary', 'docs', 'summary', 'ghost', 'cleanup'],
+  },
+  {
     path: '/api/settings/storage',
     shape: 'object',
     required: ['total_bytes', 'items', 'saved_bytes', 'disk_free_bytes', 'daily_growth_bytes', 'last_cleanup'],
