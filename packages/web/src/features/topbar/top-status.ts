@@ -34,7 +34,7 @@ export interface Condition {
 
 export interface TopStatusView {
   /** subPath — 보조 자리가 이유일 때 누르면 갈 곳(그 조건의 설정 줄). 정상·연결 끊김 등에는 없다. */
-  overall: { tone: Tone; label: string; sub: string | null; subPath?: string };
+  overall: { tone: Tone; label: string; sub: string | null; subPath?: string; busy?: boolean };
   /** 조건 칸에 보일 것(전체 상태 보조로 올라간 첫 이유는 뺌). 폭에 따라 앞에서 1~2개만 보이고 나머지는 "외 n건". */
   chips: Condition[];
   /** "외 n건" 목록 — 전부. */
@@ -149,11 +149,20 @@ export function buildConditions(status: StatusPayload, t: TFunc, _now?: number):
 /** 전체 상태 + 조건 칸. */
 export function buildTopStatus(input: {
   status: StatusPayload | null; connected: boolean; loading: boolean; t: TFunc; rel: RelFunc; now: number;
+  /** 마지막으로 받은 기록 시각 — 끊긴 동안 보조 "마지막 기록 n분 전"(메뉴 막대 ① 과 같은 말). */
+  lastEventAt?: number | null;
 }): TopStatusView {
-  const { status, connected, loading, t, rel, now } = input;
+  const { status, connected, loading, t, rel, now, lastEventAt: lastKnown = null } = input;
   const none = (tone: Tone, label: string): TopStatusView => ({ overall: { tone, label, sub: null }, chips: [], all: [] });
-  if (!connected) return none('danger', t('ui:top.overall.offline'));
-  if (!status) return none('neutral', t(loading ? 'ui:top.overall.loading' : 'ui:top.overall.unreadable'));
+  if (!connected) {
+    return {
+      overall: { tone: 'danger', label: t('ui:top.overall.offline'), sub: lastKnown ? t('ui:top.last-record-offline', { when: rel(lastKnown) }) : null },
+      chips: [], all: [],
+    };
+  }
+  // 확인 중 — 빈 회색 점 대신 진행 표시(busy). 새로 고침 뒤 몇 초 동안 불안하지 않게(#3).
+  if (!status && loading) return { overall: { tone: 'neutral', label: t('ui:top.overall.loading'), sub: null, busy: true }, chips: [], all: [] };
+  if (!status) return none('neutral', t('ui:top.overall.unreadable'));
 
   const all = buildConditions(status, t, now);
   const hooks = status.items.find((i) => i.id === 'hooks');

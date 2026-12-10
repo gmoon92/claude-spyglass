@@ -77,7 +77,9 @@ export function readStatusLimits(item: { reason: string; detail: unknown }): Quo
   const d = item.detail;
   const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day });
   if (!base) return null;
-  const reason: QuotaReason = item.reason === 'warning' || item.reason === 'rejected' || item.reason === 'throttled' ? item.reason : 'ok';
+  // 한도 칸 색은 헤더 판정만(기획자 대장 결정 A): 서버 reason 이 throttled(429)여도 창의 헤더 status 로 다시 판정한다 —
+  //   429 는 상단 줄 조건 칸이 따로 말하고, 회색으로 덮으면 더 급한 경고가 감춰진다. 429 횟수는 팝오버용으로 남긴다.
+  const reason: QuotaReason = item.reason === 'throttled' ? base.reason : item.reason === 'warning' || item.reason === 'rejected' ? item.reason : 'ok';
   return { ...base, reason, count429: num(d.count_429_1h), last429At: num(d.last_429_at) };
 }
 

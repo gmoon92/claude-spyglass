@@ -109,3 +109,12 @@ describe('전체 상태의 이유는 누를 수 있다(디자이너 4 대조 1 �
   });
 });
 
+describe('확인 중 모양(#3) — 빈 회색 점 대신 작은 진행 표시 + 글자', () => {
+  it('busy 면 점 대신 진행 표시', () => {
+    const html = renderToStaticMarkup(<TopStatusView view={{ overall: { tone: 'neutral', label: 'CHECKING', sub: null, busy: true }, chips: [], all: [] }} onGo={() => {}} />);
+    expect(html).toContain('class="icon top-spin"');
+    expect(html).not.toContain('signal--neutral');
+    expect(html).toContain('<b>CHECKING</b>');
+  });
+});
+

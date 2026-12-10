@@ -95,7 +95,8 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={t('ui:quota.aria')}
-        data-tip={t('ui:quota.reset-tip', { at: view.reset })}
+        // 열린 동안은 툴팁을 숨긴다 — 팝오버 첫 줄을 가린다(디자이너 4 #6).
+        data-tip={open ? undefined : t('ui:quota.reset-tip', { at: view.reset })}
         onClick={() => setOpen((v) => !v)}
       >
         <ShellIcon name={view.icon} />
@@ -110,7 +111,7 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
             {view.rows.map((r) => (r.pct === null ? (
               <span key={r.name} className="quota-row" data-quota-row="empty">
                 <span className="q-label">{r.name}</span>
-                <span className="q-val faint" data-tip={t('ui:quota.empty-tip')}>—</span>
+                <span className="q-val faint" data-tip={t('ui:quota.empty-tip')}>{t('ui:quota.no-value')}</span>
                 <span /><span />
               </span>
             ) : (

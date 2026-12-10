@@ -96,7 +96,7 @@ describe('buildTopStatus — 전체 상태(T-5)', () => {
 
   it('연결 끊김 · 확인 중 · 읽지 못함 — 보조 없음, 조건 칸 없음', () => {
     expect(buildTopStatus({ ...base, connected: false, status: status() })).toEqual({ overall: { tone: 'danger', label: 'ui:top.overall.offline', sub: null }, chips: [], all: [] });
-    expect(buildTopStatus({ ...base, loading: true, status: null }).overall).toEqual({ tone: 'neutral', label: 'ui:top.overall.loading', sub: null });
+    expect(buildTopStatus({ ...base, loading: true, status: null }).overall).toEqual({ tone: 'neutral', label: 'ui:top.overall.loading', sub: null, busy: true });
     expect(buildTopStatus({ ...base, status: null }).overall).toEqual({ tone: 'neutral', label: 'ui:top.overall.unreadable', sub: null });
   });
 
@@ -126,3 +126,18 @@ describe('한도 항목(F04, /api/status limits) — 조건 칸에는 요청 거
     }
   });
 });
+
+describe('T-5 끊김·확인 중(5.0.0 결정 msg_9dc6ab7fb204)', () => {
+  const base = { loading: false, t, rel, now: NOW };
+  it('끊기면 마지막으로 받은 기록 시각을 보조로 — "마지막 기록 n분 전"(메뉴 막대 ① 과 같은 말)', () => {
+    const r = buildTopStatus({ ...base, connected: false, status: null, lastEventAt: NOW - 3 * 60000 });
+    expect(r.overall).toEqual({ tone: 'danger', label: 'ui:top.overall.offline', sub: 'ui:top.last-record-offline{"when":"3m"}' });
+  });
+  it('끊겼는데 기록 시각을 모르면 보조 없음', () => {
+    expect(buildTopStatus({ ...base, connected: false, status: null, lastEventAt: null }).overall.sub).toBeNull();
+  });
+  it('확인 중이면 busy — 빈 점 대신 진행 표시', () => {
+    expect(buildTopStatus({ ...base, connected: true, loading: true, status: null }).overall).toEqual({ tone: 'neutral', label: 'ui:top.overall.loading', sub: null, busy: true });
+  });
+});
+
