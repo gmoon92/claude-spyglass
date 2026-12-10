@@ -1,7 +1,7 @@
 /**
  * features/dashboard/tooltip.ts — 대시보드 hover 툴팁 순수 로직 (P3-09)
  *
- * 원본: assets/js/{obs-tooltip,cache-panel-tooltip,cache-tooltip,stat-tooltip}.js.
+ * 원본: assets/js/{cache-panel-tooltip,cache-tooltip,stat-tooltip}.js(obs-tooltip 은 관측 카드와 함께 5.0.0 에서 뺐다).
  *  - 4종 모두 동형: 콘텐츠 키 맵(window.I18n getter) + body 직속 floating div + 전역
  *    mouseover/mousemove/mouseout 리스너 + position(e) 뷰포트 충돌 회피 산술.
  *  - 전역 document 리스너 부착(initX)은 DOM-imperative(React 포털 계층 후속) → 본 모듈은
@@ -9,19 +9,6 @@
  *
  * @module features/dashboard/tooltip
  */
-
-/** obs-tooltip 콘텐츠 키 집합(카드 + 카테고리4 + anomaly). 각 키는 .title/.desc i18n 키 베이스.
- *  화면이 쓰는 키만 둔다 — live-pulse(활동 카드는 last-activity)·tool-categories(툴팁 없음)는 D6 에서 지움. */
-export const OBS_TOOLTIP_KEYS = [
-  'token-24h',
-  'cache-hit', // ux-clarity D2: 캐시 카드 툴팁(예전 cache-health 는 분모 정의가 틀려 지움)
-  'last-activity', // ux-clarity D2: 활동 카드 툴팁
-  'cat-Agent',
-  'cat-Skill',
-  'cat-MCP',
-  'cat-Native',
-  'anomaly',
-] as const;
 
 /** cache-panel-tooltip 콘텐츠 키. */
 export const CACHE_PANEL_TOOLTIP_KEYS = ['hit-rate', 'ratio'] as const;

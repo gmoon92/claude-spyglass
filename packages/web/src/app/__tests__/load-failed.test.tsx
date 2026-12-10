@@ -7,9 +7,8 @@
  *
  * 검증 핵심:
  *  - fetchRequestsResult / fetchAllSessionsResult: 실패는 failed=true, 정상 0건은 false.
- *  - useObsCards: 실패한 카드만 failed, 활성 세션 카드는 실패를 0개로 만들지 않는다.
  *  - LoadFailed: "불러오기 실패" + [다시 시도](onRetry).
- *  - 세션 목록·통계 카드: 실패면 "없음" 대신 LoadFailed 를 그린다.
+ *  - 세션 목록: 실패면 "없음" 대신 LoadFailed 를 그린다(왼쪽 아래 통계 카드는 5.0.0 에서 뺐다).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -19,8 +18,6 @@ import { ensureDom } from '../../test-support/ensure-dom';
 import { fetchAllSessionsResult, fetchRequestsResult } from '../../api/fetchers';
 import { LoadFailed } from '../../components/LoadFailed';
 import { SessionList } from '../../features/browse/Sidebar';
-import { useObsCards, type ObsCardsState } from '../../features/browse/use-obs-cards';
-import { BurnRateCard, CacheHealthCard, LivePulseCard } from '../../features/dashboard/ObsPanel';
 import { LANGS, loadLocale, under } from '../../test-support/locales';
 
 ensureDom();
@@ -74,51 +71,6 @@ describe('세션 목록 — 실패와 0건', () => {
       <table><tbody><SessionList sessions={[]} selectedProject="p" selectedSession={null} /></tbody></table>,
     );
     expect(html).toContain('ui:left-panel.no-data');
-  });
-});
-
-describe('통계 카드 — 실패와 0건', () => {
-  it('failed 면 카드마다 불러오기 실패', () => {
-    for (const html of [
-      renderToStaticMarkup(<BurnRateCard payload={null} failed />),
-      renderToStaticMarkup(<CacheHealthCard payload={null} failed />),
-      renderToStaticMarkup(<LivePulseCard payload={null} failed />),
-    ]) {
-      expect(html).toContain('ui:load-failed.message');
-    }
-    expect(renderToStaticMarkup(<LivePulseCard payload={null} />)).toContain('ui:obs-panel.no-activity');
-  });
-
-  describe('useObsCards', () => {
-    let container: HTMLElement;
-    let root: Root;
-    let state: ObsCardsState;
-    function Probe() { state = useObsCards({ intervalMs: 0 }); return null; }
-    beforeEach(() => {
-      container = document.createElement('div');
-      document.body.appendChild(container);
-      root = createRoot(container);
-    });
-    afterEach(() => { act(() => root.unmount()); container.remove(); });
-    const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); }); };
-
-    it('활성 세션 조회가 실패하면 0개가 아니라 실패로 둔다', async () => {
-      globalThis.fetch = vi.fn(async (u: unknown) => String(u).includes('/api/sessions/active')
-        ? new Response('x', { status: 500 })
-        : new Response(JSON.stringify({ success: true, data: { buckets: [] } }), { status: 200 })) as unknown as typeof fetch;
-      await act(async () => { root.render(createElement(Probe)); });
-      await flush();
-      expect(state.livePulse).toBeNull();
-      expect(state.failed).toEqual({ burnRate: false, cacheHealth: false, livePulse: true });
-    });
-
-    it('정상 0개는 실패가 아니다', async () => {
-      respond(200, { success: true, data: [] });
-      await act(async () => { root.render(createElement(Probe)); });
-      await flush();
-      expect(state.livePulse?.active_count).toBe(0);
-      expect(state.failed.livePulse).toBe(false);
-    });
   });
 });
 

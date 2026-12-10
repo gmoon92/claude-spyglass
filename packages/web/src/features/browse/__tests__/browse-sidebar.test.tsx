@@ -1,13 +1,12 @@
 /**
- * browse-sidebar.test.tsx — BrowseSidebar 마크업 계약 + obs 카드 조합 검증
+ * browse-sidebar.test.tsx — BrowseSidebar 마크업 계약(관측 카드는 5.0.0 에서 뺌)
  *
  * 원본: index.html <aside class="left-panel"> 골격 + obs-panel.js 통계카드 3종.
  *
  * 전략(sidebar.test 선례 + 무 DOM 하네스):
  *  - 마크업/셀렉터 계약: renderToStaticMarkup 으로 검증(useEffect 미발화 → fetch/resize 리스너 부착 0).
- *  - obs 카드 3종(cardBurnRate/cardCacheHealth/cardLivePulse)이 left-panel 하단에 마운트되는지.
+ *  - 관측 카드 3종(cardBurnRate/cardCacheHealth/cardLivePulse)이 더는 없는지(5.0.0).
  *  - 리사이저 핸들(.panel-resize-handle / .panel-vertical-handle)·left-panel 골격 셀렉터 보존.
- *  - obsIntervalMs=0 주입(폴링 없음) — 테스트 결정론.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -33,7 +32,6 @@ function render(extra: { sessionsLoading?: boolean } = {}): string {
       sessions={[]}
       selectedProject={null}
       selectedSession={null}
-      obsIntervalMs={0}
     />,
   );
 }
@@ -46,12 +44,11 @@ describe('BrowseSidebar — left-panel 골격 + 리사이저 셀렉터 계약', 
     expect(html).toContain('class="panel-resize-handle"');
   });
 
-  it('수직 분할 핸들 두 개(panelVerticalHandle / panelVerticalHandleBottom)를 렌더한다', () => {
+  it('수직 분할 핸들은 프로젝트 ↔ 세션 하나뿐이다(관측 카드를 빼며 세션 ↔ 카드 핸들도 뺐다)', () => {
     const html = render();
     expect(html).toContain('id="panelVerticalHandle"');
-    expect(html).toContain('id="panelVerticalHandleBottom"');
-    // 레거시 grid 6트랙: 핸들 클래스가 정확히 두 번.
-    expect(html.match(/class="panel-vertical-handle"/g)?.length).toBe(2);
+    expect(html).not.toContain('id="panelVerticalHandleBottom"');
+    expect(html.match(/class="panel-vertical-handle"/g)?.length).toBe(1);
   });
 
   it('프로젝트 섹션과 세션 섹션을 별도 panel-section 두 벌로 분리한다', () => {
@@ -140,8 +137,7 @@ describe('BrowseSidebar — 프로젝트 테이블 thead-browse(colgroup + 3컬�
         sessions={[]}
         selectedProject={null}
         selectedSession={null}
-        obsIntervalMs={0}
-        chromeLabels={{ thProject: 'P!', thSession: 'S!', thToken: 'T!', sessionPanelLabel: 'SP!' }}
+          chromeLabels={{ thProject: 'P!', thSession: 'S!', thToken: 'T!', sessionPanelLabel: 'SP!' }}
       />,
     );
     expect(html).toContain('>P!</th>');
@@ -176,8 +172,7 @@ describe('BrowseSidebar — 세션 hint(선택 프로젝트)', () => {
           ]}
           selectedProject="alpha"
           selectedSession={null}
-          obsIntervalMs={0}
-        />,
+            />,
       );
       // alpha 세션 2개만 카운트.
       expect(html).toContain('count:alpha:2');
@@ -187,14 +182,17 @@ describe('BrowseSidebar — 세션 hint(선택 프로젝트)', () => {
   });
 });
 
-describe('BrowseSidebar — obs 통계카드 3종 조합', () => {
-  it('panelTools/obsPanel 하단에 3 카드 컨테이너를 마운트한다', () => {
+// 5.0.0 기획 대장 결정(msg_bd1060428541): 홈 왼쪽 아래 관측 카드 3개(토큰 최근 24시간 · 캐시 적중률 · 마지막 활동)를 뺀다.
+// 원 토큰이 1차 크기로 다시 보여 D1 과 어긋나고, '사용량 오늘' 과 숫자가 헷갈리며, 캐시 적중률은 자세히와 겹쳤다.
+describe('BrowseSidebar — 관측 카드 없음(5.0.0)', () => {
+  it('왼쪽 패널 아래에 관측 카드 칸이 없고, 세션 목록이 마지막 칸이다', () => {
     const html = render();
-    expect(html).toContain('id="panelTools"');
-    expect(html).toContain('id="obsPanel"');
-    // 마운트 1회 fetch 전(useEffect 미발화) payload=null → 각 카드 empty 상태로 렌더.
-    expect(html).toContain('id="cardBurnRate"');
-    expect(html).toContain('id="cardCacheHealth"');
-    expect(html).toContain('id="cardLivePulse"');
+    for (const id of ['panelTools', 'obsPanel', 'cardBurnRate', 'cardCacheHealth', 'cardLivePulse']) {
+      expect(html).not.toContain(`id="${id}"`);
+    }
+    expect(html).not.toContain('data-obs-tooltip');
+    expect(html).not.toContain('ui:obs-panel.');
+    // 세션 섹션은 그대로 있다.
+    expect(html).toContain('id="browserSessionsSection"');
   });
 });

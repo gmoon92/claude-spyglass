@@ -1,21 +1,13 @@
 /* ── LEFT PANEL ─────────────────────────────────────────────────────────── */
-/* brand-strip-cleanup ADR-003: brand-strip 트랙 제거 → 6 row → 5 row.
-   브랜드 영역 ~46px가 회수되어 프로젝트/세션/obs-panel 트랙으로 자연 분배됨.
-   panel-vertical-resize.js는 grid row 인덱스가 아닌 CSS 변수만 조작하므로 영향 0.
-
-   6 row grid (탐색 모드):
+/* 3 row grid (탐색 모드) — 하단 관측 카드 칸(#panelTools)과 그 위 핸들은 5.0.0 에서 뺐다(기획 대장 결정).
      1) 프로젝트 표            : minmax(0, var(--projects-panel-height, 180px))
                                   — 3~4행만 노출, 데이터 늘면 panel-body가 자체 스크롤.
-                                  남는 픽셀을 panelTools(1fr)에 양보하기 위해 상한 고정.
      2) vertical-handle        : auto (8px, 프로젝트/세션 상하 분할 드래그 핸들)
-     3) 세션 리스트            : minmax(80px, var(--sessions-panel-height, 1fr))
-     4) vertical-handle-bottom : auto (8px, 세션/옵저빌리티 상하 분할 드래그 핸들)
-     5) panelTools             : minmax(80px, 1fr) — 남는 공간 흡수.
-     6) (빈 트랙 — 업데이트 배지는 주 화면 v4 에서 상단 줄로)
+     3) 세션 리스트            : minmax(80px, 1fr) — 남는 높이를 모두 쓴다(빈 칸을 남기지 않는다).
+   panel-vertical-resize 는 grid row 인덱스가 아닌 CSS 변수만 조작한다.
 
    메타 모드 (body[data-app-mode="metadocs"]):
-     #panelTools / #browserSessionsSection / #panelVerticalHandle{,Bottom}이
-     display:none이 되어 실제 grid 흐름은 #browserProjectsSection → #metaDocsSummaryCards
+     #browserSessionsSection 이 display:none 이 되어 실제 grid 흐름은 #browserProjectsSection → #metaDocsSummaryCards
      2 row만 활성. metaDocsSummaryCards 트랙은 auto로 자연 할당됨.
 
    panel-resize-handle / anomaly-badge는 absolute라 grid 자동 배치
@@ -26,10 +18,7 @@
   grid-template-rows:
     minmax(0, var(--projects-panel-height, 180px))
     auto
-    minmax(80px, var(--sessions-panel-height, 1fr))
-    auto
-    minmax(80px, 1fr)
-    auto;
+    minmax(80px, 1fr);
   /* 열 트랙을 패널 폭에 묶는다 — 기본(auto) 트랙은 자식 최소 폭(메타 문서 요약 카드 줄 255px)만큼
      패널(224px)보다 넓어져, 오른쪽 끝(동기화 버튼·카드·막대)이 overflow:hidden 에 잘렸다(D7). */
   grid-template-columns: minmax(0, 1fr);
@@ -172,9 +161,6 @@
   .proj-col-tok { width: 104px; }
   .browser-projects-table .bar-track { display: block; }
 }
-
-/* ADR-004: tool-stats-section 은 grid 1fr 트랙이 남은 공간을 흡수 — max-height 제약 제거 */
-.tool-stats-section .panel-body { min-height: 0; }
 
 /* ── BAR CELLS ──────────────────────────────────────────────────────────── */
 .bar-cell  { display: flex; align-items: center; gap: 8px; }

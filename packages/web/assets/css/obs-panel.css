@@ -1,10 +1,8 @@
-/* ── Observability Panel (좌측 사이드바 하단) ───────────────────────────────
-   ADR: left-panel-observability-revamp ADR-001/004/006/007 + ADR-008(후속)
-   - 4컬럼 툴 통계 테이블을 글랜서블 옵저빌리티 위젯 4 카드로 대체
-   - ADR-008: 카드 라벨/패널 타이틀 제거. KPI 숫자가 first-impression. 의미는 stat-tooltip 패턴.
-   - 모든 색상은 design-tokens.css 변수 SSoT 참조 (하드코딩 금지)
+/* ── 관측 막대 공용 스타일 ───────────────────────────────────────────────
+   왼쪽 아래 관측 카드 3종(토큰 최근 24시간 · 캐시 적중률 · 마지막 활동)은 5.0.0 에서 뺐다(기획 대장 결정).
+   남은 것: 메타 문서 요약 카드(MetaDocsSummaryCards)가 쓰는 .obs-panel 컨테이너·.obs-meta-row·.obs-cat-bar 막대,
+   왼쪽 패널의 떠 있는 이상 배지(.anomaly-badge). 모든 색상은 design-tokens.css 변수 참조.
    ─────────────────────────────────────────────────────────────────────── */
-
 /* ── 패널 컨테이너 ─────────────────────────────────────────────────────── */
 .obs-panel {
   display: flex;
@@ -12,173 +10,6 @@
   gap: var(--space-1);
   padding: var(--space-2);
   min-height: 0;
-}
-
-/* ADR-008: panel-header 자체가 사라졌으므로 panel-body가 카드 컨테이너의 전부 */
-.tool-stats-section .panel-body { padding: 0; }
-.tool-stats-section { border-top-left-radius: var(--radius-md); border-top-right-radius: var(--radius-md); }
-
-/* ── 카드 (60-80px, 사이드바 폭 fit) ────────────────────────────────────── */
-.obs-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-areas:
-    "value   trend"
-    "sub     spark";
-  /* 224px 패널에서 en 'Yesterday 338.0M' 이 간격 12px·스파크 76px 에 밀려 잘렸다 — 간격·스파크를 줄여
-     아래 줄 글자 칸을 93→103px 로 넓힌다(D7). */
-  column-gap: var(--space-2);
-  row-gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  min-height: 56px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  cursor: help;            /* hover 시 툴팁 안내 */
-  transition: background var(--dur-fast) var(--ease),
-              border-color var(--dur-fast) var(--ease);
-}
-/* 제목 있는 카드(토큰·캐시·활동) — 맨 위에 제목 줄(ux-clarity D2). 도구 카테고리 카드는 영향 없음. */
-.obs-card--titled {
-  grid-template-areas:
-    "title   title"
-    "value   trend"
-    "sub     spark";
-}
-.obs-card-title {
-  grid-area: title;
-  font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.obs-card--titled .obs-card-empty { grid-row: 2 / -1; }
-.obs-card:hover {
-  background: var(--raised);
-  border-color: var(--border-strong);
-}
-
-/* Phase 2 placeholder — 회색 dim + 우상단 'soon' 마커만 (ADR-008: 'PHASE 2' 글자 제거) */
-.obs-card[data-phase="2"] {
-  opacity: 0.62;
-}
-.obs-card[data-phase="2"]::after {
-  content: "soon";
-  position: absolute;
-  top: 4px;
-  right: var(--space-2);
-  font-family: var(--font-ui);
-  font-size: 9px;
-  font-weight: var(--weight-medium);
-  letter-spacing: 0.06em;
-  color: var(--text-4);
-  text-transform: lowercase;
-  opacity: 0.7;
-}
-
-/* ── 카드 슬롯 — KPI 숫자가 first-impression ─────────────────────────── */
-.obs-card-value {
-  grid-area: value;
-  font-family: var(--font-data);
-  font-size: 19px;
-  font-weight: var(--weight-hero);
-  color: var(--text-1);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  letter-spacing: -0.01em;
-}
-
-.obs-card-sub {
-  grid-area: sub;
-  font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  color: var(--text-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* trend delta (어제 동시각 ±%, 또는 등급 dot) */
-.obs-card-trend {
-  grid-area: trend;
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-family: var(--font-data);
-  font-size: var(--text-meta);
-  font-weight: var(--weight-medium);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-3);
-}
-.obs-card-trend.is-up   { color: var(--success); }
-.obs-card-trend.is-down { color: var(--info); }
-.obs-card-trend.is-warn { color: var(--warn); }
-/* 캐시 적중률 점(cacheHealthTrendCls) — 상태 톤. 주의는 위 is-warn 을 같이 쓴다(hit-rate-tone.ts). */
-.obs-card-trend.is-good { color: var(--success); }
-.obs-card-trend.is-bad  { color: var(--error); }
-.obs-card-trend-icon {
-  font-size: 10px;
-  line-height: 1;
-}
-
-/* spark (sparkline 영역) */
-.obs-card-spark {
-  grid-area: spark;
-  align-self: end;
-  justify-self: end;
-  height: 24px;
-  width: 64px;
-  color: var(--accent);
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-}
-.obs-card-spark svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
-}
-
-/* ── 카드 변형 (각 위젯 메타 색상) ─────────────────────────────────────── */
-.obs-card--burn .obs-card-spark   { color: var(--accent); }
-.obs-card--cache .obs-card-spark  { color: var(--data-info); }
-.obs-card--pulse .obs-card-spark  { color: var(--success); }
-
-/* Tool Categories는 spark 영역 미사용 — 가로 막대 4행 (라벨 영역 제거) */
-.obs-card--tools {
-  grid-template-areas:
-    "tools   tools"
-    "tools   tools";
-  cursor: default;
-  padding: var(--space-2) var(--space-3);
-}
-.obs-card--tools:hover { cursor: default; }
-.obs-card--tools .obs-card-tools {
-  grid-area: tools;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-.obs-cat-row {
-  display: grid;
-  grid-template-columns: 56px 1fr 36px;
-  align-items: center;
-  gap: var(--space-2);
-  font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  cursor: help;          /* 카테고리 의미 툴팁 */
-}
-.obs-cat-name {
-  color: var(--text-2);
-  font-weight: var(--weight-medium);
 }
 .obs-cat-bar {
   height: 4px;
@@ -192,9 +23,6 @@
   transition: width var(--dur-drawer) var(--ease);
 }
 .obs-cat-bar-fill--agent  { background: var(--badge-grad-warn);    box-shadow: var(--glow-warn); }
-.obs-cat-bar-fill--skill  { background: var(--badge-grad-warn);    box-shadow: var(--glow-warn); }
-.obs-cat-bar-fill--mcp    { background: var(--badge-grad-info);    box-shadow: var(--glow-info); }
-.obs-cat-bar-fill--native { background: var(--badge-grad-neutral); }
 .obs-cat-pct {
   text-align: right;
   font-family: var(--font-data);
@@ -231,7 +59,7 @@
        사라지지 않게 한다.
      - 막대(1fr)는 이름 컬럼이 차지하고 남은 폭을 가져간다.
    subgrid 미지원 브라우저는 위 기본 .obs-meta-row(72px 고정) 로 폴백된다(점진적 향상).
-   ObsPanel(대시보드)·MetaDocsBehaviorBars(메타독스) 가 동일 .obs-card-meta-docs 마크업을 공유하므로
+   메타 문서 요약 카드(MetaDocsSummaryCards)가 .obs-card-meta-docs 마크업을 쓰므로
    둘 다 일관되게 적용된다.
 
    반응형(패널 축소 대응): 좌측 패널은 리사이즈되거나 좁은 뷰포트에서 줄어들 수 있다. "글씨가 잘리면
@@ -260,18 +88,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.3;
-}
-
-/* ── 빈 상태 ──────────────────────────────────────────────────────────── */
-.obs-card-empty {
-  grid-column: 1 / -1;
-  grid-row: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-ui);
-  font-size: var(--text-meta);
-  color: var(--text-4);
 }
 
 /* ── Anomaly Badge (floating, 사이드바 우상단) ──────────────────────────── */
@@ -311,14 +127,4 @@
 @keyframes anomaly-pulse {
   0%, 100% { opacity: 0.55; }
   50%      { opacity: 1; }
-}
-
-/* ── 사이드바 좁은 폭 적응 ─────────────────────────────────────────────── */
-@media (max-width: 480px) {
-  .obs-card-spark { display: none; }
-  .obs-card {
-    grid-template-areas:
-      "value   trend"
-      "sub     sub";
-  }
 }

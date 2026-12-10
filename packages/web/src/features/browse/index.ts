@@ -8,5 +8,4 @@
  */
 
 export { BrowseSidebar, type BrowseSidebarProps } from './BrowseSidebar';
-export { useObsCards, type ObsCardsState, type UseObsCardsOptions } from './use-obs-cards';
 export { usePanelResize, type UsePanelResizeRefs } from './use-panel-resize';

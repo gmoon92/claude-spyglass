@@ -3,7 +3,6 @@
  *
  * 레거시(spyglass-legacy-ref/packages/web/assets/js):
  *   - stat-tooltip.js  → [data-stat-tooltip] / [data-ctx-tooltip] / [data-mini-badge-tooltip]
- *   - obs-tooltip.js   → [data-obs-tooltip]
  *   - cache-panel-tooltip.js → [data-cache-panel-tooltip]
  *   - cache-tooltip.js → .cache-cell (data-cache-read / data-cache-write)
  *
@@ -35,7 +34,7 @@
  *   위임해 data-tip/data-*-tooltip 요소가 포커스될 때 요소 박스(getBoundingClientRect) 기준으로 툴팁을
  *   표시한다(키보드/스크린리더 사용자 대응 — 네이티브 대비 순개선).
  *
- * i18n: 콘텐츠 키는 'ui:stat-tooltip.*' / 'ui:obs-tooltip.*' / 'ui:cache-panel.*'. react-i18next t 를
+ * i18n: 콘텐츠 키는 'ui:stat-tooltip.*' / 'ui:cache-panel.*'. react-i18next t 를
  *   useTranslation 으로 받아 모듈 헬퍼(statContent 등)에 인자로 주입(레거시 window.I18n/tt 직접참조 폐기).
  *
  * 위치: 레거시는 커서 추종(position(e): clientX+8 / clientY+12, viewport 충돌 시 반대편 뒤집기)을 썼다 —
@@ -92,18 +91,6 @@ function miniBadgeContent(key: string, t: TFunc): TooltipContent | null {
   const desc = t(ns);
   if (desc === ns) return null;
   return { desc };
-}
-
-/**
- * data-obs-tooltip 값 → i18n 키. 레거시 OBS_TOOLTIP_CONTENT(obs-tooltip.js:12) 1:1.
- * obs 카드/카테고리/anomaly: features/dashboard/tooltip.ts OBS_TOOLTIP_KEYS 가 목록의 단일 출처
- *   (token-24h / cache-hit / last-activity / … — ux-clarity D2 에서 cache-health 는 지움).
- */
-function obsContent(key: string, t: TFunc): TooltipContent | null {
-  const ns = `ui:obs-tooltip.${key}`;
-  const title = t(`${ns}.title`);
-  if (title === `${ns}.title`) return null;
-  return { title, desc: t(`${ns}.desc`) };
 }
 
 /**
@@ -242,7 +229,7 @@ function positionAbove(
  * 전역 호버 툴팁 레이어 — AppShell 에서 <TooltipLayer/> 로 1회 마운트.
  *
  * document 위임으로 [data-stat-tooltip] / [data-ctx-tooltip] / [data-mini-badge-tooltip] /
- *   [data-obs-tooltip] / [data-cache-panel-tooltip] / .cache-cell 를 감지하고, stores/tooltip-store 의
+ *   [data-cache-panel-tooltip] / .cache-cell 를 감지하고, stores/tooltip-store 의
  *   point-hover 를 구독해 단일 floating 툴팁을 createPortal 로 표시한다(레거시 4개 init* 통합).
  */
 export function TooltipLayer({ closeKey }: {
@@ -354,8 +341,6 @@ export function TooltipLayer({ closeKey }: {
       if (badge) { const c = miniBadgeContent(badge.dataset.miniBadgeTooltip ?? '', tRef.current); if (c) return { kind: 'stat', content: c }; }
       const stat = target.closest<HTMLElement>('[data-stat-tooltip]');
       if (stat) { const c = statContent(stat.dataset.statTooltip ?? '', tRef.current); if (c) return { kind: 'stat', content: c }; }
-      const obs = target.closest<HTMLElement>('[data-obs-tooltip]');
-      if (obs) { const c = obsContent(obs.dataset.obsTooltip ?? '', tRef.current); if (c) return { kind: 'stat', content: c }; }
       const cachePanel = target.closest<HTMLElement>('[data-cache-panel-tooltip]');
       if (cachePanel) { const c = cachePanelContent(cachePanel.dataset.cachePanelTooltip ?? '', tRef.current); if (c) return { kind: 'stat', content: c }; }
       const cacheCell = target.closest<HTMLElement>('.cache-cell');
@@ -383,7 +368,7 @@ export function TooltipLayer({ closeKey }: {
     function anchorOf(target: EventTarget | null): { x: number; y: number } | null {
       if (!(target instanceof Element)) return null;
       const trigger = target.closest<HTMLElement>(
-        '[data-tip],[data-ctx-tooltip],[data-mini-badge-tooltip],[data-stat-tooltip],[data-obs-tooltip],[data-cache-panel-tooltip],.cache-cell',
+        '[data-tip],[data-ctx-tooltip],[data-mini-badge-tooltip],[data-stat-tooltip],[data-cache-panel-tooltip],.cache-cell',
       );
       if (!trigger) return null;
       const r = trigger.getBoundingClientRect();

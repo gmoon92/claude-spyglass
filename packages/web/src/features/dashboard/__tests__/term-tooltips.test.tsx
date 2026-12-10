@@ -106,9 +106,6 @@ describe('툴팁 문구 — 개발자 말 없이, 4개 언어', () => {
     ['meta-docs-view.card-used-title', /카탈로그|catalog|カタログ|目录/i],
     ['meta-docs-view.card-unused-title', /카탈로그|catalog|カタログ|目录/i],
     ['meta-docs-view.card-orphan-title', /카탈로그|catalog|カタログ|目录/i],
-    ...['cat-Agent', 'cat-Skill', 'cat-MCP', 'cat-Native', 'anomaly'].map(
-      (k): [string, RegExp] => [`obs-tooltip.${k}.desc`, /Task|SKILL\.md|[Ss]ub-agent|서브에이전트|サブエージェント|子代理|[Ff]an-out|팬아웃|ファンアウト|扇出|p95×2|Read ?\/ ?Write/],
-    ),
   ];
   const at = (ui: Ui, key: string): unknown => ui[key];
 

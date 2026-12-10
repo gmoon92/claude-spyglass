@@ -4,12 +4,11 @@
 //   - assets/js/panel-resize.js initPanelResize — 수평 너비 드래그 + 더블클릭 Auto-fit.
 //       CSS var '--left-panel-width', localStorage 'spyglass:panel-width', clamp(min/max).
 //       min/max 는 design-tokens.css 의 --panel-resize-min/max(144/384). 기본 폴백 180/480.
-//   - assets/js/left-panel-vertical-resize.js — 수직 분할 핸들 두 개:
+//   - assets/js/left-panel-vertical-resize.js — 수직 분할 핸들:
 //       initPanelVerticalResize(#panelVerticalHandle)        — 프로젝트 ↔ 세션,
 //         CSS var '--projects-panel-height', localStorage 'spyglass:panel-split'.
-//       initPanelBottomResize(#panelVerticalHandleBottom)    — 세션 ↔ obs(panelTools),
-//         CSS var '--sessions-panel-height', localStorage 'spyglass:panel-split-bottom'.
-//       두 핸들 모두 비율(0..1) 저장 + 각 섹션 최소 80px clamp.
+//       비율(0..1) 저장 + 각 섹션 최소 80px clamp.
+//       (세션 ↔ 관측 카드 핸들은 5.0.0 에서 카드를 빼며 함께 뺐다 — 세션 목록이 남는 높이를 모두 쓴다.)
 //
 // React 이식 원칙:
 //   - DOM 직접조작 최소화. 핸들/패널/섹션은 ref 로 받고, 불가피한 CSS var 세팅은
@@ -25,10 +24,8 @@ import type { RefObject } from 'react';
 
 const WIDTH_STORAGE_KEY = 'spyglass:panel-width';
 const SPLIT_TOP_STORAGE_KEY = 'spyglass:panel-split'; // 프로젝트 ↔ 세션 (원본 STORAGE_KEY)
-const SPLIT_BOTTOM_STORAGE_KEY = 'spyglass:panel-split-bottom'; // 세션 ↔ obs (원본 STORAGE_KEY_BOTTOM)
 const META_FLOW_STORAGE_KEY = 'spyglass:meta-docs-flow-split'; // flow ↔ 카탈로그 (원본 STORAGE_KEY_METADOCS)
 const PROJECTS_HEIGHT_VAR = '--projects-panel-height';
-const SESSIONS_HEIGHT_VAR = '--sessions-panel-height';
 const META_FLOW_HEIGHT_VAR = '--meta-docs-flow-height';
 const META_FLOW_REGION_ID = 'metaDocsFlowRegion'; // MetaDocsFlow 가 소유하는 ego-graph 컨테이너 id(셀렉터 계약)
 const META_SUMMARY_ID = 'metaDocsSummaryCards'; // MetaDocsSummaryCards 가 소유하는 요약카드 컨테이너 id(셀렉터 계약)
@@ -191,18 +188,14 @@ export interface UsePanelResizeRefs {
   widthHandleRef: RefObject<HTMLDivElement>;
   /** #panelVerticalHandle — 프로젝트 ↔ 세션 상하 분할 핸들. */
   vTopHandleRef: RefObject<HTMLDivElement>;
-  /** #panelVerticalHandleBottom — 세션 ↔ obs(panelTools) 상하 분할 핸들. */
-  vBottomHandleRef: RefObject<HTMLDivElement>;
   /** #browserProjectsSection — 프로젝트 섹션(top 핸들의 위쪽). */
   vProjectsRef: RefObject<HTMLDivElement>;
-  /** #browserSessionsSection — 세션 섹션(top 핸들의 아래·bottom 핸들의 위쪽). */
+  /** #browserSessionsSection — 세션 섹션(top 핸들의 아래쪽). */
   vSessionsRef: RefObject<HTMLDivElement>;
-  /** #panelTools — obs 섹션(bottom 핸들의 아래쪽). */
-  vToolsRef: RefObject<HTMLDivElement>;
 }
 
 /**
- * 좌측 패널 리사이저 훅 — 수평 너비 1 + 수직 분할 2(레거시 3핸들 1:1).
+ * 좌측 패널 리사이저 훅 — 수평 너비 1 + 수직 분할 1.
  *  - 반환된 ref 를 핸들/패널/섹션 요소에 붙이면 드래그 동작이 결선된다.
  *  - 저장값 복원·리스너 부착/해제는 훅 내부 useEffect 가 전담(호출처 무사이드이펙트).
  */
@@ -210,10 +203,8 @@ export function usePanelResize(): UsePanelResizeRefs {
   const panelRef = useRef<HTMLElement>(null);
   const widthHandleRef = useRef<HTMLDivElement>(null);
   const vTopHandleRef = useRef<HTMLDivElement>(null);
-  const vBottomHandleRef = useRef<HTMLDivElement>(null);
   const vProjectsRef = useRef<HTMLDivElement>(null);
   const vSessionsRef = useRef<HTMLDivElement>(null);
-  const vToolsRef = useRef<HTMLDivElement>(null);
 
   // ── 수평 너비 드래그 + 더블클릭 Auto-fit(원본 initPanelResize) — wireWidthHandle SSoT. ──
   useEffect(() => {
@@ -232,16 +223,7 @@ export function usePanelResize(): UsePanelResizeRefs {
     return wireVerticalHandle(handle, topEl, bottomEl, PROJECTS_HEIGHT_VAR, SPLIT_TOP_STORAGE_KEY);
   }, []);
 
-  // ── 수직 분할 #2: 세션 ↔ obs(panelTools)(원본 initPanelBottomResize). ──
-  useEffect(() => {
-    const handle = vBottomHandleRef.current;
-    const topEl = vSessionsRef.current;
-    const bottomEl = vToolsRef.current;
-    if (!handle || !topEl || !bottomEl) return;
-    return wireVerticalHandle(handle, topEl, bottomEl, SESSIONS_HEIGHT_VAR, SPLIT_BOTTOM_STORAGE_KEY);
-  }, []);
-
-  return { panelRef, widthHandleRef, vTopHandleRef, vBottomHandleRef, vProjectsRef, vSessionsRef, vToolsRef };
+  return { panelRef, widthHandleRef, vTopHandleRef, vProjectsRef, vSessionsRef };
 }
 
 export interface UseMetaDocsPanelResizeRefs {
