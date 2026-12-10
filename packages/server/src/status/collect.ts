@@ -28,6 +28,7 @@ import {
 } from '@spyglass/storage';
 import { configFileError, configFilePath, ignoredConfigKeys } from '@spyglass/types';
 import { getVersionCache } from '../version-checker';
+import { getCircuitBreaker, getLadybugClientStatus } from '@spyglass/storage-graph';
 import { currentUpdate } from '../update/current';
 import { detectHookStatus } from '../settings/hook-detect';
 import { resolveHookPaths } from '../settings/claude-hooks';
@@ -98,6 +99,7 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       error: configFileError(cfgPath),
       ignoredKeys: ignoredConfigKeys(cfgPath),
     },
+    graph: graphInputs(),
   };
 }
 
@@ -107,5 +109,15 @@ function realDir(p: string): string {
     return realpathSync(p);
   } catch {
     return p.replace(/\/+$/, '');
+  }
+}
+
+/** 관계 그래프 클라이언트·회로 — 연결을 시도하지 않고 지금 상태만 읽는다(CLI 처럼 그래프를 열지 않은 프로세스는 idle). */
+function graphInputs(): StatusInputs['graph'] {
+  try {
+    const c = getLadybugClientStatus();
+    return { client: c.state, error: c.error, circuit: getCircuitBreaker().getState() };
+  } catch {
+    return { client: 'idle', error: null, circuit: 'CLOSED' };
   }
 }

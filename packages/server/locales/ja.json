@@ -138,6 +138,11 @@
         "parse-error-hint": "application.yml の形式を修正してからサーバーを再起動してください",
         "ignored-keys": "設定ファイルに書かれているが使われていないキー {count} 個: {keys}",
         "ignored-keys-hint": "このバージョンで廃止されたか、名前が間違っているキーです。application.yml から削除してください。正しい名前は spyglass config で確認できます"
+      },
+      "graph": {
+        "ready": "関係グラフ正常",
+        "unreadable": "関係グラフを読み込めません — 記録はそのまま保存されます ({error})",
+        "unreadable-hint": "設定画面 > 関係グラフで [再起動] を押してください。続く場合はサーバーログの [graph-client] 行を確認してください"
       }
     }
   },

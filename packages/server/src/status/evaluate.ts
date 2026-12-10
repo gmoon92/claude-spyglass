@@ -15,7 +15,7 @@
  */
 
 export type StatusLevel = 'ok' | 'warn' | 'error';
-export type StatusId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config';
+export type StatusId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config' | 'graph';
 
 export interface StatusItem {
   id: StatusId;
@@ -95,11 +95,20 @@ export interface StatusInputs {
      */
     ignoredKeys: string[];
   };
+  /**
+   * 관계 그래프 DB(P2) — 클라이언트를 열지 못했거나(failed, 다시 시작 전까지 그대로) 회로가 열리면 그래프를 읽을 수 없다.
+   * 그동안 그래프 API 는 빈 결과를 주므로, 여기서 드러내지 않으면 화면이 "호출 이력이 아직 없습니다" 로 오해한다.
+   */
+  graph: {
+    client: 'idle' | 'ready' | 'failed' | 'closed';
+    error: string | null;
+    circuit: string;
+  };
 }
 
 const LEVEL_RANK: Record<StatusLevel, number> = { ok: 0, warn: 1, error: 2 };
 
-/** 입력 → 항목 5개(순서 고정) + 가장 나쁜 level. */
+/** 입력 → 항목 6개(순서 고정, graph 는 4.17 에 맨 뒤로 더함) + 가장 나쁜 level. */
 export function evaluateStatus(input: StatusInputs): StatusReport {
   const items = [
     evaluateVersion(input),
@@ -107,6 +116,7 @@ export function evaluateStatus(input: StatusInputs): StatusReport {
     evaluateProxy(input),
     evaluateDisk(input),
     evaluateConfig(input),
+    evaluateGraph(input),
   ];
   const overall = items.reduce<StatusLevel>((worst, it) => (LEVEL_RANK[it.level] > LEVEL_RANK[worst] ? it.level : worst), 'ok');
   return { overall, checkedAt: input.now, items };
@@ -198,4 +208,12 @@ function evaluateConfig(input: StatusInputs): StatusItem {
   const detail = { path: c.path, error: c.error, ignoredKeys: c.ignoredKeys };
   if (c.error) return item('config', 'warn', 'parse-error', 'settings#config', detail);
   return item('config', 'ok', c.exists ? 'valid' : 'absent', null, detail);
+}
+
+/** 관계 그래프 — 읽지 못하면 주의(그래프는 보조 기능이라 수집·저장은 계속된다). 고치는 곳은 설정 그래프 줄의 [다시 시작]. */
+function evaluateGraph(input: StatusInputs): StatusItem {
+  const g = input.graph;
+  const detail = { client: g.client, error: g.error, circuit: g.circuit };
+  if (g.client === 'failed' || g.circuit === 'OPEN') return item('graph', 'warn', 'unreadable', 'settings#graph', detail);
+  return item('graph', 'ok', 'ready', null, detail);
 }

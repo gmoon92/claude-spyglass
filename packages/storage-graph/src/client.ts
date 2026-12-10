@@ -179,6 +179,9 @@ export class LadybugClient {
     } catch (err) {
       this.lastError = err;
       this.state = 'failed';
+      // 첫 실패 사유는 여기서 한 번만 남긴다 — 이후 호출은 위 'failed' 가드에서 "previously failed" 로만 거절돼
+      //   사유가 로그 어디에도 없었다(P2). 다시 시작(closeLadybugClient)하면 새 인스턴스라 다시 한 번 남는다.
+      console.warn(`[graph-client] initialization failed — graph unreadable until restart: ${errorText(err)}`);
       // 회로 즉시 보고 — 다음 호출부터 회로가 차단 결정.
       getCircuitBreaker().recordFailure(err);
       const message =
@@ -277,6 +280,11 @@ export class LadybugClient {
     return this.state === 'ready';
   }
 
+  /** 상태와 마지막 오류(한 줄) — /api/graph/status·설정 진단·/api/status 가 "읽지 못함" 을 알리는 근거. */
+  status(): LadybugClientStatus {
+    return { state: this.state, error: this.state === 'failed' ? errorText(this.lastError) : null };
+  }
+
   // ---------------------------------------------------------------------------
   // private
   // ---------------------------------------------------------------------------
@@ -307,6 +315,25 @@ export class LadybugClient {
 // =============================================================================
 
 let globalClient: LadybugClient | null = null;
+
+/** 클라이언트 상태 — idle: 아직 열지 않음(또는 다시 시작으로 닫힘), ready, failed: 열지 못함(다시 시작 전까지 그대로). */
+export interface LadybugClientStatus {
+  state: 'idle' | 'ready' | 'failed' | 'closed';
+  /** failed 일 때 사유 한 줄. */
+  error: string | null;
+}
+
+/** 오류를 한 줄로 — 스택 없이. LadybugUnavailableError 가 감싼 원인이 있으면 그 사유. */
+function errorText(err: unknown): string {
+  const inner = err instanceof LadybugUnavailableError && err.cause ? err.cause : err;
+  const msg = inner instanceof Error ? inner.message : String(inner);
+  return msg.split('\n', 1)[0].slice(0, 300);
+}
+
+/** 지금 클라이언트 상태 — 연결을 시도하지 않는다(native import 를 일으키지 않음). */
+export function getLadybugClientStatus(): LadybugClientStatus {
+  return globalClient ? globalClient.status() : { state: 'idle', error: null };
+}
 
 /**
  * 싱글톤 반환. 첫 호출에서 connect() 가 실행되며, 실패하면 throw 후 다음 호출은 즉시
