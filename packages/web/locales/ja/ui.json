@@ -664,5 +664,6 @@
   "fix.raw": "差分とファイルの場所",
   "fix.path-masked": "パスを隠しています",
   "top.cond.limits.throttled": "リクエスト拒否 {{count}} 回",
-  "top.cond.limits.throttled-tip": "直近1時間の HTTP 429、最後は {{at}}。サブスクリプションの上限に達したという意味ではありません"
+  "top.cond.limits.throttled-tip": "直近1時間の HTTP 429、最後は {{at}}。サブスクリプションの上限に達したという意味ではありません",
+  "usage-insights.typical-zero": "普段この時刻はほぼ使っていない"
 }

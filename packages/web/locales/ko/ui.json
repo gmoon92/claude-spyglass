@@ -664,5 +664,6 @@
   "fix.raw": "원문 비교와 파일 위치",
   "fix.path-masked": "경로 가림",
   "top.cond.limits.throttled": "요청 거절 {{count}}번",
-  "top.cond.limits.throttled-tip": "최근 1시간 HTTP 429, 마지막 {{at}}. 구독 한도에 닿았다는 뜻은 아닙니다"
+  "top.cond.limits.throttled-tip": "최근 1시간 HTTP 429, 마지막 {{at}}. 구독 한도에 닿았다는 뜻은 아닙니다",
+  "usage-insights.typical-zero": "평소 이 시각엔 거의 안 씀"
 }
