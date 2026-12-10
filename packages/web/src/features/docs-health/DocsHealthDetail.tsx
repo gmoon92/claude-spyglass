@@ -140,7 +140,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
     return (
       <section className="dhd-sec">
         <div className="dhd-verdict">
-          <span>{t('ui:docs-health.detail.count.called')}</span>
+          <span>{t('ui:docs-health.detail.count.called')} <TurnBasis /></span>
           <strong className="data-num">{fmt(m.row.turns)}</strong>
           <p>{t('ui:docs-health.detail.period', { days })}</p>
         </div>
@@ -157,7 +157,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
   return (
     <section className="dhd-sec">
       <div className="dhd-verdict">
-        <span>{t('ui:docs-health.detail.rate-label')}</span>
+        <span>{t('ui:docs-health.detail.rate-label')} <TurnBasis /></span>
         {/* 본 화면 표와 같은 비율 글자 — 분모 10 미만 '사례 n/10', 이상 'n%'(기획 K5). */}
         <strong className="dhd-big"><RuleRatioText rule={h} /></strong>
         <p>{h.manual_turns === 0
@@ -291,6 +291,15 @@ function Facts({ row, merged }: { row: DocHealthRow; merged: number }): ReactEle
       </details>
     </section>
   );
+}
+
+/**
+ * '턴 기준' 표지(5.0.1 기획 확인 #4) — 판정 숫자는 호출 횟수가 아니라 사람 턴 수라는 것을 숫자 옆에 밝힌다.
+ * 표의 '호출(번)' 과 단위가 다르다. 뜻 문장은 F09 용어 도움말(help.glossary.person-turn)이 합쳐지면 그 키로 바꾼다.
+ */
+function TurnBasis(): ReactElement {
+  const { t } = useTranslation();
+  return <small className="dhd-basis" data-tip={t('ui:docs-health.detail.turn-basis-tip')}>{t('ui:docs-health.detail.turn-basis')}</small>;
 }
 
 function Count({ label, value, tip }: { label: string; value: number; tip?: string }): ReactElement {

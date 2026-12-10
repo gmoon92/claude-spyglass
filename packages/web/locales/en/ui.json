@@ -723,6 +723,8 @@
   "docs-health.detail.facts.model": "Actual model",
   "docs-health.detail.facts.model-session": "Model of the calling session",
   "docs-health.detail.facts.last-called": "Last called",
+  "docs-health.detail.turn-basis": "per turn",
+  "docs-health.detail.turn-basis-tip": "These numbers count turns a person typed. Several calls in one turn count once. This differs from Calls (times) in the table.",
   "detail-view.auto-only-title": "Automated input only",
   "llm-input.chat.proxy-recent": "Latest {{shown}} of {{count}}",
   "settings-view.sheet.diag.api.label": "API responses",

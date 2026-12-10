@@ -722,6 +722,8 @@
   "docs-health.detail.facts.model": "실제 모델",
   "docs-health.detail.facts.model-session": "부른 세션 모델",
   "docs-health.detail.facts.last-called": "마지막 호출",
+  "docs-health.detail.turn-basis": "턴 기준",
+  "docs-health.detail.turn-basis-tip": "이 숫자는 사람이 직접 입력한 턴 수입니다. 한 턴에 여러 번 불러도 한 번으로 셉니다. 표의 호출(번)과 단위가 다릅니다.",
   "detail-view.auto-only-title": "자동 입력만 있는 세션",
   "llm-input.chat.proxy-recent": "{{count}}건 중 최근 {{shown}}건",
   "settings-view.sheet.diag.api.label": "API 응답",
