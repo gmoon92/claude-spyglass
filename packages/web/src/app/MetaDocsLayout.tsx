@@ -176,6 +176,10 @@ export function MetaDocsLayout(): ReactElement {
 
   // 카탈로그 데이터 + 좌측 프로젝트 시드.
   const [rows, setRows] = useState<MetaDocRow[]>([]);
+  // 왼쪽 프로젝트 표 수의 근거 — 프로젝트 없이 받은 전체 카탈로그. rows 는 고른 프로젝트로 좁혀 받으므로 그걸로 세면
+  //   프로젝트를 골랐다 '전체'로 돌아와도 그 프로젝트 값이 남았다(5.0.1 디자이너 3 대조 #7). allKey = 받은 조건(기간·삭제 포함·동기화).
+  const [allRows, setAllRows] = useState<MetaDocRow[]>([]);
+  const allKeyRef = useRef<string | null>(null);
   const [projects, setProjects] = useState<ProjectLike[]>([]);
   // 카탈로그 fetch 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지).
   // 첫 렌더부터 불러오는 중 — false 로 시작하면 effect 전 한 프레임 동안 왼쪽 칩이 0 으로 보인다(검증 DH-5).
@@ -262,7 +266,7 @@ export function MetaDocsLayout(): ReactElement {
 
   // 좌측 카운트 — 전체 카탈로그(프로젝트/type 필터 전) 기준. 이름당 1행이라도 정의가 있는 경로마다 센다
   //   (countMetaDocsByProject — 우측 필터와 같은 위치 판정, project-filter SSoT).
-  const metaCounts: MetaCounts = useMemo(() => countMetaDocsByProject(rows), [rows]);
+  const metaCounts: MetaCounts = useMemo(() => countMetaDocsByProject(allRows), [allRows]);
 
   // orphan(미등록 호출) 필터 노출 여부 — 전체 카탈로그 기준 orphan 0건이면 버튼 숨김(UI 노이즈 제거).
   //   단 현재 orphan 필터가 활성이면 0건이어도 유지해 사용자가 필터를 빠져나올 수 있게 한다.
@@ -328,12 +332,21 @@ export function MetaDocsLayout(): ReactElement {
     const { signal } = ctrl;
     setCatalogLoading(true);
     (async () => {
-      const [list, dashboard] = await Promise.all([
-        fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), includeDeleted, signal }),
+      const range = rangeToParams(activeRange);
+      const allKey = JSON.stringify([refreshKey, activeRange, includeDeleted]);
+      // 프로젝트를 골랐고 같은 조건의 전체 카탈로그가 없을 때만 전체를 한 번 더 받는다(왼쪽 수).
+      const needAll = selectedProject != null && allKeyRef.current !== allKey;
+      const [list, dashboard, all] = await Promise.all([
+        fetchMetaDocs({ project: selectedProject, range, includeDeleted, signal }),
         fetchDashboard({}, signal),
+        needAll ? fetchMetaDocs({ project: null, range, includeDeleted, signal }) : Promise.resolve(null),
       ]);
       if (signal.aborted) return;
       setRows(list as unknown as MetaDocRow[]);
+      if (selectedProject == null || all) {
+        setAllRows((selectedProject == null ? list : all) as unknown as MetaDocRow[]);
+        allKeyRef.current = allKey;
+      }
       setProjects(deriveBrowseData(dashboard).projects);
       setActiveRow(null); // 프로젝트 변경 시 자동 첫 행 중심으로 리셋.
     })()
@@ -395,6 +408,7 @@ export function MetaDocsLayout(): ReactElement {
         .then((list) => {
           if (signal.aborted) return;
           setRows(list as unknown as MetaDocRow[]);
+          if (selectedProject == null) setAllRows(list as unknown as MetaDocRow[]); // 전체를 받은 때만 왼쪽 수도 갱신
         })
         .catch(() => {
           /* silent — fetcher 안전 폴백([]). 랭킹/카탈로그는 직전 값 유지. */
