@@ -27,6 +27,11 @@ export function loadLocale(lang: string, ns: Ns | string = 'ui'): FlatLocale {
   return flat;
 }
 
+/** 파일에 적힌 키 순서 그대로(평평한 파일) — 키 순서 규칙 검사용(lib/locale-order). */
+export function localeKeyOrder(lang: string, ns: Ns | string = 'ui'): string[] {
+  return Object.keys(JSON.parse(readFileSync(join(LOCALES_DIR, lang, `${ns}.json`), 'utf8')) as Record<string, unknown>);
+}
+
 /** 키 하나의 문구. 없으면 undefined. key 는 'ns:key' 또는 ns 를 따로 준다. */
 export function msg(lang: string, key: string, ns?: Ns | string): string | undefined {
   if (ns === undefined && key.includes(':')) {
