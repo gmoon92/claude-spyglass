@@ -25,6 +25,7 @@
  *   GET  /api/settings/proxy/preview?shell   — 프록시 설치 미리보기(바뀌는 줄·지문, 파일 미수정)
  *   GET  /api/settings/proxy/undo?shell      — 설정 화면 [프록시 설치 되돌리기] 지점
  *   GET  /api/settings/logs                  — ~/.spyglass/logs/ 디렉토리 스캔
+ *   GET  /api/settings/storage               — 저장 공간(항목별 크기·하루 증가·마지막 자동 정리, 4.17 F30)
  *   POST /api/settings/graph-db/restart      — 관계 그래프 [다시 시작]: 회로 닫기 + 동기화 워커 재시작(cursor 유지)
  *
  * 정책 (사용자 명시):
@@ -86,6 +87,7 @@ import {
 } from '@spyglass/storage-graph';
 import { PORT, DB_PATH } from '../runtime/config';
 import { dirSizeBytes } from '../runtime/dir-size';
+import { collectStorageUsage } from '../runtime/storage-usage';
 
 // =============================================================================
 // 모듈 스코프 캐시 — /api/settings/diag 응답 (방안 A, dashboard.ts 패턴 복제)
@@ -161,6 +163,10 @@ export async function settingsRouter(
     }
     if (path === '/api/settings/sqlite/info' && method === 'GET') {
       return jsonResponse({ success: true, data: await collectSqliteInfo(db) });
+    }
+    if (path === '/api/settings/storage' && method === 'GET') {
+      // 저장 공간 줄(4.17 F30) — 항목별 크기·압축 절약·디스크 여유·하루 증가·마지막 자동 정리.
+      return jsonResponse({ success: true, data: await collectStorageUsage(db) });
     }
     if (path === '/api/settings/proxy/snippet' && method === 'GET') {
       return handleProxySnippet(url);
