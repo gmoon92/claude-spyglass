@@ -707,6 +707,7 @@
   "docs-health.detail.evidence.none": "この期間に見逃したターンはありません",
   "docs-health.detail.evidence.none-body": "ルールにあるコマンドはすべてスキルで実行されました。",
   "docs-health.detail.evidence.show-all": "{{count}} 件すべて表示",
+  "docs-health.detail.evidence.collapse": "折りたたむ",
   "docs-health.detail.evidence.recent-only": "最新 {{shown}} 件だけ表示しています(全 {{total}} ターン)。",
   "docs-health.detail.evidence.open-tip": "セッション詳細を開きます",
   "docs-health.detail.rules.title": "ルールの出典",

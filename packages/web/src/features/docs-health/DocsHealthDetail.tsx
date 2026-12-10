@@ -110,7 +110,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }
         {flow && tab === 'flow' ? flow : (
           <>
             <Verdict m={m} data={data} />
-            <Evidence m={m} showAll={showAll} onShowAll={() => setShowAll(true)} />
+            <Evidence m={m} showAll={showAll} onToggle={() => setShowAll((v) => !v)} />
             <RuleSource m={m} data={data} onOpenDoc={onOpenDoc} />
             <Facts row={m.row} merged={m.mergedLocations} />
           </>
@@ -189,7 +189,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
 }
 
 /** 근거 턴 — 손으로 한 턴(서버 evidence, 최근 순 최대 20). 묶음의 사람 턴으로 세션 상세를 연다. */
-function Evidence({ m, showAll, onShowAll }: { m: DocDetailModel; showAll: boolean; onShowAll: () => void }): ReactElement | null {
+function Evidence({ m, showAll, onToggle }: { m: DocDetailModel; showAll: boolean; onToggle: () => void }): ReactElement | null {
   const { t } = useTranslation();
   if (!m.hit) return null;
   const all = m.hit.evidence;
@@ -202,10 +202,17 @@ function Evidence({ m, showAll, onShowAll }: { m: DocDetailModel; showAll: boole
       ) : (
         <ol className="dhd-turns">{rows.map((e) => <EvidenceRow key={`${e.session_id}:${e.turn_id}`} e={e} />)}</ol>
       )}
-      {!showAll && all.length > FIRST_TURNS ? (
-        <button type="button" className="dhd-more" data-action="all" onClick={onShowAll}>
-          <Chevron dir="down" />{t('ui:docs-health.detail.evidence.show-all', { count: all.length })}
-        </button>
+      {all.length > FIRST_TURNS ? (
+        // 펼친 뒤에는 [접기] — 단추가 사라지면 다시 줄일 방법이 없었다(디자이너 3 직접 대조 #13).
+        showAll ? (
+          <button type="button" className="dhd-more" data-action="collapse" aria-expanded="true" onClick={onToggle}>
+            <Chevron dir="up" />{t('ui:docs-health.detail.evidence.collapse')}
+          </button>
+        ) : (
+          <button type="button" className="dhd-more" data-action="all" aria-expanded="false" onClick={onToggle}>
+            <Chevron dir="down" />{t('ui:docs-health.detail.evidence.show-all', { count: all.length })}
+          </button>
+        )
       ) : null}
       {m.hit.manual_turns > all.length && (showAll || all.length <= FIRST_TURNS) ? (
         <p className="dhd-note">{t('ui:docs-health.detail.evidence.recent-only', { shown: all.length, total: m.hit.manual_turns })}</p>
