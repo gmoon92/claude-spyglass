@@ -17,6 +17,7 @@
  * @module features/meta-docs/MetaDocsCatalog
  */
 import { memo, useMemo, type ReactElement, type RefObject } from 'react';
+import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { SortHead, type SortState } from '../../components/design-system/markers/SortHead';
 import { SkeletonRows } from '../../components/Skeleton';
@@ -275,6 +276,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                 role="columnheader"
                 aria-sort={ariaSortValue(sort, h.key)}
                 onClick={onSort ? () => onSort(h.key) : undefined}
+                onKeyDown={onSort ? onActivateKey<HTMLTableCellElement>(() => onSort(h.key)) : undefined}
               >
                 <SortHead label={t(h.label)} sort={sortStateFor(sort, h.key)} sortKey={h.key} />
               </th>
@@ -309,6 +311,9 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
               {...(hidden ? { hidden: true } : {})}
               {...(isActive ? { 'data-flow-active': '1' } : {})}
               onClick={onRowClick ? () => onRowClick(r) : undefined}
+              {...(onRowClick
+                ? { ...rowKeyProps<HTMLTableRowElement>(() => onRowClick(r)), 'aria-selected': isActive }
+                : {})}
             >
               <td>
                 <MetaDocTypeBadge type={r.type} />

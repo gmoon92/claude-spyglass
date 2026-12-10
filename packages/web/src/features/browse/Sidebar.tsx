@@ -34,6 +34,7 @@ import { fmt, fmtToken } from '../../lib/formatters';
 import { SessionRow } from '../../components/render/SessionRow';
 import { Skeleton } from '../../components/Skeleton';
 import { useAnomalyStore } from '../../stores/anomaly-store';
+import { rowKeyProps } from '../../lib/keyboard-a11y';
 import { useSessionsContext } from './use-sessions-context';
 
 /** 가상 'user (global)' 행 식별자 — 원본 left-panel.js:17 GLOBAL_PROJECT_KEY 1:1. metadocs 전용. */
@@ -132,6 +133,8 @@ function GlobalRow({
       data-project={GLOBAL_PROJECT_KEY}
       data-tip={t('ui:left-panel.global-row-title')}
       onClick={() => onSelect?.(GLOBAL_PROJECT_KEY)}
+      {...rowKeyProps<HTMLTableRowElement>(() => onSelect?.(GLOBAL_PROJECT_KEY))}
+      aria-selected={selected}
     >
       <td className="cell-proj-name" data-tip={t('ui:left-panel.global-row-label')}>
         {t('ui:left-panel.global-row-label')}
@@ -167,6 +170,8 @@ function BrowseProjectRow({
       className={`clickable${selected ? ' row-selected' : ''}`}
       data-project={p.project_name}
       onClick={() => onSelect?.(p.project_name)}
+      {...rowKeyProps<HTMLTableRowElement>(() => onSelect?.(p.project_name))}
+      aria-selected={selected}
     >
       <td className="cell-proj-name" data-tip={p.project_name || ''}>
         {p.project_name || '—'}
@@ -211,6 +216,8 @@ function MetaProjectRow({
       className={`clickable${selected ? ' row-selected' : ''}`}
       data-project={p.project_name}
       onClick={() => onSelect?.(p.project_name)}
+      {...rowKeyProps<HTMLTableRowElement>(() => onSelect?.(p.project_name))}
+      aria-selected={selected}
     >
       <td className="cell-proj-name" data-tip={p.project_name || ''}>
         {p.project_name || '—'}
@@ -447,8 +454,16 @@ export function SessionList({
     <>
       {list.map((s) => {
         // SessionRow(P2-04)는 onClick 미보유 — cloneElement 로 <tr> 루트에 비침습 주입.
-        const row = SessionRow({ s, isSelected: selectedSession === s.id, ctx: ctxById[s.id] ?? null });
-        return cloneElement(row, { key: s.id, onClick: () => onSelectSession?.(s.id) });
+        //   키보드(ops #29)도 같은 자리에서 — Tab 으로 닿고 Enter·Space 로 고른다, 고른 행은 aria-selected.
+        const isSelected = selectedSession === s.id;
+        const row = SessionRow({ s, isSelected, ctx: ctxById[s.id] ?? null });
+        const select = (): void => onSelectSession?.(s.id);
+        return cloneElement(row, {
+          key: s.id,
+          onClick: select,
+          ...rowKeyProps<HTMLTableRowElement>(select),
+          'aria-selected': isSelected,
+        });
       })}
     </>
   );

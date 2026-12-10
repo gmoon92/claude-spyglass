@@ -14,6 +14,7 @@
  * @module features/dashboard/ToolStatsMatrix
  */
 import type { ReactElement, ReactNode } from 'react';
+import { onActivateKey } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { SkeletonRows } from '../../components/Skeleton';
@@ -92,6 +93,7 @@ export function ToolStatsMatrix({
               role="columnheader"
               aria-sort={ariaSortValue(sort, h.key)}
               onClick={onSort ? () => onSort(h.key) : undefined}
+              onKeyDown={onSort ? onActivateKey<HTMLDivElement>(() => onSort(h.key)) : undefined}
             >
               {label}
             </div>

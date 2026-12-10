@@ -13,6 +13,7 @@
  * @module features/dashboard/SystemPromptLibrary
  */
 import type { ReactElement } from 'react';
+import { onActivateKey } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import {
   applySort,
@@ -96,6 +97,7 @@ export function SystemPromptLibrary({
                 aria-sort={ariaSort(sort, h.key)}
                 {...(h.tip ? { 'data-tip': t(h.tip) } : {})}
                 onClick={onSort ? () => onSort(h.key) : undefined}
+                onKeyDown={onSort ? onActivateKey<HTMLTableCellElement>(() => onSort(h.key)) : undefined}
               >
                 {label}
               </th>
@@ -116,6 +118,7 @@ export function SystemPromptLibrary({
               role="button"
               aria-label={t('ui:syslib.view-prompt-aria')}
               onClick={onOpenRow ? () => onOpenRow(r.hash) : undefined}
+              onKeyDown={onOpenRow ? onActivateKey<HTMLTableRowElement>(() => onOpenRow(r.hash)) : undefined}
             >
               <td className="syslib-hash">
                 <code>{r.hash.slice(0, 12)}…</code>
