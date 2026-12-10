@@ -10,6 +10,8 @@
  *   - 주기는 서버(version-checker CHECK_INTERVAL_MS)와 같은 15분 — 로컬 서버 호출이라 GitHub 한도와 무관.
  *   - 메뉴 "Check for Updates…" 는 /api/version?recheck=1 로 서버에 재확인을 요청하고, 응답이 checking 이면
  *     3초 뒤 한 번 더 받아 그 값으로 판단한다(fetchLatestRelease).
+ *   - 서버가 답하지 못할 때만(주소 없음·꺼짐·태그 모름) GitHub releases/latest 에 HEAD 로 직접 묻고 302 Location 의
+ *     태그를 쓴다(4.16.2 — 서버 없이 업데이트 확인). 서버가 태그를 알면 GitHub 에 묻지 않는다.
  */
 
 import { describe, expect, it } from 'bun:test';
@@ -159,5 +161,43 @@ describe('재확인 요청(메뉴 "Check for Updates…")', () => {
 describe('확인 주기', () => {
   it('서버와 같은 15분', () => {
     expect(CHECK_INTERVAL_MS).toBe(15 * 60 * 1000);
+  });
+});
+
+describe('서버 없이 확인 — GitHub releases/latest 리다이렉트로 직접', () => {
+  const GH = 'https://github.com/gmoon92/claude-spyglass/releases/latest';
+  /** GitHub HEAD 는 302 + Location, 서버는 응답 못 함(꺼짐). */
+  const offline = (location, calls = []) => async (url, init) => {
+    calls.push({ url, method: init?.method ?? 'GET', redirect: init?.redirect });
+    if (url.startsWith(ORIGIN)) throw new Error('ECONNREFUSED');
+    return new Response(null, { status: 302, headers: location ? { location } : {} });
+  };
+
+  it('서버가 꺼져 있으면 GitHub 에 HEAD 로 물어 Location 의 태그를 쓴다(리다이렉트는 따라가지 않는다)', async () => {
+    const calls = [];
+    const r = await fetchLatestRelease(ORIGIN, { fetchImpl: offline('https://github.com/gmoon92/claude-spyglass/releases/tag/v4.17.0', calls) });
+    expect(r).toEqual({ tag_name: 'v4.17.0', html_url: 'https://github.com/gmoon92/claude-spyglass/releases/tag/v4.17.0', stale: false });
+    expect(calls.map((c) => c.url)).toEqual([`${ORIGIN}/api/version`, GH]);
+    expect(calls[1]).toMatchObject({ method: 'HEAD', redirect: 'manual' });
+  });
+
+  it('서버를 못 띄워 주소가 없어도 GitHub 에 직접 묻는다', async () => {
+    const calls = [];
+    const r = await fetchLatestRelease(null, { fetchImpl: offline('/gmoon92/claude-spyglass/releases/tag/v4.17.0', calls) });
+    expect(r?.tag_name).toBe('v4.17.0');
+    expect(calls.map((c) => c.url)).toEqual([GH]);
+  });
+
+  it('서버가 태그를 알면 GitHub 에 묻지 않는다(한 곳 확인 유지)', async () => {
+    const urls = [];
+    const fetchImpl = async (url) => { urls.push(url); return ok({ latestTag: 'v4.16.1', checkStatus: 'ok' })(); };
+    expect((await fetchLatestRelease(ORIGIN, { fetchImpl }))?.tag_name).toBe('v4.16.1');
+    expect(urls).toEqual([`${ORIGIN}/api/version`]);
+  });
+
+  it('GitHub 도 답이 없거나 태그가 없으면 null(아무것도 하지 않는다)', async () => {
+    expect(await fetchLatestRelease(null, { fetchImpl: offline(null) })).toBeNull();
+    expect(await fetchLatestRelease(null, { fetchImpl: offline('https://github.com/login') })).toBeNull();
+    expect(await fetchLatestRelease(null, { fetchImpl: async () => { throw new Error('offline'); } })).toBeNull();
   });
 });

@@ -23,6 +23,7 @@
  *                      → buildAppMenu()
  *                      → ensureServer()  (attach or spawn)
  *                      → createMainWindow()  → loadURL(http://<host>:<port>)
+ *                      → startAutoUpdate(serverOrigin)  (서버 시작 실패면 주소 없이 → GitHub 직접 확인) → 시작 실패 창
  *   app.on('window-all-closed')  → macOS 외에서만 quit
  *   app.on('activate')           → 창 0개면 재생성
  *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
@@ -194,6 +195,9 @@ app.whenReady().then(async () => {
       });
     }
   } catch (err) {
+    // 서버를 못 띄워도 업데이트 확인은 돈다 — 서버 주소가 없으면 GitHub 에 직접 묻는다(update-source). 서버 문제를
+    //   새 버전이 고쳤을 수 있으니 알림 → 클릭 흐름 그대로 알린다(4.16.2).
+    startAutoUpdate(serverOrigin, { confirmRestart: confirmUpdateRestart });
     showStartupError(err?.stack || err?.message || String(err));
   }
 });
