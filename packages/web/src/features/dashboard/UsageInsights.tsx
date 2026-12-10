@@ -65,7 +65,7 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
   return (
     <div className="usage-insights" role="group" aria-label={t(`${K}.aria`)}>
       <div className="usage-section usage-daily">
-        <span className="cache-panel-label" data-tip={t(`${K}.label-tip`)}>
+        <span className="cache-panel-label" data-tip={t('ui:help.glossary.usage-weight.desc')}>
           {t(`${K}.label`)} <span className="usage-period">{t(`${K}.period-today`)}</span>
         </span>
         <div className="usage-number">
@@ -73,13 +73,13 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
             {fmtToken(data.weight)}
           </strong>
           {data.ratio != null && data.typicalWeight != null ? (
-            <span className="usage-compare" data-tip={t(`${K}.compare-tip`)}>
+            <span className="usage-compare" data-tip={t('ui:help.glossary.usual.desc')}>
               <b>{t(`${K}.ratio`, { ratio: data.ratio })}</b>
               <small>{t(`${K}.typical`, { weight: fmtToken(data.typicalWeight) })}</small>
             </span>
           ) : data.typicalWeight === 0 ? (
             // 기록은 7일 넘게 있는데 지금 시각까지는 평소 거의 안 썼다(중앙값 0) — 나눌 수 없을 뿐 비교 전이 아니다(검증 R-U7).
-            <span className="usage-compare usage-compare--none" data-tip={t(`${K}.compare-tip`)}>
+            <span className="usage-compare usage-compare--none" data-tip={t('ui:help.glossary.usual.desc')}>
               <b>{data.weight > 0 ? t(`${K}.typical-zero`) : t(`${K}.today-none`)}</b>
             </span>
           ) : (

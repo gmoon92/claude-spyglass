@@ -219,7 +219,7 @@ describe('SettingsSheet', () => {
       // 압축으로 아낀 공간 — 사용 줄 바로 아래 보조 줄, 이름에 툴팁.
       expect(row('saved').classList.contains('storage-kv-row--secondary')).toBe(true);
       expect(row('saved').previousElementSibling).toBe(row('used'));
-      expect(row('saved').querySelector('.storage-kv-label')!.getAttribute('data-tip')).toBe('ui:settings-view.sheet.storage.saved-tip');
+      expect(row('saved').querySelector('.storage-kv-label')!.getAttribute('data-tip')).toBe('ui:help.glossary.compression-saved.desc');
       expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('03:00');
       expect(row('last-cleanup').querySelector('.storage-kv-sub')!.textContent).toContain('cleaned-sessions');
       expect(row('retention').textContent).toContain('retention-raw');
@@ -246,7 +246,7 @@ describe('SettingsSheet', () => {
     });
 
     it('4개 언어에 저장 공간 문구가 다 있다', () => {
-      const keys = ['title', 'used', 'saved', 'saved-tip', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'not-cleaned', 'cleaned-sessions',
+      const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'not-cleaned', 'cleaned-sessions',
         'retention-raw', 'retention-summary', 'details', 'item.db', 'item.wal', 'item.graph', 'item.archive', 'item.logs',
         'daily-growth', 'growth-pending', 'growth-value', 'failed', 'loading'];
       for (const lang of LANGS) {

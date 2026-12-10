@@ -72,7 +72,7 @@ export function storageRows(u: StorageUsage, o: StorageRowOptions): { main: Stor
   const main: StorageRow[] = [
     row('used', `${K}.used`, { value: o.fmtSize(u.total_bytes) }),
     // 압축으로 아낀 공간 — 사용 아래 보조 줄(기획 결정: 1차 숫자는 사용). 같은 내용 한 번만 저장(CAS)으로 줄인 크기.
-    { ...sizeRow('saved', `${K}.saved`, u.saved_bytes, o.fmtSize, 'good'), secondary: true, tipKey: `${K}.saved-tip` },
+    { ...sizeRow('saved', `${K}.saved`, u.saved_bytes, o.fmtSize, 'good'), secondary: true, tipKey: 'ui:help.glossary.compression-saved.desc' },
     sizeRow('disk-free', `${K}.disk-free`, u.disk_free_bytes, o.fmtSize, diskTone),
     cleanup
       ? row('last-cleanup', `${K}.last-cleanup`, {

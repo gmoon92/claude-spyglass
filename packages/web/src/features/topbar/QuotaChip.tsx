@@ -130,7 +130,7 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
           </div>
           {count429 !== null ? (
             <dl className="kv">
-              <dt data-tip={t('ui:quota.throttled-tip')}>{t('ui:quota.throttled')}</dt>
+              <dt data-tip={t('ui:help.glossary.request-error.desc')}>{t('ui:quota.throttled')}</dt>
               <dd className="kv-val data-num warning">{t('ui:quota.throttled-count', { count: count429 })}</dd>
               <dd className="kv-sub">{t('ui:quota.throttled-window')}</dd>
               {last429At !== null ? (<><dt>{t('ui:quota.last')}</dt><dd className="kv-val data-num">{hhmm(last429At)}</dd><dd className="kv-sub" /></>) : null}
