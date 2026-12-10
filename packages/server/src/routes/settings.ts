@@ -25,6 +25,7 @@
  *   GET  /api/settings/proxy/preview?shell   — 프록시 설치 미리보기(바뀌는 줄·지문, 파일 미수정)
  *   GET  /api/settings/proxy/undo?shell      — 설정 화면 [프록시 설치 되돌리기] 지점
  *   GET  /api/settings/logs                  — ~/.spyglass/logs/ 디렉토리 스캔
+ *   POST /api/settings/graph-db/restart      — 관계 그래프 [다시 시작]: 회로 닫기 + 동기화 워커 재시작(cursor 유지)
  *
  * 정책 (사용자 명시):
  *   - graph DB 데이터는 RDB retention 과 동일 cutoff 로만 정리되며, 폴더 자체를 자동/수동
@@ -77,6 +78,7 @@ import {
 import {
   getCircuitBreaker,
   getSyncWorkerStatus,
+  restartGraphSyncWorker,
   getGraphDir,
   getServerConfigPath,
 } from '@spyglass/storage-graph';
@@ -150,6 +152,9 @@ export async function settingsRouter(
     }
     if (path === '/api/settings/graph-db/install' && method === 'POST') {
       return await handleGraphDbInstall(req);
+    }
+    if (path === '/api/settings/graph-db/restart' && method === 'POST') {
+      return handleGraphDbRestart();
     }
     if (path === '/api/settings/sqlite/info' && method === 'GET') {
       return jsonResponse({ success: true, data: await collectSqliteInfo(db) });
@@ -489,6 +494,20 @@ async function handleHooksRestore(req: Request): Promise<Response> {
 async function handleGraphDbStatus(): Promise<Response> {
   const status = await detectLadybugInstall();
   return jsonResponse({ success: true, data: status });
+}
+
+/**
+ * POST /api/settings/graph-db/restart — 설정 한 장의 관계 그래프 [다시 시작].
+ *
+ * 회로가 열려 1시간 쿨다운 중이거나 동기화 워커가 서 있을 때 서버를 다시 띄우지 않고 그래프만 다시 시작한다.
+ * cursor 는 그대로라 밀린 기록부터 이어서 반영한다(restartGraphSyncWorker). 기록·설정 파일은 건드리지 않는다.
+ *
+ * 응답: { success, data: { running, circuitState } } — 화면이 결과 한 줄(다시 돌기 시작했는지)을 판정한다.
+ */
+function handleGraphDbRestart(): Response {
+  const s = restartGraphSyncWorker();
+  invalidateDiagCacheNow();
+  return jsonResponse({ success: true, data: { running: s.running, circuitState: s.circuitState } });
 }
 
 /**

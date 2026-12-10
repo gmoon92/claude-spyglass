@@ -126,6 +126,22 @@ export function stopGraphSyncWorker(): void {
   closeLadybugClient();
 }
 
+/**
+ * 관계 그래프 [다시 시작](설정 한 장 → POST /api/settings/graph-db/restart).
+ *   - 열린 회로를 닫는다 — 쿨다운(1시간)을 기다리지 않는다.
+ *   - 워커를 멈췄다 다시 돌린다 — 멈출 때 Ladybug 연결도 닫혀 다음 tick 이 새로 연다.
+ *   - cursor 는 그대로 — 밀린 기록부터 이어서 반영한다(캐시 지우기와 다르다, index.ts resetSyncCursor 주석).
+ *   - 마지막 오류는 지운다 — 다시 시작한 뒤의 실패만 보이게.
+ * 진행 중이던 tick 은 끝까지 돈다(연결이 닫혀 실패하면 실패 1회로 기록될 뿐 — 회로를 바로 다시 열지는 않는다).
+ */
+export function restartGraphSyncWorker(): SyncWorkerStatus {
+  getCircuitBreaker().forceClose('manual restart');
+  lastError = null;
+  stopGraphSyncWorker();
+  startGraphSyncWorker();
+  return getSyncWorkerStatus();
+}
+
 /** 모니터링 / 진단용 status. */
 export function getSyncWorkerStatus(): SyncWorkerStatus {
   return {
