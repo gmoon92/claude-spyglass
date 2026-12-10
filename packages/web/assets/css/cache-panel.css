@@ -369,16 +369,16 @@
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.02);
 }
 .home-primary > .usage-insights { border-top: 1px solid var(--card-border); grid-column: auto; min-height: 96px; }
-@media (max-width: 1100px) {
-  .home-primary { grid-template-columns: minmax(0, 1fr); }
-}
 .home-pulse { display: flex; flex-direction: column; padding: 6px 0; }
 .pulse-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
   gap: 6px;
-  padding: 7px 14px;
+  /* 높이 고정·한 줄 — 숫자가 오기 전('—')과 뒤의 줄 높이가 달라 카드가 줄며 아래 표를 끌어올리던 것(layout-shift) 방지. */
+  height: 38px;
+  white-space: nowrap;
+  padding: 0 14px;
   font: inherit;
   font-size: var(--text-meta);
   color: var(--text-2);
@@ -391,9 +391,17 @@
 button.pulse-row, a.pulse-row { cursor: pointer; }
 button.pulse-row:hover, a.pulse-row:hover { background: var(--surface-alt, rgba(255,255,255,0.03)); color: var(--text-1); }
 button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pulse-value { font-size: 15px; color: var(--text-1); }
+.pulse-label { overflow: hidden; text-overflow: ellipsis; }
+.pulse-value { font-size: 15px; line-height: 1; color: var(--text-1); }
 .pulse-value--warn { color: var(--warn); }
 .pulse-unit { color: var(--text-3); font-size: var(--text-small); }
+@media (max-width: 1100px) {
+  /* 좁으면 지금 볼 것이 사용량 카드 아래로 — 세 줄을 가로 세 칸으로 눕혀 높이를 아낀다. */
+  .home-primary { grid-template-columns: minmax(0, 1fr); }
+  .home-pulse { flex-direction: row; padding: 0; }
+  .home-pulse > .pulse-row { flex: 1 1 0; }
+  .home-pulse > .pulse-row + .pulse-row { border-top: 0; border-left: 1px solid var(--border); }
+}
 
 /* 홈 '자세히' 접힘 머리 — 접혀 있어도 원 토큰·캐시 적중률 요약. 세션 상세에서는 chart-default-meta 자체가 숨는다. */
 .home-detail-toggle {
@@ -409,3 +417,21 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 }
 .home-detail-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .home-detail-meta { color: var(--text-3); font-size: var(--text-meta); font-family: var(--font-data); }
+/* 첫 응답 전 자리 — 실제 카드와 같은 높이로 잡아 늦게 끼어들며 아래를 밀지 않게(layout-shift). */
+.home-primary > .usage-insights--loading { display: flex; align-items: stretch; padding: 12px 14px; }
+.usage-insights--loading > .sk { flex: 1; height: auto; min-height: 72px; }
+
+/* 홈 '자세히' 를 펼친 채로 새로 고칠 때 — 요청 추이 머리 숫자·캐시 칸·범례가 따로 도착하며 카드 높이가 246→160→248 로
+   흔들려 아래 최근 요청 표를 밀었다(layout-shift 0.13~0.34). 다 그린 높이(1440: 248, 좁은 화면: 328)를 처음부터 잡아 둔다.
+   접힘·세션 상세(컨텍스트 차트)에는 적용하지 않는다. */
+#chartSection:not(.chart-collapsed):not(.chart-mode-detail) .charts-inner { min-height: 248px; }
+@media (max-width: 1100px) {
+  #chartSection:not(.chart-collapsed):not(.chart-mode-detail) .charts-inner { min-height: 328px; }
+}
+
+/* 세션 상세 첫 그림 — 컨텍스트 차트·캐시 칸·범례가 따로 도착하며 차트 칸이 132→189(좁으면 →240)로 자라 아래 로그를 밀었다.
+   다 그린 높이를 처음부터 잡아 둔다(접었을 때는 적용하지 않음). */
+#chartSection.chart-mode-detail:not(.chart-collapsed) .charts-inner { min-height: 189px; }
+@media (max-width: 1100px) {
+  #chartSection.chart-mode-detail:not(.chart-collapsed) .charts-inner { min-height: 240px; }
+}

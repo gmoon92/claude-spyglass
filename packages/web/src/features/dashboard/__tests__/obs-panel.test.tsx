@@ -37,6 +37,19 @@ beforeEach(() => {
   (globalThis as { __setTestT?: (fn: (key: string) => string) => void }).__setTestT?.((key) => `t:${key}`);
 });
 
+describe('관측 카드 — 첫 응답 전(loading)', () => {
+  it('세 카드 모두 빈 문구 대신 같은 자리에 스켈레톤(아직 모름 ≠ 없음, CON-019)', () => {
+    for (const html of [
+      renderToStaticMarkup(<BurnRateCard payload={null} loading />),
+      renderToStaticMarkup(<CacheHealthCard payload={null} loading />),
+      renderToStaticMarkup(<LivePulseCard payload={null} loading />),
+    ]) {
+      expect(html).toContain('obs-card-loading');
+      expect(html).not.toMatch(/obs-panel\.no-(data|cache|activity)/);
+    }
+  });
+});
+
 describe('BurnRateCard — 골든마스터', () => {
   it('빈 payload → obs-card-empty + no-data 라벨, id=cardBurnRate', () => {
     const html = renderToStaticMarkup(<BurnRateCard payload={null} />);

@@ -60,6 +60,8 @@ export interface BrowseSidebarProps {
   onSelectSession?: (id: string) => void;
   /** 세션 목록 초기/전환 fetch 대기 — 빈 목록을 스켈레톤으로(SessionList 로 위임). */
   sessionsLoading?: boolean;
+  /** 프로젝트 목록 첫 응답 전(대시보드 응답) — 스켈레톤 행. 없으면 sessionsLoading 을 쓴다. */
+  projectsLoading?: boolean;
   /** 세션 목록 조회 실패(ops #15) — 빈 목록을 "불러오기 실패 [다시 시도]" 로(SessionList 로 위임). */
   sessionsLoadFailed?: boolean;
   /** 통계카드 폴링 주기(ms) — 미지정 시 30s(use-obs-cards 기본). 테스트에서 0(폴링 없음) 주입 가능. */
@@ -80,6 +82,7 @@ export function BrowseSidebar({
   onSelectProject,
   onSelectSession,
   sessionsLoading,
+  projectsLoading,
   sessionsLoadFailed,
   obsIntervalMs,
   chromeLabels,
@@ -150,6 +153,7 @@ export function BrowseSidebar({
                 isMetaMode={false}
                 metaCounts={null}
                 onSelectProject={onSelectProject}
+                loading={projectsLoading ?? sessionsLoading}
               />
             </tbody>
           </table>
@@ -201,9 +205,9 @@ export function BrowseSidebar({
       <div className="panel-section tool-stats-section" id="panelTools" ref={vToolsRef}>
         <div className="panel-body">
           <div className="obs-panel" id="obsPanel">
-            <BurnRateCard payload={obs.burnRate} failed={obs.failed.burnRate} onRetry={markResync} />
-            <CacheHealthCard payload={obs.cacheHealth} failed={obs.failed.cacheHealth} onRetry={markResync} />
-            <LivePulseCard payload={obs.livePulse} failed={obs.failed.livePulse} onRetry={markResync} />
+            <BurnRateCard payload={obs.burnRate} failed={obs.failed.burnRate} onRetry={markResync} loading={obs.loading} />
+            <CacheHealthCard payload={obs.cacheHealth} failed={obs.failed.cacheHealth} onRetry={markResync} loading={obs.loading} />
+            <LivePulseCard payload={obs.livePulse} failed={obs.failed.livePulse} onRetry={markResync} loading={obs.loading} />
           </div>
         </div>
       </div>

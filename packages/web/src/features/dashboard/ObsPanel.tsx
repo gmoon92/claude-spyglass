@@ -21,6 +21,7 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoadFailed } from '../../components/LoadFailed';
+import { Skeleton } from '../../components/Skeleton';
 import { fmt, fmtToken, fmtRelative } from '../../lib/formatters';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { SparklineBars, SparklineLine } from './Sparkline';
@@ -69,8 +70,9 @@ function CardTitle({ text }: { text: string }): ReactElement {
   return <span className="obs-card-title">{text}</span>;
 }
 
-/** 빈 상태 — dim 텍스트 한 줄(원본 emptyCard). */
-function EmptyCard({ message }: { message: string }): ReactElement {
+/** 빈 상태 — dim 텍스트 한 줄(원본 emptyCard). loading 이면 같은 자리에 스켈레톤(아직 모름 ≠ 없음, CON-019). */
+function EmptyCard({ message, loading = false }: { message: string; loading?: boolean }): ReactElement {
+  if (loading) return <span className="obs-card-empty obs-card-loading" aria-busy="true"><Skeleton variant="line" width="70%" /></span>;
   return <span className="obs-card-empty">{message}</span>;
 }
 
@@ -79,11 +81,14 @@ export function BurnRateCard({
   payload,
   failed = false,
   onRetry,
+  loading = false,
 }: {
   payload: BurnRatePayload | null;
   /** 불러오기 실패(ops #15) — 보여 줄 값이 없으면 "없음" 대신 불러오기 실패를 보인다. */
   failed?: boolean;
   onRetry?: () => void;
+  /** 첫 응답 전(useObsCards loading) — 빈 문구 대신 스켈레톤. */
+  loading?: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   if (failed && isBurnRateEmpty(payload)) {
@@ -98,7 +103,7 @@ export function BurnRateCard({
     return (
       <div className="obs-card obs-card--titled" id="cardBurnRate" data-obs-tooltip="token-24h">
         <CardTitle text={t('ui:obs-panel.title-tokens')} />
-        <EmptyCard message={t('ui:obs-panel.no-data')} />
+        <EmptyCard message={t('ui:obs-panel.no-data')} loading={loading} />
       </div>
     );
   }
@@ -129,11 +134,14 @@ export function CacheHealthCard({
   payload,
   failed = false,
   onRetry,
+  loading = false,
 }: {
   payload: CacheHealthPayload | null;
   /** 불러오기 실패(ops #15) — 보여 줄 값이 없으면 "없음" 대신 불러오기 실패를 보인다. */
   failed?: boolean;
   onRetry?: () => void;
+  /** 첫 응답 전(useObsCards loading) — 빈 문구 대신 스켈레톤. */
+  loading?: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   if (failed && isCacheHealthEmpty(payload)) {
@@ -148,7 +156,7 @@ export function CacheHealthCard({
     return (
       <div className="obs-card obs-card--titled" id="cardCacheHealth" data-obs-tooltip="cache-hit">
         <CardTitle text={t('ui:obs-panel.title-cache')} />
-        <EmptyCard message={t('ui:obs-panel.no-cache')} />
+        <EmptyCard message={t('ui:obs-panel.no-cache')} loading={loading} />
       </div>
     );
   }
@@ -181,11 +189,14 @@ export function LivePulseCard({
   payload,
   failed = false,
   onRetry,
+  loading = false,
 }: {
   payload: LivePulsePayload | null;
   /** 불러오기 실패(ops #15) — 보여 줄 값이 없으면 "없음" 대신 불러오기 실패를 보인다. */
   failed?: boolean;
   onRetry?: () => void;
+  /** 첫 응답 전(useObsCards loading) — 빈 문구 대신 스켈레톤. */
+  loading?: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   if (failed && isLivePulseEmpty(payload)) {
@@ -200,7 +211,7 @@ export function LivePulseCard({
     return (
       <div className="obs-card obs-card--titled" id="cardLivePulse" data-obs-tooltip="last-activity">
         <CardTitle text={t('ui:obs-panel.title-activity')} />
-        <EmptyCard message={t('ui:obs-panel.no-activity')} />
+        <EmptyCard message={t('ui:obs-panel.no-activity')} loading={loading} />
       </div>
     );
   }
