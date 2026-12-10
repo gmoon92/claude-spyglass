@@ -9,6 +9,10 @@ import { cacheHitRate } from '../domain/token-math';
 import { resolveSystemReminders, storeSystemReminder } from './system-reminder';
 import { encodeText, decodeText } from '../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../runtime/encryption';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { getArchiveDir } from '../archive/load-archive-rows';
+import { MANIFEST_ARCHIVED, PROXY_BODIES_TABLE } from '../archive/archive-proxy-bodies';
 
 // =============================================================================
 // 타입 정의
@@ -354,14 +358,20 @@ export interface ProxyRequestSummary {
 // 돌려주는 순서는 오름차순(바깥 정렬) — 선택기 번호·최신 선택이 이 순서에 기댄다.
 const SQL_GET_BY_SESSION_SLIM = `
   SELECT * FROM (
-    SELECT id, timestamp, model,
-           tokens_input, tokens_output,
-           cache_creation_tokens, cache_read_tokens,
-           system_hash, system_byte_size,
-           stop_reason, api_request_id
-    FROM proxy_requests
-    WHERE session_id = ?
-    ORDER BY timestamp DESC, id DESC
+    SELECT p.id, p.timestamp, p.model,
+           p.tokens_input, p.tokens_output,
+           p.cache_creation_tokens, p.cache_read_tokens,
+           p.system_hash, p.system_byte_size,
+           p.stop_reason, p.api_request_id,
+           -- 원본을 읽을 수 있는지 판단할 재료(본문은 싣지 않는다) — withPayloadReadable 이 쓰고 지운다.
+           p.payload_manifest_algo AS _manifest_algo,
+           CASE WHEN p.payload IS NOT NULL AND length(p.payload) > 0 THEN 1 ELSE 0 END AS _has_blob,
+           CASE WHEN p.payload_manifest IS NOT NULL AND p.payload_manifest != '' THEN 1 ELSE 0 END AS _has_manifest,
+           ai.archive_file AS _archive_file
+    FROM proxy_requests p
+    LEFT JOIN archive_index ai ON ai.src_table = '${PROXY_BODIES_TABLE}' AND ai.row_id = p.id
+    WHERE p.session_id = ?
+    ORDER BY p.timestamp DESC, p.id DESC
     LIMIT ?
   )
   ORDER BY timestamp ASC, id ASC
@@ -380,8 +390,43 @@ export function getProxyRequestsBySession(
   db: Database,
   sessionId: string,
   limit = 500,
-): ProxyRequestSummary[] {
-  return db.query(SQL_GET_BY_SESSION_SLIM).all(sessionId, limit) as ProxyRequestSummary[];
+): SessionProxyRequestRow[] {
+  const rows = db.query(SQL_GET_BY_SESSION_SLIM).all(sessionId, limit) as Array<ProxyRequestSummary & ReadableProbe>;
+  return withPayloadReadable(db, rows);
+}
+
+/** 세션 목록 한 행 — 슬림 요약 + 원본을 읽을 수 있는지(5.0.0 S4, [대화] 탭이 처음 고를 요청). */
+export interface SessionProxyRequestRow extends ProxyRequestSummary {
+  /**
+   * 이 요청의 원본(payload)을 [대화] 탭이 읽을 수 있는가 — 본문을 열지 않고 저장 방식으로 판단한다.
+   * 레거시 BLOB 있음 / CAS 조각 목록 있음 / 보관 파일이 보관 폴더에 있음 → true. 본문이 없거나 보관 파일이 사라졌으면 false.
+   */
+  payload_readable: boolean;
+}
+
+interface ReadableProbe {
+  _manifest_algo: string | null;
+  _has_blob: number;
+  _has_manifest: number;
+  _archive_file: string | null;
+}
+
+/** 판단 재료 컬럼(_*)을 payload_readable 하나로 바꾼다. 보관 파일 존재는 파일마다 한 번만 본다. */
+function withPayloadReadable(db: Database, rows: Array<ProxyRequestSummary & ReadableProbe>): SessionProxyRequestRow[] {
+  const dir = getArchiveDir(db);
+  const fileExists = new Map<string, boolean>();
+  const exists = (f: string): boolean => {
+    let v = fileExists.get(f);
+    if (v === undefined) { v = existsSync(join(dir, f)); fileExists.set(f, v); }
+    return v;
+  };
+  return rows.map(({ _manifest_algo, _has_blob, _has_manifest, _archive_file, ...rest }) => {
+    let readable: boolean;
+    if (_manifest_algo === MANIFEST_ARCHIVED) readable = !!_archive_file && exists(_archive_file);
+    else if (_manifest_algo) readable = _has_manifest === 1;
+    else readable = _has_blob === 1;
+    return { ...rest, payload_readable: readable };
+  });
 }
 
 /** 세션의 proxy 요청 전체 건수 — 목록이 상한으로 잘렸을 때 선택기 번호·총 건수를 맞추는 데 쓴다. */

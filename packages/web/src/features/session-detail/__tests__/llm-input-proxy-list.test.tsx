@@ -86,4 +86,26 @@ describe('useLlmInput — 상한을 넘는 세션의 proxy 목록', () => {
     expect(api.proxyTotal).toBe(644);
     expect(api.requestId).toBe('p644');
   });
+
+  // 5.0.0 S4(디자이너 4 대조): 마지막 요청 원본이 보관 파일에 없어 첫 화면이 빨간 '요청 원본을 읽지 못했습니다' 였다.
+  it('처음에는 원본을 읽을 수 있는 가장 최근 요청을 고른다(payload_readable=false 는 건너뛴다)', async () => {
+    listBody = () => new Response(JSON.stringify({ success: true, data: [
+      { id: 'old', timestamp: 1, payload_readable: true },
+      { id: 'mid', timestamp: 2, payload_readable: true },
+      { id: 'gone', timestamp: 3, payload_readable: false },
+    ], meta: { total: 3, limit: 500 } }), { status: 200 });
+    await act(async () => { root.render(createElement(Harness, { sid: 's2' })); });
+    await flush();
+    expect(api.requestId).toBe('mid');
+  });
+
+  it('읽을 수 있는 요청이 하나도 없으면 가장 최근 요청(그 자리에서 읽지 못함을 알린다)', async () => {
+    listBody = () => new Response(JSON.stringify({ success: true, data: [
+      { id: 'a', timestamp: 1, payload_readable: false },
+      { id: 'b', timestamp: 2, payload_readable: false },
+    ], meta: { total: 2, limit: 500 } }), { status: 200 });
+    await act(async () => { root.render(createElement(Harness, { sid: 's3' })); });
+    await flush();
+    expect(api.requestId).toBe('b');
+  });
 });

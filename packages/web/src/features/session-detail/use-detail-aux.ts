@@ -38,6 +38,17 @@ function pickLatest(list: ProxyMetaRow[]): ProxyMetaRow | null {
   });
 }
 
+/**
+ * 처음(또는 [최신으로]) 고를 요청 — 원본을 읽을 수 있는 가장 최근 요청(5.0.0 S4).
+ * 서버 목록이 행마다 payload_readable 을 준다(storage getProxyRequestsBySession — 보관 파일이 사라졌거나 본문이 없으면 false).
+ * 마지막 요청 원본이 없으면 첫 화면이 빨간 '요청 원본을 읽지 못했습니다' 였다. 하나도 읽을 수 없으면 가장 최근 요청.
+ * payload_readable 을 주지 않는 옛 서버면(undefined) 읽을 수 있는 것으로 본다.
+ */
+function pickInitial(list: ProxyMetaRow[]): ProxyMetaRow | null {
+  const readable = list.filter((r) => (r as { payload_readable?: unknown }).payload_readable !== false);
+  return pickLatest(readable) ?? pickLatest(list);
+}
+
 /** useLlmInput 반환 — LLMInput 컴포넌트 props 묶음. */
 export interface UseLlmInputResult {
   requestId: string;
@@ -79,7 +90,7 @@ function proxySessionId(p: unknown): string | undefined {
 
 /**
  * useLlmInput — 세션 LLM Input 탭 데이터. enabled(탭 활성) 일 때만 fetch(lazy, 원본 setDetailView 진입 시).
- *  - 세션 변경 시 proxy 목록 fetch → latest 자동 선택.
+ *  - 세션 변경 시 proxy 목록 fetch → 원본을 읽을 수 있는 가장 최근 요청 자동 선택(pickInitial, 5.0.0 S4).
  *  - 선택 proxy 의 messages + system 본문(hash 있을 때)을 fetch.
  */
 export function useLlmInput(
@@ -126,8 +137,10 @@ export function useLlmInput(
       if (controller.signal.aborted) return;
       setProxyList(list);
       setProxyTotal(total);
+      // 처음에는 원본을 읽을 수 있는 가장 최근 요청(S4). 실시간 기준점(lastSeen)은 목록의 진짜 최신으로 둔다.
+      const initial = pickInitial(list);
+      setRequestId(initial ? initial.id : '');
       const latest = pickLatest(list);
-      setRequestId(latest ? latest.id : '');
       if (latest) lastSeenProxyRef.current = latest.id;
     })();
     return () => controller.abort();
@@ -218,8 +231,8 @@ export function useLlmInput(
     setFollowing(true);
     setPendingNewCount(0);
     setProxyList((list) => {
-      const latest = pickLatest(list);
-      if (latest) setRequestId(latest.id);
+      const target = pickInitial(list);
+      if (target) setRequestId(target.id);
       return list;
     });
   }, []);
