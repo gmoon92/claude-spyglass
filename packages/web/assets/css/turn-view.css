@@ -693,6 +693,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 서브에이전트가 스스로 쓴 토큰(4.17 F26). 이름·×N 과 칸을 띄우고 숫자는 고정폭. 기록이 없으면 흐린 '—'. */
+.agent-chip-usage {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.agent-chip-usage.is-none {
+  font-weight: 400;
+  opacity: 0.6;
+}
 
 /* ─────────────────────────────────────────────────────────────────────────
  * 보존 영역 — turn-view 내부에서 동작하는 별개 feature 의 스타일.

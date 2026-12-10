@@ -25,6 +25,8 @@ import { Diamond } from '../../components/design-system/icons';
 import { ToolIcon } from '../../components/render';
 import { chipFromRequest, chipKey } from './turn-rows';
 import { subTypeOf } from '../dashboard/request-types';
+import { fmtToken } from '../../lib/formatters';
+import type { ChipUsage } from './subagent-chip-usage';
 
 /** i18n 번역 함수 시그니처(react-i18next t). */
 type TFn = (key: string, vars?: Record<string, unknown>) => string;
@@ -124,7 +126,7 @@ function a11yProps(key: string, labelText: string, t: TFn): Record<string, strin
  * @param item    flow item
  * @param respSeq 응답 칩의 turn 내 등장 순번(1-based). 응답이 아니면 무시.
  */
-export function Chip({ item, respSeq }: { item: FlowItem; respSeq: number }): ReactElement {
+export function Chip({ item, respSeq, usage }: { item: FlowItem; respSeq: number; usage?: ChipUsage }): ReactElement {
   const { t } = useTranslation();
   // 응답 칩 — ◆ 글리프 (turn-views.js:132-138).
   if (item.kind === 'response') {
@@ -180,8 +182,12 @@ export function Chip({ item, respSeq }: { item: FlowItem; respSeq: number }): Re
 
   // agent/skill/task 칩 (turn-views.js:173-182).
   if (isAgent && agentName) {
-    const fullLabel = agentName + (countSuffix ? ` ${countSuffix}` : '');
-    const aria = `${agentName}${countSuffix ? ' ' + countSuffix : ''}`;
+    // 서브에이전트 사용량(4.17 F26) — 숫자는 서브에이전트가 스스로 쓴 토큰, 기록을 잇지 못하면 '—'. usage 없음 = 아직 모름(아무것도 안 붙임).
+    const usageText = usage?.kind === 'tokens'
+      ? t('session:session-detail.turn-views.subagent-usage', { tokens: fmtToken(usage.tokens) })
+      : usage?.kind === 'none' ? t('session:session-detail.turn-views.subagent-usage-none') : '';
+    const fullLabel = agentName + (countSuffix ? ` ${countSuffix}` : '') + (usageText ? `\n${usageText}` : '');
+    const aria = `${agentName}${countSuffix ? ' ' + countSuffix : ''}${usageText ? ' ' + usageText : ''}`;
     return (
       <span
         className={`tool-chip agent-chip${subCls} ds-chip`}
@@ -193,6 +199,8 @@ export function Chip({ item, respSeq }: { item: FlowItem; respSeq: number }): Re
         <ToolIcon toolName={name} />
         <span className="agent-chip-name">{agentName}</span>
         {countSuffix ? <span className="turn-group-count"> {countSuffix}</span> : null}
+        {usage?.kind === 'tokens' ? <span className="agent-chip-usage">{fmtToken(usage.tokens)}</span> : null}
+        {usage?.kind === 'none' ? <span className="agent-chip-usage is-none" aria-hidden="true">—</span> : null}
       </span>
     );
   }
