@@ -40,7 +40,7 @@ const call = (p: string) => apiRouter(new Request(`http://x${p}`), db.instance);
 
 describe('groupMetaDocsByName', () => {
   const base = {
-    type: 'skill' as const, name: 'commit', source: 'projectSettings' as const, description: 'd', user_invocable: 1,
+    type: 'skill' as const, name: 'commit', source: 'projectSettings' as const, description: 'd', user_invocable: 1, auto_invocable: true,
     invocations: 20, failures: 0, total_tokens: 100, total_duration_ms: 5, last_used_at: 50, first_used_at: 10, first_seen_at: 1, deleted_at: null,
   };
   it('같은 이름의 행을 하나로 접고 호출 수는 더하지 않는다', () => {

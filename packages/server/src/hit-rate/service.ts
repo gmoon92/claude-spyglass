@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { listHitRateEvents, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
+import { listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
 import { judgeRuleMisses, type JudgeCommand, type JudgeResult, type RuleHit } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
@@ -35,9 +35,12 @@ export interface DocsHealthRange {
 
 export interface RuleMissesResult {
   range: { from: number; to: number };
-  /** broad: 서명이 모두 한 단어인 규칙(isBroadRule) — 손볼 문서 수·순위에서 뺀다. */
-  rules: Array<HitRule & { broad: boolean }>;
-  rule_hits: Array<RuleHit & { broad: boolean }>;
+  /**
+   * broad: 서명이 모두 한 단어인 규칙(isBroadRule) — 손볼 문서 수·순위에서 뺀다.
+   * auto_invocable: false 면 자동 호출 대상이 아닌 문서(K2) — rule_hits 의 놓침을 세지 않는다.
+   */
+  rules: Array<HitRule & { broad: boolean; auto_invocable: boolean }>;
+  rule_hits: Array<RuleHit & { broad: boolean; auto_invocable: boolean }>;
   rule_summary: JudgeResult['summary'] & {
     /** payload 를 풀어 원문을 본 Bash 행 수(응답 시간 진단용). */
     decoded_commands: number;
@@ -130,6 +133,7 @@ const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
 /** 조회 시 계산. 캐시를 보지 않는다 — 라우트는 getDocsHealth 를 쓴다. */
 export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMissesResult {
   const rules = collectRules(db);
+  const manualOnly = listManualOnlyDocNames(db);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project });
 
   const prompts = events.prompts.map((p) => ({
@@ -161,8 +165,12 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMis
   );
   return {
     range: { from: range.from, to: range.to },
-    rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures) })),
-    rule_hits: judged.docs.map((h) => ({ ...h, broad: isBroadRule(h.signatures) })),
+    rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
+    rule_hits: judged.docs.map((h) => {
+      const flags = { broad: isBroadRule(h.signatures), auto_invocable: !manualOnly.has(h.doc) };
+      // 모델이 부를 수 없게 만든 문서를 "놓쳤다" 고 하면 틀린 지적이다 — 놓침·근거를 비우고 불린 수만 둔다(K2).
+      return flags.auto_invocable ? { ...h, ...flags } : { ...h, ...flags, manual_turns: 0, hit_rate: null, evidence: [] };
+    }),
     rule_summary: { ...judged.summary, decoded_commands: toDecode.length },
   };
 }

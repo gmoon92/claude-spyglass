@@ -51,6 +51,11 @@ export interface DocHealthRow {
   real_path: string | null;
   projects: string[];
   locations: DocLocation[];
+  /**
+   * 모델이 스스로 부를 수 있나 — `disable-model-invocation: true` 면 false. false 문서는 놓침을 세지 않고
+   * 손볼 문서 수·정리 후보에 넣지 않는다(5.1 기획 K2). 표시는 행에 남긴다.
+   */
+  auto_invocable: boolean;
   /** 설명이 있나(빈 값·옛 파싱의 '|'·'>' 는 없음) — 설명이 없으면 자동으로 불리기 어렵다. */
   has_description: boolean;
   /** 기간 안 완료된 호출 수(카탈로그 "호출" 과 같다). */
@@ -164,6 +169,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
       real_path: r.file_path ? realpathOf(r.file_path) : null,
       projects: [...new Set(r.sources.map((s) => projectOf(s.source_root)).filter((p): p is string => p != null))],
       locations: r.sources.map((s) => ({ project: projectOf(s.source_root), source: s.source, file_path: s.file_path })),
+      auto_invocable: r.auto_invocable !== false,
       has_description: hasDescription(r.description),
       calls: r.invocations,
       failures: r.failures,
@@ -178,7 +184,8 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     };
     docs.push(row);
     const oldEnough = r.first_seen_at != null && r.first_seen_at <= cleanupBefore;
-    if (oldEnough && (last == null || last <= cleanupBefore)) {
+    // 사용자가 `/이름` 으로만 부르는 문서는 오래 안 불려도 정리 후보로 단정하지 않는다(K2).
+    if (row.auto_invocable && oldEnough && (last == null || last <= cleanupBefore)) {
       cleanup.push({ kind: r.type, name: r.name, id: r.id, reason: 'unused-90d', last_called_at: last });
     }
   }
@@ -208,6 +215,8 @@ export interface RuleHitLike {
   held_turns?: number;
   hit_rate: number | null;
   broad?: boolean;
+  /** false 면 자동 호출 대상이 아닌 문서 — 놓침을 세지 않는다(hit-rate/service 가 manual 0 으로 준다). */
+  auto_invocable?: boolean;
 }
 
 /**
@@ -232,7 +241,7 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
   // broad 규칙의 놓침은 순위·손볼 문서 수에 넣지 않는다(행에는 수가 그대로 남는다).
   const rankedMisses = (r: DocRuleResult | null): number => (r && !r.broad ? r.manual_turns : 0);
   docs.sort((a, b) => rankedMisses(b.rule) - rankedMisses(a.rule) || b.calls - a.calls || a.name.localeCompare(b.name));
-  const needsFix = [...hits.values()].filter((h) => h.manual_turns > 0 && h.broad !== true).length;
+  const needsFix = [...hits.values()].filter((h) => h.manual_turns > 0 && h.broad !== true && h.auto_invocable !== false).length;
   return {
     ...ruleData,
     docs,
