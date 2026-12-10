@@ -12,7 +12,8 @@
  * 폴백 머지(legacyInterleave): turn-rows.js:389 의 private 폴백과 동일한 결정론적 시간순 머지.
  *   이는 칩-키 SSoT 가 아니라 행 정렬 보정이므로(서버 items[] 미제공 구버전 전용) 동일 로직을 둔다.
  *
- * 열 정렬(AS-13): sort 가 켜지면 프롬프트 행은 맨 위에 두고 본문 행만 출력 토큰·응답 시간 순으로 놓는다.
+ * 열 정렬(AS-13): sort 가 켜지면 본문 행을 출력 토큰·응답 시간 순으로 놓고, 값 없는 행(값 없는 본문 행·사용자 입력 행)은
+ *   방향과 관계없이 맨 아래에 둔다(5.0.0 S3 — 예전엔 사용자 입력 행이 맨 위에 붙어 오름·내림 모두 '—' 가 맨 위였다).
  *   칩 키는 정렬 전 원래 순서에서 먼저 계산한다(응답 순번 respSeq 가 순서에 달려 있다 — 정렬 뒤 계산하면 칩 점프가 엉뚱한 행으로 간다).
  *   값이 없는(0·없음 — 화면 '—') 행은 방향과 상관없이 아래로, 같은 값은 원래 순서.
  *
@@ -110,11 +111,14 @@ export function TurnRows({ turn, anomalyFlags = null, showSession = false, sort 
 
     const out: ReactElement[] = [];
 
-    // 1) prompt 행 — chip-key 없음(원본 turn-rows.js:356-359).
-    if (turn.prompt) {
-      const promptReq: RowLike = { ...turn.prompt, type: 'prompt' };
-      out.push(<RequestRow key="prompt" r={promptReq} opts={rowOpts(promptReq)} />);
-    }
+    // 1) prompt 행 — chip-key 없음(원본 turn-rows.js:356-359). 정렬 중에는 값이 없는 행이라 맨 아래로(아래 3).
+    const promptRow = turn.prompt
+      ? (() => {
+        const promptReq: RowLike = { ...turn.prompt, type: 'prompt' };
+        return <RequestRow key="prompt" r={promptReq} opts={rowOpts(promptReq)} />;
+      })()
+      : null;
+    if (promptRow && !sort) out.push(promptRow);
 
     // 2) 본문 행 — 서버 items[] 우선, 미제공 시 시간순 머지 폴백(원본 turn-rows.js:362-378).
     let respSeq = 0;
@@ -148,6 +152,8 @@ export function TurnRows({ turn, anomalyFlags = null, showSession = false, sort 
     for (const { idx, req, chipKey } of body) {
       out.push(<RequestRow key={`body-${idx}`} r={req} opts={{ ...rowOpts(req), chipKey }} />);
     }
+    // 3) 정렬 중 — 사용자 입력 행은 출력·응답 시간 값이 없어('—') 방향과 관계없이 맨 아래(5.0.0 S3, 값 없는 본문 행과 같은 규칙).
+    if (promptRow && sort) out.push(promptRow);
 
     return out;
   }, [turn, anomalyFlags, showSession, sort]);
