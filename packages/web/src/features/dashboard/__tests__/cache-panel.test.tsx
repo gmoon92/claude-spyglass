@@ -68,8 +68,9 @@ describe('computeHitRateView — 경계 어휘 + 톤', () => {
 });
 
 describe('computeRatioView — creation/read 비율', () => {
-  it('total=0 → create 0 / read 100 / building', () => {
-    expect(computeRatioView(0, 0)).toEqual({ createPct: 0, readPct: 100, ratioLabel: 'stable' });
+  // 4-6(검증 S15): 쓰기·읽기가 모두 0 이면 읽기를 100% 로 두고 '안정' 이라 판정했다 — 판정할 근거가 없다.
+  it('total=0 → 막대 0 / 0, 판정 라벨 없음', () => {
+    expect(computeRatioView(0, 0)).toEqual({ createPct: 0, readPct: 0, ratioLabel: '' });
   });
   it('read 우세(≥70%) → stable', () => {
     const v = computeRatioView(20, 80);
@@ -104,6 +105,15 @@ describe('CachePanel — 골든마스터', () => {
     // read 80% → stable
     expect(html).toContain('stable');
     expect(html).toContain('ui:cache-panel.precision-tooltip');
+  });
+
+  it('캐시 쓰기·읽기가 모두 0 이면 판정 라벨을 그리지 않는다', () => {
+    const html = renderToStaticMarkup(
+      <CachePanel data={{ hitRate: 0, cacheReadTokens: 0, cacheCreationTokens: 0, totalInputTokens: 0 }} />,
+    );
+    expect(html).not.toContain('id="cacheRatioLabel"');
+    expect(html).not.toContain('stable');
+    expect(html).toContain('width:0%');
   });
 
   it('경계 라벨 >99% 도 렌더', () => {

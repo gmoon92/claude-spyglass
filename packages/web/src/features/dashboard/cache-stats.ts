@@ -95,17 +95,21 @@ export function computeHitRateView(hitRate: number | null | undefined): HitRateV
 export interface RatioView {
   createPct: number;
   readPct: number;
-  /** readPct≥70 ? 'stable' : 'building'(원본 labelEl 텍스트). */
-  ratioLabel: string;
+  /** readPct≥70 ? 'stable' : 'building'(원본 labelEl 텍스트). 쓰기·읽기가 모두 0 이면 '' — 판정 라벨을 그리지 않는다. */
+  ratioLabel: '' | 'stable' | 'building';
 }
 
-/** creation/read 토큰 → 비율(%) + 라벨. total=0 → create 0 / read 100. */
+/**
+ * creation/read 토큰 → 비율(%) + 라벨.
+ * total=0 → 막대 0 / 0, 라벨 '' — 캐시를 한 번도 쓰지 않았는데 읽기 100% '안정' 으로 보이던 것을 고쳤다(4-6, 검증 S15).
+ */
 export function computeRatioView(
   cacheCreationTokens: number,
   cacheReadTokens: number,
 ): RatioView {
   const total = cacheCreationTokens + cacheReadTokens;
-  const createPct = total > 0 ? Math.round((cacheCreationTokens / total) * 100) : 0;
+  if (total <= 0) return { createPct: 0, readPct: 0, ratioLabel: '' };
+  const createPct = Math.round((cacheCreationTokens / total) * 100);
   const readPct = 100 - createPct;
   return { createPct, readPct, ratioLabel: readPct >= 70 ? 'stable' : 'building' };
 }
