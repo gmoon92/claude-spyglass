@@ -27,7 +27,8 @@
  *   app.on('window-all-closed')  → macOS 외에서만 quit. macOS 는 메뉴 막대에 남고 Dock 아이콘만 숨긴다(dock-sync.js)
  *   app.on('activate')·second-instance → 창 열기(메뉴 막대 아이콘이 가려졌을 때의 대체 진입점)
  *   메뉴 막대(tray.js) → 판정·메뉴 ①⑥⑦, 서버 다시 시작·복구 안내·진단 정보 복사, ⑦ 은 app.quit()(아래 before-quit)
- *   ipcMain 'app:login-item:get'·'app:login-item:set' → 로그인 시 시작(login-item.js, 묻는 화면은 웹)
+ *   ipcMain 'app:login-item:get'·'app:login-item:set' → 로그인 시 시작(login-item.js)
+ *   첫 창·첫 업데이트 확인 뒤 → askLoginAfter → login-ask.js askLoginItemOnce(패키징 macOS 첫 실행에 한 번 묻기, 5.0.0 C1)
  *   ipcMain 'app:privacy-mask' → 화면 가리기 상태(메뉴 막대 ④ 이름 가림) · 메뉴 막대 ⑤ → openUpdateFromTray
  *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
  *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'(UpdateInfo 모양)
@@ -37,6 +38,7 @@
  */
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureServer, shutdownServer, getManagedMode, onManagedExit } from './server-process.js';
@@ -50,6 +52,7 @@ import { startupErrorHtml } from './startup-error.js';
 import { startTray } from './tray.js';
 import { createDockSync } from './dock-sync.js';
 import { loginItemState, setLoginItem } from './login-item.js';
+import { askLoginItemOnce } from './login-ask.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -316,7 +319,7 @@ ipcMain.on('app:privacy-mask', (event, on) => {
 });
 ipcMain.on('update:open-dialog-ack', (_event, id) => { openAcks.get(id)?.(); });
 
-// 로그인 시 시작 — 묻는 화면은 웹 시작하기 안내(한 번, 기본 예). 앱은 macOS 로그인 항목만 읽고 바꾼다(login-item.js).
+// 로그인 시 시작 — 앱 확인 창으로 첫 실행에 한 번 묻는다(askLoginAfter). 앱은 macOS 로그인 항목만 읽고 바꾼다(login-item.js).
 ipcMain.handle('app:login-item:get', (event) => (fromOurPage(event) ? loginItemState(app, process.platform) : null));
 ipcMain.handle('app:login-item:set', (event, enabled) => (fromOurPage(event) ? setLoginItem(app, process.platform, enabled) : null));
 
@@ -330,6 +333,31 @@ updateOffer.subscribe((state) => {
 
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update:state', state);
 });
+
+/** 첫 업데이트 확인을 기다리는 최대 시간 — 네트워크가 느려도 질문이 한없이 밀리지 않게. */
+const LOGIN_ASK_WAIT_MS = 15_000;
+
+/**
+ * 로그인 시 시작 묻기(5.0.0 C1). 첫 업데이트 확인이 끝나거나 LOGIN_ASK_WAIT_MS 가 지나면 판단한다(login-ask.js).
+ * 업데이트 제안이 있으면 업데이트 창이 먼저이므로 이번에는 묻지 않는다. 실패는 앱 시작에 영향이 없다.
+ */
+async function askLoginAfter(firstCheck) {
+  await Promise.race([firstCheck, new Promise((r) => setTimeout(r, LOGIN_ASK_WAIT_MS))]);
+  try {
+    await askLoginItemOnce({
+      app,
+      platform: process.platform,
+      locale: app.getLocale(),
+      fs: { readFileSync, writeFileSync, mkdirSync },
+      statePath: path.join(app.getPath('userData'), 'login-ask.json'),
+      updateOffered: () => updateOffer.plan() != null,
+      // 창이 있으면 그 창의 시트로 — 부모 없는 macOS 창은 Esc 응답이 첫 버튼과 구별되지 않는다(3c6f078 참고).
+      showMessageBox: (opts) => (mainWindow && !mainWindow.isDestroyed() ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts)),
+    });
+  } catch {
+    // 묻지 못해도 앱은 그대로 쓴다 — 다음 실행에 다시 판단한다(상태를 남기지 않았으면).
+  }
+}
 
 app.whenReady().then(async () => {
   buildAppMenu();
@@ -356,7 +384,9 @@ app.whenReady().then(async () => {
     await mainWindow.loadURL(serverOrigin);
 
     // 업데이트 확인(제안만, 설치·재시작은 확인 창에서 고른 뒤) — 창 표시 뒤 시작해 첫 화면을 막지 않는다.
-    startAutoUpdate(serverOrigin, { ui: updateUi });
+    const firstUpdateCheck = startAutoUpdate(serverOrigin, { ui: updateUi });
+    // 로그인 시 시작 묻기(5.0.0 C1) — 첫 업데이트 확인이 끝난 뒤(최대 LOGIN_ASK_WAIT_MS). 업데이트 제안이 있으면 다음 실행으로.
+    void askLoginAfter(firstUpdateCheck);
     // 붙은 brew services 서버가 앱보다 옛 버전이면 같은 제안에 합친다(서버 맞추기를 따로 묻지 않는다).
     //   앱 번들 서버는 ensureServer 가 이미 교체했다. 개발 서버(git)는 건드리지 않는다.
     if (result.mode === 'attached' && result.server) setBrewServer(result.server);

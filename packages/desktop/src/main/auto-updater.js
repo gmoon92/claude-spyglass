@@ -331,15 +331,17 @@ export async function checkForUpdates(opts = {}) {
  * @param {string|null} origin 앱이 띄우거나 붙은 서버 origin — 최신 태그를 이 서버의 /api/version 에서 읽는다.
  *   null(서버를 못 띄움)이면 GitHub 에 직접 묻는다(update-source fetchLatestRelease).
  * @param {{ ui?: Partial<typeof ui> }} [opts] 창·세션 쪽(main.js 가 넣는다, 위 ui 참고)
+ * @returns {Promise<void>} 이번 확인이 끝나면 풀린다(실패해도) — 로그인 시 시작 묻기(login-ask.js)가 업데이트 창과 겹치지 않게 기다린다.
  */
 export function startAutoUpdate(origin, opts = {}) {
   serverOrigin = origin;
   if (opts.ui) ui = { ...ui, ...opts.ui };
-  checkForUpdates().catch(() => {});
-  if (started) return;
+  const first = checkForUpdates().catch(() => {});
+  if (started) return first;
   started = true;
   setInterval(() => { checkForUpdates().catch(() => {}); }, CHECK_INTERVAL_MS).unref?.();
   app.on('browser-window-focus', () => {
     if (checkGate.tryEnter()) checkForUpdates().catch(() => {});
   });
+  return first;
 }

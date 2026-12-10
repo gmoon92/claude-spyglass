@@ -56,6 +56,13 @@ export const DESKTOP_TEXT = {
       title: '최신 버전입니다',
       message: (v) => `지금 쓰는 Claude Spyglass(v${v})가 최신 버전입니다.`,
     },
+    // 로그인 시 시작 묻기(5.0.0 C1) — 패키징된 macOS 앱 첫 실행에 한 번(login-ask.js).
+    loginAsk: {
+      title: 'Mac 을 켤 때 spyglass 도 시작할까요?',
+      detail: '켜 두면 재부팅 뒤에도 Claude Code 기록이 끊기지 않습니다. 나중에 시스템 설정 › 일반 › 로그인 항목에서 바꿀 수 있습니다.',
+      open: '시작할 때 열기',
+      dontOpen: '열지 않기',
+    },
     quitConfirm: {
       title: 'Claude Spyglass 종료',
       message: (n) => `지금 프록시를 쓰는 Claude 세션 ${n}개가 끊깁니다.`,
@@ -190,6 +197,13 @@ export const DESKTOP_TEXT = {
       title: "You're up to date",
       message: (v) => `Claude Spyglass v${v} is the latest version.`,
     },
+    // 로그인 시 시작 묻기(5.0.0 C1) — 패키징된 macOS 앱 첫 실행에 한 번(login-ask.js).
+    loginAsk: {
+      title: 'Start spyglass when your Mac starts?',
+      detail: 'Keeping it on means Claude Code records continue after a restart. You can change this later in System Settings › General › Login Items.',
+      open: 'Open at Login',
+      dontOpen: "Don't Open",
+    },
     quitConfirm: {
       title: 'Quit Claude Spyglass',
       message: (n) => `${n} Claude session(s) using the proxy will be cut off.`,
@@ -313,6 +327,13 @@ export const DESKTOP_TEXT = {
       title: '最新バージョンです',
       message: (v) => `Claude Spyglass v${v} は最新バージョンです。`,
     },
+    // 로그인 시 시작 묻기(5.0.0 C1) — 패키징된 macOS 앱 첫 실행에 한 번(login-ask.js).
+    loginAsk: {
+      title: 'Mac の起動時に spyglass も起動しますか?',
+      detail: 'オンにすると、再起動後も Claude Code の記録が途切れません。あとでシステム設定 › 一般 › ログイン項目で変更できます。',
+      open: 'ログイン時に開く',
+      dontOpen: '開かない',
+    },
     quitConfirm: {
       title: 'Claude Spyglass を終了',
       message: (n) => `プロキシを使っている Claude セッション ${n} 件が切断されます。`,
@@ -435,6 +456,13 @@ export const DESKTOP_TEXT = {
     upToDate: {
       title: '已是最新版本',
       message: (v) => `Claude Spyglass v${v} 已是最新版本。`,
+    },
+    // 로그인 시 시작 묻기(5.0.0 C1) — 패키징된 macOS 앱 첫 실행에 한 번(login-ask.js).
+    loginAsk: {
+      title: '在 Mac 启动时也启动 spyglass 吗?',
+      detail: '开启后，重启后 Claude Code 的记录也不会中断。之后可以在系统设置 › 通用 › 登录项中更改。',
+      open: '登录时打开',
+      dontOpen: '不打开',
     },
     quitConfirm: {
       title: '退出 Claude Spyglass',
