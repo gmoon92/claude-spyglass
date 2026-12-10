@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import type { GettingStartedView } from './getting-started';
+import { requestStatusRefresh } from '../../lib/status-api';
 
 export function GettingStarted({ view, onGo }: { view: GettingStartedView; onGo: (path: string) => void }): ReactElement {
   const { t } = useTranslation();
@@ -61,7 +62,7 @@ export function useFirstRecordNotice(show: boolean): { visible: boolean; dismiss
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     if (show) { wasShown.current = true; return; }
-    if (wasShown.current) { wasShown.current = false; setVisible(true); }
+    if (wasShown.current) { wasShown.current = false; setVisible(true); requestStatusRefresh(); }
   }, [show]);
   return { visible, dismiss: () => setVisible(false) };
 }

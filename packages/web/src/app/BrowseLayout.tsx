@@ -163,6 +163,9 @@ export function BrowseLayout(): ReactElement {
   const setup = gettingStartedView(statusData, liveCount, tx);
   const showSetup = setup.show && !detailActive && inRouter;
   const firstRecord = useFirstRecordNotice(showSetup);
+  // 지금 볼 것 다시 읽기 신호 — 세션이 새로 열리거나 닫히면(SSE) 바로 활동 중을 다시 센다(F4).
+  const openSessions = sessions.reduce((n, s) => n + ((s as { ended_at?: number | null }).ended_at == null ? 1 : 0), 0);
+  const pulseKey = `${sessions.length}:${openSessions}`;
 
   const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery]));
 
@@ -280,7 +283,8 @@ export function BrowseLayout(): ReactElement {
             숨기고 #contextGrowthChart 를 노출 + 도넛은 아래 donutMode(cache)로 전환. */}
         {/* 홈 1차 자리(5.0.0 홈 v4 D1·H-1) — 사용량 카드(평소 대비·14일 막대·비싼 세션)와 지금 볼 것(활동 중·막힌 곳·손볼 문서).
             옛 요약(요청 추이·모델 원형·캐시)은 아래 '자세히' 로 접힌다. 세션 상세에서는 그 세션 정보가 따로 있어 그리지 않는다. */}
-        {detailActive ? null : (
+        {/* 시작하기 상태(기록 0)에서는 그리지 않는다 — 0 세션·0 세션·— 개 줄은 할 일이 아니다(F07 고친 뒤 확인 F2). */}
+        {detailActive || showSetup ? null : (
           <section className="home-primary" data-home-primary>
             {/* 첫 응답 전에는 같은 높이의 스켈레톤 — 카드가 늦게 끼어들어 아래 표를 밀지 않게(layout-shift). */}
             {usageToday === undefined ? (
@@ -290,7 +294,7 @@ export function BrowseLayout(): ReactElement {
             ) : (
               <UsageInsightsView data={usageToday} sessions={sidebarSessions} onOpenSession={openSessionLargestTurn} />
             )}
-            <HomePulse onOpenSession={handleSelectSession} />
+            <HomePulse onOpenSession={handleSelectSession} refreshKey={pulseKey} />
           </section>
         )}
         <div

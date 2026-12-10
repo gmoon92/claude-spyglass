@@ -10,7 +10,7 @@
  *  - 손볼 문서: 레일 문서 건강 칸과 같은 계산(features/topbar useDocsToFix). 누르면 문서 건강(/docs).
  *  모르는 값(옛 서버·요청 실패)은 '—' — 0 으로 보이지 않는다.
  */
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
@@ -57,9 +57,14 @@ async function getData(url: string, signal: AbortSignal): Promise<unknown> {
   }
 }
 
-/** 활동 중·막힌 곳 — 진입·창 포커스·1분마다 다시 읽는다. */
-export function usePulseCounts(): PulseCounts {
+/**
+ * 활동 중·막힌 곳 — 진입·창 포커스·1분마다 다시 읽는다.
+ * @param refreshKey 바뀌면 바로 다시 읽는다 — 홈이 SSE 로 세션이 열리고 닫히는 것을 넘겨, 왼쪽 세션 목록에 '방금' 세션이
+ *   생겼는데 활동 중이 1분 동안 0 으로 남지 않게 한다(F07 고친 뒤 확인 F4).
+ */
+export function usePulseCounts(refreshKey?: string): PulseCounts {
   const [counts, setCounts] = useState<PulseCounts>({ active: null, blocked: null, firstBlocked: null });
+  const reload = useRef<() => void>(() => {});
   useEffect(() => {
     let ctrl = new AbortController();
     const load = (): void => {
@@ -73,6 +78,7 @@ export function usePulseCounts(): PulseCounts {
         if (!c.signal.aborted) setCounts(pulseCounts(active, friction));
       });
     };
+    reload.current = load;
     load();
     const timer = setInterval(load, POLL_MS);
     window.addEventListener('focus', load);
@@ -82,6 +88,12 @@ export function usePulseCounts(): PulseCounts {
       ctrl.abort();
     };
   }, []);
+  const seenKey = useRef(refreshKey);
+  useEffect(() => {
+    if (seenKey.current === refreshKey) return; // 첫 렌더는 위 진입 읽기가 맡는다
+    seenKey.current = refreshKey;
+    reload.current();
+  }, [refreshKey]);
   return counts;
 }
 
@@ -128,8 +140,8 @@ export function HomePulseView({ active, blocked, docsToFix, onOpenBlocked, docsL
 }
 
 /** 컨테이너 — 숫자를 모으고 막힌 세션 열기를 잇는다. */
-export function HomePulse({ onOpenSession }: { onOpenSession: (sessionId: string) => void }): ReactElement {
-  const counts = usePulseCounts();
+export function HomePulse({ onOpenSession, refreshKey }: { onOpenSession: (sessionId: string) => void; refreshKey?: string }): ReactElement {
+  const counts = usePulseCounts(refreshKey);
   const docsToFix = useDocsToFix();
   const inRouter = useInRouterContext();
   const first = counts.firstBlocked;
