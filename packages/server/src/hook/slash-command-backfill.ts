@@ -1,0 +1,128 @@
+/**
+ * hook 모듈 — 4.17 이전 프롬프트 행의 직접 호출(slash_command) 채우기 (DF4, ADR-008 결정 4)
+ *
+ * 왜 있나:
+ *   예전 규칙은 훅에 오지 않는 `<command-name>` 태그만 찾아 slash_command 가 0건이었다. 지난 프롬프트의 원문은
+ *   requests.preview(앞 2,000자 — 첫 줄이면 충분)에 있지만 평문·zstd·AES 중 하나라 SQL 로는 못 푼다 → TS 로 풀어
+ *   새 규칙(slash-command.ts resolveSlashCommand — 카탈로그에 있는 이름만)으로 한 번 채운다.
+ *
+ * 채울 때 함께 맞추는 것(새 행과 같은 모양이 되게):
+ *   - 가상 tool_use_id 'slash:<turn_id>' (037, persist.ts 와 같다 — 비어 있을 때만)
+ *   - 같은 턴의 루트 호출(부모 없음)을 그 가상 ID 아래로(037 의 2번 규칙을 그 턴에만)
+ *   - 일별 메타 사용 집계는 073 트리거(AFTER UPDATE OF slash_command)가 올린다 — 여기서 따로 쓰지 않는다
+ *
+ * 멱등:
+ *   - slash_command 가 이미 있는 행은 고르지 않는다(트리거도 NULL → 값일 때만 올린다).
+ *   - 진행 위치(timestamp|id)와 끝 표시를 metadata 에 남겨, 다시 시작해도 이어 하고 끝난 뒤에는 훑지 않는다.
+ *     끝난 뒤 카탈로그에 새로 생긴 문서의 지난 호출은 채우지 않는다(한 번만 — 그 뒤 호출은 핸들러가 남긴다).
+ *
+ * 호출 흐름: runtime/lifecycle.ts startSlashCommandBackfill → (setTimeout 배치 반복) backfillSlashCommands
+ * 의존성: @spyglass/storage decodeText·getMetadata·setMetadata, ./slash-command
+ */
+
+import type { Database } from 'bun:sqlite';
+import { decodeText, getMetadata, logVerbose, setMetadata } from '@spyglass/storage';
+import { resolveSlashCommand } from './slash-command';
+
+/** metadata 키 — 진행 위치와 끝 표시. 규칙이 바뀌어 다시 채워야 하면 접미사를 올린다. */
+export const SLASH_BACKFILL_CURSOR_KEY = 'backfill.slash_command.v1.cursor';
+export const SLASH_BACKFILL_DONE_KEY = 'backfill.slash_command.v1.done';
+
+export interface SlashBackfillOptions {
+  /** preview 암호화 키(getActiveKey). null 이면 암호문 행은 건너뛴다(채우지 않음). */
+  key: Buffer | null;
+  batchSize?: number;
+  maxBatches?: number;
+}
+
+export interface SlashBackfillResult {
+  scanned: number;
+  updated: number;
+  done: boolean;
+  /** 이미 끝나 있어 훑지 않았다. */
+  skipped: boolean;
+}
+
+const SQL_NEXT = `
+  SELECT id, timestamp, turn_id, preview, preview_algo FROM requests
+  WHERE type = 'prompt' AND slash_command IS NULL
+    AND (timestamp > ? OR (timestamp = ? AND id > ?))
+  ORDER BY timestamp, id
+  LIMIT ?
+`;
+const SQL_SET_SLASH = `UPDATE requests SET slash_command = ? WHERE id = ? AND slash_command IS NULL`;
+const SQL_SET_VIRTUAL_ID = `UPDATE requests SET tool_use_id = 'slash:' || turn_id WHERE id = ? AND tool_use_id IS NULL AND turn_id IS NOT NULL`;
+const SQL_LINK_CHILDREN = `
+  UPDATE requests SET parent_tool_use_id = 'slash:' || turn_id
+  WHERE turn_id = ? AND parent_tool_use_id IS NULL
+    AND tool_use_id IS NOT NULL AND tool_use_id NOT LIKE 'slash:%'
+`;
+
+export function backfillSlashCommands(db: Database, opts: SlashBackfillOptions): SlashBackfillResult {
+  const result: SlashBackfillResult = { scanned: 0, updated: 0, done: false, skipped: false };
+  if (getMetadata(db, SLASH_BACKFILL_DONE_KEY)) { result.done = true; result.skipped = true; return result; }
+  const batchSize = opts.batchSize ?? 500;
+  const maxBatches = opts.maxBatches ?? Number.POSITIVE_INFINITY;
+  let [ts, id] = parseCursor(getMetadata(db, SLASH_BACKFILL_CURSOR_KEY));
+  const next = db.query(SQL_NEXT);
+
+  for (let batch = 0; batch < maxBatches; batch++) {
+    const rows = next.all(ts, ts, id, batchSize) as Array<{ id: string; timestamp: number; turn_id: string | null; preview: string | null; preview_algo: string | null }>;
+    if (rows.length === 0) {
+      setMetadata(db, SLASH_BACKFILL_DONE_KEY, String(Date.now()));
+      result.done = true;
+      return result;
+    }
+    db.transaction(() => {
+      for (const r of rows) {
+        result.scanned++;
+        const name = resolveSlashCommand(db, decodeOrNull(r.preview, r.preview_algo, opts.key));
+        if (name) {
+          db.query(SQL_SET_SLASH).run(name, r.id);
+          db.query(SQL_SET_VIRTUAL_ID).run(r.id);
+          if (r.turn_id) db.query(SQL_LINK_CHILDREN).run(r.turn_id);
+          result.updated++;
+        }
+      }
+      const last = rows[rows.length - 1];
+      [ts, id] = [last.timestamp, last.id];
+      setMetadata(db, SLASH_BACKFILL_CURSOR_KEY, `${ts}|${id}`);
+    })();
+  }
+  return result;
+}
+
+function parseCursor(v: string | null): [number, string] {
+  if (!v) return [-1, ''];
+  const i = v.indexOf('|');
+  return [Number(v.slice(0, i)), v.slice(i + 1)];
+}
+
+function decodeOrNull(value: string | null, algo: string | null, key: Buffer | null): string | null {
+  if (value == null) return null;
+  try {
+    return decodeText(value, algo, key);
+  } catch {
+    return null;
+  }
+}
+
+const TICK_MS = 200;
+const BATCHES_PER_TICK = 4;
+
+/** 서버 시작 뒤 배경으로 채운다 — 시작을 막지 않는다. isCurrent 가 false 면 멈춘다(다음 시작 때 이어 한다). */
+export function startSlashCommandBackfill(db: Database, key: Buffer | null, isCurrent: () => boolean): void {
+  let total = 0;
+  const tick = (): void => {
+    if (!isCurrent()) return;
+    try {
+      const r = backfillSlashCommands(db, { key, maxBatches: BATCHES_PER_TICK });
+      total += r.updated;
+      if (!r.done) { setTimeout(tick, TICK_MS).unref?.(); return; }
+      if (!r.skipped) logVerbose(`[Server] slash command backfilled: ${total} row(s)`);
+    } catch (err) {
+      console.warn('[Server] slash command backfill stopped:', err);
+    }
+  };
+  setTimeout(tick, TICK_MS).unref?.();
+}
