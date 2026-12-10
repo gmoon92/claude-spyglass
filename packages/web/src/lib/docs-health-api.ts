@@ -181,6 +181,8 @@ export interface DocsHealth {
   rule_summary: RuleSummary;
   /** 문서 건강 개요. 서버가 아직 주지 않으면 null(읽지 못함이 아니다). */
   overview: DocsOverview | null;
+  /** 가리기 별칭 번호 { project_name: n }(5.0.1 E5). 옛 서버면 없다 — 번호 없이 가린다. */
+  project_alias_no?: Record<string, number>;
 }
 
 // ── 정규화 ────────────────────────────────────────────────────────────────────
@@ -341,7 +343,11 @@ export function parseDocsHealth(raw: unknown): DocsHealth | null {
   const overview = parseOverview(raw);
   if (overview === 'invalid') return null;
   const s = raw.rule_summary;
+  const aliasNo = isObj(raw.project_alias_no)
+    ? Object.fromEntries(Object.entries(raw.project_alias_no).filter((e): e is [string, number] => isNum(e[1])))
+    : {};
   return {
+    project_alias_no: aliasNo,
     range: { from: range.from, to: range.to },
     rules: rows(raw.rules, parseRule),
     rule_hits: rows(raw.rule_hits, parseRuleHit),

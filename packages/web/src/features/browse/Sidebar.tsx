@@ -38,6 +38,7 @@ import { useAnomalyStore } from '../../stores/anomaly-store';
 import { rowKeyProps } from '../../lib/keyboard-a11y';
 import { useSessionsContext } from './use-sessions-context';
 import { useSessionsActivity } from './use-sessions-activity';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 
 /** 가상 'user (global)' 행 식별자 — 원본 left-panel.js:17 GLOBAL_PROJECT_KEY 1:1. metadocs 전용. */
 export const GLOBAL_PROJECT_KEY = '__global__';
@@ -49,6 +50,8 @@ export interface ProjectLike {
   active_count?: number | null;
   /** 기간 안 전체 세션 수(서버 dashboard.projects). 세션 열은 "활성 / 전체" 로 보인다(X6). */
   session_count?: number | null;
+  /** 가리기 별칭 번호 '프로젝트 n'(서버 dashboard.projects, Migration 081). 없으면 번호 없이 가린다. */
+  project_alias_no?: number | null;
 }
 
 /** 세션 행 데이터(원본 _allSessions 항목 — renderBrowserSessions 필터/정렬 기준 필드). */
@@ -176,9 +179,7 @@ function BrowseProjectRow({
       {...rowKeyProps<HTMLTableRowElement>(() => onSelect?.(p.project_name))}
       aria-selected={selected}
     >
-      <td className="cell-proj-name" data-tip={p.project_name || ''}>
-        {p.project_name || '—'}
-      </td>
+      <ProjectNameCell p={p} />
       <td
         className={`num cell-proj-sess${sessCls}`}
         style={{ textAlign: 'right' }}
@@ -202,6 +203,20 @@ function BrowseProjectRow({
   );
 }
 
+/**
+ * 프로젝트 이름 칸 — 가리는 중이면 '프로젝트 n' 고정 별칭(툴팁도 별칭, 5.0.1 E5 빈틈).
+ * 행의 data-project·선택 키는 원래 이름 그대로 둔다(필터·선택이 이름으로 동작).
+ */
+function ProjectNameCell({ p }: { p: ProjectLike }): ReactElement {
+  const pa = usePrivacyAlias();
+  const name = p.project_name ? pa.project(p.project_alias_no, p.project_name) : '';
+  return (
+    <td className="cell-proj-name" data-tip={name}>
+      {name || '—'}
+    </td>
+  );
+}
+
 /** metadocs 모드 프로젝트 행 — 원본 renderMetaProjectRow(:123-131): [이름|항목수|빈셀]. */
 function MetaProjectRow({
   p,
@@ -222,9 +237,7 @@ function MetaProjectRow({
       {...rowKeyProps<HTMLTableRowElement>(() => onSelect?.(p.project_name))}
       aria-selected={selected}
     >
-      <td className="cell-proj-name" data-tip={p.project_name || ''}>
-        {p.project_name || '—'}
-      </td>
+      <ProjectNameCell p={p} />
       <td className="num cell-proj-meta-count" style={{ textAlign: 'right' }}>
         {fmt(count)}
       </td>

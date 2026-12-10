@@ -24,7 +24,7 @@ import {
   type DocsHealthState,
   type RuleHit,
 } from '../../lib/docs-health-api';
-import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RuleRatioText } from './parts';
+import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
 
 /** 문서 행을 열 때 넘기는 값 — id 가 없으면(카탈로그에 없는 문서) 그래프 재중심만 한다. */
@@ -142,14 +142,16 @@ function StripCell({ id, label, value, tip, alert = false }: { id: string; label
 /** 규칙 범위 — 규칙 파일이 있는 저장소. 저장소를 모르는 규칙이 하나라도 있으면 '모든 저장소'. */
 function ScopeItem({ data }: { data: DocsHealth }): ReactElement | null {
   const { t } = useTranslation();
+  const projectAlias = useProjectAliasOf(data);
   if (data.rules.length === 0) return null;
   const roots = data.rules.map((r) => r.repo_root);
   const all = roots.some((r) => !r);
-  const names = [...new Set(roots.filter((r): r is string => !!r).map((r) => r.replace(/\/+$/, '').split('/').pop() || r))];
+  // 규칙 범위 = 저장소 루트의 프로젝트 이름들. 가리는 중이면 '프로젝트 n' 별칭(5.0.1 E5).
+  const names = [...new Set(roots.filter((r): r is string => !!r).map(rootProjectName))].map(projectAlias);
   return (
     <div data-basis="scope" data-tip={t('ui:docs-health.strip.scope-tip')}>
       <dt>{t('ui:docs-health.strip.scope')}</dt>
-      <dd className={all ? undefined : DH_MASK_CLASS}>{all ? t('ui:docs-health.strip.scope-all') : <PrivacyGuard kind="path">{names.join(', ')}</PrivacyGuard>}</dd>
+      <dd className={all ? undefined : DH_MASK_CLASS}>{all ? t('ui:docs-health.strip.scope-all') : names.join(', ')}</dd>
     </div>
   );
 }
@@ -281,7 +283,8 @@ function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean;
             {t('ui:docs-health.fix.sentence', { total, called: hit.called_turns })}
           </span>
           <span className="dh-sigs">
-            {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`} data-tip={privacyMasked ? undefined : s}><PrivacyGuard kind="input">{s}</PrivacyGuard></code>)}
+            {/* 찾는 명령은 규칙에서 뽑은 일반 명령이라 가리는 중에도 보인다(기획 결정 C). 전체는 툴팁. */}
+            {hit.signatures.map((s) => <code key={s} className="dh-sig" data-tip={s}>{s}</code>)}
           </span>
         </span>
       </button>

@@ -758,6 +758,7 @@
   "docs-health.detail.rules.title": "规则出处",
   "docs-health.detail.rules.count": "{{count}} 句",
   "docs-health.detail.rules.same-sentence": "同一句中的其他文档：",
+  "docs-health.detail.rules.masked-note": "遮挡期间隐藏规则原文",
   "docs-health.detail.rules.signatures": "要查找的命令",
   "docs-health.detail.facts.title": "文档信息",
   "docs-health.detail.facts.calls": "调用",

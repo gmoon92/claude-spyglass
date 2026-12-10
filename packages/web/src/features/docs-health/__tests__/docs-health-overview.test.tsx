@@ -98,12 +98,12 @@ describe('요약 띠와 손볼 문서', () => {
     expect(row).toMatch(/data-col="guided"[^>]*>1</);
     expect(row).not.toContain('·');
   });
-  it('명령 서명과 규칙 범위는 가리기 대상', () => {
-    expect(h).toMatch(/class="[^"]*dh-masked[^"]*"[^>]*>git push</);
+  it('규칙 범위는 가리기 대상, 찾는 명령(일반 명령)은 가리지 않는다(5.0.1 기획 결정 C)', () => {
+    expect(h).toMatch(/class="dh-sig"[^>]*>git push</);
     expect(h).toMatch(/data-basis="scope"[\s\S]*?dh-masked/);
   });
   it('긴 명령 서명은 칸을 넘지 않고 말줄임, 전체는 툴팁(검증 발견 1)', () => {
-    expect(h).toMatch(/class="dh-sig dh-masked" data-tip="git push"/);
+    expect(h).toMatch(/class="dh-sig" data-tip="git push"/);
     const css = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
     expect(css).toMatch(/\.dh-sig\s*\{[^}]*max-width:\s*100%[^}]*\}/);
     expect(css).toMatch(/\.dh-sig\s*\{[^}]*text-overflow:\s*ellipsis[^}]*\}/);

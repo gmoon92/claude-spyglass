@@ -758,6 +758,7 @@
   "docs-health.detail.rules.title": "규칙 출처",
   "docs-health.detail.rules.count": "{{count}}문장",
   "docs-health.detail.rules.same-sentence": "같은 문장의 다른 문서:",
+  "docs-health.detail.rules.masked-note": "가리는 중에는 규칙 문장을 숨깁니다",
   "docs-health.detail.rules.signatures": "찾는 명령",
   "docs-health.detail.facts.title": "문서 정보",
   "docs-health.detail.facts.calls": "호출",

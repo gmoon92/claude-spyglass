@@ -758,6 +758,7 @@
   "docs-health.detail.rules.title": "ルールの出典",
   "docs-health.detail.rules.count": "{{count}} 文",
   "docs-health.detail.rules.same-sentence": "同じ文のほかのドキュメント:",
+  "docs-health.detail.rules.masked-note": "隠している間は規則の文を表示しません",
   "docs-health.detail.rules.signatures": "探すコマンド",
   "docs-health.detail.facts.title": "ドキュメント情報",
   "docs-health.detail.facts.calls": "呼び出し",
