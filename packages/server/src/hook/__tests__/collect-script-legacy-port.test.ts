@@ -32,11 +32,14 @@ let fakeHome: string;
 beforeAll(() => {
   fakeHome = mkdtempSync(join(tmpdir(), 'spyglass-hook-legacy-'));
   // 닫힌 포트 하나 — 잠깐 열었다 닫아 연결 거부(curl rc=7)를 만든다.
-  const probe = Bun.serve({ port: 0, fetch: () => new Response('') });
+  //   가짜 서버는 스크립트가 보내는 127.0.0.1 에 명시해 띄운다 — 기본(IPv6 와일드카드)이면 같은 번호를 127.0.0.1 에 쥔
+  //   다른 프로세스가 IPv4 요청을 가로챌 수 있다(collect-script-settings.test.ts 머리 주석).
+  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') });
   closedPort = probe.port ?? 0;
   probe.stop(true);
 
   legacy = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     async fetch(req) {
       const path = new URL(req.url).pathname;
