@@ -84,7 +84,7 @@ describe('앱 레일 가리기 버튼', () => {
   const btn = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>('[data-privacy-mask-toggle]')!;
 
   it('버튼 하나가 있고 누르면 켜지고 다시 누르면 꺼진다', () => {
-    act(() => root.render(<AppRail appMode="browse" onSelect={() => {}} />));
+    act(() => root.render(<AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={() => {}} />));
     expect(container.querySelectorAll('[data-privacy-mask-toggle]').length).toBe(1);
     expect(btn().getAttribute('aria-pressed')).toBe('false');
     act(() => btn().click());
@@ -97,13 +97,13 @@ describe('앱 레일 가리기 버튼', () => {
 
   it('저장된 켜짐 상태로 시작하면 처음부터 켜져 있다', () => {
     localStorage.setItem(PRIVACY_MASK_STORAGE_KEY, '1');
-    act(() => root.render(<AppRail appMode="browse" onSelect={() => {}} />));
+    act(() => root.render(<AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={() => {}} />));
     expect(btn().getAttribute('aria-pressed')).toBe('true');
     expect(document.documentElement.hasAttribute(PRIVACY_MASK_ATTR)).toBe(true);
   });
 
   it('다른 탭에서 바꾸면(storage 이벤트) 따라간다', () => {
-    act(() => root.render(<AppRail appMode="browse" onSelect={() => {}} />));
+    act(() => root.render(<AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={() => {}} />));
     localStorage.setItem(PRIVACY_MASK_STORAGE_KEY, '1');
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: PRIVACY_MASK_STORAGE_KEY, newValue: '1' }));

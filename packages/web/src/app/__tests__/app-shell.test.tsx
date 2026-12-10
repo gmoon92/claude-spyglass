@@ -32,24 +32,30 @@ function renderShell(children: ReactElement, path = '/'): string {
 }
 
 describe('AppShell — chrome 마운트', () => {
-  it('AppRail(.app-rail) 3 모드 버튼을 마운트한다', () => {
+  it('주 화면 v4 틀 — 상단 줄(.app-status, 가로 전체) → 레일(.product-rail 네 칸) → 화면(.product-view) 순서', () => {
     const html = renderShell(<div data-testid="content-slot" />);
-    expect(html).toContain('class="app-rail"');
-    for (const mode of ['browse', 'metadocs', 'settings']) {
-      expect(html).toContain(`data-app-mode="${mode}"`);
+    const at = (s: string) => html.indexOf(s);
+    expect(at('class="app-status"')).toBeGreaterThan(-1);
+    expect(at('class="product-rail"')).toBeGreaterThan(at('class="app-status"'));
+    expect(at('class="product-view"')).toBeGreaterThan(at('class="product-rail"'));
+    for (const page of ['home', 'sessions', 'docs', 'settings']) {
+      expect(html).toContain(`data-rail-page="${page}"`);
     }
+    // 화면 칸 안에 기존 레이아웃 그리드(.main-layout)가 들어간다 — 레일 열 없이.
+    expect(at('class="main-layout"')).toBeGreaterThan(at('class="product-view"'));
+  });
+
+  it('상단 줄에 제품 이름과 도움말 단추 — 꼬리말(.footer)은 없다(도움말은 상단 줄로)', () => {
+    const html = renderShell(<div />);
+    expect(html).toContain('class="product"');
+    expect(html).toContain('data-top-help');
+    expect(html).not.toContain('class="footer"');
   });
 
   it('children(콘텐츠 슬롯)을 chrome 안에 렌더한다', () => {
     const html = renderShell(<div data-testid="content-slot">CONTENT</div>);
     expect(html).toContain('data-testid="content-slot"');
     expect(html).toContain('CONTENT');
-  });
-
-  it('Footer(.footer) + 도움말 버튼을 마운트한다', () => {
-    const html = renderShell(<div />);
-    expect(html).toContain('class="footer"');
-    expect(html).toContain('footer-help-btn');
   });
 
   it('UpdateBadge(초기 loading)를 마운트하고, 확인 창·업데이트 띠는 업데이트가 없으면 그리지 않는다', () => {
@@ -64,9 +70,10 @@ describe('AppShell — chrome 마운트', () => {
     expect(html).not.toContain('error-banner');
   });
 
-  it('rail 활성 모드는 현재 경로를 따른다(/settings → settings aria-current)', () => {
-    const html = renderShell(<div />, '/settings');
-    const idx = html.indexOf('data-app-mode="settings"');
-    expect(html.slice(idx - 120, idx + 120)).toContain('aria-current="page"');
+  it('레일 현재 칸은 주소를 따른다(/settings → 설정, /sessions/x → 세션)', () => {
+    const settings = renderShell(<div />, '/settings');
+    expect(/<button[^>]*data-rail-page="settings"[^>]*>/.exec(settings)?.[0]).toContain('aria-current="page"');
+    const session = renderShell(<div />, '/sessions/abc');
+    expect(/<button[^>]*data-rail-page="sessions"[^>]*>/.exec(session)?.[0]).toContain('aria-current="page"');
   });
 });

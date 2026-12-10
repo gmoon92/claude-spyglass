@@ -6,7 +6,7 @@
 // 구성:
 //   App        — 최상위. BrowserRouter + 최상위 SSE 바인딩(useSSE) + AppModeSync + AppRoutes.
 //   AppRoutes  — Routes 정의(테스트 진입점: MemoryRouter 로 감싸 경로별 레이아웃 마운트 검증).
-//   AppModeSync— app-store.appMode ↔ URL 양방향 동기(applyAppMode 의 선언적 대체, app-mode-route SSoT).
+//   AppModeSync— URL → app-store.appMode 단방향 동기(applyAppMode 의 선언적 대체, app-mode-route SSoT).
 //   BrowseRouteSync — 세션 상세 주소(/sessions/:id)·홈 앵커 ↔ 탐색 화면 상태(ADR-417 ADR-001).
 //
 // init 순서(tasks.json verify §2: store hydrate → 라우터 마운트 → SSE 연결):
@@ -19,14 +19,14 @@
 //
 // 레이어(architecture.md §1.3): app → features/hooks/stores/components 정방향(역참조 0).
 
-import { Suspense, lazy, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import type { ReactElement } from 'react';
 import {
   BrowserRouter, MemoryRouter, Navigate, Routes, Route,
-  useLocation, useNavigate,
+  useLocation,
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
-import { LEGACY_METADOCS_PATH, ROUTE_PATHS, appModeToPath, pathToAppMode } from './app-mode-route';
+import { LEGACY_METADOCS_PATH, ROUTE_PATHS, pathToAppMode } from './app-mode-route';
 import { SESSION_ROUTE } from './browse-route';
 import { BrowseRouteSync } from './BrowseRouteSync';
 import { BrowseLayout } from './BrowseLayout';
@@ -39,17 +39,16 @@ const MetaDocsLayout = lazy(() => import('./MetaDocsLayout').then((m) => ({ defa
 const SettingsLayout = lazy(() => import('./SettingsLayout').then((m) => ({ default: m.SettingsLayout })));
 
 /**
- * appMode ↔ URL 양방향 동기 — main.js applyAppMode(body[data-app-mode]) 의 선언적 대체.
+ * URL → appMode 단방향 동기 — main.js applyAppMode(body[data-app-mode]) 의 선언적 대체.
  *
  *   - URL → store: 라우트 진입/변경 시 pathToAppMode 로 store.appMode 정정(딥링크/뒤로가기 정합).
- *   - store → URL: rail 등으로 store.appMode 가 바뀌면 appModeToPath 로 navigate(모드 버튼 → 경로 이동).
+ *   - store → URL 방향은 없앴다(주 화면 v4 — 레일이 주소로 직접 이동, ADR-417 ADR-001).
  *
  * 두 effect 모두 "이미 일치하면 no-op" 가드 → 무한 navigate/set 루프 차단.
  * 렌더는 없다(동기 전용 컴포넌트).
  */
 export function AppModeSync(): null {
   const location = useLocation();
-  const navigate = useNavigate();
   const appMode = useAppStore((s) => s.appMode);
   const setAppMode = useAppStore((s) => s.setAppMode);
 
@@ -57,28 +56,12 @@ export function AppModeSync(): null {
   useEffect(() => {
     const modeFromPath = pathToAppMode(location.pathname);
     if (modeFromPath !== appMode) setAppMode(modeFromPath);
-    // location.pathname 변화에만 반응(appMode 는 아래 effect 가 담당 — 책임 분리).
+    // location.pathname 변화에만 반응.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
-  // store → URL: appMode 가 가리키는 경로로 navigate(현재 경로의 모드와 다를 때만).
-  //   ★초기 마운트 skip(deep-link-race-fix): 마운트 시 URL→store effect 가 store 를 아직 정정하기 전이라
-  //   appMode 는 기본값('browse')이다. 그 상태로 navigate 하면 /meta-docs 직접 진입이 즉시 / 로 클로버된다.
-  //   마운트 시점에는 URL 이 SSoT — 첫 렌더에서는 navigate 하지 않고, 이후 사용자 액션(rail 클릭 등)으로
-  //   appMode 가 *변할 때*만 navigate 한다(딥링크/뒤로가기 정합 유지).
-  const didMountModeSync = useRef(false);
-  useEffect(() => {
-    if (!didMountModeSync.current) {
-      didMountModeSync.current = true;
-      return;
-    }
-    const targetPath = appModeToPath(appMode);
-    if (pathToAppMode(location.pathname) !== appMode) {
-      navigate(targetPath);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appMode]);
-
+  // store → URL 방향은 없다(ADR-417 ADR-001 결정 1, CON-002): 레일이 주소로 바로 이동하고, store.appMode 는
+  //   주소에서 파생만 한다.
   return null;
 }
 

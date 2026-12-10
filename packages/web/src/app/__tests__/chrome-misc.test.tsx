@@ -1,8 +1,7 @@
 /**
- * chrome-misc.test.tsx — Footer / DashboardWarning TSX 동작 동치 (P4-09)
+ * chrome-misc.test.tsx — DashboardWarning TSX 동작 동치 (P4-09; 꼬리말은 주 화면 v4 에서 없앴다 — 도움말은 상단 줄)
  *
  * 원본:
- *  - Footer: index.html .footer(:854-859, 텍스트 + 단축키 도움말 버튼 #btnHelpOpen).
  *  - DashboardWarning: index.html #dashboardShallowWarning(:950-973) + version-check.js applyShallowWarning(:139-147).
  *
  * 전략(무 DOM 하네스): 마크업/가시성 renderToStaticMarkup, 콜백 배선 onClick 직접 invoke.
@@ -12,14 +11,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { ReactElement } from 'react';
-import { Footer } from '../Footer';
 import { DashboardWarning } from '../DashboardWarning';
 import { ensureDom } from '../../test-support/ensure-dom';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// 컴포넌트(Footer/DashboardWarning)는 useTranslation 으로 i18n 을 자체 구독한다(t prop 폐기).
+// 컴포넌트(DashboardWarning)는 useTranslation 으로 i18n 을 자체 구독한다(t prop 폐기).
 //   useTranslation 사용 컴포넌트는 함수 직접 호출이 불가하므로 콜백 배선은 라이브 렌더 후 호스트 버튼 클릭으로 검증.
 function renderLive(el: ReactElement): { container: HTMLElement; cleanup: () => void } {
   const container = document.createElement('div');
@@ -28,27 +26,6 @@ function renderLive(el: ReactElement): { container: HTMLElement; cleanup: () => 
   act(() => { root.render(el); });
   return { container, cleanup: () => { act(() => root.unmount()); container.remove(); } };
 }
-
-describe('Footer — 마크업 + 도움말 배선', () => {
-  it('.footer + 도움말 버튼을 노출한다(#btnHelpOpen 1:1)', () => {
-    const html = renderToStaticMarkup(<Footer onHelp={() => {}} />);
-    expect(html).toContain('class="footer"');
-    expect(html).toContain('footer-help-btn');
-    // 소개 문구는 언어리소스로 그린다(영문 하드코딩 제거).
-    expect(html).toContain('ui:html.footer.tagline');
-    expect(html).not.toContain('real-time Claude Code monitor');
-  });
-
-  it('도움말 버튼 클릭 시 onHelp 가 호출된다', () => {
-    let called = 0;
-    const { container, cleanup } = renderLive(<Footer onHelp={() => { called += 1; }} />);
-    const btn = container.querySelector<HTMLButtonElement>('.footer-help-btn');
-    expect(btn).not.toBeNull();
-    act(() => { btn!.click(); });
-    expect(called).toBe(1);
-    cleanup();
-  });
-});
 
 describe('DashboardWarning — shallow clone 경고', () => {
   it('visible=false 면 미렌더(applyShallowWarning 숨김 1:1)', () => {

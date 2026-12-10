@@ -22,7 +22,7 @@ html:not(.app-ready) .main-layout .sidebar-edge-toggle svg {
    main.js의 restorePanelHiddenState() / restoreChartCollapsedState() 가 정상 클래스를 부여해 두므로
    app-ready 전후 시각 차이는 0. */
 html:not(.app-ready).preinit-left-panel-hidden .main-layout {
-  grid-template-columns: var(--app-rail-width) 0 1fr;
+  grid-template-columns: 0 1fr;
   gap: 0 var(--space-4);
 }
 html:not(.app-ready).preinit-left-panel-hidden .main-layout .left-panel {
@@ -31,7 +31,7 @@ html:not(.app-ready).preinit-left-panel-hidden .main-layout .left-panel {
   border-right: none;
 }
 html:not(.app-ready).preinit-left-panel-hidden .main-layout .sidebar-edge-toggle {
-  left: calc(var(--space-4) + var(--app-rail-width));
+  left: var(--space-4);
   opacity: 0.7;
 }
 html:not(.app-ready).preinit-left-panel-hidden .main-layout .sidebar-edge-toggle svg {
@@ -67,15 +67,7 @@ body {
    body 직계는 #react-root 하나뿐이라 body grid 가 main-layout 에 닿지 않아 1fr 이 안 먹는다.
    overlay(UpdateBadge/Modal/Warning)는 자체 position 으로 grid 흐름 밖. */
 #react-root { height: 100vh; overflow: hidden; }
-/* flex column — banner/footer 가 null(미연결·정상)일 때도 main-layout 이 항상 1fr 을 받도록.
-   grid 는 자식 수 변동(ErrorBanner null)에 row 가 밀려 footer 가 1fr 을 먹는 문제가 있었다. */
-.app-shell {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-}
-.app-shell > .main-layout { flex: 1 1 auto; min-height: 0; }
+/* .app-shell 틀(상단 줄 · 레일 · 화면 칸)은 shell.css(주 화면 v4). .main-layout 은 화면 칸 안의 왼쪽 패널 + 내용 그리드. */
 
 /* ── RIGHT PANEL (WDO Phase 2 — 좌/우 패널 통일 호흡) ───────────────────── */
 /* main-layout 통합 padding+gap으로 외곽 호흡 확보. 자체 padding 0. */
@@ -95,7 +87,7 @@ body {
    rail은 항상 노출(left-panel-hidden 상태에서도 rail은 보임). */
 .main-layout {
   display: grid;
-  grid-template-columns: var(--app-rail-width) var(--left-panel-width) 1fr;
+  grid-template-columns: var(--left-panel-width) 1fr;
   grid-template-rows: 1fr;
   gap: var(--space-4);
   padding: var(--space-4);
@@ -107,7 +99,7 @@ body {
 /* ── LEFT PANEL HIDDEN — 5라운드 회의 합의 ──────────────────────────────── */
 /* 0px hide: left-panel만 0px로 접고 rail은 그대로 노출. 재진입은 차트 헤더 좌측 단일 토글 또는 ⌘B. */
 .main-layout.left-panel-hidden {
-  grid-template-columns: var(--app-rail-width) 0 1fr;
+  grid-template-columns: 0 1fr;
   /* gap도 함께 사라지도록 — 0 column이지만 gap 16px이 남으면 메인 영역이 16px 들여쓰기됨.
      rail-content 사이 gap은 유지 (rail은 노출). */
   gap: 0 var(--space-4);
@@ -148,7 +140,7 @@ body {
   position: absolute;
   top: 50%;
   /* ADR-003: app-rail 추가로 left-panel 시작 위치가 +(rail-width + gap) 시프트됨 */
-  left: calc(var(--space-4) + var(--app-rail-width) + var(--space-4) + var(--left-panel-width) + var(--space-2));
+  left: calc(var(--space-4) + var(--left-panel-width) + var(--space-2));
   transform: translate(-50%, -50%);
   z-index: 10;
   width: 20px; height: 56px;
@@ -182,7 +174,7 @@ body {
 .main-layout.left-panel-hidden .sidebar-edge-toggle {
   /* 사이드바 0px hide 시 토글이 rail 우측 끝에 노출 + 발견성 보강
      ADR-003: rail은 항상 노출되므로 rail의 우측 가장자리 = space-4 + rail-width */
-  left: calc(var(--space-4) + var(--app-rail-width));
+  left: var(--space-4);
   opacity: 0.7;
 }
 .main-layout.left-panel-hidden .sidebar-edge-toggle svg {

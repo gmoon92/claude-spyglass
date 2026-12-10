@@ -30,7 +30,7 @@
  */
 #settingsView.settings-view {
   display: none;
-  grid-column: 3 / 4;
+  grid-column: 2 / 3;
   grid-row: 1;
   flex-direction: column;
   height: 100%;
@@ -82,7 +82,7 @@ body[data-app-mode="settings"] .panel-resize-handle {
  *   left-panel 컬럼은 0px 로 collapse — display:none 위 룰과 함께 적용해 폭/마진/border
  *   모두 0 으로 만들어 app-rail 과 settingsView 사이의 잔여 영역을 제거. */
 body[data-app-mode="settings"] .main-layout {
-  grid-template-columns: var(--app-rail-width) 0 1fr !important;
+  grid-template-columns: 0 1fr !important;
   gap: 0 !important;
 }
 

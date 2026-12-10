@@ -5,11 +5,11 @@
 //   chrome gap(.manual-verify-p4-07 §5)을 메운다. 콘텐츠(AppRoutes)를 chrome 으로 감싼다.
 //
 // 결선:
-//   - AppRail: 활성 모드는 현재 경로(useLocation→pathToAppMode)에서 도출, 클릭은 setAppMode →
-//     AppModeSync 가 navigate(store→URL). rail aria-current 가 라우트와 항상 정합(SSR 결정적).
+//   - 틀(주 화면 v4): AppStatusBar(상단 줄) / AppRail(레일) | section.product-view(띠 + .main-layout).
+//   - AppRail: 현재 칸은 주소(pathToRailPage), 누르면 navigate(railPath) — store→URL 고정 navigate 없음(ADR-417 ADR-001).
 //   - ErrorBanner: SSE onError → connected=false 시 노출, onRetry 는 강제 reload(원본 retryBtn 동치).
 //     SSE 생명주기(onOpen/onError)는 본 셸이 보유한 connected 상태와 SSEBinding 으로 결선.
-//   - Footer: 도움말 진입(onHelp) — 오버레이 자체는 후속 chrome(본 범위 밖, no-op 가능).
+//   - 도움말: 상단 줄 `?`(onHelp) — 꼬리말은 없앴다(시안에 없음).
 //   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 배지(StoreUpdateBadge)·확인 창(UpdateDialog)·띠(UpdateBands).
 //   - DashboardWarning: useVersionCheck.isShallow + localStorage dismiss(원본 SHALLOW_DISMISS_KEY).
 //
@@ -19,16 +19,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useSSE } from '../hooks/use-sse';
 import { TooltipLayer } from '../hooks/use-tooltip';
 import { useAppStore } from '../stores/app-store';
 import { buildAppSSECallbacks } from './app-sse';
 import { pathToAppMode } from './app-mode-route';
 import { useTranslation } from 'react-i18next';
-import { AppRail } from './AppRail';
+import { AppRail, pathToRailPage, railPath, type RailPage } from './AppRail';
+import { AppStatusBar } from './AppStatusBar';
 import { ErrorBanner } from './ErrorBanner';
-import { Footer } from './Footer';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
 import { DashboardWarning } from './DashboardWarning';
@@ -62,10 +62,17 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   //   자기 JSX(사이드바 토글 버튼 aria/title)에서만 t 를 직접 쓴다.
   const { t, i18n } = useTranslation();
   const location = useLocation();
-  const setAppMode = useAppStore((s) => s.setAppMode);
+  const navigate = useNavigate();
 
-  // rail 활성 모드 — 현재 경로에서 도출(SSR 결정적, store hydrate 무관).
+  // 레거시 모드(body[data-app-mode] CSS 게이트용) — 현재 경로에서 도출(SSR 결정적, store hydrate 무관).
   const activeMode = pathToAppMode(location.pathname);
+  // 레일 현재 칸 — 주소가 출처(ADR-417 ADR-001). 누르면 그 화면 주소로 바로 간다(store→URL 고정 navigate 없음).
+  const railPage = pathToRailPage(location.pathname);
+  // 세션 칸은 마지막으로 연 세션 상세로 — 4.17 은 세션 목록 화면이 없다.
+  const selectedSession = useAppStore((s) => s.selectedSession);
+  const [lastSession, setLastSession] = useState<string | null>(null);
+  useEffect(() => { if (selectedSession) setLastSession(selectedSession); }, [selectedSession]);
+  const onRail = useCallback((page: RailPage) => navigate(railPath(page, lastSession)), [navigate, lastSession]);
 
   // body[data-app-mode] 동기화 — 레거시 main.js#applyAppMode(:73-123) 의 선언적 대체.
   //   레거시 CSS(left-panel/settings-view/meta-docs)는 body[data-app-mode="browse|metadocs|settings"]
@@ -121,7 +128,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // shallow dismiss 로컬 상태 — 초기값은 localStorage 영속분 반영(원본 applyShallowWarning dismiss 판정).
   const [shallowDismissed, setShallowDismissed] = useState<boolean>(() => readShallowDismissed());
 
-  // 키보드 단축키 도움말 모달(레거시 keyboard.js + renderKbdHelpModal 복원) — footer `?` 버튼과
+  // 키보드 단축키 도움말 모달(레거시 keyboard.js + renderKbdHelpModal 복원) — 상단 줄 `?` 버튼과
   //   `?` 키 모두 토글(레거시 btnHelpOpen→toggleKbdHelp 1:1). 전역 keydown(/·⌘F·1-7·ESC 체인)은
   //   use-keyboard-shortcuts 훅이 단일 소유.
   const [helpOpen, setHelpOpen] = useState(false);
@@ -147,8 +154,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   return (
     <>
+      {/* 주 화면 v4 틀(시안 product()): 1행 상단 줄(가로 전체) / 2행 레일 | 화면. 화면 칸 안에 연결 끊김·업데이트 띠,
+          그 아래 기존 레이아웃 그리드(.main-layout — 왼쪽 패널 + 내용)가 들어간다. */}
       <div className="app-shell" data-testid="app-shell">
-      {/* 연결 실패 배너 — .app-shell grid row1(auto). main-layout 보다 먼저 와야 row 정합. */}
+      <AppStatusBar helpOpen={helpOpen} onHelp={onHelp} />
+      <AppRail page={railPage} docsToFix={null} settingsAlert={false} onSelect={onRail} />
+      <section className="product-view">
       <ErrorBanner visible={!connected} onRetry={onRetry} />
       <UpdateBands
         restarting={updateFlow.restarting}
@@ -158,7 +169,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       />
 
       <div className={`main-layout${leftPanelHidden ? ' left-panel-hidden' : ''}`}>
-        <AppRail appMode={activeMode} onSelect={setAppMode} />
         {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — ⌘B 단축키와 동작 공유. */}
         <button
           className="sidebar-edge-toggle"
@@ -175,8 +185,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         {/* 콘텐츠 슬롯 — AppRoutes(좌/우 패널 레이아웃). */}
         {children}
       </div>
-
-      <Footer onHelp={onHelp} />
+      </section>
       </div>
 
       {/* fallback 배지(버그 #6) — 사이드바가 없는 모드(settings)에서만 노출한다. browse/metadocs 는

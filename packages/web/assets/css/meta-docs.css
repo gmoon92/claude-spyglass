@@ -715,7 +715,7 @@
 .meta-docs-root {
   /* main-layout grid의 자식 (3번째 컬럼 슬롯, .right-panel과 같은 위치).
      browse 모드에서는 hidden, metadocs 모드에서는 .right-panel을 대체. */
-  grid-column: 3 / 4;
+  grid-column: 2 / 3;
   grid-row: 1;
   display: flex;
   flex-direction: column;
