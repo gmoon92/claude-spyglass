@@ -582,6 +582,6 @@
   "status.limits.ok": "サブスクリプション上限に余裕あり",
   "status.limits.no-data": "サブスクリプション上限の情報なし",
   "status.limits.warning": "サブスクリプション上限に接近",
-  "status.limits.throttled": "リクエスト拒否 {{count_429_1h}} 回 · 直近 1 時間",
+  "status.limits.throttled": "直近 1 時間のリクエスト拒否 {{count_429_1h}} 回",
   "status.limits.rejected": "サブスクリプション上限に到達"
 }

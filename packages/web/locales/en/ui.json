@@ -583,6 +583,6 @@
   "status.limits.ok": "Subscription limit OK",
   "status.limits.no-data": "No subscription limit info",
   "status.limits.warning": "Close to subscription limit",
-  "status.limits.throttled": "{{count_429_1h}} request(s) rejected · last hour",
+  "status.limits.throttled": "{{count_429_1h}} request(s) rejected in the last hour",
   "status.limits.rejected": "Subscription limit reached"
 }
