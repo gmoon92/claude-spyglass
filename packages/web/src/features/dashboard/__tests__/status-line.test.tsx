@@ -94,6 +94,20 @@ describe('buildStatusLine — 칸 구성', () => {
     expect(cell.text).toContain('ui:status.graph.unreadable');
   });
 
+  it('F04: 구독 한도는 주의·문제일 때만 칸 — rejected 는 "한도 도달", 429 는 "요청 거절 n번"(CON-009)', () => {
+    const withLimits = (level: 'ok' | 'warn' | 'error', reason: string, detail: Record<string, unknown> = {}): StatusPayload => ({
+      ...ALL_OK, overall: level, items: [...ALL_OK.items, { id: 'limits', level, reason, fix: null, detail }],
+    });
+    expect(buildStatusLine(withLimits('ok', 'ok'), 0, t, rel)!.map((c) => c.key)).not.toContain('limits');
+    const throttled = buildStatusLine(withLimits('warn', 'throttled', { count_429_1h: 3 }), 0, t, rel)!.find((c) => c.key === 'limits')!;
+    expect(throttled).toMatchObject({ tone: 'warn', fix: null });
+    expect(throttled.text).toContain('ui:status.limits.throttled');
+    expect(throttled.text).toContain('"count_429_1h":3');
+    const rejected = buildStatusLine(withLimits('error', 'rejected'), 0, t, rel)!.find((c) => c.key === 'limits')!;
+    expect(rejected).toMatchObject({ tone: 'error' });
+    expect(rejected.text).toContain('ui:status.limits.rejected');
+  });
+
   it('오늘 세션 수를 모르면 그 칸은 뺀다', () => {
     expect(buildStatusLine(ALL_OK, null, t, rel)!.map((c) => c.key)).not.toContain('today');
   });

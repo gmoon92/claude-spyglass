@@ -578,5 +578,10 @@
   "meta-docs-view.flow.unreadable": "関係グラフを読み込めませんでした — 記録はそのまま保存されます",
   "meta-docs-view.flow.unreadable-action": "設定で再起動",
   "status.graph.ready": "関係グラフは正常",
-  "status.graph.unreadable": "関係グラフを読み込めない"
+  "status.graph.unreadable": "関係グラフを読み込めない",
+  "status.limits.ok": "サブスクリプション上限に余裕あり",
+  "status.limits.no-data": "サブスクリプション上限の情報なし",
+  "status.limits.warning": "サブスクリプション上限に接近",
+  "status.limits.throttled": "リクエスト拒否 {{count_429_1h}} 回 · 直近 1 時間",
+  "status.limits.rejected": "サブスクリプション上限に到達"
 }

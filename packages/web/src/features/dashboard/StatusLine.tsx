@@ -51,7 +51,7 @@ type RelFunc = (ts: number | null | undefined) => string;
 const SEVERITY: Record<StatusLevel, number> = { ok: 0, warn: 1, error: 2 };
 /** 정상일 때도 보이는 항목(수집 = 마지막 활동, 버전). 나머지는 문제일 때만. */
 const ALWAYS_SHOWN: ReadonlyArray<StatusItemId> = ['hooks', 'version'];
-const PROBLEM_ONLY: ReadonlyArray<StatusItemId> = ['proxy', 'disk', 'config', 'graph'];
+const PROBLEM_ONLY: ReadonlyArray<StatusItemId> = ['proxy', 'disk', 'config', 'graph', 'limits'];
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 

@@ -63,6 +63,8 @@ export const KNOWN_REASONS: Record<string, readonly string[]> = {
   config: ['valid', 'absent', 'parse-error'],
   // 상태 한 줄 전용(P2) — 설정 한 장은 이 항목 대신 진단(diag.graph)의 그래프 줄을 그린다(conditionalLines).
   graph: ['ready', 'unreadable'],
+  // 상태 한 줄·메뉴 막대 전용(F04, ADR-003 결정 1). "한도 도달" 은 rejected 뿐, 일반 429 는 throttled "요청 거절 n번"(CON-009).
+  limits: ['ok', 'no-data', 'warning', 'throttled', 'rejected'],
 };
 
 /** 설정 화면이 문구 옆에 붙이는 hint 가 있는 reason. 키: ui:settings-view.sheet.hint.<id>.<reason>. */
