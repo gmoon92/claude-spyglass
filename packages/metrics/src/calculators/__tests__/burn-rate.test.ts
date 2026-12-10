@@ -183,14 +183,22 @@ describe('computeBurnRate — 집계/버킷', () => {
     expect(r.delta_pct).toBe(0);
   });
 
-  it('window.from/to 미지정 — Date.now() 기반 24h 윈도우 형태만 검증', () => {
-    // from/to 모두 undefined → toMs=now, fromMs=now-24h
+  // 4.17 P1(ADR-002 결정 4): '전체'(from 없음) = 보관 기간 전체. 예전에는 24시간으로 바뀌어 대시보드 '전체' 와 달랐다.
+  it("'전체'(from 없음) — 기록이 없으면 지금 시간 한 칸, 비교 없음", () => {
     const r = computeBurnRate(db.instance, { label: 'all' });
-    // 24h 윈도우 + 양끝 슬롯 포함 → 일반적으로 24~25개 슬롯. 정확 개수는 now 정렬에 의존하므로 범위로 고정.
-    expect(r.buckets.length).toBeGreaterThanOrEqual(24);
-    expect(r.buckets.length).toBeLessThanOrEqual(25);
-    // 데이터 없음 → 전부 0
+    expect(r.buckets.length).toBe(1);
     expect(r.current_total).toBe(0);
+    expect(r.delta_pct).toBeNull();
+  });
+
+  it("'전체'(from 없음) — 3일 전 기록부터 지금까지 모두 센다, 어제 비교는 하지 않는다", () => {
+    insertPrompt('old', T0 - 72 * HOUR, 400);
+    insertPrompt('new', T0, 100);
+    const r = computeBurnRate(db.instance, { label: 'all', to: T0 + 10 });
+    expect(r.current_total).toBe(500);
+    expect(r.buckets[0].hour_ts).toBe(T0 - 72 * HOUR);
+    expect(r.buckets.length).toBe(73);
+    expect(r.yesterday_same_window).toBe(0);
     expect(r.delta_pct).toBeNull();
   });
 });

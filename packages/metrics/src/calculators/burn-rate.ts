@@ -15,7 +15,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { getTokenUsageHourly, type ProjectScope } from '@spyglass/storage';
-import { fillHourSlots, type TimeWindow } from '../_shared';
+import { fillHourSlots, periodStartMs, type TimeWindow } from '../_shared';
 
 export interface BurnRatePayload {
   buckets: Array<{ hour_ts: number; tokens: number; requests: number }>;
@@ -32,11 +32,11 @@ export interface BurnRatePayload {
 export function computeBurnRate(db: Database, window: TimeWindow, scope?: ProjectScope | null): BurnRatePayload {
   const now = Date.now();
   const toMs   = window.to   ?? now;
-  const fromMs = window.from ?? (toMs - 24 * 3_600_000);
+  // from 이 없으면('전체') 보관 기간 전체 — periodStartMs.
+  const todayRaw = getTokenUsageHourly(db, window.from, toMs, scope);
+  const fromMs = periodStartMs(window, todayRaw, toMs);
   const spanMs = toMs - fromMs;
 
-  // 오늘 윈도우 버킷
-  const todayRaw = getTokenUsageHourly(db, fromMs, toMs, scope);
   const buckets: BurnRatePayload['buckets'] = fillHourSlots(todayRaw, fromMs, toMs, (hour_ts, r) => ({
     hour_ts,
     tokens: r?.tokens ?? 0,
@@ -53,8 +53,10 @@ export function computeBurnRate(db: Database, window: TimeWindow, scope?: Projec
   if (yFrom + spanMs !== yTo) {
     // no-op: 안전하게 yFrom..yFrom+spanMs 사용
   }
-  const yesterdayRaw = getTokenUsageHourly(db, yFrom, yTo, scope);
-  const yesterday_same_window = yesterdayRaw.reduce((s, r) => s + r.tokens, 0);
+  // '전체' 에는 '어제 같은 시간' 이 없다 — 비교하지 않는다(delta_pct null).
+  const yesterday_same_window = window.from === undefined
+    ? 0
+    : getTokenUsageHourly(db, yFrom, yTo, scope).reduce((s, r) => s + r.tokens, 0);
 
   let delta_pct: number | null = null;
   if (yesterday_same_window > 0) {

@@ -35,6 +35,7 @@ import {
   getAgentCallsPerSession,
   getAnomalyTimeSeriesInputs,
   getCompactionSessionCount,
+  cacheHitRate,
   getModelCacheMatrix,
   getModelUsageStats,
   getSessionContextUsage,
@@ -92,17 +93,15 @@ export async function metricsRouter(req: Request, db: Database): Promise<Respons
   // -------------------------------------------------------------------------
   if (path === '/api/metrics/cache-matrix') {
     const rows = getModelCacheMatrix(db, window.from, window.to);
-    const data = rows.map(r => {
-      const denom = r.total_input + r.cache_read;
-      const hit_rate = denom > 0 ? r.cache_read / denom : 0;
-      return {
-        model: r.model,
-        total_input: r.total_input,
-        cache_read: r.cache_read,
-        cache_create: r.cache_create,
-        hit_rate: Math.round(hit_rate * 10_000) / 10_000,
-      };
-    });
+    // 적중률 식은 storage domain/token-math.ts 하나(분모에 캐시 쓰기 포함 — 4.17 P1 전에는 빠져 다른 화면보다 높았다).
+    // 응답 모양 유지: 기록이 없으면 0.
+    const data = rows.map(r => ({
+      model: r.model,
+      total_input: r.total_input,
+      cache_read: r.cache_read,
+      cache_create: r.cache_create,
+      hit_rate: cacheHitRate(r.total_input, r.cache_create, r.cache_read) ?? 0,
+    }));
     return jsonResponse({ success: true, data, meta }, cors);
   }
 

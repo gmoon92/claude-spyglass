@@ -10,7 +10,7 @@
  *   - error_rate_now: 최신 valid 버킷의 에러율
  */
 import type { Database } from 'bun:sqlite';
-import { fillHourSlots, type TimeWindow } from '../_shared';
+import { fillHourSlots, periodStartMs, type TimeWindow } from '../_shared';
 
 export interface ProxyTrendBucket {
   hour_ts: number;        // ms (cache-trend와 동일 단위)
@@ -89,9 +89,9 @@ function getProxyTrendBuckets(db: Database, fromMs: number, toMs: number): Proxy
 export function computeProxyTrend(db: Database, window: TimeWindow): ProxyTrendPayload {
   const now = Date.now();
   const toMs = window.to ?? now;
-  const fromMs = window.from ?? toMs - 24 * 3_600_000;
-
-  const raw = getProxyTrendBuckets(db, fromMs, toMs);
+  // from 이 없으면('전체') 보관 기간 전체 — periodStartMs.
+  const raw = getProxyTrendBuckets(db, window.from ?? 0, toMs);
+  const fromMs = periodStartMs(window, raw, toMs);
   const buckets: ProxyTrendBucket[] = fillHourSlots(raw, fromMs, toMs, (hour_ts, r) => ({
     hour_ts,
     avg_response_time_ms: r?.avg_response_time_ms ?? null,

@@ -16,8 +16,8 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { getCacheUsageHourly, type ProjectScope } from '@spyglass/storage';
-import { fillHourSlots, type TimeWindow } from '../_shared';
+import { cacheHitRate, getCacheUsageHourly, type ProjectScope } from '@spyglass/storage';
+import { fillHourSlots, periodStartMs, type TimeWindow } from '../_shared';
 
 export interface CacheTrendPayload {
   buckets: Array<{ hour_ts: number; hit_rate: number | null; savings_tokens: number }>;
@@ -38,15 +38,13 @@ export interface CacheTrendPayload {
 export function computeCacheTrend(db: Database, window: TimeWindow, scope?: ProjectScope | null): CacheTrendPayload {
   const now = Date.now();
   const toMs   = window.to   ?? now;
-  const fromMs = window.from ?? (toMs - 24 * 3_600_000);
-
-  const rawRows = getCacheUsageHourly(db, fromMs, toMs, scope);
+  // from 이 없으면('전체') 보관 기간 전체 — periodStartMs.
+  const rawRows = getCacheUsageHourly(db, window.from, toMs, scope);
+  const fromMs = periodStartMs(window, rawRows, toMs);
   const raw = rawRows.map((r) => {
-    const denom = r.tokens_input + r.cache_creation_tokens + r.cache_read_tokens;
-    const hit = denom > 0 ? r.cache_read_tokens / denom : null;
     return {
       hour_ts: r.hour_ts,
-      hit_rate: hit !== null ? Math.round(hit * 10_000) / 10_000 : null,
+      hit_rate: cacheHitRate(r.tokens_input, r.cache_creation_tokens, r.cache_read_tokens),
       savings_tokens: r.cache_read_tokens,
       estimated: r.estimated_requests > 0,
     };
@@ -64,10 +62,11 @@ export function computeCacheTrend(db: Database, window: TimeWindow, scope?: Proj
   }
   const savings_tokens_total = buckets.reduce((s, b) => s + b.savings_tokens, 0);
   const sums = rawRows.reduce((a, r) => ({
+    input: a.input + r.tokens_input,
+    creation: a.creation + r.cache_creation_tokens,
     read: a.read + r.cache_read_tokens,
-    denom: a.denom + r.tokens_input + r.cache_creation_tokens + r.cache_read_tokens,
-  }), { read: 0, denom: 0 });
-  const hit_rate_window = sums.denom > 0 ? Math.round((sums.read / sums.denom) * 10_000) / 10_000 : null;
+  }), { input: 0, creation: 0, read: 0 });
+  const hit_rate_window = cacheHitRate(sums.input, sums.creation, sums.read);
 
   return { buckets, hit_rate_now, hit_rate_window, savings_tokens_total, estimated: raw.some((r) => r.estimated) };
 }
