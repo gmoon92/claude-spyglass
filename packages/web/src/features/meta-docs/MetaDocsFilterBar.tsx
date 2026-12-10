@@ -96,9 +96,10 @@ export const MetaDocsFilterBar = memo(function MetaDocsFilterBar({
   const { t } = useTranslation();
   const types: FilterBtnDef[] = [
     { v: 'all', label: t('ui:meta-docs-view.filter-all') },
-    { v: 'agent', label: 'Agent' },
-    { v: 'skill', label: 'Skill' },
-    { v: 'command', label: 'Command' },
+    // 요약·문서 표와 같은 말(문서 종류 언어리소스) — 영문 하드코딩이었다(시안 대조 #9).
+    { v: 'agent', label: t('ui:docs-health.kind.agent') },
+    { v: 'skill', label: t('ui:docs-health.kind.skill') },
+    { v: 'command', label: t('ui:docs-health.kind.command') },
   ];
   // orphan(미등록 호출)은 showOrphan 일 때만 노출 — 0건이면 호출처가 숨긴다.
   const displays: FilterBtnDef[] = [

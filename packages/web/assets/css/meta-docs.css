@@ -311,16 +311,20 @@
 }
 .meta-docs-table thead th.num { text-align: right; }
 
-/* 열 너비(D7) — 경로만 가변. 영역이 좁으면 경로 열을 숨겨 나머지(이름·호출·최근 사용·누적 토큰)가
-   잘리지 않게 한다. 경로는 행 툴팁·흐름 그래프에서도 볼 수 있다. 780px = 고정 열 합 616 + 경로 최소 160. */
+/* 열 너비(D7) — 경로만 가변. 영역이 좁으면 경로 열을 숨기고 이름 열이 남는 폭에 맞춰 줄어들게 해 나머지
+   (호출·규칙 놓침·최근 사용·누적 토큰)가 잘리지 않게 한다. 경로는 상세 패널·행 툴팁에서도 볼 수 있다.
+   872px = 고정 열 합 712(규칙 놓침 96 포함) + 경로 최소 160. 1024 화면에서 영역이 691px 이라 고정 열만으로도
+   넘쳐 토큰 열이 잘렸다(시안 대조 #3) — 그래서 이름 열도 자동 너비로 푼다. */
 .meta-doc-col-type   { width: 96px; }
 .meta-doc-col-name   { width: 180px; }
 .meta-doc-col-calls  { width: 70px; }
 .meta-doc-col-misses { width: 96px; } /* 규칙 놓침 — 숫자 + 넓은 규칙 꼬리표 */
 .meta-doc-col-last   { width: 150px; }
 .meta-doc-col-tokens { width: 120px; } /* en 'TOTAL TOKENS' + 정렬 표시 114px */
-@container meta-catalog (max-width: 780px) {
+@container meta-catalog (max-width: 872px) {
   .meta-docs-table .meta-doc-col-source { display: none; }
+  .meta-doc-col-name { width: auto; }
+  .meta-docs-table tbody td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* 헤더 정렬 가능 표식 — 모든 컬럼 공통 */
@@ -1110,11 +1114,11 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
   font-size: 10px;
   color: var(--text-3, #a0a0a0);
 }
-/* 실패 수(M-5) — 완료 호출 수 옆에 따로. 오류 색은 토큰으로만. */
+/* 실패 수(M-5) — 완료 호출 수 옆에 따로. 실패는 중립 숫자로 둔다(개발 대장 결정, 시안 대조 #7 — 색은 상태가 아니다). */
 .meta-doc-failures {
   margin-left: 6px;
   font-size: 10px;
-  color: var(--error);
+  color: var(--text-2);
   white-space: nowrap;
 }
 /* 에이전트 하위 작업 실사용 토큰(M-6) — 호출 생성 토큰과 단위가 달라 아래 줄로 분리. */
