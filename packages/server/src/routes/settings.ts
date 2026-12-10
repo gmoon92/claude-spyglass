@@ -26,6 +26,8 @@
  *   GET  /api/settings/proxy/undo?shell      — 설정 화면 [프록시 설치 되돌리기] 지점
  *   GET  /api/settings/logs                  — ~/.spyglass/logs/ 디렉토리 스캔
  *   GET  /api/settings/storage               — 저장 공간(항목별 크기·하루 증가·마지막 자동 정리, 4.17 F30)
+ *   GET  /api/settings/retention             — 보관 기간 { days, summaryDays } (F12). diag 는 버전 확인 등으로 무거워
+ *                                              날짜 필터·세션 목록처럼 모든 화면이 읽는 값은 이 가벼운 경로로 준다
  *   POST /api/settings/graph-db/restart      — 관계 그래프 [다시 시작]: 회로 닫기 + 동기화 워커 재시작(cursor 유지)
  *
  * 정책 (사용자 명시):
@@ -45,7 +47,7 @@ import type { Database } from 'bun:sqlite';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { getLatestMigrationFile, getRetentionDays, type CasStats } from '@spyglass/storage';
+import { getLatestMigrationFile, getRetentionDays, getSummaryRetentionDays, type CasStats } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
 import { invalidateStatusCache } from './status';
 import { probeAllVersions, probeSqlite3, type VersionProbeResult } from '../settings/version-probe';
@@ -163,6 +165,9 @@ export async function settingsRouter(
     }
     if (path === '/api/settings/sqlite/info' && method === 'GET') {
       return jsonResponse({ success: true, data: await collectSqliteInfo(db) });
+    }
+    if (path === '/api/settings/retention' && method === 'GET') {
+      return jsonResponse({ success: true, data: retentionInfo() });
     }
     if (path === '/api/settings/storage' && method === 'GET') {
       // 저장 공간 줄(4.17 F30) — 항목별 크기·압축 절약·디스크 여유·하루 증가·마지막 자동 정리.
@@ -301,11 +306,19 @@ async function handleDiag(db: Database): Promise<Response> {
   const sqlite = await collectSqliteInfo(db);
 
   // 보관 기간 — Storage 패널 요약 카드가 "보관 기간 N일" 로 노출 (RDB·그래프 공통 cutoff SSoT).
-  const retention = { days: getRetentionDays() };
+  const retention = retentionInfo();
 
   const data = { versions, hooks, graph, server, ladybug, proxy, sqlite, retention };
   _diagCache = { data, ts: now };
   return jsonResponse({ success: true, data });
+}
+
+/**
+ * 보관 기간(F12) — 원본 기록 days(기본 30일)와 요약 summaryDays(기본 365일, 시간별 요약 표). 둘 다 설정값이지
+ * 화면이 바꾸는 사용자 설정이 아니다(E3). diag 응답 retention 과 /api/settings/retention 이 같은 값을 준다.
+ */
+function retentionInfo(): { days: number; summaryDays: number } {
+  return { days: getRetentionDays(), summaryDays: getSummaryRetentionDays() };
 }
 
 /**

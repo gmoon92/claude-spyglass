@@ -156,6 +156,12 @@ const CONTRACTS: Contract[] = [
     shape: 'object',
     required: ['total_bytes', 'items', 'saved_bytes', 'disk_free_bytes', 'daily_growth_bytes', 'last_cleanup'],
   },
+  // 보관 기간(F12) — 날짜 필터 "보관 기간 전체(n일)"·세션 목록 끝 안내가 읽는다.
+  {
+    path: '/api/settings/retention',
+    shape: 'object',
+    required: ['days', 'summaryDays'],
+  },
   {
     path: `/api/dashboard?fromTs=${SEED_NOW - 86400_000}&toTs=${SEED_NOW + 86400_000}`,
     shape: 'object',
