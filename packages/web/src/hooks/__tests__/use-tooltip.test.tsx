@@ -225,3 +225,33 @@ describe('TooltipLayer — React #185(Maximum update depth) 회귀 가드', () =
     expect(el!.textContent).toContain('동일 좌표 반복 호버'); // raw data-tip desc 유지
   });
 });
+
+// 5.0.0 셸 동작(디자이너 4 반복 동작 대조): 툴팁을 띄운 채 경로가 바뀌면(뒤로 가기·레일 이동) 트리거가 사라져
+// mouseout 이 오지 않고 공용 툴팁이 새 화면에 남았다. AppShell 이 location.key 를 closeKey 로 넘기면 바뀔 때 한 곳에서 닫는다.
+describe('TooltipLayer — 경로가 바뀌면 닫는다', () => {
+  let host: HTMLElement;
+  let r: Root;
+  beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); r = createRoot(host); });
+  afterEach(() => { act(() => r.unmount()); host.remove(); useTooltipStore.getState().clearPointHover(); });
+
+  it('data-tip 툴팁이 떠 있어도 closeKey 가 바뀌면 사라진다', () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-tip', '경로 바뀌기 전 툴팁');
+    document.body.appendChild(trigger);
+    act(() => r.render(<TooltipLayer closeKey="k1" />));
+    act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 10, clientY: 10 })); });
+    expect(document.querySelector('.stat-tooltip')).not.toBeNull();
+    trigger.remove(); // 새 화면 — 트리거가 DOM 에서 빠져 mouseout 이 오지 않는다
+    act(() => r.render(<TooltipLayer closeKey="k2" />));
+    expect(document.querySelector('.stat-tooltip')).toBeNull();
+  });
+
+  it('차트 점 툴팁(pointHover)도 closeKey 가 바뀌면 지운다', () => {
+    act(() => r.render(<TooltipLayer closeKey="k1" />));
+    act(() => useTooltipStore.getState().setPointHover({ kind: 'timeline', detail: { label: '10:30', count: 7, clientX: 50, clientY: 60 } }));
+    expect(document.querySelector('.stat-tooltip')).not.toBeNull();
+    act(() => r.render(<TooltipLayer closeKey="k2" />));
+    expect(document.querySelector('.stat-tooltip')).toBeNull();
+    expect(useTooltipStore.getState().pointHover).toBeNull();
+  });
+});

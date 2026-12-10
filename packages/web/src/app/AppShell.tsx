@@ -229,7 +229,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       {/* 전역 호버 툴팁(B-1 — React Portal). document 위임으로 [data-*-tooltip]/.cache-cell 감지 +
           tooltip-store point-hover 구독 → createPortal(body) 로 .stat-tooltip/.cache-tooltip 표시.
           per-component JSX 수정 없음(레거시 stat/obs/cache-panel/cache 툴팁 통합 포팅). */}
-      <TooltipLayer />
+      <TooltipLayer closeKey={location.key} />
     </>
   );
 }
