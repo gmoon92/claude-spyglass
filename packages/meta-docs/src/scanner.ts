@@ -13,9 +13,9 @@
  *  - commands: `<root>/.claude/commands/<name>.md` (legacy)
  *
  * frontmatter:
- *  - YAML 부분 집합. `name`, `description` 필수. 그 외 필드는 frontmatter_json으로 그대로 보존.
- *  - 명세는 claude-code의 utils/frontmatterParser.ts에 있으나 우리는 단순 파서로 충분
- *    (정의가 valid YAML이라는 가정 하에 동작; 잘못된 frontmatter는 silently skip).
+ *  - `name`, `description` 을 쓰고, 그 외 필드는 frontmatter_json 으로 그대로 보존.
+ *  - 표준 YAML(Bun.YAML)로 먼저 읽고, 엄격한 YAML 이 아니면 관대한 줄 단위 파서로 읽는다
+ *    (Claude Code 도 따옴표 없는 ': ' 같은 frontmatter 를 받아들인다). 아래 "frontmatter 파서" 절.
  *
  * 외부 노출:
  *  - scanRoot(rootDir, source): MetaDocCandidate[]
@@ -23,7 +23,7 @@
  *
  * 호출자: synchronizer.ts
  *
- * 의존성: 표준 fs/path/os만. claude-code 코드에 의존 안 함 (별도 프로세스로 동작 가능).
+ * 의존성: 표준 fs/path/os, Bun.YAML. claude-code 코드에 의존 안 함.
  */
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -172,13 +172,15 @@ function parseFile(
 }
 
 // =============================================================================
-// 미니 frontmatter 파서
+// frontmatter 파서
 // =============================================================================
-// YAML 전체를 파싱하지 않고 흔한 형태(`key: value`, `key: "..."`, `key: [a, b]`)만 처리.
-// 복잡한 YAML이 들어오면 raw 문자열로 보존 — UI에서 description만 노출하면 충분하다.
+// 1) 표준 YAML(Bun.YAML) 로 먼저 읽는다 — 실제 SKILL.md 는 대부분 `description: |` 같은 여러 줄 블록이다.
+// 2) 엄격한 YAML 이 거부하면(예: 따옴표 없는 `when: Use when: …`) 관대한 줄 단위 파서로 읽는다.
+//    Claude Code 도 이런 frontmatter 를 받아들이므로, 카탈로그가 통째로 비면 안 된다.
+//    관대한 파서도 블록 스칼라(| >)·이어지는 줄·여러 줄 따옴표 값을 읽는다.
 
 function splitFrontmatter(text: string): { frontmatter: Record<string, unknown>; body: string } {
-  const trimmed = text.replace(/^﻿/, '');
+  const trimmed = text.replace(/^\uFEFF/, '');
   if (!trimmed.startsWith('---')) {
     return { frontmatter: {}, body: trimmed };
   }
@@ -186,38 +188,93 @@ function splitFrontmatter(text: string): { frontmatter: Record<string, unknown>;
   if (end < 0) return { frontmatter: {}, body: trimmed };
   const fmText = trimmed.slice(3, end).replace(/^\r?\n/, '');
   const body = trimmed.slice(end + 4).replace(/^\r?\n/, '');
-  return { frontmatter: parseSimpleYaml(fmText), body };
+  return { frontmatter: parseFrontmatterYaml(fmText), body };
 }
 
-function parseSimpleYaml(text: string): Record<string, unknown> {
+function parseFrontmatterYaml(text: string): Record<string, unknown> {
+  try {
+    const doc = Bun.YAML.parse(text) as unknown;
+    if (doc && typeof doc === 'object' && !Array.isArray(doc)) return doc as Record<string, unknown>;
+  } catch {
+    // 엄격한 YAML 이 아니다 — 아래 관대한 파서로 읽는다.
+  }
+  return parseLenientYaml(text);
+}
+
+const TOP_KEY = /^([A-Za-z_][A-Za-z0-9_-]*)\s*:(?:\s+(.*)|\s*)$/;
+const BLOCK_HEADER = /^([|>])([+-]?)\d*$/;
+
+/**
+ * 줄 단위 관대한 파서. 최상위 `key: value` 만 key 로 보고, 들여쓴 줄은 바로 위 key 의 값에 붙인다.
+ * 라인 분할은 CRLF(\r\n)·CR(\r)·LF(\n)를 모두 종료자로 취급한다
+ * (split(/\r?\n/)은 닫는 fence 직전 마지막 라인의 trailing '\r'을 남겨 마지막 key 를 누락시켰다).
+ */
+function parseLenientYaml(text: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  // 라인 분할은 CRLF(\r\n)·CR(\r)·LF(\n)를 모두 종료자로 취급한다.
-  // (split(/\r?\n/)은 닫는 fence 직전 마지막 라인의 trailing '\r'을 남겨
-  //  정규식 `$` 매치를 깨뜨려 마지막 key를 통째로 누락시켰다 — CRLF 데이터 손실 버그.)
-  for (const line of text.split(/\r\n|\r|\n/)) {
-    const m = line.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$/);
+  const lines = text.split(/\r\n|\r|\n/);
+  let i = 0;
+  while (i < lines.length) {
+    const m = lines[i].match(TOP_KEY);
+    i++;
     if (!m) continue;
     const key = m[1];
-    let val: string = m[2].trim();
+    const val = (m[2] ?? '').trim();
 
-    // 인라인 배열 [a, b, c]
-    if (val.startsWith('[') && val.endsWith(']')) {
-      const inner = val.slice(1, -1).trim();
-      out[key] = inner.length
-        ? inner.split(',').map(s => stripQuotes(s.trim()))
-        : [];
+    // 이 key 에 딸린 들여쓴 줄(빈 줄 포함)을 모은다. 끝의 빈 줄은 값이 아니다.
+    const cont: string[] = [];
+    while (i < lines.length && (lines[i].trim() === '' || /^[ \t]/.test(lines[i]))) cont.push(lines[i++]);
+    while (cont.length && cont[cont.length - 1].trim() === '') cont.pop();
+
+    const block = val.match(BLOCK_HEADER);
+    if (block) { out[key] = readBlockScalar(cont, block[1] as '|' | '>', block[2]); continue; }
+
+    if (cont.length) {
+      // 들여쓴 줄이 목록·하위 key 면 중첩 구조다 — 관대한 파서는 읽지 않는다(예전 동작 그대로 null).
+      const first = cont.find((l) => l.trim() !== '')!.trim();
+      if (val === '' && (first.startsWith('- ') || first === '-' || TOP_KEY.test(first))) { out[key] = null; continue; }
+      // 따옴표 없이·따옴표 안에서 다음 줄로 이어진 값 — YAML 처럼 공백으로 이어 붙인다.
+      const joined = [val, ...cont.map((l) => l.trim())].filter((s) => s !== '').join(' ');
+      out[key] = stripQuotes(joined);
       continue;
     }
-
-    // bool / number 일부 처리
-    if (val === 'true')  { out[key] = true;  continue; }
-    if (val === 'false') { out[key] = false; continue; }
-    if (val === 'null' || val === '~' || val === '') { out[key] = null; continue; }
-    if (/^-?\d+$/.test(val)) { out[key] = parseInt(val, 10); continue; }
-
-    out[key] = stripQuotes(val);
+    out[key] = scalarOf(val);
   }
   return out;
+}
+
+/** 블록 스칼라 본문. `|` 는 줄바꿈을 살리고 `>` 는 이어진 줄을 공백으로 접는다. chomping '+' 는 끝 줄바꿈 하나를 남긴다. */
+function readBlockScalar(cont: string[], style: '|' | '>', chomp: string): string {
+  const indent = Math.min(...cont.filter((l) => l.trim() !== '').map((l) => l.match(/^[ \t]*/)![0].length));
+  const body = cont.map((l) => (l.trim() === '' ? '' : l.slice(indent)));
+  let text: string;
+  if (style === '|') {
+    text = body.join('\n');
+  } else {
+    // 빈 줄은 문단 구분(줄바꿈), 더 들여쓴 줄은 접지 않고 줄 그대로 둔다.
+    text = '';
+    for (let k = 0; k < body.length; k++) {
+      const line = body[k];
+      if (k === 0) { text = line; continue; }
+      const prev = body[k - 1];
+      if (line === '') text += '\n';
+      else if (prev === '' || /^[ \t]/.test(line) || /^[ \t]/.test(prev)) text += (prev === '' ? '' : '\n') + line;
+      else text += ' ' + line;
+    }
+  }
+  return chomp === '+' ? `${text}\n` : text;
+}
+
+/** 한 줄 값 — 인라인 배열·bool·null·정수·따옴표를 예전 미니 파서와 같게 읽는다. */
+function scalarOf(val: string): unknown {
+  if (val.startsWith('[') && val.endsWith(']')) {
+    const inner = val.slice(1, -1).trim();
+    return inner.length ? inner.split(',').map((s) => stripQuotes(s.trim())) : [];
+  }
+  if (val === 'true') return true;
+  if (val === 'false') return false;
+  if (val === 'null' || val === '~' || val === '') return null;
+  if (/^-?\d+$/.test(val)) return parseInt(val, 10);
+  return stripQuotes(val);
 }
 
 function stripQuotes(s: string): string {

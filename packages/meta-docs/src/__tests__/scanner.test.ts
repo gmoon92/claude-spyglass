@@ -275,6 +275,111 @@ describe('scanRoot — frontmatter 파서 엣지', () => {
 });
 
 // =============================================================================
+// 여러 줄 값 — 블록 스칼라(| >)·이어지는 줄 (재현: 허브 메타 문서 153개 중 151개 description 이 '|'·빈 값)
+// =============================================================================
+// 실제 SKILL.md 는 대부분 `description: |` 로 시작하는 여러 줄 YAML 이다. 예전 파서는 한 줄짜리
+// `key: value` 만 읽어 description 을 '|' 로 저장했고, 블록 안의 `Do_Not_Use_When:` 같은 줄을
+// 최상위 key 로 잘못 읽었다.
+
+describe('scanRoot — 여러 줄 description', () => {
+  it("literal 블록(|) — 줄바꿈을 살린 본문, 블록 안의 'X:' 줄을 key 로 읽지 않음", () => {
+    writeFile('.claude/skills/commit/SKILL.md', [
+      '---',
+      'name: commit',
+      'description: |',
+      '  변경을 기능 단위로 나눠 커밋합니다.',
+      '  다음 상황에서 사용하세요:',
+      '  - "커밋해줘", "변경사항 저장해줘"',
+      '  Do_Not_Use_When:',
+      '    - 원격 push 가 목적일 때',
+      'user-invocable: true',
+      '---',
+      '# 본문',
+    ].join('\n'));
+    const [row] = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(row.description).toBe([
+      '변경을 기능 단위로 나눠 커밋합니다.',
+      '다음 상황에서 사용하세요:',
+      '- "커밋해줘", "변경사항 저장해줘"',
+      'Do_Not_Use_When:',
+      '  - 원격 push 가 목적일 때',
+    ].join('\n'));
+    expect(row.user_invocable).toBe(true);
+    const fm = JSON.parse(row.frontmatter_json!);
+    expect(Object.keys(fm).sort()).toEqual(['description', 'name', 'user-invocable']);
+  });
+
+  it('folded 블록(>) — 이어진 줄은 공백으로, 빈 줄은 줄바꿈으로', () => {
+    writeFile('.claude/agents/folded.md', '---\nname: folded\ndescription: >\n  첫 줄\n  이어지는 줄\n\n  새 문단\n---\nbody');
+    const [row] = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(row.description).toBe('첫 줄 이어지는 줄\n새 문단');
+  });
+
+  it('chomping 표시(|-·>-)도 블록으로 읽는다', () => {
+    writeFile('.claude/agents/a.md', '---\nname: a\ndescription: |-\n  하나\n  둘\n---\nbody');
+    writeFile('.claude/agents/b.md', '---\nname: b\ndescription: >-\n  하나\n  둘\n---\nbody');
+    const rows = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(rows.find((r) => r.name === 'a')!.description).toBe('하나\n둘');
+    expect(rows.find((r) => r.name === 'b')!.description).toBe('하나 둘');
+  });
+
+  it('CRLF 파일의 literal 블록', () => {
+    writeFile('.claude/agents/crlfblock.md', '---\r\nname: cb\r\ndescription: |\r\n  줄 하나\r\n  줄 둘\r\nmodel: opus\r\n---\r\nbody');
+    const [row] = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(row.description).toBe('줄 하나\n줄 둘');
+    expect(JSON.parse(row.frontmatter_json!).model).toBe('opus');
+  });
+
+  it('따옴표 없이 다음 줄로 이어진 값 — 공백으로 이어 붙인다', () => {
+    writeFile('.claude/agents/plain.md', '---\nname: plain\ndescription: 첫 부분이고\n  다음 줄에서 이어집니다\n---\nbody');
+    const [row] = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(row.description).toBe('첫 부분이고 다음 줄에서 이어집니다');
+  });
+
+  it('여러 줄에 걸친 큰따옴표 값', () => {
+    writeFile('.claude/agents/dq.md', '---\nname: dq\ndescription: "따옴표로 시작해\n  다음 줄에서 닫힘"\n---\nbody');
+    const [row] = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(row.description).toBe('따옴표로 시작해 다음 줄에서 닫힘');
+  });
+
+  it("엄격한 YAML 이 아닌 값(따옴표 없는 ': ')이 있어도 블록 description 은 읽는다", () => {
+    // Claude Code 는 이런 frontmatter 도 받아들인다 — 'Use when: …' 는 엄격한 YAML 에서 오류다.
+    writeFile('.claude/agents/loose.md', '---\nname: loose\nwhen: Use when: 무언가 할 때\ndescription: |\n  블록 본문\n---\nbody');
+    const [row] = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(row.description).toBe('블록 본문');
+    expect(JSON.parse(row.frontmatter_json!).when).toBe('Use when: 무언가 할 때');
+  });
+
+  it('엄격하지 않은 YAML 에서도 folded·이어진 줄·여러 줄 따옴표·중첩 목록을 읽는다(관대한 파서 경로)', () => {
+    writeFile('.claude/agents/loose2.md', [
+      '---',
+      'name: loose2',
+      'when: Use when: 강제로 관대한 파서',
+      'description: >-',
+      '  첫 줄',
+      '  이어짐',
+      '',
+      '  새 문단',
+      'summary: 따옴표 없이 시작해',
+      '  다음 줄로 이어짐',
+      'quoted: "따옴표 시작',
+      '  닫힘"',
+      'tools:',
+      '  - Read',
+      '  - Write',
+      '---',
+      'body',
+    ].join('\n'));
+    const [row] = scanRoot(ROOT, 'projectSettings', ROOT);
+    expect(row.description).toBe('첫 줄 이어짐\n새 문단');
+    const fm = JSON.parse(row.frontmatter_json!);
+    expect(fm.summary).toBe('따옴표 없이 시작해 다음 줄로 이어짐');
+    expect(fm.quoted).toBe('따옴표 시작 닫힘');
+    expect(fm.tools).toBeNull(); // 관대한 파서는 중첩 목록을 읽지 않는다(예전 동작 그대로)
+  });
+});
+
+// =============================================================================
 // scanGlobalUserDir — homedir 기반 ~/.claude 스캔
 // =============================================================================
 
