@@ -298,6 +298,14 @@ export {
   type HitRateBashRow,
 } from './queries/hit-rate/events';
 
+// 턴 단위 히트 요약 365일(5.1 E4, Migration 080) — 원천은 server hit-rate/judge.ts turns
+export {
+  upsertTurnHitSummary,
+  listTurnHitSummary,
+  TURN_EXCERPT_MAX,
+  type TurnHitSummaryRow,
+} from './queries/hit-rate/turn-summary';
+
 // 마찰 신호 집계 (GET /api/friction) — claude_events 위의 읽기 전용 집계, 새 테이블 없음
 export {
   getFrictionSummary,

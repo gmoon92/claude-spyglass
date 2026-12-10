@@ -1,0 +1,55 @@
+/**
+ * queries/hit-rate/turn-summary.ts — 턴 단위 히트 요약(5.1 E4, Migration 080) 쓰기·읽기
+ *
+ * 한 행 = 사람 턴 묶음 하나 × 규칙 문서 하나의 판정. 원천은 server hit-rate/judge.ts 의 turns(판정을 복제하지 않는다).
+ * 원본이 30일 뒤 정리돼도 365일 남는다(정리는 session/retention.ts pruneSummaryTables — 요약 표 공통 규칙).
+ *
+ * 호출: server 유지보수(원본 정리 전 스냅샷) → upsertTurnHitSummary. 읽기는 5.1 판정 카드 때 listTurnHitSummary.
+ */
+import type { Database } from 'bun:sqlite';
+
+/** 발췌 상한 — 판정이 만든 명령 조각 그대로(원문 재저장 금지, CON-031). 더 긴 값이 와도 잘라서 넣는다. */
+export const TURN_EXCERPT_MAX = 120;
+
+export interface TurnHitSummaryRow {
+  session_id: string;
+  turn_id: string;
+  turn_at: number;
+  origin: 'human' | 'unknown';
+  doc: string;
+  kind: string;
+  verdict: 'called' | 'guided' | 'direct' | 'manual' | 'held';
+  excerpt: string | null;
+}
+
+const SQL_UPSERT = `
+  INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, excerpt, computed_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(session_id, turn_id, kind, doc) DO UPDATE SET
+    turn_at = excluded.turn_at, hour_ts = excluded.hour_ts, origin = excluded.origin,
+    verdict = excluded.verdict, excerpt = excluded.excerpt, computed_at = excluded.computed_at
+`;
+
+/** 판정을 넣는다 — 같은 묶음 × 문서는 갱신(멱등). 한 트랜잭션. @returns 넣은 행 수 */
+export function upsertTurnHitSummary(db: Database, rows: ReadonlyArray<TurnHitSummaryRow>, computedAt: number): number {
+  if (rows.length === 0) return 0;
+  const stmt = db.query(SQL_UPSERT);
+  db.transaction(() => {
+    for (const r of rows) {
+      const hourTs = Math.floor(r.turn_at / 1000 / 3600) * 3600;
+      const excerpt = r.excerpt == null ? null : r.excerpt.slice(0, TURN_EXCERPT_MAX);
+      stmt.run(r.session_id, r.turn_id, r.turn_at, hourTs, r.origin, r.doc, r.kind, r.verdict, excerpt, computedAt);
+    }
+  })();
+  return rows.length;
+}
+
+/** 기간 안 판정(묶음 시각 기준, 오래된 것부터). */
+export function listTurnHitSummary(db: Database, range: { fromTs: number; toTs: number }): TurnHitSummaryRow[] {
+  return db.query(
+    `SELECT session_id, turn_id, turn_at, origin, doc, kind, verdict, excerpt
+       FROM turn_hit_summary
+      WHERE turn_at >= ? AND turn_at <= ?
+      ORDER BY turn_at, session_id, turn_id, doc`,
+  ).all(range.fromTs, range.toTs) as TurnHitSummaryRow[];
+}

@@ -62,6 +62,7 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'claude_events.cwd': small(1_024),
   'claude_events.task_subject': small(2_048),
   'meta_documents.description': small(8_192),
+  'turn_hit_summary.excerpt': small(512), // Migration 080 — 판정 명령 조각 최대 120자(× UTF-8 4바이트)
   'meta_documents.frontmatter_json': small(16_384),
   'meta_documents.file_path': small(1_024),
   'meta_documents.source_root': small(1_024),
@@ -91,6 +92,8 @@ const ID_COLUMNS = [
   'kuzu_outbox.source', 'kuzu_outbox.event_id', 'kuzu_outbox.op',
   'meta_doc_resolutions.type', 'meta_doc_resolutions.name',
   'meta_documents.type', 'meta_documents.name', 'meta_documents.source',
+  'turn_hit_summary.session_id', 'turn_hit_summary.turn_id', 'turn_hit_summary.origin', 'turn_hit_summary.doc',
+  'turn_hit_summary.kind', 'turn_hit_summary.verdict',
   'meta_document_versions.content_hash', // Migration 079 — sha256 hex 64자
   'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
   'project_alias_numbers.project_name', // Migration 081 — 가리기 별칭 번호의 프로젝트 이름 키
