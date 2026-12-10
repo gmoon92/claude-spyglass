@@ -165,10 +165,23 @@ describe('mergeDocsHealth — 규칙 기반 놓침(HR2) 응답에 추가만 한�
     const merged = mergeDocsHealth(ruleData, overview);
     expect(merged.summary.needs_fix).toBe(1);
     expect(merged.docs[0].name).toBe('push');
-    expect(merged.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 1, hit_rate: 0.14 });
+    expect(merged.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 1, hit_rate: 0.14, broad: false });
     // 이름이 같은 다른 파일(other 의 commit)에도 같은 규칙 결과를 붙인다 — 규칙은 이름으로 걸린다.
     expect(merged.docs.filter((d) => d.name === 'commit').every((d) => d.rule?.called_turns === 43)).toBe(true);
     expect(merged.docs.find((d) => d.name === 'old-report')!.rule).toBeNull();
+  });
+
+  it('한 단어 서명 규칙(broad)은 needs_fix·순위에서 빼고, 수는 행에 그대로 보인다', () => {
+    const merged = mergeDocsHealth({
+      ...ruleData,
+      rule_hits: [
+        ...ruleData.rule_hits,
+        { doc: 'old-report', kind: 'skill', called_turns: 0, direct_turns: 0, manual_turns: 99, held_turns: 0, hit_rate: 0, evidence: [], broad: true },
+      ],
+    }, overview);
+    expect(merged.summary.needs_fix).toBe(1); // push 만
+    expect(merged.docs[0].name).toBe('push'); // 놓침 99 인 broad 규칙 문서가 앞서지 않는다
+    expect(merged.docs.find((d) => d.name === 'old-report')!.rule).toMatchObject({ manual_turns: 99, broad: true });
   });
 
   it('규칙 결과가 없으면(HR2 전 서버·규칙 없음) needs_fix 0, rule 은 모두 null', () => {

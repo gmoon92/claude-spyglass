@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
 import { listHitRateEvents, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
-import { extractRules, matchSignature, type HitRule } from './rules';
+import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
 import { judgeRuleMisses, type JudgeCommand, type JudgeResult, type RuleHit } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
@@ -35,8 +35,9 @@ export interface DocsHealthRange {
 
 export interface RuleMissesResult {
   range: { from: number; to: number };
-  rules: HitRule[];
-  rule_hits: RuleHit[];
+  /** broad: 서명이 모두 한 단어인 규칙(isBroadRule) — 손볼 문서 수·순위에서 뺀다. */
+  rules: Array<HitRule & { broad: boolean }>;
+  rule_hits: Array<RuleHit & { broad: boolean }>;
   rule_summary: JudgeResult['summary'] & {
     /** payload 를 풀어 원문을 본 Bash 행 수(응답 시간 진단용). */
     decoded_commands: number;
@@ -160,8 +161,8 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMis
   );
   return {
     range: { from: range.from, to: range.to },
-    rules,
-    rule_hits: judged.docs,
+    rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures) })),
+    rule_hits: judged.docs.map((h) => ({ ...h, broad: isBroadRule(h.signatures) })),
     rule_summary: { ...judged.summary, decoded_commands: toDecode.length },
   };
 }
