@@ -277,6 +277,20 @@ export {
 // 프로젝트 범위 — 대시보드 집계를 한 프로젝트로 좁힘(?project=, 프로젝트 선택 전체 적용)
 export { resolveProjectScope, scopeSql, inScope, type ProjectScope } from './queries/project-scope';
 
+// 규칙 기반 놓침 판정용 사건 읽기 (HR2, GET /api/docs-health) — 읽기 전용, 저장하지 않음
+export {
+  listHitRateEvents,
+  loadBashCommands,
+  listRuleRoots,
+  listMetaDocNames,
+  BASH_DETAIL_MAX,
+  type HitRateRange,
+  type HitRateEvents,
+  type HitRatePromptRow,
+  type HitRateSkillRow,
+  type HitRateBashRow,
+} from './queries/hit-rate/events';
+
 // 마찰 신호 집계 (GET /api/friction) — claude_events 위의 읽기 전용 집계, 새 테이블 없음
 export {
   getFrictionSummary,
