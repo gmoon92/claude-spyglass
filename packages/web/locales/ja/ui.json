@@ -37,7 +37,7 @@
   "help.glossary.unregistered.term": "空振りの呼び出し",
   "help.glossary.usage-weight.desc": "トークンの種類ごとに価格の違いに応じて重みを付けて足した量です。キャッシュの再読み込みは軽く、出力は重く数えます。",
   "help.glossary.usage-weight.term": "使用量(コストの重み)",
-  "help.glossary.usual.desc": "記録がある直近 14 日のうち使った日の、同じ時刻までの使用量の中央値です。使った日が 7 日未満なら比較しません。",
+  "help.glossary.usual.desc": "直近 14 日のうち Claude Code を使った日ごとに、同じ時刻までに使った量の中央値です。使った日が 7 日未満なら比較しません。",
   "help.glossary.usual.term": "いつも",
   "help.tab.glossary": "用語",
   "help.tab.keys": "ショートカット",
