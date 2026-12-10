@@ -28,14 +28,14 @@ const healthDocs = [
 const cellOf = (html: string, name: string): string => {
   const row = html.split('<tr').find((tr) => tr.includes(`data-name="${name}"`)) ?? '';
   const tds = row.split('<td');
-  return tds[5] ?? ''; // [0] 행 앞, 유형·이름·경로·호출 다음 = 규칙 놓침
+  return tds[3] ?? ''; // [0] 행 앞, 문서·불린 턴 다음 = 규칙 놓침(5.0.1 대조 #2)
 };
 
 describe('MetaDocsCatalog — 규칙 놓침 열', () => {
-  it('열 머리를 호출 다음에 두고, 규칙이 있으면 손으로 한 턴 수를 보인다', () => {
+  it('열 머리를 불린 턴 다음에 두고, 규칙이 있으면 손으로 한 턴 수를 보인다', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs }));
     const heads = [...html.matchAll(/data-meta-sort="([^"]+)"/g)].map((m) => m[1]);
-    expect(heads.slice(3, 5)).toEqual(['invocations', 'rule_misses']);
+    expect(heads.slice(1, 3)).toEqual(['turns', 'rule_misses']);
     expect(cellOf(html, 'commit')).toContain('>3<');
   });
 
@@ -45,15 +45,15 @@ describe('MetaDocsCatalog — 규칙 놓침 열', () => {
     expect(cellOf(html, 'notify')).toContain('ui:docs-health.broad.label');
   });
 
-  it('규칙 없는 문서는 흐린 - 와 "규칙 없음" 툴팁', () => {
+  it('규칙 없는 문서는 흐린 — 와 "규칙 없음" 툴팁(5.0.1 대조 #2: 빈 값은 — 하나)', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs }));
     expect(cellOf(html, 'helper')).toContain('ui:docs-health.catalog.no-rule');
-    expect(cellOf(html, 'helper')).toContain('>-<');
+    expect(cellOf(html, 'helper')).toContain('>—<');
   });
 
-  it('문서 건강을 아직 못 읽었으면 - 만(툴팁 없음)', () => {
+  it('문서 건강을 아직 못 읽었으면 — 만(툴팁 없음)', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs: null }));
-    expect(cellOf(html, 'commit')).toContain('>-<');
+    expect(cellOf(html, 'commit')).toContain('>—<');
     expect(cellOf(html, 'commit')).not.toContain('no-rule');
   });
 });

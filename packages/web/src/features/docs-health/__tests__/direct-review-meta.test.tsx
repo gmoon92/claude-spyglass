@@ -53,16 +53,11 @@ describe('#8 검색 아이콘 기준 위치', () => {
   });
 });
 
-describe('#7 에이전트 행 실행 토큰 줄 자리', () => {
+// #7 은 5.0.1 대조 #2 로 대체 — 실행 토큰 줄이 표에서 빠져(상세 패널 문서 정보로) 늦게 붙어 표를 미는 원인 자체가 없다.
+describe('#7 에이전트 행 실행 토큰 줄 → 표에 없음(5.0.1 대조 #2)', () => {
   const rows = [{ id: 1, type: 'agent', name: 'helper', source: 'projectSettings', source_root: '/p', file_path: '/p/h.md', invocations: 1, last_used_at: 1, total_tokens: 10 }] as never;
-  it('하위 작업 토큰을 아직 못 받았어도 같은 높이의 자리를 둔다', () => {
-    const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, agentTokens: null }));
-    expect(html).toContain('meta-doc-agent-run-tokens is-placeholder');
-  });
-  it('받은 뒤에는 실제 줄', () => {
-    const agentTokens = new Map([['helper', { total: 43_200_000, input: 1, output: 1, cacheWrite: 1, cacheRead: 1, runs: 2 }]]);
-    const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, agentTokens } as never));
-    expect(html).toContain('ui:meta-docs-view.agent-run-tokens');
-    expect(html).not.toContain('is-placeholder');
+  it('하위 작업 토큰 유무와 상관없이 행에 실행 토큰 줄·자리 잡기가 없다', () => {
+    const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows }));
+    expect(html).not.toContain('meta-doc-agent-run-tokens');
   });
 });

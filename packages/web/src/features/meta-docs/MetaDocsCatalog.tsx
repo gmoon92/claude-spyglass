@@ -2,14 +2,16 @@
  * features/meta-docs/MetaDocsCatalog.tsx — Behavior Definitions 카탈로그 테이블 (P4-02)
  *
  * 원본: assets/js/meta-docs-view.js renderHtml/thHtml/rowHtml/pathCellHtml (view.js:647-834).
- *  - 6컬럼 정렬·리사이즈 테이블(type/name/source/invocations/last_used_at/total_tokens).
+ *  - 6칸 정렬·리사이즈 테이블 — 문서(종류 아이콘·이름·종류 글자)·불린 턴·규칙 놓침·실패·최근 적용·실제 모델(5.0.1 대조 #2).
+ *    시안의 '중단' 칸은 5.0.1 기획 결정(DH-3 A)으로 숨겼다 — 셀 출처가 없다(늘 0). 5.1 에서 출처를 만들면 다시 넣는다.
+ *    경로·토큰은 문서 건강 상세 패널 '문서 정보'로 옮겼다(가리기 대상 원문을 표에서 뺀다).
  *  - 정렬/표시필터/검색가시성은 meta-docs-sort.ts(순수) 위임 — 컴포넌트 인라인 재구현 금지(arch §2.1).
  *  - 컨트롤드 leaf: sort/display/searchTerm props. 정렬 클릭 → onSort(key)(호출처가 nextSort 로 전이).
  *    행 클릭 → onRowClick(row)(P4-03 flow 재중심 계약 — activeRow 단방향). store 무참조.
  *  - thead 셀 내부는 design-system SortHead 위임(view.js:717 renderSortHead 1:1). col-resize 는
  *    P4-03 셸이 useRef 로 부착(병존) — 본 컴포넌트는 마크업 계약만.
  *  - 검색: 원본 applySearchFilter 의 DOM row.hidden 토글(view.js:1019)을 hidden 속성으로 1:1 — re-fetch 없음.
- *  - SSoT 위임: 타입 배지 MetaDocTypeBadge(toolIconHtml 경유), 경로 단축 shortenPath, 토큰 formatTokens.
+ *  - 빈 값·0 은 모두 흐린 '—' 하나로 쓴다('-'·'0' 섞임 정리). 색은 쓰지 않는다(K10).
  *
  * 셀렉터 계약 유지: meta-docs-table / meta-doc-row / meta-doc-{orphan,unused,deleted} /
  *   data-meta-sort / data-type / data-name / aria-sort / sort-asc|desc / num / meta-doc-source-orphan.
@@ -17,22 +19,20 @@
  * @module features/meta-docs/MetaDocsCatalog
  */
 import { memo, useMemo, type ReactElement, type RefObject } from 'react';
-import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { SortHead, type SortState } from '../../components/design-system/markers/SortHead';
 import { SkeletonRows } from '../../components/Skeleton';
-import { MetaDocTypeBadge } from './MetaDocTypeBadge';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
-import type { AgentModelUse, AgentModels, AgentRunTokens, AgentTokens } from './subagent-models';
+import type { AgentModelUse, AgentModels } from './subagent-models';
 import type { DocHealthRow, DocRuleResult } from '../../lib/docs-health-api';
 import { BroadRuleTag } from '../docs-health/parts';
+import { fmtDayTime } from '../../lib/formatters';
+import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
 import {
   applyDisplayFilter,
   applySort,
   visibleBySearch,
-  shortenPath,
-  formatTokens,
   isExternalDefinition,
   DEFAULT_SORT,
   type MetaDocRow,
@@ -40,14 +40,6 @@ import {
   type SortDir,
   type DisplayFilter,
 } from './meta-docs-sort';
-
-/** fmtTime 동치 — 원본 formatters.fmtTime(로컬 'YYYY-MM-DD HH:MM'). 누락 → null(호출처 '—'). */
-function fmtTime(ms: number | null | undefined): string | null {
-  if (typeof ms !== 'number' || !isFinite(ms)) return null;
-  const d = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 export interface MetaDocsCatalogProps {
   /** 카탈로그 행(서버 fetch 결과 — scope 필터/orphan 숨김 적용 후). */
@@ -74,40 +66,54 @@ export interface MetaDocsCatalogProps {
   loading?: boolean;
   /** 에이전트 이름 → 실제로 돈 모델(F4, /api/stats/subagents). 없으면 칩을 그리지 않는다. */
   agentModels?: AgentModels | null;
-  /** 에이전트 이름 → 하위 작업 실사용 토큰(/api/stats/subagents). 토큰 열 아래 한 줄로 따로 보인다(M-6). */
-  agentTokens?: AgentTokens | null;
   /**
-   * 문서 건강 문서 행(/api/docs-health overview.docs) — 규칙 놓침 열이 문서 id 로 rule 을 찾는다.
-   * null = 아직 읽는 중·읽지 못함(열 값은 '-' 만, 카탈로그는 막지 않음).
+   * 문서 건강 문서 행(/api/docs-health overview.docs) — 불린 턴·규칙 놓침·중단 칸이 문서 id 로 찾는다.
+   * null = 아직 읽는 중·읽지 못함(그 칸은 '—', 카탈로그는 막지 않음).
    */
   healthDocs?: ReadonlyArray<DocHealthRow> | null;
 }
 
-// tip: 뜻이 숫자만으로 드러나지 않는 열에만 단다 — '호출' 은 완료만 센다는 것(M-5), '토큰' 은 호출을 만든
-//   응답의 토큰이지 스킬·에이전트가 실행 중 쓴 토큰이 아니라는 것(M-6).
-const HEADERS: Array<{ key: MetaDocSortKey; label: string; cls: string; tip?: string }> = [
-  { key: 'type', label: 'ui:meta-docs-view.col-type', cls: '' },
-  { key: 'name', label: 'ui:meta-docs-view.col-name', cls: '' },
-  { key: 'source', label: 'ui:meta-docs-view.col-source', cls: 'meta-doc-col-source' },
-  { key: 'invocations', label: 'ui:meta-docs-view.col-invocations', cls: 'num', tip: 'ui:meta-docs-view.col-invocations-tip' },
+// tip: 뜻이 숫자만으로 드러나지 않는 칸에만 단다. 실제 모델은 정렬하지 않는다(모델 이름 순서는 뜻이 없다).
+const HEADERS: Array<{ key: MetaDocSortKey | null; label: string; cls: string; tip?: string }> = [
+  { key: 'name', label: 'ui:docs-health.catalog.col-doc', cls: '' },
+  { key: 'turns', label: 'ui:docs-health.catalog.col-turns', cls: 'num', tip: 'ui:docs-health.catalog.col-turns-tip' },
   { key: 'rule_misses', label: 'ui:docs-health.catalog.col-misses', cls: 'num', tip: 'ui:docs-health.catalog.col-misses-tip' },
+  { key: 'failures', label: 'ui:docs-health.catalog.col-failures', cls: 'num' },
   // '중단' 열은 5.0.1 기획 결정으로 숨겼다(DH-3 A) — Skill·Agent 를 사용자가 멈추면 PostToolUse 가 오지 않아 셀 출처가 없다(늘 0).
   //   5.1 에서 대화 본문의 중단 결과를 tool_use_id 로 이어 세는 출처를 만들면 다시 넣는다. 계산(overview.docs[].interrupts)은 남겼다.
   { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: '' },
-  { key: 'total_tokens', label: 'ui:meta-docs-view.col-total-tokens', cls: 'num', tip: 'ui:meta-docs-view.col-total-tokens-tip' },
+  { key: null, label: 'ui:docs-health.catalog.col-model', cls: '', tip: 'ui:docs-health.catalog.col-model-tip' },
 ];
 
-// 열 너비는 meta-docs.css(.meta-doc-col-*) — 경로 열만 가변이고, 목록 영역이 좁으면(1024px 화면 등)
-// 경로 열을 숨긴다(D7). 6열을 모두 고정 폭(합 876px)으로 두면 좁은 화면에서 최근 사용·누적 토큰이 잘렸다.
+// 열 너비는 meta-docs.css(.meta-doc-col-*) — 문서 칸만 가변이다. 경로 칸이 빠져 1024 에서 패널을 열어도
+//   이름이 잘리지 않는다(5.0.1 대조 #2, 예전엔 경로 칸을 숨겨야 이름이 풀렸다).
 const COL_CLASSES = [
-  'meta-doc-col-type',
-  'meta-doc-col-name',
-  'meta-doc-col-source',
-  'meta-doc-col-calls',
+  'meta-doc-col-doc',
+  'meta-doc-col-turns',
   'meta-doc-col-misses',
+  'meta-doc-col-failures',
   'meta-doc-col-last',
-  'meta-doc-col-tokens',
+  'meta-doc-col-model',
 ];
+
+/** 종류 글자 키 — 상세 패널 종류 꼬리표와 같은 말. 정적 키로 둬야 미사용 키 검사가 쓰임을 본다. */
+const KIND_KEYS: Record<string, string> = {
+  skill: 'ui:docs-health.kind.skill',
+  agent: 'ui:docs-health.kind.agent',
+  command: 'ui:docs-health.kind.command',
+};
+
+/** 종류 아이콘 — 시안 문서 칸(icons.svg agent·skill·terminal, 16px). 모르는 종류는 스킬 모양. */
+const KIND_ICONS: Record<string, ShellIconName> = { skill: 'skill', agent: 'agent', command: 'terminal' };
+
+/** 빈 값·0 — 흐린 '—' 하나(5.0.1 대조 #2). */
+function Na({ tip }: { tip?: string }): ReactElement {
+  return <span className="meta-doc-na" {...(tip ? { 'data-tip': tip } : {})}>—</span>;
+}
+/** 0 이면 '—', 아니면 숫자. */
+function NumOrNa({ n }: { n: number }): ReactElement {
+  return n > 0 ? <>{n.toLocaleString()}</> : <Na />;
+}
 
 /** 컬럼 정렬 상태 → SortHead SortState(idle/asc/desc). (view.js:733) */
 function sortStateFor(sort: { key: MetaDocSortKey; dir: SortDir }, key: MetaDocSortKey): SortState {
@@ -128,40 +134,8 @@ function ariaSortValue(
   return sort.dir === 'asc' ? 'ascending' : 'descending';
 }
 
-/** 경로 셀 — file_path 우선, 없으면 source_root, 둘 다 없으면 —. (view.js:830) */
-function PathCell({ row }: { row: MetaDocRow }): ReactElement {
-  const { t } = useTranslation();
-  const pa = usePrivacyAlias();
-  const path = row.file_path || row.source_root || null;
-  if (!path) return <span className="meta-doc-na">—</span>;
-  // 가리기(4.17 E5): 경로·다른 위치 목록 툴팁 모두 '경로 가림'. '+N' 수는 원문이 아니라 그대로 둔다.
-  if (pa.masked) return <span className="meta-doc-source-root"><span className="privacy-alias">{pa.path('')}</span></span>;
-  // 같은 이름이 다른 경로에도 정의돼 있으면(허브·toy 공유 스킬) '+N' 으로 알린다 — 행은 이름당 하나다(M-2).
-  const others = (row.sources ?? [])
-    .map((l) => l.file_path || l.source_root || '')
-    .filter((p) => p !== '' && p !== path);
-  return (
-    <>
-      <span className="meta-doc-source-root" data-tip={String(path)}>
-        {shortenPath(String(path))}
-      </span>
-      {others.length > 0 ? (
-        <span
-          className="meta-doc-other-locations"
-          data-tip={t('ui:meta-docs-view.other-locations-tip', {
-            count: others.length,
-            list: others.map((p) => shortenPath(p)).join(', '),
-          })}
-        >
-          {`+${others.length}`}
-        </span>
-      ) : null}
-    </>
-  );
-}
-
 /**
- * 에이전트 행 이름 옆 실제 모델 칩(F4) — 가장 많이 돈 모델 하나 + 다른 모델 수(+N).
+ * 실제 모델 칸 칩(F4) — 가장 많이 돈 모델 하나 + 다른 모델 수(+N). 예전엔 이름 옆에 붙었다(5.0.1 대조 #2 로 칸 분리).
  *  색·라벨은 요청 표 모델 칩(model-classify)과 같다. 툴팁에 모델별 실행 수를 모두 적는다.
  */
 /** 칩 라벨 — 요청 표와 같은 라벨(모르는 패밀리도 '불명' 이 아니라 추정 이름·ID). */
@@ -169,48 +143,38 @@ function agentModelLabel(model: string): string {
   return modelChipLabel(model, modelClassOf(model));
 }
 
-/** 에이전트 하위 작업 실사용 토큰 한 줄 — 호출 생성 토큰과 단위가 달라 같은 숫자 칸에 섞지 않는다(M-6). */
-function AgentRunTokensLine({ usage }: { usage: AgentRunTokens }): ReactElement {
+/**
+ * 불린 턴 칸 — 문서 건강의 사람 턴 수. 등록 문서가 아닌 호출(빌트인·미등록)은 턴을 세지 않아 호출 수를 흐리게 두고
+ * 툴팁으로 단위가 다름을 밝힌다. 등록 문서인데 문서 건강을 아직 못 읽었으면 '—'.
+ */
+function TurnsCell({ turns, calls, registered }: { turns: number | null; calls: number; registered: boolean }): ReactElement {
   const { t } = useTranslation();
-  return (
-    <span
-      className="meta-doc-agent-run-tokens"
-      data-tip={t('ui:meta-docs-view.agent-run-tokens-tip', {
-        total: formatTokens(usage.total),
-        input: formatTokens(usage.input),
-        output: formatTokens(usage.output),
-        cacheWrite: formatTokens(usage.cacheWrite),
-        cacheRead: formatTokens(usage.cacheRead),
-        runs: usage.runs,
-      })}
-    >
-      {t('ui:meta-docs-view.agent-run-tokens', { tokens: formatTokens(usage.total) })}
-    </span>
-  );
+  if (turns != null) return <NumOrNa n={turns} />;
+  if (registered || calls === 0) return <Na />;
+  return <span className="meta-doc-na" data-tip={t('ui:docs-health.catalog.turns-calls-tip', { count: calls })}>{calls.toLocaleString()}</span>;
 }
 
-/** 실패 수 — 완료 호출 옆에 따로(시도 = 완료 + 실패). 0 이면 그리지 않는다(M-5). */
-function FailuresBadge({ failures, invocations }: { failures: number; invocations: number }): ReactElement {
+/** 실패 칸 — 실패한 호출 수(시도 = 완료 + 실패). 0 이면 '—'(M-5). */
+function FailuresCell({ failures, invocations }: { failures: number; invocations: number }): ReactElement {
   const { t } = useTranslation();
+  if (failures <= 0) return <Na />;
   return (
-    <span
-      className="meta-doc-failures"
-      data-tip={t('ui:meta-docs-view.failures-tip', { count: failures, attempts: invocations + failures })}
-    >
-      {t('ui:meta-docs-view.failures-label', { count: failures })}
+    <span className="meta-doc-failures" data-tip={t('ui:meta-docs-view.failures-tip', { count: failures, attempts: invocations + failures })}>
+      {failures.toLocaleString()}
     </span>
   );
 }
 
 /**
- * 규칙 놓침 칸 — 규칙이 있으면 손으로 한 사람 턴 수(넓은 규칙이면 꼬리표), 규칙이 없으면 흐린 '-' 와 "규칙 없음".
- * 문서 건강을 아직 못 읽었으면(rules=null) '-' 만. 색은 쓰지 않는다(K10).
+ * 규칙 놓침 칸 — 규칙이 있으면 손으로 한 사람 턴 수(넓은 규칙이면 꼬리표), 규칙이 없으면 '—' 와 툴팁 "규칙 없음".
+ * 문서 건강을 아직 못 읽었으면(rules=null) '—'. 0 도 '—'. 색은 쓰지 않는다(K10).
  */
 function RuleMissesCell({ id, rules }: { id: number | null; rules: ReadonlyMap<number, DocRuleResult | null> | null }): ReactElement {
   const { t } = useTranslation();
-  if (rules === null) return <span className="meta-doc-na">-</span>;
+  if (rules === null) return <Na />;
   const rule = id != null ? rules.get(id) ?? null : null;
-  if (rule === null) return <span className="meta-doc-na" data-tip={t('ui:docs-health.catalog.no-rule')}>-</span>;
+  if (rule === null) return <Na tip={t('ui:docs-health.catalog.no-rule')} />;
+  if (rule.manual_turns === 0 && !rule.broad) return <Na />;
   return (
     <>
       {rule.manual_turns.toLocaleString()}
@@ -252,13 +216,16 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   tableRef,
   loading = false,
   agentModels = null,
-  agentTokens = null,
   healthDocs = null,
 }: MetaDocsCatalogProps): ReactElement {
   const { t } = useTranslation();
-  // 문서 id → 규칙 결과. 정렬(rule_misses)과 칸이 같이 쓴다.
+  // 문서 id → 규칙 결과·불린 턴. 정렬(rule_misses·turns)과 칸이 같이 쓴다.
   const rules = useMemo(
     () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.rule] as const)) : null),
+    [healthDocs],
+  );
+  const turnsById = useMemo(
+    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.turns] as const)) : null),
     [healthDocs],
   );
   // 표시필터 → 정렬(순수 lib). 원본 loadMetaDocsLibrary 순서(view.js:521-522) 동치.
@@ -271,10 +238,11 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
       ? filtered.map((r) => ({
         ...r,
         rule_misses: typeof r.id === 'number' ? rules.get(r.id)?.manual_turns ?? null : null,
+        turns: typeof r.id === 'number' ? turnsById?.get(r.id) ?? null : null,
       }))
       : filtered;
     return applySort(withMisses, sort.key, sort.dir);
-  }, [rows, display, sort.key, sort.dir, rules]);
+  }, [rows, display, sort.key, sort.dir, rules, turnsById]);
 
   // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
   if (loading && sorted.length === 0) {
@@ -310,20 +278,28 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
       <thead>
         <tr>
           {HEADERS.map((h) => {
-            const cls = `${h.cls} sortable ${sortHeaderCls(sort, h.key)}`.trim();
+            if (h.key === null) {
+              return (
+                <th key={h.label} className={h.cls || undefined} role="columnheader" {...(h.tip ? { 'data-tip': t(h.tip) } : {})}>
+                  {t(h.label)}
+                </th>
+              );
+            }
+            const key = h.key;
+            const cls = `${h.cls} sortable ${sortHeaderCls(sort, key)}`.trim();
             return (
               <th
-                key={h.key}
+                key={key}
                 {...(h.tip ? { 'data-tip': t(h.tip) } : {})}
-                data-meta-sort={h.key}
+                data-meta-sort={key}
                 className={cls}
                 tabIndex={0}
                 role="columnheader"
-                aria-sort={ariaSortValue(sort, h.key)}
-                onClick={onSort ? () => onSort(h.key) : undefined}
-                onKeyDown={onSort ? onActivateKey<HTMLTableCellElement>(() => onSort(h.key)) : undefined}
+                aria-sort={ariaSortValue(sort, key)}
+                onClick={onSort ? () => onSort(key) : undefined}
+                onKeyDown={onSort ? onActivateKey<HTMLTableCellElement>(() => onSort(key)) : undefined}
               >
-                <SortHead label={t(h.label)} sort={sortStateFor(sort, h.key)} sortKey={h.key} />
+                <SortHead label={t(h.label)} sort={sortStateFor(sort, key)} sortKey={key} />
               </th>
             );
           })}
@@ -340,8 +316,9 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
             .filter(Boolean)
             .join(' ');
           const inv = r.invocations ?? 0;
-          const lastUsedStr = fmtTime(r.last_used_at);
-          const tokens = formatTokens(r.total_tokens ?? 0);
+          const lastUsed = typeof r.last_used_at === 'number' && isFinite(r.last_used_at) ? fmtDayTime(r.last_used_at) : null;
+          const kindKey = KIND_KEYS[String(r.type ?? '').toLowerCase()];
+          const models = r.type === 'agent' ? agentModels?.get(String(r.name ?? '')) ?? null : null;
           const hidden = !visibleBySearch(r.name, searchTerm);
           const isActive = activeRowName != null && r.name === activeRowName;
           // orphan 은 flow 재중심 불가(view.js:969) → 클릭 통지하되 호출처가 무시.
@@ -353,7 +330,6 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
             ? [r.description ? String(r.description) : '', t('ui:meta-docs-view.no-detail-tip')].filter(Boolean).join(' ')
             : r.description ? String(r.description) : '';
           return (
-            // 설명 툴팁은 이름 칸에만(5.0.1 D1) — 행 전체에 걸면 [data-tip]{cursor:help} 로 누를 수 있는 행 커서가 물음표가 됐다.
             <tr
               key={rowKey}
               className={`${cls}${r.id == null ? ' is-static' : ''}${clickable ? ' is-clickable' : ''}`}
@@ -366,52 +342,45 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                 ? { ...rowKeyProps<HTMLTableRowElement>(() => onRowClick(r)), 'aria-selected': isActive }
                 : {})}
             >
-              <td>
-                <MetaDocTypeBadge type={r.type} />
-              </td>
-              <td>
-                <span className="meta-doc-name" {...(tip ? { 'data-tip': tip } : {})}>{String(r.name ?? '')}</span>
-                {r.type === 'agent' && agentModels?.get(String(r.name ?? '')) ? (
-                  <AgentModelChip uses={agentModels.get(String(r.name ?? '')) ?? []} />
-                ) : null}
-              </td>
-              <td className="meta-doc-col-source">
-                {external ? (
-                  <span
-                    className="meta-doc-source-external"
-                    data-tip={t('ui:meta-docs-view.external-tooltip')}
-                    tabIndex={0}
-                  >
-                    {t('ui:meta-docs-view.external-path-label')}
+              <td className="meta-doc-col-doc">
+                <span className="meta-doc-doc-cell">
+                  {/* 미등록 호출은 노란 배경 대신 점 하나(5.0.1 대조 #2) — 주의 색을 넓게 칠하지 않는다(K10). */}
+                  {orphan ? <span className="meta-doc-orphan-dot" aria-hidden="true" /> : null}
+                  <ShellIcon name={KIND_ICONS[String(r.type ?? '').toLowerCase()] ?? 'skill'} className="meta-doc-kind-icon" />
+                  <span className="meta-doc-doc-text">
+                    {/* 설명 툴팁은 이름 칸에만(5.0.1 D1) — 행 전체에 걸면 [data-tip]{cursor:help} 로 누를 수 있는 행 커서가 물음표가 됐다. */}
+                    <span className="meta-doc-name" {...(tip ? { 'data-tip': tip } : {})}>{String(r.name ?? '')}</span>
+                    <span className="meta-doc-doc-sub">
+                      <small className="meta-doc-kind">{kindKey ? t(kindKey) : String(r.type ?? '')}</small>
+                      {external ? (
+                        <span className="meta-doc-source-external" data-tip={t('ui:meta-docs-view.external-tooltip')} tabIndex={0}>
+                          {t('ui:meta-docs-view.external-path-label')}
+                        </span>
+                      ) : orphan ? (
+                        <span className="meta-doc-source-orphan" data-tip={t('ui:meta-docs-view.orphan-tooltip')} tabIndex={0}>
+                          {t('ui:meta-docs-view.orphan-path-label')}
+                        </span>
+                      ) : null}
+                    </span>
                   </span>
-                ) : orphan ? (
-                  <span
-                    className="meta-doc-source-orphan"
-                    data-tip={t('ui:meta-docs-view.orphan-tooltip')}
-                    tabIndex={0}
-                  >
-                    {t('ui:meta-docs-view.orphan-path-label')}
-                  </span>
-                ) : (
-                  <PathCell row={r} />
-                )}
+                </span>
               </td>
               <td className="num">
-                {inv.toLocaleString()}
-                {(r.failures ?? 0) > 0 ? <FailuresBadge failures={r.failures ?? 0} invocations={inv} /> : null}
+                <TurnsCell turns={typeof r.turns === 'number' ? r.turns : null} calls={inv} registered={r.id != null} />
               </td>
               <td className="num">
                 <RuleMissesCell id={typeof r.id === 'number' ? r.id : null} rules={rules} />
               </td>
-              <td>{lastUsedStr ?? <span className="meta-doc-na">—</span>}</td>
               <td className="num">
-                {tokens}
-                {r.type === 'agent' && agentTokens?.get(String(r.name ?? '')) ? (
-                  <AgentRunTokensLine usage={agentTokens.get(String(r.name ?? ''))!} />
-                ) : r.type === 'agent' ? (
-                  // 하위 작업 토큰이 늦게 오거나 없어도 같은 높이를 미리 잡는다 — 늦게 붙으면 표가 밀렸다(직접 대조 #7).
-                  <span className="meta-doc-agent-run-tokens is-placeholder" aria-hidden="true">{'\u00a0'}</span>
-                ) : null}
+                <FailuresCell failures={r.failures ?? 0} invocations={inv} />
+              </td>
+              <td className="data-num">{lastUsed ?? <Na />}</td>
+              <td>
+                {models && models.length > 0 ? (
+                  <AgentModelChip uses={models} />
+                ) : (
+                  <Na tip={r.type === 'agent' ? undefined : t('ui:docs-health.detail.facts.model-session')} />
+                )}
               </td>
             </tr>
           );

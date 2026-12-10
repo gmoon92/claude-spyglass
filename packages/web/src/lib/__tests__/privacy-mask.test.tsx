@@ -138,7 +138,7 @@ describe('가리기 — 흐림 대신 별칭(4.17 E5)', () => {
     for (const c of [
       'prompt-preview', 'prompt-expand-content', 'sess-row-preview', 'turn-line-prompt',
       'chat-clamp-content', 'chat-act-sub', 'chat-inspector-body', 'llm-input-syspin-body', 'syslib-detail-content',
-      'meta-doc-source-root', 'settings-sheet-diag-row', 'usage-top-text', 'turn-system-reminder-popover-body',
+      'dhd-facts-paths', 'settings-sheet-diag-row', 'usage-top-text', 'turn-system-reminder-popover-body',
     ]) {
       // className 속성 안에 쓰인 경우만(주석에 이름만 나오는 파일은 제외).
       const used = new RegExp(`className=["{\`][^"}\`]*(?<![\\w-])${c}(?![\\w-])`);

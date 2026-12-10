@@ -1,5 +1,5 @@
 /**
- * 토큰 열 이름·툴팁 — 메타 문서 카탈로그와 도구 탭이 같은 이름 '토큰' 과 같은 뜻 (5.0)
+ * 토큰 열 이름·툴팁 — 메타 문서(상세 패널 문서 정보, 5.0.1 대조 #2)와 도구 탭이 같은 이름 '토큰' 과 같은 뜻 (5.0)
  *
  * P1(출처 통일) 뒤로 두 열 값은 입력·출력·캐시 쓰기·캐시 읽기 4종 합이다(storage domain/token-math rowTokensSql,
  * request/response-key CALL_TOKENS_COLUMN). 그런데 이름은 '응답 토큰', 툴팁은 "캐시는 들어가지 않는다" 로 남아
@@ -22,7 +22,7 @@ const RE: Record<string, { four: RegExp; excluded: RegExp; once: RegExp; notUsed
 const FORBIDDEN = /[·・—–]/;
 
 const KEYS = [
-  'ui:meta-docs-view.col-total-tokens',
+  'ui:docs-health.detail.facts.tokens',
   'ui:meta-docs-view.col-total-tokens-tip',
   'ui:tool-stats.col-tokens',
   'ui:tool-stats.col-tokens-title',
@@ -32,7 +32,8 @@ const KEYS = [
 describe('토큰 열 이름·툴팁 (카탈로그·도구 탭)', () => {
   it.each(LANGS)('%s: 두 열 이름은 같은 "토큰"', (lang) => {
     expect(msg(lang, 'ui:tool-stats.col-tokens')).toBe(LABEL[lang]);
-    expect(msg(lang, 'ui:meta-docs-view.col-total-tokens')).toBe(LABEL[lang]);
+    // 5.0.1 대조 #2: 카탈로그 토큰 칸이 상세 패널 '문서 정보' 토큰 줄로 옮겨 갔다 — 이름은 그대로 같은 '토큰'.
+    expect(msg(lang, 'ui:docs-health.detail.facts.tokens')).toBe(LABEL[lang]);
   });
 
   it.each(LANGS)('%s: 카탈로그 툴팁 — 4종 합, 캐시 제외라고 하지 않음, 응답마다 한 번, 스킬·에이전트가 쓴 토큰 아님', (lang) => {

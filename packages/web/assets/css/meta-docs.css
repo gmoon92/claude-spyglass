@@ -124,11 +124,8 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--border, #2a2a2a);
   margin-bottom: 8px;
-  /* meta-table-scroll ADR-002: 필터바 sticky — Behavior Definitions body 스크롤 시 항상 노출.
-     배경은 root(--surface-alt)와 동일하여 시각 노이즈 0. z-index 6: thead(5)보다 상위. */
-  position: sticky;
-  top: 0;
-  z-index: 6;
+  /* 필터 띠는 sticky 가 아니다(5.0.1 대조 #4) — 줄이 접히면 높이가 77px 까지 늘어 고정 top 48px 로 둔 표 머리가
+     그 밑에 깔렸고, 표 머리 자리를 누르면 필터 띠가 눌렸다. 스크롤 중에는 표 머리만 붙는다. */
   background: var(--surface-alt);
 }
 .meta-docs-filter-group {
@@ -302,31 +299,25 @@
   padding: 6px 8px;
   border-bottom: 1px solid var(--border-strong, #3a3a3a);
   user-select: none;
-  /* meta-table-scroll ADR-002: thead sticky — 필터바(높이 ~48px) 바로 아래 적층.
-     <th>에 배경을 명시해야 Safari sticky 셀 배경 누락 회피. z-index 5: filters(6) 하위, 행 위.
-     top:48px는 filters 박스 높이(padding 10+10 + content ~22 + border-bottom 1 = 43px)에
-     약간의 안전 마진(5px)을 더한 값. margin-bottom(8px)은 sticky 박스 바깥이라 제외. */
+  /* meta-table-scroll ADR-002: thead sticky — 스크롤 영역 맨 위(필터 띠는 sticky 가 아니다, 5.0.1 대조 #4).
+     <th>에 배경을 명시해야 Safari sticky 셀 배경 누락 회피. z-index 5: 행 위. */
   position: sticky;
-  top: 48px;
+  top: 0;
   z-index: 5;
   background: var(--surface-alt);
 }
 .meta-docs-table thead th.num { text-align: right; }
 
-/* 열 너비(D7) — 경로만 가변. 영역이 좁으면 경로 열을 숨기고 이름 열이 남는 폭에 맞춰 줄어들게 해 나머지
-   (호출·규칙 놓침·최근 사용·누적 토큰)가 잘리지 않게 한다. 경로는 상세 패널·행 툴팁에서도 볼 수 있다.
-   872px = 고정 열 합 712(규칙 놓침 96 포함) + 경로 최소 160. 1024 화면에서 영역이 691px 이라 고정 열만으로도
-   넘쳐 토큰 열이 잘렸다(시안 대조 #3) — 그래서 이름 열도 자동 너비로 푼다. */
-.meta-doc-col-type   { width: 96px; }
-.meta-doc-col-name   { width: 180px; }
-.meta-doc-col-calls  { width: 70px; }
-.meta-doc-col-misses { width: 96px; } /* 규칙 놓침 — 숫자 + 넓은 규칙 꼬리표 */
-.meta-doc-col-last   { width: 150px; }
-.meta-doc-col-tokens { width: 120px; } /* en 'TOTAL TOKENS' + 정렬 표시 114px */
-@container meta-catalog (max-width: 872px) {
-  .meta-docs-table .meta-doc-col-source { display: none; }
-  .meta-doc-col-name { width: auto; }
-  .meta-docs-table tbody td:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 열 너비 — 문서 칸만 가변(5.0.1 대조 #2). 경로·토큰 칸이 빠져 고정 칸 합이 440px 이라, 1024 화면에서 상세 패널을
+   열어도(목록 영역 ~600px) 문서 칸이 150px 넘게 남아 이름이 'Explo…' 로 잘리지 않는다. 이름은 줄바꿈으로 넘친다. */
+.meta-doc-col-turns  { width: 72px; }
+.meta-doc-col-misses { width: 84px; } /* 규칙 놓침 — 숫자 + 넓은 규칙 꼬리표 */
+.meta-doc-col-failures { width: 56px; }
+.meta-doc-col-last   { width: 116px; } /* '11월 24일 23:18' */
+.meta-doc-col-model  { width: 112px; }
+.meta-docs-table td.meta-doc-col-doc { overflow-wrap: anywhere; }
+@container meta-catalog (max-width: 560px) {
+  .meta-doc-col-model { width: 88px; }
 }
 
 /* 헤더 정렬 가능 표식 — 모든 컬럼 공통 */
@@ -373,6 +364,22 @@
 .meta-doc-name {
   font-weight: 500;
   color: var(--text-1, #e5e5e5);
+}
+/* 문서 칸 — 이름 + 아래 줄 종류 글자(중립, 5.0.1 대조 #2: 스킬 노랑·에이전트 주황 알약은 K10 주의 색과 겹쳐 뺐다). */
+.meta-doc-doc-cell { display: flex; align-items: flex-start; gap: 6px; }
+.meta-doc-doc-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.meta-doc-doc-sub { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.meta-doc-kind { font-size: 11px; color: var(--text-3, #a0a0a0); }
+/* 종류 아이콘 16px(시안 icons.svg, ops #5 와 나눔) — 중립색. 첫 줄(이름)과 높이를 맞춘다. */
+.meta-doc-kind-icon { flex: none; width: 16px; height: 16px; color: var(--text-3, #a0a0a0); align-self: flex-start; margin-top: 1px; }
+/* 미등록 호출 — 줄 배경 대신 점 하나(주의 색은 점에만). */
+.meta-doc-orphan-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn, #F0B72F);
+  margin-top: 6px;
 }
 .meta-doc-desc {
   margin-top: 2px;
@@ -432,22 +439,10 @@
 
 /* ── 상태 클래스 (시각 차별화 강화) ──────────────────────────────────── */
 
-/* unused — 카탈로그O 호출0. 톤 다운 + 미사용 라벨 */
+/* unused — 카탈로그O 호출0. 톤 다운만('· 미사용' 꼬리는 뺐다 — 0 은 '—' 로 이미 보인다, 5.0.1 대조 #2) */
 .meta-doc-row.meta-doc-unused td {
   opacity: 0.55;
 }
-/* :lang() 기반 다국어 분기 — pseudo-element content는 JS i18n 사각지대.
-   기본 = 영어 fallback, ko/ja/zh는 <html lang>에 따라 자동 분기. */
-.meta-doc-row.meta-doc-unused .meta-doc-name::after {
-  content: ' · unused';
-  font-size: 10px;
-  color: var(--text-4, #707070);
-  font-weight: 400;
-}
-:lang(ko) .meta-doc-row.meta-doc-unused .meta-doc-name::after { content: ' · 미사용'; }
-:lang(ja) .meta-doc-row.meta-doc-unused .meta-doc-name::after { content: ' · 未使用'; }
-:lang(zh) .meta-doc-row.meta-doc-unused .meta-doc-name::after { content: ' · 未使用'; }
-
 /* deleted — 빨간 배경 + 취소선 + ⚠ */
 .meta-doc-row.meta-doc-deleted td {
   background: rgba(244, 113, 116, 0.07);
@@ -458,14 +453,7 @@
   color: var(--text-3, #8B949E);
 }
 
-/* orphan — 노란 톤 강화 (8% bg) + 좌측 보더 강조 */
-.meta-doc-row.meta-doc-orphan td {
-  background: rgba(240, 183, 47, 0.08);
-}
-.meta-doc-row.meta-doc-orphan td:first-child {
-  border-left: 2px solid var(--warn, #F0B72F);
-  padding-left: 6px;
-}
+/* orphan — 줄 배경·왼쪽 테두리 없음. 문서 칸의 점(.meta-doc-orphan-dot)만 주의 색이다(5.0.1 대조 #2). */
 
 /* ── 흐름 영역 활성 행 — 카탈로그에서 현재 ego-graph center로 선택된 행에 좌측 accent 마커.
  * meta-docs-view.js setActiveFlowRow가 클릭된 행에 data-flow-active="1"을 부여.
@@ -478,13 +466,12 @@
   padding-left: 6px;
 }
 
-/* orphan 라벨 — 점선 underline cue (호버 가능 신호) */
+/* orphan 라벨 — 종류 글자 옆 보조 글자(색은 점이 맡는다). 점선 underline 은 툴팁 신호. */
 .meta-doc-source-orphan {
   display: inline-block;
-  color: var(--warn, #F0B72F);
-  font-size: 11.5px;
-  font-weight: 500;
-  border-bottom: 1px dotted var(--warn, #F0B72F);
+  color: var(--text-3, #a0a0a0);
+  font-size: 11px;
+  border-bottom: 1px dotted var(--text-3, #a0a0a0);
   cursor: help;
   padding-bottom: 1px;
 }
@@ -497,7 +484,7 @@
 .meta-doc-source-external {
   display: inline-block;
   color: var(--text-3, #a0a0a0);
-  font-size: 11.5px;
+  font-size: 11px;
   border-bottom: 1px dotted var(--text-3, #a0a0a0);
   cursor: help;
   padding-bottom: 1px;
@@ -1109,12 +1096,11 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 /* ADR-004 후속: 세션 도구 탭이 메타 모드 [도구 통계]와 중복이라 제거되면서,
  *   우상단 outbound 링크 ".ts-mx-outbound"도 함께 사라짐. 관련 룰 전부 삭제. */
 
-/* 에이전트 행 실제 모델 칩(F4) — 이름 옆 작은 칩 + 다른 모델 수(+N). 툴팁에 모델별 실행 수. */
+/* 실제 모델 칸 칩(F4) — 작은 칩 + 다른 모델 수(+N). 툴팁에 모델별 실행 수. */
 .meta-doc-agent-model {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  margin-left: 6px;
   vertical-align: middle;
 }
 .meta-doc-agent-model .model-chip-mini { margin-left: 0; }
@@ -1122,28 +1108,10 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
   font-size: 10px;
   color: var(--text-3, #a0a0a0);
 }
-/* 실패 수(M-5) — 완료 호출 수 옆에 따로. 실패는 중립 숫자로 둔다(개발 대장 결정, 시안 대조 #7 — 색은 상태가 아니다). */
+/* 실패 칸(M-5) — 중립 숫자(개발 대장 결정, 시안 대조 #7 — 색은 상태가 아니다). 5.0.1 대조 #2 로 칸을 나눴다. */
 .meta-doc-failures {
-  margin-left: 6px;
-  font-size: 10px;
   color: var(--text-2);
   white-space: nowrap;
-}
-/* 실행 토큰 줄 자리 잡기(직접 대조 #7) — 보이지 않고 높이만. */
-.meta-doc-agent-run-tokens.is-placeholder { visibility: hidden; }
-/* 에이전트 하위 작업 실사용 토큰(M-6) — 호출 생성 토큰과 단위가 달라 아래 줄로 분리. */
-.meta-doc-agent-run-tokens {
-  display: block;
-  font-size: 10px;
-  color: var(--text-3, #a0a0a0);
-  white-space: nowrap;
-}
-/* 같은 이름 정의가 다른 경로에도 있음(+N, M-2) — 툴팁에 경로 목록. */
-.meta-doc-other-locations {
-  margin-left: 4px;
-  font-size: 10px;
-  color: var(--text-3, #a0a0a0);
-  vertical-align: middle;
 }
 
 /* ── 문서 건강 상세 패널(5.0, features/docs-health/DocsHealthDetail.tsx) ─────────────────────────
@@ -1199,6 +1167,8 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dhd-state p { margin: 2px 0 0; color: var(--text-2); font-size: 12px; }
 .dhd-fold summary { display: flex; align-items: center; gap: 4px; color: var(--text-2); cursor: pointer; font-size: 12px; list-style: none; }
 .dhd-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--space-3); margin: var(--space-2) 0 0; font-size: 12px; }
+/* 문서 정보 경로 — 같은 파일이 링크된 곳마다 한 줄(5.0.1 대조 #2, 표에서 옮겨 옴). */
+.dhd-facts-paths > span { display: block; overflow-wrap: anywhere; }
 .dhd-facts dt { color: var(--text-3); }
 .dhd-facts dd { margin: 0; color: var(--text-1); }
 .dhd-skel { display: grid; gap: var(--space-2); padding: var(--space-3); }
@@ -1331,5 +1301,9 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 /* 문서 파일이 없는 행(빌트인·플러그인·미등록 호출) — 상세가 없어 누를 수 없음을 기본 화살표로 보인다(5.0.1). */
 .meta-doc-row.is-static, .meta-doc-row.is-static td { cursor: default; }
-/* 누를 수 있는 행은 손 모양(5.0.1 D1). 설명 툴팁은 이름 칸에만 있어, 이름 위에서만 물음표가 된다. */
+/* 누를 수 있는 행은 손 모양(5.0.1 D1). */
 .meta-doc-row.is-clickable, .meta-doc-row.is-clickable td { cursor: pointer; }
+/* 행 전체가 손가락(디자이너 4 D2) — 행 안의 툴팁 요소(이름 칸 설명·모델 칩·실패 수 등, [data-tip] 는 badges.css 에서
+   cursor:help)가 그 칸 위에서만 물음표로 바뀌지 않게 행 커서를 물려받는다. 툴팁 문구는 그대로 뜬다. */
+.meta-doc-row.is-clickable [data-tip],
+.meta-doc-row.is-clickable [data-tip] * { cursor: inherit; }

@@ -38,9 +38,9 @@ const ROWS: MetaDocRow[] = [
 ];
 
 describe('meta-docs-sort — 상수/기본값 (view.js:1247-1259)', () => {
-  it('SORTABLE_KEYS 8컬럼(규칙 놓침·중단 포함)', () => {
+  it('SORTABLE_KEYS = 표에 보이는 정렬 칸 5개(5.0.1 대조 #2 — 종류·경로·토큰 칸을 빼고 불린 턴·실패를 더함, 중단 숨김)', () => {
     expect(([...SORTABLE_KEYS] as string[]).sort()).toEqual(
-      ['invocations', 'last_used_at', 'name', 'rule_misses', 'source', 'total_tokens', 'type'].sort(),
+      ['failures', 'last_used_at', 'name', 'rule_misses', 'turns'].sort(),
     );
   });
   it('DEFAULT_DIR: 텍스트 asc / 숫자·시간 desc', () => {
@@ -51,8 +51,8 @@ describe('meta-docs-sort — 상수/기본값 (view.js:1247-1259)', () => {
     expect(DEFAULT_DIR.last_used_at).toBe('desc');
     expect(DEFAULT_DIR.total_tokens).toBe('desc');
   });
-  it('DEFAULT_SORT = invocations desc (view.js:56-57)', () => {
-    expect(DEFAULT_SORT).toEqual({ key: 'invocations', dir: 'desc' });
+  it('DEFAULT_SORT = 불린 턴 desc(5.0.1 대조 #2)', () => {
+    expect(DEFAULT_SORT).toEqual({ key: 'turns', dir: 'desc' });
   });
 });
 
@@ -115,10 +115,16 @@ describe('applySort — 동률 보조키 (view.js:1285,1306)', () => {
 
 describe('nextSort — 토글 전이 (view.js:1049-1058)', () => {
   it('같은 키 재클릭 → 방향 토글', () => {
-    expect(nextSort({ key: 'invocations', dir: 'desc' }, 'invocations')).toEqual({ key: 'invocations', dir: 'asc' });
+    expect(nextSort({ key: 'turns', dir: 'desc' }, 'turns')).toEqual({ key: 'turns', dir: 'asc' });
   });
   it('다른 키 → 컬럼 기본방향(name=asc)', () => {
     expect(nextSort({ key: 'invocations', dir: 'desc' }, 'name')).toEqual({ key: 'name', dir: 'asc' });
+  });
+  it('불린 턴 정렬: 턴이 있으면 턴, 없으면(문서 건강 못 읽음·등록 안 된 호출) 칸에 보이는 호출 수', () => {
+    const r = [
+      { name: 'a', turns: 3, invocations: 50 }, { name: 'b', turns: null, invocations: 5 }, { name: 'c', turns: 9, invocations: 9 },
+    ] as unknown as MetaDocRow[];
+    expect(applySort(r, 'turns', 'desc').map((x) => x.name)).toEqual(['c', 'b', 'a']);
   });
   it('무효 키 → 현재 유지(SORTABLE_KEYS 가드, view.js:1050)', () => {
     const cur = { key: 'invocations' as const, dir: 'desc' as const };

@@ -68,11 +68,11 @@ describe('MetaDocsCatalog — 테이블 마크업 (view.js:682-704)', () => {
     expect(html).toContain('state-empty');
     expect(html).toContain('myproj');
   });
-  it('rows → meta-docs-table + 7 thead 컬럼(규칙 놓침 포함, 중단은 5.0.1 에서 숨김)', () => {
+  it('rows → meta-docs-table + 정렬 머리 5칸(실제 모델은 정렬 없음, 5.0.1 대조 #2·중단 숨김 DH-3 A)', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} />);
     expect(html).toContain('meta-docs-table');
-    expect((html.match(/data-meta-sort=/g) ?? []).length).toBe(7);
-    expect(html).toContain('data-meta-sort="invocations"');
+    expect((html.match(/data-meta-sort=/g) ?? []).length).toBe(5);
+    expect(html).toContain('data-meta-sort="turns"');
     expect(html).toContain('data-meta-sort="last_used_at"');
   });
   it('행 → meta-doc-row + data-type/data-name (view.js:786)', () => {
@@ -92,7 +92,7 @@ describe('MetaDocsCatalog — 테이블 마크업 (view.js:682-704)', () => {
   });
   it('정렬 상태 prop → 해당 th aria-sort/sort-desc', () => {
     const html = renderToStaticMarkup(
-      <MetaDocsCatalog rows={ROWS} sort={{ key: 'invocations', dir: 'desc' }} />,
+      <MetaDocsCatalog rows={ROWS} sort={{ key: 'turns', dir: 'desc' }} />,
     );
     expect(html).toContain('aria-sort="descending"');
     expect(html).toContain('sort-desc');
@@ -171,9 +171,10 @@ describe('MetaDocsFilterBar — 타입/표시/includeDeleted (view.js:836-908)',
   });
 });
 
-// ux-clarity 점검 M-2: 이름당 1행 — 같은 이름이 다른 경로에도 있으면 경로 열에 '+N' 과 경로 목록 툴팁.
-describe('MetaDocsCatalog — 다른 정의 위치 표시', () => {
-  it('sources 에 다른 경로가 있으면 +N 을 붙이고, 없으면 붙이지 않는다', () => {
+// ux-clarity 점검 M-2: 이름당 1행. 5.0.1 대조 #2 로 경로 칸이 빠져 다른 정의 위치(+N)는 상세 패널 '문서 정보' 경로 줄이
+//   모두 보인다(doc-table-501.test). 표에는 경로 원문이 남지 않는다.
+describe('MetaDocsCatalog — 경로는 표에 없다', () => {
+  it('sources 에 다른 경로가 있어도 표에 경로·+N 을 그리지 않는다', () => {
     const shared: MetaDocRow = {
       id: 7, type: 'skill', name: 'commit', source: 'projectSettings', source_root: '/p/hub',
       file_path: '/p/hub/.claude/skills/commit/SKILL.md', invocations: 36,
@@ -183,9 +184,8 @@ describe('MetaDocsCatalog — 다른 정의 위치 표시', () => {
       ],
     };
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={[shared, ROWS[0]]} />);
-    expect(html.match(/meta-doc-other-locations/g)).toHaveLength(1);
-    expect(html).toContain('+1');
-    expect(html).toContain('ui:meta-docs-view.other-locations-tip count=1 list=/p/toy/.claude/skills/commit/SKILL.md');
+    expect(html).not.toContain('meta-doc-other-locations');
+    expect(html).not.toContain('/p/hub');
   });
 });
 
@@ -195,24 +195,21 @@ describe('MetaDocsCatalog — 실패 수와 토큰의 뜻', () => {
     id: 9, type: 'skill', name: 'blog-editor', source: 'projectSettings', source_root: '/p/hub',
     file_path: '/p/hub/x/SKILL.md', invocations: 13, failures: 1, total_tokens: 500,
   };
-  it('실패가 있으면 호출 수 옆에 따로 보인다(완료 13 · 실패 1)', () => {
+  it('실패는 따로 칸에 숫자, 툴팁에 시도 수(완료 13 + 실패 1, 5.0.1 대조 #2)', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={[doc, ROWS[0]]} />);
-    expect(html).toContain('>13<');
-    expect(html.match(/meta-doc-failures/g)).toHaveLength(1);
-    expect(html).toContain('ui:meta-docs-view.failures-label count=1');
+    expect(html.match(/class="meta-doc-failures"/g)).toHaveLength(1);
+    expect(html).toMatch(/class="meta-doc-failures"[^>]*>1</);
     expect(html).toContain('ui:meta-docs-view.failures-tip count=1 attempts=14');
   });
-  it('호출·토큰 열 머리에 뜻 툴팁을 단다', () => {
+  it('불린 턴·규칙 놓침 머리에 뜻 툴팁을 단다', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={[doc]} />);
-    expect(html).toContain('data-tip="ui:meta-docs-view.col-invocations-tip"');
-    expect(html).toContain('data-tip="ui:meta-docs-view.col-total-tokens-tip"');
+    expect(html).toContain('data-tip="ui:docs-health.catalog.col-turns-tip"');
+    expect(html).toContain('data-tip="ui:docs-health.catalog.col-misses-tip"');
   });
-  it('에이전트 행에는 하위 작업이 실제로 쓴 토큰을 따로 한 줄 보인다', () => {
-    const agent: MetaDocRow = { ...ROWS[0], name: 'designer' };
-    const agentTokens = new Map([['designer', { runs: 2, total: 1_500_000, input: 10, output: 20, cacheWrite: 30, cacheRead: 1_499_940 }]]);
-    const html = renderToStaticMarkup(<MetaDocsCatalog rows={[agent]} agentTokens={agentTokens} />);
-    expect(html).toContain('meta-doc-agent-run-tokens');
-    expect(html).toContain('ui:meta-docs-view.agent-run-tokens tokens=1.5M');
+  it('토큰은 표에 없다 — 상세 패널 문서 정보로 옮겼다(5.0.1 대조 #2)', () => {
+    const html = renderToStaticMarkup(<MetaDocsCatalog rows={[{ ...ROWS[0], name: 'designer' }]} />);
+    expect(html).not.toContain('meta-doc-agent-run-tokens');
+    expect(html).not.toContain('meta-doc-col-tokens');
   });
 });
 
@@ -227,6 +224,7 @@ describe('MetaDocsCatalog — 빌트인·플러그인 표시', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={rows} />);
     expect(html.match(/meta-doc-source-external"/g)).toHaveLength(2);
     expect(html.match(/meta-doc-source-orphan"/g)).toHaveLength(1);
-    expect(html.match(/meta-doc-orphan/g)).toHaveLength(1); // 행 강조도 진짜 미등록만
+    expect(html.match(/meta-doc-orphan[" ]/g)).toHaveLength(1); // 행 표지도 진짜 미등록만
+    expect(html.match(/meta-doc-orphan-dot/g)).toHaveLength(1); // 점도 진짜 미등록만(5.0.1 대조 #2)
   });
 });

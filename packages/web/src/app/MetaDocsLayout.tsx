@@ -289,6 +289,14 @@ export function MetaDocsLayout(): ReactElement {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const detailDocId = docIdFromPath(pathname);
+  // 상세 패널 '문서 정보' 의 토큰 — 문서 표에서 토큰 칸을 빼며 옮겼다(5.0.1 대조 #2). 카탈로그 행은 이름당 하나라
+  //   같은 이름의 다른 경로(sources[].id)로 열어도 찾는다.
+  const detailTokens = useMemo(() => {
+    if (detailDocId === null) return null;
+    const row = rows.find((r) => Number(r.id) === detailDocId || (r.sources ?? []).some((l) => Number(l.id) === detailDocId));
+    if (!row) return null;
+    return { total: row.total_tokens ?? 0, agentRun: row.type === 'agent' ? agentTokens?.get(String(row.name ?? '')) ?? null : null };
+  }, [detailDocId, rows, agentTokens]);
   const openHealthDoc = useCallback(
     (doc: OpenDocTarget) => {
       setActiveRow(flowRowOfDoc(doc));
@@ -707,7 +715,6 @@ export function MetaDocsLayout(): ReactElement {
               tableRef={catalogTableRef}
               loading={catalogLoading}
               agentModels={agentModels}
-              agentTokens={agentTokens}
               healthDocs={docsHealth.data?.overview?.docs ?? null}
             />
             {/* col-resize 결선기 — 테이블이 실제 존재할 때만 마운트(catalogHasRows key 로 등장 시 재부착). */}
@@ -732,6 +739,7 @@ export function MetaDocsLayout(): ReactElement {
               <DocsHealthDetail
                 data={docsHealth.data}
                 docId={detailDocId}
+                tokens={detailTokens}
                 onClose={closeHealthDoc}
                 onOpenDoc={openHealthDocById}
                 renderFlow={(row) => (

@@ -22,9 +22,9 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { DocHealthRow, DocsHealth, RuleEvidence } from '../../lib/docs-health-api';
 import { sessionTurnPath } from '../../app/browse-route';
-import { fmt } from '../../lib/formatters';
-import { getLocale } from '../../lib/i18n-utils';
-import { shortenPath } from '../meta-docs/meta-docs-sort';
+import { fmt, fmtDayTime } from '../../lib/formatters';
+import { formatTokens, shortenPath } from '../meta-docs/meta-docs-sort';
+import type { AgentRunTokens } from '../meta-docs/subagent-models';
 import { Chevron, Info, Warn } from '../../components/design-system/icons';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText } from './parts';
@@ -44,9 +44,14 @@ export interface DocsHealthDetailProps {
   onOpenDoc: (id: number) => void;
   /** [연계 흐름] 탭 내용 — 메타 조수 DocsHealthFlowSection 이 합쳐지기 전 연결 자리. 없으면 탭을 숨긴다. */
   renderFlow?: (row: DocHealthRow) => ReactNode;
+  /**
+   * 카탈로그 토큰(문서 표에서 옮겨 옴, 5.0.1 대조 #2) — 이 문서를 부른 응답의 토큰 합과, 에이전트면 하위 작업이 실제로 쓴 토큰.
+   * 카탈로그를 아직 못 읽었으면 null(줄을 그리지 않는다).
+   */
+  tokens?: { total: number; agentRun: AgentRunTokens | null } | null;
 }
 
-export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }: DocsHealthDetailProps): ReactElement {
+export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, tokens = null }: DocsHealthDetailProps): ReactElement {
   const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('evidence');
@@ -116,7 +121,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }
             <Verdict m={m} data={data} />
             <Evidence m={m} showAll={showAll} onToggle={() => setShowAll((v) => !v)} />
             <RuleSource m={m} data={data} onOpenDoc={onOpenDoc} />
-            <Facts row={m.row} merged={m.mergedLocations} />
+            <Facts row={m.row} merged={m.mergedLocations} tokens={tokens} />
           </>
         )}
       </div>
@@ -275,10 +280,14 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
   );
 }
 
-/** 문서 정보(접힘) — 호출 수·걸린 프로젝트·실제 모델·마지막 호출. */
-function Facts({ row, merged }: { row: DocHealthRow; merged: number }): ReactElement {
+/**
+ * 문서 정보(접힘) — 호출 수·걸린 프로젝트·경로·토큰·실제 모델·마지막 호출.
+ * 경로·토큰은 문서 표에서 옮겨 왔다(5.0.1 대조 #2). 경로는 같은 파일이 링크된 곳을 모두 보이고 가리기 대상이다.
+ */
+function Facts({ row, merged, tokens }: { row: DocHealthRow; merged: number; tokens: DocsHealthDetailProps['tokens'] }): ReactElement {
   const { t } = useTranslation();
   const model = row.actual_models[0]?.model ?? null;
+  const paths = [...new Set([row.real_path, ...row.locations.map((l) => l.file_path)].filter((p): p is string => !!p))];
   return (
     <section className="dhd-sec">
       <details className="dhd-fold">
@@ -290,6 +299,35 @@ function Facts({ row, merged }: { row: DocHealthRow; merged: number }): ReactEle
             <span className={DH_MASK_CLASS}>{row.projects.length ? <PrivacyGuard kind="project">{row.projects.join(', ')}</PrivacyGuard> : '—'}</span>
             {merged > 1 ? <span className="dhd-faint"> {t('ui:docs-health.detail.facts.merged', { count: merged })}</span> : null}
           </dd>
+          <dt>{t('ui:docs-health.detail.facts.path')}</dt>
+          <dd className="dhd-facts-paths">
+            {paths.length
+              ? paths.map((p) => <span key={p} className={DH_MASK_CLASS}><PrivacyGuard kind="path">{shortenPath(p)}</PrivacyGuard></span>)
+              : '—'}
+          </dd>
+          {tokens ? (
+            <>
+              <dt>{t('ui:docs-health.detail.facts.tokens')}</dt>
+              <dd className="data-num" data-tip={t('ui:meta-docs-view.col-total-tokens-tip')}>
+                {formatTokens(tokens.total)}
+                {tokens.agentRun ? (
+                  <span
+                    className="dhd-faint"
+                    data-tip={t('ui:meta-docs-view.agent-run-tokens-tip', {
+                      total: formatTokens(tokens.agentRun.total),
+                      input: formatTokens(tokens.agentRun.input),
+                      output: formatTokens(tokens.agentRun.output),
+                      cacheWrite: formatTokens(tokens.agentRun.cacheWrite),
+                      cacheRead: formatTokens(tokens.agentRun.cacheRead),
+                      runs: tokens.agentRun.runs,
+                    })}
+                  >
+                    {' '}{t('ui:meta-docs-view.agent-run-tokens', { tokens: formatTokens(tokens.agentRun.total) })}
+                  </span>
+                ) : null}
+              </dd>
+            </>
+          ) : null}
           <dt>{t('ui:docs-health.detail.facts.model')}</dt><dd>{model ?? <span className="dhd-faint">{t('ui:docs-health.detail.facts.model-session')}</span>}</dd>
           <dt>{t('ui:docs-health.detail.facts.last-called')}</dt><dd className="data-num">{row.last_called_at ? fmtDayTime(row.last_called_at) : '—'}</dd>
         </dl>
@@ -325,14 +363,6 @@ function State({ tone, title, body }: { tone: 'neutral' | 'info'; title: string;
   );
 }
 
-/**
- * 날짜·시각 — 월·일·시:분(초 없음, 24시간). 예: ko '11월 24일 23:18', ja·zh '11月24日 23:18'(시안 대조 #15).
- * 로케일 기본(toLocaleString)은 '11. 24. 23:18:48' 처럼 초까지 나와 본 화면 표와 어긋났다.
- */
-function fmtDayTime(ts: number): string {
-  return new Intl.DateTimeFormat(getLocale(), { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    .format(new Date(ts));
-}
 
 /** 규칙 문장 안 백틱(`git push`)을 code 로 — 문서 원문은 마크다운이라 백틱이 그대로 온다(시안 대조 #15). */
 function withCode(sentence: string): ReactNode[] {

@@ -16,18 +16,19 @@ import { LANGS, msg } from '../../../test-support/locales';
 const CSS = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
 const widthOf = (cls: string): number => Number(CSS.match(new RegExp(`\\.${cls}\\s*\\{\\s*width:\\s*(\\d+)px`))?.[1] ?? NaN);
 
-describe('#3 좁은 카탈로그 영역', () => {
-  it('경로를 숨기는 기준 = 고정 열 합 + 경로 최소 160px (규칙 놓침 열 포함)', () => {
-    const fixed = ['type', 'name', 'calls', 'misses', 'last', 'tokens'].map((c) => widthOf(`meta-doc-col-${c}`));
+// #3 은 5.0.1 대조 #2 로 대체 — 경로 칸이 빠져 숨길 칸이 없다. 대신 고정 칸 합이 1024 화면 목록 영역(691px)에서
+//   문서 칸에 160px 이상을 남기고, 문서 칸은 말줄임 없이 줄바꿈한다('Explo…' 로 잘리지 않게).
+describe('#3 좁은 카탈로그 영역 → 5.0.1 대조 #2', () => {
+  it('고정 칸 합 + 문서 칸 최소 160px ≤ 1024 목록 영역 691px', () => {
+    const fixed = ['turns', 'misses', 'failures', 'last', 'model'].map((c) => widthOf(`meta-doc-col-${c}`));
     expect(fixed.every(Number.isFinite)).toBe(true);
-    const threshold = Number(CSS.match(/@container meta-catalog \(max-width: (\d+)px\)\s*\{\s*\.meta-docs-table \.meta-doc-col-source/)?.[1]);
-    expect(threshold).toBe(fixed.reduce((a, b) => a + b, 0) + 160);
+    expect(fixed.reduce((a, b) => a + b, 0) + 160).toBeLessThanOrEqual(691);
   });
 
-  it('좁을 때는 이름 열이 남는 폭에 맞춰 줄어든다(자동 너비 + 말줄임)', () => {
-    const block = CSS.match(/@container meta-catalog \(max-width: \d+px\)\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(block).toMatch(/\.meta-doc-col-name\s*\{\s*width:\s*auto/);
-    expect(block).toMatch(/text-overflow:\s*ellipsis/);
+  it('문서 칸은 말줄임 없이 줄바꿈한다', () => {
+    expect(CSS).toMatch(/\.meta-docs-table td\.meta-doc-col-doc\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(CSS).not.toMatch(/meta-doc-col-(name|doc)[^{]*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(CSS).not.toMatch(/tbody td:nth-child\(2\)\s*\{[^}]*ellipsis/);
   });
 });
 
