@@ -73,46 +73,31 @@
   font-size: var(--text-meta);
 }
 
-/* 숫자 셀 — value + bar */
+/* 숫자 셀 */
 .ts-mx-val {
   font-size: var(--font-body);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-strong);
 }
-.ts-mx-sub {
-  font-size: var(--font-meta);
-  color: var(--text-3);
-}
+/* 행은 한 줄 — 막대·토큰 % 아래 줄·실패 알약은 5.0.1 T3(시안)에서 뺐다. 숫자만, 색은 실패율 칸에만. */
 
-/* 막대 그래프 — 가는 바, 아래쪽 */
-.ts-mx-bar {
+/* [n개 더 보기] — 묶음(또는 평평한 표)이 10줄을 넘을 때(5.0.1 T2). */
+.ts-mx-more {
   display: block;
-  height: 3px;
-  background: var(--border);
-  border-radius: 2px;
-  overflow: hidden;
-}
-.ts-mx-bar-fill {
-  display: block;
-  height: 100%;
-  background: var(--grad-brand);
-  box-shadow: 0 0 8px rgba(255, 122, 69, 0.50);
-  transition: width var(--dur-drawer) var(--ease);
-}
-.ts-mx-bar-fill--avg    { background: var(--grad-warn);    box-shadow: 0 0 8px rgba(240, 183, 47, 0.50); }
-.ts-mx-bar-fill--calls  { background: var(--grad-success); box-shadow: 0 0 8px rgba(52, 211, 153, 0.50); }
-.ts-mx-bar-fill--tokens { background: var(--grad-brand);   box-shadow: 0 0 8px rgba(255, 122, 69, 0.50); }
-
-/* 에러 셀 */
-.ts-err-cell {
-  display: flex;
-  align-items: center;
-}
-.ts-err-cell--none {
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
   color: var(--text-3);
+  font: inherit;
   font-size: var(--font-meta);
+  text-align: left;
+  cursor: pointer;
 }
+.ts-mx-more:hover,
+.ts-mx-more:focus-visible { color: var(--text-1); background: var(--accent-bg-light); }
 
 /* 헤더 셀의 dir/flex은 row와 다르게 단순 정렬 */
 .ts-mx-head .ts-mx-cell {

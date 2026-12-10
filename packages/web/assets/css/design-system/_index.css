@@ -23,7 +23,7 @@
  *   - primitives/tab          ← view-tab, meta-tab
  *   - primitives/dropdown (Wave 9 — date-range-filter) ← header.css .date-filter/.filter-btn(date),
  *       향후 type-filter-btn/meta-doc-filter-btn 다중선택 모드 확장 시 흡수 후보
- *   - stats/bar               ← cache-bar-fill, cache-ratio-*, obs-cat-bar-fill, ts-mx-bar-fill
+ *   - stats/bar               ← cache-bar-fill, cache-ratio-*, obs-cat-bar-fill
  *   - badges/badge            ← mini-badge .badge-*, type-badge .type-*
  *   - chips/chip              ← sub-type-chip, model-chip, tool-chip, target-role-badge, agent-chip
  *   - feedback/state  (Wave 8-D) ← state.css .state-empty/.state-loading/.state-error, detail-view.css .detail-loading

@@ -52,7 +52,8 @@ describe('도구 탭 실행 시간 — 중앙값·P95', () => {
     expect(html).not.toContain('ui:tool-stats.p95-sub');
   });
   it('Skill·Agent 행은 실행 시간을 — 로 두고 이유를 툴팁으로 밝힌다', () => {
-    const html = renderToStaticMarkup(createElement(MetaDocsToolStats, { stats: rows }));
+    // 5.0.1 T1: Skill·Agent 는 '문서 호출' 묶음(기본은 첫 묶음만 펼침) — 그 묶음만 있는 표로 본다.
+    const html = renderToStaticMarkup(createElement(MetaDocsToolStats, { stats: rows.slice(1) }));
     expect(html.match(/data-duration-not-measured="true"/g)).toHaveLength(2);
     expect(html).toContain('ui:tool-stats.duration-not-measured');
     expect(html).not.toContain('>5ms<');
