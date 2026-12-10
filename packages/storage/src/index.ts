@@ -107,6 +107,9 @@ export {
   type SessionQueryResult,
   type SessionStats,
   type ProjectStats,
+  // 세션 제목 후보 (4.17 F31)
+  getSessionPromptPreviews,
+  type SessionPromptPreview,
 } from './queries/session';
 
 // =============================================================================
