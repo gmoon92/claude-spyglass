@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, type ReactElement } from 'react';
 import { usePrivacyMask } from '../../lib/privacy-mask';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import type { HookPreviewData, ProxyPreviewData } from './types';
+import { useReturnFocus } from '../../lib/use-return-focus';
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -153,6 +154,8 @@ export function InstallPreviewPanel({ t, hook, proxy, busy, error = null, onAppl
   const [masked] = usePrivacyMask();
   const titleId = useId();
   const cancelRef = useRef<HTMLButtonElement>(null);
+  // 닫히면(Esc·[취소]·바깥 누르기·적용 끝) 초점을 연 [고치기] 단추로(5.0.0 #4 — 예전엔 상단 줄로 빠졌다).
+  useReturnFocus();
   const titleKey = hook !== undefined && proxy !== undefined ? `${F}.title-both` : proxy !== undefined ? `${F}.title-proxy` : `${F}.title-hooks`;
   const allNoop = (!hook || hook.noop) && (!proxy || proxy.noop);
 
@@ -204,6 +207,7 @@ export interface UndoConfirmProps {
 }
 
 export function UndoConfirm({ t, kind, when, busy, onConfirm, onCancel }: UndoConfirmProps): ReactElement {
+  useReturnFocus();
   // 키는 통째로 적는다 — 언어리소스 미사용 검사가 정확한 키로 읽는다.
   const text = kind === 'proxy'
     ? t('ui:settings-view.sheet.proxy-undo.confirm', { when })
@@ -235,6 +239,7 @@ export interface GraphRestartConfirmProps {
  * 관계 그래프 [다시 시작] 확인 — 파일을 바꾸지 않으므로 미리보기 없이 무엇을 하는지 한 줄과 확인 버튼만.
  */
 export function GraphRestartConfirm({ t, busy, onConfirm, onCancel }: GraphRestartConfirmProps): ReactElement {
+  useReturnFocus();
   const apply = t('ui:settings-view.sheet.action.restart');
   return (
     <div className="hook-preview" data-graph-restart-confirm role="group" aria-label={apply}>
