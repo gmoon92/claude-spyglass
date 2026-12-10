@@ -7,7 +7,9 @@
  * 책임:
  *   - judgeTray: 앱 메인 프로세스가 아는 것(서버 응답·서버 종료 관측·업데이트 진행)과 /api/status·한도·손볼 세션으로
  *     모양 4개 중 하나와 ① 줄 종류를 정한다. 겹치면 앞이 보인다: 판정 전 → 끊김 → 주의 → 정상. 색·움직임은 쓰지 않는다.
- *   - trayMenuRows: 판정 + ②③④⑤ 값 → 메뉴 줄(문구·누르면 할 일·단축키·누를 수 있는지). electron Menu 로 바꾸는 것은 tray.js.
+ *   - trayMenuRows: 판정 + ②③④⑤ 값 → 메뉴 줄(제목·값·부제목·누르면 할 일·단축키). menuItemText 가 Electron 의
+ *     label·sublabel 로 옮기고(배지 없음 → 가장 가까운 표현), electron Menu 로 바꾸는 것은 tray.js.
+ *   - trayIcon: 모양·막대 밝기 → 아이콘 파일(주의·끊김 색 점 두 벌, 나머지 템플릿).
  *   - trayBesideText: 아이콘 옆 글자 — 한도 경고 "82%"·막힘 "15:40", 그 밖에는 없음.
  *   - trayTooltip: "spyglass · 정상" — 툴팁·VoiceOver 가 읽는다.
  *   업데이트는 아이콘에 올리지 않는다(메뉴 ⑤ 만).
@@ -111,8 +113,8 @@ function resetLabel(resetsAt, now, locale) {
 }
 
 /** 평소의 몇 배 — 유효 숫자 두 자리(1.3, 0.13, 13). 계산은 서버(/api/usage/today), 여기서는 보이는 자리만 정한다. */
-function ratioLabel(ratio) {
-  return String(Number(ratio.toPrecision(2)));
+function ratioValue(ratio) {
+  return Number(ratio.toPrecision(2));
 }
 
 /**
@@ -125,21 +127,24 @@ export function trayBesideText(j, ctx) {
   if (j.shape !== 'warning' || !j.quota) return '';
   return j.quota.status === 'rejected'
     ? resetLabel(j.quota.resetsAt, ctx.now, ctx.locale)
-    : desktopText(ctx.locale).tray.besidePercent(Math.round(j.quota.pct));
+    : desktopText(ctx.locale).tray.percent(Math.round(j.quota.pct));
 }
 
-/** ④ 에 보이는 손볼 세션 수 — 넘치면 "손볼 세션 n개 더…" 한 줄(기획 상태 변형). */
+/** ④ 에 보이는 손볼 세션 수 — 넘치면 "세션 더 보기 n개" 한 줄(기획 상태 변형). */
 const ATTENTION_ROWS = 3;
 
 /**
  * @typedef {{ type: 'open', path: string } | { type: 'restart-server' } | { type: 'show-recovery' } | { type: 'copy-diagnostics' } | { type: 'update' } | { type: 'quit' }} TrayAction
- * @typedef {{ type?: 'separator', label?: string, enabled?: boolean, action?: TrayAction, accelerator?: string }} TrayRow
+ * @typedef {{ type?: 'separator', label?: string, value?: string, detail?: string, enabled?: boolean, action?: TrayAction, accelerator?: string }} TrayRow
+ *   label = 이름(메뉴 제목), value = 값(시안의 시스템 배지 — %·배·개·회·버전), detail = 보조 정보(시안의 부제목).
  */
 
 /**
- * 메뉴 줄 — ① 상태(+ 끊김이면 마지막 확인, 다시 시작 실패면 진단 정보 복사), ② 한도, ③ 오늘, ④ 손볼 세션, ⑤ 업데이트,
- * 구분선, ⑥ 열기, ⑦ 종료. 조건이 맞지 않는 줄은 아예 나오지 않는다:
+ * 메뉴 줄 — 사용자가 합격시킨 수정 시안(허브 `.claude/docs/design/spyglass-layout/menubar.js` rowsFor)대로 한 줄 = 한 정보.
+ * 묶음 ① 상태(+ 다시 시작 실패면 진단 정보 복사) / ② 한도(주간·5시간 각 한 줄) / ③ 오늘 / ④ 손볼 세션 / ⑤ 업데이트 /
+ * ⑥ 열기 ⑦ 종료. 비지 않은 묶음 사이에 구분선. 조건이 맞지 않는 줄은 아예 나오지 않는다:
  *   - ②③④ 는 연결돼 있고(끊김·판정 전 아님) 첫 실행이 아닐 때만 — 끊긴 동안 오래된 숫자를 숨긴다(기획 확정 5).
+ *     끊긴 동안 ① 부제목은 "마지막 확인 ○분 전".
  *   - ⑤ 는 업데이트 중·첫 실행이 아니면 끊긴 동안에도 남는다(훅 미등록 + 업데이트 시안).
  * 메뉴가 열려 있는 동안 줄 순서를 바꾸지 않는다 — 여기서 늘 같은 순서로 만들고, tray.js 는 열려 있는 동안 다시 그리지 않는다.
  * @param {TrayJudgement} j
@@ -147,69 +152,136 @@ const ATTENTION_ROWS = 3;
  *   now: number, managedMode: string, locale?: string | null,
  *   limits?: import('./tray-data.js').Limits | null, today?: { ratio: number | null, sessions: number } | null,
  *   attention?: import('./tray-data.js').AttentionItem[], masked?: boolean, update?: { version: string } | null,
- * }} ctx 2·3단계 값이 없으면 ①⑥⑦ 만(1단계)
+ * }} ctx 2·3단계 값이 없으면 ①⑥⑦ 만
  * @returns {TrayRow[]}
  */
 export function trayMenuRows(j, ctx) {
   const t = desktopText(ctx.locale).tray;
-  const rows = [];
-  const status = (label, action) => rows.push(action ? { label, enabled: true, action } : { label, enabled: false });
+  const reset = (at) => t.resetAt(resetLabel(at, ctx.now, ctx.locale));
+  const lastCheck = t.lastCheck(ago(t, ctx.now, j.lastOkAt ?? ctx.now));
+  /** 줄 하나 — action 이 없으면 누를 수 없는 안내 줄. 빈 값·빈 부제목은 싣지 않는다. */
+  const row = (label, { value, detail, action } = {}) => ({
+    label,
+    ...(value ? { value } : {}),
+    ...(detail ? { detail } : {}),
+    enabled: Boolean(action),
+    ...(action ? { action } : {}),
+  });
+  const open = (path) => ({ type: 'open', path });
+
+  // ① 상태
+  const status = [];
   switch (j.line) {
-    case 'updating': status(t.updating); break;
-    case 'checking': status(t.checking); break;
-    case 'first-run': status(t.firstRun, { type: 'open', path: '/' }); break;
-    case 'server-stopped': status(t.serverStopped, { type: 'restart-server' }); break;
-    case 'restart-failed': status(t.restartFailed, { type: 'show-recovery' }); break;
-    case 'external-down': status(t.externalDown, { type: 'show-recovery' }); break;
-    case 'hooks': status(t.hooks, { type: 'open', path: '/settings#hooks' }); break;
+    case 'updating': status.push(row(t.updating, { detail: t.updatingDetail })); break;
+    case 'checking': status.push(row(t.checking)); break;
+    case 'first-run': status.push(row(t.firstRun, { detail: t.firstRunDetail, action: open('/') })); break;
+    case 'server-stopped': status.push(row(t.serverStopped, { detail: lastCheck, action: { type: 'restart-server' } })); break;
+    case 'restart-failed':
+      status.push(row(t.restartFailed, { detail: lastCheck, action: { type: 'show-recovery' } }));
+      status.push(row(t.copyDiagnostics, { action: { type: 'copy-diagnostics' } }));
+      break;
+    case 'external-down': status.push(row(t.externalDown, { detail: lastCheck, action: { type: 'show-recovery' } })); break;
+    case 'hooks': status.push(row(t.hooks, { detail: lastCheck, action: open('/settings#hooks') })); break;
     // 홈에 한도 칸 앵커가 아직 없다 — 홈으로(시안 목적지 "홈 → 구독 한도").
-    case 'quota-rejected': status((j.quota.window === 'five' ? t.quotaRejectedFive : t.quotaRejectedWeek)(resetLabel(j.quota.resetsAt, ctx.now, ctx.locale)), { type: 'open', path: '/' }); break;
-    case 'gap': status(t.gap, { type: 'open', path: '/' }); break;
+    case 'quota-rejected':
+      status.push(row(j.quota.window === 'five' ? t.quotaRejectedFive : t.quotaRejectedWeek, { detail: reset(j.quota.resetsAt), action: open('/') }));
+      break;
+    case 'gap': status.push(row(t.gap, { action: open('/') })); break;
     // 설정 화면에 저장 공간 구역(앵커)이 아직 없다 — 설정 첫 화면으로(SettingsSheet SETTINGS_SECTION_IDS).
-    case 'disk': status(t.disk, { type: 'open', path: '/settings' }); break;
-    default: status(t.normal(ago(t, ctx.now, j.lastEventAt ?? ctx.now)), { type: 'open', path: '/' });
+    case 'disk': status.push(row(t.disk, { action: open('/settings') })); break;
+    default: status.push(row(t.normal, { detail: t.lastRecord(ago(t, ctx.now, j.lastEventAt ?? ctx.now)), action: open('/') }));
   }
-  // 끊긴 동안에는 오래된 숫자 대신 "마지막 확인 ○분 전" 만 남긴다(기획 확정 5).
-  if (j.shape === 'offline') rows.push({ label: t.lastCheck(ago(t, ctx.now, j.lastOkAt ?? ctx.now)), enabled: false });
-  if (j.line === 'restart-failed') rows.push({ label: t.copyDiagnostics, enabled: true, action: { type: 'copy-diagnostics' } });
 
   const connected = j.shape !== 'offline' && j.shape !== 'pending';
   const showDetail = connected && j.line !== 'first-run';
-  const open = (label, path) => rows.push({ label, enabled: true, action: { type: 'open', path } });
+
+  // ② 한도 — 주간·5시간 각각 한 줄(시안 순서: 주간 먼저). 값이 없으면 묶음째 없다.
+  const quota = [];
   if (showDetail && ctx.limits) {
-    // ② 한도 — 네이티브 메뉴는 줄 하나에 두 줄 글자·굵은 글씨를 못 쓴다(Electron MenuItem 에 글꼴 굵기 없음): 창마다 한 줄.
-    if (ctx.limits.five) open(t.quotaFive(Math.round(ctx.limits.five.pct), resetLabel(ctx.limits.five.resetsAt, ctx.now, ctx.locale)), '/');
-    if (ctx.limits.week) open(t.quotaWeek(Math.round(ctx.limits.week.pct), resetLabel(ctx.limits.week.resetsAt, ctx.now, ctx.locale)), '/');
-  }
-  if (showDetail && ctx.today) {
-    // ③ 오늘 — 평소 대비(서버 ratio)가 있으면 그것, 없으면(기록 부족·옛 서버) 세션 수, 오늘 기록 0 이면 줄 없음.
-    if (ctx.today.ratio !== null) open(t.todayRatio(ratioLabel(ctx.today.ratio)), '/');
-    else if (ctx.today.sessions > 0) open(t.todaySessions(ctx.today.sessions), '/');
-  }
-  const attention = showDetail ? ctx.attention ?? [] : [];
-  attention.slice(0, ATTENTION_ROWS).forEach((a, i) => {
-    // ④ 가리기가 켜져 있으면 이름 대신 번호 — 화면 공유 중 메뉴를 열어도 세션 이름이 드러나지 않게(기획 결정 2).
-    const name = ctx.masked ? t.maskedSession(i + 1) : a.name;
-    const reason = a.reason.kind === 'failures' ? t.attentionFailures(a.reason.tool, a.reason.streak) : t.attentionContext(a.reason.pct);
-    // 세션 상세는 아직 주소로 열 수 없다(웹이 ?session= 을 읽으면 그 세션) — 지금은 홈이 열린다.
-    open(t.attentionRow(name, reason), `/?session=${encodeURIComponent(a.id)}`);
-  });
-  if (attention.length > ATTENTION_ROWS) open(t.attentionMore(attention.length - ATTENTION_ROWS), '/');
-  if (ctx.update && j.line !== 'updating' && j.line !== 'first-run') {
-    rows.push({ label: t.update(ctx.update.version), enabled: true, action: { type: 'update' } });
+    for (const [key, name] of [['week', t.quotaWeek], ['five', t.quotaFive]]) {
+      const w = ctx.limits[key];
+      if (w) quota.push(row(name, { value: t.percent(Math.round(w.pct)), detail: reset(w.resetsAt), action: open('/') }));
+    }
   }
 
-  // 업데이트로 다시 시작하는 몇 초 동안은 ⑥⑦ 을 흐리게(시안 "업데이트 중").
+  // ③ 오늘 — 평소 대비(서버 ratio)가 있으면 사용량, 없으면(기록 부족·옛 서버) 세션 수, 오늘 기록 0 이면 줄 없음.
+  const today = [];
+  if (showDetail && ctx.today) {
+    if (ctx.today.ratio !== null) today.push(row(t.todayUsage, { value: t.ratio(ratioValue(ctx.today.ratio)), detail: t.todayUsageDetail, action: open('/') }));
+    else if (ctx.today.sessions > 0) today.push(row(t.todaySessions, { value: t.count(ctx.today.sessions), action: open('/') }));
+  }
+
+  // ④ 손볼 세션 — 가리기가 켜져 있으면 이름 대신 번호(화면 공유 중 메뉴를 열어도 세션 이름이 드러나지 않게, 기획 결정 2).
+  const attention = showDetail ? ctx.attention ?? [] : [];
+  const sessions = attention.slice(0, ATTENTION_ROWS).map((a, i) => row(ctx.masked ? t.maskedSession(i + 1) : a.name, a.reason.kind === 'failures'
+    ? { value: t.times(a.reason.streak), detail: t.attentionFailures(a.reason.tool), action: open(`/?session=${encodeURIComponent(a.id)}`) }
+    // 세션 상세는 아직 주소로 열 수 없다(웹이 ?session= 을 읽으면 그 세션) — 지금은 홈이 열린다.
+    : { value: t.percent(a.reason.pct), detail: t.attentionContext, action: open(`/?session=${encodeURIComponent(a.id)}`) }));
+  if (attention.length > ATTENTION_ROWS) sessions.push(row(t.attentionMore, { value: t.count(attention.length - ATTENTION_ROWS), action: open('/') }));
+
+  // ⑤ 업데이트 — 버전은 배지, 누르면 기존 확인 창.
+  const update = ctx.update && j.line !== 'updating' && j.line !== 'first-run'
+    ? [row(t.update, { value: ctx.update.version, action: { type: 'update' } })]
+    : [];
+
+  // ⑥⑦ — 업데이트로 다시 시작하는 몇 초 동안은 흐리게. 외부 서버(brew services 등)에 붙어 있으면 앱을 꺼도 서버는 계속 돈다 —
+  //   그 설명은 메뉴가 아니라 종료 확인 창(quit-guard) 몫이다(시안 "기록 영향은 확인 창에 표시").
   const usable = j.line !== 'updating';
-  rows.push({ type: 'separator' });
-  rows.push({ label: t.open, enabled: usable, accelerator: 'CommandOrControl+O', action: { type: 'open', path: '/' } });
-  rows.push({
-    // 외부 서버(brew services 등)에 붙어 있으면 앱을 꺼도 서버는 계속 돈다.
-    label: ctx.managedMode === 'attached' ? t.quitExternal : t.quit,
-    enabled: usable, accelerator: 'CommandOrControl+Q', action: { type: 'quit' },
-  });
+  const app = [
+    { label: t.open, enabled: usable, accelerator: 'CommandOrControl+O', action: open('/') },
+    { label: ctx.managedMode === 'attached' ? t.quitExternal : t.quit, enabled: usable, accelerator: 'CommandOrControl+Q', action: { type: 'quit' } },
+  ];
+
+  const rows = [];
+  for (const group of [status, quota, today, sessions, update, app]) {
+    if (group.length === 0) continue;
+    if (rows.length > 0) rows.push({ type: 'separator' });
+    rows.push(...group);
+  }
   return rows;
 }
+
+/**
+ * 메뉴 줄 → Electron MenuItem 의 label·sublabel. MenuItem 에는 시안의 "시스템 배지" 가 없다(Electron 42
+ * MenuItemConstructorOptions — label·sublabel·toolTip·accelerator 뿐, 글꼴·탭 정렬 없음). 그래서 가장 가까운 표현으로:
+ *   - macOS 14.4+: 값은 제목 뒤(언어별 간격), 보조 정보는 sublabel(제목 아래 작은 둘째 줄).
+ *   - 그보다 낮으면 sublabel 이 보이지 않는다 → 시안의 "한 줄 호환안": 제목·값·보조 정보를 한 줄로.
+ * @param {TrayRow} r
+ * @param {{ sublabel: boolean, locale?: string | null }} o
+ * @returns {{ label: string, sublabel?: string }}
+ */
+export function menuItemText(r, o) {
+  const gap = desktopText(o.locale).tray.oneLineGap;
+  if (!o.sublabel) return { label: [r.label, r.value, r.detail].filter(Boolean).join(gap) };
+  const label = r.value ? [r.label, r.value].join(gap) : r.label;
+  return r.detail ? { label, sublabel: r.detail } : { label };
+}
+
+/**
+ * MenuItem.sublabel 이 보이는가 — macOS 14.4 이상(Electron 42 electron.d.ts "Available in macOS >= 14.4").
+ * @param {string} platform process.platform
+ * @param {string} version process.getSystemVersion() — 예 '14.4.1'
+ */
+export function supportsSublabel(platform, version) {
+  if (platform !== 'darwin') return false;
+  const [major, minor] = String(version).split('.').map((n) => Number(n) || 0);
+  return major > 14 || (major === 14 && minor >= 4);
+}
+
+/**
+ * 아이콘 파일 — 기획자 대장 결정(2026-12-11): 주의·끊김에만 작은 색 점(모양은 그대로 — 색을 못 봐도 구분), 정상·판정 전은
+ * 흑백 템플릿. 색 점 이미지는 템플릿이 아니라 macOS 가 색을 바꿔 주지 않으므로 밝은·어두운 막대용 두 벌을 고른다.
+ * @param {TrayShape} shape
+ * @param {boolean} dark 메뉴 막대가 어두운가
+ * @returns {{ file: string, template: boolean }}
+ */
+export function trayIcon(shape, dark) {
+  if (shape === 'warning' || shape === 'offline') return { file: `tray-${shape}-${dark ? 'dark' : 'light'}.png`, template: false };
+  return { file: `tray-${shape}Template.png`, template: true };
+}
+
+/** 모양 → 툴팁 이름 키(평평한 문구 키). */
+const SHAPE_KEYS = { pending: 'shapePending', offline: 'shapeOffline', warning: 'shapeWarning', normal: 'shapeNormal' };
 
 /**
  * 툴팁 — 앱 이름과 상태. VoiceOver 가 메뉴 막대 항목을 이 이름으로 읽는다.
@@ -218,5 +290,5 @@ export function trayMenuRows(j, ctx) {
  */
 export function trayTooltip(shape, locale) {
   const t = desktopText(locale).tray;
-  return t.tooltip(t.shapes[shape]);
+  return t.tooltip(t[SHAPE_KEYS[shape]]);
 }
