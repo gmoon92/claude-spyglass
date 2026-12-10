@@ -1158,7 +1158,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dhd-verdict > span { grid-column: 1 / -1; color: var(--text-3); font-size: 12px; }
 .dhd-verdict strong { font-family: var(--font-data); font-size: 28px; line-height: 1; color: var(--text-1); }
 .dhd-verdict strong small { font-size: .5em; color: var(--text-3); margin-left: 2px; }
-.dhd-verdict strong[data-dhd="count"] { font-size: 20px; }
+.dhd-verdict strong [data-ratio="count"] { font-family: var(--font-ui); font-size: 18px; }
 .dhd-verdict p { margin: 0; padding-bottom: 3px; color: var(--text-2); }
 .dhd-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-2); margin: 0; }
 .dhd-counts dt { color: var(--text-3); font-size: 11px; }
