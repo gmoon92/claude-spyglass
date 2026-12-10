@@ -44,6 +44,7 @@ import { registerServedEndpoints } from '@spyglass/types';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
 import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
 import { startPromptOriginBackfill } from '../hook/prompt-origin-backfill';
+import { startSlashCommandBackfill } from '../hook/slash-command-backfill';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -167,15 +168,23 @@ export function startServer(options: {
     const knownCwds = discoverKnownCwds(dbInstance);
     logVerbose(`[Server] meta-docs known cwds discovered: ${knownCwds.length}`);
 
+    // DF4: 이전 프롬프트 행의 직접 호출(/이름) 채우기는 카탈로그에 있는 이름만 남기므로 **카탈로그 동기화가 끝난 뒤**
+    //  시작한다(먼저 돌면 프로젝트 스킬을 못 찾아 그 호출을 영영 놓친다 — 채우기는 한 번만 돈다).
+    const target = db;
+    const startSlashBackfill = (): void => {
+      startSlashCommandBackfill(dbInstance, getActiveKey(), () => target === db);
+    };
     if (knownCwds.length <= 10) {
       // 적으면 동기 부팅 (즉시 일관성 확보).
       bootstrapMetaDocsSync(dbInstance, { activeCwds: knownCwds });
+      startSlashBackfill();
     } else {
       // 많으면 글로벌만 동기 처리, cwd별 동기화는 백그라운드로.
       bootstrapMetaDocsSync(dbInstance);
       setImmediate(() => {
         try {
           syncAllKnownCwds(dbInstance, { force: true });
+          startSlashBackfill();
         } catch (err) {
           console.error('[Server] meta-docs background syncAllKnownCwds failed:', err);
         }

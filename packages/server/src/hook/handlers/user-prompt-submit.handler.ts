@@ -19,7 +19,7 @@ import type { HookEventHandler, HookContext } from '../event-handler';
 import { resolveTranscriptContext } from '../transcript-context';
 import { extractHookAuditMeta } from '../audit-meta';
 import { processHookEvent } from '../processor';
-import { extractSlashCommand } from '../slash-command';
+import { resolveSlashCommand } from '../slash-command';
 import { classifyPromptOrigin } from '../prompt-origin';
 import { makeRequestId, deriveTokensConfidence } from './_shared';
 
@@ -45,12 +45,12 @@ export class UserPromptSubmitHandler implements HookEventHandler {
         + `override='${modelOverride ?? ''}' → finalModel='${finalPromptModel ?? '(undefined)'}'`,
     );
 
-    // v24: prompt에 <command-name>/foo</command-name>가 포함되면 슬래시 커맨드 호출.
-    //  Behavior Definitions 카탈로그(type='command')와 직접 매칭하려고 별도 컬럼에 정규화 저장.
+    // DF4(ADR-008 결정 4): 첫 줄 `/이름` 이 카탈로그(스킬·명령)에 있으면 직접 호출 — slash_command 에 저장.
+    //  규칙은 slash-command.ts 하나. 내장 명령(/login)·경로(/Users/…)는 저장하지 않는다.
     const promptText = typeof (raw as { prompt?: unknown }).prompt === 'string'
       ? (raw as { prompt: string }).prompt
       : undefined;
-    const slashCommand = extractSlashCommand(promptText);
+    const slashCommand = resolveSlashCommand(db, promptText);
 
     const payload: NormalizedHookPayload = {
       id: makeRequestId('prompt', now),

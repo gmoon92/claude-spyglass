@@ -414,7 +414,13 @@ export function listMetaDocsWithUsage(
     )
     GROUP BY tool_name, tool_detail
     UNION ALL
-    SELECT 'command', slash_command, COUNT(*),
+    -- 직접 호출(\`/이름\`, DF4): 같은 이름의 command 문서가 있으면 command, 없고 skill 문서가 있으면 skill 로 센다
+    --   (스킬도 \`/commit\` 처럼 직접 부른다 — type 이 아니라 이름으로 맞춘다, ADR-008 결정 4·M1). 한 곳에만 센다.
+    SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM meta_documents m WHERE m.type = 'command' AND m.name = slash_command AND m.deleted_at IS NULL) THEN 'command'
+        WHEN EXISTS (SELECT 1 FROM meta_documents m WHERE m.type = 'skill' AND m.name = slash_command AND m.deleted_at IS NULL) THEN 'skill'
+        ELSE 'command'
+      END, slash_command, COUNT(*),
       COALESCE(SUM(${rowTokensSql()}), 0),
       COALESCE(SUM(duration_ms),  0),
       MAX(timestamp), MIN(timestamp)
@@ -431,7 +437,15 @@ export function listMetaDocsWithUsage(
     : [rangeFrom, rangeTo, rangeFrom, rangeTo];
 
   const sql = `
-    WITH usage AS (${usageCte})
+    WITH usage_raw AS (${usageCte}),
+    -- 스킬 문서는 Skill 도구 호출 행과 직접 호출 행 둘이 올 수 있어 (type, name) 으로 한 번 더 합친다.
+    usage AS (
+      SELECT type, name,
+        SUM(invocations) AS invocations, SUM(total_tokens) AS total_tokens, SUM(total_duration_ms) AS total_duration_ms,
+        MAX(last_used_at) AS last_used_at, MIN(first_used_at) AS first_used_at
+      FROM usage_raw
+      GROUP BY type, name
+    )
     SELECT
       d.id              AS id,
       d.type            AS type,
