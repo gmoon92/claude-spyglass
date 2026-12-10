@@ -591,11 +591,14 @@ export {
 export { getCasStats, type CasStats } from './queries/cas-stats';
 
 // 허브 연동 요약 — 서브에이전트 종류 × 실제 모델 사용량 (GET /api/stats/subagents)
+// + 세션 상세 칩에 붙일 실행별 실제 사용량 (GET /api/sessions/:id/subagent-usage)
 export {
+  getSessionSubagentRuns,
   getSubagentUsage,
   modelTier,
   parseModelTier,
   type ModelTier,
+  type SessionSubagentRun,
   type SubagentUsageOptions,
   type SubagentUsageRow,
 } from './queries/stats/subagent-usage';

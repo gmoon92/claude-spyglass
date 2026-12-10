@@ -5,13 +5,14 @@
  *   srp-redesign Phase 2: api.ts(406줄) 분해 결과.
  *   변경 이유: "세션 조회·세션별 자식 데이터 제공 정책 변경".
  *
- *   포함 라우트 (10개):
+ *   포함 라우트 (11개):
  *   - GET /api/sessions
  *   - GET /api/sessions/active
  *   - GET /api/sessions/:id/requests
  *   - GET /api/sessions/:id/stats
  *   - GET /api/sessions/:id/turns  (?payload=0, ?limit=N 최근 N턴, ?since_turn=N turn_index>N)
  *   - GET /api/sessions/:id/tool-stats
+ *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
  *   - GET /api/sessions/:id/events
  *   - GET /api/sessions/:id  (catch-all — 마지막에 배치)
  *   - GET /api/projects/:name/sessions
@@ -35,6 +36,7 @@ import {
   getRequestStatsBySession,
   getSessionById,
   getSessionsByProject,
+  getSessionSubagentRuns,
   getSessionToolStats,
   getTurnsBySession,
   getTurnPayloads,
@@ -171,6 +173,23 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
       has_low_confidence: (r.confidence_low_count ?? 0) + (r.confidence_error_count ?? 0) > 0,
     }));
     return jsonResponse({ success: true, data });
+  }
+
+  // GET /api/sessions/:id/subagent-usage — 칩 숫자(부모 호출분)와 달리 서브에이전트가 스스로 쓴 양.
+  // 없는 세션은 404 로 "실행 없음(빈 배열)" 과 구분한다.
+  const subagentUsageMatch = path.match(/^\/api\/sessions\/([^/]+)\/subagent-usage$/);
+  if (subagentUsageMatch && method === 'GET') {
+    const sessionId = decodeURIComponent(subagentUsageMatch[1]);
+    if (!getSessionById(db, sessionId)) {
+      return jsonResponse({ success: false, error: 'Session not found' }, 404);
+    }
+    const data = getSessionSubagentRuns(db, sessionId);
+    const meta = {
+      total: data.length,
+      linked: data.filter((r) => r.agent_tool_use_id !== null).length,
+      tokens_total: data.reduce((sum, r) => sum + r.tokens_total, 0),
+    };
+    return jsonResponse({ success: true, data, meta });
   }
 
   // GET /api/sessions/:id/events — events 라우터에서도 매칭되지만 ordering으로 여기서 먼저
