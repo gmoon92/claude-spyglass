@@ -99,7 +99,7 @@ const ID_COLUMNS = [
   'proxy_tool_uses.tool_use_id', 'proxy_tool_uses.api_request_id', 'proxy_tool_uses.tool_name',
   'request_payloads.request_id', 'request_payloads.payload_algo',
   'requests.id', 'requests.session_id', 'requests.type', 'requests.tool_name', 'requests.turn_id', 'requests.model',
-  'requests.source', 'requests.tool_use_id', 'requests.event_type', 'requests.tokens_confidence',
+  'requests.source', 'requests.prompt_origin', 'requests.tool_use_id', 'requests.event_type', 'requests.tokens_confidence',
   'requests.tokens_source', 'requests.parent_tool_use_id', 'requests.api_request_id', 'requests.permission_mode',
   'requests.agent_id', 'requests.agent_type', 'requests.preview_algo',
   'sessions.id', 'sessions.project_name', 'sessions.orca_terminal', 'sessions.hub_role',
