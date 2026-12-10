@@ -54,6 +54,13 @@ export const serverUpgradeOffer = createUpdateOffer();
 /** 서버 업그레이드 다시 시작 전 확인·완료 후 화면 다시 불러오기 — offerServerUpgrade 가 받는다. */
 let serverUpgradeHooks = { confirm: async () => true, onRestarted: () => {} };
 let serverUpgrading = false;
+/**
+ * 앱 종료 요청이 들어왔는가 — main.js before-quit 가 켜고, 사용자가 종료 확인을 취소하면 끈다.
+ * 확인 창이 열린 채 종료 요청이 오면 모달이 사용자 클릭 없이 끝나는데, 부모 창 없는 macOS 확인 창은 그 결과(
+ * NSModalResponseCancel = 0)를 첫 버튼(= 진행)과 구별하지 못한다(Electron message_box_mac.mm — runModal 반환값을
+ * 그대로 response 로 넘긴다). 그래서 response 만 믿지 않고, 종료 중이면 확인 뒤에도 brew 를 돌리지 않는다.
+ */
+let quitting = false;
 /** brew 가 아직 새 버전을 모르는(tap 갱신 전) 릴리스 — TAP_RETRY_MS 뒤 다시 시도한다(update-retry.js). */
 const tapRetry = createTapRetryGate();
 /** 최신 태그를 물어볼 서버 origin — startAutoUpdate 가 정한다. 그 전(서버 준비 전)의 확인은 실패로 처리. */
@@ -111,6 +118,11 @@ export function isRelaunchingForUpdate() {
   return relaunchingForUpdate;
 }
 
+/** 종료 요청 표시 — main.js before-quit(켜기)·종료 확인 취소(끄기). */
+export function setQuitting(on) {
+  quitting = on === true;
+}
+
 /**
  * tap 이 새 버전을 알면 제안을 기록하고 알린다(설치 없음).
  * @returns {Promise<'offered' | 'not-ready' | 'skipped' | 'unknown'>}
@@ -139,8 +151,9 @@ async function offerViaBrew(release, interactive) {
  */
 export async function applyUpdate() {
   const offer = updateOffer.get();
-  if (!offer || upgrading) return;
+  if (!offer || upgrading || quitting) return;
   if (!(await confirmRestart(offer.version))) return;
+  if (quitting) return; // 확인 창이 열린 동안 종료 요청 — 창이 사용자 클릭 없이 0 으로 끝났을 수 있다(setQuitting 참고)
   upgrading = true;
   updateOffer.setInstalling(true);
   const t = text();
@@ -195,7 +208,7 @@ export async function checkForUpdates(opts = {}) {
       const { response } = await dialog.showMessageBox({ type: 'info', title: t.available.title,
         message: t.available.message(latest), detail: t.available.current(app.getVersion()),
         buttons: [t.available.ok, t.later], defaultId: 0, cancelId: 1 });
-      if (response === 0) await applyUpdate();
+      if (response === 0 && !quitting) await applyUpdate();
       return;
     }
     if (state === 'not-ready') {
@@ -250,8 +263,9 @@ export function offerServerUpgrade(server, hooks = {}) {
 /** 사용자가 누른 서버 맞추기 — 확인(활성 세션) → brew upgrade + services restart → 화면 다시 불러오기. */
 export async function applyServerUpgrade() {
   const offer = serverUpgradeOffer.get();
-  if (!offer || serverUpgrading) return;
+  if (!offer || serverUpgrading || quitting) return;
   if (!(await serverUpgradeHooks.confirm(offer.version))) return;
+  if (quitting) return; // 확인 창이 열린 동안 종료 요청(setQuitting 참고)
   serverUpgrading = true;
   serverUpgradeOffer.setInstalling(true);
   try {

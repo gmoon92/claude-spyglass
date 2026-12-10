@@ -36,7 +36,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureServer, shutdownServer, getManagedMode } from './server-process.js';
 import { buildAppMenu } from './menu.js';
-import { startAutoUpdate, offerServerUpgrade, isRelaunchingForUpdate, updateOffer, serverUpgradeOffer, applyUpdate } from './auto-updater.js';
+import { startAutoUpdate, offerServerUpgrade, isRelaunchingForUpdate, updateOffer, serverUpgradeOffer, applyUpdate, setQuitting } from './auto-updater.js';
 import {
   countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions, updateConfirmOptions,
   shouldConfirmServerRestart, serverRestartConfirmOptions,
@@ -221,6 +221,9 @@ app.on('activate', () => {
 let shuttingDown = false;
 let confirming = false;
 app.on('before-quit', async (event) => {
+  // 종료 요청 표시 — 업데이트·서버 맞추기 확인 창이 열려 있으면 그 창이 사용자 클릭 없이 끝나도 brew 를 돌리지 않는다
+  //   (auto-updater setQuitting). 사용자가 아래 종료 확인을 취소하면 다시 끈다.
+  setQuitting(true);
   if (shuttingDown) return;
   event.preventDefault();
   if (confirming) return; // 확인 창이 열린 채 다시 종료를 누른 경우 — 창을 겹쳐 띄우지 않는다
@@ -234,7 +237,7 @@ app.on('before-quit', async (event) => {
       : null;
     if (shouldConfirmQuit({ managedMode, relaunching, count })) {
       const { response } = await dialog.showMessageBox(quitConfirmOptions(count, app.getLocale()));
-      if (response !== 0) return; // 취소
+      if (response !== 0) { setQuitting(false); return; } // 취소 — 앱을 계속 쓴다
     }
   } finally {
     confirming = false;
