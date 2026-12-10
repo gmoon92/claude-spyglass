@@ -10,7 +10,7 @@
 //   - ErrorBanner: SSE onError → connected=false 시 노출, onRetry 는 강제 reload(원본 retryBtn 동치).
 //     SSE 생명주기(onOpen/onError)는 본 셸이 보유한 connected 상태와 SSEBinding 으로 결선.
 //   - 도움말: 상단 줄 `?`(onHelp) — 꼬리말은 없앴다(시안에 없음).
-//   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 배지(StoreUpdateBadge)·확인 창(UpdateDialog)·띠(UpdateBands).
+//   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 상단 줄 배지(TopUpdateBadge — 한 곳)·확인 창(UpdateDialog)·띠(UpdateBands).
 //   - DashboardWarning: useVersionCheck.isShallow + localStorage dismiss(원본 SHALLOW_DISMISS_KEY).
 //
 // SSR 안전: 모든 fetch/EventSource 는 useEffect(useSSE/useVersionCheck) 안 → renderToStaticMarkup 미발화.
@@ -31,11 +31,13 @@ import { AppStatusBar } from './AppStatusBar';
 import { TopStatus, useTopStatus } from '../features/topbar/TopStatus';
 import { useDocsToFix } from '../features/topbar/use-top-data';
 import { QuotaChip } from '../features/topbar/QuotaChip';
+import { TopUpdateBadge } from '../features/topbar/TopUpdateBadge';
+import { MaskingBadge } from '../features/topbar/MaskingBadge';
 import { ErrorBanner } from './ErrorBanner';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
 import { DashboardWarning } from './DashboardWarning';
-import { StoreUpdateBadge, useVersionCheck } from '../features/dashboard';
+import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
 import { UpdateDialog } from '../features/update/UpdateDialog';
 import { UpdateBands } from '../features/update/UpdateBands';
@@ -168,7 +170,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       <div className="app-shell" data-testid="app-shell">
       <AppStatusBar
         status={<TopStatus view={topStatus} onGo={(path) => navigate(path)} />}
-        actions={<QuotaChip />}
+        actions={<><QuotaChip /><TopUpdateBadge /><MaskingBadge /></>}
         helpOpen={helpOpen}
         onHelp={onHelp}
       />
@@ -202,15 +204,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       </section>
       </div>
 
-      {/* fallback 배지(버그 #6) — 사이드바가 없는 모드(settings)에서만 노출한다. browse/metadocs 는
-          사이드바 footer(.left-panel-footer)가 배지를 소유하므로 여기선 숨긴다. 노드는 항상 마운트하고
-          body[data-app-mode] 게이트 CSS(.app-shell-update-badge — left-panel.css)로 visibility 만 제어:
-          (1) AppShell chrome 마운트 계약(app-shell.test SSR `update-badge--loading`) 보존,
-          (2) 과거 .app-shell 형제로 직접 둬 position 없는 width:100% 버튼이 footer 아래 전폭으로 깔리던
-              stray 제거. 배지는 version-store 구독(단일 폴러 결과)으로 controlled. */}
-      <div className="app-shell-update-badge">
-        <StoreUpdateBadge />
-      </div>
       <UpdateDialog
         open={updateFlow.open}
         info={updateFlow.info}

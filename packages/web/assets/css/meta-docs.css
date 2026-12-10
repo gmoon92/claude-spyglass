@@ -744,8 +744,7 @@ body[data-app-mode="metadocs"] #panelVerticalHandleBottom {
      3) #metaDocsSummaryCards   : auto — 요약 카드는 콘텐츠 높이만 차지 (가로 1줄)
      4) #metaDocsToolStats      : auto — 툴 사용 랭킹(cardToolCategories) 카드 높이만 차지
      5) (빈 filler 트랙)         : 1fr — 남는 세로 공간 흡수 → 위 트랙들이 stretch되어 카드가 길어지는 현상 방지
-     6) .left-panel-footer       : auto — update-badge가 한 줄로 컴팩트 노출.
-                                    `.left-panel-footer { grid-row-end: -1 }`(left-panel.css)와 함께 자식 개수 변동에도 안정.
+     6) (빈 트랙 — 업데이트 배지는 주 화면 v4 에서 상단 줄로 옮겼다)
 
    fallback 220px = 헤더 36 + thead 36 + 약 3 row(40px*3) = 약 192px 이상.
    사용자가 핸들을 드래그하면 --projects-panel-height inline px가 우선 적용. */

@@ -58,11 +58,12 @@ describe('AppShell — chrome 마운트', () => {
     expect(html).toContain('CONTENT');
   });
 
-  it('UpdateBadge(초기 loading)를 마운트하고, 확인 창·업데이트 띠는 업데이트가 없으면 그리지 않는다', () => {
+  it('업데이트가 없으면 상단 줄 업데이트 배지·확인 창·띠를 그리지 않는다(배지는 상단 줄 한 곳 — 사이드바 배지 없음)', () => {
     const html = renderShell(<div />);
-    expect(html).toContain('update-badge--loading'); // 폴링 미발화(SSR) → 초기 loading.
-    expect(html).not.toContain('update-dialog'); // state none → 창 없음.
-    expect(html).not.toContain('update-band');
+    expect(html).not.toContain('data-top-update'); // state none → 배지 없음.
+    expect(html).not.toContain('update-badge');
+    expect(html).not.toContain('update-dialog');
+    expect(html).not.toContain('data-band');
   });
 
   it('연결 정상 초기 상태 → ErrorBanner 미렌더(SSE onError 전)', () => {

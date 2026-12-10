@@ -12,7 +12,7 @@
 //   3) #browserSessionsSection (panel-section flex-section) — panel-header + 세션 테이블
 //   4) #panelVerticalHandleBottom        — 세션 ↔ obs 상하 분할
 //   5) #panelTools (panel-section tool-stats-section) — obs-panel 카드 3종
-//   6) .left-panel-footer                — update-badge
+//   6) (없음 — 업데이트 배지는 주 화면 v4 에서 상단 줄로 옮겼다)
 //   (.panel-resize-handle / #anomalyBadge 는 absolute/floating — grid 트랙 비대상.)
 //
 // 규칙 준수:
@@ -36,7 +36,6 @@ import {
   BurnRateCard,
   CacheHealthCard,
   LivePulseCard,
-  SidebarVersionFooter,
 } from '../dashboard';
 import { useObsCards } from './use-obs-cards';
 import { useSSEStore } from '../../stores/sse-store';
@@ -92,8 +91,6 @@ export function BrowseSidebar({
   const markResync = useSSEStore((s) => s.markResync);
   const { panelRef, widthHandleRef, vTopHandleRef, vBottomHandleRef, vProjectsRef, vSessionsRef, vToolsRef } =
     usePanelResize();
-  // 버전 배지 footer — version-store 구독·모달 결선·i18n 해석을 SidebarVersionFooter(단일 출처)가
-  //   캡슐화한다(버그 #6 + update-badge-position/i18n 회귀). 호출처는 라벨러를 주입하지 않는다.
 
   // 세션 패널 hint — 선택 → "p · n개", 미선택 → "모든 프로젝트 · n개"(미선택 = 모든 프로젝트, 프로젝트 선택 전체 적용).
   const sessionHint = selectedProject
@@ -210,11 +207,6 @@ export function BrowseSidebar({
           </div>
         </div>
       </div>
-
-      {/* ── 6) footer — update-badge(available 클릭 시 store.openModal → AppShell 모달). 레거시 .left-panel-footer.
-          browse·metadocs 공통 출처(SidebarVersionFooter)로 위치/스타일/로케일 정합(update-badge-position/i18n 회귀 해소).
-          모달(UpdateModal)은 AppShell 이 단일 소유(버그 #6) — 사이드바는 트리거 배지만 렌더한다. ── */}
-      <SidebarVersionFooter />
     </aside>
   );
 }

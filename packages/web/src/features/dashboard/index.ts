@@ -76,8 +76,6 @@ export { fetchModelUsage, fetchToolCategories, buildMetricQuery } from './metric
 
 // ── version-check / infra / request-types / tool-colors ──
 // version-check 모달/배지/폴링 (P4-09 chrome 이식)
-export { UpdateBadge, type UpdateBadgeProps } from './UpdateBadge';
-export { SidebarVersionFooter, StoreUpdateBadge } from './SidebarVersionFooter';
 export {
   createVersionCheckController,
   type VersionPayload,
