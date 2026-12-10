@@ -6,17 +6,28 @@
  *   최신 태그 확인은 서버 한 곳(version-checker)이 하고, 앱은 그 결과만 읽는다.
  *   앱이 attach 만 한 서버(brew services 등)여도 같은 /api/version 이라 값이 같다.
  *
+ *   서버가 답하지 못할 때만(서버를 못 띄움·꺼짐·태그 모름) 앱이 GitHub 에 직접 묻는다(4.16.2) — 서버 문제를 새 버전이
+ *   고쳤어도 앱이 알 길이 없었다. REST API 가 아니라 서버와 같은 `HEAD github.com/<repo>/releases/latest` 의 302
+ *   Location 을 읽는다(REST 한도와 무관, server version-checker.ts fetchLatestReleaseTag 와 같은 규칙).
+ *
  * 책임: 판단만 한다(electron 의존 없음 — 테스트 가능). 설치·알림·재시작은 auto-updater.js.
  *
  * 의존성: 서버 GET /api/version → { success, data: { latestTag, updateAvailable, checkStatus, ... } }
  *   updateAvailable 은 쓰지 않는다 — 서버 자신의 설치 버전과 비교한 값이라, 앱 버전과의 비교는 auto-updater 가 한다.
  *
- * 호출 흐름: auto-updater.checkForUpdates → fetchLatestRelease(fetchServerVersion → releaseFromVersion) → (compareSemver · installViaBrew)
+ * 호출 흐름: auto-updater.checkForUpdates → fetchLatestRelease(fetchServerVersion → releaseFromVersion
+ *              ↘ 서버가 답 못 하면 fetchGitHubLatestRelease) → (compareSemver · installViaBrew)
  *            메뉴 "Check for Updates…" 는 recheck — 서버에 재확인을 요청(?recheck=1)하고 checking 이면 한 번 더 받는다.
  *            auto-updater.startAutoUpdate → createCheckGate (창 포커스 확인의 최소 간격)
  */
 
 const RELEASE_PAGE_BASE = 'https://github.com/gmoon92/claude-spyglass/releases/tag/';
+/** 최신 릴리스 페이지 — HEAD 하면 302 Location 이 /releases/tag/vX.Y.Z 다. */
+const RELEASES_LATEST_URL = 'https://github.com/gmoon92/claude-spyglass/releases/latest';
+/** Location 의 태그(server version-checker.ts RELEASE_TAG_IN_LOCATION 과 같다). */
+const RELEASE_TAG_IN_LOCATION = /\/releases\/tag\/(v?\d+\.\d+\.\d+)\/?$/;
+/** GitHub 직접 확인 시간 제한 — 서버(version-checker)와 같은 10초. */
+const GITHUB_TIMEOUT_MS = 10_000;
 /** 로컬 서버라 짧게 — 응답 못 하면 이번 확인은 건너뛴다. */
 const FETCH_TIMEOUT_MS = 3000;
 /** 창 포커스 때 확인하는 최소 간격. 사용자 설정 아님. */
@@ -67,7 +78,30 @@ export async function fetchLatestRelease(origin, opts = {}) {
     await sleep(RECHECK_FOLLOWUP_MS);
     data = (await fetchServerVersion(origin, fetchOpts)) ?? data;
   }
-  return releaseFromVersion(data);
+  // 서버가 답하지 못하면(주소 없음·꺼짐·아직 태그 모름) GitHub 에 직접 묻는다 — 서버 없이도 새 버전을 알린다.
+  return releaseFromVersion(data) ?? fetchGitHubLatestRelease({ fetchImpl: fetchOpts.fetchImpl });
+}
+
+/**
+ * GitHub 에 직접 — `HEAD releases/latest` 의 302 Location 에서 태그를 읽는다. 리다이렉트는 따라가지 않는다
+ * (redirect: 'manual' — 따라가면 태그 페이지 HTML 을 받아 Location 을 잃는다). 방금 확인한 값이라 stale=false.
+ * 태그를 못 읽으면(네트워크 오류·시간 초과·이상한 Location) null.
+ * @param {{ fetchImpl?: typeof fetch, timeoutMs?: number }} [opts]
+ * @returns {Promise<{ tag_name: string, html_url: string, stale: boolean } | null>}
+ */
+export async function fetchGitHubLatestRelease(opts = {}) {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? GITHUB_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(RELEASES_LATEST_URL, { method: 'HEAD', redirect: 'manual', signal: controller.signal });
+    const tag = RELEASE_TAG_IN_LOCATION.exec(res.headers.get('location') ?? '')?.[1];
+    return tag ? releaseFromVersion({ latestTag: tag, checkStatus: 'ok' }) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

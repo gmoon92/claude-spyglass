@@ -7,7 +7,8 @@
  *   그래서 앱이 스스로 설치하거나 다시 시작하지 않는다. 항상 "알림 → 클릭" 하나다(켜기/끄기 설정 없음).
  *
  *     1) 시작 시 + CHECK_INTERVAL_MS 마다 + 창 포커스 때(최소 FOCUS_MIN_INTERVAL_MS 간격) 서버 /api/version 의
- *        latestTag 와 app.getVersion() 비교(update-source.js). GitHub 확인은 서버 한 곳만 한다.
+ *        latestTag 와 app.getVersion() 비교(update-source.js). GitHub 확인은 서버 한 곳만 한다 — 서버가 답하지 못할 때만
+ *        (서버를 못 띄움·꺼짐) 앱이 GitHub releases/latest 리다이렉트를 직접 읽는다(4.16.2).
  *     2) 새 버전 + brew cask 설치 → tap 이 그 버전을 아는지 확인(`brew outdated --cask`, 설치 없음). 릴리스가 tap 보다
  *        먼저 생기므로 tap 이 모르면 TAP_RETRY_MS 뒤 다시 확인한다(update-retry.js — 예전 영구 Set 은 앱을 다시 켤 때까지
  *        그 버전을 건너뛰어 ~23시간 정체했다).
@@ -23,7 +24,8 @@
  *         앱 번들 서버는 server-process.ensureServer 가 이미 교체한다. 개발 서버(git)는 건드리지 않는다.
  *
  * 호출 흐름:
- *   main.js (창 표시 후) → startAutoUpdate(serverOrigin, { confirmRestart }) → checkForUpdates({ interactive: false }) 즉시 + 주기 + 창 포커스
+ *   main.js (창 표시 후, 또는 서버 시작 실패 때 주소 없이) → startAutoUpdate(serverOrigin, { confirmRestart })
+ *     → checkForUpdates({ interactive: false }) 즉시 + 주기 + 창 포커스
  *   main.js ipcMain 'update:apply' / 메뉴 업데이트 항목 / 알림 클릭 → applyUpdate()
  *   main.js (attach 결과 action === 'brew') → offerServerUpgrade(server, reload) → (알림·메뉴 클릭) applyServerUpgrade()
  *   menu.js Help > "Check for Updates…" → checkForUpdates({ interactive: true })
@@ -56,6 +58,8 @@ let serverUpgrading = false;
 const tapRetry = createTapRetryGate();
 /** 최신 태그를 물어볼 서버 origin — startAutoUpdate 가 정한다. 그 전(서버 준비 전)의 확인은 실패로 처리. */
 let serverOrigin = null;
+/** 주기·포커스 확인을 이미 걸었는가 — startAutoUpdate 가 두 번 불려도(성공 뒤 실패 경로) 한 번만 건다. */
+let started = false;
 /** 창 포커스 확인이 다른 확인과 겹치지 않게 하는 최소 간격 게이트. */
 const checkGate = createCheckGate({ minIntervalMs: FOCUS_MIN_INTERVAL_MS });
 
@@ -209,13 +213,17 @@ export async function checkForUpdates(opts = {}) {
 
 /**
  * 시작 시 한 번 + 주기 확인 + 창 포커스 때 확인(마지막 확인 뒤 FOCUS_MIN_INTERVAL_MS 가 지났을 때만). 실패는 흐름에 영향 없음.
- * @param {string} origin 앱이 띄우거나 붙은 서버 origin — 최신 태그를 이 서버의 /api/version 에서 읽는다.
+ * 두 번째 부르면 서버 주소·확인 함수만 바꾸고 확인을 한 번 더 돌린다(주기·포커스는 다시 걸지 않는다).
+ * @param {string|null} origin 앱이 띄우거나 붙은 서버 origin — 최신 태그를 이 서버의 /api/version 에서 읽는다.
+ *   null(서버를 못 띄움)이면 GitHub 에 직접 묻는다(update-source fetchLatestRelease).
  * @param {{ confirmRestart?: (version: string) => Promise<boolean> }} [opts] 업데이트 다시 시작 전 확인(main.js 가 넣는다).
  */
 export function startAutoUpdate(origin, opts = {}) {
   serverOrigin = origin;
   if (typeof opts.confirmRestart === 'function') confirmRestart = opts.confirmRestart;
   checkForUpdates().catch(() => {});
+  if (started) return;
+  started = true;
   setInterval(() => { checkForUpdates().catch(() => {}); }, CHECK_INTERVAL_MS).unref?.();
   app.on('browser-window-focus', () => {
     if (checkGate.tryEnter()) checkForUpdates().catch(() => {});
