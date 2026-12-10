@@ -16,13 +16,15 @@
 .ts-mx-head,
 .ts-mx-row {
   display: grid;
+  /* 5.0.1 DH-4 시안 열: 도구 · 실패율 · 실패 · 호출 · 보통 실행 시간 · P95 · 토큰 */
   grid-template-columns:
-    minmax(140px, 1.4fr)   /* Tool name */
-    minmax(110px, 1fr)     /* Avg */
-    minmax(80px, 0.8fr)    /* Calls */
-    minmax(90px, 0.9fr)    /* Tokens */
-    minmax(100px, 1fr)     /* % bar */
-    minmax(56px, 0.6fr);   /* Err */
+    minmax(140px, 1.4fr)   /* 도구 */
+    minmax(64px, 0.6fr)    /* 실패율 */
+    minmax(56px, 0.5fr)    /* 실패 */
+    minmax(80px, 0.8fr)    /* 호출 */
+    minmax(100px, 1fr)     /* 보통 실행 시간 */
+    minmax(64px, 0.6fr)    /* P95 */
+    minmax(90px, 0.9fr);   /* 토큰 */
   gap: var(--space-3);
   align-items: center;
   padding: var(--space-2) 0;
@@ -236,3 +238,6 @@
 .ts-mx-group-meta { display: inline-flex; gap: var(--space-3); margin-left: auto; padding-right: var(--space-2); color: var(--text-3); font-size: var(--font-micro); }
 .ts-mx-group-err { color: var(--warn); }
 .ts-mx-group .ts-mx-row .ts-mx-tool { padding-left: var(--space-4); }
+/* 실패율 칸 — 실패가 있으면 주의 색, 없으면 흐리게(시안 warning / faint). */
+.ts-mx-fail .ts-mx-val { color: var(--warn); }
+.ts-mx-faint .ts-mx-val { color: var(--text-4); }

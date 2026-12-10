@@ -43,11 +43,13 @@ describe('도구 탭 실행 시간 — 중앙값·P95', () => {
     { tool_name: 'Agent(Explore)', call_count: 8, avg_duration_ms: 11.6, p50_duration_ms: 5, p95_duration_ms: 40 },
     { tool_name: 'Skill(commit)', call_count: 30, avg_duration_ms: 3, p50_duration_ms: 2, p95_duration_ms: 4 },
   ];
-  it('평균 대신 중앙값을 큰 글자로, P95 를 작은 글자로 보인다', () => {
+  // 5.0.1 DH-4: P95 는 실행 시간 칸 아래 작은 글자가 아니라 자기 열(시안).
+  it('평균 대신 중앙값을 보이고, P95 는 자기 열에 보인다', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsToolStats, { stats: rows }));
     expect(html).toContain('>127ms<');
     expect(html).not.toContain('2.7s');
-    expect(html).toContain('ui:tool-stats.p95-sub');
+    expect(html).toContain('>9.0s<');
+    expect(html).not.toContain('ui:tool-stats.p95-sub');
   });
   it('Skill·Agent 행은 실행 시간을 — 로 두고 이유를 툴팁으로 밝힌다', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsToolStats, { stats: rows }));

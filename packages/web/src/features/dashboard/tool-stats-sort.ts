@@ -28,11 +28,13 @@ export interface ToolStatRow {
   [k: string]: unknown;
 }
 
-export type ToolStatsSortKey = 'tool' | 'avg' | 'calls' | 'tokens' | 'pct' | 'errors';
+export type ToolStatsSortKey = 'tool' | 'fail_rate' | 'avg' | 'p95' | 'calls' | 'tokens' | 'pct' | 'errors';
 export type SortDir = 'asc' | 'desc';
 
 export const SORTABLE_KEYS: ReadonlySet<ToolStatsSortKey> = new Set([
   'tool',
+  'fail_rate',
+  'p95',
   'avg',
   'calls',
   'tokens',
@@ -43,6 +45,8 @@ export const SORTABLE_KEYS: ReadonlySet<ToolStatsSortKey> = new Set([
 /** 컬럼별 기본 정렬 방향(텍스트 asc / 숫자 desc). */
 export const DEFAULT_DIR: Record<ToolStatsSortKey, SortDir> = {
   tool: 'asc',
+  fail_rate: 'desc',
+  p95: 'desc',
   avg: 'desc',
   calls: 'desc',
   tokens: 'desc',
@@ -50,7 +54,23 @@ export const DEFAULT_DIR: Record<ToolStatsSortKey, SortDir> = {
   errors: 'desc',
 };
 
-export const DEFAULT_SORT: { key: ToolStatsSortKey; dir: SortDir } = { key: 'tokens', dir: 'desc' };
+/** 기본 정렬 — 실패율 높은 순(5.0.1 DH-4, 시안 "실패율 높은 순"). 같으면 호출 많은 순(COMPARATORS.fail_rate). */
+export const DEFAULT_SORT: { key: ToolStatsSortKey; dir: SortDir } = { key: 'fail_rate', dir: 'desc' };
+
+/**
+ * 실패율 = 실패 / (완료 + 실패). call_count 는 완료 호출만 센다(실패는 error_count 로 따로 — 서버 tool-failure.ts)
+ * 그래서 시도 수(완료 + 실패)로 나눠야 100% 를 넘지 않는다. 시도가 없으면 0.
+ */
+export function failRate(r: Pick<ToolStatRow, 'call_count' | 'error_count'>): number {
+  const errors = r.error_count || 0;
+  const attempts = (r.call_count || 0) + errors;
+  return attempts > 0 ? errors / attempts : 0;
+}
+
+/** 표에 보이는 P95(ms). 재지 않는 도구(Skill·Agent)는 0. */
+export function displayP95Ms(r: ToolStatRow): number {
+  return isDurationMeasured(r.tool_name) ? r.p95_duration_ms || 0 : 0;
+}
 
 function cmpString(a: unknown, b: unknown): number {
   const sa = a == null ? '' : String(a);
@@ -79,7 +99,10 @@ export function displayDurationMs(r: ToolStatRow): number {
 
 const COMPARATORS: Record<ToolStatsSortKey, (a: ToolStatRow, b: ToolStatRow) => number> = {
   tool: (a, b) => cmpString(a.tool_name, b.tool_name),
+  // 같은 실패율이면 호출 많은 쪽을 큰 것으로 — 실패 0 인 도구가 많을 때 많이 쓴 도구가 위에 온다.
+  fail_rate: (a, b) => failRate(a) - failRate(b) || cmpNumber(a.call_count, b.call_count),
   avg: (a, b) => displayDurationMs(a) - displayDurationMs(b),
+  p95: (a, b) => displayP95Ms(a) - displayP95Ms(b),
   calls: (a, b) => cmpNumber(a.call_count, b.call_count),
   tokens: (a, b) => cmpNumber(a.total_tokens, b.total_tokens),
   pct: (a, b) => cmpNumber(a.pct_of_total_tokens, b.pct_of_total_tokens),
