@@ -46,7 +46,7 @@ export function DocsHealthFlowSection({
   const { t } = useTranslation();
   if (docCount === 0) return null;
   const body = activeRow ? (
-    <MetaDocsFlow activeRow={activeRow} project={project} dateRange={dateRange} onRecenter={onRecenter} />
+    <MetaDocsFlow activeRow={activeRow} project={project} dateRange={dateRange} onRecenter={onRecenter} fitHeight />
   ) : (
     <div className="flow-empty dh-flow-empty">
       <span className="flow-empty-title">{t('ui:docs-health.flow.empty')}</span>

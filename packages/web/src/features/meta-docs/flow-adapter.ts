@@ -130,23 +130,49 @@ export function buildUnifiedFlowQuery(
 }
 
 /**
- * 처음 보기에서 글자를 읽을 수 있는 최소 배율. 전체 맞춤이 이보다 작아지면(노드가 많음) 처음 보기는
- * 중심과 바로 이웃만 맞춘다 — 예전엔 최소 배율 0.25 까지 줄어 글자를 읽을 수 없었다(nondev#22).
+ * 처음 보기에서 글자를 읽을 수 있는 최소 배율 — 노드 글자(flow-diagram.css spoke 13px) × 0.85 ≈ 11px(5.0.1 #3).
+ * 예전엔 최소 배율 0.25 까지 줄어 읽을 수 없었고(nondev#22), 0.7 에 글자 10~11px 이라 실제 약 7px 였다.
  * 전체 그림은 [전체 보기] 버튼이 따로 연다.
  */
-export const READABLE_ZOOM = 0.7;
+export const READABLE_ZOOM = 0.85;
 
-/** 처음 보기 초점 — 중심 노드 + 중심과 엣지로 바로 이어진 노드(들어오는·나가는 쪽 모두). 중심이 없으면 []. */
-export function initialFocusNodeIds(
-  nodes: ReadonlyArray<{ id: string; data?: { type?: unknown } }>,
-  edges: ReadonlyArray<{ source: string; target: string }>,
-): string[] {
-  const center = nodes.find((n) => n.data?.type === 'center');
-  if (!center) return [];
-  const ids = new Set<string>([center.id]);
-  for (const e of edges) {
-    if (e.source === center.id) ids.add(e.target);
-    if (e.target === center.id) ids.add(e.source);
+export interface FlowBox { x: number; y: number; width: number; height: number }
+
+/**
+ * 처음 보기 화면(xyflow viewport) — 5.0.1 #3(디자이너 3).
+ *  - 전체가 READABLE_ZOOM 이상(최대 1)으로 들어가면 전체 맞춤(가운데).
+ *  - 아니면 READABLE_ZOOM 으로 첫 열(맨 왼쪽 노드)부터 — 예전 '중심·이웃만 맞춤' 은 첫 노드를 왼쪽에서 잘랐다.
+ *    그러면 중심 노드가 오른쪽 밖에 있으면 중심 오른쪽 끝이 보이도록만 민다.
+ *  - 세로는 가운데.
+ * @param graph 노드 전체 경계(그래프 좌표) @param view 그래프 칸 크기(px) @param center 중심 노드 경계(없으면 null) @param pad 가장자리 여백(px)
+ */
+export function initialViewport(
+  graph: FlowBox, view: { width: number; height: number }, center: FlowBox | null, pad: number,
+): { x: number; y: number; zoom: number } {
+  const availW = Math.max(1, view.width - pad * 2);
+  const availH = Math.max(1, view.height - pad * 2);
+  const fitZoom = Math.min(1, availW / Math.max(1, graph.width), availH / Math.max(1, graph.height));
+  const y = (z: number): number => view.height / 2 - (graph.y + graph.height / 2) * z;
+  if (fitZoom >= READABLE_ZOOM) {
+    return { zoom: fitZoom, x: view.width / 2 - (graph.x + graph.width / 2) * fitZoom, y: y(fitZoom) };
   }
-  return [...ids];
+  const z = READABLE_ZOOM;
+  let x = pad - graph.x * z;
+  if (center) {
+    const centerRight = (center.x + center.width) * z + x;
+    if (centerRight > view.width - pad) x -= centerRight - (view.width - pad);
+  }
+  return { zoom: z, x, y: y(z) };
 }
+
+/**
+ * 그래프 칸 높이를 노드에 맞춘다(5.0.1 #3 — 고정 높이라 아래 약 250px 가 비었다).
+ * 노드 높이 × 배율 + 위아래 여백 + 도구줄, [min, max] 로 자른다(max 는 원래 기본 높이).
+ */
+export function fittedFlowHeight(
+  graphHeight: number, zoom: number, o: { toolbar: number; pad: number; min: number; max: number },
+): number {
+  const h = Math.ceil(graphHeight * zoom + o.pad * 2 + o.toolbar);
+  return Math.min(o.max, Math.max(o.min, h));
+}
+

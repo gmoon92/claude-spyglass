@@ -37,8 +37,9 @@ import {
   toFlowEdges,
   toGraphEdges,
   buildUnifiedFlowQuery,
-  initialFocusNodeIds,
-  READABLE_ZOOM,
+  initialViewport,
+  fittedFlowHeight,
+  type FlowBox,
   FLOW_NODE_TYPE,
   FLOW_EDGE_TYPE,
   type FlowCardNode,
@@ -72,7 +73,16 @@ export interface MetaDocsFlowProps {
   depth?: number;
   /** 날짜 범위(app-store.activeRange→rangeToParams). fetch fromTs/toTs 로 전파. */
   dateRange?: { from?: number; to?: number };
+  /**
+   * 처음 보기에서 그래프 칸 높이를 노드에 맞춘다(최대는 CSS 기본 높이). 문서 건강 절·패널처럼 드래그 높이가 없는 자리용(5.0.1 #3).
+   */
+  fitHeight?: boolean;
 }
+
+/** 처음 보기 가장자리 여백(px). */
+const VIEW_PAD = 16;
+/** 그래프 칸 최소 높이(px) — flow-diagram.css .meta-docs-flow-region min-height 와 같다. */
+const MIN_FLOW_H = 200;
 
 // =============================================================================
 // fetch — unified-flow (구 flow.js:289 동치)
@@ -138,7 +148,7 @@ function FlowArrowDefs(): ReactElement {
 // =============================================================================
 // 본체(Provider 내부) — useReactFlow/useNodesInitialized 사용.
 // =============================================================================
-function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, dateRange }: MetaDocsFlowProps): ReactElement {
+function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, dateRange, fitHeight = false }: MetaDocsFlowProps): ReactElement {
   const { t } = useTranslation();
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowCardNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowFlowEdge>([]);
@@ -156,24 +166,47 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
   recenterRef.current = onRecenter;
   const recenter = useCallback((row: FlowActiveRow) => recenterRef.current?.(row), []);
 
-  const { fitView, zoomIn, zoomOut, getZoom, getNodes, getEdges } = useReactFlow();
+  const { fitView, zoomIn, zoomOut, getNodes, setViewport } = useReactFlow();
+  const regionRef = useRef<HTMLDivElement>(null);
+  // 노드에 맞춘 그래프 칸 높이(fitHeight). null 이면 CSS 기본 높이. 기본 높이(최대)는 처음 잰 값을 기억한다.
+  const [flowHeight, setFlowHeight] = useState<number | null>(null);
+  const baseHeightRef = useRef<number | null>(null);
   const nodesInitialized = useNodesInitialized();
 
-  // 처음 보기 — 전체 맞춤이 읽을 수 있는 배율(READABLE_ZOOM)보다 작아지면 중심과 바로 이웃만 맞춘다.
-  //   노드가 많은 그래프에서 전체 맞춤이 최소 배율까지 줄어 글자를 읽을 수 없었다(nondev#22).
-  //   전체 그림은 [전체 보기] 버튼(fitAll)이 따로 연다.
+  // 처음 보기(5.0.1 #3) — 전체가 읽을 수 있는 배율 이상으로 들어가면 전체 맞춤, 아니면 그 배율로 첫 열부터(왼쪽 잘림 없음).
+  //   예전엔 중심·이웃만 맞춰 첫 노드가 왼쪽에서 잘렸고, 배율 0.7 에 글자 10~11px 이라 실제 약 7px 였다(initialViewport).
+  //   fitHeight 면 그래프 칸 높이도 노드에 맞춘다(아래 빈 칸 없음). 전체 그림은 [전체 보기](fitAll)가 따로 연다.
   const fitInitial = useCallback(
     async (duration: number): Promise<void> => {
-      await fitView({ padding: 0.12, duration: 0, maxZoom: 1 });
-      if (getZoom() >= READABLE_ZOOM) {
-        if (duration > 0) await fitView({ padding: 0.12, duration, maxZoom: 1 });
-        return;
+      const region = regionRef.current;
+      const ns = getNodes();
+      if (!region || ns.length === 0) return;
+      const boxes = ns.map((n) => ({
+        x: n.position.x, y: n.position.y,
+        width: n.measured?.width ?? LAYOUT.nodeW, height: n.measured?.height ?? LAYOUT.nodeH,
+      }));
+      const minX = Math.min(...boxes.map((b) => b.x));
+      const minY = Math.min(...boxes.map((b) => b.y));
+      const graph: FlowBox = {
+        x: minX, y: minY,
+        width: Math.max(...boxes.map((b) => b.x + b.width)) - minX,
+        height: Math.max(...boxes.map((b) => b.y + b.height)) - minY,
+      };
+      const ci = ns.findIndex((n) => (n.data as { type?: unknown } | undefined)?.type === 'center');
+      const center = ci >= 0 ? boxes[ci] : null;
+      const toolbar = (region.querySelector('.react-flow__panel') as HTMLElement | null)?.offsetHeight ?? 0;
+      const width = region.clientWidth;
+      let height = region.clientHeight;
+      if (fitHeight) {
+        if (baseHeightRef.current === null) baseHeightRef.current = height;
+        const byWidth = initialViewport(graph, { width, height: 1e6 }, center, VIEW_PAD);
+        height = fittedFlowHeight(graph.height, byWidth.zoom, { toolbar, pad: VIEW_PAD, min: MIN_FLOW_H, max: baseHeightRef.current });
+        setFlowHeight(height);
       }
-      const focus = initialFocusNodeIds(getNodes(), getEdges());
-      if (focus.length === 0) return;
-      await fitView({ nodes: focus.map((id) => ({ id })), padding: 0.12, duration, minZoom: READABLE_ZOOM, maxZoom: 1 });
+      const v = initialViewport(graph, { width, height: Math.max(1, height - toolbar) }, center, VIEW_PAD);
+      await setViewport({ x: v.x, y: v.y + toolbar, zoom: v.zoom }, { duration });
     },
-    [fitView, getZoom, getNodes, getEdges],
+    [getNodes, setViewport, fitHeight],
   );
   const fitAll = useCallback((): void => {
     void fitView({ padding: 0.12, duration: 600, maxZoom: 1 });
@@ -331,7 +364,7 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
   }
 
   return (
-    <div id={CONTAINER_ID} className={regionCls}>
+    <div id={CONTAINER_ID} className={regionCls} ref={regionRef} style={flowHeight !== null ? { height: flowHeight } : undefined}>
       <FlowRecenterContext.Provider value={recenter}>
         <ReactFlow
           nodes={nodes}
