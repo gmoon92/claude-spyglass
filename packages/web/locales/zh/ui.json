@@ -714,7 +714,7 @@
   "docs-health.detail.not-found.title": "找不到此文档",
   "docs-health.detail.not-found.body": "名称已更改或已删除。重新加载表格即可对齐。",
   "docs-health.detail.evidence.title": "依据轮次",
-  "docs-health.detail.evidence.hint": "手动执行的轮次 — 点击打开该会话",
+  "docs-health.detail.evidence.hint": "手动执行的轮次。点击打开该会话",
   "docs-health.detail.evidence.none": "此期间没有遗漏的轮次",
   "docs-health.detail.evidence.none-body": "规则中的命令都通过技能执行了。",
   "docs-health.detail.evidence.show-all": "显示全部 {{count}} 个",

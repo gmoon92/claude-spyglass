@@ -715,7 +715,7 @@
   "docs-health.detail.not-found.title": "Document not found",
   "docs-health.detail.not-found.body": "It was renamed or deleted. Reloading the table fixes this.",
   "docs-health.detail.evidence.title": "Evidence turns",
-  "docs-health.detail.evidence.hint": "Turns done by hand — opens that session",
+  "docs-health.detail.evidence.hint": "Turns done by hand. Click to open that session",
   "docs-health.detail.evidence.none": "No missed turns in this period",
   "docs-health.detail.evidence.none-body": "Every command in the rule was run through the skill.",
   "docs-health.detail.evidence.show-all": "Show all {{count}}",

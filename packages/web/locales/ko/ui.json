@@ -714,7 +714,7 @@
   "docs-health.detail.not-found.title": "찾을 수 없는 문서입니다",
   "docs-health.detail.not-found.body": "이름이 바뀌었거나 지워졌습니다. 표를 다시 불러오면 맞춰집니다.",
   "docs-health.detail.evidence.title": "근거 턴",
-  "docs-health.detail.evidence.hint": "손으로 한 턴 — 누르면 그 세션을 엽니다",
+  "docs-health.detail.evidence.hint": "손으로 한 턴입니다. 누르면 그 세션을 엽니다",
   "docs-health.detail.evidence.none": "이 기간에 놓친 턴이 없습니다",
   "docs-health.detail.evidence.none-body": "규칙에 적힌 명령은 모두 스킬로 실행됐습니다.",
   "docs-health.detail.evidence.show-all": "{{count}}개 모두 보기",

@@ -714,7 +714,7 @@
   "docs-health.detail.not-found.title": "ドキュメントが見つかりません",
   "docs-health.detail.not-found.body": "名前が変わったか削除されました。表を読み込み直すと合います。",
   "docs-health.detail.evidence.title": "根拠のターン",
-  "docs-health.detail.evidence.hint": "手で行ったターン — 押すとそのセッションを開きます",
+  "docs-health.detail.evidence.hint": "手で行ったターンです。押すとそのセッションを開きます",
   "docs-health.detail.evidence.none": "この期間に見逃したターンはありません",
   "docs-health.detail.evidence.none-body": "ルールにあるコマンドはすべてスキルで実行されました。",
   "docs-health.detail.evidence.show-all": "{{count}} 件すべて表示",
