@@ -24,6 +24,13 @@ import { chartModeToDonutMode, DONUT_MODES, type DonutMode, type ChartMode } fro
  *   - 'metadocs' : 메인 영역 전체가 Behavior Definitions 카탈로그.
  *   - 'settings' : 메인 영역 전체가 진단/Hook/Graph DB/Proxy 설정 패널.
  */
+/**
+ * 세션 상세를 열 때 고를 턴(SessionDetailContainer useTurnFocus 가 받기가 끝난 뒤 고르고 지운다).
+ *  - 'largest'      : 홈 비싼 세션 — 가장 큰 턴(4.17 AS-13).
+ *  - { turnId }     : 문서 건강 근거 턴 — 주소 /sessions/:id?turn=<turnId> 의 그 턴(5.0.0 D4·DH-8). 이 세션에 없으면 무시.
+ */
+export type TurnFocus = 'largest' | { turnId: string } | null;
+
 export type AppMode = 'browse' | 'metadocs' | 'settings';
 
 /**
@@ -66,10 +73,10 @@ export interface AppStoreState {
   // ── 기존 라우팅 상태 (state.js:19-27) ──
   rightView: string;
   /**
-   * 세션 상세를 열 때 한 번만 쓰는 턴 고르기 표지(홈 비싼 세션 → 가장 큰 턴, 4.17 AS-13).
-   * 상세가 턴을 다 받으면 그 턴을 고르고 null 로 되돌린다. 주소에는 남기지 않는다(새로고침하면 평소처럼 연다).
+   * 세션 상세를 열 때 한 번만 쓰는 턴 고르기 표지(TurnFocus — 홈 비싼 세션 'largest', 근거 턴 { turnId }).
+   * 상세가 턴을 다 받으면 그 턴을 고르고 null 로 되돌린다. 근거 턴은 주소 ?turn= 이 출처라 새로 고침해도 다시 달린다.
    */
-  turnFocus: 'largest' | null;
+  turnFocus: TurnFocus;
   detailTab: string;
   selectedProject: string | null;
   selectedSession: string | null;
@@ -101,7 +108,7 @@ export interface AppStoreState {
   setPrevState: (s: PrevState) => void;
   clearPrevState: () => void;
   setRightView: (v: string) => void;
-  setTurnFocus: (f: 'largest' | null) => void;
+  setTurnFocus: (f: TurnFocus) => void;
   setDetailTab: (t: string) => void;
   setSelectedProject: (p: string | null) => void;
   setSelectedSession: (s: string | null) => void;
@@ -131,7 +138,7 @@ export const initialState = {
   metaSubTab: 'docs' as MetaSubTab,
   prevState: null as PrevState,
   rightView: 'default',
-  turnFocus: null as 'largest' | null,
+  turnFocus: null as TurnFocus,
   detailTab: 'log',
   selectedProject: null as string | null,
   selectedSession: null as string | null,

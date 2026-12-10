@@ -12,6 +12,7 @@
  *    4.17 에는 세션 목록 화면이 없어 상세를 닫으면 /sessions 가 아니라 / 로 간다(목록은 4.18).
  *  - 홈 앵커(/#limits 등, browse-route.ts HOME_ANCHORS): 그 칸이 그려지면 스크롤한다. 데이터가 늦게 와 칸이
  *    나중에 생길 수 있어 몇 초 동안 프레임마다 다시 찾는다.
+ *  - /sessions/:id?turn=<턴>(문서 건강 근거 턴): 세션을 열고 store.turnFocus 에 그 턴을 단다 — 상세가 그 턴을 고른다.
  *  - 탐색 화면이 아닐 때(/docs·/settings)는 아무것도 하지 않는다.
  *
  * 의존성: react-router-dom(useLocation·useNavigate), stores/app-store, app/browse-route, app/app-mode-route.
@@ -21,7 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
 import { pathToAppMode } from './app-mode-route';
-import { legacySessionId, scrollToAnchor, sessionIdFromPath, sessionPath } from './browse-route';
+import { legacySessionId, scrollToAnchor, sessionIdFromPath, sessionPath, turnIdFromSearch } from './browse-route';
 
 /** 앵커 칸이 그려지기를 기다리는 최대 프레임 수(약 3초 @60fps). */
 const ANCHOR_WAIT_FRAMES = 180;
@@ -46,6 +47,9 @@ export function BrowseRouteSync(): null {
     if (id) {
       if (s.selectedSession !== id) s.setSelectedSession(id);
       if (s.rightView !== 'detail') s.setRightView('detail');
+      // ?turn=<턴>(문서 건강 근거 턴) — 상세가 받기를 마친 뒤 그 턴을 고른다(useTurnFocus). 주소는 그대로 둬 새로 고침해도 같다.
+      const turnId = turnIdFromSearch(location.search);
+      if (turnId) s.setTurnFocus({ turnId });
     } else if (s.rightView === 'detail') {
       // 뒤로 가기 등으로 세션 주소를 벗어났다 — 상세를 닫고 선택 표시도 푼다(ESC 와 같은 결과).
       s.setRightView('default');
