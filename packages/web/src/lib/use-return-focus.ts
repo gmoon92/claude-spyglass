@@ -26,3 +26,20 @@ export function useReturnFocus(): void {
     if (document.activeElement !== opener) requestAnimationFrame(() => { if (opener.isConnected && lostFocus()) opener.focus(); });
   }, [opener]);
 }
+
+/**
+ * 연 단추 없이 저절로 뜬 띠(예: 첫 기록 띠)가 닫히면 정해 둔 자리로 초점을 옮긴다(5.0.1 F07 F5).
+ * 닫기 단추가 DOM 과 함께 사라져 body 로 빠지는 것을 막는다. 초점이 이미 다른 곳에 살아 있으면 빼앗지 않는다.
+ * @param getTarget 닫힌 뒤 초점 받을 요소(닫히는 순간 찾는다). 없으면 아무것도 하지 않는다.
+ */
+export function useFocusOnClose(getTarget: () => HTMLElement | null): void {
+  const [target] = useState(() => getTarget);
+  useEffect(() => () => {
+    const move = (): void => {
+      if (!lostFocus()) return;
+      target()?.focus();
+    };
+    move();
+    if (lostFocus()) requestAnimationFrame(move);
+  }, [target]);
+}
