@@ -37,7 +37,7 @@
   "help.glossary.unregistered.term": "落空的调用",
   "help.glossary.usage-weight.desc": "按各类词元的价格差异加权后相加的量。缓存重复读取算得轻，输出算得重。",
   "help.glossary.usage-weight.term": "用量(按成本加权)",
-  "help.glossary.usual.desc": "最近 14 天中有使用的日子里，同一时刻为止的用量中位数。使用天数少于 7 天时不做比较。",
+  "help.glossary.usual.desc": "最近 14 天中每个使用 Claude Code 的日子，到同一时刻为止用量的中位数。使用天数少于 7 天时不做比较。",
   "help.glossary.usual.term": "平时",
   "help.tab.glossary": "术语",
   "help.tab.keys": "快捷键",

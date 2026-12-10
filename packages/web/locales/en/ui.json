@@ -37,7 +37,7 @@
   "help.glossary.unregistered.term": "Unregistered calls",
   "help.glossary.usage-weight.desc": "Usage weighted by cost. Each token type is weighted by its relative price, so cache re-reads count lightly and output counts heavily.",
   "help.glossary.usage-weight.term": "Usage (weighted by cost)",
-  "help.glossary.usual.desc": "Your usual day: the median usage up to the same time of day over the days you used in the last 14 days. With fewer than 7 such days, there is no comparison.",
+  "help.glossary.usual.desc": "Your usual day: the median usage up to this time of day across the days you used Claude Code in the last 14 days. With fewer than 7 such days, no comparison is shown.",
   "help.glossary.usual.term": "Usual",
   "help.tab.glossary": "Terms",
   "help.tab.keys": "Shortcuts",
