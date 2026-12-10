@@ -85,6 +85,7 @@ import {
   type LadybugClientStatus,
 } from '@spyglass/storage-graph';
 import { PORT, DB_PATH } from '../runtime/config';
+import { dirSizeBytes } from '../runtime/dir-size';
 
 // =============================================================================
 // 모듈 스코프 캐시 — /api/settings/diag 응답 (방안 A, dashboard.ts 패턴 복제)
@@ -790,24 +791,3 @@ function parseProfile(raw: string | null): HookProfileKind | null {
   return null;
 }
 
-/** 디렉토리 안의 모든 파일 사이즈 합산 — 재귀. 큰 디렉토리는 늦을 수 있지만 graph 캐시는 보통 수 MB. */
-async function dirSizeBytes(dir: string): Promise<number> {
-  let total = 0;
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch {
-    return 0;
-  }
-  for (const name of names) {
-    const p = join(dir, name);
-    try {
-      const st = await stat(p);
-      if (st.isDirectory()) total += await dirSizeBytes(p);
-      else if (st.isFile()) total += st.size;
-    } catch {
-      // skip 권한/race 에러.
-    }
-  }
-  return total;
-}
