@@ -12,7 +12,7 @@
 import { describe, expect, test } from 'bun:test';
 import { evaluateDiagnostics } from '../diagnostics';
 
-const api = (total: number, rateLimited = 0, serverErrors = 0) => ({ windowMs: 3_600_000, total, rateLimited, serverErrors });
+const api = (total: number, rateLimited = 0, serverErrors = 0) => ({ windowMs: 3_600_000, total, rateLimited, serverErrors, lastRateLimitedAt: null });
 const headers = (responses: number, withHeaders: number, subscriberSeen: boolean) => ({ windowMs: 21_600_000, responses, withHeaders, subscriberSeen });
 
 describe('evaluateDiagnostics', () => {
@@ -25,7 +25,7 @@ describe('evaluateDiagnostics', () => {
 
     const bad = evaluateDiagnostics({ api: api(40, 3, 1), limitHeaders: headers(0, 0, false) })[0];
     expect(bad).toMatchObject({ level: 'warn', reason: 'errors' });
-    expect(bad.detail).toEqual({ windowMs: 3_600_000, total: 40, rateLimited: 3, serverErrors: 1, ratio: 0.1 });
+    expect(bad.detail).toEqual({ windowMs: 3_600_000, total: 40, rateLimited: 3, serverErrors: 1, lastRateLimitedAt: null, ratio: 0.1 });
   });
 
   test('한도 헤더 — 응답 없음·읽는 중·구독인데 끊김·API 키', () => {

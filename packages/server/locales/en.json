@@ -143,6 +143,16 @@
         "ready": "Relationship graph OK",
         "unreadable": "Can't read the relationship graph — records are still saved ({error})",
         "unreadable-hint": "Press [Restart] under Settings > Relationship graph. If it persists, check the [graph-client] line in the server log"
+      },
+      "limits": {
+        "ok": "Subscription limit OK",
+        "no-data": "No subscription limit info — API key use, or not observed yet",
+        "warning": "Close to the subscription limit",
+        "warning-hint": "Check when the limit resets in the top bar of spyglass",
+        "throttled": "{count} request(s) rejected in the last hour (HTTP 429)",
+        "throttled-hint": "Claude Code retries automatically. If it keeps happening, take a short break",
+        "rejected": "Subscription limit reached — requests are rejected until it resets",
+        "rejected-hint": "Wait until the limit resets (see the top bar of spyglass)"
       }
     }
   },

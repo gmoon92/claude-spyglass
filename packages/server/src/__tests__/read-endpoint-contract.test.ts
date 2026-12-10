@@ -122,6 +122,12 @@ const CONTRACTS: Contract[] = [
     shape: 'object',
     required: ['state', 'observed_at', 'five_hour', 'seven_day'],
   },
+  // 상태 한 줄·설정·메뉴 막대가 읽는 판정(CON-012 — 새 상태 항목은 이 모양 테스트에 등록). 항목 id·순서는 evaluate.test.ts 가 고정.
+  {
+    path: '/api/status',
+    shape: 'object',
+    required: ['overall', 'checkedAt', 'items', 'today', 'gap', 'diagnostics'],
+  },
   {
     path: '/api/usage/today',
     shape: 'object',

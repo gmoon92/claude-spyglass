@@ -30,6 +30,7 @@ const ALL: Array<[StatusItem['id'], string, StatusItem['level']]> = [
   ['disk', 'enough', 'ok'], ['disk', 'unknown', 'ok'], ['disk', 'low', 'warn'], ['disk', 'critical', 'error'],
   ['config', 'valid', 'ok'], ['config', 'absent', 'ok'], ['config', 'parse-error', 'warn'],
   ['graph', 'ready', 'ok'], ['graph', 'unreadable', 'warn'],
+  ['limits', 'ok', 'ok'], ['limits', 'no-data', 'ok'], ['limits', 'warning', 'warn'], ['limits', 'throttled', 'warn'], ['limits', 'rejected', 'error'],
 ];
 
 const DETAIL = {

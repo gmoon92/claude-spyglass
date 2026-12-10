@@ -26,6 +26,7 @@ import {
   getDiskMinFreeBytes,
   getDiskWarnFreeBytes,
   getCollectorDiagnosticCounts,
+  getUsageLimits,
   type CollectorDiagnosticCounts,
 } from '@spyglass/storage';
 import { configFileError, configFilePath, ignoredConfigKeys } from '@spyglass/types';
@@ -102,6 +103,7 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       ignoredKeys: ignoredConfigKeys(cfgPath),
     },
     graph: graphInputs(),
+    limits: limitsInputs(db, now),
   };
 }
 
@@ -134,4 +136,24 @@ export function collectDiagnosticInputs(db: Database, now: number = Date.now()):
   } catch {
     return null;
   }
+}
+
+/**
+ * 구독 한도 입력(F04) — 값은 /api/usage/limits 와 같은 getUsageLimits, 429 는 F11 과 같은 getCollectorDiagnosticCounts.
+ * 읽지 못하면 관측 없음(no-data)으로 둔다 — "읽지 못함" 은 F11 진단(limit-headers·api-errors unreadable)이 드러낸다.
+ */
+function limitsInputs(db: Database, now: number): StatusInputs['limits'] {
+  let u: ReturnType<typeof getUsageLimits> | null = null;
+  try { u = getUsageLimits(db, now); } catch { /* 관측 없음으로 */ }
+  let api: CollectorDiagnosticCounts['api'] | null = null;
+  try { api = getCollectorDiagnosticCounts(db, now).api; } catch { /* 429 모름 → 0 */ }
+  return {
+    state: u?.state ?? 'unknown',
+    status: u?.status ?? null,
+    five_hour: u?.five_hour ?? null,
+    seven_day: u?.seven_day ?? null,
+    observed_at: u?.observed_at ?? null,
+    count_429_1h: api?.rateLimited ?? 0,
+    last_429_at: api?.lastRateLimitedAt ?? null,
+  };
 }

@@ -37,7 +37,10 @@ describe('getCollectorDiagnosticCounts', () => {
     proxy(6_000, 429, { path: '/v1/messages/count_tokens' });
     proxy(API_WINDOW_MS + 1, 429);
 
-    expect(getCollectorDiagnosticCounts(db, NOW).api).toEqual({ windowMs: API_WINDOW_MS, total: 5, rateLimited: 1, serverErrors: 2 });
+    // lastRateLimitedAt(F04 limits 의 last_429_at): 창 안 /v1/messages 429 중 마지막 — count_tokens·창 밖은 빠진다.
+    expect(getCollectorDiagnosticCounts(db, NOW).api).toEqual({
+      windowMs: API_WINDOW_MS, total: 5, rateLimited: 1, serverErrors: 2, lastRateLimitedAt: NOW - 2_000,
+    });
   });
 
   test('한도 헤더 — 최근 6시간 판정 가능한 응답과 헤더 있는 응답, 구독 헤더를 받은 적', () => {
@@ -61,7 +64,7 @@ describe('getCollectorDiagnosticCounts', () => {
 
   test('아무 기록도 없으면 모두 0, 구독 헤더를 받은 적 없음', () => {
     expect(getCollectorDiagnosticCounts(db, NOW)).toEqual({
-      api: { windowMs: API_WINDOW_MS, total: 0, rateLimited: 0, serverErrors: 0 },
+      api: { windowMs: API_WINDOW_MS, total: 0, rateLimited: 0, serverErrors: 0, lastRateLimitedAt: null },
       limitHeaders: { windowMs: LIMIT_HEADER_WINDOW_MS, responses: 0, withHeaders: 0, subscriberSeen: false },
     });
   });

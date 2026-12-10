@@ -1,5 +1,5 @@
 /**
- * cli/checks/status.ts — `spyglass doctor` 의 상태 줄 6개(버전·훅·프록시·디스크·설정 파일·관계 그래프). 화면과 같은 판정(B7).
+ * cli/checks/status.ts — `spyglass doctor` 의 상태 줄 7개(버전·훅·프록시·디스크·설정 파일·관계 그래프·구독 한도). 화면과 같은 판정(B7).
  *
  * 책임:
  *   - loadStatusReport: 떠 있는 서버의 GET /api/status 를 먼저 쓴다(화면과 똑같은 값 — 버전 확인 결과 포함).
@@ -89,7 +89,8 @@ function messageVars(d: Record<string, unknown>): Record<string, string | number
     // 업데이트하면 실행될 버전(update 묶음) — 다시 시작만 남은 경우 최신 태그와 다를 수 있다. 옛 서버 응답이면 최신 태그.
     latest: (str(d.updateVersion) || str(d.latestTag)).replace(/^[vV]/, ''),
     path: list(d.missingFiles)[0] ?? str(d.path),
-    count: typeof d.bypassedSessions === 'number' ? d.bypassedSessions : list(d.missingProfileEvents).length,
+    count: typeof d.count_429_1h === 'number' ? d.count_429_1h
+      : typeof d.bypassedSessions === 'number' ? d.bypassedSessions : list(d.missingProfileEvents).length,
     events: list(d.missingProfileEvents).join(', '),
     minutes: lastEventAt === null ? 0 : Math.max(0, Math.round((Date.now() - lastEventAt) / 60_000)),
     free: typeof d.freeBytes === 'number' ? Math.round(d.freeBytes / (1024 * 1024)) : 0,

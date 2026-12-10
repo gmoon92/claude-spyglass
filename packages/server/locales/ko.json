@@ -143,6 +143,16 @@
         "ready": "관계 그래프 정상",
         "unreadable": "관계 그래프를 읽지 못합니다 — 기록은 그대로 쌓입니다 ({error})",
         "unreadable-hint": "설정 화면 > 관계 그래프에서 [다시 시작]을 누르세요. 계속되면 서버 로그의 [graph-client] 줄을 확인하세요"
+      },
+      "limits": {
+        "ok": "구독 한도 여유",
+        "no-data": "구독 한도 정보 없음 — API 키 사용이거나 아직 관측 전",
+        "warning": "구독 한도에 가까워졌습니다",
+        "warning-hint": "한도가 다시 차는 시각은 spyglass 화면 상단 줄에서 확인하세요",
+        "throttled": "최근 1시간 요청 거절 {count}번 (HTTP 429)",
+        "throttled-hint": "Claude Code 가 자동으로 다시 시도합니다. 계속되면 잠시 쉬었다가 쓰세요",
+        "rejected": "구독 한도 도달 — 다시 찰 때까지 요청이 거절됩니다",
+        "rejected-hint": "한도가 다시 차는 시각까지 기다리세요(spyglass 화면 상단 줄)"
       }
     }
   },
