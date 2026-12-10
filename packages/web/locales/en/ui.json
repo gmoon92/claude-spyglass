@@ -229,6 +229,7 @@
   "meta-docs-view.agent-run-tokens-tip": "Tokens this agent actually used as a sub-task: {{total}} ({{runs}} run(s), last 30 days). Input {{input}} · Output {{output}} · Cache write {{cacheWrite}} · Cache read {{cacheRead}}.",
   "meta-docs-view.external-path-label": "Built-in · plugin",
   "meta-docs-view.external-tooltip": "An agent or skill defined by Claude Code or a plugin. It has no file in your .claude/ folder, so there is no path, but it counts as normal use under 'Used'.",
+  "meta-docs-view.no-detail-tip": "No document file is registered, so details are not available",
   "tool-stats.no-data": "No data",
   "tool-stats.col-avg": "Typical time",
   "tool-stats.col-calls": "Calls",

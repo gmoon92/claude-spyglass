@@ -228,6 +228,7 @@
   "meta-docs-view.agent-run-tokens-tip": "このエージェントがサブタスクとして実際に使ったトークン {{total}} です({{runs}} 回実行、直近30日)。入力 {{input}} · 出力 {{output}} · キャッシュ書き込み {{cacheWrite}} · キャッシュ読み込み {{cacheRead}}。",
   "meta-docs-view.external-path-label": "ビルトイン・プラグイン",
   "meta-docs-view.external-tooltip": "Claude Code またはプラグインが定義したエージェント・スキルです。自分の .claude/ フォルダーにファイルがないためパスはありませんが、正常な使用として「使用」に数えます。",
+  "meta-docs-view.no-detail-tip": "登録された文書ファイルがないため、詳細は開けません",
   "tool-stats.no-data": "データなし",
   "tool-stats.col-avg": "標準的な実行時間",
   "tool-stats.col-calls": "呼び出し",

@@ -355,17 +355,23 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
           const isActive = activeRowName != null && r.name === activeRowName;
           // orphan 은 flow 재중심 불가(view.js:969) → 클릭 통지하되 호출처가 무시.
           const rowKey = r.id != null ? `id:${r.id}` : `orphan:${r.name}:${idx}`;
+          // 문서 파일이 없는 행(빌트인·플러그인·미등록 호출, id 없음)은 상세가 없다 — 누를 수 없음을 보이고(기본 커서·초점 없음)
+          //   이유를 툴팁으로(검증 관찰 1, 개발 대장 결정 5.0.1).
+          const clickable = onRowClick != null && r.id != null;
+          const tip = r.id == null
+            ? [r.description ? String(r.description) : '', t('ui:meta-docs-view.no-detail-tip')].filter(Boolean).join(' ')
+            : r.description ? String(r.description) : '';
           return (
             <tr
               key={rowKey}
-              className={cls}
+              className={r.id == null ? `${cls} is-static`.trim() : cls}
               data-type={String(r.type ?? '')}
               data-name={String(r.name ?? '')}
-              {...(r.description ? { 'data-tip': String(r.description) } : {})}
+              {...(tip ? { 'data-tip': tip } : {})}
               {...(hidden ? { hidden: true } : {})}
               {...(isActive ? { 'data-flow-active': '1' } : {})}
-              onClick={onRowClick ? () => onRowClick(r) : undefined}
-              {...(onRowClick
+              onClick={clickable ? () => onRowClick(r) : undefined}
+              {...(clickable
                 ? { ...rowKeyProps<HTMLTableRowElement>(() => onRowClick(r)), 'aria-selected': isActive }
                 : {})}
             >
