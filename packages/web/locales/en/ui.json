@@ -668,5 +668,8 @@
   "top.cond.limits.throttled-tip": "HTTP 429 in the last hour, last at {{at}}. This does not mean the subscription limit was reached",
   "usage-insights.typical-zero": "You rarely use it by this time",
   "usage-insights.today-none": "No usage yet today",
-  "settings-view.sheet.storage.saved-tip": "Size saved by storing identical content only once. Without it, this much more space would be used."
+  "settings-view.sheet.storage.saved-tip": "Size saved by storing identical content only once. Without it, this much more space would be used.",
+  "docs-health.flow.title": "Linked flow",
+  "docs-health.flow.hint": "Documents used before and after the selected one. Double-click a card to center it.",
+  "docs-health.flow.empty": "Pick a document in the table to see the documents used with it."
 }
