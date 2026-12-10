@@ -71,6 +71,8 @@ describe('AppRail — 마크업', () => {
     expect(html).toContain('class="rail-dot"');
     expect(html).toContain(`${K}.settings-alert-aria`);
     expect(html).toContain(`${K}.docs-count-aria`);
+    // 숫자가 보이면 범위 툴팁(모든 프로젝트·최근 30일 — 본 화면과 다를 수 있음)
+    expect(html).toContain('ui:docs-health.rail.scope-tip');
   });
 
   it('손볼 문서 0 이면 숫자를 보이지 않는다', () => {

@@ -748,5 +748,6 @@
   "settings-view.sheet.diag.limit.not-read-hint": "No limit headers for 6 hours",
   "settings-view.sheet.diag.limit.no-subscription": "No subscription limits",
   "settings-view.sheet.diag.limit.no-responses": "No responses to check",
-  "settings-view.sheet.diag.limit.unreadable": "Can't read"
+  "settings-view.sheet.diag.limit.unreadable": "Can't read",
+  "docs-health.rail.scope-tip": "Based on all projects over the last 30 days"
 }

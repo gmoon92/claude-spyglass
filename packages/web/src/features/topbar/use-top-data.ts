@@ -3,12 +3,13 @@
  *
  * 책임:
  *  - useMediaQuery: 창 폭 조건(1280 아래에서 조건 칸 1개 — 대응표 6-1 제약). SSR 에서는 false.
- *  - useDocsToFix: 레일 문서 건강 칸 숫자 = GET /api/docs-health 의 summary.needs_fix(개발 문서 6-1). 진입·창 포커스 때 읽고
- *    5분 안에는 다시 읽지 않는다. 없거나(404·옛 서버) 실패하면 null — 숫자를 숨긴다.
+ *  - useDocsToFix: 레일 문서 건강 칸 숫자 = 본 화면과 같은 계산(lib/docs-health-api — 문서 건강 중간 대장 합의). 진입·창 포커스 때
+ *    읽고 5분 안에는 다시 읽지 않는다. 규칙이 없거나 응답이 없으면 null — 숫자를 숨긴다.
  *
  * 의존성: react. 호출 흐름: AppShell → useDocsToFix() → AppRail docsToFix / TopStatus → useMediaQuery
  */
 import { useEffect, useState } from 'react';
+import { deriveDocsHealthState, fetchDocsHealth, type DocsHealth } from '../../lib/docs-health-api';
 
 export function useMediaQuery(query: string): boolean {
   const [match, setMatch] = useState(false);
@@ -26,6 +27,16 @@ export function useMediaQuery(query: string): boolean {
 /** 손볼 문서 수를 다시 읽는 최소 간격(ms). */
 const DOCS_REFRESH_MS = 5 * 60_000;
 
+/**
+ * 레일 숫자 = 본 화면과 같은 계산(lib/docs-health-api deriveDocsHealthState — 서버 needs_fix, 옛 서버면 rule_hits 로 같은 규칙).
+ * 규칙이 하나도 없거나 응답이 없으면 null(숫자 없음 — 본 화면 요약 띠 '-' 와 같다).
+ */
+export function docsToFixFrom(d: DocsHealth | null): number | null {
+  if (!d) return null;
+  const v = deriveDocsHealthState(d);
+  return v.noRules ? null : v.needsFix;
+}
+
 export function useDocsToFix(): number | null {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
@@ -36,15 +47,10 @@ export function useDocsToFix(): number | null {
       last = Date.now();
       ctrl?.abort();
       ctrl = new AbortController();
-      try {
-        const res = await fetch('/api/docs-health', { signal: ctrl.signal });
-        if (!res.ok) { setCount(null); return; }
-        const body = (await res.json()) as { data?: { summary?: { needs_fix?: unknown } } };
-        const n = body.data?.summary?.needs_fix;
-        setCount(typeof n === 'number' && Number.isFinite(n) ? n : null);
-      } catch {
-        // 취소·네트워크 실패 — 이전 값 유지
-      }
+      // 쿼리 없이 — 모든 프로젝트·최근 30일(서버 기본, 5분 캐시). 범위는 레일 칸 툴팁이 말한다(docs-health.rail.scope-tip).
+      const d = await fetchDocsHealth({}, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      setCount(docsToFixFrom(d));
     };
     void load();
     const onFocus = (): void => { void load(); };

@@ -75,6 +75,8 @@ export function AppRail({ page, docsToFix, settingsAlert, onSelect }: AppRailPro
         className={p === 'settings' ? 'rail-settings' : undefined}
         aria-current={p === page ? 'page' : undefined}
         aria-label={aria}
+        // 문서 건강 숫자는 모든 프로젝트·최근 30일 기준 — 본 화면(고른 프로젝트·기간)과 다를 수 있어 범위를 알린다.
+        data-tip={count ? t('ui:docs-health.rail.scope-tip') : undefined}
         onClick={() => onSelect(p)}
       >
         <ShellIcon name={ICONS[p]} />

@@ -747,5 +747,6 @@
   "settings-view.sheet.diag.limit.not-read-hint": "6 小时内没有限额响应头",
   "settings-view.sheet.diag.limit.no-subscription": "无订阅限额信息",
   "settings-view.sheet.diag.limit.no-responses": "没有可检查的响应",
-  "settings-view.sheet.diag.limit.unreadable": "无法读取"
+  "settings-view.sheet.diag.limit.unreadable": "无法读取",
+  "docs-health.rail.scope-tip": "基于所有项目、最近 30 天"
 }
