@@ -759,6 +759,7 @@
   "docs-health.detail.rules.title": "Rule source",
   "docs-health.detail.rules.count": "{{count}} sentences",
   "docs-health.detail.rules.same-sentence": "Other documents in the same sentence:",
+  "docs-health.detail.rules.masked-note": "Rule text is hidden while masking",
   "docs-health.detail.rules.signatures": "Commands it looks for",
   "docs-health.detail.facts.title": "Document info",
   "docs-health.detail.facts.calls": "Calls",

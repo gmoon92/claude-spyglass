@@ -28,7 +28,7 @@ import type { AgentRunTokens } from '../meta-docs/subagent-models';
 import { Chevron } from '../../components/design-system/icons';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
-import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText } from './parts';
+import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
 /** 근거 턴을 처음에 몇 개 보일지(시안: 5개, [n개 모두 보기]). */
 const FIRST_TURNS = 5;
@@ -122,7 +122,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
             <Verdict m={m} data={data} />
             <Evidence m={m} showAll={showAll} onToggle={() => setShowAll((v) => !v)} />
             <RuleSource m={m} data={data} onOpenDoc={onOpenDoc} />
-            <Facts row={m.row} merged={m.mergedLocations} tokens={tokens} />
+            <Facts row={m.row} merged={m.mergedLocations} tokens={tokens} data={data} />
           </>
         )}
       </div>
@@ -133,6 +133,8 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
 /** 판정 칸 — 시안 verdict(). 규칙 문서·규칙 없음·미사용 세 갈래. */
 function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactElement {
   const { t } = useTranslation();
+  const masked = usePrivacyAlias().masked;
+  const projectAlias = useProjectAliasOf(data);
   const days = Math.max(1, Math.round((data.range.to - data.range.from) / 86_400_000));
   const periodLabel = useDocsHealthPeriodLabel(days, 'ui:docs-health.detail.period');
   if (m.row.calls === 0 && m.row.unused_days != null && !m.hit) {
@@ -192,7 +194,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
       {m.noAuto ? <p className="dhd-note">{t('ui:docs-health.detail.no-auto-note')}</p> : null}
       <p className="dhd-scope">
         {m.repoRoot
-          ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}><PrivacyGuard kind="path">{shortenPath(m.repoRoot)}</PrivacyGuard></span></>
+          ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}>{masked ? projectAlias(rootProjectName(m.repoRoot)) : shortenPath(m.repoRoot)}</span></>
           : t('ui:docs-health.detail.scope.all')}
       </p>
     </section>
@@ -248,11 +250,14 @@ function EvidenceRow({ e }: { e: RuleEvidence }): ReactElement {
 /** 규칙 출처 — 규칙 문장(원문)·근거 파일·찾는 명령. 같은 문장에 걸린 다른 문서는 상세로 옮겨 갈 수 있다. */
 function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealth; onOpenDoc: (id: number) => void }): ReactElement | null {
   const { t } = useTranslation();
+  const masked = usePrivacyAlias().masked;
   if (m.rules.length === 0) return null;
   const sigs = [...new Set(m.rules.flatMap((r) => r.signatures))];
   return (
     <section className="dhd-sec">
       <h3>{t('ui:docs-health.detail.rules.title')}<small>{t('ui:docs-health.detail.rules.count', { count: m.rules.length })}</small></h3>
+      {/* 가리는 중에는 규칙 출처 문장(사용자가 쓴 글)을 숨기고 안내 한 줄만(5.0.1 기획 결정 C). 출처 경로는 가림. */}
+      {masked ? <p className="dhd-rule-masked">{t('ui:docs-health.detail.rules.masked-note')}</p> : null}
       {m.rules.map((r) => {
         const others = data.rules
           .filter((o) => o.doc !== r.doc && o.sentence === r.sentence && o.source_file === r.source_file)
@@ -260,9 +265,9 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
           .filter((d): d is DocHealthRow => !!d);
         return (
           <figure key={`${r.source_file}:${r.sentence}`} className="dhd-rule">
-            <p className={DH_MASK_CLASS}><PrivacyGuard kind="content">{withCode(r.sentence)}</PrivacyGuard></p>
+            {masked ? null : <p className={DH_MASK_CLASS}>{withCode(r.sentence)}</p>}
             <small className={DH_MASK_CLASS}><PrivacyGuard kind="path">{shortenPath(r.source_file)}</PrivacyGuard></small>
-            {others.length ? (
+            {others.length && !masked ? (
               <span className="dhd-rule-others">
                 {t('ui:docs-health.detail.rules.same-sentence')}
                 {others.map((d) => (
@@ -275,7 +280,8 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
       })}
       <div className="dhd-scope">
         <span>{t('ui:docs-health.detail.rules.signatures')}</span>
-        {sigs.map((s) => <code key={s} className={`dhd-code ${DH_MASK_CLASS}`}><PrivacyGuard kind="input">{s}</PrivacyGuard></code>)}
+        {/* 찾는 명령은 규칙에서 뽑은 일반 명령(git push 등)이라 가리는 중에도 보인다(기획 결정 C). */}
+        {sigs.map((s) => <code key={s} className="dhd-code">{s}</code>)}
       </div>
     </section>
   );
@@ -284,9 +290,11 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
 /**
  * 문서 정보(접힘) — 호출 수·걸린 프로젝트·경로·토큰·실제 모델·마지막 호출.
  * 경로·토큰은 문서 표에서 옮겨 왔다(5.0.1 대조 #2). 경로는 같은 파일이 링크된 곳을 모두 보이고 가리기 대상이다.
+ * 걸린 프로젝트는 가리는 중이면 '프로젝트 n' 별칭(5.0.1 E5).
  */
-function Facts({ row, merged, tokens }: { row: DocHealthRow; merged: number; tokens: DocsHealthDetailProps['tokens'] }): ReactElement {
+function Facts({ row, merged, tokens, data }: { row: DocHealthRow; merged: number; tokens: DocsHealthDetailProps['tokens']; data: DocsHealth }): ReactElement {
   const { t } = useTranslation();
+  const projectAlias = useProjectAliasOf(data);
   const model = row.actual_models[0]?.model ?? null;
   const paths = [...new Set([row.real_path, ...row.locations.map((l) => l.file_path)].filter((p): p is string => !!p))];
   return (
@@ -297,7 +305,7 @@ function Facts({ row, merged, tokens }: { row: DocHealthRow; merged: number; tok
           <dt>{t('ui:docs-health.detail.facts.calls')}</dt><dd className="data-num">{t('ui:docs-health.detail.facts.calls-value', { count: row.calls })}</dd>
           <dt>{t('ui:docs-health.detail.facts.projects')}</dt>
           <dd>
-            <span className={DH_MASK_CLASS}>{row.projects.length ? <PrivacyGuard kind="project">{row.projects.join(', ')}</PrivacyGuard> : '—'}</span>
+            <span className={DH_MASK_CLASS}>{row.projects.length ? row.projects.map(projectAlias).join(', ') : '—'}</span>
             {merged > 1 ? <span className="dhd-faint"> {t('ui:docs-health.detail.facts.merged', { count: merged })}</span> : null}
           </dd>
           <dt>{t('ui:docs-health.detail.facts.path')}</dt>

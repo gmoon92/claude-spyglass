@@ -17,13 +17,29 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
-import { ruleRatio, type DocRuleResult } from '../../lib/docs-health-api';
+import { ruleRatio, type DocRuleResult, type DocsHealth } from '../../lib/docs-health-api';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 
 /**
  * 가리기 대상 표지 클래스 — 원문 칸임을 알리는 이름표다. 4.17 E5 부터 흐림 CSS 는 없고, 실제 가림은 칸 안의
  * PrivacyGuard(components/PrivacyGuard.tsx)가 별칭으로 한다.
  */
 export const DH_MASK_CLASS = "dh-masked";
+
+/** 저장소 루트 → 프로젝트 이름(루트의 마지막 폴더 — 서버 projectNameFromCwd 와 같은 규칙). */
+export function rootProjectName(root: string): string {
+  return root.replace(/\/+$/, '').split('/').pop() || root;
+}
+
+/**
+ * 프로젝트 이름 → 화면 글. 가리는 중이면 '프로젝트 n' 고정 별칭(서버 project_alias_no, 5.0.1 E5),
+ * 아니면 이름 그대로. 번호가 없으면 번호 없이 가린다.
+ */
+export function useProjectAliasOf(data: DocsHealth): (name: string) => string {
+  const pa = usePrivacyAlias();
+  const nums = data.project_alias_no ?? {};
+  return (name) => pa.project(nums[name] ?? null, name);
+}
 
 /** 종류 → 이름 키(키 문자열을 그대로 둔다 — locale-unused-keys 가 소스에서 키를 찾는다). */
 const KIND_KEYS: Record<string, string> = {

@@ -17,6 +17,7 @@
 import { Fragment, memo, useMemo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { onTabKey } from '../../lib/keyboard-a11y';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { ChipFlow } from './ChipFlow';
 import { SpineArrow } from './Chip';
 
@@ -49,6 +50,7 @@ export const TurnLine = memo(function TurnLine({
   onMarkerClick?: (turnId: string) => void;
 }): ReactElement {
   const { t } = useTranslation();
+  const pa = usePrivacyAlias();
   const indexLabel = `T${turn.turn_index}`;
   const cls = `turn-line${isActive ? ' is-active' : ''}`;
   const ariaSel = isActive ? 'true' : 'false';
@@ -64,8 +66,8 @@ export const TurnLine = memo(function TurnLine({
   );
 
   if (!isActive) {
-    // 비활성 — title 은 prompt.preview 있을 때만(원본 promptTitle 조건부).
-    const titleProps = turn.prompt?.preview ? { title: turn.prompt.preview } : {};
+    // 비활성 — title 은 prompt.preview 있을 때만(원본 promptTitle 조건부). 가리는 중이면 입력 가림(5.0.1 전수 점검).
+    const titleProps = turn.prompt?.preview ? { title: pa.input(turn.prompt.preview) } : {};
     return (
       <span
         className={cls}

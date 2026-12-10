@@ -1160,6 +1160,8 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dhd-rule { display: grid; gap: 2px; margin: 0; padding: var(--space-2); border-left: 2px solid var(--border-strong); background: var(--surface-alt); border-radius: var(--radius-sm); }
 .dhd-rule p { margin: 0; color: var(--text-1); font-size: 12px; }
 .dhd-rule small { color: var(--text-3); font-family: var(--font-data); font-size: 11px; }
+/* 가리는 중 규칙 문장 대신 한 줄(5.0.1 기획 결정 C) — 보조 글자 12px, 흐린 색, 강조 없음. */
+.dhd-rule-masked { margin: 0; font-size: 12px; color: var(--text-3); }
 .dhd-rule-others { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--text-3); font-size: 11px; }
 .dhd-state { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text-3); }
 .dhd-state[data-tone="info"] { color: var(--info); }
