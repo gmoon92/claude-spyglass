@@ -126,6 +126,7 @@ export {
   type SessionStatusAggregate,
   type ProjectStatusMetrics,
 } from './domain/session-status';
+export { cacheHitRate, rowTokensSql } from './domain/token-math';
 
 // =============================================================================
 // Request CRUD
@@ -170,6 +171,7 @@ export {
   getCacheStats,
   getTokenUsageTotals,
   getTokenUsageHourly,
+  getTokenUsageByModel,
   getCacheUsageHourly,
   getCacheUsageTotals,
   // 턴 집계
@@ -196,6 +198,7 @@ export {
   type CacheStats,
   type TokenUsageTotals,
   type TokenUsageHourRow,
+  type TokenUsageByModelRow,
   type CacheUsageHourRow,
   type TurnItem,
   type TurnToolCall,

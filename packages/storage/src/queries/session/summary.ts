@@ -13,6 +13,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { cacheHitRate } from '../../domain/token-math';
 import { listLiveSessions } from '../../domain/session-status';
 
 export interface SessionSummaryCore {
@@ -73,7 +74,6 @@ export function getSessionSummaryCore(db: Database, sessionId: string): SessionS
   }>;
   const sum = (k: 'requests' | 'errors' | 'ti' | 't_out' | 'tcc' | 'tcr') => byModel.reduce((a, r) => a + r[k], 0);
   const input = sum('ti'), output = sum('t_out'), cc = sum('tcc'), cr = sum('tcr');
-  const inputSide = input + cc + cr;
 
   const named = (sql: string) => db.query(sql).all(sessionId) as Array<{ name: string; calls: number }>;
   const skills = named(`
@@ -104,7 +104,7 @@ export function getSessionSummaryCore(db: Database, sessionId: string): SessionS
       errors: sum('errors'),
       input, output, cache_creation: cc, cache_read: cr,
       total: input + output + cc + cr,
-      cache_hit_rate: inputSide > 0 ? Math.round((cr / inputSide) * 10_000) / 10_000 : null,
+      cache_hit_rate: cacheHitRate(input, cc, cr),
       by_model: byModel.map((r) => ({ model: r.model, requests: r.requests, total: r.ti + r.t_out + r.tcc + r.tcr })),
     },
     skills,

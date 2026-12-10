@@ -16,6 +16,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { cacheHitRate } from '../../domain/token-math';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
 
 export interface SessionDailyOptions {
@@ -145,8 +146,7 @@ export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {
   const out: SessionDailyRow[] = [];
   for (const { _models, ...a } of byKey.values()) {
     a.tokens_total = a.tokens_input + a.tokens_output + a.cache_creation_tokens + a.cache_read_tokens;
-    const inputSide = a.tokens_input + a.cache_read_tokens + a.cache_creation_tokens;
-    a.cache_hit_rate = inputSide > 0 ? Math.round((a.cache_read_tokens / inputSide) * 10_000) / 10_000 : null;
+    a.cache_hit_rate = cacheHitRate(a.tokens_input, a.cache_creation_tokens, a.cache_read_tokens);
     a.models = [..._models.values()].sort((x, y) => y.requests - x.requests);
     out.push(a);
   }

@@ -12,6 +12,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { cacheHitRate } from '../../domain/token-math';
 import type { ProjectScope } from '../project-scope';
 import { getCacheUsageTotals } from './token-usage';
 
@@ -44,14 +45,14 @@ export function getCacheStats(
 ): CacheStats {
   // 프로젝트 범위 — 같은 호출 목록을 그 프로젝트 세션으로 거른다(token-usage collectCalls).
   const u = getCacheUsageTotals(db, fromTs, toTs, scope);
-  const totalBillableInput = u.tokens_input + u.cache_read_tokens + u.cache_creation_tokens;
-  const hitRate = totalBillableInput > 0 ? u.cache_read_tokens / totalBillableInput : 0;
+  // 식은 domain/token-math.ts 하나. 이 패널은 기록이 없으면 0 을 보여 왔다(응답 모양 유지).
+  const hitRate = cacheHitRate(u.tokens_input, u.cache_creation_tokens, u.cache_read_tokens) ?? 0;
 
   return {
-    hitRate: Math.round(hitRate * 10_000) / 10_000,
+    hitRate,
     cacheReadTokens: u.cache_read_tokens,
     cacheCreationTokens: u.cache_creation_tokens,
     savingsTokens: u.cache_read_tokens,
-    savingsRate: Math.round(hitRate * 10_000) / 10_000,
+    savingsRate: hitRate,
   };
 }

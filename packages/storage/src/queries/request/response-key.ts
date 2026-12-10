@@ -3,6 +3,8 @@
  * 두 화면 모두 '응답 토큰' 을 보이므로 같은 규칙으로 더한다: 같은 응답은 한 번, 토큰을 정확히 읽은(high) 행만.
  */
 
+import { rowTokensSql } from '../../domain/token-math';
+
 /**
  * 같은 API 응답을 가리는 키 — 토큰을 응답마다 한 번만 더하기 위해 쓴다(ux-clarity D-3 후속, 4.16.1).
  *
@@ -33,10 +35,18 @@ export function responseRank(partitionPrefix?: string): string {
 }
 
 /**
+ * 서브쿼리가 고를 '응답 토큰' 열 — `${CALL_TOKENS_COLUMN}` 처럼 SELECT 에 넣는다.
+ * 4종 합(입력+출력+캐시 쓰기+캐시 읽기, domain/token-math.ts)이다. 저장된 requests.tokens_total 은 훅이
+ * 입력+출력만 적어(server hook/handlers/post-tool-use.handler.ts) 캐시가 빠지므로 여기서 쓰지 않는다 —
+ * 지난 행도 4종 컬럼으로 다시 세므로 마이그레이션이 필요 없다.
+ */
+export const CALL_TOKENS_COLUMN = `${rowTokensSql()} AS call_tokens`;
+
+/**
  * '응답 토큰' 합 — 같은 응답 안 첫 행(resp_rn = 1)이면서 토큰을 정확히 읽은(tokens_confidence='high') 행만 더한다.
  * low·error 행은 호출 수에는 들어가지만 토큰에는 들어가지 않는다. 쓰는 쪽 서브쿼리는 resp_rn·tokens_confidence·
- * tokens_total 을 가져야 한다.
+ * call_tokens(CALL_TOKENS_COLUMN) 을 가져야 한다.
  */
-export const DEDUP_TOKEN_SUM = `SUM(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE 0 END)`;
+export const DEDUP_TOKEN_SUM = `SUM(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN call_tokens ELSE 0 END)`;
 /** '응답 토큰' 평균 — DEDUP_TOKEN_SUM 과 같은 행만. */
-export const DEDUP_TOKEN_AVG = `AVG(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN tokens_total ELSE NULL END)`;
+export const DEDUP_TOKEN_AVG = `AVG(CASE WHEN resp_rn = 1 AND tokens_confidence='high' THEN call_tokens ELSE NULL END)`;

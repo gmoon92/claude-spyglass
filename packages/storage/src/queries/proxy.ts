@@ -5,6 +5,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { cacheHitRate } from '../domain/token-math';
 import { resolveSystemReminders, storeSystemReminder } from './system-reminder';
 import { encodeText, decodeText } from '../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../runtime/encryption';
@@ -476,13 +477,9 @@ export function getSystemPromptUsageStats(db: Database, hash: string): ProxySyst
     first_seen_at: number | null;
     last_seen_at: number | null;
   };
-  const inputSide = row.total_cache_read + row.total_cache_create + row.total_input_tokens;
-  const cache_hit_pct =
-    row.reqs > 0 && inputSide > 0
-      ? Math.round((1000 * row.total_cache_read) / inputSide) / 10 // 소수 1자리
-      : row.reqs > 0
-        ? 0
-        : null;
+  // 식은 domain/token-math.ts 하나(퍼센트 소수 1자리 = 비율 셋째 자리). 행은 있는데 입력이 0 이면 0(기존 응답 유지).
+  const rate = cacheHitRate(row.total_input_tokens, row.total_cache_create, row.total_cache_read, 3);
+  const cache_hit_pct = row.reqs > 0 ? Math.round((rate ?? 0) * 1000) / 10 : null;
   return { ...row, cache_hit_pct };
 }
 

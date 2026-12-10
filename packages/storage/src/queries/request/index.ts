@@ -101,8 +101,10 @@ export {
   type TokenUsageHourRow,
   type CacheUsageHourRow,
   type CacheUsageTotals,
+  type TokenUsageByModelRow,
   getTokenUsageTotals,
   getTokenUsageHourly,
+  getTokenUsageByModel,
   getCacheUsageHourly,
   getCacheUsageTotals,
 } from './token-usage';

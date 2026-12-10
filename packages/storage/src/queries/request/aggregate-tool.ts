@@ -21,7 +21,7 @@ import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
 import { scopeSql, type ProjectScope } from '../project-scope';
 import { countFailuresBy, getToolFailures, type ToolFailureFilter } from './tool-failure';
-import { DEDUP_TOKEN_AVG, DEDUP_TOKEN_SUM, responseRank } from './response-key';
+import { CALL_TOKENS_COLUMN, DEDUP_TOKEN_AVG, DEDUP_TOKEN_SUM, responseRank } from './response-key';
 
 /** 도구별 통계 (tool_call 타입만, tool_name 단위 집계) */
 export interface ToolStats {
@@ -95,7 +95,7 @@ export function getToolStats(
 
   const rows = db.query(`
     WITH base AS (
-      SELECT tool_name, tokens_total, tokens_confidence, duration_ms,
+      SELECT tool_name, ${CALL_TOKENS_COLUMN}, tokens_confidence, duration_ms,
              ${responseRank('tool_name')} AS resp_rn
       FROM requests
       WHERE ${conditions.join(' AND ')}
@@ -126,14 +126,14 @@ export function getSessionToolStats(
     WITH session_total AS (
       SELECT COALESCE(${DEDUP_TOKEN_SUM}, 1) AS total
       FROM (
-        SELECT tokens_total, tokens_confidence, ${responseRank()} AS resp_rn
+        SELECT ${CALL_TOKENS_COLUMN}, tokens_confidence, ${responseRank()} AS resp_rn
         FROM requests
         WHERE session_id = ?
           AND (event_type IS NULL OR event_type = 'tool')
       )
     ),
     base AS (
-      SELECT tool_name, tokens_total, tokens_confidence, duration_ms,
+      SELECT tool_name, ${CALL_TOKENS_COLUMN}, tokens_confidence, duration_ms,
              ${responseRank('tool_name')} AS resp_rn
       FROM requests
       WHERE session_id = ?
@@ -234,7 +234,7 @@ export function getProjectToolStats(
     WITH project_total AS (
       SELECT COALESCE(${DEDUP_TOKEN_SUM}, 1) AS total
       FROM (
-        SELECT tokens_total, tokens_confidence, ${responseRank()} AS resp_rn
+        SELECT ${CALL_TOKENS_COLUMN}, tokens_confidence, ${responseRank()} AS resp_rn
         FROM requests
         WHERE ${projectClause}
           AND (event_type IS NULL OR event_type = 'tool')
@@ -242,7 +242,7 @@ export function getProjectToolStats(
       )
     ),
     base AS (
-      SELECT ${PROJECT_TOOL_LABEL_EXPR} AS label, tokens_total, tokens_confidence, duration_ms,
+      SELECT ${PROJECT_TOOL_LABEL_EXPR} AS label, ${CALL_TOKENS_COLUMN}, tokens_confidence, duration_ms,
              ${responseRank(PROJECT_TOOL_LABEL_EXPR)} AS resp_rn
       FROM requests
       WHERE ${projectClause}

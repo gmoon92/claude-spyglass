@@ -30,7 +30,8 @@
 
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from './project-alias';
-import { DEDUP_TOKEN_SUM, responseRank } from './request/response-key';
+import { CALL_TOKENS_COLUMN, DEDUP_TOKEN_SUM, responseRank } from './request/response-key';
+import { rowTokensSql } from '../domain/token-math';
 
 // =============================================================================
 // 타입 정의
@@ -347,7 +348,7 @@ export function listMetaDocsWithUsage(
       MAX(timestamp) AS last_used_at,
       MIN(timestamp) AS first_used_at
     FROM (
-      SELECT tool_name, tool_detail, tokens_total, tokens_confidence, duration_ms, timestamp,
+      SELECT tool_name, tool_detail, ${CALL_TOKENS_COLUMN}, tokens_confidence, duration_ms, timestamp,
              ${responseRank('tool_name, tool_detail')} AS resp_rn
       FROM requests
       WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
@@ -358,7 +359,7 @@ export function listMetaDocsWithUsage(
     GROUP BY tool_name, tool_detail
     UNION ALL
     SELECT 'command', slash_command, COUNT(*),
-      COALESCE(SUM(tokens_total), 0),
+      COALESCE(SUM(${rowTokensSql()}), 0),
       COALESCE(SUM(duration_ms),  0),
       MAX(timestamp), MIN(timestamp)
     FROM requests

@@ -58,8 +58,9 @@ beforeEach(() => {
       tokens_input: 0, tokens_output: 0, tokens_total: 5, duration_ms: 100,
     });
     createRequest(db, {
+      // event_type 은 수집기와 같게 — 모델 도넛이 응답 행(API 호출)을 센다(4.17 P1, token-usage).
       id: `r-${session}`, session_id: session, timestamp: ts + 20, type: 'response', turn_id: `T-${session}`,
-      model, tokens_input: 0, tokens_output: 20, tokens_total: 20, preview: `응답 ${session}`,
+      event_type: 'assistant_response', model, tokens_input: 0, tokens_output: 20, tokens_total: 20, preview: `응답 ${session}`,
     });
   };
   seed('s-old', T0 + 100, 'model-a');
