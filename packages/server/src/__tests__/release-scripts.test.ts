@@ -1,0 +1,370 @@
+/**
+ * release-scripts.test.ts — 릴리스 스크립트(scripts/release-local.sh·update-tap.sh·bump-version.sh)를 끝까지 돌리는 테스트.
+ *
+ * 왜 여기 있나: CI(test.yml)는 packages/{storage,server,storage-graph} 만 돌린다. 루트 스크립트 테스트도 server 에 둔다
+ *   (선례: i18n-extract-gate.test.ts).
+ *
+ * 무엇을 고정하나 (4.16.1 draft-first 변경을 손으로 확인했던 것):
+ *   - release-local.sh: 릴리스를 draft 로 만들고 → 업로드 → tap 커밋·푸시 → 그 뒤에만 공개한다.
+ *     --tap 이 없으면 공개하지 않고 공개 명령을 알려 준다. 이미 있는 릴리스는 다시 만들지 않는다. 공개 실패는 0 이 아닌 값.
+ *     사전 확인(tap 이 이미 그 버전·CI run 진행 중·옵션 충돌·tap 경로 문제)에 걸리면 빌드·업로드 전에 멈춘다.
+ *   - update-tap.sh: tap-template 에 version·sha256 만 채워 tap 에 쓴다. --check 는 템플릿과 값 말고 다른 곳이 다르면 1.
+ *     sha256 이 이상하면 tap 에 쓰지 않는다.
+ *   - bump-version.sh: 루트·desktop package.json 의 첫 "version" 만 바꾼다. 형식이 틀리면 아무것도 바꾸지 않는다.
+ *
+ * 실제 GitHub·tap 은 건드리지 않는다:
+ *   - 스크립트를 임시 저장소에 복사해 돌린다(스크립트는 자기 위치로 저장소 루트를 정한다).
+ *   - PATH 맨 앞의 가짜 gh 가 GitHub 를 흉내 낸다 — 릴리스 존재·draft 를 파일로 남기고, 올린 파일을 보관했다가 download 로 돌려주고,
+ *     tap 버전은 로컬 bare 저장소에서 읽는다. 처음 보는 gh 호출은 99 로 실패한다(실제 호출이 새어 나가지 않게).
+ *   - tap 은 경로에 gmoon92/homebrew-spyglass 가 들어간 로컬 bare 저장소다(release-local.sh 의 origin 확인 통과용).
+ *   - 빌드(build-release-assets.sh)·bun install 은 가짜로 바꾼다 — 빌드 자체는 이 테스트의 대상이 아니다.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { spawnSync } from 'child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, resolve } from 'path';
+
+const PROJECT_ROOT = resolve(__dirname, '../../../..');
+const V = '9.9.9';
+const TAG = `v${V}`;
+const REPO = 'gmoon92/claude-spyglass';
+
+/** 가짜 빌드가 만드는 sha256 — update-tap.sh 가 이 값을 그대로 tap 에 채워야 한다. */
+const SHA = {
+  srvArm: 'a'.repeat(64),
+  srvX64: 'b'.repeat(64),
+  appArm: 'c'.repeat(64),
+  appX64: 'd'.repeat(64),
+};
+
+const FAKE_GH = `#!/usr/bin/env bash
+# 가짜 gh — 상태는 $FAKE_GH_STORE 의 파일(exists·draft·올린 파일), 호출은 $FAKE_GH_LOG 에 한 줄씩.
+echo "gh $*" >> "$FAKE_GH_LOG"
+case "$1 $2" in
+  "run list") printf '%s' "\${FAKE_GH_ACTIVE_RUNS:-}" ;;
+  "api repos/gmoon92/homebrew-spyglass/contents/Formula/spyglass.rb") git --git-dir="$FAKE_TAP_REMOTE" show main:Formula/spyglass.rb ;;
+  "release view") [[ -f "$FAKE_GH_STORE/exists" ]] ;;
+  "release create")
+    touch "$FAKE_GH_STORE/exists"
+    for a in "$@"; do [[ "$a" == "--draft" ]] && touch "$FAKE_GH_STORE/draft"; done ;;
+  "release upload")
+    [[ -f "$FAKE_GH_STORE/exists" ]] || exit 1
+    for a in "\${@:3}"; do [[ -f "$a" ]] && cp "$a" "$FAKE_GH_STORE/assets/"; done ;;
+  "release download")
+    [[ -f "$FAKE_GH_STORE/exists" ]] || exit 1
+    dir=""; prev=""; for a in "$@"; do [[ "$prev" == "--dir" ]] && dir="$a"; prev="$a"; done
+    mkdir -p "$dir" && cp "$FAKE_GH_STORE"/assets/*.sha256 "$dir"/ ;;
+  "release edit")
+    [[ "\${FAKE_GH_EDIT_FAIL:-}" == "1" ]] && exit 1
+    [[ " $* " == *" --draft=false "* ]] && rm -f "$FAKE_GH_STORE/draft"
+    true ;;
+  *) echo "fake gh: unexpected call: $*" >&2; exit 99 ;;
+esac
+`;
+
+const FAKE_BUILD = `#!/usr/bin/env bash
+# 가짜 build-release-assets.sh — update-tap.sh 가 읽는 .sha256 4개만 만든다.
+set -euo pipefail
+V="$1"; D=dist/release-assets; mkdir -p "$D"
+w() { echo "$1  $2" > "$D/$2.sha256"; echo x > "$D/$2"; }
+w ${SHA.srvArm} "spyglass-$V-darwin-arm64.tar.gz"
+w ${SHA.srvX64} "spyglass-$V-darwin-x64.tar.gz"
+w ${SHA.appArm} "spyglass-app-$V-arm64.zip"
+w ${SHA.appX64} "spyglass-app-$V-x64.zip"
+`;
+
+interface Sandbox {
+  dir: string;
+  repo: string;
+  tap: string;
+  tapRemote: string;
+  store: string;
+  log: string;
+  env: Record<string, string>;
+}
+
+function git(cwd: string, ...args: string[]): string {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: gitEnv() });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+/** 사용자 git 설정(서명·훅)에 흔들리지 않게 — 전역·시스템 설정을 읽지 않는다. */
+function gitEnv(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    ...(process.env as Record<string, string>),
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com',
+    GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
+    ...extra,
+  };
+}
+
+function writeExec(path: string, body: string): void {
+  writeFileSync(path, body);
+  chmodSync(path, 0o755);
+}
+
+function makeSandbox(): Sandbox {
+  const dir = mkdtempSync(join(tmpdir(), 'spyglass-release-test-'));
+  const repo = join(dir, 'repo');
+  const bin = join(dir, 'bin');
+  const store = join(dir, 'gh-store');
+  const tapRemote = join(dir, 'remote', 'gmoon92', 'homebrew-spyglass.git');
+  const tap = join(dir, 'tap');
+  const log = join(dir, 'gh.log');
+  mkdirSync(join(repo, 'scripts'), { recursive: true });
+  mkdirSync(bin);
+  mkdirSync(join(store, 'assets'), { recursive: true });
+  mkdirSync(join(dir, 'tmp'));
+  writeFileSync(log, '');
+
+  // 가짜 도구
+  writeExec(join(bin, 'gh'), FAKE_GH);
+  writeExec(join(bin, 'bun'), '#!/bin/sh\nexit 0\n');
+
+  // 스크립트 저장소 — 실제 스크립트·템플릿 + 가짜 빌드, 태그 v9.9.9
+  for (const s of ['release-local.sh', 'update-tap.sh', 'bump-version.sh']) {
+    cpSync(join(PROJECT_ROOT, 'scripts', s), join(repo, 'scripts', s));
+  }
+  cpSync(join(PROJECT_ROOT, 'tap-template'), join(repo, 'tap-template'), { recursive: true });
+  writeExec(join(repo, 'scripts', 'build-release-assets.sh'), FAKE_BUILD);
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-qm', 'init');
+  git(repo, 'tag', TAG);
+
+  // tap — 템플릿 그대로(템플릿의 version) 를 main 에 올린 bare 저장소와 그 클론
+  mkdirSync(join(dir, 'remote', 'gmoon92'), { recursive: true });
+  git(dir, 'init', '-q', '--bare', '-b', 'main', tapRemote);
+  git(dir, 'clone', '-q', tapRemote, tap);
+  git(tap, 'checkout', '-q', '-b', 'main');
+  cpSync(join(PROJECT_ROOT, 'tap-template', 'Formula'), join(tap, 'Formula'), { recursive: true });
+  cpSync(join(PROJECT_ROOT, 'tap-template', 'Casks'), join(tap, 'Casks'), { recursive: true });
+  git(tap, 'add', '-A');
+  git(tap, 'commit', '-qm', 'tap init');
+  git(tap, 'push', '-q', '-u', 'origin', 'main');
+
+  const env = gitEnv({
+    PATH: `${bin}:${process.env.PATH}`,
+    TMPDIR: join(dir, 'tmp'),
+    FAKE_GH_STORE: store,
+    FAKE_GH_LOG: log,
+    FAKE_TAP_REMOTE: tapRemote,
+  });
+  return { dir, repo, tap, tapRemote, store, log, env };
+}
+
+function run(sb: Sandbox, script: string, args: string[], extraEnv: Record<string, string> = {}) {
+  const r = spawnSync('bash', [join(sb.repo, 'scripts', script), ...args], {
+    cwd: sb.repo,
+    encoding: 'utf8',
+    env: { ...sb.env, ...extraEnv },
+    timeout: 60_000,
+  });
+  return { status: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+/** 가짜 gh 호출 중 릴리스를 바꾸는 것만, 순서대로 — "create --draft" 처럼 앞 두 낱말 + 핵심 플래그. */
+function releaseCalls(sb: Sandbox): string[] {
+  return readFileSync(sb.log, 'utf8').split('\n').filter((l) => l.startsWith('gh release ')).map((l) => {
+    const [, , verb] = l.split(' ');
+    if (verb === 'create') return l.includes(' --draft') ? 'create --draft' : 'create';
+    if (verb === 'edit') return l.includes('--draft=false') ? 'edit --draft=false' : 'edit';
+    return verb;
+  });
+}
+
+function remoteFormula(sb: Sandbox): string {
+  return git(sb.dir, '--git-dir', sb.tapRemote, 'show', 'main:Formula/spyglass.rb');
+}
+
+function worktreeCount(sb: Sandbox): number {
+  return git(sb.repo, 'worktree', 'list').split('\n').length;
+}
+
+describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
+  let sb: Sandbox;
+  beforeEach(() => { sb = makeSandbox(); });
+  afterEach(() => { rmSync(sb.dir, { recursive: true, force: true }); });
+
+  it('--tap: draft 생성 → 업로드 → (tap 이 sha 를 내려받음) → 공개, tap 원격에 그 버전·sha256 이 올라간다', () => {
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
+    expect(r.status).toBe(0);
+    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload', 'download', 'edit --draft=false']);
+    expect(existsSync(join(sb.store, 'draft'))).toBe(false); // 공개됨
+
+    const formula = remoteFormula(sb);
+    expect(formula).toContain(`  version "${V}"`);
+    expect(formula).toContain(`sha256 "${SHA.srvArm}"`);
+    expect(formula).toContain(`sha256 "${SHA.srvX64}"`);
+    const cask = git(sb.dir, '--git-dir', sb.tapRemote, 'show', 'main:Casks/spyglass-app.rb');
+    expect(cask).toContain(`"${SHA.appArm}"`);
+    expect(cask).toContain(`"${SHA.appX64}"`);
+    expect(git(sb.dir, '--git-dir', sb.tapRemote, 'log', '-1', '--format=%s', 'main')).toBe(`chore(tap): spyglass ${V} 로 갱신`);
+
+    expect(worktreeCount(sb)).toBe(1); // 임시 워크트리 정리
+  }, 60_000);
+
+  it('공개는 tap 푸시 뒤에만 — tap 푸시가 실패하면 draft 로 남고 0 이 아닌 값', () => {
+    // 원격이 받지 않게: tap 클론의 origin 을 없는 경로로(이름에 gmoon92/homebrew-spyglass 는 남겨 사전 확인은 통과)
+    git(sb.tap, 'remote', 'set-url', '--push', 'origin', join(sb.dir, 'missing', 'gmoon92', 'homebrew-spyglass.git'));
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain('tap 단계 실패');
+    expect(r.out).toContain(`gh release edit ${TAG}`);
+    expect(releaseCalls(sb)).not.toContain('edit --draft=false');
+    expect(existsSync(join(sb.store, 'draft'))).toBe(true);
+  }, 60_000);
+
+  it('--tap 없음: draft 로 두고 공개 명령을 알려 준다', () => {
+    const r = run(sb, 'release-local.sh', [V]);
+    expect(r.status).toBe(0);
+    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload']);
+    expect(existsSync(join(sb.store, 'draft'))).toBe(true);
+    expect(r.out).toContain(`gh release edit ${TAG} --repo ${REPO} --draft=false`);
+  }, 60_000);
+
+  it('이미 있는 릴리스는 다시 만들지 않고 올린 뒤 공개한다', () => {
+    writeFileSync(join(sb.store, 'exists'), '');
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
+    expect(r.status).toBe(0);
+    expect(releaseCalls(sb)).toEqual(['view', 'upload', 'download', 'edit --draft=false']);
+  }, 60_000);
+
+  it('공개 실패는 0 이 아닌 값 + 공개 명령만 다시 하라는 안내(tap 은 끝난 상태)', () => {
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], { FAKE_GH_EDIT_FAIL: '1' });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain('공개 실패');
+    expect(remoteFormula(sb)).toContain(`  version "${V}"`);
+    expect(worktreeCount(sb)).toBe(1);
+  }, 60_000);
+
+  describe('사전 확인 — 걸리면 빌드·업로드 전에 멈춘다', () => {
+    it('tap 이 이미 그 버전이면 거부(다시 올리면 sha256 이 바뀌어 brew 설치가 깨진다)', () => {
+      expect(run(sb, 'release-local.sh', [V, '--tap', sb.tap]).status).toBe(0);
+      writeFileSync(sb.log, '');
+      const again = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
+      expect(again.status).toBe(1);
+      expect(again.out).toContain(`tap 이 이미 ${V}`);
+      expect(releaseCalls(sb)).toEqual([]);
+    }, 60_000);
+
+    it('CI 릴리스 run 이 진행 중이면 거부', () => {
+      const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], {
+        FAKE_GH_ACTIVE_RUNS: '123\trelease\tin_progress\tv9.9.9\thttps://example.invalid/run/123',
+      });
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('CI 릴리스 run');
+      expect(releaseCalls(sb)).toEqual([]);
+    }, 60_000);
+
+    it('--no-upload 와 --tap 은 함께 쓸 수 없다', () => {
+      const r = run(sb, 'release-local.sh', [V, '--no-upload', '--tap', sb.tap]);
+      expect(r.status).toBe(1);
+      expect(readFileSync(sb.log, 'utf8')).toBe('');
+    });
+
+    it('tap 저장소에 커밋 안 된 변경이 있으면 거부', () => {
+      writeFileSync(join(sb.tap, 'Formula', 'spyglass.rb'), '# dirty\n', { flag: 'a' });
+      const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('커밋 안 된 변경');
+      expect(readFileSync(sb.log, 'utf8')).toBe('');
+    });
+
+    it('origin 이 homebrew-spyglass 가 아닌 tap 경로는 거부', () => {
+      git(sb.tap, 'remote', 'set-url', 'origin', join(sb.dir, 'remote', 'someone', 'other.git'));
+      const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
+      expect(r.status).toBe(1);
+      expect(r.out).toContain('origin');
+      expect(readFileSync(sb.log, 'utf8')).toBe('');
+    });
+
+    it('태그가 없으면 거부', () => {
+      const r = run(sb, 'release-local.sh', ['9.9.8']);
+      expect(r.status).not.toBe(0);
+      expect(r.out).toContain('태그 v9.9.8');
+      expect(releaseCalls(sb)).toEqual([]);
+    });
+  });
+});
+
+describe('update-tap.sh — tap-template 에 version·sha256 만 채운다', () => {
+  let sb: Sandbox;
+  let shaDir: string;
+  beforeEach(() => {
+    sb = makeSandbox();
+    shaDir = join(sb.dir, 'sha');
+    mkdirSync(shaDir);
+    const w = (name: string, sha: string) => writeFileSync(join(shaDir, `${name}.sha256`), `${sha}  ${name}\n`);
+    w(`spyglass-${V}-darwin-arm64.tar.gz`, SHA.srvArm);
+    w(`spyglass-${V}-darwin-x64.tar.gz`, SHA.srvX64);
+    w(`spyglass-app-${V}-arm64.zip`, SHA.appArm);
+    w(`spyglass-app-${V}-x64.zip`, SHA.appX64);
+  });
+  afterEach(() => { rmSync(sb.dir, { recursive: true, force: true }); });
+
+  it('채운 결과가 템플릿과 같은 모양이고(--check 통과) 값이 들어간다', () => {
+    const r = run(sb, 'update-tap.sh', [V, sb.tap], { UPDATE_TAP_SHA_DIR: shaDir });
+    expect(r.status).toBe(0);
+    const f = readFileSync(join(sb.tap, 'Formula', 'spyglass.rb'), 'utf8');
+    expect(f).toContain(`  version "${V}"`);
+    expect(f).toContain(`sha256 "${SHA.srvArm}"`);
+    expect(f).toContain(`sha256 "${SHA.srvX64}"`);
+    const c = readFileSync(join(sb.tap, 'Casks', 'spyglass-app.rb'), 'utf8');
+    expect(c).toContain(`  version "${V}"`);
+    expect(c).not.toContain('REPLACE_WITH_');
+    expect(run(sb, 'update-tap.sh', ['--check', sb.tap]).status).toBe(0);
+    expect(readFileSync(sb.log, 'utf8')).toBe(''); // UPDATE_TAP_SHA_DIR 면 gh 를 부르지 않는다
+  });
+
+  it('--check: tap 을 직접 고쳐 템플릿과 version·sha256 말고 다른 곳이 다르면 1', () => {
+    expect(run(sb, 'update-tap.sh', ['--check', sb.tap]).status).toBe(0);
+    writeFileSync(join(sb.tap, 'Formula', 'spyglass.rb'), '# hand edit\n', { flag: 'a' });
+    const r = run(sb, 'update-tap.sh', ['--check', sb.tap]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain('tap-template 과 다르다');
+  });
+
+  it('sha256 이 이상하면 tap 에 쓰지 않는다', () => {
+    writeFileSync(join(shaDir, `spyglass-app-${V}-x64.zip.sha256`), 'not-a-sha  x\n');
+    const before = readdirSync(join(sb.tap, 'Formula')).map((n) => readFileSync(join(sb.tap, 'Formula', n), 'utf8'));
+    const r = run(sb, 'update-tap.sh', [V, sb.tap], { UPDATE_TAP_SHA_DIR: shaDir });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain('sha256 이 이상하다');
+    expect(readdirSync(join(sb.tap, 'Formula')).map((n) => readFileSync(join(sb.tap, 'Formula', n), 'utf8'))).toEqual(before);
+  });
+});
+
+describe('bump-version.sh — 루트·desktop package.json 의 버전을 맞춘다', () => {
+  let sb: Sandbox;
+  const rootPkg = () => join(sb.repo, 'package.json');
+  const deskPkg = () => join(sb.repo, 'packages', 'desktop', 'package.json');
+  beforeEach(() => {
+    sb = makeSandbox();
+    mkdirSync(join(sb.repo, 'packages', 'desktop'), { recursive: true });
+    // 첫 "version" 만 바꾸는지 — 의존성 안의 "version" 은 그대로여야 한다.
+    writeFileSync(rootPkg(), '{\n  "name": "root",\n  "version": "1.0.0",\n  "x": { "version": "keep" }\n}\n');
+    writeFileSync(deskPkg(), '{\n  "name": "desktop",\n  "version": "0.9.0"\n}\n');
+  });
+  afterEach(() => { rmSync(sb.dir, { recursive: true, force: true }); });
+
+  it('두 파일의 첫 "version" 을 같은 값으로 바꾸고 나머지는 그대로', () => {
+    const r = run(sb, 'bump-version.sh', ['4.17.0']);
+    expect(r.status).toBe(0);
+    expect(readFileSync(rootPkg(), 'utf8')).toBe('{\n  "name": "root",\n  "version": "4.17.0",\n  "x": { "version": "keep" }\n}\n');
+    expect(JSON.parse(readFileSync(deskPkg(), 'utf8')).version).toBe('4.17.0');
+  });
+
+  it('X.Y.Z 가 아니면 아무것도 바꾸지 않는다', () => {
+    const before = [readFileSync(rootPkg(), 'utf8'), readFileSync(deskPkg(), 'utf8')];
+    for (const bad of ['4.17', 'v4.17.0', '4.17.0-rc1']) {
+      expect(run(sb, 'bump-version.sh', [bad]).status).not.toBe(0);
+    }
+    expect([readFileSync(rootPkg(), 'utf8'), readFileSync(deskPkg(), 'utf8')]).toEqual(before);
+  });
+});
