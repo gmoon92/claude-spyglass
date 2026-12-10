@@ -13,7 +13,7 @@
  *
  * 호출: auto-updater.js applyUpdate → upgradeWithBrew()  (사용자가 알림·메뉴·화면에서 누르면)
  *       auto-updater.js checkForUpdates → fetchTapCaskVersion()  (tap 이 새 버전을 아는지 확인만)
- *       auto-updater.js applyServerUpgrade → upgradeServerWithBrew()  (brew services 서버가 앱보다 옛 버전일 때, 사용자가 누르면)
+ *       auto-updater.js applyUpdate → upgradeServerWithBrew()  (붙은 brew services 서버가 목표 버전보다 옛 버전일 때, 확인 창에서 고른 뒤)
  */
 
 import { execFile } from 'node:child_process';
