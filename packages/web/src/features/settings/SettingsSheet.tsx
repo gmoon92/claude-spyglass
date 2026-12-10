@@ -42,6 +42,7 @@ import {
   conditionalLines,
   hooksLine,
   levelIcon,
+  primaryFixLine,
   proxyLine,
   serverLine,
   versionLine,
@@ -136,11 +137,14 @@ function StatusLine({
   busy,
   result,
   onAction,
+  primary = false,
   children,
 }: {
   line: SheetLine;
   t: T;
   busy: boolean;
+  /** 화면당 대표 색 단추 하나(S8 — primaryFixLine). */
+  primary?: boolean;
   result?: FixResult;
   onAction: (line: SheetLine, action: SheetAction) => void;
   /** 줄 아래 붙는 칸(훅 미리보기). */
@@ -158,7 +162,7 @@ function StatusLine({
       {action && (
         <button
           type="button"
-          className="sheet-line-action"
+          className={`sheet-line-action${primary ? ' is-primary' : ''}`}
           data-fix={action.kind}
           disabled={busy}
           onClick={() => onAction(line, action)}
@@ -206,6 +210,8 @@ export function SettingsSheet({
   const [busy, setBusy] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, FixResult>>({});
   const [preview, setPreview] = useState<PreviewState | null>(null);
+  /** [고치기] 창 안에 보일 적용 실패 이유. */
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [undoConfirm, setUndoConfirm] = useState<UndoKind | null>(null);
   // 관계 그래프 [다시 시작] 확인 칸이 열린 줄 id — 확인 한 번 뒤에만 다시 시작한다.
   const [graphConfirm, setGraphConfirm] = useState<string | null>(null);
@@ -269,6 +275,7 @@ export function SettingsSheet({
       setResults((cur) => ({ ...cur, [resultId]: r }));
       setBusy(null);
       reload();
+      return r;
     },
     [fixDeps, reload],
   );
@@ -296,12 +303,16 @@ export function SettingsSheet({
 
   const applyPreview = useCallback(async () => {
     if (!preview || preview.hook === null || preview.proxy === null) return;
-    await runInstall(preview.target, preview.kind, {
+    setPreviewError(null);
+    const r = await runInstall(preview.target, preview.kind, {
       fingerprint: preview.hook?.fingerprint,
       proxyFingerprint: preview.proxy?.fingerprint,
     });
+    // 실패하면 창을 닫지 않고 이유를 창 안에(인터랙션 표). 주의(그 사이 파일이 바뀜 등)도 같은 자리 — 다시 열어 보면 된다.
+    if (r.tone === 'error' || r.tone === 'warn') { setPreviewError(t(r.key, r.vars)); return; }
     setPreview(null);
-  }, [preview, runInstall]);
+  }, [preview, runInstall, t]);
+  const closePreview = useCallback(() => { setPreview(null); setPreviewError(null); }, []);
 
   const confirmUndo = useCallback(async () => {
     const kind = undoConfirm;
@@ -352,8 +363,9 @@ export function SettingsSheet({
         hook={preview.hook}
         proxy={preview.proxy}
         busy={busy === target}
+        error={previewError}
         onApply={() => void applyPreview()}
-        onCancel={() => setPreview(null)}
+        onCancel={closePreview}
       />
     ) : null;
 
@@ -378,12 +390,17 @@ export function SettingsSheet({
   const copyDiagnostics = () =>
     onCopy(formatDiagnosticText(sections, now(), typeof navigator !== 'undefined' ? navigator.userAgent : ''));
 
+  const primaryId = useMemo(
+    () => (lines ? primaryFixLine([...(lines.version ? [lines.version] : []), ...lines.connection, ...lines.extra]) : null),
+    [lines],
+  );
   const renderLine = (line: SheetLine) => (
     <StatusLine
       key={line.id}
       line={line}
       t={t}
       busy={busy === line.id}
+      primary={line.id === primaryId}
       result={results[line.id]}
       onAction={onAction}
     >

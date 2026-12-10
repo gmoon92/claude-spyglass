@@ -126,10 +126,10 @@ describe('SettingsSheet — 프록시 설치 미리보기·되돌리기', () => 
     const panel = $('[data-line="proxy"] [data-install-preview]')!;
     expect(panel.querySelector('[data-hook-section]')).toBeNull();
     const section = panel.querySelector<HTMLElement>('[data-proxy-section]')!;
-    expect(section.textContent).toContain(`${PP}.title`);
+    expect(section.textContent).toContain('ui:fix.proxy-sentence');
     expect(section.querySelector('[data-proxy-what]')!.textContent).toBe(`${PP}.replaced`);
-    expect(section.querySelector('pre')!.textContent).toBe('-   local port=9999\n+   local port=9998');
-    expect(section.textContent).toContain(`${PP}.backup-note`);
+    expect(panel.querySelector('.hook-preview-diff pre')!.textContent).toBe('-   local port=9999\n+   local port=9998');
+    expect(panel.textContent).toContain('ui:fix.undo-note');
     await click('[data-line="proxy"] [data-preview-apply]');
     expect(fix.proxyInstall).toHaveBeenCalledWith('auto', 'pfp');
     expect($('[data-install-preview]')).toBeNull();
@@ -159,7 +159,7 @@ describe('SettingsSheet — 프록시 설치 미리보기·되돌리기', () => 
     await mount(PROXY_OFF, { preview: previewDeps({ proxyPreview: vi.fn(async () => proxy({ action: 'unchanged', noop: true, removed: [], added: [] })) }) });
     await click('[data-line="proxy"] .sheet-line-action');
     expect($('[data-proxy-section] .hook-preview-diff')).toBeNull();
-    expect($('[data-proxy-section]')!.textContent).not.toContain(`${PP}.backup-note`);
+    expect($('[data-install-preview]')!.textContent).not.toContain('ui:fix.undo-note');
   });
 
   it('예전 claude() 함수가 남아 있으면 경고', async () => {
@@ -294,8 +294,8 @@ describe('graph-api — 프록시 미리보기·되돌리기 호출', () => {
 describe('프록시 미리보기·되돌리기 문구 키 — 4개 언어', () => {
   const KEYS = [
     'result.proxy-undo-ok',
-    'proxy-preview.title', 'proxy-preview.noop', 'proxy-preview.appended', 'proxy-preview.created', 'proxy-preview.replaced',
-    'proxy-preview.legacy', 'proxy-preview.backup-note',
+    'proxy-preview.noop', 'proxy-preview.appended', 'proxy-preview.created', 'proxy-preview.replaced',
+    'proxy-preview.legacy',
     'proxy-undo.button', 'proxy-undo.title', 'proxy-undo.confirm', 'proxy-undo.apply',
   ];
   it.each(LANGS)('%s', (lang) => {
