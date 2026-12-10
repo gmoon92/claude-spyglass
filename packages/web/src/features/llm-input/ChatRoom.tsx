@@ -660,7 +660,14 @@ function InspectorPanel({
         <span className="chat-inspector-title">
           <span className="chat-ico"><Search size={13} /></span>
           <span className="chat-inspector-label">{insp ? insp.title : t('ui:llm-input.chat.inspector-empty')}</span>
-          {insp ? <span className="chat-inspector-meta">{insp.meta}</span> : null}
+          {/* 메타 칸(종류, n번째 메시지, 크기) — 가운데점 대신 칸 나눔, 넘치면 말줄임. 토글 자리는 침범하지 않는다(5.0.0 S7). */}
+          {insp ? (
+            <span className="chat-inspector-meta" title={insp.meta.join(', ')}>
+              {insp.meta.map((part, i) => (
+                <span key={i} className="chat-inspector-meta-part">{part}</span>
+              ))}
+            </span>
+          ) : null}
         </span>
         <span className="chat-inspector-toggle" role="group">
           <button type="button" className={mode === 'full' ? 'on' : ''} aria-pressed={mode === 'full'} onClick={() => onMode('full')}>

@@ -154,6 +154,32 @@ describe('LLMInput — 대화(chat) 뷰 골격', () => {
     expect(out).toContain('마지막 답변 본문');
   });
 
+  // 5.0.0 S7(디자이너 4 대조 conv-28a5-1440): 머리 글 '시스템 컨텍스트 · 711번째 메시지 · 244 B' 가 [전문|원본] 토글
+  // 밑으로 들어가 가려졌다(메타가 줄지 않는 칸). 메타는 칸으로 나눠 가운데점 없이, 넘치면 말줄임, 토글 자리는 비워 둔다.
+  it('인스펙터 머리 메타는 칸으로 나뉘고 가운데점이 없다', () => {
+    const messages: MessageLike[] = [
+      { role: 'user', content: '첫 질문' },
+      { role: 'assistant', content: '마지막 답변 본문' },
+    ];
+    const out = html(<LLMInput {...baseProps} messages={messages} />);
+    const hd = out.match(/<div class="chat-inspector-hd">[\s\S]*?<span class="chat-inspector-toggle"/)?.[0] ?? '';
+    expect(hd).toContain('chat-inspector-meta');
+    expect((hd.match(/class="chat-inspector-meta-part"/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(hd).not.toContain('·');
+  });
+
+  it('인스펙터 머리 CSS — 제목 칸이 줄어들고 메타는 말줄임, 토글은 줄지 않는다', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, '../../../../assets/css/llm-input-chat.css'), 'utf8');
+    const rule = (sel: string) => css.match(new RegExp(`\\n${sel.replace(/\./g, '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+    expect(rule('.chat-inspector-title')).toMatch(/flex:\s*1 1 auto/);
+    expect(rule('.chat-inspector-title')).toMatch(/overflow:\s*hidden/);
+    expect(rule('.chat-inspector-meta')).not.toMatch(/flex-shrink:\s*0/);
+    expect(rule('.chat-inspector-meta')).toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule('.chat-inspector-toggle')).toMatch(/flex-shrink:\s*0/);
+  });
+
   it('tool_use → 행동 카드, tool_result 는 결과 칩으로 귀속(user 말풍선 아님)', () => {
     const messages: MessageLike[] = [
       { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }] },

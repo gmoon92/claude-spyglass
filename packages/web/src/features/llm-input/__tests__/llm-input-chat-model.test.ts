@@ -211,7 +211,7 @@ describe('inspectorPayloadOf', () => {
     const p = inspectorPayloadOf(item, tStub);
     expect(p.text).toBe('긴 답변 본문');
     expect(p.raw).toContain('"role"'); // 원본 message JSON
-    expect(p.meta).toContain('ui:llm-input.chat.inspector-msg-index'); // '#1' 대신 언어리소스 번호
+    expect(p.meta.join(' ')).toContain('ui:llm-input.chat.inspector-msg-index'); // '#1' 대신 언어리소스 번호
   });
 
   it('action 아이템 → input + result preview 를 전문에 합성(지어내지 않음)', () => {
@@ -285,14 +285,21 @@ describe('inspectorPayloadOf — 머리줄 문구는 언어리소스', () => {
   ];
   it.each(items.map((it) => [it.kind + '/' + it.role, it] as const))('%s — 원문 종류 표기·#번호가 없다', (_n, item) => {
     const p = inspectorPayloadOf(item, tKo);
-    expect(p.meta).not.toMatch(RAW);
+    expect(p.meta.join(' ')).not.toMatch(RAW);
+    // 5.0.0 S7: 머리 메타는 칸 배열 — 가운데점으로 잇지 않는다(화면이 칸 사이를 나눈다).
+    expect(p.meta.some((part) => part.includes('·'))).toBe(false);
     expect(p.title).not.toMatch(RAW);
-    expect(`${p.title} ${p.meta}`).not.toContain('MISSING:');
+    expect(`${p.title} ${p.meta.join(' ')}`).not.toContain('MISSING:');
+  });
+  it('시스템 컨텍스트 메타는 제목(종류)을 되풀이하지 않는다', () => {
+    const p = inspectorPayloadOf(items[7], tKo);
+    expect(p.meta).not.toContain(p.title);
+    expect(p.meta.join(' ')).toContain('7번째 메시지');
   });
   it('번호는 1부터 세고, 도구 짝 번호 값은 남긴다', () => {
-    expect(inspectorPayloadOf(items[0], tKo).meta).toContain('3번째 메시지');
-    expect(inspectorPayloadOf(items[3], tKo).meta).toContain('toolu_01AB');
-    expect(inspectorPayloadOf(items[5], tKo).meta).toContain('toolu_09ZZ');
+    expect(inspectorPayloadOf(items[0], tKo).meta.join(' ')).toContain('3번째 메시지');
+    expect(inspectorPayloadOf(items[3], tKo).meta.join(' ')).toContain('toolu_01AB');
+    expect(inspectorPayloadOf(items[5], tKo).meta.join(' ')).toContain('toolu_09ZZ');
   });
 });
 
