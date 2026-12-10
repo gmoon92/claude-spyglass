@@ -95,11 +95,13 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
       ? <span className="meta-docs-summary-card-value" aria-busy="true"><span className="sk sk-line--inline" /></span>
       : <span className="meta-docs-summary-card-value">{n}</span>;
 
+  // 값이 0 이면 중립 칩 — 색은 할 일이 있을 때만(빈 DB 대조 DE3). 불러오는 중에는 색을 판단하지 않는다.
+  const zero = (n: number): string => (!loading && n === 0 ? ' is-zero' : '');
   return (
     <div className="meta-docs-summary-cards" id="metaDocsSummaryCards" data-testid="meta-docs-summary-cards">
       <button
         type="button"
-        className="meta-docs-summary-card meta-docs-summary-card--used"
+        className={`meta-docs-summary-card meta-docs-summary-card--used${zero(counts.used)}`}
         data-meta-filter="display"
         data-value="used"
         data-tip={t('ui:meta-docs-view.card-used-title')}
@@ -110,7 +112,7 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
       </button>
       <button
         type="button"
-        className="meta-docs-summary-card meta-docs-summary-card--unused"
+        className={`meta-docs-summary-card meta-docs-summary-card--unused${zero(counts.unused)}`}
         data-meta-filter="display"
         data-value="unused"
         data-tip={t('ui:meta-docs-view.card-unused-title')}
@@ -121,7 +123,7 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
       </button>
       <button
         type="button"
-        className="meta-docs-summary-card meta-docs-summary-card--orphan"
+        className={`meta-docs-summary-card meta-docs-summary-card--orphan${zero(counts.orphan)}`}
         data-meta-filter="display"
         data-value="orphan"
         data-tip={t('ui:meta-docs-view.card-orphan-title')}

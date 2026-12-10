@@ -709,6 +709,7 @@ export function MetaDocsLayout(): ReactElement {
               project={selectedProject}
               dateRange={flowRange}
               onRecenter={(row: FlowActiveRow) => setActiveRow(row)}
+              docCount={catalogLoading ? undefined : projectFiltered.length}
             />
             {docsHealth.status === 'ready' && docsHealth.data ? <DocsHealthCleanup data={docsHealth.data} /> : null}
           </div>
