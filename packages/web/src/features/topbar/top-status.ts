@@ -74,8 +74,8 @@ export function formatFreeBytes(bytes: number): string {
   return `${Math.round(bytes / 1e6)} MB`;
 }
 
-/** fix 키('settings#hooks') → 경로. 없으면 설정 첫 화면. */
-function pathOf(item: StatusItem): string {
+/** fix 키('settings#hooks') → 경로. 없으면 설정 첫 화면. 시작하기(F07) 1단계도 같은 길을 쓴다. */
+export function pathOf(item: StatusItem): string {
   const fix = item.fix;
   if (fix && fix.startsWith('settings')) {
     const hash = fix.slice('settings'.length);
@@ -90,7 +90,8 @@ function sentence(item: StatusItem, t: TFunc): string {
   return Object.keys(detail).length ? t(statusReasonKey(item), detail) : t(statusReasonKey(item));
 }
 
-function labelOf(item: StatusItem, t: TFunc): string {
+/** 조건 칸 이름(짧게). 시작하기(F07) 1단계 보조 줄도 같은 문구를 쓴다. */
+export function labelOf(item: StatusItem, t: TFunc): string {
   if (item.id === 'disk') {
     const free = (item.detail as { freeBytes?: number | null }).freeBytes;
     return typeof free === 'number' ? t('ui:top.cond.disk', { free: formatFreeBytes(free) }) : sentence(item, t);

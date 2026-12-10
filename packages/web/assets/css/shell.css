@@ -231,3 +231,17 @@ button.top-badge { cursor: pointer; }
 .overall.danger .overall-reason { color: var(--error); }
 .overall-reason:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 @media (max-width: 1100px) { .overall-reason { max-width: 160px; } }
+
+/* ── 시작하기(F07, 5.0.1) — 기록이 하나도 없는 홈. 시안 layout.css .steps · review-v4.js onboarding ── */
+.right-panel--setup > #chartSection, .right-panel--setup > .content-switcher { display: none; }
+.getting-started { display: grid; gap: var(--space-3); max-width: 720px; }
+.getting-started-title { margin: 0; color: var(--text-1); font-size: 18px; font-weight: 600; }
+.getting-started .steps { list-style: none; display: grid; gap: 2px; margin: 0; padding: 8px 0; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--l2-card); }
+.getting-started .steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 16px; }
+.getting-started .steps > li > span:first-child { display: grid; place-content: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-strong); font: 600 var(--fs-small) var(--font-num); color: var(--text-3); }
+.getting-started .steps > li > div { display: grid; gap: 2px; min-width: 0; }
+.getting-started .steps > li b { color: var(--text-1); font-weight: var(--fw-medium); }
+.getting-started .steps > li small { color: var(--text-3); font-size: var(--fs-small); }
+.getting-started .steps > li.is-todo > span:first-child, .getting-started .steps > li.is-now > span:first-child { border-color: var(--brand); color: var(--brand); }
+.getting-started .steps > li.is-done > span:first-child { border-color: var(--ok); color: var(--ok); }
+.right-panel > .notice { flex: none; }
