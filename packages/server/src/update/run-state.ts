@@ -33,6 +33,20 @@ export function updateRunPath(): string {
   return join(configHome(), 'run', 'update.json');
 }
 
+/** 실행기 출력 로그 — 실패 "자세히" 의 출처. */
+export function updateLogPath(): string {
+  return join(configHome(), 'run', 'update.log');
+}
+
+/** 로그 끝 n줄. 없으면 []. */
+export function readUpdateLogTail(path: string = updateLogPath(), n = 40): string[] {
+  try {
+    return tailLines(readFileSync(path, 'utf8'), n);
+  } catch {
+    return [];
+  }
+}
+
 /** 기록을 읽는다. 없거나 깨졌으면 null. */
 export function readUpdateRun(path: string = updateRunPath()): UpdateRunRecord | null {
   try {
@@ -59,6 +73,8 @@ export function writeUpdateRun(rec: UpdateRunRecord, path: string = updateRunPat
 
 /** 출력 끝 n줄 — 실패 "자세히" 에 쓴다. */
 export function tailLines(text: string, n = 40): string[] {
-  const lines = text.replace(/\s+$/, '').split('\n');
-  return lines.slice(Math.max(0, lines.length - n)).filter((l, i, a) => !(a.length === 1 && l === ''));
+  const trimmed = text.replace(/\s+$/, '');
+  if (!trimmed) return [];
+  const lines = trimmed.split('\n');
+  return lines.slice(Math.max(0, lines.length - n));
 }

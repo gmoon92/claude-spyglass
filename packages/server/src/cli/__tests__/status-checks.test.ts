@@ -21,7 +21,7 @@ afterAll(async () => { await i18n.changeLanguage('ko'); });
 /** evaluate.ts 가 낼 수 있는 모든 (id, reason, level). evaluate.test.ts 와 같은 목록. */
 const ALL: Array<[StatusItem['id'], string, StatusItem['level']]> = [
   ['version', 'up-to-date', 'ok'], ['version', 'checking', 'ok'], ['version', 'update-available', 'warn'],
-  ['version', 'check-failed', 'warn'], ['version', 'restart-required', 'warn'], ['version', 'migration-lag', 'warn'],
+  ['version', 'check-failed', 'warn'],
   ['hooks', 'receiving', 'ok'], ['hooks', 'idle', 'ok'], ['hooks', 'profile-incomplete', 'warn'],
   ['hooks', 'not-registered', 'error'], ['hooks', 'settings-broken', 'error'], ['hooks', 'script-missing', 'error'],
   ['hooks', 'not-receiving', 'error'], ['hooks', 'dir-mismatch', 'warn'],

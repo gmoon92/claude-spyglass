@@ -14,6 +14,8 @@ import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { logVerbose } from '@spyglass/storage';
 import { config } from '@spyglass/types';
+import { resolveUpdateChannel } from './runtime/install-layout';
+import { fetchTapVersion } from './update/install-probe';
 
 const REPO_OWNER = 'gmoon92';
 const REPO_NAME = 'claude-spyglass';
@@ -64,6 +66,8 @@ export interface VersionCache {
   checkStatus: VersionCheckStatus;
   /** 마지막으로 조회에 *성공한* 시각(unix ms). 한 번도 성공하지 못했으면 null. */
   lastCheckedAt: number | null;
+  /** brew·packaged: tap 저장소가 아는 버전(update/install-probe). git·모름이면 null — 업데이트를 막지 않는다. */
+  tapVersion: string | null;
 }
 
 let cache: VersionCache | null = null;
@@ -275,6 +279,7 @@ function buildCache(
   latestTag: string | null,
   checkStatus: VersionCheckStatus,
   lastCheckedAt: number | null,
+  tapVersion: string | null = cache?.tapVersion ?? null,
 ): VersionCache {
   const effectiveLatest = latestTag ?? cache?.latestTag ?? null;
   const running = getRunningVersion();
@@ -286,6 +291,7 @@ function buildCache(
     updateAvailable: computeUpdateAvailable(currentVersion, effectiveLatest),
     checkStatus,
     lastCheckedAt,
+    tapVersion,
   };
 }
 
@@ -299,12 +305,13 @@ function buildCache(
 export async function check(): Promise<void> {
   getRunningVersion(); // 첫 호출(기동 직후)에 실행 중 버전을 고정 — 아래 디스크 읽기보다 먼저.
   const currentVersion = readCurrentVersion();
-  const result = await fetchLatestTag();
+  // tap 버전은 최신 태그와 같은 주기로 함께 본다(M7 판정). 실패하면 마지막으로 알던 값.
+  const [result, tap] = await Promise.all([fetchLatestTag(), fetchTapVersion(resolveUpdateChannel())]);
   // 조회가 실패하면 마지막으로 알던 최신 태그를 유지한다 — 오프라인 동안 업데이트 배지가 사라지지 않게.
   //   대신 checkStatus='failed' 로 "확인 실패" 를 알려, 화면이 최신이라고 단정하지 않게 한다.
   const latestTag = result.tag ?? cache?.latestTag ?? null;
   const lastCheckedAt = result.failed ? cache?.lastCheckedAt ?? null : Date.now();
-  cache = buildCache(currentVersion, latestTag, result.failed ? 'failed' : 'ok', lastCheckedAt);
+  cache = buildCache(currentVersion, latestTag, result.failed ? 'failed' : 'ok', lastCheckedAt, tap ?? cache?.tapVersion ?? null);
   logVerbose(
     `[VersionChecker] current=${cache.currentVersion} latest=${cache.latestTag} updateAvailable=${cache.updateAvailable}`
   );
@@ -363,6 +370,7 @@ export function getVersionCache(): VersionCache {
       updateAvailable: false,
       checkStatus: 'pending',
       lastCheckedAt: null,
+      tapVersion: null,
     };
   }
   return cache;

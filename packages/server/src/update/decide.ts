@@ -128,9 +128,8 @@ export function decideUpdate(i: DecideInputs): UpdateInfo {
     const reached = !isOlder(i.running, r.target);
     if (reached) {
       // 목표 버전으로 떠 있다 — 진행 중이었든 실패였든 끝난 것. 완료 띠는 24시간.
-      const doneAt = r.phase === 'done' ? r.updatedAt : r.updatedAt;
-      if (r.phase !== 'failed' && i.now - doneAt <= DONE_VISIBLE_MS) {
-        base.done = { from: asTag(r.from), to: asTag(r.target), at: doneAt };
+      if (r.phase !== 'failed' && i.now - r.updatedAt <= DONE_VISIBLE_MS) {
+        base.done = { from: asTag(r.from), to: asTag(r.target), at: r.updatedAt };
       }
     } else if (r.phase === 'failed') {
       const o = offer ?? { version: r.target, pending: null };
