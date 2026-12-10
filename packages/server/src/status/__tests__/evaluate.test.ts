@@ -2,7 +2,7 @@
  * evaluate.test.ts — 상태 판정 함수(B7) 계약. 확정본: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
  *
  * 단정:
- *   - 항목 5개(version·hooks·proxy·disk·config)가 고정 순서, overall 은 가장 나쁜 level.
+ *   - 항목 6개(version·hooks·proxy·disk·config·graph)가 고정 순서, overall 은 가장 나쁜 level. 순서 계약은 이 파일 한 곳에서 고정한다.
  *   - B1: 훅은 settings.json 문자열이 아니라 마지막 이벤트 수신·실제 스크립트 존재로 판정한다.
  *   - B2: 훅 세션 중 프록시를 거치지 않은 세션이 있으면 주의.
  *   - B5: 디스크 critical = 문제, warn = 주의, 측정 실패는 막지 않는다.
@@ -52,7 +52,7 @@ function pick(input: StatusInputs, id: string) {
 }
 
 describe('evaluateStatus — 전체', () => {
-  it('모두 정상이면 overall ok, 항목 5개 고정 순서, 고칠 곳 없음', () => {
+  it('모두 정상이면 overall ok, 항목 6개 고정 순서, 고칠 곳 없음', () => {
     const r = evaluateStatus(healthy());
     expect(r.overall).toBe('ok');
     expect(r.checkedAt).toBe(NOW);
