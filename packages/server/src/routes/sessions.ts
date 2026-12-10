@@ -10,7 +10,8 @@
  *   - GET /api/sessions/active
  *   - GET /api/sessions/:id/requests
  *   - GET /api/sessions/:id/stats
- *   - GET /api/sessions/:id/turns  (?payload=0, ?limit=N 최근 N턴, ?since_turn=N turn_index>N)
+ *   - GET /api/sessions/:id/turns  (?payload=0, ?limit=N 최근 N턴, ?since_turn=N turn_index>N,
+ *       ?reminders=new 각 턴 system_reminder 에 그 턴에 처음 나온 블록만 — P3 5.0.1, 화면이 쓴다)
  *   - GET /api/sessions/:id/tool-stats
  *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
  *   - GET /api/sessions/:id/events
@@ -52,6 +53,7 @@ import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomal
 import { jsonResponse, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
+import { keepNewReminderBlocks } from '@spyglass/types';
 
 /**
  * 4.17 F31: 세션 제목 = 첫 사람 입력. 상세(GET /api/sessions/:id)와 목록이 같은 함수로 같은 글을 낸다.
@@ -137,12 +139,16 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     // 허브 요약 #3: limit(최근 N턴)·since_turn(turn_index > N) — 기본은 전 턴(기존 계약 불변).
     const window = parseTurnWindow(url);
     if (!window.ok) return jsonResponse({ success: false, error: window.error }, 400);
+    // P3(5.0.1): 같은 리마인더 묶음이 매 요청 반복돼 큰 세션 응답의 70% 를 차지했다(26MB 중 18MB).
+    //   ?reminders=new 면 세션 처음부터 본 블록을 뺀다 — 자르기(limit·since_turn) 전에 전체 턴 기준으로. 기본 응답은 그대로.
+    const newRemindersOnly = url.searchParams.get('reminders') === 'new';
+    const reduce = (all: NormalizedTurn[]): NormalizedTurn[] => (newRemindersOnly ? keepNewReminderBlocks(all) : all);
     const rawTurns = getTurnsBySession(db, sessionId, { includePayload });
     const rawOrphans = getOrphanRowsBySession(db, sessionId);
 
     if (rawTurns.length === 0 && rawOrphans.length > 0) {
       const implicit = buildImplicitTurnFromOrphans(db, sessionId, rawOrphans);
-      const all = normalizeTurns([implicit], sessionId);
+      const all = reduce(normalizeTurns([implicit], sessionId));
       const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window));
       return jsonResponse({
         success: true,
@@ -155,7 +161,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const mergedTurns = rawOrphans.length > 0
       ? absorbOrphansIntoFirstTurn(rawTurns, rawOrphans)
       : rawTurns;
-    const all = normalizeTurns(mergedTurns, sessionId);
+    const all = reduce(normalizeTurns(mergedTurns, sessionId));
     const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window));
     return jsonResponse({
       success: true,
