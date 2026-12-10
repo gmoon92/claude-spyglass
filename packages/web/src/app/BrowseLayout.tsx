@@ -301,6 +301,8 @@ export function BrowseLayout(): ReactElement {
                 type="button"
                 data-tip={tx('ui:html.chart-section.toggle-title')}
                 aria-label={tx('ui:html.chart-section.toggle-aria')}
+                aria-expanded={!chartCollapsed}
+                aria-controls="chartSection"
                 onClick={() => setChartCollapsed((v) => !v)}
               >
                 <svg className="ds-chevron" data-dir={chartCollapsed ? 'up' : 'down'} aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">

@@ -749,5 +749,6 @@
   "settings-view.sheet.diag.limit.no-subscription": "No subscription limits",
   "settings-view.sheet.diag.limit.no-responses": "No responses to check",
   "settings-view.sheet.diag.limit.unreadable": "Can't read",
-  "docs-health.rail.scope-tip": "Based on all projects over the last 30 days"
+  "docs-health.rail.scope-tip": "Based on all projects over the last 30 days",
+  "usage-insights.period-today": "Today"
 }
