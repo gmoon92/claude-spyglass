@@ -82,6 +82,7 @@ export { applySchema, SchemaMismatchError } from './schema/apply';
 export {
   startGraphSyncWorker,
   stopGraphSyncWorker,
+  restartGraphSyncWorker,
   getSyncWorkerStatus,
   resurrectDeadLetters,
   readDeadLetters,

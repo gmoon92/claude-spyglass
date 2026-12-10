@@ -108,6 +108,17 @@ export class CircuitBreaker {
     }
   }
 
+  /**
+   * 사용자가 [다시 시작] 했을 때 — 쿨다운을 기다리지 않고 CLOSED 로, 실패 기록을 비운다.
+   * 다시 시작한 뒤의 실패만으로 다시 열릴지 판단한다(이전 실패가 남아 있으면 한 번만 실패해도 바로 열린다).
+   */
+  forceClose(reason: string): void {
+    this.consecutiveFailures = 0;
+    this.records = [];
+    this.openedAt = null;
+    this.transition('CLOSED', reason);
+  }
+
   /** 현재 상태 (디버그/모니터링용). */
   getState(): CircuitState {
     return this.state;
