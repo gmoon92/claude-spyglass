@@ -667,6 +667,7 @@ export function MetaDocsLayout(): ReactElement {
               loading={catalogLoading}
               agentModels={agentModels}
               agentTokens={agentTokens}
+              healthDocs={docsHealth.data?.overview?.docs ?? null}
             />
             {/* col-resize 결선기 — 테이블이 실제 존재할 때만 마운트(catalogHasRows key 로 등장 시 재부착). */}
             {catalogHasRows ? (

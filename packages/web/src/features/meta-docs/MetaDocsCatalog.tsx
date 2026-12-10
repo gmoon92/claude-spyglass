@@ -24,6 +24,8 @@ import { SkeletonRows } from '../../components/Skeleton';
 import { MetaDocTypeBadge } from './MetaDocTypeBadge';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import type { AgentModelUse, AgentModels, AgentRunTokens, AgentTokens } from './subagent-models';
+import type { DocHealthRow, DocRuleResult } from '../../lib/docs-health-api';
+import { BroadRuleTag } from '../docs-health/parts';
 import {
   applyDisplayFilter,
   applySort,
@@ -73,6 +75,11 @@ export interface MetaDocsCatalogProps {
   agentModels?: AgentModels | null;
   /** 에이전트 이름 → 하위 작업 실사용 토큰(/api/stats/subagents). 토큰 열 아래 한 줄로 따로 보인다(M-6). */
   agentTokens?: AgentTokens | null;
+  /**
+   * 문서 건강 문서 행(/api/docs-health overview.docs) — 규칙 놓침 열이 문서 id 로 rule 을 찾는다.
+   * null = 아직 읽는 중·읽지 못함(열 값은 '-' 만, 카탈로그는 막지 않음).
+   */
+  healthDocs?: ReadonlyArray<DocHealthRow> | null;
 }
 
 // tip: 뜻이 숫자만으로 드러나지 않는 열에만 단다 — '호출' 은 완료만 센다는 것(M-5), '토큰' 은 호출을 만든
@@ -82,6 +89,7 @@ const HEADERS: Array<{ key: MetaDocSortKey; label: string; cls: string; tip?: st
   { key: 'name', label: 'ui:meta-docs-view.col-name', cls: '' },
   { key: 'source', label: 'ui:meta-docs-view.col-source', cls: 'meta-doc-col-source' },
   { key: 'invocations', label: 'ui:meta-docs-view.col-invocations', cls: 'num', tip: 'ui:meta-docs-view.col-invocations-tip' },
+  { key: 'rule_misses', label: 'ui:docs-health.catalog.col-misses', cls: 'num', tip: 'ui:docs-health.catalog.col-misses-tip' },
   { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: '' },
   { key: 'total_tokens', label: 'ui:meta-docs-view.col-total-tokens', cls: 'num', tip: 'ui:meta-docs-view.col-total-tokens-tip' },
 ];
@@ -93,6 +101,7 @@ const COL_CLASSES = [
   'meta-doc-col-name',
   'meta-doc-col-source',
   'meta-doc-col-calls',
+  'meta-doc-col-misses',
   'meta-doc-col-last',
   'meta-doc-col-tokens',
 ];
@@ -187,6 +196,23 @@ function FailuresBadge({ failures, invocations }: { failures: number; invocation
   );
 }
 
+/**
+ * 규칙 놓침 칸 — 규칙이 있으면 손으로 한 사람 턴 수(넓은 규칙이면 꼬리표), 규칙이 없으면 흐린 '-' 와 "규칙 없음".
+ * 문서 건강을 아직 못 읽었으면(rules=null) '-' 만. 색은 쓰지 않는다(K10).
+ */
+function RuleMissesCell({ id, rules }: { id: number | null; rules: ReadonlyMap<number, DocRuleResult | null> | null }): ReactElement {
+  const { t } = useTranslation();
+  if (rules === null) return <span className="meta-doc-na">-</span>;
+  const rule = id != null ? rules.get(id) ?? null : null;
+  if (rule === null) return <span className="meta-doc-na" data-tip={t('ui:docs-health.catalog.no-rule')}>-</span>;
+  return (
+    <>
+      {rule.manual_turns.toLocaleString()}
+      {rule.broad ? <BroadRuleTag /> : null}
+    </>
+  );
+}
+
 function AgentModelChip({ uses }: { uses: ReadonlyArray<AgentModelUse> }): ReactElement | null {
   const { t } = useTranslation();
   const top = uses[0];
@@ -221,16 +247,25 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   loading = false,
   agentModels = null,
   agentTokens = null,
+  healthDocs = null,
 }: MetaDocsCatalogProps): ReactElement {
   const { t } = useTranslation();
+  // 문서 id → 규칙 결과. 정렬(rule_misses)과 칸이 같이 쓴다.
+  const rules = useMemo(
+    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.rule] as const)) : null),
+    [healthDocs],
+  );
   // 표시필터 → 정렬(순수 lib). 원본 loadMetaDocsLibrary 순서(view.js:521-522) 동치.
   //   useMemo deps 에서 searchTerm 을 **제외**한다: 검색은 행 hidden 토글(visibleBySearch)일 뿐
   //   정렬 집합을 바꾸지 않으므로, 키 입력마다 O(n log n) applySort(+Intl.Collator 생성)를 재실행할
   //   이유가 없다. rows/display/sort 가 불변이면 동일 sorted ref 를 재사용한다.
-  const sorted = useMemo(
-    () => applySort(applyDisplayFilter(rows, display), sort.key, sort.dir),
-    [rows, display, sort.key, sort.dir],
-  );
+  const sorted = useMemo(() => {
+    const filtered = applyDisplayFilter(rows, display);
+    const withMisses = rules
+      ? filtered.map((r) => ({ ...r, rule_misses: typeof r.id === 'number' ? rules.get(r.id)?.manual_turns ?? null : null }))
+      : filtered;
+    return applySort(withMisses, sort.key, sort.dir);
+  }, [rows, display, sort.key, sort.dir, rules]);
 
   // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
   if (loading && sorted.length === 0) {
@@ -348,6 +383,9 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
               <td className="num">
                 {inv.toLocaleString()}
                 {(r.failures ?? 0) > 0 ? <FailuresBadge failures={r.failures ?? 0} invocations={inv} /> : null}
+              </td>
+              <td className="num">
+                <RuleMissesCell id={typeof r.id === 'number' ? r.id : null} rules={rules} />
               </td>
               <td>{lastUsedStr ?? <span className="meta-doc-na">—</span>}</td>
               <td className="num">

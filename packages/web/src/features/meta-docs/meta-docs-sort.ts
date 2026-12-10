@@ -51,7 +51,7 @@ export interface MetaDocLocation {
   source_root_exists?: boolean | null;
 }
 
-export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens';
+export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses';
 export type SortDir = 'asc' | 'desc';
 export type DisplayFilter = 'all' | 'used' | 'unused' | 'orphan';
 
@@ -107,7 +107,7 @@ export function isOrphan(r: MetaDocRow): boolean {
 
 /** 정렬 가능 컬럼 SSoT (view.js:1247). */
 export const SORTABLE_KEYS: ReadonlySet<MetaDocSortKey> = new Set<MetaDocSortKey>([
-  'type', 'name', 'source', 'invocations', 'last_used_at', 'total_tokens',
+  'type', 'name', 'source', 'invocations', 'last_used_at', 'total_tokens', 'rule_misses',
 ]);
 
 /** 컬럼별 기본 정렬 방향 — 텍스트 asc, 숫자/시간 desc (view.js:1252). */
@@ -118,6 +118,7 @@ export const DEFAULT_DIR: Record<MetaDocSortKey, SortDir> = {
   invocations: 'desc',
   last_used_at: 'desc',
   total_tokens: 'desc',
+  rule_misses: 'desc',
 };
 
 /** 초기 정렬 — invocations desc (view.js:56-57). */
@@ -179,6 +180,17 @@ const COMPARATORS: Record<MetaDocSortKey, (a: MetaDocRow, b: MetaDocRow, dir: So
     return cmpNumber(va, vb);
   },
   total_tokens: (a, b) => cmpNumber(a.total_tokens, b.total_tokens),
+  // 규칙 놓침(문서 건강 rule.manual_turns) — 규칙이 없는 행(null)은 방향과 관계없이 뒤로.
+  rule_misses: (a, b, dir) => {
+    const va = typeof a.rule_misses === 'number' ? a.rule_misses : null;
+    const vb = typeof b.rule_misses === 'number' ? b.rule_misses : null;
+    if (va === null && vb === null) return 0;
+    if (va === null || vb === null) {
+      const sign = dir === 'desc' ? -1 : 1;
+      return va === null ? sign : -sign;
+    }
+    return va - vb;
+  },
 };
 
 /**
