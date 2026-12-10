@@ -224,3 +224,10 @@ button.top-badge { cursor: pointer; }
 .settings-sheet .sheet-line-action:hover { background: var(--l4-float); }
 .settings-sheet .sheet-line-action.is-primary { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
 .settings-sheet .sheet-line-action.is-primary:hover { background: var(--brand-hover); }
+
+/* 전체 상태의 이유(문제일 때) — 누르면 설정의 그 줄(조건 칸에서 빠진 첫 이유가 갈 곳). 등급 색 글자 + 밑줄. */
+.overall-reason { background: none; border: 0; padding: 0; font: inherit; font-size: var(--fs-small); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; }
+.overall.warning .overall-reason { color: var(--warn); }
+.overall.danger .overall-reason { color: var(--error); }
+.overall-reason:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-width: 1100px) { .overall-reason { max-width: 160px; } }
