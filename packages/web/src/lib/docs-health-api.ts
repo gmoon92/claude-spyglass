@@ -33,6 +33,12 @@ const GLOBAL_PROJECT_KEY = '__global__';
 const DOCS_HEALTH_PATH = '/api/docs-health';
 /** 규칙 판정은 조회 시 계산이라(ADR-009 5, 캐시 전 첫 조회는 수 초) 다른 API 보다 넉넉히 기다린다. */
 const TIMEOUT_MS = 20_000;
+/** 서버가 202 computing 에 다시 읽을 시간을 안 주면 쓰는 값과, 받아들이는 범위. */
+const RETRY_DEFAULT_MS = 1500;
+const RETRY_MIN_MS = 500;
+const RETRY_MAX_MS = 5000;
+/** 계산 중(202)이 이만큼 이어지면 읽지 못함으로 바꾼다 — 서버 Worker 가 멈춰도 화면이 끝없이 돌지 않게. */
+export const COMPUTING_GIVE_UP_MS = 60_000;
 
 // ── 타입(서버 필드 이름 그대로) ────────────────────────────────────────────────
 /** 사용자 문서에서 뽑은 "스킬로만" 규칙(hit-rate/rules HitRule). */
@@ -430,18 +436,42 @@ function buildUrl(q: DocsHealthQuery): string {
   return s ? `${DOCS_HEALTH_PATH}?${s}` : DOCS_HEALTH_PATH;
 }
 
-/** GET /api/docs-health → DocsHealth. 실패(HTTP 오류·!success·모양 틀림·네트워크·abort·시간 초과)는 null. */
-export async function fetchDocsHealth(q: DocsHealthQuery, signal?: AbortSignal): Promise<DocsHealth | null> {
+/**
+ * 한 번 읽은 결과. 서버는 계산을 Worker 로 돌리고 지난 값을 먼저 준다(stale-while-revalidate):
+ *  - 202 `{status:'computing', retry_after_ms}` = 이 매개변수 값이 아직 없다(계산 시작함) → computing
+ *  - 200 `{status:'stale', data}` = 지난 값, 서버가 다시 계산 중 → ready + stale
+ *  - 200 `{status:'ready' | 없음, data}` = 지금 값(옛 서버는 status 가 없다) → ready
+ * 실패(HTTP 오류·!success·모양 틀림·네트워크·abort·시간 초과)는 null.
+ */
+export type DocsHealthRead =
+  | { kind: 'ready'; data: DocsHealth; stale: boolean; retryAfterMs: number }
+  | { kind: 'computing'; retryAfterMs: number };
+
+function retryAfter(v: unknown): number {
+  if (!isNum(v) || v <= 0) return RETRY_DEFAULT_MS;
+  return Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, Math.round(v)));
+}
+
+export async function readDocsHealth(q: DocsHealthQuery, signal?: AbortSignal): Promise<DocsHealthRead | null> {
   try {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const res = await fetch(buildUrl(q), { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!res.ok) return null;
-    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    const json = (await res.json()) as { success?: boolean; status?: unknown; data?: unknown; retry_after_ms?: unknown };
     if (!json.success) return null;
-    return parseDocsHealth(json.data);
+    const retryAfterMs = retryAfter(json.retry_after_ms);
+    if (res.status === 202 || json.status === 'computing') return { kind: 'computing', retryAfterMs };
+    const data = parseDocsHealth(json.data);
+    return data ? { kind: 'ready', data, stale: json.status === 'stale', retryAfterMs } : null;
   } catch {
     return null;
   }
+}
+
+/** GET /api/docs-health → DocsHealth(지난 값 포함). 계산 중이거나 실패면 null — 값이 없다. */
+export async function fetchDocsHealth(q: DocsHealthQuery, signal?: AbortSignal): Promise<DocsHealth | null> {
+  const r = await readDocsHealth(q, signal);
+  return r?.kind === 'ready' ? r.data : null;
 }
 
 export type DocsHealthStatus = 'loading' | 'ready' | 'unreadable';
@@ -451,7 +481,7 @@ export interface DocsHealthState {
   status: DocsHealthStatus;
   /** ready 일 때만 값이 있다. */
   data: DocsHealth | null;
-  /** refresh() 로 다시 읽는 중 — 보던 값은 그대로 둔다. */
+  /** refresh() 로 다시 읽는 중이거나 서버가 지난 값을 주고 다시 계산하는 중 — 보던 값은 그대로 둔다. */
   refreshing: boolean;
   /** 같은 기간·프로젝트로 다시 읽기([다시 시도]). */
   refresh: () => void;
@@ -461,6 +491,8 @@ export interface DocsHealthState {
  * 문서 건강 읽기 훅 — 기간·프로젝트가 바뀌면 이전 값을 버리고 다시 읽는다(다른 기간 숫자가 섞이지 않게).
  * 쿼리는 값으로 비교한다(매 렌더 새 객체를 넘겨도 다시 읽지 않는다). 겹친 요청은 앞의 것을 취소한다.
  * 서버가 같은 매개변수를 5분 캐시하므로 주기 재조회는 두지 않는다.
+ * 서버가 계산 중(202)이면 계산 중을 유지하며 retry_after_ms 마다 다시 읽고, 지난 값(stale)이면 값을 보이며 다시 읽는다.
+ * 계산 중이 COMPUTING_GIVE_UP_MS 를 넘으면 읽지 못함, 지난 값은 그때 다시 읽기만 멈춘다.
  */
 export function useDocsHealth(query: DocsHealthQuery): DocsHealthState {
   // 값으로 비교할 원시값 — 전역 키는 전체(null)와 같은 요청이다.
@@ -482,11 +514,34 @@ export function useDocsHealth(query: DocsHealthQuery): DocsHealthState {
         : { key, status: 'loading', data: null, refreshing: false },
     );
     const ctrl = new AbortController();
-    void fetchDocsHealth({ from, to, project }, ctrl.signal).then((next) => {
-      if (ctrl.signal.aborted) return;
-      setState({ key, status: next ? 'ready' : 'unreadable', data: next, refreshing: false });
-    });
-    return () => ctrl.abort();
+    const started = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = (): void => {
+      void readDocsHealth({ from, to, project }, ctrl.signal).then((r) => {
+        if (ctrl.signal.aborted) return;
+        const overdue = Date.now() - started >= COMPUTING_GIVE_UP_MS;
+        if (r?.kind === 'computing') {
+          if (overdue) {
+            // refresh 중이었다면 보던 값을 두고 다시 읽기만 멈춘다. 처음 읽기였으면 읽지 못함.
+            setState((prev) => (prev.key === key && prev.status === 'ready'
+              ? { ...prev, refreshing: false }
+              : { key, status: 'unreadable', data: null, refreshing: false }));
+            return;
+          }
+          timer = setTimeout(read, r.retryAfterMs);
+          return;
+        }
+        if (r?.kind === 'ready') {
+          const again = r.stale && !overdue;
+          setState({ key, status: 'ready', data: r.data, refreshing: again });
+          if (again) timer = setTimeout(read, r.retryAfterMs);
+          return;
+        }
+        setState({ key, status: 'unreadable', data: null, refreshing: false });
+      });
+    };
+    read();
+    return () => { ctrl.abort(); if (timer !== undefined) clearTimeout(timer); };
     // key 는 from·to·project 에서 나온다 — 셋이 같으면 다시 읽지 않는다.
   }, [key, nonce]);
 
