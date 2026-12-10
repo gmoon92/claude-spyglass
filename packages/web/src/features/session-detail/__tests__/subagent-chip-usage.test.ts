@@ -16,7 +16,7 @@ const call = (tool_use_id: string, agent: string, turn = 'T1') =>
 const agentChip = (agent: string, ...calls: ReturnType<typeof call>[]): FlowItem =>
   ({ kind: 'tool', name: 'Agent', count: calls.length, isAgent: true, agentName: agent, items: calls });
 const run = (o: Partial<SubagentRun> & { agent_type: string; tokens_total: number }): SubagentRun =>
-  ({ agent_id: Math.random().toString(36).slice(2), agent_tool_use_id: null, turn_id: 'T1', ...o });
+  ({ agent_id: Math.random().toString(36).slice(2), agent_tool_use_id: null, turn_id: 'T1', first_at: 0, ...o });
 
 describe('agentChipUsage', () => {
   it('이어진 실행의 토큰을 칩마다 더한다', () => {
@@ -39,7 +39,7 @@ describe('agentChipUsage', () => {
     expect(agentChipUsage(flow, runs).get(0)).toEqual({ kind: 'tokens', tokens: 60 });
   });
 
-  it('같은 턴에 같은 종류 칩이 둘이면 잇지 못한 실행을 어느 칩에도 넣지 않고 모자란 칩은 none', () => {
+  it('같은 턴에 같은 종류 칩이 둘이고 빈 호출 하나·잇지 못한 실행 하나면 그 실행은 빈 호출의 것이다', () => {
     const flow = [
       agentChip('Plan', call('p1', 'Plan')),
       { kind: 'tool', name: 'Bash', count: 1, isAgent: false, agentName: '', items: [{ tool_name: 'Bash' }] } as FlowItem,
@@ -51,8 +51,34 @@ describe('agentChipUsage', () => {
     ];
     const usage = agentChipUsage(flow, runs);
     expect(usage.get(0)).toEqual({ kind: 'tokens', tokens: 7 });
-    expect(usage.get(2)).toEqual({ kind: 'none' });
+    expect(usage.get(2)).toEqual({ kind: 'tokens', tokens: 99 });
     expect(usage.has(1)).toBe(false);
+  });
+
+  it('같은 턴에 같은 종류 칩이 여럿이고 잇지 못한 실행 수가 빈 호출 수와 같으면 시작 시각 순서로 짝짓는다(5.0.0 S1 실데이터)', () => {
+    const at = (id: string, ts: number) => ({ ...call(id, 'Explore'), timestamp: ts });
+    const flow = [
+      agentChip('Explore', at('e1', 100)),
+      { kind: 'tool', name: 'Bash', count: 1, isAgent: false, agentName: '', items: [{ tool_name: 'Bash' }] } as FlowItem,
+      agentChip('Explore', at('e2', 300)),
+      agentChip('Explore', at('e3', 200)),
+    ];
+    const runs = [
+      run({ agent_type: 'Explore', agent_tool_use_id: 'e1', tokens_total: 5 }),
+      run({ agent_type: 'Explore', first_at: 350, tokens_total: 30 }),
+      run({ agent_type: 'Explore', first_at: 250, tokens_total: 20 }),
+    ];
+    const usage = agentChipUsage(flow, runs);
+    expect(usage.get(0)).toEqual({ kind: 'tokens', tokens: 5 });
+    expect(usage.get(2)).toEqual({ kind: 'tokens', tokens: 30 }); // e2(300) ↔ 350
+    expect(usage.get(3)).toEqual({ kind: 'tokens', tokens: 20 }); // e3(200) ↔ 250
+  });
+
+  it('빈 호출 수와 잇지 못한 실행 수가 다르면 짝짓지 않고 none', () => {
+    const flow = [agentChip('Plan', call('p1', 'Plan')), agentChip('Plan', call('p2', 'Plan'))];
+    const runs = [run({ agent_type: 'Plan', first_at: 10, tokens_total: 9 })];
+    const usage = agentChipUsage(flow, runs);
+    expect([usage.get(0), usage.get(1)]).toEqual([{ kind: 'none' }, { kind: 'none' }]);
   });
 
   it('호출 수보다 찾은 실행이 적으면 none — 일부 합으로 작게 보이지 않게', () => {

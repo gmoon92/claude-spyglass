@@ -6,8 +6,11 @@
  *
  * 규칙(칩 = 한 턴 안에 이어진 같은 종류 Agent 호출 묶음, turn-rows.ts compressFlowWithResponses):
  *  1. 칩의 호출(tool_use_id)과 이어진 실행(agent_tool_use_id)의 토큰을 더한다.
- *  2. 잇지 못한 실행(agent_tool_use_id=null — 같은 턴에 같은 종류를 병렬로 부를 때 흔하다)은
- *     같은 턴·같은 종류 칩이 하나뿐일 때만 그 칩에 더한다. 둘 이상이면 어느 칩 것인지 몰라 넣지 않는다.
+ *  2. 잇지 못한 실행(agent_tool_use_id=null — 같은 턴에 같은 종류를 병렬로 부를 때 흔하다)은 같은 턴·같은 종류 안에서
+ *     - 칩이 하나뿐이면 그 칩에 더한다.
+ *     - 칩이 여럿이어도 '실행을 찾지 못한 호출 수' 와 '잇지 못한 실행 수' 가 같으면 시작 시각 순서로 짝짓는다
+ *       (호출 timestamp ↔ 실행 first_at — 서브에이전트는 부른 순서대로 시작한다. 5.0.0 S1 실데이터 3f17e149 T20).
+ *     - 수가 다르면 어느 칩 것인지 몰라 넣지 않는다.
  *  3. 칩의 호출마다 실행을 찾았을 때만 숫자를 보인다. 모자라면 'none'(시안 '—' "사용량 기록 없음") —
  *     일부 합을 보이면 실제보다 작게 읽힌다.
  *  4. 실행 목록을 읽지 못했으면(null) 아무것도 붙이지 않는다 — '기록 없음' 과 '읽지 못함' 을 섞지 않는다(CON-019).
@@ -25,11 +28,13 @@ export interface SubagentRun {
   agent_tool_use_id: string | null;
   turn_id: string | null;
   tokens_total: number;
+  /** 실행 시작 시각(ms) — 잇지 못한 실행을 호출 순서로 짝지을 때. */
+  first_at: number;
 }
 
 export type ChipUsage = { kind: 'tokens'; tokens: number } | { kind: 'none' };
 
-interface AgentCall { tool_use_id?: unknown; tool_detail?: unknown; turn_id?: unknown; tool_name?: unknown }
+interface AgentCall { tool_use_id?: unknown; tool_detail?: unknown; turn_id?: unknown; tool_name?: unknown; timestamp?: unknown }
 
 function agentCalls(item: FlowItem): AgentCall[] | null {
   if (item.kind !== 'tool' || item.isGroup || !item.items?.length) return null;
@@ -54,29 +59,35 @@ export function agentChipUsage(flow: readonly FlowItem[], runs: readonly Subagen
     }
   }
 
-  const chipsPerGroup = new Map<string, number>();
-  flow.forEach((item) => {
-    const calls = agentCalls(item);
-    if (calls) {
-      const k = groupKey(calls[0].turn_id, calls[0].tool_detail);
-      chipsPerGroup.set(k, (chipsPerGroup.get(k) ?? 0) + 1);
-    }
-  });
-
-  flow.forEach((item, i) => {
+  // 칩마다 이어진 실행 합과, 실행을 찾지 못한 호출(같은 턴·종류 묶음별)을 모은다.
+  type Chip = { index: number; calls: AgentCall[]; tokens: number; found: number; key: string };
+  const chips: Chip[] = [];
+  const missing = new Map<string, Array<{ chip: Chip; at: number }>>();
+  flow.forEach((item, index) => {
     const calls = agentCalls(item);
     if (!calls) return;
-    let tokens = 0;
-    let found = 0;
+    const chip: Chip = { index, calls, tokens: 0, found: 0, key: groupKey(calls[0].turn_id, calls[0].tool_detail) };
     for (const c of calls) {
       const r = typeof c.tool_use_id === 'string' ? linked.get(c.tool_use_id) : undefined;
-      if (r) { tokens += r.tokens_total; found += 1; }
+      if (r) { chip.tokens += r.tokens_total; chip.found += 1; }
+      else missing.set(chip.key, [...(missing.get(chip.key) ?? []), { chip, at: typeof c.timestamp === 'number' ? c.timestamp : 0 }]);
     }
-    const k = groupKey(calls[0].turn_id, calls[0].tool_detail);
-    if (chipsPerGroup.get(k) === 1) {
-      for (const r of unlinked.get(k) ?? []) { tokens += r.tokens_total; found += 1; }
-    }
-    out.set(i, found >= calls.length ? { kind: 'tokens', tokens } : { kind: 'none' });
+    chips.push(chip);
   });
+
+  for (const [key, holes] of missing) {
+    const spare = unlinked.get(key) ?? [];
+    const chipsInGroup = new Set(holes.map((h) => h.chip));
+    if (chipsInGroup.size === 1) {
+      const [chip] = chipsInGroup;
+      for (const r of spare) { chip.tokens += r.tokens_total; chip.found += 1; }
+    } else if (spare.length === holes.length) {
+      const byCall = [...holes].sort((a, b) => a.at - b.at);
+      const byRun = [...spare].sort((a, b) => a.first_at - b.first_at);
+      byCall.forEach((h, i) => { h.chip.tokens += byRun[i].tokens_total; h.chip.found += 1; });
+    }
+  }
+
+  for (const c of chips) out.set(c.index, c.found >= c.calls.length ? { kind: 'tokens', tokens: c.tokens } : { kind: 'none' });
   return out;
 }

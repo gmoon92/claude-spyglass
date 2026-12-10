@@ -52,6 +52,11 @@ export interface TurnToolCall {
   model: string | null;
   /** data-honesty-ui: 자식 도구 호출 추적 (sub-agent transcript) */
   parent_tool_use_id: string | null;
+  /**
+   * 이 호출의 tool_use_id. Agent 호출이면 서브에이전트 실행(GET /api/sessions/:id/subagent-usage 의 agent_tool_use_id)과
+   * 잇는 칩 키다(4.17 F26 — 빠지면 실행이 있어도 칩이 '—'). optional — orphan 병합 등 일부 생성처는 생략.
+   */
+  tool_use_id?: string | null;
   /** data-honesty-ui: 'high'|'low'|'error' (UI에서 신뢰도 표지에 사용) */
   tokens_confidence: string | null;
   /** 이 호출을 만든 API 응답의 캐시 읽기·쓰기 토큰. optional — orphan 병합 등 일부 생성처는 생략(ux-clarity A5). */
@@ -229,6 +234,7 @@ export function getTurnsBySession(
     tool_detail: string | null;
     event_type: string | null;
     parent_tool_use_id: string | null;
+    tool_use_id: string | null;
   };
 
   // storage-payload-detach 단계 C(Migration 063): payload 는 request_payloads off-row 테이블에 있다.
@@ -242,7 +248,7 @@ export function getTurnsBySession(
     SELECT r.turn_id, r.id, r.timestamp, r.type, r.preview, r.preview_algo${payloadSelect},
            r.tokens_input, r.tokens_output, r.tokens_total, r.duration_ms,
            r.model, r.cache_read_tokens, r.cache_creation_tokens, r.tokens_confidence,
-           r.tool_name, r.tool_detail, r.event_type, r.parent_tool_use_id
+           r.tool_name, r.tool_detail, r.event_type, r.parent_tool_use_id, r.tool_use_id
     FROM requests r
     ${payloadJoin}
     WHERE r.session_id = ?
@@ -463,6 +469,7 @@ export function getTurnsBySession(
         event_type: t.event_type,
         model: t.model,
         parent_tool_use_id: t.parent_tool_use_id,
+        tool_use_id: t.tool_use_id,
         tokens_confidence: t.tokens_confidence,
         cache_read_tokens: t.cache_read_tokens ?? 0,
         cache_creation_tokens: t.cache_creation_tokens ?? 0,
