@@ -53,8 +53,9 @@ export function DocsHealthFlowSection({
 
   return (
     <section className="surface dh-flow" aria-label={t('ui:docs-health.flow.title')}>
-      <header className="surface-head">
-        <h2>{t('ui:docs-health.flow.title')}</h2>
+      {/* 손볼 문서·정리 후보와 같은 절 제목(h3 14px, dh-section-head) — 직접 대조 #10. */}
+      <header className="surface-head dh-section-head">
+        <h3>{t('ui:docs-health.flow.title')}</h3>
         <span className="dh-flow-hint">{t('ui:docs-health.flow.hint')}</span>
       </header>
       {body}

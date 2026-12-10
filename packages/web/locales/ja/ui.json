@@ -533,7 +533,7 @@
   "update.failed.retry": "再試行",
   "update.failed.details": "詳細",
   "update.done.whats-new": "変更点を見る",
-  "meta-docs-view.flow.unreadable": "関係グラフを読み込めませんでした — 記録はそのまま保存されます",
+  "meta-docs-view.flow.unreadable": "関係グラフを読み込めませんでした。記録はそのまま保存されます",
   "meta-docs-view.flow.unreadable-action": "設定で再起動",
   "status.graph.ready": "関係グラフは正常",
   "status.graph.unreadable": "関係グラフを読み込めない",

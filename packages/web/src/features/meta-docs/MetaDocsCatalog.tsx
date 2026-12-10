@@ -392,6 +392,9 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                 {tokens}
                 {r.type === 'agent' && agentTokens?.get(String(r.name ?? '')) ? (
                   <AgentRunTokensLine usage={agentTokens.get(String(r.name ?? ''))!} />
+                ) : r.type === 'agent' ? (
+                  // 하위 작업 토큰이 늦게 오거나 없어도 같은 높이를 미리 잡는다 — 늦게 붙으면 표가 밀렸다(직접 대조 #7).
+                  <span className="meta-doc-agent-run-tokens is-placeholder" aria-hidden="true">{'\u00a0'}</span>
                 ) : null}
               </td>
             </tr>

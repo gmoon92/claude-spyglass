@@ -533,7 +533,7 @@
   "update.failed.retry": "다시 시도",
   "update.failed.details": "자세히",
   "update.done.whats-new": "바뀐 점 보기",
-  "meta-docs-view.flow.unreadable": "관계 그래프를 읽지 못했습니다 — 기록은 그대로 쌓입니다",
+  "meta-docs-view.flow.unreadable": "관계 그래프를 읽지 못했습니다. 기록은 그대로 쌓입니다",
   "meta-docs-view.flow.unreadable-action": "설정에서 다시 시작",
   "status.graph.ready": "관계 그래프 정상",
   "status.graph.unreadable": "관계 그래프를 읽지 못함",
