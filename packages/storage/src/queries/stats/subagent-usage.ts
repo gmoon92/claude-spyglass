@@ -69,28 +69,25 @@ export interface SubagentUsageRow {
   over_cap: boolean | null;
 }
 
-/**
- * 서브에이전트 사용량을 (agent_type, model) 로 집계한다. runs 내림차순.
- */
-export function getSubagentUsage(db: Database, opts: SubagentUsageOptions = {}): SubagentUsageRow[] {
-  const where: string[] = ['r.agent_id IS NOT NULL'];
-  const params: Array<string | number> = [];
-  if (opts.from != null) { where.push('r.timestamp >= ?'); params.push(opts.from); }
-  if (opts.to != null) { where.push('r.timestamp <= ?'); params.push(opts.to); }
-  if (opts.project) {
-    const f = projectNameIn(db, 's.project_name', opts.project);
-    where.push(`r.session_id IN (SELECT s.id FROM sessions s WHERE ${f.sql})`);
-    params.push(...f.params);
-  }
+/** 토큰 4종 합 — 정의는 domain/token-math.ts rowTokensSql 과 같다(SQL 이 아니라 이미 더한 칸을 합칠 때 쓴다). */
+function tokensTotal(r: { tokens_input: number; tokens_output: number; cache_creation_tokens: number; cache_read_tokens: number }): number {
+  return r.tokens_input + r.tokens_output + r.cache_creation_tokens + r.cache_read_tokens;
+}
 
-  // 1) 서브에이전트 실행 단위 → 대표 agent_type·훅 기록 모델·시각 범위
-  // 2) 실행의 api_request_id 집합(중복 제거) ↔ proxy 실측 모델·토큰
-  // 3) 실행의 모델 = proxy 모델 중 가장 많이 쓰인 것, 없으면 훅 기록 모델
-  const sql = `
-    WITH sub AS (
-      SELECT r.session_id, r.agent_id, r.agent_type, r.model, r.api_request_id, r.timestamp
+/**
+ * 서브에이전트 실행(agent_id) 단위 CTE — sub·runs·run_calls·run_model. 실행의 모델·토큰 판정의 단일 출처.
+ *   1) sub: where 에 맞는 서브에이전트 행
+ *   2) runs: 실행 단위 → 대표 agent_type·훅 기록 모델·시각 범위
+ *   3) run_calls: 실행의 api_request_id 집합(중복 제거) ↔ proxy 실측 모델·토큰
+ *   4) run_model: 실행의 모델 = proxy 모델 중 가장 많이 쓰인 것(없으면 호출자가 훅 기록 모델로), 토큰 합
+ * 호출자: getSubagentUsage(종류 × 모델 집계).
+ */
+function runCtes(where: string): string {
+  return `    WITH sub AS (
+      SELECT r.session_id, r.agent_id, r.agent_type, r.model, r.api_request_id, r.timestamp,
+             r.parent_tool_use_id, r.turn_id
         FROM requests r
-       WHERE ${where.join(' AND ')}
+       WHERE ${where}
     ),
     runs AS (
       SELECT agent_id,
@@ -123,7 +120,25 @@ export function getSubagentUsage(db: Database, opts: SubagentUsageOptions = {}):
              SUM(ti) AS ti, SUM(t_out) AS t_out, SUM(tcc) AS tcc, SUM(tcr) AS tcr
         FROM run_calls rc
        GROUP BY agent_id
-    )
+    )`;
+}
+
+/**
+ * 서브에이전트 사용량을 (agent_type, model) 로 집계한다. runs 내림차순.
+ */
+export function getSubagentUsage(db: Database, opts: SubagentUsageOptions = {}): SubagentUsageRow[] {
+  const where: string[] = ['r.agent_id IS NOT NULL'];
+  const params: Array<string | number> = [];
+  if (opts.from != null) { where.push('r.timestamp >= ?'); params.push(opts.from); }
+  if (opts.to != null) { where.push('r.timestamp <= ?'); params.push(opts.to); }
+  if (opts.project) {
+    const f = projectNameIn(db, 's.project_name', opts.project);
+    where.push(`r.session_id IN (SELECT s.id FROM sessions s WHERE ${f.sql})`);
+    params.push(...f.params);
+  }
+
+  const sql = `
+    ${runCtes(where.join(' AND '))}
     SELECT runs.agent_type                                        AS agent_type,
            COALESCE(rm.proxy_model, runs.hook_model, 'unknown')   AS model,
            CASE WHEN rm.proxy_model IS NOT NULL THEN 'proxy' ELSE 'requests' END AS model_source,
@@ -147,8 +162,9 @@ export function getSubagentUsage(db: Database, opts: SubagentUsageOptions = {}):
     const tier = modelTier(r.model);
     return {
       ...r,
-      tokens_total: r.tokens_input + r.tokens_output + r.cache_creation_tokens + r.cache_read_tokens,
+      tokens_total: tokensTotal(r),
       over_cap: cap < 0 || tier === null ? null : TIER_ORDER.indexOf(tier) > cap,
     };
   });
 }
+
