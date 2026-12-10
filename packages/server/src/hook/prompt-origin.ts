@@ -45,9 +45,14 @@ const UNKNOWN_PREFIXES: readonly string[] = [
 /** 앞쪽에 붙은 <system-reminder>…</system-reminder> 블록(여러 개 가능)을 걷어 낸다. */
 const LEADING_REMINDERS = /^(?:\s*<system-reminder>[\s\S]*?<\/system-reminder>)+/;
 
+/** 판정에 쓰는 앞부분 — 앞쪽 <system-reminder> 블록과 앞 공백을 걷어 낸 글. */
+export function promptHead(prompt: string): string {
+  return prompt.replace(LEADING_REMINDERS, '').trimStart();
+}
+
 export function classifyPromptOrigin(prompt: unknown): PromptOrigin {
   if (typeof prompt !== 'string') return 'unknown';
-  const head = prompt.replace(LEADING_REMINDERS, '').trimStart();
+  const head = promptHead(prompt);
   if (head === '') return 'auto';
   if (UNKNOWN_PREFIXES.some((p) => head.startsWith(p))) return 'unknown';
   if (AUTO_PREFIXES.some((p) => head.startsWith(p))) return 'auto';
