@@ -234,7 +234,8 @@ button.top-badge { cursor: pointer; }
 
 /* ── 시작하기(F07, 5.0.1) — 기록이 하나도 없는 홈. 시안 layout.css .steps · review-v4.js onboarding ── */
 .right-panel--setup > #chartSection, .right-panel--setup > .content-switcher { display: none; }
-.getting-started { display: grid; gap: var(--space-3); max-width: 720px; }
+/* 본문 폭 그대로 — 아래 카드들과 폭이 어긋나지 않게(F07 고친 뒤 확인 F1). */
+.getting-started { display: grid; gap: var(--space-3); }
 .getting-started-title { margin: 0; color: var(--text-1); font-size: 18px; font-weight: 600; }
 .getting-started .steps { list-style: none; display: grid; gap: 2px; margin: 0; padding: 8px 0; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--l2-card); }
 .getting-started .steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 16px; }

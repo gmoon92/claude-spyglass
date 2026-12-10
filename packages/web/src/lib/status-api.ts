@@ -240,7 +240,18 @@ export interface UseStatusOptions {
   keepLastOnError?: boolean;
 }
 
-/** 상태 API 읽기 훅 — 진입·창 포커스·주기마다 다시 읽는다. 겹친 요청은 앞의 것을 취소한다. */
+const REFRESH_EVENT = 'spyglass:status-refresh';
+
+/**
+ * 화면 곳곳의 useStatus 를 모두 서버 캐시 없이(fresh) 바로 다시 읽게 한다.
+ * 첫 기록이 들어온 순간(시작하기 → 홈)에 쓴다 — 상단 줄이 60초 주기·서버 10초 캐시 때문에
+ * 띠 '첫 기록이 들어왔습니다' 옆에서 '첫 기록 대기' 로 남지 않게(F07 고친 뒤 확인 F3).
+ */
+export function requestStatusRefresh(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(REFRESH_EVENT));
+}
+
+/** 상태 API 읽기 훅 — 진입·창 포커스·주기·requestStatusRefresh 때 다시 읽는다. 겹친 요청은 앞의 것을 취소한다. */
 export function useStatus(options: UseStatusOptions = {}): StatusState {
   const { intervalMs = DEFAULT_INTERVAL_MS, keepLastOnError = false } = options;
   const [data, setData] = useState<StatusPayload | null>(null);
@@ -263,11 +274,14 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
     loadRef.current = load;
     load();
     const onFocus = (): void => load();
+    const onRefresh = (): void => load(true);
     window.addEventListener('focus', onFocus);
+    window.addEventListener(REFRESH_EVENT, onRefresh);
     const timer = intervalMs > 0 ? setInterval(() => load(), intervalMs) : null;
     return () => {
       cancelled = true;
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener(REFRESH_EVENT, onRefresh);
       if (timer) clearInterval(timer);
       inflight?.abort();
     };

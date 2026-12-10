@@ -58,6 +58,35 @@ describe('홈 시작하기', () => {
     expect(container.querySelector('.getting-started')).not.toBeNull();
     expect(container.querySelector('[data-testid="browse-main"]')?.className).toContain('right-panel--setup');
   });
+  it('시작하기 상태에서는 지금 볼 것(활동 중·막힌 곳·손볼 문서 0 줄)을 그리지 않는다(F2)', async () => {
+    hasRecords = false;
+    await mount();
+    expect(container.querySelector('.getting-started')).not.toBeNull();
+    expect(container.querySelector('.home-pulse')).toBeNull();
+    expect(container.querySelector('[data-home-primary]')).toBeNull();
+  });
+  it('첫 기록이 들어와 시작하기가 사라지면 상단 줄 상태를 서버 캐시 없이 바로 다시 읽는다(F3 — 띠와 상단 줄 어긋남)', async () => {
+    hasRecords = false;
+    await mount();
+    expect(container.querySelector('.getting-started')).not.toBeNull();
+    const fresh = (): number => (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls
+      .filter(([u]) => String(u).includes('/api/status?fresh=1')).length;
+    expect(fresh()).toBe(0);
+    await act(async () => { useSSEStore.setState({ sessions: [{ id: 's-new', project_name: 'p', started_at: Date.now(), ended_at: null }] } as never); });
+    for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('.getting-started')).toBeNull();
+    expect(fresh()).toBeGreaterThan(0);
+  });
+  it('첫 기록 세션이 SSE 로 오면 지금 볼 것이 1분을 기다리지 않고 활동 중을 다시 읽는다(F4)', async () => {
+    hasRecords = true;
+    await mount();
+    const calls = (): number => (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls
+      .filter(([u]) => String(u).includes('/api/sessions/active')).length;
+    const before = calls();
+    await act(async () => { useSSEStore.setState({ sessions: [{ id: 's-new', project_name: 'p', started_at: Date.now(), ended_at: null }] } as never); });
+    for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
+    expect(calls()).toBeGreaterThan(before);
+  });
   it('기록이 있으면 지금 홈 그대로', async () => {
     hasRecords = true;
     await mount();
