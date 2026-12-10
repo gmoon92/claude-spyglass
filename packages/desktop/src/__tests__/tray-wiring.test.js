@@ -85,3 +85,40 @@ describe('server-process — 앱 모르게 끝난 서버를 알린다', () => {
     expect(exitHandler).toMatch(/managedExitListeners/);
   });
 });
+
+describe('2·3단계 연결 — 가리기·옆 글자·업데이트', () => {
+  const main = read('main/main.js');
+  const tray = read('main/tray.js');
+  const preload = read('preload/preload.cjs');
+
+  it('preload 가 화면의 가리기 표시(<html data-privacy-mask>)를 지켜보다 메인에 알린다 — 웹 코드는 그대로', () => {
+    expect(preload).toContain("'data-privacy-mask'");
+    expect(preload).toMatch(/MutationObserver/);
+    expect(preload).toContain("ipcRenderer.send('app:privacy-mask'");
+    expect(main).toContain("ipcMain.on('app:privacy-mask'");
+  });
+
+  it('가리기 상태를 모르면(이번 실행에서 창을 연 적 없음) 가린 것으로 본다', () => {
+    expect(main).toMatch(/isMasked: \(\) => privacyMask \?\? true/);
+  });
+
+  it('아이콘 옆 글자는 setTitle 로', () => {
+    expect(tray).toMatch(/tray\.setTitle\(/);
+    expect(tray).toMatch(/trayBesideText\(/);
+  });
+
+  it('⑤ 업데이트 — 기존 확인 창(openUpdateDialog) 하나, 여는 동안 다시 누르면 무시', () => {
+    expect(tray).toMatch(/case 'update':[\s\S]*?ctx\.actions\.openUpdate\(\)/);
+    const body = /async function openUpdateFromTray\(\) \{([\s\S]*?)\n\}/.exec(main)?.[1] ?? '';
+    expect(body).toMatch(/if \(updateOpening\) return;/);
+    expect(body).toMatch(/openUpdateDialog\(\)/);
+    expect(body).toMatch(/finally \{\s*updateOpening = false;/);
+  });
+
+  it('세부 확인은 활성 세션이 있을 때만 컨텍스트·연속 실패를 부른다', () => {
+    const body = /async function checkDetail\(\) \{([\s\S]*?)\n  \}/.exec(tray)?.[1] ?? '';
+    expect(body).toContain('/api/sessions/active');
+    expect(body).toMatch(/ids\.length > 0[\s\S]*?\/api\/sessions\/context/);
+    expect(body).toContain('/api/usage/limits');
+  });
+});

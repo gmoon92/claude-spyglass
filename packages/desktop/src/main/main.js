@@ -28,6 +28,7 @@
  *   app.on('activate')·second-instance → 창 열기(메뉴 막대 아이콘이 가려졌을 때의 대체 진입점)
  *   메뉴 막대(tray.js) → 판정·메뉴 ①⑥⑦, 서버 다시 시작·복구 안내·진단 정보 복사, ⑦ 은 app.quit()(아래 before-quit)
  *   ipcMain 'app:login-item:get'·'app:login-item:set' → 로그인 시 시작(login-item.js, 묻는 화면은 웹)
+ *   ipcMain 'app:privacy-mask' → 화면 가리기 상태(메뉴 막대 ④ 이름 가림) · 메뉴 막대 ⑤ → openUpdateFromTray
  *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
  *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'(UpdateInfo 모양)
  *   ipcMain 'update:get-state' → 세션 수를 새로 세어 UpdateInfo
@@ -73,6 +74,17 @@ let started = false;
 let lastServerError = null;
 /** 열려 있는 복구 안내 창(서버 시작 실패 창과 같은 화면) — 하나만 둔다. */
 let recoveryWindow = null;
+/**
+ * 화면의 가리기 상태(preload 가 <html data-privacy-mask> 를 보고 알린다). null = 이번 실행에서 아직 모름 — 메뉴 막대 ④ 는
+ * 가린 것으로 본다(로그인 시 창 없이 시작한 뒤 화면 공유 중에 메뉴를 열어도 세션 이름이 드러나지 않게).
+ */
+let privacyMask = null;
+/** 메뉴 막대 ⑤ 로 업데이트 확인 창을 여는 중 — 다시 눌러도 확인 창을 겹쳐 띄우지 않는다. */
+let updateOpening = false;
+/** 창 안 확인 창을 띄울 수 있는 화면이 준비되기를 기다리는 함수들(update:dialog-ready). */
+const dialogReadyWaiters = new Set();
+/** 메뉴 막대 ⑤ 로 창을 새로 열었을 때 화면 준비를 기다리는 최대 시간 — 넘으면 macOS 확인 창(openUpdateDialog). */
+const DIALOG_READY_WAIT_MS = 8000;
 
 /**
  * 보안 기본값으로 단일 BrowserWindow 를 생성한다.
@@ -190,6 +202,34 @@ async function restartServer() {
   }
 }
 
+/** 창 안 확인 창을 띄울 화면이 준비될 때까지(최대 ms) 기다린다. 이미 준비됐으면 바로. */
+function waitForDialogPage(ms) {
+  if (updateUi.inWindow()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); dialogReadyWaiters.delete(done); resolve(updateUi.inWindow()); };
+    const timer = setTimeout(done, ms);
+    dialogReadyWaiters.add(done);
+  });
+}
+
+/**
+ * 메뉴 막대 ⑤ "업데이트 있음" — 창을 열고 기존 업데이트 확인 창(창 안, 안 되면 macOS 확인 창)을 연다(auto-updater
+ * openUpdateDialog). 버전별로 한 번 묻는 자동 제안과 같은 확인 창이고, 여는 동안 다시 누르면 무시한다.
+ */
+async function openUpdateFromTray() {
+  if (updateOpening) return;
+  updateOpening = true;
+  try {
+    if (serverOrigin && !updateUi.inWindow()) {
+      openWindow('/');
+      await waitForDialogPage(DIALOG_READY_WAIT_MS);
+    }
+    await openUpdateDialog();
+  } finally {
+    updateOpening = false;
+  }
+}
+
 /** 메뉴 막대 "진단 정보 복사" — 앱 버전·서버 주소·관리 모드·마지막 실패 내용(문의할 때 붙여 넣는다). */
 function copyDiagnostics() {
   clipboard.writeText([
@@ -262,7 +302,17 @@ ipcMain.handle('update:apply', (event) => {
 ipcMain.on('update:dialog-ready', (event, on) => {
   if (!fromOurPage(event)) return;
   if (on === false) dialogPages.delete(event.sender.id);
-  else dialogPages.add(event.sender.id);
+  else {
+    dialogPages.add(event.sender.id);
+    for (const done of dialogReadyWaiters) done();
+  }
+});
+
+// 가리기 상태 — 메뉴 막대 ④ 가 세션 이름 대신 번호를 보일지(preload.cjs 가 화면 표시를 보고 알린다).
+ipcMain.on('app:privacy-mask', (event, on) => {
+  if (!fromOurPage(event)) return;
+  privacyMask = on === true;
+  tray?.refresh();
 });
 ipcMain.on('update:open-dialog-ack', (_event, id) => { openAcks.get(id)?.(); });
 
@@ -290,7 +340,9 @@ app.whenReady().then(async () => {
       getOrigin: () => serverOrigin,
       getManagedMode,
       isUpdating: () => updateOffer.rendererState().state === 'installing' || isRelaunchingForUpdate(),
-      actions: { open: openWindow, restartServer, showRecovery, copyDiagnostics },
+      isMasked: () => privacyMask ?? true,
+      getUpdate: () => updateOffer.rendererState(),
+      actions: { open: openWindow, restartServer, showRecovery, copyDiagnostics, openUpdate: () => { openUpdateFromTray().catch(() => {}); } },
     });
   }
 
