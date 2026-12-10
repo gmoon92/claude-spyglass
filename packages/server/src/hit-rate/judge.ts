@@ -93,8 +93,26 @@ export interface RuleHit {
   evidence: RuleEvidence[];
 }
 
+/** 묶음 하나 × 규칙 문서 하나의 판정(5.1 E4 턴 단위 히트 요약의 원천). 판정이 없는 조합은 행이 없다. */
+export interface TurnVerdict {
+  session_id: string;
+  /** 묶음의 사람 턴(근거 턴 링크가 여는 곳, Q-B2) — 출처 모름 묶음이면 그 첫 턴 */
+  turn_id: string;
+  /** 묶음 첫 프롬프트 시각(ms) */
+  at: number;
+  origin: 'human' | 'unknown';
+  /** 규칙 문서 이름. '' = 규칙과 엮이지 않은 출처 모름 묶음(보류 묶음 수 held_groups 를 맞추는 묶음 행) */
+  doc: string;
+  kind: 'skill' | '';
+  verdict: 'called' | 'guided' | 'direct' | 'manual' | 'held';
+  /** manual 의 명령 조각(최대 120자, 가리기 대상 — 원문은 다시 저장하지 않는다 CON-031). 그 밖은 null */
+  excerpt: string | null;
+}
+
 export interface JudgeResult {
   docs: RuleHit[];
+  /** 묶음별 판정 — docs·summary 와 같은 판정에서 나온다(verdict 별 수 = 문서 집계, 보류 묶음 수 = held_groups). */
+  turns: TurnVerdict[];
   summary: {
     /** 사람 턴으로 시작한 묶음 수(히트율 표본). */
     human_turns: number;
@@ -217,6 +235,13 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
   const limit = deps.evidenceLimit ?? 20;
   // 보류된 묶음(규칙과 무관하게 한 번만) — 출처 모름 묶음은 규칙 후보가 없어도 보류다(CON-030).
   const heldGroups = new Set<Group>(groups.filter((g) => g.origin === 'unknown'));
+  const turns: TurnVerdict[] = [];
+  const turnOf = (g: Group, rule: HitRule, verdict: TurnVerdict['verdict'], excerpt: string | null = null): void => {
+    turns.push({
+      session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin === 'unknown' ? 'unknown' : 'human',
+      doc: rule.doc, kind: rule.kind, verdict, excerpt,
+    });
+  };
   const docs: RuleHit[] = rules.map((rule) => {
     const hit: RuleHit = {
       doc: rule.doc, kind: rule.kind, signatures: rule.signatures,
@@ -232,24 +257,31 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
       const direct = g.directDocs.has(rule.doc);
       const called = direct || g.skills.has(rule.doc);
       if (g.origin === 'unknown') {
-        if (called || judgeCommands(g, rule, deps) !== null) hit.held_turns += 1;
+        if (called || judgeCommands(g, rule, deps) !== null) {
+          hit.held_turns += 1;
+          turnOf(g, rule, 'held');
+        }
         continue; // 출처 모름 묶음은 이미 heldGroups 에 있다
       }
       if (called) {
         hit.called_turns += 1;
         if (direct) hit.direct_turns += 1;
+        turnOf(g, rule, direct ? 'direct' : 'called');
         continue;
       }
       const v = judgeCommands(g, rule, deps);
       if (v?.kind === 'in' && priorCall !== undefined && stillGuided(g.session_id, priorCall, v.at)) {
         hit.called_turns += 1;
         hit.guided_turns += 1;
+        turnOf(g, rule, 'guided');
       } else if (v?.kind === 'in') {
         hit.manual_turns += 1;
         hit.evidence.push({ session_id: g.session_id, turn_id: g.turn_id, at: v.at, command_excerpt: v.excerpt });
+        turnOf(g, rule, 'manual', v.excerpt.slice(0, EXCERPT_MAX));
       } else if (v?.kind === 'unsure') {
         hit.held_turns += 1;
         heldGroups.add(g);
+        turnOf(g, rule, 'held');
       }
     }
     const denom = hit.called_turns + hit.manual_turns;
@@ -258,8 +290,16 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
     return hit;
   });
 
+  // 규칙과 엮이지 않은 출처 모름 묶음도 보류 묶음이다 — 묶음 행 하나(doc '')로 남겨 보류 묶음 수를 held_groups 와 맞춘다.
+  const heldInTurns = new Set(turns.filter((t) => t.verdict === 'held').map((t) => `${t.session_id}\u0000${t.turn_id}`));
+  for (const g of heldGroups) {
+    if (heldInTurns.has(`${g.session_id}\u0000${g.turn_id}`)) continue;
+    turns.push({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin === 'unknown' ? 'unknown' : 'human', doc: '', kind: '', verdict: 'held', excerpt: null });
+  }
+
   return {
     docs,
+    turns,
     summary: {
       human_turns: groups.filter((g) => g.origin === 'human').length,
       auto_only_turns: groups.filter((g) => g.origin === 'auto-only').length,

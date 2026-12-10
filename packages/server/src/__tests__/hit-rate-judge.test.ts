@@ -225,3 +225,39 @@ describe('judgeRuleMisses — 지침 적용 중·로컬 주소', () => {
     expect(hitOf(r, 'notify').evidence.map((e) => e.turn_id)).toEqual(['T3']);
   });
 });
+
+// 5.1 E4 — 묶음별 판정(turns): 턴 단위 히트 요약 365일 저장의 원천. 집계(docs·summary)와 같은 판정에서 나온다.
+describe('judgeRuleMisses — 묶음별 판정 turns(E4)', () => {
+  it('묶음 × 문서마다 한 행, verdict 별 수가 문서 집계와 같다', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit');                     // commit called
+    (inp.compactions ??= []).push({ session_id: 's1', at: (ts += 5) });
+    prompt(inp, 'T2', 'human'); bash(inp, 'T2', `cd /hub && git commit -m ${'x'.repeat(200)}`); // commit manual
+    prompt(inp, 'T3', 'human', 'push');                                          // push direct
+    prompt(inp, 'T4', 'human'); bash(inp, 'T4', 'git push', null);              // push held(cwd 모름)
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
+    const of = (doc: string, v: string) => r.turns.filter((t) => t.doc === doc && t.verdict === v).length;
+    for (const d of r.docs) {
+      expect(of(d.doc, 'called') + of(d.doc, 'guided') + of(d.doc, 'direct'), d.doc).toBe(d.called_turns);
+      expect(of(d.doc, 'manual'), d.doc).toBe(d.manual_turns);
+      expect(of(d.doc, 'guided'), d.doc).toBe(d.guided_turns);
+      expect(of(d.doc, 'direct'), d.doc).toBe(d.direct_turns);
+    }
+    const manual = r.turns.find((t) => t.verdict === 'manual')!;
+    expect(manual).toMatchObject({ session_id: 's1', turn_id: 'T2', doc: 'commit', origin: 'human' });
+    // 원문 재저장 금지(CON-031) — 발췌는 120자 조각만.
+    expect(manual.excerpt!.length).toBeLessThanOrEqual(120);
+    expect(r.turns.filter((t) => t.verdict !== 'manual').every((t) => t.excerpt === null)).toBe(true);
+  });
+
+  it('보류는 held_groups 와 같은 뜻 — 출처 모름 묶음이 규칙 둘에 걸려도 묶음 하나', () => {
+    const inp = input();
+    prompt(inp, 'U1', 'unknown'); bash(inp, 'U1', 'git commit -m a && git push');  // 두 규칙에 걸림
+    prompt(inp, 'U2', 'unknown');                                                    // 규칙과 무관한 출처 모름
+    prompt(inp, 'H1', 'human'); bash(inp, 'H1', 'git push', null);                  // 사람 묶음 보류
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
+    const heldGroups = new Set(r.turns.filter((t) => t.verdict === 'held').map((t) => `${t.session_id}/${t.turn_id}`));
+    expect(heldGroups.size).toBe(r.summary.held_groups);
+    expect(r.turns.filter((t) => t.turn_id === 'U2')).toEqual([expect.objectContaining({ doc: '', verdict: 'held', origin: 'unknown' })]);
+  });
+});
