@@ -55,7 +55,11 @@ import { LoadFailed } from '../components/LoadFailed';
 import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
 import { ProjectFilterChip } from '../features/browse/ProjectFilterChip';
 import { projectFilterOf } from '../features/browse/project-filter';
-import { UsageInsights } from '../features/dashboard/UsageInsights';
+import { UsageInsightsView } from '../features/dashboard/UsageInsights';
+import { HomePulse } from '../features/dashboard/HomePulse';
+import { useUsageToday } from '../lib/usage-insights-api';
+import { computeHitRateView } from '../features/dashboard/cache-stats';
+import { fmtToken } from '../lib/formatters';
 import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import { TimelineMeta } from '../components/TimelineMeta';
 import { LangSwitcher } from '../components/LangSwitcher';
@@ -196,6 +200,13 @@ export function BrowseLayout(): ReactElement {
   // 차트 접기 토글(#btnToggleChart) — 로컬 state → #chartSection collapsed 클래스.
   // 접힘 상태는 브라우저에 기억한다(5.0 AS-20) — 다시 열어도 접은 그대로.
   const [chartCollapsed, setChartCollapsed] = usePersistentFlag('spyglass.chart-collapsed', false);
+  // 홈 '자세히'(5.0.0 홈 v4 H-5) — 원 토큰·캐시 적중률·요청 추이·모델 원형은 1차 자리(사용량 카드) 아래로 접는다.
+  //   기본은 접힘, 펼친 상태는 기억한다. 세션 상세의 차트 접기(spyglass.chart-collapsed)와는 따로 둔다.
+  const [homeDetailOpen, setHomeDetailOpen] = usePersistentFlag('spyglass.home-detail-open', false);
+  const sectionCollapsed = detailActive ? chartCollapsed : !homeDetailOpen;
+  const toggleSection = (): void => (detailActive ? setChartCollapsed((v) => !v) : setHomeDetailOpen((v) => !v));
+  // 1차 자리 사용량 카드와 '자세히' 요약(원 토큰)이 같은 응답을 쓴다 — 한 번만 읽는다.
+  const usageToday = useUsageToday(detailActive ? undefined : projectFilter);
   // date-filter 드롭다운 열림(트리거 클릭 토글 + 바깥클릭 닫기). 데이터 refilter 는 store activeRange 소비처 책임.
   const [dateOpen, setDateOpen] = useState(false);
   // 메뉴(fixed) 위치 계산 — 트리거 기준 우측 정렬. 조상 overflow:hidden 클리핑 회피용 fixed.
@@ -239,15 +250,33 @@ export function BrowseLayout(): ReactElement {
             이슈1: detail 모드(세션 선택) 시 chart-mode-detail 클래스 부여(레거시 setChartMode).
             CSS(default-view.css :88~95,:254~258)가 이 클래스로 timeline/timeline-meta/chart-default-meta 를
             숨기고 #contextGrowthChart 를 노출 + 도넛은 아래 donutMode(cache)로 전환. */}
+        {/* 홈 1차 자리(5.0.0 홈 v4 D1·H-1) — 사용량 카드(평소 대비·14일 막대·비싼 세션)와 지금 볼 것(활동 중·막힌 곳·손볼 문서).
+            옛 요약(요청 추이·모델 원형·캐시)은 아래 '자세히' 로 접힌다. 세션 상세에서는 그 세션 정보가 따로 있어 그리지 않는다. */}
+        {detailActive ? null : (
+          <section className="home-primary" data-home-primary>
+            <UsageInsightsView data={usageToday} sessions={sidebarSessions} onOpenSession={openSessionLargestTurn} />
+            <HomePulse onOpenSession={handleSelectSession} />
+          </section>
+        )}
         <div
-          className={`view-section card card--compact${chartCollapsed ? ' chart-collapsed' : ''}${detailActive ? ' chart-mode-detail' : ''}`}
+          className={`view-section card card--compact${sectionCollapsed ? ' chart-collapsed' : ''}${detailActive ? ' chart-mode-detail' : ''}`}
           id="chartSection"
         >
           <div className="view-section-header">
-            {/* default-meta(원본 chart-default-meta) — 30분 sliding 타임라인 고정 라벨. */}
+            {/* default-meta(원본 chart-default-meta) — 홈에서는 '자세히' 접힘 머리: 접혀 있어도 원 토큰·캐시 적중률을 요약해 보인다. */}
             <div className="chart-default-meta">
-              <span className="panel-label">{tx('ui:html.chart-section.label')}</span>
-              <span className="panel-hint" id="chartSubtitle">{tx('ui:html.chart-section.subtitle')}</span>
+              <button
+                type="button"
+                className="home-detail-toggle"
+                data-home-detail-toggle
+                aria-expanded={homeDetailOpen}
+                aria-controls="chartSection"
+                onClick={() => setHomeDetailOpen((v) => !v)}
+              >
+                <span className="panel-label">{tx('ui:home-detail.label')}</span>
+                {usageToday ? <span className="home-detail-meta">{tx('ui:home-detail.raw', { tokens: fmtToken(usageToday.tokens) })}</span> : null}
+                {cacheStats ? <span className="home-detail-meta">{tx('ui:home-detail.cache', { pct: computeHitRateView(cacheStats.hitRate).labelText })}</span> : null}
+              </button>
               <ProjectFilterChip project={detailActive ? null : projectFilter} onClear={() => setSelectedProject(null)} />
             </div>
             {/* detail-meta(원본 chart-detail-meta) — 세션 선택 시 세션ID/프로젝트 노출.
@@ -301,11 +330,11 @@ export function BrowseLayout(): ReactElement {
                 type="button"
                 data-tip={tx('ui:html.chart-section.toggle-title')}
                 aria-label={tx('ui:html.chart-section.toggle-aria')}
-                aria-expanded={!chartCollapsed}
+                aria-expanded={!sectionCollapsed}
                 aria-controls="chartSection"
-                onClick={() => setChartCollapsed((v) => !v)}
+                onClick={toggleSection}
               >
-                <svg className="ds-chevron" data-dir={chartCollapsed ? 'up' : 'down'} aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <svg className="ds-chevron" data-dir={sectionCollapsed ? 'up' : 'down'} aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <path d="M2 4.5L6 8.5L10 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
@@ -334,8 +363,6 @@ export function BrowseLayout(): ReactElement {
             {/* cache-panel-overall(원본 index.html :520~543) — charts-inner 3번째 행(.cache-panel grid 1/-1 전체폭).
                 fetchCacheStats 결과 결선. CachePanel 이 .cache-panel 래퍼까지 출력하므로 추가 래핑하지 않는다. */}
             <CachePanel data={cacheStats} />
-            {/* 사용량 한 줄(ux-clarity F3) — 일별 추이·토큰 많이 쓴 요청. 기본 화면에서만(세션 상세엔 그 세션 기준 정보가 따로 있다). */}
-            {detailActive ? null : <UsageInsights project={projectFilter} sessions={sidebarSessions} onOpenSession={openSessionLargestTurn} />}
           </div>
         </div>
 

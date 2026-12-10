@@ -1,0 +1,145 @@
+/**
+ * features/dashboard/HomePulse.tsx — 홈 1차 자리 "지금 볼 것": 활동 중 · 막힌 곳 · 손볼 문서 n개 (5.0.0 홈 v4 D1·H-1).
+ *
+ * 시안: 허브 .claude/docs/design/spyglass-layout/prototype.js pulse() — 사용량 카드 옆 세 줄(이름 · 숫자 · 단위).
+ * 기준:
+ *  - 활동 중 : GET /api/sessions/active 의 세션 수(왼쪽 관측 칸 "활동 중" 과 같은 원천).
+ *  - 막힌 곳 : 그 활성 세션 중 같은 도구가 연달아 실패한 세션(GET /api/friction repeated_failures) — 메뉴 막대
+ *              손볼 세션(desktop tray-data.js pickAttention)과 같은 기준이라 두 화면 숫자가 어긋나지 않는다.
+ *              누르면 가장 오래 막힌(연속 실패가 긴) 세션을 연다.
+ *  - 손볼 문서: 레일 문서 건강 칸과 같은 계산(features/topbar useDocsToFix). 누르면 문서 건강(/docs).
+ *  모르는 값(옛 서버·요청 실패)은 '—' — 0 으로 보이지 않는다.
+ */
+import { useEffect, useState, type ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useInRouterContext } from 'react-router-dom';
+import { ROUTE_PATHS } from '../../app/app-mode-route';
+import { useDocsToFix } from '../topbar/use-top-data';
+
+const K = 'ui:home-pulse';
+/** 막힌 곳을 보는 창 — 활성 세션 판정(30분)보다 넉넉한 최근 1시간의 연속 실패. */
+const FRICTION_WINDOW_MS = 60 * 60 * 1000;
+const POLL_MS = 60_000;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+
+export interface PulseCounts {
+  active: number | null;
+  blocked: number | null;
+  /** 막힌 세션 중 연속 실패가 가장 긴 세션(누르면 연다). */
+  firstBlocked: string | null;
+}
+
+/** 활성 세션 배열 + 마찰 집계 → 세 숫자. 모양이 틀리면 그 값은 null(모름). */
+export function pulseCounts(active: unknown, friction: unknown): PulseCounts {
+  if (!Array.isArray(active)) return { active: null, blocked: null, firstBlocked: null };
+  const ids = new Set(active.filter(isObj).map((s) => s.id).filter((id): id is string => typeof id === 'string'));
+  const streakBy = new Map<string, number>();
+  const rows = isObj(friction) && Array.isArray(friction.repeated_failures) ? friction.repeated_failures : [];
+  for (const r of rows) {
+    if (!isObj(r) || typeof r.session_id !== 'string' || !ids.has(r.session_id)) continue;
+    const streak = typeof r.streak === 'number' ? r.streak : 0;
+    streakBy.set(r.session_id, Math.max(streakBy.get(r.session_id) ?? 0, streak));
+  }
+  const first = [...streakBy.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  return { active: ids.size, blocked: streakBy.size, firstBlocked: first };
+}
+
+async function getData(url: string, signal: AbortSignal): Promise<unknown> {
+  try {
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: unknown } | null;
+    return json?.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 활동 중·막힌 곳 — 진입·창 포커스·1분마다 다시 읽는다. */
+export function usePulseCounts(): PulseCounts {
+  const [counts, setCounts] = useState<PulseCounts>({ active: null, blocked: null, firstBlocked: null });
+  useEffect(() => {
+    let ctrl = new AbortController();
+    const load = (): void => {
+      ctrl.abort();
+      ctrl = new AbortController();
+      const c = ctrl;
+      void Promise.all([
+        getData('/api/sessions/active', c.signal),
+        getData(`/api/friction?from=${Date.now() - FRICTION_WINDOW_MS}`, c.signal),
+      ]).then(([active, friction]) => {
+        if (!c.signal.aborted) setCounts(pulseCounts(active, friction));
+      });
+    };
+    load();
+    const timer = setInterval(load, POLL_MS);
+    window.addEventListener('focus', load);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', load);
+      ctrl.abort();
+    };
+  }, []);
+  return counts;
+}
+
+export interface HomePulseViewProps {
+  active: number | null;
+  blocked: number | null;
+  docsToFix: number | null;
+  /** 막힌 곳 줄 — 가장 오래 막힌 세션 열기. 없으면 누를 수 없는 줄. */
+  onOpenBlocked?: () => void;
+  /** 손볼 문서 줄 — 라우터 안에서만 링크(테스트·라우터 없는 렌더 호환). */
+  docsLink?: boolean;
+}
+
+/** 순수 뷰 — 한 줄 = 이름 · 숫자 · 단위(가운데점 없이 칸으로 나눈다). */
+export function HomePulseView({ active, blocked, docsToFix, onOpenBlocked, docsLink = false }: HomePulseViewProps): ReactElement {
+  const { t } = useTranslation();
+  const value = (n: number | null, warn: boolean) => (
+    <b className={`pulse-value data-num${warn && n ? ' pulse-value--warn' : ''}`}>{n == null ? '—' : n}</b>
+  );
+  const body = (label: string, n: number | null, unit: string, warn: boolean) => (
+    <>
+      <span className="pulse-label">{t(label)}</span>
+      {value(n, warn)}
+      <small className="pulse-unit">{t(unit)}</small>
+    </>
+  );
+  return (
+    <section className="home-pulse" aria-label={t(`${K}.aria`)}>
+      <div className="pulse-row" data-pulse="active">{body(`${K}.active`, active, `${K}.unit-sessions`, false)}</div>
+      {onOpenBlocked && blocked ? (
+        <button type="button" className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)} onClick={onOpenBlocked}>
+          {body(`${K}.blocked`, blocked, `${K}.unit-sessions`, true)}
+        </button>
+      ) : (
+        <div className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)}>{body(`${K}.blocked`, blocked, `${K}.unit-sessions`, true)}</div>
+      )}
+      {docsLink ? (
+        <Link className="pulse-row" data-pulse="docs" to={ROUTE_PATHS.metadocs}>{body(`${K}.docs`, docsToFix, `${K}.unit-docs`, true)}</Link>
+      ) : (
+        <div className="pulse-row" data-pulse="docs">{body(`${K}.docs`, docsToFix, `${K}.unit-docs`, true)}</div>
+      )}
+    </section>
+  );
+}
+
+/** 컨테이너 — 숫자를 모으고 막힌 세션 열기를 잇는다. */
+export function HomePulse({ onOpenSession }: { onOpenSession: (sessionId: string) => void }): ReactElement {
+  const counts = usePulseCounts();
+  const docsToFix = useDocsToFix();
+  const inRouter = useInRouterContext();
+  const first = counts.firstBlocked;
+  return (
+    <HomePulseView
+      active={counts.active}
+      blocked={counts.blocked}
+      docsToFix={docsToFix}
+      onOpenBlocked={first ? () => onOpenSession(first) : undefined}
+      docsLink={inRouter}
+    />
+  );
+}

@@ -351,3 +351,61 @@
   white-space: nowrap;
   color: var(--text-dim);
 }
+
+/* ── 홈 1차 자리(5.0.0 홈 v4 D1·H-1) — 사용량 카드 + 지금 볼 것. 옛 요약은 아래 '자세히' 로 접힌다. ──
+   사용량 카드는 차트 카드 안(경계선 한 줄)에서 나와 제 카드가 된다. 좁으면(1024px 등) 지금 볼 것이 아래로 내려간다. */
+.home-primary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+  gap: var(--space-4);
+  flex-shrink: 0;
+  container: home-primary / inline-size;
+}
+.home-primary > .usage-insights,
+.home-primary > .home-pulse {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.02);
+}
+.home-primary > .usage-insights { border-top: 1px solid var(--card-border); grid-column: auto; min-height: 96px; }
+@media (max-width: 1100px) {
+  .home-primary { grid-template-columns: minmax(0, 1fr); }
+}
+.home-pulse { display: flex; flex-direction: column; padding: 6px 0; }
+.pulse-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 7px 14px;
+  font: inherit;
+  font-size: var(--text-meta);
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  text-align: left;
+  text-decoration: none;
+}
+.pulse-row + .pulse-row { border-top: 1px solid var(--border); }
+button.pulse-row, a.pulse-row { cursor: pointer; }
+button.pulse-row:hover, a.pulse-row:hover { background: var(--surface-alt, rgba(255,255,255,0.03)); color: var(--text-1); }
+button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pulse-value { font-size: 15px; color: var(--text-1); }
+.pulse-value--warn { color: var(--warn); }
+.pulse-unit { color: var(--text-3); font-size: var(--text-small); }
+
+/* 홈 '자세히' 접힘 머리 — 접혀 있어도 원 토큰·캐시 적중률 요약. 세션 상세에서는 chart-default-meta 자체가 숨는다. */
+.home-detail-toggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.home-detail-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.home-detail-meta { color: var(--text-3); font-size: var(--text-meta); font-family: var(--font-data); }
