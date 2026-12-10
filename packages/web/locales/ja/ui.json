@@ -667,5 +667,8 @@
   "top.cond.limits.throttled-tip": "直近1時間の HTTP 429、最後は {{at}}。サブスクリプションの上限に達したという意味ではありません",
   "usage-insights.typical-zero": "普段この時刻まではほとんど使いません",
   "usage-insights.today-none": "今日はまだ使用がありません",
-  "settings-view.sheet.storage.saved-tip": "同じ内容を一度だけ保存して減らしたサイズです。圧縮しなければ、この分だけ多く使っていました。"
+  "settings-view.sheet.storage.saved-tip": "同じ内容を一度だけ保存して減らしたサイズです。圧縮しなければ、この分だけ多く使っていました。",
+  "docs-health.flow.title": "連携フロー",
+  "docs-health.flow.hint": "選んだ文書の前後で一緒に使われた文書です。カードをダブルクリックするとその文書を中心にします。",
+  "docs-health.flow.empty": "表で文書を選ぶと、一緒に使われた文書を表示します。"
 }

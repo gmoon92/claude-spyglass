@@ -667,5 +667,8 @@
   "top.cond.limits.throttled-tip": "최근 1시간 HTTP 429, 마지막 {{at}}. 구독 한도에 닿았다는 뜻은 아닙니다",
   "usage-insights.typical-zero": "평소 이 시각엔 거의 쓰지 않습니다",
   "usage-insights.today-none": "아직 오늘 사용이 없습니다",
-  "settings-view.sheet.storage.saved-tip": "같은 내용을 한 번만 저장해 줄인 크기입니다. 압축하지 않았다면 이만큼 더 차지했을 것입니다."
+  "settings-view.sheet.storage.saved-tip": "같은 내용을 한 번만 저장해 줄인 크기입니다. 압축하지 않았다면 이만큼 더 차지했을 것입니다.",
+  "docs-health.flow.title": "연계 흐름",
+  "docs-health.flow.hint": "고른 문서 앞뒤로 함께 쓰인 문서입니다. 카드를 두 번 누르면 그 문서를 가운데에 둡니다.",
+  "docs-health.flow.empty": "문서 표에서 문서를 고르면 함께 쓰인 문서를 보입니다."
 }

@@ -667,5 +667,8 @@
   "top.cond.limits.throttled-tip": "最近 1 小时的 HTTP 429，最后一次在 {{at}}。这并不表示已达到订阅限额",
   "usage-insights.typical-zero": "平时到这个时间几乎不用",
   "usage-insights.today-none": "今天还没有使用",
-  "settings-view.sheet.storage.saved-tip": "相同内容只保存一次而减少的大小。如果不压缩，会多占用这么多空间。"
+  "settings-view.sheet.storage.saved-tip": "相同内容只保存一次而减少的大小。如果不压缩，会多占用这么多空间。",
+  "docs-health.flow.title": "关联流程",
+  "docs-health.flow.hint": "所选文档前后一起使用的文档。双击卡片可将该文档置于中心。",
+  "docs-health.flow.empty": "在表格中选择一个文档，即可查看与它一起使用的文档。"
 }
