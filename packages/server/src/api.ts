@@ -16,6 +16,7 @@
  *   - routes/instructions.ts   — 지침 문서 주입 현황 (1개 라우트)
  *   - routes/project-aliases.ts — 프로젝트 별칭 관리 (3개 라우트, 비동기)
  *   - routes/proxy.ts          — Proxy 도메인 (3개 라우트)
+ *   - routes/usage-limits.ts   — 구독 한도 마지막 관측 (1개 라우트)
  *   - routes/system-prompts.ts — System Prompt 카탈로그 (2개 라우트)
  *   - metrics.ts (별도)        — UI Redesign Phase 2 시각 지표 (8개 라우트)
  *
@@ -41,6 +42,7 @@ import { instructionsRouter } from './routes/instructions';
 import { projectAliasesRouter } from './routes/project-aliases';
 import { proxyRouter } from './routes/proxy';
 import { proxyActiveSessionsRouter } from './routes/proxy-active-sessions';
+import { usageLimitsRouter } from './routes/usage-limits';
 import { systemPromptsRouter } from './routes/system-prompts';
 import { metaDocsRouter } from './routes/meta-docs';
 import { versionRouter } from './routes/version';
@@ -80,6 +82,7 @@ const SYNC_ROUTERS = [
   instructionsRouter,
   proxyRouter,
   proxyActiveSessionsRouter,
+  usageLimitsRouter,
   systemPromptsRouter,
   versionRouter,
 ];
