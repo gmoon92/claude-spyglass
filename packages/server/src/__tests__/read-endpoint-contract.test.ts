@@ -118,6 +118,12 @@ const CONTRACTS: Contract[] = [
     shape: 'array',
     required: ['agent_id', 'agent_type', 'agent_tool_use_id', 'turn_id', 'model', 'tokens_total'],
   },
+  // 세션 턴 — 화면이 쓰는 모양(?payload=0&reminders=new, P3 5.0.1: 리마인더는 그 턴에 처음 나온 블록만). 기본 응답도 같은 필드.
+  {
+    path: `/api/sessions/${SEED_SESSION_ID}/turns?payload=0&reminders=new`,
+    shape: 'array',
+    required: ['turn_id', 'turn_index', 'prompt', 'tool_calls', 'responses', 'system_reminder', 'items'],
+  },
   {
     path: '/api/usage/limits',
     shape: 'object',

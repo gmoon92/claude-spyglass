@@ -76,7 +76,9 @@ export async function fetchSessionTurns(
     // turns-payload-lazy-load: 초기 진입은 includePayload=false 로 payload BLOB 없이 즉시 받고,
     //   직후 background 로 includePayload=true(기본)를 다시 받아 payload 를 채운다(use-session-detail).
     //   서버 기본은 payload 포함이므로 ?payload=0 일 때만 명시.
-    const qs = opts?.includePayload === false ? '?payload=0' : '';
+    // P3(5.0.1): 본문 없이 받을 때(화면 첫 조회·라이브 재조회)는 리마인더도 그 턴에 처음 나온 블록만 받는다(reminders=new).
+    //   computeNewRemindersByTurn 결과는 같다(lib/__tests__/system-reminder-new-only). 큰 세션 응답 26MB → 3MB.
+    const qs = opts?.includePayload === false ? '?payload=0&reminders=new' : '';
     const url = `${API}/api/sessions/${encodeURIComponent(sessionId)}/turns${qs}`;
     const timeout = AbortSignal.timeout(opts?.timeoutMs ?? TURNS_TIMEOUT_MS);
     const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
