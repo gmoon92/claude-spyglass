@@ -1,0 +1,217 @@
+/**
+ * hit-rate/judge.ts — 사람 턴 묶음 단위 규칙 기반 놓침 판정 (HR2, ADR-009 2·3·4)
+ *
+ * 묶음 = 사람 턴 + 다음 사람 턴 전까지의 자동 턴. 규칙 문서마다:
+ *  - 묶음에 규칙 스킬 호출 또는 `/이름` 직접 호출이 있으면 **불림**(명령이 함께 있어도 — 스킬이 실행한 것).
+ *  - 없고 규칙 저장소 안에서 서명 명령을 실행했으면 **놓침**.
+ *  - 출처를 모르는 묶음, 저장소를 못 정한 명령은 **보류**(CON-030). 자동 턴만 있는 묶음은 제외.
+ * 파일 시스템은 `gitRootOf` 로 주입받는다 — 이 파일은 순수하다.
+ *
+ * 응답의 "턴" 은 사람 턴 묶음이다(called_turns·manual_turns·held_turns).
+ *
+ * @module server/hit-rate/judge
+ */
+
+import { posix } from 'node:path';
+import type { HitRule } from './rules';
+import { matchSignature } from './rules';
+import type { PromptOrigin } from '../hook/prompt-origin';
+
+export interface JudgePrompt {
+  session_id: string;
+  turn_id: string;
+  timestamp: number;
+  origin: PromptOrigin;
+  /** `/이름` 으로 시작한 프롬프트면 그 이름. */
+  direct_doc: string | null;
+}
+
+export interface JudgeSkill {
+  session_id: string;
+  turn_id: string;
+  name: string;
+}
+
+export interface JudgeCommand {
+  session_id: string;
+  turn_id: string;
+  timestamp: number;
+  /** 실행한 명령 원문. null = 원문 만료(판정에 쓰지 않음). */
+  command: string | null;
+  /** 훅이 남긴 실행 디렉터리. null = 모름. */
+  cwd: string | null;
+}
+
+export interface JudgeInput {
+  prompts: JudgePrompt[];
+  skills: JudgeSkill[];
+  commands: JudgeCommand[];
+}
+
+export interface JudgeDeps {
+  /** 디렉터리 → 저장소 루트. 경로가 없거나 저장소를 못 정하면 null/undefined(보류). */
+  gitRootOf: (dir: string) => string | null | undefined;
+  /** `cd ~/…` 를 풀 홈 디렉터리. 없으면 `~` 경로는 판정 불가. */
+  homeDir?: string;
+  /** 문서마다 근거 턴 최대 수(최근 것부터). 기본 20. */
+  evidenceLimit?: number;
+}
+
+export interface RuleEvidence {
+  session_id: string;
+  turn_id: string;
+  at: number;
+  /** 맞은 명령 조각(최대 120자) — 화면은 가리기 대상 클래스로 그린다(CON-031). */
+  command_excerpt: string;
+}
+
+export interface RuleHit {
+  doc: string;
+  kind: 'skill';
+  signatures: string[];
+  called_turns: number;
+  /** 불린 묶음 중 `/이름` 직접 호출로 불린 수. */
+  direct_turns: number;
+  manual_turns: number;
+  held_turns: number;
+  /** called / (called + manual). 분모 0 이면 null. */
+  hit_rate: number | null;
+  evidence: RuleEvidence[];
+}
+
+export interface JudgeResult {
+  docs: RuleHit[];
+  summary: {
+    /** 사람 턴으로 시작한 묶음 수(히트율 표본). */
+    human_turns: number;
+    /** 첫 사람 턴 전 자동 턴만 있는 묶음 수(제외). */
+    auto_only_turns: number;
+    /** 출처를 모르는 턴으로 시작한 묶음 수(보류). */
+    unknown_turns: number;
+  };
+}
+
+interface Group {
+  origin: PromptOrigin | 'auto-only';
+  session_id: string;
+  turn_id: string;
+  skills: Set<string>;
+  directDocs: Set<string>;
+  commands: JudgeCommand[];
+}
+
+const EXCERPT_MAX = 120;
+
+/** 세션별로 턴을 시간순에 놓고 사람 턴마다 묶음을 연다. 턴 → 묶음 지도를 돌려준다. */
+function buildGroups(prompts: JudgePrompt[]): { groups: Group[]; byTurn: Map<string, Group> } {
+  const sorted = [...prompts].sort((a, b) =>
+    a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : a.timestamp - b.timestamp,
+  );
+  const groups: Group[] = [];
+  const byTurn = new Map<string, Group>();
+  let cur: Group | null = null;
+  for (const p of sorted) {
+    const key = `${p.session_id}\u0000${p.turn_id}`;
+    const existing = byTurn.get(key);
+    if (existing) {
+      // 한 턴에 프롬프트가 둘 이상이면 같은 묶음 — 직접 호출만 보탠다.
+      if (p.direct_doc) existing.directDocs.add(p.direct_doc);
+      continue;
+    }
+    const newSession = cur === null || cur.session_id !== p.session_id;
+    if (p.origin === 'human' || p.origin === 'unknown' || newSession) {
+      cur = {
+        origin: p.origin === 'auto' ? 'auto-only' : p.origin,
+        session_id: p.session_id,
+        turn_id: p.turn_id,
+        skills: new Set(),
+        directDocs: new Set(),
+        commands: [],
+      };
+      groups.push(cur);
+    }
+    if (p.direct_doc) cur!.directDocs.add(p.direct_doc);
+    byTurn.set(key, cur!);
+  }
+  return { groups, byTurn };
+}
+
+function resolveDir(cwd: string | null, cdPath: string | null, homeDir: string | undefined): string | null {
+  let target = cdPath;
+  if (target?.startsWith('~')) {
+    if (!homeDir) return null;
+    target = homeDir + target.slice(1);
+  }
+  if (target?.startsWith('/')) return posix.normalize(target);
+  if (!cwd) return null;
+  return target ? posix.resolve(cwd, target) : posix.normalize(cwd);
+}
+
+type CommandVerdict = { kind: 'in'; excerpt: string; at: number } | { kind: 'unsure' } | null;
+
+/** 묶음의 명령들에서 규칙 서명을 찾는다 — 저장소 안 실행이 하나라도 있으면 in, 못 정한 것만 있으면 unsure. */
+function judgeCommands(group: Group, rule: HitRule, deps: JudgeDeps): CommandVerdict {
+  let unsure = false;
+  for (const c of group.commands) {
+    if (c.command === null) continue;
+    for (const sig of rule.signatures) {
+      const m = matchSignature(c.command, sig);
+      if (!m) continue;
+      if (rule.repo_root === null) return { kind: 'in', excerpt: m.segment.slice(0, EXCERPT_MAX), at: c.timestamp };
+      const dir = resolveDir(c.cwd, m.cdPath, deps.homeDir);
+      const root = dir === null ? null : deps.gitRootOf(dir);
+      if (root === null || root === undefined) unsure = true;
+      else if (root === rule.repo_root) return { kind: 'in', excerpt: m.segment.slice(0, EXCERPT_MAX), at: c.timestamp };
+    }
+  }
+  return unsure ? { kind: 'unsure' } : null;
+}
+
+/** 규칙마다 묶음을 판정해 문서별 불림·놓침·보류와 근거 턴을 낸다. */
+export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: JudgeDeps): JudgeResult {
+  const { groups, byTurn } = buildGroups(input.prompts);
+  for (const s of input.skills) byTurn.get(`${s.session_id}\u0000${s.turn_id}`)?.skills.add(s.name);
+  for (const c of input.commands) byTurn.get(`${c.session_id}\u0000${c.turn_id}`)?.commands.push(c);
+
+  const limit = deps.evidenceLimit ?? 20;
+  const docs: RuleHit[] = rules.map((rule) => {
+    const hit: RuleHit = {
+      doc: rule.doc, kind: rule.kind, signatures: rule.signatures,
+      called_turns: 0, direct_turns: 0, manual_turns: 0, held_turns: 0, hit_rate: null, evidence: [],
+    };
+    for (const g of groups) {
+      if (g.origin === 'auto-only') continue;
+      const direct = g.directDocs.has(rule.doc);
+      const called = direct || g.skills.has(rule.doc);
+      if (g.origin === 'unknown') {
+        if (called || judgeCommands(g, rule, deps) !== null) hit.held_turns += 1;
+        continue;
+      }
+      if (called) {
+        hit.called_turns += 1;
+        if (direct) hit.direct_turns += 1;
+        continue;
+      }
+      const v = judgeCommands(g, rule, deps);
+      if (v?.kind === 'in') {
+        hit.manual_turns += 1;
+        hit.evidence.push({ session_id: g.session_id, turn_id: g.turn_id, at: v.at, command_excerpt: v.excerpt });
+      } else if (v?.kind === 'unsure') {
+        hit.held_turns += 1;
+      }
+    }
+    const denom = hit.called_turns + hit.manual_turns;
+    hit.hit_rate = denom > 0 ? hit.called_turns / denom : null;
+    hit.evidence = hit.evidence.sort((a, b) => b.at - a.at).slice(0, limit);
+    return hit;
+  });
+
+  return {
+    docs,
+    summary: {
+      human_turns: groups.filter((g) => g.origin === 'human').length,
+      auto_only_turns: groups.filter((g) => g.origin === 'auto-only').length,
+      unknown_turns: groups.filter((g) => g.origin === 'unknown').length,
+    },
+  };
+}
