@@ -146,6 +146,10 @@ export {
   createRequests,
   // R3: payload 인코딩 헬퍼(raw INSERT/UPDATE 경로에서 동일 정책 적용용)
   encodeRequestPayload,
+  // Migration 082: Bash 원문 명령 — 과거 행 채우기(server hook/bash-command-backfill)가 같은 정책으로 쓴다
+  encodeRequestPreview,
+  toolCommandOf,
+  TOOL_COMMAND_MAX,
   // storage-payload-detach: request_payloads off-row UPSERT (hook persist 등 외부 write 경로 공용)
   upsertRequestPayload,
   // 조회

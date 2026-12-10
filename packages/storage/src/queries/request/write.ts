@@ -33,6 +33,23 @@ export function encodeRequestPayload(payload: string | null | undefined): { valu
  * payload와 preview는 독립 인코딩되므로(updateRequest는 payload만 갱신, payload 없는 행에도
  * preview 존재) 한 컬럼 공유 시 silent corruption. preview가 없으면 value/algo 모두 null.
  */
+/** Bash 원문 명령 저장 상한(자) — Migration 082. 넘으면 앞부분만 남긴다. */
+export const TOOL_COMMAND_MAX = 4_096;
+
+/**
+ * Bash 행이면 훅 payload 의 tool_input.command 원문(앞 TOOL_COMMAND_MAX 자). 아니면 null.
+ * 훅·서브에이전트 자식 행 모두 payload 에 tool_input 을 담으므로 쓰기 한곳에서 뽑는다(호출부 변경 없음).
+ */
+export function toolCommandOf(toolName: string | null | undefined, payload: string | null | undefined): string | null {
+  if (toolName !== 'Bash' || !payload) return null;
+  try {
+    const command = (JSON.parse(payload) as { tool_input?: { command?: unknown } }).tool_input?.command;
+    return typeof command === 'string' ? command.slice(0, TOOL_COMMAND_MAX) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function encodeRequestPreview(preview: string | null | undefined): { value: string | null; algo: string | null } {
   if (preview == null) return { value: null, algo: null };
   const { value, algo } = encodeText(preview, shouldEncrypt() ? getActiveKey() : null);
@@ -94,8 +111,8 @@ const SQL_CREATE_REQUEST = `
     cache_creation_tokens, cache_read_tokens, preview, tool_use_id, event_type,
     tokens_confidence, tokens_source, parent_tool_use_id, api_request_id,
     permission_mode, agent_id, agent_type, tool_interrupted, tool_user_modified,
-    slash_command, preview_algo, prompt_origin
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    slash_command, preview_algo, prompt_origin, tool_command, tool_command_algo
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
 /**
@@ -127,6 +144,8 @@ export function createRequest(
 ): string {
   const enc = encodeRequestPayload(params.payload);
   const encPreview = encodeRequestPreview(params.preview);
+  // 미리보기와 같은 codec(암호화 켜면 암호화) — Migration 082.
+  const encCommand = encodeRequestPreview(toolCommandOf(params.tool_name, params.payload));
   // requests INSERT + request_payloads dual-write 를 한 트랜잭션으로 원자 적용(단계 B).
   const tx = db.transaction(() => {
     db.query(SQL_CREATE_REQUEST).run(
@@ -160,6 +179,8 @@ export function createRequest(
       params.slash_command ?? null,
       encPreview.algo,
       params.prompt_origin ?? null,
+      encCommand.value,
+      encCommand.algo,
     );
     // payload 는 requests 에서 DROP(063) → request_payloads 에만 기록(single-write).
     upsertRequestPayload(db, params.id, enc.value, enc.algo);
@@ -180,6 +201,7 @@ export function createRequests(
     for (const item of items) {
       const enc = encodeRequestPayload(item.payload);
       const encPreview = encodeRequestPreview(item.preview);
+      const encCommand = encodeRequestPreview(toolCommandOf(item.tool_name, item.payload));
       stmt.run(
         item.id,
         item.session_id,
@@ -211,6 +233,8 @@ export function createRequests(
         item.slash_command ?? null,
         encPreview.algo,
         item.prompt_origin ?? null,
+        encCommand.value,
+        encCommand.algo,
       );
       // payload 는 requests 에서 DROP(063) → request_payloads 에만 기록(single-write).
       upsertRequestPayload(db, item.id, enc.value, enc.algo);

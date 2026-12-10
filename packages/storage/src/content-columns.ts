@@ -37,6 +37,7 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   // 본문 (게이트 경유)
   'claude_events.payload': { policy: 'codec', algo: 'payload_algo' },
   'request_payloads.payload': { policy: 'codec', algo: 'payload_algo' },
+  'requests.tool_command': { policy: 'codec', algo: 'tool_command_algo' }, // Migration 082 — Bash 원문 앞 4,096자
   'system_prompts.content': { policy: 'codec', algo: 'content_algo' },
   'proxy_requests.payload': { policy: 'codec', algo: 'payload_algo' }, // 레거시(비 conversation) — CAS 행은 NULL
   'artifacts.stored_bytes': { policy: 'cas' },
@@ -102,7 +103,7 @@ const ID_COLUMNS = [
   'requests.id', 'requests.session_id', 'requests.type', 'requests.tool_name', 'requests.turn_id', 'requests.model',
   'requests.source', 'requests.prompt_origin', 'requests.tool_use_id', 'requests.event_type', 'requests.tokens_confidence',
   'requests.tokens_source', 'requests.parent_tool_use_id', 'requests.api_request_id', 'requests.permission_mode',
-  'requests.agent_id', 'requests.agent_type', 'requests.preview_algo',
+  'requests.agent_id', 'requests.agent_type', 'requests.preview_algo', 'requests.tool_command_algo',
   'sessions.id', 'sessions.project_name', 'sessions.orca_terminal', 'sessions.hub_role',
   'stats_hourly.model', 'stats_hourly.type', 'stats_hourly.event_type',
   'stats_meta_usage_hourly.session_id', 'stats_meta_usage_hourly.kind', 'stats_meta_usage_hourly.name',

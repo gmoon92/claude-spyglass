@@ -58,6 +58,11 @@ export interface HitRateBashRow {
   detail: string;
   /** detail 이 잘렸나(원문을 풀어야 서명을 다 볼 수 있다). */
   truncated: boolean;
+  /**
+   * 원문 명령(requests.tool_command, Migration 082) — payload 를 읽지 않고 서명을 다 본다. 앞 TOOL_COMMAND_MAX 자.
+   * null = 082 이전 행(채우기 전)·채우기에서 원문을 못 구함·풀 수 없음 — 호출처는 payload 로 돌아간다.
+   */
+  command: string | null;
 }
 
 export interface HitRateEvents {
@@ -151,13 +156,18 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
   const bash = (
     db
       .query(
-        `SELECT r.id, r.session_id, r.turn_id, r.timestamp, r.tool_detail AS detail
+        `SELECT r.id, r.session_id, r.turn_id, r.timestamp, r.tool_detail AS detail, r.tool_command, r.tool_command_algo
          FROM requests r ${join}
          WHERE r.tool_name = 'Bash' AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${w.sql}
          ORDER BY r.timestamp ASC, r.id ASC`,
       )
-      .all(...w.params) as Array<Omit<HitRateBashRow, 'truncated'>>
-  ).map((r) => ({ ...r, truncated: r.detail.length >= BASH_DETAIL_MAX }));
+      .all(...w.params) as Array<Omit<HitRateBashRow, 'truncated' | 'command'> & { tool_command: string | null; tool_command_algo: string | null }>
+  ).map(({ tool_command, tool_command_algo, ...r }) => ({
+    ...r,
+    truncated: r.detail.length >= BASH_DETAIL_MAX,
+    // '' = 채우기에서 원문을 못 구한 표지 → null(payload 로 돌아감)
+    command: tool_command ? safeDecode(tool_command, tool_command_algo, key) : null,
+  }));
 
   return { prompts, skills, bash, decoded_prompts: decodedPrompts };
 }

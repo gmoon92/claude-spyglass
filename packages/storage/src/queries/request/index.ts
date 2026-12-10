@@ -54,6 +54,9 @@ export {
   deleteOldRequests,
   // R3: payload 인코딩 헬퍼
   encodeRequestPayload,
+  encodeRequestPreview,
+  toolCommandOf,
+  TOOL_COMMAND_MAX,
   // storage-payload-detach: request_payloads off-row UPSERT (hook persist 등 외부 write 경로 공용)
   upsertRequestPayload,
 } from './write';
