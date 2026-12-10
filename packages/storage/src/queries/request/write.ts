@@ -77,6 +77,8 @@ export interface CreateRequestParams {
   tool_user_modified?: number | null;
   // v24: UserPromptSubmit prompt에서 추출한 슬래시 커맨드 이름 (Behavior Definitions 카탈로그 매칭 키)
   slash_command?: string | null;
+  /** Migration 078: 프롬프트 행의 턴 출처 'human'|'auto'|'unknown'(server hook/prompt-origin.ts). 다른 행은 null. */
+  prompt_origin?: string | null;
 }
 
 /**
@@ -92,8 +94,8 @@ const SQL_CREATE_REQUEST = `
     cache_creation_tokens, cache_read_tokens, preview, tool_use_id, event_type,
     tokens_confidence, tokens_source, parent_tool_use_id, api_request_id,
     permission_mode, agent_id, agent_type, tool_interrupted, tool_user_modified,
-    slash_command, preview_algo
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    slash_command, preview_algo, prompt_origin
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
 /**
@@ -156,7 +158,8 @@ export function createRequest(
       params.tool_interrupted ?? null,
       params.tool_user_modified ?? null,
       params.slash_command ?? null,
-      encPreview.algo
+      encPreview.algo,
+      params.prompt_origin ?? null,
     );
     // payload 는 requests 에서 DROP(063) → request_payloads 에만 기록(single-write).
     upsertRequestPayload(db, params.id, enc.value, enc.algo);
@@ -206,7 +209,8 @@ export function createRequests(
         item.tool_interrupted ?? null,
         item.tool_user_modified ?? null,
         item.slash_command ?? null,
-        encPreview.algo
+        encPreview.algo,
+        item.prompt_origin ?? null,
       );
       // payload 는 requests 에서 DROP(063) → request_payloads 에만 기록(single-write).
       upsertRequestPayload(db, item.id, enc.value, enc.algo);
