@@ -85,6 +85,11 @@ export interface RuleSummary {
   /** 출처를 모르는 턴으로 시작한 묶음 수(보류). */
   unknown_turns: number;
   decoded_commands: number;
+  /**
+   * 서로 다른 판정 보류 묶음 수(서버 fix/docs-health-held-groups). 규칙별 held_turns 합 + unknown_turns 는
+   * 한 묶음을 여러 번 셀 수 있어(출처 모름 묶음이 규칙 held 에도 들어감) 이 값이 있으면 이것만 쓴다. 옛 서버면 null.
+   */
+  held_groups?: number | null;
 }
 
 /** 문서 행에 붙은 규칙 결과(docs-health/overview DocRuleResult). */
@@ -339,6 +344,7 @@ export function parseDocsHealth(raw: unknown): DocsHealth | null {
       auto_only_turns: num(s.auto_only_turns),
       unknown_turns: num(s.unknown_turns),
       decoded_commands: num(s.decoded_commands),
+      held_groups: typeof s.held_groups === 'number' && Number.isFinite(s.held_groups) ? s.held_groups : null,
     },
     overview: overview === 'absent' ? null : overview,
   };
@@ -374,6 +380,8 @@ export interface DocsHealthViewState {
   heldTurns: number;
   /** ④·⑦ 출처를 모르는 턴으로 시작한 묶음(데이터 바닥 전 기간 포함). */
   unknownTurns: number;
+  /** 화면에 보이는 판정 보류 수 — 서버 held_groups, 없으면 heldTurns + unknownTurns. */
+  heldTotal: number;
   /** ⑤ 헛도는 호출 수(옛 이름). 개요가 없으면 0. */
   ghostCalls: number;
   /** ⑥ 정리 후보 수. 개요가 없으면 0. */
@@ -396,6 +404,7 @@ export function deriveDocsHealthState(d: DocsHealth): DocsHealthViewState {
     needsFix,
     heldTurns: d.rule_hits.reduce((sum, h) => sum + h.held_turns, 0),
     unknownTurns: d.rule_summary.unknown_turns,
+    heldTotal: d.rule_summary.held_groups ?? d.rule_hits.reduce((sum, h) => sum + h.held_turns, 0) + d.rule_summary.unknown_turns,
     ghostCalls: ov ? Math.max(ov.summary.ghost_calls, ov.ghost.reduce((s, g) => s + g.calls, 0)) : 0,
     cleanupCount: ov?.cleanup.length ?? 0,
     overviewReady: ov !== null,

@@ -111,6 +111,16 @@ describe('요약 띠와 손볼 문서', () => {
   });
 });
 
+describe('판정 보류 — 서버 held_groups', () => {
+  it('held_groups 가 있으면 기준 줄과 손볼 문서 아래 보류 수가 그 값', () => {
+    const raw = mergedData();
+    raw.rule_summary = { ...(raw.rule_summary as object), held_groups: 4 };
+    const h = html(ready(parsed(raw)));
+    expect(h).toContain('data-basis="held" data-count="4"');
+    expect(h).toContain('class="dh-held" data-count="4"');
+  });
+});
+
 describe('클릭', () => {
   let root: Root | null = null;
   let host: HTMLElement;

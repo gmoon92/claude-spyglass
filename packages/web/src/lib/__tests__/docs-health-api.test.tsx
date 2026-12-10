@@ -36,7 +36,7 @@ describe('parseDocsHealth — 응답 정규화', () => {
     expect(d!.rule_hits[0]).toMatchObject({ doc: 'push', called_turns: 4, guided_turns: 1, manual_turns: 25, held_turns: 2, direct_turns: 1, auto_invocable: true });
     expect(d!.rules[0].auto_invocable).toBe(true);
     expect(d!.rule_hits[0].evidence[0]).toEqual({ session_id: 's-1', turn_id: 't-9', at: FIXTURE_TO - 86_400_000, command_excerpt: 'git push origin main' });
-    expect(d!.rule_summary).toEqual({ human_turns: 500, auto_only_turns: 12, unknown_turns: 7, decoded_commands: 140 });
+    expect(d!.rule_summary).toEqual({ human_turns: 500, auto_only_turns: 12, unknown_turns: 7, decoded_commands: 140, held_groups: null });
     expect(d!.overview?.docs.map((r) => r.name)).toEqual(['push', 'pm', 'old-report']);
     expect(d!.overview?.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 2, hit_rate: 4 / 29, broad: false });
     expect(d!.overview?.docs[1].actual_models).toEqual([{ model: 'claude-sonnet-5-5', runs: 9 }]);
@@ -187,6 +187,24 @@ const ok = (data: unknown = mergedData()): Response => new Response(JSON.stringi
 
 beforeEach(() => { urls = []; });
 afterEach(() => { globalThis.fetch = realFetch; });
+
+describe('판정 보류 수 — 서버 held_groups 우선(이중 계산 방지)', () => {
+  it('held_groups 가 있으면 그 값 하나', () => {
+    const raw = mergedData();
+    raw.rule_summary = { ...(raw.rule_summary as object), held_groups: 9 };
+    const d = parseDocsHealth(raw)!;
+    expect(d.rule_summary.held_groups).toBe(9);
+    expect(deriveDocsHealthState(d).heldTotal).toBe(9);
+  });
+  it('held_groups 가 없거나 숫자가 아니면 규칙별 held 합 + 출처 모름(지금 계산)', () => {
+    const d = parseDocsHealth(mergedData())!;
+    expect(d.rule_summary.held_groups).toBeNull();
+    expect(deriveDocsHealthState(d).heldTotal).toBe(2 + 7);
+    const raw = mergedData();
+    raw.rule_summary = { ...(raw.rule_summary as object), held_groups: 'x' };
+    expect(deriveDocsHealthState(parseDocsHealth(raw)!).heldTotal).toBe(9);
+  });
+});
 
 describe('fetchDocsHealth', () => {
   it('from·to·project 를 쿼리로 붙인다', async () => {
