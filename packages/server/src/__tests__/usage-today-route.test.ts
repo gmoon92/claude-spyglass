@@ -2,7 +2,8 @@
  * GET /api/usage/today — 라우트 계약 테스트(4.17 F05, ADR-002 결정 3).
  *
  * 쓰임: 메뉴 막대 ③ "오늘 평소의 1.3배"(데스크톱 tray-data.readToday 는 ratio 만 읽는다)와 홈 "오늘" 카드.
- * 응답 모양: { success, data: { weight, tokens, typical_weight, ratio, days_of_history, as_of, day_start } }
+ * 응답 모양: { success, data: { weight, tokens, typical_weight, ratio, days_of_history, as_of, day_start, days, top_sessions } }
+ *   - days: 최근 14일 일별(오늘 포함) · top_sessions: 오늘 사용량 큰 세션 3개
  *   - weight: 오늘 사용량(비용 무게) · tokens: 원 토큰
  *   - typical_weight·ratio: 쓴 날이 7일 미만이면 null(화면은 오늘 값만)
  * 계산 규칙 자체는 storage usage-today.test.ts 가 고정한다. 여기서는 HTTP 경계와 모양만 본다.
@@ -40,10 +41,12 @@ describe('GET /api/usage/today', () => {
     const body = await res.json();
     expect(body.success).toBe(true);
     expect(Object.keys(body.data).sort()).toEqual(
-      ['as_of', 'day_start', 'days_of_history', 'ratio', 'tokens', 'typical_weight', 'weight'],
+      ['as_of', 'day_start', 'days', 'days_of_history', 'ratio', 'tokens', 'top_sessions', 'typical_weight', 'weight'],
     );
     expect(body.data).toMatchObject({ weight: 0, tokens: 0, typical_weight: null, ratio: null, days_of_history: 0 });
     expect(body.data.day_start).toBeLessThanOrEqual(body.data.as_of);
+    expect(body.data.days).toHaveLength(14);
+    expect(body.data.top_sessions).toEqual([]);
   });
 
   it('오늘 쓴 양을 사용량(무게)으로 준다 — 출력 20토큰 = 100', async () => {

@@ -34,15 +34,18 @@ beforeEach(() => {
   runMigrations(db);
   seq = 0;
   createSession(db, { id: 's', project_name: 'hub', started_at: 1 });
+  createSession(db, { id: 's2', project_name: 'hub', started_at: 1 });
+  createSession(db, { id: 's3', project_name: 'hub', started_at: 1 });
+  createSession(db, { id: 's4', project_name: 'hub', started_at: 1 });
 });
 afterEach(() => db.close());
 
 /** 출력 20토큰 = 사용량 100. */
-function call(ts: number, u: { i?: number; o?: number; cc?: number; cr?: number } = { o: 20 }): void {
+function call(ts: number, u: { i?: number; o?: number; cc?: number; cr?: number } = { o: 20 }, session: string | null = 's'): void {
   createProxyRequest(db, {
     id: `p-${++seq}`, timestamp: ts, method: 'POST', path: '/v1/messages', status_code: 200,
     model: 'claude-opus-5-5', tokens_input: u.i ?? 0, tokens_output: u.o ?? 0, cache_read_tokens: u.cr ?? 0,
-    cache_creation_tokens: u.cc ?? 0, session_id: 's', api_request_id: `msg_${seq}`,
+    cache_creation_tokens: u.cc ?? 0, session_id: session, api_request_id: `msg_${seq}`,
   });
 }
 
@@ -58,7 +61,7 @@ describe('getUsageToday', () => {
     for (let d = -8; d <= -1; d++) call(at(d, 9)); // 지난 8일, 매일 09:00 에 100
     call(at(0, 8)); call(at(0, 9, 30), { o: 6 }); // 오늘 100 + 30
     const r = getUsageToday(db, NOW);
-    expect(r).toEqual({
+    expect(r).toMatchObject({
       weight: 130, tokens: 26, typical_weight: 100, ratio: 1.3, days_of_history: 8,
       as_of: NOW, day_start: at(0, 0),
     });
@@ -112,5 +115,43 @@ describe('getUsageToday', () => {
     const r = getUsageToday(db, NOW);
     expect(r.typical_weight).toBe(200);
     expect(r.ratio).toBe(1.25);
+  });
+
+  it('최근 14일 일별(오늘 포함) — 사용량·토큰·세션 수, 쓰지 않은 날도 0 으로 칸이 있다(홈 14일 막대)', () => {
+    call(at(-13, 9)); call(at(-13, 10), { o: 20 }, 's2');
+    call(at(-1, 9));
+    call(at(0, 9), { o: 6 });
+    const { days } = getUsageToday(db, NOW);
+    expect(days).toHaveLength(14);
+    expect(days[0]).toEqual({ day_start: at(-13, 0), weight: 200, tokens: 40, sessions: 2 });
+    expect(days[5]).toEqual({ day_start: at(-8, 0), weight: 0, tokens: 0, sessions: 0 });
+    expect(days[12]).toEqual({ day_start: at(-1, 0), weight: 100, tokens: 20, sessions: 1 });
+    expect(days[13]).toEqual({ day_start: at(0, 0), weight: 30, tokens: 6, sessions: 1 });
+  });
+
+  it('오늘 비싼 세션 3개 — 사용량 큰 순, 세션을 모르는 호출은 뺀다(홈 비싼 세션)', () => {
+    call(at(0, 8), { o: 10 }, 's');   // 50
+    call(at(0, 8), { o: 40 }, 's2');  // 200
+    call(at(0, 9), { o: 20 }, 's3');  // 100
+    call(at(0, 9), { o: 2 }, 's4');   // 10
+    call(at(0, 9), { o: 999 }, null); // 세션 모름
+    call(at(-1, 9), { o: 999 }, 's4'); // 어제
+    expect(getUsageToday(db, NOW).top_sessions).toEqual([
+      { session_id: 's2', weight: 200, tokens: 40 },
+      { session_id: 's3', weight: 100, tokens: 20 },
+      { session_id: 's', weight: 50, tokens: 10 },
+    ]);
+  });
+
+  it('오늘 기록은 부를 때마다 바로 반영하고, 지난 날은 같은 날 1시간 동안 메모를 쓴다(메뉴 막대 60초 폴링)', () => {
+    for (let d = -7; d <= -1; d++) call(at(d, 9));
+    expect(getUsageToday(db, NOW).weight).toBe(0);
+    call(at(0, 9));
+    call(at(-3, 9), { o: 980 }); // 늦게 들어온 지난 날 기록 — 메모가 있는 동안은 평소에 안 들어간다
+    const r = getUsageToday(db, NOW + 60_000);
+    expect(r.weight).toBe(100);
+    expect(r.typical_weight).toBe(100);
+    expect(getUsageToday(db, NOW + 61 * 60_000).typical_weight).toBe(100); // 1시간 지나면 다시 만든다 — 중앙값은 그대로
+    expect(getUsageToday(db, NOW + 61 * 60_000).days[10].weight).toBe(5000);
   });
 });
