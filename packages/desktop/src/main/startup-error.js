@@ -21,7 +21,7 @@ const MESSAGES = {
     steps: [
       '앱을 완전히 끄고(⌘Q) 다시 열어 보세요.',
       '다른 프로그램이 {port} 포트를 쓰고 있으면 그 프로그램을 끈 뒤 다시 열어 보세요.',
-      '그래도 안 되면 아래 오류 내용을 복사해 알려 주세요. 서버 기록은 ~/.spyglass/logs/server.log 에 있습니다.',
+      '그래도 안 되면 아래 오류 내용을 펼쳐 복사해 알려 주세요. 서버가 마지막으로 남긴 출력도 함께 들어 있습니다.',
     ],
     details: '오류 내용 (문제를 알릴 때 붙여 주세요)',
   },
@@ -31,7 +31,7 @@ const MESSAGES = {
     steps: [
       'Quit the app completely (⌘Q) and open it again.',
       'If another program is using port {port}, quit that program and open the app again.',
-      'If it still fails, copy the error below and report it. The server log is at ~/.spyglass/logs/server.log.',
+      'If it still fails, open the error details below, copy them and report it. They include the last output from the server.',
     ],
     details: 'Error details (include these when you report the problem)',
   },
@@ -41,7 +41,7 @@ const MESSAGES = {
     steps: [
       'アプリを完全に終了(⌘Q)してから、もう一度開いてください。',
       '別のプログラムが {port} 番ポートを使っている場合は、そのプログラムを終了してから開き直してください。',
-      'それでも解決しない場合は、下のエラー内容をコピーしてお知らせください。サーバーの記録は ~/.spyglass/logs/server.log にあります。',
+      'それでも解決しない場合は、下のエラー内容を開いてコピーし、お知らせください。サーバーが最後に出力した内容も含まれています。',
     ],
     details: 'エラー内容(問題を報告するときに添えてください)',
   },
@@ -51,7 +51,7 @@ const MESSAGES = {
     steps: [
       '请完全退出应用(⌘Q)后重新打开。',
       '如果有其他程序占用了 {port} 端口，请退出该程序后重新打开。',
-      '如果仍然不行，请复制下方的错误内容并反馈。服务器日志位于 ~/.spyglass/logs/server.log。',
+      '如果仍然不行，请展开并复制下方的错误内容后反馈。其中也包含服务器最后的输出。',
     ],
     details: '错误内容(反馈问题时请附上)',
   },
@@ -80,7 +80,7 @@ export function startupErrorHtml(message, opts = {}) {
   ol{margin:0 0 14px;padding-left:20px;}
   li{margin:0 0 4px;}
   summary{cursor:pointer;color:#a0a0a0;}
-  pre{white-space:pre-wrap;font-size:12px;color:#a0a0a0;background:#0d0d0d;padding:12px;border-radius:6px;user-select:text;}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#a0a0a0;background:#0d0d0d;padding:12px;border-radius:6px;user-select:text;}
 </style></head>
 <body>
   <h1>${esc(m.title)}</h1>

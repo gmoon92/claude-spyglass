@@ -21,10 +21,15 @@ describe('startupErrorHtml', () => {
       expect(html).toContain(`lang="${locale}"`);
       expect(html).toMatch(/<ol><li>.+<\/li><li>.+<\/li><li>.+<\/li><\/ol>/);
       expect(html).toContain('45999'); // 실제로 띄우려던 포트로 안내
-      expect(html).toContain('~/.spyglass/logs/server.log');
+      // 서버는 기본으로 로그 파일을 남기지 않는다(옛 logs/server.log 는 쓰지 않는 경로) — 없는 파일을 안내하지 않는다.
+      expect(html).not.toContain('server.log');
       expect(html).toMatch(/<details><summary>.+<\/summary><pre>Error: boom/);
       expect(html).not.toContain('spyglass server failed to start');
     }
+  });
+
+  it('긴 경로(공백 없는 file:// URL)도 창 안에서 줄바꿈된다', () => {
+    expect(startupErrorHtml('x', { locale: 'en' })).toMatch(/pre\{[^}]*overflow-wrap:anywhere/);
   });
 
   it('오류 원문은 HTML 로 해석되지 않게 이스케이프한다', () => {
