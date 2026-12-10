@@ -47,6 +47,7 @@ import { useAppStore } from '../stores/app-store';
 import type { PresetValue } from '../stores/app-store';
 import { rangeToParams } from './compute-range';
 import { useSessionsSeed } from './browse/use-sessions-seed';
+import { usePersistentFlag } from '../lib/persistent-flag';
 import { useDashboardData } from './browse/use-dashboard-data';
 import { useDetailChartData } from './browse/use-detail-chart-data';
 import { useFeedRows } from './browse/use-feed-rows';
@@ -193,7 +194,8 @@ export function BrowseLayout(): ReactElement {
 
   // ── 차트 헤더 chart-actions(원본 index.html chart-actions) ──
   // 차트 접기 토글(#btnToggleChart) — 로컬 state → #chartSection collapsed 클래스.
-  const [chartCollapsed, setChartCollapsed] = useState(false);
+  // 접힘 상태는 브라우저에 기억한다(5.0 AS-20) — 다시 열어도 접은 그대로.
+  const [chartCollapsed, setChartCollapsed] = usePersistentFlag('spyglass.chart-collapsed', false);
   // date-filter 드롭다운 열림(트리거 클릭 토글 + 바깥클릭 닫기). 데이터 refilter 는 store activeRange 소비처 책임.
   const [dateOpen, setDateOpen] = useState(false);
   // 메뉴(fixed) 위치 계산 — 트리거 기준 우측 정렬. 조상 overflow:hidden 클리핑 회피용 fixed.
