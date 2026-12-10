@@ -20,6 +20,7 @@ import {
 } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { invalidateDashboardCacheNow } from '../routes/dashboard';
+import { clearDocsHealthCache, setDocsHealthRunner } from '../hit-rate/service';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const TEST_DB_PATH = `/tmp/spyglass-contract-${SUFFIX}.db`;
@@ -205,6 +206,25 @@ describe('Read Endpoint Contract — Zero-Regression 게이트', () => {
 //   - pre_tool + Agent 도구 → /api/requests 에 보여야 함 (Agent 예외 정책).
 //   - tool/post_tool → 항상 노출.
 // ──────────────────────────────────────────────────────────────────────────
+// /api/docs-health 계산 중 계약(5.0.0 — 계산은 Worker): 값이 아직 없으면 202 + status·retry_after_ms, data 없음.
+//   웹(useDocsHealth·레일)이 같은 본문으로 파서를 테스트한다. 위 200 계약은 실행기 없음(동기) 경로다.
+describe('Read Endpoint Contract — /api/docs-health 계산 중(202)', () => {
+  it('값이 없고 Worker 가 계산 중이면 202 { success, status:computing, retry_after_ms }', async () => {
+    clearDocsHealthCache();
+    setDocsHealthRunner({ compute: () => new Promise(() => {}) });
+    try {
+      const res = await apiRouter(new Request('http://localhost/api/docs-health'), db.instance);
+      expect(res!.status).toBe(202);
+      const body = await res!.json() as Record<string, unknown>;
+      expect(Object.keys(body).sort()).toEqual(['retry_after_ms', 'status', 'success']);
+      expect(body).toMatchObject({ success: true, status: 'computing' });
+    } finally {
+      setDocsHealthRunner(null);
+      clearDocsHealthCache();
+    }
+  });
+});
+
 describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
   const SSOT_SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}-ssot`;
   const SSOT_DB_PATH = `/tmp/spyglass-ssot-${SSOT_SUFFIX}.db`;
