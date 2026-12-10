@@ -6,7 +6,7 @@
  *   변경 이유: "세션 조회·세션별 자식 데이터 제공 정책 변경".
  *
  *   포함 라우트 (11개):
- *   - GET /api/sessions
+ *   - GET /api/sessions  (4.17 F31 — 세션마다 first_human_prompt, 상세 제목과 같은 글)
  *   - GET /api/sessions/active
  *   - GET /api/sessions/:id/requests
  *   - GET /api/sessions/:id/stats
@@ -15,7 +15,7 @@
  *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
  *   - GET /api/sessions/:id/events
  *   - GET /api/sessions/:id  (catch-all — 마지막에 배치, 4.17 F31 first_human_prompt 포함)
- *   - GET /api/projects/:name/sessions
+ *   - GET /api/projects/:name/sessions  (같은 first_human_prompt)
  *   - GET /api/tool-stats?project&from&to (P3 — 프로젝트 없으면 전체, 행마다 source)
  *   - GET /api/projects/:name/tool-stats  (ADR-004 — /api/tool-stats?project= 별칭)
  *
@@ -24,6 +24,7 @@
  *   하위 경로보다 늦게 매칭되어야 함 — 한 파일 안에서 순서 명시가 가장 안전.
  */
 
+import type { Database } from 'bun:sqlite';
 import {
   countTurnsForSession,
   getActiveSessions,
@@ -51,6 +52,18 @@ import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomal
 import { jsonResponse, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
+
+/**
+ * 4.17 F31: 세션 제목 = 첫 사람 입력. 상세(GET /api/sessions/:id)와 목록이 같은 함수로 같은 글을 낸다.
+ * 목록의 first_prompt_payload(출처와 무관한 첫 프롬프트)는 옛 화면 호환으로 그대로 두고, 화면은 first_human_prompt 를 쓴다.
+ */
+function firstHumanPrompt(db: Database, sessionId: string) {
+  return pickFirstHumanPrompt(getSessionPromptPreviews(db, sessionId));
+}
+
+function withFirstHumanPrompt<T extends { id: string }>(db: Database, sessions: T[]) {
+  return sessions.map((s) => ({ ...s, first_human_prompt: firstHumanPrompt(db, s.id) }));
+}
 
 /**
  * context-window-unify: turns 응답 prompt에 서버 SSoT 한도(model_limits + 1M opt-in 규칙)를
@@ -81,7 +94,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const limit = parseInt(url.searchParams.get('limit') || '100', 10);
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = getAllSessions(db, limit, fromTs, toTs);
+    const sessions = withFirstHumanPrompt(db, getAllSessions(db, limit, fromTs, toTs));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
   }
 
@@ -217,7 +230,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const anomalies = summarizeSessionAnomalies(db, id);
     const turn_count = countTurnsForSession(db, id);
     // 4.17 F31: 머리 제목 = 첫 사람 입력. 자동 입력만 있으면 null(화면이 "자동 입력만 있는 세션" + ID).
-    const first_human_prompt = pickFirstHumanPrompt(getSessionPromptPreviews(db, id));
+    const first_human_prompt = firstHumanPrompt(db, id);
     return jsonResponse({ success: true, data: { ...session, anomalies, turn_count, first_human_prompt } });
   }
 
@@ -422,7 +435,7 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     const limit = parseInt(url.searchParams.get('limit') || '100', 10);
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = getSessionsByProject(db, projectName, limit, fromTs, toTs);
+    const sessions = withFirstHumanPrompt(db, getSessionsByProject(db, projectName, limit, fromTs, toTs));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
   }
 
