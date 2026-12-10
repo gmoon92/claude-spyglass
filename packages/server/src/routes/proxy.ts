@@ -14,6 +14,7 @@
 import {
   getProxyRequestById,
   getProxyRequestsBySession,
+  countProxyRequestsBySession,
   getProxyStats,
   getRecentProxyRequests,
   reconstructProxyPayloadText,
@@ -22,13 +23,17 @@ import { jsonResponse, type RouteHandler } from './_shared';
 
 export const proxyRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/proxy-requests — HTTP 레벨 메트릭 (프록시 수집)
-  // ?session_id=... 지정 시 해당 세션의 proxy 요청만 시간 오름차순 반환 (LLM Input 선택기용).
+  // ?session_id=... 지정 시 해당 세션의 proxy 요청만 시간 오름차순 반환 (LLM Input 선택기용, 상한을 넘으면 최근 limit 건).
   if (path === '/api/proxy-requests' && method === 'GET') {
     const limit = parseInt(url.searchParams.get('limit') || '50', 10);
     const sessionId = url.searchParams.get('session_id');
-    const requests = sessionId
-      ? getProxyRequestsBySession(db, sessionId, limit)
-      : getRecentProxyRequests(db, limit);
+    if (sessionId) {
+      // 상한을 넘으면 가장 최근 limit 건만 온다 — session_total 로 화면이 번호·총 건수를 세션 기준으로 맞춘다.
+      const requests = getProxyRequestsBySession(db, sessionId, limit);
+      const session_total = countProxyRequestsBySession(db, sessionId);
+      return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit, session_total } });
+    }
+    const requests = getRecentProxyRequests(db, limit);
     return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit } });
   }
 

@@ -349,20 +349,25 @@ export interface ProxyRequestSummary {
   api_request_id: string | null;
 }
 
+// 상한은 최근 쪽에서 자른다(안쪽 DESC LIMIT) — 앞에서 자르면 긴 세션의 최근 대화가 빠진다(버그 H1).
+// 돌려주는 순서는 오름차순(바깥 정렬) — 선택기 번호·최신 선택이 이 순서에 기댄다.
 const SQL_GET_BY_SESSION_SLIM = `
-  SELECT id, timestamp, model,
-         tokens_input, tokens_output,
-         cache_creation_tokens, cache_read_tokens,
-         system_hash, system_byte_size,
-         stop_reason, api_request_id
-  FROM proxy_requests
-  WHERE session_id = ?
-  ORDER BY timestamp ASC
-  LIMIT ?
+  SELECT * FROM (
+    SELECT id, timestamp, model,
+           tokens_input, tokens_output,
+           cache_creation_tokens, cache_read_tokens,
+           system_hash, system_byte_size,
+           stop_reason, api_request_id
+    FROM proxy_requests
+    WHERE session_id = ?
+    ORDER BY timestamp DESC, id DESC
+    LIMIT ?
+  )
+  ORDER BY timestamp ASC, id ASC
 `;
 
 /**
- * 세션 단위 proxy_requests 시간 오름차순 슬림 조회 (perf pass).
+ * 세션 단위 proxy_requests 시간 오름차순 슬림 조회 (perf pass). 상한을 넘으면 가장 최근 limit 건.
  *
  * LLM Input 탭의 proxy 요청 선택기(드롭다운) + 턴뷰 → LLM Input 딥링크 매칭에만 사용.
  * payload·preview·response_preview·tool_names 등 무거운 텍스트/BLOB 컬럼 제외.
@@ -376,6 +381,14 @@ export function getProxyRequestsBySession(
   limit = 500,
 ): ProxyRequestSummary[] {
   return db.query(SQL_GET_BY_SESSION_SLIM).all(sessionId, limit) as ProxyRequestSummary[];
+}
+
+/** 세션의 proxy 요청 전체 건수 — 목록이 상한으로 잘렸을 때 선택기 번호·총 건수를 맞추는 데 쓴다. */
+export function countProxyRequestsBySession(db: Database, sessionId: string): number {
+  const row = db.query('SELECT COUNT(*) AS n FROM proxy_requests WHERE session_id = ?').get(sessionId) as
+    | { n: number }
+    | null;
+  return row?.n ?? 0;
 }
 
 /**
