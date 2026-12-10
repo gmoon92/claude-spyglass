@@ -37,6 +37,8 @@ export interface MetaDocsSummaryCardsProps {
   rows: ReadonlyArray<MetaDocRow>;
   /** 카드 클릭 → display 필터 전환 통지(호출처가 셸 상태 반영). */
   onSelectDisplay: (display: DisplayFilter) => void;
+  /** 카탈로그를 불러오는 중. 행이 아직 없으면 숫자 자리를 스켈레톤으로(0 은 '없음'으로 읽힌다 — 검증 DH-5). */
+  loading?: boolean;
 }
 
 /** 랭킹 mini-bar 기본 노출 개수 — 카탈로그 스켈레톤(8행, MetaDocsCatalog) 과 정합. */
@@ -84,9 +86,14 @@ export function rankDocsByInvocations(rows: ReadonlyArray<MetaDocRow>, topN: num
  *     MetaDocsBehaviorBars 로 분리됐다(그 둘을 한 flex-row 컨테이너에 같이 두면 카드 옆에 바가 붙어 눌린다).
  */
 // memo: rows 불변(검색 입력 등 부모 재렌더) 시 computeRowCounts 재계산·카드 재렌더를 건너뛴다.
-export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, onSelectDisplay }: MetaDocsSummaryCardsProps): ReactElement {
+export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, onSelectDisplay, loading = false }: MetaDocsSummaryCardsProps): ReactElement {
   const { t } = useTranslation();
   const counts = computeRowCounts(rows);
+  const pending = loading && rows.length === 0;
+  const value = (n: number): ReactElement =>
+    pending
+      ? <span className="meta-docs-summary-card-value" aria-busy="true"><span className="sk sk-line--inline" /></span>
+      : <span className="meta-docs-summary-card-value">{n}</span>;
 
   return (
     <div className="meta-docs-summary-cards" id="metaDocsSummaryCards" data-testid="meta-docs-summary-cards">
@@ -98,7 +105,7 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
         data-tip={t('ui:meta-docs-view.card-used-title')}
         onClick={() => onSelectDisplay('used')}
       >
-        <span className="meta-docs-summary-card-value">{counts.used}</span>
+        {value(counts.used)}
         <span className="meta-docs-summary-card-label">{t('ui:meta-docs-view.card-used-label')}</span>
       </button>
       <button
@@ -109,7 +116,7 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
         data-tip={t('ui:meta-docs-view.card-unused-title')}
         onClick={() => onSelectDisplay('unused')}
       >
-        <span className="meta-docs-summary-card-value">{counts.unused}</span>
+        {value(counts.unused)}
         <span className="meta-docs-summary-card-label">{t('ui:meta-docs-view.card-unused-label')}</span>
       </button>
       <button
@@ -120,7 +127,7 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
         data-tip={t('ui:meta-docs-view.card-orphan-title')}
         onClick={() => onSelectDisplay('orphan')}
       >
-        <span className="meta-docs-summary-card-value">{counts.orphan}</span>
+        {value(counts.orphan)}
         <span className="meta-docs-summary-card-label">{t('ui:meta-docs-view.orphan-path-label')}</span>
       </button>
     </div>
