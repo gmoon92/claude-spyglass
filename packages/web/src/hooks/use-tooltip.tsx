@@ -297,6 +297,9 @@ export function TooltipLayer({ closeKey }: {
     setPos(next);
   };
 
+  /** 막 눌렀는가 — 누름에 따라오는 초점에는 툴팁을 띄우지 않으려고(onFocusIn). 다음 틱에 풀린다. */
+  const pressedRef = useRef(false);
+
   // ── 경로가 바뀌면 닫기 — 설명 툴팁과 차트 점 툴팁 모두(한 곳에서) ──
   const firstKeyRef = useRef(true);
   useEffect(() => {
@@ -429,6 +432,8 @@ export function TooltipLayer({ closeKey }: {
     // 키보드 포커스 — 네이티브 title 이 못 하던 접근성. 커서 좌표가 없으므로 요소 박스 하단을 anchor 로.
     function onFocusIn(e: FocusEvent): void {
       if (pointHoverActiveRef.current) return;
+      // 누른 직후 따라오는 초점(pointerdown → focus → click)에는 띄우지 않는다 — 키보드(Tab) 초점에만.
+      if (pressedRef.current) return;
       const hit = resolve(e.target);
       if (!hit || (hit.kind === 'stat' && !hit.content)) return;
       const at = anchorOf(e.target);
@@ -451,12 +456,22 @@ export function TooltipLayer({ closeKey }: {
       setTip((cur) => (cur ? null : cur));
     }
 
+    // 누르면 떠 있던 설명 툴팁을 닫는다 — 팝오버를 여는 단추(한도 칸 등)를 누르면 직전에 뜬 툴팁이 팝오버를 덮었다
+    //   (5.0.0 최종 검증 실패, 디자이너 4 #6). capture 단계라 단추 쪽 처리보다 먼저 닫힌다.
+    function onPointerDown(): void {
+      pressedRef.current = true;
+      window.setTimeout(() => { pressedRef.current = false; }, 0);
+      setTip((cur) => (cur ? null : cur));
+    }
+
+    doc.addEventListener('pointerdown', onPointerDown, true);
     doc.addEventListener('mouseover', onMouseOver);
     doc.addEventListener('mousemove', onMouseMove);
     doc.addEventListener('mouseout', onMouseOut);
     doc.addEventListener('focusin', onFocusIn);
     doc.addEventListener('focusout', onFocusOut);
     return () => {
+      doc.removeEventListener('pointerdown', onPointerDown, true);
       doc.removeEventListener('mouseover', onMouseOver);
       doc.removeEventListener('mousemove', onMouseMove);
       doc.removeEventListener('mouseout', onMouseOut);

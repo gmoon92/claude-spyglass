@@ -255,3 +255,44 @@ describe('TooltipLayer — 경로가 바뀌면 닫는다', () => {
     expect(useTooltipStore.getState().pointHover).toBeNull();
   });
 });
+
+// 5.0.0 최종 검증 실패(검증 대장 msg_1965a1c41df2): 한도 칸을 누르면 팝오버가 열리는데, 누르기 직전 마우스를 올려 뜬
+// 단추 툴팁이 그대로 남아 팝오버 첫 줄을 덮었다. 누르면(pointerdown) 떠 있던 설명 툴팁을 닫는다 — 팝오버를 여는 모든 단추에 같은 규칙.
+describe('TooltipLayer — 누르면 닫는다', () => {
+  let host: HTMLElement;
+  let r: Root;
+  beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); r = createRoot(host); });
+  afterEach(() => { act(() => r.unmount()); host.remove(); });
+
+  it('data-tip 툴팁이 떠 있을 때 어디든 누르면 사라진다', () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-tip', '목 17:00 다시 참');
+    document.body.appendChild(trigger);
+    act(() => r.render(<TooltipLayer />));
+    act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 10, clientY: 10 })); });
+    expect(document.querySelector('.stat-tooltip')).not.toBeNull();
+    act(() => { trigger.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(document.querySelector('.stat-tooltip')).toBeNull();
+    // 누르면 단추에 초점이 간다(pointerdown → focus → click) — 키보드 초점 툴팁이 다시 뜨면 안 된다
+    act(() => { trigger.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+    expect(document.querySelector('.stat-tooltip')).toBeNull();
+    trigger.remove();
+  });
+});
+
+describe('TooltipLayer — 키보드 초점 툴팁은 그대로', () => {
+  let host: HTMLElement;
+  let r: Root;
+  beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); r = createRoot(host); });
+  afterEach(() => { act(() => r.unmount()); host.remove(); });
+  it('누르지 않고 초점만 오면(Tab) 툴팁이 뜬다', () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-tip', '키보드 초점');
+    document.body.appendChild(trigger);
+    act(() => r.render(<TooltipLayer />));
+    act(() => { trigger.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+    expect(document.querySelector('.stat-tooltip')).not.toBeNull();
+    trigger.remove();
+  });
+});
+
