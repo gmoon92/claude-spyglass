@@ -20,7 +20,9 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { DocHealthRow, DocsHealth, RuleEvidence } from '../../lib/docs-health-api';
 import { sessionPath } from '../../app/browse-route';
-import { fmt, fmtDate } from '../../lib/formatters';
+import { fmt } from '../../lib/formatters';
+import { getLocale } from '../../lib/i18n-utils';
+import { shortenPath } from '../meta-docs/meta-docs-sort';
 import { Chevron, Info, Warn } from '../../components/design-system/icons';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText } from './parts';
@@ -82,14 +84,16 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow }
     <aside className="dhd-panel" aria-label={m.row.name}>
       <header className="dhd-head">
         <div className="dhd-title">
-          <h2 title={m.row.name}>{m.row.name}</h2>
+          {/* tabIndex=-1: 본 화면이 패널을 열 때 여기로 초점을 옮긴다(키보드 사용자가 패널 시작을 안다). */}
+          <h2 title={m.row.name} tabIndex={-1}>{m.row.name}</h2>
           <DocKindTag kind={m.row.kind} />
           {m.noAuto ? <ManualOnlyTag /> : null}
           {m.broad ? <BroadRuleTag /> : null}
           {m.needsFix ? <span className="dhd-fix" data-tip={t('ui:docs-health.detail.needs-fix-tip')}><Warn size={12} />{t('ui:docs-health.detail.needs-fix')}</span> : null}
         </div>
         {closeBtn}
-        {path ? <div className={`dhd-path ${DH_MASK_CLASS}`} title={path}>{path}</div> : null}
+        {/* 홈 아래 경로는 ~/ 로 줄인다 — 사용자 이름이 화면에 남지 않게(시안 대조 #5). 가리기는 그대로. */}
+        {path ? <div className={`dhd-path ${DH_MASK_CLASS}`} title={shortenPath(path)}>{shortenPath(path)}</div> : null}
         {m.broad ? <p className="dhd-note">{t('ui:docs-health.detail.broad-note')}</p> : null}
       </header>
       {flow ? (
@@ -177,7 +181,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
       {m.noAuto ? <p className="dhd-note">{t('ui:docs-health.detail.no-auto-note')}</p> : null}
       <p className="dhd-scope">
         {m.repoRoot
-          ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}>{m.repoRoot}</span></>
+          ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}>{shortenPath(m.repoRoot)}</span></>
           : t('ui:docs-health.detail.scope.all')}
       </p>
     </section>
@@ -215,7 +219,7 @@ function EvidenceRow({ e }: { e: RuleEvidence }): ReactElement {
   return (
     <li data-dhd-turn>
       <Link className="dhd-turn" to={sessionPath(e.session_id)} data-tip={t('ui:docs-health.detail.evidence.open-tip')}>
-        <span className="dhd-turn-meta data-num">{fmtDate(e.at)}</span>
+        <span className="dhd-turn-meta data-num">{fmtDayTime(e.at)}</span>
         <span className={`dhd-turn-cmd ${DH_MASK_CLASS}`}>{e.command_excerpt}</span>
         <span className="dhd-turn-side" title={e.session_id}>{e.session_id.slice(0, 8)}<Chevron /></span>
       </Link>
@@ -238,8 +242,8 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
           .filter((d): d is DocHealthRow => !!d);
         return (
           <figure key={`${r.source_file}:${r.sentence}`} className="dhd-rule">
-            <p className={DH_MASK_CLASS}>{r.sentence}</p>
-            <small className={DH_MASK_CLASS}>{r.source_file}</small>
+            <p className={DH_MASK_CLASS}>{withCode(r.sentence)}</p>
+            <small className={DH_MASK_CLASS}>{shortenPath(r.source_file)}</small>
             {others.length ? (
               <span className="dhd-rule-others">
                 {t('ui:docs-health.detail.rules.same-sentence')}
@@ -275,7 +279,7 @@ function Facts({ row, merged }: { row: DocHealthRow; merged: number }): ReactEle
             {merged > 1 ? <span className="dhd-faint"> {t('ui:docs-health.detail.facts.merged', { count: merged })}</span> : null}
           </dd>
           <dt>{t('ui:docs-health.detail.facts.model')}</dt><dd>{model ?? <span className="dhd-faint">{t('ui:docs-health.detail.facts.model-session')}</span>}</dd>
-          <dt>{t('ui:docs-health.detail.facts.last-called')}</dt><dd className="data-num">{row.last_called_at ? fmtDate(row.last_called_at) : '—'}</dd>
+          <dt>{t('ui:docs-health.detail.facts.last-called')}</dt><dd className="data-num">{row.last_called_at ? fmtDayTime(row.last_called_at) : '—'}</dd>
         </dl>
       </details>
     </section>
@@ -298,6 +302,20 @@ function State({ tone, title, body }: { tone: 'neutral' | 'info'; title: string;
       <div><b>{title}</b><p>{body}</p></div>
     </div>
   );
+}
+
+/**
+ * 날짜·시각 — 월·일·시:분(초 없음, 24시간). 예: ko '11월 24일 23:18', ja·zh '11月24日 23:18'(시안 대조 #15).
+ * 로케일 기본(toLocaleString)은 '11. 24. 23:18:48' 처럼 초까지 나와 본 화면 표와 어긋났다.
+ */
+function fmtDayTime(ts: number): string {
+  return new Intl.DateTimeFormat(getLocale(), { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(new Date(ts));
+}
+
+/** 규칙 문장 안 백틱(`git push`)을 code 로 — 문서 원문은 마크다운이라 백틱이 그대로 온다(시안 대조 #15). */
+function withCode(sentence: string): ReactNode[] {
+  return sentence.split(/`([^`]+)`/).map((part, i) => (i % 2 === 1 ? <code key={i} className="dhd-code">{part}</code> : part));
 }
 
 /** 탭 이름 키 — 키를 통째로 적어 미사용 키 검사가 읽게 한다. */
