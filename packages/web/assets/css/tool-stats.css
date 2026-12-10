@@ -206,3 +206,33 @@
 .ts-mx-head .ts-mx-cell .sort-arrow-idle {
   opacity: 0.5;
 }
+
+/* F10 MCP 서버 묶음(5.0.1, 시안 docs-health.html?tab=tools) — 묶음 행은 한 줄 전체를 차지하는 단추.
+ * 이름·표지 다음에 도구 수·호출·실패를 칸으로 나눈다(가운데점 없음). 실패가 있으면 그 칸만 주의 색. */
+.ts-mx-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-1);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ts-mx-group-row:hover,
+.ts-mx-group-row:focus-visible { background: var(--accent-bg-light); }
+.ts-mx-group-name { font-weight: var(--weight-strong); }
+.ts-mx-group-tag {
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-3);
+  font-size: var(--font-micro);
+}
+.ts-mx-group-meta { display: inline-flex; gap: var(--space-3); margin-left: auto; padding-right: var(--space-2); color: var(--text-3); font-size: var(--font-micro); }
+.ts-mx-group-err { color: var(--warn); }
+.ts-mx-group .ts-mx-row .ts-mx-tool { padding-left: var(--space-4); }
