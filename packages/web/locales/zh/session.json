@@ -42,6 +42,7 @@
   "session-detail.turn-views.complexity-mid-title": "此轮次执行工具 6–15 次。",
   "session-detail.friction.aria": "受阻信号",
   "session-detail.friction.repeat": "{{tool}} 连续失败 {{count}} 次",
+  "session-detail.friction.repeat-runs-tip": "此会话中出现了 {{count}} 次这样的连续失败。徽章上的数字是其中最长的一次。",
   "session-detail.friction.repeat-tip": "{{tool}} 工具连续失败了 {{count}} 次(每次失败间隔不超过 10 分钟)。可能在重复同一种做法。",
   "session-detail.friction.repeat-tip-error": "{{tool}} 工具连续失败了 {{count}} 次(每次失败间隔不超过 10 分钟)。可能在重复同一种做法。\n最后的错误：{{error}}",
   "session-detail.friction.denied": "权限被拒绝 {{count}} 次",

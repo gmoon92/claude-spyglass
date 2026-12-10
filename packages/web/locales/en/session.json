@@ -42,6 +42,7 @@
   "session-detail.turn-views.complexity-mid-title": "Claude ran tools 6–15 times in this turn.",
   "session-detail.friction.aria": "Signs of getting stuck",
   "session-detail.friction.repeat": "{{tool}} failed {{count}}× in a row",
+  "session-detail.friction.repeat-runs-tip": "Streaks like this in this session: {{count}}. The badge shows the longest one.",
   "session-detail.friction.repeat-tip": "The {{tool}} tool failed {{count}} times in a row (each within 10 minutes of the last). Claude may be repeating the same approach.",
   "session-detail.friction.repeat-tip-error": "The {{tool}} tool failed {{count}} times in a row (each within 10 minutes of the last). Claude may be repeating the same approach.\nLast error: {{error}}",
   "session-detail.friction.denied": "Permission denied {{count}}×",

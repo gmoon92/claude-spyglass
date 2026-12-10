@@ -42,6 +42,7 @@
   "session-detail.turn-views.complexity-mid-title": "このターンでツールを6〜15回実行しました。",
   "session-detail.friction.aria": "つまずきのサイン",
   "session-detail.friction.repeat": "{{tool}} が{{count}}回連続で失敗",
+  "session-detail.friction.repeat-runs-tip": "このような連続失敗がこのセッションで{{count}}回ありました。バッジの数字は最も長い連続です。",
   "session-detail.friction.repeat-tip": "{{tool}} ツールが{{count}}回続けて失敗しました(失敗の間隔は10分以内)。同じ方法を繰り返しているかもしれません。",
   "session-detail.friction.repeat-tip-error": "{{tool}} ツールが{{count}}回続けて失敗しました(失敗の間隔は10分以内)。同じ方法を繰り返しているかもしれません。\n最後のエラー: {{error}}",
   "session-detail.friction.denied": "権限拒否 {{count}}回",

@@ -18,12 +18,14 @@ import { useEffect, useState } from 'react';
 export interface FrictionRepeat {
   tool: string;
   streak: number;
+  /** 같은 도구의 연속 실패 묶음 수 — 서버는 묶음마다 한 줄을 주고, 화면은 도구마다 한 줄로 합친다(5.0.0 S6). */
+  runs: number;
   /** 그 도구의 마지막 오류문(첫 줄). 경로가 섞일 수 있어 화면에는 툴팁으로만 보인다. */
   lastError: string | null;
 }
 
 export interface SessionFriction {
-  /** 연속 실패 — 서버 순서(많은 순) 그대로. */
+  /** 연속 실패 — 도구마다 한 줄(가장 긴 연속 횟수), 서버 순서(많은 순)에서 처음 나온 자리. */
   repeats: FrictionRepeat[];
   permissionDenied: number;
 }
@@ -41,11 +43,19 @@ export function parseFriction(raw: unknown, sessionId: string): SessionFriction 
       lastErrors.set(t.tool_name, typeof t.last_error === 'string' ? t.last_error : null);
     }
   }
-  const repeats: FrictionRepeat[] = [];
+  // 같은 도구가 다른 때 또 연달아 실패하면 서버는 묶음을 따로 준다 — 그대로 그리면 같은 배지가 나란히 섰다(5.0.0 S6).
+  const byTool = new Map<string, FrictionRepeat>();
   for (const r of raw.repeated_failures) {
     if (!isObj(r) || r.session_id !== sessionId || typeof r.tool_name !== 'string') continue;
-    repeats.push({ tool: r.tool_name, streak: num(r.streak), lastError: lastErrors.get(r.tool_name) ?? null });
+    const seen = byTool.get(r.tool_name);
+    if (seen) {
+      seen.runs += 1;
+      seen.streak = Math.max(seen.streak, num(r.streak));
+    } else {
+      byTool.set(r.tool_name, { tool: r.tool_name, streak: num(r.streak), runs: 1, lastError: lastErrors.get(r.tool_name) ?? null });
+    }
   }
+  const repeats = [...byTool.values()];
   const row = (Array.isArray(raw.by_session) ? raw.by_session : []).find(
     (s): s is Obj => isObj(s) && s.session_id === sessionId,
   );

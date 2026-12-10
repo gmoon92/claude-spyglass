@@ -144,3 +144,29 @@ describe('문구 — 4개 언어', () => {
     expect(f.denied).toContain('{{count}}');
   });
 });
+
+// 5.0.0 S6(디자이너 4 대조 conv-28a5-1440): 같은 도구가 다른 때 두 번 4번 연속 실패하면 서버가 묶음을 둘 주고,
+// 머리에 'Bash 4번 연속 실패' 배지가 똑같이 두 개 나란히 섰다. 같은 신호는 하나로, 횟수는 ×N 으로.
+describe('같은 도구 연속 실패 묶음 합치기', () => {
+  const twice = {
+    ...RAW,
+    repeated_failures: [
+      { session_id: SID, tool_name: 'Bash', streak: 4, first_at: 10, last_at: 14 },
+      { session_id: SID, tool_name: 'Bash', streak: 4, first_at: 1, last_at: 4 },
+      { session_id: SID, tool_name: 'Bash', streak: 3, first_at: 20, last_at: 23 },
+      { session_id: SID, tool_name: 'Edit', streak: 3, first_at: 1, last_at: 3 },
+    ],
+  };
+  it('parseFriction 은 도구마다 한 줄 — 가장 긴 연속 횟수와 묶음 수(runs)', () => {
+    const f = parseFriction(twice, SID) as SessionFriction;
+    expect(f.repeats.map((r) => [r.tool, r.streak, r.runs])).toEqual([['Bash', 4, 3], ['Edit', 3, 1]]);
+  });
+  it('배지는 도구마다 하나, 묶음이 여럿이면 ×N 과 툴팁 설명', () => {
+    const html = renderToStaticMarkup(<FrictionBadgesView friction={parseFriction(twice, SID) as SessionFriction} masked={false} />);
+    expect(html.match(/data-friction="repeat"/g)).toHaveLength(2);
+    expect(html).toContain('<span class="detail-friction-runs">×3</span>');
+    expect(html).toMatch(/repeat-runs-tip\(\{&quot;count&quot;:3\}\)/);
+    // 묶음이 하나뿐인 Edit 에는 ×N 이 없다.
+    expect(html.match(/detail-friction-runs/g)).toHaveLength(1);
+  });
+});

@@ -5,7 +5,7 @@
  *
  * 책임:
  *  - 세션이 같은 도구 실패를 반복하며 헛돌았는지, 권한 거부로 막혔는지를 세션 상세 머리에서 바로 보이게 한다.
- *  - 신호가 없으면 아무것도 그리지 않는다. 연속 실패는 많은 순 최대 2개, 권한 거부는 1개.
+ *  - 신호가 없으면 아무것도 그리지 않는다. 연속 실패는 도구마다 하나(묶음이 여럿이면 ×N), 많은 순 최대 2개, 권한 거부는 1개.
  *  - 마지막 오류문은 경로가 섞일 수 있어 툴팁에만 넣고, 가리기(E4)가 켜져 있으면 툴팁에서도 뺀다.
  *
  * 의존성: lib/friction-api.ts(useSessionFriction — 집계는 서버 /api/friction), lib/privacy-mask.ts(usePrivacyMask),
@@ -36,21 +36,24 @@ export function FrictionBadgesView({ friction, masked }: FrictionBadgesViewProps
   if (repeats.length === 0 && friction.permissionDenied <= 0) return null;
   return (
     <div className="detail-friction" role="group" aria-label={t(`${K}.aria`)}>
-      {repeats.map((r) => (
-        <span
-          key={r.tool}
-          className="detail-friction-badge ds-badge"
-          data-tone="warn"
-          data-friction="repeat"
-          data-tip={
-            r.lastError && !masked
-              ? t(`${K}.repeat-tip-error`, { tool: r.tool, count: r.streak, error: r.lastError })
-              : t(`${K}.repeat-tip`, { tool: r.tool, count: r.streak })
-          }
-        >
-          {t(`${K}.repeat`, { tool: r.tool, count: r.streak })}
-        </span>
-      ))}
+      {repeats.map((r) => {
+        const tip = r.lastError && !masked
+          ? t(`${K}.repeat-tip-error`, { tool: r.tool, count: r.streak, error: r.lastError })
+          : t(`${K}.repeat-tip`, { tool: r.tool, count: r.streak });
+        return (
+          <span
+            key={r.tool}
+            className="detail-friction-badge ds-badge"
+            data-tone="warn"
+            data-friction="repeat"
+            data-tip={r.runs > 1 ? `${tip}\n${t(`${K}.repeat-runs-tip`, { count: r.runs })}` : tip}
+          >
+            {t(`${K}.repeat`, { tool: r.tool, count: r.streak })}
+            {/* 같은 도구 연속 실패 묶음이 여럿 — 배지를 나란히 세우지 않고 수로(5.0.0 S6). */}
+            {r.runs > 1 ? <span className="detail-friction-runs">×{r.runs}</span> : null}
+          </span>
+        );
+      })}
       {friction.permissionDenied > 0 ? (
         <span
           className="detail-friction-badge ds-badge"
