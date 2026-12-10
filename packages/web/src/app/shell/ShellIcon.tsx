@@ -34,6 +34,10 @@ const SHAPES = {
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   live: <><circle cx="12" cy="12" r="3" /><path d="M6.8 6.8a7.3 7.3 0 0 0 0 10.4M17.2 6.8a7.3 7.3 0 0 1 0 10.4" /></>,
   blocked: <><path d="M8.3 3.5h7.4l5.3 5.3v7.4l-5.3 5.3H8.3L3 16.2V8.8z" /><path d="M8.5 12h7" /></>,
+  // 문서 종류(문서 건강 문서 표 이름 앞, 5.0.1 대조 #2) — 시안 icons.svg agent·skill·terminal.
+  agent: <><rect x="4.5" y="8" width="15" height="11" rx="3" /><path d="M12 4.5V8" /><path d="M9.5 13v.5M14.5 13v.5" /></>,
+  skill: <><path d="M12 6.5c-1.6-1.4-4-2-7.5-2v13c3.5 0 5.9.6 7.5 2 1.6-1.4 4-2 7.5-2v-13c-3.5 0-5.9.6-7.5 2z" /><path d="M12 6.5v13" /></>,
+  terminal: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="m7.5 10 3 2.5-3 2.5" /><path d="M12.5 15.5h4" /></>,
 } as const;
 
 export type ShellIconName = keyof typeof SHAPES;
