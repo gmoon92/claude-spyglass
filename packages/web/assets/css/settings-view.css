@@ -286,9 +286,13 @@ body[data-app-mode="settings"] .main-layout {
 
 /* 한 줄 = 아이콘 · 이름 · 값 · 설명 · 단추 다섯 칸(5.0.0 설정 최소안 ① — 값과 설명을 가운데점 대신 칸으로 나눈다).
    설명·단추는 칸 위치를 고정해, 설명이 없는 줄에서도 단추가 설명 칸으로 밀려 들어가지 않는다. */
+.settings-sheet {
+  /* 이름 칸 폭 — 연결·진단·저장 공간·화면 언어 줄이 같은 x 에서 값을 시작하게 한 곳에서 정한다(개발 대장 검토: 저장 공간이 26px 앞섰다). */
+  --settings-label-col: minmax(110px, 200px);
+}
 .sheet-line {
   display: grid;
-  grid-template-columns: 18px minmax(110px, 160px) auto 1fr auto;
+  grid-template-columns: 18px var(--settings-label-col) auto 1fr auto;
   align-items: center;
   column-gap: 10px;
   padding: 8px 12px;
@@ -396,23 +400,26 @@ body[data-app-mode="settings"] .main-layout {
 
 /* 저장 공간(4.17 F30) — 한 줄 = 이름 · 값 · 보조 문구 세 칸. 가운데점 대신 칸 간격으로 나눈다(시안 v4 kv). */
 .storage-kv { margin: 0; display: flex; flex-direction: column; }
+/* 연결 줄(.sheet-line)과 같은 격자 — 빈 아이콘 칸 18px · 이름 · 값 · 설명, 간격 10px. 값이 연결 구역과 같은 x 에서 시작한다. */
 .storage-kv-row {
   display: grid;
-  grid-template-columns: minmax(110px, 160px) minmax(90px, auto) 1fr;
-  column-gap: 12px;
+  grid-template-columns: 18px var(--settings-label-col) auto 1fr;
+  column-gap: 10px;
   align-items: baseline;
   padding: 6px 12px;
   font-size: 13px;
 }
-.storage-kv-label { color: var(--text-1); font-weight: 600; }
-.storage-kv-value { margin: 0; font-family: var(--font-data); color: var(--text-1); }
+.storage-kv-label { grid-column: 2; color: var(--text-1); font-weight: 600; }
+/* 숫자 폭만 맞춘다(고정폭 글꼴은 쓰지 않는다). */
+.storage-kv-value { margin: 0; color: var(--text-1); font-variant-numeric: tabular-nums; }
 .storage-kv-value--good { color: var(--success); }
 .storage-kv-value--warn { color: var(--warn); }
 .storage-kv-value--error { color: var(--danger-red, #e0413e); }
 .storage-kv-sub { margin: 0; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
-.storage-details { margin: 2px 0 0 12px; }
-.storage-details .storage-kv-row { padding-left: 0; }
+.storage-details { margin: 2px 0 0 0; }
+.storage-details > summary { margin-left: 40px; }
 .storage-note { margin: 0; padding: 6px 12px; font-size: 13px; color: var(--text-3); }
 /* 보조 줄 — 위 줄(1차 숫자)에 딸린 값. 들여 쓰고 작게(압축으로 아낀 공간). */
-.storage-kv-row--secondary { padding-top: 0; padding-left: 24px; font-size: 12px; }
-.storage-kv-row--secondary .storage-kv-label { font-weight: 500; color: var(--text-2); }
+/* 보조 줄은 칸을 옮기지 않고 이름 글자만 들여 쓴다 — 값 x 는 위 줄과 같다. 이름은 꺾지 않는다. */
+.storage-kv-row--secondary { padding-top: 0; font-size: 12px; }
+.storage-kv-row--secondary .storage-kv-label { font-weight: 500; color: var(--text-2); padding-left: 12px; white-space: nowrap; }

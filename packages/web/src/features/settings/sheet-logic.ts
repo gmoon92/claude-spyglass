@@ -71,7 +71,7 @@ export const KNOWN_REASONS: Record<string, readonly string[]> = {
 /** 설정 화면이 문구 옆에 붙이는 hint 가 있는 reason. 키: ui:settings-view.sheet.hint.<id>.<reason>. */
 export const HINT_REASONS: Record<string, readonly string[]> = {
   version: ['check-failed'],
-  hooks: ['receiving', 'not-receiving', 'settings-broken'],
+  hooks: ['receiving', 'not-receiving', 'settings-broken', 'not-registered'],
   proxy: ['receiving', 'bypassed'],
   disk: ['low', 'critical'],
   config: ['parse-error'],
@@ -224,6 +224,7 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       level: 'error',
       labelKey: `${K}.claude.label`,
       messageKey: `${K}.claude.missing`,
+      hintKey: `${K}.claude.missing-hint`,
       action: cmd ? { kind: 'copy', labelKey: `${K}.action.copy-command`, text: cmd } : undefined,
     });
   }
@@ -258,6 +259,7 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       level: 'warn',
       labelKey: `${K}.graph.label`,
       messageKey: `${K}.graph.stopped`,
+      hintKey: `${K}.graph.stopped-hint`,
       action: { kind: 'restart-graph', labelKey: `${K}.action.restart` },
     });
   }
