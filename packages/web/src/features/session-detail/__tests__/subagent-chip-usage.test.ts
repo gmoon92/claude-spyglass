@@ -97,3 +97,32 @@ describe('agentChipUsage', () => {
     expect(agentChipUsage([skill], [run({ agent_type: 'commit', agent_tool_use_id: 's1', tokens_total: 1 })]).size).toBe(0);
   });
 });
+
+describe('운영 모양 회귀 — 2707a413 T32(병렬 Explore 6 중 부모 id 1, guide 1, 사이에 다른 도구)', () => {
+  it('turns 응답 items 모양 그대로 칩을 만들면 7칩 모두 숫자다', async () => {
+    const { compressFlowWithResponses } = await import('../turn-rows');
+    const T = '2707a413-T32';
+    const agent = (id: string, type: string, ts: number) =>
+      ({ kind: 'tool', request: { id: `r-${id}`, type: 'tool_call', tool_name: 'Agent', tool_detail: type, tool_use_id: id, turn_id: T, timestamp: ts } });
+    const bash = (ts: number) => ({ kind: 'tool', request: { id: `b${ts}`, type: 'tool_call', tool_name: 'Bash', tool_detail: 'ls', tool_use_id: `b${ts}`, turn_id: T, timestamp: ts } });
+    const turn = {
+      turn_id: T,
+      items: [agent('e1', 'Explore', 100), agent('g1', 'claude-code-guide', 110), bash(120),
+        agent('e2', 'Explore', 200), bash(210), agent('e3', 'Explore', 300), bash(310),
+        agent('e4', 'Explore', 400), bash(410), agent('e5', 'Explore', 500), bash(510), agent('e6', 'Explore', 600)],
+    };
+    const flow = compressFlowWithResponses(turn as never) as FlowItem[];
+    const runs: SubagentRun[] = [
+      run({ agent_type: 'Explore', agent_tool_use_id: 'e1', turn_id: T, tokens_total: 229812, first_at: 101 }),
+      run({ agent_type: 'claude-code-guide', agent_tool_use_id: 'g1', turn_id: T, tokens_total: 454037, first_at: 111 }),
+      ...[157056, 152982, 108503, 227506, 287407].map((tokens, i) =>
+        run({ agent_type: 'Explore', turn_id: T, tokens_total: tokens, first_at: 201 + i * 100 })),
+    ];
+    const usage = agentChipUsage(flow, runs);
+    const agentIdx = flow.map((f, i) => ((f.items?.[0] as { tool_name?: string } | undefined)?.tool_name === 'Agent' ? i : -1)).filter((i) => i >= 0);
+    expect(agentIdx).toHaveLength(7);
+    expect(agentIdx.map((i) => usage.get(i))).toEqual(
+      [229812, 454037, 157056, 152982, 108503, 227506, 287407].map((tokens) => ({ kind: 'tokens', tokens })),
+    );
+  });
+});
