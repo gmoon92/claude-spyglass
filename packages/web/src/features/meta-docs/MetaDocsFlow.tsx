@@ -17,6 +17,8 @@
  */
 import { memo, useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { ROUTE_PATHS } from '../../app/app-mode-route';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -86,6 +88,27 @@ async function fetchUnifiedFlow(args: FlowArgs, getDateRange: () => { from?: num
 // =============================================================================
 // 종단 상태 — 구 emptyNode/skeletonNode/errorNode JSX 이식.
 // =============================================================================
+/**
+ * 응답 → 종단 상태. 그래프를 읽지 못한 응답(unavailable)은 노드가 비어도 "호출 이력 없음" 으로 보이지 않는다
+ * (CON-019 — 데이터 없음과 읽지 못함을 같은 문구로 보이지 않는다). 표는 SQLite 라 같은 시각에 호출 수가 있을 수 있다.
+ */
+export function flowPayloadState(payload: UnifiedFlowPayload | null | undefined): 'unreadable' | 'empty' | 'ready' {
+  if (payload?.unavailable) return 'unreadable';
+  if (!payload || !Array.isArray(payload.nodes) || payload.nodes.length === 0) return 'empty';
+  return 'ready';
+}
+
+/** 그래프를 읽지 못함 — 설정의 관계 그래프 줄([다시 시작])로 보낸다. */
+export function UnreadableState(): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <div className="flow-empty flow-empty-sequential" data-flow-state="unreadable">
+      <span className="flow-empty-title">{t('ui:meta-docs-view.flow.unreadable')}</span>
+      <Link to={`${ROUTE_PATHS.settings}#graph`}>{t('ui:meta-docs-view.flow.unreadable-action')}</Link>
+    </div>
+  );
+}
+
 function EmptyState({ centerName }: { centerName: string | null }): ReactElement {
   const { t } = useTranslation();
   const title = !centerName
@@ -119,7 +142,7 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
   const { t } = useTranslation();
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowCardNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowFlowEdge>([]);
-  const [status, setStatus] = useState<'empty' | 'loading' | 'error' | 'ready'>('empty');
+  const [status, setStatus] = useState<'empty' | 'loading' | 'error' | 'ready' | 'unreadable'>('empty');
   const [errMsg, setErrMsg] = useState('');
   const [centerName, setCenterName] = useState<string | null>(null);
   const [layers, setLayers] = useState<string[][]>([]);
@@ -173,8 +196,9 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
     fetchUnifiedFlow(args, getDateRange)
       .then((payload) => {
         if (cancelled) return;
-        if (!payload || !Array.isArray(payload.nodes) || payload.nodes.length === 0) {
-          setStatus('empty');
+        const state = flowPayloadState(payload);
+        if (state !== 'ready') {
+          setStatus(state);
           setCenterName(args.centerName);
           setNodes([]);
           setEdges([]);
@@ -277,6 +301,13 @@ function MetaDocsFlowInner({ activeRow, project = null, onRecenter, depth = 3, d
     return (
       <div id={CONTAINER_ID} className="meta-docs-flow-region">
         <EmptyState centerName={centerName} />
+      </div>
+    );
+  }
+  if (status === 'unreadable') {
+    return (
+      <div id={CONTAINER_ID} className="meta-docs-flow-region">
+        <UnreadableState />
       </div>
     );
   }

@@ -88,6 +88,8 @@ export interface GraphData {
   configFile: string;
   circuit: { state: string; consecutiveFailures: number; fallbackRate: number };
   sync: GraphSyncStatus;
+  /** 그래프 DB 클라이언트 — failed 면 회로·동기화가 정상이어도 읽지 못한다(P2). 옛 서버는 없음. */
+  client?: { state: 'idle' | 'ready' | 'failed' | 'closed'; error: string | null };
   cacheDir: string;
   cacheSizeBytes: number | null;
 }

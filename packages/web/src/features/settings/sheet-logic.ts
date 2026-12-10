@@ -61,6 +61,8 @@ export const KNOWN_REASONS: Record<string, readonly string[]> = {
   proxy: ['receiving', 'idle', 'bypassed', 'not-installed', 'corrupted'],
   disk: ['enough', 'unknown', 'low', 'critical'],
   config: ['valid', 'absent', 'parse-error'],
+  // 상태 한 줄 전용(P2) — 설정 한 장은 이 항목 대신 진단(diag.graph)의 그래프 줄을 그린다(conditionalLines).
+  graph: ['ready', 'unreadable'],
 };
 
 /** 설정 화면이 문구 옆에 붙이는 hint 가 있는 reason. 키: ui:settings-view.sheet.hint.<id>.<reason>. */
@@ -239,7 +241,9 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       messageKey: canInstall ? `${K}.graph.missing` : `${K}.graph.missing-no-installer`,
       action: canInstall ? { kind: 'install-graph', labelKey: `${K}.action.fix` } : undefined,
     });
-  } else if (diag.graph.circuit?.state !== 'CLOSED' || !diag.graph.sync?.running) {
+  } else if (diag.graph.circuit?.state !== 'CLOSED' || !diag.graph.sync?.running || diag.graph.client?.state === 'failed') {
+    // 클라이언트를 열지 못하면(failed) 회로·동기화가 정상으로 보여도 그래프는 빈 결과만 준다 — 예전엔 이 줄이 숨었다(P2).
+    //   [다시 시작]이 클라이언트를 닫고 새로 연다(storage-graph restartGraphSyncWorker).
     lines.push({
       id: 'graph',
       level: 'warn',

@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 // ── 타입 ──────────────────────────────────────────────────────────────────────
 export type StatusLevel = 'ok' | 'warn' | 'error';
-export type StatusItemId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config';
+export type StatusItemId = 'version' | 'hooks' | 'proxy' | 'disk' | 'config' | 'graph';
 
 export interface VersionStatusDetail {
   runningVersion?: string;
@@ -52,6 +52,12 @@ export interface ConfigStatusDetail {
   /** 적혀 있지만 쓰이지 않는 키(지운 키·오타) — 판정은 바꾸지 않는다. 예전 서버에는 없다. */
   ignoredKeys?: string[];
 }
+/** 관계 그래프(P2) — client failed 또는 circuit OPEN 이면 unreadable. 4.17 전 서버에는 이 항목이 없다. */
+export interface GraphStatusDetail {
+  client?: string;
+  error?: string | null;
+  circuit?: string;
+}
 
 interface DetailById {
   version: VersionStatusDetail;
@@ -59,6 +65,7 @@ interface DetailById {
   proxy: ProxyStatusDetail;
   disk: DiskStatusDetail;
   config: ConfigStatusDetail;
+  graph: GraphStatusDetail;
 }
 
 /** 항목 1개. reason 은 서버가 주는 코드(문구 아님) — 화면이 statusReasonKey 로 문구를 찾는다. */
@@ -90,7 +97,7 @@ export interface StatusPayload {
 }
 
 const LEVELS: ReadonlySet<string> = new Set(['ok', 'warn', 'error']);
-const IDS: ReadonlySet<string> = new Set(['version', 'hooks', 'proxy', 'disk', 'config']);
+const IDS: ReadonlySet<string> = new Set(['version', 'hooks', 'proxy', 'disk', 'config', 'graph']);
 
 // ── 순수 함수 ─────────────────────────────────────────────────────────────────
 /** 응답 data → StatusPayload. 모양이 틀리면 null, 모르는 id·이상한 level 항목은 버린다. */

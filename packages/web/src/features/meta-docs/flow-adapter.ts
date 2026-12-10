@@ -33,6 +33,8 @@ export interface UnifiedFlowPayload {
   edges: RawFlowEdge[];
   columns?: FlowColumn[];
   meta?: { centerName?: string };
+  /** 서버가 그래프를 읽지 못함(회로 열림·클라이언트 실패) — 빈 노드여도 "호출 이력 없음" 이 아니다(P2). */
+  unavailable?: true;
 }
 
 /**
