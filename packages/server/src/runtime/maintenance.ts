@@ -30,6 +30,7 @@ import {
 } from '@spyglass/storage';
 import { deleteOldGraphData, getSyncCursor } from '@spyglass/storage-graph';
 import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
+import { collectStorageUsage, dbFilesBytes, defaultStoragePaths, recordCleanupResult } from './storage-usage';
 
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000; // 1시간마다 조건 체크
 
@@ -147,8 +148,11 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
 
   const retentionDays = getRetentionDays();
   const cutoff = getRetentionCutoffTs();
+  // 회수 용량 — 정리 전후 DB(본체+WAL) 크기 차이(저장 공간 줄, 4.17 F30). 잴 수 없으면 null.
+  const dbPath = database.getStatus().path;
+  const bytesBefore = await dbFilesBytes(dbPath);
   // 실제 DB 경로를 함께 넘겨 full VACUUM의 임시 공간 disk 가드가 올바른 파일시스템을 보게 한다.
-  const deletedSessions = runRetentionCycle(database.instance, cutoff, database.getStatus().path);
+  const deletedSessions = runRetentionCycle(database.instance, cutoff, dbPath);
 
   await deleteOldGraphData(cutoff).catch((err) => {
     console.warn('[Maintenance] graph retention skipped:', err);
@@ -171,6 +175,19 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
     removeLegacyFlatLogs();
   } catch (err) {
     console.warn('[Maintenance] log-bucket prune skipped:', err);
+  }
+
+  // 정리 결과와 하루 크기 표본을 남긴다 — 화면 "오늘 03:00 정리 · 30일 지난 세션 12개" 와 하루 증가의 근거.
+  //   기록 실패는 흡수한다(정리는 이미 끝났다).
+  try {
+    const bytesAfter = await dbFilesBytes(dbPath);
+    const freedBytes = bytesBefore != null && bytesAfter != null ? Math.max(0, bytesBefore - bytesAfter) : null;
+    const usage = await collectStorageUsage(database.instance, { ...defaultStoragePaths(database.instance), dbPath });
+    recordCleanupResult(database.instance, {
+      at: Date.now(), deletedSessions, freedBytes, retentionDays, totalBytes: usage.items.db == null ? null : usage.total_bytes,
+    });
+  } catch (err) {
+    console.warn('[Maintenance] cleanup result record skipped:', err);
   }
 
   return {

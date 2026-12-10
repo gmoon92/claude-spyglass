@@ -123,6 +123,11 @@ const CONTRACTS: Contract[] = [
     required: ['weight', 'tokens', 'typical_weight', 'ratio', 'days_of_history', 'as_of', 'day_start'],
   },
   {
+    path: '/api/settings/storage',
+    shape: 'object',
+    required: ['total_bytes', 'items', 'saved_bytes', 'disk_free_bytes', 'daily_growth_bytes', 'last_cleanup'],
+  },
+  {
     path: `/api/dashboard?fromTs=${SEED_NOW - 86400_000}&toTs=${SEED_NOW + 86400_000}`,
     shape: 'object',
     required: ['summary', 'sessions', 'requests', 'projects', 'tools', 'types', 'active'],
