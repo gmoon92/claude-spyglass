@@ -31,6 +31,7 @@
  */
 import { useState, type CSSProperties, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRetention } from '../lib/retention';
 import type { ActiveRange, PresetValue } from '../stores/app-store';
 
 /** 프리셋 순서 SSoT — 원본 date-range-dropdown.js:24 PRESETS 1:1 (custom 은 footer 로 분리). */
@@ -90,13 +91,23 @@ function formatCustomRange(from: number, to: number): string {
   return `${fmt(from)} ~ ${fmt(to)}`;
 }
 
+/** '전체' 라벨 — 보관 일수를 알면 "보관 기간 전체(30일)", 모르면 일수 없이(F12). 일수는 서버 값(lib/retention). */
+function allLabel(t: (key: string, vars?: Record<string, unknown>) => string, retentionDays?: number | null): string {
+  return retentionDays != null ? t('ui:main.date-filter.all.label-days', { days: retentionDays }) : t('ui:main.date-filter.all.label');
+}
+
 /**
  * 활성 기간의 표시 라벨 — 드롭다운 트리거와 같은 문자열. 대시보드의 기간 표시(품질·누적 묶음, 도넛)가 공유한다
  * (ux-clarity D2: 예전엔 '전체 기간' 고정 문구라 기간 필터와 어긋났다).
  */
-export function rangeLabel(ar: ActiveRange, t: (key: string) => string): string {
+export function rangeLabel(
+  ar: ActiveRange,
+  t: (key: string, vars?: Record<string, unknown>) => string,
+  retentionDays?: number | null,
+): string {
   if (ar && ar.type === 'custom') return formatCustomRange(ar.from, ar.to);
-  return t(`ui:main.date-filter.${selectedPreset(ar) ?? 'all'}.label`);
+  const preset = selectedPreset(ar) ?? 'all';
+  return preset === 'all' ? allLabel(t, retentionDays) : t(`ui:main.date-filter.${preset}.label`);
 }
 
 export function DateRangeDropdown({
@@ -115,7 +126,8 @@ export function DateRangeDropdown({
   const selected = selectedPreset(activeRange);
   const isCustom = !!activeRange && activeRange.type === 'custom';
   // 트리거 라벨 — preset 이면 ui.main.date-filter.<v>.label, custom 이면 ISO range 포맷(rangeLabel 단일 출처).
-  const triggerLabel = rangeLabel(activeRange, t);
+  const retention = useRetention();
+  const triggerLabel = rangeLabel(activeRange, t, retention?.days);
   // custom from/to 입력값 controlled state — DOM 역참조(closest/querySelector) 제거. ISO(YYYY-MM-DD) 문자열.
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
@@ -149,7 +161,7 @@ export function DateRangeDropdown({
               data-tip={t(`ui:main.date-filter.${value}.title`)}
               onClick={() => onSelectPreset?.(value)}
             >
-              {t(`ui:main.date-filter.${value}.label`)}
+              {value === 'all' ? allLabel(t, retention?.days) : t(`ui:main.date-filter.${value}.label`)}
             </li>
           ))}
         </ul>

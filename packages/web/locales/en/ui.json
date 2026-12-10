@@ -315,7 +315,7 @@
   "main.date-filter.custom.from": "From",
   "main.date-filter.custom.to": "To",
   "main.date-filter.custom.label-with-range": "Custom ({{from}} – {{to}})",
-  "main.date-filter.all.label": "All stored",
+  "main.date-filter.all.label": "All retained",
   "main.date-filter.all.title": "Shows every record still stored. Raw records are deleted after the retention period (30 days by default), so nothing older is here.",
   "main.date-filter.trigger-aria": "Select date range",
   "main.kbd-help.title": "Keyboard shortcuts",
@@ -837,5 +837,8 @@
   "settings-view.sheet.language.label": "Language",
   "settings-view.sheet.hint.hooks.not-registered": "Not collecting new records",
   "settings-view.sheet.claude.missing-hint": "Nothing is recorded without it",
-  "settings-view.sheet.graph.stopped-hint": "Restart it to catch up on missed records"
+  "settings-view.sheet.graph.stopped-hint": "Restart it to catch up on missed records",
+  "main.date-filter.all.label-days": "All retained ({{days}} days)",
+  "left-panel.retention-note": "Sessions older than {{days}} days keep only summaries",
+  "left-panel.retention-note-unknown": "Sessions older than the retention period keep only summaries"
 }

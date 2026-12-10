@@ -314,7 +314,7 @@
   "main.date-filter.custom.from": "시작일",
   "main.date-filter.custom.to": "종료일",
   "main.date-filter.custom.label-with-range": "사용자 지정 ({{from}} ~ {{to}})",
-  "main.date-filter.all.label": "보관 기록 전체",
+  "main.date-filter.all.label": "보관 기간 전체",
   "main.date-filter.all.title": "보관 중인 기록 전체를 봅니다. 원본 기록은 보관 기간(기본 30일)이 지나면 지워져, 그보다 오래된 기록은 없습니다.",
   "main.date-filter.trigger-aria": "날짜 범위 선택",
   "main.kbd-help.title": "키보드 단축키",
@@ -836,5 +836,8 @@
   "settings-view.sheet.language.label": "화면 언어",
   "settings-view.sheet.hint.hooks.not-registered": "새 기록을 받지 못합니다",
   "settings-view.sheet.claude.missing-hint": "설치해야 기록이 쌓입니다",
-  "settings-view.sheet.graph.stopped-hint": "다시 시작하면 밀린 기록부터 반영합니다"
+  "settings-view.sheet.graph.stopped-hint": "다시 시작하면 밀린 기록부터 반영합니다",
+  "main.date-filter.all.label-days": "보관 기간 전체({{days}}일)",
+  "left-panel.retention-note": "{{days}}일보다 오래된 세션은 요약만 남습니다",
+  "left-panel.retention-note-unknown": "보관 기간보다 오래된 세션은 요약만 남습니다"
 }

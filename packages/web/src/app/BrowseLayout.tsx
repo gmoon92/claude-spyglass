@@ -47,6 +47,7 @@ import type { PresetValue } from '../stores/app-store';
 import { rangeToParams } from './compute-range';
 import { useSessionsSeed } from './browse/use-sessions-seed';
 import { usePersistentFlag } from '../lib/persistent-flag';
+import { useRetention } from '../lib/retention';
 import { useDashboardData } from './browse/use-dashboard-data';
 import { useDetailChartData } from './browse/use-detail-chart-data';
 import { useFeedRows } from './browse/use-feed-rows';
@@ -119,7 +120,8 @@ export function BrowseLayout(): ReactElement {
   const activeRange = useAppStore((s) => s.activeRange);
   const inRouter = useInRouterContext();
   // 기간 필터 표시 라벨 — 품질·누적 숫자와 도넛이 따르는 기간(타임라인 '최근 30분' 과 구분, ux-clarity D2).
-  const periodLabel = useMemo(() => rangeLabel(activeRange, tx), [activeRange, tx]);
+  const retention = useRetention();
+  const periodLabel = useMemo(() => rangeLabel(activeRange, tx, retention?.days), [activeRange, tx, retention?.days]);
   // 날짜 필터 기간(REST 매개변수) — 선택 프로젝트 세션 읽기가 쓴다. 날짜 필터를 바꿀 때만 다시 계산한다.
   const usageRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
   // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.

@@ -32,6 +32,7 @@ import { useTranslation } from 'react-i18next';
 import { LoadFailed } from '../../components/LoadFailed';
 import { fmt, fmtToken } from '../../lib/formatters';
 import { SessionRow } from '../../components/render/SessionRow';
+import { useRetention } from '../../lib/retention';
 import { Skeleton } from '../../components/Skeleton';
 import { useAnomalyStore } from '../../stores/anomaly-store';
 import { rowKeyProps } from '../../lib/keyboard-a11y';
@@ -429,6 +430,7 @@ export function SessionList({
   const ctxById = useSessionsContext(list.map((s) => s.id));
   // 보이는 세션들의 한 일 요약 — 행 둘째 줄(4.17 F08). 못 받은 세션은 null 로 넘겨 자리만 잡는다.
   const activityById = useSessionsActivity(list.map((s) => s.id));
+  const retention = useRetention();
   if (!list.length) {
     // 로딩 중 → 스켈레톤 행(테이블 구조 유지). "데이터 없음"이 fetch 대기 중 뜨는 오해를 막는다.
     if (loading) {
@@ -485,6 +487,12 @@ export function SessionList({
           'aria-selected': isSelected,
         });
       })}
+      {/* 목록 끝 — 보관 기간보다 오래된 세션은 원본이 지워지고 요약만 남는다(F12). 일수는 서버 값, 모르면 일수 없이. */}
+      <tr className="session-retention-note" data-retention-note>
+        <td colSpan={4} className="table-note">
+          {retention ? t('ui:left-panel.retention-note', { days: retention.days }) : t('ui:left-panel.retention-note-unknown')}
+        </td>
+      </tr>
     </>
   );
 }
