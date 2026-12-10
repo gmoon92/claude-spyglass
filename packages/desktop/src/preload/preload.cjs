@@ -16,6 +16,9 @@
  *   - update.onOpenDialog(cb) → 해제 함수.  앱의 알림·메뉴가 확인 창을 열라고 할 때 cb().
  *                             등록하면 앱은 확인 창을 이 화면에 맡긴다(등록이 없으면 macOS 확인 창).
  *   화면(packages/web)은 이 객체가 있으면 데스크톱 안에서 도는 것으로 보고 [지금 업데이트] 를 이 경로로 보낸다.
+ *   - loginItem.getState()   → Promise<{ supported, enabled } | null>  로그인 시 시작(macOS 로그인 항목) 지금 값
+ *   - loginItem.set(enabled) → Promise<{ supported, enabled } | null>  시작하기 안내의 "Mac 을 켤 때 spyglass 도 시작할까요?"
+ *                             답을 반영한다. supported=false(개발 실행·macOS 밖)면 아무것도 바꾸지 않는다.
  *
  * 보안 원칙:
  *   - ipcRenderer 를 그대로 노출하지 않는다. 채널은 아래 것만(main.js ipcMain 과 같은 이름).
@@ -27,6 +30,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', Object.freeze({
+  loginItem: Object.freeze({
+    getState: () => ipcRenderer.invoke('app:login-item:get'),
+    set: (enabled) => ipcRenderer.invoke('app:login-item:set', enabled === true),
+  }),
   update: Object.freeze({
     getState: () => ipcRenderer.invoke('update:get-state'),
     apply: () => ipcRenderer.invoke('update:apply'),

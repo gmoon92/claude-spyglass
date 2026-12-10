@@ -24,8 +24,10 @@
  *                      → ensureServer()  (attach or spawn)
  *                      → createMainWindow()  → loadURL(http://<host>:<port>)
  *                      → startAutoUpdate(serverOrigin)  (서버 시작 실패면 주소 없이 → GitHub 직접 확인) → 시작 실패 창
- *   app.on('window-all-closed')  → macOS 외에서만 quit
- *   app.on('activate')           → 창 0개면 재생성
+ *   app.on('window-all-closed')  → macOS 외에서만 quit. macOS 는 메뉴 막대에 남고 Dock 아이콘만 숨긴다(dock-sync.js)
+ *   app.on('activate')·second-instance → 창 열기(메뉴 막대 아이콘이 가려졌을 때의 대체 진입점)
+ *   메뉴 막대(tray.js) → 판정·메뉴 ①⑥⑦, 서버 다시 시작·복구 안내·진단 정보 복사, ⑦ 은 app.quit()(아래 before-quit)
+ *   ipcMain 'app:login-item:get'·'app:login-item:set' → 로그인 시 시작(login-item.js, 묻는 화면은 웹)
  *   app.on('before-quit')        → (활성 프록시 세션이 있으면 확인, quit-guard.js) → shutdownServer (spawned 모드만)
  *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'(UpdateInfo 모양)
  *   ipcMain 'update:get-state' → 세션 수를 새로 세어 UpdateInfo
@@ -33,10 +35,10 @@
  *   ipcMain 'update:dialog-ready' / 'update:open-dialog-ack' → 창 안 확인 창을 띄울 수 있는 화면 기록 / 열었다는 답
  */
 
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureServer, shutdownServer, getManagedMode } from './server-process.js';
+import { ensureServer, shutdownServer, getManagedMode, onManagedExit } from './server-process.js';
 import { buildAppMenu } from './menu.js';
 import {
   startAutoUpdate, setBrewServer, isRelaunchingForUpdate, updateOffer, applyUpdate, openUpdateDialog, refreshActiveSessions, setQuitting,
@@ -44,6 +46,9 @@ import {
 import { countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions, restartCutsSessions } from './quit-guard.js';
 import { resolveServerAddress, DEFAULT_PORT } from './settings.js';
 import { startupErrorHtml } from './startup-error.js';
+import { startTray } from './tray.js';
+import { createDockSync } from './dock-sync.js';
+import { loginItemState, setLoginItem } from './login-item.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -58,12 +63,23 @@ nativeTheme.themeSource = 'dark';
 
 let mainWindow = null;
 let serverOrigin = null;
+/** 메뉴 막대(tray.js) — macOS 에서만. */
+let tray = null;
+/** Dock 아이콘은 창이 있을 때만(메뉴 막대 기획 결정 3) — 1초 안의 연달은 보이기·숨기기는 마지막 것만(dock-sync.js). */
+let dockSync = null;
+/** 시작(서버 준비·첫 창)이 끝났는가 — 그 전의 activate(첫 실행 때도 온다)로 창을 겹쳐 만들지 않는다. */
+let started = false;
+/** 마지막 서버 시작 실패 내용 — 메뉴 막대 "진단 정보 복사"·복구 안내 창. */
+let lastServerError = null;
+/** 열려 있는 복구 안내 창(서버 시작 실패 창과 같은 화면) — 하나만 둔다. */
+let recoveryWindow = null;
 
 /**
  * 보안 기본값으로 단일 BrowserWindow 를 생성한다.
  * @returns {BrowserWindow}
  */
 function createMainWindow() {
+  dockSync?.set(true);
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -118,6 +134,9 @@ function createMainWindow() {
  * 별도 다이얼로그 모듈 없이 BrowserWindow + data: URL 로 처리한다.
  */
 function showStartupError(message) {
+  // 메뉴 막대에서 여러 번 눌러도 안내 창은 하나 — 열려 있으면 내용만 바꿔 앞으로.
+  if (recoveryWindow && !recoveryWindow.isDestroyed()) recoveryWindow.close();
+  dockSync?.set(true);
   const win = new BrowserWindow({
     width: 600,
     height: 420,
@@ -129,6 +148,55 @@ function showStartupError(message) {
   try { port = resolveServerAddress().port; } catch { /* 기본 포트로 안내 */ }
   const html = startupErrorHtml(message, { locale: app.getLocale(), port });
   win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  recoveryWindow = win;
+  win.on('closed', () => { if (recoveryWindow === win) recoveryWindow = null; });
+}
+
+/**
+ * 창 열기 — 메뉴 막대 ⑥·① 과 다시 실행(Finder·Spotlight, activate·second-instance). 창이 없으면 만들고, route 가 홈이
+ * 아니면 그 화면으로 간다. 서버 주소가 없으면(시작 실패) 복구 안내 창.
+ * @param {string} route 예: '/', '/settings#hooks'
+ */
+function openWindow(route) {
+  if (!serverOrigin) { showRecovery(); return; }
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    mainWindow = createMainWindow();
+    mainWindow.loadURL(serverOrigin + route).catch(() => {});
+    return;
+  }
+  if (route !== '/') mainWindow.loadURL(serverOrigin + route).catch(() => {});
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+/** 복구 안내 — 서버 시작 실패 창과 같은 화면(startup-error.js: 무엇이 안 됐는지·해 볼 일·오류 원문). */
+function showRecovery() {
+  showStartupError(lastServerError ?? `spyglass server is not responding: GET ${serverOrigin ?? '(no address)'}/health`);
+}
+
+/** 메뉴 막대 "기록이 멈췄습니다 — 다시 시작" — 서버를 다시 준비하고 열린 창을 다시 불러온다. 자동 재시작은 하지 않는다. */
+async function restartServer() {
+  try {
+    const { port, host } = resolveServerAddress();
+    const result = await ensureServer({ port, host });
+    serverOrigin = `http://${result.host}:${result.port}`;
+    lastServerError = null;
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(serverOrigin).catch(() => {});
+    return true;
+  } catch (err) {
+    lastServerError = err?.stack || err?.message || String(err);
+    return false;
+  }
+}
+
+/** 메뉴 막대 "진단 정보 복사" — 앱 버전·서버 주소·관리 모드·마지막 실패 내용(문의할 때 붙여 넣는다). */
+function copyDiagnostics() {
+  clipboard.writeText([
+    `Claude Spyglass ${app.getVersion()} (${process.platform} ${process.arch})`,
+    `server: ${serverOrigin ?? 'none'} · mode: ${getManagedMode()}`,
+    lastServerError ?? 'no server error recorded',
+  ].join('\n'));
 }
 
 /** IPC 를 보낸 쪽이 우리 서버 화면인가 — 다른 origin(차단돼 있지만 방어)에서 온 업데이트 요청은 무시한다. */
@@ -198,14 +266,33 @@ ipcMain.on('update:dialog-ready', (event, on) => {
 });
 ipcMain.on('update:open-dialog-ack', (_event, id) => { openAcks.get(id)?.(); });
 
+// 로그인 시 시작 — 묻는 화면은 웹 시작하기 안내(한 번, 기본 예). 앱은 macOS 로그인 항목만 읽고 바꾼다(login-item.js).
+ipcMain.handle('app:login-item:get', (event) => (fromOurPage(event) ? loginItemState(app, process.platform) : null));
+ipcMain.handle('app:login-item:set', (event, enabled) => (fromOurPage(event) ? setLoginItem(app, process.platform, enabled) : null));
+
+// 앱이 띄운 서버가 앱 모르게 끝나면 메뉴 막대가 바로 "기록이 멈췄습니다" 를 보인다(server-process onManagedExit).
+onManagedExit(() => { tray?.serverExited(); });
+
 // 제안이 바뀌면 메뉴 항목과 열린 창에 알린다(앱 업데이트·서버 맞추기는 제안 하나).
 updateOffer.subscribe((state) => {
   buildAppMenu(updateOffer.plan());
+  tray?.refresh(); // 업데이트 진행 중이면 메뉴 막대는 판정 전 모양
+
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update:state', state);
 });
 
 app.whenReady().then(async () => {
   buildAppMenu();
+  if (process.platform === 'darwin') {
+    dockSync = createDockSync({ initial: true, show: () => { app.dock?.show(); }, hide: () => { app.dock?.hide(); } });
+    // 메뉴 막대는 서버 준비 전부터 보인다(판정 전 모양) — 창을 닫아도 남아 기록 상태를 보인다.
+    tray = startTray({
+      getOrigin: () => serverOrigin,
+      getManagedMode,
+      isUpdating: () => updateOffer.rendererState().state === 'installing' || isRelaunchingForUpdate(),
+      actions: { open: openWindow, restartServer, showRecovery, copyDiagnostics },
+    });
+  }
 
   try {
     // 포트·호스트: run/server.json(떠 있는 서버) > 환경변수 > config/application.yml > 기본 — settings.js.
@@ -225,21 +312,24 @@ app.whenReady().then(async () => {
     // 서버를 못 띄워도 업데이트 확인은 돈다 — 서버 주소가 없으면 GitHub 에 직접 묻는다(update-source). 서버 문제를
     //   새 버전이 고쳤을 수 있으니 같은 제안을 알린다 — 창 안 확인 창이 없으니 알림을 누르면 macOS 확인 창(4.16.2).
     startAutoUpdate(serverOrigin, { ui: updateUi });
-    showStartupError(err?.stack || err?.message || String(err));
+    lastServerError = err?.stack || err?.message || String(err);
+    showStartupError(lastServerError);
+  } finally {
+    started = true;
+    tray?.serverStarted();
   }
 });
 
-// macOS: 모든 창이 닫혀도 앱은 dock 에 살아있는 게 표준 (Cmd+Q 로만 종료).
+// macOS: 창을 모두 닫아도 앱은 메뉴 막대에 남아 기록을 계속한다(⌘Q·메뉴 막대 ⑦ 로만 종료). Dock 아이콘은 창이 있을 때만.
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+  dockSync?.set(false);
 });
 
-// macOS: dock 아이콘 클릭 시 창이 없으면 재생성.
+// macOS: 창이 없을 때 다시 실행(Finder·Spotlight)하거나 Dock 아이콘을 누르면 창을 연다 — 메뉴 막대 아이콘이 가려졌을 때의 대체 진입점.
+//   첫 실행 때도 activate 가 오므로 시작이 끝난 뒤에만 받는다.
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0 && serverOrigin) {
-    mainWindow = createMainWindow();
-    mainWindow.loadURL(serverOrigin);
-  }
+  if (started && BrowserWindow.getAllWindows().length === 0) openWindow('/');
 });
 
 // graceful shutdown — spawned 모드일 때만 Bun child SIGTERM.
@@ -283,9 +373,6 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    if (started) openWindow('/');
   });
 }
