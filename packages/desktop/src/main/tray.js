@@ -197,7 +197,7 @@ export function startTray(ctx) {
     const rows = trayMenuRows(j, {
       now, managedMode: ctx.getManagedMode(), locale,
       limits: x.limits, today: x.today, attention: x.attention, masked: ctx.isMasked(),
-      update: u.state === 'available' && u.version ? { version: u.version } : null,
+      update: (u.state === 'available' || u.state === 'failed') && u.version ? { version: u.version, failed: u.state === 'failed' } : null,
     });
     const menu = Menu.buildFromTemplate(rows.map((r) => (r.type === 'separator'
       ? { type: 'separator' }

@@ -159,7 +159,7 @@ describe('trayMenuRows — ①⑥⑦ (1단계 줄, 수정 시안 문구)', () =>
 
   it('수집 공백은 홈, 디스크는 설정, 첫 실행은 "시작하기" + "첫 기록 대기"', () => {
     expect(rows(judgeTray(input({ status: status({ gap: { from: 1, to: 2 } }) })))[0]).toMatchObject({ label: '수집 공백', action: { type: 'open', path: '/' } });
-    expect(rows(judgeTray(input({ status: status({ disk: 'warn' }) })))[0]).toMatchObject({ label: '저장 공간 부족', action: { type: 'open', path: '/settings' } });
+    expect(rows(judgeTray(input({ status: status({ disk: 'warn' }) })))[0]).toMatchObject({ label: '저장 공간 부족', action: { type: 'open', path: '/settings#config' } });
     expect(rows(judgeTray(input({ status: status({ lastEventAt: null, hooksReason: 'idle' }) })))[0]).toMatchObject({ label: '시작하기', detail: '첫 기록 대기', action: { type: 'open', path: '/' } });
   });
 
@@ -379,3 +379,13 @@ describe('trayIcon — 주의·끊김만 색 점(밝은·어두운 막대 두 �
     expect(trayIcon('offline', true)).toEqual({ file: 'tray-offline-dark.png', template: false });
   });
 });
+
+describe('⑤ 업데이트 실패(검증 4) — 사라지지 않고 "업데이트 실패" 로 남는다(웹 상단 줄 U-3 과 같은 뜻)', () => {
+  it('실패면 "업데이트 실패" + 버전, 누르면 같은 확인 창(다시 시도)', () => {
+    const j = judgeTray(input());
+    const rs = trayMenuRows(j, { now: NOW, managedMode: 'spawned', locale: 'ko', update: { version: 'v4.18.0', failed: true } });
+    const row = rs.find((r) => r.label === '업데이트 실패');
+    expect(row).toMatchObject({ value: 'v4.18.0', action: { type: 'update' } });
+  });
+});
+
