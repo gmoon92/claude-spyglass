@@ -35,6 +35,8 @@
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
+/* 머리 제목('최근 요청' 등)은 한 줄 — 1024 폭에서 검색·필터 칩에 밀려 '최근 요 / 청' 으로 꺾였다(5.0.0 #9). */
+.view-section-header > .panel-label { white-space: nowrap; flex-shrink: 0; }
 /* card로 전환된 view-section의 헤더 — surface-alt 배경 제거 (카드 자체가 surface) */
 .view-section.card > .view-section-header {
   background: transparent;
