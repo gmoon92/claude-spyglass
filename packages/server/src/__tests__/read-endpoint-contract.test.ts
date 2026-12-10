@@ -113,6 +113,11 @@ const CONTRACTS: Contract[] = [
     required: ['id', 'project_name'],
   },
   {
+    path: '/api/usage/limits',
+    shape: 'object',
+    required: ['state', 'observed_at', 'five_hour', 'seven_day'],
+  },
+  {
     path: `/api/dashboard?fromTs=${SEED_NOW - 86400_000}&toTs=${SEED_NOW + 86400_000}`,
     shape: 'object',
     required: ['summary', 'sessions', 'requests', 'projects', 'tools', 'types', 'active'],

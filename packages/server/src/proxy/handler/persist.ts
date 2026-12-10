@@ -25,6 +25,7 @@ import {
 import type { RequestMeta, StreamState } from '../types';
 import { backfillRequestFromProxy } from '../backfill';
 import type { HandlerContext } from './_shared';
+import { rateLimitColumnValue, type AnthropicResponseHeaders } from '../audit-headers';
 
 /**
  * RequestMeta에 systemHash 등 4 필드가 모두 채워졌을 때만 system_prompts UPSERT 호출.
@@ -63,7 +64,7 @@ function buildPersistArgs(
   state: StreamState,
   isStream: boolean,
   tps: number | null,
-  anthropicHeaders: { anthropicOrgId: string | null; anthropicRequestId: string | null },
+  anthropicHeaders: AnthropicResponseHeaders,
 ): CreateProxyRequestParams {
   const { reqMeta } = ctx;
   return {
@@ -135,7 +136,7 @@ export function persistProxyRequest(
   statusCode: number,
   responseTimeMs: number,
   tps: number | null,
-  anthropicHeaders: { anthropicOrgId: string | null; anthropicRequestId: string | null },
+  anthropicHeaders: AnthropicResponseHeaders,
 ): string[] {
   let backfilledIds: string[] = [];
   db.transaction(() => {
@@ -143,6 +144,8 @@ export function persistProxyRequest(
     const args = buildPersistArgs(ctx, state, isStream, tps, anthropicHeaders);
     args.status_code = statusCode;
     args.response_time_ms = responseTimeMs;
+    // Migration 077: 구독 한도 헤더 — '{}'·NULL 판단에 실제 status 가 필요해 여기서 정한다(buildPersistArgs 시점엔 0)
+    args.rate_limit_json = rateLimitColumnValue(anthropicHeaders.rateLimit, ctx.url.pathname, statusCode);
     createProxyRequest(db, args);
 
     // v66(CAS Phase 3): CAS 행이면 payload 청크를 artifact store + manifest에 적재.

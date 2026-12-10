@@ -1,0 +1,25 @@
+/**
+ * GET /api/usage/limits — 구독 한도(5시간·7일 창) 마지막 관측
+ *
+ * 책임:
+ *   메뉴 막대·한도 게이지가 "5시간 창 n% / 주간 n%" 와 리셋 시각을 그리게, 프록시가 마지막으로 받은
+ *   구독 한도 응답 헤더(anthropic-ratelimit-unified-*)를 화면용 값으로 준다.
+ *
+ * 응답: { success, data: { state, observed_at, status, representative_claim, five_hour, seven_day } }
+ *   - state               : 'ok'(한도 관측 있음) | 'none'(응답은 왔는데 한도 정보 없음 — 구독 아님) | 'unknown'(관측 없음)
+ *   - observed_at         : 마지막 관측 시각(ms) — 화면은 "n분 전 기준" 으로 보인다(프록시를 거친 응답 때만 갱신).
+ *   - five_hour·seven_day : { used_percentage(0~100), resets_at(ms), status } | null(없음·리셋 지남)
+ *   - representative_claim: 지금 묶이는 창(five_hour / seven_day)
+ *   조직 ID 는 넣지 않는다. 해석 규칙은 storage queries/usage-limits.ts.
+ *
+ * 의존성: @spyglass/storage getUsageLimits
+ * 호출 흐름: api.ts SYNC_ROUTERS → usageLimitsRouter
+ */
+
+import { getUsageLimits } from '@spyglass/storage';
+import { jsonResponse, type RouteHandler } from './_shared';
+
+export const usageLimitsRouter: RouteHandler = (_req, db, _url, path, method) => {
+  if (path !== '/api/usage/limits' || method !== 'GET') return null;
+  return jsonResponse({ success: true, data: getUsageLimits(db, Date.now()) });
+};
