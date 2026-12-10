@@ -740,7 +740,7 @@
   "docs-health.rail.scope-tip": "基于所有项目、最近 30 天",
   "usage-insights.period-today": "今天",
   "docs-health.kind.skill": "技能",
-  "docs-health.kind.agent": "代理",
+  "docs-health.kind.agent": "Agent",
   "docs-health.kind.command": "命令",
   "docs-health.kind.ghost": "旧名称",
   "docs-health.kind.other": "文档",
