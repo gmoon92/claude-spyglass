@@ -21,9 +21,11 @@
  *            auto-updater.startAutoUpdate → createCheckGate (창 포커스 확인의 최소 간격)
  */
 
-const RELEASE_PAGE_BASE = 'https://github.com/gmoon92/claude-spyglass/releases/tag/';
+/** spyglass 저장소 주소 — 릴리스 주소와 앱 메뉴 도움말 > spyglass GitHub 이 같이 쓴다(한 곳). */
+export const REPO_URL = 'https://github.com/gmoon92/claude-spyglass';
+const RELEASE_PAGE_BASE = `${REPO_URL}/releases/tag/`;
 /** 최신 릴리스 페이지 — HEAD 하면 302 Location 이 /releases/tag/vX.Y.Z 다. */
-const RELEASES_LATEST_URL = 'https://github.com/gmoon92/claude-spyglass/releases/latest';
+const RELEASES_LATEST_URL = `${REPO_URL}/releases/latest`;
 /** Location 의 태그(server version-checker.ts RELEASE_TAG_IN_LOCATION 과 같다). */
 const RELEASE_TAG_IN_LOCATION = /\/releases\/tag\/(v?\d+\.\d+\.\d+)\/?$/;
 /** GitHub 직접 확인 시간 제한 — 서버(version-checker)와 같은 10초. */
