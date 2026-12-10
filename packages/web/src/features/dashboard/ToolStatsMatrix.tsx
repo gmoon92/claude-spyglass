@@ -3,6 +3,8 @@
  *
  * 원본: assets/js/tool-stats.js renderMatrix (#metaToolStatsBody innerHTML, 6 사이트).
  *  - 1행 1도구, 6컬럼(Tool/Avg/Calls/Tokens/%/Err). 헤더 클릭 정렬(컨트롤드).
+ *  - F10(5.0.1): MCP 도구가 있으면 기본 도구 + MCP 서버별 묶음 행(도구 수·호출·실패 합)으로 나눈다(tool-stats-group.ts).
+ *    묶음 안 행 순서는 정렬 결과 그대로. MCP 도구가 없으면 묶음 없이 예전 표.
  *  - 본 컴포넌트는 동일 마크업(ts-mx-*)을 JSX 로 렌더. 산술/정렬은 tool-stats-view.ts /
  *    tool-stats-sort.ts(순수). 정렬 상태는 prop(컨트롤드 — 원본 모듈 전역 폐기, 데이터 역전).
  *  - 도구 아이콘(renderers.toolIconHtml)·정렬 헤더(renderSortHead) 는 아직 .js(P5-01/P2-03 소유)라
@@ -14,13 +16,15 @@
  * @module features/dashboard/ToolStatsMatrix
  */
 import { LoadFailed } from '../../components/LoadFailed';
-import type { ReactElement, ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { onActivateKey } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { SkeletonRows } from '../../components/Skeleton';
 import { ToolNameLabel } from '../../components/render/ToolNameLabel';
-import { computeMatrixView } from './tool-stats-view';
+import { computeMatrixView, type MatrixRowView } from './tool-stats-view';
+import { groupToolStats } from './tool-stats-group';
+import { Chevron } from '../../components/design-system/icons';
 import {
   applySort,
   fmtDur,
@@ -67,6 +71,14 @@ export function ToolStatsMatrix({
   onRetry,
 }: ToolStatsMatrixProps): ReactElement {
   const { t } = useTranslation();
+  // F10 묶음 펼침 — 첫 묶음(보통 기본 도구)만 펼친 채 시작한다(시안 groupOpen {0:true}). 누른 묶음은 그 반대로.
+  //   묶음 목록은 아래 조기 반환 뒤에야 알 수 있어, 상태에는 "누른 묶음" 만 들고 첫 묶음 기본값과 합쳐 판정한다.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleGroup = (key: string): void => setToggled((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
   // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
   if (loading && (!stats || stats.length === 0)) {
     return <SkeletonRows rows={6} className="ts-mx-skeleton" />;
@@ -83,36 +95,13 @@ export function ToolStatsMatrix({
   }
 
   const sorted = applySort(stats, sort.key, sort.dir);
+  // 막대 길이는 표 전체 기준(묶음을 나눠도 같은 길이 척도) — computeMatrixView 가 전체 행으로 max 를 잡는다.
   const view = computeMatrixView(sorted);
+  // F10: MCP 도구가 있으면 기본 도구 + 서버별 묶음. 없으면 null(평평한 표).
+  const groups = groupToolStats(sorted);
 
-  return (
-    <div className="ts-mx">
-      <div className="ts-mx-head">
-        {HEADERS.map((h) => {
-          const state = sortState(sort, h.key);
-          const dirCls = state === 'idle' ? '' : state === 'asc' ? 'sort-asc' : 'sort-desc';
-          const cls = `ts-mx-cell ${h.cls} sortable ${dirCls}`.trim();
-          const label = t(h.label);
-          return (
-            <div
-              key={h.key}
-              data-ts-sort={h.key}
-              data-tip={t(`${h.label}-title`)}
-              className={cls}
-              tabIndex={0}
-              role="columnheader"
-              aria-sort={ariaSortValue(sort, h.key)}
-              onClick={onSort ? () => onSort(h.key) : undefined}
-              onKeyDown={onSort ? onActivateKey<HTMLDivElement>(() => onSort(h.key)) : undefined}
-            >
-              {label}
-            </div>
-          );
-        })}
-      </div>
-      <div className="ts-mx-body">
-        {view.rows.map((r, i) => (
-          <div className="ts-mx-row" key={i}>
+  const rowEl = (r: MatrixRowView, row: ToolStatRow | undefined, key: string): ReactElement => (
+          <div className="ts-mx-row" key={key}>
             <div className="ts-mx-cell ts-mx-tool">
               {renderIcon?.(r.toolName)}
               <span className="ts-mx-tool-name" data-tip={r.toolName}>
@@ -155,7 +144,7 @@ export function ToolStatsMatrix({
               </span>
             </div>
             <div className="ts-mx-cell ts-mx-num">
-              <span className="ts-mx-val">{fmtToken((stats && sorted[i]?.total_tokens) ?? 0)}</span>
+              <span className="ts-mx-val">{fmtToken(row?.total_tokens ?? 0)}</span>
               <span className="ts-mx-sub">{r.tokPct.toFixed(1)}%</span>
             </div>
             <div className="ts-mx-cell ts-mx-num">
@@ -179,7 +168,64 @@ export function ToolStatsMatrix({
               )}
             </div>
           </div>
-        ))}
+  );
+
+  return (
+    <div className="ts-mx">
+      <div className="ts-mx-head">
+        {HEADERS.map((h) => {
+          const state = sortState(sort, h.key);
+          const dirCls = state === 'idle' ? '' : state === 'asc' ? 'sort-asc' : 'sort-desc';
+          const cls = `ts-mx-cell ${h.cls} sortable ${dirCls}`.trim();
+          const label = t(h.label);
+          return (
+            <div
+              key={h.key}
+              data-ts-sort={h.key}
+              data-tip={t(`${h.label}-title`)}
+              className={cls}
+              tabIndex={0}
+              role="columnheader"
+              aria-sort={ariaSortValue(sort, h.key)}
+              onClick={onSort ? () => onSort(h.key) : undefined}
+              onKeyDown={onSort ? onActivateKey<HTMLDivElement>(() => onSort(h.key)) : undefined}
+            >
+              {label}
+            </div>
+          );
+        })}
+      </div>
+      <div className="ts-mx-body">
+        {groups === null
+          ? view.rows.map((r, i) => rowEl(r, sorted[i], String(i)))
+          : groups.map((g, gi) => {
+              const open = (gi === 0) !== toggled.has(g.key);
+              return (
+                <div className="ts-mx-group" key={g.key}>
+                  <button
+                    type="button"
+                    className="ts-mx-group-row"
+                    data-ts-group={g.key}
+                    aria-expanded={open}
+                    onClick={() => toggleGroup(g.key)}
+                  >
+                    <Chevron dir={open ? 'down' : 'right'} />
+                    {g.server ? renderIcon?.(g.rows[0]?.tool_name ?? '') : null}
+                    <b className="ts-mx-group-name">{g.server ?? t('ui:tool-stats.group.builtin')}</b>
+                    {g.server ? <span className="ts-mx-group-tag">{t('ui:tool-stats.group.mcp-tag')}</span> : null}
+                    <span className="ts-mx-group-meta">
+                      <span className="data-num">{t('ui:tool-stats.group.tools', { count: g.rows.length })}</span>
+                      <span className="data-num">{t('ui:tool-stats.group.calls', { count: g.calls })}</span>
+                      <span className={`data-num${g.errors ? ' ts-mx-group-err' : ''}`}>{t('ui:tool-stats.group.errors', { count: g.errors })}</span>
+                    </span>
+                  </button>
+                  {open ? g.rows.map((row) => {
+                    const idx = sorted.indexOf(row);
+                    return rowEl(view.rows[idx], row, `${g.key}:${idx}`);
+                  }) : null}
+                </div>
+              );
+            })}
       </div>
     </div>
   );
