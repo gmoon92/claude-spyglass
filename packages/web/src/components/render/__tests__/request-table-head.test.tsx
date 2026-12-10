@@ -59,3 +59,20 @@ describe('RequestTableHead — 열 정렬(AS-13, 선택)', () => {
     expect(html).toMatch(/<th[^>]*data-cell="duration"[^>]*aria-sort="ascending"/);
   });
 });
+
+// 5.0.0 S5(디자이너 4 대조): 정렬 방향 표시는 글자 ' ↓'(CSS ::after)가 아니라 공용 Chevron 12px 아이콘.
+describe('RequestTableHead — 정렬 방향 아이콘', () => {
+  it('켜진 열 단추에 Chevron(내림 down·오름 up 12px), 꺼진 열에는 없다', () => {
+    const desc = renderToStaticMarkup(<table><RequestTableHead sort={{ key: 'out', dir: 'desc' }} onSort={() => {}} /></table>);
+    expect(desc).toMatch(/data-sort-key="out"[^>]*>[^<]*<svg[^>]*data-dir="down"[^>]*width="12"/);
+    expect(desc).not.toMatch(/data-sort-key="duration"[^>]*>[^<]*<svg/);
+    const asc = renderToStaticMarkup(<table><RequestTableHead sort={{ key: 'out', dir: 'asc' }} onSort={() => {}} /></table>);
+    expect(asc).toMatch(/data-sort-key="out"[^>]*>[^<]*<svg[^>]*data-dir="up"/);
+  });
+  it('CSS 의 글자 화살표(::after ↓·↑)를 쓰지 않는다', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const css = readFileSync(join(__dirname, '../../../../assets/css/table.css'), 'utf8');
+    expect(css).not.toMatch(/th-sort::after/);
+  });
+});
