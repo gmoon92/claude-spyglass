@@ -81,6 +81,8 @@ import {
   restartGraphSyncWorker,
   getGraphDir,
   getServerConfigPath,
+  getLadybugClientStatus,
+  type LadybugClientStatus,
 } from '@spyglass/storage-graph';
 import { PORT, DB_PATH } from '../runtime/config';
 
@@ -240,6 +242,8 @@ async function handleDiag(db: Database): Promise<Response> {
     configFile: string;
     circuit: { state: string; consecutiveFailures: number; fallbackRate: number };
     sync: ReturnType<typeof getSyncWorkerStatus>;
+    /** 그래프 DB 클라이언트 — failed 면 회로·동기화가 정상이어도 읽지 못한다(설정 그래프 줄 "멈춤", P2). */
+    client: LadybugClientStatus;
     cacheDir: string;
     cacheSizeBytes: number | null;
   };
@@ -254,6 +258,7 @@ async function handleDiag(db: Database): Promise<Response> {
         fallbackRate: Number(breaker.getFallbackRate().toFixed(3)),
       },
       sync: getSyncWorkerStatus(),
+      client: getLadybugClientStatus(),
       cacheDir,
       cacheSizeBytes: await dirSizeBytes(cacheDir).catch(() => null),
     };
@@ -265,6 +270,7 @@ async function handleDiag(db: Database): Promise<Response> {
       sync: { running: false, cursor: null, lastErrorMessage: String(err) } as unknown as ReturnType<
         typeof getSyncWorkerStatus
       >,
+      client: getLadybugClientStatus(),
       cacheDir: join(homedir(), '.spyglass', 'graph'),
       cacheSizeBytes: null,
     };

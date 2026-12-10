@@ -138,6 +138,11 @@
         "parse-error-hint": "application.yml 형식을 고친 뒤 서버를 다시 시작하세요",
         "ignored-keys": "설정 파일에 적혀 있지만 쓰이지 않는 키 {count}개: {keys}",
         "ignored-keys-hint": "지금 버전에서 없어졌거나 이름이 틀린 키입니다. application.yml 에서 지우세요. 바른 이름은 spyglass config 로 확인할 수 있습니다"
+      },
+      "graph": {
+        "ready": "관계 그래프 정상",
+        "unreadable": "관계 그래프를 읽지 못합니다 — 기록은 그대로 쌓입니다 ({error})",
+        "unreadable-hint": "설정 화면 > 관계 그래프에서 [다시 시작]을 누르세요. 계속되면 서버 로그의 [graph-client] 줄을 확인하세요"
       }
     }
   },

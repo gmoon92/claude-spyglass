@@ -1,5 +1,5 @@
 /**
- * cli/checks/status.ts — `spyglass doctor` 의 상태 줄 5개(버전·훅·프록시·디스크·설정 파일). 화면과 같은 판정(B7).
+ * cli/checks/status.ts — `spyglass doctor` 의 상태 줄 6개(버전·훅·프록시·디스크·설정 파일·관계 그래프). 화면과 같은 판정(B7).
  *
  * 책임:
  *   - loadStatusReport: 떠 있는 서버의 GET /api/status 를 먼저 쓴다(화면과 똑같은 값 — 버전 확인 결과 포함).

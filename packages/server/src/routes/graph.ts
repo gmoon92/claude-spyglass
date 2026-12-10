@@ -36,6 +36,7 @@ import {
   getCircuitBreaker,
   getSyncWorkerStatus,
   getLadybugClient,
+  getLadybugClientStatus,
   bfsTurnsNear,
   getUnifiedFlow,
   resurrectDeadLetters,
@@ -220,7 +221,7 @@ async function handleUnifiedFlow(url: URL, db: Database): Promise<Response> {
   if (!breaker.allowsTraffic()) {
     return jsonResponse({
       success: true,
-      data: emptyUnifiedFlow(centerKind, centerName, 'circuit open'),
+      data: emptyUnifiedFlow(centerKind, centerName, 'circuit open', true),
     });
   }
 
@@ -236,17 +237,24 @@ async function handleUnifiedFlow(url: URL, db: Database): Promise<Response> {
     console.warn(`[graph-route] unified-flow failed: ${err}`);
     return jsonResponse({
       success: true,
-      data: emptyUnifiedFlow(centerKind, centerName, `graph DB unavailable: ${err instanceof Error ? err.message : String(err)}`),
+      data: emptyUnifiedFlow(centerKind, centerName, `graph DB unavailable: ${err instanceof Error ? err.message : String(err)}`, true),
     });
   }
 }
 
+/**
+ * 빈 응답. unavailable=true 는 "그래프를 읽지 못함"(회로 열림·클라이언트 실패) — 화면은 "호출 이력이 아직 없습니다" 가 아니라
+ * "관계 그래프를 읽지 못했습니다" 를 보인다(P2, CON-019: 데이터 없음과 읽지 못함을 같은 문구로 보이지 않는다).
+ * 표(/api/meta-docs)는 SQLite 라 같은 시각에 호출 수가 보일 수 있다 — 출처가 다르다.
+ */
 function emptyUnifiedFlow(
   centerKind: MetaDocKind | null,
   centerName: string | null,
   note: string,
-): UnifiedFlowResult & { note: string } {
+  unavailable = false,
+): UnifiedFlowResult & { note: string; unavailable?: true } {
   return {
+    ...(unavailable ? { unavailable: true as const } : {}),
     nodes: [],
     edges: [],
     columns: [],
@@ -797,6 +805,8 @@ function handleStatus(): Response {
         fallbackRate: Number(circuit.getFallbackRate().toFixed(3)),
       },
       sync: worker,
+      // 클라이언트를 열지 못하면(failed) 회로·동기화가 정상이어도 그래프를 읽을 수 없다(P2).
+      client: getLadybugClientStatus(),
     },
   });
 }

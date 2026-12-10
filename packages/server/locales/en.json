@@ -138,6 +138,11 @@
         "parse-error-hint": "Fix application.yml and restart the server",
         "ignored-keys": "{count} key(s) in the settings file are not used: {keys}",
         "ignored-keys-hint": "These keys were removed in this version or are misspelled. Delete them from application.yml. You can check the correct names with spyglass config"
+      },
+      "graph": {
+        "ready": "Relationship graph OK",
+        "unreadable": "Can't read the relationship graph — records are still saved ({error})",
+        "unreadable-hint": "Press [Restart] under Settings > Relationship graph. If it persists, check the [graph-client] line in the server log"
       }
     }
   },

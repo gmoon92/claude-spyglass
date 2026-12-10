@@ -31,6 +31,7 @@ function healthy(): StatusInputs {
     proxy: { shell: 'zsh', installed: true, corrupted: false, lastRequestAt: NOW - 2 * MIN, bypassedSessions: 0, windowSeconds: 86400 },
     disk: { status: 'ok', freeBytes: 50e9, warnBytes: 1024 * 1024 * 1024, criticalBytes: 200 * 1024 * 1024 },
     config: { path: '/h/.spyglass/config/application.yml', exists: true, error: null, ignoredKeys: [] },
+    graph: { client: 'ready', error: null, circuit: 'CLOSED' },
   };
 }
 
@@ -55,8 +56,8 @@ describe('evaluateStatus — 전체', () => {
     const r = evaluateStatus(healthy());
     expect(r.overall).toBe('ok');
     expect(r.checkedAt).toBe(NOW);
-    expect(r.items.map((i) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config']);
-    expect(r.items.map((i) => i.reason)).toEqual(['up-to-date', 'receiving', 'receiving', 'enough', 'valid']);
+    expect(r.items.map((i) => i.id)).toEqual(['version', 'hooks', 'proxy', 'disk', 'config', 'graph']);
+    expect(r.items.map((i) => i.reason)).toEqual(['up-to-date', 'receiving', 'receiving', 'enough', 'valid', 'ready']);
     expect(r.items.every((i) => i.fix === null)).toBe(true);
   });
 
@@ -89,6 +90,22 @@ describe('version', () => {
   });
   it('아직 확인 전이면 정상(checking)', () => {
     expect(pick(withPatch({ version: { checkStatus: 'pending', latestTag: null } }), 'version')).toEqual({ level: 'ok', reason: 'checking', fix: null });
+  });
+});
+
+describe('graph (P2) — 읽지 못함을 정상처럼 보이지 않는다', () => {
+  it('클라이언트를 열지 못하면 주의 · unreadable · 설정 그래프 줄로 + 사유', () => {
+    const input = withPatch({ graph: { client: 'failed', error: 'ENOTDIR: not a directory' } });
+    expect(pick(input, 'graph')).toEqual({ level: 'warn', reason: 'unreadable', fix: 'settings#graph' });
+    expect(evaluateStatus(input).items[5].detail).toMatchObject({ error: 'ENOTDIR: not a directory', circuit: 'CLOSED' });
+    expect(evaluateStatus(input).overall).toBe('warn');
+  });
+  it('회로가 열려 있어도 읽지 못함', () => {
+    expect(pick(withPatch({ graph: { circuit: 'OPEN' } }), 'graph').reason).toBe('unreadable');
+  });
+  it('아직 열기 전(idle)·반쯤 열림은 정상 — 기동 직후를 문제로 보이지 않는다', () => {
+    expect(pick(withPatch({ graph: { client: 'idle' } }), 'graph')).toEqual({ level: 'ok', reason: 'ready', fix: null });
+    expect(pick(withPatch({ graph: { circuit: 'HALF_OPEN' } }), 'graph').level).toBe('ok');
   });
 });
 

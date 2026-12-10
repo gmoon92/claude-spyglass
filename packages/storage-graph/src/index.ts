@@ -69,6 +69,8 @@ export {
   LadybugUnavailableError,
   getLadybugClient,
   closeLadybugClient,
+  getLadybugClientStatus,
+  type LadybugClientStatus,
   type LadybugQueryResult,
 } from './client';
 
