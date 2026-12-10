@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { mergedData, ruleOnlyData } from '../../../test-support/docs-health-fixture';
 import { parseDocsHealth, type DocsHealth, type DocsHealthState } from '../../../lib/docs-health-api';
@@ -90,6 +92,13 @@ describe('요약 띠와 손볼 문서', () => {
   it('명령 서명과 규칙 범위는 가리기 대상', () => {
     expect(h).toMatch(/class="[^"]*dh-masked[^"]*"[^>]*>git push</);
     expect(h).toMatch(/data-basis="scope"[\s\S]*?dh-masked/);
+  });
+  it('긴 명령 서명은 칸을 넘지 않고 말줄임, 전체는 툴팁(검증 발견 1)', () => {
+    expect(h).toMatch(/class="dh-sig dh-masked" data-tip="git push"/);
+    const css = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
+    expect(css).toMatch(/\.dh-sig\s*\{[^}]*max-width:\s*100%[^}]*\}/);
+    expect(css).toMatch(/\.dh-sig\s*\{[^}]*text-overflow:\s*ellipsis[^}]*\}/);
+    expect(css).toMatch(/\.dh-sigs\s*\{[^}]*min-width:\s*0[^}]*\}/);
   });
   it('이름이 바뀐 문서 묶음', () => {
     const g = h.slice(h.indexOf('data-group="ghost"'));

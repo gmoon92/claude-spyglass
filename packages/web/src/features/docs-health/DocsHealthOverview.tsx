@@ -272,7 +272,7 @@ function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean;
         </span>
         <span className="dh-meter" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
         <span className="dh-sigs">
-          {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`}>{s}</code>)}
+          {hit.signatures.map((s) => <code key={s} className={`dh-sig ${DH_MASK_CLASS}`} data-tip={s}>{s}</code>)}
         </span>
       </button>
       <span role="cell" className="dh-col-num" data-col="called">{hit.called_turns}</span>

@@ -1240,7 +1240,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-col-num { text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 .dh-row-main {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2);
-  min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  min-width: 0; overflow: hidden; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .dh-row-static .dh-row-main { cursor: default; }
 .dh-row:has(> .dh-row-main:hover), .dh-row:has(> .dh-row-main:focus-visible) { background: var(--raised); }
@@ -1250,8 +1250,9 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-sentence { color: var(--text-2); font-size: 12px; }
 .dh-meter { display: inline-block; width: 72px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .dh-meter i { display: block; height: 100%; background: var(--text-3); }
-.dh-sigs { display: inline-flex; gap: var(--space-1); flex-wrap: wrap; }
-.dh-sig { padding: 0 4px; border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text-3); font-family: var(--font-data); font-size: 11px; }
+/* 끊을 자리 없는 긴 서명이 옆 숫자 칸을 덮지 않게 줄어들고 말줄임(전체는 data-tip). */
+.dh-sigs { display: inline-flex; gap: var(--space-1); flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.dh-sig { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text-3); font-family: var(--font-data); font-size: 11px; }
 .dh-go { color: var(--text-3); font-size: 12px; white-space: nowrap; }
 .dh-go::after { content: ' ›'; }
 .dh-row-broad .dh-doc-name { font-weight: 500; }
