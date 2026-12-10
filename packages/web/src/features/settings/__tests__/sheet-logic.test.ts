@@ -57,33 +57,12 @@ describe('공통', () => {
 });
 
 describe('버전 줄', () => {
-  it('brew 설치에서 업데이트가 있으면 명령을 문구에 담고 버튼은 명령 복사다', () => {
-    const line = versionLine(findItem(STATUS_EXAMPLE, 'version')!, rel);
-    expect(line.labelVars).toEqual({ version: '4.14.0' });
-    expect(line.messageKey).toBe('ui:status.version.update-available');
-    expect(line.messageVars).toMatchObject({ latestTag: 'v4.14.1' });
-    expect(line.hintKey).toBe(`${K}.hint.version.update-available-brew`);
-    expect(line.hintVars).toMatchObject({ cmd: 'brew upgrade spyglass' });
-    expect(line.action).toMatchObject({ kind: 'copy', text: 'brew upgrade spyglass' });
-  });
-
-  it('git 설치에서 업데이트가 있으면 업데이트 창을 여는 버튼', () => {
-    const line = versionLine(findItem(withItem('version', { detail: { updateChannel: 'git' } }), 'version')!, rel);
-    expect(line.messageKey).toBe('ui:status.version.update-available');
-    expect(line.hintKey).toBeUndefined();
-    expect(line.action?.kind).toBe('open-update');
-  });
-
-  it('데스크톱 앱: 브라우저에서 보면 앱에서 누르라는 안내만(버튼 없음)', () => {
-    const line = versionLine(findItem(withItem('version', { detail: { updateChannel: 'packaged' } }), 'version')!, rel);
-    expect(line.hintKey).toBe(`${K}.hint.version.update-available-auto`);
-    expect(line.action).toBeUndefined();
-  });
-
-  it('데스크톱 앱 안에서 앱이 업데이트를 제안하면 [업데이트] 버튼(누르면 설치 후 다시 시작)', () => {
-    const item = findItem(withItem('version', { detail: { updateChannel: 'packaged' } }), 'version')!;
-    const line = versionLine(item, rel, { desktopUpdate: true });
-    expect(line.action).toEqual({ kind: 'desktop-update', labelKey: `${K}.action.update` });
+  it('업데이트가 있으면 설치 방식과 상관없이 [업데이트] 가 확인 창을 연다(명령·앱 분기는 창이 정한다)', () => {
+    for (const updateChannel of ['git', 'brew', 'packaged'] as const) {
+      const line = versionLine(findItem(withItem('version', { detail: { updateChannel } }), 'version')!, rel);
+      expect(line.action).toEqual({ kind: 'open-update', labelKey: `${K}.action.update` });
+      expect(line.hintKey).toBeUndefined();
+    }
   });
 
   it('확인 실패는 마지막 확인 시각과 다시 확인 버튼', () => {

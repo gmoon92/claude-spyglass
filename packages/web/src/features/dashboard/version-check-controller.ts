@@ -2,7 +2,7 @@
 //
 // 원본: version-check.js refreshBadge(:347-387) + setInterval(refreshBadge, 10min)(:595).
 //   use-sse.ts createSSEController 선례 — fetch·interval 을 React 무의존 주입형 클로저로 추출한다.
-//   순수 상태 결정(resolveBadgeState)은 version-check-logic SSoT 재사용(재구현 금지).
+//   순수 상태 결정은 features/update/update-model(resolveUpdateInfo·resolveBadge) 재사용(재구현 금지).
 //
 // 신규 계약(원본 대비):
 //   - fetchVersion 주입 — /api/version 호출을 외부에서 주입(테스트 시 가짜 주입, 타이머/네트워크 무의존).
@@ -11,7 +11,11 @@
 //
 // 레이어: features leaf(주입형, 무전역). useVersionCheck(React)가 이 컨트롤러를 effect 로 감싼다.
 
-import { resolveBadgeState, type BadgeState, type VersionCheckStatus } from './version-check-logic';
+import type { UpdateInfo } from '@spyglass/types';
+import { resolveBadge, resolveUpdateInfo, type BadgeKind } from '../update/update-model';
+
+/** 서버 /api/version 의 확인 상태(packages/server/src/version-checker.ts VersionCheckStatus 1:1). */
+export type VersionCheckStatus = 'pending' | 'ok' | 'failed';
 
 /** /api/version 응답 data 형태(version-check.js cache 1:1, 모두 옵셔널 — 트랙 A 미적용 호환). */
 export interface VersionPayload {
@@ -31,6 +35,8 @@ export interface VersionPayload {
   updateChannel?: string;
   /** 서버가 최신 태그를 조회하는 중 — 이 응답 값은 조회 전 값이라 잠시 뒤 한 번 더 받는다. 옛 서버엔 없음. */
   checking?: boolean;
+  /** 업데이트 흐름 묶음(@spyglass/types UpdateInfo). 옛 서버엔 없음 — update-model 이 옛 필드로 같은 모양을 만든다. */
+  update?: unknown;
 }
 
 /**
@@ -44,7 +50,11 @@ export interface FetchVersionOptions {
 
 /** 배지 뷰모델 — 상태 + 표시용 버전(컴포넌트 controlled props 로 전달). */
 export interface VersionViewState {
-  badge: BadgeState;
+  /** 배지 — 서버 값 기준. 앱 다리 값을 합친 최종 배지는 use-update-flow 가 다시 정한다. */
+  badge: BadgeKind;
+  /** 서버 판정 업데이트 묶음(앱 다리 합치기 전). */
+  update?: UpdateInfo;
+  checkStatus?: VersionCheckStatus;
   currentVersion?: string;
   runningVersion?: string;
   latestTag?: string;
@@ -65,7 +75,7 @@ export interface VersionCheckDeps {
 }
 
 export interface VersionCheckController {
-  /** 1회 갱신 — fetchVersion → resolveBadgeState → onState/onCache/onShallow. 받은 payload(없으면 null). stop 후 no-op. */
+  /** 1회 갱신 — fetchVersion → resolveUpdateInfo·resolveBadge → onState/onCache/onShallow. 받은 payload(없으면 null). stop 후 no-op. */
   refresh: () => Promise<VersionPayload | null>;
   /** 지금 다시 확인([다시 확인]) — 서버에 재확인을 요청하고, 조회가 끝날 때까지(최대 약 10초) 다시 받아 배지를 바꾼다. */
   recheckNow: () => Promise<void>;
@@ -85,14 +95,13 @@ const RECHECK_NOW_MAX_POLLS = 10;
 /**
  * 버전 폴링 컨트롤러 — fetchVersion 결과를 배지/캐시/shallow 통지로 결선한다.
  * refreshBadge(:347-387) 의 분기를 1:1 보존:
- *   - 응답 null → cache 있으면 latest, 없으면 loading 유지.
- *   - updateChannel 은 resolveBadgeState 가 채널별 상태로 나눈다(brew-available·auto-update). shallow 경고는 git 만.
- *   - 정상 → resolveBadgeState(currentVersion/latestTag/updateAvailable) + shallow 토글.
+ *   - 응답 null(서버가 다시 시작하는 중 등) → 마지막 화면 그대로(없으면 loading).
+ *   - 정상 → resolveUpdateInfo(update 묶음, 옛 서버는 옛 필드) → resolveBadge + shallow 토글(git 만).
  */
 export function createVersionCheckController(deps: VersionCheckDeps): VersionCheckController {
   const { fetchVersion, onState, onCache, onShallow, intervalMs = DEFAULT_INTERVAL_MS } = deps;
 
-  let cache: VersionPayload | null = null;
+  let lastView: VersionViewState | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
   let followup: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
@@ -112,34 +121,24 @@ export function createVersionCheckController(deps: VersionCheckDeps): VersionChe
     if (stopped) return null;
 
     if (!payload) {
-      // 응답 없음 — cache 있으면 latest, 없으면 loading(원본 catch/!ok 분기 1:1).
-      if (cache?.currentVersion) {
-        onState({ badge: 'latest', currentVersion: cache.currentVersion, latestTag: cache.latestTag });
-      } else {
-        onState({ badge: 'loading' });
-      }
+      // 받지 못함(서버가 다시 시작하는 중 등) — 마지막 화면을 그대로 둔다. "업데이트 중…" 이 "최신" 으로 바뀌지 않게.
+      onState(lastView ?? { badge: 'loading' });
       return null;
     }
 
-    cache = payload;
     onCache?.(payload);
 
-    const badge = resolveBadgeState({
-      currentVersion: payload.currentVersion,
-      latestTag: payload.latestTag,
-      updateAvailable: payload.updateAvailable,
-      restartRequired: payload.restartRequired,
+    const update = resolveUpdateInfo(payload);
+    lastView = {
+      badge: resolveBadge(update, payload.checkStatus, Boolean(payload.runningVersion ?? payload.currentVersion)),
+      update,
       checkStatus: payload.checkStatus,
-      updateChannel: payload.updateChannel,
-    });
-    onState({
-      badge,
       currentVersion: payload.currentVersion,
       runningVersion: payload.runningVersion,
       latestTag: payload.latestTag,
       lastCheckedAt: payload.lastCheckedAt,
-    });
-    // shallow clone 경고는 git pull 로 업데이트하는 git 채널에서만 의미가 있다(brew·데스크톱은 git 저장소가 아님).
+    };
+    onState(lastView);
     const isGit = !payload.updateChannel || payload.updateChannel === 'git';
     onShallow?.(isGit && Boolean(payload.isShallowRepository));
 

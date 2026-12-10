@@ -26,7 +26,6 @@
  * @module features/settings/SettingsSheet
  */
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
-import { useDesktopUpdate } from '../../lib/desktop-update';
 import { useTranslation } from 'react-i18next';
 import { fmtRelative } from '../../lib/formatters';
 import { formatBytes } from '../../lib/settings-format';
@@ -183,10 +182,8 @@ export function SettingsSheet({
   const { t: tBase } = useTranslation();
   const t: T = (key, vars) => tBase(key, vars) as unknown as string;
   const openModal = useVersionStore((s) => s.openModal);
-  const openUpdate = onOpenUpdate ?? openModal;
-  // 데스크톱 앱 안이면 앱의 업데이트 제안 — [업데이트] 를 누르면 앱이 설치 후 다시 시작한다(브라우저에서는 null).
-  const desktopUpdate = useDesktopUpdate();
-  const desktopOffer = desktopUpdate.state?.available === true && !desktopUpdate.state.installing;
+  const openStoreUpdate = useCallback(() => openModal(false), [openModal]);
+  const openUpdate = onOpenUpdate ?? openStoreUpdate;
 
   // 다시 읽다 실패해도 줄이 사라지지 않게 이전 값을 둔다. 첫 읽기 실패(서버에 API 없음 등)는 data=null.
   const status = useStatus({ keepLastOnError: true });
@@ -228,7 +225,7 @@ export function SettingsSheet({
       ? b.sqlite.dbSizeBytes + (b.diag?.graph.cacheSizeBytes ?? 0)
       : null;
     return {
-      version: version ? versionLine(version, fmtRelative, { desktopUpdate: desktopOffer }) : null,
+      version: version ? versionLine(version, fmtRelative) : null,
       connection: data
         ? [
             ...(hooks ? [hooksLine(hooks, fmtRelative)] : []),
@@ -239,7 +236,7 @@ export function SettingsSheet({
       // 훅 이벤트를 받은 적이 있으면 Claude Code·curl 은 훅 셸에 있다 — 서버 PATH 기준 도구 없음 오경보를 막는다.
       extra: conditionalLines(b?.diag ?? null, b?.ladybug ?? null, typeof hooks?.detail.lastEventAt === 'number'),
     };
-  }, [status.data, b, desktopOffer]);
+  }, [status.data, b]);
 
   // ── 앵커로 스크롤 — 줄이 그려진 뒤 한 번 ─────────────────────────────────────
   const ready = !!status.data;
@@ -309,7 +306,6 @@ export function SettingsSheet({
     (line: SheetLine, action: SheetAction) => {
       if (action.kind === 'copy') onCopy(action.text ?? '');
       else if (action.kind === 'open-update') openUpdate();
-      else if (action.kind === 'desktop-update') desktopUpdate.apply();
       else if (action.kind === 'recheck') recheck();
       else if (action.kind === 'restart-graph') {
         setResults(({ [line.id]: _drop, ...rest }) => rest);
@@ -317,7 +313,7 @@ export function SettingsSheet({
       } else if (touches(action.kind).hooks || touches(action.kind).proxy) void openPreview(line.id, action.kind);
       else void runInstall(line.id, action.kind);
     },
-    [onCopy, openUpdate, recheck, runInstall, openPreview, desktopUpdate.apply],
+    [onCopy, openUpdate, recheck, runInstall, openPreview],
   );
 
   const confirmGraphRestart = useCallback(async () => {

@@ -11,7 +11,7 @@
  *  - tool-stats.js         → ToolStatsMatrix + tool-stats-sort.ts + tool-stats-view.ts
  *  - system-prompt-library.js → SystemPromptLibrary + syslib-sort.ts
  *  - metrics-api.js        → metrics-fetchers.ts(fetchModelUsage/fetchToolCategories)
- *  - version-check.js      → version-check-logic.ts(순수 helpers — DOM 모달은 후속)
+ *  - version-check.js      → features/update/update-model.ts(업데이트 흐름 판정)
  *  - infra.js              → infra-state.ts(scroll-lock 카운터 순수부)
  *  - request-types.js      → request-types.ts(subTypeOf/isAnchorTool 동치)
  *  - tool-colors.js        → tool-colors.ts(getToolColor 동치)
@@ -75,12 +75,9 @@ export {
 export { fetchModelUsage, fetchToolCategories, buildMetricQuery } from './metrics-fetchers';
 
 // ── version-check / infra / request-types / tool-colors ──
-export { normalizeTag, isSameVersion, resolveBadgeState, tSafe } from './version-check-logic';
-export type { BadgeState } from './version-check-logic';
 // version-check 모달/배지/폴링 (P4-09 chrome 이식)
 export { UpdateBadge, type UpdateBadgeProps } from './UpdateBadge';
-export { SidebarVersionFooter } from './SidebarVersionFooter';
-export { UpdateModal, type UpdateModalProps } from './UpdateModal';
+export { SidebarVersionFooter, StoreUpdateBadge } from './SidebarVersionFooter';
 export {
   createVersionCheckController,
   type VersionPayload,

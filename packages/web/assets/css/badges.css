@@ -729,35 +729,52 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   min-width: 0;
 }
 
-/* 아이콘 토글 — 모디파이어별로 1종만 노출 (마크업엔 3종 SVG 모두 존재) */
+/* 아이콘 토글 — 모디파이어별로 1종만 노출(마크업엔 상태별 SVG 가 모두 있다).
+   업데이트 흐름(update-flow-plan, 2026-12): 업데이트 상태는 update·updating 둘뿐이다. "설치됨 · 재시작 필요" 같은
+   중간 상태는 update 로 보인다. 그 밖은 latest·check-failed·loading — 확인 실패는 경고하지 않는다(설정에서만 말함). */
 .update-badge-icon { display: none; }
-.update-badge--available .update-badge-icon--available { display: block; }
-.update-badge--latest    .update-badge-icon--latest    { display: block; }
-.update-badge--loading   .update-badge-icon--loading   { display: block; }
+.update-badge--update       .update-badge-icon--update       { display: block; }
+.update-badge--updating     .update-badge-icon--updating     { display: block; }
+.update-badge--latest       .update-badge-icon--latest       { display: block; }
+.update-badge--check-failed .update-badge-icon--loading      { display: block; }
+.update-badge--loading      .update-badge-icon--loading      { display: block; }
 
-/* ── 상태 A: AVAILABLE ─ accent 톤, 클릭 유도 ─────────────────────────────── */
-.update-badge--available {
+/* ── UPDATE ─ accent 톤, 클릭 → 확인 창 ─────────────────────────────────── */
+.update-badge--update {
   background: var(--accent-dim);
   color: var(--accent);
   border-color: var(--accent-border);
 }
-.update-badge--available:hover  { background: var(--accent-bg-medium); }
-.update-badge--available:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+.update-badge--update:hover  { background: var(--accent-bg-medium); }
+.update-badge--update:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
 
-/* ── 상태 B: LATEST ─ 중립 톤, 정보 표시 (클릭 비활성) ───────────────────── */
-.update-badge--latest {
+/* ── UPDATING ─ accent 글자 + 돌아가는 아이콘, 클릭 → 진행 창 ───────────── */
+.update-badge--updating {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+.update-badge--updating:hover { background: var(--accent-dim); }
+.update-badge--updating:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
+.update-badge--updating .update-badge-icon--updating { animation: update-spin 1.2s linear infinite; }
+
+/* ── LATEST / CHECK-FAILED ─ 중립 톤, 정보 표시(클릭 비활성) ───────────── */
+.update-badge--latest,
+.update-badge--check-failed {
   background: var(--surface);
   color: var(--text-muted);
   border-color: var(--border);
   cursor: default;
 }
-/* latest 상태의 hover는 베이스와 동일 톤 — "변화 없음"을 시각으로 전달 */
-.update-badge--latest:hover { background: var(--surface); color: var(--text-muted); }
-.update-badge--latest:focus-visible { outline: 1px solid var(--border); outline-offset: 1px; }
-/* 미세한 성공 시그널 — 체크 아이콘에만 green 톤. 텍스트는 중립 유지하여 시선 분산 방지. */
+/* hover 는 베이스와 동일 톤 — "변화 없음"을 시각으로 전달 */
+.update-badge--latest:hover,
+.update-badge--check-failed:hover { background: var(--surface); color: var(--text-muted); }
+.update-badge--latest:focus-visible,
+.update-badge--check-failed:focus-visible { outline: 1px solid var(--border); outline-offset: 1px; }
+/* 미세한 성공 시그널 — 체크 아이콘은 확인에 성공했을 때만(latest). 확인 실패는 중립 도트로 "최신" 이라 단정하지 않는다. */
 .update-badge--latest .update-badge-icon--latest { color: var(--green); opacity: 0.8; }
 
-/* ── 상태 C: LOADING ─ 진입 직후 자리잡기 placeholder ─────────────────────── */
+/* ── LOADING ─ 진입 직후 자리잡기 placeholder ───────────────────────────── */
 .update-badge--loading {
   background: var(--surface);
   color: var(--text-dim);
@@ -772,60 +789,13 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   0%, 100% { opacity: 0.7; }
   50%      { opacity: 1.0; }
 }
-
-/* ── 상태 D~G (A1, 2026-12): 확인 실패·재시작 필요·채널별(brew·데스크톱) ─────────
-   기존 A~C 규칙은 그대로 두고 덧붙인다. 아이콘은 마크업의 SVG 클래스를 상태별로 1종만 노출. */
-.update-badge--brew-available .update-badge-icon--brew-available { display: block; }
-.update-badge--app-update     .update-badge-icon--app-update     { display: block; }
-.update-badge--app-pending    .update-badge-icon--app-pending    { display: block; }
-.update-badge--app-updating   .update-badge-icon--app-updating   { display: block; }
-.update-badge--restart        .update-badge-icon--restart        { display: block; }
-.update-badge--check-failed   .update-badge-icon--check-failed   { display: block; }
-
-/* D: BREW-AVAILABLE ─ available 과 같은 accent 톤(클릭 → 명령 복사) */
-.update-badge--brew-available {
-  background: var(--accent-dim);
-  color: var(--accent);
-  border-color: var(--accent-border);
+@keyframes update-spin {
+  to { transform: rotate(360deg); }
 }
-.update-badge--brew-available:hover  { background: var(--accent-bg-medium); }
-.update-badge--brew-available:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
-
-/* E: 데스크톱 앱 업데이트(사용자 결정 2026-12-10 — 알림 → 클릭해야 설치·재시작)
-   APP-UPDATE  : 앱 안에서 앱이 제안함 — available 과 같은 accent 톤(클릭 → 앱이 설치 후 다시 시작)
-   APP-PENDING : 새 버전이 있음 — 앱에서 누른다(이 배지는 클릭 비활성, 중립 톤)
-   APP-UPDATING: 설치 중 — loading 과 같은 옅은 호흡 */
-.update-badge--app-update {
-  background: var(--accent-dim);
-  color: var(--accent);
-  border-color: var(--accent-border);
+@media (prefers-reduced-motion: reduce) {
+  .update-badge--updating .update-badge-icon--updating,
+  .update-dialog-spin { animation: none; }
 }
-.update-badge--app-update:hover  { background: var(--accent-bg-medium); }
-.update-badge--app-update:focus-visible { outline: 2px solid var(--accent-border); outline-offset: 1px; }
-.update-badge--app-pending,
-.update-badge--app-updating {
-  background: var(--surface);
-  color: var(--text-muted);
-  border-color: var(--border);
-  cursor: default;
-}
-.update-badge--app-pending:hover,
-.update-badge--app-updating:hover { background: var(--surface); color: var(--text-muted); }
-.update-badge--app-updating { animation: update-badge-loading-pulse 2.2s ease-in-out infinite; }
-
-/* F: RESTART / G: CHECK-FAILED ─ 경고 톤(행동이 필요하거나 상태를 단정할 수 없음), 클릭 비활성 */
-.update-badge--restart,
-.update-badge--check-failed {
-  background: var(--surface);
-  color: var(--text-muted);
-  border-color: var(--border);
-  cursor: default;
-}
-.update-badge--restart:hover,
-.update-badge--check-failed:hover { background: var(--surface); color: var(--text-muted); }
-.update-badge--restart .update-badge-icon--restart,
-.update-badge--check-failed .update-badge-icon--check-failed { color: var(--warn); }
-.update-badge--restart { color: var(--warn); }
 
 /* ── UPDATE MODAL ─────────────────────────────────────────────────────────── */
 .update-modal-overlay {
@@ -1443,3 +1413,99 @@ tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
   white-space: nowrap;
 }
 
+/* ── 업데이트 확인 창(UpdateDialog, update-flow-plan 5절) ─────────────────────
+   틀(.update-modal*)은 그대로 쓰고, 확인·진행·실패 화면에만 필요한 조각을 덧붙인다. 색·여백은 토큰만. */
+.update-dialog-versions {
+  margin: 0 0 var(--space-3);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.update-dialog-notes {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+.update-dialog-notes-head {
+  font-size: var(--font-meta);
+  font-weight: var(--weight-strong);
+  color: var(--text-muted);
+  margin-bottom: var(--space-1);
+}
+.update-dialog-notes-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: var(--text-small);
+  color: var(--text-2);
+}
+/* 긴 항목은 두 줄까지만 — 창이 바뀐 점 목록으로 길어지지 않게(전체는 링크). */
+.update-dialog-notes-list li {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.update-dialog-notes-link {
+  display: inline-block;
+  margin-top: var(--space-1);
+  font-size: var(--font-meta);
+  color: var(--accent);
+  text-decoration: none;
+}
+.update-dialog-notes-link:hover { text-decoration: underline; }
+.update-dialog .update-modal-note { text-align: left; margin-top: var(--space-2); }
+.update-dialog .update-modal-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.update-dialog .update-modal-warn svg { flex-shrink: 0; margin-top: 2px; }
+.update-dialog-hint {
+  margin: var(--space-2) 0 0;
+  text-align: right;
+  font-size: var(--font-meta);
+  color: var(--text-dim);
+}
+.update-dialog-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.update-dialog-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-dim);
+}
+.update-dialog-step[data-state="done"] { color: var(--green); }
+.update-dialog-step[data-state="done"] span { color: var(--text-2); }
+.update-dialog-step[data-state="current"] { color: var(--accent); font-weight: var(--weight-strong); }
+.update-dialog-spin { animation: update-spin 1.2s linear infinite; }
+.update-dialog-failed-body { margin: 0; }
+.update-dialog-details { margin-top: var(--space-2); font-size: var(--font-meta); }
+.update-dialog-details summary { cursor: pointer; color: var(--text-muted); }
+.update-dialog-details pre {
+  margin: var(--space-1) 0 0;
+  max-height: 160px;
+  overflow: auto;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  font-family: var(--font-data);
+  font-size: var(--font-meta);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── 업데이트 띠(UpdateBands) — .ds-banner[data-variant=info] 위에 링크·닫기만 ── */
+.update-band svg { flex-shrink: 0; }
+.update-band-link {
+  color: inherit;
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+}
