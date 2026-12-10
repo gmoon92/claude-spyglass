@@ -152,7 +152,7 @@ const CONTRACTS: Contract[] = [
     // HR2(규칙 기반 놓침) 필드 + 문서 건강 필드(docs-health/overview mergeDocsHealth)
     path: '/api/docs-health',
     shape: 'object',
-    required: ['range', 'rules', 'rule_hits', 'rule_summary', 'rule_summary.held_groups', 'docs', 'summary', 'ghost', 'cleanup'],
+    required: ['range', 'rules', 'rule_hits', 'rule_summary', 'rule_summary.held_groups', 'docs', 'summary', 'ghost', 'cleanup', 'project_alias_no'],
   },
   {
     path: '/api/settings/storage',

@@ -24,9 +24,16 @@ import {
   getTokenUsageTotals,
   getToolStats,
   LIVE_STALE_THRESHOLD_MS,
+  projectAliasNumbers,
   resolveProjectScope,
 } from '@spyglass/storage';
 import { jsonResponse, type RouteHandler } from './_shared';
+
+/** 프로젝트 행마다 가리기 별칭 번호(project_alias_no)를 붙인다(Migration 081, storage projectAliasNumbers). */
+function withAliasNo<T extends { project_name: string }>(db: Database, rows: T[]): Array<T & { project_alias_no: number | null }> {
+  const nums = projectAliasNumbers(db);
+  return rows.map((r) => ({ ...r, project_alias_no: nums.get(r.project_name) ?? null }));
+}
 
 // =============================================================================
 // 모듈 스코프 캐시 (변경 이유 단일: TTL · 캐시 키 정책)
@@ -137,7 +144,8 @@ export const dashboardRouter: RouteHandler = (_req, db: Database, url, path, met
       },
       sessions: sessionStats,
       requests: requestStats,
-      projects: projectStats,
+      // 5.0.1 E5: 왼쪽 프로젝트 목록의 가리기 별칭 '프로젝트 n' 번호(합쳐진 이름은 대표 번호). 없으면 null.
+      projects: withAliasNo(db, projectStats),
       tools: toolStats,
       types: typeStats,
       active: activeSessions,

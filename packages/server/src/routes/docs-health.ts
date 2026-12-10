@@ -17,6 +17,8 @@
  *                    "턴" 은 사람 턴 묶음. evidence = [{ session_id, turn_id, at, command_excerpt }]
  *     rule_summary : { human_turns, auto_only_turns, unknown_turns, decoded_commands }
  *     docs·summary·ghost·cleanup : 문서 건강 개요(실제 파일 하나에 한 행, 규칙 결과는 docs[].rule) — docs-health/overview.ts
+ *     project_alias_no : { [project_name]: n } — 가리기 별칭 '프로젝트 n' 번호(5.0.1 E5). 걸린 프로젝트·규칙 범위·저장소 루트
+ *                        (루트의 마지막 폴더 이름 = project_name)를 화면이 별칭으로 그린다. 캐시 값이 아니라 응답 때 붙인다.
  *   meta: { cached, computed_ms } — 같은 매개변수는 5분 캐시
  *
  *   계산 상태(5.0.0 — 계산은 Worker 에서, hit-rate/service getDocsHealthState):
@@ -27,6 +29,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { projectAliasNumbers } from '@spyglass/storage';
 import { getDocsHealthState } from '../hit-rate/service';
 import { jsonResponse, type RouteHandler } from './_shared';
 
@@ -79,7 +82,7 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
       return jsonResponse({
         success: true,
         status: 'stale',
-        data: state.value,
+        data: { ...state.value, project_alias_no: Object.fromEntries(projectAliasNumbers(db)) },
         retry_after_ms: state.retryAfterMs,
         meta: { cached: true, computed_ms: Date.now() - started },
       });
@@ -87,7 +90,7 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
       return jsonResponse({
         success: true,
         status: 'ready',
-        data: state.value,
+        data: { ...state.value, project_alias_no: Object.fromEntries(projectAliasNumbers(db)) },
         meta: { cached: state.cached, computed_ms: Date.now() - started },
       });
   }
