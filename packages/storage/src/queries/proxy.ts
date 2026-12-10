@@ -108,6 +108,8 @@ export interface CreateProxyRequestParams {
   anthropic_beta?: string | null;
   anthropic_org_id?: string | null;
   anthropic_request_id?: string | null;
+  /** Migration 077: 구독 한도 응답 헤더(unified-*) JSON. '{}'=한도 정보 없음, null=판단 근거 아님. audit-headers.ts rateLimitColumnValue */
+  rate_limit_json?: string | null;
   thinking_type?: string | null;
   temperature?: number | null;
   system_preview?: string | null;
@@ -148,7 +150,8 @@ const SQL_CREATE = `
     tool_names, metadata_user_id, client_meta_json,
     payload, payload_raw_size, payload_algo,
     system_hash, system_byte_size, preview_algo,
-    payload_manifest_algo, system_reminder_ref, system_reminder_bytes
+    payload_manifest_algo, system_reminder_ref, system_reminder_bytes,
+    rate_limit_json
   ) VALUES (
     ?, ?, ?, ?, ?, ?,
     ?, ?, ?, ?, ?,
@@ -163,7 +166,8 @@ const SQL_CREATE = `
     ?, ?, ?,
     ?, ?, ?,
     ?, ?, ?,
-    ?, ?, ?
+    ?, ?, ?,
+    ?
   )
 `;
 
@@ -282,6 +286,7 @@ export function createProxyRequest(db: Database, p: CreateProxyRequestParams): v
     p.payload_manifest_algo ?? null,
     reminder?.ref ?? null,
     reminder?.bytes ?? null,
+    p.rate_limit_json ?? null,
   ]);
 }
 
