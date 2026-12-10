@@ -7,7 +7,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildUnifiedFlowQuery,
-  initialFocusNodeIds,
   READABLE_ZOOM,
   toFlowNodes,
   toFlowEdges,
@@ -107,25 +106,8 @@ describe('buildUnifiedFlowQuery', () => {
   });
 });
 
-// nondev#22: 노드가 많으면 전체 맞춤이 최소 배율까지 줄어 글자를 읽을 수 없었다 — 처음 보기는 중심과 바로 이웃만 맞춘다.
-describe('initialFocusNodeIds', () => {
-  const nodes = [
-    { id: 'c', data: { type: 'center' } },
-    { id: 'a', data: { type: 'spoke' } },
-    { id: 'b', data: { type: 'spoke' } },
-    { id: 'far', data: { type: 'spoke' } },
-  ];
-  const edges = [
-    { source: 'a', target: 'c' },
-    { source: 'c', target: 'b' },
-    { source: 'b', target: 'far' },
-  ];
-  it('중심과 엣지로 바로 이어진 노드만 고른다(양방향)', () => {
-    expect(initialFocusNodeIds(nodes, edges).sort()).toEqual(['a', 'b', 'c']);
-  });
-  it('중심이 없으면 빈 목록', () => {
-    expect(initialFocusNodeIds([{ id: 'x', data: { type: 'spoke' } }], [])).toEqual([]);
-  });
+// nondev#22: 처음 보기 최소 배율은 전체 보기 최소 배율보다 크다(처음 보기 자체는 flow-initial-view.test.ts).
+describe('READABLE_ZOOM', () => {
   it('읽을 수 있는 최소 배율은 전체 보기 최소 배율보다 크다', () => {
     expect(READABLE_ZOOM).toBeGreaterThan(0.25);
     expect(READABLE_ZOOM).toBeLessThanOrEqual(1);
