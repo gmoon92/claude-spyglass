@@ -733,5 +733,19 @@
   "docs-health.detail.facts.model-session": "调用会话的模型",
   "docs-health.detail.facts.last-called": "最后调用",
   "detail-view.auto-only-title": "仅有自动输入的会话",
-  "llm-input.chat.proxy-recent": "{{count}} 条中最近 {{shown}} 条"
+  "llm-input.chat.proxy-recent": "{{count}} 条中最近 {{shown}} 条",
+  "settings-view.sheet.diag.api.label": "API 响应",
+  "settings-view.sheet.diag.api.normal": "正常",
+  "settings-view.sheet.diag.api.no-requests": "无请求",
+  "settings-view.sheet.diag.api.errors": "429 {{count}} 次",
+  "settings-view.sheet.diag.api.unreadable": "无法读取",
+  "settings-view.sheet.diag.api.hint": "最近 1 小时 5xx {{count}} 次",
+  "settings-view.sheet.diag.limit.label": "限额信息",
+  "settings-view.sheet.diag.limit.reading": "正常",
+  "settings-view.sheet.diag.limit.reading-hint": "最近 6 小时观测到 {{count}} 次",
+  "settings-view.sheet.diag.limit.not-read": "无法读取",
+  "settings-view.sheet.diag.limit.not-read-hint": "6 小时内没有限额响应头",
+  "settings-view.sheet.diag.limit.no-subscription": "无订阅限额信息",
+  "settings-view.sheet.diag.limit.no-responses": "没有可检查的响应",
+  "settings-view.sheet.diag.limit.unreadable": "无法读取"
 }

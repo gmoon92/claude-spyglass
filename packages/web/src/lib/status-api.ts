@@ -104,10 +104,43 @@ export interface StatusPayload {
    */
   gap: { from: number; to: number } | null;
   items: StatusItem[];
+  /**
+   * 수집기 자기 진단(4.17 F11) — 설정 진단 칸에만 그린다. overall·상단 줄에 넣지 않는다(서버 status/diagnostics.ts).
+   * parseStatus 는 늘 배열을 채운다(옛 서버면 빈 배열). 직접 만든 값(테스트 픽스처)은 빠질 수 있어 선택 칸 — 읽는 쪽은 `?? []`.
+   */
+  diagnostics?: DiagnosticItem[];
+}
+
+export type DiagnosticId = 'api-errors' | 'limit-headers';
+
+export interface DiagnosticItem {
+  id: DiagnosticId;
+  level: StatusLevel;
+  reason: string;
+  detail: Record<string, unknown>;
 }
 
 const LEVELS: ReadonlySet<string> = new Set(['ok', 'warn', 'error']);
 const IDS: ReadonlySet<string> = new Set(['version', 'hooks', 'proxy', 'disk', 'config', 'graph', 'limits']);
+const DIAGNOSTIC_IDS: ReadonlySet<string> = new Set(['api-errors', 'limit-headers']);
+
+/** data.diagnostics → 진단 항목. 모르는 id·이상한 level 은 버리고, 배열이 아니면 빈 배열(옛 서버). */
+function parseDiagnostics(raw: unknown): DiagnosticItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DiagnosticItem[] = [];
+  for (const it of raw as Array<Record<string, unknown>>) {
+    if (!it || typeof it !== 'object') continue;
+    if (typeof it.id !== 'string' || !DIAGNOSTIC_IDS.has(it.id)) continue;
+    if (typeof it.level !== 'string' || !LEVELS.has(it.level)) continue;
+    out.push({
+      id: it.id as DiagnosticId,
+      level: it.level as StatusLevel,
+      reason: typeof it.reason === 'string' ? it.reason : '',
+      detail: it.detail && typeof it.detail === 'object' ? (it.detail as Record<string, unknown>) : {},
+    });
+  }
+  return out;
+}
 
 // ── 순수 함수 ─────────────────────────────────────────────────────────────────
 /** 응답 data → StatusPayload. 모양이 틀리면 null, 모르는 id·이상한 level 항목은 버린다. */
@@ -140,6 +173,7 @@ export function parseStatus(raw: unknown): StatusPayload | null {
         ? { from: gap.from, to: gap.to }
         : null,
     items,
+    diagnostics: parseDiagnostics((r as { diagnostics?: unknown }).diagnostics),
   };
 }
 
