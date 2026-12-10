@@ -14,6 +14,7 @@
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Chevron } from '../design-system/icons';
 
 const RIGHT = { textAlign: 'right' } as const;
 
@@ -42,6 +43,8 @@ export function RequestTableHead({ showSession = false, sort = null, onSort }: R
       label: (
         <button type="button" className="th-sort" data-sort-key={key} onClick={() => onSort(key)}>
           {label}
+          {/* 정렬 방향 — 공용 Chevron 12px(5.0.0 S5, 예전 CSS ::after 글자 화살표 대신). 꺼진 열에는 없다. */}
+          {ariaSort === 'none' ? null : <Chevron size={12} dir={ariaSort === 'descending' ? 'down' : 'up'} />}
         </button>
       ),
       aria: { 'aria-sort': ariaSort } as const,
