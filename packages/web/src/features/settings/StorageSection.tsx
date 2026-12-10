@@ -41,7 +41,7 @@ function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
 
 export function StorageSection({ t, rows, loading, failed }: StorageSectionProps): ReactElement {
   return (
-    <section className="settings-sheet-section" id="storage" aria-labelledby="sheet-storage-title" data-storage-section>
+    <section className="settings-sheet-section settings-card" id="storage" aria-labelledby="sheet-storage-title" data-storage-section>
       <h3 className="settings-section-title" id="sheet-storage-title">{t(`${K}.title`)}</h3>
       {rows ? (
         <>

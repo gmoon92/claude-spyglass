@@ -381,6 +381,7 @@
   "settings-view.sheet.recheck": "다시 확인",
   "settings-view.sheet.status-failed": "상태를 불러오지 못했습니다",
   "settings-view.sheet.connection-title": "연결 상태",
+  "settings-view.sheet.display-title": "화면",
   "settings-view.sheet.diagnostics-title": "문제가 있나요?",
   "settings-view.sheet.copy-diagnostics": "진단 정보 복사",
   "settings-view.sheet.show-diagnostics": "진단 정보 펼치기",

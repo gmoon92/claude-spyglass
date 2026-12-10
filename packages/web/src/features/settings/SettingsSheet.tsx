@@ -439,20 +439,23 @@ export function SettingsSheet({
       )}
       {status.loading && <div className="settings-loading">{t('ui:settings-view.loading')}</div>}
 
-      {/* 연결 — 버전·이벤트 수집·사용량 수집·서버 4줄을 한 머리 아래(5.0.0 설정 최소안 ②). */}
+      {/* 카드 넷(5.0.1 ST-1, 시안 foundation.html?page=settings): 연결 / 저장 공간 / 진단 / 화면.
+          연결 — 버전이 첫 줄, 이벤트 수집·사용량 수집·서버(5.0.0 설정 최소안 ②), 설치 안내 줄. */}
       {status.data && (
-        <section className="settings-sheet-section" aria-labelledby="sheet-connection-title">
+        <section className="settings-sheet-section settings-card" aria-labelledby="sheet-connection-title">
           <h3 className="settings-section-title" id="sheet-connection-title">{t(`${K}.connection-title`)}</h3>
           {lines.version && renderLine(lines.version)}
           {lines.connection.map(renderLine)}
-          {lines.extra.map(renderLine)}
+          {lines.extra.filter((l) => l.id !== 'graph').map(renderLine)}
         </section>
       )}
 
       <StorageSection t={t} rows={storageView} loading={storage.status === 'loading'} failed={storage.status === 'error'} />
 
-      <section className="settings-sheet-section" id="diagnostics" aria-labelledby="sheet-diagnostics-title">
+      <section className="settings-sheet-section settings-card" id="diagnostics" aria-labelledby="sheet-diagnostics-title">
         <h3 className="settings-section-title" id="sheet-diagnostics-title">{t(`${K}.diagnostics-title`)}</h3>
+        {/* 관계 그래프 줄은 시안대로 진단 카드 첫 줄(멈췄을 때만 생긴다 — conditionalLines). */}
+        {lines.extra.filter((l) => l.id === 'graph').map(renderLine)}
         {/* 수집기 자기 진단(4.17 F11) — API 응답·한도 정보. 상단 줄에는 띄우지 않고 여기에만 그린다. */}
         {diagLines.map(renderLine)}
         <div className="settings-sheet-diag-actions">
@@ -536,11 +539,12 @@ export function SettingsSheet({
           </div>
         </details>
       </section>
-      {/* 화면 언어 — 설정 목록 맨 아래 한 줄(5.0.0 설정 최소안 ③). 홈 머리의 언어 고르기와 같은 컴포넌트(LangSwitcher). */}
-      <section className="settings-sheet-section" aria-labelledby="sheet-language-title">
+      {/* 화면 카드 — 화면 언어 한 줄(5.0.0 설정 최소안 ③). 홈 머리의 언어 고르기와 같은 컴포넌트(LangSwitcher). */}
+      <section className="settings-sheet-section settings-card" aria-labelledby="sheet-display-title">
+        <h3 className="settings-section-title" id="sheet-display-title">{t(`${K}.display-title`)}</h3>
         <div className="sheet-line sheet-line--ok" data-line="language" id="language">
           <span className="sheet-line-icon" aria-hidden="true" />
-          <span className="sheet-line-label" id="sheet-language-title">{t(`${K}.language.label`)}</span>
+          <span className="sheet-line-label">{t(`${K}.language.label`)}</span>
           <span className="sheet-line-message"><LangSwitcher /></span>
         </div>
       </section>
