@@ -72,6 +72,8 @@ describe('migration 068 — Claude 5 모델 한도', () => {
 
   it('운영자가 수정한 한도는 덮어쓰지 않는다 (INSERT OR IGNORE)', () => {
     db.run(`UPDATE model_limits SET max_tokens = 500000 WHERE pattern = 'claude-opus-5'`);
+    // 068 이전 상태로 — migrator 는 `_migrations` 적용 목록으로 판정하므로 68 이상 행도 지운다.
+    db.run('DELETE FROM _migrations WHERE version > 67');
     db.run(`PRAGMA user_version = 67`);
     runMigrations(db);
     const row = db.query(`SELECT max_tokens FROM model_limits WHERE pattern = 'claude-opus-5'`).get() as { max_tokens: number };

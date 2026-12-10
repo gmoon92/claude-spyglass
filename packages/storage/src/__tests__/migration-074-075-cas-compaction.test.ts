@@ -36,7 +36,12 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 const row = (id: string) => db.query('SELECT * FROM proxy_requests WHERE id = ?').get(id) as never;
-const rewindTo73 = () => db.run('PRAGMA user_version = 73');
+// 074 이전 상태로 되돌린다 — migrator 는 `_migrations` 적용 목록으로 판정하므로 user_version 과 함께
+//   74 이상 행도 지운다(실제 DB 에서 둘은 같은 트랜잭션으로 움직인다).
+const rewindTo73 = () => {
+  db.run('DELETE FROM _migrations WHERE version > 73');
+  db.run('PRAGMA user_version = 73');
+};
 
 function seedV2(id: string, ts = 1000): void {
   createProxyRequest(db, { id, timestamp: ts, method: 'POST', path: '/v1/messages', payload_manifest_algo: MANIFEST_CHUNKS });
