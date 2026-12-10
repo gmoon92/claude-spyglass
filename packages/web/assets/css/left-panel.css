@@ -243,7 +243,9 @@
 /* 한 일 요약 줄(4.17 F08) — 한 칸 한 정보. 값이 없어도 줄 높이를 먼저 잡아 값이 들어올 때 행이 흔들리지 않게 한다. */
 .sess-row-activity {
   display: flex; gap: 10px; align-items: center;
-  min-height: calc(var(--text-meta) * 1.4);
+  /* 줄 높이와 칸 높이를 같은 값으로 — 값이 오기 전 빈 줄(15px)과 채운 줄(17px)이 달라 행이 흔들렸다(5.0.1 F08). */
+  line-height: 1.5;
+  height: calc(var(--text-meta) * 1.5);
   margin-top: 2px;
   font-family: var(--font-ui);
   font-size: var(--text-meta);
