@@ -2,7 +2,7 @@
  * features/docs-health/parts.tsx — 문서 건강 공용 부품 (5.0 본 화면 · 상세 패널 공용)
  *
  * 책임:
- *  - DocKindTag: 문서 종류 표지(스킬·에이전트·명령·옛 이름). 글리프는 카탈로그와 같은 ToolIcon(metaDocIconName),
+ *  - DocKindTag: 문서 종류 표지(스킬·에이전트·명령·옛 이름). 글리프는 문서 표와 같은 주 화면 아이콘 세트(ShellIcon) 16px(5.0.1 #5),
  *    옛 이름(ghost)은 경고 글리프. 이름은 언어리소스 `docs-health.kind.*`.
  *  - RuleRatioText: lib/docs-health-api ruleRatio 결과를 그린다 — 분모 10 미만 '사례 n/10'(기획 K5), 이상 'n%'.
  *    히트율에는 문턱 색을 칠하지 않는다(기획자 대장 결정 2026-12-11, 주의 색은 손볼 문서 표식에만).
@@ -10,15 +10,13 @@
  *  - ManualOnlyTag: 자동 호출 대상이 아닌 문서(auto_invocable=false, K2) 꼬리표.
  *  - DH_MASK_CLASS: 가리기 대상(문서 경로·프로젝트 이름·명령·규칙 문장) 클래스. 흐리기는 assets/css/state.css.
  *
- * 의존성: react-i18next, components/render/badges ToolIcon, meta-docs metaDocIconName, design-system Warn,
+ * 의존성: react-i18next, app/shell/ShellIcon,
  *   lib/docs-health-api ruleRatio. CSS: assets/css/meta-docs.css "문서 건강" 절(.dh-*).
  * 호출 흐름: DocsHealthOverview(본 화면)·DocsHealthDetail(상세, ops) → 이 부품.
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ToolIcon } from '../../components/render/badges';
-import { Warn } from '../../components/design-system/icons';
-import { metaDocIconName } from '../meta-docs/MetaDocTypeBadge';
+import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
 import { ruleRatio, type DocRuleResult } from '../../lib/docs-health-api';
 
 /**
@@ -37,11 +35,15 @@ const KIND_KEYS: Record<string, string> = {
 };
 
 /** 문서 종류 표지. iconOnly 면 이름을 aria-label 로만 둔다(좁은 칸). */
+/** 종류 → 아이콘 세트 이름. 옛 이름(ghost)은 경고 모양, 모르는 종류는 스킬 모양. */
+const KIND_SHELL_ICONS: Record<string, ShellIconName> = { skill: 'skill', agent: 'agent', command: 'terminal', ghost: 'warn' };
+
 export function DocKindTag({ kind, iconOnly = false }: { kind: string; iconOnly?: boolean }): ReactElement {
   const { t } = useTranslation();
   const k = kind in KIND_KEYS ? kind : 'other';
   const label = t(KIND_KEYS[k]);
-  const glyph = k === 'ghost' ? <Warn size={12} /> : <ToolIcon toolName={metaDocIconName(kind)} />;
+  // 주 화면 아이콘 세트 16px — 문서 표 이름 앞 종류 아이콘(메타 조수 #2)과 같은 모양(5.0.1 #5, 예전 12px ToolIcon 원·Warn).
+  const glyph = <ShellIcon name={KIND_SHELL_ICONS[k] ?? 'skill'} className="dh-kind-svg" />;
   return (
     <span className={`dh-kind dh-kind-${k}`} data-kind={kind} {...(iconOnly ? { 'aria-label': label, role: 'img' } : {})}>
       <span className="dh-kind-icon" aria-hidden="true">{glyph}</span>

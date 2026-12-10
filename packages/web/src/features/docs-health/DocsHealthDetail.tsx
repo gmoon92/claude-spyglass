@@ -25,7 +25,8 @@ import { sessionTurnPath } from '../../app/browse-route';
 import { fmt, fmtDayTime } from '../../lib/formatters';
 import { formatTokens, shortenPath } from '../meta-docs/meta-docs-sort';
 import type { AgentRunTokens } from '../meta-docs/subagent-models';
-import { Chevron, Info, Warn } from '../../components/design-system/icons';
+import { Chevron } from '../../components/design-system/icons';
+import { ShellIcon } from '../../app/shell/ShellIcon';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
@@ -98,7 +99,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
           <DocKindTag kind={m.row.kind} />
           {m.noAuto ? <ManualOnlyTag /> : null}
           {m.broad ? <BroadRuleTag /> : null}
-          {m.needsFix ? <span className="dhd-fix" data-tip={t('ui:docs-health.detail.needs-fix-tip')}><Warn size={12} />{t('ui:docs-health.detail.needs-fix')}</span> : null}
+          {m.needsFix ? <span className="dhd-fix" data-tip={t('ui:docs-health.detail.needs-fix-tip')}><ShellIcon name="warn" className="dhd-icon" />{t('ui:docs-health.detail.needs-fix')}</span> : null}
         </div>
         {closeBtn}
         {/* 홈 아래 경로는 ~/ 로 줄인다 — 사용자 이름이 화면에 남지 않게(시안 대조 #5). 가리기는 그대로. */}
@@ -357,7 +358,7 @@ function Count({ label, value, tip }: { label: string; value: number; tip?: stri
 function State({ tone, title, body }: { tone: 'neutral' | 'info'; title: string; body: string }): ReactElement {
   return (
     <div className="dhd-state" data-tone={tone}>
-      <Info size={14} />
+      <ShellIcon name="info" className="dhd-icon" />
       <div><b>{title}</b><p>{body}</p></div>
     </div>
   );
