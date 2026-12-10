@@ -37,15 +37,16 @@ describe('TurnRows sort', () => {
     expect(plain.map((r) => r.id)).toEqual(['p', 't1', 'r1', 't2', 'r2']);
   });
 
-  it('출력 내림차순 — 프롬프트 맨 위, 값 없는 도구 행은 아래, 칩 키는 원래대로', () => {
+  // 5.0.0 S3(디자이너 4 대조): 값 없는 행(사용자 입력 '—' 포함)은 방향과 관계없이 맨 아래 — 예전엔 사용자 입력 행이 맨 위에 붙었다.
+  it('출력 내림차순 — 값 없는 도구 행·사용자 입력 행은 맨 아래, 칩 키는 원래대로', () => {
     const rows = order(renderToStaticMarkup(<table><tbody><TurnRows turn={turn} sort={{ key: 'out', dir: 'desc' }} /></tbody></table>));
-    expect(rows.map((r) => r.id)).toEqual(['p', 'r2', 'r1', 't1', 't2']);
+    expect(rows.map((r) => r.id)).toEqual(['r2', 'r1', 't1', 't2', 'p']);
     for (const r of rows) expect(r.chip).toBe(chipOf[r.id]);
   });
 
-  it('응답 시간 오름차순', () => {
+  it('응답 시간 오름차순 — 오름에서도 사용자 입력 행은 맨 아래', () => {
     const rows = order(renderToStaticMarkup(<table><tbody><TurnRows turn={turn} sort={{ key: 'duration', dir: 'asc' }} /></tbody></table>));
-    expect(rows.map((r) => r.id)).toEqual(['p', 't1', 'r2', 'r1', 't2']);
+    expect(rows.map((r) => r.id)).toEqual(['t1', 'r2', 'r1', 't2', 'p']);
   });
 });
 

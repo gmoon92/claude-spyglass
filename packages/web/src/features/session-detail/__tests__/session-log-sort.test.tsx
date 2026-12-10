@@ -45,10 +45,11 @@ describe('SessionLog 열 정렬', () => {
     expect(ids()).toEqual(['pa', 'a1', 'a2']);
     expect(outHead().getAttribute('aria-sort')).toBe('none');
     click();
-    expect(ids()).toEqual(['pa', 'a2', 'a1']);
+    // 5.0.0 S3: 정렬 중에는 값 없는 사용자 입력 행(pa)이 방향과 관계없이 맨 아래.
+    expect(ids()).toEqual(['a2', 'a1', 'pa']);
     expect(outHead().getAttribute('aria-sort')).toBe('descending');
     click();
-    expect(ids()).toEqual(['pa', 'a1', 'a2']);
+    expect(ids()).toEqual(['a1', 'a2', 'pa']);
     expect(outHead().getAttribute('aria-sort')).toBe('ascending');
     click();
     expect(outHead().getAttribute('aria-sort')).toBe('none');
@@ -58,7 +59,7 @@ describe('SessionLog 열 정렬', () => {
     act(() => root.render(<SessionLog activeTurn={turnA} />));
     click();
     act(() => root.render(<SessionLog activeTurn={turnB} />));
-    expect(ids()).toEqual(['pb', 'b2', 'b3', 'b1']);
+    expect(ids()).toEqual(['b2', 'b3', 'b1', 'pb']);
     expect(outHead().getAttribute('aria-sort')).toBe('descending');
   });
 });
