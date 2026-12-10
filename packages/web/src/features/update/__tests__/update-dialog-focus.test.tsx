@@ -116,3 +116,52 @@ describe('Esc = [나중에]', () => {
     }
   });
 });
+
+// 5.0.1 U1·U2(디자이너 4 msg_c18299602558): 닫으면 초점이 body 로 빠져 다음 Tab 이 전체 상태 단추부터 시작했고,
+// 열린 채 Tab 을 6번 누르면 초점이 창 밖(상단 줄·레일)으로 나갔다.
+describe('U1 — 닫으면 초점이 연 단추로 돌아간다', () => {
+  // 연 단추(상단 '업데이트 있음')에 초점을 둔 채 창을 열고, 부모가 open=false 로 닫는 흐름을 그대로 흉내 낸다.
+  function Harness({ open, onLater }: { open: boolean; onLater: () => void }) {
+    return (
+      <>
+        <button type="button" id="opener">opener</button>
+        <UpdateDialog
+          open={open} info={base} primary="update" inApp={false} auto={false} notes={null} copied={false}
+          onPrimary={noop} onLater={onLater} onCopyCommand={noop}
+        />
+      </>
+    );
+  }
+  const closeVia = (how: (dlg: HTMLElement) => void): void => {
+    let open = true;
+    const onLater = (): void => { open = false; act(() => root.render(<Harness open={open} onLater={onLater} />)); };
+    act(() => root.render(<Harness open={false} onLater={onLater} />));
+    (container.querySelector('#opener') as HTMLButtonElement).focus();
+    act(() => root.render(<Harness open onLater={onLater} />));
+    expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
+    how(container.querySelector('.update-modal-overlay') as HTMLElement);
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect((document.activeElement as HTMLElement | null)?.id).toBe('opener');
+  };
+  it('Esc', () => closeVia(() => pressEsc()));
+  it('바깥(배경) 누르기', () => closeVia((ov) => act(() => { ov.click(); })));
+  it('[나중에]', () => closeVia((ov) => act(() => { (ov.querySelector('.update-modal-btn-secondary') as HTMLButtonElement).click(); })));
+  it('[✕]', () => closeVia((ov) => act(() => { (ov.querySelector('.update-modal-close') as HTMLButtonElement).click(); })));
+});
+
+describe('U2 — Tab 은 창 안에서만 돈다', () => {
+  const tab = (shift = false): void => {
+    act(() => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: shift, bubbles: true, cancelable: true })); });
+  };
+  it('마지막 단추에서 Tab 은 첫 단추로, 첫 단추에서 Shift+Tab 은 마지막으로', () => {
+    render({ auto: false });
+    const dlg = container.querySelector('[role="dialog"]') as HTMLElement;
+    const items = [...dlg.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')];
+    expect(items.length).toBeGreaterThan(1);
+    items[items.length - 1].focus();
+    tab();
+    expect(document.activeElement).toBe(items[0]);
+    tab(true);
+    expect(document.activeElement).toBe(items[items.length - 1]);
+  });
+});

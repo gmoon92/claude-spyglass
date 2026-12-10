@@ -71,4 +71,14 @@ describe('TopUpdateBadge', () => {
       expect(useVersionStore.getState().modalOpen).toBe(true);
     }
   });
+  // 5.0.1 U2: 여는 단추가 창이 열렸는지 알린다(aria-expanded).
+  it('창이 열리면 여는 단추에 aria-expanded=true, 닫히면 false', () => {
+    useVersionStore.setState({ update: info('available'), modalOpen: false });
+    act(() => root.render(<TopUpdateBadge />));
+    const btn = () => container.querySelector<HTMLButtonElement>('.top-badge')!;
+    expect(btn().getAttribute('aria-expanded')).toBe('false');
+    act(() => useVersionStore.setState({ modalOpen: true }));
+    expect(btn().getAttribute('aria-expanded')).toBe('true');
+  });
 });
+

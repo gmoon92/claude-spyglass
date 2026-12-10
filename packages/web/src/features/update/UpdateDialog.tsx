@@ -12,12 +12,14 @@
  * 의존성: update-model(PrimaryKind·progressSteps), 디자인 시스템 아이콘, CSS badges.css(.update-modal*·.update-dialog*).
  * 호출 흐름: AppShell → useUpdateFlow → <UpdateDialog …controlled props />.
  */
-import { memo, useEffect, type ReactElement } from 'react';
+import { memo, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
 import { Chevron, Refresh, StatusActive, StatusEnded, Warn } from '../../components/design-system/icons';
 import { progressSteps, showTag, type PrimaryKind } from './update-model';
 import type { ReleaseNotes } from './update-api';
+import { useReturnFocus } from '../../lib/use-return-focus';
+import { useFocusTrap } from '../../lib/use-focus-trap';
 
 export interface UpdateDialogProps {
   open: boolean;
@@ -69,23 +71,39 @@ export const UpdateDialog = memo(function UpdateDialog(props: UpdateDialogProps)
       ? t('ui:update.failed.title')
       : t('ui:update.dialog.title', { tag });
   return (
+    <DialogFrame state={info.state} onLater={onLater}>
+      <button type="button" className="update-modal-close" aria-label={t('ui:update.dialog.close')} onClick={onLater}>
+        <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
+          <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+      <div className="update-modal-title" id="updateDialogTitle">{title}</div>
+      {info.state === 'installing' ? <Progress {...props} /> : info.state === 'failed' ? <Failed {...props} /> : <Confirm {...props} />}
+    </DialogFrame>
+  );
+});
+
+/**
+ * 창 틀 — 열릴 때 마운트되고 닫힐 때 빠진다(UpdateDialog 는 memo 로 늘 마운트돼 있어 훅을 여기 둔다).
+ *  - 닫히면(Esc·바깥·[나중에]·[✕]) 초점을 연 단추로 돌린다(5.0.1 U1 — 예전엔 body 로 빠져 다음 Tab 이 전체 상태 단추부터).
+ *  - 열린 동안 Tab 은 창 안에서만 돈다(5.0.1 U2 — 예전엔 6번째 Tab 에 상단 줄·레일로 나갔다).
+ */
+function DialogFrame({ state, onLater, children }: { state: UpdateInfo['state']; onLater: () => void; children: ReactNode }): ReactElement {
+  const boxRef = useRef<HTMLDivElement>(null);
+  useReturnFocus();
+  useFocusTrap(boxRef);
+  return (
     <div
       className="update-modal-overlay open update-dialog"
-      data-state={info.state}
+      data-state={state}
       onClick={(e) => { if (e.target === e.currentTarget) onLater(); }}
     >
-      <div className="update-modal" role="dialog" aria-modal="true" aria-labelledby="updateDialogTitle">
-        <button type="button" className="update-modal-close" aria-label={t('ui:update.dialog.close')} onClick={onLater}>
-          <svg viewBox="0 0 12 12" width="12" height="12" fill="none" aria-hidden="true">
-            <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-        </button>
-        <div className="update-modal-title" id="updateDialogTitle">{title}</div>
-        {info.state === 'installing' ? <Progress {...props} /> : info.state === 'failed' ? <Failed {...props} /> : <Confirm {...props} />}
+      <div ref={boxRef} className="update-modal" role="dialog" aria-modal="true" aria-labelledby="updateDialogTitle">
+        {children}
       </div>
     </div>
   );
-});
+}
 
 function Confirm({ info, primary, inApp, auto, notes, copied, onPrimary, onLater }: UpdateDialogProps): ReactElement {
   const { t } = useTranslation();
