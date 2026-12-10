@@ -98,6 +98,20 @@ describe('UsageInsightsView', () => {
     expect(html).not.toContain(`${K}.typical-zero`);
   });
 
+  it('큰 숫자 쪽 기간은 오늘, 최근 14일은 막대 쪽에 둔다(디자이너 대조 4 — 큰 숫자가 14일 합계로 읽히지 않게)', () => {
+    const html = view(today());
+    const number = html.indexOf('usage-weight');
+    const bars = html.indexOf('usage-day-bars');
+    expect(html.indexOf(`${K}.period-today`)).toBeGreaterThan(-1);
+    expect(html.indexOf(`${K}.period-today`)).toBeLessThan(number);
+    expect(html.indexOf(`${K}.period<`)).toBeGreaterThan(number);
+    expect(html.indexOf(`${K}.period<`)).toBeLessThan(bars);
+  });
+
+  it('계산 방식 접힘은 다른 접힘과 같은 chevron 을 쓴다(디자이너 대조 7)', () => {
+    expect(view(today())).toMatch(/<summary[^>]*>.*ds-chevron/);
+  });
+
   it('14일 막대는 사용량 기준, 오늘 칸 표시, 빈 날은 기록 없음', () => {
     const html = view(today());
     expect(html.match(/class="usage-day-bar"/g)?.length).toBe(14);
@@ -184,7 +198,7 @@ describe('문구 — 4개 언어', () => {
   const KEYS = [
     'aria', 'label', 'label-tip', 'period', 'today-aria', 'ratio', 'typical', 'compare-tip', 'no-compare', 'history',
     'no-compare-tip', 'day-tip', 'day-empty', 'method', 'method-input', 'method-output', 'method-cache-write',
-    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip', 'typical-zero', 'today-none',
+    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip', 'typical-zero', 'today-none', 'period-today',
   ];
   /** 칸 이름처럼 짧아야 하는 문구 — 영어도 짧게(최종본 6-8, 1024 폭). */
   const SHORT = ['label', 'period', 'no-compare', 'method', 'top-label', 'top-period'];

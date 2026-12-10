@@ -748,5 +748,6 @@
   "settings-view.sheet.diag.limit.no-subscription": "サブスクリプション上限情報なし",
   "settings-view.sheet.diag.limit.no-responses": "確認する応答なし",
   "settings-view.sheet.diag.limit.unreadable": "読み込めない",
-  "docs-health.rail.scope-tip": "すべてのプロジェクト、直近30日の値です"
+  "docs-health.rail.scope-tip": "すべてのプロジェクト、直近30日の値です",
+  "usage-insights.period-today": "今日"
 }

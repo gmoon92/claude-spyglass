@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { extractFirstPrompt } from '../../components/render/extract';
 import { useUsageToday, type UsageToday } from '../../lib/usage-insights-api';
+import { Chevron } from '../../components/design-system/icons/Chevron';
 
 const K = 'ui:usage-insights';
 
@@ -59,7 +60,7 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
     <div className="usage-insights" role="group" aria-label={t(`${K}.aria`)}>
       <div className="usage-section usage-daily">
         <span className="cache-panel-label" data-tip={t(`${K}.label-tip`)}>
-          {t(`${K}.label`)} <span className="usage-period">{t(`${K}.period`)}</span>
+          {t(`${K}.label`)} <span className="usage-period">{t(`${K}.period-today`)}</span>
         </span>
         <div className="usage-number">
           <strong className="usage-weight" aria-label={t(`${K}.today-aria`, { weight: fmtToken(data.weight) })}>
@@ -82,21 +83,25 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
             </span>
           )}
         </div>
-        <div className="usage-day-bars">
-          {data.days.map((d, i) => {
-            const date = dateFmt.format(d.dayStart);
-            const tip = d.weight > 0
-              ? t(`${K}.day-tip`, { date, weight: fmtToken(d.weight) })
-              : t(`${K}.day-empty`, { date });
-            return (
-              <span key={d.dayStart} className={i === lastIdx ? 'usage-day is-today' : 'usage-day'} data-tip={tip} aria-label={tip}>
-                <span className="usage-day-bar" style={{ height: `${max > 0 ? Math.round((d.weight / max) * 100) : 0}%` }} />
-              </span>
-            );
-          })}
+        {/* 큰 숫자는 오늘 값이다. 기간 '최근 14일' 은 막대에만 붙여 숫자가 14일 합계로 읽히지 않게 한다(디자이너 대조 4). */}
+        <div className="usage-days">
+          <span className="usage-period">{t(`${K}.period`)}</span>
+          <div className="usage-day-bars">
+            {data.days.map((d, i) => {
+              const date = dateFmt.format(d.dayStart);
+              const tip = d.weight > 0
+                ? t(`${K}.day-tip`, { date, weight: fmtToken(d.weight) })
+                : t(`${K}.day-empty`, { date });
+              return (
+                <span key={d.dayStart} className={i === lastIdx ? 'usage-day is-today' : 'usage-day'} data-tip={tip} aria-label={tip}>
+                  <span className="usage-day-bar" style={{ height: `${max > 0 ? Math.round((d.weight / max) * 100) : 0}%` }} />
+                </span>
+              );
+            })}
+          </div>
         </div>
         <details className="usage-method">
-          <summary>{t(`${K}.method`)}</summary>
+          <summary><Chevron className="ds-chevron usage-method-chevron" size={10} aria-hidden="true" />{t(`${K}.method`)}</summary>
           <dl>
             <dt>{t(`${K}.method-input`)}</dt><dd>× 1</dd>
             <dt>{t(`${K}.method-cache-write`)}</dt><dd>× 1.25</dd>

@@ -748,5 +748,6 @@
   "settings-view.sheet.diag.limit.no-subscription": "无订阅限额信息",
   "settings-view.sheet.diag.limit.no-responses": "没有可检查的响应",
   "settings-view.sheet.diag.limit.unreadable": "无法读取",
-  "docs-health.rail.scope-tip": "基于所有项目、最近 30 天"
+  "docs-health.rail.scope-tip": "基于所有项目、最近 30 天",
+  "usage-insights.period-today": "今天"
 }
