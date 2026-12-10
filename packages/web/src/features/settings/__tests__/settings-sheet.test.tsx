@@ -383,6 +383,25 @@ describe('SettingsSheet', () => {
     }
   });
 
+  // 5.0.0 #5(디자이너 4 반복 동작 대조): 상단 줄 이유를 두 번째 누를 때부터 설정 줄 강조가 다시 나오지 않았다 —
+  // 같은 #구역으로 다시 오면 focusId 가 그대로라 강조 effect 가 돌지 않았다. 이동마다 달라지는 focusNonce(location.key)로 다시 강조한다.
+  it('같은 구역으로 다시 들어와도(focusNonce 만 바뀜) 그 줄을 다시 강조한다', async () => {
+    const spy = vi.fn();
+    const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+    const orig = proto.scrollIntoView;
+    proto.scrollIntoView = spy;
+    try {
+      await mount(STATUS_EXAMPLE, { focusId: 'proxy', focusNonce: 'k1' });
+      expect($('#proxy')!.classList.contains('is-flash')).toBe(true);
+      $('#proxy')!.classList.remove('is-flash'); // 1.4초 뒤 강조가 끝난 상태
+      await mount(STATUS_EXAMPLE, { focusId: 'proxy', focusNonce: 'k2' });
+      expect($('#proxy')!.classList.contains('is-flash')).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(2);
+    } finally {
+      proto.scrollIntoView = orig;
+    }
+  });
+
   it('관계 그래프는 멈췄을 때만 줄이 생긴다', async () => {
     await mount(ALL_OK);
     expect($('[data-line="graph"]')).toBeNull();
