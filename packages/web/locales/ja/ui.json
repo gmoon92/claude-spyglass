@@ -662,5 +662,7 @@
   "fix.hook-list": "追加されるイベント {{n}} 件",
   "fix.proxy-list": "変わる行 {{n}} 件",
   "fix.raw": "差分とファイルの場所",
-  "fix.path-masked": "パスを隠しています"
+  "fix.path-masked": "パスを隠しています",
+  "top.cond.limits.throttled": "リクエスト拒否 {{count}} 回",
+  "top.cond.limits.throttled-tip": "直近1時間の HTTP 429、最後は {{at}}。サブスクリプションの上限に達したという意味ではありません"
 }

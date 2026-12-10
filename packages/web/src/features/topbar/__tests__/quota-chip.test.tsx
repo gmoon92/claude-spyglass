@@ -114,4 +114,18 @@ describe('QuotaChip — 데이터·앵커', () => {
     await flush();
     expect(container.querySelector('.quota-chip')).toBeNull();
   });
+
+  it('서버 한도 판정(limits 항목)이 있으면 그것을 쓰고 /api/usage/limits 는 읽지 않는다 — 요청 거절 줄 포함', async () => {
+    const spy = vi.fn(async () => new Response('{}', { status: 200 }));
+    globalThis.fetch = spy as unknown as typeof fetch;
+    const item = {
+      id: 'limits', level: 'warn', reason: 'throttled', fix: 'settings#limits',
+      detail: { five_hour: { used_percentage: 62, resets_at: Date.now() + 3600e3, status: 'allowed' }, seven_day: null, observed_at: Date.now(), count_429_1h: 3, last_429_at: Date.now() },
+    } as const;
+    act(() => root.render(<MemoryRouter initialEntries={['/#limits']}><QuotaChip limits={item as never} /></MemoryRouter>));
+    await flush();
+    expect(spy).not.toHaveBeenCalled();
+    expect(container.querySelector('.quota-chip')?.className).toContain('neutral');
+    expect(container.querySelector('.quota-fly')?.textContent).toContain('ui:quota.throttled');
+  });
 });

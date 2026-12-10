@@ -7,6 +7,7 @@
  * 책임:
  *  - buildConditions: /api/status 의 문제 항목(훅·프록시·디스크·설정·그래프) + 수집 공백 → 조건 칸 목록(급한 순).
  *    판정(level)은 서버 몫(status/evaluate.ts) — 여기서는 문구·순서·갈 곳만 정한다. 버전은 조건이 아니다(업데이트 배지 T-3).
+ *    한도(limits, F04)는 요청 거절(429)만 조건 — 주의·도달은 한도 칸(QuotaChip)이 맡는다.
  *  - buildTopStatus: 전체 상태 한 칸 + 보일 조건 칸. 문제면 가장 급한 이유가 전체 상태의 보조 자리로 가고 칸에서는 빠진다.
  *
  * 의존성: lib/status-api(타입·statusReasonKey), app/app-mode-route(설정 경로).
@@ -108,6 +109,18 @@ export function buildConditions(status: StatusPayload, t: TFunc, _now?: number):
   let order = 0;
   for (const item of status.items) {
     order += 1;
+    // 한도(F04)는 요청 거절(429)만 조건 칸 — 주의·도달은 한도 칸이 색으로 말한다(시안 conditions(): throttled 만).
+    if (item.id === 'limits') {
+      if (item.reason !== 'throttled') continue;
+      const d = item.detail as { count_429_1h?: number; last_429_at?: number | null };
+      list.push({
+        id: 'limits', tone: 'warning',
+        label: t('ui:top.cond.limits.throttled', { count: d.count_429_1h ?? 0 }),
+        tip: typeof d.last_429_at === 'number' ? t('ui:top.cond.limits.throttled-tip', { at: hm(d.last_429_at) }) : sentence(item, t),
+        path: pathOf(item), rank: 1, order,
+      });
+      continue;
+    }
     if (!CONDITION_IDS.has(item.id) || item.level === 'ok') continue;
     list.push({
       id: item.id, tone: item.level === 'error' ? 'danger' : 'warning',

@@ -15,7 +15,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useStatus } from '../../lib/status-api';
+import { useStatus, type StatusItem } from '../../lib/status-api';
 import { fmtRelative } from '../../lib/formatters';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { buildTopStatus, type Condition, type TopStatusView as View } from './top-status';
@@ -25,15 +25,21 @@ import { useMediaQuery } from './use-top-data';
 const MAX_CHIPS = 2;
 export const NARROW_QUERY = '(max-width: 1279px)';
 
-export function useTopStatus(connected: boolean): View {
+/**
+ * 상단 줄 상태 + 한도 항목. limits 는 서버 한도 판정(F04) — 상태를 아직 못 받았거나 옛 서버(항목 없음)면 undefined
+ * (한도 칸이 /api/usage/limits 로 대신한다).
+ */
+export function useTopStatus(connected: boolean): { view: View; limits: StatusItem<'limits'> | undefined } {
   const { t } = useTranslation();
   const { data, loading } = useStatus();
-  return useMemo(() => buildTopStatus({
+  const view = useMemo(() => buildTopStatus({
     status: data, connected, loading,
     t: (k, v) => t(k, v) as unknown as string,
     rel: (ts) => (ts ? fmtRelative(ts) : ''),
     now: Date.now(),
   }), [data, connected, loading, t]);
+  const limits = data?.items.find((i): i is StatusItem<'limits'> => i.id === 'limits');
+  return { view, limits };
 }
 
 function Cond({ c, wide, onGo }: { c: Condition; wide?: boolean; onGo: (path: string) => void }): ReactElement {

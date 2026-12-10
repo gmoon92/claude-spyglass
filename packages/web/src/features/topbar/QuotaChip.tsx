@@ -8,7 +8,8 @@
  *  - QuotaChipView(그리기만): 칸(아이콘 · 이름 · 값 · 다시 차는 시각 · 관측 지남)과 팝오버(5시간·주간 줄 + 미터, 관측 시각·출처,
  *    요청 거절 횟수 — 서버 F04 뒤).
  *  - 앵커 limits: 칸을 감싼 요소가 id="limits". 주소 해시가 #limits 면(메뉴 막대 ② 한도 줄) 팝오버를 연다.
- *  - QuotaChip: useUsageLimits(GET /api/usage/limits, 60초·창 포커스) → readQuota → quotaChip. 값이 없으면 칸 없음.
+ *  - QuotaChip: 서버 한도 판정(/api/status limits, F04)이 있으면 그것, 없으면 useUsageLimits(GET /api/usage/limits, 60초·창 포커스)
+ *    → quotaChip. 값이 없으면 칸 없음.
  *    다시 읽다 실패해도(서버 끊김) 마지막 값을 둔다 — 대응표 6-1⑨ "끊김이면 마지막 수신값", 관측 지남 표시가 오래됨을 알린다.
  *
  * 의존성: react-router-dom(useLocation), react-i18next, quota-view, app/shell/ShellIcon.
@@ -19,14 +20,16 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { HOME_ANCHORS } from '../../app/browse-route';
-import { quotaChip, readQuota, type QuotaChipView as View, type QuotaInput } from './quota-view';
+import { quotaChip, readQuota, readStatusLimits, type QuotaChipView as View, type QuotaInput } from './quota-view';
+import type { StatusItem } from '../../lib/status-api';
 
 const LIMITS_INTERVAL_MS = 60_000;
 
-/** GET /api/usage/limits — 실패하면 이전 값을 둔다(끊긴 동안 마지막 수신값). */
-export function useUsageLimits(): QuotaInput | null {
+/** GET /api/usage/limits — 실패하면 이전 값을 둔다(끊긴 동안 마지막 수신값). enabled=false 면 읽지 않는다. */
+export function useUsageLimits(enabled = true): QuotaInput | null {
   const [q, setQ] = useState<QuotaInput | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let ctrl: AbortController | null = null;
     const load = async (): Promise<void> => {
       ctrl?.abort();
@@ -45,7 +48,7 @@ export function useUsageLimits(): QuotaInput | null {
     const onFocus = (): void => { void load(); };
     window.addEventListener('focus', onFocus);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); ctrl?.abort(); };
-  }, []);
+  }, [enabled]);
   return q;
 }
 
@@ -142,10 +145,15 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
   );
 }
 
-export function QuotaChip(): ReactElement | null {
+/**
+ * @param limits 서버 한도 판정(F04 — /api/status limits 항목). 있으면 그것을 쓰고(요청 거절 횟수 포함) /api/usage/limits 를
+ *   따로 읽지 않는다. undefined(상태를 아직 못 받음·옛 서버)면 /api/usage/limits 로 대신한다.
+ */
+export function QuotaChip({ limits }: { limits?: StatusItem<'limits'> }): ReactElement | null {
   const { i18n, t } = useTranslation();
   const location = useLocation();
-  const q = useUsageLimits();
+  const fallback = useUsageLimits(limits === undefined);
+  const q = useMemo(() => (limits ? readStatusLimits(limits) : fallback), [limits, fallback]);
   // 그릴 때마다 지금 시각으로(다시 차는 시각·관측 지남이 시간이 지나며 바뀐다). 값은 60초마다 다시 읽힌다.
   const view = useMemo(
     () => (q ? quotaChip(q, Date.now(), i18n.language, (k, v) => t(k, v) as unknown as string) : null),

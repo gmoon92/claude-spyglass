@@ -99,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   useSSE(useMemo(() => buildAppSSECallbacks(lifecycle), [lifecycle]));
 
   // 상단 줄 전체 상태·조건 칸(T-1·T-5) — 같은 값으로 레일 설정 점(고칠 것 = 오류 조건)도 정한다.
-  const topStatus = useTopStatus(connected);
+  const { view: topStatus, limits } = useTopStatus(connected);
   const settingsAlert = topStatus.all.some((c) => c.tone === 'danger');
   // 레일 문서 건강 칸 숫자(손볼 문서 수) — 없으면 숨김.
   const docsToFix = useDocsToFix();
@@ -170,7 +170,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       <div className="app-shell" data-testid="app-shell">
       <AppStatusBar
         status={<TopStatus view={topStatus} onGo={(path) => navigate(path)} />}
-        actions={<><QuotaChip /><TopUpdateBadge /><MaskingBadge /></>}
+        actions={<><QuotaChip limits={limits} /><TopUpdateBadge /><MaskingBadge /></>}
         helpOpen={helpOpen}
         onHelp={onHelp}
       />

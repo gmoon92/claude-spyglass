@@ -662,5 +662,7 @@
   "fix.hook-list": "新增事件 {{n}} 个",
   "fix.proxy-list": "变更行 {{n}} 行",
   "fix.raw": "完整差异与文件位置",
-  "fix.path-masked": "路径已隐藏"
+  "fix.path-masked": "路径已隐藏",
+  "top.cond.limits.throttled": "请求被拒 {{count}} 次",
+  "top.cond.limits.throttled-tip": "最近 1 小时的 HTTP 429，最后一次在 {{at}}。这并不表示已达到订阅限额"
 }
