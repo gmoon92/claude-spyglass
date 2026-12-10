@@ -27,12 +27,14 @@
  */
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fmtRelative } from '../../lib/formatters';
+import { fmtClock, fmtRelative } from '../../lib/formatters';
 import { formatBytes } from '../../lib/settings-format';
 import { useVersionStore } from '../../stores/version-store';
 import { buildDiagnosticSections, formatDiagnosticText, type DiagnosticSources } from './diagnostic-info';
 import { defaultFixDeps, runFix, runHookUndo, type FixDeps, type FixOptions, type FixResult, type InstallKind } from './fix-actions';
-import { fetchGraphDbStatus, fetchProxyStatus, fetchProxyUndo, fetchSqliteInfo, proxyPreview, proxyRestore } from './graph-api';
+import { fetchGraphDbStatus, fetchProxyStatus, fetchProxyUndo, fetchSqliteInfo, fetchStorageUsage, proxyPreview, proxyRestore } from './graph-api';
+import { StorageSection } from './StorageSection';
+import { storageRows, type StorageUsage } from './storage-logic';
 import { fetchDiag, fetchHookUndo, fetchLogs, hookPreview, hookRestore } from './hooks-api';
 import { GraphRestartConfirm, InstallPreviewPanel, UndoConfirm } from './InstallPreviewPanel';
 import type { HookPreviewData, HookProfile, HookUndoPoint, ProxyPreviewData, ProxyShell } from './types';
@@ -106,6 +108,8 @@ export interface SettingsSheetProps {
   /** 처음 열 때 스크롤할 구역 id(location.hash). */
   focusId?: string;
   bundleFetcher?: (signal: AbortSignal) => Promise<DiagnosticBundle>;
+  /** 저장 공간(GET /api/settings/storage) — 크기를 재느라 느릴 수 있어 다른 줄과 따로 읽는다. 테스트 주입용. */
+  storageFetcher?: (signal: AbortSignal) => Promise<StorageUsage>;
   fixDeps?: FixDeps;
   previewDeps?: PreviewDeps;
   /** 업데이트 창 열기 — 기본은 AppShell 의 단일 업데이트 모달. */
@@ -173,6 +177,7 @@ export function SettingsSheet({
   onCopy,
   focusId,
   bundleFetcher = fetchDiagnosticBundle,
+  storageFetcher = fetchStorageUsage,
   fixDeps = defaultFixDeps,
   previewDeps = defaultPreviewDeps,
   onOpenUpdate,
@@ -189,6 +194,7 @@ export function SettingsSheet({
   const status = useStatus({ keepLastOnError: true });
   const bundle = useAsyncResource(bundleFetcher);
   const b = bundle.data;
+  const storage = useAsyncResource(storageFetcher);
 
   const hookUndo = useAsyncResource(previewDeps.fetchHookUndo);
   const proxyUndo = useAsyncResource(previewDeps.fetchProxyUndo);
@@ -205,9 +211,10 @@ export function SettingsSheet({
   const reload = useCallback(() => {
     status.refresh({ fresh: true });
     bundle.refetch();
+    storage.refetch();
     hookUndo.refetch();
     proxyUndo.refetch();
-  }, [status.refresh, bundle.refetch, hookUndo.refetch, proxyUndo.refetch]);
+  }, [status.refresh, bundle.refetch, storage.refetch, hookUndo.refetch, proxyUndo.refetch]);
 
   // [다시 확인] — 파일을 직접 고친 뒤나 "확인 실패" 를 보고 누른다. 버전 조회가 끝나면 상태를 한 번 더 새로 읽는다.
   const recheck = useCallback(() => {
@@ -341,6 +348,20 @@ export function SettingsSheet({
       />
     ) : null;
 
+  // 저장 공간 줄 — 디스크 여유 색은 상태 API disk 판정, 원본 보관 일수는 정리 기록 → 진단 보관 기간 순.
+  const storageView = useMemo(
+    () =>
+      storage.data
+        ? storageRows(storage.data, {
+            diskLevel: findItem(status.data, 'disk')?.level ?? 'ok',
+            retentionDays: b?.diag?.retention?.days ?? null,
+            fmtSize: formatBytes,
+            fmtTime: fmtClock,
+          })
+        : null,
+    [storage.data, status.data, b],
+  );
+
   const sections = useMemo(
     () => buildDiagnosticSections({ status: status.data, ...(b ?? { diag: null, sqlite: null, ladybug: null, proxy: null, logs: null }) }),
     [status.data, b],
@@ -387,6 +408,8 @@ export function SettingsSheet({
           {lines.extra.map(renderLine)}
         </section>
       )}
+
+      <StorageSection t={t} rows={storageView} loading={storage.status === 'loading'} failed={storage.status === 'error'} />
 
       <section className="settings-sheet-section" id="diagnostics" aria-labelledby="sheet-diagnostics-title">
         <h3 className="settings-section-title" id="sheet-diagnostics-title">{t(`${K}.diagnostics-title`)}</h3>

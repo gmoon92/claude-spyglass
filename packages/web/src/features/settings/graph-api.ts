@@ -16,6 +16,7 @@
  */
 
 import { ApiError } from './hooks-api';
+import type { StorageUsage } from './storage-logic';
 import type {
   HookUndoPoint,
   InstallEvent,
@@ -147,6 +148,14 @@ export async function graphRestart(): Promise<{ running: boolean; circuitState: 
 export async function fetchSqliteInfo(signal?: AbortSignal): Promise<SqliteInfo> {
   const res = await fetch('/api/settings/sqlite/info', signal ? { signal } : undefined);
   return unwrap<SqliteInfo>(res, 'sqlite info failed');
+}
+
+// ── 저장 공간(4.17 F30) ─────────────────────────────────────────────────────
+
+/** GET /api/settings/storage — 항목별 크기·압축 절약·디스크 여유·하루 증가·마지막 정리(server runtime/storage-usage.ts). */
+export async function fetchStorageUsage(signal?: AbortSignal): Promise<StorageUsage> {
+  const res = await fetch('/api/settings/storage', signal ? { signal } : undefined);
+  return unwrap<StorageUsage>(res, 'storage usage failed');
 }
 
 // ── Proxy ──────────────────────────────────────────────────────────────────
