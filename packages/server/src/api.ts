@@ -32,6 +32,7 @@ import { sessionsRouter } from './routes/sessions';
 import { sessionSummaryRouter } from './routes/session-summary';
 import { sessionCompactionsRouter } from './routes/session-compactions';
 import { sessionsContextRouter } from './routes/sessions-context';
+import { sessionsActivityRouter } from './routes/sessions-activity';
 import { requestsRouter } from './routes/requests';
 import { conversationsRouter } from './routes/conversations';
 import { statsRouter } from './routes/stats';
@@ -74,6 +75,7 @@ const SYNC_ROUTERS = [
   sessionSummaryRouter,
   sessionCompactionsRouter,
   sessionsContextRouter,
+  sessionsActivityRouter,
   sessionsRouter,
   requestsRouter,
   conversationsRouter,

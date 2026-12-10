@@ -59,5 +59,8 @@ export {
   type SessionSummaryListOptions,
 } from './summary';
 
+// 세션 한 일 요약(F08) — 목록 행 둘째 줄
+export { getSessionActivity, type SessionActivity } from './activity';
+
 // LIVE 술어 SSoT (외부 라우트 캐시 키 버킷화 등에서 참조)
 export { LIVE_STALE_THRESHOLD_MS } from './_shared';

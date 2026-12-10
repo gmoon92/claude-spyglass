@@ -114,6 +114,11 @@ const CONTRACTS: Contract[] = [
     required: ['id', 'project_name'],
   },
   {
+    path: `/api/sessions/activity?ids=${SEED_SESSION_ID}`,
+    shape: 'object',
+    required: [SEED_SESSION_ID],
+  },
+  {
     path: `/api/sessions/${SEED_SESSION_ID}/subagent-usage`,
     shape: 'array',
     required: ['agent_id', 'agent_type', 'agent_tool_use_id', 'turn_id', 'model', 'tokens_total'],
