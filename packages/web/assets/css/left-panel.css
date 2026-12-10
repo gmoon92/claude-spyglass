@@ -240,6 +240,17 @@
   color: var(--text-4);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px;
 }
+/* 한 일 요약 줄(4.17 F08) — 한 칸 한 정보. 값이 없어도 줄 높이를 먼저 잡아 값이 들어올 때 행이 흔들리지 않게 한다. */
+.sess-row-activity {
+  display: flex; gap: 10px; align-items: center;
+  min-height: calc(var(--text-meta) * 1.4);
+  margin-top: 2px;
+  font-family: var(--font-ui);
+  font-size: var(--text-meta);
+  color: var(--text-3);
+  overflow: hidden; white-space: nowrap;
+}
+.sess-row-activity-cell { flex: none; }
 
 
 /* left-panel-observability-revamp ADR-001:

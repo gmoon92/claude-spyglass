@@ -26,6 +26,21 @@ import { getBloatedSysFor } from '../../stores/anomaly-store';
 import { StatusActive, StatusStale, StatusEnded } from '../design-system/icons';
 import { sessionContextChip, type SessionContextLike } from './session-context';
 
+/** /api/sessions/activity 의 세션 한 건(server routes/sessions-activity.ts, storage SessionActivity). */
+export interface SessionActivityLike {
+  files_edited: number;
+  commands: number;
+  web: number;
+  duration_ms: number;
+}
+
+/** 한 일 요약 칸 — 값이 0 이면 그리지 않는다. 순서는 파일·명령·웹(F08). */
+const ACTIVITY_CELLS = [
+  { field: 'files_edited', key: 'session:rows.activity.files' },
+  { field: 'commands', key: 'session:rows.activity.commands' },
+  { field: 'web', key: 'session:rows.activity.web' },
+] as const;
+
 /** i18n 번역 함수 시그니처 — SessionRow 는 SessionList 가 함수로 호출(JSX 아님)하므로 useTranslation 훅
  *  대신 t 를 prop 으로 주입받는다(rules-of-hooks 회피). */
 type TFn = (key: string, vars?: Record<string, unknown>) => string;
@@ -55,12 +70,18 @@ export function SessionRow({
   isSelected,
   t: tProp,
   ctx = null,
+  activity,
 }: {
   s: SessionLike;
   isSelected: boolean;
   t?: TFn;
   /** 현재 컨텍스트 %(/api/sessions/context 한 건). 없으면 칩을 그리지 않는다(ux-clarity F1). */
   ctx?: SessionContextLike | null;
+  /**
+   * 한 일 요약(/api/sessions/activity 한 건, 4.17 F08). undefined 면 줄 자체가 없다(기존 마크업).
+   * null(아직 못 받음)·모두 0(도구 없는 세션)이면 빈 줄로 자리만 남긴다 — 값이 들어올 때 행 높이가 흔들리지 않게.
+   */
+  activity?: SessionActivityLike | null;
 }): ReactElement {
   // t 해석 — prop 우선, 없으면 react-i18next 인스턴스(i18next.t) 폴백.
   const t: TFn = tProp ?? ((k, vars) => i18next.t(k, vars));
@@ -95,6 +116,7 @@ export function SessionRow({
   const bloatedSrc = s.bloated_sys || getBloatedSysFor(s.id);
   // 현재 컨텍스트 % 칩 — 진행 중 세션이 70%·85% 를 넘으면 경고·압축 임박 톤(ux-clarity F1).
   const ctxChip = sessionContextChip(ctx, liveState, t);
+  const activityCells = ACTIVITY_CELLS.filter((c) => (activity?.[c.field] ?? 0) > 0);
 
   return (
     <tr className={`clickable${isSelected ? ' row-selected' : ''}`} data-session-id={s.id}>
@@ -121,6 +143,16 @@ export function SessionRow({
           </span>
           <BloatedSysBadge bloatedSys={bloatedSrc} variant="dot" t={t} />
         </div>
+        {activity !== undefined ? (
+          // 한 칸 한 정보 — 가운데점으로 잇지 않고 칸으로 나눈다. 수만 보인다(경로 원문 없음, CON-024).
+          <div className="sess-row-activity" data-tip={activityCells.length ? t('session:rows.activity.tip') : undefined}>
+            {activityCells.map((c) => (
+              <span key={c.field} className="sess-row-activity-cell">
+                {t(c.key, { count: activity![c.field] })}
+              </span>
+            ))}
+          </div>
+        ) : null}
         {preview ? (
           <div className="sess-row-preview" data-tip={preview}>
             {preview}
