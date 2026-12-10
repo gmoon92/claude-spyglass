@@ -53,6 +53,9 @@ export interface ApiResponse<T = unknown> {
     /** /api/requests/top: 적용한 기간(ms, 둘 다 포함 — 없으면 null) */
     from?: number | null;
     to?: number | null;
+    /** /api/docs-health: 5분 캐시에서 줬는지, 이번 응답 계산 시간(ms) */
+    cached?: boolean;
+    computed_ms?: number;
   };
 }
 

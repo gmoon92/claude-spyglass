@@ -1,0 +1,180 @@
+/**
+ * hit-rate/service.ts — 규칙 기반 놓침(HR2) 조회 시 계산 + 5분 캐시 (ADR-009 1·3·4·5)
+ *
+ * 순서: 카탈로그 뿌리에서 규칙 파일을 읽어 규칙을 뽑고(rules.ts) → 기간 사건을 읽고(storage hit-rate/events) →
+ *   서명 후보 Bash 행만 payload 를 풀어 원문·cwd 를 얻고 → 사람 턴 묶음으로 판정한다(judge.ts).
+ *
+ * - 규칙 파일: 프로젝트 루트의 `CLAUDE.md`·`.claude/CLAUDE.md`·`.claude/rules/**\/*.md`, 사용자 `~/.claude/CLAUDE.md`·`rules/**`.
+ *   사용자 문서 규칙은 저장소 제한이 없다(repo_root null).
+ * - 저장소 판정: 실행 디렉터리에서 위로 올라가며 `.git` 이 있는 첫 폴더(realpath). 경로가 없으면 판정 불가(보류).
+ * - payload 풀기: 앞 80자로 끝난 행은 서명이 보일 때만(cwd 필요), 잘린 행은 서명 후보가 있을 수 있어 모두 푼다.
+ * - 판정 결과는 저장하지 않는다(4.18 E4). 같은 매개변수는 5분 캐시.
+ *
+ * @module server/hit-rate/service
+ */
+
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { Glob } from 'bun';
+import type { Database } from 'bun:sqlite';
+import { listHitRateEvents, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
+import { extractRules, matchSignature, type HitRule } from './rules';
+import { judgeRuleMisses, type JudgeCommand, type JudgeResult, type RuleHit } from './judge';
+import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
+import { directDocOfPrompt } from './direct-call';
+
+export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
+
+export interface DocsHealthRange {
+  from: number;
+  to: number;
+  project?: string;
+}
+
+export interface RuleMissesResult {
+  range: { from: number; to: number };
+  rules: HitRule[];
+  rule_hits: RuleHit[];
+  rule_summary: JudgeResult['summary'] & {
+    /** payload 를 풀어 원문을 본 Bash 행 수(응답 시간 진단용). */
+    decoded_commands: number;
+  };
+}
+
+const cache = new Map<string, { at: number; value: RuleMissesResult }>();
+
+/** 테스트·설정 변경용 캐시 비우기. */
+export function clearDocsHealthCache(): void {
+  cache.clear();
+}
+
+function safeRealpath(p: string): string | null {
+  try {
+    return realpathSync(p);
+  } catch {
+    return null;
+  }
+}
+
+/** 한 뿌리에서 읽을 규칙 파일 목록(있는 것만). */
+function ruleFilesOf(root: string, source: 'projectSettings' | 'userSettings'): string[] {
+  const base = source === 'userSettings' ? root : join(root, '.claude');
+  const files = source === 'userSettings' ? [join(root, 'CLAUDE.md')] : [join(root, 'CLAUDE.md'), join(base, 'CLAUDE.md')];
+  const rulesDir = join(base, 'rules');
+  if (existsSync(rulesDir)) {
+    for (const f of new Glob('**/*.md').scanSync({ cwd: rulesDir, followSymlinks: true, dot: true })) files.push(join(rulesDir, f));
+  }
+  return files.filter((f) => {
+    try {
+      return statSync(f).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** 카탈로그 뿌리들의 규칙 파일에서 규칙을 뽑고, 같은 (문서, 저장소) 는 서명을 합친다. */
+export function collectRules(db: Database): HitRule[] {
+  const knownDocNames = listMetaDocNames(db);
+  const merged = new Map<string, HitRule>();
+  for (const { source, root } of listRuleRoots(db)) {
+    const repoRoot = source === 'userSettings' ? null : safeRealpath(root);
+    if (source === 'projectSettings' && repoRoot === null) continue; // 사라진 프로젝트
+    for (const file of ruleFilesOf(root, source)) {
+      let text: string;
+      try {
+        text = readFileSync(file, 'utf8');
+      } catch {
+        continue;
+      }
+      for (const r of extractRules(text, { sourceFile: file, repoRoot, knownDocNames })) {
+        const key = `${r.doc}\u0000${r.repo_root ?? ''}`;
+        const prev = merged.get(key);
+        if (!prev) merged.set(key, r);
+        else for (const s of r.signatures) if (!prev.signatures.includes(s)) prev.signatures.push(s);
+      }
+    }
+  }
+  return [...merged.values()];
+}
+
+/** 디렉터리 → 저장소 루트(위로 올라가며 `.git` 이 있는 첫 폴더, realpath). 경로가 없으면 null. 호출 안에서 캐시. */
+function makeGitRootOf(): (dir: string) => string | null {
+  const memo = new Map<string, string | null>();
+  return (dir: string) => {
+    if (memo.has(dir)) return memo.get(dir)!;
+    let found: string | null = null;
+    const real = safeRealpath(dir);
+    if (real !== null) {
+      for (let d = real; ; d = dirname(d)) {
+        if (existsSync(join(d, '.git'))) {
+          found = d;
+          break;
+        }
+        if (dirname(d) === d) break;
+      }
+    }
+    memo.set(dir, found);
+    return found;
+  };
+}
+
+const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
+
+/** 조회 시 계산. 캐시를 보지 않는다 — 라우트는 getRuleMisses 를 쓴다. */
+export function computeRuleMisses(db: Database, range: DocsHealthRange): RuleMissesResult {
+  const rules = collectRules(db);
+  const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project });
+
+  const prompts = events.prompts.map((p) => ({
+    session_id: p.session_id,
+    turn_id: p.turn_id,
+    timestamp: p.timestamp,
+    // DF3 가 저장한 값이 먼저. 미분류(NULL — 배경 채우기 전)는 같은 분류기(DF3 단일 출처)로 원문을 본다.
+    // 원문을 못 읽으면 classifyPromptOrigin(null) = unknown(보류).
+    origin: (p.stored_origin && ORIGINS.has(p.stored_origin) ? p.stored_origin : classifyPromptOrigin(p.text)) as PromptOrigin,
+    direct_doc: directDocOfPrompt(p.slash_command, p.text),
+  }));
+
+  const signatures = rules.flatMap((r) => r.signatures);
+  const visibleMatch = (cmd: string): boolean => signatures.some((s) => matchSignature(cmd, s) !== null);
+  // 풀 행: 잘린 행 전부 + 앞 80자에 서명이 보이는 행(저장소 판정에 cwd 가 필요).
+  const toDecode = rules.length === 0 ? [] : events.bash.filter((b) => b.truncated || visibleMatch(b.detail));
+  const decoded = loadBashCommands(db, toDecode.map((b) => b.id));
+  const commands: JudgeCommand[] = toDecode.map((b) => {
+    const d = decoded.get(b.id);
+    // 원문을 못 풀면 보이는 앞부분만(서명이 보이면 cwd 없이 → 보류), 안 보이면 판정에 쓰지 않는다.
+    const command = d?.command ?? (visibleMatch(b.detail) ? b.detail : null);
+    return { session_id: b.session_id, turn_id: b.turn_id, timestamp: b.timestamp, command, cwd: d?.cwd ?? null };
+  });
+
+  const judged = judgeRuleMisses(
+    { prompts, skills: events.skills, commands },
+    rules,
+    { gitRootOf: makeGitRootOf(), homeDir: homedir() },
+  );
+  return {
+    range: { from: range.from, to: range.to },
+    rules,
+    rule_hits: judged.docs,
+    rule_summary: { ...judged.summary, decoded_commands: toDecode.length },
+  };
+}
+
+/**
+ * 캐시 키는 요청 매개변수 그대로(기본 기간이면 'default') — 기본 기간은 매 요청 `to=now` 라 값으로 키를 만들면 늘 빗나간다.
+ * 캐시된 값은 계산한 시점의 range 를 그대로 담는다.
+ */
+export function getRuleMisses(
+  db: Database,
+  cacheKey: string,
+  range: DocsHealthRange,
+  now = Date.now(),
+): { value: RuleMissesResult; cached: boolean } {
+  const hit = cache.get(cacheKey);
+  if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { value: hit.value, cached: true };
+  const value = computeRuleMisses(db, range);
+  cache.set(cacheKey, { at: now, value });
+  return { value, cached: false };
+}
