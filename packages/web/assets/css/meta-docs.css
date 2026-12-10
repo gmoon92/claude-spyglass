@@ -1130,3 +1130,60 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
   color: var(--text-3, #a0a0a0);
   vertical-align: middle;
 }
+
+/* ── 문서 건강 상세 패널(5.0, features/docs-health/DocsHealthDetail.tsx) ─────────────────────────
+   시안 .claude/docs/design/spyglass-layout/docs-health-detail.css 의 dd-* 를 dhd-* 로 옮겼다. 본 화면(웹 조수)이
+   오른쪽 패널 자리에 넣는다. 색은 손볼 문서 표식(--warn)에만 쓰고 나머지는 글자 톤으로 위계를 준다. */
+.dhd-panel { display: flex; flex-direction: column; min-width: 0; height: 100%; overflow: hidden; background: var(--surface); border-left: 1px solid var(--border); }
+.dhd-head { position: relative; display: grid; gap: var(--space-1); padding: var(--space-3); border-bottom: 1px solid var(--border); }
+.dhd-title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding-right: 28px; flex-wrap: wrap; }
+.dhd-title h2 { margin: 0; font-size: 15px; color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.dhd-tag { flex: none; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text-3); font-size: 11px; }
+.dhd-fix { display: inline-flex; align-items: center; gap: 4px; color: var(--warn); font-size: 12px; }
+.dhd-close { position: absolute; top: var(--space-2); right: var(--space-2); width: 24px; height: 24px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); font-size: 16px; line-height: 1; cursor: pointer; }
+.dhd-close:hover, .dhd-close:focus-visible { background: var(--raised); color: var(--text-1); }
+.dhd-path { color: var(--text-3); font-family: var(--font-data); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhd-note { margin: 0; color: var(--text-3); font-size: 12px; }
+.dhd-tabs { display: flex; gap: var(--space-1); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
+.dhd-tabs button { padding: var(--space-2) var(--space-1); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-3); cursor: pointer; }
+.dhd-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text-1); }
+.dhd-tabs button b { margin-left: 4px; font-weight: 600; }
+.dhd-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-3) var(--space-3); }
+.dhd-sec { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--border); }
+.dhd-sec:last-child { border-bottom: 0; }
+.dhd-sec h3 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; font-size: 13px; color: var(--text-1); }
+.dhd-sec h3 small { color: var(--text-3); font-weight: normal; font-size: 11px; }
+.dhd-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; align-items: end; }
+.dhd-verdict > span { grid-column: 1 / -1; color: var(--text-3); font-size: 12px; }
+.dhd-verdict strong { font-family: var(--font-data); font-size: 28px; line-height: 1; color: var(--text-1); }
+.dhd-verdict strong small { font-size: .5em; color: var(--text-3); margin-left: 2px; }
+.dhd-verdict strong[data-dhd="count"] { font-size: 20px; }
+.dhd-verdict p { margin: 0; padding-bottom: 3px; color: var(--text-2); }
+.dhd-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-2); margin: 0; }
+.dhd-counts dt { color: var(--text-3); font-size: 11px; }
+.dhd-counts dd { margin: 0; color: var(--text-1); font-family: var(--font-data); font-size: 15px; }
+.dhd-counts dd.dhd-subline { color: var(--text-3); font-family: var(--font-ui); font-size: 11px; }
+.dhd-faint { color: var(--text-4) !important; }
+.dhd-scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: 0; color: var(--text-3); font-size: 12px; }
+.dhd-code { padding: 0 4px; border-radius: var(--radius-sm); background: var(--surface-alt); font-family: var(--font-data); font-size: 11px; color: var(--text-2); }
+.dhd-turns { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.dhd-turn { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); color: var(--text-2); text-decoration: none; }
+.dhd-turn:hover, .dhd-turn:focus-visible { background: var(--raised); color: var(--text-1); }
+.dhd-turn-meta { color: var(--text-3); font-size: 11px; }
+.dhd-turn-cmd { font-family: var(--font-data); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhd-turn-side { display: inline-flex; align-items: center; gap: 2px; color: var(--text-3); font-family: var(--font-data); font-size: 11px; }
+.dhd-more, .dhd-link { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 2px var(--space-1); border: 0; background: transparent; color: var(--accent); cursor: pointer; font-size: 12px; }
+.dhd-rule { display: grid; gap: 2px; margin: 0; padding: var(--space-2); border-left: 2px solid var(--border-strong); background: var(--surface-alt); border-radius: var(--radius-sm); }
+.dhd-rule p { margin: 0; color: var(--text-1); font-size: 12px; }
+.dhd-rule small { color: var(--text-3); font-family: var(--font-data); font-size: 11px; }
+.dhd-rule-others { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--text-3); font-size: 11px; }
+.dhd-state { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text-3); }
+.dhd-state[data-tone="info"] { color: var(--info); }
+.dhd-state b { color: var(--text-1); font-size: 12px; }
+.dhd-state p { margin: 2px 0 0; color: var(--text-2); font-size: 12px; }
+.dhd-fold summary { display: flex; align-items: center; gap: 4px; color: var(--text-2); cursor: pointer; font-size: 12px; list-style: none; }
+.dhd-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--space-3); margin: var(--space-2) 0 0; font-size: 12px; }
+.dhd-facts dt { color: var(--text-3); }
+.dhd-facts dd { margin: 0; color: var(--text-1); }
+.dhd-skel { display: grid; gap: var(--space-2); padding: var(--space-3); }
+.dhd-skel span { height: 14px; border-radius: var(--radius-sm); background: var(--surface-alt); }

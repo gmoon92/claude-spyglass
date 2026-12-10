@@ -1,0 +1,132 @@
+/**
+ * DocsHealthDetail — 문서 건강 상세 패널(5.0, 시안 docs-health-detail [놓침 근거] 탭).
+ *
+ *  - 판정: 규칙 기반 히트율(분모 10 미만이면 '사례 n/10'), 네 칸(불린 턴·지침 적용 중·손으로 한 턴·직접 호출·보류).
+ *  - 근거 턴: 손으로 한 턴 목록 — 묶음의 사람 턴으로 세션 상세(/sessions/:id)를 연다. 명령 발췌는 가리기 대상.
+ *  - 규칙 출처: 규칙 문장·근거 파일·찾는 명령(가리기 대상). 넓은 규칙·자동 호출 대상 아님 꼬리표.
+ *  - 규칙 없음·미사용·찾을 수 없음·불러오는 중 상태. Esc 는 onClose.
+ * 문구는 키로 본다(테스트는 i18n 을 초기화하지 않아 t 가 키를 돌려준다).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { parseDocsHealth, type DocsHealth } from '../../../lib/docs-health-api';
+import { mergedData } from '../../../test-support/docs-health-fixture';
+import { DocsHealthDetail } from '../DocsHealthDetail';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const data = (): DocsHealth => parseDocsHealth(mergedData())!;
+const html = (d: DocsHealth | null, docId: number) =>
+  renderToStaticMarkup(<MemoryRouter><DocsHealthDetail data={d} docId={docId} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>);
+
+describe('DocsHealthDetail — 규칙 문서(push)', () => {
+  it('판정: 히트율 %·네 칸·지침 적용 중·손볼 문서', () => {
+    const h = html(data(), 11);
+    expect(h).toContain('push');
+    expect(h).toContain('data-dhd="rate"');
+    expect(h).toContain('14'); // 4/29 = 13.8% → 14
+    expect(h).toContain('ui:docs-health.detail.count.called');
+    expect(h).toContain('ui:docs-health.detail.count.guided');
+    expect(h).toContain('ui:docs-health.detail.count.manual');
+    expect(h).toContain('ui:docs-health.detail.count.direct');
+    expect(h).toContain('ui:docs-health.detail.count.held');
+    expect(h).toContain('ui:docs-health.detail.needs-fix');
+  });
+
+  it('근거 턴: 세션 상세로 가는 링크, 명령 발췌는 가리기 클래스', () => {
+    const h = html(data(), 11);
+    expect(h).toContain('href="/sessions/s-1"');
+    expect(h).toMatch(/class="[^"]*dh-masked[^"]*"[^>]*>git push origin main</);
+  });
+
+  it('규칙 출처: 문장·파일·찾는 명령, 문장과 파일은 가리기', () => {
+    const h = html(data(), 11);
+    expect(h).toContain('ui:docs-health.detail.rules.title');
+    expect(h).toMatch(/class="[^"]*dh-masked[^"]*"[^>]*>[^<]*Skill\(&quot;push&quot;\)/);
+    expect(h).toContain('git push');
+    expect(h).toMatch(/dh-masked[^>]*>\/repo\/hub\/CLAUDE\.md/);
+  });
+
+  it('분모 10 미만이면 % 대신 사례 n/10', () => {
+    const d = data();
+    const hit = d.rule_hits.find((x) => x.doc === 'push')!;
+    hit.called_turns = 2; hit.manual_turns = 3;
+    const h = html(d, 11);
+    expect(h).toContain('data-dhd="count"');
+    expect(h).toContain('ui:docs-health.detail.ratio.cases');
+    expect(h).not.toContain('data-dhd="rate"');
+  });
+
+  it('넓은 규칙·자동 호출 대상 아님 꼬리표', () => {
+    const d = data();
+    d.rule_hits.find((x) => x.doc === 'push')!.broad = true;
+    d.overview!.docs.find((r) => r.id === 11)!.auto_invocable = false;
+    const h = html(d, 11);
+    expect(h).toContain('ui:docs-health.detail.tag.broad');
+    expect(h).toContain('ui:docs-health.detail.tag.no-auto');
+    expect(h).not.toContain('ui:docs-health.detail.needs-fix');
+  });
+
+  it('놓친 턴이 없으면 빈 근거 안내', () => {
+    const d = data();
+    const hit = d.rule_hits.find((x) => x.doc === 'push')!;
+    hit.manual_turns = 0; hit.evidence = [];
+    expect(html(d, 11)).toContain('ui:docs-health.detail.evidence.none');
+  });
+});
+
+describe('DocsHealthDetail — 다른 상태', () => {
+  it('규칙 없는 문서(pm): 규칙 없음 안내와 불린 턴', () => {
+    const h = html(data(), 12);
+    expect(h).toContain('ui:docs-health.detail.no-rule.title');
+    expect(h).not.toContain('ui:docs-health.detail.rules.title');
+  });
+  it('미사용 문서(old-report): 정리 후보 안내', () => {
+    expect(html(data(), 13)).toContain('ui:docs-health.detail.unused.title');
+  });
+  it('없는 문서', () => {
+    expect(html(data(), 999)).toContain('ui:docs-health.detail.not-found.title');
+  });
+  it('데이터 받기 전(null)은 불러오는 중', () => {
+    expect(html(null, 11)).toContain('aria-busy="true"');
+  });
+});
+
+describe('DocsHealthDetail — 동작', () => {
+  let root: Root;
+  let container: HTMLDivElement;
+  beforeEach(() => { container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); });
+  afterEach(() => { act(() => root.unmount()); container.remove(); });
+
+  it('Esc 와 닫기 단추는 onClose', () => {
+    const onClose = vi.fn();
+    act(() => root.render(<MemoryRouter><DocsHealthDetail data={data()} docId={11} onClose={onClose} onOpenDoc={() => {}} /></MemoryRouter>));
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    (container.querySelector('[data-action="close"]') as HTMLButtonElement).click();
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('근거 턴이 5개를 넘으면 처음 5개, [모두 보기] 로 펼친다', () => {
+    const d = data();
+    const hit = d.rule_hits.find((x) => x.doc === 'push')!;
+    hit.evidence = Array.from({ length: 8 }, (_, i) => ({ session_id: `s-${i}`, turn_id: `t-${i}`, at: 1_765_000_000_000 - i * 1000, command_excerpt: `git push ${i}` }));
+    act(() => root.render(<MemoryRouter><DocsHealthDetail data={d} docId={11} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>));
+    expect(container.querySelectorAll('[data-dhd-turn]')).toHaveLength(5);
+    act(() => { (container.querySelector('[data-action="all"]') as HTMLButtonElement).click(); });
+    expect(container.querySelectorAll('[data-dhd-turn]')).toHaveLength(8);
+  });
+
+  it('[연계 흐름] 슬롯이 있으면 두 탭, 고르면 그 내용을 그린다 / 없으면 탭이 없다', () => {
+    act(() => root.render(<MemoryRouter><DocsHealthDetail data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}}
+      renderFlow={(row) => <div data-testid="flow">{row.name}-flow</div>} /></MemoryRouter>));
+    const tabs = container.querySelectorAll('[data-action="tab"]');
+    expect(tabs).toHaveLength(2);
+    act(() => { (tabs[1] as HTMLButtonElement).click(); });
+    expect(container.querySelector('[data-testid="flow"]')?.textContent).toBe('push-flow');
+    act(() => root.render(<MemoryRouter><DocsHealthDetail data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>));
+    expect(container.querySelectorAll('[data-action="tab"]')).toHaveLength(0);
+  });
+});
