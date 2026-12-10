@@ -9,7 +9,7 @@
     "./collect": "./src/collect.ts"
   },
   "scripts": {
-    "test": "bun test src/__tests__"
+    "test": "bun test src"
   },
   "dependencies": {
     "@spyglass/meta-docs": "workspace:*",
