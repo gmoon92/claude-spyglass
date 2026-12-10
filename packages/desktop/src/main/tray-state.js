@@ -12,6 +12,9 @@
  *   - trayTooltip: "spyglass · 정상" — 툴팁·VoiceOver 가 읽는다.
  *   업데이트는 아이콘에 올리지 않는다(메뉴 ⑤ 만).
  *
+ * 문구: 화면에 보이는 글자(구분 기호 — · 포함)는 모두 desktop-text.js tray 묶음에만 둔다. 여기서는 숫자·시각 값만 만들어
+ *   넘긴다 — 시안 문구가 바뀌면 desktop-text.js 만 고친다(줄 순서·숨김 규칙이 바뀔 때만 이 파일).
+ *
  * 의존성: desktop-text.js(문구 4개 언어).
  * 호출 흐름: tray.js(poller 스냅샷·서버 이벤트·업데이트 상태 → judgeTray → trayMenuRows → Menu.buildFromTemplate)
  */
@@ -99,11 +102,12 @@ function hhmm(ms) {
 
 /** 다시 차는 시각 — 오늘이면 "15:40", 다른 날이면 "월 09:00"(요일은 그 언어의 짧은 이름). */
 function resetLabel(resetsAt, now, locale) {
+  const t = desktopText(locale).tray;
   if (new Date(resetsAt).toDateString() === new Date(now).toDateString()) return hhmm(resetsAt);
   let weekday;
   try { weekday = new Intl.DateTimeFormat(locale || 'en', { weekday: 'short' }).format(new Date(resetsAt)); }
   catch { weekday = new Intl.DateTimeFormat('en', { weekday: 'short' }).format(new Date(resetsAt)); }
-  return `${weekday} ${hhmm(resetsAt)}`;
+  return t.resetOtherDay(weekday, hhmm(resetsAt));
 }
 
 /** 평소의 몇 배 — 유효 숫자 두 자리(1.3, 0.13, 13). 계산은 서버(/api/usage/today), 여기서는 보이는 자리만 정한다. */
@@ -119,7 +123,9 @@ function ratioLabel(ratio) {
  */
 export function trayBesideText(j, ctx) {
   if (j.shape !== 'warning' || !j.quota) return '';
-  return j.quota.status === 'rejected' ? resetLabel(j.quota.resetsAt, ctx.now, ctx.locale) : `${Math.round(j.quota.pct)}%`;
+  return j.quota.status === 'rejected'
+    ? resetLabel(j.quota.resetsAt, ctx.now, ctx.locale)
+    : desktopText(ctx.locale).tray.besidePercent(Math.round(j.quota.pct));
 }
 
 /** ④ 에 보이는 손볼 세션 수 — 넘치면 "손볼 세션 n개 더…" 한 줄(기획 상태 변형). */
@@ -186,7 +192,7 @@ export function trayMenuRows(j, ctx) {
     const name = ctx.masked ? t.maskedSession(i + 1) : a.name;
     const reason = a.reason.kind === 'failures' ? t.attentionFailures(a.reason.tool, a.reason.streak) : t.attentionContext(a.reason.pct);
     // 세션 상세는 아직 주소로 열 수 없다(웹이 ?session= 을 읽으면 그 세션) — 지금은 홈이 열린다.
-    open(`${name} — ${reason}`, `/?session=${encodeURIComponent(a.id)}`);
+    open(t.attentionRow(name, reason), `/?session=${encodeURIComponent(a.id)}`);
   });
   if (attention.length > ATTENTION_ROWS) open(t.attentionMore(attention.length - ATTENTION_ROWS), '/');
   if (ctx.update && j.line !== 'updating' && j.line !== 'first-run') {
@@ -211,5 +217,6 @@ export function trayMenuRows(j, ctx) {
  * @param {string | null} [locale]
  */
 export function trayTooltip(shape, locale) {
-  return `spyglass · ${desktopText(locale).tray.shapes[shape]}`;
+  const t = desktopText(locale).tray;
+  return t.tooltip(t.shapes[shape]);
 }
