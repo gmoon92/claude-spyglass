@@ -412,7 +412,6 @@
   "settings-view.sheet.proxy.label": "API 사용량 수집",
   "settings-view.sheet.server.label": "서버",
   "settings-view.sheet.server.running": "실행 중",
-  "settings-view.sheet.server.running-size": "실행 중 · 데이터 {{size}}",
   "settings-view.sheet.claude.label": "Claude Code",
   "settings-view.sheet.claude.missing": "설치되어 있지 않습니다 — 설치해야 기록이 쌓입니다",
   "settings-view.sheet.tools.label": "수집 도구",
@@ -823,5 +822,9 @@
   "docs-health.fix.ghost-less": "접기",
   "docs-health.catalog.col-misses": "규칙 놓침",
   "docs-health.catalog.col-misses-tip": "규칙이 이 스킬로 하라고 한 일을 손으로 한 사람 턴 수입니다",
-  "docs-health.catalog.no-rule": "규칙 없음"
+  "docs-health.catalog.no-rule": "규칙 없음",
+  "settings-view.sheet.server.data-size": "데이터 {{size}}",
+  "settings-view.sheet.version.update-available": "업데이트 있음",
+  "settings-view.sheet.version.update-version": "새 버전 {{updateVersion}}",
+  "settings-view.sheet.language.label": "화면 언어"
 }

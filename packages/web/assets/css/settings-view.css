@@ -170,6 +170,16 @@ body[data-app-mode="settings"] .main-layout {
   background: var(--raised);
   border-color: var(--border-strong);
 }
+/* quiet — 테두리·바탕 없이 글자만(디자이너 배치 차이 #7: 진단 정보 복사는 대표 색이 아니다). */
+.settings-action-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+}
+.settings-action-quiet:hover {
+  background: var(--surface-alt);
+  color: var(--text-1);
+}
 
 .settings-loading {
   padding: 12px;
@@ -274,9 +284,11 @@ body[data-app-mode="settings"] .main-layout {
   gap: 2px;
 }
 
+/* 한 줄 = 아이콘 · 이름 · 값 · 설명 · 단추 다섯 칸(5.0.0 설정 최소안 ① — 값과 설명을 가운데점 대신 칸으로 나눈다).
+   설명·단추는 칸 위치를 고정해, 설명이 없는 줄에서도 단추가 설명 칸으로 밀려 들어가지 않는다. */
 .sheet-line {
   display: grid;
-  grid-template-columns: 18px minmax(110px, 160px) 1fr auto;
+  grid-template-columns: 18px minmax(110px, 160px) auto 1fr auto;
   align-items: center;
   column-gap: 10px;
   padding: 8px 12px;
@@ -292,7 +304,10 @@ body[data-app-mode="settings"] .main-layout {
 .sheet-line--error .sheet-line-icon { color: var(--danger-red, #e0413e); }
 .sheet-line-label { color: var(--text-1); font-weight: 600; }
 .sheet-line-message { color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
-.sheet-line-hint { color: var(--text-3); }
+.sheet-line-hint { grid-column: 4; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
+.sheet-line-action { grid-column: 5; }
+/* 화면 언어 줄의 고르기 — 값 칸에 그대로 둔다. */
+.sheet-line[data-line="language"] select { font-size: 13px; }
 .sheet-line-action {
   appearance: none;
   border: 1px solid var(--accent);
@@ -374,6 +389,8 @@ body[data-app-mode="settings"] .main-layout {
 @media (max-width: 640px) {
   .sheet-line { grid-template-columns: 18px 1fr auto; }
   .sheet-line-message { grid-column: 2 / -1; grid-row: 2; }
+  .sheet-line-hint { grid-column: 2 / -1; grid-row: 3; }
+  .sheet-line-action { grid-column: 3; grid-row: 1; }
   .settings-sheet-diag-row { grid-template-columns: 1fr; gap: 0; }
 }
 

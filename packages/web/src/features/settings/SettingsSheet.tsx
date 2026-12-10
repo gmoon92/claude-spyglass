@@ -52,6 +52,7 @@ import {
 } from './sheet-logic';
 import { findStatusItem as findItem, useStatus } from '../../lib/status-api';
 import { useAsyncResource } from './use-settings-diag';
+import { LangSwitcher } from '../../components/LangSwitcher';
 
 /** 상태 API fix 키의 구역 이름 — 이 id 로 줄에 앵커를 단다. */
 /** 이동해 온 줄 강조 시간(ms) — 시안 flashTo 1.4초. */
@@ -156,10 +157,9 @@ function StatusLine({
     <div className={`sheet-line sheet-line--${line.level}`} id={line.id} data-line={line.id}>
       <span className="sheet-line-icon" aria-hidden="true">{levelIcon(line.level)}</span>
       <span className="sheet-line-label">{t(line.labelKey, line.labelVars)}</span>
-      <span className="sheet-line-message">
-        {t(line.messageKey, line.messageVars)}
-        {line.hintKey && <span className="sheet-line-hint"> · {t(line.hintKey, line.hintVars)}</span>}
-      </span>
+      {/* 값 / 설명 두 칸 — 가운데점으로 잇지 않는다(5.0.0 설정 최소안 ①). */}
+      <span className="sheet-line-message">{t(line.messageKey, line.messageVars)}</span>
+      {line.hintKey && <span className="sheet-line-hint">{t(line.hintKey, line.hintVars)}</span>}
       {action && (
         <button
           type="button"
@@ -427,11 +427,11 @@ export function SettingsSheet({
       )}
       {status.loading && <div className="settings-loading">{t('ui:settings-view.loading')}</div>}
 
-      {lines.version && <section className="settings-sheet-section">{renderLine(lines.version)}</section>}
-
+      {/* 연결 — 버전·이벤트 수집·사용량 수집·서버 4줄을 한 머리 아래(5.0.0 설정 최소안 ②). */}
       {status.data && (
         <section className="settings-sheet-section" aria-labelledby="sheet-connection-title">
           <h3 className="settings-section-title" id="sheet-connection-title">{t(`${K}.connection-title`)}</h3>
+          {lines.version && renderLine(lines.version)}
           {lines.connection.map(renderLine)}
           {lines.extra.map(renderLine)}
         </section>
@@ -444,7 +444,7 @@ export function SettingsSheet({
         {/* 수집기 자기 진단(4.17 F11) — API 응답·한도 정보. 상단 줄에는 띄우지 않고 여기에만 그린다. */}
         {diagLines.map(renderLine)}
         <div className="settings-sheet-diag-actions">
-          <button type="button" className="settings-action-btn settings-action-primary" data-copy-diagnostics onClick={copyDiagnostics}>
+          <button type="button" className="settings-action-btn settings-action-quiet" data-copy-diagnostics onClick={copyDiagnostics}>
             {t(`${K}.copy-diagnostics`)}
           </button>
           {undoPoints.hooks && (
@@ -522,6 +522,14 @@ export function SettingsSheet({
             )}
           </div>
         </details>
+      </section>
+      {/* 화면 언어 — 설정 목록 맨 아래 한 줄(5.0.0 설정 최소안 ③). 홈 머리의 언어 고르기와 같은 컴포넌트(LangSwitcher). */}
+      <section className="settings-sheet-section" aria-labelledby="sheet-language-title">
+        <div className="sheet-line sheet-line--ok" data-line="language" id="language">
+          <span className="sheet-line-icon" aria-hidden="true" />
+          <span className="sheet-line-label" id="sheet-language-title">{t(`${K}.language.label`)}</span>
+          <span className="sheet-line-message"><LangSwitcher /></span>
+        </div>
       </section>
     </div>
   );

@@ -412,7 +412,6 @@
   "settings-view.sheet.proxy.label": "API 使用量の収集",
   "settings-view.sheet.server.label": "サーバー",
   "settings-view.sheet.server.running": "実行中",
-  "settings-view.sheet.server.running-size": "実行中 · データ {{size}}",
   "settings-view.sheet.claude.label": "Claude Code",
   "settings-view.sheet.claude.missing": "インストールされていません — インストールしないと記録されません",
   "settings-view.sheet.tools.label": "収集ツール",
@@ -823,5 +822,9 @@
   "docs-health.fix.ghost-less": "折りたたむ",
   "docs-health.catalog.col-misses": "ルール見落とし",
   "docs-health.catalog.col-misses-tip": "ルールがこのスキルで行うよう定めた作業を手で行った人のターン数です",
-  "docs-health.catalog.no-rule": "ルールなし"
+  "docs-health.catalog.no-rule": "ルールなし",
+  "settings-view.sheet.server.data-size": "データ {{size}}",
+  "settings-view.sheet.version.update-available": "アップデートあり",
+  "settings-view.sheet.version.update-version": "新しいバージョン {{updateVersion}}",
+  "settings-view.sheet.language.label": "表示言語"
 }
