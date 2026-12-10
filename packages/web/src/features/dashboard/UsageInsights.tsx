@@ -155,5 +155,5 @@ export function UsageInsights({
   onOpenSession: (sessionId: string) => void;
 }): ReactElement | null {
   const data = useUsageToday(project);
-  return <UsageInsightsView data={data} sessions={sessions} onOpenSession={onOpenSession} />;
+  return <UsageInsightsView data={data ?? null} sessions={sessions} onOpenSession={onOpenSession} />;
 }

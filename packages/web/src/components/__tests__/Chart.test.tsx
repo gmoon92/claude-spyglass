@@ -127,9 +127,19 @@ describe('Chart — 도넛 대기 상태(donutPending)', () => {
     expect(html).not.toContain('id="typeTotal"');
   });
 
-  it('donutPending 이 없으면 기존 no-data 그대로', () => {
+  it('donutPending 이 없으면 no-data 그대로 — 합계는 쓰지 않는다("한도 0 토큰"·"0건" 은 틀린 숫자처럼 읽힘, S2)', () => {
     const html = render({ dataByKind: EMPTY_DATA, donutMode: 'cache', timelineBuckets: [], tokens: TOKENS });
     expect(html).not.toContain('압축 후 측정 대기');
-    expect(html).toContain('id="typeTotal"');
+    expect(html).toContain('chart.no-data');
+    expect(html).not.toContain('id="typeTotal"');
+  });
+});
+
+describe('Chart — 도넛 첫 데이터 전(donutLoading)', () => {
+  it('범례는 스켈레톤, "데이터가 없습니다"·합계는 그리지 않는다(아직 모름 ≠ 없음, CON-019)', () => {
+    const html = render({ dataByKind: EMPTY_DATA, donutMode: 'cache', timelineBuckets: [], tokens: TOKENS, donutLoading: true });
+    expect(html).toContain('type-legend-loading');
+    expect(html).not.toContain('chart.no-data');
+    expect(html).not.toContain('id="typeTotal"');
   });
 });

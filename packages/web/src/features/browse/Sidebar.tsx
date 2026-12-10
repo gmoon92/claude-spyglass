@@ -242,6 +242,8 @@ export interface ProjectListProps {
   metaCounts: MetaCounts | null;
   /** 행 클릭 통지(원본 main.js data-project 위임 대체). */
   onSelectProject?: (project: string) => void;
+  /** 첫 데이터 전 — "데이터가 없습니다" 대신 스켈레톤 행(세션 목록과 같은 방식, CON-019). */
+  loading?: boolean;
 }
 
 /**
@@ -259,8 +261,22 @@ export function ProjectList({
   isMetaMode,
   metaCounts,
   onSelectProject,
+  loading = false,
 }: ProjectListProps): ReactElement {
   const { t } = useTranslation();
+  if (!projects.length && !isMetaMode && loading) {
+    return (
+      <>
+        {Array.from({ length: 3 }).map((_, i) => (
+          <tr key={i} className="sk-session-row" aria-busy="true">
+            <td colSpan={3}>
+              <Skeleton variant="line" />
+            </td>
+          </tr>
+        ))}
+      </>
+    );
+  }
   if (!projects.length && !isMetaMode) {
     return (
       <tr>

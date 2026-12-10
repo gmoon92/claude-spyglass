@@ -189,6 +189,14 @@ describe('ProjectList — browse 모드 DOM/선택 계약', () => {
     expect(html).toContain('—'); // beta active=0
   });
 
+  it('첫 데이터 전(loading)이면 "데이터가 없습니다" 대신 스켈레톤 행(아직 모름 ≠ 없음, CON-019)', () => {
+    const html = renderToStaticMarkup(
+      <ProjectList projects={[]} selectedProject={null} isMetaMode={false} metaCounts={null} loading />
+    );
+    expect(html).toContain('sk-session-row');
+    expect(html).not.toContain('ui:left-panel.no-data');
+  });
+
   it('프로젝트가 없고 browse 모드면 table-empty 행(colspan 3)', () => {
     const html = renderToStaticMarkup(
       <ProjectList projects={[]} selectedProject={null} isMetaMode={false} metaCounts={null} />

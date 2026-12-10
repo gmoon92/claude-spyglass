@@ -57,6 +57,7 @@ import { ProjectFilterChip } from '../features/browse/ProjectFilterChip';
 import { projectFilterOf } from '../features/browse/project-filter';
 import { UsageInsightsView } from '../features/dashboard/UsageInsights';
 import { HomePulse } from '../features/dashboard/HomePulse';
+import { Skeleton } from '../components/Skeleton';
 import { useUsageToday } from '../lib/usage-insights-api';
 import { computeHitRateView } from '../features/dashboard/cache-stats';
 import { fmtToken } from '../lib/formatters';
@@ -203,10 +204,17 @@ export function BrowseLayout(): ReactElement {
   // 홈 '자세히'(5.0.0 홈 v4 H-5) — 원 토큰·캐시 적중률·요청 추이·모델 원형은 1차 자리(사용량 카드) 아래로 접는다.
   //   기본은 접힘, 펼친 상태는 기억한다. 세션 상세의 차트 접기(spyglass.chart-collapsed)와는 따로 둔다.
   const [homeDetailOpen, setHomeDetailOpen] = usePersistentFlag('spyglass.home-detail-open', false);
-  const sectionCollapsed = detailActive ? chartCollapsed : !homeDetailOpen;
-  const toggleSection = (): void => (detailActive ? setChartCollapsed((v) => !v) : setHomeDetailOpen((v) => !v));
+  // 세션 주소(/sessions/:id)로 바로 열면 첫 렌더에는 아직 세션이 고르지 않은 상태(BrowseRouteSync 가 마운트 뒤 맞춘다)라
+  //   홈 접힘(기본 접힘)으로 그렸다가 상세로 바뀌며 차트 칸이 펼쳐지는 애니메이션이 아래 로그를 밀었다 — 주소로 먼저 판단한다.
+  const detailByUrl = typeof window !== 'undefined' && window.location.pathname.startsWith('/sessions/');
+  const detailLike = detailActive || detailByUrl;
+  const sectionCollapsed = detailLike ? chartCollapsed : !homeDetailOpen;
+  const toggleSection = (): void => (detailLike ? setChartCollapsed((v) => !v) : setHomeDetailOpen((v) => !v));
   // 1차 자리 사용량 카드와 '자세히' 요약(원 토큰)이 같은 응답을 쓴다 — 한 번만 읽는다.
   const usageToday = useUsageToday(detailActive ? undefined : projectFilter);
+  // 대시보드 첫 응답 전 — 프로젝트 목록·도넛이 "데이터가 없습니다·0건" 대신 스켈레톤(CON-019). 세션 목록 시드가 먼저
+  //   끝나도 프로젝트·도넛은 대시보드 응답에서 오므로 sessionsLoading 으로는 모자랐다. 실패면(feedLoadFailed) 풀어 준다.
+  const dashboardLoading = summary === null && !feedLoadFailed;
   // date-filter 드롭다운 열림(트리거 클릭 토글 + 바깥클릭 닫기). 데이터 refilter 는 store activeRange 소비처 책임.
   const [dateOpen, setDateOpen] = useState(false);
   // 메뉴(fixed) 위치 계산 — 트리거 기준 우측 정렬. 조상 overflow:hidden 클리핑 회피용 fixed.
@@ -238,6 +246,7 @@ export function BrowseLayout(): ReactElement {
         selectedProject={projectFilter}
         selectedSession={selectedSession}
         sessionsLoading={sessionsLoading}
+        projectsLoading={dashboardLoading}
         onSelectProject={handleSelectProject}
         onSelectSession={handleSelectSession}
         sessionsLoadFailed={sessionsLoadFailed}
@@ -254,7 +263,14 @@ export function BrowseLayout(): ReactElement {
             옛 요약(요청 추이·모델 원형·캐시)은 아래 '자세히' 로 접힌다. 세션 상세에서는 그 세션 정보가 따로 있어 그리지 않는다. */}
         {detailActive ? null : (
           <section className="home-primary" data-home-primary>
-            <UsageInsightsView data={usageToday} sessions={sidebarSessions} onOpenSession={openSessionLargestTurn} />
+            {/* 첫 응답 전에는 같은 높이의 스켈레톤 — 카드가 늦게 끼어들어 아래 표를 밀지 않게(layout-shift). */}
+            {usageToday === undefined ? (
+              <div className="usage-insights usage-insights--loading" aria-busy="true">
+                <Skeleton variant="block" />
+              </div>
+            ) : (
+              <UsageInsightsView data={usageToday} sessions={sidebarSessions} onOpenSession={openSessionLargestTurn} />
+            )}
             <HomePulse onOpenSession={handleSelectSession} />
           </section>
         )}
@@ -350,6 +366,7 @@ export function BrowseLayout(): ReactElement {
               feedTimestamps={feedTimestamps}
               tokens={FALLBACK_TOKENS}
               donutPending={donutPending}
+              donutLoading={detailActive ? detailLoading && contextTurns.length === 0 : dashboardLoading}
               timelineMeta={<TimelineMeta summary={summary} periodLabel={periodLabel} />}
               donutPeriodLabel={detailActive ? undefined : periodLabel}
               contextSlot={

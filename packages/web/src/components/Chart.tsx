@@ -25,6 +25,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Skeleton } from './Skeleton';
 import { useChartReveal } from '../hooks/use-chart-reveal';
 import { useTooltipStore } from '../stores/tooltip-store';
 import {
@@ -75,6 +76,8 @@ export interface ChartProps {
   /** 도넛을 그릴 값이 아직 없을 때의 상태 문구(no-data 대신). 예: 압축 후 측정 대기.
    *  활성 도넛이 비어 있을 때만 쓰며, 이때 하단 합계(0)는 숨긴다. title 은 호버 설명(data-tip). */
   donutPending?: { label: string; title?: string } | null;
+  /** 첫 데이터 전 — 범례는 스켈레톤, 합계는 숨김("데이터가 없습니다"·"0건" 이 잠깐 보였다 바뀌지 않게, CON-019). */
+  donutLoading?: boolean;
   /**
    * 도넛이 따르는 기간 필터 라벨(예: '오늘') — 주면 도넛 아래에 '기간: 오늘' 을 보인다(ux-clarity D2).
    * 타임라인(최근 30분 고정)과 달리 도넛은 기간 필터를 따르므로 구분해 준다. 세션 상세(컨텍스트 도넛)에선 생략.
@@ -348,6 +351,7 @@ function ChartImpl({
   timelineMeta,
   contextSlot,
   donutPending = null,
+  donutLoading = false,
   donutPeriodLabel,
 }: ChartProps) {
   const { t } = useTranslation();
@@ -369,6 +373,7 @@ function ChartImpl({
     items: activeDonut,
   }, (id) => t(`ui:chart.label.${id}`));
   const pending = !legend.hasData && donutPending ? donutPending : null;
+  const loading = !legend.hasData && !pending && donutLoading;
 
   // 도넛 reveal(슬라이스 sweep + 가운데 카운트업, ease-out 600ms)은 "모드 전환/마운트" 에서만.
   //   prefers-reduced-motion 이면 즉시 완성(useChartReveal 내부 처리).
@@ -500,6 +505,11 @@ function ChartImpl({
                   <span className="legend-pct">{row.pct}%</span>
                 </div>
               ))
+            ) : loading ? (
+              <div className="type-legend-loading" aria-busy="true">
+                <Skeleton variant="line" />
+                <Skeleton variant="line" width="70%" />
+              </div>
             ) : (
               <div
                 className="state-empty"
@@ -512,14 +522,17 @@ function ChartImpl({
           </div>
         </div>
         {/* 대기 중에는 합계가 0 이라 '한도 0 토큰' 같은 틀린 값이 되므로 숨긴다. */}
-        {pending ? null : (
+        {pending || loading ? null : (
           <div className="donut-meta">
-            <div className="donut-total" id="typeTotal">
-              {/* cache 모드 도넛은 컨텍스트 사용/남은 한도(토큰) — 합계는 모델 한도라 '건'이 아니라 토큰 한도 문구(ux-clarity A5 후속). */}
-              {t(donutMode === 'cache' ? 'ui:chart.context-limit-unit' : 'ui:chart.count-unit', {
-                count: legend.total.toLocaleString(),
-              })}
-            </div>
+            {/* 데이터가 없으면 합계를 쓰지 않는다 — '0건'·'한도 0 토큰' 은 틀린 숫자처럼 읽힌다(범례가 이미 "데이터가 없습니다"). */}
+            {legend.hasData ? (
+              <div className="donut-total" id="typeTotal">
+                {/* cache 모드 도넛은 컨텍스트 사용/남은 한도(토큰) — 합계는 모델 한도라 '건'이 아니라 토큰 한도 문구(ux-clarity A5 후속). */}
+                {t(donutMode === 'cache' ? 'ui:chart.context-limit-unit' : 'ui:chart.count-unit', {
+                  count: legend.total.toLocaleString(),
+                })}
+              </div>
+            ) : null}
             {donutPeriodLabel ? (
               <div className="donut-period">{t('ui:chart.period-label', { period: donutPeriodLabel })}</div>
             ) : null}

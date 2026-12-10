@@ -57,6 +57,8 @@ export interface ObsCardsState {
   livePulse: LivePulsePayload | null;
   /** 카드별 마지막 조회 실패 여부(ops #15). 실패하면 직전 값을 그대로 두고 이 값만 올린다. */
   failed: { burnRate: boolean; cacheHealth: boolean; livePulse: boolean };
+  /** 첫 응답 전 — 카드는 "데이터 없음" 대신 스켈레톤(없음과 아직 모름을 다른 모양으로, CON-019). */
+  loading: boolean;
 }
 
 export interface UseObsCardsOptions {
@@ -77,6 +79,7 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
     cacheHealth: null,
     livePulse: null,
     failed: { burnRate: false, cacheHealth: false, livePulse: false },
+    loading: true,
   });
   // SSE 재연결·[다시 시도] 신호(ops #14·#15) — 바뀌면 바로 다시 읽는다.
   const resyncs = useSSEStore((s) => s.resyncs);
@@ -106,6 +109,7 @@ export function useObsCards(options: UseObsCardsOptions = {}): ObsCardsState {
         cacheHealth: cache.failed ? prev.cacheHealth : cache.data,
         livePulse: active.failed ? prev.livePulse : toLivePulse(active.data),
         failed: { burnRate: burn.failed, cacheHealth: cache.failed, livePulse: active.failed },
+        loading: false,
       }));
     };
 

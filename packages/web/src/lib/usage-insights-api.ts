@@ -84,8 +84,9 @@ export async function fetchUsageToday(signal: AbortSignal, project?: string | nu
 }
 
 /** 마운트할 때, 프로젝트가 바뀔 때, 창에 다시 돌아올 때(focus) 읽는다. */
-export function useUsageToday(project?: string | null): UsageToday | null {
-  const [data, setData] = useState<UsageToday | null>(null);
+/** 오늘 사용량 — 첫 응답 전에는 undefined(아직 모름), 응답이 없거나 실패면 null. 홈 카드 자리를 스켈레톤으로 잡는 근거. */
+export function useUsageToday(project?: string | null): UsageToday | null | undefined {
+  const [data, setData] = useState<UsageToday | null | undefined>(undefined);
   useEffect(() => {
     let ctrl = new AbortController();
     const load = (): void => {
