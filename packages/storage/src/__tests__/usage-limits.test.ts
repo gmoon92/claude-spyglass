@@ -52,10 +52,10 @@ beforeEach(() => {
 });
 afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
 
-function insert(ts: number, rateLimit: Record<string, string> | null, orgId = 'org-a'): void {
+function insert(ts: number, rateLimit: Record<string, string> | null, orgId = 'org-a', responseTimeMs?: number): void {
   createProxyRequest(db, {
     id: `p${++seq}`, timestamp: ts, method: 'POST', path: '/v1/messages', status_code: 200,
-    anthropic_org_id: orgId,
+    anthropic_org_id: orgId, response_time_ms: responseTimeMs,
     rate_limit_json: rateLimit == null ? null : JSON.stringify(rateLimit),
   });
 }
@@ -131,5 +131,20 @@ describe('getUsageLimits', () => {
       'EXPLAIN QUERY PLAN SELECT timestamp, rate_limit_json FROM proxy_requests WHERE rate_limit_json IS NOT NULL ORDER BY timestamp DESC LIMIT 1',
     ).all().map((p) => (p as { detail: string }).detail).join(' ');
     expect(plan).toContain('idx_proxy_requests_rate_limit');
+  });
+
+  // ADR-003 2(M4): "최신" 은 응답이 끝난 시각(timestamp + response_time_ms) — 헤더는 응답과 함께 오므로.
+  //   요청 시작 시각으로 고르면 늦게 끝난 긴 스트림의 더 새 헤더가 짧은 요청에 밀렸다.
+  test('늦게 끝난 긴 스트림의 헤더가 최신이고 observed_at 은 끝난 시각', () => {
+    insert(NOW - 60_000, { ...CAPTURED, '5h-utilization': '0.9' }, 'org-a', 50_000); // 끝: NOW-10s
+    insert(NOW - 30_000, { ...CAPTURED, '5h-utilization': '0.4' }, 'org-a', 1_000);  // 끝: NOW-29s
+    const r = getUsageLimits(db, NOW);
+    expect(r.five_hour?.used_percentage).toBe(90);
+    expect(r.observed_at).toBe(NOW - 10_000);
+  });
+
+  test('응답 시간이 없는 행은 시작 시각을 끝난 시각으로 본다', () => {
+    insert(NOW - 5_000, {}, 'org-a');
+    expect(getUsageLimits(db, NOW)).toMatchObject({ state: 'none', observed_at: NOW - 5_000 });
   });
 });
