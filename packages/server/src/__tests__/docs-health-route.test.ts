@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { SpyglassDatabase, createEvent, createSession, createRequest } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache } from '../hit-rate/service';
+import { warmDocsHealth } from '../routes/docs-health';
 
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-health-'));
 const TEST_DB_PATH = join(TEST_DIR, 'test.db');
@@ -144,6 +145,15 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(second.body.meta.cached).toBe(true);
     expect(second.body.data.docs).toBeArray();
     expect(second.body.data.summary).toHaveProperty('needs_fix');
+  });
+
+  // 콜드 2초(개발 대장 결정, 5.0.0): 서버가 뜬 뒤 배경에서 기본 매개변수로 한 번 계산해 메모·5분 캐시를 채운다.
+  it('예열하면 기본 매개변수의 첫 요청이 캐시에서 나간다', async () => {
+    clearDocsHealthCache();
+    warmDocsHealth(db.instance);
+    const { body } = await get();
+    expect(body.meta.cached).toBe(true);
+    expect(body.data.docs).toBeArray();
   });
 
   // 콜드 응답 시간(ADR-009 5): 잘린 Bash 행 payload 풀기가 대부분이다. 원본 행은 바뀌지 않으므로 푼 명령을
