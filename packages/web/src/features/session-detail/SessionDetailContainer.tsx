@@ -41,6 +41,7 @@ import { Tab } from '../../components/design-system/primitives/Tab';
 import { useColResize } from '../../components/use-col-resize';
 import { DetailView } from './DetailView';
 import { useSessionDetail } from './use-session-detail';
+import { SubagentRunsContext, useSubagentRuns } from './use-subagent-runs';
 import { LoadFailed } from '../../components/LoadFailed';
 import { useSSEStore } from '../../stores/sse-store';
 import type { TurnRow } from './turns-fetcher';
@@ -199,6 +200,8 @@ export function SessionDetailContainer({
   }, []);
   // refreshKey=턴 수 — 새 턴이 쌓이면 현재 컨텍스트 값을 다시 받는다(세션을 처음 연 시점 값에 멈추지 않게).
   useSessionLoad(sessionId, { onAnomalies, refreshKey: turns.length });
+  // 서브에이전트 칩 사용량(4.17 F26) — 새 턴이 쌓이면 다시 받는다(useSessionLoad 와 같은 기준).
+  const subagentRuns = useSubagentRuns(sessionId, turns.length);
 
   // System 칩(ref) 클릭 → 재사용/캐시 상세 모달. 본문·집계(usage)는 llm 훅이 이미 보유하므로
   // 추가 fetch 없이 SystemPromptDetailModal 을 재사용한다(syslib 탭과 동일 컴포넌트).
@@ -284,6 +287,7 @@ export function SessionDetailContainer({
     }
     return (
       <div id="detailTurnView" className="detail-content">
+        <SubagentRunsContext.Provider value={subagentRuns}>
         <DetailView
           sessionId={sessionId}
           totalTokens={totalTokens}
@@ -296,6 +300,7 @@ export function SessionDetailContainer({
           spikeSamples={spikeSamples}
           onMarkerClick={setActiveTurnId}
         />
+        </SubagentRunsContext.Provider>
       </div>
     );
   };

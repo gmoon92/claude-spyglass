@@ -1,0 +1,73 @@
+/**
+ * agentChipUsage — 서브에이전트 칩에 붙일 실제 사용량 (4.17 F26, dev-plan 6-4, 시안 chip()).
+ *
+ * 고정하는 것:
+ *  - 칩의 Agent 호출(tool_use_id)과 이어진 실행의 토큰을 더한다.
+ *  - 잇지 못한 실행(agent_tool_use_id=null)은 같은 턴·같은 종류 칩이 하나뿐일 때만 그 칩에 더한다.
+ *  - 칩 안의 호출마다 실행을 찾았을 때만 숫자, 아니면 'none'(시안 '—'). 실행 목록을 못 읽었으면 칩마다 아무것도 없음.
+ *  - Agent 가 아닌 칩(도구·스킬·MCP·응답)은 대상이 아니다.
+ */
+import { describe, expect, it } from 'vitest';
+import { agentChipUsage, type SubagentRun } from '../subagent-chip-usage';
+import type { FlowItem } from '../Chip';
+
+const call = (tool_use_id: string, agent: string, turn = 'T1') =>
+  ({ id: `r-${tool_use_id}`, tool_name: 'Agent', tool_detail: agent, tool_use_id, turn_id: turn });
+const agentChip = (agent: string, ...calls: ReturnType<typeof call>[]): FlowItem =>
+  ({ kind: 'tool', name: 'Agent', count: calls.length, isAgent: true, agentName: agent, items: calls });
+const run = (o: Partial<SubagentRun> & { agent_type: string; tokens_total: number }): SubagentRun =>
+  ({ agent_id: Math.random().toString(36).slice(2), agent_tool_use_id: null, turn_id: 'T1', ...o });
+
+describe('agentChipUsage', () => {
+  it('이어진 실행의 토큰을 칩마다 더한다', () => {
+    const flow = [agentChip('Explore', call('tuA', 'Explore'), call('tuB', 'Explore'))];
+    const runs = [
+      run({ agent_type: 'Explore', agent_tool_use_id: 'tuA', tokens_total: 1000 }),
+      run({ agent_type: 'Explore', agent_tool_use_id: 'tuB', tokens_total: 500 }),
+    ];
+    expect(agentChipUsage(flow, runs).get(0)).toEqual({ kind: 'tokens', tokens: 1500 });
+  });
+
+  it('잇지 못한 실행은 같은 턴·같은 종류 칩이 하나일 때 그 칩에 더한다(병렬 5개 묶음)', () => {
+    const calls = ['t1', 't2', 't3'].map((id) => call(id, 'blog-editor', 'T2'));
+    const flow = [agentChip('blog-editor', ...calls)];
+    const runs = [
+      run({ agent_type: 'blog-editor', turn_id: 'T2', tokens_total: 10 }),
+      run({ agent_type: 'blog-editor', turn_id: 'T2', tokens_total: 20 }),
+      run({ agent_type: 'blog-editor', turn_id: 'T2', agent_tool_use_id: 't3', tokens_total: 30 }),
+    ];
+    expect(agentChipUsage(flow, runs).get(0)).toEqual({ kind: 'tokens', tokens: 60 });
+  });
+
+  it('같은 턴에 같은 종류 칩이 둘이면 잇지 못한 실행을 어느 칩에도 넣지 않고 모자란 칩은 none', () => {
+    const flow = [
+      agentChip('Plan', call('p1', 'Plan')),
+      { kind: 'tool', name: 'Bash', count: 1, isAgent: false, agentName: '', items: [{ tool_name: 'Bash' }] } as FlowItem,
+      agentChip('Plan', call('p2', 'Plan')),
+    ];
+    const runs = [
+      run({ agent_type: 'Plan', agent_tool_use_id: 'p1', tokens_total: 7 }),
+      run({ agent_type: 'Plan', tokens_total: 99 }),
+    ];
+    const usage = agentChipUsage(flow, runs);
+    expect(usage.get(0)).toEqual({ kind: 'tokens', tokens: 7 });
+    expect(usage.get(2)).toEqual({ kind: 'none' });
+    expect(usage.has(1)).toBe(false);
+  });
+
+  it('호출 수보다 찾은 실행이 적으면 none — 일부 합으로 작게 보이지 않게', () => {
+    const flow = [agentChip('Explore', call('a', 'Explore'), call('b', 'Explore'))];
+    const runs = [run({ agent_type: 'Explore', agent_tool_use_id: 'a', tokens_total: 5 })];
+    expect(agentChipUsage(flow, runs).get(0)).toEqual({ kind: 'none' });
+  });
+
+  it('실행 목록을 못 읽었으면(null) 아무것도 붙이지 않는다', () => {
+    const flow = [agentChip('Explore', call('a', 'Explore'))];
+    expect(agentChipUsage(flow, null).size).toBe(0);
+  });
+
+  it('스킬·MCP 칩은 대상이 아니다', () => {
+    const skill: FlowItem = { kind: 'tool', name: 'Skill', count: 1, isAgent: true, agentName: 'commit', items: [{ tool_name: 'Skill', tool_detail: 'commit', tool_use_id: 's1', turn_id: 'T1' }] };
+    expect(agentChipUsage([skill], [run({ agent_type: 'commit', agent_tool_use_id: 's1', tokens_total: 1 })]).size).toBe(0);
+  });
+});

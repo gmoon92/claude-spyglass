@@ -45,5 +45,7 @@
   "session-detail.friction.repeat-tip": "The {{tool}} tool failed {{count}} times in a row (each within 10 minutes of the last). Claude may be repeating the same approach.",
   "session-detail.friction.repeat-tip-error": "The {{tool}} tool failed {{count}} times in a row (each within 10 minutes of the last). Claude may be repeating the same approach.\nLast error: {{error}}",
   "session-detail.friction.denied": "Permission denied {{count}}×",
-  "session-detail.friction.denied-tip": "Tool permission was denied {{count}} times in this session. Consider whether to allow tools that are often denied."
+  "session-detail.friction.denied-tip": "Tool permission was denied {{count}} times in this session. Consider whether to allow tools that are often denied.",
+  "session-detail.turn-views.subagent-usage": "Subagent usage {{tokens}}",
+  "session-detail.turn-views.subagent-usage-none": "No usage record for this call"
 }
