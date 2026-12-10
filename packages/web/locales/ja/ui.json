@@ -1,4 +1,5 @@
 {
+  "empty-state.no-records": "記録なし",
   "home-detail.cache": "キャッシュヒット率 {{pct}}",
   "home-detail.label": "詳細",
   "home-detail.raw": "生トークン {{tokens}}",

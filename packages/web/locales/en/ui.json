@@ -1,4 +1,5 @@
 {
+  "empty-state.no-records": "No records",
   "home-detail.cache": "Cache hit rate {{pct}}",
   "home-detail.label": "Details",
   "home-detail.raw": "Raw tokens {{tokens}}",

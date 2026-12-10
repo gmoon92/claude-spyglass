@@ -25,9 +25,10 @@ afterAll(() => {
 // i18n 은 BrowseSidebar 가 useTranslation 으로 직접 구독(무전역 labeler 폐기). vitest.setup 기본 t 는
 //   key passthrough → 힌트/세션카운트 단언은 ui.left-panel.* 키로(보간 검증은 __setTestT 주입 케이스).
 
-function render(): string {
+function render(extra: { sessionsLoading?: boolean } = {}): string {
   return renderToStaticMarkup(
     <BrowseSidebar
+      {...extra}
       projects={[{ project_name: 'alpha', total_tokens: 1000, active_count: 2 }]}
       sessions={[]}
       selectedProject={null}
@@ -75,6 +76,12 @@ describe('BrowseSidebar — left-panel 골격 + 리사이저 셀렉터 계약', 
     const html = render();
     expect(html).toContain('ui:left-panel.all-sessions');
     expect(html).not.toContain('ui:left-panel.select-project');
+  });
+
+  it('세션 첫 응답 전에는 hint 가 스켈레톤 — "모든 프로젝트 · 0개" 를 가짜 값으로 보이지 않는다(H1)', () => {
+    const html = render({ sessionsLoading: true });
+    expect(html).not.toContain('ui:left-panel.all-sessions');
+    expect(html).toMatch(/id="sessionPaneHint"[^>]*>\s*<[^>]*class="sk /);
   });
 
   it('floating anomaly badge 는 hidden 으로 마운트된다(원본 ADR-006)', () => {

@@ -43,6 +43,11 @@ function titleOf(s: UsageSessionLike | undefined): string | null {
   return line || null;
 }
 
+/** 보일 것이 있는가 — 14일 중 쓴 날이 있거나 오늘 비싼 세션이 있다. 없으면 뷰는 null(홈은 빈 카드로 자리를 지킨다). */
+export function usageHasContent(data: UsageToday | null | undefined): boolean {
+  return !!data && (data.days.some((d) => d.weight > 0) || data.topSessions.some((s) => s.weight > 0));
+}
+
 /** 순수 뷰. 보일 것이 없으면 null. */
 export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsightsViewProps): ReactElement | null {
   const { t, i18n } = useTranslation();

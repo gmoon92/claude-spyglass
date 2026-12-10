@@ -51,6 +51,12 @@ function formatErrorRate(rate: number | null | undefined): string {
  */
 export function TimelineMeta({ summary, periodLabel }: TimelineMetaProps): ReactElement {
   const { t } = useTranslation();
+  // 분모가 0 이면 0 을 측정값처럼 보이지 않는다(5.0.0 빈 DB 대조 E2) — '0ms 도구 실행 P95'·'0.0% 오류율' 대신 '기록 없음'.
+  //   평균·P95 의 분모는 시간이 기록된 도구 실행(서버가 없으면 avgDurationMs null), 오류율의 분모는 요청 수.
+  const noTools = summary != null && summary.avgDurationMs == null;
+  const noRequests = summary != null && (summary.totalRequests ?? 0) === 0;
+  const noRecords = <>{t('ui:empty-state.no-records')}</>;
+  const valueCls = (empty: boolean): string => (empty ? 'header-stat-value is-empty' : 'header-stat-value');
   // 묶음 라벨 — 기간 필터를 따르는 숫자이므로 실제 기간을 적는다. 타임라인 차트의 '최근 30분' 과 구분된다.
   const groupText = (kind: 'quality' | 'volume', part: 'label' | 'aria'): string =>
     periodLabel
@@ -63,8 +69,8 @@ export function TimelineMeta({ summary, periodLabel }: TimelineMetaProps): React
   // api.js:209~213 — errorRate>0 → is-error, >0.01 → is-critical. summary 없으면 토글 없음.
   const errCardCls = [
     'header-stat',
-    errorRate != null && errorRate > 0 ? 'is-error' : '',
-    errorRate != null && errorRate > 0.01 ? 'is-critical' : '',
+    !noRequests && errorRate != null && errorRate > 0 ? 'is-error' : '',
+    !noRequests && errorRate != null && errorRate > 0.01 ? 'is-critical' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -75,20 +81,20 @@ export function TimelineMeta({ summary, periodLabel }: TimelineMetaProps): React
       <div className="timeline-meta-group" role="group" aria-label={groupText('quality', 'aria')}>
         <span className="timeline-meta-group-label">{groupText('quality', 'label')}</span>
         <div className="header-stat" data-stat-tooltip="avg-duration">
-          <span className="header-stat-value" id="statAvgDuration">
-            {summary ? formatDuration(summary.avgDurationMs ?? null) : '…'}
+          <span className={valueCls(noTools)} id="statAvgDuration">
+            {noTools ? noRecords : summary ? formatDuration(summary.avgDurationMs ?? null) : '…'}
           </span>
           <span className="header-stat-label">{t('ui:html.timeline-meta.avg-label')}</span>
         </div>
         <div className="header-stat" data-stat-tooltip="p95">
-          <span className="header-stat-value" id="stat-p95">
-            {summary ? formatP95(summary.p95DurationMs) : '--'}
+          <span className={valueCls(noTools)} id="stat-p95">
+            {noTools ? noRecords : summary ? formatP95(summary.p95DurationMs) : '--'}
           </span>
           <span className="header-stat-label">{t('ui:html.timeline-meta.p95-label')}</span>
         </div>
         <div className={errCardCls} data-stat-tooltip="err">
-          <span className="header-stat-value" id="stat-error-rate">
-            {summary ? formatErrorRate(errorRate) : '--'}
+          <span className={valueCls(noRequests)} id="stat-error-rate">
+            {noRequests ? noRecords : summary ? formatErrorRate(errorRate) : '--'}
           </span>
           <span className="header-stat-label">{t('ui:html.timeline-meta.error-rate-label')}</span>
         </div>
@@ -111,7 +117,8 @@ export function TimelineMeta({ summary, periodLabel }: TimelineMetaProps): React
         </div>
         <div className="header-stat" data-stat-tooltip="tokens-total">
           <span className="header-stat-value" id="statTokens">
-            {summary ? fmtToken(summary.totalTokens ?? 0) : '…'}
+            {/* 셈 0 은 사실이라 '0'(fmtToken 은 0 을 '—' 로 바꾼다). */}
+            {summary ? (summary.totalTokens ? fmtToken(summary.totalTokens) : '0') : '…'}
           </span>
           <span className="header-stat-label">{t('ui:html.timeline-meta.tokens-label')}{estimatedSuffix}</span>
         </div>

@@ -1,4 +1,5 @@
 {
+  "empty-state.no-records": "无记录",
   "home-detail.cache": "缓存命中率 {{pct}}",
   "home-detail.label": "详情",
   "home-detail.raw": "原始词元 {{tokens}}",

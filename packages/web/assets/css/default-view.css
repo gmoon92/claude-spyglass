@@ -557,3 +557,17 @@ canvas { display: block; }
   cursor: pointer;
 }
 #chartSection .chart-scope-clear:hover { color: var(--text-1); }
+
+/* 분모 0 의 '기록 없음'(5.0.0 E2) — 값이 아니라 상태 글이라 흐리게, 숫자 글꼴이 아닌 본문 글꼴로. */
+.header-stat-value.is-empty,
+.cache-bar-pct.is-empty { color: var(--text-4, var(--text-3)); font-family: var(--font-ui); font-weight: 400; }
+
+/* 홈 최근 요청 머리(H4) — 1024px 등 좁으면 필터 칩이 두 줄로 꺾였다. 칩은 한 줄(넘치면 가로 스크롤), 검색칸이 먼저 줄어든다.
+   세션 상세의 같은 컨트롤(.view-tab-bar-controls)은 건드리지 않는다. '최근 요청' 제목 nowrap 은 compact #9. */
+#defaultView .view-section-header > .feed-controls { flex-wrap: nowrap; min-width: 0; }
+#defaultView .type-filter-btns { flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+#defaultView .type-filter-btns::-webkit-scrollbar { display: none; }
+#defaultView .type-filter-btns .filter-group { flex-wrap: nowrap; flex-shrink: 0; }
+#defaultView .feed-search { flex: 0 1 200px; min-width: 110px; }
+#defaultView .feed-search .feed-search-input { width: 100%; }
+#defaultView .feed-search .feed-search-input:focus { width: 100%; }

@@ -55,11 +55,12 @@ import { LoadFailed } from '../components/LoadFailed';
 import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
 import { ProjectFilterChip } from '../features/browse/ProjectFilterChip';
 import { projectFilterOf } from '../features/browse/project-filter';
-import { UsageInsightsView } from '../features/dashboard/UsageInsights';
+import { UsageInsightsView, usageHasContent } from '../features/dashboard/UsageInsights';
 import { HomePulse } from '../features/dashboard/HomePulse';
+import { ShellIcon } from './shell/ShellIcon';
 import { Skeleton } from '../components/Skeleton';
 import { useUsageToday } from '../lib/usage-insights-api';
-import { computeHitRateView } from '../features/dashboard/cache-stats';
+import { computeHitRateView, hasCacheRecords } from '../features/dashboard/cache-stats';
 import { fmtToken } from '../lib/formatters';
 import { FrictionBadges } from '../features/session-detail/FrictionBadges';
 import { TimelineMeta } from '../components/TimelineMeta';
@@ -291,8 +292,14 @@ export function BrowseLayout(): ReactElement {
               <div className="usage-insights usage-insights--loading" aria-busy="true">
                 <Skeleton variant="block" />
               </div>
-            ) : (
+            ) : usageHasContent(usageToday) ? (
               <UsageInsightsView data={usageToday} sessions={sidebarSessions} onOpenSession={openSessionLargestTurn} />
+            ) : (
+              /* 응답은 왔는데 쓸 것이 없으면(첫 기록 직후·빈 DB) 빈 카드로 자리를 지킨다 — 비우면 지금 볼 것이 왼쪽 1fr 칸에 홀로 섰다. */
+              <div className="usage-insights usage-insights--empty" data-usage-empty>
+                <span className="cache-panel-label">{tx('ui:usage-insights.label')}</span>
+                <span className="usage-empty-text">{tx('ui:empty-state.no-records')}</span>
+              </div>
             )}
             <HomePulse onOpenSession={handleSelectSession} refreshKey={pulseKey} />
           </section>
@@ -312,9 +319,14 @@ export function BrowseLayout(): ReactElement {
                 aria-controls="chartSection"
                 onClick={() => setHomeDetailOpen((v) => !v)}
               >
+                {/* 시안: 접힘은 왼쪽 ⌄, 펼침은 ⌃(H2). 오른쪽 접기 단추는 세션 상세에서만 보인다. */}
+                <ShellIcon name="chevron-down" className={homeDetailOpen ? 'home-detail-chevron is-open' : 'home-detail-chevron'} />
                 <span className="panel-label">{tx('ui:home-detail.label')}</span>
-                {usageToday ? <span className="home-detail-meta">{tx('ui:home-detail.raw', { tokens: fmtToken(usageToday.tokens) })}</span> : null}
-                {cacheStats ? <span className="home-detail-meta">{tx('ui:home-detail.cache', { pct: computeHitRateView(cacheStats.hitRate).labelText })}</span> : null}
+                {usageToday ? <span className="home-detail-meta">{tx('ui:home-detail.raw', { tokens: usageToday.tokens ? fmtToken(usageToday.tokens) : '0' })}</span> : null}
+                {/* 적중률 분모가 0 이면 '0%' 를 쓰지 않는다(E2). */}
+                {cacheStats && hasCacheRecords(cacheStats)
+                  ? <span className="home-detail-meta">{tx('ui:home-detail.cache', { pct: computeHitRateView(cacheStats.hitRate).labelText })}</span>
+                  : null}
               </button>
               <ProjectFilterChip project={detailActive ? null : projectFilter} onClear={() => setSelectedProject(null)} />
             </div>

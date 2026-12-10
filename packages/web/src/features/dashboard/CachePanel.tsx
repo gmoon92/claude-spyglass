@@ -25,6 +25,7 @@ import { useTranslation } from 'react-i18next';
 import {
   computeHitRateView,
   computeRatioView,
+  hasCacheRecords,
   type CacheStats,
 } from './cache-stats';
 
@@ -40,6 +41,8 @@ export function CachePanel({ data }: CachePanelProps): ReactElement | null {
   const { t } = useTranslation();
   if (!data) return null;
   const hr = computeHitRateView(data.hitRate);
+  // 적중률의 분모가 0 이면 — '0%' 대신 '기록 없음'(5.0.0 빈 DB 대조 E2).
+  const noCache = !hasCacheRecords(data);
   const ratio = computeRatioView(data.cacheCreationTokens, data.cacheReadTokens);
   const precisionTip = t('ui:cache-panel.precision-tooltip', { pct: hr.pctExact.toFixed(2) });
 
@@ -54,12 +57,12 @@ export function CachePanel({ data }: CachePanelProps): ReactElement | null {
               id="cacheHitFill"
               className={`cache-bar-fill ${hr.legacyToneCls} ds-bar-fill`}
               data-tone={hr.dsTone}
-              style={{ width: `${hr.pct}%` }}
-              data-tip={precisionTip}
+              style={{ width: `${noCache ? 0 : hr.pct}%` }}
+              data-tip={noCache ? undefined : precisionTip}
             />
           </div>
-          <span className="cache-bar-pct" id="cacheHitPct" data-tip={precisionTip}>
-            {hr.labelText}
+          <span className={noCache ? 'cache-bar-pct is-empty' : 'cache-bar-pct'} id="cacheHitPct" data-tip={noCache ? undefined : precisionTip}>
+            {noCache ? t('ui:empty-state.no-records') : hr.labelText}
           </span>
         </div>
 
