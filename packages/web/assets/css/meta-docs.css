@@ -1273,3 +1273,6 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-cleanup[open] > summary::before { content: '▾'; }
 .dh-cleanup-row { grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1fr) auto; }
 .dh-cleanup-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2); }
+.dh-row-static .dh-go::after { content: none; }
+.dh-more { justify-self: start; margin-top: var(--space-1); padding: 2px var(--space-2); border: 0; background: transparent; color: var(--text-3); font-size: 12px; cursor: pointer; }
+.dh-more:hover, .dh-more:focus-visible { color: var(--text-1); }

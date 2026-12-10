@@ -828,5 +828,7 @@
   "docs-health.state.retry": "다시 시도",
   "docs-health.state.empty-title": "아직 판정할 기록이 없습니다",
   "docs-health.state.empty-body": "작업하면 불린 턴이 쌓입니다",
-  "docs-health.fix.broad-go": "규칙 확인"
+  "docs-health.fix.broad-go": "규칙 확인",
+  "docs-health.fix.ghost-more": "{{count}}개 더 보기",
+  "docs-health.fix.ghost-less": "접기"
 }
