@@ -178,7 +178,8 @@ export function MetaDocsLayout(): ReactElement {
   const [rows, setRows] = useState<MetaDocRow[]>([]);
   const [projects, setProjects] = useState<ProjectLike[]>([]);
   // 카탈로그 fetch 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지).
-  const [catalogLoading, setCatalogLoading] = useState(false);
+  // 첫 렌더부터 불러오는 중 — false 로 시작하면 effect 전 한 프레임 동안 왼쪽 칩이 0 으로 보인다(검증 DH-5).
+  const [catalogLoading, setCatalogLoading] = useState(true);
   // 에이전트 행 실제 모델 칩(F4) — /api/stats/subagents. 실패·로딩 중엔 null(칩 없음).
   const [agentModels, setAgentModels] = useState<AgentModels | null>(null);
   // 에이전트 행 하위 작업 실사용 토큰(M-6) — 같은 /api/stats/subagents 응답에서 파생.
@@ -449,11 +450,12 @@ export function MetaDocsLayout(): ReactElement {
     else setDisplay(value as DisplayFilter);
   }, []);
 
-  // 행 클릭 → flow 재중심(orphan 은 catalog 가 무시 — id null). 명시 activeRow 지정.
+  // 행 클릭 → 그 문서 상세(/docs/:docId)를 열고 flow 중심도 옮긴다(검증 DH-1, 시안 문서 표 행 → 상세 서랍).
+  //   카탈로그 id 와 문서 건강 id 는 같은 meta_docs id 다. orphan(id null)은 catalog 가 무시한다.
   const onRowClick = useCallback((row: MetaDocRow): void => {
     if (row.id == null || !row.name || !row.type) return;
-    setActiveRow({ type: row.type, name: row.name, id: toFlowId(row.id) });
-  }, []);
+    openHealthDoc({ id: toFlowId(row.id), kind: row.type, name: row.name });
+  }, [openHealthDoc]);
 
   // 동기화 버튼 클릭 → 카탈로그 재조회 트리거(원본 runRefresh 재스캔+재조회 동치).
   //   in-flight(syncing) 중 중복 클릭은 무시(레거시 buttonEl.disabled 가드 동치).
@@ -559,7 +561,7 @@ export function MetaDocsLayout(): ReactElement {
             projectFiltered 로 센다 — 전체 rows 를 세면 다른 프로젝트 문서까지 '미사용'으로 잡혀 표와 어긋났다(ux-clarity A9).
             컴포넌트 root 가 id=metaDocsSummaryCards 를 부여 — meta-docs.css 의 #metaDocsSummaryCards{display:flex}
             (id 셀렉터) 가 가로 1줄 배치를 적용하므로 grid row3(auto) 에 콘텐츠 높이만 차지. */}
-        <MetaDocsSummaryCards rows={projectFiltered} onSelectDisplay={onSelectBadge} />
+        <MetaDocsSummaryCards rows={projectFiltered} loading={catalogLoading} onSelectDisplay={onSelectBadge} />
 
         {/* behavior 랭킹 mini-bar(원본 #metaDocsToolStats / cardToolCategories, :274) — grid row4(auto).
             선택 프로젝트의 문서별 invocations 랭킹(projectFiltered 주입 — 다른 프로젝트 동명 문서 혼입 차단).

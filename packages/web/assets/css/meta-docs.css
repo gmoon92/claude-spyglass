@@ -1309,3 +1309,6 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 @media (max-width: 1099px) {
   .dhd-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* 왼쪽 요약 칩 — 처음 불러오는 동안 숫자 자리 스켈레톤(검증 DH-5). 칩 폭에 맞춰 짧게. */
+.meta-docs-summary-card-value[aria-busy="true"] .sk-line--inline { width: 1.6em; height: 12px; }
