@@ -92,6 +92,12 @@ describe('UsageInsightsView', () => {
     expect(html).not.toContain(`${K}.history(`);
   });
 
+  it('평소도 0 이고 오늘도 0 이면 아직 오늘 사용이 없다고 보인다(기획 결정)', () => {
+    const html = view(today({ weight: 0, ratio: null, typicalWeight: 0, daysOfHistory: 9 }));
+    expect(html).toContain(`${K}.today-none`);
+    expect(html).not.toContain(`${K}.typical-zero`);
+  });
+
   it('14일 막대는 사용량 기준, 오늘 칸 표시, 빈 날은 기록 없음', () => {
     const html = view(today());
     expect(html.match(/class="usage-day-bar"/g)?.length).toBe(14);
@@ -178,7 +184,7 @@ describe('문구 — 4개 언어', () => {
   const KEYS = [
     'aria', 'label', 'label-tip', 'period', 'today-aria', 'ratio', 'typical', 'compare-tip', 'no-compare', 'history',
     'no-compare-tip', 'day-tip', 'day-empty', 'method', 'method-input', 'method-output', 'method-cache-write',
-    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip', 'typical-zero',
+    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip', 'typical-zero', 'today-none',
   ];
   /** 칸 이름처럼 짧아야 하는 문구 — 영어도 짧게(최종본 6-8, 1024 폭). */
   const SHORT = ['label', 'period', 'no-compare', 'method', 'top-label', 'top-period'];
