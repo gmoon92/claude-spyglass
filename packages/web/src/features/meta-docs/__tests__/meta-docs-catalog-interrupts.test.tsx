@@ -1,14 +1,13 @@
 /**
- * 카탈로그 "중단" 열(5.0.1 DH-3) — 시안 docs-health.html 문서 표(문서·불린 턴·규칙 놓침·실패·중단·최근 적용·실제 모델).
+ * 카탈로그 "중단" 열 — 5.0.1 DH-3 으로 넣었다가 기획 결정으로 숨겼다(셀 출처 없음, 아래).
  * + 기획 확인 #4: 호출 열 이름은 '호출(번)' — 표의 다른 수(턴)와 단위를 가른다.
  *
- * 데이터: /api/docs-health 의 overview.docs[].interrupts(문서 id 로 찾음). 문서 건강을 아직 못 읽었으면 '-'.
  */
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { MetaDocsCatalog } from '../MetaDocsCatalog';
-import { applySort, type MetaDocRow } from '../meta-docs-sort';
+import { SORTABLE_KEYS, type MetaDocRow } from '../meta-docs-sort';
 import type { DocHealthRow } from '../../../lib/docs-health-api';
 import { loadLocale } from '../../../test-support/locales';
 
@@ -26,26 +25,21 @@ const cellOf = (html: string, name: string, col: number): string => {
   return row.split('<td')[col] ?? '';
 };
 
-describe('MetaDocsCatalog — 중단 열', () => {
-  it('규칙 놓침 다음에 중단 열, 문서 건강의 중단 수를 보인다(0 은 흐리게)', () => {
+// 5.0.1 기획 결정(msg_756bce8ad95a, DH-3 A): '중단' 열을 숨긴다. Skill·Agent 를 사용자가 멈추면 PostToolUse 가 오지 않아
+// requests.tool_interrupted 로는 구조상 셀 수 없고(늘 0 — 가짜 0, E2), 다른 출처(PostToolUseFailure.is_interrupt)도 30일 0건이었다.
+// 5.1 에서 대화 본문의 중단 결과를 tool_use_id 로 이어 세는 출처를 만들면 다시 보인다. 계산(overview.docs[].interrupts)은 남긴다.
+describe('MetaDocsCatalog — 중단 열 숨김(5.0.1)', () => {
+  it('열 머리·칸·정렬 키가 없다', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs }));
     const heads = [...html.matchAll(/data-meta-sort="([^"]+)"/g)].map((m) => m[1]);
-    expect(heads.slice(3, 6)).toEqual(['invocations', 'rule_misses', 'interrupts']);
-    expect(html).toContain('ui:docs-health.catalog.col-interrupts');
-    expect(cellOf(html, 'commit', 6)).toContain('>2<');
-    expect(cellOf(html, 'helper', 6)).toMatch(/meta-doc-na[^>]*>0</);
+    expect(heads).not.toContain('interrupts');
+    expect(heads.slice(3, 6)).toEqual(['invocations', 'rule_misses', 'last_used_at']);
+    expect(html).not.toContain('col-interrupts');
+    expect(html).not.toContain('meta-doc-col-interrupts');
   });
 
-  it('문서 건강을 아직 못 읽었으면 -', () => {
-    const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs: null }));
-    expect(cellOf(html, 'commit', 6)).toContain('>-<');
-  });
-
-  it('중단 많은 순으로 정렬한다(값 없는 행은 뒤)', () => {
-    const r = [
-      { name: 'a', interrupts: 1 }, { name: 'b', interrupts: null }, { name: 'c', interrupts: 5 },
-    ] as unknown as MetaDocRow[];
-    expect(applySort(r, 'interrupts', 'desc').map((x) => x.name)).toEqual(['c', 'a', 'b']);
+  it('중단 정렬 키를 받지 않는다', () => {
+    expect(SORTABLE_KEYS.has('interrupts' as never)).toBe(false);
   });
 
   it("기획 확인 #4: 호출 열 이름은 '호출(번)' 꼴(4개 언어 모두 단위가 붙는다)", () => {

@@ -68,10 +68,10 @@ describe('MetaDocsCatalog — 테이블 마크업 (view.js:682-704)', () => {
     expect(html).toContain('state-empty');
     expect(html).toContain('myproj');
   });
-  it('rows → meta-docs-table + 8 thead 컬럼(규칙 놓침·중단 포함)', () => {
+  it('rows → meta-docs-table + 7 thead 컬럼(규칙 놓침 포함, 중단은 5.0.1 에서 숨김)', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} />);
     expect(html).toContain('meta-docs-table');
-    expect((html.match(/data-meta-sort=/g) ?? []).length).toBe(8);
+    expect((html.match(/data-meta-sort=/g) ?? []).length).toBe(7);
     expect(html).toContain('data-meta-sort="invocations"');
     expect(html).toContain('data-meta-sort="last_used_at"');
   });

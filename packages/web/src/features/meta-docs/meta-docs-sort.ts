@@ -54,7 +54,7 @@ export interface MetaDocLocation {
   source_root_exists?: boolean | null;
 }
 
-export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses' | 'interrupts';
+export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses';
 export type SortDir = 'asc' | 'desc';
 export type DisplayFilter = 'all' | 'used' | 'unused' | 'orphan';
 
@@ -92,7 +92,7 @@ export function isOrphan(r: MetaDocRow): boolean {
 
 /** 정렬 가능 컬럼 SSoT (view.js:1247). */
 export const SORTABLE_KEYS: ReadonlySet<MetaDocSortKey> = new Set<MetaDocSortKey>([
-  'type', 'name', 'source', 'invocations', 'last_used_at', 'total_tokens', 'rule_misses', 'interrupts',
+  'type', 'name', 'source', 'invocations', 'last_used_at', 'total_tokens', 'rule_misses',
 ]);
 
 /** 컬럼별 기본 정렬 방향 — 텍스트 asc, 숫자/시간 desc (view.js:1252). */
@@ -104,7 +104,6 @@ export const DEFAULT_DIR: Record<MetaDocSortKey, SortDir> = {
   last_used_at: 'desc',
   total_tokens: 'desc',
   rule_misses: 'desc',
-  interrupts: 'desc',
 };
 
 /** 초기 정렬 — invocations desc (view.js:56-57). */
@@ -168,8 +167,6 @@ const COMPARATORS: Record<MetaDocSortKey, (a: MetaDocRow, b: MetaDocRow, dir: So
   total_tokens: (a, b) => cmpNumber(a.total_tokens, b.total_tokens),
   // 규칙 놓침(문서 건강 rule.manual_turns) — 규칙이 없는 행(null)은 방향과 관계없이 뒤로.
   rule_misses: (a, b, dir) => cmpNullLast(a.rule_misses, b.rule_misses, dir),
-  // 중단(문서 건강 interrupts, 5.0.1 DH-3) — 문서 건강을 못 읽은 행(null)은 방향과 관계없이 뒤로.
-  interrupts: (a, b, dir) => cmpNullLast(a.interrupts, b.interrupts, dir),
 };
 
 /** 숫자 비교 — 값 없는 행(null)은 방향과 관계없이 뒤로. */

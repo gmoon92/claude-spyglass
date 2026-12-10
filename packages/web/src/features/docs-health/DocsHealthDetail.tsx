@@ -149,7 +149,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
         </div>
         <dl className="dhd-counts">
           <Count label={t('ui:docs-health.detail.count.called')} value={m.row.turns} />
-          <Count label={t('ui:docs-health.detail.count.interrupts')} value={m.row.interrupts} />
+          {/* '중단' 수는 셀 출처가 없어(늘 0) 문서 표와 함께 5.0.1 에서 숨겼다(DH-3 A). */}
           <Count label={t('ui:docs-health.detail.count.failures')} value={m.row.failures} />
         </dl>
         <State tone="info" title={t('ui:docs-health.detail.no-rule.title')} body={t('ui:docs-health.detail.no-rule.body', { name: m.row.name })} />
