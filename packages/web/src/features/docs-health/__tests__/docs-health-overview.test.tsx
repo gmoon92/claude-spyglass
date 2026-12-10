@@ -1,0 +1,153 @@
+/**
+ * 문서 건강 본 화면 — 요약 띠·손볼 문서·상태(dev-plan 6-1 ①~⑦)·정리 후보.
+ * 데이터는 test-support/docs-health-fixture 를 parseDocsHealth 로 읽은 실제 모양.
+ * t 는 키를 그대로 돌려주고 {{var}} 만 바꾼다(vitest.setup) — 그래서 문구 대신 키로 확인한다.
+ */
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createRoot, type Root } from 'react-dom/client';
+import { act } from 'react';
+import { ensureDom } from '../../../test-support/ensure-dom';
+import { mergedData, ruleOnlyData } from '../../../test-support/docs-health-fixture';
+import { parseDocsHealth, type DocsHealth, type DocsHealthState } from '../../../lib/docs-health-api';
+import { DocsHealthOverview } from '../DocsHealthOverview';
+import { DocsHealthCleanup } from '../DocsHealthCleanup';
+
+function parsed(raw: Record<string, unknown>): DocsHealth {
+  const d = parseDocsHealth(raw);
+  if (!d) throw new Error('fixture did not parse');
+  return d;
+}
+const ready = (data: DocsHealth, extra: Partial<DocsHealthState> = {}): DocsHealthState => ({
+  status: 'ready', data, refreshing: false, refresh: () => {}, ...extra,
+});
+const html = (state: DocsHealthState, onOpenDoc = () => {}) =>
+  renderToStaticMarkup(<DocsHealthOverview health={state} onOpenDoc={onOpenDoc} />);
+
+describe('상태', () => {
+  it('읽는 중 — aria-busy 와 안내', () => {
+    const h = html({ status: 'loading', data: null, refreshing: false, refresh: () => {} });
+    expect(h).toContain('aria-busy="true"');
+    expect(h).toContain('ui:docs-health.state.loading');
+  });
+  it('읽지 못함 — 없음과 구분되는 문장과 다시 시도(CON-019)', () => {
+    const h = html({ status: 'unreadable', data: null, refreshing: false, refresh: () => {} });
+    expect(h).toContain('ui:docs-health.state.failed-title');
+    expect(h).toContain('ui:docs-health.state.failed-body');
+    expect(h).toContain('ui:docs-health.state.retry');
+    expect(h).not.toContain('ui:docs-health.state.empty-title');
+  });
+  it('데이터 없음 — 시작 안내만', () => {
+    const raw = { ...ruleOnlyData(), rules: [], rule_hits: [], rule_summary: { human_turns: 0, auto_only_turns: 0, unknown_turns: 0, decoded_commands: 0 } };
+    const h = html(ready(parsed(raw)));
+    expect(h).toContain('ui:docs-health.state.empty-title');
+    expect(h).not.toContain('ui:docs-health.fix.title');
+  });
+  it('① 규칙 없음 — 손볼 문서 칸은 빈 값, 규칙 안내 문장', () => {
+    const raw = { ...mergedData(), rules: [], rule_hits: [] };
+    const h = html(ready(parsed(raw)));
+    expect(h).toContain('ui:docs-health.fix.no-rule-title');
+    expect(h).toContain('data-tip="ui:docs-health.strip.fix-none-tip"');
+  });
+  it('② 놓침 0 — 모든 규칙이 지켜졌습니다', () => {
+    const raw = mergedData();
+    raw.rule_hits = (raw.rule_hits as Array<Record<string, unknown>>).map((x) => ({ ...x, manual_turns: 0 }));
+    raw.summary = { ...(raw.summary as object), needs_fix: 0 };
+    expect(html(ready(parsed(raw)))).toContain('ui:docs-health.fix.zero');
+  });
+  it('다시 계산 중 표시', () => {
+    expect(html(ready(parsed(mergedData()), { refreshing: true }))).toContain('ui:docs-health.strip.refreshing');
+  });
+});
+
+describe('요약 띠와 손볼 문서', () => {
+  const h = html(ready(parsed(mergedData())));
+  it('네 칸: 손볼 1, 불린 2, 안 불린 1, 헛도는 2', () => {
+    const cells = [...h.matchAll(/data-cell="(\w+)"[^>]*>[\s\S]*?<b class="dh-num">(\d+|-)<\/b>/g)].map((m) => [m[1], m[2]]);
+    expect(cells).toEqual([['fix', '1'], ['called', '2'], ['unused', '1'], ['ghost', '2']]);
+  });
+  it('기준 줄: 사람 입력 500턴, 자동 입력 12턴, 판정 보류', () => {
+    expect(h).toContain('ui:docs-health.strip.basis-value');
+    expect(h).toContain('data-basis="human" data-count="500"');
+    expect(h).toContain('data-basis="auto" data-count="12"');
+    expect(h).toContain('data-basis="held" data-count="9"');
+  });
+  it('손볼 문서: push 는 손볼 묶음, gchat 은 넓은 규칙 묶음(K9)', () => {
+    const fix = h.slice(h.indexOf('data-group="fix"'), h.indexOf('data-group="broad"'));
+    const broad = h.slice(h.indexOf('data-group="broad"'), h.indexOf('data-group="ghost"'));
+    expect(fix).toContain('push');
+    expect(fix).not.toContain('gchat');
+    expect(broad).toContain('gchat');
+    expect(broad).toContain('ui:docs-health.broad.label');
+    expect(broad).toContain('ui:docs-health.fix.broad-go');
+  });
+  it('불린 턴과 지침 적용 중은 두 칸(가운데점 없음)', () => {
+    const row = h.slice(h.indexOf('data-doc="push"'));
+    expect(row).toMatch(/data-col="called"[^>]*>4</);
+    expect(row).toMatch(/data-col="guided"[^>]*>1</);
+    expect(row).not.toContain('·');
+  });
+  it('명령 서명과 규칙 범위는 가리기 대상', () => {
+    expect(h).toMatch(/class="[^"]*dh-masked[^"]*"[^>]*>git push</);
+    expect(h).toMatch(/data-basis="scope"[\s\S]*?dh-masked/);
+  });
+  it('이름이 바뀐 문서 묶음', () => {
+    const g = h.slice(h.indexOf('data-group="ghost"'));
+    expect(g).toContain('commit-old');
+    expect(g).toContain('ui:docs-health.fix.ghost-unregistered');
+  });
+  it('판정 보류 n턴과 사유', () => {
+    expect(h).toContain('ui:docs-health.fix.held');
+    expect(h).toContain('ui:docs-health.fix.held-note');
+  });
+});
+
+describe('클릭', () => {
+  let root: Root | null = null;
+  let host: HTMLElement;
+  beforeAll(() => {
+    ensureDom();
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = null;
+    host?.remove();
+  });
+  const mount = (el: JSX.Element) => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root!.render(el));
+  };
+
+  it('손볼 문서 행을 누르면 그 문서(id·종류·이름)를 연다', () => {
+    const onOpenDoc = vi.fn();
+    mount(<DocsHealthOverview health={ready(parsed(mergedData()))} onOpenDoc={onOpenDoc} />);
+    act(() => (host.querySelector('[data-doc="push"] button') as HTMLButtonElement).click());
+    expect(onOpenDoc).toHaveBeenCalledWith({ id: 11, kind: 'skill', name: 'push' });
+  });
+  it('다시 시도는 refresh 를 부른다', () => {
+    const refresh = vi.fn();
+    mount(<DocsHealthOverview health={{ status: 'unreadable', data: null, refreshing: false, refresh }} onOpenDoc={() => {}} />);
+    act(() => (host.querySelector('button') as HTMLButtonElement).click());
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it('정리 후보: 근거·제안, 파일은 고치지 않음, 목록 복사', async () => {
+    const copy = vi.fn(async () => true);
+    mount(<DocsHealthCleanup data={parsed(mergedData())} copy={copy} />);
+    const text = host.textContent ?? '';
+    expect(text).toContain('old-report');
+    expect(text).toContain('ui:docs-health.cleanup.why-unused');
+    expect(text).toContain('ui:docs-health.cleanup.action-rename');
+    expect(text).toContain('ui:docs-health.cleanup.no-edit');
+    await act(async () => (host.querySelector('[data-action="copy"]') as HTMLButtonElement).click());
+    expect(copy).toHaveBeenCalledWith(expect.stringContaining('old-report'));
+    expect(host.textContent).toContain('ui:docs-health.cleanup.copied');
+  });
+  it('정리 후보가 없으면 빈 문장', () => {
+    const raw = { ...mergedData(), cleanup: [] };
+    mount(<DocsHealthCleanup data={parsed(raw)} copy={async () => true} />);
+    expect(host.textContent).toContain('ui:docs-health.cleanup.empty');
+  });
+});

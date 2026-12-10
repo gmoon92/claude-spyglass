@@ -1,0 +1,83 @@
+/**
+ * features/docs-health/parts.tsx — 문서 건강 공용 부품 (5.0 본 화면 · 상세 패널 공용)
+ *
+ * 책임:
+ *  - DocKindTag: 문서 종류 표지(스킬·에이전트·명령·옛 이름). 글리프는 카탈로그와 같은 ToolIcon(metaDocIconName),
+ *    옛 이름(ghost)은 경고 글리프. 이름은 언어리소스 `docs-health.kind.*`.
+ *  - RuleRatioText: lib/docs-health-api ruleRatio 결과를 그린다 — 분모 10 미만 '사례 n/10'(기획 K5), 이상 'n%'.
+ *    히트율에는 문턱 색을 칠하지 않는다(기획자 대장 결정 2026-12-11, 주의 색은 손볼 문서 표식에만).
+ *  - BroadRuleTag: 한 단어 서명 규칙(broad) 꼬리표 — 색 없음, 사유는 툴팁(K9).
+ *  - ManualOnlyTag: 자동 호출 대상이 아닌 문서(auto_invocable=false, K2) 꼬리표.
+ *  - DH_MASK_CLASS: 가리기 대상(문서 경로·프로젝트 이름·명령·규칙 문장) 클래스. 흐리기는 assets/css/state.css.
+ *
+ * 의존성: react-i18next, components/render/badges ToolIcon, meta-docs metaDocIconName, design-system Warn,
+ *   lib/docs-health-api ruleRatio. CSS: assets/css/meta-docs.css "문서 건강" 절(.dh-*).
+ * 호출 흐름: DocsHealthOverview(본 화면)·DocsHealthDetail(상세, ops) → 이 부품.
+ */
+import type { ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
+import { ToolIcon } from '../../components/render/badges';
+import { Warn } from '../../components/design-system/icons';
+import { metaDocIconName } from '../meta-docs/MetaDocTypeBadge';
+import { ruleRatio, type DocRuleResult } from '../../lib/docs-health-api';
+
+/**
+ * 가리기 대상 클래스 — state.css "가리기" 목록에 있다. privacy-mask.test 는 목록 클래스가 소스에
+ * 큰따옴표 문자열로 있는지 보므로 이 값만 큰따옴표로 둔다.
+ */
+export const DH_MASK_CLASS = "dh-masked";
+
+/** 종류 → 이름 키(키 문자열을 그대로 둔다 — locale-unused-keys 가 소스에서 키를 찾는다). */
+const KIND_KEYS: Record<string, string> = {
+  skill: 'ui:docs-health.kind.skill',
+  agent: 'ui:docs-health.kind.agent',
+  command: 'ui:docs-health.kind.command',
+  ghost: 'ui:docs-health.kind.ghost',
+  other: 'ui:docs-health.kind.other',
+};
+
+/** 문서 종류 표지. iconOnly 면 이름을 aria-label 로만 둔다(좁은 칸). */
+export function DocKindTag({ kind, iconOnly = false }: { kind: string; iconOnly?: boolean }): ReactElement {
+  const { t } = useTranslation();
+  const k = kind in KIND_KEYS ? kind : 'other';
+  const label = t(KIND_KEYS[k]);
+  const glyph = k === 'ghost' ? <Warn size={12} /> : <ToolIcon toolName={metaDocIconName(kind)} />;
+  return (
+    <span className={`dh-kind dh-kind-${k}`} data-kind={kind} {...(iconOnly ? { 'aria-label': label, role: 'img' } : {})}>
+      <span className="dh-kind-icon" aria-hidden="true">{glyph}</span>
+      {iconOnly ? null : <span className="dh-kind-label">{label}</span>}
+    </span>
+  );
+}
+
+/** 히트율 또는 사례 수. 규칙이 없거나 분모가 0 이면 빈 표시(—). */
+export function RuleRatioText({ rule }: { rule: Pick<DocRuleResult, 'called_turns' | 'manual_turns'> | null | undefined }): ReactElement {
+  const { t } = useTranslation();
+  const r = ruleRatio(rule);
+  if (r.kind === 'none') return <span className="dh-ratio dh-faint" data-ratio="none" aria-hidden="true">-</span>;
+  if (r.kind === 'count') {
+    return (
+      <span className="dh-ratio dh-faint" data-ratio="count" data-tip={t('ui:docs-health.ratio.cases-tip', { needed: r.needed })}>
+        {t('ui:docs-health.ratio.cases', { count: r.total, needed: r.needed })}
+      </span>
+    );
+  }
+  return (
+    <span className="dh-ratio" data-ratio="rate">
+      <b className="dh-num">{Math.round(r.rate * 100)}</b>
+      <small>%</small>
+    </span>
+  );
+}
+
+/** 넓은 규칙(서명이 한 단어) — 손볼 문서 수에서 빠진다. 색 없이 사유는 툴팁. */
+export function BroadRuleTag(): ReactElement {
+  const { t } = useTranslation();
+  return <span className="dh-tag" data-tip={t('ui:docs-health.broad.tip')}>{t('ui:docs-health.broad.label')}</span>;
+}
+
+/** 자동 호출 대상이 아닌 문서(사용자가 직접 부른다) — 놓침을 세지 않는다. */
+export function ManualOnlyTag(): ReactElement {
+  const { t } = useTranslation();
+  return <span className="dh-tag" data-tip={t('ui:docs-health.manual-only.tip')}>{t('ui:docs-health.manual-only.label')}</span>;
+}

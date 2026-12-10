@@ -121,7 +121,8 @@ html[data-privacy-mask] :is(
   .meta-doc-source-root,
   .settings-sheet-diag-row dd,
   .usage-top-text,
-  .usage-top-project
+  .usage-top-project,
+  .dh-masked
 ) {
   filter: blur(5px);
   transition: filter var(--dur-fast) ease;
@@ -145,7 +146,8 @@ html[data-privacy-mask] :is(
   .meta-doc-source-root,
   .settings-sheet-diag-row dd,
   .usage-top-text,
-  .usage-top-project
+  .usage-top-project,
+  .dh-masked
 ):is(:hover, :focus-within) {
   filter: none;
 }
