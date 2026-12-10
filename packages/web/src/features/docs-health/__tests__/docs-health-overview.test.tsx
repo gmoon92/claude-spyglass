@@ -105,19 +105,26 @@ describe('요약 띠와 손볼 문서', () => {
     expect(g).toContain('commit-old');
     expect(g).toContain('ui:docs-health.fix.ghost-unregistered');
   });
-  it('판정 보류 n턴과 사유', () => {
-    expect(h).toContain('ui:docs-health.fix.held');
-    expect(h).toContain('ui:docs-health.fix.held-note');
+  it('판정 보류는 기준 줄 한 곳에만(시안 대조 #10), 사유는 툴팁', () => {
+    expect(h).toContain('data-tip="ui:docs-health.strip.held-tip"');
+    expect(h).not.toContain('class="dh-held"');
+  });
+  it('이름 줄과 문장 줄을 나누고, 불린 턴 칸에 미터와 분모(시안 대조 #4)', () => {
+    const row = h.slice(h.indexOf('data-doc="push"'));
+    expect(row).toMatch(/class="dh-name-line"[\s\S]*?push[\s\S]*?class="dh-sentence-line"/);
+    expect(row).toMatch(/class="dh-called-cell"[^>]*>[\s\S]*?class="dh-meter"[\s\S]*?data-col="called"[^>]*>4<[\s\S]*?\/ 29/);
+  });
+  it('기간 칸 툴팁이 고른 기간과 기본 30일을 밝힌다(시안 대조 #8)', () => {
+    expect(h).toContain('data-tip="ui:docs-health.strip.period-tip"');
   });
 });
 
 describe('판정 보류 — 서버 held_groups', () => {
-  it('held_groups 가 있으면 기준 줄과 손볼 문서 아래 보류 수가 그 값', () => {
+  it('held_groups 가 있으면 기준 줄 보류 수가 그 값', () => {
     const raw = mergedData();
     raw.rule_summary = { ...(raw.rule_summary as object), held_groups: 4 };
     const h = html(ready(parsed(raw)));
     expect(h).toContain('data-basis="held" data-count="4"');
-    expect(h).toContain('class="dh-held" data-count="4"');
   });
 });
 
@@ -145,6 +152,10 @@ describe('클릭', () => {
     mount(<DocsHealthOverview health={ready(parsed(mergedData()))} onOpenDoc={onOpenDoc} />);
     act(() => (host.querySelector('[data-doc="push"] button') as HTMLButtonElement).click());
     expect(onOpenDoc).toHaveBeenCalledWith({ id: 11, kind: 'skill', name: 'push' });
+  });
+  it('버튼은 공용 control 클래스(시안 대조 #6)', () => {
+    mount(<DocsHealthOverview health={{ status: 'unreadable', data: null, refreshing: false, refresh: () => {} }} onOpenDoc={() => {}} />);
+    expect((host.querySelector('button') as HTMLElement).className).toBe('control quiet');
   });
   it('다시 시도는 refresh 를 부른다', () => {
     const refresh = vi.fn();

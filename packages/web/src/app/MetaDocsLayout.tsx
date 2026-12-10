@@ -287,7 +287,25 @@ export function MetaDocsLayout(): ReactElement {
     },
     [navigate],
   );
-  const closeHealthDoc = useCallback(() => navigate(ROUTE_PATHS.metadocs), [navigate]);
+  // 상세를 열면 초점을 패널로(좁은 폭 서랍에서 키보드가 뒤 화면에 남지 않게), 닫으면 연 자리로 돌려준다(시안 대조 #1).
+  const detailDockRef = useRef<HTMLElement | null>(null);
+  const detailOpenerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (detailDocId === null) return;
+    const dock = detailDockRef.current;
+    if (!dock || dock.contains(document.activeElement)) return;
+    if (document.activeElement instanceof HTMLElement && document.activeElement !== document.body) {
+      detailOpenerRef.current = document.activeElement;
+    }
+    const heading = dock.querySelector<HTMLElement>('h2[tabindex]');
+    (heading ?? dock).focus({ preventScroll: true });
+  }, [detailDocId]);
+  const closeHealthDoc = useCallback(() => {
+    navigate(ROUTE_PATHS.metadocs);
+    const opener = detailOpenerRef.current;
+    detailOpenerRef.current = null;
+    if (opener?.isConnected) requestAnimationFrame(() => opener.focus({ preventScroll: true }));
+  }, [navigate]);
   const openHealthDocById = useCallback((id: number) => navigate(docDetailPath(id)), [navigate]);
 
   // 카탈로그 테이블 렌더 여부(MetaDocsCatalog 가 표시필터 적용 후 행이 있으면 <table>, 없으면 empty-state).
@@ -634,6 +652,8 @@ export function MetaDocsLayout(): ReactElement {
           {/* 카탈로그 영역(원본 .meta-docs-catalog-area:673) — 1fr + overflow-y:auto. */}
           <div className="meta-docs-catalog-area" ref={catalogAreaRef}>
             <DocsHealthOverview health={docsHealth} onOpenDoc={openHealthDoc} />
+            {/* 필터·표를 한 덩어리로 감싼다 — sticky 필터가 표 아래 연계 흐름 절 제목을 덮지 않게(시안 대조 #14). */}
+            <div className="dh-catalog-block">
             {/* 필터 바(원본 renderFilters:836) — type/display/includeDeleted + 검색(.meta-docs-filters 내부). */}
             <div className="meta-docs-filters">
               <MetaDocsFilterBar
@@ -676,6 +696,7 @@ export function MetaDocsLayout(): ReactElement {
                 tableRef={catalogTableRef}
               />
             ) : null}
+            </div>
             <DocsHealthFlowSection
               activeRow={flowRow}
               project={selectedProject}
@@ -685,7 +706,7 @@ export function MetaDocsLayout(): ReactElement {
             {docsHealth.status === 'ready' && docsHealth.data ? <DocsHealthCleanup data={docsHealth.data} /> : null}
           </div>
           {detailDocId !== null ? (
-            <aside className="dh-detail-dock" aria-label={tx('ui:docs-health.section.aria')}>
+            <aside className="dh-detail-dock" aria-label={tx('ui:docs-health.section.aria')} tabIndex={-1} ref={detailDockRef}>
               <DocsHealthDetail
                 data={docsHealth.data}
                 docId={detailDocId}

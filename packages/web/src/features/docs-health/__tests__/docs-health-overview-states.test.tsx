@@ -83,7 +83,7 @@ describe('판정 보류만 있고 놓침 0', () => {
   it("'모든 규칙이 지켜졌습니다' 와 보류 줄이 함께 보인다(보류는 놓침이 아니다, CON-030)", () => {
     expect(h).toContain('ui:docs-health.fix.zero');
     // 보류 = 규칙 문서별 held 합(3+3) + 출처 모름 묶음 2
-    expect(h).toContain('class="dh-held" data-count="8"');
+    expect(h).toContain('data-basis="held" data-count="8"');
     expect(groupDocs(h, 'fix')).toEqual([]);
     expect(groupDocs(h, 'broad')).toEqual([]);
   });
