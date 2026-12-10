@@ -2,7 +2,7 @@
  * status/collect.ts — 상태 판정(evaluate.ts)에 넣을 입력을 한 번에 모은다.
  *
  * 책임: 이미 있는 단일 출처를 읽기만 한다. 판정은 하지 않는다.
- *   - 버전      : version-checker 캐시(/api/version 과 같은 값) + 마이그레이션 지연 + 배포 채널
+ *   - 버전      : version-checker 캐시(/api/version 과 같은 값) + 업데이트 판정(update/current.ts) + 배포 채널
  *   - 훅        : settings/hook-detect(등록·프로필·스크립트 실제 존재) + storage 마지막 훅 이벤트 시각
  *   - 프록시    : settings/proxy-installer(셸 프로필 마커) + storage 마지막 프록시 요청·미경유 세션 수
  *   - 디스크    : storage disk-space(임계값 단일 출처) — DB 폴더 기준
@@ -21,7 +21,6 @@ import { existsSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   LIVE_STALE_THRESHOLD_MS,
-  detectMigrationLag,
   getCollectionSignals,
   getDiskStatus,
   getDiskMinFreeBytes,
@@ -29,6 +28,7 @@ import {
 } from '@spyglass/storage';
 import { configFileError, configFilePath, ignoredConfigKeys } from '@spyglass/types';
 import { getVersionCache } from '../version-checker';
+import { currentUpdate } from '../update/current';
 import { detectHookStatus } from '../settings/hook-detect';
 import { resolveHookPaths } from '../settings/claude-hooks';
 import { checkProxyInstalled } from '../settings/proxy-installer';
@@ -44,11 +44,8 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
   ]);
 
   const v = getVersionCache();
-  let migrationLag = false;
-  try {
-    const lag = detectMigrationLag(db);
-    migrationLag = lag.current < lag.latest;
-  } catch { /* 모르면 지연 없음으로 */ }
+  // 새 버전·다시 시작만·마이그레이션 지연·진행·실패는 업데이트 판정 한 곳(update/decide.ts)에서.
+  const update = currentUpdate(db, now);
 
   let signals = { lastEventAt: null as number | null, lastProxyRequestAt: null as number | null, bypassedSessions: 0, windowSeconds: 86400 };
   try {
@@ -67,9 +64,8 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       checkStatus: v.checkStatus,
       lastCheckedAt: v.lastCheckedAt,
       restartRequired: v.restartRequired,
-      updateAvailable: v.updateAvailable,
       updateChannel: resolveUpdateChannel(),
-      migrationLag,
+      update: { state: update.state, version: update.version },
     },
     hooks: {
       settingsExists: hooks.exists,

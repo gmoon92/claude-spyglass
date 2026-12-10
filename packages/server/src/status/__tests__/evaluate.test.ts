@@ -21,7 +21,7 @@ function healthy(): StatusInputs {
     recentMs: 30 * MIN,
     version: {
       runningVersion: '4.14.0', latestTag: 'v4.14.0', checkStatus: 'ok', lastCheckedAt: NOW - 5 * MIN,
-      restartRequired: false, updateAvailable: false, updateChannel: 'brew', migrationLag: false,
+      restartRequired: false, updateChannel: 'brew', update: { state: 'none', version: null },
     },
     hooks: {
       settingsExists: true, settingsParsed: true, registered: 27, profileEventCount: 27,
@@ -61,8 +61,8 @@ describe('evaluateStatus — 전체', () => {
   });
 
   it('overall 은 가장 나쁜 level', () => {
-    expect(evaluateStatus(withPatch({ version: { updateAvailable: true } })).overall).toBe('warn');
-    expect(evaluateStatus(withPatch({ version: { updateAvailable: true }, disk: { status: 'critical' } })).overall).toBe('error');
+    expect(evaluateStatus(withPatch({ version: { update: { state: 'available', version: 'v4.15.0' } } })).overall).toBe('warn');
+    expect(evaluateStatus(withPatch({ version: { update: { state: 'available', version: 'v4.15.0' } }, disk: { status: 'critical' } })).overall).toBe('error');
   });
 
   it('detail 에 화면이 쓰는 값이 들어간다', () => {
@@ -74,13 +74,17 @@ describe('evaluateStatus — 전체', () => {
 });
 
 describe('version', () => {
-  it('재시작 필요가 업데이트보다 먼저', () => {
-    expect(pick(withPatch({ version: { restartRequired: true, updateAvailable: true } }), 'version'))
-      .toEqual({ level: 'warn', reason: 'restart-required', fix: 'settings#version' });
+  it('업데이트 판정이 none 이 아니면(새 버전·설치됨·마이그레이션 지연·진행·실패) 모두 update-available 하나 + 버전', () => {
+    for (const state of ['available', 'installing', 'failed'] as const) {
+      const input = withPatch({ version: { restartRequired: true, update: { state, version: 'v4.15.0' } } });
+      expect(pick(input, 'version')).toEqual({ level: 'warn', reason: 'update-available', fix: 'settings#version' });
+      expect(evaluateStatus(input).items[0].detail).toMatchObject({ updateVersion: 'v4.15.0' });
+    }
   });
-  it('업데이트 있음 · 마이그레이션 지연 · 확인 실패는 주의', () => {
-    expect(pick(withPatch({ version: { updateAvailable: true } }), 'version').reason).toBe('update-available');
-    expect(pick(withPatch({ version: { migrationLag: true } }), 'version').reason).toBe('migration-lag');
+  it('설치할 수 없는 릴리스(update none)는 restartRequired 가 켜져 있어도 보이지 않는다 — 판정은 update 묶음만 본다', () => {
+    expect(pick(withPatch({ version: { restartRequired: true, latestTag: 'v4.15.0' } }), 'version').reason).toBe('up-to-date');
+  });
+  it('확인 실패는 주의', () => {
     expect(pick(withPatch({ version: { checkStatus: 'failed' } }), 'version')).toEqual({ level: 'warn', reason: 'check-failed', fix: 'settings#version' });
   });
   it('아직 확인 전이면 정상(checking)', () => {

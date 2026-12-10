@@ -42,10 +42,11 @@ export interface StatusInputs {
     latestTag: string | null;
     checkStatus: 'pending' | 'ok' | 'failed';
     lastCheckedAt: number | null;
+    /** detail 호환용(옛 화면). 판정에는 쓰지 않는다 — update 묶음이 이미 반영했다. */
     restartRequired: boolean;
-    updateAvailable: boolean;
     updateChannel: string;
-    migrationLag: boolean;
+    /** update 묶음(update/decide.ts)의 상태와 버전 — 새 버전·다시 시작만·마이그레이션 지연을 이미 하나로 판정했다. */
+    update: { state: 'none' | 'available' | 'installing' | 'failed'; version: string | null };
   };
   hooks: {
     /** ~/.claude/settings.json 이 있는가. */
@@ -128,12 +129,13 @@ function evaluateVersion(input: StatusInputs): StatusItem {
     lastCheckedAt: v.lastCheckedAt,
     restartRequired: v.restartRequired,
     updateChannel: v.updateChannel,
+    /** 업데이트하면 실행될 버전(update.version) — "업데이트 있음 · {updateVersion}". */
+    updateVersion: v.update.version,
   };
   const fix = 'settings#version';
-  // 새 버전이 이미 설치돼 있으면 "업데이트" 보다 "다시 시작" 이 먼저다.
-  if (v.restartRequired) return item('version', 'warn', 'restart-required', fix, detail);
-  if (v.updateAvailable) return item('version', 'warn', 'update-available', fix, detail);
-  if (v.migrationLag) return item('version', 'warn', 'migration-lag', fix, detail);
+  // 업데이트 흐름: 새 버전·설치됨(다시 시작만)·마이그레이션 지연은 사용자에게 모두 "업데이트 있음" 하나다.
+  //   설치할 수 없는 릴리스(tap 미반영)는 update.state 가 none 이라 보이지 않는다. 진행 중·실패도 같은 줄에서 다룬다.
+  if (v.update.state !== 'none') return item('version', 'warn', 'update-available', fix, detail);
   // 확인 실패면 "최신" 이라고 단정하지 않는다(A1).
   if (v.checkStatus === 'failed') return item('version', 'warn', 'check-failed', fix, detail);
   if (v.checkStatus === 'pending') return item('version', 'ok', 'checking', null, detail);

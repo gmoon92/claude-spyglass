@@ -86,7 +86,8 @@ function messageVars(d: Record<string, unknown>): Record<string, string | number
   const lastEventAt = typeof d.lastEventAt === 'number' ? d.lastEventAt : null;
   return {
     version: str(d.runningVersion),
-    latest: str(d.latestTag).replace(/^[vV]/, ''),
+    // 업데이트하면 실행될 버전(update 묶음) — 다시 시작만 남은 경우 최신 태그와 다를 수 있다. 옛 서버 응답이면 최신 태그.
+    latest: (str(d.updateVersion) || str(d.latestTag)).replace(/^[vV]/, ''),
     path: list(d.missingFiles)[0] ?? str(d.path),
     count: typeof d.bypassedSessions === 'number' ? d.bypassedSessions : list(d.missingProfileEvents).length,
     events: list(d.missingProfileEvents).join(', '),
