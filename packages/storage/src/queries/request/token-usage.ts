@@ -357,7 +357,30 @@ export interface UsageToday {
   as_of: number;
   /** 오늘 시작(로컬 자정, ms). */
   day_start: number;
+  /** 최근 14일 일별(오늘 포함, 오래된 순) — 홈 14일 막대. 쓰지 않은 날도 0 으로 칸이 있다. 오늘은 지금까지. */
+  days: UsageDay[];
+  /** 오늘 사용량이 큰 세션 3개(세션을 모르는 프록시 호출은 뺀다) — 홈 비싼 세션. */
+  top_sessions: UsageTopSession[];
 }
+
+export interface UsageDay {
+  day_start: number;
+  weight: number;
+  tokens: number;
+  /** 그날 호출이 있었던 세션 수(세션을 모르는 호출은 세지 않는다). */
+  sessions: number;
+}
+
+export interface UsageTopSession {
+  session_id: string;
+  weight: number;
+  tokens: number;
+}
+
+/** 홈 14일 막대 칸 수(오늘 포함). */
+const USAGE_CHART_DAYS = 14;
+/** 홈 비싼 세션 수. */
+const USAGE_TOP_SESSIONS = 3;
 
 /** 평소 비교에 쓰는 지난 날 수. */
 const USAGE_TODAY_DAYS = 14;
@@ -388,32 +411,120 @@ const round = (n: number, digits: number): number => Math.round(n * 10 ** digits
  *   "지금과 같은 시각" 은 자정부터 지난 시간(ms)으로 잰다. 일광 절약 시간이 바뀌는 날은 한 시간 어긋난다.
  * 호출 목록은 다른 토큰 숫자와 같은 collectCalls(프록시 실측 + 훅 추정, 중복 제거)다.
  */
+/** 지난 날 하루치 — 하루 합계와 "자정부터 지난 시간 → 누적 사용량" 곡선(같은 시각까지 비교용). */
+interface PastDay {
+  full: number;
+  tokens: number;
+  sessions: number;
+  /** 자정부터 지난 시간(ms), 오름차순. */
+  offs: number[];
+  /** offs[i] 까지의 누적 사용량. */
+  cum: number[];
+}
+
+/**
+ * 지난 날(어제까지) 메모 — DB 연결마다 오늘 날짜로 묶어 1시간 들고 있다(회의 M7).
+ * 왜: 공유 호출 목록(collectCalls)은 5초·쓰기마다 만료라, 60초마다 묻는 메뉴 막대가 부를 때마다 14일을 다시 읽었다
+ *   (운영 사본 실측 약 350ms). 지난 날은 바뀌지 않으니(늦게 들어온 백필만 예외 — 1시간 안에 반영) 한 번 만들어 쓰고
+ *   오늘만 매번 센다.
+ */
+const PAST_TTL_MS = HOUR_MS;
+const pastMemo = new WeakMap<Database, { dayStart: number; builtAt: number; days: Map<number, PastDay> }>();
+
+function pastDays(db: Database, dayStart: number, from: number, now: number): Map<number, PastDay> {
+  const memo = pastMemo.get(db);
+  if (memo && memo.dayStart === dayStart && now - memo.builtAt < PAST_TTL_MS) return memo.days;
+  const acc = new Map<number, { full: number; tokens: number; sessions: Set<string>; pts: Array<[number, number]> }>();
+  for (const c of collectCalls(db, from, dayStart - 1)) {
+    const start = localDayStart(c.timestamp);
+    const d = acc.get(start) ?? { full: 0, tokens: 0, sessions: new Set<string>(), pts: [] };
+    const w = usageWeight(c);
+    d.full += w;
+    d.tokens += callTotal(c);
+    if (c.sessionId) d.sessions.add(c.sessionId);
+    d.pts.push([c.timestamp - start, w]);
+    acc.set(start, d);
+  }
+  const days = new Map<number, PastDay>();
+  for (const [start, d] of acc) {
+    d.pts.sort((a, b) => a[0] - b[0]);
+    let run = 0;
+    const offs: number[] = [];
+    const cum: number[] = [];
+    for (const [off, w] of d.pts) { run += w; offs.push(off); cum.push(run); }
+    days.set(start, { full: d.full, tokens: d.tokens, sessions: d.sessions.size, offs, cum });
+  }
+  pastMemo.set(db, { dayStart, builtAt: now, days });
+  return days;
+}
+
+/** 자정부터 elapsed 까지의 누적 사용량(이진 탐색). */
+function upTo(day: PastDay, elapsed: number): number {
+  let lo = 0;
+  let hi = day.offs.length - 1;
+  let ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (day.offs[mid] <= elapsed) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  return ans < 0 ? 0 : day.cum[ans];
+}
+
+/**
+ * 오늘 사용량과 평소 대비 — 홈 "오늘" 카드·메뉴 막대 ③ "오늘 평소의 1.3배" 의 단일 출처(ADR-002 결정 3).
+ *
+ * 평소 = 지난 14일 중 쓴 날(그날 하루 사용량 > 0)들의 "자정부터 지금과 같은 시각까지" 누적 사용량의 중앙값.
+ *   하루 전체 평균과 비교하면 아침에 열 때 늘 "평소보다 적음" 이 되므로 같은 시각까지만 잰다.
+ *   평균이 아니라 중앙값 — 하루 크게 쓴 날 하나가 평소를 끌어올리지 않게.
+ *   "지금과 같은 시각" 은 자정부터 지난 시간(ms)으로 잰다. 일광 절약 시간이 바뀌는 날은 한 시간 어긋난다.
+ * 호출 목록은 다른 토큰 숫자와 같은 collectCalls(프록시 실측 + 훅 추정, 중복 제거)다. 지난 날은 메모(pastDays).
+ * 함께 주는 것: 최근 14일 일별(days, 홈 14일 막대), 오늘 사용량 큰 세션 3개(top_sessions, 홈 비싼 세션).
+ */
 export function getUsageToday(db: Database, now: number = Date.now()): UsageToday {
   const dayStart = localDayStart(now);
   const elapsed = now - dayStart;
   const from = new Date(dayStart);
   from.setDate(from.getDate() - USAGE_TODAY_DAYS);
 
+  // 오늘 — 매번 센다. 공유 목록(collectCalls)은 5초 만료라 60초 폴링에서는 늘 다시 만들고, 그때 범위를 49시간으로
+  //   넓혀 읽는다(실측 약 150ms). 오늘은 공유할 이유가 없어 오늘 자정부터만 직접 읽는다.
   let weight = 0;
   let tokens = 0;
-  // 지난 날별: 하루 전체 사용량(쓴 날 판정)과 같은 시각까지 누적.
-  const past = new Map<number, { full: number; upTo: number }>();
-  for (const c of collectCalls(db, from.getTime(), now)) {
+  const todaySessions = new Set<string>();
+  const todayBySession = new Map<string, { weight: number; tokens: number }>();
+  for (const c of scanCalls(db, dayStart, now)) {
     const w = usageWeight(c);
-    const start = localDayStart(c.timestamp);
-    if (start === dayStart) {
-      weight += w;
-      tokens += callTotal(c);
-      continue;
+    const total = callTotal(c);
+    weight += w;
+    tokens += total;
+    if (c.sessionId) {
+      todaySessions.add(c.sessionId);
+      const s = todayBySession.get(c.sessionId) ?? { weight: 0, tokens: 0 };
+      s.weight += w;
+      s.tokens += total;
+      todayBySession.set(c.sessionId, s);
     }
-    const day = past.get(start) ?? { full: 0, upTo: 0 };
-    day.full += w;
-    if (c.timestamp - start <= elapsed) day.upTo += w;
-    past.set(start, day);
   }
 
+  const past = pastDays(db, dayStart, from.getTime(), now);
   const used = [...past.values()].filter((d) => d.full > 0);
-  const typical = used.length >= USAGE_TODAY_MIN_DAYS ? round(median(used.map((d) => d.upTo)), 1) : null;
+  const typical = used.length >= USAGE_TODAY_MIN_DAYS ? round(median(used.map((d) => upTo(d, elapsed))), 1) : null;
+
+  // 14칸 — 날짜는 Date 로 하루씩 거슬러 간다(일광 절약 시간 날도 로컬 자정이 맞게).
+  const days: UsageDay[] = [];
+  for (let i = USAGE_CHART_DAYS - 1; i >= 1; i--) {
+    const d = new Date(dayStart);
+    d.setDate(d.getDate() - i);
+    const v = past.get(d.getTime());
+    days.push({ day_start: d.getTime(), weight: round(v?.full ?? 0, 1), tokens: v?.tokens ?? 0, sessions: v?.sessions ?? 0 });
+  }
+  days.push({ day_start: dayStart, weight: round(weight, 1), tokens, sessions: todaySessions.size });
+
+  const topSessions = [...todayBySession.entries()]
+    .sort((a, b) => b[1].weight - a[1].weight)
+    .slice(0, USAGE_TOP_SESSIONS)
+    .map(([id, v]) => ({ session_id: id, weight: round(v.weight, 1), tokens: v.tokens }));
+
   return {
     weight: round(weight, 1),
     tokens,
@@ -422,5 +533,7 @@ export function getUsageToday(db: Database, now: number = Date.now()): UsageToda
     days_of_history: used.length,
     as_of: now,
     day_start: dayStart,
+    days,
+    top_sessions: topSessions,
   };
 }
