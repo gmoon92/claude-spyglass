@@ -80,9 +80,12 @@ export function CachePanel({ data }: CachePanelProps): ReactElement | null {
               style={{ width: `${ratio.readPct}%` }}
             />
           </div>
-          <span className="cache-ratio-label" id="cacheRatioLabel">
-            {t(`ui:cache-panel.ratio.${ratio.ratioLabel}`)}
-          </span>
+          {/* 캐시 쓰기·읽기가 모두 0 이면 판정할 근거가 없어 라벨을 그리지 않는다(4-6). */}
+          {ratio.ratioLabel ? (
+            <span className="cache-ratio-label" id="cacheRatioLabel">
+              {t(`ui:cache-panel.ratio.${ratio.ratioLabel}`)}
+            </span>
+          ) : null}
         </div>
       </div>
     </div>
