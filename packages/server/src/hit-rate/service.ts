@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { getEventsByTypesInRange, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
+import { getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
 import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeResult, type RuleHit } from './judge';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
@@ -44,6 +44,10 @@ export interface RuleMissesResult {
   rule_summary: JudgeResult['summary'] & {
     /** payload 를 풀어 원문을 본 Bash 행 수(응답 시간 진단용). */
     decoded_commands: number;
+    /** 원문을 푼 프롬프트 행 수 — 출처(078)가 저장된 행은 풀지 않는다. */
+    decoded_prompts: number;
+    /** 압축 이벤트를 읽은 세션 수 — 규칙 스킬을 부른 세션만 읽는다. */
+    compaction_sessions: number;
   };
 }
 
@@ -179,8 +183,9 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange, now: num
     return { session_id: b.session_id, turn_id: b.turn_id, timestamp: b.timestamp, command, cwd: d?.cwd ?? null };
   });
 
+  const compactionSessions = compactionSessionIds(events.skills, rules);
   const judged = judgeRuleMisses(
-    { prompts, skills: events.skills, commands, compactions: loadCompactions(db, range) },
+    { prompts, skills: events.skills, commands, compactions: loadCompactions(db, range, compactionSessions) },
     rules,
     { gitRootOf: makeGitRootOf(), homeDir: homedir() },
   );
@@ -192,27 +197,50 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange, now: num
       // 모델이 부를 수 없게 만든 문서를 "놓쳤다" 고 하면 틀린 지적이다 — 놓침·근거를 비우고 불린 수만 둔다(K2).
       return flags.auto_invocable ? { ...h, ...flags } : { ...h, ...flags, manual_turns: 0, hit_rate: null, evidence: [] };
     }),
-    rule_summary: { ...judged.summary, decoded_commands: toDecode.length },
+    rule_summary: {
+      ...judged.summary,
+      decoded_commands: toDecode.length,
+      decoded_prompts: events.decoded_prompts,
+      compaction_sessions: compactionSessions.length,
+    },
   };
 }
 
-/** 압축 한도 — 30일 기간에 압축은 많아야 수천 번이다. */
-const COMPACTION_EVENT_LIMIT = 50_000;
+/** 압축 한도 — 한 세션의 기간 안 압축은 많아야 수백 번이다. */
+const COMPACTION_EVENT_LIMIT = 5_000;
 
 /**
- * 기간 안 컨텍스트 압축 시각(세션별) — 지침 적용 중 판정(judge.ts)에 쓴다.
+ * 압축 이벤트를 읽을 세션 — 규칙 문서 스킬을 부른 적 있는 세션만. 압축은 '지침 적용 중'
+ * (앞서 부른 규칙 스킬 뒤 압축이 없었나, judge.ts) 판정에만 쓰므로 스킬을 부르지 않은 세션은 볼 필요가 없다.
+ * 기간 전체 세션의 압축을 다 읽던 것을 좁힌다(콜드 계산 R1).
+ */
+export function compactionSessionIds(skills: ReadonlyArray<HitRateSkillRow>, rules: ReadonlyArray<HitRule>): string[] {
+  if (rules.length === 0) return [];
+  const docs = new Set(rules.map((r) => r.doc));
+  return [...new Set(skills.filter((s) => docs.has(s.name)).map((s) => s.session_id))].sort();
+}
+
+/**
+ * 기간 안 컨텍스트 압축 시각(고른 세션만) — 지침 적용 중 판정(judge.ts)에 쓴다.
  * 압축 한 번에 PreCompact·SessionStart(compact)·PostCompact 가 함께 오지만 시각만 쓰므로 묶지 않는다
  * (앞서 부른 시각과 명령 시각 사이에 하나라도 있으면 압축이 있었던 것). 출처는 queries/compaction.ts 와 같다.
  */
-function loadCompactions(db: Database, range: DocsHealthRange): JudgeCompaction[] {
-  return getEventsByTypesInRange(db, {
-    eventTypes: ['PreCompact', 'SessionStart', 'PostCompact'],
-    fromTs: range.from,
-    toTs: range.to,
-    limit: COMPACTION_EVENT_LIMIT,
-  })
-    .filter((e) => e.event_type !== 'SessionStart' || e.source === 'compact')
-    .map((e) => ({ session_id: e.session_id, at: e.timestamp }));
+function loadCompactions(db: Database, range: DocsHealthRange, sessionIds: string[]): JudgeCompaction[] {
+  const out: JudgeCompaction[] = [];
+  for (const sessionId of sessionIds) {
+    const events = getEventsByTypesInRange(db, {
+      eventTypes: ['PreCompact', 'SessionStart', 'PostCompact'],
+      fromTs: range.from,
+      toTs: range.to,
+      sessionId,
+      limit: COMPACTION_EVENT_LIMIT,
+    });
+    for (const e of events) {
+      if (e.event_type === 'SessionStart' && e.source !== 'compact') continue;
+      out.push({ session_id: e.session_id, at: e.timestamp });
+    }
+  }
+  return out;
 }
 
 /**

@@ -161,6 +161,15 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(commit.evidence.map((e: any) => e.turn_id)).toEqual(['T3']);
   });
 
+  it('콜드 계산 진단 — 푼 프롬프트 수와 압축을 읽은 세션 수를 rule_summary 에 싣는다', async () => {
+    clearDocsHealthCache();
+    const { body } = await get('?project=hub&from=0');
+    // 프롬프트 4행 모두 출처 미분류(createRequest 는 prompt_origin 을 쓰지 않는다)라 4행을 푼다.
+    expect(body.data.rule_summary.decoded_prompts).toBe(4);
+    // 규칙 스킬을 부른 세션(s1)만 압축을 읽는다.
+    expect(body.data.rule_summary.compaction_sessions).toBe(1);
+  });
+
   it('GET 이외는 처리하지 않는다', async () => {
     const res = await apiRouter(new Request('http://127.0.0.1:45277/api/docs-health', { method: 'POST' }), db.instance);
     expect(res.status).toBe(404);
