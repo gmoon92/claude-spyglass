@@ -308,11 +308,12 @@
 }
 .meta-docs-table thead th.num { text-align: right; }
 
-/* 열 너비 — 문서 칸만 가변(5.0.1 대조 #2). 경로·토큰 칸이 빠져 고정 칸 합이 440px 이라, 1024 화면에서 상세 패널을
-   열어도(목록 영역 ~600px) 문서 칸이 150px 넘게 남아 이름이 'Explo…' 로 잘리지 않는다. 이름은 줄바꿈으로 넘친다. */
+/* 열 너비 — 문서 칸만 가변(5.0.1 대조 #2). 경로·토큰 칸이 빠지고 중단 칸(5.1 K12)이 더해져 고정 칸 합이 496px 이라,
+   1024 화면에서 상세 패널을 열면(목록 영역 ~600px) 문서 칸이 100px 남짓 남는다. 이름은 줄바꿈으로 넘친다. */
 .meta-doc-col-turns  { width: 72px; }
 .meta-doc-col-misses { width: 84px; } /* 규칙 놓침 — 숫자 + 넓은 규칙 꼬리표 */
 .meta-doc-col-failures { width: 56px; }
+.meta-doc-col-interrupts { width: 56px; } /* 5.1 K12 */
 .meta-doc-col-last   { width: 116px; } /* '11월 24일 23:18' */
 .meta-doc-col-model  { width: 112px; }
 .meta-docs-table td.meta-doc-col-doc { overflow-wrap: anywhere; }

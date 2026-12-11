@@ -2,8 +2,9 @@
  * features/meta-docs/MetaDocsCatalog.tsx — Behavior Definitions 카탈로그 테이블 (P4-02)
  *
  * 원본: assets/js/meta-docs-view.js renderHtml/thHtml/rowHtml/pathCellHtml (view.js:647-834).
- *  - 6칸 정렬·리사이즈 테이블 — 문서(종류 아이콘·이름·종류 글자)·불린 턴·규칙 놓침·실패·최근 적용·실제 모델(5.0.1 대조 #2).
- *    시안의 '중단' 칸은 5.0.1 기획 결정(DH-3 A)으로 숨겼다 — 셀 출처가 없다(늘 0). 5.1 에서 출처를 만들면 다시 넣는다.
+ *  - 7칸 정렬·리사이즈 테이블 — 문서(종류 아이콘·이름·종류 글자)·불린 턴·규칙 놓침·실패·중단·최근 적용·실제 모델(5.0.1 대조 #2).
+ *    '중단' 은 5.0.1 에 숨겼다가(DH-3 A) 5.1 K12 로 다시 넣었다 — 서버가 대화 본문의 중단 결과를 잇는다. 출처 이전 기간은
+ *    '—' + 툴팁, 실제 0 은 흐린 0 으로 가른다(docs-health/interrupt-count.tsx).
  *    경로·토큰은 문서 건강 상세 패널 '문서 정보'로 옮겼다(가리기 대상 원문을 표에서 뺀다).
  *  - 정렬/표시필터/검색가시성은 meta-docs-sort.ts(순수) 위임 — 컴포넌트 인라인 재구현 금지(arch §2.1).
  *  - 컨트롤드 leaf: sort/display/searchTerm props. 정렬 클릭 → onSort(key)(호출처가 nextSort 로 전이).
@@ -27,6 +28,7 @@ import { modelChipLabel, modelClassOf } from '../../components/render/model-clas
 import type { AgentModelUse, AgentModels } from './subagent-models';
 import type { DocHealthRow, DocRuleResult } from '../../lib/docs-health-api';
 import { BroadRuleTag } from '../docs-health/parts';
+import { InterruptValue, useInterruptsHeadTip } from '../docs-health/interrupt-count';
 import { fmtDayTime } from '../../lib/formatters';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
 import {
@@ -71,6 +73,8 @@ export interface MetaDocsCatalogProps {
    * null = 아직 읽는 중·읽지 못함(그 칸은 '—', 카탈로그는 막지 않음).
    */
   healthDocs?: ReadonlyArray<DocHealthRow> | null;
+  /** 중단 출처가 켜진 시각(ms, 서버 overview.interrupts_since) — 중단 열 머리 툴팁 날짜. 없으면 툴팁 없음(5.1 K12). */
+  interruptsSince?: number | null;
 }
 
 // tip: 뜻이 숫자만으로 드러나지 않는 칸에만 단다. 실제 모델은 정렬하지 않는다(모델 이름 순서는 뜻이 없다).
@@ -79,8 +83,8 @@ const HEADERS: Array<{ key: MetaDocSortKey | null; label: string; cls: string; t
   { key: 'turns', label: 'ui:docs-health.catalog.col-turns', cls: 'num', tip: 'ui:docs-health.catalog.col-turns-tip' },
   { key: 'rule_misses', label: 'ui:docs-health.catalog.col-misses', cls: 'num', tip: 'ui:docs-health.catalog.col-misses-tip' },
   { key: 'failures', label: 'ui:docs-health.catalog.col-failures', cls: 'num' },
-  // '중단' 열은 5.0.1 기획 결정으로 숨겼다(DH-3 A) — Skill·Agent 를 사용자가 멈추면 PostToolUse 가 오지 않아 셀 출처가 없다(늘 0).
-  //   5.1 에서 대화 본문의 중단 결과를 tool_use_id 로 이어 세는 출처를 만들면 다시 넣는다. 계산(overview.docs[].interrupts)은 남겼다.
+  // '중단'(5.1 K12) — 머리 툴팁은 서버가 준 출처 시작 날짜라 고정 키가 아니다(렌더 때 useInterruptsHeadTip).
+  { key: 'interrupts', label: 'ui:docs-health.catalog.col-interrupts', cls: 'num' },
   { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: '' },
   { key: null, label: 'ui:docs-health.catalog.col-model', cls: '', tip: 'ui:docs-health.catalog.col-model-tip' },
 ];
@@ -92,6 +96,7 @@ const COL_CLASSES = [
   'meta-doc-col-turns',
   'meta-doc-col-misses',
   'meta-doc-col-failures',
+  'meta-doc-col-interrupts',
   'meta-doc-col-last',
   'meta-doc-col-model',
 ];
@@ -217,8 +222,12 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   loading = false,
   agentModels = null,
   healthDocs = null,
+  interruptsSince = null,
 }: MetaDocsCatalogProps): ReactElement {
   const { t } = useTranslation();
+  // 고른 기간이 전부 출처 이전이면 서버가 모든 행의 중단을 null 로 준다 — 머리 툴팁에 "앞서 비어 있음" 을 붙인다.
+  const interruptsAllBefore = healthDocs != null && healthDocs.length > 0 && healthDocs.every((d) => d.interrupts === null);
+  const interruptsHeadTip = useInterruptsHeadTip(interruptsSince, interruptsAllBefore);
   // 문서 id → 규칙 결과·불린 턴. 정렬(rule_misses·turns)과 칸이 같이 쓴다.
   const rules = useMemo(
     () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.rule] as const)) : null),
@@ -226,6 +235,10 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   );
   const turnsById = useMemo(
     () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.turns] as const)) : null),
+    [healthDocs],
+  );
+  const interruptsById = useMemo(
+    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.interrupts] as const)) : null),
     [healthDocs],
   );
   // 표시필터 → 정렬(순수 lib). 원본 loadMetaDocsLibrary 순서(view.js:521-522) 동치.
@@ -239,10 +252,11 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
         ...r,
         rule_misses: typeof r.id === 'number' ? rules.get(r.id)?.manual_turns ?? null : null,
         turns: typeof r.id === 'number' ? turnsById?.get(r.id) ?? null : null,
+        interrupts: typeof r.id === 'number' ? interruptsById?.get(r.id) ?? null : null,
       }))
       : filtered;
     return applySort(withMisses, sort.key, sort.dir);
-  }, [rows, display, sort.key, sort.dir, rules, turnsById]);
+  }, [rows, display, sort.key, sort.dir, rules, turnsById, interruptsById]);
 
   // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
   if (loading && sorted.length === 0) {
@@ -287,10 +301,11 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
             }
             const key = h.key;
             const cls = `${h.cls} sortable ${sortHeaderCls(sort, key)}`.trim();
+            const tip = key === 'interrupts' ? interruptsHeadTip : h.tip ? t(h.tip) : undefined;
             return (
               <th
                 key={key}
-                {...(h.tip ? { 'data-tip': t(h.tip) } : {})}
+                {...(tip ? { 'data-tip': tip } : {})}
                 data-meta-sort={key}
                 className={cls}
                 tabIndex={0}
@@ -373,6 +388,12 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
               </td>
               <td className="num">
                 <FailuresCell failures={r.failures ?? 0} invocations={inv} />
+              </td>
+              <td className="num">
+                {/* 문서 건강을 못 읽었거나 등록 문서가 아니면 다른 칸처럼 '—'. 읽었으면 출처 규칙(5.1 K12). */}
+                {interruptsById && typeof r.id === 'number' && interruptsById.has(r.id)
+                  ? <InterruptValue value={interruptsById.get(r.id) ?? null} faintClass="meta-doc-na" />
+                  : <Na />}
               </td>
               <td className="data-num">{lastUsed ?? <Na />}</td>
               <td>

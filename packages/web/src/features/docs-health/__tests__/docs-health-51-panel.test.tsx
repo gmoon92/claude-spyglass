@@ -100,8 +100,14 @@ describe('5.1 순서와 히트율 칸', () => {
     expect(big.textContent).toContain(String(Math.round((9 / 13) * 100)));
     expect(big.className).not.toMatch(/warn|danger|good|ok/);
     // 규칙 놓침 칸 = 규칙 놓침 2 + 다시 부름 1.
-    const cells = [...host.querySelectorAll('[data-dh51="hit"] .dhd-counts-3 > div > dd:first-of-type')].map((e) => e.textContent);
+    const cells = [...host.querySelectorAll('[data-dh51="hit"] dl.dhd-counts:first-of-type > div > dd:first-of-type')].map((e) => e.textContent);
     expect(cells).toEqual(['9', '3', '1']);
+    // 둘째 줄 = 오발 · 중단(K12, ops InterruptCount) · 보류.
+    const second = [...host.querySelectorAll('[data-dh51="hit"] dl.dhd-counts')][1];
+    expect(second.className).toContain('dhd-counts-3');
+    expect([...second.querySelectorAll('dt')].map((e) => e.textContent)).toEqual([
+      'ui:docs-health.judge.count.misfire', 'ui:docs-health.detail.count.interrupts', 'ui:docs-health.judge.count.held',
+    ]);
   });
 
   it('K5: 분모 1~9 사례 n/10, 0 은 사례 없음, 구성 칸 없는 옛 서버는 -', async () => {

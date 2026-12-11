@@ -68,10 +68,10 @@ describe('MetaDocsCatalog — 테이블 마크업 (view.js:682-704)', () => {
     expect(html).toContain('state-empty');
     expect(html).toContain('myproj');
   });
-  it('rows → meta-docs-table + 정렬 머리 5칸(실제 모델은 정렬 없음, 5.0.1 대조 #2·중단 숨김 DH-3 A)', () => {
+  it('rows → meta-docs-table + 정렬 머리 6칸(실제 모델은 정렬 없음, 5.0.1 대조 #2·중단 5.1 K12)', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={ROWS} />);
     expect(html).toContain('meta-docs-table');
-    expect((html.match(/data-meta-sort=/g) ?? []).length).toBe(5);
+    expect((html.match(/data-meta-sort=/g) ?? []).length).toBe(6);
     expect(html).toContain('data-meta-sort="turns"');
     expect(html).toContain('data-meta-sort="last_used_at"');
   });

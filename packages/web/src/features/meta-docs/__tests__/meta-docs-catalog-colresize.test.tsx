@@ -55,7 +55,7 @@ describe('MetaDocsCatalog — col-resize 핸들 부착(갭 3)', () => {
     const table = container.querySelector('.meta-docs-table')!;
     const handles = table.querySelectorAll('.col-resize-handle');
     const ths = table.querySelectorAll('thead th');
-    expect(ths.length).toBe(6); // 6칸(문서·불린 턴·규칙 놓침·실패·최근 적용·실제 모델, 5.0.1 대조 #2·DH-3 A)
+    expect(ths.length).toBe(7); // 7칸(문서·불린 턴·규칙 놓침·실패·중단·최근 적용·실제 모델, 5.0.1 대조 #2·5.1 K12)
     expect(handles.length).toBeGreaterThan(0);
     expect(handles.length).toBe(ths.length);
   });

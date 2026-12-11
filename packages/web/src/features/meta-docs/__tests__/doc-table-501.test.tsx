@@ -45,7 +45,7 @@ const text = (cell: string): string => cell.replace(/^[^>]*>/, '').replace(/<[^>
 const css = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
 
 describe('#2 문서 표 칸', () => {
-  it('머리 6칸: 문서·불린 턴·규칙 놓침·실패·최근 적용·실제 모델(중단은 DH-3 A 로 숨김)', () => {
+  it('머리 7칸: 문서·불린 턴·규칙 놓침·실패·중단·최근 적용·실제 모델(중단은 5.1 K12)', () => {
     const html = render();
     const heads = [...html.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => (m[1].match(/ui:[\w.-]+/) ?? [''])[0]);
     expect(heads).toEqual([
@@ -53,12 +53,13 @@ describe('#2 문서 표 칸', () => {
       'ui:docs-health.catalog.col-turns',
       'ui:docs-health.catalog.col-misses',
       'ui:docs-health.catalog.col-failures',
+      'ui:docs-health.catalog.col-interrupts',
       'ui:meta-docs-view.col-last-used',
       'ui:docs-health.catalog.col-model',
     ]);
     expect(html).not.toContain('meta-doc-col-source');
     expect(html).not.toContain('meta-doc-col-tokens');
-    expect(cells(html, 'commit')).toHaveLength(6);
+    expect(cells(html, 'commit')).toHaveLength(7);
   });
 
   it('문서 칸 = 이름 + 중립 종류 글자(색 알약 없음)', () => {
@@ -69,10 +70,10 @@ describe('#2 문서 표 칸', () => {
     expect(html).not.toMatch(/tool-chip-(skill|agent)|meta-doc-type-/);
   });
 
-  it('숫자 칸: 불린 턴은 문서 건강의 턴, 실패는 따로 칸, 0·빈 값은 모두 —', () => {
+  it('숫자 칸: 불린 턴은 문서 건강의 턴, 실패는 따로 칸, 0·빈 값은 — (중단의 실제 0 만 흐린 0, 5.1 K12)', () => {
     const html = render();
-    expect(cells(html, 'commit').slice(1, 4).map(text)).toEqual(['7', '3', '2']);
-    expect(cells(html, 'idle').slice(1, 6).map(text)).toEqual(['—', '—', '—', '—', '—']);
+    expect(cells(html, 'commit').slice(1, 5).map(text)).toEqual(['7', '3', '2', '1']);
+    expect(cells(html, 'idle').slice(1, 7).map(text)).toEqual(['—', '—', '—', '0', '—', '—']);
     // 규칙 없는 문서·문서 건강 못 읽음도 같은 —('-' 섞임 없음)
     expect(text(cells(html, 'helper')[2])).toBe('—');
     expect(render({ healthDocs: null })).not.toMatch(/>-</);
@@ -90,15 +91,15 @@ describe('#2 문서 표 칸', () => {
   });
 
   it('최근 적용은 상세 패널과 같은 형식(월 일 시:분)', () => {
-    expect(text(cells(render(), 'commit')[4])).toBe(fmtDayTime(T));
+    expect(text(cells(render(), 'commit')[5])).toBe(fmtDayTime(T));
     expect(fmtDayTime(T)).not.toMatch(/^\d{4}-/);
   });
 
   it('실제 모델 칸: 에이전트는 모델 칩, 스킬은 — (이름 옆에는 칩 없음)', () => {
     const html = render();
-    expect(cells(html, 'helper')[5]).toContain('model-chip');
+    expect(cells(html, 'helper')[6]).toContain('model-chip');
     expect(cells(html, 'helper')[0]).not.toContain('model-chip');
-    expect(text(cells(html, 'commit')[5])).toBe('—');
+    expect(text(cells(html, 'commit')[6])).toBe('—');
   });
 
   it('미등록 줄은 점만 — 노란 배경·왼쪽 굵은 테두리 없음, 미등록 표지는 종류 글자 옆', () => {

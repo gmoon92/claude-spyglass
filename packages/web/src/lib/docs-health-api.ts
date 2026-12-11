@@ -124,7 +124,8 @@ export interface DocHealthRow {
   has_description: boolean;
   calls: number;
   failures: number;
-  interrupts: number;
+  /** 사용자 중단 수(5.1 K12). 고른 기간이 전부 중단 출처 시작 전이면 null — 0 이 아니라 '셀 수 없음'. */
+  interrupts: number | null;
   turns: number;
   last_used_at: number | null;
   last_called_at: number | null;
@@ -168,6 +169,8 @@ export interface CleanupCandidate {
 
 export interface DocsOverview {
   docs: DocHealthRow[];
+  /** 중단 출처가 켜진 시각(ms, 서버 값). 화면은 날짜를 계산하지 않고 이 값을 머리 툴팁에 적는다. 없으면 null. */
+  interrupts_since: number | null;
   summary: DocsHealthSummary;
   ghost: GhostCall[];
   cleanup: CleanupCandidate[];
@@ -277,7 +280,7 @@ function parseDocRow(o: Obj): DocHealthRow | null {
     has_description: o.has_description === true,
     calls: num(o.calls),
     failures: num(o.failures),
-    interrupts: num(o.interrupts),
+    interrupts: numOrNull(o.interrupts),
     turns: num(o.turns),
     last_used_at: numOrNull(o.last_used_at),
     last_called_at: numOrNull(o.last_called_at),
@@ -328,6 +331,7 @@ function parseOverview(r: Obj): DocsOverview | 'absent' | 'invalid' {
   if (!Array.isArray(r.docs) || !isObj(r.summary)) return 'invalid';
   return {
     docs: rows(r.docs, parseDocRow),
+    interrupts_since: numOrNull(r.interrupts_since),
     summary: parseSummary(r.summary),
     ghost: rows(r.ghost, parseGhost),
     cleanup: rows(r.cleanup, parseCleanup),

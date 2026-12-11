@@ -88,6 +88,7 @@ export function mergedData(): Record<string, unknown> {
         rule: null,
       },
     ],
+    interrupts_since: FIXTURE_FROM, // 5.1 K12 — 고른 기간 전체가 중단 출처 안
     summary: { docs: 3, called: 2, unused: 1, unused_90d: 1, ghost_calls: 2, needs_fix: 1 },
     ghost: [{ kind: 'skill', name: 'commit-old', calls: 2, last_used_at: FIXTURE_TO - 3 * DAY }],
     cleanup: [

@@ -28,6 +28,7 @@ import type { AgentRunTokens } from '../meta-docs/subagent-models';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { useDocCases } from './judge/use-doc-cases';
 import { HitRate51 } from './judge/HitRate51';
+import { InterruptCount } from './interrupt-count';
 import { JudgeCard, JudgedLog } from './judge/JudgeCard';
 import { buildDescRequest, buildImproveRequest, Suggest51, useMasker } from './judge/Suggest51';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
@@ -172,7 +173,14 @@ function Evidence51({ m, data, cases, path, logOpen, setLogOpen }: {
   const request = buildImproveRequest(t, masker, { path, description: c.description, ruleSentences: m.rules.map((r) => r.sentence), cases: c });
   return (
     <>
-      <HitRate51 data={c} broad={m.broad} guided={m.hit?.guided_turns ?? 0} period={period} hasRule={m.rules.length > 0} />
+      <HitRate51
+        data={c}
+        broad={m.broad}
+        guided={m.hit?.guided_turns ?? 0}
+        period={period}
+        hasRule={m.rules.length > 0}
+        interruptCell={<InterruptCount value={m.row.interrupts} since={data.overview?.interrupts_since ?? null} />}
+      />
       <JudgeCard
         docName={m.row.name}
         cases={c}
@@ -217,7 +225,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
         </div>
         <dl className="dhd-counts">
           <Count label={t('ui:docs-health.detail.count.called')} value={m.row.turns} />
-          {/* '중단' 수는 셀 출처가 없어(늘 0) 문서 표와 함께 5.0.1 에서 숨겼다(DH-3 A). */}
+          <InterruptCount value={m.row.interrupts} since={data.overview?.interrupts_since ?? null} />
           <Count label={t('ui:docs-health.detail.count.failures')} value={m.row.failures} />
         </dl>
         <State tone="info" title={t('ui:docs-health.detail.no-rule.title')} body={t('ui:docs-health.detail.no-rule.body', { name: m.row.name })} />
@@ -251,6 +259,7 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
         <Count label={t('ui:docs-health.detail.count.manual')} tip={t('ui:docs-health.detail.count.manual-tip')} value={h.manual_turns} />
         <Count label={t('ui:docs-health.detail.count.direct')} tip={t('ui:docs-health.detail.count.direct-tip')} value={h.direct_turns} />
         <Count label={t('ui:docs-health.detail.count.held')} tip={t('ui:docs-health.detail.count.held-tip')} value={h.held_turns} />
+        <InterruptCount value={m.row.interrupts} since={data.overview?.interrupts_since ?? null} />
       </dl>
       {m.noAuto ? <p className="dhd-note">{t('ui:docs-health.detail.no-auto-note')}</p> : null}
       <p className="dhd-scope">
