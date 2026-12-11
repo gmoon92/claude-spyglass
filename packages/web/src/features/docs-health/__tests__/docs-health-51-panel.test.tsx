@@ -294,3 +294,54 @@ describe('highlight', () => {
     expect(out[1]).toBe(' 줘 ');
   });
 });
+
+describe('5.1 고친 뒤 효과·프로젝트 비교 붙임(효과 부품 3009fc99)', () => {
+  const side = (human_turns: number, miss: number | null) => ({ human_turns, miss, judged_rate: null, candidates_per_100: null });
+  const effect = (over: Record<string, unknown>) => ({
+    status: 'ready', changed_at: Date.UTC(2026, 10, 28, 3), window_days: 14, min_turns: 20, days_left: null, n: null, project: 'hub',
+    before: side(41, 5), after: side(38, 1), held: 0, same_doc_changes: 0, other_changed_docs: 0, other_changed: [], ...over,
+  });
+  const projRow = (project: string) => ({ project, called: 12, rule_miss: 2, recall_miss: 0, judged_miss: 0, human_turns: 40, has_rule: true });
+  const wire = (eff: unknown, rows: unknown[] = []) => {
+    respond = (url) => {
+      if (url.includes('/cases')) return ok(casesRaw());
+      if (url.includes('/effect')) return ok(eff);
+      if (url.includes('/projects')) return ok({ rows });
+      return ok({ ok: true });
+    };
+  };
+
+  it('효과·비교를 선택 프로젝트로 한 번씩 읽는다', async () => {
+    wire(effect({}));
+    await render();
+    expect(calls.filter((c) => c.url.includes('/docs/11/effect'))).toHaveLength(1);
+    expect(calls.find((c) => c.url.includes('/docs/11/effect'))?.url).toContain('project=hub');
+    expect(calls.filter((c) => c.url.includes('/docs/11/projects'))).toHaveLength(1);
+  });
+
+  it('표본 부족은 제때 불림 칸 맨 아래 한 줄, 효과 절은 없음', async () => {
+    wire(effect({ status: 'short', n: 9, before: side(26, null), after: side(9, null) }));
+    await render();
+    const hit = q('[data-dh51="hit"]');
+    expect(hit?.querySelector('.dhd-fx-line[data-effect="short"]')).not.toBeNull();
+    expect(q('section[data-effect="ready"]')).toBeNull();
+  });
+
+  it('비교가 되면 넣을 말 다음 효과 절, 그 다음 프로젝트 비교', async () => {
+    wire(effect({}), [projRow('hub'), projRow('toy')]);
+    await render();
+    expect(q('[data-dh51="hit"] .dhd-fx-line')).toBeNull();
+    const suggest = q('[data-dh51="suggest"]');
+    const fx = q('section[data-effect="ready"]');
+    expect(suggest && fx && (suggest.compareDocumentPosition(fx) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+    const compare = [...host.querySelectorAll('.dhd-sec')].find((s) => s.textContent?.includes('ui:docs-health.projects.'));
+    expect(compare && (fx!.compareDocumentPosition(compare) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
+  });
+
+  it('효과 404(옛 서버)·고친 적 없음이면 한 줄도 절도 없다', async () => {
+    respond = (url) => (url.includes('/cases') ? ok(casesRaw()) : new Response('', { status: 404 }));
+    await render();
+    expect(q('.dhd-fx-line')).toBeNull();
+    expect(q('section[data-effect]')).toBeNull();
+  });
+});
