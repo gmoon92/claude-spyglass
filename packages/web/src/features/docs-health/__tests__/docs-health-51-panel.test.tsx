@@ -87,6 +87,12 @@ describe('5.1 순서와 히트율 칸', () => {
     expect(text()).not.toContain('ui:docs-health.detail.rate-label');
   });
 
+  it('칸 이름 "제때 불림" 에 뜻 툴팁(용어 결정, D4 가 막는 히트율 대신)', async () => {
+    await render();
+    const label = q('[data-dh51="hit"] .dhd-verdict > [data-tip="ui:docs-health.judge.rate.label-tip"]');
+    expect(label?.textContent).toBe('ui:docs-health.judge.rate.label');
+  });
+
   it('K1 분모 = 불림 + 규칙 놓침 + 다시 부름 + 판정 놓침(13), % 는 문턱 색 없음(K10)', async () => {
     await render();
     const big = q('[data-dh51="hit"] .dhd-big')!;
