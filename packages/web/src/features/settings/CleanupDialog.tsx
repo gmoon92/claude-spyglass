@@ -300,7 +300,11 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
       <div className="cleanup-preview" aria-live="polite" aria-busy={loading}>
         <Kv rows={rows} />
       </div>
-      {loading ? null : (
+      {loading ? (
+        <div className="cleanup-note" role="status" data-cleanup-counting>
+          <Note icon="pending">{t(`${C}.counting`)}</Note>
+        </div>
+      ) : (
         <div className="cleanup-note">
           {!calc ? (
             <>

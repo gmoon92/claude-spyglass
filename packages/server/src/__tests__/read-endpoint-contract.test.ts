@@ -175,6 +175,12 @@ const CONTRACTS: Contract[] = [
     shape: 'object',
     required: ['generated_at', 'total_bytes', 'periods', 'backup', 'backup.possible', 'backup.path', 'auto', 'auto.retention_days', 'auto.next_after', 'job'],
   },
+  // 정리 진행 구독(5.1 B1) — 설정 화면이 도는 동안 1.5초마다 읽는다.
+  {
+    path: '/api/settings/storage/cleanup/job',
+    shape: 'object',
+    required: ['job'],
+  },
   // 보관 기간(F12) — 날짜 필터 "보관 기간 전체(n일)"·세션 목록 끝 안내가 읽는다.
   {
     path: '/api/settings/retention',

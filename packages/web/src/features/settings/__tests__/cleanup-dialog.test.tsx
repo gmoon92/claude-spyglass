@@ -86,6 +86,12 @@ describe('고르기 화면', () => {
     expect(document.body.textContent).toContain('지우기 전에 백업을 하나 남깁니다.');
   });
 
+  it('미리보기가 오기 전에는 "기록을 세는 중입니다." 와 꺼진 단추', async () => {
+    await mount({ previewFetcher: () => new Promise(() => {}) });
+    expect($('[data-cleanup-counting]')?.textContent).toContain('기록을 세는 중입니다.');
+    expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('기간을 바꾸면 미리보기와 단추가 따라간다', async () => {
     await mount();
     await act(async () => { $('[data-cleanup-days="7"]')!.click(); });

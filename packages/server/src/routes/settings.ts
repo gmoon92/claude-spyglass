@@ -30,6 +30,7 @@
  *   POST /api/settings/storage/cleanup       — 정리 시작 { days, cutoff, confirm_no_backup } → 202 { job }. 단계는 job.step(1 백업·2 지우기·3 공간)
  *                                              400 bad_days · 409 busy | stale_preview | backup_unavailable
  *   POST /api/settings/storage/cleanup/reclaim — 3단계(공간 되찾기)만 다시 → 202 { job } · 409 busy
+ *   GET  /api/settings/storage/cleanup/job   — 작업 상태만 { job } (진행 중 1.5초마다 읽는 가벼운 길 — 크기·CAS 통계를 재지 않는다)
  *   GET  /api/settings/retention             — 보관 기간 { days, summaryDays } (F12). diag 는 버전 확인 등으로 무거워
  *                                              날짜 필터·세션 목록처럼 모든 화면이 읽는 값은 이 가벼운 경로로 준다
  *   POST /api/settings/graph-db/restart      — 관계 그래프 [다시 시작]: 회로 닫기 + 동기화 워커 재시작(cursor 유지)
@@ -186,6 +187,9 @@ export async function settingsRouter(
       const body = (await req.json().catch(() => ({}))) as { days?: unknown; cutoff?: unknown; confirm_no_backup?: unknown };
       const r = startCleanup(db, { days: body.days, cutoff: body.cutoff, confirmNoBackup: body.confirm_no_backup });
       return r.ok ? jsonResponse({ success: true, data: { job: r.job } }, 202) : jsonResponse({ success: false, error: r.error }, r.status);
+    }
+    if (path === '/api/settings/storage/cleanup/job' && method === 'GET') {
+      return jsonResponse({ success: true, data: { job: currentCleanupJob() } });
     }
     if (path === '/api/settings/storage/cleanup/reclaim' && method === 'POST') {
       const r = startReclaim(db);

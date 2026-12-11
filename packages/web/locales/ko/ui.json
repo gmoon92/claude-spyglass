@@ -812,6 +812,7 @@
   "settings-view.sheet.storage.cleanup.copied": "진단을 복사했습니다.",
   "settings-view.sheet.storage.cleanup.copy-diag": "진단 복사",
   "settings-view.sheet.storage.cleanup.count": "{{count}}개",
+  "settings-view.sheet.storage.cleanup.counting": "기록을 세는 중입니다.",
   "settings-view.sheet.storage.cleanup.days-label": "이 기간보다 오래된 기록",
   "settings-view.sheet.storage.cleanup.days-option": "{{days}}일",
   "settings-view.sheet.storage.cleanup.details": "자세히",

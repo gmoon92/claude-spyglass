@@ -41,7 +41,7 @@ import { defaultFixDeps, runFix, runHookUndo, type FixDeps, type FixOptions, typ
 import { fetchGraphDbStatus, fetchProxyStatus, fetchProxyUndo, fetchSqliteInfo, fetchStorageUsage, proxyPreview, proxyRestore } from './graph-api';
 import { StorageSection } from './StorageSection';
 import { CleanupDialog } from './CleanupDialog';
-import type { CleanupJob } from './cleanup-api';
+import { fetchCleanupJob, type CleanupJob } from './cleanup-api';
 import { copyToClipboard } from '../../lib/clipboard';
 import { SheetLineSkeletons } from './SettingsSkeleton';
 import { storageRows, type StorageUsage } from './storage-logic';
@@ -133,6 +133,8 @@ export interface SettingsSheetProps {
   bundleFetcher?: (signal: AbortSignal) => Promise<DiagnosticBundle>;
   /** 저장 공간(GET /api/settings/storage) — 크기를 재느라 느릴 수 있어 다른 줄과 따로 읽는다. 테스트 주입용. */
   storageFetcher?: (signal: AbortSignal) => Promise<StorageUsage>;
+  /** 오래된 기록 정리 작업 상태(GET /api/settings/storage/cleanup/job) — 테스트 주입용. */
+  cleanupJobFetcher?: () => Promise<CleanupJob | null>;
   fixDeps?: FixDeps;
   previewDeps?: PreviewDeps;
   /** 업데이트 창 열기 — 기본은 AppShell 의 단일 업데이트 모달. */
@@ -226,6 +228,7 @@ export function SettingsSheet({
   focusNonce,
   bundleFetcher = fetchDiagnosticBundle,
   storageFetcher = fetchStorageUsage,
+  cleanupJobFetcher = fetchCleanupJob,
   fixDeps = defaultFixDeps,
   previewDeps = defaultPreviewDeps,
   onOpenUpdate,
@@ -262,19 +265,30 @@ export function SettingsSheet({
   // 관계 그래프 [다시 시작] 확인 칸이 열린 줄 id — 확인 한 번 뒤에만 다시 시작한다.
   const [graphConfirm, setGraphConfirm] = useState<string | null>(null);
 
-  // 오래된 기록 정리(5.1 B1) — 창은 이 시트가 연다. 진행은 저장 공간 응답의 cleanup_job 을 다시 읽어 본다
-  //   (창을 닫아도 저장 공간 줄이 단계를 보인다 — 시안 확정본). 결과 한 줄은 저장 공간 묶음 안 상태 줄에.
+  // 오래된 기록 정리(5.1 B1) — 창은 이 시트가 연다. 처음 상태는 저장 공간 응답의 cleanup_job, 도는 동안은 작업 상태만 주는
+  //   가벼운 길(/api/settings/storage/cleanup/job)을 1.5초마다 읽는다 — 저장 공간 응답은 폴더 크기를 재고, 정리 뒤에는 압축 통계를
+  //   다시 계산해(운영 사본 15~20초) 진행 표시가 멈춰 보였다. 끝나면 저장 공간을 한 번 다시 읽는다. 결과 한 줄은 저장 공간 묶음 안에.
   const [cleanupOpen, setCleanupOpen] = useState(false);
   const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
-  const cleanupJob = storage.data?.cleanup_job ?? null;
+  const [liveJob, setLiveJob] = useState<CleanupJob | null>(null);
+  const storedJob = storage.data?.cleanup_job ?? null;
+  // 더 새 작업(id 가 크거나 같으면 지금 읽은 쪽)을 쓴다.
+  const cleanupJob = liveJob && (!storedJob || liveJob.id >= storedJob.id) ? liveJob : storedJob;
   const cleanupRunning = cleanupJob?.state === 'running';
   // 옛 서버(정리 API 없음)는 cleanup_job 키가 없다 — 단추를 두지 않는다.
   const cleanupSupported = storage.data != null && 'cleanup_job' in storage.data;
   useEffect(() => {
     if (!cleanupRunning) return undefined;
-    const id = window.setInterval(storage.refetch, CLEANUP_POLL_MS);
-    return () => window.clearInterval(id);
-  }, [cleanupRunning, storage.refetch]);
+    let alive = true;
+    const id = window.setInterval(() => {
+      cleanupJobFetcher().then((j) => {
+        if (!alive) return;
+        setLiveJob(j);
+        if (j && j.state !== 'running') storage.refetch();
+      }).catch(() => { /* 다음 차례에 다시 */ });
+    }, CLEANUP_POLL_MS);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [cleanupRunning, cleanupJobFetcher, storage.refetch]);
   const openCleanup = useCallback(() => {
     // 도는 중이면 창 대신 한 줄 — 창을 닫아도 정리는 계속된다(시안 prototype.js action 'cleanup').
     if (cleanupRunning) { setCleanupNotice(t('ui:settings-view.sheet.storage.cleanup.running-announce')); return; }
@@ -282,7 +296,7 @@ export function SettingsSheet({
     setCleanupOpen(true);
   }, [cleanupRunning, t]);
   const closeCleanup = useCallback(() => setCleanupOpen(false), []);
-  const cleanupStarted = useCallback(() => { storage.refetch(); }, [storage.refetch]);
+  const cleanupStarted = useCallback((job: CleanupJob) => { setLiveJob(job); }, []);
   const cleanupDone = useCallback((job: CleanupJob) => {
     setCleanupNotice(t('ui:settings-view.sheet.storage.cleanup.done-announce', { count: job.deleted_sessions ?? 0 }));
   }, [t]);
@@ -464,14 +478,14 @@ export function SettingsSheet({
   const storageView = useMemo(
     () =>
       storage.data
-        ? storageRows(storage.data, {
+        ? storageRows({ ...storage.data, cleanup_job: cleanupJob }, {
             diskLevel: findItem(status.data, 'disk')?.level ?? 'ok',
             retentionDays: b?.diag?.retention?.days ?? null,
             fmtSize: formatBytes,
             fmtTime: fmtClock,
           })
         : null,
-    [storage.data, status.data, b],
+    [storage.data, cleanupJob, status.data, b],
   );
 
   const sections = useMemo(

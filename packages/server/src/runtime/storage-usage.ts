@@ -182,8 +182,11 @@ export function defaultStoragePaths(db: Database): StoragePaths {
   };
 }
 
-/** GET /api/settings/storage 응답 — 항목마다 실패를 따로 흡수한다(한 항목 실패가 줄 전체를 지우지 않게). */
-export async function collectStorageUsage(db: Database, paths: StoragePaths = defaultStoragePaths(db)): Promise<StorageUsage> {
+/**
+ * 항목별 크기와 합계만 — 압축 절약(CAS 통계)은 재지 않는다. 오래된 기록 정리 미리보기(5.1 B1)가 쓴다:
+ * CAS 통계는 운영 사본에서 15~20초 걸리는 동기 계산이라(cachedCasStats, 정리 뒤 캐시가 비면 다시 잰다) 미리보기가 기다리지 않게.
+ */
+export async function collectStorageSizes(paths: StoragePaths): Promise<{ total_bytes: number; items: StorageUsage['items'] }> {
   const [dbMain, wal, graph, archive, logs] = await Promise.all([
     fileSize(paths.dbPath),
     fileSize(`${paths.dbPath}-wal`),
@@ -191,11 +194,17 @@ export async function collectStorageUsage(db: Database, paths: StoragePaths = de
     dirSizeBytes(paths.archiveDir).catch(() => null),
     dirSizeBytes(paths.logsDir).catch(() => null),
   ]);
+  const items = { db: dbMain, wal, graph, archive, logs };
+  return { total_bytes: Object.values(items).reduce<number>((s, v) => s + (v ?? 0), 0), items };
+}
+
+/** GET /api/settings/storage 응답 — 항목마다 실패를 따로 흡수한다(한 항목 실패가 줄 전체를 지우지 않게). */
+export async function collectStorageUsage(db: Database, paths: StoragePaths = defaultStoragePaths(db)): Promise<StorageUsage> {
+  const { total_bytes, items } = await collectStorageSizes(paths);
   let saved: number | null = null;
   try { saved = cachedCasStats(db).savedBytes; } catch { saved = null; }
-  const items = { db: dbMain, wal, graph, archive, logs };
   return {
-    total_bytes: Object.values(items).reduce<number>((s, v) => s + (v ?? 0), 0),
+    total_bytes,
     items,
     saved_bytes: saved,
     disk_free_bytes: getDiskFreeBytes(dirname(paths.dbPath)),
@@ -203,3 +212,4 @@ export async function collectStorageUsage(db: Database, paths: StoragePaths = de
     last_cleanup: readLastCleanup(db),
   };
 }
+

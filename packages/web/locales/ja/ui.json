@@ -812,6 +812,7 @@
   "settings-view.sheet.storage.cleanup.copied": "診断をコピーしました。",
   "settings-view.sheet.storage.cleanup.copy-diag": "診断をコピー",
   "settings-view.sheet.storage.cleanup.count": "{{count}} 件",
+  "settings-view.sheet.storage.cleanup.counting": "記録を数えています。",
   "settings-view.sheet.storage.cleanup.days-label": "この期間より古い記録",
   "settings-view.sheet.storage.cleanup.days-option": "{{days}}日",
   "settings-view.sheet.storage.cleanup.details": "詳細",
