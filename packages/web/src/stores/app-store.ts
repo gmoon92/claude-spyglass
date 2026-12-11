@@ -14,6 +14,7 @@
 //   데이터 contract)에 존재하지 않는 신규 UI 타입이다. 도메인 타입 재선언이 아니므로 여기서 선언한다.
 
 import { create } from 'zustand';
+import { presetCoversRetention } from '../lib/retention';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 // 도넛 모드 SSoT 는 lib/chart-mode(universal leaf, architecture.md §1.3) — store→lib 는 정방향.
 import { chartModeToDonutMode, DONUT_MODES, type DonutMode, type ChartMode } from '../lib/chart-mode';
@@ -115,6 +116,8 @@ export interface AppStoreState {
   setFeedFilterBar: (b: unknown) => void;
   setDetailFilterBar: (b: unknown) => void;
   setActiveRange: (r: ActiveRange) => void;
+  /** 저장된 선택이 보관 기간을 덮는 고정 선택지면 '보관 기간 전체' 로 바꾼다(같은 범위, C5). App RetentionRangeSync 가 부른다. */
+  fitRangeToRetention: (retentionDays: number) => void;
   setFeedFilter: (f: string) => void;
   setDetailFilter: (f: string) => void;
   setSearchQuery: (q: string) => void;
@@ -248,6 +251,10 @@ export const useAppStore = create<AppStoreState>()(persist((set) => ({
 
   // ── activeRange (ADR-004, P1-05) — set 즉시 persist 어댑터가 preset만 기록/custom·null 휘발 ──
   setActiveRange: (r) => set({ activeRange: r }),
+  // 원천을 바꿔 기간 메뉴·문서 건강 요약 줄 등 기간 이름을 만드는 모든 곳이 같은 값을 읽게 한다(표시만 바꾸면 화면마다 어긋남).
+  fitRangeToRetention: (days) => set((s) => (
+    s.activeRange?.type === 'preset' && presetCoversRetention(s.activeRange.value, days) ? { activeRange: { type: 'preset', value: 'all' } } : s
+  )),
 
   // ── filter/search (P2-08) — in-memory only. partialize 비대상이라 localStorage 미기록(휘발). ──
   setFeedFilter: (f) => set({ feedFilter: f }),

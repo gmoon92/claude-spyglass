@@ -45,6 +45,18 @@ export function useRetention(): RetentionInfo | null {
   return info;
 }
 
+/** 여러 날짜를 덮는 고정 기간 선택지의 길이(일). 하루 안쪽(1h·today·yesterday)과 'all' 은 해당 없음. */
+const PRESET_DAYS: Readonly<Record<string, number>> = { '7d': 7, '30d': 30 };
+
+/**
+ * 고정 기간 선택지가 보관 기간을 덮나 — 길이가 보관 일수 이상이면 '보관 기간 전체' 와 같은 범위다(5.1 C5, 검증 판정 F12).
+ * 보관 일수를 모르면(읽기 전·옛 서버) false. 기간 메뉴(숨김)와 저장된 선택 맞추기(app-store fitRangeToRetention)가 같이 쓴다.
+ */
+export function presetCoversRetention(preset: string, retentionDays: number | null | undefined): boolean {
+  const d = PRESET_DAYS[preset];
+  return retentionDays != null && d !== undefined && d >= retentionDays;
+}
+
 /** 테스트 전용 — 모듈 캐시 초기화. */
 export function resetRetentionForTests(): void {
   cache = null;
