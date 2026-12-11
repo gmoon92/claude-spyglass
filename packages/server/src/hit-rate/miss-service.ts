@@ -13,7 +13,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange, listMatchCalls, listMatchDocs, listMatchPrompts } from '@spyglass/storage';
-import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
+import { classifyPromptOrigin, stripToolNotices, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { findMissCandidates, projectOfRoot, type MissCandidatesResult } from './miss-candidates';
 import type { DocHealthRow } from '../docs-health/overview';
@@ -38,7 +38,8 @@ export function computeMissCandidates(db: Database, range: MissRange): MissCandi
     origin: (p.stored_origin && ORIGINS.has(p.stored_origin) ? p.stored_origin : classifyPromptOrigin(p.text)) as PromptOrigin,
     project: p.project,
     direct_doc: directDocOfPrompt(p.slash_command, p.text),
-    text: p.text,
+    // 사람 글에 붙은 Orca 알림은 사람이 친 말이 아니다 — 걷어 낸 글로 점수·발췌를 만든다.
+    text: p.text === null ? null : stripToolNotices(p.text),
   }));
   const docs = listMatchDocs(db).map((d) => ({
     kind: d.kind,

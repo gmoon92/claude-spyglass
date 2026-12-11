@@ -12,9 +12,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { unlinkSync } from 'node:fs';
+import { readFileSync, unlinkSync } from 'node:fs';
 import { SpyglassDatabase, createRequest, createSession, encodeText, generateKey } from '@spyglass/storage';
-import { classifyPromptOrigin } from '../prompt-origin';
+import { classifyPromptOrigin, stripToolNotices } from '../prompt-origin';
 import { backfillPromptOrigins } from '../prompt-origin-backfill';
 import { handleHookHttpRequest } from '../http-entry';
 
@@ -37,6 +37,14 @@ describe('classifyPromptOrigin — 규칙 표', () => {
     ['슬래시 명령', '/commit 워크트리에서', 'human'],
     ['system-reminder 뒤 사람 입력', '<system-reminder>x</system-reminder>\n이거 고쳐줘', 'human'],
     ['문장 중간의 알림 문구는 사람', '왜 You have 1 orchestration message 가 떠?', 'human'],
+    // 도구가 넣은 지시 — `orca orchestration check` 명령이 든 프롬프트는 자동(5.1 기획 1절 1번, 2026-12-11). 목록은 코드에만.
+    ['메인이 넣은 메일 알림 지시', '메일함에 새 메일([개발 대장] 가나다 확정)이 있다. orca orchestration check 로 읽고 수행한 뒤 답장해라.', 'auto'],
+    ['메인이 넣은 작업 단위 지시', '메인이다. 지금 작업 단위를 마치는 대로 메일함의 새 메일(정정)을 orca orchestration check 로 읽고 반영해라.', 'auto'],
+    ['Orca 작업 지시 머리말', 'Please carry out this task from my Orca coordinator.\nReach it with the `orca orchestration` commands below.\n- `orca orchestration check`', 'auto'],
+    ['사람 글 뒤에 붙은 Orca 알림은 걷어 내고 사람', '다 되면 바로 개발 착수해 You have 1 orchestration message. Run `orca orchestration check --terminal term_x`.', 'human'],
+    ['Orca 알림 뒤에 이어 친 사람 글도 사람', 'You have 2 orchestration messages. Run `orca orchestration check --terminal term_x`. 그리고 기획자들 최종 문서는?', 'human'],
+    ['알림 둘만 붙어 있으면 자동', 'You have 1 orchestration message. Run `orca orchestration check --terminal a`. You have 1 orchestration message. Run `orca orchestration check --terminal a`.', 'auto'],
+    ['명령 없는 자유 문장은 사람', '오르카 메일함 확인해서 답장해 줘', 'human'],
     // 판정 보류(CON-027: 모르면 unknown — 사람으로 세지 않는다)
     ['한도 리셋 이어 하기(누가 보냈는지 모름)', 'Your claude.ai usage limit has reset. Continue where you left off.', 'unknown'],
     ['문자열이 아님', undefined, 'unknown'],
@@ -47,6 +55,14 @@ describe('classifyPromptOrigin — 규칙 표', () => {
       expect(classifyPromptOrigin(input)).toBe(expected);
     });
   }
+});
+
+describe('stripToolNotices', () => {
+  it('사람 글 앞뒤에 붙은 Orca 알림 문장을 걷어 낸다 — 사람 글은 그대로', () => {
+    expect(stripToolNotices('다 되면 개발해 You have 1 orchestration message. Run `orca orchestration check --terminal t`.')).toBe('다 되면 개발해');
+    expect(stripToolNotices('You have 2 orchestration messages. Run `orca orchestration check --terminal t`. 문서는?')).toBe('문서는?');
+    expect(stripToolNotices('왜 orchestration 스킬이 안 불려?')).toBe('왜 orchestration 스킬이 안 불려?');
+  });
 });
 
 const TEST_DB_PATH = join(tmpdir(), `spyglass-prompt-origin-${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}.db`);
@@ -132,6 +148,31 @@ describe('backfillPromptOrigins — 4.17 이전 행 채우기', () => {
     const r = backfillPromptOrigins(db.instance, { key: null, batchSize: 1, maxBatches: 1 });
     expect(r.updated).toBe(1);
     expect(r.done).toBe(false);
+  });
+});
+
+describe('도구가 넣은 프롬프트 다시 분류(085 + 배경 채우기, 5.1)', () => {
+  it('사람으로 저장된 도구 지시는 자동이 되고 그 턴을 머리로 한 턴 요약 행이 지워진다 — 사람 글 + 알림은 사람 그대로', () => {
+    const T0 = 1_700_000_000_000;
+    createSession(db.instance, { id: 's', project_name: 'hub', started_at: T0 });
+    const put = (id: string, turn: string, text: string, i: number): void => {
+      createRequest(db.instance, { id, session_id: 's', turn_id: turn, timestamp: T0 + i, type: 'prompt', event_type: 'prompt' });
+      db.instance.query("UPDATE requests SET preview = ?, preview_algo = NULL, prompt_origin = 'human' WHERE id = ?").run(text, id);
+    };
+    put('mail', 'T1', '메일함에 새 메일(가나다)이 있다. orca orchestration check 로 읽고 수행한 뒤 답장해라.', 1);
+    put('mixed', 'T2', '다 되면 바로 개발 착수해 You have 1 orchestration message. Run `orca orchestration check --terminal t`.', 2);
+    put('plain', 'T3', '커밋하고 푸시해', 3);
+    const summary = db.instance.query(
+      `INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, excerpt, computed_at)
+       VALUES ('s', ?, 0, 0, 'human', 'commit', 'skill', 'manual', NULL, 0)`,
+    );
+    for (const t of ['T1', 'T2', 'T3']) summary.run(t);
+    db.instance.exec(readFileSync(join(import.meta.dir, '..', '..', '..', '..', 'storage', 'migrations', '085-prompt-origin-tools.sql'), 'utf8'));
+    backfillPromptOrigins(db.instance, { key: null });
+    const origin = (id: string) => (db.instance.query('SELECT prompt_origin FROM requests WHERE id = ?').get(id) as { prompt_origin: string }).prompt_origin;
+    expect([origin('mail'), origin('mixed'), origin('plain')]).toEqual(['auto', 'human', 'human']);
+    const turns = (db.instance.query('SELECT turn_id FROM turn_hit_summary ORDER BY turn_id').all() as Array<{ turn_id: string }>).map((r) => r.turn_id);
+    expect(turns).toEqual(['T2', 'T3']);
   });
 });
 
