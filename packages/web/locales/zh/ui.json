@@ -228,7 +228,7 @@
   "docs-health.flow.tag-manual": "手动",
   "docs-health.flow.title": "关联流程",
   "docs-health.flow.what.guided": "按 {{b}} 指引手动执行",
-  "docs-health.flow.what.manual": "{{a}} 之后手动执行 {{b}}",
+  "docs-health.flow.what.manual": "{{a}} 之后，未调用“{{b}}”文档而是手动执行",
   "docs-health.flow.what.skill": "{{a}} 之后调用 {{b}}",
   "docs-health.interrupts.before-tip": "这是开始统计中断之前的期间。",
   "docs-health.interrupts.since-before-tip": "中断从{{date}}开始统计。\n所选期间全部早于该日期。",

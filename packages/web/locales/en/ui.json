@@ -228,7 +228,7 @@
   "docs-health.flow.tag-manual": "By hand",
   "docs-health.flow.title": "Linked flow",
   "docs-health.flow.what.guided": "Ran {{b}} guidance by hand",
-  "docs-health.flow.what.manual": "{{b}} done by hand after {{a}}",
+  "docs-health.flow.what.manual": "After {{a}}, done by hand instead of '{{b}}'",
   "docs-health.flow.what.skill": "{{a}} then {{b}} called",
   "docs-health.interrupts.before-tip": "Stopped calls were not counted yet in this period.",
   "docs-health.interrupts.since-before-tip": "Stopped calls are counted from {{date}}.\nThe selected period is entirely before that.",

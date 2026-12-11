@@ -228,7 +228,7 @@
   "docs-health.flow.tag-manual": "手作業",
   "docs-health.flow.title": "連携フロー",
   "docs-health.flow.what.guided": "{{b}} の指針どおり手で実行",
-  "docs-health.flow.what.manual": "{{a}} の後に {{b}} を手作業で",
+  "docs-health.flow.what.manual": "{{a}} の後、「{{b}}」文書の代わりに手作業で実行",
   "docs-health.flow.what.skill": "{{a}} の後に {{b}} を呼び出し",
   "docs-health.interrupts.before-tip": "中断を数え始める前の期間です。",
   "docs-health.interrupts.since-before-tip": "中断は{{date}}から数えます。\n選んだ期間はすべてそれより前です。",
