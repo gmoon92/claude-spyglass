@@ -37,6 +37,10 @@ export interface LastCleanup {
   /** 정리 전후 DB(본체+WAL) 크기 차이. 잴 수 없었으면 null. */
   freed_bytes: number | null;
   retention_days: number;
+  /** 사용자가 연 오래된 기록 정리(5.1 B1)면 true. 자동 정리는 false. */
+  manual: boolean;
+  /** 기록은 지웠지만 공간 되찾기가 실패해 남은 정리(화면 "마지막 정리 되찾기 남음"). */
+  reclaim_pending: boolean;
 }
 
 export interface SizeSample {
@@ -49,6 +53,8 @@ export interface CleanupRecordInput {
   deletedSessions: number;
   freedBytes: number | null;
   retentionDays: number;
+  manual?: boolean;
+  reclaimPending?: boolean;
   /** 정리 뒤 전체 저장 크기 — 하루 증가 표본. 모르면 null(표본을 남기지 않는다). */
   totalBytes: number | null;
 }
@@ -74,6 +80,8 @@ export function readLastCleanup(db: Database): LastCleanup | null {
     deleted_sessions: v.deleted_sessions,
     freed_bytes: isNum(v.freed_bytes) ? v.freed_bytes : null,
     retention_days: v.retention_days,
+    manual: v.manual === true,
+    reclaim_pending: v.reclaim_pending === true,
   };
 }
 
@@ -90,6 +98,8 @@ export function recordCleanupResult(db: Database, r: CleanupRecordInput): void {
     deleted_sessions: r.deletedSessions,
     freed_bytes: r.freedBytes,
     retention_days: r.retentionDays,
+    manual: r.manual === true,
+    reclaim_pending: r.reclaimPending === true,
   };
   setMetadata(db, CLEANUP_KEY, JSON.stringify(last));
   clearCasStatsCache(); // 정리로 조각이 지워졌다 — 압축 절약을 다음에 다시 센다

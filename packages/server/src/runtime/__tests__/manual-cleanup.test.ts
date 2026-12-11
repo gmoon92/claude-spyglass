@@ -1,0 +1,200 @@
+/**
+ * 오래된 기록 정리(5.1 B1) — 단계·실패 단계·한 트랜잭션·히트율 이력 보존·API 계약.
+ *
+ * 임시 폴더 DB 만 쓴다(테스트 프리로드가 HOME 도 임시로 바꾼다). 운영 서버·DB 에 닿지 않는다.
+ * 작업 실행기는 대부분 메인 스레드 대체 경로(같은 runCleanupOp)로 돌리고, Worker 경로는 따로 한 번 확인한다.
+ *
+ * @see packages/server/src/runtime/manual-cleanup.ts, cleanup-ops.ts
+ */
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Database } from 'bun:sqlite';
+import { createRequest, createSession, runMigrations } from '@spyglass/storage';
+import { closeLadybugClient } from '@spyglass/storage-graph';
+import { removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
+import {
+  currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, startCleanup, startReclaim, waitForCleanup,
+} from '../manual-cleanup';
+import { readLastCleanup } from '../storage-usage';
+import { settingsRouter } from '../../routes/settings';
+
+const DAY = 86_400_000;
+const NOW = Date.now();
+let dir: string;
+let db: Database;
+
+const inline = (op: CleanupOp) => Promise.resolve().then(() => runCleanupOp(op));
+const count = (sql: string): number => (db.query(sql).get() as { c: number }).c;
+
+function seed(): void {
+  // 20일 전에 끝난 세션 2개(지울 것), 20일 전에 시작해 오늘도 쓰는 세션 1개(남음), 오늘 세션 1개
+  for (const id of ['old-1', 'old-2']) {
+    createSession(db, { id, project_name: 'p', started_at: NOW - 20 * DAY });
+    createRequest(db, { id: `${id}-r`, session_id: id, timestamp: NOW - 20 * DAY + 1000, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+  }
+  createSession(db, { id: 'alive', project_name: 'p', started_at: NOW - 20 * DAY });
+  createRequest(db, { id: 'alive-old', session_id: 'alive', timestamp: NOW - 20 * DAY + 2000, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+  createRequest(db, { id: 'alive-new', session_id: 'alive', timestamp: NOW - 1000, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+  createSession(db, { id: 'today', project_name: 'p', started_at: NOW - 1000 });
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'spyglass-cleanup-'));
+  db = new Database(join(dir, 'spyglass.db'));
+  db.run('PRAGMA journal_mode = WAL');
+  runMigrations(db);
+  seed();
+  resetCleanupState();
+  setCleanupOpRunner(inline);
+});
+afterEach(() => {
+  setCleanupOpRunner(null);
+  resetCleanupState();
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+afterAll(async () => {
+  closeLadybugClient();
+});
+
+describe('미리보기', () => {
+  it('7·30·90일을 한 번에 — 기간마다 지울 세션·남는 세션·줄어들 바이트, 백업 자리는 ~/ 꼴 아닌 임시 경로', async () => {
+    const p = await getCleanupPreview(db, NOW);
+    expect(p.periods.map((x) => x.days)).toEqual([7, 30, 90]);
+    expect(p.periods[0]).toMatchObject({ sessions: 2, kept_sessions: 1 });
+    expect(p.periods[0].estimated_bytes).toBeGreaterThan(0);
+    expect(p.periods[1]).toMatchObject({ sessions: 0, estimated_bytes: 0 });
+    expect(p.backup.path.endsWith('/backups/')).toBe(true);
+    expect(p.auto.retention_days).toBeGreaterThan(0);
+    expect(p.auto.next_after).toBeGreaterThan(NOW);
+    expect(p.job).toBeNull();
+  });
+});
+
+describe('실행 — 세 단계', () => {
+  it('백업 → 지우기 → 공간 되찾기, 지운 수 = 직전에 다시 센 수 = 미리보기 수', async () => {
+    const preview = await getCleanupPreview(db, NOW);
+    const r = startCleanup(db, { days: 7, cutoff: preview.periods[0].cutoff }, NOW);
+    expect(r.ok).toBe(true);
+    await waitForCleanup();
+    const job = currentCleanupJob()!;
+    expect(job).toMatchObject({ state: 'done', step: 3, failed_step: null, expected_sessions: 2, deleted_sessions: 2, backup_skipped: false });
+    expect(job.backup?.bytes).toBeGreaterThan(0);
+    expect(existsSync(join(dir, 'backups', 'before-cleanup.db'))).toBe(true);
+    expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(0);
+    expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('alive','today')")).toBe(2);
+    expect(readLastCleanup(db)).toMatchObject({ deleted_sessions: 2, retention_days: 7, manual: true, reclaim_pending: false });
+  });
+
+  it('턴 단위 히트 요약(E4)은 정리 대상이 아니다 — "히트율 이력은 남습니다"', async () => {
+    const turnAt = NOW - 20 * DAY;
+    db.run(
+      `INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, excerpt, computed_at)
+       VALUES ('old-1', 't1', ?, ?, 'human', 'commit', 'skill', 'manual', NULL, ?)`,
+      [turnAt, Math.floor(turnAt / 3_600_000) * 3600, NOW],
+    );
+    startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()?.deleted_sessions).toBe(2);
+    expect(count("SELECT COUNT(*) AS c FROM turn_hit_summary WHERE turn_id = 't1'")).toBe(1);
+  });
+});
+
+describe('2단계는 전부 되거나 전부 안 된다', () => {
+  it('지우기 중 예외 → 롤백, 세션·요청 수 그대로', () => {
+    // 세션 삭제(4단계)에서 실패하게 — 그 앞의 요청 삭제까지 되돌아가야 한다.
+    db.run(`CREATE TRIGGER boom BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    const sessions = count('SELECT COUNT(*) AS c FROM sessions');
+    const requests = count('SELECT COUNT(*) AS c FROM requests');
+    expect(() => removeOp(db.filename, NOW - 7 * DAY)).toThrow('boom');
+    expect(count('SELECT COUNT(*) AS c FROM sessions')).toBe(sessions);
+    expect(count('SELECT COUNT(*) AS c FROM requests')).toBe(requests);
+  });
+
+  it('2단계 실패는 failed_step 2 — 화면 "지운 기록은 없습니다"', async () => {
+    db.run(`CREATE TRIGGER boom BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()).toMatchObject({ state: 'failed', step: 2, failed_step: 2, deleted_sessions: null });
+    expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(2);
+  });
+
+  it('1단계(백업) 실패는 failed_step 1 — 지우지 않는다', async () => {
+    setCleanupOpRunner((op) => (op.op === 'backup' ? Promise.reject(new Error('disk')) : inline(op)));
+    startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 1 });
+    expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(2);
+  });
+});
+
+describe('3단계 실패와 3단계만 다시', () => {
+  it('공간 되찾기 실패 → failed_step 3·기록은 지움·되찾기 남음, 다시 돌리면 끝', async () => {
+    setCleanupOpRunner((op) => (op.op === 'reclaim' ? Promise.reject(new Error('locked')) : inline(op)));
+    startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 3, deleted_sessions: 2 });
+    expect(readLastCleanup(db)).toMatchObject({ manual: true, reclaim_pending: true, deleted_sessions: 2 });
+
+    setCleanupOpRunner(inline);
+    expect(startReclaim(db).ok).toBe(true);
+    await waitForCleanup();
+    expect(currentCleanupJob()).toMatchObject({ state: 'done', step: 3, reclaim_only: true, deleted_sessions: 2 });
+    expect(readLastCleanup(db)).toMatchObject({ reclaim_pending: false, deleted_sessions: 2 });
+  });
+});
+
+describe('시작 거절', () => {
+  it('고정 선택지 밖 기간은 400, 기준선이 기간보다 최근이거나 하루 넘게 지났으면 409 stale_preview', () => {
+    expect(startCleanup(db, { days: 10 }, NOW)).toEqual({ ok: false, status: 400, error: 'bad_days' });
+    expect(startCleanup(db, { days: 7, cutoff: NOW - 6 * DAY }, NOW)).toEqual({ ok: false, status: 409, error: 'stale_preview' });
+    expect(startCleanup(db, { days: 7, cutoff: NOW - 9 * DAY }, NOW)).toEqual({ ok: false, status: 409, error: 'stale_preview' });
+  });
+
+  it('도는 중에 또 누르면 409 busy (자동 정리와도 같은 표지)', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    setCleanupOpRunner(async (op) => { if (op.op === 'backup') await gate; return inline(op); });
+    expect(startCleanup(db, { days: 7 }, NOW).ok).toBe(true);
+    expect(startCleanup(db, { days: 7 }, NOW)).toEqual({ ok: false, status: 409, error: 'busy' });
+    expect(startReclaim(db)).toEqual({ ok: false, status: 409, error: 'busy' });
+    release();
+    await waitForCleanup();
+  });
+});
+
+describe('Worker 경로', () => {
+  it('기본 실행기(Worker)로도 미리보기·지우기가 같은 결과', async () => {
+    setCleanupOpRunner(null);
+    const p = await getCleanupPreview(db, NOW);
+    expect(p.periods[0].sessions).toBe(2);
+    startCleanup(db, { days: 7, cutoff: p.periods[0].cutoff }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()).toMatchObject({ state: 'done', deleted_sessions: 2 });
+  });
+});
+
+describe('API', () => {
+  const call = (method: string, path: string, body?: unknown) =>
+    settingsRouter(new Request(`http://127.0.0.1${path}`, {
+      method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+    }), db);
+
+  it('GET 미리보기 → POST 시작 202 → /api/settings/storage 의 cleanup_job 이 단계를 보인다', async () => {
+    const pre = await (await call('GET', '/api/settings/storage/cleanup'))!.json() as { data: { periods: Array<{ cutoff: number }> } };
+    const start = await call('POST', '/api/settings/storage/cleanup', { days: 7, cutoff: pre.data.periods[0].cutoff });
+    expect(start!.status).toBe(202);
+    await waitForCleanup();
+    const storage = await (await call('GET', '/api/settings/storage'))!.json() as { data: { cleanup_job: { state: string; step: number } } };
+    expect(storage.data.cleanup_job).toMatchObject({ state: 'done', step: 3 });
+
+    const bad = await call('POST', '/api/settings/storage/cleanup', { days: 3 });
+    expect(bad!.status).toBe(400);
+    expect(await bad!.json()).toEqual({ success: false, error: 'bad_days' });
+    const reclaim = await call('POST', '/api/settings/storage/cleanup/reclaim');
+    expect(reclaim!.status).toBe(202);
+    await waitForCleanup();
+  });
+});

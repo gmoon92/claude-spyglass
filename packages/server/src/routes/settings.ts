@@ -25,7 +25,11 @@
  *   GET  /api/settings/proxy/preview?shell   — 프록시 설치 미리보기(바뀌는 줄·지문, 파일 미수정)
  *   GET  /api/settings/proxy/undo?shell      — 설정 화면 [프록시 설치 되돌리기] 지점
  *   GET  /api/settings/logs                  — ~/.spyglass/logs/ 디렉토리 스캔
- *   GET  /api/settings/storage               — 저장 공간(항목별 크기·하루 증가·마지막 자동 정리, 4.17 F30)
+ *   GET  /api/settings/storage               — 저장 공간(항목별 크기·하루 증가·마지막 자동 정리, 4.17 F30) + cleanup_job(진행 중 정리)
+ *   GET  /api/settings/storage/cleanup       — 오래된 기록 정리 미리보기(7·30·90일 한 번에·백업 가능 여부·자동 정리 값·작업 상태, 5.1 B1)
+ *   POST /api/settings/storage/cleanup       — 정리 시작 { days, cutoff, confirm_no_backup } → 202 { job }. 단계는 job.step(1 백업·2 지우기·3 공간)
+ *                                              400 bad_days · 409 busy | stale_preview | backup_unavailable
+ *   POST /api/settings/storage/cleanup/reclaim — 3단계(공간 되찾기)만 다시 → 202 { job } · 409 busy
  *   GET  /api/settings/retention             — 보관 기간 { days, summaryDays } (F12). diag 는 버전 확인 등으로 무거워
  *                                              날짜 필터·세션 목록처럼 모든 화면이 읽는 값은 이 가벼운 경로로 준다
  *   POST /api/settings/graph-db/restart      — 관계 그래프 [다시 시작]: 회로 닫기 + 동기화 워커 재시작(cursor 유지)
@@ -90,6 +94,7 @@ import {
 import { PORT, DB_PATH } from '../runtime/config';
 import { dirSizeBytes } from '../runtime/dir-size';
 import { cachedCasStats, collectStorageUsage } from '../runtime/storage-usage';
+import { currentCleanupJob, getCleanupPreview, startCleanup, startReclaim } from '../runtime/manual-cleanup';
 
 // =============================================================================
 // 모듈 스코프 캐시 — /api/settings/diag 응답 (방안 A, dashboard.ts 패턴 복제)
@@ -171,7 +176,20 @@ export async function settingsRouter(
     }
     if (path === '/api/settings/storage' && method === 'GET') {
       // 저장 공간 줄(4.17 F30) — 항목별 크기·압축 절약·디스크 여유·하루 증가·마지막 자동 정리.
-      return jsonResponse({ success: true, data: await collectStorageUsage(db) });
+      // cleanup_job: 창을 닫아도 저장 공간 줄이 "정리 중 n/3 단계" 를 보이게(5.1 B1, 시안 확정본).
+      return jsonResponse({ success: true, data: { ...(await collectStorageUsage(db)), cleanup_job: currentCleanupJob() } });
+    }
+    if (path === '/api/settings/storage/cleanup' && method === 'GET') {
+      return jsonResponse({ success: true, data: await getCleanupPreview(db) });
+    }
+    if (path === '/api/settings/storage/cleanup' && method === 'POST') {
+      const body = (await req.json().catch(() => ({}))) as { days?: unknown; cutoff?: unknown; confirm_no_backup?: unknown };
+      const r = startCleanup(db, { days: body.days, cutoff: body.cutoff, confirmNoBackup: body.confirm_no_backup });
+      return r.ok ? jsonResponse({ success: true, data: { job: r.job } }, 202) : jsonResponse({ success: false, error: r.error }, r.status);
+    }
+    if (path === '/api/settings/storage/cleanup/reclaim' && method === 'POST') {
+      const r = startReclaim(db);
+      return r.ok ? jsonResponse({ success: true, data: { job: r.job } }, 202) : jsonResponse({ success: false, error: r.error }, r.status);
     }
     if (path === '/api/settings/proxy/snippet' && method === 'GET') {
       return handleProxySnippet(url);
