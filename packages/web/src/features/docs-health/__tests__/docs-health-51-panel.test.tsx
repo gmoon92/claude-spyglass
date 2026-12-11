@@ -345,3 +345,36 @@ describe('5.1 고친 뒤 효과·프로젝트 비교 붙임(효과 부품 3009fc
     expect(q('section[data-effect]')).toBeNull();
   });
 });
+
+describe('판정 카드 — 넓은 규칙 사례(source broad-rule)와 분모에서 뺀 수', () => {
+  it('넓은 규칙 사례는 명령용 질문, 점수 대신 찾은 곳 = 넓은 규칙', async () => {
+    respond = (url) => (url.includes('/cases')
+      ? ok(casesRaw({ pending: [pending(1, { source: 'broad-rule', score: null, excerpt: 'git push --force', overlap: [] })] }))
+      : ok({ ok: true }));
+    await render();
+    const card = q('.dhd-card');
+    expect(card?.querySelector('.dhd-q')?.textContent).toContain('ui:docs-health.judge.card.question-broad');
+    expect(card?.textContent).not.toContain('ui:docs-health.judge.card.score');
+    expect(card?.querySelector('.dhd-dev')?.textContent).toContain('ui:docs-health.judge.card.source');
+    expect(card?.querySelector('.dhd-dev')?.textContent).toContain('ui:docs-health.broad.label');
+  });
+
+  it('매칭 사례는 그대로 부탁 질문과 점수', async () => {
+    await render();
+    const card = q('.dhd-card');
+    expect(card?.querySelector('.dhd-q')?.textContent).not.toContain('question-broad');
+    expect(card?.querySelector('.dhd-dev')?.textContent).toContain('0.60');
+  });
+
+  it('excluded 가 오면 개발자 표에 자동 턴·겹침 없는 다시 부름 수, 옛 서버면 줄 없음', async () => {
+    respond = (url) => (url.includes('/cases') ? ok(casesRaw({ excluded: { auto_turns: 27, recall_no_overlap: 3 } })) : ok({ ok: true }));
+    await render();
+    const dev = q('.dhd-dev')?.textContent ?? '';
+    expect(dev).toContain('ui:docs-health.judge.card.excluded-auto27');
+    expect(dev).toContain('ui:docs-health.judge.card.excluded-recall3');
+    act(() => root?.unmount()); host.remove();
+    respond = (url) => (url.includes('/cases') ? ok(casesRaw()) : ok({ ok: true }));
+    await render();
+    expect(q('.dhd-dev')?.textContent).not.toContain('excluded');
+  });
+});

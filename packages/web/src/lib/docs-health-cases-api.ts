@@ -35,6 +35,8 @@ export type Verdict = 'yes' | 'no' | 'unknown';
 /** 발췌 출처: 원문(raw), 원문이 정리된 뒤 턴 요약(summary, 80자), 둘 다 없음(null). */
 export type ExcerptSource = 'raw' | 'summary' | null;
 
+export type CaseSource = 'match' | 'broad-rule';
+
 export interface PendingCase {
   turn_id: string;
   session_id: string;
@@ -42,7 +44,10 @@ export interface PendingCase {
   /** 첫 겹친 말 주변 최대 160자(서버가 자름). 가리기 대상(입력 원문). 요약 발췌의 경로는 PATH_TOKEN 으로 온다. */
   excerpt: string | null;
   excerpt_source: ExcerptSource;
-  score: number;
+  /** 찾은 길 — match(설명 매칭, 발췌는 부탁) · broad-rule(넓은 규칙 K9 사례, 발췌는 명령). 칸이 없으면 match. */
+  source: CaseSource;
+  /** 겹침 점수 0~1. broad-rule 은 매칭을 하지 않아 null. */
+  score: number | null;
   /** 프롬프트에 문서 이름이 그대로 나옴(가장 강한 신호). */
   name_hit: boolean;
   /** 프롬프트 원문의 부분 문자열 — 발췌 안에서 그대로 찾아 강조한다. 최대 5. */
@@ -91,6 +96,13 @@ export interface DocCases {
   suggest: CaseSuggest;
   /** 지금 설명 원문(복사문용). */
   description: string;
+  /** 분모에서 뺀 수(개발자 표) — 자동 턴, 겹친 말이 없어 놓침으로 안 센 다시 부름. 옛 서버면 null. */
+  excluded: CaseExcluded | null;
+}
+
+export interface CaseExcluded {
+  auto_turns: number;
+  recall_no_overlap: number;
 }
 
 export interface EffectSide {
@@ -173,7 +185,8 @@ function pendingOf(r: Record<string, unknown>): PendingCase | null {
     at: num(r.at),
     excerpt: strOrNull(r.excerpt),
     excerpt_source: source(r.excerpt_source),
-    score: num(r.score),
+    source: r.source === 'broad-rule' ? 'broad-rule' : 'match',
+    score: r.source === 'broad-rule' || !isNum(r.score) ? null : r.score,
     name_hit: bool(r.name_hit, false),
     overlap: strList(r.overlap, 5),
     instead_tools: strList(r.instead_tools, INSTEAD_TOOLS_MAX),
@@ -223,6 +236,7 @@ export function parseDocCases(raw: unknown): DocCases | null {
       counter_excerpts: strList(sg.counter_excerpts, 2),
     },
     description: str(raw.description),
+    excluded: isObj(raw.excluded) ? { auto_turns: num(raw.excluded.auto_turns), recall_no_overlap: num(raw.excluded.recall_no_overlap) } : null,
   };
 }
 

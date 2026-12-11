@@ -30,6 +30,20 @@ const raw = {
 };
 
 describe('parseDocCases', () => {
+  it('pending source: 칸 없으면 match·점수 그대로, broad-rule 은 점수 null(매칭 안 함)', () => {
+    const d = parseDocCases({ ...raw, pending: [
+      { turn_id: 'a', score: 0.7 },
+      { turn_id: 'b', source: 'broad-rule', score: null, excerpt: 'git push -f' },
+      { turn_id: 'c', source: 'broad-rule', score: 0.4 },
+    ] })!;
+    expect(d.pending.map((p) => [p.source, p.score])).toEqual([['match', 0.7], ['broad-rule', null], ['broad-rule', null]]);
+  });
+
+  it('excluded(분모에서 뺀 수): 있으면 읽고, 옛 서버는 null', () => {
+    expect(parseDocCases({ ...raw, excluded: { auto_turns: 27, recall_no_overlap: 3 } })!.excluded).toEqual({ auto_turns: 27, recall_no_overlap: 3 });
+    expect(parseDocCases(raw)!.excluded).toBeNull();
+  });
+
   it('계약 모양을 그대로 읽고, 대신 한 일은 3개까지만 둔다', () => {
     const d = parseDocCases(raw);
     expect(d).not.toBeNull();
