@@ -375,7 +375,16 @@ body[data-app-mode="settings"] .main-layout {
   grid-column: 2 / -1;
   margin-top: 4px;
   font-size: 12px;
+  /* 상태 아이콘 + 결과 한 줄, 안내(noteKey)는 다음 줄에 글자 시작과 맞춰(C11 W1). */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
 }
+.sheet-line-result > svg { flex-shrink: 0; }
+.sheet-line-result-note { flex-basis: 100%; padding-left: 20px; color: var(--text-2); }
+/* 적용 뒤 초점을 받는 알림(C11 W2) — 마우스로 누른 뒤에는 테두리를 그리지 않는다. */
+.sheet-line-result:focus:not(:focus-visible) { outline: none; }
 .sheet-line-result--ok { color: var(--success); }
 .sheet-line-result--warn { color: var(--warn); }
 .sheet-line-result--error { color: var(--danger-red, #e0413e); }

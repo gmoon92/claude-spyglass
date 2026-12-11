@@ -64,6 +64,23 @@ export function hookSummary(data: HookPreviewData): { sentenceKey: string; n: nu
   return { sentenceKey, n, m, changed: changed.length };
 }
 
+/** 미리보기가 옛 워크트리 훅 정리만인가 — 창 제목·되돌리기 단추 이름·결과 문구를 옛 훅 기준으로 고른다(C11 W1·W3·W4). */
+export function isRetiredOnly(data: HookPreviewData | null | undefined): boolean {
+  if (!data || data.noop) return false;
+  const { n, m } = hookSummary(data);
+  return n === 0 && m > 0;
+}
+
+/**
+ * 창 안 "되돌릴 수 있나" 안내가 가리키는 단추 이름 키 — 적용 뒤 진단 카드에 실제로 생기는 단추와 같아야 한다(C11 W3).
+ * SettingsSheet 의 되돌리기 단추가 같은 키를 쓴다. 리터럴로 둬 언어리소스 검사가 찾는다.
+ */
+export const UNDO_BUTTON_KEYS = {
+  hooks: 'ui:settings-view.sheet.undo.button',
+  retired: 'ui:settings-view.sheet.retired-undo.button',
+  proxy: 'ui:settings-view.sheet.proxy-undo.button',
+} as const;
+
 /** 요약 문장 키 — 리터럴로 둬 언어리소스 검사가 찾는다. */
 const SENTENCE_KEYS = {
   register: 'ui:fix.hook-sentence',
@@ -123,7 +140,7 @@ function HookFolds({ t, data, masked }: { t: T; data: HookPreviewData; masked: b
   return (
     <>
       <details className="fold">
-        <summary><ShellIcon name="chevron-down" />{t(`${F}.hook-list`, { n: changed.length })}</summary>
+        <summary><ShellIcon name="chevron-right" />{t(`${F}.hook-list`, { n: changed.length })}</summary>
         <ul className="fix-events">
           {changed.map((c) => (
             <li key={c.event} data-change={c.event} data-kind={c.kind}>
@@ -134,7 +151,7 @@ function HookFolds({ t, data, masked }: { t: T; data: HookPreviewData; masked: b
         </ul>
       </details>
       <details className="fold hook-preview-diff">
-        <summary><ShellIcon name="chevron-down" />{t(`${F}.raw`)}</summary>
+        <summary><ShellIcon name="chevron-right" />{t(`${F}.raw`)}</summary>
         <p className="fix-path data-num">{masked ? t(`${F}.path-masked`) : CLAUDE_SETTINGS_PATH}</p>
         <pre>{diffText(data)}</pre>
       </details>
@@ -147,11 +164,11 @@ function ProxyFolds({ t, data, masked }: { t: T; data: ProxyPreviewData; masked:
   return (
     <>
       <details className="fold">
-        <summary><ShellIcon name="chevron-down" />{t(`${F}.proxy-list`, { n: data.added.length })}</summary>
+        <summary><ShellIcon name="chevron-right" />{t(`${F}.proxy-list`, { n: data.added.length })}</summary>
         <pre className="fix-lines">{data.added.join('\n')}</pre>
       </details>
       <details className="fold hook-preview-diff">
-        <summary><ShellIcon name="chevron-down" />{t(`${F}.raw`)}</summary>
+        <summary><ShellIcon name="chevron-right" />{t(`${F}.raw`)}</summary>
         <p className="fix-path data-num">{masked ? t(`${F}.path-masked`) : data.profilePath}</p>
         <pre>{proxyDiffText(data)}</pre>
       </details>
@@ -185,8 +202,20 @@ export function InstallPreviewPanel({ t, hook, proxy, busy, error = null, onAppl
   const cancelRef = useRef<HTMLButtonElement>(null);
   // 닫히면(Esc·[취소]·바깥 누르기·적용 끝) 초점을 연 [고치기] 단추로(5.0.0 #4 — 예전엔 상단 줄로 빠졌다).
   useReturnFocus();
-  const titleKey = hook !== undefined && proxy !== undefined ? `${F}.title-both` : proxy !== undefined ? `${F}.title-proxy` : `${F}.title-hooks`;
+  const retiredOnly = proxy === undefined && isRetiredOnly(hook);
+  const titleKey = hook !== undefined && proxy !== undefined
+    ? `${F}.title-both`
+    : proxy !== undefined ? `${F}.title-proxy` : retiredOnly ? `${F}.title-retired` : `${F}.title-hooks`;
   const allNoop = (!hook || hook.noop) && (!proxy || proxy.noop);
+  // 되돌리기 단추는 진단 카드에 생긴다 — 안내 문장이 그 자리와 단추 이름을 그대로 말한다.
+  const card = t('ui:settings-view.sheet.diagnostics-title');
+  const hookUndoKey = retiredOnly ? UNDO_BUTTON_KEYS.retired : UNDO_BUTTON_KEYS.hooks;
+  const undoKeys: string[] = [];
+  if (hook !== undefined) undoKeys.push(hookUndoKey);
+  if (proxy !== undefined) undoKeys.push(UNDO_BUTTON_KEYS.proxy);
+  const undoNote = undoKeys.length === 2
+    ? t(`${F}.undo-note-both`, { card, hooks: t(undoKeys[0]), proxy: t(undoKeys[1]) })
+    : t(`${F}.undo-note`, { card, button: t(undoKeys[0] ?? hookUndoKey) });
 
   useEffect(() => { cancelRef.current?.focus(); }, []);
   useEffect(() => {
@@ -207,7 +236,7 @@ export function InstallPreviewPanel({ t, hook, proxy, busy, error = null, onAppl
         {loading && <p className="fix-note">{t('ui:settings-view.loading')}</p>}
         {hook && <HookBlock t={t} data={hook} />}
         {proxy && <ProxyBlock t={t} data={proxy} />}
-        {!loading && !allNoop && <p className="fix-undo"><ShellIcon name="ok" />{t(`${F}.undo-note`)}</p>}
+        {!loading && !allNoop && <p className="fix-undo" data-undo-note={undoKeys.join(' ')}><ShellIcon name="ok" />{undoNote}</p>}
         {error && <p className="fix-error" role="alert" data-preview-error><ShellIcon name="error" />{error}</p>}
         <div className="fix-actions">
           <button ref={cancelRef} type="button" className="control quiet" data-preview-cancel disabled={busy} onClick={onCancel}>
@@ -231,16 +260,20 @@ export interface UndoConfirmProps {
   /** 설치 시각(문구용, 이미 사람이 읽는 형태). */
   when: string;
   busy: boolean;
+  /** 되돌릴 지점이 옛 워크트리 훅 정리였나(훅만) — 확인 문구를 "옛 워크트리 훅을 지우기 전" 으로(C11 W3). */
+  retired?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function UndoConfirm({ t, kind, when, busy, onConfirm, onCancel }: UndoConfirmProps): ReactElement {
+export function UndoConfirm({ t, kind, when, busy, retired = false, onConfirm, onCancel }: UndoConfirmProps): ReactElement {
   useReturnFocus();
   // 키는 통째로 적는다 — 언어리소스 미사용 검사가 정확한 키로 읽는다.
   const text = kind === 'proxy'
     ? t('ui:settings-view.sheet.proxy-undo.confirm', { when })
-    : t('ui:settings-view.sheet.undo.confirm', { when });
+    : retired
+      ? t('ui:settings-view.sheet.retired-undo.confirm', { when })
+      : t('ui:settings-view.sheet.undo.confirm', { when });
   const apply = kind === 'proxy' ? t('ui:settings-view.sheet.proxy-undo.apply') : t('ui:settings-view.sheet.undo.apply');
   return (
     <div className="hook-preview" data-undo-confirm={kind} role="group" aria-label={apply}>

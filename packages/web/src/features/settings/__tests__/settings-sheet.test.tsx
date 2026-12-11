@@ -281,7 +281,7 @@ describe('SettingsSheet', () => {
     // #8 연결 줄 상태: 글자 기호 대신 상태 아이콘(svg). 막힘은 막힘 모양.
     for (const icon of $$('.sheet-line[data-line] .sheet-line-icon')) expect(icon.querySelector('svg') !== null || icon.textContent === '').toBe(true);
     expect($('[data-line="version"] .sheet-line-icon svg[data-status-icon="ok"]')).not.toBeNull();
-    expect($('[data-line="hooks"] .sheet-line-icon svg[data-status-icon="blocked"]')).not.toBeNull();
+    expect($('[data-line="hooks"] .sheet-line-icon svg[data-status-icon="error"]')).not.toBeNull();
     // #9 펼침 머리: 기본 삼각형 대신 ds-chevron.
     for (const summary of $$('details.settings-details > summary')) {
       expect(summary.querySelector('.ds-chevron'), summary.textContent ?? '').not.toBeNull();

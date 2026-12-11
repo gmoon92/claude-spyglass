@@ -43,12 +43,11 @@ import { StorageSection } from './StorageSection';
 import { SheetLineSkeletons } from './SettingsSkeleton';
 import { storageRows, type StorageUsage } from './storage-logic';
 import { fetchDiag, fetchHookUndo, fetchLogs, hookPreview, hookRestore } from './hooks-api';
-import { GraphRestartConfirm, InstallPreviewPanel, UndoConfirm } from './InstallPreviewPanel';
+import { GraphRestartConfirm, InstallPreviewPanel, UndoConfirm, UNDO_BUTTON_KEYS, isRetiredOnly } from './InstallPreviewPanel';
 import type { HookPreviewData, HookProfile, HookUndoPoint, ProxyPreviewData, ProxyShell } from './types';
 import {
   conditionalLines,
   hooksLine,
-  levelIcon,
   primaryFixLine,
   proxyLine,
   serverLine,
@@ -146,6 +145,32 @@ const defaultRecheckVersion = (): Promise<void> => useVersionStore.getState().re
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
+/**
+ * 옛 워크트리 훅만 지운 적용의 백업 경로 — 새로고침 뒤에도 그 지점이면 되돌리기 단추를 "옛 워크트리 훅 되돌리기" 로 부른다(C11 W3).
+ * 서버 되돌리기 지점(hooks/undo)에는 무엇을 하다 만든 백업인지가 없다. 이 브라우저에서만 기억하는 편의값이라 못 읽으면 일반 이름.
+ */
+const RETIRED_BACKUP_STORAGE_KEY = 'spyglass.settings.retired-hook-backup';
+function readRetiredBackup(): string | null {
+  try { return localStorage.getItem(RETIRED_BACKUP_STORAGE_KEY); } catch { return null; }
+}
+function saveRetiredBackup(path: string): void {
+  try { localStorage.setItem(RETIRED_BACKUP_STORAGE_KEY, path); } catch { /* 저장 못 해도 이번 화면에서는 맞다 */ }
+}
+
+/**
+ * 결과 알림 한 칸 — 상태 아이콘(글자 기호 아님, C11 W1) + 결과 한 줄 + 있으면 다음 줄 안내(noteKey).
+ * tabIndex -1: 적용 뒤 [고치기] 가 사라질 때 초점을 이 알림으로 옮긴다(C11 W2).
+ */
+function ResultNote({ result, t, ...attrs }: { result: FixResult; t: T } & Record<`data-${string}`, string>): ReactElement {
+  return (
+    <div className={`sheet-line-result sheet-line-result--${result.tone}`} role="status" tabIndex={-1} {...attrs}>
+      <StatusLevelIcon level={result.tone} size={14} />
+      <span data-result-text="">{t(result.key, result.vars)}</span>
+      {result.noteKey && <span className="sheet-line-result-note" data-result-note="">{t(result.noteKey)}</span>}
+    </div>
+  );
+}
+
 function StatusLine({
   line,
   t,
@@ -184,11 +209,7 @@ function StatusLine({
           {busy ? t(`${K}.action.working`) : t(action.labelKey)}
         </button>
       )}
-      {result && (
-        <div className={`sheet-line-result sheet-line-result--${result.tone}`} role="status">
-          {levelIcon(result.tone)} {t(result.key, result.vars)}
-        </div>
-      )}
+      {result && <ResultNote result={result} t={t} />}
       {children}
     </div>
   );
@@ -228,6 +249,11 @@ export function SettingsSheet({
   /** [고치기] 창 안에 보일 적용 실패 이유. */
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [undoConfirm, setUndoConfirm] = useState<UndoKind | null>(null);
+  // 옛 워크트리 훅만 지운 적용의 백업 — 지금 되돌리기 지점이 이것이면 단추·확인 문구를 옛 훅 기준으로(C11 W3).
+  const [retiredBackup, setRetiredBackup] = useState<string | null>(readRetiredBackup);
+  const hookUndoRetired = undoPoints.hooks != null && undoPoints.hooks.backupPath === retiredBackup;
+  // 적용 성공으로 창이 닫힌 줄 — 그 줄의 결과 알림에 초점을 둔다(C11 W2).
+  const [focusResult, setFocusResult] = useState<string | null>(null);
   // 관계 그래프 [다시 시작] 확인 칸이 열린 줄 id — 확인 한 번 뒤에만 다시 시작한다.
   const [graphConfirm, setGraphConfirm] = useState<string | null>(null);
 
@@ -327,11 +353,23 @@ export function SettingsSheet({
     const r = await runInstall(preview.target, preview.kind, {
       fingerprint: preview.hook?.fingerprint,
       proxyFingerprint: preview.proxy?.fingerprint,
+      retiredOnly: preview.proxy === undefined && isRetiredOnly(preview.hook),
     });
     // 실패하면 창을 닫지 않고 이유를 창 안에(인터랙션 표). 주의(그 사이 파일이 바뀜 등)도 같은 자리 — 다시 열어 보면 된다.
     if (r.tone === 'error' || r.tone === 'warn') { setPreviewError(t(r.key, r.vars)); return; }
+    if (r.retiredBackup) { setRetiredBackup(r.retiredBackup); saveRetiredBackup(r.retiredBackup); }
     setPreview(null);
+    setFocusResult(preview.target);
   }, [preview, runInstall, t]);
+
+  // 창이 닫히면 useReturnFocus 가 연 [고치기] 로 초점을 돌리지만, 상태를 다시 읽으면 그 단추가 사라져 초점이 상단 줄로 빠졌다.
+  // 같은 커밋에서 창의 정리(effect cleanup)가 먼저 돌고 이 effect 가 뒤에 돌아 결과 알림이 초점을 갖는다.
+  useEffect(() => {
+    if (!focusResult) return;
+    const el = document.querySelector<HTMLElement>(`[data-line="${focusResult}"] .sheet-line-result, #${focusResult} .sheet-line-result`);
+    el?.focus();
+    setFocusResult(null);
+  }, [focusResult]);
   const closePreview = useCallback(() => { setPreview(null); setPreviewError(null); }, []);
 
   const confirmUndo = useCallback(async () => {
@@ -504,11 +542,14 @@ export function SettingsSheet({
               type="button"
               className="settings-action-btn settings-action-secondary"
               data-undo="hooks"
-              title={t(`${K}.undo.title`, { when: fmtRelative(undoPoints.hooks.createdAt) })}
+              title={hookUndoRetired
+                ? t('ui:settings-view.sheet.retired-undo.title', { when: fmtRelative(undoPoints.hooks.createdAt) })
+                : t('ui:settings-view.sheet.undo.title', { when: fmtRelative(undoPoints.hooks.createdAt) })}
               disabled={busy === 'undo'}
               onClick={() => setUndoConfirm('hooks')}
             >
-              {t(`${K}.undo.button`)}
+              {/* 이름 = [고치기] 창 안내 문장이 가리킨 단추 이름(InstallPreviewPanel UNDO_BUTTON_KEYS). */}
+              {t(hookUndoRetired ? UNDO_BUTTON_KEYS.retired : UNDO_BUTTON_KEYS.hooks)}
             </button>
           )}
           {undoPoints.proxy && (
@@ -520,7 +561,7 @@ export function SettingsSheet({
               disabled={busy === 'proxy-undo'}
               onClick={() => setUndoConfirm('proxy')}
             >
-              {t(`${K}.proxy-undo.button`)}
+              {t(UNDO_BUTTON_KEYS.proxy)}
             </button>
           )}
         </div>
@@ -531,15 +572,14 @@ export function SettingsSheet({
             kind={undoConfirm}
             when={fmtRelative(undoPoints[undoConfirm]!.createdAt)}
             busy={busy === (undoConfirm === 'proxy' ? 'proxy-undo' : 'undo')}
+            retired={undoConfirm === 'hooks' && hookUndoRetired}
             onConfirm={() => void confirmUndo()}
             onCancel={() => setUndoConfirm(null)}
           />
         )}
         {(['undo', 'proxy-undo'] as const).map((id) =>
           results[id] ? (
-            <div key={id} className={`sheet-line-result sheet-line-result--${results[id].tone}`} role="status" data-undo-result={id === 'undo' ? 'hooks' : 'proxy'}>
-              {levelIcon(results[id].tone)} {t(results[id].key, results[id].vars)}
-            </div>
+            <ResultNote key={id} result={results[id]} t={t} data-undo-result={id === 'undo' ? 'hooks' : 'proxy'} />
           ) : null,
         )}
         <details className="settings-details settings-sheet-diag">
@@ -568,11 +608,7 @@ export function SettingsSheet({
               {busy === 'reinstall' ? t(`${K}.action.working`) : t(`${K}.action.reinstall`)}
             </button>
             {previewFor('reinstall')}
-            {results.reinstall && (
-              <div className={`sheet-line-result sheet-line-result--${results.reinstall.tone}`} role="status">
-                {levelIcon(results.reinstall.tone)} {t(results.reinstall.key, results.reinstall.vars)}
-              </div>
-            )}
+            {results.reinstall && <ResultNote result={results.reinstall} t={t} />}
           </div>
         </details>
       </section>
