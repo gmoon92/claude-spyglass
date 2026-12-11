@@ -6,6 +6,7 @@
  *  - judge(turn, verdict): 판정 저장 → 성공하면 '판정을 남겼습니다 · 되돌리기' 띠(5초)를 켜고 cases 를 다시 읽는다.
  *    다시 읽기 전에도 그 사례를 대기 목록에서 바로 뺀다(카드 내용만 즉시 교체 — 시안 동작 표).
  *    실패하면 빼 둔 사례를 되돌리고 failed 를 켠다.
+ *    저장 중에는 다음 판정을 받지 않는다(busy) — 빠르게 두 번 누르면 낙관적으로 바로 뜬 다음 카드까지 판정되던 버그(5.1.0 검증).
  *  - undo(): 띠의 [되돌리기] — 판정을 지우고 다시 읽는다.
  *  - 서버에 이 기능이 없으면(404) status 'unavailable' — 패널은 5.0 순서로 그린다.
  *
@@ -30,6 +31,8 @@ export interface DocCasesState {
   done: { turnId: string; verdict: Verdict } | null;
   /** 판정 저장·되돌리기가 실패했다. 다음 판정을 누르면 지운다. */
   failed: boolean;
+  /** 판정 저장 중 — 이동안 judge 는 무시되고 카드는 답 단추를 막는다. */
+  busy: boolean;
   judge: (turnId: string, verdict: Verdict) => void;
   undo: () => void;
   reload: () => void;
@@ -44,6 +47,10 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   const [done, setDone] = useState<DocCasesState['done']>(null);
   const [failed, setFailed] = useState(false);
   const doneTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // 같은 틱 안의 두 번째 클릭은 다시 그리기 전이라 state 로는 못 막는다 — ref 로 바로 막고, busy 는 화면용.
+  const saving = useRef(false);
+  const dataRef = useRef<DocCases | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setState((prev) => (prev.key === key ? prev : { key, status: 'loading', data: null }));
@@ -71,14 +78,20 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   const judge = useCallback((turnId: string, verdict: Verdict) => {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
     setFailed(false);
-    let removed: DocCases | null = null;
+    // 되돌릴 값은 지금 그린 값(ref)으로 잡는다 — setState 함수 안에서 잡으면 React 가 그 함수를 늦게 돌릴 때
+    //   (앞에 다른 갱신이 쌓여 있으면 다음 렌더로 미룸) 저장 실패 시 되돌릴 값이 비어 있다.
+    const removed = dataRef.current;
     setState((prev) => {
       if (!prev.data) return prev;
-      removed = prev.data;
       return { ...prev, data: { ...prev.data, pending: prev.data.pending.filter((c) => c.turn_id !== turnId) } };
     });
     void saveVerdict({ turn_id: turnId, doc_id: docId, verdict }).then((ok) => {
+      saving.current = false;
+      setBusy(false);
       if (!ok) {
         const back = removed;
         if (back) setState((prev) => (prev.key === key ? { ...prev, data: back } : prev));
@@ -104,5 +117,6 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   }, [done, docId, reload]);
 
   const current = state.key === key ? state : { status: 'loading' as const, data: null };
-  return { status: current.status, data: current.data, done, failed, judge, undo, reload };
+  dataRef.current = current.data;
+  return { status: current.status, data: current.data, done, failed, busy, judge, undo, reload };
 }
