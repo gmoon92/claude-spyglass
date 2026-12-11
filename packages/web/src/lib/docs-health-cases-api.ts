@@ -1,0 +1,368 @@
+/**
+ * lib/docs-health-cases-api.ts — 문서 건강 5.1 문서 패널 데이터(HR3a 판정·HR3b 넣을 말·HR6 효과·HR5 프로젝트 비교)
+ *
+ * 책임:
+ *  - 문서 하나(doc_id = 문서 건강 개요 행 id, 주소 /docs/:docId)의 5.1 응답을 화면이 믿고 쓸 모양으로 바꾼다.
+ *    필드 이름은 서버 그대로(snake_case). 모양이 틀리면 null(읽지 못함), 목록의 행 하나가 틀리면 그 행만 버린다.
+ *  - caseRate: 히트율 분모(K1) = 불림 + 규칙 놓침 + 다시 부름(같은·다음 묶음에서 /이름) + 판정된 놓침.
+ *    분모가 RATE_MIN_CASES(10) 미만이면 '사례 n/10'(K5). 오발·보류는 분모에 넣지 않는다. 색 판단은 하지 않는다(K10).
+ *  - effectComparable: 고친 날 전후 양쪽 사람 턴이 min_turns 이상일 때만 숫자를 비교한다(K6).
+ *  - 읽기·저장: 404 는 'unavailable'(이 기능이 없는 옛 서버 — 화면은 5.1 칸을 숨긴다), 그 밖의 실패는 'unreadable'.
+ *    판정은 서버가 캐시하지 않으므로 저장이 성공하면 호출처가 cases 를 다시 읽기만 하면 된다.
+ *
+ * 계약(서버 담당): cases = 매칭(dev-server), verdicts = 판정 저장(메타), effect·projects = release CI.
+ *   서버는 판정을 (turn_id, 문서 종류, 문서 이름)으로 저장하고 요청의 doc_id 를 그 키로 바꾼다 — 웹은 doc_id 만 보낸다.
+ *
+ * 의존성: fetch, ./docs-health-api(RATE_MIN_CASES·DocsHealthQuery). 화면과 무관하다.
+ * 호출 흐름: 문서 건강 상세 패널(features/docs-health/judge) → useDocCases·fetchDocEffect·fetchDocProjects → parse*
+ *   → caseRate·effectComparable 로 숫자를 고른다. 판정 단추 → saveVerdict(되돌리기 → deleteVerdict) → 다시 읽기.
+ */
+import { RATE_MIN_CASES, type DocsHealthQuery } from './docs-health-api';
+
+const GLOBAL_PROJECT_KEY = '__global__';
+const VERDICTS_PATH = '/api/docs-health/verdicts';
+const TIMEOUT_MS = 20_000;
+/** 그 턴에 대신 한 일은 이만큼만 보인다(기획 1절 개발자 카드). */
+const INSTEAD_TOOLS_MAX = 3;
+/** 판정할 만큼 쌓였다고 보는 사람 턴 수(기획 1절 상태 변형). 서버가 값을 주지 않으면 이 값. */
+const HUMAN_TURNS_MIN_DEFAULT = 20;
+
+// ── 타입(서버 필드 이름 그대로) ────────────────────────────────────────────────
+export type Verdict = 'yes' | 'no' | 'unknown';
+/** 발췌 출처: 원문(raw), 원문이 정리된 뒤 턴 요약(summary, 80자), 둘 다 없음(null). */
+export type ExcerptSource = 'raw' | 'summary' | null;
+
+export interface PendingCase {
+  turn_id: string;
+  session_id: string;
+  at: number;
+  /** 첫 겹친 말 주변 최대 160자(서버가 자름). 가리기 대상(입력 원문). */
+  excerpt: string | null;
+  excerpt_source: ExcerptSource;
+  score: number;
+  /** 프롬프트에 문서 이름이 그대로 나옴(가장 강한 신호). */
+  name_hit: boolean;
+  /** 프롬프트 원문의 부분 문자열 — 발췌 안에서 그대로 찾아 강조한다. 최대 5. */
+  overlap: string[];
+  instead_tools: string[];
+}
+
+export interface JudgedCase {
+  turn_id: string;
+  session_id: string;
+  at: number;
+  excerpt: string | null;
+  excerpt_source: ExcerptSource;
+  verdict: Verdict;
+  judged_at: number;
+}
+
+export interface CaseRateParts {
+  called: number;
+  rule_miss: number;
+  recall_miss: number;
+  judged_miss: number;
+  misfire: number;
+  held: number;
+}
+
+export interface CaseSuggest {
+  add_words: string[];
+  counter_words: string[];
+  missed_excerpts: string[];
+  counter_excerpts: string[];
+}
+
+export interface DocCases {
+  doc_id: number;
+  /** K2 — false 면 후보·히트율 대신 직접 호출 수만(명령도 false 로 온다). */
+  auto_invocable: boolean;
+  description_empty: boolean;
+  human_turns: number;
+  human_turns_min: number;
+  direct_calls: number;
+  pending: PendingCase[];
+  judged: JudgedCase[];
+  /** 히트율 구성. 서버가 칸을 주지 않으면(옛 서버) null — 화면은 0(사례 없음)과 구분해 '-' 를 보인다. */
+  rate: CaseRateParts | null;
+  suggest: CaseSuggest;
+  /** 지금 설명 원문(복사문용). */
+  description: string;
+}
+
+export interface EffectSide {
+  /** 늘 온다(진행 표시 '9/20'). */
+  human_turns: number;
+  /** 강한 신호 놓침(규칙 놓침 + 다시 부름). status 가 ready 가 아니면 null(가짜 숫자 금지). */
+  miss: number | null;
+  /** 판정 히트율·후보 수 — 판정·매칭 저장이 생기기 전과 ready 아님이면 null. */
+  judged_rate: number | null;
+  candidates_per_100: number | null;
+}
+
+/**
+ * 효과 비교 상태(서버가 정한다 — 웹은 human_turns 로 다시 판단하지 않는다):
+ * ready 비교 가능 · short 어느 쪽이든 사람 턴 부족(n = 전후 중 적은 쪽) · waiting 고친 지 창 길이가 안 지남(days_left) · trimmed 원본 정리로 전 창이 빔.
+ */
+export type EffectStatus = 'ready' | 'short' | 'waiting' | 'trimmed';
+
+export interface DocEffect {
+  status: EffectStatus;
+  /** 가장 최근 고친 시점(내용 해시가 바뀐 첫 동기화 — 실제 저장보다 늦을 수 있다). */
+  changed_at: number;
+  window_days: number;
+  min_turns: number;
+  days_left: number | null;
+  /** short 일 때 전후 사람 턴 중 적은 쪽('사람 턴 n/20'). 서버 값이 없으면 두 쪽 중 작은 값. */
+  n: number | null;
+  /** 서버가 고른 비교 프로젝트(원문 — 화면은 project_alias_no 로 가린다). */
+  project: string | null;
+  before: EffectSide;
+  after: EffectSide;
+  held: number;
+  /** 창 안에서 같은 문서가 또 바뀐 횟수. */
+  same_doc_changes: number;
+  other_changed_docs: number;
+  /** 같은 기간에 바뀐 다른 문서(최대 5) — 개발자 카드 경고. */
+  other_changed: Array<{ kind: string; name: string }>;
+}
+
+export interface ProjectCompareRow {
+  /** 프로젝트 이름(원문 — 화면은 project_alias_no 로 가린다). */
+  project: string;
+  called: number;
+  rule_miss: number;
+  recall_miss: number;
+  judged_miss: number;
+  /** 기간 안 그 프로젝트의 사람 턴 수(분모가 작으면 K5 '사례 n/10' 판단에 쓴다). */
+  human_turns: number;
+  /** 그 프로젝트에 걸리는 규칙(그 저장소 규칙 또는 사용자 전역 규칙)이 있나. */
+  has_rule: boolean;
+}
+
+// ── 정규화 ────────────────────────────────────────────────────────────────────
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const num = (v: unknown): number => (isNum(v) ? v : 0);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+const strList = (v: unknown, max = Infinity): string[] =>
+  (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []).slice(0, max);
+const bool = (v: unknown, fallback: boolean): boolean => (typeof v === 'boolean' ? v : fallback);
+const source = (v: unknown): ExcerptSource => (v === 'raw' || v === 'summary' ? v : null);
+const isVerdict = (v: unknown): v is Verdict => v === 'yes' || v === 'no' || v === 'unknown';
+
+function rows<T>(v: unknown, one: (r: Record<string, unknown>) => T | null): T[] {
+  if (!Array.isArray(v)) return [];
+  const out: T[] = [];
+  for (const r of v) {
+    const x = isObj(r) ? one(r) : null;
+    if (x) out.push(x);
+  }
+  return out;
+}
+
+function pendingOf(r: Record<string, unknown>): PendingCase | null {
+  if (typeof r.turn_id !== 'string' || !r.turn_id) return null;
+  return {
+    turn_id: r.turn_id,
+    session_id: str(r.session_id),
+    at: num(r.at),
+    excerpt: strOrNull(r.excerpt),
+    excerpt_source: source(r.excerpt_source),
+    score: num(r.score),
+    name_hit: bool(r.name_hit, false),
+    overlap: strList(r.overlap, 5),
+    instead_tools: strList(r.instead_tools, INSTEAD_TOOLS_MAX),
+  };
+}
+
+function judgedOf(r: Record<string, unknown>): JudgedCase | null {
+  if (typeof r.turn_id !== 'string' || !r.turn_id || !isVerdict(r.verdict)) return null;
+  return {
+    turn_id: r.turn_id,
+    session_id: str(r.session_id),
+    at: num(r.at),
+    excerpt: strOrNull(r.excerpt),
+    excerpt_source: source(r.excerpt_source),
+    verdict: r.verdict,
+    judged_at: num(r.judged_at),
+  };
+}
+
+export function parseDocCases(raw: unknown): DocCases | null {
+  if (!isObj(raw) || !isNum(raw.doc_id)) return null;
+  // rate 칸이 없으면 옛 서버(null), 있는데 객체가 아니면 모양 틀림.
+  if (raw.rate !== undefined && raw.rate !== null && !isObj(raw.rate)) return null;
+  const rate = isObj(raw.rate) ? raw.rate : null;
+  const sg = isObj(raw.suggest) ? raw.suggest : {};
+  return {
+    doc_id: raw.doc_id,
+    auto_invocable: bool(raw.auto_invocable, true),
+    description_empty: bool(raw.description_empty, false),
+    human_turns: num(raw.human_turns),
+    human_turns_min: isNum(raw.human_turns_min) && raw.human_turns_min > 0 ? raw.human_turns_min : HUMAN_TURNS_MIN_DEFAULT,
+    direct_calls: num(raw.direct_calls),
+    pending: rows(raw.pending, pendingOf),
+    judged: rows(raw.judged, judgedOf),
+    rate: rate ? {
+      called: num(rate.called),
+      rule_miss: num(rate.rule_miss),
+      recall_miss: num(rate.recall_miss),
+      judged_miss: num(rate.judged_miss),
+      misfire: num(rate.misfire),
+      held: num(rate.held),
+    } : null,
+    suggest: {
+      add_words: strList(sg.add_words, 5),
+      counter_words: strList(sg.counter_words, 5),
+      missed_excerpts: strList(sg.missed_excerpts, 3),
+      counter_excerpts: strList(sg.counter_excerpts, 2),
+    },
+    description: str(raw.description),
+  };
+}
+
+const numOrNull = (v: unknown): number | null => (isNum(v) ? v : null);
+const EFFECT_STATUSES: readonly EffectStatus[] = ['ready', 'short', 'waiting', 'trimmed'];
+
+function sideOf(v: unknown, ready: boolean): EffectSide | null {
+  if (!isObj(v)) return null;
+  return {
+    human_turns: num(v.human_turns),
+    miss: ready ? numOrNull(v.miss) : null,
+    judged_rate: ready ? numOrNull(v.judged_rate) : null,
+    candidates_per_100: ready ? numOrNull(v.candidates_per_100) : null,
+  };
+}
+
+/** 고친 날(changed_at)이 없으면 null — 고친 적이 없는 문서라 카드를 숨긴다. 모르는 status 도 null. */
+export function parseDocEffect(raw: unknown): DocEffect | null {
+  if (!isObj(raw) || !isNum(raw.changed_at)) return null;
+  const status = EFFECT_STATUSES.find((x) => x === raw.status);
+  if (!status) return null;
+  const ready = status === 'ready';
+  const before = sideOf(raw.before, ready);
+  const after = sideOf(raw.after, ready);
+  if (!before || !after) return null;
+  return {
+    status,
+    changed_at: raw.changed_at,
+    window_days: isNum(raw.window_days) && raw.window_days > 0 ? raw.window_days : 14,
+    min_turns: isNum(raw.min_turns) && raw.min_turns > 0 ? raw.min_turns : HUMAN_TURNS_MIN_DEFAULT,
+    days_left: status === 'waiting' ? numOrNull(raw.days_left) : null,
+    n: status === 'short' ? (numOrNull(raw.n) ?? Math.min(before.human_turns, after.human_turns)) : null,
+    project: strOrNull(raw.project),
+    before,
+    after,
+    held: num(raw.held),
+    same_doc_changes: num(raw.same_doc_changes),
+    other_changed_docs: num(raw.other_changed_docs),
+    other_changed: rows(raw.other_changed, (r) => (typeof r.name === 'string' && r.name ? { kind: str(r.kind), name: r.name } : null)).slice(0, 5),
+  };
+}
+
+export function parseDocProjects(raw: unknown): ProjectCompareRow[] | null {
+  if (!isObj(raw) || !Array.isArray(raw.rows)) return null;
+  return rows(raw.rows, (r) => (typeof r.project === 'string' && r.project
+    ? {
+        project: r.project,
+        called: num(r.called),
+        rule_miss: num(r.rule_miss),
+        recall_miss: num(r.recall_miss),
+        judged_miss: num(r.judged_miss),
+        human_turns: num(r.human_turns),
+        has_rule: bool(r.has_rule, false),
+      }
+    : null));
+}
+
+// ── 화면 판정 ─────────────────────────────────────────────────────────────────
+/** none = 구성 칸 없음(옛 서버, '-'), empty = 분모 0('사례 없음', K5 보강), count = 1~9('사례 n/10'), rate = %. */
+export type CaseRatio =
+  | { kind: 'none' }
+  | { kind: 'empty' }
+  | { kind: 'count'; called: number; total: number; needed: number }
+  | { kind: 'rate'; rate: number; called: number; total: number };
+
+/** K1 분모와 K5 '사례 n/10'. 문서 건강 5.0 의 ruleRatio 와 같은 모양이다(같은 글자 부품으로 그린다). */
+export function caseRate(p: (Pick<CaseRateParts, 'called' | 'rule_miss' | 'recall_miss' | 'judged_miss'> & Partial<CaseRateParts>) | null): CaseRatio {
+  if (!p) return { kind: 'none' };
+  const total = p.called + p.rule_miss + p.recall_miss + p.judged_miss;
+  if (total <= 0) return { kind: 'empty' };
+  if (total < RATE_MIN_CASES) return { kind: 'count', called: p.called, total, needed: RATE_MIN_CASES };
+  return { kind: 'rate', rate: p.called / total, called: p.called, total };
+}
+
+/** K6 — 비교는 서버가 ready 라고 할 때만(양쪽 사람 턴 min_turns 이상, 창이 다 지남, 원본이 남아 있음). */
+export function effectComparable(e: DocEffect): boolean {
+  return e.status === 'ready';
+}
+
+// ── 읽기·저장 ─────────────────────────────────────────────────────────────────
+export type DocRead<T> =
+  | { kind: 'ready'; data: T }
+  | { kind: 'unavailable' }
+  | { kind: 'unreadable' };
+
+function docUrl(docId: number, tail: string, q: DocsHealthQuery): string {
+  const qs = new URLSearchParams();
+  if (isNum(q.from)) qs.set('from', String(q.from));
+  if (isNum(q.to)) qs.set('to', String(q.to));
+  if (q.project && q.project !== GLOBAL_PROJECT_KEY) qs.set('project', q.project);
+  const s = qs.toString();
+  return `/api/docs-health/docs/${docId}/${tail}${s ? `?${s}` : ''}`;
+}
+
+async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal): Promise<DocRead<T>> {
+  try {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    if (res.status === 404) return { kind: 'unavailable' };
+    if (!res.ok) return { kind: 'unreadable' };
+    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    const data = json.success ? parse(json.data) : null;
+    return data ? { kind: 'ready', data } : { kind: 'unreadable' };
+  } catch {
+    return { kind: 'unreadable' };
+  }
+}
+
+export function fetchDocCases(docId: number, q: DocsHealthQuery, signal?: AbortSignal): Promise<DocRead<DocCases>> {
+  return readDoc(docUrl(docId, 'cases', q), parseDocCases, signal);
+}
+
+/**
+ * 효과는 기간과 무관하다(고친 날 전후 고정 창) — 프로젝트만 붙인다(없으면 서버가 고른다).
+ * 고친 적 없는 문서(changed_at null)는 ready + data null 로, 읽지 못함과 나눈다.
+ */
+export async function fetchDocEffect(docId: number, project: string | null, signal?: AbortSignal): Promise<DocRead<DocEffect | null>> {
+  return readDoc(docUrl(docId, 'effect', { project }), (raw) => (isObj(raw) ? { v: parseDocEffect(raw) } : null), signal)
+    .then((r) => (r.kind === 'ready' ? { kind: 'ready', data: r.data.v } : r));
+}
+
+export function fetchDocProjects(docId: number, q: DocsHealthQuery, signal?: AbortSignal): Promise<DocRead<ProjectCompareRow[]>> {
+  return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal);
+}
+
+async function write(url: string, init: RequestInit): Promise<boolean> {
+  try {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) return false;
+    const json = (await res.json()) as { success?: boolean; data?: { ok?: unknown } };
+    return json.success === true && json.data?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** 판정 저장(같은 턴·문서면 덮어씀 — K4 바꾸기). 성공하면 true. */
+export function saveVerdict(body: { turn_id: string; doc_id: number; verdict: Verdict }): Promise<boolean> {
+  return write(VERDICTS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+/** 판정 지우기(되돌리기). 없어도 서버는 ok. */
+export function deleteVerdict(turnId: string, docId: number): Promise<boolean> {
+  const qs = new URLSearchParams({ turn_id: turnId, doc_id: String(docId) });
+  return write(`${VERDICTS_PATH}?${qs.toString()}`, { method: 'DELETE' });
+}
