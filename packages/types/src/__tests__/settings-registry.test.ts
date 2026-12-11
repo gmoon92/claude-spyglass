@@ -29,9 +29,11 @@ const ALLOWED_DIRECT_READ_DIR = 'types/src/config/';
  *  - SPYGLASS_DIR: Claude Code settings.json 의 env 블록 값(훅 경로) — spyglass 프로세스 설정이 아니다
  *  - SPYGLASS_TEST_*: 테스트 격리 preload 전용
  *  - SPYGLASS_HOOKS_ROOT: brew·DMG 패키징이 주입하는 동봉 훅 경로(내부 주입 전용) — 사용자 설정이 아니다
+ *  - SPYGLASS_APP_BUNDLE: 데스크톱 앱이 자기가 띄운 서버에만 주입하는 앱 번들 경로(내부 주입 전용, 5.1 C2 app-bundle-watch.ts)
+ *    — 사용자 설정이 아니다(바꿀 이유가 없는 값은 설정 키로 올리지 않는다, 2026-12-08 결정)
  *  - SPYGLASS_TRG_ / SPYGLASS_CWD__ / SPYGLASS_HOOK_MARKER / SPYGLASS_HOME_DIRNAME: 상수·placeholder 이름
  */
-const NOT_SETTINGS = /^SPYGLASS_(DIR|TEST_\w*|TRG_\w*|CWD__\w*|HOOKS_ROOT|HOOK_MARKER|HOME_DIRNAME)$/;
+const NOT_SETTINGS = /^SPYGLASS_(DIR|TEST_\w*|TRG_\w*|CWD__\w*|HOOKS_ROOT|APP_BUNDLE|HOOK_MARKER|HOME_DIRNAME)$/;
 
 function sources(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

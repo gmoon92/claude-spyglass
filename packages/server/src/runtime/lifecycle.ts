@@ -260,9 +260,9 @@ export function startServer(options: {
   // 데스크톱 앱이 띄운 서버만 — 앱 번들이 지워진 채 120초면 SIGTERM 과 같은 닫기 순서로 내려간다(app-bundle-watch.ts, 5.1 C2).
   //   신호를 자기에게 보내 daemon.gracefulShutdown(이벤트 → close → serve.stop → DB) 한 곳을 그대로 탄다.
   stopBundleWatch?.();
-  stopBundleWatch = startAppBundleWatch(process.env, {
-    onGone: () => {
-      console.warn(`[Server] app bundle ${process.env.SPYGLASS_APP_BUNDLE} is gone for 2 minutes — shutting down`);
+  stopBundleWatch = startAppBundleWatch(undefined, {
+    onGone: (bundlePath) => {
+      console.warn(`[Server] app bundle ${bundlePath} is gone for 2 minutes — shutting down`);
       process.kill(process.pid, 'SIGTERM');
     },
   });
