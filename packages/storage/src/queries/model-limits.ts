@@ -58,18 +58,33 @@ export function getAllModelLimits(db: Database): ModelLimitRow[] {
 export function getObservedMaxContextForModel(db: Database, model: string): number {
   // 테스트 in-memory DB처럼 proxy_requests 테이블 자체가 없는 환경에서도 안전해야 한다.
   // 부재 시 관측치 0 → 호출자(getModelMaxTokens)에서 max(seed, 0) = seed로 자연스럽게 폴백.
-  try {
-    const row = db.query(
-      `SELECT COALESCE(MAX(
-         COALESCE(tokens_input, 0)
-         + COALESCE(cache_creation_tokens, 0)
-         + COALESCE(cache_read_tokens, 0)
-       ), 0) AS observed_max
-       FROM proxy_requests
-       WHERE model = ?`,
-    ).get(model) as { observed_max: number } | undefined;
-    return row?.observed_max ?? 0;
-  } catch {
-    return 0;
+  // 색인이 없는 DB(084 이전 손으로 만든 테스트 표)는 INDEXED BY 가 준비 단계에서 실패하므로 색인 없는 쿼리로 다시 읽는다.
+  for (const sql of [OBSERVED_MAX_SQL_INDEXED, OBSERVED_MAX_SQL]) {
+    try {
+      const row = db.query(sql).get(model) as { observed_max: number } | undefined;
+      return row?.observed_max ?? 0;
+    } catch {
+      // 다음 모양으로
+    }
   }
+  return 0;
 }
+
+/** 관측 컨텍스트 크기 식 — migration 084 idx_proxy_requests_model_context 의 식 칸과 같아야 한다(다르면 플래너가 못 쓴다). */
+const OBSERVED_MAX_SQL = `SELECT COALESCE(MAX(
+     COALESCE(tokens_input, 0)
+     + COALESCE(cache_creation_tokens, 0)
+     + COALESCE(cache_read_tokens, 0)
+   ), 0) AS observed_max
+   FROM proxy_requests
+   WHERE model = ?`;
+
+/**
+ * 같은 쿼리를 식 색인으로 못박은 모양. SQLite 플래너는 통계 표(sqlite_stat1)가 없으면 같은 model= 범위를 가진
+ * idx_proxy_requests_model 을 먼저 고르고 행마다 테이블을 다시 읽는다(운영 사본 opus 2.2만 행 1.4초, bun:sqlite 동기라
+ * 메인 스레드가 멈춤). spyglass 는 ANALYZE 를 돌리지 않아 새 설치 DB 에는 통계가 없다(SQLite 3.51 EXPLAIN QUERY PLAN 실측).
+ */
+const OBSERVED_MAX_SQL_INDEXED = OBSERVED_MAX_SQL.replace(
+  'FROM proxy_requests',
+  'FROM proxy_requests INDEXED BY idx_proxy_requests_model_context',
+);
