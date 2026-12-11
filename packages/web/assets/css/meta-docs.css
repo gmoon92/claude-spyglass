@@ -1310,3 +1310,54 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
    cursor:help)가 그 칸 위에서만 물음표로 바뀌지 않게 행 커서를 물려받는다. 툴팁 문구는 그대로 뜬다. */
 .meta-doc-row.is-clickable [data-tip],
 .meta-doc-row.is-clickable [data-tip] * { cursor: inherit; }
+
+/* ── 문서 건강 5.1 패널(시안 docs-health-detail rel=5.1 의 dd-card·dd-words 등을 dhd-* 로) ──
+   히트율 칸(칸 3 + 칸 2·3), 판정 카드, 설명에 넣을 말·복사, 판정 기록. 상태 색은 쓰지 않는다(K10). */
+.dhd-counts.dhd-counts-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dhd-counts.dhd-counts-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dhd-verdict strong .dhd-count { font-family: var(--font-ui); font-size: 18px; line-height: 28px; }
+.dhd-sec > h3 .dhd-h-aside { margin-left: auto; color: var(--text-3); font-weight: normal; font-size: 11px; }
+.dhd-card { display: grid; gap: 10px; padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--raised); }
+.dhd-q { margin: 0; color: var(--text-1); font-size: 13px; font-weight: 500; word-break: keep-all; }
+.dhd-q b { color: var(--accent); font-weight: 600; }
+.dhd-excerpt { margin: 0; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; }
+.dhd-hit { background: var(--accent-bg-light); color: var(--text-1); border-radius: 2px; padding: 0 2px; }
+.dhd-answers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dhd-answers-inline { display: inline-grid; grid-template-columns: repeat(3, auto); }
+.dhd-answer { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 4px var(--space-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-1); font-size: 12px; cursor: pointer; }
+.dhd-answer:hover, .dhd-answer:focus-visible { background: var(--surface-alt); }
+.dhd-answer[aria-pressed="true"] { border-color: var(--accent-border); }
+.dhd-dev { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: 11px; }
+.dhd-dev dt { color: var(--text-3); }
+.dhd-dev dd { margin: 0; color: var(--text-2); min-width: 0; }
+.dhd-did { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-family: var(--font-data); }
+.dhd-did li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhd-card-foot { display: flex; align-items: center; gap: var(--space-2); }
+.dhd-pager { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; color: var(--text-3); font-size: 11px; }
+.dhd-pager .data-num { margin-right: 4px; }
+.dhd-icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3); cursor: pointer; }
+.dhd-icon-btn:hover:not(:disabled), .dhd-icon-btn:focus-visible { background: var(--surface-alt); color: var(--text-1); }
+.dhd-icon-btn:disabled { opacity: .4; cursor: default; }
+.dhd-done { display: flex; align-items: center; gap: var(--space-2); color: var(--text-2); font-size: 11px; }
+.dhd-done > .dhd-icon { color: var(--text-3); }
+.dhd-done .dhd-more { margin-left: auto; }
+.dhd-empty-line { display: flex; align-items: center; gap: var(--space-2); color: var(--text-2); font-size: 12px; }
+.dhd-empty-line .dhd-more { margin-left: auto; }
+.dhd-sub { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; padding-top: 4px; font-size: 11px; color: var(--text-1); }
+.dhd-sub small { color: var(--text-3); font-weight: normal; }
+.dhd-words { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.dhd-words li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+.dhd-words li:first-child { border-top: 0; }
+.dhd-words b { color: var(--text-1); font-weight: 500; }
+.dhd-words small { color: var(--text-3); font-size: 11px; text-align: right; }
+.dhd-copy-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.dhd-primary { display: inline-flex; align-items: center; gap: 6px; padding: 5px var(--space-3); border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent); color: var(--surface); font-size: 12px; cursor: pointer; }
+.dhd-primary:hover, .dhd-primary:focus-visible { filter: brightness(1.08); }
+.dhd-local, .dhd-copied { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 11px; }
+.dhd-pre { margin: var(--space-2) 0 0; white-space: pre-wrap; font: 11px/1.6 var(--font-data); color: var(--text-2); background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; max-height: 220px; overflow: auto; }
+.dhd-log-row { grid-template-columns: minmax(0, 1fr) auto auto; cursor: default; }
+.dhd-flip { transform: rotate(180deg); }
+.dhd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 1099px) {
+  .dhd-counts.dhd-counts-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
