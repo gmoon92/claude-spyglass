@@ -100,11 +100,26 @@ describe('GET /api/docs-health/docs/:docId/cases', () => {
     expect(body.data.rate.judged_miss).toBe(1);
   });
 
+  it('판정된 사례로 넣을 말·복사용 발췌를 만든다(HR3b) — 설명에 이미 있는 말은 넣지 않는다', async () => {
+    upsertDocVerdict(db.instance, { turn_id: 'T1', kind: 'skill', name: 'commit', verdict: 'yes', judged_at: NOW + 1 });
+    upsertDocVerdict(db.instance, { turn_id: 'T3', kind: 'skill', name: 'commit', verdict: 'yes', judged_at: NOW + 2 });
+    upsertDocVerdict(db.instance, { turn_id: 'T4', kind: 'skill', name: 'commit', verdict: 'no', judged_at: NOW + 3 });
+    const { body } = await get(`/api/docs-health/docs/${commitId}/cases`);
+    const s = body.data.suggest;
+    // 맞음 3개(T1·T2·T3) 모두에 나오는 말은 커밋·메시지뿐이고 둘 다 설명에 있다.
+    expect(s.add_words).toEqual([]);
+    expect(s.missed_excerpts).toHaveLength(3);
+    expect(s.missed_excerpts[0]).toBe('커밋 메시지 작성해 커밋해줘');
+    expect(s.counter_words).toEqual([]); // 아님 1개 — 반례 문턱(2) 미만
+    expect(s.counter_excerpts).toEqual(['로그인 화면 버튼 색 바꿔']);
+  });
+
   it('자동 호출 대상 아님(K2)은 후보 없이 auto_invocable=false', async () => {
     const { body } = await get(`/api/docs-health/docs/${manualId}/cases`);
     expect(body.data.auto_invocable).toBe(false);
     expect(body.data.pending).toEqual([]);
     expect(body.data.rate.judged_miss).toBe(0);
+    expect(body.data.suggest.missed_excerpts).toEqual([]);
   });
 
   it('모르는 문서는 404', async () => {
