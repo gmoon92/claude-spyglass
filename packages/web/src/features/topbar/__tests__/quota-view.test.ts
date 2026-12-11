@@ -7,7 +7,9 @@
  *  - 정상(회색): 5시간 값(없으면 주간). 경고: 막힌 쪽 창(헤더 status 가 난 쪽, 같으면 representative_claim). 막힘: "한도 도달", 값 없음.
  *  - 다시 차는 시각: 오늘이면 15:40, 내일이면 "내일 09:00", 그 뒤면 요일과 시각(개발 문서 6-2).
  *  - 관측이 15분을 넘으면 "○분 전"(관측 지남) — 값은 그대로 둔다(끊긴 동안에도 마지막 수신값, 대응표 6-1⑨).
- *  - 팝오버 줄: 5시간 · 주간(값이 없으면 —), 막힌 쪽만 색.
+ *  - 팝오버 줄: 5시간 · 주간, 막힌 쪽만 색. 값이 없는 창은 서버 window_state 로 가른다(5.0.0 검증 #7):
+ *    reset(리셋이 지나 다음 응답 때 새 값) → "다시 참" 줄 · absent(이 한도가 없는 계정) → 줄 없음 · 옛 서버(모름) → "정보 없음".
+ *    앱이 값을 들고 있는 동안 리셋 시각이 지난 창도 "다시 참"(지난 사용률을 보이지 않는다).
  */
 import { describe, it, expect } from 'vitest';
 import { readQuota, readStatusLimits, quotaChip, resetLabel, STALE_MS } from '../quota-view';
@@ -73,9 +75,22 @@ describe('quotaChip — 칸 한 개', () => {
   it('팝오버 줄 — 5시간·주간, 값 없는 창은 null, 막힌 쪽만 색', () => {
     const c = chip({ five_hour: null, seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } });
     expect(c.rows).toEqual([
-      { name: 'ui:quota.five', pct: null, tone: 'neutral', reset: null },
-      { name: 'ui:quota.week', pct: 99, tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}' },
+      { name: 'ui:quota.five', pct: null, tone: 'neutral', reset: null, empty: 'no-value' },
+      { name: 'ui:quota.week', pct: 99, tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}', empty: null },
     ]);
+  });
+  it('#7 리셋이 지난 창(reset)은 "다시 참" 줄, 이 한도가 없는 창(absent)은 줄을 뺀다', () => {
+    const reset = chip({ five_hour: null, window_state: { five_hour: 'reset', seven_day: 'ok' } });
+    expect(reset.rows.map((r) => [r.name, r.empty])).toEqual([['ui:quota.five', 'refilled'], ['ui:quota.week', null]]);
+    const absent = chip({ five_hour: null, window_state: { five_hour: 'absent', seven_day: 'ok' } });
+    expect(absent.rows.map((r) => r.name)).toEqual(['ui:quota.week']);
+    expect(absent).toMatchObject({ name: 'ui:quota.week', value: '41%' });
+  });
+  it('들고 있는 동안 리셋 시각이 지난 창도 "다시 참" — 지난 사용률을 보이지 않는다', () => {
+    const c = chip({ five_hour: { used_percentage: 62, resets_at: NOW - 60000, status: 'allowed' } });
+    expect(c.rows[0]).toMatchObject({ name: 'ui:quota.five', pct: null, empty: 'refilled', reset: null });
+    // 칸은 값이 살아 있는 주간으로
+    expect(c).toMatchObject({ name: 'ui:quota.week', value: '41%' });
   });
 });
 
@@ -93,6 +108,10 @@ describe('readStatusLimits — 서버 한도 판정(F04 /api/status limits)', ()
     // 결정 A — 한도 칸 판정은 헤더 status(여기선 둘 다 allowed → ok), 429 횟수·마지막 시각은 남긴다
     expect(readStatusLimits(item('throttled', { count_429_1h: 3, last_429_at: NOW - 60000 }))).toMatchObject({ reason: 'ok', count429: 3, last429At: NOW - 60000 });
     expect(readStatusLimits(item('warning', { seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } }))).toMatchObject({ reason: 'warning', bind: 'week' });
+  });
+  it('detail.window_state 를 그대로 읽는다(#7)', () => {
+    const q = readStatusLimits(item('ok', { five_hour: null, window_state: { five_hour: 'absent', seven_day: 'ok' } }))!;
+    expect(quotaChip(q, NOW, 'ko', t).rows.map((r) => r.name)).toEqual(['ui:quota.week']);
   });
   it('값 없음(no-data)·창이 모두 없음이면 null', () => {
     expect(readStatusLimits(item('no-data'))).toBeNull();

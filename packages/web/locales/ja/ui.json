@@ -530,6 +530,8 @@
   "quota.last": "最後",
   "quota.no-value": "情報なし",
   "quota.observed": "{{at}} に観測",
+  "quota.refilled": "リセット済み",
+  "quota.refilled-tip": "リセット時刻を過ぎました。新しい値は次の応答で届きます",
   "quota.rejected": "上限に到達",
   "quota.reset-col-tip": "リセットされる時刻",
   "quota.reset-tip": "{{at}} にリセット",

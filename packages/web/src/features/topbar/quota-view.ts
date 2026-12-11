@@ -19,11 +19,15 @@ export type QuotaReason = 'ok' | 'warning' | 'rejected' | 'throttled';
 type TFunc = (key: string, vars?: Record<string, unknown>) => string;
 
 interface QuotaWindow { pct: number; resetsAt: number; status: string | null }
+/** 창 값이 없는 이유(서버 window_state, #7) — reset: 리셋이 지나 다음 응답 때 새 값 · absent: 이 한도가 없는 계정 · null: 옛 서버(모름). */
+type WindowState = 'ok' | 'reset' | 'absent' | null;
 
 export interface QuotaInput {
   reason: QuotaReason;
   five: QuotaWindow | null;
   week: QuotaWindow | null;
+  fiveState: WindowState;
+  weekState: WindowState;
   /** 막힌 쪽 창(경고·막힘일 때만). */
   bind: 'five' | 'week' | null;
   observedAt: number | null;
@@ -47,10 +51,17 @@ function readWindow(w: unknown): QuotaWindow | null {
   return { pct, resetsAt, status: typeof w.status === 'string' ? w.status : null };
 }
 
+function readState(ws: unknown, key: string): WindowState {
+  const v = isObj(ws) ? ws[key] : null;
+  return v === 'ok' || v === 'reset' || v === 'absent' ? v : null;
+}
+
 export function readQuota(data: unknown): QuotaInput | null {
   if (!isObj(data) || data.state !== 'ok') return null;
   const five = readWindow(data.five_hour);
   const week = readWindow(data.seven_day);
+  const fiveState = readState(data.window_state, 'five_hour');
+  const weekState = readState(data.window_state, 'seven_day');
   if (!five && !week) return null;
   const claim = data.representative_claim === 'five_hour' ? 'five' : data.representative_claim === 'seven_day' ? 'week' : null;
   let bind: 'five' | 'week' | null = null;
@@ -61,7 +72,7 @@ export function readQuota(data: unknown): QuotaInput | null {
   }
   return {
     reason: best === 2 ? 'rejected' : best === 1 ? 'warning' : 'ok',
-    five, week, bind,
+    five, week, fiveState, weekState, bind,
     observedAt: num(data.observed_at),
     count429: null, last429At: null,
   };
@@ -75,7 +86,7 @@ export function readQuota(data: unknown): QuotaInput | null {
 export function readStatusLimits(item: { reason: string; detail: unknown }): QuotaInput | null {
   if (item.reason === 'no-data' || !isObj(item.detail)) return null;
   const d = item.detail;
-  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day });
+  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day, window_state: d.window_state });
   if (!base) return null;
   // 한도 칸 색은 헤더 판정만(기획자 대장 결정 A): 서버 reason 이 throttled(429)여도 창의 헤더 status 로 다시 판정한다 —
   //   429 는 상단 줄 조건 칸이 따로 말하고, 회색으로 덮으면 더 급한 경고가 감춰진다. 429 횟수는 팝오버용으로 남긴다.
@@ -99,7 +110,14 @@ export function resetLabel(resetsAt: number, now: number, locale: string, t: TFu
   return t('ui:quota.weekday-time', { weekday, time });
 }
 
-export interface QuotaRow { name: string; pct: number | null; tone: 'neutral' | 'warning' | 'danger'; reset: string | null }
+export interface QuotaRow {
+  name: string;
+  pct: number | null;
+  tone: 'neutral' | 'warning' | 'danger';
+  reset: string | null;
+  /** 값이 없을 때 무엇을 보일지 — refilled: "다시 참"(리셋이 지남) · no-value: "정보 없음"(옛 서버라 이유를 모름) · 값 있으면 null. */
+  empty: 'refilled' | 'no-value' | null;
+}
 
 export interface QuotaChipView {
   tone: 'neutral' | 'warning' | 'danger';
@@ -115,20 +133,26 @@ export interface QuotaChipView {
 
 export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc): QuotaChipView {
   const colored = q.reason === 'warning' || q.reason === 'rejected';
-  const key: 'five' | 'week' = colored && q.bind ? q.bind : q.five ? 'five' : 'week';
+  // 들고 있는 동안 리셋 시각이 지난 창은 값이 없는 것으로 본다(지난 사용률을 보이지 않는다 — 서버 window_state reset 과 같은 뜻).
+  const live = (k: 'five' | 'week'): QuotaWindow | null => { const x = q[k]; return x && x.resetsAt > now ? x : null; };
+  const key: 'five' | 'week' = colored && q.bind ? q.bind : live('five') ? 'five' : live('week') ? 'week' : q.five ? 'five' : 'week';
   const w = q[key]!;
   const tone = q.reason === 'rejected' ? 'danger' : q.reason === 'warning' ? 'warning' : 'neutral';
   const icon = q.reason === 'rejected' ? 'error' : q.reason === 'warning' ? 'warn' : 'gauge';
   const name = q.reason === 'rejected' ? t('ui:quota.rejected') : t(key === 'five' ? 'ui:quota.five' : 'ui:quota.week');
   const staleMin = q.observedAt !== null && now - q.observedAt > STALE_MS ? Math.round((now - q.observedAt) / 60_000) : null;
-  const row = (k: 'five' | 'week'): QuotaRow => {
-    const x = q[k];
+  const row = (k: 'five' | 'week'): QuotaRow | null => {
+    const x = live(k);
+    const state = k === 'five' ? q.fiveState : q.weekState;
+    // #7 이 한도가 없는 계정(absent)은 줄을 뺀다 — "정보 없음" 으로 남기면 고장처럼 읽힌다.
+    if (!x && !q[k] && state === 'absent') return null;
     const bound = colored && q.bind === k;
     return {
       name: t(k === 'five' ? 'ui:quota.five' : 'ui:quota.week'),
       pct: x ? x.pct : null,
       tone: bound ? (q.reason === 'rejected' ? 'danger' : 'warning') : 'neutral',
       reset: x ? resetLabel(x.resetsAt, now, locale, t) : null,
+      empty: x ? null : q[k] || state === 'reset' ? 'refilled' : 'no-value',
     };
   };
   return {
@@ -136,6 +160,6 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
     value: q.reason === 'rejected' ? null : `${Math.round(w.pct)}%`,
     reset: resetLabel(w.resetsAt, now, locale, t),
     stale: staleMin !== null ? t('ui:quota.stale', { n: staleMin }) : null,
-    rows: [row('five'), row('week')],
+    rows: [row('five'), row('week')].filter((r): r is QuotaRow => r !== null),
   };
 }

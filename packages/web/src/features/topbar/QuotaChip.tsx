@@ -109,11 +109,20 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
         <div className="quota-fly" role="dialog" aria-label={t('ui:quota.aria')}>
           <div className="quota-grid">
             {view.rows.map((r) => (r.pct === null ? (
-              <span key={r.name} className="quota-row" data-quota-row="empty">
-                <span className="q-label">{r.name}</span>
-                <span className="q-val faint" data-tip={t('ui:quota.empty-tip')}>{t('ui:quota.no-value')}</span>
-                <span /><span />
-              </span>
+              r.empty === 'refilled' ? (
+                // #7 리셋 시각이 지나 값을 뺀 창 — 고장이 아니라 다시 찬 상태. 새 값은 다음 응답 때 들어온다.
+                <span key={r.name} className="quota-row" data-quota-row="refilled">
+                  <span className="q-label">{r.name}</span>
+                  <span className="q-val faint" data-tip={t('ui:quota.refilled-tip')}>{t('ui:quota.refilled')}</span>
+                  <span /><span />
+                </span>
+              ) : (
+                <span key={r.name} className="quota-row" data-quota-row="empty">
+                  <span className="q-label">{r.name}</span>
+                  <span className="q-val faint" data-tip={t('ui:quota.empty-tip')}>{t('ui:quota.no-value')}</span>
+                  <span /><span />
+                </span>
+              )
             ) : (
               <span key={r.name} className="quota-row" data-quota-row={r.tone}>
                 <span className="q-label">{r.name}</span>

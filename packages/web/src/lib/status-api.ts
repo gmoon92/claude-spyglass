@@ -65,6 +65,8 @@ export interface GraphStatusDetail {
 export interface LimitsStatusDetail {
   five_hour?: { used_percentage: number; resets_at: number; status: string | null } | null;
   seven_day?: { used_percentage: number; resets_at: number; status: string | null } | null;
+  /** 창 값이 null 인 이유(5.1) — reset: 리셋이 지나 다음 응답 때 새 값 · absent: 이 한도가 없는 계정. 옛 서버에는 없다. */
+  window_state?: { five_hour: 'ok' | 'reset' | 'absent'; seven_day: 'ok' | 'reset' | 'absent' } | null;
   observed_at?: number | null;
   count_429_1h?: number;
   last_429_at?: number | null;
