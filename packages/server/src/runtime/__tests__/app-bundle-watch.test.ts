@@ -58,6 +58,10 @@ describe('startAppBundleWatch — 앱이 띄운 서버만', () => {
     expect(startAppBundleWatch({}, { onGone: () => {} })).toBeNull();
     expect(startAppBundleWatch({ SPYGLASS_APP_BUNDLE: '' }, { onGone: () => {} })).toBeNull();
   });
+  it('App Translocation 임시 경로(/AppTranslocation/)면 지켜보지 않는다 — 앱을 끄면 마운트가 풀려 사라진 것으로 보이므로', () => {
+    const translocated = '/private/var/folders/ab/cd/T/AppTranslocation/0A1B2C3D-0000-1111-2222-333344445555/d/Spyglass.app';
+    expect(startAppBundleWatch({ SPYGLASS_APP_BUNDLE: translocated }, { onGone: () => {} })).toBeNull();
+  });
   it('있으면 주기 확인을 시작하고 멈출 수 있다', () => {
     const stop = startAppBundleWatch({ SPYGLASS_APP_BUNDLE: bundle }, { onGone: () => {}, intervalMs: 60_000 });
     expect(typeof stop).toBe('function');

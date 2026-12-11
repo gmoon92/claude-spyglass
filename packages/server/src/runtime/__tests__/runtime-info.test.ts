@@ -70,6 +70,9 @@ describe('runtime-info', () => {
       expect(writeRuntimeInfo({ port: 45123, host: '127.0.0.1' })).toMatchObject({ appBundle: '/Applications/가나다.app' });
       delete process.env.SPYGLASS_APP_BUNDLE;
       expect(writeRuntimeInfo({ port: 45123, host: '127.0.0.1' })).not.toHaveProperty('appBundle');
+      // App Translocation 임시 경로는 실행마다 바뀐다 — 적지 않는다(옮긴 앱 교체 판단에서 빠짐)
+      process.env.SPYGLASS_APP_BUNDLE = '/private/var/folders/ab/cd/T/AppTranslocation/0A1B2C3D/d/가나다.app';
+      expect(writeRuntimeInfo({ port: 45123, host: '127.0.0.1' })).not.toHaveProperty('appBundle');
     } finally {
       if (saved === undefined) delete process.env.SPYGLASS_APP_BUNDLE; else process.env.SPYGLASS_APP_BUNDLE = saved;
     }

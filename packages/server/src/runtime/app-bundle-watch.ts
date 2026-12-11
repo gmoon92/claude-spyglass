@@ -16,12 +16,25 @@
  *            → [120초 없음] daemon.gracefulShutdown 과 같은 닫기 순서. lifecycle.stopServer 가 확인을 멈춘다.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 
 /** 번들이 사라진 채 이만큼 지나면 내려간다 — 업그레이드(지우고 새 판 놓기)는 수 초라 넉넉히. */
 export const APP_BUNDLE_GRACE_MS = 120_000;
 /** 확인 주기 — 유예보다 충분히 짧게. */
 export const APP_BUNDLE_CHECK_MS = 15_000;
+
+/**
+ * 지켜볼(기록할) 번들 경로 — SPYGLASS_APP_BUNDLE 을 realpath 로 정규화(실패하면 원래 문자열). 없거나 macOS App Translocation
+ * 임시 경로(`/AppTranslocation/`)면 null: 그 경로는 앱을 끄면 마운트가 풀려 사라진 것으로 보이고 실행마다 바뀐다(앱 종료에
+ * 서버가 내려가면 5.0.2 의 "앱을 꺼도 서버 유지" 가 깨진다). 데스크톱 앱도 그 경우 주입하지 않지만 옛 앱 대비로 한 번 더 거른다.
+ */
+export function watchedBundlePath(env: Record<string, string | undefined>): string | null {
+  const raw = env.SPYGLASS_APP_BUNDLE;
+  if (!raw) return null;
+  let p = raw;
+  try { p = realpathSync(raw); } catch { /* 이미 없음·읽기 실패 — 원래 문자열 */ }
+  return p.includes('/AppTranslocation/') ? null : p;
+}
 
 export interface AppBundleWatch {
   /** 지금 시각으로 한 번 확인한다. 내려가야 하면(처음 한 번만) onGone 을 부르고 true. */
@@ -59,7 +72,7 @@ export function startAppBundleWatch(
   env: Record<string, string | undefined>,
   opts: { onGone: () => void; intervalMs?: number; graceMs?: number },
 ): (() => void) | null {
-  const bundlePath = env.SPYGLASS_APP_BUNDLE;
+  const bundlePath = watchedBundlePath(env);
   if (!bundlePath) return null;
   const watch = createAppBundleWatch({ bundlePath, onGone: opts.onGone, graceMs: opts.graceMs });
   const timer = setInterval(() => watch.check(Date.now()), opts.intervalMs ?? APP_BUNDLE_CHECK_MS);
