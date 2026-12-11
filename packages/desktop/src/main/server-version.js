@@ -9,7 +9,11 @@
  *
  * 책임:
  *   - fetchServerVersion: GET /api/version → { version, channel }
- *   - decideServerAction: 순수 함수(테스트 대상) — 버전·채널로 'ok' | 'replace' | 'brew' | 'leave'
+ *   - decideServerAction: 순수 함수(테스트 대상) — 버전·채널·번들 경로로 'ok' | 'replace' | 'brew' | 'leave'
+ *     5.1 C2: 앱 번들 서버가 다른 번들 경로에서 떴으면(앱을 옮김) 같은 버전이어도 replace — 옛 경로를 지켜보는 서버는
+ *     번들이 사라진 채 120초면 스스로 내려가므로(server app-bundle-watch.ts) 붙으면 기록이 끊긴다.
+ *   - appBundlePath: Resources 경로 → 앱 번들 경로(…/X.app)
+ *   - readServerBundle: run/server.json 의 appBundle(앱이 띄운 서버가 띄울 때의 번들 경로)
  *   - stopBundledServer: run/server.json 의 pid 가 **앱 번들 서버 바이너리**일 때만 SIGTERM → 포트가 풀릴 때까지 대기
  *
  * 호출 흐름: server-process.ensureServer → (attach 직후) fetchServerVersion → decideServerAction → [replace] stopBundledServer
@@ -18,6 +22,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 const FETCH_TIMEOUT_MS = 2000;
 const STOP_WAIT_MS = 10_000;
@@ -37,15 +42,32 @@ export async function fetchServerVersion(host, port) {
 }
 
 /**
- * @param {{ server: { version: string, channel: string } | null, appVersion: string }} p
+ * @param {{ server: { version: string, channel: string } | null, appVersion: string, serverBundle?: string | null, appBundle?: string | null }} p
  * @returns {'ok' | 'replace' | 'brew' | 'leave'}
  */
-export function decideServerAction({ server, appVersion }) {
+export function decideServerAction({ server, appVersion, serverBundle = null, appBundle = null }) {
   if (!server) return 'leave';                       // 버전을 모르면 건드리지 않는다
+  // 앱을 옮김 — 앱 번들 서버만. 서버가 번들 경로를 모르면(옛 서버) 버전만 본다.
+  if (server.channel === 'packaged' && serverBundle && appBundle && serverBundle !== appBundle) return 'replace';
   if (server.version === appVersion) return 'ok';
   if (server.channel === 'packaged') return 'replace';
   if (server.channel === 'brew') return 'brew';
   return 'leave';                                    // git(개발 서버) 등
+}
+
+/** 앱 번들 경로 — `…/X.app/Contents/Resources` 에서 두 단계 위. */
+export function appBundlePath(resourcesPath) {
+  return path.resolve(resourcesPath, '..', '..');
+}
+
+/** run/server.json 의 appBundle — 앱이 띄운 서버만 적는다(server runtime-info.ts). 없거나 못 읽으면 null. */
+export function readServerBundle(runtimeFile) {
+  try {
+    const v = JSON.parse(readFileSync(runtimeFile, 'utf8')).appBundle;
+    return typeof v === 'string' && v ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 프로세스 명령줄 — 앱 번들 서버인지 확인용. 실패하면 ''. */

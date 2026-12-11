@@ -29,6 +29,7 @@
 
 import { legacyPortFetch } from './legacy-port';
 import { writeRuntimeInfo, removeRuntimeInfo } from './runtime-info';
+import { startAppBundleWatch } from './app-bundle-watch';
 import {
   SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures,
   migrateSystemRemindersToCas, runVacuumMaintenance, getActiveKey,
@@ -73,6 +74,8 @@ let legacyServers: Array<ReturnType<typeof Bun.serve>> = [];
 let db: SpyglassDatabase | null = null;
 /** 문서 건강 계산 Worker — 서버가 떠 있는 동안 하나. 정지 때 끝낸다. */
 let docsHealthRunner: WorkerRunner | null = null;
+/** 데스크톱 앱이 띄운 서버의 번들 확인 멈춤 함수(app-bundle-watch.ts) — 그 밖의 서버는 null. */
+let stopBundleWatch: (() => void) | null = null;
 
 /**
  * 서버 시작
@@ -254,6 +257,16 @@ export function startServer(options: {
   // 실행 정보(run/server.json) — 셸 훅·claude() 스니펫·데스크톱 앱이 YAML 없이 지금 포트를 찾는다(runtime-info.ts).
   writeRuntimeInfo({ port: server.port ?? port, host });
 
+  // 데스크톱 앱이 띄운 서버만 — 앱 번들이 지워진 채 120초면 SIGTERM 과 같은 닫기 순서로 내려간다(app-bundle-watch.ts, 5.1 C2).
+  //   신호를 자기에게 보내 daemon.gracefulShutdown(이벤트 → close → serve.stop → DB) 한 곳을 그대로 탄다.
+  stopBundleWatch?.();
+  stopBundleWatch = startAppBundleWatch(process.env, {
+    onGone: () => {
+      console.warn(`[Server] app bundle ${process.env.SPYGLASS_APP_BUNDLE} is gone for 2 minutes — shutting down`);
+      process.kill(process.pid, 'SIGTERM');
+    },
+  });
+
   // 옛 포트도 함께 받는다 — 포트를 바꾸기 전에 띄운 Claude 세션은 ANTHROPIC_BASE_URL 로 옛 포트를 계속 쓴다.
   //   브라우저 화면 이동만 새 포트로 301(legacy-port.ts) — 옛 북마크가 옛 포트를 닫은 뒤에도 새 포트로 간다.
   //   포트를 명시해 띄운 경우(테스트·임시 인스턴스)는 옛 포트를 잡지 않는다. 다른 프로그램이 쓰고 있으면 경고만.
@@ -304,6 +317,8 @@ export function startServer(options: {
  */
 export async function stopServer(): Promise<void> {
   // 1. 스케줄러 정리
+  stopBundleWatch?.();
+  stopBundleWatch = null;
   stopMaintenanceSchedule();
   stopVersionCheckSchedule();
   // 문서 건강 Worker — 읽기 전용 핸들이 DB 를 잡고 있으니 DB close 전에 끝낸다.

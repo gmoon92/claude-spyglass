@@ -5,7 +5,8 @@
  *   - 사람이 고치는 설정(config/application.yml)과 프로그램이 찾는 실행 정보를 나눈다.
  *     YAML 을 읽기 어려운 소비자(bash 훅, zsh/bash/fish claude() 스니펫, Electron 앱)는
  *     이 파일 하나에서 "지금 떠 있는 서버의 포트"를 얻는다.
- *   - 내용: `{ "port", "host", "pid", "version", "startedAt" }` 한 줄 JSON.
+ *   - 내용: `{ "port", "host", "pid", "version", "startedAt" }` 한 줄 JSON. 데스크톱 앱이 띄운 서버는 `appBundle`(띄울 때의
+ *     앱 번들 경로, SPYGLASS_APP_BUNDLE)도 적는다 — 옮긴 앱이 붙을 때 번들이 다르면 교체한다(desktop server-version.js, 5.1 C2).
  *     셸 소비자가 jq 없이 `sed` 한 줄로 port 숫자를 뽑을 수 있게 `"port":<숫자>` 를 맨 앞에 둔다.
  *   - 쓰기는 원자적(임시 파일 → rename) — 읽는 쪽이 반쯤 쓴 파일을 보지 않는다.
  *   - 지우기는 자기 pid 가 적힌 파일일 때만 — 뒤이어 뜬 다른 서버의 파일을 지우지 않는다.
@@ -35,6 +36,8 @@ export interface RuntimeInfo {
   pid: number;
   version: string;
   startedAt: string;
+  /** 데스크톱 앱이 띄운 서버만 — 띄울 때의 앱 번들 경로. */
+  appBundle?: string;
 }
 
 /** 실행 정보 파일 경로 — `<home>/run/server.json`. 호출 때마다 SPYGLASS_HOME 을 다시 본다(테스트 격리). */
@@ -63,6 +66,7 @@ export function writeRuntimeInfo(opts: { port: number; host: string }): RuntimeI
     pid: process.pid,
     version: readVersion(),
     startedAt: new Date().toISOString(),
+    ...(process.env.SPYGLASS_APP_BUNDLE ? { appBundle: process.env.SPYGLASS_APP_BUNDLE } : {}),
   };
   const path = runtimeInfoPath();
   const tmp = `${path}.${process.pid}.tmp`;
