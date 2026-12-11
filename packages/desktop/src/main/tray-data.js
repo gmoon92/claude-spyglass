@@ -43,19 +43,20 @@ function heldReset(w) {
 /**
  * @param {unknown} data GET /api/usage/limits 의 data
  * @param {number} now
- * @returns {Limits | null} 보일 창이 하나도 없으면 null(구독 아님·관측 없음·리셋 지남) — ② 와 옆 글자를 숨긴다
+ * @returns {Limits | null} 보일 줄이 하나도 없으면 null(구독 아님·관측 없음·없는 한도뿐) — ② 와 옆 글자를 숨긴다
  */
 export function readLimits(data, now) {
   if (!isObj(data) || data.state !== 'ok') return null;
   const five = readWindow(data.five_hour, now);
   const week = readWindow(data.seven_day, now);
-  if (!five && !week) return null;
   const claim = data.representative_claim === 'five_hour' ? 'five' : data.representative_claim === 'seven_day' ? 'week' : null;
   const ws = isObj(data.window_state) ? data.window_state : {};
   const refilled = {
     five: !five && (ws.five_hour === 'reset' || isObj(data.five_hour)),
     week: !week && (ws.seven_day === 'reset' || isObj(data.seven_day)),
   };
+  // 두 창이 다 리셋 지나도 묶음을 남긴다 — 둘 다 "다시 참"(웹 상단 칸과 같은 판정, C6 대조 Q1). 보일 것이 없을 때만 null.
+  if (!five && !week && !refilled.five && !refilled.week) return null;
   const ra = isObj(data.refilled_at) ? data.refilled_at : {};
   const refilledAt = {
     five: refilled.five ? heldReset(data.five_hour) ?? num(ra.five_hour) : null,

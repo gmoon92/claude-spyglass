@@ -44,7 +44,16 @@ describe('readLimits — 신선한 창만', () => {
     expect(r.refilled.five).toBe(true); // 지난 값 대신 "다시 참"
     expect(r.refilledAt.five).toBe(NOW + 2 * HOUR); // 들고 있던 리셋 시각
     expect(r.week.pct).toBe(41);
-    expect(readLimits(limits({ seven_day: null }), NOW + 3 * HOUR)).toBeNull();
+    // 하나 남은 창도 리셋 시각을 지나면 줄을 지우지 않고 "다시 참"(C6 대조 Q1 — 웹 상단 칸과 같은 판정)
+    const only = readLimits(limits({ seven_day: null }), NOW + 3 * HOUR);
+    expect(only.five).toBeNull();
+    expect(only.refilled).toEqual({ five: true, week: false });
+  });
+  it('C6 Q1 두 창이 다 리셋 지나도 묶음을 남긴다 — 둘 다 "다시 참"', () => {
+    const r = readLimits(limits({ five_hour: null, seven_day: null, window_state: { five_hour: 'reset', seven_day: 'reset' } }), NOW);
+    expect(r).not.toBeNull();
+    expect(r.refilled).toEqual({ five: true, week: true });
+    expect(readLimits(limits({ five_hour: null, seven_day: null, window_state: { five_hour: 'absent', seven_day: 'absent' } }), NOW)).toBeNull();
   });
   it('#7 서버 window_state — reset 이면 다시 참, absent(이 한도 없음)면 줄 없음', () => {
     expect(readLimits(limits({ five_hour: null, window_state: { five_hour: 'reset', seven_day: 'ok' } }), NOW).refilled).toEqual({ five: true, week: false });

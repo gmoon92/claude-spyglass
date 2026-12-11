@@ -96,6 +96,29 @@ describe('quotaChip — 칸 한 개', () => {
   });
 });
 
+describe('5.1 C6 대조 차이(디자이너 4, 09-51-c4-c6.md)', () => {
+  const chip = (over: Record<string, unknown>) => quotaChip(readQuota(limits(over))!, NOW, 'ko', t);
+  it('Q1 두 창이 다 리셋 지나면 칸을 남기고 "다시 참", 팝오버 두 줄 다 "다시 참"', () => {
+    const both = { five_hour: null, seven_day: null, window_state: { five_hour: 'reset', seven_day: 'reset' }, refilled_at: { five_hour: at(11, 9, 30), seven_day: at(11, 8, 0) } };
+    expect(readQuota(limits(both))).not.toBeNull();
+    const c = chip(both);
+    expect(c).toMatchObject({ tone: 'neutral', name: 'ui:quota.five', value: 'ui:quota.refilled', reset: null, refilledAt: '09:30' });
+    expect(c.rows.map((r) => r.empty)).toEqual(['refilled', 'refilled']);
+    // 하나는 리셋 지남·하나는 없는 한도여도 칸은 남는다
+    expect(chip({ five_hour: null, seven_day: null, window_state: { five_hour: 'absent', seven_day: 'reset' } })).toMatchObject({ name: 'ui:quota.week', value: 'ui:quota.refilled', refilledAt: null });
+    // 둘 다 없는 한도·옛 서버(이유 모름)면 지금처럼 칸 없음
+    expect(readQuota(limits({ five_hour: null, seven_day: null, window_state: { five_hour: 'absent', seven_day: 'absent' } }))).toBeNull();
+  });
+  it('Q1 들고 있는 두 창이 다 리셋 시각을 지나도 지난 사용률 대신 "다시 참"', () => {
+    const c = chip({ five_hour: { used_percentage: 62, resets_at: NOW - 60000, status: 'allowed' }, seven_day: { used_percentage: 41, resets_at: NOW - 120000, status: 'allowed' } });
+    expect(c).toMatchObject({ value: 'ui:quota.refilled', reset: null });
+  });
+  it('Q2 5시간 줄이 없으면 출처 툴팁의 5시간 문장을 뺀다', () => {
+    expect(chip({}).fiveListed).toBe(true);
+    expect(chip({ five_hour: null, window_state: { five_hour: 'absent', seven_day: 'ok' } }).fiveListed).toBe(false);
+  });
+});
+
 describe('readStatusLimits — 서버 한도 판정(F04 /api/status limits)', () => {
   const item = (reason: string, detail: Record<string, unknown> = {}) => ({
     reason,
@@ -114,6 +137,11 @@ describe('readStatusLimits — 서버 한도 판정(F04 /api/status limits)', ()
   it('detail.window_state 를 그대로 읽는다(#7)', () => {
     const q = readStatusLimits(item('ok', { five_hour: null, window_state: { five_hour: 'absent', seven_day: 'ok' } }))!;
     expect(quotaChip(q, NOW, 'ko', t).rows.map((r) => r.name)).toEqual(['ui:quota.week']);
+  });
+  it('Q3 서버 판정이면 요청 거절 횟수는 늘 숫자(값이 빠져도 0) — 같은 조건이면 같은 줄', () => {
+    const { count_429_1h: _c, ...noCount } = item('ok').detail;
+    expect(readStatusLimits({ reason: 'ok', detail: noCount })!.count429).toBe(0);
+    expect(readStatusLimits(item('ok', { five_hour: null, window_state: { five_hour: 'absent', seven_day: 'ok' } }))!.count429).toBe(0);
   });
   it('값 없음(no-data)·창이 모두 없음이면 null', () => {
     expect(readStatusLimits(item('no-data'))).toBeNull();

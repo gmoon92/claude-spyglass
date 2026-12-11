@@ -95,14 +95,16 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={t('ui:quota.aria')}
-        // 열린 동안은 툴팁을 숨긴다 — 팝오버 첫 줄을 가린다(디자이너 4 #6).
-        data-tip={open ? undefined : t('ui:quota.reset-tip', { at: view.reset })}
+        // 열린 동안은 툴팁을 숨긴다 — 팝오버 첫 줄을 가린다(디자이너 4 #6). 두 창 다 다시 찬 칸이면 팝오버 줄과 같은 두 줄.
+        data-tip-title={open || view.reset !== null ? undefined
+          : view.refilledAt ? t('ui:quota.refilled-at', { at: view.refilledAt }) : t('ui:quota.refilled-done')}
+        data-tip={open ? undefined : view.reset !== null ? t('ui:quota.reset-tip', { at: view.reset }) : t('ui:quota.refilled-next')}
         onClick={() => setOpen((v) => !v)}
       >
         <ShellIcon name={view.icon} />
         <span className="q-name">{view.name}</span>
         {view.value ? <b className="data-num">{view.value}</b> : null}
-        <small className="data-num">{view.reset}</small>
+        {view.reset !== null ? <small className="data-num">{view.reset}</small> : null}
         {view.stale ? <small className="q-stale" data-tip={t('ui:quota.stale-tip')}>{view.stale}</small> : null}
       </button>
       {open ? (
@@ -144,12 +146,14 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
           {count429 !== null ? (
             <dl className="kv">
               <dt data-tip={t('ui:help.glossary.request-error.desc')}>{t('ui:quota.throttled')}</dt>
-              <dd className="kv-val data-num warning">{t('ui:quota.throttled-count', { count: count429 })}</dd>
+              {/* 0번은 색 없음 — 색은 할 일에만(C6 대조 Q3). */}
+              <dd className={`kv-val data-num${count429 > 0 ? ' warning' : ''}`}>{t('ui:quota.throttled-count', { count: count429 })}</dd>
               <dd className="kv-sub">{t('ui:quota.throttled-window')}</dd>
               {last429At !== null ? (<><dt>{t('ui:quota.last')}</dt><dd className="kv-val data-num">{hhmm(last429At)}</dd><dd className="kv-sub" /></>) : null}
             </dl>
           ) : null}
-          <p className="quota-meta" data-tip={t('ui:quota.source-tip')}>
+          {/* "5시간 창이 언제 시작되는지…" 는 5시간 줄이 있을 때만(C6 대조 Q2 — 그 한도가 없는 계정엔 맞지 않는다). */}
+          <p className="quota-meta" data-tip={view.fiveListed ? t('ui:quota.source-tip') : undefined}>
             {observedAt !== null ? <span className="data-num">{view.stale ?? t('ui:quota.observed', { at: hhmm(observedAt) })}</span> : null}
             <span>{t('ui:quota.source')}</span>
           </p>
