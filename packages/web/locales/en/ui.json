@@ -177,7 +177,7 @@
   "docs-health.flow.hint": "Documents used before and after the selected one. Double-click a card to center it.",
   "docs-health.flow.title": "Linked flow",
   "docs-health.interrupts.before-tip": "Stopped calls were not counted yet in this period.",
-  "docs-health.interrupts.since-before-tip": "Stopped calls are counted from {{date}}. The selected period is earlier, so it is empty.",
+  "docs-health.interrupts.since-before-tip": "Stopped calls are counted from {{date}}.\nThe selected period is entirely before that.",
   "docs-health.interrupts.since-tip": "Stopped calls are counted from {{date}}.",
   "docs-health.judge.broad-note": "This is a broad rule, so it is left out of the fix ranking. Only cases judged Yes count as misses.",
   "docs-health.judge.card.answers": "Verdict",

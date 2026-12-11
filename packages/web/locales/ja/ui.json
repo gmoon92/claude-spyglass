@@ -177,7 +177,7 @@
   "docs-health.flow.hint": "選んだ文書の前後で一緒に使われた文書です。カードをダブルクリックするとその文書を中心にします。",
   "docs-health.flow.title": "連携フロー",
   "docs-health.interrupts.before-tip": "中断を数え始める前の期間です。",
-  "docs-health.interrupts.since-before-tip": "中断は{{date}}から数えます。選んだ期間はそれより前なので空です。",
+  "docs-health.interrupts.since-before-tip": "中断は{{date}}から数えます。\n選んだ期間はすべてそれより前です。",
   "docs-health.interrupts.since-tip": "中断は{{date}}から数えます。",
   "docs-health.judge.broad-note": "広いルールのため、要修正の順位から外しました。「はい」と判定したものだけを見逃しとして数えます。",
   "docs-health.judge.card.answers": "判定",
