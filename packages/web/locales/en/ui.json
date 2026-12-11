@@ -210,7 +210,7 @@
   "filter-bar.tool-call": "Tool call",
   "filter-bar.tool-call-title": "Show only tool execution requests (Read/Write/Bash, etc.)",
   "filter-bar.tool-category": "Tool category",
-  "fix.hook-list": "{{n}} events change",
+  "fix.hook-list": "{{n}} events changed",
   "fix.hook-sentence": "Registers {{n}} events in the Claude Code settings file so new requests are recorded.",
   "fix.hook-sentence-mixed": "Registers {{n}} events in the Claude Code settings file and removes {{m}} old worktree hooks so new requests are recorded.",
   "fix.hook-sentence-retired": "Removes {{m}} old worktree hooks. Hooks from other tools on the same events are kept.",
