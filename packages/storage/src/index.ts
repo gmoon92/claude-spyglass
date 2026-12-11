@@ -306,6 +306,20 @@ export {
   type TurnHitSummaryRow,
 } from './queries/hit-rate/turn-summary';
 
+// 놓침 후보 판정 (5.1 HR3a, Migration 083) — 사람 턴 묶음 × 문서, 365일 요약 정리
+export {
+  upsertDocVerdict,
+  deleteDocVerdict,
+  listDocVerdicts,
+  countJudgedMisses,
+  verdictExcerpt,
+  MISS_VERDICTS,
+  VERDICT_EXCERPT_MAX,
+  type MissVerdict,
+  type DocVerdictKey,
+  type DocVerdictRow,
+} from './queries/hit-rate/miss-judgments';
+
 // 마찰 신호 집계 (GET /api/friction) — claude_events 위의 읽기 전용 집계, 새 테이블 없음
 export {
   getFrictionSummary,
