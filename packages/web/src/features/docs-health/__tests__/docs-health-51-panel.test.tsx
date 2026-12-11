@@ -108,7 +108,7 @@ describe('5.1 순서와 히트율 칸', () => {
     respond = () => ok(casesRaw({ rate: { called: 0, rule_miss: 0, recall_miss: 0, judged_miss: 0, misfire: 0, held: 2 } }));
     await render();
     expect(q('[data-dh51="hit"] .dhd-big')!.getAttribute('data-ratio')).toBe('empty');
-    expect(text()).toContain('ui:docs-health.judge.rate.empty');
+    expect(text()).toContain('ui:docs-health.ratio.empty');
     act(() => root?.unmount());
 
     const { rate: _r, ...noRate } = casesRaw();

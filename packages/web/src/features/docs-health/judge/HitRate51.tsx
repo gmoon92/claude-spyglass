@@ -60,7 +60,7 @@ export function HitRate51({ data, broad, guided, period, hasRule, interruptCell,
               {t('ui:docs-health.ratio.cases', { count: r.total, needed: r.needed })}
             </span>
           ) : null}
-          {r.kind === 'empty' ? <span className="dhd-count dhd-faint" data-tip={t('ui:docs-health.judge.rate.empty-tip')}>{t('ui:docs-health.judge.rate.empty')}</span> : null}
+          {r.kind === 'empty' ? <span className="dhd-count dhd-faint" data-tip={t('ui:docs-health.ratio.empty-tip')}>{t('ui:docs-health.ratio.empty')}</span> : null}
           {r.kind === 'none' ? <span className="dhd-faint" aria-hidden="true">-</span> : null}
         </strong>
         <p>{r.kind === 'rate' || r.kind === 'count' ? t('ui:docs-health.judge.rate.line', { total: r.total, called: r.called }) : period}</p>
