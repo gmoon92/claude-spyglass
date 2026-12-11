@@ -1,6 +1,6 @@
 {
   "name": "@spyglass/desktop",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Electron desktop shell for spyglass — wraps the local Bun server + web dashboard into a macOS-native app",
   "author": "spyglass",
   "type": "module",
