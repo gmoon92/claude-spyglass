@@ -156,6 +156,22 @@ describe('연계 흐름 문구 — 4개 언어', () => {
     for (const lang of LANGS) for (const k of keys) expect(msg(lang, `docs-health.flow.${k}`, 'ui'), `${lang} ${k}`).toBeTruthy();
   });
 
+  it('손으로 한 실행 근거 줄은 문서 이름을 따옴표로 감싸고 "그 문서 대신 손으로" 를 말한다(5.1.0 2차, 조사 붙음 막기)', () => {
+    const quoted = /['‘’“”「」]\{\{b\}\}['‘’“”「」]/;
+    for (const lang of LANGS) expect(msg(lang, 'docs-health.flow.what.manual', 'ui'), lang).toMatch(quoted);
+    expect(msg('ko', 'docs-health.flow.what.manual', 'ui')).toBe("{{a}} 다음 '{{b}}' 문서 대신 손으로 실행");
+    expect(msg('en', 'docs-health.flow.what.manual', 'ui')).toBe("After {{a}}, done by hand instead of '{{b}}'");
+  });
+
+  it('한국어 문구는 문서 이름 바로 뒤에 조사를 붙이지 않는다(받침에 따라 틀림)', () => {
+    const PARTICLE = /\{\{(?:a|b|name)\}\}(?:을|를|이|가|은|는|와|과|의|로|으로)(?:\s|$|[,.])/;
+    const keys = ['sent.child', 'sent.same', 'sent.next', 'sent.co', 'what.skill', 'what.guided', 'what.manual', 'state.empty-title', 'ev-center', 'graph-title', 'graph-aria', 'node-tip'];
+    // 이름 바로 뒤 조사, 또는 띄어 쓴 조사(옛 '{{b}} 를') 둘 다 막는다.
+    const bad = keys.map((k) => [k, msg('ko', `docs-health.flow.${k}`, 'ui') ?? ''] as const)
+      .filter(([, v]) => PARTICLE.test(v) || /\}\} (?:을|를|이|가|은|는|와|과)(?:\s|$)/.test(v));
+    expect(bad).toEqual([]);
+  });
+
   it('문장 문구에 두 문서 자리가 다 있다', () => {
     for (const lang of LANGS) for (const r of ['child', 'same', 'next', 'co']) {
       const s = msg(lang, `docs-health.flow.sent.${r}`, 'ui');
