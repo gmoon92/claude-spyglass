@@ -34,6 +34,11 @@ describe('문서 건강 기간 이름', () => {
       expect(docsHealthPeriodLabel({ type: 'preset', value: v }, 1, t, 'ui:docs-health.strip.period')).toBe(`ui:main.date-filter.${v}.label`);
     }
   });
+  it("'전체' 프리셋은 보관 일수를 알면 메뉴와 같은 '보관 기간 전체(n일)'(셸 C5 대조)", () => {
+    expect(docsHealthPeriodLabel({ type: 'preset', value: 'all' }, 30, t, 'ui:docs-health.strip.period', 30)).toBe('ui:main.date-filter.all.label-days:{"days":30}');
+    expect(docsHealthPeriodLabel({ type: 'preset', value: 'all' }, 30, t, 'ui:docs-health.strip.period')).toBe('ui:main.date-filter.all.label');
+  });
+
   it('사용자 지정·전체(null)는 일수로', () => {
     expect(docsHealthPeriodLabel({ type: 'custom', from: 0, to: 3 * 86_400_000 }, 3, t, 'ui:docs-health.strip.period')).toBe('ui:docs-health.strip.period:{"count":3,"days":3}');
     expect(docsHealthPeriodLabel(null, 30, t, 'ui:docs-health.strip.period')).toBe('ui:docs-health.strip.period:{"count":30,"days":30}');

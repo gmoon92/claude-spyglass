@@ -75,7 +75,7 @@ afterEach(() => {
 describe('5.1 순서와 히트율 칸', () => {
   it('cases 를 기간·프로젝트로 읽고, 히트율 → 판정 카드 → 넣을 말 → 근거 → 규칙 출처 → 판정 기록 → 정보 순서', async () => {
     await render();
-    expect(calls[0].url).toMatch(/^\/api\/docs-health\/docs\/11\/cases\?from=\d+&to=\d+&project=hub$/);
+    expect(calls.find((c) => c.url.includes('/cases'))?.url).toMatch(/^\/api\/docs-health\/docs\/11\/cases\?from=\d+&to=\d+&project=hub$/);
     const order = [...host.querySelectorAll('[data-dh51], .dhd-sec h3, .dhd-fold summary')].map((e) => (e as HTMLElement).dataset.dh51 ?? e.textContent);
     const at = (k: string) => order.findIndex((x) => x?.includes(k));
     expect(at('hit')).toBeLessThan(at('judge'));
