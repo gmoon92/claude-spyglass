@@ -540,6 +540,9 @@
 .fl-top-row > span:nth-child(3), .fl-top-row > span:nth-child(4), .fl-top-head > span:nth-child(5) { text-align: right; }
 .fl-top-head { padding-block: 8px; background: var(--l1-frame); color: var(--text-3); font-size: var(--fs-small); }
 .fl-top-head { border-top: 0; }
+/* 웹에는 시안 기초의 전역 버튼 초기화가 없다 — 줄 버튼이 브라우저 기본 모양(밝은 배경)으로 나오지 않게 여기서 맞춘다. */
+button.fl-top-row { appearance: none; border: 0; border-top: 1px solid var(--edge); background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
+button.fl-top-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 button.fl-top-row:hover { background: var(--l3-raised); }
 .fl-top-row.is-selected { background: var(--l3-raised); box-shadow: inset 3px 0 var(--brand); }
 .fl-top-row .dh-fix-mark { margin-top: 0; }
