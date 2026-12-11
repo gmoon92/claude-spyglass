@@ -66,7 +66,7 @@ describe('#2 문서 표 칸', () => {
   it('문서 칸 = 이름 + 중립 종류 글자(색 알약 없음)', () => {
     const html = render();
     const doc = cells(html, 'commit')[0];
-    expect(doc).toContain('class="meta-doc-name">commit<');
+    expect(doc).toContain('class="meta-doc-name" title="commit">commit<');
     expect(doc).toContain('class="meta-doc-kind">ui:docs-health.kind.skill<');
     expect(html).not.toMatch(/tool-chip-(skill|agent)|meta-doc-type-/);
   });
