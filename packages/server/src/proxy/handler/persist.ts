@@ -3,7 +3,7 @@
  *
  * 책임:
  *  - system_prompts UPSERT(maybeUpsertSystemPrompt) + proxy_requests INSERT
- *    (createProxyRequest) + hook 측 backfillRequestFromProxy 를
+ *    (createProxyRequest) + 중단 표시(markToolUsesInterrupted, 5.1 K12) + hook 측 backfillRequestFromProxy 를
  *    **단일 트랜잭션** 으로 원자화.
  *  - proxy_requests INSERT 컬럼 매핑은 buildPersistArgs 1곳에 집중 — stream/non-stream
  *    분기에서 동일 매핑이 두 번 등장하지 않게.
@@ -20,6 +20,7 @@ import {
   persistProxyToolUses,
   backfillRequestApiRequestIdByToolUse,
   storeProxyPayloadChunks,
+  markToolUsesInterrupted,
   type CreateProxyRequestParams,
 } from '@spyglass/storage';
 import type { RequestMeta, StreamState } from '../types';
@@ -165,6 +166,12 @@ export function persistProxyRequest(
       for (const t of state.toolUses) {
         backfillRequestApiRequestIdByToolUse(db, t.tool_use_id, state.apiRequestId);
       }
+    }
+
+    // 5.1 K12: 사용자가 멈춘 Skill·Agent 는 PostToolUse 가 없다 — 요청 본문의 중단 결과를 tool_use_id 로 잇는다.
+    //   같은 요청이 다시 와도 이미 표시된 행은 건드리지 않는다(markToolUsesInterrupted).
+    if (ctx.reqMeta.interruptedToolUseIds?.length) {
+      markToolUsesInterrupted(db, ctx.sessionId, ctx.reqMeta.interruptedToolUseIds);
     }
 
     // hook 측 미완성 행(model NULL 또는 tokens_source='unavailable')을

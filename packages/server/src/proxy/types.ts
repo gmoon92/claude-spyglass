@@ -47,6 +47,11 @@ export interface RequestMeta {
    * backfill 이 서브에이전트 응답 값을 메인 행에(또는 반대로) 채우지 않게 하는 데 쓴다.
    */
   isSubagent?: boolean | null;
+  /**
+   * 사용자가 멈춘 도구의 tool_use_id(5.1 K12) — 마지막 user 메시지의 중단 표식 + 오류 결과.
+   * persistProxyRequest 가 같은 세션의 Skill·Agent 행에 tool_interrupted 로 잇는다. 없으면 undefined/빈 배열.
+   */
+  interruptedToolUseIds?: string[];
 }
 
 /** Anthropic API usage 구조 (요청·응답 본문에서 추출) */

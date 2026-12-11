@@ -3,6 +3,7 @@
  *
  * 책임:
  *  - getMetaDocTurnStats: 기간 안에 문서(Skill·Agent)가 불린 서로 다른 턴 수와 사용자 중단 수.
+ *    중단은 대기 중(pre_tool) 행도 센다 — 멈춘 호출은 PostToolUse 가 없어 pre_tool 로 남는다(5.1 K12).
  *    카탈로그(listMetaDocsWithUsage)의 "호출" 은 호출 수라, 같은 턴에 세 번 부르면 3 이다 — 문서 건강은 "몇 번의 일" 을 본다.
  *    완료된 호출만 센다(pre_tool 제외 — 카탈로그·stats_meta_usage_hourly 와 같은 규칙).
  *  - getMetaDocLastCalls: 365일 요약(stats_meta_usage_hourly)의 문서별 마지막 호출 시각·호출 수.
@@ -43,17 +44,21 @@ export function getMetaDocTurnStats(db: Database, f: DocTurnStatsFilter): Map<st
     params.push(...m.params);
   }
   // tool_name IN (...) + tool_detail IS NOT NULL 로 부분 인덱스(idx_requests_meta_doc)를 탄다.
+  // 중단은 대기 중(pre_tool) 행도 센다 — 멈춘 호출은 PostToolUse 가 없어 pre_tool 로 남는다(5.1 K12, interrupt-source.ts).
+  //   불린 턴은 지금처럼 완료된 호출만.
   const rows = db.query(`
     SELECT CASE tool_name WHEN 'Agent' THEN 'agent' ELSE 'skill' END AS kind,
            tool_detail AS name,
-           COUNT(DISTINCT session_id || char(0) || COALESCE(turn_id, id)) AS turns,
-           SUM(CASE WHEN tool_interrupted = 1 THEN 1 ELSE 0 END) AS interrupts
+           COUNT(DISTINCT CASE WHEN event_type IS NULL OR event_type != 'pre_tool'
+                               THEN session_id || char(0) || COALESCE(turn_id, id) END) AS turns,
+           COUNT(DISTINCT CASE WHEN tool_interrupted = 1
+                               THEN session_id || char(0) || COALESCE(tool_use_id, id) END) AS interrupts
       FROM requests
      WHERE tool_name IN ('Agent', 'Skill') AND tool_detail IS NOT NULL
-       AND (event_type IS NULL OR event_type != 'pre_tool')
        AND timestamp >= ? AND timestamp <= ?
        ${projectClause}
      GROUP BY tool_name, tool_detail
+    HAVING turns > 0 OR interrupts > 0
   `).all(...params) as Array<{ kind: string; name: string; turns: number; interrupts: number }>;
   const out = new Map<string, DocTurnStats>();
   for (const r of rows) out.set(docKey(r.kind, r.name), { turns: r.turns, interrupts: r.interrupts ?? 0 });
