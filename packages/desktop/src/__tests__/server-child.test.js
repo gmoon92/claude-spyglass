@@ -1,34 +1,27 @@
 /**
- * server-child.test.js — 앱이 띄운 서버의 수명(4.16.2): 앱 종료 때 꺼지고, 준비 전에 실패하면 바로 안다.
+ * server-child.test.js — 앱이 띄우는 서버 프로세스: 준비 전에 실패하면 바로 알고, 앱과 떨어진 프로세스로 뜬다.
  *
- * 재현한 문제(샌드박스 실측):
- *   - 앱이 서버를 `start` 로 띄우면 `start` 가 `serve` 를 detached 로 다시 띄우고 0.1초 만에 끝난다.
- *     앱이 쥔 자식은 사라지고 실제 서버는 PPID 1 로 남아, 앱을 종료해도 서버가 계속 돌았다.
- *   - 포트가 막혀 `serve` 가 0.3초 만에 exit 1("Is port … in use?")로 끝나도, 앱은 30초를 채운 뒤
- *     "did not become ready" 만 보였다.
+ * 배경(4.16.2 실측): 앱이 서버를 `start` 로 띄우면 `start` 가 `serve` 를 detached 로 다시 띄우고 0.1초 만에 끝나,
+ *   포트가 막혀 `serve` 가 0.3초 만에 exit 1("Is port … in use?")로 끝나도 앱은 30초를 채운 뒤 "did not become ready" 만 보였다.
+ *   그래서 앱은 `serve` 를 직접 띄워 준비 전 종료를 바로 안다.
+ * 5.0.2: 앱은 보기 전용 — `serve` 를 앱과 다른 프로세스 그룹으로 띄우고 출력은 파일로 보낸다(앱 종료에 같이 꺼지지 않게).
+ *   앱 단위의 종료·다시 붙기·업데이트 교체는 server-process.test.js 가 가짜 앱으로 확인한다.
  *
- * 가짜 서버(FAKE)는 daemon.ts 의 두 명령을 흉내 낸다: serve = 그 자리에서 listen, start = serve 를 detached 로 띄우고 종료.
- * 포트가 막히면 serve 는 실제 서버처럼 Bun.serve 의 EADDRINUSE 로 exit 1 한다.
+ * 가짜 서버(FAKE)는 daemon.ts serve 를 흉내 낸다: 그 자리에서 listen. 포트가 막히면 실제 서버처럼 Bun.serve 의 EADDRINUSE 로 exit 1.
  */
 import { afterAll, describe, expect, it } from 'bun:test';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { SERVER_COMMAND, createOutputTail, stopChild, waitUntilReady } from '../main/server-child.js';
+import { SERVER_COMMAND, createOutputTail, fileOutputTail, spawnDetachedServer, stopChild, waitUntilReady } from '../main/server-child.js';
 
 const DIR = mkdtempSync(path.join(tmpdir(), 'spyglass-server-child-'));
 const FAKE = path.join(DIR, 'fake-server.js');
 writeFileSync(FAKE, `
-import { spawn } from 'node:child_process';
-const [cmd, port] = process.argv.slice(2);
-if (cmd === 'start') {
-  spawn(process.execPath, [import.meta.path, 'serve', port], { detached: true, stdio: 'ignore' }).unref();
-  console.log('[Server] Started — manual mode');
-  process.exit(0);
-}
+const [, port] = process.argv.slice(2);
 console.log('[Server] booting');
 Bun.serve({ port: Number(port), hostname: '127.0.0.1', fetch: () => new Response(String(process.pid)) });
 console.log('[Server] Running on ' + port);
@@ -66,18 +59,7 @@ describe('서버 명령', () => {
     expect(src).toContain('SERVER_COMMAND');
   });
 
-  it('재현 — start 로 띄우면 자식을 꺼도 서버가 남는다', async () => {
-    const port = await freePort();
-    const { child, tail } = launch('start', port);
-    await ready(child, tail, port).catch(() => {}); // start 는 곧 끝나므로 준비 전 종료로 실패할 수 있다
-    for (let i = 0; i < 40 && !(await probeOf(port)()); i++) await new Promise((r) => setTimeout(r, 50));
-    await stopChild(child, 1000);
-    const pid = Number(await (await fetch(`http://127.0.0.1:${port}/`)).text());
-    leftovers.push(pid);
-    expect(await probeOf(port)()).toBe(true); // 이것이 고친 문제 — serve 로 바꾼 이유
-  });
-
-  it('serve 로 띄우면 준비를 기다리고, 자식을 끄면 서버도 꺼진다', async () => {
+  it('serve 로 띄우면 준비를 기다리고, 준비 실패로 끌 때(stopChild)는 서버도 꺼진다', async () => {
     const port = await freePort();
     const { child, tail } = launch(SERVER_COMMAND, port);
     await ready(child, tail, port);
@@ -85,6 +67,31 @@ describe('서버 명령', () => {
     await stopChild(child, 2000);
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
     expect(await probeOf(port)()).toBe(false);
+  });
+});
+
+describe('spawnDetachedServer — 앱과 떨어진 프로세스', () => {
+  const pgid = (pid) => Number(execFileSync('/bin/ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).trim());
+
+  it('자기 프로세스 그룹으로 뜨고, 출력은 앱 파이프가 아니라 파일로 간다(띄울 때마다 비운다)', async () => {
+    const port = await freePort();
+    const out = path.join(DIR, 'detached.log');
+    writeFileSync(out, 'previous server output\n');
+    const { child, tail } = spawnDetachedServer({ cmd: process.execPath, args: [FAKE, SERVER_COMMAND, String(port)], env: process.env, outputFile: out });
+    leftovers.push(child.pid);
+    try {
+      await ready(child, tail, port);
+      expect(child.stdout).toBeNull();
+      expect(child.stderr).toBeNull();
+      expect(pgid(child.pid)).toBe(child.pid);
+      expect(pgid(child.pid)).not.toBe(pgid(process.pid));
+      const text = readFileSync(out, 'utf8');
+      expect(text).toContain(`[Server] Running on ${port}`);
+      expect(text).not.toContain('previous server output');
+      expect(tail.text()).toContain('[Server] booting');
+    } finally {
+      await stopChild(child, 2000);
+    }
   });
 });
 
@@ -117,6 +124,17 @@ describe('준비 전 실패', () => {
     } finally {
       await stopChild(child, 1000);
     }
+  });
+});
+
+describe('fileOutputTail', () => {
+  it('파일 끝 N 줄과 마지막 오류 줄 — 파일이 없으면 빈 출력', () => {
+    const f = path.join(DIR, 'tail.log');
+    writeFileSync(f, 'a\nerror: Failed to start server. Is port 45277 in use?\n    code: "EADDRINUSE"\nlast');
+    const t = fileOutputTail(f, 2);
+    expect(t.text()).toBe('    code: "EADDRINUSE"\nlast');
+    expect(fileOutputTail(f).errorLine()).toBe('error: Failed to start server. Is port 45277 in use?');
+    expect(fileOutputTail(path.join(DIR, 'missing.log')).text()).toBe('');
   });
 });
 

@@ -15,7 +15,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DESKTOP_TEXT, desktopText } from '../main/desktop-text.js';
-import { quitConfirmOptions, updateDialogOptions } from '../main/quit-guard.js';
+import { updateDialogOptions } from '../main/quit-guard.js';
 import { updateMenuLabel } from '../main/update-offer.js';
 
 const LANGS = ['ko', 'en', 'ja', 'zh'];
@@ -46,17 +46,6 @@ describe('DESKTOP_TEXT', () => {
 });
 
 describe('확인 창은 시스템 언어로', () => {
-  it('종료 확인 — 세션 수가 들어가고 기본 버튼은 취소', () => {
-    for (const lang of LANGS) {
-      const o = quitConfirmOptions(2, lang);
-      expect(o.message).toContain('2');
-      expect(o.buttons).toEqual([DESKTOP_TEXT[lang].quitConfirm.ok, DESKTOP_TEXT[lang].cancel]);
-      expect(o.defaultId).toBe(1);
-    }
-    expect(quitConfirmOptions(2, 'en-US').message).not.toMatch(HANGUL);
-    expect(quitConfirmOptions(2, 'ko-KR').message).toMatch(HANGUL);
-  });
-
   it('업데이트 확인 창(창 안 확인 창을 못 띄울 때) — 영어 시스템에서 한국어가 나오지 않고, 버전·세션 수가 들어간다', () => {
     const info = { version: 'v4.17.0', current: 'v4.16.0', action: 'app', activeSessions: 3 };
     for (const lang of LANGS) {

@@ -15,7 +15,7 @@
  *   - 메뉴 줄 제목·값·보조 정보는 menuItemText 로 label·sublabel(macOS 14.4+, 그 아래는 한 줄 호환안).
  *   - 메뉴가 열려 있는 동안은 다시 그리지 않는다(줄 순서 고정) — 닫힐 때 밀린 것을 반영한다.
  *   - 메뉴 줄의 할 일(open·restart-server·show-recovery·copy-diagnostics·update·quit)을 main.js 가 준 함수로 실행한다.
- *     quit 은 app.quit() — 기존 before-quit(활성 세션 확인, quit-guard.js)을 그대로 거친다.
+ *     quit 은 app.quit() — 앱만 끝나고 서버는 그대로 돈다(앱은 보기 전용, server-process.js). 묻지 않는다.
  *
  * 의존성: electron(Tray·Menu·nativeImage·nativeTheme·systemPreferences·powerMonitor·app), tray-state.js, tray-data.js, tray-poller.js.
  * 호출 흐름: main.js app.whenReady → startTray(ctx) → poller.start
@@ -73,7 +73,7 @@ const SUBLABEL = supportsSublabel(process.platform, typeof process.getSystemVers
 /**
  * @param {{
  *   getOrigin: () => string | null,
- *   getManagedMode: () => string,
+ *   getServerOwner: () => 'app' | 'external' | 'none',
  *   isUpdating: () => boolean,
  *   isMasked: () => boolean,
  *   getUpdate: () => { state: string, version: string | null },
@@ -150,7 +150,7 @@ export function startTray(ctx) {
 
   function judge(now, x) {
     return judgeTray({
-      now, startedAt, updating: ctx.isUpdating(), managedMode: ctx.getManagedMode(),
+      now, startedAt, updating: ctx.isUpdating(), serverOwner: ctx.getServerOwner(),
       serverExited, restartFailed, health: snapshot.health, status: snapshot.status,
       quota: x.quota, attention: x.attention,
     });
@@ -163,7 +163,7 @@ export function startTray(ctx) {
       case 'show-recovery': ctx.actions.showRecovery(); break;
       case 'copy-diagnostics': ctx.actions.copyDiagnostics(); break;
       case 'update': ctx.actions.openUpdate(); break; // 창을 열고 기존 업데이트 확인 창(main.js openUpdateFromTray)
-      case 'quit': app.quit(); break; // before-quit → 활성 세션 확인(quit-guard) → 앱이 띄운 서버만 멈춘다
+      case 'quit': app.quit(); break; // 앱만 끝난다 — 서버는 계속 돈다
       default: break;
     }
   }
@@ -195,7 +195,7 @@ export function startTray(ctx) {
     tray.setToolTip(trayTooltip(j.shape, locale));
     const u = ctx.getUpdate();
     const rows = trayMenuRows(j, {
-      now, managedMode: ctx.getManagedMode(), locale,
+      now, locale,
       limits: x.limits, today: x.today, attention: x.attention, masked: ctx.isMasked(),
       update: (u.state === 'available' || u.state === 'failed') && u.version ? { version: u.version, failed: u.state === 'failed' } : null,
     });
@@ -229,7 +229,7 @@ export function startTray(ctx) {
   setTimeout(render, 31_000).unref?.();
 
   return {
-    /** 앱이 띄운 서버가 앱 모르게 끝났다 — 바로 끊김. */
+    /** 앱이 켜져 있는 동안 이번에 띄운 서버가 끝났다 — 바로 끊김. */
     serverExited() { serverExited = true; restartFailed = false; render(); poller.checkNow().catch(() => {}); },
     /** 업데이트 진행 상태 등 바깥 상태가 바뀌었다. */
     refresh() { render(); },

@@ -31,7 +31,6 @@ export function pickLang(locale) {
 export const DESKTOP_TEXT = {
   ko: {
     ok: '확인',
-    cancel: '취소',
     close: '닫기',
     later: '나중에',
     notify: {
@@ -62,23 +61,6 @@ export const DESKTOP_TEXT = {
       detail: '켜 두면 재부팅 뒤에도 Claude Code 기록이 끊기지 않습니다. 나중에 시스템 설정 › 일반 › 로그인 항목에서 바꿀 수 있습니다.',
       open: '시작할 때 열기',
       dontOpen: '열지 않기',
-    },
-    quitConfirm: {
-      title: 'Claude Spyglass 종료',
-      message: (n) => `지금 프록시를 쓰는 Claude 세션 ${n}개가 끊깁니다.`,
-      detail: '종료하면 이 세션들의 다음 요청부터 실패합니다.\n세션을 끝내고 다시 시작하면 spyglass 없이 바로 연결됩니다.',
-      ok: '그래도 종료',
-    },
-    quitStop: {
-      message: '종료하면 기록이 멈춥니다.',
-      detail: '다시 켜면 그때부터 다시 기록합니다.',
-      ok: '종료',
-    },
-    quitDetach: {
-      title: '아이콘 닫기',
-      message: '창과 아이콘이 닫힙니다.',
-      detail: '이미 떠 있던 서버가 계속 돌아 기록은 계속됩니다.',
-      ok: '닫기',
     },
     updateDialog: {
       title: (v) => `새 버전 v${v} 로 업데이트할 수 있습니다`,
@@ -139,10 +121,9 @@ export const DESKTOP_TEXT = {
       /** ⑤ 업데이트 — 버전은 배지. */
       update: '업데이트',
       updateFailed: '업데이트 실패',
-      /** ⑥⑦ — 제품명 없이. 기록 영향 설명은 종료 확인 창(quit-guard)이 맡는다. */
+      /** ⑥⑦ — 제품명 없이. 앱은 보기 전용이라 종료해도 기록은 계속되고, 확인 창도 없다. */
       open: '열기',
       quit: '종료',
-      quitExternal: '아이콘 닫기',
       /** 지난 시간. */
       justNow: '방금',
       minutesAgo: (n) => `${n}분 전`,
@@ -185,7 +166,6 @@ export const DESKTOP_TEXT = {
   },
   en: {
     ok: 'OK',
-    cancel: 'Cancel',
     close: 'Close',
     later: 'Later',
     notify: {
@@ -216,23 +196,6 @@ export const DESKTOP_TEXT = {
       detail: 'Keeping it on means Claude Code records continue after a restart. You can change this later in System Settings › General › Login Items.',
       open: 'Open at Login',
       dontOpen: "Don't Open",
-    },
-    quitConfirm: {
-      title: 'Quit Claude Spyglass',
-      message: (n) => `${n} Claude session(s) using the proxy will be cut off.`,
-      detail: 'If you quit, their next requests will fail.\nEnd those sessions and start them again to connect directly without spyglass.',
-      ok: 'Quit anyway',
-    },
-    quitStop: {
-      message: 'Quitting stops recording.',
-      detail: 'Recording starts again when you reopen the app.',
-      ok: 'Quit',
-    },
-    quitDetach: {
-      title: 'Close icon',
-      message: 'The window and icon will close.',
-      detail: 'The server that was already running keeps going, so recording continues.',
-      ok: 'Close',
     },
     updateDialog: {
       title: (v) => `Spyglass v${v} is ready to install`,
@@ -287,7 +250,6 @@ export const DESKTOP_TEXT = {
       updateFailed: 'Update failed',
       open: 'Open',
       quit: 'Quit',
-      quitExternal: 'Close icon',
       justNow: 'just now',
       minutesAgo: (n) => `${n} min ago`,
       hoursAgo: (n) => `${n} hr ago`,
@@ -328,7 +290,6 @@ export const DESKTOP_TEXT = {
   },
   ja: {
     ok: 'OK',
-    cancel: 'キャンセル',
     close: '閉じる',
     later: '後で',
     notify: {
@@ -359,23 +320,6 @@ export const DESKTOP_TEXT = {
       detail: 'オンにすると、再起動後も Claude Code の記録が途切れません。あとでシステム設定 › 一般 › ログイン項目で変更できます。',
       open: 'ログイン時に開く',
       dontOpen: '開かない',
-    },
-    quitConfirm: {
-      title: 'Claude Spyglass を終了',
-      message: (n) => `プロキシを使っている Claude セッション ${n} 件が切断されます。`,
-      detail: '終了すると、これらのセッションの次のリクエストから失敗します。\nセッションを終えて起動し直すと、spyglass を通さずにそのまま接続されます。',
-      ok: 'それでも終了',
-    },
-    quitStop: {
-      message: '終了すると記録が止まります。',
-      detail: 'もう一度開くと、そこから記録を再開します。',
-      ok: '終了',
-    },
-    quitDetach: {
-      title: 'アイコンを閉じる',
-      message: 'ウィンドウとアイコンを閉じます。',
-      detail: 'すでに動いていたサーバーは動き続けるので、記録は続きます。',
-      ok: '閉じる',
     },
     updateDialog: {
       title: (v) => `新しいバージョン v${v} にアップデートできます`,
@@ -430,7 +374,6 @@ export const DESKTOP_TEXT = {
       updateFailed: 'アップデート失敗',
       open: '開く',
       quit: '終了',
-      quitExternal: 'アイコンを閉じる',
       justNow: 'たった今',
       minutesAgo: (n) => `${n}分前`,
       hoursAgo: (n) => `${n}時間前`,
@@ -471,7 +414,6 @@ export const DESKTOP_TEXT = {
   },
   zh: {
     ok: '好',
-    cancel: '取消',
     close: '关闭',
     later: '稍后',
     notify: {
@@ -502,23 +444,6 @@ export const DESKTOP_TEXT = {
       detail: '开启后，重启后 Claude Code 的记录也不会中断。之后可以在系统设置 › 通用 › 登录项中更改。',
       open: '登录时打开',
       dontOpen: '不打开',
-    },
-    quitConfirm: {
-      title: '退出 Claude Spyglass',
-      message: (n) => `${n} 个正在使用代理的 Claude 会话将被中断。`,
-      detail: '退出后，这些会话从下一个请求起将会失败。\n结束这些会话并重新启动后，会不经过 spyglass 直接连接。',
-      ok: '仍然退出',
-    },
-    quitStop: {
-      message: '退出后将停止记录。',
-      detail: '重新打开后会从那时起继续记录。',
-      ok: '退出',
-    },
-    quitDetach: {
-      title: '关闭图标',
-      message: '窗口和图标将关闭。',
-      detail: '原本已在运行的服务器会继续运行，因此记录会继续。',
-      ok: '关闭',
     },
     updateDialog: {
       title: (v) => `可以更新到新版本 v${v}`,
@@ -573,7 +498,6 @@ export const DESKTOP_TEXT = {
       updateFailed: '更新失败',
       open: '打开',
       quit: '退出',
-      quitExternal: '关闭图标',
       justNow: '刚刚',
       minutesAgo: (n) => `${n} 分钟前`,
       hoursAgo: (n) => `${n} 小时前`,

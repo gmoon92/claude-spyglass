@@ -8,7 +8,7 @@
  * 책임:
  *   1) Bun spyglass 서버 준비 보장 (server-process.ensureServer).
  *   2) 보안 베스트 프랙티스를 적용한 BrowserWindow 생성 — contextIsolation/sandbox/noNodeIntegration.
- *   3) macOS 네이티브 라이프사이클 처리 — window-all-closed(non-quit), activate(re-open), before-quit(graceful).
+ *   3) macOS 네이티브 라이프사이클 처리 — window-all-closed(non-quit), activate(re-open), before-quit(서버는 그대로 둔다).
  *   4) 외부 origin 이동/팝업 차단 (보안).
  *
  * 의존성:
@@ -26,11 +26,11 @@
  *                      → startAutoUpdate(serverOrigin)  (서버 시작 실패면 주소 없이 → GitHub 직접 확인) → 시작 실패 창
  *   app.on('window-all-closed')  → macOS 외에서만 quit. macOS 는 메뉴 막대에 남고 Dock 아이콘만 숨긴다(dock-sync.js)
  *   app.on('activate')·second-instance → 창 열기(메뉴 막대 아이콘이 가려졌을 때의 대체 진입점)
- *   메뉴 막대(tray.js) → 판정·메뉴 ①⑥⑦, 서버 다시 시작·복구 안내·진단 정보 복사, ⑦ 은 app.quit()(아래 before-quit)
+ *   메뉴 막대(tray.js) → 판정·메뉴 ①⑥⑦, 서버 다시 시작·복구 안내·진단 정보 복사, ⑦ 은 app.quit()(묻지 않고 앱만 끝남)
  *   ipcMain 'app:login-item:get'·'app:login-item:set' → 로그인 시 시작(login-item.js)
  *   첫 창·첫 업데이트 확인 뒤 → askLoginAfter → login-ask.js askLoginItemOnce(패키징 macOS 첫 실행에 한 번 묻기, 5.0.0 C1)
  *   ipcMain 'app:privacy-mask' → 화면 가리기 상태(메뉴 막대 ④ 이름 가림) · 메뉴 막대 ⑤ → openUpdateFromTray
- *   app.on('before-quit')        → (종료 확인 창 — 기록 영향, quit-guard.js) → shutdownServer (spawned 모드만)
+ *   app.on('before-quit')        → setQuitting 만. 앱은 보기 전용이라 서버를 끄지 않고 묻지도 않는다(server-process.js)
  *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'(UpdateInfo 모양)
  *   ipcMain 'update:get-state' → 세션 수를 새로 세어 UpdateInfo
  *   ipcMain 'update:apply'     → 창 안 확인 창을 쓰는 화면이면 applyUpdate(이미 확인함), 옛 화면이면 openUpdateDialog(macOS 확인)
@@ -41,12 +41,12 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } fr
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureServer, shutdownServer, getManagedMode, onManagedExit } from './server-process.js';
+import { ensureServer, getManagedMode, getServerChannel, getServerOwner, onManagedExit } from './server-process.js';
 import { buildAppMenu } from './menu.js';
 import {
   startAutoUpdate, setBrewServer, isRelaunchingForUpdate, updateOffer, applyUpdate, openUpdateDialog, refreshActiveSessions, setQuitting,
 } from './auto-updater.js';
-import { countActiveProxySessions, shouldConfirmQuit, quitConfirmOptions, restartCutsSessions } from './quit-guard.js';
+import { countActiveProxySessions, restartCutsSessions } from './quit-guard.js';
 import { resolveServerAddress, DEFAULT_PORT } from './settings.js';
 import { startupErrorHtml } from './startup-error.js';
 import { startTray } from './tray.js';
@@ -237,7 +237,7 @@ async function openUpdateFromTray() {
 function copyDiagnostics() {
   clipboard.writeText([
     `Claude Spyglass ${app.getVersion()} (${process.platform} ${process.arch})`,
-    `server: ${serverOrigin ?? 'none'} · mode: ${getManagedMode()}`,
+    `server: ${serverOrigin ?? 'none'} · mode: ${getManagedMode()} · owner: ${getServerOwner()}`,
     lastServerError ?? 'no server error recorded',
   ].join('\n'));
 }
@@ -280,7 +280,7 @@ const updateUi = {
   openInWindow: openDialogInWindow,
   isForeground: () => BrowserWindow.getFocusedWindow() !== null,
   // 이 업데이트가 다시 시작하는 서버를 거치는 세션만 센다 — 붙은 서버를 그대로 두고 앱만 다시 열면 세션은 끊기지 않는다.
-  activeSessions: async (plan) => (restartCutsSessions(plan, getManagedMode()) && serverOrigin
+  activeSessions: async (plan) => (restartCutsSessions(plan, getServerChannel()) && serverOrigin
     ? (await countActiveProxySessions(serverOrigin)) ?? 0
     : 0),
   // brew services restart 직후 서버가 다시 뜰 때까지 잠깐 기다렸다 화면을 다시 불러온다.
@@ -366,7 +366,7 @@ app.whenReady().then(async () => {
     // 메뉴 막대는 서버 준비 전부터 보인다(판정 전 모양) — 창을 닫아도 남아 기록 상태를 보인다.
     tray = startTray({
       getOrigin: () => serverOrigin,
-      getManagedMode,
+      getServerOwner,
       isUpdating: () => updateOffer.rendererState().state === 'installing' || isRelaunchingForUpdate(),
       isMasked: () => privacyMask ?? true,
       getUpdate: () => updateOffer.rendererState(),
@@ -414,39 +414,11 @@ app.on('activate', () => {
   if (started && BrowserWindow.getAllWindows().length === 0) openWindow('/');
 });
 
-// graceful shutdown — spawned 모드일 때만 Bun child SIGTERM.
-//   그 전에 확인 창이 기록 영향을 말한다(quit-guard.js): 앱이 띄운 서버면 "끊기는 세션 n개" 또는 "기록이 멈춥니다",
-//   이미 떠 있던 서버(attached)면 "아이콘 닫기 · 기록은 계속됩니다". 업데이트 재시작·서버 없음은 묻지 않는다.
-let shuttingDown = false;
-let confirming = false;
-app.on('before-quit', async (event) => {
-  // 종료 요청 표시 — 업데이트·서버 맞추기 확인 창이 열려 있으면 그 창이 사용자 클릭 없이 끝나도 brew 를 돌리지 않는다
-  //   (auto-updater setQuitting). 사용자가 아래 종료 확인을 취소하면 다시 끈다.
+// 종료 — 앱은 보기 전용이다. 앱이 띄운 서버도 앱과 떨어진 프로세스라 그대로 돌고(프록시를 쓰는 Claude 세션이 계속 거친다),
+//   끊기는 것이 없으므로 묻지 않는다. 종료 요청 표시만 한다 — 업데이트·서버 맞추기 확인 창이 열려 있으면 그 창이
+//   사용자 클릭 없이 끝나도 brew 를 돌리지 않는다(auto-updater setQuitting).
+app.on('before-quit', () => {
   setQuitting(true);
-  if (shuttingDown) return;
-  event.preventDefault();
-  if (confirming) return; // 확인 창이 열린 채 다시 종료를 누른 경우 — 창을 겹쳐 띄우지 않는다
-  confirming = true;
-  try {
-    const managedMode = getManagedMode();
-    const relaunching = isRelaunchingForUpdate();
-    // 세션 수는 앱이 띄운 서버일 때만 센다(문구 — 끊기는 세션 수). 외부 서버·업데이트 재시작이면 API 를 부르지 않는다.
-    const count = managedMode === 'spawned' && !relaunching && serverOrigin
-      ? await countActiveProxySessions(serverOrigin)
-      : null;
-    if (shouldConfirmQuit({ managedMode, relaunching, count })) {
-      const { response } = await dialog.showMessageBox(quitConfirmOptions(count, app.getLocale(), managedMode));
-      if (response !== 0) { setQuitting(false); return; } // 취소 — 앱을 계속 쓴다
-    }
-  } finally {
-    confirming = false;
-  }
-  shuttingDown = true;
-  try {
-    await shutdownServer();
-  } finally {
-    app.exit(0);
-  }
 });
 
 // 다중 인스턴스 방지 — 두 번째 인스턴스는 첫 번째를 활성화하고 자기 자신 종료.

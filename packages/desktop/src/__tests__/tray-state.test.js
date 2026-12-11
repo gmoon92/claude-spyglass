@@ -43,13 +43,13 @@ function status({ hooks = 'ok', hooksReason = 'receiving', disk = 'ok', proxy = 
   };
 }
 
-/** 판정 입력 — 기본은 앱이 띄운 서버, 응답 정상. */
+/** 판정 입력 — 기본은 앱이 다시 띄울 수 있는 서버(serverOwner 'app'), 응답 정상. */
 function input(over = {}) {
   return {
     now: NOW,
     startedAt: NOW - 10 * MIN,
     updating: false,
-    managedMode: 'spawned',
+    serverOwner: 'app',
     serverExited: false,
     restartFailed: false,
     health: { lastOkAt: NOW - 30_000, consecutiveFailures: 0 },
@@ -83,10 +83,18 @@ describe('judgeTray — 모양 4개, 겹치면 앞이 보인다', () => {
     expect(judgeTray(input({ health: { lastOkAt: NOW - 70_000, consecutiveFailures: 1 } })).shape).toBe('normal');
   });
 
-  it('연속 두 번 실패 — 앱이 띄운 서버면 "기록이 멈췄습니다", 외부 서버면 "서버가 응답하지 않습니다"', () => {
+  it('연속 두 번 실패 — 앱이 다시 띄울 수 있는 서버면 "수집 다시 시작", 외부 서버(brew·개발)면 "서버 연결 확인"', () => {
     const down = { lastOkAt: NOW - 3 * MIN, consecutiveFailures: 2 };
     expect(judgeTray(input({ health: down }))).toMatchObject({ shape: 'offline', line: 'server-stopped', lastOkAt: NOW - 3 * MIN });
-    expect(judgeTray(input({ health: down, managedMode: 'attached' }))).toMatchObject({ shape: 'offline', line: 'external-down' });
+    expect(judgeTray(input({ health: down, serverOwner: 'external' }))).toMatchObject({ shape: 'offline', line: 'external-down' });
+  });
+
+  it('앱이 예전에 띄우고 남긴 앱 번들 서버에 붙었다가 내려가도(앱이 띄운 서버가 아니어도) "수집 다시 시작" — 서버가 없어도 같다', () => {
+    const down = { lastOkAt: NOW - 3 * MIN, consecutiveFailures: 2 };
+    // 앱 번들 서버에 붙음 = getServerOwner 'app'(server-process.js), 서버 없음 = 'none'
+    for (const serverOwner of ['app', 'none']) {
+      expect(judgeTray(input({ health: down, serverOwner }))).toMatchObject({ shape: 'offline', line: 'server-stopped' });
+    }
   });
 
   it('앱이 띄운 서버의 종료를 관측하면 바로 끊김, 다시 시작이 실패하면 그 줄', () => {
@@ -122,7 +130,7 @@ describe('judgeTray — 모양 4개, 겹치면 앞이 보인다', () => {
 const flat = (rs) => rs.map((r) => (r.type === 'separator' ? '—' : [r.label, r.value ?? '', r.detail ?? '']));
 
 describe('trayMenuRows — ①⑥⑦ (1단계 줄, 수정 시안 문구)', () => {
-  const rows = (j, over = {}) => trayMenuRows(j, { now: NOW, managedMode: 'spawned', locale: 'ko', ...over });
+  const rows = (j, over = {}) => trayMenuRows(j, { now: NOW, locale: 'ko', ...over });
 
   it('정상 — ① 제목 "정상" + 부제목 "마지막 기록 3분 전" → 홈, 구분선, ⑥ 열기 ⌘O, ⑦ 종료 ⌘Q', () => {
     const rs = rows(judgeTray(input()));
@@ -132,8 +140,10 @@ describe('trayMenuRows — ①⑥⑦ (1단계 줄, 수정 시안 문구)', () =>
     expect(rs[3]).toMatchObject({ accelerator: 'CommandOrControl+Q', action: { type: 'quit' } });
   });
 
-  it('외부 서버에 붙어 있으면 ⑦ 은 "아이콘 닫기"(기록 영향 설명은 메뉴에 두지 않는다)', () => {
-    expect(rows(judgeTray(input({ managedMode: 'attached' })), { managedMode: 'attached' }).at(-1).label).toBe('아이콘 닫기');
+  it('⑦ 은 서버가 누구 것이든 "종료" 하나 — 앱은 보기 전용이라 앱을 꺼도 기록은 계속된다', () => {
+    for (const serverOwner of ['app', 'external', 'none']) {
+      expect(rows(judgeTray(input({ serverOwner }))).at(-1)).toMatchObject({ label: '종료', action: { type: 'quit' } });
+    }
   });
 
   it('훅 — "이벤트 수집 고치기" + 부제목 마지막 확인 → 설정의 훅 구역', () => {
@@ -153,8 +163,8 @@ describe('trayMenuRows — ①⑥⑦ (1단계 줄, 수정 시안 문구)', () =>
   });
 
   it('외부 서버 응답 없음 — "서버 연결 확인" → 복구 안내', () => {
-    const j = judgeTray(input({ managedMode: 'attached', health: { lastOkAt: NOW - 3 * MIN, consecutiveFailures: 2 } }));
-    expect(rows(j, { managedMode: 'attached' })[0]).toMatchObject({ label: '서버 연결 확인', detail: '마지막 확인 3분 전', action: { type: 'show-recovery' } });
+    const j = judgeTray(input({ serverOwner: 'external', health: { lastOkAt: NOW - 3 * MIN, consecutiveFailures: 2 } }));
+    expect(rows(j)[0]).toMatchObject({ label: '서버 연결 확인', detail: '마지막 확인 3분 전', action: { type: 'show-recovery' } });
   });
 
   it('수집 공백은 홈, 디스크는 설정, 첫 실행은 "시작하기" + "첫 기록 대기"', () => {
@@ -250,7 +260,7 @@ describe('trayBesideText — 아이콘 옆 글자는 한도 경고일 때만', (
 
 describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', () => {
   const j2 = (over = {}) => judgeTray(input({ now: T0, startedAt: T0 - 10 * MIN, health: { lastOkAt: T0, consecutiveFailures: 0 }, status: status({ lastEventAt: T0 - 3 * MIN }), ...over }));
-  const rows = (j, over = {}) => trayMenuRows(j, { now: T0, managedMode: 'spawned', locale: 'ko', limits: LIMITS, today: { ratio: 1.3, sessions: 7 }, attention: [], masked: false, update: null, ...over });
+  const rows = (j, over = {}) => trayMenuRows(j, { now: T0, locale: 'ko', limits: LIMITS, today: { ratio: 1.3, sessions: 7 }, attention: [], masked: false, update: null, ...over });
 
   it('정상 — 묶음마다 구분선: ① / ② 주간·5시간(값 배지, 부제목 다시 차는 시각) / ③ 오늘 / ⑥⑦', () => {
     expect(flat(rows(j2()))).toEqual([
@@ -390,7 +400,7 @@ describe('trayIcon — 주의·끊김만 색 점(밝은·어두운 막대 두 �
 describe('⑤ 업데이트 실패(검증 4) — 사라지지 않고 "업데이트 실패" 로 남는다(웹 상단 줄 U-3 과 같은 뜻)', () => {
   it('실패면 "업데이트 실패" + 버전, 누르면 같은 확인 창(다시 시도)', () => {
     const j = judgeTray(input());
-    const rs = trayMenuRows(j, { now: NOW, managedMode: 'spawned', locale: 'ko', update: { version: 'v4.18.0', failed: true } });
+    const rs = trayMenuRows(j, { now: NOW, locale: 'ko', update: { version: 'v4.18.0', failed: true } });
     const row = rs.find((r) => r.label === '업데이트 실패');
     expect(row).toMatchObject({ value: 'v4.18.0', action: { type: 'update' } });
   });
@@ -398,7 +408,7 @@ describe('⑤ 업데이트 실패(검증 4) — 사라지지 않고 "업데이�
 
 describe('③ 평소 이 시각엔 거의 안 씀(기획 대장 결정 msg_40eaff73a547)', () => {
   it('quiet 면 배수 배지 없이 "오늘 사용량" + 부제목 "평소 이 시각엔 거의 안 씀"', () => {
-    const rs = trayMenuRows(judgeTray(input()), { now: NOW, managedMode: 'spawned', locale: 'ko', today: { ratio: null, sessions: 2, quiet: true } });
+    const rs = trayMenuRows(judgeTray(input()), { now: NOW, locale: 'ko', today: { ratio: null, sessions: 2, quiet: true } });
     const row = rs.find((r) => r.label === '오늘 사용량');
     expect(row).toMatchObject({ detail: '평소 이 시각엔 거의 안 씀', action: { type: 'open', path: '/' } });
     expect(row.value).toBeUndefined();

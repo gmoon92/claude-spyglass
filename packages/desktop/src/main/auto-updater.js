@@ -64,7 +64,7 @@ let ui = {
   onServerRestarted: async () => {},
 };
 /**
- * 앱 종료 요청이 들어왔는가 — main.js before-quit 가 켜고, 사용자가 종료 확인을 취소하면 끈다.
+ * 앱 종료 요청이 들어왔는가 — main.js before-quit 가 켠다(앱 종료는 묻지 않으므로 다시 끄는 일은 없다).
  * 확인 창이 열린 채 종료 요청이 오면 모달이 사용자 클릭 없이 끝나는데, 부모 창 없는 macOS 확인 창은 그 결과(
  * NSModalResponseCancel = 0)를 첫 버튼(= 진행)과 구별하지 못한다(Electron message_box_mac.mm — runModal 반환값을
  * 그대로 response 로 넘긴다). 그래서 response 만 믿지 않고, 종료 중이면 확인 뒤에도 brew 를 돌리지 않는다.
@@ -112,10 +112,10 @@ function notify(title, body, onClick) {
   } catch { /* 알림 실패는 업데이트 흐름과 무관 */ }
 }
 
-/** 업데이트 재시작 중인가 — main.js before-quit 가 "활성 세션이 끊깁니다" 확인을 건너뛰는 데 쓴다. */
+/** 업데이트 재시작 중인가 — 메뉴 막대(main.js isUpdating)가 다시 여는 몇 초 동안 판정 전 모양을 보인다. */
 let relaunchingForUpdate = false;
 
-/** 업데이트를 마친 재시작 진입점(유일). 새 앱이 곧 서버를 다시 띄우므로 종료 확인 없이 진행한다. */
+/** 업데이트를 마친 재시작 진입점(유일). 서버는 남고, 새 앱이 옛 버전 앱 번들 서버면 새 번들 서버로 바꾼다(server-process ensureServer). */
 function relaunchForUpdate() {
   relaunchingForUpdate = true;
   app.relaunch();
@@ -127,7 +127,7 @@ export function isRelaunchingForUpdate() {
   return relaunchingForUpdate;
 }
 
-/** 종료 요청 표시 — main.js before-quit(켜기)·종료 확인 취소(끄기). */
+/** 종료 요청 표시 — main.js before-quit 가 켠다. */
 export function setQuitting(on) {
   quitting = on === true;
 }
@@ -258,7 +258,7 @@ export async function applyUpdate() {
     updateOffer.setPhase('restart');
     if (p.relaunch) {
       handedOff = true;
-      relaunchForUpdate(); // 확인은 설치 전에 받았다 — before-quit 는 다시 묻지 않는다
+      relaunchForUpdate(); // 확인은 설치 전에 받았다(세션 수 포함 — quit-guard restartCutsSessions)
       return;
     }
     await ui.onServerRestarted();

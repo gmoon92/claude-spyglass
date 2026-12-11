@@ -2,8 +2,9 @@
  * stop-guard.ts — `spyglass stop` 전에 프록시를 쓰는 활성 Claude 세션을 확인한다(ux-clarity B4).
  *
  * 책임:
- *   서버를 끄면 그 서버를 ANTHROPIC_BASE_URL 로 쓰는 세션의 API 호출이 실패한다. 데스크톱 종료(quit-guard.js)·
+ *   서버를 끄면 그 서버를 ANTHROPIC_BASE_URL 로 쓰는 세션의 API 호출이 실패한다. 데스크톱 업데이트(quit-guard.js)·
  *   웹 업데이트(routes/version.ts activeSessionsGate)와 같은 기준으로 CLI 도 끄기 전에 묻는다.
+ *   (데스크톱 앱 종료는 서버를 끄지 않으므로 묻지 않는다 — 앱은 보기 전용, packages/desktop/src/main/server-process.js)
  *   - 세션 수는 떠 있는 서버의 GET /api/proxy/active-sessions 로 읽는다(판정 규칙은 storage 단일 출처).
  *   - 수를 모르면(서버 무응답) 묻지 않는다 — 고장 난 서버를 끄는 길을 막지 않는다.
  *   - 터미널이 아니면 물을 수 없으므로 끄지 않고 --force 를 안내한다.
