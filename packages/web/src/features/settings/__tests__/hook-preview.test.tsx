@@ -16,7 +16,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { LANGS, msg } from '../../../test-support/locales';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { SettingsSheet, type DiagnosticBundle, type PreviewDeps } from '../SettingsSheet';
-import { diffText } from '../InstallPreviewPanel';
+import { diffText, hookSummary } from '../InstallPreviewPanel';
 import { runFix, runHookUndo, type FixDeps } from '../fix-actions';
 import { ApiError, fetchHookUndo, hookApply, hookPreview, hookRestore } from '../hooks-api';
 import type { HookPreviewData } from '../types';
@@ -143,6 +143,22 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     expect(li.dataset.kind).toBe('removed');
     expect(li.textContent).toContain(`${K}.preview.kind-removed`);
     expect($('[data-line="hooks"] .hook-preview-diff pre')!.textContent).toBe(`WorktreeCreate\n- ${SPY}`);
+  });
+
+  it('옛 워크트리 훅 정리만 있으면 요약 문장이 등록 문구가 아니고 접기 제목이 추가가 아니다', async () => {
+    const retired = withItem('hooks', { level: 'error', reason: 'retired-hooks' }, STATUS_EXAMPLE);
+    const onlyRetired = preview({
+      diff: { applied: [], modified: [], preserved: [], retired: ['WorktreeCreate', 'WorktreeRemove'], spyglassDir: 'unchanged', spyglassDirAfter: '/s' },
+      changes: [
+        { event: 'WorktreeCreate', kind: 'replaced', removed: [SPY], added: [], foreignRemoved: [] },
+        { event: 'WorktreeRemove', kind: 'removed', removed: [SPY], added: [], foreignRemoved: [] },
+      ],
+    });
+    await mount(retired, { hook: hookDeps({ hookPreview: vi.fn(async () => onlyRetired) }) });
+    await click('[data-line="hooks"] .sheet-line-action');
+    const panel = $('[data-line="hooks"] [data-install-preview]')!;
+    expect(panel.querySelector('.fix-sentence')!.textContent).toBe('ui:fix.hook-sentence-retired');
+    expect(panel.querySelector('details.fold summary')!.textContent).toBe('ui:fix.hook-list');
   });
 
   it('[취소] 하면 쓰지 않고 닫힌다', async () => {
@@ -339,5 +355,35 @@ describe('E2 문구 키 — 4개 언어', () => {
   ];
   it.each(LANGS)('%s', (lang) => {
     for (const key of KEYS) expect(msg(lang, `ui:settings-view.sheet.${key}`), key).toBeTypeOf('string');
+  });
+});
+
+describe('hookSummary — 고치기 요약 문장이 등록과 옛 훅 정리를 나눠 센다', () => {
+  const retiredDiff = (retired: string[]) => ({ applied: [], modified: [], preserved: [], retired, spyglassDir: 'unchanged', spyglassDirAfter: '/s' });
+  const change = (event: string, kind: 'added' | 'replaced' | 'removed' | 'unchanged') => ({ event, kind, removed: [], added: [], foreignRemoved: [] });
+
+  it('정리만: 다른 도구 훅이 남아 "바꿈" 인 WorktreeCreate 도 정리로 센다', () => {
+    const s = hookSummary(preview({ diff: retiredDiff(['WorktreeCreate', 'WorktreeRemove']), changes: [change('WorktreeCreate', 'replaced'), change('WorktreeRemove', 'removed')] }));
+    expect(s).toEqual({ sentenceKey: 'ui:fix.hook-sentence-retired', n: 0, m: 2, changed: 2 });
+  });
+
+  it('섞임: 등록 n 과 정리 m 이 둘 다', () => {
+    const s = hookSummary(preview({ diff: retiredDiff(['WorktreeRemove']), changes: [change('Stop', 'added'), change('PreToolUse', 'replaced'), change('SessionStart', 'unchanged'), change('WorktreeRemove', 'removed')] }));
+    expect(s).toEqual({ sentenceKey: 'ui:fix.hook-sentence-mixed', n: 2, m: 1, changed: 3 });
+  });
+
+  it('등록만: 지금 문장 그대로(옛 서버 응답처럼 diff.retired 가 없어도)', () => {
+    expect(hookSummary(preview())).toEqual({ sentenceKey: 'ui:fix.hook-sentence', n: 2, m: 0, changed: 2 });
+  });
+
+  it('접기 제목은 추가가 아니라 바뀌는 이벤트 수 — 지우는 이벤트도 들어 있다', () => {
+    expect(msg('ko', 'ui:fix.hook-list')).not.toContain('추가');
+    expect(msg('en', 'ui:fix.hook-list')).not.toContain('added');
+  });
+
+  it.each(LANGS)('%s: 요약 문장 3개·접기 제목 문구가 있다', (lang) => {
+    for (const key of ['ui:fix.hook-sentence', 'ui:fix.hook-sentence-mixed', 'ui:fix.hook-sentence-retired', 'ui:fix.hook-list']) {
+      expect(msg(lang, key), key).toBeTypeOf('string');
+    }
   });
 });

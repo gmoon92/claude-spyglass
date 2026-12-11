@@ -50,14 +50,36 @@ const KIND_KEYS: Readonly<Record<string, string>> = {
   removed: 'ui:settings-view.sheet.preview.kind-removed',
 };
 
+/**
+ * 훅 칸 요약 문장 — 등록(n)과 옛 워크트리 훅 정리(m)를 나눠 센다.
+ *   m 은 서버 diff.retired(은퇴 이벤트 중 spyglass 훅을 지운 것)다. kind 'removed' 만 세면 다른 도구 훅이 남아
+ *   '바꿈' 인 이벤트가 빠진다. n = 바뀌는 이벤트 중 은퇴 이벤트가 아닌 것. changed = 접기 제목의 바뀌는 이벤트 수.
+ */
+export function hookSummary(data: HookPreviewData): { sentenceKey: string; n: number; m: number; changed: number } {
+  const changed = data.changes.filter((c) => c.kind !== 'unchanged');
+  const retired = new Set(data.diff.retired ?? []);
+  const m = changed.filter((c) => retired.has(c.event)).length;
+  const n = changed.length - m;
+  const sentenceKey = m === 0 ? SENTENCE_KEYS.register : n === 0 ? SENTENCE_KEYS.retired : SENTENCE_KEYS.mixed;
+  return { sentenceKey, n, m, changed: changed.length };
+}
+
+/** 요약 문장 키 — 리터럴로 둬 언어리소스 검사가 찾는다. */
+const SENTENCE_KEYS = {
+  register: 'ui:fix.hook-sentence',
+  mixed: 'ui:fix.hook-sentence-mixed',
+  retired: 'ui:fix.hook-sentence-retired',
+} as const;
+
 /** 훅 칸 — 한 문장(굵게) + 경고. 목록·원문은 버튼 아래 접힘(FixFolds). */
 function HookBlock({ t, data }: { t: T; data: HookPreviewData }): ReactElement {
   const changed = data.changes.filter((c) => c.kind !== 'unchanged');
+  const summary = hookSummary(data);
   const foreign = changed.flatMap((c) => c.foreignRemoved.map((line) => `${c.event}: ${line}`));
   return (
     <div className="fix-block" data-hook-section>
       <p className="fix-sentence">
-        <b>{data.noop ? <span data-preview-noop>{t(`${P}.noop`)}</span> : t(`${F}.hook-sentence`, { n: changed.length })}</b>
+        <b>{data.noop ? <span data-preview-noop>{t(`${P}.noop`)}</span> : t(summary.sentenceKey, { n: summary.n, m: summary.m })}</b>
       </p>
       {data.unreadable && <p className="fix-warn" data-preview-unreadable><ShellIcon name="warn" />{t(`${P}.unreadable`)}</p>}
       {data.diff.spyglassDir !== 'unchanged' && (
