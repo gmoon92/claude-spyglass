@@ -26,8 +26,8 @@ import { SortHead, type SortState } from '../../components/design-system/markers
 import { SkeletonRows } from '../../components/Skeleton';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import type { AgentModelUse, AgentModels } from './subagent-models';
-import type { DocHealthRow, DocRuleResult } from '../../lib/docs-health-api';
-import { BroadRuleTag } from '../docs-health/parts';
+import { rateRatio, type DocHealthRow, type DocRuleResult } from '../../lib/docs-health-api';
+import { BroadRuleTag, RatioText } from '../docs-health/parts';
 import { InterruptValue, useInterruptsHeadTip } from '../docs-health/interrupt-count';
 import { fmtDayTime } from '../../lib/formatters';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
@@ -80,6 +80,9 @@ export interface MetaDocsCatalogProps {
 // tip: 뜻이 숫자만으로 드러나지 않는 칸에만 단다. 실제 모델은 정렬하지 않는다(모델 이름 순서는 뜻이 없다).
 const HEADERS: Array<{ key: MetaDocSortKey | null; label: string; cls: string; tip?: string }> = [
   { key: 'name', label: 'ui:docs-health.catalog.col-doc', cls: '' },
+  // 제때 불림(5.1 기획 결정, 서버 필드 rate) — 문서 바로 다음 첫 숫자 열. 정렬은 하지 않는다(손볼 문서 먼저인 기본 순서 그대로).
+  //   열 이름·툴팁은 상세 패널 칸과 같은 키(judge.rate.label·label-tip) — 화면 이름이 바뀌어도 한 곳만 고친다.
+  { key: null, label: 'ui:docs-health.judge.rate.label', cls: 'num', tip: 'ui:docs-health.judge.rate.label-tip' },
   { key: 'turns', label: 'ui:docs-health.catalog.col-turns', cls: 'num', tip: 'ui:docs-health.catalog.col-turns-tip' },
   { key: 'rule_misses', label: 'ui:docs-health.catalog.col-misses', cls: 'num', tip: 'ui:docs-health.catalog.col-misses-tip' },
   { key: 'failures', label: 'ui:docs-health.catalog.col-failures', cls: 'num' },
@@ -93,6 +96,7 @@ const HEADERS: Array<{ key: MetaDocSortKey | null; label: string; cls: string; t
 //   이름이 잘리지 않는다(5.0.1 대조 #2, 예전엔 경로 칸을 숨겨야 이름이 풀렸다).
 const COL_CLASSES = [
   'meta-doc-col-doc',
+  'meta-doc-col-rate',
   'meta-doc-col-turns',
   'meta-doc-col-misses',
   'meta-doc-col-failures',
@@ -170,6 +174,26 @@ function FailuresCell({ failures, invocations }: { failures: number; invocations
   );
 }
 
+/** 모델이 부르는 문서 종류 — 이 밖(CLAUDE.md·rules 등)은 제때 불림을 세지 않는다. */
+const CALLABLE_KINDS = new Set(['skill', 'agent', 'command']);
+
+/**
+ * 제때 불림 칸(5.1) — 서버 docs[].rate 를 그대로 표기만 고른다(K5, 색 없음 K10).
+ * 문서 건강을 아직 못 읽었거나 옛 서버(rate 없음)면 '—'. 부르는 문서가 아니면 '—' + 툴팁, K2·명령은 '직접 부름'.
+ */
+function RateCell({ type, registered, doc }: { type: string; registered: boolean; doc: DocHealthRow | null | undefined }): ReactElement {
+  const { t } = useTranslation();
+  if (!CALLABLE_KINDS.has(type)) return <Na tip={t('ui:docs-health.catalog.rate-not-callable')} />;
+  // 옛 이름(미등록 호출) — 설명이 없어 놓침을 셀 수 없다.
+  if (!registered) return <Na tip={t('ui:docs-health.catalog.rate-unregistered')} />;
+  if (!doc) return <Na />;
+  if (type === 'command' || doc.auto_invocable === false) {
+    return <span className="meta-doc-rate-manual dhd-faint">{t('ui:docs-health.catalog.rate-manual')}</span>;
+  }
+  if (!doc.rate) return <Na />;
+  return <RatioText r={rateRatio(doc.rate)} />;
+}
+
 /**
  * 규칙 놓침 칸 — 규칙이 있으면 손으로 한 사람 턴 수(넓은 규칙이면 꼬리표), 규칙이 없으면 '—' 와 툴팁 "규칙 없음".
  * 문서 건강을 아직 못 읽었으면(rules=null) '—'. 0 도 '—'. 색은 쓰지 않는다(K10).
@@ -231,6 +255,10 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   // 문서 id → 규칙 결과·불린 턴. 정렬(rule_misses·turns)과 칸이 같이 쓴다.
   const rules = useMemo(
     () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.rule] as const)) : null),
+    [healthDocs],
+  );
+  const docById = useMemo(
+    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d] as const)) : null),
     [healthDocs],
   );
   const turnsById = useMemo(
@@ -379,6 +407,9 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                     </span>
                   </span>
                 </span>
+              </td>
+              <td className="num">
+                <RateCell type={String(r.type ?? '').toLowerCase()} registered={r.id != null} doc={docById && typeof r.id === 'number' ? docById.get(r.id) : null} />
               </td>
               <td className="num">
                 <TurnsCell turns={typeof r.turns === 'number' ? r.turns : null} calls={inv} registered={r.id != null} />
