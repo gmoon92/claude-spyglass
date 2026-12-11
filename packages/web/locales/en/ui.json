@@ -126,7 +126,7 @@
   "docs-health.detail.tab.evidence": "Misses",
   "docs-health.detail.tab.flow": "Linked flow",
   "docs-health.detail.turn-basis": "per turn",
-  "docs-health.detail.turn-basis-tip": "These numbers count turns a person typed. Several calls in one turn count once. This differs from Calls (times) in the table.",
+  "docs-health.detail.turn-basis-tip": "These numbers count person turns. Several calls in one turn count once. This differs from Calls (times) in the table.",
   "docs-health.detail.unused.body": "You decide whether to keep or delete it. No files are changed.",
   "docs-health.detail.unused.line": "Not called for {{days}} days",
   "docs-health.detail.unused.title": "Cleanup candidate",

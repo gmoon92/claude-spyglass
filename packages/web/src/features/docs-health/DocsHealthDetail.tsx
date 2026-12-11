@@ -430,11 +430,19 @@ function Facts({ row, merged, tokens, data }: { row: DocHealthRow; merged: numbe
 
 /**
  * '턴 기준' 표지(5.0.1 기획 확인 #4) — 판정 숫자는 호출 횟수가 아니라 사람 턴 수라는 것을 숫자 옆에 밝힌다.
- * 표의 '호출(번)' 과 단위가 다르다. 뜻 문장은 F09 용어 도움말(help.glossary.person-turn)이 합쳐지면 그 키로 바꾼다.
+ * 툴팁은 용어 도움말과 같은 사람 턴 문장(help.glossary.person-turn 제목·뜻) 다음 줄에 표의 '호출(번)' 과 단위가 다르다는 것(5.1 C9).
  */
 function TurnBasis(): ReactElement {
   const { t } = useTranslation();
-  return <small className="dhd-basis" data-tip={t('ui:docs-health.detail.turn-basis-tip')}>{t('ui:docs-health.detail.turn-basis')}</small>;
+  return (
+    <small
+      className="dhd-basis"
+      data-tip-title={t('ui:help.glossary.person-turn.term')}
+      data-tip={`${t('ui:help.glossary.person-turn.desc')}\n${t('ui:docs-health.detail.turn-basis-tip')}`}
+    >
+      {t('ui:docs-health.detail.turn-basis')}
+    </small>
+  );
 }
 
 function Count({ label, value, tip }: { label: string; value: number; tip?: string }): ReactElement {

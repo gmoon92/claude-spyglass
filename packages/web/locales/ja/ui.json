@@ -126,7 +126,7 @@
   "docs-health.detail.tab.evidence": "見逃しの根拠",
   "docs-health.detail.tab.flow": "連携フロー",
   "docs-health.detail.turn-basis": "ターン単位",
-  "docs-health.detail.turn-basis-tip": "この数は人が直接入力したターンの数です。1 ターンで何度呼んでも 1 回と数えます。表の呼び出し(回)とは単位が違います。",
+  "docs-health.detail.turn-basis-tip": "判定の数は人のターンの数です。1 ターンで何度呼んでも 1 回と数えます。表の呼び出し(回)とは単位が違います。",
   "docs-health.detail.unused.body": "残すか消すかはご自身で決めてください。ファイルは変更しません。",
   "docs-health.detail.unused.line": "{{days}} 日間呼ばれていません",
   "docs-health.detail.unused.title": "整理の候補です",
