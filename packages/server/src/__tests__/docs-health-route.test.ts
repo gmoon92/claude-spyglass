@@ -12,7 +12,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createEvent, createSession, createRequest } from '@spyglass/storage';
+import { SpyglassDatabase, createEvent, createSession, createRequest, upsertMetaDocument } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache } from '../hit-rate/service';
 import { warmDocsHealth } from '../routes/docs-health';
@@ -137,6 +137,20 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     const commit = body.data.docs.find((d: any) => d.name === 'commit');
     expect(commit.rule).toMatchObject({ called_turns: 1, manual_turns: 1, held_turns: 0, hit_rate: 0.5 });
     expect(body.data.summary.needs_fix).toBe(2); // commit·push 놓침
+  });
+
+  it('세션이 없는 프로젝트의 문서 위치도 project_alias_no 에 번호가 있다(5.0.1 E5 빈틈)', async () => {
+    // 카탈로그 스캔이 기록한 위치 — 이 프로젝트에서 세션이 열린 적은 없다.
+    const lonely = join(TEST_DIR, 'lonely-proj');
+    upsertMetaDocument(db.instance, {
+      type: 'skill', name: 'tidy', source: 'projectSettings', source_root: lonely, file_path: join(lonely, '.claude/skills/tidy/SKILL.md'),
+      description: '정리', user_invocable: false, frontmatter_json: null, seen_at: NOW,
+    });
+    clearDocsHealthCache();
+    const { body } = await get();
+    const tidy = body.data.docs.find((d: any) => d.name === 'tidy');
+    expect(tidy.locations.map((l: any) => l.project)).toEqual(['lonely-proj']);
+    expect(body.data.project_alias_no['lonely-proj']).toBeNumber();
   });
 
   it('서명이 한 단어(curl)인 규칙은 rules·rule_hits 행에 broad: true', async () => {
