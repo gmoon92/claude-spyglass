@@ -128,6 +128,44 @@ describe('findMissCandidates', () => {
     expect(of(r, 'commit')!.recall_miss).toBe(0);
   });
 
+  it('겹침이 없어 빠진 다시 부름은 recall_no_overlap 로 센다(개발자 표)', () => {
+    const p = human('로그인 화면 버튼 색 바꿔');
+    const next = human('/commit', { direct_doc: 'commit' });
+    const r = findMissCandidates({ prompts: [p, next], docs: [COMMIT], calls: [] });
+    expect(of(r, 'commit')!.recall_miss).toBe(0);
+    expect(of(r, 'commit')!.recall_no_overlap).toBe(1);
+  });
+
+  it('프롬프트에 문서 이름이 그대로 나오면 겹침 — 다른 낱말이 없어도 다시 부름', () => {
+    const p = human('commit 좀');
+    const next = human('/commit', { direct_doc: 'commit' });
+    const r = findMissCandidates({ prompts: [p, next], docs: [COMMIT], calls: [] });
+    expect(of(r, 'commit')!.recall_miss).toBe(1);
+  });
+
+  it('같은 묶음 뒤 프롬프트의 /이름 도 다시 부름 — 불린 묶음으로 세어 docRate 가 뺀다(이중 계산 없음)', () => {
+    const p = human(ASK);
+    const same = { ...human('/commit', { direct_doc: 'commit' }), turn_id: p.turn_id };
+    const r = findMissCandidates({ prompts: [p, same], docs: [COMMIT], calls: [] });
+    const d = of(r, 'commit')!;
+    expect(d.recall_miss).toBe(1);
+    expect(d.called_turns).toBe(1);
+    expect(d.candidates).toHaveLength(0);
+  });
+
+  it('바로 다음이 아닌 묶음의 /이름 은 다시 부름이 아니다', () => {
+    const p = human(ASK);
+    const between = human('로그인 화면 버튼 색 바꿔');
+    const later = human('/commit', { direct_doc: 'commit' });
+    const r = findMissCandidates({ prompts: [p, between, later], docs: [COMMIT], calls: [] });
+    expect(of(r, 'commit')!.recall_miss).toBe(0);
+  });
+
+  it('자동으로 분류된 턴 수를 summary.auto_turns 로 준다', () => {
+    const r = findMissCandidates({ prompts: [human(ASK), auto(), auto()], docs: [COMMIT], calls: [] });
+    expect(r.summary.auto_turns).toBe(2);
+  });
+
   it('같은 글을 여러 번 붙여 넣은 사례는 한 번만(최근 것)', () => {
     const a = human(ASK);
     const b = human(ASK, { session_id: 's2' });

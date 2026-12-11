@@ -77,6 +77,12 @@ export interface DocCasesData {
   pending: PendingCase[];
   judged: JudgedCase[];
   rate: { called: number; rule_miss: number; recall_miss: number; judged_miss: number; misfire: number; held: number };
+  /**
+   * 개발자 표(2차)에만 보이는 빠진 수 — 히트율 분모에 들어가지 않는다.
+   *  - auto_turns: 자동으로 분류돼 사람 턴에서 빠진 턴(알림·도구가 넣은 지시, 기간 전체)
+   *  - recall_no_overlap: `/이름` 으로 다시 불렀지만 앞 프롬프트와 겹침이 없어 놓침에 넣지 않은 묶음(이 문서)
+   */
+  excluded: { auto_turns: number; recall_no_overlap: number };
   /** 2절(HR3b) — 판정이 부족하면 빈 배열. */
   suggest: { add_words: string[]; counter_words: string[]; missed_excerpts: string[]; counter_excerpts: string[] };
 }
@@ -193,6 +199,10 @@ export function buildDocCases(input: DocCasesInput): DocCasesData {
         held: rule?.held_turns ?? 0,
       };
     })(),
+    excluded: {
+      auto_turns: miss.summary.auto_turns ?? 0,
+      recall_no_overlap: autoInvocable ? (missDoc?.recall_no_overlap ?? 0) : 0,
+    },
     // 2절(HR3b): 판정된 사례의 발췌(원문 후보가 있으면 원문, 없으면 판정 행의 80자 요약)로만 만든다. K2 문서는 놓침이 없으니 없음.
     suggest: autoInvocable ? buildSuggest(judged.map((j) => ({ verdict: j.verdict, text: j.excerpt })), doc.description) : emptySuggest(),
   };

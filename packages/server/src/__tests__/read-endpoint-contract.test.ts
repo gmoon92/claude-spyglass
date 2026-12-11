@@ -161,7 +161,7 @@ const CONTRACTS: Contract[] = [
     required: [
       'doc_id', 'auto_invocable', 'description_empty', 'description', 'human_turns', 'human_turns_min', 'direct_calls',
       'pending', 'judged', 'rate', 'rate.called', 'rate.rule_miss', 'rate.recall_miss', 'rate.judged_miss', 'rate.misfire',
-      'rate.held', 'suggest', 'suggest.add_words', 'suggest.counter_words', 'suggest.missed_excerpts', 'suggest.counter_excerpts',
+      'rate.held', 'excluded', 'excluded.auto_turns', 'excluded.recall_no_overlap', 'suggest', 'suggest.add_words', 'suggest.counter_words', 'suggest.missed_excerpts', 'suggest.counter_excerpts',
     ],
   },
   {
