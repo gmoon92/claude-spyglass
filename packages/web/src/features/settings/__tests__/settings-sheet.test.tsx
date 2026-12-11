@@ -222,7 +222,7 @@ describe('SettingsSheet', () => {
       expect(row('saved').previousElementSibling).toBe(row('used'));
       expect(row('saved').querySelector('.storage-kv-label')!.getAttribute('data-tip')).toBe('ui:help.glossary.compression-saved.desc');
       expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('03:00');
-      expect(row('last-cleanup').querySelector('.storage-kv-sub')!.textContent).toContain('cleaned-sessions');
+      expect(row('last-cleanup').querySelector('.storage-kv-sub')!.textContent).toContain('cleaned-older');
       expect(row('retention').textContent).toContain('retention-raw');
       // [자세히] — 잴 수 없는 항목·하루 증가 빈 상태.
       expect(section.querySelector('details.storage-details')).not.toBeNull();
@@ -246,8 +246,36 @@ describe('SettingsSheet', () => {
       expect($('[data-storage-section]')!.textContent).toContain('ui:settings-view.sheet.storage.failed');
     });
 
+    it('[오래된 기록 정리…](5.1 B1) — 정리 API 가 있는 서버만 단추, 정리 중이면 "정리 중" 단추가 창 대신 안내 한 줄', async () => {
+      // 옛 서버 응답(cleanup_job 키 없음) — 단추 없음.
+      await mount(ALL_OK, { storageFetcher: async () => USAGE });
+      expect($('[data-cleanup-open]')).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(container);
+
+      const running = {
+        id: 1, days: 7, cutoff: 1, state: 'running' as const, step: 2 as const, failed_step: null, error: null, started_at: 1, finished_at: null,
+        expected_sessions: 3, deleted_sessions: null, backup: null, backup_skipped: false, freed_bytes: null, unreclaimed_bytes: null,
+        reclaim: null, reclaim_only: false,
+      };
+      await mount(ALL_OK, { storageFetcher: async () => ({ ...USAGE, cleanup_job: running }) });
+      const open = $('[data-cleanup-open]')!;
+      expect(open.getAttribute('data-cleanup-open')).toBe('running');
+      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('ui:settings-view.sheet.storage.cleanup.last-running');
+      await act(async () => { open.click(); });
+      expect($('[data-cleanup-dialog]')).toBeNull();
+      expect($('[data-cleanup-notice]')!.textContent).toBe('ui:settings-view.sheet.storage.cleanup.running-announce');
+      act(() => root.unmount());
+      root = createRoot(container);
+
+      // 도는 정리가 없으면 창을 연다.
+      await mount(ALL_OK, { storageFetcher: async () => ({ ...USAGE, cleanup_job: null }) });
+      await act(async () => { $('[data-cleanup-open]')!.click(); });
+      expect($('[data-cleanup-dialog]')).not.toBeNull();
+    });
+
     it('4개 언어에 저장 공간 문구가 다 있다', () => {
-      const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'not-cleaned', 'cleaned-sessions',
+      const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'not-cleaned', 'cleaned-older',
         'retention-raw', 'retention-summary', 'details', 'item.db', 'item.wal', 'item.graph', 'item.archive', 'item.logs',
         'daily-growth', 'growth-pending', 'growth-value', 'failed', 'loading'];
       for (const lang of LANGS) {

@@ -1,5 +1,5 @@
 /**
- * 오래된 기록 정리(5.1 B1) — 단계·실패 단계·한 트랜잭션·히트율 이력 보존·API 계약.
+ * 오래된 기록 정리(5.1 B1) — 단계·실패 단계·한 트랜잭션·문서 불림 기록 보존·API 계약.
  *
  * 임시 폴더 DB 만 쓴다(테스트 프리로드가 HOME 도 임시로 바꾼다). 운영 서버·DB 에 닿지 않는다.
  * 작업 실행기는 대부분 메인 스레드 대체 경로(같은 runCleanupOp)로 돌리고, Worker 경로는 따로 한 번 확인한다.
@@ -88,7 +88,7 @@ describe('실행 — 세 단계', () => {
     expect(readLastCleanup(db)).toMatchObject({ deleted_sessions: 2, retention_days: 7, manual: true, reclaim_pending: false });
   });
 
-  it('턴 단위 히트 요약(E4)은 정리 대상이 아니다 — "히트율 이력은 남습니다"', async () => {
+  it('턴 단위 히트 요약(E4)은 정리 대상이 아니다 — "문서 불림 기록은 남습니다"', async () => {
     const turnAt = NOW - 20 * DAY;
     db.run(
       `INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, excerpt, computed_at)
