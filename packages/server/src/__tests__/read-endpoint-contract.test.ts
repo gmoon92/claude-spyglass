@@ -164,6 +164,12 @@ const CONTRACTS: Contract[] = [
       'rate.held', 'excluded', 'excluded.auto_turns', 'excluded.recall_no_overlap', 'suggest', 'suggest.add_words', 'suggest.counter_words', 'suggest.missed_excerpts', 'suggest.counter_excerpts',
     ],
   },
+  // 연계 흐름 기간 집계(5.1 HR4 — 웹 중간 대장 합의 계약). 근거(evidence)는 /flow/evidence 가 따로 준다.
+  {
+    path: '/api/docs-health/flow',
+    shape: 'object',
+    required: ['range', 'groups', 'nodes', 'edges', 'top'],
+  },
   {
     path: '/api/settings/storage',
     shape: 'object',

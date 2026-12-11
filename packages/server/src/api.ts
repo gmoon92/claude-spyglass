@@ -50,6 +50,7 @@ import { systemPromptsRouter } from './routes/system-prompts';
 import { metaDocsRouter } from './routes/meta-docs';
 import { docsHealthRouter } from './routes/docs-health';
 import { docsHealthCasesRouter } from './routes/docs-health-cases';
+import { docsHealthFlowRouter } from './routes/docs-health-flow';
 import { versionRouter } from './routes/version';
 import { graphRouter } from './routes/graph';
 import { settingsRouter } from './routes/settings';
@@ -93,6 +94,7 @@ const SYNC_ROUTERS = [
   systemPromptsRouter,
   docsHealthRouter,
   docsHealthCasesRouter,
+  docsHealthFlowRouter,
   versionRouter,
 ];
 

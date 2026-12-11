@@ -65,6 +65,7 @@
 | `routes/project-aliases.ts` | `GET/POST /api/projects/aliases`, `DELETE /api/projects/aliases/:alias` — 이름이 바뀐 프로젝트의 이력을 합쳐 조회(`project` 필터가 별칭 포함) |
 | `routes/docs-health-cases.ts` | `GET /api/docs-health/docs/:docId/cases?from=&to=&project=` — 문서 하나의 판정 대기(설명 매칭 놓침 후보·넓은 규칙 사례, 최대 5)·판정 기록·히트율 구성(`rate`, 개요 `docs[].rate` 와 같은 정의). 후보는 문서 건강 계산(Worker, 5분 캐시)에서 이 Mac 안 낱말·글자 조각 겹침으로 고르고 저장하지 않는다. 판정은 매 요청 읽음 |
 | `routes/docs-health-verdicts.ts` | `POST /api/docs-health/verdicts` `{turn_id, doc_id, verdict: yes\|no\|unknown}`, `DELETE ?turn_id=&doc_id=` — 놓침 후보 판정 쓰기·되돌리기(사람 턴 묶음 × 문서, `miss_judgments` 365일). `GET /api/docs-health` 의 `docs[].rate` 가 판정 "맞음" 을 분모에 넣는다 |
+| `routes/docs-health-flow.ts` | `GET /api/docs-health/flow?from=&to=&project=` — 연계 흐름 기간 집계(사람 턴 묶음, 선 child·same·next·co, 손으로 한 실행 K11, 상위 3), `GET /api/docs-health/flow/evidence?key=&limit=` — 선의 근거 묶음과 프롬프트 발췌. 문서 건강과 같은 계산·캐시 |
 | `routes/system-prompts.ts` | `GET /api/system-prompts`, `/:hash` (lazy fetch) |
 | `routes/meta-docs.ts` | `GET /api/meta-docs`(`?group=name` 이면 (type,name) 당 1행, `source_roots[]`), `GET /api/meta-docs/usage/daily?from=&to=&tz=&project=&kind=&name=`(호출·실패·실패율, `stats_meta_usage_hourly`), `POST /api/meta-docs/refresh` |
 | `routes/graph.ts` | `GET /api/graph/{status,unified-flow}`, `/sessions/:id/initial`, `/turns/:id/{neighbors,path}` |

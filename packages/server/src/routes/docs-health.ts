@@ -77,9 +77,9 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   const started = Date.now();
   const state = getDocsHealthState(db, cacheKey, { from, to, project }, now);
   // 캐시 값에 응답 때 붙이는 것: 가리기 번호, 문서별 히트율 구성(판정 수는 캐시하지 않는다 — K1).
-  // miss(설명 매칭 놓침 후보, 원문 발췌 포함)는 문서별 cases 응답만 쓴다 — 개요 응답에 싣지 않는다.
+  // miss(설명 매칭 놓침 후보, 원문 발췌 포함)는 문서별 cases 응답만, flow(연계 흐름)는 /api/docs-health/flow 만 쓴다 — 개요 응답에 싣지 않는다.
   const respond = (value: DocsHealthResult) => {
-    const { miss: _miss, ...rest } = value;
+    const { miss: _miss, flow: _flow, ...rest } = value;
     const judged = countJudgedMisses(db, { fromTs: value.range.from, toTs: value.range.to, project });
     return { ...withDocRates(rest, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
   };

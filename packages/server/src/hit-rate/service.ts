@@ -18,9 +18,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
-import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
+import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
+import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
@@ -56,13 +57,46 @@ export interface RuleMissesResult {
 /**
  * 문서 건강 계산 결과 — 규칙 기반 놓침(HR2) 필드 + 문서 건강 필드 + 설명 매칭 놓침 후보(HR3a, 5.1).
  * `miss` 는 GET /api/docs-health/docs/:docId/cases 가 쓰는 서버 안 값이다 — /api/docs-health 응답에서는 뺀다(원문 발췌가 들어 있다).
+ * `flow` 는 연계 흐름(HR4) — GET /api/docs-health/flow·/flow/evidence 가 쓰고 /api/docs-health 응답에서는 뺀다.
  */
-export type DocsHealthResult = RuleMissesResult & DocsOverview & { miss: MissCandidatesResult };
+export type DocsHealthResult = RuleMissesResult & DocsOverview & { miss: MissCandidatesResult; flow: DocsFlowResult };
 
 /** 문서 건강 한 번 계산(캐시 없음) — 동기 경로(getDocsHealth)와 Worker(docs-health/compute-worker)가 같이 쓴다. */
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
-  const merged = mergeDocsHealth(computeRuleMisses(db, range, now), buildDocsOverview(db, range, now));
-  return attachMissCandidates(merged, computeMissCandidates(db, range));
+  const judged = judgeRange(db, range, now);
+  const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
+  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), flow: computeDocsFlow(db, range, judged, merged.docs) };
+}
+
+/**
+ * 연계 흐름(5.1 HR4) — 규칙 판정과 같은 묶음(judge buildGroups, K8)·같은 묶음별 판정(K11 손 실행)으로 센다.
+ * 직접 호출(`/이름`)은 그 묶음 첫 프롬프트 시각의 호출로 본다. 종류는 카탈로그에 그 이름의 명령이 있으면 command, 아니면 skill.
+ */
+function computeDocsFlow(
+  db: Database,
+  range: DocsHealthRange,
+  judged: { turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; result: RuleMissesResult },
+  docs: ReadonlyArray<{ kind: string; name: string }>,
+): DocsFlowResult {
+  const { groups, byTurn } = buildGroups(judged.prompts);
+  const commands = new Set(docs.filter((d) => d.kind === 'command').map((d) => d.name));
+  const callsOf = new Map<object, FlowCall[]>(groups.map((g) => [g, []]));
+  for (const p of judged.prompts) {
+    if (!p.direct_doc) continue;
+    const g = byTurn.get(`${p.session_id}\u0000${p.turn_id}`);
+    const kind: FlowDocKind = commands.has(p.direct_doc) ? 'command' : 'skill';
+    if (g) callsOf.get(g)!.push({ kind, name: p.direct_doc, timestamp: p.timestamp, tool_use_id: null, parent_tool_use_id: null });
+  }
+  for (const c of listFlowCalls(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
+    const g = byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
+    if (g) callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
+  }
+  return buildFlow({
+    groups: groups.map((g) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, calls: callsOf.get(g)! })),
+    // 자동 호출 대상이 아닌 문서(K2)의 놓침은 세지 않는다 — 개요·E4 와 같다.
+    verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.manualOnly.has(t.doc))),
+    ruledDocs: new Set(judged.result.rules.map((r) => r.doc)),
+  });
 }
 
 const cache = new Map<string, { at: number; value: DocsHealthResult }>();
@@ -289,7 +323,7 @@ function judgeRange(
   db: Database,
   range: DocsHealthRange,
   now: number,
-): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string> } {
+): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[] } {
   const rules = collectRules(db);
   const manualOnly = listManualOnlyDocNames(db);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project });
@@ -329,7 +363,7 @@ function judgeRange(
     rules,
     { gitRootOf: makeGitRootOf(), homeDir: homedir() },
   );
-  return { turns: judged.turns, manualOnly, result: {
+  return { turns: judged.turns, manualOnly, prompts, result: {
     range: { from: range.from, to: range.to },
     rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
     rule_hits: judged.docs.map((h) => {
