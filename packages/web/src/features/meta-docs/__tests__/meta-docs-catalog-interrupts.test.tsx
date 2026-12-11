@@ -27,7 +27,7 @@ const SINCE = Date.UTC(2026, 11, 2, 3);
 
 const render = (healthDocs: DocHealthRow[] | null, interruptsSince: number | null = SINCE) =>
   renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs, interruptsSince }));
-const cellOf = (html: string, name: string, col: number): string => {
+const cellOf = (html: string, name: string, col: number): string => { // [1] 문서 [2] 제때 불림 … [6] 중단
   const row = html.split('<tr').find((tr) => tr.includes(`data-name="${name}"`)) ?? '';
   return row.split('<td')[col] ?? '';
 };
@@ -49,14 +49,14 @@ describe('MetaDocsCatalog — 중단 열(5.1 K12)', () => {
 
   it('출처 있는 기간: 수는 그대로, 실제 0 은 흐린 0(빈 값 — 와 다르다)', () => {
     const html = render(docs(2, 0));
-    expect(cellOf(html, 'commit', 5)).toMatch(/>2<\/td>$/);
-    expect(cellOf(html, 'helper', 5)).toContain('<span class="meta-doc-na">0</span>');
+    expect(cellOf(html, 'commit', 6)).toMatch(/>2<\/td>$/);
+    expect(cellOf(html, 'helper', 6)).toContain('<span class="meta-doc-na">0</span>');
   });
 
   it('고른 기간이 전부 출처 이전: 칸마다 흐린 — + 칸 툴팁, 머리 툴팁은 "앞서 비어 있음" 문장', () => {
     const html = render(docs(null, null));
     for (const name of ['commit', 'helper']) {
-      expect(cellOf(html, name, 5)).toContain('<span class="meta-doc-na" data-tip="ui:docs-health.interrupts.before-tip">—</span>');
+      expect(cellOf(html, name, 6)).toContain('<span class="meta-doc-na" data-tip="ui:docs-health.interrupts.before-tip">—</span>');
     }
     expect(headOf(html)).toContain('data-tip="ui:docs-health.interrupts.since-before-tip"');
   });

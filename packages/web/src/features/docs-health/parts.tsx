@@ -17,7 +17,7 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
-import { ruleRatio, type DocRuleResult, type DocsHealth } from '../../lib/docs-health-api';
+import { ruleRatio, type DocRuleResult, type DocsHealth, type RuleRatio } from '../../lib/docs-health-api';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 
 /**
@@ -70,8 +70,12 @@ export function DocKindTag({ kind, iconOnly = false }: { kind: string; iconOnly?
 
 /** 히트율 또는 사례 수. 규칙이 없거나 분모가 0 이면 빈 표시(—). */
 export function RuleRatioText({ rule }: { rule: Pick<DocRuleResult, 'called_turns' | 'manual_turns'> | null | undefined }): ReactElement {
+  return <RatioText r={ruleRatio(rule)} />;
+}
+
+/** 비율 표기 하나(규칙 기반 ruleRatio 든 서버 제때 불림 rateRatio 든 같은 모양) — 문서 표·손볼 줄·상세가 같이 쓴다. */
+export function RatioText({ r }: { r: RuleRatio }): ReactElement {
   const { t } = useTranslation();
-  const r = ruleRatio(rule);
   if (r.kind === 'none') return <span className="dh-ratio dh-faint" data-ratio="none" aria-hidden="true">-</span>;
   // 분모 0 — 이 기간에 불린 턴도 놓친 턴도 없다(K5 보강). 색 없이 흐리게, '사례 n/10' 툴팁은 1~9 에만.
   if (r.kind === 'empty') {

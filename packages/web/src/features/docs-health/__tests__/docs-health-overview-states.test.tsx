@@ -173,3 +173,23 @@ describe('넘침 — 행 많음·긴 이름', () => {
     expect(css).toMatch(/\.dh-row-main\s*\{[^}]*min-width:\s*0/);
   });
 });
+
+describe('손볼 줄 비율 칸 — 서버 제때 불림(5.1 기획 결정 2)', () => {
+  const withRate = (rate: Record<string, number> | null): Raw => {
+    const r = mergedData();
+    r.docs = (r.docs as Array<Record<string, unknown>>).map((d) => (d.name === 'push' ? { ...d, rate } : d));
+    return r;
+  };
+  it('서버가 rate 를 주면 비율 칸을 그것으로(분모 서버 값), 머리도 제때 불림', () => {
+    const h = html(withRate({ called: 9, rule_miss: 3, judged_miss: 1, recall_miss: 0, denominator: 13 }));
+    expect(ratioOf(h, 'push')).toEqual({ kind: 'rate', text: '69%' });
+    expect(h).toContain('data-tip="ui:docs-health.judge.rate.label-tip">ui:docs-health.judge.rate.label<');
+    expect(h).not.toContain('ui:docs-health.fix.col-rate');
+  });
+  it('옛 서버(rate 없음)는 5.0 규칙 기반 비율과 머리 그대로', () => {
+    const h = html(withRate(null));
+    expect(ratioOf(h, 'push').kind).toBe('rate');
+    expect(ratioOf(h, 'push').text).toBe('14%');
+    expect(h).toContain('ui:docs-health.fix.col-rate');
+  });
+});

@@ -28,7 +28,7 @@ const healthDocs = [
 const cellOf = (html: string, name: string): string => {
   const row = html.split('<tr').find((tr) => tr.includes(`data-name="${name}"`)) ?? '';
   const tds = row.split('<td');
-  return tds[3] ?? ''; // [0] 행 앞, 문서·불린 턴 다음 = 규칙 놓침(5.0.1 대조 #2)
+  return tds[4] ?? ''; // [0] 행 앞, 문서·제때 불림·불린 턴 다음 = 규칙 놓침(5.0.1 대조 #2, 5.1 제때 불림 열)
 };
 
 describe('MetaDocsCatalog — 규칙 놓침 열', () => {

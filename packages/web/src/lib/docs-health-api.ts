@@ -135,6 +135,17 @@ export interface DocHealthRow {
   rule: DocRuleResult | null;
   /** K2 자동 호출 대상인가. false = 사용자가 직접 부르는 문서(자동 히트율 대상 아님). 서버가 아직 안 주면 null. */
   auto_invocable: boolean | null;
+  /** 5.1 제때 불림 구성(서버 K1, 판정 저장 docRate). 칸이 없는 옛 서버면 null — 0(사례 없음)과 구분한다. */
+  rate: DocRate | null;
+}
+
+/** 서버가 계산한 제때 불림 구성(필드 이름은 rate). 웹은 분모로 표기만 고른다(rateRatio). */
+export interface DocRate {
+  called: number;
+  rule_miss: number;
+  judged_miss: number;
+  recall_miss: number;
+  denominator: number;
 }
 
 export interface DocsHealthSummary {
@@ -289,7 +300,13 @@ function parseDocRow(o: Obj): DocHealthRow | null {
     actual_models: rows(o.actual_models, parseModel),
     rule: parseDocRule(o.rule),
     auto_invocable: typeof o.auto_invocable === 'boolean' ? o.auto_invocable : null,
+    rate: parseDocRate(o.rate),
   };
+}
+
+function parseDocRate(v: unknown): DocRate | null {
+  if (!isObj(v) || !isNum(v.denominator)) return null;
+  return { called: num(v.called), rule_miss: num(v.rule_miss), judged_miss: num(v.judged_miss), recall_miss: num(v.recall_miss), denominator: v.denominator };
 }
 
 function parseGhost(o: Obj): GhostCall | null {
@@ -428,6 +445,15 @@ export function deriveDocsHealthState(d: DocsHealth): DocsHealthViewState {
     overviewReady: ov !== null,
     noData: d.rule_summary.human_turns === 0 && docCount === 0,
   };
+}
+
+/** 서버 제때 불림 구성 → 표기(K5). 분모는 서버 값 그대로(웹은 다시 세지 않는다). 칸 없음(옛 서버)이면 none. */
+export function rateRatio(rate: DocRate | null | undefined): RuleRatio {
+  if (!rate) return { kind: 'none' };
+  const total = rate.denominator;
+  if (total <= 0) return { kind: 'empty' };
+  if (total < RATE_MIN_CASES) return { kind: 'count', called: rate.called, total, needed: RATE_MIN_CASES };
+  return { kind: 'rate', rate: rate.called / total, called: rate.called, total };
 }
 
 // ── 읽기 ──────────────────────────────────────────────────────────────────────

@@ -20,11 +20,13 @@ import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { useTranslation } from 'react-i18next';
 import {
   deriveDocsHealthState,
+  rateRatio,
+  type DocRate,
   type DocsHealth,
   type DocsHealthState,
   type RuleHit,
 } from '../../lib/docs-health-api';
-import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
+import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RatioText, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
 
 /** 문서 행을 열 때 넘기는 값 — id 가 없으면(카탈로그에 없는 문서) 그래프 재중심만 한다. */
@@ -171,6 +173,13 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const broad = missed.filter((h) => h.broad);
   const ghost = ov?.ghost ?? [];
   const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
+  // 서버가 제때 불림 구성(docs[].rate)을 주면 비율 칸을 그것으로 바꾼다(기획 결정 2 — 한 줄에 비율 둘 금지).
+  //   옛 서버(rate 없음)는 5.0 규칙 기반 비율 그대로. 머리도 같은 기준으로 고른다.
+  const rateOf = (h: RuleHit): DocRate | null => {
+    const id = idOf(h);
+    return (id != null ? ov?.docs.find((d) => d.id === id)?.rate : null) ?? null;
+  };
+  const serverRate = missed.some((h) => rateOf(h) !== null);
 
   let body: ReactNode;
   if (view.noRules) {
@@ -192,14 +201,14 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
         ) : null}
         {fix.length > 0 ? (
           <div className="dh-table" role="table" data-group="fix">
-            <FixHead />
-            {fix.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} onOpen={() => open(h)} />)}
+            <FixHead serverRate={serverRate} />
+            {fix.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} rate={rateOf(h)} onOpen={() => open(h)} />)}
           </div>
         ) : null}
         {broad.length > 0 ? (
           <div className="dh-table dh-group" role="table" data-group="broad">
             <p className="dh-group-title">{t('ui:docs-health.fix.broad-group')}</p>
-            {broad.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} broad onOpen={() => open(h)} />)}
+            {broad.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} rate={rateOf(h)} broad onOpen={() => open(h)} />)}
           </div>
         ) : null}
       </>
@@ -250,21 +259,25 @@ function GhostGroup({ ghost }: { ghost: NonNullable<DocsHealth['overview']>['gho
   );
 }
 
-function FixHead(): ReactElement {
+function FixHead({ serverRate }: { serverRate: boolean }): ReactElement {
   const { t } = useTranslation();
   return (
     <div className="dh-row dh-row-head" role="row">
       <span role="columnheader">{t('ui:docs-health.fix.col-doc')}</span>
       <span role="columnheader" className="dh-col-num">{t('ui:docs-health.fix.col-called')}</span>
       <span role="columnheader" className="dh-col-num" data-tip={t('ui:docs-health.fix.col-guided-tip')}>{t('ui:docs-health.fix.col-guided')}</span>
-      <span role="columnheader" className="dh-col-num">{t('ui:docs-health.fix.col-rate')}</span>
+      {serverRate ? (
+        <span role="columnheader" className="dh-col-num" data-tip={t('ui:docs-health.judge.rate.label-tip')}>{t('ui:docs-health.judge.rate.label')}</span>
+      ) : (
+        <span role="columnheader" className="dh-col-num">{t('ui:docs-health.fix.col-rate')}</span>
+      )}
       <span role="columnheader" className="dh-col-num" data-tip={t('ui:docs-health.fix.col-manual-tip')}>{t('ui:docs-health.fix.col-manual')}</span>
       <span role="columnheader" />
     </div>
   );
 }
 
-function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean; onOpen: () => void }): ReactElement {
+function FixRow({ hit, rate, broad = false, onOpen }: { hit: RuleHit; rate: DocRate | null; broad?: boolean; onOpen: () => void }): ReactElement {
   const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const total = hit.called_turns + hit.manual_turns;
@@ -295,7 +308,7 @@ function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean;
         <small className="dh-faint">/ {total}</small>
       </span>
       <span role="cell" className="dh-col-num dh-faint" data-col="guided">{hit.guided_turns}</span>
-      <span role="cell" className="dh-col-num" data-col="rate"><RuleRatioText rule={hit} /></span>
+      <span role="cell" className="dh-col-num" data-col="rate">{rate ? <RatioText r={rateRatio(rate)} /> : <RuleRatioText rule={hit} />}</span>
       <span role="cell" className="dh-col-num" data-col="manual">{hit.manual_turns}</span>
       <span role="cell" className="dh-go">{broad ? t('ui:docs-health.fix.broad-go') : t('ui:docs-health.fix.go')}</span>
     </div>
