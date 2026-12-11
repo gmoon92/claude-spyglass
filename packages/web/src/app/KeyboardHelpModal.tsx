@@ -38,6 +38,19 @@ const TABS: ReadonlyArray<{ id: HelpTab; labelKey: string }> = [
   { id: 'keys', labelKey: 'ui:help.tab.keys' },
 ];
 
+/**
+ * 탭 줄 키보드(WAI-ARIA tabs) — ←/→ 는 옆 탭(끝에서 돌아감), Home/End 는 처음·끝. 고른 탭으로 초점도 옮긴다(5.1 C9).
+ * 고른 탭만 tabIndex 0 이라 Tab 한 번에 탭 줄을 지나 본문으로 간다.
+ */
+function nextTabByKey(key: string, current: HelpTab): HelpTab | null {
+  const i = TABS.findIndex((x) => x.id === current);
+  if (key === 'ArrowRight') return TABS[(i + 1) % TABS.length].id;
+  if (key === 'ArrowLeft') return TABS[(i - 1 + TABS.length) % TABS.length].id;
+  if (key === 'Home') return TABS[0].id;
+  if (key === 'End') return TABS[TABS.length - 1].id;
+  return null;
+}
+
 /** 필터 키 → 도움말 라벨 키. 화면 필터 버튼(FilterBar)과 같은 `ui:filter-bar.*` 문구를 쓴다. */
 function filterLabelKey(key: string): string {
   return `ui:filter-bar.${i18nKeySeg(key)}`;
@@ -82,7 +95,18 @@ export function KeyboardHelpModal({ open, onClose }: KeyboardHelpModalProps): Re
             ×
           </button>
         </div>
-        <div className="help-tabs" role="tablist" aria-labelledby="kbdHelpTitle">
+        <div
+          className="help-tabs"
+          role="tablist"
+          aria-labelledby="kbdHelpTitle"
+          onKeyDown={(e) => {
+            const next = nextTabByKey(e.key, tab);
+            if (!next) return;
+            e.preventDefault();
+            setTab(next);
+            e.currentTarget.querySelector<HTMLButtonElement>(`[data-help-tab="${next}"]`)?.focus();
+          }}
+        >
           {TABS.map(({ id, labelKey }) => (
             <button
               key={id}
@@ -91,6 +115,7 @@ export function KeyboardHelpModal({ open, onClose }: KeyboardHelpModalProps): Re
               id={`help-tab-${id}`}
               aria-selected={tab === id ? 'true' : 'false'}
               aria-controls={`help-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
               data-help-tab={id}
               className={tab === id ? 'help-tab is-active' : 'help-tab'}
               onClick={() => setTab(id)}
