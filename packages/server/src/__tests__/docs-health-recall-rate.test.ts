@@ -90,6 +90,8 @@ describe('docs[].rate — 다시 부름과 묶음 기준 불림', () => {
     const data = await get(`/api/docs-health/docs/${ids.commit}/cases`);
     expect(data.rate).toMatchObject({ called: 1, rule_miss: 0, recall_miss: 1, judged_miss: 0 });
     expect(data.direct_calls).toBe(1);
+    // 자동 턴 T4 는 사람 턴에서 빠짐 — 개발자 표에 수로만. T6(/release) 는 K2 문서라 겹침 없음 수도 없다.
+    expect(data.excluded).toEqual({ auto_turns: 1, recall_no_overlap: 0 });
     // 다시 부름으로 센 T1 은 판정 대기에 다시 나오지 않는다.
     expect(data.pending.map((p: any) => p.turn_id)).not.toContain('T1');
   });

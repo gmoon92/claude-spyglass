@@ -17,7 +17,7 @@
  *  6. 그 묶음에서 문턱을 넘은 **다른** 문서가 불렸으면 묶음째 뺀다(기획 1절 3번 조건 3 — 필요를 비슷한 문서가 채웠다).
  *  그 뒤 한 묶음에 점수 높은 문서 최대 2개(기획 1절 4번).
  *
- * 다시 부름(recall_miss, 강한 신호 — K1·1절 5번): 묶음에서 안 불렸는데 같은 세션 바로 다음 묶음이 `/이름` 으로 시작하고,
+ * 다시 부름(recall_miss, 강한 신호 — K1·1절 5번): 묶음에서 안 불렸는데 같은 묶음 뒤 프롬프트나 같은 세션 바로 다음 묶음이 `/이름` 이고,
  *   지금 묶음 프롬프트가 그 문서와 겹치는 말이 하나라도 있음(점수 > 0 또는 이름). 겹침 조건은 "작업 뒤 습관처럼 /commit"
  *   같은 무관한 다음 호출을 놓침으로 세지 않으려고 더했다. 다시 부름으로 센 묶음은 그 문서의 판정 대기 후보에서 뺀다.
  *
@@ -92,6 +92,8 @@ export interface DocCandidates {
   called_turns: number;
   /** 다시 부름(강한 신호) 묶음 수. */
   recall_miss: number;
+  /** `/이름` 으로 다시 불렀지만 앞 프롬프트와 겹침이 없어 놓침에 넣지 않은 묶음 수(개발자 표 "다시 부름(겹침 없음) n"). */
+  recall_no_overlap: number;
   /** 점수 높은 순, 같으면 최근 먼저. 최대 PER_DOC_KEEP. */
   candidates: MissCandidate[];
 }
@@ -106,6 +108,8 @@ export interface MissCandidatesResult {
   summary: {
     /** 원문이 있는 사람 턴 묶음 수. */
     human_turns: number;
+    /** 자동으로 분류돼 사람 턴에서 빠진 턴 수(알림·도구가 넣은 지시 등 — 개발자 표 "자동 턴 n(빠짐)"). */
+    auto_turns: number;
     /** 원문이 지워져 볼 수 없는 사람 턴 묶음 수. */
     no_text_turns: number;
     /** 문턱을 넘은 다른 문서가 불려 뺀 묶음 수(규칙 6). */
@@ -124,7 +128,10 @@ interface Group {
   text: string | null;
   direct: string | null;
   turnIds: string[];
+  /** 모델이 부른 문서 + 묶음 첫 프롬프트의 `/이름`. */
   called: Set<string>;
+  /** 같은 묶음 안 뒤 프롬프트의 `/이름`(같은 턴에 프롬프트가 둘 이상) — 다시 부름 판정용 이름. */
+  laterDirect: Set<string>;
 }
 
 const docKey = (kind: string, name: string): string => `${kind}\u0000${name}`;
@@ -144,7 +151,12 @@ function buildGroups(prompts: ReadonlyArray<CandidatePrompt>): { groups: Group[]
   let cur: Group | null = null;
   for (const p of sorted) {
     const key = `${p.session_id}\u0000${p.turn_id}`;
-    if (byTurn.has(key)) continue;
+    const existing = byTurn.get(key);
+    if (existing) {
+      // 한 턴에 프롬프트가 둘 이상 — 뒤 프롬프트의 `/이름` 은 같은 묶음 안 다시 부름 후보다.
+      if (p.direct_doc && p.direct_doc !== existing.direct) existing.laterDirect.add(p.direct_doc);
+      continue;
+    }
     const newSession = cur === null || cur.session_id !== p.session_id;
     if (p.origin === 'human' || p.origin === 'unknown' || newSession) {
       cur = {
@@ -157,9 +169,11 @@ function buildGroups(prompts: ReadonlyArray<CandidatePrompt>): { groups: Group[]
         direct: p.direct_doc,
         turnIds: [],
         called: new Set(),
+        laterDirect: new Set(),
       };
       groups.push(cur);
     }
+    else if (p.direct_doc) cur!.laterDirect.add(p.direct_doc);
     cur!.turnIds.push(p.turn_id);
     byTurn.set(key, cur!);
   }
@@ -205,6 +219,7 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
   const byName = new Map<string, string[]>();
   for (const [k, d] of docs) for (const v of nameVariants(d.name)) byName.set(v, [...(byName.get(v) ?? []), k]);
   const keysOfName = (name: string): string[] => nameVariants(name).flatMap((v) => byName.get(v) ?? []);
+  const laterKeys = (g: Group): Set<string> => new Set([...g.laterDirect].flatMap(keysOfName));
 
   for (const g of groups) if (g.direct) for (const k of keysOfName(g.direct)) g.called.add(k);
   // 세션별 문서 호출 시각(지침 적용 중 판정)과 압축 시각.
@@ -237,12 +252,13 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
   const perDoc = new Map<string, DocCandidates>();
   for (const [k, d] of docs) {
     if (!index.docTokens.has(k)) continue; // 설명이 빈 문서 — 점수를 내지 않는다
-    perDoc.set(k, { kind: d.kind as 'skill' | 'agent', name: d.name, human_turns: 0, called_turns: 0, recall_miss: 0, candidates: [] });
+    perDoc.set(k, { kind: d.kind as 'skill' | 'agent', name: d.name, human_turns: 0, called_turns: 0, recall_miss: 0, recall_no_overlap: 0, candidates: [] });
   }
   const available = (d: CandidateDoc, g: Group): boolean =>
     (d.global || (g.project !== null && d.projects.includes(g.project))) && d.first_seen_at <= g.at;
 
-  const summary = { human_turns: 0, no_text_turns: 0, served_turns: 0, guided_pairs: 0 };
+  const autoTurns = new Set(input.prompts.filter((p) => p.origin === 'auto').map((p) => `${p.session_id}\u0000${p.turn_id}`)).size;
+  const summary = { human_turns: 0, auto_turns: autoTurns, no_text_turns: 0, served_turns: 0, guided_pairs: 0 };
   for (let i = 0; i < groups.length; i += 1) {
     const g = groups[i]!;
     if (g.origin !== 'human') continue;
@@ -255,20 +271,28 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
     for (const k of inScope) {
       const d = perDoc.get(k)!;
       d.human_turns += 1;
-      if (g.called.has(k)) d.called_turns += 1;
+      // 같은 묶음 안 `/이름` 도 불린 묶음으로 센다 — 다시 부름이면 docRate 가 불림에서 뺀다(다음 묶음 경우와 같게).
+      if (g.called.has(k) || laterKeys(g).has(k)) d.called_turns += 1;
     }
     if (g.direct) continue; // `/이름` 으로 시작한 묶음은 사용자가 고른 것 — 놓침 후보가 아니다
     const tokens = tokensOf.get(g)!;
     const scope = new Set(inScope);
     const scores = scorePrompt(index, g.text, tokens).filter((s) => scope.has(s.key));
+    // 다시 부름(K1 강한 신호, 기획 msg_8148f5614961 결정 1): 같은 묶음 뒤 프롬프트 또는 같은 세션 바로 다음 묶음이 `/이름` 이고,
+    //   이 묶음에서 모델이 안 불렀고, 프롬프트가 그 문서와 겹침(A2 매칭과 같은 조각·흔한 말 규칙 — 점수 > 0 또는 이름이 나옴).
+    //   겹침이 없으면 습관처럼 부른 것으로 보고 놓침에 넣지 않는다 — 수는 recall_no_overlap 로 따로 센다(개발자 표).
     const next = groups[i + 1];
-    const recallKeys = next && next.session_id === g.session_id && next.direct ? new Set(keysOfName(next.direct)) : new Set<string>();
+    const recallKeys = new Set(laterKeys(g));
+    if (next && next.session_id === g.session_id && next.direct) for (const k of keysOfName(next.direct)) recallKeys.add(k);
+    const scored = new Set(scores.map((s) => s.key));
     const recalled = new Set<string>();
-    for (const s of scores) {
-      if (recallKeys.has(s.key) && !g.called.has(s.key)) {
-        perDoc.get(s.key)!.recall_miss += 1;
-        recalled.add(s.key);
-      }
+    for (const k of recallKeys) {
+      const d = perDoc.get(k);
+      if (!d || !scope.has(k) || g.called.has(k)) continue;
+      if (scored.has(k)) {
+        d.recall_miss += 1;
+        recalled.add(k);
+      } else d.recall_no_overlap += 1;
     }
     // 겹친 구간은 문턱 근처 문서만 만든다(문서 × 프롬프트 전부 만들면 콜드 계산이 몇 배 걸린다).
     const passing = scores
