@@ -28,7 +28,7 @@ import {
 } from './cleanup-ops';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
-import { collectStorageSizes, dbFilesBytes, defaultStoragePaths, readLastCleanup, recordCleanupResult, type LastCleanup } from './storage-usage';
+import { collectStorageSizes, defaultStoragePaths, readLastCleanup, recordCleanupResult, type LastCleanup } from './storage-usage';
 
 /** 고정 선택지(직접 입력 없음, 최종본 5절). */
 export const CLEANUP_PERIODS = [7, 30, 90] as const;
@@ -78,7 +78,7 @@ export interface CleanupJob {
   /** 만든 백업(경로는 ~/ 꼴). 건너뛰었거나 아직이면 null. */
   backup: { path: string; bytes: number } | null;
   backup_skipped: boolean;
-  /** 정리 전후 DB(본체+WAL) 크기 차이. 3단계 전이거나 잴 수 없으면 null. */
+  /** 정리 전후 저장 크기 차이 — 화면 "사용" 과 같은 기준(DB 본체 + WAL + 압축 보관). 3단계 전이거나 잴 수 없으면 null. */
   freed_bytes: number | null;
   /** 3단계 뒤 남은 빈 페이지 바이트. deferred 면 전체 VACUUM 을 기다리는 크기. */
   unreclaimed_bytes: number | null;
@@ -93,7 +93,10 @@ export interface CleanupPeriodPreview {
   sessions: number;
   kept_sessions: number;
   oldest_at: number | null;
-  /** 줄어들 바이트 추정(DB 행 + 지워질 압축 보관 파일). 행은 열 길이 합이라 실제보다 작게 나온다. */
+  /**
+   * 줄어들 바이트 추정 — 화면 "사용" 과 같은 기준(DB 본체 + WAL + 압축 보관): 지울 행이 쓰는 페이지(행 바이트 비율 × 쓰는 페이지)
+   * + 3단계가 함께 돌려줄 빈 페이지 + 비울 WAL + 지워질 압축 보관 파일. 실제 결과(job.freed_bytes)도 같은 기준이다.
+   */
   estimated_bytes: number;
   /** 정리 뒤 예상 저장 크기(전체 - 추정). 전체를 잴 수 없으면 null. */
   after_bytes: number | null;
@@ -251,7 +254,12 @@ export async function getCleanupPreview(db: Database, now: number = Date.now()):
     generated_at: now,
     total_bytes: total,
     periods: result.periods.map((p, i) => {
-      const estimated = p.estimated_bytes + fileBytes(archiveDir, p.expired_archive_files);
+      // 지울 것이 없으면 0 — 빈 페이지·WAL 은 정리를 돌려야 돌아오므로 0개 선택지에 보이지 않는다.
+      const rowsShare = result.total_row_bytes > 0 ? Math.min(1, p.estimated_bytes / result.total_row_bytes) : 0;
+      const estimated = p.sessions === 0 && p.estimated_bytes === 0 && p.expired_archive_files.length === 0
+        ? 0
+        : Math.round(rowsShare * result.used_bytes) + result.freelist_bytes + (usage.items.wal ?? 0)
+          + fileBytes(archiveDir, p.expired_archive_files);
       return {
         days: CLEANUP_PERIODS[i],
         cutoff: p.cutoff,
@@ -273,6 +281,14 @@ export async function getCleanupPreview(db: Database, now: number = Date.now()):
 // -----------------------------------------------------------------------------
 // 실행
 // -----------------------------------------------------------------------------
+
+/** 화면 "사용" 의 정리 몫 — DB 본체 + WAL + 압축 보관(그래프·로그는 정리 창이 다루지 않는다). 본체를 못 재면 null. */
+async function storageBytes(db: Database): Promise<number | null> {
+  const dbPath = db.filename;
+  const sizes = await collectStorageSizes({ ...defaultStoragePaths(db), dbPath, archiveDir: getArchiveDir(db) });
+  if (sizes.items.db == null) return null;
+  return sizes.items.db + (sizes.items.wal ?? 0) + (sizes.items.archive ?? 0);
+}
 
 function usedBytes(db: Database): number {
   const n = (sql: string) => Number(Object.values(db.query(sql).get() as Record<string, number>)[0]);
@@ -304,7 +320,7 @@ async function reclaimStep(db: Database, j: CleanupJob, bytesBefore: number | nu
   }
   j.reclaim = r.action;
   j.unreclaimed_bytes = r.freelist_bytes;
-  const bytesAfter = await dbFilesBytes(dbPath);
+  const bytesAfter = await storageBytes(db);
   j.freed_bytes = bytesBefore != null && bytesAfter != null ? Math.max(0, bytesBefore - bytesAfter) : null;
   j.state = 'done';
   j.finished_at = Date.now();
@@ -348,7 +364,7 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
 
     // 2 기록 지우기 — 직전에 다시 센다(기준선은 시작 때 고정한 cutoff).
     j.step = 2;
-    const bytesBefore = await dbFilesBytes(dbPath);
+    const bytesBefore = await storageBytes(db);
     // 턴 단위 히트 요약(E4) — 원본을 지우기 전에 아직 찍지 않은 구간을 365일 표에 찍는다. 자동 정리
     // (maintenance.ts runCleanupNow)와 같은 인자다: 찍을 범위는 마지막 스냅숏부터 지금까지라 고른 기간과 무관하다.
     // 실패해도 정리는 이어 간다(자동 정리와 같다) — 문서 불림 기록은 그 구간만 빈다.
@@ -435,7 +451,7 @@ export function startReclaim(db: Database, now: number = Date.now()): StartResul
   job = j;
   running = (async () => {
     try {
-      await reclaimStep(db, j, await dbFilesBytes(db.filename));
+      await reclaimStep(db, j, await storageBytes(db));
     } finally {
       releaseCleanupLock('manual');
     }

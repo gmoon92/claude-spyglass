@@ -12,6 +12,7 @@
  *              (개발 대장 조건 1). 만료 보관 파일은 트랜잭션 안에서 모았다가 커밋 뒤에 지운다(롤백되면 파일만 사라지는 일 방지).
  *              stats 재집계는 경계 한 시간만(statsRebuild 'boundary') — 잠금 시간을 줄인다.
  *  - reclaim : 빈 페이지 반환. auto_vacuum=INCREMENTAL 이면 조각(2048페이지)마다 incremental_vacuum — 조각 사이에 잠금을 놓는다.
+ *              끝에 wal_checkpoint(TRUNCATE) 로 WAL 을 비운다(실패해도 단계 실패 아님).
  *              NONE·FULL 이면 전체 VACUUM 은 하지 않고 미룬다(DB 크기만큼 시간·공간이 든다 — 일일 정리의 vacuum.ts 가 맡는다).
  *
  * 의존성: @spyglass/storage(previewRetention·deleteOldData·FileArchiveStore·getArchiveDir·WAL_MODE_PRAGMAS)
@@ -20,7 +21,7 @@ import { Database } from 'bun:sqlite';
 import { chmodSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
-  deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, WAL_MODE_PRAGMAS,
+  deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, retentionTotalRowBytes, WAL_MODE_PRAGMAS,
   type ArchiveStore, type RetentionPreview,
 } from '@spyglass/storage';
 
@@ -34,8 +35,10 @@ export interface PreviewOpResult {
   periods: RetentionPreview[];
   /** 지금 쓰는 페이지 바이트((page_count - freelist) × page_size) — 백업 크기 추정. */
   used_bytes: number;
-  /** 아직 돌려주지 않은 빈 페이지 바이트. */
+  /** 아직 돌려주지 않은 빈 페이지 바이트(3단계가 함께 돌려준다). */
   freelist_bytes: number;
+  /** 정리 대상 표들의 전체 행 바이트 — 지울 행 바이트를 쓰는 페이지 비율로 바꿀 때 분모(storage retentionTotalRowBytes). */
+  total_row_bytes: number;
 }
 export interface BackupOpResult { bytes: number }
 export interface RemoveOpResult { sessions: number; archive_files: number }
@@ -92,6 +95,7 @@ export function previewOp(dbPath: string, cutoffs: number[]): PreviewOpResult {
       periods: cutoffs.map((c) => previewRetention(db, c)),
       used_bytes: pragmaNumber(db, 'page_count') * pragmaNumber(db, 'page_size') - free,
       freelist_bytes: free,
+      total_row_bytes: retentionTotalRowBytes(db),
     };
   } finally {
     db.close();
@@ -153,11 +157,26 @@ export function removeOp(dbPath: string, cutoff: number): RemoveOpResult {
   }
 }
 
+/**
+ * WAL 을 본체에 옮기고 비운다(TRUNCATE) — 지우기 트랜잭션이 WAL 을 수십 MB 키우는데, WAL 파일은 journal_size_limit(100MB)
+ * 아래에서는 줄지 않아 화면의 "줄어든 용량" 이 미리보기보다 작았다(5.1.0 2차 B1-1: WAL +40MB 가 2분 넘게 남음).
+ * TRUNCATE 는 끝날 때까지 쓰기를 잠깐 막고 읽기 끝을 기다린다(busy_timeout 안). 못 비워도(busy) 단계를 실패로 보지 않는다.
+ */
+function truncateWal(db: Database): void {
+  try {
+    db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+  } catch (err) {
+    console.warn('[cleanup] wal checkpoint skipped:', err);
+  }
+}
+
 export function reclaimOp(dbPath: string): ReclaimOpResult {
   const db = openWritable(dbPath);
   try {
     const before = freelistBytes(db);
     if (pragmaNumber(db, 'auto_vacuum') !== AUTO_VACUUM_INCREMENTAL) {
+      // 빈 페이지는 전체 VACUUM 을 기다리지만 WAL 은 지금 비운다.
+      truncateWal(db);
       return { action: 'deferred', reclaimed_bytes: 0, freelist_bytes: before };
     }
     let prev = before;
@@ -167,8 +186,7 @@ export function reclaimOp(dbPath: string): ReclaimOpResult {
       if (now === 0 || now >= prev) break;
       prev = now;
     }
-    // 줄어든 파일 크기가 WAL 에서 본체로 넘어가게 — PASSIVE 는 다른 연결을 기다리지 않는다.
-    db.run('PRAGMA wal_checkpoint(PASSIVE)');
+    truncateWal(db);
     const after = freelistBytes(db);
     return { action: 'incremental', reclaimed_bytes: Math.max(0, before - after), freelist_bytes: after };
   } finally {
