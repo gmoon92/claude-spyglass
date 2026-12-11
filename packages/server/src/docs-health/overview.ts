@@ -21,7 +21,7 @@ import type { Database } from 'bun:sqlite';
 import { basename } from 'node:path';
 import { isExternalDocName } from '@spyglass/types';
 import {
-  docKey, getMetaDocLastCalls, getMetaDocTurnStats, getSubagentUsage, listMetaDocsWithUsage,
+  docKey, getInterruptSourceSince, getMetaDocLastCalls, getMetaDocTurnStats, getSubagentUsage, listMetaDocsWithUsage,
 } from '@spyglass/storage';
 import { buildSourceRootExistsCache, collapseLinkedCopies, makeRealpathOf } from '../routes/meta-docs';
 
@@ -62,8 +62,11 @@ export interface DocHealthRow {
   /** 기간 안 완료된 호출 수(카탈로그 "호출" 과 같다). */
   calls: number;
   failures: number;
-  /** 사용자 중단 수(오발 신호). */
-  interrupts: number;
+  /**
+   * 사용자 중단 수(오발 신호, 5.1 K12). 고른 기간이 전부 중단 출처 시작(interrupts_since) 전이면 null — 0 이 아니라
+   * '셀 수 없음' 이다. 걸치면 시작 뒤 값만 들어 있다.
+   */
+  interrupts: number | null;
   /** 기간 안 불린 서로 다른 턴 수. */
   turns: number;
   /** 기간 안 마지막 호출. */
@@ -114,6 +117,8 @@ export interface CleanupCandidate {
 
 export interface DocsOverview {
   docs: DocHealthRow[];
+  /** 중단 출처가 켜진 시각(ms) — 화면이 머리 툴팁 날짜로 쓴다. 아직 안 켜졌으면 null(모든 행 interrupts null). */
+  interrupts_since: number | null;
   summary: DocsHealthSummary;
   ghost: GhostCall[];
   cleanup: CleanupCandidate[];
@@ -144,6 +149,9 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const folded = collapseLinkedCopies(withExists, realpathOf);
 
   const turnStats = getMetaDocTurnStats(db, { fromTs: args.from, toTs: args.to, project: args.project });
+  // 중단은 출처가 켜진 뒤에만 셀 수 있다(5.1 K12) — 기간이 전부 그 전이면 행 값을 null 로 둔다.
+  const interruptsSince = getInterruptSourceSince(db);
+  const interruptsCountable = interruptsSince != null && args.to >= interruptsSince;
   const lastCalls = getMetaDocLastCalls(db);
   const models = new Map<string, Array<{ model: string; runs: number }>>();
   for (const u of getSubagentUsage(db, { from: args.from, to: args.to, project: args.project ?? null })) {
@@ -182,7 +190,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
       has_description: hasDescription(r.description),
       calls: r.invocations,
       failures: r.failures,
-      interrupts: t?.interrupts ?? 0,
+      interrupts: interruptsCountable ? (t?.interrupts ?? 0) : null,
       turns: t?.turns ?? 0,
       last_used_at: r.last_used_at,
       last_called_at: last,
@@ -202,6 +210,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const called = docs.filter((d) => d.calls > 0).length;
   return {
     docs,
+    interrupts_since: interruptsSince,
     summary: {
       docs: docs.length,
       called,
@@ -254,6 +263,7 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
   return {
     ...ruleData,
     docs,
+    interrupts_since: overview.interrupts_since,
     summary: { ...overview.summary, needs_fix: needsFix },
     ghost: overview.ghost,
     cleanup: overview.cleanup,

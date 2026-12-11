@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createRequest, createSession, upsertMetaDocument } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession, ensureInterruptSourceSince, upsertMetaDocument } from '@spyglass/storage';
 import { scanRoot } from '@spyglass/meta-docs';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 
@@ -76,6 +76,8 @@ beforeAll(() => {
   call('old-report', 't0', NOW - 120 * DAY); // 120일 전 — 365일 요약에만 의미
   call('gpt-review', 't3', NOW - DAY); // 카탈로그에 없는 옛 이름
 
+  // 중단 출처(5.1 K12)는 3일 전에 켜졌다 — 30일 기간은 걸치고, 그보다 앞선 기간은 셀 수 없다.
+  ensureInterruptSourceSince(db.instance, NOW - 3 * DAY);
   overview = buildDocsOverview(db.instance, { from: NOW - 30 * DAY, to: NOW }, NOW);
 });
 
@@ -103,6 +105,20 @@ describe('buildDocsOverview — 문서 행', () => {
 
   it('호출 수·불린 턴·중단을 따로 센다(같은 턴 두 번 = 턴 하나)', () => {
     expect(doc('commit', HUB)[0]).toMatchObject({ kind: 'skill', calls: 3, turns: 2, interrupts: 1, has_description: true });
+  });
+
+  it('중단 출처 시작 시각을 응답에 싣는다 — 화면은 날짜를 계산하지 않는다(5.1 K12)', () => {
+    expect(overview.interrupts_since).toBe(NOW - 3 * DAY);
+  });
+
+  it('고른 기간이 전부 중단 출처 시작 전이면 중단은 0 이 아니라 null 이다(가짜 0 금지)', () => {
+    const before = buildDocsOverview(db.instance, { from: NOW - 30 * DAY, to: NOW - 4 * DAY }, NOW);
+    expect(before.docs.length).toBeGreaterThan(0);
+    expect(before.docs.every((d) => d.interrupts === null)).toBe(true);
+  });
+
+  it('출처가 있는 기간의 실제 0 은 0 이다', () => {
+    expect(doc('fresh')[0].interrupts).toBe(0);
   });
 
   it('기간 안에 안 불렸어도 365일 요약의 마지막 호출과 지난 날 수를 준다', () => {
