@@ -7,7 +7,7 @@
  *  - deleteDocVerdict: 판정 되돌리기(화면 5초 띠).
  *  - listDocVerdicts: 한 문서의 판정 기록(판정 시각 최근순) — 서버 GET /api/docs-health/docs/:docId/cases 의 judged·suggest 원천.
  *  - countJudgedMisses: 기간·프로젝트 안 문서별 판정 "맞음" 수 — 히트율 분모의 판정 놓침(K1, docs-health overview).
- *  - verdictExcerpt: 근거 발췌 규칙(공백 하나로, 경로 {path}, 80자).
+ *  - verdictExcerpt: 근거 발췌 규칙(도구 알림 걷기, 공백 하나로, 경로 {path}, 80자).
  *
  * 판정은 캐시하지 않는다 — 매 요청 읽으므로 저장 뒤 다시 읽으면 바로 반영된다.
  * 정리: queries/session/retention.ts SUMMARY_TABLES(365일, hour_ts).
@@ -15,6 +15,7 @@
  * 의존성: payload-codec encodeText·decodeText, runtime/encryption(미리보기와 같은 암호화 규칙).
  */
 import type { Database } from 'bun:sqlite';
+import { stripToolNotices } from '@spyglass/types';
 import { decodeText, encodeText } from '../../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../../runtime/encryption';
 
@@ -46,7 +47,8 @@ const PATH_RE = /(^|[\s"'(`])((?:~|\.{1,2})\/\S+|\/[^\s/]+(?:\/[^\s/]+)+\/?|[A-Z
 
 export function verdictExcerpt(text: string | null | undefined): string | null {
   if (text == null) return null;
-  const flat = text.replace(/\s+/g, ' ').trim().replace(PATH_RE, '$1{path}');
+  // 사람 글에 붙은 도구 알림(Orca 메일 알림)은 사람이 친 말이 아니다 — 걷어 낸 뒤 자른다(@spyglass/types, 출처 분류와 같은 규칙).
+  const flat = stripToolNotices(text).replace(/\s+/g, ' ').trim().replace(PATH_RE, '$1{path}');
   if (flat === '') return null;
   const chars = Array.from(flat);
   return chars.length > VERDICT_EXCERPT_MAX ? `${chars.slice(0, VERDICT_EXCERPT_MAX).join('')}…` : flat;

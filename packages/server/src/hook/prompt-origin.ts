@@ -9,7 +9,7 @@
  *
  * 규칙(앞 공백과 앞쪽 <system-reminder> 블록을 걷어 낸 뒤의 시작 부분):
  *   - auto   : AUTO_PREFIXES 로 시작 / 걷어 낸 뒤 빈 입력
- *              / Orca 알림 문장(ORCA_NUDGE — 어디에 붙어 있든)을 걷어 내면 빈 입력 또는 AUTO_PATTERNS 로 시작
+ *              / Orca 알림 문장(@spyglass/types stripToolNotices — 어디에 붙어 있든)을 걷어 내면 빈 입력 또는 AUTO_PATTERNS 로 시작
  *              / 도구가 넣은 지시(TOOL_COMMANDS — `orca orchestration check` 명령이 든 프롬프트, 5.1 기획 1절 1번)
  *   - unknown: 문자열이 아님 / UNKNOWN_PREFIXES(누가 보냈는지 앞부분으로 가릴 수 없는 꼴)
  *   - human  : 그 밖 전부(붙여 넣기 `<pasted_content`, 슬래시 명령 `/x`·`<command-name>` 포함).
@@ -20,8 +20,10 @@
  *
  * 호출 흐름: handlers/user-prompt-submit.handler.ts(새 행) · prompt-origin-backfill.ts(4.17 이전 행)
  *   · domain/session-title.ts(세션 제목 — 분류 전 행 판정)
- * 의존성: 없음(순수 함수)
+ * 의존성: @spyglass/types stripToolNotices(알림 걷기 규칙 단일 출처) — 그 밖에는 순수 함수
  */
+
+import { stripToolNotices } from '@spyglass/types';
 
 export type PromptOrigin = 'human' | 'auto' | 'unknown';
 
@@ -38,12 +40,6 @@ const AUTO_PREFIXES: readonly string[] = [
 const AUTO_PATTERNS: readonly RegExp[] = [
   /^You have \d+ orchestration messages?\b/, // Orca 오케스트레이션 메일 알림(286건, 앞 공백 있는 것 포함)
 ];
-
-/**
- * Orca 오케스트레이션 메일 알림 한 문장. 사람이 치던 글 뒤(또는 앞)에 붙어 한 프롬프트로 들어오기도 해서(운영 사본 9건)
- * 시작 꼴이 아니라 문장 단위로 걷어 낸다.
- */
-const ORCA_NUDGE = /You have \d+ orchestration messages?\.\s*Run `orca orchestration check[^`]*`\.?/g;
 
 /**
  * 도구가 넣은 지시 — 이 명령이 든 프롬프트는 메인 세션·Orca 가 워커에 넣은 것이다("메일함에 새 메일(…)이 있다. orca
@@ -70,21 +66,14 @@ export function promptHead(prompt: string): string {
   return prompt.replace(LEADING_REMINDERS, '').trimStart();
 }
 
-/**
- * 사람 글에 붙어 들어온 Orca 알림 문장을 걷어 낸 글 — 놓침 후보 매칭(hit-rate/miss-service)이 사람이 친 부분만 보게 한다.
- * 알림 안의 "orchestration" 이 orchestration 스킬 이름과 맞아 사람 부탁처럼 잡히는 것을 막는다.
- */
-export function stripToolNotices(prompt: string): string {
-  return prompt.replace(ORCA_NUDGE, ' ').replace(/\s{2,}/g, ' ').trim();
-}
-
 export function classifyPromptOrigin(prompt: unknown): PromptOrigin {
   if (typeof prompt !== 'string') return 'unknown';
   const head = promptHead(prompt);
   if (head === '') return 'auto';
   if (UNKNOWN_PREFIXES.some((p) => head.startsWith(p))) return 'unknown';
   if (AUTO_PREFIXES.some((p) => head.startsWith(p))) return 'auto';
-  const rest = head.replace(ORCA_NUDGE, ' ').trim();
+  // 사람 글 앞뒤에 붙은 Orca 알림은 걷어 낸다(규칙은 @spyglass/types tool-notices 한 곳 — storage 판정 발췌도 같이 쓴다).
+  const rest = stripToolNotices(head);
   if (rest === '') return 'auto';
   if (AUTO_PATTERNS.some((re) => re.test(rest))) return 'auto';
   if (TOOL_COMMANDS.some((re) => re.test(rest))) return 'auto';

@@ -13,7 +13,8 @@
 
 import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange, listMatchCalls, listMatchDocs, listMatchPrompts } from '@spyglass/storage';
-import { classifyPromptOrigin, stripToolNotices, type PromptOrigin } from '../hook/prompt-origin';
+import { stripToolNotices } from '@spyglass/types';
+import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { findMissCandidates, projectOfRoot, type MissCandidatesResult } from './miss-candidates';
 import type { DocHealthRow } from '../docs-health/overview';

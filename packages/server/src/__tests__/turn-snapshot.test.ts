@@ -60,6 +60,23 @@ describe('snapshotTurnHits', () => {
     expect(listTurnHitSummary(db.instance, { fromTs: 0, toTs: NOW })).toHaveLength(2);
   });
 
+  it('요약 발췌는 규칙에 맞은 명령 조각뿐이다 — 프롬프트에 붙은 도구 알림이 들어가지 않는다(5.1 조건 1)', async () => {
+    const d = openDb('notice.db');
+    try {
+      const at = NOW - DAY / 3;
+      req('N1', at, {
+        type: 'prompt',
+        payload: JSON.stringify({ prompt: '커밋해 줘 You have 1 orchestration message. Run `orca orchestration check --terminal t`.', cwd: ROOT }),
+      }, d);
+      bash('N1', at, 'git commit -m notice', d);
+      await snapshotTurnHits(d.instance, { now: NOW, retentionCutoff: NOW - 30 * DAY });
+      const rows = listTurnHitSummary(d.instance, { fromTs: 0, toTs: NOW });
+      expect(rows.map((x) => [x.turn_id, x.verdict, x.excerpt])).toEqual([['N1', 'manual', 'git commit -m notice']]);
+    } finally {
+      d.close();
+    }
+  });
+
   it('원본이 정리돼도 요약은 남는다', () => {
     deleteOldData(db.instance, NOW + DAY);
     expect(db.instance.query('SELECT COUNT(*) n FROM requests').get()).toEqual({ n: 0 });
