@@ -112,6 +112,10 @@ export {
   // 세션 제목 후보 (4.17 F31)
   getSessionPromptPreviews,
   type SessionPromptPreview,
+  // 오래된 기록 정리 미리보기 (5.1 B1)
+  previewRetention,
+  type RetentionPreview,
+  type DeleteOldDataOptions,
 } from './queries/session';
 
 // =============================================================================
