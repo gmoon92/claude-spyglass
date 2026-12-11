@@ -8,7 +8,7 @@
 import type { Database } from 'bun:sqlite';
 import { rebuildStatsHourly } from '../stats/build-aggregate';
 import { runVacuumMaintenance } from '../../runtime/vacuum';
-import { deleteExpiredArchive, FileArchiveStore, getArchiveDir } from '../../archive';
+import { deleteExpiredArchive, FileArchiveStore, getArchiveDir, type ArchiveStore } from '../../archive';
 import { getSummaryRetentionDays } from '../../runtime/retention';
 
 /**
@@ -22,6 +22,8 @@ import { getSummaryRetentionDays } from '../../runtime/retention';
  *  2. proxy_requests — timestamp 기준 (sessions FK 없음)
  *  2b. artifacts     — 참조가 0이 된 고아 청크만 삭제 (system_prompts GC와 대칭).
  *  3. claude_events  — timestamp 기준 (sessions FK 없음)
+ *  3b. Warm Archive  — 완전 만료된 보관 파일·색인·archive_stats_* 삭제(ADR A1). 세션 판정 전에 해야
+ *                      만료 색인이 세션을 하루 더 붙잡지 않는다. 이주 비활성이면 no-op.
  *  4. sessions       — started_at 기준, 단 오늘 이후 자식이 남아있는 세션은 보존
  *                      (requests/claude_events/proxy_requests 모두 소진된 세션만 삭제)
  *  5. system_prompts — last_seen_at 기준, 살아있는 proxy_requests가 참조하지 않는 행만
@@ -30,12 +32,25 @@ import { getSummaryRetentionDays } from '../../runtime/retention';
  *                      hour 버킷 범위만 재집계한다.
  *  8. 허브 요약 테이블 — 원본 cutoff 가 아니라 요약 보존 기간(기본 365일)으로 따로 자른다
  *                      (pruneSummaryTables). 원본이 지워져도 요약은 남는 것이 목적이다.
- *  7. Warm Archive  — 이주된 데이터의 retention 경계 GC(ADR A1): archive 파일 + archive_index +
- *                      archive_stats_* 버킷 삭제. 이주 비활성(기본)이면 no-op.
  *
  * @returns 삭제된 sessions 행 수
  */
-export function deleteOldData(db: Database, beforeTimestamp: number): number {
+export interface DeleteOldDataOptions {
+  /**
+   * stats_hourly 재집계 범위.
+   *  - 'from-cutoff'(기본, 일일 정리): 경계 시간부터 지금까지 다시 집계한다.
+   *  - 'boundary'(수동 정리): 경계 한 시간만. 경계 뒤 버킷의 행은 지워지지 않아 트리거 값이 그대로 맞다.
+   *    지금까지 다시 집계하면 30일 DB 에서 0.5초 메인 스레드를 막는다(운영 사본 실측 525ms).
+   */
+  statsRebuild?: 'from-cutoff' | 'boundary';
+  /**
+   * 만료 보관 파일을 지울 곳. 기본은 DB 옆 archive 폴더. 수동 정리는 트랜잭션 안에서 부르므로 파일 삭제를 모아 두었다가
+   * 커밋 뒤에 지운다(롤백되면 색인은 돌아오는데 파일만 사라지는 일을 막는다).
+   */
+  archiveStore?: ArchiveStore;
+}
+
+export function deleteOldData(db: Database, beforeTimestamp: number, options: DeleteOldDataOptions = {}): number {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (sql: string, ...params: unknown[]) => (db as any).run(sql, ...params);
 
@@ -47,32 +62,8 @@ export function deleteOldData(db: Database, beforeTimestamp: number): number {
   // 1. requests: timestamp 기준 직접 삭제
   run('DELETE FROM requests WHERE timestamp < ?', beforeTimestamp);
 
-  // 1b. proxy CAS: 삭제 대상 proxy_requests 가 참조하던 artifact 의 ref_count 를 참조 개수만큼 정확히 차감한다.
-  //     참조는 두 곳 — payload_manifest(조각 id 목록, Migration 074)와 system_reminder_ref(Migration 075).
-  //     공유 조각(살아있는 다른 요청도 참조)은 이 차감으로도 ref_count>0 을 유지해 보존된다.
-  //     반드시 proxy_requests DELETE 보다 선행(삭제 대상 행을 읽어야 한다).
-  run(
-    `UPDATE artifacts
-        SET ref_count = ref_count - g.n
-       FROM (
-         SELECT id, SUM(n) AS n FROM (
-           SELECT CAST(j.value AS INTEGER) AS id, COUNT(*) AS n
-             FROM proxy_requests p, json_each('[' || p.payload_manifest || ']') j
-            WHERE p.timestamp < ? AND p.payload_manifest IS NOT NULL
-              -- 본문을 Archive 로 옮긴 행('archive/v1')은 옮길 때 이미 차감했다 — 다시 빼면 Hot 이 쓰는 공유 조각까지 지운다.
-              AND p.payload_manifest_algo = 'chunks/v2'
-            GROUP BY 1
-           UNION ALL
-           SELECT system_reminder_ref AS id, COUNT(*) AS n
-             FROM proxy_requests
-            WHERE timestamp < ? AND system_reminder_ref IS NOT NULL
-            GROUP BY 1
-         ) GROUP BY id
-       ) g
-      WHERE artifacts.id = g.id`,
-    beforeTimestamp,
-    beforeTimestamp
-  );
+  // 1b. proxy CAS: 삭제 대상 proxy_requests 가 참조하던 artifact 의 ref_count 차감 — proxy_requests DELETE 보다 선행.
+  releaseProxyArtifacts(db, 'p.timestamp < ?', [beforeTimestamp]);
 
   // 2. proxy_requests: timestamp 기준
   run('DELETE FROM proxy_requests WHERE timestamp < ?', beforeTimestamp);
@@ -83,6 +74,14 @@ export function deleteOldData(db: Database, beforeTimestamp: number): number {
 
   // 3. claude_events: timestamp 기준
   run('DELETE FROM claude_events WHERE timestamp < ?', beforeTimestamp);
+
+  // 3b. Warm Archive GC (ADR A1): 이주된 데이터도 retention 경계 도달 시 Hot과 동일하게 삭제.
+  //    세션 삭제(4)보다 먼저 한다 — 완전 만료된 보관 파일의 색인이 남아 있으면 그 세션이 이번 회차에 안 지워지고
+  //    다음 날에야 지워졌다(수동 정리 미리보기의 '지울 세션 n개' 와 실제 삭제 수가 어긋남, 5.1 B1).
+  //    만료 파일만 지우므로 살아 있는 보관 자식(>= cutoff 행이 있는 파일)은 그대로 세션을 지킨다.
+  //    archive 본문 파일 + archive_index + archive_stats_* 버킷. 이주 비활성이면 전부 no-op.
+  //    파일 경로는 db.filename에서 도출(getArchiveDir) — 이주(maintenance)와 동일 디렉토리.
+  deleteExpiredArchive(db, beforeTimestamp, options.archiveStore ?? new FileArchiveStore(getArchiveDir(db)));
 
   // 4. sessions: started_at < cutoff 이고 살아있는 자식이 없는 것만 삭제
   //    - requests/claude_events/proxy_requests 에서 해당 session_id가 없는 세션만
@@ -122,17 +121,54 @@ export function deleteOldData(db: Database, beforeTimestamp: number): number {
   const cutoffHourTs = Math.floor(beforeTimestamp / 1000 / 3600) * 3600;
   run('DELETE FROM stats_hourly WHERE hour_ts < ?', cutoffHourTs);
   // 경계 hour 버킷(요청 일부 삭제·일부 잔존)은 잔여 행을 다시 집계해 정확도를 맞춘다.
-  rebuildStatsHourly(db, { sinceTs: cutoffHourTs, truncate: true });
-
-  // 7. Warm Archive GC (ADR A1): 이주된 데이터도 retention 경계 도달 시 Hot과 동일하게 삭제.
-  //    archive 본문 파일 + archive_index + archive_stats_* 버킷. 이주 비활성이면 전부 no-op.
-  //    파일 경로는 db.filename에서 도출(getArchiveDir) — 이주(maintenance)와 동일 디렉토리.
-  deleteExpiredArchive(db, beforeTimestamp, new FileArchiveStore(getArchiveDir(db)));
+  rebuildStatsHourly(db, {
+    sinceTs: cutoffHourTs,
+    untilTs: options.statsRebuild === 'boundary' ? cutoffHourTs + 3600 : undefined,
+    truncate: true,
+  });
 
   // 8. 허브 요약 테이블 — 자체 보존 기간(기본 365일).
   pruneSummaryTables(db, Date.now());
 
   return changes;
+}
+
+/**
+ * 지울 proxy_requests 가 참조하던 artifact 의 ref_count 를 참조 개수만큼 정확히 차감한다(deleteOldData 1b).
+ * 참조는 두 곳 — payload_manifest(조각 id 목록, Migration 074)와 system_reminder_ref(Migration 075).
+ * 공유 조각(살아있는 다른 요청도 참조)은 이 차감으로도 ref_count>0 을 유지해 보존된다.
+ * 반드시 그 행들을 지우기 **전에** 부른다(지울 행을 읽어야 한다).
+ *
+ * @param where 지울 행을 고르는 조건(proxy_requests 별칭 p). 두 번 쓰이므로 params 도 두 번 묶는다.
+ */
+function releaseProxyArtifacts(db: Database, where: string, params: unknown[]): void {
+  db.run(
+    `UPDATE artifacts
+        SET ref_count = ref_count - g.n
+       FROM (${proxyArtifactRefsSql(where)}) g
+      WHERE artifacts.id = g.id`,
+    [...params, ...params] as never,
+  );
+}
+
+/**
+ * 조건에 맞는 proxy_requests 가 참조하는 artifact id 와 참조 수(id, n). 차감(releaseProxyArtifacts)과
+ * 정리 미리보기(retention-preview.ts — 0 이 될 조각의 크기)가 같은 식을 쓴다.
+ */
+export function proxyArtifactRefsSql(where: string): string {
+  return `SELECT id, SUM(n) AS n FROM (
+           SELECT CAST(j.value AS INTEGER) AS id, COUNT(*) AS n
+             FROM proxy_requests p, json_each('[' || p.payload_manifest || ']') j
+            WHERE ${where} AND p.payload_manifest IS NOT NULL
+              -- 본문을 Archive 로 옮긴 행('archive/v1')은 옮길 때 이미 차감했다 — 다시 빼면 Hot 이 쓰는 공유 조각까지 지운다.
+              AND p.payload_manifest_algo = 'chunks/v2'
+            GROUP BY 1
+           UNION ALL
+           SELECT p.system_reminder_ref AS id, COUNT(*) AS n
+             FROM proxy_requests p
+            WHERE ${where} AND p.system_reminder_ref IS NOT NULL
+            GROUP BY 1
+         ) GROUP BY id`;
 }
 
 /** 요약 보존 기간을 따르는 테이블 — 새 요약 테이블은 여기에만 추가한다. */

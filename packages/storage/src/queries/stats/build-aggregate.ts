@@ -51,11 +51,13 @@ export const STATS_HOURLY_INSERT_COLUMNS = `
 /**
  * 백필/재집계 옵션.
  *  - `sinceTs`: 지정 시 hour_ts >= sinceTs 범위만 재집계. 미지정 시 전체.
+ *  - `untilTs`: 지정 시 hour_ts < untilTs 까지만(초). 미지정 시 끝까지. 정리의 경계 한 시간만 다시 셀 때 쓴다.
  *  - `truncate`: true면 대상 범위의 stats_hourly 행을 먼저 삭제 (재계산 시).
  *                false면 ON CONFLICT DO NOTHING으로 멱등성만 보장.
  */
 export interface BuildAggregateOptions {
   sinceTs?: number;
+  untilTs?: number;
   truncate?: boolean;
 }
 
@@ -69,18 +71,20 @@ export interface BuildAggregateOptions {
  */
 export function rebuildStatsHourly(db: Database, options: BuildAggregateOptions = {}): { rowsInserted: number } {
   const sinceTs = options.sinceTs;
+  const untilTs = options.untilTs;
   const truncate = options.truncate ?? false;
 
   if (truncate) {
-    if (sinceTs === undefined) {
+    if (sinceTs === undefined && untilTs === undefined) {
       db.prepare('DELETE FROM stats_hourly').run();
     } else {
-      db.prepare('DELETE FROM stats_hourly WHERE hour_ts >= ?').run(sinceTs);
+      db.prepare('DELETE FROM stats_hourly WHERE hour_ts >= ? AND hour_ts < ?').run(sinceTs ?? 0, untilTs ?? Number.MAX_SAFE_INTEGER);
     }
   }
 
   const whereSinceFragment =
-    sinceTs === undefined ? '' : ` AND timestamp >= ${sinceTs * 1000}`;
+    (sinceTs === undefined ? '' : ` AND timestamp >= ${sinceTs * 1000}`) +
+    (untilTs === undefined ? '' : ` AND timestamp < ${untilTs * 1000}`);
 
   const sql = `
     INSERT INTO stats_hourly (${STATS_HOURLY_INSERT_COLUMNS})
