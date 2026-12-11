@@ -29,7 +29,7 @@ describe('readLimits — 신선한 창만', () => {
   it('state ok — 5시간·주간 창', () => {
     expect(readLimits(limits(), NOW)).toEqual({
       claim: 'five', five: { pct: 62, resetsAt: NOW + 2 * HOUR, status: 'allowed' }, week: { pct: 41, resetsAt: NOW + 72 * HOUR, status: 'allowed' },
-      refilled: { five: false, week: false },
+      refilled: { five: false, week: false }, refilledAt: { five: null, week: null },
     });
   });
   it('구독 아님(none)·관측 없음(unknown)·응답 없음은 null — ② 와 옆 글자를 숨긴다', () => {
@@ -42,11 +42,13 @@ describe('readLimits — 신선한 창만', () => {
     const r = readLimits(limits(), NOW + 3 * HOUR);
     expect(r.five).toBeNull();
     expect(r.refilled.five).toBe(true); // 지난 값 대신 "다시 참"
+    expect(r.refilledAt.five).toBe(NOW + 2 * HOUR); // 들고 있던 리셋 시각
     expect(r.week.pct).toBe(41);
     expect(readLimits(limits({ seven_day: null }), NOW + 3 * HOUR)).toBeNull();
   });
   it('#7 서버 window_state — reset 이면 다시 참, absent(이 한도 없음)면 줄 없음', () => {
     expect(readLimits(limits({ five_hour: null, window_state: { five_hour: 'reset', seven_day: 'ok' } }), NOW).refilled).toEqual({ five: true, week: false });
+    expect(readLimits(limits({ five_hour: null, window_state: { five_hour: 'reset', seven_day: 'ok' }, refilled_at: { five_hour: NOW - HOUR, seven_day: null } }), NOW).refilledAt).toEqual({ five: NOW - HOUR, week: null });
     expect(readLimits(limits({ five_hour: null, window_state: { five_hour: 'absent', seven_day: 'ok' } }), NOW).refilled).toEqual({ five: false, week: false });
   });
 });

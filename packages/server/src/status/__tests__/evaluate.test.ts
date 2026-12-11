@@ -32,7 +32,7 @@ function healthy(): StatusInputs {
     disk: { status: 'ok', freeBytes: 50e9, warnBytes: 1024 * 1024 * 1024, criticalBytes: 200 * 1024 * 1024 },
     config: { path: '/h/.spyglass/config/application.yml', exists: true, error: null, ignoredKeys: [] },
     graph: { client: 'ready', error: null, circuit: 'CLOSED' },
-    limits: { state: 'ok', status: 'allowed', five_hour: null, seven_day: null, window_state: null, observed_at: NOW - MIN, count_429_1h: 0, last_429_at: null },
+    limits: { state: 'ok', status: 'allowed', five_hour: null, seven_day: null, window_state: null, refilled_at: null, observed_at: NOW - MIN, count_429_1h: 0, last_429_at: null },
   };
 }
 

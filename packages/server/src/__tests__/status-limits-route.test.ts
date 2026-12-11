@@ -72,6 +72,7 @@ describe('GET /api/status — limits', () => {
     const it = await limits();
     expect(it.detail).toMatchObject({ five_hour: null, seven_day: null });
     expect(it.detail.window_state).toEqual({ five_hour: 'reset', seven_day: 'reset' });
+    expect(it.detail.refilled_at).toEqual({ five_hour: Number(sec(NOW - 3_600_000)) * 1000, seven_day: Number(sec(NOW - 3_600_000)) * 1000 });
     expect(it.reason).not.toBe('rejected');
   });
 

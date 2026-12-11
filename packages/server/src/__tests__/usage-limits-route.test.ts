@@ -2,10 +2,11 @@
  * GET /api/usage/limits — 라우트 계약 테스트.
  *
  * 쓰임: 메뉴 막대·한도 게이지가 "5시간 창 n% / 주간 n%" 와 리셋 시각을 그린다.
- * 응답 모양: { success, data: { state, observed_at, status, representative_claim, five_hour, seven_day, window_state } }
+ * 응답 모양: { success, data: { state, observed_at, status, representative_claim, five_hour, seven_day, window_state, refilled_at } }
  *   - state: 'ok'(한도 관측 있음) | 'none'(응답은 왔는데 한도 정보 없음 — 구독 아님) | 'unknown'(관측 없음)
  *   - five_hour·seven_day: { used_percentage(0~100), resets_at(ms), status } | null(없음·리셋 지남)
  *   - window_state: { five_hour, seven_day } 'ok' | 'reset' | 'absent' — state 가 ok 가 아니면 null
+ *   - refilled_at: { five_hour, seven_day } 리셋이 지난 창의 그 리셋 시각(ms), 아니면 null
  *
  * 해석 규칙 자체는 storage usage-limits.test.ts 가 고정한다. 여기서는 HTTP 경계와 조직 ID 비노출만 본다.
  */
@@ -42,7 +43,7 @@ describe('GET /api/usage/limits', () => {
     const body = await res.json();
     expect(body).toEqual({
       success: true,
-      data: { state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null },
+      data: { state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null },
     });
   });
 

@@ -169,10 +169,11 @@ export function trayMenuRows(j, ctx) {
   const reset = (at) => t.resetAt(resetLabel(at, ctx.now, ctx.locale));
   const lastCheck = t.lastCheck(ago(t, ctx.now, j.lastOkAt ?? ctx.now));
   /** 줄 하나 — action 이 없으면 누를 수 없는 안내 줄. 빈 값·빈 부제목은 싣지 않는다. */
-  const row = (label, { value, detail, action } = {}) => ({
+  const row = (label, { value, detail, tip, action } = {}) => ({
     label,
     ...(value ? { value } : {}),
     ...(detail ? { detail } : {}),
+    ...(tip ? { tip } : {}),
     enabled: Boolean(action),
     ...(action ? { action } : {}),
   });
@@ -210,7 +211,11 @@ export function trayMenuRows(j, ctx) {
       const w = ctx.limits[key];
       if (w) quota.push(row(name, { value: t.percent(Math.round(w.pct)), detail: reset(w.resetsAt), action: open(LIMITS_PATH) }));
       // #7 리셋이 지나 값을 뺀 창은 "다시 참"(새 값은 다음 응답 때). 이 한도가 없는 창은 refilled 가 false 라 줄이 없다.
-      else if (ctx.limits.refilled?.[key]) quota.push(row(name, { detail: t.quotaRefilled, action: open(LIMITS_PATH) }));
+      //   값 "다시 참", 부제목 "15:40에 다시 찼습니다."(시각 모르면 "다시 찼습니다."), 툴팁 "새 사용량은 다음 요청 때 들어옵니다." — 웹 팝오버와 같은 문구.
+      else if (ctx.limits.refilled?.[key]) {
+        const at = ctx.limits.refilledAt?.[key] ?? null;
+        quota.push(row(name, { value: t.quotaRefilled, detail: at !== null ? t.quotaRefilledAt(hhmm(at)) : t.quotaRefilledDone, tip: t.quotaRefilledNext, action: open(LIMITS_PATH) }));
+      }
     }
   }
 
