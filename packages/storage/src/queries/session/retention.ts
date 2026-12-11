@@ -136,7 +136,7 @@ export function deleteOldData(db: Database, beforeTimestamp: number): number {
 }
 
 /** 요약 보존 기간을 따르는 테이블 — 새 요약 테이블은 여기에만 추가한다. */
-const SUMMARY_TABLES = ['stats_session_hourly', 'stats_meta_usage_hourly', 'turn_hit_summary'] as const; // turn_hit_summary: Migration 080(E4)
+const SUMMARY_TABLES = ['stats_session_hourly', 'stats_meta_usage_hourly', 'turn_hit_summary', 'miss_judgments'] as const; // turn_hit_summary: Migration 080(E4), miss_judgments: Migration 083(HR3a 판정)
 
 /**
  * 허브 요약 테이블에서 보존 기간이 지난 hour 버킷을 지운다. 없는 테이블은 건너뛴다.
