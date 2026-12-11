@@ -146,6 +146,16 @@ describe('trayMenuRows — ①⑥⑦ (1단계 줄, 수정 시안 문구)', () =>
     }
   });
 
+  it('C4 ⑦ 종료에 툴팁 한 줄 — 앱만 닫고 기록은 계속된다(확인 창은 되살리지 않음), 4개 언어', () => {
+    expect(rows(judgeTray(input())).at(-1)).toMatchObject({ label: '종료', tip: '앱만 닫습니다. 기록은 계속됩니다.' });
+    for (const locale of ['en', 'ja', 'zh']) {
+      const tip = trayMenuRows(judgeTray(input()), { now: NOW, locale }).at(-1).tip;
+      expect(typeof tip).toBe('string');
+      expect(tip.length).toBeGreaterThan(0);
+      expect(tip).not.toBe('앱만 닫습니다. 기록은 계속됩니다.');
+    }
+  });
+
   it('훅 — "이벤트 수집 고치기" + 부제목 마지막 확인 → 설정의 훅 구역', () => {
     const rs = rows(judgeTray(input({ status: status({ hooks: 'error', hooksReason: 'not-registered' }) })));
     expect(flat(rs)[0]).toEqual(['이벤트 수집 고치기', '', '마지막 확인 방금']);

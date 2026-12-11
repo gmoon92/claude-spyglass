@@ -124,6 +124,7 @@ export const DESKTOP_TEXT = {
       /** ⑥⑦ — 제품명 없이. 앱은 보기 전용이라 종료해도 기록은 계속되고, 확인 창도 없다. */
       open: '열기',
       quit: '종료',
+      quitTip: '앱만 닫습니다. 기록은 계속됩니다.',
       /** 지난 시간. */
       justNow: '방금',
       minutesAgo: (n) => `${n}분 전`,
@@ -250,6 +251,7 @@ export const DESKTOP_TEXT = {
       updateFailed: 'Update failed',
       open: 'Open',
       quit: 'Quit',
+      quitTip: 'Closes only the app. Recording continues.',
       justNow: 'just now',
       minutesAgo: (n) => `${n} min ago`,
       hoursAgo: (n) => `${n} hr ago`,
@@ -374,6 +376,7 @@ export const DESKTOP_TEXT = {
       updateFailed: 'アップデート失敗',
       open: '開く',
       quit: '終了',
+      quitTip: 'アプリだけを閉じます。記録は続きます。',
       justNow: 'たった今',
       minutesAgo: (n) => `${n}分前`,
       hoursAgo: (n) => `${n}時間前`,
@@ -498,6 +501,7 @@ export const DESKTOP_TEXT = {
       updateFailed: '更新失败',
       open: '打开',
       quit: '退出',
+      quitTip: '仅关闭应用，记录会继续。',
       justNow: '刚刚',
       minutesAgo: (n) => `${n} 分钟前`,
       hoursAgo: (n) => `${n} 小时前`,

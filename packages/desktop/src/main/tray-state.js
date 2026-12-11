@@ -144,7 +144,7 @@ const ATTENTION_ROWS = 3;
 
 /**
  * @typedef {{ type: 'open', path: string } | { type: 'restart-server' } | { type: 'show-recovery' } | { type: 'copy-diagnostics' } | { type: 'update' } | { type: 'quit' }} TrayAction
- * @typedef {{ type?: 'separator', label?: string, value?: string, detail?: string, enabled?: boolean, action?: TrayAction, accelerator?: string }} TrayRow
+ * @typedef {{ type?: 'separator', label?: string, value?: string, detail?: string, enabled?: boolean, action?: TrayAction, accelerator?: string, tip?: string }} TrayRow
  *   label = 이름(메뉴 제목), value = 값(시안의 시스템 배지 — %·배·개·회·버전), detail = 보조 정보(시안의 부제목).
  */
 
@@ -241,7 +241,8 @@ export function trayMenuRows(j, ctx) {
   const usable = j.line !== 'updating';
   const app = [
     { label: t.open, enabled: usable, accelerator: 'CommandOrControl+O', action: open('/') },
-    { label: t.quit, enabled: usable, accelerator: 'CommandOrControl+Q', action: { type: 'quit' } },
+    // 5.0.2 에서 확인 창이 없어져 "기록은 계속된다" 를 말해 줄 곳이 없다 — 툴팁 한 줄(C4, 확인 창은 되살리지 않음).
+    { label: t.quit, tip: t.quitTip, enabled: usable, accelerator: 'CommandOrControl+Q', action: { type: 'quit' } },
   ];
 
   const rows = [];

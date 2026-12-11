@@ -206,6 +206,8 @@ export function startTray(ctx) {
         ...menuItemText(r, { sublabel: SUBLABEL, locale }),
         enabled: r.enabled !== false,
         ...(r.accelerator ? { accelerator: r.accelerator } : {}),
+        // MenuItem.toolTip 은 macOS 만 보인다(Electron MenuItemConstructorOptions "toolTip — macOS, Hover text").
+        ...(r.tip ? { toolTip: r.tip } : {}),
         ...(r.action ? { click: () => run(r.action) } : {}),
       })));
     menu.on('menu-will-show', () => { menuOpen = true; });
