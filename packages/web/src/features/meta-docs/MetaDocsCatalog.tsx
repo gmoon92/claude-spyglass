@@ -88,8 +88,8 @@ const HEADERS: Array<{ key: MetaDocSortKey | null; label: string; cls: string; t
   { key: 'failures', label: 'ui:docs-health.catalog.col-failures', cls: 'num' },
   // '중단'(5.1 K12) — 머리 툴팁은 서버가 준 출처 시작 날짜라 고정 키가 아니다(렌더 때 useInterruptsHeadTip).
   { key: 'interrupts', label: 'ui:docs-health.catalog.col-interrupts', cls: 'num' },
-  { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: '' },
-  { key: null, label: 'ui:docs-health.catalog.col-model', cls: '', tip: 'ui:docs-health.catalog.col-model-tip' },
+  { key: 'last_used_at', label: 'ui:meta-docs-view.col-last-used', cls: 'meta-doc-col-last' },
+  { key: null, label: 'ui:docs-health.catalog.col-model', cls: 'meta-doc-col-model', tip: 'ui:docs-health.catalog.col-model-tip' },
 ];
 
 // 열 너비는 meta-docs.css(.meta-doc-col-*) — 문서 칸만 가변이다. 경로 칸이 빠져 1024 에서 패널을 열어도
@@ -392,7 +392,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                   <ShellIcon name={KIND_ICONS[String(r.type ?? '').toLowerCase()] ?? 'skill'} className="meta-doc-kind-icon" />
                   <span className="meta-doc-doc-text">
                     {/* 설명 툴팁은 이름 칸에만(5.0.1 D1) — 행 전체에 걸면 [data-tip]{cursor:help} 로 누를 수 있는 행 커서가 물음표가 됐다. */}
-                    <span className="meta-doc-name" {...(tip ? { 'data-tip': tip } : {})}>{String(r.name ?? '')}</span>
+                    <span className="meta-doc-name" title={String(r.name ?? '')} {...(tip ? { 'data-tip': tip } : {})}>{String(r.name ?? '')}</span>
                     <span className="meta-doc-doc-sub">
                       <small className="meta-doc-kind">{kindKey ? t(kindKey) : String(r.type ?? '')}</small>
                       {external ? (
@@ -426,8 +426,8 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                   ? <InterruptValue value={interruptsById.get(r.id) ?? null} faintClass="meta-doc-na" />
                   : <Na />}
               </td>
-              <td className="data-num">{lastUsed ?? <Na />}</td>
-              <td>
+              <td className="data-num meta-doc-col-last">{lastUsed ?? <Na />}</td>
+              <td className="meta-doc-col-model">
                 {models && models.length > 0 ? (
                   <AgentModelChip uses={models} />
                 ) : (

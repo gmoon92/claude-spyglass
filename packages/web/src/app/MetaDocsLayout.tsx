@@ -299,6 +299,9 @@ export function MetaDocsLayout(): ReactElement {
     const want = onToolsPath ? 'tools' : 'docs';
     if (useAppStore.getState().metaSubTab !== want) setMetaSubTab(want);
   }, [onToolsPath, setMetaSubTab]);
+  // 상세를 옆에 붙일지(본문 폭 960 이상) 서랍으로 띄울지 — 본문 폭을 재서 dh-drawer 를 붙인다(meta-docs.css 설명).
+  const docsBodyRef = useRef<HTMLDivElement>(null);
+  const drawer = useNarrowerThan(docsBodyRef, DOCK_MIN_BODY_PX);
   // 상세 패널 '문서 정보' 의 토큰 — 문서 표에서 토큰 칸을 빼며 옮겼다(5.0.1 대조 #2). 카탈로그 행은 이름당 하나라
   //   같은 이름의 다른 경로(sources[].id)로 열어도 찾는다.
   const detailTokens = useMemo(() => {
@@ -680,7 +683,8 @@ export function MetaDocsLayout(): ReactElement {
         {/* docs 본문(원본 :797) — flow region + 핸들 + .meta-docs-catalog-area(filters+search+table). */}
         <div
           id="metaDocsBody"
-          className={detailDocId !== null ? 'meta-docs-body dh-with-detail' : 'meta-docs-body'}
+          ref={docsBodyRef}
+          className={`meta-docs-body${detailDocId !== null ? ' dh-with-detail' : ''}${drawer ? ' dh-drawer' : ''}`}
           role="tabpanel"
           aria-labelledby="metaTabDocs"
           aria-label={tx('ui:html.meta-docs.body-aria')}
@@ -785,4 +789,23 @@ export function MetaDocsLayout(): ReactElement {
       </section>
     </>
   );
+}
+
+/** 상세 패널을 옆에 붙이는 최소 본문 폭 — 패널 380 + 표 영역 580(5.1.0 디자인 결정). */
+export const DOCK_MIN_BODY_PX = 960;
+
+/** 요소 폭이 min 보다 좁은가 — ResizeObserver 로 잰다. 잴 수 없으면(테스트 환경 등) false(CSS 의 화면 폭 기준이 대신한다). */
+function useNarrowerThan(ref: { current: HTMLElement | null }, min: number): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([entry]) => {
+      const w = entry?.contentRect.width ?? el.clientWidth;
+      setNarrow(w > 0 && w < min);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, min]);
+  return narrow;
 }

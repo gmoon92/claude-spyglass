@@ -16,19 +16,30 @@ import { LANGS, msg } from '../../../test-support/locales';
 const CSS = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
 const widthOf = (cls: string): number => Number(CSS.match(new RegExp(`\\.${cls}\\s*\\{\\s*width:\\s*(\\d+)px`))?.[1] ?? NaN);
 
-// #3 은 5.0.1 대조 #2 로 대체 — 경로 칸이 빠져 숨길 칸이 없다. 대신 고정 칸 합이 1024 화면 목록 영역(691px)에서
-//   문서 칸에 160px 이상을 남기고, 문서 칸은 말줄임 없이 줄바꿈한다('Explo…' 로 잘리지 않게).
-describe('#3 좁은 카탈로그 영역 → 5.0.1 대조 #2', () => {
-  it('고정 칸 합 + 문서 칸 최소 160px ≤ 1024 목록 영역 691px', () => {
-    const fixed = ['turns', 'misses', 'failures', 'last', 'model'].map((c) => widthOf(`meta-doc-col-${c}`));
+// #3 은 5.1.0 디자인 결정(문서 표 열 너비)으로 대체 — 8칸이 되어 고정 칸 합이 572px.
+//   문서 칸 최소 200px·한 줄 줄임(전체 이름 title), 표 영역 804px 미만이면 '최근 적용'·'실제 모델' 숨김,
+//   '제때 불림'·'중단' 은 숨기지 않는다. 패널 붙임 기준은 본문 폭 960(MetaDocsLayout dh-drawer).
+describe('#3 문서 표 열 너비 → 5.1.0 디자인 결정', () => {
+  const COLS = ['rate', 'turns', 'misses', 'failures', 'interrupts', 'last', 'model'];
+  it('숨기는 기준 804 = 고정 칸 합 + 문서 칸 200 + 여백 32', () => {
+    const fixed = COLS.map((c) => widthOf(`meta-doc-col-${c}`));
     expect(fixed.every(Number.isFinite)).toBe(true);
-    expect(fixed.reduce((a, b) => a + b, 0) + 160).toBeLessThanOrEqual(691);
+    expect(fixed.reduce((a, b) => a + b, 0) + 200 + 32).toBe(804);
+    expect(CSS).toMatch(/@container meta-catalog \(max-width: 803px\)\s*\{[^}]*\.meta-doc-col-last,\s*\.meta-docs-table \.meta-doc-col-model\s*\{\s*display:\s*none/);
   });
 
-  it('문서 칸은 말줄임 없이 줄바꿈한다', () => {
-    expect(CSS).toMatch(/\.meta-docs-table td\.meta-doc-col-doc\s*\{[^}]*overflow-wrap:\s*anywhere/);
-    expect(CSS).not.toMatch(/meta-doc-col-(name|doc)[^{]*\{[^}]*text-overflow:\s*ellipsis/);
-    expect(CSS).not.toMatch(/tbody td:nth-child\(2\)\s*\{[^}]*ellipsis/);
+  it("'제때 불림'·'중단' 은 어느 폭에서도 숨기지 않는다", () => {
+    expect(CSS).not.toMatch(/meta-doc-col-(rate|interrupts)[^{}]*\{[^}]*display:\s*none/);
+  });
+
+  it('문서 칸은 최소 200px, 글자 단위로 끊지 않고 한 줄 줄임', () => {
+    expect(CSS).toMatch(/\.meta-docs-table td\.meta-doc-col-doc\s*\{[^}]*min-width:\s*200px/);
+    expect(CSS).not.toMatch(/meta-doc-col-doc[^{]*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(CSS).toMatch(/td\.meta-doc-col-doc \.meta-doc-name\s*\{[^}]*text-overflow:\s*ellipsis[^}]*white-space:\s*nowrap/);
+  });
+
+  it('본문이 좁으면(dh-drawer) 상세를 서랍으로', () => {
+    expect(CSS).toMatch(/\.meta-docs-body\.dh-drawer \.dh-detail-dock\s*\{[^}]*position:\s*fixed/);
   });
 });
 

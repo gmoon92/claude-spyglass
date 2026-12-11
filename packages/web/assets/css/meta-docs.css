@@ -308,8 +308,10 @@
 }
 .meta-docs-table thead th.num { text-align: right; }
 
-/* 열 너비 — 문서 칸만 가변(5.0.1 대조 #2). 경로·토큰 칸이 빠지고 중단 칸(5.1 K12)·제때 불림 칸(5.1)이 더해져 고정 칸 합이
-   572px 이다. 1024 화면에서 상세 패널을 열면(목록 영역 ~600px) 문서 칸이 좁아져 이름이 줄바꿈으로 넘친다(디자이너 3 대조 대상). */
+/* 열 너비 — 문서 칸만 가변(5.0.1 대조 #2). 고정 칸 합 572px(제때 불림·중단 포함 8칸).
+   문서 칸은 최소 200px, 이름·종류 줄은 한 줄 줄임(전체 이름은 title) — 글자 단위로 세로로 끊기지 않게(5.1.0 디자인 결정).
+   표 영역이 804px(572 + 200 + 여백 32)보다 좁으면 '최근 적용'·'실제 모델' 을 숨긴다(값은 패널 [문서 정보]에 있다).
+   '제때 불림'·'중단' 은 어느 폭에서도 숨기지 않는다(기획 조건). */
 .meta-doc-col-rate   { width: 76px; } /* 제때 불림(5.1) — '사례 n/10'·'직접 부름' 이 한 줄에 */
 .meta-doc-col-turns  { width: 72px; }
 .meta-doc-col-misses { width: 84px; } /* 규칙 놓침 — 숫자 + 넓은 규칙 꼬리표 */
@@ -317,9 +319,13 @@
 .meta-doc-col-interrupts { width: 56px; } /* 5.1 K12 */
 .meta-doc-col-last   { width: 116px; } /* '11월 24일 23:18' */
 .meta-doc-col-model  { width: 112px; }
-.meta-docs-table td.meta-doc-col-doc { overflow-wrap: anywhere; }
-@container meta-catalog (max-width: 560px) {
-  .meta-doc-col-model { width: 88px; }
+.meta-docs-table td.meta-doc-col-doc { min-width: 200px; max-width: 0; }
+.meta-docs-table td.meta-doc-col-doc .meta-doc-doc-cell { min-width: 0; }
+.meta-docs-table td.meta-doc-col-doc .meta-doc-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta-docs-table td.meta-doc-col-doc .meta-doc-doc-sub { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+@container meta-catalog (max-width: 803px) {
+  .meta-docs-table .meta-doc-col-last,
+  .meta-docs-table .meta-doc-col-model { display: none; }
 }
 
 /* 헤더 정렬 가능 표식 — 모든 컬럼 공통 */
@@ -1188,13 +1194,20 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-detail-dock { flex: 0 0 380px; min-width: 0; min-height: 0; display: flex; }
 .dh-detail-dock > * { flex: 1 1 auto; }
 .dh-detail-dock:focus { outline: none; }
-/* 1100 아래에서는 본문 폭을 지키고 상세를 오른쪽 서랍으로 띄운다(시안 대조 #1). */
+/* 패널을 붙여도 표 영역이 580px 이상일 때만 옆에 붙인다 — 본문 폭이 960px 보다 좁으면 상세를 오른쪽 서랍으로
+   띄운다(5.1.0 디자인 결정, 예전 기준 화면 1100). 본문 폭은 MetaDocsLayout 이 재서 dh-drawer 를 붙인다
+   (컨테이너 쿼리는 그 상자가 fixed 서랍의 기준이 되어 서랍 위치가 깨진다). 재기 전·잴 수 없는 환경은 화면 1100 기준. */
 @media (max-width: 1100px) {
   .meta-docs-body.dh-with-detail { flex-direction: column; }
   .dh-detail-dock {
     position: fixed; top: var(--shell-top-height, 52px); right: 0; bottom: 0; z-index: 40;
     width: min(380px, 92vw); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
   }
+}
+.meta-docs-body.dh-with-detail.dh-drawer { flex-direction: column; }
+.meta-docs-body.dh-drawer .dh-detail-dock {
+  position: fixed; top: var(--shell-top-height, 52px); right: 0; bottom: 0; z-index: 40;
+  width: min(380px, 92vw); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
 }
 
 .dh-overview { display: grid; gap: var(--space-4); padding: var(--space-4) 0 var(--space-3); }
