@@ -1,0 +1,187 @@
+/**
+ * runtime/cleanup-ops.ts — 오래된 기록 정리(5.1 B1, F32)의 DB 작업 넷. 각각 DB 경로를 받아 자기 연결을 열고 닫는다.
+ *
+ * 왜 따로 연결을 여나: 정리 작업은 cleanup-worker.ts(Bun Worker)에서 돈다. 메인 스레드는 그동안 수집 훅 요청을 계속 받는다.
+ *   bun:sqlite 는 동기라 메인 스레드에서 1초 넘게 지우면 그동안 온 훅 요청은 응답이 늦는다(훅은 1초 시간 초과 —
+ *   hooks/spyglass-collect.sh). Worker 가 쓰기 잠금을 잡은 동안 메인 쓰기는 busy_timeout(5초) 안에서 기다렸다가 저장된다.
+ *   Worker 를 못 쓰는 환경(테스트 등)에서는 manual-cleanup.ts 가 같은 함수를 메인 스레드에서 부른다.
+ *
+ *  - preview : 쓰기 막은 연결(query_only). 기준 시각마다 previewRetention + 지금 쓰는 바이트(백업 크기 추정).
+ *  - backup  : `VACUUM INTO` 로 일관된 사본을 임시 파일에 쓰고 이름을 바꾼다(정해진 자리에 하나만, 결정 E2).
+ *  - remove  : **한 트랜잭션**(BEGIN IMMEDIATE … COMMIT)으로 deleteOldData. 중간에 실패하면 ROLLBACK — 지운 기록은 없다
+ *              (개발 대장 조건 1). 만료 보관 파일은 트랜잭션 안에서 모았다가 커밋 뒤에 지운다(롤백되면 파일만 사라지는 일 방지).
+ *              stats 재집계는 경계 한 시간만(statsRebuild 'boundary') — 잠금 시간을 줄인다.
+ *  - reclaim : 빈 페이지 반환. auto_vacuum=INCREMENTAL 이면 조각(2048페이지)마다 incremental_vacuum — 조각 사이에 잠금을 놓는다.
+ *              NONE·FULL 이면 전체 VACUUM 은 하지 않고 미룬다(DB 크기만큼 시간·공간이 든다 — 일일 정리의 vacuum.ts 가 맡는다).
+ *
+ * 의존성: @spyglass/storage(previewRetention·deleteOldData·FileArchiveStore·getArchiveDir·WAL_MODE_PRAGMAS)
+ */
+import { Database } from 'bun:sqlite';
+import { chmodSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
+import {
+  deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, WAL_MODE_PRAGMAS,
+  type ArchiveStore, type RetentionPreview,
+} from '@spyglass/storage';
+
+export type CleanupOp =
+  | { op: 'preview'; dbPath: string; cutoffs: number[] }
+  | { op: 'backup'; dbPath: string; target: string }
+  | { op: 'remove'; dbPath: string; cutoff: number }
+  | { op: 'reclaim'; dbPath: string };
+
+export interface PreviewOpResult {
+  periods: RetentionPreview[];
+  /** 지금 쓰는 페이지 바이트((page_count - freelist) × page_size) — 백업 크기 추정. */
+  used_bytes: number;
+  /** 아직 돌려주지 않은 빈 페이지 바이트. */
+  freelist_bytes: number;
+}
+export interface BackupOpResult { bytes: number }
+export interface RemoveOpResult { sessions: number; archive_files: number }
+export interface ReclaimOpResult {
+  /** incremental = 빈 페이지를 돌려줌, deferred = 전체 VACUUM 이 필요해 미룸(auto_vacuum 이 INCREMENTAL 이 아님). */
+  action: 'incremental' | 'deferred';
+  reclaimed_bytes: number;
+  /** 끝난 뒤 남은 빈 페이지 바이트 — 화면의 "아직 되찾지 못한 공간". */
+  freelist_bytes: number;
+}
+
+export type CleanupOpResult = PreviewOpResult | BackupOpResult | RemoveOpResult | ReclaimOpResult;
+
+/** 한 번에 돌려줄 빈 페이지 수 — 4KB 페이지면 8MB. 조각 사이에 메인 스레드 쓰기가 끼어든다. */
+const RECLAIM_PAGES_PER_STEP = 2048;
+const AUTO_VACUUM_INCREMENTAL = 2;
+
+function pragmaNumber(db: Database, name: string): number {
+  const row = db.query(`PRAGMA ${name}`).get() as Record<string, number> | null;
+  return Number(row ? Object.values(row)[0] : 0);
+}
+
+function freelistBytes(db: Database): number {
+  return pragmaNumber(db, 'freelist_count') * pragmaNumber(db, 'page_size');
+}
+
+/**
+ * 읽기 연결. `{ readonly: true }` 는 WAL DB 의 -shm 파일이 없으면 열리지 않아(SQLITE_CANTOPEN — 서버가 막 닫힌 DB·사본)
+ * 일반 연결로 연다. 미리보기는 query_only 로 쓰기를 막고, 백업(VACUUM INTO — 원본은 읽기만 한다)은 query_only 에서
+ * 막히므로 걸지 않는다.
+ */
+function openForRead(dbPath: string, queryOnly: boolean): Database {
+  const db = new Database(dbPath);
+  db.run('PRAGMA busy_timeout = 5000');
+  if (queryOnly) db.run('PRAGMA query_only = ON');
+  return db;
+}
+
+/** 쓰기 연결 — 서버 연결과 같은 PRAGMA(외래 키·busy_timeout 등, storage schema.ts WAL_MODE_PRAGMAS). */
+function openWritable(dbPath: string): Database {
+  const db = new Database(dbPath);
+  // connection.ts enableWalMode 와 같은 방식 — 주석을 걷고 문장마다 실행한다.
+  for (const pragma of WAL_MODE_PRAGMAS.replace(/--[^\n]*/g, '').split(';').map((p) => p.trim()).filter(Boolean)) {
+    db.prepare(pragma).run();
+  }
+  return db;
+}
+
+export function previewOp(dbPath: string, cutoffs: number[]): PreviewOpResult {
+  const db = openForRead(dbPath, true);
+  try {
+    const free = freelistBytes(db);
+    return {
+      periods: cutoffs.map((c) => previewRetention(db, c)),
+      used_bytes: pragmaNumber(db, 'page_count') * pragmaNumber(db, 'page_size') - free,
+      freelist_bytes: free,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+export function backupOp(dbPath: string, target: string): BackupOpResult {
+  mkdirSync(dirname(target), { recursive: true });
+  const tmp = `${target}.tmp`;
+  rmSync(tmp, { force: true });
+  const db = openForRead(dbPath, false);
+  try {
+    // VACUUM INTO 는 읽기 트랜잭션 하나로 일관된 사본을 쓴다(WAL 이라 메인 스레드 쓰기를 막지 않는다).
+    db.run('VACUUM INTO ?', [tmp]);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
+  } finally {
+    db.close();
+  }
+  chmodSync(tmp, 0o600); // 원본 DB 와 같은 권한 — 프롬프트 원문이 들어 있다
+  renameSync(tmp, target); // 하나만 둔다 — 앞 백업을 바꾼다
+  return { bytes: statSync(target).size };
+}
+
+export function removeOp(dbPath: string, cutoff: number): RemoveOpResult {
+  const db = openWritable(dbPath);
+  const expired: string[] = [];
+  const deferred: ArchiveStore = {
+    appendDay: () => { throw new Error('archive append is not allowed during cleanup'); },
+    readDay: () => [],
+    exists: () => false,
+    remove: (file) => { expired.push(file); },
+  };
+  try {
+    db.run('BEGIN IMMEDIATE');
+    let sessions: number;
+    try {
+      sessions = deleteOldData(db, cutoff, { statsRebuild: 'boundary', archiveStore: deferred });
+      db.run('COMMIT');
+    } catch (err) {
+      db.run('ROLLBACK');
+      throw err;
+    }
+    // 커밋 뒤 파일 삭제 — 실패한 파일은 색인 없이 남지만 다시 읽히지 않는다(용량만 남음). 정리를 실패로 만들지 않는다.
+    const store = new FileArchiveStore(getArchiveDir(db));
+    let removed = 0;
+    for (const file of expired) {
+      try {
+        store.remove(file);
+        removed += 1;
+      } catch (err) {
+        console.warn(`[cleanup] archive file not removed: ${file}`, err);
+      }
+    }
+    return { sessions, archive_files: removed };
+  } finally {
+    db.close();
+  }
+}
+
+export function reclaimOp(dbPath: string): ReclaimOpResult {
+  const db = openWritable(dbPath);
+  try {
+    const before = freelistBytes(db);
+    if (pragmaNumber(db, 'auto_vacuum') !== AUTO_VACUUM_INCREMENTAL) {
+      return { action: 'deferred', reclaimed_bytes: 0, freelist_bytes: before };
+    }
+    let prev = before;
+    for (;;) {
+      db.run(`PRAGMA incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`);
+      const now = freelistBytes(db);
+      if (now === 0 || now >= prev) break;
+      prev = now;
+    }
+    // 줄어든 파일 크기가 WAL 에서 본체로 넘어가게 — PASSIVE 는 다른 연결을 기다리지 않는다.
+    db.run('PRAGMA wal_checkpoint(PASSIVE)');
+    const after = freelistBytes(db);
+    return { action: 'incremental', reclaimed_bytes: Math.max(0, before - after), freelist_bytes: after };
+  } finally {
+    db.close();
+  }
+}
+
+/** 작업 하나를 돌린다 — Worker 와 메인 스레드 대체 경로가 같이 쓴다. */
+export function runCleanupOp(op: CleanupOp): CleanupOpResult {
+  switch (op.op) {
+    case 'preview': return previewOp(op.dbPath, op.cutoffs);
+    case 'backup': return backupOp(op.dbPath, op.target);
+    case 'remove': return removeOp(op.dbPath, op.cutoff);
+    case 'reclaim': return reclaimOp(op.dbPath);
+  }
+}

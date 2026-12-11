@@ -32,6 +32,7 @@ import {
 import { deleteOldGraphData, getSyncCursor } from '@spyglass/storage-graph';
 import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
 import { collectStorageUsage, dbFilesBytes, defaultStoragePaths, recordCleanupResult } from './storage-usage';
+import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
 
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000; // 1시간마다 조건 체크
 
@@ -235,9 +236,11 @@ function archiveOldDataIfEnabled(database: SpyglassDatabase): void {
  * - 이후 1시간 간격 인터벌에서도 호출 (날짜가 바뀐 시점을 놓치지 않기 위해)
  */
 async function runDailyMaintenanceIfNeeded(database: SpyglassDatabase): Promise<void> {
+  const today = todayDateString();
+  if (getLastCleanupDate() === today) return;
+  // 사용자가 연 정리가 도는 중이면 이번 시각은 건너뛴다 — 날짜가 그대로라 다음 점검(1시간 뒤)에 다시 온다.
+  if (!acquireCleanupLock('daily')) return;
   try {
-    const today = todayDateString();
-    if (getLastCleanupDate() === today) return;
 
     const result = await runCleanupNow(database);
     setLastCleanupDate(today);
@@ -247,6 +250,8 @@ async function runDailyMaintenanceIfNeeded(database: SpyglassDatabase): Promise<
     );
   } catch (err) {
     console.warn('[Maintenance] Cleanup failed:', err);
+  } finally {
+    releaseCleanupLock('daily');
   }
 }
 

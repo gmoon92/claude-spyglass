@@ -38,7 +38,7 @@ describe('정리 결과 기록', () => {
   it('정리 전에는 null, 정리 뒤에는 시각·지운 세션 수·회수 용량·보존 일수', () => {
     expect(readLastCleanup(db.instance)).toBeNull();
     recordCleanupResult(db.instance, { at: T0, deletedSessions: 12, freedBytes: 4_200_000, retentionDays: 30, totalBytes: 380_000_000 });
-    expect(readLastCleanup(db.instance)).toEqual({ at: T0, deleted_sessions: 12, freed_bytes: 4_200_000, retention_days: 30 });
+    expect(readLastCleanup(db.instance)).toEqual({ at: T0, deleted_sessions: 12, freed_bytes: 4_200_000, retention_days: 30, manual: false, reclaim_pending: false });
   });
 
   it('회수 용량을 잴 수 없으면 null 로 남긴다(0 으로 바꾸지 않는다)', () => {
@@ -88,7 +88,7 @@ describe('GET /api/settings/storage', () => {
     const { success, data } = await res.json();
     expect(success).toBe(true);
     expect(Object.keys(data).sort()).toEqual(
-      ['daily_growth_bytes', 'disk_free_bytes', 'items', 'last_cleanup', 'saved_bytes', 'total_bytes'],
+      ['cleanup_job', 'daily_growth_bytes', 'disk_free_bytes', 'items', 'last_cleanup', 'saved_bytes', 'total_bytes'],
     );
     expect(Object.keys(data.items).sort()).toEqual(['archive', 'db', 'graph', 'logs', 'wal']);
     expect(data.last_cleanup).toBeNull();
@@ -98,7 +98,7 @@ describe('GET /api/settings/storage', () => {
   it('정리 뒤에는 마지막 정리가 들어온다', async () => {
     recordCleanupResult(db.instance, { at: T0, deletedSessions: 3, freedBytes: 10, retentionDays: 30, totalBytes: 1 });
     const { data } = await (await call()).json();
-    expect(data.last_cleanup).toEqual({ at: T0, deleted_sessions: 3, freed_bytes: 10, retention_days: 30 });
+    expect(data.last_cleanup).toEqual({ at: T0, deleted_sessions: 3, freed_bytes: 10, retention_days: 30, manual: false, reclaim_pending: false });
   });
 });
 

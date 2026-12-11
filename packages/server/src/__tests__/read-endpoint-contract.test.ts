@@ -167,7 +167,13 @@ const CONTRACTS: Contract[] = [
   {
     path: '/api/settings/storage',
     shape: 'object',
-    required: ['total_bytes', 'items', 'saved_bytes', 'disk_free_bytes', 'daily_growth_bytes', 'last_cleanup'],
+    required: ['total_bytes', 'items', 'saved_bytes', 'disk_free_bytes', 'daily_growth_bytes', 'last_cleanup', 'cleanup_job'],
+  },
+  // 오래된 기록 정리 미리보기(5.1 B1) — 정리 창이 읽는다(기간 셋·백업 가능 여부·자동 정리 값·작업 상태).
+  {
+    path: '/api/settings/storage/cleanup',
+    shape: 'object',
+    required: ['generated_at', 'total_bytes', 'periods', 'backup', 'backup.possible', 'backup.path', 'auto', 'auto.retention_days', 'auto.next_after', 'job'],
   },
   // 보관 기간(F12) — 날짜 필터 "보관 기간 전체(n일)"·세션 목록 끝 안내가 읽는다.
   {
