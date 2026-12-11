@@ -303,6 +303,9 @@ export {
   type HitRateSkillRow,
   type HitRateBashRow,
 } from './queries/hit-rate/events';
+
+// 연계 흐름 입력 (5.1 HR4) — 기간 안 Skill·Agent 호출과 부모 호출 ID
+export { listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type FlowCallRow, type FlowTurnInfo } from './queries/hit-rate/flow-calls';
 // 설명 매칭 놓침 후보 입력 읽기 (HR3a 5.1, 문서 건강 Worker 안) — 읽기 전용, 저장하지 않음
 export {
   listMatchPrompts,
