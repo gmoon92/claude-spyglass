@@ -39,12 +39,14 @@ const HOOK_ERRORS = new Set(['settings-broken', 'not-registered', 'script-missin
 
 /**
  * @param {{
- *   now: number, startedAt: number, updating: boolean, managedMode: string,
+ *   now: number, startedAt: number, updating: boolean, serverOwner: 'app' | 'external' | 'none',
  *   serverExited: boolean, restartFailed: boolean,
  *   health: { lastOkAt: number | null, consecutiveFailures: number },
  *   status: { items?: Array<{ id: string, level: string, reason: string, detail?: Record<string, unknown> }>, gap?: unknown } | null,
  *   quota?: Quota | null, attention?: unknown[],
- * }} s quota·attention 은 tray-data.js pickQuota·pickAttention 결과(2·3단계, 없으면 1단계와 같다)
+ * }} s quota·attention 은 tray-data.js pickQuota·pickAttention 결과(2·3단계, 없으면 1단계와 같다).
+ *   serverOwner 는 server-process getServerOwner — 'external'(brew services·개발 서버)만 앱이 다시 띄우지 않는다.
+ *   앱이 예전에 띄우고 남긴 앱 번들 서버에 붙었어도 'app' 이라 내려가면 "수집 다시 시작" 을 보인다.
  * @returns {TrayJudgement}
  */
 export function judgeTray(s) {
@@ -64,10 +66,10 @@ export function judgeTray(s) {
   }
 
   // 2) 끊김 — 서버 종료 관측·연속 실패·첫 응답 없이 30초, 또는 수집(훅) 오류.
-  const attached = s.managedMode === 'attached';
+  const external = s.serverOwner === 'external';
   if (s.serverExited) return out('offline', s.restartFailed ? 'restart-failed' : 'server-stopped');
   if (neverAnswered || s.health.consecutiveFailures >= OFFLINE_AFTER_FAILURES) {
-    return out('offline', attached ? 'external-down' : 'server-stopped');
+    return out('offline', external ? 'external-down' : 'server-stopped');
   }
   if (hooks?.level === 'error' && HOOK_ERRORS.has(hooks.reason)) return out('offline', 'hooks');
 
@@ -156,7 +158,7 @@ const ATTENTION_ROWS = 3;
  * 메뉴가 열려 있는 동안 줄 순서를 바꾸지 않는다 — 여기서 늘 같은 순서로 만들고, tray.js 는 열려 있는 동안 다시 그리지 않는다.
  * @param {TrayJudgement} j
  * @param {{
- *   now: number, managedMode: string, locale?: string | null,
+ *   now: number, locale?: string | null,
  *   limits?: import('./tray-data.js').Limits | null, today?: { ratio: number | null, sessions: number, quiet?: boolean } | null,
  *   attention?: import('./tray-data.js').AttentionItem[], masked?: boolean, update?: { version: string, failed?: boolean } | null,
  * }} ctx 2·3단계 값이 없으면 ①⑥⑦ 만
@@ -234,12 +236,12 @@ export function trayMenuRows(j, ctx) {
     ? [row(ctx.update.failed ? t.updateFailed : t.update, { value: ctx.update.version, action: { type: 'update' } })]
     : [];
 
-  // ⑥⑦ — 업데이트로 다시 시작하는 몇 초 동안은 흐리게. 외부 서버(brew services 등)에 붙어 있으면 앱을 꺼도 서버는 계속 돈다 —
-  //   그 설명은 메뉴가 아니라 종료 확인 창(quit-guard) 몫이다(시안 "기록 영향은 확인 창에 표시").
+  // ⑥⑦ — 업데이트로 다시 시작하는 몇 초 동안은 흐리게. 앱은 보기 전용이라 어떤 서버든 앱을 꺼도 기록은 계속된다 —
+  //   종료는 하나("종료")이고 확인 창도 없다(server-process.js).
   const usable = j.line !== 'updating';
   const app = [
     { label: t.open, enabled: usable, accelerator: 'CommandOrControl+O', action: open('/') },
-    { label: ctx.managedMode === 'attached' ? t.quitExternal : t.quit, enabled: usable, accelerator: 'CommandOrControl+Q', action: { type: 'quit' } },
+    { label: t.quit, enabled: usable, accelerator: 'CommandOrControl+Q', action: { type: 'quit' } },
   ];
 
   const rows = [];

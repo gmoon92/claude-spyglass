@@ -1,59 +1,63 @@
 /**
- * server-process.js — Bun spyglass 서버 라이프사이클 관리자 (데스크톱 전용).
+ * server-process.js — Bun spyglass 서버 준비 보장 (데스크톱 전용).
  *
  * @description
  *   Electron 메인 프로세스가 BrowserWindow 로딩 전에 호출하여
  *   `http://<host>:<port>/health`(포트는 settings.js 가 정함) 가 준비되어 있는 상태를 보장한다.
+ *   앱은 보기 전용이다 — 서버는 앱과 독립해 돌고, 앱이 띄운 서버도 앱 종료에 같이 꺼지지 않는다
+ *   (프록시를 쓰는 Claude 세션이 계속 이 서버를 거친다). 그래서 앱 종료 때 서버에 하는 일은 없다.
  *
  * 책임:
- *   1) 기존 spyglass 서버 데몬 감지 (health probe).
- *   2) 이미 떠 있는 서버의 버전이 앱과 다르면 server-version.js 로 처리(앱 번들 서버만 교체).
- *   3) 데몬이 없을 때만 `bun packages/server/src/index.ts serve` 를 child process 로 spawn.
- *      `start` 가 아니라 `serve` 다 — `start` 는 serve 를 detached 로 다시 띄우고 곧 끝나, 앱이 서버를 쥘 수 없었다
- *      (앱을 종료해도 서버가 남고, 포트 충돌로 바로 실패해도 30초를 기다렸다). server-child.js 참조.
- *   4) Electron 앱 종료 시, **자기가 spawn 한 경우에만** graceful SIGTERM → 5s 후 SIGKILL.
- *   5) 준비 전에 서버가 끝나면 기다리지 않고 실패하고, 서버 출력 끝 몇 줄을 오류에 담는다(시작 실패 창 '오류 내용').
- *   6) 띄운 서버가 앱 모르게 끝나면 onManagedExit 구독자(메뉴 막대 tray.js)에 알린다. 자동 재시작은 하지 않는다.
+ *   1) 기존 spyglass 서버 감지 (health probe) — 있으면 붙는다(attached). 앱이 예전에 띄우고 남긴 서버도 여기로 온다.
+ *   2) 붙은 서버의 버전이 앱과 다르면 server-version.js 로 처리(앱 번들 서버만 멈추고 새 번들 서버로 교체).
+ *   3) 서버가 없을 때만 `serve` 를 앱과 떨어진 프로세스로 띄운다(server-child.js spawnDetachedServer).
+ *      출력은 `<데이터 폴더>/run/app-server.log` 하나(띄울 때마다 비움).
+ *   4) 준비 전에 서버가 끝나면 기다리지 않고 실패하고, 서버 출력 끝 몇 줄을 오류에 담는다(시작 실패 창 '오류 내용').
+ *   5) 앱이 켜져 있는 동안 띄운 서버가 끝나면 onManagedExit 구독자(메뉴 막대 tray.js)에 알린다. 자동 재시작은 하지 않는다
+ *      — 메뉴 막대 "수집 다시 시작" 을 누르면 restartServer 가 다시 ensureServer 를 부른다.
+ *   6) getServerOwner: 메뉴 막대·업데이트가 "앱이 다시 띄울 수 있는 서버인가" 를 묻는다 — 이번에 띄웠든, 예전 앱이 띄우고
+ *      남긴 앱 번들 서버에 붙었든 'app'. brew services·개발 서버는 'external'.
  *
  * 의존성:
- *   - `bun` 실행 파일이 PATH 또는 통상 설치 경로(`/opt/homebrew/bin/bun`, `~/.bun/bin/bun`)에 존재.
+ *   - `bun` 실행 파일이 PATH 또는 통상 설치 경로(`/opt/homebrew/bin/bun`, `~/.bun/bin/bun`)에 존재(dev 모드).
  *   - 동봉 또는 워크스페이스 위치의 `packages/server/src/index.ts`.
  *
  * 호출 흐름:
- *   main.js (app.whenReady)
+ *   main.js (app.whenReady)·메뉴 막대 restartServer
  *     → ensureServer({ port, host })
- *         → probeHealth(port, host)  ─[200]→ { mode: 'attached' }
- *                                    ─[fail]→ spawn(serve) → waitUntilReady() → { mode: 'spawned', child }
+ *         → probeHealth(port, host)  ─[200]→ (버전 확인·교체) → { mode: 'attached' }
+ *                                    ─[fail]→ spawnDetachedServer(serve) → waitUntilReady() → { mode: 'spawned' }
  *     → BrowserWindow.loadURL(`http://${host}:${port}`)
- *
- *   app.on('before-quit')
- *     → shutdownServer()  (spawned 모드에서만 child 종료)
- *
- * 비범위:
- *   - 서버가 중간에 죽었을 때의 자동 재시작은 의도적으로 하지 않는다.
- *     사용자 결정 사항: spyglass 서버 재시작은 사용자에게 맡긴다.
+ *   app.on('before-quit') → 서버는 그대로 둔다
  */
 
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
-import { DEFAULT_HOST, DEFAULT_PORT, runtimeInfoPath } from './settings.js';
+import { DEFAULT_HOST, DEFAULT_PORT, runtimeInfoPath, spyglassHome } from './settings.js';
 import { fetchServerVersion, decideServerAction, stopBundledServer } from './server-version.js';
-import { SERVER_COMMAND, createOutputTail, stopChild, waitUntilReady } from './server-child.js';
+import { SERVER_COMMAND, spawnDetachedServer, stopChild, waitUntilReady } from './server-child.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // 모듈 단일 상태 — 동시에 두 번 spawn 되지 않도록 보장.
 let managedChild = null;
 let managedMode = 'none'; // 'none' | 'attached' | 'spawned'
-/** 앱이 띄운 서버가 앱의 종료 요청 없이 끝났을 때 부를 함수들 — 메뉴 막대가 "기록이 멈췄습니다" 를 보인다(tray.js). */
+/** 지금 서버의 배포 채널 — 'packaged'(앱 번들 서버) | 'brew' | 'git' | null(모름). getServerOwner·업데이트 판단에 쓴다. */
+let serverChannel = null;
+/** 앱이 켜져 있는 동안 이번에 띄운 서버가 끝났을 때 부를 함수들 — 메뉴 막대가 "기록이 멈췄습니다" 를 보인다(tray.js). */
 const managedExitListeners = new Set();
 
 const READY_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 200;
+/** 준비 시간 초과로 실패한 서버를 끌 때의 유예. */
 const SHUTDOWN_GRACE_MS = 5_000;
+
+/** 앱이 띄운 서버의 출력 파일 — 띄울 때마다 비운다(server-child.js spawnDetachedServer). */
+export function serverOutputPath(env = process.env) {
+  return path.join(spyglassHome(env), 'run', 'app-server.log');
+}
 
 /**
  * GET /health 로 spyglass 서버 생존을 1초 안에 판단한다.
@@ -169,6 +173,7 @@ export async function ensureServer(opts = {}) {
     const replaced = action === 'replace' && (await stopBundledServer(runtimeInfoPath(), host, port, probeHealth));
     if (!replaced) {
       managedMode = 'attached';
+      serverChannel = server?.channel ?? null;
       return { mode: 'attached', host, port, server, action };
     }
   }
@@ -183,25 +188,18 @@ export async function ensureServer(opts = {}) {
     );
   }
 
-  // 출력은 앱 콘솔로 그대로 넘기면서 끝 몇 줄을 모은다 — 준비 전에 실패하면 시작 실패 창에 보인다("Is port … in use?").
-  const child = spawn(launch.cmd, launch.args, {
-    env: launch.env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: false,
-  });
-  const tail = createOutputTail();
-  child.stdout.on('data', (chunk) => { tail.push(chunk); process.stdout.write(chunk); });
-  child.stderr.on('data', (chunk) => { tail.push(chunk); process.stderr.write(chunk); });
+  // 앱과 떨어진 프로세스로 — 앱이 끝나도 서버는 남는다. 출력은 파일로, 준비 전에 실패하면 그 끝 줄을 시작 실패 창에 보인다.
+  const { child, tail } = spawnDetachedServer({ ...launch, outputFile: serverOutputPath() });
   child.on('error', () => { /* waitUntilReady 가 실패로 처리 — 처리하지 않은 'error' 로 메인 프로세스가 죽지 않게 */ });
   managedChild = child;
 
   child.on('exit', (code, signal) => {
-    // 의도된 종료(before-quit 핸들러)에서 발생하는 exit 이벤트는 무시한다.
-    // 단, 앱 실행 중 비정상 종료가 발생해도 자동 재시작은 하지 않는다 (사용자 정책).
+    // 앱이 켜져 있는 동안 서버가 끝났다 — 메뉴 막대에 알린다. 자동 재시작은 하지 않는다(메뉴 막대 "수집 다시 시작").
+    //   준비 시간 초과로 앱이 직접 끈 경우는 아래 catch 가 먼저 managedChild 를 비운다.
     if (managedChild === child) {
-      // 앱이 끄지 않았는데 끝났다(shutdownServer 는 먼저 managedChild 를 비운다) — 메뉴 막대에 알린다.
       managedChild = null;
       managedMode = 'none';
+      serverChannel = null;
       for (const fn of managedExitListeners) { try { fn({ code, signal }); } catch { /* 구독자 오류는 무시 */ } }
     }
     if (process.env.SPGLASS_DESKTOP_DEBUG) {
@@ -221,25 +219,12 @@ export async function ensureServer(opts = {}) {
     throw err;
   }
   managedMode = 'spawned';
+  serverChannel = app.isPackaged ? 'packaged' : 'git';
   return { mode: 'spawned', host, port, action: 'ok' };
 }
 
 /**
- * Electron 앱 종료 직전 호출. attached 모드에서는 no-op.
- * @returns {Promise<void>}
- */
-export async function shutdownServer() {
-  if (managedMode !== 'spawned' || !managedChild) return;
-
-  const child = managedChild;
-  managedChild = null;
-  managedMode = 'none';
-
-  await stopChild(child, SHUTDOWN_GRACE_MS);
-}
-
-/**
- * 앱이 띄운 서버가 앱 모르게 끝나면 부를 함수를 등록한다(자동 재시작은 하지 않는다 — 사용자가 메뉴 막대에서 다시 시작).
+ * 앱이 켜져 있는 동안 이번에 띄운 서버가 끝나면 부를 함수를 등록한다(자동 재시작은 하지 않는다 — 사용자가 메뉴 막대에서 다시 시작).
  * @param {(e: { code: number | null, signal: string | null }) => void} fn
  * @returns {() => void} 해제 함수
  */
@@ -249,8 +234,30 @@ export function onManagedExit(fn) {
 }
 
 /**
- * 현재 관리 모드 (테스트/디버그용).
+ * 현재 관리 모드 — 진단 정보 복사(main.js copyDiagnostics)용.
+ * @returns {'none' | 'attached' | 'spawned'}
  */
 export function getManagedMode() {
   return managedMode;
+}
+
+/**
+ * 지금 서버의 배포 채널 — quit-guard.restartCutsSessions(앱 업데이트가 서버를 다시 띄우나)용.
+ * @returns {'packaged' | 'brew' | 'git' | string | null}
+ */
+export function getServerChannel() {
+  return serverChannel;
+}
+
+/**
+ * 서버가 내려갔을 때 앱이 다시 띄울 수 있는가 — 메뉴 막대(tray-state.js)가 "수집 다시 시작" 과 "서버 연결 확인" 을 고른다.
+ *   - 'app'      : 이번에 앱이 띄운 서버, 또는 예전 앱이 띄우고 남긴 앱 번들 서버(채널 packaged)에 붙음
+ *   - 'external' : brew services·개발 서버 등 다른 것이 돌리는 서버에 붙음 — 앱이 대신 띄우지 않는다
+ *   - 'none'     : 서버 없음(시작 전·실패·끝남) — 다시 시작하면 앱이 띄운다
+ * @returns {'app' | 'external' | 'none'}
+ */
+export function getServerOwner() {
+  if (managedMode === 'spawned') return 'app';
+  if (managedMode === 'attached') return serverChannel === 'packaged' ? 'app' : 'external';
+  return 'none';
 }

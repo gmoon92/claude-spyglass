@@ -323,12 +323,12 @@ describe('개발 실행(패키징 안 된 앱, 4.16.2)', () => {
 describe('main.js before-quit 계약(소스 — electron 에 묶여 바로 부를 수 없다)', () => {
   const { readFileSync } = require('node:fs');
   const main = readFileSync(new URL('../main/main.js', import.meta.url), 'utf8');
-  const handler = /app\.on\('before-quit', async \(event\) => \{([\s\S]*?)\n\}\);/.exec(main)?.[1] ?? '';
-  it('종료 요청이 오면 맨 먼저 종료 표시를 켠다(업데이트 확인 창보다 먼저)', () => {
-    expect(handler.indexOf('setQuitting(true)')).toBeGreaterThanOrEqual(0);
-    expect(handler.indexOf('setQuitting(true)')).toBeLessThan(handler.indexOf('if (shuttingDown)'));
+  const handler = /app\.on\('before-quit', \(\) => \{([\s\S]*?)\n\}\);/.exec(main)?.[1] ?? '';
+  it('종료 요청이 오면 종료 표시를 켠다(업데이트 확인 창이 열려 있어도 brew 를 돌리지 않게)', () => {
+    expect(handler).toContain('setQuitting(true)');
   });
-  it('사용자가 종료 확인을 취소하면 종료 표시를 끈다', () => {
-    expect(handler).toMatch(/if \(response !== 0\) \{ setQuitting\(false\); return; \}/);
+  it('앱은 보기 전용 — 종료를 막지도, 묻지도, 서버를 끄지도 않는다', () => {
+    expect(handler).not.toMatch(/preventDefault|showMessageBox|shutdownServer|stopChild/);
+    expect(main).not.toMatch(/shutdownServer|shouldConfirmQuit|quitConfirmOptions/);
   });
 });
