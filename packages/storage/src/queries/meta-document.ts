@@ -31,6 +31,8 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { basename } from 'node:path';
+import { assignProjectAliasNumber } from './alias-numbers';
 import { projectNameIn } from './project-alias';
 import { CALL_TOKENS_COLUMN, DEDUP_TOKEN_SUM, responseRank } from './request/response-key';
 import { rowTokensSql } from '../domain/token-math';
@@ -147,6 +149,9 @@ export function upsertMetaDocument(db: Database, params: UpsertMetaDocParams): n
   ) as { id: number } | null;
 
   if (!row) throw new Error('upsertMetaDocument: no row returned');
+  // 위치 프로젝트(루트 마지막 폴더 이름 — 문서 건강 개요 locations[].project 와 같은 규칙)에도 가리기 번호를 준다.
+  // 세션 기록만 번호를 주면 세션이 없는 프로젝트(전역 위치·기간 밖)는 번호가 없어 화면이 '내용 가림' 으로만 보인다.
+  if (params.source_root) assignProjectAliasNumber(db, basename(params.source_root), params.seen_at);
   return row.id;
 }
 
