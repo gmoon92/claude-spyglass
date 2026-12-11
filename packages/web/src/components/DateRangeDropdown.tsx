@@ -37,6 +37,26 @@ import type { ActiveRange, PresetValue } from '../stores/app-store';
 /** 프리셋 순서 SSoT — 원본 date-range-dropdown.js:24 PRESETS 1:1 (custom 은 footer 로 분리). */
 export const DATE_RANGE_PRESETS: PresetValue[] = ['1h', 'today', 'yesterday', '7d', '30d', 'all'];
 
+/** 여러 날짜를 덮는 고정 선택지의 길이(일). 하루 안쪽(1h·today·yesterday)과 'all' 은 숨길 대상이 아니다. */
+const PRESET_DAYS: Partial<Record<PresetValue, number>> = { '7d': 7, '30d': 30 };
+
+/**
+ * 보일 고정 선택지 — 길이가 보관 일수 이상이면 '보관 기간 전체' 와 같은 범위라 숨긴다(5.1 C5, 검증 판정 F12).
+ * 보관 30일이면 '최근 30일' 이 빠지고, 365일이면 둘 다 남는다. 보관 일수를 모르면(읽기 전·옛 서버) 숨기지 않는다.
+ */
+export function visiblePresets(retentionDays: number | null | undefined): PresetValue[] {
+  if (retentionDays == null) return DATE_RANGE_PRESETS;
+  return DATE_RANGE_PRESETS.filter((v) => { const d = PRESET_DAYS[v]; return d === undefined || d < retentionDays; });
+}
+
+/**
+ * 숨긴 선택지를 전에 골라 둔 경우(cs.dateRange 에 '30d' 저장) — 범위가 '보관 기간 전체' 와 같으니 표시·선택을 'all' 로 본다.
+ * 요청 값은 바꾸지 않는다(같은 범위라 결과도 같다).
+ */
+function shownPreset(preset: string | null, retentionDays: number | null | undefined): string | null {
+  return preset !== null && preset !== 'all' && !visiblePresets(retentionDays).includes(preset as PresetValue) ? 'all' : preset;
+}
+
 export interface DateRangeDropdownProps {
   /** 활성 range(controlled). 호출처가 app-store.activeRange 를 주입. null 은 'all' 로 폴백 표시. */
   activeRange: ActiveRange;
@@ -106,7 +126,7 @@ export function rangeLabel(
   retentionDays?: number | null,
 ): string {
   if (ar && ar.type === 'custom') return formatCustomRange(ar.from, ar.to);
-  const preset = selectedPreset(ar) ?? 'all';
+  const preset = shownPreset(selectedPreset(ar), retentionDays) ?? 'all';
   return preset === 'all' ? allLabel(t, retentionDays) : t(`ui:main.date-filter.${preset}.label`);
 }
 
@@ -123,10 +143,10 @@ export function DateRangeDropdown({
 }: DateRangeDropdownProps) {
   const { t } = useTranslation();
   const listboxId = `${menuId}-listbox`;
-  const selected = selectedPreset(activeRange);
   const isCustom = !!activeRange && activeRange.type === 'custom';
   // 트리거 라벨 — preset 이면 ui.main.date-filter.<v>.label, custom 이면 ISO range 포맷(rangeLabel 단일 출처).
   const retention = useRetention();
+  const selected = shownPreset(selectedPreset(activeRange), retention?.days);
   const triggerLabel = rangeLabel(activeRange, t, retention?.days);
   // custom from/to 입력값 controlled state — DOM 역참조(closest/querySelector) 제거. ISO(YYYY-MM-DD) 문자열.
   const [customFrom, setCustomFrom] = useState('');
@@ -150,7 +170,7 @@ export function DateRangeDropdown({
       </button>
       <div ref={menuRef} id={menuId} className="ds-dropdown-menu" hidden={!open} style={menuStyle}>
         <ul id={listboxId} role="listbox" className="ds-dropdown-listbox" aria-labelledby={triggerId}>
-          {DATE_RANGE_PRESETS.map((value, i) => (
+          {visiblePresets(retention?.days).map((value, i) => (
             <li
               key={value}
               id={`${triggerId}-opt-${i}`}
