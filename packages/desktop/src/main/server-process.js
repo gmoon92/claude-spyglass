@@ -9,7 +9,8 @@
  *
  * 책임:
  *   1) 기존 spyglass 서버 감지 (health probe) — 있으면 붙는다(attached). 앱이 예전에 띄우고 남긴 서버도 여기로 온다.
- *   2) 붙은 서버의 버전이 앱과 다르면 server-version.js 로 처리(앱 번들 서버만 멈추고 새 번들 서버로 교체).
+ *   2) 붙은 서버의 버전이 앱과 다르거나 다른 번들 경로에서 떴으면(앱을 옮김) server-version.js 로 처리
+ *      (앱 번들 서버만 멈추고 새 번들 서버로 교체).
  *   3) 서버가 없을 때만 `serve` 를 앱과 떨어진 프로세스로 띄운다(server-child.js spawnDetachedServer).
  *      출력은 `<데이터 폴더>/run/app-server.log` 하나(띄울 때마다 비움).
  *   4) 준비 전에 서버가 끝나면 기다리지 않고 실패하고, 서버 출력 끝 몇 줄을 오류에 담는다(시작 실패 창 '오류 내용').
@@ -36,7 +37,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { app } from 'electron';
 import { DEFAULT_HOST, DEFAULT_PORT, runtimeInfoPath, spyglassHome } from './settings.js';
-import { fetchServerVersion, decideServerAction, stopBundledServer } from './server-version.js';
+import { appBundlePath, fetchServerVersion, decideServerAction, readServerBundle, stopBundledServer } from './server-version.js';
 import { SERVER_COMMAND, spawnDetachedServer, stopChild, waitUntilReady } from './server-child.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -138,6 +139,9 @@ function resolveServerLaunch(cfg) {
         //   사용자 설정 키가 아니다. 서버가 이 경로로 훅을 설치·진단한다.
         SPYGLASS_HOOKS_ROOT: path.join(process.resourcesPath, 'app', 'hooks'),
         SPYGLASS_APP_VERSION: app.getVersion(),
+        // 띄운 앱 번들 경로 — 서버가 이 경로가 지워진 채 120초면 스스로 내려간다(앱을 지우면 서버도, 5.1 C2).
+        //   run/server.json 에도 적혀 옮긴 앱이 붙을 때 교체 판단에 쓴다. 내부 주입 전용(사용자 설정 키 아님).
+        SPYGLASS_APP_BUNDLE: appBundlePath(process.resourcesPath),
         // 배포 채널 표지 — server 가 /api/version 응답에 updateChannel 을 그대로 echo.
         //   web 은 'git' 이외의 채널에서 git pull 기반 배지/모달을 숨긴다.
         //   Electron 자체 update 흐름은 메인 프로세스의 auto-updater.js 가 담당.
@@ -169,7 +173,12 @@ export async function ensureServer(opts = {}) {
   //    앱 번들 서버(옛 앱이 남긴 것)만 멈추고 새로 띄운다. 개발 서버·brew 서버는 멈추지 않는다.
   if (await probeHealth(host, port)) {
     const server = await fetchServerVersion(host, port);
-    const action = decideServerAction({ server, appVersion: app.getVersion() });
+    const action = decideServerAction({
+      server, appVersion: app.getVersion(),
+      // 앱을 옮겨 다시 열면 옛 경로를 지켜보는 서버는 곧 내려간다 — 번들 경로가 다르면 교체(5.1 C2).
+      serverBundle: readServerBundle(runtimeInfoPath()),
+      appBundle: app.isPackaged ? appBundlePath(process.resourcesPath) : null,
+    });
     const replaced = action === 'replace' && (await stopBundledServer(runtimeInfoPath(), host, port, probeHealth));
     if (!replaced) {
       managedMode = 'attached';

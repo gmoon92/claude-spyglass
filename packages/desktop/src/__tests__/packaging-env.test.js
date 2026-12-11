@@ -41,6 +41,10 @@ describe('배포판 훅 동봉 — SPYGLASS_HOOKS_ROOT', () => {
     expect(read(SERVER_PROCESS)).toContain("SPYGLASS_HOOKS_ROOT: path.join(process.resourcesPath, 'app', 'hooks')");
   });
 
+  it('DMG: 서버 child 에 SPYGLASS_APP_BUNDLE=띄운 앱 번들 경로를 주입한다(앱을 지우면 서버가 스스로 내려감, 5.1 C2)', () => {
+    expect(read(SERVER_PROCESS)).toContain('SPYGLASS_APP_BUNDLE: appBundlePath(process.resourcesPath)');
+  });
+
   it('brew: tarball 이 share/spyglass/hooks 에 훅 스크립트와 프로필을 넣는다', () => {
     const s = read(TARBALL);
     expect(s).toContain('mkdir -p "$STAGE_DIR/share/spyglass/hooks"');

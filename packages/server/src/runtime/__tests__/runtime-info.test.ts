@@ -62,4 +62,16 @@ describe('runtime-info', () => {
     expect(readRuntimeInfo()).toBeNull();
     expect(removeRuntimeInfo()).toBe(false);
   });
+
+  it('앱이 띄운 서버(SPYGLASS_APP_BUNDLE)는 띄울 때의 번들 경로를 appBundle 로 적는다 — 옮긴 앱이 붙을 때 교체 판단(C2)', () => {
+    const saved = process.env.SPYGLASS_APP_BUNDLE;
+    try {
+      process.env.SPYGLASS_APP_BUNDLE = '/Applications/가나다.app';
+      expect(writeRuntimeInfo({ port: 45123, host: '127.0.0.1' })).toMatchObject({ appBundle: '/Applications/가나다.app' });
+      delete process.env.SPYGLASS_APP_BUNDLE;
+      expect(writeRuntimeInfo({ port: 45123, host: '127.0.0.1' })).not.toHaveProperty('appBundle');
+    } finally {
+      if (saved === undefined) delete process.env.SPYGLASS_APP_BUNDLE; else process.env.SPYGLASS_APP_BUNDLE = saved;
+    }
+  });
 });

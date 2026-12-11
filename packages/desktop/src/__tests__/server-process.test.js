@@ -72,7 +72,9 @@ Bun.serve({ port, hostname: host, fetch(req) {
 } });
 const run = path.join(process.env.SPYGLASS_HOME, 'run');
 mkdirSync(run, { recursive: true });
-writeFileSync(path.join(run, 'server.json'), JSON.stringify({ port, host, pid: process.pid, version }));
+// 진짜 서버 runtime-info.ts 처럼 앱이 띄운 서버는 띄울 때의 번들 경로(appBundle)를 적는다(5.1 C2).
+const appBundle = process.env.SPYGLASS_APP_BUNDLE;
+writeFileSync(path.join(run, 'server.json'), JSON.stringify({ port, host, pid: process.pid, version, ...(appBundle ? { appBundle } : {}) }));
 console.log('[Server] Running on ' + port);
 process.on('SIGTERM', () => { try { unlinkSync(path.join(run, 'server.json')); } catch {} process.exit(0); });
 `);
@@ -204,6 +206,50 @@ describe('앱은 보기 전용 — 앱이 띄운 서버는 앱 종료와 무관�
     await quitApp(next.app);
     expect(await health(port)).toBe(true);
   }, 60_000);
+
+  // 5.1 C2 조건(msg_7a2d4a2220ee): 앱을 옮기면(다운로드 → 응용 프로그램) 옛 번들 경로를 지켜보던 서버는 120초 뒤 스스로 내려간다.
+  //   옮긴 앱을 그 안에 다시 열면 옛 서버에 붙으면 안 된다(곧 내려가 기록이 끊김) — 번들 경로가 다르면 교체한다.
+  it('앱을 옮겨 다시 열면 — 옛 번들 경로의 서버(같은 버전)를 멈추고 옮긴 번들 서버로 바꾼다', async () => {
+    const home = newHome();
+    const before = makeBundle('Downloads');
+    const after = makeBundle('Applications');
+    const port = await freePort();
+    const first = await startApp({ home, resources: before, port, version: '5.1.0' });
+    expect(first.result).toEqual({ ok: true, mode: 'spawned' });
+    const oldPid = await serverPid(port);
+    leftovers.add(oldPid);
+    expect(JSON.parse(readFileSync(path.join(home, 'run', 'server.json'), 'utf8')).appBundle).toBe(path.join(DIR, 'Downloads.app'));
+    await quitApp(first.app);
+    rmSync(path.join(DIR, 'Downloads.app'), { recursive: true, force: true }); // 옮김 = 옛 자리에서 사라짐
+
+    const moved = await startApp({ home, resources: after, port, version: '5.1.0' });
+    expect(moved.result).toEqual({ ok: true, mode: 'spawned' });
+    expect(await until(() => !alive(oldPid))).toBe(true);
+    const newPid = await serverPid(port);
+    leftovers.add(newPid);
+    expect(JSON.parse(readFileSync(path.join(home, 'run', 'server.json'), 'utf8')).appBundle).toBe(path.join(DIR, 'Applications.app'));
+    await quitApp(moved.app);
+    expect(await health(port)).toBe(true); // 기록이 이어진다
+  }, 60_000);
+
+  it('앱을 옮긴 뒤 옛 서버가 이미 내려갔으면 — 옮긴 앱이 새로 띄운다', async () => {
+    const home = newHome();
+    const before = makeBundle('Downloads2');
+    const after = makeBundle('Applications2');
+    const port = await freePort();
+    const first = await startApp({ home, resources: before, port, version: '5.1.0' });
+    const oldPid = await serverPid(port);
+    leftovers.add(oldPid);
+    await quitApp(first.app);
+    process.kill(oldPid, 'SIGTERM'); // 번들이 사라진 채 120초 — 서버가 스스로 내려간 상태
+    await until(async () => !(await health(port)));
+
+    const moved = await startApp({ home, resources: after, port, version: '5.1.0' });
+    expect(moved.result).toEqual({ ok: true, mode: 'spawned' });
+    leftovers.add(await serverPid(port));
+    await quitApp(moved.app);
+    expect(await health(port)).toBe(true);
+  }, 40_000);
 
   it('준비 전에 서버가 끝나면(포트 사용 중) 바로 실패하고 서버 출력 끝을 오류에 담는다', async () => {
     const blocker = createHttpServer((_q, res) => { res.statusCode = 404; res.end(); }).listen(0, '127.0.0.1');
