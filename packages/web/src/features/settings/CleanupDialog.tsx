@@ -19,6 +19,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactElement, typ
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
 import { usePrivacyMask } from '../../lib/privacy-mask';
 import { useReturnFocus } from '../../lib/use-return-focus';
+import { useFocusTrap } from '../../lib/use-focus-trap';
 import { getLocale } from '../../lib/i18n-utils';
 import { useAsyncResource } from './use-settings-diag';
 import {
@@ -28,6 +29,10 @@ import {
 import { CLEANUP_DAYS, cleanupDiagText, cleanupScreen, firstCleanupDays, stepStates, tooLargeAdvice, type StepState } from './cleanup-logic';
 
 const C = 'ui:settings-view.sheet.storage.cleanup';
+/** 열린 직후 바깥 누름을 무시하는 시간(ms) — 여는 단추 두 번 누름. */
+const OPEN_GUARD_MS = 400;
+/** 값이 없는 칸(0개 기간의 줄어들 용량, 셀 수 없을 때 선택지 옆 수) — 시안 "—". */
+const EMPTY = '\u2014';
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -70,13 +75,14 @@ function Note({ icon, tone, tip, children, sub }: { icon?: ShellIconName; tone?:
   );
 }
 
-function Kv({ rows }: { rows: Array<{ id: string; label: string; value: string; sub?: string; faint?: boolean; tip?: string }> }): ReactElement {
+function Kv({ rows }: { rows: Array<{ id: string; label: string; value: string; sub?: string; faint?: boolean; tip?: string; text?: boolean }> }): ReactElement {
   return (
     <dl className="cleanup-kv">
       {rows.map((r) => (
         <div className="cleanup-kv-row" key={r.id} data-cleanup-row={r.id}>
           <dt>{r.label}</dt>
-          <dd className={`data-num${r.faint ? ' faint' : ''}`}>{r.value}</dd>
+          {/* 글자 값(최근 n일 원본·약 n MB·계산할 수 없음)은 본문 글꼴 — 고정폭이면 한글 사이가 벌어진다(저장 공간 caec5a1a 와 같다). */}
+          <dd className={`${r.text ? 'cleanup-kv-text' : 'data-num'}${r.faint ? ' faint' : ''}`}>{r.value}</dd>
           <dd className="cleanup-kv-sub" data-tip={r.tip}>{r.sub ?? ''}</dd>
         </div>
       ))}
@@ -98,7 +104,12 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
   const [masked] = usePrivacyMask();
   const titleId = useId();
   const firstRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  /** 연 시각 — 여는 단추를 빠르게 두 번 누르면 두 번째 누름이 배경(바깥)에 떨어져 창이 바로 닫혔다(5.1.0 2차 경미). */
+  const openedAt = useRef(performance.now());
   useReturnFocus();
+  // Tab 이 창 밖(뒤 화면)으로 나가지 않게(5.1.0 2차 B1-3 — [고치기] 창과 같은 lib/use-focus-trap).
+  useFocusTrap(boxRef);
 
   const preview = useAsyncResource(props.previewFetcher ?? fetchCleanupPreview);
   const [days, setDays] = useState<number | null>(null);
@@ -125,7 +136,9 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
 
   const screen = cleanupScreen(job, watching);
 
-  useEffect(() => { firstRef.current?.focus(); }, [screen]);
+  // 화면이 바뀌면 그 화면의 첫 단추로 — 누른 뒤 409 실패 창(tooLargeAfterStart)과 [다시 세기] 로 돌아올 때도(5.1.0 2차 B1-2:
+  //   [screen] 만 보면 그 전환을 놓쳐 초점이 BODY 로 빠졌다).
+  useEffect(() => { firstRef.current?.focus(); }, [screen, tooLargeAfterStart]);
   useEffect(() => {
     // capture — 전역 Esc 체인(상세 닫기 등)보다 먼저 받아 창만 닫는다. 닫아도 정리는 계속된다.
     const onKey = (e: KeyboardEvent): void => {
@@ -250,8 +263,11 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
   }
 
   return (
-    <div className="fix-overlay" data-fix-overlay onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="fix-dialog cleanup-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-cleanup-dialog={screen}>
+    <div className="fix-overlay" data-fix-overlay onPointerDown={(e) => {
+      // 열린 직후 0.4초 안의 바깥 누름은 여는 단추를 두 번 누른 것 — 무시한다.
+      if (e.target === e.currentTarget && performance.now() - openedAt.current > OPEN_GUARD_MS) onClose();
+    }}>
+      <div ref={boxRef} className="fix-dialog cleanup-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-cleanup-dialog={screen}>
         {body}
       </div>
     </div>
@@ -287,18 +303,18 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
   const advice = tooLarge && preview ? tooLargeAdvice(preview.periods, shown) : null;
   const noBackup = calc && preview !== null && !preview.backup.possible;
   const uncountable = t(`${C}.uncountable`);
-  const leftRow = { id: 'left', label: t(`${C}.left`), value: t(`${C}.left-raw`, { days: shown }), sub: t(`${C}.left-summary`), tip: t(`${C}.left-tip`) };
+  const leftRow = { id: 'left', label: t(`${C}.left`), value: t(`${C}.left-raw`, { days: shown }), sub: t(`${C}.left-summary`), tip: t(`${C}.left-tip`), text: true };
   const rows = !calc
     ? [
-        { id: 'sessions', label: t(`${C}.sessions`), value: loading ? '' : uncountable, faint: true },
-        { id: 'size', label: t(`${C}.size`), value: loading ? '' : uncountable, faint: true },
+        { id: 'sessions', label: t(`${C}.sessions`), value: loading ? '' : uncountable, faint: true, text: true },
+        { id: 'size', label: t(`${C}.size`), value: loading ? '' : uncountable, faint: true, text: true },
         leftRow,
       ]
     : [
         { id: 'sessions', label: t(`${C}.sessions`), value: t(`${C}.count`, { count: period.sessions }), sub: t(`${C}.sessions-sub`, { days: shown }), faint: none },
         {
-          id: 'size', label: t(`${C}.size`), faint: none,
-          value: none ? '' : t(`${C}.size-value`, { size: fmtSize(period.estimated_bytes) }),
+          id: 'size', label: t(`${C}.size`), faint: none, text: !none,
+          value: none ? EMPTY : t(`${C}.size-value`, { size: fmtSize(period.estimated_bytes) }),
           sub: none || period.after_bytes == null ? '' : t(`${C}.size-after`, { size: fmtSize(period.after_bytes) }),
         },
         leftRow,
@@ -317,7 +333,7 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
               <button key={d} type="button" aria-pressed={shown === d} data-cleanup-days={d} onClick={() => setDays(d)}
                 data-too-large={p?.too_large ? 'true' : undefined} data-tip={p?.too_large ? t(`${C}.too-large-tip`) : undefined}>
                 {t(`${C}.days-option`, { days: d })}
-                <span className="data-num faint">{failed || !p ? '' : t(`${C}.count`, { count: p.sessions })}</span>
+                <span className="data-num faint">{failed ? EMPTY : !p ? '' : t(`${C}.count`, { count: p.sessions })}</span>
               </button>
             );
           })}

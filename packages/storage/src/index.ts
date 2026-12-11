@@ -114,6 +114,7 @@ export {
   type SessionPromptPreview,
   // 오래된 기록 정리 미리보기 (5.1 B1)
   previewRetention,
+  retentionTotalRowBytes,
   type RetentionPreview,
   type DeleteOldDataOptions,
 } from './queries/session';

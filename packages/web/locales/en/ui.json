@@ -869,6 +869,7 @@
   "settings-view.sheet.storage.cleanup.days-option": "{{days}} days",
   "settings-view.sheet.storage.cleanup.details": "Details",
   "settings-view.sheet.storage.cleanup.done-announce": "Deleted {{count}} session(s).",
+  "settings-view.sheet.storage.cleanup.done-announce-size": "Deleted {{count}} session(s). Freed {{size}}.",
   "settings-view.sheet.storage.cleanup.failed-nothing": "No records were deleted.",
   "settings-view.sheet.storage.cleanup.failed-same": "Storage is unchanged.",
   "settings-view.sheet.storage.cleanup.failed-title": "Cleanup failed",

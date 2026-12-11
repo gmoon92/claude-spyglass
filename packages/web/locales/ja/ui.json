@@ -868,6 +868,7 @@
   "settings-view.sheet.storage.cleanup.days-option": "{{days}}日",
   "settings-view.sheet.storage.cleanup.details": "詳細",
   "settings-view.sheet.storage.cleanup.done-announce": "セッション {{count}} 件を削除しました。",
+  "settings-view.sheet.storage.cleanup.done-announce-size": "セッション {{count}} 件を削除しました。{{size}} 減りました。",
   "settings-view.sheet.storage.cleanup.failed-nothing": "削除した記録はありません。",
   "settings-view.sheet.storage.cleanup.failed-same": "保存容量はそのままです。",
   "settings-view.sheet.storage.cleanup.failed-title": "整理できませんでした",

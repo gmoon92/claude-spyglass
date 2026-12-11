@@ -868,6 +868,7 @@
   "settings-view.sheet.storage.cleanup.days-option": "{{days}} 天",
   "settings-view.sheet.storage.cleanup.details": "详细",
   "settings-view.sheet.storage.cleanup.done-announce": "已删除 {{count}} 个会话。",
+  "settings-view.sheet.storage.cleanup.done-announce-size": "已删除 {{count}} 个会话。减少了 {{size}}。",
   "settings-view.sheet.storage.cleanup.failed-nothing": "没有删除任何记录。",
   "settings-view.sheet.storage.cleanup.failed-same": "存储空间保持不变。",
   "settings-view.sheet.storage.cleanup.failed-title": "未能清理",

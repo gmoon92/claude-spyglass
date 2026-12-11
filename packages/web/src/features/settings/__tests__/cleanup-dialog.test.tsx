@@ -244,6 +244,64 @@ describe('진행·실패·끝', () => {
   });
 });
 
+describe('5.1.0 2차 — 초점·Tab·두 번 누름·빈 값·글꼴', () => {
+  const tab = (shift = false) => act(() => {
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: shift, bubbles: true, cancelable: true }));
+  });
+
+  it('B1-2 누른 뒤 409 실패 창으로 바뀌면 초점이 [다시 세기], 누르면 고르기 화면 첫 단추로', async () => {
+    await mount({ starter: () => Promise.resolve({ ok: false as const, error: 'too_large' as const }) });
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    expect(document.activeElement).toBe($('[data-cleanup-recalc]'));
+    await act(async () => { $('[data-cleanup-recalc]')!.click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(document.activeElement).toBe($('[data-cleanup-cancel]'));
+  });
+
+  it('B1-3 Tab 은 창 안에서만 돈다 — 마지막에서 Tab 은 첫 단추로, 첫 단추에서 Shift+Tab 은 마지막으로', async () => {
+    await mount();
+    const items = [...document.querySelectorAll<HTMLElement>('[data-cleanup-dialog] button:not([disabled])')];
+    const first = items[0];
+    const last = items[items.length - 1];
+    last.focus();
+    tab();
+    expect(document.activeElement).toBe(first);
+    tab(true);
+    expect(document.activeElement).toBe(last);
+  });
+
+  it('열린 직후 바깥 누름(여는 단추 두 번 누름)은 무시하고, 그 뒤 바깥 누름은 닫는다', async () => {
+    const now = vi.spyOn(performance, 'now');
+    now.mockReturnValue(1_000);
+    const props = await mount();
+    const overlay = $('[data-fix-overlay]')!;
+    now.mockReturnValue(1_100);
+    act(() => { overlay.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    expect(props.onClose).not.toHaveBeenCalled();
+    now.mockReturnValue(1_600);
+    act(() => { overlay.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    now.mockRestore();
+  });
+
+  it('0개 기간의 줄어들 용량과 셀 수 없을 때 선택지 옆 수는 "—"(시안)', async () => {
+    await mount();
+    await act(async () => { $('[data-cleanup-days="90"]')!.click(); });
+    expect($('[data-cleanup-row="size"] dd')?.textContent).toBe('\u2014');
+    act(() => { root.unmount(); });
+    root = createRoot(host);
+    await mount({ previewFetcher: () => Promise.reject(new Error('x')) });
+    expect($('[data-cleanup-days="7"] .data-num')?.textContent).toBe('\u2014');
+  });
+
+  it('글자 값(최근 n일 원본·약 n MB)은 본문 글꼴, 세션 수는 숫자 글꼴', async () => {
+    await mount();
+    expect($('[data-cleanup-row="left"] dd')?.className).toContain('cleanup-kv-text');
+    expect($('[data-cleanup-row="size"] dd')?.className).toContain('cleanup-kv-text');
+    expect($('[data-cleanup-row="sessions"] dd')?.className).toContain('data-num');
+  });
+});
+
 describe('문구', () => {
   it('정리 창 키는 4개 언어에 모두 있고, 화면 문구에 가운데점·줄표·옛 용어(히트)가 없다', () => {
     const ko = loadLocale('ko');

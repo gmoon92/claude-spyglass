@@ -500,6 +500,7 @@ body[data-app-mode="settings"] .main-layout {
 .cleanup-kv-row { display: contents; }
 .cleanup-kv dt { color: var(--text-3); }
 .cleanup-kv dd { margin: 0; min-height: 1.4em; color: var(--text-1); }
+.cleanup-kv dd.cleanup-kv-text { font-family: var(--font-ui); }
 .cleanup-kv dd.cleanup-kv-sub { color: var(--text-3); font-size: var(--fs-small); min-width: 0; overflow-wrap: anywhere; }
 .cleanup-note { display: grid; gap: 2px; margin-top: 10px; }
 .cleanup-dialog .cleanup-note p { margin: 0; }

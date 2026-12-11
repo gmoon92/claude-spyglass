@@ -7,13 +7,13 @@
  * @see packages/server/src/runtime/manual-cleanup.ts, cleanup-ops.ts
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { createRequest, createSession, runMigrations } from '@spyglass/storage';
 import { closeLadybugClient } from '@spyglass/storage-graph';
-import { removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
+import { reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
 import {
   currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, setCleanupRowLimit, startCleanup, startReclaim, waitForCleanup,
 } from '../manual-cleanup';
@@ -99,6 +99,41 @@ describe('실행 — 세 단계', () => {
     await waitForCleanup();
     expect(currentCleanupJob()?.deleted_sessions).toBe(2);
     expect(count("SELECT COUNT(*) AS c FROM turn_hit_summary WHERE turn_id = 't1'")).toBe(1);
+  });
+});
+
+describe('줄어든 용량 — 미리보기·실제·기록이 같은 기준(5.1.0 2차 B1-1)', () => {
+  const sizeOf = (f: string): number => { try { return statSync(f).size; } catch { return 0; } };
+  const storage = (): number => sizeOf(db.filename) + sizeOf(`${db.filename}-wal`);
+
+  const bulk = (): void => {
+    for (let i = 0; i < 300; i += 1) {
+      createRequest(db, { id: `bulk-${i}`, session_id: 'old-1', timestamp: NOW - 20 * DAY + 5000 + i, type: 'prompt', preview: 'x'.repeat(2000), tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    }
+    db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+  };
+
+  it('공간 되찾기는 끝에 WAL 을 비운다 — 지우기 트랜잭션이 키운 WAL 이 남지 않는다', () => {
+    bulk();
+    removeOp(db.filename, NOW - 7 * DAY);
+    const walAfterRemove = sizeOf(`${db.filename}-wal`);
+    expect(walAfterRemove).toBeGreaterThan(0);
+    reclaimOp(db.filename);
+    expect(sizeOf(`${db.filename}-wal`)).toBe(0);
+  });
+
+  it('freed_bytes 는 정리 전후 DB 본체 + WAL(+ 압축 보관) 차이 — 마지막 정리 기록을 쓰는 몇 페이지 안에서 같다', async () => {
+    // 운영 DB 처럼 incremental 모드로(vacuum.ts 가 전환해 둔 상태) — 빈 페이지를 돌려줘야 파일이 준다.
+    db.run('PRAGMA auto_vacuum = INCREMENTAL');
+    db.run('VACUUM');
+    bulk();
+    const before = storage();
+    await startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    const job = currentCleanupJob()!;
+    expect(job.state).toBe('done');
+    expect(job.freed_bytes!).toBeGreaterThan(0);
+    expect(Math.abs(job.freed_bytes! - (before - storage()))).toBeLessThan(512 * 1024);
   });
 });
 
