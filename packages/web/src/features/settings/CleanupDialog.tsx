@@ -25,7 +25,7 @@ import {
   fetchCleanupPreview, startCleanup, startReclaim,
   type CleanupJob, type CleanupPreview, type CleanupStartError, type CleanupStartResult,
 } from './cleanup-api';
-import { CLEANUP_DAYS, cleanupDiagText, cleanupScreen, firstCleanupDays, stepStates, type StepState } from './cleanup-logic';
+import { CLEANUP_DAYS, cleanupDiagText, cleanupScreen, firstCleanupDays, stepStates, tooLargeAdvice, type StepState } from './cleanup-logic';
 
 const C = 'ui:settings-view.sheet.storage.cleanup';
 
@@ -87,6 +87,7 @@ function Kv({ rows }: { rows: Array<{ id: string; label: string; value: string; 
 const START_ERROR_KEY: Record<CleanupStartError | 'network', string> = {
   busy: `${C}.start-busy`,
   stale_preview: `${C}.start-stale`,
+  too_large: `${C}.too-large`,
   backup_unavailable: `${C}.start-failed`,
   bad_days: `${C}.start-failed`,
   network: `${C}.start-failed`,
@@ -104,6 +105,8 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
   const [watching, setWatching] = useState<number | null>(() => initialWatch(job));
   const [busy, setBusy] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
+  /** 누른 뒤 서버가 409 too_large(미리보기 뒤 기록이 늘어남) — 지우기 단계 실패 창으로 보인다. */
+  const [tooLargeAfterStart, setTooLargeAfterStart] = useState(false);
 
   // 미리보기가 처음 오면 처음 기간을 정한다(그 뒤 다시 세도 사용자가 고른 기간은 그대로).
   useEffect(() => {
@@ -144,6 +147,7 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
       onStarted(r.job);
       return;
     }
+    if (r.error === 'too_large') { setTooLargeAfterStart(true); return; }
     setStartError(t(START_ERROR_KEY[r.error]));
     if (r.error === 'stale_preview') preview.refetch();
   }, [onStarted, preview, t]);
@@ -155,9 +159,26 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
   };
   const reclaim = (): void => { void handleStart((props.reclaimer ?? startReclaim)()); };
   const retry = (): void => { setWatching(null); preview.refetch(); };
+  const recountAfterTooLarge = (): void => { setTooLargeAfterStart(false); setStartError(null); preview.refetch(); };
 
   let body: ReactNode;
-  if (screen === 'progress' && job) {
+  if (tooLargeAfterStart) {
+    body = (
+      <>
+        <h2 id={titleId}>{t(`${C}.failed-title`)}</h2>
+        <div className="cleanup-note" data-cleanup-failed="too-large">
+          <Note icon="ok" tone="good">{t(`${C}.failed-nothing`)}</Note>
+          <Note>{t(`${C}.too-large`)}</Note>
+        </div>
+        <div className="fix-actions">
+          <button type="button" className="control quiet" onClick={onClose}><ShellIcon name="close" /><span>{t(`${C}.close`)}</span></button>
+          <button ref={firstRef} type="button" className="control primary" data-cleanup-recalc onClick={recountAfterTooLarge}>
+            <ShellIcon name="refresh" /><span>{t(`${C}.recalc`)}</span>
+          </button>
+        </div>
+      </>
+    );
+  } else if (screen === 'progress' && job) {
     const states = stepStates(job);
     const steps: Array<[string, string]> = [
       [`${C}.step-backup`, `${C}.step-backup-sub`],
@@ -202,7 +223,7 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
           ) : (
             <>
               <Note icon="ok" tone="good">{t(`${C}.failed-nothing`)}</Note>
-              <Note>{t(`${C}.failed-same`)}</Note>
+              <Note>{t(job.error === 'too_large' ? `${C}.too-large` : `${C}.failed-same`)}</Note>
             </>
           )}
         </div>
@@ -225,7 +246,7 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
     );
   } else {
     body = <ChooseBody {...{ t, titleId, firstRef, preview: preview.data, failed: preview.status === 'error', loading: preview.status === 'loading' && !preview.data,
-      days, setDays, busy, startError, masked, fmtSize, onClose, onRun: run, onRecalc: () => { setStartError(null); preview.refetch(); } }} />;
+      days, setDays, busy, startError, masked, fmtSize, onClose, onRun: run, onRecalc: () => { setStartError(null); preview.refetch(); }, onCopy }} />;
   }
 
   return (
@@ -253,13 +274,17 @@ interface ChooseProps {
   onClose: () => void;
   onRun: () => void;
   onRecalc: () => void;
+  onCopy: (text: string) => void;
 }
 
-function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setDays, busy, startError, masked, fmtSize, onClose, onRun, onRecalc }: ChooseProps): ReactElement {
+function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setDays, busy, startError, masked, fmtSize, onClose, onRun, onRecalc, onCopy }: ChooseProps): ReactElement {
   const shown = days ?? 90;
   const period = preview?.periods.find((p) => p.days === shown) ?? null;
   const calc = !failed && period !== null;
   const none = calc && period.sessions === 0;
+  // 한 번에 지우기에는 많다 — 단추를 끄고 미리보기 아래 두 줄(행 수는 말하지 않는다, 기획 확정 문구).
+  const tooLarge = calc && !none && period.too_large === true;
+  const advice = tooLarge && preview ? tooLargeAdvice(preview.periods, shown) : null;
   const noBackup = calc && preview !== null && !preview.backup.possible;
   const uncountable = t(`${C}.uncountable`);
   const leftRow = { id: 'left', label: t(`${C}.left`), value: t(`${C}.left-raw`, { days: shown }), sub: t(`${C}.left-summary`), tip: t(`${C}.left-tip`) };
@@ -289,7 +314,8 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
           {CLEANUP_DAYS.map((d) => {
             const p = preview?.periods.find((x) => x.days === d);
             return (
-              <button key={d} type="button" aria-pressed={shown === d} data-cleanup-days={d} onClick={() => setDays(d)}>
+              <button key={d} type="button" aria-pressed={shown === d} data-cleanup-days={d} onClick={() => setDays(d)}
+                data-too-large={p?.too_large ? 'true' : undefined} data-tip={p?.too_large ? t(`${C}.too-large-tip`) : undefined}>
                 {t(`${C}.days-option`, { days: d })}
                 <span className="data-num faint">{failed || !p ? '' : t(`${C}.count`, { count: p.sessions })}</span>
               </button>
@@ -311,6 +337,11 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
               <Note icon="error" tone="error">{t(`${C}.calc-failed`)}</Note>
               <Note>{t(`${C}.calc-only`)}</Note>
             </>
+          ) : tooLarge ? (
+            <div data-cleanup-too-large={advice ?? undefined}>
+              <Note icon="warn" tone="warn">{t(`${C}.too-large`)}</Note>
+              <Note>{t(advice === 'longer' ? `${C}.too-large-longer` : `${C}.too-large-no-split`)}</Note>
+            </div>
           ) : none ? (
             <>
               <Note icon="info">{t(`${C}.none`)}</Note>
@@ -321,7 +352,7 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
           )}
         </div>
       )}
-      {calc && !none ? (
+      {calc && !none && !tooLarge ? (
         noBackup ? (
           <aside className="cleanup-warning" data-cleanup-no-backup>
             <ShellIcon name="warn" />
@@ -347,13 +378,21 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
             <ShellIcon name="refresh" /><span>{t(`${C}.recalc`)}</span>
           </button>
         ) : (
-          <button type="button" className="control primary" data-cleanup-run disabled={!calc || none || busy} onClick={onRun}>
+          <>
+            {advice === 'no-split' && period ? (
+              <button type="button" className="control quiet" data-cleanup-copy
+                onClick={() => onCopy(['spyglass cleanup too large', `days: ${period.days}`, `sessions: ${period.sessions}`, `cutoff: ${period.cutoff}`].join('\n'))}>
+                <ShellIcon name="copy" /><span>{t(`${C}.copy-diag`)}</span>
+              </button>
+            ) : null}
+          <button type="button" className="control primary" data-cleanup-run disabled={!calc || none || tooLarge || busy} onClick={onRun}>
             <span>{
               !calc || none ? t(`${C}.run-none`)
                 : noBackup ? t(`${C}.run-no-backup`, { count: period.sessions })
                   : t(`${C}.run`, { count: period.sessions })
             }</span>
           </button>
+          </>
         )}
       </div>
     </>

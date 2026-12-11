@@ -179,7 +179,7 @@ const CONTRACTS: Contract[] = [
   {
     path: '/api/settings/storage/cleanup',
     shape: 'object',
-    required: ['generated_at', 'total_bytes', 'periods', 'backup', 'backup.possible', 'backup.path', 'auto', 'auto.retention_days', 'auto.next_after', 'job'],
+    required: ['generated_at', 'total_bytes', 'periods', 'too_large', 'backup', 'backup.possible', 'backup.path', 'auto', 'auto.retention_days', 'auto.next_after', 'job'],
   },
   // 정리 진행 구독(5.1 B1) — 설정 화면이 도는 동안 1.5초마다 읽는다.
   {

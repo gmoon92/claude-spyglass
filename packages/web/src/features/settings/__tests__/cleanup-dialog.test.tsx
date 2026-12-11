@@ -160,6 +160,49 @@ describe('고르기 화면', () => {
   });
 });
 
+describe('한 번에 지우기 한도(409 too_large)', () => {
+  const tooLarge = (over: Partial<Record<number, boolean>>) => {
+    const p = preview();
+    p.periods = p.periods.map((x) => ({ ...x, too_large: over[x.days] ?? false }));
+    p.too_large = Object.values(over).some(Boolean);
+    return p;
+  };
+
+  it('고른 기간이 넘으면 단추 끔 + "너무 많습니다." / 더 긴 선택지가 들면 "더 긴 기간을 골라 먼저", 넘는 선택지 옆 수는 그대로 + 툴팁', async () => {
+    await mount({ previewFetcher: () => Promise.resolve(tooLarge({ 7: true })) });
+    await act(async () => { $('[data-cleanup-days="7"]')!.click(); });
+    expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(true);
+    expect($('[data-cleanup-too-large]')?.getAttribute('data-cleanup-too-large')).toBe('longer');
+    expect(text('[data-cleanup-too-large]')).toContain('한 번에 지우기에는 기록이 너무 많습니다.');
+    expect(text('[data-cleanup-too-large]')).toContain('더 긴 기간을 골라 먼저 지운 뒤 다시 하세요.');
+    expect(text('[data-cleanup-days="7"]')).toContain('41개');
+    expect($('[data-cleanup-days="7"]')?.getAttribute('data-tip')).toBe('한 번에 지우기에는 많습니다.');
+    expect($('[data-cleanup-backup]')).toBeNull(); // 지울 수 없으니 백업 안내도 없다
+    expect($('[data-cleanup-copy]')).toBeNull();
+  });
+
+  it('한도 안에 드는 더 긴 선택지가 없으면 "나눠 지울 수 없습니다." + [진단 복사]', async () => {
+    const props = await mount({ previewFetcher: () => Promise.resolve(tooLarge({ 7: true, 30: true })) });
+    await act(async () => { $('[data-cleanup-days="30"]')!.click(); });
+    expect($('[data-cleanup-too-large]')?.getAttribute('data-cleanup-too-large')).toBe('no-split');
+    expect(text('[data-cleanup-too-large]')).toContain('지금은 이 화면에서 나눠 지울 수 없습니다.');
+    await act(async () => { $('[data-cleanup-copy]')!.click(); });
+    expect(props.onCopy).toHaveBeenCalledWith(expect.stringContaining('too large'));
+  });
+
+  it('미리보기 뒤 늘어나 누른 뒤 409 가 오면 지우기 단계 실패 창 + [다시 세기]', async () => {
+    const fetcher = vi.fn(() => Promise.resolve(preview()));
+    await mount({ previewFetcher: fetcher, starter: () => Promise.resolve({ ok: false as const, error: 'too_large' as const }) });
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    expect($('[data-cleanup-failed="too-large"]')?.textContent).toContain('지운 기록은 없습니다.');
+    expect($('[data-cleanup-failed="too-large"]')?.textContent).toContain('한 번에 지우기에는 기록이 너무 많습니다.');
+    expect(document.body.textContent).toContain('정리하지 못했습니다');
+    await act(async () => { $('[data-cleanup-recalc]')!.click(); });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect($('[data-cleanup-run]')).not.toBeNull();
+  });
+});
+
 describe('진행·실패·끝', () => {
   it('도는 작업으로 열면 진행 단계 셋, 백업을 건너뛰면 1단계가 건너뜀', async () => {
     await mount({ job: job({ backup_skipped: true }) });

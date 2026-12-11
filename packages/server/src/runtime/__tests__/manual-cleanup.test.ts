@@ -15,7 +15,7 @@ import { createRequest, createSession, runMigrations } from '@spyglass/storage';
 import { closeLadybugClient } from '@spyglass/storage-graph';
 import { removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
 import {
-  currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, startCleanup, startReclaim, waitForCleanup,
+  currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, setCleanupRowLimit, startCleanup, startReclaim, waitForCleanup,
 } from '../manual-cleanup';
 import { readLastCleanup } from '../storage-usage';
 import { settingsRouter } from '../../routes/settings';
@@ -76,7 +76,7 @@ describe('미리보기', () => {
 describe('실행 — 세 단계', () => {
   it('백업 → 지우기 → 공간 되찾기, 지운 수 = 직전에 다시 센 수 = 미리보기 수', async () => {
     const preview = await getCleanupPreview(db, NOW);
-    const r = startCleanup(db, { days: 7, cutoff: preview.periods[0].cutoff }, NOW);
+    const r = await startCleanup(db, { days: 7, cutoff: preview.periods[0].cutoff }, NOW);
     expect(r.ok).toBe(true);
     await waitForCleanup();
     const job = currentCleanupJob()!;
@@ -95,7 +95,7 @@ describe('실행 — 세 단계', () => {
        VALUES ('old-1', 't1', ?, ?, 'human', 'commit', 'skill', 'manual', NULL, ?)`,
       [turnAt, Math.floor(turnAt / 3_600_000) * 3600, NOW],
     );
-    startCleanup(db, { days: 7 }, NOW);
+    await startCleanup(db, { days: 7 }, NOW);
     await waitForCleanup();
     expect(currentCleanupJob()?.deleted_sessions).toBe(2);
     expect(count("SELECT COUNT(*) AS c FROM turn_hit_summary WHERE turn_id = 't1'")).toBe(1);
@@ -115,7 +115,7 @@ describe('2단계는 전부 되거나 전부 안 된다', () => {
 
   it('2단계 실패는 failed_step 2 — 화면 "지운 기록은 없습니다"', async () => {
     db.run(`CREATE TRIGGER boom BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`);
-    startCleanup(db, { days: 7 }, NOW);
+    await startCleanup(db, { days: 7 }, NOW);
     await waitForCleanup();
     expect(currentCleanupJob()).toMatchObject({ state: 'failed', step: 2, failed_step: 2, deleted_sessions: null });
     expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(2);
@@ -123,7 +123,7 @@ describe('2단계는 전부 되거나 전부 안 된다', () => {
 
   it('1단계(백업) 실패는 failed_step 1 — 지우지 않는다', async () => {
     setCleanupOpRunner((op) => (op.op === 'backup' ? Promise.reject(new Error('disk')) : inline(op)));
-    startCleanup(db, { days: 7 }, NOW);
+    await startCleanup(db, { days: 7 }, NOW);
     await waitForCleanup();
     expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 1 });
     expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(2);
@@ -133,7 +133,7 @@ describe('2단계는 전부 되거나 전부 안 된다', () => {
 describe('3단계 실패와 3단계만 다시', () => {
   it('공간 되찾기 실패 → failed_step 3·기록은 지움·되찾기 남음, 다시 돌리면 끝', async () => {
     setCleanupOpRunner((op) => (op.op === 'reclaim' ? Promise.reject(new Error('locked')) : inline(op)));
-    startCleanup(db, { days: 7 }, NOW);
+    await startCleanup(db, { days: 7 }, NOW);
     await waitForCleanup();
     expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 3, deleted_sessions: 2 });
     expect(readLastCleanup(db)).toMatchObject({ manual: true, reclaim_pending: true, deleted_sessions: 2 });
@@ -147,18 +147,18 @@ describe('3단계 실패와 3단계만 다시', () => {
 });
 
 describe('시작 거절', () => {
-  it('고정 선택지 밖 기간은 400, 기준선이 기간보다 최근이거나 하루 넘게 지났으면 409 stale_preview', () => {
-    expect(startCleanup(db, { days: 10 }, NOW)).toEqual({ ok: false, status: 400, error: 'bad_days' });
-    expect(startCleanup(db, { days: 7, cutoff: NOW - 6 * DAY }, NOW)).toEqual({ ok: false, status: 409, error: 'stale_preview' });
-    expect(startCleanup(db, { days: 7, cutoff: NOW - 9 * DAY }, NOW)).toEqual({ ok: false, status: 409, error: 'stale_preview' });
+  it('고정 선택지 밖 기간은 400, 기준선이 기간보다 최근이거나 하루 넘게 지났으면 409 stale_preview', async () => {
+    expect(await startCleanup(db, { days: 10 }, NOW)).toEqual({ ok: false, status: 400, error: 'bad_days' });
+    expect(await startCleanup(db, { days: 7, cutoff: NOW - 6 * DAY }, NOW)).toEqual({ ok: false, status: 409, error: 'stale_preview' });
+    expect(await startCleanup(db, { days: 7, cutoff: NOW - 9 * DAY }, NOW)).toEqual({ ok: false, status: 409, error: 'stale_preview' });
   });
 
   it('도는 중에 또 누르면 409 busy (자동 정리와도 같은 표지)', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     setCleanupOpRunner(async (op) => { if (op.op === 'backup') await gate; return inline(op); });
-    expect(startCleanup(db, { days: 7 }, NOW).ok).toBe(true);
-    expect(startCleanup(db, { days: 7 }, NOW)).toEqual({ ok: false, status: 409, error: 'busy' });
+    expect((await startCleanup(db, { days: 7 }, NOW)).ok).toBe(true);
+    expect(await startCleanup(db, { days: 7 }, NOW)).toEqual({ ok: false, status: 409, error: 'busy' });
     expect(startReclaim(db)).toEqual({ ok: false, status: 409, error: 'busy' });
     release();
     await waitForCleanup();
@@ -170,7 +170,7 @@ describe('Worker 경로', () => {
     setCleanupOpRunner(null);
     const p = await getCleanupPreview(db, NOW);
     expect(p.periods[0].sessions).toBe(2);
-    startCleanup(db, { days: 7, cutoff: p.periods[0].cutoff }, NOW);
+    await startCleanup(db, { days: 7, cutoff: p.periods[0].cutoff }, NOW);
     await waitForCleanup();
     expect(currentCleanupJob()).toMatchObject({ state: 'done', deleted_sessions: 2 });
   });
@@ -196,5 +196,26 @@ describe('API', () => {
     const reclaim = await call('POST', '/api/settings/storage/cleanup/reclaim');
     expect(reclaim!.status).toBe(202);
     await waitForCleanup();
+  });
+});
+
+describe('한 번에 지우기 한도(409 too_large, 5.1.0 — 잠금이 busy_timeout 5초를 넘지 않게)', () => {
+  it('미리보기는 선택지마다 한도 초과를 알리고, 넘는 기간은 시작 전에 409 too_large — 아무것도 지우지 않는다', async () => {
+    setCleanupRowLimit(2); // 시드: 7일보다 오래된 요청 3행
+    try {
+      const p = await getCleanupPreview(db, NOW);
+      expect(p.periods[0]).toMatchObject({ days: 7, sessions: 2, too_large: true });
+      expect(p.periods[1]).toMatchObject({ days: 30, too_large: false });
+      expect(p.too_large).toBe(true);
+      expect(await startCleanup(db, { days: 7, cutoff: p.periods[0].cutoff }, NOW)).toEqual({ ok: false, status: 409, error: 'too_large' });
+      expect(currentCleanupJob()).toBeNull();
+      expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(2);
+      // 막힌 뒤 표지가 풀려 다른 정리를 시작할 수 있다.
+      setCleanupRowLimit(null);
+      expect((await startCleanup(db, { days: 7 }, NOW)).ok).toBe(true);
+      await waitForCleanup();
+    } finally {
+      setCleanupRowLimit(null);
+    }
   });
 });
