@@ -21,7 +21,11 @@ const TEST_DB_PATH = join(tmpdir(), `spyglass-storage-usage-${SUFFIX}.db`);
 let db: SpyglassDatabase;
 
 beforeAll(() => { db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true }); });
-afterAll(() => {
+afterAll(async () => {
+  // 배경 세기(Worker)가 끝난 뒤 지운다.
+  const { waitForCasStats, resetCasStats } = await import('../runtime/storage-usage');
+  await waitForCasStats(db.instance);
+  resetCasStats();
   db.close();
   for (const f of [TEST_DB_PATH, `${TEST_DB_PATH}-wal`, `${TEST_DB_PATH}-shm`]) {
     try { unlinkSync(f); } catch { /* 없으면 무시 */ }

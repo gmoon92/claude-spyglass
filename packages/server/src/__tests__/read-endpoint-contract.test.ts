@@ -78,9 +78,13 @@ beforeAll(() => {
   });
 });
 
-afterAll(() => {
+afterAll(async () => {
   // /api/graph/* 계약 검사가 기본 경로(임시 HOME)의 그래프를 연다 — 다음 파일로 열린 채 넘기지 않는다.
   closeLadybugClient();
+  // 저장 공간 계약이 띄운 압축 절약 세기(Worker)가 끝난 뒤 DB 를 지운다 — 지우는 중에 읽으면 Worker 가 오류를 낸다.
+  const { waitForCasStats, resetCasStats } = await import('../runtime/storage-usage');
+  await waitForCasStats(db.instance);
+  resetCasStats();
   try { db.close(); } catch {}
   try { require('fs').unlinkSync(TEST_DB_PATH); } catch {}
 });

@@ -87,7 +87,18 @@ function openWritable(dbPath: string): Database {
   return db;
 }
 
+/** 미리보기 — 읽다가 일시 오류(malformed·no such table)가 나면 새 연결로 한 번만 다시 읽는다(cas-stats-worker.ts 와 같은 이유). */
 export function previewOp(dbPath: string, cutoffs: number[]): PreviewOpResult {
+  try {
+    return previewOnce(dbPath, cutoffs);
+  } catch (err) {
+    if (!(err instanceof Error) || !/malformed|no such table/i.test(err.message)) throw err;
+    Bun.sleepSync(100);
+    return previewOnce(dbPath, cutoffs);
+  }
+}
+
+function previewOnce(dbPath: string, cutoffs: number[]): PreviewOpResult {
   const db = openForRead(dbPath, true);
   try {
     const free = freelistBytes(db);

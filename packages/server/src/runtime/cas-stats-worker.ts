@@ -15,17 +15,38 @@ import { getCasStats } from '@spyglass/storage';
 
 declare const self: Worker;
 
-self.onmessage = (event: MessageEvent<{ dbPath: string } | { type: 'close' }>) => {
-  if ('type' in event.data) process.exit(0);
-  let db: Database | null = null;
+/**
+ * 읽다가 일시 오류가 나면 새 연결로 한 번만 다시 읽는다. 메인 스레드가 쓰는 중인 DB 를 다른 스레드가 새로 열면 드물게
+ * "database disk image is malformed"·"no such table" 이 났다(서버 전체 테스트, 12회 중 1~2회 — 원인 미확정, 5.1.0 릴리스 막음).
+ * 다음 읽기는 정상이었으므로 같은 오류가 두 번이면 그대로 실패로 돌려준다.
+ */
+const TRANSIENT = /malformed|no such table/i;
+
+function countOnce(dbPath: string) {
+  const db = new Database(dbPath, { readwrite: true, create: false }); // 없는 파일을 새로 만들지 않는다(지운 임시 DB 등)
   try {
-    db = new Database(event.data.dbPath, { readwrite: true, create: false }); // 없는 파일을 새로 만들지 않는다(지운 임시 DB 등)
     db.run('PRAGMA busy_timeout = 5000');
     db.run('PRAGMA query_only = ON');
-    self.postMessage({ ok: true, value: getCasStats(db) });
+    return getCasStats(db);
+  } finally {
+    try { db.close(); } catch { /* 망가진 읽기 뒤 close 가 던져도 Worker 밖으로 새지 않게 */ }
+  }
+}
+
+self.onmessage = (event: MessageEvent<{ dbPath: string } | { type: 'close' }>) => {
+  if ('type' in event.data) process.exit(0);
+  const { dbPath } = event.data;
+  try {
+    let value;
+    try {
+      value = countOnce(dbPath);
+    } catch (err) {
+      if (!(err instanceof Error) || !TRANSIENT.test(err.message)) throw err;
+      Bun.sleepSync(100);
+      value = countOnce(dbPath);
+    }
+    self.postMessage({ ok: true, value });
   } catch (err) {
     self.postMessage({ ok: false, error: err instanceof Error ? err.message : String(err) });
-  } finally {
-    db?.close();
   }
 };
