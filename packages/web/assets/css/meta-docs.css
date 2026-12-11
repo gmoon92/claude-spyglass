@@ -1362,3 +1362,19 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 @media (max-width: 1099px) {
   .dhd-counts.dhd-counts-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ── 문서 건강 5.1 효과·프로젝트 비교 (judge/DocEffect.tsx · ProjectCompare.tsx, 시안 docs-health-detail effectLine·effect51, docs-health projectCompare) ── */
+/* 표본 부족·기다림 한 줄 — 히트율 칸 맨 아래, 범위 줄과 같은 글자. */
+.dhd-fx-line { position: relative; gap: 4px 16px; }
+.dhd-fx-line > span { display: inline-flex; align-items: center; gap: 6px; }
+.dhd-fx-line .dhd-icon { width: 14px; height: 14px; }
+.dhd-fx-arrow { margin: 0 6px; }
+.dhd-fx-table, .dhd-compare-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dhd-fx-table th, .dhd-fx-table td, .dhd-compare-table th, .dhd-compare-table td { padding: 6px 8px; border-top: 1px solid var(--border); text-align: left; }
+.dhd-fx-table thead th, .dhd-compare-table thead th { background: var(--surface-alt); color: var(--text-3); font-weight: 500; }
+.dhd-fx-table tbody th { font-weight: 500; color: var(--text-2); }
+.dhd-fx-table .num-col, .dhd-compare-table .num-col { text-align: right; white-space: nowrap; }
+.dhd-fx-others { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.dhd-compare-scroll { overflow-x: auto; }
+.dhd-compare-table td.dh-masked { overflow-wrap: anywhere; }
+.dhd-compare-note td { padding-top: 0; border-top: 0; color: var(--text-3); }
