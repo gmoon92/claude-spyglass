@@ -129,7 +129,7 @@ export interface JudgeResult {
   };
 }
 
-interface Group {
+export interface Group {
   origin: PromptOrigin | 'auto-only';
   session_id: string;
   turn_id: string;
@@ -144,8 +144,8 @@ interface Group {
 
 const EXCERPT_MAX = 120;
 
-/** 세션별로 턴을 시간순에 놓고 사람 턴마다 묶음을 연다. 턴 → 묶음 지도를 돌려준다. */
-function buildGroups(prompts: JudgePrompt[]): { groups: Group[]; byTurn: Map<string, Group> } {
+/** 세션별로 턴을 시간순에 놓고 사람 턴마다 묶음을 연다. 턴 → 묶음 지도를 돌려준다. 연계 흐름(docs-health/flow)도 같은 묶음을 쓴다(K8 한 곳). */
+export function buildGroups(prompts: JudgePrompt[]): { groups: Group[]; byTurn: Map<string, Group> } {
   const sorted = [...prompts].sort((a, b) =>
     a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : a.timestamp - b.timestamp,
   );
