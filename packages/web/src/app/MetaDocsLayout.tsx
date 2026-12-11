@@ -151,6 +151,9 @@ function MetaCatalogColResize({ tableRef }: { tableRef: RefObject<HTMLTableEleme
   return null;
 }
 
+/** [도구] 탭 주소(App 라우트 '/docs/*' 안 — 문서 상세 /docs/:id 는 숫자라 겹치지 않는다, docIdFromPath). */
+const TOOLS_PATH = `${ROUTE_PATHS.metadocs}/tools`;
+
 export function MetaDocsLayout(): ReactElement {
   // i18n — react-i18next 단일 경로. 자식 컴포넌트는 각자 useTranslation 으로 직접 구독한다(무전역).
   //   본 셸은 자기 JSX(프로젝트 테이블 헤더·탭 라벨·검색 placeholder 등)에서만 t 를 직접 쓴다. reload 불요.
@@ -289,6 +292,13 @@ export function MetaDocsLayout(): ReactElement {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const detailDocId = docIdFromPath(pathname);
+  // [문서]/[도구] 탭의 출처는 주소 — /docs/tools 면 [도구], 그 밖(/docs·/docs/:id 상세)은 [문서](5.1 C9).
+  //   예전엔 탭이 store 에만 있어 /docs/tools 로 열어도 [문서] 였고, [도구] 를 눌러도 주소가 /docs 그대로였다.
+  const onToolsPath = pathname === TOOLS_PATH;
+  useEffect(() => {
+    const want = onToolsPath ? 'tools' : 'docs';
+    if (useAppStore.getState().metaSubTab !== want) setMetaSubTab(want);
+  }, [onToolsPath, setMetaSubTab]);
   // 상세 패널 '문서 정보' 의 토큰 — 문서 표에서 토큰 칸을 빼며 옮겼다(5.0.1 대조 #2). 카탈로그 행은 이름당 하나라
   //   같은 이름의 다른 경로(sources[].id)로 열어도 찾는다.
   const detailTokens = useMemo(() => {
@@ -616,7 +626,7 @@ export function MetaDocsLayout(): ReactElement {
               aria-controls="metaDocsBody"
               data-meta-subtab="docs"
               data-tab-value="docs"
-              onClick={() => setMetaSubTab('docs')}
+              onClick={() => { if (onToolsPath) navigate(ROUTE_PATHS.metadocs); }}
             >
               {tx('ui:meta-docs-view.tab-docs-label') || 'Behavior Definitions'}
             </button>
@@ -629,7 +639,7 @@ export function MetaDocsLayout(): ReactElement {
               aria-controls="metaToolStatsBody"
               data-meta-subtab="tools"
               data-tab-value="tools"
-              onClick={() => setMetaSubTab('tools')}
+              onClick={() => { if (!onToolsPath) navigate(TOOLS_PATH); }}
             >
               {tx('ui:meta-docs-view.tab-tools-label') || 'Tools'}
             </button>
