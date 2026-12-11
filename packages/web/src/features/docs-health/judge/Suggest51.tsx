@@ -13,7 +13,6 @@
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import { PATH_TOKEN, type DocCases } from '../../../lib/docs-health-cases-api';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { PrivacyGuard } from '../../../components/PrivacyGuard';
@@ -31,11 +30,14 @@ export interface ImproveRequestInput {
   cases: Pick<DocCases, 'suggest'>;
 }
 
+/** useTranslation 의 t. i18next 의 TFunction 은 설치본이 두 벌일 때 서로 맞지 않아 이 꼴로 받는다(i18next-type-import-guard). */
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
 /** 가리기 별칭 함수 묶음 — 꺼져 있으면 원문 그대로. */
 interface Masker { masked: boolean; path: (s: string) => string; input: (s: string) => string }
 
 /** [개선 요청문 복사] 글(기획 2절). 사용자가 자기 Claude Code 에 붙여 넣는다. */
-export function buildImproveRequest(t: TFunction, m: Masker, x: ImproveRequestInput): string {
+export function buildImproveRequest(t: Translate, m: Masker, x: ImproveRequestInput): string {
   const lines: string[] = [];
   lines.push(t('ui:docs-health.judge.copy.doc', { path: x.path ? m.path(x.path) : '-' }));
   lines.push(t('ui:docs-health.judge.copy.desc'));
@@ -58,7 +60,7 @@ export function buildImproveRequest(t: TFunction, m: Masker, x: ImproveRequestIn
 }
 
 /** 설명 쓰기 요청문(설명 없음 상태의 복사). */
-export function buildDescRequest(t: TFunction, m: Masker, name: string, path: string | null): string {
+export function buildDescRequest(t: Translate, m: Masker, name: string, path: string | null): string {
   return [t('ui:docs-health.judge.copy.doc', { path: path ? m.path(path) : '-' }), t('ui:docs-health.judge.copy.desc-ask', { name })].join('\n');
 }
 
