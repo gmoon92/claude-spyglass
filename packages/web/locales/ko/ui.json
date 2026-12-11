@@ -162,6 +162,7 @@
   "docs-health.judge.card.next": "다음 사례",
   "docs-health.judge.card.open-turn": "근거 턴 열기",
   "docs-health.judge.card.overlap": "겹친 말",
+  "docs-health.judge.card.path-word": "경로",
   "docs-health.judge.card.prev": "앞 사례",
   "docs-health.judge.card.progress": "판정 {{count}}/{{needed}}",
   "docs-health.judge.card.progress-done": "판정 {{count}}",

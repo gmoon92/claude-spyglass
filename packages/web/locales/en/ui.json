@@ -162,6 +162,7 @@
   "docs-health.judge.card.next": "Next case",
   "docs-health.judge.card.open-turn": "Open the turn",
   "docs-health.judge.card.overlap": "Overlapping words",
+  "docs-health.judge.card.path-word": "path",
   "docs-health.judge.card.prev": "Previous case",
   "docs-health.judge.card.progress": "Judged {{count}}/{{needed}}",
   "docs-health.judge.card.progress-done": "Judged {{count}}",

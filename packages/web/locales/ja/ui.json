@@ -162,6 +162,7 @@
   "docs-health.judge.card.next": "次の事例",
   "docs-health.judge.card.open-turn": "根拠ターンを開く",
   "docs-health.judge.card.overlap": "重なった語",
+  "docs-health.judge.card.path-word": "パス",
   "docs-health.judge.card.prev": "前の事例",
   "docs-health.judge.card.progress": "判定 {{count}}/{{needed}}",
   "docs-health.judge.card.progress-done": "判定 {{count}}",

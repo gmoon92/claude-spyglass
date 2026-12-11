@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import type { DocCases } from '../../../lib/docs-health-cases-api';
+import { PATH_TOKEN, type DocCases } from '../../../lib/docs-health-cases-api';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { PrivacyGuard } from '../../../components/PrivacyGuard';
 import { ShellIcon } from '../../../app/shell/ShellIcon';
@@ -43,7 +43,10 @@ export function buildImproveRequest(t: TFunction, m: Masker, x: ImproveRequestIn
   if (x.ruleSentences.length) {
     lines.push(m.masked ? t('ui:docs-health.judge.copy.rules-hidden') : x.ruleSentences.map((s) => t('ui:docs-health.judge.copy.rule', { sentence: s })).join('\n'));
   }
-  const list = (xs: string[]): string => (xs.length ? xs.map((s) => `- ${m.input(s)}`).join('\n') : `- ${t('ui:docs-health.judge.copy.none')}`);
+  const pathWord = t('ui:docs-health.judge.card.path-word');
+  const list = (xs: string[]): string => (xs.length
+    ? xs.map((s) => `- ${m.input(s.split(PATH_TOKEN).join(pathWord))}`).join('\n')
+    : `- ${t('ui:docs-health.judge.copy.none')}`);
   const words = (xs: string[]): string => (xs.length ? xs.map((w) => m.input(w)).join(', ') : t('ui:docs-health.judge.copy.none'));
   const sg = x.cases.suggest;
   lines.push('', t('ui:docs-health.judge.copy.missed'), list(sg.missed_excerpts));

@@ -162,6 +162,7 @@
   "docs-health.judge.card.next": "下一个案例",
   "docs-health.judge.card.open-turn": "打开依据轮次",
   "docs-health.judge.card.overlap": "重叠词语",
+  "docs-health.judge.card.path-word": "路径",
   "docs-health.judge.card.prev": "上一个案例",
   "docs-health.judge.card.progress": "已判定 {{count}}/{{needed}}",
   "docs-health.judge.card.progress-done": "已判定 {{count}}",

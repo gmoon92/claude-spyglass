@@ -27,6 +27,9 @@ const INSTEAD_TOOLS_MAX = 3;
 /** 판정할 만큼 쌓였다고 보는 사람 턴 수(기획 1절 상태 변형). 서버가 값을 주지 않으면 이 값. */
 const HUMAN_TURNS_MIN_DEFAULT = 20;
 
+/** 요약 발췌(원문 정리 뒤)에서 경로 자리를 뜻하는 언어 중립 표지 — 화면은 '경로' 말로 바꿔 그린다(판정 저장 계약). */
+export const PATH_TOKEN = '{path}';
+
 // ── 타입(서버 필드 이름 그대로) ────────────────────────────────────────────────
 export type Verdict = 'yes' | 'no' | 'unknown';
 /** 발췌 출처: 원문(raw), 원문이 정리된 뒤 턴 요약(summary, 80자), 둘 다 없음(null). */
@@ -36,7 +39,7 @@ export interface PendingCase {
   turn_id: string;
   session_id: string;
   at: number;
-  /** 첫 겹친 말 주변 최대 160자(서버가 자름). 가리기 대상(입력 원문). */
+  /** 첫 겹친 말 주변 최대 160자(서버가 자름). 가리기 대상(입력 원문). 요약 발췌의 경로는 PATH_TOKEN 으로 온다. */
   excerpt: string | null;
   excerpt_source: ExcerptSource;
   score: number;
@@ -349,8 +352,9 @@ async function write(url: string, init: RequestInit): Promise<boolean> {
   try {
     const res = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) return false;
-    const json = (await res.json()) as { success?: boolean; data?: { ok?: unknown } };
-    return json.success === true && json.data?.ok === true;
+    // 다른 /api 와 같은 봉투 — 성공은 success(POST data = verdict·judged_at, DELETE data = deleted, 없던 판정도 200).
+    const json = (await res.json()) as { success?: boolean };
+    return json.success === true;
   } catch {
     return false;
   }
@@ -361,7 +365,7 @@ export function saveVerdict(body: { turn_id: string; doc_id: number; verdict: Ve
   return write(VERDICTS_PATH, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
-/** 판정 지우기(되돌리기). 없어도 서버는 ok. */
+/** 판정 지우기(되돌리기). 없던 판정이어도 서버는 성공으로 답한다. */
 export function deleteVerdict(turnId: string, docId: number): Promise<boolean> {
   const qs = new URLSearchParams({ turn_id: turnId, doc_id: String(docId) });
   return write(`${VERDICTS_PATH}?${qs.toString()}`, { method: 'DELETE' });
