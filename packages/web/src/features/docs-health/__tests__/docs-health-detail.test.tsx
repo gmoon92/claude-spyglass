@@ -120,8 +120,14 @@ describe("DocsHealthDetail — '턴 기준' 표시(5.0.1 기획 확인 #4)", () 
   it('판정 숫자 옆에 턴 기준 표지와 뜻 툴팁(규칙 문서·규칙 없는 문서 모두)', () => {
     for (const id of [11, 12]) {
       const h = html(data(), id);
-      expect(h).toMatch(/data-tip="ui:docs-health\.detail\.turn-basis-tip"[^>]*>ui:docs-health\.detail\.turn-basis</);
+      expect(h).toMatch(/class="dhd-basis"[^>]*>ui:docs-health\.detail\.turn-basis</);
     }
+  });
+  it('툴팁은 용어 도움말의 사람 턴 문장(제목 + 뜻) 다음 줄에 단위 차이 (5.1 C9)', () => {
+    const h = html(data(), 11);
+    const tag = /<small class="dhd-basis"[^>]*>/.exec(h)![0];
+    expect(tag).toContain('data-tip-title="ui:help.glossary.person-turn.term"');
+    expect(tag).toMatch(/data-tip="ui:help\.glossary\.person-turn\.desc\nui:docs-health\.detail\.turn-basis-tip"/);
   });
 });
 

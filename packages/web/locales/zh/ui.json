@@ -126,7 +126,7 @@
   "docs-health.detail.tab.evidence": "遗漏依据",
   "docs-health.detail.tab.flow": "关联流程",
   "docs-health.detail.turn-basis": "按轮次",
-  "docs-health.detail.turn-basis-tip": "这些数字是人工输入的轮次数。一轮中多次调用也只算一次。与表格中的调用(次)单位不同。",
+  "docs-health.detail.turn-basis-tip": "判定数字是人工轮次数。一轮中多次调用也只算一次。与表格中的调用(次)单位不同。",
   "docs-health.detail.unused.body": "是否保留由你决定。不会修改文件。",
   "docs-health.detail.unused.line": "{{days}} 天内未被调用",
   "docs-health.detail.unused.title": "可清理的候选",

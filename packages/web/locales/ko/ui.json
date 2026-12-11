@@ -126,7 +126,7 @@
   "docs-health.detail.tab.evidence": "놓침 근거",
   "docs-health.detail.tab.flow": "연계 흐름",
   "docs-health.detail.turn-basis": "턴 기준",
-  "docs-health.detail.turn-basis-tip": "이 숫자는 사람이 직접 입력한 턴 수입니다. 한 턴에 여러 번 불러도 한 번으로 셉니다. 표의 호출(번)과 단위가 다릅니다.",
+  "docs-health.detail.turn-basis-tip": "판정 숫자는 사람 턴 수입니다. 한 턴에 여러 번 불러도 한 번으로 셉니다. 표의 호출(번)과 단위가 다릅니다.",
   "docs-health.detail.unused.body": "지울지 남길지는 직접 정합니다. 파일은 고치지 않습니다.",
   "docs-health.detail.unused.line": "{{days}}일 동안 불린 적이 없습니다",
   "docs-health.detail.unused.title": "정리 후보입니다",
