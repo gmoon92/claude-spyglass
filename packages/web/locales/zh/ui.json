@@ -812,6 +812,7 @@
   "settings-view.sheet.storage.cleanup.copied": "已复制诊断。",
   "settings-view.sheet.storage.cleanup.copy-diag": "复制诊断",
   "settings-view.sheet.storage.cleanup.count": "{{count}} 个",
+  "settings-view.sheet.storage.cleanup.counting": "正在统计记录。",
   "settings-view.sheet.storage.cleanup.days-label": "早于此期间的记录",
   "settings-view.sheet.storage.cleanup.days-option": "{{days}} 天",
   "settings-view.sheet.storage.cleanup.details": "详细",

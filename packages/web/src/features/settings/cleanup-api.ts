@@ -4,7 +4,8 @@
  *  - GET  /api/settings/storage/cleanup          미리보기(7·30·90일 한 번에)·백업 가능 여부·자동 정리 값·작업 상태
  *  - POST /api/settings/storage/cleanup          시작 { days, cutoff, confirm_no_backup } → 202 { job }
  *  - POST /api/settings/storage/cleanup/reclaim  3단계(공간 되찾기)만 다시 → 202 { job }
- * 진행 상태는 GET /api/settings/storage 의 cleanup_job 으로 본다(창을 닫아도 저장 공간 줄이 단계를 보인다).
+ *  - GET  /api/settings/storage/cleanup/job      작업 상태만 { job } — 도는 동안 1.5초마다 읽는다(크기·압축 통계를 재지 않는 가벼운 길).
+ * 처음 상태는 GET /api/settings/storage 의 cleanup_job 으로 안다(창을 닫아도 저장 공간 줄이 단계를 보인다).
  */
 
 export type CleanupStep = 1 | 2 | 3;
@@ -64,6 +65,13 @@ export async function fetchCleanupPreview(signal?: AbortSignal): Promise<Cleanup
   const json = (await res.json()) as Envelope<CleanupPreview>;
   if (!json.success || !json.data) throw new Error(json.error || 'cleanup preview failed');
   return json.data;
+}
+
+export async function fetchCleanupJob(signal?: AbortSignal): Promise<CleanupJob | null> {
+  const res = await fetch('/api/settings/storage/cleanup/job', signal ? { signal } : undefined);
+  const json = (await res.json()) as Envelope<{ job: CleanupJob | null }>;
+  if (!json.success || !json.data) throw new Error(json.error || 'cleanup job failed');
+  return json.data.job;
 }
 
 async function post(path: string, body?: unknown): Promise<CleanupStartResult> {

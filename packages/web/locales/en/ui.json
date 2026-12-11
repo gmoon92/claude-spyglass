@@ -813,6 +813,7 @@
   "settings-view.sheet.storage.cleanup.copied": "Diagnostics copied.",
   "settings-view.sheet.storage.cleanup.copy-diag": "Copy diagnostics",
   "settings-view.sheet.storage.cleanup.count": "{{count}}",
+  "settings-view.sheet.storage.cleanup.counting": "Counting records.",
   "settings-view.sheet.storage.cleanup.days-label": "Records older than",
   "settings-view.sheet.storage.cleanup.days-option": "{{days}} days",
   "settings-view.sheet.storage.cleanup.details": "Details",

@@ -28,7 +28,7 @@ import {
 } from './cleanup-ops';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
-import { collectStorageUsage, dbFilesBytes, readLastCleanup, recordCleanupResult, type LastCleanup } from './storage-usage';
+import { collectStorageSizes, dbFilesBytes, defaultStoragePaths, readLastCleanup, recordCleanupResult, type LastCleanup } from './storage-usage';
 
 /** 고정 선택지(직접 입력 없음, 최종본 5절). */
 export const CLEANUP_PERIODS = [7, 30, 90] as const;
@@ -218,9 +218,10 @@ function backupSpace(dbPath: string, neededBytes: number): { possible: boolean; 
 export async function getCleanupPreview(db: Database, now: number = Date.now()): Promise<CleanupPreview> {
   const dbPath = db.filename;
   const cutoffs = CLEANUP_PERIODS.map((d) => now - d * DAY_MS);
+  // 크기만 잰다 — collectStorageUsage 의 압축 절약(CAS 통계)은 정리 뒤 15~20초 동기 계산이라 미리보기가 기다리지 않게.
   const [result, usage] = await Promise.all([
     opRunner({ op: 'preview', dbPath, cutoffs }) as Promise<PreviewOpResult>,
-    collectStorageUsage(db),
+    collectStorageSizes({ ...defaultStoragePaths(db), dbPath }),
   ]);
   const archiveDir = getArchiveDir(db);
   const total = usage.items.db == null ? null : usage.total_bytes;

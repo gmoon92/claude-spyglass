@@ -274,6 +274,29 @@ describe('SettingsSheet', () => {
       expect($('[data-cleanup-dialog]')).not.toBeNull();
     });
 
+    it('정리가 도는 동안 작업 상태만 1.5초마다 읽고, 끝나면 저장 공간을 다시 읽어 마지막 정리 줄을 바꾼다', async () => {
+      const base = {
+        id: 4, days: 7, cutoff: 1, step: 1 as const, failed_step: null, error: null, started_at: 1, finished_at: null,
+        expected_sessions: 2, deleted_sessions: null, backup: null, backup_skipped: false, freed_bytes: null, unreclaimed_bytes: null,
+        reclaim: null, reclaim_only: false,
+      };
+      const done = { ...base, state: 'done' as const, step: 3 as const, deleted_sessions: 2, finished_at: 2 };
+      let storageCalls = 0;
+      const storageFetcher = async () => {
+        storageCalls += 1;
+        return storageCalls === 1
+          ? { ...USAGE, cleanup_job: { ...base, state: 'running' as const } }
+          : { ...USAGE, cleanup_job: done, last_cleanup: { ...USAGE.last_cleanup, deleted_sessions: 2, retention_days: 7, manual: true } };
+      };
+      const cleanupJobFetcher = vi.fn(async () => done);
+      await mount(ALL_OK, { storageFetcher, cleanupJobFetcher });
+      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('ui:settings-view.sheet.storage.cleanup.last-running');
+      await act(async () => { await new Promise((r) => setTimeout(r, 1_700)); });
+      expect(cleanupJobFetcher).toHaveBeenCalled();
+      expect(storageCalls).toBe(2);
+      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('03:00');
+    });
+
     it('4개 언어에 저장 공간 문구가 다 있다', () => {
       const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'not-cleaned', 'cleaned-older',
         'retention-raw', 'retention-summary', 'details', 'item.db', 'item.wal', 'item.graph', 'item.archive', 'item.logs',
