@@ -7,6 +7,7 @@
  * 판정 대기(pending): 설명 매칭 후보(miss-candidates) 중 판정이 없는 것 + 넓은 규칙(K9) 사례(서명이 한 단어인 규칙의
  *   손 실행 근거 — 판정 카드로 보내 "맞음" 만 놓침으로 센다). 점수 높은 순으로 매칭 후보를 먼저, 넓은 규칙 사례를 뒤에, 합쳐 최대 5개.
  * 히트율 구성(rate, K1): 분모 = called + rule_miss + recall_miss + judged_miss (웹이 계산, K5·K10 도 웹).
+ * 넣을 말·반례(suggest, HR3b): hit-rate/suggest buildSuggest — 판정된 사례만. 복사문은 웹이 이 4필드로 만든다(가리기 포함).
  *
  * @module server/hit-rate/doc-cases
  */
@@ -15,6 +16,7 @@ import { docRate, type DocHealthRow } from '../docs-health/overview';
 import type { DocCandidates, MissCandidatesResult } from './miss-candidates';
 import type { RuleHit } from './judge';
 import { isEmptyDescription } from './match';
+import { buildSuggest } from './suggest';
 
 /** 화면에 보일 판정 대기 최대 수(기획 1절 4번). */
 export const PENDING_LIMIT = 5;
@@ -191,6 +193,7 @@ export function buildDocCases(input: DocCasesInput): DocCasesData {
         held: rule?.held_turns ?? 0,
       };
     })(),
-    suggest: emptySuggest(),
+    // 2절(HR3b): 판정된 사례의 발췌(원문 후보가 있으면 원문, 없으면 판정 행의 80자 요약)로만 만든다. K2 문서는 놓침이 없으니 없음.
+    suggest: autoInvocable ? buildSuggest(judged.map((j) => ({ verdict: j.verdict, text: j.excerpt })), doc.description) : emptySuggest(),
   };
 }
