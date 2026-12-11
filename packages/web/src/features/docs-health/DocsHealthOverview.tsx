@@ -289,7 +289,8 @@ function FixRow({ hit, broad = false, onOpen }: { hit: RuleHit; broad?: boolean;
         </span>
       </button>
       <span role="cell" className="dh-called-cell">
-        <span className="dh-meter" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+        {/* 분모 0(사례 없음, K5 보강)이면 막대 칸을 비운다. */}
+        {total > 0 ? <span className="dh-meter" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span> : <span className="dh-meter-empty" aria-hidden="true" />}
         <span className="dh-col-num" data-col="called">{hit.called_turns}</span>
         <small className="dh-faint">/ {total}</small>
       </span>

@@ -212,9 +212,11 @@ describe('판정 카드', () => {
     expect(q('[data-action="open-log"]')).toBeNull();
     act(() => root?.unmount());
 
-    respond = () => ok(casesRaw({ pending: [pending(1, { excerpt_source: 'summary' }), pending(2, { excerpt: null, excerpt_source: null })] }));
+    respond = () => ok(casesRaw({ pending: [pending(1, { excerpt: '{path} 의 원격 반영', excerpt_source: 'summary' }), pending(2, { excerpt: null, excerpt_source: null })] }));
     await render();
     expect(text()).toContain('ui:docs-health.judge.card.summary-tag');
+    // 요약 발췌의 경로 표지는 화면 말로 바꾼다.
+    expect(q('.dhd-excerpt')!.textContent).toContain('ui:docs-health.judge.card.path-word 의 원격 반영');
     await click(q('[data-action="case-next"]'));
     expect(text()).toContain('ui:docs-health.judge.card.purged');
   });

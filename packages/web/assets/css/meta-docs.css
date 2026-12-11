@@ -1254,6 +1254,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-called-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--space-1); white-space: nowrap; }
 .dh-called-cell small { font-family: var(--font-data); font-size: 11px; }
 .dh-meter { display: inline-block; flex: 0 0 64px; width: 64px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.dh-meter-empty { display: inline-block; flex: 0 0 64px; width: 64px; }
 .dh-meter i { display: block; height: 100%; background: var(--text-3); }
 /* 끊을 자리 없는 긴 서명이 옆 숫자 칸을 덮지 않게 줄어들고 말줄임(전체는 data-tip). */
 .dh-sigs { display: inline-flex; gap: var(--space-1); flex-wrap: wrap; min-width: 0; max-width: 100%; }
@@ -1270,7 +1271,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 @container meta-catalog (max-width: 600px) {
   .dh-row { grid-template-columns: minmax(0, 1fr) minmax(120px, auto) minmax(56px, auto) auto; }
   .dh-row > [data-col="manual"], .dh-row-head > :nth-child(5) { display: none; }
-  .dh-meter { display: none; }
+  .dh-meter, .dh-meter-empty { display: none; }
 }
 
 .dh-kind { display: inline-flex; align-items: center; gap: 4px; color: var(--text-3); font-size: 12px; }

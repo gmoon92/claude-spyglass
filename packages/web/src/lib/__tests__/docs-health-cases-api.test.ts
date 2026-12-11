@@ -157,6 +157,15 @@ describe('읽기·저장', () => {
     expect((await fetchDocCases(11, {})).kind).toBe('unreadable');
   });
 
+  it('저장 성공은 다른 /api 와 같은 봉투 success 로 본다(data 는 verdict·judged_at, DELETE 는 deleted)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data: { verdict: 'yes', judged_at: 1 } }), { status: 200 })));
+    expect(await saveVerdict({ turn_id: 't1', doc_id: 11, verdict: 'yes' })).toBe(true);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data: { deleted: false } }), { status: 200 })));
+    expect(await deleteVerdict('t1', 11)).toBe(true);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: false, error: 'unknown doc' }), { status: 404 })));
+    expect(await saveVerdict({ turn_id: 't1', doc_id: 99, verdict: 'yes' })).toBe(false);
+  });
+
   it('saveVerdict 는 POST 본문에 turn_id·doc_id·verdict, deleteVerdict 는 DELETE 쿼리', async () => {
     const f = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { ok: true } }), { status: 200 }));
     vi.stubGlobal('fetch', f);

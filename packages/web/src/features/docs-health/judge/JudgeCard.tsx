@@ -16,7 +16,7 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import type { DocCases, JudgedCase, PendingCase, Verdict } from '../../../lib/docs-health-cases-api';
+import { PATH_TOKEN, type DocCases, type JudgedCase, type PendingCase, type Verdict } from '../../../lib/docs-health-cases-api';
 import { sessionTurnPath } from '../../../app/browse-route';
 import { fmtDayTime } from '../../../lib/formatters';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
@@ -183,9 +183,10 @@ function Excerpt({ c }: { c: PendingCase | JudgedCase }): ReactElement {
   const { t } = useTranslation();
   if (c.excerpt === null) return <span className="dhd-faint">{t('ui:docs-health.judge.card.purged')}</span>;
   const overlap = 'overlap' in c ? c.overlap : [];
+  const excerpt = c.excerpt.split(PATH_TOKEN).join(t('ui:docs-health.judge.card.path-word'));
   return (
     <>
-      <span className={DH_MASK_CLASS}><PrivacyGuard kind="input">{highlight(c.excerpt, overlap)}</PrivacyGuard></span>
+      <span className={DH_MASK_CLASS}><PrivacyGuard kind="input">{highlight(excerpt, overlap)}</PrivacyGuard></span>
       {c.excerpt_source === 'summary' ? (
         <> <span className="dhd-tag" data-tip={t('ui:docs-health.judge.card.summary-tip')}>{t('ui:docs-health.judge.card.summary-tag')}</span></>
       ) : null}
