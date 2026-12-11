@@ -11,6 +11,8 @@
  *   - 멱등: 이미 값이 있는 행은 고르지 않는다. 같은 행을 두 번 써도 같은 값이다(분류가 순수 함수).
  *   - 배치마다 짧은 트랜잭션 — 쓰기 잠금을 오래 잡지 않는다. 서버 시작을 막지 않게 호출처가 나눠 부른다.
  *   - 보관(archive) 파일로 옮겨진 행은 대상이 아니다(읽는 쪽이 필요하면 같은 classifyPromptOrigin 으로 판정).
+ *   - 자동으로 매긴 턴을 머리로 한 턴 단위 히트 요약(080, E4) 행은 지운다 — 사람 턴 묶음이 아니었던 것이다.
+ *     규칙이 바뀌어 다시 매길 때(085: 도구가 넣은 프롬프트) 옛 요약에 남은 가짜 사람 묶음을 걷어 낸다. 원래 자동 턴에는 요약 행이 없다.
  *
  * 호출 흐름: runtime/lifecycle.ts startPromptOriginBackfill → (setTimeout 배치 반복) backfillPromptOrigins
  * 의존성: @spyglass/storage decodeText, ./prompt-origin
@@ -37,12 +39,13 @@ export interface PromptOriginBackfillResult {
 }
 
 const SQL_PENDING = `
-  SELECT id, preview, preview_algo FROM requests
+  SELECT id, session_id, turn_id, preview, preview_algo FROM requests
   WHERE type = 'prompt' AND prompt_origin IS NULL
   ORDER BY timestamp
   LIMIT ?
 `;
 const SQL_SET = `UPDATE requests SET prompt_origin = ? WHERE id = ? AND prompt_origin IS NULL`;
+const SQL_DROP_SUMMARY = `DELETE FROM turn_hit_summary WHERE session_id = ? AND turn_id = ?`;
 
 export function backfillPromptOrigins(db: Database, opts: PromptOriginBackfillOptions): PromptOriginBackfillResult {
   const batchSize = opts.batchSize ?? 500;
@@ -50,14 +53,20 @@ export function backfillPromptOrigins(db: Database, opts: PromptOriginBackfillOp
   const result: PromptOriginBackfillResult = { updated: 0, byOrigin: { human: 0, auto: 0, unknown: 0 }, done: false };
   const select = db.query(SQL_PENDING);
   const update = db.query(SQL_SET);
+  // 080 이전 스키마(마이그레이션 전 사본 등)에는 요약 표가 없다 — 그때는 출처만 채운다.
+  const hasSummary = db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'turn_hit_summary'").get() !== null;
+  const dropSummary = hasSummary ? db.query(SQL_DROP_SUMMARY) : null;
 
   for (let batch = 0; batch < maxBatches; batch++) {
-    const rows = select.all(batchSize) as Array<{ id: string; preview: string | null; preview_algo: string | null }>;
+    const rows = select.all(batchSize) as Array<{
+      id: string; session_id: string; turn_id: string | null; preview: string | null; preview_algo: string | null;
+    }>;
     if (rows.length === 0) { result.done = true; return result; }
     db.transaction(() => {
       for (const r of rows) {
         const origin = r.preview == null ? 'unknown' : classifyPromptOrigin(decodeOrNull(r.preview, r.preview_algo, opts.key));
         update.run(origin, r.id);
+        if (origin === 'auto' && r.turn_id) dropSummary?.run(r.session_id, r.turn_id);
         result.updated++;
         result.byOrigin[origin]++;
       }
