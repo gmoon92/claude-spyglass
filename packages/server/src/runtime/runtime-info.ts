@@ -62,7 +62,7 @@ function readVersion(): string {
  */
 export function writeRuntimeInfo(opts: { port: number; host: string }): RuntimeInfo | null {
   // 감시하는 번들과 같은 값(realpath, App Translocation 임시 경로면 없음) — app-bundle-watch.ts watchedBundlePath.
-  const appBundle = watchedBundlePath(process.env);
+  const appBundle = watchedBundlePath();
   const info: RuntimeInfo = {
     port: opts.port,
     host: opts.host,
