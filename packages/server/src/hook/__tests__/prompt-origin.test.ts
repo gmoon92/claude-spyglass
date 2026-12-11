@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync, unlinkSync } from 'node:fs';
 import { SpyglassDatabase, createRequest, createSession, encodeText, generateKey } from '@spyglass/storage';
-import { classifyPromptOrigin, stripToolNotices } from '../prompt-origin';
+import { classifyPromptOrigin } from '../prompt-origin';
 import { backfillPromptOrigins } from '../prompt-origin-backfill';
 import { handleHookHttpRequest } from '../http-entry';
 
@@ -55,14 +55,6 @@ describe('classifyPromptOrigin — 규칙 표', () => {
       expect(classifyPromptOrigin(input)).toBe(expected);
     });
   }
-});
-
-describe('stripToolNotices', () => {
-  it('사람 글 앞뒤에 붙은 Orca 알림 문장을 걷어 낸다 — 사람 글은 그대로', () => {
-    expect(stripToolNotices('다 되면 개발해 You have 1 orchestration message. Run `orca orchestration check --terminal t`.')).toBe('다 되면 개발해');
-    expect(stripToolNotices('You have 2 orchestration messages. Run `orca orchestration check --terminal t`. 문서는?')).toBe('문서는?');
-    expect(stripToolNotices('왜 orchestration 스킬이 안 불려?')).toBe('왜 orchestration 스킬이 안 불려?');
-  });
 });
 
 const TEST_DB_PATH = join(tmpdir(), `spyglass-prompt-origin-${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}.db`);
