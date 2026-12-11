@@ -41,6 +41,7 @@ import { eventsRouter } from './routes/events';
 import { frictionRouter } from './routes/friction';
 import { instructionsRouter } from './routes/instructions';
 import { projectAliasesRouter } from './routes/project-aliases';
+import { docsHealthVerdictsRouter } from './routes/docs-health-verdicts';
 import { proxyRouter } from './routes/proxy';
 import { proxyActiveSessionsRouter } from './routes/proxy-active-sessions';
 import { usageLimitsRouter } from './routes/usage-limits';
@@ -125,6 +126,10 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   //   `/api/projects/:name/...` 보다 먼저 시도하지만 경로가 겹치지 않는다(세그먼트 수가 다름).
   const aliasesResponse = await projectAliasesRouter(req, db);
   if (aliasesResponse) return aliasesResponse;
+
+  // /api/docs-health/verdicts — 놓침 후보 판정 쓰기·되돌리기(5.1 HR3a, 비동기 — POST 본문 파싱). GET /api/docs-health 와 경로가 다르다.
+  const verdictsResponse = await docsHealthVerdictsRouter(req, db);
+  if (verdictsResponse) return verdictsResponse;
 
   // /api/graph/* — 비동기 라우터 (LadybugClient.query 가 async). 기존 SQLite 라우트와
   //   완전히 분리된 prefix 라 우선순위는 상대적이지 않다.
