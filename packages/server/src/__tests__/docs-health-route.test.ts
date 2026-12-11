@@ -127,11 +127,11 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(second.body.data).toEqual(first.body.data);
   });
 
-  it('HR2 필드는 그대로 두고 문서 건강 필드(docs·summary·ghost·cleanup)를 더한다', async () => {
+  it('HR2 필드는 그대로 두고 문서 건강 필드(docs·summary·ghost·cleanup·interrupts_since)를 더한다', async () => {
     clearDocsHealthCache();
     const { body } = await get();
     expect(Object.keys(body.data).sort()).toEqual(
-      ['cleanup', 'docs', 'ghost', 'project_alias_no', 'range', 'rule_hits', 'rule_summary', 'rules', 'summary'],
+      ['cleanup', 'docs', 'ghost', 'interrupts_since', 'project_alias_no', 'range', 'rule_hits', 'rule_summary', 'rules', 'summary'],
     );
     // 카탈로그에 있는 commit 문서 행에 규칙 결과가 붙는다(이름으로).
     const commit = body.data.docs.find((d: any) => d.name === 'commit');
