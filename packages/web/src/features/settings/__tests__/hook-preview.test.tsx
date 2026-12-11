@@ -132,6 +132,19 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     expect(panel.textContent).toContain('ui:fix.undo-note');
   });
 
+  it('은퇴한 Worktree 훅이 남아 있으면 [고치기] 가 있고, 미리보기는 그 이벤트를 "지움" 으로 보인다', async () => {
+    const retired = withItem('hooks', { level: 'error', reason: 'retired-hooks' }, STATUS_EXAMPLE);
+    const removed = preview({
+      changes: [{ event: 'WorktreeCreate', kind: 'removed', removed: [SPY], added: [], foreignRemoved: [] }],
+    });
+    await mount(retired, { hook: hookDeps({ hookPreview: vi.fn(async () => removed) }) });
+    await click('[data-line="hooks"] .sheet-line-action');
+    const li = $('[data-line="hooks"] [data-install-preview] [data-change="WorktreeCreate"]')!;
+    expect(li.dataset.kind).toBe('removed');
+    expect(li.textContent).toContain(`${K}.preview.kind-removed`);
+    expect($('[data-line="hooks"] .hook-preview-diff pre')!.textContent).toBe(`WorktreeCreate\n- ${SPY}`);
+  });
+
   it('[취소] 하면 쓰지 않고 닫힌다', async () => {
     const fix = fixDeps();
     await mount(HOOKS_BROKEN, { fix });
@@ -320,7 +333,7 @@ describe('hooks-api — 미리보기·되돌리기 호출', () => {
 describe('E2 문구 키 — 4개 언어', () => {
   const KEYS = [
     'result.hooks-changed', 'result.undo-ok', 'result.undo-failed', 'result.hooks-unreadable', 'hint.hooks.settings-broken',
-    'preview.noop', 'preview.unreadable', 'preview.kind-added', 'preview.kind-replaced', 'preview.dir',
+    'preview.noop', 'preview.unreadable', 'preview.kind-added', 'preview.kind-removed', 'preview.kind-replaced', 'preview.dir',
     'preview.foreign', 'preview.apply', 'preview.cancel',
     'undo.button', 'undo.title', 'undo.confirm', 'undo.apply',
   ];

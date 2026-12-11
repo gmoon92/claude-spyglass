@@ -75,6 +75,27 @@ describe('detectHookStatus — 프로필 전체 기준 등록 수', () => {
   });
 });
 
+describe('detectHookStatus — 은퇴한 Worktree 이벤트에 남은 spyglass 훅', () => {
+  it('WorktreeCreate·WorktreeRemove 에 spyglass 훅이 남아 있으면 retiredEvents 로 알려 주고 등록 수에 넣지 않는다', async () => {
+    writeSettings(PROFILE_EVENTS.filter((e) => !e.startsWith('Worktree')).concat(['WorktreeCreate', 'WorktreeRemove']));
+    const r = await detectHookStatus();
+    expect(r.retiredEvents).toEqual(['WorktreeCreate', 'WorktreeRemove']);
+    expect(r.totalRegistered).toBe(PROFILE_EVENTS.filter((e) => !e.startsWith('Worktree')).length);
+    expect(r.events.some((e) => e.event.startsWith('Worktree'))).toBe(false);
+  });
+
+  it('다른 도구 훅만 걸린 Worktree 이벤트는 문제가 아니다', async () => {
+    mkdirSync(join(tmpHome, '.claude'), { recursive: true });
+    const hooks = { WorktreeCreate: [{ hooks: [{ type: 'command', command: 'my-worktree-maker' }] }] };
+    writeFileSync(join(tmpHome, '.claude', 'settings.json'), JSON.stringify({ hooks }));
+    expect((await detectHookStatus()).retiredEvents).toEqual([]);
+  });
+
+  it('프로필에 Worktree 이벤트가 없다', () => {
+    expect(PROFILE_EVENTS.filter((e) => e.startsWith('Worktree'))).toEqual([]);
+  });
+});
+
 describe('detectHookStatus — 훅 스크립트가 실제로 있는가 (B1)', () => {
   function writeWith(spyglassDir: string | undefined, command: string): void {
     mkdirSync(join(tmpHome, '.claude'), { recursive: true });

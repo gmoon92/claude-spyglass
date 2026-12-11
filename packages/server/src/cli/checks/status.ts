@@ -92,6 +92,7 @@ function messageVars(d: Record<string, unknown>): Record<string, string | number
     count: typeof d.count_429_1h === 'number' ? d.count_429_1h
       : typeof d.bypassedSessions === 'number' ? d.bypassedSessions : list(d.missingProfileEvents).length,
     events: list(d.missingProfileEvents).join(', '),
+    retired: list(d.retiredEvents).join(', '),
     minutes: lastEventAt === null ? 0 : Math.max(0, Math.round((Date.now() - lastEventAt) / 60_000)),
     free: typeof d.freeBytes === 'number' ? Math.round(d.freeBytes / (1024 * 1024)) : 0,
     error: str(d.error),

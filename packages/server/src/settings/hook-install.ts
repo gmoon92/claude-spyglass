@@ -37,8 +37,8 @@ export { BACKUP_KEEP, MISSING_FINGERPRINT, type UndoPoint } from './backup-histo
 /** 이벤트 하나의 변화. */
 export interface HookChange {
   event: string;
-  /** added: 새 이벤트, replaced: 내용이 바뀜, unchanged: 그대로. */
-  kind: 'added' | 'replaced' | 'unchanged';
+  /** added: 새 이벤트, replaced: 내용이 바뀜, removed: 이벤트가 통째로 빠짐(은퇴 이벤트), unchanged: 그대로. */
+  kind: 'added' | 'replaced' | 'removed' | 'unchanged';
   /** 지워지는 줄(설치 전에만 있던 훅). */
   removed: string[];
   /** 새로 생기는 줄(설치 후에만 있는 훅). */
@@ -79,15 +79,21 @@ function hookLines(value: JsonValue | undefined): Array<{ key: string; text: str
 
 /**
  * 설치 전(current)과 후(merged)의 hooks 를 이벤트별로 비교한다. 이벤트 이름순.
- *   설치는 프로필에 있는 이벤트의 spyglass 훅만 바꾸므로 merged 에 있는 이벤트만 본다(나머지는 그대로 남는다).
+ *   설치는 프로필 이벤트의 spyglass 훅을 바꾸고 은퇴 이벤트(claude-hooks RETIRED_HOOK_EVENTS)의 spyglass 훅을 지운다.
+ *   은퇴 이벤트는 키가 통째로 빠질 수 있어 설치 전 이벤트도 함께 본다 — 빠진 이벤트는 removed.
  *   foreignRemoved 는 이제 보통 비어 있다 — 이벤트 값이 배열이 아니어서 통째로 바뀌는 경우만 남는다.
  */
 export function describeHookChanges(current: SettingsObject, merged: SettingsObject): HookChange[] {
   const before = isPlainObject(current.hooks) ? current.hooks : {};
   const after = isPlainObject(merged.hooks) ? merged.hooks : {};
   const changes: HookChange[] = [];
-  for (const event of Object.keys(after).sort()) {
+  for (const event of [...new Set([...Object.keys(before), ...Object.keys(after)])].sort()) {
     const had = event in before;
+    if (!(event in after)) {
+      const removed = hookLines(before[event]).map((l) => l.text);
+      changes.push({ event, kind: 'removed', removed, added: [], foreignRemoved: removed.filter((t) => !t.includes(SPYGLASS_HOOK_MARK)) });
+      continue;
+    }
     if (had && JSON.stringify(before[event]) === JSON.stringify(after[event])) {
       changes.push({ event, kind: 'unchanged', removed: [], added: [], foreignRemoved: [] });
       continue;

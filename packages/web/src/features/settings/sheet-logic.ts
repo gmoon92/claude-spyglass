@@ -58,7 +58,7 @@ const K = 'ui:settings-view.sheet';
 /** ui:status.<id>.<reason> 문구가 있는 reason(상태 API 계약 판정표). 그 밖은 level 공통 문구. */
 export const KNOWN_REASONS: Record<string, readonly string[]> = {
   version: ['up-to-date', 'checking', 'update-available', 'check-failed'],
-  hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving', 'dir-mismatch'],
+  hooks: ['receiving', 'idle', 'profile-incomplete', 'not-registered', 'settings-broken', 'script-missing', 'not-receiving', 'dir-mismatch', 'retired-hooks'],
   proxy: ['receiving', 'idle', 'bypassed', 'not-installed', 'corrupted'],
   disk: ['enough', 'unknown', 'low', 'critical'],
   config: ['valid', 'absent', 'parse-error'],
@@ -139,7 +139,7 @@ export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLin
 // ── 이벤트 수집(훅)·API 사용량 수집(프록시) ─────────────────────────────────────
 
 // settings-broken 은 고치기가 없다 — 깨진 settings.json 을 spyglass 가 고쳐 쓰면 다른 설정이 사라져서, 직접 고치라고만 안내한다(doctor 와 같은 기준).
-const HOOK_FIXABLE = new Set(['profile-incomplete', 'not-registered', 'script-missing', 'dir-mismatch']);
+const HOOK_FIXABLE = new Set(['profile-incomplete', 'not-registered', 'script-missing', 'dir-mismatch', 'retired-hooks']);
 const PROXY_FIXABLE = new Set(['not-installed', 'corrupted']);
 
 export function hooksLine(item: StatusItem<'hooks'>, rel: RelTime): SheetLine {

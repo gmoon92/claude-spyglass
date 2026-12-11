@@ -111,7 +111,9 @@
         "not-receiving": "Claude Code is in use, but no hook events are arriving",
         "not-receiving-hint": "Click [Fix] in Settings > Hooks, then restart Claude Code",
         "dir-mismatch": "Hooks use scripts from another spyglass folder: {dir} (this server: {serverDir})",
-        "dir-mismatch-hint": "Click [Fix] in Settings > Hooks (re-registers them with this server's folder)"
+        "dir-mismatch-hint": "Click [Fix] in Settings > Hooks (re-registers them with this server's folder)",
+        "retired-hooks": "Old spyglass hooks are blocking Claude Code worktree creation: {retired}",
+        "retired-hooks-hint": "Click [Fix] in Settings > Hooks (removes only those spyglass hooks)"
       },
       "proxy": {
         "receiving": "Collecting API usage",

@@ -58,6 +58,8 @@ export interface StatusInputs {
     /** full 프로필의 이벤트 수(모르면 null). */
     profileEventCount: number | null;
     missingProfileEvents: string[];
+    /** 은퇴 이벤트(WorktreeCreate 등)에 남은 spyglass 훅 — Claude Code 워크트리 만들기를 막는다. */
+    retiredEvents: string[];
     /** settings.json 이 가리키는데 디스크에 없는 훅 스크립트 경로. */
     missingFiles: string[];
     /** 마지막 훅 이벤트 수신 시각(unix ms). 한 번도 없으면 null. */
@@ -175,6 +177,7 @@ function evaluateHooks(input: StatusInputs): StatusItem {
     registered: h.registered,
     profileEventCount: h.profileEventCount,
     missingProfileEvents: h.missingProfileEvents,
+    retiredEvents: h.retiredEvents,
     missingFiles: h.missingFiles,
     registeredDir: h.registeredDir,
     serverDir: h.serverDir,
@@ -183,6 +186,8 @@ function evaluateHooks(input: StatusInputs): StatusItem {
   if (h.settingsExists && !h.settingsParsed) return item('hooks', 'error', 'settings-broken', fix, detail);
   if (!h.settingsExists || h.registered === 0) return item('hooks', 'error', 'not-registered', fix, detail);
   if (h.missingFiles.length > 0) return item('hooks', 'error', 'script-missing', fix, detail);
+  // 수집과 무관하게 Claude Code 기능(워크트리 만들기)이 실패하므로 수신 판정보다 먼저 본다.
+  if (h.retiredEvents.length > 0) return item('hooks', 'error', 'retired-hooks', fix, detail);
   const eventsRecent = isRecent(h.lastEventAt, input);
   // B1: settings.json 문자열이 아니라 실제 수신으로 판정 — Claude Code 를 쓰는 중(프록시 요청은 옴)인데 훅 이벤트가 없으면 고장.
   if (!eventsRecent && isRecent(input.proxy.lastRequestAt, input)) return item('hooks', 'error', 'not-receiving', fix, detail);
