@@ -31,7 +31,7 @@ import { legacyPortFetch } from './legacy-port';
 import { writeRuntimeInfo, removeRuntimeInfo } from './runtime-info';
 import { startAppBundleWatch } from './app-bundle-watch';
 import {
-  SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures,
+  SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures, ensureInterruptSourceSince,
   migrateSystemRemindersToCas, runVacuumMaintenance, getActiveKey,
 } from '@spyglass/storage';
 import {
@@ -116,6 +116,14 @@ export function startServer(options: {
   // 데이터베이스 연결
   db = getDatabase({ dbPath });
   logVerbose(`[Server] Database connected: ${dbPath}`);
+
+  // 5.1 K12: 중단 출처(프록시가 요청 본문의 중단 결과를 Skill·Agent 행에 잇는다)가 처음 켜진 시각을 남긴다.
+  //   그 전 기간의 중단은 셀 수 없어 문서 건강이 0 대신 null 로 내린다. 이미 있으면 그대로 둔다.
+  try {
+    ensureInterruptSourceSince(db.instance, Date.now());
+  } catch (err) {
+    console.warn('[Server] interrupt source start skipped:', err);
+  }
 
   // 허브 요약 #1: 과거 Skill/Agent 실패를 stats_meta_usage_hourly 에 1회 반영(metadata 키로 재실행 방지).
   try {

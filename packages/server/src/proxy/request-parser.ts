@@ -16,13 +16,15 @@
  *    - metadata.user_id: Anthropic 측 디바이스/계정 식별자
  *  v21 강화:
  *    - systemReminder  : 모든 user 메시지의 <system-reminder> 블록 누적
+ *  5.1 K12:
+ *    - interruptedToolUseIds : 마지막 user 메시지의 중단 결과 tool_use_id(문서 건강 '중단' 출처)
  *  v22 dedup (ADR-001/002/007):
  *    - systemHash / systemContent / systemByteSize / systemSegmentCount
  *      body.system 본문 정규화(billing-header 제외 + cache_control 무시) → SHA-256.
  *      v21 systemReminder(user 메시지 안 reminder)와 직교 책임 — 절대 섞지 말 것.
  *      RequestMeta의 4개 필드는 optional `?:` 선언 — handler.ts fallback 객체 리터럴 변경 회피.
  *
- * 외부 노출: parseRequestBody(buffer)
+ * 외부 노출: parseRequestBody(buffer), extractInterruptedToolUseIds(messages)
  * 호출자: handler.ts (요청 진입 직후)
  * 의존성: types, system-hash (v22 — normalizeSystem 단일 진입점)
  */
@@ -89,6 +91,7 @@ export function parseRequestBody(buffer: ArrayBuffer): RequestMeta {
       meta.messagesCount = body.messages.length;
       meta.systemReminder = extractSystemReminders(body.messages);
       meta.requestPreview = extractLastUserPreview(body.messages);
+      meta.interruptedToolUseIds = extractInterruptedToolUseIds(body.messages);
     }
 
     if (Array.isArray(body.tools)) {
@@ -162,6 +165,30 @@ function extractLastUserPreview(messages: ReadonlyArray<unknown>): string | null
     return text.slice(0, 200) || null;
   }
   return null;
+}
+
+/** Claude Code 가 사용자가 멈춘 도구 결과 옆에 붙이는 표식 텍스트. */
+const TOOL_INTERRUPT_MARK = '[Request interrupted by user for tool use]';
+
+/**
+ * 마지막 user 메시지에서 사용자가 멈춘 도구의 tool_use_id 를 뽑는다(5.1 K12).
+ *
+ * 멈춘 도구는 PostToolUse 가 오지 않는다. 다음 요청의 마지막 user 메시지가
+ * [tool_result(is_error), 표식 텍스트, 새 부탁] 모양으로 그 결과를 싣는다(운영 사본에서 확인).
+ * 표식이 있는 메시지의 오류 결과만 중단으로 본다 — 표식 없는 오류(없는 스킬·명령 실패)는 중단이 아니다.
+ * 지난 대화는 매 요청에 다시 실리므로 마지막 메시지만 본다.
+ *
+ * 호출자: parseRequestBody → persistProxyRequest(markToolUsesInterrupted)
+ */
+export function extractInterruptedToolUseIds(messages: ReadonlyArray<unknown>): string[] {
+  const last = messages[messages.length - 1] as { role?: string; content?: unknown } | undefined;
+  if (last?.role !== 'user' || !Array.isArray(last.content)) return [];
+  const parts = last.content as Array<{ type?: string; text?: unknown; tool_use_id?: unknown; is_error?: unknown }>;
+  const marked = parts.some((p) => p?.type === 'text' && typeof p.text === 'string' && p.text.startsWith(TOOL_INTERRUPT_MARK));
+  if (!marked) return [];
+  return parts
+    .filter((p) => p?.type === 'tool_result' && p.is_error === true && typeof p.tool_use_id === 'string')
+    .map((p) => p.tool_use_id as string);
 }
 
 /** billing-header 접두어 — Claude Code 가 body.system 첫 text 에 붙이는 요청 메타. */
