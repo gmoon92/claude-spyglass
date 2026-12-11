@@ -740,6 +740,7 @@ export function MetaDocsLayout(): ReactElement {
                 data={docsHealth.data}
                 docId={detailDocId}
                 tokens={detailTokens}
+                project={selectedProject}
                 onClose={closeHealthDoc}
                 onOpenDoc={openHealthDocById}
                 renderFlow={(row) => (

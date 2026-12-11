@@ -1,0 +1,282 @@
+/**
+ * 문서 건강 5.1 패널 — 히트율 칸(K1·K5·K10)·판정 카드(K4)·상태 변형·넣을 말·복사·판정 기록(hitrate-plan 1·2절, 시안 rel=5.1).
+ * cases 응답은 목업(fetch 스텁). 문구는 키로 본다(테스트는 i18n 을 초기화하지 않아 t 가 키를 돌려준다).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { parseDocsHealth, type DocsHealth } from '../../../lib/docs-health-api';
+import { mergedData } from '../../../test-support/docs-health-fixture';
+import { DocsHealthDetail } from '../DocsHealthDetail';
+import { highlight } from '../judge/JudgeCard';
+import { setPrivacyMask } from '../../../lib/privacy-mask';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const data = (): DocsHealth => parseDocsHealth(mergedData())!;
+const pending = (i: number, extra: Record<string, unknown> = {}) => ({
+  turn_id: `t${i}`, session_id: `sess-${i}-abcdef`, at: 1_765_300_000_000 + i,
+  excerpt: `원격 브랜치에도 반영해 줘 ${i}`, excerpt_source: 'raw', score: 0.6, name_hit: false,
+  overlap: ['원격', '반영'], instead_tools: ['Bash git push -u origin feat', 'Read CHANGELOG.md'], ...extra,
+});
+const casesRaw = (over: Record<string, unknown> = {}) => ({
+  doc_id: 11, auto_invocable: true, description_empty: false, human_turns: 46, human_turns_min: 20, direct_calls: 3,
+  pending: [pending(1), pending(2)],
+  judged: [{ turn_id: 't0', session_id: 's0', at: 1, excerpt: '원격 반영하고 링크 줘', excerpt_source: 'raw', verdict: 'yes', judged_at: 2 }],
+  rate: { called: 9, rule_miss: 2, recall_miss: 1, judged_miss: 1, misfire: 0, held: 1 },
+  suggest: { add_words: ['푸쉬해', '원격'], counter_words: ['커밋 메시지만'], missed_excerpts: ['원격 반영'], counter_excerpts: ['커밋만'] },
+  description: 'push 할 때 쓴다', ...over,
+});
+
+let root: Root | null = null;
+let host: HTMLDivElement;
+let calls: Array<{ url: string; init?: RequestInit }> = [];
+let respond: (url: string, init?: RequestInit) => Response;
+
+function stubFetch(): void {
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url: String(url), init });
+    return respond(String(url), init);
+  }));
+}
+const ok = (d: unknown) => new Response(JSON.stringify({ success: true, data: d }), { status: 200 });
+
+async function render(d: DocsHealth = data()): Promise<void> {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => {
+    root!.render(<MemoryRouter><DocsHealthDetail data={d} docId={11} onClose={() => {}} onOpenDoc={() => {}} project="hub" /></MemoryRouter>);
+  });
+  await act(async () => { await Promise.resolve(); });
+}
+const q = (sel: string) => host.querySelector(sel);
+const text = () => host.textContent ?? '';
+async function click(el: Element | null): Promise<void> {
+  await act(async () => { (el as HTMLElement).click(); });
+  await act(async () => { await Promise.resolve(); });
+}
+
+beforeEach(() => {
+  calls = [];
+  respond = (url) => (url.includes('/cases') ? ok(casesRaw()) : ok({ ok: true }));
+  stubFetch();
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  host?.remove();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  act(() => setPrivacyMask(false));
+});
+
+describe('5.1 순서와 히트율 칸', () => {
+  it('cases 를 기간·프로젝트로 읽고, 히트율 → 판정 카드 → 넣을 말 → 근거 → 규칙 출처 → 판정 기록 → 정보 순서', async () => {
+    await render();
+    expect(calls[0].url).toMatch(/^\/api\/docs-health\/docs\/11\/cases\?from=\d+&to=\d+&project=hub$/);
+    const order = [...host.querySelectorAll('[data-dh51], .dhd-sec h3, .dhd-fold summary')].map((e) => (e as HTMLElement).dataset.dh51 ?? e.textContent);
+    const at = (k: string) => order.findIndex((x) => x?.includes(k));
+    expect(at('hit')).toBeLessThan(at('judge'));
+    expect(at('judge')).toBeLessThan(at('suggest'));
+    expect(at('suggest')).toBeLessThan(at('ui:docs-health.detail.evidence.title'));
+    expect(at('ui:docs-health.detail.rules.title')).toBeLessThan(at('log'));
+    expect(at('log')).toBeLessThan(at('ui:docs-health.detail.facts.title'));
+    // 5.0 판정 칸은 5.1 칸이 대신한다.
+    expect(text()).not.toContain('ui:docs-health.detail.rate-label');
+  });
+
+  it('K1 분모 = 불림 + 규칙 놓침 + 다시 부름 + 판정 놓침(13), % 는 문턱 색 없음(K10)', async () => {
+    await render();
+    const big = q('[data-dh51="hit"] .dhd-big')!;
+    expect(big.getAttribute('data-ratio')).toBe('rate');
+    expect(big.textContent).toContain(String(Math.round((9 / 13) * 100)));
+    expect(big.className).not.toMatch(/warn|danger|good|ok/);
+    // 규칙 놓침 칸 = 규칙 놓침 2 + 다시 부름 1.
+    const cells = [...host.querySelectorAll('[data-dh51="hit"] .dhd-counts-3 > div > dd:first-of-type')].map((e) => e.textContent);
+    expect(cells).toEqual(['9', '3', '1']);
+  });
+
+  it('K5: 분모 1~9 사례 n/10, 0 은 사례 없음, 구성 칸 없는 옛 서버는 -', async () => {
+    respond = () => ok(casesRaw({ rate: { called: 2, rule_miss: 1, recall_miss: 0, judged_miss: 0, misfire: 0, held: 0 } }));
+    await render();
+    expect(q('[data-dh51="hit"] .dhd-big')!.getAttribute('data-ratio')).toBe('count');
+    expect(text()).toContain('ui:docs-health.ratio.cases');
+    act(() => root?.unmount());
+
+    respond = () => ok(casesRaw({ rate: { called: 0, rule_miss: 0, recall_miss: 0, judged_miss: 0, misfire: 0, held: 2 } }));
+    await render();
+    expect(q('[data-dh51="hit"] .dhd-big')!.getAttribute('data-ratio')).toBe('empty');
+    expect(text()).toContain('ui:docs-health.judge.rate.empty');
+    act(() => root?.unmount());
+
+    const { rate: _r, ...noRate } = casesRaw();
+    respond = () => ok(noRate);
+    await render();
+    expect(q('[data-dh51="hit"] .dhd-big')!.getAttribute('data-ratio')).toBe('none');
+    expect(q('[data-dh51="hit"] .dhd-counts')).toBeNull();
+  });
+
+  it('규칙 없는 문서는 규칙 놓침 칸이 0 이 아니라 —', async () => {
+    const d = data();
+    d.rules = d.rules.filter((r) => r.doc !== 'push');
+    await render(d);
+    const strong = [...host.querySelectorAll('[data-dh51="hit"] .dhd-counts-3 > div > dd:first-of-type')][1];
+    expect(strong.textContent).toBe('—');
+  });
+
+  it('K2 직접 부르는 문서는 히트율 대신 직접 호출 수, 판정 카드·넣을 말 없음', async () => {
+    respond = () => ok(casesRaw({ auto_invocable: false, pending: [] }));
+    await render();
+    expect(text()).toContain('ui:docs-health.judge.manual.title');
+    expect(q('[data-dh51="judge"]')).toBeNull();
+    expect(q('[data-dh51="suggest"]')).toBeNull();
+  });
+
+  it('서버에 기능이 없으면(404) 5.0 판정 칸 그대로', async () => {
+    respond = () => new Response('', { status: 404 });
+    await render();
+    expect(text()).toContain('ui:docs-health.detail.rate-label');
+    expect(q('[data-dh51]')).toBeNull();
+  });
+});
+
+describe('판정 카드', () => {
+  it('질문·발췌(겹친 말 강조)·세 단추·개발자 칸·근거 턴 링크·남은 수', async () => {
+    await render();
+    const card = q('.dhd-card')!;
+    expect(card.querySelector('.dhd-q b')!.textContent).toBe('push');
+    expect([...card.querySelectorAll('.dhd-excerpt mark')].map((m) => m.textContent)).toEqual(['원격', '반영']);
+    expect([...card.querySelectorAll('[data-action="judge"]')].map((b) => b.getAttribute('data-value'))).toEqual(['yes', 'no', 'unknown']);
+    expect(card.querySelector('a[data-action="open-turn"]')!.getAttribute('href')).toBe('/sessions/sess-1-abcdef?turn=t1');
+    expect(card.querySelectorAll('.dhd-did li')).toHaveLength(2);
+    expect(text()).toContain('ui:docs-health.judge.card.left');
+  });
+
+  it('맞음을 누르면 저장하고 다음 사례로, 띠 5초 뒤 사라짐, 되돌리기는 DELETE', async () => {
+    let judged = false;
+    respond = (url, init) => {
+      if (url.includes('/cases')) return ok(judged ? casesRaw({ pending: [pending(2)] }) : casesRaw());
+      if (init?.method === 'POST') { judged = true; return ok({ ok: true }); }
+      return ok({ ok: true });
+    };
+    await render();
+    vi.useFakeTimers();
+    await click(q('[data-action="judge"][data-value="yes"]'));
+    const post = calls.find((c) => c.init?.method === 'POST')!;
+    expect(post.url).toBe('/api/docs-health/verdicts');
+    expect(JSON.parse(String(post.init!.body))).toEqual({ turn_id: 't1', doc_id: 11, verdict: 'yes' });
+    expect(q('.dhd-card')!.getAttribute('data-turn')).toBe('t2');
+    expect(q('.dhd-done')).not.toBeNull();
+    // 저장 뒤 cases 를 다시 읽는다(판정은 서버 캐시 없음).
+    expect(calls.filter((c) => c.url.includes('/cases')).length).toBe(2);
+    await click(q('[data-action="undo"]'));
+    const del = calls.find((c) => c.init?.method === 'DELETE')!;
+    expect(del.url).toBe('/api/docs-health/verdicts?turn_id=t1&doc_id=11');
+    expect(q('.dhd-done')).toBeNull();
+
+    await click(q('[data-action="judge"][data-value="no"]'));
+    expect(q('.dhd-done')).not.toBeNull();
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    expect(q('.dhd-done')).toBeNull();
+  });
+
+  it('저장이 실패하면 사례를 되돌리고 안내', async () => {
+    respond = (_url, init) => (init?.method === 'POST' ? new Response('', { status: 500 }) : ok(casesRaw()));
+    await render();
+    await click(q('[data-action="judge"][data-value="yes"]'));
+    expect(q('.dhd-card')!.getAttribute('data-turn')).toBe('t1');
+    expect(text()).toContain('ui:docs-health.judge.failed');
+  });
+
+  it('상태 변형: 설명 없음·사람 턴 부족·후보 0건·원문 정리됨(요약·없음)', async () => {
+    respond = () => ok(casesRaw({ description_empty: true, pending: [] }));
+    await render();
+    expect(q('[data-dh51="judge"]')!.getAttribute('data-state')).toBe('no-desc');
+    expect(q('[data-action="copy-desc"]')).not.toBeNull();
+    expect(q('[data-dh51="suggest"]')).toBeNull();
+    act(() => root?.unmount());
+
+    respond = () => ok(casesRaw({ human_turns: 12 }));
+    await render();
+    expect(q('[data-dh51="judge"]')!.getAttribute('data-state')).toBe('few');
+    expect(text()).toContain('ui:docs-health.judge.few.turns');
+    act(() => root?.unmount());
+
+    respond = () => ok(casesRaw({ pending: [], judged: [] }));
+    await render();
+    expect(q('[data-dh51="judge"]')!.getAttribute('data-state')).toBe('empty');
+    expect(text()).toContain('ui:docs-health.judge.empty.none');
+    // 판정 기록이 없으면 [판정 기록 보기]도 없다.
+    expect(q('[data-action="open-log"]')).toBeNull();
+    act(() => root?.unmount());
+
+    respond = () => ok(casesRaw({ pending: [pending(1, { excerpt_source: 'summary' }), pending(2, { excerpt: null, excerpt_source: null })] }));
+    await render();
+    expect(text()).toContain('ui:docs-health.judge.card.summary-tag');
+    await click(q('[data-action="case-next"]'));
+    expect(text()).toContain('ui:docs-health.judge.card.purged');
+  });
+
+  it('가리기 켜짐이면 발췌·겹친 말·대신 한 일만 가리고 단추는 그대로', async () => {
+    act(() => setPrivacyMask(true));
+    await render();
+    const card = q('.dhd-card')!;
+    expect(card.textContent).not.toContain('원격 브랜치');
+    expect(card.textContent).not.toContain('git push');
+    expect(card.querySelectorAll('[data-action="judge"]')).toHaveLength(3);
+  });
+});
+
+describe('넣을 말·복사·판정 기록', () => {
+  it('넣을 말·쓰지 않을 때 후보, 복사 글에 넣을 말·요청 한 줄', async () => {
+    const write = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+    await render();
+    const sg = q('[data-dh51="suggest"]')!;
+    expect(sg.textContent).toContain('푸쉬해');
+    expect(sg.textContent).toContain('커밋 메시지만');
+    await click(q('[data-action="copy"]'));
+    const copied = String((write.mock.calls[0] as unknown[])[0]);
+    expect(copied).toContain('ui:docs-health.judge.copy.ask');
+    expect(copied).toContain('push 할 때 쓴다');
+    expect(text()).toContain('ui:docs-health.judge.suggest.copied');
+  });
+
+  it('가리기 켜짐이면 복사 글에서 설명·발췌·규칙 문장을 가린다', async () => {
+    const write = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+    act(() => setPrivacyMask(true));
+    await render();
+    await click(q('[data-action="copy"]'));
+    const copied = String((write.mock.calls[0] as unknown[])[0]);
+    expect(copied).not.toContain('push 할 때 쓴다');
+    expect(copied).not.toContain('원격 반영');
+    expect(copied).not.toContain('Skill(');
+    expect(copied).toContain('ui:docs-health.judge.copy.rules-hidden');
+  });
+
+  it('판정이 부족하면 넣을 말 대신 안내 + 판정하러 가기', async () => {
+    respond = () => ok(casesRaw({ suggest: {} }));
+    await render();
+    expect(q('[data-dh51="suggest"]')!.getAttribute('data-state')).toBe('wait');
+    expect(q('[data-action="to-judge"]')).not.toBeNull();
+  });
+
+  it('판정 기록: 바꾸기 → 다른 판정을 누르면 같은 턴으로 저장', async () => {
+    await render();
+    await click(q('[data-dh51="log"] [data-action="change"]'));
+    await click(q('[data-dh51="log"] [data-action="rejudge"][data-value="no"]'));
+    const post = calls.find((c) => c.init?.method === 'POST')!;
+    expect(JSON.parse(String(post.init!.body))).toEqual({ turn_id: 't0', doc_id: 11, verdict: 'no' });
+  });
+});
+
+describe('highlight', () => {
+  it('앞에서부터, 같은 자리면 긴 말을 강조', () => {
+    const out = highlight('커밋해 줘 커밋해', ['커밋', '커밋해']);
+    expect(out.filter((x) => typeof x !== 'string')).toHaveLength(2);
+    expect(out[1]).toBe(' 줘 ');
+  });
+});

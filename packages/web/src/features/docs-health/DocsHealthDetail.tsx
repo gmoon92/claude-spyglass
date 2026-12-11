@@ -25,8 +25,11 @@ import { sessionTurnPath } from '../../app/browse-route';
 import { fmt, fmtDayTime } from '../../lib/formatters';
 import { formatTokens, shortenPath } from '../meta-docs/meta-docs-sort';
 import type { AgentRunTokens } from '../meta-docs/subagent-models';
-import { Chevron } from '../../components/design-system/icons';
 import { ShellIcon } from '../../app/shell/ShellIcon';
+import { useDocCases } from './judge/use-doc-cases';
+import { HitRate51 } from './judge/HitRate51';
+import { JudgeCard, JudgedLog } from './judge/JudgeCard';
+import { buildDescRequest, buildImproveRequest, Suggest51, useMasker } from './judge/Suggest51';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
@@ -50,13 +53,18 @@ export interface DocsHealthDetailProps {
    * 카탈로그를 아직 못 읽었으면 null(줄을 그리지 않는다).
    */
   tokens?: { total: number; agentRun: AgentRunTokens | null } | null;
+  /** 선택 프로젝트(문서 건강 본 화면과 같은 값). 5.1 판정 사례를 같은 범위로 읽는다. */
+  project?: string | null;
 }
 
-export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, tokens = null }: DocsHealthDetailProps): ReactElement {
+export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, tokens = null, project = null }: DocsHealthDetailProps): ReactElement {
   const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('evidence');
   const [showAll, setShowAll] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  // 5.1 판정 사례 — 본 응답이 와서 기간을 안 뒤에 읽는다. 서버에 없으면(404) 5.0 순서로 그린다.
+  const cases = useDocCases(docId, { from: data?.range.from, to: data?.range.to, project }, data !== null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
@@ -64,7 +72,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
   // 다른 문서로 옮기면 탭·펼침을 처음으로.
-  useEffect(() => { setTab('evidence'); setShowAll(false); }, [docId]);
+  useEffect(() => { setTab('evidence'); setShowAll(false); setLogOpen(false); }, [docId]);
 
   const closeBtn = (
     <button type="button" className="dhd-close" data-action="close" aria-label={t('ui:docs-health.detail.close')} onClick={onClose}>×</button>
@@ -119,14 +127,64 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
       <div className="dhd-body" role={flow ? 'tabpanel' : undefined}>
         {flow && tab === 'flow' ? flow : (
           <>
-            <Verdict m={m} data={data} />
+            {cases.status === 'ready' && cases.data && !isUnused(m) ? (
+              // 5.1 순서(시안, 데이터 중요도): 히트율 → 판정 카드 → 넣을 말 → 효과 → 근거 → 규칙 출처 → 판정 기록 → 정보.
+              <Evidence51 m={m} data={data} cases={cases} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
+            ) : (
+              // 5.1 응답 전·옛 서버(404)·읽지 못함은 5.0 판정 칸 — 5.1 칸이 오면 같은 자리를 바꾼다(빈 자리로 깜박이지 않게).
+              <Verdict m={m} data={data} />
+            )}
             <Evidence m={m} showAll={showAll} onToggle={() => setShowAll((v) => !v)} />
             <RuleSource m={m} data={data} onOpenDoc={onOpenDoc} />
+            {cases.status === 'ready' && cases.data ? (
+              <JudgedLog cases={cases.data} judge={cases.judge} open={logOpen} onToggle={setLogOpen} />
+            ) : null}
             <Facts row={m.row} merged={m.mergedLocations} tokens={tokens} data={data} />
           </>
         )}
       </div>
     </aside>
+  );
+}
+
+/** 기간 안에 한 번도 안 불린 정리 후보 — 5.1 칸 대신 5.0 판정 칸(정리 후보 안내)을 그린다. */
+function isUnused(m: DocDetailModel): boolean {
+  return m.row.calls === 0 && m.row.unused_days != null && !m.hit;
+}
+
+/** 5.1 위쪽 묶음 — 히트율·판정 카드·넣을 말. 판정 기록은 규칙 출처 뒤(본문이 그린다). */
+function Evidence51({ m, data, cases, path, logOpen, setLogOpen }: {
+  m: DocDetailModel;
+  data: DocsHealth;
+  cases: ReturnType<typeof useDocCases>;
+  path: string | null;
+  logOpen: boolean;
+  setLogOpen: (open: boolean) => void;
+}): ReactElement | null {
+  const { t } = useTranslation();
+  const masker = useMasker();
+  const days = Math.max(1, Math.round((data.range.to - data.range.from) / 86_400_000));
+  const period = useDocsHealthPeriodLabel(days, 'ui:docs-health.detail.period');
+  const c = cases.data;
+  if (!c) return null;
+  const copyText = (text: string): void => { void navigator.clipboard.writeText(text).catch(() => undefined); };
+  const scrollTo = (id: string): void => { document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  const request = buildImproveRequest(t, masker, { path, description: c.description, ruleSentences: m.rules.map((r) => r.sentence), cases: c });
+  return (
+    <>
+      <HitRate51 data={c} broad={m.broad} guided={m.hit?.guided_turns ?? 0} period={period} hasRule={m.rules.length > 0} />
+      <JudgeCard
+        docName={m.row.name}
+        cases={c}
+        judge={cases.judge}
+        undo={cases.undo}
+        done={cases.done}
+        failed={cases.failed}
+        onCopyDescRequest={() => copyText(buildDescRequest(t, masker, m.row.name, path))}
+        onOpenLog={() => { setLogOpen(true); scrollTo('dhd-log'); }}
+      />
+      <Suggest51 cases={c} request={request} onToJudge={() => scrollTo('dhd-judge')} />
+    </>
   );
 }
 
@@ -219,11 +277,11 @@ function Evidence({ m, showAll, onToggle }: { m: DocDetailModel; showAll: boolea
         // 펼친 뒤에는 [접기] — 단추가 사라지면 다시 줄일 방법이 없었다(디자이너 3 직접 대조 #13).
         showAll ? (
           <button type="button" className="dhd-more" data-action="collapse" aria-expanded="true" onClick={onToggle}>
-            <Chevron dir="up" />{t('ui:docs-health.detail.evidence.collapse')}
+            <ShellIcon name="chevron-down" className="dhd-icon dhd-flip" />{t('ui:docs-health.detail.evidence.collapse')}
           </button>
         ) : (
           <button type="button" className="dhd-more" data-action="all" aria-expanded="false" onClick={onToggle}>
-            <Chevron dir="down" />{t('ui:docs-health.detail.evidence.show-all', { count: all.length })}
+            <ShellIcon name="chevron-down" className="dhd-icon" />{t('ui:docs-health.detail.evidence.show-all', { count: all.length })}
           </button>
         )
       ) : null}
@@ -241,7 +299,7 @@ function EvidenceRow({ e }: { e: RuleEvidence }): ReactElement {
       <Link className="dhd-turn" to={sessionTurnPath(e.session_id, e.turn_id)} data-tip={t('ui:docs-health.detail.evidence.open-tip')}>
         <span className="dhd-turn-meta data-num">{fmtDayTime(e.at)}</span>
         <span className={`dhd-turn-cmd ${DH_MASK_CLASS}`}><PrivacyGuard kind="input">{e.command_excerpt}</PrivacyGuard></span>
-        <span className="dhd-turn-side" title={e.session_id}>{e.session_id.slice(0, 8)}<Chevron /></span>
+        <span className="dhd-turn-side" title={e.session_id}>{e.session_id.slice(0, 8)}<ShellIcon name="chevron-right" className="dhd-icon" /></span>
       </Link>
     </li>
   );
@@ -300,7 +358,7 @@ function Facts({ row, merged, tokens, data }: { row: DocHealthRow; merged: numbe
   return (
     <section className="dhd-sec">
       <details className="dhd-fold">
-        <summary><Chevron dir="down" /> {t('ui:docs-health.detail.facts.title')}</summary>
+        <summary><ShellIcon name="chevron-down" className="dhd-icon" /> {t('ui:docs-health.detail.facts.title')}</summary>
         <dl className="dhd-facts">
           <dt>{t('ui:docs-health.detail.facts.calls')}</dt><dd className="data-num">{t('ui:docs-health.detail.facts.calls-value', { count: row.calls })}</dd>
           <dt>{t('ui:docs-health.detail.facts.projects')}</dt>
