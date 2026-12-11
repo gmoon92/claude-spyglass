@@ -16,6 +16,7 @@
  *   - 리셋 시각이 지난 창은 뺀다(statusline 과 같은 규칙). 묶이는 창 리셋(`reset`)이 지났으면 status·claim 도 뺀다.
  *   - 창마다 window_state 로 null 의 이유를 준다: reset(리셋이 지나 다음 응답 때 새 값) · absent(헤더에 이 창이 없음·읽을 수 없음 —
  *     이 한도가 없는 계정). 화면은 reset 이면 "다시 참", absent 면 줄을 뺀다(5.0.0 검증 #7). state 가 ok 가 아니면 null.
+ *     reset 인 창은 refilled_at 에 그 리셋 시각을 준다(화면이 날짜 계산 없이 "15:40에 다시 찼습니다").
  *   - 퍼센트는 소수 첫째 자리까지(0.45 × 100 = 45.000…01 같은 부동소수 잔여를 지운다).
  *
  * 호출 흐름: server routes/usage-limits.ts → getUsageLimits(db, Date.now())
@@ -48,6 +49,8 @@ export interface UsageLimits {
   seven_day: UsageLimitWindow | null;
   /** 창마다 값이 없는 이유(state 가 ok 일 때만, 아니면 null). 옛 클라이언트는 무시해도 된다(five_hour·seven_day 는 그대로). */
   window_state: { five_hour: UsageLimitWindowState; seven_day: UsageLimitWindowState } | null;
+  /** 리셋이 지난 창(window_state reset)의 그 리셋 시각(ms) — 화면 "15:40에 다시 찼습니다". 그 밖의 창은 null, state 가 ok 가 아니면 null. */
+  refilled_at: { five_hour: number | null; seven_day: number | null } | null;
 }
 
 /**
@@ -65,7 +68,7 @@ const SQL_LATEST_CANDIDATES = `
 `;
 
 const EMPTY: Omit<UsageLimits, 'state' | 'observed_at'> = {
-  status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null,
+  status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
 };
 
 export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
@@ -92,6 +95,7 @@ export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
     five_hour: five.window,
     seven_day: week.window,
     window_state: { five_hour: five.state, seven_day: week.state },
+    refilled_at: { five_hour: five.refilledAt, seven_day: week.refilledAt },
   };
 }
 
@@ -109,14 +113,15 @@ function latestByEnd(rows: CandidateRow[]): { endedAt: number; rate_limit_json: 
 
 function toWindow(
   headers: Record<string, string>, key: '5h' | '7d', nowMs: number,
-): { window: UsageLimitWindow | null; state: UsageLimitWindowState } {
+): { window: UsageLimitWindow | null; state: UsageLimitWindowState; refilledAt: number | null } {
   const utilization = Number(headers[`${key}-utilization`]);
   const resetsAt = epochSecToMs(headers[`${key}-reset`]);
-  if (headers[`${key}-utilization`] == null || !Number.isFinite(utilization) || resetsAt == null) return { window: null, state: 'absent' };
-  if (resetsAt <= nowMs) return { window: null, state: 'reset' };
+  if (headers[`${key}-utilization`] == null || !Number.isFinite(utilization) || resetsAt == null) return { window: null, state: 'absent', refilledAt: null };
+  if (resetsAt <= nowMs) return { window: null, state: 'reset', refilledAt: resetsAt };
   return {
     window: { used_percentage: Math.round(utilization * 1000) / 10, resets_at: resetsAt, status: headers[`${key}-status`] ?? null },
     state: 'ok',
+    refilledAt: null,
   };
 }
 

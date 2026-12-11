@@ -113,7 +113,11 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
                 // #7 리셋 시각이 지나 값을 뺀 창 — 고장이 아니라 다시 찬 상태. 새 값은 다음 응답 때 들어온다.
                 <span key={r.name} className="quota-row" data-quota-row="refilled">
                   <span className="q-label">{r.name}</span>
-                  <span className="q-val faint" data-tip={t('ui:quota.refilled-tip')}>{t('ui:quota.refilled')}</span>
+                  <span
+                    className="q-val faint"
+                    data-tip-title={r.refilledAt ? t('ui:quota.refilled-at', { at: r.refilledAt }) : t('ui:quota.refilled-done')}
+                    data-tip={t('ui:quota.refilled-next')}
+                  >{t('ui:quota.refilled')}</span>
                   <span /><span />
                 </span>
               ) : (

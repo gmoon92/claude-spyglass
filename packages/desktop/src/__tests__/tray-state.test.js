@@ -221,6 +221,7 @@ const LIMITS = {
   five: { pct: 62, resetsAt: at(10, 15, 40), status: 'allowed' },
   week: { pct: 41, resetsAt: at(14, 9, 0), status: 'allowed' }, // 월요일
   refilled: { five: false, week: false },
+  refilledAt: { five: null, week: null },
 };
 const ATTN = [
   { id: 's2', name: '계측 도구', reason: { kind: 'failures', tool: 'Bash', streak: 4 } },
@@ -293,8 +294,12 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
   });
 
   it('#7 리셋이 지난 창은 "5시간 · 다시 참"(값·시각 없음) — 이 한도가 없는 창은 줄 없음', () => {
-    const refilled = { ...LIMITS, five: null, refilled: { five: true, week: false } };
-    expect(flat(rows(j2(), { limits: refilled })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([['주간', '41%', '월 09:00 다시 참'], ['5시간', '', '다시 참']]);
+    const refilled = { ...LIMITS, five: null, refilled: { five: true, week: false }, refilledAt: { five: at(10, 9, 30), week: null } };
+    const rs = rows(j2(), { limits: refilled });
+    expect(flat(rs).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([['주간', '41%', '월 09:00 다시 참'], ['5시간', '다시 참', '09:30에 다시 찼습니다.']]);
+    expect(rs.find((r) => r.label === '5시간').tip).toBe('새 사용량은 다음 요청 때 들어옵니다.');
+    const noTime = { ...refilled, refilledAt: { five: null, week: null } };
+    expect(flat(rows(j2(), { limits: noTime })).find((r) => r[0] === '5시간')).toEqual(['5시간', '다시 참', '다시 찼습니다.']);
   });
 
   it('① 한도 막힘 — "5시간 한도 도달" + 부제목 "15:40 다시 참" → 홈 한도 칸(/#limits)', () => {

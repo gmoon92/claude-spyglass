@@ -75,20 +75,22 @@ describe('quotaChip — 칸 한 개', () => {
   it('팝오버 줄 — 5시간·주간, 값 없는 창은 null, 막힌 쪽만 색', () => {
     const c = chip({ five_hour: null, seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } });
     expect(c.rows).toEqual([
-      { name: 'ui:quota.five', pct: null, tone: 'neutral', reset: null, empty: 'no-value' },
-      { name: 'ui:quota.week', pct: 99, tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}', empty: null },
+      { name: 'ui:quota.five', pct: null, tone: 'neutral', reset: null, empty: 'no-value', refilledAt: null },
+      { name: 'ui:quota.week', pct: 99, tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}', empty: null, refilledAt: null },
     ]);
   });
   it('#7 리셋이 지난 창(reset)은 "다시 참" 줄, 이 한도가 없는 창(absent)은 줄을 뺀다', () => {
-    const reset = chip({ five_hour: null, window_state: { five_hour: 'reset', seven_day: 'ok' } });
-    expect(reset.rows.map((r) => [r.name, r.empty])).toEqual([['ui:quota.five', 'refilled'], ['ui:quota.week', null]]);
+    const reset = chip({ five_hour: null, window_state: { five_hour: 'reset', seven_day: 'ok' }, refilled_at: { five_hour: at(11, 9, 30), seven_day: null } });
+    expect(reset.rows.map((r) => [r.name, r.empty, r.refilledAt])).toEqual([['ui:quota.five', 'refilled', '09:30'], ['ui:quota.week', null, null]]);
+    // 옛 응답(refilled_at 없음)이면 시각 없이
+    expect(chip({ five_hour: null, window_state: { five_hour: 'reset', seven_day: 'ok' } }).rows[0].refilledAt).toBeNull();
     const absent = chip({ five_hour: null, window_state: { five_hour: 'absent', seven_day: 'ok' } });
     expect(absent.rows.map((r) => r.name)).toEqual(['ui:quota.week']);
     expect(absent).toMatchObject({ name: 'ui:quota.week', value: '41%' });
   });
   it('들고 있는 동안 리셋 시각이 지난 창도 "다시 참" — 지난 사용률을 보이지 않는다', () => {
     const c = chip({ five_hour: { used_percentage: 62, resets_at: NOW - 60000, status: 'allowed' } });
-    expect(c.rows[0]).toMatchObject({ name: 'ui:quota.five', pct: null, empty: 'refilled', reset: null });
+    expect(c.rows[0]).toMatchObject({ name: 'ui:quota.five', pct: null, empty: 'refilled', reset: null, refilledAt: '10:41' });
     // 칸은 값이 살아 있는 주간으로
     expect(c).toMatchObject({ name: 'ui:quota.week', value: '41%' });
   });

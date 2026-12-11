@@ -66,7 +66,7 @@ describe('getUsageLimits', () => {
   test('관측이 없으면 unknown', () => {
     insert(NOW - 1000, null); // 옛 행·count_tokens 등은 판단 근거가 아니다
     expect(getUsageLimits(db, NOW)).toEqual({
-      state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null,
+      state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
     });
   });
 
@@ -91,6 +91,7 @@ describe('getUsageLimits', () => {
       five_hour: { used_percentage: 45, resets_at: Number(CAPTURED['5h-reset']) * 1000, status: 'allowed' },
       seven_day: { used_percentage: 99, resets_at: Number(CAPTURED['7d-reset']) * 1000, status: 'allowed_warning' },
       window_state: { five_hour: 'ok', seven_day: 'ok' },
+      refilled_at: { five_hour: null, seven_day: null },
     });
   });
 
@@ -101,6 +102,8 @@ describe('getUsageLimits', () => {
     expect(r.seven_day?.used_percentage).toBe(99);
     expect(r.representative_claim).toBe('seven_day');
     expect(r.window_state).toEqual({ five_hour: 'reset', seven_day: 'ok' });
+    // 지난 리셋 시각을 같이 준다 — 화면 "{시각}에 다시 찼습니다"(날짜 계산 없음)
+    expect(r.refilled_at).toEqual({ five_hour: Number(SEC(NOW - H)) * 1000, seven_day: null });
   });
 
   test('헤더에 없는 창은 absent — 리셋 지남(reset)과 구분한다', () => {

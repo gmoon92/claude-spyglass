@@ -28,6 +28,9 @@ export interface QuotaInput {
   week: QuotaWindow | null;
   fiveState: WindowState;
   weekState: WindowState;
+  /** 리셋이 지난 창의 그 리셋 시각(서버 refilled_at) — "15:40에 다시 찼습니다". */
+  fiveRefilledAt: number | null;
+  weekRefilledAt: number | null;
   /** 막힌 쪽 창(경고·막힘일 때만). */
   bind: 'five' | 'week' | null;
   observedAt: number | null;
@@ -62,6 +65,7 @@ export function readQuota(data: unknown): QuotaInput | null {
   const week = readWindow(data.seven_day);
   const fiveState = readState(data.window_state, 'five_hour');
   const weekState = readState(data.window_state, 'seven_day');
+  const refilledAt = (key: string): number | null => (isObj(data.refilled_at) ? num(data.refilled_at[key]) : null);
   if (!five && !week) return null;
   const claim = data.representative_claim === 'five_hour' ? 'five' : data.representative_claim === 'seven_day' ? 'week' : null;
   let bind: 'five' | 'week' | null = null;
@@ -72,7 +76,7 @@ export function readQuota(data: unknown): QuotaInput | null {
   }
   return {
     reason: best === 2 ? 'rejected' : best === 1 ? 'warning' : 'ok',
-    five, week, fiveState, weekState, bind,
+    five, week, fiveState, weekState, fiveRefilledAt: refilledAt('five_hour'), weekRefilledAt: refilledAt('seven_day'), bind,
     observedAt: num(data.observed_at),
     count429: null, last429At: null,
   };
@@ -86,7 +90,7 @@ export function readQuota(data: unknown): QuotaInput | null {
 export function readStatusLimits(item: { reason: string; detail: unknown }): QuotaInput | null {
   if (item.reason === 'no-data' || !isObj(item.detail)) return null;
   const d = item.detail;
-  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day, window_state: d.window_state });
+  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day, window_state: d.window_state, refilled_at: d.refilled_at });
   if (!base) return null;
   // 한도 칸 색은 헤더 판정만(기획자 대장 결정 A): 서버 reason 이 throttled(429)여도 창의 헤더 status 로 다시 판정한다 —
   //   429 는 상단 줄 조건 칸이 따로 말하고, 회색으로 덮으면 더 급한 경고가 감춰진다. 429 횟수는 팝오버용으로 남긴다.
@@ -117,6 +121,8 @@ export interface QuotaRow {
   reset: string | null;
   /** 값이 없을 때 무엇을 보일지 — refilled: "다시 참"(리셋이 지남) · no-value: "정보 없음"(옛 서버라 이유를 모름) · 값 있으면 null. */
   empty: 'refilled' | 'no-value' | null;
+  /** refilled 일 때 다시 찬 시각 "15:40"(서버 refilled_at, 들고 있던 창이면 그 resets_at). 모르면 null. 날짜 계산은 하지 않는다. */
+  refilledAt: string | null;
 }
 
 export interface QuotaChipView {
@@ -141,6 +147,11 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
   const icon = q.reason === 'rejected' ? 'error' : q.reason === 'warning' ? 'warn' : 'gauge';
   const name = q.reason === 'rejected' ? t('ui:quota.rejected') : t(key === 'five' ? 'ui:quota.five' : 'ui:quota.week');
   const staleMin = q.observedAt !== null && now - q.observedAt > STALE_MS ? Math.round((now - q.observedAt) / 60_000) : null;
+  const refilledClock = (k: 'five' | 'week'): string | null => {
+    const held = q[k];
+    const at = held && held.resetsAt <= now ? held.resetsAt : k === 'five' ? q.fiveRefilledAt : q.weekRefilledAt;
+    return at !== null ? hhmm(at) : null;
+  };
   const row = (k: 'five' | 'week'): QuotaRow | null => {
     const x = live(k);
     const state = k === 'five' ? q.fiveState : q.weekState;
@@ -153,6 +164,7 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
       tone: bound ? (q.reason === 'rejected' ? 'danger' : 'warning') : 'neutral',
       reset: x ? resetLabel(x.resetsAt, now, locale, t) : null,
       empty: x ? null : q[k] || state === 'reset' ? 'refilled' : 'no-value',
+      refilledAt: x ? null : refilledClock(k),
     };
   };
   return {
