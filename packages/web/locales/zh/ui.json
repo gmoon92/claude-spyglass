@@ -177,7 +177,7 @@
   "docs-health.flow.hint": "所选文档前后一起使用的文档。双击卡片可将该文档置于中心。",
   "docs-health.flow.title": "关联流程",
   "docs-health.interrupts.before-tip": "这是开始统计中断之前的期间。",
-  "docs-health.interrupts.since-before-tip": "中断从{{date}}开始统计。所选期间早于该日期，因此为空。",
+  "docs-health.interrupts.since-before-tip": "中断从{{date}}开始统计。\n所选期间全部早于该日期。",
   "docs-health.interrupts.since-tip": "中断从{{date}}开始统计。",
   "docs-health.judge.broad-note": "这是宽泛规则，已从待修改排名中移除。只有判定为“是”的才计为遗漏。",
   "docs-health.judge.card.answers": "判定",

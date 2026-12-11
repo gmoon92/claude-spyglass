@@ -177,7 +177,7 @@
   "docs-health.flow.hint": "고른 문서 앞뒤로 함께 쓰인 문서입니다. 카드를 두 번 누르면 그 문서를 가운데에 둡니다.",
   "docs-health.flow.title": "연계 흐름",
   "docs-health.interrupts.before-tip": "중단을 세기 전 기간입니다.",
-  "docs-health.interrupts.since-before-tip": "중단은 {{date}}부터 셉니다. 고른 기간은 그보다 앞서 비어 있습니다.",
+  "docs-health.interrupts.since-before-tip": "중단은 {{date}}부터 셉니다.\n고른 기간은 모두 그 전입니다.",
   "docs-health.interrupts.since-tip": "중단은 {{date}}부터 셉니다.",
   "docs-health.judge.broad-note": "넓은 규칙이라 손볼 순위에서 뺐습니다. 맞음으로 판정한 것만 놓침으로 셉니다.",
   "docs-health.judge.card.answers": "판정",

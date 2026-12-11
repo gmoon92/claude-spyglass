@@ -85,6 +85,16 @@ describe('MetaDocsCatalog — 중단 열(5.1 K12)', () => {
     expect(ko['docs-health.interrupts.since-tip']).toBe('중단은 {{date}}부터 셉니다.');
   });
 
+  it('전부 출처 이전의 머리 툴팁은 두 줄 — 첫 줄은 걸칠 때 문장 그대로, 둘째 줄은 기간이 그 전이라는 사실 하나(4개 언어)', () => {
+    for (const lng of ['ko', 'en', 'ja', 'zh'] as const) {
+      const ui = loadLocale(lng, 'ui');
+      const lines = String(ui['docs-health.interrupts.since-before-tip']).split('\n');
+      expect(lines, lng).toHaveLength(2);
+      expect(lines[0], lng).toBe(ui['docs-health.interrupts.since-tip']);
+    }
+    expect(loadLocale('ko', 'ui')['docs-health.interrupts.since-before-tip']).toBe('중단은 {{date}}부터 셉니다.\n고른 기간은 모두 그 전입니다.');
+  });
+
   it('기획 확인 #4 → 5.0.1 대조 #2: 첫 숫자 칸은 불린 턴 — 4개 언어 모두 턴 단위를 이름에 밝힌다', () => {
     expect(loadLocale('ko', 'ui')['docs-health.catalog.col-turns']).toBe('불린 턴');
     expect(loadLocale('en', 'ui')['docs-health.catalog.col-turns']).toMatch(/turn/i);
