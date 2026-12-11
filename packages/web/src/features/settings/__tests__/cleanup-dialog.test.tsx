@@ -1,0 +1,212 @@
+/**
+ * cleanup-dialog.test.tsx — [오래된 기록 정리…] 창(5.1 B1). 시안 review-v4.js cleanupDialog()(기획 검토 1회 반영본).
+ *
+ * 지키는 것:
+ *   - 처음 기간 = 지울 것이 있는 가장 긴 선택지, 단추 이름은 결과("세션 n개 지우기"), 0개면 단추 끔 + 자동 정리 시각.
+ *   - 미리보기를 셀 수 없으면 지우기를 막고 [다시 세기](D1). 디스크 부족이면 경고 + "백업 없이 n개 지우기".
+ *   - [지우기] 는 미리보기 기준선(cutoff)과 백업 없이 여부를 보낸다.
+ *   - 진행 화면 단계 셋, 1·2단계 실패 "지운 기록은 없습니다." + [다시 시도], 3단계 실패 "기록은 지웠습니다." + [공간 되찾기 다시].
+ *   - 끝나면 한 번만 알리고 닫는다. 백업 위치 툴팁은 가리기를 켜면 "경로 가림".
+ *   - 문구 키는 4개 언어에 모두 있고 '히트' 같은 옛 용어가 없다.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { ensureDom } from '../../../test-support/ensure-dom';
+import { LANGS, loadLocale, msg } from '../../../test-support/locales';
+import { setPrivacyMask } from '../../../lib/privacy-mask';
+import { CleanupDialog, type CleanupDialogProps } from '../CleanupDialog';
+import type { CleanupJob, CleanupPreview } from '../cleanup-api';
+
+ensureDom();
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** ko 문구로 바꾼다(변수 채움) — 화면에 보이는 글로 단언한다. */
+const t = (key: string, vars: Record<string, unknown> = {}): string => {
+  const raw = msg('ko', key.replace(/^ui:/, '')) ?? key;
+  return raw.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(vars[k] ?? ''));
+};
+
+const preview = (over: Partial<CleanupPreview> = {}): CleanupPreview => ({
+  generated_at: 1,
+  total_bytes: 1000,
+  periods: [
+    { days: 7, cutoff: 7007, sessions: 41, kept_sessions: 2, oldest_at: 1, estimated_bytes: 212, after_bytes: 788 },
+    { days: 30, cutoff: 3003, sessions: 3, kept_sessions: 1, oldest_at: 1, estimated_bytes: 20, after_bytes: 980 },
+    { days: 90, cutoff: 9009, sessions: 0, kept_sessions: 0, oldest_at: null, estimated_bytes: 0, after_bytes: 1000 },
+  ],
+  backup: { possible: true, needed_bytes: 900, free_bytes: 10_000, path: '~/.spyglass/backups/' },
+  auto: { retention_days: 30, last_cleanup: null, next_after: new Date(2026, 0, 2, 9, 0).getTime() },
+  job: null,
+  ...over,
+});
+const job = (over: Partial<CleanupJob> = {}): CleanupJob => ({
+  id: 9, days: 30, cutoff: 3003, state: 'running', step: 2, failed_step: null, error: null, started_at: 1, finished_at: null,
+  expected_sessions: 3, deleted_sessions: null, backup: null, backup_skipped: false, freed_bytes: null, unreclaimed_bytes: null,
+  reclaim: null, reclaim_only: false, ...over,
+});
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  setPrivacyMask(false);
+});
+
+async function mount(over: Partial<CleanupDialogProps> = {}): Promise<CleanupDialogProps> {
+  const props: CleanupDialogProps = {
+    t, job: null, fmtSize: (n) => `${n}B`,
+    onStarted: vi.fn(), onDone: vi.fn(), onClose: vi.fn(), onCopy: vi.fn(),
+    previewFetcher: () => Promise.resolve(preview()),
+    starter: vi.fn(() => Promise.resolve({ ok: true as const, job: job({ id: 10 }) })),
+    reclaimer: vi.fn(() => Promise.resolve({ ok: true as const, job: job({ id: 11, step: 3, reclaim_only: true }) })),
+    ...over,
+  };
+  await act(async () => { root.render(createElement(CleanupDialog, props)); });
+  await act(async () => { await Promise.resolve(); });
+  return props;
+}
+const $ = (sel: string) => document.querySelector(sel) as HTMLElement | null;
+const text = (sel: string) => $(sel)?.textContent ?? '';
+
+describe('고르기 화면', () => {
+  it('처음 기간은 지울 것이 있는 가장 긴 선택지(30일), 단추는 "세션 3개 지우기", 선택지 옆에 수', async () => {
+    await mount();
+    expect($('[data-cleanup-days="30"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(text('[data-cleanup-days="7"]')).toContain('41개');
+    expect(text('[data-cleanup-run]')).toBe('세션 3개 지우기');
+    expect(text('[data-cleanup-row="size"]')).toContain('약 20B');
+    expect(document.body.textContent).toContain('문서 불림 기록은 남습니다.');
+    expect(document.body.textContent).toContain('지우기 전에 백업을 하나 남깁니다.');
+  });
+
+  it('기간을 바꾸면 미리보기와 단추가 따라간다', async () => {
+    await mount();
+    await act(async () => { $('[data-cleanup-days="7"]')!.click(); });
+    expect(text('[data-cleanup-run]')).toBe('세션 41개 지우기');
+    expect(text('[data-cleanup-row="sessions"]')).toContain('7일보다 오래된 원본');
+  });
+
+  it('0개면 단추를 끄고 자동 정리 시각을 서버 값으로', async () => {
+    await mount();
+    await act(async () => { $('[data-cleanup-days="90"]')!.click(); });
+    expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(true);
+    expect(text('[data-cleanup-run]')).toBe('지우기');
+    expect(document.body.textContent).toContain('지울 기록이 없습니다.');
+    expect(document.body.textContent).toContain('매일 09:00에 정리됩니다.');
+  });
+
+  it('모두 0이면 90일 + 꺼짐', async () => {
+    const p = preview();
+    p.periods = p.periods.map((x) => ({ ...x, sessions: 0 }));
+    await mount({ previewFetcher: () => Promise.resolve(p) });
+    expect($('[data-cleanup-days="90"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('셀 수 없으면 지우기 대신 [다시 세기](D1)', async () => {
+    const fetcher = vi.fn(() => Promise.reject(new Error('locked')));
+    await mount({ previewFetcher: fetcher });
+    expect($('[data-cleanup-run]')).toBeNull();
+    expect(document.body.textContent).toContain('기록 크기를 읽지 못했습니다.');
+    expect(text('[data-cleanup-row="sessions"]')).toContain('계산할 수 없음');
+    await act(async () => { $('[data-cleanup-recalc]')!.click(); });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('디스크 부족이면 경고 두 줄 + "백업 없이 3개 지우기", 보낼 때 confirmNoBackup', async () => {
+    const props = await mount({ previewFetcher: () => Promise.resolve(preview({ backup: { possible: false, needed_bytes: 900, free_bytes: 500, path: '~/.spyglass/backups/' } })) });
+    expect($('[data-cleanup-no-backup]')?.textContent).toContain('디스크 여유가 500B라 백업 없이 지웁니다.');
+    expect(text('[data-cleanup-run]')).toBe('백업 없이 3개 지우기');
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    expect(props.starter).toHaveBeenCalledWith({ days: 30, cutoff: 3003, confirmNoBackup: true });
+  });
+
+  it('[지우기] 는 미리보기 기준선을 보내고, 시작되면 호출처에 알린다', async () => {
+    const props = await mount();
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    expect(props.starter).toHaveBeenCalledWith({ days: 30, cutoff: 3003, confirmNoBackup: false });
+    expect(props.onStarted).toHaveBeenCalledWith(expect.objectContaining({ id: 10 }));
+  });
+
+  it('도는 다른 정리가 있으면(409 busy) 창 안에 한 줄', async () => {
+    await mount({ starter: () => Promise.resolve({ ok: false as const, error: 'busy' as const }) });
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    expect(text('[data-cleanup-start-error]')).toContain('다른 정리가 돌고 있습니다.');
+  });
+
+  it('백업 위치 툴팁은 서버 값, 가리기를 켜면 경로 가림', async () => {
+    await mount();
+    expect($('[data-cleanup-backup] [data-tip]')?.getAttribute('data-tip')).toContain('~/.spyglass/backups/');
+    act(() => { root.unmount(); });
+    root = createRoot(host);
+    setPrivacyMask(true);
+    await mount();
+    const tip = $('[data-cleanup-backup] [data-tip]')?.getAttribute('data-tip') ?? '';
+    expect(tip).toContain('경로 가림');
+    expect(tip).not.toContain('.spyglass');
+  });
+});
+
+describe('진행·실패·끝', () => {
+  it('도는 작업으로 열면 진행 단계 셋, 백업을 건너뛰면 1단계가 건너뜀', async () => {
+    await mount({ job: job({ backup_skipped: true }) });
+    const items = [...document.querySelectorAll('[data-cleanup-steps] li')].map((li) => li.getAttribute('data-step-state'));
+    expect(items).toEqual(['skipped', 'now', 'wait']);
+    expect(document.body.textContent).toContain('정리하는 동안에도 새 기록은 계속 받습니다.');
+  });
+
+  it('2단계 실패 → "지운 기록은 없습니다." + [다시 시도]', async () => {
+    const props = await mount();
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    await act(async () => { root.render(createElement(CleanupDialog, { ...props, job: job({ id: 10, state: 'failed', failed_step: 2, error: 'boom' }) })); });
+    expect($('[data-cleanup-failed]')?.textContent).toContain('지운 기록은 없습니다.');
+    expect($('[data-cleanup-again="retry"]')).not.toBeNull();
+  });
+
+  it('3단계 실패로 열면 "기록은 지웠습니다.(세션 n개)" + [공간 되찾기 다시] → 3단계만 다시', async () => {
+    const props = await mount({ job: job({ state: 'failed', step: 3, failed_step: 3, deleted_sessions: 41 }) });
+    expect($('[data-cleanup-failed]')?.textContent).toContain('기록은 지웠습니다.');
+    expect($('[data-cleanup-failed]')?.textContent).toContain('세션 41개');
+    await act(async () => { $('[data-cleanup-again="reclaim"]')!.click(); });
+    expect(props.reclaimer).toHaveBeenCalledTimes(1);
+    expect(props.onStarted).toHaveBeenCalledWith(expect.objectContaining({ id: 11 }));
+  });
+
+  it('지켜보던 작업이 끝나면 한 번만 알리고 닫는다', async () => {
+    const props = await mount({ job: job() });
+    const done = job({ state: 'done', step: 3, deleted_sessions: 3 });
+    await act(async () => { root.render(createElement(CleanupDialog, { ...props, job: done })); });
+    await act(async () => { root.render(createElement(CleanupDialog, { ...props, job: { ...done } })); });
+    expect(props.onDone).toHaveBeenCalledTimes(1);
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
+  it('Esc 로 닫는다(정리는 계속된다)', async () => {
+    const props = await mount({ job: job() });
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    expect(props.onClose).toHaveBeenCalled();
+  });
+});
+
+describe('문구', () => {
+  it('정리 창 키는 4개 언어에 모두 있고, 화면 문구에 가운데점·줄표·옛 용어(히트)가 없다', () => {
+    const ko = loadLocale('ko');
+    const keys = Object.keys(ko).filter((k) => k.startsWith('settings-view.sheet.storage.cleanup.') || k === 'settings-view.sheet.storage.cleaned-older');
+    expect(keys.length).toBeGreaterThan(60);
+    for (const lang of LANGS) {
+      const loc = loadLocale(lang);
+      for (const k of keys) {
+        expect(loc[k], `${lang} ${k}`).toBeTruthy();
+        expect(loc[k]).not.toMatch(/[·—]/);
+      }
+    }
+    for (const k of keys) expect(ko[k]).not.toContain('히트');
+  });
+});

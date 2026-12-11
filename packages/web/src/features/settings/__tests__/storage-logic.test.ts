@@ -32,7 +32,7 @@ describe('storageRows — 본 줄', () => {
     expect(main[1]).toMatchObject({ value: '5000B', tone: null, secondary: true, tipKey: 'ui:help.glossary.compression-saved.desc' });
     expect(main[0].secondary).toBeFalsy();
     expect(main[2]).toMatchObject({ value: '9000B', tone: null });
-    expect(main[3]).toMatchObject({ value: 'T777', sub: { key: `${K}.cleaned-sessions`, vars: { count: 12 } } });
+    expect(main[3]).toMatchObject({ value: 'T777', sub: { key: `${K}.cleaned-older`, vars: { days: 30, count: 12 } } });
     expect(main[4]).toMatchObject({ valueKey: { key: `${K}.retention-raw`, vars: { days: 30 } }, sub: { key: `${K}.retention-summary` } });
   });
 
@@ -68,5 +68,35 @@ describe('storageRows — [자세히]', () => {
     const { detail } = rows({ ...FULL, items: { ...FULL.items, graph: null }, daily_growth_bytes: null });
     expect(detail.find((r) => r.id === 'graph')).toMatchObject({ value: null, valueKey: { key: `${K}.unknown` } });
     expect(detail.find((r) => r.id === 'daily-growth')).toMatchObject({ value: null, valueKey: { key: `${K}.growth-pending` } });
+  });
+});
+
+describe('storageRows — 마지막 정리와 오래된 기록 정리(5.1 B1)', () => {
+  const job = (over: Partial<NonNullable<StorageUsage['cleanup_job']>> = {}): NonNullable<StorageUsage['cleanup_job']> => ({
+    id: 1, days: 7, cutoff: 1, state: 'running', step: 2, failed_step: null, error: null, started_at: 1, finished_at: null,
+    expected_sessions: 3, deleted_sessions: null, backup: null, backup_skipped: false, freed_bytes: null, unreclaimed_bytes: null,
+    reclaim: null, reclaim_only: false, ...over,
+  });
+  const last = (u: StorageUsage) => rows(u).main.find((r) => r.id === 'last-cleanup')!;
+
+  it('정리 중이면 "정리 중" · "n/3 단계"', () => {
+    expect(last({ ...FULL, cleanup_job: job() })).toMatchObject({
+      valueKey: { key: `${K}.cleanup.last-running` }, sub: { key: `${K}.cleanup.last-step`, vars: { step: 2 } },
+    });
+  });
+
+  it('공간 되찾기가 남았으면 "되찾기 남음"(주의 색) · "방금 세션 n개 지움"', () => {
+    const u: StorageUsage = { ...FULL, last_cleanup: { ...FULL.last_cleanup!, deleted_sessions: 41, manual: true, reclaim_pending: true } };
+    expect(last(u)).toMatchObject({
+      valueKey: { key: `${K}.cleanup.last-reclaim-pending` }, tone: 'warn',
+      sub: { key: `${K}.cleanup.last-reclaim-pending-sub`, vars: { count: 41 } },
+    });
+  });
+
+  it('수동으로 7일을 지운 뒤에도 보관 줄은 정책(진단 보관 기간)을 보인다', () => {
+    const u: StorageUsage = { ...FULL, last_cleanup: { ...FULL.last_cleanup!, retention_days: 7, manual: true } };
+    const main = rows(u, { retentionDays: 30 }).main;
+    expect(main.find((r) => r.id === 'last-cleanup')).toMatchObject({ sub: { key: `${K}.cleaned-older`, vars: { days: 7, count: 12 } } });
+    expect(main.find((r) => r.id === 'retention')).toMatchObject({ valueKey: { key: `${K}.retention-raw`, vars: { days: 30 } } });
   });
 });

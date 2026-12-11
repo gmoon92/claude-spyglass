@@ -4,10 +4,12 @@
  * 화면: 본 줄(사용·압축 절약·디스크 여유·마지막 정리·보관) + [자세히] 펼침(항목별 크기·하루 증가).
  *   한 줄은 이름 · 값 · 보조 문구 세 칸이다(가운데점·줄표로 잇지 않는다 — 시안 v4 문구 규칙).
  * 데이터는 SettingsSheet 가 따로 읽는다(GET /api/settings/storage — 크기를 재느라 느릴 수 있어 다른 줄을 막지 않게).
- * [오래된 기록 정리]는 5.1 이라 두지 않는다.
+ * [오래된 기록 정리…](5.1 B1)는 [자세히] 안 맨 아래 — 누르면 SettingsSheet 가 CleanupDialog 를 연다. 정리 중이면 "정리 중" 단추로 바뀌고
+ * 누르면 창 대신 알림 한 줄(시안 prototype.js settings() — 창을 닫아도 정리는 계속되고 마지막 정리 줄이 단계를 보인다).
  */
 import type { ReactElement } from 'react';
 import { Chevron } from '../../components/design-system/icons/Chevron';
+import { ShellIcon } from '../../app/shell/ShellIcon';
 import type { StorageRow, TextRef } from './storage-logic';
 import { StorageRowSkeletons } from './SettingsSkeleton';
 
@@ -22,6 +24,12 @@ export interface StorageSectionProps {
   loading: boolean;
   /** 읽지 못함 — "저장 공간을 확인할 수 없습니다" 한 줄(빈 표처럼 보이지 않게). */
   failed: boolean;
+  /** 오래된 기록 정리가 도는 중 — 단추가 "정리 중" 으로 바뀐다. */
+  cleanupRunning?: boolean;
+  /** [오래된 기록 정리…] — 없으면 단추를 두지 않는다(옛 서버). */
+  onCleanup?: () => void;
+  /** 정리 결과·안내 한 줄(정리 끝·정리 중·진단 복사). */
+  notice?: string | null;
 }
 
 const text = (t: T, ref: TextRef | null): string => (ref ? t(ref.key, ref.vars) : '');
@@ -40,16 +48,25 @@ function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
   );
 }
 
-export function StorageSection({ t, rows, loading, failed }: StorageSectionProps): ReactElement {
+export function StorageSection({ t, rows, loading, failed, cleanupRunning = false, onCleanup, notice = null }: StorageSectionProps): ReactElement {
   return (
     <section className="settings-sheet-section settings-card" id="storage" aria-labelledby="sheet-storage-title" data-storage-section>
       <h3 className="settings-section-title" id="sheet-storage-title">{t(`${K}.title`)}</h3>
       {rows ? (
         <>
           <Rows t={t} rows={rows.main} />
+          {notice ? <p className="storage-note" role="status" data-cleanup-notice>{notice}</p> : null}
           <details className="settings-details storage-details">
             <summary><Chevron className="ds-chevron settings-details-chevron" size={10} />{t(`${K}.details`)}</summary>
             <Rows t={t} rows={rows.detail} />
+            {onCleanup ? (
+              <p className="storage-actions">
+                <button type="button" className="control quiet" data-cleanup-open={cleanupRunning ? 'running' : 'idle'} onClick={onCleanup}>
+                  <ShellIcon name={cleanupRunning ? 'clock' : 'folder'} />
+                  <span>{t(cleanupRunning ? `${K}.cleanup.running-button` : `${K}.cleanup.open`)}</span>
+                </button>
+              </p>
+            ) : null}
           </details>
         </>
       ) : failed ? (

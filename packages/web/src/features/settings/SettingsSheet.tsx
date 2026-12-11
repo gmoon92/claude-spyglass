@@ -40,6 +40,9 @@ import { buildDiagnosticSections, formatDiagnosticText, type DiagnosticSources }
 import { defaultFixDeps, runFix, runHookUndo, type FixDeps, type FixOptions, type FixResult, type InstallKind } from './fix-actions';
 import { fetchGraphDbStatus, fetchProxyStatus, fetchProxyUndo, fetchSqliteInfo, fetchStorageUsage, proxyPreview, proxyRestore } from './graph-api';
 import { StorageSection } from './StorageSection';
+import { CleanupDialog } from './CleanupDialog';
+import type { CleanupJob } from './cleanup-api';
+import { copyToClipboard } from '../../lib/clipboard';
 import { SheetLineSkeletons } from './SettingsSkeleton';
 import { storageRows, type StorageUsage } from './storage-logic';
 import { fetchDiag, fetchHookUndo, fetchLogs, hookPreview, hookRestore } from './hooks-api';
@@ -62,6 +65,8 @@ import { LangSwitcher } from '../../components/LangSwitcher';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 
 /** 상태 API fix 키의 구역 이름 — 이 id 로 줄에 앵커를 단다. */
+/** 오래된 기록 정리가 도는 동안 저장 공간을 다시 읽는 간격(ms) — 단계 표시(정리 중 n/3 단계). */
+const CLEANUP_POLL_MS = 1_500;
 /** 이동해 온 줄 강조 시간(ms) — 시안 flashTo 1.4초. */
 const FLASH_MS = 1400;
 
@@ -256,6 +261,34 @@ export function SettingsSheet({
   const [focusResult, setFocusResult] = useState<string | null>(null);
   // 관계 그래프 [다시 시작] 확인 칸이 열린 줄 id — 확인 한 번 뒤에만 다시 시작한다.
   const [graphConfirm, setGraphConfirm] = useState<string | null>(null);
+
+  // 오래된 기록 정리(5.1 B1) — 창은 이 시트가 연다. 진행은 저장 공간 응답의 cleanup_job 을 다시 읽어 본다
+  //   (창을 닫아도 저장 공간 줄이 단계를 보인다 — 시안 확정본). 결과 한 줄은 저장 공간 묶음 안 상태 줄에.
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleanupNotice, setCleanupNotice] = useState<string | null>(null);
+  const cleanupJob = storage.data?.cleanup_job ?? null;
+  const cleanupRunning = cleanupJob?.state === 'running';
+  // 옛 서버(정리 API 없음)는 cleanup_job 키가 없다 — 단추를 두지 않는다.
+  const cleanupSupported = storage.data != null && 'cleanup_job' in storage.data;
+  useEffect(() => {
+    if (!cleanupRunning) return undefined;
+    const id = window.setInterval(storage.refetch, CLEANUP_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [cleanupRunning, storage.refetch]);
+  const openCleanup = useCallback(() => {
+    // 도는 중이면 창 대신 한 줄 — 창을 닫아도 정리는 계속된다(시안 prototype.js action 'cleanup').
+    if (cleanupRunning) { setCleanupNotice(t('ui:settings-view.sheet.storage.cleanup.running-announce')); return; }
+    setCleanupNotice(null);
+    setCleanupOpen(true);
+  }, [cleanupRunning, t]);
+  const closeCleanup = useCallback(() => setCleanupOpen(false), []);
+  const cleanupStarted = useCallback(() => { storage.refetch(); }, [storage.refetch]);
+  const cleanupDone = useCallback((job: CleanupJob) => {
+    setCleanupNotice(t('ui:settings-view.sheet.storage.cleanup.done-announce', { count: job.deleted_sessions ?? 0 }));
+  }, [t]);
+  const cleanupCopy = useCallback((text: string) => {
+    void copyToClipboard(text, setCleanupNotice, t('ui:settings-view.sheet.storage.cleanup.copied'));
+  }, [t]);
 
   // [고치기]·되돌리기 뒤 — 바뀐 파일 기준으로 다시 읽는다. 버전은 그대로라 다시 확인하지 않는다(GitHub 호출 아낌).
   // 상태는 status.refresh 가 아니라 requestStatusRefresh — 상단 줄(useTopStatus)도 따로 useStatus 를 쥐고 있어서
@@ -509,7 +542,26 @@ export function SettingsSheet({
         </section>
       )}
 
-      <StorageSection t={t} rows={storageView} loading={storage.status === 'loading'} failed={storage.status === 'error'} />
+      <StorageSection
+        t={t}
+        rows={storageView}
+        loading={storage.status === 'loading'}
+        failed={storage.status === 'error' && !storage.data}
+        cleanupRunning={cleanupRunning}
+        onCleanup={cleanupSupported ? openCleanup : undefined}
+        notice={cleanupNotice}
+      />
+      {cleanupOpen ? (
+        <CleanupDialog
+          t={t}
+          job={cleanupJob}
+          fmtSize={formatBytes}
+          onStarted={cleanupStarted}
+          onDone={cleanupDone}
+          onClose={closeCleanup}
+          onCopy={cleanupCopy}
+        />
+      ) : null}
 
       <section className="settings-sheet-section settings-card" id="diagnostics" aria-labelledby="sheet-diagnostics-title">
         <h3 className="settings-section-title" id="sheet-diagnostics-title">{t(`${K}.diagnostics-title`)}</h3>

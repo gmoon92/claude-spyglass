@@ -4,7 +4,7 @@
  * 흐름: 미리보기(7·30·90일 한 번에) → 시작(기준선 고정) → 1 백업 만들기 → 2 기록 지우기 → 3 공간 되찾기.
  *  - 1 백업: DB 옆 backups/before-cleanup.db 하나(앞 백업을 바꾼다). 디스크 여유가 쓰는 크기 × 1.1 보다 작으면 백업할 수 없고,
  *    사용자가 "백업 없이 지우기" 를 고른 경우(confirm_no_backup)만 건너뛴다.
- *  - 2 기록 지우기: 먼저 턴 단위 히트 요약을 찍는다(E4, 자동 정리와 같은 호출 — 히트율 이력은 남는다).
+ *  - 2 기록 지우기: 먼저 턴 단위 히트 요약을 찍는다(E4, 자동 정리와 같은 호출 — 화면의 "문서 불림 기록은 남습니다").
  *    한 트랜잭션(cleanup-ops removeOp) — 실패하면 지운 기록이 없다. 시작 직전에 지울 세션 수를 다시 센다
  *    (expected_sessions). 커밋 뒤 관계 그래프에서도 같은 기준으로 지운다(실패는 일일 정리처럼 경고만).
  *  - 3 공간 되찾기: 빈 페이지 반환. 실패하면 기록은 지운 채로 남고, reclaimOnly 로 3단계만 다시 돈다.
@@ -327,7 +327,7 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
     const bytesBefore = await dbFilesBytes(dbPath);
     // 턴 단위 히트 요약(E4) — 원본을 지우기 전에 아직 찍지 않은 구간을 365일 표에 찍는다. 자동 정리
     // (maintenance.ts runCleanupNow)와 같은 인자다: 찍을 범위는 마지막 스냅숏부터 지금까지라 고른 기간과 무관하다.
-    // 실패해도 정리는 이어 간다(자동 정리와 같다) — 히트율 이력은 그 구간만 빈다.
+    // 실패해도 정리는 이어 간다(자동 정리와 같다) — 문서 불림 기록은 그 구간만 빈다.
     await snapshotTurnHits(db, { now: Date.now(), retentionCutoff: getRetentionCutoffTs() }).catch((err) => {
       console.warn('[cleanup] turn hit summary snapshot skipped:', err);
     });

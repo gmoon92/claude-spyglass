@@ -480,6 +480,49 @@ body[data-app-mode="settings"] .main-layout {
 .storage-kv-row--secondary { padding-top: 0; font-size: 12px; }
 .storage-kv-row--secondary .storage-kv-label { color: var(--text-3); padding-left: 12px; white-space: nowrap; }
 
+/* [오래된 기록 정리…] 단추 — [자세히] 펼침 맨 아래, 값 칸과 같은 x(시안 prototype.js .fold-actions). */
+.storage-actions { margin: 4px 0 2px; padding: 0 12px 0 40px; }
+.storage-kv-value--warn + .storage-kv-sub { color: var(--text-3); }
+
+/* 오래된 기록 정리 창(5.1 B1) — 틀은 [고치기] 미리보기와 같은 .fix-dialog(shell.css). 시안 layout.css "오래된 기록 정리 창".
+   기간 고르기 한 줄 → 미리보기 칸(위아래 선) → 안내 한 줄씩 → 백업·경고 → 단추. 칸은 창 안이라 좌우 여백 없이. */
+.cleanup-dialog .cleanup-days { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 14px; color: var(--text-3); font-size: var(--fs-small); }
+.cleanup-dialog .segmented { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--l1-frame); }
+.cleanup-dialog .segmented button { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-s); background: none; color: var(--text-3); font-size: var(--fs-small); white-space: nowrap; cursor: pointer; }
+.cleanup-dialog .segmented button:hover { color: var(--text-1); }
+.cleanup-dialog .segmented button[aria-pressed="true"] { background: var(--l3-raised); color: var(--text-1); box-shadow: inset 0 -2px 0 var(--brand); }
+.cleanup-dialog .faint { color: var(--text-4); }
+.cleanup-dialog .data-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.cleanup-preview { margin-top: 12px; border-block: 1px solid var(--edge); }
+/* 이름 · 값 · 보조 세 칸(시안 .kv — max-content max-content 1fr). 값이 없을 때도 줄 높이를 지켜 미리보기가 오면 밀리지 않게. */
+.cleanup-kv { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 20px; row-gap: 6px; margin: 0; padding: 10px 0; align-items: baseline; }
+.cleanup-kv-row { display: contents; }
+.cleanup-kv dt { color: var(--text-3); }
+.cleanup-kv dd { margin: 0; min-height: 1.4em; color: var(--text-1); }
+.cleanup-kv dd.cleanup-kv-sub { color: var(--text-3); font-size: var(--fs-small); min-width: 0; overflow-wrap: anywhere; }
+.cleanup-note { display: grid; gap: 2px; margin-top: 10px; }
+.cleanup-dialog .cleanup-note p { margin: 0; }
+.cleanup-dialog .subtle { display: flex; gap: 8px; align-items: flex-start; color: var(--text-2); }
+.cleanup-dialog .subtle > .icon, .cleanup-dialog .subtle > svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.cleanup-dialog .subtle small { margin-left: 8px; color: var(--text-4); font-size: var(--fs-small); }
+.cleanup-dialog .tone-good { color: var(--ok); }
+.cleanup-dialog .tone-warn { color: var(--warn); }
+.cleanup-dialog .tone-error { color: var(--error); }
+.cleanup-warning { display: flex; gap: 8px; margin-top: 12px; padding: 10px; border-radius: var(--radius-s); background: var(--warn-soft); }
+.cleanup-warning > svg { flex: none; color: var(--warn); margin-top: 2px; }
+.cleanup-warning p { margin: 0; }
+/* 진행 단계 — 번호 원 · 이름과 설명 · 상태(시안 .steps.update-steps). */
+.cleanup-steps { list-style: none; display: grid; gap: 2px; margin: 8px 0 0; padding: 0; }
+.cleanup-steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; }
+.cleanup-steps > li > span:first-child { display: grid; place-content: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-strong); font: 600 var(--fs-small) var(--font-num); color: var(--text-3); }
+.cleanup-steps > li.is-now > span:first-child { border-color: var(--brand); color: var(--brand); }
+.cleanup-steps > li.is-done > span:first-child { border-color: var(--ok); color: var(--ok); }
+.cleanup-steps > li b { color: var(--text-1); font-weight: 500; }
+.cleanup-steps > li p { margin: 2px 0 0; color: var(--text-3); font-size: var(--fs-small); }
+.cleanup-steps > li small { color: var(--text-3); font-size: var(--fs-small); }
+.cleanup-steps-note { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--edge); color: var(--text-3); font-size: var(--fs-small); }
+.cleanup-steps-note > svg { flex: none; width: 16px; height: 16px; }
+
 /* 첫 그림 스켈레톤(5.0.1 ST7) — 실제 줄과 같은 높이로 자리를 먼저 잡는다(연결·진단 sheet-line 52px, 저장 공간 줄 32px + 자세히 39px). */
 .sheet-line--skeleton { min-height: 52px; }
 .sheet-line--skeleton .sk-line { display: block; height: 10px; }
