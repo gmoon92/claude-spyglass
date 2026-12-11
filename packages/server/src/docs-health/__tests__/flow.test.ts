@@ -9,11 +9,13 @@
  *    있으면 그 문서와 same, 없으면 앞 묶음 문서와 next. 선 굵기(turns)에는 넣지 않는다.
  *  - 노드: 호출 수와 같은 묶음에서 바로 다시 부른 수(self). 규칙이 있는 문서는 ruled.
  *  - top: turns + guided + manual 많은 순 3개. 근거 묶음은 선마다 최근순.
+ *  - 사람 출처 묶음만 센다(머리말 "사람 턴 기준"). 출처를 모르는 묶음(판정 보류)·첫 사람 턴 전 자동 묶음은 노드·선·근거에서 뺀다.
+ *    이웃 턴은 바로 다음 사람 묶음 — 사이에 보류 묶음이 있어도 잇는다.
  */
 import { describe, expect, it } from 'bun:test';
 import { buildFlow, type FlowCall, type FlowGroup, type FlowVerdict } from '../flow';
 
-const g = (session: string, turn: string, at: number): FlowGroup => ({ session_id: session, turn_id: turn, at });
+const g = (session: string, turn: string, at: number): FlowGroup => ({ session_id: session, turn_id: turn, at, origin: 'human' });
 const call = (kind: 'skill' | 'agent' | 'command', name: string, at: number, extra: Partial<FlowCall> = {}): FlowCall => ({
   kind, name, timestamp: at, tool_use_id: null, parent_tool_use_id: null, ...extra,
 });
@@ -141,3 +143,33 @@ describe('buildFlow — 노드·상위 흐름·근거', () => {
     expect(buildFlow({ groups: [{ ...g('s1', 'T1', 0), calls: [] }], verdicts: [], ruledDocs: new Set() })).toMatchObject({ nodes: [], edges: [], top: [] });
   });
 });
+
+describe('buildFlow — 사람 출처 묶음만', () => {
+  it('출처를 모르는 묶음(보류)과 자동 묶음의 호출은 노드·선·근거에 넣지 않는다', () => {
+    const r = buildFlow({
+      groups: [
+        { ...g('s1', 'T1', 0), origin: 'unknown', calls: [call('skill', 'commit', 1), call('skill', 'push', 2)] },
+        { ...g('s2', 'T1', 0), origin: 'auto-only', calls: [call('skill', 'commit', 1), call('skill', 'push', 2)] },
+        { ...g('s3', 'T1', 0), origin: 'human', calls: [call('skill', 'commit', 1)] },
+      ],
+      verdicts: [{ session_id: 's1', turn_id: 'T1', doc: 'push', verdict: 'manual' }],
+      ruledDocs: new Set(['push']),
+    });
+    expect(r.edges).toEqual([]);
+    expect(r.nodes).toEqual([{ kind: 'skill', name: 'commit', calls: 1, self: 0, ruled: false }]);
+    expect(r.groups).toBe(1);
+  });
+
+  it('이웃 턴은 바로 다음 사람 묶음 — 사이의 보류 묶음을 건너 잇는다', () => {
+    const r = buildFlow({
+      groups: [
+        { ...g('s1', 'T1', 0), origin: 'human', calls: [call('skill', 'commit', 1)] },
+        { ...g('s1', 'T2', 100), origin: 'unknown', calls: [call('skill', 'x', 101)] },
+        { ...g('s1', 'T3', 200), origin: 'human', calls: [call('skill', 'push', 201)] },
+      ],
+      verdicts: [], ruledDocs: new Set(),
+    });
+    expect(r.edges.map((e) => e.key)).toEqual(['next:skill:commit>skill:push']);
+  });
+});
+

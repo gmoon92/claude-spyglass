@@ -13,6 +13,10 @@
  *   same 으로 잇는다. 부른 문서가 없으면 앞 묶음 문서와 next. 선 굵기(turns)에는 넣지 않는다(시안: 굵기는 Skill 턴만).
  *   묶음 안 손 실행 시각은 쓰지 않는다 — 같은 묶음이면 순서를 보지 않고 부른 문서 → 손으로 한 문서로 둔다(한계).
  *
+ * 사람 출처 묶음만 센다(화면 머리말 "사람 턴 기준", 5.1.0 개발 결정): 출처를 모르는 묶음(판정 보류 — 한도 리셋 알림 같은 글)과
+ *   첫 사람 턴 전 자동 묶음은 노드·선·근거에 넣지 않는다. 이웃 턴은 바로 다음 사람 묶음이다(사이의 보류 묶음은 건너뛴다).
+ *   묶음 정의 자체(judge buildGroups)는 그대로 두고 여기서 거른다.
+ *
  * 입력은 서버 hit-rate/service computeDocsHealth 가 규칙 판정과 같은 묶음(judge buildGroups)으로 만들어 넘긴다.
  * 결과의 evidence(선마다 근거 묶음)는 서버 안 값 — /api/docs-health/flow 응답에서 빼고 /flow/evidence 가 꺼낸다.
  */
@@ -33,6 +37,8 @@ export interface FlowGroup {
   session_id: string;
   turn_id: string;
   at: number;
+  /** 묶음 출처(judge buildGroups). 'human' 만 센다 — 보류(unknown)·첫 사람 턴 전 자동(auto-only)은 뺀다. */
+  origin: 'human' | 'auto' | 'unknown' | 'auto-only';
 }
 
 /** 규칙 판정의 묶음 × 규칙 문서 결과(hit-rate/judge TurnVerdict 에서). 규칙 문서는 스킬 이름이다. */
@@ -116,6 +122,7 @@ export function buildFlow(
   // 부모 찾기 — 기간 안 모든 호출의 tool_use_id → 문서(부모가 다른 묶음에 있어도 이어진다).
   const byToolUse = new Map<string, FlowDocRef>();
   for (const gr of input.groups) for (const c of gr.calls) if (c.tool_use_id) byToolUse.set(c.tool_use_id, { kind: c.kind, name: c.name });
+  // 부모 호출은 보류 묶음에 있어도 찾는다(자식이 사람 묶음이면 그 선은 센다).
 
   const bump = (rel: FlowRel, a: FlowDocRef, b: FlowDocRef, field: 'turns' | 'guided' | 'manual', gr: FlowGroup): void => {
     const [from, to] = rel === 'co' && docKey(b) < docKey(a) ? [b, a] : [a, b];
@@ -132,7 +139,10 @@ export function buildFlow(
   };
 
   let prev: { session_id: string; docs: FlowDocRef[] } | null = null;
+  let humanGroups = 0;
   for (const gr of input.groups) {
+    if (gr.origin !== 'human') continue;
+    humanGroups += 1;
     const calls = [...gr.calls].sort((a, b) => a.timestamp - b.timestamp);
     const first = new Map<string, { doc: FlowDocRef; at: number }>();
     let last: string | null = null;
@@ -185,7 +195,7 @@ export function buildFlow(
     evidence.set(key, { total: list.length, turns: [...list].sort((a, b) => b.at - a.at).slice(0, limit) });
   }
   return {
-    groups: input.groups.length,
+    groups: humanGroups,
     nodes: [...nodes.values()].sort((a, b) => b.calls - a.calls || (docKey(a) < docKey(b) ? -1 : 1)),
     edges: edgeList,
     top,
