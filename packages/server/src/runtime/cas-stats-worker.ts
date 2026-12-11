@@ -19,7 +19,7 @@ self.onmessage = (event: MessageEvent<{ dbPath: string } | { type: 'close' }>) =
   if ('type' in event.data) process.exit(0);
   let db: Database | null = null;
   try {
-    db = new Database(event.data.dbPath);
+    db = new Database(event.data.dbPath, { readwrite: true, create: false }); // 없는 파일을 새로 만들지 않는다(지운 임시 DB 등)
     db.run('PRAGMA busy_timeout = 5000');
     db.run('PRAGMA query_only = ON');
     self.postMessage({ ok: true, value: getCasStats(db) });

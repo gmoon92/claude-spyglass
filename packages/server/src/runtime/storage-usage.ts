@@ -15,6 +15,7 @@
  *           routes/settings.ts GET /api/settings/storage → collectStorageUsage
  */
 import type { Database } from 'bun:sqlite';
+import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
@@ -158,7 +159,7 @@ const CAS_WORKER_SPEC = import.meta.dir.startsWith('/$bunfs')
 /** 메인 스레드 대체 경로 — Worker 와 같은 연결 설정. */
 function computeCasInline(dbPath: string): CasStats {
   const { Database } = require('bun:sqlite') as typeof import('bun:sqlite');
-  const db = new Database(dbPath);
+  const db = new Database(dbPath, { readwrite: true, create: false }); // 없는 파일을 새로 만들지 않는다
   try {
     db.run('PRAGMA busy_timeout = 5000');
     db.run('PRAGMA query_only = ON');
@@ -209,13 +210,23 @@ interface CasEntry {
   inflight: Promise<void> | null;
 }
 const casEntries = new Map<string, CasEntry>();
+/**
+ * resetCasStats 가 올리는 세대 — 세는 도중 값을 버렸으면(테스트 사이, DB 를 바꿈) 그 전에 띄운 세기의 늦은 결과를
+ * 새 값으로 쓰지 않는다(5.1.0 릴리스 막음: 전체 검사에서 Worker 결과가 null 로 흔들림).
+ */
+let casGeneration = 0;
 
 function kickCas(dbPath: string, e: CasEntry): void {
   if (e.inflight) return;
+  const gen = casGeneration;
   e.dirty = false; // 세는 도중 정리가 끝나면 다시 dirty 가 되어 다음 읽기가 또 센다
   e.inflight = casRunner(dbPath)
-    .then((stats) => { e.stats = stats; e.at = Date.now(); })
-    .catch((err: unknown) => { console.warn('[storage] cas stats skipped:', err); })
+    .then((stats) => {
+      if (gen !== casGeneration || casEntries.get(dbPath) !== e) return; // 버린 세대·바뀐 항목의 늦은 결과
+      e.stats = stats;
+      e.at = Date.now();
+    })
+    .catch((err: unknown) => { console.warn(`[storage] cas stats skipped (${dbPath}):`, err); })
     .finally(() => { e.inflight = null; });
 }
 
@@ -230,9 +241,14 @@ export function peekCasStats(db: Database, now: number = Date.now()): { stats: C
   return { stats: e.stats, state: fresh ? 'ready' : e.stats ? 'stale' : 'computing' };
 }
 
-/** 정리 뒤 — 값은 두고 다시 세기만 띄운다(본 적 있는 DB 마다). */
+/**
+ * 정리 뒤 — 값은 두고 다시 세기만 띄운다(본 적 있는 DB 마다). 파일이 사라진 DB 는 항목을 지우고 세지 않는다
+ * (테스트처럼 임시 DB 를 지운 뒤 다른 DB 의 정리가 이것을 부르면, 없는 경로를 열어 빈 파일을 만들고
+ * "no such table" 경고를 냈다). 운영은 DB 하나라 그 DB 만 다시 센다.
+ */
 export function scheduleCasRecompute(): void {
   for (const [dbPath, e] of casEntries) {
+    if (!existsSync(dbPath)) { casEntries.delete(dbPath); continue; }
     e.dirty = true;
     kickCas(dbPath, e);
   }
@@ -246,6 +262,7 @@ export async function waitForCasStats(db: Database): Promise<void> {
 /** 값을 모두 버린다(테스트). */
 export function resetCasStats(): void {
   casEntries.clear();
+  casGeneration += 1;
 }
 
 export interface StorageUsage {
