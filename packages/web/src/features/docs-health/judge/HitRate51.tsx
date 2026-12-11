@@ -52,7 +52,7 @@ export function HitRate51({ data, broad, guided, period, hasRule, interruptCell,
   return (
     <section className="dhd-sec" data-dh51="hit">
       <div className="dhd-verdict">
-        <span>{t('ui:docs-health.judge.rate.label')}</span>
+        <span data-tip={t('ui:docs-health.judge.rate.label-tip')}>{t('ui:docs-health.judge.rate.label')}</span>
         <strong className="dhd-big" data-ratio={r.kind}>
           {r.kind === 'rate' ? <><span className="data-num">{Math.round(r.rate * 100)}</span><small>%</small></> : null}
           {r.kind === 'count' ? (

@@ -20,7 +20,7 @@ import { LOCALES_DIR, loadLocale } from '../../test-support/locales';
 /** 언어 → [쓰지 않는 표기, 통일어 설명]. 식별자(proxy_requests·system_hash 등)는 단어 경계로 피한다. */
 const BANNED: Record<'ko' | 'en' | 'ja' | 'zh', Array<[RegExp, string]>> = {
   ko: [
-    [/히트/, '캐시 적중률 / 캐시 읽기'],
+    [/히트/, '캐시 적중률 / 캐시 읽기 / 문서 건강은 제때 불림'],
     [/Cache Hit|Hit Rate/i, '캐시 적중률'],
     [/등록비용|Creation/, '캐시 쓰기'],
     [/(?<![\w-])[Pp]roxy(?![\w-])/, '프록시'],
