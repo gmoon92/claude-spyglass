@@ -63,6 +63,7 @@
 | `routes/friction.ts` | `GET /api/friction?from=&to=&session_id=&cwd_prefix=&limit=&repeat_min=` — 도구 실패·권한 요청/거부·API 실패·압축 집계(`claude_events` 위의 읽기 전용) |
 | `routes/instructions.ts` | `GET /api/instructions/footprint?from=&to=&path_prefix=&limit=&trend=` — 지침 문서(CLAUDE.md·rules·메모리 색인)별 컨텍스트 주입 바이트와 로드 횟수(`proxy_requests.system_reminder` 블록 파싱 + `InstructionsLoaded` 이벤트, 읽기 전용) |
 | `routes/project-aliases.ts` | `GET/POST /api/projects/aliases`, `DELETE /api/projects/aliases/:alias` — 이름이 바뀐 프로젝트의 이력을 합쳐 조회(`project` 필터가 별칭 포함) |
+| `routes/docs-health-verdicts.ts` | `POST /api/docs-health/verdicts` `{turn_id, doc_id, verdict: yes\|no\|unknown}`, `DELETE ?turn_id=&doc_id=` — 놓침 후보 판정 쓰기·되돌리기(사람 턴 묶음 × 문서, `miss_judgments` 365일). `GET /api/docs-health` 의 `docs[].rate` 가 판정 "맞음" 을 분모에 넣는다 |
 | `routes/system-prompts.ts` | `GET /api/system-prompts`, `/:hash` (lazy fetch) |
 | `routes/meta-docs.ts` | `GET /api/meta-docs`(`?group=name` 이면 (type,name) 당 1행, `source_roots[]`), `GET /api/meta-docs/usage/daily?from=&to=&tz=&project=&kind=&name=`(호출·실패·실패율, `stats_meta_usage_hourly`), `POST /api/meta-docs/refresh` |
 | `routes/graph.ts` | `GET /api/graph/{status,unified-flow}`, `/sessions/:id/initial`, `/turns/:id/{neighbors,path}` |

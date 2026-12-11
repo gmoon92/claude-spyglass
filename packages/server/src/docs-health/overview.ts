@@ -252,3 +252,35 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
     cleanup: overview.cleanup,
   };
 }
+
+// =============================================================================
+// 히트율 구성 (5.1 K1·K5) — 응답 때 붙인다
+// =============================================================================
+
+/**
+ * 문서 한 행의 히트율 구성. 히트율 = called ÷ denominator(K1). denominator 가 0 이면 사례 없음 — 숫자 0 으로 주어
+ * 필드가 없는 옛 서버 응답과 구분한다(K5). 표시(사례 n/10·사례 없음·% )는 웹이 정한다.
+ *  - called      : 불린 사람 턴 묶음 — 규칙이 있으면 규칙 판정의 called_turns(지침 적용 중 포함), 없으면 불린 턴 수.
+ *  - rule_miss   : 규칙 기반 놓침(강한 신호). 넓은 규칙(K9)은 판정으로만 세므로 0.
+ *  - judged_miss : 설명 매칭 후보 중 사람이 "맞음" 으로 판정한 것(miss_judgments, 기간·프로젝트 안).
+ */
+export interface DocRate {
+  called: number;
+  rule_miss: number;
+  judged_miss: number;
+  denominator: number;
+}
+
+export function docRate(row: Pick<DocHealthRow, 'turns' | 'rule'>, judgedMiss: number): DocRate {
+  const called = row.rule ? row.rule.called_turns : row.turns;
+  const ruleMiss = row.rule && !row.rule.broad ? row.rule.manual_turns : 0;
+  return { called, rule_miss: ruleMiss, judged_miss: judgedMiss, denominator: called + ruleMiss + judgedMiss };
+}
+
+/**
+ * docs[] 행마다 rate 를 붙인다. 판정 수는 캐시된 계산과 따로 매 요청 읽는다 — 판정 직후 캐시를 지우지 않아도 반영되게.
+ * @param judged countJudgedMisses 결과(`${kind}:${name}` → 맞음 수)
+ */
+export function withDocRates<T extends { docs: DocHealthRow[] }>(value: T, judged: ReadonlyMap<string, number>): T & { docs: Array<DocHealthRow & { rate: DocRate }> } {
+  return { ...value, docs: value.docs.map((d) => ({ ...d, rate: docRate(d, judged.get(`${d.kind}:${d.name}`) ?? 0) })) };
+}
