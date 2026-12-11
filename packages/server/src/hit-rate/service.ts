@@ -92,7 +92,7 @@ function computeDocsFlow(
     if (g) callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
   }
   return buildFlow({
-    groups: groups.map((g) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, calls: callsOf.get(g)! })),
+    groups: groups.map((g) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin, calls: callsOf.get(g)! })),
     // 자동 호출 대상이 아닌 문서(K2)의 놓침은 세지 않는다 — 개요·E4 와 같다.
     verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.manualOnly.has(t.doc))),
     ruledDocs: new Set(judged.result.rules.map((r) => r.doc)),
