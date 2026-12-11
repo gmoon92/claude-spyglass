@@ -297,6 +297,17 @@ export {
   type HitRateSkillRow,
   type HitRateBashRow,
 } from './queries/hit-rate/events';
+// 설명 매칭 놓침 후보 입력 읽기 (HR3a 5.1, 문서 건강 Worker 안) — 읽기 전용, 저장하지 않음
+export {
+  listMatchPrompts,
+  listMatchDocs,
+  getMatchDoc,
+  listMatchCalls,
+  listTurnToolCounts,
+  type MatchPromptRow,
+  type MatchDocRow,
+  type MatchCallRow,
+} from './queries/hit-rate/match-inputs';
 
 // 턴 단위 히트 요약 365일(5.1 E4, Migration 080) — 원천은 server hit-rate/judge.ts turns
 export {
