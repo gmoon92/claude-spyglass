@@ -16,13 +16,13 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { PATH_TOKEN, type DocCases, type JudgedCase, type PendingCase, type Verdict } from '../../../lib/docs-health-cases-api';
+import { PATH_TOKEN, type CaseExcluded, type DocCases, type JudgedCase, type PendingCase, type Verdict } from '../../../lib/docs-health-cases-api';
 import { sessionTurnPath } from '../../../app/browse-route';
 import { fmtDayTime } from '../../../lib/formatters';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { PrivacyGuard } from '../../../components/PrivacyGuard';
 import { ShellIcon, type ShellIconName } from '../../../app/shell/ShellIcon';
-import { DH_MASK_CLASS } from '../parts';
+import { BroadRuleTag, DH_MASK_CLASS } from '../parts';
 import type { DocCasesState } from './use-doc-cases';
 
 /** 판정 수가 이만큼 쌓이면 넣을 말이 믿을 만하다(시안 머리 '판정 n/10'). */
@@ -137,7 +137,7 @@ export function JudgeCard({ docName, cases, judge, undo, done, failed, onCopyDes
       {head(aside)}
       {doneLine}{failLine}
       <article className="dhd-card" data-turn={c.turn_id}>
-        <p className="dhd-q"><Question name={docName} /></p>
+        <p className="dhd-q"><Question name={docName} broad={c.source === 'broad-rule'} /></p>
         <p className="dhd-excerpt"><Excerpt c={c} /></p>
         <div className="dhd-turn-meta">
           <span className="data-num">{fmtDayTime(c.at)}</span>
@@ -150,7 +150,7 @@ export function JudgeCard({ docName, cases, judge, undo, done, failed, onCopyDes
             </button>
           ))}
         </div>
-        <DevDetails c={c} />
+        <DevDetails c={c} excluded={cases.excluded} />
         <div className="dhd-card-foot">
           <Link className="dhd-more" to={sessionTurnPath(c.session_id, c.turn_id)} data-action="open-turn">
             <ShellIcon name="chevron-right" className="dhd-icon" />{t('ui:docs-health.judge.card.open-turn')}
@@ -170,11 +170,15 @@ export function JudgeCard({ docName, cases, judge, undo, done, failed, onCopyDes
   );
 }
 
-/** "이 부탁에 {name} 이 불렸어야 했나요?" — 문서 이름만 굵게. 번역문 안 자리를 표지로 찾아 나눈다. */
-function Question({ name }: { name: string }): ReactElement {
+/**
+ * "이 부탁에 {name} 이 불렸어야 했나요?" — 문서 이름만 굵게. 번역문 안 자리를 표지로 찾아 나눈다.
+ * 넓은 규칙 사례(source broad-rule)는 발췌가 부탁이 아니라 명령이라 "이 명령을 실행할 때 …" 로 묻는다.
+ */
+function Question({ name, broad }: { name: string; broad: boolean }): ReactElement {
   const { t } = useTranslation();
   const MARK = '\u0000';
-  const [before, after = ''] = t('ui:docs-health.judge.card.question', { name: MARK }).split(MARK);
+  const key = broad ? 'ui:docs-health.judge.card.question-broad' : 'ui:docs-health.judge.card.question';
+  const [before, after = ''] = t(key, { name: MARK }).split(MARK);
   return <>{before}<b>{name}</b>{after}</>;
 }
 
@@ -215,14 +219,26 @@ export function highlight(text: string, words: string[]): ReactNode[] {
   return out;
 }
 
-/** 개발자 칸 — 겹침 점수·겹친 말(이름 그대로면 표지)·대신 한 일(도구 3개). */
-function DevDetails({ c }: { c: PendingCase }): ReactElement {
+/**
+ * 개발자 칸 — 겹침 점수·겹친 말(이름 그대로면 표지)·대신 한 일(도구 3개), 분모에서 뺀 수(문서 단위).
+ * 넓은 규칙 사례는 매칭을 하지 않아 점수 대신 '찾은 곳: 넓은 규칙' 을 보인다.
+ */
+function DevDetails({ c, excluded }: { c: PendingCase; excluded: CaseExcluded | null }): ReactElement {
   const { t } = useTranslation();
   const masked = usePrivacyAlias().masked;
   return (
     <dl className="dhd-dev">
-      <dt data-tip={t('ui:docs-health.judge.card.score-tip')}>{t('ui:docs-health.judge.card.score')}</dt>
-      <dd className="data-num">{c.score.toFixed(2)}{c.name_hit ? <> <span className="dhd-tag">{t('ui:docs-health.judge.card.name-hit')}</span></> : null}</dd>
+      {c.score === null ? (
+        <>
+          <dt>{t('ui:docs-health.judge.card.source')}</dt>
+          <dd><BroadRuleTag /></dd>
+        </>
+      ) : (
+        <>
+          <dt data-tip={t('ui:docs-health.judge.card.score-tip')}>{t('ui:docs-health.judge.card.score')}</dt>
+          <dd className="data-num">{c.score.toFixed(2)}{c.name_hit ? <> <span className="dhd-tag">{t('ui:docs-health.judge.card.name-hit')}</span></> : null}</dd>
+        </>
+      )}
       <dt>{t('ui:docs-health.judge.card.overlap')}</dt>
       <dd className={DH_MASK_CLASS}>
         {masked ? <PrivacyGuard kind="input">{null}</PrivacyGuard> : c.overlap.map((w) => <mark key={w} className="dhd-hit">{w}</mark>)}
@@ -235,6 +251,14 @@ function DevDetails({ c }: { c: PendingCase }): ReactElement {
               {c.instead_tools.map((x, k) => <li key={k} className={DH_MASK_CLASS}><PrivacyGuard kind="input">{x}</PrivacyGuard></li>)}
             </ol>
           </dd>
+        </>
+      ) : null}
+      {excluded ? (
+        <>
+          <dt data-tip={t('ui:docs-health.judge.card.excluded-auto-tip')}>{t('ui:docs-health.judge.card.excluded-auto')}</dt>
+          <dd className="data-num">{excluded.auto_turns.toLocaleString()}</dd>
+          <dt data-tip={t('ui:docs-health.judge.card.excluded-recall-tip')}>{t('ui:docs-health.judge.card.excluded-recall')}</dt>
+          <dd className="data-num">{excluded.recall_no_overlap.toLocaleString()}</dd>
         </>
       ) : null}
     </dl>
