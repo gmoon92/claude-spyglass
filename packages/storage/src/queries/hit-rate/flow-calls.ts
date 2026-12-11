@@ -15,6 +15,7 @@ import { ACTIVE_REQUEST_FILTER_SQL } from '../request/read';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
 import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
+import { stripToolNotices } from '@spyglass/types';
 import type { HitRateRange } from './events';
 
 export interface FlowCallRow {
@@ -59,7 +60,7 @@ export function listFlowCalls(db: Database, range: HitRateRange): FlowCallRow[] 
 export interface FlowTurnInfo {
   /** 별칭을 푼 프로젝트 이름. 없으면 null. */
   project: string | null;
-  /** 그 턴 첫 프롬프트 미리보기 앞 FLOW_EXCERPT_MAX 자(공백 하나로). 원문이 정리됐거나 못 풀면 null. */
+  /** 그 턴 첫 프롬프트 미리보기에서 도구 알림을 걷은 앞 FLOW_EXCERPT_MAX 자(공백 하나로). 원문이 정리됐거나 못 풀거나 알림뿐이면 null. */
   excerpt: string | null;
 }
 
@@ -98,7 +99,8 @@ export function listFlowTurnInfo(
     } catch {
       text = null;
     }
-    const flat = text?.replace(/\s+/g, ' ').trim() ?? '';
+    // 도구 알림(Orca 메일 알림)은 사람이 친 말이 아니다 — 걷은 글로 자르고, 알림뿐이면 발췌 없음(기획 1절 조건, 판정 발췌와 같은 규칙).
+    const flat = text == null ? '' : stripToolNotices(text).replace(/\s+/g, ' ').trim();
     const chars = Array.from(flat);
     out.set(`${r.session_id}\u0000${r.turn_id}`, {
       project: r.project,
