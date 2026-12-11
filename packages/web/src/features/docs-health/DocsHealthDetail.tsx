@@ -231,7 +231,10 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
         <span>{t('ui:docs-health.detail.rate-label')} <TurnBasis /></span>
         {/* 본 화면 표와 같은 비율 글자 — 분모 10 미만 '사례 n/10', 이상 'n%'(기획 K5). */}
         <strong className="dhd-big"><RuleRatioText rule={h} /></strong>
-        <p>{h.manual_turns === 0
+        {/* 분모 0(사례 없음, K5 보강)이면 아래 줄은 기간 글. */}
+        <p>{h.called_turns + h.manual_turns === 0
+          ? periodLabel
+          : h.manual_turns === 0
           ? t('ui:docs-health.detail.line.no-miss')
           : t('ui:docs-health.detail.line.called-of', { total: h.called_turns + h.manual_turns, called: h.called_turns })}</p>
       </div>

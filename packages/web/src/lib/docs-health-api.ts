@@ -365,18 +365,20 @@ export function parseDocsHealth(raw: unknown): DocsHealth | null {
 // ── 화면 판정 ─────────────────────────────────────────────────────────────────
 export type RuleRatio =
   | { kind: 'none' }
+  | { kind: 'empty' }
   | { kind: 'count'; called: number; total: number; needed: number }
   | { kind: 'rate'; rate: number; called: number; total: number };
 
 /**
- * 규칙 결과 → % 또는 사례 수. 분모(불린 턴 + 규칙 기반 놓침 턴)가 0 이면 none, RATE_MIN_CASES 미만이면
+ * 규칙 결과 → % 또는 사례 수. 규칙 결과가 없으면 none, 분모(불린 턴 + 규칙 기반 놓침 턴)가 0 이면 empty('사례 없음',
+ * K5 보강 2026-12-11), RATE_MIN_CASES 미만이면
  * count(화면은 '사례 {total}/{needed}'), 그 이상이면 rate.
  */
 export function ruleRatio(rule: Pick<DocRuleResult, 'called_turns' | 'manual_turns'> | null | undefined): RuleRatio {
   if (!rule) return { kind: 'none' };
   const called = rule.called_turns;
   const total = called + rule.manual_turns;
-  if (total <= 0) return { kind: 'none' };
+  if (total <= 0) return { kind: 'empty' };
   if (total < RATE_MIN_CASES) return { kind: 'count', called, total, needed: RATE_MIN_CASES };
   return { kind: 'rate', rate: called / total, called, total };
 }

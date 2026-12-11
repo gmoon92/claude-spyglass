@@ -48,9 +48,16 @@ describe('RuleRatioText', () => {
     expect(html).toContain('14');
     expect(html).toContain('%');
   });
-  it('규칙이 없거나 분모 0 은 빈 표시', () => {
+  it('규칙이 없으면 빈 표시', () => {
     expect(renderToStaticMarkup(<RuleRatioText rule={null} />)).toContain('data-ratio="none"');
-    expect(renderToStaticMarkup(<RuleRatioText rule={{ called_turns: 0, manual_turns: 0 }} />)).toContain('data-ratio="none"');
+  });
+  it('분모 0 은 흐린 사례 없음 + 툴팁(K5 보강), 사례 n/10 툴팁은 쓰지 않음', () => {
+    const html = renderToStaticMarkup(<RuleRatioText rule={{ called_turns: 0, manual_turns: 0 }} />);
+    expect(html).toContain('data-ratio="empty"');
+    expect(html).toContain('ui:docs-health.ratio.empty');
+    expect(html).toContain('ui:docs-health.ratio.empty-tip');
+    expect(html).toContain('dh-faint');
+    expect(html).not.toContain('ui:docs-health.ratio.cases-tip');
   });
 });
 

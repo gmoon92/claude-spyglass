@@ -4,7 +4,7 @@
  * 책임:
  *  - DocKindTag: 문서 종류 표지(스킬·에이전트·명령·옛 이름). 글리프는 문서 표와 같은 주 화면 아이콘 세트(ShellIcon) 16px(5.0.1 #5),
  *    옛 이름(ghost)은 경고 글리프. 이름은 언어리소스 `docs-health.kind.*`.
- *  - RuleRatioText: lib/docs-health-api ruleRatio 결과를 그린다 — 분모 10 미만 '사례 n/10'(기획 K5), 이상 'n%'.
+ *  - RuleRatioText: lib/docs-health-api ruleRatio 결과를 그린다 — 분모 0 '사례 없음', 10 미만 '사례 n/10'(기획 K5), 이상 'n%'.
  *    히트율에는 문턱 색을 칠하지 않는다(기획자 대장 결정 2026-12-11, 주의 색은 손볼 문서 표식에만).
  *  - BroadRuleTag: 한 단어 서명 규칙(broad) 꼬리표 — 색 없음, 사유는 툴팁(K9).
  *  - ManualOnlyTag: 자동 호출 대상이 아닌 문서(auto_invocable=false, K2) 꼬리표.
@@ -73,6 +73,10 @@ export function RuleRatioText({ rule }: { rule: Pick<DocRuleResult, 'called_turn
   const { t } = useTranslation();
   const r = ruleRatio(rule);
   if (r.kind === 'none') return <span className="dh-ratio dh-faint" data-ratio="none" aria-hidden="true">-</span>;
+  // 분모 0 — 이 기간에 불린 턴도 놓친 턴도 없다(K5 보강). 색 없이 흐리게, '사례 n/10' 툴팁은 1~9 에만.
+  if (r.kind === 'empty') {
+    return <span className="dh-ratio dh-faint" data-ratio="empty" data-tip={t('ui:docs-health.ratio.empty-tip')}>{t('ui:docs-health.ratio.empty')}</span>;
+  }
   if (r.kind === 'count') {
     return (
       <span className="dh-ratio dh-faint" data-ratio="count" data-tip={t('ui:docs-health.ratio.cases-tip', { needed: r.needed })}>

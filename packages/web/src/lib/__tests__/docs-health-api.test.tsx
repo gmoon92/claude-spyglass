@@ -111,9 +111,9 @@ describe('ruleRatio — 비율 또는 사례 수(기획 K5)', () => {
   it('기준은 10', () => {
     expect(RATE_MIN_CASES).toBe(10);
   });
-  it('규칙이 없거나 분모가 0 이면 none', () => {
+  it('규칙이 없으면 none, 규칙은 있는데 분모가 0 이면 empty(사례 없음, K5 보강)', () => {
     expect(ruleRatio(null)).toEqual({ kind: 'none' });
-    expect(ruleRatio({ called_turns: 0, manual_turns: 0 })).toEqual({ kind: 'none' });
+    expect(ruleRatio({ called_turns: 0, manual_turns: 0 })).toEqual({ kind: 'empty' });
   });
   it('분모가 10 미만이면 사례 수(사례 6/10)', () => {
     expect(ruleRatio({ called_turns: 4, manual_turns: 2 })).toEqual({ kind: 'count', called: 4, total: 6, needed: 10 });
