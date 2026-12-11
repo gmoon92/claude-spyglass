@@ -40,7 +40,8 @@ function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
       {rows.map((r) => (
         <div className={`storage-kv-row${r.secondary ? ' storage-kv-row--secondary' : ''}`} key={r.id} data-storage-row={r.id}>
           <dt className="storage-kv-label" data-tip={r.tipKey ? t(r.tipKey) : undefined}>{t(r.labelKey)}</dt>
-          <dd className={`storage-kv-value${r.tone ? ` storage-kv-value--${r.tone}` : ''}`}>{r.value ?? text(t, r.valueKey)}</dd>
+          {/* 글자 값(아직 정리 전·확인할 수 없음)은 본문 글꼴 — 고정폭이면 한글 글자 사이가 벌어진다(5.1 C9). */}
+          <dd className={`storage-kv-value${r.value == null ? ' storage-kv-value--text' : ''}${r.tone ? ` storage-kv-value--${r.tone}` : ''}`}>{r.value ?? text(t, r.valueKey)}</dd>
           <dd className="storage-kv-sub">{text(t, r.sub)}</dd>
         </div>
       ))}
