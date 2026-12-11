@@ -26,6 +26,7 @@ import {
   useLocation,
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
+import { useRetention } from '../lib/retention';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, pathToAppMode } from './app-mode-route';
 import { SESSION_ROUTE } from './browse-route';
 import { BrowseRouteSync } from './BrowseRouteSync';
@@ -62,6 +63,18 @@ export function AppModeSync(): null {
 
   // store → URL 방향은 없다(ADR-417 ADR-001 결정 1, CON-002): 레일이 주소로 바로 이동하고, store.appMode 는
   //   주소에서 파생만 한다.
+  return null;
+}
+
+/**
+ * 보관 일수를 알게 되면 저장된 기간 선택(cs.dateRange)을 한 번 맞춘다 — 보관 기간을 덮는 고정 선택지(보관 30일의 '최근 30일')는
+ *   기간 메뉴에서 숨기므로 '보관 기간 전체' 로 바꾼다(같은 범위라 결과 같음, 5.1 C5). 탐색·문서 건강 화면이 같은 store 를 쓰니 여기 한 곳.
+ * 렌더는 없다.
+ */
+export function RetentionRangeSync(): null {
+  const days = useRetention()?.days;
+  const fit = useAppStore((s) => s.fitRangeToRetention);
+  useEffect(() => { if (days != null) fit(days); }, [days, fit]);
   return null;
 }
 
@@ -118,6 +131,7 @@ export function App(): ReactElement {
   return (
     <BrowserRouter>
       <AppModeSync />
+      <RetentionRangeSync />
       <BrowseRouteSync />
       <AppShell>
         <AppRoutes />
