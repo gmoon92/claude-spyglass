@@ -57,7 +57,7 @@ import {
   diagnosticLines,
   type SheetLine,
 } from './sheet-logic';
-import { findStatusItem as findItem, useStatus } from '../../lib/status-api';
+import { findStatusItem as findItem, requestStatusRefresh, useStatus } from '../../lib/status-api';
 import { useAsyncResource } from './use-settings-diag';
 import { LangSwitcher } from '../../components/LangSwitcher';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
@@ -232,19 +232,21 @@ export function SettingsSheet({
   const [graphConfirm, setGraphConfirm] = useState<string | null>(null);
 
   // [고치기]·되돌리기 뒤 — 바뀐 파일 기준으로 다시 읽는다. 버전은 그대로라 다시 확인하지 않는다(GitHub 호출 아낌).
+  // 상태는 status.refresh 가 아니라 requestStatusRefresh — 상단 줄(useTopStatus)도 따로 useStatus 를 쥐고 있어서
+  // 이 화면 것만 다시 읽으면 상단 칩이 60초 주기까지 고치기 전 상태로 남는다(5.1 C1, R3). 이 화면의 useStatus 도 같은 이벤트로 다시 읽는다.
   const reload = useCallback(() => {
-    status.refresh({ fresh: true });
+    requestStatusRefresh();
     bundle.refetch();
     storage.refetch();
     hookUndo.refetch();
     proxyUndo.refetch();
-  }, [status.refresh, bundle.refetch, storage.refetch, hookUndo.refetch, proxyUndo.refetch]);
+  }, [bundle.refetch, storage.refetch, hookUndo.refetch, proxyUndo.refetch]);
 
-  // [다시 확인] — 파일을 직접 고친 뒤나 "확인 실패" 를 보고 누른다. 버전 조회가 끝나면 상태를 한 번 더 새로 읽는다.
+  // [다시 확인] — 파일을 직접 고친 뒤나 "확인 실패" 를 보고 누른다. 버전 조회가 끝나면 상태를 한 번 더 새로 읽는다(상단 버전 배지도 같이).
   const recheck = useCallback(() => {
     reload();
-    void recheckVersion().then(() => status.refresh({ fresh: true }), () => {});
-  }, [reload, recheckVersion, status.refresh]);
+    void recheckVersion().then(() => requestStatusRefresh(), () => {});
+  }, [reload, recheckVersion]);
 
   // ── 줄 만들기 ───────────────────────────────────────────────────────────────
   const lines = useMemo(() => {
