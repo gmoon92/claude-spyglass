@@ -10,11 +10,10 @@
  *   받음 { type: 'close' } → DB 를 닫고 스스로 끝난다(실행기 stop — terminate 를 쓰지 않는 이유는 worker-runner.ts).
  *   DB 는 읽기 전용 핸들 하나를 열어 두고 다시 쓴다 — 푼 Bash 명령 메모(hit-rate/service, DB 별 WeakMap)가 Worker 안에 남는다.
  *
- * 의존성: hit-rate/service computeRuleMisses, docs-health/overview buildDocsOverview·mergeDocsHealth.
+ * 의존성: hit-rate/service computeDocsHealth(규칙 놓침 + 개요 + 설명 매칭 놓침 후보)·computeTurnHits(턴 단위 히트 요약, E4).
  */
 import { Database } from 'bun:sqlite';
-import { computeRuleMisses, computeTurnHits } from '../hit-rate/service';
-import { buildDocsOverview, mergeDocsHealth } from './overview';
+import { computeDocsHealth, computeTurnHits } from '../hit-rate/service';
 
 declare const self: Worker;
 
@@ -43,9 +42,7 @@ self.onmessage = (event: MessageEvent<ComputeMessage | { type: 'close' }>) => {
   const { id, op = 'docs-health', dbPath, range, now } = event.data;
   try {
     const conn = dbFor(dbPath);
-    const value = op === 'turn-hits'
-      ? computeTurnHits(conn, range, now)
-      : mergeDocsHealth(computeRuleMisses(conn, range, now), buildDocsOverview(conn, range, now));
+    const value = op === 'turn-hits' ? computeTurnHits(conn, range, now) : computeDocsHealth(conn, range, now);
     self.postMessage({ id, ok: true, value });
   } catch (err) {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) });

@@ -6,7 +6,7 @@
  *         모르는 doc_id·찾을 수 없는 턴 404, verdict 가 yes|no|unknown 밖이면 400.
  *  DELETE /api/docs-health/verdicts?turn_id=&doc_id= → 200 { success: true, data: { deleted } } (없어도 200).
  *  응답 봉투는 다른 /api 와 같다(routes/_shared jsonResponse — 실패는 { success: false, error }).
- *  GET    /api/docs-health — docs[].rate = { called, rule_miss, judged_miss, denominator } 를 모든 행에 준다(K5 계약:
+ *  GET    /api/docs-health — docs[].rate = { called, rule_miss, recall_miss, judged_miss, denominator } 를 모든 행에 준다(K5 계약:
  *         분모 0 도 숫자 0 으로 — 필드가 없으면 옛 서버). judged_miss 는 응답 때 붙여 판정 직후 캐시를 지우지 않아도 반영된다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
@@ -121,9 +121,9 @@ describe('GET /api/docs-health — docs[].rate (K1·K5)', () => {
     clearDocsHealthCache();
     await call('DELETE', `/api/docs-health/verdicts?turn_id=s1-T3&doc_id=${commitId}`);
     const { body } = await call('GET', '/api/docs-health');
-    for (const d of body.data.docs) expect(Object.keys(d.rate).sort()).toEqual(['called', 'denominator', 'judged_miss', 'rule_miss']);
-    expect(docRow(body, 'tidy').rate).toEqual({ called: 0, rule_miss: 0, judged_miss: 0, denominator: 0 });
-    expect(docRow(body, 'commit').rate).toEqual({ called: 1, rule_miss: 1, judged_miss: 0, denominator: 2 });
+    for (const d of body.data.docs) expect(Object.keys(d.rate).sort()).toEqual(['called', 'denominator', 'judged_miss', 'recall_miss', 'rule_miss']);
+    expect(docRow(body, 'tidy').rate).toEqual({ called: 0, rule_miss: 0, recall_miss: 0, judged_miss: 0, denominator: 0 });
+    expect(docRow(body, 'commit').rate).toEqual({ called: 1, rule_miss: 1, recall_miss: 0, judged_miss: 0, denominator: 2 });
   });
 
   it('판정 "맞음" 은 분모에 더해지고, 캐시된 응답에도 바로 반영된다', async () => {
@@ -132,7 +132,7 @@ describe('GET /api/docs-health — docs[].rate (K1·K5)', () => {
     await call('POST', '/api/docs-health/verdicts', { turn_id: 's1-T3', doc_id: commitId, verdict: 'yes' });
     const { body } = await call('GET', '/api/docs-health');
     expect(body.meta.cached).toBe(true);
-    expect(docRow(body, 'commit').rate).toEqual({ called: 1, rule_miss: 1, judged_miss: 1, denominator: 3 });
+    expect(docRow(body, 'commit').rate).toEqual({ called: 1, rule_miss: 1, recall_miss: 0, judged_miss: 1, denominator: 3 });
   });
 
   it('"아님"·"모름" 은 분모에 들어가지 않는다', async () => {

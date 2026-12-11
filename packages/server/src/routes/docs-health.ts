@@ -17,7 +17,7 @@
  *                    "턴" 은 사람 턴 묶음. evidence = [{ session_id, turn_id, at, command_excerpt }]
  *     rule_summary : { human_turns, auto_only_turns, unknown_turns, decoded_commands }
  *     docs·summary·ghost·cleanup : 문서 건강 개요(실제 파일 하나에 한 행, 규칙 결과는 docs[].rule) — docs-health/overview.ts
- *     docs[].rate : { called, rule_miss, judged_miss, denominator } — 히트율 구성(5.1 K1). 모든 행에 있고 사례가 없으면
+ *     docs[].rate : { called, rule_miss, recall_miss, judged_miss, denominator } — 히트율 구성(5.1 K1, overview docRate). 모든 행에 있고 사례가 없으면
  *                   denominator 0(필드가 없으면 옛 서버 — K5 구분). judged_miss 는 판정 표(083)를 응답 때 읽는다(캐시 아님).
  *     project_alias_no : { [project_name]: n } — 가리기 별칭 '프로젝트 n' 번호(5.0.1 E5). 걸린 프로젝트·규칙 범위·저장소 루트
  *                        (루트의 마지막 폴더 이름 = project_name)를 화면이 별칭으로 그린다. 캐시 값이 아니라 응답 때 붙인다.
@@ -37,9 +37,9 @@ import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 /** 기본 기간 30일(ADR-009 5 — 응답 시간 통과 기준도 이 기간으로 잰다). */
-const DEFAULT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+export const DEFAULT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
-function numParam(url: URL, key: string): number | undefined {
+export function numParam(url: URL, key: string): number | undefined {
   const raw = url.searchParams.get(key);
   if (raw === null || raw === '') return undefined;
   const n = Number(raw);
@@ -47,7 +47,7 @@ function numParam(url: URL, key: string): number | undefined {
 }
 
 /** 캐시 키 — 요청 매개변수 그대로(기본 기간이면 'default'). 예열과 라우트가 같은 키를 써야 예열이 맞는다. */
-function cacheKeyOf(fromParam?: number, toParam?: number, project?: string): string {
+export function cacheKeyOf(fromParam?: number, toParam?: number, project?: string): string {
   return `${fromParam ?? 'default'}|${toParam ?? 'now'}|${project ?? ''}`;
 }
 
@@ -77,9 +77,11 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   const started = Date.now();
   const state = getDocsHealthState(db, cacheKey, { from, to, project }, now);
   // 캐시 값에 응답 때 붙이는 것: 가리기 번호, 문서별 히트율 구성(판정 수는 캐시하지 않는다 — K1).
+  // miss(설명 매칭 놓침 후보, 원문 발췌 포함)는 문서별 cases 응답만 쓴다 — 개요 응답에 싣지 않는다.
   const respond = (value: DocsHealthResult) => {
+    const { miss: _miss, ...rest } = value;
     const judged = countJudgedMisses(db, { fromTs: value.range.from, toTs: value.range.to, project });
-    return { ...withDocRates(value, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
+    return { ...withDocRates(rest, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
   };
   switch (state.status) {
     case 'computing':

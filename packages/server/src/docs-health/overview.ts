@@ -77,6 +77,13 @@ export interface DocHealthRow {
   actual_models: Array<{ model: string; runs: number }>;
   /** 규칙 기반 놓침 결과(mergeDocsHealth 뒤). 규칙이 없는 문서는 null. */
   rule: DocRuleResult | null;
+  /**
+   * 다시 부름 — 안 불린 묶음 바로 다음에 `/이름` 으로 직접 부른 수(강한 신호, 5.1 K1 분모). 놓침 후보 계산
+   * (hit-rate/miss-service attachMissCandidates) 뒤에 채운다. 개요만 만든 단계에서는 없다.
+   */
+  recall_miss?: number;
+  /** 이 문서를 쓸 수 있었던 사람 턴 묶음 중 불린 수(놓침 후보 계산 뒤). 후보 계산 대상이 아닌 문서는 없다. */
+  called_groups?: number;
 }
 
 export interface DocsHealthSummary {
@@ -260,21 +267,35 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
 /**
  * 문서 한 행의 히트율 구성. 히트율 = called ÷ denominator(K1). denominator 가 0 이면 사례 없음 — 숫자 0 으로 주어
  * 필드가 없는 옛 서버 응답과 구분한다(K5). 표시(사례 n/10·사례 없음·% )는 웹이 정한다.
- *  - called      : 불린 사람 턴 묶음 — 규칙이 있으면 규칙 판정의 called_turns(지침 적용 중 포함), 없으면 불린 턴 수.
+ *  - called      : 불린 사람 턴 묶음 — 규칙이 있으면 규칙 판정의 called_turns(지침 적용 중 포함), 없으면 놓침 후보
+ *                  계산이 센 불린 묶음 수(called_groups), 그것도 없으면 불린 턴 수. 다시 부른 `/이름` 묶음은 뺀다(아래).
  *  - rule_miss   : 규칙 기반 놓침(강한 신호). 넓은 규칙(K9)은 판정으로만 세므로 0.
+ *  - recall_miss : 다시 부름(강한 신호) — 안 불린 묶음 바로 다음에 `/이름` 으로 부른 것. 그 `/이름` 묶음은 앞 묶음의 놓침을
+ *                  손으로 메운 것이라 called 에서 뺀다(한 부탁을 불림 1·놓침 1 로 두 번 세지 않게 — 메타 조수와 합의).
  *  - judged_miss : 설명 매칭 후보 중 사람이 "맞음" 으로 판정한 것(miss_judgments, 기간·프로젝트 안).
  */
 export interface DocRate {
   called: number;
   rule_miss: number;
+  recall_miss: number;
   judged_miss: number;
   denominator: number;
 }
 
-export function docRate(row: Pick<DocHealthRow, 'turns' | 'rule'>, judgedMiss: number): DocRate {
-  const called = row.rule ? row.rule.called_turns : row.turns;
+export function docRate(
+  row: Pick<DocHealthRow, 'turns' | 'rule' | 'recall_miss' | 'called_groups'>,
+  judgedMiss: number,
+): DocRate {
+  const recallMiss = row.recall_miss ?? 0;
+  const called = Math.max(0, (row.rule ? row.rule.called_turns : (row.called_groups ?? row.turns)) - recallMiss);
   const ruleMiss = row.rule && !row.rule.broad ? row.rule.manual_turns : 0;
-  return { called, rule_miss: ruleMiss, judged_miss: judgedMiss, denominator: called + ruleMiss + judgedMiss };
+  return {
+    called,
+    rule_miss: ruleMiss,
+    recall_miss: recallMiss,
+    judged_miss: judgedMiss,
+    denominator: called + ruleMiss + recallMiss + judgedMiss,
+  };
 }
 
 /**

@@ -24,6 +24,8 @@ import { judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgeRes
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
+import { attachMissCandidates, computeMissCandidates } from './miss-service';
+import type { MissCandidatesResult } from './miss-candidates';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -51,8 +53,17 @@ export interface RuleMissesResult {
   };
 }
 
-/** GET /api/docs-health 응답 data — 규칙 기반 놓침(HR2) 필드에 문서 건강 필드를 더한 것. */
-export type DocsHealthResult = RuleMissesResult & DocsOverview;
+/**
+ * 문서 건강 계산 결과 — 규칙 기반 놓침(HR2) 필드 + 문서 건강 필드 + 설명 매칭 놓침 후보(HR3a, 5.1).
+ * `miss` 는 GET /api/docs-health/docs/:docId/cases 가 쓰는 서버 안 값이다 — /api/docs-health 응답에서는 뺀다(원문 발췌가 들어 있다).
+ */
+export type DocsHealthResult = RuleMissesResult & DocsOverview & { miss: MissCandidatesResult };
+
+/** 문서 건강 한 번 계산(캐시 없음) — 동기 경로(getDocsHealth)와 Worker(docs-health/compute-worker)가 같이 쓴다. */
+export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
+  const merged = mergeDocsHealth(computeRuleMisses(db, range, now), buildDocsOverview(db, range, now));
+  return attachMissCandidates(merged, computeMissCandidates(db, range));
+}
 
 const cache = new Map<string, { at: number; value: DocsHealthResult }>();
 
@@ -385,7 +396,7 @@ export function getDocsHealth(
 ): { value: DocsHealthResult; cached: boolean } {
   const hit = cache.get(cacheKey);
   if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { value: hit.value, cached: true };
-  const value = mergeDocsHealth(computeRuleMisses(db, range, now), buildDocsOverview(db, range, now));
+  const value = computeDocsHealth(db, range, now);
   cache.set(cacheKey, { at: now, value });
   return { value, cached: false };
 }
