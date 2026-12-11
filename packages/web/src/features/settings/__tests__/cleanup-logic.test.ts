@@ -2,7 +2,7 @@
  * cleanup-logic.test.ts — 오래된 기록 정리 창(5.1 B1) 판정. 시안 review-v4.js cleanupDialog()(기획 검토 1회 반영본).
  */
 import { describe, expect, it } from 'vitest';
-import { cleanupScreen, firstCleanupDays, stepStates } from '../cleanup-logic';
+import { cleanupScreen, firstCleanupDays, stepStates, tooLargeAdvice } from '../cleanup-logic';
 import type { CleanupJob, CleanupPeriodPreview } from '../cleanup-api';
 
 const period = (days: number, sessions: number): CleanupPeriodPreview => ({
@@ -44,5 +44,14 @@ describe('stepStates — 진행 단계 셋', () => {
   });
   it('백업을 건너뛴 작업은 1단계가 건너뜀', () => {
     expect(stepStates(job({ step: 2, backup_skipped: true }))).toEqual(['skipped', 'now', 'wait']);
+  });
+});
+
+describe('tooLargeAdvice — 한도 넘을 때 둘째 줄', () => {
+  it('한도 안에 드는 더 긴 선택지(지울 세션 있음)가 있으면 longer, 없으면 no-split', () => {
+    const p = (days: number, sessions: number, too_large: boolean): CleanupPeriodPreview => ({ ...period(days, sessions), too_large });
+    expect(tooLargeAdvice([p(7, 41, true), p(30, 3, false), p(90, 0, false)], 7)).toBe('longer');
+    expect(tooLargeAdvice([p(7, 41, true), p(30, 3, true), p(90, 0, false)], 7)).toBe('no-split'); // 90일은 지울 것 없음
+    expect(tooLargeAdvice([p(7, 41, true), p(30, 3, true), p(90, 2, true)], 90)).toBe('no-split');
   });
 });

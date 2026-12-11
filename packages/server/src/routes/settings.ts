@@ -28,7 +28,7 @@
  *   GET  /api/settings/storage               — 저장 공간(항목별 크기·하루 증가·마지막 자동 정리, 4.17 F30) + cleanup_job(진행 중 정리)
  *   GET  /api/settings/storage/cleanup       — 오래된 기록 정리 미리보기(7·30·90일 한 번에·백업 가능 여부·자동 정리 값·작업 상태, 5.1 B1)
  *   POST /api/settings/storage/cleanup       — 정리 시작 { days, cutoff, confirm_no_backup } → 202 { job }. 단계는 job.step(1 백업·2 지우기·3 공간)
- *                                              400 bad_days · 409 busy | stale_preview | backup_unavailable
+ *                                              400 bad_days · 409 busy | stale_preview | backup_unavailable | too_large(행 수 한도)
  *   POST /api/settings/storage/cleanup/reclaim — 3단계(공간 되찾기)만 다시 → 202 { job } · 409 busy
  *   GET  /api/settings/storage/cleanup/job   — 작업 상태만 { job } (진행 중 1.5초마다 읽는 가벼운 길 — 크기·CAS 통계를 재지 않는다)
  *   GET  /api/settings/retention             — 보관 기간 { days, summaryDays } (F12). diag 는 버전 확인 등으로 무거워
@@ -185,7 +185,7 @@ export async function settingsRouter(
     }
     if (path === '/api/settings/storage/cleanup' && method === 'POST') {
       const body = (await req.json().catch(() => ({}))) as { days?: unknown; cutoff?: unknown; confirm_no_backup?: unknown };
-      const r = startCleanup(db, { days: body.days, cutoff: body.cutoff, confirmNoBackup: body.confirm_no_backup });
+      const r = await startCleanup(db, { days: body.days, cutoff: body.cutoff, confirmNoBackup: body.confirm_no_backup });
       return r.ok ? jsonResponse({ success: true, data: { job: r.job } }, 202) : jsonResponse({ success: false, error: r.error }, r.status);
     }
     if (path === '/api/settings/storage/cleanup/job' && method === 'GET') {

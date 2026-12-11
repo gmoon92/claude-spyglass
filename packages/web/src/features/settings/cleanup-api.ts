@@ -38,19 +38,23 @@ export interface CleanupPeriodPreview {
   oldest_at: number | null;
   estimated_bytes: number;
   after_bytes: number | null;
+  /** 한 번에 지우기에는 행이 너무 많다(서버 한도). 옛 서버는 없다. */
+  too_large?: boolean;
 }
 
 export interface CleanupPreview {
   generated_at: number;
   total_bytes: number | null;
   periods: CleanupPeriodPreview[];
+  /** 한도를 넘는 선택지가 하나라도 있나. 옛 서버는 없다. */
+  too_large?: boolean;
   backup: { possible: boolean; needed_bytes: number; free_bytes: number | null; path: string };
   auto: { retention_days: number; last_cleanup: unknown; next_after: number };
   job: CleanupJob | null;
 }
 
 /** 시작 거절 이유(server StartError). */
-export type CleanupStartError = 'bad_days' | 'busy' | 'stale_preview' | 'backup_unavailable';
+export type CleanupStartError = 'bad_days' | 'busy' | 'stale_preview' | 'backup_unavailable' | 'too_large';
 
 export type CleanupStartResult = { ok: true; job: CleanupJob } | { ok: false; error: CleanupStartError | 'network' };
 

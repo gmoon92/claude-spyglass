@@ -39,6 +39,23 @@ const PREVIEW_MAX_AGE_MS = DAY_MS;
 /** 백업에 필요한 여유 — 쓰는 크기 × 1.1(full VACUUM 디스크 가드와 같은 여유, storage runtime/vacuum.ts). */
 const BACKUP_SPACE_FACTOR = 1.1;
 export const BACKUP_FILE = 'before-cleanup.db';
+/**
+ * 한 번에 지울 수 있는 행 수(요청·프록시 요청·이벤트 합) — 서버 상수 하나, 설정 키 없음(개발 대장 결정, 5.1.0).
+ * 2단계는 한 트랜잭션이라 지우는 동안 쓰기 잠금을 잡는다. 운영 사본에서 약 1만 행/초였으므로 4만 행이면 4초 남짓 —
+ * 메인 스레드 쓰기의 busy_timeout(5초, storage schema.ts) 안에 든다. 넘으면 그동안 온 훅 쓰기가 SQLITE_BUSY 로 실패한다.
+ * 나눠 지우기는 5.2.
+ */
+export const CLEANUP_MAX_ROWS = 40_000;
+let rowLimit = CLEANUP_MAX_ROWS;
+
+/** 테스트용 — 한도를 바꾼다(null = 기본). */
+export function setCleanupRowLimit(next: number | null): void {
+  rowLimit = next ?? CLEANUP_MAX_ROWS;
+}
+
+const rowsOf = (p: { rows: { requests: number; proxy_requests: number; claude_events: number } }): number =>
+  p.rows.requests + p.rows.proxy_requests + p.rows.claude_events;
+
 /** Worker 작업 하나의 시간 한도 — 수 GB 백업도 들어가게 넉넉히. 넘으면 그 단계 실패. */
 const OP_TIMEOUT_MS = 10 * 60_000;
 
@@ -80,12 +97,16 @@ export interface CleanupPeriodPreview {
   estimated_bytes: number;
   /** 정리 뒤 예상 저장 크기(전체 - 추정). 전체를 잴 수 없으면 null. */
   after_bytes: number | null;
+  /** 한 번에 지우기에는 행이 너무 많다(CLEANUP_MAX_ROWS) — 화면은 단추를 끄고 행 수는 말하지 않는다. */
+  too_large: boolean;
 }
 
 export interface CleanupPreview {
   generated_at: number;
   total_bytes: number | null;
   periods: CleanupPeriodPreview[];
+  /** 한도를 넘는 선택지가 하나라도 있나. */
+  too_large: boolean;
   backup: {
     possible: boolean;
     /** 백업 크기 추정(DB 가 쓰는 페이지). */
@@ -103,7 +124,7 @@ export interface CleanupPreview {
   job: CleanupJob | null;
 }
 
-export type StartError = 'bad_days' | 'busy' | 'stale_preview' | 'backup_unavailable';
+export type StartError = 'bad_days' | 'busy' | 'stale_preview' | 'backup_unavailable' | 'too_large';
 export type StartResult = { ok: true; job: CleanupJob } | { ok: false; status: 400 | 409; error: StartError };
 
 // -----------------------------------------------------------------------------
@@ -239,8 +260,10 @@ export async function getCleanupPreview(db: Database, now: number = Date.now()):
         oldest_at: p.oldest_at,
         estimated_bytes: estimated,
         after_bytes: total == null ? null : Math.max(0, total - estimated),
+        too_large: rowsOf(p) > rowLimit,
       };
     }),
+    too_large: result.periods.some((p) => rowsOf(p) > rowLimit),
     backup: { possible: space.possible, needed_bytes: result.used_bytes, free_bytes: space.free, path: displayPath(dirname(backupTarget(dbPath))) + '/' },
     auto: { retention_days: getRetentionDays(), last_cleanup: readLastCleanup(db), next_after: nextUtcMidnight(now) },
     job: currentCleanupJob(),
@@ -335,6 +358,8 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
     try {
       const recount = (await opRunner({ op: 'preview', dbPath, cutoffs: [j.cutoff] })) as PreviewOpResult;
       j.expected_sessions = recount.periods[0]?.sessions ?? null;
+      // 시작 뒤 기록이 늘어 한도를 넘었으면 지우지 않는다(시작 때 이미 셌다 — 드문 경우).
+      if (recount.periods[0] && rowsOf(recount.periods[0]) > rowLimit) throw new Error('too_large');
       const r = (await opRunner({ op: 'remove', dbPath, cutoff: j.cutoff })) as RemoveOpResult;
       j.deleted_sessions = r.sessions;
     } catch (err) {
@@ -365,12 +390,13 @@ function newJob(days: number, cutoff: number, now: number, reclaimOnly: boolean)
  *
  * @param cutoff 미리보기가 준 기준선. 없으면 지금 - days. 선택한 기간보다 최근이거나 하루 넘게 지난 기준선은 받지 않는다.
  * @param confirmNoBackup 백업할 공간이 없을 때 "백업 없이 지우기" 를 사용자가 고른 경우만 true.
+ * 시작 전에 지울 행을 다시 세어 한도(CLEANUP_MAX_ROWS)를 넘으면 409 too_large — 아무것도 지우지 않는다.
  */
-export function startCleanup(
+export async function startCleanup(
   db: Database,
   input: { days: unknown; cutoff?: unknown; confirmNoBackup?: unknown },
   now: number = Date.now(),
-): StartResult {
+): Promise<StartResult> {
   const days = Number(input.days);
   if (!CLEANUP_PERIODS.includes(days as CleanupPeriod)) return { ok: false, status: 400, error: 'bad_days' };
   const latest = now - days * DAY_MS;
@@ -380,7 +406,18 @@ export function startCleanup(
   }
   const space = backupSpace(db.filename, usedBytes(db));
   if (!space.possible && input.confirmNoBackup !== true) return { ok: false, status: 409, error: 'backup_unavailable' };
+  // 표지를 먼저 잡고 센다 — 세는 사이 다른 정리가 끼어들지 않게. 넘거나 세지 못하면 풀고 돌아간다.
   if (!acquireCleanupLock('manual')) return { ok: false, status: 409, error: 'busy' };
+  try {
+    const counted = (await opRunner({ op: 'preview', dbPath: db.filename, cutoffs: [cutoff] })) as PreviewOpResult;
+    if (counted.periods[0] && rowsOf(counted.periods[0]) > rowLimit) {
+      releaseCleanupLock('manual');
+      return { ok: false, status: 409, error: 'too_large' };
+    }
+  } catch (err) {
+    releaseCleanupLock('manual');
+    throw err;
+  }
 
   const j = newJob(days, cutoff, now, false);
   j.backup_skipped = !space.possible;

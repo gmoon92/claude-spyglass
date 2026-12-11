@@ -53,3 +53,11 @@ export function cleanupDiagText(job: CleanupJob): string {
     `error: ${job.error ?? 'unknown'}`,
   ].join('\n');
 }
+
+/**
+ * 고른 기간이 한도를 넘을 때 둘째 줄 — 한도 안에 드는 더 긴 선택지(지울 세션이 있는)가 있으면 그것부터 지우라고,
+ * 없으면(90일도 넘음) 이 화면에서는 나눠 지울 수 없다고(기획 확정 문구 msg_d82853904326, 나눠 지우기는 5.2).
+ */
+export function tooLargeAdvice(periods: CleanupPeriodPreview[], days: number): 'longer' | 'no-split' {
+  return periods.some((p) => p.days > days && !p.too_large && p.sessions > 0) ? 'longer' : 'no-split';
+}
