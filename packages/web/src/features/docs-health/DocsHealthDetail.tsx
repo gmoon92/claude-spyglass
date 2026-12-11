@@ -31,6 +31,8 @@ import { HitRate51 } from './judge/HitRate51';
 import { InterruptCount } from './interrupt-count';
 import { JudgeCard, JudgedLog } from './judge/JudgeCard';
 import { buildDescRequest, buildImproveRequest, Suggest51, useMasker } from './judge/Suggest51';
+import { DocEffectLine, DocEffectSection, useDocEffect } from './judge/DocEffect';
+import { ProjectCompare } from './ProjectCompare';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
@@ -130,7 +132,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
           <>
             {cases.status === 'ready' && cases.data && !isUnused(m) ? (
               // 5.1 순서(시안, 데이터 중요도): 히트율 → 판정 카드 → 넣을 말 → 효과 → 근거 → 규칙 출처 → 판정 기록 → 정보.
-              <Evidence51 m={m} data={data} cases={cases} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
+              <Evidence51 m={m} data={data} docId={docId} project={project} cases={cases} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
             ) : (
               // 5.1 응답 전·옛 서버(404)·읽지 못함은 5.0 판정 칸 — 5.1 칸이 오면 같은 자리를 바꾼다(빈 자리로 깜박이지 않게).
               <Verdict m={m} data={data} />
@@ -153,10 +155,16 @@ function isUnused(m: DocDetailModel): boolean {
   return m.row.calls === 0 && m.row.unused_days != null && !m.hit;
 }
 
-/** 5.1 위쪽 묶음 — 히트율·판정 카드·넣을 말. 판정 기록은 규칙 출처 뒤(본문이 그린다). */
-function Evidence51({ m, data, cases, path, logOpen, setLogOpen }: {
+/**
+ * 5.1 위쪽 묶음 — 제때 불림·판정 카드·넣을 말·고친 뒤 효과·프로젝트 비교. 판정 기록은 규칙 출처 뒤(본문이 그린다).
+ * 효과는 한 번 읽어 두 자리에 나눈다: 표본 부족·기다림은 제때 불림 칸 맨 아래 한 줄, 비교가 되면 넣을 말 다음 절(시안 rel=5.1).
+ * 프로젝트 비교는 문서 하나 단위 API(/docs/:id/projects)라 효과 다음에 둔다.
+ */
+function Evidence51({ m, data, docId, project, cases, path, logOpen, setLogOpen }: {
   m: DocDetailModel;
   data: DocsHealth;
+  docId: number;
+  project: string | null;
   cases: ReturnType<typeof useDocCases>;
   path: string | null;
   logOpen: boolean;
@@ -164,6 +172,7 @@ function Evidence51({ m, data, cases, path, logOpen, setLogOpen }: {
 }): ReactElement | null {
   const { t } = useTranslation();
   const masker = useMasker();
+  const effect = useDocEffect(docId, project).data;
   const days = Math.max(1, Math.round((data.range.to - data.range.from) / 86_400_000));
   const period = useDocsHealthPeriodLabel(days, 'ui:docs-health.detail.period');
   const c = cases.data;
@@ -180,7 +189,9 @@ function Evidence51({ m, data, cases, path, logOpen, setLogOpen }: {
         period={period}
         hasRule={m.rules.length > 0}
         interruptCell={<InterruptCount value={m.row.interrupts} since={data.overview?.interrupts_since ?? null} />}
-      />
+      >
+        {effect ? <DocEffectLine effect={effect} /> : null}
+      </HitRate51>
       <JudgeCard
         docName={m.row.name}
         cases={c}
@@ -192,6 +203,8 @@ function Evidence51({ m, data, cases, path, logOpen, setLogOpen }: {
         onOpenLog={() => { setLogOpen(true); scrollTo('dhd-log'); }}
       />
       <Suggest51 cases={c} request={request} onToJudge={() => scrollTo('dhd-judge')} />
+      {effect ? <DocEffectSection effect={effect} /> : null}
+      <ProjectCompare docId={docId} docName={m.row.name} query={{ from: data.range.from, to: data.range.to, project }} aliasNos={data.project_alias_no ?? {}} />
     </>
   );
 }

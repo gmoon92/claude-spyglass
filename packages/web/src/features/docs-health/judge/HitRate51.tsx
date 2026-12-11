@@ -6,7 +6,7 @@
  *    분모 0 '사례 없음', 1~9 '사례 n/10'(K5), 10 이상 '%'. 문턱 색은 칠하지 않는다(K10).
  *  - 구성 칸 3(불림·규칙 놓침·판정 놓침) + 칸 2(오발·보류). 규칙 놓침 칸 = 규칙 기반 놓침 + 다시 부름(강한 신호).
  *  - 자동 호출 대상이 아닌 문서(K2, 명령 포함)는 히트율 대신 직접 호출 수와 안내.
- *  - children 자리: 표본 부족 효과 한 줄(DocEffectBlock, 효과·비교 팀원 몫)과 ops 의 중단 칸이 붙는다.
+ *  - children 자리: 표본 부족 효과 한 줄(judge/DocEffect DocEffectLine, 패널이 넣음)과 ops 의 중단 칸이 붙는다.
  *
  * 의존성: react-i18next, lib/docs-health-cases-api(caseRate·DocCases), lib/formatters, app/shell/ShellIcon.
  */
