@@ -1,9 +1,9 @@
 {
+  "close": "Close",
+  "formatters.days-ago": "{{n}}d ago",
+  "formatters.hours-ago": "{{n}}h ago",
   "formatters.just-now": "just now",
   "formatters.minutes-ago": "{{n}}m ago",
-  "formatters.hours-ago": "{{n}}h ago",
-  "formatters.days-ago": "{{n}}d ago",
-  "close": "Close",
   "token-confidence-error": "Token confidence error (collection failed)",
   "token-confidence-low": "Low token confidence (couldn't read the conversation record, or used the proxy value instead)"
 }
