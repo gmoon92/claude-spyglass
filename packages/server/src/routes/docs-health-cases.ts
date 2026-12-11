@@ -1,0 +1,86 @@
+/**
+ * GET /api/docs-health/docs/:docId/cases 라우트 — 문서 하나의 판정 대기·판정 기록·히트율 구성 (HR3a 5.1)
+ *
+ * @description
+ *   변경 이유: "놓쳤을 만한 부탁을 사람이 판정한다" 는 5.1 기획(hitrate-plan 1절, K1·K2·K4·K9). 계산은 문서 건강 계산
+ *   (hit-rate/service — Worker, 5분 캐시, 설명 매칭 후보 포함)을 같이 쓰고, 이 파일은 주소 풀기·판정 합치기·도구 수 읽기만.
+ *
+ *   GET /api/docs-health/docs/:docId/cases?from=&to=&project=
+ *     docId   : 문서 건강 개요 행 id(= meta_documents.id, 화면 주소 /docs/:docId 와 같다)
+ *     from·to·project : /api/docs-health 와 같다(같은 캐시 키 — 개요를 본 뒤 열면 다시 계산하지 않는다)
+ *
+ *   응답 data: hit-rate/doc-cases DocCasesData — doc_id·auto_invocable·description_empty·description·human_turns·
+ *     human_turns_min·direct_calls·pending[]·judged[]·rate{called,rule_miss,recall_miss,judged_miss,misfire,held}·suggest{…}
+ *   판정(judged·rate.judged_miss)은 캐시하지 않고 매 요청 읽는다 — 판정 저장 뒤 다시 읽으면 바로 반영된다.
+ *
+ *   상태: 200 ready·stale(문서 건강과 같은 모양), 202 computing, 404 모르는 docId, 500 계산 실패.
+ */
+
+import type { Database } from 'bun:sqlite';
+import { getMatchDoc, listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
+import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
+import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
+import { DEFAULT_WINDOW_MS, cacheKeyOf, numParam } from './docs-health';
+import { jsonResponse, type RouteHandler } from './_shared';
+
+const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/cases$/;
+
+function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number }) {
+  const doc = getMatchDoc(db, docId);
+  if (!doc) return null;
+  const row = value.docs.find((d) => d.id === docId) ?? value.docs.find((d) => d.kind === doc.kind && d.name === doc.name);
+  const ruleHit = value.rule_hits.find((h) => h.kind === doc.kind && h.doc === doc.name);
+  const verdicts = listDocVerdicts(db, { kind: doc.kind, name: doc.name, fromTs: range.from, toTs: range.to });
+  // 대신 한 일 — 화면에 보일 판정 대기 묶음만 한 번에 읽는다. 만들면서 묶음을 모으고(판정 대기 순서와 같다), 읽은 뒤 채운다.
+  const asked: Array<{ session_id: string; turn_ids: readonly string[] }> = [];
+  const data = buildDocCases({
+    doc,
+    row,
+    ruleHit,
+    miss: value.miss,
+    verdicts,
+    toolsOf: (sessionId, turnIds) => {
+      asked.push({ session_id: sessionId, turn_ids: turnIds });
+      return [];
+    },
+  });
+  const counts = listTurnToolCounts(db, asked.flatMap((a) => a.turn_ids.map((t) => ({ session_id: a.session_id, turn_id: t }))));
+  data.pending.forEach((p, i) => {
+    const a = asked[i]!;
+    const sum = new Map<string, number>();
+    for (const t of a.turn_ids) for (const c of counts.get(`${a.session_id}\u0000${t}`) ?? []) sum.set(c.tool, (sum.get(c.tool) ?? 0) + c.count);
+    p.instead_tools = [...sum].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, INSTEAD_TOOLS_LIMIT).map(([tool]) => tool);
+  });
+  return data;
+}
+
+export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method) => {
+  const m = method === 'GET' ? CASES_PATH.exec(path) : null;
+  if (!m) return null;
+  const docId = Number(m[1]);
+
+  const now = Date.now();
+  const fromParam = numParam(url, 'from');
+  const toParam = numParam(url, 'to');
+  const project = url.searchParams.get('project') || undefined;
+  const to = toParam ?? now;
+  const from = fromParam ?? to - DEFAULT_WINDOW_MS;
+
+  // 모르는 문서는 계산을 띄우기 전에 404 — 없는 id 로 Worker 계산을 깨우지 않는다.
+  if (!getMatchDoc(db, docId)) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+
+  const state = getDocsHealthState(db, cacheKeyOf(fromParam, toParam, project), { from, to, project }, now);
+  switch (state.status) {
+    case 'computing':
+      return jsonResponse({ success: true, status: 'computing', retry_after_ms: state.retryAfterMs }, 202);
+    case 'failed':
+      return jsonResponse({ success: false, error: state.error }, 500);
+    default: {
+      const data = casesOf(db, docId, state.value, { from, to });
+      if (!data) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+      return state.status === 'stale'
+        ? jsonResponse({ success: true, status: 'stale', data, retry_after_ms: state.retryAfterMs })
+        : jsonResponse({ success: true, status: 'ready', data });
+    }
+  }
+};

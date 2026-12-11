@@ -154,6 +154,16 @@ const CONTRACTS: Contract[] = [
     shape: 'object',
     required: ['range', 'rules', 'rule_hits', 'rule_summary', 'rule_summary.held_groups', 'docs', 'summary', 'ghost', 'cleanup', 'project_alias_no'],
   },
+  // 문서 하나의 판정 대기·판정 기록·히트율 구성(5.1 HR3a — 웹 중간 대장 합의 계약). 시드 첫 문서(reviewer) id = 1.
+  {
+    path: '/api/docs-health/docs/1/cases',
+    shape: 'object',
+    required: [
+      'doc_id', 'auto_invocable', 'description_empty', 'description', 'human_turns', 'human_turns_min', 'direct_calls',
+      'pending', 'judged', 'rate', 'rate.called', 'rate.rule_miss', 'rate.recall_miss', 'rate.judged_miss', 'rate.misfire',
+      'rate.held', 'suggest', 'suggest.add_words', 'suggest.counter_words', 'suggest.missed_excerpts', 'suggest.counter_excerpts',
+    ],
+  },
   {
     path: '/api/settings/storage',
     shape: 'object',

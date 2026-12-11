@@ -1,0 +1,121 @@
+/**
+ * GET /api/docs-health/docs/:docId/cases — 판정 대기·판정 기록·히트율 구성 계약 (HR3a 5.1)
+ *
+ * 운영 조건대로 만든다: 카탈로그 문서(사용자 설정 스킬), 훅이 남긴 프롬프트(미리보기 원문)·도구 호출, 판정 표(083).
+ *  - pending: 안 불린 사람 턴 묶음 중 설명과 겹치는 것 — 겹친 말·발췌·점수·대신 한 일(도구 많은 순 3개).
+ *  - 판정한 묶음은 pending 에서 빠지고 judged 로 간다. rate.judged_miss = 맞음 수. 판정은 캐시 없이 바로 반영.
+ *  - 자동 호출 대상 아님(K2)은 pending 없이 auto_invocable=false. 모르는 id 는 404.
+ *  - /api/docs-health 응답에는 후보 원문(miss)을 싣지 않는다.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SpyglassDatabase, createRequest, createSession, upsertDocVerdict } from '@spyglass/storage';
+import { apiRouter } from '../api';
+import { clearDocsHealthCache } from '../hit-rate/service';
+
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-cases-'));
+let db: SpyglassDatabase;
+const NOW = Date.now();
+let seq = 0;
+let commitId = 0;
+let manualId = 0;
+
+const req = (p: Record<string, unknown>): void => {
+  seq += 1;
+  createRequest(db.instance, {
+    id: `r${seq}`, timestamp: NOW - 600_000 + seq * 1000, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p,
+  } as never);
+};
+const prompt = (turn: string, text: string): void =>
+  req({ session_id: 's1', turn_id: turn, type: 'prompt', preview: text, prompt_origin: 'human' });
+const tool = (turn: string, name: string, detail = 'x'): void =>
+  req({ session_id: 's1', turn_id: turn, type: 'tool_call', tool_name: name, event_type: 'tool', tool_detail: detail });
+const addDoc = (name: string, description: string, frontmatter: string | null = null): number =>
+  (
+    db.instance
+      .query(
+        `INSERT INTO meta_documents (type, name, source, source_root, file_path, description, frontmatter_json, first_seen_at)
+         VALUES ('skill', ?, 'userSettings', '/home/u/.claude', ?, ?, ?, 0) RETURNING id`,
+      )
+      .get(name, `/home/u/.claude/skills/${name}/SKILL.md`, description, frontmatter) as { id: number }
+  ).id;
+
+beforeAll(() => {
+  db = new SpyglassDatabase({ dbPath: join(TEST_DIR, 'test.db'), autoInit: true });
+  createSession(db.instance, { id: 's1', project_name: 'hub', started_at: NOW - 3_600_000 });
+  commitId = addDoc('commit', '변경사항을 분석해 커밋 메시지를 쓰고 커밋합니다. 커밋 나누기·커밋 메시지 작성 요청에 사용하세요.');
+  manualId = addDoc('release', '릴리스 노트를 쓰고 변경사항 커밋 메시지를 모읍니다.', JSON.stringify({ 'disable-model-invocation': true }));
+  // T1 놓침 후보(손으로 Bash 셋·Read 하나), T2 놓침 후보 → 판정 "맞음", T3 스킬로 불림, T4 무관
+  prompt('T1', '변경사항 커밋 메시지 써서 커밋 나눠줘');
+  tool('T1', 'Bash'); tool('T1', 'Bash'); tool('T1', 'Bash'); tool('T1', 'Read');
+  prompt('T2', '오늘 변경사항 커밋 메시지 작성해서 커밋 나누기');
+  tool('T2', 'Edit');
+  prompt('T3', '커밋 메시지 작성해 커밋해줘');
+  tool('T3', 'Skill', 'commit');
+  prompt('T4', '로그인 화면 버튼 색 바꿔');
+});
+afterAll(() => {
+  db.close();
+  clearDocsHealthCache();
+  rmSync(TEST_DIR, { recursive: true, force: true });
+});
+
+async function get(path: string): Promise<{ status: number; body: any }> {
+  const res = await apiRouter(new Request(`http://127.0.0.1:45277${path}`), db.instance);
+  return { status: res.status, body: await res.json() };
+}
+
+describe('GET /api/docs-health/docs/:docId/cases', () => {
+  it('판정 대기 후보 — 겹친 말·발췌·점수·대신 한 일, 히트율 구성', async () => {
+    clearDocsHealthCache();
+    const { status, body } = await get(`/api/docs-health/docs/${commitId}/cases`);
+    expect(status).toBe(200);
+    expect(body.status).toBe('ready');
+    const d = body.data;
+    expect(d.doc_id).toBe(commitId);
+    expect(d.auto_invocable).toBe(true);
+    expect(d.description_empty).toBe(false);
+    expect(d.human_turns).toBe(4);
+    expect(d.human_turns_min).toBe(20);
+    expect(d.pending.map((p: any) => p.turn_id).sort()).toEqual(['T1', 'T2']);
+    const t1 = d.pending.find((p: any) => p.turn_id === 'T1');
+    expect(t1).toMatchObject({ session_id: 's1', excerpt: '변경사항 커밋 메시지 써서 커밋 나눠줘', excerpt_source: 'raw', source: 'match', name_hit: false });
+    expect(t1.overlap).toContain('변경사항');
+    expect(t1.instead_tools).toEqual(['Bash', 'Read']);
+    expect(t1.score).toBeGreaterThan(0);
+    expect(d.judged).toEqual([]);
+    expect(d.rate).toEqual({ called: 1, rule_miss: 0, recall_miss: 0, judged_miss: 0, misfire: 0, held: 0 });
+    expect(d.suggest).toEqual({ add_words: [], counter_words: [], missed_excerpts: [], counter_excerpts: [] });
+  });
+
+  it('판정하면 바로 pending 에서 빠지고 judged·judged_miss 로 간다(판정은 캐시하지 않음)', async () => {
+    upsertDocVerdict(db.instance, { turn_id: 'T2', kind: 'skill', name: 'commit', verdict: 'yes', judged_at: NOW });
+    const { body } = await get(`/api/docs-health/docs/${commitId}/cases`);
+    expect(body.data.pending.map((p: any) => p.turn_id)).toEqual(['T1']);
+    expect(body.data.judged).toHaveLength(1);
+    expect(body.data.judged[0]).toMatchObject({ turn_id: 'T2', verdict: 'yes', excerpt_source: 'raw', judged_at: NOW });
+    expect(body.data.rate.judged_miss).toBe(1);
+  });
+
+  it('자동 호출 대상 아님(K2)은 후보 없이 auto_invocable=false', async () => {
+    const { body } = await get(`/api/docs-health/docs/${manualId}/cases`);
+    expect(body.data.auto_invocable).toBe(false);
+    expect(body.data.pending).toEqual([]);
+    expect(body.data.rate.judged_miss).toBe(0);
+  });
+
+  it('모르는 문서는 404', async () => {
+    const { status } = await get('/api/docs-health/docs/999999/cases');
+    expect(status).toBe(404);
+  });
+
+  it('/api/docs-health 개요 응답에는 후보 원문(miss)이 없고 문서 행에 recall_miss 가 있다', async () => {
+    const { body } = await get('/api/docs-health');
+    expect('miss' in body.data).toBe(false);
+    const row = body.data.docs.find((r: any) => r.name === 'commit');
+    expect(row.recall_miss).toBe(0);
+  });
+});
