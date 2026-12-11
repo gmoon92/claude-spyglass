@@ -12,7 +12,6 @@ import { findStatusItem as findItem } from '../../../lib/status-api';
 import {
   conditionalLines,
   hooksLine,
-  levelIcon,
   proxyLine,
   serverLine,
   versionLine,
@@ -45,12 +44,9 @@ function diagWith(patch: Partial<DiagData> = {}): DiagData {
 const ladybugOk: LadybugStatus = { method: 'brew', installed: true, version: '0.16', bunAvailable: true, brewAvailable: true, npmAvailable: true };
 
 describe('공통', () => {
-  it('worseLevel·levelIcon', () => {
+  it('worseLevel', () => {
     expect(worseLevel('ok', 'warn')).toBe('warn');
     expect(worseLevel('error', 'warn')).toBe('error');
-    expect(levelIcon('ok')).toBe('✓');
-    expect(levelIcon('warn')).toBe('⚠');
-    expect(levelIcon('error')).toBe('✕');
   });
 
 });

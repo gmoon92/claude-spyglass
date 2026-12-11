@@ -204,7 +204,7 @@ button.top-badge { cursor: pointer; }
 .fix-dialog .fold { margin-top: 10px; border-top: 1px solid var(--edge); }
 .fix-dialog .fold summary { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; list-style: none; color: var(--text-2); }
 .fix-dialog .fold summary::-webkit-details-marker { display: none; }
-.fix-dialog .fold[open] > summary > .icon:first-child { transform: rotate(180deg); }
+.fix-dialog .fold[open] > summary > .icon:first-child { transform: rotate(90deg); }
 .fix-dialog .fold pre, .fix-events { margin: 0 0 12px; color: var(--text-3); font: var(--fs-small)/1.5 var(--font-num); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fix-events { list-style: none; padding: 0; display: grid; gap: 4px; }
 .fix-kind { color: var(--text-3); }

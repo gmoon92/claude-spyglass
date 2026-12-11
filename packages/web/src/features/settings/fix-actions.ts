@@ -20,6 +20,10 @@ export interface FixResult {
   tone: StatusLevel;
   key: string;
   vars?: Record<string, unknown>;
+  /** 다음 줄에 따로 보일 안내 키(한 줄에 사실 하나 — 예: 옛 훅 정리 뒤 다시 시작 안내). */
+  noteKey?: string;
+  /** 옛 워크트리 훅만 지운 적용의 백업 — 설정 화면이 되돌리기 단추 이름을 옛 훅 기준으로 고른다(C11 W3). */
+  retiredBackup?: string;
 }
 
 export interface FixDeps {
@@ -48,6 +52,11 @@ function message(err: unknown): string {
 export interface FixOptions {
   fingerprint?: string;
   proxyFingerprint?: string;
+  /**
+   * 미리보기가 옛 워크트리 훅 정리만이었나(InstallPreviewPanel hookSummary n=0, m>0).
+   * 적용 응답 diff 로는 알 수 없다 — 서버 mergeHooks 는 이미 있는 프로필 이벤트를 모두 modified 에 넣는다(server settings/claude-hooks.ts).
+   */
+  retiredOnly?: boolean;
 }
 
 async function installHooks(deps: FixDeps, opts: FixOptions): Promise<FixResult> {
@@ -56,6 +65,10 @@ async function installHooks(deps: FixDeps, opts: FixOptions): Promise<FixResult>
   // 적용 응답만 믿지 않고 settings.json 을 다시 읽어 실제로 다 붙었는지 본다.
   const check = hookInstallCheck((await deps.fetchDiag()).hooks);
   if (!check.ok) return { tone: 'error', key: `${K}.hooks-partial`, vars: { n: check.n, total: check.total } };
+  // 옛 훅만 지웠으면 등록 문구("연결했습니다")가 아니라 지운 사실, 다시 시작 안내는 다음 줄(C11 W1).
+  if (opts.retiredOnly) {
+    return { tone: 'ok', key: `${K}.hooks-retired-ok`, noteKey: `${K}.restart-claude`, ...(applied.backupPath ? { retiredBackup: applied.backupPath } : {}) };
+  }
   return { tone: 'ok', key: `${K}.hooks-ok` };
 }
 

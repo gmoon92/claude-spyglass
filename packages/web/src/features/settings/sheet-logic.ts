@@ -83,10 +83,6 @@ export function worseLevel(a: StatusLevel, b: StatusLevel): StatusLevel {
   return LEVEL_RANK[b] > LEVEL_RANK[a] ? b : a;
 }
 
-export function levelIcon(level: StatusLevel): string {
-  return level === 'ok' ? '✓' : level === 'warn' ? '⚠' : '✕';
-}
-
 /** 공용 문구 키(+detail 변수)와, 설정 화면 hint 키. hintReason 을 주면 reason 대신 그 이름으로 hint 를 찾는다. */
 function texts(
   item: StatusItem,
