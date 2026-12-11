@@ -6,7 +6,8 @@
  *    옆에 "평소의 1.3배" 와 평소 값. 쓴 날이 7일 미만이면 "평소 비교 전" 과 쌓인 날 수(비교하지 않는다).
  *  - "요즘 얼마나 쓰나": 최근 14일 사용량 막대(오늘 칸 표시, 빈 날은 "기록 없음").
  *  - "어디에 많이 들었나": 오늘 사용량 큰 세션 3개. 누르면 그 세션 상세를 가장 큰 턴을 고른 채로 연다(호출처).
- *    제목(첫 입력)·프로젝트는 가리기 대상(.usage-top-text·.usage-top-project).
+ *    제목은 목록·상세와 같은 세션 제목(session-title sessionTitleOf — 첫 사람 입력, 자동 입력만이면 같은 대체 문구, 5.1 C10).
+ *    제목·프로젝트는 가리기 대상(.usage-top-text·.usage-top-project).
  *  - 보일 것이 없으면(14일 모두 0, 비싼 세션 없음, 읽기 실패) 아무것도 그리지 않는다.
  *  문구는 한 줄 한 정보 — 줄표·가운데점을 쓰지 않는다(시안 v4 규칙).
  *
@@ -20,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { USAGE_METHOD } from './usage-method';
 import { extractFirstPrompt } from '../../components/render/extract';
+import { sessionTitleOf } from '../session-detail/session-title';
 import { useUsageToday, type UsageToday } from '../../lib/usage-insights-api';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 
@@ -30,6 +32,8 @@ export interface UsageSessionLike {
   id: string;
   project_name?: string | null;
   first_prompt_payload?: string | null;
+  /** 첫 사람 입력(서버 first_human_prompt) — null 이면 자동 입력만, 필드가 없으면 옛 서버. */
+  first_human_prompt?: { text: string } | null;
   /** 가리기 고정 별칭 번호(4.17 E5, 서버 Migration 081). */
   alias_no?: number | null;
   project_alias_no?: number | null;
@@ -41,9 +45,16 @@ export interface UsageInsightsViewProps {
   onOpenSession: (sessionId: string) => void;
 }
 
-/** 첫 입력 한 줄 — 없으면 null(호출처가 id 앞 8자로). */
-function titleOf(s: UsageSessionLike | undefined): string | null {
-  const p = s ? extractFirstPrompt(s.first_prompt_payload) : null;
+/**
+ * 세션 제목 — 목록(SessionRow)·상세 머리와 같은 sessionTitleOf. 자동 입력만이면 목록과 같은 대체 문구.
+ * 옛 서버(필드 없음)면 예전처럼 첫 입력 첫 줄. 모르면 null(호출처가 id 앞 8자로).
+ */
+function titleOf(s: UsageSessionLike | undefined, autoLabel: string): string | null {
+  if (!s) return null;
+  const title = sessionTitleOf(s);
+  if (title.state === 'text') return title.text;
+  if (title.state === 'none') return autoLabel;
+  const p = extractFirstPrompt(s.first_prompt_payload);
   const line = typeof p === 'string' ? p.split('\n')[0].trim() : '';
   return line || null;
 }
@@ -130,7 +141,7 @@ export function UsageInsightsView({ data, sessions, onOpenSession }: UsageInsigh
           <ol className="usage-top-list">
             {top.map((s) => {
               const row = byId.get(s.sessionId);
-              const title = titleOf(row) ?? s.sessionId.slice(0, 8);
+              const title = titleOf(row, t('ui:detail-view.auto-only-title')) ?? s.sessionId.slice(0, 8);
               return (
                 <li key={s.sessionId}>
                   <button
