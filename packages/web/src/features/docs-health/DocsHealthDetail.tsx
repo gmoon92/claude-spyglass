@@ -196,6 +196,7 @@ function Evidence51({ m, data, docId, project, cases, path, logOpen, setLogOpen 
         docName={m.row.name}
         cases={c}
         judge={cases.judge}
+        busy={cases.busy}
         undo={cases.undo}
         done={cases.done}
         failed={cases.failed}

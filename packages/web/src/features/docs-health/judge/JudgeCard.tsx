@@ -13,7 +13,7 @@
  * 원문(발췌·겹친 말·대신 한 일)은 PrivacyGuard kind="input" + DH_MASK_CLASS(E5).
  * 의존성: react, react-router-dom(Link), react-i18next, lib/docs-health-cases-api, app/browse-route, ../parts, ./use-doc-cases.
  */
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PATH_TOKEN, type CaseExcluded, type DocCases, type JudgedCase, type PendingCase, type Verdict } from '../../../lib/docs-health-cases-api';
@@ -25,6 +25,8 @@ import { ShellIcon, type ShellIconName } from '../../../app/shell/ShellIcon';
 import { BroadRuleTag, DH_MASK_CLASS } from '../parts';
 import type { DocCasesState } from './use-doc-cases';
 
+/** 새 카드가 뜬 직후 답 단추를 막는 시간(검증 판정: 300~400ms). */
+export const CARD_SETTLE_MS = 350;
 /** 판정 수가 이만큼 쌓이면 넣을 말이 믿을 만하다(시안 머리 '판정 n/10'). */
 const JUDGED_ENOUGH = 10;
 const VERDICTS: ReadonlyArray<{ v: Verdict; icon: ShellIconName }> = [
@@ -44,17 +46,31 @@ export interface JudgeCardProps {
   undo: DocCasesState['undo'];
   done: DocCasesState['done'];
   failed: boolean;
+  /** 판정 저장 중 — 답 단추를 막는다. 없으면 막지 않음. */
+  busy?: boolean;
   /** 설명 쓰기 요청문 복사(설명 없음 상태). */
   onCopyDescRequest: () => void;
   onOpenLog: () => void;
 }
 
-export function JudgeCard({ docName, cases, judge, undo, done, failed, onCopyDescRequest, onOpenLog }: JudgeCardProps): ReactElement | null {
+export function JudgeCard({ docName, cases, judge, undo, done, failed, busy = false, onCopyDescRequest, onOpenLog }: JudgeCardProps): ReactElement | null {
   const { t } = useTranslation();
   const [cursor, setCursor] = useState(0);
   const pending = cases.pending;
   // 대기 목록이 줄면(판정 → 다시 읽기) 같은 자리의 다음 사례를 보인다.
   useEffect(() => { setCursor((c) => Math.min(c, Math.max(0, pending.length - 1))); }, [pending.length]);
+  // 다음 카드가 같은 자리에 바로 뜨므로, 카드가 바뀐 직후 잠깐 답 단추를 막는다(빠른 두 번째 클릭이 새 카드를 판정하지 않게).
+  //   처음 그린 카드는 막지 않는다.
+  const shownTurn = pending[Math.min(cursor, pending.length - 1)]?.turn_id ?? null;
+  const prevTurn = useRef<string | null>(shownTurn);
+  const [settling, setSettling] = useState(false);
+  useEffect(() => {
+    if (prevTurn.current === shownTurn) return undefined;
+    prevTurn.current = shownTurn;
+    setSettling(true);
+    const id = setTimeout(() => setSettling(false), CARD_SETTLE_MS);
+    return () => clearTimeout(id);
+  }, [shownTurn]);
 
   if (!cases.auto_invocable) return null;
   const head = (aside?: ReactNode): ReactElement => (
@@ -145,7 +161,7 @@ export function JudgeCard({ docName, cases, judge, undo, done, failed, onCopyDes
         </div>
         <div className="dhd-answers" role="group" aria-label={t('ui:docs-health.judge.card.answers')}>
           {VERDICTS.map(({ v, icon }) => (
-            <button key={v} type="button" className="dhd-answer" data-action="judge" data-value={v} onClick={() => judge(c.turn_id, v)}>
+            <button key={v} type="button" className="dhd-answer" data-action="judge" data-value={v} disabled={busy || settling} onClick={() => judge(c.turn_id, v)}>
               <ShellIcon name={icon} className="dhd-icon" /><span>{t(VERDICT_KEY[v])}</span>
             </button>
           ))}

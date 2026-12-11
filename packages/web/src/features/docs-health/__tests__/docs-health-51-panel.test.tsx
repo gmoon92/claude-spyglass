@@ -9,7 +9,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { parseDocsHealth, type DocsHealth } from '../../../lib/docs-health-api';
 import { mergedData } from '../../../test-support/docs-health-fixture';
 import { DocsHealthDetail } from '../DocsHealthDetail';
-import { highlight } from '../judge/JudgeCard';
+import { CARD_SETTLE_MS, highlight } from '../judge/JudgeCard';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -188,10 +188,37 @@ describe('판정 카드', () => {
     expect(del.url).toBe('/api/docs-health/verdicts?turn_id=t1&doc_id=11');
     expect(q('.dhd-done')).toBeNull();
 
+    // 새 카드가 뜬 직후에는 답 단추가 잠깐 막힌다(연속 클릭 방지).
+    await act(async () => { vi.advanceTimersByTime(CARD_SETTLE_MS); });
     await click(q('[data-action="judge"][data-value="no"]'));
     expect(q('.dhd-done')).not.toBeNull();
     await act(async () => { vi.advanceTimersByTime(5000); });
     expect(q('.dhd-done')).toBeNull();
+  });
+
+  it('맞음을 빠르게 두 번 눌러도 POST 는 한 번, 바로 뜬 다음 카드는 판정되지 않는다(5.1.0 검증)', async () => {
+    let release: () => void = () => {};
+    respond = (url, init) => {
+      if (url.includes('/cases')) return ok(casesRaw());
+      if (init?.method === 'POST') return ok({ ok: true });
+      return ok({ ok: true });
+    };
+    // POST 응답을 붙잡아 '요청 중' 상태를 만든다.
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      if (init?.method === 'POST') await new Promise<void>((r) => { release = r; });
+      return respond(String(url), init);
+    }));
+    await render();
+    const yes = () => q('[data-action="judge"][data-value="yes"]') as HTMLButtonElement;
+    await act(async () => { yes().click(); yes().click(); });
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
+    expect(q('.dhd-card')!.getAttribute('data-turn')).toBe('t2');
+    expect(yes().disabled).toBe(true);
+    await act(async () => { release(); await Promise.resolve(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
+    expect(JSON.parse(String(calls.find((c) => c.init?.method === 'POST')!.init!.body)).turn_id).toBe('t1');
   });
 
   it('저장이 실패하면 사례를 되돌리고 안내', async () => {
