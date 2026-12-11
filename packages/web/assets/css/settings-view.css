@@ -469,6 +469,7 @@ body[data-app-mode="settings"] .main-layout {
 .storage-kv-label { grid-column: 2; color: var(--text-3); font-weight: 400; }
 /* 값은 고정폭 숫자(5.0.1 대조 ST5, 시안 저장 공간). 색은 할 일(주의·오류)에만 쓴다. */
 .storage-kv-value { margin: 0; color: var(--text-1); font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.storage-kv-value--text { font-family: var(--font-ui); }
 .storage-kv-value--warn { color: var(--warn); }
 .storage-kv-value--error { color: var(--danger-red, #e0413e); }
 .storage-kv-sub { margin: 0; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
