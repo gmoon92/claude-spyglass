@@ -127,6 +127,8 @@ function resolveServerLaunch(cfg) {
   if (app.isPackaged) {
     const bin = path.join(process.resourcesPath, 'bin', 'spyglass-server');
     if (!existsSync(bin)) return null;
+    // App Translocation 임시 경로에서 돌면 null — 주입하지 않아 서버가 감시하지 않는다(server-version.js isTranslocated).
+    const bundle = appBundlePath(process.resourcesPath);
     return {
       cmd: bin,
       args: [SERVER_COMMAND],
@@ -141,7 +143,7 @@ function resolveServerLaunch(cfg) {
         SPYGLASS_APP_VERSION: app.getVersion(),
         // 띄운 앱 번들 경로 — 서버가 이 경로가 지워진 채 120초면 스스로 내려간다(앱을 지우면 서버도, 5.1 C2).
         //   run/server.json 에도 적혀 옮긴 앱이 붙을 때 교체 판단에 쓴다. 내부 주입 전용(사용자 설정 키 아님).
-        SPYGLASS_APP_BUNDLE: appBundlePath(process.resourcesPath),
+        ...(bundle ? { SPYGLASS_APP_BUNDLE: bundle } : {}),
         // 배포 채널 표지 — server 가 /api/version 응답에 updateChannel 을 그대로 echo.
         //   web 은 'git' 이외의 채널에서 git pull 기반 배지/모달을 숨긴다.
         //   Electron 자체 update 흐름은 메인 프로세스의 auto-updater.js 가 담당.

@@ -28,6 +28,7 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { configHome } from '@spyglass/types';
+import { watchedBundlePath } from './app-bundle-watch';
 
 /** run/server.json 의 내용. */
 export interface RuntimeInfo {
@@ -60,13 +61,15 @@ function readVersion(): string {
  * @returns 쓴 내용(실패 시 null)
  */
 export function writeRuntimeInfo(opts: { port: number; host: string }): RuntimeInfo | null {
+  // 감시하는 번들과 같은 값(realpath, App Translocation 임시 경로면 없음) — app-bundle-watch.ts watchedBundlePath.
+  const appBundle = watchedBundlePath(process.env);
   const info: RuntimeInfo = {
     port: opts.port,
     host: opts.host,
     pid: process.pid,
     version: readVersion(),
     startedAt: new Date().toISOString(),
-    ...(process.env.SPYGLASS_APP_BUNDLE ? { appBundle: process.env.SPYGLASS_APP_BUNDLE } : {}),
+    ...(appBundle ? { appBundle } : {}),
   };
   const path = runtimeInfoPath();
   const tmp = `${path}.${process.pid}.tmp`;

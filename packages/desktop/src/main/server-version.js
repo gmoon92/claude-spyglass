@@ -21,7 +21,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 const FETCH_TIMEOUT_MS = 2000;
@@ -48,16 +48,33 @@ export async function fetchServerVersion(host, port) {
 export function decideServerAction({ server, appVersion, serverBundle = null, appBundle = null }) {
   if (!server) return 'leave';                       // 버전을 모르면 건드리지 않는다
   // 앱을 옮김 — 앱 번들 서버만. 서버가 번들 경로를 모르면(옛 서버) 버전만 본다.
-  if (server.channel === 'packaged' && serverBundle && appBundle && serverBundle !== appBundle) return 'replace';
+  //   App Translocation 임시 경로는 실행마다 바뀌어 비교하지 않는다(같은 버전을 매번 교체해 끊기지 않게).
+  if (server.channel === 'packaged' && serverBundle && appBundle && !isTranslocated(serverBundle) && !isTranslocated(appBundle)
+    && canonical(serverBundle) !== canonical(appBundle)) return 'replace';
   if (server.version === appVersion) return 'ok';
   if (server.channel === 'packaged') return 'replace';
   if (server.channel === 'brew') return 'brew';
   return 'leave';                                    // git(개발 서버) 등
 }
 
-/** 앱 번들 경로 — `…/X.app/Contents/Resources` 에서 두 단계 위. */
+/**
+ * macOS App Translocation(Gatekeeper 경로 무작위화) — 격리 표시가 붙은 채 Finder 로 옮기지 않은 앱은 실행마다
+ * `…/AppTranslocation/<UUID>/d/X.app` 읽기 전용 임시 경로에서 돈다. 앱을 끄면 마운트가 풀려 번들이 "사라진" 것으로 보이고,
+ * 실행마다 경로가 바뀐다 — 그래서 이 경로는 감시·기록·비교하지 않는다(그 경우만 5.0.2 동작: 앱을 지워도 서버가 남음).
+ */
+export function isTranslocated(p) {
+  return typeof p === 'string' && p.includes('/AppTranslocation/');
+}
+
+/** 경로 정규화 — /Applications 심볼릭 링크·대소문자 차이로 같은 번들을 다르게 보지 않게 realpath. 실패하면 원래 문자열. */
+function canonical(p) {
+  try { return realpathSync(p); } catch { return p; }
+}
+
+/** 앱 번들 경로 — `…/X.app/Contents/Resources` 에서 두 단계 위(realpath). App Translocation 임시 경로면 null. */
 export function appBundlePath(resourcesPath) {
-  return path.resolve(resourcesPath, '..', '..');
+  const bundle = canonical(path.resolve(resourcesPath, '..', '..'));
+  return isTranslocated(bundle) ? null : bundle;
 }
 
 /** run/server.json 의 appBundle — 앱이 띄운 서버만 적는다(server runtime-info.ts). 없거나 못 읽으면 null. */

@@ -14,7 +14,7 @@
  */
 import { afterAll, describe, expect, it } from 'bun:test';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -218,7 +218,7 @@ describe('앱은 보기 전용 — 앱이 띄운 서버는 앱 종료와 무관�
     expect(first.result).toEqual({ ok: true, mode: 'spawned' });
     const oldPid = await serverPid(port);
     leftovers.add(oldPid);
-    expect(JSON.parse(readFileSync(path.join(home, 'run', 'server.json'), 'utf8')).appBundle).toBe(path.join(DIR, 'Downloads.app'));
+    expect(JSON.parse(readFileSync(path.join(home, 'run', 'server.json'), 'utf8')).appBundle).toBe(path.join(realpathSync(DIR), 'Downloads.app')); // realpath(/var → /private/var)
     await quitApp(first.app);
     rmSync(path.join(DIR, 'Downloads.app'), { recursive: true, force: true }); // 옮김 = 옛 자리에서 사라짐
 
@@ -227,7 +227,7 @@ describe('앱은 보기 전용 — 앱이 띄운 서버는 앱 종료와 무관�
     expect(await until(() => !alive(oldPid))).toBe(true);
     const newPid = await serverPid(port);
     leftovers.add(newPid);
-    expect(JSON.parse(readFileSync(path.join(home, 'run', 'server.json'), 'utf8')).appBundle).toBe(path.join(DIR, 'Applications.app'));
+    expect(JSON.parse(readFileSync(path.join(home, 'run', 'server.json'), 'utf8')).appBundle).toBe(path.join(realpathSync(DIR), 'Applications.app'));
     await quitApp(moved.app);
     expect(await health(port)).toBe(true); // 기록이 이어진다
   }, 60_000);
