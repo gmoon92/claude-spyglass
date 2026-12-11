@@ -24,7 +24,7 @@ const ALL: Array<[StatusItem['id'], string, StatusItem['level']]> = [
   ['version', 'check-failed', 'warn'],
   ['hooks', 'receiving', 'ok'], ['hooks', 'idle', 'ok'], ['hooks', 'profile-incomplete', 'warn'],
   ['hooks', 'not-registered', 'error'], ['hooks', 'settings-broken', 'error'], ['hooks', 'script-missing', 'error'],
-  ['hooks', 'not-receiving', 'error'], ['hooks', 'dir-mismatch', 'warn'],
+  ['hooks', 'not-receiving', 'error'], ['hooks', 'dir-mismatch', 'warn'], ['hooks', 'retired-hooks', 'error'],
   ['proxy', 'receiving', 'ok'], ['proxy', 'idle', 'ok'], ['proxy', 'not-installed', 'warn'], ['proxy', 'bypassed', 'warn'],
   ['proxy', 'corrupted', 'error'],
   ['disk', 'enough', 'ok'], ['disk', 'unknown', 'ok'], ['disk', 'low', 'warn'], ['disk', 'critical', 'error'],
@@ -35,7 +35,7 @@ const ALL: Array<[StatusItem['id'], string, StatusItem['level']]> = [
 
 const DETAIL = {
   runningVersion: '4.14.0', latestTag: 'v4.14.1', missingFiles: ['/x/hooks/spyglass-collect.sh'],
-  missingProfileEvents: ['PostCompact'], lastEventAt: Date.now() - 120_000, bypassedSessions: 3,
+  missingProfileEvents: ['PostCompact'], retiredEvents: ['WorktreeCreate'], lastEventAt: Date.now() - 120_000, bypassedSessions: 3,
   freeBytes: 180 * 1024 * 1024, path: '/h/.spyglass/config/application.yml', error: 'bad indentation',
   registeredDir: '/old/claude-spyglass', serverDir: '/opt/spyglass',
 };
@@ -68,6 +68,7 @@ describe('statusCheckResults', () => {
         }
         if (id === 'hooks' && reason === 'script-missing') expect(res.message).toContain('/x/hooks/spyglass-collect.sh');
         if (id === 'proxy' && reason === 'bypassed') expect(res.message).toContain('3');
+        if (id === 'hooks' && reason === 'retired-hooks') expect(res.message).toContain('WorktreeCreate');
         if (id === 'hooks' && reason === 'dir-mismatch') {
           expect(res.message).toContain('/old/claude-spyglass');
           expect(res.message).toContain('/opt/spyglass');

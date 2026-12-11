@@ -77,6 +77,7 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       registered: hooks.totalRegistered,
       profileEventCount: hooks.profileEventCount,
       missingProfileEvents: hooks.missingProfileEvents,
+      retiredEvents: hooks.retiredEvents,
       missingFiles: hooks.missingScripts,
       lastEventAt: signals.lastEventAt,
       registeredDir: hooks.spyglassDir === null ? null : realDir(hooks.spyglassDir),

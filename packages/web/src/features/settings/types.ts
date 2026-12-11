@@ -283,6 +283,8 @@ export interface HookDiff {
   applied: string[];
   modified: string[];
   preserved: string[];
+  /** 은퇴 이벤트(Worktree) 중 spyglass 훅을 지운 event. 옛 서버엔 없음. */
+  retired?: string[];
   spyglassDir: string;
   spyglassDirAfter: string;
 }
@@ -304,7 +306,7 @@ export interface HookApplyData {
 /** 미리보기의 이벤트 하나 — 서버 settings/hook-install.ts HookChange. */
 export interface HookChange {
   event: string;
-  kind: 'added' | 'replaced' | 'unchanged';
+  kind: 'added' | 'replaced' | 'removed' | 'unchanged';
   removed: string[];
   added: string[];
   /** 다른 도구가 단 훅 중 설치하면 지워지는 것. */

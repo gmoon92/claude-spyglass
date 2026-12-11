@@ -43,6 +43,13 @@ export function proxyDiffText(data: ProxyPreviewData): string {
 const CLAUDE_SETTINGS_PATH = '~/.claude/settings.json';
 const F = 'ui:fix';
 
+/** 목록의 바뀜 종류 문구 — 리터럴로 둬 언어리소스 검사가 찾는다. removed 는 은퇴 이벤트(Worktree)가 통째로 빠질 때. */
+const KIND_KEYS: Readonly<Record<string, string>> = {
+  added: 'ui:settings-view.sheet.preview.kind-added',
+  replaced: 'ui:settings-view.sheet.preview.kind-replaced',
+  removed: 'ui:settings-view.sheet.preview.kind-removed',
+};
+
 /** 훅 칸 — 한 문장(굵게) + 경고. 목록·원문은 버튼 아래 접힘(FixFolds). */
 function HookBlock({ t, data }: { t: T; data: HookPreviewData }): ReactElement {
   const changed = data.changes.filter((c) => c.kind !== 'unchanged');
@@ -99,7 +106,7 @@ function HookFolds({ t, data, masked }: { t: T; data: HookPreviewData; masked: b
           {changed.map((c) => (
             <li key={c.event} data-change={c.event} data-kind={c.kind}>
               <code>{c.event}</code>{' '}
-              <span className="fix-kind">{c.kind === 'added' ? t(`${P}.kind-added`) : t(`${P}.kind-replaced`)}</span>
+              <span className="fix-kind">{t(KIND_KEYS[c.kind] ?? KIND_KEYS.replaced)}</span>
             </li>
           ))}
         </ul>

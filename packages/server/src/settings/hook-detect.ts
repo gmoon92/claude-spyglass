@@ -28,11 +28,13 @@
  *   - 화면 숫자(등록 N/전체 M)는 핵심 셋이 아니라 *full 프로필 전체* 기준이다(A8). 핵심 셋 기준
  *     "10/10" 은 상세 목록(27개)과 어긋났고, 프로필에 새로 생긴 이벤트가 빠진 것도 숨겼다.
  *     프로필을 못 읽으면(서버가 저장소 밖에서 기동 등) profileEventCount=null 로 두고 핵심 셋 기준으로 폴백.
+ *   - 은퇴 이벤트(claude-hooks RETIRED_HOOK_EVENTS)에 남은 spyglass 훅은 등록으로 세지 않고 retiredEvents 로 따로 낸다.
+ *     상태 판정이 문제로 띄우고, [고치기](설치 병합)가 그 훅만 지운다.
  */
 
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { getProfilePath, getSettingsPath, resolveHookPaths, type HookPaths } from './claude-hooks';
+import { getProfilePath, getSettingsPath, resolveHookPaths, RETIRED_HOOK_EVENTS, type HookPaths } from './claude-hooks';
 
 // =============================================================================
 // 타입
@@ -69,6 +71,8 @@ export interface HookDetectResult {
   profileEventCount: number | null;
   /** full 프로필에는 있는데 settings.json 에 spyglass 콜백이 없는 event — 재설치하면 추가된다. */
   missingProfileEvents: string[];
+  /** 은퇴 이벤트 중 spyglass 콜백이 아직 남은 event — 재설치하면 그 콜백만 지운다. */
+  retiredEvents: string[];
   /** spyglass 훅 명령이 실행하는 스크립트의 실제 경로(변수를 푼 값, 중복 제거). 풀 수 없는 명령은 빠진다. */
   scriptPaths: string[];
   /** scriptPaths 중 디스크에 없는 것 — 훅이 조용히 실패하는 중(B1). */
@@ -87,7 +91,7 @@ export interface HookDetectResult {
  * spyglass 가 권장하는 hook events — 진단 표시용 *핵심 셋*.
  *
  *   full 프로필(`docs/examples/settings.hooks.full.json`)의 전체 이벤트 중 가장 핵심적인 항목만
- *   진단 row 로 노출한다 (전체 30개는 UI 가 너무 빽빽해짐 — 상세는 아코디언/ settings.json 직접 확인).
+ *   진단 row 로 노출한다 (전체 28개는 UI 가 너무 빽빽해짐 — 상세는 아코디언/ settings.json 직접 확인).
  *   full 단일 정책이라 정상 설치 시 이 핵심 셋은 모두 expected:true 로 등록 상태가 정확히 표시됨.
  */
 const EXPECTED_EVENTS: ReadonlyArray<string> = [
@@ -156,6 +160,7 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
       registeredCount: 0,
       expectedCount: EXPECTED_EVENTS.length,
       ...profileCounts([], profileEvents),
+      retiredEvents: [],
       scriptPaths: [],
       missingScripts: [],
       fileSize,
@@ -182,6 +187,9 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
       expected: true,
     });
   }
+  // 은퇴 이벤트에 남은 spyglass 콜백 — 등록으로 세지 않는다(목록·N/M 에서 빠진다).
+  const retiredEvents = RETIRED_HOOK_EVENTS.filter((ev) => countSpyglassHooks(hooks[ev]) > 0);
+  for (const ev of RETIRED_HOOK_EVENTS) seen.add(ev);
   // 사용자가 spyglass-collect.sh 를 추가로 단 event 가 있으면 그것도 노출.
   for (const ev of Object.keys(hooks)) {
     if (seen.has(ev)) continue;
@@ -210,6 +218,7 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
     registeredCount,
     expectedCount: EXPECTED_EVENTS.length,
     ...profileCounts(events, profileEvents),
+    retiredEvents,
     scriptPaths,
     missingScripts: scriptPaths.filter((p) => !existsSync(p)),
     fileSize,
@@ -231,6 +240,7 @@ function emptyResult(settingsPath: string, profileEvents: string[] | null): Omit
     registeredCount: 0,
     expectedCount: EXPECTED_EVENTS.length,
     ...profileCounts([], profileEvents),
+    retiredEvents: [],
     scriptPaths: [],
     missingScripts: [],
     fileSize: null,

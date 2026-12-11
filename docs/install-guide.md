@@ -240,7 +240,9 @@ spyglass 는 **full 프로파일을 기본이자 유일한 권장 구성**으로
 
 | 프로파일 | 훅 수 | 수집 범위 | 예제 |
 |---------|------|----------|------|
-| **full** (기본) | 전체 | Subagent / Task / Permission / Compact / Worktree / FileChanged / CwdChanged 등 전체 HOOK_EVENTS | [`docs/examples/settings.hooks.full.json`](./examples/settings.hooks.full.json) |
+| **full** (기본) | 28 | Subagent / Task / Permission / Compact / FileChanged / CwdChanged 등 전체 HOOK_EVENTS (WorktreeCreate·WorktreeRemove 제외) | [`docs/examples/settings.hooks.full.json`](./examples/settings.hooks.full.json) |
+
+> **WorktreeCreate·WorktreeRemove 에는 훅을 걸지 않습니다.** Claude Code 는 WorktreeCreate 훅이 있으면 기본 git 워크트리 생성 대신 그 훅을 부르고 출력을 워크트리 경로로 읽습니다. 수집 훅은 경로를 내지 않아 `--worktree`·서브에이전트 워크트리 격리가 실패합니다. 예전 설치로 이 두 이벤트에 `spyglass-collect.sh` 훅이 남아 있으면 설정 화면이 문제로 알리고, **[고치기]** 가 그 훅만 지웁니다(같은 이벤트의 다른 도구 훅은 남깁니다).
 
 #### 4.4 자동 병합 (jq 사용 — 권장)
 
@@ -262,12 +264,18 @@ jq --arg dir "$SPYGLASS_DIR" --slurpfile profile "$PROFILE" '
   | $orig
   | .env  = ((.env  // {}) + ($p.env  // {}) + {SPYGLASS_DIR: $dir})
   | .hooks = ((.hooks // {}) + ($p.hooks // {}))
+  # 예전 설치가 남긴 Worktree 이벤트의 spyglass 훅만 지운다(다른 도구 훅은 남김) — 위 4.3 참고
+  | .hooks |= reduce ("WorktreeCreate", "WorktreeRemove") as $e (.;
+      if has($e) then
+        ([.[$e][] | .hooks |= map(select((.command // "") | contains("spyglass-collect.sh") | not)) | select(.hooks | length > 0)]) as $left
+        | if ($left | length) == 0 then del(.[$e]) else .[$e] = $left end
+      else . end)
 ' "$SETTINGS" > "$TMP" && mv "$TMP" "$SETTINGS"
 
 # 병합 결과 검증
 jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
 # "/Users/alice/.spyglass-src"
-# 30   (full 전체 이벤트)
+# 28   (full 전체 이벤트 — 프로필 밖 이벤트가 있으면 그만큼 더)
 ```
 
 #### 4.5 수동 병합 (jq 미사용 시)
@@ -292,6 +300,7 @@ jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
 규칙:
 - `SPYGLASS_DIR` 값은 **절대 경로**여야 합니다. `~`는 일부 환경에서 해석되지 않을 수 있습니다.
 - 기존 `hooks` 키와 충돌하는 이벤트 키가 있으면 배열을 병합합니다(둘 다 실행되도록).
+- `WorktreeCreate`·`WorktreeRemove` 에 `spyglass-collect.sh` 훅이 있으면 그 훅을 지웁니다(4.3 참고). 남은 훅이 없으면 이벤트 키도 지웁니다.
 - 파일 전체를 예제로 **덮어쓰지 마세요** — 다른 훅·MCP 서버·권한 설정이 사라집니다.
 
 ### 4.6 환경변수

@@ -28,8 +28,6 @@
     "Elicitation":        [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }],
     "ElicitationResult":  [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }],
     "ConfigChange":       [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }],
-    "WorktreeCreate":     [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }],
-    "WorktreeRemove":     [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }],
     "InstructionsLoaded": [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }],
     "CwdChanged":         [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }],
     "FileChanged":        [{ "hooks": [{ "type": "command", "command": "bash $SPYGLASS_DIR/hooks/spyglass-collect.sh", "timeout": 1, "async": true }] }]

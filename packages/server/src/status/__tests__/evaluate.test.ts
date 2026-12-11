@@ -25,7 +25,7 @@ function healthy(): StatusInputs {
     },
     hooks: {
       settingsExists: true, settingsParsed: true, registered: 27, profileEventCount: 27,
-      missingProfileEvents: [], missingFiles: [], lastEventAt: NOW - 2 * MIN,
+      missingProfileEvents: [], retiredEvents: [], missingFiles: [], lastEventAt: NOW - 2 * MIN,
       registeredDir: '/opt/spyglass', serverDir: '/opt/spyglass',
     },
     proxy: { shell: 'zsh', installed: true, corrupted: false, lastRequestAt: NOW - 2 * MIN, bypassedSessions: 0, windowSeconds: 86400 },
@@ -173,6 +173,12 @@ describe('hooks (B1)', () => {
   it('프로필 이벤트 일부 미등록은 주의', () => {
     expect(pick(withPatch({ hooks: { missingProfileEvents: ['PostCompact'] } }), 'hooks'))
       .toEqual({ level: 'warn', reason: 'profile-incomplete', fix: 'settings#hooks' });
+  });
+
+  it('은퇴한 Worktree 이벤트에 spyglass 훅이 남아 있으면 오류 — Claude Code 워크트리 만들기가 실패한다', () => {
+    expect(pick(withPatch({ hooks: { retiredEvents: ['WorktreeCreate'] } }), 'hooks'))
+      .toEqual({ level: 'error', reason: 'retired-hooks', fix: 'settings#hooks' });
+    expect(pick(withPatch({ hooks: { retiredEvents: ['WorktreeCreate'], missingProfileEvents: ['PostCompact'] } }), 'hooks').reason).toBe('retired-hooks');
   });
 });
 

@@ -49,6 +49,7 @@ const COND_KEYS: Readonly<Record<string, string>> = {
   'hooks.script-missing': 'ui:top.cond.hooks.script-missing',
   'hooks.profile-incomplete': 'ui:top.cond.hooks.profile-incomplete',
   'hooks.dir-mismatch': 'ui:top.cond.hooks.dir-mismatch',
+  'hooks.retired-hooks': 'ui:top.cond.hooks.retired-hooks',
   'proxy.not-installed': 'ui:top.cond.proxy.not-installed',
   'proxy.corrupted': 'ui:top.cond.proxy.corrupted',
   'proxy.bypassed': 'ui:top.cond.proxy.bypassed',

@@ -47,6 +47,8 @@
  *     단 훅은 그대로 남는다 — 예전에는 이벤트 배열을 통째로 바꿔 다른 도구 훅이 지워졌다(ops#1).
  *     spyglass 훅은 command 에 SPYGLASS_HOOK_MARK 가 들어 있는 훅이다(hook-detect 와 같은 기준).
  *     env.SPYGLASS_DIR 만 주입.
+ *   - 은퇴 이벤트(RETIRED_HOOK_EVENTS): 프로필에서 뺀 이벤트는 "프로필에 없는 event 보존" 규칙에 걸려 기존 설치본에
+ *     남으므로, 그 이벤트의 spyglass 훅만 지운다(retireHookEvent). 다른 도구 훅은 남긴다.
  */
 
 import { existsSync } from 'node:fs';
@@ -64,6 +66,14 @@ import { sourceRoot } from '../runtime/install-layout';
 
 /** spyglass 훅을 알아보는 표시 — command 에 이 글자가 있으면 spyglass 훅(hook-detect 와 같은 기준). */
 export const SPYGLASS_HOOK_MARK = 'spyglass-collect.sh';
+
+/**
+ * spyglass 가 더는 훅을 걸지 않는 이벤트 — 설치·적용 때 남은 spyglass 훅을 지우고, 진단은 남아 있으면 문제로 본다.
+ *   WorktreeCreate·WorktreeRemove: Claude Code 는 WorktreeCreate 훅이 있으면 기본 git 워크트리 생성 대신 그 훅을 부르고
+ *   stdout 을 워크트리 경로로 읽는다(공식 문서 hooks — WorktreeCreate). 수집 훅은 경로를 내지 않아
+ *   "hook succeeded but returned no worktree path" 로 Agent isolation·EnterWorktree·claude --worktree 가 모두 실패했다.
+ */
+export const RETIRED_HOOK_EVENTS: ReadonlyArray<string> = ['WorktreeCreate', 'WorktreeRemove'];
 
 /** `~/.claude/settings.json` 절대 경로.
  *
@@ -139,6 +149,8 @@ export interface DiffSummary {
   modified: string[];
   /** 기존에는 있었지만 새 프로필엔 없는 event — 본 PR 정책상 *유지* (사용자 설정 보호). */
   preserved: string[];
+  /** 은퇴 이벤트(RETIRED_HOOK_EVENTS) 중 spyglass 훅을 지운 event. 남은 훅이 없으면 이벤트 키도 지웠다. */
+  retired: string[];
   /** env.SPYGLASS_DIR 이 새로 설정 / 변경 / 동일 한지. */
   spyglassDir: 'created' | 'changed' | 'unchanged';
   /** 변경 전/후 env.SPYGLASS_DIR 값. */
@@ -242,6 +254,7 @@ export async function loadHookProfile(
  *
  *   1) profile 의 `env.SPYGLASS_DIR` 을 current.env 에 *덮어쓰기 주입*. current.env 의 다른 키는 보존.
  *   2) profile 의 `hooks.*` event 마다 spyglass 훅만 바꾼다(mergeHookEvent). 다른 도구 훅과 profile 에 없는 event 는 보존.
+ *      예외: 은퇴 이벤트(RETIRED_HOOK_EVENTS)는 spyglass 훅만 지운다(retireHookEvent) — 남은 훅이 없으면 이벤트 키째.
  *   3) 그 외 top-level 키 (`model`, `enabledPlugins`, `autoMemoryEnabled`, `statusLine` ...) 는 *건드리지 않음*.
  *
  *   다른 도구 훅: 사용자가 PreToolUse 에 다른 도구의 콜백을 등록해 두었으면 그대로 남고 spyglass 훅만 더해진다.
@@ -303,10 +316,21 @@ export function mergeSettings(
     currentHooks[event] = mergeHookEvent(currentHooks[event], value);
   }
 
+  // 은퇴 이벤트 — spyglass 훅만 지운다. 프로필에 다시 들어오면 위에서 이미 병합했으므로 건너뛴다.
+  const retired: string[] = [];
+  for (const event of RETIRED_HOOK_EVENTS) {
+    if (event in profileHooks || !(event in currentHooks)) continue;
+    const next = retireHookEvent(currentHooks[event]);
+    if (next === null) continue;
+    retired.push(event);
+    if (next.length === 0) delete currentHooks[event];
+    else currentHooks[event] = next;
+  }
+
   // current 에 있지만 profile 에 없는 hook event — 보존 (사용자 설정 보호).
   const preserved: string[] = [];
   for (const event of Object.keys(currentHooks)) {
-    if (!(event in profileHooks) && !applied.includes(event) && !modified.includes(event)) {
+    if (!(event in profileHooks) && !applied.includes(event) && !modified.includes(event) && !retired.includes(event)) {
       preserved.push(event);
     }
   }
@@ -320,6 +344,7 @@ export function mergeSettings(
       applied: applied.sort(),
       modified: modified.sort(),
       preserved: preserved.sort(),
+      retired: retired.sort(),
       spyglassDir: spyglassDirChange,
       spyglassDirBefore: oldSpyglassDir,
       spyglassDirAfter: newSpyglassDir,
@@ -503,6 +528,31 @@ function mergeHookEvent(current: JsonValue | undefined, profile: JsonValue): Jso
   }
   kept.splice(insertAt ?? kept.length, 0, ...profile);
   return kept;
+}
+
+/**
+ * 은퇴 이벤트 하나에서 spyglass 훅만 뺀다. 뺄 것이 없으면 null(그대로 둔다).
+ *   spyglass 훅만 있던 묶음은 없애고, 다른 훅이 남은 묶음은 그 훅만 남긴다. 배열이 아니거나 모양이 다른 항목은 건드리지 않는다.
+ *   돌려준 배열이 비면 호출부가 이벤트 키를 지운다.
+ */
+function retireHookEvent(current: JsonValue | undefined): JsonValue[] | null {
+  if (!Array.isArray(current)) return null;
+  let removed = false;
+  const kept: JsonValue[] = [];
+  for (const group of current) {
+    if (!isPlainObject(group) || !Array.isArray(group.hooks)) {
+      kept.push(group);
+      continue;
+    }
+    const others = group.hooks.filter((h) => !isSpyglassHook(h));
+    if (others.length === group.hooks.length) {
+      kept.push(group);
+      continue;
+    }
+    removed = true;
+    if (others.length > 0) kept.push({ ...group, hooks: others });
+  }
+  return removed ? kept : null;
 }
 
 function isSpyglassHook(hook: JsonValue): boolean {

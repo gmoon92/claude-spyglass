@@ -214,6 +214,56 @@ describe('applyHookProfile — 다른 도구의 훅을 남긴다 (ops#1)', () =>
   });
 });
 
+describe('Worktree 이벤트 은퇴 — spyglass 훅을 걸지 않고 남은 것은 지운다', () => {
+  // Claude Code 는 WorktreeCreate 훅이 있으면 기본 git 워크트리 생성 대신 그 훅을 부르고 stdout 을 워크트리 경로로 읽는다.
+  //   수집 훅은 경로를 내지 않아 "hook succeeded but returned no worktree path" 로 워크트리 생성이 모두 실패했다.
+  const SPY = 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh';
+  const spyGroup = { hooks: [{ type: 'command', command: SPY, timeout: 1, async: true }] };
+  const otherGroup = { hooks: [{ type: 'command', command: OTHER_TOOL }] };
+  type Change = { event: string; kind: string; removed: string[]; added: string[] };
+
+  it('기존 settings 에 spyglass 훅만 있던 WorktreeCreate·WorktreeRemove 는 이벤트 키째 사라진다', async () => {
+    writeSettings({ model: 'opus', hooks: { WorktreeCreate: [spyGroup], WorktreeRemove: [spyGroup] } });
+    await applyHookProfile('full');
+    const after = JSON.parse(readSettings());
+    expect(after.hooks).not.toHaveProperty('WorktreeCreate');
+    expect(after.hooks).not.toHaveProperty('WorktreeRemove');
+    expect(after.model).toBe('opus');
+  });
+
+  it('같은 이벤트에 다른 도구 훅이 있으면 spyglass 훅만 빠지고 다른 도구 훅은 남는다', async () => {
+    writeSettings({ hooks: { WorktreeCreate: [otherGroup, spyGroup], WorktreeRemove: [{ hooks: [spyGroup.hooks[0], otherGroup.hooks[0]] }] } });
+    await applyHookProfile('full');
+    const after = JSON.parse(readSettings());
+    expect(after.hooks.WorktreeCreate).toEqual([otherGroup]);
+    expect(after.hooks.WorktreeRemove).toEqual([otherGroup]);
+  });
+
+  it('새 설치(settings 없음) 결과에 Worktree 이벤트가 없다', async () => {
+    await applyHookProfile('full');
+    const after = JSON.parse(readSettings());
+    expect(after.hooks).not.toHaveProperty('WorktreeCreate');
+    expect(after.hooks).not.toHaveProperty('WorktreeRemove');
+  });
+
+  it('미리보기 diff 에 제거가 보인다 — 키가 사라지면 removed, 다른 도구 훅이 남으면 replaced', async () => {
+    writeSettings({ hooks: { WorktreeCreate: [spyGroup], WorktreeRemove: [otherGroup, spyGroup] } });
+    const { data } = (await (await route('/api/settings/hooks/preview?profile=full'))!.json()) as {
+      data: { noop: boolean; changes: Change[]; diff: { retired: string[] } };
+    };
+    expect(data.noop).toBe(false);
+    expect(data.changes.find((c) => c.event === 'WorktreeCreate')).toMatchObject({ kind: 'removed', removed: [SPY], added: [] });
+    expect(data.changes.find((c) => c.event === 'WorktreeRemove')).toMatchObject({ kind: 'replaced', removed: [SPY], added: [] });
+    expect(data.diff.retired).toEqual(['WorktreeCreate', 'WorktreeRemove']);
+  });
+
+  it('지운 뒤 다시 설치하면 바꿀 것이 없다', async () => {
+    writeSettings({ hooks: { WorktreeCreate: [otherGroup, spyGroup] } });
+    await applyHookProfile('full');
+    expect(await applyHookProfile('full')).toMatchObject({ unchanged: true });
+  });
+});
+
 describe('pruneSettingsBackups', () => {
   it('종류별로 최근 5개만 남기고, 규칙에 맞지 않는 이름은 건드리지 않는다', async () => {
     const dir = join(tmp, 'home', '.claude');
