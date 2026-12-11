@@ -188,6 +188,46 @@ describe('압축 절약(CAS) — 메인 스레드에서 기다리지 않는다(5
     }
   });
 
+  it('지운 DB 는 다시 세지 않고 항목에서 뺀다 — 없는 경로를 열어 빈 파일을 만들지 않는다(전체 검사 "no such table" 경고)', async () => {
+    const { peekCasStats, resetCasStats, scheduleCasRecompute, waitForCasStats } = await import('../runtime/storage-usage');
+    const { existsSync, rmSync } = await import('node:fs');
+    resetCasStats();
+    const gone = join(tmpdir(), `spyglass-cas-gone-${SUFFIX}.db`);
+    const tmp = new SpyglassDatabase({ dbPath: gone, autoInit: true });
+    peekCasStats(tmp.instance);
+    await waitForCasStats(tmp.instance);
+    tmp.close();
+    for (const f of [gone, `${gone}-wal`, `${gone}-shm`]) rmSync(f, { force: true });
+    scheduleCasRecompute();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(existsSync(gone)).toBe(false);
+    resetCasStats();
+  });
+
+  it('값을 버린 뒤(reset) 늦게 온 앞 세기 결과는 새 값으로 쓰지 않는다', async () => {
+    const { peekCasStats, resetCasStats, setCasStatsRunner, waitForCasStats } = await import('../runtime/storage-usage');
+    resetCasStats();
+    let releaseOld!: () => void;
+    let calls = 0;
+    setCasStatsRunner(async () => {
+      calls += 1;
+      if (calls === 1) { await new Promise<void>((r) => { releaseOld = r; }); return STATS(999); }
+      return STATS(1);
+    });
+    try {
+      peekCasStats(db.instance); // 앞 세기(늦게 끝남)
+      resetCasStats();
+      peekCasStats(db.instance); // 새 세기
+      await waitForCasStats(db.instance);
+      releaseOld();
+      await new Promise((r) => setTimeout(r, 10));
+      expect(peekCasStats(db.instance).stats?.savedBytes).toBe(1);
+    } finally {
+      setCasStatsRunner(null);
+      resetCasStats();
+    }
+  });
+
   it('기본 실행기(Worker)로 센 값이 메인 스레드 계산과 같다', async () => {
     const { peekCasStats, resetCasStats, waitForCasStats } = await import('../runtime/storage-usage');
     const { getCasStats } = await import('@spyglass/storage');
