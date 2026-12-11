@@ -54,7 +54,7 @@ export interface MetaDocLocation {
   source_root_exists?: boolean | null;
 }
 
-export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses' | 'turns' | 'failures';
+export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses' | 'turns' | 'failures' | 'interrupts';
 export type SortDir = 'asc' | 'desc';
 export type DisplayFilter = 'all' | 'used' | 'unused' | 'orphan';
 
@@ -91,11 +91,11 @@ export function isOrphan(r: MetaDocRow): boolean {
 }
 
 /**
- * 정렬 가능 컬럼 SSoT — 표에 보이는 칸만(5.0.1 대조 #2: 종류·경로·토큰 칸을 빼고 불린 턴·실패 칸을 더함, 중단은 DH-3 A 로 숨김).
+ * 정렬 가능 컬럼 SSoT — 표에 보이는 칸만(5.0.1 대조 #2: 종류·경로·토큰 칸을 빼고 불린 턴·실패 칸을 더함, 중단은 5.1 K12 로 다시 넣음).
  * type·source·invocations·total_tokens 비교 함수는 남겨 둔다(좌측 호출 순위 등 다른 호출처가 쓴다).
  */
 export const SORTABLE_KEYS: ReadonlySet<MetaDocSortKey> = new Set<MetaDocSortKey>([
-  'name', 'turns', 'rule_misses', 'failures', 'last_used_at',
+  'name', 'turns', 'rule_misses', 'failures', 'interrupts', 'last_used_at',
 ]);
 
 /** 컬럼별 기본 정렬 방향 — 텍스트 asc, 숫자/시간 desc (view.js:1252). */
@@ -109,6 +109,7 @@ export const DEFAULT_DIR: Record<MetaDocSortKey, SortDir> = {
   rule_misses: 'desc',
   turns: 'desc',
   failures: 'desc',
+  interrupts: 'desc',
 };
 
 /** 초기 정렬 — 불린 턴 많은 순(5.0.1 대조 #2). 문서 건강을 못 읽은 행은 호출 수로 대신 줄 세운다. */
@@ -178,6 +179,8 @@ const COMPARATORS: Record<MetaDocSortKey, (a: MetaDocRow, b: MetaDocRow, dir: So
     return primary !== 0 ? primary : cmpNumber(a.last_used_at, b.last_used_at);
   },
   failures: (a, b) => cmpNumber(a.failures as number | null | undefined, b.failures as number | null | undefined),
+  // 중단(문서 건강 interrupts, 5.1 K12) — 출처 이전이라 셀 수 없는 행(null)은 방향과 관계없이 뒤로.
+  interrupts: (a, b, dir) => cmpNullLast(a.interrupts as number | null | undefined, b.interrupts as number | null | undefined, dir),
 };
 
 /** 불린 턴 정렬 값 — 턴(number)이 있으면 턴, 없으면 호출 수. */

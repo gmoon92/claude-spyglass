@@ -38,9 +38,9 @@ const ROWS: MetaDocRow[] = [
 ];
 
 describe('meta-docs-sort — 상수/기본값 (view.js:1247-1259)', () => {
-  it('SORTABLE_KEYS = 표에 보이는 정렬 칸 5개(5.0.1 대조 #2 — 종류·경로·토큰 칸을 빼고 불린 턴·실패를 더함, 중단 숨김)', () => {
+  it('SORTABLE_KEYS = 표에 보이는 정렬 칸 6개(5.0.1 대조 #2 — 종류·경로·토큰 칸을 빼고 불린 턴·실패를 더함, 중단은 5.1 K12)', () => {
     expect(([...SORTABLE_KEYS] as string[]).sort()).toEqual(
-      ['failures', 'last_used_at', 'name', 'rule_misses', 'turns'].sort(),
+      ['failures', 'interrupts', 'last_used_at', 'name', 'rule_misses', 'turns'].sort(),
     );
   });
   it('DEFAULT_DIR: 텍스트 asc / 숫자·시간 desc', () => {
