@@ -73,8 +73,8 @@ export async function fetchSessionTurns(
 ): Promise<SessionTurnsResult> {
   if (!sessionId) return EMPTY;
   try {
-    // turns-payload-lazy-load: 초기 진입은 includePayload=false 로 payload BLOB 없이 즉시 받고,
-    //   직후 background 로 includePayload=true(기본)를 다시 받아 payload 를 채운다(use-session-detail).
+    // turns-payload-lazy-load: 화면(use-session-detail)은 늘 includePayload=false 로 payload BLOB 없이 받는다.
+    //   본문은 세션 전체를 다시 받지 않고, 활성 턴으로 바뀔 때 그 턴만 fetchTurnPayloads 로 채운다.
     //   서버 기본은 payload 포함이므로 ?payload=0 일 때만 명시.
     // P3(5.0.1): 본문 없이 받을 때(화면 첫 조회·라이브 재조회)는 리마인더도 그 턴에 처음 나온 블록만 받는다(reminders=new).
     //   computeNewRemindersByTurn 결과는 같다(lib/__tests__/system-reminder-new-only). 큰 세션 응답 26MB → 3MB.
