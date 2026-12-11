@@ -919,6 +919,7 @@
   "settings-view.sheet.storage.cleanup.step-skipped-sub": "공간이 부족해 건너뜀",
   "settings-view.sheet.storage.cleanup.title": "오래된 기록 정리",
   "settings-view.sheet.storage.cleanup.uncountable": "계산할 수 없음",
+  "settings-view.sheet.storage.computing": "계산 중",
   "settings-view.sheet.storage.daily-growth": "하루 증가",
   "settings-view.sheet.storage.details": "자세히",
   "settings-view.sheet.storage.disk-free": "디스크 여유",

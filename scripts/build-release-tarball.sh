@@ -111,7 +111,7 @@ mkdir -p "$STAGE_DIR/share/spyglass"
 #    - 직후(darwin 만) ad-hoc codesign --sign - 재서명
 #    windows 타깃은 Bun 이 outfile 에 .exe 를 자동 부착하므로 --outfile 은 확장자 없이 전달.
 # -----------------------------------------------------------------------------
-# 문서 건강 계산 Worker(docs-health/compute-worker.ts)·오래된 기록 정리 Worker(runtime/cleanup-worker.ts)는 추가 진입점으로
+# 문서 건강 계산 Worker(docs-health/compute-worker.ts)·오래된 기록 정리 Worker(runtime/cleanup-worker.ts)·압축 절약 통계 Worker(runtime/cas-stats-worker.ts)는 추가 진입점으로
 # 같이 넣는다 — 빠지면 Worker 를 못 찾아 메인 스레드에서 돈다(docs-health/worker-runner.ts·runtime/manual-cleanup.ts WORKER_SPEC).
 echo "[build] compiling standalone bin (Bun)..."
 BUN_NO_CODESIGN_MACHO_BINARY=1 bun build \
@@ -121,6 +121,7 @@ BUN_NO_CODESIGN_MACHO_BINARY=1 bun build \
   packages/server/src/index.ts \
   packages/server/src/docs-health/compute-worker.ts \
   packages/server/src/runtime/cleanup-worker.ts \
+  packages/server/src/runtime/cas-stats-worker.ts \
   --outfile "$STAGE_DIR/bin/spyglass"
 
 BIN_PATH="$STAGE_DIR/bin/${BIN_NAME}"

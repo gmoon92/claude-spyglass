@@ -920,6 +920,7 @@
   "settings-view.sheet.storage.cleanup.step-skipped-sub": "Skipped because of low disk space",
   "settings-view.sheet.storage.cleanup.title": "Clean up old records",
   "settings-view.sheet.storage.cleanup.uncountable": "Cannot calculate",
+  "settings-view.sheet.storage.computing": "Calculating",
   "settings-view.sheet.storage.daily-growth": "Daily growth",
   "settings-view.sheet.storage.details": "Details",
   "settings-view.sheet.storage.disk-free": "Free disk space",

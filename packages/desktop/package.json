@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "bun test src/__tests__",
-    "build:server-bin": "mkdir -p ./build/bin && BUN_NO_CODESIGN_MACHO_BINARY=1 bun build --compile --minify --target=bun-darwin-${SPYGLASS_BIN_ARCH:-arm64} ../server/src/index.ts ../server/src/docs-health/compute-worker.ts ../server/src/runtime/cleanup-worker.ts --outfile ./build/bin/spyglass-server-${SPYGLASS_BIN_ARCH:-arm64}",
+    "build:server-bin": "mkdir -p ./build/bin && BUN_NO_CODESIGN_MACHO_BINARY=1 bun build --compile --minify --target=bun-darwin-${SPYGLASS_BIN_ARCH:-arm64} ../server/src/index.ts ../server/src/docs-health/compute-worker.ts ../server/src/runtime/cleanup-worker.ts ../server/src/runtime/cas-stats-worker.ts --outfile ./build/bin/spyglass-server-${SPYGLASS_BIN_ARCH:-arm64}",
     "build:server-bins": "SPYGLASS_BIN_ARCH=arm64 bun run build:server-bin && SPYGLASS_BIN_ARCH=x64 bun run build:server-bin",
     "build:web": "bun run --cwd ../web build",
     "build:mac": "bun run build:web && bun run build:server-bins && electron-builder --mac --config electron-builder.yml",

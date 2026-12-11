@@ -919,6 +919,7 @@
   "settings-view.sheet.storage.cleanup.step-skipped-sub": "空き容量不足のためスキップ",
   "settings-view.sheet.storage.cleanup.title": "古い記録の整理",
   "settings-view.sheet.storage.cleanup.uncountable": "計算できません",
+  "settings-view.sheet.storage.computing": "計算中",
   "settings-view.sheet.storage.daily-growth": "1 日の増加",
   "settings-view.sheet.storage.details": "詳細",
   "settings-view.sheet.storage.disk-free": "ディスク空き容量",

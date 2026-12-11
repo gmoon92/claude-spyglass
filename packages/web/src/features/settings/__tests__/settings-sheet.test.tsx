@@ -298,7 +298,7 @@ describe('SettingsSheet', () => {
     });
 
     it('4개 언어에 저장 공간 문구가 다 있다', () => {
-      const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'not-cleaned', 'cleaned-older',
+      const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'computing', 'not-cleaned', 'cleaned-older',
         'retention-raw', 'retention-summary', 'details', 'item.db', 'item.wal', 'item.graph', 'item.archive', 'item.logs',
         'daily-growth', 'growth-pending', 'growth-value', 'failed', 'loading'];
       for (const lang of LANGS) {
