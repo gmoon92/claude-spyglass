@@ -21,7 +21,7 @@ ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const view = (over: Partial<View> = {}): View => ({
-  tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null,
+  tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null, refilledAt: null, fiveListed: true,
   rows: [
     { name: 'FIVE', pct: null, tone: 'neutral', reset: null, empty: 'no-value', refilledAt: null },
     { name: 'WEEK', pct: 99, tone: 'warning', reset: 'MON 09:00', empty: null, refilledAt: null },
@@ -66,6 +66,29 @@ describe('QuotaChipView — 마크업', () => {
     expect(html).toContain('data-tip="ui:quota.refilled-next"');
     const noTime = renderToStaticMarkup(<QuotaChipView view={{ ...v, rows: rows.map((r) => ({ ...r, refilledAt: null })) }} observedAt={null} count429={null} last429At={null} initiallyOpen />);
     expect(noTime).toContain('data-tip-title="ui:quota.refilled-done"');
+  });
+});
+
+describe('5.1 C6 대조 차이 — 마크업', () => {
+  it('Q1 두 창 다 다시 참 — 칸에 "다시 참", 시각 칸 없음, 칸 툴팁은 다시 찬 시각 두 줄', () => {
+    const html = renderToStaticMarkup(<QuotaChipView view={view({ tone: 'neutral', icon: 'gauge', name: 'FIVE', value: 'REFILLED', reset: null, refilledAt: '09:30' })} observedAt={null} count429={null} last429At={null} />);
+    expect(html).toContain('<b class="data-num">REFILLED</b>');
+    expect(html).not.toContain('<small class="data-num"></small>');
+    expect(html).toContain('data-tip-title="ui:quota.refilled-at');
+    expect(html).toContain('data-tip="ui:quota.refilled-next"');
+  });
+  it('Q2 5시간 줄이 없으면 출처 툴팁(5시간 창 문장)을 달지 않는다', () => {
+    const html = renderToStaticMarkup(<QuotaChipView view={view({ fiveListed: false })} observedAt={null} count429={null} last429At={null} initiallyOpen />);
+    expect(html).not.toContain('ui:quota.source-tip');
+    expect(html).toContain('ui:quota.source');
+    expect(renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={null} last429At={null} initiallyOpen />)).toContain('ui:quota.source-tip');
+  });
+  it('Q3 요청 거절 0번은 색 없음, 1번 이상만 주의 색', () => {
+    const zero = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={0} last429At={null} initiallyOpen />);
+    expect(zero).toContain('ui:quota.throttled');
+    expect(zero).not.toContain('kv-val data-num warning');
+    const some = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={2} last429At={null} initiallyOpen />);
+    expect(some).toContain('kv-val data-num warning');
   });
 });
 

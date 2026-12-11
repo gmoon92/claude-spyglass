@@ -66,7 +66,9 @@ export function readQuota(data: unknown): QuotaInput | null {
   const fiveState = readState(data.window_state, 'five_hour');
   const weekState = readState(data.window_state, 'seven_day');
   const refilledAt = (key: string): number | null => (isObj(data.refilled_at) ? num(data.refilled_at[key]) : null);
-  if (!five && !week) return null;
+  // 두 창이 다 비어도 리셋이 지나 다시 찬 창이 있으면 칸을 남긴다(C6 대조 Q1 — "다시 참" 을 볼 곳이 사라지지 않게).
+  //   둘 다 없는 한도·옛 서버(이유 모름)면 지금처럼 칸 없음.
+  if (!five && !week && fiveState !== 'reset' && weekState !== 'reset') return null;
   const claim = data.representative_claim === 'five_hour' ? 'five' : data.representative_claim === 'seven_day' ? 'week' : null;
   let bind: 'five' | 'week' | null = null;
   let best = 0;
@@ -95,7 +97,8 @@ export function readStatusLimits(item: { reason: string; detail: unknown }): Quo
   // 한도 칸 색은 헤더 판정만(기획자 대장 결정 A): 서버 reason 이 throttled(429)여도 창의 헤더 status 로 다시 판정한다 —
   //   429 는 상단 줄 조건 칸이 따로 말하고, 회색으로 덮으면 더 급한 경고가 감춰진다. 429 횟수는 팝오버용으로 남긴다.
   const reason: QuotaReason = item.reason === 'throttled' ? base.reason : item.reason === 'warning' || item.reason === 'rejected' ? item.reason : 'ok';
-  return { ...base, reason, count429: num(d.count_429_1h), last429At: num(d.last_429_at) };
+  // 서버 판정이면 요청 거절 횟수는 늘 숫자 — 값이 빠져도 0(C6 대조 Q3: 같은 조건이면 같은 줄).
+  return { ...base, reason, count429: num(d.count_429_1h) ?? 0, last429At: num(d.last_429_at) };
 }
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
@@ -131,18 +134,26 @@ export interface QuotaChipView {
   name: string;
   /** "62%" — 막힘이면 null. */
   value: string | null;
-  reset: string;
+  /** 다시 차는 시각 — 두 창이 다 다시 찬 칸이면 null(시각 칸 없음). */
+  reset: string | null;
   /** 관측 지남 "20분 전" — 아니면 null. */
   stale: string | null;
   rows: QuotaRow[];
+  /** 두 창이 다 다시 찬 칸일 때 다시 찬 시각 "09:30"(모르면 null) — 칸 툴팁 첫 줄. 값이 있는 칸이면 null. */
+  refilledAt: string | null;
+  /** 팝오버에 5시간 줄이 있나 — 없으면 출처 툴팁의 "5시간 창이 언제 시작되는지…" 문장을 뺀다(C6 대조 Q2). */
+  fiveListed: boolean;
 }
 
 export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc): QuotaChipView {
   const colored = q.reason === 'warning' || q.reason === 'rejected';
   // 들고 있는 동안 리셋 시각이 지난 창은 값이 없는 것으로 본다(지난 사용률을 보이지 않는다 — 서버 window_state reset 과 같은 뜻).
   const live = (k: 'five' | 'week'): QuotaWindow | null => { const x = q[k]; return x && x.resetsAt > now ? x : null; };
-  const key: 'five' | 'week' = colored && q.bind ? q.bind : live('five') ? 'five' : live('week') ? 'week' : q.five ? 'five' : 'week';
-  const w = q[key]!;
+  // 값이 살아 있는 창이 하나도 없으면(두 창 다 다시 참) 칸은 "다시 참" — 지난 사용률을 보이지 않는다(C6 대조 Q1).
+  const allRefilled = !colored && !live('five') && !live('week');
+  const fiveOn = !!q.five || q.fiveState === 'reset';
+  const key: 'five' | 'week' = colored && q.bind ? q.bind : live('five') ? 'five' : live('week') ? 'week' : fiveOn ? 'five' : 'week';
+  const w = q[key];
   const tone = q.reason === 'rejected' ? 'danger' : q.reason === 'warning' ? 'warning' : 'neutral';
   const icon = q.reason === 'rejected' ? 'error' : q.reason === 'warning' ? 'warn' : 'gauge';
   const name = q.reason === 'rejected' ? t('ui:quota.rejected') : t(key === 'five' ? 'ui:quota.five' : 'ui:quota.week');
@@ -167,11 +178,20 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
       refilledAt: x ? null : refilledClock(k),
     };
   };
+  const rows = [row('five'), row('week')].filter((r): r is QuotaRow => r !== null);
+  const fiveListed = rows.length > 0 && rows[0].name === t('ui:quota.five');
+  if (allRefilled || !w) {
+    return {
+      tone, icon, name, value: t('ui:quota.refilled'), reset: null,
+      stale: staleMin !== null ? t('ui:quota.stale', { n: staleMin }) : null,
+      rows, refilledAt: refilledClock(key), fiveListed,
+    };
+  }
   return {
     tone, icon, name,
     value: q.reason === 'rejected' ? null : `${Math.round(w.pct)}%`,
     reset: resetLabel(w.resetsAt, now, locale, t),
     stale: staleMin !== null ? t('ui:quota.stale', { n: staleMin }) : null,
-    rows: [row('five'), row('week')].filter((r): r is QuotaRow => r !== null),
+    rows, refilledAt: null, fiveListed,
   };
 }
