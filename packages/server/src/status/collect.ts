@@ -153,6 +153,7 @@ function limitsInputs(db: Database, now: number): StatusInputs['limits'] {
     status: u?.status ?? null,
     five_hour: u?.five_hour ?? null,
     seven_day: u?.seven_day ?? null,
+    window_state: u?.window_state ?? null,
     observed_at: u?.observed_at ?? null,
     count_429_1h: api?.rateLimited ?? 0,
     last_429_at: api?.lastRateLimitedAt ?? null,

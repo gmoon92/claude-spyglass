@@ -2,6 +2,7 @@
  * GET /api/status — limits 항목(F04, ADR-003 결정 1). 실제 DB(proxy_requests)에서 판정까지 — 판정 규칙은 evaluate.test.ts.
  *
  * 재현: 429 만 있음 → throttled, 헤더 rejected → rejected, 리셋이 지난 창 → null(그리고 rejected 로 남지 않음), 구독 아님 → no-data.
+ * 창 값이 null 인 이유는 detail.window_state(reset·absent — storage getUsageLimits 와 같은 값).
  * 429 수는 F11 수집기 진단과 같은 쿼리(storage getCollectorDiagnosticCounts)를 쓴다.
  * 새 항목은 맨 뒤(7번째) — 순서 계약은 evaluate.test.ts 한 곳.
  */
@@ -70,11 +71,22 @@ describe('GET /api/status — limits', () => {
     row(NOW - 2 * 3_600_000, 200, headers('rejected', NOW - 3_600_000));
     const it = await limits();
     expect(it.detail).toMatchObject({ five_hour: null, seven_day: null });
+    expect(it.detail.window_state).toEqual({ five_hour: 'reset', seven_day: 'reset' });
     expect(it.reason).not.toBe('rejected');
+  });
+
+  it('헤더에 없는 창은 window_state absent — 화면이 줄을 뺀다(5.0.0 검증 #7)', async () => {
+    const { '5h-utilization': _u, '5h-reset': _r, '5h-status': _s, ...onlyWeek } = headers('allowed', NOW + 3_600_000);
+    row(NOW - 60_000, 200, onlyWeek);
+    const it = await limits();
+    expect(it.detail.five_hour).toBeNull();
+    expect(it.detail.window_state).toEqual({ five_hour: 'absent', seven_day: 'ok' });
   });
 
   it('구독 아님(헤더 없는 2xx \'{}\') → no-data', async () => {
     row(NOW - 60_000, 200, {});
-    expect(await limits()).toMatchObject({ level: 'ok', reason: 'no-data' });
+    const it = await limits();
+    expect(it).toMatchObject({ level: 'ok', reason: 'no-data' });
+    expect(it.detail.window_state).toBeNull();
   });
 });

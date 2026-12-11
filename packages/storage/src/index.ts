@@ -387,7 +387,7 @@ export {
   type ProxySystemUsageStats,
 } from './queries/proxy';
 export { getActiveProxySessions, type ActiveProxySession, type ActiveProxySessions } from './queries/proxy-active-sessions';
-export { getUsageLimits, type UsageLimits, type UsageLimitWindow } from './queries/usage-limits';
+export { getUsageLimits, type UsageLimits, type UsageLimitWindow, type UsageLimitWindowState } from './queries/usage-limits';
 export { getCollectionSignals, BYPASS_WINDOW_MS, type CollectionSignals } from './queries/collection-signals';
 
 // =============================================================================

@@ -101,6 +101,7 @@ export const DESKTOP_TEXT = {
       /** ② 한도 — 이름은 제목, % 는 배지, 다시 차는 시각은 부제목. */
       quotaWeek: '주간',
       quotaFive: '5시간',
+      quotaRefilled: '다시 참',
       resetAt: (at) => `${at} 다시 참`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       /** 배지 값 — 아이콘 옆 글자도 percent 를 쓴다. */
@@ -233,6 +234,7 @@ export const DESKTOP_TEXT = {
       quotaRejectedWeek: 'Weekly limit reached',
       quotaWeek: 'Weekly',
       quotaFive: '5 hours',
+      quotaRefilled: 'Reset',
       resetAt: (at) => `Resets ${at}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
@@ -358,6 +360,7 @@ export const DESKTOP_TEXT = {
       quotaRejectedWeek: '週間の上限に到達',
       quotaWeek: '週間',
       quotaFive: '5時間',
+      quotaRefilled: 'リセット済み',
       resetAt: (at) => `${at} にリセット`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
@@ -483,6 +486,7 @@ export const DESKTOP_TEXT = {
       quotaRejectedWeek: '已达到每周限额',
       quotaWeek: '每周',
       quotaFive: '5 小时',
+      quotaRefilled: '已重置',
       resetAt: (at) => `${at} 重置`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,

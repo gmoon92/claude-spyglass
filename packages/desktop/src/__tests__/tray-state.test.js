@@ -220,6 +220,7 @@ const LIMITS = {
   claim: 'five',
   five: { pct: 62, resetsAt: at(10, 15, 40), status: 'allowed' },
   week: { pct: 41, resetsAt: at(14, 9, 0), status: 'allowed' }, // 월요일
+  refilled: { five: false, week: false },
 };
 const ATTN = [
   { id: 's2', name: '계측 도구', reason: { kind: 'failures', tool: 'Bash', streak: 4 } },
@@ -289,6 +290,11 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
   it('② 는 한도 값이 없으면(API 키·수집 전·오래된 값) 묶음째 없다, 창 하나만 있으면 그 줄만', () => {
     expect(flat(rows(j2(), { limits: null })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([]);
     expect(flat(rows(j2(), { limits: { ...LIMITS, five: null } })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([['주간', '41%', '월 09:00 다시 참']]);
+  });
+
+  it('#7 리셋이 지난 창은 "5시간 · 다시 참"(값·시각 없음) — 이 한도가 없는 창은 줄 없음', () => {
+    const refilled = { ...LIMITS, five: null, refilled: { five: true, week: false } };
+    expect(flat(rows(j2(), { limits: refilled })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([['주간', '41%', '월 09:00 다시 참'], ['5시간', '', '다시 참']]);
   });
 
   it('① 한도 막힘 — "5시간 한도 도달" + 부제목 "15:40 다시 참" → 홈 한도 칸(/#limits)', () => {

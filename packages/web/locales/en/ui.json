@@ -531,6 +531,8 @@
   "quota.last": "Last",
   "quota.no-value": "No data",
   "quota.observed": "read at {{at}}",
+  "quota.refilled": "Reset",
+  "quota.refilled-tip": "The reset time has passed. The new value arrives with the next response",
   "quota.rejected": "Limit reached",
   "quota.reset-col-tip": "When it resets",
   "quota.reset-tip": "Resets {{at}}",

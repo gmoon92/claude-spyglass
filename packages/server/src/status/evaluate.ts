@@ -117,6 +117,8 @@ export interface StatusInputs {
     status: string | null;
     five_hour: unknown;
     seven_day: unknown;
+    /** 창 값이 null 인 이유(reset·absent) — 판정에는 쓰지 않고 화면용으로 detail 에 싣는다. state 가 ok 가 아니면 null. */
+    window_state: unknown;
     observed_at: number | null;
     count_429_1h: number;
     last_429_at: number | null;
@@ -250,7 +252,7 @@ function evaluateGraph(input: StatusInputs): StatusItem {
 function evaluateLimits(input: StatusInputs): StatusItem {
   const l = input.limits;
   const detail = {
-    five_hour: l.five_hour, seven_day: l.seven_day, observed_at: l.observed_at,
+    five_hour: l.five_hour, seven_day: l.seven_day, window_state: l.window_state, observed_at: l.observed_at,
     count_429_1h: l.count_429_1h, last_429_at: l.last_429_at,
   };
   if (l.status === 'rejected') return item('limits', 'error', 'rejected', null, detail);

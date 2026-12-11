@@ -29,7 +29,9 @@ function readWindow(w, now) {
 
 /**
  * @typedef {{ pct: number, resetsAt: number, status: string | null }} LimitWindow
- * @typedef {{ claim: 'five' | 'week' | null, five: LimitWindow | null, week: LimitWindow | null }} Limits
+ * @typedef {{ claim: 'five' | 'week' | null, five: LimitWindow | null, week: LimitWindow | null, refilled: { five: boolean, week: boolean } }} Limits
+ *   refilled — 값이 없는 창 중 리셋이 지나 다시 찬 창(서버 window_state reset, 또는 앱이 들고 있는 동안 리셋 시각이 지남).
+ *   이 한도가 없는 창(absent)·옛 서버는 false — 줄을 그리지 않는다(5.0.0 검증 #7).
  */
 
 /**
@@ -43,7 +45,12 @@ export function readLimits(data, now) {
   const week = readWindow(data.seven_day, now);
   if (!five && !week) return null;
   const claim = data.representative_claim === 'five_hour' ? 'five' : data.representative_claim === 'seven_day' ? 'week' : null;
-  return { claim, five, week };
+  const ws = isObj(data.window_state) ? data.window_state : {};
+  const refilled = {
+    five: !five && (ws.five_hour === 'reset' || isObj(data.five_hour)),
+    week: !week && (ws.seven_day === 'reset' || isObj(data.seven_day)),
+  };
+  return { claim, five, week, refilled };
 }
 
 /** 헤더 status 단계 — 높을수록 먼저 보인다. allowed·null 은 0(보이지 않음). */

@@ -530,6 +530,8 @@
   "quota.last": "最后",
   "quota.no-value": "暂无信息",
   "quota.observed": "{{at}} 观测",
+  "quota.refilled": "已重置",
+  "quota.refilled-tip": "已过重置时间，新值将在下次响应时更新",
   "quota.rejected": "已达限额",
   "quota.reset-col-tip": "重置时间",
   "quota.reset-tip": "{{at}} 重置",

@@ -23,8 +23,8 @@ ensureDom();
 const view = (over: Partial<View> = {}): View => ({
   tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null,
   rows: [
-    { name: 'FIVE', pct: null, tone: 'neutral', reset: null },
-    { name: 'WEEK', pct: 99, tone: 'warning', reset: 'MON 09:00' },
+    { name: 'FIVE', pct: null, tone: 'neutral', reset: null, empty: 'no-value' },
+    { name: 'WEEK', pct: 99, tone: 'warning', reset: 'MON 09:00', empty: null },
   ],
   ...over,
 });
@@ -53,6 +53,14 @@ describe('QuotaChipView — 마크업', () => {
     expect(html).toContain('ui:quota.throttled');
     const no429 = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={null} last429At={null} initiallyOpen />);
     expect(no429).not.toContain('ui:quota.throttled');
+  });
+  it('#7 리셋이 지난 창은 "정보 없음" 대신 "다시 참"', () => {
+    const v = view();
+    const rows = v.rows.map((r) => (r.pct === null ? { ...r, empty: 'refilled' as const } : r));
+    const html = renderToStaticMarkup(<QuotaChipView view={{ ...v, rows }} observedAt={null} count429={null} last429At={null} initiallyOpen />);
+    expect(html).toContain('data-quota-row="refilled"');
+    expect(html).toContain('ui:quota.refilled');
+    expect(html).not.toContain('ui:quota.no-value');
   });
 });
 

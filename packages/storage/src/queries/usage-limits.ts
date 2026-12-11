@@ -14,6 +14,8 @@
  *   - 마지막 관측 1행만 쓴다(응답이 끝난 시각 기준 — latestByEnd). 계정(조직)이 바뀌어도 이전 계정 값과 섞지 않는다. 조직 ID 는 돌려주지 않는다.
  *   - 값이 '{}' 면 state 'none'(응답은 왔는데 한도 헤더가 없다 — API 키 등). 값 있는 행이 없으면 'unknown'.
  *   - 리셋 시각이 지난 창은 뺀다(statusline 과 같은 규칙). 묶이는 창 리셋(`reset`)이 지났으면 status·claim 도 뺀다.
+ *   - 창마다 window_state 로 null 의 이유를 준다: reset(리셋이 지나 다음 응답 때 새 값) · absent(헤더에 이 창이 없음·읽을 수 없음 —
+ *     이 한도가 없는 계정). 화면은 reset 이면 "다시 참", absent 면 줄을 뺀다(5.0.0 검증 #7). state 가 ok 가 아니면 null.
  *   - 퍼센트는 소수 첫째 자리까지(0.45 × 100 = 45.000…01 같은 부동소수 잔여를 지운다).
  *
  * 호출 흐름: server routes/usage-limits.ts → getUsageLimits(db, Date.now())
@@ -30,6 +32,9 @@ export interface UsageLimitWindow {
   status: string | null;
 }
 
+/** 창 값의 상태 — ok: 값 있음 · reset: 리셋 시각이 지나 값을 뺐다(다음 응답 때 새 값) · absent: 헤더에 이 창이 없다(읽을 수 없는 값 포함). */
+export type UsageLimitWindowState = 'ok' | 'reset' | 'absent';
+
 export interface UsageLimits {
   /** ok=한도 관측 있음, none=응답은 왔는데 한도 정보 없음(구독 아님), unknown=관측 없음 */
   state: 'ok' | 'none' | 'unknown';
@@ -41,6 +46,8 @@ export interface UsageLimits {
   representative_claim: string | null;
   five_hour: UsageLimitWindow | null;
   seven_day: UsageLimitWindow | null;
+  /** 창마다 값이 없는 이유(state 가 ok 일 때만, 아니면 null). 옛 클라이언트는 무시해도 된다(five_hour·seven_day 는 그대로). */
+  window_state: { five_hour: UsageLimitWindowState; seven_day: UsageLimitWindowState } | null;
 }
 
 /**
@@ -58,7 +65,7 @@ const SQL_LATEST_CANDIDATES = `
 `;
 
 const EMPTY: Omit<UsageLimits, 'state' | 'observed_at'> = {
-  status: null, representative_claim: null, five_hour: null, seven_day: null,
+  status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null,
 };
 
 export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
@@ -75,13 +82,16 @@ export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
 
   const resetMs = epochSecToMs(headers['reset']);
   const claimExpired = resetMs != null && resetMs <= nowMs;
+  const five = toWindow(headers, '5h', nowMs);
+  const week = toWindow(headers, '7d', nowMs);
   return {
     state: 'ok',
     observed_at: row.endedAt,
     status: claimExpired ? null : headers['status'] ?? null,
     representative_claim: claimExpired ? null : headers['representative-claim'] ?? null,
-    five_hour: toWindow(headers, '5h', nowMs),
-    seven_day: toWindow(headers, '7d', nowMs),
+    five_hour: five.window,
+    seven_day: week.window,
+    window_state: { five_hour: five.state, seven_day: week.state },
   };
 }
 
@@ -97,15 +107,16 @@ function latestByEnd(rows: CandidateRow[]): { endedAt: number; rate_limit_json: 
   return best;
 }
 
-function toWindow(headers: Record<string, string>, key: '5h' | '7d', nowMs: number): UsageLimitWindow | null {
+function toWindow(
+  headers: Record<string, string>, key: '5h' | '7d', nowMs: number,
+): { window: UsageLimitWindow | null; state: UsageLimitWindowState } {
   const utilization = Number(headers[`${key}-utilization`]);
   const resetsAt = epochSecToMs(headers[`${key}-reset`]);
-  if (headers[`${key}-utilization`] == null || !Number.isFinite(utilization) || resetsAt == null) return null;
-  if (resetsAt <= nowMs) return null;
+  if (headers[`${key}-utilization`] == null || !Number.isFinite(utilization) || resetsAt == null) return { window: null, state: 'absent' };
+  if (resetsAt <= nowMs) return { window: null, state: 'reset' };
   return {
-    used_percentage: Math.round(utilization * 1000) / 10,
-    resets_at: resetsAt,
-    status: headers[`${key}-status`] ?? null,
+    window: { used_percentage: Math.round(utilization * 1000) / 10, resets_at: resetsAt, status: headers[`${key}-status`] ?? null },
+    state: 'ok',
   };
 }
 

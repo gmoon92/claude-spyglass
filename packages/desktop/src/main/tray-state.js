@@ -209,6 +209,8 @@ export function trayMenuRows(j, ctx) {
     for (const [key, name] of [['week', t.quotaWeek], ['five', t.quotaFive]]) {
       const w = ctx.limits[key];
       if (w) quota.push(row(name, { value: t.percent(Math.round(w.pct)), detail: reset(w.resetsAt), action: open(LIMITS_PATH) }));
+      // #7 리셋이 지나 값을 뺀 창은 "다시 참"(새 값은 다음 응답 때). 이 한도가 없는 창은 refilled 가 false 라 줄이 없다.
+      else if (ctx.limits.refilled?.[key]) quota.push(row(name, { detail: t.quotaRefilled, action: open(LIMITS_PATH) }));
     }
   }
 

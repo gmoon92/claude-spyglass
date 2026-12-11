@@ -10,6 +10,8 @@
  *  4) 리셋이 지난 창은 뺀다(묶이는 창의 리셋도 지났으면 status·claim 도 뺀다)
  *  5) 계정이 바뀌면 마지막 관측만 — 이전 계정 값과 섞지 않고, 조직 ID 는 응답에 넣지 않는다
  *  6) 077 마이그레이션 컬럼·부분 색인이 있다
+ *  7) 창마다 window_state — ok(값 있음) · reset(리셋이 지나 다음 응답 때 새 값) · absent(헤더에 이 창이 없음 — 이 한도가 없는 계정).
+ *     화면은 reset 이면 "다시 참", absent 면 줄을 뺀다(5.0.0 검증 #7 — 둘 다 null 이라 '정보 없음' 으로 같이 보였다)
  */
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
@@ -64,7 +66,7 @@ describe('getUsageLimits', () => {
   test('관측이 없으면 unknown', () => {
     insert(NOW - 1000, null); // 옛 행·count_tokens 등은 판단 근거가 아니다
     expect(getUsageLimits(db, NOW)).toEqual({
-      state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null,
+      state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null,
     });
   });
 
@@ -76,6 +78,7 @@ describe('getUsageLimits', () => {
     expect(r.observed_at).toBe(NOW - 1000);
     expect(r.five_hour).toBeNull();
     expect(r.seven_day).toBeNull();
+    expect(r.window_state).toBeNull();
   });
 
   test('캡처 값을 퍼센트·ms 로 바꾼다', () => {
@@ -87,6 +90,7 @@ describe('getUsageLimits', () => {
       representative_claim: 'seven_day',
       five_hour: { used_percentage: 45, resets_at: Number(CAPTURED['5h-reset']) * 1000, status: 'allowed' },
       seven_day: { used_percentage: 99, resets_at: Number(CAPTURED['7d-reset']) * 1000, status: 'allowed_warning' },
+      window_state: { five_hour: 'ok', seven_day: 'ok' },
     });
   });
 
@@ -96,6 +100,15 @@ describe('getUsageLimits', () => {
     expect(r.five_hour).toBeNull();
     expect(r.seven_day?.used_percentage).toBe(99);
     expect(r.representative_claim).toBe('seven_day');
+    expect(r.window_state).toEqual({ five_hour: 'reset', seven_day: 'ok' });
+  });
+
+  test('헤더에 없는 창은 absent — 리셋 지남(reset)과 구분한다', () => {
+    const { '5h-utilization': _u, '5h-reset': _r, '5h-status': _s, ...onlyWeek } = CAPTURED;
+    insert(NOW - 1000, onlyWeek);
+    const r = getUsageLimits(db, NOW);
+    expect(r.five_hour).toBeNull();
+    expect(r.window_state).toEqual({ five_hour: 'absent', seven_day: 'ok' });
   });
 
   test('묶이는 창의 리셋도 지났으면 status·claim 도 뺀다', () => {
@@ -106,11 +119,14 @@ describe('getUsageLimits', () => {
     expect(r.seven_day).toBeNull();
     expect(r.status).toBeNull();
     expect(r.representative_claim).toBeNull();
+    expect(r.window_state).toEqual({ five_hour: 'reset', seven_day: 'reset' });
   });
 
   test('숫자가 아닌 값의 창은 뺀다', () => {
     insert(NOW - 1000, { ...CAPTURED, '5h-utilization': 'n/a' });
-    expect(getUsageLimits(db, NOW).five_hour).toBeNull();
+    const r = getUsageLimits(db, NOW);
+    expect(r.five_hour).toBeNull();
+    expect(r.window_state?.five_hour).toBe('absent'); // 읽을 수 없는 값은 보일 값이 없다 — 줄을 뺀다
   });
 
   test('계정이 바뀌면 마지막 관측만 쓰고 조직 ID 는 넣지 않는다', () => {

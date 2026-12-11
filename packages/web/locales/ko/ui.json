@@ -530,6 +530,8 @@
   "quota.last": "마지막",
   "quota.no-value": "정보 없음",
   "quota.observed": "{{at}} 관측",
+  "quota.refilled": "다시 참",
+  "quota.refilled-tip": "리셋 시각이 지났습니다. 새 값은 다음 응답 때 들어옵니다",
   "quota.rejected": "한도 도달",
   "quota.reset-col-tip": "다시 차는 시각",
   "quota.reset-tip": "{{at}} 다시 참",
