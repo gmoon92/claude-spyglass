@@ -94,7 +94,7 @@ import {
 } from '@spyglass/storage-graph';
 import { PORT, DB_PATH } from '../runtime/config';
 import { dirSizeBytes } from '../runtime/dir-size';
-import { cachedCasStats, collectStorageUsage } from '../runtime/storage-usage';
+import { collectStorageUsage, peekCasStats } from '../runtime/storage-usage';
 import { currentCleanupJob, getCleanupPreview, startCleanup, startReclaim } from '../runtime/manual-cleanup';
 
 // =============================================================================
@@ -360,7 +360,8 @@ async function collectSqliteInfo(db: Database): Promise<{
   dbSizeBytes: number | null;
   migration: { version: number | null; filename: string | null };
   cliVersion: VersionProbeResult;
-  cas: CasStats;
+  /** 아직 세지 못했으면 null(배경에서 세는 중 — 진단 정보는 그 줄을 빼고 그린다). */
+  cas: CasStats | null;
 }> {
   // config.DB_PATH 가 env 별칭(SPYGLASS_*/SPGLASS_*)+기본값을 일원화한 SSoT —
   // 직접 process.env 를 읽으면 구철자 설정 시 실제 열린 DB 와 경로가 어긋난다.
@@ -387,14 +388,8 @@ async function collectSqliteInfo(db: Database): Promise<{
     console.warn('[settings-route] getLatestMigrationFile failed:', err);
   }
 
-  // CAS 실현 절감(artifacts + proxy_request_chunks 집계) — 저장소 패널 dedup 카드용. 집계 실패는 0 폴백.
-  let cas: CasStats;
-  try {
-    cas = cachedCasStats(db); // 집계가 느려(약 2초) 10분 메모 — 저장 공간 줄과 같은 값
-  } catch (err) {
-    console.warn('[settings-route] getCasStats failed:', err);
-    cas = { artifactCount: 0, chunkRefCount: 0, casRowCount: 0, logicalBytes: 0, uniqueBytes: 0, storedBytes: 0, savedBytes: 0, savedPct: 0 };
-  }
+  // CAS 실현 절감 — 저장 공간 줄과 같은 값. 집계가 운영 사본 6~20초라 기다리지 않는다(없으면 null, 배경에서 센다).
+  const cas = peekCasStats(db).stats;
 
   return { dbPath, dbSizeBytes, migration, cliVersion, cas };
 }

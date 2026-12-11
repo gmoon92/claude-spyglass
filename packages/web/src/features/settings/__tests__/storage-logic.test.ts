@@ -100,3 +100,13 @@ describe('storageRows — 마지막 정리와 오래된 기록 정리(5.1 B1)', 
     expect(main.find((r) => r.id === 'retention')).toMatchObject({ valueKey: { key: `${K}.retention-raw`, vars: { days: 30 } } });
   });
 });
+
+describe('storageRows — 압축 절약 계산 중(5.1.0)', () => {
+  it('서버가 아직 세는 중이면 "계산 중", 세지 못한 것(상태 없음)은 그대로 "확인할 수 없음"', () => {
+    const saved = (u: StorageUsage) => rows(u).main.find((r) => r.id === 'saved')!;
+    expect(saved({ ...FULL, saved_bytes: null, saved_state: 'computing' })).toMatchObject({ valueKey: { key: `${K}.computing` }, secondary: true });
+    expect(saved({ ...FULL, saved_bytes: null })).toMatchObject({ valueKey: { key: `${K}.unknown` } });
+    // 이전 값을 주며 다시 세는 중(stale)이면 값을 그대로 보인다.
+    expect(saved({ ...FULL, saved_bytes: 5000, saved_state: 'stale' })).toMatchObject({ value: '5000B' });
+  });
+});

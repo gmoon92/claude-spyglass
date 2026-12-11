@@ -21,6 +21,8 @@ export interface StorageUsage {
   total_bytes: number;
   items: { db: number | null; wal: number | null; graph: number | null; archive: number | null; logs: number | null };
   saved_bytes: number | null;
+  /** 압축 절약 상태(5.1.0) — computing 이면 아직 세는 중("계산 중"). 옛 서버는 없다. */
+  saved_state?: 'ready' | 'stale' | 'computing';
   disk_free_bytes: number | null;
   daily_growth_bytes: number | null;
   last_cleanup: {
@@ -111,7 +113,14 @@ export function storageRows(u: StorageUsage, o: StorageRowOptions): { main: Stor
   const main: StorageRow[] = [
     row('used', `${K}.used`, { value: o.fmtSize(u.total_bytes) }),
     // 압축으로 아낀 공간 — 사용 아래 보조 줄(기획 결정: 1차 숫자는 사용). 같은 내용 한 번만 저장(CAS)으로 줄인 크기.
-    { ...sizeRow('saved', `${K}.saved`, u.saved_bytes, o.fmtSize, null), secondary: true, tipKey: 'ui:help.glossary.compression-saved.desc' },
+    // 서버가 배경에서 세는 중(값 없음)이면 "확인할 수 없음" 이 아니라 "계산 중"(5.1.0 — 세기를 기다리지 않는다).
+    {
+      ...(u.saved_bytes == null && u.saved_state === 'computing'
+        ? row('saved', `${K}.saved`, { valueKey: { key: `${K}.computing` } })
+        : sizeRow('saved', `${K}.saved`, u.saved_bytes, o.fmtSize, null)),
+      secondary: true,
+      tipKey: 'ui:help.glossary.compression-saved.desc',
+    },
     sizeRow('disk-free', `${K}.disk-free`, u.disk_free_bytes, o.fmtSize, diskTone),
     lastCleanupRow(u, o),
     row('retention', `${K}.retention`, {

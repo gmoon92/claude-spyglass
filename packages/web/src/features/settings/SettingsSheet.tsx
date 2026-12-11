@@ -67,6 +67,8 @@ import { PrivacyGuard } from '../../components/PrivacyGuard';
 /** 상태 API fix 키의 구역 이름 — 이 id 로 줄에 앵커를 단다. */
 /** 오래된 기록 정리가 도는 동안 저장 공간을 다시 읽는 간격(ms) — 단계 표시(정리 중 n/3 단계). */
 const CLEANUP_POLL_MS = 1_500;
+/** 압축 절약을 서버가 아직 세는 중일 때 저장 공간을 다시 읽는 간격(ms) — 운영 사본에서 6~20초 걸린다. */
+const CAS_POLL_MS = 3_000;
 /** 이동해 온 줄 강조 시간(ms) — 시안 flashTo 1.4초. */
 const FLASH_MS = 1400;
 
@@ -289,6 +291,13 @@ export function SettingsSheet({
     }, CLEANUP_POLL_MS);
     return () => { alive = false; window.clearInterval(id); };
   }, [cleanupRunning, cleanupJobFetcher, storage.refetch]);
+  // 압축 절약을 서버가 배경에서 세는 중이면("계산 중") 다 셀 때까지 저장 공간을 다시 읽는다.
+  const casComputing = storage.data?.saved_state === 'computing';
+  useEffect(() => {
+    if (!casComputing) return undefined;
+    const id = window.setTimeout(storage.refetch, CAS_POLL_MS);
+    return () => window.clearTimeout(id);
+  }, [casComputing, storage.data, storage.refetch]);
   const openCleanup = useCallback(() => {
     // 도는 중이면 창 대신 한 줄 — 창을 닫아도 정리는 계속된다(시안 prototype.js action 'cleanup').
     if (cleanupRunning) { setCleanupNotice(t('ui:settings-view.sheet.storage.cleanup.running-announce')); return; }

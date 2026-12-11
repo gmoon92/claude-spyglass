@@ -88,7 +88,7 @@ describe('GET /api/settings/storage', () => {
     const { success, data } = await res.json();
     expect(success).toBe(true);
     expect(Object.keys(data).sort()).toEqual(
-      ['cleanup_job', 'daily_growth_bytes', 'disk_free_bytes', 'items', 'last_cleanup', 'saved_bytes', 'total_bytes'],
+      ['cleanup_job', 'daily_growth_bytes', 'disk_free_bytes', 'items', 'last_cleanup', 'saved_bytes', 'saved_state', 'total_bytes'],
     );
     expect(Object.keys(data.items).sort()).toEqual(['archive', 'db', 'graph', 'logs', 'wal']);
     expect(data.last_cleanup).toBeNull();
@@ -123,18 +123,78 @@ describe('runCleanupNow 가 결과를 남긴다', () => {
   });
 });
 
-describe('압축 절약(CAS) 메모 — 저장 공간 API 가 느리지 않게(검증 팀: 4.5초)', () => {
-  it('10분 안에는 다시 세지 않고, 정리 뒤(clearCasStatsCache)나 10분 뒤에는 다시 센다', async () => {
-    const { cachedCasStats, clearCasStatsCache } = await import('../runtime/storage-usage');
-    clearCasStatsCache();
+describe('압축 절약(CAS) — 메인 스레드에서 기다리지 않는다(5.1.0, 운영 사본 /api/status 6.2초 막힘)', () => {
+  const STATS = (saved: number) => ({ artifactCount: 1, chunkRefCount: 1, casRowCount: 1, logicalBytes: saved, uniqueBytes: 0, storedBytes: 0, savedBytes: saved, savedPct: 100 });
+
+  it('값이 없으면 저장 공간 응답은 기다리지 않고 saved 만 "계산 중", 다 세면 ready', async () => {
+    const { peekCasStats, resetCasStats, setCasStatsRunner, waitForCasStats } = await import('../runtime/storage-usage');
+    resetCasStats();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let calls = 0;
+    setCasStatsRunner(async () => { calls += 1; await gate; return STATS(100); });
+    try {
+      const started = Date.now();
+      const res = await apiRouter(new Request('http://127.0.0.1:45277/api/settings/storage'), db.instance) as Response;
+      const { data } = await res.json();
+      expect(Date.now() - started).toBeLessThan(1_000); // 세기가 끝나지 않았는데도 바로 온다
+      expect(data).toMatchObject({ saved_bytes: null, saved_state: 'computing' });
+      expect(typeof data.total_bytes).toBe('number');
+      // 다시 읽어도 세기를 또 띄우지 않는다(한 번에 하나)
+      peekCasStats(db.instance);
+      expect(calls).toBe(1);
+      release();
+      await waitForCasStats(db.instance);
+      expect(peekCasStats(db.instance)).toMatchObject({ state: 'ready', stats: { savedBytes: 100 } });
+    } finally {
+      setCasStatsRunner(null);
+      resetCasStats();
+    }
+  });
+
+  it('정리 뒤에는 값을 지우지 않고 다시 세기만 — 다 셀 때까지 이전 값(stale)을 준다, 10분이 지나도 같다', async () => {
+    const { peekCasStats, resetCasStats, scheduleCasRecompute, setCasStatsRunner, waitForCasStats } = await import('../runtime/storage-usage');
+    resetCasStats();
     let n = 0;
-    const compute = () => { n += 1; return { savedBytes: 100 * n } as never; };
-    const t = 1_000_000;
-    expect(cachedCasStats(db.instance, t, compute).savedBytes).toBe(100);
-    expect(cachedCasStats(db.instance, t + 9 * 60_000, compute).savedBytes).toBe(100);
-    expect(n).toBe(1);
-    clearCasStatsCache();
-    expect(cachedCasStats(db.instance, t + 9 * 60_000, compute).savedBytes).toBe(200);
-    expect(cachedCasStats(db.instance, t + 20 * 60_000, compute).savedBytes).toBe(300);
+    let release: (() => void) | null = null;
+    setCasStatsRunner(async () => {
+      n += 1;
+      if (n >= 2) await new Promise<void>((r) => { release = r; });
+      return STATS(100 * n);
+    });
+    try {
+      peekCasStats(db.instance);
+      await waitForCasStats(db.instance);
+      expect(peekCasStats(db.instance)).toMatchObject({ state: 'ready', stats: { savedBytes: 100 } });
+
+      recordCleanupResult(db.instance, { at: T0, deletedSessions: 1, freedBytes: 1, retentionDays: 30, totalBytes: null });
+      expect(peekCasStats(db.instance)).toMatchObject({ state: 'stale', stats: { savedBytes: 100 } });
+      expect(n).toBe(2);
+      release!();
+      await waitForCasStats(db.instance);
+      expect(peekCasStats(db.instance)).toMatchObject({ state: 'ready', stats: { savedBytes: 200 } });
+
+      // 10분 뒤 — 이전 값을 주며 다시 센다
+      const later = Date.now() + 11 * 60_000;
+      expect(peekCasStats(db.instance, later)).toMatchObject({ state: 'stale', stats: { savedBytes: 200 } });
+      release!();
+      await waitForCasStats(db.instance);
+      scheduleCasRecompute();
+      release!();
+      await waitForCasStats(db.instance);
+    } finally {
+      setCasStatsRunner(null);
+      resetCasStats();
+    }
+  });
+
+  it('기본 실행기(Worker)로 센 값이 메인 스레드 계산과 같다', async () => {
+    const { peekCasStats, resetCasStats, waitForCasStats } = await import('../runtime/storage-usage');
+    const { getCasStats } = await import('@spyglass/storage');
+    resetCasStats();
+    peekCasStats(db.instance);
+    await waitForCasStats(db.instance);
+    expect(peekCasStats(db.instance).stats).toEqual(getCasStats(db.instance));
+    resetCasStats();
   });
 });

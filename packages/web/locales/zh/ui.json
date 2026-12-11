@@ -919,6 +919,7 @@
   "settings-view.sheet.storage.cleanup.step-skipped-sub": "因空间不足已跳过",
   "settings-view.sheet.storage.cleanup.title": "清理旧记录",
   "settings-view.sheet.storage.cleanup.uncountable": "无法计算",
+  "settings-view.sheet.storage.computing": "计算中",
   "settings-view.sheet.storage.daily-growth": "每日增长",
   "settings-view.sheet.storage.details": "详情",
   "settings-view.sheet.storage.disk-free": "磁盘剩余",
