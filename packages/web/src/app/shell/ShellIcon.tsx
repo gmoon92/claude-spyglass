@@ -43,10 +43,12 @@ const SHAPES = {
 
 export type ShellIconName = keyof typeof SHAPES;
 
-export function ShellIcon({ name, className = '' }: { name: ShellIconName; className?: string }): ReactElement {
+/** x·y·size 는 SVG 안에 둘 때(연계 흐름 노드) — 바깥 svg 좌표로 놓는다. HTML 안에서는 쓰지 않는다. */
+export function ShellIcon({ name, className = '', x, y, size }: { name: ShellIconName; className?: string; x?: number; y?: number; size?: number }): ReactElement {
   return (
     <svg
       className={`icon${className ? ` ${className}` : ''}`}
+      {...(size !== undefined ? { x, y, width: size, height: size } : {})}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

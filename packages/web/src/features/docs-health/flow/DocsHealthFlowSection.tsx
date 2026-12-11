@@ -1,38 +1,51 @@
 /**
- * features/docs-health/flow/DocsHealthFlowSection.tsx — 문서 건강 ③ 연계 흐름 자리
+ * features/docs-health/flow/DocsHealthFlowSection.tsx — 문서 건강 ③ 연계 흐름 (5.1 HR4)
  *
- * 책임: 관계 그래프(MetaDocsFlow)를 문서 건강 화면의 3차 절(문서 표 아래)과 상세 패널 [연계 흐름] 탭에 둔다.
- *   예전에는 메타 문서 화면 위쪽 절반을 그래프가 차지했다(시안 docs-health.html 3차 절·기획 D4 로 옮김).
- *   그래프 동작(강조·재중심·읽지 못함·이웃만 보기)은 MetaDocsFlow 그대로다 — 이 파일은 자리와 빈 상태만 맡는다.
+ * 책임: 선택 기간 전체의 연계 흐름(GET /api/docs-health/flow)을 문서 건강 3차 절(문서 표 아래)과 상세 패널 [연계 흐름] 탭에 둔다.
+ *   예전 관계 그래프(MetaDocsFlow, graph DB)는 최근 몇 턴만 봐서 대부분 비어 있었다 — 기간 전체 사람 턴 묶음으로 바꿨다.
+ *   기간 전체를 한 번 읽고 가운데 문서는 화면이 거른다(가운데를 바꿔도 다시 요청하지 않는다).
  *
  * 변형:
- *   - section(기본): 절 머리 "연계 흐름" + 설명, 그래프. 본 화면(웹 조수의 MetaDocsLayout)이 한 줄로 둔다.
- *   - panel: 머리 없이 높이를 낮춘 같은 그래프. 상세(ops 의 DocsHealthDetail) [연계 흐름] 탭이 둔다.
- *   문서를 안 골랐으면 그래프를 띄우지 않고 "문서를 고르면" 빈 상태를 그린다.
+ *   - section(기본): 절 머리 + 상위 흐름 3문장(기간 전체) + 가운데 문서 그래프 + 근거 턴. 가운데 = 고른 문서(흐름에 있으면),
+ *     아니면 상위 흐름 첫 줄의 앞 문서. 두 번 누르면 onRecenter(본 화면이 고른 문서를 바꾼다).
+ *   - panel: 상세 패널 — 그 문서(activeRow)를 가운데에 고정, 세로 그래프, 그 문서가 낀 상위 3. 두 번 누르면 패널 안에서만 가운데를 옮긴다.
+ *   상태: 읽는 중(뼈대) / 읽지 못함(다시 시도) / 흐름 없음 / 옛 서버(404 — 절을 그리지 않음).
  *
- * 의존성: features/meta-docs/MetaDocsFlow(그래프), flow-types(FlowActiveRow).
- * 기간 전체로 바꾸기·선 종류 4개(HR4)는 5.1 이다.
+ * 받는 것(웹 중간 대장 합의): 문서·선택 프로젝트·기간만. 가리기 번호(projectAliasNo)는 있으면 근거 턴 프로젝트 별칭에 쓴다.
+ * 의존성: use-docs-flow(읽기), flow-model(가운데), DocsFlowView(그리기).
  */
-import type { ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MetaDocsFlow } from '../../meta-docs/MetaDocsFlow';
 import type { FlowActiveRow } from '../../meta-docs/flow-types';
+import type { FlowDocKind, FlowDocRef } from '../../../lib/docs-health-flow-api';
+import { ShellIcon } from '../../../app/shell/ShellIcon';
+import { DocsFlowView } from './DocsFlowView';
+import { pickCenter, sameDoc } from './flow-model';
+import { EVIDENCE_ALL, EVIDENCE_FIRST, useDocsFlow, useFlowEvidence } from './use-docs-flow';
 
 export interface DocsHealthFlowSectionProps {
-  /** 그래프 중심 문서. null = 아직 안 고름(빈 상태). 문서 행에서 만들 때는 flowRowOfDoc. */
+  /** 고른 문서. null = 아직 안 고름(본 화면은 상위 흐름 첫 문서를 가운데에). 문서 행에서 만들 때는 flowRowOfDoc. */
   activeRow: FlowActiveRow | null;
   project?: string | null;
   dateRange?: { from?: number; to?: number };
-  /** 카드를 두 번 눌러 중심을 바꿨을 때 — 호출처가 activeRow 를 바꾼다. */
+  /** 그래프 문서를 두 번 눌러 가운데를 바꿨을 때 — 본 화면 호출처가 고른 문서를 바꾼다. */
   onRecenter?: (row: FlowActiveRow) => void;
   variant?: 'section' | 'panel';
   /** 문서 수 — 0 이면 절을 그리지 않는다(빈 DB 에서 제목·빈 상자만 남지 않게, 대조 DE2). 모르면 생략. */
   docCount?: number;
+  /** 가리기 별칭 번호(/api/docs-health project_alias_no) — 근거 턴 프로젝트 이름을 '프로젝트 n' 으로. */
+  projectAliasNo?: Record<string, number>;
 }
 
-/** 문서 건강 문서 행(id·kind·name) → 그래프 중심 행. 본 화면과 상세가 같이 쓴다. */
+/** 문서 건강 문서 행(id·kind·name) → 가운데 행. 본 화면과 상세가 같이 쓴다. */
 export function flowRowOfDoc(doc: { id: number | null; kind: string; name: string }): FlowActiveRow {
   return { type: doc.kind, name: doc.name, id: doc.id };
+}
+
+const KINDS = new Set(['skill', 'agent', 'command']);
+function refOf(row: FlowActiveRow | null): FlowDocRef | null {
+  if (!row || !row.name || !row.type || !KINDS.has(String(row.type))) return null;
+  return { kind: row.type as FlowDocKind, name: row.name };
 }
 
 export function DocsHealthFlowSection({
@@ -42,18 +55,77 @@ export function DocsHealthFlowSection({
   onRecenter,
   variant = 'section',
   docCount,
+  projectAliasNo,
 }: DocsHealthFlowSectionProps): ReactElement | null {
   const { t } = useTranslation();
-  if (docCount === 0) return null;
-  const body = activeRow ? (
-    <MetaDocsFlow activeRow={activeRow} project={project} dateRange={dateRange} onRecenter={onRecenter} fitHeight />
-  ) : (
-    <div className="flow-empty dh-flow-empty">
-      <span className="flow-empty-title">{t('ui:docs-health.flow.empty')}</span>
-    </div>
-  );
+  const compact = variant === 'panel';
+  const query = { from: dateRange?.from, to: dateRange?.to, project };
+  const flow = useDocsFlow(query, docCount !== 0);
+  const active = refOf(activeRow);
+  // 패널은 패널 안에서만 가운데를 옮긴다(본 화면 고른 문서는 그대로). 다른 문서를 열면 처음으로.
+  const [panelCenter, setPanelCenter] = useState<FlowDocRef | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [evidenceLimit, setEvidenceLimit] = useState(EVIDENCE_FIRST);
+  const activeKey = active ? `${active.kind}:${active.name}` : '';
+  // 기간·프로젝트가 바뀌면 고른 선을 지운다. 패널은 다른 문서를 열 때도(본 화면은 상위 흐름 줄을 눌러 가운데가 바뀌어도 선을 둔다).
+  useEffect(() => setSelectedKey(null), [query.from, query.to, project]);
+  useEffect(() => {
+    setPanelCenter(null);
+    if (compact) setSelectedKey(null);
+  }, [activeKey, compact]);
+  useEffect(() => setEvidenceLimit(EVIDENCE_FIRST), [selectedKey]);
+  const evidence = useFlowEvidence(selectedKey, query, evidenceLimit);
 
-  if (variant === 'panel') return <div className="dh-flow dh-flow--panel">{body}</div>;
+  if (docCount === 0 || flow.status === 'unavailable') return null;
+
+  let body: ReactElement;
+  if (flow.status === 'loading') {
+    body = <div className="fl-state" aria-busy="true"><span className="skeleton skeleton--wide" /><span className="skeleton" /><span className="skeleton skeleton--short" /></div>;
+  } else if (flow.status === 'unreadable' || !flow.data) {
+    body = (
+      <div className="fl-state" role="alert">
+        <ShellIcon name="error" />
+        <div>
+          <b>{t('ui:docs-health.flow.state.fail-title')}</b>
+          <p>{t('ui:docs-health.flow.state.fail-body')}</p>
+          <button type="button" className="control quiet small" onClick={flow.retry}><ShellIcon name="refresh" /><span>{t('ui:docs-health.state.retry')}</span></button>
+        </div>
+      </div>
+    );
+  } else {
+    const center = compact ? (panelCenter ?? active) : pickCenter(flow.data, active);
+    if (!center) {
+      body = (
+        <div className="fl-state">
+          <ShellIcon name="info" />
+          <div><b>{t('ui:docs-health.flow.state.none-title')}</b><p>{t('ui:docs-health.flow.state.empty-body')}</p></div>
+        </div>
+      );
+    } else {
+      body = (
+        <DocsFlowView
+          flow={flow.data}
+          center={center}
+          compact={compact}
+          selectedKey={selectedKey}
+          onSelect={(key, nextCenter) => {
+            setSelectedKey(key);
+            if (nextCenter && !compact && !sameDoc(nextCenter, center)) onRecenter?.({ type: nextCenter.kind, name: nextCenter.name });
+          }}
+          onRecenter={(doc) => {
+            setSelectedKey(null);
+            if (compact) setPanelCenter(doc);
+            else onRecenter?.({ type: doc.kind, name: doc.name });
+          }}
+          evidence={evidence}
+          onMoreEvidence={() => setEvidenceLimit(EVIDENCE_ALL)}
+          projectAliasNo={projectAliasNo}
+        />
+      );
+    }
+  }
+
+  if (compact) return <div className="dh-flow dh-flow--panel fl-host compact">{body}</div>;
 
   return (
     <section className="surface dh-flow" aria-label={t('ui:docs-health.flow.title')}>
@@ -62,7 +134,7 @@ export function DocsHealthFlowSection({
         <h3>{t('ui:docs-health.flow.title')}</h3>
         <span className="dh-flow-hint">{t('ui:docs-health.flow.hint')}</span>
       </header>
-      {body}
+      <div className="fl-host">{body}</div>
     </section>
   );
 }
