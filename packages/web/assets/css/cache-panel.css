@@ -192,9 +192,8 @@
 
 .usage-section + .usage-section { border-left: 1px solid var(--border); }
 
-/* 일별 칸은 숫자·비교·막대·계산 방식 네 덩이라 비싼 세션 칸보다 넓게 — 1024 폭에서 라벨이 글자 단위로 꺾였다(디자이너 대조 9). */
-.usage-daily { flex: 1.4 1 0; }
-.usage-top { flex: 1 1 0; }
+/* 일별 칸 — 비싼 세션은 기간을 따르는 제 카드(.home-expensive)로 갔다(5.2 4b-2). */
+.usage-daily { flex: 1 1 0; }
 
 /* 칸 라벨은 좁은 폭 안에서 줄바꿈한다(D7 후속) — 한 줄(nowrap)로 두면 en 'REQUESTS THAT USED THE MOST TOKENS'
    가 칸 폭을 거의 다 가져가 1024px 화면에서 요청 내용이 41px('Write …')만 남았다.

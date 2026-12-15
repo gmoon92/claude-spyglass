@@ -29,6 +29,8 @@ import { CachePanel } from '../features/dashboard/CachePanel';
 import { UsageInsightsView, usageHasContent } from '../features/dashboard/UsageInsights';
 import { HomePulse } from '../features/dashboard/HomePulse';
 import { ModelUsageBars } from '../features/dashboard/ModelUsageBars';
+import { ExpensiveSessions } from '../features/dashboard/ExpensiveSessions';
+import { useTopUsageSessions } from './browse/use-top-usage-sessions';
 import { computeHitRateView, hasCacheRecords } from '../features/dashboard/cache-stats';
 import { gettingStartedView } from '../features/getting-started/getting-started';
 import { GettingStarted, FirstRecordNotice, useFirstRecordNotice } from '../features/getting-started/GettingStarted';
@@ -103,12 +105,14 @@ export function HomeLayout(): ReactElement {
   const toggleDetail = useCallback(() => setHomeDetailOpen((v) => !v), [setHomeDetailOpen]);
   // 1차 자리 사용량 카드와 '자세히' 요약(원 토큰)이 같은 응답을 쓴다 — 한 번만 읽는다. 홈은 모든 프로젝트(K2).
   const usageToday = useUsageToday(null);
+  // 비싼 세션은 기간 단추를 따른다(K3) — 오늘 고정 top_sessions 대신 기간 조회. SSE 재동기화 때 다시 읽는다.
+  const topSessions = useTopUsageSessions(activeRange, sseResyncs);
 
   return (
     <main className={showSetup ? 'right-panel right-panel--setup' : 'right-panel'} data-testid="home-main" tabIndex={-1}>
       {showSetup ? <GettingStarted view={setup} onGo={(path) => navigate(path)} /> : null}
       {firstRecord.visible && !showSetup ? <FirstRecordNotice onClose={firstRecord.dismiss} /> : null}
-      {/* 홈 1차 자리(5.0.0 홈 v4 D1·H-1) — 사용량 카드(평소 대비·14일 막대·비싼 세션)와 지금 볼 것(활동 중·막힌 곳·손볼 문서).
+      {/* 홈 1차 자리(5.0.0 홈 v4 D1·H-1) — 사용량 카드(평소 대비·14일 막대)와 지금 볼 것(활동 중·막힌 곳·손볼 문서).
           시작하기 상태(기록 0)에서는 그리지 않는다 — 0 세션·— 개 줄은 할 일이 아니다(F07 고친 뒤 확인 F2). */}
       {showSetup ? null : (
         <section className="home-primary" data-home-primary tabIndex={-1}>
@@ -118,7 +122,7 @@ export function HomeLayout(): ReactElement {
               <Skeleton variant="block" />
             </div>
           ) : usageHasContent(usageToday) ? (
-            <UsageInsightsView data={usageToday} sessions={sessions} onOpenSession={openSessionLargestTurn} />
+            <UsageInsightsView data={usageToday} />
           ) : (
             /* 응답은 왔는데 쓸 것이 없으면(첫 기록 직후·빈 DB) 빈 카드로 자리를 지킨다 — 비우면 지금 볼 것이 왼쪽 1fr 칸에 홀로 섰다. */
             <div className="usage-insights usage-insights--empty" data-usage-empty>
@@ -133,6 +137,7 @@ export function HomeLayout(): ReactElement {
       {showSetup ? null : (
         <section className="home-ledger" data-home-ledger>
           <ModelUsageBars rows={donutModel} periodLabel={periodLabel} loading={!modelUsageReady} />
+          <ExpensiveSessions top={topSessions} sessions={sessions} periodLabel={periodLabel} onOpenSession={openSessionLargestTurn} />
         </section>
       )}
       {/* 「자세히」(#chartSection 홈 모드) — 접힘 머리에 원 토큰·캐시 적중률 요약, 펼치면 요청 추이·도넛·캐시. */}

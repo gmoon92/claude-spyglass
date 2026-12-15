@@ -7,6 +7,8 @@
  *  - 모양이 틀리거나 요청이 실패하면 null — 화면은 카드를 숨긴다. 비교값(ratio·typical)이 null 이면 그대로 둔다
  *    (쓴 날 7일 미만 — 0 이나 1 로 바꾸지 않는다).
  *  - 예전의 /api/stats/sessions/daily(프록시 세션만)·/api/requests/top(요청 한 건) 은 쓰지 않는다(회의 M3, 최종본 4절).
+ *  - 홈 「비싼 세션」 은 기간 단추를 따른다 — GET /api/usage/top-sessions?from&to(5.2 4b-2, K3). 오늘 고정인
+ *    top_sessions 는 읽기만 하고 홈에 그리지 않는다(한 숫자는 한 곳, D3).
  *
  * 의존성: react(useState/useEffect), fetch.
  * 호출 흐름: BrowseLayout(기본 화면) → UsageInsights(project) → useUsageToday → fetchUsageToday → parseUsageToday.
@@ -105,4 +107,34 @@ export function useUsageToday(project?: string | null): UsageToday | null | unde
     };
   }, [project]);
   return data;
+}
+
+/** 홈 비싼 세션 수(시안 — 세 줄). */
+export const TOP_SESSIONS_LIMIT = 3;
+
+/** /api/usage/top-sessions data → 화면 모양. 배열이 아니면 null. */
+export function parseTopUsageSessions(raw: unknown): UsageTopSession[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw
+    .filter(isObj)
+    .filter((s) => typeof s.session_id === 'string' && s.session_id !== '')
+    .map((s) => ({ sessionId: s.session_id as string, weight: numOrNull(s.weight) ?? 0, tokens: numOrNull(s.tokens) ?? 0 }));
+}
+
+/** 기간(from/to, 생략 = 보관 기록 전체) 안 사용량 큰 세션. 실패하면 null. */
+export async function fetchTopUsageSessions(
+  signal: AbortSignal, range: { from?: number; to?: number }, limit: number = TOP_SESSIONS_LIMIT,
+): Promise<UsageTopSession[] | null> {
+  const qs = new URLSearchParams();
+  if (range.from != null) qs.set('from', String(range.from));
+  if (range.to != null) qs.set('to', String(range.to));
+  qs.set('limit', String(limit));
+  try {
+    const res = await fetch(`/api/usage/top-sessions?${qs}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    return json.success ? parseTopUsageSessions(json.data) : null;
+  } catch {
+    return null;
+  }
 }
