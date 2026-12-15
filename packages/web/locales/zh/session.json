@@ -12,6 +12,7 @@
   "rows.status.live": "活跃会话",
   "rows.status.stale": "stale — 可能缺少 SessionEnd",
   "rows.tokens-tip": "会话开始以来的全部词元（输入 + 输出 + 缓存写入 + 缓存读取 — 与仪表板“词元”口径相同）。与日期筛选无关，始终是整个会话的值。",
+  "rows.usage-tip": "会话全部保存记录的用量（按成本加权）。按各类词元的相对价格加权求和（缓存重读较轻，输出较重）。与首页“高消耗会话”的值相同。",
   "session-detail.friction.aria": "受阻信号",
   "session-detail.friction.denied": "权限被拒绝 {{count}} 次",
   "session-detail.friction.denied-tip": "此会话中工具使用权限被拒绝了 {{count}} 次。对经常被拒绝的工具，可考虑是否允许。",
