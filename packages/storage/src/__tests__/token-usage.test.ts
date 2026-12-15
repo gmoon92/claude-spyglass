@@ -214,3 +214,24 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     expect(elapsed).toBeLessThan(2_000); // 실측 수십 ms(단독). 부하에서도 넘지 않을 상한.
   }, 30_000); // 행 넣기(트리거·색인)가 1초 남짓 걸린다
 });
+
+it('전체 기간에는 프록시를 덮는 색인으로 읽고 훅은 세션별로 찾는다', () => {
+  const query = db.query.bind(db);
+  const plans: string[] = [];
+  db.query = ((sql: string) => {
+    if (sql.includes('tokens_input')) {
+      const rows = query(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[];
+      plans.push(...rows.map((row) => row.detail));
+    }
+    return query(sql);
+  }) as typeof db.query;
+  getTokenUsageTotals(db);
+  expect(plans.join('\n')).toContain('COVERING INDEX idx_proxy_requests_usage');
+  expect(plans.join('\n')).toMatch(/SEARCH r USING INDEX .*session_id=/);
+});
+
+it('전체 기간 훅 중복은 시각이 늦어도 먼저 저장된 행을 채택한다', () => {
+  hook('hookonly', 'response', 2000, 'same', { i: 7, o: 0, cr: 0, cc: 0 });
+  hook('hookonly', 'response', 1000, 'same', { i: 8, o: 0, cr: 0, cc: 0 });
+  expect(getTokenUsageTotals(db).tokens_input).toBe(7);
+});
