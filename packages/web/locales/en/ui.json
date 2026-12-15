@@ -786,7 +786,7 @@
   "sessions-list.col-usage": "Usage",
   "sessions-list.count": "{{n}} sessions",
   "sessions-list.count-short": "{{n}}",
-  "sessions-list.count_one": "{{n}} session",
+  "sessions-list.count_one": "1 session",
   "sessions-list.heading": "Session list",
   "sessions-list.more": "Show 50 more",
   "sessions-list.no-match": "No matching sessions",

@@ -768,7 +768,7 @@
   "session-head.copy-id": "复制会话 ID",
   "session-head.crumb-aria": "位置",
   "session-head.fact-cache": "缓存命中率",
-  "session-head.fact-cache-tip": "本会话输入令牌中从缓存读取的比例",
+  "session-head.fact-cache-tip": "本会话输入词元中从缓存读取的比例",
   "session-head.fact-id": "ID",
   "session-head.fact-model": "模型",
   "session-head.fact-started": "开始",

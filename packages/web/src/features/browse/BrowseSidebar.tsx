@@ -111,8 +111,11 @@ export function BrowseSidebar({
   const selectSession = useCallback((id: string) => onSelectSession?.(id), [onSelectSession]);
 
   const showing = view.rows.length;
-  const rangeText =
-    view.total > showing
+  // 첫 응답 전에는 개수를 비운다 — 머리 개수와 같이 가짜 「0개」 를 보이지 않는다(H1).
+  const firstLoad = Boolean(sessionsLoading) && sessions.length === 0;
+  const rangeText = firstLoad
+    ? null
+    : view.total > showing
       ? t('ui:sessions-list.range', { from: showing ? 1 : 0, to: fmt(showing), total: fmt(view.total) })
       : t('ui:sessions-list.count-short', { count: view.total, n: fmt(view.total) });
 
