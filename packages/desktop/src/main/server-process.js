@@ -9,6 +9,8 @@
  *
  * 책임:
  *   1) 기존 spyglass 서버 감지 (health probe) — 있으면 붙는다(attached). 앱이 예전에 띄우고 남긴 서버도 여기로 온다.
+ *      1초 시간 초과 한 번으로 "없음" 이라 단정하지 않는다(부하로 순간 느린 서버). 띄운 서버가 준비 전에 끝나면(EADDRINUSE)
+ *      다시 물어 살아 있으면 붙는다 — 앱이 꺼지지 않는다(5.1.2).
  *   2) 붙은 서버의 버전이 앱과 다르거나 다른 번들 경로에서 떴으면(앱을 옮김) server-version.js 로 처리
  *      (앱 번들 서버만 멈추고 새 번들 서버로 교체).
  *   3) 서버가 없을 때만 `serve` 를 앱과 떨어진 프로세스로 띄운다(server-child.js spawnDetachedServer).
@@ -26,8 +28,10 @@
  * 호출 흐름:
  *   main.js (app.whenReady)·메뉴 막대 restartServer
  *     → ensureServer({ port, host })
- *         → probeHealth(port, host)  ─[200]→ (버전 확인·교체) → { mode: 'attached' }
- *                                    ─[fail]→ spawnDetachedServer(serve) → waitUntilReady() → { mode: 'spawned' }
+ *         → probeHealthPatiently  ─[200]→ (버전 확인·교체) → { mode: 'attached' }
+ *              (1초 시간 초과면 더 길게 한 번 더)
+ *                                 ─[fail]→ spawnDetachedServer(serve) → waitUntilReady() → { mode: 'spawned' }
+ *                                            ─[준비 전에 끝남(EADDRINUSE)]→ 다시 묻기 ─[200]→ { mode: 'attached' }
  *     → BrowserWindow.loadURL(`http://${host}:${port}`)
  *   app.on('before-quit') → 서버는 그대로 둔다
  */
@@ -60,22 +64,54 @@ export function serverOutputPath(env = process.env) {
   return path.join(spyglassHome(env), 'run', 'app-server.log');
 }
 
+/** /health 한 번 묻기의 기본 시간 제한. */
+const PROBE_TIMEOUT_MS = 1000;
 /**
- * GET /health 로 spyglass 서버 생존을 1초 안에 판단한다.
+ * 처음 1초 안에 답이 없을 때(시간 초과) 다시 물을 시간 제한들 — 시작할 때.
+ *   떠 있는 서버도 기계 부하·이벤트 루프 막힘으로 순간 1초를 넘길 수 있다. 1초 한 번으로 "서버 없음" 이라 단정하면
+ *   서버를 새로 띄우다 EADDRINUSE 로 실패하고 앱이 꺼진다(5.1.2). 연결 거부(정말 서버 없음)는 다시 묻지 않는다 — 기동 시간 그대로.
+ */
+const START_RETRY_TIMEOUTS_MS = [3000];
+/** 띄운 서버가 준비 전에 끝났을 때(포트 사용 중 등) 떠 있는 서버를 다시 물을 시간 제한들. */
+const PORT_BUSY_RETRY_TIMEOUTS_MS = [3000, 3000, 3000];
+
+/**
+ * GET /health 한 번.
+ * @returns {Promise<'up' | 'down' | 'timeout'>} up: 200대 응답, timeout: 시간 안에 답 없음, down: 연결 거부·다른 응답 등
+ */
+async function checkHealth(host, port, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`http://${host}:${port}/health`, { signal: controller.signal });
+    return res.ok ? 'up' : 'down';
+  } catch {
+    return controller.signal.aborted ? 'timeout' : 'down';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * GET /health 로 spyglass 서버 생존을 timeoutMs 안에 판단한다(한 번).
  * @returns {Promise<boolean>} 200 응답을 받으면 true.
  */
-async function probeHealth(host, port) {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1000);
-    const res = await fetch(`http://${host}:${port}/health`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    return res.ok;
-  } catch {
-    return false;
+async function probeHealth(host, port, timeoutMs = PROBE_TIMEOUT_MS) {
+  return (await checkHealth(host, port, timeoutMs)) === 'up';
+}
+
+/**
+ * 시간 초과로 답이 없으면 retryTimeoutsMs 순서로 더 길게 다시 묻는다. 연결 거부·다른 응답이면 바로 false.
+ * @param {number[]} retryTimeoutsMs
+ * @returns {Promise<boolean>}
+ */
+async function probeHealthPatiently(host, port, retryTimeoutsMs) {
+  let status = await checkHealth(host, port, PROBE_TIMEOUT_MS);
+  for (const timeoutMs of retryTimeoutsMs) {
+    if (status !== 'timeout') break;
+    status = await checkHealth(host, port, timeoutMs);
   }
+  return status === 'up';
 }
 
 /**
@@ -173,7 +209,7 @@ export async function ensureServer(opts = {}) {
 
   // 1) 이미 떠 있으면 attach — 기존 서버와 공존한다. 단 버전이 앱과 다르면 서버를 누가 돌리느냐로 나눈다(server-version.js):
   //    앱 번들 서버(옛 앱이 남긴 것)만 멈추고 새로 띄운다. 개발 서버·brew 서버는 멈추지 않는다.
-  if (await probeHealth(host, port)) {
+  if (await probeHealthPatiently(host, port, START_RETRY_TIMEOUTS_MS)) {
     const server = await fetchServerVersion(host, port);
     const action = decideServerAction({
       server, appVersion: app.getVersion(),
@@ -182,11 +218,7 @@ export async function ensureServer(opts = {}) {
       appBundle: app.isPackaged ? appBundlePath(process.resourcesPath) : null,
     });
     const replaced = action === 'replace' && (await stopBundledServer(runtimeInfoPath(), host, port, probeHealth));
-    if (!replaced) {
-      managedMode = 'attached';
-      serverChannel = server?.channel ?? null;
-      return { mode: 'attached', host, port, server, action };
-    }
+    if (!replaced) return attach(host, port, server, action);
   }
 
   // 2) spawn
@@ -202,11 +234,10 @@ export async function ensureServer(opts = {}) {
   // 앱과 떨어진 프로세스로 — 앱이 끝나도 서버는 남는다. 출력은 파일로, 준비 전에 실패하면 그 끝 줄을 시작 실패 창에 보인다.
   const { child, tail } = spawnDetachedServer({ ...launch, outputFile: serverOutputPath() });
   child.on('error', () => { /* waitUntilReady 가 실패로 처리 — 처리하지 않은 'error' 로 메인 프로세스가 죽지 않게 */ });
-  managedChild = child;
 
   child.on('exit', (code, signal) => {
-    // 앱이 켜져 있는 동안 서버가 끝났다 — 메뉴 막대에 알린다. 자동 재시작은 하지 않는다(메뉴 막대 "수집 다시 시작").
-    //   준비 시간 초과로 앱이 직접 끈 경우는 아래 catch 가 먼저 managedChild 를 비운다.
+    // 앱이 켜져 있는 동안 준비를 마친 서버가 끝났다 — 메뉴 막대에 알린다. 자동 재시작은 하지 않는다(메뉴 막대 "수집 다시 시작").
+    //   준비 전에 끝난 경우(포트 사용 중 등)는 알리지 않는다 — ensureServer 가 떠 있는 서버에 붙거나 실패를 돌려준다.
     if (managedChild === child) {
       managedChild = null;
       managedMode = 'none';
@@ -224,14 +255,35 @@ export async function ensureServer(opts = {}) {
       timeoutMs: READY_TIMEOUT_MS, intervalMs: POLL_INTERVAL_MS, label: `${host}:${port}`,
     });
   } catch (err) {
+    const exitedBeforeReady = child.exitCode !== null || child.signalCode !== null;
     // 시간 초과로 실패했는데 자식이 아직 돌면 남기지 않는다.
-    if (managedChild === child) managedChild = null;
     await stopChild(child, SHUTDOWN_GRACE_MS);
+    // 띄운 서버가 준비 전에 끝났다 — 포트를 쥔 서버가 있는데 처음 묻기가 순간 지연으로 놓쳤을 수 있다(EADDRINUSE).
+    //   다시 물어 살아 있으면 붙는다. 교체(replace)는 하지 않는다 — 멈추고 다시 띄우다 또 부딪히지 않게, 다음 시작에 맡긴다.
+    if (exitedBeforeReady && (await probeHealthPatiently(host, port, PORT_BUSY_RETRY_TIMEOUTS_MS))) {
+      return attach(host, port, await fetchServerVersion(host, port), 'leave');
+    }
     throw err;
   }
+  // 준비 응답이 띄운 자식이 아니라 포트를 쥔 기존 서버에서 왔을 수 있다 — 그 사이 자식이 끝났으면(EADDRINUSE) 기존 서버에 붙은 것.
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return attach(host, port, await fetchServerVersion(host, port), 'leave');
+  }
+  managedChild = child;
   managedMode = 'spawned';
   serverChannel = app.isPackaged ? 'packaged' : 'git';
   return { mode: 'spawned', host, port, action: 'ok' };
+}
+
+/**
+ * 떠 있는 서버에 붙는다.
+ * @param {{ version: string, channel: string } | null} server
+ * @param {'ok' | 'replace' | 'brew' | 'leave'} action
+ */
+function attach(host, port, server, action) {
+  managedMode = 'attached';
+  serverChannel = server?.channel ?? null;
+  return { mode: 'attached', host, port, server, action };
 }
 
 /**
