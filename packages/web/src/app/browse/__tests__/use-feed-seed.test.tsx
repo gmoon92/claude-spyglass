@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+/** 표 시드 응답 순서·실패 회귀 검사. fetcher 대역 → useFeedSeed → useFeedRows → 표 행. */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useFeedSeed } from '../use-feed-seed';
+import { useFeedRows } from '../use-feed-rows';
+
+const api = vi.hoisted(() => ({
+  fetchDashboard: vi.fn(),
+  fetchRequestsResult: vi.fn(),
+  fetchCacheStats: vi.fn(),
+}));
+vi.mock('../../../api/fetchers', () => api);
+
+function pending() {
+  let resolve!: (value: unknown) => void;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+const feed = (id: string) => ({ rows: [{ id, session_id: id, type: 'prompt' }], failed: false });
+
+function Probe({ project, sync, enabled = true }: { project: string | null; sync: number; enabled?: boolean }) {
+  const data = useFeedSeed({ activeRange: null, projectFilter: project, sseResyncs: sync, enabled });
+  const { filteredFeedRows } = useFeedRows({
+    ...data, projectFilter: project, feed: [], sidebarSessions: [], feedFilter: 'all', searchQuery: '',
+  });
+  return (
+    <table data-failed={data.feedLoadFailed}><tbody>
+      {filteredFeedRows.map(({ id }) => <tr key={String(id)}><td>{String(id)}</td></tr>)}
+    </tbody></table>
+  );
+}
+
+let root: Root;
+let host: HTMLDivElement;
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  host = document.createElement('div');
+  root = createRoot(host);
+  api.fetchRequestsResult.mockResolvedValue(feed('new'));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+async function render(project: string | null = null, sync = 0, enabled = true) {
+  await act(async () => { root.render(<Probe project={project} sync={sync} enabled={enabled} />); });
+}
+
+it('프로젝트를 바꾼 뒤 취소를 무시하고 도착한 이전 응답을 버린다', async () => {
+  const requests = pending();
+  api.fetchRequestsResult.mockReturnValueOnce(requests.promise);
+  await render('first');
+  await render('second');
+  await act(async () => requests.resolve(feed('old')));
+  expect(host.querySelector('td')?.textContent).toBe('new');
+});
+
+it('재조회 실패 시 직전 행을 유지하고 정상 0건 응답에서 실패 표시와 행을 지운다', async () => {
+  await render();
+  api.fetchRequestsResult.mockResolvedValueOnce({ rows: [], failed: true });
+  await render(null, 1);
+  expect(host.querySelector('table')?.dataset.failed).toBe('true');
+  expect(host.querySelector('td')?.textContent).toBe('new');
+  api.fetchRequestsResult.mockResolvedValueOnce({ rows: [], failed: false });
+  await render(null, 2);
+  expect(host.querySelector('table')?.dataset.failed).toBe('false');
+  expect(host.querySelector('td')).toBeNull();
+});
+
+it('표 시드만 읽고 홈 숫자 묶음(/api/dashboard·/api/stats/cache)은 부르지 않는다', async () => {
+  await render();
+  expect(api.fetchRequestsResult).toHaveBeenCalledTimes(1);
+  expect(api.fetchDashboard).not.toHaveBeenCalled();
+  expect(api.fetchCacheStats).not.toHaveBeenCalled();
+  expect(host.querySelector('td')?.textContent).toBe('new');
+});
+
+it('enabled:false(상세가 열림)면 아무것도 읽지 않는다', async () => {
+  await render(null, 0, false);
+  expect(api.fetchRequestsResult).not.toHaveBeenCalled();
+  expect(host.querySelector('td')).toBeNull();
+});

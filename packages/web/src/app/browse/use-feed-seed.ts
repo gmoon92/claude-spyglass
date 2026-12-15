@@ -1,0 +1,62 @@
+/**
+ * app/browse/use-feed-seed.ts — 세션 화면 「모든 세션」 최근 요청 표의 시드(/api/requests 200) 받기.
+ *
+ * 책임:
+ *  - 마운트·기간·프로젝트 필터·SSE 재연결 때 /api/requests(200) 를 읽어 표 시드로 둔다. 이후 SSE feed 가 우선(id-dedup 병합).
+ *  - 시드가 어느 프로젝트 필터로 받은 것인지(seedProject)와 조회 실패(feedLoadFailed, ops #15)를 돌려준다.
+ *  - 홈 숫자 묶음(/api/dashboard·/api/stats/cache·모델 사용량)은 읽지 않는다 — 홈은 use-home-data 가 맡는다(5.2 홈·세션 분리).
+ *    예전 useDashboardData 의 숫자 경로(stats)는 호출처가 없어져 걷어냈다.
+ *
+ * 의존성: api/fetchers(fetchRequestsResult), app/compute-range.
+ * 호출 흐름: SessionsLayout → useFeedSeed → useFeedRows → 표.
+ */
+import { useEffect, useState } from 'react';
+import { fetchRequestsResult, type RequestRow as RequestRowData } from '../../api/fetchers';
+import type { ActiveRange } from '../../stores/app-store';
+import { rangeToParams } from '../compute-range';
+
+export interface FeedSeedArgs {
+  activeRange: ActiveRange;
+  /** SSE 재연결 횟수(ops #14) — 바뀌면 다시 읽는다. */
+  sseResyncs: number;
+  /** 프로젝트 필터(미선택 = null, 모든 프로젝트). */
+  projectFilter: string | null;
+  /** 표가 보일 때만 true — 세션 상세가 열려 있으면 표가 안 보이므로 읽지 않는다. */
+  enabled: boolean;
+}
+
+export interface FeedSeed {
+  /** 피드 시드 — 초기 /api/requests. 이후 SSE feed 가 우선(id-dedup 병합). */
+  seedRequests: RequestRowData[];
+  /** 시드가 어느 필터로 받은 것인지 — 프로젝트를 바꾼 직후 이전 프로젝트 시드가 섞여 보이지 않게. */
+  seedProject: string | null;
+  feedLoadFailed: boolean;
+}
+
+export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }: FeedSeedArgs): FeedSeed {
+  const [seedRequests, setSeedRequests] = useState<RequestRowData[]>([]);
+  const [seedProject, setSeedProject] = useState<string | null>(null);
+  // 조회 실패 표시(ops #15) — 실제 0건과 구분해 "불러오기 실패 [다시 시도]" 를 보인다.
+  const [feedLoadFailed, setFeedLoadFailed] = useState(false);
+
+  //   range→params: REST 는 rangeToParams → {} | {from,to}, 'all'/null 은 {}(전체) — 서버 기본.
+  //   fetcher 는 실패 시 안전 폴백이라 throw 로 언마운트 없음. signal 로 이전 필터 응답 덮어쓰기를 막는다.
+  useEffect(() => {
+    if (!enabled) return;
+    const ctrl = new AbortController();
+    const { signal } = ctrl;
+    void fetchRequestsResult({ limit: 200, range: rangeToParams(activeRange), project: projectFilter }, signal).then((requests) => {
+      if (signal.aborted) return;
+      // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
+      if (!requests.failed) {
+        setSeedRequests(requests.rows);
+        setSeedProject(projectFilter);
+      }
+      setFeedLoadFailed(requests.failed);
+    });
+    return () => ctrl.abort();
+    // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
+  }, [enabled, activeRange, sseResyncs, projectFilter]);
+
+  return { seedRequests, seedProject, feedLoadFailed };
+}
