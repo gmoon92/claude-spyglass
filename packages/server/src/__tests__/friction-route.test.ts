@@ -43,6 +43,12 @@ beforeAll(() => {
   put('PostToolUseFailure', 's3', NOW - 72 * HOUR, { tool_name: 'Old', error: 'old' });
   // 잡음
   put('CwdChanged', 's1', NOW - 10 * 60_000, {});
+  // 턴 위치(turns=1) — s1 은 별칭 7번, 첫 실패(−50분)는 T1, 둘째·셋째 실패(+1·+2초)는 T2 에 든다
+  db.instance.run("INSERT INTO sessions (id, project_name, started_at, alias_no) VALUES ('s1', 'hub', 0, 7)");
+  const turn = (id: string, ts: number) =>
+    db.instance.query("INSERT INTO requests (id, session_id, timestamp, type, turn_id) VALUES (?, 's1', ?, 'prompt', ?)").run(`rq-${id}-${SUFFIX}`, ts, id);
+  turn('t-1', NOW - 55 * 60_000);
+  turn('t-2', NOW - 50 * 60_000 + 500);
 });
 
 afterAll(() => {
@@ -119,6 +125,21 @@ describe('GET /api/friction', () => {
     const body = await get('?from=abc&limit=xyz');
     expect(body.success).toBe(true);
     expect(body.data.window.from).not.toBeNull(); // 기본 24시간 창으로 복귀
+  });
+
+  it('turns=1 이면 연속 실패 묶음에 턴 위치와 세션 별칭이 붙는다 — 묶음 목록은 turns 없이 읽은 것과 같다(홈·메뉴 막대와 같은 기준)', async () => {
+    const plain = await get();
+    const withTurns = await get('?turns=1');
+    expect(withTurns.data.repeated_failures.map((r) => [r.session_id, r.tool_name, r.streak]))
+      .toEqual(plain.data.repeated_failures.map((r) => [r.session_id, r.tool_name, r.streak]));
+    expect(withTurns.data.repeated_failures).toEqual([
+      expect.objectContaining({ session_id: 's1', first_turn_id: 't-1', first_turn_index: 1, last_turn_index: 2, alias_no: 7 }),
+    ]);
+  });
+
+  it('turns 를 주지 않으면 턴 칸은 없다(홈 숫자 읽기를 가볍게 둔다)', async () => {
+    const body = await get();
+    expect(body.data.repeated_failures[0]).not.toHaveProperty('first_turn_index');
   });
 
   it('POST 는 처리하지 않는다', async () => {
