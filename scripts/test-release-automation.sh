@@ -40,6 +40,23 @@ assigned=0
 watch
 grep -qx 'fallback=true' output
 
+# 러너를 기다리는 동안 GitHub 는 run 전체를 queued 로 보고한다(5.1.2 run 49580871711 실측).
+rm -f cancelled race output
+run=$'1\tqueued\t'
+for job in $'in_progress\t9\t' $'completed\t9\tfailure' $'queued\t9\t' ''; do
+  watch
+  [[ ! -e cancelled && ! -e output ]]
+done
+job=$'queued\t0\t'
+assigned=9
+if watch > race.log; then exit 1; fi
+[[ -f cancelled && ! -e output ]]
+rm cancelled
+assigned=0
+watch
+[[ -f cancelled ]]
+grep -qx 'fallback=true' output
+
 git init -q
 git config user.name test
 git config user.email test@example.invalid

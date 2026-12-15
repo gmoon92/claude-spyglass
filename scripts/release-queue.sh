@@ -8,8 +8,13 @@ build() {
 state() {
   gh api "$api" --jq '[.run_attempt,.status,.conclusion] | @tsv'
 }
+# 잡이 러너를 기다리는 동안 GitHub 는 run 전체를 queued 로 보고한다. 감시 대상이 바로 그 구간이므로 queued 도 진행 중이다.
+# waiting(환경 승인 대기)·requested·pending·completed 는 러너 대기가 아니거나 끝난 것이라 진행 중으로 보지 않는다.
 active() {
-  [[ "$(state)" == "$ATTEMPT"$'\tin_progress\t' ]]
+  case "$(state)" in
+    "$ATTEMPT"$'\tqueued\t' | "$ATTEMPT"$'\tin_progress\t') return 0 ;;
+    *) return 1 ;;
+  esac
 }
 # 태그 생성과 초안 준비에 걸린 시간은 대기 시간에서 제외한다.
 for _ in {1..20}; do
