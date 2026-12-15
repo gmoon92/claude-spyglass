@@ -81,6 +81,13 @@ const projectOf = (path: string) =>
 const feedIds = () =>
   [...container.querySelectorAll('#feedBody tr[data-request-id]')].map((tr) => tr.getAttribute('data-request-id'));
 
+/** 세션 목록 머리의 프로젝트 선택 상자(4c-1 — 프로젝트 표를 대신함)에서 고른다. '' = 모든 프로젝트. */
+const pickProject = (value: string): void => {
+  const sel = container.querySelector<HTMLSelectElement>('select.sessions-list-project')!;
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, value);
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+};
+
 describe('세션 화면 — 프로젝트 필터', () => {
   it('미선택이면 모든 프로젝트로 읽고, 진입해도 프로젝트를 자동으로 고르지 않는다 — 홈 숫자 묶음은 읽지 않는다', async () => {
     await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions']}><SessionsLayout /></MemoryRouter>); });
@@ -91,16 +98,14 @@ describe('세션 화면 — 프로젝트 필터', () => {
     expect(feedIds()).toEqual(['ra', 'rb']);
     // 세션 목록은 모든 세션, 프로젝트 목록은 /api/projects
     expect(container.querySelectorAll('[data-session-id]').length).toBe(2);
-    expect(container.querySelector('[data-project="beta"]')).not.toBeNull();
+    expect(container.querySelector('select.sessions-list-project option[value="beta"]')).not.toBeNull();
   });
 
   it('프로젝트를 고르면 「모든 세션」 표를 그 프로젝트로 다시 읽고, 실시간 행도 거른다', async () => {
     await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions']}><SessionsLayout /></MemoryRouter>); });
     await flush();
     urls = [];
-    act(() => {
-      container.querySelector<HTMLElement>('[data-project="beta"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
+    act(() => pickProject('beta'));
     await flush();
     expect(useAppStore.getState().selectedProject).toBe('beta');
     expect(projectOf('/api/requests')).toContain('beta');
@@ -115,15 +120,12 @@ describe('세션 화면 — 프로젝트 필터', () => {
     expect(feedIds()).toEqual(['live-b', 'rb']);
   });
 
-  it('고른 프로젝트를 다시 누르면 풀린다', async () => {
+  it('「모든 프로젝트」 를 고르면 풀린다', async () => {
     await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions']}><SessionsLayout /></MemoryRouter>); });
     await flush();
-    const click = () => act(() => {
-      container.querySelector<HTMLElement>('[data-project="alpha"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-    click();
+    act(() => pickProject('alpha'));
     expect(useAppStore.getState().selectedProject).toBe('alpha');
-    click();
+    act(() => pickProject(''));
     expect(useAppStore.getState().selectedProject).toBeNull();
   });
 });

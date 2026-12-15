@@ -1,18 +1,18 @@
 /**
- * browse-sidebar.test.tsx — BrowseSidebar 마크업 계약(관측 카드는 5.0.0 에서 뺌)
+ * browse-sidebar.test.tsx — 세션 화면 왼쪽 목록 마크업 계약 (5.2 4c-1 · 컨펌 시안 `sessionList`)
  *
- * 원본: index.html <aside class="left-panel"> 골격 + obs-panel.js 통계카드 3종.
- *
- * 전략(sidebar.test 선례 + 무 DOM 하네스):
- *  - 마크업/셀렉터 계약: renderToStaticMarkup 으로 검증(useEffect 미발화 → fetch/resize 리스너 부착 0).
- *  - 관측 카드 3종(cardBurnRate/cardCacheHealth/cardLivePulse)이 더는 없는지(5.0.0).
- *  - 리사이저 핸들(.panel-resize-handle / .panel-vertical-handle)·left-panel 골격 셀렉터 보존.
+ * 전략: renderToStaticMarkup(useEffect 미발화 → fetch·리사이즈 리스너 0). vitest.setup 기본 t 는 키를 그대로 돌려준다.
+ *  - B3: 머리는 개수만 — 「세션 목록」 은 화면 읽기용 h2 로만.
+ *  - S2: 프로젝트 선택·정렬(최근/컨텍스트)·검색. 프로젝트 표·상하 분할 핸들은 없다.
+ *  - S8: 「모든 세션 · 최근 요청」 행 — 상세가 닫혀 있으면 눌린 상태.
+ *  - B5: 열 이름 한 줄 「첫 입력 · 컨텍스트 · 사용량」.
+ *  - S28: 50행 넘으면 「1–50 / n」 + 더 보기.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BrowseSidebar } from '../BrowseSidebar';
+import type { SessionLike } from '../Sidebar';
 
-// SessionRow/fmtRelative 가 i18next.t 참조 → 기본 t(passthrough)는 vitest.setup 가 담당.
 beforeAll(() => {
   (globalThis as unknown as { window?: object }).window =
     ((globalThis as unknown as { window?: object }).window as never) ?? ({} as never);
@@ -21,178 +21,92 @@ afterAll(() => {
   delete (globalThis as unknown as { window?: unknown }).window;
 });
 
-// i18n 은 BrowseSidebar 가 useTranslation 으로 직접 구독(무전역 labeler 폐기). vitest.setup 기본 t 는
-//   key passthrough → 힌트/세션카운트 단언은 ui.left-panel.* 키로(보간 검증은 __setTestT 주입 케이스).
+const sess = (i: number, extra: Partial<SessionLike> = {}): SessionLike => ({
+  id: `s${String(i).padStart(4, '0')}-aaaa-bbbb`,
+  project_name: i % 2 ? 'alpha' : 'beta',
+  started_at: 1_000_000 + i,
+  last_activity_at: 1_000_000 + i,
+  ended_at: 2_000_000,
+  live_state: 'ended',
+  first_human_prompt: { text: `입력 ${i}` },
+  total_tokens: 1000 * i,
+  ...extra,
+});
 
-function render(extra: { sessionsLoading?: boolean } = {}): string {
+function render(props: Partial<Parameters<typeof BrowseSidebar>[0]> = {}): string {
   return renderToStaticMarkup(
     <BrowseSidebar
-      {...extra}
-      projects={[{ project_name: 'alpha', total_tokens: 1000, active_count: 2 }]}
+      projects={[{ project_name: 'alpha', total_tokens: 1000, active_count: 2 }, { project_name: 'beta' }]}
       sessions={[]}
       selectedProject={null}
       selectedSession={null}
+      {...props}
     />,
   );
 }
 
-describe('BrowseSidebar — left-panel 골격 + 리사이저 셀렉터 계약', () => {
-  it('left-panel aside 와 수평 리사이저 핸들을 렌더한다', () => {
+describe('BrowseSidebar — 세션 목록 골격(4c-1)', () => {
+  it('left-panel.sessions-list 와 수평 리사이저 핸들, 상하 분할·프로젝트 표는 없다', () => {
     const html = render();
-    expect(html).toContain('class="left-panel"');
-    expect(html).toContain('data-testid="browse-sidebar"');
-    expect(html).toContain('class="panel-resize-handle"');
+    expect(html).toContain('class="left-panel sessions-list"');
+    expect(html).toContain('panel-resize-handle');
+    expect(html).not.toContain('panel-vertical-handle');
+    expect(html).not.toContain('browser-projects-table');
   });
 
-  it('수직 분할 핸들은 프로젝트 ↔ 세션 하나뿐이다(관측 카드를 빼며 세션 ↔ 카드 핸들도 뺐다)', () => {
-    const html = render();
-    expect(html).toContain('id="panelVerticalHandle"');
-    expect(html).not.toContain('id="panelVerticalHandleBottom"');
-    expect(html.match(/class="panel-vertical-handle"/g)?.length).toBe(1);
+  it('B3 — 머리는 개수만, 「세션 목록」 은 화면 읽기용 h2', () => {
+    const html = render({ sessions: [sess(1), sess(2)] });
+    expect(html).toMatch(/<h2 class="screen-reader">ui:sessions-list.heading<\/h2>/);
+    expect(html).toContain('ui:sessions-list.count');
+    expect(html).not.toContain('ui:html.session-panel.label');
   });
 
-  it('프로젝트 섹션과 세션 섹션을 별도 panel-section 두 벌로 분리한다', () => {
+  it('S2 — 프로젝트 선택(모든 프로젝트 + 프로젝트들)·정렬 두 단추·검색', () => {
     const html = render();
-    expect(html).toContain('id="browserProjectsSection"');
-    expect(html).toContain('class="browser-projects-table"');
-    expect(html).toContain('id="browserProjectsBody"');
-    expect(html).toContain('id="browserSessionsSection"');
-    expect(html).toContain('id="browserSessionsBody"');
+    expect(html).toContain('<option value="" selected="">ui:sessions-list.project-all</option>');
+    expect(html).toContain('<option value="alpha">alpha</option>');
+    expect(html).toContain('ui:sessions-list.sort-recent');
+    expect(html).toContain('ui:sessions-list.sort-context');
+    expect(html).toContain('ui:sessions-list.search-placeholder');
   });
 
-  it('세션 섹션은 panel-header(panel-label + sessionPaneHint)를 가진다', () => {
-    const html = render();
-    expect(html).toContain('class="panel-header"');
-    expect(html).toContain('class="panel-label"');
-    expect(html).toContain('id="sessionPaneHint"');
-    // 미선택 프로젝트 = 모든 프로젝트 → ui.left-panel.all-sessions 힌트(useTranslation 직접 구독).
-    expect(html).toContain('ui:left-panel.all-sessions');
+  it('S8 — 「모든 세션」 행은 상세가 닫혀 있으면 눌린 상태, 세션을 열면 풀린다', () => {
+    expect(render()).toMatch(/class="sessions-all-row" aria-pressed="true"/);
+    expect(render({ selectedSession: 'x' })).toMatch(/class="sessions-all-row" aria-pressed="false"/);
   });
 
-  it('미선택 프로젝트일 때 세션 hint 가 "모든 프로젝트 · n개" 다', () => {
-    const html = render();
-    expect(html).toContain('ui:left-panel.all-sessions');
-    expect(html).not.toContain('ui:left-panel.select-project');
+  it('B5 — 열 이름 한 줄 「첫 입력 · 컨텍스트 · 사용량」', () => {
+    const html = render({ sessions: [sess(1)] });
+    const head = html.slice(html.indexOf('sessions-list-columns'), html.indexOf('</thead>'));
+    expect(head.indexOf('ui:sessions-list.col-title')).toBeGreaterThan(0);
+    expect(head.indexOf('ui:sessions-list.col-context')).toBeGreaterThan(head.indexOf('ui:sessions-list.col-title'));
+    expect(head.indexOf('ui:sessions-list.col-usage')).toBeGreaterThan(head.indexOf('ui:sessions-list.col-context'));
   });
 
-  it('세션 첫 응답 전에는 hint 가 스켈레톤 — "모든 프로젝트 · 0개" 를 가짜 값으로 보이지 않는다(H1)', () => {
+  it('S4 — 행 제목은 첫 입력(ID 가 아니다), 고른 행은 aria-selected', () => {
+    const html = render({ sessions: [sess(1)], selectedSession: sess(1).id });
+    expect(html).toContain('<b>입력 1</b>');
+    expect(html).toMatch(/session-list-row row-selected/);
+  });
+
+  it('S28 — 50행 넘으면 앞 50행만 그리고 「1–50 / n」 + 더 보기', () => {
+    const many = Array.from({ length: 120 }, (_, i) => sess(i + 1));
+    const html = render({ sessions: many });
+    expect(html.match(/class="clickable session-list-row/g)?.length).toBe(50);
+    expect(html).toContain('ui:sessions-list.range');
+    expect(html).toContain('ui:sessions-list.more');
+  });
+
+  it('S28 — 0건이면 「없음」, 실패면 「불러오지 못함 [다시 시도]」', () => {
+    expect(render({ sessions: [] })).toContain('ui:left-panel.no-data');
+    const failed = render({ sessions: [], sessionsLoadFailed: true });
+    expect(failed).toContain('ui:load-failed.message');
+    expect(failed).not.toContain('ui:left-panel.no-data');
+  });
+
+  it('첫 응답 전에는 스켈레톤 — 가짜 「세션 0개」 를 보이지 않는다(H1)', () => {
     const html = render({ sessionsLoading: true });
-    expect(html).not.toContain('ui:left-panel.all-sessions');
-    expect(html).toMatch(/id="sessionPaneHint"[^>]*>\s*<[^>]*class="sk /);
-  });
-
-  it('floating anomaly badge 는 hidden 으로 마운트된다(원본 ADR-006)', () => {
-    const html = render();
-    expect(html).toContain('id="anomalyBadge"');
-    expect(html).toContain('hidden');
-  });
-});
-
-describe('BrowseSidebar — 프로젝트 테이블 thead-browse(colgroup + 3컬럼 헤더)', () => {
-  it('browser-projects-table 에 colgroup + thead.thead-browse 를 렌더한다(레거시 골격)', () => {
-    const html = render();
-    // colgroup 3컬럼 + thead-browse 1행.
-    expect(html).toContain('<colgroup>');
-    expect(html).toContain('class="thead-browse"');
-    // thead 가 tbody(browserProjectsBody) 보다 먼저 등장(헤더 → 행 순서).
-    expect(html.indexOf('thead-browse')).toBeLessThan(html.indexOf('id="browserProjectsBody"'));
-  });
-
-  it('thead-browse 라벨이 i18n 키(ui.html.left-panel.th-*)로 해석된다', () => {
-    // 테스트 스텁 I18n.t 는 key passthrough → tt() 가 키를 그대로 반환하는지로 i18n 경로 입증.
-    const html = render();
-    expect(html).toContain('ui:html.left-panel.th-project');
-    expect(html).toContain('ui:html.left-panel.th-session');
-    expect(html).toContain('ui:html.left-panel.th-token');
-  });
-
-  it('세션 panel-label 이 i18n 키(ui.html.session-panel.label)로 해석된다', () => {
-    const html = render();
-    expect(html).toContain('ui:html.session-panel.label');
-  });
-
-  it('i18next.t 가 번역값을 주면 thead/panel-label 이 그 값으로 렌더된다', () => {
-    // 로케일 해석 입증: 임시로 테스트 t 를 한국어 값 반환으로 교체(vitest.setup __setTestT).
-    const dict: Record<string, string> = {
-      'ui:html.left-panel.th-project': '프로젝트',
-      'ui:html.left-panel.th-session': '세션',
-      'ui:html.left-panel.th-token': '토큰',
-      'ui:html.session-panel.label': '세션',
-    };
-    globalThis.__setTestT?.((key) => dict[key] ?? key);
-    try {
-      const html = render();
-      expect(html).toContain('>프로젝트</th>');
-      expect(html).toContain('>토큰</th>');
-      expect(html).toContain('class="panel-label">세션</span>');
-    } finally {
-      globalThis.__resetTestT?.();
-    }
-  });
-
-  it('chromeLabels prop 이 주어지면 i18n 해석보다 우선한다(호출처 override 계약)', () => {
-    const html = renderToStaticMarkup(
-      <BrowseSidebar
-        projects={[{ project_name: 'alpha', total_tokens: 1000, active_count: 2 }]}
-        sessions={[]}
-        selectedProject={null}
-        selectedSession={null}
-          chromeLabels={{ thProject: 'P!', thSession: 'S!', thToken: 'T!', sessionPanelLabel: 'SP!' }}
-      />,
-    );
-    expect(html).toContain('>P!</th>');
-    expect(html).toContain('>S!</th>');
-    expect(html).toContain('>T!</th>');
-    expect(html).toContain('class="panel-label">SP!</span>');
-  });
-});
-
-describe('BrowseSidebar — 업데이트 배지 없음(주 화면 v4 T-3: 상단 줄 한 곳)', () => {
-  it('사이드바 아래 버전 배지(.left-panel-footer)를 그리지 않는다', () => {
-    const html = render();
-    expect(html).not.toContain('left-panel-footer');
-    expect(html).not.toContain('update-badge');
-  });
-});
-
-describe('BrowseSidebar — 세션 hint(선택 프로젝트)', () => {
-  it('선택 프로젝트가 있으면 sessionCount(project, n) 힌트를 표시한다', () => {
-    // 보간 vars(project/count) 전달을 검증 — __setTestT 로 키→`count:{project}:{count}` 매핑 주입.
-    globalThis.__setTestT?.((key, vars) =>
-      key === 'ui:left-panel.session-count' ? `count:${vars?.project}:${vars?.count}` : key,
-    );
-    try {
-      const html = renderToStaticMarkup(
-        <BrowseSidebar
-          projects={[{ project_name: 'alpha', total_tokens: 1000, active_count: 2 }]}
-          sessions={[
-            { id: 's1', project_name: 'alpha' },
-            { id: 's2', project_name: 'alpha' },
-            { id: 's3', project_name: 'beta' },
-          ]}
-          selectedProject="alpha"
-          selectedSession={null}
-            />,
-      );
-      // alpha 세션 2개만 카운트.
-      expect(html).toContain('count:alpha:2');
-    } finally {
-      globalThis.__resetTestT?.();
-    }
-  });
-});
-
-// 5.0.0 기획 대장 결정(msg_bd1060428541): 홈 왼쪽 아래 관측 카드 3개(토큰 최근 24시간 · 캐시 적중률 · 마지막 활동)를 뺀다.
-// 원 토큰이 1차 크기로 다시 보여 D1 과 어긋나고, '사용량 오늘' 과 숫자가 헷갈리며, 캐시 적중률은 자세히와 겹쳤다.
-describe('BrowseSidebar — 관측 카드 없음(5.0.0)', () => {
-  it('왼쪽 패널 아래에 관측 카드 칸이 없고, 세션 목록이 마지막 칸이다', () => {
-    const html = render();
-    for (const id of ['panelTools', 'obsPanel', 'cardBurnRate', 'cardCacheHealth', 'cardLivePulse']) {
-      expect(html).not.toContain(`id="${id}"`);
-    }
-    expect(html).not.toContain('data-obs-tooltip');
-    expect(html).not.toContain('ui:obs-panel.');
-    // 세션 섹션은 그대로 있다.
-    expect(html).toContain('id="browserSessionsSection"');
+    expect(html).toContain('sk-session-row');
+    expect(html).not.toContain('ui:sessions-list.count');
   });
 });

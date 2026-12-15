@@ -291,3 +291,145 @@
 #browserSessionsBody td { padding-left: 4px; padding-right: 4px; }
 #browserSessionsBody tr td:first-child { padding-left: 2px; } /* + 투명 border 2px = 4px */
 #browserSessionsBody .sess-row-header { gap: 4px; }
+
+/* ── 세션 화면 왼쪽 목록 (5.2 4c-1 · 컨펌 시안 `sessionList`) ─────────────────
+   features/browse/BrowseSidebar.tsx(.left-panel.sessions-list). 프로젝트 표 + 상하 분할을 걷어 내고
+   머리(개수) · 도구 줄(프로젝트·정렬·검색) · 「모든 세션」 행 · 목록(열 이름 thead + 행) · 바닥(쪽·보관) 한 줄기로.
+   메타 문서 화면의 .left-panel 은 이 클래스가 없어 그대로다. */
+.left-panel.sessions-list {
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+.sessions-list-head { display: flex; align-items: baseline; gap: var(--space-2); padding: 2px 4px 0; }
+.sessions-list-count { font-size: var(--text-meta); color: var(--text-3); }
+
+.sessions-list-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: 0 2px; }
+.sessions-list-project {
+  flex: 1 1 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: var(--text-body);
+  color: var(--text-2);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-overflow: ellipsis;
+}
+.sessions-list-sort { display: inline-flex; flex: 0 0 auto; border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+.sessions-list-sort button {
+  height: 24px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: var(--text-meta);
+  color: var(--text-3);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sessions-list-sort button + button { border-left: 1px solid var(--border); }
+.sessions-list-sort button[aria-pressed="true"] { color: var(--text-1); background: var(--surface-alt); }
+.sessions-list-sort button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sessions-list-search { flex: 1 1 96px; min-width: 0; }
+
+/* 「모든 세션 · 최근 요청」 행(S8) — 상세가 닫혀 있으면 눌린 모양. */
+.sessions-all-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--text-2);
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.sessions-all-row:hover { background: var(--surface-alt); }
+.sessions-all-row[aria-pressed="true"] { border-color: var(--accent-border); background: var(--accent-bg-light); color: var(--text-1); }
+.sessions-all-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sessions-all-row .icon, .sessions-all-row svg { width: 14px; height: 14px; flex: 0 0 auto; color: var(--text-3); }
+.sessions-all-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.sessions-all-main b { font-size: var(--text-body); font-weight: 600; }
+.sessions-all-main small { font-size: var(--text-meta); color: var(--text-3); }
+
+/* 목록 — 열 이름(thead, B5)과 행 칸이 같은 col 폭을 쓴다. 안에서 스크롤(D9). */
+.sessions-list-body { min-height: 0; overflow-y: auto; }
+.sessions-list-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.sessions-list-col-ctx { width: 48px; }
+.sessions-list-col-usage { width: 56px; }
+.sessions-list-columns th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 4px;
+  font-size: var(--text-small);
+  font-weight: 500;
+  color: var(--text-3);
+  text-align: left;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sessions-list-columns th.num, .sessions-list-table td.num { text-align: right; }
+.session-list-row td { padding: 6px 4px; vertical-align: top; border-bottom: 1px solid var(--border); }
+.session-list-main { min-width: 0; }
+.session-list-title { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--text-1); }
+.session-list-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--text-body); }
+.session-list-title.is-auto b { color: var(--text-3); font-weight: 500; }
+.session-list-dot { flex: 0 0 auto; }
+.session-list-work, .session-list-meta {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--text-meta);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.session-list-work:empty { display: none; }
+.session-list-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.session-list-time { flex: 0 0 auto; }
+.session-list-ctx, .session-list-usage { font-family: var(--font-data); font-size: var(--text-small); color: var(--text-3); white-space: nowrap; }
+.session-list-usage { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.session-list-none { color: var(--text-4); }
+.session-list-blocked { font-size: var(--text-small); }
+.sessions-list-more {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px;
+  font: inherit;
+  font-size: var(--text-meta);
+  color: var(--text-2);
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.sessions-list-more:hover { background: var(--surface-alt); }
+.sessions-list-foot { display: flex; justify-content: space-between; gap: var(--space-2); padding: 0 4px; font-size: var(--text-meta); color: var(--text-3); }
+.sessions-list-retention { cursor: help; white-space: nowrap; }
+
+/* 좁은 폭(D9) — 960 미만이면 목록이 위, 상세가 아래. 목록은 안에서 스크롤한다.
+   세션 화면에만 걸리게 .main-layout 에 이 목록이 있을 때만(:has) — 공용 layout.css 는 건드리지 않는다.
+   768 이하에서 layout.css 가 .left-panel 을 두 칸(프로젝트|세션)으로 나누던 규칙도 여기서 한 줄기로 되돌린다. */
+@media (max-width: 959px) {
+  .main-layout:has(> .left-panel.sessions-list) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 42vh) minmax(0, 1fr);
+  }
+  .main-layout:has(> .left-panel.sessions-list) > .left-panel.sessions-list {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .left-panel.sessions-list .panel-resize-handle { display: none; }
+}

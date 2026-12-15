@@ -94,3 +94,50 @@ export function useSessionFriction(sessionId: string | null | undefined): Sessio
   }, [sessionId]);
   return data;
 }
+
+/**
+ * 응답 data → 세션마다 「가장 긴 같은 도구 연속 실패」 한 줄(세션 목록 막힘 배지, 5.2 4c-1 · 시안 S7).
+ * 목록은 배지 하나에 숫자 하나만 보이므로 도구 이름과 가장 긴 연속만 남긴다. 모양이 틀리면 빈 맵.
+ */
+export function parseFrictionBySession(raw: unknown): Map<string, FrictionRepeat> {
+  const out = new Map<string, FrictionRepeat>();
+  if (!isObj(raw) || !Array.isArray(raw.repeated_failures)) return out;
+  for (const r of raw.repeated_failures) {
+    if (!isObj(r) || typeof r.session_id !== 'string' || typeof r.tool_name !== 'string') continue;
+    const streak = num(r.streak);
+    const seen = out.get(r.session_id);
+    if (seen && seen.tool === r.tool_name) {
+      seen.runs += 1;
+      seen.streak = Math.max(seen.streak, streak);
+    } else if (!seen || streak > seen.streak) {
+      out.set(r.session_id, { tool: r.tool_name, streak, runs: 1, lastError: null });
+    }
+  }
+  return out;
+}
+
+const NO_FRICTION: ReadonlyMap<string, FrictionRepeat> = new Map();
+
+/**
+ * 세션 목록용 — 서버 기본 기간(GET /api/friction, 최근 하루)의 세션별 연속 실패를 한 번에 읽는다.
+ * resync(재연결 신호)가 바뀌면 다시 읽는다. 실패하면 빈 맵(배지만 숨는다).
+ */
+export function useFrictionBySession(resync: number): ReadonlyMap<string, FrictionRepeat> {
+  const [data, setData] = useState<ReadonlyMap<string, FrictionRepeat>>(NO_FRICTION);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    void fetch('/api/friction', { signal: AbortSignal.any([ctrl.signal, timeout]) })
+      .then(async (res) => {
+        if (!res.ok) return NO_FRICTION;
+        const json = (await res.json()) as { success?: boolean; data?: unknown };
+        return json.success ? parseFrictionBySession(json.data) : NO_FRICTION;
+      })
+      .catch(() => NO_FRICTION)
+      .then((next) => {
+        if (!ctrl.signal.aborted) setData(next);
+      });
+    return () => ctrl.abort();
+  }, [resync]);
+  return data;
+}
