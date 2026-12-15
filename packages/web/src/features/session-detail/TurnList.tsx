@@ -16,13 +16,15 @@
  *  - 실패: useTurnFailures 가 준 연속 실패를 <details> 로 접어 단다. 실패가 없는 턴은 아무것도 없다.
  *  - 놓침(S20): useTurnMisses 가 준 놓침이 있는 턴만 「push 스킬 놓침 · 명령 조각」 단추를 단다. 누르면 문서 건강(/docs).
  *    judged_to 뒤에 시작한 턴은 「판정 전」 꼬리표만 — 놓침 없음으로 보이지 않게. 놓침이 없는 판정된 턴은 아무것도 없다(가짜 0 금지 D8).
+ *  - 출처(S21): 서버 turn.origin 이 'auto' 면 「자동」 꼬리표, 'human' 이면 사람 아이콘. 'unknown'·필드 없음은 아무것도 붙이지 않는다
+ *    (사람으로 꾸미지 않는다). humanOnly 면 auto 턴만 숨긴다 — unknown 은 숨기지 않는다.
  *
  * @module features/session-detail/TurnList
  */
 import { memo, useMemo, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext } from 'react-router-dom';
-import { Chevron, ErrorIcon, Warn } from '../../components/design-system/icons';
+import { ChatUser, Chevron, ErrorIcon, Warn } from '../../components/design-system/icons';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { fmtClock } from '../../lib/formatters';
 import type { TurnFailure, TurnFailures } from '../../lib/turn-failures-api';
@@ -43,6 +45,12 @@ const len = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
 /** 칩으로 그릴 흐름이 있는가 — 서버 정규화(items) 또는 옛 모양(tool_calls·responses). */
 function hasFlow(turn: TurnLike): boolean {
   return len(turn.items) > 0 || len(turn.tool_calls) > 0 || len(turn.responses) > 0;
+}
+
+/** 서버 turns 라우트가 정한 입력 출처(5.2 S21). 그 밖의 값·필드 없음은 null. */
+export function turnOriginOf(turn: TurnLike): 'human' | 'auto' | 'unknown' | null {
+  const o = turn.origin;
+  return o === 'human' || o === 'auto' || o === 'unknown' ? o : null;
 }
 
 /** 턴 시작 시각(서버 started_at, ms) — 없으면 빈 문자열. */
@@ -148,10 +156,11 @@ export const TurnRow = memo(function TurnRow({
   } : undefined;
   const preview = turn.prompt?.preview || '';
   const time = startedAt(turn);
+  const origin = turnOriginOf(turn);
 
   return (
     <li
-      className={`turn${isActive ? ' is-selected' : ''}`}
+      className={`turn${origin === 'auto' ? ' turn--auto' : ''}${isActive ? ' is-selected' : ''}`}
       data-turn={turn.turn_id}
       data-turn-state={isActive ? 'active' : 'inactive'}
     >
@@ -167,6 +176,13 @@ export const TurnRow = memo(function TurnRow({
       </button>
       <div className="turn-body">
         <p className="turn-input" onClick={select}>
+          {origin === 'auto' ? (
+            <span className="src-tag" data-tip={t('session:session-detail.turn-list.auto-tip')}>
+              {t('session:session-detail.turn-list.auto')}
+            </span>
+          ) : origin === 'human' ? (
+            <ChatUser size={13} className="src-human" />
+          ) : null}
           <span>
             {preview ? (
               <PrivacyGuard kind="input">{preview}</PrivacyGuard>
@@ -201,6 +217,7 @@ export function TurnList({
   activeTurnId,
   failures = null,
   misses = null,
+  humanOnly = false,
   onSelect,
   onShowRequests,
 }: {
@@ -210,13 +227,18 @@ export function TurnList({
   failures?: TurnFailures | null;
   /** 턴별 놓침과 판정 범위(useTurnMisses). 아직 모르거나 못 읽으면 null — 놓침도 「판정 전」도 그리지 않는다. */
   misses?: TurnMisses | null;
+  /** [사람 입력만] — origin 'auto' 턴을 숨긴다. */
+  humanOnly?: boolean;
   onSelect?: (turnId: string) => void;
   /** 「오류 요청」 — 요청 탭으로 간다. 없으면 단추를 그리지 않는다. */
   onShowRequests?: () => void;
 }): ReactElement | null {
   const sorted = useMemo(
-    () => (turns ? turns.slice().sort((a, b) => b.turn_index - a.turn_index) : []),
-    [turns],
+    () =>
+      (turns ?? [])
+        .filter((t) => !humanOnly || turnOriginOf(t) !== 'auto')
+        .sort((a, b) => b.turn_index - a.turn_index),
+    [turns, humanOnly],
   );
   if (sorted.length === 0) return null;
   return (

@@ -7,12 +7,15 @@
  *  - 고르지 않은 턴의 칩은 그 턴을 고르기만 하고, 아래 요청 표(다른 턴의 행)로 점프하지 않는다.
  *  - S20 놓침은 놓침 있는 턴에만, judged_to 뒤 턴은 「판정 전」, 판정된 턴에 놓침이 없으면 아무것도 없다(가짜 0 금지 D8).
  *    명령 조각은 가리기 대상, 누르면 문서 건강(/docs). 못 읽으면(옛 서버 404) 놓침도 판정 전도 없다.
+ *  - S21 origin auto 만 「자동」·[사람 입력만] 으로 숨김, unknown 은 사람으로 꾸미지도 숨기지도 않는다. 「n 턴 · 자동 m」, origin 없으면 자동 수를 안 그린다.
+ *  - S22 「첫 입력 전 도구 n · 보기」 — 도구 행만 센다, 보기는 요청 탭.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TurnList } from '../TurnList';
 import { FlowPane } from '../FlowPane';
+import { PrologueLine } from '../FlowTools';
 import { parseTurnFailures } from '../../../lib/turn-failures-api';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import type { TurnMisses } from '../use-turn-misses';
@@ -251,5 +254,66 @@ describe('FlowPane — 세션 놓침을 읽어 턴에 단다', () => {
     await flush();
     expect(container.querySelector('.miss-flag')).toBeNull();
     expect(container.querySelector('.miss-pending')).toBeNull();
+  });
+});
+
+describe('흐름 — 자동 턴(S21)', () => {
+  const noRefs = { logBodyRef: { current: null }, detailRootRef: { current: null } };
+  const WITH_ORIGIN: any[] = [
+    { ...TURNS[0], origin: 'human' },
+    { ...TURNS[1], origin: 'auto', prompt: { preview: '<task-notification>' } },
+    { ...TURNS[2], origin: 'unknown' },
+  ];
+
+  it('auto 턴만 「자동」 꼬리표, human 은 사람 아이콘, unknown 은 아무것도 없다', () => {
+    act(() => root.render(<TurnList turns={WITH_ORIGIN} activeTurnId={null} />));
+    expect(row('t2').querySelector('.src-tag')!.textContent).toBe('session:session-detail.turn-list.auto');
+    expect(row('t2').classList.contains('turn--auto')).toBe(true);
+    expect(row('t1').querySelector('.src-tag')).toBeNull();
+    expect(row('t1').querySelector('.src-human')).not.toBeNull();
+    expect(row('t3').querySelector('.src-tag, .src-human')).toBeNull();
+  });
+
+  it('「n 턴 · 자동 m」, [사람 입력만] 을 켜면 auto 만 숨고 unknown 은 남는다', () => {
+    act(() => root.render(<FlowPane turns={WITH_ORIGIN} activeTurnId="t1" sessionTotalTokens={10} chipRefs={noRefs} />));
+    const meta = container.querySelector('.flow-tools-meta')!.textContent;
+    expect(meta).toContain('session:session-detail.turn-views.meta-tool-count{"count":3}');
+    expect(meta).toContain('session:session-detail.turn-list.auto-count{"count":1}');
+    const toggle = container.querySelector<HTMLButtonElement>('.human-only')!;
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(rows().map((r) => r.dataset.turn)).toEqual(['t3', 't1']);
+    // 숨겨도 세는 수는 그대로(전체 턴과 자동 턴 수).
+    expect(container.querySelector('.flow-tools-meta')!.textContent).toContain('{"count":3}');
+  });
+
+  it('origin 이 하나도 없으면(옛 서버) 자동 수와 [사람 입력만] 을 그리지 않는다 — 「자동 0」 을 만들지 않는다', () => {
+    act(() => root.render(<FlowPane turns={TURNS} activeTurnId="t1" sessionTotalTokens={10} chipRefs={noRefs} />));
+    expect(container.querySelector('.human-only')).toBeNull();
+    expect(container.querySelector('.flow-tools-meta')!.textContent).not.toContain('auto-count');
+  });
+});
+
+describe('흐름 — 첫 입력 전 도구(S22)', () => {
+  const PROLOGUE: any[] = [
+    { id: 'p1', type: 'tool_call', tool_name: 'Read' },
+    { id: 'p2', type: 'tool_call', tool_name: 'Bash' },
+    { id: 'p3', type: 'response' },
+  ];
+
+  it('도구 행만 세어 「첫 입력 전 도구 2」, 보기는 요청 탭으로', () => {
+    let went = 0;
+    act(() => root.render(<PrologueLine prologue={PROLOGUE} onShowRequests={() => { went += 1; }} />));
+    expect(container.querySelector('.prologue-line span')!.textContent).toBe('session:session-detail.turn-list.prologue{"count":2}');
+    act(() => container.querySelector<HTMLButtonElement>('.prologue-line button')!.click());
+    expect(went).toBe(1);
+  });
+
+  it('도구 행이 없으면 줄이 없고, 갈 길이 없으면 보기 단추가 없다', () => {
+    act(() => root.render(<PrologueLine prologue={[{ id: 'p3', type: 'response' }]} onShowRequests={() => {}} />));
+    expect(container.querySelector('.prologue-line')).toBeNull();
+    act(() => root.render(<PrologueLine prologue={PROLOGUE} />));
+    expect(container.querySelector('.prologue-line button')).toBeNull();
   });
 });

@@ -63,13 +63,14 @@ describe('FlowPane 골격', () => {
     expect(html).toContain('data-chip-key="tool:Bash"');
   });
 
-  it('프롤로그가 있으면 flow-pane 앞에 prologue 카드', () => {
+  it('프롤로그 도구가 있으면 턴 목록 위에 「첫 입력 전 도구 n」 한 줄(5.2 S22 — 옛 prologue 카드 자리)', () => {
     const prologue: any = [{ id: 'p1', type: 'tool_call', tool_name: 'Read', timestamp: '2026-04-28T09:00:00Z' }];
     const html = r(<FlowPane turns={turns} activeTurnId="t1" sessionTotalTokens={40} chipRefs={noopChipRefs} prologue={prologue} />);
-    const prologueIdx = html.indexOf('turn-prologue-card');
-    const flowIdx = html.indexOf('class="flow-pane"');
-    expect(prologueIdx).toBeGreaterThanOrEqual(0);
-    expect(prologueIdx).toBeLessThan(flowIdx);
+    const prologueIdx = html.indexOf('class="prologue-line"');
+    const listIdx = html.indexOf('class="turn-list"');
+    expect(prologueIdx).toBeGreaterThan(html.indexOf('class="flow-pane"'));
+    expect(prologueIdx).toBeLessThan(listIdx);
+    expect(html).not.toContain('turn-prologue-card');
   });
 
   it('활성 reminder 가 있으면 fhExtra 안에 sysrem 칩', () => {
