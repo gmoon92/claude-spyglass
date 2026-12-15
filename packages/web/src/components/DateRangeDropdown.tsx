@@ -92,13 +92,16 @@ function selectedPreset(ar: ActiveRange): string | null {
 }
 
 /**
- * custom range 트리거 라벨 — from/to ms → 'YYYY-MM-DD ~ YYYY-MM-DD'(ISO slice, locale 무관).
- * 원본 BrowseLayout dateLabeler.formatCustom 1:1 (i18n 비의존이라 순수 모듈 헬퍼로 캡슐화).
+ * custom range 트리거 라벨 — from/to ms → 'YYYY-MM-DD ~ YYYY-MM-DD'(브라우저 로컬 날짜, locale 무관 숫자 모양).
+ * 직접 지정은 로컬 00:00~23:59 로 조회하므로 표시도 로컬 날짜다. 예전 toISOString()(UTC)은 KST 에서
+ * 시작일 00:00 이 전날 15:00Z 라 하루 앞선 날짜를 보였다(5.2 최종 검증 F1).
  */
 function formatCustomRange(from: number, to: number): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
   const fmt = (ms: number): string => {
+    if (!Number.isFinite(ms)) return '';
     const d = new Date(ms);
-    return Number.isFinite(ms) ? d.toISOString().slice(0, 10) : '';
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
   return `${fmt(from)} ~ ${fmt(to)}`;
 }

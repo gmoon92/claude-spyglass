@@ -166,7 +166,11 @@ export function HomeLayout(): ReactElement {
               {/* 시안: 접힘은 왼쪽 ⌄, 펼침은 ⌃(H2). 오른쪽 접기 단추는 세션 상세에서만 보인다. */}
               <ShellIcon name="chevron-down" className={homeDetailOpen ? 'home-detail-chevron is-open' : 'home-detail-chevron'} />
               <span className="panel-label">{tx('ui:home-detail.label')}</span>
-              {usageToday ? <span className="home-detail-meta">{tx('ui:home-detail.raw', { tokens: usageToday.tokens ? fmtToken(usageToday.tokens) : '0' })}</span> : null}
+              {/* 원 토큰은 펼친 「토큰 오늘」 합계와 같은 값·같은 반올림 — 한 패널 한 출처(/api/dashboard 오늘 totalTokens, 5.2 최종 검증 F2).
+                  예전 /api/usage/today tokens 는 따로 읽어 0.3M 쯤 어긋났다. 합계가 「—」(0·실패)이면 머리에도 두지 않는다. */}
+              {home.todayTokens && home.todayTokens.total > 0
+                ? <span className="home-detail-meta">{tx('ui:home-detail.raw', { tokens: fmtToken(home.todayTokens.total) })}</span>
+                : null}
               {/* 적중률 분모가 0 이면 '0%' 를 쓰지 않는다(E2). */}
               {home.todayCache && hasCacheRecords(home.todayCache)
                 ? <span className="home-detail-meta">{tx('ui:home-detail.cache', { pct: computeHitRateView(home.todayCache.hitRate).labelText })}</span>
