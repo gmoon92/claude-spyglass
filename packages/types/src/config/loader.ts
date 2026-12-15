@@ -14,13 +14,14 @@
  *
  * 캐시: 파일은 처음 읽을 때 한 번 읽고 경로별로 캐시한다(값을 바꾸면 서버 재시작으로 반영). 테스트는 resetConfigCache().
  *
- * 의존성: node:fs·node:path, Bun.YAML, ./registry.
+ * 의존성: node:fs·node:path, yaml, ./registry.
  * 호출 흐름: ../settings.ts(호환층: setting/resolveSetting/describeSettings) → resolveProperty() → readConfigFile()/readLegacyProperties().
  *   ensure-config-file.ts 도 configFilePath()/legacyPropertiesPath()/parseProperties() 를 쓴다.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'yaml';
 import { CONFIG_PROPERTIES, configPropertyByKey, type ConfigProperty, type SettingKey } from './registry';
 
 export type SettingSource = 'env' | 'file' | 'default' | 'unset';
@@ -101,7 +102,7 @@ function flatten(obj: Record<string, unknown>, prefix: string, out: Record<strin
 
 /** yml 텍스트 → `spyglass.x.y` 경로별 문자열 값. 문법 오류면 throw. 비어 있으면 {}. */
 export function parseConfigYaml(text: string): Record<string, string> {
-  const doc = Bun.YAML.parse(text) as unknown;
+  const doc: unknown = parse(text, { prettyErrors: false });
   if (doc === null || doc === undefined) return {};
   if (typeof doc !== 'object' || Array.isArray(doc)) throw new Error('최상위가 키-값 객체가 아닙니다');
   const out: Record<string, string> = {};
