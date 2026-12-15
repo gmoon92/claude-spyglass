@@ -102,6 +102,8 @@ export interface TurnItem {
      * null은 명시적 — 클라이언트는 turn.prompt?.preview 분기로 처리 가능.
      */
     preview: string | null;
+    /** requests.prompt_origin(human|auto|unknown, 옛 행 NULL) — 서버 turns 라우트가 턴 origin 으로 정한다(5.2 S21). */
+    prompt_origin?: string | null;
     tokens_input: number;
     tokens_output: number;
     tokens_total: number;
@@ -220,6 +222,7 @@ export function getTurnsBySession(
     type: 'prompt' | 'tool_call' | 'response';
     preview: string | null;
     preview_algo: string | null;
+    prompt_origin: string | null;
     tokens_input: number;
     tokens_output: number;
     tokens_total: number;
@@ -245,7 +248,7 @@ export function getTurnsBySession(
   const payloadSelect = includePayload ? ', p.payload, p.payload_algo' : '';
   const payloadJoin = includePayload ? 'LEFT JOIN request_payloads p ON p.request_id = r.id' : '';
   const allRows = db.query(`
-    SELECT r.turn_id, r.id, r.timestamp, r.type, r.preview, r.preview_algo${payloadSelect},
+    SELECT r.turn_id, r.id, r.timestamp, r.type, r.preview, r.preview_algo, r.prompt_origin${payloadSelect},
            r.tokens_input, r.tokens_output, r.tokens_total, r.duration_ms,
            r.model, r.cache_read_tokens, r.cache_creation_tokens, r.tokens_confidence,
            r.tool_name, r.tool_detail, r.event_type, r.parent_tool_use_id, r.tool_use_id
@@ -442,6 +445,8 @@ export function getTurnsBySession(
         // 클라이언트(turn-views.js)는 `turn.prompt?.preview ? escHtml(...) : ''` 패턴으로
         // 빈 문자열에도 Row 2를 안 그림 — 정책 SSoT를 클라이언트 한 곳에 둠.
         preview: prompt.preview ?? null,
+        // 5.2 S21: 훅이 저장한 입력 출처(human|auto|unknown). 옛 행은 NULL — 서버가 같은 분류기로 채운다.
+        prompt_origin: prompt.prompt_origin ?? null,
         tokens_input: prompt.tokens_input,
         tokens_output: prompt.tokens_output,
         tokens_total: prompt.tokens_total,

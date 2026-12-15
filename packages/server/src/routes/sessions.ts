@@ -10,7 +10,7 @@
  *   - GET /api/sessions/active
  *   - GET /api/sessions/:id/requests
  *   - GET /api/sessions/:id/stats
- *   - GET /api/sessions/:id/turns  (?payload=0, ?limit=N 최근 N턴, ?since_turn=N turn_index>N,
+ *   - GET /api/sessions/:id/turns  (5.2 S21 턴마다 origin·meta.auto_count, ?payload=0, ?limit=N 최근 N턴, ?since_turn=N turn_index>N,
  *       ?reminders=new 각 턴 system_reminder 에 그 턴에 처음 나온 블록만 — P3 5.0.1, 화면이 쓴다)
  *   - GET /api/sessions/:id/tool-stats
  *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
@@ -55,6 +55,7 @@ import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomal
 import { jsonResponse, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
+import { turnOriginMap } from '../domain/turn-origin';
 import { keepNewReminderBlocks } from '@spyglass/types';
 
 /**
@@ -170,12 +171,13 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     if (rawTurns.length === 0 && rawOrphans.length > 0) {
       const implicit = buildImplicitTurnFromOrphans(db, sessionId, rawOrphans);
       const all = reduce(normalizeTurns([implicit], sessionId));
-      const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window));
+      // 프롬프트 없는 암묵 턴 — 출처를 모른다(unknown).
+      const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window)).map((t) => ({ ...t, origin: 'unknown' as const }));
       return jsonResponse({
         success: true,
         data: turns,
         prologue: [],
-        meta: { total: all.length, prologue_count: 0, implicit_turn: true, ...windowMeta(window, turns.length) },
+        meta: { total: all.length, prologue_count: 0, auto_count: 0, implicit_turn: true, ...windowMeta(window, turns.length) },
       });
     }
 
@@ -183,12 +185,16 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
       ? absorbOrphansIntoFirstTurn(rawTurns, rawOrphans)
       : rawTurns;
     const all = reduce(normalizeTurns(mergedTurns, sessionId));
-    const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window));
+    // 5.2 S21: 턴마다 입력 출처, 자동 턴 수는 자르기 전 전체 기준(흐름 탭 「n 턴 · 자동 m」).
+    const origins = turnOriginMap(mergedTurns);
+    const autoCount = all.filter((t) => origins.get(t.turn_id) === 'auto').length;
+    const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window))
+      .map((t) => ({ ...t, origin: origins.get(t.turn_id) ?? 'unknown' }));
     return jsonResponse({
       success: true,
       data: turns,
       prologue: [],
-      meta: { total: all.length, prologue_count: 0, ...windowMeta(window, turns.length) },
+      meta: { total: all.length, prologue_count: 0, auto_count: autoCount, ...windowMeta(window, turns.length) },
     });
   }
 
