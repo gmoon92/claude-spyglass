@@ -639,7 +639,7 @@
   "llm-input.segment-count-title": "이 시스템 프롬프트가 몇 조각으로 나뉘어 보내졌는지입니다. 맨 앞 조각은 보통 요금 계산용 머리글이라 세지 않습니다.",
   "llm-input.system-load-failed": "시스템 프롬프트 본문을 불러오지 못했거나 저장돼 있지 않습니다. 어떤 프롬프트인지 구분하는 값만 있습니다.",
   "llm-input.system-none": "system 없음",
-  "load-failed.message": "불러오기 실패",
+  "load-failed.message": "불러오지 못함",
   "load-failed.retry": "다시 시도",
   "load-failed.tip": "서버에서 읽지 못했습니다. 서버가 켜져 있는지 확인한 뒤 다시 시도하세요. 실제로 기록이 없을 때는 이 문구 대신 \"데이터 없음\" 이 보입니다.",
   "main.date-filter.1h.label": "최근 1시간",
