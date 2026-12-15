@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createRequest } from '../queries/request/write';
+import { getTokenUsageTotals } from '../queries/request/token-usage';
 import { archiveOldData } from '../archive/migrate-to-archive';
 import { FileArchiveStore, getArchiveDir } from '../archive';
 import { getAvgPromptDurationMs, getP95DurationMs } from '../queries/request/aggregate-latency';
@@ -123,4 +124,15 @@ describe('archive 비어 있음(이주 비활성) → Hot-only 무변경', () =>
     expect(getP95DurationMs(db)).toBe(100);
     expect(getStripStats(db).error_rate).toBe(0);
   });
+});
+
+test('전체 기간 사용량은 보관 행과 최근 행에 걸친 같은 사용량을 한 번만 센다', () => {
+  seedReq('old', 5, { ti: 7 });
+  seedReq('other', 6, { ti: 3 });
+  seedReq('recent', 50, { ti: 7 });
+  const before = getTokenUsageTotals(db);
+  expect(before).toMatchObject({ requests: 2, tokens_input: 10 });
+  archiveOldData(db, { safeArchiveTs: 25 * DAY, store });
+  expect(db.query('SELECT count(*) AS n FROM requests').get()).toEqual({ n: 1 });
+  expect(getTokenUsageTotals(db)).toEqual(before);
 });

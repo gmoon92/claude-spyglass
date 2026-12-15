@@ -108,6 +108,7 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
            COALESCE(cache_creation_tokens, 0) AS cc, COALESCE(cache_read_tokens, 0) AS cr
     FROM proxy_requests
     WHERE ${pr.sql}
+    ORDER BY timestamp, rowid
   `).all(...pr.params) as Array<{ session_id: string | null; timestamp: number; model: string | null; i: number; o: number; cc: number; cr: number }>;
 
   const calls: UsageCall[] = [];
@@ -118,12 +119,27 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
   }
 
   const hr = rangeClause('timestamp', fromTs, toTs);
-  const hot = db.query(`
-    SELECT id, session_id, timestamp, api_request_id, model,
-           tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
-    FROM requests
-    WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
-  `).all(...hr.params) as HookRow[];
+  // 전체 기간은 두 세션 색인의 차집합부터 읽는다. CROSS JOIN으로 훅만 있는 세션마다
+  // requests를 찾고, 기존 테이블 순서(rowid)를 복원해 중복 응답의 첫 행을 유지한다.
+  // 빈 세션 id는 위 proxied 집합과 같이 제외한다. 기간 조회는 기존 시간 색인을 쓴다.
+  const hot = fromTs === undefined && toTs === undefined
+    ? db.query(`
+        SELECT r.id, r.session_id, r.timestamp, r.api_request_id, r.model,
+               r.tokens_input, r.tokens_output, r.cache_creation_tokens, r.cache_read_tokens
+        FROM (
+          SELECT session_id FROM requests
+          EXCEPT SELECT session_id FROM proxy_requests WHERE session_id <> ''
+        ) AS unproxied
+        CROSS JOIN requests AS r ON r.session_id = unproxied.session_id
+        WHERE r.event_type IN ('tool', 'assistant_response')
+        ORDER BY r.rowid
+      `).all() as HookRow[]
+    : db.query(`
+        SELECT id, session_id, timestamp, api_request_id, model,
+               tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
+        FROM requests
+        WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
+      `).all(...hr.params) as HookRow[];
   const archived = loadArchivedRequestRows(db, { fromTs, toTs })
     .filter((r) => r.event_type === 'tool' || r.event_type === 'assistant_response');
 
