@@ -1,12 +1,13 @@
 /**
  * GET /api/sessions/:id/misses — 세션 하나의 턴별 규칙 놓침(5.2, 시안 S20) 계약.
  *
- * 운영 조건대로 만든다: 허브 CLAUDE.md 규칙(커밋 = 두 단어 서명, 웹훅 = 한 단어 `curl` 넓은 규칙), 훅이 남긴 프롬프트·도구 호출,
+ * 운영 조건대로 만든다: 허브 CLAUDE.md 규칙(커밋·푸시 = 두 단어 서명, 웹훅 = 한 단어 `curl` 넓은 규칙), 훅이 남긴 프롬프트·도구 호출,
  * 유지보수가 찍은 턴 요약(snapshotTurnHits — 운영과 같은 판정 경로).
- *  - 놓침이 있는 턴만, 턴 시각 순. 다른 세션 턴은 섞이지 않는다.
- *  - 문서 건강 사례(GET /api/docs-health/docs/:id/cases)의 rate.rule_miss 와 세션별 놓침 합이 같다(넓은 규칙은 둘 다 0).
- *  - 판정을 찍기 전에는 judged_to null·turns 빈 배열(가짜 0 금지 — 기획 D8). 모르는 세션 404.
- *  - `/api/sessions/:id` catch-all 보다 먼저 매칭된다.
+ *  - 요약을 찍기 전(오늘 세션)에도 실시간 판정으로 놓침이 보인다. 문서 건강 사례의 rate.rule_miss 와 같은 수(D8).
+ *  - 찍은 뒤: 턴 시각 ≤ snapshot_to 는 요약에서, 그 뒤는 실시간 판정에서 — 경계 턴이 두 번 세지지도 빠지지도 않는다.
+ *  - 넓은 규칙·불린 턴·지침 적용 중(guided)·다른 세션은 빠진다. 찍은 뒤 수동 전용이 된 문서도 빠진다(사례와 같다).
+ *  - 실시간 판정이 실패하면 요약만, judged_to = snapshot_to(그 뒤는 판정 전). 판정한 적이 없으면 null·빈 배열(가짜 0 금지).
+ *  - 모르는 세션 404, `/api/sessions/:id` catch-all 보다 먼저 매칭된다.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,10 +16,13 @@ import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
+import { buildSessionMisses } from '../hit-rate/session-misses';
 import { clearDocsHealthCache } from '../hit-rate/service';
 
 const DAY = 86_400_000;
 const NOW = Date.now();
+/** 유지보수가 턴 요약을 찍은 시각 — 이 시각의 턴(T5)까지 요약이 덮고, T6 은 그 뒤. */
+const SNAP = NOW - 10 * 60_000;
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'spyglass-session-misses-')));
 const ROOT = join(TMP, 'hub');
 let db: SpyglassDatabase;
@@ -33,11 +37,12 @@ const req = (session: string, turn: string, at: number, p: Record<string, unknow
 };
 const prompt = (session: string, turn: string, at: number, text: string) =>
   req(session, turn, at, { type: 'prompt', prompt_origin: 'human', payload: JSON.stringify({ prompt: text, cwd: ROOT }) });
-const bash = (session: string, turn: string, at: number, command: string) => req(session, turn, at + 10, {
+/** 명령은 프롬프트와 같은 시각에 남긴다 — 묶음 시각(turn_at)이 프롬프트 시각이 되게. */
+const bash = (session: string, turn: string, at: number, command: string) => req(session, turn, at, {
   type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command.slice(0, 80),
   payload: JSON.stringify({ cwd: ROOT, tool_name: 'Bash', tool_input: { command } }),
 });
-const skill = (session: string, turn: string, at: number, name: string) => req(session, turn, at + 10, {
+const skill = (session: string, turn: string, at: number, name: string) => req(session, turn, at, {
   type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: name,
   payload: JSON.stringify({ cwd: ROOT, tool_name: 'Skill', tool_input: { skill: name } }),
 });
@@ -47,28 +52,47 @@ const addDoc = (name: string): void => {
     .get(name, ROOT, `${name} 스킬`) as { id: number }).id;
 };
 
+type Turn = { turn_id: string; turn_at: number; misses: Array<{ doc: string; kind: string; excerpt: string | null }> };
+
 async function get(path: string): Promise<{ status: number; body: any }> {
   const res = await apiRouter(new Request(`http://127.0.0.1:45277${path}`), db.instance);
   return { status: res.status, body: await res.json() };
+}
+
+/** 세션별 놓침 합 = 문서 건강 사례의 rule_miss — 문서마다. */
+async function expectSameAsDocsHealth(): Promise<void> {
+  clearDocsHealthCache();
+  for (const doc of ['commit', 'push', 'notify']) {
+    let n = 0;
+    for (const s of ['s1', 's2', 'empty']) {
+      const { body } = await get(`/api/sessions/${s}/misses`);
+      for (const t of body.data.turns as Turn[]) n += t.misses.filter((m) => m.doc === doc).length;
+    }
+    const { status, body } = await get(`/api/docs-health/docs/${ids[doc]}/cases`);
+    expect(status).toBe(200);
+    expect({ doc, n }).toEqual({ doc, n: body.data.rate.rule_miss });
+  }
 }
 
 beforeAll(() => {
   mkdirSync(join(ROOT, '.git'), { recursive: true });
   writeFileSync(join(ROOT, 'CLAUDE.md'), [
     '- 커밋은 `Skill("commit")` 로 합니다. `git commit` 을 직접 실행하지 않습니다.',
+    '- 푸시는 `Skill("push")` 로 합니다. `git push` 를 직접 실행하지 않습니다.',
     '- 웹훅은 `Skill("notify")` 로 보내고 `curl` 로 부르지 않습니다.',
     '',
   ].join('\n'));
   db = new SpyglassDatabase({ dbPath: join(TMP, 'test.db'), autoInit: true });
-  addDoc('commit');
-  addDoc('notify');
+  for (const d of ['commit', 'push', 'notify']) addDoc(d);
   for (const s of ['s1', 's2', 'empty']) createSession(db.instance, { id: s, project_name: 'hub', started_at: NOW - 2 * DAY });
   const at = NOW - DAY;
-  prompt('s1', 'T1', at, '이거 정리해 줘'); bash('s1', 'T1', at, 'git commit -m one');               // 놓침
-  prompt('s1', 'T2', at + 60_000, '저장해 줘'); skill('s1', 'T2', at + 60_000, 'commit');           // 불림
+  prompt('s1', 'T1', at, '이거 정리해 줘'); bash('s1', 'T1', at, 'git commit -m one');                     // 놓침(commit)
+  prompt('s1', 'T2', at + 60_000, '저장해 줘'); skill('s1', 'T2', at + 60_000, 'commit');                 // 불림
   prompt('s1', 'T3', at + 120_000, '알림 보내'); bash('s1', 'T3', at + 120_000, 'curl https://hooks.example/x'); // 넓은 규칙 — 세지 않음
-  prompt('s1', 'T4', at + 180_000, '끝내자'); bash('s1', 'T4', at + 180_000, 'git commit -m two'); // 놓침(T2 뒤 압축 없음 → 지침 적용 중이면 guided)
-  prompt('s2', 'U1', at + 240_000, '다른 세션'); bash('s2', 'U1', at + 240_000, 'git commit -m other'); // 다른 세션 놓침
+  prompt('s1', 'T4', at + 180_000, '끝내자'); bash('s1', 'T4', at + 180_000, 'git commit -m two');       // T2 뒤 압축 없음 → 지침 적용 중(놓침 아님)
+  prompt('s1', 'T5', SNAP, '올려 줘'); bash('s1', 'T5', SNAP, 'git push origin main');                   // 놓침(push) — 경계: 턴 시각 = snapshot_to
+  prompt('s1', 'T6', SNAP + 60_000, '다시 올려'); bash('s1', 'T6', SNAP + 60_000, 'git push -f');        // 놓침(push) — 요약 뒤(실시간)
+  prompt('s2', 'U1', at + 240_000, '다른 세션'); bash('s2', 'U1', at + 240_000, 'git commit -m other');  // 다른 세션 놓침
 });
 afterAll(() => {
   db.close();
@@ -76,58 +100,71 @@ afterAll(() => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
-describe('GET /api/sessions/:id/misses', () => {
-  it('판정을 찍기 전에는 judged_to null, turns 빈 배열 — 가짜 0 을 만들지 않는다(D8)', async () => {
+describe('요약을 찍기 전 — 오늘 세션', () => {
+  it('실시간 판정으로 놓침 턴이 보인다(넓은 규칙·불린 턴·지침 적용 중·다른 세션 제외), judged_to = 판정 시각', async () => {
+    const before = Date.now();
     const { status, body } = await get('/api/sessions/s1/misses');
     expect(status).toBe(200);
-    expect(body).toEqual({ success: true, data: { session_id: 's1', judged_to: null, turns: [] }, meta: { total: 0 } });
+    expect(body.data.judged_to).toBeGreaterThanOrEqual(before);
+    expect(body.data.turns).toEqual([
+      { turn_id: 'T1', turn_at: NOW - DAY, misses: [{ doc: 'commit', kind: 'skill', excerpt: 'git commit -m one' }] },
+      { turn_id: 'T5', turn_at: SNAP, misses: [{ doc: 'push', kind: 'skill', excerpt: 'git push origin main' }] },
+      { turn_id: 'T6', turn_at: SNAP + 60_000, misses: [{ doc: 'push', kind: 'skill', excerpt: 'git push -f' }] },
+    ]);
+    expect(body.meta.total).toBe(3);
   });
 
-  it('놓침이 있는 턴만 턴 시각 순으로 — 넓은 규칙·불린 턴·다른 세션은 빠진다', async () => {
-    await snapshotTurnHits(db.instance, { now: NOW, retentionCutoff: NOW - 30 * DAY });
-    const { status, body } = await get('/api/sessions/s1/misses');
-    expect(status).toBe(200);
-    expect(body.data.judged_to).toBe(NOW);
-    const turns = body.data.turns as Array<{ turn_id: string; turn_at: number; misses: Array<{ doc: string; kind: string; excerpt: string }> }>;
-    expect(turns.map((t) => t.turn_id)).not.toContain('T2');
-    expect(turns.map((t) => t.turn_id)).not.toContain('T3');
-    expect(turns[0]).toEqual({ turn_id: 'T1', turn_at: NOW - DAY, misses: [{ doc: 'commit', kind: 'skill', excerpt: 'git commit -m one' }] });
-    expect(body.meta.total).toBe(turns.length);
+  it('세션별 놓침 합 = 문서 건강 사례의 rule_miss (넓은 규칙은 둘 다 0)', async () => {
+    await expectSameAsDocsHealth();
   });
 
-  it('세션별 놓침 합 = 문서 건강 사례의 rule_miss (같은 판정, 넓은 규칙은 둘 다 0)', async () => {
-    clearDocsHealthCache();
-    const count = async (doc: string) => {
-      let n = 0;
-      for (const s of ['s1', 's2', 'empty']) {
-        const { body } = await get(`/api/sessions/${s}/misses`);
-        for (const t of body.data.turns) n += t.misses.filter((m: { doc: string }) => m.doc === doc).length;
-      }
-      return n;
-    };
-    for (const doc of ['commit', 'notify']) {
-      const { status, body } = await get(`/api/docs-health/docs/${ids[doc]}/cases`);
-      expect(status).toBe(200);
-      expect(await count(doc)).toBe(body.data.rate.rule_miss);
-    }
-    expect(await count('commit')).toBeGreaterThan(0);
+  it('판정한 적이 없고 실시간 판정도 실패하면 judged_to null·빈 배열 — 가짜 0 을 만들지 않는다(D8)', () => {
+    const d = buildSessionMisses(db.instance, 's1', { judge: () => { throw new Error('boom'); } });
+    expect(d).toEqual({ session_id: 's1', judged_to: null, turns: [] });
+  });
+});
+
+describe('요약을 찍은 뒤 — 경계는 snapshot_to', () => {
+  beforeAll(async () => {
+    await snapshotTurnHits(db.instance, { now: SNAP, retentionCutoff: NOW - 30 * DAY });
+    // 어느 원천에서 왔는지 보이게 요약 쪽 발췌만 바꾼다.
+    db.instance.query(`UPDATE turn_hit_summary SET excerpt = 'from-summary' WHERE session_id = 's1'`).run();
   });
 
-  it('놓침 없는 세션은 turns 빈 배열 — judged_to 로 「판정 전」 과 가른다', async () => {
+  it('snapshot_to 까지(경계 T5 포함)는 요약에서, 그 뒤(T6)는 실시간에서 — 한 턴은 한 번만', async () => {
+    const { body } = await get('/api/sessions/s1/misses');
+    expect((body.data.turns as Turn[]).map((t) => [t.turn_id, t.misses.map((m) => `${m.doc}:${m.excerpt}`)])).toEqual([
+      ['T1', ['commit:from-summary']],
+      ['T5', ['push:from-summary']],
+      ['T6', ['push:git push -f']],
+    ]);
+  });
+
+  it('세션별 놓침 합 = 문서 건강 사례의 rule_miss', async () => {
+    await expectSameAsDocsHealth();
+  });
+
+  it('실시간 판정이 실패하면 요약만 — judged_to = snapshot_to, 그 뒤 턴(T6)은 판정 전이라 없다', () => {
+    const d = buildSessionMisses(db.instance, 's1', { judge: () => { throw new Error('boom'); } });
+    expect(d.judged_to).toBe(SNAP);
+    expect(d.turns.map((t) => t.turn_id)).toEqual(['T1', 'T5']);
+  });
+
+  it('놓침 없는 세션은 turns 빈 배열 + judged_to — 「판정 전」 과 가른다', async () => {
+    const before = Date.now();
     const { body } = await get('/api/sessions/empty/misses');
-    expect(body.data).toEqual({ session_id: 'empty', judged_to: NOW, turns: [] });
+    expect(body.data.turns).toEqual([]);
+    expect(body.data.judged_to).toBeGreaterThanOrEqual(before);
   });
 
   it('찍은 뒤 자동 호출 대상에서 빠진 문서(disable-model-invocation)는 놓침으로 세지 않는다 — 문서 건강과 같다', async () => {
-    db.instance.query(`UPDATE meta_documents SET frontmatter_json = ? WHERE id = ?`).run(JSON.stringify({ 'disable-model-invocation': true }), ids.commit);
+    db.instance.query(`UPDATE meta_documents SET frontmatter_json = ? WHERE id = ?`).run(JSON.stringify({ 'disable-model-invocation': true }), ids.push);
     try {
-      clearDocsHealthCache();
       const { body } = await get('/api/sessions/s1/misses');
-      expect(body.data.turns).toEqual([]);
-      const cases = await get(`/api/docs-health/docs/${ids.commit}/cases`);
-      expect(cases.body.data.rate.rule_miss).toBe(0);
+      expect((body.data.turns as Turn[]).map((t) => t.turn_id)).toEqual(['T1']);
+      await expectSameAsDocsHealth();
     } finally {
-      db.instance.query(`UPDATE meta_documents SET frontmatter_json = NULL WHERE id = ?`).run(ids.commit);
+      db.instance.query(`UPDATE meta_documents SET frontmatter_json = NULL WHERE id = ?`).run(ids.push);
       clearDocsHealthCache();
     }
   });
