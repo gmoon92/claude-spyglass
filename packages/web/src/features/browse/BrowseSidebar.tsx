@@ -111,9 +111,10 @@ export function BrowseSidebar({
   const selectSession = useCallback((id: string) => onSelectSession?.(id), [onSelectSession]);
 
   const showing = view.rows.length;
-  // 첫 응답 전에는 개수를 비운다 — 머리 개수와 같이 가짜 「0개」 를 보이지 않는다(H1).
+  // 개수를 모를 때(첫 응답 전·불러오기 실패)는 머리·발 개수를 비운다 — 가짜 「0개」 를 보이지 않는다(H1 · F8 · D8).
   const firstLoad = Boolean(sessionsLoading) && sessions.length === 0;
-  const rangeText = firstLoad
+  const countUnknown = sessions.length === 0 && (Boolean(sessionsLoading) || Boolean(sessionsLoadFailed));
+  const rangeText = countUnknown
     ? null
     : view.total > showing
       ? t('ui:sessions-list.range', { from: showing ? 1 : 0, to: fmt(showing), total: fmt(view.total) })
@@ -165,7 +166,7 @@ export function BrowseSidebar({
       <header className="sessions-list-head">
         <h2 className="screen-reader">{t('ui:sessions-list.heading')}</h2>
         <span className="sessions-list-count num" id="sessionPaneHint">
-          {sessionsLoading && !sessions.length ? <Skeleton variant="line" width={72} /> : t('ui:sessions-list.count', { count: view.total, n: fmt(view.total) })}
+          {firstLoad ? <Skeleton variant="line" width={72} /> : countUnknown ? null : t('ui:sessions-list.count', { count: view.total, n: fmt(view.total) })}
         </span>
       </header>
 

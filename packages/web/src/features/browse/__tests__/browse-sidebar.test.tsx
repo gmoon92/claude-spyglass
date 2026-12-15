@@ -104,6 +104,13 @@ describe('BrowseSidebar — 세션 목록 골격(4c-1)', () => {
     expect(failed).not.toContain('ui:left-panel.no-data');
   });
 
+  it('목록을 불러오지 못하면 머리·발 개수를 숨긴다 — 가짜 「세션 0개」「0개」 없음(최종 검증 F8 · D8)', () => {
+    const html = render({ sessions: [], sessionsLoadFailed: true });
+    expect(html).toContain('ui:load-failed.message');
+    expect(html).not.toContain('ui:sessions-list.count');
+    expect(html).not.toContain('ui:sessions-list.range');
+  });
+
   it('첫 응답 전에는 스켈레톤 — 가짜 「세션 0개」 를 보이지 않는다(H1)', () => {
     const html = render({ sessionsLoading: true });
     expect(html).toContain('sk-session-row');
