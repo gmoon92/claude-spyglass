@@ -59,6 +59,8 @@ export interface DashboardData {
   summary: DashboardSummary | null;
   /** cache-panel-overall(/api/stats/cache). */
   cacheStats: CacheStats | null;
+  /** 모델 사용량(/api/metrics/model-usage) 첫 응답이 왔나 — 홈 「모델별 사용량」 이 빈 자리와 '기록 없음' 을 가른다. */
+  modelUsageReady: boolean;
 }
 
 export function useDashboardData({
@@ -79,6 +81,7 @@ export function useDashboardData({
   const [feedLoadFailed, setFeedLoadFailed] = useState(false);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null);
+  const [modelUsageReady, setModelUsageReady] = useState(false);
 
   // 차트/통계/피드 시드 — 프로젝트 필터를 따른다(프로젝트 선택 전체 적용). 예전엔 진입 auto-select 가
   //   프로젝트를 채울 때 재발화하지 않도록 project 를 deps 에서 뺐지만, 이제 auto-select 가 없고
@@ -135,6 +138,7 @@ export function useDashboardData({
       const modelUsage = await fetchModelUsage(modelUsageParams, signal);
       if (signal.aborted) return;
       setDonutModel((modelUsage as DonutDatum[]) ?? []);
+      setModelUsageReady(true);
     })().catch(() => {
       /* silent — fetchModelUsage 안전 폴백([]). 도넛은 직전 값 유지. */
     });
@@ -176,5 +180,5 @@ export function useDashboardData({
     };
   }, [stats, feedHeadId, detailActive, activeRange, projectFilter]);
 
-  return { projects, donutType, donutModel, seedRequests, seedProject, feedLoadFailed, summary, cacheStats };
+  return { projects, donutType, donutModel, seedRequests, seedProject, feedLoadFailed, summary, cacheStats, modelUsageReady };
 }

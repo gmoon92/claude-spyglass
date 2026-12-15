@@ -112,9 +112,10 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
 });
 
 describe('레이아웃 마운트 계약 — 핵심 컨테이너 region', () => {
-  it('홈 레이아웃은 「자세히」 차트(timeline) region 을 마운트한다', async () => {
+  it('홈 레이아웃은 「모델별 사용량」 카드를 마운트한다 — 요청 추이 타임라인·도넛은 없다(4b-1 K4)', async () => {
     const html = await renderAt('/');
-    expect(html).toContain('id="timelineChart"');
+    expect(html).toContain('data-home-models');
+    expect(html).not.toContain('id="timelineChart"');
     expect(html).toContain('data-testid="home-main"');
   });
 

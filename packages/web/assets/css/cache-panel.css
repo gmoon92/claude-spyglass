@@ -406,6 +406,46 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
   .home-pulse > .pulse-row + .pulse-row { border-top: 0; border-left: 1px solid var(--border); }
 }
 
+/* ── 홈 2차 자리(5.2 4b) — 기간 단추를 따르는 카드(모델별 사용량·비싼 세션). 머리에 그 기간(B1·D2). ── */
+.home-ledger {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4);
+  flex-shrink: 0;
+}
+.home-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.02);
+}
+.home-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.home-card-period { color: var(--text-3); font-size: var(--text-small); white-space: nowrap; }
+.home-card-empty { margin: 0; color: var(--text-3); font-size: var(--text-meta); }
+/* 모델별 사용량(K4·H10) — 이름 칩 · 얇은 막대 · %. Claude 계열은 제 색, 그 밖은 회색(--model-other-color). */
+.model-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.model-bars > li {
+  display: grid;
+  grid-template-columns: minmax(72px, 128px) minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-meta);
+}
+.model-bars > li > .model-chip { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-bars > li > b { text-align: right; color: var(--text-2); font-weight: var(--weight-strong); }
+.model-bar-track { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.model-bar-fill { display: block; height: 100%; border-radius: 3px; background: var(--model-other-color); }
+.model-bar-fill[data-tone="haiku"] { background: var(--model-haiku-color); }
+.model-bar-fill[data-tone="sonnet"] { background: var(--model-sonnet-color); }
+.model-bar-fill[data-tone="opus"] { background: var(--model-opus-color); }
+.model-bar-fill[data-tone="fable"] { background: var(--model-fable-color); }
+.model-bar-fill[data-tone="mythos"] { background: var(--model-mythos-color); }
+
 /* 홈 '자세히' 접힘 머리 — 접혀 있어도 원 토큰·캐시 적중률 요약. 세션 상세에서는 chart-default-meta 자체가 숨는다. */
 .home-detail-toggle {
   display: inline-flex;
