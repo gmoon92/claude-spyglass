@@ -187,6 +187,18 @@ export async function fetchDashboard(
   return fetchParsed<DashboardData, null>(url, DashboardEnvelopeSchema, null, signal);
 }
 
+/** 프로젝트 행(/api/projects — /api/dashboard projects 와 같은 모양). 필드는 Sidebar ProjectLike 가 좁힌다. */
+const ProjectListEnvelope = ApiListEnvelopeSchema(z.object({ project_name: z.string() }).passthrough());
+
+/**
+ * 세션 화면 프로젝트 목록(5.2 홈·세션 분리) — 홈 숫자 묶음(/api/dashboard)을 부르지 않는다.
+ * 실패면 빈 배열(fetchDashboard 와 같은 안전 폴백).
+ */
+export async function fetchProjects(range: RangeParams = {}, signal?: AbortSignal): Promise<Array<{ project_name: string }>> {
+  const url = withQuery(`${API}/api/projects`, { from: range.from, to: range.to });
+  return fetchParsed<Array<{ project_name: string }>, Array<{ project_name: string }>>(url, ProjectListEnvelope, [], signal);
+}
+
 // =============================================================================
 // 2. Requests — raw 행 배열 반환 (원본 FEED_UPDATED dispatch + DOM 쓰기 제거: :326,332,336)
 // =============================================================================
