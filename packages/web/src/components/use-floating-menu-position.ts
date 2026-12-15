@@ -20,7 +20,7 @@
  *   하므로 menuRef 는 측정 대상으로 남는다(use-tooltip 의 measure 와 동일 성격). 변형(mutation)만
  *   제거하고 측정(read)은 보존 — paint 전(useLayoutEffect) 계산으로 깜빡임 없이 state 반영.
  *
- * 레이어(architecture §1.3): hooks leaf. DateRangeDropdown 호출처(MetaDocsLayout/BrowseLayout)가 소비.
+ * 레이어(architecture §1.3): hooks leaf. DateRangeDropdown 호출처(MetaDocsLayout/HomeLayout — app/browse/ChartActions)가 소비.
  *
  * @module components/use-floating-menu-position
  */
