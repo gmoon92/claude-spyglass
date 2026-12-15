@@ -35,7 +35,7 @@ afterEach(() => db.close());
 describe('locateRepeatTurns', () => {
   it('묶음의 첫·마지막 실패 시각이 든 턴 번호와 첫 턴 id, 세션 별칭 번호를 붙인다', () => {
     const [r] = locateRepeatTurns(db, [{ session_id: 's1', tool_name: 'Bash', streak: 4, first_at: 210, last_at: 320 }]);
-    expect(r).toMatchObject({ first_turn_id: 't-b', first_turn_index: 2, last_turn_index: 3, alias_no: 3 });
+    expect(r).toMatchObject({ first_turn_id: 't-b', first_turn_index: 2, last_turn_index: 3, alias_no: 3, project_name: 'hub' });
   });
 
   it('턴 번호가 세션 상세(getTurnsBySession)의 turn_index 와 같다', () => {
@@ -51,6 +51,11 @@ describe('locateRepeatTurns', () => {
     ]);
     expect(a).toMatchObject({ first_turn_id: null, first_turn_index: null, last_turn_index: 1 });
     expect(b).toMatchObject({ first_turn_id: 't-x', first_turn_index: 1, last_turn_index: 1, alias_no: null });
+  });
+
+  it('세션 행이 없으면 프로젝트도 모른다(null)', () => {
+    const [r] = locateRepeatTurns(db, [{ session_id: 'ghost', tool_name: 'Bash', streak: 3, first_at: 1, last_at: 2 }]);
+    expect(r).toMatchObject({ alias_no: null, project_name: null, first_turn_id: null });
   });
 
   it('원래 칸은 그대로 둔다', () => {

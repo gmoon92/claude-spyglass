@@ -133,7 +133,7 @@ describe('GET /api/friction', () => {
     expect(withTurns.data.repeated_failures.map((r) => [r.session_id, r.tool_name, r.streak]))
       .toEqual(plain.data.repeated_failures.map((r) => [r.session_id, r.tool_name, r.streak]));
     expect(withTurns.data.repeated_failures).toEqual([
-      expect.objectContaining({ session_id: 's1', first_turn_id: 't-1', first_turn_index: 1, last_turn_index: 2, alias_no: 7 }),
+      expect.objectContaining({ session_id: 's1', first_turn_id: 't-1', first_turn_index: 1, last_turn_index: 2, alias_no: 7, project_name: 'hub' }),
     ]);
   });
 
