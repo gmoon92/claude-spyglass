@@ -71,7 +71,8 @@ describe('detectHookStatus — 프로필 전체 기준 등록 수', () => {
     expect(r.exists).toBe(false);
     expect(r.totalRegistered).toBe(0);
     expect(r.profileEventCount).toBe(PROFILE_EVENTS.length);
-    expect(r.missingProfileEvents.length).toBe(PROFILE_EVENTS.length);
+    // 선택 이벤트(UserPromptExpansion — 없으면 정규식)는 빠진 이벤트로 세지 않는다(hook-detect-optional.test.ts).
+    expect(r.missingProfileEvents.length).toBe(PROFILE_EVENTS.filter((e) => e !== 'UserPromptExpansion').length);
   });
 });
 

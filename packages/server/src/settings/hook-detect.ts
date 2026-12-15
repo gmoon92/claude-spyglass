@@ -96,6 +96,7 @@ export interface HookDetectResult {
  */
 const EXPECTED_EVENTS: ReadonlyArray<string> = [
   'UserPromptSubmit',
+  'UserPromptExpansion',
   'PreToolUse',
   'PostToolUse',
   'SessionStart',
@@ -106,6 +107,18 @@ const EXPECTED_EVENTS: ReadonlyArray<string> = [
   'PreCompact',
   'PostCompact',
 ];
+
+/**
+ * 핵심 셋에 보이지만 없어도 문제로 판정하지 않는 이벤트 — 「있으면 쓰고 없으면 대체 수단」.
+ *   UserPromptExpansion: `/이름` 직접 부름을 확정한다(hook/prompt-expansion.ts). 없으면 UserPromptSubmit 정규식
+ *     (hook/slash-command.ts)으로 센다. 이 이벤트 없이 설치한 기존 사용자의 상태 줄이 「훅 누락」 이 되지 않게(5.2 scope 2번 위험).
+ * 등록 수·기대 수(registeredCount·expectedCount)와 빠진 이벤트(missingProfileEvents)에서 뺀다 — 상태 판정
+ *   (status/evaluate.ts profile-incomplete)과 화면 ok(web settings/logic.ts)는 이 값만 본다. 진단 목록 행은 그대로 보인다.
+ */
+const OPTIONAL_EVENTS: ReadonlySet<string> = new Set(['UserPromptExpansion']);
+
+/** 기대 수 — 선택 이벤트를 뺀 핵심 셋. */
+const REQUIRED_EVENT_COUNT = EXPECTED_EVENTS.filter((ev) => !OPTIONAL_EVENTS.has(ev)).length;
 
 /** spyglass-collect.sh 가 hook command 에 포함되었는지 검사하는 substring 매칭 마커. */
 const SPYGLASS_HOOK_MARKER = 'spyglass-collect.sh';
@@ -158,7 +171,7 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
       spyglassDir: null,
       events: [],
       registeredCount: 0,
-      expectedCount: EXPECTED_EVENTS.length,
+      expectedCount: REQUIRED_EVENT_COUNT,
       ...profileCounts([], profileEvents),
       retiredEvents: [],
       scriptPaths: [],
@@ -206,7 +219,7 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
     events.push({ event: ev, count: 0, expected: false });
   }
 
-  const registeredCount = events.filter((e) => e.expected && e.count > 0).length;
+  const registeredCount = events.filter((e) => e.expected && !OPTIONAL_EVENTS.has(e.event) && e.count > 0).length;
   const scriptPaths = collectScriptPaths(hooks, spyglassDir);
 
   return {
@@ -216,7 +229,7 @@ async function detectSettings(): Promise<Omit<HookDetectResult, 'hookFiles'>> {
     spyglassDir,
     events,
     registeredCount,
-    expectedCount: EXPECTED_EVENTS.length,
+    expectedCount: REQUIRED_EVENT_COUNT,
     ...profileCounts(events, profileEvents),
     retiredEvents,
     scriptPaths,
@@ -238,7 +251,7 @@ function emptyResult(settingsPath: string, profileEvents: string[] | null): Omit
     spyglassDir: null,
     events: [],
     registeredCount: 0,
-    expectedCount: EXPECTED_EVENTS.length,
+    expectedCount: REQUIRED_EVENT_COUNT,
     ...profileCounts([], profileEvents),
     retiredEvents: [],
     scriptPaths: [],
@@ -270,7 +283,7 @@ function profileCounts(
   return {
     totalRegistered: registered.size,
     profileEventCount: profileEvents ? profileEvents.length : null,
-    missingProfileEvents: (profileEvents ?? []).filter((ev) => !registered.has(ev)),
+    missingProfileEvents: (profileEvents ?? []).filter((ev) => !registered.has(ev) && !OPTIONAL_EVENTS.has(ev)),
   };
 }
 
