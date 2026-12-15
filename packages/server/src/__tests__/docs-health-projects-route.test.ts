@@ -1,0 +1,126 @@
+/**
+ * GET /api/docs-health/docs/:docId/projects — 프로젝트 비교 계약 (HR5 5.2, 기획 hitrate-plan 4절)
+ *
+ * 운영 조건대로 만든다: hub 의 스킬 파일을 toy 가 링크로 같이 쓰고(같은 실제 파일), lab 에는 같은 이름의 다른 파일이 있다.
+ * 규칙 문서(CLAUDE.md)는 hub 에만 있다.
+ *  - 행 = 같은 파일을 쓰는 프로젝트(hub·toy). 이름만 같은 lab 문서의 호출·놓침은 섞이지 않는다.
+ *  - 불림 = 기간 안 그 프로젝트에서 이 문서를 부른 턴, 규칙 놓침 = 턴 요약(080) manual, 판정된 놓침 = 판정 "맞음".
+ *  - has_rule = 그 프로젝트에 걸리는 규칙(저장소 규칙 또는 사용자 전역 규칙)이 있나.
+ *  - 프로젝트 필터를 주면 그 프로젝트 행만. 모르는 id 는 404.
+ */
+
+import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SpyglassDatabase, createRequest, createSession, upsertDocVerdict, upsertTurnHitSummary } from '@spyglass/storage';
+import { apiRouter } from '../api';
+
+const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-projects-'));
+const NOW = Date.now();
+let db: SpyglassDatabase;
+let seq = 0;
+let hubDoc = 0;
+let labDoc = 0;
+
+const addDoc = (root: string): number =>
+  (
+    db.instance
+      .query(
+        `INSERT INTO meta_documents (type, name, source, source_root, file_path, description, first_seen_at)
+         VALUES ('skill', 'commit', 'projectSettings', ?, ?, '커밋합니다', 0) RETURNING id`,
+      )
+      .get(root, join(root, '.claude/skills/commit/SKILL.md')) as { id: number }
+  ).id;
+const req = (p: Record<string, unknown>): void => {
+  seq += 1;
+  createRequest(db.instance, {
+    id: `r${seq}`, timestamp: NOW - 86_400_000 + seq * 1000, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, ...p,
+  } as never);
+};
+/** 사람 턴 하나 — 프롬프트, 부르면 Skill 호출까지. */
+const turn = (session: string, id: string, call: boolean): void => {
+  req({ session_id: session, turn_id: id, type: 'prompt', preview: '커밋해줘', prompt_origin: 'human' });
+  if (call) req({ session_id: session, turn_id: id, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: 'commit', tool_use_id: `u${seq}` });
+};
+const manual = (session: string, ids: string[]): void => {
+  upsertTurnHitSummary(
+    db.instance,
+    ids.map((turn_id) => ({ session_id: session, turn_id, turn_at: NOW - 3_600_000, origin: 'human', doc: 'commit', kind: 'skill', verdict: 'manual', excerpt: 'git commit' })),
+    NOW,
+  );
+};
+
+beforeAll(() => {
+  const hub = join(TEST_DIR, 'hub');
+  const toy = join(TEST_DIR, 'toy');
+  const lab = join(TEST_DIR, 'lab');
+  mkdirSync(join(hub, '.claude/skills/commit'), { recursive: true });
+  writeFileSync(join(hub, '.claude/skills/commit/SKILL.md'), '---\nname: commit\n---\n');
+  writeFileSync(join(hub, 'CLAUDE.md'), '- 커밋은 `Skill("commit")` 로 합니다. `git commit` 을 직접 실행하지 않습니다.\n');
+  mkdirSync(join(toy, '.claude'), { recursive: true });
+  symlinkSync(join(hub, '.claude/skills'), join(toy, '.claude/skills'));
+  mkdirSync(join(lab, '.claude/skills/commit'), { recursive: true });
+  writeFileSync(join(lab, '.claude/skills/commit/SKILL.md'), '---\nname: commit\n---\n다른 파일\n');
+
+  db = new SpyglassDatabase({ dbPath: join(TEST_DIR, 'test.db'), autoInit: true });
+  hubDoc = addDoc(hub);
+  addDoc(toy);
+  labDoc = addDoc(lab);
+  createSession(db.instance, { id: 'hub', project_name: 'hub', started_at: NOW - 2 * 86_400_000 });
+  createSession(db.instance, { id: 'toy', project_name: 'toy', started_at: NOW - 2 * 86_400_000 });
+  createSession(db.instance, { id: 'lab', project_name: 'lab', started_at: NOW - 2 * 86_400_000 });
+
+  // hub: 사람 턴 5 — 3번 부름, 2번 손으로(규칙 놓침), 그중 하나는 판정 "맞음"
+  turn('hub', 'h1', true); turn('hub', 'h2', true); turn('hub', 'h3', true); turn('hub', 'h4', false); turn('hub', 'h5', false);
+  manual('hub', ['h4', 'h5']);
+  upsertDocVerdict(db.instance, { turn_id: 'h4', kind: 'skill', name: 'commit', verdict: 'yes', judged_at: NOW });
+  // toy: 사람 턴 2 — 1번 부름
+  turn('toy', 'y1', true); turn('toy', 'y2', false);
+  // lab: 이름만 같은 다른 파일 — 4번 부르고 4번 놓침
+  for (const id of ['l1', 'l2', 'l3', 'l4']) turn('lab', id, true);
+  manual('lab', ['l1', 'l2', 'l3', 'l4']);
+});
+afterAll(() => {
+  db.close();
+  rmSync(TEST_DIR, { recursive: true, force: true });
+});
+
+async function get(path: string): Promise<{ status: number; body: any }> {
+  const res = await apiRouter(new Request(`http://127.0.0.1:45277${path}`), db.instance);
+  return { status: res.status, body: await res.json() };
+}
+
+describe('GET /api/docs-health/docs/:docId/projects', () => {
+  it('같은 파일을 쓰는 프로젝트마다 불림·놓침·사람 턴·규칙 유무', async () => {
+    const { status, body } = await get(`/api/docs-health/docs/${hubDoc}/projects`);
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.rows).toEqual([
+      { project: 'hub', called: 3, rule_miss: 2, recall_miss: 0, judged_miss: 1, human_turns: 5, has_rule: true },
+      { project: 'toy', called: 1, rule_miss: 0, recall_miss: 0, judged_miss: 0, human_turns: 2, has_rule: false },
+    ]);
+  });
+
+  it('이름만 같은 다른 파일은 자기 프로젝트 한 행 — hub·toy 숫자가 섞이지 않는다', async () => {
+    const { body } = await get(`/api/docs-health/docs/${labDoc}/projects`);
+    expect(body.data.rows).toEqual([
+      { project: 'lab', called: 4, rule_miss: 4, recall_miss: 0, judged_miss: 0, human_turns: 4, has_rule: false },
+    ]);
+  });
+
+  it('프로젝트 필터 — 그 프로젝트 행만', async () => {
+    const { body } = await get(`/api/docs-health/docs/${hubDoc}/projects?project=toy`);
+    expect(body.data.rows.map((r: { project: string }) => r.project)).toEqual(['toy']);
+  });
+
+  it('기간 밖이면 숫자 0', async () => {
+    const { body } = await get(`/api/docs-health/docs/${hubDoc}/projects?from=${NOW - 30 * 86_400_000}&to=${NOW - 10 * 86_400_000}`);
+    expect(body.data.rows.every((r: { called: number; human_turns: number }) => r.called === 0 && r.human_turns === 0)).toBe(true);
+  });
+
+  it('모르는 문서는 404', async () => {
+    const { status } = await get('/api/docs-health/docs/999999/projects');
+    expect(status).toBe(404);
+  });
+});
