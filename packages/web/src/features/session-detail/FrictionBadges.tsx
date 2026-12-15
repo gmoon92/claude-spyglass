@@ -14,7 +14,7 @@
  * 호출 흐름: BrowseLayout .chart-detail-meta(#detailBadges 다음) → <FrictionBadges sessionId/>
  *   → useSessionFriction → <FrictionBadgesView/>.
  */
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionFriction, type SessionFriction } from '../../lib/friction-api';
 import { usePrivacyMask } from '../../lib/privacy-mask';
@@ -27,14 +27,25 @@ export interface FrictionBadgesViewProps {
   friction: SessionFriction;
   /** 가리기 켜짐 — 오류문을 툴팁에서 뺀다. */
   masked: boolean;
+  /**
+   * 배지를 누르면 열리는 카드의 [오류 요청] — 세션 [요청] 탭으로(5.2 4c-2 · S14). 없으면 배지는 누를 수 없는 표시만.
+   * 카드에는 무엇이 반복됐는지와 마지막 오류만 둔다. 처방 목록은 만들지 않는다(D7).
+   */
+  onShowRequests?: () => void;
 }
 
 /** 배지 나열(순수 뷰). 보일 것이 없으면 null. */
-export function FrictionBadgesView({ friction, masked }: FrictionBadgesViewProps): ReactElement | null {
+export function FrictionBadgesView({ friction, masked, onShowRequests }: FrictionBadgesViewProps): ReactElement | null {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   const repeats = friction.repeats.slice(0, MAX_REPEATS);
   if (repeats.length === 0 && friction.permissionDenied <= 0) return null;
+  const clickable = !!onShowRequests;
+  const badgeProps = clickable
+    ? { role: 'button', tabIndex: 0, 'aria-expanded': open, onClick: () => setOpen((v) => !v), onKeyDown: (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((v) => !v); } } }
+    : {};
   return (
+    <>
     <div className="detail-friction" role="group" aria-label={t(`${K}.aria`)}>
       {repeats.map((r) => {
         const tip = r.lastError && !masked
@@ -47,6 +58,7 @@ export function FrictionBadgesView({ friction, masked }: FrictionBadgesViewProps
             data-tone="warn"
             data-friction="repeat"
             data-tip={r.runs > 1 ? `${tip}\n${t(`${K}.repeat-runs-tip`, { count: r.runs })}` : tip}
+            {...badgeProps}
           >
             {t(`${K}.repeat`, { tool: r.tool, count: r.streak })}
             {/* 같은 도구 연속 실패 묶음이 여럿 — 배지를 나란히 세우지 않고 수로(5.0.0 S6). */}
@@ -60,17 +72,33 @@ export function FrictionBadgesView({ friction, masked }: FrictionBadgesViewProps
           data-tone="warn"
           data-friction="denied"
           data-tip={t(`${K}.denied-tip`, { count: friction.permissionDenied })}
+          {...badgeProps}
         >
           {t(`${K}.denied`, { count: friction.permissionDenied })}
         </span>
       ) : null}
     </div>
+    {open && clickable ? (
+      <div className="detail-friction-card" role="region" aria-label={t(`${K}.aria`)}>
+        <ul>
+          {repeats.map((r) => (
+            <li key={r.tool}>
+              <b>{t(`${K}.repeat`, { tool: r.tool, count: r.streak })}</b>
+              {r.lastError && !masked ? <span className="detail-friction-error">{t(`${K}.last-error`, { error: r.lastError })}</span> : null}
+            </li>
+          ))}
+          {friction.permissionDenied > 0 ? <li><b>{t(`${K}.denied`, { count: friction.permissionDenied })}</b></li> : null}
+        </ul>
+        <button type="button" className="detail-friction-go" onClick={onShowRequests}>{t(`${K}.show-requests`)}</button>
+      </div>
+    ) : null}
+    </>
   );
 }
 
 /** 세션 상세 머리의 마찰 신호 — 읽기 전이거나 실패하면 아무것도 그리지 않는다. */
-export function FrictionBadges({ sessionId }: { sessionId: string | null | undefined }): ReactElement | null {
+export function FrictionBadges({ sessionId, onShowRequests }: { sessionId: string | null | undefined; onShowRequests?: () => void }): ReactElement | null {
   const friction = useSessionFriction(sessionId);
   const [masked] = usePrivacyMask();
-  return friction ? <FrictionBadgesView friction={friction} masked={masked} /> : null;
+  return friction ? <FrictionBadgesView friction={friction} masked={masked} onShowRequests={onShowRequests} /> : null;
 }

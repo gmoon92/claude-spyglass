@@ -104,7 +104,7 @@ describe('SessionDetailContainer — 상세 탭바 + 기본 본문', () => {
     expect((html.match(/class="ds-tab view-tab/g) ?? []).length).toBe(3);
     expect(html).toContain('data-tab-value="log"');
     expect(html).toContain('data-tab-value="llm"');
-    expect(html).toContain('data-tab-value="syslib"');
+    expect(html).toContain('data-tab-value="requests"'); // 5.2 4c-2 — 흐름·요청·원본(라이브러리는 원본 아래)
     expect(html).toContain('tab-llm-title'); // llm 탭 title 속성.
     // 기본 탭(log) 본문 = DetailView(turn-spine 골격).
     //   #detailView(.right-view) switcher 슬롯은 BrowseLayout 소유 — 본 컨테이너는 그 직계 자식

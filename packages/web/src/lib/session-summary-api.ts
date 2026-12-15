@@ -1,0 +1,80 @@
+/**
+ * lib/session-summary-api.ts — 세션 상세 사실 줄 값 읽기 (5.2 4c-2 · S13·D3)
+ *
+ * GET /api/sessions/:id/summary(서버 routes/session-summary.ts)에서 사실 줄이 쓰는 값만 뽑는다.
+ *  - 모델: tokens.by_model 중 요청이 가장 많은 모델(한 세션에서 모델을 바꿨으면 주로 쓴 것).
+ *  - 사용량·캐시 적중률: 서버가 계산한 값 그대로(웹에서 다시 계산하지 않는다). 캐시 적중률은 세션 화면에서 이 칸 하나(D3).
+ *  - 시작 시각.
+ * 모양이 틀리거나 실패하면 null — 사실 줄은 그 칸을 「—」 로 둔다(가짜 0 금지).
+ *
+ * 호출 흐름: SessionsLayout → useSessionSummary(id, refreshKey) → SessionDetailHead 사실 줄.
+ */
+import { useEffect, useState } from 'react';
+
+export interface SessionSummaryFacts {
+  model: string | null;
+  startedAt: number | null;
+  endedAt: number | null;
+  tokensTotal: number | null;
+  cacheHitRate: number | null;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
+const numOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+export function parseSessionSummary(raw: unknown): SessionSummaryFacts | null {
+  if (!isObj(raw)) return null;
+  const tokens = isObj(raw.tokens) ? raw.tokens : {};
+  let model: string | null = null;
+  let most = -1;
+  for (const m of Array.isArray(tokens.by_model) ? tokens.by_model : []) {
+    if (!isObj(m) || typeof m.model !== 'string' || !m.model) continue;
+    const n = numOrNull(m.requests) ?? 0;
+    if (n > most) {
+      most = n;
+      model = m.model;
+    }
+  }
+  return {
+    model,
+    startedAt: numOrNull(raw.started_at),
+    endedAt: numOrNull(raw.ended_at),
+    tokensTotal: numOrNull(tokens.total),
+    cacheHitRate: numOrNull(tokens.cache_hit_rate),
+  };
+}
+
+const TIMEOUT_MS = 8000;
+
+export async function fetchSessionSummary(sessionId: string, signal?: AbortSignal): Promise<SessionSummaryFacts | null> {
+  try {
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/summary`, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    return json.success ? parseSessionSummary(json.data) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 세션이 바뀌면 비우고 다시 읽는다. refreshKey(턴 수)가 바뀌면 값은 둔 채 다시 읽는다 — 진행 중 세션의 사용량이 따라오되
+ * 칸이 「—」 로 깜박이지 않게.
+ */
+export function useSessionSummary(sessionId: string | null, refreshKey: number): SessionSummaryFacts | null {
+  const [state, setState] = useState<{ id: string | null; facts: SessionSummaryFacts | null }>({ id: null, facts: null });
+  useEffect(() => {
+    if (!sessionId) return;
+    const ctrl = new AbortController();
+    void fetchSessionSummary(sessionId, ctrl.signal).then((facts) => {
+      if (ctrl.signal.aborted) return;
+      setState((prev) => (facts || prev.id !== sessionId ? { id: sessionId, facts } : prev));
+    });
+    return () => ctrl.abort();
+  }, [sessionId, refreshKey]);
+  return state.id === sessionId ? state.facts : null;
+}

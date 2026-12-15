@@ -48,6 +48,7 @@ import { useSSEStore } from '../../stores/sse-store';
 import type { TurnRow } from './turns-fetcher';
 import { useSessionLoad, type SessionAnomalies } from './detail-view';
 import { useLlmInput, useSystemPromptLibrary, useSysLibDetail } from './use-detail-aux';
+import { SessionRequests } from './SessionRequests';
 
 /**
  * System 프롬프트 라이브러리 표 + 컬럼 리사이즈 결선(원본 system-prompt-library.js:107 initColResize 동치).
@@ -100,14 +101,17 @@ interface TabDef {
   labelKey: string;
   titleKey?: string;
 }
+// 5.2 4c-2(S16) — 흐름 / 요청 / 원본. 「원본」 은 예전 「대화」(프록시가 받은 API 페이로드)이고,
+//   시스템 프롬프트 라이브러리는 원본 탭 아래 표로 옮겼다(S25 — 「라이브러리에서 보기」 로 내려간다).
+//   값 'log'·'llm' 은 그대로 둔다(store·단축키·테스트 계약). 옛 값 'syslib' 은 원본 탭으로 읽는다.
 const TABS: TabDef[] = [
-  { value: 'log', labelKey: 'session:session-detail.turn-views.tab-log' },
+  { value: 'log', labelKey: 'session:session-detail.turn-views.tab-flow' },
+  { value: 'requests', labelKey: 'session:session-detail.turn-views.tab-requests' },
   {
     value: 'llm',
-    labelKey: 'session:session-detail.turn-views.tab-llm',
+    labelKey: 'session:session-detail.turn-views.tab-raw',
     titleKey: 'session:session-detail.turn-views.tab-llm-title',
   },
-  { value: 'syslib', labelKey: 'session:session-detail.turn-views.tab-syslib' },
 ];
 
 export interface SessionDetailContainerProps {
@@ -143,7 +147,9 @@ export function SessionDetailContainer({
   onDetailData,
 }: SessionDetailContainerProps): ReactElement {
   const { t } = useTranslation();
-  const detailTab = useAppStore((s) => s.detailTab);
+  const storedTab = useAppStore((s) => s.detailTab);
+  // 옛 'syslib' 탭은 원본 탭 아래로 합쳤다.
+  const detailTab = storedTab === 'syslib' ? 'llm' : storedTab;
   const setDetailTab = useAppStore((s) => s.setDetailTab);
 
   const {
@@ -181,7 +187,7 @@ export function SessionDetailContainer({
 
   // 보조 탭 데이터(원본 setDetailView lazy 로드 대응) — 탭 활성일 때만 fetch.
   const llm = useLlmInput(sessionId, detailTab === 'llm');
-  const syslib = useSystemPromptLibrary(detailTab === 'syslib');
+  const syslib = useSystemPromptLibrary(detailTab === 'llm');
   // System 라이브러리 행 클릭 → 본문 상세 모달(원본 showDetailModal). hash 로 lazy-fetch.
   const sysDetail = useSysLibDetail();
   // System 라이브러리 정렬(컨트롤드) — 원본 system-prompt-library.js 헤더 클릭 정렬.
@@ -214,6 +220,14 @@ export function SessionDetailContainer({
   // System 칩(ref) 클릭 → 재사용/캐시 상세 모달. 본문·집계(usage)는 llm 훅이 이미 보유하므로
   // 추가 fetch 없이 SystemPromptDetailModal 을 재사용한다(syslib 탭과 동일 컴포넌트).
   const [refsModalOpen, setRefsModalOpen] = useState(false);
+  // [라이브러리에서 보기] — 원본 탭 아래 라이브러리 표로 내려가 초점을 옮긴다(S25).
+  const sysLibRef = useRef<HTMLElement>(null);
+  const jumpToSysLib = useCallback(() => {
+    const el = sysLibRef.current;
+    if (!el) return;
+    el.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    el.focus({ preventScroll: true });
+  }, []);
 
   const renderBody = (): ReactElement => {
     if (detailTab === 'llm') {
@@ -241,6 +255,9 @@ export function SessionDetailContainer({
               onRefsClick={() => setRefsModalOpen(true)}
             />
           </div>
+          <p className="detail-syslib-jump">
+            <button type="button" onClick={jumpToSysLib}>{t('session:session-detail.turn-views.syslib-jump')}</button>
+          </p>
           {/* ref 칩 클릭 시 재사용/캐시 집계 모달 — content+usage 는 llm 훅이 이미 보유. */}
           <SystemPromptDetailModal
             hash={refsModalOpen && llm.systemHash ? llm.systemHash : null}
@@ -259,13 +276,12 @@ export function SessionDetailContainer({
             }
             onClose={() => setRefsModalOpen(false)}
           />
-        </div>
-      );
-    }
-    if (detailTab === 'syslib') {
-      // System 라이브러리 — 원본 #detailSysLibView.detail-content > #sysLibBody.syslib-body 구조 복원.
-      return (
-        <div id="detailSysLibView" className="detail-content">
+          {/* 시스템 프롬프트 라이브러리 — 원본 탭 아래 표(S25). 위 [라이브러리에서 보기] 가 여기로 내려온다. */}
+          <section id="detailSysLibView" className="detail-syslib" tabIndex={-1} ref={sysLibRef} aria-label={t('session:session-detail.turn-views.tab-syslib')}>
+            <header className="detail-syslib-head">
+              <h3>{t('session:session-detail.turn-views.tab-syslib')}</h3>
+              <span className="detail-syslib-note" data-tip={t('session:session-detail.turn-views.syslib-scope-tip')}>{t('session:session-detail.turn-views.syslib-scope')}</span>
+            </header>
           <SysLibPane
             rows={syslib.rows as never}
             sort={sysSort}
@@ -280,6 +296,15 @@ export function SessionDetailContainer({
             error={sysDetail.error}
             onClose={sysDetail.close}
           />
+          </section>
+        </div>
+      );
+    }
+    if (detailTab === 'requests') {
+      // 요청 — 이 세션 요청 전체 표 + 종류 필터(S23, 단축키 1~7 은 rightView=detail 에서 detailFilter 로).
+      return (
+        <div id="detailRequestsView" className="detail-content">
+          <SessionRequests turns={turns as never} prologue={prologue as never} loading={loading} />
         </div>
       );
     }

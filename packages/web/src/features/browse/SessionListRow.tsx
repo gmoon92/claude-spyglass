@@ -109,8 +109,8 @@ export const SessionListRow = memo(function SessionListRow({ s, selected, ctx, a
         {friction ? (
           <span
             className="session-list-blocked ds-badge"
-            data-tone="warning"
-            data-tip={t('session:session-detail.friction.repeat', { tool: friction.tool, count: friction.streak })}
+            data-tone="warn"
+            data-tip={t('ui:sessions-list.blocked-tip', { tool: friction.tool, count: friction.streak })}
             aria-label={t('session:session-detail.friction.repeat', { tool: friction.tool, count: friction.streak })}
           >
             {friction.streak}
