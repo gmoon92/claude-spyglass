@@ -9,7 +9,8 @@
  *   "어떤 경로가 어떤 레이아웃/컨테이너를 마운트하는가"의 구조 계약만 검증한다.
  *   MemoryRouter(initialEntries) 로 진입 경로를 고정 → 마운트된 레이아웃 testid/마커로 단정.
  *
- * 레이아웃 셸은 각자 data-testid(browse-layout/meta-docs-layout/settings-layout)를 노출한다(SSoT 마커).
+ * 레이아웃 셸은 각자 data-testid(home-main/sessions-main/meta-docs-root/settings-layout)를 노출한다(SSoT 마커).
+ * 5.2 4a-1: 홈('/')과 세션('/sessions'·'/sessions/:id')은 레이아웃이 따로다.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -55,52 +56,66 @@ async function renderAt(path: string): Promise<string> {
 }
 
 describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
-  it('"/" → BrowseLayout 마운트', async () => {
+  it('"/" → 홈 레이아웃(세션 목록·최근 요청 표 없음)', async () => {
     const html = await renderAt('/');
-    // BrowseLayout 은 Fragment(래퍼 div 없음) — .main-layout grid 직계로 left-panel/right-panel 전개.
-    expect(html).toContain('data-testid="browse-sidebar"');
-    expect(html).toContain('data-testid="browse-main"');
+    expect(html).toContain('data-testid="home-main"');
+    expect(html).toContain('data-home-primary');
+    expect(html).not.toContain('data-testid="browse-sidebar"');
+    expect(html).not.toContain('id="requestsBody"');
+    expect(html).not.toContain('data-testid="sessions-main"');
     expect(html).not.toContain('data-testid="meta-docs-root"');
     expect(html).not.toContain('data-testid="settings-layout"');
   });
 
+  it('"/sessions" → 세션 레이아웃(목록 + 「모든 세션」 최근 요청 표), 홈 칸 없음', async () => {
+    const html = await renderAt('/sessions');
+    expect(html).toContain('data-testid="sessions-main"');
+    expect(html).toContain('data-testid="browse-sidebar"');
+    expect(html).toContain('id="requestsBody"');
+    expect(html).not.toContain('data-home-primary');
+    expect(html).not.toContain('data-testid="home-main"');
+  });
+
+  it('"/sessions/:id" → 세션 레이아웃(목록 + 상세) — 첫 렌더부터 주소로 상세, 홈 칸 없음', async () => {
+    const html = await renderAt('/sessions/abc');
+    expect(html).toContain('data-testid="sessions-main"');
+    expect(html).toContain('data-testid="browse-sidebar"');
+    expect(html).toMatch(/id="detailView" class="right-view card active"/);
+    expect(html).toContain('chart-mode-detail');
+    expect(html).not.toContain('data-home-primary');
+    expect(html).not.toContain('data-testid="meta-docs-root"');
+  });
+
   it('옛 "/meta-docs" 는 화면을 그리지 않고 /docs 로 바꿔 보낸다(Navigate — SSR 은 빈 마크업, 이동은 browse-route-sync.test)', async () => {
     const html = await renderAt('/meta-docs');
-    expect(html).not.toContain('data-testid="browse-main"');
+    expect(html).not.toContain('data-testid="home-main"');
+    expect(html).not.toContain('data-testid="sessions-main"');
     expect(html).not.toContain('data-testid="settings-layout"');
   });
 
   it('"/docs" → MetaDocsLayout 마운트(4.17 주소, 옛 /meta-docs 는 바꿔 보냄 — browse-route-sync.test)', async () => {
     const html = await renderAt('/docs');
     expect(html).toContain('data-testid="meta-docs-root"');
-    expect(html).not.toContain('data-testid="browse-main"');
-  });
-
-  it('"/sessions/:id" → BrowseLayout 마운트(세션 주소 — 지금 탐색 화면에서 상세)', async () => {
-    const html = await renderAt('/sessions/abc');
-    expect(html).toContain('data-testid="browse-main"');
-    expect(html).not.toContain('data-testid="meta-docs-root"');
+    expect(html).not.toContain('data-testid="home-main"');
   });
 
   it('"/settings" → SettingsLayout 마운트', async () => {
     const html = await renderAt('/settings');
     expect(html).toContain('data-testid="settings-layout"');
-    expect(html).not.toContain('data-testid="browse-layout"');
+    expect(html).not.toContain('data-testid="home-main"');
   });
 
-  it('미지 경로 → BrowseLayout 폴백(main.js applyAppMode 무효값 가드 1:1)', async () => {
+  it('미지 경로 → 홈 폴백(main.js applyAppMode 무효값 가드 1:1)', async () => {
     const html = await renderAt('/no-such-route');
-    expect(html).toContain('data-testid="browse-sidebar"');
+    expect(html).toContain('data-testid="home-main"');
   });
 });
 
 describe('레이아웃 마운트 계약 — 핵심 컨테이너 region', () => {
-  it('BrowseLayout 은 좌측 패널 + 차트(timeline) region 을 마운트한다', async () => {
+  it('홈 레이아웃은 「자세히」 차트(timeline) region 을 마운트한다', async () => {
     const html = await renderAt('/');
-    // 좌측 패널 region(Sidebar 호스트) + Chart 의 timeline canvas(SSoT 마커).
     expect(html).toContain('id="timelineChart"');
-    expect(html).toContain('data-testid="browse-sidebar"');
-    expect(html).toContain('data-testid="browse-main"');
+    expect(html).toContain('data-testid="home-main"');
   });
 
   it('MetaDocsLayout 은 메타 카탈로그 region 을 마운트한다', async () => {
