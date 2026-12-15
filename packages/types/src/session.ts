@@ -27,6 +27,8 @@ export interface Session {
   started_at: number;
   ended_at: number | null;
   total_tokens: number;
+  /** 5.2: /api/sessions* 응답 derived — 세션 보관 기록 전체의 비용 무게(usageWeight, 홈 비싼 세션과 같은 값). 옛 서버면 없음. */
+  usage_weight?: number;
   created_at?: number;
   /** v22+: 첫 prompt 페이로드 (사이드바 미리보기용) */
   first_prompt_payload?: string | null;

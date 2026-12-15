@@ -4,7 +4,7 @@
  * 세 칸(목록 열 이름 「첫 입력」·「컨텍스트」·「사용량」 과 같은 순서, B5):
  *  1) 첫 입력(제목, S4) — 진행 중이면 앞에 활동 점(S5). 아래에 한 일(파일·명령·웹 수, F08), 그 아래 프로젝트 · 마지막 활동(S5).
  *  2) 컨텍스트 % — 서버 단계(70/85, detectContextSaturation)로 진행 중 세션만 칠한다(D5·S6). 압축 임박은 빨간 % 로만(S7 승인).
- *  3) 사용량 — 서버가 준 세션 토큰. 막힘(같은 도구 연속 실패)이 있으면 그 아래 배지(S7).
+ *  3) 사용량 — 서버가 준 세션 비용 무게(usage_weight, 홈 「비싼 세션」 과 같은 값 · D3 원 토큰은 「자세히」 에만). 막힘(같은 도구 연속 실패)이 있으면 그 아래 배지(S7).
  *
  * 가리기(E5): 제목은 「세션 n」, 프로젝트는 「프로젝트 n」. 툴팁에도 원문을 두지 않는다. 세션 ID 는 그대로(툴팁).
  * 의존성: components/render(session-context·anomaly-badges), session-detail/session-title, lib(formatters·privacy-alias).
@@ -105,7 +105,11 @@ export const SessionListRow = memo(function SessionListRow({ s, selected, ctx, a
         )}
       </td>
       <td className="session-list-usage num">
-        <span data-tip={t('session:rows.tokens-tip')}>{fmtToken(s.total_tokens)}</span>
+        {typeof s.usage_weight === 'number' ? (
+          <span className="session-list-weight" data-tip={t('session:rows.usage-tip')}>{fmtToken(s.usage_weight)}</span>
+        ) : (
+          <span className="session-list-none">—</span>
+        )}
         {friction ? (
           <span
             className="session-list-blocked ds-badge"

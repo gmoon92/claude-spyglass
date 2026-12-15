@@ -15,6 +15,7 @@
   "rows.status.live": "Active session",
   "rows.status.stale": "stale — SessionEnd possibly missing",
   "rows.tokens-tip": "Total tokens since the session started (input + output + cache write + cache read — same basis as the dashboard 'Tokens'). Always the whole session, regardless of the date filter.",
+  "rows.usage-tip": "Usage (weighted by cost) over the session's whole stored history. Each token type is weighted by its relative price (cache re-reads light, output heavy). Same value as Home 'Costly sessions'.",
   "session-detail.friction.aria": "Signs of getting stuck",
   "session-detail.friction.denied": "Permission denied {{count}}×",
   "session-detail.friction.denied-tip": "Tool permission was denied {{count}} times in this session. Consider whether to allow tools that are often denied.",

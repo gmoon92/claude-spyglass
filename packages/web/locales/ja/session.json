@@ -12,6 +12,7 @@
   "rows.status.live": "アクティブセッション",
   "rows.status.stale": "stale — SessionEnd 欠落の可能性あり",
   "rows.tokens-tip": "セッション開始からの全トークンです(入力 + 出力 + キャッシュ書き込み + キャッシュ読み取り — ダッシュボードの「トークン」と同じ基準)。日付フィルターに関係なくセッション全体の値です。",
+  "rows.usage-tip": "セッションの保存記録全体の使用量(コスト重み)です。トークンの種類ごとに価格の差に合わせて重みを付けて合計しています(キャッシュ再読み込みは軽く、出力は重く)。ホームの「高コストのセッション」と同じ値です。",
   "session-detail.friction.aria": "つまずきのサイン",
   "session-detail.friction.denied": "権限拒否 {{count}}回",
   "session-detail.friction.denied-tip": "このセッションでツールの使用権限が{{count}}回拒否されました。よく拒否されるツールは許可するか検討してください。",

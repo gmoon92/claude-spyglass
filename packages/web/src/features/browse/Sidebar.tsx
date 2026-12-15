@@ -65,6 +65,8 @@ export interface SessionLike {
   first_prompt_payload?: string | null;
   first_human_prompt?: { text: string } | null;
   total_tokens?: number;
+  /** 5.2 D3: 서버가 준 세션 비용 무게 — 목록 「사용량」 칸. 없으면(옛 서버) 칸을 비운다. */
+  usage_weight?: number;
   bloated_sys?: unknown;
 }
 
