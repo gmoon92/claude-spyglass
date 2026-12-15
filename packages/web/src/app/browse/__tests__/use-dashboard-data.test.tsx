@@ -22,9 +22,9 @@ function pending() {
 
 const feed = (id: string) => ({ rows: [{ id, session_id: id, type: 'prompt' }], failed: false });
 
-function Probe({ project, sync }: { project: string | null; sync: number }) {
+function Probe({ project, sync, stats, feed: withFeed }: { project: string | null; sync: number; stats?: boolean; feed?: boolean }) {
   const data = useDashboardData({
-    activeRange: null, projectFilter: project, sseResyncs: sync, feedHeadId: '', detailActive: false,
+    activeRange: null, projectFilter: project, sseResyncs: sync, feedHeadId: '', detailActive: false, stats, feed: withFeed,
   });
   const { filteredFeedRows } = useFeedRows({
     ...data, projectFilter: project, feed: [], sidebarSessions: [], feedFilter: 'all', searchQuery: '',
@@ -53,8 +53,8 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function render(project: string | null = null, sync = 0) {
-  await act(async () => { root.render(<Probe project={project} sync={sync} />); });
+async function render(project: string | null = null, sync = 0, parts: { stats?: boolean; feed?: boolean } = {}) {
+  await act(async () => { root.render(<Probe project={project} sync={sync} {...parts} />); });
 }
 
 it('요약과 캐시가 늦어도 피드 행을 먼저 표시하고 요약도 캐시를 기다리지 않는다', async () => {
@@ -98,4 +98,20 @@ it('재조회 실패 시 직전 행을 유지하고 정상 0건 응답에서 실
   await render(null, 2);
   expect(host.querySelector('table')?.dataset.failed).toBe('false');
   expect(host.querySelector('td')).toBeNull();
+});
+
+it('세션 화면(stats:false)은 홈 숫자 묶음을 부르지 않고 표 시드만 읽는다', async () => {
+  await render(null, 0, { stats: false });
+  expect(api.fetchRequestsResult).toHaveBeenCalledTimes(1);
+  expect(api.fetchDashboard).not.toHaveBeenCalled();
+  expect(api.fetchCacheStats).not.toHaveBeenCalled();
+  expect(host.querySelector('td')?.textContent).toBe('new');
+});
+
+it('홈(feed:false)은 표 시드를 부르지 않고 숫자 묶음만 읽는다', async () => {
+  await render(null, 0, { feed: false });
+  expect(api.fetchRequestsResult).not.toHaveBeenCalled();
+  expect(api.fetchDashboard).toHaveBeenCalledTimes(1);
+  expect(api.fetchCacheStats).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('output')?.textContent).toBe('[{"count":2},{"hitRate":2}]');
 });
