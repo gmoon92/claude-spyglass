@@ -39,6 +39,10 @@ export interface DetailChartData {
   detailTitle: SessionTitle;
   /** 가리기 별칭 번호(4.17 E5). */
   detailAlias: SessionAlias;
+  /** 받은 턴 수(사실 줄 「턴」, 5.2 4c-2). 첫 응답 전이면 null. */
+  detailTurnCount: number | null;
+  /** 서버 context_saturation 원값 — 차트 머리 「컨텍스트 창 n% · used / max」(5.2 4c-2 · S15). */
+  detailContextSaturation: unknown;
 }
 
 export function useDetailChartData(detailActive: boolean, tx: Translate): DetailChartData {
@@ -93,5 +97,9 @@ export function useDetailChartData(detailActive: boolean, tx: Translate): Detail
     setChartMode(detailActive ? 'detail' : 'default');
   }, [detailActive, setChartMode]);
 
-  return { onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle: detailData.title, detailAlias: detailData.alias };
+  const detailTurnCount = detailLoading && detailTurns.length === 0 ? null : detailTurns.length;
+  return {
+    onDetailData, detailLoading, contextTurns, donutCache, donutPending,
+    detailTitle: detailData.title, detailAlias: detailData.alias, detailTurnCount, detailContextSaturation,
+  };
 }

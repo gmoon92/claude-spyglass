@@ -26,16 +26,16 @@ import { RequestRow } from '../components/render/RequestRow';
 import { SearchBox } from '../components/SearchBox';
 import { FilterBar } from '../components/FilterBar';
 import { LoadFailed } from '../components/LoadFailed';
-import { PrivacyGuard } from '../components/PrivacyGuard';
 import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { ContextChart } from '../features/dashboard/ContextChart';
 import { SessionDetailContainer } from '../features/session-detail';
-import { FrictionBadges } from '../features/session-detail/FrictionBadges';
-import { SessionTitleText } from '../features/session-detail/SessionTitleText';
+import { SessionDetailHead } from '../features/session-detail/SessionDetailHead';
+import { ContextSummary } from '../features/session-detail/ContextSummary';
+import { useSessionSummary } from '../lib/session-summary-api';
 import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
 import { projectFilterOf } from '../features/browse/project-filter';
 import { useSSEStore } from '../stores/sse-store';
-import { useAppStore } from '../stores/app-store';
+import { useAppStore, type ActiveRange } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
 import { rangeToParams } from './compute-range';
 import { SESSIONS_PATH, sessionIdFromPath, sessionPath } from './browse-route';
@@ -46,6 +46,10 @@ import { useDetailChartData } from './browse/use-detail-chart-data';
 import { useFeedRows } from './browse/use-feed-rows';
 import { ChartActions } from './browse/ChartActions';
 import { FALLBACK_TOKENS } from './browse/chart-tokens';
+
+/** 세션 화면 기간 — 늘 전체(보관 기간 안). 상수라 데이터 훅이 기간 때문에 다시 읽지 않는다. */
+const SESSIONS_RANGE: ActiveRange = { type: 'preset', value: 'all' };
+const SESSIONS_RANGE_PARAMS = rangeToParams(SESSIONS_RANGE);
 
 /** 상세에는 요청 추이(타임라인)·종류/모델 도넛이 없다 — 매 렌더 새 배열을 만들지 않게(memo(Chart) 보존). */
 const NO_DONUT: DonutDatum[] = [];
@@ -80,12 +84,13 @@ export function SessionsLayout(): ReactElement {
   const setSearchQuery = useAppStore((s) => s.setSearchQuery);
   // 검색 포커스 신호(keyboard-shortcuts `/`·⌘F) — feed SearchBox 가 이 값 증가 시 자기 input 을 focus.
   const searchFocusSignal = useAppStore((s) => s.searchFocusSignal);
-  const activeRange = useAppStore((s) => s.activeRange);
 
   // 프로젝트 선택 — 이 화면의 목록·「모든 세션」 표만 좁힌다(미선택·메타 문서 가상 키 = 모든 프로젝트, 홈은 읽지 않는다 K2).
   const projectFilter = projectFilterOf(selectedProject);
-  // 날짜 필터 기간(REST 매개변수) — 선택 프로젝트 세션 읽기가 쓴다. 날짜 필터를 바꿀 때만 다시 계산한다.
-  const usageRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
+  // 기간 — 세션 화면은 늘 「전체(보관 기간 안)」 로 읽는다(5.2 4c-2 팀장 결정). 홈 기간 단추(store activeRange)를 따르면
+  //   홈에서 「오늘」 을 고른 뒤 세션 화면이 보이지 않는 채로 오늘 세션만 남았다. 이 화면엔 기간 단추가 없다(시안).
+  const activeRange = SESSIONS_RANGE;
+  const usageRange = SESSIONS_RANGE_PARAMS;
   // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
   const projectSessions = useProjectSessions(projectFilter, usageRange, sseResyncs);
   const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions), [sessions, projectSessions]);
@@ -98,7 +103,16 @@ export function SessionsLayout(): ReactElement {
     activeRange, sseResyncs, projectFilter, feedHeadId: '', detailActive, stats: false, feed: !detailActive,
   });
   // 세션 상세 차트(컨텍스트 추이·세션 도넛) — turns 는 SessionDetailContainer 가 받아 onDetailData 로 올린다.
-  const { onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle, detailAlias } = useDetailChartData(detailActive, tx);
+  const {
+    onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle, detailAlias, detailTurnCount, detailContextSaturation,
+  } = useDetailChartData(detailActive, tx);
+  // 열린 세션의 목록 행(프로젝트·진행 상태) — 프로젝트를 고르지 않고 열어도 빵부스러기에 그 세션 프로젝트가 보인다.
+  const openRow = useMemo(() => (openSession ? sidebarSessions.find((s) => s.id === openSession) ?? null : null), [openSession, sidebarSessions]);
+  // 사실 줄 값(모델·시작·사용량·캐시 적중률) — 새 턴이 쌓이면 다시 읽는다.
+  const facts = useSessionSummary(openSession, detailTurnCount ?? 0);
+  // 마찰 카드 [오류 요청] → [요청] 탭.
+  const setDetailTab = useAppStore((s) => s.setDetailTab);
+  const showRequests = useCallback(() => setDetailTab('requests'), [setDetailTab]);
   const dataByKind: DataByKind = useMemo(() => ({ type: NO_DONUT, model: NO_DONUT, cache: donutCache }), [donutCache]);
 
   // 최근 요청 표 행 — 라이브 feed + 시드 병합, 프로젝트·종류·검색 필터(app/browse/use-feed-rows).
@@ -153,20 +167,21 @@ export function SessionsLayout(): ReactElement {
             CSS(default-view.css)가 chart-mode-detail 로 타임라인을 숨기고 #contextGrowthChart 를 보인다. */}
         {detailActive ? (
           <div className={`view-section card card--compact chart-mode-detail${chartCollapsed ? ' chart-collapsed' : ''}`} id="chartSection">
+            {/* 세션 머리(S11~S14) — 빵부스러기 · 제목 · 상태 · 마찰 배지 · 사실 줄 6칸. */}
+            <SessionDetailHead
+              sessionId={openSession}
+              title={detailTitle}
+              alias={detailAlias}
+              projectName={openRow?.project_name ?? null}
+              liveState={openRow?.live_state ?? (facts ? (facts.endedAt ? 'ended' : 'live') : null)}
+              turnCount={detailTurnCount}
+              facts={facts}
+              onBack={handleSelectAll}
+              onShowRequests={showRequests}
+            />
             <div className="view-section-header">
-              <div className="chart-detail-meta">
-                {/* 세션 제목 = 첫 사람 입력(4.17 F31). 없으면 '자동 입력만 있는 세션', 모르면(옛 서버) 그리지 않고 ID 만. */}
-                <SessionTitleText title={detailTitle} aliasNo={detailAlias.session} className="detail-session-title" />
-                <span className="detail-session-id" id="detailSessionId" data-tip={openSession}>
-                  {`${openSession.slice(0, 8)}…`}
-                </span>
-                <span className="detail-project" id="detailProject"><PrivacyGuard kind="project" aliasNo={detailAlias.project}>{selectedProject ?? ''}</PrivacyGuard></span>
-                <span className="detail-tokens" id="detailTokens" />
-                <span className="detail-ended-at" id="detailEndedAt" />
-                <div className="detail-agg-badges" id="detailBadges" />
-                {/* 마찰 신호(ux-clarity F2) — 같은 도구 연속 실패·권한 거부. #detailBadges 안쪽은 건드리지 않는다. */}
-                <FrictionBadges sessionId={openSession} />
-              </div>
+              {/* 컨텍스트 차트 머리 — 현재 %와 남은 한도(S15). 세션 화면에서 이 %는 여기 한 곳(D3). */}
+              <ContextSummary saturation={detailContextSaturation} live={openRow ? openRow.live_state !== 'ended' && !openRow.ended_at : !facts?.endedAt} />
               {/* 상세는 세션 단위 값이라 기간 선택이 없다(detail-filter-scope). */}
               <ChartActions collapsed={chartCollapsed} onToggle={toggleChart} />
             </div>
