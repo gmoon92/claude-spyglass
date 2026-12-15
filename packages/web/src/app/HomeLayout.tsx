@@ -144,7 +144,7 @@ export function HomeLayout(): ReactElement {
       {showSetup ? null : (
         <section className="home-ledger" data-home-ledger>
           <ModelUsageBars rows={home.modelUsage} periodLabel={periodLabel} loading={!home.modelUsageReady} />
-          <ExpensiveSessions top={topSessions} sessions={sessions} periodLabel={periodLabel} onOpenSession={openSessionLargestTurn} />
+          <ExpensiveSessions top={topSessions.data} sessions={sessions} periodLabel={periodLabel} onOpenSession={openSessionLargestTurn} onRetry={topSessions.reload} />
         </section>
       )}
       {/* 「자세히」(#chartSection 홈 모드) — 접힘 머리에 원 토큰·캐시 적중률(오늘)·P95(최근 30분) 요약, 펼치면 세 칸.

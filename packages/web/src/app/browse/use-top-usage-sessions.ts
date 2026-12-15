@@ -4,18 +4,25 @@
  * 책임:
  *  - activeRange(오늘·최근 n·전체·직접 지정)를 from/to 로 바꿔 GET /api/usage/top-sessions 를 읽는다. 전체는 from/to 없이.
  *  - 기간이 바뀔 때, refreshKey 가 바뀔 때(SSE 재동기화), 창에 다시 돌아올 때(focus) 다시 읽는다.
- *  - 첫 응답 전 undefined(자리만), 실패 null.
+ *  - 첫 응답 전 undefined(자리만), 실패 null. reload 로 다시 읽는다(카드 [다시 시도] — K3 보정 1).
  *
  * 의존성: app/compute-range(rangeToParams), lib/usage-insights-api(fetchTopUsageSessions).
  * 호출 흐름: HomeLayout → useTopUsageSessions(activeRange, sseResyncs) → <ExpensiveSessions/>
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ActiveRange } from '../../stores/app-store';
 import { rangeToParams } from '../compute-range';
 import { fetchTopUsageSessions, type UsageTopSession } from '../../lib/usage-insights-api';
 
-export function useTopUsageSessions(activeRange: ActiveRange, refreshKey?: unknown): UsageTopSession[] | null | undefined {
+export interface TopUsageSessionsState {
+  data: UsageTopSession[] | null | undefined;
+  reload: () => void;
+}
+
+export function useTopUsageSessions(activeRange: ActiveRange, refreshKey?: unknown): TopUsageSessionsState {
   const [data, setData] = useState<UsageTopSession[] | null | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     let ctrl = new AbortController();
     const load = (): void => {
@@ -34,6 +41,6 @@ export function useTopUsageSessions(activeRange: ActiveRange, refreshKey?: unkno
       window.removeEventListener('focus', load);
       ctrl.abort();
     };
-  }, [activeRange, refreshKey]);
-  return data;
+  }, [activeRange, refreshKey, attempt]);
+  return { data, reload };
 }

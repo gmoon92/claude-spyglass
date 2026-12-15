@@ -5,7 +5,8 @@
  *  - 기간(오늘·7일·30일·전체·직접 지정) 안 사용량(비용 무게)이 큰 세션 세 줄, 큰 것이 위(B2).
  *    계산은 서버 한 곳(GET /api/usage/top-sessions → storage getTopUsageSessions) — 여기서는 그리기만.
  *  - 머리에 기간 이름(기간 단추를 따른다 — B1·D2). 행은 UsageTopList(오늘 카드에 있던 것과 같은 마크업·가리기).
- *  - 첫 응답 전에는 자리만, 없거나 실패면 '기록 없음' 한 줄.
+ *  - 첫 응답 전에는 자리만. 0건이면 '기록 없음', 불러오기 실패(null)면 공용 LoadFailed(「불러오지 못함」 + [다시 시도]) —
+ *    서버 오류가 「그 기간에 쓴 세션 없음」 으로 읽히지 않게 둘을 가른다(K3 보정 1, 화면 문구 결정 S28).
  *
  * 의존성: UsageInsights(UsageTopList), react-i18next.
  * 호출 흐름: HomeLayout → useTopUsageSessions(activeRange) → <ExpensiveSessions top sessions periodLabel onOpenSession/>
@@ -14,6 +15,7 @@ import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UsageTopSession } from '../../lib/usage-insights-api';
 import { UsageTopList, type UsageSessionLike } from './UsageInsights';
+import { LoadFailed } from '../../components/LoadFailed';
 
 export interface ExpensiveSessionsProps {
   /** 첫 응답 전 undefined, 실패 null. */
@@ -23,9 +25,11 @@ export interface ExpensiveSessionsProps {
   /** 기간 단추의 지금 기간 이름(머리 표시). */
   periodLabel: string;
   onOpenSession: (sessionId: string) => void;
+  /** 실패 때 [다시 시도]. */
+  onRetry?: () => void;
 }
 
-export function ExpensiveSessions({ top, sessions, periodLabel, onOpenSession }: ExpensiveSessionsProps): ReactElement {
+export function ExpensiveSessions({ top, sessions, periodLabel, onOpenSession, onRetry }: ExpensiveSessionsProps): ReactElement {
   const { t } = useTranslation();
   const loading = top === undefined;
   const rows = top ? top.filter((s) => s.weight > 0) : [];
@@ -36,7 +40,11 @@ export function ExpensiveSessions({ top, sessions, periodLabel, onOpenSession }:
         <span className="cache-panel-label" data-tip={t('ui:usage-insights.top-tip')}>{t('ui:usage-insights.top-label')}</span>
         <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}</span>
       </header>
-      {list ?? (loading ? null : <p className="home-card-empty">{t('ui:empty-state.no-records')}</p>)}
+      {list ?? (loading ? null : top === null ? (
+        <p className="home-card-empty" data-expensive-failed><LoadFailed onRetry={onRetry} /></p>
+      ) : (
+        <p className="home-card-empty" data-expensive-empty>{t('ui:empty-state.no-records')}</p>
+      ))}
     </section>
   );
 }

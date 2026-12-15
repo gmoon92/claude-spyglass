@@ -25,10 +25,12 @@ let container: HTMLDivElement;
 let root: Root;
 let urls: string[] = [];
 let top: unknown[] = [];
+let failTop = false;
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   urls = [];
+  failTop = false;
   top = [
     { session_id: 'sess-big-0001', weight: 4_800_000, tokens: 1 },
     { session_id: 'sess-mid-0002', weight: 2_600_000, tokens: 1 },
@@ -36,6 +38,7 @@ beforeEach(() => {
   globalThis.fetch = vi.fn(async (u: RequestInfo | URL) => {
     const url = String(u);
     urls.push(url);
+    if (failTop && url.startsWith('/api/usage/top-sessions')) return new Response('x', { status: 500 });
     let data: unknown = [];
     if (url.startsWith('/api/usage/top-sessions')) data = top;
     if (url.startsWith('/api/usage/today')) {
@@ -98,11 +101,28 @@ describe('홈 비싼 세션 — 기간을 따른다(K3)', () => {
     expect([u.searchParams.get('from'), u.searchParams.get('to')]).toEqual(['1000', '2000']);
   });
 
-  it('없으면 기록 없음 한 줄', async () => {
+  it('없으면 기록 없음 한 줄 — 실패 문구는 없다', async () => {
     top = [];
     await mount();
     const card = container.querySelector('[data-home-expensive]')!;
     expect(card.querySelectorAll('.usage-top-row').length).toBe(0);
     expect(card.textContent).toContain('ui:empty-state.no-records');
+    expect(card.textContent).not.toContain('ui:load-failed.message');
+  });
+
+  it('불러오기에 실패하면 「불러오지 못함」 + [다시 시도] — 기록 없음과 다르다(K3 보정 1), 누르면 다시 읽는다', async () => {
+    failTop = true;
+    await mount();
+    const card = container.querySelector('[data-home-expensive]')!;
+    expect(card.textContent).toContain('ui:load-failed.message');
+    expect(card.textContent).not.toContain('ui:empty-state.no-records');
+    const retry = card.querySelector<HTMLButtonElement>('.load-failed-retry')!;
+    expect(retry.textContent).toBe('ui:load-failed.retry');
+    const before = topUrls().length;
+    failTop = false;
+    await act(async () => { retry.click(); });
+    await settle();
+    expect(topUrls().length).toBe(before + 1);
+    expect([...card.querySelectorAll('.usage-top-tokens')].map((e) => e.textContent)).toEqual(['4.8M', '2.6M']);
   });
 });
