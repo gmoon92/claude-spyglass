@@ -398,6 +398,33 @@ const USAGE_CHART_DAYS = 14;
 /** 홈 비싼 세션 수. */
 const USAGE_TOP_SESSIONS = 3;
 
+/**
+ * 기간 안 사용량(비용 무게)이 큰 세션 — 홈 「비싼 세션」(5.2 4b-2, 컨펌 K3·B2). 기간 단추(오늘·7일·30일·전체·직접 지정)를 따른다.
+ * 호출 목록은 다른 토큰 숫자와 같은 collectCalls, 무게는 오늘 사용량과 같은 usageWeight. 세션을 모르는 프록시 호출은 뺀다.
+ * from/to 생략 = 보관 기록 전체. 무게 큰 순, 같으면 세션 id 순(순서가 흔들리지 않게).
+ */
+export function getTopUsageSessions(
+  db: Database,
+  range: { fromTs?: number; toTs?: number } = {},
+  limit: number = USAGE_TOP_SESSIONS,
+  scope: ProjectScope | null = null,
+): UsageTopSession[] {
+  const bySession = new Map<string, { weight: number; tokens: number }>();
+  for (const c of collectCalls(db, range.fromTs, range.toTs, scope)) {
+    if (!c.sessionId) continue;
+    const s = bySession.get(c.sessionId) ?? { weight: 0, tokens: 0 };
+    s.weight += usageWeight(c);
+    s.tokens += callTotal(c);
+    bySession.set(c.sessionId, s);
+  }
+  return [...bySession.entries()]
+    .filter(([, v]) => v.weight > 0)
+    .sort((a, b) => b[1].weight - a[1].weight || (a[0] < b[0] ? -1 : 1))
+    .slice(0, limit)
+    .map(([id, v]) => ({ session_id: id, weight: round(v.weight, 1), tokens: v.tokens }));
+}
+
+
 /** 평소 비교에 쓰는 지난 날 수. */
 const USAGE_TODAY_DAYS = 14;
 /** 쓴 날이 이보다 적으면 평소와 비교하지 않는다(ADR-002 CON-007). */

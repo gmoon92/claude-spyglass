@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { UsageToday } from '../../../lib/usage-insights-api';
-import { UsageInsightsView } from '../UsageInsights';
+import { UsageTopList } from '../UsageInsights';
 
 beforeEach(() => {
   globalThis.__setTestT?.((key: string) => key);
@@ -35,7 +35,7 @@ const titles = (html: string) => [...html.matchAll(/class="usage-top-text">([^<]
 
 describe('홈 비싼 세션 제목 (C10)', () => {
   it('목록과 같은 세션 제목을 쓴다 — 사람 입력 / 자동 입력만 대체 문구 / 옛 서버 첫 줄', () => {
-    const html = renderToStaticMarkup(<UsageInsightsView data={data} sessions={sessions} onOpenSession={() => {}} />);
+    const html = renderToStaticMarkup(<UsageTopList top={data.topSessions} sessions={sessions} onOpenSession={() => {}} />);
     expect(titles(html)).toEqual(['배포 전 집계 확인', 'ui:detail-view.auto-only-title', '옛 서버 첫 입력']);
   });
 });

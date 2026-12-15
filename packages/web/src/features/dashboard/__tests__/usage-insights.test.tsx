@@ -9,7 +9,8 @@
  *  - parseUsageToday: /api/usage/today 모양만 받는다. 틀리면 null(카드를 숨긴다).
  *  - 큰 숫자 = 오늘 사용량, 옆에 평소의 n배와 평소 값. 쓴 날 7일 미만이면 "평소 비교 전" + 쌓인 날 수.
  *  - 14일 막대는 사용량 기준, 오늘 칸 표시, 빈 날은 "기록 없음" 툴팁.
- *  - 비싼 세션: 제목(첫 입력)·프로젝트는 가리기 대상 클래스, 누르면 onOpenSession(세션 id).
+ *  - 비싼 세션(UsageTopList — 5.2 4b-2 부터 기간을 따르는 제 카드): 제목·프로젝트는 가리기 대상 클래스, 누르면 onOpenSession(세션 id).
+ *    오늘 카드에는 더 없다(한 숫자는 한 곳, D3).
  *  - 문구: 한 줄 한 정보 — 줄표·가운데점 없음, 4개 언어, 짧은 칸은 영어도 짧게(6-8).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -18,7 +19,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { parseUsageToday, type UsageToday } from '../../../lib/usage-insights-api';
-import { UsageInsights, UsageInsightsView } from '../UsageInsights';
+import { UsageInsights, UsageInsightsView, UsageTopList } from '../UsageInsights';
 import { LANGS, loadLocale, under } from '../../../test-support/locales';
 
 ensureDom();
@@ -69,7 +70,7 @@ describe('parseUsageToday', () => {
 
 describe('UsageInsightsView', () => {
   const view = (data: UsageToday | null) =>
-    unq(renderToStaticMarkup(<UsageInsightsView data={data} sessions={sessions} onOpenSession={() => {}} />));
+    unq(renderToStaticMarkup(<UsageInsightsView data={data} />));
 
   it('큰 숫자는 오늘 사용량, 옆에 평소의 n배와 평소 값', () => {
     const html = view(today());
@@ -121,8 +122,12 @@ describe('UsageInsightsView', () => {
     expect(html).toContain(`${K}.day-empty(`);
   });
 
-  it('비싼 세션: 제목·프로젝트는 가리기 클래스, 목록에 없는 세션은 id 앞 8자', () => {
-    const html = view(today());
+  it('오늘 카드에는 비싼 세션이 없다 — 기간을 따르는 제 카드로 갔다(K3·D3)', () => {
+    expect(view(today())).not.toContain('usage-top-row');
+  });
+
+  it('비싼 세션(UsageTopList): 제목·프로젝트는 가리기 클래스, 목록에 없는 세션은 id 앞 8자', () => {
+    const html = unq(renderToStaticMarkup(<UsageTopList top={today().topSessions} sessions={sessions} onOpenSession={() => {}} />));
     expect(html.match(/class="usage-top-row"/g)?.length).toBe(2);
     expect(html).toContain('<span class="usage-top-text">배포 전 집계 확인</span>');
     expect(html).toContain('<span class="usage-top-project">release-check</span>');
@@ -136,7 +141,7 @@ describe('UsageInsightsView', () => {
     expect(html).toContain(`${K}.raw-today({"tokens":"25.6M"})`);
   });
 
-  it('14일 모두 0 이고 비싼 세션도 없으면 그리지 않는다, 데이터가 없어도', () => {
+  it('14일 모두 0 이면 그리지 않는다, 데이터가 없어도', () => {
     const empty = today({ weight: 0, days: today().days.map((d) => ({ ...d, weight: 0 })), topSessions: [] });
     expect(view(empty)).toBe('');
     expect(view(null)).toBe('');
@@ -170,26 +175,31 @@ describe('UsageInsights — 읽기와 이동', () => {
     globalThis.fetch = realFetch;
   });
 
-  it('/api/usage/today 를 읽고, 비싼 세션을 누르면 그 세션 id 로 연다', async () => {
-    const onOpen = vi.fn();
-    await act(async () => { root.render(<UsageInsights sessions={sessions} onOpenSession={onOpen} />); });
+  it('/api/usage/today 를 읽는다', async () => {
+    await act(async () => { root.render(<UsageInsights />); });
     await flush();
     expect(urls).toEqual(['/api/usage/today']);
+    expect(container.querySelector('.usage-insights')).not.toBeNull();
+  });
+
+  it('비싼 세션을 누르면 그 세션 id 로 연다', () => {
+    const onOpen = vi.fn();
+    act(() => { root.render(<UsageTopList top={[{ sessionId: 's-a', weight: 100, tokens: 20 }]} sessions={sessions} onOpenSession={onOpen} />); });
     act(() => (container.querySelector('.usage-top-row') as HTMLButtonElement).click());
     expect(onOpen).toHaveBeenCalledWith('s-a');
   });
 
   it('프로젝트 필터를 붙이고, 바뀌면 다시 읽는다', async () => {
-    await act(async () => { root.render(<UsageInsights project="hub" sessions={[]} onOpenSession={() => {}} />); });
+    await act(async () => { root.render(<UsageInsights project="hub" />); });
     await flush();
-    await act(async () => { root.render(<UsageInsights project="toy" sessions={[]} onOpenSession={() => {}} />); });
+    await act(async () => { root.render(<UsageInsights project="toy" />); });
     await flush();
     expect(urls).toEqual(['/api/usage/today?project=hub', '/api/usage/today?project=toy']);
   });
 
   it('실패하면 조용히 숨는다', async () => {
     globalThis.fetch = vi.fn(async () => new Response('x', { status: 500 })) as unknown as typeof fetch;
-    await act(async () => { root.render(<UsageInsights sessions={[]} onOpenSession={() => {}} />); });
+    await act(async () => { root.render(<UsageInsights />); });
     await flush();
     expect(container.innerHTML).toBe('');
   });
@@ -199,10 +209,10 @@ describe('문구 — 4개 언어', () => {
   const KEYS = [
     'aria', 'label', 'period', 'today-aria', 'ratio', 'typical', 'no-compare', 'history',
     'no-compare-tip', 'day-tip', 'day-empty', 'method', 'method-input', 'method-output', 'method-cache-write',
-    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-period', 'top-tip', 'top-row-tip', 'typical-zero', 'today-none', 'period-today',
+    'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-tip', 'top-row-tip', 'typical-zero', 'today-none', 'period-today',
   ];
   /** 칸 이름처럼 짧아야 하는 문구 — 영어도 짧게(최종본 6-8, 1024 폭). */
-  const SHORT = ['label', 'period', 'no-compare', 'method', 'top-label', 'top-period'];
+  const SHORT = ['label', 'period', 'no-compare', 'method', 'top-label'];
 
   it.each(LANGS)('%s — 키가 다 있고, 줄표·가운데점이 없다', (lang) => {
     const u = under(loadLocale(lang, 'ui'), 'usage-insights');
