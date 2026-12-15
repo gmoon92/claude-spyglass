@@ -409,19 +409,36 @@ export function getTopUsageSessions(
   limit: number = USAGE_TOP_SESSIONS,
   scope: ProjectScope | null = null,
 ): UsageTopSession[] {
+  return [...sumBySession(collectCalls(db, range.fromTs, range.toTs, scope)).entries()]
+    .filter(([, v]) => v.weight > 0)
+    .sort((a, b) => b[1].weight - a[1].weight || (a[0] < b[0] ? -1 : 1))
+    .slice(0, limit)
+    .map(([id, v]) => ({ session_id: id, weight: round(v.weight, 1), tokens: v.tokens }));
+}
+
+/**
+ * 세션별 사용량(비용 무게, 보관 기록 전체) — 세션 목록 「사용량」 칸(5.2, 기획 D3 「1차 숫자는 비용 무게」).
+ * 홈 「비싼 세션」 의 기간 없는 값과 같은 출처(collectCalls + usageWeight, 같은 반올림)라 같은 세션이면 숫자가 같다.
+ * 목록 한 번에 공유 호출 목록을 한 번 훑는다(세션마다 따로 읽지 않는다). 호출이 없는 세션은 0.
+ */
+export function getSessionUsageWeights(db: Database, sessionIds: Iterable<string>): Map<string, number> {
+  const sums = sumBySession(collectCalls(db));
+  const out = new Map<string, number>();
+  for (const id of sessionIds) out.set(id, round(sums.get(id)?.weight ?? 0, 1));
+  return out;
+}
+
+/** 호출 목록 → 세션별 무게·토큰 합. 세션을 모르는 프록시 호출은 뺀다. */
+function sumBySession(calls: UsageCall[]): Map<string, { weight: number; tokens: number }> {
   const bySession = new Map<string, { weight: number; tokens: number }>();
-  for (const c of collectCalls(db, range.fromTs, range.toTs, scope)) {
+  for (const c of calls) {
     if (!c.sessionId) continue;
     const s = bySession.get(c.sessionId) ?? { weight: 0, tokens: 0 };
     s.weight += usageWeight(c);
     s.tokens += callTotal(c);
     bySession.set(c.sessionId, s);
   }
-  return [...bySession.entries()]
-    .filter(([, v]) => v.weight > 0)
-    .sort((a, b) => b[1].weight - a[1].weight || (a[0] < b[0] ? -1 : 1))
-    .slice(0, limit)
-    .map(([id, v]) => ({ session_id: id, weight: round(v.weight, 1), tokens: v.tokens }));
+  return bySession;
 }
 
 

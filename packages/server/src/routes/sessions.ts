@@ -6,7 +6,7 @@
  *   변경 이유: "세션 조회·세션별 자식 데이터 제공 정책 변경".
  *
  *   포함 라우트 (11개):
- *   - GET /api/sessions  (4.17 F31 — 세션마다 first_human_prompt, 상세 제목과 같은 글)
+ *   - GET /api/sessions  (4.17 F31 — 세션마다 first_human_prompt, 상세 제목과 같은 글 · 5.2 usage_weight 비용 무게)
  *   - GET /api/sessions/active
  *   - GET /api/sessions/:id/requests
  *   - GET /api/sessions/:id/stats
@@ -39,6 +39,7 @@ import {
   getSessionById,
   getSessionsByProject,
   getSessionPromptPreviews,
+  getSessionUsageWeights,
   projectAliasNumbers,
   getSessionSubagentRuns,
   getSessionToolStats,
@@ -78,6 +79,15 @@ function withProjectAliasNo<T extends { project_name?: string | null }>(db: Data
 }
 
 /**
+ * 5.2 기획 D3: 세션 목록 「사용량」 칸의 1차 숫자 = 비용 무게(원 토큰 total_tokens 는 「자세히」 에만).
+ * 홈 「비싼 세션」 과 같은 출처(storage getSessionUsageWeights) — 목록 전체를 한 번에 계산한다.
+ */
+function withUsageWeight<T extends { id: string }>(db: Database, sessions: T[]) {
+  const weights = getSessionUsageWeights(db, sessions.map((s) => s.id));
+  return sessions.map((s) => ({ ...s, usage_weight: weights.get(s.id) ?? 0 }));
+}
+
+/**
  * context-window-unify: turns 응답 prompt에 서버 SSoT 한도(model_limits + 1M opt-in 규칙)를
  * `window_max` 필드로 enrichment한다.
  *
@@ -106,7 +116,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const limit = parseInt(url.searchParams.get('limit') || '100', 10);
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = withProjectAliasNo(db, withFirstHumanPrompt(db, getAllSessions(db, limit, fromTs, toTs)));
+    const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, getAllSessions(db, limit, fromTs, toTs))));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
   }
 
@@ -453,7 +463,7 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     const limit = parseInt(url.searchParams.get('limit') || '100', 10);
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = withProjectAliasNo(db, withFirstHumanPrompt(db, getSessionsByProject(db, projectName, limit, fromTs, toTs)));
+    const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, getSessionsByProject(db, projectName, limit, fromTs, toTs))));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
   }
 
