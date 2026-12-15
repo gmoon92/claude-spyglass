@@ -58,6 +58,18 @@ const SQL_LINK_CHILDREN = `
     AND tool_use_id IS NOT NULL AND tool_use_id NOT LIKE 'slash:%'
 `;
 
+/**
+ * 이미 저장된 프롬프트 행을 직접 부름으로 표시한다 — slash_command(비어 있을 때만) + 가상 tool_use_id(037) + 그 턴 루트 호출 연결.
+ * 새 행은 persist.ts 가 저장할 때 같은 일을 한다. 호출: 이 파일의 채우기, prompt-expansion.ts(확장이 프롬프트 뒤에 올 때).
+ * @returns slash_command 를 새로 달았나
+ */
+export function markSlashCommand(db: Database, row: { id: string; turn_id: string | null }, name: string): boolean {
+  if (db.query(SQL_SET_SLASH).run(name, row.id).changes === 0) return false;
+  db.query(SQL_SET_VIRTUAL_ID).run(row.id);
+  if (row.turn_id) db.query(SQL_LINK_CHILDREN).run(row.turn_id);
+  return true;
+}
+
 export function backfillSlashCommands(db: Database, opts: SlashBackfillOptions): SlashBackfillResult {
   const result: SlashBackfillResult = { scanned: 0, updated: 0, done: false, skipped: false };
   if (getMetadata(db, SLASH_BACKFILL_DONE_KEY)) { result.done = true; result.skipped = true; return result; }
@@ -78,9 +90,7 @@ export function backfillSlashCommands(db: Database, opts: SlashBackfillOptions):
         result.scanned++;
         const name = resolveSlashCommand(db, decodeOrNull(r.preview, r.preview_algo, opts.key));
         if (name) {
-          db.query(SQL_SET_SLASH).run(name, r.id);
-          db.query(SQL_SET_VIRTUAL_ID).run(r.id);
-          if (r.turn_id) db.query(SQL_LINK_CHILDREN).run(r.turn_id);
+          markSlashCommand(db, r, name);
           result.updated++;
         }
       }

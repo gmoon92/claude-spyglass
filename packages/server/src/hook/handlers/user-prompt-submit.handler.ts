@@ -20,6 +20,7 @@ import { resolveTranscriptContext } from '../transcript-context';
 import { extractHookAuditMeta } from '../audit-meta';
 import { processHookEvent } from '../processor';
 import { resolveSlashCommand } from '../slash-command';
+import { slashCommandFromExpansion } from '../prompt-expansion';
 import { classifyPromptOrigin } from '../prompt-origin';
 import { makeRequestId, deriveTokensConfidence } from './_shared';
 
@@ -47,10 +48,11 @@ export class UserPromptSubmitHandler implements HookEventHandler {
 
     // DF4(ADR-008 결정 4): 첫 줄 `/이름` 이 카탈로그(스킬·명령)에 있으면 직접 호출 — slash_command 에 저장.
     //  규칙은 slash-command.ts 하나. 내장 명령(/login)·경로(/Users/…)는 저장하지 않는다.
+    //  5.2: UserPromptExpansion 이 먼저 와 있으면 그 이름이 먼저다(prompt-expansion.ts — 있으면 쓰고 없으면 정규식).
     const promptText = typeof (raw as { prompt?: unknown }).prompt === 'string'
       ? (raw as { prompt: string }).prompt
       : undefined;
-    const slashCommand = resolveSlashCommand(db, promptText);
+    const slashCommand = slashCommandFromExpansion(db, raw.session_id, promptText, now) ?? resolveSlashCommand(db, promptText);
 
     const payload: NormalizedHookPayload = {
       id: makeRequestId('prompt', now),

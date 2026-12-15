@@ -15,9 +15,12 @@
  * 외부 노출:
  *  - extractSlashCommand(prompt): 후보 이름(카탈로그 확인 전, 순수 함수) 또는 null
  *  - resolveSlashCommand(db, prompt): 카탈로그에 있는 이름 또는 null
+ *  - isCatalogDoc(db, name): 카탈로그에 있는 이름인가
+ *
+ * 대체 수단: UserPromptExpansion 이 오면 그 이름이 먼저다(prompt-expansion.ts — 있으면 쓰고 없으면 이 정규식).
  *
  * 호출자:
- *  - handlers/user-prompt-submit.handler.ts(새 행), slash-command-backfill.ts(이전 행)
+ *  - handlers/user-prompt-submit.handler.ts(새 행), slash-command-backfill.ts(이전 행), prompt-expansion.ts(카탈로그 확인)
  *
  * 의존성: bun:sqlite(카탈로그 조회)
  */
@@ -50,9 +53,14 @@ const SQL_IN_CATALOG = `
   LIMIT 1
 `;
 
+/** 이름이 카탈로그(스킬·명령, 지워지지 않음)에 있나 — 직접 부름으로 남길 수 있는 이름인가(prompt-expansion.ts 도 쓴다). */
+export function isCatalogDoc(db: Database, name: string): boolean {
+  return db.query(SQL_IN_CATALOG).get(name) !== null;
+}
+
 /** 저장할 slash_command — 후보가 카탈로그(스킬·명령)에 있을 때만 그 이름, 아니면 null. */
 export function resolveSlashCommand(db: Database, prompt: string | undefined | null): string | null {
   const name = extractSlashCommand(prompt);
   if (!name) return null;
-  return db.query(SQL_IN_CATALOG).get(name) ? name : null;
+  return isCatalogDoc(db, name) ? name : null;
 }
