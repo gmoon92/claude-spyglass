@@ -108,8 +108,8 @@ export function SessionDetailHead({
         <Fact label={t(`${K}.fact-model`)}>{facts?.model ? <ModelChip r={{ model: facts.model }} mini /> : none}</Fact>
         <Fact label={t(`${K}.fact-started`)}>{facts?.startedAt ? <span className="num">{fmtTimestamp(facts.startedAt)}</span> : none}</Fact>
         <Fact label={t(`${K}.fact-turns`)}>{turnCount != null ? <span className="num">{turnCount.toLocaleString()}</span> : none}</Fact>
-        <Fact label={t(`${K}.fact-usage`)} tip={t('session:rows.tokens-tip')}>
-          {facts?.tokensTotal != null ? <span className="num">{fmtToken(facts.tokensTotal)}</span> : none}
+        <Fact label={t(`${K}.fact-usage`)} tip={t('session:rows.usage-tip')}>
+          {facts?.usageWeight != null ? <span className="num">{fmtToken(facts.usageWeight)}</span> : none}
         </Fact>
         <Fact label={t(`${K}.fact-cache`)} tip={t(`${K}.fact-cache-tip`)}>
           {facts?.cacheHitRate != null ? <span className="num">{`${(facts.cacheHitRate * 100).toFixed(1)}%`}</span> : none}

@@ -3,6 +3,7 @@
  *
  * GET /api/sessions/:id/summary(서버 routes/session-summary.ts)에서 사실 줄이 쓰는 값만 뽑는다.
  *  - 모델: tokens.by_model 중 요청이 가장 많은 모델(한 세션에서 모델을 바꿨으면 주로 쓴 것).
+ *  - 사용량: 서버 usage_weight(세션 보관 기록 전체의 비용 무게 — 목록 「사용량」·홈 「비싼 세션」 과 같은 값, D3 원 토큰은 쓰지 않는다).
  *  - 사용량·캐시 적중률: 서버가 계산한 값 그대로(웹에서 다시 계산하지 않는다). 캐시 적중률은 세션 화면에서 이 칸 하나(D3).
  *  - 시작 시각.
  * 모양이 틀리거나 실패하면 null — 사실 줄은 그 칸을 「—」 로 둔다(가짜 0 금지).
@@ -15,7 +16,8 @@ export interface SessionSummaryFacts {
   model: string | null;
   startedAt: number | null;
   endedAt: number | null;
-  tokensTotal: number | null;
+  /** 비용 무게(usage_weight). 옛 서버라 없으면 null — 원 토큰으로 대신하지 않는다. */
+  usageWeight: number | null;
   cacheHitRate: number | null;
 }
 
@@ -40,7 +42,7 @@ export function parseSessionSummary(raw: unknown): SessionSummaryFacts | null {
     model,
     startedAt: numOrNull(raw.started_at),
     endedAt: numOrNull(raw.ended_at),
-    tokensTotal: numOrNull(tokens.total),
+    usageWeight: numOrNull(raw.usage_weight),
     cacheHitRate: numOrNull(tokens.cache_hit_rate),
   };
 }
