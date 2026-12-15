@@ -19,11 +19,16 @@
  *     기간과 무관하다(고친 날 전후 14일 고정 창). project 는 비교 프로젝트 요청(없으면 서버가 고른다).
  *     응답 data: docs-health/doc-effect DocEffectData, 고친 적 없으면 { changed_at: null }. 저장된 표만 읽어 늘 200(계산 대기 없음).
  *     상태: 200, 404 모르는 docId.
+ *
+ *   GET /api/docs-health/docs/:docId/projects?from=&to=&project=   (HR5 프로젝트 비교, 5.2)
+ *     from·to 는 /cases 와 같은 기본(최근 30일). project 를 주면 그 프로젝트 행만.
+ *     응답 data: { rows: docs-health/doc-projects ProjectCompareRow[] }. 저장된 표만 읽어 늘 200. 404 모르는 docId.
  */
 
 import type { Database } from 'bun:sqlite';
 import { getMatchDoc, listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
 import { buildDocEffect } from '../docs-health/doc-effect';
+import { buildDocProjects } from '../docs-health/doc-projects';
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
 import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
 import { DEFAULT_WINDOW_MS, cacheKeyOf, numParam } from './docs-health';
@@ -31,6 +36,7 @@ import { jsonResponse, type RouteHandler } from './_shared';
 
 const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/cases$/;
 const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
+const PROJECTS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/projects$/;
 
 function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number }) {
   const doc = getMatchDoc(db, docId);
@@ -62,23 +68,29 @@ function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { 
 }
 
 export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method) => {
-  if (method !== 'GET') return null;
+  if (method !== 'GET' || !path.startsWith('/api/docs-health/docs/')) return null;
   const fx = EFFECT_PATH.exec(path);
   if (fx) {
     const doc = getMatchDoc(db, Number(fx[1]));
     if (!doc) return jsonResponse({ success: false, error: 'doc not found' }, 404);
     return jsonResponse({ success: true, data: buildDocEffect(db, doc, url.searchParams.get('project') || null) });
   }
-  const m = CASES_PATH.exec(path);
-  if (!m) return null;
-  const docId = Number(m[1]);
-
   const now = Date.now();
   const fromParam = numParam(url, 'from');
   const toParam = numParam(url, 'to');
   const project = url.searchParams.get('project') || undefined;
   const to = toParam ?? now;
   const from = fromParam ?? to - DEFAULT_WINDOW_MS;
+
+  const pj = PROJECTS_PATH.exec(path);
+  if (pj) {
+    const doc = getMatchDoc(db, Number(pj[1]));
+    if (!doc) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+    return jsonResponse({ success: true, data: buildDocProjects(db, doc, { from, to, project }) });
+  }
+  const m = CASES_PATH.exec(path);
+  if (!m) return null;
+  const docId = Number(m[1]);
 
   // 모르는 문서는 계산을 띄우기 전에 404 — 없는 id 로 Worker 계산을 깨우지 않는다.
   if (!getMatchDoc(db, docId)) return jsonResponse({ success: false, error: 'doc not found' }, 404);
