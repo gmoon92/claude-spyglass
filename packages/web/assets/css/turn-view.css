@@ -1240,5 +1240,40 @@
 .turn-list .turn-fail-kv dt { color: var(--text-3); }
 .turn-list .turn-fail-kv dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; font-family: var(--font-num); }
 .turn-list .turn-fail p { margin: 0; padding: 0 var(--space-3) var(--space-2); }
+/* 규칙 놓침(S20) — 놓침 있는 턴만. 누르면 문서 건강(/docs). 명령 조각은 가리기 대상. */
+.turn-list .miss-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-self: start;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-s);
+  background: var(--warn-soft);
+  color: var(--text-1);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+.turn-list .miss-flag > svg:first-child { color: var(--warn); flex: none; }
+.turn-list .miss-flag > svg:last-child { color: var(--text-3); flex: none; }
+.turn-list .miss-flag small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-3);
+  font-family: var(--font-num);
+}
+.turn-list .miss-flag:hover { outline: 1px solid var(--warn); }
+.turn-list .miss-flag:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 판정 전 — 놓침 없음이 아니라 아직 안 봤다. 꼬리표만 흐리게. */
+.turn-list .miss-pending {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px dashed var(--line-strong);
+  border-radius: 3px;
+  color: var(--text-4);
+  font-size: var(--fs-micro);
+}
 /* FlowHead 는 목록 아래, 고른 턴의 요청 표 머리 줄로 붙는다. */
 .flow-pane > .turn-list + .flow-head { border-top: 1px solid var(--border); border-bottom: 0; }
