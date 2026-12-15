@@ -60,20 +60,23 @@
  *           └─ .turn-line × N + .spine-arrow (마커 사이 SVG 화살표)
  *
  * 레이아웃 (ADR-003, 2026-05-20):
- *   flow-pane 은 #turnUnifiedBody flex 컨테이너의 자식이며 `flex: 0 0 auto` 로 자기 크기.
- *   log-pane 만이 `flex: 1 1 auto` 로 남은 공간을 채워 스크롤을 단일화한다.
+ *   flow-pane 은 #turnUnifiedBody flex 컨테이너의 자식이며 `flex: 0 1 auto` 로 자기 크기.
+ *   log-pane 은 `flex: 1 1 0` + 최소 높이로 남은 공간을 채운다. 높이가 모자라면 flow-pane 이
+ *   줄어들고(턴 목록만 줄며 스스로 스크롤), log-pane 은 최소 높이를 지킨다 — 5.2 최종 검증 F5.
  * ───────────────────────────────────────────────────────────────────────── */
 
 /* .flow-pane — 상단 영역 컨테이너.
  *   surface-alt 톤 + border 로 카드 외곽만 표시.
- *   `flex: 0 0 auto` — #turnUnifiedBody 안에서 자기 크기로 고정. 로그 테이블만 스크롤되도록. */
+ *   `flex: 0 1 auto` — 평소엔 자기 크기, 높이가 모자라면 줄어든다. 줄어드는 몫은 .turn-list 만 진다
+ *   (아래 「.turn-list」 절). 0 0 auto 로 고정하면 목록(최대 40vh)+머리줄이 본문 높이를 다 써서
+ *   1440×900·768·390 에서 log-pane 높이가 0 이 됐다(5.2 최종 검증 F5). */
 .flow-pane {
   background: var(--surface-alt);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   min-height: 0;
 }
 
@@ -620,15 +623,17 @@
  *   본 파일은 .log-pane / .log-table-wrap 컨테이너 시각만 정의.
  * ───────────────────────────────────────────────────────────────────────── */
 .log-pane {
-  /* ADR-003 (2026-05-20): #turnUnifiedBody 의 메인 스크롤 영역.
-   *   `flex: 1 1 auto` + `min-height: 0` 으로 남은 공간을 채우고, 내부 log-table-wrap 만 스크롤. */
+  /* ADR-003 (2026-05-20): #turnUnifiedBody 의 메인 스크롤 영역. 내부 log-table-wrap 만 스크롤.
+   *   `flex: 1 1 0` — 기준 크기 0 이라 표 행이 많아도 flow-pane 을 밀어내지 않고 남은 공간만 갖는다.
+   *   `min-height` — 높이가 모자라도 머리줄 + 요청 몇 행은 보인다. 이 값만큼 flow-pane(턴 목록)이 줄어든다
+   *   (5.2 최종 검증 F5: 전에는 0 까지 줄어 고른 턴의 요청 행이 안 보였다). */
   background: var(--surface-alt);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: 1 1 0;
+  min-height: clamp(8rem, 28vh, 16rem);
   overflow: hidden;
 }
 
@@ -1143,12 +1148,16 @@
  * .turn-list — 흐름 탭 세로 턴 목록 (5.2 S17~S19, TurnList.tsx).
  *   시안: 허브 .claude/docs/design/spyglass-home-session/layout.css 「.turn-list」 절. 값은 앱 토큰 이름으로 옮겼다.
  *   줄기(.turn-spine)처럼 flow-pane 안에서 높이 상한을 두고 스스로 스크롤한다 — log-pane 이 남은 높이를 갖는다(ADR-003).
+ *   높이가 모자라면 flow-pane 안에서 목록만 줄어든다(flex-shrink, 최소 한 줄 남짓). 머리줄·도구 줄은 줄지 않는다.
  *   고른 턴이 안 보이면 목록만 스크롤한다(spine-visibility.ts, li[data-turn]).
  * ───────────────────────────────────────────────────────────────────────── */
+.flow-pane > :not(.turn-list) { flex-shrink: 0; }
 .turn-list {
   list-style: none;
   margin: 0;
   padding: var(--space-1) 0;
+  flex: 0 1 auto;
+  min-height: 5rem;
   max-height: 40vh;
   overflow-y: auto;
   scrollbar-width: thin;
