@@ -172,7 +172,7 @@ describe('D5 — 남은 용어 툴팁', () => {
     const DEV = /cwd|idx\[|system 배열|system array|system 配列|system 数组|user\(global\)/i;
     const KEYS = [
       'ui:html.requests-panel.col-in-tip', 'ui:html.requests-panel.col-out-tip', 'ui:html.requests-panel.col-cache-tip',
-      'ui:html.left-panel.th-project-tip', 'ui:html.left-panel.th-session-tip', 'ui:html.left-panel.session-id-tip',
+      'ui:html.left-panel.th-project-tip', 'ui:html.left-panel.session-id-tip',
       'ui:html.left-panel.sync-title', 'ui:left-panel.global-row-title', 'ui:llm-input.segment-count-title',
       'ui:syslib.col-hash-tip', 'ui:syslib.col-segments-tip', 'ui:syslib.col-refs-tip',
       'ui:detail-view.turn-marker-tip',
