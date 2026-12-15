@@ -63,8 +63,9 @@ async function getData(url: string, signal: AbortSignal): Promise<unknown> {
 
 /**
  * 활동 중·막힌 곳 — 진입·창 포커스·1분마다 다시 읽는다.
- * @param refreshKey 바뀌면 바로 다시 읽는다 — 홈이 SSE 로 세션이 열리고 닫히는 것을 넘겨, 왼쪽 세션 목록에 '방금' 세션이
- *   생겼는데 활동 중이 1분 동안 0 으로 남지 않게 한다(F07 고친 뒤 확인 F4).
+ * @param refreshKey 바뀌면 바로 다시 읽는다 — 홈이 SSE 로 세션이 열리고 닫히는 것을 넘겨, '방금' 세션이 생겼는데
+ *   활동 중이 1분 동안 0 으로 남지 않게 한다(F07 고친 뒤 확인 F4). 홈은 세션 첫 시드 전에는 undefined 를 넘긴다 —
+ *   undefined → 첫 값은 진입 읽기와 같은 상태라 다시 읽지 않고 기준만 잡는다(시드 도착 때 두 번 읽던 문제, 5.2 4a-1).
  */
 export function usePulseCounts(refreshKey?: string): PulseCounts {
   const [counts, setCounts] = useState<PulseCounts>({ loading: true, active: null, blocked: null, firstBlocked: null });
@@ -95,8 +96,9 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
   const seenKey = useRef(refreshKey);
   useEffect(() => {
     if (seenKey.current === refreshKey) return; // 첫 렌더는 위 진입 읽기가 맡는다
+    const first = seenKey.current === undefined; // 시드 전(undefined) → 첫 값: 기준만 잡는다
     seenKey.current = refreshKey;
-    reload.current();
+    if (!first) reload.current();
   }, [refreshKey]);
   return counts;
 }

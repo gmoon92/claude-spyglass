@@ -69,7 +69,7 @@ export function HomeLayout(): ReactElement {
   useEffect(() => { setChartMode('default'); }, [setChartMode]);
 
   // 세션 목록 시드 — 비싼 세션 제목·시작하기 판정·지금 볼 것 다시 읽기 신호가 쓴다(목록은 세션 화면에서 그린다).
-  useSessionsSeed(activeRange);
+  const { sessionsLoading } = useSessionsSeed(activeRange);
   // 숫자 묶음만 — 최근 요청 표는 세션 화면으로 갔다(feed:false). 홈은 늘 모든 프로젝트(K2).
   //   라이브 재조회 신호 — 피드 맨 앞 행 id. feed 스토어는 마운트 시 빈 배열이라 첫 SSE 요청부터 작동.
   const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
@@ -94,8 +94,9 @@ export function HomeLayout(): ReactElement {
   const showSetup = setup.show;
   const firstRecord = useFirstRecordNotice(showSetup);
   // 지금 볼 것 다시 읽기 신호 — 세션이 새로 열리거나 닫히면(SSE) 바로 활동 중을 다시 센다(F4).
+  //   첫 시드 전에는 undefined — 시드 도착('0:0' → 'n:m')은 열리고 닫힌 것이 아니라 진입 읽기와 같은 상태다(두 번 읽지 않게).
   const openSessions = sessions.reduce((n, s) => n + ((s as { ended_at?: number | null }).ended_at == null ? 1 : 0), 0);
-  const pulseKey = `${sessions.length}:${openSessions}`;
+  const pulseKey = sessionsLoading ? undefined : `${sessions.length}:${openSessions}`;
 
   // 세션 열기 — store 를 바꾸면 BrowseRouteSync 가 /sessions/:id 로 옮긴다(세션 화면이 상세를 그린다).
   const openSession = useCallback(
