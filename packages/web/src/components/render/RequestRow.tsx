@@ -37,6 +37,7 @@ import { AnomalyBadges, SlowBadge } from './badges';
 import { BloatedSysBadge } from './anomaly-badges';
 import { bloatedSysInfo } from '../../lib/anomaly-field';
 import { PromptExpandRow } from './PromptExpandRow';
+import { SessionCellLabel } from './SessionCellLabel';
 import { useExpandStore } from '../../stores/expand-store';
 
 /** feed 뷰 expand td colspan — 원본 expand.ts#RECENT_REQ_COLS(10: + Session). */
@@ -306,7 +307,8 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
                 }
               : {})}
           >
-            {r.session_id ? r.session_id.slice(0, 12) + '…' : '—'}
+            {/* 세션 제목(첫 입력) — 결정 8 변경: 어느 세션 요청인지 바로 읽힌다. 가리면 「세션 n」(S27). */}
+            {r.session_id ? <SessionCellLabel id={r.session_id} /> : '—'}
           </span>
         </td>
       ) : null}
