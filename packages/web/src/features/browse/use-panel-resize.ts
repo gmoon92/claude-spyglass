@@ -40,11 +40,27 @@ function getWidthMinMax(): { min: number; max: number } {
   };
 }
 
-/** px 를 clamp 후 --left-panel-width 에 적용. clamp 결과 반환(원본 setPanelWidth). */
-function setLeftPanelWidth(px: number): number {
+/** 너비 핸들이 쓰는 CSS 변수와 저장 키. */
+export interface PanelWidthTarget {
+  cssVar: string;
+  storageKey: string;
+}
+
+/** browse·metadocs 공용 왼쪽 패널 너비(기본). */
+export const LEFT_PANEL_WIDTH: PanelWidthTarget = { cssVar: '--left-panel-width', storageKey: WIDTH_STORAGE_KEY };
+
+/**
+ * 세션 화면 목록 너비(5.2 DF-4) — 시안은 목록:상세 = .62fr:1.65fr(1440 에서 약 350px)라 공용 224px 보다 넓다.
+ *  left-panel.css 가 세션 화면 .main-layout 범위에서만 --left-panel-width 를 이 변수(없으면 clamp 기본값)로 다시 정해,
+ *  끌어서 바꾼 폭이 다른 화면(문서 건강 왼쪽 패널) 폭을 바꾸지 않게 키를 따로 둔다.
+ */
+export const SESSIONS_LIST_WIDTH: PanelWidthTarget = { cssVar: '--sessions-list-width', storageKey: 'spyglass:sessions-list-width' };
+
+/** px 를 clamp 후 target CSS 변수에 적용. clamp 결과 반환(원본 setPanelWidth). */
+function setPanelWidth(target: PanelWidthTarget, px: number): number {
   const { min, max } = getWidthMinMax();
   const clamped = Math.max(min, Math.min(max, px));
-  document.documentElement.style.setProperty('--left-panel-width', `${clamped}px`);
+  document.documentElement.style.setProperty(target.cssVar, `${clamped}px`);
   return clamped;
 }
 
@@ -58,10 +74,10 @@ function setLeftPanelWidth(px: number): number {
  * browse 와 metadocs 가 동일 핸들 동작·동일 storage 키를 공유하므로 좌측 패널 너비가 모드 간 일관된다
  * (layout.css grid-template-columns 가 --left-panel-width 를 모드 무관 적용).
  */
-function wireWidthHandle(panel: HTMLElement, handle: HTMLElement): () => void {
+function wireWidthHandle(panel: HTMLElement, handle: HTMLElement, target: PanelWidthTarget = LEFT_PANEL_WIDTH): () => void {
   // 저장된 너비 복원(원본: localStorage → setPanelWidth).
-  const saved = localStorage.getItem(WIDTH_STORAGE_KEY);
-  if (saved) setLeftPanelWidth(parseInt(saved, 10));
+  const saved = localStorage.getItem(target.storageKey);
+  if (saved) setPanelWidth(target, parseInt(saved, 10));
 
   const onMouseDown = (e: MouseEvent): void => {
     e.preventDefault();
@@ -71,12 +87,12 @@ function wireWidthHandle(panel: HTMLElement, handle: HTMLElement): () => void {
     handle.classList.add('dragging');
 
     const onMove = (ev: MouseEvent): void => {
-      setLeftPanelWidth(startW + (ev.clientX - startX));
+      setPanelWidth(target, startW + (ev.clientX - startX));
     };
     const onUp = (): void => {
       document.body.style.userSelect = '';
       handle.classList.remove('dragging');
-      localStorage.setItem(WIDTH_STORAGE_KEY, String(Math.round(panel.getBoundingClientRect().width)));
+      localStorage.setItem(target.storageKey, String(Math.round(panel.getBoundingClientRect().width)));
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
     };
@@ -92,8 +108,8 @@ function wireWidthHandle(panel: HTMLElement, handle: HTMLElement): () => void {
     targets.forEach((el) => {
       maxW = Math.max(maxW, (el as HTMLElement).scrollWidth);
     });
-    const fitted = setLeftPanelWidth(maxW + 28);
-    localStorage.setItem(WIDTH_STORAGE_KEY, String(Math.round(fitted)));
+    const fitted = setPanelWidth(target, maxW + 28);
+    localStorage.setItem(target.storageKey, String(Math.round(fitted)));
   };
 
   handle.addEventListener('mousedown', onMouseDown);
@@ -199,7 +215,7 @@ export interface UsePanelResizeRefs {
  *  - 반환된 ref 를 핸들/패널/섹션 요소에 붙이면 드래그 동작이 결선된다.
  *  - 저장값 복원·리스너 부착/해제는 훅 내부 useEffect 가 전담(호출처 무사이드이펙트).
  */
-export function usePanelResize(): UsePanelResizeRefs {
+export function usePanelResize(width: PanelWidthTarget = LEFT_PANEL_WIDTH): UsePanelResizeRefs {
   const panelRef = useRef<HTMLElement>(null);
   const widthHandleRef = useRef<HTMLDivElement>(null);
   const vTopHandleRef = useRef<HTMLDivElement>(null);
@@ -211,8 +227,8 @@ export function usePanelResize(): UsePanelResizeRefs {
     const panel = panelRef.current;
     const handle = widthHandleRef.current;
     if (!panel || !handle) return;
-    return wireWidthHandle(panel, handle);
-  }, []);
+    return wireWidthHandle(panel, handle, width);
+  }, [width]);
 
   // ── 수직 분할 #1: 프로젝트 ↔ 세션(원본 initPanelVerticalResize). ──
   useEffect(() => {
