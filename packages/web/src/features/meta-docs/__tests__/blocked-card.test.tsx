@@ -4,7 +4,11 @@
  *  ④ 줄을 누르면 그 세션 상세의 해당 턴으로 연다(sessionTurnPath)
  *  ⑤ 숫자 기준은 홈 「지금 볼 것」 막힌 곳(pulseCounts)과 같은 repeated_failures 다.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { useSSEStore } from '../../../stores/sse-store';
+import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { MetaDocsBlockedCard } from '../MetaDocsBlockedCard';
@@ -108,5 +112,52 @@ describe('blocked-runs', () => {
     expect(cardSessions.size).toBe(pulseCounts(active, friction).blocked);
     // 카드는 모든 세션을 보이므로 s3 도 보인다.
     expect(blockedOfProject(parseBlockedRuns(friction) ?? [], 'hub').map((r) => r.sessionId)).toContain('s3');
+  });
+});
+
+/**
+ * DF-9(디자인 충실도) — 재현: 가리기를 끈 상태에서도 「세션 63 의 T4」 처럼 별칭이 보였다(WhereText 가 늘 aliasNo 를 썼다).
+ * 세션 화면과 같은 규칙(B4·S27): 제목(첫 사람 입력), 가리기일 때만 「세션 n」, 가려도 ID 는 그대로.
+ */
+describe('MetaDocsBlockedCard — 세션 이름(DF-9)', () => {
+  // store·가리기는 useSyncExternalStore 라 정적 렌더(서버 스냅샷)로는 안 보인다 — DOM 에 그린다.
+  beforeAll(() => { (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+  const dom = (el: React.ReactElement): string => {
+    const box = document.createElement('div');
+    document.body.appendChild(box);
+    const root = createRoot(box);
+    act(() => root.render(<MemoryRouter>{el}</MemoryRouter>));
+    const out = box.innerHTML;
+    act(() => root.unmount());
+    box.remove();
+    return out;
+  };
+  afterEach(() => {
+    setPrivacyMask(false);
+    useSSEStore.setState({ sessions: [] } as never);
+  });
+  // 턴을 모르는 줄은 세션 이름만 그대로 나온다(테스트 t 는 키만 돌려줘 문장 안 변수를 볼 수 없다).
+  const bare = (over: Partial<BlockedRun> = {}) => run({ firstTurnId: null, firstTurn: null, lastTurn: null, ...over });
+  const seed = () => useSSEStore.setState({ sessions: [{ id: 's1', first_human_prompt: { request_id: 'r', timestamp: 1, text: '릴리스 노트 정리' } }] } as never);
+
+  it('가리기를 끄면 세션 제목(첫 입력)을 보이고 별칭을 쓰지 않는다', () => {
+    seed();
+    const h = dom(<MetaDocsBlockedCard project="hub" runs={[bare()]} />);
+    expect(h).toContain('릴리스 노트 정리');
+    expect(h).not.toContain('ui:privacy.session');
+  });
+
+  it('가리기를 켜면 별칭 「세션 n」 — 제목은 보이지 않는다', () => {
+    seed();
+    setPrivacyMask(true);
+    const h = dom(<MetaDocsBlockedCard project="hub" runs={[bare()]} />);
+    expect(h).toContain('ui:privacy.session');
+    expect(h).not.toContain('릴리스 노트 정리');
+  });
+
+  it('제목을 아직 모르면(목록 캐시에 없음) ID 앞부분 — 별칭으로 대신하지 않는다', () => {
+    const h = dom(<MetaDocsBlockedCard project="hub" runs={[bare({ sessionId: 'abcdef0123456789' })]} />);
+    expect(h).toContain('abcdef01');
+    expect(h).not.toContain('ui:privacy.session');
   });
 });

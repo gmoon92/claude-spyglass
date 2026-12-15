@@ -63,6 +63,11 @@
       if (Number.isFinite(w) && w >= 144 && w <= 384) {
         html.style.setProperty('--left-panel-width', w + 'px');
       }
+      // (1b) 세션 화면 목록 너비(5.2 DF-4 — 세션 화면만 따로 저장, use-panel-resize SESSIONS_LIST_WIDTH)
+      var sw = readNum('spyglass:sessions-list-width');
+      if (Number.isFinite(sw) && sw >= 144 && sw <= 384) {
+        html.style.setProperty('--sessions-list-width', sw + 'px');
+      }
 
       // (2) 좌측 패널 접힘 — 신규 키 우선, 옛 키(migrate 전) fallback
       if (readBool('spyglass:left-panel-hidden') || readBool('left-panel-hidden')) {

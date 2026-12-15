@@ -26,7 +26,7 @@ import { fmt } from '../../lib/formatters';
 import { usePersistentFlag } from '../../lib/persistent-flag';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useFrictionBySession } from '../../lib/friction-api';
-import { usePanelResize } from './use-panel-resize';
+import { SESSIONS_LIST_WIDTH, usePanelResize } from './use-panel-resize';
 import { useSessionsContext, SESSIONS_CONTEXT_MAX_IDS } from './use-sessions-context';
 import { useSessionsActivity } from './use-sessions-activity';
 import { ShellIcon } from '../../app/shell/ShellIcon';
@@ -66,7 +66,7 @@ export function BrowseSidebar({
   const { t } = useTranslation();
   const markResync = useSSEStore((s) => s.markResync);
   const resyncs = useSSEStore((s) => s.resyncs);
-  const { panelRef, widthHandleRef } = usePanelResize();
+  const { panelRef, widthHandleRef } = usePanelResize(SESSIONS_LIST_WIDTH);
   const pa = usePrivacyAlias();
   const retention = useRetention();
 

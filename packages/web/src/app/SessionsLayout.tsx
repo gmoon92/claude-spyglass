@@ -147,6 +147,9 @@ export function SessionsLayout(): ReactElement {
   return (
     // Fragment — .main-layout(AppShell) grid 직계 자식으로 left-panel·right-panel 전개.
     <>
+      {/* 화면 머리 — 레일과 같은 이름(B3). 같은 키(ui:rail.sessions)를 써서 두 이름이 어긋날 수 없다.
+          .main-layout 직계 — 시안처럼 목록·상세 위 한 줄(넓은 폭 두 칸에 걸침, 960 미만에선 목록 위, DF-5). left-panel.css grid-area. */}
+      <h1 className="screen-title sessions-screen-title">{tx('ui:rail.sessions')}</h1>
       <BrowseSidebar
         projects={projects}
         sessions={sidebarSessions}
@@ -161,8 +164,6 @@ export function SessionsLayout(): ReactElement {
       />
 
       <main className="right-panel" data-testid="sessions-main" tabIndex={-1}>
-        {/* 화면 머리 — 레일과 같은 이름(B3). 같은 키(ui:rail.sessions)를 써서 두 이름이 어긋날 수 없다. */}
-        <h1 className="screen-title">{tx('ui:rail.sessions')}</h1>
         {/* 상세 차트 칸(#chartSection 상세 모드) — 세션 머리(제목·ID·프로젝트·마찰 배지)와 컨텍스트 추이·세션 컨텍스트 도넛.
             CSS(default-view.css)가 chart-mode-detail 로 타임라인을 숨기고 #contextGrowthChart 를 보인다. */}
         {detailActive ? (

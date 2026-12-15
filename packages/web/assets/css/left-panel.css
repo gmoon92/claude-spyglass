@@ -360,8 +360,9 @@
 /* 목록 — 열 이름(thead, B5)과 행 칸이 같은 col 폭을 쓴다. 안에서 스크롤(D9). */
 .sessions-list-body { min-height: 0; overflow-y: auto; }
 .sessions-list-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.sessions-list-col-ctx { width: 48px; }
-.sessions-list-col-usage { width: 56px; }
+/* 열 이름이 잘리지 않는 폭(DF-4 「컨텍스...」) — 가장 긴 열 이름 ja 「コンテキスト」 6자(--text-small)+좌우 4px. */
+.sessions-list-col-ctx { width: 76px; }
+.sessions-list-col-usage { width: 60px; }
 .sessions-list-columns th {
   position: sticky;
   top: 0;
@@ -417,13 +418,29 @@
 .sessions-list-foot { display: flex; justify-content: space-between; gap: var(--space-2); padding: 0 4px; font-size: var(--text-meta); color: var(--text-3); }
 .sessions-list-retention { cursor: help; white-space: nowrap; }
 
+/* 세션 목록 폭(5.2 DF-4) — 시안 session-grid 는 목록:상세 = minmax(220px,.62fr):1.65fr, 1440 에서 약 350px.
+   공용 224px(--left-panel-width)로는 제목 칸이 103px 라 첫 입력이 6자에서 잘렸다.
+   세션 화면 .main-layout 범위에서만 --left-panel-width 를 다시 정해 grid·접기 토글 위치가 그대로 따라오게 한다.
+   끌어서 바꾼 폭은 --sessions-list-width(use-panel-resize SESSIONS_LIST_WIDTH, 키 따로)라 다른 화면 폭을 바꾸지 않는다.
+   vw 를 쓰는 까닭: 토글(.sidebar-edge-toggle)의 left 계산에도 같은 값이 들어가 % 면 기준 상자가 달라진다. 상한은 끌기 상한(--panel-resize-max)과 같다. */
+.main-layout:has(> .left-panel.sessions-list) {
+  --left-panel-width: var(--sessions-list-width, clamp(220px, 24vw, var(--panel-resize-max)));
+  /* 화면 머리(h1)가 목록·상세 위 한 줄(DF-5, 시안 heading → session-grid). 좁은 폭은 아래 @media 가 세 줄로. */
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "title title" "list main";
+}
+.main-layout:has(> .left-panel.sessions-list) > .sessions-screen-title { grid-area: title; }
+.main-layout:has(> .left-panel.sessions-list) > .left-panel.sessions-list { grid-area: list; }
+.main-layout:has(> .left-panel.sessions-list) > .right-panel { grid-area: main; }
+
 /* 좁은 폭(D9) — 960 미만이면 목록이 위, 상세가 아래. 목록은 안에서 스크롤한다.
    세션 화면에만 걸리게 .main-layout 에 이 목록이 있을 때만(:has) — 공용 layout.css 는 건드리지 않는다.
    768 이하에서 layout.css 가 .left-panel 을 두 칸(프로젝트|세션)으로 나누던 규칙도 여기서 한 줄기로 되돌린다. */
 @media (max-width: 959px) {
   .main-layout:has(> .left-panel.sessions-list) {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 42vh) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 42vh) minmax(0, 1fr);
+    grid-template-areas: "title" "list" "main";
   }
   .main-layout:has(> .left-panel.sessions-list) > .left-panel.sessions-list {
     grid-template-columns: minmax(0, 1fr);
