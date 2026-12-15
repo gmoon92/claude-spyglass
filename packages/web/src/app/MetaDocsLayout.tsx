@@ -40,6 +40,8 @@ import {
   MetaDocsFilterBar,
   MetaDocsSearch,
   MetaDocsToolStats,
+  MetaDocsBlockedCard,
+  useBlockedRuns,
   MetaDocsSummaryCards,
   MetaDocsBehaviorBars,
   fetchProjectToolStats,
@@ -225,6 +227,8 @@ export function MetaDocsLayout(): ReactElement {
   const [toolsRetry, setToolsRetry] = useState(0);
   const retryTools = useCallback(() => setToolsRetry((n) => n + 1), []);
   const [toolSort, setToolSort] = useState<{ key: ToolStatsSortKey; dir: ToolSortDir }>(DEFAULT_TOOL_SORT);
+  // 도구 탭 맨 위 '막힌 곳' 카드(5.2 C8) — 도구 탭이고 프로젝트를 골랐을 때만 읽는다. 상태 넷은 카드가 가른다.
+  const blocked = useBlockedRuns(metaSubTab === 'tools' ? selectedProject : null);
 
 
   // date-filter 드롭다운 열림(트리거 토글 + 바깥클릭 닫기) — BrowseLayout 과 동일 패턴.
@@ -783,7 +787,10 @@ export function MetaDocsLayout(): ReactElement {
           {...(showTools ? {} : { hidden: true })}
         >
           {showTools ? (
-            <MetaDocsToolStats stats={toolStats} sort={toolSort} onSort={onToolSort} loading={toolsLoading} failed={toolsFailed} onRetry={retryTools} />
+            <>
+              <MetaDocsBlockedCard project={selectedProject} runs={blocked.runs} loading={blocked.loading} failed={blocked.failed} onRetry={blocked.retry} />
+              <MetaDocsToolStats stats={toolStats} sort={toolSort} onSort={onToolSort} loading={toolsLoading} failed={toolsFailed} onRetry={retryTools} />
+            </>
           ) : null}
         </div>
       </section>

@@ -226,3 +226,38 @@
 /* 실패율 칸 — 실패가 있으면 주의 색, 없으면 흐리게(시안 warning / faint). */
 .ts-mx-fail .ts-mx-val { color: var(--warn); }
 .ts-mx-faint .ts-mx-val { color: var(--text-4); }
+
+/* ── 도구 탭 맨 위 '막힌 곳' 카드 (5.2 C8) ───────────────────────────────────
+ * 시안: 허브 .claude/docs/design/spyglass-layout/docs-health.js toolsTab() 의 surface + dh-alert.
+ * 토큰만 쓴다. 줄 = 도구·횟수(굵게) + 어느 세션 어느 턴 + [그 세션 보기]. */
+.blocked-card {
+  margin: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface);
+}
+.blocked-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+.blocked-card-head h2 { margin: 0; font-size: var(--font-body); font-weight: var(--weight-strong); }
+.blocked-card-head span { font-size: var(--font-meta); color: var(--text-dim); }
+.blocked-list { margin: 0; padding: 0; list-style: none; }
+.blocked-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+.blocked-row + .blocked-row { border-top: 1px solid var(--border); }
+.blocked-row-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.blocked-row-text b { color: var(--warn); font-weight: var(--weight-strong); }
+.blocked-row-where { font-size: var(--font-meta); color: var(--text-dim); }
+.blocked-row-open { flex: none; font-size: var(--font-meta); color: var(--text-muted); text-decoration: none; }
+.blocked-row-open:hover,
+.blocked-row-open:focus-visible { color: var(--text); text-decoration: underline; }
