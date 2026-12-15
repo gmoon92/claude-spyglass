@@ -1276,6 +1276,11 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-sig { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text-3); font-family: var(--font-data); font-size: 11px; }
 .dh-go { color: var(--text-3); font-size: 12px; white-space: nowrap; text-align: right; }
 .dh-go::after { content: ' ›'; }
+/* 손볼 문서 행의 「고칠 점 ›」 단추 — 단추 기본 모양을 지우고 이름 단추와 같은 눌림·초점 표시(bug-02 가벼운 것). */
+button.dh-go { padding: 0; border: 0; background: transparent; font-family: inherit; cursor: pointer; }
+button.dh-go:hover { color: var(--text-1); }
+button.dh-go:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+.dh-row:has(> button.dh-go:hover) { background: var(--raised); }
 .dh-row-broad .dh-doc-name { font-weight: 500; }
 .dh-held { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-2) 0 0; font-size: 12px; color: var(--text-2); }
 /* 좁을 때는 지침 적용 중 → 손으로 한 턴 순서로 숨기고 1차 숫자(규칙대로 불린 비율)는 남긴다(시안 대조 #2). */
