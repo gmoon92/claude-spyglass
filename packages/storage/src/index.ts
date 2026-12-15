@@ -327,6 +327,18 @@ export {
   type TurnHitSummaryRow,
 } from './queries/hit-rate/turn-summary';
 
+// 고친 뒤 효과(HR6)·프로젝트 비교(HR5) 읽기 — 내용 이력(079)·사람 턴(078)·턴 요약(080)
+export {
+  countHumanTurnsByProject,
+  countDocTurnVerdicts,
+  listDocVersionChanges,
+  listDocCopies,
+  type DocEffectRange,
+  type DocVerdictCount,
+  type DocVersionChange,
+  type DocCopyRow,
+} from './queries/hit-rate/doc-effect';
+
 // 놓침 후보 판정 (5.1 HR3a, Migration 083) — 사람 턴 묶음 × 문서, 365일 요약 정리
 export {
   upsertDocVerdict,
