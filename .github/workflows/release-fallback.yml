@@ -9,6 +9,7 @@
 #     사람이 취소  → run conclusion cancelled                     (48085343448·48090913084)
 #     빌드 실패    → build 잡 failure — Intel 에서도 같이 실패하므로 다시 돌지 않는다
 #
+# main 자동 릴리스는 미배정 120초 뒤 watch가 취소 완료를 확인한 경우에도 대체한다.
 # 흐름: (auto-release 또는 release run 완료) → gate(ubuntu): 결론·build 잡·태그 확인 → release.yml 을 runner=macos-26-intel 로 호출
 #   create-release 는 이미 있는 릴리스(공개 전 draft)를 재사용하고 tap 갱신 뒤 공개한다, build 잡의 tap 가드가 이미 갱신된 버전이면 멈춘다.
 #
@@ -23,7 +24,7 @@ name: release-fallback
 on:
   workflow_run:
     workflows: [auto-release, release]
-    types: [completed]
+    types: [in_progress, completed]
 
 permissions:
   contents: write   # release.yml 이 릴리스 업로드
@@ -34,11 +35,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  watch:
+    name: Watch unassigned macOS build
+    if: >-
+      github.event.action == 'in_progress' &&
+      github.event.workflow_run.path == '.github/workflows/auto-release.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: write
+      contents: read
+    outputs:
+      fallback: ${{ steps.watch.outputs.fallback }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: bash scripts/release-queue.sh
+
   gate:
+    needs: watch
     name: Decide Intel fallback
     # push 로 시작된 run 만(사람이 workflow_dispatch 로 돌린 재빌드는 사람이 runner 를 골라 다시 돌린다).
     if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
+      !cancelled() &&
+      (needs.watch.outputs.fallback == 'true' ||
+       (github.event.action == 'completed' && github.event.workflow_run.conclusion == 'failure')) &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
@@ -53,12 +83,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           echo "[fallback] 실패한 run: $RUN_URL"
-          BUILD="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" \
-                    --jq '.jobs[] | select(.name | test("Build release assets")) | .conclusion')"
+          BUILD="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?filter=latest&per_page=100" \
+                    --jq '.jobs[] | select((.name | endswith("Build release assets (macos-latest)")) and ((.runner_id // 0) == 0)) | .conclusion')"
           echo "[fallback] build 잡 결론: ${BUILD:-없음}"
           if ! grep -qx cancelled <<<"$BUILD"; then
             echo "fallback=false" >> "$GITHUB_OUTPUT"
@@ -78,9 +109,11 @@ jobs:
 
   release:
     needs: gate
-    if: needs.gate.outputs.fallback == 'true'
+    if: "!cancelled() && needs.gate.outputs.fallback == 'true'"
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.gate.outputs.tag }}
       runner: macos-26-intel
-    secrets: inherit
+    secrets:
+      TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+      TAP_TOKEN: ${{ secrets.TAP_TOKEN }}

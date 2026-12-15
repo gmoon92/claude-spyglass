@@ -85,6 +85,15 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test packages/server/src/__tests__/read-endpoint-contract.test.ts
 
+  release-automation:
+    name: Release automation (offline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash scripts/test-release-automation.sh
+
   isolation-grep:
     name: isolation gate (grep)
     runs-on: ubuntu-latest
