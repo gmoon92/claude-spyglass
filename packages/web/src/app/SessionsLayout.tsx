@@ -5,12 +5,12 @@
  *  - 상세인지는 주소로 정한다(/sessions/:id, ADR-417 ADR-001 — 주소가 출처). store(selectedSession·rightView)는 BrowseRouteSync 가
  *    주소에 맞춰 따라오지만 첫 렌더에는 아직 비어 있어, 주소로 먼저 판단해야 직접 진입이 목록 표를 한 번 그리고 바뀌지 않는다.
  *  - 홈 칸·홈 훅(숫자 묶음·사용량·지금 볼 것)은 마운트하지 않는다 — 세션 상세로 바로 들어와도 홈 조회가 돌지 않는다.
- *  - 목록 모드: 최근 요청 표(useDashboardData({ stats:false }) → useFeedRows → useFeedFreeze). 상세 모드: #chartSection 상세
+ *  - 목록 모드: 최근 요청 표(useFeedSeed → useFeedRows → useFeedFreeze). 상세 모드: #chartSection 상세
  *    (컨텍스트 추이·세션 컨텍스트 도넛) + SessionDetailContainer. 상세에서는 표 시드(/api/requests)를 읽지 않는다.
  *  - 프로젝트 선택(store selectedProject)은 이 화면의 목록·「모든 세션」 표만 좁힌다(컨펌 K2 — 홈은 읽지 않는다).
  *  - '/sessions' ↔ '/sessions/:id' 는 같은 Route element 를 공유해 다시 마운트되지 않는다(App.tsx).
  *
- * 의존성: app/browse(use-sessions-seed·use-projects·use-dashboard-data·use-detail-chart-data·use-feed-rows·ChartActions·chart-tokens),
+ * 의존성: app/browse(use-sessions-seed·use-projects·use-feed-seed·use-detail-chart-data·use-feed-rows·ChartActions·chart-tokens),
  *   features/browse(BrowseSidebar·project-sessions·project-filter), features/session-detail, features/dashboard(ContextChart·use-feed-freeze).
  * 호출 흐름: App → AppRoutes → <Route element={<SessionsLayout/>}> → sessions · sessions/:id (.main-layout 직계 — left-panel·right-panel)
  */
@@ -41,7 +41,7 @@ import { rangeToParams } from './compute-range';
 import { SESSIONS_PATH, sessionIdFromPath, sessionPath } from './browse-route';
 import { useSessionsSeed } from './browse/use-sessions-seed';
 import { useProjects } from './browse/use-projects';
-import { useDashboardData } from './browse/use-dashboard-data';
+import { useFeedSeed } from './browse/use-feed-seed';
 import { useDetailChartData } from './browse/use-detail-chart-data';
 import { useFeedRows } from './browse/use-feed-rows';
 import { ChartActions } from './browse/ChartActions';
@@ -98,9 +98,9 @@ export function SessionsLayout(): ReactElement {
   // ── 데이터 훅 — 세션 화면 것만 ──
   const { sessionsLoading, sessionsLoadFailed } = useSessionsSeed(activeRange);
   const { projects, projectsLoading } = useProjects(activeRange, sseResyncs);
-  // 「모든 세션」 표 시드만(stats:false) — 상세에서는 표가 안 보이므로 읽지 않는다.
-  const { seedRequests, seedProject, feedLoadFailed } = useDashboardData({
-    activeRange, sseResyncs, projectFilter, feedHeadId: '', detailActive, stats: false, feed: !detailActive,
+  // 「모든 세션」 표 시드 — 상세에서는 표가 안 보이므로 읽지 않는다.
+  const { seedRequests, seedProject, feedLoadFailed } = useFeedSeed({
+    activeRange, sseResyncs, projectFilter, enabled: !detailActive,
   });
   // 세션 상세 차트(컨텍스트 추이·세션 도넛) — turns 는 SessionDetailContainer 가 받아 onDetailData 로 올린다.
   const {

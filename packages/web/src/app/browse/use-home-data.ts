@@ -8,7 +8,7 @@
  *    「토큰」 칸 = 오늘 토큰 4종(/api/dashboard?from=오늘 자정)·캐시 적중률(/api/stats/cache?오늘).
  *    홈은 늘 모든 프로젝트(K2) — project 를 붙이지 않는다.
  *  - 다시 읽기: 기간이 바뀌면 기간 몫만, SSE 재연결(resyncs)이면 전부, 새 요청이 들어오면(liveKey) 1.5초 모아 전부.
- *  - 예전 useDashboardData(기간 하나로 요약·캐시·도넛을 다 읽음)를 홈에서 쓰지 않는다 — 요약·캐시가 기간을 따라가
+ *  - 예전 useDashboardData(5.2 에서 걷어냄 — 기간 하나로 요약·캐시·도넛을 다 읽음)를 홈에서 쓰지 않는다 — 요약·캐시가 기간을 따라가
  *    머리의 「오늘」·「최근 30분」 과 어긋났다.
  *
  * 의존성: api/fetchers(fetchDashboard·fetchCacheStats), features/dashboard/metrics-fetchers(fetchModelUsage),

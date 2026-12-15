@@ -8,7 +8,7 @@
  *  - 기간 단추를 따르는 카드라 머리에 그 기간을 적는다(B1·D2).
  *
  * 의존성: components/render/model(ModelChip)·model-classify(modelClassOf), react-i18next.
- * 호출 흐름: HomeLayout → useDashboardData(donutModel = GET /api/metrics/model-usage?기간) → <ModelUsageBars rows periodLabel/>
+ * 호출 흐름: HomeLayout → useHomeData(GET /api/metrics/model-usage?기간) → <ModelUsageBars rows periodLabel/>
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
