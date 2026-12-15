@@ -4,7 +4,7 @@
  * 목적: 고주기 SSE(new_request 5-20/s) 갱신 시 불필요 re-render 를 줄이려고 도입한 메모화가
  *   (1) 실제로 React.memo 로 배치됐고, (2) 출력(동작)을 바꾸지 않음을 회귀로 고정한다.
  *
- * 검증 대상(근거: BrowseLayout 만 sse-store 를 구독 → `sessions` 갱신마다 Sidebar+Chart re-render):
+ * 검증 대상(근거: 세션 화면(SessionsLayout)이 sse-store 를 구독 → `sessions` 갱신마다 Sidebar+Chart re-render):
  *   - components/Chart.Chart      = React.memo(ChartImpl)         — 캔버스 effect/ResizeObserver churn 차단.
  *   - features/browse Sidebar 내부 = React.memo(ProjectList)       — projects 불변 시 프로젝트 행 재계산 회피.
  *   - BrowseLayout 의 timelineBuckets = 모듈 상수(안정 ref) → memo(Chart) shallow 비교 유효.
@@ -143,12 +143,12 @@ describe('render-perf: RequestRow memo + opts 안정 ref', () => {
 
   it('인라인 opts 객체는 매 렌더 새 신원(memo 무력) / 안정 ref 는 동일 신원(memo 유효)', () => {
     const onGotoSession = () => {};
-    // 인라인 리터럴(과거 BrowseLayout 패턴) — 매 렌더 새 객체.
+    // 인라인 리터럴(과거 BrowseLayout(5.2 4a-1 전) 패턴) — 매 렌더 새 객체.
     const inlineA = { showSession: true, onGotoSession };
     const inlineB = { showSession: true, onGotoSession };
     expect(inlineA).not.toBe(inlineB); // shallow 비교 실패 → 200행 전부 재렌더
 
-    // useMemo 안정 ref(현 BrowseLayout feedRowOpts) — deps 불변 시 동일 객체.
+    // useMemo 안정 ref(현 SessionsLayout feedRowOpts) — deps 불변 시 동일 객체.
     const STABLE = { showSession: true, onGotoSession };
     expect(STABLE).toBe(STABLE); // memo 가 변경 없는 행을 skip
   });

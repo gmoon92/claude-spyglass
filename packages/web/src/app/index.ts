@@ -12,7 +12,8 @@ export { AppRail, RAIL_PAGES, pathToRailPage, railPath, type AppRailProps, type 
 export { AppStatusBar, type AppStatusBarProps } from './AppStatusBar';
 export { ErrorBanner, type ErrorBannerProps } from './ErrorBanner';
 export { DashboardWarning, SHALLOW_FIX_COMMAND, type DashboardWarningProps } from './DashboardWarning';
-export { BrowseLayout } from './BrowseLayout';
+export { HomeLayout } from './HomeLayout';
+export { SessionsLayout } from './SessionsLayout';
 export { MetaDocsLayout } from './MetaDocsLayout';
 export { SettingsLayout } from './SettingsLayout';
 export {

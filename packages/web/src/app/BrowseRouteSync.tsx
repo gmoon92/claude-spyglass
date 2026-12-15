@@ -6,10 +6,10 @@
  *    rightView='detail' 을 그 주소에 맞춘다. store 는 기존 소비자(RequestRow·키보드 단축키·상세 컨테이너)를 한 번에
  *    바꾸지 않으려고 주소를 따라가는 파생값으로 남긴다.
  *  - 옛 주소 /?session=<id> 는 /sessions/<id> 로 바꿔 보낸다(replace — 뒤로 가기에 옛 주소가 남지 않게).
- *  - 화면에서 세션을 고르거나 상세를 닫으면(store 변경 — 클릭·ESC) 주소를 /sessions/<id> 또는 / 로 옮긴다.
+ *  - 화면에서 세션을 고르거나 상세를 닫으면(store 변경 — 클릭·ESC) 주소를 /sessions/<id> 또는 /sessions 로 옮긴다.
  *    고정 경로를 다시 쓰는 것이 아니라 "사용자가 고른 것" 을 주소에 남기는 것이라 CON-002 와 부딪히지 않는다 —
  *    주소와 같으면 아무것도 하지 않아 주소 → store → 주소 고리가 생기지 않는다.
- *    4.17 에는 세션 목록 화면이 없어 상세를 닫으면 /sessions 가 아니라 / 로 간다(목록은 4.18).
+ *    상세를 닫으면 세션 목록(/sessions)으로 간다 — 「← 모든 세션」 과 Esc 는 같은 동작(5.2 D1).
  *  - 홈 앵커(/#limits 등, browse-route.ts HOME_ANCHORS): 그 칸이 그려지면 스크롤한다. 데이터가 늦게 와 칸이
  *    나중에 생길 수 있어 몇 초 동안 프레임마다 다시 찾는다.
  *  - /sessions/:id?turn=<턴>(문서 건강 근거 턴): 세션을 열고 store.turnFocus 에 그 턴을 단다 — 상세가 그 턴을 고른다.
@@ -22,7 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
 import { pathToAppMode } from './app-mode-route';
-import { legacySessionId, scrollToAnchor, sessionIdFromPath, sessionPath, turnIdFromSearch } from './browse-route';
+import { SESSIONS_PATH, legacySessionId, scrollToAnchor, sessionIdFromPath, sessionPath, turnIdFromSearch } from './browse-route';
 
 /** 앵커 칸이 그려지기를 기다리는 최대 프레임 수(약 3초 @60fps). */
 const ANCHOR_WAIT_FRAMES = 180;
@@ -70,7 +70,7 @@ export function BrowseRouteSync(): null {
     const current = sessionIdFromPath(location.pathname);
     const open = rightView === 'detail' && selectedSession ? selectedSession : null;
     if (open && current !== open) navigate(sessionPath(open));
-    else if (!open && current) navigate('/');
+    else if (!open && current) navigate(SESSIONS_PATH);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSession, rightView]);
 

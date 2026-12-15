@@ -1,12 +1,12 @@
 /**
- * 홈(BrowseLayout) — 서버가 받은 기록이 전혀 없으면 시작하기 3단계가 차트·최근 요청 자리를 대신한다(F07).
+ * 홈(HomeLayout) — 서버가 받은 기록이 전혀 없으면 시작하기 3단계가 차트·최근 요청 자리를 대신한다(F07).
  * 기록이 한 번이라도 있으면 지금 홈 그대로.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { BrowseLayout } from '../BrowseLayout';
+import { HomeLayout } from '../HomeLayout';
 import { useSSEStore } from '../../stores/sse-store';
 import { statusEnvelope } from '../../test-support/status-fixture';
 import { ensureDom } from '../../test-support/ensure-dom';
@@ -47,7 +47,7 @@ afterEach(() => {
 });
 
 async function mount(): Promise<void> {
-  await act(async () => { root.render(<MemoryRouter initialEntries={['/']}><BrowseLayout /></MemoryRouter>); });
+  await act(async () => { root.render(<MemoryRouter initialEntries={['/']}><HomeLayout /></MemoryRouter>); });
   for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
 }
 
@@ -56,7 +56,7 @@ describe('홈 시작하기', () => {
     hasRecords = false;
     await mount();
     expect(container.querySelector('.getting-started')).not.toBeNull();
-    expect(container.querySelector('[data-testid="browse-main"]')?.className).toContain('right-panel--setup');
+    expect(container.querySelector('[data-testid="home-main"]')?.className).toContain('right-panel--setup');
   });
   it('시작하기 상태에서는 지금 볼 것(활동 중·막힌 곳·손볼 문서 0 줄)을 그리지 않는다(F2)', async () => {
     hasRecords = false;
@@ -105,6 +105,6 @@ describe('홈 시작하기', () => {
     hasRecords = true;
     await mount();
     expect(container.querySelector('.getting-started')).toBeNull();
-    expect(container.querySelector('[data-testid="browse-main"]')?.className).toBe('right-panel');
+    expect(container.querySelector('[data-testid="home-main"]')?.className).toBe('right-panel');
   });
 });

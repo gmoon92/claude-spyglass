@@ -70,7 +70,7 @@ export function useFirstRecordNotice(show: boolean): { visible: boolean; dismiss
 
 /** 닫으면 초점을 홈 첫 카드(사용량·지금 볼 것 자리)로, 없으면 본문으로 — 연 단추가 없는 띠라 대상을 정해 둔다(F5). */
 const focusHomeFirstCard = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>('[data-home-primary]') ?? document.querySelector<HTMLElement>('[data-testid="browse-main"]');
+  document.querySelector<HTMLElement>('[data-home-primary]') ?? document.querySelector<HTMLElement>('[data-testid="home-main"]');
 
 export function FirstRecordNotice({ onClose }: { onClose: () => void }): ReactElement {
   const { t } = useTranslation();

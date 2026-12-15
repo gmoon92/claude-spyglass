@@ -3,7 +3,7 @@
  *
  * 책임:
  *  - URL 이 화면 상태의 단일 출처다(ADR-001 결정 1). 세션 상세 주소 /sessions/:id 를 만들고 읽는다.
- *    4.17 에는 세션 목록 화면이 없어 /sessions/:id 는 지금 탐색 화면에서 상세를 연다(목록 /sessions 는 4.18).
+ *    세션 화면(목록 + 「모든 세션」 표)은 /sessions, 상세는 /sessions/:id — 둘 다 SessionsLayout(5.2 4a-1).
  *  - 옛 주소 /?session=<id>(메뉴 막대가 4.17 이전에 보내던 모양)를 세션 id 로 읽는다 — BrowseRouteSync 가 바꿔 보낸다.
  *  - 홈 앵커: 한도 칸은 /#limits. 칸 컴포넌트(F04 웹)는 id={HOME_ANCHORS.limits} 를 달기만 하면 된다.
  *    scrollToAnchor 는 그 요소가 그려져 있으면 스크롤한다(없으면 false — 호출처가 다음 프레임에 다시).
@@ -12,6 +12,10 @@
  * 호출 흐름: BrowseRouteSync(주소 ↔ store) · 데스크톱 메뉴 막대(같은 모양의 주소를 연다 — desktop tray-state.js)
  */
 
+/** 세션 화면(목록 + 「모든 세션」 표) 경로 — 상세를 닫으면(← · Esc) 여기로 간다(D1). */
+export const SESSIONS_PATH = '/sessions';
+/** 세션 화면 경로 패턴(React Router). */
+export const SESSIONS_ROUTE = 'sessions';
 /** 세션 상세 경로 패턴(React Router). */
 export const SESSION_ROUTE = 'sessions/:id';
 
