@@ -20,6 +20,7 @@
  * 호출 흐름: 문서 건강 화면 → useDocsHealth({ from, to, project }) → fetchDocsHealth → parseDocsHealth
  *   → 화면이 deriveDocsHealthState·ruleRatio 로 상태와 숫자를 고른다.
  */
+import { sharedRead } from './shared-read';
 import { useCallback, useEffect, useState } from 'react';
 
 // ── 상수 ──────────────────────────────────────────────────────────────────────
@@ -490,10 +491,14 @@ function retryAfter(v: unknown): number {
   return Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, Math.round(v)));
 }
 
-export async function readDocsHealth(q: DocsHealthQuery, signal?: AbortSignal): Promise<DocsHealthRead | null> {
+export function readDocsHealth(q: DocsHealthQuery, signal?: AbortSignal): Promise<DocsHealthRead | null> {
+  return sharedHealth(buildUrl(q), signal);
+}
+
+const sharedHealth = sharedRead<DocsHealthRead>(async (url, signal) => {
   try {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    const res = await fetch(buildUrl(q), { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    const res = await fetch(url, { signal: AbortSignal.any([signal, timeout]) });
     if (!res.ok) return null;
     const json = (await res.json()) as { success?: boolean; status?: unknown; data?: unknown; retry_after_ms?: unknown };
     if (!json.success) return null;
@@ -504,7 +509,7 @@ export async function readDocsHealth(q: DocsHealthQuery, signal?: AbortSignal): 
   } catch {
     return null;
   }
-}
+});
 
 /** GET /api/docs-health → DocsHealth(지난 값 포함). 계산 중이거나 실패면 null — 값이 없다. */
 export async function fetchDocsHealth(q: DocsHealthQuery, signal?: AbortSignal): Promise<DocsHealth | null> {

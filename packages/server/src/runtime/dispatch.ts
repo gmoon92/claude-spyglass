@@ -161,6 +161,7 @@ export async function handleRequest(req: Request, db: SpyglassDatabase): Promise
           css: 'text/css',
           svg: 'image/svg+xml',
           ico: 'image/x-icon',
+          woff2: 'font/woff2',
           // P4-10/P1-02 §4: Vite sourcemap(dist/assets/index-<hash>.js.map) 산출됨.
           // octet-stream 으로 서빙되면 브라우저가 sourcemap 로드를 거부할 수 있음.
           map: 'application/json',

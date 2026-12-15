@@ -14,6 +14,7 @@
  *  - 대시보드 상태 한 줄(D1) → useStatus() → overall 로 점 색, level!=ok 항목의 statusReasonKey 문구, fix 로 이동.
  *  - 설정 한 장(C1, features/settings/SettingsSheet) → useStatus({ keepLastOnError: true }), findStatusItem·statusReasonKey.
  */
+import { sharedRead } from './shared-read';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 // ── 타입 ──────────────────────────────────────────────────────────────────────
@@ -223,10 +224,16 @@ const DEFAULT_INTERVAL_MS = 60_000;
  * GET /api/status → StatusPayload. 실패(HTTP 오류·!success·형식 오류·abort)는 null.
  * @param fresh 서버 10초 캐시를 건너뛰고 새로 판정(?fresh=1) — 사용자가 [다시 확인] 을 눌렀을 때.
  */
-export async function fetchStatus(signal?: AbortSignal, fresh = false): Promise<StatusPayload | null> {
+export function fetchStatus(signal?: AbortSignal, fresh = false): Promise<StatusPayload | null> {
+  return fresh ? readStatus(`${STATUS_PATH}?fresh=1`, signal) : sharedStatus(STATUS_PATH, signal);
+}
+
+const sharedStatus = sharedRead(readStatus);
+
+async function readStatus(url: string, signal?: AbortSignal): Promise<StatusPayload | null> {
   try {
     const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
-    const res = await fetch(fresh ? `${STATUS_PATH}?fresh=1` : STATUS_PATH, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!res.ok) return null;
     const json = (await res.json()) as { success?: boolean; data?: unknown };
     if (!json.success) return null;
