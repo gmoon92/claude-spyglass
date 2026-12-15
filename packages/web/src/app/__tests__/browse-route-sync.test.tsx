@@ -4,8 +4,8 @@
  * 단정 — 주소가 출처, store(selectedSession·rightView)는 주소를 따라간다(기존 소비자는 그대로 store 를 읽는다):
  *   - /sessions/:id 로 들어오면(새로고침·메뉴 막대·링크) 그 세션 상세가 열린다.
  *   - 옛 /?session=<id> 는 /sessions/<id> 로 바꿔 보낸다(replace — 뒤로 가기에 옛 주소가 남지 않게).
- *   - 화면에서 세션을 고르면(store) 주소가 /sessions/<id> 가 되고, 상세를 닫으면(ESC 등) 홈(/)으로 간다.
- *     4.17 에는 세션 목록 화면이 없어 ESC 는 /sessions 가 아니라 / 로 간다(ADR-001 "/sessions 는 4.18").
+ *   - 화면에서 세션을 고르면(store) 주소가 /sessions/<id> 가 되고, 상세를 닫으면(← · ESC) 세션 목록(/sessions)으로 간다
+ *     (5.2 D1 — 홈·세션 화면을 나눈 뒤 「← 모든 세션」 과 Esc 는 같은 동작).
  *   - 뒤로 가기로 / 가 되면 상세가 닫힌다.
  *   - 다른 화면(/settings 등)에 있을 때 store 가 바뀌어도 주소를 건드리지 않는다.
  *   - 옛 /meta-docs 는 /docs 로 바꿔 보낸다.
@@ -92,10 +92,17 @@ describe('BrowseRouteSync — 화면에서 고르기·닫기 → 주소', () => 
     expect(useAppStore.getState().selectedSession).toBe('s1');
   });
 
-  it('상세를 닫으면(ESC 와 같은 store 변경) 홈으로', () => {
+  it('상세를 닫으면(ESC 와 같은 store 변경) 세션 목록(/sessions)으로', () => {
     mount(['/sessions/abc']);
     act(() => useAppStore.setState({ selectedSession: null, rightView: 'default' }));
-    expect(where).toBe('/');
+    expect(where).toBe('/sessions');
+  });
+
+  it('뒤로 가기로 /sessions 가 되면 상세가 닫힌다(목록은 그대로)', () => {
+    mount(['/sessions', '/sessions/abc'], 1);
+    act(() => go(-1));
+    expect(where).toBe('/sessions');
+    expect(useAppStore.getState()).toMatchObject({ selectedSession: null, rightView: 'default' });
   });
 
   it('다른 화면에서는 store 가 바뀌어도 주소를 건드리지 않는다', () => {
