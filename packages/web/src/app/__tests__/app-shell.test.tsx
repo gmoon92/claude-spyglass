@@ -42,7 +42,18 @@ describe('AppShell — chrome 마운트', () => {
       expect(html).toContain(`data-rail-page="${page}"`);
     }
     // 화면 칸 안에 기존 레이아웃 그리드(.main-layout)가 들어간다 — 레일 열 없이.
-    expect(at('class="main-layout"')).toBeGreaterThan(at('class="product-view"'));
+    expect(at('class="main-layout')).toBeGreaterThan(at('class="product-view"'));
+  });
+
+  it('홈은 왼쪽 패널이 없어 .main-layout 이 한 칸(main-layout--single)이고 접기 단추가 없다 — 세션 화면은 두 칸·접기 단추(5.2 4a-1)', () => {
+    const home = renderShell(<div />, '/');
+    expect(home).toContain('class="main-layout main-layout--single"');
+    expect(home).not.toContain('id="btnPanelCollapse"');
+    for (const path of ['/sessions', '/sessions/abc']) {
+      const html = renderShell(<div />, path);
+      expect(html).toContain('class="main-layout"');
+      expect(html).toContain('id="btnPanelCollapse"');
+    }
   });
 
   it('상단 줄에 제품 이름과 도움말 단추 — 꼬리말(.footer)은 없다(도움말은 상단 줄로)', () => {

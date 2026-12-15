@@ -30,7 +30,7 @@ const NAME_KEYS: Record<RailPage, string> = { home: 'ui:rail.home', sessions: 'u
 
 const under = (path: string, base: string): boolean => path === base || path.startsWith(`${base}/`);
 
-/** 주소 → 레일 칸. 4.17 은 세션 목록 화면이 없어 '/sessions/:id'(지금 탐색 화면의 상세)도 세션 칸. */
+/** 주소 → 레일 칸. '/sessions'(목록)·'/sessions/:id'(상세)는 세션 칸. */
 export function pathToRailPage(pathname: string): RailPage {
   if (under(pathname, '/sessions')) return 'sessions';
   if (under(pathname, ROUTE_PATHS.metadocs) || under(pathname, LEGACY_METADOCS_PATH)) return 'docs';
@@ -38,7 +38,7 @@ export function pathToRailPage(pathname: string): RailPage {
   return 'home';
 }
 
-/** 레일 칸 → 주소. 세션 칸은 마지막으로 연 세션 상세로(없으면 '/sessions' — 4.17 은 홈과 같은 탐색 화면). */
+/** 레일 칸 → 주소. 세션 칸은 마지막으로 연 세션 상세로(없으면 세션 목록 '/sessions'). */
 export function railPath(page: RailPage, lastSession: string | null): string {
   switch (page) {
     case 'sessions': return lastSession ? sessionPath(lastSession) : '/sessions';

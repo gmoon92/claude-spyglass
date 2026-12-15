@@ -8,6 +8,7 @@
 //   AppRoutes  — Routes 정의(테스트 진입점: MemoryRouter 로 감싸 경로별 레이아웃 마운트 검증).
 //   AppModeSync— URL → app-store.appMode 단방향 동기(applyAppMode 의 선언적 대체, app-mode-route SSoT).
 //   BrowseRouteSync — 세션 상세 주소(/sessions/:id)·홈 앵커 ↔ 탐색 화면 상태(ADR-417 ADR-001).
+//   HomeLayout('/')·SessionsLayout('/sessions'·'/sessions/:id') — 5.2 4a-1 에서 BrowseLayout 을 둘로 갈랐다.
 //
 // init 순서(tasks.json verify §2: store hydrate → 라우터 마운트 → SSE 연결):
 //   1) store hydrate: app-store persist 미들웨어가 모듈 로드 시 자동 복원(activeRange). 별도 호출 불요.
@@ -28,14 +29,15 @@ import {
 import { useAppStore } from '../stores/app-store';
 import { useRetention } from '../lib/retention';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, pathToAppMode } from './app-mode-route';
-import { SESSION_ROUTE } from './browse-route';
+import { SESSION_ROUTE, SESSIONS_ROUTE } from './browse-route';
 import { BrowseRouteSync } from './BrowseRouteSync';
-import { BrowseLayout } from './BrowseLayout';
+import { HomeLayout } from './HomeLayout';
+import { SessionsLayout } from './SessionsLayout';
 import { AppShell } from './AppShell';
 
 // Chunk-6 지연 로딩(감사 §1) — MetaDocs/Settings 는 SSE 무관·사용자 탐색 시에만 진입하므로
 //   메인 번들에서 분리해 별도 청크로 lazy fetch 한다(browse 초기 로드 경량화). named export →
-//   default 로 래핑(React.lazy 계약). BrowseLayout 은 기본/폴백 경로라 동기 유지(분리 이득 낮음).
+//   default 로 래핑(React.lazy 계약). 홈·세션 레이아웃은 기본/폴백 경로라 동기 유지(분리 이득 낮음).
 const MetaDocsLayout = lazy(() => import('./MetaDocsLayout').then((m) => ({ default: m.MetaDocsLayout })));
 const SettingsLayout = lazy(() => import('./SettingsLayout').then((m) => ({ default: m.SettingsLayout })));
 
@@ -90,7 +92,8 @@ export function LegacyMetaDocsRedirect(): ReactElement {
 
 /**
  * Routes 정의(테스트 진입점). 라우터 컨텍스트(Browser/Memory)는 호출처가 제공한다.
- *   '/'·'/sessions/:id'·그 외 → BrowseLayout(경로 없는 레이아웃 라우트 하나 — 세션을 열고 닫아도 다시 마운트되지 않는다)
+ *   '/'·그 외       → HomeLayout(미지 경로 폴백 — main.js applyAppMode 무효값 가드 1:1)
+ *   '/sessions'·'/sessions/:id' → SessionsLayout(경로 없는 레이아웃 라우트 하나 — 세션을 열고 닫아도 다시 마운트되지 않는다)
  *   '/docs/*'      → MetaDocsLayout(4.17 문서 건강 주소, '/docs/tools' 는 [도구] 탭 자리)
  *   '/meta-docs/*' → '/docs' 로 바꿔 보냄
  *   '/settings'    → SettingsLayout
@@ -101,16 +104,17 @@ export function AppRoutes(): ReactElement {
     //   추가 마크업 없음). browse/미지 경로는 동기라 즉시 렌더(Suspense 무발화).
     <Suspense fallback={null}>
       <Routes>
-        {/* 탐색 화면 — '/'·세션 주소·미지 경로가 한 레이아웃 라우트를 공유한다. React Router 는 다른 <Route> 로
-            옮겨 가면 element 를 새로 마운트하므로(형제 라우트 = 다른 트리 위치), 각각 <Route element={<BrowseLayout/>}> 로
-            두면 세션을 열 때마다 BrowseLayout 이 다시 마운트되어 데이터를 다시 받는다. 경로 없는 부모 하나에 두면
-            자식만 바뀌고 BrowseLayout 은 그대로다(자식 element 는 없음 — BrowseLayout 이 Outlet 을 쓰지 않는다).
-            미지 경로도 여기서 BrowseLayout(main.js applyAppMode 무효값 가드 1:1, SSR 단일 렌더에서도 결정적). */}
-        <Route element={<BrowseLayout />}>
-          <Route index element={null} />
+        {/* 세션 화면 — '/sessions'·'/sessions/:id' 가 한 레이아웃 라우트를 공유한다. React Router 는 다른 <Route> 로 옮겨 가면
+            element 를 새로 마운트하므로(형제 라우트 = 다른 트리 위치), 각각 <Route element={<SessionsLayout/>}> 로 두면 세션을 열 때마다
+            SessionsLayout 이 다시 마운트되어 목록·표를 다시 받는다. 경로 없는 부모 하나에 두면 자식만 바뀌고 SessionsLayout 은 그대로다
+            (자식 element 는 없음 — SessionsLayout 이 Outlet 을 쓰지 않고 주소로 상세를 정한다). 홈 ↔ 세션은 다시 마운트돼도 된다. */}
+        <Route element={<SessionsLayout />}>
+          <Route path={SESSIONS_ROUTE} element={null} />
           <Route path={SESSION_ROUTE} element={null} />
-          <Route path="*" element={null} />
         </Route>
+        {/* 홈 — '/' 와 미지 경로(main.js applyAppMode 무효값 가드 1:1, SSR 단일 렌더에서도 결정적). */}
+        <Route index element={<HomeLayout />} />
+        <Route path="*" element={<HomeLayout />} />
         <Route path={`${ROUTE_PATHS.metadocs}/*`} element={<MetaDocsLayout />} />
         <Route path={`${LEGACY_METADOCS_PATH}/*`} element={<LegacyMetaDocsRedirect />} />
         <Route path={ROUTE_PATHS.settings} element={<SettingsLayout />} />

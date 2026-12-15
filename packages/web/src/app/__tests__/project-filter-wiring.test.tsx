@@ -1,5 +1,8 @@
 /**
- * project-filter-wiring.test.tsx — 프로젝트 선택이 대시보드 전체에 걸리는지 (프로젝트 선택 전체 적용)
+ * project-filter-wiring.test.tsx — 세션 화면의 프로젝트 선택이 목록·「모든 세션」 표를 좁히는지
+ *
+ * 5.2 4a-1·컨펌 K2: 홈은 늘 모든 프로젝트라 프로젝트 선택은 세션 화면(SessionsLayout)에만 있다. 홈 숫자 묶음
+ *   (dashboard·stats/cache·usage/today)은 세션 화면에서 읽지 않는다 — 홈이 선택을 따르지 않는 것은 home-session-split.test.
  *
  * 재현한 문제: 프로젝트를 골라도 지표·요청 유형 도넛·캐시·최근 요청 표·타임라인은 모든 프로젝트 값이었다
  *   (fetchDashboard·fetchRequests·fetchCacheStats 가 project 를 보내지 않았다). 진입 때 최근 프로젝트를
@@ -15,7 +18,8 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BrowseLayout } from '../BrowseLayout';
+import { MemoryRouter } from 'react-router-dom';
+import { SessionsLayout } from '../SessionsLayout';
 import { useAppStore } from '../../stores/app-store';
 import { useSSEStore } from '../../stores/sse-store';
 import { projectFilterOf, projectSessionIds, filterRowsByProject } from '../../features/browse/project-filter';
@@ -41,11 +45,7 @@ function stubFetch(): void {
     urls.push(url);
     const project = new URL(url, 'http://x').searchParams.get('project');
     let data: unknown = [];
-    if (url.includes('/api/dashboard')) data = {
-      project,
-      summary: { totalSessions: project ? 1 : 2, totalRequests: 0, totalTokens: 0, activeSessions: 0, avgDurationMs: null, p95DurationMs: null, errorRate: null },
-      requests: null, projects: PROJECTS, types: [], tools: [], active: [], sessions: {},
-    };
+    if (url.includes('/api/projects')) data = PROJECTS;
     else if (url.includes('/api/sessions')) data = SESSIONS;
     else if (url.includes('/api/requests')) data = project === 'beta' ? [req('rb', 'b1')] : [req('ra', 'a1'), req('rb', 'b1')];
     else if (url.includes('/api/stats/cache')) data = { hitRate: 0, cacheReadTokens: 0, cacheCreationTokens: 0, savingsTokens: 0, savingsRate: 0 };
@@ -81,22 +81,21 @@ const projectOf = (path: string) =>
 const feedIds = () =>
   [...container.querySelectorAll('#feedBody tr[data-request-id]')].map((tr) => tr.getAttribute('data-request-id'));
 
-describe('BrowseLayout — 프로젝트 필터', () => {
-  it('미선택이면 모든 프로젝트로 읽고, 진입해도 프로젝트를 자동으로 고르지 않는다', async () => {
-    await act(async () => { root.render(<BrowseLayout />); });
+describe('세션 화면 — 프로젝트 필터', () => {
+  it('미선택이면 모든 프로젝트로 읽고, 진입해도 프로젝트를 자동으로 고르지 않는다 — 홈 숫자 묶음은 읽지 않는다', async () => {
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions']}><SessionsLayout /></MemoryRouter>); });
     await flush();
     expect(useAppStore.getState().selectedProject).toBeNull();
-    expect(projectOf('/api/dashboard')).toEqual([null]);
     expect(projectOf('/api/requests')).toEqual([null]);
-    // 왼쪽 관측 카드 3장을 5.0.0 에서 뺐다 — 그 API 를 읽지 않는다.
-    expect(projectOf('/api/metrics/burn-rate')).toEqual([]);
+    for (const path of ['/api/dashboard', '/api/stats/cache', '/api/usage/today', '/api/metrics/model-usage', '/api/metrics/burn-rate']) expect(projectOf(path)).toEqual([]);
     expect(feedIds()).toEqual(['ra', 'rb']);
-    // 세션 목록은 모든 세션
+    // 세션 목록은 모든 세션, 프로젝트 목록은 /api/projects
     expect(container.querySelectorAll('[data-session-id]').length).toBe(2);
+    expect(container.querySelector('[data-project="beta"]')).not.toBeNull();
   });
 
-  it('프로젝트를 고르면 dashboard·requests·stats/cache 를 그 프로젝트로 다시 읽고, 실시간 행도 거른다', async () => {
-    await act(async () => { root.render(<BrowseLayout />); });
+  it('프로젝트를 고르면 「모든 세션」 표를 그 프로젝트로 다시 읽고, 실시간 행도 거른다', async () => {
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions']}><SessionsLayout /></MemoryRouter>); });
     await flush();
     urls = [];
     act(() => {
@@ -104,13 +103,9 @@ describe('BrowseLayout — 프로젝트 필터', () => {
     });
     await flush();
     expect(useAppStore.getState().selectedProject).toBe('beta');
-    expect(projectOf('/api/dashboard')).toContain('beta');
     expect(projectOf('/api/requests')).toContain('beta');
-    expect(projectOf('/api/stats/cache')).toContain('beta');
-    // 홈 일별 카드(5.0 F05·AS-13)는 /api/usage/today 하나로 사용량·평소 대비·14일·비싼 세션을 받는다 — 프로젝트를 따른다.
-    expect(projectOf('/api/usage/today')).toContain('beta');
-    // 왼쪽 카드 3장(토큰·캐시 적중률·활성)은 5.0.0 에서 뺐다 — 읽지 않는다.
-    for (const path of ['/api/metrics/burn-rate', '/api/metrics/cache-trend', '/api/sessions/active']) expect(projectOf(path)).toEqual([]);
+    // 홈 숫자 묶음은 이 화면에서 읽지 않는다(K2 — 홈은 프로젝트를 따르지 않는다).
+    for (const path of ['/api/dashboard', '/api/stats/cache', '/api/usage/today']) expect(projectOf(path)).toEqual([]);
     // 세션 목록 전체는 다시 읽지 않는다(왼쪽은 모든 세션에서 고른다)
     expect(urls.some((u) => new URL(u, 'http://x').pathname === '/api/sessions')).toBe(false);
     expect(feedIds()).toEqual(['rb']);
@@ -118,16 +113,10 @@ describe('BrowseLayout — 프로젝트 필터', () => {
     act(() => { useSSEStore.setState({ feed: [req('live-a', 'a1'), req('live-b', 'b1')] } as never); });
     await flush();
     expect(feedIds()).toEqual(['live-b', 'rb']);
-    // 칩이 보이고 ✕ 로 풀린다
-    expect(container.querySelector('.chart-scope')).toBeTruthy();
-    act(() => { container.querySelector<HTMLElement>('.chart-scope-clear')!.click(); });
-    await flush();
-    expect(useAppStore.getState().selectedProject).toBeNull();
-    expect(container.querySelector('.chart-scope')).toBeNull();
   });
 
   it('고른 프로젝트를 다시 누르면 풀린다', async () => {
-    await act(async () => { root.render(<BrowseLayout />); });
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions']}><SessionsLayout /></MemoryRouter>); });
     await flush();
     const click = () => act(() => {
       container.querySelector<HTMLElement>('[data-project="alpha"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));

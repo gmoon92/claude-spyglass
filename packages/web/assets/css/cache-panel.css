@@ -419,6 +419,19 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
   cursor: pointer;
 }
 .home-detail-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+/* 홈 「모든 세션의 최근 요청 →」(5.2 4a-1, 기획 H19) — 최근 요청 표는 세션 화면으로 갔다. 표 자리에 링크 한 줄. */
+.home-all-requests {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  text-decoration: none;
+}
+.home-all-requests:hover { color: var(--accent); }
+.home-all-requests:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.home-all-requests-icon { width: 12px; height: 12px; }
 .home-detail-meta { color: var(--text-3); font-size: var(--text-meta); font-family: var(--font-data); }
 /* 첫 응답 전 자리 — 실제 카드와 같은 높이로 잡아 늦게 끼어들며 아래를 밀지 않게(layout-shift). */
 .home-primary > .usage-insights--loading { display: flex; align-items: stretch; padding: 12px 14px; }

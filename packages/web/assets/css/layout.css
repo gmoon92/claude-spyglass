@@ -96,6 +96,15 @@ body {
   transition: grid-template-columns 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* 홈 화면(5.2 4a-1) — 왼쪽 패널이 없다. 내용(.right-panel)이 오른쪽 1fr 한 칸을 다 쓴다.
+   AppShell 이 렌더에서 바로 붙이는 클래스라(body[data-app-mode] 처럼 마운트 뒤가 아니다) 새로고침 때 칸이 밀리지 않는다.
+   preinit-left-panel-hidden(첫 paint 전 접힘 복원)도 홈에서는 무시한다 — 접을 패널이 없다. */
+.main-layout.main-layout--single,
+html:not(.app-ready).preinit-left-panel-hidden .main-layout.main-layout--single {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
 /* ── LEFT PANEL HIDDEN — 5라운드 회의 합의 ──────────────────────────────── */
 /* 0px hide: left-panel만 0px로 접고 rail은 그대로 노출. 재진입은 차트 헤더 좌측 단일 토글 또는 ⌘B. */
 .main-layout.left-panel-hidden {
@@ -219,6 +228,7 @@ body {
 /* ── RESPONSIVE ─────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .main-layout { grid-template-columns: 1fr; grid-template-rows: 180px 1fr; }
+  .main-layout.main-layout--single { grid-template-rows: minmax(0, 1fr); }
   .left-panel  { grid-template-rows: none; grid-template-columns: 1fr 1fr; border-right: none; border-bottom: 1px solid var(--border); }
   .charts-inner { grid-template-columns: 1fr; }
   .donut-section { border-left: none; border-top: 1px solid var(--border); }

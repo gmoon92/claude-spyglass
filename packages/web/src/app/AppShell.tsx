@@ -73,7 +73,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const activeMode = pathToAppMode(location.pathname);
   // 레일 현재 칸 — 주소가 출처(ADR-417 ADR-001). 누르면 그 화면 주소로 바로 간다(store→URL 고정 navigate 없음).
   const railPage = pathToRailPage(location.pathname);
-  // 세션 칸은 마지막으로 연 세션 상세로 — 4.17 은 세션 목록 화면이 없다.
+  // 세션 칸은 마지막으로 연 세션 상세로(없으면 세션 목록 /sessions).
   const selectedSession = useAppStore((s) => s.selectedSession);
   const [lastSession, setLastSession] = useState<string | null>(null);
   useEffect(() => { if (selectedSession) setLastSession(selectedSession); }, [selectedSession]);
@@ -124,17 +124,22 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   //   .main-layout 에 left-panel-hidden 클래스를 토글(원본 클래스 1:1).
   const [leftPanelHidden, setLeftPanelHidden] = useState(false);
   const toggleLeftPanel = useCallback(() => setLeftPanelHidden((v) => !v), []);
+  // 홈에는 왼쪽 패널이 없다(5.2 4a-1) — .main-layout 을 오른쪽 1칸으로 쓰고, 접기 단추·⌘B 는 그리지·받지 않는다.
+  //   설정 화면은 body[data-app-mode] CSS 로 같은 일을 하지만, 그 속성은 마운트 뒤 붙어 새로고침 때 칸이 밀린다(5.0.1 ST7) —
+  //   여기는 렌더에서 바로 클래스를 붙인다.
+  const homeScreen = activeMode === 'browse' && railPage === 'home';
   useEffect(() => {
     const doc = (globalThis as { document?: Document }).document;
     if (!doc) return;
     const onKey = (e: KeyboardEvent): void => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'b') return;
+      if (homeScreen) return;
       e.preventDefault();
       toggleLeftPanel();
     };
     doc.addEventListener('keydown', onKey);
     return () => doc.removeEventListener('keydown', onKey);
-  }, [toggleLeftPanel]);
+  }, [toggleLeftPanel, homeScreen]);
 
   // shallow dismiss 로컬 상태 — 초기값은 localStorage 영속분 반영(원본 applyShallowWarning dismiss 판정).
   const [shallowDismissed, setShallowDismissed] = useState<boolean>(() => readShallowDismissed());
@@ -145,7 +150,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const [helpOpen, setHelpOpen] = useState(false);
   const onHelp = useCallback(() => setHelpOpen((v) => !v), []);
   const onCloseHelp = useCallback(() => setHelpOpen(false), []);
-  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp });
+  // 「모든 세션」 표(검색·종류 필터)는 세션 화면에만 있다 — 홈에서 Esc·/·1-7 은 아무 일도 하지 않는다.
+  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: railPage === 'sessions' });
 
   const onRetry = useCallback(() => {
     // 원본 retryBtn → 재연결. SSE 컨트롤러는 자체 5초 backoff 재연결하므로, 즉시 재시도는 reload 동치.
@@ -184,9 +190,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         onCloseDone={updateFlow.onCloseDone}
       />
 
-      <div className={`main-layout${leftPanelHidden ? ' left-panel-hidden' : ''}`}>
-        {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — ⌘B 단축키와 동작 공유. */}
-        <button
+      <div className={`main-layout${homeScreen ? ' main-layout--single' : leftPanelHidden ? ' left-panel-hidden' : ''}`}>
+        {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — ⌘B 단축키와 동작 공유. 홈에는 왼쪽 패널이 없어 그리지 않는다. */}
+        {homeScreen ? null : <button
           className="sidebar-edge-toggle"
           id="btnPanelCollapse"
           type="button"
@@ -197,7 +203,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
           <svg className="ds-chevron" data-dir={leftPanelHidden ? 'right' : 'left'} aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M7.5 2L3.5 6L7.5 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        </button>
+        </button>}
         {/* 콘텐츠 슬롯 — AppRoutes(좌/우 패널 레이아웃). */}
         {children}
       </div>

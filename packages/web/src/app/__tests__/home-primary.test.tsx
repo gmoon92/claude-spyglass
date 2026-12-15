@@ -3,11 +3,13 @@
  *  - 사용량 카드(평소 대비·14일 막대·비싼 세션)와 "지금 볼 것" 이 맨 위 — 옛 요약(요청 추이·모델 원형·캐시)보다 앞.
  *  - 원 토큰·캐시 적중률·요청 추이·모델 원형은 '자세히' 접힘 아래. 기본은 접힘, 펼친 상태는 기억한다.
  *  - 세션 상세(세션 선택)의 차트 접기는 그대로(spyglass.chart-collapsed).
+ *  - 5.2 4a-1: 홈은 HomeLayout('/') 하나 — 최근 요청 표 대신 「모든 세션의 최근 요청」 링크(/sessions).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BrowseLayout } from '../BrowseLayout';
+import { MemoryRouter } from 'react-router-dom';
+import { HomeLayout } from '../HomeLayout';
 import { useAppStore } from '../../stores/app-store';
 import { useSSEStore } from '../../stores/sse-store';
 
@@ -57,7 +59,7 @@ const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Nod
 
 describe('홈 1차 자리', () => {
   it('사용량 카드와 지금 볼 것이 옛 요약(차트 카드)보다 위', async () => {
-    act(() => root.render(<BrowseLayout />));
+    act(() => root.render(<MemoryRouter><HomeLayout /></MemoryRouter>));
     await flush();
     const primary = $('[data-home-primary]')!;
     expect(primary).not.toBeNull();
@@ -68,8 +70,18 @@ describe('홈 1차 자리', () => {
     expect($('#chartSection .usage-insights')).toBeNull();
   });
 
+  it('최근 요청 표는 없고 「자세히」 아래 「모든 세션의 최근 요청」 링크(/sessions) 한 줄', async () => {
+    act(() => root.render(<MemoryRouter><HomeLayout /></MemoryRouter>));
+    await flush();
+    expect($('#requestsBody')).toBeNull();
+    const link = $('[data-home-all-requests]')!;
+    expect(link.getAttribute('href')).toBe('/sessions');
+    expect(link.textContent).toContain('ui:home-detail.all-requests');
+    expect(before($('#chartSection')!, link)).toBe(true);
+  });
+
   it('자세히는 기본 접힘 — 펼치면 기억하고, 다시 열어도 펼친 채', async () => {
-    act(() => root.render(<BrowseLayout />));
+    act(() => root.render(<MemoryRouter><HomeLayout /></MemoryRouter>));
     await flush();
     const toggle = $('[data-home-detail-toggle]')!;
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
@@ -82,13 +94,13 @@ describe('홈 1차 자리', () => {
     expect(localStorage.getItem('spyglass.home-detail-open')).toBe('1');
     act(() => root.unmount());
     root = createRoot(container);
-    act(() => root.render(<BrowseLayout />));
+    act(() => root.render(<MemoryRouter><HomeLayout /></MemoryRouter>));
     await flush();
     expect($('[data-home-detail-toggle]')!.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('자세히를 연달아 누르면 누른 수대로 바뀐다(H3) — 화살표는 왼쪽 하나, 펼치면 위로', async () => {
-    act(() => root.render(<BrowseLayout />));
+    act(() => root.render(<MemoryRouter><HomeLayout /></MemoryRouter>));
     await flush();
     const toggle = $('[data-home-detail-toggle]')!;
     const seen: string[] = [];

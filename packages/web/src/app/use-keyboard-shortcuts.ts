@@ -43,8 +43,8 @@ function isTypingTarget(el: EventTarget | null): boolean {
  *   레거시는 detail 뷰면 detailSearchContainer(미결선 슬롯)를 조회해 null → no-op, 그 외 feed 검색 input 을
  *   반환했다. detail 검색박스는 결선되지 않았으므로 feed(=non-detail)에서만 포커스 대상이 존재한다.
  */
-function hasFocusableSearch(rightView: string): boolean {
-  return rightView !== 'detail';
+function hasFocusableSearch(rightView: string, feedSearch: boolean): boolean {
+  return feedSearch && rightView !== 'detail';
 }
 
 export interface KeyboardShortcutOpts {
@@ -54,13 +54,18 @@ export interface KeyboardShortcutOpts {
   onToggleHelp: () => void;
   /** ESC(모달 열림 시) → 도움말 닫기. */
   onCloseHelp: () => void;
+  /**
+   * 「모든 세션」 표(검색·종류 필터)가 있는 화면인가 — 세션 화면에서만 true(5.2 4a-1). 홈에는 표가 없어
+   * Esc·`/`·1-7 이 보이지 않는 검색어·필터를 바꾸지 않게 한다(홈에서 Esc 는 아무 일 없음). 기본 true.
+   */
+  feedSearch?: boolean;
 }
 
 /**
  * 전역 키보드 단축키 wiring — AppShell 에서 1회 마운트.
  *   `?` 도움말 토글 / `/`·⌘F 검색 포커스 / 1-7 필터 / ESC 우선순위 체인.
  */
-export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp }: KeyboardShortcutOpts): void {
+export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch = true }: KeyboardShortcutOpts): void {
   useEffect(() => {
     const doc = (globalThis as { document?: Document }).document;
     if (!doc) return;
@@ -68,14 +73,14 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp }: Ke
     function focusActiveSearch(): void {
       const s = useAppStore.getState();
       // 포커스 대상 검색박스가 존재하는 뷰에서만 신호를 보낸다(detail 미결선 슬롯 → no-op, 레거시 동치).
-      if (!hasFocusableSearch(s.rightView)) return;
+      if (!hasFocusableSearch(s.rightView, feedSearch)) return;
       s.requestSearchFocus();
     }
 
     // 1-7 → 활성 뷰의 필터 갱신(레거시 triggerFilterByIndex — 버튼 click 대신 controlled action).
     function triggerFilterByIndex(idx: number): void {
       const key = KEYBOARD_FILTER_KEYS[idx];
-      if (!key) return;
+      if (!key || !feedSearch) return;
       const s = useAppStore.getState();
       if (s.rightView === 'detail') s.setDetailFilter(key);
       else s.setFeedFilter(key);
@@ -95,7 +100,7 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp }: Ke
       // 검색어가 있으면 클리어만 수행 — 레거시는 "검색 input 존재(=feed 뷰) && input.value" 였다.
       //   store 전환: 포커스 가능한 검색박스가 있는 뷰(hasFocusableSearch)에서만 searchQuery 클리어 분기.
       //   detail 뷰는 input 미존재라 이 분기를 건너뛰고 곧장 detail 닫기로 간다(레거시 1:1).
-      if (hasFocusableSearch(s.rightView) && s.searchQuery) {
+      if (hasFocusableSearch(s.rightView, feedSearch) && s.searchQuery) {
         s.setSearchQuery('');
         return;
       }
@@ -136,5 +141,5 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp }: Ke
 
     doc.addEventListener('keydown', onKey);
     return () => doc.removeEventListener('keydown', onKey);
-  }, [helpOpen, onToggleHelp, onCloseHelp]);
+  }, [helpOpen, onToggleHelp, onCloseHelp, feedSearch]);
 }
