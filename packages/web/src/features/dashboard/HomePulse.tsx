@@ -20,7 +20,7 @@ import { useDocsToFix } from '../topbar/use-top-data';
 
 const K = 'ui:home-pulse';
 /** 막힌 곳을 보는 창 — 활성 세션 판정(30분)보다 넉넉한 최근 1시간의 연속 실패. */
-const FRICTION_WINDOW_MS = 60 * 60 * 1000;
+export const FRICTION_WINDOW_MS = 60 * 60 * 1000;
 const POLL_MS = 60_000;
 
 type Obj = Record<string, unknown>;
