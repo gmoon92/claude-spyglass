@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { FILTER_GROUPS } from '../../components/FilterBar';
 import { DATE_RANGE_PRESETS } from '../../components/DateRangeDropdown';
+import { HOME_PERIODS } from '../../app/browse/HomeHeading';
 import { CACHE_SLICE_IDS } from '../../components/chart-data';
 import { DIAGNOSTIC_LINE_KEYS, HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
 import { GLOSSARY } from '../../app/KeyboardHelpModal';
@@ -154,6 +155,8 @@ export function dynamicValues(src: string): Record<string, string[]> {
     // TimelineMeta.tsx groupText(kind, part): 기간이 있으면 -period.
     'ui:html.timeline-meta.': ['quality', 'volume'].flatMap((k) => ['label', 'aria'].flatMap((p) => [`${k}-group-${p}`, `${k}-group-${p}-period`])),
     'ui:main.date-filter.': cross(DATE_RANGE_PRESETS, ['label', 'title']),
+    // app/browse/HomeHeading.tsx 홈 머리 기간 단추(5.2 4b-3): t(`ui:home-period.${v}`).
+    'ui:home-period.': [...HOME_PERIODS],
     // cache-stats ratioLabel — 읽기 70% 이상 stable, 아니면 building.
     'ui:cache-panel.ratio.': ['stable', 'building'],
     'ui:status.': statusIds(KNOWN_REASONS),
