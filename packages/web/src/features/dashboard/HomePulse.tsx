@@ -19,6 +19,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
+import { SESSIONS_PATH } from '../../app/browse-route';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
 import { Skeleton } from '../../components/Skeleton';
 import { useDocsToFix } from '../topbar/use-top-data';
@@ -156,13 +157,15 @@ export interface HomePulseViewProps {
   onOpenContextHigh?: () => void;
   /** 손볼 문서 줄 — 라우터 안에서만 링크(테스트·라우터 없는 렌더 호환). */
   docsLink?: boolean;
+  /** 활동 중 줄 — 라우터 안에서만 세션 화면 링크(H6 「1행 → 세션 화면」, 시안 pulse() 첫 줄). */
+  sessionsLink?: boolean;
   /** 첫 응답 전 — 숫자 칸은 스켈레톤(없음·모름과 다른 모양). */
   loading?: boolean;
 }
 
 /** 순수 뷰 — 한 줄 = 이름 · 숫자 · 단위(가운데점 없이 칸으로 나눈다). */
 export function HomePulseView({
-  active, blocked, docsToFix, onOpenBlocked, contextHigh, onOpenContextHigh, docsLink = false, loading = false,
+  active, blocked, docsToFix, onOpenBlocked, contextHigh, onOpenContextHigh, docsLink = false, sessionsLink = false, loading = false,
 }: HomePulseViewProps): ReactElement {
   const { t } = useTranslation();
   const value = (n: number | null, warn: boolean) =>
@@ -186,7 +189,12 @@ export function HomePulseView({
         <h2 className="home-card-title">{t(`${K}.aria`)}</h2>
         <span className="home-card-period">{t(`${K}.period`)}</span>
       </header>
-      <div className="pulse-row" data-pulse="active">{body('live', `${K}.active`, active, `${K}.unit-sessions`, false)}</div>
+      {/* 활동 중 — 다른 세 줄처럼 누를 수 있다. 세션 하나가 아니라 세션 화면(목록)으로 간다(5.2 최종 검증 F4). */}
+      {sessionsLink ? (
+        <Link className="pulse-row" data-pulse="active" to={SESSIONS_PATH}>{body('live', `${K}.active`, active, `${K}.unit-sessions`, false)}</Link>
+      ) : (
+        <div className="pulse-row" data-pulse="active">{body('live', `${K}.active`, active, `${K}.unit-sessions`, false)}</div>
+      )}
       {onOpenBlocked && blocked ? (
         <button type="button" className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)} onClick={onOpenBlocked}>
           {body('blocked', `${K}.blocked`, blocked, `${K}.unit-sessions`, true)}
@@ -226,6 +234,7 @@ export function HomePulse({ onOpenSession, refreshKey }: { onOpenSession: (sessi
       contextHigh={counts.contextHigh ?? null}
       onOpenContextHigh={firstCtx ? () => onOpenSession(firstCtx) : undefined}
       docsLink={inRouter}
+      sessionsLink={inRouter}
       loading={counts.loading}
     />
   );

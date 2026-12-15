@@ -20,7 +20,8 @@ function stubFetch(): void {
     const url = String(u);
     let data: unknown = [];
     if (url.includes('/api/dashboard')) data = {
-      summary: { totalSessions: 1, totalRequests: 0, totalTokens: 0, activeSessions: 0, avgDurationMs: null, p95DurationMs: null, errorRate: null },
+      summary: { totalSessions: 1, totalRequests: 0, totalTokens: 27_100_000, activeSessions: 0, avgDurationMs: null, p95DurationMs: null, errorRate: null,
+        tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 1_900_000, cacheRead: 24_400_000 } },
       requests: null, projects: [], types: [], tools: [], active: [], sessions: {},
     };
     else if (url.includes('/api/usage/today')) data = {
