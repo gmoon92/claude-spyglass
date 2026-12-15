@@ -134,6 +134,11 @@ export function HomePulseView({ active, blocked, docsToFix, onOpenBlocked, docsL
   );
   return (
     <section className="home-pulse" aria-label={t(`${K}.aria`)}>
+      {/* 머리에 제 기간(「지금」) — 기간 단추를 따르지 않는 카드(B1·D2·H13). */}
+      <header className="home-card-head pulse-head">
+        <span className="cache-panel-label">{t(`${K}.aria`)}</span>
+        <span className="home-card-period">{t(`${K}.period`)}</span>
+      </header>
       <div className="pulse-row" data-pulse="active">{body('live', `${K}.active`, active, `${K}.unit-sessions`, false)}</div>
       {onOpenBlocked && blocked ? (
         <button type="button" className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)} onClick={onOpenBlocked}>

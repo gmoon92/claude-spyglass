@@ -64,6 +64,10 @@ export interface DateRangeDropdownProps {
   menuRef?: RefObject<HTMLDivElement>;
   /** 메뉴(fixed) 인라인 style — 호출처가 useFloatingMenuPosition 반환값을 주입. 미주입 시 css 기본값. */
   menuStyle?: CSSProperties;
+  /** 프리셋 목록을 그리나(기본 true). 홈 머리는 프리셋을 단추로 따로 두고 이 메뉴는 직접 지정만 쓴다(5.2 4b-3). */
+  showPresets?: boolean;
+  /** 트리거 글자 — 주면 기간 이름 대신 이것(홈 「직접 지정」). */
+  triggerText?: string;
 }
 
 /**
@@ -128,6 +132,8 @@ export function DateRangeDropdown({
   triggerRef,
   menuRef,
   menuStyle,
+  showPresets = true,
+  triggerText,
 }: DateRangeDropdownProps) {
   const { t } = useTranslation();
   const listboxId = `${menuId}-listbox`;
@@ -154,10 +160,10 @@ export function DateRangeDropdown({
         aria-label={t('ui:main.date-filter.trigger-aria')}
         {...(isCustom ? {} : { title: t(`ui:main.date-filter.${selected ?? 'all'}.title`) })}
       >
-        <span className="ds-dropdown-trigger-label">{triggerLabel}</span>
+        <span className="ds-dropdown-trigger-label">{triggerText ?? triggerLabel}</span>
       </button>
       <div ref={menuRef} id={menuId} className="ds-dropdown-menu" hidden={!open} style={menuStyle}>
-        <ul id={listboxId} role="listbox" className="ds-dropdown-listbox" aria-labelledby={triggerId}>
+        {showPresets ? <ul id={listboxId} role="listbox" className="ds-dropdown-listbox" aria-labelledby={triggerId}>
           {visiblePresets(retention?.days).map((value, i) => (
             <li
               key={value}
@@ -172,7 +178,7 @@ export function DateRangeDropdown({
               {value === 'all' ? allLabel(t, retention?.days) : t(`ui:main.date-filter.${value}.label`)}
             </li>
           ))}
-        </ul>
+        </ul> : null}
         <div className="ds-dropdown-footer" role="group" aria-label={t('ui:main.date-filter.custom.label')}>
           <label className="ds-dropdown-footer-field">
             <span className="ds-dropdown-footer-label-text">{t('ui:main.date-filter.custom.from')}</span>

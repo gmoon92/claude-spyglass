@@ -47,7 +47,7 @@ export interface UsageInsightsViewProps {
  * 세션 제목 — 목록(SessionRow)·상세 머리와 같은 sessionTitleOf. 자동 입력만이면 목록과 같은 대체 문구.
  * 옛 서버(필드 없음)면 예전처럼 첫 입력 첫 줄. 모르면 null(호출처가 id 앞 8자로).
  */
-function titleOf(s: UsageSessionLike | undefined, autoLabel: string): string | null {
+export function titleOf(s: UsageSessionLike | undefined, autoLabel: string): string | null {
   if (!s) return null;
   const title = sessionTitleOf(s);
   if (title.state === 'text') return title.text;
