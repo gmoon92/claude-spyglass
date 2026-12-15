@@ -92,6 +92,8 @@ export interface FrictionRepeatTurnRow extends FrictionRepeatRow {
   last_turn_index: number | null;
   /** 가리기 별칭 '세션 n' 번호(Migration 081). 없으면 null. */
   alias_no: number | null;
+  /** 세션이 속한 프로젝트 — 좌측에서 고른 프로젝트로 카드를 좁힐 때 쓴다. 세션 행이 없으면 null. */
+  project_name: string | null;
 }
 
 export interface FrictionSummary {
@@ -257,14 +259,20 @@ export function locateRepeatTurns(db: Database, rows: FrictionRepeatRow[]): Fric
       GROUP BY turn_id
       ORDER BY turn_id`,
   );
-  const aliasQuery = db.query<{ alias_no: number | null }, [string]>('SELECT alias_no FROM sessions WHERE id = ?');
-  const bySession = new Map<string, { turns: Array<{ turn_id: string; started_at: number }>; alias: number | null }>();
+  const sessionQuery = db.query<{ alias_no: number | null; project_name: string | null }, [string]>(
+    'SELECT alias_no, project_name FROM sessions WHERE id = ?',
+  );
+  const bySession = new Map<
+    string,
+    { turns: Array<{ turn_id: string; started_at: number }>; alias: number | null; project: string | null }
+  >();
   const sessionOf = (id: string) => {
     let s = bySession.get(id);
     if (!s) {
       // getTurnsBySession 과 같은 정렬 — turn_id 순으로 모은 뒤 시작 시각으로 안정 정렬.
       const turns = turnsQuery.all(id).sort((a, b) => a.started_at - b.started_at);
-      s = { turns, alias: aliasQuery.get(id)?.alias_no ?? null };
+      const row = sessionQuery.get(id);
+      s = { turns, alias: row?.alias_no ?? null, project: row?.project_name ?? null };
       bySession.set(id, s);
     }
     return s;
@@ -290,6 +298,7 @@ export function locateRepeatTurns(db: Database, rows: FrictionRepeatRow[]): Fric
       first_turn_index: first >= 0 ? first + 1 : null,
       last_turn_index: last >= 0 ? last + 1 : null,
       alias_no: s.alias,
+      project_name: s.project,
     };
   });
 }
