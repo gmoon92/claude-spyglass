@@ -323,8 +323,10 @@ export {
 export {
   upsertTurnHitSummary,
   listTurnHitSummary,
+  listSessionTurnMisses,
   TURN_EXCERPT_MAX,
   type TurnHitSummaryRow,
+  type SessionTurnMissRow,
 } from './queries/hit-rate/turn-summary';
 
 // 고친 뒤 효과(HR6)·프로젝트 비교(HR5) 읽기 — 내용 이력(079)·사람 턴(078)·턴 요약(080)

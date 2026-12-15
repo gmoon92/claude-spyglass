@@ -31,6 +31,7 @@ import { jsonResponse, compressResponse } from './routes/_shared';
 import { sessionsRouter } from './routes/sessions';
 import { sessionSummaryRouter } from './routes/session-summary';
 import { sessionCompactionsRouter } from './routes/session-compactions';
+import { sessionMissesRouter } from './routes/session-misses';
 import { sessionsContextRouter } from './routes/sessions-context';
 import { sessionsActivityRouter } from './routes/sessions-activity';
 import { requestsRouter } from './routes/requests';
@@ -78,6 +79,7 @@ const SYNC_ROUTERS = [
   // sessionsRouter 의 /api/sessions/:id catch-all 보다 먼저 — /api/sessions/summary·/:id/summary
   sessionSummaryRouter,
   sessionCompactionsRouter,
+  sessionMissesRouter,
   sessionsContextRouter,
   sessionsActivityRouter,
   sessionsRouter,
