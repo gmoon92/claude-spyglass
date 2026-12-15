@@ -690,16 +690,54 @@ export function detectContextSaturation(
   const windowMax = getModelMaxTokens(db, row.model, row.anthropic_beta);
   const pct = windowMax > 0 ? contextTokens / windowMax : 0;
 
+  const current = detectCurrentContext(db, sessionId);
+  return {
+    stage: current.stage,
+    context_tokens: contextTokens,
+    window_max: windowMax,
+    pct,
+    threshold_warn: warnFrac,
+    threshold_critical: criticalFrac,
+    latest_context_tokens: current.latest_context_tokens,
+    latest_pct: current.latest_pct,
+    latest_at: current.latest_at,
+    latest_model: current.latest_model,
+    awaiting_post_compact: current.awaiting_post_compact,
+  };
+}
+
+/** 세션의 현재 컨텍스트 판정 — detectContextSaturation 에서 최고점(context_tokens·window_max·pct)을 뺀 것. */
+export type CurrentContextResult = Pick<
+  ContextSaturationResult,
+  'stage' | 'latest_context_tokens' | 'latest_pct' | 'latest_at' | 'latest_model' | 'awaiting_post_compact'
+>;
+
+/**
+ * 세션 1건의 "현재" 컨텍스트 판정 — 단계·압축 대기·latest_*. detectContextSaturation 의 2)·4)·5) 단계다.
+ *
+ * 세션 최고점(getMaxContextProxyForSession)을 읽지 않는다. 최고점 조회는 세션의 proxy 행을 모두 읽어 정렬해
+ * 큰 세션에서 비싸다(운영 사본 53세션 2초+, 5.2 성능 3a-2). 세션 목록 일괄 조회(GET /api/sessions/context)처럼
+ * 최고점 값을 싣지 않는 호출자가 쓴다. 최근 행 조회의 마지막 대체 단계가 '아무 행' 이라 최고점 행이 있는 세션에서는
+ * 늘 최근 행도 있다 — 그래서 결과는 detectContextSaturation 의 같은 필드와 같다.
+ *
+ * @param db DB 인스턴스
+ * @param sessionId 검사할 session id
+ */
+export function detectCurrentContext(db: Database, sessionId: string): CurrentContextResult {
+  const warnFrac = CTX_SAT_WARN_PCT / 100;
+  const criticalFrac = CTX_SAT_CRITICAL_PCT / 100;
+
   // latest_*: 최고점이 아니라 "지금" 값. 한도는 그 요청의 model 기준(최고점 요청과 모델이 다를 수 있다).
   const latest = getLatestContextProxyForSession(db, sessionId);
-  const latestTokens = latest
-    ? (latest.tokens_input ?? 0) + (latest.cache_read_tokens ?? 0) + (latest.cache_creation_tokens ?? 0)
-    : 0;
-  const latestWindowMax = latest ? getModelMaxTokens(db, latest.model, latest.anthropic_beta) : 0;
+  if (!latest) {
+    return { stage: null, latest_context_tokens: 0, latest_pct: 0, latest_at: null, latest_model: null, awaiting_post_compact: false };
+  }
+  const latestTokens = (latest.tokens_input ?? 0) + (latest.cache_read_tokens ?? 0) + (latest.cache_creation_tokens ?? 0);
+  const latestWindowMax = getModelMaxTokens(db, latest.model, latest.anthropic_beta);
   const latestPct = latestWindowMax > 0 ? latestTokens / latestWindowMax : 0;
 
-  const compactedAt = latest ? getLatestCompactionAt(db, sessionId) : null;
-  const awaitingPostCompact = latest != null && compactedAt != null && compactedAt > latest.timestamp;
+  const compactedAt = getLatestCompactionAt(db, sessionId);
+  const awaitingPostCompact = compactedAt != null && compactedAt > latest.timestamp;
 
   let stage: ContextSaturationStage = null;
   if (!awaitingPostCompact) {
@@ -709,15 +747,10 @@ export function detectContextSaturation(
 
   return {
     stage,
-    context_tokens: contextTokens,
-    window_max: windowMax,
-    pct,
-    threshold_warn: warnFrac,
-    threshold_critical: criticalFrac,
     latest_context_tokens: latestTokens,
     latest_pct: latestPct,
-    latest_at: latest?.timestamp ?? null,
-    latest_model: latest?.model ?? null,
+    latest_at: latest.timestamp,
+    latest_model: latest.model ?? null,
     awaiting_post_compact: awaitingPostCompact,
   };
 }

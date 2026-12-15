@@ -4,8 +4,9 @@
  * @description
  *   변경 이유: "세션 목록 행에 컨텍스트 사용률을 어떤 형태로 줄지" 정책 변경.
  *   사이드바는 고른 프로젝트의 세션들을 한 번에 그리므로 세션마다 /api/sessions/:id 를 부르지 않고
- *   id 묶음으로 한 번에 받는다. 판정(현재 값·임계·압축 후 측정 대기)은 metrics detectContextSaturation
- *   하나만 쓴다 — 세션 상세 도넛·배지와 같은 값.
+ *   id 묶음으로 한 번에 받는다. 판정(현재 값·임계·압축 후 측정 대기)은 metrics detectCurrentContext 를 쓴다 —
+ *   detectContextSaturation(세션 상세 도넛·배지)의 현재 값 부분과 같은 함수라 같은 값이다. 세션 최고점은 싣지 않으므로
+ *   읽지 않는다(최고점 조회가 큰 세션의 proxy 행을 모두 읽어 53세션에 2초+ 걸렸다, 5.2 성능 3a-2).
  *
  *   포함 라우트 (1개):
  *   - GET /api/sessions/context?ids=a,b,c   (최대 MAX_IDS 개)
@@ -14,10 +15,10 @@
  *
  *   `/api/sessions/:id` catch-all 보다 먼저 등록해야 한다(api.ts).
  *   소비자: web features/browse/use-sessions-context.ts → SessionRow 컨텍스트 칩.
- *   의존: @spyglass/metrics detectContextSaturation
+ *   의존: @spyglass/metrics detectCurrentContext
  */
 
-import { detectContextSaturation } from '@spyglass/metrics';
+import { detectCurrentContext } from '@spyglass/metrics';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 /** 한 번에 받을 세션 수 상한 — 사이드바 한 프로젝트 분량. 세션마다 쿼리 몇 개라 이 이상은 나눠 부른다. */
@@ -40,7 +41,7 @@ export const sessionsContextRouter: RouteHandler = (_req, db, url, path, method)
 
   const data: Record<string, SessionContextItem> = {};
   for (const id of ids) {
-    const sat = detectContextSaturation(db, id);
+    const sat = detectCurrentContext(db, id);
     if (!(sat.latest_context_tokens > 0)) continue;
     data[id] = {
       latest_pct: sat.latest_pct,
