@@ -642,8 +642,18 @@ canvas { display: block; }
 .session-requests-table { width: 100%; table-layout: fixed; }
 
 /* [원본] 탭 아래 시스템 프롬프트 라이브러리(S25). */
+/* 원본 탭 칸의 주인은 대화 원문(F7). 같은 칸 아래 라이브러리 표(S25)가 붙으면서, 대화 쪽이 flex:1(기본 0)이라
+   남는 높이만 받아 0 이 됐다(llm-input-chat.css .llm-input-body:has(.chat-room)). 그래서
+   대화 원문 = 칸 높이에서 [라이브러리에서 보기] 줄(44px)을 뺀 만큼 고정, 그 줄과 라이브러리 표는 아래로 이어져 칸이 스크롤한다.
+   1080 이하는 대화가 자기 높이로 흐르므로(llm-input-chat.css) 줄어들지만 않게 한다. */
 #detailLlmInputView { overflow-y: auto; }
+#detailLlmInputView > .llm-input-body,
+#detailLlmInputView > .detail-syslib { flex: 0 0 auto; }
+@media (min-width: 1081px) {
+  #detailLlmInputView > .llm-input-body:has(.chat-room) { height: calc(100% - 44px); min-height: 360px; }
+}
 .detail-syslib-jump { margin: 0; padding: var(--space-2) var(--space-3); }
+#detailLlmInputView > .detail-syslib-jump { flex: 0 0 44px; box-sizing: border-box; height: 44px; display: flex; align-items: center; padding-block: 0; }
 .detail-syslib-jump button {
   padding: 3px 8px; font: inherit; font-size: var(--text-meta); color: var(--text-2);
   background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
