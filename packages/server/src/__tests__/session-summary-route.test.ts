@@ -90,7 +90,8 @@ describe('GET /api/sessions/:id/turns — limit·since_turn', () => {
   it('기본 응답은 전 턴이고 meta 모양이 바뀌지 않는다', async () => {
     const b = await turns('?payload=0');
     expect(b.data.map((t) => t.turn_index)).toEqual([3, 2, 1]); // 최신 턴 먼저(기존 계약)
-    expect(b.meta).toEqual({ total: 3, prologue_count: 0 });
+    // 5.2 S21: auto_count(자르기 전 자동 턴 수)가 더해졌다 — 질문 셋은 사람 입력이라 0.
+    expect(b.meta).toEqual({ total: 3, prologue_count: 0, auto_count: 0 });
   });
 
   it('limit 은 가장 최근 N턴, since_turn 은 그 번호 다음 턴부터', async () => {
