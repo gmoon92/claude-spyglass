@@ -116,8 +116,13 @@ function escape(): void {
 const paths = (): string[] => urls.map((u) => new URL(u, 'http://x').pathname);
 const count = (p: string): number => paths().filter((x) => x === p).length;
 /** 홈 지금 볼 것의 마찰 읽기 — 세션 상세 마찰 배지(session_id=)와 구분한다. */
+// 홈 「지금 볼 것」 막힌 곳(HomePulse) — /api/friction?from=… (세션 지정 없음).
 const pulseFriction = (): number =>
-  urls.filter((u) => { const x = new URL(u, 'http://x'); return x.pathname === '/api/friction' && !x.searchParams.has('session_id'); }).length;
+  urls.filter((u) => { const x = new URL(u, 'http://x'); return x.pathname === '/api/friction' && x.searchParams.has('from') && !x.searchParams.has('session_id'); }).length;
+// 세션 목록 막힘 배지(S7, lib/friction-api.ts useFrictionBySession) — 매개변수 없는 /api/friction(서버 기본 최근 하루).
+//   세션 화면 왼쪽 목록 몫이라 /sessions/:id 에서도 읽는다. 홈 펄스 조회와는 다른 조회다.
+const listFriction = (): number =>
+  urls.filter((u) => { const x = new URL(u, 'http://x'); return x.pathname === '/api/friction' && x.search === ''; }).length;
 const projectOf = (p: string): Array<string | null> =>
   urls.filter((u) => new URL(u, 'http://x').pathname === p).map((u) => new URL(u, 'http://x').searchParams.get('project'));
 
@@ -145,7 +150,8 @@ describe('세션 상세 직접 진입 — 홈 조회가 돌지 않는다(숨은 
       expect([p, count(p)]).toEqual([p, 0]);
     }
     expect(pulseFriction()).toBe(0);
-    // 왼쪽 목록은 세션 화면 것이라 읽는다(세션 목록·프로젝트 목록).
+    // 왼쪽 목록은 세션 화면 것이라 읽는다(세션 목록·프로젝트 목록·목록 막힘 배지).
+    expect(listFriction()).toBe(1);
     expect(count('/api/sessions')).toBeGreaterThan(0);
     expect(count('/api/projects')).toBeGreaterThan(0);
   });
