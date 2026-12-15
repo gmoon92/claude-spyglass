@@ -331,17 +331,59 @@ function docUrl(docId: number, tail: string, q: DocsHealthQuery): string {
   return `/api/docs-health/docs/${docId}/${tail}${s ? `?${s}` : ''}`;
 }
 
-async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal): Promise<DocRead<T>> {
+/**
+ * 서버가 계산 중(202 computing — 문서 건강 계산을 같이 쓰는 cases·projects, 콜드 수 초)이면 retry_after_ms 마다 다시 읽고,
+ * 이만큼 넘게 기다리면 읽지 못함. 연계 흐름(features/docs-health/flow/use-docs-flow.ts COMPUTING_GIVE_UP_MS)과 같은 규칙.
+ */
+export const DOC_COMPUTING_GIVE_UP_MS = 60_000;
+const RETRY_DEFAULT_MS = 1_500;
+
+type DocReadOnce<T> = DocRead<T> | { kind: 'computing'; retryAfterMs: number };
+
+async function readDocOnce<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal): Promise<DocReadOnce<T>> {
   try {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (res.status === 404) return { kind: 'unavailable' };
     if (!res.ok) return { kind: 'unreadable' };
-    const json = (await res.json()) as { success?: boolean; data?: unknown };
-    const data = json.success ? parse(json.data) : null;
+    const json = (await res.json()) as { success?: boolean; status?: unknown; data?: unknown; retry_after_ms?: unknown };
+    if (!json.success) return { kind: 'unreadable' };
+    // 202 도 res.ok 다 — data 없는 본문을 풀어 '읽지 못함' 으로 끝내면 카드가 조용히 빠진다(bug-02, 5.1 부터).
+    if (res.status === 202 || json.status === 'computing') {
+      const retryAfterMs = isNum(json.retry_after_ms) && json.retry_after_ms > 0 ? json.retry_after_ms : RETRY_DEFAULT_MS;
+      return { kind: 'computing', retryAfterMs };
+    }
+    const data = parse(json.data);
     return data ? { kind: 'ready', data } : { kind: 'unreadable' };
   } catch {
     return { kind: 'unreadable' };
+  }
+}
+
+/** ms 기다린다. 취소되면 false. */
+function waitFor(ms: number, signal?: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(false);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** 한 번 읽고, 계산 중이면 다 될 때까지(한도 안에서) 다시 읽는다 — 호출처는 계산 중을 보지 않는다(로딩으로 남는다). */
+async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal): Promise<DocRead<T>> {
+  const started = Date.now();
+  for (;;) {
+    const r = await readDocOnce(url, parse, signal);
+    if (r.kind !== 'computing') return r;
+    if (Date.now() - started > DOC_COMPUTING_GIVE_UP_MS) return { kind: 'unreadable' };
+    if (!(await waitFor(r.retryAfterMs, signal))) return { kind: 'unreadable' };
   }
 }
 

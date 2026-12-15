@@ -310,7 +310,8 @@ function FixRow({ hit, rate, broad = false, onOpen }: { hit: RuleHit; rate: DocR
       <span role="cell" className="dh-col-num dh-faint" data-col="guided">{hit.guided_turns}</span>
       <span role="cell" className="dh-col-num" data-col="rate">{rate ? <RatioText r={rateRatio(rate)} /> : <RuleRatioText rule={hit} />}</span>
       <span role="cell" className="dh-col-num" data-col="manual">{hit.manual_turns}</span>
-      <span role="cell" className="dh-go">{broad ? t('ui:docs-health.fix.broad-go') : t('ui:docs-health.fix.go')}</span>
+      {/* 화살표가 있어 단추로 보인다 — 이름 단추와 같은 문서를 연다(bug-02 가벼운 것). */}
+      <button type="button" role="cell" className="dh-go" onClick={onOpen}>{broad ? t('ui:docs-health.fix.broad-go') : t('ui:docs-health.fix.go')}</button>
     </div>
   );
 }
