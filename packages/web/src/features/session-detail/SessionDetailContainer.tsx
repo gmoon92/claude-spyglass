@@ -151,6 +151,8 @@ export function SessionDetailContainer({
   // 옛 'syslib' 탭은 원본 탭 아래로 합쳤다.
   const detailTab = storedTab === 'syslib' ? 'llm' : storedTab;
   const setDetailTab = useAppStore((s) => s.setDetailTab);
+  // 흐름 탭 「오류 요청」·「첫 입력 전 도구 · 보기」 → 요청 탭(5.2 S19·S22). 함수가 바뀌지 않게 고정한다(TurnRow memo).
+  const showRequests = useCallback(() => setDetailTab('requests'), [setDetailTab]);
 
   const {
     turns,
@@ -332,6 +334,7 @@ export function SessionDetailContainer({
           agentSpike={agentSpike}
           spikeSamples={spikeSamples}
           onMarkerClick={setActiveTurnId}
+          onShowRequests={showRequests}
         />
         </SubagentRunsContext.Provider>
       </div>
