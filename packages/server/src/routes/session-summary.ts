@@ -14,6 +14,7 @@
  *   - 메타·토큰·스킬/에이전트/명령: @spyglass/storage getSessionSummaryCore (토큰은 365일 요약 테이블)
  *   - 컨텍스트: summarizeSessionAnomalies 의 context_saturation 중 latest_*·stage·awaiting_post_compact
  *   - 마찰: getFrictionSummary(sessionId) 의 totals·repeated_failures
+ *   - 사용량(비용 무게): getSessionUsageWeights — 세션 목록 행 usage_weight 와 같은 값(5.2 기획 D3, 사실 줄 「사용량」)
  *
  *   소비자: 허브 orca-workflow(workers.sh), 세션 turns 원문 대신 쓰는 요약 입력.
  */
@@ -22,6 +23,7 @@ import type { Database } from 'bun:sqlite';
 import {
   getFrictionSummary,
   getSessionSummaryCore,
+  getSessionUsageWeights,
   listSessionIdsForSummary,
 } from '@spyglass/storage';
 import { summarizeSessionAnomalies } from '../domain/anomaly-enricher';
@@ -30,15 +32,18 @@ import { jsonResponse, type RouteHandler } from './_shared';
 /** 목록형에서 마찰 이벤트를 세션마다 읽는 상한 — 요약 목적이라 작게 잡는다. */
 const LIST_FRICTION_LIMIT = 2000;
 
-function buildSummary(db: Database, sessionId: string, frictionLimit?: number) {
+/** weights: 목록형이 한 번에 계산해 넘긴다. 없으면 이 세션만 계산(공유 호출 목록이라 같은 값). */
+function buildSummary(db: Database, sessionId: string, frictionLimit?: number, weights?: Map<string, number>) {
   const core = getSessionSummaryCore(db, sessionId);
   if (!core) return null;
+  const usageWeight = (weights ?? getSessionUsageWeights(db, [sessionId])).get(sessionId) ?? 0;
 
   const sat = summarizeSessionAnomalies(db, sessionId).context_saturation;
   const fr = getFrictionSummary(db, { sessionId, limit: frictionLimit });
 
   return {
     ...core,
+    usage_weight: usageWeight,
     context: sat
       ? {
         stage: sat.stage ?? null,
@@ -72,7 +77,8 @@ export const sessionSummaryRouter: RouteHandler = (_req, db, url, path, method) 
       active: url.searchParams.get('active') === '1',
       limit,
     });
-    const data = ids.map((id) => buildSummary(db, id, LIST_FRICTION_LIMIT)).filter((x) => x !== null);
+    const weights = getSessionUsageWeights(db, ids);
+    const data = ids.map((id) => buildSummary(db, id, LIST_FRICTION_LIMIT, weights)).filter((x) => x !== null);
     return jsonResponse({ success: true, data, meta: { total: data.length } });
   }
 
