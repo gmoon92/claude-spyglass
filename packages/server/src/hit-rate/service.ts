@@ -34,6 +34,8 @@ export interface DocsHealthRange {
   from: number;
   to: number;
   project?: string;
+  /** 세션 하나로 좁힌다 — 턴별 놓침의 실시간 구간(hit-rate/session-misses)만 쓴다. 문서 건강 캐시 키에는 넣지 않는다. */
+  session?: string;
 }
 
 export interface RuleMissesResult {
@@ -326,7 +328,7 @@ function judgeRange(
 ): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[] } {
   const rules = collectRules(db);
   const manualOnly = listManualOnlyDocNames(db);
-  const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project });
+  const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project, sessionId: range.session });
 
   const prompts = events.prompts.map((p) => ({
     session_id: p.session_id,

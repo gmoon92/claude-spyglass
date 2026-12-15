@@ -27,6 +27,8 @@ export interface HitRateRange {
   toTs: number;
   /** 세션 project_name(별칭 포함)으로 좁힌다. */
   project?: string;
+  /** 세션 하나로 좁힌다 — 턴별 놓침의 실시간 구간(server hit-rate/session-misses). requests(session_id, …) 색인을 탄다. */
+  sessionId?: string;
 }
 
 export interface HitRatePromptRow {
@@ -90,7 +92,7 @@ function hookField(payloadText: string | null, pick: (j: Record<string, unknown>
   }
 }
 
-/** 기간·프로젝트 조건 — requests 별칭 r, sessions 별칭 s. */
+/** 기간·프로젝트·세션 조건 — requests 별칭 r, sessions 별칭 s. */
 function whereRange(db: Database, range: HitRateRange): { sql: string; params: (string | number)[] } {
   const conds = ['r.turn_id IS NOT NULL', 'r.timestamp >= ?', 'r.timestamp <= ?'];
   const params: (string | number)[] = [range.fromTs, range.toTs];
@@ -98,6 +100,10 @@ function whereRange(db: Database, range: HitRateRange): { sql: string; params: (
     const m = projectNameIn(db, 's.project_name', range.project);
     conds.push(m.sql);
     params.push(...m.params);
+  }
+  if (range.sessionId) {
+    conds.push('r.session_id = ?');
+    params.push(range.sessionId);
   }
   return { sql: conds.join(' AND '), params };
 }
