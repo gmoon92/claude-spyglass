@@ -133,7 +133,7 @@ function makeSandbox(): Sandbox {
   writeExec(join(bin, 'pgrep'), '#!/bin/sh\nif [ -n "$FAKE_PGREP_HIT" ]; then echo "$FAKE_PGREP_HIT"; exit 0; fi\nexit 1\n');
 
   // 스크립트 저장소 — 실제 스크립트·템플릿 + 가짜 빌드, 태그 v9.9.9
-  for (const s of ['release-local.sh', 'update-tap.sh', 'bump-version.sh']) {
+  for (const s of ['release-local.sh', 'release-notes.sh', 'update-tap.sh', 'bump-version.sh']) {
     cpSync(join(PROJECT_ROOT, 'scripts', s), join(repo, 'scripts', s));
   }
   cpSync(join(PROJECT_ROOT, 'tap-template'), join(repo, 'tap-template'), { recursive: true });
