@@ -339,22 +339,21 @@ export function SettingsSheet({
     const version = findItem(data, 'version');
     const hooks = findItem(data, 'hooks');
     const proxy = findItem(data, 'proxy');
-    const dataBytes = b?.sqlite?.dbSizeBytes != null
-      ? b.sqlite.dbSizeBytes + (b.diag?.graph.cacheSizeBytes ?? 0)
-      : null;
+    // 서버 줄의 용량 — 저장 공간 묶음의 「사용」과 같은 값(GET /api/settings/storage total_bytes, 5.2 R8).
+    const storageBytes = storage.data?.total_bytes ?? null;
     return {
       version: version ? versionLine(version, fmtRelative) : null,
       connection: data
         ? [
             ...(hooks ? [hooksLine(hooks, fmtRelative)] : []),
             ...(proxy ? [proxyLine(proxy, fmtRelative)] : []),
-            serverLine(findItem(data, 'disk'), findItem(data, 'config'), formatBytes, dataBytes),
+            serverLine(findItem(data, 'disk'), findItem(data, 'config'), formatBytes, storageBytes),
           ]
         : [],
       // 훅 이벤트를 받은 적이 있으면 Claude Code·curl 은 훅 셸에 있다 — 서버 PATH 기준 도구 없음 오경보를 막는다.
       extra: conditionalLines(b?.diag ?? null, b?.ladybug ?? null, typeof hooks?.detail.lastEventAt === 'number'),
     };
-  }, [status.data, b]);
+  }, [status.data, b, storage.data?.total_bytes]);
 
   // ── 앵커로 스크롤 — 줄이 그려진 뒤 한 번 ─────────────────────────────────────
   const ready = !!status.data;
