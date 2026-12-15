@@ -486,6 +486,8 @@
   "home-pulse.aria": "지금 볼 것",
   "home-pulse.blocked": "막힌 곳",
   "home-pulse.blocked-tip": "같은 도구가 연달아 실패하는 활동 중 세션입니다. 누르면 그 세션을 엽니다.",
+  "home-pulse.context": "컨텍스트 70% 넘음",
+  "home-pulse.context-tip": "진행 중 세션 중 컨텍스트가 70%를 넘은 세션입니다. 누르면 가장 높은 세션을 엽니다.",
   "home-pulse.docs": "손볼 문서",
   "home-pulse.period": "지금",
   "home-pulse.unit-docs": "개",

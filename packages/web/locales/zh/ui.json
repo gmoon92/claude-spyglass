@@ -486,6 +486,8 @@
   "home-pulse.aria": "需要关注",
   "home-pulse.blocked": "卡住的会话",
   "home-pulse.blocked-tip": "同一工具连续失败的活动会话。点击打开该会话。",
+  "home-pulse.context": "上下文超过70%",
+  "home-pulse.context-tip": "进行中的会话里上下文超过70%的会话。选择后打开最高的那个。",
   "home-pulse.docs": "待处理文档",
   "home-pulse.period": "现在",
   "home-pulse.unit-docs": "个",

@@ -68,7 +68,8 @@ export function HomeHeading(): ReactElement {
   return (
     <header className="home-heading" data-home-heading>
       <div className="home-heading-title">
-        <h1>{t('ui:rail.home')}</h1>
+        {/* screen-title — 세션 화면 머리(4c)와 같은 클래스로 모양을 맞춘다. */}
+        <h1 className="screen-title">{t('ui:rail.home')}</h1>
         <span className="home-heading-sub data-num">{`${dateText} ${timeText}`}</span>
       </div>
       <div className="home-heading-tools">

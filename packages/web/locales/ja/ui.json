@@ -486,6 +486,8 @@
   "home-pulse.aria": "今見るもの",
   "home-pulse.blocked": "詰まっている",
   "home-pulse.blocked-tip": "同じツールが続けて失敗している作業中のセッションです。押すとそのセッションを開きます。",
+  "home-pulse.context": "コンテキスト70%超え",
+  "home-pulse.context-tip": "進行中のセッションのうちコンテキストが70%を超えたセッションです。選ぶと最も高いセッションを開きます。",
   "home-pulse.docs": "要対応ドキュメント",
   "home-pulse.period": "今",
   "home-pulse.unit-docs": "件",

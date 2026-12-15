@@ -486,6 +486,8 @@
   "home-pulse.aria": "Needs a look",
   "home-pulse.blocked": "Stuck",
   "home-pulse.blocked-tip": "Active sessions where the same tool keeps failing. Click to open one.",
+  "home-pulse.context": "Context over 70%",
+  "home-pulse.context-tip": "Active sessions whose context is over 70%. Select to open the highest one.",
   "home-pulse.docs": "Docs needing attention",
   "home-pulse.period": "Now",
   "home-pulse.unit-docs": "docs",
