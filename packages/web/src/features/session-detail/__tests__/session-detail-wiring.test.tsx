@@ -113,7 +113,7 @@ describe('SessionDetailContainer — 상세 탭바 + 기본 본문', () => {
     //   래퍼는 매칭 CSS 가 없어 flow-pane/log-pane flex 축을 끊어 로그 영역 스크롤이 사라졌었다(legacy 정합).
     expect(html).toContain('id="turnUnifiedBody"');
     expect(html).not.toContain('id="detailView"');
-    expect(html).toContain('turn-spine');
+    expect(html).toContain('class="turn-list"'); // 5.2 S17 — 흐름 탭 세로 턴 목록(옛 turn-spine 자리)
   });
 
   it('default-export 컨테이너가 활성 탭 버튼을 aria-selected=true 로 표기', () => {

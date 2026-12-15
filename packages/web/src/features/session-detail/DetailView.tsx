@@ -117,8 +117,10 @@ export function SessionDetailHeader({
 }
 
 interface DetailViewProps {
-  /** 선택 세션 id — 호출부 식별용(본문 렌더에는 미사용, 헤더는 chart-detail-meta 가 소유). */
+  /** 선택 세션 id — 흐름 목록이 턴별 연속 실패를 읽는다(FlowPane). 헤더는 chart-detail-meta 가 소유. */
   sessionId?: string;
+  /** 흐름 목록 「오류 요청」 → 요청 탭. 없으면 단추를 그리지 않는다(FlowPane 으로 전달). */
+  onShowRequests?: () => void;
   /** 세션 누적 토큰(flow-head 비용 % 산출 — FlowPane 으로 전달). */
   totalTokens?: number | null;
   /** 필터 결과 턴 목록. */
@@ -146,6 +148,8 @@ interface DetailViewProps {
  *    본문에 포함하지 않는다(detail-header 오포함 제거 — 모듈 상단 주석 참조).
  */
 export function DetailView({
+  sessionId,
+  onShowRequests,
   totalTokens = 0,
   turns,
   activeTurnId,
@@ -169,6 +173,8 @@ export function DetailView({
 
   const flowPane = (
     <FlowPane
+      sessionId={sessionId}
+      onShowRequests={onShowRequests}
       turns={turns as never}
       activeTurnId={activeTurnId}
       sessionTotalTokens={sessionTotalTokens}
