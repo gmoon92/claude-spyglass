@@ -70,7 +70,7 @@ export const KNOWN_REASONS: Record<string, readonly string[]> = {
 
 /** 설정 화면이 문구 옆에 붙이는 hint 가 있는 reason. 키: ui:settings-view.sheet.hint.<id>.<reason>. */
 export const HINT_REASONS: Record<string, readonly string[]> = {
-  version: ['check-failed'],
+  version: ['check-failed', 'up-to-date'],
   hooks: ['receiving', 'not-receiving', 'settings-broken', 'not-registered'],
   proxy: ['receiving', 'bypassed'],
   disk: ['low', 'critical'],
@@ -118,6 +118,8 @@ export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLin
     action = { kind: 'recheck', labelKey: `${K}.action.recheck` };
   }
   // 업데이트 있음: 상단 줄은 '업데이트 있음 · v' 한 문구(status.version.update-available)지만, 설정은 값·설명 두 칸으로 나눈다(5.0.0 설정 최소안 ①).
+  // 최신: 값 '최신 버전' / 설명 'n분 전 확인'(5.2 R8). 확인한 적이 없으면(시각 없음) 설명 칸을 비운다.
+  const hint = item.reason === 'up-to-date' && !d.lastCheckedAt;
   const split = item.reason === 'update-available'
     ? { messageKey: `${K}.version.update-available`, hintKey: `${K}.version.update-version`, hintVars: { updateVersion: d.updateVersion ?? '' } }
     : {};
@@ -127,6 +129,7 @@ export function versionLine(item: StatusItem<'version'>, rel: RelTime): SheetLin
     labelKey: `${K}.version.label`,
     labelVars: { version: d.runningVersion ?? '' },
     ...texts(item, { when: when(d.lastCheckedAt, rel) }),
+    ...(hint ? { hintKey: undefined, hintVars: undefined } : {}),
     ...split,
     action,
   };
@@ -166,21 +169,22 @@ export function proxyLine(item: StatusItem<'proxy'>, rel: RelTime): SheetLine {
 
 /**
  * 서버 줄 — 화면이 열렸으면 서버는 실행 중이므로 디스크·설정 파일 중 더 나쁜 쪽을 보인다.
- * 둘 다 정상이면 "실행 중 · 데이터 N" (dataSize 는 진단 데이터가 오기 전이면 없음).
+ * 둘 다 정상이면 "실행 중 · 저장 공간 N" — N 은 저장 공간 묶음의 「사용」과 같은 전체 한 값이다(5.2 R8: 이름만 다른
+ *   두 번째 용량 「데이터」(DB 본체 + 그래프)를 두지 않는다). 저장 공간 응답이 오기 전이면 없다.
  */
 export function serverLine(
   disk: StatusItem<'disk'> | null,
   config: StatusItem<'config'> | null,
   formatSize: (bytes: number) => string,
-  dataBytes: number | null,
+  storageBytes: number | null,
 ): SheetLine {
   const base = { id: 'config', labelKey: `${K}.server.label` };
   const diskLevel = disk?.level ?? 'ok';
   const configLevel = config?.level ?? 'ok';
   if (diskLevel === 'ok' && configLevel === 'ok') {
-    return dataBytes != null
-      // 값 '실행 중' / 설명 '데이터 n' — 가운데점으로 잇지 않고 칸을 나눈다(5.0.0 설정 최소안 ①).
-      ? { ...base, level: 'ok', messageKey: `${K}.server.running`, hintKey: `${K}.server.data-size`, hintVars: { size: formatSize(dataBytes) } }
+    return storageBytes != null
+      // 값 '실행 중' / 설명 '저장 공간 n' — 가운데점으로 잇지 않고 칸을 나눈다(5.0.0 설정 최소안 ①).
+      ? { ...base, level: 'ok', messageKey: `${K}.server.running`, hintKey: `${K}.server.storage-size`, hintVars: { size: formatSize(storageBytes) } }
       : { ...base, level: 'ok', messageKey: `${K}.server.running` };
   }
   // 더 나쁜 쪽을 보인다. 같으면 디스크가 먼저(기록이 멈추는 쪽).

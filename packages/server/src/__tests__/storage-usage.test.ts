@@ -9,11 +9,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { unlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { SpyglassDatabase, setMetadata } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import {
-  CLEANUP_KEY, SIZE_SAMPLES_KEY, dailyGrowthBytes, readLastCleanup, readSizeSamples, recordCleanupResult,
+  CLEANUP_KEY, SIZE_SAMPLES_KEY, collectStorageSizes, dailyGrowthBytes, readLastCleanup, readSizeSamples, recordCleanupResult,
 } from '../runtime/storage-usage';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -79,6 +79,31 @@ describe('하루 크기 표본과 하루 증가', () => {
     expect(dailyGrowthBytes(eight)).toBe(70);
     const shrinking = Array.from({ length: 7 }, (_, i) => ({ at: T0 + i * DAY, bytes: 1000 - i * 60 }));
     expect(dailyGrowthBytes(shrinking)).toBe(-60);
+  });
+});
+
+describe('저장 공간 전체 = 부분의 합(5.2 R8 — 설정 화면은 용량을 이 한 값으로만 보인다)', () => {
+  it('전체는 DB 본체·WAL·그래프·압축 보관·로그 다섯 항목의 합과 같다', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'spyglass-storage-sum-'));
+    try {
+      const graphDir = join(root, 'graph');
+      const archiveDir = join(root, 'archive');
+      const logsDir = join(root, 'logs');
+      for (const d of [graphDir, archiveDir, logsDir]) mkdirSync(d);
+      const dbPath = join(root, 'spyglass.db');
+      writeFileSync(dbPath, Buffer.alloc(1000));
+      writeFileSync(`${dbPath}-wal`, Buffer.alloc(200));
+      writeFileSync(join(graphDir, 'g.bin'), Buffer.alloc(300));
+      writeFileSync(join(archiveDir, 'a.bin'), Buffer.alloc(40));
+      writeFileSync(join(logsDir, 'l.log'), Buffer.alloc(5));
+      const { total_bytes, items } = await collectStorageSizes({ dbPath, graphDir, archiveDir, logsDir });
+      expect(items).toEqual({ db: 1000, wal: 200, graph: 300, archive: 40, logs: 5 });
+      expect(total_bytes).toBe(1545);
+      // 설정 서버 줄의 「데이터」(DB 본체 + 그래프)는 이 전체의 일부일 뿐이라 따로 보이면 두 숫자가 어긋난다.
+      expect(items.db! + items.graph!).toBeLessThan(total_bytes);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

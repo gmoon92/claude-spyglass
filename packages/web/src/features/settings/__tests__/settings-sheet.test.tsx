@@ -171,7 +171,7 @@ describe('SettingsSheet', () => {
     expect(lines.map((l) => l.dataset.line)).toEqual(['version', 'hooks', 'proxy', 'config', 'graph']);
     expect(lines.every((l) => l.classList.contains('sheet-line--ok'))).toBe(true);
     expect($$('.sheet-line-action:not(.is-quiet)')).toHaveLength(0);
-    expect($('[data-line="config"]')!.textContent).toContain(`${K}.server.data-size`);
+    expect($('[data-line="config"]')!.textContent).not.toContain('data-size');
   });
 
   it('5.0.0 설정 최소안 — 값·설명 두 칸(가운데점 없음), 연결 머리 아래 4줄, 맨 아래 화면 언어, 진단 복사는 quiet', async () => {
@@ -206,6 +206,13 @@ describe('SettingsSheet', () => {
       last_cleanup: { at: new Date().setHours(3, 0, 0, 0), deleted_sessions: 12, freed_bytes: 1, retention_days: 30 },
     };
     const row = (id: string) => $(`[data-storage-row="${id}"]`)!;
+
+    it('서버 줄의 용량은 저장 공간의 전체 한 값이다 — 다른 이름의 두 번째 용량(옛 「데이터」)을 보이지 않는다(5.2 R8)', async () => {
+      await mount(ALL_OK, { storageFetcher: async () => USAGE });
+      const server = $('[data-line="config"]')!.textContent!;
+      expect(server).toContain(`${K}.server.storage-size`);
+      expect(server).not.toContain('data-size');
+    });
 
     it('서버 줄 아래 새 묶음 — 본 줄 다섯과 [자세히] 의 항목별 크기·하루 증가, 한 줄 한 정보', async () => {
       await mount(ALL_OK, { storageFetcher: async () => USAGE });

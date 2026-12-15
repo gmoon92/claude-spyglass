@@ -73,6 +73,18 @@ describe('버전 줄', () => {
     expect(line.level).toBe('ok');
     expect(line.action).toBeUndefined();
   });
+
+  it('최신이면 업데이트를 확인한 시각을 설명 칸에 보인다("최신 · n분 전 확인", 5.2 R7·R8)', () => {
+    const line = versionLine(findItem(withItem('version', { level: 'ok', reason: 'up-to-date' }), 'version')!, rel);
+    expect(line.hintKey).toBe(`${K}.hint.version.up-to-date`);
+    expect(line.hintVars?.when).toBe('rel(1765262100000)');
+  });
+
+  it('확인 시각을 모르면 설명 칸을 비운다(줄표 같은 빈 값을 보이지 않는다)', () => {
+    const item = withItem('version', { level: 'ok', reason: 'up-to-date', detail: { lastCheckedAt: null } });
+    const line = versionLine(findItem(item, 'version')!, rel);
+    expect(line.hintKey).toBeUndefined();
+  });
 });
 
 describe('이벤트 수집·API 사용량 수집 줄', () => {
@@ -129,12 +141,12 @@ describe('서버 줄(디스크 + 설정 파일)', () => {
   const disk = (d = STATUS_EXAMPLE) => findItem(d, 'disk');
   const config = (d = STATUS_EXAMPLE) => findItem(d, 'config');
 
-  it('둘 다 정상이면 값 "실행 중" + 설명 "데이터 용량"(가운데점으로 잇지 않는다 — 5.0.0 설정 최소안 ①)', () => {
+  it('둘 다 정상이면 값 "실행 중" + 설명 "저장 공간 전체"(가운데점으로 잇지 않는다 — 5.0.0 설정 최소안 ①, 용량은 이 한 값 — 5.2 R8)', () => {
     const line = serverLine(disk(), config(), size, 160);
-    expect(line).toMatchObject({ id: 'config', level: 'ok', messageKey: `${K}.server.running`, hintKey: `${K}.server.data-size`, hintVars: { size: '160B' } });
+    expect(line).toMatchObject({ id: 'config', level: 'ok', messageKey: `${K}.server.running`, hintKey: `${K}.server.storage-size`, hintVars: { size: '160B' } });
   });
 
-  it('데이터 용량을 아직 모르면 실행 중만', () => {
+  it('저장 공간 전체를 아직 모르면 실행 중만', () => {
     expect(serverLine(disk(), config(), size, null).messageKey).toBe(`${K}.server.running`);
   });
 
