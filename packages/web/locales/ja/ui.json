@@ -844,6 +844,8 @@
   "settings-view.sheet.result.undo-ok": "元に戻しました。実行中の Claude Code を再起動してください",
   "settings-view.sheet.retired-undo.button": "古いワークツリーフックの削除を元に戻す",
   "settings-view.sheet.retired-undo.confirm": "古いワークツリーフックを削除する前({{when}})の設定ファイルに戻します。",
+  "settings-view.sheet.retired-undo.confirm-after": "その後に変えた内容も一緒に戻ります。",
+  "settings-view.sheet.retired-undo.confirm-backup": "今のファイルは別にバックアップします。",
   "settings-view.sheet.retired-undo.title": "古いワークツリーフックを削除する前({{when}})の Claude Code 設定ファイルに戻します",
   "settings-view.sheet.server.label": "サーバー",
   "settings-view.sheet.server.running": "実行中",

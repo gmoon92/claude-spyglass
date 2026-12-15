@@ -269,15 +269,22 @@ export interface UndoConfirmProps {
 export function UndoConfirm({ t, kind, when, busy, retired = false, onConfirm, onCancel }: UndoConfirmProps): ReactElement {
   useReturnFocus();
   // 키는 통째로 적는다 — 언어리소스 미사용 검사가 정확한 키로 읽는다.
-  const text = kind === 'proxy'
-    ? t('ui:settings-view.sheet.proxy-undo.confirm', { when })
+  // 옛 워크트리 훅 되돌리기는 한 줄 한 정보 세 줄(C11 W3): 되돌릴 지점 / 그 뒤 변경도 돌아감 / 지금 파일 백업.
+  const lines = kind === 'proxy'
+    ? [t('ui:settings-view.sheet.proxy-undo.confirm', { when })]
     : retired
-      ? t('ui:settings-view.sheet.retired-undo.confirm', { when })
-      : t('ui:settings-view.sheet.undo.confirm', { when });
+      ? [
+          t('ui:settings-view.sheet.retired-undo.confirm', { when }),
+          t('ui:settings-view.sheet.retired-undo.confirm-after'),
+          t('ui:settings-view.sheet.retired-undo.confirm-backup'),
+        ]
+      : [t('ui:settings-view.sheet.undo.confirm', { when })];
   const apply = kind === 'proxy' ? t('ui:settings-view.sheet.proxy-undo.apply') : t('ui:settings-view.sheet.undo.apply');
   return (
     <div className="hook-preview" data-undo-confirm={kind} role="group" aria-label={apply}>
-      <div className="hook-preview-note">{text}</div>
+      <div className="hook-preview-note">
+        {lines.map((line, i) => <p className="hook-preview-note-line" key={i}>{line}</p>)}
+      </div>
       <div className="hook-preview-actions">
         <button type="button" className="settings-action-btn settings-action-primary" data-undo-apply={kind} disabled={busy} onClick={onConfirm}>
           {busy ? t('ui:settings-view.sheet.action.working') : apply}

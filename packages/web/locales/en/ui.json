@@ -845,6 +845,8 @@
   "settings-view.sheet.result.undo-ok": "Restored. Restart the running Claude Code",
   "settings-view.sheet.retired-undo.button": "Undo old worktree hook removal",
   "settings-view.sheet.retired-undo.confirm": "Restore the settings file from before the old worktree hooks were removed ({{when}}).",
+  "settings-view.sheet.retired-undo.confirm-after": "Changes made after that are reverted too.",
+  "settings-view.sheet.retired-undo.confirm-backup": "The current file is backed up first.",
   "settings-view.sheet.retired-undo.title": "Restore the Claude Code settings file from before the old worktree hooks were removed ({{when}})",
   "settings-view.sheet.server.label": "Server",
   "settings-view.sheet.server.running": "Running",

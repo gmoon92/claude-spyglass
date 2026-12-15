@@ -844,6 +844,8 @@
   "settings-view.sheet.result.undo-ok": "되돌렸습니다. 실행 중인 Claude Code 를 다시 시작하세요",
   "settings-view.sheet.retired-undo.button": "옛 워크트리 훅 되돌리기",
   "settings-view.sheet.retired-undo.confirm": "옛 워크트리 훅을 지우기 전({{when}})의 설정 파일로 되돌립니다.",
+  "settings-view.sheet.retired-undo.confirm-after": "그 뒤에 바꾼 내용도 함께 돌아갑니다.",
+  "settings-view.sheet.retired-undo.confirm-backup": "지금 파일은 따로 백업해 둡니다.",
   "settings-view.sheet.retired-undo.title": "옛 워크트리 훅을 지우기 전({{when}})의 Claude Code 설정 파일로 되돌립니다",
   "settings-view.sheet.server.label": "서버",
   "settings-view.sheet.server.running": "실행 중",

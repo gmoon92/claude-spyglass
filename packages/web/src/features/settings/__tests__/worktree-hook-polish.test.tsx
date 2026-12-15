@@ -132,6 +132,14 @@ describe('옛 워크트리 훅 정리 창 (C11)', () => {
     expect($('[data-undo-confirm="hooks"]')!.textContent).toContain(`${K}.retired-undo.confirm`);
   });
 
+  it('C11 되돌리기 확인은 한 줄 한 정보 — 되돌릴 지점·그 뒤 변경도 돌아감·지금 파일 백업, 세 줄', async () => {
+    await mount();
+    await openAndApply();
+    await click('[data-undo="hooks"]');
+    const lines = [...$('[data-undo-confirm="hooks"]')!.querySelectorAll('.hook-preview-note-line')].map((e) => e.textContent);
+    expect(lines).toEqual([`${K}.retired-undo.confirm`, `${K}.retired-undo.confirm-after`, `${K}.retired-undo.confirm-backup`]);
+  });
+
   it('W3 새로고침 뒤에도(같은 백업이면) 옛 워크트리 훅 되돌리기 이름을 유지하고, 다른 백업이면 훅 설치 되돌리기', async () => {
     await mount();
     await openAndApply();
