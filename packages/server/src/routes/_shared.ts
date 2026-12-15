@@ -37,6 +37,8 @@ export interface ApiResponse<T = unknown> {
     project?: string | null;
     /** ADR-001 P1: prologue 배열 길이 (편의용) */
     prologue_count?: number;
+    /** /api/sessions/:id/turns: 자르기 전 전체 턴 중 origin 'auto'(사람이 입력하지 않은) 턴 수 — 5.2 S21 「n 턴 · 자동 m」 */
+    auto_count?: number;
     /** prompt 행이 없는 진행 중 세션을 단일 implicit turn으로 합성해 반환한 경우 표지 */
     implicit_turn?: boolean;
     /** /api/proxy-requests?session_id=: 세션 전체 건수(상한을 넘으면 data 는 가장 최근 limit 건) */
