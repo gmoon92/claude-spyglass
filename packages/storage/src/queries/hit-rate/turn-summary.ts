@@ -4,7 +4,8 @@
  * 한 행 = 사람 턴 묶음 하나 × 규칙 문서 하나의 판정. 원천은 server hit-rate/judge.ts 의 turns(판정을 복제하지 않는다).
  * 원본이 30일 뒤 정리돼도 365일 남는다(정리는 session/retention.ts pruneSummaryTables — 요약 표 공통 규칙).
  *
- * 호출: server 유지보수(원본 정리 전 스냅샷) → upsertTurnHitSummary. 읽기는 5.1 판정 카드 때 listTurnHitSummary.
+ * 호출: server 유지보수(원본 정리 전 스냅샷) → upsertTurnHitSummary. 읽기는 기간 단위 listTurnHitSummary,
+ *   세션 단위 listSessionTurnMisses(5.2 턴별 놓침).
  */
 import type { Database } from 'bun:sqlite';
 
@@ -52,4 +53,26 @@ export function listTurnHitSummary(db: Database, range: { fromTs: number; toTs: 
       WHERE turn_at >= ? AND turn_at <= ?
       ORDER BY turn_at, session_id, turn_id, doc`,
   ).all(range.fromTs, range.toTs) as TurnHitSummaryRow[];
+}
+
+/** 세션 하나의 규칙 기반 놓침 행 — 판정 'manual' 만(묶음 행 doc '' 은 보류 표시라 빠진다). */
+export interface SessionTurnMissRow {
+  turn_id: string;
+  turn_at: number;
+  doc: string;
+  kind: string;
+  excerpt: string | null;
+}
+
+/**
+ * 세션 하나의 놓침 판정(턴 시각 순). 기본 키(session_id, turn_id, kind, doc) 앞부분으로 찾는다.
+ * 호출: server hit-rate/session-misses.ts → GET /api/sessions/:id/misses (5.2 턴별 놓침).
+ */
+export function listSessionTurnMisses(db: Database, sessionId: string): SessionTurnMissRow[] {
+  return db.query(
+    `SELECT turn_id, turn_at, doc, kind, excerpt
+       FROM turn_hit_summary
+      WHERE session_id = ? AND verdict = 'manual' AND doc <> ''
+      ORDER BY turn_at, turn_id, doc`,
+  ).all(sessionId) as SessionTurnMissRow[];
 }
