@@ -5,7 +5,8 @@
  *  - claude_events 의 마찰성 이벤트를 세션·기간·cwd 로 거른 뒤 세션별·도구별로 센다.
  *  - 새 테이블 없이 기존 claude_events 만 읽는다(읽기 전용 집계).
  *
- * 외부 노출: getFrictionSummary(DB 조회 + 집계), summarizeFriction(이미 읽은 이벤트의 순수 집계)
+ * 외부 노출: getFrictionSummary(DB 조회 + 집계), summarizeFriction(이미 읽은 이벤트의 순수 집계),
+ *   locateRepeatTurns(연속 실패 묶음에 턴 번호·세션 별칭을 붙임 — 도구 탭 '막힌 곳', 5.1 C8)
  * 호출자: server routes/friction.ts (GET /api/friction)
  * 의존: queries/event.ts getEventsByTypesInRange
  *
@@ -20,6 +21,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange, type ClaudeEvent } from './event';
+import { ACTIVE_REQUEST_FILTER_SQL } from './request/read';
 
 /** 마찰로 세는 event_type. 이 목록이 집계 대상의 SSoT. */
 export const FRICTION_EVENT_TYPES = [
@@ -79,6 +81,17 @@ export interface FrictionRepeatRow {
   streak: number;
   first_at: number;
   last_at: number;
+}
+
+/** 연속 실패 묶음 + 어느 턴에서 일어났는지(locateRepeatTurns). 턴을 모르면 null. */
+export interface FrictionRepeatTurnRow extends FrictionRepeatRow {
+  /** 첫 실패가 든 턴 — 세션 상세를 그 턴으로 연다. */
+  first_turn_id: string | null;
+  /** 세션 상세와 같은 턴 번호(1부터). */
+  first_turn_index: number | null;
+  last_turn_index: number | null;
+  /** 가리기 별칭 '세션 n' 번호(Migration 081). 없으면 null. */
+  alias_no: number | null;
 }
 
 export interface FrictionSummary {
@@ -224,4 +237,59 @@ export function getFrictionSummary(db: Database, f: FrictionFilter): FrictionSum
     scanned_events: events.length,
     truncated: events.length >= limit,
   };
+}
+
+/**
+ * 연속 실패 묶음마다 첫·마지막 실패가 든 턴과 세션 별칭 번호를 붙인다(도구 탭 '막힌 곳' — "세션 n의 T44부터 T47까지").
+ *
+ * 실패 이벤트(claude_events)에는 turn_id 가 없어 시각으로 찾는다: 그 시각 이전에 시작한 마지막 턴.
+ * 턴과 번호의 정의는 세션 상세 getTurnsBySession(request/turn.ts)과 같다 — turn_id 가 있는 prompt·tool_call·response 행 중
+ * 조회 가시성 정책(ACTIVE_REQUEST_FILTER_SQL)을 통과한 행, 턴 시작 = 가장 이른 행, 시작 순 번호.
+ * 세션마다 한 번 읽는다(같은 세션 묶음은 결과를 나눠 쓴다).
+ */
+export function locateRepeatTurns(db: Database, rows: FrictionRepeatRow[]): FrictionRepeatTurnRow[] {
+  const turnsQuery = db.query<{ turn_id: string; started_at: number }, [string]>(
+    `SELECT turn_id, MIN(timestamp) AS started_at
+       FROM requests
+      WHERE session_id = ? AND turn_id IS NOT NULL
+        AND type IN ('prompt', 'tool_call', 'response')
+        AND ${ACTIVE_REQUEST_FILTER_SQL}
+      GROUP BY turn_id
+      ORDER BY turn_id`,
+  );
+  const aliasQuery = db.query<{ alias_no: number | null }, [string]>('SELECT alias_no FROM sessions WHERE id = ?');
+  const bySession = new Map<string, { turns: Array<{ turn_id: string; started_at: number }>; alias: number | null }>();
+  const sessionOf = (id: string) => {
+    let s = bySession.get(id);
+    if (!s) {
+      // getTurnsBySession 과 같은 정렬 — turn_id 순으로 모은 뒤 시작 시각으로 안정 정렬.
+      const turns = turnsQuery.all(id).sort((a, b) => a.started_at - b.started_at);
+      s = { turns, alias: aliasQuery.get(id)?.alias_no ?? null };
+      bySession.set(id, s);
+    }
+    return s;
+  };
+  /** at 이전(같은 시각 포함)에 시작한 마지막 턴의 자리. 없으면 -1. */
+  const indexAt = (turns: Array<{ started_at: number }>, at: number): number => {
+    let lo = 0;
+    let hi = turns.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (turns[mid].started_at <= at) { found = mid; lo = mid + 1; } else hi = mid - 1;
+    }
+    return found;
+  };
+  return rows.map((r) => {
+    const s = sessionOf(r.session_id);
+    const first = indexAt(s.turns, r.first_at);
+    const last = indexAt(s.turns, r.last_at);
+    return {
+      ...r,
+      first_turn_id: first >= 0 ? s.turns[first].turn_id : null,
+      first_turn_index: first >= 0 ? first + 1 : null,
+      last_turn_index: last >= 0 ? last + 1 : null,
+      alias_no: s.alias,
+    };
+  });
 }

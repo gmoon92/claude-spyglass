@@ -357,6 +357,7 @@ export {
 export {
   getFrictionSummary,
   summarizeFriction,
+  locateRepeatTurns,
   FRICTION_EVENT_TYPES,
   FRICTION_DEFAULT_LIMIT,
   FRICTION_MAX_LIMIT,
@@ -366,6 +367,7 @@ export {
   type FrictionSessionRow,
   type FrictionToolRow,
   type FrictionRepeatRow,
+  type FrictionRepeatTurnRow,
 } from './queries/friction';
 
 // =============================================================================
