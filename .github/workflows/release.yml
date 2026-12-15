@@ -35,11 +35,9 @@
 #     cancelled() 가 참이 되어 `!cancelled() && needs.build.result == 'cancelled'` 잡이 skipped 됐다. always() 로 바꾸면
 #     사람이 run 을 취소해도 돌고, 취소 때 if 를 다시 계산해 참이면 그 잡은 취소되지 않는다(공식 문서 "Workflow cancellation
 #     reference") — 사람이 멈출 수 없는 Intel 빌드가 된다. 그래서 run 이 끝난 뒤 별도 워크플로(workflow_run)로 넘긴다.
-#   - 기다릴지 끊을지 기준 (로컬 릴리스는 4.14.1 실측 102초 — 오래 걸리는 건 러너 대기뿐):
-#       기본      run 을 그냥 둔다. 15분 뒤 release-fallback 이 Intel 러너로 이어 받는다(사람 손 없이 끝까지 감).
-#       급할 때   build 가 5분 넘게 queued 면 run 을 취소하고 scripts/release-local.sh <version> --tap ../homebrew-spyglass.
-#                 사람이 취소한 run 은 release-fallback 이 이어 받지 않는다. 둘 다 올리는 일을 막으려고
-#                 release-local.sh 는 CI 릴리스 run(auto-release·release·release-fallback)이 남아 있으면 시작하지 않는다.
+#   - main 자동 릴리스는 release-fallback이 120초 동안 미배정 상태를 확인한 뒤 원래 실행을 취소한다.
+#     취소가 확인되고 빌드에 러너가 배정되지 않았을 때만 Intel로 전환한다.
+#     사람이 취소하거나 실제 빌드가 실패한 경우 대체하지 않는다. 태그 푸시는 기존 완료 후 대체를 쓴다.
 #       금지      CI 가 빌드 중이거나 tap 이 이미 그 버전인데 로컬로 다시 올리기 — sha256 이 바뀌어 brew 설치가 깨진다
 #                 (build 잡과 release-local.sh 가 tap 버전을 보고 거부한다).
 #   - Intel 러너까지 못 받으면 release-fallback run 이 failure 로 끝나 GitHub 실패 메일이 온다 → 위 '급할 때' 와 같이 로컬로.
@@ -193,26 +191,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check tap credentials
-        shell: bash
-        env:
-          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
-        run: |
-          if [[ -n "$TAP_DEPLOY_KEY" ]]; then echo "[tap] deploy key 사용"
-          elif [[ -n "$TAP_TOKEN" ]]; then echo "[tap] TAP_TOKEN 사용"
-          else
-            echo "::error::TAP_DEPLOY_KEY·TAP_TOKEN 이 둘 다 없어 tap 을 갱신할 수 없다(릴리스는 draft 로 남음) — 저장소 비밀을 등록하거나 로컬에서 scripts/update-tap.sh ${RELEASE_TAG#v} <tap 경로> 후 tap 에 커밋·푸시하고 gh release edit $RELEASE_TAG --draft=false"
-            exit 1
-          fi
-
       - name: Checkout spyglass (scripts + tap-template)
         uses: actions/checkout@v5
         with:
           ref: ${{ env.RELEASE_TAG }}
           path: spyglass
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Checkout tap
+      - name: Verify release commit is on main
+        working-directory: spyglass
+        run: |
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::main에 포함되지 않은 커밋은 tap에 배포할 수 없습니다."
+            exit 1
+          }
+
+      - name: Prepare release notes from the tag
+        working-directory: spyglass
+        run: bash scripts/release-notes.sh "$RELEASE_TAG" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Checkout tap for rendering
+        uses: actions/checkout@v5
+        with:
+          repository: gmoon92/homebrew-spyglass
+          path: rendered
+          persist-credentials: false
+
+      - name: Render formula and cask without tap credentials
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./spyglass/scripts/update-tap.sh "${RELEASE_TAG#v}" rendered
+          ./spyglass/scripts/update-tap.sh --check rendered
+
+      - name: Checkout tap for publication
         uses: actions/checkout@v5
         with:
           repository: gmoon92/homebrew-spyglass
@@ -221,17 +235,13 @@ jobs:
           token: ${{ secrets.TAP_TOKEN || github.token }}
           path: tap
 
-      - name: Render formula + cask from tap-template and push
+      - name: Publish the two verified tap files
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           V="${RELEASE_TAG#v}"
-          # 그리기 전 차이 = 이번 릴리스가 tap 에서 바꾸는 내용(템플릿 변경분). 실패가 아니라 기록만 남긴다.
-          ./spyglass/scripts/update-tap.sh --check tap \
-            || echo "::notice::tap-template 변경분을 tap 에 반영한다(차이는 위 로그)"
-          # 그린 뒤 템플릿과 같은 모양·값이 맞는지는 update-tap.sh 가 검증하고, 어긋나면 tap 에 쓰지 않고 실패한다.
-          ./spyglass/scripts/update-tap.sh "$V" tap
+          test "$(git -C rendered rev-parse HEAD)" = "$(git -C tap rev-parse HEAD)"
+          cp rendered/Formula/spyglass.rb tap/Formula/spyglass.rb
+          cp rendered/Casks/spyglass-app.rb tap/Casks/spyglass-app.rb
           cd tap
           if git diff --quiet; then echo "[tap] 변경 없음"; exit 0; fi
           git config user.name "github-actions[bot]"
@@ -248,5 +258,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false
           echo "[release] $RELEASE_TAG 공개"
