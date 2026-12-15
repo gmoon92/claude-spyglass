@@ -9,14 +9,14 @@
  *  - 실시간 판정이 실패하면 요약만, judged_to = snapshot_to(그 뒤는 판정 전). 판정한 적이 없으면 null·빈 배열(가짜 0 금지).
  *  - 모르는 세션 404, `/api/sessions/:id` catch-all 보다 먼저 매칭된다.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
-import { buildSessionMisses } from '../hit-rate/session-misses';
+import { buildSessionMisses, clearSessionMissesMemo, getSessionMisses, SESSION_MISSES_MEMO_MS } from '../hit-rate/session-misses';
 import { clearDocsHealthCache } from '../hit-rate/service';
 
 const DAY = 86_400_000;
@@ -94,6 +94,8 @@ beforeAll(() => {
   prompt('s1', 'T6', SNAP + 60_000, '다시 올려'); bash('s1', 'T6', SNAP + 60_000, 'git push -f');        // 놓침(push) — 요약 뒤(실시간)
   prompt('s2', 'U1', at + 240_000, '다른 세션'); bash('s2', 'U1', at + 240_000, 'git commit -m other');  // 다른 세션 놓침
 });
+// 라우트는 5초 메모를 거친다 — 테스트마다 DB 를 바꾸므로 비우고 시작한다(메모 자체는 맨 아래 테스트).
+beforeEach(() => clearSessionMissesMemo());
 afterAll(() => {
   db.close();
   clearDocsHealthCache();
@@ -173,5 +175,25 @@ describe('요약을 찍은 뒤 — 경계는 snapshot_to', () => {
     const { status, body } = await get('/api/sessions/nope/misses');
     expect(status).toBe(404);
     expect(body).toEqual({ success: false, error: 'Session not found' });
+  });
+});
+
+describe('결과 메모 — 같은 세션 5초(키 = 세션 + snapshot_to)', () => {
+  it('5초 안에는 같은 결과, 지나면 새 턴까지 다시 판정한다', () => {
+    const t0 = Date.now();
+    const first = getSessionMisses(db.instance, 's2', t0);
+    prompt('s2', 'U2', t0 - 1_000, '올려'); bash('s2', 'U2', t0 - 1_000, 'git push origin dev'); // 메모 뒤 생긴 놓침
+    expect(getSessionMisses(db.instance, 's2', t0 + 1_000)).toBe(first);
+    const later = getSessionMisses(db.instance, 's2', t0 + SESSION_MISSES_MEMO_MS);
+    expect(later.turns.map((t) => t.turn_id)).toEqual([...first.turns.map((t) => t.turn_id), 'U2']);
+  });
+
+  it('턴 요약을 새로 찍으면(snapshot_to 가 바뀌면) 5초 안이어도 새로 계산한다', async () => {
+    const t0 = Date.now();
+    const first = getSessionMisses(db.instance, 's2', t0);
+    await snapshotTurnHits(db.instance, { now: t0 - 500, retentionCutoff: NOW - 30 * DAY });
+    const next = getSessionMisses(db.instance, 's2', t0 + 1_000);
+    expect(next).not.toBe(first);
+    expect(next.turns.map((t) => t.turn_id)).toEqual(first.turns.map((t) => t.turn_id));
   });
 });

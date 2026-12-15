@@ -2,7 +2,7 @@
  * 세션 턴별 놓침 라우트 — GET /api/sessions/:id/misses (5.2 턴별 놓침, 시안 S20)
  *
  * 책임: 세션 하나에서 규칙 기반 놓침이 있는 턴과 놓친 문서를 돌려준다.
- *   계산은 hit-rate/session-misses buildSessionMisses 가 단일 출처이고, 이 파일은 HTTP 계약만 맡는다.
+ *   계산은 hit-rate/session-misses buildSessionMisses 가 단일 출처(getSessionMisses 가 5초 메모)이고, 이 파일은 HTTP 계약만 맡는다.
  *
  * 호출 흐름: 웹 세션 [흐름] 탭(web lib/session-misses-api.ts)이 턴 옆에 「push 스킬 놓침 · 손으로 git push」 를 그릴 때.
  *   routes/sessions.ts 의 `/api/sessions/:id` catch-all 보다 먼저 등록한다(api.ts).
@@ -12,7 +12,7 @@
  */
 
 import { getSessionById } from '@spyglass/storage';
-import { buildSessionMisses } from '../hit-rate/session-misses';
+import { getSessionMisses } from '../hit-rate/session-misses';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 export const sessionMissesRouter: RouteHandler = (_req, db, _url, path, method) => {
@@ -24,6 +24,6 @@ export const sessionMissesRouter: RouteHandler = (_req, db, _url, path, method) 
   if (!getSessionById(db, sessionId)) {
     return jsonResponse({ success: false, error: 'Session not found' }, 404);
   }
-  const data = buildSessionMisses(db, sessionId);
+  const data = getSessionMisses(db, sessionId);
   return jsonResponse({ success: true, data, meta: { total: data.turns.length } });
 };
