@@ -165,7 +165,7 @@ export function SessionsLayout(): ReactElement {
                 <FrictionBadges sessionId={openSession} />
               </div>
               {/* 상세는 세션 단위 값이라 기간 선택이 없다(detail-filter-scope). */}
-              <ChartActions collapsed={chartCollapsed} onToggle={toggleChart} dateFilter={false} />
+              <ChartActions collapsed={chartCollapsed} onToggle={toggleChart} />
             </div>
             <div className="charts-inner">
               <TimelineChart

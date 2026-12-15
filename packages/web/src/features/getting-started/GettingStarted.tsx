@@ -23,7 +23,7 @@ export function GettingStarted({ view, onGo }: { view: GettingStartedView; onGo:
   const step2 = view.hooks.done ? 'is-now' : '';
   return (
     <section className="getting-started" aria-labelledby="getting-started-title">
-      <h1 id="getting-started-title" className="getting-started-title">{t('ui:getting-started.title')}</h1>
+      <h2 id="getting-started-title" className="getting-started-title">{t('ui:getting-started.title')}</h2>
       <ol className="steps">
         <li data-step="1" className={step1}>
           <span aria-hidden="true">{view.hooks.done ? <ShellIcon name="ok" /> : '1'}</span>

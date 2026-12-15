@@ -35,13 +35,13 @@ export interface TimelineMetaProps {
 }
 
 /** p95(ms) → '519ms' / '1.2s'(api.js:201~202 1:1). null → '--'. */
-function formatP95(ms: number | null | undefined): string {
+export function formatP95(ms: number | null | undefined): string {
   if (ms == null) return '--';
   return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
 }
 
 /** error rate(0..1) → '0.2%'(api.js:208 1:1). null → '--'. */
-function formatErrorRate(rate: number | null | undefined): string {
+export function formatErrorRate(rate: number | null | undefined): string {
   if (rate == null) return '--';
   return `${(Number(rate) * 100).toFixed(1)}%`;
 }

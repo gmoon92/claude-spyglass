@@ -426,6 +426,80 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 .home-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .home-card-period { color: var(--text-3); font-size: var(--text-small); white-space: nowrap; }
 .home-card-empty { margin: 0; color: var(--text-3); font-size: var(--text-meta); }
+/* ── 홈 화면 머리(5.2 4b-3) — 「홈」·날짜와 시각 · 기간 단추(오늘·7일·30일·전체·직접 지정) · 언어 ── */
+.home-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; flex-shrink: 0; }
+.home-heading-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.home-heading-title > h1 { margin: 0; font-size: 18px; font-weight: 600; color: var(--text-1); }
+.home-heading-sub { color: var(--text-3); font-size: var(--text-meta); white-space: nowrap; }
+.home-heading-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.home-period {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-md, 6px);
+  overflow: visible;
+}
+.home-period-btn,
+.home-period-custom .ds-dropdown-trigger {
+  font: inherit;
+  font-size: var(--text-meta);
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  padding: 4px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.home-period > * + * { border-left: 1px solid var(--card-border); }
+.home-period-btn[aria-pressed="true"],
+.home-period-custom.is-active .ds-dropdown-trigger { background: var(--surface); color: var(--text-1); font-weight: var(--weight-strong); }
+.home-period-btn:hover,
+.home-period-custom .ds-dropdown-trigger:hover { color: var(--text-1); }
+.home-period-btn:focus-visible,
+.home-period-custom .ds-dropdown-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 지금 볼 것 머리 — 제 기간 「지금」(H13). */
+.pulse-head { padding: 4px 14px 6px; }
+
+/* ── 「자세히」 펼침 세 칸(5.2 4b-3) — 요청 최근 30분 · 토큰 오늘 · 토큰 많이 쓴 요청(기간). 좁으면 한 줄씩. ── */
+.home-detail-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  padding: 8px 4px 4px;
+}
+.home-detail-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.home-detail-col > h3 { margin: 0; font-size: var(--text-meta); font-weight: 600; color: var(--text-2); }
+.home-detail-col > h3 > small { margin-left: 4px; font-weight: 400; color: var(--text-3); }
+.home-spark { display: flex; align-items: flex-end; gap: 2px; height: 40px; }
+.home-spark-bar { flex: 1 1 0; min-height: 1px; background: var(--accent); opacity: .7; border-radius: 1px; }
+.home-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin: 0; font-size: var(--text-meta); }
+.home-kv > dt { color: var(--text-3); }
+.home-kv > dd { margin: 0; text-align: right; color: var(--text-1); }
+.home-kv > dd.is-danger { color: var(--danger, var(--warn)); }
+.home-top-req { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.home-top-req button {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) 12px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 4px;
+  font: inherit;
+  font-size: var(--text-meta);
+  color: var(--text-2);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  text-align: left;
+  cursor: pointer;
+}
+.home-top-req button:hover,
+.home-top-req button:focus-visible { background: var(--surface); color: var(--text-1); }
+.home-top-req button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.home-top-req-tool { color: var(--text-1); }
+.home-top-req .usage-top-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); }
+.home-top-req-icon { width: 12px; height: 12px; color: var(--text-3); }
+
 /* 모델별 사용량(K4·H10) — 이름 칩 · 얇은 막대 · %. Claude 계열은 제 색, 그 밖은 회색(--model-other-color). */
 .model-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .model-bars > li {
@@ -502,3 +576,7 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 /* 사용량 빈 카드 — 응답은 왔는데 쓸 것이 없을 때 1차 자리 두 칸 배치를 지킨다. */
 .home-primary > .usage-insights--empty { display: flex; align-items: center; gap: 12px; padding: 0 16px; }
 .usage-empty-text { color: var(--text-3); font-size: var(--text-meta); }
+
+/* 홈 「자세히」 펼침(5.2 4b-3) — 예전 타임라인·도넛 2fr/1fr 칸과 높이 하한을 쓰지 않는다. 세 칸 묶음 하나가 폭 전체. */
+.charts-inner.home-detail-body { grid-template-columns: minmax(0, 1fr); }
+#chartSection:not(.chart-collapsed):not(.chart-mode-detail) .charts-inner.home-detail-body { min-height: 0; }
