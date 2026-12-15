@@ -5,7 +5,8 @@
  *  (turn-views.js:982-999) + renderActiveTurn 의 spine/flow-head 동기(turn-views.js:705-745).
  *
  * 책임(SessionLog.flowPane 슬롯 SSoT):
- *  - PrologueCard(turn_id NULL 행) → TurnList(세로 턴 목록, 5.2 S17~S20 — 실패·놓침은 sessionId 로 읽는다) → FlowHead(고른 턴 메타 + fhExtra=리마인더+spike).
+ *  - FlowTools([사람 입력만]·「n 턴 · 자동 m」, S21) → PrologueLine(「첫 입력 전 도구 n · 보기」, S22 — 옛 PrologueCard 자리)
+ *    → TurnList(세로 턴 목록, 5.2 S17~S21 — 실패·놓침은 sessionId 로 읽는다) → FlowHead(고른 턴 메타 + fhExtra=리마인더+spike).
  *  - FlowHead 는 목록 아래, 고른 턴의 요청 표(log-pane) 바로 위에 둔다 — 그 표의 머리 줄 역할이다.
  *    (5.2 전에는 가로 줄기 TurnSpine 위에 있었다. TurnSpine 은 목록으로 바뀌었다.)
  *  - renderTurnCards 의 명령형 골격 멱등 주입(turn-views.js:979-1032)·view-transition(727-742)·
@@ -22,12 +23,12 @@
  *
  * @module features/session-detail/FlowPane
  */
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TurnSpikeSummary } from '../../components/render/anomaly-badges';
 import { FlowHead } from './FlowHead';
 import { TurnList } from './TurnList';
-import { PrologueCard } from './PrologueCard';
+import { FlowTools, PrologueLine } from './FlowTools';
 import { SystemReminderChip } from './SystemReminderChip';
 import { installChipDelegation, type ChipJumpRefs } from './chip-jump';
 import { useKeepActiveTurnVisible } from './spine-visibility';
@@ -100,6 +101,8 @@ export function FlowPane({
   useKeepActiveTurnVisible(listRef, activeTurnId);
   const failures = useTurnFailures(sessionId);
   const misses = useTurnMisses(sessionId);
+  // [사람 입력만] — 화면 안 상태(새 설정 키 없음). 세션을 바꿔도 켠 채로 둔다(같은 눈으로 다른 세션을 훑는다).
+  const [humanOnly, setHumanOnly] = useState(false);
 
   const extra = (
     <>
@@ -110,19 +113,21 @@ export function FlowPane({
 
   return (
     <>
-      <PrologueCard prologue={prologue as never} />
       <section
         ref={flowRef}
         className="flow-pane"
         aria-label={t('session:session-detail.turn-views.prologue-aria')}
         data-region="flow"
       >
+        <FlowTools turns={turns} humanOnly={humanOnly} onToggleHumanOnly={() => setHumanOnly((v) => !v)} />
+        <PrologueLine prologue={prologue as never} onShowRequests={onShowRequests} />
         <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel}>
           <TurnList
             turns={turns}
             activeTurnId={activeTurnId}
             failures={failures}
             misses={misses}
+            humanOnly={humanOnly}
             onSelect={onMarkerClick}
             onShowRequests={onShowRequests}
           />

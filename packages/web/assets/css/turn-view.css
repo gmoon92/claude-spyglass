@@ -1275,5 +1275,42 @@
   color: var(--text-4);
   font-size: var(--fs-micro);
 }
+/* 출처(S21) — 자동 턴은 「자동」 꼬리표와 흐린 입력, 사람 턴은 아이콘. 모름(unknown)은 아무것도 없다. */
+.turn-list .src-tag {
+  flex: none;
+  padding: 0 var(--space-2);
+  border-radius: 3px;
+  background: var(--l3-raised);
+  color: var(--text-3);
+  font-size: var(--fs-micro);
+}
+.turn-list .src-human { flex: none; align-self: center; color: var(--text-3); }
+.turn-list .turn--auto .turn-input > span:last-child { color: var(--text-3); }
+/* 목록 위 도구 줄(S21)과 첫 입력 전 도구 줄(S22). */
+.flow-pane > .flow-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-small);
+}
+.flow-pane > .flow-tools .icon-btn { gap: var(--space-1); }
+.flow-pane > .flow-tools .icon-btn[aria-pressed="true"] { color: var(--brand); border-color: var(--brand-line); background: var(--brand-soft); }
+.flow-pane > .flow-tools .icon-btn:disabled { opacity: .5; cursor: default; }
+.flow-pane > .flow-tools .flow-tools-meta { margin-left: auto; color: var(--text-3); font-family: var(--font-num); }
+.flow-pane > .prologue-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-4) 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-s);
+  color: var(--text-3);
+  font-size: var(--fs-small);
+}
+.flow-pane > .prologue-line .icon-btn { margin-left: auto; gap: var(--space-1); }
 /* FlowHead 는 목록 아래, 고른 턴의 요청 표 머리 줄로 붙는다. */
 .flow-pane > .turn-list + .flow-head { border-top: 1px solid var(--border); border-bottom: 0; }
