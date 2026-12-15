@@ -103,45 +103,63 @@ export function UsageTopList({ top, sessions, onOpenSession }: UsageTopListProps
   );
 }
 
-/** 순수 뷰. 보일 것이 없으면 null. */
+/** fmtToken 결과를 숫자와 단위(k·M·B)로 나눈다 — 큰 숫자에서 단위만 작게(시안 「3.1M」). */
+export function splitUnit(text: string): [string, string] {
+  const m = /^(.*?)([kMB])$/.exec(text);
+  return m ? [m[1], m[2]] : [text, ''];
+}
+
+/**
+ * 순수 뷰. 보일 것이 없으면 null.
+ * 시안 순서(H1·H4·H5·H13, 디자인 충실도 DF-1): 머리 「오늘 사용량 | 최근 14일 추이」 → 큰 숫자(오늘)와 평소 대비 →
+ * 카드 폭 전체 14일 막대(세로 눈금 최대·절반·0, 아래 날짜 처음·가운데·오늘) → 바닥 「계산 방식」 접힘.
+ */
 export function UsageInsightsView({ data }: UsageInsightsViewProps): ReactElement | null {
   const { t, i18n } = useTranslation();
   if (!data || !usageHasContent(data)) return null;
 
   const max = Math.max(0, ...data.days.map((d) => d.weight));
   const lastIdx = data.days.length - 1;
+  const midIdx = Math.floor(data.days.length / 2);
   const dateFmt = new Intl.DateTimeFormat(i18n.language || undefined, { month: 'short', day: 'numeric' });
+  const [num, unit] = splitUnit(fmtToken(data.weight));
 
   return (
-    <div className="usage-insights" role="group" aria-label={t(`${K}.aria`)}>
-      <div className="usage-section usage-daily">
-        <span className="cache-panel-label" data-tip={t('ui:help.glossary.usage-weight.desc')}>
-          {t(`${K}.label`)} <span className="usage-period">{t(`${K}.period-today`)}</span>
-        </span>
-        <div className="usage-number">
-          <strong className="usage-weight" aria-label={t(`${K}.today-aria`, { weight: fmtToken(data.weight) })}>
-            {fmtToken(data.weight)}
-          </strong>
-          {data.ratio != null && data.typicalWeight != null ? (
-            <span className="usage-compare" data-tip={t('ui:help.glossary.usual.desc')}>
-              <b>{t(`${K}.ratio`, { ratio: data.ratio })}</b>
-              <small>{t(`${K}.typical`, { weight: fmtToken(data.typicalWeight) })}</small>
-            </span>
-          ) : data.typicalWeight === 0 ? (
-            // 기록은 7일 넘게 있는데 지금 시각까지는 평소 거의 안 썼다(중앙값 0) — 나눌 수 없을 뿐 비교 전이 아니다(검증 R-U7).
-            <span className="usage-compare usage-compare--none" data-tip={t('ui:help.glossary.usual.desc')}>
-              <b>{data.weight > 0 ? t(`${K}.typical-zero`) : t(`${K}.today-none`)}</b>
-            </span>
-          ) : (
-            <span className="usage-compare usage-compare--none" data-tip={t(`${K}.no-compare-tip`)}>
-              <b>{t(`${K}.no-compare`)}</b>
-              <small>{t(`${K}.history`, { days: data.daysOfHistory })}</small>
-            </span>
-          )}
-        </div>
-        {/* 큰 숫자는 오늘 값이다. 기간 '최근 14일' 은 막대에만 붙여 숫자가 14일 합계로 읽히지 않게 한다(디자이너 대조 4). */}
-        <div className="usage-days">
-          <span className="usage-period">{t(`${K}.period`)}</span>
+    <section className="usage-insights" role="group" aria-label={t(`${K}.aria`)}>
+      <header className="home-card-head usage-head">
+        <h2 className="home-card-title" data-tip={t('ui:help.glossary.usage-weight.desc')}>{t(`${K}.title`)}</h2>
+        <span className="home-card-period">{t(`${K}.trend`)}</span>
+      </header>
+      <div className="usage-number">
+        <strong className="usage-weight" aria-label={t(`${K}.today-aria`, { weight: fmtToken(data.weight) })}>
+          {num}
+          {unit ? <span className="usage-weight-unit">{unit}</span> : null}
+        </strong>
+        {data.ratio != null && data.typicalWeight != null ? (
+          <span className="usage-compare" data-tip={t('ui:help.glossary.usual.desc')}>
+            <b>{t(`${K}.ratio`, { ratio: data.ratio })}</b>
+            <small>{t(`${K}.typical`, { weight: fmtToken(data.typicalWeight) })}</small>
+          </span>
+        ) : data.typicalWeight === 0 ? (
+          // 기록은 7일 넘게 있는데 지금 시각까지는 평소 거의 안 썼다(중앙값 0) — 나눌 수 없을 뿐 비교 전이 아니다(검증 R-U7).
+          <span className="usage-compare usage-compare--none" data-tip={t('ui:help.glossary.usual.desc')}>
+            <b>{data.weight > 0 ? t(`${K}.typical-zero`) : t(`${K}.today-none`)}</b>
+          </span>
+        ) : (
+          <span className="usage-compare usage-compare--none" data-tip={t(`${K}.no-compare-tip`)}>
+            <b>{t(`${K}.no-compare`)}</b>
+            <small>{t(`${K}.history`, { days: data.daysOfHistory })}</small>
+          </span>
+        )}
+      </div>
+      {/* 큰 숫자는 오늘 값이다. 막대는 14일(머리 오른쪽 「최근 14일 추이」) — 눈금은 가장 큰 날 기준. */}
+      <figure className="usage-chart" aria-label={t(`${K}.period`)}>
+        <div className="usage-chart-body">
+          <div className="usage-chart-scale" aria-hidden="true">
+            <span>{fmtToken(max)}</span>
+            <span>{fmtToken(max / 2)}</span>
+            <span>0</span>
+          </div>
           <div className="usage-day-bars">
             {data.days.map((d, i) => {
               const date = dateFmt.format(d.dayStart);
@@ -156,18 +174,23 @@ export function UsageInsightsView({ data }: UsageInsightsViewProps): ReactElemen
             })}
           </div>
         </div>
-        <details className="usage-method">
-          <summary><Chevron className="ds-chevron usage-method-chevron" size={10} aria-hidden="true" />{t(`${K}.method`)}</summary>
-          <dl>
-            {USAGE_METHOD.map(([key, factor]) => (
-              <Fragment key={key}><dt>{t(key)}</dt><dd>{factor}</dd></Fragment>
-            ))}
-          </dl>
-          <p>{t(`${K}.raw-today`, { tokens: fmtToken(data.tokens) })}</p>
-          <p>{t(`${K}.not-billing`)}</p>
-        </details>
-      </div>
-    </div>
+        <figcaption className="usage-chart-dates" aria-hidden="true">
+          <span>{data.days.length ? dateFmt.format(data.days[0].dayStart) : ''}</span>
+          <span>{data.days.length > 2 ? dateFmt.format(data.days[midIdx].dayStart) : ''}</span>
+          <span>{t(`${K}.period-today`)}</span>
+        </figcaption>
+      </figure>
+      <details className="usage-method">
+        <summary><Chevron className="ds-chevron usage-method-chevron" size={10} aria-hidden="true" />{t(`${K}.method`)}</summary>
+        <dl>
+          {USAGE_METHOD.map(([key, factor]) => (
+            <Fragment key={key}><dt>{t(key)}</dt><dd>{factor}</dd></Fragment>
+          ))}
+        </dl>
+        <p>{t(`${K}.raw-today`, { tokens: fmtToken(data.tokens) })}</p>
+        <p>{t(`${K}.not-billing`)}</p>
+      </details>
+    </section>
   );
 }
 

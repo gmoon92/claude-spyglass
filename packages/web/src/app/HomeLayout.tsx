@@ -132,10 +132,13 @@ export function HomeLayout(): ReactElement {
             <UsageInsightsView data={usageToday} />
           ) : (
             /* 응답은 왔는데 쓸 것이 없으면(첫 기록 직후·빈 DB) 빈 카드로 자리를 지킨다 — 비우면 지금 볼 것이 왼쪽 1fr 칸에 홀로 섰다. */
-            <div className="usage-insights usage-insights--empty" data-usage-empty>
-              <span className="cache-panel-label">{tx('ui:usage-insights.label')}</span>
-              <span className="usage-empty-text">{tx('ui:empty-state.no-records')}</span>
-            </div>
+            <section className="usage-insights usage-insights--empty" data-usage-empty>
+              <header className="home-card-head usage-head">
+                <h2 className="home-card-title">{tx('ui:usage-insights.title')}</h2>
+                <span className="home-card-period">{tx('ui:usage-insights.trend')}</span>
+              </header>
+              <p className="usage-empty-text">{tx('ui:empty-state.no-records')}</p>
+            </section>
           )}
           <HomePulse onOpenSession={openSession} refreshKey={pulseKey} />
         </section>

@@ -57,7 +57,7 @@ export function ModelUsageBars({ rows, periodLabel, loading = false }: ModelUsag
   return (
     <section className="home-card home-models" data-home-models aria-label={t('ui:home-models.label')} aria-busy={loading || undefined}>
       <header className="home-card-head">
-        <span className="cache-panel-label">{t('ui:home-models.label')}</span>
+        <h2 className="home-card-title">{t('ui:home-models.label')}</h2>
         <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}</span>
       </header>
       {shares.length === 0 ? (

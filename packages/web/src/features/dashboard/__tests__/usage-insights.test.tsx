@@ -14,6 +14,9 @@
  *  - 문구: 한 줄 한 정보 — 줄표·가운데점 없음, 4개 언어, 짧은 칸은 영어도 짧게(6-8).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -99,15 +102,45 @@ describe('UsageInsightsView', () => {
     expect(html).not.toContain(`${K}.typical-zero`);
   });
 
-  it('큰 숫자 쪽 기간은 오늘, 최근 14일은 막대 쪽에 둔다(디자이너 대조 4 — 큰 숫자가 14일 합계로 읽히지 않게)', () => {
+  it('DF-1 시안 순서 — 머리 「오늘 사용량 | 최근 14일 추이」 → 큰 숫자 → 14일 막대 → 바닥 「계산 방식」', () => {
     const html = view(today());
-    // 큰 숫자 칸(class) — 툴팁 키 help.glossary.usage-weight.desc 와 헷갈리지 않게 class 로 찾는다.
+    const head = html.indexOf('<header class="home-card-head usage-head">');
+    const title = html.indexOf(`<h2 class="home-card-title"`);
+    const trend = html.indexOf(`>${K}.trend<`);
     const number = html.indexOf('class="usage-weight"');
-    const bars = html.indexOf('usage-day-bars');
-    expect(html.indexOf(`${K}.period-today`)).toBeGreaterThan(-1);
-    expect(html.indexOf(`${K}.period-today`)).toBeLessThan(number);
-    expect(html.indexOf(`${K}.period<`)).toBeGreaterThan(number);
-    expect(html.indexOf(`${K}.period<`)).toBeLessThan(bars);
+    const chart = html.indexOf('class="usage-chart"');
+    const method = html.indexOf('class="usage-method"');
+    expect(head).toBeGreaterThan(-1);
+    expect(html).toContain(`>${K}.title</h2>`);
+    expect([head, title, trend, number, chart, method].every((v, i, a) => v > -1 && (i === 0 || a[i - 1] < v))).toBe(true);
+    // 「오늘 사용량」 과 「계산 방식」 은 카드 하나 — 계산 방식이 카드 맨 끝.
+    expect(html.indexOf('</details></section>')).toBeGreaterThan(method);
+  });
+
+  it('DF-1 큰 숫자는 단위를 작게 떼어 보인다(시안 「3.1M」 — 숫자 3.1 이 크게)', () => {
+    const html = view(today());
+    expect(html).toMatch(/class="usage-weight"[^>]*>3\.1<span class="usage-weight-unit">M<\/span><\/strong>/);
+  });
+
+  it('DF-1 14일 막대에 세로 눈금(최대·절반·0)과 아래 날짜(처음·가운데·오늘)가 있다', () => {
+    const html = view(today());
+    const scale = html.match(/<div class="usage-chart-scale"[^>]*>(.*?)<\/div>/)?.[1] ?? '';
+    expect(scale).toBe('<span>1.4M</span><span>700.0k</span><span>0</span>');
+    const dates = html.match(/<figcaption class="usage-chart-dates"[^>]*>(.*?)<\/figcaption>/)?.[1] ?? '';
+    const spans = dates.match(/<span>(.*?)<\/span>/g) ?? [];
+    expect(spans).toHaveLength(3);
+    expect(spans[0]).not.toBe('<span></span>');
+    expect(spans[1]).not.toBe('<span></span>');
+    expect(spans[2]).toBe(`<span>${K}.period-today</span>`);
+  });
+
+  it('DF-1·DF-2·DF-3 CSS — 큰 숫자 72px 상한, 카드 제목 14px 굵게, 좁은 폭에서 지금 볼 것을 가로로 눕히지 않는다', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../../assets/css/cache-panel.css'), 'utf8');
+    expect(css).toMatch(/\.usage-weight \{[^}]*font-size: clamp\(40px, 6\.5cqi, 72px\)/);
+    expect(css).toMatch(/\.home-card-title \{[^}]*font-size: 14px; font-weight: 600; color: var\(--text-1\)/);
+    // 예전: 1100px 아래에서 .home-pulse { flex-direction: row } — 이름표가 말줄임으로 사라지고 숫자만 남았다.
+    expect(css).not.toMatch(/\.home-pulse \{[^}]*flex-direction: row/);
+    expect(css).toMatch(/@media \(max-width: 600px\) \{\s*\.home-pulse \{ grid-template-columns: minmax\(0, 1fr\); \}/);
   });
 
   it('계산 방식 접힘은 다른 접힘과 같은 chevron 을 쓴다(디자이너 대조 7)', () => {
@@ -207,12 +240,12 @@ describe('UsageInsights — 읽기와 이동', () => {
 
 describe('문구 — 4개 언어', () => {
   const KEYS = [
-    'aria', 'label', 'period', 'today-aria', 'ratio', 'typical', 'no-compare', 'history',
+    'aria', 'title', 'trend', 'period', 'today-aria', 'ratio', 'typical', 'no-compare', 'history',
     'no-compare-tip', 'day-tip', 'day-empty', 'method', 'method-input', 'method-output', 'method-cache-write',
     'method-cache-read', 'raw-today', 'not-billing', 'top-label', 'top-tip', 'top-row-tip', 'typical-zero', 'today-none', 'period-today',
   ];
   /** 칸 이름처럼 짧아야 하는 문구 — 영어도 짧게(최종본 6-8, 1024 폭). */
-  const SHORT = ['label', 'period', 'no-compare', 'method', 'top-label'];
+  const SHORT = ['title', 'trend', 'period', 'no-compare', 'method', 'top-label'];
 
   it.each(LANGS)('%s — 키가 다 있고, 줄표·가운데점이 없다', (lang) => {
     const u = under(loadLocale(lang, 'ui'), 'usage-insights');
