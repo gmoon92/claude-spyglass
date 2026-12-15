@@ -14,16 +14,23 @@
  *   판정(judged·rate.judged_miss)은 캐시하지 않고 매 요청 읽는다 — 판정 저장 뒤 다시 읽으면 바로 반영된다.
  *
  *   상태: 200 ready·stale(문서 건강과 같은 모양), 202 computing, 404 모르는 docId, 500 계산 실패.
+ *
+ *   GET /api/docs-health/docs/:docId/effect?project=   (HR6 고친 뒤 효과, 5.2)
+ *     기간과 무관하다(고친 날 전후 14일 고정 창). project 는 비교 프로젝트 요청(없으면 서버가 고른다).
+ *     응답 data: docs-health/doc-effect DocEffectData, 고친 적 없으면 { changed_at: null }. 저장된 표만 읽어 늘 200(계산 대기 없음).
+ *     상태: 200, 404 모르는 docId.
  */
 
 import type { Database } from 'bun:sqlite';
 import { getMatchDoc, listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
+import { buildDocEffect } from '../docs-health/doc-effect';
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
 import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
 import { DEFAULT_WINDOW_MS, cacheKeyOf, numParam } from './docs-health';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/cases$/;
+const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
 
 function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number }) {
   const doc = getMatchDoc(db, docId);
@@ -55,7 +62,14 @@ function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { 
 }
 
 export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method) => {
-  const m = method === 'GET' ? CASES_PATH.exec(path) : null;
+  if (method !== 'GET') return null;
+  const fx = EFFECT_PATH.exec(path);
+  if (fx) {
+    const doc = getMatchDoc(db, Number(fx[1]));
+    if (!doc) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+    return jsonResponse({ success: true, data: buildDocEffect(db, doc, url.searchParams.get('project') || null) });
+  }
+  const m = CASES_PATH.exec(path);
   if (!m) return null;
   const docId = Number(m[1]);
 
