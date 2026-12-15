@@ -1,6 +1,6 @@
 {
   "name": "spyglass",
-  "version": "5.1.2",
+  "version": "5.2.0",
   "description": "Claude Code execution monitoring tool - token usage visualization",
   "workspaces": [
     "packages/*"
