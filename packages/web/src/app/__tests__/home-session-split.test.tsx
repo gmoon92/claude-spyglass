@@ -195,7 +195,10 @@ describe('홈은 늘 모든 프로젝트(K2·D11) — 프로젝트 선택은 세
   it('세션 화면에서 프로젝트를 고른 뒤 홈으로 가도 홈 요청에 project= 가 없고 프로젝트 칩도 없다', async () => {
     await mount('/sessions');
     act(() => {
-      container.querySelector<HTMLElement>('[data-project="beta"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      // 세션 목록 머리의 프로젝트 선택 상자(4c-1 — 프로젝트 표를 대신함).
+      const sel = container.querySelector<HTMLSelectElement>('select.sessions-list-project')!;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, 'beta');
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await flush();
     expect(useAppStore.getState().selectedProject).toBe('beta');

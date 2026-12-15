@@ -38,7 +38,7 @@ import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
 import { rangeToParams } from './compute-range';
-import { sessionIdFromPath, sessionPath } from './browse-route';
+import { SESSIONS_PATH, sessionIdFromPath, sessionPath } from './browse-route';
 import { useSessionsSeed } from './browse/use-sessions-seed';
 import { useProjects } from './browse/use-projects';
 import { useDashboardData } from './browse/use-dashboard-data';
@@ -116,11 +116,11 @@ export function SessionsLayout(): ReactElement {
   // RequestRow opts — 안정 ref(useMemo)로 묶어 RequestRow(memo)의 shallow 비교를 보존한다.
   //   인라인 `opts={{...}}` 리터럴은 매 렌더 새 신원이라 SSE new_request 1건마다 피드 200행 전부가 재렌더된다.
   const feedRowOpts = useMemo(() => ({ showSession: true, onGotoSession }), [onGotoSession]);
-  // BrowseSidebar 콜백 — useCallback 으로 안정화해 MemoProjectList/SessionList 의 memo 를 보호. 고른 프로젝트를 다시 누르면 풀린다.
-  const handleSelectProject = useCallback(
-    (p: string) => setSelectedProject(useAppStore.getState().selectedProject === p ? null : p),
-    [setSelectedProject],
-  );
+  // BrowseSidebar 콜백 — useCallback 으로 안정화해 행(memo)을 보호한다.
+  //   목록 머리의 프로젝트 선택 상자가 고른 값(빈 값 = 모든 프로젝트)을 그대로 넣는다(4c-1 — 프로젝트 표를 대신함).
+  const handleSelectProject = useCallback((p: string | null) => setSelectedProject(p), [setSelectedProject]);
+  // 「모든 세션 · 최근 요청」 행 — 상세를 닫는 것과 같은 주소(/sessions, D1).
+  const handleSelectAll = useCallback(() => navigate(SESSIONS_PATH), [navigate]);
 
   // 피드 테이블 컬럼 리사이즈(원본 col-resize.js) — useColResize 가 th 핸들 부착/드래그/영속.
   const feedTableRef = useRef<HTMLTableElement>(null);
@@ -142,10 +142,13 @@ export function SessionsLayout(): ReactElement {
         projectsLoading={projectsLoading}
         onSelectProject={handleSelectProject}
         onSelectSession={handleSelectSession}
+        onSelectAll={handleSelectAll}
         sessionsLoadFailed={sessionsLoadFailed}
       />
 
       <main className="right-panel" data-testid="sessions-main" tabIndex={-1}>
+        {/* 화면 머리 — 레일과 같은 이름(B3). 같은 키(ui:rail.sessions)를 써서 두 이름이 어긋날 수 없다. */}
+        <h1 className="screen-title">{tx('ui:rail.sessions')}</h1>
         {/* 상세 차트 칸(#chartSection 상세 모드) — 세션 머리(제목·ID·프로젝트·마찰 배지)와 컨텍스트 추이·세션 컨텍스트 도넛.
             CSS(default-view.css)가 chart-mode-detail 로 타임라인을 숨기고 #contextGrowthChart 를 보인다. */}
         {detailActive ? (
