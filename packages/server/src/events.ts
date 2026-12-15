@@ -28,6 +28,7 @@ import { enrichRowWithAnomalies } from './domain/anomaly-enricher';
 import { invalidateDashboardCache } from './api';
 import { diagJson } from './diag-log';
 import { logDiscardedPayload } from './hook/discard-diag';
+import { linkExpansionToPrompt, PROMPT_EXPANSION_EVENT } from './hook/prompt-expansion';
 import { syncCwd as syncMetaDocsCwd } from '@spyglass/meta-docs';
 import { corsHeaders } from '@spyglass/types';
 
@@ -155,6 +156,14 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
     } else if (event.event_type === 'Stop') {
       // Stop: 사용자가 본 Claude 응답 텍스트를 requests 테이블에 'response' 타입으로 저장
       saveAssistantResponse(db, payload, event.timestamp, projectRoot);
+    } else if (event.event_type === PROMPT_EXPANSION_EVENT) {
+      // `/이름` 직접 부름 확정(5.2) — 먼저 저장된 프롬프트 행에 확장 이름을 단다. 확장이 먼저 오면 프롬프트 저장이 맞춘다.
+      //  실패해도 이벤트 저장(200)은 유지 — 정규식 값이 대체 수단으로 남는다.
+      try {
+        linkExpansionToPrompt(db, event.session_id, payload, event.timestamp);
+      } catch (err) {
+        console.warn('[events] prompt expansion link skipped:', err);
+      }
     }
 
     // Stop 은 위 saveAssistantResponse 에서 세션 행이 보장된다. 그 외 이벤트는 행이 있을 때만 기록되고
