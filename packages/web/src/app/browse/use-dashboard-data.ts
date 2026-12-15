@@ -2,15 +2,13 @@
  * app/browse/use-dashboard-data.ts — 대시보드 숫자 묶음(프로젝트 표·도넛·기간 통계·캐시)과 피드 시드 받기.
  *
  * 책임:
- *  - 마운트·기간·프로젝트 필터·SSE 재연결 때 /api/dashboard · /api/requests(200) · /api/stats/cache 를 한 번에 받는다.
+ *  - 마운트·기간·프로젝트 필터·SSE 재연결 때 /api/dashboard · /api/requests(200) · /api/stats/cache 를 동시에 요청하고 도착한 순서대로 반영한다.
  *  - 모델 도넛(/api/metrics/model-usage)은 프로젝트 전환 때 이 요청만 다시 보내도록 따로 받는다(A3).
  *  - 진행 중 새 요청이 SSE 로 오면(feedHeadId 변화) 기본 화면에서만 차트 묶음을 1.5초 디바운스로 다시 받는다.
  *  - 피드 시드가 어느 프로젝트 필터로 받은 것인지(seedProject)와 조회 실패(feedLoadFailed, ops #15)를 돌려준다.
  *
  * 의존성: api/fetchers, features/dashboard/metrics-fetchers, app/browse-data(deriveBrowseData), app/compute-range.
  * 호출 흐름: BrowseLayout → useDashboardData({...}) → 사이드바 프로젝트 표·차트·피드 시드.
- *   BrowseLayout 에서 동작 그대로 옮겼다(ux-clarity 4.17 P4). 요청 묶음(Promise.all)도 그대로다 —
- *   홈·세션 화면으로 나눌 때 피드 시드를 떼어 낸다.
  */
 import { useEffect, useState } from 'react';
 import type { ProjectLike } from '../../features/browse/Sidebar';
@@ -81,28 +79,28 @@ export function useDashboardData({
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const restRange = rangeToParams(activeRange);
-    (async () => {
-      const [dashboard, requests, cache] = await Promise.all([
-        fetchDashboard(restRange, signal, projectFilter),
-        fetchRequestsResult({ limit: 200, range: restRange, project: projectFilter }, signal),
-        fetchCacheStats(restRange, signal, projectFilter),
-      ]);
+    // 세 요청은 취소 시점만 공유한다. 느린 통계가 피드 표시를 막지 않게 한다.
+    void fetchRequestsResult({ limit: 200, range: restRange, project: projectFilter }, signal).then((requests) => {
       if (signal.aborted) return;
-      const derived = deriveBrowseData(dashboard);
-      if (dashboard) setProjects(derived.projects);
-      setDonutType(derived.donutType);
       // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
       if (!requests.failed) {
         setSeedRequests(requests.rows);
         setSeedProject(projectFilter);
       }
       setFeedLoadFailed(requests.failed);
-      // timeline-meta 통계 — fetchDashboard summary 재사용(별도 /api/stats 불요, api.js 와 동일 SoT).
+    });
+
+    void fetchDashboard(restRange, signal, projectFilter).then((dashboard) => {
+      if (signal.aborted) return;
+      const derived = deriveBrowseData(dashboard);
+      if (dashboard) setProjects(derived.projects);
+      setDonutType(derived.donutType);
       setSummary((dashboard?.summary as DashboardSummary | undefined) ?? null);
-      // cache-panel-overall — /api/stats/cache 응답(camelCase hitRate/cacheReadTokens/cacheCreationTokens).
+    });
+
+    void fetchCacheStats(restRange, signal, projectFilter).then((cache) => {
+      if (signal.aborted) return;
       setCacheStats((cache as unknown as CacheStats | null) ?? null);
-    })().catch(() => {
-      /* silent — fetcher 가 이미 안전 폴백(null/[]). UI 는 빈 상태 유지(원본 silent catch 동치). */
     });
     return () => ctrl.abort();
     // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
