@@ -10,8 +10,7 @@
  *     4) 기본값 45277
  *   호스트는 환경변수 SPYGLASS_SERVER_HOST > SPYGLASS_HOST > 127.0.0.1.
  *
- * 의존성: node:fs·os·path 만. Electron 번들이라 TS 설정 모듈(@spyglass/types)과 YAML 파서를 가져오지 않는다 —
- *   yml 은 `port:` 한 줄만 읽는 전용 파서(readYamlPort)로 본다. 기본값은 @spyglass/types 와 맞출 것.
+ * 의존성: node:fs·os·path, yaml. Electron 메인에서 서버와 같은 YAML 문법을 읽는다.
  *
  * 호출 흐름: main.js(app.whenReady) → resolveServerAddress() → server-process.ensureServer({ port, host })
  */
@@ -19,6 +18,7 @@
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { parse } from 'yaml';
 
 /** @spyglass/types DEFAULT_SPYGLASS_PORT 와 같은 값(GLASS 키패드). */
 export const DEFAULT_PORT = 45277;
@@ -58,28 +58,16 @@ export function readRuntimePort(file) {
   }
 }
 
-/**
- * application.yml 에서 spyglass.server.port 하나만 읽는 전용 파서.
- *   들여쓰기로 부모 키를 따라가며 `port: 45277` 줄을 찾는다. 주석 줄·`# …` 꼬리·따옴표를 무시하고,
- *   `spyglass.server.port: 1` 같은 점 표기도 같은 경로로 본다. 그 밖의 YAML 문법은 다루지 않는다.
- * @returns {number | undefined}
- */
+/** 서버와 같이 중첩 키와 점으로 구분한 키를 모두 허용한다. */
 export function readYamlPort(file) {
-  let text;
-  try { text = readFileSync(file, 'utf8'); } catch { return undefined; }
-  const stack = []; // { indent, key }
-  let found;
-  for (const raw of text.split(/\r?\n/)) {
-    const m = /^(\s*)([A-Za-z0-9_.-]+)\s*:\s*(.*)$/.exec(raw);
-    if (!m || raw.trim().startsWith('#')) continue;
-    const indent = m[1].length;
-    while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
-    const value = m[3].replace(/\s+#.*$/, '').trim();
-    if (!value) { stack.push({ indent, key: m[2] }); continue; }
-    const full = [...stack.map((s) => s.key), m[2]].join('.');
-    if (full === 'spyglass.server.port') found = toPort(value.replace(/^(['"])(.*)\1$/, '$2'));
+  try {
+    const doc = parse(readFileSync(file, 'utf8'), { prettyErrors: false });
+    const port = doc?.['spyglass.server.port'] ?? doc?.['spyglass.server']?.port
+      ?? doc?.spyglass?.['server.port'] ?? doc?.spyglass?.server?.port;
+    return typeof port === 'number' || typeof port === 'string' ? toPort(port) : undefined;
+  } catch {
+    return undefined;
   }
-  return found;
 }
 
 /** @returns {{ port: number, host: string, source: 'run' | 'env' | 'file' | 'default' }} */
