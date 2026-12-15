@@ -112,7 +112,7 @@ const CONTRACTS: Contract[] = [
   {
     path: '/api/sessions',
     shape: 'array',
-    required: ['id', 'project_name', 'started_at'],
+    required: ['id', 'project_name', 'started_at', 'usage_weight'],
     minRows: 1,
   },
   {
