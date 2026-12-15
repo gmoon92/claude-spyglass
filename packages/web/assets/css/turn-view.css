@@ -1138,3 +1138,107 @@
   outline-offset: 2px;
   border-radius: var(--radius-sm);
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+ * .turn-list — 흐름 탭 세로 턴 목록 (5.2 S17~S19, TurnList.tsx).
+ *   시안: 허브 .claude/docs/design/spyglass-home-session/layout.css 「.turn-list」 절. 값은 앱 토큰 이름으로 옮겼다.
+ *   줄기(.turn-spine)처럼 flow-pane 안에서 높이 상한을 두고 스스로 스크롤한다 — log-pane 이 남은 높이를 갖는다(ADR-003).
+ *   고른 턴이 안 보이면 목록만 스크롤한다(spine-visibility.ts, li[data-turn]).
+ * ───────────────────────────────────────────────────────────────────────── */
+.turn-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.turn-list .turn {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+.turn-list .turn:first-child { border-top: 0; }
+.turn-list .turn.is-selected {
+  background: var(--l3-raised);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+.turn-list .turn-no {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: var(--fw-medium) var(--fs-small)/1.4 var(--font-num);
+  text-align: left;
+  cursor: pointer;
+}
+.turn-list .turn-no small { color: var(--text-4); font-weight: normal; }
+.turn-list .turn-no:hover,
+.turn-list .turn-no[aria-pressed="true"] { color: var(--brand); }
+.turn-list .turn-no:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.turn-list .turn-body { display: grid; gap: var(--space-2); min-width: 0; }
+.turn-list .turn-input {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-body);
+  cursor: pointer;
+}
+.turn-list .turn-input > span:last-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turn-list .turn.is-selected .turn-input > span:last-child { white-space: normal; overflow-wrap: anywhere; }
+.turn-list .faint { color: var(--text-4); }
+.turn-list .chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  line-height: 1;
+}
+.turn-list .turn-fail {
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--error-soft);
+  border-radius: var(--radius-s);
+}
+.turn-list .turn-fail summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--fs-small);
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+.turn-list .turn-fail summary::-webkit-details-marker { display: none; }
+.turn-list .turn-fail summary > svg:first-child { color: var(--error); }
+.turn-list .turn-fail summary > svg:last-child { margin-left: auto; color: var(--text-3); }
+.turn-list .turn-fail-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--fs-small);
+}
+.turn-list .turn-fail-kv dt { color: var(--text-3); }
+.turn-list .turn-fail-kv dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; font-family: var(--font-num); }
+.turn-list .turn-fail p { margin: 0; padding: 0 var(--space-3) var(--space-2); }
+/* FlowHead 는 목록 아래, 고른 턴의 요청 표 머리 줄로 붙는다. */
+.flow-pane > .turn-list + .flow-head { border-top: 1px solid var(--border); border-bottom: 0; }

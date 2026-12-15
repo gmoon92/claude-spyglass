@@ -2,8 +2,8 @@
  * flow-pane.test.tsx — FlowPane 조립체 + SessionLog.flowPane 슬롯 결합 (P3-06)
  *
  * 검증:
- *  - flow-pane <section data-region="flow"> 골격(원본 turn-views.js:982-999) + #turnSpine.
- *  - TurnSpine 임베드(활성 턴 chip-flow) — 동치는 turn-spine-equivalence 가 oracle 로 보증.
+ *  - flow-pane <section data-region="flow"> 골격(원본 turn-views.js:982-999) + #turnList(5.2 세로 턴 목록).
+ *  - 모든 턴의 칩 — 목록 동작은 turn-list.test.tsx 가 본다.
  *  - SessionLog 의 flowPane 슬롯에 주입 시 flow-pane 이 log-pane 보다 앞에 온다(SSoT 슬롯 계약).
  */
 import './_dom-stub';
@@ -44,23 +44,23 @@ const turns: any = [
 ];
 
 describe('FlowPane 골격', () => {
-  it('flow-pane section + #turnSpine + flow-head 포함', () => {
+  it('flow-pane section + #turnList + flow-head 포함', () => {
     const html = r(<FlowPane turns={turns} activeTurnId="t1" sessionTotalTokens={40} chipRefs={noopChipRefs} />);
     expect(html).toContain('class="flow-pane"');
     expect(html).toContain('data-region="flow"');
-    expect(html).toContain('id="turnSpine"');
-    expect(html).toContain('role="tablist"');
+    expect(html).toContain('id="turnList"');
     expect(html).toContain('id="flowHeadActive"');
     // 활성 턴 메타 — 복잡도 mid(tool_call_count 7), 비용 30/40=75%.
     expect(html).toContain('complexity-mid');
     expect(html).toMatch(/<span id="fhCost"[^>]*>75%<\/span>/); // D5: 비중 뜻 툴팁(data-tip) 속성 허용
   });
 
-  it('활성 turn-line(is-active) + chip-flow 임베드', () => {
+  it('고른 턴(is-selected) + 모든 턴의 칩 줄', () => {
     const html = r(<FlowPane turns={turns} activeTurnId="t1" sessionTotalTokens={40} chipRefs={noopChipRefs} />);
-    expect(html).toContain('turn-line is-active');
-    expect(html).toContain('class="chip-flow"');
+    expect(html).toContain('class="turn is-selected" data-turn="t1"');
+    expect((html.match(/class="chip-row"/g) ?? []).length).toBe(2);
     expect(html).toContain('data-chip-key="tool:Read"');
+    expect(html).toContain('data-chip-key="tool:Bash"');
   });
 
   it('프롤로그가 있으면 flow-pane 앞에 prologue 카드', () => {

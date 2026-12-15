@@ -1,0 +1,180 @@
+/**
+ * features/session-detail/TurnList.tsx — 흐름 탭 세로 턴 목록 (5.2 S17·S18·S19)
+ *
+ * 시안: 허브 .claude/docs/design/spyglass-home-session/prototype.js turnRow·flowTab — 턴마다 한 행
+ *   [T번호·시각] [입력 한 줄] [도구·문서 칩] [접힌 연속 실패]. 최신 턴이 위.
+ *
+ * 왜 TurnSpine(가로 마커 줄기)을 대신하나:
+ *  - 줄기는 고른 턴 하나만 칩을 펼쳐, 어느 턴에서 무엇을 했는지 훑으려면 마커를 하나씩 눌러야 했다.
+ *  - 목록은 모든 턴의 입력·칩을 한눈에 보인다. 칩은 Chip/ChipFlow 를 그대로 쓴다(서브에이전트 사용량 S18 포함).
+ *
+ * 동작:
+ *  - 고르기: T번호 단추·입력 줄을 누르면 onSelect(turn_id). 고른 턴의 요청은 아래 log-pane 이 보인다.
+ *  - 칩: 고른 턴의 칩은 아래 요청 행으로 점프한다(FlowPane 의 installChipDelegation).
+ *    고르지 않은 턴의 칩은 먼저 그 턴을 고른다 — 점프 대상(요청 행)이 아직 아래에 없기 때문이다.
+ *    그 클릭은 data-turn-state="inactive" 로 칩 위임이 건너뛴다(chip-jump.ts).
+ *  - 실패: useTurnFailures 가 준 연속 실패를 <details> 로 접어 단다. 실패가 없는 턴은 아무것도 없다.
+ *
+ * @module features/session-detail/TurnList
+ */
+import { memo, useMemo, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Chevron, ErrorIcon } from '../../components/design-system/icons';
+import { PrivacyGuard } from '../../components/PrivacyGuard';
+import { fmtClock } from '../../lib/formatters';
+import type { TurnFailure, TurnFailures } from '../../lib/turn-failures-api';
+import { ChipFlow } from './ChipFlow';
+
+interface TurnLike {
+  turn_id: string;
+  turn_index: number;
+  prompt?: { preview?: string | null } | null;
+  [k: string]: unknown;
+}
+
+const len = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
+
+/** 칩으로 그릴 흐름이 있는가 — 서버 정규화(items) 또는 옛 모양(tool_calls·responses). */
+function hasFlow(turn: TurnLike): boolean {
+  return len(turn.items) > 0 || len(turn.tool_calls) > 0 || len(turn.responses) > 0;
+}
+
+/** 턴 시작 시각(서버 started_at, ms) — 없으면 빈 문자열. */
+function startedAt(turn: TurnLike): string {
+  const v = turn.started_at;
+  return typeof v === 'number' || (typeof v === 'string' && v) ? fmtClock(v) : '';
+}
+
+/** 접힌 연속 실패 하나 — 요약 「Bash 4번 연속 실패」, 펼치면 마지막 오류(가리기 대상). */
+function FailFold({ failure, onShowRequests }: { failure: TurnFailure; onShowRequests?: () => void }): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <details className="turn-fail">
+      <summary>
+        <ErrorIcon size={12} />
+        <b>{t('session:session-detail.friction.repeat', { tool: failure.tool, count: failure.streak })}</b>
+        <Chevron dir="down" />
+      </summary>
+      <dl className="turn-fail-kv">
+        <dt>{t('session:session-detail.turn-list.fail-last-error')}</dt>
+        <dd>
+          {failure.lastError ? (
+            <PrivacyGuard kind="content">{failure.lastError}</PrivacyGuard>
+          ) : (
+            <span className="faint">—</span>
+          )}
+        </dd>
+      </dl>
+      {onShowRequests ? (
+        <p>
+          <button type="button" className="icon-btn" onClick={onShowRequests}>
+            {t('session:session-detail.turn-list.fail-requests')}
+            <Chevron dir="right" />
+          </button>
+        </p>
+      ) : null}
+    </details>
+  );
+}
+
+/** 턴 한 행. */
+export const TurnRow = memo(function TurnRow({
+  turn,
+  isActive,
+  failures,
+  onSelect,
+  onShowRequests,
+}: {
+  turn: TurnLike;
+  isActive: boolean;
+  failures?: TurnFailure[];
+  onSelect?: (turnId: string) => void;
+  onShowRequests?: () => void;
+}): ReactElement {
+  const { t } = useTranslation();
+  const select = onSelect ? () => onSelect(turn.turn_id) : undefined;
+  // 고르지 않은 턴의 칩 — 칩 위임(버블, 네이티브)보다 먼저 도는 캡처 단계에서 턴부터 고른다.
+  const selectFromChip = !isActive && select ? (e: MouseEvent | KeyboardEvent) => {
+    if ('key' in e && e.key !== 'Enter' && e.key !== ' ') return;
+    if (!(e.target as HTMLElement).closest('[data-chip-key]')) return;
+    select();
+  } : undefined;
+  const preview = turn.prompt?.preview || '';
+  const time = startedAt(turn);
+
+  return (
+    <li
+      className={`turn${isActive ? ' is-selected' : ''}`}
+      data-turn={turn.turn_id}
+      data-turn-state={isActive ? 'active' : 'inactive'}
+    >
+      <button
+        type="button"
+        className="turn-no"
+        aria-pressed={isActive}
+        onClick={select}
+        data-tip={t('ui:detail-view.turn-marker-tip', { n: turn.turn_index })}
+      >
+        T{turn.turn_index}
+        {time ? <small>{time}</small> : null}
+      </button>
+      <div className="turn-body">
+        <p className="turn-input" onClick={select}>
+          <span>
+            {preview ? (
+              <PrivacyGuard kind="input">{preview}</PrivacyGuard>
+            ) : (
+              <span className="faint">{t('session:session-detail.turn-list.no-input')}</span>
+            )}
+          </span>
+        </p>
+        {hasFlow(turn) ? (
+          <div className="chip-row" onClickCapture={selectFromChip} onKeyDownCapture={selectFromChip}>
+            <ChipFlow turn={turn as Record<string, unknown>} />
+          </div>
+        ) : null}
+        {failures?.map((f) => <FailFold key={f.tool} failure={f} onShowRequests={onShowRequests} />)}
+      </div>
+    </li>
+  );
+});
+
+/**
+ * 모든 턴을 최신이 위로 세로 목록으로 그린다. 턴이 없으면 null.
+ * data-turn 은 li 에 둔다 — 고른 턴이 보이게 스크롤하는 useKeepActiveTurnVisible 이 이 속성으로 찾는다.
+ */
+export function TurnList({
+  turns,
+  activeTurnId,
+  failures = null,
+  onSelect,
+  onShowRequests,
+}: {
+  turns: TurnLike[] | null | undefined;
+  activeTurnId: string | null;
+  /** turn_id 별 연속 실패(useTurnFailures). 아직 모르거나 못 읽으면 null — 실패 접힘만 빠진다. */
+  failures?: TurnFailures | null;
+  onSelect?: (turnId: string) => void;
+  /** 「오류 요청」 — 요청 탭으로 간다. 없으면 단추를 그리지 않는다. */
+  onShowRequests?: () => void;
+}): ReactElement | null {
+  const sorted = useMemo(
+    () => (turns ? turns.slice().sort((a, b) => b.turn_index - a.turn_index) : []),
+    [turns],
+  );
+  if (sorted.length === 0) return null;
+  return (
+    <>
+      {sorted.map((turn) => (
+        <TurnRow
+          key={turn.turn_id}
+          turn={turn}
+          isActive={turn.turn_id === activeTurnId}
+          failures={failures?.get(turn.turn_id)}
+          onSelect={onSelect}
+          onShowRequests={onShowRequests}
+        />
+      ))}
+    </>
+  );
+}

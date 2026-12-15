@@ -120,12 +120,20 @@ export function handleChipActivation(chip: HTMLElement, refs: ChipJumpRefs): voi
  * @param refs 탐색 ref 스코프(DetailView 제공).
  * @returns cleanup — 리스너 제거(useEffect 반환).
  */
+/**
+ * 흐름 탭 세로 목록(TurnList)에서 고르지 않은 턴의 칩인가. 그 칩은 턴을 고르는 데 쓰이고(TurnRow 캡처 핸들러),
+ * 아래 log-pane 에는 아직 다른 턴의 행이 있어 점프하면 엉뚱한 행이 깜박인다 — 위임은 건너뛴다.
+ */
+function inInactiveTurn(chip: HTMLElement): boolean {
+  return chip.closest('[data-turn-state="inactive"]') !== null;
+}
+
 export function installChipDelegation(root: HTMLElement | null, refs: ChipJumpRefs): () => void {
   if (!root) return () => {};
   const onClick = (e: Event): void => {
     const t = e.target as HTMLElement | null;
     const chip = t?.closest<HTMLElement>('[data-chip-key]');
-    if (!chip || chip.tagName === 'TR') return;
+    if (!chip || chip.tagName === 'TR' || inInactiveTurn(chip)) return;
     e.preventDefault();
     e.stopPropagation();
     handleChipActivation(chip, refs);
@@ -134,7 +142,7 @@ export function installChipDelegation(root: HTMLElement | null, refs: ChipJumpRe
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const t = e.target as HTMLElement | null;
     const chip = t?.closest<HTMLElement>('[data-chip-key][role="button"]');
-    if (!chip || chip.tagName === 'TR') return;
+    if (!chip || chip.tagName === 'TR' || inInactiveTurn(chip)) return;
     e.preventDefault();
     handleChipActivation(chip, refs);
   };

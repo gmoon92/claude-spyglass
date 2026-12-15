@@ -5,12 +5,14 @@
  *  (turn-views.js:982-999) + renderActiveTurn 의 spine/flow-head 동기(turn-views.js:705-745).
  *
  * 책임(SessionLog.flowPane 슬롯 SSoT):
- *  - PrologueCard(turn_id NULL 행) → FlowHead(활성 턴 메타 + fhExtra=리마인더+spike) → TurnSpine.
+ *  - PrologueCard(turn_id NULL 행) → TurnList(세로 턴 목록, 5.2 S17~S19) → FlowHead(고른 턴 메타 + fhExtra=리마인더+spike).
+ *  - FlowHead 는 목록 아래, 고른 턴의 요청 표(log-pane) 바로 위에 둔다 — 그 표의 머리 줄 역할이다.
+ *    (5.2 전에는 가로 줄기 TurnSpine 위에 있었다. TurnSpine 은 목록으로 바뀌었다.)
  *  - renderTurnCards 의 명령형 골격 멱등 주입(turn-views.js:979-1032)·view-transition(727-742)·
  *    expand 캡처 복원(renderLogPane)은 **폐기** — React 가 골격을 선언적으로 보유(§3.2-2,3,4).
  *
  * SSoT 재사용(재구현 금지):
- *  - 칩/스파인 → Chip/ChipFlow/TurnSpine(turn-spine-equivalence 게이트로 oracle 동치 보증).
+ *  - 칩 → Chip/ChipFlow(TurnList 가 턴마다 쓴다).
  *  - spike summary → render/anomaly-badges.tsx#TurnSpikeSummary(React 컴포넌트, B-2) — 판정 SSoT 는
  *    lib/anomaly-field, sparkline 마크업은 컴포넌트 내부 1:1 재현.
  *  - 리마인더 칩 → SystemReminderChip.
@@ -24,11 +26,12 @@ import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TurnSpikeSummary } from '../../components/render/anomaly-badges';
 import { FlowHead } from './FlowHead';
-import { TurnSpine } from './TurnSpine';
+import { TurnList } from './TurnList';
 import { PrologueCard } from './PrologueCard';
 import { SystemReminderChip } from './SystemReminderChip';
 import { installChipDelegation, type ChipJumpRefs } from './chip-jump';
 import { useKeepActiveTurnVisible } from './spine-visibility';
+import { useTurnFailures } from '../../lib/turn-failures-api';
 
 interface TurnLike {
   turn_id: string;
@@ -39,6 +42,10 @@ interface TurnLike {
 }
 
 interface FlowPaneProps {
+  /** 세션 id — 턴별 연속 실패(S19)를 읽는다. 없으면 실패 접힘 없이 그린다. */
+  sessionId?: string | null;
+  /** 「오류 요청」 → 요청 탭(SessionDetailContainer setDetailTab('requests')). 없으면 단추를 그리지 않는다. */
+  onShowRequests?: () => void;
   /** 보여줄 턴 목록(필터 결과). */
   turns: TurnLike[];
   /** 현재 활성 턴 ID. */
@@ -63,6 +70,8 @@ interface FlowPaneProps {
  * flow-pane 조립체. SessionLog 의 flowPane prop 으로 주입된다.
  */
 export function FlowPane({
+  sessionId = null,
+  onShowRequests,
   turns,
   activeTurnId,
   sessionTotalTokens,
@@ -82,12 +91,13 @@ export function FlowPane({
   const summaryLabel = t('session:session-detail.turn-views.meta-tool-count', { count: turns.length });
 
   // 칩 클릭 위임 — 원본 main.js#initChipActivationDelegation 대응. flow-pane section 한 곳에 1회 부착해
-  //   turn-spine / flow-head 안 모든 [data-chip-key] 칩 클릭을 단일 핸들러로 처리(행 점프 + flash + 펼침).
+  //   turn-list / flow-head 안 모든 [data-chip-key] 칩 클릭을 단일 핸들러로 처리(행 점프 + flash + 펼침).
   const flowRef = useRef<HTMLElement | null>(null);
   useEffect(() => installChipDelegation(flowRef.current, chipRefs), [chipRefs]);
-  // 고른 턴이 줄기의 보이지 않는 곳에 있으면 줄기만 스크롤해 보이게 한다(큰 세션에서 근거 턴·가장 큰 턴으로 열 때).
-  const spineRef = useRef<HTMLDivElement | null>(null);
-  useKeepActiveTurnVisible(spineRef, activeTurnId);
+  // 고른 턴이 목록의 보이지 않는 곳에 있으면 목록만 스크롤해 보이게 한다(큰 세션에서 근거 턴·가장 큰 턴으로 열 때).
+  const listRef = useRef<HTMLOListElement | null>(null);
+  useKeepActiveTurnVisible(listRef, activeTurnId);
+  const failures = useTurnFailures(sessionId);
 
   const extra = (
     <>
@@ -105,10 +115,16 @@ export function FlowPane({
         aria-label={t('session:session-detail.turn-views.prologue-aria')}
         data-region="flow"
       >
+        <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel}>
+          <TurnList
+            turns={turns}
+            activeTurnId={activeTurnId}
+            failures={failures}
+            onSelect={onMarkerClick}
+            onShowRequests={onShowRequests}
+          />
+        </ol>
         <FlowHead activeTurn={activeTurn} sessionTotalTokens={sessionTotalTokens} extra={extra} />
-        <div ref={spineRef} className="turn-spine" id="turnSpine" role="tablist" aria-label={summaryLabel}>
-          <TurnSpine turns={turns} activeTurnId={activeTurnId} onMarkerClick={onMarkerClick} />
-        </div>
       </section>
     </>
   );
