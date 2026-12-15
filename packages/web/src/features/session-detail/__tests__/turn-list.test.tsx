@@ -5,14 +5,17 @@
  *  - S17 모든 턴이 최신부터 한 행씩 — 입력 한 줄 + 칩(고른 턴만이 아니라 전부). 입력은 가리기 대상.
  *  - S19 연속 실패는 첫 실패가 든 턴에만 접혀 붙는다. 실패 없는 턴엔 아무것도 없다. 마지막 오류도 가리기 대상.
  *  - 고르지 않은 턴의 칩은 그 턴을 고르기만 하고, 아래 요청 표(다른 턴의 행)로 점프하지 않는다.
+ *  - S20 놓침은 놓침 있는 턴에만, judged_to 뒤 턴은 「판정 전」, 판정된 턴에 놓침이 없으면 아무것도 없다(가짜 0 금지 D8).
+ *    명령 조각은 가리기 대상, 누르면 문서 건강(/docs). 못 읽으면(옛 서버 404) 놓침도 판정 전도 없다.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { TurnList } from '../TurnList';
 import { FlowPane } from '../FlowPane';
 import { parseTurnFailures } from '../../../lib/turn-failures-api';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
+import type { TurnMisses } from '../use-turn-misses';
 
 const SID = 'sess-1';
 
@@ -36,6 +39,7 @@ beforeEach(() => {
   root = createRoot(container);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   act(() => root.unmount());
   act(() => setPrivacyMask(false));
   document.body.innerHTML = '';
@@ -160,5 +164,92 @@ describe('FlowPane — 칩 점프는 고른 턴에서만', () => {
     act(() => row('t1').querySelector<HTMLElement>('[data-chip-key="tool:Read"]')!.click());
     expect(picked).toBe('');
     expect(log.querySelector('tr[data-chip-key="tool:Read"]')!.classList.contains('row-highlight-flash')).toBe(true);
+  });
+});
+
+describe('TurnList — 규칙 놓침(S20)', () => {
+  // t1 은 판정 범위 안(놓침 있음), t2 도 범위 안(놓침 없음), t3 는 judged_to 뒤.
+  const misses: TurnMisses = {
+    byTurn: new Map([['t1', [{ doc: 'push', kind: 'skill', excerpt: 'git push origin /Users/someone/repo' }]]]),
+    judgedTo: 1_700_000_150_000,
+  };
+
+  it('놓침 있는 턴에만 「push 스킬 놓침 · 명령 조각」, 누르면 문서 건강', () => {
+    act(() => root.render(<TurnList turns={TURNS} activeTurnId={null} misses={misses} />));
+    const flag = row('t1').querySelector<HTMLAnchorElement>('.miss-flag')!;
+    expect(flag.getAttribute('href')).toBe('/docs');
+    expect(flag.querySelector('span')!.textContent).toBe('session:session-detail.turn-list.miss{"doc":"push","kind":"ui:docs-health.kind.skill"}');
+    expect(flag.querySelector('small')!.textContent).toBe('git push origin /Users/someone/repo');
+    expect(container.querySelectorAll('.miss-flag')).toHaveLength(1);
+  });
+
+  it('판정된 턴에 놓침이 없으면 아무것도 없다 — 「놓침 0」 도 판정 전도 아니다', () => {
+    act(() => root.render(<TurnList turns={TURNS} activeTurnId={null} misses={misses} />));
+    expect(row('t2').querySelector('.miss-flag')).toBeNull();
+    expect(row('t2').querySelector('.miss-pending')).toBeNull();
+    // 행 본문은 입력·칩뿐 — 놓침 칸 자리도, 숫자 0 도 없다(T번호·시각 칸은 시간대 따라 달라 보지 않는다).
+    const body = row('t2').querySelector('.turn-body')!;
+    expect(body.children).toHaveLength(2); // 입력 줄 + 칩 줄
+    expect(body.textContent).not.toMatch(/miss|0/);
+  });
+
+  it('judged_to 뒤에 시작한 턴은 「판정 전」 꼬리표만', () => {
+    act(() => root.render(<TurnList turns={TURNS} activeTurnId={null} misses={misses} />));
+    expect(row('t3').querySelector('.miss-pending')!.textContent).toBe('session:session-detail.turn-list.miss-pending');
+    expect(row('t3').querySelector('.miss-flag')).toBeNull();
+    expect(row('t1').querySelector('.miss-pending')).toBeNull();
+  });
+
+  it('한 번도 판정하지 않았으면(judged_to null) 모든 턴이 판정 전', () => {
+    act(() => root.render(<TurnList turns={TURNS} activeTurnId={null} misses={{ byTurn: new Map(), judgedTo: null }} />));
+    expect(container.querySelectorAll('.miss-pending')).toHaveLength(3);
+    expect(container.querySelector('.miss-flag')).toBeNull();
+  });
+
+  it('놓침을 모르면(null) 놓침도 판정 전도 그리지 않는다', () => {
+    act(() => root.render(<TurnList turns={TURNS} activeTurnId={null} misses={null} />));
+    expect(container.querySelector('.miss-flag')).toBeNull();
+    expect(container.querySelector('.miss-pending')).toBeNull();
+  });
+
+  it('가리는 중이면 명령 조각(경로 섞임)을 가린다', () => {
+    act(() => setPrivacyMask(true));
+    act(() => root.render(<TurnList turns={TURNS} activeTurnId={null} misses={misses} />));
+    expect(row('t1').querySelector('.miss-flag small')!.textContent).toBe('ui:privacy.content');
+    expect(container.textContent).not.toContain('/Users/someone');
+  });
+});
+
+describe('FlowPane — 세션 놓침을 읽어 턴에 단다', () => {
+  const noRefs = { logBodyRef: { current: null }, detailRootRef: { current: null } };
+  function stubFetch(misses: { status: number; body?: unknown }) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/misses')) {
+        return new Response(JSON.stringify(misses.body ?? {}), { status: misses.status });
+      }
+      return new Response(JSON.stringify({ success: true, data: { repeated_failures: [] } }), { status: 200 });
+    }));
+  }
+  const flush = async () => { for (let i = 0; i < 5; i += 1) await act(async () => { await Promise.resolve(); }); };
+
+  it('응답의 놓침 턴에 단추, judged_to 뒤 턴에 판정 전', async () => {
+    stubFetch({ status: 200, body: { success: true, data: {
+      session_id: SID, judged_to: 1_700_000_150_000,
+      turns: [{ turn_id: 't2', turn_at: 1_700_000_100_000, misses: [{ doc: 'commit', kind: 'skill', excerpt: null }] }],
+    } } });
+    act(() => root.render(<FlowPane sessionId={SID} turns={TURNS} activeTurnId="t1" sessionTotalTokens={10} chipRefs={noRefs} />));
+    await flush();
+    expect(row('t2').querySelector('.miss-flag')).not.toBeNull();
+    expect(row('t2').querySelector('.miss-flag small')).toBeNull();
+    expect(row('t1').querySelector('.miss-flag')).toBeNull();
+    expect(row('t3').querySelector('.miss-pending')).not.toBeNull();
+  });
+
+  it('옛 서버(404)면 놓침도 판정 전도 없다', async () => {
+    stubFetch({ status: 404 });
+    act(() => root.render(<FlowPane sessionId={SID} turns={TURNS} activeTurnId="t1" sessionTotalTokens={10} chipRefs={noRefs} />));
+    await flush();
+    expect(container.querySelector('.miss-flag')).toBeNull();
+    expect(container.querySelector('.miss-pending')).toBeNull();
   });
 });

@@ -5,7 +5,7 @@
  *  (turn-views.js:982-999) + renderActiveTurn 의 spine/flow-head 동기(turn-views.js:705-745).
  *
  * 책임(SessionLog.flowPane 슬롯 SSoT):
- *  - PrologueCard(turn_id NULL 행) → TurnList(세로 턴 목록, 5.2 S17~S19) → FlowHead(고른 턴 메타 + fhExtra=리마인더+spike).
+ *  - PrologueCard(turn_id NULL 행) → TurnList(세로 턴 목록, 5.2 S17~S20 — 실패·놓침은 sessionId 로 읽는다) → FlowHead(고른 턴 메타 + fhExtra=리마인더+spike).
  *  - FlowHead 는 목록 아래, 고른 턴의 요청 표(log-pane) 바로 위에 둔다 — 그 표의 머리 줄 역할이다.
  *    (5.2 전에는 가로 줄기 TurnSpine 위에 있었다. TurnSpine 은 목록으로 바뀌었다.)
  *  - renderTurnCards 의 명령형 골격 멱등 주입(turn-views.js:979-1032)·view-transition(727-742)·
@@ -32,6 +32,7 @@ import { SystemReminderChip } from './SystemReminderChip';
 import { installChipDelegation, type ChipJumpRefs } from './chip-jump';
 import { useKeepActiveTurnVisible } from './spine-visibility';
 import { useTurnFailures } from '../../lib/turn-failures-api';
+import { useTurnMisses } from './use-turn-misses';
 
 interface TurnLike {
   turn_id: string;
@@ -42,7 +43,7 @@ interface TurnLike {
 }
 
 interface FlowPaneProps {
-  /** 세션 id — 턴별 연속 실패(S19)를 읽는다. 없으면 실패 접힘 없이 그린다. */
+  /** 세션 id — 턴별 연속 실패(S19)·규칙 놓침(S20)을 읽는다. 없으면 둘 다 없이 그린다. */
   sessionId?: string | null;
   /** 「오류 요청」 → 요청 탭(SessionDetailContainer setDetailTab('requests')). 없으면 단추를 그리지 않는다. */
   onShowRequests?: () => void;
@@ -98,6 +99,7 @@ export function FlowPane({
   const listRef = useRef<HTMLOListElement | null>(null);
   useKeepActiveTurnVisible(listRef, activeTurnId);
   const failures = useTurnFailures(sessionId);
+  const misses = useTurnMisses(sessionId);
 
   const extra = (
     <>
@@ -120,6 +122,7 @@ export function FlowPane({
             turns={turns}
             activeTurnId={activeTurnId}
             failures={failures}
+            misses={misses}
             onSelect={onMarkerClick}
             onShowRequests={onShowRequests}
           />
