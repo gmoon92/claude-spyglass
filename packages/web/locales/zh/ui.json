@@ -844,6 +844,8 @@
   "settings-view.sheet.result.undo-ok": "已恢复。请重新启动正在运行的 Claude Code",
   "settings-view.sheet.retired-undo.button": "撤销删除旧工作树钩子",
   "settings-view.sheet.retired-undo.confirm": "恢复为删除旧工作树钩子之前({{when}})的设置文件。",
+  "settings-view.sheet.retired-undo.confirm-after": "之后所做的更改也会一并恢复。",
+  "settings-view.sheet.retired-undo.confirm-backup": "当前文件会另行备份。",
   "settings-view.sheet.retired-undo.title": "恢复为删除旧工作树钩子之前({{when}})的 Claude Code 设置文件",
   "settings-view.sheet.server.label": "服务器",
   "settings-view.sheet.server.running": "运行中",

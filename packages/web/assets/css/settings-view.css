@@ -423,6 +423,7 @@ body[data-app-mode="settings"] .main-layout {
 }
 .hook-preview-title { color: var(--text-1); font-weight: 600; font-size: 13px; }
 .hook-preview-note { color: var(--text-2); }
+.hook-preview-note-line { margin: 0; }
 .hook-preview-warn { color: var(--warn); overflow-wrap: anywhere; }
 .hook-preview-warn ul,
 .hook-preview-events { margin: 2px 0 0; padding-left: 18px; }
