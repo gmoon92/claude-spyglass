@@ -14,6 +14,8 @@
  *   확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
  *
  * 캐시: 10초 — 여러 화면이 진입·포커스·주기로 읽어도 settings.json·셸 프로필·DB 를 매번 다시 보지 않게.
+ *   판정 중(collectStatusInputs await)에 겹쳐 들어온 일반 읽기는 그 판정 하나를 기다린다(5.2 성능 — 첫 진입 status 3건이
+ *   저마다 판정하던 것). 캐시는 끝난 판정만 채우므로 진행 중 약속(pending)을 따로 둔다.
  *   `?fresh=1`(설정 화면 [다시 확인])은 캐시를 건너뛰고 새로 판정한다 — 사용자가 파일을 직접 고친 뒤 바로 확인한다.
  *   설정을 바꾸는 요청(routes/settings.ts 훅·프록시 설치·되돌리기 등)은 성공하면 invalidateStatusCache 로 비운다.
  *
@@ -32,25 +34,42 @@ import { recentCollectionGap, type CollectionGap } from '../runtime/collection-g
 const STATUS_CACHE_TTL_MS = 10_000;
 type StatusResponseData = StatusReport & { today: { sessions: number | null }; gap: CollectionGap | null; diagnostics: DiagnosticItem[] };
 let cached: { data: StatusResponseData; at: number } | null = null;
+/** 진행 중 일반 판정 — 겹친 읽기가 나눠 기다린다. fresh 판정은 여기에 걸지 않는다(누른 뒤 상태를 새로 봐야 한다). */
+let pending: Promise<StatusResponseData> | null = null;
+/** invalidateStatusCache 때 올린다 — 그 전에 시작한 판정이 끝나도 캐시를 채우지 않게. */
+let generation = 0;
 
 export async function statusRouter(req: Request, db: Database): Promise<Response | null> {
   const url = new URL(req.url);
   if (url.pathname !== '/api/status' || req.method !== 'GET') return null;
   const now = Date.now();
-  const fresh = url.searchParams.get('fresh') === '1';
-  if (fresh || !cached || now - cached.at >= STATUS_CACHE_TTL_MS) {
-    const report = evaluateStatus(await collectStatusInputs(db, now));
-    cached = {
-      data: {
-        ...report,
-        today: { sessions: countTodaySessions(db, now) },
-        gap: findRecentGap(db, now),
-        diagnostics: evaluateDiagnostics(collectDiagnosticInputs(db, now)),
-      },
-      at: now,
-    };
+  if (url.searchParams.get('fresh') === '1') {
+    return jsonResponse({ success: true, data: await judge(db, now) });
   }
-  return jsonResponse({ success: true, data: cached.data });
+  if (cached && now - cached.at < STATUS_CACHE_TTL_MS) return jsonResponse({ success: true, data: cached.data });
+  if (!pending) {
+    const mine = judge(db, now);
+    pending = mine;
+    // 실패도 비워야 다음 읽기가 다시 판정한다(실패를 붙잡아 두지 않는다).
+    void mine.then(() => undefined, () => undefined).finally(() => {
+      if (pending === mine) pending = null;
+    });
+  }
+  return jsonResponse({ success: true, data: await pending });
+}
+
+/** 판정 한 번 — 끝났을 때 그 사이 캐시를 비우지 않았으면 캐시를 채운다. */
+async function judge(db: Database, now: number): Promise<StatusResponseData> {
+  const gen = generation;
+  const report = evaluateStatus(await collectStatusInputs(db, now));
+  const data: StatusResponseData = {
+    ...report,
+    today: { sessions: countTodaySessions(db, now) },
+    gap: findRecentGap(db, now),
+    diagnostics: evaluateDiagnostics(collectDiagnosticInputs(db, now)),
+  };
+  if (gen === generation) cached = { data, at: now };
+  return data;
 }
 
 /** 로컬 자정 이후 활동한 세션 수. 실패하면 null(화면은 그 칸을 숨긴다) — 상태 응답 전체를 막지 않는다. */
@@ -74,4 +93,6 @@ function findRecentGap(db: Database, now: number): CollectionGap | null {
 /** 캐시 비우기 — 설정을 바꾼 직후 다음 읽기가 새로 판정하게(routes/settings.ts). 테스트도 쓴다. */
 export function invalidateStatusCache(): void {
   cached = null;
+  pending = null;
+  generation++;
 }
