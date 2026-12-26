@@ -82,7 +82,7 @@ const OBSERVED_MAX_SQL = `SELECT COALESCE(MAX(
 /**
  * 같은 쿼리를 식 색인으로 못박은 모양. SQLite 플래너는 통계 표(sqlite_stat1)가 없으면 같은 model= 범위를 가진
  * idx_proxy_requests_model 을 먼저 고르고 행마다 테이블을 다시 읽는다(운영 사본 opus 2.2만 행 1.4초, bun:sqlite 동기라
- * 메인 스레드가 멈춤). spyglass 는 ANALYZE 를 돌리지 않아 새 설치 DB 에는 통계가 없다(SQLite 3.51 EXPLAIN QUERY PLAN 실측).
+ * 메인 스레드가 멈춤). 087 이 빈 통계를 지워 새 설치 DB 에는 통계가 없다(SQLite 3.51 EXPLAIN QUERY PLAN 실측).
  */
 const OBSERVED_MAX_SQL_INDEXED = OBSERVED_MAX_SQL.replace(
   'FROM proxy_requests',
