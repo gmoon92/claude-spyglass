@@ -12,6 +12,7 @@ import { conversationsRouter } from './conversations';
 import { dashboardRouter } from './dashboard';
 import { eventsRouter } from './events';
 import { frictionRouter } from './friction';
+import { homeRouter } from './home';
 import { instructionsRouter } from './instructions';
 import { metaDocsRouter } from './meta-docs';
 import { projectsRouter } from './projects';
@@ -39,6 +40,7 @@ const READ_ROUTERS = [
   conversationsRouter,
   statsRouter,
   dashboardRouter,
+  homeRouter,
   eventsRouter,
   frictionRouter,
   instructionsRouter,
