@@ -1,0 +1,131 @@
+/**
+ * shell-stable.test.tsx — 화면을 옮길 때 틀이 비거나 줄었다 늘지 않는다.
+ *
+ * 단정: 화면 숨김을 정하는 body 속성은 새 화면이 그려지기 전에 바뀐다. 칸 너비는 접기를 누른 화면에서만 움직인다.
+ *   늦게 받는 화면의 대기 자리는 최종 화면과 바깥 틀이 같고, 미리 받아 둔 화면은 대기 자리를 거치지 않는다.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Suspense, act, useEffect, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { AppShell } from '../AppShell';
+import { RouteFrame } from '../RouteFrame';
+import { preloadable } from '../preloadable';
+import { MetaDocsLayout } from '../MetaDocsLayout';
+import { SettingsLayout } from '../SettingsLayout';
+
+const realFetch = globalThis.fetch;
+const realEventSource = globalThis.EventSource;
+let container: HTMLDivElement;
+let root: Root;
+
+beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => {
+  globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+  globalThis.EventSource = class { addEventListener(): void {} removeEventListener(): void {} close(): void {} } as unknown as typeof EventSource;
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  globalThis.fetch = realFetch;
+  globalThis.EventSource = realEventSource;
+});
+
+describe('화면을 옮길 때', () => {
+  let go: NavigateFunction;
+  let seen: Array<[path: string, mode: string | undefined]>;
+  /** 자식의 effect 는 껍데기의 effect 보다 먼저 돈다 — 여기서 보이는 속성이 그려질 때의 속성이다. */
+  function Probe(): ReactElement {
+    const { pathname } = useLocation();
+    go = useNavigate();
+    useEffect(() => { seen.push([pathname, document.body.dataset.appMode]); }, [pathname]);
+    return <div />;
+  }
+  const layout = (): string => container.querySelector('.main-layout')!.className;
+
+  beforeEach(() => {
+    seen = [];
+    act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Probe /></AppShell></MemoryRouter>));
+  });
+
+  it('body 속성이 새 화면과 함께 바뀐다', () => {
+    act(() => go('/sessions'));
+    act(() => go('/settings'));
+    act(() => go('/docs'));
+    expect(seen).toEqual([['/docs', 'metadocs'], ['/sessions', 'browse'], ['/settings', 'settings'], ['/docs', 'metadocs']]);
+  });
+
+  it('칸 너비는 접기를 누른 화면에서만 움직이고, 옮기면 바로 제 폭이다', () => {
+    expect(layout()).not.toContain('panel-moves');
+    act(() => container.querySelector<HTMLButtonElement>('#btnPanelCollapse')!.click());
+    expect(layout()).toContain('left-panel-hidden');
+    expect(layout()).toContain('panel-moves');
+    act(() => go('/sessions'));
+    expect(layout()).toContain('left-panel-hidden');
+    expect(layout()).not.toContain('panel-moves');
+  });
+});
+
+describe('늦게 받는 화면의 대기 자리', () => {
+  /** 바깥 틀 = 화면이 그리드에 바로 놓는 칸들의 태그·id·화면 클래스. */
+  const frame = (screen: ReactElement, path: string): string[] => {
+    act(() => root.render(<MemoryRouter initialEntries={[path]}>{screen}</MemoryRouter>));
+    return [...container.children].map((e) => `${e.tagName}#${e.id}.${[...e.classList].filter((c) => c !== 'layout-loading').join('.')}`);
+  };
+  it.each([
+    ['/docs', <MetaDocsLayout key="d" />],
+    ['/settings', <SettingsLayout key="s" />],
+  ])('"%s" 는 최종 화면과 바깥 틀이 같다', (path, screen) => {
+    const waiting = frame(<RouteFrame />, path);
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(frame(screen, path)).toEqual(waiting);
+  });
+
+  it('미리 받아 둔 화면은 대기 자리를 거치지 않는다', async () => {
+    let waits = 0;
+    const Waiting = (): null => { waits += 1; return null; };
+    const Screen = preloadable(() => Promise.resolve(() => <p>화면</p>));
+    await Screen.preload();
+    act(() => root.render(<Suspense fallback={<Waiting />}><Screen /></Suspense>));
+    expect(container.textContent).toBe('화면');
+    expect(waits).toBe(0);
+  });
+
+  it('미리 받지 못했으면 대기 자리를 보이고, 받으면 그린다', async () => {
+    const Screen = preloadable(() => Promise.resolve(() => <p>화면</p>));
+    act(() => root.render(<Suspense fallback={<i>대기</i>}><Screen /></Suspense>));
+    expect(container.textContent).toBe('대기');
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(container.querySelector('p')!.textContent).toBe('화면');
+  });
+});
+
+describe('공통 레이아웃 css', () => {
+  const css = (f: string): string => readFileSync(join(__dirname, '../../../assets/css', f), 'utf8');
+  const rule = (file: string, selector: string): string => {
+    const at = css(file).indexOf(`\n${selector} {`);
+    expect(at, selector).toBeGreaterThanOrEqual(0);
+    return css(file).slice(at, css(file).indexOf('}', at));
+  };
+  it('칸 너비 전환은 접기를 누른 때만 걸린다', () => {
+    expect(rule('layout.css', '.main-layout')).not.toContain('transition');
+    expect(rule('layout.css', '.main-layout.panel-moves')).toContain('grid-template-columns');
+  });
+  it('목록 표와 상세는 전환 없이 바뀐다', () => {
+    expect(rule('default-view.css', '.right-view')).not.toMatch(/transition|transform/);
+  });
+  it.each([
+    ['default-view.css', '.feed-body'], ['default-view.css', '.session-requests-body'], ['left-panel.css', '.panel-body'],
+    ['detail-view.css', '.detail-content'], ['layout.css', '.main-layout--single > .right-panel'],
+  ])('%s %s 는 스크롤 막대 자리를 늘 잡아 둔다', (file, selector) => {
+    expect(rule(file, selector)).toContain('scrollbar-gutter: stable');
+  });
+  it('숫자 폭은 앱 전체에서 같다', () => {
+    expect(rule('shell.css', '.app-shell')).toContain('tabular-nums');
+  });
+});

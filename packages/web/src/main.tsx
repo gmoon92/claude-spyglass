@@ -11,7 +11,15 @@ import './lib/i18n';
 //   - App: BrowserRouter + AppModeSync + AppShell(chrome: rail/footer/banner/modal/warning) + AppRoutes.
 //   - StrictMode: 개발 시 부수효과 이중 호출로 effect 정합성 검출(프로덕션 빌드는 단일 호출).
 const container = document.getElementById('react-root');
-if (container) {
+/** 글꼴을 기다리는 상한 — 넘으면 기본 글꼴로 먼저 그린다. */
+const FONT_WAIT_MS = 300;
+/** 글꼴이 늦게 와 글자가 한 번 더 그려지지 않게, 첫 화면 전에 받아 둔다(같은 서버라 보통 수 ms). */
+const fontReady = Promise.race([
+  document.fonts?.load("13px 'Inter Variable'").catch(() => undefined),
+  new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS)),
+]);
+
+if (container) void fontReady.then(() => {
   createRoot(container).render(
     <StrictMode>
       <App />
@@ -23,4 +31,4 @@ if (container) {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => document.documentElement.classList.add('app-ready'))
   );
-}
+});

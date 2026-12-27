@@ -93,8 +93,9 @@ body {
   padding: var(--space-4);
   overflow: hidden;
   min-height: 0;
-  transition: grid-template-columns 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
+/* 칸 너비는 접기(⌘B·경계 단추)를 누른 화면에서만 움직인다. 화면을 옮길 때는 바로 제 폭이다. */
+.main-layout.panel-moves { transition: grid-template-columns 200ms cubic-bezier(0.4, 0, 0.2, 1); }
 
 /* 홈 화면(5.2 4a-1) — 왼쪽 패널이 없다. 내용(.right-panel)이 오른쪽 1fr 한 칸을 다 쓴다.
    AppShell 이 렌더에서 바로 붙이는 클래스라(body[data-app-mode] 처럼 마운트 뒤가 아니다) 새로고침 때 칸이 밀리지 않는다.
@@ -104,6 +105,9 @@ html:not(.app-ready).preinit-left-panel-hidden .main-layout.main-layout--single 
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
+
+/* 카드가 길어져 스크롤 막대가 생겨도 홈 카드 폭이 그대로다. */
+.main-layout--single > .right-panel { scrollbar-gutter: stable; }
 
 /* ── LEFT PANEL HIDDEN — 5라운드 회의 합의 ──────────────────────────────── */
 /* 0px hide: left-panel만 0px로 접고 rail은 그대로 노출. 재진입은 차트 헤더 좌측 단일 토글 또는 ⌘B. */
@@ -160,6 +164,11 @@ html:not(.app-ready).preinit-left-panel-hidden .main-layout.main-layout--single 
   color: var(--text-dim);
   cursor: pointer;
   opacity: 0.35;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
+}
+.main-layout.panel-moves .sidebar-edge-toggle {
   transition:
     left 200ms cubic-bezier(0.4, 0, 0.2, 1),
     opacity 0.15s ease,

@@ -126,7 +126,7 @@
   color: var(--text-4);
 }
 
-.panel-body { flex: 1; overflow-y: auto; min-height: 0; }
+.panel-body { flex: 1; overflow-y: auto; scrollbar-gutter: stable; min-height: 0; }
 .panel-body::-webkit-scrollbar { width: 3px; }
 .panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 

@@ -27,6 +27,7 @@ import { buildAppSSECallbacks } from './app-sse';
 import { pathToAppMode } from './app-mode-route';
 import { useTranslation } from 'react-i18next';
 import { AppRail, pathToRailPage, railPath, type RailPage } from './AppRail';
+import { useBeforePaint } from '../hooks/use-before-paint';
 import { AppStatusBar } from './AppStatusBar';
 import { TopStatus, useTopStatus } from '../features/topbar/TopStatus';
 import { useDocsToFix } from '../features/topbar/use-top-data';
@@ -84,7 +85,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   //   셀렉터로 모드별 show/hide 를 제어한다. React 라우팅은 이 속성을 세팅하지 않아 모드-게이트 CSS 가
   //   전부 무력화됐다(설정뷰 display:none, 메타 모드 세션섹션 미숨김 등). 외부 DOM 속성 동기화는
   //   effect 가 정석(렌더 중 부수효과 금지). SSR(renderToStaticMarkup)에서는 미발화.
-  useEffect(() => {
+  //   그리기 전에 바꾼다 — 늦으면 새 화면이 앞 화면 모드의 display:none 에 걸려 한 번 비어 보인다.
+  useBeforePaint(() => {
     const body = (globalThis as { document?: Document }).document?.body;
     if (!body) return;
     body.dataset.appMode = activeMode;
@@ -123,7 +125,13 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 좌측 패널 접기(#btnPanelCollapse + ⌘B) — 원본 main.js#toggleLeftPanel(:911) + 단축키(:917).
   //   .main-layout 에 left-panel-hidden 클래스를 토글(원본 클래스 1:1).
   const [leftPanelHidden, setLeftPanelHidden] = useState(false);
-  const toggleLeftPanel = useCallback(() => setLeftPanelHidden((v) => !v), []);
+  // 칸 너비는 접기를 누른 그 화면에서만 움직인다 — 늘 걸어 두면 설정에서 나올 때 왼쪽 칸이 0 에서 벌어지는 것이 보인다.
+  const [toggledAt, setToggledAt] = useState<string | null>(null);
+  const toggleLeftPanel = useCallback(() => {
+    setLeftPanelHidden((v) => !v);
+    setToggledAt(location.key);
+  }, [location.key]);
+  const panelMoves = toggledAt === location.key ? ' panel-moves' : '';
   // 홈에는 왼쪽 패널이 없다(5.2 4a-1) — .main-layout 을 오른쪽 1칸으로 쓰고, 접기 단추·⌘B 는 그리지·받지 않는다.
   //   설정 화면은 body[data-app-mode] CSS 로 같은 일을 하지만, 그 속성은 마운트 뒤 붙어 새로고침 때 칸이 밀린다(5.0.1 ST7) —
   //   여기는 렌더에서 바로 클래스를 붙인다.
@@ -190,7 +198,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         onCloseDone={updateFlow.onCloseDone}
       />
 
-      <div className={`main-layout${homeScreen ? ' main-layout--single' : leftPanelHidden ? ' left-panel-hidden' : ''}`}>
+      <div className={`main-layout${homeScreen ? ' main-layout--single' : leftPanelHidden ? ' left-panel-hidden' : ''}${panelMoves}`}>
         {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — ⌘B 단축키와 동작 공유. 홈에는 왼쪽 패널이 없어 그리지 않는다. */}
         {homeScreen ? null : <button
           className="sidebar-edge-toggle"
