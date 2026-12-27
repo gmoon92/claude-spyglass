@@ -11,10 +11,10 @@
  * 실제 migration DB + 실제 enrich/mergeOps 를 쓰고, Ladybug client/cursor/breaker 만 fake.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, setSystemTime } from 'bun:test';
 import { unlinkSync } from 'fs';
 import { SpyglassDatabase, closeDatabase, createSession, createRequest } from '@spyglass/storage';
-import { runOutboxTick, MAX_OUTBOX_ATTEMPTS } from '../sync/worker';
+import { runOutboxTick, resetSyncWorkerStateForTests, CHECKPOINT_EVERY_ROWS, MAX_OUTBOX_ATTEMPTS, MAX_UNMERGED_ROWS } from '../sync/worker';
 import type { LadybugClient } from '../client';
 
 const TEST_DB_PATH = `/tmp/spyglass-outbox-tick-${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}.db`;
@@ -42,6 +42,7 @@ function fakeBreaker() {
  */
 function fakeClient(mode: 'healthy' | 'systemic', poison: Set<string> = new Set()): LadybugClient {
   const client = {
+    unmergedRows: 0,
     async query(_cypher: string, params?: Record<string, unknown>) {
       if (mode === 'systemic') throw new Error('ladybug connection lost');
       if (params && Object.values(params).some((v) => typeof v === 'string' && poison.has(v))) {
@@ -167,5 +168,82 @@ describe('runOutboxTick — systemic vs poison (P1 보강)', () => {
     await runOutboxTick(db.instance, client, cursor, breaker);
     expect(cursor.current).toBeGreaterThanOrEqual(oLast);
     expect(oPoison).toBeLessThan(oLast); // 순서 sanity
+  });
+
+  it('정한 행 수마다 CHECKPOINT 한다 — 실패해도 반영을 멈추지 않고 다음 차례에 다시 한다', async () => {
+    resetSyncWorkerStateForTests();
+    const rows = CHECKPOINT_EVERY_ROWS * 2 + 10;
+    db.instance.transaction(() => { for (let i = 0; i < rows; i++) seedRequest(`c${i}`); })();
+    const merged: number[] = []; // CHECKPOINT 때까지 센 행 수
+    let seen = 0;
+    const client = Object.assign(fakeClient('healthy'), { async checkpoint() { merged.push(seen); return false; } });
+    const counting = { ...client, query: async (q: string, p?: Record<string, unknown>) => {
+      if (q.includes('MERGE (c:ToolCall')) seen++;
+      return client.query(q, p);
+    } } as unknown as LadybugClient;
+    const cursor = fakeCursor(0);
+    const breaker = fakeBreaker();
+    for (let i = 0; i < 10; i++) await runOutboxTick(db.instance, counting, cursor, breaker);
+
+    // 앞에 session 행이 하나 있어 요청 행 수로는 하나 적다.
+    expect(merged).toEqual([CHECKPOINT_EVERY_ROWS - 1, CHECKPOINT_EVERY_ROWS * 2 - 1]);
+    expect(seen).toBe(rows);
+    expect(breaker.failures).toBe(0);
+  });
+
+  it('CHECKPOINT 가 계속 안 되면 정한 행 수에서 멈추고, 1분마다 다시 해 보다가 되면 이어서 반영한다', async () => {
+    resetSyncWorkerStateForTests();
+    const rows = MAX_UNMERGED_ROWS + 300;
+    db.instance.transaction(() => { for (let i = 0; i < rows; i++) seedRequest(`p${i}`); })();
+    let hasRoom = false;
+    let attempts = 0;
+    const client = Object.assign(fakeClient('healthy'), {
+      async checkpoint(this: { unmergedRows: number }) {
+        attempts++;
+        if (hasRoom) this.unmergedRows = 0;
+        return hasRoom;
+      },
+    });
+    const cursor = fakeCursor(0);
+    const breaker = fakeBreaker();
+    const ticks = async (count: number) => {
+      let last = await runOutboxTick(db.instance, client, cursor, breaker);
+      for (let i = 1; i < count; i++) last = await runOutboxTick(db.instance, client, cursor, breaker);
+      return last;
+    };
+    try {
+      setSystemTime(new Date(NOW));
+      const paused = await ticks(20);
+      expect(cursor.current).toBe(MAX_UNMERGED_ROWS); // outbox id 는 1부터 — 나머지는 outbox 에 남는다
+      expect(paused).toMatchObject({ processed: 0, error: expect.objectContaining({ message: expect.stringContaining('paused') }) });
+      expect(breaker.failures).toBe(0);
+
+      const before = attempts;
+      setSystemTime(new Date(NOW + 30_000));
+      await ticks(5);
+      expect(attempts).toBe(before);
+      setSystemTime(new Date(NOW + 61_000));
+      await ticks(5);
+      expect(attempts).toBe(before + 1);
+
+      hasRoom = true;
+      setSystemTime(new Date(NOW + 122_000));
+      expect(await ticks(5)).toEqual({ processed: 0, error: null });
+      expect(cursor.current).toBe(rows + 1);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  it('반영하는 동안 커서가 되돌려졌으면 앞으로 보내지 않는다 — 빠진 행을 다시 넣어야 한다', async () => {
+    seedRequest('r1');
+    const cursor = fakeCursor(0);
+    const start = db.instance.query('SELECT min(id) AS id FROM kuzu_outbox').get() as { id: number };
+    cursor.current = start.id; // session 행은 이미 반영했다
+    const client = fakeClient('healthy');
+    const query = client.query.bind(client);
+    client.query = async (cypher, params) => { cursor.current = 0; return query(cypher, params); };
+    await runOutboxTick(db.instance, client, cursor, fakeBreaker());
+    expect(cursor.current).toBe(0);
   });
 });

@@ -23,6 +23,7 @@
 
 import { existsSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
+import { assertLiveDataAllowed } from '@spyglass/storage';
 import { config } from '@spyglass/types';
 
 // =============================================================================
@@ -77,6 +78,7 @@ export function getGraphDir(): string {
   const isAlreadySpyglassRoot = home.endsWith(`/${SPYGLASS_HOME_DIRNAME}`);
   const spyglassRoot = isAlreadySpyglassRoot ? home : join(home, SPYGLASS_HOME_DIRNAME);
   const graphDir = join(spyglassRoot, GRAPH_SUBDIR);
+  assertLiveDataAllowed(graphDir, import.meta.dir);
 
   if (!existsSync(graphDir)) {
     mkdirSync(graphDir, { recursive: true });

@@ -76,6 +76,8 @@ export interface LadybugConnectionHandle {
     params: Record<string, unknown>,
   ): Promise<LadybugRawResult> | LadybugRawResult;
   transaction?<T>(work: () => Promise<T>): Promise<T> | T;
+  /** 닫기 직전 설정에만 쓴다 — 이벤트 루프를 막는다. */
+  querySync?(cypher: string): unknown;
   close?(): void;
 }
 
@@ -84,13 +86,24 @@ export interface LadybugConnectionHandle {
  *   내부 구조는 불투명. close 는 fork 에 따라 없을 수 있어 옵셔널.
  */
 export interface LadybugDatabaseHandle {
+  /** 파일을 열고 WAL 을 다시 적용한다. 부르지 않으면 첫 쿼리가 한다. */
+  init?(): Promise<void>;
   close?(): void;
 }
 
 /**
- * `new Database(path)` 생성자. path 만 인자로 받는다.
+ * `new Database(path, …)` 생성자. 쓰는 인자는 autoCheckpoint 와 throwOnWalReplayFailure 이고, 나머지는 자리를 채운다.
  */
-export type LadybugDatabaseCtor = new (path: string) => LadybugDatabaseHandle;
+export type LadybugDatabaseCtor = new (
+  path: string,
+  bufferManagerSize?: number,
+  enableCompression?: boolean,
+  readOnly?: boolean,
+  maxDBSize?: number,
+  autoCheckpoint?: boolean,
+  checkpointThreshold?: number,
+  throwOnWalReplayFailure?: boolean,
+) => LadybugDatabaseHandle;
 
 /**
  * `new Connection(db)` 생성자. Database 핸들을 인자로 받는다.

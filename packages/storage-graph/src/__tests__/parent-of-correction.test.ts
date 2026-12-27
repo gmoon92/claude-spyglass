@@ -49,6 +49,7 @@ function createGraphStateClient(seed: ParentEdge[] = []) {
   const recorded: Array<{ cypher: string; params?: Record<string, unknown> }> = [];
 
   const client = {
+    unmergedRows: 0,
     async query(cypher: string, params: Record<string, unknown> = {}) {
       recorded.push({ cypher, params });
       const text = cypher.replace(/\s+/g, ' ').trim();

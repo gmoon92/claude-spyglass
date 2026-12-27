@@ -68,6 +68,7 @@ function createRecordingClient(opts: MockOptions) {
   const succeeded: RecordedQuery[] = [];
   const state = { failEdges: opts.failEdges };
   const client = {
+    unmergedRows: 0,
     async query(cypher: string, params?: Record<string, unknown>) {
       recorded.push({ cypher, params });
       if (state.failEdges && isEdgeCypher(cypher)) {

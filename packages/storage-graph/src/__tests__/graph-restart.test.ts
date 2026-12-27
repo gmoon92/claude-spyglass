@@ -11,6 +11,7 @@
  *   - 마지막 오류는 지운다 — 다시 시작한 뒤의 실패만 보인다.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { closeDatabase, getOpenDatabase } from '@spyglass/storage';
 import { getCircuitBreaker, resetCircuitBreaker } from '../runtime/circuit-breaker';
 import {
   applyTickResult,
@@ -68,6 +69,18 @@ describe('restartGraphSyncWorker', () => {
     expect(s.running).toBe(true);
     stopGraphSyncWorker();
     expect(getSyncWorkerStatus().running).toBe(false); // 타이머가 하나뿐이라 한 번 멈추면 선다
+  });
+});
+
+describe('DB 가 열려 있지 않을 때', () => {
+  // 상태 조회가 기본 경로의 DB 를 열며 마이그레이션까지 돌린 적이 있다
+  it('상태 조회도 동기화도 DB 를 열지 않는다', async () => {
+    closeDatabase();
+    expect(getSyncWorkerStatus().deadLetterCount).toBeNull();
+    restartGraphSyncWorker();
+    await Bun.sleep(300); // 동기화 간격은 200ms
+    expect(getSyncWorkerStatus().lastError).toBeNull();
+    expect(getOpenDatabase()).toBeNull();
   });
 });
 

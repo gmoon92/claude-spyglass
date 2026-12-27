@@ -51,14 +51,6 @@ export const RETENTION_DELETE_STEPS: ReadonlyArray<{ label: string; cypher: stri
 ];
 
 /**
- * DELETE 직후 WAL 을 main DB 로 머지해 삭제된 페이지를 즉시 회수. SQLite 의 `PRAGMA
- * VACUUM` 과 대응. autoCheckpoint=true (Ladybug 기본값) 가 임계값에서 자동 실행해
- * 주지만, retention 직후엔 대량 DELETE 가 발생하므로 명시적으로 한 번 더 트리거해
- * 디스크 회수를 즉시화.
- */
-export const RETENTION_CHECKPOINT_CYPHER = 'CHECKPOINT';
-
-/**
  * 주어진 LadybugClient 에 대해 4단계 DELETE Cypher 를 순차 실행. 본 함수는 *mode/circuit
  * 게이팅을 하지 않으므로* 테스트에서 mock client 와 함께 호출 가능. 운영 코드는
  * `deleteOldGraphData()` 를 사용하라.
@@ -66,7 +58,7 @@ export const RETENTION_CHECKPOINT_CYPHER = 'CHECKPOINT';
  *   각 단계 실패는 흡수하고 다음 단계 진행 — 부분 실패가 다른 단계를 막지 않음.
  */
 export async function deleteOldGraphDataOnClient(
-  client: LadybugClient | { query: LadybugClient['query'] },
+  client: Pick<LadybugClient, 'query' | 'checkpoint'>,
   cutoff: number,
 ): Promise<void> {
   for (const { label, cypher } of RETENTION_DELETE_STEPS) {
@@ -77,13 +69,8 @@ export async function deleteOldGraphDataOnClient(
     }
   }
 
-  // 5단계 — CHECKPOINT. 실패해도 autoCheckpoint 가 다음 임계값에서 자동 실행하므로
-  // 흡수만 하고 진행 (non-fatal).
-  try {
-    await client.query(RETENTION_CHECKPOINT_CYPHER, {});
-  } catch (err) {
-    console.warn(`[graph-retention] CHECKPOINT failed (continuing): ${err}`);
-  }
+  // 5단계 — 지운 페이지를 바로 회수한다. 공간 확인과 실패 처리는 checkpoint() 가 하고, 못 하면 다음 동기화 때 다시 한다.
+  await client.checkpoint();
 }
 
 /**

@@ -29,6 +29,18 @@ describe('POST /api/settings/graph-db/restart', () => {
     expect(getSyncWorkerStatus().running).toBe(true);
   });
 
+  it('디스크가 모자라면 다시 시작하지 않고 이유를 돌려준다', async () => {
+    process.env.SPYGLASS_DISK_MIN_FREE_MB = String(1e9);
+    try {
+      const res = await settingsRouter(new Request(URL_RESTART, { method: 'POST' }), db);
+      expect(res?.status).toBe(507);
+      expect(await res!.json()).toMatchObject({ success: false, error: expect.stringContaining('low disk space') });
+      expect(getSyncWorkerStatus().running).toBe(false);
+    } finally {
+      delete process.env.SPYGLASS_DISK_MIN_FREE_MB;
+    }
+  });
+
   it('GET 으로는 다시 시작하지 않는다', async () => {
     const res = await settingsRouter(new Request(URL_RESTART), db);
     expect(res === null || res.status >= 400).toBe(true);

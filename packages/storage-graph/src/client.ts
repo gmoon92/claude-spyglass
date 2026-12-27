@@ -23,7 +23,7 @@
  * 디자인 결정:
  *   - 모든 Ladybug 호출은 `client.query()` 를 단일 진입점으로 통과시킨다. 직접 native
  *     handle 을 노출하지 않음으로써, 향후 fork 교체(Bighorn 등) 시 본 파일만 수정.
- *   - native module 은 `await import('@ladybugdb/core')` 로 로드하므로 패키지가 install
+ *   - native module 은 첫 연결 때 runtime/native-module.ts 로 로드하므로 패키지가 install
  *     안 되어 있어도 본 파일이 *import 자체에서* 깨지지 않음 — 그때는 connect() 가 실패하고
  *     회로 차단기가 OPEN 으로 바뀌어 SQLite 로 폴백한다(그래프는 항상 켜짐, 모드 게이트 없음).
  *   - `closeLadybugClient()` 는 멱등 — server shutdown hook 에서 안전하게 호출 가능.
@@ -35,11 +35,19 @@
 import { existsSync, statSync, chmodSync } from 'node:fs';
 import { getGraphDir, getGraphDbPath } from './runtime/paths';
 import { getCircuitBreaker } from './runtime/circuit-breaker';
+import {
+  failedCheckpointStamp, hasFailedCheckpoint, hasRoomToCheckpoint, hasWalToMerge, isInterruptedCheckpoint, isWalReplayFailure, lowDiskReason, mainFileStamp, removeMergedCheckpoint, setAsideWal,
+} from './runtime/checkpoint-files';
+import { isPermissionDenied, loadNativeModule } from './runtime/native-module';
 import { applySchema, SchemaMismatchError } from './schema/apply';
+import { getSyncCursor } from './sync/cursor';
 import type {
+  LadybugConnectionCtor,
+  LadybugDatabaseCtor,
   LadybugNativeModule,
   LadybugDatabaseHandle,
   LadybugConnectionHandle,
+  LadybugPreparedStatement,
   LadybugRawResult,
 } from './ladybug-native-types';
 
@@ -106,28 +114,56 @@ export class LadybugClient {
   private dbHandle: LadybugDatabaseHandle | null = null;
   /** 한 번 연결한 뒤 close 까지 유지되는 connection 객체. */
   private connHandle: LadybugConnectionHandle | null = null;
+  /** 연 DB 파일 위치 — CHECKPOINT 와 닫기가 남은 공간과 파일을 볼 때 쓴다. */
+  private dbPath: string | null = null;
+  /** 실패한 CHECKPOINT 의 파일로 되살린 기록이 아직 메모리에만 있다(checkpoint-files.ts). */
+  private hasUnmergedRecovery = false;
   private state: 'idle' | 'ready' | 'failed' | 'closed' = 'idle';
   private lastError: unknown = null;
+  /** 여는 중인 connect — 겹친 호출이 같은 열기를 기다린다. */
+  private connecting: Promise<void> | null = null;
+  /** 네이티브에서 아직 끝나지 않은 호출 수 — 0 이 될 때까지 네이티브 핸들을 닫지 않는다(close 주석). */
+  private inFlight = 0;
+  /** 다시 쓸 준비 문장 — Cypher 원문별 하나. 쓰는 동안은 빼 둔다(execute 주석). */
+  private readonly statements = new Map<string, LadybugPreparedStatement>();
+  /** 마지막으로 성공한 CHECKPOINT 뒤 반영한 outbox 행 수. 동기화 워커가 센다(sync/worker.ts). */
+  unmergedRows = 0;
+  /** 지금 열지 못하는 이유 — 조건이 풀리면 열린다(isTemporary). */
+  private blockedReason: string | null = null;
+  /** close() 가 미뤄 둔 닫기 — 마지막 호출이 끝나면 실행한다. */
+  private closeWhenIdle: (() => void) | null = null;
+
+  constructor(private readonly loadNative: () => Promise<LadybugNativeModule> = loadNativeModule) {}
 
   /**
    * Ladybug native binding 로드 + DB 파일 open + 스키마 idempotent 적용.
-   * 한 번 실패하면 state='failed' 로 굳히고 재시도하지 않음 (서버 재기동 필요).
+   * 한 번 실패하면 state='failed' 로 굳히고 재시도하지 않음 ([다시 시작] 이나 서버 재기동 필요).
+   * 잠시 뒤 풀릴 수 있는 실패는 굳히지 않는다 — 다음 호출이 다시 연다(isTemporary).
    * 호출은 `getLadybugClient()` 안에서만 일어나므로 외부에서 직접 부를 일 없음.
+   *
+   * 여는 중에 또 부르면 같은 열기를 기다린다 — WAL 이 크면 여는 데 십여 초가 걸려 화면 조회와 동기화가 겹치는데,
+   *   각자 열면 같은 파일에 Database 가 둘 붙는다(파일이 깨지는 조건, close 주석).
    */
-  async connect(): Promise<void> {
+  connect(): Promise<void> {
+    this.connecting ??= this.open().finally(() => { this.connecting = null; });
+    return this.connecting;
+  }
+
+  private async open(): Promise<void> {
     if (this.state === 'ready') return;
     if (this.state === 'failed') {
       throw new LadybugUnavailableError('client previously failed to initialize', this.lastError);
     }
 
     try {
+      await waitForPendingCloses();
+      this.assertNotClosed();
       // 디렉토리 보장 — paths 모듈이 자동 생성 + README 작성.
       getGraphDir();
 
-      // Lazy native import — 본 줄에서만 @ladybugdb/core 가 평가된다.
-      // 패키지가 install 되지 않은 경우 ERR_MODULE_NOT_FOUND 가 발생하고 catch 분기로 진입.
-      // 메타 패키지 이름이 확정되기 전까지는 fork에 맞춰 조정 (TODO: install 후 lockfile 확인).
-      const mod: LadybugNativeModule = await import(/* @vite-ignore */ '@ladybugdb/core' as string);
+      // Lazy native 로드 — 본 줄에서만 @ladybugdb/core 가 평가된다. 설치되지 않았으면 catch 분기로 진입.
+      const mod = await this.loadNative();
+      this.assertNotClosed(); // 기다리는 동안 [다시 시작] 이 새 인스턴스를 열었으면 같은 파일을 또 열지 않는다
       this.native = mod.default ?? mod;
 
       // Database open — Ladybug API는 보통 `new Database(path)` + `new Connection(db)`.
@@ -142,7 +178,11 @@ export class LadybugClient {
         );
       }
 
-      this.dbHandle = new DatabaseCtor(dbPath);
+      const lowDisk = lowDiskReason(dbPath);
+      if (lowDisk) throw new TemporaryOpenError(lowDisk);
+      this.dbPath = dbPath;
+      this.hasUnmergedRecovery = hasFailedCheckpoint(dbPath);
+      this.dbHandle = await this.openDatabase(DatabaseCtor, ConnectionCtor, dbPath);
       this.connHandle = new ConnectionCtor(this.dbHandle);
 
       // 파일이 만들어진 직후 소유자 전용 권한으로 강화 (P2.2) — 디렉토리는 paths 가 0o700.
@@ -175,13 +215,25 @@ export class LadybugClient {
         throw err;
       }
 
+      this.assertNotClosed();
       this.state = 'ready';
+      this.blockedReason = null;
+      // 지난번에 남은 WAL 을 다시 적용하며 생긴 메모리를 바로 푼다(checkpoint 주석). 실패해도 그래프는 쓸 수 있다.
+      await this.checkpoint();
     } catch (err) {
       // 연 핸들은 닫는다 — 열기 도중 closeLadybugClient 가 불리면 이 인스턴스는 버려진 채 Database 를 잡고 남았다.
       closeNative(this.connHandle);
       closeNative(this.dbHandle);
       this.connHandle = null;
       this.dbHandle = null;
+      // 여는 도중 닫혔거나 잠시 못 여는 것은 그래프 고장이 아니다 — 굳히지도 회로에 보고하지도 않는다.
+      if (this.isClosed()) throw new LadybugUnavailableError('graph connection was closed while opening', err);
+      if (isTemporary(err)) {
+        const reason = errorText(err);
+        if (reason !== this.blockedReason) console.warn(`[graph-client] graph not opened, will retry: ${reason}`); // 동기화가 200ms 마다 다시 연다
+        this.blockedReason = reason;
+        throw new LadybugUnavailableError(reason, err);
+      }
       this.lastError = err;
       this.state = 'failed';
       // 첫 실패 사유는 여기서 한 번만 남긴다 — 이후 호출은 위 'failed' 가드에서 "previously failed" 로만 거절돼
@@ -195,6 +247,65 @@ export class LadybugClient {
           : `Failed to initialize @ladybugdb/core — graph projection disabled this session. ` +
             `Reason: ${err instanceof Error ? err.message : String(err)}`;
       throw new LadybugUnavailableError(message, err);
+    }
+  }
+
+  /**
+   * DB 파일을 열고 WAL 을 다시 적용한다.
+   *
+   * WAL 끝이 잘려 있으면 읽을 수 있는 데까지만 적용해 한 번 더 연다 — 그대로 두면 서버를 다시 띄워도 영영 열리지 않는다.
+   *   빠진 행은 outbox 에서 다시 넣도록 커서를 먼저 되돌린다(연 뒤에 되돌리면 그 사이 죽었을 때 빠진 줄 모른다).
+   * 실패한 CHECKPOINT 의 파일로 되살렸으면 바로 합친다 — 합치기 전까지 그 기록은 메모리에만 있다. 그 사이 죽었으면
+   *   다음에 열 때 알아채고 같은 방법으로 다시 넣는다(SyncCursor.markRecovering).
+   */
+  private async openDatabase(DatabaseCtor: LadybugDatabaseCtor, ConnectionCtor: LadybugConnectionCtor, dbPath: string): Promise<LadybugDatabaseHandle> {
+    const open = async (throwOnWalReplayFailure: boolean): Promise<LadybugDatabaseHandle> => {
+      // 자동 CHECKPOINT 는 끈다 — 남은 공간을 보지 않고 돌고, 디스크가 찬 채 돌면 다음 조회에서 프로세스가 죽었다(실측).
+      //   나머지 인자는 기본값 그대로다. 합치기는 checkpoint() 로만 한다.
+      const db = new DatabaseCtor(dbPath, 0, true, false, 0, false, -1, throwOnWalReplayFailure);
+      try {
+        await db.init?.();
+        if (this.hasUnmergedRecovery) {
+          const conn = new ConnectionCtor(db);
+          try { await this.mergeWal(conn, dbPath); } finally { closeNative(conn); }
+        }
+        this.assertNotClosed();
+        return db;
+      } catch (err) {
+        closeNative(db);
+        throw err;
+      }
+    };
+    const file = mainFileStamp(dbPath);
+    const cursor = getSyncCursor();
+    const resync = (problem: string): void => {
+      const resyncFrom = cursor.rewindToCheckpoint(file);
+      if (resyncFrom === null) throw new TemporaryOpenError('could not write sync_state.json');
+      lastWalRecovery = { at: Date.now(), resyncFrom };
+      console.warn(`[graph-client] ${problem}. Recent graph records may be missing until outbox rows after ${resyncFrom} are synced again.`);
+    };
+    const leftFile = failedCheckpointStamp(dbPath);
+    if (cursor.lostRecovery(leftFile)) resync('the last process ended before recovered records were saved');
+    if (!cursor.markRecovering(leftFile)) throw new TemporaryOpenError('could not write sync_state.json');
+    this.inFlight++; // 여는 동안 close() 가 불리면 다음 열기가 이 파일을 다 닫을 때까지 기다린다
+    try {
+      return await open(true);
+    } catch (err) {
+      if (this.isClosed()) throw err;
+      if (isInterruptedCheckpoint(err, dbPath)) {
+        resync(`an interrupted checkpoint blocks opening — setting its WAL aside: ${errorText(err)}`);
+        const movedTo = setAsideWal(dbPath);
+        lastWalRecovery = { ...lastWalRecovery!, movedTo };
+        console.warn(`[graph-client] moved to ${movedTo.join(', ')}`);
+        this.hasUnmergedRecovery = false;
+        cursor.markRecovering(null);
+        return await open(true);
+      }
+      if (!isWalReplayFailure(err)) throw err;
+      resync(`WAL could not be fully replayed — opening without its damaged end: ${errorText(err)}`);
+      return await open(false);
+    } finally {
+      this.nativeCallDone();
     }
   }
 
@@ -222,6 +333,9 @@ export class LadybugClient {
     const emptyList = Object.entries(params ?? {}).find(([, value]) => Array.isArray(value) && value.length === 0);
     if (emptyList) throw new LadybugUnavailableError(`empty list parameter: ${emptyList[0]}`);
     const started = Date.now();
+    // 도중에 close() 가 불려도 시작한 호출은 이 연결로 끝낸다 — 닫기는 끝난 뒤로 미뤄진다.
+    const conn = this.connHandle;
+    this.inFlight++;
     try {
       // Ladybug 0.16.x API:
       //   connection.query(cypher, ?progressCallback)        — 무파라미터 전용
@@ -232,10 +346,9 @@ export class LadybugClient {
       const hasParams = params !== null && typeof params === 'object' && Object.keys(params).length > 0;
       let raw: LadybugRawResult;
       if (hasParams) {
-        const stmt = await this.connHandle.prepare(cypher);
-        raw = await this.connHandle.execute(stmt, params);
+        raw = await this.execute(conn, cypher, params);
       } else {
-        raw = await this.connHandle.query(cypher);
+        raw = await conn.query(cypher);
       }
       let rows: Record<string, unknown>[];
       try {
@@ -250,6 +363,68 @@ export class LadybugClient {
         `Cypher query failed: ${err instanceof Error ? err.message : String(err)}`,
         err,
       );
+    } finally {
+      this.nativeCallDone();
+    }
+  }
+
+  /**
+   * 파라미터 쿼리 — 같은 Cypher 는 준비 문장을 다시 쓴다.
+   *
+   * 왜: 준비 문장은 닫는 API 가 없고 GC 가 거둬도 연결이 끝날 때까지 하나에 약 9KB 가 남는다. 동기화는 한 행에
+   *   여러 번 부르므로 매번 준비하면 메모리가 끝없이 는다.
+   * 쓰는 동안은 목록에서 뺀다 — 겹친 호출이 같은 문장에 서로 다른 값을 넣지 않게. 실패한 문장은 되돌려 놓지 않는다.
+   */
+  private async execute(conn: LadybugConnectionHandle, cypher: string, params: Record<string, unknown>): Promise<LadybugRawResult> {
+    let stmt = this.statements.get(cypher);
+    if (stmt === undefined) stmt = await conn.prepare(cypher);
+    else this.statements.delete(cypher);
+    const raw = await conn.execute(stmt, params);
+    if (this.connHandle === conn) this.statements.set(cypher, stmt);
+    return raw;
+  }
+
+  /**
+   * CHECKPOINT — WAL 을 본 파일로 합치고, 쓰기가 남긴 네이티브 메모리를 푼다.
+   *
+   * 왜: Ladybug 0.16 은 이미 있는 노드에 MERGE … SET 을 하면 한 건에 수백 KB 를 쥐고, GC 로는 풀지 않고 CHECKPOINT 때만
+   *   푼다. 자동 CHECKPOINT 는 WAL 16MB 라 그때까지 메모리가 GB 단위로 쌓였다.
+   *
+   * 던지지 않고 성공 여부만 돌려준다. 회로에도 보고하지 않는다 — 합치지 못해도 읽기·쓰기는 되고 다음 차례에 다시 하는데,
+   *   회로에 넣으면 몇 번 만에 그래프가 1시간 멈춘다. 연결이 정말 죽었으면 이어지는 쓰기가 회로에 보고한다.
+   * 도는 동안 같은 연결의 조회·쓰기는 실패하지 않고 끝나기를 기다린다.
+   *
+   * 합칠 것이 없으면 부르지 않고 성공으로 친다. 남은 공간이 모자라면 부르지 않는다 — 디스크가 차서 도중에 실패하면 파일을 다시 열지 못할 수 있다(checkpoint-files.ts).
+   */
+  async checkpoint(): Promise<boolean> {
+    const conn = this.connHandle;
+    if (this.state !== 'ready' || !conn) return false;
+    const { dbPath } = this;
+    if (dbPath && !hasRoomToCheckpoint(dbPath)) {
+      console.warn('[graph-client] checkpoint skipped — low disk space, will retry later');
+      return false;
+    }
+    return this.mergeWal(conn, dbPath);
+  }
+
+  private async mergeWal(conn: LadybugConnectionHandle, dbPath: string | null): Promise<boolean> {
+    const mergedUpTo = getSyncCursor().current; // 도는 동안 전진한 행은 합쳐졌는지 알 수 없다
+    this.inFlight++;
+    try {
+      if (!dbPath || this.hasUnmergedRecovery || hasWalToMerge(dbPath)) closeNative(await conn.query('CHECKPOINT'));
+      this.hasUnmergedRecovery = false;
+      this.unmergedRows = 0;
+      if (dbPath) {
+        removeMergedCheckpoint(dbPath);
+        const file = mainFileStamp(dbPath);
+        if (file) getSyncCursor().markCheckpointed(mergedUpTo, file);
+      }
+      return true;
+    } catch (err) {
+      console.warn(`[graph-client] checkpoint failed — will retry later: ${errorText(err)}`);
+      return false;
+    } finally {
+      this.nativeCallDone();
     }
   }
 
@@ -275,15 +450,40 @@ export class LadybugClient {
     return work();
   }
 
-  /** 연결 종료 — 멱등. server shutdown hook 에서 호출. */
+  /**
+   * 연결 종료 — 멱등. server shutdown hook 에서 호출.
+   *
+   * 새 호출은 바로 거절하고, 이미 시작한 호출이 있으면 네이티브 닫기는 그 뒤로 미룬다. 다음 열기는 미룬 닫기를 기다린다.
+   * 왜: CHECKPOINT 도중에 닫으면 닫기가 바로 돌아오는데 CHECKPOINT 는 뒤에서 계속 돈다. 그 사이 [다시 시작] 이 같은 파일을
+   *   다시 열면 기본 키 중복으로 실패하고, 파일이 망가져 서버를 다시 띄워도 열리지 않았다(client-checkpoint.test.ts).
+   *   프로세스가 끝나는 경우는 기다리지 않아도 된다 — 다음에 열 때 남은 WAL 로 되살아난다.
+   */
   close(): void {
     if (this.state === 'closed') return;
-    closeNative(this.connHandle);
-    closeNative(this.dbHandle);
+    const conn = this.connHandle;
+    const db = this.dbHandle;
     this.connHandle = null;
     this.dbHandle = null;
     this.native = null;
+    this.statements.clear();
     this.state = 'closed';
+    const closeHandles = () => {
+      this.keepWalIfUnsafeToMerge(conn);
+      closeNative(conn);
+      closeNative(db);
+    };
+    if (this.inFlight === 0) {
+      closeHandles();
+      return;
+    }
+    const closed = new Promise<void>((resolve) => {
+      this.closeWhenIdle = () => {
+        closeHandles();
+        resolve();
+      };
+    });
+    pendingCloses.add(closed);
+    void closed.then(() => pendingCloses.delete(closed));
   }
 
   /** 현재 상태 — sync worker / API 라우터가 ready 여부 확인용. */
@@ -293,12 +493,44 @@ export class LadybugClient {
 
   /** 상태와 마지막 오류(한 줄) — /api/graph/status·설정 진단·/api/status 가 "읽지 못함" 을 알리는 근거. */
   status(): LadybugClientStatus {
-    return { state: this.state, error: this.state === 'failed' ? errorText(this.lastError) : null };
+    return { state: this.state, error: this.state === 'failed' ? errorText(this.lastError) : this.blockedReason };
   }
 
   // ---------------------------------------------------------------------------
   // private
   // ---------------------------------------------------------------------------
+
+  private isClosed(): boolean {
+    return this.state === 'closed';
+  }
+
+  private assertNotClosed(): void {
+    if (this.isClosed()) throw new LadybugUnavailableError('graph connection was closed while opening');
+  }
+
+  /**
+   * 라이브러리는 닫을 때도 WAL 을 본 파일로 합친다. 합칠 것이 없거나 공간이 모자라거나 실패한 CHECKPOINT 의 파일이 남아 있으면 합치지 않고
+   *   닫는다 — 합치고 나면 남은 파일이 다음 열기를 막는다(checkpoint-files.ts). 합치지 않은 기록은 다음에 열 때 되살아난다.
+   *   메모리에만 있는 기록(hasUnmergedRecovery)은 되살릴 파일이 없으므로 닫을 때 합치게 둔다.
+   */
+  private keepWalIfUnsafeToMerge(conn: LadybugConnectionHandle | null): void {
+    if (!conn?.querySync || !this.dbPath || this.hasUnmergedRecovery) return;
+    if (hasWalToMerge(this.dbPath) && hasRoomToCheckpoint(this.dbPath) && !hasFailedCheckpoint(this.dbPath)) return;
+    try {
+      closeNative(conn.querySync('CALL force_checkpoint_on_close=false'));
+    } catch (err) {
+      console.warn(`[graph-client] could not turn off checkpoint on close: ${errorText(err)}`);
+    }
+  }
+
+  /** 네이티브 호출 하나가 끝났다 — 마지막이면 미뤄 둔 닫기를 한다. */
+  private nativeCallDone(): void {
+    this.inFlight--;
+    if (this.inFlight > 0 || !this.closeWhenIdle) return;
+    const closeNow = this.closeWhenIdle;
+    this.closeWhenIdle = null;
+    closeNow();
+  }
 
   /**
    * native query 결과를 Record<string, unknown>[] 로 정규화. fork 마다 형태가 다르므로
@@ -340,6 +572,33 @@ function closeNative(obj: unknown): void {
   }
 }
 
+/** 미뤄 둔 닫기(LadybugClient.close) — 남아 있는 동안 같은 파일을 다시 열지 않는다. */
+const pendingCloses = new Set<Promise<void>>();
+
+/** 미뤄 둔 닫기를 이만큼만 기다린다 — 넘으면 여는 쪽이 실패한다. 두 번 열어 파일을 망가뜨리는 것보다 낫다. */
+const PENDING_CLOSE_WAIT_MS = 30_000;
+
+/** 지금은 못 열지만 조건이 풀리면 열리는 실패. */
+class TemporaryOpenError extends Error {}
+
+function isTemporary(err: unknown): boolean {
+  return err instanceof TemporaryOpenError || isPermissionDenied(err);
+}
+
+/** export 는 테스트용 — 여는 쪽(open)만 부른다. */
+export async function waitForPendingCloses(waitMs: number = PENDING_CLOSE_WAIT_MS): Promise<void> {
+  if (pendingCloses.size === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TemporaryOpenError('previous graph connection is still closing')), waitMs);
+  });
+  try {
+    await Promise.race([Promise.all(pendingCloses), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // =============================================================================
 // 글로벌 싱글톤 — 서버가 떠 있는 동안 1개 연결 유지
 // =============================================================================
@@ -349,9 +608,20 @@ let globalClient: LadybugClient | null = null;
 /** 클라이언트 상태 — idle: 아직 열지 않음(또는 다시 시작으로 닫힘), ready, failed: 열지 못함(다시 시작 전까지 그대로). */
 export interface LadybugClientStatus {
   state: 'idle' | 'ready' | 'failed' | 'closed';
-  /** failed 일 때 사유 한 줄. */
+  /** 열지 못한 사유 한 줄 — failed 이거나, 디스크 부족처럼 풀리면 열리는 이유로 아직 못 연 때. */
   error: string | null;
+  /** 이 서버가 WAL 끝을 버리고 연 적이 있으면 그 기록. */
+  walRecovery?: WalRecovery;
 }
+
+export interface WalRecovery {
+  at: number;
+  /** 이 outbox 행 뒤부터 다시 반영한다. sync.cursor 가 최신에 닿기 전까지는 최근 기록이 빠져 있을 수 있다. */
+  resyncFrom: number;
+  /** 열기를 막아 이름을 바꿔 치운 WAL(setAsideWal) */
+  movedTo?: string[];
+}
+let lastWalRecovery: WalRecovery | null = null;
 
 /** 오류를 한 줄로 — 스택 없이. LadybugUnavailableError 가 감싼 원인이 있으면 그 사유. */
 function errorText(err: unknown): string {
@@ -362,23 +632,24 @@ function errorText(err: unknown): string {
 
 /** 지금 클라이언트 상태 — 연결을 시도하지 않는다(native import 를 일으키지 않음). */
 export function getLadybugClientStatus(): LadybugClientStatus {
-  return globalClient ? globalClient.status() : { state: 'idle', error: null };
+  const status = globalClient ? globalClient.status() : { state: 'idle' as const, error: null };
+  return lastWalRecovery ? { ...status, walRecovery: lastWalRecovery } : status;
 }
 
 /**
  * 싱글톤 반환. 첫 호출에서 connect() 가 실행되며, 실패하면 throw 후 다음 호출은 즉시
  * fail. mode='off' 인 경우 호출자가 본 함수를 부르지 않아야 — 호출 자체가 native
  * import 를 유발한다.
+ *
+ * 여는 도중 closeLadybugClient() 가 불리면 LadybugUnavailableError 를 던진다 — 닫힌 연결을 돌려주지 않는다.
  */
 export async function getLadybugClient(): Promise<LadybugClient> {
-  if (!globalClient) {
-    globalClient = new LadybugClient();
-    await globalClient.connect();
-  } else if (!globalClient.isReady()) {
-    // 이전 실패 인스턴스가 캐시되어 있으면 즉시 같은 에러로 거절 — 무한 retry 방지.
-    await globalClient.connect();
-  }
-  return globalClient;
+  const client = (globalClient ??= new LadybugClient());
+  if (client.isReady()) return client;
+  // 이전 실패 인스턴스가 캐시되어 있으면 즉시 같은 에러로 거절 — 무한 retry 방지.
+  await client.connect();
+  if (!client.isReady()) throw new LadybugUnavailableError('graph connection was closed while opening');
+  return client;
 }
 
 /** 서버 shutdown 시 호출. 멱등. */

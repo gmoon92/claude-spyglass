@@ -8,7 +8,7 @@
  *   - 어떤 단계 실패도 main loop 를 죽이지 않는다 (try/catch 흡수 + 회로 보고).
  *
  * 의존성:
- *   - @spyglass/storage (getDatabase — outbox SELECT)
+ *   - @spyglass/storage (getOpenDatabase — outbox SELECT. DB 는 서버가 연다)
  *   - client.ts (LadybugClient — MERGE 실행)
  *   - runtime/flag (mode 판정)
  *   - runtime/circuit-breaker (실패 보고 + traffic 허용 체크)
@@ -31,9 +31,11 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { getDatabase, logVerbose } from '@spyglass/storage';
+import { getOpenDatabase, logVerbose } from '@spyglass/storage';
 import { getCircuitBreaker } from '../runtime/circuit-breaker';
 import { getLadybugClient, closeLadybugClient, LadybugUnavailableError } from '../client';
+import { lowDiskReason } from '../runtime/checkpoint-files';
+import { getGraphDbPath } from '../runtime/paths';
 import { getSyncCursor } from './cursor';
 import { enrichOutboxRow, type OutboxRow } from './enrich';
 import { mergeOps } from './merge';
@@ -49,6 +51,18 @@ const BATCH_LIMIT = 500;
  * (consistency-hardening P1). 격리 후 cursor 가 그 row 를 통과해 HoL 블로킹이 풀린다.
  */
 export const MAX_OUTBOX_ATTEMPTS = 5;
+/**
+ * outbox 를 이만큼 반영할 때마다 CHECKPOINT 한다 — 쓰기가 남긴 네이티브 메모리를 푼다(client.ts checkpoint 주석).
+ * 한 tick 이 500행까지 읽으므로 tick 끝이 아니라 행마다 센다.
+ */
+export const CHECKPOINT_EVERY_ROWS = 500;
+/**
+ * CHECKPOINT 가 성공하지 못한 채 이만큼 반영하면 다음 batch 부터 동기화를 멈춘다 — 1,000행에 메모리가 약 200MB 씩 끝없이 오른다(실측).
+ * 밀린 행은 SQLite outbox 에 남아 잃지 않고, CHECKPOINT 가 성공하면 이어서 반영한다.
+ */
+export const MAX_UNMERGED_ROWS = 2_000;
+/** 멈춰 있는 동안 CHECKPOINT 를 다시 해 보는 간격. */
+const PAUSED_CHECKPOINT_INTERVAL_MS = 60_000;
 
 // =============================================================================
 // 모듈 상태
@@ -60,6 +74,8 @@ let totalProcessed = 0;
 let lastError: unknown = null;
 /** 마지막으로 cursor 가 실제 전진(processed>0)한 시각(epoch ms). 성공 tick 이 없으면 null. */
 let lastSuccessAt: number | null = null;
+/** 멈춰 있는 동안 CHECKPOINT 를 다시 해 볼 시각. */
+let pausedCheckpointAt = 0;
 
 // =============================================================================
 // 외부 인터페이스
@@ -71,8 +87,8 @@ export interface SyncWorkerStatus {
   cursor: number;
   lastError: string | null;
   circuitState: ReturnType<ReturnType<typeof getCircuitBreaker>['getState']>;
-  /** DLQ(dead=1) 로 격리된 outbox row 수 — 누적 영구 실패 관측 지표 (P1). */
-  deadLetterCount: number;
+  /** DLQ(dead=1) 로 격리된 outbox row 수 — 누적 영구 실패 관측 지표 (P1). DB 를 읽지 못하면 null. */
+  deadLetterCount: number | null;
   /**
    * 마지막으로 cursor 가 실제 전진(processed>0)한 시각(epoch ms). 성공 tick 이 없으면 null.
    * 운영자가 "지금 멈춘 건지, 원래 큐가 빈 건지"를 cursor 2회 비교 없이 1회 조회로 판단
@@ -97,6 +113,7 @@ export function resetSyncWorkerStateForTests(): void {
   totalProcessed = 0;
   lastError = null;
   lastSuccessAt = null;
+  pausedCheckpointAt = 0;
 }
 
 /**
@@ -133,13 +150,17 @@ export function stopGraphSyncWorker(): void {
  *   - cursor 는 그대로 — 밀린 기록부터 이어서 반영한다(캐시 지우기와 다르다, index.ts resetSyncCursor 주석).
  *   - 마지막 오류는 지운다 — 다시 시작한 뒤의 실패만 보이게.
  * 진행 중이던 tick 은 끝까지 돈다(연결이 닫혀 실패하면 실패 1회로 기록될 뿐 — 회로를 바로 다시 열지는 않는다).
+ *
+ * 디스크가 모자라면 아무것도 하지 않고 refused 에 이유를 돌려준다(lowDiskReason).
  */
-export function restartGraphSyncWorker(): SyncWorkerStatus {
+export function restartGraphSyncWorker(): SyncWorkerStatus & { refused: string | null } {
+  const refused = lowDiskReason(getGraphDbPath());
+  if (refused) return { ...getSyncWorkerStatus(), refused };
   getCircuitBreaker().forceClose('manual restart');
   lastError = null;
   stopGraphSyncWorker();
   startGraphSyncWorker();
-  return getSyncWorkerStatus();
+  return { ...getSyncWorkerStatus(), refused: null };
 }
 
 /** 모니터링 / 진단용 status. */
@@ -205,8 +226,12 @@ export async function runOutboxTick(
   cursor: CursorLike,
   breaker: BreakerLike,
 ): Promise<OutboxTickResult> {
-  const batch = readOutboxBatch(db, cursor.current, BATCH_LIMIT);
+  const startCursor = cursor.current;
+  const batch = readOutboxBatch(db, startCursor, BATCH_LIMIT);
   if (batch.length === 0) return { processed: 0, error: null };
+  if (!(await canMergeMore(client))) {
+    return { processed: 0, error: new Error(`graph sync paused — ${client.unmergedRows} rows without a successful checkpoint`) };
+  }
 
   // Phase 1 — merge 시도, 결과만 수집(DLQ 부수효과 없음).
   const outcomes: Array<{ row: OutboxRow; error: unknown }> = [];
@@ -225,6 +250,9 @@ export async function runOutboxTick(
     outcomes.push({ row, error: rowError });
     if (rowError === null) anySuccess = true;
     else if (firstFailureError === null) firstFailureError = rowError;
+
+    // 실패하면 다음 차례(500행 뒤)에 다시 한다. 행마다 되풀이하지 않는다.
+    if (++client.unmergedRows % CHECKPOINT_EVERY_ROWS === 0) await client.checkpoint();
   }
 
   // Phase 2a — 전량 실패 = 시스템 장애. DLQ/cursor 손대지 않고 회로만 보고 → 재시도.
@@ -257,9 +285,19 @@ export async function runOutboxTick(
       blocked = true;
     }
   }
-  if (advanceTo > cursor.current) cursor.advance(advanceTo);
+  // 도중에 그래프를 다시 열며 커서를 되돌렸으면(rewindToCheckpoint) 그 자리에 둔다.
+  if (cursor.current === startCursor && advanceTo > startCursor) cursor.advance(advanceTo);
   breaker.recordSuccess();
   return { processed, error: firstFailureError };
+}
+
+/** 더 반영해도 되는지. 한도에 닿았으면 간격마다 CHECKPOINT 를 다시 해 보고, 성공해야 이어 간다. */
+async function canMergeMore(client: import('../client').LadybugClient): Promise<boolean> {
+  if (client.unmergedRows < MAX_UNMERGED_ROWS) return true;
+  const now = Date.now();
+  if (now < pausedCheckpointAt) return false;
+  pausedCheckpointAt = now + PAUSED_CHECKPOINT_INTERVAL_MS;
+  return client.checkpoint();
 }
 
 /**
@@ -273,7 +311,8 @@ async function tick(): Promise<void> {
     const breaker = getCircuitBreaker();
     if (!breaker.allowsTraffic()) return; // OPEN — 조용히 skip.
 
-    const db = getDatabase().getDb();
+    const db = getOpenDatabase()?.getDb();
+    if (!db) return;
     const cursor = getSyncCursor();
     // 빈 큐 빠른 체크 — 큐가 비었으면 native client init(dlopen) 자체를 회피.
     if (readOutboxBatch(db, cursor.current, 1).length === 0) return;
@@ -333,16 +372,17 @@ export function recordOutboxFailure(db: Database, id: number, error: unknown): b
   return row?.dead === 1;
 }
 
-/** DLQ(dead=1) 격리된 outbox row 수. status 노출용. DB 미준비 시 0. */
-function readDeadLetterCount(): number {
+/** DLQ(dead=1) 격리된 outbox row 수. status 노출용. DB 가 열려 있지 않으면 열지 않고 null. */
+function readDeadLetterCount(): number | null {
   try {
-    const db = getDatabase().getDb();
+    const db = getOpenDatabase()?.getDb();
+    if (!db) return null;
     const row = db
       .prepare(`SELECT COUNT(*) AS c FROM kuzu_outbox WHERE dead = 1`)
       .get() as { c: number } | undefined;
     return row?.c ?? 0;
   } catch {
-    return 0;
+    return null;
   }
 }
 

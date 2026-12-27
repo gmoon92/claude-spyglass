@@ -546,9 +546,11 @@ async function handleGraphDbStatus(): Promise<Response> {
  * cursor 는 그대로라 밀린 기록부터 이어서 반영한다(restartGraphSyncWorker). 기록·설정 파일은 건드리지 않는다.
  *
  * 응답: { success, data: { running, circuitState } } — 화면이 결과 한 줄(다시 돌기 시작했는지)을 판정한다.
+ *   디스크가 모자라 다시 시작하지 않았으면 507 과 이유.
  */
 function handleGraphDbRestart(): Response {
   const s = restartGraphSyncWorker();
+  if (s.refused) return jsonResponse({ success: false, error: s.refused }, 507);
   invalidateDiagCacheNow();
   return jsonResponse({ success: true, data: { running: s.running, circuitState: s.circuitState } });
 }

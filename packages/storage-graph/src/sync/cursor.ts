@@ -29,12 +29,18 @@ import { getSyncStatePath } from '../runtime/paths';
 
 interface SyncStateFile {
   cursor: number;
+  /** 마지막으로 성공한 CHECKPOINT. cursor 까지는 그래프 본 파일에 있다. file 은 그 직후의 본 파일(mainFileStamp) */
+  checkpoint: { cursor: number; file: string } | null;
+  /** 되살리는 중인 파일(failedCheckpointStamp). 되살린 기록을 본 파일에 합치면 null 로 돌린다. */
+  recovering: string | null;
   updated_at: number;
   bootstrap_completed_at: number | null;
 }
 
 const INITIAL_STATE: SyncStateFile = {
   cursor: 0,
+  checkpoint: null,
+  recovering: null,
   updated_at: 0,
   bootstrap_completed_at: null,
 };
@@ -57,6 +63,8 @@ export class SyncCursor {
         const parsed = JSON.parse(raw) as Partial<SyncStateFile>;
         this.state = {
           cursor: typeof parsed.cursor === 'number' ? parsed.cursor : 0,
+          checkpoint: typeof parsed.checkpoint?.cursor === 'number' && typeof parsed.checkpoint.file === 'string' ? parsed.checkpoint : null,
+          recovering: typeof parsed.recovering === 'string' ? parsed.recovering : null,
           updated_at: typeof parsed.updated_at === 'number' ? parsed.updated_at : 0,
           bootstrap_completed_at:
             typeof parsed.bootstrap_completed_at === 'number' ? parsed.bootstrap_completed_at : null,
@@ -87,6 +95,51 @@ export class SyncCursor {
     this.flush();
   }
 
+  /** CHECKPOINT 가 성공했다. cursor 는 CHECKPOINT 를 시작할 때의 위치. */
+  markCheckpointed(cursor: number, file: string): void {
+    if (!this.loaded) this.load();
+    if (cursor === 0 && this.state.recovering === null) return;
+    if (cursor > 0) this.state.checkpoint = { cursor, file };
+    this.state.recovering = null;
+    this.flush();
+  }
+
+  /**
+   * 남은 파일(leftFile)로 되살리기 직전에 적는다. 라이브러리는 여는 순간 그 파일을 지우므로, 합치기 전에 죽으면 기록이
+   *   어디에도 없는데 다음 열기는 오류 없이 된다. 이 표시로 알아챈다(lostRecovery).
+   * @returns 적었는지. 적지 못했으면 열면 안 된다.
+   */
+  markRecovering(leftFile: string | null): boolean {
+    if (!this.loaded) this.load();
+    const before = this.state.recovering;
+    if (before === leftFile) return true;
+    this.state.recovering = leftFile;
+    if (this.flush()) return true;
+    this.state.recovering = before; // 디스크와 어긋나면 다음 열기가 이미 적은 줄 안다
+    return false;
+  }
+
+  /** 되살리던 기록을 합치지 못하고 잃었는지. 그 파일이 그대로 남아 있으면 잃은 것이 없다. */
+  lostRecovery(leftFile: string | null): boolean {
+    if (!this.loaded) this.load();
+    return this.state.recovering !== null && this.state.recovering !== leftFile;
+  }
+
+  /**
+   * WAL 에 있던 기록이 빠졌을 때 되돌린다 — 그 뒤의 outbox 행을 모두 다시 반영한다(반영은 여러 번 해도 같다).
+   *
+   * 적어 둔 CHECKPOINT 뒤로 본 파일이 그대로일 때만 그 위치를 믿는다. 옛 버전이 그 사이 돌았거나 파일을 바꿔 놓았으면
+   *   어디까지 저장됐는지 알 수 없어 처음부터 다시 넣는다. 오래 걸려도(27만 행에 0.5~2시간) 빠진 채로 두지 않는다.
+   * @returns 되돌린 위치. 파일에 적지 못했으면 null — 그대로 열면 빠진 줄 모르게 되므로 열면 안 된다.
+   */
+  rewindToCheckpoint(file: string | null): number | null {
+    if (!this.loaded) this.load();
+    const { checkpoint } = this.state;
+    const savedUpTo = checkpoint !== null && checkpoint.file === file ? checkpoint.cursor : 0;
+    this.state.cursor = Math.min(this.state.cursor, savedUpTo);
+    return this.flush() ? this.state.cursor : null;
+  }
+
   /** cold rebuild 완료 시 1회 호출 — UI 가 graph-ready 토글에 사용. */
   markBootstrapComplete(): void {
     if (!this.loaded) this.load();
@@ -112,7 +165,7 @@ export class SyncCursor {
   // ---------------------------------------------------------------------------
 
   /**
-   * tmpfile + rename 으로 원자 쓰기. 실패는 console.warn — worker 는 계속 동작.
+   * tmpfile + rename 으로 원자 쓰기. 실패는 console.warn 하고 false — worker 는 계속 동작.
    *
    * graph 디렉토리 wipe 회복 (2026-05-26 사용자 보고):
    *   사용자가 cold rebuild 를 위해 `rm -rf ~/.spyglass/graph` 한 직후 ladybug 가
@@ -120,15 +173,17 @@ export class SyncCursor {
    *   `ENOENT: ...sync_state.json.tmp` 에러가 stdout 에 흘러나왔다. 본 함수가
    *   직접 디렉토리 존재 보장 — mkdirSync recursive 는 idempotent (이미 있으면 no-op).
    */
-  private flush(): void {
+  private flush(): boolean {
     try {
       const dir = dirname(this.path);
       mkdirSync(dir, { recursive: true });
       const tmp = `${this.path}.tmp`;
       writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8');
       renameSync(tmp, this.path);
+      return true;
     } catch (err) {
       console.warn(`[graph-cursor] failed to flush sync_state.json: ${err}`);
+      return false;
     }
   }
 }
