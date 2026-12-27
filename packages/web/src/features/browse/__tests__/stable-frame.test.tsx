@@ -71,22 +71,50 @@ describe('왼쪽 목록', () => {
     expect(host.querySelectorAll('option[value="p"]')).toHaveLength(1);
   });
 
-  it('컨텍스트 순은 첫 값이 온 뒤에 한 번만 줄 세우고, 받지 못하면 최근 순으로 보인다', async () => {
+  describe('컨텍스트 순', () => {
     const sessions = [sess('low', 2), sess('high', 1)];
-    let answer!: (r: Response) => void;
-    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).includes('/context') ? new Promise<Response>((done) => { answer = done; }) : never())));
-    await sidebar({ sessions });
-    await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('.sessions-list-sort button')][1]!.click(); });
-    expect(host.querySelector('[data-session-id]')).toBeNull();
-    await act(async () => { answer(ok({ low: { latest_pct: 0.1 }, high: { latest_pct: 0.9 } })); });
-    expect(rows().map((r) => r.dataset.sessionId)).toEqual(['high', 'low']);
+    const order = (): Array<string | undefined> => rows().map((r) => r.dataset.sessionId);
+    /** /context 의 답만 손으로 준다. 요청의 signal 이 끊기면 실제 fetch 처럼 실패한다. */
+    const holdContext = (): { answer: (r: Response) => void } => {
+      const held = { answer: (_: Response): void => {} };
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (String(url).includes('/context')
+        ? new Promise<Response>((done, fail) => {
+            held.answer = done;
+            init?.signal?.addEventListener('abort', () => fail(new Error('aborted')));
+          })
+        : never())));
+      return held;
+    };
+    beforeEach(() => { localStorage.setItem('spyglass.sessions-sort-context', '1'); });
 
-    act(() => root.unmount());
-    useViewStore.setState({ views: new Map() });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
-    root = createRoot(host);
-    await sidebar({ sessions });
-    expect(rows().map((r) => r.dataset.sessionId)).toEqual(['low', 'high']);
+    it('값을 기다리는 동안 받은 목록을 최근 순으로 보여 세션을 열 수 있고, 값이 오면 한 번 줄 세운다', async () => {
+      const ctx = holdContext();
+      const onSelectSession = vi.fn();
+      await sidebar({ sessions, onSelectSession });
+      expect(host.querySelector('.sk-session-row')).toBeNull();
+      expect(order()).toEqual(['low', 'high']);
+      act(() => rows()[1]!.click());
+      expect(onSelectSession).toHaveBeenCalledWith('high');
+      await act(async () => { ctx.answer(ok({ low: { latest_pct: 0.1 }, high: { latest_pct: 0.9 } })); });
+      expect(order()).toEqual(['high', 'low']);
+    });
+
+    it('답이 없으면 8초 뒤 요청을 끊고, 실패해도 최근 순 목록이 남는다', async () => {
+      const limit = new AbortController();
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+      try {
+        holdContext();
+        await sidebar({ sessions });
+        const call = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/context'))!;
+        expect(timeout).toHaveBeenCalledWith(8000);
+        expect(call[1]!.signal!.aborted).toBe(false);
+        await act(async () => { limit.abort(); });
+        expect(call[1]!.signal!.aborted).toBe(true);
+        expect(order()).toEqual(['low', 'high']);
+      } finally {
+        timeout.mockRestore();
+      }
+    });
   });
 
   it('줄 높이는 내용이 없어도 지켜진다 — 빈 「한 일」 줄을 숨기지 않는다', () => {

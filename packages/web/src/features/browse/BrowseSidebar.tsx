@@ -27,7 +27,7 @@ import { usePersistentFlag } from '../../lib/persistent-flag';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useFrictionBySession } from '../../lib/friction-api';
 import { usePanelResize } from './use-panel-resize';
-import { useSessionsContextState, SESSIONS_CONTEXT_MAX_IDS } from './use-sessions-context';
+import { useSessionsContext, SESSIONS_CONTEXT_MAX_IDS } from './use-sessions-context';
 import { useSessionsActivity } from './use-sessions-activity';
 import { SessionSkeletonRows } from './skeleton-rows';
 import { ShellIcon } from '../../app/shell/ShellIcon';
@@ -83,8 +83,9 @@ export function BrowseSidebar({
     [sessions, selectedProject, search, pa.masked],
   );
   const ctxIds = useMemo(() => contextFetchIds(narrowedAll, recentView.rows, SESSIONS_CONTEXT_MAX_IDS), [narrowedAll, recentView.rows]);
-  const { map: ctxById, pending: ctxPending } = useSessionsContextState(ctxIds);
-  // 2차: 컨텍스트 정렬이면 서버 값으로 다시 줄 세운다(D5).
+  const ctxById = useSessionsContext(ctxIds);
+  // 2차: 컨텍스트 정렬이면 서버 값으로 다시 줄 세운다(D5). 값이 오기 전이나 받지 못했을 때는 최근 순 그대로라 세션을 열 수 있고,
+  //   값은 한 응답에 모두 오므로 순서는 그때 한 번 바뀐다.
   const view = useMemo(
     () =>
       sort === 'context'
@@ -119,8 +120,7 @@ export function BrowseSidebar({
       : t('ui:sessions-list.count-short', { count: view.total, n: fmt(view.total) });
 
   let body: ReactElement | ReactElement[];
-  // 컨텍스트 순은 첫 값이 와야 순서가 정해진다 — 최근 순으로 그렸다가 줄을 뒤집지 않는다.
-  if (firstLoad || (sort === 'context' && ctxPending)) {
+  if (firstLoad) {
     body = <SessionSkeletonRows />;
   } else if (!view.rows.length && sessionsLoadFailed) {
     body = (

@@ -10,7 +10,7 @@
  * @module features/browse/use-sessions-context
  */
 import type { SessionContextLike } from '../../components/render/session-context';
-import { SESSION_BATCH_MAX_IDS, useSessionBatch, useSessionBatchState, type SessionBatch } from './use-session-batch';
+import { SESSION_BATCH_MAX_IDS, useSessionBatch } from './use-session-batch';
 
 /** 서버 한 번 호출 상한(server routes/sessions-context.ts MAX_IDS 와 같다). */
 export const SESSIONS_CONTEXT_MAX_IDS = SESSION_BATCH_MAX_IDS;
@@ -22,9 +22,4 @@ export const SESSIONS_CONTEXT_MAX_IDS = SESSION_BATCH_MAX_IDS;
  */
 export function useSessionsContext(ids: readonly string[]): Record<string, SessionContextLike> {
   return useSessionBatch<SessionContextLike>('/api/sessions/context', ids);
-}
-
-/** 같은 값 + 첫 답을 기다리는 중인지 — 컨텍스트 순 정렬이 값 없이 한 번 줄 세웠다가 뒤집지 않게. */
-export function useSessionsContextState(ids: readonly string[]): SessionBatch<SessionContextLike> {
-  return useSessionBatchState<SessionContextLike>('/api/sessions/context', ids);
 }
