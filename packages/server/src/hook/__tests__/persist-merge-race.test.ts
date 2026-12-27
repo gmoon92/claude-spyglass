@@ -5,8 +5,7 @@
  * 검증 목적:
  *  - 정상 순서 (pre → post) UPDATE 머지가 single row 결과.
  *  - PostToolUse 가 PreToolUse 보다 먼저 도착 (out-of-order) — pre 매칭 실패로 일반 INSERT 분기.
- *  - 동일 tool_use_id 의 중복 PreToolUse — 두 행이 별도로 INSERT (UNIQUE constraint 없음).
- *  - 중복 PostToolUse (이미 머지된 행 + 두 번째 post) — pre 매칭 실패 후 일반 INSERT.
+ *  - 동일 tool_use_id 의 중복 PreToolUse·PostToolUse — 몇 번 와도 한 행, 첫 값 고정.
  *
  * 본 테스트는 saveRequest 동작을 직접 호출해 시나리오별 결과 행 수와 event_type 정합성을 검증.
  * persist.ts 변경 시 머지 정책 회귀가 즉시 빨강.
@@ -149,25 +148,19 @@ describe('persist W-1 — pre/post merge race & 중복', () => {
     expect(rows[0].tokens_total).toBe(50);
   });
 
-  it('중복 PreToolUse — 같은 tool_use_id 의 두 pre 행은 둘 다 INSERT', () => {
-    // UNIQUE constraint 없으므로 둘 다 저장. 두 번째 post 가 와도 LIMIT 1 로 한 행만 머지.
+  it('훅이 두 번 돌아 pre 와 post 가 두 번씩 와도 한 행이고 첫 값을 지킨다', () => {
     const tuid = 'tu-race-dup-pre';
-    const pre1 = makePayload({
-      id: 'pre-dup-1', session_id: sessionId, event_type: 'pre_tool',
-      tool_use_id: tuid, timestamp: now,
-    });
-    const pre2 = makePayload({
-      id: 'pre-dup-2', session_id: sessionId, event_type: 'pre_tool',
-      tool_use_id: tuid, timestamp: now + 500,
-    });
+    const event = (id: string, event_type: 'pre_tool' | 'tool', at: number, tokens_total = 0) => saveRequest(db.instance, makePayload({
+      id, session_id: sessionId, event_type, tool_use_id: tuid, timestamp: now + at, tokens_total,
+    }));
 
-    expect(saveRequest(db.instance, pre1).saved).toBe(true);
-    expect(saveRequest(db.instance, pre2).saved).toBe(true);
+    expect(event('pre-dup-1', 'pre_tool', 0)).toEqual({ saved: true, wasUpsert: false });
+    expect(event('pre-dup-2', 'pre_tool', 1)).toEqual({ saved: true, wasUpsert: false, savedId: 'pre-dup-1', duplicate: true });
+    expect(event('post-dup-1', 'tool', 500, 50)).toEqual({ saved: true, wasUpsert: true, savedId: 'pre-dup-1' });
+    expect(event('post-dup-2', 'tool', 501, 70)).toEqual({ saved: true, wasUpsert: false, savedId: 'pre-dup-1', duplicate: true });
 
-    const rows = fetchAllRows(db.instance, sessionId)
-      .filter(r => r.tool_use_id === tuid);
-    expect(rows.length).toBe(2);
-    for (const r of rows) expect(r.event_type).toBe('pre_tool');
+    const rows = fetchAllRows(db.instance, sessionId);
+    expect(rows.map((r) => [r.id, r.event_type, r.tokens_total])).toEqual([['pre-dup-1', 'tool', 50]]);
   });
 
   it('중복 PostToolUse — 두 번째 post 는 멱등 흡수, 단일 행 + 첫 값 고정', () => {

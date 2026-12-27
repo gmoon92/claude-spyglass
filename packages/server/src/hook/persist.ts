@@ -37,39 +37,17 @@ import { extractPreview, extractToolUseId } from './preview';
 import { extractToolDetail } from './tool-detail';
 
 /**
- * tool_use_id 기준으로 pre_tool 레코드 조회.
- * 호출 시점: PostToolUse 처리 직전, Upsert 매칭 검사용.
- *
- * `+session_id` 의 + 는 그 조건에 색인을 쓰지 않게 하는 SQLite 문법이다. 없으면 통계가 없는 DB 에서 플래너가
- * 세션 색인을 골라 그 세션의 행을 모두 읽는다(1만 행 세션에서 8ms, tool_use_id 색인은 0.1ms).
+ * 이미 저장된 그 도구 호출. 세션 안에서 도구 호출 하나는 한 행이다(고유 색인 idx_requests_tool_call, Migration 095).
+ * type 조건이 있어야 그 색인을 쓴다.
  */
-function findPreToolRecord(
+function findToolCall(
   db: Database,
   sessionId: string,
   toolUseId: string,
-): DbRequest | null {
+): { id: string; event_type: string | null } | null {
   return db.query(
-    "SELECT * FROM requests WHERE +session_id = ? AND tool_use_id = ? AND event_type = 'pre_tool' LIMIT 1",
-  ).get(sessionId, toolUseId) as DbRequest | null;
-}
-
-/**
- * tool_use_id 기준으로 완성된 'tool' 레코드 id 조회 (consistency-hardening P0.1).
- *
- * 멱등 수집 판정용:
- *  - 중복 PostToolUse: 이미 'tool' 행이 있으면 새 행을 만들지 않고 흡수(첫 값 고정).
- *  - out-of-order 의 늦은 PreToolUse: 이미 'tool' 행이 있으면 pre 를 무시.
- *
- * `+session_id` 는 findPreToolRecord 와 같은 이유다.
- */
-function findToolRecord(
-  db: Database,
-  sessionId: string,
-  toolUseId: string,
-): { id: string } | null {
-  return db.query(
-    "SELECT id FROM requests WHERE +session_id = ? AND tool_use_id = ? AND event_type = 'tool' LIMIT 1",
-  ).get(sessionId, toolUseId) as { id: string } | null;
+    "SELECT id, event_type FROM requests WHERE session_id = ? AND tool_use_id = ? AND type = 'tool_call'",
+  ).get(sessionId, toolUseId) as { id: string; event_type: string | null } | null;
 }
 
 /**
@@ -140,9 +118,9 @@ function resolveApiRequestId(db: Database, toolUseId: string | null): string | n
  * 요청 데이터 저장 — Upsert 분기 포함.
  *
  * 흐름:
- *  1. event_type='tool' + tool_use_id 존재 → pre_tool 매칭 검사
- *     - 매칭 OK → mergePostToolIntoPreTool (UPDATE)
- *     - 매칭 NG → fallthrough to 일반 INSERT
+ *  1. 같은 도구 호출이 이미 있으면(findToolCall)
+ *     - 진행 중 행 + PostToolUse → mergePostToolIntoPreTool (UPDATE)
+ *     - 그 밖 → 버린다(duplicate)
  *  2. 일반 INSERT:
  *     - prompt 타입은 새 turn_id 채번 (assignTurnId)
  *     - 그 외는 직전 prompt의 turn_id 재사용 (getLastTurnId)
@@ -151,7 +129,7 @@ function resolveApiRequestId(db: Database, toolUseId: string | null): string | n
  *   saved      : INSERT 또는 UPDATE 성공 여부
  *   wasUpsert  : true=pre_tool을 덮어씀 → handler에서 세션 토큰 갱신 필요
  *   savedId    : Upsert 시 DB의 실제 id(pre-xxx) — SSE 브로드캐스트 일관성 위해 호출자가 사용
- *   duplicate  : true=멱등 흡수(중복 post / 늦은 pre) — 새 행 미생성. 호출자는 세션 토큰
+ *   duplicate  : true=멱등 흡수(중복 pre·post / 늦은 pre) — 새 행 미생성. 호출자는 세션 토큰
  *                누적·SSE 브로드캐스트를 *건너뛴다*(이중 누적 방지, P0.1 첫 값 고정 정책).
  */
 export function saveRequest(
@@ -171,34 +149,18 @@ export function saveRequest(
       ? (resolveApiRequestId(db, toolUseId) ?? payload.transcript_message_id ?? null)
       : null;
 
-    // PostToolUse: 기존 pre_tool 레코드 Upsert 시도
-    if (isPostTool && toolUseId) {
-      const preToolRecord = findPreToolRecord(db, payload.session_id, toolUseId);
-      if (preToolRecord) {
-        const merged = mergePostToolIntoPreTool(db, preToolRecord.id, payload, resolvedApiRequestId);
-        if (merged) {
-          // savedId: DB의 실제 id(pre-xxx) — fetchRequests/SSE와 id 일치 보장
-          return { saved: true, wasUpsert: true, savedId: preToolRecord.id };
-        }
+    // 이미 있는 도구 호출이면 새 행을 만들지 않는다. 진행 중(pre_tool) 행에 결과가 오면 그 행을 완성하고,
+    // 나머지(두 번 온 pre·post, 늦게 온 pre)는 버린다 — 첫 값을 지키고, duplicate 로 호출자가 브로드캐스트를 건너뛴다.
+    const stored = payload.request_type === 'tool_call' && toolUseId
+      ? findToolCall(db, payload.session_id, toolUseId)
+      : null;
+    if (stored) {
+      if (isPostTool && stored.event_type === 'pre_tool'
+        && mergePostToolIntoPreTool(db, stored.id, payload, resolvedApiRequestId)) {
+        // savedId: DB의 실제 id(pre-xxx) — fetchRequests/SSE와 id 일치 보장
+        return { saved: true, wasUpsert: true, savedId: stored.id };
       }
-      // 멱등 흡수 (P0.1): pre 매칭이 없거나(=중복 post / out-of-order post) merge 가 일어나지
-      // 않았는데 같은 (session, tool_use_id) 의 완성된 'tool' 행이 이미 있으면, 새 행을 만들지
-      // 않고 첫 값을 고정한다(정책 b — 이후 데이터 무시). duplicate=true 로 호출자가 세션
-      // 토큰 이중 누적·중복 broadcast 를 건너뛰게 한다. 'tool' 행이 없으면(post-first 최초)
-      // 아래 일반 INSERT 로 흘러가 event_type='tool' 행을 정상 생성한다.
-      const existingTool = findToolRecord(db, payload.session_id, toolUseId);
-      if (existingTool) {
-        return { saved: true, wasUpsert: false, savedId: existingTool.id, duplicate: true };
-      }
-    }
-
-    // 늦은 PreToolUse 흡수 (P0.1): out-of-order 로 PostToolUse 가 먼저 와서 이미 'tool' 행이
-    // 완성돼 있으면, 뒤늦게 도착한 PreToolUse 는 중복 행을 만들지 않고 무시한다(첫 값 고정).
-    if (payload.event_type === 'pre_tool' && toolUseId) {
-      const existingTool = findToolRecord(db, payload.session_id, toolUseId);
-      if (existingTool) {
-        return { saved: true, wasUpsert: false, savedId: existingTool.id, duplicate: true };
-      }
+      return { saved: true, wasUpsert: false, savedId: stored.id, duplicate: true };
     }
 
     // 일반 INSERT (pre_tool 또는 매칭 실패한 post_tool, 또는 prompt/system 등).

@@ -63,12 +63,10 @@ describe('도구 호출 조회의 실행 계획', () => {
   ] as const) {
     it(`${name} tool_use_id 색인으로 찾는다`, () => {
       prepareStats();
-      const plans = [
-        ...plansOf(() => saveRequest(db, toolHook('tool', 'tu_new'))), // pre_tool 찾기 + 이미 끝난 행 찾기
-        ...plansOf(() => markToolUsesInterrupted(db, SESSION, ['tu_1', 'tu_2'])),
-      ];
-      expect(plans).toHaveLength(3);
-      for (const plan of plans) expect(plan).toBe('SEARCH requests USING INDEX idx_requests_tool_use_id (tool_use_id=?)');
+      expect(plansOf(() => saveRequest(db, toolHook('tool', 'tu_new'))))
+        .toEqual(['SEARCH requests USING INDEX idx_requests_tool_call (tool_use_id=? AND session_id=?)']);
+      expect(plansOf(() => markToolUsesInterrupted(db, SESSION, ['tu_1', 'tu_2'])))
+        .toEqual(['SEARCH requests USING INDEX idx_requests_tool_use_id (tool_use_id=?)']);
     });
   }
 
