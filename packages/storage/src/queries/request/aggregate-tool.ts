@@ -19,9 +19,10 @@
 
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
-import { scopeSql, type ProjectScope } from '../project-scope';
-import { countFailuresBy, getToolFailures, type ToolFailureFilter } from './tool-failure';
+import { resolveProjectScope, scopeSql, type ProjectScope } from '../project-scope';
+import { getToolFailures, toolLabel, type ToolFailure } from './tool-failure';
 import { toolCallSource } from './tool-calls';
+import { readFailureCounts, readToolSums } from './tool-hours';
 import { CALL_TOKENS_COLUMN, DEDUP_TOKEN_AVG, DEDUP_TOKEN_SUM, responseRank } from './response-key';
 
 /** 도구별 통계 (tool_call 타입만, tool_name 단위 집계) */
@@ -50,19 +51,25 @@ export interface ProjectToolStats extends SessionToolStats {
   p95_duration_ms: number;
 }
 
+function countFailures(failures: ToolFailure[], nameOf: (toolName: string, toolDetail: string) => string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const f of failures) {
+    const name = nameOf(f.tool_name, f.tool_detail);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts;
+}
+
 /**
  * SQL 집계 행에 실제 실패 수(error_count)를 채운다.
- *  - key: 행의 tool_name 이 raw 이름이면 'tool_name', Agent(<type>)/Skill(<name>) 라벨이면 'label'.
+ *  - counts: 행의 tool_name 과 같은 이름으로 센 실패 수.
  *  - addMissing: 완료 행 없이 실패만 있는 도구도 행으로 보여 줄지(도구 탭). 숫자 필드는 0.
  */
 function withFailures<T extends ToolStats>(
-  db: Database,
   rows: T[],
-  filter: ToolFailureFilter,
-  key: 'tool_name' | 'label',
+  counts: Map<string, number>,
   addMissing: boolean,
 ): T[] {
-  const counts = countFailuresBy(getToolFailures(db, filter), key);
   const out = rows.map((r) => ({ ...r, error_count: counts.get(r.tool_name) ?? 0 }));
   if (addMissing) {
     const seen = new Set(rows.map((r) => r.tool_name));
@@ -117,7 +124,8 @@ export function getToolStats(
     ORDER BY call_count DESC
     LIMIT ?
   `).all(...params) as ToolStats[];
-  return withFailures(db, rows, { fromTs: fromTs || undefined, toTs: toTs || undefined, projectName: scope?.project }, 'tool_name', false);
+  const failures = readFailureCounts(db, { fromTs: fromTs || undefined, toTs: toTs || undefined, scope, sourceOnly: true }, (name) => name);
+  return withFailures(rows, failures, false);
 }
 
 export function getSessionToolStats(
@@ -158,7 +166,7 @@ export function getSessionToolStats(
     GROUP BY tool_name
     ORDER BY avg_duration_ms DESC
   `).all(sessionId, sessionId) as SessionToolStats[];
-  return withFailures(db, rows, { sessionId }, 'tool_name', true);
+  return withFailures(rows, countFailures(getToolFailures(db, { sessionId }), (name) => name), true);
 }
 
 /**
@@ -220,6 +228,9 @@ export function getProjectToolStats(
   fromTs?: number,
   toTs?: number
 ): ProjectToolStats[] {
+  const summed = projectToolStatsFromHours(db, projectName, fromTs || undefined, toTs || undefined);
+  if (summed) return withToolFailures(db, summed, false, projectName, fromTs, toTs);
+
   // projectName null → project_name 필터 제거(전체 세션). 그 외엔 sessions JOIN 으로 프로젝트 한정.
   const hasProject = projectName != null;
   // 프로젝트 별칭(Migration 070): 이름 하나를 별칭 포함 IN 목록으로 푼다.
@@ -307,6 +318,48 @@ export function getProjectToolStats(
     const p = pctByLabel.get(r.tool_name);
     return { ...r, p50_duration_ms: p?.p50 ?? 0, p95_duration_ms: p?.p95 ?? 0 };
   });
-  return withFailures(db, withPct, { projectName, fromTs: fromTs || undefined, toTs: toTs || undefined }, 'label', true)
+  return withToolFailures(db, withPct, true, projectName, fromTs, toTs);
+}
+
+/** sourceOnly: 행을 원본에서 세었으면 실패도 원본이 남은 것만 센다. */
+function withToolFailures(
+  db: Database, rows: ProjectToolStats[], sourceOnly: boolean, projectName: string | null, fromTs?: number, toTs?: number,
+): ProjectToolStats[] {
+  const range = { fromTs: fromTs || undefined, toTs: toTs || undefined };
+  const scope = resolveProjectScope(db, projectName);
+  const counts = projectName !== null && scope === null // 빈 이름
+    ? countFailures(getToolFailures(db, { ...range, projectName }), toolLabel)
+    : readFailureCounts(db, { ...range, scope, sourceOnly }, toolLabel);
+  return withFailures(rows, counts, true)
     .map((r) => ({ ...r, p50_duration_ms: r.p50_duration_ms ?? 0, p95_duration_ms: r.p95_duration_ms ?? 0 }));
+}
+
+/** 시간 합계(tool_runs_by_hour)로 만든 도구 탭 행. 합계로 답할 수 없는 때(사본을 덜 채움, 옛 기록)는 null. */
+function projectToolStatsFromHours(db: Database, projectName: string | null, fromTs?: number, toTs?: number): ProjectToolStats[] | null {
+  const scope = projectName === null ? null : resolveProjectScope(db, projectName);
+  if ((projectName !== null && scope === null) || hasUntaggedNonToolRows(db)) return null;
+  const sums = readToolSums(db, { fromTs, toTs, scope });
+  if (!sums) return null;
+
+  const allTokens = sums.reduce((n, s) => n + s.response_tokens, 0);
+  const percent = db.query('SELECT ROUND(? * 100.0 / ?, 1) AS v'); // 반올림을 SQL 로 센 값과 같게
+  return sums.filter((s) => s.tool_name !== '').map((s): ProjectToolStats => {
+    const d = Float64Array.from(s.durations).sort();
+    // 최근접 순위 — 순위가 q·n 이상인 가장 작은 값.
+    const at = (q: number): number => (d.length === 0 ? 0 : d[Math.ceil((d.length * q) / 100) - 1]);
+    return {
+      tool_name: toolLabel(s.tool_name, s.tool_detail),
+      call_count: s.runs,
+      total_tokens: s.tokens,
+      avg_tokens: s.token_runs > 0 ? s.tokens / s.token_runs : 0,
+      avg_duration_ms: d.length > 0 ? d.reduce((a, b) => a + b, 0) / d.length : 0,
+      max_duration_ms: d.length > 0 ? d[d.length - 1] : 0,
+      error_count: 0,
+      confidence_low_count: s.low_runs,
+      confidence_error_count: s.error_runs,
+      pct_of_total_tokens: (percent.get(s.tokens, allTokens) as { v: number }).v,
+      p50_duration_ms: at(50),
+      p95_duration_ms: at(95),
+    };
+  }).sort((a, b) => b.total_tokens - a.total_tokens || b.call_count - a.call_count || (a.tool_name < b.tool_name ? -1 : 1));
 }

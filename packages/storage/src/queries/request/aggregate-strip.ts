@@ -17,7 +17,7 @@
 import type { Database } from 'bun:sqlite';
 import { computeP95, doneToolSource } from './aggregate-latency';
 import { loadArchivedRequestRows } from './read';
-import { getToolFailures } from './tool-failure';
+import { readFailureCounts } from './tool-hours';
 import { inScope, scopeSql, type ProjectScope } from '../project-scope';
 
 /** Command Center Strip 통계 */
@@ -83,7 +83,7 @@ export function getStripStats(
   for (const r of archived) {
     if (r.type === 'tool_call' && r.event_type === 'tool') completed++;
   }
-  const errors = getToolFailures(db, { fromTs, toTs, projectName: scope?.project }).length;
+  const errors = readFailureCounts(db, { fromTs, toTs, scope, sourceOnly: true }, () => '').get('') ?? 0;
   const total = completed + errors;
 
   const error_rate = total > 0 ? errors / total : 0;

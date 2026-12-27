@@ -14,9 +14,8 @@
  *   호출 흐름:
  *    - aggregate-strip.ts getStripStats → 대시보드 상단 '오류율'(실패 ÷ (완료 + 실패))
  *    - aggregate-tool.ts getToolStats / getSessionToolStats / getProjectToolStats → 도구별 error_count
- *
- *   도구 라벨은 aggregate-tool.ts 의 PROJECT_TOOL_LABEL_EXPR 과 같은 규칙(Agent(<subagent_type>),
- *   Skill(<skill>))을 payload 의 tool_input 으로 재현한다.
+ *    - tool-hours.ts → 시간마다 센 수(tool_runs_by_hour.failures). 세션을 묻지 않는 화면은 이 수를 읽는다 —
+ *      payload 를 읽으면 파일 캐시가 비었을 때 30일에 0.27초가 들었다.
  */
 
 import type { Database } from 'bun:sqlite';
@@ -35,8 +34,8 @@ export interface ToolFailure {
   session_id: string;
   /** raw tool_name (Agent·Skill 포함 원본). */
   tool_name: string;
-  /** 프로젝트 도구 탭 라벨(Agent(<type>)·Skill(<name>) 세분화). */
-  label: string;
+  /** Agent 의 종류, Skill 의 이름. 그 밖의 도구와 모르는 것은 ''. */
+  tool_detail: string;
 }
 
 export interface ToolFailureFilter {
@@ -62,17 +61,16 @@ function parsePayload(payload: string): FailurePayload {
   }
 }
 
-/** PROJECT_TOOL_LABEL_EXPR(aggregate-tool.ts) 의 JS 미러. */
-function toolLabel(toolName: string, input: Record<string, unknown> | undefined): string {
-  if (toolName === 'Agent') {
-    const t = input?.subagent_type;
-    if (typeof t === 'string' && t !== '') return `Agent(${t})`;
-  }
-  if (toolName === 'Skill') {
-    const s = input?.skill;
-    if (typeof s === 'string' && s !== '') return `Skill(${s.slice(0, 80)})`;
-  }
-  return toolName;
+/** tool_calls.tool_detail 과 같은 값을 payload 의 tool_input 에서 뽑는다. */
+function toolDetail(toolName: string, input: Record<string, unknown> | undefined): string {
+  if (toolName === 'Agent' && typeof input?.subagent_type === 'string') return input.subagent_type;
+  if (toolName === 'Skill' && typeof input?.skill === 'string') return input.skill.slice(0, 80);
+  return '';
+}
+
+/** 도구 탭의 행 이름 — aggregate-tool.ts 의 PROJECT_TOOL_LABEL_EXPR 과 같은 규칙. */
+export function toolLabel(toolName: string, toolDetail: string): string {
+  return (toolName === 'Agent' || toolName === 'Skill') && toolDetail !== '' ? `${toolName}(${toolDetail})` : toolName;
 }
 
 /**
@@ -92,7 +90,7 @@ export function getToolFailures(db: Database, f: ToolFailureFilter = {}): ToolFa
     const p = parsePayload(e.payload);
     if (p.is_interrupt === true) return;
     const tool = p.tool_name || 'unknown';
-    out.push({ session_id: e.session_id, tool_name: tool, label: toolLabel(tool, p.tool_input) });
+    out.push({ session_id: e.session_id, tool_name: tool, tool_detail: toolDetail(tool, p.tool_input) });
   });
   return out;
 }
@@ -130,14 +128,4 @@ function forEachFailureEvent(
     for (const e of events) if (e.timestamp === minTs) seenAtEdge.add(e.event_id);
     toTs = minTs;
   }
-}
-
-/** 실패 목록 → 키별 건수. */
-export function countFailuresBy(
-  failures: ToolFailure[],
-  key: 'tool_name' | 'label',
-): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const f of failures) m.set(f[key], (m.get(f[key]) ?? 0) + 1);
-  return m;
 }

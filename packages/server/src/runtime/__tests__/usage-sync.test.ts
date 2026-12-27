@@ -125,7 +125,8 @@ describe('한 걸음', () => {
     db().run("CREATE TRIGGER stop_calls BEFORE INSERT ON api_calls BEGIN SELECT RAISE(ABORT, 'boom'); END");
     seen.length = 0;
     expect(step()).toBe(5000);
-    expect(seen).toEqual([['recount of usage', false]]);
+    // 한 종류가 실패해도 나머지는 센다.
+    expect(seen).toEqual([['recount of usage', false], ['recount of tools', true]]);
     db().run('DROP TRIGGER stop_calls');
     step();
     expect(count('SELECT COUNT(*) AS n FROM api_calls')).toBe(2);

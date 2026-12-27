@@ -126,6 +126,8 @@ const ID_COLUMNS = [
   'system_prompts.hash', 'system_prompts.content_algo',
   'tool_calls.id', 'tool_calls.session_id', 'tool_calls.event_type', 'tool_calls.tool_name', // Migration 092
   'tool_calls.tool_detail', 'tool_calls.tokens_confidence', 'tool_calls.api_request_id',
+  'tool_runs_by_hour.session_id', 'tool_runs_by_hour.tool_name', 'tool_runs_by_hour.tool_detail', // Migration 096
+  'tool_runs_by_hour.project_name', 'tool_runs_by_hour.durations', 'tool_runs_by_hour.carried',
 ];
 for (const c of ID_COLUMNS) CONTENT_COLUMNS[c] ??= ID;
 

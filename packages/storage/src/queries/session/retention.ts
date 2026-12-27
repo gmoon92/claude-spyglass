@@ -10,6 +10,7 @@ import { rebuildStatsHourly } from '../stats/build-aggregate';
 import { runVacuumMaintenance } from '../../runtime/vacuum';
 import { deleteExpiredArchive, FileArchiveStore, getArchiveDir, type ArchiveStore } from '../../archive';
 import { getSummaryRetentionDays } from '../../runtime/retention';
+import { settleToolHours } from '../request/tool-hours';
 import { forgetCallsBefore } from '../usage/api-calls';
 
 /**
@@ -61,6 +62,9 @@ function deleteRowsBefore(db: Database, beforeTimestamp: number): void {
   //    삭제 대상 requests 의 id 기준으로 먼저 정리한다(FK ON DELETE CASCADE 는 PRAGMA foreign_keys
   //    ON 일 때만 강제되므로 명시 DELETE 로 SSoT 보장). requests DELETE 보다 선행해야 id 참조가 유효.
   run('DELETE FROM request_payloads WHERE request_id IN (SELECT id FROM requests WHERE timestamp < ?)', beforeTimestamp);
+
+  // 0a. 도구 시간 합계(tool_runs_by_hour, Migration 096): 곧 셀 수 없게 될 시간을 마저 센다. 합계는 요약이라 남긴다(8).
+  settleToolHours(db, beforeTimestamp);
 
   // 0b. 모델 호출 표: 원본과 같은 기간만 둔다. 시간 합계(usage_by_session_hour)는 요약이라 남긴다(8).
   forgetCallsBefore(db, beforeTimestamp);
@@ -207,8 +211,10 @@ export function pruneSummaryTables(db: Database, nowMs: number, days = getSummar
     if (!exists) continue;
     out[t] = Number(db.run(`DELETE FROM ${t} WHERE hour_ts < ?`, [cutoffHourTs]).changes ?? 0);
   }
-  // 이 표의 시각은 ms 다.
-  out.usage_by_session_hour = Number(db.run('DELETE FROM usage_by_session_hour WHERE hour < ?', [cutoffHourTs * 1000]).changes ?? 0);
+  // 이 두 표의 시각은 ms 다.
+  for (const t of ['usage_by_session_hour', 'tool_runs_by_hour']) {
+    out[t] = Number(db.run(`DELETE FROM ${t} WHERE hour < ?`, [cutoffHourTs * 1000]).changes ?? 0);
+  }
   return out;
 }
 

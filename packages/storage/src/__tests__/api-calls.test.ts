@@ -32,7 +32,7 @@ const proxy = (r: Proxy) => db.run(
    VALUES (?, ?, ?, 'POST', '/v1/messages', ?, ?, ?, ?, ?, ?)`,
   [r.id, r.s, r.ts, r.model ?? 'opus', r.key, ...r.t],
 );
-const queued = () => (db.query('SELECT COUNT(*) AS n FROM recount_queue').get() as { n: number }).n;
+const queued = () => (db.query("SELECT COUNT(*) AS n FROM recount_queue WHERE kind = 'usage'").get() as { n: number }).n;
 const drain = (limit?: number) => { while (queued() > 0) if (drainRecountQueue(db, [USAGE_RECOUNT], limit) === 0) throw new Error('대기열이 줄지 않는다'); };
 const calls = () => db.query('SELECT session_id, call_key, ts, estimated, tokens_input + tokens_output + cache_creation_tokens + cache_read_tokens AS tokens FROM api_calls ORDER BY session_id, call_key').all();
 const hours = () => db.query(`SELECT hour, session_id, SUM(calls) AS calls, SUM(tokens_input + tokens_output + cache_creation_tokens + cache_read_tokens) AS tokens,
@@ -251,7 +251,7 @@ describe('보존 기간과 대기열', () => {
     db.run("INSERT INTO recount_queue VALUES ('other', '', 'x')");
     const broken: RecountKind = { kind: 'other', recount: (d) => { d.run("DELETE FROM sessions WHERE id = 'b'"); throw new Error('boom'); } };
     expect(drainRecountQueue(db, [broken, USAGE_RECOUNT])).toBe(1);
-    expect(db.query('SELECT kind FROM recount_queue').all()).toEqual([{ kind: 'other' }]);
+    expect(db.query("SELECT kind FROM recount_queue WHERE kind IN ('other', 'usage')").all()).toEqual([{ kind: 'other' }]);
     expect(db.query("SELECT 1 AS ok FROM sessions WHERE id = 'b'").get()).toEqual({ ok: 1 });
     expect(calls()).toHaveLength(1);
   });
@@ -343,7 +343,7 @@ describe('094 를 다시 실행해도(적용 기록이 뒤로 간 DB)', () => {
     db.run(`PRAGMA user_version = ${from - 1}`);
     runMigrations(db);
   };
-  const state = () => [hours(), calls(), db.query('SELECT * FROM recount_queue ORDER BY session_id, item').all(),
+  const state = () => [hours(), calls(), db.query("SELECT * FROM recount_queue WHERE kind = 'usage' ORDER BY session_id, item").all(),
     db.query("SELECT * FROM metadata WHERE key LIKE 'api_calls%' OR key = 'usage_kept_from' ORDER BY key").all(), getProxyHourlyStats(db), getSessionDailyStats(db, { tz: 'UTC' })];
 
   it('다 채운 DB, 채우는 중인 DB, 원본이 지워진 DB 의 값이 그대로다', () => {
