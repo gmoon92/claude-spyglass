@@ -120,6 +120,7 @@ CHECK (type IN ('prompt', 'tool_call', 'system', 'response'))
 | `idx_requests_session_type_turn_ts` | `session_id, type, turn_id, timestamp` | — | turn 렌더링 read 가속 |
 | `idx_requests_session_turn_active` | `session_id, turn_id` | `turn_id IS NOT NULL` | turn 활성 행 조회 |
 | `idx_requests_session_turn_ts_active` | `session_id, turn_id, timestamp` | `turn_id IS NOT NULL` | turn 시간 정렬 조회 |
+| `idx_requests_session_usage` | `session_id, timestamp, api_request_id, model, 토큰 4종, event_type` | `event_type IN ('tool','assistant_response')` | 세션별 비용 무게(훅 추정) — 덮는 색인 |
 
 ## 외래키
 

@@ -19,7 +19,9 @@
  *  10) sum(getProjectStats[].session_count)
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, spyOn } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { runMigrations } from '../migrator';
 import { SpyglassDatabase, closeDatabase } from '../index';
 import {
   countLiveSessions,
@@ -206,5 +208,83 @@ describe('Session Status — 날짜 범위는 활동(요청) 기준', () => {
 
   it('범위 미지정 시 전체 — 기존 동작 불변 (회귀 가드)', () => {
     expect(getSessionStats(db.instance, NOW).total_sessions).toBe(3); // A+B+C
+  });
+});
+
+// ============================================================================
+// 세션 목록 — 고른 세션만 첫 프롬프트를 읽는다
+// ============================================================================
+describe('listVisibleSessions — 고르기와 첫 프롬프트', () => {
+  let db: Database;
+  const NOW = 1_780_000_000_000;
+  const add = (id: string, session: string, ago: number, extra: Record<string, unknown> = {}): void => {
+    createRequest(db, {
+      id, session_id: session, timestamp: NOW - ago, type: 'prompt',
+      tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, source: 'test', ...extra,
+    } as Parameters<typeof createRequest>[1]);
+  };
+  const session = (id: string, ended = false): void => {
+    createSession(db, { id, project_name: 'P', started_at: NOW - 9_000_000, total_tokens: 0 });
+    if (ended) db.run('UPDATE sessions SET ended_at = ? WHERE id = ?', [NOW, id]);
+  };
+
+  beforeAll(() => {
+    db = new Database(':memory:');
+    runMigrations(db);
+  });
+  beforeEach(() => {
+    for (const t of ['request_payloads', 'requests', 'sessions']) db.run(`DELETE FROM ${t}`);
+  });
+  afterAll(() => db.close());
+
+  it('열린 세션 먼저, 마지막 활동 최신순, 같은 시각이면 id 순으로 limit 까지', () => {
+    for (const [id, ended] of [['b', false], ['a', false], ['old', false], ['done', true], ['ghost', false]] as const) session(id, ended);
+    add('r-b', 'b', 5_000);
+    add('r-a', 'a', 5_000);
+    add('r-old', 'old', 9_000);
+    add('r-done', 'done', 1_000);
+    add('r-ghost', 'ghost', 100, { type: 'tool_call', tool_name: 'Read', event_type: 'pre_tool' });
+    const ids = (limit: number) => listVisibleSessions(db, limit, {}, NOW).map((s) => s.id);
+    expect(ids(99)).toEqual(['a', 'b', 'old', 'done']);
+    expect(ids(1)).toEqual(['a']);
+  });
+
+  it('마지막 활동은 대기 중 도구를 건너뛴 최신 행, 대기 중 Agent 는 활동으로 센다', () => {
+    session('s1');
+    add('r1', 's1', 8_000);
+    add('r2', 's1', 100, { type: 'tool_call', tool_name: 'Bash', event_type: 'pre_tool' });
+    session('s2');
+    add('r3', 's2', 8_000);
+    add('r4', 's2', 200, { type: 'tool_call', tool_name: 'Agent', event_type: 'pre_tool' });
+    const at = new Map(listVisibleSessions(db, 9, {}, NOW).map((s) => [s.id, (s as unknown as { last_activity_at: number }).last_activity_at]));
+    expect(at).toEqual(new Map([['s2', NOW - 200], ['s1', NOW - 8_000]]));
+  });
+
+  it('첫 프롬프트는 원문이 남은 것 중 가장 이른 것 — 하나도 없으면 null 로 세션은 남는다', () => {
+    session('s1');
+    add('gone', 's1', 9_000, { payload: '{"prompt":"지워짐"}' });
+    db.run("DELETE FROM request_payloads WHERE request_id = 'gone'");
+    add('first', 's1', 8_000, { payload: '{"prompt":"처음"}' });
+    add('second', 's1', 7_000, { payload: '{"prompt":"다음"}' });
+    session('none');
+    add('n', 'none', 6_000);
+    db.run("DELETE FROM request_payloads WHERE request_id = 'n'");
+    const byId = new Map(listVisibleSessions(db, 9, {}, NOW).map((s) => [s.id, s as unknown as Record<string, unknown>]));
+    expect(byId.get('s1')!.first_prompt_payload).toBe('{"prompt":"처음"}');
+    expect(byId.get('none')!.first_prompt_payload).toBeNull();
+    expect(byId.get('s1')).not.toHaveProperty('first_prompt_payload_algo');
+  });
+
+  it('첫 프롬프트 원문은 줄 세션을 고른 뒤에만 읽는다', () => {
+    const query = spyOn(db, 'query');
+    listVisibleSessions(db, 9, {}, NOW);
+    const sql = query.mock.calls.map(([q]) => q).find((q) => q.includes('first_prompt_payload'))!;
+    query.mockRestore();
+    const plan = (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...([9, NOW] as never[])) as Array<{ detail: string }>).map((r) => r.detail);
+    const picked = plan.findIndex((d) => /^SCAN picked/.test(d));
+    expect(picked).toBeGreaterThan(0);
+    // 고르기 전에는 원문 표(p·rp)를 건드리지 않고, 마지막 활동은 색인으로 찾는다.
+    expect(plan.slice(0, picked).filter((d) => /\b(p|rp|request_payloads)\b/.test(d))).toEqual([]);
+    expect(plan.slice(0, picked).some((d) => /^SEARCH r USING INDEX \S+ \(session_id=\?\)/.test(d))).toBe(true);
   });
 });

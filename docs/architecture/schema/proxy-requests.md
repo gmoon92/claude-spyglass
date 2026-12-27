@@ -134,6 +134,7 @@ flowchart TD
 | `idx_proxy_requests_system_byte_null` | `timestamp DESC` | `system_byte_size IS NULL` | `system_byte_size` 백필 SELECT 가속 (NULL 행만 인덱싱) |
 | `idx_proxy_requests_session_turn_ts` | `session_id, turn_id, timestamp` | `turn_id IS NOT NULL` | 세션·턴 단위 시간순 조회 |
 | `idx_proxy_requests_session_sysbytes` | `session_id, system_byte_size DESC, timestamp DESC` | `system_byte_size IS NOT NULL` | 세션 내 비대 system 본문 anomaly 조회 |
+| `idx_proxy_requests_session_usage` | `session_id, timestamp, model, 토큰 4종` | `session_id IS NOT NULL` | 세션별 비용 무게(프록시 실측) — 덮는 색인 |
 
 ### 외래키
 

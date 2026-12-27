@@ -227,7 +227,7 @@ it('전체 기간에는 프록시를 덮는 색인으로 읽고 훅은 세션별
   }) as typeof db.query;
   getTokenUsageTotals(db);
   expect(plans.join('\n')).toContain('COVERING INDEX idx_proxy_requests_usage');
-  expect(plans.join('\n')).toMatch(/SEARCH r USING INDEX .*session_id=/);
+  expect(plans.join('\n')).toMatch(/SEARCH r USING COVERING INDEX idx_requests_session_usage \(session_id=/);
 });
 
 it('전체 기간 훅 중복은 시각이 늦어도 먼저 저장된 행을 채택한다', () => {

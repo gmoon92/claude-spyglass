@@ -23,6 +23,7 @@
  *   한 번 계산 공유: 대시보드 한 화면이 요약·24시간 카드(오늘·어제)·캐시 카드로 같은 행을 4번 올리던 것을 막는다.
  *   호출 목록(UsageCall[])을 DB 연결마다 잠깐(SHARE_TTL_MS) 들고 있고, 그 사이 이 연결의 쓰기(total_changes)가
  *   없으면 같은 목록을 기간으로 걸러 쓴다. 기간이 열린 끝(현재 근처)이면 최근 48시간까지 넓혀 한 번에 올린다.
+ *   세션 목록의 무게(getSessionUsageWeights)는 이 목록을 쓰지 않고 보이는 세션만 읽는다(scanSessionCalls).
  *
  *   호출 흐름:
  *    - server routes/dashboard.ts → summary.totalRequests·totalTokens·tokensEstimated
@@ -88,6 +89,12 @@ interface UsageCall {
 
 const HOUR_MS = 3_600_000;
 
+const PROXY_CALL_COLUMNS = `session_id, timestamp, model,
+           COALESCE(tokens_input, 0) AS i, COALESCE(tokens_output, 0) AS o,
+           COALESCE(cache_creation_tokens, 0) AS cc, COALESCE(cache_read_tokens, 0) AS cr`;
+
+interface ProxyRow { session_id: string | null; timestamp: number; model: string | null; i: number; o: number; cc: number; cr: number }
+
 function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string; params: number[] } {
   const conds: string[] = [];
   const params: number[] = [];
@@ -103,20 +110,11 @@ function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string
 function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
   const pr = rangeClause('timestamp', fromTs, toTs);
   const proxyRows = db.query(`
-    SELECT session_id, timestamp, model,
-           COALESCE(tokens_input, 0) AS i, COALESCE(tokens_output, 0) AS o,
-           COALESCE(cache_creation_tokens, 0) AS cc, COALESCE(cache_read_tokens, 0) AS cr
+    SELECT ${PROXY_CALL_COLUMNS}
     FROM proxy_requests
     WHERE ${pr.sql}
     ORDER BY timestamp, rowid
-  `).all(...pr.params) as Array<{ session_id: string | null; timestamp: number; model: string | null; i: number; o: number; cc: number; cr: number }>;
-
-  const calls: UsageCall[] = [];
-  const proxied = new Set<string>();
-  for (const r of proxyRows) {
-    if (r.session_id) proxied.add(r.session_id);
-    calls.push({ sessionId: r.session_id, timestamp: r.timestamp, model: r.model, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
-  }
+  `).all(...pr.params) as ProxyRow[];
 
   const hr = rangeClause('timestamp', fromTs, toTs);
   // 전체 기간은 두 세션 색인의 차집합부터 읽는다. CROSS JOIN으로 훅만 있는 세션마다
@@ -124,7 +122,7 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
   // 빈 세션 id는 위 proxied 집합과 같이 제외한다. 기간 조회는 기존 시간 색인을 쓴다.
   const hot = fromTs === undefined && toTs === undefined
     ? db.query(`
-        SELECT r.id, r.session_id, r.timestamp, r.api_request_id, r.model,
+        SELECT r.session_id, r.timestamp, r.api_request_id, r.model,
                r.tokens_input, r.tokens_output, r.cache_creation_tokens, r.cache_read_tokens
         FROM (
           SELECT session_id FROM requests
@@ -135,16 +133,54 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
         ORDER BY r.rowid
       `).all() as HookRow[]
     : db.query(`
-        SELECT id, session_id, timestamp, api_request_id, model,
+        SELECT session_id, timestamp, api_request_id, model,
                tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
         FROM requests
         WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
       `).all(...hr.params) as HookRow[];
-  const archived = loadArchivedRequestRows(db, { fromTs, toTs })
-    .filter((r) => r.event_type === 'tool' || r.event_type === 'assistant_response');
+  return toCalls(proxyRows, [...hot, ...archivedHookRows(db, { fromTs, toTs })]);
+}
 
-  const hookRows = [...hot, ...(archived as unknown as HookRow[])].filter((r) => !proxied.has(r.session_id));
-  for (const r of dedupeHookRows(hookRows)) {
+/**
+ * 세션 몇 개의 API 호출 목록(보관 기록 전체) — scanCalls 를 이 세션들로 거른 것과 같다.
+ * 목록 한 화면을 위해 기록 전체를 훑지 않는다. 두 쿼리 모두 091 의 덮는 색인만 읽는다.
+ */
+function scanSessionCalls(db: Database, sessionIds: string[]): UsageCall[] {
+  const proxyRows = db.query(`
+    SELECT ${PROXY_CALL_COLUMNS}
+    FROM proxy_requests
+    WHERE session_id IN (SELECT value FROM json_each(?))
+    ORDER BY timestamp, rowid
+  `).all(JSON.stringify(sessionIds)) as ProxyRow[];
+
+  const proxied = new Set(proxyRows.map((r) => r.session_id));
+  const hookOnly = sessionIds.filter((id) => !proxied.has(id));
+  if (hookOnly.length === 0) return toCalls(proxyRows, []);
+  // 저장 순서(rowid)로 읽어 중복 응답의 첫 행을 유지한다.
+  const hot = db.query(`
+    SELECT session_id, timestamp, api_request_id, model,
+           tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
+    FROM requests
+    WHERE session_id IN (SELECT value FROM json_each(?)) AND event_type IN ('tool', 'assistant_response')
+    ORDER BY rowid
+  `).all(JSON.stringify(hookOnly)) as HookRow[];
+  return toCalls(proxyRows, [...hot, ...hookOnly.flatMap((sessionId) => archivedHookRows(db, { sessionId }))]);
+}
+
+function archivedHookRows(db: Database, opts: Parameters<typeof loadArchivedRequestRows>[1]): HookRow[] {
+  return loadArchivedRequestRows(db, opts)
+    .filter((r) => r.event_type === 'tool' || r.event_type === 'assistant_response') as unknown as HookRow[];
+}
+
+/** 프록시 행 + 프록시 기록이 없는 세션의 훅 행(중복 제거) → 호출 목록, 시각 오름차순. */
+function toCalls(proxyRows: ProxyRow[], hookRows: HookRow[]): UsageCall[] {
+  const calls: UsageCall[] = [];
+  const proxied = new Set<string>();
+  for (const r of proxyRows) {
+    if (r.session_id) proxied.add(r.session_id);
+    calls.push({ sessionId: r.session_id, timestamp: r.timestamp, model: r.model, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
+  }
+  for (const r of dedupeHookRows(hookRows.filter((h) => !proxied.has(h.session_id)))) {
     calls.push({
       sessionId: r.session_id,
       timestamp: r.timestamp,
@@ -160,7 +196,7 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
 }
 
 interface HookRow {
-  id: string; session_id: string; timestamp: number; api_request_id: string | null; model?: string | null;
+  session_id: string; timestamp: number; api_request_id: string | null; model?: string | null;
   tokens_input: number | null; tokens_output: number | null;
   cache_creation_tokens: number | null; cache_read_tokens: number | null;
 }
@@ -418,13 +454,14 @@ export function getTopUsageSessions(
 
 /**
  * 세션별 사용량(비용 무게, 보관 기록 전체) — 세션 목록 「사용량」 칸(5.2, 기획 D3 「1차 숫자는 비용 무게」).
- * 홈 「비싼 세션」 의 기간 없는 값과 같은 출처(collectCalls + usageWeight, 같은 반올림)라 같은 세션이면 숫자가 같다.
- * 목록 한 번에 공유 호출 목록을 한 번 훑는다(세션마다 따로 읽지 않는다). 호출이 없는 세션은 0.
+ * 홈 「비싼 세션」 의 기간 없는 값과 같은 규칙(toCalls + usageWeight, 같은 반올림)이라 같은 세션이면 숫자가 같다.
+ * 넘긴 세션의 행만 한 번에 읽는다. 호출이 없는 세션은 0.
  */
 export function getSessionUsageWeights(db: Database, sessionIds: Iterable<string>): Map<string, number> {
-  const sums = sumBySession(collectCalls(db));
+  const ids = [...sessionIds];
+  const sums = sumBySession(scanSessionCalls(db, ids));
   const out = new Map<string, number>();
-  for (const id of sessionIds) out.set(id, round(sums.get(id)?.weight ?? 0, 1));
+  for (const id of ids) out.set(id, round(sums.get(id)?.weight ?? 0, 1));
   return out;
 }
 

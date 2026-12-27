@@ -32,7 +32,7 @@ import { jsonResponse, type RouteHandler } from './_shared';
 /** 목록형에서 마찰 이벤트를 세션마다 읽는 상한 — 요약 목적이라 작게 잡는다. */
 const LIST_FRICTION_LIMIT = 2000;
 
-/** weights: 목록형이 한 번에 계산해 넘긴다. 없으면 이 세션만 계산(공유 호출 목록이라 같은 값). */
+/** weights: 목록형이 한 번에 계산해 넘긴다. 없으면 이 세션만 계산(같은 값). */
 function buildSummary(db: Database, sessionId: string, frictionLimit?: number, weights?: Map<string, number>) {
   const core = getSessionSummaryCore(db, sessionId);
   if (!core) return null;

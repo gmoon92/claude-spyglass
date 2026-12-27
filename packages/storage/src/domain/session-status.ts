@@ -172,6 +172,12 @@ export function countVisibleSessions(
 // 리스트 — 행 단위 응답이 필요할 때
 // ============================================================================
 
+/** 세션 s 의 마지막 유의미한 활동 시각(없으면 NULL) — 최신 행부터 보다가 첫 유의미한 행에서 멈춘다(session_id, timestamp DESC 색인). */
+const LAST_ACTIVITY_SQL = `(SELECT r.timestamp FROM requests r
+        WHERE r.session_id = s.id
+          AND (r.event_type IS NULL OR r.event_type != 'pre_tool' OR r.tool_name = 'Agent')
+        ORDER BY r.timestamp DESC LIMIT 1)`;
+
 /**
  * LIVE 세션 리스트.
  *
@@ -209,32 +215,39 @@ export function listVisibleSessions(
   filter: SessionStatusFilter = {},
   now: number = Date.now(),
 ): Session[] {
-  const liveStateCol = buildLiveStateColumn(now, 's.ended_at', 'MAX(r.timestamp)');
+  const liveStateCol = buildLiveStateColumn(now, 's.ended_at', 'picked.last_activity_at');
   const where = compileFilter(db, filter);
 
+  // 먼저 세션마다 마지막 활동 한 행만 색인으로 읽어 줄 세션을 고르고(picked), 고른 세션만 첫 프롬프트를 읽는다.
+  //   한 번에 묶으면(LEFT JOIN + GROUP BY) 모든 세션의 모든 요청과 첫 프롬프트 원문을 읽은 뒤에 LIMIT 으로 버린다.
+  // 같은 시각이면 id 순 — 고르는 순서와 주는 순서가 같아야 한다.
   // R3: first_prompt_payload는 클라이언트가 JSON.parse하므로 algo를 함께 가져와 서버측 복호한다.
-  // storage-payload-detach 단계 C(063): payload 는 request_payloads off-row 테이블에 있으므로
-  //   첫 prompt 의 payload 를 request_payloads JOIN 으로 회수한다(prompt 행은 payload 100% 보유 → 매칭).
+  // storage-payload-detach 단계 C(063): payload 는 request_payloads off-row 테이블에 있다.
   const rows = db.query(`
+    WITH activity AS MATERIALIZED (
+      SELECT s.id, s.ended_at, ${LAST_ACTIVITY_SQL} AS last_activity_at
+      FROM sessions s
+      ${where.sql}
+    ), picked AS MATERIALIZED (
+      SELECT id, last_activity_at FROM activity
+      WHERE last_activity_at IS NOT NULL
+      ORDER BY (ended_at IS NULL) DESC, last_activity_at DESC, id ASC
+      LIMIT ?
+    )
     SELECT s.*,
-      (SELECT p.payload FROM requests r
-         JOIN request_payloads p ON p.request_id = r.id
-       WHERE r.session_id = s.id AND r.type = 'prompt'
-       ORDER BY r.timestamp ASC LIMIT 1) as first_prompt_payload,
-      (SELECT p.payload_algo FROM requests r
-         JOIN request_payloads p ON p.request_id = r.id
-       WHERE r.session_id = s.id AND r.type = 'prompt'
-       ORDER BY r.timestamp ASC LIMIT 1) as first_prompt_payload_algo,
-      MAX(r.timestamp) as last_activity_at,
+      p.payload as first_prompt_payload,
+      p.payload_algo as first_prompt_payload_algo,
+      picked.last_activity_at,
       ${liveStateCol.sql} as live_state
-    FROM sessions s
-    ${ACTIVE_SESSION_REQUEST_JOIN_SQL}
-    ${where.sql}
-    GROUP BY s.id
-    HAVING last_activity_at IS NOT NULL
-    ORDER BY (s.ended_at IS NULL) DESC, COALESCE(MAX(r.timestamp), s.started_at) DESC
-    LIMIT ?
-  `).all(...liveStateCol.params, ...where.params, limit) as Array<Session & { first_prompt_payload_algo?: string | null }>;
+    FROM picked
+    JOIN sessions s ON s.id = picked.id
+    LEFT JOIN request_payloads p ON p.request_id = (
+      SELECT r.id FROM requests r
+        JOIN request_payloads rp ON rp.request_id = r.id
+      WHERE r.session_id = s.id AND r.type = 'prompt'
+      ORDER BY r.timestamp ASC LIMIT 1)
+    ORDER BY (s.ended_at IS NULL) DESC, picked.last_activity_at DESC, s.id ASC
+  `).all(...where.params, limit, ...liveStateCol.params) as Array<Session & { first_prompt_payload_algo?: string | null }>;
 
   const key = getActiveKey();
   for (const row of rows) {
