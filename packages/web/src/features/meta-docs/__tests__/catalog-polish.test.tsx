@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { MetaDocsFilterBar } from '../MetaDocsFilterBar';
+import { DOCK_MIN_BODY_PX } from '../../../app/MetaDocsLayout';
 import { LANGS, msg } from '../../../test-support/locales';
 
 const CSS = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
@@ -18,7 +19,7 @@ const widthOf = (cls: string): number => Number(CSS.match(new RegExp(`\\.${cls}\
 
 // #3 은 5.1.0 디자인 결정(문서 표 열 너비)으로 대체 — 8칸이 되어 고정 칸 합이 572px.
 //   문서 칸 최소 200px·한 줄 줄임(전체 이름 title), 표 영역 804px 미만이면 '최근 적용'·'실제 모델' 숨김,
-//   '제때 불림'·'중단' 은 숨기지 않는다. 패널 붙임 기준은 본문 폭 960(MetaDocsLayout dh-drawer).
+//   '제때 불림'·'중단' 은 숨기지 않는다. 패널 붙임 기준은 본문 폭 DOCK_MIN_BODY_PX(MetaDocsLayout dh-drawer).
 describe('#3 문서 표 열 너비 → 5.1.0 디자인 결정', () => {
   const COLS = ['rate', 'turns', 'misses', 'failures', 'interrupts', 'last', 'model'];
   it('숨기는 기준 804 = 고정 칸 합 + 문서 칸 200 + 여백 32', () => {
@@ -40,6 +41,28 @@ describe('#3 문서 표 열 너비 → 5.1.0 디자인 결정', () => {
 
   it('본문이 좁으면(dh-drawer) 상세를 서랍으로', () => {
     expect(CSS).toMatch(/\.meta-docs-body\.dh-drawer \.dh-detail-dock\s*\{[^}]*position:\s*fixed/);
+  });
+});
+
+describe('상세를 옆에 붙이는 폭', () => {
+  /** 레일 68 + 바깥 여백·칸 사이 13×3 + 테두리 2 를 뺀 문서 본문 폭. */
+  const body = (win: number, left: number): number => win - 68 - 39 - 2 - left;
+  const left = (win: number): number => Math.min(384, Math.max(220, win * 0.24));
+
+  it('왼쪽 칸이 224px 이던 때 붙던 창에서는 지금도 붙는다', () => {
+    for (let win = 1000; win <= 2600; win += 1) {
+      if (body(win, 224) >= 960) expect(body(win, left(win)), `창 ${win}`).toBeGreaterThanOrEqual(DOCK_MIN_BODY_PX);
+    }
+  });
+
+  it('가장 좁게 붙여도 표의 고정 칸과 문서 칸이 들어간다', () => {
+    const [, min, rest, max] = CSS.match(/\.dh-detail-dock \{ flex: 0 0 clamp\((\d+)px, calc\(100% - (\d+)px\), (\d+)px\)/)!.map(Number) as [number, number, number, number];
+    const narrow = CSS.slice(CSS.indexOf('@container meta-catalog (max-width: 543px)')).split('\n}\n')[0]!;
+    const w = (cls: string): number => Number(narrow.match(new RegExp(`meta-doc-col-${cls} \\{ (?:min-)?width: (\\d+)px`))?.[1] ?? NaN);
+    const need = w('rate') + w('turns') + w('misses') + w('interrupts') * 2 + w('doc');
+    const dock = Math.min(max, Math.max(min, DOCK_MIN_BODY_PX - rest));
+    // 표 영역에서 좌우 여백 32 와 스크롤 막대 자리(넓게 잡아 15)를 뺀다.
+    expect(DOCK_MIN_BODY_PX - dock - 32 - 15).toBeGreaterThanOrEqual(need);
   });
 });
 

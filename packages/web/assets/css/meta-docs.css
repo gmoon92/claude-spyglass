@@ -369,6 +369,16 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* 상세를 옆에 붙인 좁은 표 — 고정 칸 344 + 문서 칸 200 이 들어가지 않는 폭. 칸 좌우 여백만 8→6px 로 줄여
+   숫자 칸의 글자 자리는 그대로 두고, 나머지는 문서 칸이 줄임표로 받는다. */
+@container meta-catalog (max-width: 543px) {
+  .meta-docs-table thead th, .meta-docs-table tbody td { padding-left: 6px; padding-right: 6px; }
+  .meta-docs-table .meta-doc-col-rate { width: 72px; }
+  .meta-docs-table .meta-doc-col-turns { width: 68px; }
+  .meta-docs-table .meta-doc-col-misses { width: 80px; }
+  .meta-docs-table .meta-doc-col-failures, .meta-docs-table .meta-doc-col-interrupts { width: 52px; }
+  .meta-docs-table td.meta-doc-col-doc { min-width: 156px; }
+}
 
 .meta-doc-name {
   font-weight: 500;
@@ -1156,7 +1166,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dhd-verdict strong small { font-size: .5em; color: var(--text-3); margin-left: 2px; }
 .dhd-verdict strong [data-ratio="count"] { font-family: var(--font-ui); font-size: 18px; }
 .dhd-verdict p { margin: 0; padding-bottom: 3px; color: var(--text-2); }
-.dhd-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-2); margin: 0; }
+.dhd-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: var(--space-2); margin: 0; }
 .dhd-counts dt { color: var(--text-3); font-size: 11px; }
 .dhd-counts dd { margin: 0; color: var(--text-1); font-family: var(--font-data); font-size: 15px; }
 .dhd-counts dd.dhd-subline { color: var(--text-3); font-family: var(--font-ui); font-size: 11px; }
@@ -1194,12 +1204,12 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
    /docs/:docId 면 본문을 가로로 나눠 오른쪽에 상세(.dh-detail-dock, 상세 스타일은 위 .dhd-*). */
 .meta-docs-body.dh-with-detail { flex-direction: row; }
 .meta-docs-body.dh-with-detail > .meta-docs-catalog-area { flex: 1 1 auto; min-width: 0; }
-/* 폭은 공용 상세 패널과 같은 380px(직접 대조 #12). */
-.dh-detail-dock { flex: 0 0 380px; min-width: 0; min-height: 0; display: flex; }
+/* 폭은 공용 상세 패널과 같은 380px(직접 대조 #12). 본문이 960px 보다 좁으면 340px 까지 줄여 표 자리를 남긴다. */
+.dh-detail-dock { flex: 0 0 clamp(340px, calc(100% - 580px), 380px); min-width: 0; min-height: 0; display: flex; }
 .dh-detail-dock > * { flex: 1 1 auto; }
 .dh-detail-dock:focus { outline: none; }
-/* 패널을 붙여도 표 영역이 580px 이상일 때만 옆에 붙인다 — 본문 폭이 960px 보다 좁으면 상세를 오른쪽 서랍으로
-   띄운다(5.1.0 디자인 결정, 예전 기준 화면 1100). 본문 폭은 MetaDocsLayout 이 재서 dh-drawer 를 붙인다
+/* 패널을 붙여도 표의 열이 잘리지 않을 때만 옆에 붙인다 — 본문 폭이 870px(패널 340 + 표 영역 530)보다 좁으면
+   상세를 오른쪽 서랍으로 띄운다(예전 기준 화면 1100). 본문 폭은 MetaDocsLayout 이 재서 dh-drawer 를 붙인다
    (컨테이너 쿼리는 그 상자가 fixed 서랍의 기준이 되어 서랍 위치가 깨진다). 재기 전·잴 수 없는 환경은 화면 1100 기준. */
 @media (max-width: 1100px) {
   .meta-docs-body.dh-with-detail { flex-direction: column; }
