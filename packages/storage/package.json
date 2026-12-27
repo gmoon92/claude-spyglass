@@ -18,7 +18,7 @@
     "@spyglass/types": "workspace:*"
   },
   "scripts": {
-    "test": "bun test src/__tests__"
+    "test": "bun test src"
   },
   "devDependencies": {
     "@types/bun": "latest"
