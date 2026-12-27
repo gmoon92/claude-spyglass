@@ -14,7 +14,8 @@ import { LLMInput } from '../../llm-input/LLMInput';
 import { ContextSummary } from '../ContextSummary';
 import { FlowPane, MARKS_WAIT_MS } from '../FlowPane';
 import { SessionLog } from '../SessionLog';
-import { SessionRequests } from '../SessionRequests';
+import { useAppStore } from '../../../stores/app-store';
+import { FIRST_ROWS, MORE_GAP_MS, MORE_ROWS, SessionRequests } from '../SessionRequests';
 import { useLlmInput, useSystemPromptLibrary } from '../use-detail-aux';
 
 ensureDom();
@@ -141,6 +142,38 @@ describe('요청 탭·컨텍스트 머리', () => {
     await render(<SessionRequests turns={[]} prologue={[]} loading={false} />);
     expect(container.querySelector('.request-row-skeleton')).toBeNull();
     expect(container.querySelector('.table-empty')).not.toBeNull();
+  });
+
+  it('긴 세션은 처음 몫부터 끝까지 나눠 그리고, 그동안 나머지 높이를 채워 둔다', async () => {
+    vi.useFakeTimers();
+    const total = 1000;
+    const many = Array.from({ length: total }, (_, i) => ({ id: `r${i}`, type: 'tool_call', tool_name: 'Read', timestamp: i + 1 }));
+    const drawnRows = (): number => container.querySelectorAll('tbody tr:not(.session-requests-rest)').length;
+    const restPx = (): number => parseInt(container.querySelector<HTMLElement>('.session-requests-rest td')?.style.height ?? '0', 10);
+    await render(<SessionRequests turns={[]} prologue={many} loading={false} />);
+    expect(drawnRows()).toBe(FIRST_ROWS);
+    expect(restPx()).toBe((total - FIRST_ROWS) * 38);
+
+    act(() => { vi.advanceTimersByTime(MORE_GAP_MS); });
+    expect(drawnRows()).toBe(FIRST_ROWS + MORE_ROWS);
+    expect(restPx()).toBe((total - drawnRows()) * 38);
+    for (let i = 0; i < total / MORE_ROWS; i++) act(() => { vi.advanceTimersByTime(MORE_GAP_MS); });
+    expect(drawnRows()).toBe(total); // 끝까지 그려야 브라우저 찾기가 모든 행을 찾는다
+    expect(container.querySelector('.session-requests-rest')).toBeNull();
+
+    // 종류를 바꾸면 처음 몫부터. 먼저 내려가면 기다리지 않고 거기까지 그린다.
+    act(() => useAppStore.getState().setDetailFilter('tool_call'));
+    expect(drawnRows()).toBe(FIRST_ROWS);
+    const box = container.querySelector('.session-requests-body')!;
+    const scrollTo = (top: number): void => {
+      Object.defineProperty(box, 'scrollTop', { value: top, configurable: true });
+      act(() => { box.dispatchEvent(new Event('scroll', { bubbles: true })); });
+    };
+    scrollTo(500 * 38);
+    expect(drawnRows()).toBeGreaterThan(500);
+    expect(drawnRows()).toBeLessThan(total);
+    expect(restPx()).toBe((total - drawnRows()) * 38);
+    act(() => useAppStore.getState().setDetailFilter('all'));
   });
 
   it('컨텍스트 값이 없어도 자리는 남는다', async () => {

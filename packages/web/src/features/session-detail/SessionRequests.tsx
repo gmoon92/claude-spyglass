@@ -5,12 +5,16 @@
  * 단축키 1~7 은 상세에서 detailFilter 를 바꾼다(use-keyboard-shortcuts, 칩 kbd 표시). 요청 종류 비율은 이 필터가 대신한다(K4).
  *  - 데이터는 [흐름] 과 같은 턴 응답(useSessionDetail)에서 펼친다 — 따로 다시 읽지 않는다.
  *  - 필터 규칙은 filter-result.ts computeDetailFilterResult(원본 applyDetailFilter) 하나.
+ *  - 처음에는 화면을 채울 만큼만 그리고 나머지는 이어서 조금씩 끝까지 그린다. 긴 세션은 행이 수천 개라 한 번에 그리면
+ *    1초 넘게 화면이 멈췄다. 끝까지 그리는 것은 브라우저 찾기가 모든 행을 찾아야 하기 때문이다. 먼저 내려가면 거기까지 바로 그린다.
+ *    아직 안 그린 행의 높이는 빈 행 하나로 채워 스크롤 막대 길이가 바뀌지 않는다.
  *  - 행·머리는 「모든 세션」 표와 같은 RequestRow·RequestTableHead(세션 열 없음).
  * 호출 흐름: SessionDetailContainer(detailTab='requests') → <SessionRequests/>
  */
-import { useMemo, useRef, type ReactElement, type RefObject } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject, type UIEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/app-store';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { FilterBar } from '../../components/FilterBar';
 import { RequestTableHead } from '../../components/render/RequestTableHead';
 import { RequestRow } from '../../components/render/RequestRow';
@@ -59,6 +63,13 @@ export function flattenSessionRequests(turns: readonly TurnLike[], prologue: rea
   return out.sort((a, b) => ts(b) - ts(a));
 }
 
+/** 처음 그리는 행 수, 이어서 한 번에 더 그리는 행 수, 그 사이에 쉬는 시간(누르기와 스크롤이 끼어들 틈). */
+export const FIRST_ROWS = 60;
+export const MORE_ROWS = 120;
+export const MORE_GAP_MS = 30;
+/** 행 높이를 재기 전의 값(default-view.css .request-row-skeleton td 와 같다). 그린 뒤에는 실제 행에서 잰다. */
+const ROW_PX = 38;
+
 const ROW_OPTS = { showSession: false, expandCols: 9 } as const;
 
 export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[]; prologue: ReqLike[]; loading: boolean }): ReactElement {
@@ -71,6 +82,31 @@ export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[
     [all, turns, filter],
   );
   const tableRef = useRef<HTMLTableElement | null>(null);
+  const [drawn, setDrawn] = useState(FIRST_ROWS);
+  const [drawnFilter, setDrawnFilter] = useState(filter);
+  if (drawnFilter !== filter) { // 종류를 바꾸면 다른 표라 처음 몫부터 다시 그린다
+    setDrawnFilter(filter);
+    setDrawn(FIRST_ROWS);
+  }
+  const left = Math.max(0, rows.length - drawn);
+  const partial = left > 0;
+  const [rowPx, setRowPx] = useState(ROW_PX);
+  useBeforePaint(() => {
+    if (!partial) return;
+    const px = tableRef.current?.tBodies[0]?.rows[0]?.getBoundingClientRect().height;
+    if (px) setRowPx(px);
+  }, [partial]);
+  useEffect(() => {
+    if (left === 0) return undefined;
+    const timer = setTimeout(() => startTransition(() => setDrawn((n) => n + MORE_ROWS)), MORE_GAP_MS);
+    return () => clearTimeout(timer);
+  }, [left]);
+  const onScroll = (e: UIEvent<HTMLDivElement>): void => {
+    if (left === 0) return;
+    const { scrollTop, clientHeight } = e.currentTarget;
+    const needed = Math.ceil((scrollTop + clientHeight) / rowPx) + FIRST_ROWS / 2;
+    if (needed > drawn) setDrawn(needed + MORE_ROWS);
+  };
   useColResize(tableRef as RefObject<HTMLTableElement>, { storageKey: 'session-requests' });
 
   return (
@@ -83,7 +119,7 @@ export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[
           {loading ? <Skeleton width={96} /> : t('session:session-detail.requests.count', { count: rows.length, total: all.length })}
         </span>
       </div>
-      <div className="session-requests-body">
+      <div className="session-requests-body" onScroll={onScroll}>
         <table ref={tableRef} className="session-requests-table">
           <colgroup>
             {LOG_TABLE_COLS.map((w, i) => (
@@ -101,8 +137,13 @@ export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[
                 </td>
               </tr>
             ) : (
-              rows.map((r, i) => <RequestRow key={(r.id as string) ?? i} r={r as never} opts={ROW_OPTS} />)
+              rows.slice(0, drawn).map((r, i) => <RequestRow key={(r.id as string) ?? i} r={r as never} opts={ROW_OPTS} />)
             )}
+            {left > 0 ? (
+              <tr className="session-requests-rest" aria-hidden="true">
+                <td colSpan={9} style={{ height: left * rowPx, padding: 0, border: 0 }} />
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>
