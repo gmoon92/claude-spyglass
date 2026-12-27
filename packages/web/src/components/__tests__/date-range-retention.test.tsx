@@ -14,6 +14,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { DateRangeDropdown, rangeLabel, visiblePresets } from '../DateRangeDropdown';
 import { loadRetention, resetRetentionForTests } from '../../lib/retention';
 import { RetentionRangeSync } from '../../app/App';
+import { HomeHeading } from '../../app/browse/HomeHeading';
 import { useAppStore } from '../../stores/app-store';
 import { docsHealthPeriodLabel } from '../../features/docs-health/period-label';
 import { ensureDom } from '../../test-support/ensure-dom';
@@ -82,5 +83,43 @@ describe('기간 선택 — 보관 기간과 겹치는 고정 선택지 (C5)', (
     expect(visiblePresets(7)).toEqual(['1h', 'today', 'yesterday', 'all']);
     expect(visiblePresets(31)).toEqual(['1h', 'today', 'yesterday', '7d', '30d', 'all']);
     expect(visiblePresets(null)).toEqual(['1h', 'today', 'yesterday', '7d', '30d', 'all']);
+  });
+
+  const thirty = (): HTMLElement | null => document.querySelector('[data-period="30d"]');
+  async function openHome(fetchImpl: typeof fetch): Promise<() => void> {
+    globalThis.fetch = fetchImpl;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => { root.render(<HomeHeading />); });
+    return () => { act(() => root.unmount()); host.remove(); };
+  }
+  const never = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+
+  it('지난번 보관 일수를 기억해, 새로고침 뒤 답이 오기 전에도 「30일」 단추를 보였다 지우지 않는다', async () => {
+    localStorage.setItem('spyglass:retention', JSON.stringify({ days: 30, summaryDays: 365 }));
+    const close = await openHome(never);
+    expect(thirty()).toBeNull();
+    expect(document.querySelector('.home-period')!.hasAttribute('data-pending')).toBe(false);
+    close();
+  });
+
+  it('기억한 값이 없는 첫 그림은 단추 줄의 자리만 두고, 답이 오면 보인다', async () => {
+    let answer: (r: Response) => void = () => {};
+    const close = await openHome((() => new Promise<Response>((res) => { answer = res; })) as unknown as typeof fetch);
+    expect(document.querySelector('.home-period')!.hasAttribute('data-pending')).toBe(true);
+    await act(async () => { answer(new Response(JSON.stringify({ success: true, data: { days: 30, summaryDays: 365 } }), { status: 200 })); });
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector('.home-period')!.hasAttribute('data-pending')).toBe(false);
+    expect(thirty()).toBeNull();
+    close();
+  });
+
+  it('보관 일수를 끝내 읽지 못해도 단추 줄은 보인다', async () => {
+    const close = await openHome((async () => new Response('x', { status: 404 })) as unknown as typeof fetch);
+    for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector('.home-period')!.hasAttribute('data-pending')).toBe(false);
+    expect(thirty()).not.toBeNull();
+    close();
   });
 });

@@ -466,6 +466,7 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
   border-radius: var(--radius-md, 6px);
   overflow: visible;
 }
+.home-period[data-pending] { visibility: hidden; }
 .home-period-btn,
 .home-period-custom .ds-dropdown-trigger {
   font: inherit;

@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { DateRangeDropdown, rangeLabel } from '../../components/DateRangeDropdown';
 import { LangSwitcher } from '../../components/LangSwitcher';
 import { useFloatingMenuPosition } from '../../components/use-floating-menu-position';
-import { presetCoversRetention, useRetention } from '../../lib/retention';
+import { presetCoversRetention, useRetentionState } from '../../lib/retention';
 import { useAppStore, type PresetValue } from '../../stores/app-store';
 
 /** 머리 기간 단추 — 시안 periodButtons 순서. 직접 지정은 따로. */
@@ -38,7 +38,7 @@ export function HomeHeading(): ReactElement {
   const { t, i18n } = useTranslation();
   const activeRange = useAppStore((s) => s.activeRange);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
-  const retention = useRetention();
+  const { info: retention, pending: retentionPending } = useRetentionState();
   const now = useNowMinute();
   const [customOpen, setCustomOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -73,7 +73,8 @@ export function HomeHeading(): ReactElement {
         <span className="home-heading-sub data-num">{`${dateText} ${timeText}`}</span>
       </div>
       <div className="home-heading-tools">
-        <div className="home-period" role="group" aria-label={t('ui:home-period.aria')} data-tip={t('ui:home-period.tip')}>
+        {/* 이 브라우저에서 처음 열 때만 — 어떤 단추가 있을지 알 때까지 자리만 두고 보이지 않는다(보였다가 사라지면 줄이 움직인다). */}
+        <div className="home-period" {...(retentionPending ? { 'data-pending': '' } : {})} role="group" aria-label={t('ui:home-period.aria')} data-tip={t('ui:home-period.tip')}>
           {HOME_PERIODS.filter((v) => !presetCoversRetention(v, retention?.days)).map((v) => (
             <button
               key={v}
