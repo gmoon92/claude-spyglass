@@ -39,9 +39,11 @@ export interface FeedSeed {
 const NO_ROWS: RequestRowData[] = [];
 
 export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }: FeedSeedArgs): FeedSeed {
-  const [seedRequests, putSeedRequests] = useKept<RequestRowData[]>(viewKey('feed', rangeKey(activeRange), projectFilter));
+  const view = viewKey('feed', rangeKey(activeRange), projectFilter);
+  const [seedRequests, putSeedRequests] = useKept<RequestRowData[]>(view);
   // 조회 실패 표시(ops #15) — 실제 0건과 구분해 "불러오기 실패 [다시 시도]" 를 보인다.
-  const [feedLoadFailed, setFeedLoadFailed] = useState(false);
+  //   어느 조건에서 실패했는지로 둔다 — 프로젝트나 기간을 바꾸면 앞 조건의 실패가 새 조건에 남지 않는다.
+  const [failedView, setFailedView] = useState<string | null>(null);
 
   //   range→params: REST 는 rangeToParams → {} | {from,to}, 'all'/null 은 {}(전체) — 서버 기본.
   //   fetcher 는 실패 시 안전 폴백이라 throw 로 언마운트 없음. signal 로 이전 필터 응답 덮어쓰기를 막는다.
@@ -53,14 +55,13 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
       if (signal.aborted) return;
       // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
       putSeedRequests(requests.failed ? null : requests.rows);
-      setFeedLoadFailed(requests.failed);
+      setFailedView(requests.failed ? view : null);
     });
     return () => ctrl.abort();
     // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
-  }, [enabled, activeRange, sseResyncs, projectFilter, putSeedRequests]);
+  }, [enabled, activeRange, sseResyncs, projectFilter, view, putSeedRequests]);
 
   // 열쇠에 프로젝트가 들어 있어 시드는 늘 지금 필터의 것이다.
   const feedLoading = enabled && seedRequests === undefined;
-  // 앞 조건의 실패 표시가 새 조건의 첫 답 전에 보이지 않게 한다.
-  return { seedRequests: seedRequests ?? NO_ROWS, seedProject: projectFilter, feedLoadFailed: feedLoadFailed && !feedLoading, feedLoading };
+  return { seedRequests: seedRequests ?? NO_ROWS, seedProject: projectFilter, feedLoadFailed: failedView === view, feedLoading };
 }

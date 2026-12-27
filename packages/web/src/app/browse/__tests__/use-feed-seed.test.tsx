@@ -104,3 +104,15 @@ it('첫 답 전에만 불러오는 중이고, 실패하면 풀린다', async () 
   await render('loading-c', 2);
   expect(table()).toMatchObject({ loading: 'false' });
 });
+
+it('앞 프로젝트의 실패 표시가 지난 행이 있는 프로젝트로 옮겨도 남지 않는다', async () => {
+  const failed = () => host.querySelector('table')!.dataset.failed;
+  await render('kept');
+  api.fetchRequestsResult.mockResolvedValueOnce({ rows: [], failed: true });
+  await render('broken');
+  expect(failed()).toBe('true');
+  api.fetchRequestsResult.mockReturnValueOnce(pending().promise);
+  await render('kept');
+  expect(host.querySelector('td')?.textContent).toBe('new');
+  expect(failed()).toBe('false');
+});
