@@ -38,6 +38,7 @@ export {
 export {
   SpyglassDatabase,
   getDatabase,
+  getOpenDatabase,
   closeDatabase,
   resetDatabase,
   getDefaultDbPath,
@@ -46,6 +47,8 @@ export {
   type ConnectionOptions,
   type DatabaseStatus,
 } from './connection';
+
+export { assertLiveDataAllowed } from './runtime/live-data-guard';
 
 // =============================================================================
 // Migrator — 마이그레이션 실행 + 결과 회수 (auto-update-migration-hardening)
@@ -284,6 +287,17 @@ export {
   type ToolResultStats,
   type InstructionLoadStats,
 } from './queries/hub-measure';
+// 실린 지침 문서의 판 (Migration 090)
+export { insertDocLoads, listDocLoads, findSkillFile, type DocLoadRow, type DocLoadSource, type DocLoadStatus } from './queries/doc-loads';
+export {
+  getHookBlockStats,
+  listInsertedTexts,
+  promptsArchived,
+  scanPrompts,
+  MEASURE_MAX_EVENTS,
+  type HookBlockRow,
+  type HookBlockStats,
+} from './queries/hub-measure-events';
 
 // 프로젝트 별칭 — 이름이 바뀐 프로젝트의 이력을 합쳐 조회 (Migration 070, /api/projects/aliases)
 export {
@@ -315,6 +329,8 @@ export {
   type HitRateBashRow,
 } from './queries/hit-rate/events';
 
+// 여러 세션의 컨텍스트 압축 시각 — 지침 적용 중 판정(문서 건강)
+export { listCompactionTimes, type CompactionTime } from './queries/hit-rate/compactions';
 // 연계 흐름 입력 (5.1 HR4) — 기간 안 Skill·Agent 호출과 부모 호출 ID
 export { listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type FlowCallRow, type FlowTurnInfo } from './queries/hit-rate/flow-calls';
 // 설명 매칭 놓침 후보 입력 읽기 (HR3a 5.1, 문서 건강 Worker 안) — 읽기 전용, 저장하지 않음

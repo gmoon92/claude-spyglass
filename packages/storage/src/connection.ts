@@ -8,14 +8,16 @@
 import { Database } from 'bun:sqlite';
 import { WAL_MODE_PRAGMAS } from './schema';
 import { runMigrations } from './migrator';
+import { assertLiveDataAllowed } from './runtime/live-data-guard';
+import { setting } from '@spyglass/types';
 import fs from 'fs';
 
 // =============================================================================
 // 설정 상수
 // =============================================================================
 
-/** 기본 데이터베이스 경로 */
-const DEFAULT_DB_PATH = `${process.env.HOME || process.env.USERPROFILE}/.spyglass/spyglass.db`;
+/** 기본 데이터베이스 경로 — 서버(runtime/config DB_PATH)와 같은 설정을 본다. */
+const DEFAULT_DB_PATH = setting('SPYGLASS_DB_PATH') || `${process.env.HOME || process.env.USERPROFILE}/.spyglass/spyglass.db`;
 
 // =============================================================================
 // 연결 설정 옵션
@@ -65,6 +67,7 @@ export class SpyglassDatabase {
 
   constructor(options: ConnectionOptions = {}) {
     this.options = { ...DEFAULT_OPTIONS, ...options };
+    assertLiveDataAllowed(this.options.dbPath, import.meta.dir);
 
     // 디렉토리 생성
     const dbDir = this.options.dbPath.substring(0, this.options.dbPath.lastIndexOf('/'));
@@ -263,6 +266,11 @@ export function getDatabase(options?: ConnectionOptions): SpyglassDatabase {
   if (!globalInstance) {
     globalInstance = new SpyglassDatabase(options);
   }
+  return globalInstance;
+}
+
+/** 이미 열려 있는 싱글톤. 없으면 열지 않고 null — 상태 조회처럼 DB 를 만들거나 마이그레이션을 돌리면 안 되는 곳에서 쓴다. */
+export function getOpenDatabase(): SpyglassDatabase | null {
   return globalInstance;
 }
 

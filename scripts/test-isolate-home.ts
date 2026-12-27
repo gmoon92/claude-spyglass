@@ -22,6 +22,9 @@ if (process.env.SPYGLASS_TEST_REAL_HOME !== '1' && !process.env.SPYGLASS_TEST_HO
   process.env.USERPROFILE = home;
   // 경로 환경변수로 실제 위치를 가리키고 있었다면 함께 끊는다.
   delete process.env.SPYGLASS_DB_PATH;
+  delete process.env.SPYGLASS_PATHS_DB_PATH;
+  delete process.env.SPYGLASS_HOME;
+  delete process.env.SPYGLASS_PATHS_HOME;
   delete process.env.SPGLASS_DB_PATH;
   delete process.env.SPYGLASS_PID_FILE;
   delete process.env.SPYGLASS_DAEMON_LOG;

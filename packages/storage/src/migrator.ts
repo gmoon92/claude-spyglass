@@ -31,6 +31,7 @@
 import { readdirSync, readFileSync, appendFileSync, openSync, fsyncSync, closeSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import type { Database } from 'bun:sqlite';
+import { liveDataRefusal } from './runtime/live-data-guard';
 import { config } from '@spyglass/types';
 
 // 마이그레이션 SQL 디렉토리 — packaged 환경(Electron desktop)에서는
@@ -301,6 +302,7 @@ function flushPanicLog(error: unknown, file: string | null): void {
     const home = process.env.HOME || process.env.USERPROFILE || '/tmp';
     const logDir = join(home, '.spyglass', 'logs');
     const logPath = join(logDir, 'server.log');
+    if (liveDataRefusal(logPath, import.meta.dir)) return; // 운영 서버의 로그에 테스트·워크트리의 실패를 섞지 않는다
 
     if (!existsSync(logDir)) {
       mkdirSync(logDir, { recursive: true });

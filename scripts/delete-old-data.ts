@@ -5,8 +5,10 @@
  * 기본값: 30일 전 데이터 삭제
  */
 
+import { resolve } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { getDefaultDbPath } from '../packages/storage/src/connection';
+import { assertLiveDataAllowed } from '../packages/storage/src/runtime/live-data-guard';
 
 const DAYS = parseInt(process.argv[2] || '30', 10);
 const beforeTs = Date.now() - DAYS * 24 * 60 * 60 * 1000;
@@ -19,6 +21,7 @@ console.log(`   Cutoff timestamp: ${beforeTs}`);
 const dbPath = getDefaultDbPath();
 console.log(`\n📁 Database: ${dbPath}`);
 
+assertLiveDataAllowed(dbPath, resolve(import.meta.dir, '../packages/storage'));
 const db = new Database(dbPath);
 
 // 현재 데이터 수 확인

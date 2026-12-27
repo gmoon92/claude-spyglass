@@ -39,7 +39,8 @@
  *  - 130: 동일 신호 2회 수신(double-SIGINT 등) force-quit
  */
 
-import { PORT, HOST, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS } from './config';
+import { assertLiveDataAllowed } from '@spyglass/storage';
+import { DB_PATH, PORT, HOST, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS } from './config';
 import {
   isPortAvailable,
   findProcessesByPort,
@@ -396,6 +397,16 @@ export async function dispatchDaemonCommand(args: string[]): Promise<void> {
   const command = args[0];
   const rest = args.slice(1);
   const pidFile = getPidFile();
+
+  // 워크트리의 서버가 운영 폴더를 쓰려 하면, 떠 있는 운영 서버를 내리거나 로그를 비우기 전에 그만둔다.
+  if (command === undefined || ['serve', 'start', 'restart'].includes(command)) {
+    try {
+      assertLiveDataAllowed(DB_PATH, import.meta.dir);
+    } catch (err) {
+      console.error(`[Server] ${(err as Error).message}`);
+      process.exit(1);
+    }
+  }
 
   switch (command) {
     case 'serve':
