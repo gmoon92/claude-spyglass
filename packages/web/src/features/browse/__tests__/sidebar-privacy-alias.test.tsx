@@ -49,7 +49,7 @@ describe('왼쪽 프로젝트 목록 — 가리기 별칭', () => {
 
   it('문서 건강 쪽 목록(MetaProjectList)도 같다', () => {
     act(() => setPrivacyMask(true));
-    act(() => root.render(<table><tbody><MetaProjectList projects={PROJECTS} selectedProject={null} metaCounts={{ total: 2, byProject: {} } as never} /></tbody></table>));
+    act(() => root.render(<table><tbody><MetaProjectList projects={PROJECTS} selectedProject={null} metaCounts={{ total: 2, global: 0, projects: {} }} /></tbody></table>));
     expect(names().map((n) => [n.text, n.tip, n.project])).toEqual([
       ['ui:privacy.project#3', 'ui:privacy.project#3', 'alpha-secret'],
       ['ui:privacy.content', 'ui:privacy.content', 'beta-secret'],
