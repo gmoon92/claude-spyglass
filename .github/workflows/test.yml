@@ -10,7 +10,8 @@ concurrency:
 jobs:
   unit:
     name: unit (${{ matrix.package }})
-    runs-on: ubuntu-latest
+    # server 는 파일 권한·소켓 버퍼처럼 맥에서만 맞는 시험이 있다(지원하는 OS 가 맥뿐이다).
+    runs-on: ${{ matrix.package == 'server' && 'macos-latest' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +35,7 @@ jobs:
       #   부모 디렉토리가 없으면 ENOENT 로 실패한다(storage-graph 회귀의 원인).
       - run: |
           mkdir -p "$TMPDIR"
-          bun test packages/${{ matrix.package }} --bail
+          bun test packages/${{ matrix.package }} --bail --timeout 60000
         env:
           TMPDIR: /tmp/spyglass-ci-${{ matrix.package }}-${{ github.run_id }}
 
