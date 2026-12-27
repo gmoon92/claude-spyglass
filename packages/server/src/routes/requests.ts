@@ -24,7 +24,7 @@ import {
 } from '@spyglass/storage';
 import { normalizeRequests } from '../domain/request-normalizer';
 import { enrichWithAnomalies } from '../domain/anomaly-enricher';
-import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
+import { jsonResponse, parseListLimit, parseMsParam, takeList, type RouteHandler } from './_shared';
 
 /** /api/requests/top limit 기본값과 상한. */
 const TOP_DEFAULT_LIMIT = 10;
@@ -44,16 +44,17 @@ const TOP_MAX_LIMIT = 100;
 export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/requests — ADR-001: 응답 직전 정규화 + anomaly 부여 (ADR-003)
   if (path === '/api/requests' && method === 'GET') {
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
+    const page = parseListLimit(url);
+    if (page instanceof Response) return page;
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
     // ?project= — 그 프로젝트 세션의 요청만(프로젝트 선택 전체 적용). 비우면 전체.
     const project = url.searchParams.get('project')?.trim() || null;
     const scope = resolveProjectScope(db, project);
-    const rawRequests = getAllRequests(db, limit, fromTs, toTs, scope);
-    const requests = enrichWithAnomalies(db, normalizeRequests(rawRequests));
+    const { rows, meta } = takeList(page, (n) => getAllRequests(db, n, fromTs, toTs, scope));
+    const requests = enrichWithAnomalies(db, normalizeRequests(rows));
     const p95DurationMs = getP95DurationMs(db, fromTs, toTs, scope);
-    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit, p95DurationMs, project } });
+    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, ...meta, p95DurationMs, project } });
   }
 
   // GET /api/requests/:id/payload — 단건 full payload lazy-load (additive).
@@ -96,14 +97,16 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/requests/by-type/:type — ADR-001: 응답 직전 정규화 + anomaly 부여 (ADR-003)
   if (path.match(/^\/api\/requests\/by-type\/[^\/]+$/) && method === 'GET') {
     const type = path.split('/')[4] as 'prompt' | 'tool_call' | 'system';
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
+    const page = parseListLimit(url);
+    if (page instanceof Response) return page;
     const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10));
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs   = url.searchParams.get('to')   ? parseInt(url.searchParams.get('to')!,   10) : undefined;
     const project = url.searchParams.get('project')?.trim() || null;
-    const rawRequests = getRequestsByType(db, type, limit, offset, fromTs, toTs, resolveProjectScope(db, project));
-    const requests = enrichWithAnomalies(db, normalizeRequests(rawRequests));
-    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit, offset, project } });
+    const scope = resolveProjectScope(db, project);
+    const { rows, meta } = takeList(page, (n) => getRequestsByType(db, type, n, offset, fromTs, toTs, scope));
+    const requests = enrichWithAnomalies(db, normalizeRequests(rows));
+    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, ...meta, offset, project } });
   }
 
   return null;

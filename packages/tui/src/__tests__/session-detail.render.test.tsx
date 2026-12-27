@@ -16,14 +16,16 @@
  * 게이트로 지연시켜 첫 프레임을 캡처한다.
  */
 
-import { describe, it, expect, afterEach } from 'bun:test';
+import { describe, it, expect, afterEach, beforeAll } from 'bun:test';
 import React from 'react';
 import { render } from 'ink-testing-library';
+import { initI18n } from '../i18n';
 import { SessionDetail } from '../screens/SessionDetail';
 import { FetchMock, flushAsync } from './helpers/fetch-mock';
 import { makeApiTurn } from './helpers/fixtures';
 
 let fm: FetchMock;
+beforeAll(() => initI18n('ko'));
 afterEach(() => fm?.restore());
 
 const API = 'http://test';
@@ -111,5 +113,21 @@ describe('SessionDetail — 로딩 상태', () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+describe('SessionDetail — 최근 턴만 받았을 때', () => {
+  const frameOf = async (meta: object): Promise<string> => {
+    fm = new FetchMock().route('/turns', { json: { success: true, data: [makeApiTurn()], meta } });
+    const { lastFrame, unmount } = render(<SessionDetail sessionId="abcd1234ef" apiUrl={API} />);
+    await flushAsync();
+    const out = strip(lastFrame() ?? '');
+    unmount();
+    return out;
+  };
+
+  it('잘렸으면 몇 턴 중 몇 턴인지 알리고, 다 받았으면 알리지 않는다', async () => {
+    expect(await frameOf({ total: 3000, truncated: true })).toContain('최근 1턴만 보입니다(전체 3000턴).');
+    expect(await frameOf({ total: 1 })).not.toContain('만 보입니다');
   });
 });

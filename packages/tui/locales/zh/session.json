@@ -1,1 +1,3 @@
-{}
+{
+  "turns-recent-only": "仅显示最近 {shown} 轮(共 {total} 轮)。"
+}

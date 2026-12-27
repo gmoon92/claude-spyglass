@@ -126,6 +126,7 @@ export {
   // Turn 함수
   getTurnsBySession,
   getTurnPayloads,
+  fillTurnPayloads,
   countTurnsForSession,
   getOrphanRowsBySession,
 } from './turn';

@@ -33,10 +33,10 @@ import {
   getSessionDailyStats,
   isValidTimeZone,
   parseModelTier,
-  getToolStats,
   resolveProjectScope,
 } from '@spyglass/storage';
-import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
+import { jsonResponse, parseListLimit, parseMsParam, takeList, type RouteHandler } from './_shared';
+import { getAllTimeToolStats } from './tool-stats-cache';
 
 export const statsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/stats/sessions/daily — 허브 업무일지용 세션 × 일자 토큰 합계 (stats_session_hourly)
@@ -94,20 +94,22 @@ export const statsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/stats/projects
   if (path === '/api/stats/projects' && method === 'GET') {
-    const limit = parseInt(url.searchParams.get('limit') || '10', 10);
-    const stats = getProjectStats(db, limit);
-    return jsonResponse({ success: true, data: stats });
+    const page = parseListLimit(url, 10);
+    if (page instanceof Response) return page;
+    const { rows, meta } = takeList(page, (n) => getProjectStats(db, n));
+    return jsonResponse({ success: true, data: rows, meta });
   }
 
   // GET /api/stats/tools — data-honesty-ui: confidence 카운트 → has_low_confidence 파생
   if (path === '/api/stats/tools' && method === 'GET') {
-    const limit = parseInt(url.searchParams.get('limit') || '10', 10);
-    const stats = getToolStats(db, limit);
-    const data = stats.map((r) => ({
+    const page = parseListLimit(url, 10);
+    if (page instanceof Response) return page;
+    const { rows, meta } = takeList(page, (n) => getAllTimeToolStats(db, n));
+    const data = rows.map((r) => ({
       ...r,
       has_low_confidence: (r.confidence_low_count ?? 0) + (r.confidence_error_count ?? 0) > 0,
     }));
-    return jsonResponse({ success: true, data });
+    return jsonResponse({ success: true, data, meta });
   }
 
   // GET /api/stats/by-type

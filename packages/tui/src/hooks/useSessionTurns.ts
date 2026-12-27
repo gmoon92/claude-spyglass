@@ -70,6 +70,7 @@ type ApiTurn = {
 type ApiResponse = {
   success: boolean;
   data: ApiTurn[];
+  meta?: { total?: number; truncated?: boolean };
 };
 
 /** ApiToolCall → Request 매핑 */
@@ -165,6 +166,8 @@ function mapApiTurnToTurn(at: ApiTurn, sessionId: string): Turn {
 
 export type UseSessionTurnsResult = {
   turns: Turn[];
+  /** 서버가 최근 턴만 잘라 줬을 때 세션의 전체 턴 수. 다 받았으면 null. */
+  truncatedTotal: number | null;
   isLoading: boolean;
   error: string | null;
 };
@@ -174,6 +177,7 @@ export function useSessionTurns(
   sessionId: string | null,
 ): UseSessionTurnsResult {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [truncatedTotal, setTruncatedTotal] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -184,6 +188,7 @@ export function useSessionTurns(
   useEffect(() => {
     if (!sessionId) {
       setTurns([]);
+      setTruncatedTotal(null);
       setIsLoading(false);
       setError(null);
       return;
@@ -204,7 +209,9 @@ export function useSessionTurns(
         if (cancelled) return;
         if (!json.success || !Array.isArray(json.data)) {
           setTurns([]);
+          setTruncatedTotal(null);
         } else {
+          setTruncatedTotal(json.meta?.truncated ? json.meta.total ?? null : null);
           setTurns(json.data.map((at) => mapApiTurnToTurn(at, sessionId!)));
         }
       } catch (err: unknown) {
@@ -225,5 +232,5 @@ export function useSessionTurns(
     };
   }, [apiUrl, sessionId]);
 
-  return { turns, isLoading, error };
+  return { turns, truncatedTotal, isLoading, error };
 }

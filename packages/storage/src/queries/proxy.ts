@@ -868,7 +868,7 @@ export function getProxyToolUseById(
 /**
  * api_request_id로 proxy 응답을 직접 조회 — Stop hook의 transcript msg_id 매칭용.
  *
- * proxy_requests.api_request_id 인덱스 사용. 일치하는 응답 1건 또는 null.
+ * idx_proxy_requests_api_request_id(088) 사용. 일치하는 응답 1건 또는 null.
  */
 export function getProxyResponseByApiRequestId(
   db: Database,

@@ -45,6 +45,7 @@ import {
   getSessionToolStats,
   getTurnsBySession,
   getTurnPayloads,
+  fillTurnPayloads,
   getOrphanRowsBySession,
   type Request,
   type TurnItem,
@@ -52,7 +53,7 @@ import {
 } from '@spyglass/storage';
 import { normalizeRequests, normalizeTurns, type NormalizedTurn } from '../domain/request-normalizer';
 import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomaly-enricher';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, takeList, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
 import { turnOriginMap } from '../domain/turn-origin';
@@ -114,11 +115,13 @@ function enrichTurnsWithWindowMax(
 export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/sessions
   if (path === '/api/sessions' && method === 'GET') {
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
+    const page = parseListLimit(url);
+    if (page instanceof Response) return page;
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, getAllSessions(db, limit, fromTs, toTs))));
-    return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
+    const { rows, meta } = takeList(page, (n) => getAllSessions(db, n, fromTs, toTs));
+    const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, rows)));
+    return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, ...meta } });
   }
 
   // GET /api/sessions/active
@@ -135,10 +138,11 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // anomaly-bloated-sys ADR-003: bloated_sys / agent_spike 필드 부여 (서버 단일 SSoT)
   if (path.match(/^\/api\/sessions\/[^\/]+\/requests$/) && method === 'GET') {
     const sessionId = path.split('/')[3];
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
-    const rawRequests = getRequestsBySession(db, sessionId, limit);
-    const requests = enrichWithAnomalies(db, normalizeRequests(rawRequests));
-    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, limit } });
+    const page = parseListLimit(url);
+    if (page instanceof Response) return page;
+    const { rows, meta } = takeList(page, (n) => getRequestsBySession(db, sessionId, n));
+    const requests = enrichWithAnomalies(db, normalizeRequests(rows));
+    return jsonResponse({ success: true, data: requests, meta: { total: requests.length, ...meta } });
   }
 
   // GET /api/sessions/:id/stats
@@ -156,16 +160,19 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const sessionId = path.split('/')[3];
     // turns-payload-lazy-load: ?payload=0 면 payload BLOB 을 빼고 빠르게 반환(세션 전환 즉시 렌더).
     //   클라이언트는 초기 fast(payload=0) → 직후 background full(기본) prefetch 로 payload 를 채운다.
-    //   기본값(파라미터 없음)은 payload 포함 — TUI·외부 소비자·background fetch 계약 불변.
+    //   기본값(파라미터 없음)은 payload 포함 — 대신 최근 TURNS_WITH_PAYLOAD_MAX 턴까지만 준다.
     const includePayload = url.searchParams.get('payload') !== '0';
-    // 허브 요약 #3: limit(최근 N턴)·since_turn(turn_index > N) — 기본은 전 턴(기존 계약 불변).
-    const window = parseTurnWindow(url);
-    if (!window.ok) return jsonResponse({ success: false, error: window.error }, 400);
+    // 허브 요약 #3: limit(최근 N턴)·since_turn(turn_index > N) — payload=0 이면 기본은 전 턴.
+    const asked = parseTurnWindow(url);
+    if (!asked.ok) return jsonResponse({ success: false, error: asked.error }, 400);
+    const window = includePayload
+      ? { ...asked, limit: Math.min(asked.limit ?? TURNS_WITH_PAYLOAD_MAX, TURNS_WITH_PAYLOAD_MAX) }
+      : asked;
     // P3(5.0.1): 같은 리마인더 묶음이 매 요청 반복돼 큰 세션 응답의 70% 를 차지했다(26MB 중 18MB).
     //   ?reminders=new 면 세션 처음부터 본 블록을 뺀다 — 자르기(limit·since_turn) 전에 전체 턴 기준으로. 기본 응답은 그대로.
     const newRemindersOnly = url.searchParams.get('reminders') === 'new';
     const reduce = (all: NormalizedTurn[]): NormalizedTurn[] => (newRemindersOnly ? keepNewReminderBlocks(all) : all);
-    const rawTurns = getTurnsBySession(db, sessionId, { includePayload });
+    const rawTurns = getTurnsBySession(db, sessionId, { includePayload: false });
     const rawOrphans = getOrphanRowsBySession(db, sessionId);
 
     if (rawTurns.length === 0 && rawOrphans.length > 0) {
@@ -177,13 +184,15 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
         success: true,
         data: turns,
         prologue: [],
-        meta: { total: all.length, prologue_count: 0, auto_count: 0, implicit_turn: true, ...windowMeta(window, turns.length) },
+        meta: { total: all.length, prologue_count: 0, auto_count: 0, implicit_turn: true, ...windowMeta(asked, window, all, turns.length) },
       });
     }
 
     const mergedTurns = rawOrphans.length > 0
       ? absorbOrphansIntoFirstTurn(rawTurns, rawOrphans)
       : rawTurns;
+    // 본문은 돌려줄 턴만 읽는다 — 전 턴의 본문을 읽고 버리면 큰 세션 하나가 서버를 초 단위로 멈춘다.
+    if (includePayload) fillTurnPayloads(db, sessionId, sliceTurns(mergedTurns, window));
     const all = reduce(normalizeTurns(mergedTurns, sessionId));
     // 5.2 S21: 턴마다 입력 출처, 자동 턴 수는 자르기 전 전체 기준(흐름 탭 「n 턴 · 자동 m」).
     const origins = turnOriginMap(mergedTurns);
@@ -194,7 +203,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
       success: true,
       data: turns,
       prologue: [],
-      meta: { total: all.length, prologue_count: 0, auto_count: autoCount, ...windowMeta(window, turns.length) },
+      meta: { total: all.length, prologue_count: 0, auto_count: autoCount, ...windowMeta(asked, window, all, turns.length) },
     });
   }
 
@@ -243,9 +252,10 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/sessions/:id/events — events 라우터에서도 매칭되지만 ordering으로 여기서 먼저
   if (path.match(/^\/api\/sessions\/[^\/]+\/events$/) && method === 'GET') {
     const sessionId = path.split('/')[3];
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
-    const events = getEventsBySession(db, sessionId, limit);
-    return jsonResponse({ success: true, data: events, meta: { total: events.length, limit } });
+    const page = parseListLimit(url, 100, EVENTS_MAX_LIMIT);
+    if (page instanceof Response) return page;
+    const { rows, meta } = takeList(page, (n) => getEventsBySession(db, sessionId, n));
+    return jsonResponse({ success: true, data: rows, meta: { total: rows.length, ...meta } });
   }
 
   // GET /api/sessions/:id  (반드시 하위 경로 라우트 뒤에 위치)
@@ -466,11 +476,13 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/projects/:name/sessions
   if (path.match(/^\/api\/projects\/[^\/]+\/sessions$/) && method === 'GET') {
     const projectName = path.split('/')[3];
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
+    const page = parseListLimit(url);
+    if (page instanceof Response) return page;
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, getSessionsByProject(db, projectName, limit, fromTs, toTs))));
-    return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, limit } });
+    const { rows, meta } = takeList(page, (n) => getSessionsByProject(db, projectName, n, fromTs, toTs));
+    const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, rows)));
+    return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, ...meta } });
   }
 
   // GET /api/tool-stats?from&to&project? (P3, ADR-006) — 프로젝트를 고르지 않으면 전체. 도구 탭의 기본 요청.
@@ -509,8 +521,19 @@ function toolStatsResponse(db: Parameters<RouteHandler>[1], url: URL, projectRaw
 // turns 범위 파라미터 (허브 요약 #3)
 // =============================================================================
 
+/**
+ * 본문(payload)을 실어 한 번에 주는 턴 수 상한. TUI 가 10초마다 파라미터 없이 불러 3천 턴 세션에서 매번 125MB 를 읽었다.
+ * 더 옛 턴의 본문은 /turns/:turnId/payloads 로 받는다.
+ */
+const TURNS_WITH_PAYLOAD_MAX = 100;
+
+interface TurnRange {
+  limit: number | null;
+  sinceTurn: number | null;
+}
+
 type TurnWindow =
-  | { ok: true; limit: number | null; sinceTurn: number | null }
+  | ({ ok: true } & TurnRange)
   | { ok: false; error: string };
 
 /** `limit`(최근 N턴)·`since_turn`(turn_index 초과) 해석. 둘 다 없으면 전체(기존 동작). */
@@ -532,7 +555,7 @@ function parseTurnWindow(url: URL): TurnWindow {
  * since_turn 으로 먼저 자르고, limit 이면 turn_index 가 큰(최근) N턴만 남긴다.
  * 응답 순서(최신 턴 먼저)는 그대로 둔다 — 배열 위치가 아니라 turn_index 로 고른다.
  */
-function sliceTurns<T extends { turn_index: number }>(turns: T[], w: { limit: number | null; sinceTurn: number | null }): T[] {
+function sliceTurns<T extends { turn_index: number }>(turns: T[], w: TurnRange): T[] {
   let out = w.sinceTurn == null ? turns : turns.filter((t) => t.turn_index > (w.sinceTurn as number));
   if (w.limit != null && out.length > w.limit) {
     const keep = new Set([...out].sort((a, b) => b.turn_index - a.turn_index).slice(0, w.limit));
@@ -541,8 +564,20 @@ function sliceTurns<T extends { turn_index: number }>(turns: T[], w: { limit: nu
   return out;
 }
 
-/** 범위를 줬을 때만 meta 에 싣는다 — 기본 응답 모양 불변. */
-function windowMeta(w: { limit: number | null; sinceTurn: number | null }, returned: number) {
-  if (w.limit == null && w.sinceTurn == null) return {};
-  return { limit: w.limit ?? undefined, since_turn: w.sinceTurn ?? undefined, returned };
+/**
+ * 범위를 줬거나 턴이 빠졌을 때만 meta 에 싣는다 — 그 밖의 기본 응답 모양은 그대로.
+ * @param asked   요청한 범위
+ * @param applied 상한을 적용한 범위
+ */
+function windowMeta(asked: TurnRange, applied: TurnRange, all: Array<{ turn_index: number }>, returned: number) {
+  const truncated = sliceTurns(all, { limit: null, sinceTurn: asked.sinceTurn }).length > returned;
+  const lowered = truncated && applied.limit !== asked.limit;
+  if (asked.limit == null && asked.sinceTurn == null && !truncated) return {};
+  return {
+    limit: (lowered ? applied.limit : asked.limit) ?? undefined,
+    since_turn: asked.sinceTurn ?? undefined,
+    returned,
+    ...(lowered && { requested_limit: asked.limit ?? undefined }),
+    ...(truncated && { truncated }),
+  };
 }

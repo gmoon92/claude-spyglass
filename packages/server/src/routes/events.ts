@@ -18,22 +18,24 @@ import {
   getEventStats,
   getRecentEvents,
 } from '@spyglass/storage';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, takeList, type RouteHandler } from './_shared';
 
 export const eventsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/events
   if (path === '/api/events' && method === 'GET') {
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
-    const events = getRecentEvents(db, limit);
-    return jsonResponse({ success: true, data: events, meta: { total: events.length, limit } });
+    const page = parseListLimit(url, 100, EVENTS_MAX_LIMIT);
+    if (page instanceof Response) return page;
+    const { rows, meta } = takeList(page, (n) => getRecentEvents(db, n));
+    return jsonResponse({ success: true, data: rows, meta: { total: rows.length, ...meta } });
   }
 
   // GET /api/events/by-type/:type
   if (path.match(/^\/api\/events\/by-type\/[^\/]+$/) && method === 'GET') {
     const eventType = path.split('/')[4];
-    const limit = parseInt(url.searchParams.get('limit') || '100', 10);
-    const events = getEventsByType(db, eventType, limit);
-    return jsonResponse({ success: true, data: events, meta: { total: events.length, limit } });
+    const page = parseListLimit(url, 100, EVENTS_MAX_LIMIT);
+    if (page instanceof Response) return page;
+    const { rows, meta } = takeList(page, (n) => getEventsByType(db, eventType, n));
+    return jsonResponse({ success: true, data: rows, meta: { total: rows.length, ...meta } });
   }
 
   // GET /api/events/stats

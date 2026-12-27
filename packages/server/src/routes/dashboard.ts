@@ -28,6 +28,7 @@ import {
   resolveProjectScope,
 } from '@spyglass/storage';
 import { jsonResponse, type RouteHandler } from './_shared';
+import { clearToolStatsCache, getAllTimeToolStats } from './tool-stats-cache';
 
 /** 프로젝트 행마다 가리기 별칭 번호(project_alias_no)를 붙인다(Migration 081, storage projectAliasNumbers). */
 function withAliasNo<T extends { project_name: string }>(db: Database, rows: T[]): Array<T & { project_alias_no: number | null }> {
@@ -82,6 +83,7 @@ export function invalidateDashboardCacheNow(): void {
     _invalidateTimer = null;
   }
   _dashboardCache = null;
+  clearToolStatsCache();
 }
 
 // =============================================================================
@@ -112,7 +114,9 @@ export const dashboardRouter: RouteHandler = (_req, db: Database, url, path, met
     const sessionStats = getSessionStats(db, now, fromTs, toTs, project ?? undefined);
     const requestStats = getRequestStats(db, fromTs, toTs, scope);
     const projectStats = getProjectStats(db, 5, now, fromTs, toTs);
-    const toolStats = getToolStats(db, 5, fromTs, toTs, scope);
+    const toolStats = fromTs || toTs || scope
+      ? getToolStats(db, 5, fromTs, toTs, scope)
+      : getAllTimeToolStats(db, 5);
     const typeStats = getRequestStatsByType(db, fromTs, toTs, scope);
     const activeSessions = getActiveSessions(db, now).filter((s) => !scope || scope.sessionIds.has(s.id));
     const _avgRaw = getAvgPromptDurationMs(db, fromTs, toTs, scope);

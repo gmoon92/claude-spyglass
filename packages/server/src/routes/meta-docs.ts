@@ -38,7 +38,8 @@
  * 의존성: storage 카탈로그 함수, meta-docs/synchronizer.
  */
 
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readlinkSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { Database } from 'bun:sqlite';
 import { getMetaUsageDaily, isValidTimeZone, listMetaDocsWithUsage, type MetaDocType, type MetaUsageKind } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
@@ -63,13 +64,29 @@ export function buildSourceRootExistsCache(rows: { source_root?: string | null }
 export function makeRealpathOf(): (p: string) => string {
   const cache = new Map<string, string>();
   return (p) => {
-    let real = cache.get(p);
-    if (real === undefined) {
-      try { real = realpathSync(p); } catch { real = p; }
-      cache.set(p, real);
-    }
-    return real;
+    try { return resolveLinks(p, cache, MAX_LINK_HOPS); } catch { return p; }
   };
+}
+
+/** 링크가 돌고 돌 때 멈추는 횟수(운영체제의 ELOOP 한도와 비슷한 값). */
+const MAX_LINK_HOPS = 40;
+
+/**
+ * 경로의 마디마다 링크인지 확인해 실제 경로를 만든다. 없는 경로면 던진다.
+ * realpathSync 는 파일을 열어 확인해 파일당 1ms(문서 442개에 0.4초)가 들었다 — lstat 만 쓰고 폴더 결과를 함께 쓴다.
+ */
+function resolveLinks(p: string, cache: Map<string, string>, hops: number): string {
+  const known = cache.get(p);
+  if (known !== undefined) return known;
+  const parent = dirname(p);
+  if (parent === p) return p;
+  let real = join(resolveLinks(parent, cache, hops), basename(p));
+  if (lstatSync(real).isSymbolicLink()) {
+    if (hops <= 0) throw new Error(`too many symbolic links: ${p}`);
+    real = resolveLinks(resolve(dirname(real), readlinkSync(real)), cache, hops - 1);
+  }
+  cache.set(p, real);
+  return real;
 }
 
 const ALLOWED_TYPES: MetaDocType[] = ['agent', 'skill', 'command'];

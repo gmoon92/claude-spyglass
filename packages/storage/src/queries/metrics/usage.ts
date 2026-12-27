@@ -73,9 +73,9 @@ export function getModelCacheMatrix(
  *   1M opt-in 정확도를 위해 같은 turn의 proxy_requests.anthropic_beta도 함께 반환한다.
  * - 버킷화도 라우트 단계 (서비스 로직)
  *
- * proxy_beta 서브쿼리: turn당 첫 proxy_request의 anthropic_beta 1건만 채택.
- *   (한 turn 안에서는 동일 클라이언트가 같은 헤더로 호출하므로 첫 행이 대표.)
- *   request.turn_id와 매칭하여 LEFT JOIN — turn_id가 없으면 anthropic_beta=NULL.
+ * anthropic_beta: 그 턴의 첫 proxy_request 1건만 채택.
+ *   (한 turn 안에서는 동일 클라이언트가 같은 헤더로 호출하므로 첫 행이 대표.) turn_id가 없으면 NULL.
+ *   세션의 마지막 prompt 를 고른 뒤 그 턴만 찾는다 — 모든 턴의 첫 행을 먼저 만들면 proxy_requests 전체를 읽는다.
  */
 export function getSessionContextUsage(
   db: Database,
@@ -87,26 +87,20 @@ export function getSessionContextUsage(
   conds.push(...buildTimeWindow('r.timestamp', fromTs, toTs, params));
 
   return db.query(`
-    WITH proxy_beta AS (
-      SELECT turn_id, anthropic_beta FROM (
-        SELECT turn_id, anthropic_beta,
-               ROW_NUMBER() OVER (PARTITION BY turn_id ORDER BY timestamp ASC) AS rn
-        FROM proxy_requests
-        WHERE turn_id IS NOT NULL
-      ) WHERE rn = 1
-    ),
-    ranked AS (
+    WITH ranked AS (
       SELECT
         r.session_id,
         r.model,
-        pb.anthropic_beta,
+        r.turn_id,
         (COALESCE(r.tokens_input, 0) + COALESCE(r.cache_read_tokens, 0) + COALESCE(r.cache_creation_tokens, 0)) AS final_tokens,
         ROW_NUMBER() OVER (PARTITION BY r.session_id ORDER BY r.timestamp DESC) AS rn
       FROM requests r
-      LEFT JOIN proxy_beta pb ON pb.turn_id = r.turn_id
       WHERE ${conds.join(' AND ')}
     )
-    SELECT session_id, model, anthropic_beta, final_tokens
+    SELECT session_id, model,
+           (SELECT p.anthropic_beta FROM proxy_requests p
+             WHERE p.turn_id = ranked.turn_id ORDER BY p.timestamp ASC LIMIT 1) AS anthropic_beta,
+           final_tokens
     FROM ranked
     WHERE rn = 1 AND final_tokens > 0
   `).all(...params) as SessionContextUsageRow[];

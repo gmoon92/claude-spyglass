@@ -168,3 +168,18 @@ describe('useSessionTurns — sessionId 변경', () => {
     h2.unmount();
   });
 });
+
+describe('useSessionTurns — 서버가 최근 턴만 줬을 때', () => {
+  it('잘렸으면 전체 턴 수를, 다 받았으면 null 을 준다', async () => {
+    fm = new FetchMock()
+      .route('/api/sessions/cut/turns', { json: { success: true, data: [makeApiTurn()], meta: { total: 3000, returned: 100, truncated: true } } })
+      .route('/api/sessions/all/turns', { json: { success: true, data: [makeApiTurn()], meta: { total: 1 } } });
+    const cut = renderHook(() => useSessionTurns(API, 'cut'));
+    const all = renderHook(() => useSessionTurns(API, 'all'));
+    await flushAsync();
+    expect(cut.current.truncatedTotal).toBe(3000);
+    expect(all.current.truncatedTotal).toBeNull();
+    cut.unmount();
+    all.unmount();
+  });
+});

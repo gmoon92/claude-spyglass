@@ -84,6 +84,16 @@ describe('GET /api/sessions/summary', () => {
 });
 
 describe('GET /api/sessions/:id/turns — limit·since_turn', () => {
+  beforeAll(() => {
+    const d = db.instance;
+    d.run(`INSERT INTO request_payloads (request_id, payload) VALUES ('p2', '{"prompt":"둘"}')`);
+    d.run(`INSERT INTO sessions (id, project_name, started_at) VALUES ('many', 'hub', ?)`, [NOW]);
+    for (let i = 1; i <= 101; i++) {
+      d.run(`INSERT INTO requests (id, session_id, timestamp, type, turn_id, event_type)
+             VALUES (?, 'many', ?, 'prompt', ?, 'prompt')`, [`m${i}`, NOW + i, `mt${i}`]);
+    }
+  });
+
   const turns = async (q: string) =>
     await (await call(`/api/sessions/w1/turns${q}`)).json() as { data: Array<{ turn_index: number }>; meta: Record<string, number> };
 
@@ -100,6 +110,28 @@ describe('GET /api/sessions/:id/turns — limit·since_turn', () => {
     expect(s.data.map((t) => t.turn_index)).toEqual([3, 2]);
     expect(s.meta).toMatchObject({ total: 3, since_turn: 1, returned: 2 });
     expect((await turns('?payload=0&since_turn=1&limit=1')).data.map((t) => t.turn_index)).toEqual([3]);
+  });
+
+  it('본문은 요청한 행에 그대로 실리고, 본문 없는 행은 null 이다', async () => {
+    const rows = (await turns('')).data as unknown as Array<{ turn_index: number; prompt: { payload: string | null } }>;
+    expect(rows.map((t) => [t.turn_index, t.prompt.payload])).toEqual([[3, null], [2, '{"prompt":"둘"}'], [1, null]]);
+  });
+
+  it('본문을 실으면 최근 100턴까지만 주고 잘렸다고 알린다 — 본문 없이는 전 턴', async () => {
+    const at = async (q: string) =>
+      await (await call(`/api/sessions/many/turns${q}`)).json() as { data: Array<{ turn_index: number }>; meta: Record<string, unknown> };
+    const cut = await at('');
+    expect(cut.data).toHaveLength(100);
+    expect(cut.data[0].turn_index).toBe(101);
+    expect(cut.meta).toMatchObject({ total: 101, limit: 100, returned: 100, truncated: true });
+    expect((await at('?limit=500')).meta).toMatchObject({ limit: 100, requested_limit: 500, truncated: true });
+    expect((await at('?since_turn=50')).meta).not.toHaveProperty('truncated');
+    // 상한보다 작게 요청해도 뒤에 턴이 더 있으면 잘렸다고 알린다.
+    const few = (await at('?limit=20')).meta;
+    expect(few).toMatchObject({ limit: 20, returned: 20, truncated: true });
+    expect(few).not.toHaveProperty('requested_limit');
+    expect((await at('?since_turn=50&limit=51')).meta).not.toHaveProperty('truncated');
+    expect((await at('?payload=0')).data).toHaveLength(101);
   });
 
   it('잘못된 값은 400', async () => {

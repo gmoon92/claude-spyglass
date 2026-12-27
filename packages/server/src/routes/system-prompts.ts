@@ -18,7 +18,7 @@ import {
   getSystemPromptUsageStats,
   type SystemPromptOrderBy,
 } from '@spyglass/storage';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { jsonResponse, parseListLimit, takeList, type RouteHandler } from './_shared';
 
 // ref 드릴다운에서 보여줄 최근 참조 샘플 개수. raw 100건 목록은 인사이트가 아니므로
 // 집계(usage)를 본문으로 두고, 샘플은 "최근 어디서 쓰였나" 확인용으로만 소량 동봉.
@@ -29,12 +29,13 @@ export const systemPromptsRouter: RouteHandler = (_req, db, url, path, method) =
   // 정렬: orderBy ∈ {last_seen_at|ref_count|byte_size|first_seen_at}, 기본 last_seen_at DESC
   // 본문(content) 미포함 — 라이브러리 표는 메타만, 본문은 lazy-fetch (/api/system-prompts/:hash)
   if (path === '/api/system-prompts' && method === 'GET') {
-    const limit = Math.min(parseInt(url.searchParams.get('limit') || '100', 10), 500);
+    const page = parseListLimit(url, 100, 500);
+    if (page instanceof Response) return page;
     const allowedOrder: SystemPromptOrderBy[] = ['last_seen_at', 'ref_count', 'byte_size', 'first_seen_at'];
     const requested = url.searchParams.get('orderBy') as SystemPromptOrderBy | null;
     const orderBy = (requested && allowedOrder.includes(requested)) ? requested : 'last_seen_at';
-    const data = listSystemPrompts(db, { limit, orderBy });
-    return jsonResponse({ success: true, data, meta: { total: data.length, limit } });
+    const { rows, meta } = takeList(page, (n) => listSystemPrompts(db, { limit: n, orderBy }));
+    return jsonResponse({ success: true, data: rows, meta: { total: rows.length, ...meta } });
   }
 
   // GET /api/system-prompts/:hash/refs — 이 시스템 프롬프트(hash) 재사용 현황.

@@ -434,7 +434,8 @@ export function listMetaDocsWithUsage(
       COALESCE(SUM(${rowTokensSql()}), 0),
       COALESCE(SUM(duration_ms),  0),
       MAX(timestamp), MIN(timestamp)
-    FROM requests
+    -- 색인을 지정하지 않으면 플래너가 시각 색인으로 기간 안 요청을 모두 읽는다(직접 호출은 그중 극히 일부).
+    FROM requests INDEXED BY idx_requests_slash
     WHERE slash_command IS NOT NULL AND slash_command != ''
       AND timestamp >= ? AND timestamp <= ?
       ${projectClause}

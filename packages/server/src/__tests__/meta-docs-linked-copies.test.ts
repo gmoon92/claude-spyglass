@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { SpyglassDatabase, upsertMetaDocument } from '@spyglass/storage';
 import { scanRoot } from '@spyglass/meta-docs';
 import { apiRouter } from '../api';
+import { makeRealpathOf } from '../routes/meta-docs';
 
 let TMP: string;
 let HUB: string;
@@ -99,5 +100,25 @@ describe('GET /api/meta-docs — 링크로 같은 파일을 가리키는 행', (
     const push = data.find((r) => r.name === 'push')!;
     expect(push.source_root).toBe(HUB);
     expect(push.file_path).toBe(join(HUB, '.claude', 'skills', 'push', 'SKILL.md'));
+  });
+});
+
+describe('makeRealpathOf', () => {
+  it('폴더 링크·상대 링크·이어진 링크를 realpathSync 와 같게 푼다', () => {
+    const file = join(HUB, '.claude', 'skills', 'commit', 'SKILL.md');
+    symlinkSync(join('..', 'hub', '.claude', 'skills', 'commit', 'SKILL.md'), join(OTHER, 'relative.md'));
+    symlinkSync(join(OTHER, 'relative.md'), join(OTHER, 'chained.md'));
+    const realpathOf = makeRealpathOf();
+    for (const p of [file, join(TOY, '.claude', 'skills', 'commit', 'SKILL.md'), join(OTHER, 'relative.md'), join(OTHER, 'chained.md')]) {
+      expect(realpathOf(p)).toBe(file);
+      expect(realpathOf(p)).toBe(realpathSync(p));
+    }
+  });
+
+  it('없는 파일과 제자리를 도는 링크는 받은 경로 그대로', () => {
+    symlinkSync(join(OTHER, 'loop-b'), join(OTHER, 'loop-a'));
+    symlinkSync(join(OTHER, 'loop-a'), join(OTHER, 'loop-b'));
+    const realpathOf = makeRealpathOf();
+    for (const p of [join(HUB, 'none', 'SKILL.md'), join(OTHER, 'loop-a')]) expect(realpathOf(p)).toBe(p);
   });
 });

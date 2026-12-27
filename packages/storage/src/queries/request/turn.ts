@@ -541,6 +541,19 @@ export function getTurnPayloads(
   }));
 }
 
+/**
+ * includePayload=false 로 읽은 턴들에 payload 를 채운다 — 본문이 필요한 턴만 골라 읽으려는 호출부용.
+ * 결과는 includePayload=true 로 읽은 것과 같다(본문 없는 행은 null). 이미 payload 가 있는 행(orphan 병합분)은 두고 넘어간다.
+ */
+export function fillTurnPayloads(db: Database, sessionId: string, turns: TurnItem[]): void {
+  for (const turn of turns) {
+    const payloads = new Map(getTurnPayloads(db, sessionId, turn.turn_id).map((p) => [p.id, p.payload]));
+    for (const row of [...(turn.prompt ? [turn.prompt] : []), ...turn.tool_calls, ...turn.responses]) {
+      if (row.payload === undefined) row.payload = payloads.get(row.id) ?? null;
+    }
+  }
+}
+
 // =============================================================================
 // orphan(NULL turn_id) 행 조회 — ADR-001 P1 (session-prologue)
 // =============================================================================

@@ -1,1 +1,3 @@
-{}
+{
+  "turns-recent-only": "Showing only the latest {shown} turns ({total} in total)."
+}

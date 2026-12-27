@@ -15,7 +15,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { computeP95 } from './aggregate-latency';
+import { computeP95, toolDurationSource } from './aggregate-latency';
 import { loadArchivedRequestRows } from './read';
 import { getToolFailures } from './tool-failure';
 import { inScope, scopeSql, type ProjectScope } from '../project-scope';
@@ -59,7 +59,7 @@ export function getStripStats(
   ]);
   const durationRows = db.query(`
     SELECT duration_ms
-    FROM requests
+    FROM ${toolDurationSource(fromTs, toTs, scope)}
     WHERE ${durationRange.sql}
   `).all(...durationRange.params) as Array<{ duration_ms: number }>;
 

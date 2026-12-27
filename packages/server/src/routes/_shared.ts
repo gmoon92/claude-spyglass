@@ -43,8 +43,10 @@ export interface ApiResponse<T = unknown> {
     implicit_turn?: boolean;
     /** /api/proxy-requests?session_id=: 세션 전체 건수(상한을 넘으면 data 는 가장 최근 limit 건) */
     session_total?: number;
-    /** /api/conversations: MAX_ROWS 상한에 걸려 결과가 잘렸는지 표지 */
+    /** 결과가 잘렸는지 — /api/conversations(MAX_ROWS), 목록 API·turns(뒤에 행이 더 있을 때만 true 로 실린다) */
     truncated?: boolean;
+    /** 목록 API: 요청한 limit 이 상한을 넘어 낮췄을 때만 — 요청한 값(적용한 값은 limit) */
+    requested_limit?: number;
     /** /api/friction: 집계에 쓴 이벤트 수(상한에 걸렸으면 truncated=true) */
     scanned_events?: number;
     /** /api/stats/subagents: 적용한 모델 상한 등급과 초과 행 수 */
@@ -152,6 +154,54 @@ export type RouteHandler = (
   path: string,
   method: string,
 ) => Response | null;
+
+// =============================================================================
+// 목록 limit 상한
+// =============================================================================
+
+/**
+ * 목록 한 번에 주는 행 수 상한. 서버는 한 스레드라 조회 하나가 도는 동안 프록시를 쓰는 모든 세션이 멈춘다.
+ * 허브 조회 스크립트가 보내는 최대값(5000)과 같다.
+ */
+export const LIST_MAX_LIMIT = 5000;
+
+/** 훅 이벤트 목록(events, events/by-type, sessions/:id/events) 상한. payload 원문이 행마다 실려 5000행이면 50MB 가 넘는다. */
+export const EVENTS_MAX_LIMIT = 500;
+
+export interface ListLimit {
+  /** 조회에 쓸 값(상한 적용 뒤) */
+  limit: number;
+  /** 요청한 값(없으면 기본값) */
+  requested: number;
+}
+
+/**
+ * 목록 API 의 ?limit= 해석 — limit 을 받는 라우트는 모두 이 함수를 거친다.
+ * 양의 정수가 아니면 400 응답을 돌려준다(SQLite 는 LIMIT -1 이 무제한, NaN 은 datatype mismatch 예외).
+ * 상한을 넘으면 거절하지 않고 상한으로 낮춘다 — 잘렸는지는 takeList 가 알린다.
+ */
+export function parseListLimit(url: URL, fallback = 100, max = LIST_MAX_LIMIT): ListLimit | Response {
+  const raw = url.searchParams.get('limit');
+  if (raw == null || raw === '') return { limit: fallback, requested: fallback };
+  const requested = /^\d+$/.test(raw) ? Number(raw) : 0;
+  if (requested < 1) return jsonResponse({ success: false, error: 'limit must be a positive integer' }, 400);
+  return { limit: Math.min(requested, max), requested };
+}
+
+/** 목록 응답 meta 의 limit 부분 — 상한으로 낮췄으면 requested_limit, 뒤에 남은 행이 있으면 truncated 가 붙는다. */
+export function limitMeta({ limit, requested }: ListLimit, truncated: boolean) {
+  return { limit, ...(requested > limit && { requested_limit: requested }), ...(truncated && { truncated }) };
+}
+
+/**
+ * 목록을 읽고 응답 meta 의 limit 부분을 만든다. 한 행 더 읽어 뒤에 남은 행이 있는지 본다 — 건수를 따로 세면 표를 한 번 더 훑는다.
+ * @param read 앞에서부터 n 행을 읽는다. 최근 n 행을 오래된 순으로 주는 조회에는 쓰지 못한다(남는 행이 맨 앞에 온다)
+ */
+export function takeList<T>(page: ListLimit, read: (n: number) => T[]) {
+  const rows = read(page.limit + 1);
+  const truncated = rows.length > page.limit;
+  return { rows: truncated ? rows.slice(0, page.limit) : rows, meta: limitMeta(page, truncated) };
+}
 
 /** ms epoch 쿼리 파라미터 — 없으면 null, 0 이상 정수가 아니면 undefined(호출부가 400 으로 응답). */
 export function parseMsParam(v: string | null): number | null | undefined {

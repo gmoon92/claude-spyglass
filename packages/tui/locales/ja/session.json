@@ -1,1 +1,3 @@
-{}
+{
+  "turns-recent-only": "直近 {shown} ターンのみ表示しています(全 {total} ターン)。"
+}

@@ -30,6 +30,16 @@ export function computeP95(rows: Array<{ duration_ms: number }>): number {
 }
 
 /**
+ * 실행 시간 집계의 FROM 절. 전체 기간이면 실행 시간만 든 부분 색인을 지정한다 — 플래너는 (type, event_type) 색인을 골라
+ * 행마다 테이블을 다시 읽는다(10만 행에 75ms, 지정하면 5ms). 기간·프로젝트 조건이 있으면 그 열이 색인에 없어 플래너에 맡긴다.
+ * WHERE 에 type='tool_call' AND event_type='tool' AND duration_ms > 0 이 있어야 한다.
+ */
+export function toolDurationSource(fromTs?: number, toTs?: number, scope?: ProjectScope | null): string {
+  const allRows = fromTs === undefined && toTs === undefined && !scope;
+  return allRows ? 'requests INDEXED BY idx_requests_tool_duration_partial' : 'requests';
+}
+
+/**
  * tool_call PostToolUse(event_type='tool') + duration_ms>0 archive 원행의 duration_ms 배열.
  * (1-잔여) P95/strip이 Hot durations와 합쳐 정렬하도록 archive 구간을 exact 반영한다.
  * upperMs 지정 시 duration_ms < upperMs(avg의 이상값 컷) 추가 적용.
@@ -84,7 +94,7 @@ export function getAvgPromptDurationMs(
   // Hot: AVG 대신 SUM/COUNT로 받아 archive와 가법 합산 후 평균(교차 평균 오류 방지).
   const hot = db.query(`
     SELECT COALESCE(SUM(duration_ms), 0) AS s, COUNT(*) AS c
-    FROM requests
+    FROM ${toolDurationSource(fromTs, toTs, scope)}
     WHERE ${conditions.join(' AND ')}
   `).get(...params) as { s: number; c: number };
 
@@ -117,7 +127,7 @@ export function getP95DurationMs(
 
   const rows = db.query(`
     SELECT duration_ms
-    FROM requests
+    FROM ${toolDurationSource(fromTs, toTs, scope)}
     WHERE ${conditions.join(' AND ')}
   `).all(...params) as Array<{ duration_ms: number }>;
 

@@ -6,6 +6,7 @@
  */
 
 import { Box, Text } from 'ink';
+import { useTranslation } from 'react-i18next';
 import { Card } from '../components/display/Card';
 import { TurnCard } from '../components/display/TurnCard';
 import { Spinner } from '../components/feedback/Spinner';
@@ -18,7 +19,8 @@ export type SessionDetailProps = {
 };
 
 export function SessionDetail({ sessionId, apiUrl }: SessionDetailProps): JSX.Element {
-  const { turns, isLoading, error } = useSessionTurns(apiUrl, sessionId);
+  const { t: tr } = useTranslation('session');
+  const { turns, truncatedTotal, isLoading, error } = useSessionTurns(apiUrl, sessionId);
 
   const title = (
     <Text color={tokens.color.primary.fg} bold>
@@ -41,6 +43,9 @@ export function SessionDetail({ sessionId, apiUrl }: SessionDetailProps): JSX.El
         <Text dimColor>No turns yet.</Text>
       ) : (
         <Box flexDirection="column">
+          {truncatedTotal !== null && (
+            <Text dimColor>{tr('turns-recent-only', { shown: turns.length, total: truncatedTotal })}</Text>
+          )}
           {turns.map((t) => (
             <TurnCard key={t.id} turn={t} showTokenTree />
           ))}
