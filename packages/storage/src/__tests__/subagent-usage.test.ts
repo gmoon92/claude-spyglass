@@ -14,7 +14,7 @@ import { Database } from 'bun:sqlite';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runMigrations } from '../migrator';
-import { getSubagentUsage, modelTier } from '../queries/stats/subagent-usage';
+import { getSessionSubagentRuns, getSubagentUsage, modelTier } from '../queries/stats/subagent-usage';
 
 const SUB_SYS = 'x-anthropic-billing-header: cc_version=2.1.330; cc_entrypoint=cli; cc_is_subagent=true; You are...';
 const MAIN_SYS = 'x-anthropic-billing-header: cc_version=2.1.330; cc_entrypoint=cli; You are Claude Code';
@@ -68,6 +68,24 @@ describe('getSubagentUsage', () => {
     req('r1', { agent: 'a1', type: 'Plan', model: 'claude-fable-5-2' });
     const [row] = getSubagentUsage(db, { maxTier: 'opus' });
     expect(row).toMatchObject({ model: 'claude-fable-5-2', model_source: 'requests', over_cap: true, tokens_total: 0 });
+  });
+
+  test('프록시를 거치지 않은 응답은 훅 행의 토큰으로 응답마다 한 번 더한다', () => {
+    const hook = (id: string, api: string | null, ti: number, event = 'tool') => {
+      req(id, { agent: 'a1', type: 'Explore', model: 'claude-fable-5-2', api });
+      db.run('UPDATE requests SET event_type = ?, tokens_input = ? WHERE id = ?', [event, ti, id]);
+    };
+    proxy('m1', 'claude-haiku-5-5', SUB_SYS, 100);
+    hook('r1', 'm1', 90); // 프록시에 있는 응답 — 훅 값은 쓰지 않는다
+    hook('r2', 'm2', 7); hook('r3', 'm2', 7); // 병렬 도구
+    hook('r4', null, 7); // m2 의 번호 없는 짝
+    hook('r5', null, 5); hook('r6', null, 5); // 번호 없는 옛 행
+    hook('r7', null, 0); hook('r8', 'm8', 900, 'pre_tool');
+
+    const [row, ...rest] = getSubagentUsage(db);
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ model: 'claude-haiku-5-5', model_source: 'proxy', runs: 1, api_requests: 3, tokens_input: 112, tokens_output: 10 });
+    expect(getSessionSubagentRuns(db, 's1')[0]).toMatchObject({ api_requests: 3, tokens_total: 122 });
   });
 
   test('메인 세션 행(agent_id NULL)은 집계하지 않고, 기간·프로젝트로 거른다', () => {
