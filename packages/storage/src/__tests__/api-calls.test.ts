@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../schema';
 import { drainRecountQueue, type RecountKind } from '../queries/usage/recount-queue';
-import { USAGE_KEPT_FROM_KEY, USAGE_RECOUNT } from '../queries/usage/api-calls';
+import { API_CALLS_COVERED_KEY, backfillApiCalls, USAGE_KEPT_FROM_KEY, USAGE_RECOUNT } from '../queries/usage/api-calls';
+import { sessionUsageRows, usageRows, type UsageRow } from '../queries/usage/usage-rows';
 import { setMetadata } from '../queries/metadata';
 
 const HOUR = 3_600_000;
@@ -188,5 +189,67 @@ describe('보존 기간과 대기열', () => {
     expect(db.query('SELECT kind FROM recount_queue').all()).toEqual([{ kind: 'other' }]);
     expect(db.query("SELECT 1 AS ok FROM sessions WHERE id = 'b'").get()).toEqual({ ok: 1 });
     expect(calls()).toHaveLength(1);
+  });
+});
+
+/** 자료 하나 — 번호·네 값이 겹치고 여러 시간에 걸친다. */
+function fill(seed: number, rows: number): void {
+  const pick = random(seed);
+  for (let n = 0; n < rows; n++) {
+    const t: Tokens = [pick(3), pick(5), pick(2), pick(4)];
+    const key = pick(3) === 0 ? null : `msg_${pick(rows)}`;
+    const ts = T0 + pick(6 * HOUR);
+    if (pick(2)) hook({ id: `h${n}`, s: ['a', 'b'][pick(2)], ts, key, t });
+    else proxy({ id: `p${n}`, s: [null, 'a', 'b'][pick(3)], ts, key, t });
+  }
+}
+
+describe('채우기', () => {
+  it('트리거로 센 것과 같다 — 최신부터 조금씩, 다 채우면 0', () => {
+    fill(7, 300);
+    drain();
+    const byTrigger = [calls(), hours()];
+    db.exec(`DELETE FROM api_calls; DELETE FROM usage_by_session_hour; DELETE FROM recount_queue; DELETE FROM metadata WHERE key = '${API_CALLS_COVERED_KEY}'`);
+    let steps = 1;
+    while (!backfillApiCalls(db, 40)) steps++;
+    expect(steps).toBeGreaterThan(3);
+    expect([calls(), hours()]).toEqual(byTrigger);
+    same();
+  });
+});
+
+describe('기간별 읽기', () => {
+  const add = (rows: UsageRow[]) => rows.reduce((t, r) => ({ calls: t.calls + r.calls, tokens: t.tokens + r.input + r.output + r.cacheCreation + r.cacheRead }), { calls: 0, tokens: 0 });
+  const inRange = (from: number, to: number) => expected().filter((c) => c.ts >= from && c.ts <= to).reduce((t, c) => ({ calls: t.calls + 1, tokens: t.tokens + c.tokens }), { calls: 0, tokens: 0 });
+
+  it('어느 경계로 묻든 원본에서 센 합과 같다 — 정각, 정각이 아닌 때, 한 시간 안', () => {
+    fill(11, 400);
+    drain();
+    const H = T0 + 2000; // 정각
+    for (const [from, to] of [[H, H + 2 * HOUR - 1], [H + 1, H + 3 * HOUR], [T0 + 500, T0 + 1500], [H + 60_000, H + 120_000], [T0, T0 + 5.5 * HOUR]]) {
+      expect(add(usageRows(db, from, to)!)).toEqual(inRange(from, to));
+    }
+    expect(add(usageRows(db)!)).toEqual(inRange(0, Number.MAX_SAFE_INTEGER));
+    expect(add(sessionUsageRows(db, ['a'])!).calls).toBe(expected().filter((c) => c.session_id === 'a').length);
+  });
+
+  it('아직 비우지 않은 기록도 바로 보인다 — 고친 것은 옛 값을 뺀다', () => {
+    fill(13, 200);
+    drain();
+    hook({ id: 'new', s: 'a', ts: T0 + HOUR, key: 'msg_new', t: [100, 0, 0, 0] });
+    proxy({ id: 'new', s: 'a', ts: T0 + 2 * HOUR, key: 'msg_new', t: [100, 7, 0, 0] });
+    db.run("UPDATE requests SET tokens_output = 50 WHERE id IN (SELECT id FROM requests ORDER BY id LIMIT 20)");
+    db.run('DELETE FROM proxy_requests WHERE id IN (SELECT id FROM proxy_requests ORDER BY id LIMIT 20)');
+    expect(queued()).toBeGreaterThan(0);
+    for (const [from, to] of [[T0, T0 + 1.5 * HOUR], [T0 + 1.5 * HOUR, T0 + 6 * HOUR]]) expect(add(usageRows(db, from, to)!)).toEqual(inRange(from, to));
+    expect(add(sessionUsageRows(db, ['a', 'b'])!).calls).toBe(expected().filter((c) => c.session_id !== '').length);
+  });
+
+  it('채우지 않은 기간은 null — 원본에서 세게 한다', () => {
+    setMetadata(db, API_CALLS_COVERED_KEY, String(T0));
+    expect(usageRows(db, T0 - 1)).toBeNull();
+    expect(usageRows(db)).toBeNull();
+    expect(sessionUsageRows(db, ['a'])).toBeNull();
+    expect(usageRows(db, T0)).toEqual([]);
   });
 });

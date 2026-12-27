@@ -135,5 +135,22 @@ BEGIN
   INSERT OR IGNORE INTO recount_queue VALUES ('usage', COALESCE(OLD.session_id, ''), COALESCE(NULLIF(OLD.api_request_id, ''), 'p|' || OLD.id));
 END;
 
+-- 옛 요약(072·032)을 옮긴다 — 원본(30일)보다 오래된 기록은 거기에만 있다. 원본이 있는 기간의 칸은 채우기가 다시 세어 바꾼다.
+-- 032 에는 세션이 없다. 072 의 합을 뺀 나머지와 응답 시간·비용을 세션을 모르는 몫('')으로 둔다.
+INSERT OR IGNORE INTO usage_by_session_hour
+SELECT hour_ts * 1000, session_id, model, 0, project_name, request_count, error_count,
+       tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens, 0, 0, 0, 0, 0
+  FROM stats_session_hourly;
+INSERT OR IGNORE INTO usage_by_session_hour
+SELECT p.hour_ts * 1000, '', p.model, 0, NULL,
+       MAX(0, p.request_count - COALESCE(s.n, 0)), MAX(0, p.error_count - COALESCE(s.e, 0)),
+       MAX(0, p.tokens_input - COALESCE(s.i, 0)), MAX(0, p.tokens_output - COALESCE(s.o, 0)),
+       MAX(0, p.cache_creation_tokens - COALESCE(s.cc, 0)), MAX(0, p.cache_read_tokens - COALESCE(s.cr, 0)),
+       p.response_time_ms_sum, p.response_time_ms_count, p.first_token_ms_sum, p.first_token_ms_count, p.cost_usd_sum
+  FROM stats_proxy_hourly p
+  LEFT JOIN (SELECT hour_ts, model, SUM(request_count) AS n, SUM(error_count) AS e, SUM(tokens_input) AS i, SUM(tokens_output) AS o,
+                    SUM(cache_creation_tokens) AS cc, SUM(cache_read_tokens) AS cr
+               FROM stats_session_hourly GROUP BY hour_ts, model) s ON s.hour_ts = p.hour_ts AND s.model = p.model;
+
 INSERT OR IGNORE INTO metadata (key, value)
 SELECT 'api_calls_covered_from', '0' WHERE NOT EXISTS (SELECT 1 FROM requests) AND NOT EXISTS (SELECT 1 FROM proxy_requests);

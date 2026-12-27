@@ -11,10 +11,10 @@
  * 호출 흐름: server runtime/usage-sync.ts → drainRecountQueue([USAGE_RECOUNT]) / request/token-usage.ts → resolveCalls
  */
 import type { Database } from 'bun:sqlite';
-import { getMetadata } from '../metadata';
+import { getMetadata, setMetadata } from '../metadata';
 import type { QueueRow, RecountKind } from './recount-queue';
 
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 /** 이 시각부터의 원본만 남아 있다 — 그 앞의 합계는 다시 세지 않는다. */
 export const USAGE_KEPT_FROM_KEY = 'usage_kept_from';
 
@@ -37,6 +37,7 @@ const CALL = `session_id, call_key, ts, model, tokens_input AS i, tokens_output 
   is_error, response_ms, first_token_ms, cost_usd`;
 const HOOK = `event_type IN ('tool', 'assistant_response')`;
 
+const hourOf = (ts: number): number => Math.floor(ts / HOUR_MS) * HOUR_MS;
 const total = (t: CallTokens): number => t.i + t.o + t.cc + t.cr;
 const usageKey = (t: CallTokens): string => `u|${t.i}|${t.o}|${t.cc}|${t.cr}`;
 const sameTokens = (a: CallTokens, b: CallTokens): boolean => usageKey(a) === usageKey(b);
@@ -140,6 +141,26 @@ export function resolveCalls(db: Database, rows: QueueRow[]): CallChange[] {
   return [...seen.values()].filter((e) => !sameCall(e.before, e.after));
 }
 
+/** (정각, 세션) 칸을 호출 표에서 다시 더한다. 원본이 지워진 때의 칸은 그대로 둔다. */
+function sumCells(db: Database, cells: Iterable<{ hour: number; session: string }>): void {
+  const keptFrom = Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
+  const named = db.query('SELECT project_name FROM usage_by_session_hour WHERE hour = ? AND session_id = ? AND project_name IS NOT NULL LIMIT 1');
+  const clear = db.query('DELETE FROM usage_by_session_hour WHERE hour = ? AND session_id = ?');
+  const sum = db.query(`INSERT INTO usage_by_session_hour
+      (hour, session_id, model, estimated, project_name, calls, errors, tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens,
+       response_ms_sum, response_ms_count, first_token_ms_sum, first_token_ms_count, cost_usd)
+    SELECT ?1, session_id, model, estimated, COALESCE((SELECT project_name FROM sessions WHERE id = ?2), ?3), COUNT(*), SUM(is_error),
+      SUM(tokens_input), SUM(tokens_output), SUM(cache_creation_tokens), SUM(cache_read_tokens),
+      COALESCE(SUM(response_ms), 0), COUNT(response_ms), COALESCE(SUM(first_token_ms), 0), COUNT(first_token_ms), COALESCE(SUM(cost_usd), 0)
+    FROM api_calls WHERE session_id = ?2 AND ts >= ?1 AND ts < ?1 + ${HOUR_MS} GROUP BY model, estimated`);
+  for (const { hour, session } of cells) {
+    if (hour < keptFrom) continue;
+    const name = (named.get(hour, session) as { project_name: string } | null)?.project_name ?? null;
+    clear.run(hour, session);
+    sum.run(hour, session, name);
+  }
+}
+
 /** 표시가 가리키는 호출을 다시 정해 api_calls 에 적고, 그 호출이 들었던 칸과 든 칸의 합계를 다시 더한다. */
 function recountUsage(db: Database, rows: QueueRow[]): QueueRow[] {
   const remove = db.query('DELETE FROM api_calls WHERE session_id = ? AND call_key = ?');
@@ -152,28 +173,55 @@ function recountUsage(db: Database, rows: QueueRow[]): QueueRow[] {
       after.agent_id, after.estimated, after.is_error, after.response_ms, after.first_token_ms, after.cost_usd);
     else remove.run(before!.session_id, before!.call_key);
     for (const c of [before, after]) {
-      if (!c) continue;
-      const hour = Math.floor(c.ts / HOUR_MS) * HOUR_MS;
-      cells.set(`${hour}|${c.session_id}`, { hour, session: c.session_id });
+      if (c) cells.set(`${hourOf(c.ts)}|${c.session_id}`, { hour: hourOf(c.ts), session: c.session_id });
     }
   }
-  const keptFrom = Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
-  const named = db.query('SELECT project_name FROM usage_by_session_hour WHERE hour = ? AND session_id = ? AND project_name IS NOT NULL LIMIT 1');
-  const clear = db.query('DELETE FROM usage_by_session_hour WHERE hour = ? AND session_id = ?');
-  const sum = db.query(`INSERT INTO usage_by_session_hour
-      (hour, session_id, model, estimated, project_name, calls, errors, tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens,
-       response_ms_sum, response_ms_count, first_token_ms_sum, first_token_ms_count, cost_usd)
-    SELECT ?1, session_id, model, estimated, COALESCE((SELECT project_name FROM sessions WHERE id = ?2), ?3), COUNT(*), SUM(is_error),
-      SUM(tokens_input), SUM(tokens_output), SUM(cache_creation_tokens), SUM(cache_read_tokens),
-      COALESCE(SUM(response_ms), 0), COUNT(response_ms), COALESCE(SUM(first_token_ms), 0), COUNT(first_token_ms), COALESCE(SUM(cost_usd), 0)
-    FROM api_calls WHERE session_id = ?2 AND ts >= ?1 AND ts < ?1 + ${HOUR_MS} GROUP BY model, estimated`);
-  for (const { hour, session } of cells.values()) {
-    if (hour < keptFrom) continue;
-    const name = (named.get(hour, session) as { project_name: string } | null)?.project_name ?? null;
-    clear.run(hour, session);
-    sum.run(hour, session, name);
-  }
+  sumCells(db, cells.values());
   return rows;
 }
 
 export const USAGE_RECOUNT: RecountKind = { kind: 'usage', recount: recountUsage };
+
+/** 어디까지 채웠나 — 이 시각부터의 호출은 모두 표에 있다(0 = 모두). 그보다 앞은 원본에서 센다. */
+export const API_CALLS_COVERED_KEY = 'api_calls_covered_from';
+
+const HOOK_KEY = `CASE WHEN COALESCE(api_request_id, '') <> '' THEN api_request_id
+  WHEN COALESCE(tokens_input, 0) + COALESCE(tokens_output, 0) + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0) > 0
+  THEN 'u|' || COALESCE(tokens_input, 0) || '|' || COALESCE(tokens_output, 0) || '|' || COALESCE(cache_creation_tokens, 0) || '|' || COALESCE(cache_read_tokens, 0)
+  ELSE 'r|' || id END`;
+const PROXY_KEY = `COALESCE(NULLIF(api_request_id, ''), 'p|' || id)`;
+
+/**
+ * 채우지 않은 것 중 가장 최신부터 원본 stepRows 행쯤을 센다. 다 채웠으면 true.
+ * 트리거와 같은 열쇠를 적고 같은 함수로 비운다 — 채우기에만 있는 규칙은 없다.
+ */
+export function backfillApiCalls(db: Database, stepRows = 200): boolean {
+  const step = db.transaction(() => {
+    const covered = getMetadata(db, API_CALLS_COVERED_KEY);
+    const upper = covered === null ? Number.MAX_SAFE_INTEGER : Number(covered);
+    if (upper <= 0) return true;
+    const edge = (table: string): number => (db.query(`SELECT timestamp AS t FROM ${table} WHERE timestamp < ? ORDER BY timestamp DESC LIMIT 1 OFFSET ?`)
+      .get(upper, stepRows - 1) as { t: number } | null)?.t ?? 0;
+    const lower = Math.max(edge('requests'), edge('proxy_requests'));
+    db.query(`INSERT OR IGNORE INTO recount_queue SELECT 'usage', COALESCE(session_id, ''), ${HOOK_KEY}
+      FROM requests WHERE timestamp >= ? AND timestamp < ? AND ${HOOK}`).run(lower, upper);
+    db.query(`INSERT OR IGNORE INTO recount_queue SELECT 'usage', COALESCE(session_id, ''), ${PROXY_KEY}
+      FROM proxy_requests WHERE timestamp >= ? AND timestamp < ?`).run(lower, upper);
+    recountUsage(db, db.query("SELECT session_id, item FROM recount_queue WHERE kind = 'usage'").all() as QueueRow[]);
+    db.run("DELETE FROM recount_queue WHERE kind = 'usage'");
+    if (lower <= 0) replaceUnknownSessions(db);
+    setMetadata(db, API_CALLS_COVERED_KEY, String(lower));
+    return lower <= 0;
+  });
+  // 읽고 나서 쓰므로 처음부터 쓰기 잠금을 잡는다.
+  return step.immediate();
+}
+
+/** 094 가 옛 요약에서 옮겨 온 「세션을 모르는 몫」을, 원본이 있는 기간에서는 다시 센 것으로 바꾼다. */
+function replaceUnknownSessions(db: Database): void {
+  const { t } = db.query('SELECT MIN(ts) AS t FROM api_calls').get() as { t: number | null };
+  if (t === null) return;
+  db.run("DELETE FROM usage_by_session_hour WHERE session_id = '' AND hour >= ?", [hourOf(t)]);
+  const hours = db.query("SELECT DISTINCT ts / ?1 * ?1 AS hour FROM api_calls WHERE session_id = ''").all(HOUR_MS) as Array<{ hour: number }>;
+  sumCells(db, hours.map(({ hour }) => ({ hour, session: '' })));
+}
