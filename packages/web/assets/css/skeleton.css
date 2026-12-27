@@ -26,7 +26,8 @@
   background-repeat: no-repeat;
   border-radius: var(--sk-radius);
   /* delay 80ms — 빠른 응답(< 80ms) 시 shimmer 자체가 보이지 않음 */
-  animation: sk-shimmer var(--sk-dur) linear var(--sk-delay) infinite;
+  /* backwards — 기다리는 80ms 에도 첫 장면의 배경 위치를 써서, 시작할 때 톤이 튀지 않는다 */
+  animation: sk-shimmer var(--sk-dur) linear var(--sk-delay) infinite backwards;
   /* 본문 위에 직접 깔리는 경우가 많아 작은 inline-block 도 자연 처리 */
   display: inline-block;
   vertical-align: middle;
@@ -49,6 +50,18 @@
 /* sparkline / progress bar 자리 */
 .sk-bar           { display: block; height: 6px; border-radius: 999px; width: 100%; }
 .sk-bar--lg       { height: 8px; }
+
+/* 글자 자리 — 그 자리 글자와 같은 줄 높이를 차지하고, 보이는 막대만 얇다(값이 와도 줄이 움직이지 않는다). */
+.sk-text { display: inline-block; max-width: 100%; color: transparent; transform: scaleY(0.6); user-select: none; }
+
+/* 도넛 범례(Chart) — 실제 범례와 같은 줄·간격 */
+.type-legend-loading { display: flex; flex-direction: column; gap: 6px; }
+
+/* 값이 오기 전후로 크기를 지키는 틀(components/StableFrame.tsx).
+ * 높이를 모르는 첫 그림에서는 뒤따르는 칸이 어디에 놓일지 몰라 값이 올 때까지 그리지 않는다. */
+.stable-frame { min-width: 0; }
+.stable-frame-body { display: flow-root; min-width: 0; }
+.stable-frame[data-hold] ~ * { display: none; }
 
 /* ── 레이아웃 helpers (skeleton 컨테이너 — shimmer 없음, 자식만 .sk) ── */
 .sk-row {
@@ -82,7 +95,7 @@
   display: inline-block; width: 60px; height: 11px;
   background: linear-gradient(90deg, var(--border) 25%, var(--surface-alt) 50%, var(--border) 75%);
   background-size: 200% 100%;
-  animation: shimmer 1.4s linear var(--sk-delay) infinite;
+  animation: shimmer 1.4s linear var(--sk-delay) infinite backwards;
   border-radius: 3px;
   vertical-align: middle;
 }

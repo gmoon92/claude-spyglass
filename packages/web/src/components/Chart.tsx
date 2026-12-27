@@ -25,7 +25,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Skeleton } from './Skeleton';
+import { SkeletonText } from './Skeleton';
 import { useChartReveal } from '../hooks/use-chart-reveal';
 import { useTooltipStore } from '../stores/tooltip-store';
 import {
@@ -513,9 +513,10 @@ function ChartImpl({
                 </div>
               ))
             ) : loading ? (
-              <div className="type-legend-loading" aria-busy="true">
-                <Skeleton variant="line" />
-                <Skeleton variant="line" width="70%" />
+              <div className="type-legend-loading" role="status" aria-busy="true">
+                {[72, 56, 64, 48].map((w) => (
+                  <div className="legend-item" key={w}><SkeletonText width={w} /></div>
+                ))}
               </div>
             ) : (
               <div
@@ -529,7 +530,13 @@ function ChartImpl({
           </div>
         </div>
         {/* 대기 중에는 합계가 0 이라 '한도 0 토큰' 같은 틀린 값이 되므로 숨긴다. */}
-        {pending || loading ? null : (
+        {pending || loading ? (
+          // 합계 줄의 자리는 둔다 — 값이 올 때 차트 칸이 커지지 않게.
+          <div className="donut-meta" aria-hidden="true">
+            <div className="donut-total">{loading ? <SkeletonText width={48} /> : '\u00a0'}</div>
+            {donutPeriodLabel ? <div className="donut-period">{'\u00a0'}</div> : null}
+          </div>
+        ) : (
           <div className="donut-meta">
             {/* 데이터가 없으면 합계를 쓰지 않는다 — '0건'·'한도 0 토큰' 은 틀린 숫자처럼 읽힌다(범례가 이미 "데이터가 없습니다"). */}
             {legend.hasData ? (

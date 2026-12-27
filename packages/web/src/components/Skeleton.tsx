@@ -2,7 +2,7 @@
  * components/Skeleton.tsx — 로딩 스켈레톤 (components leaf)
  *
  * 기존 assets/css/skeleton.css 의 .sk / .sk-line / .sk-block / .sk-bar / .sk-row 시스템을
- *   선언적으로 노출한다(신규 CSS 무도입, --sk-delay 80ms 로 빠른 응답 시 깜빡임 0).
+ *   선언적으로 노출한다. 막대는 바로 보이고 흐르는 빛만 80ms(--sk-delay) 뒤에 시작한다.
  *   fetch 대기 중 "데이터 없음" 빈 상태가 뜨는 오해를 막기 위해, 호출처가 loading 일 때 이 컴포넌트를
  *   빈 상태 대신 렌더한다(컴포넌트별 로딩 표시 SSoT).
  *
@@ -48,6 +48,11 @@ export function Skeleton({
 }): ReactElement {
   const cls = `sk ${VARIANT_CLASS[variant]}${className ? ` ${className}` : ''}`;
   return <span className={cls} style={width != null ? { width, ...style } : style} aria-hidden="true" />;
+}
+
+/** 글자 한 토막 자리 — 둘레 글자의 줄 높이를 그대로 차지해 값이 와도 줄이 움직이지 않는다. */
+export function SkeletonText({ width }: { width: number | string }): ReactElement {
+  return <span className="sk sk-text" style={{ width }} aria-hidden="true">{'\u00a0'}</span>;
 }
 
 /**
