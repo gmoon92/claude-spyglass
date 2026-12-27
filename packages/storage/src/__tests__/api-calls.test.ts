@@ -64,7 +64,7 @@ function expected(): Array<{ session_id: string; call_key: string; ts: number; e
   for (const h of byId.values()) if (!has(h, unnumbered)) add(h.key, h, 1);
   const groups = new Map<string, Row>();
   for (const h of hooks) if (!h.key && !groups.has(`${h.s} ${h.tokens > 0 ? h.t : h.id}`)) groups.set(`${h.s} ${h.tokens > 0 ? h.t : h.id}`, h);
-  for (const h of groups.values()) if (!has(h)) add(h.tokens > 0 ? `u|${h.t}` : `r|${h.id}`, h, 1);
+  for (const h of groups.values()) if (!has(h) && !hooks.some((n) => n.key && n.s === h.s && h.tokens > 0 && n.t === h.t)) add(h.tokens > 0 ? `u|${h.t}` : `r|${h.id}`, h, 1);
   return [...out.values()].map((r) => ({ session_id: r.s, call_key: r.key, ts: r.ts, estimated: r.estimated, tokens: r.tokens }))
     .sort((a, b) => (a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : a.call_key < b.call_key ? -1 : 1));
 }
@@ -110,6 +110,18 @@ describe('호출 하나에 한 행', () => {
     expect(calls().map((c) => (c as { call_key: string }).call_key)).toEqual(['msg_1', 'u|1|5|0|10']);
     same();
     db.run("DELETE FROM proxy_requests WHERE id = 'p1'");
+    drain();
+    expect(calls()).toHaveLength(2);
+    same();
+  });
+
+  it('번호 없는 행의 짝은 훅에서도 찾는다 — 같은 응답의 프록시 값이 훅과 다를 때', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: null, t: [1, 5, 0, 10] });
+    hook({ id: 'h2', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
+    proxy({ id: 'p1', s: 'a', ts: T0, key: 'msg_1', t: [1, 9, 0, 10] });
+    drain();
+    expect(calls()).toEqual([{ session_id: 'a', call_key: 'msg_1', ts: T0, estimated: 0, tokens: 20 }]);
+    db.run("DELETE FROM requests WHERE id = 'h2'"); // 짝이 없어지면 다시 드러난다
     drain();
     expect(calls()).toHaveLength(2);
     same();

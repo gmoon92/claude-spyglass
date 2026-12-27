@@ -4,7 +4,8 @@
  * 규칙 — 호출 하나에 한 행:
  *  1. 응답 번호가 같으면 같은 호출이다. 프록시 기록이 있으면 그 값과 시각을 쓰고, 없으면 훅 행을 쓴다(estimated).
  *     같은 번호의 행끼리 값이 다르면 토큰이 가장 큰 행, 시각은 가장 이른 행이다.
- *  2. 번호 없는 훅 행은 같은 세션의 토큰 네 값으로 묶는다. 그 네 값을 가진 호출이 이미 있으면 같은 호출로 본다.
+ *  2. 번호 없는 훅 행은 같은 세션의 토큰 네 값으로 묶는다. 그 네 값을 가진 호출이나 번호 있는 훅 행이 있으면 같은 호출로 본다.
+ *     훅 행까지 보는 까닭: 번호가 같은 응답도 훅과 프록시의 네 값이 다를 수 있다(약 10%). 표에는 프록시 값이 있어 짝을 놓친다.
  *  3. 프록시 기록에 msg_ 번호가 없으면(오류·끊긴 응답) 훅의 번호와 맞지 않으므로 2 와 같이 네 값으로 견준다.
  *
  * resolveCalls 는 읽기만 한다. 대기열을 비울 때(recountUsage)와, 아직 비우지 못한 표시를 조회가 메울 때 같은 함수를 쓴다.
@@ -66,6 +67,11 @@ export function resolveCalls(db: Database, rows: QueueRow[]): CallChange[] {
       AND COALESCE(tokens_input, 0) = ? AND COALESCE(tokens_output, 0) = ?
       AND COALESCE(cache_creation_tokens, 0) = ? AND COALESCE(cache_read_tokens, 0) = ? ORDER BY timestamp, id`);
 
+  const numberedHook = db.query(`SELECT 1 FROM requests INDEXED BY idx_requests_session_usage
+    WHERE session_id = ? AND COALESCE(api_request_id, '') <> '' AND ${HOOK}
+      AND COALESCE(tokens_input, 0) = ? AND COALESCE(tokens_output, 0) = ?
+      AND COALESCE(cache_creation_tokens, 0) = ? AND COALESCE(cache_read_tokens, 0) = ? LIMIT 1`);
+
   const seen = new Map<string, CallChange>();
   const entry = (s: string, key: string): CallChange => {
     const at = JSON.stringify([s, key]);
@@ -98,7 +104,7 @@ export function resolveCalls(db: Database, rows: QueueRow[]): CallChange[] {
   };
   const byUsage = (s: string, key: string): void => {
     const [i, o, cc, cr] = key.slice(2).split('|').map(Number);
-    const covered = sameUsage(s, { i, o, cc, cr }).some((c) => c.call_key !== key);
+    const covered = sameUsage(s, { i, o, cc, cr }).some((c) => c.call_key !== key) || numberedHook.get(s, i, o, cc, cr) !== null;
     const hooks = covered ? [] : hooksByUsage.all(s, i, o, cc, cr) as CallFacts[];
     put(s, key, hooks.length > 0 ? merge(hooks) : null, 1);
   };
@@ -185,10 +191,9 @@ export const USAGE_RECOUNT: RecountKind = { kind: 'usage', recount: recountUsage
 /** 어디까지 채웠나 — 이 시각부터의 호출은 모두 표에 있다(0 = 모두). 그보다 앞은 원본에서 센다. */
 export const API_CALLS_COVERED_KEY = 'api_calls_covered_from';
 
-const HOOK_KEY = `CASE WHEN COALESCE(api_request_id, '') <> '' THEN api_request_id
-  WHEN COALESCE(tokens_input, 0) + COALESCE(tokens_output, 0) + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0) > 0
-  THEN 'u|' || COALESCE(tokens_input, 0) || '|' || COALESCE(tokens_output, 0) || '|' || COALESCE(cache_creation_tokens, 0) || '|' || COALESCE(cache_read_tokens, 0)
-  ELSE 'r|' || id END`;
+const HAS_TOKENS = `COALESCE(tokens_input, 0) + COALESCE(tokens_output, 0) + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0) > 0`;
+const USAGE_KEY = `'u|' || COALESCE(tokens_input, 0) || '|' || COALESCE(tokens_output, 0) || '|' || COALESCE(cache_creation_tokens, 0) || '|' || COALESCE(cache_read_tokens, 0)`;
+const HOOK_KEY = `CASE WHEN COALESCE(api_request_id, '') <> '' THEN api_request_id WHEN ${HAS_TOKENS} THEN ${USAGE_KEY} ELSE 'r|' || id END`;
 const PROXY_KEY = `COALESCE(NULLIF(api_request_id, ''), 'p|' || id)`;
 
 /**

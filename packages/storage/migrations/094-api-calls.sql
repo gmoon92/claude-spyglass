@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS recount_queue (
     PRIMARY KEY (kind, session_id, item)
 ) WITHOUT ROWID;
 
+-- 번호 있는 훅 행은 네 값 열쇠도 함께 적는다 — 네 값이 같은 번호 없는 행이 이 행 때문에 빠지거나 다시 드러난다.
 DROP TRIGGER IF EXISTS trg_usage_after_request_insert;
 CREATE TRIGGER trg_usage_after_request_insert
 AFTER INSERT ON requests
@@ -81,6 +82,8 @@ BEGIN
     WHEN COALESCE(NEW.tokens_input, 0) + COALESCE(NEW.tokens_output, 0) + COALESCE(NEW.cache_creation_tokens, 0) + COALESCE(NEW.cache_read_tokens, 0) > 0
     THEN 'u|' || COALESCE(NEW.tokens_input, 0) || '|' || COALESCE(NEW.tokens_output, 0) || '|' || COALESCE(NEW.cache_creation_tokens, 0) || '|' || COALESCE(NEW.cache_read_tokens, 0)
     ELSE 'r|' || NEW.id END);
+  INSERT OR IGNORE INTO recount_queue SELECT 'usage', COALESCE(NEW.session_id, ''), 'u|' || COALESCE(NEW.tokens_input, 0) || '|' || COALESCE(NEW.tokens_output, 0) || '|' || COALESCE(NEW.cache_creation_tokens, 0) || '|' || COALESCE(NEW.cache_read_tokens, 0)
+    WHERE COALESCE(NEW.api_request_id, '') <> '' AND COALESCE(NEW.tokens_input, 0) + COALESCE(NEW.tokens_output, 0) + COALESCE(NEW.cache_creation_tokens, 0) + COALESCE(NEW.cache_read_tokens, 0) > 0;
 END;
 
 DROP TRIGGER IF EXISTS trg_usage_after_request_update;
@@ -96,6 +99,10 @@ BEGIN
     WHEN COALESCE(NEW.tokens_input, 0) + COALESCE(NEW.tokens_output, 0) + COALESCE(NEW.cache_creation_tokens, 0) + COALESCE(NEW.cache_read_tokens, 0) > 0
     THEN 'u|' || COALESCE(NEW.tokens_input, 0) || '|' || COALESCE(NEW.tokens_output, 0) || '|' || COALESCE(NEW.cache_creation_tokens, 0) || '|' || COALESCE(NEW.cache_read_tokens, 0)
     ELSE 'r|' || NEW.id END WHERE NEW.event_type IN ('tool', 'assistant_response');
+  INSERT OR IGNORE INTO recount_queue SELECT 'usage', COALESCE(OLD.session_id, ''), 'u|' || COALESCE(OLD.tokens_input, 0) || '|' || COALESCE(OLD.tokens_output, 0) || '|' || COALESCE(OLD.cache_creation_tokens, 0) || '|' || COALESCE(OLD.cache_read_tokens, 0)
+    WHERE OLD.event_type IN ('tool', 'assistant_response') AND COALESCE(OLD.api_request_id, '') <> '' AND COALESCE(OLD.tokens_input, 0) + COALESCE(OLD.tokens_output, 0) + COALESCE(OLD.cache_creation_tokens, 0) + COALESCE(OLD.cache_read_tokens, 0) > 0;
+  INSERT OR IGNORE INTO recount_queue SELECT 'usage', COALESCE(NEW.session_id, ''), 'u|' || COALESCE(NEW.tokens_input, 0) || '|' || COALESCE(NEW.tokens_output, 0) || '|' || COALESCE(NEW.cache_creation_tokens, 0) || '|' || COALESCE(NEW.cache_read_tokens, 0)
+    WHERE NEW.event_type IN ('tool', 'assistant_response') AND COALESCE(NEW.api_request_id, '') <> '' AND COALESCE(NEW.tokens_input, 0) + COALESCE(NEW.tokens_output, 0) + COALESCE(NEW.cache_creation_tokens, 0) + COALESCE(NEW.cache_read_tokens, 0) > 0;
 END;
 
 -- 보존 기간이 지나 지우는 행은 다시 세지 않는다 — 합계는 원본보다 오래 남는다. 경계는 정리(session/retention.ts)가 지우기 전에 적는다.
@@ -109,6 +116,8 @@ BEGIN
     WHEN COALESCE(OLD.tokens_input, 0) + COALESCE(OLD.tokens_output, 0) + COALESCE(OLD.cache_creation_tokens, 0) + COALESCE(OLD.cache_read_tokens, 0) > 0
     THEN 'u|' || COALESCE(OLD.tokens_input, 0) || '|' || COALESCE(OLD.tokens_output, 0) || '|' || COALESCE(OLD.cache_creation_tokens, 0) || '|' || COALESCE(OLD.cache_read_tokens, 0)
     ELSE 'r|' || OLD.id END);
+  INSERT OR IGNORE INTO recount_queue SELECT 'usage', COALESCE(OLD.session_id, ''), 'u|' || COALESCE(OLD.tokens_input, 0) || '|' || COALESCE(OLD.tokens_output, 0) || '|' || COALESCE(OLD.cache_creation_tokens, 0) || '|' || COALESCE(OLD.cache_read_tokens, 0)
+    WHERE COALESCE(OLD.api_request_id, '') <> '' AND COALESCE(OLD.tokens_input, 0) + COALESCE(OLD.tokens_output, 0) + COALESCE(OLD.cache_creation_tokens, 0) + COALESCE(OLD.cache_read_tokens, 0) > 0;
 END;
 
 DROP TRIGGER IF EXISTS trg_usage_after_proxy_insert;
