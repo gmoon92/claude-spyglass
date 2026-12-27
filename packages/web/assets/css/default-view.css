@@ -644,7 +644,7 @@ canvas { display: block; }
 .session-requests-body { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 .session-requests-body:has(.request-row-skeleton) { overflow: hidden; }
 /* 요청 표를 처음 받는 동안의 줄 — 최종 행과 같은 높이. */
-.feed-skeleton-row td, .request-row-skeleton td { height: 38px; padding: 0 12px; box-sizing: border-box; }
+.request-row-skeleton td { height: 38px; padding: 0 12px; box-sizing: border-box; }
 .session-requests-table { width: 100%; table-layout: fixed; }
 
 /* [원본] 탭 아래 시스템 프롬프트 라이브러리(S25). */
