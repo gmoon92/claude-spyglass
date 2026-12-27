@@ -122,6 +122,9 @@ export interface StatusInputs {
     /** 리셋이 지난 창의 그 리셋 시각(ms) — 화면용. */
     refilled_at: unknown;
     observed_at: number | null;
+    /** observed_at 을 준 출처와 출처마다의 값(runtime/usage-snapshot.ts) — 화면용. */
+    source: 'statusline' | 'proxy' | null;
+    sources: unknown;
     count_429_1h: number;
     last_429_at: number | null;
   };
@@ -255,7 +258,7 @@ function evaluateLimits(input: StatusInputs): StatusItem {
   const l = input.limits;
   const detail = {
     five_hour: l.five_hour, seven_day: l.seven_day, window_state: l.window_state, refilled_at: l.refilled_at, observed_at: l.observed_at,
-    count_429_1h: l.count_429_1h, last_429_at: l.last_429_at,
+    source: l.source, sources: l.sources, count_429_1h: l.count_429_1h, last_429_at: l.last_429_at,
   };
   if (l.status === 'rejected') return item('limits', 'error', 'rejected', null, detail);
   if (l.count_429_1h > 0) return item('limits', 'warn', 'throttled', null, detail);

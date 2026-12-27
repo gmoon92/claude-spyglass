@@ -5,7 +5,7 @@
  *   메뉴 막대·한도 게이지가 "5시간 창 n% / 주간 n%" 와 리셋 시각을 그리게, 프록시가 마지막으로 받은
  *   구독 한도 응답 헤더(anthropic-ratelimit-unified-*)를 화면용 값으로 준다.
  *
- * 응답: { success, data: { state, observed_at, stale, status, representative_claim, five_hour, seven_day, window_state, refilled_at } }
+ * 응답: { success, data: { state, observed_at, stale, status, representative_claim, five_hour, seven_day, window_state, refilled_at, source, sources } }
  *   - state               : 'ok'(한도 관측 있음) | 'none'(응답은 왔는데 한도 정보 없음 — 구독 아님) | 'unknown'(관측 없음)
  *   - observed_at         : 마지막 관측 시각(ms) — 화면은 "n분 전 기준" 으로 보인다(프록시를 거친 응답 때만 갱신).
  *   - stale               : 마지막 관측이 15분을 넘었다 — 값은 그때 것이지 지금 것이 아니다. 지금 사용률로 쓰려면 먼저 본다.
@@ -14,6 +14,8 @@
  *   - window_state        : { five_hour, seven_day } 창 값이 null 인 이유 — 'ok' | 'reset'(리셋 지나 다음 응답 때 새 값) | 'absent'(이 창 없음).
  *                           state 가 ok 가 아니면 null. /api/status limits.detail 에도 같은 값.
  *   - refilled_at         : { five_hour, seven_day } 리셋이 지난 창의 그 리셋 시각(ms) — 화면 "15:40에 다시 찼습니다". 아니면 null.
+ *   - source·sources       : observed_at 을 준 출처('statusline' | 'proxy')와 출처마다의 값. 상태 줄 값은 메인이 더한다(api.ts,
+ *                           runtime/usage-snapshot.ts) — 기억이 메인에 있어 Worker 에서 도는 이 라우트는 프록시 값만 준다.
  *   조직 ID 는 넣지 않는다. 해석 규칙은 storage queries/usage-limits.ts.
  *
  * 의존성: @spyglass/storage getUsageLimits

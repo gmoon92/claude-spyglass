@@ -44,6 +44,7 @@ import { PORT, HOST, DB_PATH, SHUTDOWN_TIMEOUT_MS, LEGACY_PORTS, isNonLoopbackHo
 import { registerServedEndpoints } from '@spyglass/types';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
 import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
+import { startUsageSnapshot, stopUsageSnapshot } from './usage-snapshot';
 import { startPromptOriginBackfill } from '../hook/prompt-origin-backfill';
 import { startToolCallsSync } from './tool-calls-sync';
 import { startBashCommandBackfill } from '../hook/bash-command-backfill';
@@ -176,6 +177,7 @@ export function startServer(options: {
 
   // 수집 공백(B3) — 직전 종료와 이번 부팅 사이가 1분 이상이면 공백으로 남기고, 하트비트를 시작한다.
   startCollectionGapTracker(db.instance);
+  startUsageSnapshot();
 
   // Migration 078(DF3): 이전 프롬프트 행의 턴 출처를 배경에서 채운다 — 시작을 막지 않고, 서버가 멈추면 그친다.
   {
@@ -400,6 +402,8 @@ export async function stopServer(): Promise<void> {
       `[Server] ${getInFlightCount()} in-flight task(s) did not finish within ${SHUTDOWN_TIMEOUT_MS}ms`,
     );
   }
+
+  stopUsageSnapshot();
 
   // 6. DB close — 닫기 전에 정상 종료 시각을 적어 다음 부팅의 수집 공백이 여기서부터 잡히게 한다.
   if (db) {

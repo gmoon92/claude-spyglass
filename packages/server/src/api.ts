@@ -27,9 +27,11 @@
 
 import type { Database } from 'bun:sqlite';
 import { applyCorsHeaders } from '@spyglass/types';
+import type { UsageLimits } from '@spyglass/storage';
 import { jsonResponse, compressResponse } from './routes/_shared';
 import { sessionMissesRouter } from './routes/session-misses';
 import { runReadRoute } from './routes/read-routes';
+import { mergeUsageLimits, refreshUsageSnapshot } from './runtime/usage-snapshot';
 import { metaDocsRouter } from './routes/meta-docs';
 import { getReadRunner } from './runtime/read-runner';
 import { hubMeasureRouter } from './routes/hub-measure';
@@ -79,6 +81,13 @@ export async function apiRouter(req: Request, db: Database): Promise<Response> {
   return compressResponse(res, req);
 }
 
+/** 프록시 관측에 상태 줄 값을 합친다 — 본 값의 기억이 메인에 있어 Worker 의 답을 받은 뒤 여기서 한다. */
+async function withUsageSnapshot(res: Response): Promise<Response> {
+  const body = (await res.json()) as { success: true; data: UsageLimits };
+  const seen = await refreshUsageSnapshot();
+  return jsonResponse({ ...body, data: mergeUsageLimits(body.data, seen, Date.now()) });
+}
+
 /** 실제 도메인 라우터 fan-out (CORS 미부여 — apiRouter 가 단일 지점에서 부여). */
 async function dispatchApi(req: Request, db: Database): Promise<Response> {
   const url = new URL(req.url);
@@ -126,6 +135,6 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
 
   // 나머지 GET 은 DB 만 읽는다 — 서버에서는 Worker 가 읽는다(runtime/read-runner.ts).
   const reader = getReadRunner();
-  if (reader && method === 'GET') return reader.get(url);
-  return runReadRoute(req, db);
+  const res = reader && method === 'GET' ? await reader.get(url) : await runReadRoute(req, db);
+  return path === '/api/usage/limits' && res.ok ? withUsageSnapshot(res) : res;
 }

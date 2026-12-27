@@ -34,6 +34,7 @@ import { resolveHookPaths } from '../settings/claude-hooks';
 import { checkProxyInstalled } from '../settings/proxy-installer';
 import { resolveUpdateChannel } from '../runtime/install-layout';
 import { DB_PATH } from '../runtime/config';
+import { mergeUsageLimits, refreshUsageSnapshot, type SeenUsage } from '../runtime/usage-snapshot';
 import { readStatusDbFacts, type StatusDbFacts } from './db-facts';
 import type { StatusInputs } from './evaluate';
 
@@ -101,7 +102,7 @@ export async function collectStatusInputs(
       ignoredKeys: ignoredConfigKeys(cfgPath),
     },
     graph: graphInputs(),
-    limits: limitsInputs(facts),
+    limits: limitsInputs(facts, await refreshUsageSnapshot(now), now),
   };
 }
 
@@ -125,19 +126,22 @@ function graphInputs(): StatusInputs['graph'] {
 }
 
 /**
- * 구독 한도 입력(F04) — 값은 /api/usage/limits 와 같은 getUsageLimits, 429 는 F11 과 같은 getCollectorDiagnosticCounts.
+ * 구독 한도 입력(F04) — 값은 /api/usage/limits 와 같은 getUsageLimits + 상태 줄 값(runtime/usage-snapshot.ts), 429 는 F11 과 같은 getCollectorDiagnosticCounts.
  * 읽지 못하면 관측 없음(no-data)으로 둔다 — "읽지 못함" 은 F11 진단(limit-headers·api-errors unreadable)이 드러낸다.
  */
-function limitsInputs({ limits: u, diagnostics }: StatusDbFacts): StatusInputs['limits'] {
+function limitsInputs({ limits, diagnostics }: StatusDbFacts, seen: SeenUsage, now: number): StatusInputs['limits'] {
+  const u = mergeUsageLimits(limits, seen, now);
   const api = diagnostics?.api; // null 이면 429 모름 → 0
   return {
-    state: u?.state ?? 'unknown',
-    status: u?.status ?? null,
-    five_hour: u?.five_hour ?? null,
-    seven_day: u?.seven_day ?? null,
-    window_state: u?.window_state ?? null,
-    refilled_at: u?.refilled_at ?? null,
-    observed_at: u?.observed_at ?? null,
+    state: u.state,
+    status: u.status,
+    five_hour: u.five_hour,
+    seven_day: u.seven_day,
+    window_state: u.window_state,
+    refilled_at: u.refilled_at,
+    observed_at: u.observed_at,
+    source: u.source,
+    sources: u.sources,
     count_429_1h: api?.rateLimited ?? 0,
     last_429_at: api?.lastRateLimitedAt ?? null,
   };

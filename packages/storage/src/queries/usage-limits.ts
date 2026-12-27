@@ -20,6 +20,7 @@
  *   - 마지막 관측이 15분을 넘으면 stale — 값은 그대로 준다(리셋 전에는 줄지 않으니 "적어도 이만큼" 이다). 새 값은 프록시를 거친 응답 때만 온다.
  *   - 퍼센트는 소수 첫째 자리까지(0.45 × 100 = 45.000…01 같은 부동소수 잔여를 지운다).
  *
+ * 프록시를 거치지 않은 세션의 값은 server runtime/usage-snapshot.ts 가 상태 줄 파일에서 읽어 이 값과 합친다.
  * 호출 흐름: server routes/usage-limits.ts → getUsageLimits(db, Date.now())
  */
 
@@ -42,7 +43,7 @@ export interface UsageLimits {
   state: 'ok' | 'none' | 'unknown';
   /** 마지막 관측 시각(ms) — 그 응답이 끝난 시각(요청 시작 + 응답 시간). */
   observed_at: number | null;
-  /** 마지막 관측이 STALE_MS 보다 오래됐다 — 지금 사용률이 아니다. 관측이 없으면 false. */
+  /** 마지막 관측이 USAGE_STALE_MS 보다 오래됐다 — 지금 사용률이 아니다. 관측이 없으면 false. */
   stale: boolean;
   /** 전체 상태(헤더 unified-status). */
   status: string | null;
@@ -71,7 +72,7 @@ const SQL_LATEST_CANDIDATES = `
 `;
 
 /** 웹 상단 칸이 "○분 전" 을 붙이는 기준(quota-view.ts STALE_MS)과 같은 값. */
-const STALE_MS = 15 * 60_000;
+export const USAGE_STALE_MS = 15 * 60_000;
 
 const EMPTY: Omit<UsageLimits, 'state' | 'observed_at' | 'stale'> = {
   status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
@@ -80,7 +81,7 @@ const EMPTY: Omit<UsageLimits, 'state' | 'observed_at' | 'stale'> = {
 export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
   const row = latestByEnd(db.query(SQL_LATEST_CANDIDATES).all() as CandidateRow[]);
   if (!row) return { state: 'unknown', observed_at: null, stale: false, ...EMPTY };
-  const stale = nowMs - row.endedAt > STALE_MS;
+  const stale = nowMs - row.endedAt > USAGE_STALE_MS;
 
   let headers: Record<string, string>;
   try {
