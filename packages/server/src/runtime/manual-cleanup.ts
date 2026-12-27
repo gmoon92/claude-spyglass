@@ -395,10 +395,11 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
       if (recount.periods[0] && rowsOf(recount.periods[0]) > rowLimit) throw new Error('too_large');
       const r = (await opRunner({ op: 'remove', dbPath, cutoff: j.cutoff })) as RemoveOpResult;
       j.deleted_sessions = r.sessions;
-      getAnswerCache()?.forget(); // 지운 글이 화면의 마지막 답에 남지 않게
     } catch (err) {
       fail(j, 2, err);
       return;
+    } finally {
+      getAnswerCache()?.forget(); // 지운 글이 화면의 마지막 답에 남지 않게 — 시간이 넘어 실패로 알린 지우기도 뒤에서 끝날 수 있다
     }
     await deleteOldGraphData(j.cutoff).catch((err) => {
       console.warn('[cleanup] graph retention skipped:', err);

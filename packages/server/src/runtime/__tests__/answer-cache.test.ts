@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resetEncryptionRuntime } from '@spyglass/storage';
 import { withLastAnswers, type CachedReadRunner } from '../answer-cache';
 import { toResponse, type ReadRunner, type Reply } from '../read-runner';
 
@@ -187,5 +188,25 @@ describe('파일', () => {
     await r;
     cache.stop();
     expect(existsSync(file)).toBe(false);
+  });
+
+  it('암호화를 켜면 평문 파일을 만들지 않고, 켜기 전에 남긴 파일도 지운다', async () => {
+    await hold('/api/requests/top', '암호문이어야 할 글');
+    cache.stop();
+    expect(existsSync(file)).toBe(true);
+    process.env.SPYGLASS_ENCRYPTION = '1';
+    process.env.SPYGLASS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
+    resetEncryptionRuntime();
+    try {
+      open();
+      expect(existsSync(file)).toBe(false);
+      await hold('/api/requests/top', '암호문이어야 할 글');
+      cache.stop();
+      expect(existsSync(file)).toBe(false);
+    } finally {
+      delete process.env.SPYGLASS_ENCRYPTION;
+      delete process.env.SPYGLASS_ENCRYPTION_KEY;
+      resetEncryptionRuntime();
+    }
   });
 });

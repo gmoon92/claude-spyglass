@@ -18,6 +18,7 @@ import {
   currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, setCleanupRowLimit, runInWorker, startCleanup, startReclaim, waitForCleanup,
 } from '../manual-cleanup';
 import { readLastCleanup } from '../storage-usage';
+import { setAnswerCache, type CachedReadRunner } from '../answer-cache';
 import { settingsRouter } from '../../routes/settings';
 
 const DAY = 86_400_000;
@@ -150,9 +151,16 @@ describe('2단계는 전부 되거나 전부 안 된다', () => {
 
   it('2단계 실패는 failed_step 2 — 화면 "지운 기록은 없습니다"', async () => {
     db.run(`CREATE TRIGGER boom BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`);
-    await startCleanup(db, { days: 7 }, NOW);
-    await waitForCleanup();
+    let forgot = 0;
+    setAnswerCache({ forget: () => { forgot++; } } as unknown as CachedReadRunner);
+    try {
+      await startCleanup(db, { days: 7 }, NOW);
+      await waitForCleanup();
+    } finally {
+      setAnswerCache(null);
+    }
     expect(currentCleanupJob()).toMatchObject({ state: 'failed', step: 2, failed_step: 2, deleted_sessions: null });
+    expect(forgot).toBe(1); // 시간이 넘어 실패로 알린 지우기도 뒤에서 끝날 수 있다 — 마지막 답은 버린다
     expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(2);
   });
 

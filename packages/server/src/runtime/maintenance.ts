@@ -247,7 +247,6 @@ async function runDailyMaintenanceIfNeeded(database: SpyglassDatabase): Promise<
   try {
 
     const result = await runCleanupNow(database);
-    getAnswerCache()?.forget(); // 지운 글이 화면의 마지막 답에 남지 않게
     setLastCleanupDate(today);
     logVerbose(
       `[Maintenance] Cleanup done (${result.date}): removed ${result.deletedSessions} sessions older than ${result.retentionDays}d (RDB + graph), ` +
@@ -256,6 +255,7 @@ async function runDailyMaintenanceIfNeeded(database: SpyglassDatabase): Promise<
   } catch (err) {
     console.warn('[Maintenance] Cleanup failed:', err);
   } finally {
+    getAnswerCache()?.forget(); // 지운 글이 화면의 마지막 답에 남지 않게 — 도중에 실패해도 앞의 날은 지워졌다
     releaseCleanupLock('daily');
   }
 }
