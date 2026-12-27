@@ -124,8 +124,10 @@ export {
   type SettingSource,
 } from './settings';
 
+// 문서 목록 응답 줄이기 — server 가 묶고 web 이 푼다
+export { packHealthDocs, packSources, unpackHealthDocs, unpackSources } from './packed-strings';
+export type { DocSource, PackedDocs } from './packed-strings';
 // 빌트인·플러그인 정의 판정 — 카탈로그·문서 건강 공용(단일 출처)
-export { packHealthDocs, packSources } from './packed-strings';
 export { BUILTIN_AGENTS, BUILTIN_SKILLS, isExternalDocName } from './external-docs';
 export { keepNewReminderBlocks } from './system-reminder';
 // 사람 글에 붙은 도구 알림 걷기 — 출처 분류·매칭(server)과 판정 발췌(storage) 공용(단일 출처)
