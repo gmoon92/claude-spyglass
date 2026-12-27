@@ -104,7 +104,7 @@ describe('drawContextChartToCanvas — 압축 경계 그리기', () => {
   it('경계를 직전·직후 점의 가운데에 위→아래 세로선으로 그리고 markers 를 돌려준다', () => {
     const { canvas, calls } = fakeCanvas();
     const turns = [turn(1, 1_000, 900_000), turn(2, 2_500, 965_923), turn(3, 4_000, 90_000)];
-    const r = drawContextChartToCanvas(canvas, turns, -1, 1, [COMPACT])!;
+    const r = drawContextChartToCanvas(canvas, turns, -1, [COMPACT])!;
     expect(r.markers).toEqual([{ beforeIndex: 2, compaction: COMPACT }]);
     const x = (r.pts[1].cx + r.pts[2].cx) / 2;
     // PAD.top=4 → PAD.top + cH = 88 - 4 = 84

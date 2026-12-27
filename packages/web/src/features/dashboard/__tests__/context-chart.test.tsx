@@ -4,7 +4,9 @@
  * resolveSessionContextWindow/computeContextChartModel/computePoints/bloated-sys 산술 골든마스터.
  * 캔버스 명령형 그리기는 단위 불가(Chart.tsx Gap 동일) → null/ctx-null 가드만 검증.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   resolveSessionContextWindow,
@@ -217,5 +219,27 @@ describe('ContextChart / drawContextChartToCanvas — 가드', () => {
   it('loading 미지정 → is-loading 없음', () => {
     const html = renderToStaticMarkup(<ContextChart turns={turns} />);
     expect(html).not.toContain('is-loading');
+  });
+  it('세션을 열거나 바꿔도 처음부터 다 그린 모습 — 잘라 가며 드러내지 않는다', () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const strokes = vi.fn();
+    const clip = vi.fn();
+    const ctx = new Proxy({}, { get: (_t, k) => (k === 'stroke' ? strokes : k === 'clip' ? clip : () => undefined), set: () => true });
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+    const frame = vi.spyOn(globalThis, 'requestAnimationFrame');
+    const root = createRoot(document.createElement('div'));
+    try {
+      act(() => root.render(<ContextChart turns={turns} />));
+      expect(strokes).toHaveBeenCalled();
+      strokes.mockClear();
+      act(() => root.render(<ContextChart turns={[...turns]} />));
+      expect(strokes).toHaveBeenCalled();
+      expect(clip).not.toHaveBeenCalled();
+      expect(frame).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      getContext.mockRestore();
+      frame.mockRestore();
+    }
   });
 });

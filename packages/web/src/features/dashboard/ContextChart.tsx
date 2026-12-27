@@ -13,7 +13,7 @@
  *
  * @module features/dashboard/ContextChart
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import {
   computeContextChartModel,
@@ -29,7 +29,7 @@ import {
   type CompactionMarker,
 } from './context-chart-data';
 import { useSessionCompactions } from './use-session-compactions';
-import { useChartReveal } from '../../hooks/use-chart-reveal';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { useTooltipStore } from '../../stores/tooltip-store';
 
 const PAD = { top: 4, right: 6, bottom: 4, left: 6 };
@@ -54,8 +54,6 @@ export interface ContextChartRender {
  * "무엇을 그릴지"는 context-chart-data(순수)가 결정, 본 함수는 ctx 호출만.
  *
  * @param hoveredIdx 호버된 점 인덱스(-1=없음). 해당 점은 수직 점선 가이드 + 확대(r=5) + glow 로 강조.
- * @param progress reveal 진행도(0..1, 기본 1=완성). <1 이면 데이터(fill/라인/점)를 좌→우 clip 으로 드러낸다.
- *                 격자선은 clip 밖이라 항상 전체 표시. 반환 pts 는 progress 와 무관하게 항상 full 좌표(hit-test SSoT).
  * @param compactions 세션 압축 이력 — 턴 사이에 세로 점선 경계로 그린다(placeCompactionMarkers).
  * @returns 그린 점 좌표(ChartPoint[])와 window 정보. 컴포넌트가 mousemove hit-test 에 동일 좌표계로 재사용.
  *          빈 상태/canvas 부재 시 null(컴포넌트가 hit-test 비활성).
@@ -64,7 +62,6 @@ export function drawContextChartToCanvas(
   canvas: HTMLCanvasElement | null,
   turns: ReadonlyArray<ContextTurn> | null | undefined,
   hoveredIdx = -1,
-  progress = 1,
   compactions: ReadonlyArray<ContextCompaction> = [],
 ): ContextChartRender | null {
   if (!canvas) return null;
@@ -101,16 +98,6 @@ export function drawContextChartToCanvas(
     ctx.moveTo(PAD.left, y);
     ctx.lineTo(PAD.left + cW, y);
     ctx.stroke();
-  }
-
-  // reveal clip — 데이터(fill/라인/점/호버)를 좌→우로 드러낸다. progress=1 이면 전체 폭이라 무영향.
-  //   격자선은 이 위에서 이미 전체로 그렸으므로 clip 밖(항상 표시).
-  const revealing = progress < 1;
-  if (revealing) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, W * progress, H);
-    ctx.clip();
   }
 
   // 사용량 fill
@@ -204,8 +191,6 @@ export function drawContextChartToCanvas(
     ctx.restore();
   }
 
-  if (revealing) ctx.restore(); // reveal clip 해제
-
   return { pts, window: model.window, markers };
 }
 
@@ -221,18 +206,13 @@ export interface ContextChartProps {
   turns: ReadonlyArray<ContextTurn> | null;
   /** 데이터 fetch 진행 중 여부 — true 면 canvas 에 shimmer 스켈레톤(빈 상태 오해 방지). */
   loading?: boolean;
-  /** 세션 식별자 — reveal 애니메이션 트리거 키. 같은 세션의 turns 갱신(SSE 등)은 reveal 없이 즉시 redraw,
-   *  세션 전환(키 변경) 시에만 좌→우 reveal. 미지정 시 마운트 1회 reveal. */
+  /** 세션 식별자 — 압축 이력을 읽고, 바뀌면 짚던 점을 놓는다. */
   sessionKey?: string | null;
 }
 
 /**
  * 누적 토큰 차트 컴포넌트. 그리기는 ref 기반 redraw() 단일 경로로 통합 — 매 프레임 re-render 없이
- * progress(reveal)·hover 상태를 ref 로 들고 canvas 만 갱신한다.
- *
- * reveal 애니메이션:
- *  - turns 변경 시 useChartReveal 이 progress 0→1(ease-out 600ms)을 구동, 라인이 좌→우로 드러난다.
- *    reveal 중에는 hover 를 해제(progress<1)해 stale 강조를 막는다. prefers-reduced-motion 이면 즉시 완성.
+ * hover 상태를 ref 로 들고 canvas 만 갱신한다.
  *
  * 호버 상호작용(레거시 context-chart.js 복원):
  *  - mousemove → 그려진 점과 동일 좌표계로 hit-test(15px) → 가장 가까운 점 강조 + tooltip-store 갱신.
@@ -246,40 +226,24 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
   const setPointHover = useTooltipStore((s) => s.setPointHover);
   const clearPointHover = useTooltipStore((s) => s.clearPointHover);
   // 마지막 그리기 결과(점 좌표 + window) — mousemove hit-test 가 draw 와 동일 좌표계를 보도록 ref 보관.
-  //   draw 가 반환하는 pts 는 progress 와 무관한 full 좌표라 reveal 중에도 hit-test 좌표는 정확.
   const renderRef = useRef<ContextChartRender | null>(null);
   const hoveredRef = useRef(-1);
-  const progressRef = useRef(1);
 
-  // 단일 그리기 경로 — 현재 progress/hover 상태로 canvas 1프레임 그림. reveal·hover 모두 이 함수만 호출.
+  // 단일 그리기 경로 — 지금 hover 상태로 canvas 를 한 번 그린다.
   const redraw = useCallback(() => {
     renderRef.current = drawContextChartToCanvas(
       canvasRef.current,
       turns,
       hoveredRef.current,
-      progressRef.current,
       compactions,
     );
     if (!renderRef.current) hoveredRef.current = -1; // 빈 상태 → stale 호버 해제
   }, [turns, compactions]);
 
-  // 세션 전환(sessionKey 변경) → reveal(progress 0→1). 같은 세션의 turns 갱신(SSE 등)은 아래 effect 가
-  //   reveal 없이 즉시 redraw 해 "나왔다 사라지는" 깜빡임을 막는다. reveal 시작 시 hover 해제.
-  useChartReveal(
-    (p) => {
-      progressRef.current = p;
-      if (p < 1) hoveredRef.current = -1;
-      redraw();
-    },
-    [sessionKey],
-    600,
-  );
-
-  // turns 변경 → 즉시 redraw(reveal 재생 없이). reveal 진행 중(progress<1)이면 reveal 콜백이 최신 turns 를
-  //   그리므로 중복 그리기를 피한다(progress>=1 일 때만 redraw).
-  useEffect(() => {
-    if (progressRef.current >= 1) redraw();
-  }, [turns, compactions, redraw]);
+  // 세션을 바꾸면 앞 세션에서 짚던 점을 놓는다.
+  useBeforePaint(() => { hoveredRef.current = -1; }, [sessionKey]);
+  // 그리기 전에 완성된 모습으로 그린다 — 세션을 열 때마다 빈 칸에서 다시 드러나면 내용이 사라졌다 돌아오는 것으로 보인다.
+  useBeforePaint(() => redraw(), [redraw]);
 
   const handleMouseMove = useCallback((e: ReactMouseEvent<HTMLCanvasElement>) => {
     const render = renderRef.current;
@@ -296,7 +260,6 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
       return;
     }
     hoveredRef.current = idx;
-    progressRef.current = 1; // 호버는 reveal 완료 후 — 항상 완성 상태로 그림
     canvas.style.cursor = idx >= 0 ? 'crosshair' : '';
     redraw();
     if (idx >= 0) {
