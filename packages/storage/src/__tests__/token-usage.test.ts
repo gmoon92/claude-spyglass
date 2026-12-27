@@ -172,7 +172,7 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     expect(getTokenUsageTotals(db, now - HOUR, now + HOUR).requests).toBe(3);
   });
 
-  it('공유 목록을 기간별로 걸러도 따로 계산한 값과 같다', () => {
+  it('공유하는 행을 기간별로 걸러도 따로 계산한 값과 같다', () => {
     const now = Date.now();
     hook('hookonly', 'tool_call', now - 30 * HOUR, 'msg_old', u);
     hook('hookonly', 'tool_call', now - 2 * HOUR, 'msg_new', { ...u, cr: 300 });
@@ -182,6 +182,35 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     expect([today.requests, yesterday.requests, all.requests]).toEqual([1, 1, 2]);
     expect(today.tokens_total).toBe(311);
     expect(yesterday.tokens_total).toBe(111);
+  });
+
+  it('같은 질문은 직전에 무엇을 물었든 답이 같다 — 프록시를 거쳤는지는 묻는 기간의 기록으로만 정한다', () => {
+    const now = Date.now();
+    // 닷새 전·40시간 전에는 프록시를 거쳤고 최근 24시간에는 훅 기록만 있다. 응답 하나는 24시간 경계에 걸친다.
+    proxy('proxied', now - 120 * HOUR, u);
+    proxy('hookonly', now - 40 * HOUR, u);
+    hook('proxied', 'tool_call', now - 2 * HOUR, 'msg_a', { ...u, cr: 200 });
+    hook('hookonly', 'tool_call', now - 3 * HOUR, 'msg_b', { ...u, cr: 300 });
+    createSession(db, { id: 'edge', project_name: 'hub', started_at: 1 });
+    hook('edge', 'tool_call', now - 25 * HOUR, 'msg_c', { ...u, cr: 400 });
+    hook('edge', 'tool_call', now - 23 * HOUR, 'msg_c', { ...u, cr: 400 });
+    const ASK: Record<string, () => number> = {
+      all: () => getTokenUsageTotals(db).tokens_total,
+      until: () => getTokenUsageTotals(db, undefined, now - 30 * HOUR).tokens_total,
+      week: () => getTokenUsageTotals(db, now - 168 * HOUR, now).tokens_total,
+      day: () => getTokenUsageTotals(db, now - 24 * HOUR, now).tokens_total,
+      yesterday: () => getTokenUsageTotals(db, now - 48 * HOUR, now - 24 * HOUR).tokens_total,
+    };
+    /** 쓰기 하나로 공유하는 행을 버린 뒤 묻는다. */
+    const alone = (name: string) => { db.run("UPDATE sessions SET started_at = started_at WHERE id = 'edge'"); return ASK[name](); };
+    const expected = Object.fromEntries(Object.keys(ASK).map((name) => [name, alone(name)]));
+    expect(expected.day).toBe(211 + 311 + 411);
+    for (const first of Object.keys(ASK)) {
+      for (const then of Object.keys(ASK)) {
+        alone(first);
+        expect(`${first} → ${then}: ${ASK[then]()}`).toBe(`${first} → ${then}: ${expected[then]}`);
+      }
+    }
   });
 
   it('성능: 1만 2천 행에서 대시보드 4번 호출(요약·24시간 오늘·어제·캐시)이 행을 한 번만 올린다', () => {

@@ -20,9 +20,10 @@
  *
  *   의존성: requests(Hot) + archive 원행(loadArchivedRequestRows), proxy_requests(보관 이주 대상 아님 — 원행 유지).
  *
- *   한 번 계산 공유: 대시보드 한 화면이 요약·24시간 카드(오늘·어제)·캐시 카드로 같은 행을 4번 올리던 것을 막는다.
- *   호출 목록(UsageCall[])을 DB 연결마다 잠깐(SHARE_TTL_MS) 들고 있고, 그 사이 이 연결의 쓰기(total_changes)가
- *   없으면 같은 목록을 기간으로 걸러 쓴다. 기간이 열린 끝(현재 근처)이면 최근 48시간까지 넓혀 한 번에 올린다.
+ *   한 번 읽어 공유: 대시보드 한 화면이 요약·24시간 카드(오늘·어제)·캐시 카드로 같은 행을 4번 올리던 것을 막는다.
+ *   읽은 행을 DB 연결마다 잠깐(SHARE_TTL_MS) 들고 있고, 그 사이 쓰기(changeMark)가 없으면 묻는 기간의 행만 걸러
+ *   쓴다. 최근 48시간까지 넓혀 한 번에 올린다. 공유하는 것은 행이지 센 결과가 아니다 — '프록시를 거친 세션인가' 와
+ *   중복 제거는 늘 묻는 기간의 행으로만 정한다. 그래야 직전에 무엇을 물었든 같은 질문의 답이 같다.
  *   세션 목록의 무게(getSessionUsageWeights)는 이 목록을 쓰지 않고 보이는 세션만 읽는다(scanSessionCalls).
  *
  *   호출 흐름:
@@ -103,11 +104,14 @@ function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string
   return { sql: conds.length ? conds.join(' AND ') : '1=1', params };
 }
 
+/** 집계의 원래 행 — 호출 목록은 toCalls 가 만든다. */
+interface UsageRows { proxy: ProxyRow[]; hooks: HookRow[] }
+
 /**
- * 기간 안의 API 호출 목록 — 프록시 실측 + 프록시 없는 세션의 훅 추정(중복 제거). 시각 오름차순.
- * 프로젝트 범위는 여기서 거르지 않는다(공유 목록이라) — collectCalls 가 sessionId 로 거른다.
+ * 기간 안의 프록시 행과 훅 행. 전체 기간이면 훅 행은 프록시 기록이 없는 세션의 것만 읽는다.
+ * 프로젝트 범위는 여기서 거르지 않는다(공유하는 행이라) — collectCalls 가 sessionId 로 거른다.
  */
-function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
+function scanRows(db: Database, fromTs?: number, toTs?: number): UsageRows {
   const pr = rangeClause('timestamp', fromTs, toTs);
   const proxyRows = db.query(`
     SELECT ${PROXY_CALL_COLUMNS}
@@ -141,11 +145,11 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
         WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
         ORDER BY timestamp DESC, rowid
       `).all(...hr.params) as HookRow[];
-  return toCalls(proxyRows, [...hot, ...archivedHookRows(db, { fromTs, toTs })]);
+  return { proxy: proxyRows, hooks: [...hot, ...archivedHookRows(db, { fromTs, toTs })] };
 }
 
 /**
- * 세션 몇 개의 API 호출 목록(보관 기록 전체) — scanCalls 를 이 세션들로 거른 것과 같다.
+ * 세션 몇 개의 API 호출 목록(보관 기록 전체) — 전체 기간의 collectCalls 를 이 세션들로 거른 것과 같다.
  * 목록 한 화면을 위해 기록 전체를 훑지 않는다. 두 쿼리 모두 091 의 덮는 색인만 읽는다.
  */
 function scanSessionCalls(db: Database, sessionIds: string[]): UsageCall[] {
@@ -237,7 +241,7 @@ function dedupeHookRows(rows: HookRow[]): HookRow[] {
   return out;
 }
 
-/** 공유 목록을 들고 있는 시간. 이 안에서도 이 연결의 쓰기가 있으면 새로 올린다. */
+/** 공유 목록을 들고 있는 시간. 이 안에서도 쓰기가 있으면 새로 올린다. */
 const SHARE_TTL_MS = 5_000;
 /**
  * 시작을 최근 이만큼까지 넓혀 올린다 — 24시간 카드의 '어제 같은 시간'(48시간 전부터)까지 한 번에.
@@ -245,37 +249,49 @@ const SHARE_TTL_MS = 5_000;
  */
 const SHARE_WIDEN_MS = 49 * HOUR_MS;
 
-interface SharedCalls { fromTs: number | undefined; builtAt: number; changes: number; calls: UsageCall[] }
-const shared = new WeakMap<Database, SharedCalls>();
+interface SharedRows {
+  fromTs: number | undefined; builtAt: number; changes: string; rows: UsageRows;
+  /** 이 행으로 이미 센 기간 — 한 화면의 여러 카드가 같은 기간을 묻는다. */
+  counted: Map<string, UsageCall[]>;
+}
+const shared = new WeakMap<Database, SharedRows>();
 
-function totalChanges(db: Database): number {
-  const row = db.query('SELECT total_changes() AS c').get() as { c: number } | null;
-  return row?.c ?? 0;
+/** 이 연결의 쓰기 수와 다른 연결이 쓴 표시(data_version) — 읽기만 하는 연결(server 의 조회 Worker)은 앞의 것이 늘 0 이다. */
+function changeMark(db: Database): string {
+  const row = db.query('SELECT total_changes() AS own, (SELECT data_version FROM pragma_data_version) AS others').get() as { own: number; others: number };
+  return `${row.own}|${row.others}`;
 }
 
 /**
- * 기간 안의 API 호출 목록(공유). 들고 있는 목록이 기간 시작을 덮고, 시간·쓰기 조건이 맞으면 걸러 쓴다.
- * 목록은 만든 시각까지의 행이라, 그 뒤 to 가 미래여도 새 행이 없다는 것은 total_changes 로 확인한다.
+ * 기간 안의 API 호출 목록 — 프록시 실측 + 프록시 없는 세션의 훅 추정(중복 제거), 시각 오름차순.
+ * 들고 있는 행이 기간 시작을 덮고, 시간·쓰기 조건이 맞으면 그 행을 걸러 쓴다. 행은 읽은 시각까지의 것이라,
+ * 그 뒤 to 가 미래여도 새 행이 없다는 것은 changeMark 로 확인한다.
  */
 function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): UsageCall[] {
   const now = Date.now();
-  const changes = totalChanges(db);
+  const changes = changeMark(db);
   let entry = shared.get(db);
+  // 전체 기간으로 읽은 행에는 프록시를 거친 세션의 훅 행이 없다 — 전체를 물을 때만 쓴다.
   const covers = entry
     && now - entry.builtAt < SHARE_TTL_MS
     && entry.changes === changes
-    && (entry.fromTs === undefined || (fromTs !== undefined && fromTs >= entry.fromTs));
+    && (entry.fromTs === undefined ? fromTs === undefined && toTs === undefined : fromTs !== undefined && fromTs >= entry.fromTs);
   if (!covers) {
-    // 시작을 넓히고 끝은 열어 둔다 — 같은 화면의 다른 기간(오늘·어제·요약)이 이 목록을 함께 쓴다.
+    // 시작을 넓히고 끝은 열어 둔다 — 같은 화면의 다른 기간(오늘·어제·요약)이 이 행을 함께 쓴다.
     const scanFrom = fromTs === undefined ? undefined : Math.min(fromTs, now - SHARE_WIDEN_MS);
-    entry = { fromTs: scanFrom, builtAt: now, changes, calls: scanCalls(db, scanFrom, undefined) };
-    shared.set(db, entry);
+    entry = { fromTs: scanFrom, builtAt: now, changes, rows: scanRows(db, scanFrom, fromTs === undefined ? toTs : undefined), counted: new Map() };
+    // 시작 없이 끝만 있는 기간의 행은 다른 물음에 쓸 수 없다.
+    if (fromTs !== undefined || toTs === undefined) shared.set(db, entry);
   }
-  const calls = entry!.calls;
-  if (fromTs === undefined && toTs === undefined && !scope) return calls;
+  const key = `${fromTs}|${toTs}`;
+  let calls = entry!.counted.get(key);
+  if (!calls) {
+    const inRange = (r: { timestamp: number }): boolean => (fromTs === undefined || r.timestamp >= fromTs) && (toTs === undefined || r.timestamp <= toTs);
+    calls = toCalls(entry!.rows.proxy.filter(inRange), entry!.rows.hooks.filter(inRange));
+    entry!.counted.set(key, calls);
+  }
   // 프로젝트 범위 — 세션을 모르는 프록시 행은 어느 프로젝트인지 몰라 뺀다(inScope).
-  return calls.filter((c) => (fromTs === undefined || c.timestamp >= fromTs) && (toTs === undefined || c.timestamp <= toTs)
-    && inScope(scope, c.sessionId));
+  return scope ? calls.filter((c) => inScope(scope, c.sessionId)) : calls;
 }
 
 function callTotal(c: UsageCall): number {
@@ -597,7 +613,8 @@ export function getUsageToday(db: Database, now: number = Date.now(), scope: Pro
   let tokens = 0;
   const todaySessions = new Set<string>();
   const todayBySession = new Map<string, { weight: number; tokens: number }>();
-  for (const c of scanCalls(db, dayStart, now)) {
+  const rows = scanRows(db, dayStart, now);
+  for (const c of toCalls(rows.proxy, rows.hooks)) {
     if (!inScope(scope, c.sessionId)) continue;
     const w = usageWeight(c);
     const total = callTotal(c);
