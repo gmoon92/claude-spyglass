@@ -20,7 +20,7 @@
 //     행 클릭/재중심(onRecenter)으로 activeRow 갱신(loadFlow re-fetch 동치).
 //
 // tools 탭 결선(vanilla→React 배선 완료):
-//   - 도구 통계 매트릭스: fetchProjectToolStats(meta-docs colocated) → toolStats state → MetaDocsToolStats 주입.
+//   - 도구 통계 매트릭스: useToolStats(meta-docs, 지난 값은 view-store) → MetaDocsToolStats 주입.
 //     탭 진입('tools')/프로젝트 변경 시 AbortController fetch(원본 loadProjectToolStats onActivate:311 동치).
 //     정렬은 컨트롤드(toolSort + nextToolSort — tool-stats-sort SSoT).
 //   - 좌측 요약 카드: MetaDocsSummaryCards(사용/미사용/orphan + behavior mini-bar). 카탈로그 rows 에서 파생
@@ -44,15 +44,12 @@ import {
   useBlockedRuns,
   MetaDocsSummaryCards,
   MetaDocsBehaviorBars,
-  fetchProjectToolStats,
+  useToolStats,
   fetchSubagentModels,
   summarizeAgentModels,
   summarizeAgentTokens,
-  type AgentModels,
-  type AgentTokens,
   nextSort,
   DEFAULT_SORT,
-  applyDisplayFilter,
   computeRowCounts,
   countMetaDocsByProject,
   filterMetaDocsByProject,
@@ -69,7 +66,6 @@ import { useMetaDocsPanelResize } from '../features/browse/use-panel-resize';
 import {
   nextSort as nextToolSort,
   DEFAULT_SORT as DEFAULT_TOOL_SORT,
-  type ToolStatRow,
   type ToolStatsSortKey,
   type SortDir as ToolSortDir,
 } from '../features/dashboard/tool-stats-sort';
@@ -174,7 +170,10 @@ export function MetaDocsLayout(): ReactElement {
     [tBase],
   );
   // 라우팅/스코프 SSoT — app-store.
-  const metaSubTab = useAppStore((s) => s.metaSubTab);
+  // 탭은 그리는 중에 주소에서 정한다 — store 를 effect 로 맞춘 뒤 읽으면 /docs/tools 로 열 때 [문서] 가 한 번 보였다 바뀐다.
+  const { pathname } = useLocation();
+  const onToolsPath = pathname === TOOLS_PATH;
+  const metaSubTab = onToolsPath ? 'tools' : 'docs';
   const setMetaSubTab = useAppStore((s) => s.setMetaSubTab);
   const selectedProject = useAppStore((s) => s.selectedProject);
   const setSelectedProject = useAppStore((s) => s.setSelectedProject);
@@ -205,10 +204,12 @@ export function MetaDocsLayout(): ReactElement {
   // 조건(열쇠)으로 그리는 중에 정한다 — effect 에서 켜면 그 전 한 프레임 동안 빈 표와 0 이 보인다(검증 DH-5).
   const [catalogReadFor, setCatalogReadFor] = useState<string | null>(null);
   const catalogLoading = keptRows === undefined && catalogReadFor !== rowsView;
-  // 에이전트 행 실제 모델 칩(F4) — /api/stats/subagents. 실패·로딩 중엔 null(칩 없음).
-  const [agentModels, setAgentModels] = useState<AgentModels | null>(null);
-  // 에이전트 행 하위 작업 실사용 토큰(M-6) — 같은 /api/stats/subagents 응답에서 파생.
-  const [agentTokens, setAgentTokens] = useState<AgentTokens | null>(null);
+  // 에이전트 행 실제 모델 칩(F4)·하위 작업 실사용 토큰(M-6) — /api/stats/subagents 한 응답에서 파생. 지난 값부터 보여 칸이 늦게 차지 않는다.
+  //   받은 적이 없으면 null(칩 없음).
+  const agentsView = viewKey('subagents', rangeKey(activeRange), selectedProject);
+  const [keptAgents, putAgents] = useKept<Awaited<ReturnType<typeof fetchSubagentModels>>>(agentsView);
+  const agentModels = useMemo(() => (keptAgents ? summarizeAgentModels(keptAgents) : null), [keptAgents]);
+  const agentTokens = useMemo(() => (keptAgents ? summarizeAgentTokens(keptAgents) : null), [keptAgents]);
 
   // 카탈로그 컨트롤 — 원본 모듈 state(meta-docs-view.js:46) 동치(레이아웃 로컬).
   const [type, setType] = useState<TypeFilter>('all');
@@ -234,15 +235,10 @@ export function MetaDocsLayout(): ReactElement {
   const [refreshKey, setRefreshKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
   // 왼쪽 프로젝트 목록 — 기간과 무관하게 전체(null)로 받는다. 예전엔 목록만 쓰려고 홈 숫자 묶음(/api/dashboard, 전체 기간)을 불렀다.
-  const { projects } = useProjects(null, resyncs + refreshKey);
+  const { projects, projectsLoading } = useProjects(null, resyncs + refreshKey);
 
-  // tools 탭 도구 통계 — null=미로드(빈 매트릭스). 정렬은 컨트롤드(원본 tool-stats.js 전역 폐기).
-  const [toolStats, setToolStats] = useState<ToolStatRow[] | null>(null);
-  const [toolsLoading, setToolsLoading] = useState(false);
-  // 도구 통계 읽지 못함 — 0건과 나눠 '불러오기 실패 + 다시 시도'(기획 결정 msg_1b7ebdf0b7b7). toolsRetry 로 다시 읽는다.
-  const [toolsFailed, setToolsFailed] = useState(false);
-  const [toolsRetry, setToolsRetry] = useState(0);
-  const retryTools = useCallback(() => setToolsRetry((n) => n + 1), []);
+  // tools 탭 도구 통계 — 다시 들어오면 지난 값부터(use-tool-stats). 정렬은 컨트롤드(원본 tool-stats.js 전역 폐기).
+  const tools = useToolStats(metaSubTab === 'tools', selectedProject, activeRange);
   const [toolSort, setToolSort] = useState<{ key: ToolStatsSortKey; dir: ToolSortDir }>(DEFAULT_TOOL_SORT);
   // 도구 탭 맨 위 '막힌 곳' 카드(5.2 C8) — 도구 탭이고 프로젝트를 골랐을 때만 읽는다. 상태 넷은 카드가 가른다.
   const blocked = useBlockedRuns(metaSubTab === 'tools' ? selectedProject : null);
@@ -312,11 +308,9 @@ export function MetaDocsLayout(): ReactElement {
   //   닫기·Esc 는 /docs. 문서 행을 누르면 그래프 중심도 그 문서로 옮긴다.
   const docsHealth = useDocsHealth({ from: flowRange.from, to: flowRange.to, project: selectedProject }, rangeKey(activeRange));
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const detailDocId = docIdFromPath(pathname);
   // [문서]/[도구] 탭의 출처는 주소 — /docs/tools 면 [도구], 그 밖(/docs·/docs/:id 상세)은 [문서](5.1 C9).
   //   예전엔 탭이 store 에만 있어 /docs/tools 로 열어도 [문서] 였고, [도구] 를 눌러도 주소가 /docs 그대로였다.
-  const onToolsPath = pathname === TOOLS_PATH;
   useEffect(() => {
     const want = onToolsPath ? 'tools' : 'docs';
     if (useAppStore.getState().metaSubTab !== want) setMetaSubTab(want);
@@ -359,13 +353,6 @@ export function MetaDocsLayout(): ReactElement {
     if (opener?.isConnected) requestAnimationFrame(() => opener.focus({ preventScroll: true }));
   }, [navigate]);
   const openHealthDocById = useCallback((id: number) => navigate(docDetailPath(id)), [navigate]);
-
-  // 카탈로그 테이블 렌더 여부(MetaDocsCatalog 가 표시필터 적용 후 행이 있으면 <table>, 없으면 empty-state).
-  //   col-resize 결선기(MetaCatalogColResize)는 테이블이 실제 존재할 때만 마운트해야 핸들이 thead 에 붙는다.
-  const catalogHasRows = useMemo(
-    () => applyDisplayFilter(typeFiltered, display).length > 0,
-    [typeFiltered, display],
-  );
 
   const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
   const live = useLivePace(feedHeadId, '', CATALOG_MIN_GAP_MS);
@@ -418,13 +405,12 @@ export function MetaDocsLayout(): ReactElement {
     void readRereadingStale(
       (onNote) => fetchSubagentModels({ project: selectedProject, from: range.from, to: range.to, signal: ctrl.signal, onNote }),
       (list) => {
-        setAgentModels(summarizeAgentModels(list));
-        setAgentTokens(summarizeAgentTokens(list));
+        if (list.length > 0 || !readView(agentsView)) putAgents(list); // 실패도 빈 배열로 온다 — 보던 것을 지우지 않는다
       },
       ctrl.signal,
     );
     return () => ctrl.abort();
-  }, [selectedProject, refreshKey, activeRange]);
+  }, [selectedProject, refreshKey, activeRange, agentsView, putAgents]);
 
   // ── 카탈로그/랭킹 SSE 라이브 갱신(BrowseLayout 차트 라이브 갱신:417 선례 차용) ──
   //   진행 중 새 도구 호출이 SSE(new_request)로 도착하면(feed prepend) 카탈로그 rows 를 간격을 두고 재조회한다.
@@ -449,30 +435,6 @@ export function MetaDocsLayout(): ReactElement {
     });
     return () => ctrl.abort();
   }, [live.tick, beginRead, resyncs, selectedProject, activeRange, includeDeleted, putRows]);
-
-  // tools 탭 도구 통계 population — 원본 tool-stats.js loadProjectToolStats(view.js:311 onActivate).
-  //   탭 진입('tools') / 프로젝트 변경 시 재조회(전체 기간 — 카탈로그 fetch 와 동형, range 미부착).
-  //   AbortController 로 in-flight 취소. project null(전체) → fetcher 가 전체 도구 통계를 부른다(P3).
-  useEffect(() => {
-    if (metaSubTab !== 'tools') return;
-    const ctrl = new AbortController();
-    const { signal } = ctrl;
-    setToolsLoading(true);
-    (async () => {
-      const range = rangeToParams(activeRange);
-      const rows = await fetchProjectToolStats({ project: selectedProject, from: range.from, to: range.to, signal });
-      if (signal.aborted) return;
-      setToolsFailed(rows === null);
-      setToolStats(rows);
-    })()
-      .catch(() => {
-        /* fetcher 가 실패를 null 로 준다 — 여기까지 오는 예외는 없다. */
-      })
-      .finally(() => {
-        if (!signal.aborted) setToolsLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [selectedProject, metaSubTab, activeRange, toolsRetry]);
 
   // 핸들러 — useCallback 으로 안정화해 memo 된 자식(MetaDocsCatalog/MetaDocsToolStats/MetaDocsFilterBar)의
   //   shallow 비교를 보존한다(검색 키 입력 등 셸 재렌더가 자식 재렌더로 번지지 않게 함, C3).
@@ -588,6 +550,7 @@ export function MetaDocsLayout(): ReactElement {
                   projects={projects}
                   selectedProject={selectedProject}
                   metaCounts={metaCounts}
+                  loading={projectsLoading}
                   onSelectProject={(p) => setSelectedProject(p)}
                 />
               </tbody>
@@ -615,7 +578,7 @@ export function MetaDocsLayout(): ReactElement {
         {/* behavior 랭킹 mini-bar(원본 #metaDocsToolStats / cardToolCategories, :274) — grid row4(auto).
             선택 프로젝트의 문서별 invocations 랭킹(projectFiltered 주입 — 다른 프로젝트 동명 문서 혼입 차단).
             요약 카드와 별도 컨테이너여야 가로폭 전체를 써 막대가 노출된다. 사용 문서 0건이면 미렌더(트랙 0px). */}
-        <MetaDocsBehaviorBars rows={projectFiltered} />
+        <MetaDocsBehaviorBars rows={projectFiltered} loading={catalogLoading} />
       </aside>
 
       {/* ── metaDocsRoot(원본 :779) — Behavior Definitions 카탈로그 컨테이너(grid-column 2/3 — 레일은 셸로 갔다). ── */}
@@ -741,13 +704,8 @@ export function MetaDocsLayout(): ReactElement {
               healthDocs={docsHealth.data?.overview?.docs ?? null}
               interruptsSince={docsHealth.data?.overview?.interrupts_since ?? null}
             />
-            {/* col-resize 결선기 — 테이블이 실제 존재할 때만 마운트(catalogHasRows key 로 등장 시 재부착). */}
-            {catalogHasRows ? (
-              <MetaCatalogColResize
-                key={`metadocs-colresize-${String(catalogHasRows)}`}
-                tableRef={catalogTableRef}
-              />
-            ) : null}
+            {/* col-resize 결선기 — 표 머리는 늘 있으므로 처음부터 붙인다(값이 올 때 열 폭이 바뀌지 않는다). */}
+            <MetaCatalogColResize tableRef={catalogTableRef} />
             </div>
             <DocsHealthFlowSection
               activeRow={flowRow}
@@ -799,7 +757,7 @@ export function MetaDocsLayout(): ReactElement {
           {showTools ? (
             <>
               <MetaDocsBlockedCard project={selectedProject} runs={blocked.runs} loading={blocked.loading} failed={blocked.failed} onRetry={blocked.retry} />
-              <MetaDocsToolStats stats={toolStats} sort={toolSort} onSort={onToolSort} loading={toolsLoading} failed={toolsFailed} onRetry={retryTools} />
+              <MetaDocsToolStats stats={tools.stats} sort={toolSort} onSort={onToolSort} loading={tools.loading} failed={tools.failed} onRetry={tools.retry} />
             </>
           ) : null}
         </div>
