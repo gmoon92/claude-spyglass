@@ -45,6 +45,7 @@ import { registerServedEndpoints } from '@spyglass/types';
 import { startMaintenanceSchedule, stopMaintenanceSchedule } from './maintenance';
 import { startCollectionGapTracker, stopCollectionGapTracker } from './collection-gap';
 import { startPromptOriginBackfill } from '../hook/prompt-origin-backfill';
+import { startToolCallsSync } from './tool-calls-sync';
 import { startBashCommandBackfill } from '../hook/bash-command-backfill';
 import { startSlashCommandBackfill } from '../hook/slash-command-backfill';
 import { warmDocsHealth } from '../routes/docs-health';
@@ -176,6 +177,12 @@ export function startServer(options: {
   {
     const target = db;
     startPromptOriginBackfill(target.instance, getActiveKey(), () => target === db);
+  }
+
+  // Migration 092: 도구 집계용 좁은 사본에 지난 행을 배경에서 채우고(최신부터라 24시간 화면이 먼저 빨라진다), 하루 한 번 원본과 견준다.
+  {
+    const target = db;
+    startToolCallsSync(target.instance, () => target === db);
   }
 
   // Migration 082: 이전 Bash 행의 원문 명령을 배경에서 채운다 — 문서 건강 계산이 행마다 payload 를 읽지 않게. 시작을 막지 않는다.

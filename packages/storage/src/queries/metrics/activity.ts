@@ -12,6 +12,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { ACTIVE_REQUEST_FILTER_SQL } from '../request';
+import { toolCallSource } from '../request/tool-calls';
 import { buildTimeWindow } from './_shared';
 import type {
   ActivityHeatmapRow,
@@ -163,16 +164,13 @@ export function getToolCategoryRawCounts(
   toTs?: number
 ): ToolCategoryRawRow[] {
   const params: number[] = [];
-  const conds = [
-    "type = 'tool_call'",
-    'tool_name IS NOT NULL',
-    "(event_type IS NULL OR event_type = 'tool')",
-  ];
+  const source = toolCallSource(db, fromTs);
+  const conds = [source.where, 'tool_name IS NOT NULL'];
   conds.push(...buildTimeWindow('timestamp', fromTs, toTs, params));
 
   return db.query(`
     SELECT tool_name, COUNT(*) AS request_count
-    FROM requests
+    FROM ${source.table}
     WHERE ${conds.join(' AND ')}
     GROUP BY tool_name
   `).all(...params) as ToolCategoryRawRow[];

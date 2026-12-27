@@ -192,6 +192,8 @@ export {
   getAvgPromptDurationMs,
   getStripStats,
   getP95DurationMs,
+  backfillToolCalls,
+  checkToolCalls,
   getCacheStats,
   getTokenUsageTotals,
   getTokenUsageHourly,

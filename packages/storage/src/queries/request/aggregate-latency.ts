@@ -15,6 +15,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { loadArchivedRequestRows } from './read';
+import { toolCallSource } from './tool-calls';
 import { inScope, scopeSql, type ProjectScope } from '../project-scope';
 
 /**
@@ -30,13 +31,20 @@ export function computeP95(rows: Array<{ duration_ms: number }>): number {
 }
 
 /**
- * 실행 시간 집계의 FROM 절. 전체 기간이면 실행 시간만 든 부분 색인을 지정한다 — 플래너는 (type, event_type) 색인을 골라
- * 행마다 테이블을 다시 읽는다(10만 행에 75ms, 지정하면 5ms). 기간·프로젝트 조건이 있으면 그 열이 색인에 없어 플래너에 맡긴다.
- * WHERE 에 type='tool_call' AND event_type='tool' AND duration_ms > 0 이 있어야 한다.
+ * 완료된 도구 행(event_type='tool')을 읽을 표와 조건.
+ *  - 전체 기간의 실행 시간: 실행 시간만 든 부분 색인을 지정한다. 플래너에 맡기면 (type, event_type) 색인을 골라 행마다
+ *    테이블을 다시 읽는다(10만 행에 75ms, 지정하면 5ms). 좁은 사본보다도 작다.
+ *  - 그 밖: 물은 기간이 다 채워졌으면 좁은 사본(tool_calls), 아니면 requests.
  */
-export function toolDurationSource(fromTs?: number, toTs?: number, scope?: ProjectScope | null): string {
-  const allRows = fromTs === undefined && toTs === undefined && !scope;
-  return allRows ? 'requests INDEXED BY idx_requests_tool_duration_partial' : 'requests';
+export function doneToolSource(
+  db: Database, opts: { fromTs?: number; toTs?: number; scope?: ProjectScope | null; withDuration: boolean },
+): { from: string; where: string } {
+  const done = `event_type = 'tool'${opts.withDuration ? ' AND duration_ms > 0' : ''}`;
+  if (opts.withDuration && opts.fromTs === undefined && opts.toTs === undefined && !opts.scope) {
+    return { from: 'requests INDEXED BY idx_requests_tool_duration_partial', where: `type = 'tool_call' AND ${done}` };
+  }
+  const source = toolCallSource(db, opts.fromTs);
+  return { from: source.table, where: `${source.where} AND ${done}` };
 }
 
 /**
@@ -79,12 +87,8 @@ export function getAvgPromptDurationMs(
   toTs?: number,
   scope?: ProjectScope | null,
 ): number {
-  const conditions: string[] = [
-    "type = 'tool_call'",
-    "event_type = 'tool'",
-    'duration_ms > 0',
-    'duration_ms < 600000',
-  ];
+  const source = doneToolSource(db, { fromTs, toTs, scope, withDuration: true });
+  const conditions: string[] = [source.where, 'duration_ms < 600000'];
   const params: (number | string)[] = [];
 
   if (fromTs !== undefined) { conditions.push('timestamp >= ?'); params.push(fromTs); }
@@ -94,7 +98,7 @@ export function getAvgPromptDurationMs(
   // Hot: AVG 대신 SUM/COUNT로 받아 archive와 가법 합산 후 평균(교차 평균 오류 방지).
   const hot = db.query(`
     SELECT COALESCE(SUM(duration_ms), 0) AS s, COUNT(*) AS c
-    FROM ${toolDurationSource(fromTs, toTs, scope)}
+    FROM ${source.from}
     WHERE ${conditions.join(' AND ')}
   `).get(...params) as { s: number; c: number };
 
@@ -114,11 +118,8 @@ export function getP95DurationMs(
   toTs?: number,
   scope?: ProjectScope | null,
 ): number {
-  const conditions: string[] = [
-    "type = 'tool_call'",
-    "event_type = 'tool'",
-    'duration_ms > 0',
-  ];
+  const source = doneToolSource(db, { fromTs, toTs, scope, withDuration: true });
+  const conditions: string[] = [source.where];
   const params: (number | string)[] = [];
 
   if (fromTs !== undefined) { conditions.push('timestamp >= ?'); params.push(fromTs); }
@@ -127,7 +128,7 @@ export function getP95DurationMs(
 
   const rows = db.query(`
     SELECT duration_ms
-    FROM ${toolDurationSource(fromTs, toTs, scope)}
+    FROM ${source.from}
     WHERE ${conditions.join(' AND ')}
   `).all(...params) as Array<{ duration_ms: number }>;
 

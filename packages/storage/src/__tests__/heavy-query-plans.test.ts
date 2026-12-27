@@ -3,6 +3,7 @@
  *
  * 함수가 실제로 내는 SQL 을 가로채 EXPLAIN QUERY PLAN 으로 확인한다. 2.8GB 운영 사본에서 잰 값:
  *  - 실행 시간 P95·평균: 행마다 테이블을 다시 읽어 75·56ms → 부분 색인만 읽어 5·3ms
+ *  - 도구별 통계·실행 시간(기간): 파일 캐시가 비면 7일에 2.3초·2.0초 → 좁은 사본(092)만 읽어 0.16초·0.07초
  *  - 컨텍스트 사용률: 모든 턴의 첫 프록시 행을 만들어 285ms → 세션마다 마지막 턴만 찾아 3ms
  *  - 메타 문서 사용량의 직접 호출: 시각 색인으로 요청 전체를 읽음 → slash_command 부분 색인
  * 파일 캐시가 빈 3GB 운영 사본에서 잰 값(행마다 본문을 디스크에서 찾는다):
@@ -15,6 +16,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { getAvgPromptDurationMs, getP95DurationMs } from '../queries/request/aggregate-latency';
+import { getToolStats } from '../queries/request/aggregate-tool';
 import { getStripStats } from '../queries/request/aggregate-strip';
 import { getSessionContextUsage } from '../queries/metrics/usage';
 import { listMetaDocsWithUsage } from '../queries/meta-document';
@@ -56,6 +58,13 @@ function explain(sql: string, params: never[]): string {
 }
 
 describe('되풀이 집계의 실행 계획', () => {
+  it('도구별 통계와 실행 시간은 좁은 사본에서 물은 기간만 읽는다', () => {
+    for (const run of [getP95DurationMs, getAvgPromptDurationMs, getStripStats]) {
+      expect(planOf((d) => run(d, 1), 'duration_ms > 0')).toBe('SEARCH tool_calls USING PRIMARY KEY (timestamp>?)');
+    }
+    expect(planOf((d) => getToolStats(d, 5, 1), 'call_count')).toContain('SEARCH tool_calls USING PRIMARY KEY (timestamp>?)');
+  });
+
   it('전체 기간 실행 시간은 부분 색인만 읽는다', () => {
     for (const run of [getP95DurationMs, getAvgPromptDurationMs, getStripStats]) {
       expect(planOf((d) => run(d), 'duration_ms > 0')).toContain('idx_requests_tool_duration_partial');

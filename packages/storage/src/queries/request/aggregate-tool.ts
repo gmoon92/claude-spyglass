@@ -21,6 +21,7 @@ import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
 import { scopeSql, type ProjectScope } from '../project-scope';
 import { countFailuresBy, getToolFailures, type ToolFailureFilter } from './tool-failure';
+import { toolCallSource } from './tool-calls';
 import { CALL_TOKENS_COLUMN, DEDUP_TOKEN_AVG, DEDUP_TOKEN_SUM, responseRank } from './response-key';
 
 /** 도구별 통계 (tool_call 타입만, tool_name 단위 집계) */
@@ -84,7 +85,8 @@ export function getToolStats(
   toTs?: number,
   scope?: ProjectScope | null,
 ): ToolStats[] {
-  const conditions: string[] = ["type = 'tool_call'", 'tool_name IS NOT NULL', "(event_type IS NULL OR event_type = 'tool')"];
+  const source = toolCallSource(db, fromTs || undefined);
+  const conditions: string[] = [source.where, 'tool_name IS NOT NULL'];
   const params: (number | string)[] = [];
 
   if (fromTs) { conditions.push('timestamp >= ?'); params.push(fromTs); }
@@ -97,7 +99,7 @@ export function getToolStats(
     WITH base AS (
       SELECT tool_name, ${CALL_TOKENS_COLUMN}, tokens_confidence, duration_ms,
              ${responseRank('tool_name')} AS resp_rn
-      FROM requests
+      FROM ${source.table}
       WHERE ${conditions.join(' AND ')}
     )
     SELECT
@@ -185,6 +187,16 @@ const PROJECT_TOOL_LABEL_EXPR = `
   END
 `.trim();
 
+/** 도구가 아니면서 event_type 이 비었거나 'tool' 인 행이 있는가 — OR 로 묶으면 색인에서 그 type 의 행을 모두 훑어 나눠 찾는다. */
+function hasUntaggedNonToolRows(db: Database): boolean {
+  return db.query(`
+    SELECT 1 FROM requests WHERE type IN ('prompt', 'system', 'response') AND event_type IS NULL
+    UNION ALL
+    SELECT 1 FROM requests WHERE type IN ('prompt', 'system', 'response') AND event_type = 'tool'
+    LIMIT 1
+  `).get() !== null;
+}
+
 /**
  * 프로젝트 범위 도구별 성능 통계 (Feature meta-docs-tool-stats ADR-004).
  *
@@ -230,12 +242,16 @@ export function getProjectToolStats(
   if (fromTs) params.push(fromTs);
   if (toTs)   params.push(toTs);
 
+  const source = toolCallSource(db, fromTs || undefined);
+  // 전체 토큰은 도구가 아닌 행도 센다. 지금 훅은 그런 행을 event_type 없이 적지 않지만 옛 기록에는 있을 수 있다.
+  const totalTable = source.table === 'tool_calls' && !hasUntaggedNonToolRows(db) ? 'tool_calls' : 'requests';
+
   const rows = db.query(`
     WITH project_total AS (
       SELECT COALESCE(${DEDUP_TOKEN_SUM}, 1) AS total
       FROM (
         SELECT ${CALL_TOKENS_COLUMN}, tokens_confidence, ${responseRank()} AS resp_rn
-        FROM requests
+        FROM ${totalTable}
         WHERE ${projectClause}
           AND (event_type IS NULL OR event_type = 'tool')
           ${tsWhereExtra}
@@ -244,11 +260,10 @@ export function getProjectToolStats(
     base AS (
       SELECT ${PROJECT_TOOL_LABEL_EXPR} AS label, ${CALL_TOKENS_COLUMN}, tokens_confidence, duration_ms,
              ${responseRank(PROJECT_TOOL_LABEL_EXPR)} AS resp_rn
-      FROM requests
+      FROM ${source.table}
       WHERE ${projectClause}
-        AND type = 'tool_call'
+        AND ${source.where}
         AND tool_name IS NOT NULL
-        AND (event_type IS NULL OR event_type = 'tool')
         ${tsWhereExtra}
     )
     SELECT
@@ -274,11 +289,10 @@ export function getProjectToolStats(
       SELECT ${PROJECT_TOOL_LABEL_EXPR} AS label, duration_ms,
              ROW_NUMBER() OVER (PARTITION BY ${PROJECT_TOOL_LABEL_EXPR} ORDER BY duration_ms) AS rn,
              COUNT(*)     OVER (PARTITION BY ${PROJECT_TOOL_LABEL_EXPR}) AS n
-      FROM requests
+      FROM ${source.table}
       WHERE ${projectClause}
-        AND type = 'tool_call'
+        AND ${source.where}
         AND tool_name IS NOT NULL
-        AND (event_type IS NULL OR event_type = 'tool')
         AND duration_ms > 0
         ${tsWhereExtra}
     )

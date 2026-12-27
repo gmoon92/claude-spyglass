@@ -92,6 +92,9 @@ export {
   getP95DurationMs,
 } from './aggregate-latency';
 
+// 도구 행의 좁은 사본(Migration 092) — 지난 행 채우기와 원본 대조
+export { backfillToolCalls, checkToolCalls } from './tool-calls';
+
 // Command Center Strip — P95 + 오류율 합성
 export {
   type StripStats,

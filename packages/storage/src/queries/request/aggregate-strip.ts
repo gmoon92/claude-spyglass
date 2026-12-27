@@ -15,7 +15,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { computeP95, toolDurationSource } from './aggregate-latency';
+import { computeP95, doneToolSource } from './aggregate-latency';
 import { loadArchivedRequestRows } from './read';
 import { getToolFailures } from './tool-failure';
 import { inScope, scopeSql, type ProjectScope } from '../project-scope';
@@ -52,14 +52,11 @@ export function getStripStats(
   const archived = loadArchivedRequestRows(db, { fromTs, toTs }).filter((r) => inScope(scope, r.session_id));
 
   // 1. P95 duration_ms — 지정 기간 tool_call PostToolUse 레코드
-  const durationRange = buildRangeClause([
-    "type = 'tool_call'",
-    "event_type = 'tool'",
-    'duration_ms > 0',
-  ]);
+  const durationSource = doneToolSource(db, { fromTs, toTs, scope, withDuration: true });
+  const durationRange = buildRangeClause([durationSource.where]);
   const durationRows = db.query(`
     SELECT duration_ms
-    FROM ${toolDurationSource(fromTs, toTs, scope)}
+    FROM ${durationSource.from}
     WHERE ${durationRange.sql}
   `).all(...durationRange.params) as Array<{ duration_ms: number }>;
 
@@ -74,13 +71,11 @@ export function getStripStats(
 
   // 2. 오류율 — 실패 ÷ (완료 + 실패). 실패한 호출은 완료 행(event_type='tool')이 없고
   //    PostToolUseFailure 이벤트로만 남는다. 판정 기준은 tool-failure.ts(사용자 중단 제외).
-  const doneRange = buildRangeClause([
-    "type = 'tool_call'",
-    "event_type = 'tool'",
-  ]);
+  const doneSource = doneToolSource(db, { fromTs, toTs, scope, withDuration: false });
+  const doneRange = buildRangeClause([doneSource.where]);
   const doneRow = db.query(`
     SELECT COUNT(*) AS total
-    FROM requests
+    FROM ${doneSource.from}
     WHERE ${doneRange.sql}
   `).get(...doneRange.params) as { total: number };
 
