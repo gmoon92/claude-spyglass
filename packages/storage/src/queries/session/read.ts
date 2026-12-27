@@ -44,8 +44,9 @@ export function getAllSessions(
   fromTs?: number,
   toTs?: number,
   now: number = Date.now(),
+  includePayload: boolean = true,
 ): SessionQueryResult[] {
-  return listVisibleSessions(db, limit, { fromTs, toTs }, now) as SessionQueryResult[];
+  return listVisibleSessions(db, limit, { fromTs, toTs }, now, includePayload) as SessionQueryResult[];
 }
 
 /**
@@ -92,8 +93,9 @@ export function getSessionsByProject(
   fromTs?: number,
   toTs?: number,
   now: number = Date.now(),
+  includePayload: boolean = true,
 ): SessionQueryResult[] {
-  return listVisibleSessions(db, limit, { fromTs, toTs, projectName }, now) as SessionQueryResult[];
+  return listVisibleSessions(db, limit, { fromTs, toTs, projectName }, now, includePayload) as SessionQueryResult[];
 }
 
 /**

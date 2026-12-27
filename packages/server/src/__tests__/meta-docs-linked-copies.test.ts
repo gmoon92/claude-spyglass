@@ -20,6 +20,7 @@ import { SpyglassDatabase, upsertMetaDocument } from '@spyglass/storage';
 import { scanRoot } from '@spyglass/meta-docs';
 import { apiRouter } from '../api';
 import { makeRealpathOf } from '../routes/meta-docs';
+import { unpackSources } from '../../../types/src/packed-strings';
 
 let TMP: string;
 let HUB: string;
@@ -100,6 +101,18 @@ describe('GET /api/meta-docs — 링크로 같은 파일을 가리키는 행', (
     const push = data.find((r) => r.name === 'push')!;
     expect(push.source_root).toBe(HUB);
     expect(push.file_path).toBe(join(HUB, '.claude', 'skills', 'push', 'SKILL.md'));
+  });
+
+  it('shape=packed 를 풀면 기본 모양과 같다 — 화면이 안 쓰는 source_roots·위치별 source_root_exists 만 빠진다', async () => {
+    type Loc = Record<string, unknown> & { source_root_exists: unknown };
+    const full = (await list('?group=name')) as Array<Row & { sources: Loc[] }>;
+    const res = await apiRouter(new Request('http://x/api/meta-docs?group=name&shape=packed'), db.instance);
+    const body = (await res!.json()) as { data: Array<Row & { sources: never[] }>; meta: { total: number; strings: string[] } };
+    expect(full.some((r) => r.sources.length > 1)).toBe(true);
+    expect(body.meta.total).toBe(full.length);
+    expect(body.data.map((r) => ({ ...r, sources: unpackSources(body.meta.strings, r.sources) })) as unknown).toEqual(
+      full.map(({ source_roots: _roots, ...r }) => ({ ...r, sources: r.sources.map(({ source_root_exists: _e, ...s }) => s) })),
+    );
   });
 });
 

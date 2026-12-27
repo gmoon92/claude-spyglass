@@ -35,6 +35,8 @@ export interface ApiResponse<T = unknown> {
   retry_after_ms?: number;
   meta?: {
     total?: number;
+    /** /api/meta-docs?shape=packed: sources 가 번호로 가리키는 글 표(types/packed-strings.ts) */
+    strings?: string[];
     page?: number;
     limit?: number;
     offset?: number;

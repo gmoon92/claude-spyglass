@@ -67,6 +67,9 @@ function firstHumanPrompt(db: Database, sessionId: string) {
   return pickFirstHumanPrompt(getSessionPromptPreviews(db, sessionId));
 }
 
+/** 목록에 첫 프롬프트 원문을 싣는가 — 화면은 ?payload=0 으로 뺀다(500건 630KB 중 355KB, 디스크에서 읽지도 않는다). */
+const withPayload = (url: URL): boolean => url.searchParams.get('payload') !== '0';
+
 function withFirstHumanPrompt<T extends { id: string }>(db: Database, sessions: T[]) {
   return sessions.map((s) => ({ ...s, first_human_prompt: firstHumanPrompt(db, s.id) }));
 }
@@ -119,7 +122,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     if (page instanceof Response) return page;
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const { rows, meta } = takeList(page, (n) => getAllSessions(db, n, fromTs, toTs));
+    const { rows, meta } = takeList(page, (n) => getAllSessions(db, n, fromTs, toTs, Date.now(), withPayload(url)));
     const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, rows)));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, ...meta } });
   }
@@ -480,7 +483,7 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     if (page instanceof Response) return page;
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
-    const { rows, meta } = takeList(page, (n) => getSessionsByProject(db, projectName, n, fromTs, toTs));
+    const { rows, meta } = takeList(page, (n) => getSessionsByProject(db, projectName, n, fromTs, toTs, Date.now(), withPayload(url)));
     const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, rows)));
     return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, ...meta } });
   }

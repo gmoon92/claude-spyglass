@@ -7,6 +7,7 @@
  *   GET /api/docs-health?from=&to=&project=
  *     from·to : ms epoch(둘 다 포함). 없으면 최근 30일(ADR-009 기본 기간). from 만 주면 지금까지.
  *     project : 세션 project_name(별칭 포함)으로 좁힘
+ *     shape=packed : 화면용 — docs 를 줄인 모양으로 준다(types/packed-strings.ts packHealthDocs, 풀면 같은 값). 없으면 아래 그대로
  *
  *   응답 data(HR2 필드 + 문서 건강 필드 — docs-health/overview mergeDocsHealth):
  *     range        : 계산한 기간
@@ -34,6 +35,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { countJudgedMisses, projectAliasNumbers } from '@spyglass/storage';
+import { packHealthDocs } from '@spyglass/types';
 import { withDocRates } from '../docs-health/overview';
 import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
 import { jsonResponse, type RouteHandler } from './_shared';
@@ -74,6 +76,7 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   const project = url.searchParams.get('project') || undefined;
   const to = toParam ?? now;
   const from = fromParam ?? to - DEFAULT_WINDOW_MS;
+  const packed = url.searchParams.get('shape') === 'packed';
   const cacheKey = cacheKeyOf(fromParam, toParam, project);
 
   const started = Date.now();
@@ -83,7 +86,8 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   const respond = (value: DocsHealthResult) => {
     const { miss: _miss, flow: _flow, ...rest } = value;
     const judged = countJudgedMisses(db, { fromTs: value.range.from, toTs: value.range.to, project });
-    return { ...withDocRates(rest, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
+    const data = { ...withDocRates(rest, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
+    return packed ? { ...data, docs: packHealthDocs(data.docs) } : data;
   };
   switch (state.status) {
     case 'computing':

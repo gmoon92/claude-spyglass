@@ -274,6 +274,17 @@ describe('계산 상태 — 계산은 문서 건강 Worker 에만 맡긴다', ()
     expect(state()).toEqual({ status: 'ready', data: value(2) });
   });
 
+  it('계속 못 읽어도 30초가 지나면 다시 맡긴다 — 진행 중인 세션의 놓침이 몇 분씩 멈춰 있지 않는다', async () => {
+    const jobs = deferred();
+    state();
+    for (let i = 0; i < 8; i++) {
+      jobs[i].resolve({ ...value(i), rules_unread: true });
+      await flush();
+      expect(state(Date.now() + 31_000).status).toBe('stale');
+      expect(jobs).toHaveLength(i + 2);
+    }
+  });
+
   it('메모 수명은 계산이 끝난 때부터 — 30일 계산 뒤에서 1분을 기다린 값도 ready 로 받는다', async () => {
     const jobs = deferred();
     state(Date.now() - 60_000);

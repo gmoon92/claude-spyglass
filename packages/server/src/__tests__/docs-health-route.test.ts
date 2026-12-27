@@ -16,6 +16,7 @@ import { SpyglassDatabase, createEvent, createSession, createRequest, upsertMeta
 import { apiRouter } from '../api';
 import { clearDocsHealthCache } from '../hit-rate/service';
 import { warmDocsHealth } from '../routes/docs-health';
+import { unpackHealthDocs } from '../../../types/src/packed-strings';
 
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-health-'));
 const TEST_DB_PATH = join(TEST_DIR, 'test.db');
@@ -137,6 +138,14 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     const commit = body.data.docs.find((d: any) => d.name === 'commit');
     expect(commit.rule).toMatchObject({ called_turns: 1, manual_turns: 1, held_turns: 0, hit_rate: 0.5 });
     expect(body.data.summary.needs_fix).toBe(2); // commit·push 놓침
+  });
+
+  it('shape=packed 는 docs 모양만 다르고 풀면 기본 응답과 같다', async () => {
+    const { body: full } = await get();
+    const { body } = await get('?shape=packed');
+    expect(full.data.docs.length).toBeGreaterThan(0);
+    expect(Array.isArray(body.data.docs)).toBe(false);
+    expect({ ...body.data, docs: unpackHealthDocs(body.data.docs) }).toEqual(full.data);
   });
 
   it('세션이 없는 프로젝트의 문서 위치도 project_alias_no 에 번호가 있다(5.0.1 E5 빈틈)', async () => {

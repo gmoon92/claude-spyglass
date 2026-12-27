@@ -63,6 +63,14 @@ describe('세션 목록 — first_human_prompt (상세 제목과 같은 글)', (
     expect(byId(rows, 'worker')).toHaveProperty('first_prompt_payload');
   });
 
+  it('?payload=0 이면 첫 프롬프트 원문만 빠지고 나머지는 같다', async () => {
+    for (const path of ['/api/sessions', '/api/projects/demo/sessions']) {
+      const full = await list(path);
+      expect(full.length).toBeGreaterThan(0);
+      expect(await list(`${path}?payload=0`)).toEqual(full.map(({ first_prompt_payload: _raw, ...rest }) => rest));
+    }
+  });
+
   it('GET /api/projects/:name/sessions 도 같은 글을 싣는다', async () => {
     const rows = await list('/api/projects/demo/sessions');
     expect((byId(rows, 'worker')?.first_human_prompt as { text: string }).text).toBe('결제 모듈 테스트를 정리해 줘');

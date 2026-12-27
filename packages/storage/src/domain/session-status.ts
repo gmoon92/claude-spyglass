@@ -203,6 +203,7 @@ export function listLiveSessions(
  * visible 세션 리스트 (사이드바 + 모든 세션 페이지).
  *
  * 응답 컬럼: sessions.* + first_prompt_payload + last_activity_at + live_state.
+ * includePayload=false 면 first_prompt_payload 를 읽지도 주지도 않는다 — 500건에 원문이 0.35MB 다.
  *
  * 정렬: 활성 우선(`ended_at IS NULL` desc) → 마지막 활동 desc.
  */
@@ -211,6 +212,7 @@ export function listVisibleSessions(
   limit: number = 100,
   filter: SessionStatusFilter = {},
   now: number = Date.now(),
+  includePayload: boolean = true,
 ): Session[] {
   const liveStateCol = buildLiveStateColumn(now, 's.ended_at', 'picked.last_activity_at');
   const where = compileFilter(db, filter);
@@ -232,17 +234,16 @@ export function listVisibleSessions(
       LIMIT ?
     )
     SELECT s.*,
-      p.payload as first_prompt_payload,
-      p.payload_algo as first_prompt_payload_algo,
+      ${includePayload ? 'p.payload as first_prompt_payload, p.payload_algo as first_prompt_payload_algo,' : ''}
       picked.last_activity_at,
       ${liveStateCol.sql} as live_state
     FROM picked
     JOIN sessions s ON s.id = picked.id
-    LEFT JOIN request_payloads p ON p.request_id = (
+    ${includePayload ? `LEFT JOIN request_payloads p ON p.request_id = (
       SELECT r.id FROM requests r
         JOIN request_payloads rp ON rp.request_id = r.id
       WHERE r.session_id = s.id AND r.type = 'prompt'
-      ORDER BY r.timestamp ASC LIMIT 1)
+      ORDER BY r.timestamp ASC LIMIT 1)` : ''}
     ORDER BY (s.ended_at IS NULL) DESC, picked.last_activity_at DESC, s.id ASC
   `).all(...where.params, limit, ...liveStateCol.params) as Array<Session & { first_prompt_payload_algo?: string | null }>;
 

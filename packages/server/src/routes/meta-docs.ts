@@ -17,6 +17,9 @@
  *                                             여러 행으로 나와 호출 수를 더하면 부풀던 문제 회피.
  *                                             카탈로그 위치는 source_roots[]·sources[] 로 접는다.
  *                                             기본 응답은 그대로)
+ *      ?shape=packed                         (선택, group=name 과 함께 — 화면용. sources 를 줄이고 글 표를
+ *                                             meta.strings 에 한 번만 싣는다(types/packed-strings.ts). 화면이 쓰지 않는
+ *                                             source_roots 는 뺀다. 900KB → 150KB)
  *  - GET  /api/meta-docs/usage/daily         — 스킬·에이전트·명령 일자별 호출/실패 (허브 요약 #1)
  *      ?from=&to=(ms) ?tz=<IANA> ?project= ?kind=skill|agent|command ?name=
  *      원천 stats_meta_usage_hourly(365일 보존). 실패율 = failures / (calls + failures).
@@ -38,6 +41,7 @@
  * 의존성: storage 카탈로그 함수, meta-docs/synchronizer.
  */
 
+import { packSources } from '@spyglass/types';
 import { existsSync, lstatSync, readlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Database } from 'bun:sqlite';
@@ -146,7 +150,12 @@ export async function metaDocsRouter(req: Request, db: Database): Promise<Respon
     const realpathOf = makeRealpathOf();
     if (group === 'name') {
       const grouped = groupMetaDocsByName(dataWithExists, realpathOf);
-      return jsonResponse({ success: true, data: grouped, meta: { total: grouped.length } });
+      const meta = { total: grouped.length };
+      if (url.searchParams.get('shape') === 'packed') {
+        const { strings, rows } = packSources(grouped.map(({ source_roots: _roots, ...r }) => r));
+        return jsonResponse({ success: true, data: rows, meta: { ...meta, strings } });
+      }
+      return jsonResponse({ success: true, data: grouped, meta });
     }
 
     // source_root 로 좁힌 요청은 그 프로젝트의 카탈로그라 행을 그대로 준다. 전체 목록은 링크로 같은

@@ -14,6 +14,11 @@ import { activeDocsHealthRunner, unreadRetryMs, type DocsHealthRunner } from '..
 export const WORKER_MEMO_MS = 5_000;
 /** 계산 중·지난 값일 때 다시 읽을 간격. 메모 수명보다 짧아야 끝난 값을 신선할 때 받는다. */
 const RETRY_AFTER_MS = 1_000;
+/**
+ * 읽지 못한 규칙이 있는 값을 다시 계산하는 간격의 상한. 본 계산(5분)보다 짧다 — 놓침은 진행 중인 세션을 보는 값이라
+ * 상관없는 저장소의 규칙 파일 하나 때문에 몇 분 지난 값이 보이면 안 된다.
+ */
+const UNREAD_RETRY_MAX_MS = 30_000;
 /** 실패를 알려 줄 시간 — 이보다 오래된 실패는 기다리던 화면이 떠난 것이라 버리고 다시 계산한다. */
 const FAILURE_NOTICE_MS = 30_000;
 /** 메모 상한 — 오래된 것부터 버린다(화면은 한 번에 몇 개만 연다). */
@@ -38,7 +43,7 @@ interface Entry<T> {
 export interface WorkerMemo<T> {
   /**
    * 상태를 돌려주고, 필요하면 run 으로 Worker 에 계산을 맡긴다.
-   *  - 5초 안의 값이면 ready. 읽지 못한 규칙이 있는 값이면 stale 로 주고, 간격(5초부터 두 배씩)이 지나야 다시 계산한다.
+   *  - 5초 안의 값이면 ready. 읽지 못한 규칙이 있는 값이면 stale 로 주고, 간격(5초부터 두 배씩, 30초까지)이 지나야 다시 계산한다.
    *  - 지났으면 stale 로 지난 값을 주고 다시 계산. 값이 없으면 computing. 같은 키의 계산은 한 번만 맡긴다.
    *  - 값 없이 실패했으면 failed 를 한 번 돌려주고 다음 요청이 다시 맡긴다. Worker 를 쓸 수 없으면 failed.
    */
@@ -82,7 +87,7 @@ export function createWorkerMemo<T>(name: string, rulesUnread: (data: T) => bool
       const old = hit?.data ?? null;
       if (hit && !hit.computing) {
         if (hit.error === null && old) {
-          const left = hit.at + (hit.unread === 0 ? WORKER_MEMO_MS : unreadRetryMs(hit.unread)) - now;
+          const left = hit.at + (hit.unread === 0 ? WORKER_MEMO_MS : Math.min(UNREAD_RETRY_MAX_MS, unreadRetryMs(hit.unread))) - now;
           if (left > 0) return hit.unread === 0 ? { status: 'ready', data: old } : { status: 'stale', data: old, retryAfterMs: Math.max(500, left) };
         }
         if (hit.error !== null && !old) {
