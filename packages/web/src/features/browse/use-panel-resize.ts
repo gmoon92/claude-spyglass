@@ -2,7 +2,7 @@
 //
 // 원본 2종을 React-idiomatic 으로 이식(레거시 핸들 3개 1:1):
 //   - assets/js/panel-resize.js initPanelResize — 수평 너비 드래그 + 더블클릭 Auto-fit.
-//       CSS var '--left-panel-width', localStorage 'spyglass:panel-width', clamp(min/max).
+//       CSS var '--left-panel-width', localStorage 'spyglass:sessions-list-width', clamp(min/max).
 //       min/max 는 design-tokens.css 의 --panel-resize-min/max(144/384). 기본 폴백 180/480.
 //   - assets/js/left-panel-vertical-resize.js — 수직 분할 핸들:
 //       initPanelVerticalResize(#panelVerticalHandle)        — 프로젝트 ↔ 세션,
@@ -22,7 +22,9 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
-const WIDTH_STORAGE_KEY = 'spyglass:panel-width';
+/** 왼쪽 패널 폭 — 세션 화면과 문서 건강이 함께 쓴다. 폭이 다르면 두 화면을 오갈 때 칸이 줄었다 늘어난다. */
+const WIDTH_VAR = '--left-panel-width';
+const WIDTH_STORAGE_KEY = 'spyglass:sessions-list-width';
 const SPLIT_TOP_STORAGE_KEY = 'spyglass:panel-split'; // 프로젝트 ↔ 세션 (원본 STORAGE_KEY)
 const META_FLOW_STORAGE_KEY = 'spyglass:meta-docs-flow-split'; // flow ↔ 카탈로그 (원본 STORAGE_KEY_METADOCS)
 const PROJECTS_HEIGHT_VAR = '--projects-panel-height';
@@ -40,33 +42,17 @@ function getWidthMinMax(): { min: number; max: number } {
   };
 }
 
-/** 너비 핸들이 쓰는 CSS 변수와 저장 키. */
-export interface PanelWidthTarget {
-  cssVar: string;
-  storageKey: string;
-}
-
-/** browse·metadocs 공용 왼쪽 패널 너비(기본). */
-export const LEFT_PANEL_WIDTH: PanelWidthTarget = { cssVar: '--left-panel-width', storageKey: WIDTH_STORAGE_KEY };
-
-/**
- * 세션 화면 목록 너비(5.2 DF-4) — 시안은 목록:상세 = .62fr:1.65fr(1440 에서 약 350px)라 공용 224px 보다 넓다.
- *  left-panel.css 가 세션 화면 .main-layout 범위에서만 --left-panel-width 를 이 변수(없으면 clamp 기본값)로 다시 정해,
- *  끌어서 바꾼 폭이 다른 화면(문서 건강 왼쪽 패널) 폭을 바꾸지 않게 키를 따로 둔다.
- */
-export const SESSIONS_LIST_WIDTH: PanelWidthTarget = { cssVar: '--sessions-list-width', storageKey: 'spyglass:sessions-list-width' };
-
-/** px 를 clamp 후 target CSS 변수에 적용. clamp 결과 반환(원본 setPanelWidth). */
-function setPanelWidth(target: PanelWidthTarget, px: number): number {
+/** px 를 clamp 후 CSS 변수에 적용. clamp 결과 반환(원본 setPanelWidth). */
+function setPanelWidth(px: number): number {
   const { min, max } = getWidthMinMax();
   const clamped = Math.max(min, Math.min(max, px));
-  document.documentElement.style.setProperty(target.cssVar, `${clamped}px`);
+  document.documentElement.style.setProperty(WIDTH_VAR, `${clamped}px`);
   return clamped;
 }
 
 /**
  * 수평 너비 핸들 1개 결선(원본 initPanelResize 1:1) — browse·metadocs 좌측 패널 공용 SSoT.
- *  - 저장 너비 복원(localStorage 'spyglass:panel-width', index.html preinit 이후 idempotent).
+ *  - 저장 너비 복원(localStorage 'spyglass:sessions-list-width', index.html preinit 이후 idempotent).
  *  - mousedown→mousemove/mouseup 드래그로 --left-panel-width 갱신 + mouseup 시 저장.
  *  - dblclick Auto-fit — 패널 내 가장 긴 콘텐츠(td/.sess-row-preview/.tool-main/.panel-label) + 28px 여유.
  *  - 반환된 cleanup 으로 mousedown/dblclick 리스너 해제.
@@ -74,10 +60,10 @@ function setPanelWidth(target: PanelWidthTarget, px: number): number {
  * browse 와 metadocs 가 동일 핸들 동작·동일 storage 키를 공유하므로 좌측 패널 너비가 모드 간 일관된다
  * (layout.css grid-template-columns 가 --left-panel-width 를 모드 무관 적용).
  */
-function wireWidthHandle(panel: HTMLElement, handle: HTMLElement, target: PanelWidthTarget = LEFT_PANEL_WIDTH): () => void {
+function wireWidthHandle(panel: HTMLElement, handle: HTMLElement): () => void {
   // 저장된 너비 복원(원본: localStorage → setPanelWidth).
-  const saved = localStorage.getItem(target.storageKey);
-  if (saved) setPanelWidth(target, parseInt(saved, 10));
+  const saved = localStorage.getItem(WIDTH_STORAGE_KEY);
+  if (saved) setPanelWidth(parseInt(saved, 10));
 
   const onMouseDown = (e: MouseEvent): void => {
     e.preventDefault();
@@ -87,12 +73,12 @@ function wireWidthHandle(panel: HTMLElement, handle: HTMLElement, target: PanelW
     handle.classList.add('dragging');
 
     const onMove = (ev: MouseEvent): void => {
-      setPanelWidth(target, startW + (ev.clientX - startX));
+      setPanelWidth(startW + (ev.clientX - startX));
     };
     const onUp = (): void => {
       document.body.style.userSelect = '';
       handle.classList.remove('dragging');
-      localStorage.setItem(target.storageKey, String(Math.round(panel.getBoundingClientRect().width)));
+      localStorage.setItem(WIDTH_STORAGE_KEY, String(Math.round(panel.getBoundingClientRect().width)));
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
     };
@@ -108,8 +94,8 @@ function wireWidthHandle(panel: HTMLElement, handle: HTMLElement, target: PanelW
     targets.forEach((el) => {
       maxW = Math.max(maxW, (el as HTMLElement).scrollWidth);
     });
-    const fitted = setPanelWidth(target, maxW + 28);
-    localStorage.setItem(target.storageKey, String(Math.round(fitted)));
+    const fitted = setPanelWidth(maxW + 28);
+    localStorage.setItem(WIDTH_STORAGE_KEY, String(Math.round(fitted)));
   };
 
   handle.addEventListener('mousedown', onMouseDown);
@@ -215,7 +201,7 @@ export interface UsePanelResizeRefs {
  *  - 반환된 ref 를 핸들/패널/섹션 요소에 붙이면 드래그 동작이 결선된다.
  *  - 저장값 복원·리스너 부착/해제는 훅 내부 useEffect 가 전담(호출처 무사이드이펙트).
  */
-export function usePanelResize(width: PanelWidthTarget = LEFT_PANEL_WIDTH): UsePanelResizeRefs {
+export function usePanelResize(): UsePanelResizeRefs {
   const panelRef = useRef<HTMLElement>(null);
   const widthHandleRef = useRef<HTMLDivElement>(null);
   const vTopHandleRef = useRef<HTMLDivElement>(null);
@@ -227,8 +213,8 @@ export function usePanelResize(width: PanelWidthTarget = LEFT_PANEL_WIDTH): UseP
     const panel = panelRef.current;
     const handle = widthHandleRef.current;
     if (!panel || !handle) return;
-    return wireWidthHandle(panel, handle, width);
-  }, [width]);
+    return wireWidthHandle(panel, handle);
+  }, []);
 
   // ── 수직 분할 #1: 프로젝트 ↔ 세션(원본 initPanelVerticalResize). ──
   useEffect(() => {

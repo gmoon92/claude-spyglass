@@ -97,7 +97,9 @@
      handle-width 4px는 픽셀 격자 보호 위해 그대로 유지. */
   /* left-rail-meta-docs ADR-003: 좌측 앱 모드 rail 폭. 3-column 그리드의 첫 컬럼.
      56px = 40 (button hit area) + 16 (padding 8+8). 시각 노이즈 최소화 + Fitts 기준 충족. */
-  --left-panel-width:          224px;
+  /* 왼쪽 패널 기본 폭 — 세션 화면과 문서 건강이 같은 값을 쓴다(1440 에서 약 346px). 끌어서 바꾸면 use-panel-resize 가 덮어쓴다.
+     vw 를 쓰는 까닭: 접기 단추(.sidebar-edge-toggle)의 left 계산에도 들어가 % 면 기준 상자가 달라진다. */
+  --left-panel-width:          clamp(220px, 24vw, var(--panel-resize-max));
   --tool-stats-height:         128px;
   --project-panel-height:      172px;
   --session-panel-height:      336px;   /* 세션 행 ~45px × 7 + 헤더 ~29px */

@@ -5,7 +5,7 @@
  *   늦게 받는 화면의 대기 자리는 최종 화면과 바깥 틀이 같고, 미리 받아 둔 화면은 대기 자리를 거치지 않는다.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { Suspense, act, useEffect, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -13,6 +13,7 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'r
 import { AppShell } from '../AppShell';
 import { RouteFrame } from '../RouteFrame';
 import { preloadable } from '../preloadable';
+import { SessionsLayout } from '../SessionsLayout';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { SettingsLayout } from '../SettingsLayout';
 
@@ -72,6 +73,51 @@ describe('화면을 옮길 때', () => {
     act(() => go('/sessions'));
     expect(layout()).toContain('left-panel-hidden');
     expect(layout()).not.toContain('panel-moves');
+  });
+});
+
+describe('문서 건강과 세션을 번갈아 열 때', () => {
+  let go: NavigateFunction;
+  function Screens(): ReactElement {
+    const { pathname } = useLocation();
+    go = useNavigate();
+    return pathname === '/docs' ? <MetaDocsLayout /> : <SessionsLayout />;
+  }
+  /** 왼쪽 칸의 자리와 크기를 정하는 것 — 격자 클래스, 격자에 놓이는 칸의 순서, 폭 변수. */
+  const frame = (): string => {
+    const grid = container.querySelector('.main-layout')!;
+    const cells = [...grid.children].filter((e) => !e.classList.contains('sidebar-edge-toggle'));
+    const kind = (e: Element): string => (e.matches('.left-panel') ? '왼쪽' : e.matches('.right-panel, .meta-docs-root') ? '오른쪽' : e.tagName);
+    return `${grid.className} | ${cells.map(kind).join('+')} | ${document.documentElement.style.getPropertyValue('--left-panel-width')}`;
+  };
+  const roundTrips = (): string[] => {
+    act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Screens /></AppShell></MemoryRouter>));
+    const seen = new Set([frame()]);
+    for (let i = 0; i < 20; i += 1) {
+      act(() => go('/sessions'));
+      seen.add(frame());
+      act(() => go('/docs'));
+      seen.add(frame());
+    }
+    return [...seen];
+  };
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.style.removeProperty('--left-panel-width');
+  });
+
+  it('20번 오가도 왼쪽 칸의 틀이 한 가지다', () => {
+    expect(roundTrips()).toEqual(['main-layout | 왼쪽+오른쪽 | ']);
+  });
+  it('끌어서 바꾼 폭도 두 화면이 같다', () => {
+    localStorage.setItem('spyglass:sessions-list-width', '300');
+    expect(roundTrips()).toEqual(['main-layout | 왼쪽+오른쪽 | 300px']);
+  });
+  it('왼쪽 칸 폭은 css 한 곳에서만 정한다', () => {
+    const dir = join(__dirname, '../../../assets/css');
+    const defs = readdirSync(dir).filter((f) => f.endsWith('.css'))
+      .flatMap((f) => (readFileSync(join(dir, f), 'utf8').match(/^\s*--left-panel-width\s*:/gm) ?? []).map(() => f));
+    expect(defs).toEqual(['design-tokens.css']);
   });
 });
 

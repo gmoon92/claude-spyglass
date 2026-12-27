@@ -110,9 +110,9 @@ describe('useMetaDocsPanelResize — .panel-resize-handle(수평 너비 — meta
     act(() => document.dispatchEvent(mouseX('mousemove', 200)));
     expect(document.documentElement.style.getPropertyValue('--left-panel-width')).toBe('324px');
 
-    // mouseup 후 panel 실측 너비를 'spyglass:panel-width' 로 저장(stub 224 → "224").
+    // mouseup 후 panel 실측 너비를 'spyglass:sessions-list-width' 로 저장(stub 224 → "224").
     act(() => document.dispatchEvent(mouseX('mouseup', 200)));
-    expect(localStorage.getItem('spyglass:panel-width')).toBe('224');
+    expect(localStorage.getItem('spyglass:sessions-list-width')).toBe('224');
   });
 
   it('clamp — min(180px) 이하로는 줄지 않는다', () => {
@@ -127,8 +127,8 @@ describe('useMetaDocsPanelResize — .panel-resize-handle(수평 너비 — meta
     act(() => document.dispatchEvent(mouseX('mouseup', 0)));
   });
 
-  it('마운트 시 저장 너비 복원 — localStorage spyglass:panel-width → --left-panel-width', () => {
-    localStorage.setItem('spyglass:panel-width', '300');
+  it('마운트 시 저장 너비 복원 — localStorage spyglass:sessions-list-width → --left-panel-width', () => {
+    localStorage.setItem('spyglass:sessions-list-width', '300');
     mount();
     // 300 은 [180,480] 범위 내 → 그대로 적용.
     expect(document.documentElement.style.getPropertyValue('--left-panel-width')).toBe('300px');
