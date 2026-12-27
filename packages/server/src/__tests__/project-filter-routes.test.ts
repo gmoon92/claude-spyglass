@@ -13,7 +13,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
-import { invalidateDashboardCacheNow } from '../routes/dashboard';
+import { clearToolStatsCache } from '../routes/tool-stats-cache';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const TEST_DB_PATH = `/tmp/spyglass-project-filter-${SUFFIX}.db`;
@@ -33,7 +33,7 @@ beforeAll(() => {
   tool('b2', 60, 300);
 });
 
-afterEach(() => invalidateDashboardCacheNow());
+afterEach(() => clearToolStatsCache());
 
 afterAll(() => {
   db.close();

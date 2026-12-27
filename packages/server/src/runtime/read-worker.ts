@@ -13,7 +13,6 @@
  * 의존성: routes/read-routes(메인과 같은 라우트 함수), status/db-facts. api.ts 를 부르지 않는다 — 서버 전체(그래프 네이티브 모듈 포함)가 딸려 온다.
  */
 import { Database } from 'bun:sqlite';
-import { dropDashboardCache } from '../routes/dashboard';
 import { runReadRoute } from '../routes/read-routes';
 import { readStatusDbFacts } from '../status/db-facts';
 
@@ -44,8 +43,6 @@ self.onmessage = async (event: MessageEvent<ReadMessage | { type: 'close' }>) =>
       self.postMessage({ id: m.id, facts: readStatusDbFacts(conn, m.statusAt) });
       return;
     }
-    // 대시보드의 30초 캐시는 메인 스레드의 훅 수신이 비운다 — 여기서는 그 신호가 없으니 늘 새로 읽는다.
-    dropDashboardCache();
     const start = performance.now();
     const res = await runReadRoute(new Request(m.get), conn);
     const body = await res.arrayBuffer();

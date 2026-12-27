@@ -23,7 +23,6 @@ import {
   broadcastNewRequest,
   type ProxyBroadcastPayload,
 } from '../../sse';
-import { invalidateDashboardCache } from '../../api';
 import { normalizeRequest } from '../../domain/request-normalizer';
 import { enrichRowWithAnomalies } from '../../domain/anomaly-enricher';
 import type { StreamState } from '../types';
@@ -112,7 +111,7 @@ function buildBroadcastPayload(
 }
 
 /**
- * DB commit 직후 캐시 무효화 + fresh broadcast 송출.
+ * DB commit 직후 fresh broadcast 송출.
  *
  * 자체 try/catch로 broadcast 실패가 client 응답에 영향 안 가게 격리 (T-06 ADR-005).
  * @see docs/plans/proxy-sse-integration/plan.md Phase A
@@ -126,7 +125,6 @@ export function broadcastFresh(
   tps: number | null,
 ): void {
   try {
-    invalidateDashboardCache();
     const payload = buildBroadcastPayload(ctx, state, isStream, statusCode, responseTimeMs, tps);
     broadcastNewProxyRequest(payload);
   } catch (err) {

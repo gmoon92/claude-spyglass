@@ -27,6 +27,7 @@ import {
   type CleanupOp, type CleanupOpResult, type PreviewOpResult, type ReclaimOpResult, type RemoveOpResult,
 } from './cleanup-ops';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
+import { getAnswerCache } from './answer-cache';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
 import { runtimeWorkerSpec } from './worker-code';
 import { collectStorageSizes, defaultStoragePaths, readLastCleanup, recordCleanupResult, type LastCleanup } from './storage-usage';
@@ -394,6 +395,7 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
       if (recount.periods[0] && rowsOf(recount.periods[0]) > rowLimit) throw new Error('too_large');
       const r = (await opRunner({ op: 'remove', dbPath, cutoff: j.cutoff })) as RemoveOpResult;
       j.deleted_sessions = r.sessions;
+      getAnswerCache()?.forget(); // 지운 글이 화면의 마지막 답에 남지 않게
     } catch (err) {
       fail(j, 2, err);
       return;

@@ -51,6 +51,7 @@ import { startSlashCommandBackfill } from '../hook/slash-command-backfill';
 import { warmDocsHealth } from '../routes/docs-health';
 import { setDocsHealthRunner } from '../hit-rate/service';
 import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-runner';
+import { getAnswerCache, setAnswerCache, withLastAnswers } from './answer-cache';
 import { createReadRunner, getReadRunner, setReadRunner } from './read-runner';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
@@ -63,6 +64,7 @@ import {
   discoverKnownCwds,
 } from '@spyglass/meta-docs';
 import {
+  getVersionCache,
   startVersionCheckSchedule,
   stopVersionCheckSchedule,
 } from '../version-checker';
@@ -70,6 +72,8 @@ import {
 /** 서버 인스턴스 */
 /** 문서 건강 예열을 카탈로그 동기화가 끝난 뒤 얼마나 미룰지. */
 const DOCS_HEALTH_WARM_DELAY_MS = 5_000;
+/** 홈 집계를 미리 세기까지 — 부팅의 다른 일과 디스크를 다투지 않게. */
+const HOME_WARM_DELAY_MS = 2_000;
 
 let server: ReturnType<typeof Bun.serve> | null = null;
 /** 전환 기간 옛 포트(SPYGLASS_LEGACY_PORTS) 수신 서버 — 같은 핸들러. */
@@ -233,7 +237,14 @@ export function startServer(options: {
   docsHealthRunner = createWorkerRunner(dbPath);
   setDocsHealthRunner(docsHealthRunner);
   // 화면 조회(GET)도 Worker 에서 — 디스크를 기다리는 조회 하나가 훅·프록시·화면 파일을 멈추지 않게.
-  setReadRunner(createReadRunner(dbPath));
+  // 집계의 마지막 답은 다시 켠 뒤에도 바로 준다. 켠 직후에는 홈이 쓰는 집계를 미리 센다.
+  const written = db.instance.query('SELECT total_changes() AS n');
+  const answers = withLastAnswers(createReadRunner(dbPath), {
+    dbPath, version: getVersionCache().currentVersion, changeCount: () => (written.get() as { n: number }).n,
+  });
+  setAnswerCache(answers);
+  setReadRunner(answers);
+  setTimeout(() => { if (getAnswerCache() === answers) void answers.warm(); }, HOME_WARM_DELAY_MS).unref?.();
 
   // 문서 건강(/api/docs-health) 예열 — 서버가 뜬 뒤 배경에서 기본 매개변수의 계산을 띄워 캐시를 채운다.
   //   Worker 면 띄우기만 하고 바로 돌아온다. 시작을 막지 않고, 실패해도 조용히 넘긴다.
@@ -399,6 +410,7 @@ export async function stopServer(): Promise<void> {
   }
   setDocsHealthRunner(null);
   setReadRunner(null);
+  setAnswerCache(null);
   docsHealthRunner = null;
 }
 

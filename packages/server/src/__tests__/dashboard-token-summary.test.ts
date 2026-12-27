@@ -12,7 +12,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { SpyglassDatabase, createProxyRequest, createRequest, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
-import { invalidateDashboardCacheNow } from '../routes/dashboard';
+import { clearToolStatsCache } from '../routes/tool-stats-cache';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
 const TEST_DB_PATH = `/tmp/spyglass-dash-token-${SUFFIX}.db`;
@@ -37,7 +37,7 @@ beforeAll(() => {
 afterEach(() => {
   db.instance.run('DELETE FROM requests');
   db.instance.run('DELETE FROM proxy_requests');
-  invalidateDashboardCacheNow();
+  clearToolStatsCache();
 });
 
 afterAll(() => {

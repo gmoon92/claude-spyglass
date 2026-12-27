@@ -20,7 +20,7 @@ import {
   upsertMetaDocument,
 } from '@spyglass/storage';
 import { apiRouter } from '../api';
-import { invalidateDashboardCacheNow } from '../routes/dashboard';
+import { clearToolStatsCache } from '../routes/tool-stats-cache';
 import { clearDocsHealthCache, setDocsHealthRunner } from '../hit-rate/service';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -365,7 +365,7 @@ describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
     // Agent 가 완료되면(pre_tool → tool) 합계에 들어간다. 실제 완료 처리(persist.mergePostToolIntoPreTool)처럼
     // event_type 과 소요시간을 함께 갱신해야 stats 트리거(UPDATE OF tokens/duration)가 동작한다.
     ssotDb.instance.run("UPDATE requests SET event_type = 'tool', duration_ms = 5 WHERE id = 'ssot-agent-pre'");
-    invalidateDashboardCacheNow();
+    clearToolStatsCache();
     const after = await (await apiRouter(new Request(`http://x${path}`), ssotDb.instance)).json() as { data: { summary: { totalRequests: number } } };
     expect(after.data.summary.totalRequests).toBe(2);
   });

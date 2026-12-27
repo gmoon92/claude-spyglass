@@ -10,7 +10,7 @@
  *   - routes/sessions.ts       — 세션 도메인 (9개 라우트)
  *   - routes/requests.ts       — Request 도메인 (3개 라우트)
  *   - routes/stats.ts          — 통계 도메인 (7개 라우트)
- *   - routes/dashboard.ts      — 대시보드 + 응답 캐시
+ *   - routes/dashboard.ts      — 대시보드
  *   - routes/events.ts         — Wildcard hook 이벤트 (3개 라우트)
  *   - routes/friction.ts       — 마찰 신호 집계 (1개 라우트)
  *   - routes/instructions.ts   — 지침 문서 주입 현황 (1개 라우트)
@@ -28,7 +28,6 @@
 import type { Database } from 'bun:sqlite';
 import { applyCorsHeaders } from '@spyglass/types';
 import { jsonResponse, compressResponse } from './routes/_shared';
-import { invalidateDashboardCache } from './routes/dashboard';
 import { sessionMissesRouter } from './routes/session-misses';
 import { runReadRoute } from './routes/read-routes';
 import { metaDocsRouter } from './routes/meta-docs';
@@ -44,10 +43,6 @@ import { graphRouter } from './routes/graph';
 import { settingsRouter } from './routes/settings';
 import { statusRouter } from './routes/status';
 import { updatePromptRouter } from './routes/update-prompt';
-
-// 외부 호환: invalidateDashboardCache는 dashboard 라우터로 이전됐으나
-// 기존 import 경로(`./api`)를 보존하기 위해 re-export.
-export { invalidateDashboardCache };
 
 // =============================================================================
 // 라우터 fan-out

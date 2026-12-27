@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createProxyRequest, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../../api';
-import { invalidateDashboardCacheNow } from '../../routes/dashboard';
+import { clearToolStatsCache } from '../../routes/tool-stats-cache';
 import { invalidateStatusCache } from '../../routes/status';
 import { createReadRunner, setReadRunner, type ReadRunner } from '../read-runner';
 
@@ -211,7 +211,7 @@ describe('진짜 Worker', () => {
   ];
   it.each(PATHS)('%s — 메인 스레드에서 읽은 것과 같은 응답', async (path) => {
     setReadRunner(null);
-    invalidateDashboardCacheNow();
+    clearToolStatsCache();
     const here = await call(path);
     invalidateStatusCache();
     setReadRunner(runner);

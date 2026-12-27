@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { join as pathJoin } from 'node:path';
 import { handleHookHttpRequest } from '../hook';
 import { eventsCollectHandler } from '../events';
-import { apiRouter, invalidateDashboardCache } from '../api';
+import { apiRouter } from '../api';
 import { sseRouter } from '../sse';
 import { handleProxy } from '../proxy';
 import type { SpyglassDatabase } from '@spyglass/storage';
@@ -74,10 +74,7 @@ export async function handleRequest(req: Request, db: SpyglassDatabase): Promise
 
     // /collect 엔드포인트 — raw Claude Code hook payload 수신 후 서버에서 정제
     if (path === '/collect') {
-      const result = await handleHookHttpRequest(req, db);
-      // 캐시 무효화 (SSE 브로드캐스트는 handleCollect 내부 broadcastNewRequest가 담당)
-      if (result.status === 200) invalidateDashboardCache();
-      return result;
+      return handleHookHttpRequest(req, db);
     }
 
     // /events: POST = raw hook 수집, GET = SSE 스트림

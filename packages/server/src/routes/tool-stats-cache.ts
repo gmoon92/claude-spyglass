@@ -24,7 +24,7 @@ export function getAllTimeToolStats(db: Database, limit: number): ToolStats[] {
   return cache.rows.slice(0, limit);
 }
 
-/** 캐시를 바로 비운다 — 같은 DB 에 행을 더한 뒤 다시 읽는 테스트용(dashboard.ts invalidateDashboardCacheNow 가 부른다). */
+/** 캐시를 바로 비운다 — 같은 DB 에 행을 더한 뒤 다시 읽는 테스트용. */
 export function clearToolStatsCache(): void {
   cache = null;
 }

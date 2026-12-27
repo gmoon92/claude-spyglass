@@ -27,6 +27,7 @@ import {
   liveDataRefusal,
 } from '@spyglass/storage';
 import { deleteOldGraphData, getSyncCursor } from '@spyglass/storage-graph';
+import { getAnswerCache } from './answer-cache';
 import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
 import { collectStorageUsage, dbFilesBytes, defaultStoragePaths, recordCleanupResult } from './storage-usage';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
@@ -246,6 +247,7 @@ async function runDailyMaintenanceIfNeeded(database: SpyglassDatabase): Promise<
   try {
 
     const result = await runCleanupNow(database);
+    getAnswerCache()?.forget(); // 지운 글이 화면의 마지막 답에 남지 않게
     setLastCleanupDate(today);
     logVerbose(
       `[Maintenance] Cleanup done (${result.date}): removed ${result.deletedSessions} sessions older than ${result.retentionDays}d (RDB + graph), ` +

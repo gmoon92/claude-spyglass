@@ -24,7 +24,6 @@ import { syncAssistantTexts } from './hook/assistant-text-sync';
 import { broadcastNewRequest, broadcastSessionUpdate } from './sse';
 import { normalizeRequest } from './domain/request-normalizer';
 import { enrichRowWithAnomalies } from './domain/anomaly-enricher';
-import { invalidateDashboardCache } from './api';
 import { diagJson } from './diag-log';
 import { logDiscardedPayload } from './hook/discard-diag';
 import { recordInstructionLoad } from './hook/doc-loads';
@@ -244,10 +243,7 @@ function saveAssistantResponse(
       const existsRow = db.query<{ 1: number }, [string]>(
         'SELECT 1 FROM requests WHERE id = ? LIMIT 1',
       ).get(`resp-msg-${lastEntryMessageId}`);
-      if (existsRow) {
-        invalidateDashboardCache();
-        return;
-      }
+      if (existsRow) return;
     }
 
     // tokens/model: transcript 파싱 best-effort, 실패 시 proxy fallback
@@ -333,8 +329,6 @@ function saveAssistantResponse(
       tokens_source: tokensSource,
       api_request_id: resolvedApiRequestId,
     });
-
-    invalidateDashboardCache();
 
     const session = getSessionById(db, sessionId);
     // ADR-001/002: 저장된 raw 행을 다시 SELECT → 정규화 → 송출 (페이로드 SSoT 단일화)

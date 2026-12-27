@@ -28,6 +28,9 @@ export interface ApiResponse<T = unknown> {
   prologue?: unknown;
   /** /api/docs-health 계산 상태(5.0.0 — 계산은 Worker): ready·stale(배경에서 다시 계산 중인 옛 값)·computing(202, data 없음). */
   status?: 'ready' | 'stale' | 'computing';
+  /** 다시 준 마지막 답(runtime/answer-cache.ts) — 이 값을 센 시각과 세는 데 걸린 시간(ms). */
+  computed_at?: number;
+  compute_ms?: number;
   /** status 가 stale·computing 이거나 503 일 때 다시 읽을 간격(ms). */
   retry_after_ms?: number;
   meta?: {
