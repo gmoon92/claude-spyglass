@@ -134,7 +134,7 @@ describe('#2 경로·토큰은 상세 패널 문서 정보로', () => {
   it('문서 정보에 경로(가리기)·토큰 줄', () => {
     const d = parseDocsHealth(mergedData())!;
     const h = renderToStaticMarkup(createElement(MemoryRouter, null,
-      createElement(DocsHealthDetail, { data: d, docId: 11, onClose: () => {}, onOpenDoc: () => {}, tokens: { total: 1200, agentRun: null } })));
+      createElement(DocsHealthDetail, { dateRange: {}, data: d, docId: 11, onClose: () => {}, onOpenDoc: () => {}, tokens: { total: 1200, agentRun: null } })));
     const facts = h.slice(h.indexOf('dhd-facts'));
     expect(facts).toContain('ui:docs-health.detail.facts.path');
     expect(facts).toMatch(/privacy|dh-mask|data-privacy/i);

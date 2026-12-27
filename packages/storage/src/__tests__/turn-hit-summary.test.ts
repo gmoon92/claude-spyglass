@@ -29,6 +29,13 @@ describe('turn_hit_summary', () => {
     expect(rows[0]).toMatchObject({ verdict: 'guided', excerpt: null, doc: 'commit' });
   });
 
+  it('규칙과 엮이지 않은 묶음 행은 그 묶음에 문서 판정이 생기면 사라진다(다른 묶음 것은 남는다)', () => {
+    const unruled = { origin: 'unknown' as const, doc: '', kind: '', verdict: 'held' as const, excerpt: null };
+    upsertTurnHitSummary(db.instance, [row(unruled), row({ ...unruled, turn_id: 'T2' })], NOW);
+    upsertTurnHitSummary(db.instance, [row({ origin: 'unknown', verdict: 'held', excerpt: null })], NOW + 1);
+    expect(listTurnHitSummary(db.instance, { fromTs: 0, toTs: NOW }).map((r) => [r.turn_id, r.doc])).toEqual([['T1', 'commit'], ['T2', '']]);
+  });
+
   it('발췌는 120자 조각만 저장한다(원문 재저장 금지 CON-031)', () => {
     upsertTurnHitSummary(db.instance, [row({ excerpt: 'x'.repeat(500) })], NOW);
     const [r] = listTurnHitSummary(db.instance, { fromTs: 0, toTs: NOW });

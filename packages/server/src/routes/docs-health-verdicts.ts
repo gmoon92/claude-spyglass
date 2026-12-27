@@ -16,6 +16,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { deleteDocVerdict, MISS_VERDICTS, upsertDocVerdict, type MissVerdict } from '@spyglass/storage';
+import { clearDocProjectsMemo } from '../docs-health/doc-projects';
 import { jsonResponse } from './_shared';
 
 const VERDICTS_PATH = '/api/docs-health/verdicts';
@@ -47,6 +48,7 @@ export async function docsHealthVerdictsRouter(req: Request, db: Database): Prom
     if (!doc) return jsonResponse({ success: false, error: 'Document not found' }, 404);
     const row = upsertDocVerdict(db, { turn_id: body.turn_id, ...doc, verdict: body.verdict as MissVerdict, judged_at: Date.now() });
     if (!row) return jsonResponse({ success: false, error: 'Turn not found' }, 404);
+    clearDocProjectsMemo();
     return jsonResponse({ success: true, data: { verdict: row.verdict, judged_at: row.judged_at } });
   }
 
@@ -58,7 +60,9 @@ export async function docsHealthVerdictsRouter(req: Request, db: Database): Prom
     }
     const doc = docOf(db, docId);
     if (!doc) return jsonResponse({ success: false, error: 'Document not found' }, 404);
-    return jsonResponse({ success: true, data: { deleted: deleteDocVerdict(db, { turn_id: turnId, ...doc }) } });
+    const deleted = deleteDocVerdict(db, { turn_id: turnId, ...doc });
+    clearDocProjectsMemo();
+    return jsonResponse({ success: true, data: { deleted } });
   }
 
   return null;

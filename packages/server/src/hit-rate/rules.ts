@@ -149,37 +149,36 @@ export function extractRules(markdown: string, opts: ExtractOptions): HitRule[] 
 /** 셸 명령을 &&·||·;·|·줄바꿈으로 자른다(따옴표 안은 자르지 않는다). */
 function splitSegments(command: string): string[] {
   const out: string[] = [];
-  let cur = '';
+  let start = 0;
   let quote: string | null = null;
+  const cut = (end: number): void => {
+    const segment = command.slice(start, end).trim();
+    if (segment.length > 0) out.push(segment);
+  };
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i];
     if (quote) {
-      cur += ch;
-      if (ch === '\\' && quote === '"' && i + 1 < command.length) cur += command[++i];
+      if (ch === '\\' && quote === '"') i += 1;
       else if (ch === quote) quote = null;
       continue;
     }
     if (ch === '"' || ch === "'") {
       quote = ch;
-      cur += ch;
       continue;
     }
-    const two = command.slice(i, i + 2);
-    if (two === '&&' || two === '||') {
-      out.push(cur);
-      cur = '';
+    if ((ch === '&' || ch === '|') && command[i + 1] === ch) {
+      cut(i);
       i += 1;
+      start = i + 1;
       continue;
     }
     if (ch === ';' || ch === '|' || ch === '\n') {
-      out.push(cur);
-      cur = '';
-      continue;
+      cut(i);
+      start = i + 1;
     }
-    cur += ch;
   }
-  out.push(cur);
-  return out.map((s) => s.trim()).filter((s) => s.length > 0);
+  cut(command.length);
+  return out;
 }
 
 const ENV_PREFIX_RE = /^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)*/;
@@ -194,22 +193,44 @@ export interface SignatureMatch {
   cdPath: string | null;
 }
 
+/** 명령 하나에서 서명들을 찾는 함수 — 맞은 서명만 담은 지도(없으면 null). */
+export type SignatureMatcher = (command: string) => ReadonlyMap<string, SignatureMatch> | null;
+
 /**
- * 명령에 서명이 있나 — 이어 붙인 명령 조각 중 하나가 (환경변수 접두를 빼고) 서명 단어들로 시작하면 맞다.
+ * 서명 목록 → 매처. 이어 붙인 명령 조각 중 하나가 (환경변수 접두를 빼고) 서명 단어들로 시작하면 맞고, 서명마다 처음 맞은 조각을 준다.
  * 서명 앞에 나온 `cd 경로` 는 차례로 합쳐 돌려준다(실행 저장소 판정용, 상대 경로는 그대로 이어 붙임).
+ * 명령은 한 번만 자르고 서명은 첫 단어로 찾는다 — 서명마다 명령을 다시 자르면 30일 계산이 서명 수만큼 느려진다.
  */
-export function matchSignature(command: string, signature: string): SignatureMatch | null {
-  const sigWords = signature.trim().split(/\s+/);
-  let cdPath: string | null = null;
-  for (const segment of splitSegments(command)) {
-    const body = segment.replace(ENV_PREFIX_RE, '');
-    const words = body.split(/\s+/);
-    if (words[0] === 'cd' && words.length >= 2) {
-      const target = unquote(words.slice(1).join(' '));
-      cdPath = target.startsWith('/') || target.startsWith('~') || cdPath === null ? target : `${cdPath.replace(/\/$/, '')}/${target}`;
-      continue;
-    }
-    if (sigWords.every((w, i) => words[i] === w)) return { segment, cdPath };
+export function makeSignatureMatcher(signatures: Iterable<string>): SignatureMatcher {
+  const byFirstWord = new Map<string, Array<{ signature: string; words: string[] }>>();
+  let maxWords = 0;
+  for (const signature of new Set(signatures)) {
+    const words = signature.trim().split(/\s+/);
+    maxWords = Math.max(maxWords, words.length);
+    const list = byFirstWord.get(words[0]);
+    if (list) list.push({ signature, words });
+    else byFirstWord.set(words[0], [{ signature, words }]);
   }
-  return null;
+  return (command) => {
+    if (maxWords === 0) return null;
+    let found: Map<string, SignatureMatch> | null = null;
+    let cdPath: string | null = null;
+    for (const segment of splitSegments(command)) {
+      const body = segment.replace(ENV_PREFIX_RE, '');
+      const first = /^\S*/.exec(body)![0];
+      if (first === 'cd' && body.length > first.length) {
+        const target = unquote(body.split(/\s+/).slice(1).join(' '));
+        cdPath = target.startsWith('/') || target.startsWith('~') || cdPath === null ? target : `${cdPath.replace(/\/$/, '')}/${target}`;
+        continue;
+      }
+      const candidates = byFirstWord.get(first);
+      if (!candidates) continue;
+      const words = body.split(/\s+/, maxWords);
+      for (const c of candidates) {
+        if (found?.has(c.signature) || !c.words.every((w, i) => words[i] === w)) continue;
+        (found ??= new Map()).set(c.signature, { segment, cdPath });
+      }
+    }
+    return found;
+  };
 }

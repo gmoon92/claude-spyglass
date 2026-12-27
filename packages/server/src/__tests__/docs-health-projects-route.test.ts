@@ -6,15 +6,20 @@
  *  - 행 = 같은 파일을 쓰는 프로젝트(hub·toy). 이름만 같은 lab 문서의 호출·놓침은 섞이지 않는다.
  *  - 불림 = 기간 안 그 프로젝트에서 이 문서를 부른 턴, 규칙 놓침 = 턴 요약(080) manual, 판정된 놓침 = 판정 "맞음".
  *  - has_rule = 그 프로젝트에 걸리는 규칙(저장소 규칙 또는 사용자 전역 규칙)이 있나.
+ *  - 계산은 문서 건강 Worker 에만 맡긴다: 값이 없으면 202, 지난 값은 stale, Worker 가 없으면 500(메인 스레드에서 대신 하지 않는다).
+ *    판정을 저장·삭제하면 메모를 버린다. 상태 전이 자체는 session-misses-route.test.ts 가 본다(같은 worker-memo).
  *  - 프로젝트 필터를 주면 그 프로젝트 행만. 모르는 id 는 404.
  */
 
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, setSystemTime } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createRequest, createSession, upsertDocVerdict, upsertTurnHitSummary } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession, getMatchDoc, upsertDocVerdict, upsertTurnHitSummary } from '@spyglass/storage';
 import { apiRouter } from '../api';
+import { buildDocProjects, clearDocProjectsMemo } from '../docs-health/doc-projects';
+import { WORKER_MEMO_MS } from '../docs-health/worker-memo';
+import { setDocsHealthRunner, type DocsHealthRunner } from '../hit-rate/service';
 
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-projects-'));
 const NOW = Date.now();
@@ -51,6 +56,15 @@ const manual = (session: string, ids: string[]): void => {
   );
 };
 
+/** 운영의 Worker 와 같은 계산을 같은 프로세스에서 하는 실행기(진짜 Worker 는 docs-health-worker.test.ts). 맡긴 수를 센다. */
+let asked = 0;
+const inProcess: DocsHealthRunner = {
+  compute: () => Promise.reject(new Error('unused')),
+  computeTurnHits: () => Promise.reject(new Error('unused')),
+  docProjects: async (id, range) => { asked += 1; return buildDocProjects(db.instance, getMatchDoc(db.instance, id)!, range); },
+};
+beforeEach(() => { asked = 0; clearDocProjectsMemo(); setDocsHealthRunner(inProcess); });
+
 beforeAll(() => {
   const hub = join(TEST_DIR, 'hub');
   const toy = join(TEST_DIR, 'toy');
@@ -82,13 +96,23 @@ beforeAll(() => {
   manual('lab', ['l1', 'l2', 'l3', 'l4']);
 });
 afterAll(() => {
+  setDocsHealthRunner(null);
   db.close();
   rmSync(TEST_DIR, { recursive: true, force: true });
 });
 
-async function get(path: string): Promise<{ status: number; body: any }> {
-  const res = await apiRouter(new Request(`http://127.0.0.1:45277${path}`), db.instance);
+async function once(path: string, init?: RequestInit): Promise<{ status: number; body: any }> {
+  const res = await apiRouter(new Request(`http://127.0.0.1:45277${path}`, init), db.instance);
   return { status: res.status, body: await res.json() };
+}
+/** 화면처럼 계산 중(202)이면 다시 읽는다. */
+async function get(path: string): Promise<{ status: number; body: any }> {
+  let r = await once(path);
+  for (let i = 0; i < 50 && r.status === 202; i++) {
+    await new Promise((ok) => setTimeout(ok, 1));
+    r = await once(path);
+  }
+  return r;
 }
 
 describe('GET /api/docs-health/docs/:docId/projects', () => {
@@ -119,8 +143,51 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
     expect(body.data.rows.every((r: { called: number; human_turns: number }) => r.called === 0 && r.human_turns === 0)).toBe(true);
   });
 
-  it('모르는 문서는 404', async () => {
+  it('모르는 문서는 404 — 계산을 맡기지 않는다', async () => {
     const { status } = await get('/api/docs-health/docs/999999/projects');
     expect(status).toBe(404);
+    expect(asked).toBe(0);
+  });
+
+  it('처음은 202(data 없음), 끝나면 ready. 문서·기간·프로젝트마다 따로 계산한다', async () => {
+    const url = `/api/docs-health/docs/${hubDoc}/projects`;
+    expect(await once(url)).toEqual({ status: 202, body: { success: true, status: 'computing', retry_after_ms: expect.any(Number) } });
+    expect((await get(url)).body.status).toBe('ready');
+    expect(asked).toBe(1);
+    for (const other of [`/api/docs-health/docs/${labDoc}/projects`, `${url}?project=toy`, `${url}?from=${NOW - 1000}`, `${url}?to=${NOW - 1000}`]) {
+      expect((await once(other)).status).toBe(202);
+    }
+    expect(asked).toBe(5);
+  });
+
+  it('메모가 지나면 지난 값을 stale 로 주며 다시 계산한다', async () => {
+    const url = `/api/docs-health/docs/${hubDoc}/projects`;
+    const { body } = await get(url);
+    setSystemTime(new Date(Date.now() + WORKER_MEMO_MS));
+    try {
+      expect((await once(url)).body).toMatchObject({ success: true, status: 'stale', data: body.data, retry_after_ms: expect.any(Number) });
+      expect(asked).toBe(2);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  it('Worker 를 쓸 수 없으면 500 — 메인 스레드에서 대신 계산하지 않는다', async () => {
+    for (const r of [null, { ...inProcess, isUsable: () => false }]) {
+      setDocsHealthRunner(r);
+      expect(await once(`/api/docs-health/docs/${hubDoc}/projects`)).toEqual({ status: 500, body: { success: false, error: 'docs-health worker is not running' } });
+    }
+    expect(asked).toBe(0);
+  });
+
+  it('판정을 저장·삭제하면 5초 안이어도 새 판정 수가 보인다', async () => {
+    const url = `/api/docs-health/docs/${hubDoc}/projects?project=hub`;
+    const judged = async () => (await get(url)).body.data.rows[0].judged_miss;
+    expect(await judged()).toBe(1);
+    const json = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ turn_id: 'h5', doc_id: hubDoc, verdict: 'yes' }) };
+    expect((await once('/api/docs-health/verdicts', json)).status).toBe(200);
+    expect(await judged()).toBe(2);
+    expect((await once(`/api/docs-health/verdicts?turn_id=h5&doc_id=${hubDoc}`, { method: 'DELETE' })).status).toBe(200);
+    expect(await judged()).toBe(1);
   });
 });

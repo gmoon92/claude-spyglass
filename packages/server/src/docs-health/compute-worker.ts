@@ -5,17 +5,30 @@
  *   그동안 서버의 모든 요청(/api/status 등)이 멈췄다(운영 DB 사본 실측 5.9초). 계산만 이 Worker 에서 돌리고 결과를 넘긴다.
  *
  * 규약(docs-health/worker-runner.ts 와 짝):
+ *   다 불러오면 보냄 { ready: true } — 실행기는 이것을 받은 뒤에 계산을 맡긴다
  *   받음 { id, op, dbPath, range, now } → 보냄 { id, ok: true, value } | { id, ok: false, error }
  *   op: 'docs-health'(기본 — 문서 건강 응답) | 'turn-hits'(5.1 E4 턴 단위 히트 요약 행 — 저장은 메인 스레드가 한다)
- *       'tool-results' | 'instruction-loads'(허브 실측용 집계 — range 자리에 MeasureQuery 가 온다)
+ *       hub-measure/service 의 MeasureOp(허브 실측용 집계 — range 자리에 MeasureQuery 가 온다)
  *   받음 { type: 'close' } → DB 를 닫고 스스로 끝난다(실행기 stop — terminate 를 쓰지 않는 이유는 worker-runner.ts).
  *   DB 는 읽기 전용 핸들 하나를 열어 두고 다시 쓴다 — 푼 Bash 명령 메모(hit-rate/service, DB 별 WeakMap)가 Worker 안에 남는다.
  *
- * 의존성: hit-rate/service computeDocsHealth(규칙 놓침 + 개요 + 설명 매칭 놓침 후보)·computeTurnHits(턴 단위 히트 요약, E4).
+ * 의존성: hit-rate/service computeDocsHealth(규칙 놓침 + 개요 + 설명 매칭 놓침 후보)·computeTurnHits(턴 단위 히트 요약, E4),
+ *   hit-rate/session-misses buildSessionMisses(op 'session-misses' — range.session 하나의 턴별 놓침),
+ *   ./doc-projects buildDocProjects(op 'doc-projects' — range.docId 문서 하나의 프로젝트 비교).
  */
 import { Database } from 'bun:sqlite';
-import { getInstructionLoadStats, getToolResultStats, type MeasureQuery } from '@spyglass/storage';
+import {
+  getHookBlockStats,
+  getInstructionLoadStats,
+  getMatchDoc,
+  getToolResultStats,
+  type MeasureQuery,
+} from '@spyglass/storage';
 import { computeDocsHealth, computeTurnHits, type DocsHealthRange } from '../hit-rate/service';
+import { getHumanPromptStats } from '../hub-measure/human-prompts';
+import type { MeasureOp } from '../hub-measure/service';
+import { buildSessionMisses } from '../hit-rate/session-misses';
+import { buildDocProjects, type DocProjectsData } from './doc-projects';
 
 declare const self: Worker;
 
@@ -34,15 +47,27 @@ function dbFor(path: string): Database {
 }
 
 type ComputeMessage = { id: number; dbPath: string; now: number } & (
+  | { op: 'session-misses'; range: DocsHealthRange & { session: string } }
+  | { op: 'doc-projects'; range: DocsHealthRange & { docId: number } }
   | { op?: 'docs-health' | 'turn-hits'; range: DocsHealthRange }
-  | { op: 'tool-results' | 'instruction-loads'; range: MeasureQuery }
+  | { op: MeasureOp; range: MeasureQuery }
 );
+
+function docProjects(conn: Database, range: DocsHealthRange & { docId: number }): DocProjectsData {
+  const doc = getMatchDoc(conn, range.docId);
+  if (!doc) throw new Error('doc not found');
+  return buildDocProjects(conn, doc, range);
+}
 
 function compute(conn: Database, m: ComputeMessage): unknown {
   switch (m.op) {
     case 'tool-results': return getToolResultStats(conn, m.range);
     case 'instruction-loads': return getInstructionLoadStats(conn, m.range);
+    case 'human-prompts': return getHumanPromptStats(conn, m.range);
+    case 'hook-blocks': return getHookBlockStats(conn, m.range);
     case 'turn-hits': return computeTurnHits(conn, m.range, m.now);
+    case 'session-misses': return buildSessionMisses(conn, m.range.session, { now: m.now });
+    case 'doc-projects': return docProjects(conn, m.range);
     default: return computeDocsHealth(conn, m.range, m.now);
   }
 }
@@ -60,3 +85,5 @@ self.onmessage = (event: MessageEvent<ComputeMessage | { type: 'close' }>) => {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) });
   }
 };
+
+self.postMessage({ ready: true });

@@ -18,18 +18,22 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
-import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
-import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
+import { logVerbose, type HitRateSkillRow, listCompactionTimes, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
+import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
+import type { SessionMissesData } from './session-misses';
+import type { DocProjectsData } from '../docs-health/doc-projects';
 import type { MeasureOp, MeasureResults } from '../hub-measure/service';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
+/** 읽지 못한 규칙이 있는 결과를 다시 계산하기까지. 이어지면 두 배씩 늘려 위 수명에서 멈춘다. */
+const UNREAD_RETRY_MS = 5_000;
 
 export interface DocsHealthRange {
   from: number;
@@ -62,13 +66,18 @@ export interface RuleMissesResult {
  * `miss` 는 GET /api/docs-health/docs/:docId/cases 가 쓰는 서버 안 값이다 — /api/docs-health 응답에서는 뺀다(원문 발췌가 들어 있다).
  * `flow` 는 연계 흐름(HR4) — GET /api/docs-health/flow·/flow/evidence 가 쓰고 /api/docs-health 응답에서는 뺀다.
  */
-export type DocsHealthResult = RuleMissesResult & DocsOverview & { miss: MissCandidatesResult; flow: DocsFlowResult };
+export type DocsHealthResult = RuleMissesResult & DocsOverview & {
+  miss: MissCandidatesResult;
+  flow: DocsFlowResult;
+  /** 읽지 못해 빠진 규칙이 있다 — 히트율이 틀릴 수 있어 오래 캐시하지 않는다. 응답에는 싣지 않는다(상태가 stale 로 나간다). */
+  rules_unread: boolean;
+};
 
 /** 문서 건강 한 번 계산(캐시 없음) — 동기 경로(getDocsHealth)와 Worker(docs-health/compute-worker)가 같이 쓴다. */
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
   const judged = judgeRange(db, range, now);
   const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
-  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), flow: computeDocsFlow(db, range, judged, merged.docs) };
+  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), flow: computeDocsFlow(db, range, judged, merged.docs), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -102,7 +111,38 @@ function computeDocsFlow(
   });
 }
 
-const cache = new Map<string, { at: number; value: DocsHealthResult }>();
+/** 결과 캐시 상한 — 기간(from·to)마다 키가 달라 두면 계속 쌓인다. 결과 하나가 큰 프로젝트에서 약 0.6MB 다. */
+const CACHE_MAX = 16;
+/** 최근에 읽은 순서로 둔다(맨 앞이 가장 오래됨). until = 이 시각까지는 다시 계산하지 않는다. unread = 규칙을 다 읽지 못한 결과가 이어진 횟수(0 = 다 읽은 값). */
+const cache = new Map<string, { until: number; unread: number; value: DocsHealthResult }>();
+
+/**
+ * 결과를 캐시에 넣는다. 수명은 계산을 띄운 시각(now)부터 센다(계산이 길어도 그 사이 바뀐 기록을 놓친 값이라 보수적으로).
+ * 규칙을 다 읽지 못한 값은 계산이 끝난 때부터 짧게만 둔다 — 파일 열기는 잠깐 거부됐다가 곧 되는 일이 많다.
+ */
+function remember(cacheKey: string, value: DocsHealthResult, now: number, elapsedMs: number): void {
+  const unread = value.rules_unread ? (cache.get(cacheKey)?.unread ?? 0) + 1 : 0;
+  const until = unread === 0
+    ? now + DOCS_HEALTH_CACHE_TTL_MS
+    : now + elapsedMs + Math.min(DOCS_HEALTH_CACHE_TTL_MS, UNREAD_RETRY_MS * 2 ** (unread - 1));
+  cache.delete(cacheKey);
+  cache.set(cacheKey, { until, unread, value });
+  // 계산 중인 것은 곧 다시 쓰이고 못 읽은 횟수도 이어 세야 해서 버리지 않는다.
+  for (const key of cache.keys()) {
+    if (cache.size <= CACHE_MAX) break;
+    if (key !== cacheKey && !inflight.has(key)) cache.delete(key);
+  }
+}
+
+/** 캐시에서 찾고, 찾으면 최근에 읽은 것으로 옮긴다. */
+function recall(cacheKey: string): { until: number; unread: number; value: DocsHealthResult } | undefined {
+  const hit = cache.get(cacheKey);
+  if (hit) {
+    cache.delete(cacheKey);
+    cache.set(cacheKey, hit);
+  }
+  return hit;
+}
 
 /** 테스트·설정 변경용 결과 캐시 비우기. 푼 Bash 명령 메모는 원본이 바뀌지 않으므로 그대로 둔다. */
 export function clearDocsHealthCache(): void {
@@ -123,9 +163,13 @@ export interface DocsHealthRunner {
   /** false 면 지금은 계산을 맡길 수 없다(죽은 Worker 를 다시 띄우기 전, 서버 정지 중). 없으면 늘 맡길 수 있다. */
   isUsable?(): boolean;
   /** 턴 단위 히트 요약 행(5.1 E4)을 메인 스레드 밖에서 판정한다. */
-  computeTurnHits(range: DocsHealthRange, now: number): Promise<TurnHitSummaryRow[]>;
+  computeTurnHits(range: DocsHealthRange, now: number): Promise<TurnHits>;
   /** 허브 실측용 집계(hub-measure/service) — 같은 Worker 를 쓴다. */
   measure?<O extends MeasureOp>(op: O, query: MeasureQuery): Promise<MeasureResults[O]>;
+  /** 세션 하나의 턴별 놓침(hit-rate/session-misses) — 규칙 파일을 읽으므로 메인 스레드에서 계산하지 않는다. */
+  sessionMisses?(sessionId: string, now: number): Promise<SessionMissesData>;
+  /** 문서 하나의 프로젝트 비교(docs-health/doc-projects) — 위와 같은 이유. */
+  docProjects?(docId: number, range: DocsHealthRange, now: number): Promise<DocProjectsData>;
 }
 
 /** 지금 계산을 맡길 수 있는 실행기. 없거나 다시 띄우기 전이면 null. */
@@ -137,7 +181,12 @@ let runner: DocsHealthRunner | null = null;
 /** 같은 키의 계산은 한 번만 — 끝나면 지운다. */
 const inflight = new Map<string, Promise<void>>();
 /** 값 없이 실패한 키 — 한 번 실패를 돌려준 뒤 지워, 다음 요청이 다시 계산을 띄운다. */
-const failures = new Map<string, string>();
+const failures = new Map<string, { at: number; error: string }>();
+/**
+ * 실패를 알려 줄 시간 — 계산을 기다리던 화면은 늦어도 10초 안에 다시 읽으므로(retryAfterMs 상한) 그보다 넉넉히 둔다.
+ * 이보다 오래된 실패는 기다리던 화면이 없던 것(기동 뒤 예열 등)이라 버리고 새로 계산한다.
+ */
+export const FAILURE_NOTICE_MS = 30_000;
 /** 직전 계산 시간(ms) — 계산 중 응답의 다시 읽기 간격 추정. */
 let lastComputeMs: number | null = null;
 const DEFAULT_RETRY_AFTER_MS = 1_500;
@@ -148,7 +197,7 @@ export function setDocsHealthRunner(next: DocsHealthRunner | null): void {
 }
 
 /** 턴 단위 히트 요약 행 — 실행기가 있으면 거기서만 판정하고, 실패하면 그대로 던진다. 유지보수의 턴 요약 스냅샷이 쓴다. */
-export async function judgeTurnHits(db: Database, range: DocsHealthRange, now: number): Promise<TurnHitSummaryRow[]> {
+export async function judgeTurnHits(db: Database, range: DocsHealthRange, now: number): Promise<TurnHits> {
   return runner ? runner.computeTurnHits(range, now) : computeTurnHits(db, range, now);
 }
 
@@ -168,14 +217,14 @@ function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange
   const job = active
     .compute(range, now)
     .then((value) => {
-      // 신선도는 계산을 띄운 요청 시각부터 센다(계산이 길어도 그 사이 바뀐 기록을 놓친 값이라 보수적으로).
-      cache.set(cacheKey, { at: now, value });
-      failures.delete(cacheKey);
       lastComputeMs = Date.now() - started;
+      remember(cacheKey, value, now, lastComputeMs);
+      failures.delete(cacheKey);
     })
     .catch((err: unknown) => {
-      failures.set(cacheKey, err instanceof Error ? err.message : String(err));
-      logVerbose(`[docs-health] background compute failed: ${failures.get(cacheKey)}`);
+      const error = err instanceof Error ? err.message : String(err);
+      failures.set(cacheKey, { at: Date.now(), error });
+      logVerbose(`[docs-health] background compute failed: ${error}`);
     })
     .finally(() => {
       inflight.delete(cacheKey);
@@ -185,9 +234,9 @@ function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange
 
 /**
  * 문서 건강 상태 — 라우트·예열이 쓴다.
- *  - 캐시가 신선하면 ready(cached).
+ *  - 캐시가 신선하면 ready(cached). 읽지 못한 규칙이 있는 값이면 stale 로 주고, 정한 시각이 지나야 다시 계산한다.
  *  - 비동기 실행기: 옛 값이 있으면 stale 로 바로 주고 배경에서 다시 계산, 없으면 계산을 띄우고 computing.
- *    값 없이 실패했으면 failed 를 한 번 돌려주고, 실행기가 다시 뜨기 전이면 계속 failed.
+ *    값 없이 실패했으면 failed 를 한 번 돌려주고(오래된 실패는 버리고 다시 계산), 실행기가 다시 뜨기 전이면 계속 failed.
  *  - 실행기가 없으면 동기로 계산해 ready.
  */
 export function getDocsHealthState(
@@ -196,8 +245,11 @@ export function getDocsHealthState(
   range: DocsHealthRange,
   now = Date.now(),
 ): DocsHealthState {
-  const hit = cache.get(cacheKey);
-  if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { status: 'ready', value: hit.value, cached: true };
+  const hit = recall(cacheKey);
+  if (hit && now < hit.until) {
+    if (hit.unread === 0) return { status: 'ready', value: hit.value, cached: true };
+    return { status: 'stale', value: hit.value, retryAfterMs: Math.max(500, hit.until - now) };
+  }
   if (!runner) {
     const { value, cached } = getDocsHealth(db, cacheKey, range, now);
     return { status: 'ready', value, cached };
@@ -210,7 +262,7 @@ export function getDocsHealthState(
   const failed = failures.get(cacheKey);
   if (failed !== undefined && !inflight.has(cacheKey)) {
     failures.delete(cacheKey);
-    return { status: 'failed', error: failed };
+    if (now - failed.at < FAILURE_NOTICE_MS) return { status: 'failed', error: failed.error };
   }
   if (!active) return { status: 'failed', error: 'docs-health worker is not running' };
   kick(active, cacheKey, range, now);
@@ -246,21 +298,82 @@ function safeRealpath(p: string): string | null {
   }
 }
 
-/** 한 뿌리에서 읽을 규칙 파일 목록(있는 것만). */
-function ruleFilesOf(root: string, source: 'projectSettings' | 'userSettings'): string[] {
+// -----------------------------------------------------------------------------
+// 규칙 파일 읽기 — 「없음」과 「읽지 못함」을 나눈다
+// -----------------------------------------------------------------------------
+// 있는 파일도 열기가 가끔 거부되는 기계가 있다(macOS EPERM). 그것을 「없음」으로 보면 규칙이 조용히 빠져 놓침이 0 으로 보인다.
+// 그래서 없다고 답한 것만 없음으로 보고, 다른 오류면 직전 답(내용 또는 없음)을 쓴다. 직전 답도 없으면 경고를 남긴다.
+
+/** 파일·폴더가 없다는 오류인가. ENOTDIR 은 경로 중간이 폴더가 아니라 그 아래에 있을 수 없다는 뜻이다. */
+function isMissing(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === 'ENOENT' || code === 'ENOTDIR';
+}
+
+/** 직전 답도 없이 읽지 못한 경로 — 계산마다 되풀이하지 않게 한 번만 알리고, 읽히면 지운다. */
+const unreadPaths = new Set<string>();
+/** 직전 답 없이 읽지 못한 횟수 — 계산 앞뒤 값이 다르면 그 결과에는 규칙이 빠졌다(계산은 동기라 섞이지 않는다). */
+let unreadCount = 0;
+
+/** 경로마다 마지막 답을 기억하는 읽기. 없으면 null, 다른 오류면 직전 답, 직전 답도 없으면 경고하고 null. */
+function makeRuleRead<T>(read: (path: string, last: T | undefined) => T): (path: string) => T | null {
+  const lastByPath = new Map<string, T | null>();
+  return (path) => {
+    const last = lastByPath.get(path);
+    try {
+      const value = read(path, last ?? undefined);
+      lastByPath.set(path, value);
+      unreadPaths.delete(path);
+      return value;
+    } catch (err) {
+      if (isMissing(err)) {
+        lastByPath.set(path, null);
+        unreadPaths.delete(path);
+        return null;
+      }
+      if (last !== undefined) return last;
+      unreadCount++;
+      if (!unreadPaths.has(path)) {
+        unreadPaths.add(path);
+        console.warn(`[docs-health] cannot read rule path, its rules are missing from the result: ${path} (${err instanceof Error ? err.message : String(err)})`);
+      }
+      return null;
+    }
+  };
+}
+
+/** 저장소 루트의 실제 경로. */
+const realRootOf = makeRuleRead<string>((root) => realpathSync(root));
+
+/** 규칙 폴더 아래 문서 목록. */
+const ruleDirFiles = makeRuleRead<string[]>((dir) => {
+  statSync(dir); // 폴더가 없으면 여기서 ENOENT — 훑는 중에 난 ENOENT(하위 폴더가 막 지워짐)와 섞지 않는다
+  try {
+    return [...new Glob('**/*.md').scanSync({ cwd: dir, followSymlinks: true, dot: true })].map((f) => join(dir, f));
+  } catch (err) {
+    throw new Error(`cannot list: ${err instanceof Error ? err.message : String(err)}`);
+  }
+});
+
+/**
+ * 규칙 파일의 글. 바뀌지 않은 파일(stamp 가 같음)은 다시 열지 않는다 — 파일 하나를 여는 데 수십 ms 가 걸리는 기계가 있어
+ * (실시간 검사) 뿌리 수십 개의 파일 수백 개를 매번 열면 계산보다 읽기가 오래 걸린다. 모두 담아도 수 MB 다(848개 118만 자 실측).
+ */
+const ruleFileText = makeRuleRead<{ stamp: string; text: string }>((path, last) => {
+  const st = statSync(path);
+  const stamp = `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+  if (last?.stamp === stamp) return last;
+  return { stamp, text: st.isFile() ? readFileSync(path, 'utf8') : '' };
+});
+
+/** 한 뿌리에서 읽을 규칙 파일의 글(있는 것만). */
+function* ruleTextsOf(root: string, source: 'projectSettings' | 'userSettings'): Generator<{ path: string; text: string }> {
   const base = source === 'userSettings' ? root : join(root, '.claude');
   const files = source === 'userSettings' ? [join(root, 'CLAUDE.md')] : [join(root, 'CLAUDE.md'), join(base, 'CLAUDE.md')];
-  const rulesDir = join(base, 'rules');
-  if (existsSync(rulesDir)) {
-    for (const f of new Glob('**/*.md').scanSync({ cwd: rulesDir, followSymlinks: true, dot: true })) files.push(join(rulesDir, f));
+  for (const path of [...files, ...(ruleDirFiles(join(base, 'rules')) ?? [])]) {
+    const file = ruleFileText(path);
+    if (file) yield { path, text: file.text };
   }
-  return files.filter((f) => {
-    try {
-      return statSync(f).isFile();
-    } catch {
-      return false;
-    }
-  });
 }
 
 /** 카탈로그 뿌리들의 규칙 파일에서 규칙을 뽑고, 같은 (문서, 저장소) 는 서명을 합친다. */
@@ -268,16 +381,10 @@ export function collectRules(db: Database): HitRule[] {
   const knownDocNames = listMetaDocNames(db);
   const merged = new Map<string, HitRule>();
   for (const { source, root } of listRuleRoots(db)) {
-    const repoRoot = source === 'userSettings' ? null : safeRealpath(root);
+    const repoRoot = source === 'userSettings' ? null : realRootOf(root);
     if (source === 'projectSettings' && repoRoot === null) continue; // 사라진 프로젝트
-    for (const file of ruleFilesOf(root, source)) {
-      let text: string;
-      try {
-        text = readFileSync(file, 'utf8');
-      } catch {
-        continue;
-      }
-      for (const r of extractRules(text, { sourceFile: file, repoRoot, knownDocNames })) {
+    for (const { path, text } of ruleTextsOf(root, source)) {
+      for (const r of extractRules(text, { sourceFile: path, repoRoot, knownDocNames })) {
         const key = `${r.doc}\u0000${r.repo_root ?? ''}`;
         const prev = merged.get(key);
         if (!prev) merged.set(key, r);
@@ -316,26 +423,35 @@ export function computeRuleMisses(db: Database, range: DocsHealthRange, now: num
   return judgeRange(db, range, now).result;
 }
 
+/** 묶음별 판정 행. rules_unread = 읽지 못해 빠진 규칙이 있어 행이 모자라거나 판정이 틀릴 수 있다. */
+export interface TurnHits {
+  rows: TurnHitSummaryRow[];
+  rules_unread: boolean;
+}
+
 /**
  * 묶음별 판정(5.1 E4 턴 단위 히트 요약) — 응답(computeRuleMisses)과 같은 판정에서 나온다(복제하지 않는다).
  * 자동 호출 대상이 아닌 문서(K2)의 놓침은 응답처럼 세지 않으므로 그 manual 행은 남기지 않는다.
  */
-export function computeTurnHits(db: Database, range: DocsHealthRange, now: number = Date.now()): TurnHitSummaryRow[] {
-  const { turns, manualOnly } = judgeRange(db, range, now);
-  return turns
+export function computeTurnHits(db: Database, range: DocsHealthRange, now: number = Date.now()): TurnHits {
+  const { turns, manualOnly, rules_unread } = judgeRange(db, range, now);
+  const rows = turns
     .filter((t) => !(t.verdict === 'manual' && manualOnly.has(t.doc)))
     .map((t) => ({
       session_id: t.session_id, turn_id: t.turn_id, turn_at: t.at, origin: t.origin,
       doc: t.doc, kind: t.kind, verdict: t.verdict, excerpt: t.excerpt,
     }));
+  return { rows, rules_unread };
 }
 
 function judgeRange(
   db: Database,
   range: DocsHealthRange,
   now: number,
-): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[] } {
+): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; rules_unread: boolean } {
+  const unreadBefore = unreadCount;
   const rules = collectRules(db);
+  const rules_unread = unreadCount !== unreadBefore;
   const manualOnly = listManualOnlyDocNames(db);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project, sessionId: range.session });
 
@@ -349,8 +465,8 @@ function judgeRange(
     direct_doc: directDocOfPrompt(p.slash_command, p.text),
   }));
 
-  const signatures = rules.flatMap((r) => r.signatures);
-  const visibleMatch = (cmd: string): boolean => signatures.some((s) => matchSignature(cmd, s) !== null);
+  const matcher = makeSignatureMatcher(rules.flatMap((r) => r.signatures));
+  const visibleMatch = (cmd: string): boolean => matcher(cmd) !== null;
   // 이미 아는 원문: tool_command(Migration 082) 또는 잘리지 않은 앞 80자. 상한(4,096자)에 닿은 원문은 뒤가 잘렸을 수 있어 모름.
   const knownCommand = (b: (typeof events.bash)[number]): string | null =>
     b.command !== null && b.command.length < TOOL_COMMAND_MAX ? b.command : b.truncated ? null : b.detail;
@@ -370,11 +486,11 @@ function judgeRange(
 
   const compactionSessions = compactionSessionIds(events.skills, rules);
   const judged = judgeRuleMisses(
-    { prompts, skills: events.skills, commands, compactions: loadCompactions(db, range, compactionSessions) },
+    { prompts, skills: events.skills, commands, compactions: listCompactionTimes(db, { fromTs: range.from, toTs: range.to }, compactionSessions) },
     rules,
     { gitRootOf: makeGitRootOf(), homeDir: homedir() },
   );
-  return { turns: judged.turns, manualOnly, prompts, result: {
+  return { turns: judged.turns, manualOnly, prompts, rules_unread, result: {
     range: { from: range.from, to: range.to },
     rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
     rule_hits: judged.docs.map((h) => {
@@ -391,9 +507,6 @@ function judgeRange(
   } };
 }
 
-/** 압축 한도 — 한 세션의 기간 안 압축은 많아야 수백 번이다. */
-const COMPACTION_EVENT_LIMIT = 5_000;
-
 /**
  * 압축 이벤트를 읽을 세션 — 규칙 문서 스킬을 부른 적 있는 세션만. 압축은 '지침 적용 중'
  * (앞서 부른 규칙 스킬 뒤 압축이 없었나, judge.ts) 판정에만 쓰므로 스킬을 부르지 않은 세션은 볼 필요가 없다.
@@ -403,29 +516,6 @@ export function compactionSessionIds(skills: ReadonlyArray<HitRateSkillRow>, rul
   if (rules.length === 0) return [];
   const docs = new Set(rules.map((r) => r.doc));
   return [...new Set(skills.filter((s) => docs.has(s.name)).map((s) => s.session_id))].sort();
-}
-
-/**
- * 기간 안 컨텍스트 압축 시각(고른 세션만) — 지침 적용 중 판정(judge.ts)에 쓴다.
- * 압축 한 번에 PreCompact·SessionStart(compact)·PostCompact 가 함께 오지만 시각만 쓰므로 묶지 않는다
- * (앞서 부른 시각과 명령 시각 사이에 하나라도 있으면 압축이 있었던 것). 출처는 queries/compaction.ts 와 같다.
- */
-function loadCompactions(db: Database, range: DocsHealthRange, sessionIds: string[]): JudgeCompaction[] {
-  const out: JudgeCompaction[] = [];
-  for (const sessionId of sessionIds) {
-    const events = getEventsByTypesInRange(db, {
-      eventTypes: ['PreCompact', 'SessionStart', 'PostCompact'],
-      fromTs: range.from,
-      toTs: range.to,
-      sessionId,
-      limit: COMPACTION_EVENT_LIMIT,
-    });
-    for (const e of events) {
-      if (e.event_type === 'SessionStart' && e.source !== 'compact') continue;
-      out.push({ session_id: e.session_id, at: e.timestamp });
-    }
-  }
-  return out;
 }
 
 /**
@@ -439,9 +529,10 @@ export function getDocsHealth(
   range: DocsHealthRange,
   now = Date.now(),
 ): { value: DocsHealthResult; cached: boolean } {
-  const hit = cache.get(cacheKey);
-  if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { value: hit.value, cached: true };
+  const hit = recall(cacheKey);
+  if (hit && now < hit.until) return { value: hit.value, cached: true };
+  const started = Date.now();
   const value = computeDocsHealth(db, range, now);
-  cache.set(cacheKey, { at: now, value });
+  remember(cacheKey, value, now, Date.now() - started);
   return { value, cached: false };
 }

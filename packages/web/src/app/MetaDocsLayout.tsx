@@ -178,6 +178,8 @@ export function MetaDocsLayout(): ReactElement {
 
   // SSE 라이브 피드(head=최신) — 새 도구 호출 도착 신호. 카탈로그/랭킹 라이브 재집계 트리거로만 사용.
   const feed = useSSEStore((s) => s.feed);
+  // SSE 재연결 신호 — 끊긴 동안의 호출은 feed 로 오지 않으므로 이것으로도 다시 집계한다.
+  const resyncs = useSSEStore((s) => s.resyncs);
 
   // 카탈로그 데이터 + 좌측 프로젝트 시드.
   const [rows, setRows] = useState<MetaDocRow[]>([]);
@@ -415,7 +417,7 @@ export function MetaDocsLayout(): ReactElement {
   //   1.5s 디바운스가 전혀 합쳐지지 않아 매 호출이 1:1 로 47KB 카탈로그를 재조회하던 비용을 상한한다.
   const lastSseFetchRef = useRef(0);
   useEffect(() => {
-    if (!feedHeadId) return undefined;
+    if (!feedHeadId && resyncs === 0) return undefined;
     // 백그라운드 탭(사용자가 보고 있지 않음)에서는 라이브 갱신 스킵 — 다시 포커스되면 feedHeadId
     //   변동으로 자연 재발화. 보이지 않는 화면을 위해 7GB DB 집계를 돌리지 않는다.
     const doc = (globalThis as { document?: Document }).document;
@@ -443,7 +445,7 @@ export function MetaDocsLayout(): ReactElement {
       clearTimeout(id);
       ctrl.abort();
     };
-  }, [feedHeadId, selectedProject, activeRange, includeDeleted]);
+  }, [feedHeadId, resyncs, selectedProject, activeRange, includeDeleted]);
 
   // tools 탭 도구 통계 population — 원본 tool-stats.js loadProjectToolStats(view.js:311 onActivate).
   //   탭 진입('tools') / 프로젝트 변경 시 재조회(전체 기간 — 카탈로그 fetch 와 동형, range 미부착).
@@ -761,6 +763,7 @@ export function MetaDocsLayout(): ReactElement {
                 docId={detailDocId}
                 tokens={detailTokens}
                 project={selectedProject}
+                dateRange={flowRange}
                 onClose={closeHealthDoc}
                 onOpenDoc={openHealthDocById}
                 renderFlow={(row) => (

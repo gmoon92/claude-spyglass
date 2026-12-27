@@ -31,15 +31,20 @@ const SQL_UPSERT = `
     verdict = excluded.verdict, excerpt = excluded.excerpt, computed_at = excluded.computed_at
 `;
 
+/** 규칙과 엮이지 않은 묶음을 뜻하는 행(doc '') — 다시 판정해 문서 행이 생긴 묶음에는 맞지 않는다. */
+const SQL_DROP_UNRULED = `DELETE FROM turn_hit_summary WHERE session_id = ? AND turn_id = ? AND kind = '' AND doc = ''`;
+
 /** 판정을 넣는다 — 같은 묶음 × 문서는 갱신(멱등). 한 트랜잭션. @returns 넣은 행 수 */
 export function upsertTurnHitSummary(db: Database, rows: ReadonlyArray<TurnHitSummaryRow>, computedAt: number): number {
   if (rows.length === 0) return 0;
   const stmt = db.query(SQL_UPSERT);
+  const dropUnruled = db.query(SQL_DROP_UNRULED);
   db.transaction(() => {
     for (const r of rows) {
       const hourTs = Math.floor(r.turn_at / 1000 / 3600) * 3600;
       const excerpt = r.excerpt == null ? null : r.excerpt.slice(0, TURN_EXCERPT_MAX);
       stmt.run(r.session_id, r.turn_id, r.turn_at, hourTs, r.origin, r.doc, r.kind, r.verdict, excerpt, computedAt);
+      if (r.doc !== '') dropUnruled.run(r.session_id, r.turn_id);
     }
   })();
   return rows.length;

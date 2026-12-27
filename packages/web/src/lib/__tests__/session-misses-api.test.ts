@@ -65,6 +65,13 @@ describe('fetchSessionMisses', () => {
     expect(r).toEqual({ kind: 'ready', data: raw });
   });
 
+  it('계산 중(202)은 computing, 지난 값(stale)은 값과 함께 다시 읽을 시간을 준다', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, status: 'computing', retry_after_ms: 1000 }), { status: 202 })));
+    expect(await fetchSessionMisses('s1')).toEqual({ kind: 'computing', retryAfterMs: 1000 });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, status: 'stale', data: raw, retry_after_ms: 1000 }), { status: 200 })));
+    expect(await fetchSessionMisses('s1')).toEqual({ kind: 'ready', data: raw, retryAfterMs: 1000 });
+  });
+
   it('404 는 unavailable(옛 서버 또는 없는 세션), 그 밖의 실패는 unreadable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: false, error: 'Session not found' }), { status: 404 })));
     expect(await fetchSessionMisses('s1')).toEqual({ kind: 'unavailable' });

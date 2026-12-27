@@ -7,6 +7,7 @@
  *  - 고르지 않은 턴의 칩은 그 턴을 고르기만 하고, 아래 요청 표(다른 턴의 행)로 점프하지 않는다.
  *  - S20 놓침은 놓침 있는 턴에만, judged_to 뒤 턴은 「판정 전」, 판정된 턴에 놓침이 없으면 아무것도 없다(가짜 0 금지 D8).
  *    명령 조각은 가리기 대상, 누르면 문서 건강(/docs). 못 읽으면(옛 서버 404) 놓침도 판정 전도 없다.
+ *    서버가 계산 중(202)·지난 값(stale)이면 다시 읽고, 끝나지 않으면 멈춘다.
  *  - S21 origin auto 만 「자동」·[사람 입력만] 으로 숨김, unknown 은 사람으로 꾸미지도 숨기지도 않는다. 「n 턴 · 자동 m」, origin 없으면 자동 수를 안 그린다.
  *  - S22 「첫 입력 전 도구 n · 보기」 — 도구 행만 센다, 보기는 요청 탭.
  */
@@ -18,6 +19,7 @@ import { FlowPane } from '../FlowPane';
 import { PrologueLine } from '../FlowTools';
 import { parseTurnFailures } from '../../../lib/turn-failures-api';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
+import { COMPUTING_GIVE_UP_MS } from '../../../lib/docs-health-api';
 import type { TurnMisses } from '../use-turn-misses';
 
 const SID = 'sess-1';
@@ -246,6 +248,74 @@ describe('FlowPane — 세션 놓침을 읽어 턴에 단다', () => {
     expect(row('t2').querySelector('.miss-flag small')).toBeNull();
     expect(row('t1').querySelector('.miss-flag')).toBeNull();
     expect(row('t3').querySelector('.miss-pending')).not.toBeNull();
+  });
+
+  describe('서버가 Worker 에서 계산하는 동안', () => {
+    const at = (judged_to: number, turn: string) => ({ session_id: SID, judged_to, turns: [{ turn_id: turn, turn_at: 1, misses: [{ doc: 'commit', kind: 'skill', excerpt: null }] }] });
+    const computing = { status: 202, body: { success: true, status: 'computing', retry_after_ms: 1000 } };
+    const failed = { status: 500, body: { success: false, error: 'docs-health worker is not running' } };
+    const ready = { status: 200, body: { success: true, status: 'ready', data: at(1_700_000_150_000, 't2') } };
+    /** 응답을 차례로 준다(마지막 것은 되풀이). 놓침 요청 수를 돌려준다. */
+    function sequence(...steps: Array<{ status: number; body: unknown }>) {
+      let calls = 0;
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (!url.includes('/misses')) return new Response(JSON.stringify({ success: true, data: { repeated_failures: [] } }), { status: 200 });
+        const s = steps[Math.min(calls++, steps.length - 1)]!;
+        return new Response(JSON.stringify(s.body), { status: s.status });
+      }));
+      return () => calls;
+    }
+    const show = async () => { act(() => root.render(<FlowPane sessionId={SID} turns={TURNS} activeTurnId="t1" sessionTotalTokens={10} chipRefs={noRefs} />)); await advance(0); };
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('계산 중(202)이면 아무것도 그리지 않고 기다렸다가, 값이 오면 그리고 더 읽지 않는다', async () => {
+      const calls = sequence(computing, computing, ready);
+      await show();
+      expect(rows()).toHaveLength(3); // 턴 목록은 그대로 보인다
+      expect(container.querySelector('.miss-flag')).toBeNull();
+      expect(container.querySelector('.miss-pending')).toBeNull();
+      await advance(2_000);
+      expect(row('t2').querySelector('.miss-flag')).not.toBeNull();
+      await advance(60_000);
+      expect(calls()).toBe(3);
+    });
+
+    it('지난 값(stale)은 보이면서 다시 읽고, 그 사이 실패해도 보던 값을 지우지 않는다', async () => {
+      const stale = { status: 200, body: { success: true, status: 'stale', retry_after_ms: 1000, data: at(1_700_000_050_000, 't1') } };
+      const calls = sequence(stale, failed);
+      await show();
+      expect(row('t1').querySelector('.miss-flag')).not.toBeNull();
+      await advance(60_000);
+      expect(row('t1').querySelector('.miss-flag')).not.toBeNull();
+      expect(calls()).toBe(2);
+    });
+
+    it('읽지 못하면(500) 턴 목록은 두고 놓침도 판정 전도 그리지 않는다', async () => {
+      sequence(failed);
+      await show();
+      expect(rows()).toHaveLength(3);
+      expect(container.querySelector('.miss-flag')).toBeNull();
+      expect(container.querySelector('.miss-pending')).toBeNull();
+    });
+
+    it('계산이 끝나지 않으면 COMPUTING_GIVE_UP_MS 뒤 멈추고, 세션을 떠나면 바로 멈춘다', async () => {
+      const calls = sequence(computing);
+      await show();
+      await advance(COMPUTING_GIVE_UP_MS + 5_000);
+      const stopped = calls();
+      await advance(30_000);
+      expect(calls()).toBe(stopped);
+
+      const again = sequence(computing);
+      act(() => root.render(<div />));
+      await show();
+      act(() => root.render(<div />));
+      const left = again();
+      await advance(30_000);
+      expect(again()).toBe(left);
+    });
   });
 
   it('옛 서버(404)면 놓침도 판정 전도 없다', async () => {

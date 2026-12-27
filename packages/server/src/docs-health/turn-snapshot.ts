@@ -10,6 +10,8 @@
  *   upsert 가 멱등이라 중간에 앱이 꺼져도 다음 실행이 다시 하면 된다 — 표지는 저장이 끝난 뒤에만 남긴다.
  * 계산: 문서 건강 Worker 에서(메인 스레드를 막지 않는다). 실패하면 던지고 표지를 남기지 않아 다음 실행이 같은 구간부터 다시 한다.
  *   저장은 쓰기 연결이 있는 메인 스레드.
+ * 읽지 못한 규칙이 있으면: 판정은 저장하되(원본이 곧 정리될 수 있다) 표지를 옮기지 않아 다음 실행이 같은 구간을 다시 판정해 덮는다.
+ *   거부가 이어지면 구간이 날마다 늘지만 보존 경계에서 멈춘다.
  *
  * 호출: runtime/maintenance.ts runCleanupNow — 원본 정리(runRetentionCycle) 바로 앞.
  */
@@ -32,8 +34,12 @@ export async function snapshotTurnHits(
   const backfill = !Number.isFinite(lastTo);
   const from = backfill ? opts.retentionCutoff : Math.max(opts.retentionCutoff, lastTo - OVERLAP_MS);
   const range = { from, to: opts.now };
-  const rows = await judgeTurnHits(db, range, opts.now);
+  const { rows, rules_unread } = await judgeTurnHits(db, range, opts.now);
   upsertTurnHitSummary(db, rows, opts.now);
+  if (rules_unread) {
+    console.warn('[docs-health] turn hit summary saved without some rules (cannot read rule files) — the next run judges the same range again');
+    return { rows: rows.length, backfill, from };
+  }
   if (backfill) setMetadata(db, TURN_SNAPSHOT_BACKFILL_KEY, String(opts.now));
   setMetadata(db, TURN_SNAPSHOT_TO_KEY, String(opts.now));
   return { rows: rows.length, backfill, from };

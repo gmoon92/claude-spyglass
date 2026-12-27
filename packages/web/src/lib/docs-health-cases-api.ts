@@ -337,7 +337,7 @@ function docUrl(docId: number, tail: string, q: DocsHealthQuery): string {
  */
 const RETRY_DEFAULT_MS = 1_500;
 
-type DocReadOnce<T> = DocRead<T> | { kind: 'computing'; retryAfterMs: number };
+type DocReadOnce<T> = DocRead<T> | { kind: 'stale'; data: T; retryAfterMs: number } | { kind: 'computing'; retryAfterMs: number };
 
 async function readDocOnce<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal): Promise<DocReadOnce<T>> {
   try {
@@ -348,12 +348,11 @@ async function readDocOnce<T>(url: string, parse: (raw: unknown) => T | null, si
     const json = (await res.json()) as { success?: boolean; status?: unknown; data?: unknown; retry_after_ms?: unknown };
     if (!json.success) return { kind: 'unreadable' };
     // 202 도 res.ok 다 — data 없는 본문을 풀어 '읽지 못함' 으로 끝내면 카드가 조용히 빠진다(bug-02, 5.1 부터).
-    if (res.status === 202 || json.status === 'computing') {
-      const retryAfterMs = isNum(json.retry_after_ms) && json.retry_after_ms > 0 ? json.retry_after_ms : RETRY_DEFAULT_MS;
-      return { kind: 'computing', retryAfterMs };
-    }
+    const retryAfterMs = isNum(json.retry_after_ms) && json.retry_after_ms > 0 ? json.retry_after_ms : RETRY_DEFAULT_MS;
+    if (res.status === 202 || json.status === 'computing') return { kind: 'computing', retryAfterMs };
     const data = parse(json.data);
-    return data ? { kind: 'ready', data } : { kind: 'unreadable' };
+    if (!data) return { kind: 'unreadable' };
+    return json.status === 'stale' ? { kind: 'stale', data, retryAfterMs } : { kind: 'ready', data };
   } catch {
     return { kind: 'unreadable' };
   }
@@ -375,14 +374,21 @@ function waitFor(ms: number, signal?: AbortSignal): Promise<boolean> {
   });
 }
 
-/** 한 번 읽고, 계산 중이면 다 될 때까지(한도 안에서) 다시 읽는다 — 호출처는 계산 중을 보지 않는다(로딩으로 남는다). */
-async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal): Promise<DocRead<T>> {
+/**
+ * 한 번 읽고, 계산 중이면 다 될 때까지(한도 안에서) 다시 읽는다 — 호출처는 계산 중을 보지 않는다(로딩으로 남는다).
+ * 지난 값(stale)은 그대로 돌려준다. onStale 을 주면 지난 값을 그리로 먼저 주고 새 값까지 읽으며, 못 읽으면 지난 값으로 끝낸다.
+ */
+async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal, onStale?: (data: T) => void): Promise<DocRead<T>> {
   const started = Date.now();
+  let last: DocRead<T> | null = null;
   for (;;) {
     const r = await readDocOnce(url, parse, signal);
-    if (r.kind !== 'computing') return r;
-    if (Date.now() - started > COMPUTING_GIVE_UP_MS) return { kind: 'unreadable' };
-    if (!(await waitFor(r.retryAfterMs, signal))) return { kind: 'unreadable' };
+    if (r.kind === 'stale') {
+      last = { kind: 'ready', data: r.data };
+      if (!onStale) return last;
+      onStale(r.data);
+    } else if (r.kind !== 'computing') return r.kind === 'ready' ? r : last ?? r;
+    if (Date.now() - started > COMPUTING_GIVE_UP_MS || !(await waitFor(r.retryAfterMs, signal))) return last ?? { kind: 'unreadable' };
   }
 }
 
@@ -399,8 +405,13 @@ export async function fetchDocEffect(docId: number, project: string | null, sign
     .then((r) => (r.kind === 'ready' ? { kind: 'ready', data: r.data.v } : r));
 }
 
-export function fetchDocProjects(docId: number, q: DocsHealthQuery, signal?: AbortSignal): Promise<DocRead<ProjectCompareRow[]>> {
-  return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal);
+export function fetchDocProjects(
+  docId: number,
+  q: DocsHealthQuery,
+  signal?: AbortSignal,
+  onStale?: (rows: ProjectCompareRow[]) => void,
+): Promise<DocRead<ProjectCompareRow[]>> {
+  return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal, onStale);
 }
 
 async function write(url: string, init: RequestInit): Promise<boolean> {

@@ -47,7 +47,7 @@ async function render(d: DocsHealth = data()): Promise<void> {
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<MemoryRouter><DocsHealthDetail data={d} docId={11} onClose={() => {}} onOpenDoc={() => {}} project="hub" /></MemoryRouter>);
+    root!.render(<MemoryRouter><DocsHealthDetail dateRange={{ from: d.range.from, to: d.range.to }} data={d} docId={11} onClose={() => {}} onOpenDoc={() => {}} project="hub" /></MemoryRouter>);
   });
   await act(async () => { await Promise.resolve(); });
 }

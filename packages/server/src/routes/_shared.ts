@@ -12,6 +12,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import type { WorkerState } from '../docs-health/worker-memo';
 
 // =============================================================================
 // 응답 타입
@@ -208,4 +209,21 @@ export function parseMsParam(v: string | null): number | null | undefined {
   if (v == null || v === '') return null;
   if (!/^\d+$/.test(v)) return undefined;
   return Number(v);
+}
+
+/**
+ * 상태 → HTTP 응답(routes/docs-health.ts 와 같은 방식). extra 는 값이 있을 때만 붙인다.
+ *   200 ready · 200 stale(지난 값, 다시 계산 중) · 202 computing(data 없음) · 500(계산 실패, 또는 Worker 를 쓸 수 없음)
+ */
+export function workerStateResponse<T>(state: WorkerState<T>, extra: (data: T) => Record<string, unknown> = () => ({})): Response {
+  switch (state.status) {
+    case 'computing':
+      return jsonResponse({ success: true, status: 'computing', retry_after_ms: state.retryAfterMs }, 202);
+    case 'failed':
+      return jsonResponse({ success: false, error: state.error }, 500);
+    case 'stale':
+      return jsonResponse({ success: true, status: 'stale', data: state.data, retry_after_ms: state.retryAfterMs, ...extra(state.data) });
+    default:
+      return jsonResponse({ success: true, status: 'ready', data: state.data, ...extra(state.data) });
+  }
 }

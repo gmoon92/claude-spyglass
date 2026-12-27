@@ -15,7 +15,7 @@
  *   lib/privacy-alias, components/PrivacyGuard, ./parts(DH_MASK_CLASS), lib/formatters(fmt).
  *   CSS: assets/css/meta-docs.css 끝 '문서 건강 5.1 효과·프로젝트 비교' 블록(.dhd-compare-*).
  * 호출 흐름: 문서 건강 화면(붙일 자리는 대장 결정) → ProjectCompare(docId, 문서 이름, 기간·프로젝트, 별칭 번호)
- *   → fetchDocProjects 한 번(문서·기간·프로젝트가 바뀔 때만 다시) → 행마다 caseRate.
+ *   → fetchDocProjects 한 번(문서·기간·프로젝트가 바뀔 때만 다시, 계산 중·지난 값이면 새 값까지) → 행마다 caseRate.
  */
 import { Fragment, useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -48,7 +48,9 @@ export function ProjectCompare({ docId, docName, query, aliasNos = {} }: Project
   const [read, setRead] = useState<Read>({ key, value: null });
   useEffect(() => {
     const ac = new AbortController();
-    void fetchDocProjects(docId, { from, to, project }, ac.signal).then((r) => { if (!ac.signal.aborted) setRead({ key, value: r }); });
+    const show = (value: DocRead<ProjectCompareRow[]>): void => { if (!ac.signal.aborted) setRead({ key, value }); };
+    // 서버가 지난 값을 주면 그것을 먼저 보이고, 새 값이 오면 바꾼다.
+    void fetchDocProjects(docId, { from, to, project }, ac.signal, (rows) => show({ kind: 'ready', data: rows })).then(show);
     return () => ac.abort();
   }, [docId, from, to, project, key]);
   const r = read.key === key ? read.value : null;

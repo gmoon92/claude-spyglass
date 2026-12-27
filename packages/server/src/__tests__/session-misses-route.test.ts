@@ -7,17 +7,19 @@
  *  - 찍은 뒤: 턴 시각 ≤ snapshot_to 는 요약에서, 그 뒤는 실시간 판정에서 — 경계 턴이 두 번 세지지도 빠지지도 않는다.
  *  - 넓은 규칙·불린 턴·지침 적용 중(guided)·다른 세션은 빠진다. 찍은 뒤 수동 전용이 된 문서도 빠진다(사례와 같다).
  *  - 실시간 판정이 실패하면 요약만, judged_to = snapshot_to(그 뒤는 판정 전). 판정한 적이 없으면 null·빈 배열(가짜 0 금지).
+ *  - 계산은 문서 건강 Worker 에만 맡긴다: 값이 없으면 202, 지난 값은 stale, 실패·Worker 없음은 500(메인 스레드에서 대신 하지 않는다).
  *  - 모르는 세션 404, `/api/sessions/:id` catch-all 보다 먼저 매칭된다.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
-import { buildSessionMisses, clearSessionMissesMemo, getSessionMisses, SESSION_MISSES_MEMO_MS } from '../hit-rate/session-misses';
-import { clearDocsHealthCache } from '../hit-rate/service';
+import { WORKER_MEMO_MS } from '../docs-health/worker-memo';
+import { buildSessionMisses, clearSessionMissesMemo, getSessionMissesState, type SessionMissesData } from '../hit-rate/session-misses';
+import { clearDocsHealthCache, computeDocsHealth, computeTurnHits, setDocsHealthRunner, type DocsHealthRunner } from '../hit-rate/service';
 
 const DAY = 86_400_000;
 const NOW = Date.now();
@@ -54,9 +56,26 @@ const addDoc = (name: string): void => {
 
 type Turn = { turn_id: string; turn_at: number; misses: Array<{ doc: string; kind: string; excerpt: string | null }> };
 
-async function get(path: string): Promise<{ status: number; body: any }> {
+/** 운영의 Worker 와 같은 계산을 같은 프로세스에서 하는 실행기(진짜 Worker 는 docs-health-worker.test.ts). */
+const inProcess: DocsHealthRunner = {
+  compute: async (range, now) => computeDocsHealth(db.instance, range, now),
+  computeTurnHits: async (range, now) => computeTurnHits(db.instance, range, now),
+  sessionMisses: async (id, now) => buildSessionMisses(db.instance, id, { now }),
+};
+
+async function once(path: string): Promise<{ status: number; body: any }> {
   const res = await apiRouter(new Request(`http://127.0.0.1:45277${path}`), db.instance);
   return { status: res.status, body: await res.json() };
+}
+
+/** 화면처럼 계산 중(202)이면 다시 읽는다. */
+async function get(path: string): Promise<{ status: number; body: any }> {
+  let r = await once(path);
+  for (let i = 0; i < 50 && r.status === 202; i++) {
+    await new Promise((ok) => setTimeout(ok, 1));
+    r = await once(path);
+  }
+  return r;
 }
 
 /** 세션별 놓침 합 = 문서 건강 사례의 rule_miss — 문서마다. */
@@ -75,6 +94,7 @@ async function expectSameAsDocsHealth(): Promise<void> {
 }
 
 beforeAll(() => {
+  setDocsHealthRunner(inProcess);
   mkdirSync(join(ROOT, '.git'), { recursive: true });
   writeFileSync(join(ROOT, 'CLAUDE.md'), [
     '- 커밋은 `Skill("commit")` 로 합니다. `git commit` 을 직접 실행하지 않습니다.',
@@ -97,6 +117,7 @@ beforeAll(() => {
 // 라우트는 5초 메모를 거친다 — 테스트마다 DB 를 바꾸므로 비우고 시작한다(메모 자체는 맨 아래 테스트).
 beforeEach(() => clearSessionMissesMemo());
 afterAll(() => {
+  setDocsHealthRunner(null);
   db.close();
   clearDocsHealthCache();
   rmSync(TMP, { recursive: true, force: true });
@@ -178,22 +199,109 @@ describe('요약을 찍은 뒤 — 경계는 snapshot_to', () => {
   });
 });
 
-describe('결과 메모 — 같은 세션 5초(키 = 세션 + snapshot_to)', () => {
-  it('5초 안에는 같은 결과, 지나면 새 턴까지 다시 판정한다', () => {
-    const t0 = Date.now();
-    const first = getSessionMisses(db.instance, 's2', t0);
-    prompt('s2', 'U2', t0 - 1_000, '올려'); bash('s2', 'U2', t0 - 1_000, 'git push origin dev'); // 메모 뒤 생긴 놓침
-    expect(getSessionMisses(db.instance, 's2', t0 + 1_000)).toBe(first);
-    const later = getSessionMisses(db.instance, 's2', t0 + SESSION_MISSES_MEMO_MS);
-    expect(later.turns.map((t) => t.turn_id)).toEqual([...first.turns.map((t) => t.turn_id), 'U2']);
+describe('계산 상태 — 계산은 문서 건강 Worker 에만 맡긴다', () => {
+  /** 끝을 테스트가 정하는 실행기. */
+  function deferred() {
+    const jobs: Array<{ resolve: (v: SessionMissesData) => void; reject: (e: Error) => void }> = [];
+    setDocsHealthRunner({ ...inProcess, sessionMisses: () => new Promise((resolve, reject) => { jobs.push({ resolve, reject }); }) });
+    return jobs;
+  }
+  const value = (judged_to: number): SessionMissesData => ({ session_id: 's2', judged_to, turns: [] });
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const state = (now = Date.now()) => getSessionMissesState(db.instance, 's2', now);
+  afterEach(() => setDocsHealthRunner(inProcess));
+
+  it('값이 없으면 202 computing(data 없음) — 다시 물어도 계산은 한 번만 맡긴다', async () => {
+    const jobs = deferred();
+    const first = await once('/api/sessions/s2/misses');
+    expect(first).toEqual({ status: 202, body: { success: true, status: 'computing', retry_after_ms: expect.any(Number) } });
+    expect((await once('/api/sessions/s2/misses')).status).toBe(202);
+    expect(jobs).toHaveLength(1);
   });
 
-  it('턴 요약을 새로 찍으면(snapshot_to 가 바뀌면) 5초 안이어도 새로 계산한다', async () => {
-    const t0 = Date.now();
-    const first = getSessionMisses(db.instance, 's2', t0);
-    await snapshotTurnHits(db.instance, { now: t0 - 500, retentionCutoff: NOW - 30 * DAY });
-    const next = getSessionMisses(db.instance, 's2', t0 + 1_000);
-    expect(next).not.toBe(first);
-    expect(next.turns.map((t) => t.turn_id)).toEqual(first.turns.map((t) => t.turn_id));
+  it('5초 안에는 다시 맡기지 않고, 지나면 지난 값을 stale 로 주며 한 번만 다시 맡긴다', async () => {
+    const jobs = deferred();
+    state();
+    jobs[0].resolve(value(1));
+    await flush();
+    const done = Date.now();
+    expect(state(done + WORKER_MEMO_MS - 1_000)).toEqual({ status: 'ready', data: value(1) });
+    expect(jobs).toHaveLength(1);
+    expect(state(done + WORKER_MEMO_MS)).toMatchObject({ status: 'stale', data: value(1) });
+    const { status, body } = await once('/api/sessions/s2/misses');
+    expect({ status, state: body.status, data: body.data }).toEqual({ status: 200, state: 'stale', data: value(1) });
+    expect(body.retry_after_ms).toBeLessThan(WORKER_MEMO_MS); // 더 길면 끝난 값이 늘 지난 뒤에 도착한다
+    expect(jobs).toHaveLength(2);
+    jobs[1].resolve(value(2));
+    await flush();
+    expect(state()).toEqual({ status: 'ready', data: value(2) });
+  });
+
+  it('메모 수명은 계산이 끝난 때부터 — 30일 계산 뒤에서 1분을 기다린 값도 ready 로 받는다', async () => {
+    const jobs = deferred();
+    state(Date.now() - 60_000);
+    jobs[0].resolve(value(1));
+    await flush();
+    expect(state()).toEqual({ status: 'ready', data: value(1) });
+  });
+
+  it('실패하면 500 을 한 번 돌려주고 다음 요청이 다시 맡긴다. 오래된 실패는 알리지 않는다', async () => {
+    const jobs = deferred();
+    state();
+    jobs[0].reject(new Error('worker died'));
+    await flush();
+    expect(await once('/api/sessions/s2/misses')).toEqual({ status: 500, body: { success: false, error: 'worker died' } });
+    expect((await once('/api/sessions/s2/misses')).status).toBe(202);
+    jobs[1].reject(new Error('worker died'));
+    await flush();
+    expect(state(Date.now() + 60_000).status).toBe('computing');
+    expect(jobs).toHaveLength(3);
+  });
+
+  it('지난 값이 있는데 다시 계산이 실패하면 지난 값을 계속 준다', async () => {
+    const jobs = deferred();
+    state();
+    jobs[0].resolve(value(1));
+    await flush();
+    state(Date.now() + WORKER_MEMO_MS);
+    jobs[1].reject(new Error('worker died'));
+    await flush();
+    expect(state()).toMatchObject({ status: 'stale', data: value(1) });
+  });
+
+  it('Worker 를 쓸 수 없으면 메인 스레드에서 대신 계산하지 않고 500', async () => {
+    let asked = 0;
+    const down: DocsHealthRunner = { ...inProcess, isUsable: () => false, sessionMisses: () => { asked += 1; return Promise.resolve(value(1)); } };
+    for (const r of [down, null]) {
+      setDocsHealthRunner(r);
+      expect(await once('/api/sessions/s1/misses')).toEqual({ status: 500, body: { success: false, error: 'docs-health worker is not running' } });
+    }
+    expect(asked).toBe(0);
+  });
+
+  it('턴 요약을 새로 찍으면(snapshot_to 가 바뀌면) 5초 안이어도 다시 맡긴다', async () => {
+    const jobs = deferred();
+    state();
+    jobs[0].resolve(value(1));
+    await flush();
+    setDocsHealthRunner(inProcess);
+    await snapshotTurnHits(db.instance, { now: Date.now() - 500, retentionCutoff: NOW - 30 * DAY });
+    expect(state().status).toBe('computing');
+  });
+
+  it('메모는 상한까지만 두되 계산 중인 것은 버리지 않는다', async () => {
+    const jobs = deferred();
+    const ask = (id: string) => getSessionMissesState(db.instance, id).status;
+    ask('waiting');
+    ask('oldest');
+    jobs[1].resolve(value(1));
+    await flush();
+    expect(ask('oldest')).toBe('ready');
+    for (let i = 0; i < 70; i++) { ask(`x${i}`); jobs.at(-1)!.resolve(value(1)); await flush(); }
+    const before = jobs.length;
+    expect(ask('waiting')).toBe('computing');
+    expect(jobs).toHaveLength(before); // 계산 중이던 것은 남아 있다
+    expect(ask('oldest')).toBe('computing');
+    expect(jobs).toHaveLength(before + 1); // 오래된 값은 버려졌다
   });
 });

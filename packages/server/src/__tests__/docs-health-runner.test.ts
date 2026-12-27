@@ -17,6 +17,7 @@ import { SpyglassDatabase, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import {
   DOCS_HEALTH_CACHE_TTL_MS,
+  FAILURE_NOTICE_MS,
   clearDocsHealthCache,
   getDocsHealthState,
   setDocsHealthRunner,
@@ -87,6 +88,89 @@ describe('getDocsHealthState — 비동기 실행기', () => {
     expect(d.pending).toHaveLength(2);
   });
 
+  it('기다리던 화면이 없던 옛 실패(기동 뒤 예열)는 버리고 처음 연 화면에서 바로 계산을 띄운다', async () => {
+    const d = deferredRunner();
+    let usable = true;
+    setDocsHealthRunner({ ...d.runner, isUsable: () => usable });
+    getDocsHealthState(db.instance, 'k', range);
+    d.pending[0].reject(new Error('warm-up failed'));
+    await flush();
+    const later = Date.now() + FAILURE_NOTICE_MS;
+    usable = false;
+    expect(getDocsHealthState(db.instance, 'k', range, later)).toMatchObject({ status: 'failed', error: expect.stringContaining('not running') });
+    usable = true;
+    expect(getDocsHealthState(db.instance, 'k', range, later).status).toBe('computing');
+    expect(d.pending).toHaveLength(2);
+  });
+
+  it('읽지 못한 규칙이 있는 값은 stale 로 주고 5분을 기다리지 않는다 — 다 읽은 값이 오면 ready', async () => {
+    const d = deferredRunner();
+    setDocsHealthRunner(d.runner);
+    getDocsHealthState(db.instance, 'k', range, 1000);
+    d.pending[0].resolve({ ...d.value(1), rules_unread: true });
+    await flush();
+    const soon = getDocsHealthState(db.instance, 'k', range, 1010);
+    expect(soon).toMatchObject({ status: 'stale', value: { range: { to: 1 } } });
+    expect(d.pending).toHaveLength(1); // 바로 되풀이하지 않는다
+    const wait = (soon as { retryAfterMs: number }).retryAfterMs;
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThanOrEqual(5_000);
+    expect(getDocsHealthState(db.instance, 'k', range, 1010 + 6_000).status).toBe('stale');
+    expect(d.pending).toHaveLength(2);
+    d.pending[1].resolve(d.value(2));
+    await flush();
+    expect(getDocsHealthState(db.instance, 'k', range, 8_000)).toMatchObject({ status: 'ready', value: { range: { to: 2 } } });
+    expect(getDocsHealthState(db.instance, 'k', range, 60_000).status).toBe('ready');
+    expect(d.pending).toHaveLength(2);
+  });
+
+  it('계속 읽지 못하면 다시 계산하는 간격을 두 배씩 늘리고 5분에서 멈춘다', async () => {
+    const d = deferredRunner();
+    setDocsHealthRunner(d.runner);
+    let now = 1000;
+    const gaps: number[] = [];
+    getDocsHealthState(db.instance, 'k', range, now);
+    for (let n = 0; n < 9; n++) {
+      d.pending[n].resolve({ ...d.value(n), rules_unread: true });
+      await flush();
+      const started = now;
+      while (d.pending.length === n + 1) getDocsHealthState(db.instance, 'k', range, (now += 1_000));
+      gaps.push(Math.round((now - started) / 1000));
+    }
+    // 계산에 걸린 실제 시간(수 ms)이 더해져 1초 단위에서 한 칸 밀릴 수 있다.
+    [5, 10, 20, 40, 80, 160, 300, 300, 300].forEach((want, i) => expect(Math.abs(gaps[i] - want)).toBeLessThanOrEqual(1));
+    // 다 읽은 값이 한 번 오면 처음 간격부터 다시 센다.
+    d.pending[9].resolve(d.value(9));
+    await flush();
+    now += DOCS_HEALTH_CACHE_TTL_MS + 1;
+    getDocsHealthState(db.instance, 'k', range, now);
+    d.pending[10].resolve({ ...d.value(10), rules_unread: true });
+    await flush();
+    getDocsHealthState(db.instance, 'k', range, now + 6_000);
+    expect(d.pending).toHaveLength(12);
+  });
+
+  it('캐시는 최근에 읽은 16개만 두고, 계산 중인 것은 버리지 않는다', async () => {
+    const d = deferredRunner();
+    setDocsHealthRunner(d.runner);
+    const state = (key: string, now = 1000) => getDocsHealthState(db.instance, key, range, now);
+    const fill = async (key: string) => { state(key); d.pending.at(-1)!.resolve(d.value(1)); await flush(); };
+    for (let i = 0; i < 16; i++) await fill(`k${i}`);
+    const late = 1000 + DOCS_HEALTH_CACHE_TTL_MS + 1;
+    expect(state('k1', late).status).toBe('stale'); // 다시 계산 중
+    const k1 = d.pending.at(-1)!;
+    for (let i = 2; i < 16; i++) state(`k${i}`);
+    state('k0'); // 가장 먼저 넣었지만 가장 최근에 읽었다
+    await fill('n0');
+    await fill('n1');
+    await fill('n2');
+    const jobs = d.pending.length;
+    expect(['k0', 'k1', 'k5', 'n0', 'n2'].map((k) => state(k).status)).toEqual(['ready', 'ready', 'ready', 'ready', 'ready']);
+    expect(d.pending).toHaveLength(jobs);
+    expect(['k2', 'k3', 'k4'].map((k) => state(k).status)).toEqual(['computing', 'computing', 'computing']);
+    k1.resolve(d.value(2));
+  });
+
   it('실행기가 다시 뜨기 전이면 옛 값은 stale, 값이 없으면 failed — 계산을 맡기지도 대신 하지도 않는다', async () => {
     const d = deferredRunner();
     let usable = true;
@@ -134,6 +218,18 @@ describe('GET /api/docs-health — 계산 중 계약', () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ success: true, status: 'ready' });
     expect(r.body.data.docs).toEqual([]);
+  });
+
+  it('읽지 못한 규칙이 있으면 200 status stale 과 다시 읽을 간격을 주고, 안에서 쓰는 표시는 싣지 않는다', async () => {
+    const d = deferredRunner();
+    setDocsHealthRunner(d.runner);
+    await get();
+    d.pending[0].resolve({ ...d.value(1), rules_unread: true });
+    await flush();
+    const r = await get();
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ success: true, status: 'stale', retry_after_ms: expect.any(Number) });
+    expect(Object.keys(r.body.data)).not.toContain('rules_unread');
   });
 
   it('계산 실패는 success:false', async () => {

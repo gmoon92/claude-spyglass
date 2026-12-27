@@ -17,11 +17,13 @@
  * judged_to: 이 시각까지의 턴은 판정됐다. 실시간 판정이 돌면 그 시각(now), 실패하면 snapshot_to(그 뒤 턴은 판정 전).
  *   한 번도 찍지 않았고 실시간 판정도 실패했으면 null. 화면은 judged_to 뒤 턴에 아무것도 그리지 않는다(기획 D8 — 가짜 0 금지).
  *
- * 호출: routes/session-misses.ts (GET /api/sessions/:id/misses) → getSessionMisses(5초 메모) → buildSessionMisses.
+ * 호출: routes/session-misses.ts (GET /api/sessions/:id/misses) → getSessionMissesState(5초 메모·계산 상태)
+ *   → 문서 건강 Worker(docs-health/compute-worker.ts) → buildSessionMisses.
  */
 import type { Database } from 'bun:sqlite';
 import { getMetadata, listManualOnlyDocNames, listSessionTurnMisses, logVerbose } from '@spyglass/storage';
 import { TURN_SNAPSHOT_TO_KEY } from '../docs-health/turn-snapshot';
+import { createWorkerMemo, type WorkerState } from '../docs-health/worker-memo';
 import { isBroadRule, type HitRule } from './rules';
 import { collectRules, computeTurnHits } from './service';
 
@@ -67,7 +69,7 @@ function broadDocKeys(rules: ReadonlyArray<HitRule>): Set<string> {
 /** 요약이 덮지 않은 턴(turn_at > after)의 놓침을 세션 하나만 판정해 얻는다. 실패하면 null. */
 function liveMisses(db: Database, sessionId: string, after: number, now: number, judge: typeof computeTurnHits): MissRow[] | null {
   try {
-    return judge(db, { from: 0, to: now, session: sessionId }, now)
+    return judge(db, { from: 0, to: now, session: sessionId }, now).rows
       .filter((t) => t.verdict === 'manual' && t.doc !== '' && t.turn_at > after)
       .map(({ turn_id, turn_at, doc, kind, excerpt }) => ({ turn_id, turn_at, doc, kind, excerpt }));
   } catch (err) {
@@ -76,37 +78,16 @@ function liveMisses(db: Database, sessionId: string, after: number, now: number,
   }
 }
 
-/** 결과 메모 수명 — 세션 화면은 같은 세션을 짧은 간격으로 다시 읽는다(큰 세션 실시간 판정 250~340ms, 5.2 운영 사본 실측). */
-export const SESSION_MISSES_MEMO_MS = 5_000;
-/** 메모 상한 — 오래된 것부터 버린다(세션 화면은 한 번에 몇 개만 연다). */
-const MEMO_MAX = 64;
-const memo = new Map<string, { at: number; data: SessionMissesData }>();
+const memo = createWorkerMemo<SessionMissesData>('session-misses');
 
 function snapshotToOf(db: Database): number | null {
   const v = Number(getMetadata(db, TURN_SNAPSHOT_TO_KEY) ?? NaN);
   return Number.isFinite(v) ? v : null;
 }
 
-/**
- * 라우트용 — buildSessionMisses 결과를 5초 메모한다. 키 = 세션 + snapshot_to(턴 요약을 새로 찍으면 바로 새로 계산).
- * 실시간 판정이 실패한 결과(judged_to = snapshot_to)는 메모하지 않는다 — 다음 요청이 다시 판정한다.
- * 5초 안에 생긴 새 턴은 다음 메모부터 보인다(팀장 결정 2026-12-16: 같은 세션 5초).
- */
-export function getSessionMisses(db: Database, sessionId: string, now: number = Date.now()): SessionMissesData {
-  const covered = snapshotToOf(db);
-  const key = `${sessionId}\u0000${covered ?? ''}`;
-  const hit = memo.get(key);
-  if (hit && now - hit.at < SESSION_MISSES_MEMO_MS) return hit.data;
-  const data = buildSessionMisses(db, sessionId, { now });
-  if (data.judged_to === now) {
-    memo.delete(key);
-    memo.set(key, { at: now, data });
-    for (const k of memo.keys()) {
-      if (memo.size <= MEMO_MAX) break;
-      memo.delete(k);
-    }
-  }
-  return data;
+/** 라우트용 상태(docs-health/worker-memo). 키 = 세션 + snapshot_to(턴 요약을 새로 찍으면 바로 새로 계산). */
+export function getSessionMissesState(db: Database, sessionId: string, now: number = Date.now()): WorkerState<SessionMissesData> {
+  return memo.get(`${sessionId}\u0000${snapshotToOf(db) ?? ''}`, (runner) => runner.sessionMisses?.(sessionId, now), now);
 }
 
 /** 메모를 비운다 — 테스트, 그리고 같은 프로세스에서 판정 입력을 바꾼 뒤 바로 다시 읽어야 할 때. */
@@ -114,6 +95,7 @@ export function clearSessionMissesMemo(): void {
   memo.clear();
 }
 
+/** 세션 하나의 놓침을 계산한다 — 운영에서는 문서 건강 Worker(docs-health/compute-worker.ts) 안에서만 돈다. */
 export function buildSessionMisses(
   db: Database,
   sessionId: string,

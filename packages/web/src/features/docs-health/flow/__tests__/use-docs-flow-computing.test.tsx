@@ -46,4 +46,20 @@ describe('useDocsFlow — 계산 중', () => {
     await advance(10_000);
     expect(fetchMock).toHaveBeenCalledTimes(calls);
   });
+
+  it('지난 값만 계속 오면 180초까지만 다시 읽고 보던 값을 둔다', async () => {
+    const flow = { range: { from: 1, to: 2 }, nodes: [], edges: [], dropped: [], unknown_turns: 0 };
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ success: true, status: 'stale', data: flow, retry_after_ms: 5000 }), { status: 200 }));
+    await act(async () => { root.render(<Probe />); });
+    await advance(170_000);
+    expect(latest?.status).toBe('ready');
+    const waiting = fetchMock.mock.calls.length;
+    expect(waiting).toBeGreaterThan(30);
+    await advance(20_000);
+    const calls = fetchMock.mock.calls.length;
+    expect(calls).toBeGreaterThan(waiting);
+    await advance(60_000);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    expect(latest?.status).toBe('ready');
+  });
 });

@@ -21,7 +21,7 @@ const withInterrupts = (vals: Record<number, number | null>, since: number | nul
   return parseDocsHealth(raw)!;
 };
 const html = (d: DocsHealth, docId: number) =>
-  renderToStaticMarkup(<MemoryRouter><DocsHealthDetail data={d} docId={docId} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>);
+  renderToStaticMarkup(<MemoryRouter><DocsHealthDetail dateRange={{}} data={d} docId={docId} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>);
 const countsOf = (h: string): string[] => [...h.matchAll(/<dl class="dhd-counts">([\s\S]*?)<\/dl>/g)].map((m) => m[1]);
 const interruptItem = (h: string): string =>
   countsOf(h).join('').split('<div>').find((d) => d.includes('ui:docs-health.detail.count.interrupts')) ?? '';

@@ -16,7 +16,7 @@
 
 import { posix } from 'node:path';
 import type { HitRule } from './rules';
-import { matchSignature, targetsLocalAddress } from './rules';
+import { makeSignatureMatcher, targetsLocalAddress, type SignatureMatch } from './rules';
 import type { PromptOrigin } from '../hook/prompt-origin';
 
 export interface JudgePrompt {
@@ -139,7 +139,15 @@ export interface Group {
   /** 문서 이름 → 이 묶음에서 마지막으로 부른 시각(스킬 시각, 없으면 묶음 시작) */
   calledAt: Map<string, number>;
   directDocs: Set<string>;
-  commands: JudgeCommand[];
+  /** 규칙 서명이 하나라도 맞은 명령만 — 나머지는 판정에 쓰이지 않는다. */
+  commands: MatchedCommand[];
+}
+
+/** 서명이 맞은 명령 — 맞은 서명마다 조각과 `cd` 경로. */
+export interface MatchedCommand {
+  timestamp: number;
+  cwd: string | null;
+  matches: ReadonlyMap<string, SignatureMatch>;
 }
 
 const EXCERPT_MAX = 120;
@@ -197,9 +205,8 @@ type CommandVerdict = { kind: 'in'; excerpt: string; at: number } | { kind: 'uns
 function judgeCommands(group: Group, rule: HitRule, deps: JudgeDeps): CommandVerdict {
   let unsure = false;
   for (const c of group.commands) {
-    if (c.command === null) continue;
     for (const sig of rule.signatures) {
-      const m = matchSignature(c.command, sig);
+      const m = c.matches.get(sig);
       if (!m || targetsLocalAddress(m.segment)) continue;
       if (rule.repo_root === null) return { kind: 'in', excerpt: m.segment.slice(0, EXCERPT_MAX), at: c.timestamp };
       const dir = resolveDir(c.cwd, m.cdPath, deps.homeDir);
@@ -230,7 +237,14 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
   /** 같은 세션에서 앞서 부른 시각 이후, 명령 시각 전까지 압축이 없었나. */
   const stillGuided = (session: string, calledAt: number, at: number): boolean =>
     !(compactionsBySession.get(session) ?? []).some((t) => t > calledAt && t < at);
-  for (const c of input.commands) byTurn.get(`${c.session_id}\u0000${c.turn_id}`)?.commands.push(c);
+  // 명령은 여기서 한 번만 자른다 — 규칙 × 묶음마다 다시 자르지 않는다.
+  const matcher = makeSignatureMatcher(rules.flatMap((r) => r.signatures));
+  for (const c of input.commands) {
+    const g = c.command === null ? undefined : byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
+    if (!g) continue;
+    const matches = matcher(c.command!);
+    if (matches) g.commands.push({ timestamp: c.timestamp, cwd: c.cwd, matches });
+  }
 
   const limit = deps.evidenceLimit ?? 20;
   // 보류된 묶음(규칙과 무관하게 한 번만) — 출처 모름 묶음은 규칙 후보가 없어도 보류다(CON-030).

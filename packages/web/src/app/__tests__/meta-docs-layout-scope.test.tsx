@@ -25,6 +25,7 @@ import { i18next } from '../../lib/i18n';
 import { MemoryRouter } from 'react-router-dom';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useAppStore } from '../../stores/app-store';
+import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 import { ensureDom } from '../../test-support/ensure-dom';
 
 // 루트 bun test 에는 jsdom 전역이 없으므로 라이브 DOM 을 보장한다(vitest 에서는 no-op).
@@ -78,6 +79,7 @@ beforeEach(() => {
     // tool-stats 등 기타 — 빈 배열 봉투.
     return jsonResponse({ data: [] });
   }) as unknown as typeof fetch;
+  useSSEStore.setState({ ...initialSSEState });
   useAppStore.setState({
     selectedProject: null,
     selectedSession: null,
@@ -159,6 +161,14 @@ describe('MetaDocsLayout — metadocs 프로젝트 클릭 = 카탈로그 스코�
     // browse 의 세션/detail 흐름으로 새지 않음(요구 2).
     expect(useAppStore.getState().selectedSession).toBeNull();
     expect(useAppStore.getState().rightView).toBe('default');
+  });
+
+  it('SSE 가 다시 붙으면 새 이벤트가 없어도 카탈로그를 다시 읽는다', async () => {
+    await mountLayout();
+    const before = metaDocsUrls.length;
+    act(() => useSSEStore.getState().markResync());
+    await act(async () => { await new Promise((ok) => setTimeout(ok, 1700)); }); // 라이브 갱신 디바운스 1.5초
+    expect(metaDocsUrls.length).toBe(before + 1);
   });
 
   it('__global__ 행 클릭 → 카탈로그를 project 쿼리 없이 재fetch(scope=all 동치)', async () => {

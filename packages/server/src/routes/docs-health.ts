@@ -25,7 +25,8 @@
  *
  *   계산 상태(5.0.0 — 계산은 Worker 에서, hit-rate/service getDocsHealthState):
  *     200 { success, status:'ready', data, meta }            — 신선한 값
- *     200 { success, status:'stale', data, retry_after_ms }  — 캐시가 지나 배경에서 다시 계산 중인 옛 값
+ *     200 { success, status:'stale', data, retry_after_ms }  — 캐시가 지나 배경에서 다시 계산 중인 옛 값, 또는 읽지 못한 규칙이
+ *                                                              빠져 곧 다시 계산할 값
  *     202 { success:true, status:'computing', retry_after_ms } — 값이 아직 없음(data 없음). 같은 매개변수는 계산을 새로 띄우지 않는다
  *     500 { success:false, error }                           — 배경 계산 실패(한 번 돌려준 뒤 다음 요청이 다시 띄운다)
  */
@@ -79,7 +80,7 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   // 캐시 값에 응답 때 붙이는 것: 가리기 번호, 문서별 히트율 구성(판정 수는 캐시하지 않는다 — K1).
   // miss(설명 매칭 놓침 후보, 원문 발췌 포함)는 문서별 cases 응답만, flow(연계 흐름)는 /api/docs-health/flow 만 쓴다 — 개요 응답에 싣지 않는다.
   const respond = (value: DocsHealthResult) => {
-    const { miss: _miss, flow: _flow, ...rest } = value;
+    const { miss: _miss, flow: _flow, rules_unread: _unread, ...rest } = value;
     const judged = countJudgedMisses(db, { fromTs: value.range.from, toTs: value.range.to, project });
     return { ...withDocRates(rest, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
   };

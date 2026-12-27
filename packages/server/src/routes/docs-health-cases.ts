@@ -22,17 +22,18 @@
  *
  *   GET /api/docs-health/docs/:docId/projects?from=&to=&project=   (HR5 프로젝트 비교, 5.2)
  *     from·to 는 /cases 와 같은 기본(최근 30일). project 를 주면 그 프로젝트 행만.
- *     응답 data: { rows: docs-health/doc-projects ProjectCompareRow[] }. 저장된 표만 읽어 늘 200. 404 모르는 docId.
+ *     응답 data: { rows: docs-health/doc-projects ProjectCompareRow[] }. 상태: 200 ready·stale, 202 computing, 500 계산 실패
+ *     (docs-health/worker-memo — Worker 에서 계산하고 5초 메모), 404 모르는 docId.
  */
 
 import type { Database } from 'bun:sqlite';
 import { getMatchDoc, listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
 import { buildDocEffect } from '../docs-health/doc-effect';
-import { buildDocProjects } from '../docs-health/doc-projects';
+import { getDocProjectsState } from '../docs-health/doc-projects';
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
 import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
 import { DEFAULT_WINDOW_MS, cacheKeyOf, numParam } from './docs-health';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { jsonResponse, workerStateResponse, type RouteHandler } from './_shared';
 
 const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/cases$/;
 const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
@@ -84,9 +85,9 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
 
   const pj = PROJECTS_PATH.exec(path);
   if (pj) {
-    const doc = getMatchDoc(db, Number(pj[1]));
-    if (!doc) return jsonResponse({ success: false, error: 'doc not found' }, 404);
-    return jsonResponse({ success: true, data: buildDocProjects(db, doc, { from, to, project }) });
+    const id = Number(pj[1]);
+    if (!getMatchDoc(db, id)) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+    return workerStateResponse(getDocProjectsState(id, cacheKeyOf(fromParam, toParam, project), { from, to, project }, now));
   }
   const m = CASES_PATH.exec(path);
   if (!m) return null;

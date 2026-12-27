@@ -261,3 +261,21 @@ describe('judgeRuleMisses — 묶음별 판정 turns(E4)', () => {
     expect(r.turns.filter((t) => t.turn_id === 'U2')).toEqual([expect.objectContaining({ doc: '', verdict: 'held', origin: 'unknown' })]);
   });
 });
+
+describe('judgeRuleMisses — 계산량', () => {
+  it('규칙이 많아도 명령 원문은 한 번만 푼다', () => {
+    const readsWith = (rules: number): number => {
+      const inp = input();
+      prompt(inp, 'T1', 'human');
+      let reads = 0;
+      inp.commands.push({
+        session_id: 's1', turn_id: 'T1', timestamp: ts, cwd: HUB,
+        get command() { reads += 1; return 'git commit -m a'; },
+      });
+      const r = judgeRuleMisses(inp, Array.from({ length: rules }, (_, i) => rule(`d${i}`, ['git commit', `x${i}`])), { gitRootOf });
+      expect(r.docs.every((d) => d.manual_turns === 1)).toBe(true);
+      return reads;
+    };
+    expect(readsWith(30)).toBe(readsWith(1));
+  });
+});

@@ -12,7 +12,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { getEventsByTypesInRange, listMatchCalls, listMatchDocs, listMatchPrompts } from '@spyglass/storage';
+import { listCompactionTimes, listMatchCalls, listMatchDocs, listMatchPrompts } from '@spyglass/storage';
 import { stripToolNotices } from '@spyglass/types';
 import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
@@ -20,7 +20,6 @@ import { findMissCandidates, projectOfRoot, type MissCandidatesResult } from './
 import type { DocHealthRow } from '../docs-health/overview';
 
 const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
-const COMPACTION_EVENT_LIMIT = 5_000;
 const GLOBAL_SOURCES: ReadonlySet<string> = new Set(['userSettings', 'plugin', 'policySettings', 'built-in', 'bundled']);
 
 export interface MissRange {
@@ -52,26 +51,7 @@ export function computeMissCandidates(db: Database, range: MissRange): MissCandi
     first_seen_at: d.first_seen_at,
   }));
   const calls = listMatchCalls(db, r);
-  return findMissCandidates({ prompts, docs, calls, compactions: loadCompactions(db, range, calls.map((c) => c.session_id)) });
-}
-
-/** 문서를 부른 세션의 압축 시각 — 지침 적용 중(K11) 판정에만 쓴다. hit-rate/service loadCompactions 와 같은 출처. */
-function loadCompactions(db: Database, range: MissRange, sessionIds: string[]): Array<{ session_id: string; at: number }> {
-  const out: Array<{ session_id: string; at: number }> = [];
-  for (const sessionId of [...new Set(sessionIds)].sort()) {
-    const events = getEventsByTypesInRange(db, {
-      eventTypes: ['PreCompact', 'SessionStart', 'PostCompact'],
-      fromTs: range.from,
-      toTs: range.to,
-      sessionId,
-      limit: COMPACTION_EVENT_LIMIT,
-    });
-    for (const e of events) {
-      if (e.event_type === 'SessionStart' && e.source !== 'compact') continue;
-      out.push({ session_id: e.session_id, at: e.timestamp });
-    }
-  }
-  return out;
+  return findMissCandidates({ prompts, docs, calls, compactions: listCompactionTimes(db, r, calls.map((c) => c.session_id)) });
 }
 
 /**

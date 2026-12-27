@@ -4,11 +4,13 @@
  *   - 행 분모 = called + rule_miss + recall_miss + judged_miss. 10 미만 '사례 n/10', 0 은 '사례 없음'. 문턱 색 없음.
  *   - 규칙이 있는 프로젝트와 없는 프로젝트가 섞이면 없는 쪽에 한 줄.
  *   - 프로젝트 이름은 가리기 별칭(project_alias_no). 404 는 칸을 숨긴다.
+ *   - 서버가 계산 중(202)·지난 값(stale)이면 새 값까지 다시 읽는다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
+import { COMPUTING_GIVE_UP_MS } from '../../../lib/docs-health-api';
 import { ProjectCompare } from '../ProjectCompare';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -101,5 +103,59 @@ describe('ProjectCompare', () => {
     expect(container.innerHTML).toBe('');
     await mount(<ProjectCompare docId={12} docName="commit" query={{ project: null }} />, null, 500);
     expect(container.textContent).toContain('ui:docs-health.projects.unreadable');
+  });
+
+  describe('서버가 Worker 에서 계산하는 동안', () => {
+    const TWO = (called: number) => [row('hub', called, 0, 0, 0, true), row('toy', 1, 0, 0, 0, true)];
+    const computing = { status: 202, body: { success: true, status: 'computing', retry_after_ms: 1000 } };
+    const stale = { status: 200, body: { success: true, status: 'stale', data: { rows: TWO(20) }, retry_after_ms: 1000 } };
+    const ready = { status: 200, body: { success: true, status: 'ready', data: { rows: TWO(30) } } };
+    const failed = { status: 500, body: { success: false, error: 'docs-health worker is not running' } };
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    /** 응답을 차례로 준다(마지막 것은 되풀이). */
+    async function show(...steps: Array<{ status: number; body: unknown }>) {
+      const f = vi.fn(async () => { const s = steps[Math.min(f.mock.calls.length, steps.length) - 1]!; return new Response(JSON.stringify(s.body), { status: s.status }); });
+      vi.stubGlobal('fetch', f);
+      act(() => root.render(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />));
+      await advance(0);
+      return f;
+    }
+    const hubCalled = () => cells()[0]?.[1];
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('계산 중(202)이면 비워 두고 기다렸다가 값이 오면 그린다', async () => {
+      const f = await show(computing, computing, ready);
+      expect(container.innerHTML).toBe('');
+      await advance(2_000);
+      expect(hubCalled()).toBe('30');
+      await advance(60_000);
+      expect(f).toHaveBeenCalledTimes(3);
+    });
+
+    it('지난 값(stale)을 먼저 보이고 새 값이 오면 바꾼다', async () => {
+      await show(stale, ready);
+      expect(hubCalled()).toBe('20');
+      await advance(1_000);
+      expect(hubCalled()).toBe('30');
+    });
+
+    it('지난 값을 보이던 중 실패하면 보던 값을 두고, 처음부터 실패하면 읽지 못함 한 줄', async () => {
+      await show(stale, failed);
+      await advance(5_000);
+      expect(hubCalled()).toBe('20');
+      act(() => root.render(<div />));
+      await show(failed);
+      expect(container.textContent).toContain('ui:docs-health.projects.unreadable');
+    });
+
+    it('새 값이 끝내 오지 않으면 다시 읽기를 멈추고 보던 값을 둔다', async () => {
+      const f = await show(stale);
+      await advance(COMPUTING_GIVE_UP_MS + 5_000);
+      const n = f.mock.calls.length;
+      await advance(30_000);
+      expect(f).toHaveBeenCalledTimes(n);
+      expect(hubCalled()).toBe('20');
+    });
   });
 });

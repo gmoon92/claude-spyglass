@@ -41,7 +41,7 @@ const tips = () => [...container.querySelectorAll('[data-tip],[title]')].map((e)
 
 describe('문서 건강 상세 — 가리는 중', () => {
   it('규칙 문장 대신 안내 한 줄, 찾는 명령은 보이고 근거 턴 명령은 가림, 걸린 프로젝트·저장소 루트는 별칭', () => {
-    mount(<DocsHealthDetail data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}} />);
+    mount(<DocsHealthDetail dateRange={{}} data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}} />);
     const text = container.textContent ?? '';
     // 규칙 출처 문장 숨김 + 안내 한 줄(규칙 수만큼이 아니라 규칙 절에 한 번).
     expect(text).not.toContain('Skill("push")');

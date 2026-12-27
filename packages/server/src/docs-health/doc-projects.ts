@@ -10,7 +10,8 @@
  *  - has_rule: 그 프로젝트에 걸리는 규칙(그 저장소 규칙 또는 사용자 전역 규칙)이 이 문서에 있나.
  * 프로젝트 필터를 주면 그 프로젝트 행만 준다. 순서는 사람 턴 많은 순, 같으면 이름순.
  *
- * 호출: routes/docs-health-cases.ts GET /api/docs-health/docs/:docId/projects → buildDocProjects.
+ * 호출: routes/docs-health-cases.ts GET /api/docs-health/docs/:docId/projects → getDocProjectsState(5초 메모·계산 상태)
+ *   → 문서 건강 Worker(compute-worker.ts) → buildDocProjects. 규칙 파일을 모두 열고 프로젝트마다 표를 읽어 메인 스레드에서 하지 않는다.
  */
 import { basename } from 'node:path';
 import type { Database } from 'bun:sqlite';
@@ -24,6 +25,7 @@ import {
 } from '@spyglass/storage';
 import { collectRules } from '../hit-rate/service';
 import { canonicalProject, docProjectsOf } from './doc-effect';
+import { createWorkerMemo, type WorkerState } from './worker-memo';
 
 export interface ProjectCompareRow {
   project: string;
@@ -35,11 +37,33 @@ export interface ProjectCompareRow {
   has_rule: boolean;
 }
 
+export interface DocProjectsData {
+  rows: ProjectCompareRow[];
+}
+
+const memo = createWorkerMemo<DocProjectsData>('doc-projects');
+
+/** 라우트용 상태(worker-memo). rangeKey 는 요청 매개변수 그대로(routes/docs-health cacheKeyOf) — 기본 기간은 to 가 매번 다르다. */
+export function getDocProjectsState(
+  docId: number,
+  rangeKey: string,
+  range: { from: number; to: number; project?: string },
+  now: number = Date.now(),
+): WorkerState<DocProjectsData> {
+  return memo.get(`${docId}|${rangeKey}`, (runner) => runner.docProjects?.(docId, range, now), now);
+}
+
+/** 메모를 비운다 — 판정을 저장·삭제하면 judged_miss 가 바로 바뀌어야 한다(routes/docs-health-verdicts). */
+export function clearDocProjectsMemo(): void {
+  memo.clear();
+}
+
+/** 문서 하나의 프로젝트 비교를 계산한다 — 운영에서는 문서 건강 Worker 안에서만 돈다. */
 export function buildDocProjects(
   db: Database,
   doc: MatchDocRow,
   range: { from: number; to: number; project?: string },
-): { rows: ProjectCompareRow[] } {
+): DocProjectsData {
   const span = { fromTs: range.from, toTs: range.to };
   const human = countHumanTurnsByProject(db, span);
   const misses = new Map<string, number>();

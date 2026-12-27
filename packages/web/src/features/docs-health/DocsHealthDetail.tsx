@@ -20,7 +20,7 @@ import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import type { DocHealthRow, DocsHealth, RuleEvidence } from '../../lib/docs-health-api';
+import type { DocHealthRow, DocsHealth, DocsHealthQuery, RuleEvidence } from '../../lib/docs-health-api';
 import { sessionTurnPath } from '../../app/browse-route';
 import { fmt, fmtDayTime } from '../../lib/formatters';
 import { formatTokens, shortenPath } from '../meta-docs/meta-docs-sort';
@@ -58,16 +58,22 @@ export interface DocsHealthDetailProps {
   tokens?: { total: number; agentRun: AgentRunTokens | null } | null;
   /** 선택 프로젝트(문서 건강 본 화면과 같은 값). 5.1 판정 사례를 같은 범위로 읽는다. */
   project?: string | null;
+  /**
+   * 개요를 요청한 기간(useDocsHealth 에 준 값, 고르지 않았으면 비어 있음). 응답의 data.range 로 읽지 않는다 — 고르지 않은 기간의
+   * range.to 는 개요를 다시 계산할 때마다 바뀌어 판정하던 카드가 사라지고, 서버도 같은 계산을 따로 한 번 더 한다.
+   */
+  dateRange: Pick<DocsHealthQuery, 'from' | 'to'>;
 }
 
-export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, tokens = null, project = null }: DocsHealthDetailProps): ReactElement {
+export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, tokens = null, project = null, dateRange }: DocsHealthDetailProps): ReactElement {
   const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('evidence');
   const [showAll, setShowAll] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  // 5.1 판정 사례 — 본 응답이 와서 기간을 안 뒤에 읽는다. 서버에 없으면(404) 5.0 순서로 그린다.
-  const cases = useDocCases(docId, { from: data?.range.from, to: data?.range.to, project }, data !== null);
+  const query: DocsHealthQuery = { from: dateRange.from, to: dateRange.to, project };
+  // 5.1 판정 사례 — 본 응답이 온 뒤에 읽는다(같은 계산을 쓴다). 서버에 없으면(404) 5.0 순서로 그린다.
+  const cases = useDocCases(docId, query, data !== null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
@@ -132,7 +138,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
           <>
             {cases.status === 'ready' && cases.data && !isUnused(m) ? (
               // 5.1 순서(시안, 데이터 중요도): 히트율 → 판정 카드 → 넣을 말 → 효과 → 근거 → 규칙 출처 → 판정 기록 → 정보.
-              <Evidence51 m={m} data={data} docId={docId} project={project} cases={cases} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
+              <Evidence51 m={m} data={data} docId={docId} query={query} cases={cases} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
             ) : (
               // 5.1 응답 전·옛 서버(404)·읽지 못함은 5.0 판정 칸 — 5.1 칸이 오면 같은 자리를 바꾼다(빈 자리로 깜박이지 않게).
               <Verdict m={m} data={data} />
@@ -160,11 +166,11 @@ function isUnused(m: DocDetailModel): boolean {
  * 효과는 한 번 읽어 두 자리에 나눈다: 표본 부족·기다림은 제때 불림 칸 맨 아래 한 줄, 비교가 되면 넣을 말 다음 절(시안 rel=5.1).
  * 프로젝트 비교는 문서 하나 단위 API(/docs/:id/projects)라 효과 다음에 둔다.
  */
-function Evidence51({ m, data, docId, project, cases, path, logOpen, setLogOpen }: {
+function Evidence51({ m, data, docId, query, cases, path, logOpen, setLogOpen }: {
   m: DocDetailModel;
   data: DocsHealth;
   docId: number;
-  project: string | null;
+  query: DocsHealthQuery;
   cases: ReturnType<typeof useDocCases>;
   path: string | null;
   logOpen: boolean;
@@ -172,7 +178,7 @@ function Evidence51({ m, data, docId, project, cases, path, logOpen, setLogOpen 
 }): ReactElement | null {
   const { t } = useTranslation();
   const masker = useMasker();
-  const effect = useDocEffect(docId, project).data;
+  const effect = useDocEffect(docId, query.project ?? null).data;
   const days = Math.max(1, Math.round((data.range.to - data.range.from) / 86_400_000));
   const period = useDocsHealthPeriodLabel(days, 'ui:docs-health.detail.period');
   const c = cases.data;
@@ -205,7 +211,7 @@ function Evidence51({ m, data, docId, project, cases, path, logOpen, setLogOpen 
       />
       <Suggest51 cases={c} request={request} onToJudge={() => scrollTo('dhd-judge')} />
       {effect ? <DocEffectSection effect={effect} /> : null}
-      <ProjectCompare docId={docId} docName={m.row.name} query={{ from: data.range.from, to: data.range.to, project }} aliasNos={data.project_alias_no ?? {}} />
+      <ProjectCompare docId={docId} docName={m.row.name} query={query} aliasNos={data.project_alias_no ?? {}} />
     </>
   );
 }

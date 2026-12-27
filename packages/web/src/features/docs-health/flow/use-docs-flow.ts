@@ -42,7 +42,8 @@ export function useDocsFlow(query: DocsHealthQuery, enabled = true): DocsFlowSta
         if (ctrl.signal.aborted) return;
         if (r.kind === 'ready') {
           setState({ key, status: 'ready', data: r.data });
-          if (r.stale) timer = setTimeout(run, r.retryAfterMs);
+          // 서버가 끝내 새 값을 못 내면(읽지 못하는 규칙 파일 등) 계산 중과 같은 시간까지만 다시 읽고 보던 값을 둔다.
+          if (r.stale && Date.now() - started <= COMPUTING_GIVE_UP_MS) timer = setTimeout(run, r.retryAfterMs);
         } else if (r.kind === 'computing') {
           if (Date.now() - started > COMPUTING_GIVE_UP_MS) setState((p) => (p.data ? p : { key, status: 'unreadable', data: null }));
           else timer = setTimeout(run, r.retryAfterMs);

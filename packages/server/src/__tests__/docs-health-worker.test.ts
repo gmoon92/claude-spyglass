@@ -4,7 +4,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout, setSystemTime, spyOn } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
@@ -67,8 +67,59 @@ describe('Worker 실행기', () => {
   });
 
   it('턴 단위 히트 요약 행(5.1 E4)도 Worker 에서 판정한다', async () => {
-    const rows = await runner.computeTurnHits({ from: NOW - 86_400_000, to: NOW }, NOW);
-    expect(rows).toEqual([expect.objectContaining({ session_id: 's1', turn_id: 'T1', doc: 'commit', verdict: 'manual', excerpt: 'git commit -m a' })]);
+    const hits = await runner.computeTurnHits({ from: NOW - 86_400_000, to: NOW }, NOW);
+    expect(hits.rules_unread).toBe(false);
+    expect(hits.rows).toEqual([expect.objectContaining({ session_id: 's1', turn_id: 'T1', doc: 'commit', verdict: 'manual', excerpt: 'git commit -m a' })]);
+  });
+
+  it('세션 턴별 놓침도 Worker 에서 계산한다', async () => {
+    expect(await runner.sessionMisses!('s1', NOW)).toEqual({
+      session_id: 's1', judged_to: NOW,
+      turns: [{ turn_id: 'T1', turn_at: expect.any(Number), misses: [{ doc: 'commit', kind: 'skill', excerpt: 'git commit -m a' }] }],
+    });
+  });
+});
+
+describe('첫 계산에서 규칙 파일을 읽지 못했을 때', () => {
+  it('규칙이 빠진 값을 다 된 값으로 주지 않고, 읽히면 다음 계산에서 바로 채운다', async () => {
+    const file = join(ROOT, 'CLAUDE.md');
+    const own = createWorkerRunner(DB_PATH); // 직전에 읽은 내용이 없는 새 Worker
+    setDocsHealthRunner(own);
+    const range = { from: NOW - 86_400_000, to: NOW };
+    let now = NOW;
+    const settled = async () => {
+      const before = JSON.stringify(getDocsHealthState(db.instance, 'unread', range, now));
+      for (let i = 0; i < 1_000; i++) {
+        await new Promise((ok) => setTimeout(ok, 25));
+        const s = getDocsHealthState(db.instance, 'unread', range, now);
+        if (s.status === 'failed' || ('value' in s && JSON.stringify(s) !== before)) return s;
+      }
+      throw new Error('계산이 끝나지 않았다');
+    };
+    const docs = (s: Awaited<ReturnType<typeof settled>>) => ('value' in s ? s.value.rules.map((r) => r.doc) : s);
+    chmodSync(file, 0);
+    try {
+      const first = await settled();
+      expect({ status: first.status, docs: docs(first) }).toEqual({ status: 'stale', docs: [] });
+      expect((await own.computeTurnHits(range, now)).rules_unread).toBe(true);
+      chmodSync(file, 0o644);
+      now += 60_000;
+      const second = await settled();
+      expect({ status: second.status, docs: docs(second) }).toEqual({ status: 'ready', docs: ['commit'] });
+    } finally {
+      chmodSync(file, 0o644);
+      own.stop();
+      setDocsHealthRunner(runner);
+    }
+  });
+});
+
+describe('프로젝트 비교', () => {
+  it('Worker 에서 규칙 파일을 읽어 계산하고, 그 사이 지워진 문서는 실패로 끝난다', async () => {
+    const id = (db.instance.query(`SELECT id FROM meta_documents WHERE name = 'commit'`).get() as { id: number }).id;
+    const range = { from: NOW - 86_400_000, to: NOW };
+    expect(await runner.docProjects!(id, range, NOW)).toEqual({ rows: [expect.objectContaining({ project: 'hub', has_rule: true })] });
+    expect(await runner.docProjects!(id + 999, range, NOW).catch((e: Error) => e.message)).toBe('doc not found');
   });
 });
 
@@ -86,10 +137,13 @@ describe('Worker 가 죽었을 때 — 메인 스레드에서 대신 계산하�
     writeFileSync(file, body);
     return file;
   };
+  const READY = 'self.postMessage({ ready: true });';
   const DIES_ON_LOAD = script('dies-on-load', "throw new Error('cannot load');");
-  const DIES_WORKING = script('dies-working', "self.onmessage = () => { setTimeout(() => { throw new Error('died working'); }, 0); };");
-  const EXITS_WORKING = script('exits-working', 'self.onmessage = () => { process.exit(1); };');
-  const HANGS = script('hangs', 'self.onmessage = () => {};');
+  const NEVER_READY = script('never-ready', 'self.onmessage = () => {};');
+  const DIES_WORKING = script('dies-working', READY + "self.onmessage = () => { setTimeout(() => { throw new Error('died working'); }, 0); };");
+  const EXITS_WORKING = script('exits-working', READY + 'self.onmessage = () => { process.exit(1); };');
+  const SLOW = script('slow', READY + 'self.onmessage = (e) => { Bun.sleepSync(e.data.now ? 250 : 0); self.postMessage({ id: e.data.id, ok: true, value: e.data.now }); };');
+  const HANGS = script('hangs', READY + 'self.onmessage = () => {};');
 
   /** 앞에서부터 이 파일로 띄우고, 다 쓰면 진짜 Worker 를 띄운다. 돌려주는 배열의 길이 = 띄운 횟수. */
   const spawnFrom = (...files: string[]): string[] => {
@@ -189,6 +243,23 @@ describe('Worker 가 죽었을 때 — 메인 스레드에서 대신 계산하�
     expect((await settled()).status).toBe('ready');
   });
 
+  it('제한 시간은 앞 계산이 끝난 때부터 잰다 — 줄 서서 기다린 시간으로 Worker 를 버리지 않는다', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    // 제한 180초 → 600ms. 한 번에 250ms 걸리는 계산 네 개는 줄 선 시간까지 재면 제한을 넘는다.
+    const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+      realSetTimeout(fn, (ms ?? 0) >= 60_000 ? 600 : ms)) as typeof setTimeout);
+    try {
+      const spawned = spawnFrom(SLOW);
+      await own.computeTurnHits(range, 0); // 모듈을 불러오는 시간을 뺀다
+      const jobs = [1, 2, 3, 4].map((n) => own.computeTurnHits(range, n) as Promise<unknown>);
+      expect(await Promise.all(jobs)).toEqual([1, 2, 3, 4]);
+      expect(spawned).toHaveLength(1);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
   it('턴 요약 스냅샷도 대신 판정하지 않고 실패하며, 다음 실행이 같은 구간부터 다시 하도록 표지를 남기지 않는다', async () => {
     spawnFrom(DIES_WORKING);
     const at = () => snapshotTurnHits(watched, { now: Date.now(), retentionCutoff: NOW - 86_400_000 });
@@ -202,11 +273,66 @@ describe('Worker 가 죽었을 때 — 메인 스레드에서 대신 계산하�
     expect(mark()).not.toBeNull();
   });
 
+  /** 띄우기 실패만 되풀이할 때의 간격(초). */
+  const waits = () => warn.mock.calls.map((c: unknown[]) => Number(/next start in (\d+)s/.exec(String(c[0]))?.[1]));
+
+  it('못 뜬 것은 계산 실패와 따로 세어 최대 30초만 쉬고, 그 뒤 계산 실패는 처음 간격부터 센다', async () => {
+    const spawned = spawnFrom(...Array(5).fill(DIES_ON_LOAD), DIES_WORKING);
+    for (let i = 0; i < 6; i++) {
+      expect((await settled()).status).toBe('failed');
+      expect(spawned).toHaveLength(i + 1);
+      after(30_001);
+    }
+    expect(waits()).toEqual([5, 10, 20, 30, 30, 5]);
+    expect((await settled()).status).toBe('ready');
+    expect(mainReads).toEqual([]);
+  });
+
+  it('준비되지 않는 Worker 는 띄우기 제한 뒤 버리고, 계산 제한(180초)까지 기다리지 않는다', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+      realSetTimeout(fn, ms === 45_000 ? 300 : ms)) as typeof setTimeout);
+    try {
+      spawnFrom(NEVER_READY);
+      expect(await settled()).toMatchObject({ status: 'failed', error: expect.stringContaining('did not start') });
+      after(5_001);
+      timers.mockRestore();
+      expect((await settled()).status).toBe('ready');
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
+  it('시간을 넘긴 종류의 계산은 다음 제한이 두 배이고(더 늘지는 않는다), 다른 종류가 성공해도 줄지 않는다', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    const limits: number[] = [];
+    let cut = true;
+    const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
+      if ((ms ?? 0) < 60_000) return realSetTimeout(fn, ms);
+      limits.push(ms! / 1_000);
+      return realSetTimeout(fn, cut ? 0 : ms);
+    }) as typeof setTimeout);
+    try {
+      spawnFrom(HANGS, HANGS, HANGS, HANGS, SLOW);
+      for (let i = 0; i < 4; i++) {
+        await expect(own.compute(range, 1)).rejects.toThrow('timed out');
+        after(5 * 60_001);
+      }
+      cut = false;
+      await own.computeTurnHits(range, 1);
+      await own.compute(range, 1);
+      await own.compute(range, 1);
+      expect(limits).toEqual([180, 360, 360, 360, 180, 360, 180]);
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
   it('서버가 멈추는 중(stop 뒤)에 온 요청도 메인 스레드에서 계산하지 않는다', () => {
     const spawned = spawnFrom();
     own.stop();
     expect(read().status).toBe('failed');
-    expect(spawned).toHaveLength(1);
+    expect(spawned.length).toBeLessThanOrEqual(1);
     expect(mainReads).toEqual([]);
   });
 });

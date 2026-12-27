@@ -41,7 +41,7 @@ const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 5000;
 /**
  * 계산 중(202)이 이만큼 이어지면 읽지 못함으로 바꾼다 — 서버 Worker 가 멈춰도 화면이 끝없이 돌지 않게.
- * 서버가 계산을 포기하는 시간과 같다. 더 짧으면 서버가 끝낼 계산을 화면이 먼저 포기한다. 개요·연계 흐름·문서 상세·레일이 같이 쓴다.
+ * 서버가 계산에 주는 첫 제한 시간과 같다(한 번 넘긴 종류의 계산에는 서버가 두 배를 준다). 더 짧으면 서버가 끝낼 계산을 화면이 먼저 포기한다. 개요·연계 흐름·문서 상세·레일이 같이 쓴다.
  */
 export const COMPUTING_GIVE_UP_MS = DOCS_HEALTH_COMPUTE_TIMEOUT_MS;
 
@@ -490,7 +490,7 @@ export type DocsHealthRead =
   | { kind: 'ready'; data: DocsHealth; stale: boolean; retryAfterMs: number }
   | { kind: 'computing'; retryAfterMs: number };
 
-function retryAfter(v: unknown): number {
+export function retryAfter(v: unknown): number {
   if (!isNum(v) || v <= 0) return RETRY_DEFAULT_MS;
   return Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, Math.round(v)));
 }

@@ -92,9 +92,13 @@ function hookField(payloadText: string | null, pick: (j: Record<string, unknown>
   }
 }
 
-/** 기간·프로젝트·세션 조건 — requests 별칭 r, sessions 별칭 s. */
-function whereRange(db: Database, range: HitRateRange): { sql: string; params: (string | number)[] } {
-  const conds = ['r.turn_id IS NOT NULL', 'r.timestamp >= ?', 'r.timestamp <= ?'];
+/**
+ * 기간·프로젝트·세션 조건 — requests 별칭 r, sessions 별칭 s.
+ * timeIndexed=false 면 시각 조건에 `+` 를 붙여 시각 인덱스를 못 쓰게 한다 — 다른 조건의 부분 인덱스를 타게 할 때.
+ */
+function whereRange(db: Database, range: HitRateRange, timeIndexed = true): { sql: string; params: (string | number)[] } {
+  const ts = timeIndexed ? 'r.timestamp' : '+r.timestamp';
+  const conds = ['r.turn_id IS NOT NULL', `${ts} >= ?`, `${ts} <= ?`];
   const params: (string | number)[] = [range.fromTs, range.toTs];
   if (range.project) {
     const m = projectNameIn(db, 's.project_name', range.project);
@@ -125,7 +129,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
               CASE WHEN r.prompt_origin IS NULL THEN r.preview END AS preview,
               CASE WHEN r.prompt_origin IS NULL THEN r.preview_algo END AS preview_algo
        FROM requests r ${join}
-       LEFT JOIN request_payloads p ON p.request_id = r.id
+       LEFT JOIN request_payloads p ON r.prompt_origin IS NULL AND p.request_id = r.id
        WHERE r.type = 'prompt' AND ${w.sql}
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
@@ -150,14 +154,19 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
     };
   });
 
+  // 부분 인덱스 idx_requests_meta_doc(tool_name IN ('Agent', 'Skill'))를 타게 한다(match-inputs listMatchCalls 와 같은 이유) —
+  // 시각 인덱스로 가면 기간 안 모든 요청을 훑는다. 세션 하나로 좁힌 조회는 세션 인덱스가 더 좁다.
+  const viaSkillIndex = !range.sessionId;
+  const ws = whereRange(db, range, !viaSkillIndex);
   const skills = db
     .query(
       `SELECT r.session_id, r.turn_id, r.tool_detail AS name, r.timestamp
        FROM requests r ${join}
-       WHERE r.tool_name = 'Skill' AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${w.sql}
+       WHERE r.tool_name = 'Skill' ${viaSkillIndex ? "AND r.tool_name IN ('Agent', 'Skill')" : ''}
+         AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${ws.sql}
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
-    .all(...w.params) as HitRateSkillRow[];
+    .all(...ws.params) as HitRateSkillRow[];
 
   const bash = (
     db

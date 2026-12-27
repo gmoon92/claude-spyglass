@@ -2,14 +2,15 @@
  * turn-snapshot.test.ts — 원본 정리 전에 턴 단위 히트 요약을 찍어 365일 남긴다(5.1 E4).
  *  - 첫 실행은 보존 기간 전체(백필), 그 뒤로는 마지막 스냅숏 끝에서 하루 겹쳐 다시 판정(멱등 upsert).
  *  - 원본(requests)이 정리돼도 요약은 남는다.
+ *  - 규칙 파일을 읽지 못한 실행은 표지를 옮기지 않아 다음 실행이 같은 구간을 바로잡는다.
  *  - 유지보수가 며칠 못 돌아도(앱·서버 꺼짐) 마지막 스냅숏 이후 묶음을 빠뜨리지 않는다.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createRequest, createSession, deleteOldData, getMetadata, listTurnHitSummary } from '@spyglass/storage';
-import { snapshotTurnHits, TURN_SNAPSHOT_BACKFILL_KEY } from '../docs-health/turn-snapshot';
+import { SpyglassDatabase, createRequest, createSession, deleteOldData, getMetadata, listTurnHitSummary, setMetadata } from '@spyglass/storage';
+import { snapshotTurnHits, TURN_SNAPSHOT_BACKFILL_KEY, TURN_SNAPSHOT_TO_KEY } from '../docs-health/turn-snapshot';
 
 const DAY = 86_400_000;
 const NOW = Date.now();
@@ -109,6 +110,66 @@ describe('snapshotTurnHits', () => {
       expect(listTurnHitSummary(old.instance, { fromTs: 0, toTs: NOW }).map((x) => x.turn_id)).toEqual(['IN']);
     } finally {
       old.close();
+    }
+  });
+
+  it('읽지 못한 규칙이 있으면 저장만 하고 표지를 옮기지 않아, 다음 실행이 같은 구간을 다시 판정해 모두 바로잡는다', async () => {
+    const root = join(TMP, 'unread');
+    const file = join(root, 'CLAUDE.md');
+    mkdirSync(join(root, '.git'), { recursive: true });
+    mkdirSync(join(root, '.claude/rules'), { recursive: true });
+    writeFileSync(file, '- 배포는 `Skill("ship")` 로 합니다. `fly deploy` 를 직접 실행하지 않습니다.\n- 커밋은 `Skill("commit")` 로 합니다. `git push` 를 직접 실행하지 않습니다.\n');
+    writeFileSync(join(root, '.claude/rules/a.md'), '- 커밋은 `Skill("commit")` 로 합니다. `git commit` 을 직접 실행하지 않습니다.\n');
+    const at = NOW - 10 * DAY; // 겹침(하루)보다 오래됨
+    const open = (name: string): SpyglassDatabase => {
+      const d = openDb(name);
+      d.instance.query('UPDATE meta_documents SET source_root = ?').run(root);
+      d.instance.query('INSERT INTO meta_documents (type, name, source, source_root) VALUES (?, ?, ?, ?)').run('skill', 'ship', 'projectSettings', root);
+      const turn = (id: string, t: number, origin: string, ...commands: Array<[string, string | undefined]>) => {
+        req(id, t, { type: 'prompt', prompt_origin: origin, payload: JSON.stringify({ prompt: '해 줘', cwd: root }) }, d);
+        commands.forEach(([command, cwd], i) => req(id, t + 10 + i, {
+          type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command, payload: JSON.stringify({ cwd, tool_name: 'Bash', tool_input: { command } }),
+        }, d));
+      };
+      turn('MISS', at, 'human', ['fly deploy', root]);                                  // 새로 생길 놓침
+      turn('CHANGE', at + 1000, 'human', ['git commit -m x', undefined], ['git push', root]); // 보류 → 놓침
+      turn('HELD', at + 2000, 'unknown', ['fly deploy', root]);                         // 규칙과 엮이지 않은 묶음 → 문서 보류
+      return d;
+    };
+    const rowsOf = (d: SpyglassDatabase) => listTurnHitSummary(d.instance, { fromTs: 0, toTs: NOW }).map((r) => [r.turn_id, r.doc, r.verdict, r.excerpt]);
+    const marks = (d: SpyglassDatabase) => [TURN_SNAPSHOT_BACKFILL_KEY, TURN_SNAPSHOT_TO_KEY].map((k) => getMetadata(d.instance, k));
+    const snap = (d: SpyglassDatabase, now: number) => snapshotTurnHits(d.instance, { now, retentionCutoff: now - 30 * DAY });
+    const FULL = [['MISS', 'ship', 'manual', 'fly deploy'], ['CHANGE', 'commit', 'manual', 'git push'], ['HELD', 'ship', 'held', null]];
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const first = open('unread.db');
+    const later = open('unread-later.db');
+    const T0 = NOW - 20 * DAY;
+    setMetadata(later.instance, TURN_SNAPSHOT_BACKFILL_KEY, String(T0));
+    setMetadata(later.instance, TURN_SNAPSHOT_TO_KEY, String(T0));
+    chmodSync(file, 0);
+    try {
+      for (const d of [first, later]) {
+        const before = marks(d);
+        warn.mockClear();
+        await snap(d, NOW - DAY);
+        expect(rowsOf(d)).toEqual([['CHANGE', 'commit', 'held', null], ['HELD', '', 'held', null]]);
+        expect(marks(d)).toEqual(before);
+        expect(warn.mock.calls.filter(([m]) => String(m).includes('turn hit summary'))).toHaveLength(1);
+      }
+      expect(marks(first)).toEqual([null, null]);
+      chmodSync(file, 0o644);
+      warn.mockClear();
+      expect(await snap(first, NOW)).toMatchObject({ backfill: true, from: NOW - 30 * DAY });
+      expect(await snap(later, NOW)).toMatchObject({ backfill: false, from: T0 - DAY });
+      for (const d of [first, later]) expect(rowsOf(d)).toEqual(FULL);
+      expect(marks(first)).toEqual([String(NOW), String(NOW)]);
+      expect(marks(later)).toEqual([String(T0), String(NOW)]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      chmodSync(file, 0o644);
+      warn.mockRestore();
+      first.close();
+      later.close();
     }
   });
 });

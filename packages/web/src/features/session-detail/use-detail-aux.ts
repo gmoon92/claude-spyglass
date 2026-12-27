@@ -116,6 +116,9 @@ export function useLlmInput(
   const proxyFeed = useSSEStore((s) => s.proxyFeed);
   // hook feed 구독(new_request, 최신순) — "작성 중" 신호용(세션 활동 = 다음 턴 생성 중).
   const hookFeed = useSSEStore((s) => s.feed);
+  // SSE 재연결 신호 — 끊긴 동안 온 요청은 proxyFeed 로 오지 않으므로 목록을 다시 읽는다(1d).
+  const resyncs = useSSEStore((s) => s.resyncs);
+  const seenResyncRef = useRef(resyncs);
   // 이미 반영한 신규 proxy id(중복 처리·pending 이중 증가 방지).
   const lastSeenProxyRef = useRef<string | null>(null);
   // "작성 중" 상태 + 무활동 자동 해제 타이머 + 마지막 반영 hook id(중복 방지).
@@ -182,6 +185,27 @@ export function useLlmInput(
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     typingTimerRef.current = setTimeout(() => setTyping(false), 7000);
   }, [hookFeed, enabled, sessionId, following]);
+
+  // 1d) SSE 재연결 — 목록을 다시 읽어 빠진 요청을 채운다. 보고 있던 선택·추적 여부는 두고, 실패(빈 목록)면 그대로 둔다.
+  useEffect(() => {
+    if (!enabled || !sessionId || seenResyncRef.current === resyncs) return;
+    const controller = new AbortController();
+    void fetchSessionProxyList(sessionId, controller.signal).then(({ rows, total }) => {
+      if (controller.signal.aborted) return;
+      seenResyncRef.current = resyncs;
+      const known = new Set(proxyListRef.current.map((r) => r.id));
+      const missed = rows.filter((r) => !known.has(r.id));
+      if (missed.length === 0) return;
+      const at = (r: ProxyMetaRow) => Number((r as { timestamp?: unknown }).timestamp ?? 0);
+      setProxyList([...proxyListRef.current, ...missed].sort((a, b) => at(a) - at(b)));
+      setProxyTotal((n) => Math.max(n, total));
+      const latest = pickLatest(rows);
+      if (latest) lastSeenProxyRef.current = latest.id;
+      if (following) setRequestId((id) => pickInitial(rows)?.id ?? id);
+      else setPendingNewCount((c) => c + missed.length);
+    });
+    return () => controller.abort();
+  }, [resyncs, enabled, sessionId, following]);
 
   // 언마운트 시 타이머 정리.
   useEffect(() => () => {

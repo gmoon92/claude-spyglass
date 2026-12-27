@@ -20,7 +20,7 @@ import { DocsHealthDetail } from '../DocsHealthDetail';
 
 const data = (): DocsHealth => parseDocsHealth(mergedData())!;
 const html = (d: DocsHealth | null, docId: number) =>
-  renderToStaticMarkup(<MemoryRouter><DocsHealthDetail data={d} docId={docId} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>);
+  renderToStaticMarkup(<MemoryRouter><DocsHealthDetail dateRange={{}} data={d} docId={docId} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>);
 
 describe('DocsHealthDetail — 규칙 문서(push)', () => {
   it('판정: 히트율 %·네 칸·지침 적용 중·손볼 문서', () => {
@@ -156,7 +156,7 @@ describe('DocsHealthDetail — 동작', () => {
 
   it('Esc 와 닫기 단추는 onClose', () => {
     const onClose = vi.fn();
-    act(() => root.render(<MemoryRouter><DocsHealthDetail data={data()} docId={11} onClose={onClose} onOpenDoc={() => {}} /></MemoryRouter>));
+    act(() => root.render(<MemoryRouter><DocsHealthDetail dateRange={{}} data={data()} docId={11} onClose={onClose} onOpenDoc={() => {}} /></MemoryRouter>));
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
     (container.querySelector('[data-action="close"]') as HTMLButtonElement).click();
     expect(onClose).toHaveBeenCalledTimes(2);
@@ -166,7 +166,7 @@ describe('DocsHealthDetail — 동작', () => {
     const d = data();
     const hit = d.rule_hits.find((x) => x.doc === 'push')!;
     hit.evidence = Array.from({ length: 8 }, (_, i) => ({ session_id: `s-${i}`, turn_id: `t-${i}`, at: 1_765_000_000_000 - i * 1000, command_excerpt: `git push ${i}` }));
-    act(() => root.render(<MemoryRouter><DocsHealthDetail data={d} docId={11} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>));
+    act(() => root.render(<MemoryRouter><DocsHealthDetail dateRange={{}} data={d} docId={11} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>));
     expect(container.querySelectorAll('[data-dhd-turn]')).toHaveLength(5);
     act(() => { (container.querySelector('[data-action="all"]') as HTMLButtonElement).click(); });
     expect(container.querySelectorAll('[data-dhd-turn]')).toHaveLength(8);
@@ -179,13 +179,13 @@ describe('DocsHealthDetail — 동작', () => {
   });
 
   it('[연계 흐름] 슬롯이 있으면 두 탭, 고르면 그 내용을 그린다 / 없으면 탭이 없다', () => {
-    act(() => root.render(<MemoryRouter><DocsHealthDetail data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}}
+    act(() => root.render(<MemoryRouter><DocsHealthDetail dateRange={{}} data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}}
       renderFlow={(row) => <div data-testid="flow">{row.name}-flow</div>} /></MemoryRouter>));
     const tabs = container.querySelectorAll('[data-action="tab"]');
     expect(tabs).toHaveLength(2);
     act(() => { (tabs[1] as HTMLButtonElement).click(); });
     expect(container.querySelector('[data-testid="flow"]')?.textContent).toBe('push-flow');
-    act(() => root.render(<MemoryRouter><DocsHealthDetail data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>));
+    act(() => root.render(<MemoryRouter><DocsHealthDetail dateRange={{}} data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>));
     expect(container.querySelectorAll('[data-action="tab"]')).toHaveLength(0);
   });
 });

@@ -6,11 +6,14 @@
  *   turns 는 놓침이 있는 턴만(턴 시각 순). 세는 기준은 문서 건강 히트율의 rule_miss 와 같다(넓은 규칙·자동 호출 대상 아님 제외).
  *   judged_to: 이 시각까지의 턴만 판정됐다(턴 요약은 하루 한 번 찍힌다). null = 아직 판정 전.
  *   404 = 없는 세션 또는 이 기능이 없는 옛 서버.
+ *   202(status 'computing') = 계산 중이라 값이 없다. status 'stale' = 지난 값. 둘 다 retry_after_ms 뒤에 다시 읽는다(문서 건강과 같다).
  * 화면 규칙(기획 home-session-review D8): 놓침이 없는 턴·판정 전 턴은 아무것도 그리지 않는다 — 「놓침 0」 을 만들지 않는다.
  *   excerpt 는 명령 조각이라 가리기(privacy-mask) 대상이다.
  *
  * 호출자: 세션 [흐름] 탭(홈·세션 4c)이 붙인다. 이 파일은 화면과 무관하다.
  */
+
+import { retryAfter } from './docs-health-api';
 
 const TIMEOUT_MS = 20_000;
 
@@ -34,7 +37,9 @@ export interface SessionMisses {
 }
 
 export type SessionMissesRead =
-  | { kind: 'ready'; data: SessionMisses }
+  /** retryAfterMs 가 있으면 지난 값이다 — 보이면서 그 뒤에 다시 읽는다. */
+  | { kind: 'ready'; data: SessionMisses; retryAfterMs?: number }
+  | { kind: 'computing'; retryAfterMs: number }
   | { kind: 'unavailable' }
   | { kind: 'unreadable' };
 
@@ -74,10 +79,12 @@ export async function fetchSessionMisses(sessionId: string, signal?: AbortSignal
     });
     if (res.status === 404) return { kind: 'unavailable' };
     if (!res.ok) return { kind: 'unreadable' };
-    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    const json = (await res.json()) as { success?: boolean; status?: unknown; data?: unknown; retry_after_ms?: unknown };
     if (!json.success) return { kind: 'unreadable' };
+    if (res.status === 202 || json.status === 'computing') return { kind: 'computing', retryAfterMs: retryAfter(json.retry_after_ms) };
     const data = parseSessionMisses(json.data);
-    return data ? { kind: 'ready', data } : { kind: 'unreadable' };
+    if (!data) return { kind: 'unreadable' };
+    return json.status === 'stale' ? { kind: 'ready', data, retryAfterMs: retryAfter(json.retry_after_ms) } : { kind: 'ready', data };
   } catch {
     return { kind: 'unreadable' };
   }

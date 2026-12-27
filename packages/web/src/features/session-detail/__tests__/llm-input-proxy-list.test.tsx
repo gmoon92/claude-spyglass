@@ -87,6 +87,34 @@ describe('useLlmInput — 상한을 넘는 세션의 proxy 목록', () => {
     expect(api.requestId).toBe('p644');
   });
 
+  it('SSE 가 다시 붙으면 끊긴 동안 온 요청을 목록에 채우고 최신으로 옮긴다', async () => {
+    listBody = () => listResponse([{ id: 'a', timestamp: 1 }]);
+    await act(async () => { root.render(createElement(Harness, { sid: 's1' })); });
+    await flush();
+    listBody = () => listResponse([{ id: 'a', timestamp: 1 }, { id: 'b', timestamp: 2 }, { id: 'c', timestamp: 3 }]);
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await flush();
+    expect(api.proxyList.map((r) => r.id)).toEqual(['a', 'b', 'c']);
+    expect(api.proxyTotal).toBe(3);
+    expect(api.requestId).toBe('c');
+  });
+
+  it('지난 요청을 골라 보는 중이면 다시 붙어도 선택은 두고 새 요청 수만 올린다. 조회가 실패하면 목록을 비우지 않는다', async () => {
+    listBody = () => listResponse([{ id: 'a', timestamp: 1 }, { id: 'b', timestamp: 2 }]);
+    await act(async () => { root.render(createElement(Harness, { sid: 's1' })); });
+    await flush();
+    await act(async () => { api.selectProxy('a'); });
+    listBody = () => new Response('', { status: 500 });
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await flush();
+    expect(api.proxyList.map((r) => r.id)).toEqual(['a', 'b']);
+    listBody = () => listResponse([{ id: 'a', timestamp: 1 }, { id: 'b', timestamp: 2 }, { id: 'c', timestamp: 3 }]);
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await flush();
+    expect(api.requestId).toBe('a');
+    expect(api.pendingNewCount).toBe(1);
+  });
+
   // 5.0.0 S4(디자이너 4 대조): 마지막 요청 원본이 보관 파일에 없어 첫 화면이 빨간 '요청 원본을 읽지 못했습니다' 였다.
   it('처음에는 원본을 읽을 수 있는 가장 최근 요청을 고른다(payload_readable=false 는 건너뛴다)', async () => {
     listBody = () => new Response(JSON.stringify({ success: true, data: [
