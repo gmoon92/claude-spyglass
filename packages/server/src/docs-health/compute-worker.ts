@@ -7,6 +7,7 @@
  * 규약(docs-health/worker-runner.ts 와 짝):
  *   다 불러오면 보냄 { ready: true } — 실행기는 이것을 받은 뒤에 계산을 맡긴다
  *   받음 { id, op, dbPath, range, now } → 보냄 { id, ok: true, value } | { id, ok: false, error }
+ *   계산하는 동안 보냄 { progress: true } — 조회를 시작할 때마다, 1초에 한 번까지. 실행기가 멈춘 계산과 오래 걸리는 계산을 가른다
  *   op: 'docs-health'(기본 — 문서 건강 응답) | 'turn-hits'(5.1 E4 턴 단위 히트 요약 행 — 저장은 메인 스레드가 한다)
  *       hub-measure/service 의 MeasureOp(허브 실측용 집계 — range 자리에 MeasureQuery 가 온다)
  *   받음 { type: 'close' } → DB 를 닫고 스스로 끝난다(실행기 stop — terminate 를 쓰지 않는 이유는 worker-runner.ts).
@@ -35,12 +36,23 @@ declare const self: Worker;
 let db: Database | null = null;
 let openedPath = '';
 
+const PROGRESS_EVERY_MS = 1_000;
+let progressAt = -Infinity;
+function reportProgress(): void {
+  const now = performance.now();
+  if (now - progressAt < PROGRESS_EVERY_MS) return;
+  progressAt = now;
+  self.postMessage({ progress: true });
+}
+
 function dbFor(path: string): Database {
   if (!db || openedPath !== path) {
     db?.close();
     db = new Database(path, { readonly: true });
     // 메인 스레드가 쓰는 중이면 잠깐 기다린다(읽기 전용이라 잠금을 오래 잡지 않는다).
     db.run('PRAGMA busy_timeout = 5000');
+    const query = db.query.bind(db);
+    db.query = ((sql: string) => { reportProgress(); return query(sql); }) as typeof db.query;
     openedPath = path;
   }
   return db;

@@ -22,7 +22,7 @@
  *  - scanRoot(rootDir, source): MetaDocCandidate[]
  *  - scanProjectRoot(rootDir): MetaDocCandidate[] (루트 + 바로 아래 폴더)
  *  - scanGlobalUserDir(): MetaDocCandidate[] (~/.claude 스캔)
- *  - scanProjectRootInBackground(rootDir): scanProjectRoot 와 같은 결과를 이벤트 루프를 막지 않고 낸다
+ *  - scanProjectRootInBackground(rootDir)·scanGlobalUserDirInBackground(): 위와 같은 결과를 이벤트 루프를 막지 않고 낸다
  *
  * 비용(2026-12-27 실측, 문서 71개): 파일 읽기 356ms, 폴더 목록 9ms, stat 2ms. 파일 하나 여는 데 2.5ms 가 든다.
  *  그래서 크기·수정 시각이 그대로인 파일은 다시 열지 않고(docCache), 뒤에서 돌 때는 읽기를 비동기로 한다.
@@ -175,11 +175,20 @@ function* projectRootScan(root: string, unread: string[]): Scan<MetaDocCandidate
  * 데몬 부팅 시 1회 + lazy resolve 시 재호출됨 (synchronizer가 throttle).
  */
 export function scanGlobalUserDir(unread: string[] = []): MetaDocCandidate[] {
+  return runScan(globalUserScan(unread));
+}
+
+/** scanGlobalUserDir 와 같은 결과를 이벤트 루프를 막지 않고 낸다. */
+export function scanGlobalUserDirInBackground(unread: string[] = []): Promise<MetaDocCandidate[]> {
+  return runScanInBackground(globalUserScan(unread));
+}
+
+function* globalUserScan(unread: string[]): Scan<MetaDocCandidate[]> {
   const root = homedir();
   const userClaude = join(root, '.claude');
   if (!isDirectory(userClaude)) return [];
   // user는 root가 ~/이지만 source_root는 ~/.claude 자체로 저장 (project와의 충돌 방지)
-  return scanRoot(root, 'userSettings', userClaude, unread);
+  return yield* rootScan(root, 'userSettings', userClaude, unread);
 }
 
 // =============================================================================

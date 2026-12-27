@@ -109,11 +109,12 @@ function loadRequestArchiveRows(
  * @param opts.fromTs   하한(ms, 포함). null/undefined=무한 과거.
  * @param opts.toTs     상한(ms, 포함). null/undefined=무한 미래.
  * @param opts.sessionId 세션 한정(getRequestStatsBySession). 미지정=전체.
+ * @param opts.sessionIds 세션 여러 개로 한정 — 한 파일에 여러 세션이 섞여 있어, 하나씩 부르면 같은 파일을 세션마다 다시 푼다.
  * @returns isActiveRequest 통과한 archive 원행(raw). archive 비면 [].
  */
 export function loadArchivedRequestRows(
   db: Database,
-  opts: { fromTs?: number | null; toTs?: number | null; sessionId?: string | null } = {},
+  opts: { fromTs?: number | null; toTs?: number | null; sessionId?: string | null; sessionIds?: string[] } = {},
 ): RequestQueryResult[] {
   const fromTs = opts.fromTs ?? null;
   // Hot의 `<= toTs`(포함)를 archive_index의 `< toTs`(미포함)에 맞추기 위해 +1(ms 정수).
@@ -123,6 +124,7 @@ export function loadArchivedRequestRows(
     fromTs,
     toTs: toExclusive,
     sessionId: opts.sessionId ?? null,
+    sessionIds: opts.sessionIds,
     order: 'ASC',
   });
   return loadRequestArchiveRows(db, idx);

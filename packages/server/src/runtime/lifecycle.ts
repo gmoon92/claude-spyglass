@@ -353,6 +353,9 @@ export async function stopServer(): Promise<void> {
   // 3. SSE 연결 정상 close
   closeAllConnections();
 
+  // 카탈로그 동기화를 그친다 — 수동 새로 고침 요청이 줄 선 동기화를 기다리느라 아래의 server.stop() 을 붙잡지 않게.
+  stopBackgroundSync();
+
   // 4. Bun.serve graceful stop (in-flight HTTP 자연 종료 대기)
   if (server) {
     await Promise.all([server.stop(), ...legacyServers.map((s) => s.stop())]);
@@ -363,7 +366,7 @@ export async function stopServer(): Promise<void> {
   }
 
   // 5. fire-and-forget IIFE 완료 대기 (proxy stream 분석/persist/broadcast)
-  //   카탈로그 동기화를 먼저 그친다 — 문서 해시 남기기(hook/doc-loads)가 동기화를 기다리느라 제한 시간을 다 쓰지 않게.
+  //   멈추는 사이 온 훅이 맡긴 카탈로그 동기화도 그친다 — 문서 해시 남기기(hook/doc-loads)가 동기화를 기다리느라 제한 시간을 다 쓰지 않게.
   stopBackgroundSync();
   const remaining = getInFlightCount();
   if (remaining > 0) {

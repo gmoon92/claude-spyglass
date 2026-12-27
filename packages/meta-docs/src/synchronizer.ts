@@ -11,13 +11,13 @@
  *  - SessionStart hook (events.ts)        → syncCwdInBackground(cwd) — 응답을 먼저 돌려주고 뒤에서 나눠 돈다
  *  - 데몬 부팅 (runtime/lifecycle.ts)      → bootstrapSync(), 알려진 cwd 가 많으면 syncCwdsInBackground()
  *  - lazy resolve (aggregator/routes)     → syncCwd(cwd) — 호출 등장한 이름이 카탈로그에 없을 때
- *  - 수동 refresh API                      → syncCwd / syncGlobalOnce
+ *  - 수동 refresh API                      → refreshCwd / refreshGlobal / refreshAllKnownCwds — 끝날 때까지 기다리되 이벤트 루프를 막지 않는다
  *
  * 동시 호출 방지:
  *  - 단일 사용자 로컬 데몬 가정. cwd별 in-memory mutex로 충분.
  *  - 같은 cwd에 대해 5초 이내 중복 호출은 즉시 skip (SessionStart 폭주 보호).
- *  - 뒤에서 도는 동기화는 한 번에 하나만 돈다. 도는 사이 동기 호출(수동 refresh 등)이 같은 루트를 먼저 저장하면
- *    늦은 쪽의 스캔은 낡은 것이라 버린다(syncInBackground).
+ *  - 뒤에서 도는 동기화는 온 차례대로 한 번에 하나만 돈다(enqueue). 도는 사이 동기 호출(finishPendingSync)이 같은 루트를
+ *    먼저 저장하면 늦은 쪽의 스캔은 낡은 것이라 버린다(syncInBackground).
  *
  * 외부 노출:
  *  - syncCwd(db, cwd): SyncResult
@@ -26,6 +26,7 @@
  *  - finishPendingSync(db, cwd): 뒤에서 도는 중이면 지금 끝낸다 — 카탈로그에 이름이 있는지로 값을 확정하기 전에 부른다
  *  - isSyncPending(cwd): 뒤에서 돌거나 차례를 기다리는 중인가
  *  - syncGlobalOnce(db): SyncResult
+ *  - refreshCwd(db, cwd) · refreshGlobal(db) · refreshAllKnownCwds(db): 위 동기화를 뒤에서 나눠 돌고 결과를 준다
  *  - bootstrapSync(db, options?): 데몬 부팅 시 호출 — 글로벌 1회 + 최근 활성 cwd들 best-effort
  *
  * 의존성: storage 카탈로그 함수, scanner, resolver.
@@ -44,7 +45,7 @@ import {
   logVerbose,
 } from '@spyglass/storage';
 import {
-  isGone, nextTurn, scanGlobalUserDir, scanProjectRoot, scanProjectRootInBackground, SLICE_MS, type MetaDocCandidate,
+  isGone, nextTurn, scanGlobalUserDir, scanGlobalUserDirInBackground, scanProjectRoot, scanProjectRootInBackground, SLICE_MS, type MetaDocCandidate,
 } from './scanner';
 import { normalizeCwd, resolveProjectChain, type ProjectChain } from './resolver';
 import { discoverKnownCwds } from './known-cwds';
@@ -57,7 +58,7 @@ export interface SyncResult {
   durationMs: number;
 }
 
-/** syncAllKnownCwds 응답 — 각 cwd별 결과 누적 + 에러 격리. */
+/** refreshAllKnownCwds 응답 — 각 cwd별 결과 누적 + 에러 격리. */
 export interface SyncAllKnownCwdsResult {
   scanned: number;                                                  // 발견된 cwd 개수
   cwds: Array<{ cwd: string; result?: SyncResult; error?: string }>; // cwd별 결과 (실패도 포함)
@@ -107,7 +108,7 @@ export function syncCwd(db: Database, cwd: string, options: { force?: boolean } 
   const t0 = Date.now();
   const normalized = normalizeCwd(cwd);
 
-  // force=true 면 throttle 우회 (다중 cwd 일괄 동기화 케이스 — syncAllKnownCwds 에서 사용).
+  // force=true 면 throttle 우회 (부팅·finishPendingSync).
   if (!options.force) {
     const last = recentSyncByCwd.get(normalized) ?? 0;
     if (t0 - last < RECENT_SYNC_TTL_MS) {
@@ -185,49 +186,68 @@ function keepUnread(db: Database, source: MetaDocSource, source_root: string, un
   return kept;
 }
 
-/** 뒤에서 도는(또는 차례를 기다리는) 동기화 — key 는 정규화한 cwd. since(마지막 요청) 보다 늦게 저장된 동기화가 있으면 이미 최신이다. */
-const pendingByCwd = new Map<string, { done: Promise<void>; since: number }>();
+/**
+ * 뒤에서 도는(또는 차례를 기다리는) 동기화 — key 는 정규화한 cwd, 값은 그 cwd 의 가장 늦은 것.
+ * since(마지막 요청) 보다 늦게 저장된 동기화가 있으면 이미 최신이다. started 면 스캔을 시작해 새 요청을 받지 못한다.
+ */
+interface PendingSync { done: Promise<void>; since: number; started: boolean }
+const pendingByCwd = new Map<string, PendingSync>();
 let backgroundQueue: Promise<void> = Promise.resolve();
 /** stopBackgroundSync 를 부를 때마다 늘어난다 — 그 전에 맡긴 동기화는 값이 달라져 스스로 그친다. */
 let backgroundRun = 0;
 
+/** 줄 끝에 세워 앞의 것이 모두 끝난 뒤 돌린다. 앞의 것이 실패해도 돈다. */
+function enqueue<T>(job: () => Promise<T>): Promise<T> {
+  const done = backgroundQueue.then(nextTurn).then(job);
+  backgroundQueue = done.then(() => {}, () => {});
+  return done;
+}
+
+/** cwd 의 동기화를 줄 끝에 세우고, 끝날 때까지 pendingByCwd 에 둔다 — 그동안 이름을 확정하는 쪽이 finishPendingSync 로 앞당길 수 있게. */
+function enqueueCwd<T>(cwd: string, job: (pending: PendingSync) => Promise<T>): { done: Promise<void>; result: Promise<T> } {
+  const pending: PendingSync = { since: nextSeenAt(Date.now()), started: false, done: Promise.resolve() };
+  const result = enqueue(() => { pending.started = true; return job(pending); })
+    .finally(() => { if (pendingByCwd.get(cwd) === pending) pendingByCwd.delete(cwd); });
+  pending.done = result.then(() => {}, () => {});
+  pendingByCwd.set(cwd, pending);
+  return { done: pending.done, result };
+}
+
 /**
  * syncCwd 를 응답 뒤로 미뤄 돌린다 — 이벤트 루프를 SLICE_MS 넘게 잡지 않는다.
  *
- * 세션 여러 개가 함께 시작해도 같은 cwd 는 한 번만 돈다. 도는 도중에 온 요청은 끝난 뒤 한 번 더 돌게 하고(스캔이 지나간
+ * 세션 여러 개가 함께 시작해도 같은 cwd 는 한 번만 돈다. 도는 도중에 온 요청은 줄 끝에 한 번 더 세우고(스캔이 지나간
  * 자리에 문서가 생겼을 수 있다), 시작한 지 5초 안에 끝난 동기화 뒤의 요청은 건너뛴다.
+ * 줄 끝에 세우므로 한 cwd 의 요청이 쉬지 않고 이어져도 다른 cwd 의 차례가 온다. 돌려주는 약속은 그 요청을 채운 동기화까지만 기다린다.
  * 끝나기 전의 조회는 직전 동기화의 카탈로그를 본다. 문서는 하나씩 갱신되고, 사라진 문서 지우기와 cwd 매핑 교체는
  * 마지막에 한 번에 한다. 이름이 카탈로그에 있는지로 값을 확정해 저장하는 곳은 finishPendingSync 를 먼저 부른다.
  * 실패는 로그만 남긴다(다음 세션 시작 때 다시 돈다).
  */
 export function syncCwdInBackground(db: Database, cwd: string): Promise<void> {
   const normalized = normalizeCwd(cwd);
-  const running = pendingByCwd.get(normalized);
-  if (running) {
-    running.since = nextSeenAt(Date.now());
-    return running.done;
-  }
   const now = Date.now();
-  if (now - (recentSyncByCwd.get(normalized) ?? 0) < RECENT_SYNC_TTL_MS) return Promise.resolve();
-  recentSyncByCwd.set(normalized, now);
+  const last = pendingByCwd.get(normalized);
+  if (last && !last.started) {
+    last.since = nextSeenAt(now);
+    return last.done;
+  }
+  if (!last) {
+    if (now - (recentSyncByCwd.get(normalized) ?? 0) < RECENT_SYNC_TTL_MS) return Promise.resolve();
+    recentSyncByCwd.set(normalized, now);
+  }
 
-  const pending = { since: nextSeenAt(now), done: Promise.resolve() };
+  const isStopped = stopCheck();
+  return enqueueCwd(normalized, async (pending) => {
+    if (isStopped() || (committedByCwd.get(normalized) ?? 0) > pending.since) return;
+    try { await syncInBackground(db, normalized, isStopped); }
+    catch (e) { console.error('[meta-docs] background sync failed:', e); }
+  }).done;
+}
+
+/** 지금부터 stopBackgroundSync 가 불렸는지 보는 함수. */
+function stopCheck(): () => boolean {
   const run = backgroundRun;
-  const isStopped = (): boolean => run !== backgroundRun;
-  pending.done = backgroundQueue
-    .then(nextTurn)
-    .then(async () => {
-      let served: number;
-      do {
-        served = pending.since;
-        await syncInBackground(db, normalized, served, isStopped);
-      } while (pending.since !== served);
-    })
-    .catch((e) => { console.error('[meta-docs] background sync failed:', e); })
-    .finally(() => { if (!isStopped()) pendingByCwd.delete(normalized); });
-  backgroundQueue = pending.done;
-  pendingByCwd.set(normalized, pending);
-  return pending.done;
+  return () => run !== backgroundRun;
 }
 
 /** 여러 cwd 를 뒤에서 하나씩 동기화한다(부팅). 실패한 cwd 는 로그만 남기고 다음으로 간다. 모두 끝나면 이행된다. */
@@ -263,8 +283,9 @@ export function isSyncPending(cwd: string): boolean {
   return pendingByCwd.has(normalizeCwd(cwd));
 }
 
-async function syncInBackground(db: Database, cwd: string, since: number, isStopped: () => boolean): Promise<void> {
-  if (isStopped() || (committedByCwd.get(cwd) ?? 0) > since) return;
+/** syncCwd 를 나눠 돈다. enqueue 안에서만 부른다(둘이 겹치면 서로의 seen_at 을 되돌린다). 도중에 그쳤으면 null. */
+async function syncInBackground(db: Database, cwd: string, isStopped: () => boolean): Promise<SyncResult | null> {
+  const t0 = Date.now();
   const chain = resolveProjectChain(cwd);
   const seenAt = nextSeenAt(Date.now());
 
@@ -272,7 +293,7 @@ async function syncInBackground(db: Database, cwd: string, since: number, isStop
   for (const root of chain.source_roots) {
     const unread: string[] = [];
     const rows = await scanProjectRootInBackground(root, unread);
-    if (isStopped()) return;
+    if (isStopped()) return null;
     candidatesByRoot.push({ root, rows: withoutStandIns(db, root, rows, unread), unread });
   }
   const docs = candidatesByRoot.flatMap((g) => g.rows);
@@ -280,21 +301,82 @@ async function syncInBackground(db: Database, cwd: string, since: number, isStop
   // 쉬는 사이 다른 동기화가 같은 루트를 저장했으면 이 스캔은 낡았다 — 이어서 쓰면 방금 지운 문서가 되살아난다.
   const isStale = (): boolean => chain.source_roots.some((root) => (committedByRoot.get(root) ?? 0) > seenAt);
 
-  for (let i = 0; i < docs.length;) {
-    if (isStale()) break;
+  await upsertInSlices(db, docs, seenAt, () => isStopped() || isStale());
+  if (isStopped()) return null;
+
+  const counts = { scanned: docs.length, upserted: docs.length };
+  if (!isStale()) {
+    const finished = db.transaction(() => finishSync(db, cwd, candidatesByRoot, chain, seenAt))();
+    return { ...counts, ...finished, durationMs: Date.now() - t0 };
+  }
+  // 루트는 최신이지만 이 cwd 의 매핑이 아직 없으면 만든다. 파일은 이미 읽어 두어 짧다
+  if ((committedByCwd.get(cwd) ?? 0) < seenAt) return syncCwd(db, cwd, { force: true });
+  return { ...counts, softDeleted: 0, resolutions: 0, durationMs: Date.now() - t0 };
+}
+
+/** 문서를 SLICE_MS 씩 나눠 저장한다. shouldStop 이면 남은 것을 두고 그친다. */
+async function upsertInSlices(db: Database, docs: MetaDocCandidate[], seenAt: number, shouldStop: () => boolean): Promise<void> {
+  for (let i = 0; i < docs.length && !shouldStop();) {
     db.transaction(() => {
       const start = performance.now();
       do upsertOne(db, docs[i++], seenAt); while (i < docs.length && performance.now() - start < SLICE_MS);
     })();
     await nextTurn();
-    if (isStopped()) return;
   }
+}
 
-  if (!isStale()) {
-    db.transaction(() => finishSync(db, cwd, candidatesByRoot, chain, seenAt))();
-  } else if ((committedByCwd.get(cwd) ?? 0) < seenAt) {
-    syncCwd(db, cwd, { force: true }); // 루트는 최신이지만 이 cwd 의 매핑이 아직 없다. 파일은 이미 읽어 두어 짧다
-  }
+// =============================================================================
+// 수동 refresh — 결과를 기다리는 동기화
+// =============================================================================
+// 문서 파일을 동기로 열면 파일이 많을 때 그동안 모든 세션의 프록시가 멈춘다. 그래서 뒤에서 도는 동기화와 같은 줄에 서서 나눠 돈다.
+// 서버가 멈추면(stopBackgroundSync) 던진다 — 덜 끝난 것을 끝난 것처럼 답하지 않게.
+
+const NOTHING_SYNCED: SyncResult = { scanned: 0, upserted: 0, softDeleted: 0, resolutions: 0, durationMs: 0 };
+
+/** syncCwd 와 같은 결과. force 가 아니면 5초 안에 돈 cwd 는 건너뛴다. */
+export async function refreshCwd(db: Database, cwd: string, options: { force?: boolean } = {}): Promise<SyncResult> {
+  const normalized = normalizeCwd(cwd);
+  const now = Date.now();
+  if (!options.force && now - (recentSyncByCwd.get(normalized) ?? 0) < RECENT_SYNC_TTL_MS) return NOTHING_SYNCED;
+  recentSyncByCwd.set(normalized, now);
+  return refresh((isStopped) => syncInBackground(db, normalized, isStopped), (job) => enqueueCwd(normalized, job).result);
+}
+
+/** syncGlobalOnce 와 같은 결과. force 가 아니면 60초 안에 돈 뒤에는 건너뛴다. */
+export async function refreshGlobal(db: Database, options: { force?: boolean } = {}): Promise<SyncResult> {
+  const now = Date.now();
+  if (!options.force && now - lastGlobalSyncAt < GLOBAL_SYNC_TTL_MS) return NOTHING_SYNCED;
+  lastGlobalSyncAt = now;
+  return refresh(async (isStopped) => {
+    const t0 = Date.now();
+    const unread: string[] = [];
+    const docs = await scanGlobalUserDirInBackground(unread);
+    const seenAt = nextSeenAt(t0);
+    await upsertInSlices(db, docs, seenAt, isStopped);
+    if (isStopped()) return null;
+    return { scanned: docs.length, upserted: docs.length, softDeleted: finishGlobalSync(db, docs, unread, seenAt), resolutions: 0, durationMs: Date.now() - t0 };
+  });
+}
+
+/**
+ * 알려진 모든 cwd(discoverKnownCwds)를 차례로 refreshCwd 한다.
+ *  - 한 cwd 가 실패해도 다음 cwd 는 계속한다(error 필드로 격리). 결과는 발견한 순서(사전순) 그대로다.
+ */
+export async function refreshAllKnownCwds(db: Database, options: { force?: boolean } = {}): Promise<SyncAllKnownCwdsResult> {
+  const t0 = Date.now();
+  const cwds = await Promise.all(discoverKnownCwds(db).map((cwd) => refreshCwd(db, cwd, options).then(
+    (result) => ({ cwd, result }),
+    (e: unknown) => ({ cwd, error: e instanceof Error ? e.message : String(e) }),
+  )));
+  return { scanned: cwds.length, cwds, durationMs: Date.now() - t0 };
+}
+
+type Refresh = () => Promise<SyncResult | null>;
+async function refresh(sync: (isStopped: () => boolean) => Promise<SyncResult | null>, queue: (job: Refresh) => Promise<SyncResult | null> = enqueue): Promise<SyncResult> {
+  const isStopped = stopCheck();
+  const result = await queue(async () => (isStopped() ? null : sync(isStopped)));
+  if (!result) throw new Error('meta-docs sync stopped');
+  return result;
 }
 
 /**
@@ -315,7 +397,6 @@ export function syncGlobalOnce(db: Database, options: { force?: boolean } = {}):
   if (candidates.length === 0) {
     return { scanned: 0, upserted: 0, softDeleted: 0, resolutions: 0, durationMs: Date.now() - t0 };
   }
-  const sourceRoot = candidates[0].source_root!; // 모두 같은 ~/.claude
 
   const seenAt = nextSeenAt(t0);
   let upserted = 0;
@@ -326,13 +407,7 @@ export function syncGlobalOnce(db: Database, options: { force?: boolean } = {}):
     }
   });
   tx();
-  keepUnread(db, 'userSettings', sourceRoot, unread, seenAt);
-
-  const softDeleted = markMissingAsDeleted(db, {
-    source: 'userSettings',
-    source_root: sourceRoot,
-    before: seenAt,
-  });
+  const softDeleted = finishGlobalSync(db, candidates, unread, seenAt);
 
   return {
     scanned: candidates.length,
@@ -341,6 +416,14 @@ export function syncGlobalOnce(db: Database, options: { force?: boolean } = {}):
     resolutions: 0,
     durationMs: Date.now() - t0,
   };
+}
+
+/** 전역 저장의 마지막 — 이번 스캔에 없는 문서를 지우고 그 수를 돌려준다. 문서가 하나도 없으면 아무것도 지우지 않는다. */
+function finishGlobalSync(db: Database, docs: MetaDocCandidate[], unread: string[], seenAt: number): number {
+  if (docs.length === 0) return 0;
+  const source_root = docs[0].source_root!; // 모두 같은 ~/.claude
+  keepUnread(db, 'userSettings', source_root, unread, seenAt);
+  return markMissingAsDeleted(db, { source: 'userSettings', source_root, before: seenAt });
 }
 
 /**
@@ -402,39 +485,6 @@ export function bootstrapSync(db: Database, options: { activeCwds?: string[] } =
       console.error(`[meta-docs] bootstrap syncCwd failed for ${cwd}:`, e);
     }
   }
-}
-
-/**
- * 알려진 모든 cwd를 발견(discoverKnownCwds)한 뒤 각 cwd에 syncCwd 호출.
- *
- *  - 한 cwd가 실패해도 다음 cwd는 계속 진행 (error 필드로 격리).
- *  - force 옵션을 그대로 syncCwd에 전달 — 5초 throttle 우회.
- *  - 결과 cwd 배열은 입력 순서를 보존 (정렬은 discoverKnownCwds 내부에서 사전순).
- */
-export function syncAllKnownCwds(
-  db: Database,
-  options: { force?: boolean } = {},
-): SyncAllKnownCwdsResult {
-  const t0 = Date.now();
-  const cwds = discoverKnownCwds(db);
-  const force = options.force === true;
-
-  const results: SyncAllKnownCwdsResult['cwds'] = [];
-  for (const cwd of cwds) {
-    try {
-      const result = syncCwd(db, cwd, { force });
-      results.push({ cwd, result });
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      results.push({ cwd, error: message });
-    }
-  }
-
-  return {
-    scanned: cwds.length,
-    cwds: results,
-    durationMs: Date.now() - t0,
-  };
 }
 
 // =============================================================================

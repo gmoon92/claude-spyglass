@@ -144,6 +144,7 @@ describe('Worker 가 죽었을 때 — 메인 스레드에서 대신 계산하�
   const DIES_WORKING = script('dies-working', READY + "self.onmessage = () => { setTimeout(() => { throw new Error('died working'); }, 0); };");
   const EXITS_WORKING = script('exits-working', READY + 'self.onmessage = () => { process.exit(1); };');
   const SLOW = script('slow', READY + 'self.onmessage = (e) => { Bun.sleepSync(e.data.now ? 250 : 0); self.postMessage({ id: e.data.id, ok: true, value: e.data.now }); };');
+  const PROGRESSES = script('progresses', READY + 'self.onmessage = (e) => { for (let i = 0; i < 6; i++) { Bun.sleepSync(250); self.postMessage({ progress: true }); } self.postMessage({ id: e.data.id, ok: true, value: 7 }); };');
   const HANGS = script('hangs', READY + 'self.onmessage = () => {};');
 
   /** 앞에서부터 이 파일로 띄우고, 다 쓰면 진짜 Worker 를 띄운다. 돌려주는 배열의 길이 = 띄운 횟수. */
@@ -259,6 +260,36 @@ describe('Worker 가 죽었을 때 — 메인 스레드에서 대신 계산하�
     } finally {
       timers.mockRestore();
     }
+  });
+
+  it('제한 시간을 넘겨도 나아가고 있는 계산은 끊지 않는다 — 끊으면 처음부터 다시 해야 한다', async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    // 제한 180초 → 600ms. 계산은 1.5초 걸리고 0.25초마다 나아간다.
+    const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+      realSetTimeout(fn, (ms ?? 0) >= 60_000 ? 600 : ms)) as typeof setTimeout);
+    try {
+      const spawned = spawnFrom(PROGRESSES);
+      expect(await own.computeTurnHits(range, 1) as unknown).toBe(7);
+      expect(spawned).toHaveLength(1);
+    } finally {
+      timers.mockRestore();
+    }
+  });
+
+  it('진짜 Worker 는 계산하는 동안 나아가고 있음을 알린다', async () => {
+    const seen: string[] = [];
+    spawnFrom();
+    own.stop();
+    const Counting = globalThis.Worker;
+    globalThis.Worker = function (spec: string) {
+      const w = new Counting(spec);
+      w.addEventListener('message', (e: MessageEvent<object>) => { seen.push(Object.keys(e.data)[0]!); });
+      return w;
+    } as unknown as typeof Worker;
+    own = createWorkerRunner(DB_PATH);
+    await own.compute(range, NOW);
+    expect(seen.slice(0, 2)).toEqual(['ready', 'progress']);
+    expect(seen.at(-1)).toBe('id');
   });
 
   it('턴 요약 스냅샷도 대신 판정하지 않고 실패하며, 다음 실행이 같은 구간부터 다시 하도록 표지를 남기지 않는다', async () => {

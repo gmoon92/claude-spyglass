@@ -43,7 +43,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { Database } from 'bun:sqlite';
 import { getMetaUsageDaily, isValidTimeZone, listMetaDocsWithUsage, type MetaDocType, type MetaUsageKind } from '@spyglass/storage';
 import { jsonResponse } from './_shared';
-import { syncCwd, syncGlobalOnce, syncAllKnownCwds, pruneDeadSourceRoots } from '@spyglass/meta-docs';
+import { refreshCwd, refreshGlobal, refreshAllKnownCwds, pruneDeadSourceRoots } from '@spyglass/meta-docs';
 
 /** source_root 경로 존재 여부 캐시 — 같은 요청 안에서 반복 stat 호출 방지. */
 export function buildSourceRootExistsCache(rows: { source_root?: string | null }[]): Map<string, boolean> {
@@ -181,7 +181,8 @@ export async function metaDocsRouter(req: Request, db: Database): Promise<Respon
 
   // POST /api/meta-docs/refresh
   if (path === '/api/meta-docs/refresh' && method === 'POST') {
-    return refreshHandler(req, db);
+    return refreshHandler(req, db).catch((e: unknown) =>
+      jsonResponse({ success: false, error: e instanceof Error ? e.message : String(e) }, 500));
   }
 
   return null;
@@ -213,7 +214,7 @@ async function refreshHandler(req: Request, db: Database): Promise<Response> {
   result.prunedSourceRoots = pruneDeadSourceRoots(db);
 
   if (scope === 'global' || scope === 'all') {
-    result.global = syncGlobalOnce(db, { force });
+    result.global = await refreshGlobal(db, { force });
   }
 
   if (scope === 'project' || scope === 'all') {
@@ -229,13 +230,13 @@ async function refreshHandler(req: Request, db: Database): Promise<Response> {
       }
       // scope=all 이고 cwd 미지정이면 project 단일 동기화는 skip — 대신 includeKnownCwds로 처리.
     } else {
-      result.project = syncCwd(db, body.cwd, { force });
+      result.project = await refreshCwd(db, body.cwd, { force });
     }
   }
 
   // 모집단 확장: 알려진 모든 cwd 를 일괄 동기화 (orphan Behavior Definitions 카탈로그 등록).
   if (includeKnownCwds && (scope === 'project' || scope === 'all')) {
-    const all = syncAllKnownCwds(db, { force });
+    const all = await refreshAllKnownCwds(db, { force });
     result.cwds = all.cwds;
   }
 

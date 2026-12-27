@@ -10,7 +10,7 @@
  * @see packages/storage/src/archive/{archive-index,partition-router}.ts
  */
 
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { getArchiveDays, getArchiveCutoffTs } from '../runtime/retention';
@@ -77,6 +77,16 @@ describe('archive_index CRUD', () => {
     insertArchiveIndexRows(db, rows);
     insertArchiveIndexRows(db, rows); // 2회차
     expect(getArchiveIndexRows(db, 'requests').length).toBe(2);
+  });
+
+  test('여러 세션 조회는 세션 색인을 탄다 — 통계가 없으면 시각 색인으로 모든 세션의 행을 훑었다', () => {
+    const query = db.query.bind(db);
+    let sql = '';
+    const spy = spyOn(db, 'query').mockImplementation(((s: string) => { sql = s; return query(s); }) as typeof db.query);
+    getArchiveIndexRows(db, 'requests', { sessionIds: ['s1', 's2'] });
+    spy.mockRestore();
+    const plan = (db.query(`EXPLAIN QUERY PLAN ${sql}`).all('requests', '["s1","s2"]') as Array<{ detail: string }>).map((r) => r.detail).join(' ');
+    expect(plan).toContain('idx_archive_index_session');
   });
 
   test('deleteArchiveIndexByFile — 파일 단위 GC', () => {

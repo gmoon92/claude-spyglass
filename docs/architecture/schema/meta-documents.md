@@ -180,7 +180,7 @@ flowchart TD
 ```
 
 - 글로벌 `~/.claude`는 `syncGlobalOnce`(부팅 1회 + 60초 throttle)가 별도로 upsert/soft-delete합니다. resolution은 만들지 않으며, `syncCwd`의 `computeResolutions`가 cwd마다 user 카탈로그를 끌어와 매핑에 합칩니다.
-- `syncAllKnownCwds`(refresh API)는 `discoverKnownCwds`로 알려진 모든 cwd를 찾아 각각 `syncCwd`를 호출하며, 한 cwd 실패가 다른 cwd를 막지 않도록 격리합니다.
+- refresh API는 `syncCwd`와 같은 결과를 이벤트 루프를 막지 않고 내는 `refreshCwd`·`refreshGlobal`을 씁니다. `refreshAllKnownCwds`는 `discoverKnownCwds`로 알려진 모든 cwd를 찾아 각각 `refreshCwd`를 호출하며, 한 cwd 실패가 다른 cwd를 막지 않도록 격리합니다.
 - `SessionStart`와 부팅은 같은 일을 이벤트 루프를 막지 않게 뒤에서 나눠 합니다(`syncCwdInBackground`·`syncCwdsInBackground`). 끝날 때까지 조회는 직전 카탈로그를 봅니다.
 - 파일·폴더가 없다는 오류가 아닌 이유로 읽지 못한 문서는 지우지 않고 직전 행과 매핑을 둡니다.
 

@@ -2,7 +2,7 @@
  * getSessionUsageWeights — 넘긴 세션만 읽어도 기록 전체를 훑은 값(getTopUsageSessions)과 같다. 091 덮는 색인을 쓴다.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,6 +89,18 @@ describe('getSessionUsageWeights', () => {
     expect(db.query("SELECT COUNT(*) AS n FROM requests WHERE session_id = 'hook'").get()).toEqual({ n: 0 });
     expect(getSessionUsageWeights(db, IDS)).toEqual(fromFullScan());
     expect(getSessionUsageWeights(db, ['hook']).get('hook')).toBeGreaterThan(0);
+  });
+
+  it('여러 세션의 행이 한 보관 파일에 있어도 파일은 한 번만 풀고, 넘기지 않은 세션만 있는 파일은 열지 않는다', () => {
+    hook('other', 86_400_000 + 1, 'tool', 'msg_3', [1, 0, 0, 0]);
+    archiveOldData(db, { safeArchiveTs: 2 * 86_400_000, store: new FileArchiveStore(getArchiveDir(db)) });
+    const reads = spyOn(FileArchiveStore.prototype, 'readDay');
+    try {
+      getSessionUsageWeights(db, ['hook', 'none']);
+      expect(reads.mock.calls.map(([file]) => file)).toEqual(['1970-01-01.requests.jsonl.zst']);
+    } finally {
+      reads.mockRestore();
+    }
   });
 
   it('넘기지 않은 세션의 행도, 프록시 기록이 있는 세션의 훅 행도 읽지 않는다', () => {

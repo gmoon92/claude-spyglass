@@ -70,6 +70,8 @@ export interface ArchiveIndexQuery {
   fromTs?: number | null;
   toTs?: number | null;
   sessionId?: string | null;
+  /** 세션 여러 개로 한정. */
+  sessionIds?: string[];
   type?: string | null;
   order?: 'ASC' | 'DESC';
   limit?: number;
@@ -89,8 +91,10 @@ export function getArchiveIndexRows(
   if (q.fromTs != null) { sql += ` AND timestamp >= ?`; params.push(q.fromTs); }
   if (q.toTs != null) { sql += ` AND timestamp < ?`; params.push(q.toTs); }
   if (q.sessionId != null) { sql += ` AND session_id = ?`; params.push(q.sessionId); }
+  if (q.sessionIds) { sql += ` AND session_id IN (SELECT value FROM json_each(?))`; params.push(JSON.stringify(q.sessionIds)); }
   if (q.type != null) { sql += ` AND type = ?`; params.push(q.type); }
-  sql += ` ORDER BY timestamp ${q.order === 'ASC' ? 'ASC' : 'DESC'}`;
+  // 단항 + 는 정렬에 색인을 쓰지 않게 한다 — 안 그러면 통계가 없는 DB 에서 시각 색인을 골라 모든 세션의 행을 훑는다.
+  sql += ` ORDER BY ${q.sessionIds ? '+' : ''}timestamp ${q.order === 'ASC' ? 'ASC' : 'DESC'}`;
   if (q.limit != null) { sql += ` LIMIT ?`; params.push(q.limit); }
   return db.query(sql).all(...(params as [])) as ArchiveIndexRow[];
 }

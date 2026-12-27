@@ -7,6 +7,7 @@
  *  - finishPendingSync 는 도는 중인 것을 지금 끝낸다.
  *  - 바뀌지 않은 파일은 다시 열지 않는다.
  *  - 읽지 못한 것은 없어진 것이 아니다 — 파일·폴더가 없다는 오류가 아니면 직전 문서와 매핑을 그대로 둔다.
+ *  - 수동 refresh(refreshCwd·refreshGlobal)는 같은 결과를 파일을 동기로 열지 않고 낸다.
  *  - 부팅은 여러 cwd 를 한꺼번에 맡긴다. 서버가 멈추면(stopBackgroundSync) 남은 것은 돌지 않는다.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, mock } from 'bun:test';
@@ -19,6 +20,8 @@ const BASE = realFs.realpathSync(realFs.mkdtempSync(join(realOs.tmpdir(), 'spygl
 const real = { ...realFs };
 const realReadFile = realFsp.readFile;
 const opened: string[] = [];
+/** 동기로 연 파일 — 여는 동안 이벤트 루프가 멈춘다. */
+const openedSync: string[] = [];
 /** 비동기 읽기 직전에 한 번 부른다 — "스캔 도중" 을 만든다. */
 let onAsyncRead: (() => void) | null = null;
 /** 이 경로에 이 일을 하면 이 오류로 실패한다 — 키는 "read:<경로>"·"list:<경로>"·"stat:<경로>". */
@@ -32,17 +35,17 @@ let fakeHome: string | null = join(BASE, 'home');
 mock.module('node:os', () => ({ ...realOs, homedir: () => fakeHome ?? realHomedir() }));
 mock.module('node:fs', () => ({
   ...real,
-  readFileSync: (...a: Parameters<typeof realFs.readFileSync>) => { opened.push(String(a[0])); failIfBroken('read', a[0]); return real.readFileSync(...a); },
+  readFileSync: (...a: Parameters<typeof realFs.readFileSync>) => { opened.push(String(a[0])); openedSync.push(String(a[0])); failIfBroken('read', a[0]); return real.readFileSync(...a); },
   readdirSync: ((p: string, o: undefined) => { failIfBroken('list', p); return real.readdirSync(p, o); }) as typeof realFs.readdirSync,
   statSync: ((p: string, o: undefined) => { failIfBroken('stat', p); return real.statSync(p, o); }) as typeof realFs.statSync,
   existsSync: (p: string) => !broken.has(`stat:${p}`) && real.existsSync(p),
 }));
 mock.module('node:fs/promises', () => ({
   ...realFsp,
-  readFile: async (p: string) => { opened.push(p); const f = onAsyncRead; onAsyncRead = null; f?.(); failIfBroken('read', p); return realReadFile(p); },
+  readFile: async (p: string, ...rest: [BufferEncoding]) => { opened.push(p); const f = onAsyncRead; onAsyncRead = null; f?.(); failIfBroken('read', p); return realReadFile(p, ...rest); },
 }));
 
-const { syncCwd, syncCwdInBackground, syncCwdsInBackground, finishPendingSync, stopBackgroundSync, syncGlobalOnce, pruneDeadSourceRoots } = await import('../synchronizer');
+const { syncCwd, syncCwdInBackground, syncCwdsInBackground, finishPendingSync, isSyncPending, stopBackgroundSync, syncGlobalOnce, refreshCwd, refreshGlobal, pruneDeadSourceRoots } = await import('../synchronizer');
 import { SpyglassDatabase } from '@spyglass/storage';
 
 const SETUP_MS = 60_000;
@@ -68,6 +71,7 @@ beforeEach(() => {
   real.mkdirSync(join(repo, '.git'), { recursive: true });
   for (const n of ['a', 'b', 'c']) doc(n);
   opened.length = 0;
+  openedSync.length = 0;
   onAsyncRead = null;
   broken.clear();
 });
@@ -146,10 +150,25 @@ describe('한 번만 돈다', () => {
   });
 
   it('스캔 도중 생긴 문서도, 그 뒤에 온 요청이 있으면 한 번 더 돌아 카탈로그에 들어온다', async () => {
-    const done = syncCwdInBackground(db.instance, repo);
-    onAsyncRead = () => { doc('new'); void syncCwdInBackground(db.instance, repo); };
-    await done;
+    let again: Promise<void> | undefined;
+    onAsyncRead = () => { doc('new'); again = syncCwdInBackground(db.instance, repo); };
+    await syncCwdInBackground(db.instance, repo);
+    await again;
     expect([live(), mapped()]).toEqual([['a', 'b', 'c', 'new'], ['a', 'b', 'c', 'new']]);
+  });
+
+  it('한 cwd 의 요청이 쉬지 않고 이어져도 다른 cwd 의 차례가 오고, 먼저 부른 쪽도 기다리기를 끝낸다', async () => {
+    const other = join(BASE, `other${seq}`);
+    doc('o', 'o', other);
+    let asking = true;
+    const ask = () => { if (asking) { void syncCwdInBackground(db.instance, repo); setImmediate(ask); } };
+    const first = syncCwdInBackground(db.instance, repo);
+    ask();
+    const both = Promise.all([first, syncCwdInBackground(db.instance, other)]).then(() => 'done');
+    const result = await Promise.race([both, Bun.sleep(3_000).then(() => 'starved')]);
+    asking = false;
+    await both;
+    expect([result, mapped(other)]).toEqual(['done', ['o']]);
   });
 
   it('같은 저장소의 다른 cwd 여럿이 함께 시작해도 문서가 지워지지 않고 각자 매핑을 갖는다', async () => {
@@ -212,6 +231,70 @@ describe('도는 사이 다른 동기화가 끼어들면', () => {
     real.mkdirSync(other);
     await syncCwdInBackground(db.instance, other);
     expect(live()).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('수동 refresh', () => {
+  it('줄에 서 있는 동안 세션이 시작돼도, 이름을 확정하기 전에 새 문서를 볼 수 있다', async () => {
+    await refreshCwd(db.instance, repo, { force: true });
+    doc('new-one');
+    const ahead = refreshGlobal(db.instance, { force: true });
+    const queued = refreshCwd(db.instance, repo, { force: true });
+    void syncCwdInBackground(db.instance, repo);
+    expect(isSyncPending(repo)).toBe(true);
+    finishPendingSync(db.instance, repo);
+    expect(live()).toContain('new-one');
+    await Promise.all([ahead, queued]);
+    expect(isSyncPending(repo)).toBe(false);
+  });
+
+  const stable = <T extends { durationMs: number }>(r: T): T => ({ ...r, durationMs: 0 });
+
+  it('refreshCwd 는 syncCwd 와 같은 결과를 내되 문서를 동기로 열지 않는다', async () => {
+    doc('gone');
+    await refreshCwd(db.instance, repo, { force: true });
+    real.rmSync(join(repo, '.claude', 'skills', 'gone'), { recursive: true });
+    doc('b', 'changed');
+    const result = await refreshCwd(db.instance, repo, { force: true });
+    expect(openedDocs()).toContain(docPath('b'));
+    expect(openedSync).toEqual([]);
+    expect([live(), mapped()]).toEqual([['a', 'b', 'c'], ['a', 'b', 'c']]);
+    expect(stable(result)).toEqual({ scanned: 3, upserted: 3, softDeleted: 1, resolutions: 3, durationMs: 0 });
+    expect(stable(await refreshCwd(db.instance, repo))).toEqual({ scanned: 0, upserted: 0, softDeleted: 0, resolutions: 0, durationMs: 0 }); // 5초 안
+  });
+
+  it('refreshGlobal 도 같고, 읽지 못한 문서는 두고 없어진 문서만 지운다', async () => {
+    const home = join(BASE, 'home');
+    for (const n of ['g1', 'g2', 'g3']) doc(n, n, home);
+    expect(stable(await refreshGlobal(db.instance, { force: true }))).toEqual({ scanned: 3, upserted: 3, softDeleted: 0, resolutions: 0, durationMs: 0 });
+    doc('g1', 'changed', home);
+    broken.set(`read:${docPath('g1', home)}`, 'EPERM');
+    real.rmSync(join(home, '.claude', 'skills', 'g2'), { recursive: true });
+    expect(await refreshGlobal(db.instance, { force: true })).toMatchObject({ scanned: 1, softDeleted: 1 });
+    expect(await refreshGlobal(db.instance)).toMatchObject({ scanned: 0 }); // 60초 안
+    expect(openedSync).toEqual([]);
+    expect((db.instance.query("SELECT name FROM meta_documents WHERE source = 'userSettings' AND deleted_at IS NULL ORDER BY name").all() as Array<{ name: string }>).map((r) => r.name)).toEqual(['g1', 'g3']);
+    db.instance.query("DELETE FROM meta_documents WHERE source = 'userSettings'").run();
+    real.rmSync(join(home, '.claude'), { recursive: true });
+  });
+
+  it('뒤에서 도는 동기화와 겹치지 않는다 — 앞의 것이 끝난 뒤 돈다', async () => {
+    const order: string[] = [];
+    const ahead = syncCwdInBackground(db.instance, repo).then(() => { order.push('ahead'); });
+    const other = join(repo, 'other');
+    real.mkdirSync(other);
+    await refreshCwd(db.instance, other, { force: true }).then(() => { order.push('refresh'); });
+    await ahead;
+    expect(order).toEqual(['ahead', 'refresh']);
+    expect(mapped(other)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('서버가 멈추면 끝난 것처럼 답하지 않고 실패한다', async () => {
+    onAsyncRead = stopBackgroundSync;
+    const waiting = refreshCwd(db.instance, join(repo, 'x'), { force: true });
+    const results = await Promise.allSettled([refreshCwd(db.instance, repo, { force: true }), waiting]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(live()).toEqual([]);
   });
 });
 

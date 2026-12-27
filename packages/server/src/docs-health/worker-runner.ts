@@ -7,6 +7,7 @@
  * 띄우기: 코드는 runtime/worker-code 가 한 번 묶어 둔 것을 쓴다. Worker 가 { ready: true } 를 보낸 뒤에 계산을 맡긴다.
  * 실패 처리: 띄우지 못하거나, 계산 중 죽거나, 시간을 넘기면 걸린 계산을 실패로 돌리고 Worker 를 버린다.
  *   Worker 는 맡긴 순서대로 하나씩 계산하므로 제한 시간은 맨 앞 계산에만, 그 앞 계산이 끝난 때부터 잰다.
+ *   계산이 나아가고 있으면({ progress: true }) 처음부터 다시 잰다 — 끊으면 읽어 둔 것이 모두 사라져 다음 계산이 처음부터 다시 한다.
  *   시간을 넘긴 종류의 계산은 다음 제한을 두 배로 준다 — 새 Worker 는 읽어 둔 것 없이 처음부터 하므로,
  *   같은 제한이면 오래 걸리는 계산은 되풀이해도 끝나지 않는다.
  *   메인 스레드에서 대신 계산하지 않는다 — 30일 계산 하나가 모든 세션의 프록시를 50초 넘게 멈춘다.
@@ -89,7 +90,7 @@ export function createWorkerRunner(dbPath: string): WorkerRunner {
     ready = false;
     failAll(message);
   };
-  /** 맨 앞 계산이 바뀔 때마다 제한 시간을 처음부터 잰다. */
+  /** 맨 앞 계산이 바뀌거나 나아갈 때마다 제한 시간을 처음부터 잰다. */
   const watchFirst = (): void => {
     clearTimeout(limit);
     const first = pending.values().next().value;
@@ -103,7 +104,7 @@ export function createWorkerRunner(dbPath: string): WorkerRunner {
   };
   const attach = (w: Worker): void => {
     worker = w;
-    w.onmessage = (event: MessageEvent<{ ready: true } | { id: number; ok: boolean; value?: unknown; error?: string }>) => {
+    w.onmessage = (event: MessageEvent<{ ready: true } | { progress: true } | { id: number; ok: boolean; value?: unknown; error?: string }>) => {
       if (worker !== w) return; // 이미 버린 Worker 의 늦은 이벤트
       const m = event.data;
       if ('ready' in m) {
@@ -111,6 +112,10 @@ export function createWorkerRunner(dbPath: string): WorkerRunner {
         starting = null;
         startFailures = 0;
         for (const p of pending.values()) w.postMessage(p.message);
+        watchFirst();
+        return;
+      }
+      if ('progress' in m) {
         watchFirst();
         return;
       }

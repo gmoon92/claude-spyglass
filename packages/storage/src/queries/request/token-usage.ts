@@ -164,7 +164,7 @@ function scanSessionCalls(db: Database, sessionIds: string[]): UsageCall[] {
     WHERE session_id IN (SELECT value FROM json_each(?)) AND event_type IN ('tool', 'assistant_response')
     ORDER BY rowid
   `).all(JSON.stringify(hookOnly)) as HookRow[];
-  return toCalls(proxyRows, [...hot, ...hookOnly.flatMap((sessionId) => archivedHookRows(db, { sessionId }))]);
+  return toCalls(proxyRows, [...hot, ...archivedHookRows(db, { sessionIds: hookOnly })]);
 }
 
 function archivedHookRows(db: Database, opts: Parameters<typeof loadArchivedRequestRows>[1]): HookRow[] {

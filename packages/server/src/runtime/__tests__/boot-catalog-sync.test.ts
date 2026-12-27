@@ -25,6 +25,7 @@ const { recordDocReads } = await import('../../hook/doc-loads');
 const { SLASH_BACKFILL_DONE_KEY } = await import('../../hook/slash-command-backfill');
 const { registerInFlight } = await import('../in-flight');
 const { startServer, stopServer } = await import('../../index');
+const { apiRouter } = await import('../../api');
 
 const FOLDERS = 11; // 10개까지는 서버를 열기 전에 끝낸다
 const DOCS = 12;
@@ -103,6 +104,35 @@ describe('부팅의 카탈로그 동기화', () => {
     await stopServer();
     await ahead;
     expect(getMetadata(file, SLASH_BACKFILL_DONE_KEY)).toBeNull();
+    startServer({ port: 0, dbPath });
+  }, 60_000);
+
+  it('수동 새로 고침은 문서를 읽는 동안에도 다른 요청에 답한다', async () => {
+    const cwd = join(base, 'refresh');
+    mkdirSync(join(cwd, '.git'), { recursive: true });
+    for (let i = 0; i < 40; i++) doc(cwd, `m${i}`);
+    let turns = 0;
+    let running = true;
+    const tick = () => { turns++; if (running) setImmediate(tick); };
+    setImmediate(tick);
+    const res = await apiRouter(new Request('http://127.0.0.1/api/meta-docs/refresh', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope: 'project', cwd, force: true }),
+    }), getDatabase().instance);
+    running = false;
+    expect(await res!.json()).toMatchObject({ success: true, data: { project: { scanned: 40, upserted: 40 } } });
+    expect(turns).toBeGreaterThan(20);
+  }, 60_000);
+
+  it('줄 서서 기다리는 새로 고침 요청이 서버가 멈추는 것을 붙잡지 않는다', async () => {
+    const server = startServer({ port: 0, dbPath });
+    const ahead = syncCwdsInBackground(getDatabase().instance, Array.from({ length: 20_000 }, (_, i) => join(base, `block${i}`)));
+    const refresh = fetch(`http://127.0.0.1:${server.port}/api/meta-docs/refresh`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope: 'project', cwd: join(base, 'refresh'), force: true }),
+    });
+    await Bun.sleep(100);
+    await stopServer();
+    expect((await refresh).status).toBe(500); // 다 기다렸다면 200 이다
+    await ahead;
     startServer({ port: 0, dbPath });
   }, 60_000);
 

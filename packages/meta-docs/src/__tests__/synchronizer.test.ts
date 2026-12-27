@@ -1,5 +1,5 @@
 /**
- * synchronizer.test.ts — syncCwd / syncGlobalOnce / bootstrapSync / syncAllKnownCwds /
+ * synchronizer.test.ts — syncCwd / syncGlobalOnce / bootstrapSync / refreshAllKnownCwds /
  *                         pruneDeadSourceRoots + computeResolutions 우선순위 특성화 테스트 (T05).
  *
  * @description
@@ -31,7 +31,7 @@ const {
   syncCwd,
   syncGlobalOnce,
   bootstrapSync,
-  syncAllKnownCwds,
+  refreshAllKnownCwds,
   pruneDeadSourceRoots,
 } = await import('../synchronizer');
 import {
@@ -414,7 +414,7 @@ describe('pruneDeadSourceRoots', () => {
 });
 
 // =============================================================================
-// bootstrapSync / syncAllKnownCwds
+// bootstrapSync / refreshAllKnownCwds
 // =============================================================================
 
 describe('bootstrapSync', () => {
@@ -438,8 +438,8 @@ describe('bootstrapSync', () => {
   });
 });
 
-describe('syncAllKnownCwds', () => {
-  it('discoverKnownCwds 결과 각각에 syncCwd — per-cwd 결과 격리', () => {
+describe('refreshAllKnownCwds', () => {
+  it('discoverKnownCwds 결과 각각에 refreshCwd — per-cwd 결과 격리', async () => {
     // resolution 소스로 알려진 cwd 1개 만들기: repo를 먼저 syncCwd해 resolution 등록
     const repo = path.join(HOME, 'repo');
     fs.mkdirSync(repo, { recursive: true });
@@ -447,10 +447,10 @@ describe('syncAllKnownCwds', () => {
     mkClaudeDoc(repo, 'agents', 'known');
     syncCwd(db.instance, repo, { force: true }); // meta_doc_resolutions.cwd에 repo 등록됨
 
-    const r = syncAllKnownCwds(db.instance, { force: true });
+    const r = await refreshAllKnownCwds(db.instance, { force: true });
     // discoverKnownCwds가 repo를 찾아 다시 sync — scanned는 발견 cwd 수
     expect(r.scanned).toBeGreaterThanOrEqual(1);
-    // 각 항목은 result 또는 error 중 하나를 가짐(에러 격리 구조 — synchronizer.ts:259-268)
+    // 각 항목은 result 또는 error 중 하나를 가짐(에러 격리 구조)
     for (const item of r.cwds) {
       expect(item.cwd).toBeTruthy();
       const hasResultXorError = (item.result !== undefined) !== (item.error !== undefined);
@@ -460,9 +460,9 @@ describe('syncAllKnownCwds', () => {
     expect(r.cwds.some(x => x.cwd === real)).toBe(true);
   });
 
-  it('알려진 cwd 0개 → scanned 0, 빈 결과', () => {
+  it('알려진 cwd 0개 → scanned 0, 빈 결과', async () => {
     // resolution 없음 + ~/.claude/projects 없음
-    const r = syncAllKnownCwds(db.instance, { force: true });
+    const r = await refreshAllKnownCwds(db.instance, { force: true });
     expect(r.scanned).toBe(0);
     expect(r.cwds).toEqual([]);
   });
