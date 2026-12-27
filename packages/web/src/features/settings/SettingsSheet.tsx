@@ -59,8 +59,9 @@ import {
   diagnosticLines,
   type SheetLine,
 } from './sheet-logic';
-import { findStatusItem as findItem, requestStatusRefresh, useStatus } from '../../lib/status-api';
+import { findStatusItem as findItem, requestStatusRefresh, STATUS_VIEW, useStatus } from '../../lib/status-api';
 import { useAsyncResource } from './use-settings-diag';
+import { CardNote } from './CardNote';
 import { StableFrame } from '../../components/StableFrame';
 import { viewKey } from '../../stores/view-store';
 import { LangSwitcher } from '../../components/LangSwitcher';
@@ -150,6 +151,7 @@ export interface SettingsSheetProps {
 }
 
 const K = 'ui:settings-view.sheet';
+const STORAGE_VIEW = viewKey('settings-storage');
 
 /** 기본 버전 재확인 — 렌더마다 새 함수를 만들지 않게 모듈 수준에 둔다. */
 const defaultRecheckVersion = (): Promise<void> => useVersionStore.getState().recheckNow();
@@ -249,7 +251,7 @@ export function SettingsSheet({
   const status = useStatus({ keepLastOnError: true });
   const bundle = useAsyncResource(bundleFetcher, viewKey('settings-bundle'));
   const b = bundle.data;
-  const storage = useAsyncResource(storageFetcher, viewKey('settings-storage'));
+  const storage = useAsyncResource(storageFetcher, STORAGE_VIEW);
 
   const hookUndo = useAsyncResource(previewDeps.fetchHookUndo, viewKey('settings-undo', 'hooks'));
   const proxyUndo = useAsyncResource(previewDeps.fetchProxyUndo, viewKey('settings-undo', 'proxy'));
@@ -558,6 +560,8 @@ export function SettingsSheet({
       {(status.data || pending) && (
         <section className="settings-sheet-section settings-card" aria-labelledby="sheet-connection-title">
           <h3 className="settings-section-title" id="sheet-connection-title">{t(`${K}.connection-title`)}</h3>
+          {/* 연결 상태는 1분마다 다시 읽는다 — 시각이 깜빡이지 않게 실패했을 때만 보인다. */}
+          {status.data && status.failed ? <CardNote view={STATUS_VIEW} failed={status.failed} onRetry={() => status.refresh({ fresh: true })} /> : null}
           {pending ? (
             <SheetLineSkeletons count={4} label={t('ui:settings-view.loading')} />
           ) : (
@@ -577,6 +581,7 @@ export function SettingsSheet({
         failed={storage.status === 'error' && !storage.data}
         cleanupRunning={cleanupRunning}
         onCleanup={cleanupSupported ? openCleanup : undefined}
+        note={<CardNote view={STORAGE_VIEW} failed={storage.status === 'error'} onRetry={storage.refetch} />}
         notice={cleanupNotice}
       />
       {cleanupOpen ? (

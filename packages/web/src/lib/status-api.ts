@@ -248,6 +248,8 @@ export interface StatusState {
   data: StatusPayload | null;
   /** 첫 응답 전까지 true. */
   loading: boolean;
+  /** 마지막 읽기가 실패했다 — data 가 있으면 그것은 지난 값이다. */
+  failed: boolean;
   /** 바로 다시 읽기(예: 설정을 고친 직후). fresh 면 서버 캐시도 건너뛴다([다시 확인]). */
   refresh: (opts?: { fresh?: boolean }) => void;
 }
@@ -263,6 +265,8 @@ export interface UseStatusOptions {
 }
 
 const REFRESH_EVENT = 'spyglass:status-refresh';
+/** 마지막으로 받은 상태를 두는 자리(stores/view-store). */
+export const STATUS_VIEW = viewKey('status');
 
 /**
  * 화면 곳곳의 useStatus 를 모두 서버 캐시 없이(fresh) 바로 다시 읽게 한다.
@@ -274,13 +278,12 @@ export function requestStatusRefresh(): void {
 }
 
 /** 상태 API 읽기 훅 — 진입·창 포커스·주기·requestStatusRefresh 때 다시 읽는다. 겹친 요청은 앞의 것을 취소한다. */
-const STATUS_VIEW = viewKey('status');
-
 export function useStatus(options: UseStatusOptions = {}): StatusState {
   const { intervalMs = DEFAULT_INTERVAL_MS, keepLastOnError = false } = options;
   // 화면을 다시 열면 지난 상태부터 보이고 바로 다시 읽는다.
   const [data, setData] = useState<StatusPayload | null>(() => (readView(STATUS_VIEW)?.value as StatusPayload | undefined) ?? null);
   const [loading, setLoading] = useState(data === null);
+  const [failed, setFailed] = useState(false);
   const loadRef = useRef<(fresh?: boolean) => void>(() => {});
 
   useEffect(() => {
@@ -294,6 +297,7 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
         if (cancelled || ctrl.signal.aborted) return;
         if (next !== null) putView(STATUS_VIEW, next);
         setData((prev) => (next === null && keepLastOnError ? prev : next));
+        setFailed(next === null);
         setLoading(false);
       });
     };
@@ -314,5 +318,5 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
   }, [intervalMs, keepLastOnError]);
 
   const refresh = useCallback((opts?: { fresh?: boolean }) => loadRef.current(opts?.fresh === true), []);
-  return { data, loading, refresh };
+  return { data, loading, failed, refresh };
 }

@@ -7,7 +7,7 @@
  * [오래된 기록 정리…](5.1 B1)는 [자세히] 안 맨 아래 — 누르면 SettingsSheet 가 CleanupDialog 를 연다. 정리 중이면 "정리 중" 단추로 바뀌고
  * 누르면 창 대신 알림 한 줄(시안 prototype.js settings() — 창을 닫아도 정리는 계속되고 마지막 정리 줄이 단계를 보인다).
  */
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { SkeletonText } from '../../components/Skeleton';
@@ -28,6 +28,8 @@ export interface StorageSectionProps {
   cleanupRunning?: boolean;
   /** [오래된 기록 정리…] — 없으면 단추를 두지 않는다(옛 서버). */
   onCleanup?: () => void;
+  /** 카드 머리 오른쪽 — 언제 값인지·다시 읽지 못함. */
+  note?: ReactNode;
   /** 정리 결과·안내 한 줄(정리 끝·정리 중·진단 복사). */
   notice?: string | null;
 }
@@ -49,12 +51,13 @@ function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
   );
 }
 
-export function StorageSection({ t, rows: ready, loading, failed, cleanupRunning = false, onCleanup, notice = null }: StorageSectionProps): ReactElement {
+export function StorageSection({ t, rows: ready, loading, failed, cleanupRunning = false, onCleanup, note, notice = null }: StorageSectionProps): ReactElement {
   // 응답 전에도 같은 줄을 그리고 값만 비운다 — 값이 와도 줄이 그대로다.
   const rows = ready ?? (loading ? pendingStorageRows() : null);
   return (
     <section className="settings-sheet-section settings-card" id="storage" aria-labelledby="sheet-storage-title" data-storage-section>
       <h3 className="settings-section-title" id="sheet-storage-title">{t(`${K}.title`)}</h3>
+      {ready ? note : null}
       {!ready && loading ? <span className="sr-only" role="status">{t(`${K}.loading`)}</span> : null}
       {rows ? (
         <>

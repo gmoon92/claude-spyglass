@@ -271,6 +271,7 @@ body[data-app-mode="settings"] .main-layout {
   gap: 0;
   min-width: 0;
   overflow: hidden;
+  position: relative;
 }
 .settings-card > .settings-section-title {
   margin: 0;
@@ -286,7 +287,15 @@ body[data-app-mode="settings"] .main-layout {
 .settings-card > .sheet-line + .sheet-line { border-top: 1px solid var(--card-border); }
 .settings-card > .settings-details { margin: 0; padding: 0; border-top: 1px solid var(--card-border); }
 .settings-card > .settings-details > summary { padding: 10px 16px; margin: 0; }
-.settings-card > .settings-sheet-diag-actions { padding: 0 16px; }
+.settings-card > .settings-sheet-diag-actions,
+.settings-card > .stable-frame .settings-sheet-diag-actions { padding: 0 16px; }
+/* 카드 머리 오른쪽 — 언제 값인지·다시 읽지 못함. 머리 띠(46px) 위에 얹어, 생기고 없어져도 아래가 움직이지 않는다. */
+.settings-card-note {
+  position: absolute; top: 0; right: 16px; height: 46px;
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.settings-card-note .as-of::before { content: none; }
 /* 진단 정보 줄의 복사 아이콘(머리 칸) — 상태가 아닌 안내 줄이라 흐린 색. */
 .sheet-line--info .sheet-line-icon { color: var(--text-3); }
 .sheet-line-icon .settings-copy-icon { width: 14px; height: 14px; }

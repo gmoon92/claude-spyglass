@@ -623,6 +623,27 @@ describe('SettingsSheet', () => {
     expect($$('.sheet-line[data-line]')).toHaveLength(lines);
   });
 
+  it('다시 읽다 실패하면 보던 값을 두고, 언제 값인지와 읽지 못했음을 머리에 밝힌다', async () => {
+    let clock = 1_000_000;
+    const time = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    await mount(STATUS_EXAMPLE, { storageFetcher: async () => SMALL_USAGE });
+    expect($('.settings-card-note .load-failed')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    clock += 60_000;
+    let reads = 0;
+    await mount(new Error('서버 꺼짐'), { storageFetcher: async () => { reads += 1; throw new Error('서버 꺼짐'); } });
+    for (const card of ['#storage', '[aria-labelledby="sheet-connection-title"]']) {
+      expect($(`${card} .settings-card-note .as-of`), card).not.toBeNull();
+      expect($(`${card} .settings-card-note .load-failed`), card).not.toBeNull();
+    }
+    expect($('[data-storage-row="used"] .storage-kv-value')!.textContent).not.toBe('');
+    // [다시 시도] 는 그 카드만 다시 읽는다.
+    await act(async () => { ($('#storage .load-failed-retry') as HTMLButtonElement).click(); });
+    expect(reads).toBe(2);
+    time.mockRestore();
+  });
+
   it('응답이 오면 스켈레톤은 사라지고 실제 줄로 바뀐다', async () => {
     await mount(STATUS_EXAMPLE);
     expect($$('[data-skeleton-line]')).toHaveLength(0);
