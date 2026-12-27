@@ -146,6 +146,7 @@ export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weigh
 // 모델 호출 표(Migration 094) — 쓰기 Worker 가 뒤에서 채우고 비운다(server runtime/usage-sync.ts).
 export { backfillApiCalls } from './queries/usage/api-calls';
 export { drainRecountQueue } from './queries/usage/recount-queue';
+export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';
 export { getUsageToday, getTopUsageSessions, getSessionUsageWeights, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 // 문서 건강(4.17 HR1·HR7) — 문서별 불린 턴·중단, 365일 마지막 호출.

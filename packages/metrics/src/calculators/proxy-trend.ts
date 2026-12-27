@@ -1,7 +1,7 @@
 /**
  * Proxy Trend 계산기 — 24h × 1h 버킷 응답시간 / 에러율 / 비용 (proxy-hourly).
  *
- * 데이터 소스: stats_proxy_hourly (사전 집계 SSoT).
+ * 데이터 소스: usage_by_session_hour 의 프록시 기록(estimated = 0). 훅으로 센 호출에는 응답 시간·오류·비용이 없어 넣지 않는다.
  *
  * 응답:
  *   - buckets: 24개 (1h 단위), 빈 버킷은 0/null로 채움
@@ -10,6 +10,7 @@
  *   - error_rate_now: 최신 valid 버킷의 에러율
  */
 import type { Database } from 'bun:sqlite';
+import { usageCells } from '@spyglass/storage';
 import { fillHourSlots, periodStartMs, type TimeWindow } from '../_shared';
 
 export interface ProxyTrendBucket {
@@ -30,7 +31,7 @@ export interface ProxyTrendPayload {
 }
 
 interface RawBucket {
-  hour_ts_sec: number;
+  hour_ts: number;
   request_count: number;
   error_count: number;
   response_time_ms_sum: number;
@@ -41,26 +42,25 @@ interface RawBucket {
 }
 
 function getProxyTrendBuckets(db: Database, fromMs: number, toMs: number): ProxyTrendBucket[] {
-  const fromBucket = Math.floor(fromMs / 1000 / 3600) * 3600;
-  const toBucket = Math.floor(toMs / 1000 / 3600) * 3600;
-
-  const rows = db
-    .query(
+  const rows = db.transaction(() => {
+    const cells = usageCells(db);
+    return db.query(
       `SELECT
-         hour_ts                        AS hour_ts_sec,
-         SUM(request_count)             AS request_count,
-         SUM(error_count)               AS error_count,
-         SUM(response_time_ms_sum)      AS response_time_ms_sum,
-         SUM(response_time_ms_count)    AS response_time_ms_count,
-         SUM(first_token_ms_sum)        AS first_token_ms_sum,
-         SUM(first_token_ms_count)      AS first_token_ms_count,
-         SUM(cost_usd_sum)              AS cost_usd_sum
-       FROM stats_proxy_hourly
-       WHERE hour_ts >= ? AND hour_ts <= ?
-       GROUP BY hour_ts
-       ORDER BY hour_ts ASC`
-    )
-    .all(fromBucket, toBucket) as RawBucket[];
+         hour                       AS hour_ts,
+         SUM(calls)                 AS request_count,
+         SUM(errors)                AS error_count,
+         SUM(response_ms_sum)       AS response_time_ms_sum,
+         SUM(response_ms_count)     AS response_time_ms_count,
+         SUM(first_token_ms_sum)    AS first_token_ms_sum,
+         SUM(first_token_ms_count)  AS first_token_ms_count,
+         SUM(cost_usd)              AS cost_usd_sum
+       FROM ${cells.sql}
+       WHERE estimated = 0 AND hour >= ? AND hour <= ?
+       GROUP BY hour
+       HAVING SUM(calls) > 0
+       ORDER BY hour ASC`
+    ).all(cells.param, Math.floor(fromMs / 3_600_000) * 3_600_000, toMs) as RawBucket[];
+  })();
 
   return rows.map((r) => {
     const avgResponse =
@@ -76,7 +76,7 @@ function getProxyTrendBuckets(db: Database, fromMs: number, toMs: number): Proxy
         ? Math.round((r.error_count / r.request_count) * 10_000) / 10_000
         : null;
     return {
-      hour_ts: r.hour_ts_sec * 1000,
+      hour_ts: r.hour_ts,
       avg_response_time_ms: avgResponse,
       avg_first_token_ms: avgFirstToken,
       error_rate: errorRate,

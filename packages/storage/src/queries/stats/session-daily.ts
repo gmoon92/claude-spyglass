@@ -1,13 +1,12 @@
 /**
- * session-daily — stats_session_hourly 를 시간대(tz) 기준 일자로 묶은 세션별 토큰 합계
+ * session-daily — 세션·시간 합계(usage_by_session_hour)를 시간대(tz) 기준 일자로 묶은 세션별 토큰 합계
  * (GET /api/stats/sessions/daily, 허브 요약 #2).
  *
  * 책임:
  *  - 시간 버킷 행을 tz 의 로컬 날짜(YYYY-MM-DD)로 묶어 (date, session_id) 별 토큰·캐시 적중률을 낸다.
  *  - 모델별 내역은 models[] 로 접어 준다.
  *
- * 프록시를 거치지 않은 호출: 요약 표에는 프록시 행만 있어, 원본에서 세어 더한다(token-usage.ts getUnproxiedHourly).
- *  원본 보존 기간(기본 30일)이 지난 날에는 더할 것이 없다.
+ * 프록시 기록이 없는 호출은 훅 기록으로 센다(대시보드의 토큰 합계와 같은 규칙).
  *
  * 프로젝트 이름: sessions 가 살아 있으면 그 값, 지워졌으면(원본 30일 경과) 요약에 복사해 둔 값.
  *  필터·표시 모두 project_aliases 를 적용해 대표 이름으로 맞춘다.
@@ -20,8 +19,8 @@
 
 import type { Database } from 'bun:sqlite';
 import { cacheHitRate } from '../../domain/token-math';
+import { usageCells } from '../usage/usage-rows';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
-import { getUnproxiedHourly } from '../request/token-usage';
 
 export interface SessionDailyOptions {
   /** ms epoch, 포함. hour 버킷 시작 시각 기준으로 거른다. */
@@ -71,7 +70,7 @@ export function isValidTimeZone(tz: string): boolean {
 }
 
 interface HourRow {
-  hour_ts: number;
+  hour: number;
   session_id: string;
   model: string;
   project_name: string | null;
@@ -89,12 +88,10 @@ interface HourRow {
  */
 export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {}): SessionDailyRow[] {
   const projectExpr = canonicalProjectNameExpr(db, 'COALESCE(s.project_name, h.project_name)');
-  const where: string[] = [];
+  const where: string[] = ["h.session_id <> ''"]; // 세션을 모르는 프록시 기록은 뺀다
   const params: Array<string | number> = [];
-  const fromHour = opts.from != null ? Math.floor(opts.from / 1000 / 3600) * 3600 : null;
-  const toHour = opts.to != null ? Math.floor(opts.to / 1000 / 3600) * 3600 : null;
-  if (fromHour !== null) { where.push('h.hour_ts >= ?'); params.push(fromHour); }
-  if (toHour !== null) { where.push('h.hour_ts <= ?'); params.push(toHour); }
+  if (opts.from != null) { where.push('h.hour >= ?'); params.push(Math.floor(opts.from / 3_600_000) * 3_600_000); }
+  if (opts.to != null) { where.push('h.hour <= ?'); params.push(opts.to); }
   if (opts.sessionId) { where.push('h.session_id = ?'); params.push(opts.sessionId); }
   if (opts.project) {
     const f = projectNameIn(db, 'COALESCE(s.project_name, h.project_name)', opts.project);
@@ -102,33 +99,17 @@ export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {
     params.push(...f.params);
   }
 
-  const rows = db.query(`
-    SELECT h.hour_ts, h.session_id, h.model, ${projectExpr} AS project_name,
-           h.request_count, h.error_count, h.tokens_input, h.tokens_output,
-           h.cache_creation_tokens, h.cache_read_tokens
-      FROM stats_session_hourly h
-      LEFT JOIN sessions s ON s.id = h.session_id
-     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-  `).all(...params) as HourRow[];
-
-  // 요약 표와 같은 시간 칸(기간의 앞뒤 시간을 통째로)으로 더한다.
-  const unproxied = getUnproxiedHourly(db, {
-    fromTs: fromHour !== null ? fromHour * 1000 : undefined,
-    toTs: toHour !== null ? (toHour + 3600) * 1000 - 1 : undefined,
-    sessionId: opts.sessionId,
-  });
-  if (unproxied.length > 0) {
-    const f = opts.project ? projectNameIn(db, 's.project_name', opts.project) : null;
-    const names = new Map((db.query(`
-      SELECT s.id, ${canonicalProjectNameExpr(db, 's.project_name')} AS name FROM sessions s
-       WHERE s.id IN (SELECT value FROM json_each(?))${f ? ` AND ${f.sql}` : ''}
-    `).all(JSON.stringify([...new Set(unproxied.map((u) => u.session_id))]), ...(f?.params ?? [])) as Array<{ id: string; name: string | null }>)
-      .map((s) => [s.id, s.name]));
-    for (const u of unproxied) {
-      if (f && !names.has(u.session_id)) continue;
-      rows.push({ ...u, project_name: names.get(u.session_id) ?? null, error_count: 0 });
-    }
-  }
+  const rows = db.transaction(() => {
+    const cells = usageCells(db);
+    return db.query(`
+      SELECT h.hour, h.session_id, h.model, ${projectExpr} AS project_name,
+             h.calls AS request_count, h.errors AS error_count, h.tokens_input, h.tokens_output,
+             h.cache_creation_tokens, h.cache_read_tokens
+        FROM ${cells.sql} h
+        LEFT JOIN sessions s ON s.id = h.session_id
+       WHERE ${where.join(' AND ')}
+    `).all(cells.param, ...params) as HourRow[];
+  })();
 
   const fmt = new Intl.DateTimeFormat('en-CA', {
     timeZone: opts.tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -136,7 +117,7 @@ export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {
   const byKey = new Map<string, SessionDailyRow & { _models: Map<string, SessionDailyModel> }>();
 
   for (const r of rows) {
-    const date = fmt.format(new Date(r.hour_ts * 1000));
+    const date = fmt.format(new Date(r.hour));
     const key = `${date}\u0000${r.session_id}`;
     let agg = byKey.get(key);
     if (!agg) {
@@ -170,9 +151,10 @@ export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {
 
   const out: SessionDailyRow[] = [];
   for (const { _models, ...a } of byKey.values()) {
+    if (a.requests === 0) continue; // 아직 비우지 않은 기록이 옮겨 가며 비운 칸
     a.tokens_total = a.tokens_input + a.tokens_output + a.cache_creation_tokens + a.cache_read_tokens;
     a.cache_hit_rate = cacheHitRate(a.tokens_input, a.cache_creation_tokens, a.cache_read_tokens);
-    a.models = [..._models.values()].sort((x, y) => y.requests - x.requests);
+    a.models = [..._models.values()].filter((m) => m.requests > 0).sort((x, y) => y.requests - x.requests);
     out.push(a);
   }
   return out.sort((x, y) => (x.date === y.date ? y.tokens_total - x.tokens_total : x.date < y.date ? 1 : -1));

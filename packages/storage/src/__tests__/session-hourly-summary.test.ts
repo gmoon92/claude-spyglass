@@ -18,6 +18,8 @@ import { getSessionDailyStats, isValidTimeZone } from '../queries/stats/session-
 import { pruneSummaryTables, deleteOldData } from '../queries/session/retention';
 import { getSessionSummaryCore, getSessionWindowActivity } from '../queries/session/summary';
 import { getTokenUsageTotals } from '../queries/request/token-usage';
+import { RECOUNT_KINDS } from '../queries/usage/recount-kinds';
+import { drainRecountQueue } from '../queries/usage/recount-queue';
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 10, 23, 14, 30); // 2026-11-23 14:30 UTC = 23:30 KST
@@ -54,7 +56,9 @@ describe('Migration 072 트리거', () => {
 
   test('원본과 세션이 지워져도 요약과 프로젝트 이름은 남는다', () => {
     px({ session: 's2' });
-    db.run('DELETE FROM proxy_requests');
+    drainRecountQueue(db, RECOUNT_KINDS);
+    deleteOldData(db, T0 + 24 * H);
+    expect(db.query('SELECT COUNT(*) AS n FROM proxy_requests').get()).toEqual({ n: 0 });
     db.run("DELETE FROM sessions WHERE id = 's2'");
     const [row] = getSessionDailyStats(db, { tz: 'UTC' });
     expect(row).toMatchObject({ session_id: 's2', project_name: 'old-name', requests: 1 });
@@ -92,6 +96,27 @@ describe('getSessionDailyStats', () => {
     expect(getSessionDailyStats(db, { from: T0 + 2 * H, tz: 'UTC' })).toHaveLength(1);
     expect(getSessionDailyStats(db, { to: T0 + 1000, tz: 'UTC' }).map((r) => r.session_id).sort()).toEqual(['s1', 's2']);
     expect(getSessionDailyStats(db, { sessionId: 's2', tz: 'UTC' })).toHaveLength(1);
+  });
+
+  test('프록시에 없는 호출은 훅 기록으로 세고, 비우기 전과 뒤의 값이 같다', () => {
+    const hook = (id: string, key: string) => db.run(
+      `INSERT INTO requests (id, session_id, timestamp, type, event_type, model, api_request_id, tokens_input, tokens_output)
+       VALUES (?, 's1', ?, 'tool_call', 'tool', 'claude-opus-5-5', ?, 7, 0)`, [id, T0, key]);
+    const read = () => ({ daily: getSessionDailyStats(db, { tz: 'UTC' }), tokens: getSessionSummaryCore(db, 's1')!.tokens });
+    px({});
+    hook('h1', 'msg_only_hook');
+    const before = read();
+    expect(before.daily).toMatchObject([{ requests: 2, tokens_total: 15 + 7 }]);
+    expect(before.tokens).toMatchObject({ requests: 2, total: 15 + 7 });
+    drainRecountQueue(db, RECOUNT_KINDS);
+    expect(read()).toEqual(before);
+    // 뒤늦게 온 프록시 기록이 훅 기록을 대신한다 — 비우기 전에도 두 번 세지 않는다.
+    db.run(`INSERT INTO proxy_requests (id, timestamp, method, path, model, api_request_id, session_id, tokens_input, tokens_output)
+      VALUES ('late', ?, 'POST', '/v1/messages', 'claude-opus-5-5', 'msg_only_hook', 's1', 7, 3)`, [T0 + H]);
+    const late = read();
+    expect(late.daily).toMatchObject([{ requests: 2, tokens_total: 15 + 10 }]);
+    drainRecountQueue(db, RECOUNT_KINDS);
+    expect(read()).toEqual(late);
   });
 
   test('isValidTimeZone', () => {

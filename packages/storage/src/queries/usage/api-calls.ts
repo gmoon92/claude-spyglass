@@ -38,7 +38,7 @@ const CALL = `session_id, call_key, ts, model, tokens_input AS i, tokens_output 
   is_error, response_ms, first_token_ms, cost_usd`;
 const HOOK = `event_type IN ('tool', 'assistant_response')`;
 
-const hourOf = (ts: number): number => Math.floor(ts / HOUR_MS) * HOUR_MS;
+export const hourOf = (ts: number): number => Math.floor(ts / HOUR_MS) * HOUR_MS;
 const total = (t: CallTokens): number => t.i + t.o + t.cc + t.cr;
 const usageKey = (t: CallTokens): string => `u|${t.i}|${t.o}|${t.cc}|${t.cr}`;
 const sameTokens = (a: CallTokens, b: CallTokens): boolean => usageKey(a) === usageKey(b);
