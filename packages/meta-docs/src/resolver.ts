@@ -4,7 +4,7 @@
  * 책임:
  *  - claude-code의 markdownConfigLoader.ts:getProjectDirsUpToHome 동작을 spyglass에 맞춰 단순 재현.
  *  - 주어진 cwd를 realpath 정규화하고, git root까지 거슬러 올라가며 각 단계의 `.claude/<sub>` 후보를 수집.
- *  - 결과는 synchronizer가 scanner.scanRoot에 넘긴다.
+ *  - 결과는 synchronizer가 scanner.scanProjectRoot에 넘긴다.
  *
  * 우선순위 (호출 매핑 시):
  *   policySettings(managed) > projectSettings(deepest) > ... > projectSettings(git root) > userSettings > built-in

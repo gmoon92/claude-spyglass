@@ -11,6 +11,7 @@
  *  - agents:   `<root>/.claude/agents/<name>.md`
  *  - skills:   `<root>/.claude/skills/<name>/SKILL.md` (단일 파일은 무시 — claude-code가 거부)
  *  - commands: `<root>/.claude/commands/<name>.md` (legacy)
+ *  - 프로젝트는 바로 아래 폴더의 `<root>/<폴더>/.claude/{agents,skills,commands}` 도 같은 규칙으로 읽는다(scanProjectRoot).
  *
  * frontmatter:
  *  - `name`, `description` 을 쓰고, 그 외 필드는 frontmatter_json 으로 그대로 보존.
@@ -19,6 +20,7 @@
  *
  * 외부 노출:
  *  - scanRoot(rootDir, source): MetaDocCandidate[]
+ *  - scanProjectRoot(rootDir): MetaDocCandidate[] (루트 + 바로 아래 폴더)
  *  - scanGlobalUserDir(): MetaDocCandidate[] (~/.claude 스캔)
  *
  * 호출자: synchronizer.ts
@@ -26,7 +28,7 @@
  * 의존성: 표준 fs/path/os, Bun.YAML. claude-code 코드에 의존 안 함.
  */
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import type { MetaDocSource, MetaDocType } from '@spyglass/storage';
@@ -75,6 +77,28 @@ export function scanRoot(
 }
 
 /**
+ * 프로젝트 하나를 스캔한다 — 루트의 `.claude` 와 바로 아래 폴더의 `.claude`.
+ *
+ * source_root 는 어디서 찾았든 프로젝트 루트다. 카탈로그 행의 키가 (type, name, source, source_root) 라,
+ * 문서가 루트와 폴더 사이에서 자리만 옮기면 같은 행에 이력이 이어진다.
+ * 같은 키가 둘이면 한 행을 번갈아 덮어쓰므로 하나만 남긴다: 루트가 먼저, 폴더끼리는 이름순.
+ *
+ * @param root 프로젝트 루트 realpath.
+ */
+export function scanProjectRoot(root: string): MetaDocCandidate[] {
+  const out = scanRoot(root, 'projectSettings', root);
+  const taken = new Set(out.map(docKey));
+  for (const folder of listModuleFolders(root)) {
+    for (const c of scanRoot(join(root, folder), 'projectSettings', root)) {
+      if (taken.has(docKey(c))) continue;
+      taken.add(docKey(c));
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+/**
  * 글로벌 `~/.claude/{agents,skills,commands}` 스캔.
  * 데몬 부팅 시 1회 + lazy resolve 시 재호출됨 (synchronizer가 throttle).
  */
@@ -89,6 +113,26 @@ export function scanGlobalUserDir(): MetaDocCandidate[] {
 // =============================================================================
 // 내부 — 서브디렉토리별 파싱
 // =============================================================================
+
+function docKey(c: MetaDocCandidate): string {
+  return `${c.type}:${c.name}`;
+}
+
+/**
+ * 프로젝트에 속한 바로 아래 폴더 이름(이름순). 다른 프로젝트의 문서가 섞이지 않게
+ * 심볼릭 링크, 자체 `.git`(저장소 폴더·워크트리 파일)이 있는 폴더, 점 폴더, node_modules 는 뺀다.
+ */
+function listModuleFolders(root: string): string[] {
+  try {
+    return readdirSync(root, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
+      .map((e) => e.name)
+      .filter((name) => !existsSync(join(root, name, '.git')))
+      .sort();
+  } catch {
+    return [];
+  }
+}
 
 function scanSubdir(
   dir: string,

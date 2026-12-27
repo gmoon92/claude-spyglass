@@ -172,7 +172,7 @@ flowchart TD
     sync --> throttle{"5초 내 동일 cwd<br/>재호출?<br/>(force=false)"}
     throttle -- "yes" --> skip["skip (no-op)"]
     throttle -- "no" --> chain["resolver.resolveProjectChain(cwd)<br/>realpath + git root까지 .claude root 수집"]
-    chain --> scan["scanner.scanRoot(root)<br/>agents/skills/commands .md 스캔"]
+    chain --> scan["scanner.scanProjectRoot(root)<br/>루트와 바로 아래 폴더의<br/>agents/skills/commands .md 스캔"]
     scan --> upsert["meta_documents upsert<br/>(type,name,source,source_root) ON CONFLICT"]
     upsert --> soft["markMissingAsDeleted<br/>(이번 스캔 미등장 행 soft-delete)"]
     soft --> compute["synchronizer.computeResolutions<br/>chain 우선순위로 (type,name)→id 매핑"]
@@ -192,6 +192,9 @@ flowchart TD
   - agents: `<root>/.claude/agents/<name>.md` (단일 `.md` 파일)
   - skills: `<root>/.claude/skills/<name>/SKILL.md` (`SKILL.md`를 가진 디렉토리만 인정 — 단일 파일은 무시)
   - commands: `<root>/.claude/commands/<name>.md` (단일 `.md` 파일)
+  - 프로젝트는 바로 아래 폴더의 `<root>/<폴더>/.claude/{agents,skills,commands}`도 읽습니다. `source_root`는 프로젝트 루트로 저장하므로 문서가 루트와 폴더 사이에서 자리를 옮겨도 같은 행입니다.
+  - 심볼릭 링크 폴더, 자체 `.git`이 있는 폴더, 점으로 시작하는 폴더, `node_modules`는 읽지 않습니다.
+  - 종류와 이름이 같은 문서가 여럿이면 하나만 남깁니다. 루트 문서가 먼저이고, 폴더끼리는 폴더 이름순으로 앞선 것입니다.
 - frontmatter는 간이 YAML 파서로 `name`/`description`/`user-invocable` 등 단순 `key: value`만 추출하고, 전체 원본은 `frontmatter_json`에 보존합니다. `description`이 frontmatter에 없으면 본문 첫 헤딩(없으면 첫 비어있지 않은 줄)을 최대 200자로 사용합니다.
 - 동일 cwd 재동기화는 5초 throttle(`RECENT_SYNC_TTL_MS`)로 skip되며, `POST /api/meta-docs/refresh`(`force: true`)로 throttle을 우회한 강제 재동기화가 가능합니다
 - `requests.slash_command` 컬럼은 마이그레이션 024에서 함께 추가되며, `<command-name>` 태그에서 추출한 슬래시 커맨드 이름(선행 `/` 제거)을 보관합니다. `meta_documents.name`(command 타입)과 직접 매칭됩니다 ([requests 테이블](requests.md) 참조)

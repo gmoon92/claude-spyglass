@@ -34,7 +34,9 @@ const {
   syncAllKnownCwds,
   pruneDeadSourceRoots,
 } = await import('../synchronizer');
-import { SpyglassDatabase, closeDatabase, countMetaDocs } from '@spyglass/storage';
+import {
+  SpyglassDatabase, closeDatabase, countMetaDocs, createRequest, createSession, listMetaDocsWithUsage,
+} from '@spyglass/storage';
 
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
@@ -232,6 +234,66 @@ describe('syncCwd', () => {
     } finally {
       Date.now = realNow;
     }
+  });
+});
+
+// =============================================================================
+// syncCwd — 바로 아래 폴더의 .claude (자리 이동·동명 문서)
+// =============================================================================
+
+describe('syncCwd — 바로 아래 폴더의 .claude', () => {
+  let repo: string;
+  const e2eRow = () => listMetaDocsWithUsage(db.instance).find((r) => r.name === 'e2e')!;
+  const versionCount = () =>
+    (db.instance.query('SELECT COUNT(*) AS n FROM meta_document_versions').get() as { n: number }).n;
+
+  beforeEach(() => {
+    repo = path.join(HOME, 'repo');
+    mkGit(repo);
+  });
+
+  it('.claude/skills/e2e → qa/.claude/skills/e2e 로 옮겨도 같은 행에 처음 본 날짜와 호출 이력이 이어진다', () => {
+    mkClaudeDoc(repo, 'skills', 'e2e');
+    syncCwd(db.instance, repo, { force: true });
+    createSession(db.instance, { id: 's1', project_name: 'repo', started_at: 1 });
+    createRequest(db.instance, {
+      id: 'r1', session_id: 's1', timestamp: 2, type: 'tool_call', event_type: 'tool',
+      tool_name: 'Skill', tool_detail: 'e2e',
+    });
+    const before = e2eRow();
+    expect(before.invocations).toBe(1);
+
+    fs.mkdirSync(path.join(repo, 'qa', '.claude', 'skills'), { recursive: true });
+    fs.renameSync(path.join(repo, '.claude', 'skills', 'e2e'), path.join(repo, 'qa', '.claude', 'skills', 'e2e'));
+    const moved = syncCwd(db.instance, repo, { force: true });
+
+    expect(moved.softDeleted).toBe(0);
+    const rows = listMetaDocsWithUsage(db.instance, { includeDeleted: true });
+    expect(rows).toEqual([{ ...before, file_path: path.join(repo, 'qa', '.claude', 'skills', 'e2e', 'SKILL.md') }]);
+    expect(versionCount()).toBe(1);
+    expect(resolutionsFor(repo)).toEqual([{ type: 'skill', name: 'e2e', meta_document_id: before.id! }]);
+  });
+
+  it('옮긴 뒤 삭제 표시까지 된 문서도 다시 찾으면 같은 행으로 돌아온다', () => {
+    mkClaudeDoc(repo, 'skills', 'e2e');
+    syncCwd(db.instance, repo, { force: true });
+    const before = e2eRow();
+    fs.rmSync(path.join(repo, '.claude', 'skills', 'e2e'), { recursive: true });
+    expect(syncCwd(db.instance, repo, { force: true }).softDeleted).toBe(1);
+
+    mkClaudeDoc(path.join(repo, 'qa'), 'skills', 'e2e');
+    syncCwd(db.instance, repo, { force: true });
+    const after = e2eRow();
+    expect([after.id, after.first_seen_at, after.deleted_at]).toEqual([before.id, before.first_seen_at, null]);
+  });
+
+  it('이름이 같은 문서가 루트와 폴더에 있으면 루트 문서 한 행이고, 다시 스캔해도 내용 이력이 늘지 않는다', () => {
+    mkClaudeDoc(repo, 'skills', 'dup', '---\nname: dup\ndescription: root\n---\n');
+    mkClaudeDoc(path.join(repo, 'qa'), 'skills', 'dup', '---\nname: dup\ndescription: qa\n---\n');
+    syncCwd(db.instance, repo, { force: true });
+    syncCwd(db.instance, repo, { force: true });
+    expect(listMetaDocsWithUsage(db.instance).map((r) => [r.name, r.description])).toEqual([['dup', 'root']]);
+    expect(versionCount()).toBe(1);
   });
 });
 

@@ -24,7 +24,7 @@ import * as realOs from 'node:os';
 let FAKE_HOME = realOs.homedir();
 mock.module('node:os', () => ({ ...realOs, homedir: () => FAKE_HOME }));
 
-const { scanRoot, scanGlobalUserDir } = await import('../scanner');
+const { scanRoot, scanProjectRoot, scanGlobalUserDir } = await import('../scanner');
 
 const fs = require('fs') as typeof import('fs');
 const path = require('path') as typeof import('path');
@@ -380,10 +380,83 @@ describe('scanRoot — 여러 줄 description', () => {
 });
 
 // =============================================================================
+// scanProjectRoot — 바로 아래 폴더의 .claude
+// =============================================================================
+
+describe('scanProjectRoot — 바로 아래 폴더의 .claude', () => {
+  const doc = (name: string, description = name) => `---\nname: ${name}\ndescription: ${description}\n---\n`;
+  const names = () => scanProjectRoot(ROOT).map((r) => r.name);
+
+  it('루트 다음에 폴더의 agents·skills·commands 를 읽고 source_root 는 프로젝트 루트다', () => {
+    writeFile('.claude/skills/commit/SKILL.md', doc('commit'));
+    writeFile('qa/.claude/agents/checker.md', doc('checker'));
+    const e2e = writeFile('qa/.claude/skills/e2e/SKILL.md', doc('e2e'));
+    writeFile('qa/.claude/commands/run.md', doc('run'));
+
+    const rows = scanProjectRoot(ROOT);
+    expect(rows.map((r) => r.name)).toEqual(['commit', 'checker', 'e2e', 'run']);
+    expect(rows.every((r) => r.source === 'projectSettings' && r.source_root === ROOT)).toBe(true);
+    expect(rows.find((r) => r.name === 'e2e')!.file_path).toBe(e2e);
+  });
+
+  it('두 단계 아래 폴더는 읽지 않는다', () => {
+    writeFile('team/qa/.claude/skills/deep/SKILL.md', doc('deep'));
+    expect(names()).toEqual([]);
+  });
+
+  it('점으로 시작하는 폴더와 node_modules 는 읽지 않는다', () => {
+    writeFile('.cache/.claude/skills/hidden/SKILL.md', doc('hidden'));
+    writeFile('node_modules/.claude/skills/dep/SKILL.md', doc('dep'));
+    expect(names()).toEqual([]);
+  });
+
+  it('자체 .git 이 있는 폴더는 읽지 않는다 — 폴더(저장소)와 파일(워크트리) 모두', () => {
+    writeFile('repo/.claude/skills/product/SKILL.md', doc('product'));
+    fs.mkdirSync(path.join(ROOT, 'repo', '.git'));
+    writeFile('worktree/.claude/skills/branch/SKILL.md', doc('branch'));
+    writeFile('worktree/.git', 'gitdir: /elsewhere\n');
+    expect(names()).toEqual([]);
+  });
+
+  it('심볼릭 링크 폴더는 읽지 않는다', () => {
+    const outside = fs.realpathSync(fs.mkdtempSync('/tmp/spyglassScannerLinked'));
+    try {
+      fs.mkdirSync(path.join(outside, '.claude', 'skills', 'linked'), { recursive: true });
+      fs.writeFileSync(path.join(outside, '.claude', 'skills', 'linked', 'SKILL.md'), doc('linked'));
+      fs.symlinkSync(outside, path.join(ROOT, 'product'));
+      expect(names()).toEqual([]);
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it('이름이 같으면 루트 문서만, 폴더끼리 같으면 이름순으로 앞선 폴더의 문서만 남긴다', () => {
+    writeFile('.claude/skills/shared/SKILL.md', doc('shared', 'root'));
+    writeFile('qa/.claude/skills/shared/SKILL.md', doc('shared', 'qa'));
+    writeFile('qa/.claude/skills/twin/SKILL.md', doc('twin', 'qa'));
+    writeFile('dev/.claude/skills/twin/SKILL.md', doc('twin', 'dev'));
+    expect(scanProjectRoot(ROOT).map((r) => [r.name, r.description])).toEqual([['shared', 'root'], ['twin', 'dev']]);
+  });
+
+  it('종류가 다르면 이름이 같아도 둘 다 남긴다', () => {
+    writeFile('.claude/skills/review/SKILL.md', doc('review'));
+    writeFile('qa/.claude/agents/review.md', doc('review'));
+    expect(scanProjectRoot(ROOT).map((r) => r.type)).toEqual(['skill', 'agent']);
+  });
+});
+
+// =============================================================================
 // scanGlobalUserDir — homedir 기반 ~/.claude 스캔
 // =============================================================================
 
 describe('scanGlobalUserDir', () => {
+  it('홈 바로 아래 폴더의 .claude 는 읽지 않는다', () => {
+    FAKE_HOME = ROOT;
+    writeFile('.claude/skills/mine/SKILL.md', '---\nname: mine\n---\n');
+    writeFile('work/.claude/skills/other/SKILL.md', '---\nname: other\n---\n');
+    expect(scanGlobalUserDir().map((r) => r.name)).toEqual(['mine']);
+  });
+
   it('~/.claude 없음 → 빈 배열', () => {
     FAKE_HOME = ROOT; // ROOT/.claude 없음
     expect(scanGlobalUserDir()).toEqual([]);

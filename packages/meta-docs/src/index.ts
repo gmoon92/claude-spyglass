@@ -7,6 +7,7 @@
 
 export {
   scanRoot,
+  scanProjectRoot,
   scanGlobalUserDir,
   type MetaDocCandidate,
 } from './scanner';

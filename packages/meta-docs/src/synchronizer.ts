@@ -39,7 +39,7 @@ import {
   type UpsertMetaDocParams,
   logVerbose,
 } from '@spyglass/storage';
-import { scanGlobalUserDir, scanRoot, type MetaDocCandidate } from './scanner';
+import { scanGlobalUserDir, scanProjectRoot, type MetaDocCandidate } from './scanner';
 import { normalizeCwd, resolveProjectChain } from './resolver';
 import { discoverKnownCwds } from './known-cwds';
 
@@ -86,7 +86,7 @@ function nextSeenAt(now: number): number {
 
 /**
  * 특정 cwd 기준으로 동기화.
- *  1) project chain 모든 root 스캔
+ *  1) project chain 모든 root 스캔 (root 마다 바로 아래 폴더의 `.claude` 포함)
  *  2) 발견된 모든 candidate를 upsert
  *  3) 해당 source(=projectSettings) + 각 source_root 단위로 soft delete (이번 스캔에 없는 행)
  *  4) chain 우선순위에 따라 resolutions 재계산 (deepest project > user > built-in)
@@ -114,7 +114,7 @@ export function syncCwd(db: Database, cwd: string, options: { force?: boolean } 
   const candidatesByRoot: Array<{ root: string; rows: MetaDocCandidate[] }> = [];
   let totalScanned = 0;
   for (const root of chain.source_roots) {
-    const rows = scanRoot(root, 'projectSettings', root);
+    const rows = scanProjectRoot(root);
     candidatesByRoot.push({ root, rows });
     totalScanned += rows.length;
   }
