@@ -56,6 +56,19 @@ describe('retention → stats_hourly 보정', () => {
     }
   });
 
+  it('남은 기록이 하나라도 있는 세션과 쓰는 중인 시스템 프롬프트는 남기고, 아무 기록도 없는 것만 지운다', () => {
+    const d = db.instance;
+    for (const id of ['only-proxy', 'only-event', 'empty']) createSession(d, { id, project_name: 'p', started_at: T0 });
+    for (const hash of ['used', 'unused']) {
+      d.run('INSERT INTO system_prompts (hash, content, byte_size, first_seen_at, last_seen_at) VALUES (?, ?, 1, ?, ?)', [hash, 'x', T0, T0]);
+    }
+    d.run("INSERT INTO proxy_requests (id, timestamp, method, path, session_id, system_hash) VALUES ('p', ?, 'POST', '/v1/messages', 'only-proxy', 'used')", [T3]);
+    d.run("INSERT INTO claude_events (event_id, event_type, session_id, timestamp) VALUES ('e', 'Stop', 'only-event', ?)", [T3]);
+    expect(deleteOldData(d, T2)).toBe(1);
+    expect(d.query("SELECT id FROM sessions WHERE id <> ? ORDER BY id").all(sessionId)).toEqual([{ id: 'only-event' }, { id: 'only-proxy' }]);
+    expect(d.query('SELECT hash FROM system_prompts').all()).toEqual([{ hash: 'used' }]);
+  });
+
   it('cutoff 이전 bucket의 stats 행이 삭제됨', () => {
     const beforeRows = db.instance
       .query('SELECT COUNT(*) AS n FROM stats_hourly')

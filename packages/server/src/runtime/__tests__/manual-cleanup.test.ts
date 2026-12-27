@@ -220,6 +220,18 @@ describe('하루 정리(expire) — 메인 스레드 밖에서 하루치씩', ()
     expect(count("SELECT COUNT(*) c FROM requests")).toBe(1);
   });
 
+  it('하루치도 500행 남짓씩 나눠 지운다 — 뒤의 묶음이 실패해도 앞의 묶음은 지워져 있다', () => {
+    db.transaction(() => {
+      for (let i = 0; i < 1_200; i++) createRequest(db, { id: `many-${i}`, session_id: 'alive', timestamp: NOW - 30 * DAY + i, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    })();
+    db.run("CREATE TRIGGER stop_late BEFORE DELETE ON requests WHEN OLD.id = 'many-1100' BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    expect(() => expireOp(db.filename, NOW - 7 * DAY)).toThrow('boom');
+    expect(count("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'")).toBe(200);
+    db.run('DROP TRIGGER stop_late');
+    expireOp(db.filename, NOW - 7 * DAY);
+    expect(count("SELECT COUNT(*) c FROM requests WHERE timestamp < " + (NOW - 7 * DAY))).toBe(0);
+  });
+
   it('트리거가 놓친 stats 를 원본에서 다시 집계한다 — 보존 기간 끝에서 지금까지', () => {
     db.run('UPDATE stats_hourly SET request_count = 99');
     expireOp(db.filename, NOW - 7 * DAY);

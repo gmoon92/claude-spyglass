@@ -90,6 +90,7 @@ export {
   deleteSessions,
   deleteOldSessions,
   deleteOldData,
+  deleteOldestRows,
   runRetentionCycle,
   pruneSummaryTables,
   getSessionSummaryCore,

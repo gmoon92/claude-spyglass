@@ -50,7 +50,8 @@ export interface DeleteOldDataOptions {
   archiveStore?: ArchiveStore;
 }
 
-export function deleteOldData(db: Database, beforeTimestamp: number, options: DeleteOldDataOptions = {}): number {
+/** 기준 시각 앞의 원본 행(요청·프록시·이벤트·문서 해시)과 아무도 쓰지 않게 된 조각을 지운다. */
+function deleteRowsBefore(db: Database, beforeTimestamp: number): void {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const run = (sql: string, ...params: unknown[]) => (db as any).run(sql, ...params);
 
@@ -76,6 +77,26 @@ export function deleteOldData(db: Database, beforeTimestamp: number, options: De
   run('DELETE FROM claude_events WHERE timestamp < ?', beforeTimestamp);
   //    그 이벤트·도구 호출이 실은 문서의 해시(Migration 090)도 같은 기간만 둔다.
   run('DELETE FROM doc_loads WHERE loaded_at < ?', beforeTimestamp);
+}
+
+/**
+ * 기준 시각 앞의 가장 오래된 행을 rows 개 남짓 지운다. 그만큼 남아 있지 않으면 지우지 않고 false — 나머지와 세션·통계는
+ * deleteOldData 가 한 번에 정리한다. 하루치를 나눠 지워 쓰기 잠금을 짧게 잡으려는 것이다(server cleanup-ops.ts expireOp).
+ */
+export function deleteOldestRows(db: Database, beforeTimestamp: number, rows: number): boolean {
+  const oldest = ['requests', 'proxy_requests', 'claude_events']
+    .map((t) => `SELECT * FROM (SELECT timestamp AS t FROM ${t} WHERE timestamp < ?1 ORDER BY timestamp LIMIT ?2)`).join(' UNION ALL ');
+  const last = db.query(`SELECT t FROM (${oldest}) ORDER BY t LIMIT 1 OFFSET ?2 - 1`).get(beforeTimestamp, rows) as { t: number } | null;
+  if (!last) return false;
+  db.transaction(() => deleteRowsBefore(db, last.t + 1)).immediate();
+  return true;
+}
+
+export function deleteOldData(db: Database, beforeTimestamp: number, options: DeleteOldDataOptions = {}): number {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const run = (sql: string, ...params: unknown[]) => (db as any).run(sql, ...params);
+
+  deleteRowsBefore(db, beforeTimestamp);
 
   // 3b. Warm Archive GC (ADR A1): 이주된 데이터도 retention 경계 도달 시 Hot과 동일하게 삭제.
   //    세션 삭제(4)보다 먼저 한다 — 완전 만료된 보관 파일의 색인이 남아 있으면 그 세션이 이번 회차에 안 지워지고
@@ -92,18 +113,14 @@ export function deleteOldData(db: Database, beforeTimestamp: number, options: De
   //      getRequestsBySession(병합) 결과와 세션 메타가 불일치한다. archive 자식이 모두 GC(step7)로
   //      사라진 다음 사이클에서 비로소 세션이 삭제된다. sessions 자체는 이주하지 않음(저소용량 →
   //      Hot 유지가 정공법, ADR A7 사이드). (이주 비활성이면 archive_index 비어 무영향.)
+  //    후보 세션마다 색인으로 찾는다 — 표를 통째로 훑으면 파일 캐시가 빈 때 잠금을 0.8초 잡았다(3.1GB 사본).
   const { changes } = run(
     `DELETE FROM sessions
      WHERE started_at < ?
-       AND id NOT IN (
-         SELECT DISTINCT session_id FROM requests       WHERE session_id IS NOT NULL
-         UNION
-         SELECT DISTINCT session_id FROM claude_events  WHERE session_id IS NOT NULL
-         UNION
-         SELECT DISTINCT session_id FROM proxy_requests WHERE session_id IS NOT NULL
-         UNION
-         SELECT DISTINCT session_id FROM archive_index  WHERE session_id IS NOT NULL
-       )`,
+       AND NOT EXISTS (SELECT 1 FROM requests r       WHERE r.session_id = sessions.id)
+       AND NOT EXISTS (SELECT 1 FROM claude_events e  WHERE e.session_id = sessions.id)
+       AND NOT EXISTS (SELECT 1 FROM proxy_requests p WHERE p.session_id = sessions.id)
+       AND id NOT IN (SELECT session_id FROM archive_index WHERE session_id IS NOT NULL)`,
     beforeTimestamp
   );
 
@@ -111,10 +128,7 @@ export function deleteOldData(db: Database, beforeTimestamp: number, options: De
   run(
     `DELETE FROM system_prompts
      WHERE last_seen_at < ?
-       AND hash NOT IN (
-         SELECT DISTINCT system_hash FROM proxy_requests
-         WHERE system_hash IS NOT NULL
-       )`,
+       AND NOT EXISTS (SELECT 1 FROM proxy_requests p WHERE p.system_hash = system_prompts.hash)`,
     beforeTimestamp
   );
 

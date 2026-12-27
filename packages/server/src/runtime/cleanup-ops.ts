@@ -15,8 +15,9 @@
  *              끝에 wal_checkpoint(TRUNCATE) 로 WAL 을 비운다(실패해도 단계 실패 아님).
  *              NONE·FULL 이면 전체 VACUUM 은 하지 않고 미룬다(DB 크기만큼 시간·공간이 든다 — 하루 정리의 vacuum.ts 가 맡는다).
  *  - archive : (하루 정리) 오래된 프록시 본문을 보관 파일로 옮긴다. 200건마다 한 트랜잭션이다.
- *  - expire  : (하루 정리) 보존 기간이 지난 기록을 **하루치씩** 한 트랜잭션으로 지우고, 남은 stats 를 하루치씩 다시 집계하고,
- *              빈 페이지를 조각마다 돌려준다. 앱을 며칠 끄면 여러 날치가 밀린다 — 한 번에 지우면 메인 쓰기가 busy_timeout 을 넘긴다.
+ *  - expire  : (하루 정리) 보존 기간이 지난 기록을 **하루치씩** 지우고, 남은 stats 를 하루치씩 다시 집계하고, 빈 페이지를 조각마다
+ *              돌려준다. 하루치도 행 500개 남짓마다 한 트랜잭션이다 — 바쁜 날을 한 번에 지우면 메인 쓰기가 busy_timeout 을 넘긴다.
+ *              도중에 꺼지면 다음 정리가 남은 행과 stats 를 이어서 맞춘다.
  *
  * 의존성: @spyglass/storage(previewRetention·deleteOldData·FileArchiveStore·getArchiveDir·WAL_MODE_PRAGMAS)
  */
@@ -24,7 +25,7 @@ import { Database } from 'bun:sqlite';
 import { chmodSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
-  archiveProxyBodies, deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, rebuildStatsHourly, statsHourlyDiffers, retentionTotalRowBytes,
+  archiveProxyBodies, deleteOldData, deleteOldestRows, FileArchiveStore, getArchiveDir, previewRetention, rebuildStatsHourly, statsHourlyDiffers, retentionTotalRowBytes,
   runVacuumMaintenance, WAL_MODE_PRAGMAS,
   type ArchiveStore, type RetentionPreview,
 } from '@spyglass/storage';
@@ -62,6 +63,10 @@ export type CleanupOpResult = PreviewOpResult | BackupOpResult | RemoveOpResult 
 
 /** 한 번에 돌려줄 빈 페이지 수 — 4KB 페이지면 8MB. 조각 사이에 메인 스레드 쓰기가 끼어든다. */
 const RECLAIM_PAGES_PER_STEP = 2048;
+/** 묶음 사이에 쉬는 시간 — 기다리는 저장은 길면 100ms 마다 다시 시도하므로, 그보다 짧으면 끼어들지 못한다. */
+const EXPIRE_PAUSE_MS = 120;
+/** 메인 스레드에서 돌 때는 쉬지 않는다 — 쉬는 동안에도 저장이 끼어들 수 없어 서버만 더 멈춘다. */
+const pauseForWriters = (): void => { if (!Bun.isMainThread) Bun.sleepSync(EXPIRE_PAUSE_MS); };
 const AUTO_VACUUM_INCREMENTAL = 2;
 
 function pragmaNumber(db: Database, name: string): number {
@@ -202,6 +207,7 @@ function returnFreePages(db: Database): void {
     const now = freelistBytes(db);
     if (now >= prev) break;
     prev = now;
+    pauseForWriters();
   }
 }
 
@@ -215,12 +221,17 @@ export function archiveOp(dbPath: string, beforeTs: number): ArchiveOpResult {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** 하루 정리가 한 트랜잭션에서 지우는 원본 행 수 — 그동안 훅 저장과 프록시 중계가 기다린다. */
+const EXPIRE_ROWS_PER_STEP = 500;
 
 export function expireOp(dbPath: string, cutoff: number): RemoveOpResult {
   const db = openWritable(dbPath);
   const total: RemoveOpResult = { sessions: 0, archive_files: 0 };
   const remove = (before: number): void => {
+    // 행은 조금씩 먼저 지우고, 세션·통계를 훑는 뒷정리는 하루에 한 번만 한다.
+    while (deleteOldestRows(db, before, EXPIRE_ROWS_PER_STEP)) pauseForWriters();
     const r = removeBefore(db, before);
+    pauseForWriters();
     total.sessions += r.sessions;
     total.archive_files += r.archive_files;
   };
