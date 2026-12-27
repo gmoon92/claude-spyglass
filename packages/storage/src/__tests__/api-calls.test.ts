@@ -9,6 +9,7 @@ import { drainRecountQueue, type RecountKind } from '../queries/usage/recount-qu
 import { API_CALLS_COVERED_KEY, backfillApiCalls, USAGE_KEPT_FROM_KEY, USAGE_RECOUNT } from '../queries/usage/api-calls';
 import { sessionUsageRows, usageRows, type UsageRow } from '../queries/usage/usage-rows';
 import { setMetadata } from '../queries/metadata';
+import { deleteOldData, pruneSummaryTables } from '../queries/session/retention';
 
 const HOUR = 3_600_000;
 const T0 = Date.UTC(2026, 5, 10, 11, 59, 58); // 정각 2초 앞 — 응답이 정각을 넘긴다
@@ -185,12 +186,36 @@ describe('보존 기간과 대기열', () => {
     hook({ id: 'h1', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
     drain();
     const before = hours();
-    setMetadata(db, USAGE_KEPT_FROM_KEY, String(T0 + 24 * HOUR));
-    db.run('DELETE FROM requests');
+    deleteOldData(db, T0 + 24 * HOUR);
     db.run("DELETE FROM sessions WHERE id = 'a'");
+    expect(db.query('SELECT COUNT(*) AS n FROM requests').get()).toEqual({ n: 0 });
     expect(queued()).toBe(0);
+    expect(calls()).toEqual([]);
     expect(hours()).toEqual(before);
     expect(db.query('SELECT project_name FROM usage_by_session_hour').get()).toEqual({ project_name: 'p-a' });
+    // 합계는 요약 보존 기간까지만 둔다.
+    expect(pruneSummaryTables(db, T0 + 300 * 24 * HOUR, 365).usage_by_session_hour).toBe(0);
+    expect(pruneSummaryTables(db, T0 + 366 * 24 * HOUR, 365).usage_by_session_hour).toBe(1);
+  });
+
+  it('한 시간의 가운데서 잘라도 그 시간의 합계는 줄지 않고, 뒤의 기록은 원본에서 센 것과 같다', () => {
+    hook({ id: 'h1', s: 'a', ts: T0 + 2000 + 60_000, key: 'msg_1', t: [1, 5, 0, 10] });
+    hook({ id: 'h2', s: 'a', ts: T0 + 2000 + 120_000, key: 'msg_2', t: [2, 5, 0, 10] });
+    drain();
+    const before = hours();
+    const cutoff = T0 + 2000 + 90_000;
+    deleteOldData(db, cutoff);
+    db.run("UPDATE requests SET tokens_output = 6 WHERE id = 'h2'"); // 남은 행이 바뀌어도 잘린 시간은 다시 세지 않는다
+    drain();
+    expect(hours()).toEqual(before);
+    expect(calls()).toEqual(expected());
+    expect(usageRows(db, cutoff)!.map((c) => c.output)).toEqual([6]);
+  });
+
+  it('지우는 경계는 앞으로 돌아가지 않는다', () => {
+    deleteOldData(db, T0);
+    deleteOldData(db, T0 - HOUR);
+    expect(db.query('SELECT value FROM metadata WHERE key = ?').get(USAGE_KEPT_FROM_KEY)).toEqual({ value: String(T0) });
   });
 
   it('한 종류가 실패하면 그 묶음만 되돌리고 표시를 남긴다. 다른 종류는 계속한다', () => {

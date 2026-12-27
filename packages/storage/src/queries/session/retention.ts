@@ -10,11 +10,13 @@ import { rebuildStatsHourly } from '../stats/build-aggregate';
 import { runVacuumMaintenance } from '../../runtime/vacuum';
 import { deleteExpiredArchive, FileArchiveStore, getArchiveDir, type ArchiveStore } from '../../archive';
 import { getSummaryRetentionDays } from '../../runtime/retention';
+import { forgetCallsBefore } from '../usage/api-calls';
 
 /**
  * 보관 기간이 지난 데이터 전체 삭제 (일일 유지보수용)
  *
  * 삭제 순서 (자식 → 부모):
+ *  0b. api_calls     — 원본보다 먼저. 경계를 올려 두어야 원본을 지우는 트리거가 남길 시간 합계를 다시 세지 않는다(Migration 094).
  *  1. requests       — timestamp 기준 직접 삭제 (FK CASCADE에 의존하지 않음으로써
  *                      세션이 오늘 이후 활동 중이더라도 과거 requests를 정리)
  *  1b. proxy CAS     — 삭제 대상 proxy_requests 의 manifest·system_reminder_ref 참조 수만큼 artifact
@@ -59,6 +61,9 @@ function deleteRowsBefore(db: Database, beforeTimestamp: number): void {
   //    삭제 대상 requests 의 id 기준으로 먼저 정리한다(FK ON DELETE CASCADE 는 PRAGMA foreign_keys
   //    ON 일 때만 강제되므로 명시 DELETE 로 SSoT 보장). requests DELETE 보다 선행해야 id 참조가 유효.
   run('DELETE FROM request_payloads WHERE request_id IN (SELECT id FROM requests WHERE timestamp < ?)', beforeTimestamp);
+
+  // 0b. 모델 호출 표: 원본과 같은 기간만 둔다. 시간 합계(usage_by_session_hour)는 요약이라 남긴다(8).
+  forgetCallsBefore(db, beforeTimestamp);
 
   // 1. requests: timestamp 기준 직접 삭제
   run('DELETE FROM requests WHERE timestamp < ?', beforeTimestamp);
@@ -202,6 +207,8 @@ export function pruneSummaryTables(db: Database, nowMs: number, days = getSummar
     if (!exists) continue;
     out[t] = Number(db.run(`DELETE FROM ${t} WHERE hour_ts < ?`, [cutoffHourTs]).changes ?? 0);
   }
+  // 이 표의 시각은 ms 다.
+  out.usage_by_session_hour = Number(db.run('DELETE FROM usage_by_session_hour WHERE hour < ?', [cutoffHourTs * 1000]).changes ?? 0);
   return out;
 }
 

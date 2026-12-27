@@ -188,6 +188,16 @@ function recountUsage(db: Database, rows: QueueRow[]): QueueRow[] {
 
 export const USAGE_RECOUNT: RecountKind = { kind: 'usage', recount: recountUsage };
 
+/**
+ * 원본을 지우기 직전에 부른다 — 이 시각 전의 호출을 표에서 지우고, 그 시간들의 합계는 더 고치지 않게 한다.
+ * 경계가 앞으로 돌아가지는 않는다(보존 기간을 늘려도 지운 원본은 없다).
+ */
+export function forgetCallsBefore(db: Database, beforeTs: number): void {
+  const keptFrom = Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
+  if (beforeTs > keptFrom) setMetadata(db, USAGE_KEPT_FROM_KEY, String(beforeTs));
+  db.run('DELETE FROM api_calls WHERE ts < ?', [beforeTs]);
+}
+
 /** 어디까지 채웠나 — 이 시각부터의 호출은 모두 표에 있다(0 = 모두). 그보다 앞은 원본에서 센다. */
 export const API_CALLS_COVERED_KEY = 'api_calls_covered_from';
 
