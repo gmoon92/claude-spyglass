@@ -14,6 +14,7 @@
  *   - routes/events.ts         — Wildcard hook 이벤트 (3개 라우트)
  *   - routes/friction.ts       — 마찰 신호 집계 (1개 라우트)
  *   - routes/instructions.ts   — 지침 문서 주입 현황 (1개 라우트)
+ *   - routes/hub-measure.ts    — 허브 실측용 집계 (2개 라우트, Worker 계산)
  *   - routes/project-aliases.ts — 프로젝트 별칭 관리 (3개 라우트, 비동기)
  *   - routes/proxy.ts          — Proxy 도메인 (3개 라우트)
  *   - routes/usage-limits.ts   — 구독 한도 마지막 관측 (1개 라우트)
@@ -41,6 +42,7 @@ import { dashboardRouter, invalidateDashboardCache } from './routes/dashboard';
 import { eventsRouter } from './routes/events';
 import { frictionRouter } from './routes/friction';
 import { instructionsRouter } from './routes/instructions';
+import { hubMeasureRouter } from './routes/hub-measure';
 import { projectAliasesRouter } from './routes/project-aliases';
 import { docsHealthVerdictsRouter } from './routes/docs-health-verdicts';
 import { proxyRouter } from './routes/proxy';
@@ -90,6 +92,7 @@ const SYNC_ROUTERS = [
   eventsRouter,
   frictionRouter,
   instructionsRouter,
+  hubMeasureRouter,
   proxyRouter,
   proxyActiveSessionsRouter,
   usageLimitsRouter,

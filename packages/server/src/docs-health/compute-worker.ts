@@ -7,13 +7,15 @@
  * 규약(docs-health/worker-runner.ts 와 짝):
  *   받음 { id, op, dbPath, range, now } → 보냄 { id, ok: true, value } | { id, ok: false, error }
  *   op: 'docs-health'(기본 — 문서 건강 응답) | 'turn-hits'(5.1 E4 턴 단위 히트 요약 행 — 저장은 메인 스레드가 한다)
+ *       'tool-results' | 'instruction-loads'(허브 실측용 집계 — range 자리에 MeasureQuery 가 온다)
  *   받음 { type: 'close' } → DB 를 닫고 스스로 끝난다(실행기 stop — terminate 를 쓰지 않는 이유는 worker-runner.ts).
  *   DB 는 읽기 전용 핸들 하나를 열어 두고 다시 쓴다 — 푼 Bash 명령 메모(hit-rate/service, DB 별 WeakMap)가 Worker 안에 남는다.
  *
  * 의존성: hit-rate/service computeDocsHealth(규칙 놓침 + 개요 + 설명 매칭 놓침 후보)·computeTurnHits(턴 단위 히트 요약, E4).
  */
 import { Database } from 'bun:sqlite';
-import { computeDocsHealth, computeTurnHits } from '../hit-rate/service';
+import { getInstructionLoadStats, getToolResultStats, type MeasureQuery } from '@spyglass/storage';
+import { computeDocsHealth, computeTurnHits, type DocsHealthRange } from '../hit-rate/service';
 
 declare const self: Worker;
 
@@ -31,7 +33,19 @@ function dbFor(path: string): Database {
   return db;
 }
 
-type ComputeMessage = { id: number; op?: 'docs-health' | 'turn-hits'; dbPath: string; range: { from: number; to: number; project?: string }; now: number };
+type ComputeMessage = { id: number; dbPath: string; now: number } & (
+  | { op?: 'docs-health' | 'turn-hits'; range: DocsHealthRange }
+  | { op: 'tool-results' | 'instruction-loads'; range: MeasureQuery }
+);
+
+function compute(conn: Database, m: ComputeMessage): unknown {
+  switch (m.op) {
+    case 'tool-results': return getToolResultStats(conn, m.range);
+    case 'instruction-loads': return getInstructionLoadStats(conn, m.range);
+    case 'turn-hits': return computeTurnHits(conn, m.range, m.now);
+    default: return computeDocsHealth(conn, m.range, m.now);
+  }
+}
 
 self.onmessage = (event: MessageEvent<ComputeMessage | { type: 'close' }>) => {
   if ('type' in event.data) {
@@ -39,11 +53,9 @@ self.onmessage = (event: MessageEvent<ComputeMessage | { type: 'close' }>) => {
     db = null;
     process.exit(0); // Worker 안의 process.exit 는 이 Worker 만 끝낸다
   }
-  const { id, op = 'docs-health', dbPath, range, now } = event.data;
+  const { id, dbPath } = event.data;
   try {
-    const conn = dbFor(dbPath);
-    const value = op === 'turn-hits' ? computeTurnHits(conn, range, now) : computeDocsHealth(conn, range, now);
-    self.postMessage({ id, ok: true, value });
+    self.postMessage({ id, ok: true, value: compute(dbFor(dbPath), event.data) });
   } catch (err) {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) });
   }

@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { logVerbose, getEventsByTypesInRange, type HitRateSkillRow, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
 import { extractRules, isBroadRule, matchSignature, type HitRule } from './rules';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeCompaction, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
@@ -27,6 +27,7 @@ import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
+import type { MeasureOp, MeasureResults } from '../hub-measure/service';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -123,6 +124,8 @@ export interface DocsHealthRunner {
   isUsable?(): boolean;
   /** 턴 단위 히트 요약 행(5.1 E4)을 메인 스레드 밖에서 판정한다. 없으면 호출처가 동기로 판정한다. */
   computeTurnHits?(range: DocsHealthRange, now: number): Promise<TurnHitSummaryRow[]>;
+  /** 허브 실측용 집계(hub-measure/service) — 같은 Worker 를 쓴다. */
+  measure?<O extends MeasureOp>(op: O, query: MeasureQuery): Promise<MeasureResults[O]>;
 }
 
 /** 지금 넣힌 실행기(못 쓰게 됐으면 null) — 유지보수의 턴 요약 스냅샷이 같은 Worker 를 쓴다. */

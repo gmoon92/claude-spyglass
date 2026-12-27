@@ -9,7 +9,8 @@
  * 배포: `bun build --compile` 단일 실행 파일에서는 compute-worker.ts 를 추가 진입점으로 넣어야 한다
  *   (scripts/build-release-tarball.sh, packages/desktop build:server-bin).
  */
-import type { TurnHitSummaryRow } from '@spyglass/storage';
+import type { MeasureQuery, TurnHitSummaryRow } from '@spyglass/storage';
+import type { MeasureOp } from '../hub-measure/service';
 import type { DocsHealthRange, DocsHealthResult, DocsHealthRunner } from '../hit-rate/service';
 
 const COMPUTE_TIMEOUT_MS = 60_000;
@@ -81,7 +82,7 @@ export function createWorkerRunner(dbPath: string): WorkerRunner | null {
     return null;
   }
 
-  const send = <T>(op: 'docs-health' | 'turn-hits', range: DocsHealthRange, now: number): Promise<T> =>
+  const send = <T>(op: 'docs-health' | 'turn-hits' | MeasureOp, range: DocsHealthRange | MeasureQuery, now: number): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       let w: Worker;
       try {
@@ -106,6 +107,7 @@ export function createWorkerRunner(dbPath: string): WorkerRunner | null {
     isUsable: () => usable,
     compute: (range, now) => send<DocsHealthResult>('docs-health', range, now),
     computeTurnHits: (range, now) => send<TurnHitSummaryRow[]>('turn-hits', range, now),
+    measure: (op, query) => send(op, query, query.to),
     stop(): void {
       failAll('docs-health worker stopped');
       // terminate 대신 닫기 메시지 — Bun 1.3.12 는 모듈(125개)을 불러오는 중인 Worker 를 terminate 하면

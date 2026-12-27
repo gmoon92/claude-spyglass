@@ -275,6 +275,15 @@ export {
   type InstructionBlock,
 } from './queries/instruction-footprint';
 
+// 허브 실측용 집계 (GET /api/measure/*) — Worker 에서만 부른다(payload 를 모두 푼다)
+export {
+  getToolResultStats,
+  getInstructionLoadStats,
+  type MeasureQuery,
+  type ToolResultStats,
+  type InstructionLoadStats,
+} from './queries/hub-measure';
+
 // 프로젝트 별칭 — 이름이 바뀐 프로젝트의 이력을 합쳐 조회 (Migration 070, /api/projects/aliases)
 export {
   resolveProjectNames,
