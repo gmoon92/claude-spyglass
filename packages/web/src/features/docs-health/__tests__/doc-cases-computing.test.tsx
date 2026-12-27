@@ -127,6 +127,38 @@ describe('규칙을 다 읽지 못한 동안 연 카드', () => {
   });
 });
 
+describe('판정을 저장하는 동안 다른 문서로 옮기면', () => {
+  it('저장이 끝나기를 기다리지 않고 새 문서를 보인다', async () => {
+    let s: DocCasesState | undefined;
+    const Probe = ({ id }: { id: number }): null => { s = useDocCases(id, {}); return null; };
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (
+      init?.method === 'POST' ? new Promise<Response>(() => {}) : ok({ ...CASES, doc_id: Number(/docs\/(\d+)/.exec(url)![1]) }))));
+    act(() => root.render(<Probe id={11} />));
+    await wait(10);
+    act(() => s!.judge('t1', 'yes'));
+    act(() => root.render(<Probe id={12} />));
+    await wait(10);
+    expect({ status: s!.status, doc: s!.data?.doc_id }).toEqual({ status: 'ready', doc: 12 });
+  });
+});
+
+describe('저장이 끝나기 전에 다른 문서로 옮기면', () => {
+  it.each([['저장됨', true], ['저장 실패', false]])('%s — 결과를 옮긴 문서에 띄우지 않는다', async (_name, saved) => {
+    let s: DocCasesState | undefined;
+    let release: (r: Response) => void = () => {};
+    const Probe = ({ id }: { id: number }): null => { s = useDocCases(id, {}); return null; };
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (
+      init?.method === 'POST' ? new Promise<Response>((r) => { release = r; }) : ok({ ...CASES, doc_id: Number(/docs\/(\d+)/.exec(url)![1]) }))));
+    act(() => root.render(<Probe id={11} />));
+    await wait(10);
+    act(() => s!.judge('t1', 'yes'));
+    act(() => root.render(<Probe id={12} />));
+    await act(async () => { release(saved ? ok({}) : new Response('', { status: 500 })); });
+    await wait(10);
+    expect({ done: s!.done, failed: s!.failed, busy: s!.busy }).toEqual({ done: null, failed: false, busy: false });
+  });
+});
+
 describe('readDoc 계산 중 규칙', () => {
   it('서버가 계산을 포기하는 180초 전에는 먼저 포기하지 않는다', async () => {
     vi.useFakeTimers();

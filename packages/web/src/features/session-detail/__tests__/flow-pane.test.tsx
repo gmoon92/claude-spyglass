@@ -55,6 +55,13 @@ describe('FlowPane 골격', () => {
     expect(html).toMatch(/<span id="fhCost"[^>]*>75%<\/span>/); // D5: 비중 뜻 툴팁(data-tip) 속성 허용
   });
 
+  it('턴을 불러오는 중이면 목록 자리에 불러오는 중을 그린다 — 턴이 없는 세션과 구분(5.3.2)', () => {
+    const list = (loading: boolean): string => r(<FlowPane turns={[]} loading={loading} activeTurnId={null} sessionTotalTokens={0} chipRefs={noopChipRefs} />);
+    expect(list(true)).toMatch(/id="turnList"[^>]*aria-busy="true"/);
+    expect(list(true)).toContain('sk-line');
+    expect(list(false)).not.toMatch(/aria-busy|sk-line/);
+  });
+
   it('고른 턴(is-selected) + 모든 턴의 칩 줄', () => {
     const html = r(<FlowPane turns={turns} activeTurnId="t1" sessionTotalTokens={40} chipRefs={noopChipRefs} />);
     expect(html).toContain('class="turn is-selected" data-turn="t1"');

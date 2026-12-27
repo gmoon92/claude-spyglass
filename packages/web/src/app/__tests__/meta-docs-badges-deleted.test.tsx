@@ -51,17 +51,6 @@ beforeEach(() => {
       metaDocsUrls.push(url);
       return jsonResponse({ data: ROWS });
     }
-    if (url.includes('/api/dashboard')) {
-      return jsonResponse({
-        data: {
-          summary: {
-            totalSessions: 0, totalRequests: 0, totalTokens: 0, activeSessions: 0,
-            avgDurationMs: null, p95DurationMs: null, errorRate: null,
-          },
-          requests: null, projects: [], types: [], active: [],
-        },
-      });
-    }
     return jsonResponse({ data: [] });
   }) as unknown as typeof fetch;
   useAppStore.setState({ selectedProject: 'alpha', selectedSession: null, rightView: 'default', metaSubTab: 'docs' });

@@ -131,7 +131,8 @@ function GlobalRow({
   onSelect,
 }: {
   selected: boolean;
-  total: number;
+  /** null = 아직 모름 — 0 으로 보이지 않게 비운다. */
+  total: number | null;
   onSelect?: (p: string) => void;
 }): ReactElement {
   const { t } = useTranslation();
@@ -148,7 +149,7 @@ function GlobalRow({
         {t('ui:left-panel.global-row-label')}
       </td>
       <td className="num cell-proj-meta-count" style={{ textAlign: 'right' }}>
-        {fmt(total)}
+        {total === null ? '' : fmt(total)}
       </td>
       <td className="cell-proj-meta-spacer" />
     </tr>
@@ -228,7 +229,8 @@ function MetaProjectRow({
 }: {
   p: ProjectLike;
   selected: boolean;
-  count: number;
+  /** null = 아직 모름 — 0 으로 보이지 않게 비운다. */
+  count: number | null;
   onSelect?: (p: string) => void;
 }): ReactElement {
   return (
@@ -241,7 +243,7 @@ function MetaProjectRow({
     >
       <ProjectNameCell p={p} />
       <td className="num cell-proj-meta-count" style={{ textAlign: 'right' }}>
-        {fmt(count)}
+        {count === null ? '' : fmt(count)}
       </td>
       <td className="cell-proj-meta-spacer" />
     </tr>
@@ -309,7 +311,7 @@ export function ProjectList({
       {isMetaMode && (
         <GlobalRow
           selected={selectedProject === GLOBAL_PROJECT_KEY}
-          total={metaCounts?.total ?? 0}
+          total={metaCounts?.total ?? null}
           onSelect={onSelectProject}
         />
       )}
@@ -319,7 +321,7 @@ export function ProjectList({
             key={p.project_name}
             p={p}
             selected={selectedProject === p.project_name}
-            count={metaCounts?.projects?.[p.project_name] ?? 0}
+            count={metaCounts ? (metaCounts.projects[p.project_name] ?? 0) : null}
             onSelect={onSelectProject}
           />
         ) : (
@@ -391,7 +393,7 @@ export function MetaProjectList({
     <>
       <GlobalRow
         selected={selectedProject === GLOBAL_PROJECT_KEY}
-        total={metaCounts?.total ?? 0}
+        total={metaCounts?.total ?? null}
         onSelect={onSelectProject}
       />
       {projects.map((p) => (
@@ -399,7 +401,7 @@ export function MetaProjectList({
           key={p.project_name}
           p={p}
           selected={selectedProject === p.project_name}
-          count={metaCounts?.projects?.[p.project_name] ?? 0}
+          count={metaCounts ? (metaCounts.projects[p.project_name] ?? 0) : null}
           onSelect={onSelectProject}
         />
       ))}

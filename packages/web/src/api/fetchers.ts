@@ -34,6 +34,8 @@
 
 import { z } from 'zod';
 import type { Session } from '@spyglass/types';
+import { noteAnswer, noteBusy, type OnNote } from '../lib/reread-stale';
+import { unpackSources } from '../../../types/src/packed-strings';
 import {
   ApiListEnvelopeSchema,
   ApiObjectEnvelopeSchema,
@@ -85,8 +87,9 @@ async function fetchParsed<T, F>(
   schema: z.ZodTypeAny,
   fallback: F,
   signal?: AbortSignal,
+  onNote?: OnNote,
 ): Promise<T | F> {
-  return (await fetchParsedResult<T, F>(url, schema, fallback, signal)).data;
+  return (await fetchParsedResult<T, F>(url, schema, fallback, signal, onNote)).data;
 }
 
 /**
@@ -98,12 +101,17 @@ async function fetchParsedResult<T, F>(
   schema: z.ZodTypeAny,
   fallback: F,
   signal?: AbortSignal,
+  onNote?: OnNote,
 ): Promise<{ data: T | F; failed: boolean }> {
   try {
     const res = await fetch(url, { signal: withTimeout(signal) });
-    if (!res.ok) return { data: fallback, failed: true };
+    if (!res.ok) {
+      await noteBusy(res, onNote);
+      return { data: fallback, failed: true };
+    }
     const json: unknown = await res.json();
     const parsed = parseApiEnvelope<{ data: T }>(schema as z.ZodType<{ data: T }>, json);
+    if (parsed.ok) noteAnswer(json, onNote);
     return parsed.ok && parsed.data ? { data: parsed.data.data, failed: false } : { data: fallback, failed: true };
   } catch {
     return { data: fallback, failed: true };
@@ -181,10 +189,11 @@ export async function fetchDashboard(
   range: RangeParams = {},
   signal?: AbortSignal,
   project?: string | null,
+  onNote?: OnNote,
 ): Promise<DashboardData | null> {
   // project — 지표·요청 유형을 그 프로젝트로 좁힌다(projects 표는 늘 전체). null 이면 모든 프로젝트.
   const url = withQuery(`${API}/api/dashboard`, { from: range.from, to: range.to, project: project ?? undefined });
-  return fetchParsed<DashboardData, null>(url, DashboardEnvelopeSchema, null, signal);
+  return fetchParsed<DashboardData, null>(url, DashboardEnvelopeSchema, null, signal, onNote);
 }
 
 /** 프로젝트 행(/api/projects — /api/dashboard projects 와 같은 모양). 필드는 Sidebar ProjectLike 가 좁힌다. */
@@ -251,11 +260,11 @@ export async function fetchRequestsResult(
 // =============================================================================
 
 /**
- * GET /api/sessions — raw 세션 배열 반환.
+ * GET /api/sessions — raw 세션 배열 반환. payload=0 — 제목은 first_human_prompt 로 그리므로 첫 프롬프트 원문은 받지 않는다.
  * 원본(api.js:344)의 setAllSessions(left-panel store)+renderBrowserSessions 는 **제거**.
  */
 export async function fetchAllSessions(range: RangeParams = {}, limit = 500, signal?: AbortSignal): Promise<Session[]> {
-  const url = withQuery(`${API}/api/sessions`, { limit, from: range.from, to: range.to });
+  const url = withQuery(`${API}/api/sessions`, { limit, from: range.from, to: range.to, payload: 0 });
   const rows = await fetchParsed<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
   // SessionRowSchema 는 passthrough — 호출처가 Session 으로 소비. 좁히기 캐스팅(any 미사용).
   return rows as unknown as Session[];
@@ -267,7 +276,7 @@ export async function fetchAllSessionsResult(
   limit = 500,
   signal?: AbortSignal,
 ): Promise<{ rows: Session[]; failed: boolean }> {
-  const url = withQuery(`${API}/api/sessions`, { limit, from: range.from, to: range.to });
+  const url = withQuery(`${API}/api/sessions`, { limit, from: range.from, to: range.to, payload: 0 });
   const r = await fetchParsedResult<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
   return { rows: r.data as unknown as Session[], failed: r.failed };
 }
@@ -288,6 +297,7 @@ export async function fetchSessionsByProject(
     limit,
     from: range.from,
     to: range.to,
+    payload: 0,
   });
   const rows = await fetchParsed<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
   return rows as unknown as Session[];
@@ -302,9 +312,10 @@ export async function fetchCacheStats(
   range: RangeParams = {},
   signal?: AbortSignal,
   project?: string | null,
+  onNote?: OnNote,
 ): Promise<CacheStats | null> {
   const url = withQuery(`${API}/api/stats/cache`, { from: range.from, to: range.to, project: project ?? undefined });
-  return fetchParsed<CacheStats, null>(url, CacheStatsEnvelope, null, signal);
+  return fetchParsed<CacheStats, null>(url, CacheStatsEnvelope, null, signal, onNote);
 }
 
 // =============================================================================
@@ -387,7 +398,12 @@ export async function fetchProxyStats(since?: number, signal?: AbortSignal): Pro
 /** 메타 문서 카탈로그 행(/api/meta-docs) — 정렬/필터에 필요한 최소 필드, 나머지 passthrough. */
 const MetaDocRowSchema = z.object({}).passthrough();
 type MetaDocRowRaw = z.infer<typeof MetaDocRowSchema>;
-const MetaDocListEnvelope = ApiListEnvelopeSchema(MetaDocRowSchema);
+/** sources 는 줄인 모양(shape=packed) — 푼 뒤에 돌려준다. */
+const MetaDocListEnvelope = ApiListEnvelopeSchema(MetaDocRowSchema).transform((e) => {
+  const strings = (e as { meta?: { strings?: string[] } }).meta?.strings;
+  if (!strings) return e;
+  return { ...e, data: e.data.map((r) => ({ ...r, sources: unpackSources(strings, r.sources as Parameters<typeof unpackSources>[1]) })) };
+});
 
 /** GLOBAL_PROJECT_KEY(left-panel.js:17) — 가상 'user(global)' 행. project 쿼리 미부착 신호. */
 const GLOBAL_PROJECT_KEY = '__global__';
@@ -416,6 +432,7 @@ export async function fetchMetaDocs(
   //   두 줄로 나와 배지·랭킹에 두 번 들어갔다(ux-clarity 점검 M-2·M-14, commit 36·36).
   const url = withQuery(`${API}/api/meta-docs`, {
     group: 'name',
+    shape: 'packed',
     project: useProject ? project : undefined,
     fromTs: range.from,
     toTs: range.to,

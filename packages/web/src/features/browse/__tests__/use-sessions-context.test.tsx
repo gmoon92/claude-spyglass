@@ -10,7 +10,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useSSEStore, initialSSEState } from '../../../stores/sse-store';
-import { useSessionsContext, SESSIONS_CONTEXT_REFRESH_MS } from '../use-sessions-context';
+import { useSessionsContext } from '../use-sessions-context';
+import { MIN_GAP_MS } from '../../../lib/live-pace';
 import type { NewProxyRequestEvent } from '../../../schema/sse-schema';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -19,7 +20,7 @@ let root: Root;
 let container: HTMLDivElement;
 let fetchMock: ReturnType<typeof vi.fn>;
 let latest: Record<string, unknown> = {};
-const IDS = ['s1', 's2'];
+let IDS = ['s1', 's2'];
 
 function Probe(): null {
   latest = useSessionsContext(IDS);
@@ -37,6 +38,7 @@ async function flush(): Promise<void> {
 beforeEach(async () => {
   vi.useFakeTimers();
   useSSEStore.setState({ ...initialSSEState });
+  IDS = ['s1', 's2'];
   let n = 0;
   fetchMock = vi.fn(async () => {
     n += 1;
@@ -69,7 +71,7 @@ describe('useSessionsContext', () => {
       useSSEStore.getState().applyNewProxyRequest(proxyFor('s2', 'p1'));
       useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'p2'));
     });
-    act(() => { vi.advanceTimersByTime(SESSIONS_CONTEXT_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect((latest.s1 as { latest_pct: number }).latest_pct).toBe(0.2);
@@ -78,22 +80,30 @@ describe('useSessionsContext', () => {
   it('신호가 주기보다 촘촘히 이어져도 주기마다 받는다(밀려서 영영 안 받는 일 없음)', async () => {
     for (let i = 0; i < 8; i++) {
       act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', `q${i}`)); });
-      act(() => { vi.advanceTimersByTime(SESSIONS_CONTEXT_REFRESH_MS / 2); });
+      act(() => { vi.advanceTimersByTime(MIN_GAP_MS / 2); });
       await flush();
     }
     expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(4);
   });
 
+  it('목록에 새 세션이 하나 생겨도 이미 받은 세션의 값은 꺼지지 않는다', async () => {
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {})); // 새 목록의 답은 아직 오지 않았다
+    IDS = ['new', ...IDS];
+    act(() => root.render(<Probe />));
+    expect(String(fetchMock.mock.calls.at(-1)![0])).toBe('/api/sessions/context?ids=new%2Cs1%2Cs2');
+    expect((latest.s1 as { latest_pct: number } | undefined)?.latest_pct).toBe(0.1);
+  });
+
   it('압축 시작 신호에 다시 받는다', async () => {
     act(() => { useSSEStore.getState().applySessionUpdate({ session_id: 's1', action: 'compacting' }); });
-    act(() => { vi.advanceTimersByTime(SESSIONS_CONTEXT_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('목록 밖 세션의 신호는 무시한다', async () => {
     act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('other', 'z1')); });
-    act(() => { vi.advanceTimersByTime(SESSIONS_CONTEXT_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

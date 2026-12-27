@@ -127,7 +127,7 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
     };
     reload.current = load;
     load();
-    const timer = setInterval(load, POLL_MS);
+    const timer = setInterval(() => { if (!document.hidden) load(); }, POLL_MS); // 가려진 창은 다시 볼 때(focus) 읽는다
     window.addEventListener('focus', load);
     return () => {
       clearInterval(timer);

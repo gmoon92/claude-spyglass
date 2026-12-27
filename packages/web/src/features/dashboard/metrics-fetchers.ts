@@ -9,6 +9,8 @@
  * @module features/dashboard/metrics-fetchers
  */
 
+import { noteBusy, noteAnswer, type OnNote } from '../../lib/reread-stale';
+
 const BASE = '';
 const DEFAULT_TIMEOUT_MS = 8000;
 
@@ -45,24 +47,29 @@ export async function getMetric<T>(
   params: MetricParams = {},
   fallback: T,
   signal?: AbortSignal,
+  onNote?: OnNote,
 ): Promise<T> {
   try {
     const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
     const res = await fetch(`${BASE}${path}${buildMetricQuery(params)}`, {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) {
+      await noteBusy(res, onNote);
+      throw new Error(`HTTP ${res.status}`);
+    }
     const json = (await res.json()) as { success?: boolean; data?: T; error?: string };
     if (!json.success) throw new Error(json.error || 'metric error');
+    noteAnswer(json, onNote);
     return (json.data ?? fallback) as T;
   } catch {
     return fallback;
   }
 }
 
-/** 모델 사용량 비율(Donut) — 실패 시 []. signal 로 stale 응답 덮어쓰기 방지(model 도넛 race). */
-export function fetchModelUsage(params: MetricParams = {}, signal?: AbortSignal): Promise<unknown[]> {
-  return getMetric<unknown[]>('/api/metrics/model-usage', params, [], signal);
+/** 모델 사용량 비율(Donut) — 실패 시 null(기록 0건과 구분). signal 로 stale 응답 덮어쓰기 방지(model 도넛 race). */
+export function fetchModelUsage(params: MetricParams = {}, signal?: AbortSignal, onNote?: OnNote): Promise<unknown[] | null> {
+  return getMetric<unknown[] | null>('/api/metrics/model-usage', params, null, signal, onNote);
 }
 
 /** Tool 카테고리 분포 — 실패 시 []. */

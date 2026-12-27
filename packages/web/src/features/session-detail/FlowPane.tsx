@@ -26,6 +26,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TurnSpikeSummary } from '../../components/render/anomaly-badges';
+import { SkeletonRows } from '../../components/Skeleton';
 import { FlowHead } from './FlowHead';
 import { TurnList } from './TurnList';
 import { FlowTools, PrologueLine } from './FlowTools';
@@ -50,6 +51,8 @@ interface FlowPaneProps {
   onShowRequests?: () => void;
   /** 보여줄 턴 목록(필터 결과). */
   turns: TurnLike[];
+  /** 턴을 아직 받지 못함. */
+  loading?: boolean;
   /** 현재 활성 턴 ID. */
   activeTurnId: string | null;
   /** 세션 누적 토큰(비용 % 산출). */
@@ -75,6 +78,7 @@ export function FlowPane({
   sessionId = null,
   onShowRequests,
   turns,
+  loading = false,
   activeTurnId,
   sessionTotalTokens,
   prologue = null,
@@ -121,7 +125,8 @@ export function FlowPane({
       >
         <FlowTools turns={turns} humanOnly={humanOnly} onToggleHumanOnly={() => setHumanOnly((v) => !v)} />
         <PrologueLine prologue={prologue as never} onShowRequests={onShowRequests} />
-        <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel}>
+        <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={loading || undefined}>
+          {loading ? <li className="turn-list-loading"><SkeletonRows rows={4} /></li> : null}
           <TurnList
             turns={turns}
             activeTurnId={activeTurnId}

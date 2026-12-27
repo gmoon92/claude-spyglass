@@ -4,30 +4,28 @@
  * 책임:
  *  - 기간 단추를 따르는 것(B1): 모델별 사용량(/api/metrics/model-usage), 토큰 많이 쓴 요청(/api/requests/top 3건).
  *    (비싼 세션은 use-top-usage-sessions.)
- *  - 제 기간이 고정인 것(D2): 「자세히」 「요청」 칸 = 최근 30분 요약(/api/dashboard?from=지금-30분),
- *    「토큰」 칸 = 오늘 토큰 4종(/api/dashboard?from=오늘 자정)·캐시 적중률(/api/stats/cache?오늘).
+ *  - 제 기간이 고정인 것(D2): 「자세히」 「요청」 칸 = 최근 30분 요약, 「토큰」 칸 = 오늘 토큰 4종(둘 다 /api/home/summary 한 번)·
+ *    캐시 적중률(/api/stats/cache?오늘). 예전에는 숫자 몇 개를 얻으려고 /api/dashboard 전체를 두 번 불렀다(5.3.2).
  *    홈은 늘 모든 프로젝트(K2) — project 를 붙이지 않는다.
- *  - 다시 읽기: 기간이 바뀌면 기간 몫만, SSE 재연결(resyncs)이면 전부, 새 요청이 들어오면(liveKey) 1.5초 모아 전부.
+ *  - 다시 읽기: 기간이 바뀌면 기간 몫만, SSE 재연결(resyncs)이면 전부, 새 요청이 들어오면(liveKey) 간격을 두고 전부(lib/live-pace).
  *  - 예전 useDashboardData(5.2 에서 걷어냄 — 기간 하나로 요약·캐시·도넛을 다 읽음)를 홈에서 쓰지 않는다 — 요약·캐시가 기간을 따라가
  *    머리의 「오늘」·「최근 30분」 과 어긋났다.
  *
- * 의존성: api/fetchers(fetchDashboard·fetchCacheStats), features/dashboard/metrics-fetchers(fetchModelUsage),
+ * 의존성: api/fetchers(fetchCacheStats), lib/reread-stale·live-pace, features/dashboard/metrics-fetchers(fetchModelUsage),
  *   app/compute-range(rangeToParams·rangeToMetricParams·buildModelUsageParams).
  * 호출 흐름: HomeLayout → useHomeData({ activeRange, resyncs, liveKey }) → ModelUsageBars · HomeDetail
  */
 import { useEffect, useState } from 'react';
 import type { ActiveRange } from '../../stores/app-store';
-import { fetchCacheStats, fetchDashboard } from '../../api/fetchers';
+import { fetchCacheStats } from '../../api/fetchers';
+import { useLivePace } from '../../lib/live-pace';
+import { noteAnswer, noteBusy, readRereadingStale, type OnNote } from '../../lib/reread-stale';
 import { fetchModelUsage } from '../../features/dashboard/metrics-fetchers';
 import type { CacheStats } from '../../features/dashboard/cache-stats';
 import { buildModelUsageParams, rangeToMetricParams, rangeToParams } from '../compute-range';
 
-/** 「요청」 칸 기간 — 최근 30분(시안 「요청 최근 30분」). */
-export const RECENT_WINDOW_MS = 30 * 60 * 1000;
 /** 토큰 많이 쓴 요청 수(H17 — 3건 승인). */
 export const TOP_REQUESTS_LIMIT = 3;
-/** 새 요청 버스트를 모으는 시간. */
-const LIVE_DEBOUNCE_MS = 1500;
 const TIMEOUT_MS = 8000;
 
 /** 「요청」 칸 — 최근 30분 요약. */
@@ -78,13 +76,13 @@ function localMidnight(now: number): number {
   return d.getTime();
 }
 
-/** /api/dashboard summary → 「요청」 칸. */
+/** /api/home/summary recent → 「요청」 칸. */
 export function toRecentSummary(summary: unknown): RecentSummary | null {
   if (!isObj(summary)) return null;
   return { totalRequests: num(summary.totalRequests), p95DurationMs: numOrNull(summary.p95DurationMs), errorRate: numOrNull(summary.errorRate) };
 }
 
-/** /api/dashboard summary.tokenBreakdown → 「토큰」 칸. 옛 서버(분해 없음)면 null. */
+/** /api/home/summary today → 「토큰」 칸. 분해가 없으면 null. */
 export function toTodayTokens(summary: unknown): TodayTokens | null {
   if (!isObj(summary) || !isObj(summary.tokenBreakdown)) return null;
   const b = summary.tokenBreakdown;
@@ -108,19 +106,34 @@ export function toTopRequests(raw: unknown): TopRequest[] | null {
     }));
 }
 
-async function fetchTopRequests(range: { from?: number; to?: number }, signal: AbortSignal): Promise<TopRequest[] | null> {
+/** 집계 한 건 — 실패는 null. 지난 값·바쁨은 onNote 로 알린다. */
+async function getData(url: string, signal: AbortSignal, onNote: OnNote): Promise<unknown> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) });
+    if (!res.ok) {
+      await noteBusy(res, onNote);
+      return null;
+    }
+    const json = (await res.json()) as { success?: boolean; data?: unknown };
+    noteAnswer(json, onNote);
+    return json.success ? json.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 「요청」·「토큰」 칸 — 최근 30분과 오늘(자정은 이 컴퓨터의 시간대라 화면이 준다). */
+async function fetchHomeSummary(now: number, signal: AbortSignal, onNote: OnNote): Promise<{ recent: RecentSummary | null; today: TodayTokens | null } | null> {
+  const data = await getData(`/api/home/summary?today=${localMidnight(now)}`, signal, onNote);
+  return isObj(data) ? { recent: toRecentSummary(data.recent), today: toTodayTokens(data.today) } : null;
+}
+
+async function fetchTopRequests(range: { from?: number; to?: number }, signal: AbortSignal, onNote: OnNote): Promise<TopRequest[] | null> {
   const qs = new URLSearchParams();
   if (range.from != null) qs.set('from', String(range.from));
   if (range.to != null) qs.set('to', String(range.to));
   qs.set('limit', String(TOP_REQUESTS_LIMIT));
-  try {
-    const res = await fetch(`/api/requests/top?${qs}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { success?: boolean; data?: unknown };
-    return json.success ? toTopRequests(json.data) : null;
-  } catch {
-    return null;
-  }
+  return toTopRequests(await getData(`/api/requests/top?${qs}`, signal, onNote));
 }
 
 export interface UseHomeDataOptions {
@@ -138,47 +151,37 @@ export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOption
   const [recent, setRecent] = useState<RecentSummary | null | undefined>(undefined);
   const [todayTokens, setTodayTokens] = useState<TodayTokens | null | undefined>(undefined);
   const [todayCache, setTodayCache] = useState<CacheStats | null | undefined>(undefined);
-  // 새 요청 신호는 1.5초 모아 한 번 — 버스트마다 읽지 않는다. 첫 값(빈 문자열)은 신호가 아니다.
-  const [liveTick, setLiveTick] = useState(0);
-  useEffect(() => {
-    if (!liveKey) return;
-    const id = setTimeout(() => setLiveTick((n) => n + 1), LIVE_DEBOUNCE_MS);
-    return () => clearTimeout(id);
-  }, [liveKey]);
+  const { tick, begin } = useLivePace(liveKey);
 
   // 기간을 따르는 것 — 모델별 사용량·토큰 많이 쓴 요청.
   useEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
-    void fetchModelUsage(buildModelUsageParams(rangeToMetricParams(activeRange), null), signal).then((rows) => {
-      if (signal.aborted) return;
+    const usageParams = buildModelUsageParams(rangeToMetricParams(activeRange), null);
+    void readRereadingStale((onNote) => fetchModelUsage(usageParams, signal, onNote), (rows) => {
       setModelUsage(Array.isArray(rows) ? rows : []);
       setModelUsageReady(true);
-    });
+    }, signal, begin(signal));
     const p = rangeToParams(activeRange) as { from?: number; to?: number };
-    void fetchTopRequests({ from: p.from, to: p.to }, signal).then((rows) => {
-      if (!signal.aborted) setTopRequests(rows);
-    });
+    void readRereadingStale((onNote) => fetchTopRequests({ from: p.from, to: p.to }, signal, onNote), setTopRequests, signal, begin(signal));
     return () => ctrl.abort();
-  }, [activeRange, resyncs, liveTick]);
+  }, [activeRange, begin, resyncs, tick]);
 
   // 제 기간이 고정인 것 — 최근 30분 요약, 오늘 토큰·캐시. 기간 단추와 무관하다(D2).
   useEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const now = Date.now();
-    void fetchDashboard({ from: now - RECENT_WINDOW_MS, to: now }, signal, null).then((d) => {
-      if (!signal.aborted) setRecent(d ? toRecentSummary(d.summary) : null);
-    });
+    void readRereadingStale((onNote) => fetchHomeSummary(now, signal, onNote), (d) => {
+      setRecent(d?.recent ?? null);
+      setTodayTokens(d?.today ?? null);
+    }, signal, begin(signal));
     const today = { from: localMidnight(now), to: now };
-    void fetchDashboard(today, signal, null).then((d) => {
-      if (!signal.aborted) setTodayTokens(d ? toTodayTokens(d.summary) : null);
-    });
-    void fetchCacheStats(today, signal, null).then((c) => {
-      if (!signal.aborted) setTodayCache((c as unknown as CacheStats | null) ?? null);
-    });
+    void readRereadingStale((onNote) => fetchCacheStats(today, signal, null, onNote), (c) => {
+      setTodayCache((c as unknown as CacheStats | null) ?? null);
+    }, signal, begin(signal));
     return () => ctrl.abort();
-  }, [resyncs, liveTick]);
+  }, [begin, resyncs, tick]);
 
   return { modelUsage, modelUsageReady, topRequests, recent, todayTokens, todayCache };
 }

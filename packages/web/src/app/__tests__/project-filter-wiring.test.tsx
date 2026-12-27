@@ -94,7 +94,7 @@ describe('세션 화면 — 프로젝트 필터', () => {
     await flush();
     expect(useAppStore.getState().selectedProject).toBeNull();
     expect(projectOf('/api/requests')).toEqual([null]);
-    for (const path of ['/api/dashboard', '/api/stats/cache', '/api/usage/today', '/api/metrics/model-usage', '/api/metrics/burn-rate']) expect(projectOf(path)).toEqual([]);
+    for (const path of ['/api/dashboard', '/api/home/summary', '/api/stats/cache', '/api/usage/today', '/api/metrics/model-usage', '/api/metrics/burn-rate']) expect(projectOf(path)).toEqual([]);
     expect(feedIds()).toEqual(['ra', 'rb']);
     // 세션 목록은 모든 세션, 프로젝트 목록은 /api/projects
     expect(container.querySelectorAll('[data-session-id]').length).toBe(2);
@@ -110,7 +110,7 @@ describe('세션 화면 — 프로젝트 필터', () => {
     expect(useAppStore.getState().selectedProject).toBe('beta');
     expect(projectOf('/api/requests')).toContain('beta');
     // 홈 숫자 묶음은 이 화면에서 읽지 않는다(K2 — 홈은 프로젝트를 따르지 않는다).
-    for (const path of ['/api/dashboard', '/api/stats/cache', '/api/usage/today']) expect(projectOf(path)).toEqual([]);
+    for (const path of ['/api/dashboard', '/api/home/summary', '/api/stats/cache', '/api/usage/today']) expect(projectOf(path)).toEqual([]);
     // 세션 목록 전체는 다시 읽지 않는다(왼쪽은 모든 세션에서 고른다)
     expect(urls.some((u) => new URL(u, 'http://x').pathname === '/api/sessions')).toBe(false);
     expect(feedIds()).toEqual(['rb']);

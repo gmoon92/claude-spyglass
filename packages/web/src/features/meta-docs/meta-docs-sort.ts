@@ -51,7 +51,6 @@ export interface MetaDocLocation {
   source_root?: string | null;
   file_path?: string | null;
   deleted_at?: number | string | null;
-  source_root_exists?: boolean | null;
 }
 
 export type MetaDocSortKey = 'type' | 'name' | 'source' | 'invocations' | 'last_used_at' | 'total_tokens' | 'rule_misses' | 'turns' | 'failures' | 'interrupts';

@@ -22,6 +22,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-reminder';
 import { fetchSessionTurns, fetchTurnPayloads, type TurnRow, type PrologueRow } from './turns-fetcher';
+import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore } from '../../stores/sse-store';
 
 /** useSessionDetail 반환 — DetailView 가 필요한 props 묶음. */
@@ -117,6 +118,17 @@ function carryPayloads(next: TurnRow[], prev: TurnRow[]): TurnRow[] {
   });
 }
 
+/** 한 세션에서 받은 턴. */
+interface HeldTurns {
+  sessionId: string;
+  turns: TurnRow[];
+  prologue: PrologueRow[];
+  failed: boolean;
+}
+// 받기 전의 빈 값 — 렌더마다 새 배열이면 turns 를 보는 파생이 매번 다시 돈다.
+const NO_TURNS: TurnRow[] = [];
+const NO_PROLOGUE: PrologueRow[] = [];
+
 /**
  * useSessionDetail — 선택 세션의 turns 를 로드하고 활성 턴·파생 메타를 제공.
  *  - sessionId 변경 시 직전 fetch abort + 활성 턴/turns 초기화(원본 loadSessionDetail 의 상태 리셋).
@@ -125,48 +137,16 @@ function carryPayloads(next: TurnRow[], prev: TurnRow[]): TurnRow[] {
  * @param sessionId 현재 선택 세션(falsy 면 빈 상태).
  */
 export function useSessionDetail(sessionId: string | null | undefined): UseSessionDetailResult {
-  const [turns, setTurns] = useState<TurnRow[]>([]);
-  const [prologue, setPrologue] = useState<PrologueRow[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [loadFailed, setLoadFailed] = useState<boolean>(false);
+  // 받은 값에 세션 id 를 함께 둔다 — 다른 세션을 누르면 새 응답이 올 때까지 앞 세션의 턴이 새 제목 아래 남던 결함(5.3.2).
+  const [held, setHeld] = useState<HeldTurns | null>(null);
+  const current = held !== null && held.sessionId === sessionId ? held : null;
+  const turns = current?.turns ?? NO_TURNS;
+  const prologue = current?.prologue ?? NO_PROLOGUE;
+  const loadFailed = current?.failed ?? false;
+  const loading = !!sessionId && current === null;
   // 명시 활성 턴(사용자 칩/마커 클릭). null 이면 최신 턴 자동 폴백(resolveActiveTurnId).
   const [explicitTurnId, setExplicitTurnId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!sessionId) {
-      setTurns([]);
-      setPrologue([]);
-      setExplicitTurnId(null);
-      setLoading(false);
-      setLoadFailed(false);
-      return;
-    }
-    const controller = new AbortController();
-    const { signal } = controller;
-    // 세션 전환 시 이전 세션 잔재 제거(원본 loadSessionDetail clearExpandedTurnIds/setSearchQuery 대응).
-    setExplicitTurnId(null);
-    setLoading(true);
-    (async () => {
-      // turns-payload-lazy-load: payload BLOB 없이 즉시 받아 렌더한다(세션 전환 cold I/O 회피).
-      //   스파인은 payload 불요(비활성 turn=마커만), 활성 turn 행/펼침은 preview/tool_detail 폴백으로
-      //   기능적으로 렌더된다. payload 는 활성 turn 으로 전환될 때만 on-demand 로 채운다(아래 effect) —
-      //   세션 전체를 background 로 당기던 낭비 제거. 본 turn 만 로드하므로 세션 크기와 무관하게 일정.
-      const fast = await fetchSessionTurns(sessionId, signal, { includePayload: false });
-      if (signal.aborted) return;
-      setTurns(fast.turns);
-      setPrologue(fast.prologue);
-      setLoadFailed(fast.failed === true);
-      setLoading(false);
-    })();
-    return () => controller.abort();
-  }, [sessionId]);
-
-
-  // ── SSE 라이브 갱신(레거시 refreshDetailSession 등가, React 포트 미이식분 복원) ──
-  //   진행 중 세션 상세를 보는 동안 새 요청이 SSE 로 도착하면(sse-store.feed 에 prepend), 그 세션의
-  //   turns 를 디바운스 재fetch 해 턴 스파인·로그·파생 차트(ContextChart/도넛)가 라이브로 갱신되게 한다.
-  //   turns 자체를 SSE 로 패치하는 채널은 없으므로(turns 는 단건 fetch SSoT), 재fetch 가 정공법이다.
-  //   새 turns 배열은 useMemo([turns])/React.memo(TurnLine) 를 정상 무효화한다.
   const feed = useSSEStore((s) => s.feed);
   // SSE 재연결 신호(ops #14) — 끊긴 동안의 턴을 다시 읽는다(아래 라이브 재fetch 의존성).
   const resyncs = useSSEStore((s) => s.resyncs);
@@ -176,9 +156,35 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     const head = feed.find((r) => (r as { session_id?: string }).session_id === sessionId);
     return head ? String((head as { id?: unknown }).id ?? '') : '';
   }, [feed, sessionId]);
+  const { tick, begin } = useLivePace(liveSignal, sessionId ?? '');
 
+  useEffect(() => {
+    // 세션 전환 시 이전 세션 잔재 제거(원본 loadSessionDetail clearExpandedTurnIds/setSearchQuery 대응).
+    setExplicitTurnId(null);
+    if (!sessionId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const answered = begin(signal);
+    (async () => {
+      // turns-payload-lazy-load: payload BLOB 없이 즉시 받아 렌더한다(세션 전환 cold I/O 회피).
+      //   스파인은 payload 불요(비활성 turn=마커만), 활성 turn 행/펼침은 preview/tool_detail 폴백으로
+      //   기능적으로 렌더된다. payload 는 활성 turn 으로 전환될 때만 on-demand 로 채운다(아래 effect) —
+      //   세션 전체를 background 로 당기던 낭비 제거. 본 turn 만 로드하므로 세션 크기와 무관하게 일정.
+      const fast = await fetchSessionTurns(sessionId, signal, { includePayload: false });
+      answered();
+      if (signal.aborted) return;
+      setHeld({ sessionId, turns: fast.turns, prologue: fast.prologue, failed: fast.failed === true });
+    })();
+    return () => controller.abort();
+  }, [sessionId, begin]);
+
+  // ── SSE 라이브 갱신(레거시 refreshDetailSession 등가, React 포트 미이식분 복원) ──
+  //   진행 중 세션 상세를 보는 동안 새 요청이 SSE 로 도착하면(sse-store.feed 에 prepend), 그 세션의
+  //   turns 를 간격을 두고(lib/live-pace) 재fetch 해 턴 스파인·로그·파생 차트(ContextChart/도넛)가 라이브로 갱신되게 한다.
+  //   turns 자체를 SSE 로 패치하는 채널은 없으므로(turns 는 단건 fetch SSoT), 재fetch 가 정공법이다.
+  //   새 turns 배열은 useMemo([turns])/React.memo(TurnLine) 를 정상 무효화한다.
   // 세션 진입/전환 run 은 초기 fetch effect 가 담당하므로 라이브 재fetch 를 건너뛰고, 같은 세션에서
-  //   liveSignal 이 변할 때(새 요청)만 디바운스 재fetch 한다(초기 중복 fetch 방지).
+  //   tick(새 요청)·resyncs(재연결)가 변할 때만 재fetch 한다(초기 중복 fetch 방지).
   const liveSessionRef = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!sessionId) {
@@ -190,24 +196,22 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       return;
     }
     const ctrl = new AbortController();
-    const id = setTimeout(() => {
-      // 라이브 재fetch 도 payload=0(낭비 회피). 이미 on-demand 로 로드된 활성 turn 의 payload 는
-      //   carryPayloads 로 보존 병합해 펼침 본문이 깜빡이지 않게 한다 — 빠진 turn 은 on-demand effect 가 채움.
-      fetchSessionTurns(sessionId, ctrl.signal, { includePayload: false })
-        .then((result) => {
-          // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
-          if (ctrl.signal.aborted || result.failed) return;
-          setTurns((prev) => carryPayloads(result.turns, prev));
-          setPrologue(result.prologue);
-          setLoadFailed(false);
-        })
-        .catch(() => { /* silent — 레거시 refreshDetailSession catch 동치 */ });
-    }, 400);
-    return () => {
-      clearTimeout(id);
-      ctrl.abort();
-    };
-  }, [sessionId, liveSignal, resyncs]);
+    const answered = begin(ctrl.signal);
+    // 라이브 재fetch 도 payload=0(낭비 회피). 이미 on-demand 로 로드된 활성 turn 의 payload 는
+    //   carryPayloads 로 보존 병합해 펼침 본문이 깜빡이지 않게 한다 — 빠진 turn 은 on-demand effect 가 채움.
+    void fetchSessionTurns(sessionId, ctrl.signal, { includePayload: false }).then((result) => {
+      answered();
+      // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
+      if (ctrl.signal.aborted || result.failed) return;
+      setHeld((prev) => ({
+        sessionId,
+        turns: prev?.sessionId === sessionId ? carryPayloads(result.turns, prev.turns) : result.turns,
+        prologue: result.prologue,
+        failed: false,
+      }));
+    });
+    return () => ctrl.abort();
+  }, [sessionId, begin, tick, resyncs]);
 
   // 활성 턴 ID — 명시값 우선, 없으면 최신 턴(turn-views.js:923-925).
   const activeTurnId = useMemo(() => resolveActiveTurnId(turns, explicitTurnId), [turns, explicitTurnId]);
@@ -219,7 +223,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
 
   // 활성 turn payload on-demand 로드 — 활성 turn 이 payload 를 아직 안 가졌으면 그 turn 의 행 payload 만
   //   배치로 가져와 병합한다. hasPayload 로 가드하므로 (1) 병합 후 재실행 시 skip 되어 루프가 없고,
-  //   (2) 라이브 재fetch(payload=0)로 payload 가 비워지면 자동 재로드된다. 빈 응답이면 setTurns 미호출.
+  //   (2) 라이브 재fetch(payload=0)로 payload 가 비워지면 자동 재로드된다. 빈 응답이면 값을 바꾸지 않는다.
   useEffect(() => {
     if (!sessionId || !activeTurnId || !activeTurn) return;
     if (turnHasPayload(activeTurn)) return;
@@ -228,7 +232,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       .then((rows) => {
         if (ctrl.signal.aborted || rows.length === 0) return;
         const byId = new Map(rows.map((r) => [r.id, r.payload]));
-        setTurns((prev) => mergeTurnPayloads(prev, activeTurnId, byId));
+        setHeld((prev) => (prev?.sessionId === sessionId ? { ...prev, turns: mergeTurnPayloads(prev.turns, activeTurnId, byId) } : prev));
       })
       .catch(() => { /* silent — preview/tool_detail 폴백 유지 */ });
     return () => ctrl.abort();

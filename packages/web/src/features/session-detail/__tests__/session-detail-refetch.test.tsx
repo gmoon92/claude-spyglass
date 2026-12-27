@@ -11,6 +11,8 @@
  *    호출자 signal 이 있어도 타임아웃이 함께 걸린다.
  *  - useSessionDetail: 라이브 재조회가 실패하면 직전 턴을 그대로 둔다. 재연결 신호(resyncs)에 다시 읽는다.
  *    첫 조회가 실패하면 loading 을 풀고 loadFailed 를 올린다.
+ *  - 다른 세션을 누르면 새 응답이 올 때까지 앞 세션의 턴이 남지 않는다(5.3.2). 예전엔 서버가 늦으면 새 제목 아래
+ *    앞 세션 내용이 보였고, 새 세션 주소로 앞 세션 턴의 본문을 물었다.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, createElement } from 'react';
@@ -115,5 +117,80 @@ describe('useSessionDetail — 재조회 실패에도 화면 유지', () => {
     expect(api.loading).toBe(false);
     expect(api.loadFailed).toBe(true);
     expect(api.turns).toEqual([]);
+  });
+});
+
+describe('useSessionDetail — 다른 세션으로 바꿀 때', () => {
+  let container: HTMLElement;
+  let root: Root;
+  let api: ReturnType<typeof useSessionDetail>;
+  /** 렌더마다 그 세션으로 그려진 턴 — 한 번이라도 섞이면 잡는다. */
+  let seen: { sid: string; turns: string[] }[] = [];
+  let urls: string[] = [];
+  let answer: Record<string, (r: Response) => void> = {};
+
+  function Harness({ sid }: { sid: string }) {
+    api = useSessionDetail(sid);
+    seen.push({ sid, turns: api.turns.map((t) => t.turn_id) });
+    return null;
+  }
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
+  };
+  const show = async (sid: string): Promise<void> => {
+    await act(async () => { root.render(createElement(Harness, { sid })); });
+    await flush();
+  };
+  const reply = async (sid: string, r: Response): Promise<void> => {
+    await act(async () => { answer[sid]!(r); });
+    await flush();
+  };
+
+  beforeEach(() => {
+    useSSEStore.setState({ ...initialSSEState, feed: [], proxyFeed: [], sessions: [] });
+    seen = [];
+    urls = [];
+    answer = {};
+    globalThis.fetch = vi.fn((u: unknown) => {
+      const url = String(u);
+      urls.push(url);
+      const sid = /sessions\/([^/]+)\/turns\?/.exec(url)?.[1];
+      if (!sid) return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+      return new Promise<Response>((res) => { answer[sid] = res; });
+    }) as unknown as typeof fetch;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('새 응답이 올 때까지 앞 세션의 턴을 보이지 않고 불러오는 중으로 둔다', async () => {
+    await show('s1');
+    await reply('s1', ok([{ turn_id: 'A1', turn_index: 1 }]));
+    expect(api.turns.map((t) => t.turn_id)).toEqual(['A1']);
+
+    await show('s2'); // 서버가 아직 답하지 않았다
+    expect(seen.filter((r) => r.sid === 's2' && r.turns.includes('A1'))).toEqual([]);
+    expect(api.activeTurn).toBeNull();
+    expect(api.prologue).toEqual([]);
+    expect(api.loading).toBe(true);
+    // 새 세션 주소로 앞 세션 턴의 본문을 묻지 않는다.
+    expect(urls.filter((u) => u.includes('/sessions/s2/turns/A1'))).toEqual([]);
+
+    await reply('s2', ok([{ turn_id: 'B1', turn_index: 1 }]));
+    expect(api.turns.map((t) => t.turn_id)).toEqual(['B1']);
+    expect(api.loading).toBe(false);
+  });
+
+  it('앞 세션에서 난 실패를 새 세션에 붙이지 않는다', async () => {
+    await show('s1');
+    await reply('s1', new Response('down', { status: 503 }));
+    expect(api.loadFailed).toBe(true);
+    await show('s2');
+    expect(api.loadFailed).toBe(false);
+    expect(api.loading).toBe(true);
   });
 });

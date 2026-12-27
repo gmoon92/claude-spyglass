@@ -13,6 +13,7 @@
  * 의존성: react(useState/useEffect), fetch.
  * 호출 흐름: BrowseLayout(기본 화면) → UsageInsights(project) → useUsageToday → fetchUsageToday → parseUsageToday.
  */
+import { noteAnswer, noteBusy, readRereadingStale, type OnNote } from './reread-stale';
 import { useEffect, useState } from 'react';
 
 const TIMEOUT_MS = 8000;
@@ -73,12 +74,16 @@ export function parseUsageToday(raw: unknown): UsageToday | null {
   };
 }
 
-export async function fetchUsageToday(signal: AbortSignal, project?: string | null): Promise<UsageToday | null> {
+export async function fetchUsageToday(signal: AbortSignal, project?: string | null, onNote?: OnNote): Promise<UsageToday | null> {
   const url = project ? `/api/usage/today?project=${encodeURIComponent(project)}` : '/api/usage/today';
   try {
     const res = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await noteBusy(res, onNote);
+      return null;
+    }
     const json = (await res.json()) as { success?: boolean; data?: unknown };
+    noteAnswer(json, onNote);
     return json.success ? parseUsageToday(json.data) : null;
   } catch {
     return null;
@@ -95,9 +100,7 @@ export function useUsageToday(project?: string | null): UsageToday | null | unde
       ctrl.abort();
       ctrl = new AbortController();
       const c = ctrl;
-      void fetchUsageToday(c.signal, project).then((d) => {
-        if (!c.signal.aborted) setData(d);
-      });
+      void readRereadingStale((onNote) => fetchUsageToday(c.signal, project, onNote), setData, c.signal);
     };
     load();
     window.addEventListener('focus', load);
@@ -123,7 +126,7 @@ export function parseTopUsageSessions(raw: unknown): UsageTopSession[] | null {
 
 /** 기간(from/to, 생략 = 보관 기록 전체) 안 사용량 큰 세션. 실패하면 null. */
 export async function fetchTopUsageSessions(
-  signal: AbortSignal, range: { from?: number; to?: number }, limit: number = TOP_SESSIONS_LIMIT,
+  signal: AbortSignal, range: { from?: number; to?: number }, limit: number = TOP_SESSIONS_LIMIT, onNote?: OnNote,
 ): Promise<UsageTopSession[] | null> {
   const qs = new URLSearchParams();
   if (range.from != null) qs.set('from', String(range.from));
@@ -131,8 +134,12 @@ export async function fetchTopUsageSessions(
   qs.set('limit', String(limit));
   try {
     const res = await fetch(`/api/usage/top-sessions?${qs}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await noteBusy(res, onNote);
+      return null;
+    }
     const json = (await res.json()) as { success?: boolean; data?: unknown };
+    noteAnswer(json, onNote);
     return json.success ? parseTopUsageSessions(json.data) : null;
   } catch {
     return null;

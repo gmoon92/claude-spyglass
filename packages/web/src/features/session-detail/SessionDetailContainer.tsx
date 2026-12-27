@@ -333,6 +333,7 @@ export function SessionDetailContainer({
           activeReminders={activeReminders}
           agentSpike={agentSpike}
           spikeSamples={spikeSamples}
+          loading={loading}
           onMarkerClick={setActiveTurnId}
           onShowRequests={showRequests}
         />

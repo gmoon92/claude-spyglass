@@ -36,7 +36,7 @@ ensureDom();
 // fetch 목 원복용 핸들(bun test 에 vi.stubGlobal/vi.unstubAllGlobals 부재 → 직접 교체·복원).
 const realFetch = globalThis.fetch;
 
-// 요청 URL 캡처 — fetch 목. /api/meta-docs 호출만 추적(대시보드/tool-stats 등은 빈 봉투).
+// 요청 URL 캡처 — fetch 목. /api/meta-docs 호출만 추적(그 밖은 빈 봉투).
 const metaDocsUrls: string[] = [];
 
 function jsonResponse(body: unknown): Response {
@@ -58,25 +58,12 @@ beforeEach(() => {
       metaDocsUrls.push(url);
       return jsonResponse({ data: [] });
     }
-    if (url.includes('/api/dashboard')) {
-      // DashboardEnvelopeSchema 형태 — { data: { summary, requests, projects, types, active } }.
-      return jsonResponse({
-        data: {
-          summary: {
-            totalSessions: 0, totalRequests: 0, totalTokens: 0, activeSessions: 0,
-            avgDurationMs: null, p95DurationMs: null, errorRate: null,
-          },
-          requests: null,
-          projects: [
-            { project_name: 'alpha', total_tokens: 100, active_count: 0 },
-            { project_name: 'beta', total_tokens: 50, active_count: 0 },
-          ],
-          types: [],
-          active: [],
-        },
-      });
+    if (url.includes('/api/projects')) {
+      return jsonResponse({ data: [
+        { project_name: 'alpha', total_tokens: 100, active_count: 0 },
+        { project_name: 'beta', total_tokens: 50, active_count: 0 },
+      ] });
     }
-    // tool-stats 등 기타 — 빈 배열 봉투.
     return jsonResponse({ data: [] });
   }) as unknown as typeof fetch;
   useSSEStore.setState({ ...initialSSEState });
@@ -163,12 +150,44 @@ describe('MetaDocsLayout — metadocs 프로젝트 클릭 = 카탈로그 스코�
     expect(useAppStore.getState().rightView).toBe('default');
   });
 
+  it('전체 카탈로그가 오기 전에는 왼쪽 문서 수를 비워 둔다 — 틀린 0 을 보이지 않는다', async () => {
+    const base = globalThis.fetch;
+    let reply: () => void = () => {};
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.includes('/api/meta-docs') || projectQuery(url) !== null) return base(input);
+      return new Promise<Response>((r) => { reply = () => r(jsonResponse({ data: [] })); });
+    }) as unknown as typeof fetch;
+    useAppStore.setState({ selectedProject: 'alpha' });
+    await mountLayout();
+    const counts = (): string[] => [...container.querySelectorAll('.cell-proj-meta-count')].map((c) => c.textContent ?? '');
+    expect(counts()).toEqual(['', '', '']);
+    await act(async () => { reply(); });
+    for (let i = 0; i < 5; i++) { await act(async () => { await Promise.resolve(); }); }
+    expect(counts()).toEqual(['0', '0', '0']);
+  });
+
   it('SSE 가 다시 붙으면 새 이벤트가 없어도 카탈로그를 다시 읽는다', async () => {
     await mountLayout();
     const before = metaDocsUrls.length;
     act(() => useSSEStore.getState().markResync());
     await act(async () => { await new Promise((ok) => setTimeout(ok, 1700)); }); // 라이브 갱신 디바운스 1.5초
     expect(metaDocsUrls.length).toBe(before + 1);
+  });
+
+  it('다시 읽기가 실패하면 보던 카탈로그를 지우지 않는다', async () => {
+    const base = globalThis.fetch;
+    let down = false;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (!String(input).includes('/api/meta-docs')) return base(input);
+      return down ? new Response('', { status: 500 }) : jsonResponse({ data: [{ id: 1, type: 'skill', name: 'push-doc', source: 'project', source_root: '/x/alpha', invocations: 3 }] });
+    }) as unknown as typeof fetch;
+    await mountLayout();
+    expect(container.textContent).toContain('push-doc');
+    down = true;
+    act(() => useSSEStore.getState().markResync());
+    for (let i = 0; i < 5; i++) { await act(async () => { await Promise.resolve(); }); }
+    expect(container.textContent).toContain('push-doc');
   });
 
   it('__global__ 행 클릭 → 카탈로그를 project 쿼리 없이 재fetch(scope=all 동치)', async () => {

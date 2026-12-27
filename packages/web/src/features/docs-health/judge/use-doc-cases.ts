@@ -47,11 +47,15 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   const key = JSON.stringify([docId, from ?? null, to ?? null, project ?? null]);
   const [state, setState] = useState<{ key: string; status: DocCasesStatus; data: DocCases | null }>({ key, status: 'loading', data: null });
   const [nonce, setNonce] = useState(0);
-  const [done, setDone] = useState<DocCasesState['done']>(null);
-  const [failed, setFailed] = useState(false);
+  // 띠·실패는 그 판정을 남긴 문서의 것 — 저장이 끝나기 전에 다른 문서로 옮기면 거기에 띄우지 않는다(되돌리기가 엉뚱한 문서를 지웠다).
+  const [doneAt, setDone] = useState<{ docId: number; turnId: string; verdict: Verdict } | null>(null);
+  const [failedDoc, setFailedDoc] = useState<number | null>(null);
+  const done = doneAt?.docId === docId ? doneAt : null;
+  const failed = failedDoc === docId;
   const doneTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // 같은 틱 안의 두 번째 클릭은 다시 그리기 전이라 state 로는 못 막는다 — ref 로 바로 막고, busy 는 화면용.
-  const saving = useRef(false);
+  //   저장 중인 요청의 key 를 둔다(null = 저장 중 아님) — 저장하는 동안 다른 문서로 옮기면 그 문서의 값은 버리지 않는다.
+  const saving = useRef<string | null>(null);
   const dataRef = useRef<DocCases | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -61,7 +65,7 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
     const ctrl = new AbortController();
     const show = (r: DocRead<DocCases>): void => {
       // 저장하는 동안 온 값에는 방금 판정한 사례가 대기에 남아 있을 수 있다 — 버린다. 저장이 끝나면 다시 읽는다.
-      if (ctrl.signal.aborted || saving.current) return;
+      if (ctrl.signal.aborted || saving.current === key) return;
       // 다시 읽다 실패하면 보던 값을 둔다(띠·카드가 사라지지 않게). 처음 읽기면 실패 상태.
       setState((prev) => {
         if (r.kind === 'ready') return { key, status: 'ready', data: r.data };
@@ -76,17 +80,17 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   // 다른 문서로 옮기면 띠·실패 표시를 지운다.
   useEffect(() => {
     setDone(null);
-    setFailed(false);
+    setFailedDoc(null);
   }, [docId]);
   useEffect(() => () => clearTimeout(doneTimer.current), []);
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
   const judge = useCallback((turnId: string, verdict: Verdict) => {
-    if (saving.current) return;
-    saving.current = true;
+    if (saving.current !== null) return;
+    saving.current = key;
     setBusy(true);
-    setFailed(false);
+    setFailedDoc(null);
     // 되돌릴 값은 지금 그린 값(ref)으로 잡는다 — setState 함수 안에서 잡으면 React 가 그 함수를 늦게 돌릴 때
     //   (앞에 다른 갱신이 쌓여 있으면 다음 렌더로 미룸) 저장 실패 시 되돌릴 값이 비어 있다.
     const removed = dataRef.current;
@@ -95,17 +99,17 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
       return { ...prev, data: { ...prev.data, pending: prev.data.pending.filter((c) => c.turn_id !== turnId) } };
     });
     void saveVerdict({ turn_id: turnId, doc_id: docId, verdict }).then((ok) => {
-      saving.current = false;
+      saving.current = null;
       setBusy(false);
       if (!ok) {
         const back = removed;
         if (back) setState((prev) => (prev.key === key ? { ...prev, data: back } : prev));
-        setFailed(true);
+        setFailedDoc(docId);
         reload();
         return;
       }
       clearTimeout(doneTimer.current);
-      setDone({ turnId, verdict });
+      setDone({ docId, turnId, verdict });
       doneTimer.current = setTimeout(() => setDone(null), DONE_NOTICE_MS);
       reload();
     });
@@ -117,7 +121,7 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
     const turnId = done.turnId;
     setDone(null);
     void deleteVerdict(turnId, docId).then((ok) => {
-      if (!ok) setFailed(true);
+      if (!ok) setFailedDoc(docId);
       reload();
     });
   }, [done, docId, reload]);

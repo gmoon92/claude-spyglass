@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ActiveRange } from '../../stores/app-store';
 import { rangeToParams } from '../compute-range';
+import { readRereadingStale } from '../../lib/reread-stale';
 import { fetchTopUsageSessions, type UsageTopSession } from '../../lib/usage-insights-api';
 
 export interface TopUsageSessionsState {
@@ -31,9 +32,7 @@ export function useTopUsageSessions(activeRange: ActiveRange, refreshKey?: unkno
       const c = ctrl;
       // 오늘·최근 n 은 읽을 때마다 끝이 지금이라 효과 안에서 계산한다.
       const p = rangeToParams(activeRange) as { from?: number; to?: number };
-      void fetchTopUsageSessions(c.signal, { from: p.from, to: p.to }).then((d) => {
-        if (!c.signal.aborted) setData(d);
-      });
+      void readRereadingStale((onNote) => fetchTopUsageSessions(c.signal, { from: p.from, to: p.to }, undefined, onNote), setData, c.signal);
     };
     load();
     window.addEventListener('focus', load);

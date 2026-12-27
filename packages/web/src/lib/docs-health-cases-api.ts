@@ -379,16 +379,16 @@ function waitFor(ms: number, signal?: AbortSignal): Promise<boolean> {
 
 /**
  * 한 번 읽고, 계산 중이면 다 될 때까지(한도 안에서) 다시 읽는다 — 호출처는 계산 중을 보지 않는다(로딩으로 남는다).
- * 지난 값(stale)은 그대로 돌려준다. onStale 이 true 를 돌려주면 새 값까지 더 읽고, 못 읽으면 지난 값으로 끝낸다.
+ * 지난 값(stale)은 그대로 돌려준다. onNote 이 true 를 돌려주면 새 값까지 더 읽고, 못 읽으면 지난 값으로 끝낸다.
  */
-async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal, onStale?: (data: T) => boolean): Promise<DocRead<T>> {
+async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal, onNote?: (data: T) => boolean): Promise<DocRead<T>> {
   const started = Date.now();
   let last: DocRead<T> | null = null;
   for (;;) {
     const r = await readDocOnce(url, parse, signal);
     if (r.kind === 'stale') {
       last = { kind: 'ready', data: r.data };
-      if (!onStale?.(r.data)) return last;
+      if (!onNote?.(r.data)) return last;
     } else if (r.kind !== 'computing') return r.kind === 'ready' ? r : last ?? r;
     if (Date.now() - started > COMPUTING_GIVE_UP_MS || !(await waitFor(r.retryAfterMs, signal))) return last ?? { kind: 'unreadable' };
   }
@@ -420,9 +420,9 @@ export function fetchDocProjects(
   docId: number,
   q: DocsHealthQuery,
   signal?: AbortSignal,
-  onStale?: (rows: ProjectCompareRow[]) => void,
+  onNote?: (rows: ProjectCompareRow[]) => void,
 ): Promise<DocRead<ProjectCompareRow[]>> {
-  return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal, onStale && ((rows) => { onStale(rows); return true; }));
+  return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal, onNote && ((rows) => { onNote(rows); return true; }));
 }
 
 async function write(url: string, init: RequestInit): Promise<boolean> {

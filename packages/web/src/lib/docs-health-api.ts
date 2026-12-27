@@ -21,6 +21,7 @@
  *   → 화면이 deriveDocsHealthState·ruleRatio 로 상태와 숫자를 고른다.
  */
 import { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from '../../../types/src/docs-health';
+import { unpackHealthDocs, type PackedDocs } from '../../../types/src/packed-strings';
 import { sharedRead } from './shared-read';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -352,9 +353,10 @@ const OVERVIEW_KEYS = ['docs', 'summary', 'ghost', 'cleanup'] as const;
  */
 function parseOverview(r: Obj): DocsOverview | 'absent' | 'invalid' {
   if (OVERVIEW_KEYS.every((k) => !(k in r))) return 'absent';
-  if (!Array.isArray(r.docs) || !isObj(r.summary)) return 'invalid';
+  const docs = isObj(r.docs) && Array.isArray(r.docs.rows) ? unpackHealthDocs(r.docs as unknown as PackedDocs) : r.docs;
+  if (!Array.isArray(docs) || !isObj(r.summary)) return 'invalid';
   return {
-    docs: rows(r.docs, parseDocRow),
+    docs: rows(docs, parseDocRow),
     interrupts_since: numOrNull(r.interrupts_since),
     summary: parseSummary(r.summary),
     ghost: rows(r.ghost, parseGhost),
@@ -478,8 +480,8 @@ function buildUrl(q: DocsHealthQuery): string {
   if (isNum(q.from)) qs.set('from', String(q.from));
   if (isNum(q.to)) qs.set('to', String(q.to));
   if (q.project && q.project !== GLOBAL_PROJECT_KEY) qs.set('project', q.project);
-  const s = qs.toString();
-  return s ? `${DOCS_HEALTH_PATH}?${s}` : DOCS_HEALTH_PATH;
+  qs.set('shape', 'packed'); // 문서 2천 행이 1.4MB 라 줄인 모양으로 받는다(parseOverview 가 푼다)
+  return `${DOCS_HEALTH_PATH}?${qs.toString()}`;
 }
 
 /**

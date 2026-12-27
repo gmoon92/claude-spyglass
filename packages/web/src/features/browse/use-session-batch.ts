@@ -4,19 +4,17 @@
  * 책임: GET <endpoint>?ids=a,b,c 를 한 번에 받아 두고, 바뀔 수 있을 때 다시 받는다.
  *   - 목록(id 묶음)이 바뀔 때 즉시.
  *   - 목록 세션의 새 proxy 요청(sse-store proxyFeed) 또는 압축 시작 신호(compactSignals).
- *     신호가 오면 SESSION_BATCH_REFRESH_MS 뒤 한 번 받는다. 그동안 온 신호는 같은 한 번에 모은다.
- *     타이머를 신호마다 다시 걸지 않는다 — 여러 세션이 동시에 돌면 신호가 주기보다 촘촘해 영영 안 받게 된다.
+ *     간격은 lib/live-pace 가 정한다(그동안 온 신호는 한 번에 모은다).
  *
  * 쓰는 곳: use-sessions-context(컨텍스트 % 칩, ux-clarity F1) · use-sessions-activity(한 일 요약, 4.17 F08).
- * 의존성: stores/sse-store(proxyFeed·compactSignals).
+ * 의존성: stores/sse-store(proxyFeed·compactSignals), lib/live-pace.
  *
  * @module features/browse/use-session-batch
  */
 import { useEffect, useRef, useState } from 'react';
+import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore, type SSEStoreState } from '../../stores/sse-store';
 
-/** 다시 받기 주기(ms). 스트리밍 중 요청이 이어지므로 모아서 받는다. */
-export const SESSION_BATCH_REFRESH_MS = 2_000;
 /** 서버 한 번 호출 상한(server routes/sessions-context.ts·sessions-activity.ts MAX_IDS 와 같다). */
 export const SESSION_BATCH_MAX_IDS = 100;
 
@@ -47,47 +45,27 @@ function changeKeyOf(s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals'>, idS
  */
 export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Record<string, T> {
   const idsKey = ids.slice(0, SESSION_BATCH_MAX_IDS).join(',');
-  const [state, setState] = useState<{ key: string; map: Record<string, T> }>({ key: '', map: {} });
+  const [map, setMap] = useState<Record<string, T>>(EMPTY as Record<string, T>);
 
   const idSetRef = useRef<{ key: string; set: Set<string> }>({ key: '', set: new Set() });
   if (idSetRef.current.key !== idsKey) idSetRef.current = { key: idsKey, set: new Set(idsKey ? idsKey.split(',') : []) };
   const changeKey = useSSEStore((s) => (idsKey ? changeKeyOf(s, idSetRef.current.set) : ''));
 
-  // 목록이 바뀌면 즉시 받고, 그 시점 신호 값을 기준으로 삼는다.
-  const baseRef = useRef<{ idsKey: string; key: string } | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 목록이 바뀌면 즉시, 목록 세션에 새 기록이 오면 간격을 두고(tick) 받는다.
+  const { tick, begin } = useLivePace(changeKey, idsKey);
   useEffect(() => {
-    if (!idsKey) return;
-    baseRef.current = { idsKey, key: changeKey };
+    if (!idsKey) return undefined;
     const controller = new AbortController();
+    const answered = begin(controller.signal);
     void fetchBatch<T>(endpoint, idsKey, controller.signal).then((map) => {
-      if (map && !controller.signal.aborted) setState({ key: idsKey, map });
+      answered();
+      if (map && !controller.signal.aborted) setMap(map);
     });
-    return () => {
-      controller.abort();
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = null;
-    };
-    // changeKey 는 기준값 기록용 — 목록이 바뀔 때만 이 effect 를 돈다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [endpoint, idsKey]);
+    return () => controller.abort();
+  }, [endpoint, idsKey, begin, tick]);
 
-  // 신호가 바뀌면 한 주기 뒤 한 번 받는다(이미 걸린 타이머가 있으면 그 한 번에 모은다).
-  useEffect(() => {
-    const base = baseRef.current;
-    if (!idsKey || !base || base.idsKey !== idsKey || base.key === changeKey) return;
-    base.key = changeKey;
-    if (timerRef.current) return;
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      const key = idsKey;
-      void fetchBatch<T>(endpoint, key, new AbortController().signal).then((map) => {
-        if (map && baseRef.current?.idsKey === key) setState({ key, map });
-      });
-    }, SESSION_BATCH_REFRESH_MS);
-  }, [endpoint, idsKey, changeKey]);
-
-  return idsKey && state.key === idsKey ? state.map : (EMPTY as Record<string, T>);
+  // 값은 세션 id 마다 하나라 목록이 바뀌어도 맞다 — 새 세션이 하나 생길 때마다 모든 행의 칩이 꺼졌다 켜지지 않게 그대로 둔다.
+  return idsKey ? map : (EMPTY as Record<string, T>);
 }
 
 const EMPTY: Record<string, never> = {};

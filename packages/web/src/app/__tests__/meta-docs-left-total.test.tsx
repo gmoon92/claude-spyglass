@@ -29,7 +29,7 @@ beforeEach(() => {
       : { success: true, data: [] };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof fetch;
-  useAppStore.setState({ selectedProject: null, selectedSession: null, rightView: 'default', metaSubTab: 'docs' });
+  useAppStore.setState({ selectedProject: null, selectedSession: null, rightView: 'default', metaSubTab: 'docs', activeRange: null });
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -52,6 +52,41 @@ describe("왼쪽 '전체' 행 수", () => {
     await flush();
     expect(globalTotal()).toBe('3');
     await act(async () => { useAppStore.setState({ selectedProject: '__global__' }); });
+    await flush();
+    expect(globalTotal()).toBe('3');
+  });
+});
+
+describe('왼쪽 목록과 문서 표 받기', () => {
+  const reply = (data: unknown): Response => new Response(JSON.stringify({ success: true, data }), { status: 200 });
+
+  it('프로젝트 목록은 /api/projects 로 받고 무거운 /api/dashboard 는 부르지 않는다', async () => {
+    const paths: string[] = [];
+    useAppStore.setState({ activeRange: { type: 'preset', value: '7d' } });
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const u = new URL(String(input), 'http://x');
+      paths.push(u.pathname + u.search);
+      return reply(u.pathname === '/api/projects' ? [{ project_name: 'evidence', total_tokens: 1, active_count: 0 }] : []);
+    }) as unknown as typeof fetch;
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/docs']}><MetaDocsLayout /></MemoryRouter>); });
+    await flush();
+    expect(container.querySelector('tr[data-project="evidence"]')).not.toBeNull();
+    expect(paths.filter((p) => p.startsWith('/api/projects'))).toEqual(['/api/projects']); // 고른 기간과 무관한 전체 목록
+    expect(paths.some((p) => p.startsWith('/api/dashboard'))).toBe(false);
+  });
+
+  it('왼쪽 수에 쓰는 전체 카탈로그가 늦어도 고른 프로젝트의 문서 표를 먼저 그린다', async () => {
+    let releaseAll: (r: Response) => void = () => {};
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const u = new URL(String(input), 'http://x');
+      if (u.pathname !== '/api/meta-docs') return reply([]);
+      return u.searchParams.get('project') ? reply(EVIDENCE) : new Promise<Response>((r) => { releaseAll = r; });
+    }) as unknown as typeof fetch;
+    useAppStore.setState({ selectedProject: 'p' });
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/docs']}><MetaDocsLayout /></MemoryRouter>); });
+    await flush();
+    expect(container.querySelectorAll('.meta-docs-catalog-area tbody tr')).toHaveLength(2);
+    await act(async () => { releaseAll(reply(ALL)); });
     await flush();
     expect(globalTotal()).toBe('3');
   });

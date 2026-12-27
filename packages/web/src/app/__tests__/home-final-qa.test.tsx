@@ -4,7 +4,7 @@
  *  - F1: 직접 지정 12-10~12-14 를 고르면 트리거·카드 머리(rangeLabel)가 「2026-12-09 ~ 2026-12-14」 로 하루 앞섰다.
  *        formatCustomRange 가 toISOString()(UTC)이라 KST 로컬 00:00 이 전날로 보였다 → 로컬 날짜.
  *  - F4: 「지금 볼 것」 활동 중 줄이 div 라 눌러도 아무 일이 없었다 → 다른 줄처럼 누르면 세션 화면(/sessions).
- *  - F2: 「자세히」 머리 원 토큰(/api/usage/today tokens)과 펼친 「토큰 오늘」 합계(/api/dashboard 오늘 totalTokens)가
+ *  - F2: 「자세히」 머리 원 토큰(/api/usage/today tokens)과 펼친 「토큰 오늘」 합계(/api/home/summary 오늘 totalTokens)가
  *        같은 패널에서 달랐다 → 머리도 합계와 같은 값·같은 반올림.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -81,11 +81,10 @@ describe('F2 자세히 머리 원 토큰 = 펼친 토큰 합계', () => {
       return { weight: 1200, tokens: 495_900_000, typical_weight: null, ratio: null, days_of_history: 1, as_of: NOW, day_start: NOW,
         days: [{ day_start: NOW - 3_600_000, weight: 1200 }], top_sessions: [] };
     }
-    if (url.startsWith('/api/dashboard')) {
-      return { summary: { totalSessions: 1, totalRequests: 42, totalTokens: 495_600_000, activeSessions: 1, avgDurationMs: 100,
-        p95DurationMs: 3610, errorRate: 0.0161, tokensEstimated: false,
-        tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 7_400_000, cacheRead: 487_400_000 } },
-        requests: null, projects: [], types: [], tools: [], active: [], sessions: {} };
+    if (url.startsWith('/api/home/summary')) {
+      return { recent: { totalRequests: 42, p95DurationMs: 3610, errorRate: 0.0161 },
+        today: { totalTokens: 495_600_000, tokensEstimated: false,
+          tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 7_400_000, cacheRead: 487_400_000 } } };
     }
     if (url.startsWith('/api/stats/cache')) return { hitRate: 0.9, cacheReadTokens: 1, cacheCreationTokens: 1 };
     return [];

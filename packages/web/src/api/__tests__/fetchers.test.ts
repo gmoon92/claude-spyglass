@@ -22,6 +22,7 @@
  * @see packages/web/src/schema/api-schema.ts (P1-07 Zod 재사용)
  * @see packages/web/docs/react-migration/_panel/dependency-safety.md §5 위험 #1
  */
+import { packSources } from '../../../../types/src/packed-strings';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -186,6 +187,7 @@ describe('fetchAllSessions (api.js:344 데이터 역전)', () => {
     expect(list).toHaveLength(2);
     expect(list[0].id).toBe('s1');
     expect(list[0].project_name).toBe('p1');
+    expect(calls[0].url).toContain('payload=0'); // 첫 프롬프트 원문은 화면이 쓰지 않는다
   });
 
   it('HTTP 실패 → 빈 배열 폴백', async () => {
@@ -199,6 +201,7 @@ describe('fetchSessionsByProject (api.js:364 데이터 역전)', () => {
     responder = () => ({ data: [validSession()] });
     const list = await fetchSessionsByProject('my proj');
     expect(calls[0].url).toContain('/api/projects/my%20proj/sessions');
+    expect(calls[0].url).toContain('payload=0');
     expect(list).toHaveLength(1);
   });
 
@@ -372,6 +375,14 @@ describe('fetchMetaDocs (meta-docs-view.js:460 데이터 역전)', () => {
     responder = () => ({ data: [] });
     await fetchMetaDocs();
     expect(calls[0].url).toContain('group=name');
+  });
+
+  it('줄인 모양(shape=packed)으로 받아 정의 위치를 원래 모양으로 푼다', async () => {
+    const sources = [{ id: 1, source: 'projectSettings', source_root: '/a', file_path: '/a/.claude/skills/x/SKILL.md', deleted_at: null }];
+    const packed = packSources([{ id: 1, name: 'x', type: 'skill', sources }]);
+    responder = () => ({ data: packed.rows, meta: { total: 1, strings: packed.strings } });
+    expect(await fetchMetaDocs()).toEqual([{ id: 1, name: 'x', type: 'skill', sources }]);
+    expect(calls[0].url).toContain('shape=packed');
   });
 
   it('project 인자 → ?project= 부착(meta-docs-project-filter-parity)', async () => {

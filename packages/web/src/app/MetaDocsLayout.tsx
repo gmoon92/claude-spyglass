@@ -11,7 +11,7 @@
 //
 // 결선:
 //   - 카탈로그 population: 마운트/프로젝트 변경 시 fetchMetaDocs(project) → rows. SSR effect 미발화 → 빈 결정적 렌더.
-//   - 좌측 패널(left-panel): browse 와 동형 Sidebar 를 isMetaMode=true 로. projects 는 fetchDashboard 시드,
+//   - 좌측 패널(left-panel): browse 와 동형 Sidebar 를 isMetaMode=true 로. projects 는 use-projects(세션 화면과 같은 GET /api/projects),
 //     metaCounts 는 카탈로그 rows 에서 동기 계산(원본 pushLeftCounts:580 동치 — source_root basename 그룹핑).
 //   - 서브탭(docs/tools): app-store.metaSubTab SSoT. 탭 클릭 → setMetaSubTab. tools 본문은 hidden 토글(원본 applyMetaSubTab).
 //   - 카탈로그 컨트롤(type/display/includeDeleted/sort/search/activeRow)은 레이아웃 로컬 상태(원본 모듈 state 동치).
@@ -73,13 +73,15 @@ import {
   type ToolStatsSortKey,
   type SortDir as ToolSortDir,
 } from '../features/dashboard/tool-stats-sort';
-import { MetaProjectList, type ProjectLike, type MetaCounts } from '../features/browse/Sidebar';
+import { MetaProjectList, type MetaCounts } from '../features/browse/Sidebar';
 import { useAppStore } from '../stores/app-store';
 import type { PresetValue } from '../stores/app-store';
 import { useSSEStore } from '../stores/sse-store';
-import { deriveBrowseData } from './browse-data';
+import { useProjects } from './browse/use-projects';
 import { rangeToParams } from './compute-range';
-import { fetchMetaDocs, fetchDashboard } from '../api/fetchers';
+import { fetchMetaDocs } from '../api/fetchers';
+import { useLivePace } from '../lib/live-pace';
+import { readRereadingStale } from '../lib/reread-stale';
 import { DateRangeDropdown } from '../components/DateRangeDropdown';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { LangSwitcher } from '../components/LangSwitcher';
@@ -156,6 +158,9 @@ function MetaCatalogColResize({ tableRef }: { tableRef: RefObject<HTMLTableEleme
 /** [도구] 탭 주소(App 라우트 '/docs/*' 안 — 문서 상세 /docs/:id 는 숫자라 겹치지 않는다, docIdFromPath). */
 const TOOLS_PATH = `${ROUTE_PATHS.metadocs}/tools`;
 
+/** 카탈로그를 새 기록에 맞춰 다시 읽는 가장 짧은 간격. */
+const CATALOG_MIN_GAP_MS = 10_000;
+
 export function MetaDocsLayout(): ReactElement {
   // i18n — react-i18next 단일 경로. 자식 컴포넌트는 각자 useTranslation 으로 직접 구독한다(무전역).
   //   본 셸은 자기 JSX(프로젝트 테이블 헤더·탭 라벨·검색 placeholder 등)에서만 t 를 직접 쓴다. reload 불요.
@@ -185,9 +190,8 @@ export function MetaDocsLayout(): ReactElement {
   const [rows, setRows] = useState<MetaDocRow[]>([]);
   // 왼쪽 프로젝트 표 수의 근거 — 프로젝트 없이 받은 전체 카탈로그. rows 는 고른 프로젝트로 좁혀 받으므로 그걸로 세면
   //   프로젝트를 골랐다 '전체'로 돌아와도 그 프로젝트 값이 남았다(5.0.1 디자이너 3 대조 #7). allKey = 받은 조건(기간·삭제 포함·동기화).
-  const [allRows, setAllRows] = useState<MetaDocRow[]>([]);
+  const [allRows, setAllRows] = useState<MetaDocRow[] | null>(null);
   const allKeyRef = useRef<string | null>(null);
-  const [projects, setProjects] = useState<ProjectLike[]>([]);
   // 카탈로그 fetch 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지).
   // 첫 렌더부터 불러오는 중 — false 로 시작하면 effect 전 한 프레임 동안 왼쪽 칩이 0 으로 보인다(검증 DH-5).
   const [catalogLoading, setCatalogLoading] = useState(true);
@@ -220,6 +224,8 @@ export function MetaDocsLayout(): ReactElement {
   //   syncing 은 in-flight 동안 버튼 disabled + .is-loading(스피너) 표시(레거시 runRefresh 의 disabled/is-loading 동치).
   const [refreshKey, setRefreshKey] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  // 왼쪽 프로젝트 목록 — 기간과 무관하게 전체(null)로 받는다. 예전엔 목록만 쓰려고 홈 숫자 묶음(/api/dashboard, 전체 기간)을 불렀다.
+  const { projects } = useProjects(null, resyncs + refreshKey);
 
   // tools 탭 도구 통계 — null=미로드(빈 매트릭스). 정렬은 컨트롤드(원본 tool-stats.js 전역 폐기).
   const [toolStats, setToolStats] = useState<ToolStatRow[] | null>(null);
@@ -275,7 +281,8 @@ export function MetaDocsLayout(): ReactElement {
 
   // 좌측 카운트 — 전체 카탈로그(프로젝트/type 필터 전) 기준. 이름당 1행이라도 정의가 있는 경로마다 센다
   //   (countMetaDocsByProject — 우측 필터와 같은 위치 판정, project-filter SSoT).
-  const metaCounts: MetaCounts = useMemo(() => countMetaDocsByProject(allRows), [allRows]);
+  //   전체를 아직 못 받았으면 null — 왼쪽 수를 비워 둔다(프로젝트 목록이 먼저 와서 모두 0 으로 보였다).
+  const metaCounts: MetaCounts | null = useMemo(() => (allRows ? countMetaDocsByProject(allRows) : null), [allRows]);
 
   // orphan(미등록 호출) 필터 노출 여부 — 전체 카탈로그 기준 orphan 0건이면 버튼 숨김(UI 노이즈 제거).
   //   단 현재 orphan 필터가 활성이면 0건이어도 유지해 사용자가 필터를 빠져나올 수 있게 한다.
@@ -351,6 +358,10 @@ export function MetaDocsLayout(): ReactElement {
     [typeFiltered, display],
   );
 
+  const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
+  const live = useLivePace(feedHeadId, '', CATALOG_MIN_GAP_MS);
+  const beginRead = live.begin;
+
   // 카탈로그 population — 프로젝트 변경/동기화 클릭(refreshKey) 시 재조회(전체 기간).
   //   SSR 미발화 → 빈 rows 결정적 렌더. refreshKey 증가도 본 effect 를 재실행해 카탈로그를 재조회한다
   //   (원본 runRefresh→loadMetaDocsLibrary 동치 — 재스캔 결과를 카탈로그/좌측 카운트에 반영).
@@ -361,21 +372,23 @@ export function MetaDocsLayout(): ReactElement {
     (async () => {
       const range = rangeToParams(activeRange);
       const allKey = JSON.stringify([refreshKey, activeRange, includeDeleted]);
-      // 프로젝트를 골랐고 같은 조건의 전체 카탈로그가 없을 때만 전체를 한 번 더 받는다(왼쪽 수).
-      const needAll = selectedProject != null && allKeyRef.current !== allKey;
-      const [list, dashboard, all] = await Promise.all([
-        fetchMetaDocs({ project: selectedProject, range, includeDeleted, signal }),
-        fetchDashboard({}, signal),
-        needAll ? fetchMetaDocs({ project: null, range, includeDeleted, signal }) : Promise.resolve(null),
-      ]);
+      // 프로젝트를 골랐고 같은 조건의 전체 카탈로그가 없을 때만 전체를 한 번 더 받는다(왼쪽 수). 표는 그것을 기다리지 않는다.
+      const whole = selectedProject == null || selectedProject === GLOBAL_PROJECT_KEY;
+      const keepAll = (list: unknown): void => {
+        if (signal.aborted) return;
+        setAllRows(list as MetaDocRow[]);
+        allKeyRef.current = allKey;
+      };
+      const all = !whole && allKeyRef.current !== allKey ? fetchMetaDocs({ project: null, range, includeDeleted, signal }).then(keepAll) : null;
+      const answered = beginRead(signal);
+      const list = await fetchMetaDocs({ project: selectedProject, range, includeDeleted, signal });
+      answered();
       if (signal.aborted) return;
       setRows(list as unknown as MetaDocRow[]);
-      if (selectedProject == null || all) {
-        setAllRows((selectedProject == null ? list : all) as unknown as MetaDocRow[]);
-        allKeyRef.current = allKey;
-      }
-      setProjects(deriveBrowseData(dashboard).projects);
+      setCatalogLoading(false);
+      if (whole) keepAll(list);
       setActiveRow(null); // 프로젝트 변경 시 자동 첫 행 중심으로 리셋.
+      await all;
     })()
       .catch(() => {
         /* silent — fetcher 가 이미 안전 폴백([]/null). 빈 카탈로그 유지(원본 silent catch 동치). */
@@ -387,65 +400,47 @@ export function MetaDocsLayout(): ReactElement {
         }
       });
     return () => ctrl.abort();
-  }, [selectedProject, refreshKey, activeRange, includeDeleted]);
+  }, [beginRead, selectedProject, refreshKey, activeRange, includeDeleted]);
 
   // 에이전트 실제 모델(F4) — 카탈로그와 같은 프로젝트·기간·동기화 시점으로 조회. 칩은 보조 정보라 실패는 조용히 숨긴다.
   useEffect(() => {
     const ctrl = new AbortController();
     const range = rangeToParams(activeRange);
-    fetchSubagentModels({ project: selectedProject, from: range.from, to: range.to, signal: ctrl.signal })
-      .then((list) => {
-        if (ctrl.signal.aborted) return;
+    void readRereadingStale(
+      (onNote) => fetchSubagentModels({ project: selectedProject, from: range.from, to: range.to, signal: ctrl.signal, onNote }),
+      (list) => {
         setAgentModels(summarizeAgentModels(list));
         setAgentTokens(summarizeAgentTokens(list));
-      })
-      .catch(() => {
-        /* silent — fetcher 가 이미 [] 안전 폴백 */
-      });
+      },
+      ctrl.signal,
+    );
     return () => ctrl.abort();
   }, [selectedProject, refreshKey, activeRange]);
 
   // ── 카탈로그/랭킹 SSE 라이브 갱신(BrowseLayout 차트 라이브 갱신:417 선례 차용) ──
-  //   진행 중 새 도구 호출이 SSE(new_request)로 도착하면(feed prepend) 카탈로그 rows 를 디바운스 재조회한다.
+  //   진행 중 새 도구 호출이 SSE(new_request)로 도착하면(feed prepend) 카탈로그 rows 를 간격을 두고 재조회한다.
   //   rows 는 좌측 behavior 랭킹 mini-bar(MetaDocsBehaviorBars) + 요약 카드 + 카탈로그 테이블의 공통 입력이라
   //   재조회 한 번으로 invocations 집계가 모두 라이브 반영된다. 집계 SSoT 는 서버(listMetaDocsWithUsage, project
   //   스코프)이므로 클라이언트는 재계산하지 않고 재조회만 한다(파생 중복 방지).
-  //   activeRow 는 리셋하지 않는다(프로젝트/동기화 effect 와 달리 사용자의 flow 선택을 보존). feedHeadId 가드로
-  //   초기 빈 feed 중복 fetch 회피(첫 SSE 부터 작동). SSE 버스트 합치기 — 1.5s 디바운스(차트 선례와 동일).
-  const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
-  // SSE 재조회 leading-throttle — 직전 라이브 재조회 시각. 듬성한 도구 호출(예: 14s·34s 간격)에서는
-  //   1.5s 디바운스가 전혀 합쳐지지 않아 매 호출이 1:1 로 47KB 카탈로그를 재조회하던 비용을 상한한다.
-  const lastSseFetchRef = useRef(0);
+  //   activeRow 는 리셋하지 않는다(프로젝트/동기화 effect 와 달리 사용자의 flow 선택을 보존). 간격은
+  //   lib/live-pace 가 정한다.
+  // 도구 호출은 듬성하게도 이어지므로 가장 짧은 간격을 10초로 둔다(가려진 창에서는 쉰다).
+  const liveSeen = useRef(`${live.tick}|${resyncs}`);
   useEffect(() => {
-    if (!feedHeadId && resyncs === 0) return undefined;
-    // 백그라운드 탭(사용자가 보고 있지 않음)에서는 라이브 갱신 스킵 — 다시 포커스되면 feedHeadId
-    //   변동으로 자연 재발화. 보이지 않는 화면을 위해 7GB DB 집계를 돌리지 않는다.
-    const doc = (globalThis as { document?: Document }).document;
-    if (doc && doc.hidden) return undefined;
+    const now = `${live.tick}|${resyncs}`;
+    if (liveSeen.current === now) return undefined; // 조건이 바뀐 것은 위 effect 가 읽는다
+    liveSeen.current = now;
     const ctrl = new AbortController();
     const { signal } = ctrl;
-    // 디바운스(버스트 합치기 1.5s) + leading throttle(최소 간격 10s 보장). 둘 중 큰 지연을 적용해
-    //   연속 호출이든 듬성한 호출이든 재조회 빈도에 상한을 둔다.
-    const MIN_INTERVAL_MS = 10_000;
-    const sinceLast = Date.now() - lastSseFetchRef.current;
-    const delay = Math.max(1500, MIN_INTERVAL_MS - sinceLast);
-    const id = setTimeout(() => {
-      lastSseFetchRef.current = Date.now();
-      fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), includeDeleted, signal })
-        .then((list) => {
-          if (signal.aborted) return;
-          setRows(list as unknown as MetaDocRow[]);
-          if (selectedProject == null) setAllRows(list as unknown as MetaDocRow[]); // 전체를 받은 때만 왼쪽 수도 갱신
-        })
-        .catch(() => {
-          /* silent — fetcher 안전 폴백([]). 랭킹/카탈로그는 직전 값 유지. */
-        });
-    }, delay);
-    return () => {
-      clearTimeout(id);
-      ctrl.abort();
-    };
-  }, [feedHeadId, resyncs, selectedProject, activeRange, includeDeleted]);
+    const answered = beginRead(signal);
+    void fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), includeDeleted, signal }).then((list) => {
+      answered();
+      if (signal.aborted || list.length === 0) return; // 실패(빈 배열)면 보던 표를 둔다
+      setRows(list as unknown as MetaDocRow[]);
+      if (selectedProject == null) setAllRows(list as unknown as MetaDocRow[]); // 전체를 받은 때만 왼쪽 수도 갱신
+    });
+    return () => ctrl.abort();
+  }, [live.tick, beginRead, resyncs, selectedProject, activeRange, includeDeleted]);
 
   // tools 탭 도구 통계 population — 원본 tool-stats.js loadProjectToolStats(view.js:311 onActivate).
   //   탭 진입('tools') / 프로젝트 변경 시 재조회(전체 기간 — 카탈로그 fetch 와 동형, range 미부착).

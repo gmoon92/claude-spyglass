@@ -2,7 +2,7 @@
  * home-session-split.test.tsx — 홈과 세션 화면을 가른 뒤 지켜야 할 것(5.2 4a-1, 개발 주의점 D1·D11, 컨펌 K2)
  *
  * 재현한 문제(나누기 전 BrowseLayout 하나가 '/'·'/sessions/:id' 를 함께 그렸다):
- *  - 세션 상세로 바로 들어가도 홈 조회(/api/dashboard·stats/cache·model-usage·usage/today·requests·지금 볼 것)가 돌았다.
+ *  - 세션 상세로 바로 들어가도 홈 조회(/api/home/summary·stats/cache·model-usage·usage/today·requests·지금 볼 것)가 돌았다.
  *  - 상세를 닫으면(← · Esc) 세션 목록이 아니라 홈(/)으로 갔다.
  *  - 홈 진입 때 지금 볼 것이 활동 중·막힌 곳을 두 번 읽었다(세션 시드가 도착하며 다시 읽기 신호가 바뀜).
  *  - 홈 숫자가 왼쪽 프로젝트 선택을 따라 좁혀졌다(K2: 홈은 늘 모든 프로젝트).
@@ -58,10 +58,7 @@ function stubFetch(): void {
     const project = searchParams.get('project');
     if (pathname === '/api/status') return json(statusWithRecords());
     let data: unknown = [];
-    if (pathname === '/api/dashboard') data = {
-      summary: { totalSessions: 2, totalRequests: 0, totalTokens: 0, activeSessions: 0, avgDurationMs: null, p95DurationMs: null, errorRate: null },
-      requests: null, projects: PROJECTS, types: [], tools: [], active: [], sessions: {},
-    };
+    if (pathname === '/api/home/summary') data = { recent: { totalRequests: 0, p95DurationMs: null, errorRate: null }, today: { totalTokens: 0, tokensEstimated: false, tokenBreakdown: {} } };
     else if (pathname === '/api/projects') data = PROJECTS;
     else if (pathname === '/api/sessions') data = SESSIONS;
     else if (pathname === '/api/sessions/active') data = [SESSIONS[0]];
@@ -146,7 +143,7 @@ describe('세션 상세 직접 진입 — 홈 조회가 돌지 않는다(숨은 
   it('/sessions/:id 로 바로 들어오면 홈 숫자·최근 요청 표·지금 볼 것을 읽지 않는다', async () => {
     await mount('/sessions/a1');
     expect(where).toBe('/sessions/a1');
-    for (const p of ['/api/dashboard', '/api/stats/cache', '/api/metrics/model-usage', '/api/usage/today', '/api/requests', '/api/sessions/active']) {
+    for (const p of ['/api/home/summary', '/api/stats/cache', '/api/metrics/model-usage', '/api/usage/today', '/api/requests', '/api/sessions/active']) {
       expect([p, count(p)]).toEqual([p, 0]);
     }
     expect(pulseFriction()).toBe(0);
@@ -214,7 +211,7 @@ describe('홈은 늘 모든 프로젝트(K2·D11) — 프로젝트 선택은 세
     act(() => go('/'));
     await flush();
     expect(where).toBe('/');
-    for (const p of ['/api/dashboard', '/api/stats/cache', '/api/usage/today']) {
+    for (const p of ['/api/home/summary', '/api/stats/cache', '/api/usage/today']) {
       const seen = projectOf(p);
       expect([p, seen.length > 0]).toEqual([p, true]);
       expect([p, seen.every((x) => x === null)]).toEqual([p, true]);

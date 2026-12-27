@@ -13,7 +13,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { useSSEStore, initialSSEState } from '../../../stores/sse-store';
 import type { NewProxyRequestEvent } from '../../../schema/sse-schema';
 import { buildContextDonut, isAwaitingPostCompact } from '../../dashboard/detail-chart-data';
-import { useSessionLoad, SESSION_ANOMALY_REFRESH_MS, type SessionAnomalies } from '../detail-view';
+import { useSessionLoad, type SessionAnomalies } from '../detail-view';
+import { MIN_GAP_MS } from '../../../lib/live-pace';
 import { ensureDom } from '../../../test-support/ensure-dom';
 
 let container: HTMLElement;
@@ -75,7 +76,7 @@ describe('useSessionLoad — 실시간 다시 받기', () => {
       useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'p2'));
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect((received.at(-1)?.contextSaturation as { latest_pct: number }).latest_pct).toBe(0.02);
@@ -83,7 +84,7 @@ describe('useSessionLoad — 실시간 다시 받기', () => {
 
   it('다른 세션의 proxy 요청에는 반응하지 않는다', async () => {
     act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('other', 'p9')); });
-    act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -92,7 +93,7 @@ describe('useSessionLoad — 실시간 다시 받기', () => {
     act(() => {
       useSSEStore.getState().applySessionUpdate({ session_id: 's1', action: 'compacting' });
     });
-    act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -104,7 +105,7 @@ describe('useSessionLoad — 실시간 다시 받기', () => {
     fetchMock.mockImplementationOnce(async () =>
       sat({ latest_context_tokens: 965_923, latest_pct: 0.966, awaiting_post_compact: true }));
     act(() => { useSSEStore.getState().applySessionUpdate({ session_id: 's1', action: 'compacting' }); });
-    act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     const waiting = received.at(-1)!.contextSaturation;
     expect(isAwaitingPostCompact(waiting)).toBe(true);
@@ -113,7 +114,7 @@ describe('useSessionLoad — 실시간 다시 받기', () => {
     fetchMock.mockImplementationOnce(async () =>
       sat({ latest_context_tokens: 67_217, latest_pct: 0.067217, awaiting_post_compact: false }));
     act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'after-compact')); });
-    act(() => { vi.advanceTimersByTime(SESSION_ANOMALY_REFRESH_MS); });
+    act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
     const after = received.at(-1)!.contextSaturation;
     expect(isAwaitingPostCompact(after)).toBe(false);

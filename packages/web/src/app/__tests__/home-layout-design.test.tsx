@@ -33,11 +33,10 @@ function respond(url: string): unknown {
     return { weight: 1200, tokens: 26_000_000, typical_weight: null, ratio: null, days_of_history: 1, as_of: NOW, day_start: NOW,
       days: [{ day_start: NOW - 3_600_000, weight: 1200 }], top_sessions: [] };
   }
-  if (url.startsWith('/api/dashboard')) {
-    return { summary: { totalSessions: 1, totalRequests: 42, totalTokens: 27_100_000, activeSessions: 1, avgDurationMs: 100,
-      p95DurationMs: 3610, errorRate: 0.0161, tokensEstimated: false,
-      tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 1_900_000, cacheRead: 24_400_000 } },
-      requests: null, projects: [], types: [], tools: [], active: [], sessions: {} };
+  if (url.startsWith('/api/home/summary')) {
+    return { recent: { totalRequests: 42, p95DurationMs: 3610, errorRate: 0.0161 },
+      today: { totalTokens: 27_100_000, tokensEstimated: false,
+        tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 1_900_000, cacheRead: 24_400_000 } } };
   }
   if (url.startsWith('/api/stats/cache')) return { hitRate: 0.9, cacheReadTokens: 24_400_000, cacheCreationTokens: 1_900_000 };
   if (url.startsWith('/api/requests/top')) {
@@ -107,23 +106,23 @@ describe('홈 — 시안 배치(4b-3)', () => {
 
   it('기간 단추는 기간을 따르는 조회만 다시 읽는다 — 최근 30분·오늘 조회는 그대로(B1·D2)', async () => {
     await mount();
-    const before = { dash: count('/api/dashboard'), cache: count('/api/stats/cache'), top: count('/api/requests/top'),
+    const before = { dash: count('/api/home/summary'), cache: count('/api/stats/cache'), top: count('/api/requests/top'),
       model: count('/api/metrics/model-usage'), sess: count('/api/usage/top-sessions') };
-    expect(before.dash).toBe(2); // 최근 30분 + 오늘
+    expect(before.dash).toBe(1); // 최근 30분 + 오늘을 한 번에
+    expect(count('/api/dashboard')).toBe(0); // 숫자 몇 개를 얻으려고 대시보드 전체를 부르지 않는다(5.3.2)
     await act(async () => { $('[data-period="7d"]')!.click(); });
     await settle();
     expect(useAppStore.getState().activeRange).toEqual({ type: 'preset', value: '7d' });
     expect($('[data-period="7d"]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(count('/api/dashboard')).toBe(before.dash);
+    expect(count('/api/home/summary')).toBe(before.dash);
     expect(count('/api/stats/cache')).toBe(before.cache);
     expect(count('/api/requests/top')).toBe(before.top + 1);
     expect(count('/api/metrics/model-usage')).toBe(before.model + 1);
     expect(count('/api/usage/top-sessions')).toBe(before.sess + 1);
-    // 최근 30분 조회는 from 이 지금-30분 근처, 오늘 조회는 자정.
-    const dash = urls.filter((u) => u.startsWith('/api/dashboard')).map((u) => Number(new URL(u, 'http://x').searchParams.get('from')));
+    // 오늘의 시작은 이 컴퓨터의 자정이다.
+    const dash = urls.filter((u) => u.startsWith('/api/home/summary')).map((u) => Number(new URL(u, 'http://x').searchParams.get('today')));
     const midnight = new Date(NOW); midnight.setHours(0, 0, 0, 0);
-    expect(dash).toContain(midnight.getTime());
-    expect(dash.some((f) => Math.abs(f - (NOW - 30 * 60_000)) < 60_000)).toBe(true);
+    expect(dash).toEqual([midnight.getTime()]);
   });
 
   it('「자세히」 세 칸 — 요청·토큰·토큰 많이 쓴 요청, 캐시 적중률·원 토큰은 「자세히」 밖에 없다(D3)', async () => {

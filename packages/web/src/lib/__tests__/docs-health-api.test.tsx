@@ -23,6 +23,7 @@ import {
   type DocsHealthState,
   type DocsHealthQuery,
 } from '../docs-health-api';
+import { packHealthDocs } from '../../../../types/src/packed-strings';
 import { mergedData, ruleOnlyData, docsHealthEnvelope, FIXTURE_FROM, FIXTURE_TO } from '../../test-support/docs-health-fixture';
 import { ensureDom } from '../../test-support/ensure-dom';
 
@@ -225,11 +226,18 @@ describe('fetchDocsHealth', () => {
     expect(u.searchParams.get('project')).toBe('hub');
   });
 
-  it('전체(null·전역 키)와 기간 없음은 쿼리를 붙이지 않는다 — 서버 기본 30일', async () => {
+  it('줄인 모양(shape=packed)으로 받아 풀면 옛 모양과 같은 값이다', async () => {
+    const raw = mergedData();
+    mockFetch(() => ok({ ...raw, docs: packHealthDocs(raw.docs as Parameters<typeof packHealthDocs>[0]) }));
+    expect(await fetchDocsHealth({})).toEqual(parseDocsHealth(raw));
+    expect(new URL(urls[0], 'http://x').searchParams.get('shape')).toBe('packed');
+  });
+
+  it('전체(null·전역 키)와 기간 없음은 기간·프로젝트를 붙이지 않는다 — 서버 기본 30일', async () => {
     mockFetch(() => ok());
     await fetchDocsHealth({ project: null });
     await fetchDocsHealth({ project: '__global__' });
-    expect(urls.map((u) => new URL(u, 'http://x').search)).toEqual(['', '']);
+    expect(urls.map((u) => new URL(u, 'http://x').search)).toEqual(['?shape=packed', '?shape=packed']);
   });
 
   it('HTTP 오류·success:false·모양 틀림·네트워크 오류는 null', async () => {

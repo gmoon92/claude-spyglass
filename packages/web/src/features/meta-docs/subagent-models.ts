@@ -13,6 +13,7 @@
  *
  * @module features/meta-docs/subagent-models
  */
+import { noteAnswer, noteBusy, type OnNote } from '../../lib/reread-stale';
 import { z } from 'zod';
 import { ApiListEnvelopeSchema, parseApiEnvelope } from '../../schema/api-schema';
 
@@ -39,6 +40,7 @@ export interface FetchSubagentModelsParams {
   from?: number;
   to?: number;
   signal?: AbortSignal;
+  onNote?: OnNote;
 }
 
 /** GET /api/stats/subagents — 실패(HTTP·형식·중단)는 []. */
@@ -52,11 +54,16 @@ export async function fetchSubagentModels(params: FetchSubagentModelsParams): Pr
     const res = await fetch(`/api/stats/subagents${qs ? `?${qs}` : ''}`, {
       signal: params.signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     });
-    if (!res.ok) return [];
+    if (!res.ok) {
+      await noteBusy(res, params.onNote);
+      return [];
+    }
+    const json: unknown = await res.json();
     const parsed = parseApiEnvelope<{ data: SubagentUsageRow[] }>(
       SubagentUsageEnvelope as z.ZodType<{ data: SubagentUsageRow[] }>,
-      (await res.json()) as unknown,
+      json,
     );
+    if (parsed.ok) noteAnswer(json, params.onNote);
     return parsed.ok && parsed.data ? parsed.data.data : [];
   } catch {
     return [];

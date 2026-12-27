@@ -19,10 +19,9 @@ function stubFetch(): void {
   globalThis.fetch = vi.fn(async (u: unknown) => {
     const url = String(u);
     let data: unknown = [];
-    if (url.includes('/api/dashboard')) data = {
-      summary: { totalSessions: 1, totalRequests: 0, totalTokens: 27_100_000, activeSessions: 0, avgDurationMs: null, p95DurationMs: null, errorRate: null,
-        tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 1_900_000, cacheRead: 24_400_000 } },
-      requests: null, projects: [], types: [], tools: [], active: [], sessions: {},
+    if (url.includes('/api/home/summary')) data = {
+      recent: { totalRequests: 0, p95DurationMs: null, errorRate: null },
+      today: { totalTokens: 27_100_000, tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 1_900_000, cacheRead: 24_400_000 } },
     };
     else if (url.includes('/api/usage/today')) data = {
       weight: 1200, tokens: 27_100_000, typical_weight: null, ratio: null, days_of_history: 3, as_of: NOW, day_start: NOW - 3_600_000,

@@ -125,6 +125,8 @@ interface DetailViewProps {
   totalTokens?: number | null;
   /** 필터 결과 턴 목록. */
   turns: TurnLike[];
+  /** 턴을 아직 받지 못함 — 목록 자리에 불러오는 중을 그린다. */
+  loading?: boolean;
   /** 현재 활성 턴 ID. */
   activeTurnId: string | null;
   /** 활성 턴(log-pane tbody). 미지정이면 turns 에서 activeTurnId 로 탐색. */
@@ -152,6 +154,7 @@ export function DetailView({
   onShowRequests,
   totalTokens = 0,
   turns,
+  loading = false,
   activeTurnId,
   activeTurn,
   prologue = null,
@@ -176,6 +179,7 @@ export function DetailView({
       sessionId={sessionId}
       onShowRequests={onShowRequests}
       turns={turns as never}
+      loading={loading}
       activeTurnId={activeTurnId}
       sessionTotalTokens={sessionTotalTokens}
       prologue={prologue}
