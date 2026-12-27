@@ -129,3 +129,5 @@ export { BUILTIN_AGENTS, BUILTIN_SKILLS, isExternalDocName } from './external-do
 export { keepNewReminderBlocks } from './system-reminder';
 // 사람 글에 붙은 도구 알림 걷기 — 출처 분류·매칭(server)과 판정 발췌(storage) 공용(단일 출처)
 export { ORCA_NUDGE_RE, stripToolNotices } from './tool-notices';
+// 문서 건강 계산 제한 시간 — Worker 제한(server)과 화면 대기(web) 공용(단일 출처)
+export { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from './docs-health';

@@ -13,11 +13,11 @@
  * 계약(서버 담당): cases = 매칭(dev-server), verdicts = 판정 저장(메타), effect·projects = release CI.
  *   서버는 판정을 (turn_id, 문서 종류, 문서 이름)으로 저장하고 요청의 doc_id 를 그 키로 바꾼다 — 웹은 doc_id 만 보낸다.
  *
- * 의존성: fetch, ./docs-health-api(RATE_MIN_CASES·DocsHealthQuery). 화면과 무관하다.
+ * 의존성: fetch, ./docs-health-api(COMPUTING_GIVE_UP_MS·RATE_MIN_CASES·DocsHealthQuery). 화면과 무관하다.
  * 호출 흐름: 문서 건강 상세 패널(features/docs-health/judge) → useDocCases·fetchDocEffect·fetchDocProjects → parse*
  *   → caseRate·effectComparable 로 숫자를 고른다. 판정 단추 → saveVerdict(되돌리기 → deleteVerdict) → 다시 읽기.
  */
-import { RATE_MIN_CASES, type DocsHealthQuery } from './docs-health-api';
+import { COMPUTING_GIVE_UP_MS, RATE_MIN_CASES, type DocsHealthQuery } from './docs-health-api';
 
 const GLOBAL_PROJECT_KEY = '__global__';
 const VERDICTS_PATH = '/api/docs-health/verdicts';
@@ -332,10 +332,9 @@ function docUrl(docId: number, tail: string, q: DocsHealthQuery): string {
 }
 
 /**
- * 서버가 계산 중(202 computing — 문서 건강 계산을 같이 쓰는 cases·projects, 콜드 수 초)이면 retry_after_ms 마다 다시 읽고,
- * 이만큼 넘게 기다리면 읽지 못함. 연계 흐름(features/docs-health/flow/use-docs-flow.ts COMPUTING_GIVE_UP_MS)과 같은 규칙.
+ * 서버가 계산 중(202 computing — 문서 건강 계산을 같이 쓰는 cases·projects)일 때 retry_after_ms 가 없으면 쓰는 간격.
+ * COMPUTING_GIVE_UP_MS 넘게 기다리면 읽지 못함(개요·연계 흐름과 같은 규칙).
  */
-export const DOC_COMPUTING_GIVE_UP_MS = 60_000;
 const RETRY_DEFAULT_MS = 1_500;
 
 type DocReadOnce<T> = DocRead<T> | { kind: 'computing'; retryAfterMs: number };
@@ -382,7 +381,7 @@ async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal
   for (;;) {
     const r = await readDocOnce(url, parse, signal);
     if (r.kind !== 'computing') return r;
-    if (Date.now() - started > DOC_COMPUTING_GIVE_UP_MS) return { kind: 'unreadable' };
+    if (Date.now() - started > COMPUTING_GIVE_UP_MS) return { kind: 'unreadable' };
     if (!(await waitFor(r.retryAfterMs, signal))) return { kind: 'unreadable' };
   }
 }

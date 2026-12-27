@@ -221,10 +221,9 @@ export function startServer(options: {
   }
 
   // 문서 건강 계산은 Worker 에서(5.0.0) — 동기 계산이 이벤트 루프를 막아 /api/status 까지 수 초 멈췄다.
-  //   Worker 를 만들 수 없으면(옛 환경) 지금처럼 요청 안에서 동기로 계산한다.
+  //   Worker 가 뜨지 못해도 메인 스레드에서 대신 계산하지 않는다(화면은 '읽지 못함', 실행기가 간격을 두고 다시 띄운다).
   docsHealthRunner = createWorkerRunner(dbPath);
   setDocsHealthRunner(docsHealthRunner);
-  if (!docsHealthRunner) console.warn('[Server] docs-health worker unavailable — computing on the main thread');
 
   // 문서 건강(/api/docs-health) 예열 — 서버가 뜬 뒤 배경에서 기본 매개변수의 계산을 띄워 캐시를 채운다.
   //   Worker 면 띄우기만 하고 바로 돌아온다. 시작을 막지 않고, 실패해도 조용히 넘긴다.
@@ -330,9 +329,8 @@ export async function stopServer(): Promise<void> {
   stopMaintenanceSchedule();
   stopVersionCheckSchedule();
   // 문서 건강 Worker — 읽기 전용 핸들이 DB 를 잡고 있으니 DB close 전에 끝낸다.
-  setDocsHealthRunner(null);
+  //   실행기는 HTTP 가 멈출 때까지 넣어 둔다 — 먼저 빼면 그 사이 온 요청이 메인 스레드에서 계산한다.
   docsHealthRunner?.stop();
-  docsHealthRunner = null;
   // Graph sync worker — DB close 전에 setInterval/Ladybug connection 정리.
   //   timer 가 살아있으면 DB close 후에도 tick 이 발화해 nullDB 참조 위험.
   try {
@@ -383,6 +381,8 @@ export async function stopServer(): Promise<void> {
     db = null;
     logVerbose('[Server] Database closed');
   }
+  setDocsHealthRunner(null);
+  docsHealthRunner = null;
 }
 
 /**

@@ -46,7 +46,7 @@ const settle = () => new Promise((ok) => setTimeout(ok, 0));
 /** 받은 조건을 남기는 가짜 실행기. */
 const fakeRunner = (answer: () => Promise<unknown>) => {
   const queries: MeasureQuery[] = [];
-  setDocsHealthRunner({ compute: () => Promise.reject(new Error('unused')), measure: ((_op: string, q: MeasureQuery) => { queries.push(q); return answer(); }) as never });
+  setDocsHealthRunner({ compute: () => Promise.reject(new Error('unused')), computeTurnHits: () => Promise.reject(new Error('unused')), measure: ((_op: string, q: MeasureQuery) => { queries.push(q); return answer(); }) as never });
   return queries;
 };
 

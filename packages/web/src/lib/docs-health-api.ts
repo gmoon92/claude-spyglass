@@ -14,12 +14,13 @@
  *
  * 화면 모양과 무관하다 — 문서 건강 화면(DocsHealthLayout, 디자인 컨펌 뒤)이 이 훅과 판정 값을 쓴다.
  *
- * 의존성: react(useState/useEffect/useCallback), fetch. 판정(놓침·보류·broad·needs_fix)은 서버 몫이다.
+ * 의존성: react(useState/useEffect/useCallback), fetch, types/docs-health(계산 제한 시간). 판정(놓침·보류·broad·needs_fix)은 서버 몫이다.
  *   서버 출처: server/src/routes/docs-health.ts, hit-rate/service.ts, hit-rate/judge.ts, docs-health/overview.ts.
  *
  * 호출 흐름: 문서 건강 화면 → useDocsHealth({ from, to, project }) → fetchDocsHealth → parseDocsHealth
  *   → 화면이 deriveDocsHealthState·ruleRatio 로 상태와 숫자를 고른다.
  */
+import { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from '../../../types/src/docs-health';
 import { sharedRead } from './shared-read';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -38,8 +39,11 @@ const TIMEOUT_MS = 20_000;
 const RETRY_DEFAULT_MS = 1500;
 const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 5000;
-/** 계산 중(202)이 이만큼 이어지면 읽지 못함으로 바꾼다 — 서버 Worker 가 멈춰도 화면이 끝없이 돌지 않게. */
-export const COMPUTING_GIVE_UP_MS = 60_000;
+/**
+ * 계산 중(202)이 이만큼 이어지면 읽지 못함으로 바꾼다 — 서버 Worker 가 멈춰도 화면이 끝없이 돌지 않게.
+ * 서버가 계산을 포기하는 시간과 같다. 더 짧으면 서버가 끝낼 계산을 화면이 먼저 포기한다. 개요·연계 흐름·문서 상세·레일이 같이 쓴다.
+ */
+export const COMPUTING_GIVE_UP_MS = DOCS_HEALTH_COMPUTE_TIMEOUT_MS;
 
 // ── 타입(서버 필드 이름 그대로) ────────────────────────────────────────────────
 /** 사용자 문서에서 뽑은 "스킬로만" 규칙(hit-rate/rules HitRule). */

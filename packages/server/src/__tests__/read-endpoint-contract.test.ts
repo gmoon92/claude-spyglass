@@ -86,7 +86,7 @@ afterAll(async () => {
   await waitForCasStats(db.instance);
   resetCasStats();
   try { db.close(); } catch {}
-  try { require('fs').unlinkSync(TEST_DB_PATH); } catch {}
+  for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch {} }
 });
 
 interface Contract {
@@ -263,7 +263,7 @@ describe('Read Endpoint Contract — Zero-Regression 게이트', () => {
 describe('Read Endpoint Contract — /api/docs-health 계산 중(202)', () => {
   it('값이 없고 Worker 가 계산 중이면 202 { success, status:computing, retry_after_ms }', async () => {
     clearDocsHealthCache();
-    setDocsHealthRunner({ compute: () => new Promise(() => {}) });
+    setDocsHealthRunner({ compute: () => new Promise(() => {}), computeTurnHits: () => new Promise(() => {}) });
     try {
       const res = await apiRouter(new Request('http://localhost/api/docs-health'), db.instance);
       expect(res!.status).toBe(202);
@@ -319,7 +319,7 @@ describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
 
   afterAll(() => {
     try { ssotDb.close(); } catch {}
-    try { require('fs').unlinkSync(SSOT_DB_PATH); } catch {}
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(SSOT_DB_PATH + s); } catch {} }
   });
 
   it('/api/requests — Bash pre_tool 미노출, Agent pre_tool + tool 행은 노출', async () => {
@@ -383,7 +383,7 @@ describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
       expect(a.data.summary.totalRequests).not.toBe(b.data.summary.totalRequests);
     } finally {
       other.close();
-      try { require('fs').unlinkSync(otherPath); } catch {}
+      for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(otherPath + s); } catch {} }
     }
   });
 });

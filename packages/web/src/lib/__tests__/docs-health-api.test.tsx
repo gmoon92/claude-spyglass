@@ -315,6 +315,15 @@ describe('useDocsHealth — 계산 중 다시 읽기', () => {
     expect(urls).toHaveLength(3);
   });
 
+  it('서버가 계산을 포기하는 180초 전에는 먼저 포기하지 않는다', async () => {
+    let elapsed = 0;
+    mockFetch(() => (elapsed < 170_000 ? computing(5000) : ok()));
+    await act(async () => { root.render(<Probe query={{ project: 'slow-compute' }} />); });
+    await flush();
+    for (; elapsed < 170_000; ) { elapsed += 5000; await advance(5000); }
+    expect(latest?.status).toBe('ready');
+  });
+
   it('계산 중이 상한을 넘기면 읽지 못함(무한히 기다리지 않는다)', async () => {
     mockFetch(() => computing(5000));
     // 지난 값 캐시가 없는 기간·프로젝트로 — 캐시가 있으면 그 값을 보인 채 다시 읽기만 멈춘다.

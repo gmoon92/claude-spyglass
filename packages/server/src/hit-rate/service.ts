@@ -114,21 +114,21 @@ export function clearDocsHealthCache(): void {
 // -----------------------------------------------------------------------------
 // 계산 실행기 — 메인 스레드 밖 계산(5.0.0 막음: 동기 계산이 이벤트 루프를 막아 /api/status 까지 수 초 멈췄다)
 // -----------------------------------------------------------------------------
-// 운영은 runtime/lifecycle.ts 가 Bun Worker 실행기(docs-health/worker-runner.ts)를 넣는다. 넣지 않으면(테스트·Worker 를
-// 못 쓰는 환경) 지금처럼 요청 안에서 동기로 계산한다. 비동기 실행기일 때만 stale-while-revalidate·계산 중 응답을 쓴다.
+// 운영은 runtime/lifecycle.ts 가 Bun Worker 실행기(docs-health/worker-runner.ts)를 넣는다. 실행기가 있으면 그것이 실패해도
+// 메인 스레드에서 대신 계산하지 않고 failed 를 돌려준다. 넣지 않으면(서버 없이 라우터만 부를 때) 요청 안에서 동기로 계산한다.
 
 /** 문서 건강을 메인 스레드 밖에서 계산하는 실행기. DB 는 실행기가 따로 연다(Worker 는 읽기 전용 핸들). */
 export interface DocsHealthRunner {
   compute(range: DocsHealthRange, now: number): Promise<DocsHealthResult>;
-  /** false 면 이 환경에서 못 쓰는 실행기(첫 계산 전에 죽은 Worker 등) — 동기 계산으로 돌아간다. 없으면 쓸 수 있음. */
+  /** false 면 지금은 계산을 맡길 수 없다(죽은 Worker 를 다시 띄우기 전, 서버 정지 중). 없으면 늘 맡길 수 있다. */
   isUsable?(): boolean;
-  /** 턴 단위 히트 요약 행(5.1 E4)을 메인 스레드 밖에서 판정한다. 없으면 호출처가 동기로 판정한다. */
-  computeTurnHits?(range: DocsHealthRange, now: number): Promise<TurnHitSummaryRow[]>;
+  /** 턴 단위 히트 요약 행(5.1 E4)을 메인 스레드 밖에서 판정한다. */
+  computeTurnHits(range: DocsHealthRange, now: number): Promise<TurnHitSummaryRow[]>;
   /** 허브 실측용 집계(hub-measure/service) — 같은 Worker 를 쓴다. */
   measure?<O extends MeasureOp>(op: O, query: MeasureQuery): Promise<MeasureResults[O]>;
 }
 
-/** 지금 넣힌 실행기(못 쓰게 됐으면 null) — 유지보수의 턴 요약 스냅샷이 같은 Worker 를 쓴다. */
+/** 지금 계산을 맡길 수 있는 실행기. 없거나 다시 띄우기 전이면 null. */
 export function activeDocsHealthRunner(): DocsHealthRunner | null {
   return runner && runner.isUsable?.() !== false ? runner : null;
 }
@@ -145,6 +145,11 @@ const DEFAULT_RETRY_AFTER_MS = 1_500;
 /** 실행기를 넣는다. null = 동기 계산(기본). */
 export function setDocsHealthRunner(next: DocsHealthRunner | null): void {
   runner = next;
+}
+
+/** 턴 단위 히트 요약 행 — 실행기가 있으면 거기서만 판정하고, 실패하면 그대로 던진다. 유지보수의 턴 요약 스냅샷이 쓴다. */
+export async function judgeTurnHits(db: Database, range: DocsHealthRange, now: number): Promise<TurnHitSummaryRow[]> {
+  return runner ? runner.computeTurnHits(range, now) : computeTurnHits(db, range, now);
 }
 
 export type DocsHealthState =
@@ -182,7 +187,7 @@ function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange
  * 문서 건강 상태 — 라우트·예열이 쓴다.
  *  - 캐시가 신선하면 ready(cached).
  *  - 비동기 실행기: 옛 값이 있으면 stale 로 바로 주고 배경에서 다시 계산, 없으면 계산을 띄우고 computing.
- *    값 없이 실패했으면 failed 를 한 번 돌려준다.
+ *    값 없이 실패했으면 failed 를 한 번 돌려주고, 실행기가 다시 뜨기 전이면 계속 failed.
  *  - 실행기가 없으면 동기로 계산해 ready.
  */
 export function getDocsHealthState(
@@ -193,13 +198,13 @@ export function getDocsHealthState(
 ): DocsHealthState {
   const hit = cache.get(cacheKey);
   if (hit && now - hit.at < DOCS_HEALTH_CACHE_TTL_MS) return { status: 'ready', value: hit.value, cached: true };
-  const active = runner && runner.isUsable?.() !== false ? runner : null;
-  if (!active) {
+  if (!runner) {
     const { value, cached } = getDocsHealth(db, cacheKey, range, now);
     return { status: 'ready', value, cached };
   }
+  const active = activeDocsHealthRunner();
   if (hit) {
-    kick(active, cacheKey, range, now);
+    if (active) kick(active, cacheKey, range, now);
     return { status: 'stale', value: hit.value, retryAfterMs: retryAfterMs() };
   }
   const failed = failures.get(cacheKey);
@@ -207,6 +212,7 @@ export function getDocsHealthState(
     failures.delete(cacheKey);
     return { status: 'failed', error: failed };
   }
+  if (!active) return { status: 'failed', error: 'docs-health worker is not running' };
   kick(active, cacheKey, range, now);
   return { status: 'computing', retryAfterMs: retryAfterMs() };
 }

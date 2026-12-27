@@ -7,14 +7,12 @@
  *  - useFlowEvidence(key, query): 선을 고르면 그 근거 묶음을 읽는다. key 가 바뀌면 이전 것을 버린다.
  * 서버가 같은 매개변수를 5분 캐시하므로 주기 재조회는 두지 않는다.
  *
- * 의존성: react, lib/docs-health-flow-api.
+ * 의존성: react, lib/docs-health-api(COMPUTING_GIVE_UP_MS), lib/docs-health-flow-api.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { DocsHealthQuery } from '../../../lib/docs-health-api';
+import { COMPUTING_GIVE_UP_MS, type DocsHealthQuery } from '../../../lib/docs-health-api';
 import { fetchDocsFlow, fetchFlowEvidence, type DocsFlow, type FlowEvidence } from '../../../lib/docs-health-flow-api';
 
-/** 계산 중을 이만큼 넘게 기다리면 읽지 못함으로 본다(문서 건강 계산이 콜드 수 초). */
-export const COMPUTING_GIVE_UP_MS = 60_000;
 /** 근거 턴 한 번에 읽는 수 — [모두 보기] 는 최대 100. */
 export const EVIDENCE_FIRST = 5;
 export const EVIDENCE_ALL = 100;

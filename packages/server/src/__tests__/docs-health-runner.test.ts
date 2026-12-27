@@ -32,6 +32,7 @@ function deferredRunner() {
   const pending: Array<{ resolve: (v: DocsHealthResult) => void; reject: (e: Error) => void }> = [];
   const runner: DocsHealthRunner = {
     compute: () => new Promise<DocsHealthResult>((resolve, reject) => { pending.push({ resolve, reject }); }),
+    computeTurnHits: () => Promise.reject(new Error('unused')),
   };
   const value = (n: number) => ({ range: { from: 0, to: n }, rules: [], rule_hits: [], rule_summary: {}, docs: [], summary: {}, ghost: [], cleanup: [] }) as unknown as DocsHealthResult;
   return { runner, pending, value };
@@ -86,9 +87,18 @@ describe('getDocsHealthState — 비동기 실행기', () => {
     expect(d.pending).toHaveLength(2);
   });
 
-  it('못 쓰게 된 실행기(첫 계산 전에 죽은 Worker)면 동기 계산으로 돌아가 ready', () => {
-    setDocsHealthRunner({ compute: () => Promise.reject(new Error('x')), isUsable: () => false });
-    expect(getDocsHealthState(db.instance, 'k', range, 1000).status).toBe('ready');
+  it('실행기가 다시 뜨기 전이면 옛 값은 stale, 값이 없으면 failed — 계산을 맡기지도 대신 하지도 않는다', async () => {
+    const d = deferredRunner();
+    let usable = true;
+    setDocsHealthRunner({ ...d.runner, isUsable: () => usable });
+    getDocsHealthState(db.instance, 'k', range, 1000);
+    d.pending[0].resolve(d.value(1));
+    await flush();
+    usable = false;
+    const later = 1000 + DOCS_HEALTH_CACHE_TTL_MS + 1;
+    expect(getDocsHealthState(db.instance, 'k', range, later).status).toBe('stale');
+    expect(getDocsHealthState(db.instance, 'other', range, later).status).toBe('failed');
+    expect(d.pending).toHaveLength(1);
   });
 
   it('실행기가 없으면 지금처럼 동기로 계산해 바로 ready', () => {

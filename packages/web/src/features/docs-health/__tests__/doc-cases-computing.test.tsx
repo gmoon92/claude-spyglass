@@ -3,18 +3,18 @@
  *
  * 버그(5.1 부터, 검증팀장 실측): 캐시가 빈 서버의 /api/docs-health/docs/:id/cases 는 202 {status:'computing', retry_after_ms}.
  *   readDoc 이 202 를 ok 로 보고 data 없는 본문을 풀어 'unreadable' — 다시 읽지 않아 카드가 조용히 빠졌다.
- * 규칙: 연계 흐름(use-docs-flow)과 같다 — retry_after_ms 마다 다시 읽고, 60초를 넘으면 읽지 못함. effect·projects 도 같은 readDoc.
+ * 규칙: 연계 흐름(use-docs-flow)과 같다 — retry_after_ms 마다 다시 읽고, 180초를 넘으면 읽지 못함. effect·projects 도 같은 readDoc.
  * 같은 보고의 가벼운 것: 손볼 문서 행의 「고칠 점 ›」 이 span 이라 눌리지 않았다 — 이름 단추와 같이 문서를 연다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { DOC_COMPUTING_GIVE_UP_MS, fetchDocCases } from '../../../lib/docs-health-cases-api';
+import { fetchDocCases } from '../../../lib/docs-health-cases-api';
 import { useDocCases } from '../judge/use-doc-cases';
 import { ProjectCompare } from '../ProjectCompare';
 import { DocsHealthOverview } from '../DocsHealthOverview';
 import { mergedData } from '../../../test-support/docs-health-fixture';
-import { parseDocsHealth } from '../../../lib/docs-health-api';
+import { COMPUTING_GIVE_UP_MS, parseDocsHealth } from '../../../lib/docs-health-api';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -71,12 +71,21 @@ describe('문서 상세 — 계산 중(202) 다음 200', () => {
 });
 
 describe('readDoc 계산 중 규칙', () => {
-  it(`${DOC_COMPUTING_GIVE_UP_MS / 1000}초를 넘게 계산 중이면 읽지 못함(unreadable)`, async () => {
+  it('서버가 계산을 포기하는 180초 전에는 먼저 포기하지 않는다', async () => {
+    vi.useFakeTimers();
+    const started = Date.now();
+    vi.stubGlobal('fetch', vi.fn(async () => (Date.now() - started < 170_000 ? computing(1_500) : ok(CASES))));
+    const p = fetchDocCases(11, {});
+    await vi.advanceTimersByTimeAsync(175_000);
+    expect((await p).kind).toBe('ready');
+  });
+
+  it(`${COMPUTING_GIVE_UP_MS / 1000}초를 넘게 계산 중이면 읽지 못함(unreadable)`, async () => {
     vi.useFakeTimers();
     const f = vi.fn(async () => computing(1_500));
     vi.stubGlobal('fetch', f);
     const p = fetchDocCases(11, {});
-    await vi.advanceTimersByTimeAsync(DOC_COMPUTING_GIVE_UP_MS + 3_000);
+    await vi.advanceTimersByTimeAsync(COMPUTING_GIVE_UP_MS + 3_000);
     expect(await p).toEqual({ kind: 'unreadable' });
     const calls = f.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10_000);
