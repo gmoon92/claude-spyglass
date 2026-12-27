@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon } from '../../app/shell/ShellIcon';
+import { Skeleton } from '../../components/Skeleton';
 import { HOME_ANCHORS } from '../../app/browse-route';
 import { quotaChip, readQuota, readStatusLimits, type QuotaChipView as View, type QuotaInput } from './quota-view';
 import type { StatusItem } from '../../lib/status-api';
@@ -166,9 +167,9 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
 
 /**
  * @param limits 서버 한도 판정(F04 — /api/status limits 항목). 있으면 그것을 쓰고(요청 거절 횟수 포함) /api/usage/limits 를
- *   따로 읽지 않는다. undefined(상태를 아직 못 받음·옛 서버)면 /api/usage/limits 로 대신한다.
+ *   따로 읽지 않는다. pending 이면(첫 상태를 받기 전) 같은 높이의 스켈레톤으로 자리를 잡는다. undefined(상태를 아직 못 받음·옛 서버)면 /api/usage/limits 로 대신한다.
  */
-export function QuotaChip({ limits }: { limits?: StatusItem<'limits'> }): ReactElement | null {
+export function QuotaChip({ limits, pending = false }: { limits?: StatusItem<'limits'>; pending?: boolean }): ReactElement | null {
   const { i18n, t } = useTranslation();
   const location = useLocation();
   const fallback = useUsageLimits(limits === undefined);
@@ -178,7 +179,7 @@ export function QuotaChip({ limits }: { limits?: StatusItem<'limits'> }): ReactE
     () => (q ? quotaChip(q, Date.now(), i18n.language, (k, v) => t(k, v) as unknown as string) : null),
     [q, i18n.language, t],
   );
-  if (!q || !view) return null;
+  if (!q || !view) return pending ? <span className="quota-chip" aria-hidden="true"><Skeleton width={150} /></span> : null;
   return (
     <QuotaChipView
       view={view}

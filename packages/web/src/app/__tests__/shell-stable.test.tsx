@@ -53,6 +53,10 @@ describe('화면을 옮길 때', () => {
     act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Probe /></AppShell></MemoryRouter>));
   });
 
+  it('첫 상태를 받기 전에는 한도 칸 자리에 스켈레톤이 있다', () => {
+    expect(container.querySelector('.status-actions > .quota-chip .sk')).not.toBeNull();
+  });
+
   it('body 속성이 새 화면과 함께 바뀐다', () => {
     act(() => go('/sessions'));
     act(() => go('/settings'));
@@ -124,6 +128,10 @@ describe('공통 레이아웃 css', () => {
     ['detail-view.css', '.detail-content'], ['layout.css', '.main-layout--single > .right-panel'],
   ])('%s %s 는 스크롤 막대 자리를 늘 잡아 둔다', (file, selector) => {
     expect(rule(file, selector)).toContain('scrollbar-gutter: stable');
+  });
+  it('상단 오른쪽 묶음과 업데이트 완료 띠는 다른 칸을 밀지 않는다', () => {
+    expect(rule('shell.css', '.status-actions')).toContain('display: contents');
+    expect(rule('shell.css', '.notice[data-band="done"]')).toContain('position: absolute');
   });
   it('숫자 폭은 앱 전체에서 같다', () => {
     expect(rule('shell.css', '.app-shell')).toContain('tabular-nums');

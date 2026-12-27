@@ -38,7 +38,11 @@
 .app-status .product { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font: 600 15px var(--font-num); color: var(--text-1); padding-right: 16px; border-right: 1px solid var(--edge); flex: none; }
 .app-status .lens { color: var(--text-2); display: inline-flex; width: 26px; height: 26px; }
 .app-status .lens svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.status-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+/* 상자를 만들지 않는다 — 한도 칸이 늦게 와도 오른쪽 묶음이 통째로 옮겨지지 않고, 도움말 단추는 제자리다. 칸 사이는 6px(줄 간격 12px 에서 6px 를 뺀다). */
+.status-actions { display: contents; }
+.status-actions > :first-child { margin-left: auto; }
+.status-actions > * { flex: none; }
+.status-actions > * + * { margin-left: -6px; }
 .top-icon { position: relative; display: inline-grid; grid-auto-flow: column; align-items: center; gap: 2px; height: 28px; padding: 0 6px; border-radius: var(--radius-s); color: var(--text-3); background: none; border: 0; cursor: pointer; }
 .top-icon:hover, .top-icon[aria-expanded="true"] { background: var(--l3-raised); color: var(--text-1); }
 
@@ -174,6 +178,9 @@ button.top-badge { cursor: pointer; }
 /* ── 화면 칸 맨 위 띠: 다시 시작 중 · 업데이트 완료(U-2) — 시안 layout.css .notice ── */
 .product-view > .notice { margin: var(--space-4) var(--space-4) 0; }
 .notice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--l2-card); color: var(--text-2); font-size: var(--fs-body); flex: none; }
+/* 업데이트를 마친 띠는 잠깐 떴다 사라진다 — 화면을 밀었다 되돌리지 않게 아래에 겹쳐 띄운다. */
+.product-view { position: relative; }
+.notice[data-band="done"] { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-4); z-index: 20; background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--l2-card); }
 .notice b { color: var(--text-1); font-weight: var(--fw-medium); }
 .notice small { color: var(--text-3); font-size: var(--fs-small); }
 .notice.good { background: var(--ok-soft); border-color: var(--ok-soft); }

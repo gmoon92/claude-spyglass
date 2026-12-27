@@ -29,7 +29,7 @@ export const NARROW_QUERY = '(max-width: 1279px)';
  * 상단 줄 상태 + 한도 항목. limits 는 서버 한도 판정(F04) — 상태를 아직 못 받았거나 옛 서버(항목 없음)면 undefined
  * (한도 칸이 /api/usage/limits 로 대신한다).
  */
-export function useTopStatus(connected: boolean): { view: View; limits: StatusItem<'limits'> | undefined } {
+export function useTopStatus(connected: boolean): { view: View; limits: StatusItem<'limits'> | undefined; pending: boolean } {
   const { t } = useTranslation();
   const { data, loading } = useStatus();
   // 마지막으로 받은 기록 시각 — 끊긴 동안(data 가 사라져도) 보조로 쓴다.
@@ -51,7 +51,7 @@ export function useTopStatus(connected: boolean): { view: View; limits: StatusIt
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [data, connected, loading, t, tick]);
   const limits = data?.items.find((i): i is StatusItem<'limits'> => i.id === 'limits');
-  return { view, limits };
+  return { view, limits, pending: loading && !data };
 }
 
 function Cond({ c, wide, onGo }: { c: Condition; wide?: boolean; onGo: (path: string) => void }): ReactElement {
