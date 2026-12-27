@@ -7,13 +7,16 @@
  * 외부 노출: getMeasureState, clearMeasureCache
  * 호출자: routes/hub-measure.ts
  */
-import type { InstructionLoadStats, MeasureQuery, ToolResultStats } from '@spyglass/storage';
-import { activeDocsHealthRunner } from '../hit-rate/service';
+import type { HookBlockStats, InstructionLoadStats, MeasureQuery, ToolResultStats } from '@spyglass/storage';
+import { activeDocsHealthRunner, FAILURE_NOTICE_MS } from '../hit-rate/service';
+import type { HumanPromptStats } from './human-prompts';
 
 /** 집계 종류 → 결과. docs-health/compute-worker.ts 의 op 이름과 같다. */
 export interface MeasureResults {
   'tool-results': ToolResultStats;
   'instruction-loads': InstructionLoadStats;
+  'human-prompts': HumanPromptStats;
+  'hook-blocks': HookBlockStats;
 }
 export type MeasureOp = keyof MeasureResults;
 
@@ -28,7 +31,7 @@ const CACHE_MAX = 16;
 
 type Entry =
   | { status: 'computing' }
-  | { status: 'failed'; error: string }
+  | { status: 'failed'; at: number; error: string }
   | { status: 'ready'; at: number; computedMs: number; value: MeasureResults[MeasureOp] };
 const entries = new Map<string, Entry>();
 
@@ -39,7 +42,7 @@ export function clearMeasureCache(): void {
 
 /**
  * 집계 상태. 신선한 값(5분)이 있으면 ready, 없으면 Worker 에 계산을 한 번만 맡기고 computing.
- * 실패는 한 번 돌려준 뒤 지워, 다음 요청이 다시 계산한다.
+ * 실패는 한 번 돌려준 뒤 지워, 다음 요청이 다시 계산한다. 오래된 실패는 돌려주지 않고 바로 다시 계산한다.
  */
 export function getMeasureState<O extends MeasureOp>(op: O, cacheKey: string, query: MeasureQuery, now = Date.now()): MeasureState<MeasureResults[O]> {
   const key = `${op}|${cacheKey}`;
@@ -47,9 +50,9 @@ export function getMeasureState<O extends MeasureOp>(op: O, cacheKey: string, qu
   if (hit?.status === 'computing') return { status: 'computing' };
   if (hit?.status === 'failed') {
     entries.delete(key);
-    return hit;
+    if (now - hit.at < FAILURE_NOTICE_MS) return { status: 'failed', error: hit.error };
   }
-  if (hit && now - hit.at < CACHE_TTL_MS) return { status: 'ready', value: hit.value as MeasureResults[O], computedMs: hit.computedMs };
+  if (hit?.status === 'ready' && now - hit.at < CACHE_TTL_MS) return { status: 'ready', value: hit.value as MeasureResults[O], computedMs: hit.computedMs };
 
   const runner = activeDocsHealthRunner();
   if (!runner?.measure) return { status: 'unavailable' };
@@ -65,7 +68,7 @@ export function getMeasureState<O extends MeasureOp>(op: O, cacheKey: string, qu
   };
   runner.measure(op, query).then(
     (value) => settle({ status: 'ready', at: now, computedMs: Date.now() - now, value }),
-    (err: unknown) => settle({ status: 'failed', error: err instanceof Error ? err.message : String(err) }),
+    (err: unknown) => settle({ status: 'failed', at: Date.now(), error: err instanceof Error ? err.message : String(err) }),
   );
   return { status: 'computing' };
 }

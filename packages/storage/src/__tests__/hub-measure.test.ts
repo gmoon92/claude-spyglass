@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   SpyglassDatabase, createEvent, createProxyRequest, createRequest, createSession,
-  getInstructionLoadStats, getToolResultStats, setSessionHubEnv, type MeasureQuery,
+  getInstructionLoadStats, getToolResultStats, insertDocLoads, setSessionHubEnv, type DocLoadRow, type MeasureQuery,
 } from '../index';
 import { bashCommandKey } from '../queries/bash-command-key';
 
@@ -114,10 +114,82 @@ describe('getInstructionLoadStats', () => {
   it('파일 × hub_role × 시작 폴더로 나누고, 표본에 없는 파일의 바이트는 null 로 두고 따로 센다', () => {
     const r = getInstructionLoadStats(db.instance, query());
     expect(r.rows).toEqual([
-      { file_path: `${HUB}/CLAUDE.md`, hub_role: 'worker', cwd: HUB, loads: 2, by_reason: { session_start: 1, compact: 1 }, sessions: 1, avg_bytes: 50, sampled_sessions: 1, est_bytes: 100 },
-      { file_path: `${HUB}/CLAUDE.md`, hub_role: null, cwd: '/w/hub2', loads: 1, by_reason: { session_start: 1 }, sessions: 1, avg_bytes: 50, sampled_sessions: 1, est_bytes: 50 },
-      { file_path: `${HUB}/rules/a.md`, hub_role: 'worker', cwd: HUB, loads: 1, by_reason: { path_glob_match: 1 }, sessions: 1, avg_bytes: null, sampled_sessions: 0, est_bytes: null },
+      { file_path: `${HUB}/CLAUDE.md`, hub_role: 'worker', cwd: HUB, loads: 2, by_reason: { session_start: 1, compact: 1 }, sessions: 1, avg_bytes: 50, sampled_sessions: 1, est_bytes: 100, versions: [], unhashed: { not_recorded: 2 } },
+      { file_path: `${HUB}/CLAUDE.md`, hub_role: null, cwd: '/w/hub2', loads: 1, by_reason: { session_start: 1 }, sessions: 1, avg_bytes: 50, sampled_sessions: 1, est_bytes: 50, versions: [], unhashed: { not_recorded: 1 } },
+      { file_path: `${HUB}/rules/a.md`, hub_role: 'worker', cwd: HUB, loads: 1, by_reason: { path_glob_match: 1 }, sessions: 1, avg_bytes: null, sampled_sessions: 0, est_bytes: null, versions: [], unhashed: { not_recorded: 1 } },
     ]);
     expect(r).toMatchObject({ sessions: 2, loads: 4, files: 2, est_bytes: 150, unknown_bytes: { files: 1, loads: 1 }, sampled_sessions: 1, rows_omitted: 0 });
+  });
+
+  describe('실린 판', () => {
+    const at = T + 90_000;
+    const range = { from: at, to: at + 100 };
+    const file = `${HUB}/rules/b.md`;
+    const doc = (over: Partial<DocLoadRow>): DocLoadRow => ({
+      source: 'read', ref_id: `t${++seq}`, session_id: 'worker', agent_id: null, cwd: '/elsewhere', loaded_at: at,
+      file_path: file, content_hash: 'h1', bytes: 7, status: 'ok', part: 'full', ...over,
+    });
+    beforeAll(() => {
+      const load = (offset: number, session = 'worker') => {
+        event('InstructionsLoaded', session, HUB, { file_path: file, load_reason: 'compact' }, at + offset);
+        return { source: 'instructions' as const, ref_id: `e${seq}`, loaded_at: at + offset };
+      };
+      insertDocLoads(db.instance, [
+        doc(load(0)),
+        doc({ ...load(10), content_hash: 'h2', bytes: 9 }),
+        doc(load(20)),
+        doc({ ...load(30), content_hash: null, bytes: null, status: 'changed' }),
+        doc({ loaded_at: at + 5, part: 'partial' }),
+        doc({ loaded_at: at + 6, source: 'bash', content_hash: null, status: 'unmatched', part: null }),
+        doc({ loaded_at: at + 7, session_id: 'plain', cwd: HUB }),
+        // 명령에는 적혔지만 출력에서 내용을 못 찾은 것 — 읽은 횟수·세션에 넣지 않는다. 일부라도 찾았으면 판을 몰라도 읽은 것이다.
+        doc({ loaded_at: at + 50, session_id: 'only-named', cwd: HUB, source: 'bash', content_hash: null, status: 'unreadable', part: null }),
+        doc({ loaded_at: at + 51, source: 'bash', content_hash: null, status: 'changed', part: 'partial' }),
+        doc({ loaded_at: at + 8, file_path: `${HUB}/role.md` }),
+      ]);
+      load(40); // 해시 기록이 없는 실림
+    });
+
+    it('지침은 판별로 세고, 판을 모르는 것은 까닭별로 따로 센다', () => {
+      const r = getInstructionLoadStats(db.instance, query(range));
+      expect(r.rows).toHaveLength(1);
+      expect(r.rows[0]).toMatchObject({
+        loads: 5,
+        versions: [
+          { hash: 'h1', bytes: 7, loads: 2, first_at: at, last_at: at + 20 },
+          { hash: 'h2', bytes: 9, loads: 1, first_at: at + 10, last_at: at + 10 },
+        ],
+        unhashed: { changed: 1, not_recorded: 1 },
+      });
+    });
+
+    it('도구로 읽은 문서는 doc_reads 에 같은 모양으로 싣고 주입 합계에는 넣지 않는다', () => {
+      const r = getInstructionLoadStats(db.instance, query({ ...range, cwdPrefix: HUB }));
+      expect(r.loads).toBe(5);
+      expect(r.doc_reads).toEqual([
+        { file_path: file, hub_role: 'worker', cwd: HUB, loads: 2, by_reason: { read: 1, bash: 1 }, sessions: 1, partial: 2, unconfirmed: 1,
+          versions: [{ hash: 'h1', bytes: 7, loads: 1, first_at: at + 5, last_at: at + 5 }], unhashed: { unmatched: 1, changed: 1 } },
+        { file_path: `${HUB}/role.md`, hub_role: 'worker', cwd: HUB, loads: 1, by_reason: { read: 1 }, sessions: 1, partial: 0, unconfirmed: 0,
+          versions: [{ hash: 'h1', bytes: 7, loads: 1, first_at: at + 8, last_at: at + 8 }], unhashed: {} },
+        { file_path: file, hub_role: null, cwd: HUB, loads: 0, by_reason: {}, sessions: 0, partial: 0, unconfirmed: 1, versions: [], unhashed: { unreadable: 1 } },
+      ]);
+    });
+
+    it('문서나 세션을 주면 그것만 한 건씩 시간순으로 준다. 안 주면 목록이 없다', () => {
+      const r = getInstructionLoadStats(db.instance, query({ ...range, filePath: file, sessionId: 'worker' }));
+      expect(r.events!.map((e) => [e.at - at, e.reason, e.status, e.hash])).toEqual([
+        [0, 'compact', 'ok', 'h1'], [5, 'read', 'ok', 'h1'], [6, 'bash', 'unmatched', null], [10, 'compact', 'ok', 'h2'],
+        [20, 'compact', 'ok', 'h1'], [30, 'compact', 'changed', null], [40, 'compact', 'not_recorded', null], [51, 'bash', 'changed', null],
+      ]);
+      expect(r.doc_reads.map((d) => d.file_path)).toEqual([file]);
+      expect(getInstructionLoadStats(db.instance, query({ ...range, sessionId: 'plain' })).events).toHaveLength(1);
+      expect(getInstructionLoadStats(db.instance, query(range)).events).toBeUndefined();
+    });
+
+    it('기록이 없다고 실리지 않은 것이 아님을 알 수 있게, 기록 시작 시각과 보지 못하는 길을 준다', () => {
+      const r = getInstructionLoadStats(db.instance, query());
+      expect(r.recorded_since).toBe(at);
+      expect(r.not_observed).toContain('session_start_hook_output');
+    });
   });
 });
