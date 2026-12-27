@@ -32,8 +32,10 @@ import type { DocProjectsData } from '../docs-health/doc-projects';
 import type { MeasureOp, MeasureResults } from '../hub-measure/service';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
-/** 읽지 못한 규칙이 있는 결과를 다시 계산하기까지. 이어지면 두 배씩 늘려 위 수명에서 멈춘다. */
-const UNREAD_RETRY_MS = 5_000;
+/** 읽지 못한 규칙이 있는 결과를 다시 계산하기까지(times = 이어진 횟수, 1부터). 5초에서 두 배씩 늘려 위 수명에서 멈춘다. */
+export function unreadRetryMs(times: number): number {
+  return Math.min(DOCS_HEALTH_CACHE_TTL_MS, 5_000 * 2 ** (times - 1));
+}
 
 export interface DocsHealthRange {
   from: number;
@@ -69,7 +71,7 @@ export interface RuleMissesResult {
 export type DocsHealthResult = RuleMissesResult & DocsOverview & {
   miss: MissCandidatesResult;
   flow: DocsFlowResult;
-  /** 읽지 못해 빠진 규칙이 있다 — 히트율이 틀릴 수 있어 오래 캐시하지 않는다. 응답에는 싣지 않는다(상태가 stale 로 나간다). */
+  /** 읽지 못해 빠진 규칙이 있다 — 히트율이 틀릴 수 있어 오래 캐시하지 않고, 화면은 「규칙 없음」 대신 읽지 못했다고 보인다. */
   rules_unread: boolean;
 };
 
@@ -124,7 +126,7 @@ function remember(cacheKey: string, value: DocsHealthResult, now: number, elapse
   const unread = value.rules_unread ? (cache.get(cacheKey)?.unread ?? 0) + 1 : 0;
   const until = unread === 0
     ? now + DOCS_HEALTH_CACHE_TTL_MS
-    : now + elapsedMs + Math.min(DOCS_HEALTH_CACHE_TTL_MS, UNREAD_RETRY_MS * 2 ** (unread - 1));
+    : now + elapsedMs + unreadRetryMs(unread);
   cache.delete(cacheKey);
   cache.set(cacheKey, { until, unread, value });
   // 계산 중인 것은 곧 다시 쓰이고 못 읽은 횟수도 이어 세야 해서 버리지 않는다.
@@ -312,7 +314,7 @@ function isMissing(err: unknown): boolean {
 
 /** 직전 답도 없이 읽지 못한 경로 — 계산마다 되풀이하지 않게 한 번만 알리고, 읽히면 지운다. */
 const unreadPaths = new Set<string>();
-/** 직전 답 없이 읽지 못한 횟수 — 계산 앞뒤 값이 다르면 그 결과에는 규칙이 빠졌다(계산은 동기라 섞이지 않는다). */
+/** 직전 답 없이 읽지 못한 횟수 — 뿌리 하나를 읽은 앞뒤 값이 다르면 그 뿌리의 규칙이 빠졌다(읽기는 동기라 섞이지 않는다). */
 let unreadCount = 0;
 
 /** 경로마다 마지막 답을 기억하는 읽기. 없으면 null, 다른 오류면 직전 답, 직전 답도 없으면 경고하고 null. */
@@ -376,13 +378,24 @@ function* ruleTextsOf(root: string, source: 'projectSettings' | 'userSettings'):
   }
 }
 
+export interface CollectedRules {
+  rules: HitRule[];
+  /** 규칙 파일을 다 읽지 못한 뿌리 — 규칙의 repo_root 와 같은 값(null = 사용자 전역 문서). 여기 없는 뿌리에 규칙이 없으면 정말 없다. */
+  unread_roots: Set<string | null>;
+}
+
 /** 카탈로그 뿌리들의 규칙 파일에서 규칙을 뽑고, 같은 (문서, 저장소) 는 서명을 합친다. */
-export function collectRules(db: Database): HitRule[] {
+export function collectRules(db: Database): CollectedRules {
   const knownDocNames = listMetaDocNames(db);
   const merged = new Map<string, HitRule>();
+  const unreadRoots = new Set<string | null>();
   for (const { source, root } of listRuleRoots(db)) {
+    const unreadBefore = unreadCount;
     const repoRoot = source === 'userSettings' ? null : realRootOf(root);
-    if (source === 'projectSettings' && repoRoot === null) continue; // 사라진 프로젝트
+    if (source === 'projectSettings' && repoRoot === null) {
+      if (unreadCount !== unreadBefore) unreadRoots.add(root);
+      continue; // 사라졌거나 읽지 못한 프로젝트
+    }
     for (const { path, text } of ruleTextsOf(root, source)) {
       for (const r of extractRules(text, { sourceFile: path, repoRoot, knownDocNames })) {
         const key = `${r.doc}\u0000${r.repo_root ?? ''}`;
@@ -391,8 +404,9 @@ export function collectRules(db: Database): HitRule[] {
         else for (const s of r.signatures) if (!prev.signatures.includes(s)) prev.signatures.push(s);
       }
     }
+    if (unreadCount !== unreadBefore) unreadRoots.add(repoRoot);
   }
-  return [...merged.values()];
+  return { rules: [...merged.values()], unread_roots: unreadRoots };
 }
 
 /** 디렉터리 → 저장소 루트(위로 올라가며 `.git` 이 있는 첫 폴더, realpath). 경로가 없으면 null. 호출 안에서 캐시. */
@@ -449,9 +463,8 @@ function judgeRange(
   range: DocsHealthRange,
   now: number,
 ): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; rules_unread: boolean } {
-  const unreadBefore = unreadCount;
-  const rules = collectRules(db);
-  const rules_unread = unreadCount !== unreadBefore;
+  const { rules, unread_roots } = collectRules(db);
+  const rules_unread = unread_roots.size > 0;
   const manualOnly = listManualOnlyDocNames(db);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project, sessionId: range.session });
 

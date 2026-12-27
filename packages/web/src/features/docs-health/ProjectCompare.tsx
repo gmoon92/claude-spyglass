@@ -6,6 +6,7 @@
  *  - 놓침 = 규칙 놓침 + 다시 부름 + 판정된 놓침. 비율은 caseRate(행 분모 = 불림 + 놓침) — 10 미만 '사례 n/10',
  *    0 은 '사례 없음'(툴팁에 이유). 비율에 문턱 색을 칠하지 않는다(K10).
  *  - 규칙이 있는 프로젝트와 없는 프로젝트가 섞여 있으면 없는 쪽마다 '규칙 문서에 이 문서 규칙이 없습니다' 한 줄(기획 4절).
+ *    규칙 파일을 읽지 못해 모르는 프로젝트(has_rule null)는 「읽지 못함」 으로 적고 이 줄을 붙이지 않는다.
  *    서버는 규칙 유무만 주므로 규칙 문장은 쓰지 않는다.
  *  - 프로젝트 이름은 가리기 별칭(서버 project_alias_no, E5): 칸은 PrivacyGuard kind="project" + DH_MASK_CLASS,
  *    문장 안 이름은 usePrivacyAlias().project 로 같은 별칭. 툴팁에는 이름을 넣지 않는다.
@@ -15,7 +16,7 @@
  *   lib/privacy-alias, components/PrivacyGuard, ./parts(DH_MASK_CLASS), lib/formatters(fmt).
  *   CSS: assets/css/meta-docs.css 끝 '문서 건강 5.1 효과·프로젝트 비교' 블록(.dhd-compare-*).
  * 호출 흐름: 문서 건강 화면(붙일 자리는 대장 결정) → ProjectCompare(docId, 문서 이름, 기간·프로젝트, 별칭 번호)
- *   → fetchDocProjects 한 번(문서·기간·프로젝트가 바뀔 때만 다시, 계산 중·지난 값이면 새 값까지) → 행마다 caseRate.
+ *   → fetchDocProjects 한 번(문서·기간·프로젝트가 바뀌거나 판정이 저장될 때만 다시, 계산 중·지난 값이면 새 값까지) → 행마다 caseRate.
  */
 import { Fragment, useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -35,11 +36,13 @@ export interface ProjectCompareProps {
   query: DocsHealthQuery;
   /** 프로젝트 이름 → 가리기 별칭 번호(overview project_alias_no). 없으면 번호 없이 가린다. */
   aliasNos?: Record<string, number>;
+  /** 판정이 저장될 때마다 바뀌는 값(useDocCases revision) — 바뀌면 보던 표를 둔 채 다시 읽는다. */
+  revision?: number;
 }
 
 type Read = { key: string; value: DocRead<ProjectCompareRow[]> | null };
 
-export function ProjectCompare({ docId, docName, query, aliasNos = {} }: ProjectCompareProps): ReactElement | null {
+export function ProjectCompare({ docId, docName, query, aliasNos = {}, revision = 0 }: ProjectCompareProps): ReactElement | null {
   const { t } = useTranslation();
   const pa = usePrivacyAlias();
   // query 는 매 그림 새 객체일 수 있어 값(기간·프로젝트)으로만 다시 읽는다.
@@ -52,7 +55,7 @@ export function ProjectCompare({ docId, docName, query, aliasNos = {} }: Project
     // 서버가 지난 값을 주면 그것을 먼저 보이고, 새 값이 오면 바꾼다.
     void fetchDocProjects(docId, { from, to, project }, ac.signal, (rows) => show({ kind: 'ready', data: rows })).then(show);
     return () => ac.abort();
-  }, [docId, from, to, project, key]);
+  }, [docId, from, to, project, key, revision]);
   const r = read.key === key ? read.value : null;
   if (!r || r.kind === 'unavailable') return null;
 
@@ -63,7 +66,7 @@ export function ProjectCompare({ docId, docName, query, aliasNos = {} }: Project
   const rows = r.data;
   if (rows.length < 2) return <section className="dhd-sec dhd-compare">{head}<p className="dhd-note">{t('ui:docs-health.projects.single')}</p></section>;
 
-  const mixed = rows.some((x) => x.has_rule) && rows.some((x) => !x.has_rule);
+  const anyRule = rows.some((x) => x.has_rule);
   const aliasNo = (name: string): number | null => aliasNos[name] ?? null;
   return (
     <section className="dhd-sec dhd-compare">
@@ -87,9 +90,11 @@ export function ProjectCompare({ docId, docName, query, aliasNos = {} }: Project
                   <td className="num-col data-num">{fmt(x.called)}</td>
                   <td className="num-col data-num">{fmt(x.rule_miss + x.recall_miss + x.judged_miss)}</td>
                   <td className="num-col"><RateText row={x} /></td>
-                  <td className={x.has_rule ? undefined : 'dhd-faint'}>{t(x.has_rule ? 'ui:docs-health.projects.rule-yes' : 'ui:docs-health.projects.rule-no')}</td>
+                  {x.has_rule === null
+                    ? <td className="dhd-faint" data-tip={t('ui:docs-health.projects.rule-unread-tip')}>{t('ui:docs-health.projects.rule-unread')}</td>
+                    : <td className={x.has_rule ? undefined : 'dhd-faint'}>{t(x.has_rule ? 'ui:docs-health.projects.rule-yes' : 'ui:docs-health.projects.rule-no')}</td>}
                 </tr>
-                {mixed && !x.has_rule ? (
+                {anyRule && x.has_rule === false ? (
                   <tr className="dhd-compare-note">
                     <td colSpan={5} className={DH_MASK_CLASS}>
                       {t('ui:docs-health.projects.no-rule-note', { project: pa.project(aliasNo(x.project), x.project), name: docName })}

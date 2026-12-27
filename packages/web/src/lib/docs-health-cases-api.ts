@@ -85,6 +85,8 @@ export interface DocCases {
   doc_id: number;
   /** K2 — false 면 후보·히트율 대신 직접 호출 수만(명령도 false 로 온다). */
   auto_invocable: boolean;
+  /** 서버가 규칙 파일을 다 읽지 못한 값 — 규칙 놓침·판정 대기가 빠졌을 수 있다. */
+  rules_unread: boolean;
   description_empty: boolean;
   human_turns: number;
   human_turns_min: number;
@@ -151,8 +153,8 @@ export interface ProjectCompareRow {
   judged_miss: number;
   /** 기간 안 그 프로젝트의 사람 턴 수(분모가 작으면 K5 '사례 n/10' 판단에 쓴다). */
   human_turns: number;
-  /** 그 프로젝트에 걸리는 규칙(그 저장소 규칙 또는 사용자 전역 규칙)이 있나. */
-  has_rule: boolean;
+  /** 그 프로젝트에 걸리는 규칙(그 저장소 규칙 또는 사용자 전역 규칙)이 있나. null = 규칙 파일을 읽지 못해 모름. */
+  has_rule: boolean | null;
 }
 
 // ── 정규화 ────────────────────────────────────────────────────────────────────
@@ -215,6 +217,7 @@ export function parseDocCases(raw: unknown): DocCases | null {
   return {
     doc_id: raw.doc_id,
     auto_invocable: bool(raw.auto_invocable, true),
+    rules_unread: bool(raw.rules_unread, false),
     description_empty: bool(raw.description_empty, false),
     human_turns: num(raw.human_turns),
     human_turns_min: isNum(raw.human_turns_min) && raw.human_turns_min > 0 ? raw.human_turns_min : HUMAN_TURNS_MIN_DEFAULT,
@@ -289,7 +292,7 @@ export function parseDocProjects(raw: unknown): ProjectCompareRow[] | null {
         recall_miss: num(r.recall_miss),
         judged_miss: num(r.judged_miss),
         human_turns: num(r.human_turns),
-        has_rule: bool(r.has_rule, false),
+        has_rule: r.has_rule === null ? null : bool(r.has_rule, false),
       }
     : null));
 }
@@ -376,24 +379,32 @@ function waitFor(ms: number, signal?: AbortSignal): Promise<boolean> {
 
 /**
  * 한 번 읽고, 계산 중이면 다 될 때까지(한도 안에서) 다시 읽는다 — 호출처는 계산 중을 보지 않는다(로딩으로 남는다).
- * 지난 값(stale)은 그대로 돌려준다. onStale 을 주면 지난 값을 그리로 먼저 주고 새 값까지 읽으며, 못 읽으면 지난 값으로 끝낸다.
+ * 지난 값(stale)은 그대로 돌려준다. onStale 이 true 를 돌려주면 새 값까지 더 읽고, 못 읽으면 지난 값으로 끝낸다.
  */
-async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal, onStale?: (data: T) => void): Promise<DocRead<T>> {
+async function readDoc<T>(url: string, parse: (raw: unknown) => T | null, signal?: AbortSignal, onStale?: (data: T) => boolean): Promise<DocRead<T>> {
   const started = Date.now();
   let last: DocRead<T> | null = null;
   for (;;) {
     const r = await readDocOnce(url, parse, signal);
     if (r.kind === 'stale') {
       last = { kind: 'ready', data: r.data };
-      if (!onStale) return last;
-      onStale(r.data);
+      if (!onStale?.(r.data)) return last;
     } else if (r.kind !== 'computing') return r.kind === 'ready' ? r : last ?? r;
     if (Date.now() - started > COMPUTING_GIVE_UP_MS || !(await waitFor(r.retryAfterMs, signal))) return last ?? { kind: 'unreadable' };
   }
 }
 
-export function fetchDocCases(docId: number, q: DocsHealthQuery, signal?: AbortSignal): Promise<DocRead<DocCases>> {
-  return readDoc(docUrl(docId, 'cases', q), parseDocCases, signal);
+/** onUnread 를 주면 규칙을 다 읽지 못한 값은 그리로 먼저 주고, 다 읽은 값이 올 때까지 다시 읽는다. */
+export function fetchDocCases(
+  docId: number,
+  q: DocsHealthQuery,
+  signal?: AbortSignal,
+  onUnread?: (data: DocCases) => void,
+): Promise<DocRead<DocCases>> {
+  return readDoc(docUrl(docId, 'cases', q), parseDocCases, signal, onUnread && ((data) => {
+    if (data.rules_unread) onUnread(data);
+    return data.rules_unread;
+  }));
 }
 
 /**
@@ -411,7 +422,7 @@ export function fetchDocProjects(
   signal?: AbortSignal,
   onStale?: (rows: ProjectCompareRow[]) => void,
 ): Promise<DocRead<ProjectCompareRow[]>> {
-  return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal, onStale);
+  return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal, onStale && ((rows) => { onStale(rows); return true; }));
 }
 
 async function write(url: string, init: RequestInit): Promise<boolean> {

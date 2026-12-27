@@ -7,6 +7,7 @@
  *    다시 읽기 전에도 그 사례를 대기 목록에서 바로 뺀다(카드 내용만 즉시 교체 — 시안 동작 표).
  *    실패하면 빼 둔 사례를 되돌리고 failed 를 켠다.
  *    저장 중에는 다음 판정을 받지 않는다(busy) — 빠르게 두 번 누르면 낙관적으로 바로 뜬 다음 카드까지 판정되던 버그(5.1.0 검증).
+ *  - 규칙을 다 읽지 못한 값(rules_unread)이면 그 값을 보이며 다 읽은 값이 올 때까지 다시 읽는다.
  *  - undo(): 띠의 [되돌리기] — 판정을 지우고 다시 읽는다.
  *  - 서버에 이 기능이 없으면(404) status 'unavailable' — 패널은 5.0 순서로 그린다.
  *
@@ -17,7 +18,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocsHealthQuery } from '../../../lib/docs-health-api';
-import { deleteVerdict, fetchDocCases, saveVerdict, type DocCases, type Verdict } from '../../../lib/docs-health-cases-api';
+import { deleteVerdict, fetchDocCases, saveVerdict, type DocCases, type DocRead, type Verdict } from '../../../lib/docs-health-cases-api';
 
 /** 판정 뒤 '판정을 남겼습니다 · 되돌리기' 띠를 보이는 시간(기획 1절 3차). */
 export const DONE_NOTICE_MS = 5000;
@@ -36,6 +37,8 @@ export interface DocCasesState {
   judge: (turnId: string, verdict: Verdict) => void;
   undo: () => void;
   reload: () => void;
+  /** 판정을 저장하거나 되돌릴 때마다 바뀐다 — 판정 수를 따로 읽는 칸(프로젝트 비교)이 다시 읽는 신호. */
+  revision: number;
 }
 
 /** enabled=false 면 읽지 않고 loading 으로 둔다(문서 건강 본 응답이 와서 기간을 알기 전). */
@@ -56,15 +59,17 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
     setState((prev) => (prev.key === key ? prev : { key, status: 'loading', data: null }));
     if (!enabled) return undefined;
     const ctrl = new AbortController();
-    void fetchDocCases(docId, { from, to, project }, ctrl.signal).then((r) => {
-      if (ctrl.signal.aborted) return;
+    const show = (r: DocRead<DocCases>): void => {
+      // 저장하는 동안 온 값에는 방금 판정한 사례가 대기에 남아 있을 수 있다 — 버린다. 저장이 끝나면 다시 읽는다.
+      if (ctrl.signal.aborted || saving.current) return;
       // 다시 읽다 실패하면 보던 값을 둔다(띠·카드가 사라지지 않게). 처음 읽기면 실패 상태.
       setState((prev) => {
         if (r.kind === 'ready') return { key, status: 'ready', data: r.data };
         if (prev.key === key && prev.status === 'ready') return prev;
         return { key, status: r.kind, data: null };
       });
-    });
+    };
+    void fetchDocCases(docId, { from, to, project }, ctrl.signal, (data) => show({ kind: 'ready', data })).then(show);
     return () => ctrl.abort();
   }, [key, nonce, docId, from, to, project, enabled]);
 
@@ -96,6 +101,7 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
         const back = removed;
         if (back) setState((prev) => (prev.key === key ? { ...prev, data: back } : prev));
         setFailed(true);
+        reload();
         return;
       }
       clearTimeout(doneTimer.current);
@@ -118,5 +124,5 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
 
   const current = state.key === key ? state : { status: 'loading' as const, data: null };
   dataRef.current = current.data;
-  return { status: current.status, data: current.data, done, failed, busy, judge, undo, reload };
+  return { status: current.status, data: current.data, done, failed, busy, judge, undo, reload, revision: nonce };
 }

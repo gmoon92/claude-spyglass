@@ -21,6 +21,7 @@
  *                   denominator 0(필드가 없으면 옛 서버 — K5 구분). judged_miss 는 판정 표(083)를 응답 때 읽는다(캐시 아님).
  *     project_alias_no : { [project_name]: n } — 가리기 별칭 '프로젝트 n' 번호(5.0.1 E5). 걸린 프로젝트·규칙 범위·저장소 루트
  *                        (루트의 마지막 폴더 이름 = project_name)를 화면이 별칭으로 그린다. 캐시 값이 아니라 응답 때 붙인다.
+ *     rules_unread : 규칙 파일을 다 읽지 못했다 — rules 에 없는 규칙이 「없음」 이 아닐 수 있다. 다 읽을 때까지 상태는 stale 이다.
  *   meta: { cached, computed_ms } — 같은 매개변수는 5분 캐시
  *
  *   계산 상태(5.0.0 — 계산은 Worker 에서, hit-rate/service getDocsHealthState):
@@ -80,7 +81,7 @@ export const docsHealthRouter: RouteHandler = (_req, db, url, path, method) => {
   // 캐시 값에 응답 때 붙이는 것: 가리기 번호, 문서별 히트율 구성(판정 수는 캐시하지 않는다 — K1).
   // miss(설명 매칭 놓침 후보, 원문 발췌 포함)는 문서별 cases 응답만, flow(연계 흐름)는 /api/docs-health/flow 만 쓴다 — 개요 응답에 싣지 않는다.
   const respond = (value: DocsHealthResult) => {
-    const { miss: _miss, flow: _flow, rules_unread: _unread, ...rest } = value;
+    const { miss: _miss, flow: _flow, ...rest } = value;
     const judged = countJudgedMisses(db, { fromTs: value.range.from, toTs: value.range.to, project });
     return { ...withDocRates(rest, judged), project_alias_no: Object.fromEntries(projectAliasNumbers(db)) };
   };

@@ -194,6 +194,7 @@ function Evidence51({ m, data, docId, query, cases, path, logOpen, setLogOpen }:
         guided={m.hit?.guided_turns ?? 0}
         period={period}
         hasRule={m.rules.length > 0}
+        rulesUnread={data.rules_unread}
         interruptCell={<InterruptCount value={m.row.interrupts} since={data.overview?.interrupts_since ?? null} />}
       >
         {effect ? <DocEffectLine effect={effect} /> : null}
@@ -211,7 +212,7 @@ function Evidence51({ m, data, docId, query, cases, path, logOpen, setLogOpen }:
       />
       <Suggest51 cases={c} request={request} onToJudge={() => scrollTo('dhd-judge')} />
       {effect ? <DocEffectSection effect={effect} /> : null}
-      <ProjectCompare docId={docId} docName={m.row.name} query={query} aliasNos={data.project_alias_no ?? {}} />
+      <ProjectCompare docId={docId} docName={m.row.name} query={query} aliasNos={data.project_alias_no ?? {}} revision={cases.revision} />
     </>
   );
 }
@@ -248,7 +249,9 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
           <InterruptCount value={m.row.interrupts} since={data.overview?.interrupts_since ?? null} />
           <Count label={t('ui:docs-health.detail.count.failures')} value={m.row.failures} />
         </dl>
-        <State tone="info" title={t('ui:docs-health.detail.no-rule.title')} body={t('ui:docs-health.detail.no-rule.body', { name: m.row.name })} />
+        {data.rules_unread
+          ? <State tone="info" title={t('ui:docs-health.detail.no-rule.unread-title')} body={t('ui:docs-health.detail.no-rule.unread-body')} />
+          : <State tone="info" title={t('ui:docs-health.detail.no-rule.title')} body={t('ui:docs-health.detail.no-rule.body', { name: m.row.name })} />}
       </section>
     );
   }

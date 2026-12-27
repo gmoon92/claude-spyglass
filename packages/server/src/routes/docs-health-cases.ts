@@ -10,7 +10,7 @@
  *     from·to·project : /api/docs-health 와 같다(같은 캐시 키 — 개요를 본 뒤 열면 다시 계산하지 않는다)
  *
  *   응답 data: hit-rate/doc-cases DocCasesData — doc_id·auto_invocable·description_empty·description·human_turns·
- *     human_turns_min·direct_calls·pending[]·judged[]·rate{called,rule_miss,recall_miss,judged_miss,misfire,held}·suggest{…}
+ *     rules_unread(규칙 파일을 다 읽지 못한 값 — 화면이 다시 읽는다)·human_turns_min·direct_calls·pending[]·judged[]·rate{called,rule_miss,recall_miss,judged_miss,misfire,held}·suggest{…}
  *   판정(judged·rate.judged_miss)은 캐시하지 않고 매 요청 읽는다 — 판정 저장 뒤 다시 읽으면 바로 반영된다.
  *
  *   상태: 200 ready·stale(문서 건강과 같은 모양), 202 computing, 404 모르는 docId, 500 계산 실패.
@@ -65,7 +65,7 @@ function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { 
     for (const t of a.turn_ids) for (const c of counts.get(`${a.session_id}\u0000${t}`) ?? []) sum.set(c.tool, (sum.get(c.tool) ?? 0) + c.count);
     p.instead_tools = [...sum].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, INSTEAD_TOOLS_LIMIT).map(([tool]) => tool);
   });
-  return data;
+  return { ...data, rules_unread: value.rules_unread };
 }
 
 export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method) => {

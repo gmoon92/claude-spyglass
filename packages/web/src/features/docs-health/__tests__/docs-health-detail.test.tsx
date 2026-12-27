@@ -22,6 +22,16 @@ const data = (): DocsHealth => parseDocsHealth(mergedData())!;
 const html = (d: DocsHealth | null, docId: number) =>
   renderToStaticMarkup(<MemoryRouter><DocsHealthDetail dateRange={{}} data={d} docId={docId} onClose={() => {}} onOpenDoc={() => {}} /></MemoryRouter>);
 
+describe('규칙 파일을 다 읽지 못했을 때', () => {
+  it('규칙이 안 보이는 문서를 「규칙이 없습니다」라고 하지 않는다', () => {
+    const d = { ...data(), rules: [], rule_hits: [] };
+    expect(html(d, 11)).toContain('ui:docs-health.detail.no-rule.title');
+    const h = html({ ...d, rules_unread: true }, 11);
+    expect(h).toContain('ui:docs-health.detail.no-rule.unread-title');
+    expect(h).not.toContain('ui:docs-health.detail.no-rule.title');
+  });
+});
+
 describe('DocsHealthDetail — 규칙 문서(push)', () => {
   it('판정: 히트율 %·네 칸·지침 적용 중·손볼 문서', () => {
     const h = html(data(), 11);

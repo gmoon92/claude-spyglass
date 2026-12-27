@@ -220,7 +220,7 @@ describe('GET /api/docs-health — 계산 중 계약', () => {
     expect(r.body.data.docs).toEqual([]);
   });
 
-  it('읽지 못한 규칙이 있으면 200 status stale 과 다시 읽을 간격을 주고, 안에서 쓰는 표시는 싣지 않는다', async () => {
+  it('읽지 못한 규칙이 있으면 200 status stale 과 다시 읽을 간격, 그리고 화면이 쓸 rules_unread 를 준다', async () => {
     const d = deferredRunner();
     setDocsHealthRunner(d.runner);
     await get();
@@ -229,7 +229,7 @@ describe('GET /api/docs-health — 계산 중 계약', () => {
     const r = await get();
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ success: true, status: 'stale', retry_after_ms: expect.any(Number) });
-    expect(Object.keys(r.body.data)).not.toContain('rules_unread');
+    expect(r.body.data.rules_unread).toBe(true);
   });
 
   it('계산 실패는 success:false', async () => {

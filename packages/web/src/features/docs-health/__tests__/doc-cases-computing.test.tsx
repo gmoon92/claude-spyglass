@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { fetchDocCases } from '../../../lib/docs-health-cases-api';
-import { useDocCases } from '../judge/use-doc-cases';
+import { useDocCases, type DocCasesState } from '../judge/use-doc-cases';
 import { ProjectCompare } from '../ProjectCompare';
 import { DocsHealthOverview } from '../DocsHealthOverview';
 import { mergedData } from '../../../test-support/docs-health-fixture';
@@ -67,6 +67,63 @@ describe('문서 상세 — 계산 중(202) 다음 200', () => {
     act(() => root.render(<ProjectCompare docId={11} docName="push" query={{ from: 1, to: 2, project: null }} />));
     await wait(60);
     expect([...container.querySelectorAll('tbody tr')].map((tr) => tr.children[0]!.textContent)).toEqual(['hub', 'toy']);
+  });
+});
+
+describe('규칙을 다 읽지 못한 동안 연 카드', () => {
+  const stale = (over: Record<string, unknown>) => new Response(JSON.stringify({ success: true, status: 'stale', data: { ...CASES, ...over }, retry_after_ms: 1_000 }), { status: 200 });
+  const turn = (id: string) => ({ ...CASES.pending[0], turn_id: id });
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  let s: DocCasesState;
+  function Probe(): null { s = useDocCases(11, {}); return null; }
+  const shown = () => s.data?.pending.map((p) => p.turn_id);
+  beforeEach(() => { vi.useFakeTimers(); });
+
+  it('보던 값을 둔 채 스스로 다시 읽어 다 읽은 값으로 바꾸고 멈춘다', async () => {
+    const f = vi.fn().mockResolvedValueOnce(stale({ rules_unread: true })).mockResolvedValueOnce(stale({ rules_unread: true }))
+      .mockResolvedValue(ok({ ...CASES, pending: [turn('t1'), turn('t2')] }));
+    vi.stubGlobal('fetch', f);
+    act(() => root.render(<Probe />));
+    await advance(0);
+    expect({ status: s.status, shown: shown() }).toEqual({ status: 'ready', shown: ['t1'] });
+    await advance(2_000);
+    expect(shown()).toEqual(['t1', 't2']);
+    await advance(60_000);
+    expect(f).toHaveBeenCalledTimes(3);
+  });
+
+  it('규칙을 다 읽은 지난 값이면 다시 읽지 않는다 — 판정하던 목록이 바뀌지 않는다', async () => {
+    const f = vi.fn(async () => stale({ rules_unread: false }));
+    vi.stubGlobal('fetch', f);
+    act(() => root.render(<Probe />));
+    await advance(60_000);
+    expect(shown()).toEqual(['t1']);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('판정을 저장하는 동안 온 값은 버리고 저장 뒤 다시 읽는다 — 방금 판정한 사례가 다시 뜨지 않는다', async () => {
+    for (const saved of [true, false]) {
+      let release: () => void = () => {};
+      let done = false;
+      vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          await new Promise<void>((r) => { release = r; });
+          done = true;
+          return saved ? ok({}) : new Response('', { status: 500 });
+        }
+        if (!done) return stale({ rules_unread: true, pending: [turn('t1'), turn('t2')] });
+        return ok({ ...CASES, pending: saved ? [turn('t2'), turn('t3')] : [turn('t1'), turn('t2'), turn('t3')] });
+      }));
+      act(() => root.render(<Probe key={String(saved)} />));
+      await advance(0);
+      act(() => s.judge('t1', 'yes'));
+      await advance(3_000);
+      expect(shown()).toEqual(['t2']);
+      release();
+      await advance(0);
+      await advance(0);
+      expect({ saved, failed: s.failed, shown: shown() }).toEqual({ saved, failed: !saved, shown: saved ? ['t2', 't3'] : ['t1', 't2', 't3'] });
+    }
   });
 });
 

@@ -14,6 +14,7 @@ const base = (over: Partial<DocsHealth> = {}): DocsHealth => ({
   rules: [{} as DocsHealth['rules'][number]],
   rule_hits: [],
   rule_summary: { human_turns: 10, auto_only_turns: 0, unknown_turns: 0, decoded_commands: 0 },
+  rules_unread: false,
   overview: null,
   ...over,
 });

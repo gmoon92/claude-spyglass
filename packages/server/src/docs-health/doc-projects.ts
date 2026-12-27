@@ -7,7 +7,8 @@
  *  - called: 기간 안 그 프로젝트에서 이 문서를 부른 턴(개요 turns 와 같은 원천 — getMetaDocTurnStats).
  *  - rule_miss: 턴 요약(080)의 규칙 놓침(manual). recall_miss: 다시 부름은 저장 원천이 없어 0.
  *  - judged_miss: 판정 "맞음"(083 countJudgedMisses). human_turns: 사람 턴(078 prompt_origin).
- *  - has_rule: 그 프로젝트에 걸리는 규칙(그 저장소 규칙 또는 사용자 전역 규칙)이 이 문서에 있나.
+ *  - has_rule: 그 프로젝트에 걸리는 규칙(그 저장소 규칙 또는 사용자 전역 규칙)이 이 문서에 있나. 찾지 못했는데 그 저장소나
+ *    사용자 전역 규칙 파일을 다 읽지 못했으면 null(모름) — 「없음」 이라고 하지 않는다.
  * 프로젝트 필터를 주면 그 프로젝트 행만 준다. 순서는 사람 턴 많은 순, 같으면 이름순.
  *
  * 호출: routes/docs-health-cases.ts GET /api/docs-health/docs/:docId/projects → getDocProjectsState(5초 메모·계산 상태)
@@ -34,14 +35,14 @@ export interface ProjectCompareRow {
   recall_miss: number;
   judged_miss: number;
   human_turns: number;
-  has_rule: boolean;
+  has_rule: boolean | null;
 }
 
 export interface DocProjectsData {
   rows: ProjectCompareRow[];
 }
 
-const memo = createWorkerMemo<DocProjectsData>('doc-projects');
+const memo = createWorkerMemo<DocProjectsData>('doc-projects', (d) => d.rows.some((r) => r.has_rule === null));
 
 /** 라우트용 상태(worker-memo). rangeKey 는 요청 매개변수 그대로(routes/docs-health cacheKeyOf) — 기본 기간은 to 가 매번 다르다. */
 export function getDocProjectsState(
@@ -80,7 +81,12 @@ export function buildDocProjects(
   let projects = global ? [...human.keys()] : docProjects;
   if (want) projects = global || docProjects.includes(want) ? [want] : [];
 
-  const rules = doc.kind === 'skill' ? collectRules(db).filter((r) => r.doc === doc.name) : [];
+  const collected = doc.kind === 'skill' ? collectRules(db) : null;
+  const appliesTo = (root: string | null, project: string): boolean => root === null || canonicalProject(db, basename(root)) === project;
+  const ruleRoots = (collected?.rules ?? []).filter((r) => r.doc === doc.name).map((r) => r.repo_root);
+  const unreadRoots = [...(collected?.unread_roots ?? [])];
+  const hasRule = (project: string): boolean | null =>
+    ruleRoots.some((r) => appliesTo(r, project)) || (unreadRoots.some((r) => appliesTo(r, project)) ? null : false);
   const rows = projects.map((project): ProjectCompareRow => ({
     project,
     called: calledIn(project),
@@ -88,7 +94,7 @@ export function buildDocProjects(
     recall_miss: 0,
     judged_miss: countJudgedMisses(db, { ...span, project }).get(`${doc.kind}:${doc.name}`) ?? 0,
     human_turns: human.get(project) ?? 0,
-    has_rule: rules.some((r) => r.repo_root === null || canonicalProject(db, basename(r.repo_root)) === project),
+    has_rule: hasRule(project),
   }));
   const used = global && !want ? rows.filter((r) => r.called + r.rule_miss + r.judged_miss > 0) : rows;
   return { rows: used.sort((a, b) => b.human_turns - a.human_turns || (a.project < b.project ? -1 : 1)) };

@@ -6,13 +6,14 @@
  *  - 행 = 같은 파일을 쓰는 프로젝트(hub·toy). 이름만 같은 lab 문서의 호출·놓침은 섞이지 않는다.
  *  - 불림 = 기간 안 그 프로젝트에서 이 문서를 부른 턴, 규칙 놓침 = 턴 요약(080) manual, 판정된 놓침 = 판정 "맞음".
  *  - has_rule = 그 프로젝트에 걸리는 규칙(저장소 규칙 또는 사용자 전역 규칙)이 있나.
+ *    찾지 못했는데 그 프로젝트의 규칙 파일을 읽지 못했으면 null(모름) — 그동안 상태는 stale 이고, 읽히면 스스로 새 값이 된다.
  *  - 계산은 문서 건강 Worker 에만 맡긴다: 값이 없으면 202, 지난 값은 stale, Worker 가 없으면 500(메인 스레드에서 대신 하지 않는다).
  *    판정을 저장·삭제하면 메모를 버린다. 상태 전이 자체는 session-misses-route.test.ts 가 본다(같은 worker-memo).
  *  - 프로젝트 필터를 주면 그 프로젝트 행만. 모르는 id 는 404.
  */
 
-import { describe, it, expect, beforeAll, beforeEach, afterAll, setSystemTime } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, setSystemTime, spyOn } from 'bun:test';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession, getMatchDoc, upsertDocVerdict, upsertTurnHitSummary } from '@spyglass/storage';
@@ -169,6 +170,47 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
       expect(asked).toBe(2);
     } finally {
       setSystemTime();
+    }
+  });
+
+  it('규칙 파일을 읽지 못한 프로젝트만 has_rule null — ready 로 주지 않고, 읽히면 새 값을 준다', async () => {
+    const zoo = join(TEST_DIR, 'zoo');
+    mkdirSync(join(zoo, '.claude'), { recursive: true });
+    symlinkSync(join(TEST_DIR, 'hub/.claude/skills'), join(zoo, '.claude/skills'));
+    writeFileSync(join(zoo, 'CLAUDE.md'), '- 커밋은 `Skill("commit")` 로만 합니다. `git commit` 은 쓰지 않습니다.\n');
+    chmodSync(join(zoo, 'CLAUDE.md'), 0);
+    const zooDoc = addDoc(zoo);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const url = `/api/docs-health/docs/${hubDoc}/projects`;
+    const at = Date.now();
+    const has = (body: any) => Object.fromEntries(body.data.rows.map((r: { project: string; has_rule: boolean | null }) => [r.project, r.has_rule]));
+    try {
+      const first = await get(url);
+      expect(has(first.body)).toEqual({ hub: true, toy: false, zoo: null });
+      expect(first.body.status).toBe('stale');
+      expect(first.body.retry_after_ms).toBeGreaterThan(1_000);
+      await once(url);
+      expect(asked).toBe(1); // 간격이 지나기 전에는 다시 맡기지 않는다
+      setSystemTime(new Date(at + 6_000));
+      await once(url);
+      await new Promise((ok) => setTimeout(ok, 1));
+      expect(asked).toBe(2);
+      setSystemTime(new Date(at + 12_000)); // 이어서 못 읽으면 간격이 두 배(10초)
+      await once(url);
+      expect(asked).toBe(2);
+      chmodSync(join(zoo, 'CLAUDE.md'), 0o644);
+      setSystemTime(new Date(at + 17_000));
+      await once(url);
+      await new Promise((ok) => setTimeout(ok, 1));
+      const last = await once(url);
+      expect(last.body.status).toBe('ready');
+      expect(has(last.body)).toEqual({ hub: true, toy: false, zoo: true });
+      expect(asked).toBe(3);
+    } finally {
+      setSystemTime();
+      warn.mockRestore();
+      db.instance.query('DELETE FROM meta_documents WHERE id = ?').run(zooDoc);
+      rmSync(zoo, { recursive: true, force: true });
     }
   });
 

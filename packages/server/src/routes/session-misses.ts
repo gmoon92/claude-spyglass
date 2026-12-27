@@ -7,7 +7,8 @@
  * 호출 흐름: 웹 세션 [흐름] 탭(web lib/session-misses-api.ts)이 턴 옆에 「push 스킬 놓침 · 손으로 git push」 를 그릴 때.
  *   routes/sessions.ts 의 `/api/sessions/:id` catch-all 보다 먼저 등록한다(api.ts).
  *
- * 응답: { success, data: { session_id, judged_to, turns[{ turn_id, turn_at, misses[{ doc, kind, excerpt }] }] }, meta: { total } }.
+ * 응답: { success, data: { session_id, judged_to, turns[{ turn_id, turn_at, misses[{ doc, kind, excerpt }] }], rules_unread }, meta: { total } }.
+ *   rules_unread: 읽지 못한 규칙이 있어 놓침이 틀릴 수 있다 — 다 읽을 때까지 상태는 stale 이다.
  *   turns 는 놓침이 있는 턴만. judged_to 뒤 턴은 판정 전(놓침 없음이 아니다). 세션이 없으면 404.
  *
  * 계산 상태: 200 ready·stale(지난 값, judged_to 가 그 시각), 202 computing, 500 — _shared workerStateResponse.

@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession, upsertDocVerdict } from '@spyglass/storage';
 import { apiRouter } from '../api';
-import { clearDocsHealthCache } from '../hit-rate/service';
+import { clearDocsHealthCache, computeDocsHealth, setDocsHealthRunner } from '../hit-rate/service';
 
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-cases-'));
 let db: SpyglassDatabase;
@@ -120,6 +120,25 @@ describe('GET /api/docs-health/docs/:docId/cases', () => {
     expect(body.data.pending).toEqual([]);
     expect(body.data.rate.judged_miss).toBe(0);
     expect(body.data.suggest.missed_excerpts).toEqual([]);
+  });
+
+  it('읽지 못한 규칙이 있는 값이면 rules_unread 와 stale — 화면이 다시 읽을 수 있게', async () => {
+    clearDocsHealthCache();
+    const path = `/api/docs-health/docs/${commitId}/cases`;
+    expect((await get(path)).body.data.rules_unread).toBe(false);
+    clearDocsHealthCache();
+    setDocsHealthRunner({
+      compute: async (range, now) => ({ ...computeDocsHealth(db.instance, range, now), rules_unread: true }),
+      computeTurnHits: () => Promise.reject(new Error('unused')),
+    });
+    try {
+      expect((await get(path)).status).toBe(202);
+      await new Promise((ok) => setTimeout(ok, 1));
+      expect((await get(path)).body).toMatchObject({ status: 'stale', data: { rules_unread: true }, retry_after_ms: expect.any(Number) });
+    } finally {
+      setDocsHealthRunner(null);
+      clearDocsHealthCache();
+    }
   });
 
   it('모르는 문서는 404', async () => {

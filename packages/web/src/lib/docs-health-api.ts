@@ -198,6 +198,8 @@ export interface DocsHealth {
   rules: DocsHealthRule[];
   rule_hits: RuleHit[];
   rule_summary: RuleSummary;
+  /** 서버가 규칙 파일을 다 읽지 못했다 — rules 에 없는 규칙을 「없음」 이라고 하지 않는다. */
+  rules_unread: boolean;
   /** 문서 건강 개요. 서버가 아직 주지 않으면 null(읽지 못함이 아니다). */
   overview: DocsOverview | null;
   /** 가리기 별칭 번호 { project_name: n }(5.0.1 E5). 옛 서버면 없다 — 번호 없이 가린다. */
@@ -384,6 +386,7 @@ export function parseDocsHealth(raw: unknown): DocsHealth | null {
       decoded_commands: num(s.decoded_commands),
       held_groups: typeof s.held_groups === 'number' && Number.isFinite(s.held_groups) ? s.held_groups : null,
     },
+    rules_unread: raw.rules_unread === true,
     overview: overview === 'absent' ? null : overview,
   };
 }

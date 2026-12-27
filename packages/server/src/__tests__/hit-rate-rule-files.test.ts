@@ -20,7 +20,7 @@ const rule = (skill: string, command: string): string => `- 배포는 \`Skill("$
 /** collectRules 한 번 — 연 규칙 파일 이름과 규칙. */
 function collect(): { opened: string[]; rules: string[] } {
   const read = spyOn(fs, 'readFileSync');
-  const rules = collectRules(db.instance).map((r) => `${r.doc}:${r.signatures.join('|')}`).sort();
+  const rules = collectRules(db.instance).rules.map((r) => `${r.doc}:${r.signatures.join('|')}`).sort();
   const opened = read.mock.calls.map(([p]) => String(p)).filter((p) => p.startsWith(dir)).map((p) => p.slice(root.length + 1)).sort();
   read.mockRestore();
   return { opened, rules };
@@ -81,7 +81,7 @@ describe('collectRules — 읽기 오류는 「없음」이 아니다', () => {
     restore.push(spyOn(fs, fn as 'readFileSync').mockImplementation(((...a: unknown[]) => (match(String(a[0])) ? denied() : real(...a))) as never));
   };
   const allow = (): void => { for (const r of restore.splice(0)) r.mockRestore(); };
-  const rulesNow = () => collectRules(db.instance).map((r) => `${r.doc}:${r.signatures.join('|')}`).sort();
+  const rulesNow = () => collectRules(db.instance).rules.map((r) => `${r.doc}:${r.signatures.join('|')}`).sort();
   beforeEach(() => {
     fs.writeFileSync(join(root, '.claude/rules/a.md'), rule('send', 'curl'));
     warn = spyOn(console, 'warn').mockImplementation(() => {});
@@ -131,6 +131,25 @@ describe('collectRules — 읽기 오류는 「없음」이 아니다', () => {
     deny('statSync', (p) => p === join(root, 'CLAUDE.md'));
     expect(rulesNow()).toEqual(['send:curl']);
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('읽지 못한 뿌리를 규칙의 repo_root 와 같은 값으로 알린다 — 읽은 뿌리·없는 뿌리는 넣지 않는다', () => {
+    const other = fs.mkdtempSync(join(dir, 'other-'));
+    const user = fs.mkdtempSync(join(dir, 'user-'));
+    for (const d of [other, user]) fs.writeFileSync(join(d, 'CLAUDE.md'), rule('push', 'git push'));
+    const add = db.instance.query(`INSERT INTO meta_documents (type, name, source, source_root, file_path, first_seen_at) VALUES ('skill', ?, ?, ?, ?, 0)`);
+    add.run('o', 'projectSettings', other, join(other, '.claude/skills/o/SKILL.md'));
+    add.run('g', 'projectSettings', join(dir, 'gone'), join(dir, 'gone/.claude/skills/g/SKILL.md'));
+    add.run('u', 'userSettings', user, join(user, 'skills/u/SKILL.md'));
+    const unread = () => [...collectRules(db.instance).unread_roots];
+    deny('readFileSync', (p) => p === join(root, 'CLAUDE.md') || p === join(user, 'CLAUDE.md'));
+    expect(new Set(unread())).toEqual(new Set([root, null]));
+    allow();
+    expect(unread()).toEqual([]);
+    const late = fs.mkdtempSync(join(dir, 'late-'));
+    add.run('l', 'projectSettings', late, join(late, '.claude/skills/l/SKILL.md'));
+    deny('realpathSync', (p) => p === late);
+    expect(unread()).toEqual([late]);
   });
 
   it('없는 파일·폴더는 경고하지 않는다(중간 경로가 파일이어도)', () => {

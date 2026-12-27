@@ -136,6 +136,13 @@ describe('5.1 순서와 히트율 칸', () => {
     await render(d);
     const strong = [...host.querySelectorAll('[data-dh51="hit"] .dhd-counts-3 > div > dd:first-of-type')][1];
     expect(strong.textContent).toBe('—');
+    expect(strong.getAttribute('data-tip')).toBe('ui:docs-health.judge.count.no-rule-tip');
+  });
+
+  it('규칙 파일을 다 읽지 못했으면 「규칙이 없는 문서」라고 하지 않는다', async () => {
+    await render({ ...data(), rules: [], rules_unread: true });
+    expect(q('[data-tip="ui:docs-health.judge.count.no-rule-tip"]')).toBeNull();
+    expect(q('[data-dh51="hit"] [data-tip="ui:docs-health.detail.no-rule.unread-body"]')!.textContent).toBe('—');
   });
 
   it('K2 직접 부르는 문서는 히트율 대신 직접 호출 수, 판정 카드·넣을 말 없음', async () => {
@@ -219,6 +226,34 @@ describe('판정 카드', () => {
     await act(async () => { await Promise.resolve(); });
     expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
     expect(JSON.parse(String(calls.find((c) => c.init?.method === 'POST')!.init!.body)).turn_id).toBe('t1');
+  });
+
+  it('판정을 저장하거나 되돌리면 프로젝트 비교를 다시 읽는다 — 보던 표는 새 값이 올 때까지 둔다', async () => {
+    let judgedMiss = 1;
+    const row = (project: string, judged_miss: number) => ({ project, called: 20, rule_miss: 0, recall_miss: 0, judged_miss, human_turns: 40, has_rule: true });
+    let hold: Promise<void> | null = null;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { judgedMiss = 2; return ok({ ok: true }); }
+      if (init?.method === 'DELETE') { judgedMiss = 1; return ok({ ok: true }); }
+      if (String(url).includes('/projects')) { await hold; return ok({ rows: [row('hub', judgedMiss), row('toy', 0)] }); }
+      return ok(casesRaw());
+    }));
+    await render();
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    await settle();
+    const hubMiss = () => q('.dhd-compare-table tbody tr')?.children[2]!.textContent;
+    expect(hubMiss()).toBe('1');
+    let release: () => void = () => {};
+    hold = new Promise((r) => { release = r; });
+    await click(q('[data-action="judge"][data-value="yes"]'));
+    await settle();
+    expect(hubMiss()).toBe('1');
+    release();
+    await settle();
+    expect(hubMiss()).toBe('2');
+    await click(q('[data-action="undo"]'));
+    await settle();
+    expect(hubMiss()).toBe('1');
   });
 
   it('저장이 실패하면 사례를 되돌리고 안내', async () => {

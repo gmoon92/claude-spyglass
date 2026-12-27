@@ -16,10 +16,12 @@ import { caseRate, type DocCases } from '../../../lib/docs-health-cases-api';
 import { fmt } from '../../../lib/formatters';
 import { ShellIcon } from '../../../app/shell/ShellIcon';
 
-export function HitRate51({ data, broad, guided, period, hasRule, interruptCell, children }: {
+export function HitRate51({ data, broad, guided, period, hasRule, rulesUnread, interruptCell, children }: {
   data: DocCases;
   /** 이 문서에 '스킬로만' 규칙이 있나 — 없으면 규칙 놓침 칸은 0 이 아니라 '—'(디자이너 4 K5 갱신). */
   hasRule: boolean;
+  /** 규칙 파일을 다 읽지 못했나 — 「규칙이 없는 문서」 라고 하지 않는다. */
+  rulesUnread: boolean;
   /** 둘째 줄 가운데 '중단' 칸(K12, ops InterruptCount). 없으면 오발·보류 두 칸. */
   interruptCell?: ReactNode;
   /** 넓은 규칙(K9) — 손볼 순위에서 빠졌다는 안내. */
@@ -82,7 +84,7 @@ export function HitRate51({ data, broad, guided, period, hasRule, interruptCell,
             ) : (
               <div>
                 <dt data-tip={t('ui:docs-health.judge.count.strong-tip')}>{t('ui:docs-health.judge.count.strong')}</dt>
-                <dd className="dhd-faint" data-tip={t('ui:docs-health.judge.count.no-rule-tip')}>—</dd>
+                <dd className="dhd-faint" data-tip={t(rulesUnread ? 'ui:docs-health.detail.no-rule.unread-body' : 'ui:docs-health.judge.count.no-rule-tip')}>—</dd>
               </div>
             )}
             <Cell label={t('ui:docs-health.judge.count.judged')} tip={t('ui:docs-health.judge.count.judged-tip')} value={parts.judged_miss} />

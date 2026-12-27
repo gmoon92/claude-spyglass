@@ -46,6 +46,8 @@ export interface SessionMissesData {
   judged_to: number | null;
   /** 놓침이 하나 이상 있는 턴만, 턴 시각 순. */
   turns: SessionMissTurn[];
+  /** 읽지 못한 규칙이 있어 놓침이 빠졌거나 넓은 규칙이 섞였을 수 있다 — 상태가 stale 로 나가 화면이 다시 읽는다. */
+  rules_unread: boolean;
 }
 
 interface MissRow {
@@ -67,18 +69,22 @@ function broadDocKeys(rules: ReadonlyArray<HitRule>): Set<string> {
 }
 
 /** 요약이 덮지 않은 턴(turn_at > after)의 놓침을 세션 하나만 판정해 얻는다. 실패하면 null. */
-function liveMisses(db: Database, sessionId: string, after: number, now: number, judge: typeof computeTurnHits): MissRow[] | null {
+function liveMisses(db: Database, sessionId: string, after: number, now: number, judge: typeof computeTurnHits): { rows: MissRow[]; rules_unread: boolean } | null {
   try {
-    return judge(db, { from: 0, to: now, session: sessionId }, now).rows
-      .filter((t) => t.verdict === 'manual' && t.doc !== '' && t.turn_at > after)
-      .map(({ turn_id, turn_at, doc, kind, excerpt }) => ({ turn_id, turn_at, doc, kind, excerpt }));
+    const { rows, rules_unread } = judge(db, { from: 0, to: now, session: sessionId }, now);
+    return {
+      rows: rows
+        .filter((t) => t.verdict === 'manual' && t.doc !== '' && t.turn_at > after)
+        .map(({ turn_id, turn_at, doc, kind, excerpt }) => ({ turn_id, turn_at, doc, kind, excerpt })),
+      rules_unread,
+    };
   } catch (err) {
     logVerbose(`[session-misses] live judge failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }
 
-const memo = createWorkerMemo<SessionMissesData>('session-misses');
+const memo = createWorkerMemo<SessionMissesData>('session-misses', (d) => d.rules_unread);
 
 function snapshotToOf(db: Database): number | null {
   const v = Number(getMetadata(db, TURN_SNAPSHOT_TO_KEY) ?? NaN);
@@ -105,12 +111,15 @@ export function buildSessionMisses(
   const covered = snapshotToOf(db);
   const fromSummary = listSessionTurnMisses(db, sessionId).filter((r) => covered !== null && r.turn_at <= covered);
   const live = liveMisses(db, sessionId, covered ?? -Infinity, now, deps.judge ?? computeTurnHits);
-  const rows = [...fromSummary, ...(live ?? [])].sort((a, b) => a.turn_at - b.turn_at || (a.turn_id < b.turn_id ? -1 : a.turn_id > b.turn_id ? 1 : 0) || (a.doc < b.doc ? -1 : 1));
+  const rows = [...fromSummary, ...(live?.rows ?? [])].sort((a, b) => a.turn_at - b.turn_at || (a.turn_id < b.turn_id ? -1 : a.turn_id > b.turn_id ? 1 : 0) || (a.doc < b.doc ? -1 : 1));
 
+  let rulesUnread = live?.rules_unread ?? false;
   const turns: SessionMissTurn[] = [];
   if (rows.length > 0) {
     // 규칙 파일은 놓침 행이 있을 때만 읽는다 — 대부분의 세션은 놓침이 없다.
-    const broad = broadDocKeys(collectRules(db));
+    const { rules, unread_roots } = collectRules(db);
+    if (unread_roots.size > 0) rulesUnread = true;
+    const broad = broadDocKeys(rules);
     const manualOnly = listManualOnlyDocNames(db);
     for (const r of rows) {
       if (r.kind === 'command' || manualOnly.has(r.doc) || broad.has(`${r.kind}\u0000${r.doc}`)) continue;
@@ -120,5 +129,5 @@ export function buildSessionMisses(
       else turns.push({ turn_id: r.turn_id, turn_at: r.turn_at, misses: [miss] });
     }
   }
-  return { session_id: sessionId, judged_to: live !== null ? now : covered, turns };
+  return { session_id: sessionId, judged_to: live !== null ? now : covered, turns, rules_unread: rulesUnread };
 }

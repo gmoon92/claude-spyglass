@@ -7,6 +7,7 @@
  *  - 손볼 문서 목록: 규칙 놓침(manual_turns) 많은 순. 넓은 규칙(broad)·자동 호출 대상 아님은 손볼 수에서 빼고(K9·K2)
  *    넓은 규칙은 따로 '넓은 규칙' 묶음에 색 없이 둔다(행동 글자 '규칙 확인'). 이름이 바뀐 문서(ghost) 묶음.
  *  - 불린 턴과 지침 적용 중(guided_turns)은 가운데점 없이 두 칸으로 나눈다.
+ *  - 서버가 규칙 파일을 다 읽지 못했으면(rules_unread) 기준 줄에 밝히고, 「규칙이 없습니다」·「모든 규칙이 지켜졌습니다」 라고 하지 않는다.
  *  - 규칙이 없으면(①) 손볼 칸은 빈 값과 안내, 놓침 0(②)이면 '모든 규칙이 지켜졌습니다', 판정 보류(④)는 따로 센다(CON-030).
  *
  * 숫자 색: 히트율에는 문턱 색을 칠하지 않는다(K10). 주의 색은 손볼 문서 표식(.dh-fix-mark)에만.
@@ -100,7 +101,7 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
           id="fix"
           label={t('ui:docs-health.strip.fix')}
           value={view.noRules ? null : view.needsFix}
-          tip={view.noRules ? t('ui:docs-health.strip.fix-none-tip') : t('ui:docs-health.strip.fix-tip')}
+          tip={!view.noRules ? t('ui:docs-health.strip.fix-tip') : data.rules_unread ? t('ui:docs-health.strip.rules-unread-tip') : t('ui:docs-health.strip.fix-none-tip')}
           alert={!view.noRules && view.needsFix > 0}
         />
         <StripCell id="called" label={t('ui:docs-health.strip.called')} value={ov ? ov.summary.called : null} tip={t('ui:docs-health.strip.called-tip')} />
@@ -126,6 +127,12 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
           </div>
         ) : null}
         <ScopeItem data={data} />
+        {data.rules_unread ? (
+          <div data-basis="rules-unread" data-tip={t('ui:docs-health.strip.rules-unread-tip')}>
+            <dt>{t('ui:docs-health.strip.rules-unread')}</dt>
+            <dd>{t('ui:docs-health.strip.rules-unread-value')}</dd>
+          </div>
+        ) : null}
         {refreshing ? <div className="dh-refreshing" role="status">{t('ui:docs-health.strip.refreshing')}</div> : null}
       </dl>
     </div>
@@ -182,7 +189,14 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const serverRate = missed.some((h) => rateOf(h) !== null);
 
   let body: ReactNode;
-  if (view.noRules) {
+  if (view.noRules && data.rules_unread) {
+    body = (
+      <div className="dh-note">
+        <p className="dh-state-title">{t('ui:docs-health.fix.unread-title')}</p>
+        <p className="dh-faint">{t('ui:docs-health.fix.unread-body')}</p>
+      </div>
+    );
+  } else if (view.noRules) {
     body = (
       <div className="dh-note">
         <p className="dh-state-title">{t('ui:docs-health.fix.no-rule-title')}</p>
@@ -196,7 +210,7 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
         {/* 사람 입력이 0턴이면 '지켜졌다'가 아니라 판정할 턴이 없다(없음과 지켜짐을 나눈다, 직접 대조 #5). */}
         {fix.length === 0 ? (
           <p className="dh-note dh-faint" data-group="fix">
-            {data.rule_summary.human_turns === 0 ? t('ui:docs-health.fix.no-human') : t('ui:docs-health.fix.zero')}
+            {data.rule_summary.human_turns === 0 ? t('ui:docs-health.fix.no-human') : data.rules_unread ? t('ui:docs-health.fix.zero-unread') : t('ui:docs-health.fix.zero')}
           </p>
         ) : null}
         {fix.length > 0 ? (

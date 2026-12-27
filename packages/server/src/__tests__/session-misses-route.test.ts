@@ -10,8 +10,8 @@
  *  - 계산은 문서 건강 Worker 에만 맡긴다: 값이 없으면 202, 지난 값은 stale, 실패·Worker 없음은 500(메인 스레드에서 대신 하지 않는다).
  *  - 모르는 세션 404, `/api/sessions/:id` catch-all 보다 먼저 매칭된다.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
@@ -143,7 +143,7 @@ describe('요약을 찍기 전 — 오늘 세션', () => {
 
   it('판정한 적이 없고 실시간 판정도 실패하면 judged_to null·빈 배열 — 가짜 0 을 만들지 않는다(D8)', () => {
     const d = buildSessionMisses(db.instance, 's1', { judge: () => { throw new Error('boom'); } });
-    expect(d).toEqual({ session_id: 's1', judged_to: null, turns: [] });
+    expect(d).toEqual({ session_id: 's1', judged_to: null, turns: [], rules_unread: false });
   });
 });
 
@@ -199,6 +199,27 @@ describe('요약을 찍은 뒤 — 경계는 snapshot_to', () => {
   });
 });
 
+describe('읽지 못한 규칙', () => {
+  it('실시간 판정이나 넓은 규칙 판정에서 규칙을 못 읽었으면 rules_unread', () => {
+    const build = (judge?: typeof computeTurnHits) => buildSessionMisses(db.instance, 's1', { judge });
+    expect(build().rules_unread).toBe(false);
+    expect(build((...a) => ({ ...computeTurnHits(...a), rules_unread: true })).rules_unread).toBe(true);
+    // 판정은 다 읽었는데 넓은 규칙을 가릴 때 못 읽은 경우 — 새 뿌리의 규칙 파일이 막혀 있다.
+    const locked = join(TMP, 'locked');
+    mkdirSync(locked);
+    writeFileSync(join(locked, 'CLAUDE.md'), '규칙');
+    chmodSync(join(locked, 'CLAUDE.md'), 0);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    db.instance.query(`INSERT INTO meta_documents (type, name, source, source_root, first_seen_at) VALUES ('skill', 'locked', 'projectSettings', ?, 0)`).run(locked);
+    try {
+      expect(build((...a) => ({ ...computeTurnHits(...a), rules_unread: false })).rules_unread).toBe(true);
+    } finally {
+      db.instance.query(`DELETE FROM meta_documents WHERE name = 'locked'`).run();
+      warn.mockRestore();
+    }
+  });
+});
+
 describe('계산 상태 — 계산은 문서 건강 Worker 에만 맡긴다', () => {
   /** 끝을 테스트가 정하는 실행기. */
   function deferred() {
@@ -206,7 +227,7 @@ describe('계산 상태 — 계산은 문서 건강 Worker 에만 맡긴다', ()
     setDocsHealthRunner({ ...inProcess, sessionMisses: () => new Promise((resolve, reject) => { jobs.push({ resolve, reject }); }) });
     return jobs;
   }
-  const value = (judged_to: number): SessionMissesData => ({ session_id: 's2', judged_to, turns: [] });
+  const value = (judged_to: number): SessionMissesData => ({ session_id: 's2', judged_to, turns: [], rules_unread: false });
   const flush = () => new Promise((r) => setTimeout(r, 0));
   const state = (now = Date.now()) => getSessionMissesState(db.instance, 's2', now);
   afterEach(() => setDocsHealthRunner(inProcess));
@@ -231,6 +252,22 @@ describe('계산 상태 — 계산은 문서 건강 Worker 에만 맡긴다', ()
     const { status, body } = await once('/api/sessions/s2/misses');
     expect({ status, state: body.status, data: body.data }).toEqual({ status: 200, state: 'stale', data: value(1) });
     expect(body.retry_after_ms).toBeLessThan(WORKER_MEMO_MS); // 더 길면 끝난 값이 늘 지난 뒤에 도착한다
+    expect(jobs).toHaveLength(2);
+    jobs[1].resolve(value(2));
+    await flush();
+    expect(state()).toEqual({ status: 'ready', data: value(2) });
+  });
+
+  it('읽지 못한 규칙이 있는 값은 ready 로 주지 않는다 — 5초 뒤 다시 맡기고, 다 읽은 값이 오면 ready', async () => {
+    const jobs = deferred();
+    const unread = { ...value(1), rules_unread: true };
+    state();
+    jobs[0].resolve(unread);
+    await flush();
+    const done = Date.now();
+    expect(state(done)).toEqual({ status: 'stale', data: unread, retryAfterMs: expect.any(Number) });
+    expect(jobs).toHaveLength(1);
+    state(done + 6_000);
     expect(jobs).toHaveLength(2);
     jobs[1].resolve(value(2));
     await flush();

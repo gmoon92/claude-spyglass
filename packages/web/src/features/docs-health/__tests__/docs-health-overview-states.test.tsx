@@ -6,6 +6,7 @@
  *  - 자동 호출 대상 아님(K2): 놓침이 있어도 손볼 수·손볼 행·넓은 규칙 묶음 어디에도 안 들어간다.
  *  - 사례 n/10(K5): 행마다 분모(불림+놓침) 10 미만은 사례 수, 이상은 %(문턱 색 없음, K10).
  *  - 넘침: 손볼 행이 많고 이름이 길어도 잘리지 않고 모두 그리며(놓침 많은 순), 긴 이름은 CSS 말줄임 규칙이 있다.
+ *  - 규칙 파일을 다 읽지 못함(rules_unread): 기준 줄에 밝히고, 규칙 없음·모두 지켜짐이라고 하지 않는다.
  * 데이터는 test-support/docs-health-fixture(서버 응답 모양)를 고쳐 쓴다. t 는 키를 그대로 돌려준다(vitest.setup).
  */
 import { describe, it, expect } from 'vitest';
@@ -55,6 +56,28 @@ function withoutOverview(raw: Raw): Raw {
   delete r.docs; delete r.summary; delete r.ghost; delete r.cleanup;
   return r;
 }
+
+describe('규칙 파일을 다 읽지 못함(rules_unread)', () => {
+  const NOTE = 'data-basis="rules-unread"';
+  it('기준 줄에 밝힌다 — 다 읽었거나 표시가 없는 옛 서버면 없다', () => {
+    expect(html({ ...mergedData(), rules_unread: true })).toContain(NOTE);
+    expect(html({ ...mergedData(), rules_unread: false })).not.toContain(NOTE);
+    expect(html(mergedData())).not.toContain(NOTE);
+  });
+  it('규칙이 하나도 안 읽혔으면 「규칙이 없습니다」 대신 읽지 못했다고 한다', () => {
+    const h = html({ ...mergedData(), rules: [], rule_hits: [], rules_unread: true });
+    expect(h).toContain('ui:docs-health.fix.unread-title');
+    expect(h).not.toContain('ui:docs-health.fix.no-rule-title');
+    expect(h).not.toContain('ui:docs-health.strip.fix-none-tip');
+  });
+  it('놓침이 0 이어도 「모든 규칙이 지켜졌습니다」라고 하지 않는다', () => {
+    const raw = mergedData();
+    const hits = (raw.rule_hits as Hit[]).map((h) => ({ ...h, manual_turns: 0 }));
+    const text = (rules_unread: boolean) => html({ ...raw, rule_hits: hits, rules_unread }).match(/ui:docs-health\.fix\.zero[a-z-]*/)?.[0];
+    expect(text(false)).toBe('ui:docs-health.fix.zero');
+    expect(text(true)).toBe('ui:docs-health.fix.zero-unread');
+  });
+});
 
 describe('개요 없는 옛 서버(overview null)', () => {
   const h = html(withoutOverview(mergedData()));

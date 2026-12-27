@@ -15,7 +15,7 @@ import { ProjectCompare } from '../ProjectCompare';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const row = (project: string, called: number, rule_miss: number, recall_miss: number, judged_miss: number, has_rule: boolean) =>
+const row = (project: string, called: number, rule_miss: number, recall_miss: number, judged_miss: number, has_rule: boolean | null) =>
   ({ project, called, rule_miss, recall_miss, judged_miss, human_turns: 40, has_rule });
 const ROWS = [
   row('hub', 39, 3, 1, 1, true), // 분모 44 → 89%
@@ -75,6 +75,13 @@ describe('ProjectCompare', () => {
       'ui:docs-health.projects.no-rule-note(project=toy,name=commit)',
       'ui:docs-health.projects.no-rule-note(project=blog,name=commit)',
     ]);
+  });
+
+  it('규칙 파일을 읽지 못한 프로젝트는 「없음」이 아니라 「읽지 못함」이고, 없다는 줄을 붙이지 않는다', async () => {
+    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />, [row('hub', 3, 0, 0, 0, true), row('toy', 1, 0, 0, 0, null), row('blog', 1, 0, 0, 0, false)]);
+    expect(cells().map((c) => c[4])).toEqual(['ui:docs-health.projects.rule-yes', 'ui:docs-health.projects.rule-unread', 'ui:docs-health.projects.rule-no']);
+    expect(container.querySelector('[data-tip="ui:docs-health.projects.rule-unread-tip"]')).not.toBeNull();
+    expect([...container.querySelectorAll('.dhd-compare-note')].map((e) => e.textContent)).toEqual(['ui:docs-health.projects.no-rule-note(project=blog,name=commit)']);
   });
 
   it('모두 규칙이 없으면 한 줄을 붙이지 않는다', async () => {
