@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { FRICTION_WINDOW_MS } from '../dashboard/HomePulse';
+import { latestRead } from '../../lib/latest-read';
 import { useKept, viewKey } from '../../stores/view-store';
 
 /** 카드가 한 번에 보이는 최대 줄 — 연속 실패가 긴 순. */
@@ -103,6 +104,7 @@ export interface BlockedState {
 
 /**
  * 프로젝트를 고른 동안만 읽는다 — 안 고른 상태는 읽지 않는다. 프로젝트가 바뀌거나 [다시 시도] 하면 다시 읽는다.
+ * 답이 오기 전에 떠나도 받던 답은 끝까지 받아 둔다(lib/latest-read).
  * 답에는 모든 프로젝트의 묶음이 들어 있어, 프로젝트를 바꿔도 받아 둔 값을 바로 좁혀 보인다.
  */
 export function useBlockedRuns(project: string | null): BlockedState {
@@ -113,13 +115,12 @@ export function useBlockedRuns(project: string | null): BlockedState {
   const picked = hasProject(project);
   useEffect(() => {
     if (!picked) return undefined;
-    const ctrl = new AbortController();
-    void fetchBlockedRuns(ctrl.signal).then((next) => {
-      if (ctrl.signal.aborted) return;
-      put(next);
-      setFailedNow(next === null);
+    let here = true;
+    void latestRead('blocked-runs', BLOCKED_VIEW, fetchBlockedRuns).then((next) => {
+      if (here || next !== null) put(next);
+      if (here) setFailedNow(next === null);
     });
-    return () => ctrl.abort();
+    return () => { here = false; };
   }, [picked, project, tick, put]);
   return { runs: kept ?? null, loading: picked && kept === undefined, failed: picked && failedNow, retry };
 }

@@ -40,8 +40,9 @@ beforeEach(() => {
   document.body.appendChild(box);
   root = createRoot(box);
 });
-afterEach(() => {
+afterEach(async () => {
   act(() => root.unmount());
+  for (const answer of answers) await answer(null); // 떠나도 끊지 않는 읽기를 다음 시험에 남기지 않는다
   box.remove();
   vi.unstubAllGlobals();
 });
@@ -91,6 +92,29 @@ describe('도구 표', () => {
     expect(box.textContent).not.toContain('ui:load-failed.message');
   });
 
+  it('답이 오기 전에 떠나도 그 답을 받아 두어, 다시 열면 첫 그림부터 값이다', async () => {
+    show(<Tools />);
+    act(() => root.unmount());
+    await answers[0]!(tools('Bash'));
+    root = createRoot(box);
+    show(<Tools />);
+    expect(box.textContent).toContain('Bash');
+    expect(box.querySelector('.sk')).toBeNull();
+  });
+
+  it('답이 오기 전에 돌아오면 읽던 것을 이어 쓰고, 조건을 바꾸면 앞의 읽기를 끊는다', async () => {
+    show(<Tools />);
+    reopen(<Tools />);
+    expect(answers).toHaveLength(1);
+    const signal = vi.mocked(fetch).mock.calls[0]![1]!.signal!;
+    expect(signal.aborted).toBe(false);
+    show(<Tools project="hub" />);
+    expect(answers).toHaveLength(2);
+    expect(signal.aborted).toBe(true);
+    await answers[1]!(tools('Read'));
+    expect(box.textContent).toContain('Read');
+  });
+
   it('센 지 10초가 넘은 값에는 시각이 붙고, 시각 줄은 값이 없을 때도 있다', async () => {
     show(<Tools />);
     expect(box.querySelector('.ts-mx-note')).not.toBeNull();
@@ -128,6 +152,15 @@ describe('막힌 곳 카드', () => {
     expect(box.querySelector('[data-blocked-state="rows"]')).not.toBeNull();
     expect(box.querySelector('.blocked-card-body')).toBe(body);
     reopen(<Card project="hub" />);
+    expect(box.querySelector('[data-blocked-state="rows"]')).not.toBeNull();
+  });
+
+  it('답이 오기 전에 떠나도 그 답을 받아 둔다', async () => {
+    show(<Card project="hub" />);
+    act(() => root.unmount());
+    await answers[0]!(friction);
+    root = createRoot(box);
+    show(<Card project="hub" />);
     expect(box.querySelector('[data-blocked-state="rows"]')).not.toBeNull();
   });
 
