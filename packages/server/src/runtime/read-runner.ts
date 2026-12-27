@@ -2,7 +2,7 @@
  * runtime/read-runner.ts — 화면 조회를 Worker 에 맡기는 실행기 (5.3.2)
  *
  * 책임:
- *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표)와 나머지(목록·세션 상세·상태). 집계가 길어도 목록은 기다리지 않는다.
+ *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표)와 나머지(목록·세션 상세·상태·홈 요약). 집계가 길어도 목록과 홈은 기다리지 않는다.
  *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
  *    새 기록 신호를 받고 다시 읽는 요청이, 그 기록 전에 시작한 결과를 받지 않게. 그래서 같은 조회는 도는 것 하나, 기다리는 것 하나를 넘지 않는다.
  *  - Worker 가 죽거나 뜨지 못하면 걸린 조회를 503 으로 끝내고, 다음 조회 때 다시 띄운다. 메인 스레드에서 대신 읽지 않는다 —
@@ -21,9 +21,13 @@ const RESPAWN_MS = 1_000;
 const RESPAWN_MAX_MS = 30_000;
 const START_TIMEOUT_MS = 45_000;
 
+/** 첫 화면의 짧은 집계 — 몇 초 걸리는 집계(통계·서브에이전트)를 기다리지 않게 목록 줄에서 돈다. */
+const HOME = '/api/home/summary';
 /** 집계 줄에서 도는 조회. 끝이 / 면 그 아래 모두. */
-const HEAVY = ['/api/dashboard', '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/stats/', '/api/metrics/', '/api/requests/top'];
-export const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
+const HEAVY = ['/api/dashboard', '/api/usage/today', '/api/usage/top-sessions', '/api/stats/', '/api/metrics/', '/api/requests/top'];
+const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
+/** 마지막 답을 들고 있을 조회(answer-cache.ts). */
+export const isAggregate = (path: string): boolean => path === HOME || isHeavy(path);
 
 /** Worker 의 답. ms = 읽는 데 걸린 시간(줄에서 기다린 시간은 빼고). error 면 읽지 못했다. */
 export interface Reply { status?: number; body?: ArrayBuffer; ms?: number; facts?: StatusDbFacts; error?: string; retryAfterMs?: number }

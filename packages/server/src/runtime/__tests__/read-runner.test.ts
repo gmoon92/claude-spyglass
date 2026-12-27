@@ -77,6 +77,22 @@ describe('조회 나누기', () => {
     expect(await json(slow)).toEqual({ success: true, data: 'done' });
   });
 
+  it('서브에이전트 집계가 도는 동안에도 홈 요약과 세션 목록은 바로 시작한다', async () => {
+    const slow = runner.get(url('/api/stats/subagents'));
+    await until(() => heavy.got.length === 1);
+    const home = runner.get(url('/api/home/summary?today=1'));
+    await until(() => light.got.length === 1);
+    light.answer('home');
+    expect(await json(home)).toEqual({ success: true, data: 'home' });
+    const list = runner.get(url('/api/sessions?limit=10'));
+    await until(() => light.got.length === 2);
+    light.answer(['s1']);
+    expect(await json(list)).toEqual({ success: true, data: ['s1'] });
+    expect(heavy.got.length).toBe(1); // 아직 도는 중이다
+    heavy.answer('done');
+    await slow;
+  });
+
   it('상태 조회는 기다리는 목록 조회보다 먼저 한다', async () => {
     const all = [runner.get(url('/api/sessions')), runner.get(url('/api/requests')), runner.statusFacts(7)];
     expect(light.got.map((m) => m.get)).toEqual(['http://127.0.0.1:45277/api/sessions']);

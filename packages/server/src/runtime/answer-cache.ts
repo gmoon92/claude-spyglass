@@ -10,7 +10,7 @@
  * 호출 흐름: lifecycle startServer → withLastAnswers(createReadRunner(…)) → setReadRunner · warm / 기록 정리 → forget
  */
 import { createAnswerFile, type LastAnswer } from './last-answers';
-import { ask, GRACE_MS, isHeavy, isSame, toResponse, type Asked, type ReadRunner, type Reply } from './read-runner';
+import { ask, GRACE_MS, isAggregate, isSame, toResponse, type Asked, type ReadRunner, type Reply } from './read-runner';
 
 /** 마지막 답을 받은 화면이 다시 물을 간격. Worker 가 실패하면 다시 띄우는 간격을, 쉬는 중이면 남은 시간을 따른다. */
 const RETRY_MS = 1_000;
@@ -117,7 +117,7 @@ export function withLastAnswers(reader: ReadRunner, opts: {
   return {
     read: reader.read,
     statusFacts: reader.statusFacts,
-    get: (url) => (isHeavy(url.pathname) ? get(url) : reader.get(url)),
+    get: (url) => (isAggregate(url.pathname) ? get(url) : reader.get(url)),
     async warm() {
       const count = homeAggregates(0).length;
       for (let i = 0; i < count; i++) {
