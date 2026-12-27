@@ -31,6 +31,7 @@ import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { ContextChart } from '../features/dashboard/ContextChart';
 import { SessionDetailContainer } from '../features/session-detail';
 import { SessionDetailHead } from '../features/session-detail/SessionDetailHead';
+import { sessionAliasOf, sessionTitleOf } from '../features/session-detail/session-title';
 import { ContextSummary } from '../features/session-detail/ContextSummary';
 import { useSessionSummary } from '../lib/session-summary-api';
 import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
@@ -109,6 +110,8 @@ export function SessionsLayout(): ReactElement {
   } = useDetailChartData(openSession, tx);
   // 열린 세션의 목록 행(프로젝트·진행 상태) — 프로젝트를 고르지 않고 열어도 빵부스러기에 그 세션 프로젝트가 보인다.
   const openRow = useMemo(() => (openSession ? sidebarSessions.find((s) => s.id === openSession) ?? null : null), [openSession, sidebarSessions]);
+  // 상세 응답 전에는 목록 행의 제목을 쓴다 — 세션 ID 로 보였다가 제목으로 바뀌지 않게.
+  const headRow = detailTitle.state === 'unknown' ? openRow : null;
   // 사실 줄 값(모델·시작·사용량·캐시 적중률) — 새 턴이 쌓이면 다시 읽는다.
   const facts = useSessionSummary(openSession, detailTurnCount ?? 0);
   // 마찰 카드 [오류 요청] → [요청] 탭.
@@ -171,8 +174,8 @@ export function SessionsLayout(): ReactElement {
             {/* 세션 머리(S11~S14) — 빵부스러기 · 제목 · 상태 · 마찰 배지 · 사실 줄 6칸. */}
             <SessionDetailHead
               sessionId={openSession}
-              title={detailTitle}
-              alias={detailAlias}
+              title={headRow ? sessionTitleOf(headRow) : detailTitle}
+              alias={headRow ? sessionAliasOf(headRow) : detailAlias}
               projectName={openRow?.project_name ?? null}
               liveState={openRow?.live_state ?? (facts ? (facts.endedAt ? 'ended' : 'live') : null)}
               turnCount={detailTurnCount}
