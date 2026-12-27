@@ -25,7 +25,7 @@ import type { DocsHealthQuery } from '../../lib/docs-health-api';
 import { caseRate, fetchDocProjects, type DocRead, type ProjectCompareRow } from '../../lib/docs-health-cases-api';
 import { fmt } from '../../lib/formatters';
 import { viewKey } from '../../stores/view-store';
-import { useKeptRead } from './kept-read';
+import { useKeptRead, type KeptRead } from './kept-read';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { DH_MASK_CLASS } from './parts';
 
@@ -46,7 +46,7 @@ export function useDocProjects(
   docId: number,
   query: DocsHealthQuery,
   { revision = 0, enabled = true, rangeName }: { revision?: number; enabled?: boolean; rangeName?: string } = {},
-): DocRead<ProjectCompareRow[]> | null {
+): KeptRead<ProjectCompareRow[]> | null {
   // query 는 매 그림 새 객체일 수 있어 값(기간·프로젝트)으로만 다시 읽는다.
   const { from, to, project } = query;
   return useKeptRead<ProjectCompareRow[]>(

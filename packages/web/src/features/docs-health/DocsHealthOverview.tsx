@@ -31,6 +31,7 @@ import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RatioText, RuleRatioText, root
 import { useDocsHealthPeriodLabel } from './period-label';
 import { useFrameHeight } from './frame-height';
 import { SkText } from './SkText';
+import { ReadNote } from './ReadNote';
 
 /** 문서 행을 열 때 넘기는 값 — id 가 없으면(카탈로그에 없는 문서) 그래프 재중심만 한다. */
 export interface OpenDocTarget {
@@ -87,7 +88,7 @@ export function DocsHealthOverview({ health, onOpenDoc, frameName = '' }: Props)
   }
   return (
     <section ref={frameRef} className="dh-overview" aria-label={label}>
-      <SummaryStrip data={data} refreshing={health.refreshing} />
+      <SummaryStrip data={data} health={health} />
       <FixSection data={data} onOpenDoc={onOpenDoc} />
     </section>
   );
@@ -106,6 +107,7 @@ function OverviewSkeleton({ rows }: { rows: number }): ReactElement {
           ))}
         </div>
         <div className="dh-basis"><div role="status">{t('ui:docs-health.state.loading')}</div></div>
+        <ReadNote />
       </div>
       <div className="dh-fix">
         <div className="dh-section-head"><h3>{t('ui:docs-health.fix.title')}</h3><span className="dh-faint">{t('ui:docs-health.fix.order')}</span></div>
@@ -132,7 +134,7 @@ function OverviewSkeleton({ rows }: { rows: number }): ReactElement {
 
 // ── 요약 띠 ────────────────────────────────────────────────────────────────
 
-function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: boolean }): ReactElement {
+function SummaryStrip({ data, health }: { data: DocsHealth; health: DocsHealthState }): ReactElement {
   const { t } = useTranslation();
   const view = deriveDocsHealthState(data);
   const ov = data.overview;
@@ -178,9 +180,11 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
             <dd>{t('ui:docs-health.strip.rules-unread-value')}</dd>
           </div>
         ) : null}
-        {/* 자리는 늘 잡아 두고 보이기만 바꾼다 — 화면을 다시 열 때마다 줄이 늘었다 줄지 않게. */}
-        <div className="dh-refreshing" role="status" data-on={refreshing ? 'true' : 'false'}>{t('ui:docs-health.strip.refreshing')}</div>
       </dl>
+      <ReadNote view={health.view} failed={health.failed} onRetry={health.refresh}>
+        {/* 자리는 늘 잡아 두고 보이기만 바꾼다 — 화면을 다시 열 때마다 줄이 늘었다 줄지 않게. */}
+        <span className="dh-refreshing" role="status" data-on={health.refreshing ? 'true' : 'false'}>{t('ui:docs-health.strip.refreshing')}</span>
+      </ReadNote>
     </div>
   );
 }

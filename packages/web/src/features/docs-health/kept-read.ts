@@ -10,6 +10,9 @@ import { useEffect, useRef, useState } from 'react';
 import { putView, readView } from '../../stores/view-store';
 import type { DocRead } from '../../lib/docs-health-cases-api';
 
+/** failed = 다시 읽다 실패해 지난 값을 두고 있다. */
+export type KeptRead<T> = DocRead<T> & { failed?: boolean };
+
 /**
  * @param view 지난 값을 찾는 열쇠(viewKey).
  * @param key  이 값이 바뀌면 다시 읽는다. view 가 같으면 그동안 보던 값을 둔다.
@@ -19,12 +22,12 @@ export function useKeptRead<T>(
   key: string,
   enabled: boolean,
   read: (signal: AbortSignal, onStale: (data: T) => void) => Promise<DocRead<T>>,
-): DocRead<T> | null {
-  const kept = (): DocRead<T> | null => {
+): KeptRead<T> | null {
+  const kept = (): KeptRead<T> | null => {
     const k = readView(view);
     return k ? { kind: 'ready', data: k.value as T } : null;
   };
-  const [state, setState] = useState<{ key: string; value: DocRead<T> | null }>(() => ({ key, value: kept() }));
+  const [state, setState] = useState<{ key: string; value: KeptRead<T> | null }>(() => ({ key, value: kept() }));
   const readRef = useRef(read);
   readRef.current = read;
   useEffect(() => {
@@ -33,7 +36,8 @@ export function useKeptRead<T>(
     const show = (r: DocRead<T>): void => {
       if (ac.signal.aborted) return;
       if (r.kind === 'ready') putView(view, r.data);
-      setState({ key, value: r.kind === 'ready' ? r : kept() ?? r });
+      const last = r.kind === 'ready' ? null : kept();
+      setState({ key, value: last ? { ...last, failed: true } : r });
     };
     void readRef.current(ac.signal, (data) => show({ kind: 'ready', data })).then(show);
     return () => ac.abort();

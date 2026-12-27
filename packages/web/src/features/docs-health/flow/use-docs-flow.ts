@@ -23,10 +23,14 @@ export type FlowStatus = 'loading' | 'ready' | 'unreadable' | 'unavailable';
 export interface DocsFlowState {
   status: FlowStatus;
   data: DocsFlow | null;
+  /** 마지막 읽기가 실패했는데 보던 값(data)을 두고 있다. */
+  failed: boolean;
+  /** 이 값의 열쇠 — 센 시각(components/AsOf)을 찾는다. */
+  view: string;
   retry: () => void;
 }
 
-interface FlowState { key: string; status: FlowStatus; data: DocsFlow | null }
+interface FlowState { key: string; status: FlowStatus; data: DocsFlow | null; failed?: boolean }
 
 /** @param rangeName 기간의 이름(app/compute-range rangeKey) — from·to 의 ms 는 화면을 열 때마다 달라 지난 값을 찾지 못한다. */
 export function useDocsFlow(query: DocsHealthQuery, enabled = true, rangeName?: string): DocsFlowState {
@@ -42,7 +46,7 @@ export function useDocsFlow(query: DocsHealthQuery, enabled = true, rangeName?: 
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
-    setState((prev) => (prev.key === key && prev.data ? prev : initial()));
+    setState((prev) => (prev.key === key && prev.data ? { ...prev, failed: false } : initial()));
     if (!enabled) return undefined;
     const ctrl = new AbortController();
     const started = Date.now();
@@ -56,11 +60,11 @@ export function useDocsFlow(query: DocsHealthQuery, enabled = true, rangeName?: 
           // 서버가 끝내 새 값을 못 내면(읽지 못하는 규칙 파일 등) 계산 중과 같은 시간까지만 다시 읽고 보던 값을 둔다.
           if (r.stale && Date.now() - started <= COMPUTING_GIVE_UP_MS) timer = setTimeout(run, r.retryAfterMs);
         } else if (r.kind === 'computing') {
-          if (Date.now() - started > COMPUTING_GIVE_UP_MS) setState((p) => (p.data ? p : { key, status: 'unreadable', data: null }));
+          if (Date.now() - started > COMPUTING_GIVE_UP_MS) setState((p) => (p.data ? { ...p, failed: true } : { key, status: 'unreadable', data: null }));
           else timer = setTimeout(run, r.retryAfterMs);
         } else {
           // 다시 읽다 실패하면 보던 값을 둔다.
-          setState((p) => (p.key === key && p.data ? p : { key, status: r.kind, data: null }));
+          setState((p) => (p.key === key && p.data ? { ...p, failed: true } : { key, status: r.kind, data: null }));
         }
       });
     };
@@ -73,8 +77,8 @@ export function useDocsFlow(query: DocsHealthQuery, enabled = true, rangeName?: 
   }, [key, nonce, from, to, project, enabled]);
 
   const retry = useCallback(() => setNonce((n) => n + 1), []);
-  const { status, data } = state.key === key ? state : initial();
-  return { status, data, retry };
+  const { status, data, failed = false } = state.key === key ? state : initial();
+  return { status, data, failed, view, retry };
 }
 
 export interface FlowEvidenceState {

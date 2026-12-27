@@ -34,6 +34,7 @@ import { buildDescRequest, buildImproveRequest, Suggest51, useMasker } from './j
 import { DocEffectLine, DocEffectSection, useDocEffect, type DocEffectState } from './judge/DocEffect';
 import { ProjectCompare, useDocProjects } from './ProjectCompare';
 import { SkText } from './SkText';
+import { ReadNote } from './ReadNote';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
@@ -83,8 +84,12 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
   const m = data ? buildDocDetail(data, docId) : null;
   // 효과·프로젝트 비교는 판정 사례와 나란히 읽는다 — 뒤에 이어 읽으면 다 그린 칸 사이로 하나씩 끼어들어 아래가 밀린다.
   const extras = m !== null && !isUnused(m);
-  const effect = useDocEffect(docId, project, extras);
+  const [retries, setRetries] = useState(0);
+  const effect = useDocEffect(docId, project, extras, retries);
   const projects = useDocProjects(docId, query, { revision: cases.revision, enabled: extras, rangeName });
+  const readFailed = cases.readFailed || Boolean(effect.failed) || Boolean(projects?.failed);
+  // 프로젝트 비교는 판정 사례의 revision 을 따라 다시 읽는다.
+  const retryRead = (): void => { cases.reload(); setRetries((n) => n + 1); };
   const bodyReady = useBodyReady(
     JSON.stringify([docId, rangeName ?? [query.from, query.to], project]),
     cases.status !== 'loading',
@@ -161,6 +166,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
       <div className="dhd-body" role={flow ? 'tabpanel' : undefined}>
         {flow && tab === 'flow' ? flow : (
           <>
+            <ReadNote view={cases.view} failed={readFailed} onRetry={retryRead} />
             {cases.status === 'ready' && cases.data && !isUnused(m) ? (
               // 5.1 순서(시안, 데이터 중요도): 히트율 → 판정 카드 → 넣을 말 → 효과 → 근거 → 규칙 출처 → 판정 기록 → 정보.
               <Evidence51 m={m} data={data} cases={cases} effect={effect} projects={projects} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
@@ -207,6 +213,7 @@ function BodySkeleton({ label }: { label?: string }): ReactElement {
   const cell = (k: number): ReactElement => <div key={k}><dt><SkText chars={8} /></dt><dd><SkText chars={3} /></dd></div>;
   return (
     <div className="dhd-body dhd-body-skel" role={label ? 'status' : undefined} aria-busy="true" aria-label={label}>
+      <ReadNote />
       <section className="dhd-sec">
         <div className="dhd-verdict"><span><SkText chars={14} /></span><strong><SkText chars={4} /></strong><p><SkText chars={24} /></p></div>
         <dl className="dhd-counts dhd-counts-3">{[0, 1, 2].map(cell)}</dl>

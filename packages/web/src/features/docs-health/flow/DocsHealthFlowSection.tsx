@@ -24,6 +24,7 @@ import { pickCenter, sameDoc } from './flow-model';
 import { viewKey } from '../../../stores/view-store';
 import { useFrameHeight } from '../frame-height';
 import { SkText } from '../SkText';
+import { ReadNote } from '../ReadNote';
 import { EVIDENCE_ALL, EVIDENCE_FIRST, useDocsFlow, useFlowEvidence } from './use-docs-flow';
 
 export interface DocsHealthFlowSectionProps {
@@ -141,7 +142,8 @@ export function DocsHealthFlowSection({
   }
 
   const frame = loading && hostHeight ? { height: hostHeight, overflow: 'hidden' } : undefined;
-  if (compact) return <div ref={hostRef} className="dh-flow dh-flow--panel fl-host compact" style={frame}>{body}</div>;
+  const note = <ReadNote view={loading ? undefined : flow.view} failed={flow.failed} onRetry={flow.retry} />;
+  if (compact) return <div ref={hostRef} className="dh-flow dh-flow--panel fl-host compact" style={frame}>{note}{body}</div>;
 
   return (
     <section className="surface dh-flow" aria-label={t('ui:docs-health.flow.title')}>
@@ -150,7 +152,7 @@ export function DocsHealthFlowSection({
         <h3>{t('ui:docs-health.flow.title')}</h3>
         <span className="dh-flow-hint">{t('ui:docs-health.flow.hint')}</span>
       </header>
-      <div ref={hostRef} className="fl-host" style={frame}>{body}</div>
+      <div ref={hostRef} className="fl-host" style={frame}>{note}{body}</div>
     </section>
   );
 }

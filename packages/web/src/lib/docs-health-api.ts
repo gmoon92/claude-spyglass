@@ -536,6 +536,10 @@ export interface DocsHealthState {
   data: DocsHealth | null;
   /** refresh() 로 다시 읽는 중이거나 서버가 지난 값을 주고 다시 계산하는 중 — 보던 값은 그대로 둔다. */
   refreshing: boolean;
+  /** 마지막 읽기가 실패했는데 보던 값(data)을 두고 있다. */
+  failed?: boolean;
+  /** 이 값의 열쇠 — 센 시각(components/AsOf)을 찾는다. */
+  view?: string;
   /** 같은 기간·프로젝트로 다시 읽기([다시 시도]). */
   refresh: () => void;
 }
@@ -562,7 +566,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
   const key = buildUrl({ from, to, project });
   const view = viewKey('docs-health', rangeName ?? `${from}-${to}`, project);
 
-  const initial = (k: string): { key: string; status: DocsHealthStatus; data: DocsHealth | null; refreshing: boolean } => {
+  const initial = (k: string): { key: string; status: DocsHealthStatus; data: DocsHealth | null; refreshing: boolean; failed?: boolean } => {
     const cached = lastOf(view);
     return cached ? { key: k, status: 'ready', data: cached, refreshing: true } : { key: k, status: 'loading', data: null, refreshing: false };
   };
@@ -573,7 +577,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
     // 같은 쿼리로 다시 읽기(refresh)면 보던 값을 두고 refreshing, 쿼리가 바뀌었거나 값이 없으면 계산 중.
     setState((prev) =>
       prev.key === key && prev.status === 'ready'
-        ? { ...prev, refreshing: true }
+        ? { ...prev, refreshing: true, failed: false }
         : initial(key),
     );
     const ctrl = new AbortController();
@@ -587,7 +591,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
           if (overdue) {
             // refresh 중이었다면 보던 값을 두고 다시 읽기만 멈춘다. 처음 읽기였으면 읽지 못함.
             setState((prev) => (prev.key === key && prev.status === 'ready'
-              ? { ...prev, refreshing: false }
+              ? { ...prev, refreshing: false, failed: true }
               : { key, status: 'unreadable', data: null, refreshing: false }));
             return;
           }
@@ -603,7 +607,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
         }
         // 다시 읽다 실패하면 보던 값을 둔다. 한 번도 못 받은 때만 읽지 못함.
         setState((prev) => (prev.key === key && prev.status === 'ready'
-          ? { ...prev, refreshing: false }
+          ? { ...prev, refreshing: false, failed: true }
           : { key, status: 'unreadable', data: null, refreshing: false }));
       });
     };
@@ -616,7 +620,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
   // 쿼리가 막 바뀐 렌더(effect 전)에도 이전 기간·프로젝트 값을 보이지 않는다.
   if (state.key !== key) {
     const cached = lastOf(view);
-    return cached ? { status: 'ready', data: cached, refreshing: true, refresh } : { status: 'loading', data: null, refreshing: false, refresh };
+    return cached ? { status: 'ready', data: cached, refreshing: true, view, refresh } : { status: 'loading', data: null, refreshing: false, view, refresh };
   }
-  return { status: state.status, data: state.data, refreshing: state.refreshing, refresh };
+  return { status: state.status, data: state.data, refreshing: state.refreshing, failed: state.failed, view, refresh };
 }

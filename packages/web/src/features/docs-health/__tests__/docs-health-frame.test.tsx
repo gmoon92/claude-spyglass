@@ -9,10 +9,11 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { parseDocsHealth, useDocsHealth, type DocsHealth, type DocsHealthState } from '../../../lib/docs-health-api';
-import { useViewStore } from '../../../stores/view-store';
+import { putView, useViewStore, viewKey } from '../../../stores/view-store';
 import { mergedData } from '../../../test-support/docs-health-fixture';
 import { DocsHealthDetail, EXTRAS_WAIT_MS } from '../DocsHealthDetail';
 import { DocsHealthOverview } from '../DocsHealthOverview';
+import { DocsHealthFlowSection } from '../flow/DocsHealthFlowSection';
 import { rememberFrame } from '../frame-height';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -110,6 +111,21 @@ describe('문서 상세', () => {
     expect(q('.dhd-card')!.getAttribute('data-turn')).toBe('t2');
   });
 
+  it('다시 열어 읽다 실패하면 카드를 둔 채 실패와 센 시각을 보인다 — 여는 것만으로 센 시각이 바뀌지 않는다', async () => {
+    reopen(detail(11, 3));
+    await send('cases', ok(CASES));
+    await send('projects', ok({ rows: [] }));
+    await send('effect', new Response('', { status: 404 }));
+    expect(q('.dh-read-note .load-failed')).toBeNull();
+    const old = Date.now() - 60_000;
+    useViewStore.setState(({ views }) => ({ views: new Map([...views].map(([k, v]) => [k, { ...v, at: old }])) }));
+    reopen(detail(11, 3));
+    await send('cases', new Response('', { status: 500 }));
+    expect(q('.dhd-card')).not.toBeNull();
+    expect(q('.dh-read-note .load-failed')).not.toBeNull();
+    expect(q('.dh-read-note .as-of')).not.toBeNull();
+  });
+
   it('개요를 읽는 동안에도 머리·탭·본문 자리가 있다', () => {
     open(<MemoryRouter><DocsHealthDetail data={null} docId={11} dateRange={{}} onClose={() => {}} onOpenDoc={() => {}} renderFlow={() => null} /></MemoryRouter>);
     for (const sel of ['.dhd-title h2', '.dhd-path', '.dhd-tabs', '.dhd-body-skel .dhd-counts']) expect(q(sel), sel).not.toBeNull();
@@ -160,5 +176,39 @@ describe('개요', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
     await act(async () => { latest!.refresh(); await new Promise((f) => setTimeout(f, 0)); });
     expect({ status: latest!.status, refreshing: latest!.refreshing, kept: latest!.data !== null }).toEqual({ status: 'ready', refreshing: false, kept: true });
+    expect(latest!.failed).toBe(true);
+    vi.stubGlobal('fetch', vi.fn(async () => ok(mergedData())));
+    await act(async () => { latest!.refresh(); await new Promise((f) => setTimeout(f, 0)); });
+    expect(latest!.failed).toBeFalsy();
+  });
+
+  it('지난 값을 두고 있으면 센 시각과 실패를 같은 줄에 보이고, 줄은 읽는 동안에도 정상일 때도 있다', () => {
+    const refresh = vi.fn();
+    putView('v', {}, Date.now() - 60_000);
+    show(state({ status: 'loading', data: null }));
+    expect(q('.dh-read-note')).not.toBeNull();
+    show(state({ view: 'v' }));
+    expect(q('.dh-read-note .as-of')).not.toBeNull();
+    expect(q('.dh-read-note .load-failed')).toBeNull();
+    show(state({ view: 'v', failed: true, refresh }));
+    expect(q('.dh-fix')).not.toBeNull();
+    act(() => (q('.dh-read-note .load-failed-retry') as HTMLElement).click());
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('연계 흐름은 다시 읽다 실패하면 그래프를 둔 채 실패를 보이고, 지난 값이 없으면 읽지 못함만 보인다', async () => {
+    const fail = vi.fn(async () => new Response('', { status: 500 }));
+    vi.stubGlobal('fetch', fail);
+    const section = <MemoryRouter><DocsHealthFlowSection activeRow={null} rangeName="7d" /></MemoryRouter>;
+    await act(async () => { root.render(section); await new Promise((f) => setTimeout(f, 0)); });
+    expect(q('.fl-state[role="alert"]')).not.toBeNull();
+    expect(q('.dh-read-note .load-failed')).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    putView(viewKey('docs-flow', '7d', null), { range: { from: 0, to: 1 }, groups: 0, nodes: [], edges: [], top: [] }, Date.now() - 60_000);
+    await act(async () => { root.render(section); await new Promise((f) => setTimeout(f, 0)); });
+    expect(q('.fl-state[role="alert"]')).toBeNull();
+    expect(q('.dh-read-note .load-failed')).not.toBeNull();
+    expect(q('.dh-read-note .as-of')).not.toBeNull();
   });
 });

@@ -31,14 +31,16 @@ export interface DocEffectState {
   status: 'loading' | 'ready' | 'unavailable' | 'unreadable';
   /** ready 이고 고친 적이 있을 때만 값. 고친 적 없음·그 밖의 상태는 null. */
   data: DocEffect | null;
+  /** 다시 읽다 실패해 지난 값을 두고 있다. */
+  failed?: boolean;
 }
 
-/** 문서·프로젝트마다 효과를 읽는다(지난 값 먼저). project 가 null 이면 서버가 비교 프로젝트를 고른다. enabled=false 면 읽지 않는다. */
-export function useDocEffect(docId: number, project: string | null, enabled = true): DocEffectState {
+/** 문서·프로젝트마다 효과를 읽는다(지난 값 먼저). project 가 null 이면 서버가 비교 프로젝트를 고른다. enabled=false 면 읽지 않고, retry 가 바뀌면 다시 읽는다. */
+export function useDocEffect(docId: number, project: string | null, enabled = true, retry = 0): DocEffectState {
   const view = viewKey('doc-effect', docId, project);
-  const r = useKeptRead<DocEffect | null>(view, view, enabled, (signal) => fetchDocEffect(docId, project, signal));
+  const r = useKeptRead<DocEffect | null>(view, `${view}#${retry}`, enabled, (signal) => fetchDocEffect(docId, project, signal));
   if (!r) return { status: 'loading', data: null };
-  return r.kind === 'ready' ? { status: 'ready', data: r.data } : { status: r.kind, data: null };
+  return r.kind === 'ready' ? { status: 'ready', data: r.data, failed: r.failed } : { status: r.kind, data: null };
 }
 
 /** 고친 날 — '11월 28일'(언어별 월·일). 서버 changed_at 을 그대로 보인다(시각은 동기화 시점이라 빼고 날짜만). */

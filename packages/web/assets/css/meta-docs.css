@@ -1244,6 +1244,9 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-basis dd { margin: 0; color: var(--text-2); }
 .dh-refreshing { color: var(--text-3); }
 .dh-refreshing[data-on="false"] { visibility: hidden; }
+/* 센 시각·실패 표시 줄 — 비어 있어도 같은 높이다. */
+.dh-read-note { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); height: 24px; padding: 0 var(--space-3); color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.dh-read-note .as-of::before { content: none; }
 @container meta-catalog (max-width: 560px) {
   .dh-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dh-cell:nth-child(2) { border-right: 0; }

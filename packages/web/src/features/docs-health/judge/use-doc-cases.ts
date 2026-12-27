@@ -29,6 +29,10 @@ export type DocCasesStatus = 'loading' | 'ready' | 'unavailable' | 'unreadable';
 export interface DocCasesState {
   status: DocCasesStatus;
   data: DocCases | null;
+  /** 다시 읽다 실패해 보던 값(data)을 두고 있다. 판정 저장 실패(failed)와 다르다. */
+  readFailed: boolean;
+  /** 이 값의 열쇠 — 센 시각(components/AsOf)을 찾는다. */
+  view: string;
   /** 방금 남긴 판정(띠). 5초 뒤 또는 되돌리면 null. */
   done: { turnId: string; verdict: Verdict } | null;
   /** 판정 저장·되돌리기가 실패했다. 다음 판정을 누르면 지운다. */
@@ -48,7 +52,7 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   const key = JSON.stringify([docId, from ?? null, to ?? null, project ?? null]);
   const view = viewKey('doc-cases', docId, rangeName ?? `${from}-${to}`, project);
   /** 같은 조건의 지난 값이 있으면 그것부터 — 문서를 다시 열 때 카드가 비었다 차지 않는다. */
-  const initial = (): { key: string; status: DocCasesStatus; data: DocCases | null } => {
+  const initial = (): { key: string; status: DocCasesStatus; data: DocCases | null; readFailed?: boolean } => {
     const kept = readView(view)?.value as DocCases | undefined;
     return kept ? { key, status: 'ready', data: kept } : { key, status: 'loading', data: null };
   };
@@ -67,16 +71,17 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setState((prev) => (prev.key === key ? prev : initial()));
+    setState((prev) => (prev.key !== key ? initial() : prev.readFailed ? { ...prev, readFailed: false } : prev));
     if (!enabled) return undefined;
     const ctrl = new AbortController();
     const show = (r: DocRead<DocCases>): void => {
       // 저장하는 동안 온 값에는 방금 판정한 사례가 대기에 남아 있을 수 있다 — 버린다. 저장이 끝나면 다시 읽는다.
       if (ctrl.signal.aborted || saving.current === key) return;
+      if (r.kind === 'ready') putView(view, r.data);
       // 다시 읽다 실패하면 보던 값을 둔다(띠·카드가 사라지지 않게). 처음 읽기면 실패 상태.
       setState((prev) => {
         if (r.kind === 'ready') return { key, status: 'ready', data: r.data };
-        if (prev.key === key && prev.status === 'ready') return prev;
+        if (prev.key === key && prev.status === 'ready') return { ...prev, readFailed: true };
         return { key, status: r.kind, data: null };
       });
     };
@@ -84,9 +89,11 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
     return () => ctrl.abort();
   }, [key, nonce, docId, from, to, project, enabled]);
 
-  // 화면에 있는 값을 그대로 둔다 — 방금 판정해 뺀 사례가 다시 열 때 대기에 되살아나지 않는다.
+  // 화면에 있는 값을 그대로 둔다 — 방금 판정해 뺀 사례가 다시 열 때 대기에 되살아나지 않는다. 새로 센 것이 아니라 센 시각은 그대로다.
   useEffect(() => {
-    if (state.key === key && state.status === 'ready' && state.data) putView(view, state.data);
+    if (state.key !== key || state.status !== 'ready' || !state.data) return;
+    const kept = readView(view);
+    if (kept?.value !== state.data) putView(view, state.data, kept?.at);
   }, [state, key, view]);
 
   // 다른 문서로 옮기면 띠·실패 표시를 지운다.
@@ -140,5 +147,5 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
 
   const current = state.key === key ? state : initial();
   dataRef.current = current.data;
-  return { status: current.status, data: current.data, done, failed, busy, judge, undo, reload, revision: nonce };
+  return { status: current.status, data: current.data, readFailed: current.readFailed ?? false, view, done, failed, busy, judge, undo, reload, revision: nonce };
 }
