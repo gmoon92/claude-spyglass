@@ -24,11 +24,13 @@
  *     FAKE_PGREP_HIT 를 주면 걸린 것처럼 답한다(가드 자체는 아래 사전 확인 테스트가 지킨다).
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach, setDefaultTimeout } from 'bun:test';
 import { spawnSync } from 'child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
+
+setDefaultTimeout(60_000); // git 을 여러 번 부른다 — 기계가 바쁘면 기본 5초를 넘긴다
 
 const PROJECT_ROOT = resolve(__dirname, '../../../..');
 const V = '9.9.9';
