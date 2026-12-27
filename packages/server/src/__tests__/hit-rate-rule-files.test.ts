@@ -61,10 +61,11 @@ describe('collectRules — 규칙 파일 다시 읽기', () => {
     expect(collect()).toEqual({ opened: [], rules: ['push:git push', 'send:curl'] });
   });
 
-  it('크기와 고친 시각이 같아도 내용이 바뀌었으면 다시 연다', () => {
+  it('크기와 고친 시각이 같아도 내용이 바뀌었으면 다시 연다', async () => {
     const file = join(root, 'CLAUDE.md');
     fs.utimesSync(file, 1_700_000_000, 1_700_000_000);
     collect();
+    await Bun.sleep(20); // 가상 머신에서는 바로 이어 쓰면 ctime 이 같게 찍힐 수 있다
     fs.writeFileSync(file, rule('ship', 'fly destro'));
     fs.utimesSync(file, 1_700_000_000, 1_700_000_000);
     expect(collect().rules).toEqual(['ship:fly destro']);
