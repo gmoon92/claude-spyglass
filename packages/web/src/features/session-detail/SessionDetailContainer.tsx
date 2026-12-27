@@ -50,7 +50,7 @@ import { useSessionLoad, type SessionAnomalies } from './detail-view';
 import { useLlmInput, useSystemPromptLibrary, useSysLibDetail } from './use-detail-aux';
 import { SessionRequests } from './SessionRequests';
 import { SkeletonRows } from '../../components/Skeleton';
-import { useBeforePaint } from '../../lib/use-before-paint';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { useKept, viewKey } from '../../stores/view-store';
 
 /**

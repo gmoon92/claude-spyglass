@@ -31,7 +31,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { Skeleton } from '../../components/Skeleton';
-import { useBeforePaint } from '../../lib/use-before-paint';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { ToolIcon } from '../../components/render/badges';
 import { Chip, type ChipTone } from '../../components/design-system/chips/Chip';
 import {
