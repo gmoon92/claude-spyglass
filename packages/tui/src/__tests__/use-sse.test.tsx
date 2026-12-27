@@ -18,9 +18,9 @@
  * 결정적 검증에서 제외 (실제 sleep 금지 원칙). 상태/이벤트 표면만 고정한다.
  */
 
-import { describe, it, expect, afterEach, mock } from 'bun:test';
+import { describe, it, expect, afterEach, mock, setSystemTime } from 'bun:test';
 import { FakeEventSource, esInstances, resetEsInstances } from './helpers/eventsource-mock';
-import { flushAsync } from './helpers/fetch-mock';
+import { FetchMock, flushAsync } from './helpers/fetch-mock';
 
 // eventsource 패키지를 Fake 로 교체 (파일 전역 1회).
 mock.module('eventsource', () => ({ EventSource: FakeEventSource }));
@@ -136,5 +136,83 @@ describe('useSSE — 이벤트 수신', () => {
     await flushAsync();
     expect(feedStore.getSnapshot().length).toBe(0);
     h.unmount();
+  });
+});
+
+describe('useSSE — 다시 붙은 뒤 빠진 행 채우기', () => {
+  it('첫 연결에는 읽지 않고, 끊겼다 다시 붙으면 빠진 행만 시각 순으로 끼운다', async () => {
+    const now = Date.now();
+    const fm = new FetchMock();
+    fm.route('/api/requests?', { json: { success: true, data: [
+      { id: 'c', session_id: 's1', timestamp: now + 3 },
+      { id: 'b', session_id: 's1', timestamp: now + 2 },
+      { id: 'a', session_id: 's1', timestamp: now + 1 },
+    ] } });
+    const h = renderHook(() => useSSE(API));
+    try {
+      await flushAsync();
+      esInstances[0]!.emit('open');
+      // 멈춰 있던 TUI — 서버가 한 시간 전에 보낸 것을 지금 받았다.
+      esInstances[0]!.emitData('new_request', { timestamp: now - 3_600_000, data: { id: 'a', session_id: 's1', timestamp: now + 1, payload: '본문' } });
+      await flushAsync();
+      expect(fm.callCount('/api/requests')).toBe(0);
+
+      esInstances[0]!.emit('error');
+      await flushAsync(1100); // 첫 재시도 간격 1초
+      esInstances[1]!.emit('open');
+      esInstances[1]!.emitData('new_request', { id: 'd', session_id: 's1', timestamp: now + 4 });
+      await flushAsync();
+      expect(fm.callCount('/api/requests')).toBe(1);
+      const from = Number(new URL(fm.calls[0]!).searchParams.get('from'));
+      expect(from).toBeLessThan(now - 3_600_000);
+      const rows = feedStore.getSnapshot();
+      expect(rows.map((r) => r.id)).toEqual(['d', 'c', 'b', 'a']);
+      expect(rows[3]!.payload).toBe('본문');
+    } finally {
+      h.unmount();
+      fm.restore();
+    }
+  });
+
+  // 규칙의 나머지(답이 없을 때, 답한 뒤 핑이 올 때)는 web use-sse.test.ts 가 같은 함수로 본다.
+  it('25초 넘게 조용하면 /health 를 묻고, 답이 없으면 두고 답하는데도 조용하면 버리고 다시 붙는다', async () => {
+    const fm = new FetchMock();
+    fm.route('/health', { reject: new TypeError('refused') });
+    const h = renderHook(() => useSSE(API));
+    try {
+      await flushAsync();
+      esInstances[0]!.emit('open');
+      setSystemTime(new Date(Date.now() + 24_000));
+      esInstances[0]!.emit('ping');
+      await flushAsync(1100); // 1초마다 살핀다
+      expect(fm.calls).toEqual([]);
+      setSystemTime(new Date(Date.now() + 26_000));
+      await flushAsync(1100);
+      expect(fm.calls[0]).toBe(`${API}/health`);
+      expect(esInstances[0]!.closed).toBe(false);
+
+      fm.restore();
+      const answering = new FetchMock();
+      answering.route('/health', { json: { status: 'ok' } });
+      try {
+        await flushAsync(12_500); // 살피기 1초 + 핑 기다리기 9초 + 1초 + 재시도 1초
+        expect(answering.callCount('/health')).toBe(2);
+        expect(esInstances[0]!.closed).toBe(true);
+        expect(esInstances).toHaveLength(2);
+      } finally {
+        answering.restore();
+      }
+    } finally {
+      setSystemTime();
+      h.unmount();
+      fm.restore();
+    }
+  }, 20_000);
+
+  it('얼려 둔 피드에는 넣지 않고 빠진 수로 센다', () => {
+    feedStore.setFreeze(true);
+    feedStore.fill([{ id: 'x', session_id: 's1', timestamp: 1 } as never]);
+    expect(feedStore.getSnapshot()).toHaveLength(0);
+    expect(feedStore.setFreeze(false)).toBe(1);
   });
 });

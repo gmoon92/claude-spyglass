@@ -51,6 +51,23 @@ class FeedStore {
     this.bump();
   }
 
+  /**
+   * 끊긴 동안 빠진 행을 채운다(useSSE 재연결). 이미 있는 행은 본문까지 든 것이라 건드리지 않고, 시각 순(최신 위)으로 끼운다.
+   * 얼려 둔 동안이면 push 와 같이 넣지 않고 빠진 수에만 더한다.
+   */
+  fill(rows: Request[]): void {
+    this.flush();
+    const missing = rows.filter((r) => !this.byKey.has(this.keyFor(r)));
+    if (missing.length === 0) return;
+    if (this.freeze) {
+      this.droppedDuringFreeze += missing.length;
+      return;
+    }
+    this.rows = [...this.rows, ...missing].sort((a, b) => b.timestamp - a.timestamp).slice(0, CAPACITY);
+    this.rebuildIndex();
+    this.bump();
+  }
+
   setFreeze(freeze: boolean): number {
     this.freeze = freeze;
     if (!freeze) {

@@ -30,12 +30,16 @@ import {
   type NewProxyRequestEvent,
   type SessionUpdateEvent,
 } from '../schema/sse-schema';
+import { createSilenceCheck } from '../../../types/src/sse';
 
 /** SSE 재연결 backoff(ms) — sse.js _retry 5000 1:1. */
 const RETRY_DELAY_MS = 5000;
 
 /** /events 엔드포인트 — sse.js EventSource('/events') 1:1. */
 const SSE_URL = '/events';
+
+/** 조용한 연결이 끊긴 것인지 서버가 바쁜 것인지 가를 때 묻는 주소. */
+const HEALTH_URL = '/health';
 
 /**
  * useSSE / createSSEController 콜백 계약.
@@ -69,6 +73,7 @@ export interface SSEController {
  *   connect(): 기존 source close + 타이머 clear → 새 EventSource('/events') →
  *     3 채널 addEventListener(검증 래퍼) + onopen(타이머 clear + onOpen) +
  *     onerror(close + onError + 5초 retry). 생성 throw 시 retry 예약.
+ *   watchdog:  SSE_SILENCE_MS 동안 핑도 없고 서버는 답하면 onerror 와 같이 처리(types createSilenceCheck).
  *   retry():   stop 되지 않았으면 RETRY_DELAY_MS 후 connect() 재호출.
  *   stop():    stopped=true, 타이머 clear, source close.
  */
@@ -78,6 +83,20 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
   let source: EventSource | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
+  // 마지막으로 무엇이든(핑 포함) 받은 때.
+  let heardAt = Date.now();
+  const heard = () => { heardAt = Date.now(); };
+  const watchdog = setInterval(createSilenceCheck(HEALTH_URL, () => ({ source, heardAt }), lose), 5000);
+
+  /** 연결을 버리고 다시 붙기를 예약한다 — 오류와 침묵이 같은 길을 탄다. */
+  function lose() {
+    if (source) {
+      source.close();
+      source = null;
+    }
+    onError?.();
+    retry();
+  }
 
   /** 재연결 예약 — sse.js _retry 1:1. stop 후에는 예약하지 않는다. */
   function retry() {
@@ -96,6 +115,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
   ) {
     if (!source || typeof handler !== 'function') return;
     source.addEventListener(type, (e: MessageEvent) => {
+      heard();
       const res = parseSSEMessage(type, e.data);
       if (res.ok && res.data !== undefined && res.data !== null) {
         handler(res.data);
@@ -118,6 +138,8 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
 
     try {
       source = new EventSource(SSE_URL);
+      heard();
+      source.addEventListener('ping', heard);
 
       bind('new_request', onNewRequest as (d: unknown) => void);
       // 선택 채널 — 미지정 시 등록하지 않음(sse.js 후방호환 1:1).
@@ -125,6 +147,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
       bind('session_update', onSessionUpdate as ((d: unknown) => void) | undefined);
 
       source.onopen = () => {
+        heard();
         if (retryTimer !== null) {
           clearTimeout(retryTimer);
           retryTimer = null;
@@ -132,14 +155,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
         onOpen?.();
       };
 
-      source.onerror = () => {
-        if (source) {
-          source.close();
-          source = null;
-        }
-        onError?.();
-        retry();
-      };
+      source.onerror = lose;
     } catch {
       // 생성 자체 실패 → 재연결 예약(sse.js catch → _retry 1:1).
       retry();
@@ -148,6 +164,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
 
   function stop() {
     stopped = true;
+    clearInterval(watchdog);
     if (retryTimer !== null) {
       clearTimeout(retryTimer);
       retryTimer = null;

@@ -8,10 +8,13 @@
  *   `new_request` 이벤트는 hook 채널 단일 진입점이며, 페이로드는 NormalizedRequest + event_phase.
  *   `event_phase: 'created' | 'updated'` discriminator로 신규/갱신을 구분 (별도 이벤트 타입 신설 X).
  *   클라이언트는 `data-request-id` 존재 여부로 in-place 갱신 vs prepend 분기.
+ *
+ * 느린 구독자: 읽지 않는 연결에 보낸 것은 서버 메모리에 쌓인다. 연결마다 MAX_BACKLOG_BYTES 를 넘으면 끊는다.
+ *   화면은 오류를 받거나 핑이 멎으면 다시 붙고, 빠진 구간은 다시 읽어 메운다(web app/app-sse.ts markResync, tui useSSE refill).
  */
 
 import type { NormalizedRequest } from './domain/request-normalizer';
-import { corsHeaders } from '@spyglass/types';
+import { corsHeaders, SSE_PING_MS } from '@spyglass/types';
 import { logVerbose } from '@spyglass/storage';
 
 // =============================================================================
@@ -48,14 +51,24 @@ export interface SSEEvent {
 // 연결 관리
 // =============================================================================
 
-/** 활성 SSE 연결 저장 */
-const connections = new Set<ReadableStreamDefaultController<Uint8Array>>();
+type Controller = ReadableStreamDefaultController<Uint8Array>;
 
 /**
- * SSE 연결 추가
+ * 한 연결에 쌓아 둘 수 있는 양. 소켓 버퍼(약 1.3MB)가 찬 뒤부터 쌓인다.
+ * 14일치 이벤트 107,524건에서 하나의 최대가 1.03MB(훅 원문을 통째로 싣는다), 가장 바쁜 1분의 합이 7.7MB 였다 —
+ * 1분쯤 멈췄다 돌아오는 화면은 끊지 않고, 멈춘 채로 있는 화면만 끊는 값이다.
  */
-function addConnection(controller: ReadableStreamDefaultController<Uint8Array>): void {
-  connections.add(controller);
+export const MAX_BACKLOG_BYTES = 8 * 1024 * 1024;
+
+/** 활성 SSE 연결 → 그 연결의 핑 타이머. */
+const connections = new Map<Controller, ReturnType<typeof setInterval>>();
+
+/** SSE 연결 추가 — 첫 메시지를 보내고 핑을 건다. */
+function addConnection(controller: Controller): void {
+  // 주기적 핑 — 화면은 이것이 끊기면 연결이 죽은 것으로 보고 다시 붙는다(types SSE_SILENCE_MS)
+  connections.set(controller, setInterval(() => {
+    sendEvent(controller, { type: 'ping', timestamp: Date.now(), data: { connections: connections.size } });
+  }, SSE_PING_MS));
   logVerbose(`[SSE] Client connected. Total: ${connections.size}`);
 
   // 초기 연결 메시지 전송
@@ -66,12 +79,28 @@ function addConnection(controller: ReadableStreamDefaultController<Uint8Array>):
   });
 }
 
-/**
- * SSE 연결 제거
- */
-function removeConnection(controller: ReadableStreamDefaultController<Uint8Array>): void {
+/** SSE 연결 제거(멱등). */
+function removeConnection(controller: Controller): void {
+  const ping = connections.get(controller);
+  if (ping === undefined) return;
+  clearInterval(ping);
   connections.delete(controller);
   logVerbose(`[SSE] Client disconnected. Total: ${connections.size}`);
+}
+
+/**
+ * 밀린 연결을 끊는다. close() 는 쌓인 것을 다 보낼 때까지 들고 있으므로(읽지 않으면 영영) error() 로 버린다.
+ */
+function dropConnection(controller: Controller): void {
+  removeConnection(controller);
+  console.warn(`[SSE] Dropped a subscriber that stopped reading (${MAX_BACKLOG_BYTES / 1024 / 1024}MB behind)`);
+  try {
+    // 쌓인 것은 바로 풀리지만 소켓은 안 닫힐 때가 있다 — 그때는 핑이 멎은 것을 보고 화면이 스스로 다시 붙는다.
+    // 까닭을 넘기면 Bun 이 잡히지 않은 오류로 보고 스택까지 찍으므로 위에서 한 줄로 남긴다.
+    controller.error();
+  } catch {
+    // 이미 닫힌 연결
+  }
 }
 
 // =============================================================================
@@ -81,12 +110,14 @@ function removeConnection(controller: ReadableStreamDefaultController<Uint8Array
 const encoder = new TextEncoder();
 
 /**
- * 단일 연결에 이벤트 전송
+ * 단일 연결에 이벤트 전송. 쌓인 양이 상한에 닿은 연결은 보내지 않고 끊는다
+ * (desiredSize = 상한 − 쌓인 바이트, 닫힌 연결은 0, 오류로 끝난 연결은 null).
  */
-function sendEvent(
-  controller: ReadableStreamDefaultController<Uint8Array>,
-  event: SSEEvent
-): void {
+function sendEvent(controller: Controller, event: SSEEvent): void {
+  if ((controller.desiredSize ?? 0) <= 0) {
+    dropConnection(controller);
+    return;
+  }
   try {
     const data = JSON.stringify(event);
     const chunk = encoder.encode(`event: ${event.type}\ndata: ${data}\n\n`);
@@ -104,21 +135,7 @@ export function broadcastUpdate(event: Omit<SSEEvent, 'timestamp'>): void {
     ...event,
     timestamp: Date.now(),
   };
-
-  let failedCount = 0;
-  connections.forEach((controller) => {
-    try {
-      sendEvent(controller, fullEvent);
-    } catch {
-      // 실패한 연결 제거
-      removeConnection(controller);
-      failedCount++;
-    }
-  });
-
-  if (failedCount > 0) {
-    logVerbose(`[SSE] Removed ${failedCount} failed connections`);
-  }
+  for (const controller of [...connections.keys()]) sendEvent(controller, fullEvent);
 }
 
 /**
@@ -258,44 +275,18 @@ export function broadcastSessionUpdate(sessionData: {
  * SSE 엔드포인트 핸들러
  */
 export function sseRouter(req: Request): Response {
-  let activeController: ReadableStreamDefaultController<Uint8Array> | null = null;
-  let pingInterval: ReturnType<typeof setInterval> | null = null;
-
-  const cleanup = () => {
-    if (pingInterval) { clearInterval(pingInterval); pingInterval = null; }
-    if (activeController) { removeConnection(activeController); activeController = null; }
-  };
+  let activeController: Controller | null = null;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       activeController = controller;
       addConnection(controller);
-
-      // 주기적 핑 (8초) — Bun idleTimeout 전에 연결 유지
-      pingInterval = setInterval(() => {
-        try {
-          sendEvent(controller, {
-            type: 'ping',
-            timestamp: Date.now(),
-            data: { connections: connections.size },
-          });
-        } catch {
-          cleanup();
-        }
-      }, 8000);
-
-      // 스트림 종료 감지
-      const originalClose = controller.close.bind(controller);
-      controller.close = () => {
-        cleanup();
-        return originalClose();
-      };
     },
 
     cancel() {
-      cleanup();
+      if (activeController) removeConnection(activeController);
     },
-  });
+  }, new ByteLengthQueuingStrategy({ highWaterMark: MAX_BACKLOG_BYTES }));
 
   return new Response(stream, {
     headers: {
@@ -323,13 +314,13 @@ export function getConnectionCount(): number {
  * 모든 연결 종료
  */
 export function closeAllConnections(): void {
-  connections.forEach((controller) => {
+  for (const controller of [...connections.keys()]) {
+    removeConnection(controller);
     try {
       controller.close();
     } catch {
       // 이미 닫힌 연결 무시
     }
-  });
-  connections.clear();
+  }
   logVerbose('[SSE] All connections closed');
 }

@@ -238,6 +238,120 @@ describe('createSSEController — 결선/재연결/Zod 검증/cleanup', () => {
     expect(MockEventSource._last!.url).toBe('/events');
   });
 
+  describe('핑이 멎었을 때', () => {
+    const answer = () => Promise.resolve(Response.json({ status: 'ok' }));
+    let health: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      health = vi.fn(answer);
+      vi.stubGlobal('fetch', health);
+      src().fireOpen();
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+    /** 조용해진 뒤 /health 를 처음 묻는 때까지. */
+    const untilAsked = async () => {
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(health).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(health.mock.calls.map(([url]) => url)).toEqual(['/health']);
+    };
+
+    it('핑이 오는 동안은 묻지도 끊지도 않는다', async () => {
+      for (let i = 0; i < 10; i++) { await vi.advanceTimersByTimeAsync(8000); src().fireMessage('ping', {}); }
+      expect(health).not.toHaveBeenCalled();
+      expect(src().closed).toBe(false);
+    });
+
+    it('서버는 답하는데 핑 한 번이 올 시간이 지나도 조용하면 버리고 다시 붙는다', async () => {
+      const stalled = src();
+      await untilAsked();
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(stalled.closed).toBe(false);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(health).toHaveBeenCalledTimes(2);
+      expect(stalled.closed).toBe(true);
+      expect(onError).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(src()).not.toBe(stalled);
+    });
+
+    it('서버가 답하지 않으면 그대로 두고 기다린다 — 묻는 것도 하나뿐이다', async () => {
+      health.mockImplementation(() => new Promise(() => {}));
+      await untilAsked();
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(health).toHaveBeenCalledTimes(1);
+      expect(src().closed).toBe(false);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('묻는 것이 실패하면 그대로 두고 다시 묻는다', async () => {
+      health.mockImplementation(() => Promise.reject(new TypeError('refused')));
+      await untilAsked();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(health).toHaveBeenCalledTimes(3);
+      expect(src().closed).toBe(false);
+    });
+
+    it('답한 뒤 다시 막히면 버리지 않는다', async () => {
+      await untilAsked();
+      health.mockImplementation(() => new Promise(() => {}));
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(health).toHaveBeenCalledTimes(2);
+      expect(src().closed).toBe(false);
+    });
+
+    it('답을 받은 뒤 핑이 오면 버리지 않는다(잠에서 깬 직후)', async () => {
+      await untilAsked();
+      await vi.advanceTimersByTimeAsync(7_900);
+      src().fireMessage('ping', {});
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(src().closed).toBe(false);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('오류 상태로 답하면 답이 없는 것으로 본다', async () => {
+      health.mockImplementation(() => Promise.resolve(Response.json({}, { status: 503 })));
+      await untilAsked();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('묻는 것이 25초 넘게 매달리면 그만두고 다시 묻는다', async () => {
+      // AbortSignal.timeout 은 가짜 시계를 따르지 않으므로 같은 뜻의 것으로 바꾼다.
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const stop = new AbortController();
+        setTimeout(() => stop.abort(), ms);
+        return stop.signal;
+      });
+      health.mockImplementation((_url: string, init?: RequestInit) => new Promise((_ok, fail) => {
+        init?.signal?.addEventListener('abort', () => fail(new DOMException('timeout', 'TimeoutError')));
+      }));
+      await untilAsked();
+      await vi.advanceTimersByTimeAsync(31_000);
+      timeout.mockRestore();
+      expect(health).toHaveBeenCalledTimes(2);
+      expect(src().closed).toBe(false);
+    });
+
+    it('묻는 사이 오류로 끊겼으면 다시 붙기를 두 번 예약하지 않는다', async () => {
+      await untilAsked();
+      await vi.advanceTimersByTimeAsync(5_500);
+      src().fireError();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(MockEventSource._count).toBe(2);
+    });
+
+    it('묻는 사이 오류로 끊겨 다시 붙었으면 새 연결을 버리지 않는다', async () => {
+      await untilAsked();
+      src().fireError();
+      await vi.advanceTimersByTimeAsync(5_000);
+      const next = src();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(next.closed).toBe(false);
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // 9. 재연결 후 onOpen 재호출 (connectSSE 동치)
   it('재연결 후 onOpen 재호출', () => {
     src().fireError();
