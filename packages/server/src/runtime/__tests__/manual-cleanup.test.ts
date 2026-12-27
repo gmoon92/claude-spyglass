@@ -1,5 +1,5 @@
 /**
- * 오래된 기록 정리(5.1 B1) — 단계·실패 단계·한 트랜잭션·문서 불림 기록 보존·API 계약.
+ * 오래된 기록 정리(5.1 B1) — 단계·실패 단계·나눠 지우기·문서 불림 기록 보존·API 계약.
  *
  * 임시 폴더 DB 만 쓴다(테스트 프리로드가 HOME 도 임시로 바꾼다). 운영 서버·DB 에 닿지 않는다.
  * 작업 실행기는 대부분 메인 스레드 대체 경로(같은 runCleanupOp)로 돌리고, Worker 경로는 따로 한 번 확인한다.
@@ -138,8 +138,43 @@ describe('줄어든 용량 — 미리보기·실제·기록이 같은 기준(5.1
   });
 });
 
-describe('2단계는 전부 되거나 전부 안 된다', () => {
-  it('지우기 중 예외 → 롤백, 세션·요청 수 그대로', () => {
+describe('2단계는 하루 정리처럼 나눠 지운다', () => {
+  /** 30일 전 한 시각에 몰린 요청 1,200개 — 500개 남짓씩 나뉘어 세 묶음이 된다. */
+  const many = (): void => {
+    db.transaction(() => {
+      for (let i = 0; i < 1_200; i++) createRequest(db, { id: `many-${i}`, session_id: 'alive', timestamp: NOW - 30 * DAY + i, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    })();
+  };
+  const left = () => count(`SELECT COUNT(*) c FROM requests WHERE timestamp < ${NOW - 7 * DAY}`);
+
+  it('도중에 실패하면 앞의 묶음은 지워져 있고 removed_rows 로 알린다 — 다시 시도하면 지우기 전 백업을 둔 채 끝나고, 값은 한 번에 지운 것과 같다', async () => {
+    many();
+    const copy = join(dir, 'whole.db');
+    db.run('VACUUM INTO ?', [copy]);
+    const whole = new Database(copy);
+    deleteOldData(whole, NOW - 7 * DAY);
+    db.run("CREATE TRIGGER stop_late BEFORE DELETE ON requests WHEN OLD.id = 'many-1100' BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    await startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 2, removed_rows: 1_000, deleted_sessions: null });
+    expect(count("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'")).toBe(200);
+
+    db.run('DROP TRIGGER stop_late');
+    await startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()).toMatchObject({ state: 'done', removed_rows: 0 });
+    const backup = new Database(join(dir, 'backups', 'before-cleanup.db'));
+    expect(backup.query("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'").get()).toEqual({ c: 1_200 });
+    backup.close();
+    expect(left()).toBe(0);
+    for (const sql of [
+      'SELECT id FROM requests ORDER BY id', 'SELECT id FROM sessions ORDER BY id',
+      'SELECT hour_ts, model, type, event_type, request_count FROM stats_hourly ORDER BY 1, 2, 3, 4',
+    ]) expect(db.query(sql).all()).toEqual(whole.query(sql).all());
+    whole.close();
+  });
+
+  it('묶음 하나가 실패하면 그 묶음은 되돌아간다 — 세션·요청 수 그대로', () => {
     // 세션 삭제(4단계)에서 실패하게 — 그 앞의 요청 삭제까지 되돌아가야 한다.
     db.run(`CREATE TRIGGER boom BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`);
     const sessions = count('SELECT COUNT(*) AS c FROM sessions');
@@ -149,7 +184,7 @@ describe('2단계는 전부 되거나 전부 안 된다', () => {
     expect(count('SELECT COUNT(*) AS c FROM requests')).toBe(requests);
   });
 
-  it('2단계 실패는 failed_step 2 — 화면 "지운 기록은 없습니다"', async () => {
+  it('첫 묶음부터 실패하면 failed_step 2 이고 removed_rows 는 0 — 화면 "지운 기록은 없습니다"', async () => {
     db.run(`CREATE TRIGGER boom BEFORE DELETE ON sessions BEGIN SELECT RAISE(ABORT, 'boom'); END`);
     let forgot = 0;
     setAnswerCache({ forget: () => { forgot++; } } as unknown as CachedReadRunner);
@@ -159,7 +194,7 @@ describe('2단계는 전부 되거나 전부 안 된다', () => {
     } finally {
       setAnswerCache(null);
     }
-    expect(currentCleanupJob()).toMatchObject({ state: 'failed', step: 2, failed_step: 2, deleted_sessions: null });
+    expect(currentCleanupJob()).toMatchObject({ state: 'failed', step: 2, failed_step: 2, deleted_sessions: null, removed_rows: 0 });
     expect(forgot).toBe(1); // 시간이 넘어 실패로 알린 지우기도 뒤에서 끝날 수 있다 — 마지막 답은 버린다
     expect(count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')")).toBe(2);
   });

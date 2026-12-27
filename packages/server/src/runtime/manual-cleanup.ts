@@ -5,8 +5,8 @@
  *  - 1 백업: DB 옆 backups/before-cleanup.db 하나(앞 백업을 바꾼다). 디스크 여유가 쓰는 크기 × 1.1 보다 작으면 백업할 수 없고,
  *    사용자가 "백업 없이 지우기" 를 고른 경우(confirm_no_backup)만 건너뛴다.
  *  - 2 기록 지우기: 먼저 턴 단위 히트 요약을 찍는다(E4, 자동 정리와 같은 호출 — 화면의 "문서 불림 기록은 남습니다").
- *    한 트랜잭션(cleanup-ops removeOp) — 실패하면 지운 기록이 없다. 시작 직전에 지울 세션 수를 다시 센다
- *    (expected_sessions). 커밋 뒤 관계 그래프에서도 같은 기준으로 지운다(실패는 일일 정리처럼 경고만).
+ *    하루 정리와 같은 함수로 나눠 지운다(cleanup-ops removeOp) — 도중에 실패하면 앞의 묶음은 지워져 있다(removed_rows).
+ *    다시 시도하면 남은 것부터 잇고, 지우기 전에 만든 백업을 그대로 둔다. 시작 직전에 지울 세션 수를 다시 센다(expected_sessions). 커밋 뒤 관계 그래프에서도 같은 기준으로 지운다(실패는 일일 정리처럼 경고만).
  *  - 3 공간 되찾기: 빈 페이지 반환. 실패하면 기록은 지운 채로 남고, reclaimOnly 로 3단계만 다시 돈다.
  *  - 정리는 한 번에 하나(cleanup-lock) — 자동 정리와도 겹치지 않는다. 작업 상태는 메모리에 하나만 둔다
  *    (저장 공간 줄과 창이 GET 으로 본다). 서버가 다시 뜨면 마지막 결과는 LastCleanup(metadata)에 남는다.
@@ -17,7 +17,7 @@
  * 의존성: runtime/cleanup-ops(DB 작업), runtime/storage-usage(크기·마지막 정리), @spyglass/storage-graph deleteOldGraphData
  */
 import type { Database } from 'bun:sqlite';
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { getArchiveDir, getDiskFreeBytes, getRetentionCutoffTs, getRetentionDays } from '@spyglass/storage';
@@ -77,6 +77,8 @@ export interface CleanupJob {
   /** 2단계 직전에 다시 센 지울 세션 수. */
   expected_sessions: number | null;
   deleted_sessions: number | null;
+  /** 2단계가 도중에 실패했을 때 그 전에 지운 행 수. 세지 못했으면 null. 다시 시도하면 남은 것부터 지운다. */
+  removed_rows: number | null;
   /** 만든 백업(경로는 ~/ 꼴). 건너뛰었거나 아직이면 null. */
   backup: { path: string; bytes: number } | null;
   backup_skipped: boolean;
@@ -175,7 +177,7 @@ export function runInWorker(op: CleanupOp, specOf: () => Promise<string> = () =>
         else reject(new Error(event.data.error ?? `cleanup ${op.op} failed`));
       };
       // Worker 를 못 띄웠거나(빌드에 진입점이 빠짐 등) 도중에 죽으면 메인 스레드에서 다시 돈다. 모두 다시 돌려도 안전하다 —
-      // 지우기는 한 트랜잭션이라 죽으면 롤백됐고, 백업·미리보기·되찾기는 같은 결과를 다시 낸다.
+      // 지우기는 남은 것부터 잇고, 백업·미리보기·되찾기는 같은 결과를 다시 낸다.
       worker.onerror = (event: ErrorEvent) => {
         if (timedOut) return; // 이미 실패로 알린 작업은 다시 돌지 않는다
         console.warn(`[cleanup] worker failed — running ${op.op} on the main thread: ${event.message}`);
@@ -363,12 +365,18 @@ function record(db: Database, j: CleanupJob, freedBytes: number | null, reclaimP
   }
 }
 
+/** 앞 정리가 일부만 지우고 멈췄으면 그 백업 — 다시 만들면 지우기 전 기록이 든 백업이 일부 지워진 것으로 바뀐다. */
+function backupToKeep(prev: CleanupJob | null, dbPath: string, now: number): CleanupJob['backup'] {
+  const stopped = prev?.state === 'failed' && prev.failed_step === 2 && prev.removed_rows !== 0;
+  return stopped && now - prev.started_at < DAY_MS && existsSync(backupTarget(dbPath)) ? prev.backup : null;
+}
+
 async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise<void> {
   const dbPath = db.filename;
   try {
     // 1 백업
     j.step = 1;
-    if (!skipBackup) {
+    if (!skipBackup && !j.backup) {
       try {
         const target = backupTarget(dbPath);
         const b = (await opRunner({ op: 'backup', dbPath, target })) as { bytes: number };
@@ -393,8 +401,14 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
       j.expected_sessions = recount.periods[0]?.sessions ?? null;
       // 시작 뒤 기록이 늘어 한도를 넘었으면 지우지 않는다(시작 때 이미 셌다 — 드문 경우).
       if (recount.periods[0] && rowsOf(recount.periods[0]) > rowLimit) throw new Error('too_large');
-      const r = (await opRunner({ op: 'remove', dbPath, cutoff: j.cutoff })) as RemoveOpResult;
-      j.deleted_sessions = r.sessions;
+      try {
+        const r = (await opRunner({ op: 'remove', dbPath, cutoff: j.cutoff })) as RemoveOpResult;
+        j.deleted_sessions = r.sessions;
+      } catch (err) {
+        const left = await opRunner({ op: 'preview', dbPath, cutoffs: [j.cutoff] }).catch(() => null) as PreviewOpResult | null;
+        j.removed_rows = left?.periods[0] && recount.periods[0] ? Math.max(0, rowsOf(recount.periods[0]) - rowsOf(left.periods[0])) : null;
+        throw err;
+      }
     } catch (err) {
       fail(j, 2, err);
       return;
@@ -415,7 +429,7 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
 function newJob(days: number, cutoff: number, now: number, reclaimOnly: boolean): CleanupJob {
   return {
     id: ++seq, days, cutoff, state: 'running', step: reclaimOnly ? 3 : 1, failed_step: null, error: null,
-    started_at: now, finished_at: null, expected_sessions: null, deleted_sessions: null,
+    started_at: now, finished_at: null, expected_sessions: null, deleted_sessions: null, removed_rows: 0,
     backup: null, backup_skipped: false, freed_bytes: null, unreclaimed_bytes: null, reclaim: null, reclaim_only: reclaimOnly,
   };
 }
@@ -439,7 +453,8 @@ export async function startCleanup(
   if (!Number.isFinite(cutoff) || cutoff > latest || latest - cutoff > PREVIEW_MAX_AGE_MS) {
     return { ok: false, status: 409, error: 'stale_preview' };
   }
-  const space = backupSpace(db.filename, usedBytes(db));
+  const kept = backupToKeep(job, db.filename, now);
+  const space = kept ? { possible: true } : backupSpace(db.filename, usedBytes(db));
   if (!space.possible && input.confirmNoBackup !== true) return { ok: false, status: 409, error: 'backup_unavailable' };
   // 표지를 먼저 잡고 센다 — 세는 사이 다른 정리가 끼어들지 않게. 넘거나 세지 못하면 풀고 돌아간다.
   if (!acquireCleanupLock('manual')) return { ok: false, status: 409, error: 'busy' };
@@ -456,6 +471,7 @@ export async function startCleanup(
 
   const j = newJob(days, cutoff, now, false);
   j.backup_skipped = !space.possible;
+  j.backup = kept;
   job = j;
   running = runJob(db, j, !space.possible);
   return { ok: true, job: currentCleanupJob()! };

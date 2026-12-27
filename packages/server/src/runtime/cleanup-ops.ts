@@ -8,15 +8,13 @@
  *
  *  - preview : 쓰기 막은 연결(query_only). 기준 시각마다 previewRetention + 지금 쓰는 바이트(백업 크기 추정).
  *  - backup  : `VACUUM INTO` 로 일관된 사본을 임시 파일에 쓰고 이름을 바꾼다(정해진 자리에 하나만, 결정 E2).
- *  - remove  : **한 트랜잭션**(BEGIN IMMEDIATE … COMMIT)으로 deleteOldData. 중간에 실패하면 ROLLBACK — 지운 기록은 없다
- *              (개발 대장 조건 1). 만료 보관 파일은 트랜잭션 안에서 모았다가 커밋 뒤에 지운다(롤백되면 파일만 사라지는 일 방지).
- *              stats 재집계는 경계 한 시간만(statsRebuild 'boundary') — 잠금 시간을 줄인다.
+ *  - remove  : (수동 정리) 기준 시각 앞의 기록을 지운다. expire 와 같은 함수(removeInSteps)로 나눠 지운다 — 도중에 실패하면
+ *              앞의 묶음은 지워져 있고, 다시 돌리면 남은 것부터 잇는다. 되돌릴 사본은 앞 단계의 백업이다.
  *  - reclaim : 빈 페이지 반환. auto_vacuum=INCREMENTAL 이면 조각(2048페이지)마다 incremental_vacuum — 조각 사이에 잠금을 놓는다.
  *              끝에 wal_checkpoint(TRUNCATE) 로 WAL 을 비운다(실패해도 단계 실패 아님).
  *              NONE·FULL 이면 전체 VACUUM 은 하지 않고 미룬다(DB 크기만큼 시간·공간이 든다 — 하루 정리의 vacuum.ts 가 맡는다).
  *  - archive : (하루 정리) 오래된 프록시 본문을 보관 파일로 옮긴다. 200건마다 한 트랜잭션이다.
- *  - expire  : (하루 정리) 보존 기간이 지난 기록을 **하루치씩** 지우고, 남은 stats 를 하루치씩 다시 집계하고, 빈 페이지를 조각마다
- *              돌려준다. 하루치도 행 500개 남짓마다 한 트랜잭션이다 — 바쁜 날을 한 번에 지우면 메인 쓰기가 busy_timeout 을 넘긴다.
+ *  - expire  : (하루 정리) 보존 기간이 지난 기록을 나눠 지우고, 남은 stats 를 하루치씩 다시 집계하고, 빈 페이지를 조각마다 돌려준다.
  *              도중에 꺼지면 다음 정리가 남은 행과 stats 를 이어서 맞춘다.
  *
  * 의존성: @spyglass/storage(previewRetention·deleteOldData·FileArchiveStore·getArchiveDir·WAL_MODE_PRAGMAS)
@@ -148,14 +146,16 @@ export function backupOp(dbPath: string, target: string): BackupOpResult {
 export function removeOp(dbPath: string, cutoff: number): RemoveOpResult {
   const db = openWritable(dbPath);
   try {
-    settleUsage(db, pauseForWriters);
-    return removeBefore(db, cutoff);
+    return removeInSteps(db, cutoff);
   } finally {
     db.close();
   }
 }
 
-/** 기준 시각 앞의 기록을 한 트랜잭션으로 지운다. 만료된 보관 파일은 커밋 뒤에 지운다. */
+/**
+ * 기준 시각 앞의 기록을 한 트랜잭션으로 지운다. 만료된 보관 파일은 커밋 뒤에 지운다(롤백되면 파일만 사라지는 일 방지).
+ * stats 재집계는 경계 한 시간만(statsRebuild 'boundary') — 잠금 시간을 줄인다.
+ */
 function removeBefore(db: Database, cutoff: number): RemoveOpResult {
   const expired: string[] = [];
   const deferred: ArchiveStore = {
@@ -222,28 +222,36 @@ export function archiveOp(dbPath: string, beforeTs: number): ArchiveOpResult {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** 하루 정리가 한 트랜잭션에서 지우는 원본 행 수 — 그동안 훅 저장과 프록시 중계가 기다린다. */
+/** 한 트랜잭션에서 지우는 원본 행 수 — 그동안 훅 저장과 프록시 중계가 기다린다. */
 const EXPIRE_ROWS_PER_STEP = 500;
 
-export function expireOp(dbPath: string, cutoff: number): RemoveOpResult {
-  const db = openWritable(dbPath);
+/**
+ * 기준 시각 앞의 기록을 **하루치씩**, 하루치도 행 500개 남짓마다 한 트랜잭션으로 지운다 — 바쁜 날을 한 번에 지우면 메인 쓰기가
+ * busy_timeout 을 넘긴다. 행은 조금씩 먼저 지우고, 세션·통계를 훑는 뒷정리는 하루에 한 번만 한다.
+ */
+function removeInSteps(db: Database, cutoff: number): RemoveOpResult {
+  settleUsage(db, pauseForWriters); // 못 끝내면 던진다 — 세지 않은 원본은 지우지 않는다
   const total: RemoveOpResult = { sessions: 0, archive_files: 0 };
   const remove = (before: number): void => {
-    // 행은 조금씩 먼저 지우고, 세션·통계를 훑는 뒷정리는 하루에 한 번만 한다.
     while (deleteOldestRows(db, before, EXPIRE_ROWS_PER_STEP)) pauseForWriters();
     const r = removeBefore(db, before);
     pauseForWriters();
     total.sessions += r.sessions;
     total.archive_files += r.archive_files;
   };
+  const { oldest } = db.query(`SELECT MIN(t) AS oldest FROM (SELECT MIN(timestamp) AS t FROM requests
+    UNION ALL SELECT MIN(timestamp) FROM proxy_requests UNION ALL SELECT MIN(timestamp) FROM claude_events)`).get() as { oldest: number | null };
+  // 밀린 날이 많아도 30번까지만 나눈다.
+  const step = Math.max(DAY_MS, (cutoff - (oldest ?? cutoff)) / 30);
+  for (let before = (oldest ?? cutoff) + step; before < cutoff; before += step) remove(before);
+  remove(cutoff);
+  return total;
+}
+
+export function expireOp(dbPath: string, cutoff: number): RemoveOpResult {
+  const db = openWritable(dbPath);
   try {
-    settleUsage(db, pauseForWriters);
-    const { oldest } = db.query(`SELECT MIN(t) AS oldest FROM (SELECT MIN(timestamp) AS t FROM requests
-      UNION ALL SELECT MIN(timestamp) FROM proxy_requests UNION ALL SELECT MIN(timestamp) FROM claude_events)`).get() as { oldest: number | null };
-    // 밀린 날이 많아도 30번까지만 나눈다.
-    const step = Math.max(DAY_MS, (cutoff - (oldest ?? cutoff)) / 30);
-    for (let before = (oldest ?? cutoff) + step; before < cutoff; before += step) remove(before);
-    remove(cutoff);
+    const total = removeInSteps(db, cutoff);
     // 남은 stats 도 원본과 견줘, 다른 날만 다시 집계한다(트리거가 놓친 것을 하루 한 번 바로잡는다). 견주기는 잠금 밖에서 한다 —
     // 하루치 원본을 디스크에서 읽는 동안 잠금을 잡으면 훅 저장과 프록시 중계가 1초 넘게 멈췄다. 지우고 넣는 사이에 훅 행이 끼지 않게 한 트랜잭션이다.
     const now = Date.now();
