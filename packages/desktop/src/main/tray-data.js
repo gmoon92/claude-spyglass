@@ -72,7 +72,7 @@ const STATUS_RANK = { allowed_warning: 1, rejected: 2 };
 /**
  * 경고·막힘이 난 쪽 한도. 모두 allowed 면 null — 사용률이 높아도 우리 문턱으로 경고하지 않는다(기획 확정 4).
  * @param {Limits | null} limits
- * @returns {{ window: 'five' | 'week', status: string, pct: number, resetsAt: number } | null}
+ * @returns {{ window: 'five' | 'week', status: string, pct: number, resetsAt: number, atLeast?: boolean } | null}
  */
 export function pickQuota(limits) {
   if (!limits) return null;
@@ -83,7 +83,7 @@ export function pickQuota(limits) {
     if (!w || rank === 0) continue;
     const bestRank = best ? STATUS_RANK[best.status] : 0;
     if (rank > bestRank || (rank === bestRank && limits.claim === key)) {
-      best = { window: key, status: w.status, pct: w.pct, resetsAt: w.resetsAt };
+      best = { window: key, status: w.status, pct: w.pct, resetsAt: w.resetsAt, ...(limits.staleAt !== null ? { atLeast: true } : {}) };
     }
   }
   return best;

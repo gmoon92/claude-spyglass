@@ -98,7 +98,7 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
         // 열린 동안은 툴팁을 숨긴다 — 팝오버 첫 줄을 가린다(디자이너 4 #6). 두 창 다 다시 찬 칸이면 팝오버 줄과 같은 두 줄.
         data-tip-title={open || view.reset !== null ? undefined
           : view.refilledAt ? t('ui:quota.refilled-at', { at: view.refilledAt }) : t('ui:quota.refilled-done')}
-        data-tip={open ? undefined : view.reset !== null ? t('ui:quota.reset-tip', { at: view.reset }) : t('ui:quota.refilled-next')}
+        data-tip={open ? undefined : [view.reset !== null ? t('ui:quota.reset-tip', { at: view.reset }) : t('ui:quota.refilled-next'), ...view.differ].join('\n')}
         onClick={() => setOpen((v) => !v)}
       >
         <ShellIcon name={view.icon} />
@@ -132,9 +132,9 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
             ) : (
               <span key={r.name} className="quota-row" data-quota-row={r.tone}>
                 <span className="q-label">{r.name}</span>
-                <b className={`data-num q-val ${r.tone}`}>{`${Math.round(r.pct)}%`}</b>
+                <b className={`data-num q-val ${r.tone}`}>{r.value}</b>
                 <span className="q-bar">
-                  <svg className="meter-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label={`${r.name} ${Math.round(r.pct)}%`}>
+                  <svg className="meter-bar" viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label={`${r.name} ${r.value}`}>
                     <rect className="meter-track" width="100" height="6" />
                     <rect className={`meter-fill ${r.tone}`} width={Math.max(1, Math.min(100, r.pct))} height="6" />
                   </svg>
@@ -155,8 +155,9 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
           {/* "5시간 창이 언제 시작되는지…" 는 5시간 줄이 있을 때만(C6 대조 Q2 — 그 한도가 없는 계정엔 맞지 않는다). */}
           <p className="quota-meta" data-tip={view.fiveListed ? t('ui:quota.source-tip') : undefined}>
             {observedAt !== null ? <span className="data-num">{view.stale ?? t('ui:quota.observed', { at: hhmm(observedAt) })}</span> : null}
-            <span>{t('ui:quota.source')}</span>
+            <span>{t(view.source === 'statusline' ? 'ui:quota.source-statusline' : 'ui:quota.source')}</span>
           </p>
+          {view.differ.map((line) => <p key={line} className="quota-meta" data-quota-differ>{line}</p>)}
         </div>
       ) : null}
     </span>

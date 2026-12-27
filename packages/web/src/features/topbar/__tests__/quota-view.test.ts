@@ -6,7 +6,7 @@
  *  - 칸이 없음: 구독 아님(state none)·관측 없음(unknown)·두 창 모두 없음(대응표 absent·unread — 한도 헤더 실패는 상단 줄에 안 띄움, F11).
  *  - 정상(회색): 5시간 값(없으면 주간). 경고: 막힌 쪽 창(헤더 status 가 난 쪽, 같으면 representative_claim). 막힘: "한도 도달", 값 없음.
  *  - 다시 차는 시각: 오늘이면 15:40, 내일이면 "내일 09:00", 그 뒤면 요일과 시각(개발 문서 6-2).
- *  - 관측이 15분을 넘으면 "○분 전"(관측 지남) — 값은 그대로 둔다(끊긴 동안에도 마지막 수신값, 대응표 6-1⑨).
+ *  - 관측이 15분을 넘으면 "○분 전"(관측 지남) — 값은 두되 "적어도 62%" 로 적는다(끊긴 동안에도 마지막 수신값, 대응표 6-1⑨).
  *  - 팝오버 줄: 5시간 · 주간, 막힌 쪽만 색. 값이 없는 창은 서버 window_state 로 가른다(5.0.0 검증 #7):
  *    reset(리셋이 지나 다음 응답 때 새 값) → "다시 참" 줄 · absent(이 한도가 없는 계정) → 줄 없음 · 옛 서버(모름) → "정보 없음".
  *    앱이 값을 들고 있는 동안 리셋 시각이 지난 창도 "다시 참"(지난 사용률을 보이지 않는다).
@@ -67,16 +67,30 @@ describe('quotaChip — 칸 한 개', () => {
     expect(chip({ five_hour: { used_percentage: 100, resets_at: at(11, 15, 40), status: 'rejected' } }))
       .toMatchObject({ tone: 'danger', icon: 'error', name: 'ui:quota.rejected', value: null, reset: '15:40' });
   });
-  it('관측이 15분을 넘으면 "○분 전" 을 붙인다(값은 그대로)', () => {
+  it('두 출처의 값이 5%p 넘게 다르면 둘을 함께 준다 — 한쪽이 지난 관측이면 아니다', () => {
+    const src = (ago: number, week: number) => ({ observed_at: NOW - ago * 60000, five_hour: null, seven_day: { used_percentage: week, resets_at: at(14, 9, 0) } });
+    const differ = (s: object, p: object) => chip({ source: 'statusline', sources: { statusline: s, proxy: p } });
+    expect(differ(src(1, 80), src(14, 38))).toMatchObject({ source: 'statusline', differ: ['ui:quota.differ{"name":"ui:quota.week","statusline":80,"proxy":38}'] });
+    expect(differ(src(1, 80), src(16, 38)).differ).toEqual([]);
+    expect(differ(src(16, 80), src(1, 38)).differ).toEqual([]);
+    expect(differ(src(1, 80), src(1, 75)).differ).toEqual([]);
+    expect(chip()).toMatchObject({ source: 'proxy', differ: [] });
+    const item = readStatusLimits({ reason: 'ok', detail: { ...limits(), source: 'statusline', sources: { statusline: src(1, 80), proxy: src(1, 38) } } })!;
+    expect(quotaChip(item, NOW, 'ko', t)).toMatchObject({ source: 'statusline', differ: [expect.stringContaining('80')] });
+  });
+  it('관측이 15분을 넘으면 "○분 전" 을 붙이고 값은 하한으로 적는다', () => {
     expect(STALE_MS).toBe(15 * 60000);
-    expect(chip({ observed_at: NOW - 20 * 60000 })).toMatchObject({ value: '62%', stale: 'ui:quota.stale{"n":20}' });
+    expect(chip({ observed_at: NOW - 20 * 60000 })).toMatchObject({
+      value: 'ui:quota.at-least{"pct":62}', stale: 'ui:quota.stale{"n":20}',
+      rows: [{ pct: 62, value: 'ui:quota.at-least{"pct":62}' }, { pct: 41, value: 'ui:quota.at-least{"pct":41}' }],
+    });
     expect(chip({ observed_at: NOW - 14 * 60000 }).stale).toBeNull();
   });
   it('팝오버 줄 — 5시간·주간, 값 없는 창은 null, 막힌 쪽만 색', () => {
     const c = chip({ five_hour: null, seven_day: { used_percentage: 99, resets_at: at(14, 9, 0), status: 'allowed_warning' } });
     expect(c.rows).toEqual([
-      { name: 'ui:quota.five', pct: null, tone: 'neutral', reset: null, empty: 'no-value', refilledAt: null },
-      { name: 'ui:quota.week', pct: 99, tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}', empty: null, refilledAt: null },
+      { name: 'ui:quota.five', pct: null, value: null, tone: 'neutral', reset: null, empty: 'no-value', refilledAt: null },
+      { name: 'ui:quota.week', pct: 99, value: '99%', tone: 'warning', reset: 'ui:quota.weekday-time{"weekday":"월","time":"09:00"}', empty: null, refilledAt: null },
     ]);
   });
   it('#7 리셋이 지난 창(reset)은 "다시 참" 줄, 이 한도가 없는 창(absent)은 줄을 뺀다', () => {

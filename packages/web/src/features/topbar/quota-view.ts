@@ -10,6 +10,7 @@
  *    않는다(기획 확정 4, 데스크톱 tray-data.js pickQuota 와 같은 규칙). 막힌 쪽 = status 가 난 창(막힘 > 경고, 같으면 지금 묶이는 창).
  *    요청 거절(429) 횟수는 서버 판정(F04 — /api/status limits.detail.count_429_1h)이 들어오면 채운다. 지금은 null.
  *  - quotaChip: 칸 한 개(색·아이콘·이름·값·다시 차는 시각·관측 지남) + 팝오버 줄.
+ *  - 관측이 15분을 넘으면 값은 하한이다 — "적어도 38%". 두 출처(상태 줄·프록시)의 값이 5%p 넘게 다르면 둘을 함께 보인다(5.3.3).
  *  - 시안과 다르게: 시안은 경고·막힘이면 무조건 주간을 보였다(표본이 모두 주간) — 여기서는 막힌 쪽 창.
  *
  * 의존성: 없음(번역 함수·지역을 인자로). 호출 흐름: QuotaChip(useUsageLimits) → readQuota → quotaChip
@@ -17,6 +18,10 @@
 
 export type QuotaReason = 'ok' | 'warning' | 'rejected' | 'throttled';
 type TFunc = (key: string, vars?: Record<string, unknown>) => string;
+
+/** 사용률을 준 출처(서버 runtime/usage-snapshot.ts) — 상태 줄 파일 또는 프록시 응답 헤더. */
+export type QuotaSource = 'statusline' | 'proxy';
+interface SourceValue { observedAt: number; five: number | null; week: number | null }
 
 interface QuotaWindow { pct: number; resetsAt: number; status: string | null }
 /** 창 값이 없는 이유(서버 window_state, #7) — reset: 리셋이 지나 다음 응답 때 새 값 · absent: 이 한도가 없는 계정 · null: 옛 서버(모름). */
@@ -34,6 +39,10 @@ export interface QuotaInput {
   /** 막힌 쪽 창(경고·막힘일 때만). */
   bind: 'five' | 'week' | null;
   observedAt: number | null;
+  /** 관측을 준 출처. 옛 서버면 null(프록시뿐이었다). */
+  source: QuotaSource | null;
+  /** 출처마다의 값 — 서로 다르면 풀이 글에 함께 보인다. */
+  sources: Record<QuotaSource, SourceValue | null>;
   /** 최근 1시간 HTTP 429 횟수·마지막 시각(서버 F04 뒤). */
   count429: number | null;
   last429At: number | null;
@@ -41,6 +50,8 @@ export interface QuotaInput {
 
 /** 관측이 이보다 오래되면 "○분 전" 을 붙인다(개발 문서 6-2 "관측 15분 넘음"). */
 export const STALE_MS = 15 * 60_000;
+/** 두 출처의 사용률이 이보다(%p) 더 다르면 함께 보인다. */
+const DIFFER_POINTS = 5;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -57,6 +68,14 @@ function readWindow(w: unknown): QuotaWindow | null {
 function readState(ws: unknown, key: string): WindowState {
   const v = isObj(ws) ? ws[key] : null;
   return v === 'ok' || v === 'reset' || v === 'absent' ? v : null;
+}
+
+function readSource(sources: unknown, key: QuotaSource): SourceValue | null {
+  const s = isObj(sources) ? sources[key] : null;
+  const observedAt = isObj(s) ? num(s.observed_at) : null;
+  if (!isObj(s) || observedAt === null) return null;
+  const pct = (w: unknown): number | null => (isObj(w) ? num(w.used_percentage) : null);
+  return { observedAt, five: pct(s.five_hour), week: pct(s.seven_day) };
 }
 
 export function readQuota(data: unknown): QuotaInput | null {
@@ -80,6 +99,8 @@ export function readQuota(data: unknown): QuotaInput | null {
     reason: best === 2 ? 'rejected' : best === 1 ? 'warning' : 'ok',
     five, week, fiveState, weekState, fiveRefilledAt: refilledAt('five_hour'), weekRefilledAt: refilledAt('seven_day'), bind,
     observedAt: num(data.observed_at),
+    source: data.source === 'statusline' || data.source === 'proxy' ? data.source : null,
+    sources: { statusline: readSource(data.sources, 'statusline'), proxy: readSource(data.sources, 'proxy') },
     count429: null, last429At: null,
   };
 }
@@ -92,7 +113,7 @@ export function readQuota(data: unknown): QuotaInput | null {
 export function readStatusLimits(item: { reason: string; detail: unknown }): QuotaInput | null {
   if (item.reason === 'no-data' || !isObj(item.detail)) return null;
   const d = item.detail;
-  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day, window_state: d.window_state, refilled_at: d.refilled_at });
+  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day, window_state: d.window_state, refilled_at: d.refilled_at, source: d.source, sources: d.sources });
   if (!base) return null;
   // 한도 칸 색은 헤더 판정만(기획자 대장 결정 A): 서버 reason 이 throttled(429)여도 창의 헤더 status 로 다시 판정한다 —
   //   429 는 상단 줄 조건 칸이 따로 말하고, 회색으로 덮으면 더 급한 경고가 감춰진다. 429 횟수는 팝오버용으로 남긴다.
@@ -120,6 +141,8 @@ export function resetLabel(resetsAt: number, now: number, locale: string, t: TFu
 export interface QuotaRow {
   name: string;
   pct: number | null;
+  /** "62%", 관측이 지났으면 "적어도 62%". 값이 없으면 null. */
+  value: string | null;
   tone: 'neutral' | 'warning' | 'danger';
   reset: string | null;
   /** 값이 없을 때 무엇을 보일지 — refilled: "다시 참"(리셋이 지남) · no-value: "정보 없음"(옛 서버라 이유를 모름) · 값 있으면 null. */
@@ -132,7 +155,7 @@ export interface QuotaChipView {
   tone: 'neutral' | 'warning' | 'danger';
   icon: 'gauge' | 'warn' | 'error';
   name: string;
-  /** "62%" — 막힘이면 null. */
+  /** "62%", 관측이 지났으면 "적어도 62%"(창 안에서 사용률은 줄지 않는다) — 막힘이면 null. */
   value: string | null;
   /** 다시 차는 시각 — 두 창이 다 다시 찬 칸이면 null(시각 칸 없음). */
   reset: string | null;
@@ -143,6 +166,21 @@ export interface QuotaChipView {
   refilledAt: string | null;
   /** 팝오버에 5시간 줄이 있나 — 없으면 출처 툴팁의 "5시간 창이 언제 시작되는지…" 문장을 뺀다(C6 대조 Q2). */
   fiveListed: boolean;
+  source: QuotaSource;
+  /** 두 출처의 값이 다를 때 창마다 한 줄. 같으면 빈 배열. */
+  differ: string[];
+}
+
+/** 두 출처가 모두 지나지 않은 관측인데 DIFFER_POINTS 넘게 다른 창 — 큰 값을 보이는 까닭을 알 수 있게 두 값을 준다. */
+function differLines(q: QuotaInput, now: number, t: TFunc): string[] {
+  const { statusline: s, proxy: p } = q.sources;
+  if (!s || !p || now - s.observedAt > STALE_MS || now - p.observedAt > STALE_MS) return [];
+  return (['five', 'week'] as const).flatMap((k) => {
+    const a = s[k];
+    const b = p[k];
+    if (a === null || b === null || Math.abs(a - b) <= DIFFER_POINTS) return [];
+    return [t('ui:quota.differ', { name: t(k === 'five' ? 'ui:quota.five' : 'ui:quota.week'), statusline: Math.round(a), proxy: Math.round(b) })];
+  });
 }
 
 export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc): QuotaChipView {
@@ -158,6 +196,9 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
   const icon = q.reason === 'rejected' ? 'error' : q.reason === 'warning' ? 'warn' : 'gauge';
   const name = q.reason === 'rejected' ? t('ui:quota.rejected') : t(key === 'five' ? 'ui:quota.five' : 'ui:quota.week');
   const staleMin = q.observedAt !== null && now - q.observedAt > STALE_MS ? Math.round((now - q.observedAt) / 60_000) : null;
+  const percent = (pct: number): string => (staleMin !== null ? t('ui:quota.at-least', { pct: Math.round(pct) }) : `${Math.round(pct)}%`);
+  const source = q.source ?? 'proxy';
+  const differ = differLines(q, now, t);
   const refilledClock = (k: 'five' | 'week'): string | null => {
     const held = q[k];
     const at = held && held.resetsAt <= now ? held.resetsAt : k === 'five' ? q.fiveRefilledAt : q.weekRefilledAt;
@@ -172,6 +213,7 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
     return {
       name: t(k === 'five' ? 'ui:quota.five' : 'ui:quota.week'),
       pct: x ? x.pct : null,
+      value: x ? percent(x.pct) : null,
       tone: bound ? (q.reason === 'rejected' ? 'danger' : 'warning') : 'neutral',
       reset: x ? resetLabel(x.resetsAt, now, locale, t) : null,
       empty: x ? null : q[k] || state === 'reset' ? 'refilled' : 'no-value',
@@ -184,14 +226,14 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
     return {
       tone, icon, name, value: t('ui:quota.refilled'), reset: null,
       stale: staleMin !== null ? t('ui:quota.stale', { n: staleMin }) : null,
-      rows, refilledAt: refilledClock(key), fiveListed,
+      rows, refilledAt: refilledClock(key), fiveListed, source, differ,
     };
   }
   return {
     tone, icon, name,
-    value: q.reason === 'rejected' ? null : `${Math.round(w.pct)}%`,
+    value: q.reason === 'rejected' ? null : percent(w.pct),
     reset: resetLabel(w.resetsAt, now, locale, t),
     stale: staleMin !== null ? t('ui:quota.stale', { n: staleMin }) : null,
-    rows, refilledAt: null, fiveListed,
+    rows, refilledAt: null, fiveListed, source, differ,
   };
 }

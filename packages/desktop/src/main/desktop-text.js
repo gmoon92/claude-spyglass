@@ -111,6 +111,8 @@ export const DESKTOP_TEXT = {
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       /** 배지 값 — 아이콘 옆 글자도 percent 를 쓴다. */
       percent: (n) => `${n}%`,
+      /** 관측이 오래돼 하한만 아는 값. */
+      percentAtLeast: (n) => `적어도 ${n}%`,
       /** ③ 오늘 — 평소 대비가 있으면 사용량, 없으면 세션 수. */
       todayUsage: '오늘 사용량',
       todayUsageDetail: '평소 대비',
@@ -247,6 +249,7 @@ export const DESKTOP_TEXT = {
       resetAtObserved: (reset, ago) => `${reset} · ${ago}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
+      percentAtLeast: (n) => `at least ${n}%`,
       todayUsage: 'Today\'s usage',
       todayUsageDetail: 'Compared with usual',
       todayQuiet: 'Usually little use by this time',
@@ -377,6 +380,7 @@ export const DESKTOP_TEXT = {
       resetAtObserved: (reset, ago) => `${reset} · ${ago}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
+      percentAtLeast: (n) => `${n}%以上`,
       todayUsage: '今日の使用量',
       todayUsageDetail: 'いつもと比較',
       todayQuiet: 'ふだんこの時刻まではほぼ使っていません',
@@ -507,6 +511,7 @@ export const DESKTOP_TEXT = {
       resetAtObserved: (reset, ago) => `${reset} · ${ago}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
+      percentAtLeast: (n) => `至少 ${n}%`,
       todayUsage: '今日用量',
       todayUsageDetail: '与平时相比',
       todayQuiet: '平时这个时段几乎不使用',

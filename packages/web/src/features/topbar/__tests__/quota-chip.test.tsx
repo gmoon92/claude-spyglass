@@ -21,10 +21,10 @@ ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const view = (over: Partial<View> = {}): View => ({
-  tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null, refilledAt: null, fiveListed: true,
+  tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null, refilledAt: null, fiveListed: true, source: 'proxy', differ: [],
   rows: [
-    { name: 'FIVE', pct: null, tone: 'neutral', reset: null, empty: 'no-value', refilledAt: null },
-    { name: 'WEEK', pct: 99, tone: 'warning', reset: 'MON 09:00', empty: null, refilledAt: null },
+    { name: 'FIVE', pct: null, value: null, tone: 'neutral', reset: null, empty: 'no-value', refilledAt: null },
+    { name: 'WEEK', pct: 99, value: '99%', tone: 'warning', reset: 'MON 09:00', empty: null, refilledAt: null },
   ],
   ...over,
 });
@@ -53,6 +53,16 @@ describe('QuotaChipView — 마크업', () => {
     expect(html).toContain('ui:quota.throttled');
     const no429 = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={null} count429={null} last429At={null} initiallyOpen />);
     expect(no429).not.toContain('ui:quota.throttled');
+  });
+  it('줄의 값은 받은 글 그대로, 출처와 두 값의 차이를 적는다', () => {
+    const v = view();
+    const rows = v.rows.map((r) => (r.pct === null ? r : { ...r, value: 'AT LEAST 99%' }));
+    const html = renderToStaticMarkup(<QuotaChipView view={{ ...v, rows, source: 'statusline', differ: ['80 vs 38'] }} observedAt={1} count429={null} last429At={null} initiallyOpen />);
+    expect(html).toContain('AT LEAST 99%</b>');
+    expect(html).toContain('ui:quota.source-statusline');
+    expect(html).toContain('data-quota-differ="true">80 vs 38<');
+    const closed = renderToStaticMarkup(<QuotaChipView view={view({ differ: ['80 vs 38'] })} observedAt={1} count429={null} last429At={null} />);
+    expect(closed).toMatch(/data-tip="[^"]*80 vs 38"/);
   });
   it('#7 리셋이 지난 창은 "정보 없음" 대신 "다시 참"', () => {
     const v = view();

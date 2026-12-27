@@ -76,6 +76,10 @@ describe('pickQuota — 헤더 status 가 난 쪽 한도', () => {
     const q = pickQuota(read({ seven_day: { used_percentage: 99, resets_at: NOW + HOUR, status: 'allowed_warning' } }));
     expect(q).toEqual({ window: 'week', status: 'allowed_warning', pct: 99, resetsAt: NOW + HOUR });
   });
+  it('오래된 관측이면 하한이라고 알린다', () => {
+    const warned = { seven_day: { used_percentage: 99, resets_at: NOW + HOUR, status: 'allowed_warning' } };
+    expect(pickQuota(read({ ...warned, observed_at: NOW - HOUR, stale: true })).atLeast).toBe(true);
+  });
   it('경고와 막힘이 겹치면 막힘 쪽', () => {
     const q = pickQuota(read({
       five_hour: { used_percentage: 100, resets_at: NOW + HOUR, status: 'rejected' },

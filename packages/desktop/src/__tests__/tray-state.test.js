@@ -258,6 +258,7 @@ describe('trayBesideText — 아이콘 옆 글자는 한도 경고일 때만', (
   const j2 = (over) => judgeTray(input({ now: T0, startedAt: T0 - 10 * MIN, health: { lastOkAt: T0, consecutiveFailures: 0 }, status: status({ lastEventAt: T0 }), ...over }));
   it('경고면 그 한도의 사용률, 막힘이면 다시 차는 시각', () => {
     expect(trayBesideText(j2({ quota: { window: 'five', status: 'allowed_warning', pct: 82, resetsAt: at(10, 15, 40) } }), { now: T0, locale: 'ko' })).toBe('82%');
+    expect(trayBesideText(j2({ quota: { window: 'five', status: 'allowed_warning', pct: 82, resetsAt: at(10, 15, 40), atLeast: true } }), { now: T0, locale: 'en' })).toBe('at least 82%');
     expect(trayBesideText(j2({ quota: { window: 'week', status: 'allowed_warning', pct: 99.4, resetsAt: at(14, 9, 0) } }), { now: T0, locale: 'ko' })).toBe('99%');
     expect(trayBesideText(j2({ quota: { window: 'five', status: 'rejected', pct: 100, resetsAt: at(10, 15, 40) } }), { now: T0, locale: 'ko' })).toBe('15:40');
   });
@@ -296,7 +297,7 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
   it('② 오래된 관측이면 부제목에 언제 값인지 붙인다 — 지난 값을 지금 값으로 읽지 않게', () => {
     const old = { ...LIMITS, staleAt: T0 - 8 * 60 * MIN };
     expect(flat(rows(j2(), { limits: old })).filter((r) => r[0] === '주간' || r[0] === '5시간')).toEqual([
-      ['주간', '41%', '월 09:00 다시 참 · 8시간 전'], ['5시간', '62%', '15:40 다시 참 · 8시간 전'],
+      ['주간', '적어도 41%', '월 09:00 다시 참 · 8시간 전'], ['5시간', '적어도 62%', '15:40 다시 참 · 8시간 전'],
     ]);
   });
 
