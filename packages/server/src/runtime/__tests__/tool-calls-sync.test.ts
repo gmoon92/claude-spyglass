@@ -80,7 +80,8 @@ describe('startToolCallsSync — 하루 한 번 대조', () => {
       makeRecent();
       db.instance.run(`DELETE FROM metadata WHERE key = 'tool_calls_covered_from'`);
       startToolCallsSync(db.instance, () => true, { ...opts, firstCheckMs: 60 });
-      await until(() => copied() === 50);
+      // 행 수로 기다리지 않는다 — makeRecent 의 UPDATE 가 트리거로 이미 50행을 넣어, 채우기가 도는 중에 아래를 망가뜨리면 채우기가 지운 행을 되살린다.
+      await until(() => JSON.stringify(covered()) === '{"value":"0"}');
       db.instance.run(`DELETE FROM tool_calls WHERE id IN ('r3', 'r40')`);
       db.instance.run(`UPDATE tool_calls SET duration_ms = 999 WHERE id = 'r10'`);
       db.instance.run(`INSERT INTO tool_calls (timestamp, id) VALUES (?, 'ghost')`, [Date.now() - 1000]);
