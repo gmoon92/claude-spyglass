@@ -196,6 +196,7 @@ describe('하루 정리(expire) — 메인 스레드 밖에서 하루치씩', ()
     createSession(db, { id: 'mid', project_name: 'p', started_at: NOW - 12 * DAY });
     createRequest(db, { id: 'mid-r', session_id: 'mid', timestamp: NOW - 12 * DAY, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
     createRequest(db, { id: 'kept', session_id: 'alive', timestamp: NOW - 3 * DAY, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    createRequest(db, { id: 'edge', session_id: 'alive', timestamp: NOW - 7 * DAY - 1000, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
     const copy = join(dir, 'whole.db');
     db.run('VACUUM INTO ?', [copy]);
     const whole = new Database(copy);

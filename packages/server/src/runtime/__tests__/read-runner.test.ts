@@ -182,6 +182,12 @@ describe('조회 나누기', () => {
     workers = FakeWorker.all.length;
     expect(await json(runner.get(url('/api/sessions')))).toMatchObject({ error: 'read worker is not running', retry_after_ms: 1000 });
     expect(FakeWorker.all.length).toBe(workers);
+    // 다시 띄운 것도 죽으면 두 배를 쉰다 — 503 에 싣는 간격도 같다.
+    setSystemTime(new Date(at + 1000));
+    const third = runner.get(url('/api/sessions'));
+    await until(() => FakeWorker.all.length === workers + 1 && FakeWorker.all.at(-1)!.got.length === 1);
+    FakeWorker.all.at(-1)!.crash();
+    expect(await json(third)).toMatchObject({ error: 'boom', retry_after_ms: 2000 });
   });
 
   it('멈추면 기다리던 조회가 끝난다 — 서버 종료를 붙잡지 않는다', async () => {

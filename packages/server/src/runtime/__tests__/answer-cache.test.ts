@@ -144,6 +144,11 @@ describe('마지막 답', () => {
     const none = cache.get(url('/api/usage/today'));
     asked.shift()!.settle({ error: 'boom', retryAfterMs: 8_000 });
     expect((await none).status).toBe(503);
+    // 하루가 지난 답은 없는 것과 같다.
+    later(86_400_001);
+    const tooOld = cache.get(url('/api/dashboard'));
+    asked.shift()!.settle({ error: 'boom', retryAfterMs: 8_000 });
+    expect((await tooOld).status).toBe(503);
   });
 
   it('미리 세어 둔 답을 홈의 첫 요청이 받는다 — 하나씩 센다', async () => {
