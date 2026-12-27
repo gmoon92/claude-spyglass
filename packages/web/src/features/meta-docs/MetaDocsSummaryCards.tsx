@@ -27,6 +27,7 @@
  * @module features/meta-docs/MetaDocsSummaryCards
  */
 import { memo, type ReactElement } from 'react';
+import { SkeletonText } from '../../components/Skeleton';
 import { useTranslation } from 'react-i18next';
 import { computeRowCounts, isUsed, type MetaDocRow, type DisplayFilter } from './meta-docs-sort';
 import { ToolIcon } from '../../components/render/badges';
@@ -95,8 +96,8 @@ export const MetaDocsSummaryCards = memo(function MetaDocsSummaryCards({ rows, o
       ? <span className="meta-docs-summary-card-value" aria-busy="true"><span className="sk sk-line--inline" /></span>
       : <span className="meta-docs-summary-card-value">{n}</span>;
 
-  // 값이 0 이면 중립 칩 — 색은 할 일이 있을 때만(빈 DB 대조 DE3). 불러오는 중에는 색을 판단하지 않는다.
-  const zero = (n: number): string => (!loading && n === 0 ? ' is-zero' : '');
+  // 값이 0 이면 중립 칩 — 색은 할 일이 있을 때만(빈 DB 대조 DE3). 아직 모르는 동안에는 색을 판단하지 않고, 다시 읽는 동안에는 보던 색을 둔다.
+  const zero = (n: number): string => (!pending && n === 0 ? ' is-zero' : '');
   return (
     <div className="meta-docs-summary-cards" id="metaDocsSummaryCards" data-testid="meta-docs-summary-cards">
       <button
@@ -141,6 +142,8 @@ export interface MetaDocsBehaviorBarsProps {
   rows: ReadonlyArray<MetaDocRow>;
   /** 랭킹 노출 상한(기본 DEFAULT_TOP_N=8). */
   topN?: number;
+  /** 카탈로그를 읽는 중 — 아직 행이 없으면 제목과 줄 자리를 먼저 그린다. */
+  loading?: boolean;
 }
 
 /**
@@ -158,10 +161,11 @@ export interface MetaDocsBehaviorBarsProps {
  *   외곽 컨테이너는 레거시 .meta-docs-tool-stats(#metaDocsToolStats) — meta-docs.css 가 metadocs 모드에서
  *   display:block 으로 노출하고 내부 .obs-panel padding 을 제공. 사용 문서 0건이면 미렌더(grid 트랙만 0px).
  */
-export function MetaDocsBehaviorBars({ rows, topN = DEFAULT_TOP_N }: MetaDocsBehaviorBarsProps): ReactElement | null {
+export function MetaDocsBehaviorBars({ rows, topN = DEFAULT_TOP_N, loading = false }: MetaDocsBehaviorBarsProps): ReactElement | null {
   const { t } = useTranslation();
   const ranked = rankDocsByInvocations(rows, topN);
-  if (ranked.length === 0) return null;
+  const pending = loading && rows.length === 0;
+  if (ranked.length === 0 && !pending) return null;
   const maxCalls = Math.max(...ranked.map((b) => b.calls), 1);
   return (
     <div className="meta-docs-tool-stats" id="metaDocsToolStats" data-testid="meta-docs-tool-stats">
@@ -170,7 +174,14 @@ export function MetaDocsBehaviorBars({ rows, topN = DEFAULT_TOP_N }: MetaDocsBeh
         <div className="meta-docs-top-calls-title" data-tip={t('ui:html.meta-docs.top-calls-title-tip')}>
           {t('ui:html.meta-docs.top-calls-title')}
         </div>
-        <div className="obs-card-tools obs-card-meta-docs" role="list" aria-label={t('ui:html.meta-docs.top-calls-aria')}>
+        <div className="obs-card-tools obs-card-meta-docs" role="list" aria-label={t('ui:html.meta-docs.top-calls-aria')} aria-busy={pending}>
+          {pending ? Array.from({ length: topN }, (_, i) => (
+            <div className="obs-meta-row" key={i} aria-hidden="true">
+              <span className="obs-meta-name"><SkeletonText width={96} /></span>
+              <div className="obs-cat-bar" />
+              <span className="obs-cat-pct"><SkeletonText width={16} /></span>
+            </div>
+          )) : null}
           {ranked.map((b) => {
             const pct = Math.round((b.calls / maxCalls) * 100);
             return (

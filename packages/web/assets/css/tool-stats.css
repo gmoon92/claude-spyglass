@@ -146,6 +146,8 @@
 .meta-tool-stats-body .ts-mx {
   padding-top: 0;
 }
+/* 스크롤 막대 자리를 늘 비워 둔다 — 줄 수가 바뀌어 막대가 생기고 없어져도 열 폭이 그대로다. */
+.meta-tool-stats-body { scrollbar-gutter: stable; }
 
 /* sort-toolbar-cleanup: 상단 toolbar가 제거되어 head가 곧 sticky 표면(top:0)이 된다.
    z-index 5: 행(.ts-mx-row)보다 상위. */
@@ -246,6 +248,16 @@
 }
 .blocked-card-head h2 { margin: 0; font-size: var(--font-body); font-weight: var(--weight-strong); }
 .blocked-card-head span { font-size: var(--font-meta); color: var(--text-dim); }
+/* 본문 높이는 고르기·읽는 중·없음·실패·줄이 모두 같다 — 바로 아래 도구 표가 움직이지 않게.
+ * 두 줄 반이 보이는 높이라 줄이 더 있으면 잘린 줄이 보이고, 카드 안에서 내려 본다. */
+.blocked-card-body {
+  height: 150px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.blocked-card-body > .state-empty { box-sizing: border-box; min-height: 100%; }
 .blocked-list { margin: 0; padding: 0; list-style: none; }
 .blocked-row {
   display: flex;

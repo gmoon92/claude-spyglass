@@ -23,7 +23,8 @@ import { memo, useMemo, type ReactElement, type RefObject } from 'react';
 import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { SortHead, type SortState } from '../../components/design-system/markers/SortHead';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonText } from '../../components/Skeleton';
+import { StableFrame } from '../../components/StableFrame';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import type { AgentModelUse, AgentModels } from './subagent-models';
 import { rateRatio, type DocHealthRow, type DocRuleResult } from '../../lib/docs-health-api';
@@ -104,6 +105,9 @@ const COL_CLASSES = [
   'meta-doc-col-last',
   'meta-doc-col-model',
 ];
+
+/** 처음 읽는 동안의 줄 — 화면 높이를 채운다(넘치는 줄은 StableFrame 이 자른다). */
+const SKELETON_ROWS = Array.from({ length: 24 }, (_, i) => i);
 
 /** 종류 글자 키 — 상세 패널 종류 꼬리표와 같은 말. 정적 키로 둬야 미사용 키 검사가 쓰임을 본다. */
 const KIND_KEYS: Record<string, string> = {
@@ -286,32 +290,14 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
     return applySort(withMisses, sort.key, sort.dir);
   }, [rows, display, sort.key, sort.dir, rules, turnsById, interruptsById]);
 
-  // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
-  if (loading && sorted.length === 0) {
-    return <SkeletonRows rows={8} className="meta-docs-catalog-skeleton" />;
-  }
-
+  // 머리 줄은 상태와 관계없이 그대로 두고 본문만 바꾼다. 표시 필터로 0줄이 된 것은 읽는 중이 아니다.
+  const pending = loading && rows.length === 0;
   // 빈 상태 — 프로젝트 미매칭/미동기화 (view.js:665-673).
-  if (sorted.length === 0) {
-    const empty =
-      project && !matched ? (
-        <div className="state-empty">
-          <span className="state-empty-title">
-            {t('ui:meta-docs-view.empty-project-title', { project })}
-          </span>
-          <span className="state-empty-hint">{t('ui:meta-docs-view.empty-project-hint')}</span>
-        </div>
-      ) : (
-        <div className="state-empty">
-          <span className="state-empty-title">{t('ui:meta-docs-view.empty-global-title')}</span>
-          <span className="state-empty-hint">{t('ui:meta-docs-view.empty-global-hint')}</span>
-        </div>
-      );
-    return <>{empty}</>;
-  }
+  const unmatched = project && !matched;
 
   return (
-    <table className="meta-docs-table" ref={tableRef}>
+    <StableFrame id={`catalog|${project ?? ''}|${display}`} pending={pending}>
+    <table className="meta-docs-table" ref={tableRef} aria-busy={pending}>
       <colgroup>
         {COL_CLASSES.map((c) => (
           <col key={c} className={c} />
@@ -349,6 +335,22 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
         </tr>
       </thead>
       <tbody>
+        {pending ? SKELETON_ROWS.map((i) => (
+          <tr key={`sk:${i}`} className="meta-doc-row is-static" aria-hidden="true">
+            <td className="meta-doc-col-doc">
+              <span className="meta-doc-doc-cell">
+                <span className="meta-doc-kind-icon" />
+                <span className="meta-doc-doc-text">
+                  <span className="meta-doc-name"><SkeletonText width={160} /></span>
+                  <span className="meta-doc-doc-sub"><small className="meta-doc-kind"><SkeletonText width={48} /></small></span>
+                </span>
+              </span>
+            </td>
+            {HEADERS.slice(1).map((h) => (
+              <td key={h.label} className={h.cls || undefined}><SkeletonText width={32} /></td>
+            ))}
+          </tr>
+        )) : null}
         {sorted.map((r, idx) => {
           // 정의 없는 호출 — 빌트인·플러그인(정상 사용, M-12)과 진짜 미등록을 나눠 표시한다.
           const external = isExternalDefinition(r);
@@ -439,5 +441,16 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
         })}
       </tbody>
     </table>
+    {!pending && sorted.length === 0 ? (
+      <div className="state-empty">
+        <span className="state-empty-title">
+          {unmatched ? t('ui:meta-docs-view.empty-project-title', { project }) : t('ui:meta-docs-view.empty-global-title')}
+        </span>
+        <span className="state-empty-hint">
+          {t(unmatched ? 'ui:meta-docs-view.empty-project-hint' : 'ui:meta-docs-view.empty-global-hint')}
+        </span>
+      </div>
+    ) : null}
+    </StableFrame>
   );
 });

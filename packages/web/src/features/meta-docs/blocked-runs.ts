@@ -8,10 +8,11 @@
  *
  * 기준: 홈 「지금 볼 것」 막힌 곳·메뉴 막대와 같은 원천(repeated_failures)과 같은 창(HomePulse FRICTION_WINDOW_MS)이다.
  *   홈은 활동 중 세션만 세고 이 카드는 모든 세션의 묶음을 보인다 — 활동 중 세션만 거르면 홈 숫자와 같아진다(테스트로 고정).
- * 의존성: react(useState/useEffect), fetch.
+ * 의존성: react(useState/useEffect), fetch, stores/view-store(지난 값).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { FRICTION_WINDOW_MS } from '../dashboard/HomePulse';
+import { useKept, viewKey } from '../../stores/view-store';
 
 /** 카드가 한 번에 보이는 최대 줄 — 연속 실패가 긴 순. */
 export const BLOCKED_MAX_ROWS = 5;
@@ -96,30 +97,22 @@ export interface BlockedState {
   retry: () => void;
 }
 
-/** 프로젝트를 고른 동안만 읽는다 — 안 고른 상태는 읽지 않는다. 프로젝트가 바뀌거나 [다시 시도] 하면 다시 읽는다. */
+/**
+ * 프로젝트를 고른 동안만 읽는다 — 안 고른 상태는 읽지 않는다. 프로젝트가 바뀌거나 [다시 시도] 하면 다시 읽는다.
+ * 답에는 모든 프로젝트의 묶음이 들어 있어, 프로젝트를 바꿔도 받아 둔 값을 바로 좁혀 보인다.
+ */
 export function useBlockedRuns(project: string | null): BlockedState {
-  const [runs, setRuns] = useState<BlockedRun[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [kept, put] = useKept<BlockedRun[]>(viewKey('blocked-runs'));
   const [tick, setTick] = useState(0);
   const retry = useCallback(() => setTick((n) => n + 1), []);
   const picked = hasProject(project);
   useEffect(() => {
-    setRuns(null);
-    setFailed(false);
-    if (!picked) {
-      setLoading(false);
-      return;
-    }
+    if (!picked) return undefined;
     const ctrl = new AbortController();
-    setLoading(true);
     void fetchBlockedRuns(ctrl.signal).then((next) => {
-      if (ctrl.signal.aborted) return;
-      setRuns(next);
-      setFailed(next === null);
-      setLoading(false);
+      if (!ctrl.signal.aborted) put(next);
     });
     return () => ctrl.abort();
-  }, [picked, project, tick]);
-  return { runs, loading, failed, retry };
+  }, [picked, project, tick, put]);
+  return { runs: kept ?? null, loading: picked && kept === undefined, failed: picked && kept === null, retry };
 }

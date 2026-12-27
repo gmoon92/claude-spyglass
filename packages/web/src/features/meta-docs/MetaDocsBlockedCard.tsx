@@ -19,7 +19,7 @@ import { sessionTitleOf, type SessionTitle } from '../session-detail/session-tit
 import { Link } from 'react-router-dom';
 import { sessionPath, sessionTurnPath } from '../../app/browse-route';
 import { LoadFailed } from '../../components/LoadFailed';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonText } from '../../components/Skeleton';
 import { BLOCKED_MAX_ROWS, blockedOfProject, hasProject, type BlockedRun } from './blocked-runs';
 
 const K = 'ui:tool-stats';
@@ -94,6 +94,7 @@ function WhereText({ run }: { run: BlockedRun }): ReactElement {
 
 export function MetaDocsBlockedCard({ project, runs, loading = false, failed = false, onRetry }: MetaDocsBlockedCardProps): ReactElement {
   const { t } = useTranslation();
+  const waiting = hasProject(project) && !failed && (loading || runs === null);
   let body: ReactElement;
   if (!hasProject(project)) {
     body = (
@@ -108,8 +109,19 @@ export function MetaDocsBlockedCard({ project, runs, loading = false, failed = f
         <LoadFailed onRetry={onRetry} />
       </div>
     );
-  } else if (loading || runs === null) {
-    body = <SkeletonRows rows={2} className="ts-mx-skeleton" />;
+  } else if (waiting || runs === null) {
+    body = (
+      <ul className="blocked-list" aria-hidden="true">
+        {[0, 1].map((i) => (
+          <li key={i} className="blocked-row">
+            <div className="blocked-row-text">
+              <b><SkeletonText width={180} /></b>
+              <span className="blocked-row-where"><SkeletonText width={260} /></span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
   } else {
     const mine = blockedOfProject(runs, project);
     if (mine.length === 0) {
@@ -147,7 +159,8 @@ export function MetaDocsBlockedCard({ project, runs, loading = false, failed = f
         <h2>{t(`${K}.blocked-title`)}</h2>
         <span>{t(`${K}.blocked-window`)}</span>
       </header>
-      {body}
+      {/* 높이가 늘 같다(tool-stats.css) — 상태나 줄 수가 바뀌어도 아래 도구 표가 움직이지 않는다. */}
+      <div className="blocked-card-body" aria-busy={waiting}>{body}</div>
     </section>
   );
 }

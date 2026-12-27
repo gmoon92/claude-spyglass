@@ -21,7 +21,7 @@ import { useState, type ReactElement, type ReactNode } from 'react';
 import { onActivateKey } from '../../lib/keyboard-a11y';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
-import { SkeletonRows } from '../../components/Skeleton';
+import { SkeletonText } from '../../components/Skeleton';
 import { ToolNameLabel } from '../../components/render/ToolNameLabel';
 import { computeMatrixView, type MatrixRowView } from './tool-stats-view';
 import { DOC_CALLS_GROUP_KEY, groupToolStats } from './tool-stats-group';
@@ -65,6 +65,8 @@ const DEFAULT_SORT = { key: 'fail_rate' as ToolStatsSortKey, dir: 'desc' as Sort
 /** 묶음(또는 평평한 표)마다 처음 보이는 줄 수 — 넘치면 [n개 더 보기](5.0.1 T2, 다음 묶음이 화면 아래로 밀리지 않게). */
 const ROWS_SHOWN = 10;
 const FLAT_KEY = '__flat';
+/** 처음 읽는 동안의 줄 수 — 표가 화면 아래까지 차 보이는 만큼(아래에 다른 칸이 없어 값이 와도 밀리는 것이 없다). */
+const SKELETON_ROWS = 16;
 
 export function ToolStatsMatrix({
   stats,
@@ -91,22 +93,11 @@ export function ToolStatsMatrix({
     if (next.has(key)) next.delete(key); else next.add(key);
     return next;
   });
-  // 로딩 중(아직 데이터 없음) → 스켈레톤. "데이터 없음" 빈 상태가 fetch 대기 중 뜨는 오해를 막는다.
-  if (loading && (!stats || stats.length === 0)) {
-    return <SkeletonRows rows={6} className="ts-mx-skeleton" />;
-  }
-  if (failed && (!stats || stats.length === 0)) {
-    return <div className="state-empty"><LoadFailed onRetry={onRetry} /></div>;
-  }
-  if (!stats || stats.length === 0) {
-    return (
-      <div className="state-empty">
-        <span className="state-empty-title">{t('ui:tool-stats.no-data')}</span>
-      </div>
-    );
-  }
+  // 머리 줄과 바깥 틀은 상태와 관계없이 그대로 두고 본문만 바꾼다 — 값이 올 때 표가 떼었다 붙지 않는다.
+  const pending = loading && stats === null;
+  const rows = stats ?? [];
 
-  const sorted = applySort(stats, sort.key, sort.dir);
+  const sorted = applySort(rows, sort.key, sort.dir);
   // 막대 길이는 표 전체 기준(묶음을 나눠도 같은 길이 척도) — computeMatrixView 가 전체 행으로 max 를 잡는다.
   const view = computeMatrixView(sorted);
   // F10: MCP 도구가 있으면 기본 도구 + 서버별 묶음. 없으면 null(평평한 표).
@@ -193,8 +184,20 @@ export function ToolStatsMatrix({
           );
         })}
       </div>
-      <div className="ts-mx-body">
-        {groups === null
+      <div className="ts-mx-body" aria-busy={pending}>
+        {pending ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
+          <div className="ts-mx-row" key={i} aria-hidden="true">
+            {HEADERS.map((h, col) => (
+              <div className={`ts-mx-cell ${h.cls}`} key={h.key}>
+                <span className="ts-mx-val"><SkeletonText width={col === 0 ? '60%' : 40} /></span>
+              </div>
+            ))}
+          </div>
+        )) : rows.length === 0 ? (
+          <div className="state-empty">
+            {failed ? <LoadFailed onRetry={onRetry} /> : <span className="state-empty-title">{t('ui:tool-stats.no-data')}</span>}
+          </div>
+        ) : groups === null
           ? limited(FLAT_KEY, view.rows.map((r, i) => rowEl(r, sorted[i], String(i))))
           : groups.map((g, gi) => {
               const open = (gi === 0) !== toggled.has(g.key);

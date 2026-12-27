@@ -61,7 +61,8 @@ describe('MetaDocsCatalog — 테이블 마크업 (view.js:682-704)', () => {
   it('빈 rows → state-empty (global)', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={[]} />);
     expect(html).toContain('state-empty');
-    expect(html).not.toContain('meta-docs-table');
+    // 머리 줄은 0건에서도 남는다(틀은 그대로) — 본문에 줄이 없을 뿐이다.
+    expect(html).toContain('<tbody></tbody>');
   });
   it('빈 rows + project 미매칭 → empty-project 안내', () => {
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={[]} project="myproj" matched={false} />);

@@ -10,6 +10,7 @@
 export { MetaDocsCatalog, type MetaDocsCatalogProps } from './MetaDocsCatalog';
 export { MetaDocsBlockedCard, type MetaDocsBlockedCardProps } from './MetaDocsBlockedCard';
 export { useBlockedRuns, parseBlockedRuns, blockedOfProject, hasProject, type BlockedRun } from './blocked-runs';
+export { useToolStats, type ToolStatsState } from './use-tool-stats';
 export { MetaDocsSearch, type MetaDocsSearchProps } from './MetaDocsSearch';
 export { MetaDocsFilterBar, type MetaDocsFilterBarProps, type TypeFilter, type MetaFilterGroup } from './MetaDocsFilterBar';
 export { MetaDocTypeBadge } from './MetaDocTypeBadge';
