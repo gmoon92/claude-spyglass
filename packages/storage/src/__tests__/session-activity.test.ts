@@ -16,6 +16,8 @@ import { runMigrations } from '../migrator';
 import { createRequest } from '../queries/request/write';
 import { createSession } from '../queries/session/write';
 import { getSessionActivity } from '../queries/session/activity';
+import { TOOL_CALLS_COVERED_KEY } from '../queries/request/tool-calls';
+import { setMetadata } from '../queries/metadata';
 
 const T0 = Date.UTC(2026, 11, 10, 3);
 let dir: string;
@@ -49,15 +51,34 @@ describe('getSessionActivity', () => {
     tool('s1', T0 + 9_500, 'Bash', 'ls', 'pre_tool');    // 진행 중(완료 아님) — 세지 않는다
     tool('s1', T0 + 9_600, 'Edit', '/repo/e.ts', 'pre_tool');
     tool('s2', T0 + 100, 'Read', '/x');
-    expect(getSessionActivity(db, ['s1', 's2', 'empty', 'nope'])).toEqual({
+    const expected = {
       s1: { files_edited: 3, commands: 2, web: 2, duration_ms: 9_600 },
       s2: { files_edited: 0, commands: 0, web: 0, duration_ms: 0 },
-    });
+    };
+    expect(getSessionActivity(db, ['s1', 's2', 'empty', 'nope'])).toEqual(expected);
+    // 좁은 사본(tool_calls)을 아직 이 기간까지 채우지 않았으면 원본에서 센다.
+    db.run('DELETE FROM tool_calls');
+    setMetadata(db, TOOL_CALLS_COVERED_KEY, String(T0 + 5_000));
+    expect(getSessionActivity(db, ['s1', 's2', 'empty', 'nope'])).toEqual(expected);
   });
 
   it('경로 원문을 돌려주지 않는다', () => {
     tool('s1', T0, 'Edit', '/Users/secret/plan.md');
     expect(JSON.stringify(getSessionActivity(db, ['s1']))).not.toContain('secret');
+  });
+
+  it('요청 행은 수정한 파일의 것만 찾아 읽는다', () => {
+    tool('s1', T0, 'Bash', 'ls');
+    const query = db.query.bind(db);
+    const plans: string[] = [];
+    db.query = ((sql: string) => {
+      const st = query(sql);
+      return { get: (...a: never[]) => st.get(...a), all: (...a: never[]) => { plans.push(...(query(`EXPLAIN QUERY PLAN ${sql}`).all(...a) as Array<{ detail: string }>).map((p) => p.detail)); return st.all(...a); } };
+    }) as typeof db.query;
+    getSessionActivity(db, ['s1']);
+    const onRequests = plans.filter((p) => /\b(requests|r)\b/.test(p) && !p.includes('COVERING INDEX'));
+    expect([...new Set(onRequests)]).toEqual([expect.stringMatching(/^SEARCH r USING INDEX sqlite_autoindex_requests_1 \(id=\?\)/)]);
+    expect(plans.some((p) => p.startsWith('SEARCH t USING PRIMARY KEY (timestamp>?)'))).toBe(true);
   });
 
   it('빈 목록은 빈 맵', () => {

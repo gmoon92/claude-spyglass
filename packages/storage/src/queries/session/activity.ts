@@ -16,11 +16,15 @@
  *   - 보관(archive)으로 옮겨진 행도 합친다(loadArchivedRequestRows — 없으면 비용 없음).
  *   - 기록이 하나도 없는 세션은 맵에서 빠진다.
  *
+ * 읽는 양: 세션 50개의 요청 행이 4만 개쯤이라, 행을 하나씩 찾아 읽으면 캐시가 빈 연결에서 2.4초가 걸리고 세션 목록이 그 뒤에서
+ *   기다린다. 시각은 색인의 양 끝에서, 도구 수는 좁은 사본(tool_calls)에서 읽고, 파일 경로만 수정 호출의 원본 행에서 찾는다.
+ *
  * 호출 흐름: server routes/sessions-activity.ts → getSessionActivity(db, ids)
  */
 
 import type { Database } from 'bun:sqlite';
 import { loadArchivedRequestRows } from '../request/read';
+import { toolCallSource } from '../request/tool-calls';
 
 export interface SessionActivity {
   files_edited: number;
@@ -32,42 +36,54 @@ export interface SessionActivity {
 const EDIT_TOOLS: ReadonlySet<string> = new Set(['Edit', 'Write', 'MultiEdit']);
 const WEB_TOOLS: ReadonlySet<string> = new Set(['WebFetch', 'WebSearch']);
 
-const SQL_ROWS = `
-  SELECT session_id, timestamp, type, event_type, tool_name, tool_detail
-  FROM requests
-  WHERE session_id IN (SELECT value FROM json_each(?))
+/** 세션마다 첫·마지막 기록 시각 — (session_id, timestamp) 색인의 양 끝만 읽는다. */
+const SQL_SPANS = `
+  SELECT j.value AS session_id,
+         (SELECT MIN(timestamp) FROM requests WHERE session_id = j.value) AS first,
+         (SELECT MAX(timestamp) FROM requests WHERE session_id = j.value) AS last
+  FROM json_each(?) AS j
 `;
-
-interface ActivityRow {
-  session_id: string;
-  timestamp: number;
-  type: string | null;
-  event_type: string | null;
-  tool_name: string | null;
-  tool_detail: string | null;
-}
 
 interface Acc { files: Set<string>; commands: number; web: number; first: number; last: number }
 
 export function getSessionActivity(db: Database, sessionIds: readonly string[]): Record<string, SessionActivity> {
-  const ids = [...new Set(sessionIds)];
-  if (ids.length === 0) return {};
+  const ids = JSON.stringify([...new Set(sessionIds)]);
   const acc = new Map<string, Acc>();
-  const add = (r: ActivityRow): void => {
-    let a = acc.get(r.session_id);
-    if (!a) { a = { files: new Set(), commands: 0, web: 0, first: r.timestamp, last: r.timestamp }; acc.set(r.session_id, a); }
-    if (r.timestamp < a.first) a.first = r.timestamp;
-    if (r.timestamp > a.last) a.last = r.timestamp;
-    const completedTool = r.type === 'tool_call' && (r.event_type == null || r.event_type === 'tool') && r.tool_name;
-    if (!completedTool) return;
-    if (EDIT_TOOLS.has(r.tool_name!)) { if (r.tool_detail) a.files.add(r.tool_detail); }
-    else if (r.tool_name === 'Bash') a.commands++;
-    else if (WEB_TOOLS.has(r.tool_name!)) a.web++;
+  const see = (id: string, first: number, last: number): Acc => {
+    let a = acc.get(id);
+    if (!a) { a = { files: new Set(), commands: 0, web: 0, first, last }; acc.set(id, a); }
+    a.first = Math.min(a.first, first);
+    a.last = Math.max(a.last, last);
+    return a;
+  };
+  const addTool = (a: Acc, tool: string, detail: string | null, calls: number): void => {
+    if (EDIT_TOOLS.has(tool)) { if (detail) a.files.add(detail); }
+    else if (tool === 'Bash') a.commands += calls;
+    else if (WEB_TOOLS.has(tool)) a.web += calls;
   };
 
-  for (const r of db.query(SQL_ROWS).all(JSON.stringify(ids)) as ActivityRow[]) add(r);
-  for (const id of ids) {
-    for (const r of loadArchivedRequestRows(db, { sessionId: id })) add(r as unknown as ActivityRow);
+  const spans = (db.query(SQL_SPANS).all(ids) as Array<{ session_id: string; first: number | null; last: number | null }>)
+    .filter((s): s is { session_id: string; first: number; last: number } => s.first !== null);
+  for (const s of spans) see(s.session_id, s.first, s.last);
+  if (spans.length > 0) {
+    const from = Math.min(...spans.map((s) => s.first));
+    const { table, where } = toolCallSource(db, from);
+    // 사본은 시각 순서라 기간으로 좁힌다. requests 는 세션 색인으로 찾게 기간을 색인에 쓰지 않는다(+).
+    const rows = db.query(`
+      SELECT t.session_id, t.tool_name, COUNT(*) AS calls,
+             CASE WHEN t.tool_name IN ('Edit', 'Write', 'MultiEdit') THEN (SELECT r.tool_detail FROM requests r WHERE r.id = t.id) END AS detail
+      FROM ${table} t
+      WHERE ${table === 'tool_calls' ? '' : '+'}t.timestamp >= ? AND ${where}
+        AND t.session_id IN (SELECT value FROM json_each(?))
+        AND t.tool_name IN ('Edit', 'Write', 'MultiEdit', 'Bash', 'WebFetch', 'WebSearch')
+      GROUP BY t.session_id, t.tool_name, detail
+    `).all(from, ids) as Array<{ session_id: string; tool_name: string; calls: number; detail: string | null }>;
+    for (const r of rows) addTool(acc.get(r.session_id)!, r.tool_name, r.detail, r.calls);
+  }
+
+  for (const r of loadArchivedRequestRows(db, { sessionIds: JSON.parse(ids) as string[] })) {
+    const a = see(r.session_id, r.timestamp, r.timestamp);
+    if (r.type === 'tool_call' && (r.event_type == null || r.event_type === 'tool') && r.tool_name) addTool(a, r.tool_name, r.tool_detail ?? null, 1);
   }
 
   const out: Record<string, SessionActivity> = {};
