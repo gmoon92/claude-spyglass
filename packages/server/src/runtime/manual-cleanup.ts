@@ -28,6 +28,7 @@ import {
 } from './cleanup-ops';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
+import { runtimeWorkerSpec } from './worker-code';
 import { collectStorageSizes, defaultStoragePaths, readLastCleanup, recordCleanupResult, type LastCleanup } from './storage-usage';
 
 /** 고정 선택지(직접 입력 없음, 최종본 5절). */
@@ -136,47 +137,62 @@ export type StartResult = { ok: true; job: CleanupJob } | { ok: false; status: 4
 
 type OpRunner = (op: CleanupOp) => Promise<CleanupOpResult>;
 
-/** 컴파일된 단일 실행 파일은 컴파일 루트 기준 문자열 경로로만 찾는다(docs-health/worker-runner.ts WORKER_SPEC 와 같은 이유). */
-const WORKER_SPEC = import.meta.dir.startsWith('/$bunfs')
-  ? './runtime/cleanup-worker.ts'
-  : new URL('./cleanup-worker.ts', import.meta.url).href;
-
-function runInWorker(op: CleanupOp): Promise<CleanupOpResult> {
-  let worker: Worker;
-  try {
-    worker = new Worker(WORKER_SPEC);
-  } catch {
-    return Promise.resolve().then(() => runCleanupOp(op)); // Worker 를 못 쓰는 환경 — 메인 스레드에서
-  }
-  (worker as unknown as { unref?: () => void }).unref?.();
+/**
+ * 작업 하나를 새 Worker 에서 돌린다. 작업은 Worker 를 만든 뒤 한 번만 보낸다 — 코드를 다시 읽는 것은 그 전에 끝난다.
+ * 제한 시간은 코드를 읽는 때부터 잰다. 그 안에 읽지 못하면 뒤늦게 읽혀도 Worker 를 만들지 않는다(실패로 알린 정리가 나중에 돌지 않게).
+ * specOf 는 테스트가 바꾼다.
+ */
+export function runInWorker(op: CleanupOp, specOf: () => Promise<string> = () => runtimeWorkerSpec('cleanup-worker.ts')): Promise<CleanupOpResult> {
   return new Promise<CleanupOpResult>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`cleanup ${op.op} timed out`)), OP_TIMEOUT_MS);
-    worker.onmessage = (event: MessageEvent<{ ok: boolean; value?: CleanupOpResult; error?: string }>) => {
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error(`cleanup ${op.op} timed out`));
+    }, OP_TIMEOUT_MS);
+    const onMainThread = (): void => {
       clearTimeout(timer);
-      worker.postMessage({ type: 'close' });
-      if (event.data.ok && event.data.value) resolve(event.data.value);
-      else reject(new Error(event.data.error ?? `cleanup ${op.op} failed`));
-    };
-    // Worker 를 못 띄웠거나(빌드에 진입점이 빠짐 등) 도중에 죽으면 메인 스레드에서 다시 돈다. 넷 다 다시 돌려도 안전하다 —
-    // 지우기는 한 트랜잭션이라 죽으면 롤백됐고, 백업·미리보기·되찾기는 같은 결과를 다시 낸다.
-    worker.onerror = (event: ErrorEvent) => {
-      clearTimeout(timer);
-      console.warn(`[cleanup] worker failed — running ${op.op} on the main thread: ${event.message}`);
       try {
         resolve(runCleanupOp(op));
       } catch (err) {
         reject(err instanceof Error ? err : new Error(String(err)));
       }
     };
-    worker.postMessage(op);
+    specOf().then((spec) => {
+      if (timedOut) return;
+      let worker: Worker;
+      try {
+        worker = new Worker(spec);
+      } catch {
+        onMainThread(); // Worker 를 못 쓰는 환경
+        return;
+      }
+      (worker as unknown as { unref?: () => void }).unref?.();
+      worker.onmessage = (event: MessageEvent<{ ok: boolean; value?: CleanupOpResult; error?: string }>) => {
+        clearTimeout(timer);
+        worker.postMessage({ type: 'close' });
+        if (event.data.ok && event.data.value) resolve(event.data.value);
+        else reject(new Error(event.data.error ?? `cleanup ${op.op} failed`));
+      };
+      // Worker 를 못 띄웠거나(빌드에 진입점이 빠짐 등) 도중에 죽으면 메인 스레드에서 다시 돈다. 넷 다 다시 돌려도 안전하다 —
+      // 지우기는 한 트랜잭션이라 죽으면 롤백됐고, 백업·미리보기·되찾기는 같은 결과를 다시 낸다.
+      worker.onerror = (event: ErrorEvent) => {
+        if (timedOut) return; // 이미 실패로 알린 작업은 다시 돌지 않는다
+        console.warn(`[cleanup] worker failed — running ${op.op} on the main thread: ${event.message}`);
+        onMainThread();
+      };
+      worker.postMessage(op);
+    }).catch((err: unknown) => {
+      clearTimeout(timer);
+      reject(err instanceof Error ? err : new Error(String(err)));
+    });
   });
 }
 
-let opRunner: OpRunner = runInWorker;
+let opRunner: OpRunner = (op) => runInWorker(op);
 
 /** 테스트용 — 작업 실행기를 바꾼다(null = 기본 Worker). 단계 실패를 흉내 낼 때 쓴다. */
 export function setCleanupOpRunner(next: OpRunner | null): void {
-  opRunner = next ?? runInWorker;
+  opRunner = next ?? ((op) => runInWorker(op));
 }
 
 // -----------------------------------------------------------------------------

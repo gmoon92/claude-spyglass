@@ -6,8 +6,8 @@
  *
  * @see packages/server/src/runtime/manual-cleanup.ts, cleanup-ops.ts
  */
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
@@ -15,7 +15,7 @@ import { createRequest, createSession, runMigrations } from '@spyglass/storage';
 import { closeLadybugClient } from '@spyglass/storage-graph';
 import { reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
 import {
-  currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, setCleanupRowLimit, startCleanup, startReclaim, waitForCleanup,
+  currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, setCleanupRowLimit, runInWorker, startCleanup, startReclaim, waitForCleanup,
 } from '../manual-cleanup';
 import { readLastCleanup } from '../storage-usage';
 import { settingsRouter } from '../../routes/settings';
@@ -208,6 +208,87 @@ describe('Worker 경로', () => {
     await startCleanup(db, { days: 7, cutoff: p.periods[0].cutoff }, NOW);
     await waitForCleanup();
     expect(currentCleanupJob()).toMatchObject({ state: 'done', deleted_sessions: 2 });
+  });
+
+  describe('지우기는 한 번만 돈다', () => {
+    const RealWorker = globalThis.Worker;
+    const remove = (): CleanupOp => ({ op: 'remove', dbPath: db.filename, cutoff: NOW - 7 * DAY });
+    const old = () => count("SELECT COUNT(*) AS c FROM sessions WHERE id IN ('old-1','old-2')");
+    /** 띄운 Worker 의 주소와 보낸 작업. */
+    let spawned: string[];
+    let sent: string[];
+    let warn: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+      spawned = [];
+      sent = [];
+      warn = spyOn(console, 'warn').mockImplementation(() => {});
+      globalThis.Worker = function (spec: string) {
+        spawned.push(spec);
+        const w = new RealWorker(spec);
+        const post = w.postMessage.bind(w);
+        w.postMessage = ((m: { op?: string }) => { if (m.op) sent.push(m.op); post(m); }) as typeof w.postMessage;
+        return w;
+      } as unknown as typeof Worker;
+    });
+    afterEach(() => {
+      globalThis.Worker = RealWorker;
+      warn.mockRestore();
+    });
+
+    it('묶은 코드로 Worker 하나를 띄워 작업을 한 번 보내고, 메인 스레드에서 다시 돌지 않는다', async () => {
+      expect(await runInWorker(remove())).toMatchObject({ sessions: 2 });
+      expect(spawned).toEqual([expect.stringMatching(/^blob:/)]);
+      expect(sent).toEqual(['remove']);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('코드 읽기가 제한 시간을 넘기면 실패로 끝나고, 뒤늦게 읽혀도 지우지 않는다', async () => {
+      const realSetTimeout = globalThis.setTimeout;
+      const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+        realSetTimeout(fn, ms === 600_000 ? 20 : ms)) as typeof setTimeout);
+      let arrive!: (spec: string) => void;
+      try {
+        const late = new Promise<string>((ok) => { arrive = ok; });
+        await expect(runInWorker(remove(), () => late)).rejects.toThrow('cleanup remove timed out');
+      } finally {
+        timers.mockRestore();
+      }
+      arrive(join(import.meta.dir, '../cleanup-worker.ts'));
+      await Bun.sleep(300);
+      expect(spawned).toEqual([]);
+      expect(old()).toBe(2);
+    });
+
+    it('Worker 가 뜨지 못하면 전처럼 메인 스레드에서 한 번 돈다', async () => {
+      const broken = join(dir, 'broken.ts');
+      writeFileSync(broken, "throw new Error('cannot load');");
+      expect(await runInWorker(remove(), async () => broken)).toMatchObject({ sessions: 2 });
+      expect(spawned).toHaveLength(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(old()).toBe(0);
+    });
+
+    it('제한 시간을 넘겨 실패로 끝난 뒤 Worker 가 죽어도 메인 스레드에서 지우지 않는다', async () => {
+      const dying = join(dir, 'dying.ts');
+      writeFileSync(dying, "self.onmessage = () => { setTimeout(() => { throw new Error('died late'); }, 300); };");
+      const realSetTimeout = globalThis.setTimeout;
+      const timers = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) =>
+        realSetTimeout(fn, ms === 600_000 ? 200 : ms)) as typeof setTimeout);
+      try {
+        await expect(runInWorker(remove(), async () => dying)).rejects.toThrow('cleanup remove timed out');
+      } finally {
+        timers.mockRestore();
+      }
+      await Bun.sleep(1_000);
+      expect(spawned).toHaveLength(1);
+      expect(old()).toBe(2);
+    });
+
+    it('코드 주소를 얻지 못하면 매달리지 않고 실패하며 지우지 않는다', async () => {
+      const run = runInWorker(remove(), () => Promise.reject(new Error('no code'))).catch((err: Error) => err.message);
+      expect(await Promise.race([run, Bun.sleep(1_000).then(() => 'still waiting')])).toBe('no code');
+      expect(old()).toBe(2);
+    });
   });
 });
 

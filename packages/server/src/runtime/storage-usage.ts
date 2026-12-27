@@ -23,6 +23,7 @@ import { getArchiveDir, getCasStats, getDiskFreeBytes, getMetadata, setMetadata,
 import { getGraphDir } from '@spyglass/storage-graph';
 import { DB_PATH } from './config';
 import { dirSizeBytes } from './dir-size';
+import { runtimeWorkerSpec } from './worker-code';
 
 export const CLEANUP_KEY = 'maintenance.last_cleanup';
 export const SIZE_SAMPLES_KEY = 'maintenance.size_samples';
@@ -151,11 +152,6 @@ export type CasState = 'ready' | 'stale' | 'computing';
 
 type CasRunner = (dbPath: string) => Promise<CasStats>;
 
-/** 컴파일된 단일 실행 파일은 컴파일 루트 기준 문자열 경로로만 찾는다(docs-health/worker-runner.ts WORKER_SPEC 와 같은 이유). */
-const CAS_WORKER_SPEC = import.meta.dir.startsWith('/$bunfs')
-  ? './runtime/cas-stats-worker.ts'
-  : new URL('./cas-stats-worker.ts', import.meta.url).href;
-
 /** 메인 스레드 대체 경로 — Worker 와 같은 연결 설정. */
 function computeCasInline(dbPath: string): CasStats {
   const { Database } = require('bun:sqlite') as typeof import('bun:sqlite');
@@ -169,12 +165,13 @@ function computeCasInline(dbPath: string): CasStats {
   }
 }
 
-function runCasInWorker(dbPath: string): Promise<CasStats> {
+async function runCasInWorker(dbPath: string): Promise<CasStats> {
+  const spec = await runtimeWorkerSpec('cas-stats-worker.ts');
   let worker: Worker;
   try {
-    worker = new Worker(CAS_WORKER_SPEC);
+    worker = new Worker(spec);
   } catch {
-    return Promise.resolve().then(() => computeCasInline(dbPath));
+    return computeCasInline(dbPath);
   }
   (worker as unknown as { unref?: () => void }).unref?.();
   return new Promise<CasStats>((resolve, reject) => {

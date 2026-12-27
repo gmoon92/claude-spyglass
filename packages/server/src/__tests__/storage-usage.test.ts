@@ -261,8 +261,16 @@ describe('압축 절약(CAS) — 메인 스레드에서 기다리지 않는다(5
     const { peekCasStats, resetCasStats, waitForCasStats } = await import('../runtime/storage-usage');
     const { getCasStats } = await import('@spyglass/storage');
     resetCasStats();
-    peekCasStats(db.instance);
-    await waitForCasStats(db.instance);
+    const RealWorker = globalThis.Worker;
+    const spawned: string[] = [];
+    globalThis.Worker = function (spec: string) { spawned.push(spec); return new RealWorker(spec); } as unknown as typeof Worker;
+    try {
+      peekCasStats(db.instance);
+      await waitForCasStats(db.instance);
+    } finally {
+      globalThis.Worker = RealWorker;
+    }
+    expect(spawned).toEqual([expect.stringMatching(/^blob:/)]); // 묶어 둔 코드(runtime/worker-code)
     expect(peekCasStats(db.instance).stats).toEqual(getCasStats(db.instance));
     resetCasStats();
   });
