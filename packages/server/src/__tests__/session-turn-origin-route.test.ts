@@ -47,7 +47,7 @@ beforeAll(() => {
 
 afterAll(() => {
   try { db.close(); } catch {}
-  try { unlinkSync(TEST_DB_PATH); } catch {}
+  for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch {} }
 });
 
 type Turns = { data: Array<{ turn_id: string; origin: string }>; meta: { total: number; auto_count: number } };

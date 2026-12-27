@@ -106,7 +106,7 @@ beforeAll(() => {
 
 afterAll(() => {
   try { db.close(); } catch {}
-  try { require('fs').unlinkSync(TEST_DB_PATH); } catch {}
+  for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch {} }
 });
 
 interface TurnsResponse {

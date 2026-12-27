@@ -52,7 +52,7 @@ describe('GET /api/requests — date range filter', () => {
 
   afterEach(() => {
     try { db.instance.close(); } catch {}
-    try { require('fs').unlinkSync(dbPath); } catch {}
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(dbPath + s); } catch {} }
   });
 
   it('파라미터 없음 — 전체 반환', async () => {

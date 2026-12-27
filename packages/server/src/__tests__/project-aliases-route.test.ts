@@ -38,7 +38,7 @@ beforeAll(() => {
 });
 afterAll(() => {
   try { db.close(); } catch {}
-  try { unlinkSync(TEST_DB_PATH); } catch {}
+  for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch {} }
 });
 
 const call = (path: string, init?: RequestInit) => apiRouter(new Request(`http://x${path}`, init), db.instance);

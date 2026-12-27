@@ -166,7 +166,9 @@ describe('G5 회귀 — 형제 서브에이전트 부모 오귀속 권위 교정
 
   afterEach(() => {
     try { db.close(); } catch {}
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch {}
+    for (const suffix of ['', '-wal', '-shm']) {
+      try { require('fs').unlinkSync(TEST_DB_PATH + suffix); } catch {}
+    }
   });
 
   it('메인 케이스 — 모호 시 라이브 보류(NULL) 후 권위값(B)으로 백필', () => {

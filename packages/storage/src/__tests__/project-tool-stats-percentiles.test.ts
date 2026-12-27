@@ -42,7 +42,7 @@ describe('getProjectToolStats — p50/p95', () => {
 
   afterEach(() => {
     closeDatabase();
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch { /* ignore */ }
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch { /* ignore */ } }
   });
 
   it('이상치에 끌려가지 않는 중앙값과 P95 를 낸다(최근접 순위)', () => {

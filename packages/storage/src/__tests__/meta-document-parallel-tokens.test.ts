@@ -50,7 +50,7 @@ describe('listMetaDocsWithUsage — 병렬 호출 응답 토큰', () => {
 
   afterEach(() => {
     closeDatabase();
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch { /* ignore */ }
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch { /* ignore */ } }
   });
 
   it('호출 수는 실행마다, 토큰은 응답마다 한 번', () => {
@@ -90,7 +90,7 @@ describe('listMetaDocsWithUsage — 응답 토큰은 high 만(도구 탭과 같�
 
   afterEach(() => {
     closeDatabase();
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch { /* ignore */ }
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch { /* ignore */ } }
   });
 
   it('low·error 행은 호출 수에는 들어가고 토큰에는 들어가지 않는다', () => {

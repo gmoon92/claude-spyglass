@@ -125,9 +125,9 @@ describe('listMetaDocsWithUsage — fromTs/toTs date range', () => {
 
   afterEach(() => {
     closeDatabase();
-    try {
-      require('fs').unlinkSync(TEST_DB_PATH);
-    } catch {}
+    for (const s of ['', '-wal', '-shm']) {
+      try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch {}
+    }
   });
 
   it('fromTs/toTs 미지정: 전체 기간 — 모든 호출이 invocations에 합산', () => {
@@ -262,7 +262,7 @@ describe('listMetaDocsWithUsage — project 필터', () => {
 
   afterEach(() => {
     closeDatabase();
-    try { require('fs').unlinkSync(dbPath); } catch {}
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(dbPath + s); } catch {} }
   });
 
   it('project 미지정: 모든 세션(orphan 포함) 호출이 합산된다', () => {

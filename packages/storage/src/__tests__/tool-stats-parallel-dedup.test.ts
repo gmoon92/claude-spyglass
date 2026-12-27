@@ -67,7 +67,7 @@ describe('도구 통계 — 병렬 실행 응답 토큰은 한 번만', () => {
 
   afterEach(() => {
     closeDatabase();
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch { /* ignore */ }
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch { /* ignore */ } }
   });
 
   const byName = <T extends { tool_name: string }>(rows: T[]): Map<string, T> =>

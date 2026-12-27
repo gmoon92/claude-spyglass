@@ -68,7 +68,7 @@ describe('listMetaDocsWithUsage — 호출 수·실패 수·별칭', () => {
 
   afterEach(() => {
     closeDatabase();
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch { /* ignore */ }
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch { /* ignore */ } }
   });
 
   it('M-5: 호출 수는 완료된 호출만 센다 — 실패로 남은 pre_tool 행은 빠지고 failures 로 따로 나온다', () => {

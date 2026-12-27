@@ -53,7 +53,7 @@ export function makeFlowDb(opts?: { project?: string }): FlowSeedHandle {
     now,
     cleanup() {
       try { db.close(); } catch {}
-      try { require('fs').unlinkSync(dbPath); } catch {}
+      for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(dbPath + s); } catch {} }
     },
   };
 }

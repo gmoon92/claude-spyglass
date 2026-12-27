@@ -109,7 +109,7 @@ describe('GET /api/conversations', () => {
 
   afterEach(() => {
     try { db.instance.close(); } catch {}
-    try { require('fs').unlinkSync(dbPath); } catch {}
+    for (const s of ['', '-wal', '-shm']) { try { require('fs').unlinkSync(dbPath + s); } catch {} }
   });
 
   it('세션별 그룹핑 + 세션 내 시간순 정렬', async () => {

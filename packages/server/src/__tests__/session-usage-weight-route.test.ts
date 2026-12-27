@@ -54,7 +54,7 @@ beforeAll(() => {
 
 afterAll(() => {
   try { db.close(); } catch {}
-  try { unlinkSync(TEST_DB_PATH); } catch {}
+  for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch {} }
 });
 
 type Row = { id: string; usage_weight: number; total_tokens: number };

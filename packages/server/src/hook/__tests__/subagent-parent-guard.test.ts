@@ -128,7 +128,9 @@ describe('T8 Prevention 가드 — 모호 시 라이브 부모추측 보류', ()
 
   afterEach(() => {
     try { db.close(); } catch {}
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch {}
+    for (const suffix of ['', '-wal', '-shm']) {
+      try { require('fs').unlinkSync(TEST_DB_PATH + suffix); } catch {}
+    }
   });
 
   it('모호 — 같은 turn 동일타입 Agent 2개 → 자식 부모추측 보류(NULL)', () => {

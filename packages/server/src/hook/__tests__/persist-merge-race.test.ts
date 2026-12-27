@@ -81,7 +81,9 @@ describe('persist W-1 — pre/post merge race & 중복', () => {
   });
   afterEach(() => {
     try { db.close(); } catch {}
-    try { require('fs').unlinkSync(TEST_DB_PATH); } catch {}
+    for (const suffix of ['', '-wal', '-shm']) {
+      try { require('fs').unlinkSync(TEST_DB_PATH + suffix); } catch {}
+    }
   });
 
   it('정상 순서 — pre → post 머지: 행 1개, event_type=tool, savedId=pre 행', () => {

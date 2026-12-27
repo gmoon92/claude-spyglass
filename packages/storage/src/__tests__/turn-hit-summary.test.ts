@@ -18,7 +18,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => { db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true }); });
-afterEach(() => { closeDatabase(); try { unlinkSync(TEST_DB_PATH); } catch { /* 없으면 무시 */ } });
+afterEach(() => { closeDatabase(); for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch { /* 없으면 무시 */ } } });
 
 describe('turn_hit_summary', () => {
   it('같은 묶음 × 문서는 한 행(멱등) — 다시 넣으면 판정을 갱신한다', () => {

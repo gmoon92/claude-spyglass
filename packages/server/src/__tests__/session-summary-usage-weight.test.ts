@@ -38,7 +38,7 @@ beforeAll(() => {
 
 afterAll(() => {
   try { db.close(); } catch {}
-  try { unlinkSync(TEST_DB_PATH); } catch {}
+  for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch {} }
 });
 
 async function json<T>(path: string): Promise<T> {

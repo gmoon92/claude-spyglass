@@ -47,7 +47,7 @@ describe('listHitRateEvents', () => {
   });
   afterEach(() => {
     closeDatabase();
-    try { unlinkSync(TEST_DB_PATH); } catch { /* 없으면 무시 */ }
+    for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch { /* 없으면 무시 */ } }
   });
 
   it('프롬프트 원문(payload → preview 순)과 턴을 준다', () => {
@@ -119,7 +119,7 @@ describe('listRuleRoots·listMetaDocNames — 규칙 파일을 찾을 뿌리와 
     ]);
     expect([...listMetaDocNames(db.instance)].sort()).toEqual(['backend', 'commit', 'mine', 'p:x']);
     closeDatabase();
-    try { unlinkSync(TEST_DB_PATH); } catch { /* 없으면 무시 */ }
+    for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch { /* 없으면 무시 */ } }
   });
 });
 

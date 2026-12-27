@@ -50,9 +50,9 @@ describe('Request CRUD', () => {
 
   afterEach(() => {
     closeDatabase();
-    try {
-      require('fs').unlinkSync(TEST_DB_PATH);
-    } catch {}
+    for (const s of ['', '-wal', '-shm']) {
+      try { require('fs').unlinkSync(TEST_DB_PATH + s); } catch {}
+    }
   });
 
   describe('Create', () => {

@@ -34,7 +34,7 @@ beforeAll(() => {
 });
 afterAll(() => {
   db.close();
-  try { require('node:fs').unlinkSync(TEST_DB_PATH); } catch { /* 없음 */ }
+  for (const s of ['', '-wal', '-shm']) { try { require('node:fs').unlinkSync(TEST_DB_PATH + s); } catch { /* 없음 */ } }
 });
 
 async function turns(q: string): Promise<Array<{ turn_id: string; system_reminder: string | null }>> {

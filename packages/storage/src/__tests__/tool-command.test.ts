@@ -39,7 +39,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeDatabase();
-  try { unlinkSync(TEST_DB_PATH); } catch { /* 없으면 무시 */ }
+  for (const s of ['', '-wal', '-shm']) { try { unlinkSync(TEST_DB_PATH + s); } catch { /* 없으면 무시 */ } }
 });
 
 describe('requests.tool_command — 쓰기', () => {
