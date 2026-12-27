@@ -11,9 +11,9 @@ import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
-import { createRequest, createSession, runMigrations } from '@spyglass/storage';
+import { createRequest, createSession, deleteOldData, runMigrations } from '@spyglass/storage';
 import { closeLadybugClient } from '@spyglass/storage-graph';
-import { reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
+import { expireOp, reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
 import {
   currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, setCleanupRowLimit, runInWorker, startCleanup, startReclaim, waitForCleanup,
 } from '../manual-cleanup';
@@ -178,6 +178,43 @@ describe('3단계 실패와 3단계만 다시', () => {
     await waitForCleanup();
     expect(currentCleanupJob()).toMatchObject({ state: 'done', step: 3, reclaim_only: true, deleted_sessions: 2 });
     expect(readLastCleanup(db)).toMatchObject({ reclaim_pending: false, deleted_sessions: 2 });
+  });
+});
+
+describe('하루 정리(expire) — 메인 스레드 밖에서 하루치씩', () => {
+  const stats = () => db.query('SELECT hour_ts, model, type, event_type, request_count FROM stats_hourly ORDER BY 1, 2, 3, 4').all();
+
+  it('Worker 에서 돈다 — 지운 뒤 남는 기록과 stats 는 한 번에 지울 때와 같다', async () => {
+    createSession(db, { id: 'mid', project_name: 'p', started_at: NOW - 12 * DAY });
+    createRequest(db, { id: 'mid-r', session_id: 'mid', timestamp: NOW - 12 * DAY, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    createRequest(db, { id: 'kept', session_id: 'alive', timestamp: NOW - 3 * DAY, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    const copy = join(dir, 'whole.db');
+    db.run('VACUUM INTO ?', [copy]);
+    const whole = new Database(copy);
+    const removed = deleteOldData(whole, NOW - 7 * DAY);
+    const r = (await runInWorker({ op: 'expire', dbPath: db.filename, cutoff: NOW - 7 * DAY })) as { sessions: number };
+    expect(r.sessions).toBe(removed);
+    expect(removed).toBe(3);
+    for (const sql of ['SELECT id FROM requests ORDER BY id', 'SELECT id FROM sessions ORDER BY id']) expect(db.query(sql).all()).toEqual(whole.query(sql).all());
+    expect(stats()).toEqual(whole.query('SELECT hour_ts, model, type, event_type, request_count FROM stats_hourly ORDER BY 1, 2, 3, 4').all());
+    whole.close();
+  });
+
+  it('밀린 날을 하루치씩 지운다 — 도중에 실패하면 앞의 날만 지워져 있고, 다시 돌리면 끝난다', () => {
+    createSession(db, { id: 'mid', project_name: 'p', started_at: NOW - 12 * DAY });
+    createRequest(db, { id: 'mid-r', session_id: 'mid', timestamp: NOW - 12 * DAY, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    db.run("CREATE TRIGGER stop_mid BEFORE DELETE ON requests WHEN OLD.id = 'mid-r' BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    expect(() => expireOp(db.filename, NOW - 7 * DAY)).toThrow('boom');
+    expect(db.query("SELECT id FROM requests ORDER BY id").all()).toEqual([{ id: 'alive-new' }, { id: 'mid-r' }]);
+    db.run('DROP TRIGGER stop_mid');
+    expect(expireOp(db.filename, NOW - 7 * DAY).sessions).toBe(1);
+    expect(count("SELECT COUNT(*) c FROM requests")).toBe(1);
+  });
+
+  it('트리거가 놓친 stats 를 원본에서 다시 집계한다 — 보존 기간 끝에서 지금까지', () => {
+    db.run('UPDATE stats_hourly SET request_count = 99');
+    expireOp(db.filename, NOW - 7 * DAY);
+    expect(stats()).toMatchObject([{ request_count: 1 }]);
   });
 });
 

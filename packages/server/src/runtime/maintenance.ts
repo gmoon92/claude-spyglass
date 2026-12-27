@@ -15,7 +15,6 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   SpyglassDatabase,
-  runRetentionCycle,
   getRetentionDays,
   getRetentionCutoffTs,
   getRawLogRetentionDays,
@@ -23,9 +22,6 @@ import {
   getDiskStatus,
   getArchiveCutoffTs,
   floorToUtcDay,
-  archiveProxyBodies,
-  FileArchiveStore,
-  getArchiveDir,
   logVerbose,
   pruneFlushedOutbox,
   liveDataRefusal,
@@ -34,6 +30,8 @@ import { deleteOldGraphData, getSyncCursor } from '@spyglass/storage-graph';
 import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
 import { collectStorageUsage, dbFilesBytes, defaultStoragePaths, recordCleanupResult } from './storage-usage';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
+import { runCleanupOp, type ArchiveOpResult, type RemoveOpResult } from './cleanup-ops';
+import { runInWorker } from './manual-cleanup';
 
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000; // 1시간마다 조건 체크
 
@@ -140,14 +138,18 @@ export interface CleanupResult {
  * SPYGLASS_RETENTION_DAYS 환경변수로 보존 기간 설정 (기본: 30일, SSoT: storage/runtime/retention.ts)
  *
  * 순서:
- *   1) RDB 정리 (`runRetentionCycle`) + VACUUM
+ *   1) RDB 정리 + 빈 페이지 반환(cleanup-ops.ts expire) — 정리 Worker 에서 돈다. 메인 스레드는 그동안 훅·프록시를 받는다
  *   2) 그래프 정리 (`deleteOldGraphData`) — 비동기, 실패는 흡수
  *   3) 로그 버킷 정리 (server·collect·hook-raw) + 레거시 평탄 파일 제거 — 실패는 흡수
  */
 export async function runCleanupNow(database: SpyglassDatabase): Promise<CleanupResult> {
   // 0) Archive 이주 (선택 — SPYGLASS_ARCHIVE_DAYS 설정 시에만). retention 삭제 '앞'에서 Hot→Warm 이동.
   //    best-effort: 실패는 흡수(자동업데이트·retention 체인 안 깨짐, vacuum.ts 정신).
-  archiveOldDataIfEnabled(database);
+  //    전체 VACUUM 이 필요한 DB(auto_vacuum 이 아직 INCREMENTAL 이 아님)는 전처럼 메인 스레드에서 한 번 돈다 — Worker 에서 돌면
+  //    그동안 온 훅 쓰기가 busy_timeout(5초)을 넘겨 사라진다. 메인이 멈추면 늦어질 뿐이다.
+  const incremental = (database.instance.query('PRAGMA auto_vacuum').get() as { auto_vacuum: number }).auto_vacuum === 2;
+  const runOp: typeof runInWorker = incremental ? runInWorker : async (op) => runCleanupOp(op);
+  await archiveOldDataIfEnabled(database, runOp);
 
   const retentionDays = getRetentionDays();
   const cutoff = getRetentionCutoffTs();
@@ -158,8 +160,7 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
   await snapshotTurnHits(database.instance, { now: Date.now(), retentionCutoff: cutoff }).catch((err) => {
     console.warn('[Maintenance] turn hit summary snapshot skipped:', err);
   });
-  // 실제 DB 경로를 함께 넘겨 full VACUUM의 임시 공간 disk 가드가 올바른 파일시스템을 보게 한다.
-  const deletedSessions = runRetentionCycle(database.instance, cutoff, dbPath);
+  const { sessions: deletedSessions } = (await runOp({ op: 'expire', dbPath, cutoff })) as RemoveOpResult;
 
   await deleteOldGraphData(cutoff).catch((err) => {
     console.warn('[Maintenance] graph retention skipped:', err);
@@ -215,14 +216,13 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
  * 그것만 옮기면 행 조회는 그대로 둔 채 DB 를 가볍게 할 수 있다(archive/archive-proxy-bodies.ts).
  * best-effort: 실패는 흡수(retention·자동업데이트 체인 보호).
  */
-function archiveOldDataIfEnabled(database: SpyglassDatabase): void {
+async function archiveOldDataIfEnabled(database: SpyglassDatabase, runOp: typeof runInWorker): Promise<void> {
   const archiveCutoff = getArchiveCutoffTs();
   if (archiveCutoff == null) return; // 0 으로 끈 경우
   try {
-    const db = database.instance;
     // UTC 일 경계로 내림 — Archive 파일이 하루 단위라 한 날을 반만 옮기지 않는다.
     const beforeTs = floorToUtcDay(archiveCutoff);
-    const r = archiveProxyBodies(db, { beforeTs, store: new FileArchiveStore(getArchiveDir(db)) });
+    const r = (await runOp({ op: 'archive', dbPath: database.getStatus().path, beforeTs })) as ArchiveOpResult;
     if (r.requests > 0) {
       logVerbose(`[Maintenance] archived proxy bodies: ${r.requests} request(s), ${r.chunksWritten} chunk(s) written, ${r.chunksFreed} freed`);
     }

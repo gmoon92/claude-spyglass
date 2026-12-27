@@ -173,7 +173,7 @@ export function runInWorker(op: CleanupOp, specOf: () => Promise<string> = () =>
         if (event.data.ok && event.data.value) resolve(event.data.value);
         else reject(new Error(event.data.error ?? `cleanup ${op.op} failed`));
       };
-      // Worker 를 못 띄웠거나(빌드에 진입점이 빠짐 등) 도중에 죽으면 메인 스레드에서 다시 돈다. 넷 다 다시 돌려도 안전하다 —
+      // Worker 를 못 띄웠거나(빌드에 진입점이 빠짐 등) 도중에 죽으면 메인 스레드에서 다시 돈다. 모두 다시 돌려도 안전하다 —
       // 지우기는 한 트랜잭션이라 죽으면 롤백됐고, 백업·미리보기·되찾기는 같은 결과를 다시 낸다.
       worker.onerror = (event: ErrorEvent) => {
         if (timedOut) return; // 이미 실패로 알린 작업은 다시 돌지 않는다

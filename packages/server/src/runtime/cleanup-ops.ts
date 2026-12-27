@@ -1,5 +1,5 @@
 /**
- * runtime/cleanup-ops.ts — 오래된 기록 정리(5.1 B1, F32)의 DB 작업 넷. 각각 DB 경로를 받아 자기 연결을 열고 닫는다.
+ * runtime/cleanup-ops.ts — 오래된 기록 정리(5.1 B1, F32)와 하루 정리(5.3.2)의 DB 작업. 각각 DB 경로를 받아 자기 연결을 열고 닫는다.
  *
  * 왜 따로 연결을 여나: 정리 작업은 cleanup-worker.ts(Bun Worker)에서 돈다. 메인 스레드는 그동안 수집 훅 요청을 계속 받는다.
  *   bun:sqlite 는 동기라 메인 스레드에서 1초 넘게 지우면 그동안 온 훅 요청은 응답이 늦는다(훅은 1초 시간 초과 —
@@ -13,7 +13,10 @@
  *              stats 재집계는 경계 한 시간만(statsRebuild 'boundary') — 잠금 시간을 줄인다.
  *  - reclaim : 빈 페이지 반환. auto_vacuum=INCREMENTAL 이면 조각(2048페이지)마다 incremental_vacuum — 조각 사이에 잠금을 놓는다.
  *              끝에 wal_checkpoint(TRUNCATE) 로 WAL 을 비운다(실패해도 단계 실패 아님).
- *              NONE·FULL 이면 전체 VACUUM 은 하지 않고 미룬다(DB 크기만큼 시간·공간이 든다 — 일일 정리의 vacuum.ts 가 맡는다).
+ *              NONE·FULL 이면 전체 VACUUM 은 하지 않고 미룬다(DB 크기만큼 시간·공간이 든다 — 하루 정리의 vacuum.ts 가 맡는다).
+ *  - archive : (하루 정리) 오래된 프록시 본문을 보관 파일로 옮긴다. 200건마다 한 트랜잭션이다.
+ *  - expire  : (하루 정리) 보존 기간이 지난 기록을 **하루치씩** 한 트랜잭션으로 지우고, 남은 stats 를 하루치씩 다시 집계하고,
+ *              빈 페이지를 조각마다 돌려준다. 앱을 며칠 끄면 여러 날치가 밀린다 — 한 번에 지우면 메인 쓰기가 busy_timeout 을 넘긴다.
  *
  * 의존성: @spyglass/storage(previewRetention·deleteOldData·FileArchiveStore·getArchiveDir·WAL_MODE_PRAGMAS)
  */
@@ -21,7 +24,8 @@ import { Database } from 'bun:sqlite';
 import { chmodSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
-  deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, retentionTotalRowBytes, WAL_MODE_PRAGMAS,
+  archiveProxyBodies, deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, rebuildStatsHourly, retentionTotalRowBytes,
+  runVacuumMaintenance, WAL_MODE_PRAGMAS,
   type ArchiveStore, type RetentionPreview,
 } from '@spyglass/storage';
 
@@ -29,7 +33,9 @@ export type CleanupOp =
   | { op: 'preview'; dbPath: string; cutoffs: number[] }
   | { op: 'backup'; dbPath: string; target: string }
   | { op: 'remove'; dbPath: string; cutoff: number }
-  | { op: 'reclaim'; dbPath: string };
+  | { op: 'reclaim'; dbPath: string }
+  | { op: 'archive'; dbPath: string; beforeTs: number }
+  | { op: 'expire'; dbPath: string; cutoff: number };
 
 export interface PreviewOpResult {
   periods: RetentionPreview[];
@@ -50,7 +56,9 @@ export interface ReclaimOpResult {
   freelist_bytes: number;
 }
 
-export type CleanupOpResult = PreviewOpResult | BackupOpResult | RemoveOpResult | ReclaimOpResult;
+export interface ArchiveOpResult { requests: number; chunksWritten: number; chunksFreed: number }
+
+export type CleanupOpResult = PreviewOpResult | BackupOpResult | RemoveOpResult | ReclaimOpResult | ArchiveOpResult;
 
 /** 한 번에 돌려줄 빈 페이지 수 — 4KB 페이지면 8MB. 조각 사이에 메인 스레드 쓰기가 끼어든다. */
 const RECLAIM_PAGES_PER_STEP = 2048;
@@ -134,6 +142,15 @@ export function backupOp(dbPath: string, target: string): BackupOpResult {
 
 export function removeOp(dbPath: string, cutoff: number): RemoveOpResult {
   const db = openWritable(dbPath);
+  try {
+    return removeBefore(db, cutoff);
+  } finally {
+    db.close();
+  }
+}
+
+/** 기준 시각 앞의 기록을 한 트랜잭션으로 지운다. 만료된 보관 파일은 커밋 뒤에 지운다. */
+function removeBefore(db: Database, cutoff: number): RemoveOpResult {
   const expired: string[] = [];
   const deferred: ArchiveStore = {
     appendDay: () => { throw new Error('archive append is not allowed during cleanup'); },
@@ -141,31 +158,27 @@ export function removeOp(dbPath: string, cutoff: number): RemoveOpResult {
     exists: () => false,
     remove: (file) => { expired.push(file); },
   };
+  db.run('BEGIN IMMEDIATE');
+  let sessions: number;
   try {
-    db.run('BEGIN IMMEDIATE');
-    let sessions: number;
-    try {
-      sessions = deleteOldData(db, cutoff, { statsRebuild: 'boundary', archiveStore: deferred });
-      db.run('COMMIT');
-    } catch (err) {
-      db.run('ROLLBACK');
-      throw err;
-    }
-    // 커밋 뒤 파일 삭제 — 실패한 파일은 색인 없이 남지만 다시 읽히지 않는다(용량만 남음). 정리를 실패로 만들지 않는다.
-    const store = new FileArchiveStore(getArchiveDir(db));
-    let removed = 0;
-    for (const file of expired) {
-      try {
-        store.remove(file);
-        removed += 1;
-      } catch (err) {
-        console.warn(`[cleanup] archive file not removed: ${file}`, err);
-      }
-    }
-    return { sessions, archive_files: removed };
-  } finally {
-    db.close();
+    sessions = deleteOldData(db, cutoff, { statsRebuild: 'boundary', archiveStore: deferred });
+    db.run('COMMIT');
+  } catch (err) {
+    db.run('ROLLBACK');
+    throw err;
   }
+  // 커밋 뒤 파일 삭제 — 실패한 파일은 색인 없이 남지만 다시 읽히지 않는다(용량만 남음). 정리를 실패로 만들지 않는다.
+  const store = new FileArchiveStore(getArchiveDir(db));
+  let removed = 0;
+  for (const file of expired) {
+    try {
+      store.remove(file);
+      removed += 1;
+    } catch (err) {
+      console.warn(`[cleanup] archive file not removed: ${file}`, err);
+    }
+  }
+  return { sessions, archive_files: removed };
 }
 
 /**
@@ -181,6 +194,57 @@ function truncateWal(db: Database): void {
   }
 }
 
+/** 빈 페이지를 조각마다 돌려준다(auto_vacuum=INCREMENTAL 일 때만) — 조각 사이에 메인 쓰기가 끼어든다. */
+function returnFreePages(db: Database): void {
+  let prev = freelistBytes(db);
+  while (prev > 0) {
+    db.run(`PRAGMA incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`);
+    const now = freelistBytes(db);
+    if (now >= prev) break;
+    prev = now;
+  }
+}
+
+export function archiveOp(dbPath: string, beforeTs: number): ArchiveOpResult {
+  const db = openWritable(dbPath);
+  try {
+    return archiveProxyBodies(db, { beforeTs, store: new FileArchiveStore(getArchiveDir(db)) });
+  } finally {
+    db.close();
+  }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function expireOp(dbPath: string, cutoff: number): RemoveOpResult {
+  const db = openWritable(dbPath);
+  const total: RemoveOpResult = { sessions: 0, archive_files: 0 };
+  const remove = (before: number): void => {
+    const r = removeBefore(db, before);
+    total.sessions += r.sessions;
+    total.archive_files += r.archive_files;
+  };
+  try {
+    const { oldest } = db.query(`SELECT MIN(t) AS oldest FROM (SELECT MIN(timestamp) AS t FROM requests
+      UNION ALL SELECT MIN(timestamp) FROM proxy_requests UNION ALL SELECT MIN(timestamp) FROM claude_events)`).get() as { oldest: number | null };
+    // 밀린 날이 많아도 30번까지만 나눈다.
+    const step = Math.max(DAY_MS, (cutoff - (oldest ?? cutoff)) / 30);
+    for (let before = (oldest ?? cutoff) + step; before < cutoff; before += step) remove(before);
+    remove(cutoff);
+    // 남은 stats 도 원본에서 다시 집계한다(트리거가 놓친 것을 하루 한 번 바로잡는다). 지우고 넣는 사이에 훅 행이 끼지 않게 한 트랜잭션이다.
+    const now = Date.now();
+    for (let from = Math.floor(cutoff / 3_600_000) * 3_600; from * 1000 <= now; from += DAY_MS / 1000) {
+      const last = from * 1000 + DAY_MS > now;
+      db.transaction(() => rebuildStatsHourly(db, { sinceTs: from, untilTs: last ? undefined : from + DAY_MS / 1000, truncate: true })).immediate();
+    }
+    if (pragmaNumber(db, 'auto_vacuum') === AUTO_VACUUM_INCREMENTAL) returnFreePages(db);
+    else runVacuumMaintenance(db, dbPath);
+    return total;
+  } finally {
+    db.close();
+  }
+}
+
 export function reclaimOp(dbPath: string): ReclaimOpResult {
   const db = openWritable(dbPath);
   try {
@@ -190,13 +254,7 @@ export function reclaimOp(dbPath: string): ReclaimOpResult {
       truncateWal(db);
       return { action: 'deferred', reclaimed_bytes: 0, freelist_bytes: before };
     }
-    let prev = before;
-    for (;;) {
-      db.run(`PRAGMA incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`);
-      const now = freelistBytes(db);
-      if (now === 0 || now >= prev) break;
-      prev = now;
-    }
+    returnFreePages(db);
     truncateWal(db);
     const after = freelistBytes(db);
     return { action: 'incremental', reclaimed_bytes: Math.max(0, before - after), freelist_bytes: after };
@@ -212,5 +270,7 @@ export function runCleanupOp(op: CleanupOp): CleanupOpResult {
     case 'backup': return backupOp(op.dbPath, op.target);
     case 'remove': return removeOp(op.dbPath, op.cutoff);
     case 'reclaim': return reclaimOp(op.dbPath);
+    case 'archive': return archiveOp(op.dbPath, op.beforeTs);
+    case 'expire': return expireOp(op.dbPath, op.cutoff);
   }
 }

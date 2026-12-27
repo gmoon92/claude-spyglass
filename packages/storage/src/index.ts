@@ -615,6 +615,7 @@ export type { DiskStatus, DiskSpaceReport } from './runtime/disk-space';
 export { pruneFlushedOutbox } from './queries/outbox-prune';
 
 // VACUUM 전략 SSoT — 일일 정리와 1회성 이관 직후 회수에서 쓴다.
+export { rebuildStatsHourly } from './queries/stats/build-aggregate';
 export { runVacuumMaintenance, type VacuumResult, type VacuumAction } from './runtime/vacuum';
 
 // 정보성 콘솔 출력 게이트 (server·storage-graph·meta-docs 가 동일 스위치를 보는 SSoT)
