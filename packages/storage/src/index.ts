@@ -48,7 +48,7 @@ export {
   type DatabaseStatus,
 } from './connection';
 
-export { assertLiveDataAllowed } from './runtime/live-data-guard';
+export { assertLiveDataAllowed, liveDataRefusal } from './runtime/live-data-guard';
 
 // =============================================================================
 // Migrator — 마이그레이션 실행 + 결과 회수 (auto-update-migration-hardening)

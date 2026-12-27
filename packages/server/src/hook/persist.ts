@@ -502,16 +502,17 @@ export interface AssistantTextContext {
  *
  * 호출자: assistant-text-sync.ts — transcript 에서 늘어난 응답만 넘긴다(PostToolUse·Stop).
  *
- * @returns { inserted, failed } — 새로 INSERT 된 행 수 + 저장하지 못한 entry(호출자가 다음에 다시 시도)
+ * @returns { inserted, failed } — 새로 INSERT 된 행 수 + 저장하지 못한 entry(호출자가 다음에 다시 시도).
+ *   dbUnavailable — entry 가 아니라 DB 때문에 실패했다(다른 프로세스의 잠금, 디스크 부족). 다른 entry 도 지금은 저장되지 않는다.
  */
 export function persistAssistantTextResponses(
   db: Database,
   entries: AssistantTextEntry[],
   context: AssistantTextContext,
-): { inserted: number; failed: AssistantTextEntry[]; dbLocked: boolean } {
+): { inserted: number; failed: AssistantTextEntry[]; dbUnavailable: boolean } {
   const failed: AssistantTextEntry[] = [];
-  let dbLocked = false;
-  if (entries.length === 0) return { inserted: 0, failed, dbLocked };
+  let dbUnavailable = false;
+  if (entries.length === 0) return { inserted: 0, failed, dbUnavailable };
 
   // INSERT OR IGNORE — id가 PRIMARY KEY라 중복 시 silent skip
   // requests 테이블의 모든 컬럼을 채워야 하므로 raw SQL 사용 (createRequest는 일반 INSERT)
@@ -591,9 +592,9 @@ export function persistAssistantTextResponses(
       if (isNew) inserted++;
     } catch (e) {
       failed.push(entry);
-      dbLocked ||= String((e as { code?: unknown }).code).startsWith('SQLITE_BUSY');
+      dbUnavailable ||= /^SQLITE_(BUSY|FULL)/.test(String((e as { code?: unknown }).code));
       console.error('[Hook] Failed to insert assistant text response:', e);
     }
   }
-  return { inserted, failed, dbLocked };
+  return { inserted, failed, dbUnavailable };
 }

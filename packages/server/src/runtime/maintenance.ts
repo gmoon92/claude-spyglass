@@ -28,6 +28,7 @@ import {
   getArchiveDir,
   logVerbose,
   pruneFlushedOutbox,
+  liveDataRefusal,
 } from '@spyglass/storage';
 import { deleteOldGraphData, getSyncCursor } from '@spyglass/storage-graph';
 import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
@@ -236,6 +237,8 @@ function archiveOldDataIfEnabled(database: SpyglassDatabase): void {
  * - 이후 1시간 간격 인터벌에서도 호출 (날짜가 바뀐 시점을 놓치지 않기 위해)
  */
 async function runDailyMaintenanceIfNeeded(database: SpyglassDatabase): Promise<void> {
+  // DB 경로만 임시로 받은 테스트·워크트리 서버가 실제 홈의 로그를 지우고 날짜를 적으면, 운영 서버가 그날 정리를 건너뛴다.
+  if (liveDataRefusal(MAINTENANCE_STATE_FILE, import.meta.dir)) return;
   const today = todayDateString();
   if (getLastCleanupDate() === today) return;
   // 사용자가 연 정리가 도는 중이면 이번 시각은 건너뛴다 — 날짜가 그대로라 다음 점검(1시간 뒤)에 다시 온다.

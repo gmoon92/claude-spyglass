@@ -567,6 +567,18 @@ describe('대화 기록 늘어난 부분만 읽기 — 옛 구현과 같은 결�
         expectSameRows();
       });
 
+      it('하루 동안 잠겨 있어도 포기하지 않고, 풀리면 1분 안에 저장한다', () => {
+        const timers = manualTimers();
+        writeFileSync(path, text('msg_1') + text('msg_2'));
+        const { unlock } = lockDb();
+        hookArrives();
+        timers.advance(24 * HOUR);
+        unlock();
+        timers.advance(61_000);
+        expectSameRows();
+        expect(responses(db)).toHaveLength(2);
+      });
+
       it('여러 파일이 밀려 있어도 1초에 한 번만 시도한다', () => {
         const timers = manualTimers();
         const paths = ['a', 'b', 'c', 'd'].map((name) => join(dir, `${name}.jsonl`));
@@ -600,25 +612,84 @@ describe('대화 기록 늘어난 부분만 읽기 — 옛 구현과 같은 결�
       expect(timers.waiting()).toHaveLength(0);
     });
 
-    it('DB 가 모든 저장을 거부하는 동안은 줄·파일이 많아도 1초에 한 번만 시도한다', () => {
+    it('계속 실패하는 줄이 많아도 다른 세션의 밀린 앞부분을 막지 않는다', () => {
       const timers = manualTimers();
-      const { attempts } = rejectSave('any');
-      db.instance.run(`CREATE TRIGGER reject_all BEFORE INSERT ON requests WHEN NEW.type = 'response' BEGIN SELECT RAISE(ABORT, 'locked'); END`);
-      writeFileSync(path, Array.from({ length: 5 }, (_, i) => text(`msg_${i}`)).join(''));
-      hookArrives();
-      const other = join(dir, 'other.jsonl');
-      writeFileSync(other, readFileSync(path));
-      syncAssistantTexts(db.instance, other, context);
-      expect(attempts()).toBe(10);
-      timers.advance(1_100);
-      expect(attempts()).toBe(11);
-      timers.advance(1_100);
-      expect(attempts()).toBe(12);
+      const errors = spyOn(console, 'error').mockImplementation(() => {});
+      restore.push(() => errors.mockRestore());
+      db.instance.run(`CREATE TRIGGER reject_bad BEFORE INSERT ON requests WHEN NEW.id LIKE 'resp-msg-bad_%' BEGIN SELECT RAISE(ABORT, 'rejected'); END`);
+      const bad = join(dir, 'bad.jsonl');
+      writeFileSync(bad, Array.from({ length: 100 }, (_, i) => text(`bad_${i}`)).join(''));
+      syncAssistantTexts(db.instance, bad, context);
+      timers.advance(1_000); // 실패한 줄이 모두 다시 시도할 때가 됐다
 
-      db.instance.run('DROP TRIGGER reject_all');
-      timers.advance(60_000);
+      writeFileSync(path, longTranscript(60, 100_000));
+      hookArrives();
+      timers.advance(5_000);
       expectSameRows();
-      expect(responses(db)).toHaveLength(5);
+      expect(responses(db)).toHaveLength(60);
+
+      db.instance.run('DROP TRIGGER reject_bad');
+      timers.advance(HOUR);
+      expect(responses(db)).toHaveLength(160);
+      expect(timers.waiting()).toHaveLength(0);
+    });
+
+    describe('디스크가 모자랄 때', () => {
+      /** 실제 SQLITE_FULL 을 낸다 — DB 가 지금 크기에서 더 자라지 못하게 한다. */
+      function fillDisk(): { attempts: () => number; free: () => void } {
+        db.instance.run('CREATE TABLE filler (data BLOB)');
+        db.instance.run('PRAGMA max_page_count = 1');
+        for (const bytes of [4000, 100, 1]) {
+          try { for (;;) db.instance.run('INSERT INTO filler VALUES (zeroblob(?))', [bytes]); } catch { /* 가득 찼다 */ }
+        }
+        const errors = spyOn(console, 'error').mockImplementation(() => {});
+        restore.push(() => errors.mockRestore());
+        return { attempts: () => errors.mock.calls.length, free: () => { db.instance.run('PRAGMA max_page_count = 1073741823'); } };
+      }
+      const big = (id: string) => text(id, '가'.repeat(20_000));
+
+      it('줄·파일이 많아도 한 줄씩만 해 보고, 간격을 1분까지 늘린다', () => {
+        const timers = manualTimers();
+        const { attempts } = fillDisk();
+        const other = join(dir, 'other.jsonl');
+        for (const file of [path, other]) {
+          writeFileSync(file, Array.from({ length: 5 }, (_, i) => big(`msg_${i}`)).join(''));
+          syncAssistantTexts(db.instance, file, context);
+        }
+        const attemptsAfter = [0, 1_100, 10_000, 60_000, 60_000, HOUR].map((ms) => {
+          timers.advance(ms);
+          return attempts();
+        });
+        expect(attemptsAfter).toEqual([2, 3, 4, 5, 6, 66]);
+      });
+
+      it('하루가 지나도 포기하지 않고, 공간이 생기면 1분 안에 훅 없이 모두 저장한다', () => {
+        const timers = manualTimers();
+        writeFileSync(path, [0, 1, 2, 3, 4].map((i) => big(`msg_${i}`)).join(''));
+        const { free } = fillDisk();
+        hookArrives();
+        timers.advance(24 * HOUR);
+        expect(responses(db)).toHaveLength(0);
+        free();
+        timers.advance(61_000);
+        expectSameRows();
+        expect(responses(db)).toHaveLength(5);
+        expect(timers.waiting()).toHaveLength(0);
+      });
+
+      it('공간이 생긴 뒤 훅이 저장에 성공하면 남은 간격을 기다리지 않는다', () => {
+        const timers = manualTimers();
+        writeFileSync(path, big('msg_1') + big('msg_2'));
+        const { free } = fillDisk();
+        hookArrives();
+        timers.advance(HOUR);
+        free();
+        appendFileSync(path, text('msg_3'));
+        hookArrives();
+        timers.advance(100);
+        expectSameRows();
+        expect(responses(db)).toHaveLength(3);
+      });
     });
 
     it('본문 저장만 실패하면 응답 행도 남기지 않고, 다시 넣을 때 본문까지 저장한다', () => {

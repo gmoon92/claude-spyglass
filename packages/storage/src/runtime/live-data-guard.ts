@@ -12,7 +12,7 @@
  *
  * 외부 노출: liveDataRefusal(까닭 또는 null), assertLiveDataAllowed(거부면 던짐)
  * 호출자: connection(SpyglassDatabase), migrator(실패 로그), storage-graph runtime/paths(그래프 폴더),
- *   server runtime/daemon(떠 있는 서버를 내리기 전), scripts/delete-old-data.ts
+ *   server runtime/daemon(떠 있는 서버를 내리기 전), server runtime/maintenance(매일 정리), scripts/delete-old-data.ts
  */
 import { realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, isAbsolute } from 'node:path';
@@ -42,13 +42,11 @@ export function liveDataRefusal(path: string, codeDir: string, deps: GuardDeps =
 
   const userHome = home();
   if (userHome === null || !isInside(realPathOf(path), realPathOf(join(userHome, '.spyglass')))) return null;
-  return (
-    `Refusing to write to ${path}: it is the live spyglass data, and this ${isTest ? 'is a test process' : `code (${codeDir}) is not the main checkout or the packaged app`}. ` +
-    'Run it with HOME set to a temporary folder (and SPYGLASS_HOME and SPYGLASS_DB_PATH, if set).' +
-    (isTest
-      ? ' To use the live data on purpose, set SPYGLASS_TEST_REAL_HOME=1.'
-      : ' To run spyglass for real, use a git clone (not a worktree or a ZIP download) or install the app.')
-  );
+  const isolate = 'with HOME set to a temporary folder (and SPYGLASS_HOME and SPYGLASS_DB_PATH, if set).';
+  return `Refusing to write to ${path}: it is the live spyglass data, and this ` + (isTest
+    ? `is a test process. Run it ${isolate} To use the live data on purpose, set SPYGLASS_TEST_REAL_HOME=1.`
+    : `code (${codeDir}) is not the main checkout or the packaged app. ` +
+      `To run spyglass for real, use a git clone (not a worktree or a ZIP download) or install the app. For development, run it ${isolate}`);
 }
 
 export function assertLiveDataAllowed(path: string, codeDir: string): void {

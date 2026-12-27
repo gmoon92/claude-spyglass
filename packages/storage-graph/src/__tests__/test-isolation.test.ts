@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { realpathSync } from 'node:fs';
 import { getDefaultDbPath } from '@spyglass/storage';
 
@@ -13,6 +13,7 @@ describe('test isolation', () => {
     const tmp = realpathSync(tmpdir());
     const home = realpathSync(process.env.HOME ?? '');
     expect(home.startsWith(tmp)).toBe(true);
+    expect(homedir()).toBe(process.env.HOME ?? '');
     expect(getDefaultDbPath().startsWith(process.env.HOME ?? '\0')).toBe(true);
     expect(process.env.SPYGLASS_TEST_ORIGINAL_HOME && getDefaultDbPath().startsWith(process.env.SPYGLASS_TEST_ORIGINAL_HOME)).toBeFalsy();
   });
