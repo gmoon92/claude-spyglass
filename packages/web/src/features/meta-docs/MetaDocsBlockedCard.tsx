@@ -5,7 +5,7 @@
  * 네 상태가 서로 다르게 보인다(가짜 0 금지):
  *  - 프로젝트를 고르지 않음 → "프로젝트를 고르세요" (읽지도 않는다)
  *  - 읽는 중              → 스켈레톤
- *  - 읽지 못함            → 불러오기 실패 + [다시 시도]
+ *  - 읽지 못함            → 불러오기 실패 + [다시 시도]. 지난 값이 있으면 줄은 두고 머리에 센 시각과 함께 보인다
  *  - 0건                  → "막힌 곳 없음"
  * 줄을 누르면 그 세션 상세의 첫 실패 턴으로 열린다(browse-route sessionTurnPath, 턴을 모르면 세션만).
  *
@@ -18,9 +18,10 @@ import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { sessionTitleOf, type SessionTitle } from '../session-detail/session-title';
 import { Link } from 'react-router-dom';
 import { sessionPath, sessionTurnPath } from '../../app/browse-route';
+import { AsOf } from '../../components/AsOf';
 import { LoadFailed } from '../../components/LoadFailed';
 import { SkeletonText } from '../../components/Skeleton';
-import { BLOCKED_MAX_ROWS, blockedOfProject, hasProject, type BlockedRun } from './blocked-runs';
+import { BLOCKED_MAX_ROWS, BLOCKED_VIEW, blockedOfProject, hasProject, type BlockedRun } from './blocked-runs';
 
 const K = 'ui:tool-stats';
 
@@ -95,6 +96,7 @@ function WhereText({ run }: { run: BlockedRun }): ReactElement {
 export function MetaDocsBlockedCard({ project, runs, loading = false, failed = false, onRetry }: MetaDocsBlockedCardProps): ReactElement {
   const { t } = useTranslation();
   const waiting = hasProject(project) && !failed && (loading || runs === null);
+  const keptOnFail = hasProject(project) && failed && runs !== null;
   let body: ReactElement;
   if (!hasProject(project)) {
     body = (
@@ -103,7 +105,7 @@ export function MetaDocsBlockedCard({ project, runs, loading = false, failed = f
         <span className="state-empty-hint">{t(`${K}.blocked-pick-hint`)}</span>
       </div>
     );
-  } else if (failed) {
+  } else if (failed && runs === null) {
     body = (
       <div className="state-empty" data-blocked-state="failed">
         <LoadFailed onRetry={onRetry} />
@@ -157,7 +159,11 @@ export function MetaDocsBlockedCard({ project, runs, loading = false, failed = f
     <section className="blocked-card" aria-label={t(`${K}.blocked-title`)}>
       <header className="blocked-card-head">
         <h2>{t(`${K}.blocked-title`)}</h2>
-        <span>{t(`${K}.blocked-window`)}</span>
+        <span>
+          {t(`${K}.blocked-window`)}
+          {hasProject(project) ? <AsOf view={BLOCKED_VIEW} /> : null}
+          {keptOnFail ? <LoadFailed onRetry={onRetry} /> : null}
+        </span>
       </header>
       {/* 높이가 늘 같다(tool-stats.css) — 상태나 줄 수가 바뀌어도 아래 도구 표가 움직이지 않는다. */}
       <div className="blocked-card-body" aria-busy={waiting}>{body}</div>

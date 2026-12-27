@@ -689,6 +689,7 @@ export function MetaDocsLayout(): ReactElement {
             {/* 카탈로그 테이블(원본 head:680) — 정렬/표시필터/검색 위임(meta-docs-sort).
                 tableRef 로 컬럼 리사이즈(useColResize) 부착(원본 col-resize.js, storageKey='metadocs'). */}
             <MetaDocsCatalog
+              frameKey={rowsView}
               rows={typeFiltered}
               sort={sort}
               display={display}
@@ -757,7 +758,7 @@ export function MetaDocsLayout(): ReactElement {
           {showTools ? (
             <>
               <MetaDocsBlockedCard project={selectedProject} runs={blocked.runs} loading={blocked.loading} failed={blocked.failed} onRetry={blocked.retry} />
-              <MetaDocsToolStats stats={tools.stats} sort={toolSort} onSort={onToolSort} loading={tools.loading} failed={tools.failed} onRetry={tools.retry} />
+              <MetaDocsToolStats stats={tools.stats} sort={toolSort} onSort={onToolSort} loading={tools.loading} failed={tools.failed} onRetry={tools.retry} view={tools.view} />
             </>
           ) : null}
         </div>

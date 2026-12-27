@@ -90,9 +90,13 @@ export async function fetchBlockedRuns(signal?: AbortSignal, now: number = Date.
   }
 }
 
+/** 받아 둔 묶음의 열쇠 — 센 시각(AsOf)을 찾는다. */
+export const BLOCKED_VIEW = viewKey('blocked-runs');
+
 export interface BlockedState {
   runs: BlockedRun[] | null;
   loading: boolean;
+  /** 마지막 읽기가 실패했다 — 지난 값(runs)이 함께 있을 수 있다. */
   failed: boolean;
   retry: () => void;
 }
@@ -102,7 +106,8 @@ export interface BlockedState {
  * 답에는 모든 프로젝트의 묶음이 들어 있어, 프로젝트를 바꿔도 받아 둔 값을 바로 좁혀 보인다.
  */
 export function useBlockedRuns(project: string | null): BlockedState {
-  const [kept, put] = useKept<BlockedRun[]>(viewKey('blocked-runs'));
+  const [kept, put] = useKept<BlockedRun[]>(BLOCKED_VIEW);
+  const [failedNow, setFailedNow] = useState(false);
   const [tick, setTick] = useState(0);
   const retry = useCallback(() => setTick((n) => n + 1), []);
   const picked = hasProject(project);
@@ -110,9 +115,11 @@ export function useBlockedRuns(project: string | null): BlockedState {
     if (!picked) return undefined;
     const ctrl = new AbortController();
     void fetchBlockedRuns(ctrl.signal).then((next) => {
-      if (!ctrl.signal.aborted) put(next);
+      if (ctrl.signal.aborted) return;
+      put(next);
+      setFailedNow(next === null);
     });
     return () => ctrl.abort();
   }, [picked, project, tick, put]);
-  return { runs: kept ?? null, loading: picked && kept === undefined, failed: picked && kept === null, retry };
+  return { runs: kept ?? null, loading: picked && kept === undefined, failed: picked && failedNow, retry };
 }

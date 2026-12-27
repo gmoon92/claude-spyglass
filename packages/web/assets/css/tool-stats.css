@@ -12,6 +12,17 @@
  *   - 서브탭 헤더("도구 통계")와 라벨 중복이라 매트릭스 상단 라벨은 두지 않는다.
  *   - 정렬은 헤더 셀 click/Enter/Space로 토글한다 (Behavior Definitions 테이블과 동일 SSoT). */
 
+/* 센 시각·실패 표시 줄 — 비어 있어도 같은 높이다. */
+.ts-mx-note {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  height: 20px;
+  font-size: var(--font-meta);
+  color: var(--text-3);
+}
+.ts-mx-note .as-of::before { content: none; }
 /* 헤더와 본문 공통 grid */
 .ts-mx-head,
 .ts-mx-row {
@@ -258,6 +269,9 @@
   scrollbar-color: var(--border-strong) transparent;
 }
 .blocked-card-body > .state-empty { box-sizing: border-box; min-height: 100%; }
+/* 실패 단추가 생겨도 머리 높이가 늘지 않게 자리를 미리 둔다. */
+.blocked-card-head { box-sizing: border-box; min-height: 48px; }
+.blocked-card-head .load-failed { margin-left: var(--space-2); }
 .blocked-list { margin: 0; padding: 0; list-style: none; }
 .blocked-row {
   display: flex;

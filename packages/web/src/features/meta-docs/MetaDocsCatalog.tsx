@@ -65,6 +65,8 @@ export interface MetaDocsCatalogProps {
   activeRowName?: string | null;
   /** 카탈로그 <table> ref — 호출처(MetaDocsLayout)가 useColResize 로 컬럼 리사이즈 부착(병존). */
   tableRef?: RefObject<HTMLTableElement>;
+  /** 줄 수가 달라지는 조건(기간·프로젝트·삭제 포함) — 조건마다 틀 높이를 따로 기억한다. */
+  frameKey?: string;
   /** fetch 대기 중 여부 — 미로드 시 스켈레톤(빈 상태 오해 방지). */
   loading?: boolean;
   /** 에이전트 이름 → 실제로 돈 모델(F4, /api/stats/subagents). 없으면 칩을 그리지 않는다. */
@@ -242,6 +244,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   display = 'all',
   searchTerm = '',
   project = null,
+  frameKey,
   matched = false,
   onSort,
   onRowClick,
@@ -296,7 +299,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   const unmatched = project && !matched;
 
   return (
-    <StableFrame id={`catalog|${project ?? ''}|${display}`} pending={pending}>
+    <StableFrame id={`catalog|${frameKey ?? project ?? ''}|${display}`} pending={pending}>
     <table className="meta-docs-table" ref={tableRef} aria-busy={pending}>
       <colgroup>
         {COL_CLASSES.map((c) => (

@@ -54,9 +54,14 @@ const reopen = (el: ReactElement): void => {
 
 function Tools({ project = null }: { project?: string | null }): ReactElement {
   const s = useToolStats(true, project, RANGE);
-  return <MetaDocsToolStats stats={s.stats} loading={s.loading} failed={s.failed} onRetry={s.retry} />;
+  return <MetaDocsToolStats stats={s.stats} loading={s.loading} failed={s.failed} onRetry={s.retry} view={s.view} />;
 }
 const tools = (name: string): unknown => ({ success: true, data: [{ tool_name: name, call_count: 3, error_count: 0 }] });
+
+/** 받아 둔 값을 모두 1분 전에 센 것으로 만든다. */
+const age = (): void => useViewStore.setState(({ views }) => ({
+  views: new Map([...views].map(([k, v]) => [k, { ...v, at: Date.now() - 60_000 }])),
+}));
 
 describe('도구 표', () => {
   it('첫 그림부터 머리 줄과 스켈레톤이고, 값이 와도 머리 줄은 같은 요소다', async () => {
@@ -71,7 +76,7 @@ describe('도구 표', () => {
     expect(box.querySelector('.ts-mx-head')).toBe(head);
   });
 
-  it('다시 들어오면 첫 그림부터 지난 값이고, 다시 읽다 실패해도 그대로다', async () => {
+  it('다시 들어오면 첫 그림부터 지난 값이고, 다시 읽다 실패하면 값을 둔 채 실패를 알린다', async () => {
     show(<Tools />);
     await answers[0]!(tools('Bash'));
     reopen(<Tools />);
@@ -79,7 +84,21 @@ describe('도구 표', () => {
     expect(box.querySelector('.sk')).toBeNull();
     await answers[1]!(null);
     expect(box.textContent).toContain('Bash');
+    expect(box.querySelector('.ts-mx-note')?.textContent).toContain('ui:load-failed.message');
+    act(() => box.querySelector<HTMLButtonElement>('.ts-mx-note .load-failed-retry')!.click());
+    await answers[2]!(tools('Read'));
+    expect(box.textContent).toContain('Read');
     expect(box.textContent).not.toContain('ui:load-failed.message');
+  });
+
+  it('센 지 10초가 넘은 값에는 시각이 붙고, 시각 줄은 값이 없을 때도 있다', async () => {
+    show(<Tools />);
+    expect(box.querySelector('.ts-mx-note')).not.toBeNull();
+    await answers[0]!(tools('Bash'));
+    expect(box.querySelector('.as-of')).toBeNull();
+    age();
+    reopen(<Tools />);
+    expect(box.querySelector('.ts-mx-note .as-of')).not.toBeNull();
   });
 
   it('다른 프로젝트의 값을 보이지 않고, 한 번도 못 읽었으면 실패로 알린다', async () => {
@@ -110,6 +129,18 @@ describe('막힌 곳 카드', () => {
     expect(box.querySelector('.blocked-card-body')).toBe(body);
     reopen(<Card project="hub" />);
     expect(box.querySelector('[data-blocked-state="rows"]')).not.toBeNull();
+  });
+
+  it('다시 읽다 실패하면 지난 줄을 둔 채 머리에 센 시각과 실패를 보인다', async () => {
+    show(<Card project="hub" />);
+    await answers[0]!(friction);
+    age();
+    reopen(<Card project="hub" />);
+    await answers[1]!(null);
+    expect(box.querySelector('[data-blocked-state="rows"]')).not.toBeNull();
+    const head = box.querySelector('.blocked-card-head')!;
+    expect(head.querySelector('.as-of')).not.toBeNull();
+    expect(head.textContent).toContain('ui:load-failed.message');
   });
 });
 

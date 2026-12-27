@@ -10,6 +10,7 @@
  * @module features/meta-docs/MetaDocsToolStats
  */
 import { memo, type ReactElement } from 'react';
+import { AsOf } from '../../components/AsOf';
 import { ToolIcon } from '../../components/render/badges';
 import {
   ToolStatsMatrix,
@@ -26,6 +27,8 @@ export interface MetaDocsToolStatsProps {
   onSort?: (key: ToolStatsSortKey) => void;
   /** fetch 대기 중 여부 — 미로드 시 스켈레톤(빈 상태 오해 방지). */
   loading?: boolean;
+  /** 값의 열쇠(useToolStats view) — 센 지 오래된 값에 시각을 적는다. */
+  view?: string;
   /** 읽지 못함 — 0건과 구분(ToolStatsMatrix failed). */
   failed?: boolean;
   onRetry?: () => void;
@@ -35,6 +38,6 @@ export interface MetaDocsToolStatsProps {
 const renderIcon: ToolStatsMatrixProps['renderIcon'] = (toolName) => <ToolIcon toolName={toolName} />;
 
 // memo: stats/sort 불변(부모 재렌더) 시 매트릭스 재렌더를 건너뛴다.
-export const MetaDocsToolStats = memo(function MetaDocsToolStats({ stats, sort, onSort, loading, failed, onRetry }: MetaDocsToolStatsProps): ReactElement {
-  return <ToolStatsMatrix stats={stats} sort={sort} onSort={onSort} renderIcon={renderIcon} loading={loading} failed={failed} onRetry={onRetry} />;
+export const MetaDocsToolStats = memo(function MetaDocsToolStats({ stats, sort, onSort, loading, failed, onRetry, view }: MetaDocsToolStatsProps): ReactElement {
+  return <ToolStatsMatrix stats={stats} sort={sort} onSort={onSort} renderIcon={renderIcon} loading={loading} failed={failed} onRetry={onRetry} asOf={view ? <AsOf view={view} /> : null} />;
 });

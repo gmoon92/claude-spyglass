@@ -48,6 +48,8 @@ export interface ToolStatsMatrixProps {
   /** 읽지 못함 — 0건('데이터가 없습니다')과 구분해 '불러오기 실패 + 다시 시도'(CON-019). */
   failed?: boolean;
   onRetry?: () => void;
+  /** 값을 센 시각(components/AsOf). */
+  asOf?: ReactNode;
 }
 
 /** 열 머리 — label 은 언어리소스 키, 뜻 툴팁은 `${label}-title`(ux-clarity D5). */
@@ -76,6 +78,7 @@ export function ToolStatsMatrix({
   loading = false,
   failed = false,
   onRetry,
+  asOf,
 }: ToolStatsMatrixProps): ReactElement {
   const { t } = useTranslation();
   // F10 묶음 펼침 — 첫 묶음(보통 기본 도구)만 펼친 채 시작한다(시안 groupOpen {0:true}). 누른 묶음은 그 반대로.
@@ -161,6 +164,11 @@ export function ToolStatsMatrix({
 
   return (
     <div className="ts-mx">
+      {/* 높이가 늘 같은 줄 — 센 시각이나 실패 표시가 생겨도 표가 밀리지 않는다. */}
+      <div className="ts-mx-note">
+        {asOf}
+        {failed && rows.length > 0 ? <LoadFailed onRetry={onRetry} /> : null}
+      </div>
       <div className="ts-mx-head">
         {HEADERS.map((h) => {
           const state = sortState(sort, h.key);
