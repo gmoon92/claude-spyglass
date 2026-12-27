@@ -364,6 +364,8 @@ export interface MetaProjectListProps {
   metaCounts: MetaCounts | null;
   /** 행 클릭 통지(원본 main.js data-project 위임 대체). */
   onSelectProject?: (project: string) => void;
+  /** 프로젝트 목록 첫 답 전 — global 행 아래를 같은 높이의 스켈레톤 행으로 채운다. */
+  loading?: boolean;
 }
 
 /**
@@ -388,6 +390,7 @@ export function MetaProjectList({
   selectedProject,
   metaCounts,
   onSelectProject,
+  loading = false,
 }: MetaProjectListProps): ReactElement {
   return (
     <>
@@ -405,6 +408,15 @@ export function MetaProjectList({
           onSelect={onSelectProject}
         />
       ))}
+      {loading && !projects.length
+        ? Array.from({ length: 8 }, (_, i) => (
+            <tr key={`sk-${i}`} className="sk-project-row" aria-busy="true">
+              <td className="cell-proj-name"><Skeleton width="64%" style={{ display: 'inline-block' }} /></td>
+              <td className="num cell-proj-meta-count" />
+              <td className="cell-proj-meta-spacer" />
+            </tr>
+          ))
+        : null}
     </>
   );
 }

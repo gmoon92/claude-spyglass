@@ -27,8 +27,9 @@ import { usePersistentFlag } from '../../lib/persistent-flag';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useFrictionBySession } from '../../lib/friction-api';
 import { SESSIONS_LIST_WIDTH, usePanelResize } from './use-panel-resize';
-import { useSessionsContext, SESSIONS_CONTEXT_MAX_IDS } from './use-sessions-context';
+import { useSessionsContextState, SESSIONS_CONTEXT_MAX_IDS } from './use-sessions-context';
 import { useSessionsActivity } from './use-sessions-activity';
+import { SessionSkeletonRows } from './skeleton-rows';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 
 /** 정렬 기억 — 켜짐 = 컨텍스트 높은 순, 꺼짐 = 최근(D4). */
@@ -45,8 +46,6 @@ export interface BrowseSidebarProps {
   onSelectAll?: () => void;
   /** 세션 목록 첫 응답 전 — 빈 목록을 스켈레톤으로. */
   sessionsLoading?: boolean;
-  /** 프로젝트 목록 첫 응답 전 — 선택 상자를 잠시 비활성으로. */
-  projectsLoading?: boolean;
   /** 세션 목록 조회 실패(ops #15) — 「불러오지 못함 [다시 시도]」. */
   sessionsLoadFailed?: boolean;
 }
@@ -60,7 +59,6 @@ export function BrowseSidebar({
   onSelectSession,
   onSelectAll,
   sessionsLoading,
-  projectsLoading,
   sessionsLoadFailed,
 }: BrowseSidebarProps): ReactElement {
   const { t } = useTranslation();
@@ -85,7 +83,7 @@ export function BrowseSidebar({
     [sessions, selectedProject, search, pa.masked],
   );
   const ctxIds = useMemo(() => contextFetchIds(narrowedAll, recentView.rows, SESSIONS_CONTEXT_MAX_IDS), [narrowedAll, recentView.rows]);
-  const ctxById = useSessionsContext(ctxIds);
+  const { map: ctxById, pending: ctxPending } = useSessionsContextState(ctxIds);
   // 2차: 컨텍스트 정렬이면 서버 값으로 다시 줄 세운다(D5).
   const view = useMemo(
     () =>
@@ -112,8 +110,8 @@ export function BrowseSidebar({
 
   const showing = view.rows.length;
   // 개수를 모를 때(첫 응답 전·불러오기 실패)는 머리·발 개수를 비운다 — 가짜 「0개」 를 보이지 않는다(H1 · F8 · D8).
-  const firstLoad = Boolean(sessionsLoading) && sessions.length === 0;
-  const countUnknown = sessions.length === 0 && (Boolean(sessionsLoading) || Boolean(sessionsLoadFailed));
+  const firstLoad = Boolean(sessionsLoading) && view.total === 0;
+  const countUnknown = firstLoad || (sessions.length === 0 && Boolean(sessionsLoadFailed));
   const rangeText = countUnknown
     ? null
     : view.total > showing
@@ -121,14 +119,9 @@ export function BrowseSidebar({
       : t('ui:sessions-list.count-short', { count: view.total, n: fmt(view.total) });
 
   let body: ReactElement | ReactElement[];
-  if (!view.rows.length && sessionsLoading) {
-    body = Array.from({ length: 4 }).map((_, i) => (
-      <tr key={i} className="sk-session-row" aria-busy="true">
-        <td colSpan={3}>
-          <Skeleton variant="line" />
-        </td>
-      </tr>
-    ));
+  // 컨텍스트 순은 첫 값이 와야 순서가 정해진다 — 최근 순으로 그렸다가 줄을 뒤집지 않는다.
+  if (firstLoad || (sort === 'context' && ctxPending)) {
+    body = <SessionSkeletonRows />;
   } else if (!view.rows.length && sessionsLoadFailed) {
     body = (
       <tr className="session-load-failed">
@@ -175,10 +168,13 @@ export function BrowseSidebar({
           className="sessions-list-project"
           aria-label={t('ui:sessions-list.project-aria')}
           value={selectedProject ?? ''}
-          disabled={projectsLoading && !projects.length}
           onChange={(e) => onProjectChange(e.target.value)}
         >
           <option value="">{t('ui:sessions-list.project-all')}</option>
+          {/* 목록이 오기 전에도 고른 프로젝트 이름을 보인다 — 「모든 프로젝트」 로 보였다가 바뀌지 않게. */}
+          {selectedProject && !projects.some((p) => p.project_name === selectedProject) ? (
+            <option value={selectedProject}>{pa.project(null, selectedProject)}</option>
+          ) : null}
           {projects.map((p) => (
             <option key={p.project_name} value={p.project_name}>
               {pa.project(p.project_alias_no, p.project_name)}

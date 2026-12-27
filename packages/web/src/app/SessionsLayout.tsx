@@ -18,6 +18,7 @@ import { useCallback, useMemo, useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { BrowseSidebar } from '../features/browse';
+import { FeedSkeletonRows } from '../features/browse/skeleton-rows';
 import { TimelineChart } from '../components/TimelineChart';
 import { useColResize } from '../components/use-col-resize';
 import { type DataByKind, type DonutDatum } from '../components/chart-data';
@@ -93,19 +94,19 @@ export function SessionsLayout(): ReactElement {
   const usageRange = SESSIONS_RANGE_PARAMS;
   // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
   const projectSessions = useProjectSessions(projectFilter, usageRange, sseResyncs);
-  const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions), [sessions, projectSessions]);
+  const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions.rows), [sessions, projectSessions.rows]);
 
   // ── 데이터 훅 — 세션 화면 것만 ──
   const { sessionsLoading, sessionsLoadFailed } = useSessionsSeed(activeRange);
-  const { projects, projectsLoading } = useProjects(activeRange, sseResyncs);
+  const { projects } = useProjects(activeRange, sseResyncs);
   // 「모든 세션」 표 시드 — 상세에서는 표가 안 보이므로 읽지 않는다.
-  const { seedRequests, seedProject, feedLoadFailed } = useFeedSeed({
+  const { seedRequests, seedProject, feedLoadFailed, feedLoading } = useFeedSeed({
     activeRange, sseResyncs, projectFilter, enabled: !detailActive,
   });
   // 세션 상세 차트(컨텍스트 추이·세션 도넛) — turns 는 SessionDetailContainer 가 받아 onDetailData 로 올린다.
   const {
     onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle, detailAlias, detailTurnCount, detailContextSaturation,
-  } = useDetailChartData(detailActive, tx);
+  } = useDetailChartData(openSession, tx);
   // 열린 세션의 목록 행(프로젝트·진행 상태) — 프로젝트를 고르지 않고 열어도 빵부스러기에 그 세션 프로젝트가 보인다.
   const openRow = useMemo(() => (openSession ? sidebarSessions.find((s) => s.id === openSession) ?? null : null), [openSession, sidebarSessions]);
   // 사실 줄 값(모델·시작·사용량·캐시 적중률) — 새 턴이 쌓이면 다시 읽는다.
@@ -120,7 +121,7 @@ export function SessionsLayout(): ReactElement {
     feed, seedRequests, seedProject, projectFilter, sidebarSessions, feedFilter, searchQuery,
   });
   // 표 위에 포인터가 있는 동안 행 순서를 고정 — 새 요청이 끼어들어 누르려던 행이 밀리지 않게(ux-clarity A10).
-  const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery]));
+  const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery, feedLoading]));
 
   // 세션 열기 — 주소가 출처라 주소를 옮긴다(BrowseRouteSync 가 store 를 따라 맞춘다).
   //   프로젝트 필터는 바꾸지 않는다 — "모든 프로젝트" 에서 세션 하나를 열고 돌아왔을 때 표가 그 프로젝트로 좁혀져 있지 않게.
@@ -155,8 +156,7 @@ export function SessionsLayout(): ReactElement {
         sessions={sidebarSessions}
         selectedProject={projectFilter}
         selectedSession={openSession}
-        sessionsLoading={sessionsLoading}
-        projectsLoading={projectsLoading}
+        sessionsLoading={sessionsLoading || projectSessions.loading}
         onSelectProject={handleSelectProject}
         onSelectSession={handleSelectSession}
         onSelectAll={handleSelectAll}
@@ -267,6 +267,8 @@ export function SessionsLayout(): ReactElement {
                     {feedFreeze.rows.map((r, i) => (
                       <RequestRow key={(r.id as string) ?? i} r={r} opts={feedRowOpts} />
                     ))}
+                    {/* 첫 답 전 — 먼저 온 라이브 행 아래를 같은 모양의 행으로 채운다. */}
+                    {feedLoading ? <FeedSkeletonRows /> : null}
                   </tbody>
                 </table>
               </div>

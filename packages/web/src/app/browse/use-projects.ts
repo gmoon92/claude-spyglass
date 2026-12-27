@@ -7,7 +7,7 @@
  *  - 첫 응답 전에는 loading — 목록이 "데이터 없음" 대신 스켈레톤(CON-019). 실패면 빈 배열(fetcher 안전 폴백)로 풀린다.
  *
  * 의존성: api/fetchers(fetchProjects), app/compute-range(rangeToParams).
- * 호출 흐름: SessionsLayout → useProjects(activeRange, resyncs) → BrowseSidebar projects·projectsLoading.
+ * 호출 흐름: SessionsLayout → useProjects(activeRange, resyncs) → BrowseSidebar projects. projectsLoading 은 메타 문서 왼쪽 목록(MetaProjectList loading)용.
  */
 import { useEffect } from 'react';
 import { fetchProjects } from '../../api/fetchers';

@@ -38,13 +38,20 @@ function changeKeyOf(s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals'>, idS
   return `${hit ? String(hit.id) : ''}|${compacts}`;
 }
 
+export interface SessionBatch<T> {
+  /** id → 값. 서버가 값을 주지 않은 세션은 맵에 없다. */
+  map: Record<string, T>;
+  /** 한 번도 답을 받지 못했다(실패도 답이다) — 이 값으로 줄을 세우는 화면이 순서를 정하기 전에 기다린다. */
+  pending: boolean;
+}
+
 /**
- * 보이는 세션들의 값(id → 값). 서버가 값을 주지 않은 세션은 맵에 없다.
+ * 보이는 세션들의 값과 첫 답을 기다리는 중인지.
  *
  * @param endpoint 예: '/api/sessions/context'
  * @param ids 목록 순서의 세션 id(앞에서 SESSION_BATCH_MAX_IDS 개만 받는다).
  */
-export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Record<string, T> {
+export function useSessionBatchState<T>(endpoint: string, ids: readonly string[]): SessionBatch<T> {
   const idsKey = ids.slice(0, SESSION_BATCH_MAX_IDS).join(',');
   const [map, putMap] = useKept<Record<string, T>>(viewKey(endpoint));
 
@@ -60,13 +67,18 @@ export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Re
     const answered = begin(controller.signal);
     void fetchBatch<T>(endpoint, idsKey, controller.signal).then((next) => {
       answered();
-      if (next && !controller.signal.aborted) putMap(next);
+      if (!controller.signal.aborted) putMap(next); // null(실패)이면 보던 값을 둔다(useKept)
     });
     return () => controller.abort();
   }, [endpoint, idsKey, begin, tick, putMap]);
 
   // 값은 세션 id 마다 하나라 목록이 바뀌어도 맞다 — 새 세션이 하나 생길 때마다 모든 행의 칩이 꺼졌다 켜지지 않게 그대로 둔다.
-  return idsKey && map ? map : (EMPTY as Record<string, T>);
+  return { map: idsKey && map ? map : (EMPTY as Record<string, T>), pending: idsKey !== '' && map === undefined };
+}
+
+/** 값만 쓰는 곳용. */
+export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Record<string, T> {
+  return useSessionBatchState<T>(endpoint, ids).map;
 }
 
 const EMPTY: Record<string, never> = {};

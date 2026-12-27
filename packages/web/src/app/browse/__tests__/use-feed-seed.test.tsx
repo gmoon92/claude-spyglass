@@ -27,7 +27,7 @@ function Probe({ project, sync, enabled = true }: { project: string | null; sync
     ...data, projectFilter: project, feed: [], sidebarSessions: [], feedFilter: 'all', searchQuery: '',
   });
   return (
-    <table data-failed={data.feedLoadFailed}><tbody>
+    <table data-failed={data.feedLoadFailed} data-loading={data.feedLoading}><tbody>
       {filteredFeedRows.map(({ id }) => <tr key={String(id)}><td>{String(id)}</td></tr>)}
     </tbody></table>
   );
@@ -84,4 +84,23 @@ it('enabled:false(상세가 열림)면 아무것도 읽지 않는다', async () 
   await render(null, 0, false);
   expect(api.fetchRequestsResult).not.toHaveBeenCalled();
   expect(host.querySelector('td')).toBeNull();
+});
+
+it('첫 답 전에만 불러오는 중이고, 실패하면 풀린다', async () => {
+  const table = () => host.querySelector('table')!.dataset;
+  const requests = pending();
+  api.fetchRequestsResult.mockReturnValueOnce(requests.promise);
+  await render('loading-a');
+  expect(table()).toMatchObject({ loading: 'true', failed: 'false' });
+  await act(async () => requests.resolve({ rows: [], failed: true }));
+  expect(table()).toMatchObject({ loading: 'false', failed: 'true' });
+  // 다음 조건의 첫 답 전에는 앞 조건의 실패를 보이지 않는다.
+  api.fetchRequestsResult.mockReturnValueOnce(pending().promise);
+  await render('loading-b');
+  expect(table()).toMatchObject({ loading: 'true', failed: 'false' });
+  // 다시 돌아오면 지난 행이 있으므로 불러오는 중이 아니다.
+  await render('loading-c');
+  await render('loading-b', 1);
+  await render('loading-c', 2);
+  expect(table()).toMatchObject({ loading: 'false' });
 });

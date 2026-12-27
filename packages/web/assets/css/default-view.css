@@ -557,6 +557,7 @@ canvas { display: block; }
    K1: 화면 폭 1440 미만이면 모델·캐시 열을 숨겨 메시지를 지킨다(모델은 세션 상세 [요청] 탭에 남는다).
    K1 은 화면 폭 기준(컨펌 결정 그대로)이라 @media 다. 위 @container 규칙(피드 폭 960 이하에서 입력·출력·캐시)은 그대로 함께 쓴다. */
 .feed-col-sess { width: 132px; }
+#feedBody { scrollbar-gutter: stable; }
 #feedBody td.cell-sess { font-family: var(--font-ui); font-size: var(--text-body); }
 @media (max-width: 1439px) {
   #feedBody .feed-col-model, #feedBody .feed-col-cache,

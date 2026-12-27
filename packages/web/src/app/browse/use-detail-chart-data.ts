@@ -2,17 +2,17 @@
  * app/browse/use-detail-chart-data.ts — 세션 상세가 열렸을 때 차트 영역이 그릴 값(컨텍스트 추이·세션 도넛).
  *
  * 책임:
- *  - SessionDetailContainer 가 받은 turns·컨텍스트 사용률을 onDetailData 콜백으로 끌어올려 보관한다
+ *  - SessionDetailContainer 가 받은 turns·컨텍스트 사용률을 onDetailData 콜백으로 끌어올려 세션마다 보관한다(stores/view-store)
  *    (turns fetch 의 주인은 컨테이너 하나 — 같은 세션 turns 를 두 번 받지 않는다, 주의 3).
  *  - 그것으로 ContextChart 입력(contextTurns), 세션 도넛(현재 컨텍스트 % 2-슬라이스, ux-clarity A5),
  *    압축 직후 '측정 대기' 표시(donutPending)를 만든다.
  *  - 상세 열림 여부를 store.donutMode 로 흘린다(레거시 setChartMode: detail→cache / default→model).
  *
- * 의존성: features/dashboard/detail-chart-data, features/session-detail/turns-fetcher(타입), stores/app-store.
- * 호출 흐름: BrowseLayout → useDetailChartData(detailActive, tx) → TimelineChart·ContextChart·SessionDetailContainer.
+ * 의존성: features/dashboard/detail-chart-data, features/session-detail/turns-fetcher(타입), stores/app-store·view-store.
+ * 호출 흐름: BrowseLayout → useDetailChartData(sessionId, tx) → TimelineChart·ContextChart·SessionDetailContainer.
  *   BrowseLayout 에서 동작 그대로 옮겼다(ux-clarity 4.17 P4).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { DonutDatum } from '../../components/chart-data';
 import {
   buildContextDonut,
@@ -22,6 +22,7 @@ import {
 } from '../../features/dashboard/detail-chart-data';
 import type { TurnRow } from '../../features/session-detail/turns-fetcher';
 import { useAppStore } from '../../stores/app-store';
+import { useKept, viewKey } from '../../stores/view-store';
 import type { SessionAlias, SessionTitle } from '../../features/session-detail/session-title';
 
 /** SessionDetailContainer.onDetailData 가 올려 주는 값. */
@@ -45,16 +46,21 @@ export interface DetailChartData {
   detailContextSaturation: unknown;
 }
 
-export function useDetailChartData(detailActive: boolean, tx: Translate): DetailChartData {
+/** 첫 답 전 — 「턴 0」·「기록 없음」 이 한 번 보였다가 바뀌지 않게 불러오는 중으로 시작한다. */
+const LOADING_DETAIL: DetailData = {
+  turns: [],
+  loading: true,
+  contextSaturation: null,
+  title: { state: 'unknown' },
+  alias: { session: null, project: null },
+};
+
+export function useDetailChartData(sessionId: string | null, tx: Translate): DetailChartData {
+  const detailActive = sessionId !== null;
   const setChartMode = useAppStore((s) => s.setChartMode);
-  const [detailData, setDetailData] = useState<DetailData>({
-    turns: [],
-    loading: false,
-    contextSaturation: null,
-    title: { state: 'unknown' },
-    alias: { session: null, project: null },
-  });
-  const onDetailData = useCallback((d: DetailData) => setDetailData(d), []);
+  // 세션마다 둔다 — 다른 세션을 열었을 때 앞 세션의 제목·차트가 한 번 그려지지 않고, 다시 열면 첫 그림부터 지난 값이다.
+  const [kept, onDetailData] = useKept<DetailData>(viewKey('detail-chart', sessionId));
+  const detailData = kept ?? LOADING_DETAIL;
   const detailTurns = detailData.turns;
   const detailLoading = detailData.loading;
 

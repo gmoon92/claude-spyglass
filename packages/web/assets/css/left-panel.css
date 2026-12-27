@@ -301,7 +301,8 @@
   gap: var(--space-2);
 }
 .sessions-list-head { display: flex; align-items: baseline; gap: var(--space-2); padding: 2px 4px 0; }
-.sessions-list-count { font-size: var(--text-meta); color: var(--text-3); }
+/* 개수를 모르는 동안에도 한 줄 높이를 지킨다 — 값이 올 때 아래 목록이 밀리지 않게. 숫자는 같은 폭. */
+.sessions-list-count { display: inline-flex; align-items: center; height: 1.5em; line-height: 1.5; font-size: var(--text-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 .sessions-list-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: 0 2px; }
 .sessions-list-project {
@@ -358,7 +359,7 @@
 .sessions-all-main small { font-size: var(--text-meta); color: var(--text-3); }
 
 /* 목록 — 열 이름(thead, B5)과 행 칸이 같은 col 폭을 쓴다. 안에서 스크롤(D9). */
-.sessions-list-body { min-height: 0; overflow-y: auto; }
+.sessions-list-body { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 .sessions-list-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 /* 열 이름이 잘리지 않는 폭(DF-4 「컨텍스...」) — 가장 긴 열 이름 ja 「コンテキスト」 6자(--text-small)+좌우 4px. */
 .sessions-list-col-ctx { width: 76px; }
@@ -381,12 +382,16 @@
 .sessions-list-columns th.num, .sessions-list-table td.num { text-align: right; }
 .session-list-row td { padding: 6px 4px; vertical-align: top; border-bottom: 1px solid var(--border); }
 .session-list-main { min-width: 0; }
-.session-list-title { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--text-1); }
+/* 행은 늘 세 줄 — 한 일(F08)·막힘 배지가 늦게 와도, 한 일이 없는 세션이어도 높이가 같다(아래 행이 밀리지 않는다). */
+.session-list-title { display: flex; align-items: center; gap: 4px; height: 1.5em; line-height: 1.5; min-width: 0; color: var(--text-1); }
 .session-list-title b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--text-body); }
 .session-list-title.is-auto b { color: var(--text-3); font-weight: 500; }
 .session-list-dot { flex: 0 0 auto; }
 .session-list-work, .session-list-meta {
   display: flex;
+  align-items: center;
+  height: 1.5em;
+  line-height: 1.5;
   gap: 6px;
   min-width: 0;
   font-size: var(--text-meta);
@@ -394,10 +399,9 @@
   white-space: nowrap;
   overflow: hidden;
 }
-.session-list-work:empty { display: none; }
 .session-list-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .session-list-time { flex: 0 0 auto; }
-.session-list-ctx, .session-list-usage { font-family: var(--font-data); font-size: var(--text-small); color: var(--text-3); white-space: nowrap; }
+.session-list-ctx, .session-list-usage { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: var(--text-small); color: var(--text-3); white-space: nowrap; }
 .session-list-usage { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .session-list-none { color: var(--text-4); }
 .session-list-blocked { font-size: var(--text-small); }
@@ -415,7 +419,7 @@
   cursor: pointer;
 }
 .sessions-list-more:hover { background: var(--surface-alt); }
-.sessions-list-foot { display: flex; justify-content: space-between; gap: var(--space-2); padding: 0 4px; font-size: var(--text-meta); color: var(--text-3); }
+.sessions-list-foot { display: flex; justify-content: space-between; gap: var(--space-2); min-height: 1.5em; line-height: 1.5; padding: 0 4px; font-size: var(--text-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .sessions-list-retention { cursor: help; white-space: nowrap; }
 
 /* 세션 목록 폭(5.2 DF-4) — 시안 session-grid 는 목록:상세 = minmax(220px,.62fr):1.65fr, 1440 에서 약 350px.

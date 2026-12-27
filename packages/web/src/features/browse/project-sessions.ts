@@ -33,7 +33,13 @@ export function mergeSessionLists<T extends { id: string }>(all: readonly T[], e
  */
 const NO_SESSIONS: Session[] = [];
 
-export function useProjectSessions(project: string | null, range: RangeParams, resyncs: number): Session[] {
+export interface ProjectSessions {
+  rows: Session[];
+  /** 고른 프로젝트의 첫 답 전 — 전체 목록에 그 프로젝트 세션이 없을 때 「데이터 없음」 을 먼저 보이지 않게. */
+  loading: boolean;
+}
+
+export function useProjectSessions(project: string | null, range: RangeParams, resyncs: number): ProjectSessions {
   const { from, to } = range;
   const view = viewKey('project-sessions', project, from, to);
   const [rows, putRows] = useKept<Session[]>(view);
@@ -46,5 +52,5 @@ export function useProjectSessions(project: string | null, range: RangeParams, r
     });
     return () => ctrl.abort();
   }, [project, from, to, resyncs, view, putRows]);
-  return rows ?? NO_SESSIONS;
+  return { rows: rows ?? NO_SESSIONS, loading: project !== null && rows === undefined };
 }

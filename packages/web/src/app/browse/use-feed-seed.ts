@@ -32,6 +32,8 @@ export interface FeedSeed {
   /** 시드가 어느 필터로 받은 것인지 — 프로젝트를 바꾼 직후 이전 프로젝트 시드가 섞여 보이지 않게. */
   seedProject: string | null;
   feedLoadFailed: boolean;
+  /** 이 조건의 첫 답 전 — 빈 표 대신 스켈레톤 행. */
+  feedLoading: boolean;
 }
 
 const NO_ROWS: RequestRowData[] = [];
@@ -50,7 +52,7 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
     void fetchRequestsResult({ limit: 200, range: rangeToParams(activeRange), project: projectFilter }, signal).then((requests) => {
       if (signal.aborted) return;
       // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
-      if (!requests.failed) putSeedRequests(requests.rows);
+      putSeedRequests(requests.failed ? null : requests.rows);
       setFeedLoadFailed(requests.failed);
     });
     return () => ctrl.abort();
@@ -58,5 +60,7 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
   }, [enabled, activeRange, sseResyncs, projectFilter, putSeedRequests]);
 
   // 열쇠에 프로젝트가 들어 있어 시드는 늘 지금 필터의 것이다.
-  return { seedRequests: seedRequests ?? NO_ROWS, seedProject: projectFilter, feedLoadFailed };
+  const feedLoading = enabled && seedRequests === undefined;
+  // 앞 조건의 실패 표시가 새 조건의 첫 답 전에 보이지 않게 한다.
+  return { seedRequests: seedRequests ?? NO_ROWS, seedProject: projectFilter, feedLoadFailed: feedLoadFailed && !feedLoading, feedLoading };
 }
