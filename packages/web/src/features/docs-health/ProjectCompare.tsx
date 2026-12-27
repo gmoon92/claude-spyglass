@@ -15,48 +15,51 @@
  * 의존성: react-i18next, lib/docs-health-cases-api(fetchDocProjects·caseRate), lib/docs-health-api(DocsHealthQuery),
  *   lib/privacy-alias, components/PrivacyGuard, ./parts(DH_MASK_CLASS), lib/formatters(fmt).
  *   CSS: assets/css/meta-docs.css 끝 '문서 건강 5.1 효과·프로젝트 비교' 블록(.dhd-compare-*).
- * 호출 흐름: 문서 건강 화면(붙일 자리는 대장 결정) → ProjectCompare(docId, 문서 이름, 기간·프로젝트, 별칭 번호)
- *   → fetchDocProjects 한 번(문서·기간·프로젝트가 바뀌거나 판정이 저장될 때만 다시, 계산 중·지난 값이면 새 값까지) → 행마다 caseRate.
+ * 호출 흐름: DocsHealthDetail → useDocProjects(문서·기간·프로젝트) → fetchDocProjects 한 번(조건이 바뀌거나 판정이 저장될 때만 다시,
+ *   계산 중·지난 값이면 새 값까지) → ProjectCompare(read, 문서 이름, 별칭 번호) → 행마다 caseRate.
  */
-import { Fragment, useEffect, useState, type ReactElement } from 'react';
+import { Fragment, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import type { DocsHealthQuery } from '../../lib/docs-health-api';
 import { caseRate, fetchDocProjects, type DocRead, type ProjectCompareRow } from '../../lib/docs-health-cases-api';
 import { fmt } from '../../lib/formatters';
+import { viewKey } from '../../stores/view-store';
+import { useKeptRead } from './kept-read';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { DH_MASK_CLASS } from './parts';
 
 export interface ProjectCompareProps {
-  /** 문서 건강 개요 행 id(주소 /docs/:docId). */
-  docId: number;
+  /** useDocProjects 결과. null = 읽는 중(그리지 않는다). */
+  read: DocRead<ProjectCompareRow[]> | null;
   /** 문서 이름 — '규칙이 없습니다' 문장에 쓴다. */
   docName: string;
-  /** 문서 건강 화면의 기간·프로젝트(useDocsHealth 와 같은 값). */
-  query: DocsHealthQuery;
   /** 프로젝트 이름 → 가리기 별칭 번호(overview project_alias_no). 없으면 번호 없이 가린다. */
   aliasNos?: Record<string, number>;
-  /** 판정이 저장될 때마다 바뀌는 값(useDocCases revision) — 바뀌면 보던 표를 둔 채 다시 읽는다. */
-  revision?: number;
 }
 
-type Read = { key: string; value: DocRead<ProjectCompareRow[]> | null };
-
-export function ProjectCompare({ docId, docName, query, aliasNos = {}, revision = 0 }: ProjectCompareProps): ReactElement | null {
-  const { t } = useTranslation();
-  const pa = usePrivacyAlias();
+/**
+ * 프로젝트별 수를 읽는다(지난 값 먼저). null = 읽는 중. 서버가 지난 값을 주면 그것을 먼저 보이고 새 값이 오면 바꾼다.
+ * revision 이 바뀌면(판정 저장·되돌리기) 보던 표를 둔 채 다시 읽는다.
+ */
+export function useDocProjects(
+  docId: number,
+  query: DocsHealthQuery,
+  { revision = 0, enabled = true, rangeName }: { revision?: number; enabled?: boolean; rangeName?: string } = {},
+): DocRead<ProjectCompareRow[]> | null {
   // query 는 매 그림 새 객체일 수 있어 값(기간·프로젝트)으로만 다시 읽는다.
   const { from, to, project } = query;
-  const key = `${docId}\n${from ?? ''}\n${to ?? ''}\n${project ?? ''}`;
-  const [read, setRead] = useState<Read>({ key, value: null });
-  useEffect(() => {
-    const ac = new AbortController();
-    const show = (value: DocRead<ProjectCompareRow[]>): void => { if (!ac.signal.aborted) setRead({ key, value }); };
-    // 서버가 지난 값을 주면 그것을 먼저 보이고, 새 값이 오면 바꾼다.
-    void fetchDocProjects(docId, { from, to, project }, ac.signal, (rows) => show({ kind: 'ready', data: rows })).then(show);
-    return () => ac.abort();
-  }, [docId, from, to, project, key, revision]);
-  const r = read.key === key ? read.value : null;
+  return useKeptRead<ProjectCompareRow[]>(
+    viewKey('doc-projects', docId, rangeName ?? `${from}-${to}`, project),
+    JSON.stringify([docId, from ?? null, to ?? null, project ?? null, revision]),
+    enabled,
+    (signal, onStale) => fetchDocProjects(docId, { from, to, project }, signal, onStale),
+  );
+}
+
+export function ProjectCompare({ read: r, docName, aliasNos = {} }: ProjectCompareProps): ReactElement | null {
+  const { t } = useTranslation();
+  const pa = usePrivacyAlias();
   if (!r || r.kind === 'unavailable') return null;
 
   const head = (

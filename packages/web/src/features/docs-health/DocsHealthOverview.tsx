@@ -29,6 +29,8 @@ import {
 } from '../../lib/docs-health-api';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RatioText, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
+import { useFrameHeight } from './frame-height';
+import { SkText } from './SkText';
 
 /** 문서 행을 열 때 넘기는 값 — id 가 없으면(카탈로그에 없는 문서) 그래프 재중심만 한다. */
 export interface OpenDocTarget {
@@ -40,27 +42,33 @@ export interface OpenDocTarget {
 interface Props {
   health: DocsHealthState;
   onOpenDoc: (doc: OpenDocTarget) => void;
+  /** 높이를 기억하는 이름(프로젝트·기간) — 창을 새로 열어도 읽는 동안의 틀이 지난번과 같은 크기다. */
+  frameName?: string;
 }
 
 const DAY_MS = 86_400_000;
 /** 이름이 바뀐 문서 묶음에서 처음 보이는 줄 수 — 나머지는 [n개 더 보기]. */
 const GHOST_PREVIEW = 3;
+/** 높이를 잰 적이 없을 때 스켈레톤 행 수. 잰 적이 있으면 그 높이까지 채우고 넘친 행은 자른다. */
+const SKELETON_ROWS = 5;
+const SKELETON_ROWS_MAX = 30;
 
-export function DocsHealthOverview({ health, onOpenDoc }: Props): ReactElement {
+export function DocsHealthOverview({ health, onOpenDoc, frameName = '' }: Props): ReactElement {
   const { t } = useTranslation();
-  if (health.status === 'loading' || (health.status === 'ready' && !health.data)) {
+  const loading = health.status === 'loading' || (health.status === 'ready' && !health.data);
+  const [frameRef, frameHeight] = useFrameHeight<HTMLElement>(`overview|${frameName}`, health.status === 'ready' && !!health.data);
+  const label = t('ui:docs-health.section.aria');
+  // 상태가 바뀌어도 바깥 상자(section)는 하나다 — 떼었다 붙이지 않는다.
+  if (loading) {
     return (
-      <section className="dh-overview dh-state" aria-busy="true" aria-label={t('ui:docs-health.section.aria')}>
-        <div className="dh-strip dh-strip-skeleton" aria-hidden="true">
-          <span className="sk" /><span className="sk" /><span className="sk" /><span className="sk" />
-        </div>
-        <p className="dh-faint">{t('ui:docs-health.state.loading')}</p>
+      <section ref={frameRef} className="dh-overview dh-overview-loading" aria-busy="true" aria-label={label} style={frameHeight ? { height: frameHeight } : undefined}>
+        <OverviewSkeleton rows={frameHeight ? SKELETON_ROWS_MAX : SKELETON_ROWS} />
       </section>
     );
   }
   if (health.status === 'unreadable' || !health.data) {
     return (
-      <section className="dh-overview dh-state" role="alert" aria-label={t('ui:docs-health.section.aria')}>
+      <section ref={frameRef} className="dh-overview dh-state" role="alert" aria-label={label}>
         <p className="dh-state-title">{t('ui:docs-health.state.failed-title')}</p>
         <p className="dh-faint">{t('ui:docs-health.state.failed-body')}</p>
         <button type="button" className="control quiet" onClick={health.refresh}>{t('ui:docs-health.state.retry')}</button>
@@ -71,17 +79,54 @@ export function DocsHealthOverview({ health, onOpenDoc }: Props): ReactElement {
   const view = deriveDocsHealthState(data);
   if (view.noData) {
     return (
-      <section className="dh-overview dh-state" aria-label={t('ui:docs-health.section.aria')}>
+      <section ref={frameRef} className="dh-overview dh-state" aria-label={label}>
         <p className="dh-state-title">{t('ui:docs-health.state.empty-title')}</p>
         <p className="dh-faint">{t('ui:docs-health.state.empty-body')}</p>
       </section>
     );
   }
   return (
-    <section className="dh-overview" aria-label={t('ui:docs-health.section.aria')}>
+    <section ref={frameRef} className="dh-overview" aria-label={label}>
       <SummaryStrip data={data} refreshing={health.refreshing} />
       <FixSection data={data} onOpenDoc={onOpenDoc} />
     </section>
+  );
+}
+
+/** 읽는 동안의 요약 띠·손볼 문서 — 이름과 머리는 진짜 글자, 값 자리만 스켈레톤. 클래스가 같아 값이 와도 칸이 움직이지 않는다. */
+function OverviewSkeleton({ rows }: { rows: number }): ReactElement {
+  const { t } = useTranslation();
+  const cells = ['ui:docs-health.strip.fix', 'ui:docs-health.strip.called', 'ui:docs-health.strip.unused', 'ui:docs-health.strip.ghost'];
+  return (
+    <>
+      <div className="dh-strip-wrap">
+        <div className="dh-strip">
+          {cells.map((k) => (
+            <div className="dh-cell" key={k}><span className="dh-cell-label">{t(k)}</span><b className="dh-num"><SkText chars={3} /></b></div>
+          ))}
+        </div>
+        <div className="dh-basis"><div role="status">{t('ui:docs-health.state.loading')}</div></div>
+      </div>
+      <div className="dh-fix">
+        <div className="dh-section-head"><h3>{t('ui:docs-health.fix.title')}</h3><span className="dh-faint">{t('ui:docs-health.fix.order')}</span></div>
+        <div className="dh-table" aria-hidden="true">
+          <FixHead serverRate />
+          {Array.from({ length: rows }, (_, i) => (
+            <div className="dh-row" key={i}>
+              <span className="dh-row-main">
+                <span className="dh-name-line"><span className="dh-doc-name"><SkText chars={18} /></span></span>
+                <span className="dh-sentence-line"><span className="dh-sentence"><SkText chars={44} /></span></span>
+              </span>
+              <span className="dh-called-cell"><SkText chars={12} /></span>
+              <span className="dh-col-num" data-col="guided"><SkText chars={3} /></span>
+              <span className="dh-col-num" data-col="rate"><SkText chars={4} /></span>
+              <span className="dh-col-num" data-col="manual"><SkText chars={3} /></span>
+              <span className="dh-go"><SkText chars={6} /></span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -133,7 +178,8 @@ function SummaryStrip({ data, refreshing }: { data: DocsHealth; refreshing: bool
             <dd>{t('ui:docs-health.strip.rules-unread-value')}</dd>
           </div>
         ) : null}
-        {refreshing ? <div className="dh-refreshing" role="status">{t('ui:docs-health.strip.refreshing')}</div> : null}
+        {/* 자리는 늘 잡아 두고 보이기만 바꾼다 — 화면을 다시 열 때마다 줄이 늘었다 줄지 않게. */}
+        <div className="dh-refreshing" role="status" data-on={refreshing ? 'true' : 'false'}>{t('ui:docs-health.strip.refreshing')}</div>
       </dl>
     </div>
   );

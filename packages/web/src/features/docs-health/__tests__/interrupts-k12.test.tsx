@@ -6,7 +6,7 @@
  *  - 상세: 규칙 없는 문서는 불린 턴과 실패 사이, 규칙 문서는 판정 수 줄에 "중단". 출처 이전 "—" + 칸 툴팁,
  *    출처 기간의 실제 0 은 흐린 0. 머리(dt) 툴팁은 출처 시작 날짜. 시안 docs-health-detail.html?rel=5.1&state=stop-before.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { parseDocsHealth, type DocsHealth } from '../../../lib/docs-health-api';
@@ -14,6 +14,11 @@ import { FIXTURE_FROM, mergedData } from '../../../test-support/docs-health-fixt
 import { DocsHealthDetail } from '../DocsHealthDetail';
 
 type Raw = { docs: Array<Record<string, unknown>>; interrupts_since?: unknown };
+// 판정 사례를 주지 않는 서버(404) — 5.0 판정 칸을 그린다. 응답 전에는 본문이 스켈레톤이다(docs-health-frame.test).
+vi.mock('../judge/use-doc-cases', () => ({
+  useDocCases: () => ({ status: 'unavailable', data: null, done: null, failed: false, busy: false, judge: () => {}, undo: () => {}, reload: () => {}, revision: 0 }),
+}));
+
 const withInterrupts = (vals: Record<number, number | null>, since: number | null = FIXTURE_FROM): DocsHealth => {
   const raw = mergedData() as unknown as Raw;
   raw.interrupts_since = since;

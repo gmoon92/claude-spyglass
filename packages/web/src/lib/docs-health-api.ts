@@ -601,7 +601,10 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
           if (again) timer = setTimeout(read, r.retryAfterMs);
           return;
         }
-        setState({ key, status: 'unreadable', data: null, refreshing: false });
+        // 다시 읽다 실패하면 보던 값을 둔다. 한 번도 못 받은 때만 읽지 못함.
+        setState((prev) => (prev.key === key && prev.status === 'ready'
+          ? { ...prev, refreshing: false }
+          : { key, status: 'unreadable', data: null, refreshing: false }));
       });
     };
     read();

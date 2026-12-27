@@ -2,6 +2,7 @@
  * 문서 건강 5.1 패널 — 히트율 칸(K1·K5·K10)·판정 카드(K4)·상태 변형·넣을 말·복사·판정 기록(hitrate-plan 1·2절, 시안 rel=5.1).
  * cases 응답은 목업(fetch 스텁). 문구는 키로 본다(테스트는 i18n 을 초기화하지 않아 t 가 키를 돌려준다).
  */
+import { useViewStore } from '../../../stores/view-store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -59,6 +60,7 @@ async function click(el: Element | null): Promise<void> {
 }
 
 beforeEach(() => {
+  useViewStore.setState({ views: new Map() });
   calls = [];
   respond = (url) => (url.includes('/cases') ? ok(casesRaw()) : ok({ ok: true }));
   stubFetch();

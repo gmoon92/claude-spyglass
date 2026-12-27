@@ -11,10 +11,12 @@ import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CleanupCandidate, DocsHealth } from '../../lib/docs-health-api';
 import { DocKindTag } from './parts';
+import { SkText } from './SkText';
 import { Chevron } from '../../components/design-system/icons';
 
 interface Props {
-  data: DocsHealth;
+  /** null = 읽는 중(제목 줄만 그린다). */
+  data: DocsHealth | null;
   /** 복사 함수(테스트 주입용). 기본은 navigator.clipboard. 성공하면 true. */
   copy?: (text: string) => Promise<boolean>;
 }
@@ -40,6 +42,13 @@ const ACTION_KEY: Record<CleanupCandidate['reason'], string> = {
 export function DocsHealthCleanup({ data, copy = clipboardCopy }: Props): ReactElement | null {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  if (!data) {
+    return (
+      <div className="dh-cleanup" aria-busy="true">
+        <div className="dh-section-head"><h3>{t('ui:docs-health.cleanup.title')}</h3><b className="dh-num"><SkText chars={3} /></b></div>
+      </div>
+    );
+  }
   const ov = data.overview;
   if (!ov) return null;
   const list = ov.cleanup;

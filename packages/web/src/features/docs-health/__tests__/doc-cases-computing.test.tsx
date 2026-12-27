@@ -11,7 +11,9 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { fetchDocCases } from '../../../lib/docs-health-cases-api';
 import { useDocCases, type DocCasesState } from '../judge/use-doc-cases';
-import { ProjectCompare } from '../ProjectCompare';
+import { ProjectCompare, useDocProjects } from '../ProjectCompare';
+import type { DocsHealthQuery } from '../../../lib/docs-health-api';
+import { useViewStore } from '../../../stores/view-store';
 import { DocsHealthOverview } from '../DocsHealthOverview';
 import { mergedData } from '../../../test-support/docs-health-fixture';
 import { COMPUTING_GIVE_UP_MS, parseDocsHealth } from '../../../lib/docs-health-api';
@@ -28,9 +30,15 @@ const CASES = {
 };
 const wait = async (ms: number) => { await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
 
+/** 화면과 같이 조회 훅과 표를 잇는다(DocsHealthDetail 이 하는 일). */
+function Compare({ docId, query, revision, ...rest }: { docId: number; query: DocsHealthQuery; revision?: number; docName: string; aliasNos?: Record<string, number> }): ReactElement | null {
+  return <ProjectCompare read={useDocProjects(docId, query, { revision })} {...rest} />;
+}
+
 let container: HTMLElement;
 let root: Root;
 beforeEach(() => {
+  useViewStore.setState({ views: new Map() });
   globalThis.__setTestT?.((key, vars) => (vars ? `${key}(${Object.entries(vars).map(([k, v]) => `${k}=${String(v)}`).join(',')})` : key));
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -64,7 +72,7 @@ describe('문서 상세 — 계산 중(202) 다음 200', () => {
     const row = (project: string) => ({ project, called: 3, rule_miss: 1, recall_miss: 0, judged_miss: 0, human_turns: 40, has_rule: true });
     const rows = [row('hub'), row('toy')]; // 두 프로젝트 이상일 때 표를 그린다
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(computing()).mockResolvedValueOnce(ok({ rows })));
-    act(() => root.render(<ProjectCompare docId={11} docName="push" query={{ from: 1, to: 2, project: null }} />));
+    act(() => root.render(<Compare docId={11} docName="push" query={{ from: 1, to: 2, project: null }} />));
     await wait(60);
     expect([...container.querySelectorAll('tbody tr')].map((tr) => tr.children[0]!.textContent)).toEqual(['hub', 'toy']);
   });

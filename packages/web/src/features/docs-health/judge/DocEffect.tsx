@@ -18,12 +18,14 @@
  * 호출 흐름: DocsHealthDetail(패널, 대장 몫) → useDocEffect(docId, 선택 프로젝트) 한 번 →
  *   히트율 칸 안 맨 아래 DocEffectLine · '설명에 넣을 말' 다음 DocEffectSection 에 같은 effect 를 넘긴다.
  */
-import { useEffect, useId, useState, type ReactElement } from 'react';
+import { useId, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon } from '../../../app/shell/ShellIcon';
 import { fetchDocEffect, type DocEffect, type EffectSide } from '../../../lib/docs-health-cases-api';
 import { fmt } from '../../../lib/formatters';
 import { getLocale } from '../../../lib/i18n-utils';
+import { viewKey } from '../../../stores/view-store';
+import { useKeptRead } from '../kept-read';
 
 export interface DocEffectState {
   status: 'loading' | 'ready' | 'unavailable' | 'unreadable';
@@ -31,22 +33,12 @@ export interface DocEffectState {
   data: DocEffect | null;
 }
 
-const LOADING: DocEffectState = { status: 'loading', data: null };
-
-/** 문서·프로젝트마다 효과를 한 번 읽는다. project 가 null 이면 서버가 비교 프로젝트를 고른다. */
-export function useDocEffect(docId: number, project: string | null): DocEffectState {
-  const key = `${docId}\n${project ?? ''}`;
-  const [state, setState] = useState<{ key: string; value: DocEffectState }>({ key, value: LOADING });
-  useEffect(() => {
-    const ac = new AbortController();
-    void fetchDocEffect(docId, project, ac.signal).then((r) => {
-      if (ac.signal.aborted) return;
-      setState({ key, value: r.kind === 'ready' ? { status: 'ready', data: r.data } : { status: r.kind, data: null } });
-    });
-    return () => ac.abort();
-  }, [docId, project, key]);
-  // 키가 바뀐 첫 그림에서는 앞 문서의 결과를 쓰지 않는다(효과가 돌기 전 한 번 그려지는 사이 다른 문서 숫자가 보이지 않게).
-  return state.key === key ? state.value : LOADING;
+/** 문서·프로젝트마다 효과를 읽는다(지난 값 먼저). project 가 null 이면 서버가 비교 프로젝트를 고른다. enabled=false 면 읽지 않는다. */
+export function useDocEffect(docId: number, project: string | null, enabled = true): DocEffectState {
+  const view = viewKey('doc-effect', docId, project);
+  const r = useKeptRead<DocEffect | null>(view, view, enabled, (signal) => fetchDocEffect(docId, project, signal));
+  if (!r) return { status: 'loading', data: null };
+  return r.kind === 'ready' ? { status: 'ready', data: r.data } : { status: r.kind, data: null };
 }
 
 /** 고친 날 — '11월 28일'(언어별 월·일). 서버 changed_at 을 그대로 보인다(시각은 동기화 시점이라 빼고 날짜만). */

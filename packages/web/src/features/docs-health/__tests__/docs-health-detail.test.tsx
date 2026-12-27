@@ -16,6 +16,11 @@ import { parseDocsHealth, type DocsHealth } from '../../../lib/docs-health-api';
 import { mergedData } from '../../../test-support/docs-health-fixture';
 import { DocsHealthDetail } from '../DocsHealthDetail';
 
+// 판정 사례를 주지 않는 서버(404) — 5.0 판정 칸을 그린다. 응답 전에는 본문이 스켈레톤이다(docs-health-frame.test).
+vi.mock('../judge/use-doc-cases', () => ({
+  useDocCases: () => ({ status: 'unavailable', data: null, done: null, failed: false, busy: false, judge: () => {}, undo: () => {}, reload: () => {}, revision: 0 }),
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const data = (): DocsHealth => parseDocsHealth(mergedData())!;

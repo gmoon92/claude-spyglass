@@ -32,7 +32,7 @@
 //
 // 레이어(architecture.md §1.3): app → features(meta-docs/browse/dashboard) + stores 정방향.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -201,9 +201,10 @@ export function MetaDocsLayout(): ReactElement {
   const [keptAll, putAll] = useKept<MetaDocRow[]>(allView);
   const allRows = keptAll ?? null;
   const allKeyRef = useRef<string | null>(null);
-  // 카탈로그 fetch 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지).
-  // 첫 렌더부터 불러오는 중 — false 로 시작하면 effect 전 한 프레임 동안 왼쪽 칩이 0 으로 보인다(검증 DH-5).
-  const [catalogLoading, setCatalogLoading] = useState(true);
+  // 카탈로그 첫 응답 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지). 받은 적이 있는 조건이면 다시 읽는 동안에도 false.
+  // 조건(열쇠)으로 그리는 중에 정한다 — effect 에서 켜면 그 전 한 프레임 동안 빈 표와 0 이 보인다(검증 DH-5).
+  const [catalogReadFor, setCatalogReadFor] = useState<string | null>(null);
+  const catalogLoading = keptRows === undefined && catalogReadFor !== rowsView;
   // 에이전트 행 실제 모델 칩(F4) — /api/stats/subagents. 실패·로딩 중엔 null(칩 없음).
   const [agentModels, setAgentModels] = useState<AgentModels | null>(null);
   // 에이전트 행 하위 작업 실사용 토큰(M-6) — 같은 /api/stats/subagents 응답에서 파생.
@@ -376,7 +377,7 @@ export function MetaDocsLayout(): ReactElement {
   useEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
-    setCatalogLoading(true);
+    setActiveRow(null); // 조건이 바뀌면 자동 첫 행 중심으로. 답이 온 뒤에 지우면 그사이 고른 문서가 풀려 그래프가 다시 그려진다.
     (async () => {
       const range = rangeToParams(activeRange);
       const allKey = JSON.stringify([refreshKey, activeRange, includeDeleted]);
@@ -395,8 +396,7 @@ export function MetaDocsLayout(): ReactElement {
       if (signal.aborted) return;
       if (whole) keepAll(list);
       else if (list.length > 0 || !readView(rowsView)) putRows(list as unknown as MetaDocRow[]);
-      setCatalogLoading(false);
-      setActiveRow(null); // 프로젝트 변경 시 자동 첫 행 중심으로 리셋.
+      setCatalogReadFor(rowsView);
       await all;
     })()
       .catch(() => {
@@ -405,7 +405,7 @@ export function MetaDocsLayout(): ReactElement {
       .finally(() => {
         if (!signal.aborted) {
           setSyncing(false); // in-flight 완료 → 버튼 복원(레거시 finally 동치).
-          setCatalogLoading(false);
+          setCatalogReadFor(rowsView);
         }
       });
     return () => ctrl.abort();
@@ -703,7 +703,7 @@ export function MetaDocsLayout(): ReactElement {
               개요(요약 띠·손볼 문서) → 카탈로그 → 연계 흐름(3차) → 정리 후보 순서로 둔다. */}
           {/* 카탈로그 영역(원본 .meta-docs-catalog-area:673) — 1fr + overflow-y:auto. */}
           <div className="meta-docs-catalog-area" ref={catalogAreaRef}>
-            <DocsHealthOverview health={docsHealth} onOpenDoc={openHealthDoc} />
+            <DocsHealthOverview health={docsHealth} onOpenDoc={openHealthDoc} frameName={viewKey(rangeKey(activeRange), selectedProject)} />
             {/* 필터·표를 한 덩어리로 감싼다 — sticky 필터가 표 아래 연계 흐름 절 제목을 덮지 않게(시안 대조 #14). */}
             <div className="dh-catalog-block">
             {/* 필터 바(원본 renderFilters:836) — type/display/includeDeleted + 검색(.meta-docs-filters 내부). */}
@@ -756,9 +756,10 @@ export function MetaDocsLayout(): ReactElement {
               rangeName={rangeKey(activeRange)}
               onRecenter={(row: FlowActiveRow) => setActiveRow(row)}
               docCount={catalogLoading ? undefined : projectFiltered.length}
+              pending={catalogLoading}
               projectAliasNo={docsHealth.data?.project_alias_no}
             />
-            {docsHealth.status === 'ready' && docsHealth.data ? <DocsHealthCleanup data={docsHealth.data} /> : null}
+            {docsHealth.status === 'unreadable' ? null : <DocsHealthCleanup data={docsHealth.data} />}
           </div>
           {detailDocId !== null ? (
             <aside className="dh-detail-dock" aria-label={tx('ui:docs-health.section.aria')} tabIndex={-1} ref={detailDockRef}>
@@ -768,6 +769,7 @@ export function MetaDocsLayout(): ReactElement {
                 tokens={detailTokens}
                 project={selectedProject}
                 dateRange={flowRange}
+                rangeName={rangeKey(activeRange)}
                 onClose={closeHealthDoc}
                 onOpenDoc={openHealthDocById}
                 renderFlow={(row) => (
@@ -812,9 +814,11 @@ export const DOCK_MIN_BODY_PX = 960;
 /** 요소 폭이 min 보다 좁은가 — ResizeObserver 로 잰다. 잴 수 없으면(테스트 환경 등) false(CSS 의 화면 폭 기준이 대신한다). */
 function useNarrowerThan(ref: { current: HTMLElement | null }, min: number): boolean {
   const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
+  // 그리기 전에 한 번 잰다 — 뒤에 재면 상세가 옆에 붙었다가 서랍으로 바뀌는 모습이 보인다.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    setNarrow(el.clientWidth > 0 && el.clientWidth < min);
     const ro = new ResizeObserver(([entry]) => {
       const w = entry?.contentRect.width ?? el.clientWidth;
       setNarrow(w > 0 && w < min);

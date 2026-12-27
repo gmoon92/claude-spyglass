@@ -7,7 +7,7 @@
  *  #4 스크롤하면 sticky 표 머리가 sticky 필터 띠 밑에 깔렸다 → 필터 띠를 sticky 에서 빼고 표 머리를 top 0 에.
  * 살릴 것: 빌트인 행(id 없음) 기본 커서·툴팁(7baa003e).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -21,6 +21,11 @@ import { parseDocsHealth } from '../../../lib/docs-health-api';
 import { mergedData } from '../../../test-support/docs-health-fixture';
 import { DocsHealthDetail } from '../../docs-health/DocsHealthDetail';
 import { LANGS, msg } from '../../../test-support/locales';
+
+// 판정 사례를 주지 않는 서버(404) — 5.0 판정 칸을 그린다. 응답 전에는 본문이 스켈레톤이다(docs-health-frame.test).
+vi.mock('../../docs-health/judge/use-doc-cases', () => ({
+  useDocCases: () => ({ status: 'unavailable', data: null, done: null, failed: false, busy: false, judge: () => {}, undo: () => {}, reload: () => {}, revision: 0 }),
+}));
 
 const T = new Date(2026, 10, 24, 23, 18).getTime();
 const rows: MetaDocRow[] = [

@@ -17,6 +17,7 @@
  * 호출 흐름: DocsHealthDetail → useDocCases(docId, query) → JudgeCard·HitRate51·Suggest51·JudgedLog
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { putView, readView, viewKey } from '../../../stores/view-store';
 import type { DocsHealthQuery } from '../../../lib/docs-health-api';
 import { deleteVerdict, fetchDocCases, saveVerdict, type DocCases, type DocRead, type Verdict } from '../../../lib/docs-health-cases-api';
 
@@ -42,10 +43,16 @@ export interface DocCasesState {
 }
 
 /** enabled=false 면 읽지 않고 loading 으로 둔다(문서 건강 본 응답이 와서 기간을 알기 전). */
-export function useDocCases(docId: number, query: DocsHealthQuery, enabled = true): DocCasesState {
+export function useDocCases(docId: number, query: DocsHealthQuery, enabled = true, rangeName?: string): DocCasesState {
   const { from, to, project } = query;
   const key = JSON.stringify([docId, from ?? null, to ?? null, project ?? null]);
-  const [state, setState] = useState<{ key: string; status: DocCasesStatus; data: DocCases | null }>({ key, status: 'loading', data: null });
+  const view = viewKey('doc-cases', docId, rangeName ?? `${from}-${to}`, project);
+  /** 같은 조건의 지난 값이 있으면 그것부터 — 문서를 다시 열 때 카드가 비었다 차지 않는다. */
+  const initial = (): { key: string; status: DocCasesStatus; data: DocCases | null } => {
+    const kept = readView(view)?.value as DocCases | undefined;
+    return kept ? { key, status: 'ready', data: kept } : { key, status: 'loading', data: null };
+  };
+  const [state, setState] = useState(initial);
   const [nonce, setNonce] = useState(0);
   // 띠·실패는 그 판정을 남긴 문서의 것 — 저장이 끝나기 전에 다른 문서로 옮기면 거기에 띄우지 않는다(되돌리기가 엉뚱한 문서를 지웠다).
   const [doneAt, setDone] = useState<{ docId: number; turnId: string; verdict: Verdict } | null>(null);
@@ -60,7 +67,7 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setState((prev) => (prev.key === key ? prev : { key, status: 'loading', data: null }));
+    setState((prev) => (prev.key === key ? prev : initial()));
     if (!enabled) return undefined;
     const ctrl = new AbortController();
     const show = (r: DocRead<DocCases>): void => {
@@ -76,6 +83,11 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
     void fetchDocCases(docId, { from, to, project }, ctrl.signal, (data) => show({ kind: 'ready', data })).then(show);
     return () => ctrl.abort();
   }, [key, nonce, docId, from, to, project, enabled]);
+
+  // 화면에 있는 값을 그대로 둔다 — 방금 판정해 뺀 사례가 다시 열 때 대기에 되살아나지 않는다.
+  useEffect(() => {
+    if (state.key === key && state.status === 'ready' && state.data) putView(view, state.data);
+  }, [state, key, view]);
 
   // 다른 문서로 옮기면 띠·실패 표시를 지운다.
   useEffect(() => {
@@ -126,7 +138,7 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
     });
   }, [done, docId, reload]);
 
-  const current = state.key === key ? state : { status: 'loading' as const, data: null };
+  const current = state.key === key ? state : initial();
   dataRef.current = current.data;
   return { status: current.status, data: current.data, done, failed, busy, judge, undo, reload, revision: nonce };
 }

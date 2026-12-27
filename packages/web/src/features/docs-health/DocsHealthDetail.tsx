@@ -15,7 +15,7 @@
  *
  * 의존성: react-router-dom(Link), react-i18next, lib/docs-health-api(타입), ./doc-detail-model, ./parts, app/browse-route(sessionTurnPath).
  */
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { Link } from 'react-router-dom';
@@ -31,8 +31,9 @@ import { HitRate51 } from './judge/HitRate51';
 import { InterruptCount } from './interrupt-count';
 import { JudgeCard, JudgedLog } from './judge/JudgeCard';
 import { buildDescRequest, buildImproveRequest, Suggest51, useMasker } from './judge/Suggest51';
-import { DocEffectLine, DocEffectSection, useDocEffect } from './judge/DocEffect';
-import { ProjectCompare } from './ProjectCompare';
+import { DocEffectLine, DocEffectSection, useDocEffect, type DocEffectState } from './judge/DocEffect';
+import { ProjectCompare, useDocProjects } from './ProjectCompare';
+import { SkText } from './SkText';
 import { buildDocDetail, type DocDetailModel } from './doc-detail-model';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, ManualOnlyTag, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
@@ -40,6 +41,9 @@ import { useDocsHealthPeriodLabel } from './period-label';
 const FIRST_TURNS = 5;
 
 type Tab = 'evidence' | 'flow';
+
+/** 판정 사례가 온 뒤 효과·프로젝트 비교를 더 기다리는 시간. 넘으면 있는 것부터 보인다(느린 조회 하나가 판정 카드를 막지 않게). */
+export const EXTRAS_WAIT_MS = 1_000;
 
 export interface DocsHealthDetailProps {
   /** useDocsHealth 결과. 아직 없으면 null(불러오는 중). 읽지 못함은 본 화면이 그린다. */
@@ -63,9 +67,11 @@ export interface DocsHealthDetailProps {
    * range.to 는 개요를 다시 계산할 때마다 바뀌어 판정하던 카드가 사라지고, 서버도 같은 계산을 따로 한 번 더 한다.
    */
   dateRange: Pick<DocsHealthQuery, 'from' | 'to'>;
+  /** 기간의 이름(app/compute-range rangeKey) — 다시 열 때 지난 값을 찾는 열쇠. */
+  rangeName?: string;
 }
 
-export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, tokens = null, project = null, dateRange }: DocsHealthDetailProps): ReactElement {
+export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, tokens = null, project = null, dateRange, rangeName }: DocsHealthDetailProps): ReactElement {
   const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>('evidence');
@@ -73,7 +79,17 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
   const [logOpen, setLogOpen] = useState(false);
   const query: DocsHealthQuery = { from: dateRange.from, to: dateRange.to, project };
   // 5.1 판정 사례 — 본 응답이 온 뒤에 읽는다(같은 계산을 쓴다). 서버에 없으면(404) 5.0 순서로 그린다.
-  const cases = useDocCases(docId, query, data !== null);
+  const cases = useDocCases(docId, query, data !== null, rangeName);
+  const m = data ? buildDocDetail(data, docId) : null;
+  // 효과·프로젝트 비교는 판정 사례와 나란히 읽는다 — 뒤에 이어 읽으면 다 그린 칸 사이로 하나씩 끼어들어 아래가 밀린다.
+  const extras = m !== null && !isUnused(m);
+  const effect = useDocEffect(docId, project, extras);
+  const projects = useDocProjects(docId, query, { revision: cases.revision, enabled: extras, rangeName });
+  const bodyReady = useBodyReady(
+    JSON.stringify([docId, rangeName ?? [query.from, query.to], project]),
+    cases.status !== 'loading',
+    !extras || cases.status !== 'ready' || (effect.status !== 'loading' && projects !== null),
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
@@ -90,12 +106,20 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
   if (!data) {
     return (
       <aside className="dhd-panel" aria-busy="true" aria-label={t('ui:docs-health.detail.loading')}>
-        <header className="dhd-head">{closeBtn}</header>
-        <div className="dhd-skel"><span /><span /><span /><span /></div>
+        <header className="dhd-head">
+          <div className="dhd-title"><h2><SkText chars={24} /></h2></div>
+          {closeBtn}
+          <div className="dhd-path"><SkText chars={36} /></div>
+        </header>
+        {renderFlow ? (
+          <nav className="dhd-tabs" aria-hidden="true">
+            {(['evidence', 'flow'] as const).map((k) => <button key={k} type="button" disabled>{t(TAB_KEY[k])}</button>)}
+          </nav>
+        ) : null}
+        <BodySkeleton />
       </aside>
     );
   }
-  const m = buildDocDetail(data, docId);
   if (!m) {
     return (
       <aside className="dhd-panel">
@@ -133,14 +157,15 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
           ))}
         </nav>
       ) : null}
+      {!bodyReady && !(flow && tab === 'flow') ? <BodySkeleton label={t('ui:docs-health.detail.loading')} /> : (
       <div className="dhd-body" role={flow ? 'tabpanel' : undefined}>
         {flow && tab === 'flow' ? flow : (
           <>
             {cases.status === 'ready' && cases.data && !isUnused(m) ? (
               // 5.1 순서(시안, 데이터 중요도): 히트율 → 판정 카드 → 넣을 말 → 효과 → 근거 → 규칙 출처 → 판정 기록 → 정보.
-              <Evidence51 m={m} data={data} docId={docId} query={query} cases={cases} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
+              <Evidence51 m={m} data={data} cases={cases} effect={effect} projects={projects} path={path} logOpen={logOpen} setLogOpen={setLogOpen} />
             ) : (
-              // 5.1 응답 전·옛 서버(404)·읽지 못함은 5.0 판정 칸 — 5.1 칸이 오면 같은 자리를 바꾼다(빈 자리로 깜박이지 않게).
+              // 옛 서버(404)·읽지 못함·정리 후보는 5.0 판정 칸. 응답 전에는 본문 스켈레톤이라 여기 오지 않는다(5.0 칸이 5.1 칸으로 바뀌지 않게).
               <Verdict m={m} data={data} />
             )}
             <Evidence m={m} showAll={showAll} onToggle={() => setShowAll((v) => !v)} />
@@ -152,7 +177,51 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
           </>
         )}
       </div>
+      )}
     </aside>
+  );
+}
+
+/**
+ * 본문을 한 번에 보일 때인가 — 판정 사례가 오고, 효과·프로젝트 비교까지 왔거나 EXTRAS_WAIT_MS 가 지났을 때.
+ * 한 번 보인 문서(key)는 다시 읽는 동안에도, 닫았다 다시 열어도(판정 사례의 지난 값이 있으면) 스켈레톤으로 돌아가지 않는다.
+ */
+function useBodyReady(key: string, casesSettled: boolean, extrasSettled: boolean): boolean {
+  const opened = useRef<{ key: string; shown: boolean } | null>(null);
+  // 여는 첫 그림에 이미 사례가 있으면 지난 값이다 — 효과가 없는 서버(404)는 지난 값이 남지 않아 그것까지 기다리면 다시 비어 보인다.
+  if (opened.current?.key !== key) opened.current = { key, shown: casesSettled };
+  const [waitedKey, setWaitedKey] = useState<string | null>(null);
+  const waiting = casesSettled && !extrasSettled;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const id = setTimeout(() => setWaitedKey(key), EXTRAS_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [key, waiting]);
+  const ready = opened.current.shown || (casesSettled && (extrasSettled || waitedKey === key));
+  useEffect(() => { if (ready) opened.current = { key, shown: true }; }, [ready, key]);
+  return ready;
+}
+
+/** 본문 스켈레톤 — 진짜 칸과 같은 클래스로 비율·여섯 칸·카드·근거 줄을 그리고, 패널 높이까지 채운다(넘치면 자른다). */
+function BodySkeleton({ label }: { label?: string }): ReactElement {
+  const cell = (k: number): ReactElement => <div key={k}><dt><SkText chars={8} /></dt><dd><SkText chars={3} /></dd></div>;
+  return (
+    <div className="dhd-body dhd-body-skel" role={label ? 'status' : undefined} aria-busy="true" aria-label={label}>
+      <section className="dhd-sec">
+        <div className="dhd-verdict"><span><SkText chars={14} /></span><strong><SkText chars={4} /></strong><p><SkText chars={24} /></p></div>
+        <dl className="dhd-counts dhd-counts-3">{[0, 1, 2].map(cell)}</dl>
+        <dl className="dhd-counts dhd-counts-3">{[0, 1, 2].map(cell)}</dl>
+        <p className="dhd-scope"><SkText chars={18} /></p>
+      </section>
+      <section className="dhd-sec">
+        <h3><SkText chars={20} /></h3>
+        <span className="sk sk-block sk-block--lg" aria-hidden="true" />
+      </section>
+      <section className="dhd-sec">
+        <h3><SkText chars={16} /></h3>
+        {Array.from({ length: 12 }, (_, i) => <span key={i} className="sk sk-block sk-block--sm" aria-hidden="true" />)}
+      </section>
+    </div>
   );
 }
 
@@ -166,19 +235,19 @@ function isUnused(m: DocDetailModel): boolean {
  * 효과는 한 번 읽어 두 자리에 나눈다: 표본 부족·기다림은 제때 불림 칸 맨 아래 한 줄, 비교가 되면 넣을 말 다음 절(시안 rel=5.1).
  * 프로젝트 비교는 문서 하나 단위 API(/docs/:id/projects)라 효과 다음에 둔다.
  */
-function Evidence51({ m, data, docId, query, cases, path, logOpen, setLogOpen }: {
+function Evidence51({ m, data, cases, effect: effectState, projects, path, logOpen, setLogOpen }: {
   m: DocDetailModel;
   data: DocsHealth;
-  docId: number;
-  query: DocsHealthQuery;
   cases: ReturnType<typeof useDocCases>;
+  effect: DocEffectState;
+  projects: ReturnType<typeof useDocProjects>;
   path: string | null;
   logOpen: boolean;
   setLogOpen: (open: boolean) => void;
 }): ReactElement | null {
   const { t } = useTranslation();
   const masker = useMasker();
-  const effect = useDocEffect(docId, query.project ?? null).data;
+  const effect = effectState.data;
   const days = Math.max(1, Math.round((data.range.to - data.range.from) / 86_400_000));
   const period = useDocsHealthPeriodLabel(days, 'ui:docs-health.detail.period');
   const c = cases.data;
@@ -212,7 +281,7 @@ function Evidence51({ m, data, docId, query, cases, path, logOpen, setLogOpen }:
       />
       <Suggest51 cases={c} request={request} onToJudge={() => scrollTo('dhd-judge')} />
       {effect ? <DocEffectSection effect={effect} /> : null}
-      <ProjectCompare docId={docId} docName={m.row.name} query={query} aliasNos={data.project_alias_no ?? {}} revision={cases.revision} />
+      <ProjectCompare read={projects} docName={m.row.name} aliasNos={data.project_alias_no ?? {}} />
     </>
   );
 }

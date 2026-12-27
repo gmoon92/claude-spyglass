@@ -620,6 +620,8 @@ button.fl-top-row:hover { background: var(--l3-raised); }
 .fl-turns { list-style: none; margin: 0; padding: 0; }
 .fl-turns li + li { border-top: 1px solid var(--edge); }
 .fl-turns a { display: grid; grid-template-columns: 220px minmax(0,1fr) minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; color: var(--text-2); font-size: var(--fs-small); }
+.fl-turn-skel { display: block; padding: 8px 12px; font-size: var(--fs-small); }
+.fl-turns.compact .fl-turn-skel { min-height: 72px; }
 .fl-turns a:hover { background: var(--l3-raised); }
 .fl-turn-meta { display: flex; align-items: center; gap: 8px; color: var(--text-3); white-space: nowrap; }
 .fl-turn-ask { color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -631,6 +633,8 @@ button.fl-top-row:hover { background: var(--l3-raised); }
 .fl-more { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px 4px 12px; border-top: 1px solid var(--edge); color: var(--text-3); font-size: var(--fs-small); }
 
 /* 상태 */
+.fl-skel { display: grid; gap: 12px; }
+.fl-skel-graph { display: block; height: 260px; margin: 0 16px; }
 .fl-state { display: flex; gap: 12px; padding: 16px; }
 .fl-state[aria-busy] { display: grid; gap: 8px; }
 .fl-state > .icon { margin-top: 2px; flex: none; }

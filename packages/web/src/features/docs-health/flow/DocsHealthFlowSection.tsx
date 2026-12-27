@@ -21,6 +21,9 @@ import type { FlowDocKind, FlowDocRef } from '../../../lib/docs-health-flow-api'
 import { ShellIcon } from '../../../app/shell/ShellIcon';
 import { DocsFlowView } from './DocsFlowView';
 import { pickCenter, sameDoc } from './flow-model';
+import { viewKey } from '../../../stores/view-store';
+import { useFrameHeight } from '../frame-height';
+import { SkText } from '../SkText';
 import { EVIDENCE_ALL, EVIDENCE_FIRST, useDocsFlow, useFlowEvidence } from './use-docs-flow';
 
 export interface DocsHealthFlowSectionProps {
@@ -37,12 +40,17 @@ export interface DocsHealthFlowSectionProps {
   docCount?: number;
   /** 가리기 별칭 번호(/api/docs-health project_alias_no) — 근거 턴 프로젝트 이름을 '프로젝트 n' 으로. */
   projectAliasNo?: Record<string, number>;
+  /** 가운데 문서를 고를 표를 아직 읽는 중 — 그동안 스켈레톤을 둔다(가운데가 정해지며 그래프가 두 번 그려지지 않게). */
+  pending?: boolean;
 }
 
 /** 문서 건강 문서 행(id·kind·name) → 가운데 행. 본 화면과 상세가 같이 쓴다. */
 export function flowRowOfDoc(doc: { id: number | null; kind: string; name: string }): FlowActiveRow {
   return { type: doc.kind, name: doc.name, id: doc.id };
 }
+
+/** 읽는 동안 그리는 상위 흐름 줄 수. */
+const SKELETON_ROWS = 5;
 
 const KINDS = new Set(['skill', 'agent', 'command']);
 function refOf(row: FlowActiveRow | null): FlowDocRef | null {
@@ -59,6 +67,7 @@ export function DocsHealthFlowSection({
   variant = 'section',
   docCount,
   projectAliasNo,
+  pending = false,
 }: DocsHealthFlowSectionProps): ReactElement | null {
   const { t } = useTranslation();
   const compact = variant === 'panel';
@@ -79,11 +88,14 @@ export function DocsHealthFlowSection({
   useEffect(() => setEvidenceLimit(EVIDENCE_FIRST), [selectedKey]);
   const evidence = useFlowEvidence(selectedKey, query, evidenceLimit);
 
+  const loading = flow.status === 'loading' || (pending && flow.status === 'ready');
+  const [hostRef, hostHeight] = useFrameHeight<HTMLDivElement>(`flow-${variant}|${viewKey('', rangeName, project)}`, flow.status === 'ready' && !loading);
+
   if (docCount === 0 || flow.status === 'unavailable') return null;
 
   let body: ReactElement;
-  if (flow.status === 'loading') {
-    body = <div className="fl-state" aria-busy="true"><span className="skeleton skeleton--wide" /><span className="skeleton" /><span className="skeleton skeleton--short" /></div>;
+  if (loading) {
+    body = <FlowSkeleton compact={compact} />;
   } else if (flow.status === 'unreadable' || !flow.data) {
     body = (
       <div className="fl-state" role="alert">
@@ -128,7 +140,8 @@ export function DocsHealthFlowSection({
     }
   }
 
-  if (compact) return <div className="dh-flow dh-flow--panel fl-host compact">{body}</div>;
+  const frame = loading && hostHeight ? { height: hostHeight, overflow: 'hidden' } : undefined;
+  if (compact) return <div ref={hostRef} className="dh-flow dh-flow--panel fl-host compact" style={frame}>{body}</div>;
 
   return (
     <section className="surface dh-flow" aria-label={t('ui:docs-health.flow.title')}>
@@ -137,7 +150,27 @@ export function DocsHealthFlowSection({
         <h3>{t('ui:docs-health.flow.title')}</h3>
         <span className="dh-flow-hint">{t('ui:docs-health.flow.hint')}</span>
       </header>
-      <div className="fl-host">{body}</div>
+      <div ref={hostRef} className="fl-host" style={frame}>{body}</div>
     </section>
+  );
+}
+
+/** 상위 흐름 다섯 줄과 그래프 자리 — 진짜 줄과 같은 클래스라 줄 높이가 같다. */
+function FlowSkeleton({ compact }: { compact: boolean }): ReactElement {
+  return (
+    <div className="fl-skel" aria-busy="true">
+      <div className={`fl-top${compact ? ' compact' : ''}`}>
+        {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+          <div className="fl-top-row" key={i}>
+            <span />
+            <span className="fl-sent"><SkText chars={compact ? 24 : 40} /></span>
+            <span className="fl-count"><SkText chars={3} /></span>
+            <span><SkText chars={3} /></span>
+            <span className="fl-rel"><SkText chars={10} /></span>
+          </div>
+        ))}
+      </div>
+      <span className="sk fl-skel-graph" aria-hidden="true" />
+    </div>
   );
 }

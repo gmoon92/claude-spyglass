@@ -19,6 +19,8 @@ import { sessionTurnPath } from '../../../app/browse-route';
 import { fmtDayTime } from '../../../lib/formatters';
 import { ShellIcon, type ShellIconName } from '../../../app/shell/ShellIcon';
 import { DH_MASK_CLASS } from '../parts';
+import { SkText } from '../SkText';
+import { EVIDENCE_FIRST } from './use-docs-flow';
 import { linesAround, sameDoc, strokeWidth, type FlowLine } from './flow-model';
 
 /** 앞·뒤 칸에 그리는 문서 수(본 화면) — 나머지는 "외 n개". 패널은 2. */
@@ -329,7 +331,11 @@ function EvidenceList({ edge, other, compact, evidence, onClose, onRecenter, onM
       ) : evidence.status === 'unreadable' ? (
         <p className="fl-hint"><ShellIcon name="error" />{t('ui:docs-health.flow.ev-fail')}</p>
       ) : (
-        <div className="fl-state" aria-busy="true"><span className="skeleton skeleton--wide" /><span className="skeleton" /></div>
+        <ol className={`fl-turns${compact ? ' compact' : ''}`} aria-busy="true">
+          {Array.from({ length: Math.min(EVIDENCE_FIRST, Math.max(1, edge.turns + edge.guided + edge.manual)) }, (_, i) => (
+            <li key={i}><span className="fl-turn-skel"><SkText chars={24} /></span></li>
+          ))}
+        </ol>
       )}
       {data && total > data.turns.length ? (
         <footer className="fl-more">

@@ -5,7 +5,7 @@
  *   - 찾는 명령(규칙에서 뽑은 일반 명령)은 보이고, 근거 턴의 실제 명령 원문은 가림
  *   - 툴팁(data-tip·title)에 규칙 문장·원래 프로젝트 이름이 남지 않는다
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -14,6 +14,11 @@ import { mergedData } from '../../../test-support/docs-health-fixture';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { DocsHealthDetail } from '../DocsHealthDetail';
 import { DocsHealthOverview } from '../DocsHealthOverview';
+
+// 판정 사례를 주지 않는 서버(404) — 5.0 판정 칸을 그린다. 응답 전에는 본문이 스켈레톤이다(docs-health-frame.test).
+vi.mock('../judge/use-doc-cases', () => ({
+  useDocCases: () => ({ status: 'unavailable', data: null, done: null, failed: false, busy: false, judge: () => {}, undo: () => {}, reload: () => {}, revision: 0 }),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

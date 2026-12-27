@@ -11,7 +11,9 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { COMPUTING_GIVE_UP_MS } from '../../../lib/docs-health-api';
-import { ProjectCompare } from '../ProjectCompare';
+import { ProjectCompare, useDocProjects } from '../ProjectCompare';
+import type { DocsHealthQuery } from '../../../lib/docs-health-api';
+import { useViewStore } from '../../../stores/view-store';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -25,9 +27,15 @@ const ROWS = [
 const ok = (data: unknown) => new Response(JSON.stringify({ success: true, data }), { status: 200 });
 const flush = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 
+/** 화면과 같이 조회 훅과 표를 잇는다(DocsHealthDetail 이 하는 일). */
+function Compare({ docId, query, revision, ...rest }: { docId: number; query: DocsHealthQuery; revision?: number; docName: string; aliasNos?: Record<string, number> }): ReactElement | null {
+  return <ProjectCompare read={useDocProjects(docId, query, { revision })} {...rest} />;
+}
+
 let container: HTMLElement;
 let root: Root;
 beforeEach(() => {
+  useViewStore.setState({ views: new Map() });
   globalThis.__setTestT?.((key, vars) => (vars ? `${key}(${Object.entries(vars).map(([k, v]) => `${k}=${String(v)}`).join(',')})` : key));
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -51,7 +59,7 @@ const cells = () => [...container.querySelectorAll('tbody tr:not(.dhd-compare-no
 
 describe('ProjectCompare', () => {
   it('프로젝트마다 불린 턴·놓침·비율·규칙, 분모 10 미만은 사례 n/10, 0 은 사례 없음', async () => {
-    const fetchMock = await mount(<ProjectCompare docId={11} docName="commit" query={{ from: 1, to: 2, project: null }} />);
+    const fetchMock = await mount(<Compare docId={11} docName="commit" query={{ from: 1, to: 2, project: null }} />);
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/docs-health/docs/11/projects?from=1&to=2');
     expect(cells()).toEqual([
       ['hub', '39', '5', '89%', 'ui:docs-health.projects.rule-yes'],
@@ -63,13 +71,13 @@ describe('ProjectCompare', () => {
   });
 
   it('비율에 문턱 색을 칠하지 않는다(K10)', async () => {
-    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />);
+    await mount(<Compare docId={11} docName="commit" query={{ project: null }} />);
     const html = container.innerHTML;
     expect(html).not.toMatch(/danger|warning|good|data-tone/);
   });
 
   it('규칙이 있는 프로젝트와 없는 프로젝트가 섞이면 없는 쪽마다 한 줄', async () => {
-    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />);
+    await mount(<Compare docId={11} docName="commit" query={{ project: null }} />);
     const notes = [...container.querySelectorAll('.dhd-compare-note')].map((e) => e.textContent);
     expect(notes).toEqual([
       'ui:docs-health.projects.no-rule-note(project=toy,name=commit)',
@@ -78,20 +86,20 @@ describe('ProjectCompare', () => {
   });
 
   it('규칙 파일을 읽지 못한 프로젝트는 「없음」이 아니라 「읽지 못함」이고, 없다는 줄을 붙이지 않는다', async () => {
-    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />, [row('hub', 3, 0, 0, 0, true), row('toy', 1, 0, 0, 0, null), row('blog', 1, 0, 0, 0, false)]);
+    await mount(<Compare docId={11} docName="commit" query={{ project: null }} />, [row('hub', 3, 0, 0, 0, true), row('toy', 1, 0, 0, 0, null), row('blog', 1, 0, 0, 0, false)]);
     expect(cells().map((c) => c[4])).toEqual(['ui:docs-health.projects.rule-yes', 'ui:docs-health.projects.rule-unread', 'ui:docs-health.projects.rule-no']);
     expect(container.querySelector('[data-tip="ui:docs-health.projects.rule-unread-tip"]')).not.toBeNull();
     expect([...container.querySelectorAll('.dhd-compare-note')].map((e) => e.textContent)).toEqual(['ui:docs-health.projects.no-rule-note(project=blog,name=commit)']);
   });
 
   it('모두 규칙이 없으면 한 줄을 붙이지 않는다', async () => {
-    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />, [row('hub', 3, 0, 0, 1, false), row('toy', 1, 0, 0, 0, false)]);
+    await mount(<Compare docId={11} docName="commit" query={{ project: null }} />, [row('hub', 3, 0, 0, 1, false), row('toy', 1, 0, 0, 0, false)]);
     expect(container.querySelectorAll('.dhd-compare-note')).toHaveLength(0);
   });
 
   it('가리는 중이면 프로젝트 이름은 별칭이고 툴팁·문장에도 원래 이름이 없다', async () => {
     act(() => setPrivacyMask(true));
-    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} aliasNos={{ hub: 1, toy: 2 }} />);
+    await mount(<Compare docId={11} docName="commit" query={{ project: null }} aliasNos={{ hub: 1, toy: 2 }} />);
     const names = cells().map((c) => c[0]);
     expect(names).toEqual(['ui:privacy.project(n=1)', 'ui:privacy.project(n=2)', 'ui:privacy.content']);
     const all = `${container.textContent}\n${[...container.querySelectorAll('[data-tip],[title]')].map((e) => `${e.getAttribute('data-tip')} ${e.getAttribute('title')}`).join('\n')}`;
@@ -100,15 +108,15 @@ describe('ProjectCompare', () => {
   });
 
   it('프로젝트가 하나뿐이면 표 대신 한 줄', async () => {
-    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />, [row('hub', 3, 0, 0, 1, true)]);
+    await mount(<Compare docId={11} docName="commit" query={{ project: null }} />, [row('hub', 3, 0, 0, 1, true)]);
     expect(container.querySelector('table')).toBeNull();
     expect(container.textContent).toContain('ui:docs-health.projects.single');
   });
 
   it('이 기능이 없는 옛 서버(404)면 아무것도 그리지 않고, 읽지 못하면 한 줄', async () => {
-    await mount(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />, null, 404);
+    await mount(<Compare docId={11} docName="commit" query={{ project: null }} />, null, 404);
     expect(container.innerHTML).toBe('');
-    await mount(<ProjectCompare docId={12} docName="commit" query={{ project: null }} />, null, 500);
+    await mount(<Compare docId={12} docName="commit" query={{ project: null }} />, null, 500);
     expect(container.textContent).toContain('ui:docs-health.projects.unreadable');
   });
 
@@ -123,7 +131,7 @@ describe('ProjectCompare', () => {
     async function show(...steps: Array<{ status: number; body: unknown }>) {
       const f = vi.fn(async () => { const s = steps[Math.min(f.mock.calls.length, steps.length) - 1]!; return new Response(JSON.stringify(s.body), { status: s.status }); });
       vi.stubGlobal('fetch', f);
-      act(() => root.render(<ProjectCompare docId={11} docName="commit" query={{ project: null }} />));
+      act(() => root.render(<Compare docId={11} docName="commit" query={{ project: null }} />));
       await advance(0);
       return f;
     }
@@ -152,6 +160,7 @@ describe('ProjectCompare', () => {
       await advance(5_000);
       expect(hubCalled()).toBe('20');
       act(() => root.render(<div />));
+      act(() => useViewStore.setState({ views: new Map() })); // 받은 적이 없는 때
       await show(failed);
       expect(container.textContent).toContain('ui:docs-health.projects.unreadable');
     });
