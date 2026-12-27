@@ -36,6 +36,7 @@ import {
 } from '@spyglass/storage';
 import {
   startGraphSyncWorker,
+  pauseGraphSyncWorker,
   stopGraphSyncWorker,
 } from '@spyglass/storage-graph';
 import { clearDiagLogs, getDiagLogDir, logDiagStatus } from '../diag-log';
@@ -345,6 +346,7 @@ export function startServer(options: {
  *     (SSE 분석 → DB persist → broadcast)가 남아 있으면 deadline 내에서 대기.
  *     server.stop()은 client 응답만 보장하므로, clone reader의 분석 IIFE는 별도 추적 필요.
  *  6. DB close — IIFE persist까지 끝난 뒤에만 안전.
+ *  7. 그래프 close — 네이티브가 닫다가 프로세스를 죽일 수 있어 맨 뒤.
  *
  * 호출자: daemon.gracefulShutdown. deadline guard는 호출자에서 관리하므로
  * 여기서는 awaitInFlight에 timeout만 전달하고 hang 방지에 집중.
@@ -362,13 +364,8 @@ export async function stopServer(): Promise<void> {
   getReadRunner()?.stop();
   stopUsageSync?.();
   stopUsageSync = null;
-  // Graph sync worker — DB close 전에 setInterval/Ladybug connection 정리.
-  //   timer 가 살아있으면 DB close 후에도 tick 이 발화해 nullDB 참조 위험.
-  try {
-    stopGraphSyncWorker();
-  } catch (e) {
-    console.warn('[Server] graph sync worker stop error:', e);
-  }
+  // 그래프 동기화는 새 tick 만 멈춘다 — timer 가 살아 있으면 DB close 뒤에도 발화한다. 그래프는 맨 뒤(7)에서 닫는다.
+  pauseGraphSyncWorker();
 
   // 2. SSE 종료 신호 + 짧은 grace
   try {
@@ -423,6 +420,13 @@ export async function stopServer(): Promise<void> {
   setReadRunner(null);
   setAnswerCache(null);
   docsHealthRunner = null;
+
+  // 7. 그래프 close — 쓰기가 막힌 디스크에서는 네이티브가 닫다가 프로세스를 죽인다. 응답과 DB 를 모두 마친 뒤에 닫는다.
+  try {
+    stopGraphSyncWorker();
+  } catch (e) {
+    console.warn('[Server] graph sync worker stop error:', e);
+  }
 }
 
 /**

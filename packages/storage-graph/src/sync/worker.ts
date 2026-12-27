@@ -137,16 +137,20 @@ export function startGraphSyncWorker(): void {
   }, TICK_INTERVAL_MS);
 }
 
+/** 새 tick 만 멈춘다. 그래프는 열어 둔다 — 서버를 끌 때는 SQLite 를 닫은 뒤 stopGraphSyncWorker 로 닫는다. 멱등. */
+export function pauseGraphSyncWorker(): void {
+  if (timer === null) return;
+  clearInterval(timer);
+  timer = null;
+}
+
 /**
  * server shutdown hook 에서 호출. 멱등.
  * 디스크가 모자라면 그래프를 닫지 않고 둔다 — 닫다가 프로세스가 죽으면 그 뒤의 종료 단계(SQLite 닫기 등)를 하지 못한다(lowDiskReason).
  *   합치지 못한 기록은 WAL 에 남아 다음에 열 때 다시 적용된다.
  */
 export function stopGraphSyncWorker(): void {
-  if (timer !== null) {
-    clearInterval(timer);
-    timer = null;
-  }
+  pauseGraphSyncWorker();
   const lowDisk = lowDiskReason(getGraphDbPath());
   if (lowDisk) {
     console.warn(`[graph-sync] graph left open while stopping: ${lowDisk}`);
