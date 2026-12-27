@@ -66,6 +66,7 @@
 | `routes/docs-health-cases.ts` | `GET /api/docs-health/docs/:docId/cases?from=&to=&project=` — 문서 하나의 판정 대기(설명 매칭 놓침 후보·넓은 규칙 사례, 최대 5)·판정 기록·히트율 구성(`rate`, 개요 `docs[].rate` 와 같은 정의). 후보는 문서 건강 계산(Worker, 5분 캐시)에서 이 Mac 안 낱말·글자 조각 겹침으로 고르고 저장하지 않는다. 판정은 매 요청 읽음 |
 | `routes/docs-health-verdicts.ts` | `POST /api/docs-health/verdicts` `{turn_id, doc_id, verdict: yes\|no\|unknown}`, `DELETE ?turn_id=&doc_id=` — 놓침 후보 판정 쓰기·되돌리기(사람 턴 묶음 × 문서, `miss_judgments` 365일). `GET /api/docs-health` 의 `docs[].rate` 가 판정 "맞음" 을 분모에 넣는다 |
 | `routes/docs-health-flow.ts` | `GET /api/docs-health/flow?from=&to=&project=` — 연계 흐름 기간 집계(사람 턴 묶음, 선 child·same·next·co, 손으로 한 실행 K11, 상위 3), `GET /api/docs-health/flow/evidence?key=&limit=` — 선의 근거 묶음과 프롬프트 발췌. 문서 건강과 같은 계산·캐시 |
+| `routes/home.ts` | `GET /api/home/summary?today=<자정 ms>` — 홈 「요청」(최근 30분: 요청 수·P95·오류율)과 「토큰」(오늘) 칸. 칸 이름과 값은 같은 기간의 `/api/dashboard` summary 와 같다 |
 | `routes/system-prompts.ts` | `GET /api/system-prompts`, `/:hash` (lazy fetch) |
 | `routes/meta-docs.ts` | `GET /api/meta-docs`(`?group=name` 이면 (type,name) 당 1행, `source_roots[]`), `GET /api/meta-docs/usage/daily?from=&to=&tz=&project=&kind=&name=`(호출·실패·실패율, `stats_meta_usage_hourly`), `POST /api/meta-docs/refresh` |
 | `routes/graph.ts` | `GET /api/graph/{status,unified-flow}`, `/sessions/:id/initial`, `/turns/:id/{neighbors,path}` |
@@ -79,6 +80,8 @@
 |---|---|---|
 | `stats_session_hourly` (Migration 072) | `proxy_requests` INSERT 트리거 | `/api/stats/sessions/daily`, `/api/sessions/*/summary`, `/api/conversations?fields=summary` |
 | `stats_meta_usage_hourly` (Migration 073) | 호출: `requests` 트리거(pre_tool → tool 확정 시). 실패: `events.ts` 가 `PostToolUseFailure`(Skill/Agent, 중단 제외)를 받을 때 + 서버 기동 시 1회 백필 | `/api/meta-docs/usage/daily` |
+
+**도구 집계용 좁은 사본** — `tool_calls`(Migration 092)는 합계가 아니라 끝난 도구 행(`requests` 의 `event_type='tool'` 등)에서 집계에 쓰는 열만 옮긴 사본이다. 원본이 지워지면 함께 지워진다. `requests` 트리거 3개가 맞추고, 092 이전 행은 서버가 뒤에서 최신부터 채운다(`runtime/tool-calls-sync.ts`). 어디까지 채웠는지는 `metadata.tool_calls_covered_from`(0 = 전부)에 있고, 채우지 않은 기간은 조회가 `requests` 에서 세므로 값은 같다. 하루 한 번 최근 하루와 지난 하루를 원본과 견줘 다르면 고치고, 건수를 `metadata.tool_calls_checked` 에 남긴다. 쓰는 곳: `/api/dashboard`, 도구 탭, `/api/metrics/tool-categories`, `/api/home/summary`.
 
 수치 출처가 다르다: `/api/dashboard` 는 `sessions`·`requests`(훅) 기준, 위 요약 API 는 `proxy_requests`(실제 API 호출) 기준이라 세션·요청 수가 다를 수 있다.
 
