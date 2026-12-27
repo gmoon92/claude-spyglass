@@ -143,6 +143,10 @@ export {
 export { cacheHitRate, rowTokensSql } from './domain/token-math';
 // 사용량(비용 무게)과 오늘 평소 대비 — 4.17 F05(ADR-002). 웹·데스크톱은 받은 값만 그린다.
 export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weight';
+// 모델 호출 표(Migration 094) — 쓰기 Worker 가 뒤에서 채우고 비운다(server runtime/usage-sync.ts).
+export { backfillApiCalls } from './queries/usage/api-calls';
+export { drainRecountQueue } from './queries/usage/recount-queue';
+export { RECOUNT_KINDS } from './queries/usage/recount-kinds';
 export { getUsageToday, getTopUsageSessions, getSessionUsageWeights, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 // 문서 건강(4.17 HR1·HR7) — 문서별 불린 턴·중단, 365일 마지막 호출.
 export { getMetaDocTurnStats, getMetaDocLastCalls, docKey, type DocTurnStats, type DocLastCall, type DocTurnStatsFilter } from './queries/docs-health';

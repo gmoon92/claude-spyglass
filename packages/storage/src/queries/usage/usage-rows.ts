@@ -6,8 +6,7 @@
  * 시작이 없으면 원본이 남아 있는 기간 전체다(합계 표는 더 오래 남지만, 다른 화면의 「전체」와 맞춘다).
  */
 import type { Database } from 'bun:sqlite';
-import { getMetadata } from '../metadata';
-import { API_CALLS_COVERED_KEY, HOUR_MS, resolveCalls, type ApiCall } from './api-calls';
+import { covers, HOUR_MS, resolveCalls, type ApiCall } from './api-calls';
 import type { QueueRow } from './recount-queue';
 
 export interface UsageRow {
@@ -37,11 +36,6 @@ const toUsage = (r: Row): UsageRow => ({
 });
 const fromCall = (c: ApiCall, sign: 1 | -1): UsageRow =>
   toUsage({ session_id: c.session_id, ts: c.ts, model: c.model, calls: sign, i: sign * c.i, o: sign * c.o, cc: sign * c.cc, cr: sign * c.cr, estimated: c.estimated });
-
-function covers(db: Database, fromTs: number): boolean {
-  const covered = getMetadata(db, API_CALLS_COVERED_KEY);
-  return covered !== null && Number(covered) <= fromTs;
-}
 
 /** 아직 비우지 않은 호출의 차이 줄. */
 function pending(db: Database, keep: (c: ApiCall) => boolean): UsageRow[] {

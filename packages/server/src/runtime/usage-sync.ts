@@ -1,0 +1,83 @@
+/**
+ * runtime/usage-sync.ts — 쓰기 Worker(usage-worker.ts)를 띄우고 지키는 쪽과, 그 Worker 가 되풀이하는 한 걸음 (5.3.4)
+ *
+ * Worker 가 죽으면 다시 띄운다. 표시는 DB 에 있어 잃지 않는다. 뜨지 못하는 동안에도 조회의 값은 맞다 — 남은 표시를 원본에서 센다.
+ * 호출 흐름: lifecycle startServer → startUsageSync / stopServer → 돌려받은 함수
+ */
+import type { Database } from 'bun:sqlite';
+import { backfillApiCalls, drainRecountQueue, RECOUNT_KINDS } from '@spyglass/storage';
+import { runtimeWorkerSpec } from './worker-code';
+
+/** 한 번에 세는 표시 수. */
+const DRAIN_ROWS = 100;
+/** 할 일이 더 있을 때 걸음 사이에 쉬는 시간 — 메인 스레드의 저장이 그 사이에 쓴다. */
+const STEP_MS = 50;
+/** 할 일이 없을 때 다시 볼 간격. */
+const IDLE_MS = 400;
+/** 실패한 뒤(쓰기 잠금 등) 다시 할 간격. */
+const RETRY_MS = 5_000;
+/** 죽은 Worker 를 다시 띄우는 간격 — 이어서 죽으면 두 배씩. */
+const RESPAWN_MS = 1_000;
+const RESPAWN_MAX_MS = 60_000;
+
+/** report(무엇, null) = 됐다. */
+type Report = (what: string, err: unknown) => void;
+
+/** 새 표시를 먼저 비우고 지난 기록을 한 걸음 채운다 — 새 기록이 끊이지 않아도 채우기가 나아간다. 다음 걸음까지 쉴 시간을 돌려준다. */
+export function usageStep(db: Database, report: Report): number {
+  let failed = false;
+  const note: Report = (what, err) => {
+    if (err !== null) failed = true;
+    report(what, err);
+  };
+  const drained = drainRecountQueue(db, RECOUNT_KINDS, DRAIN_ROWS, (kind, err) => note(`recount of ${kind}`, err));
+  if (failed) return RETRY_MS;
+  if (drained >= DRAIN_ROWS) return STEP_MS;
+  try {
+    const done = backfillApiCalls(db);
+    note('api_calls backfill', null);
+    return done ? IDLE_MS : STEP_MS;
+  } catch (err) {
+    note('api_calls backfill', err);
+    return RETRY_MS;
+  }
+}
+
+/** Worker 를 띄우고, 멈추는 함수를 돌려준다. */
+export function startUsageSync(dbPath: string): () => void {
+  let worker: Worker | null = null;
+  let ready = false;
+  let stopped = false;
+  let failures = 0;
+
+  const lose = (w: Worker | null, error: string): void => {
+    if (stopped || worker !== w) return;
+    worker = null;
+    const wait = Math.min(RESPAWN_MAX_MS, RESPAWN_MS * 2 ** failures++);
+    console.warn(`[Server] usage worker failed — next start in ${wait / 1000}s: ${error}`);
+    setTimeout(start, wait).unref?.();
+  };
+  const start = (): void => {
+    if (stopped) return;
+    ready = false;
+    runtimeWorkerSpec('usage-worker.ts').then((spec) => {
+      if (stopped) return;
+      const w = new Worker(spec);
+      worker = w;
+      w.onmessage = () => {
+        ready = true;
+        w.postMessage(stopped ? { type: 'close' } : { dbPath });
+      };
+      w.onerror = (event: ErrorEvent) => lose(w, event.message);
+      w.addEventListener('close', () => lose(w, 'worker exited'));
+      (w as unknown as { unref?: () => void }).unref?.(); // Worker 가 서버 종료를 막지 않게
+    }).catch((err: unknown) => lose(null, err instanceof Error ? err.message : String(err)));
+  };
+  start();
+
+  return () => {
+    stopped = true;
+    // 불러오는 중이면 다 불러온 뒤 위의 onmessage 가 닫는다 — 그 전에 끝내면 프로세스째 죽을 수 있다(docs-health/worker-runner.ts stop).
+    if (ready) worker?.postMessage({ type: 'close' });
+  };
+}

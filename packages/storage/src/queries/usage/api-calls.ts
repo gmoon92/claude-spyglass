@@ -200,6 +200,10 @@ export function forgetCallsBefore(db: Database, beforeTs: number): void {
 
 /** 어디까지 채웠나 — 이 시각부터의 호출은 모두 표에 있다(0 = 모두). 그보다 앞은 원본에서 센다. */
 export const API_CALLS_COVERED_KEY = 'api_calls_covered_from';
+export function covers(db: Database, fromTs: number): boolean {
+  const covered = getMetadata(db, API_CALLS_COVERED_KEY);
+  return covered !== null && Number(covered) <= fromTs;
+}
 
 const HAS_TOKENS = `COALESCE(tokens_input, 0) + COALESCE(tokens_output, 0) + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0) > 0`;
 const USAGE_KEY = `'u|' || COALESCE(tokens_input, 0) || '|' || COALESCE(tokens_output, 0) || '|' || COALESCE(cache_creation_tokens, 0) || '|' || COALESCE(cache_read_tokens, 0)`;
@@ -211,10 +215,10 @@ const PROXY_KEY = `COALESCE(NULLIF(api_request_id, ''), 'p|' || id)`;
  * 트리거와 같은 열쇠를 적고 같은 함수로 비운다 — 채우기에만 있는 규칙은 없다.
  */
 export function backfillApiCalls(db: Database, stepRows = 200): boolean {
+  if (covers(db, 0)) return true; // 다 채운 뒤에는 쓰기 잠금을 잡지 않는다
   const step = db.transaction(() => {
     const covered = getMetadata(db, API_CALLS_COVERED_KEY);
     const upper = covered === null ? Number.MAX_SAFE_INTEGER : Number(covered);
-    if (upper <= 0) return true;
     const edge = (table: string): number => (db.query(`SELECT timestamp AS t FROM ${table} WHERE timestamp < ? ORDER BY timestamp DESC LIMIT 1 OFFSET ?`)
       .get(upper, stepRows - 1) as { t: number } | null)?.t ?? 0;
     const lower = Math.max(edge('requests'), edge('proxy_requests'));

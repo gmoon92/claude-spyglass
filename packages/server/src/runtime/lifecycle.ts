@@ -54,6 +54,7 @@ import { setDocsHealthRunner } from '../hit-rate/service';
 import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-runner';
 import { getAnswerCache, setAnswerCache, withLastAnswers } from './answer-cache';
 import { createReadRunner, getReadRunner, setReadRunner } from './read-runner';
+import { startUsageSync } from './usage-sync';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -86,6 +87,7 @@ let docsHealthRunner: WorkerRunner | null = null;
 let stopping = false;
 /** 데스크톱 앱이 띄운 서버의 번들 확인 멈춤 함수(app-bundle-watch.ts) — 그 밖의 서버는 null. */
 let stopBundleWatch: (() => void) | null = null;
+let stopUsageSync: (() => void) | null = null;
 
 /**
  * 서버 시작
@@ -190,6 +192,9 @@ export function startServer(options: {
     const target = db;
     startToolCallsSync(target.instance, () => target === db);
   }
+
+  // Migration 094: 모델 호출 표를 쓰기 Worker 가 채우고, 새 기록의 표시를 비운다.
+  stopUsageSync = startUsageSync(db.getStatus().path);
 
   // Migration 082: 이전 Bash 행의 원문 명령을 배경에서 채운다 — 문서 건강 계산이 행마다 payload 를 읽지 않게. 시작을 막지 않는다.
   {
@@ -355,6 +360,8 @@ export async function stopServer(): Promise<void> {
   //   실행기는 HTTP 가 멈출 때까지 넣어 둔다 — 먼저 빼면 그 사이 온 요청이 메인 스레드에서 계산한다.
   docsHealthRunner?.stop();
   getReadRunner()?.stop();
+  stopUsageSync?.();
+  stopUsageSync = null;
   // Graph sync worker — DB close 전에 setInterval/Ladybug connection 정리.
   //   timer 가 살아있으면 DB close 후에도 tick 이 발화해 nullDB 참조 위험.
   try {

@@ -16,24 +16,29 @@ export interface RecountKind {
   recount: (db: Database, rows: QueueRow[]) => QueueRow[];
 }
 
-/** 종류마다 표시를 limit 개까지 센다. 지운 표시 수를 돌려준다. 한 종류가 실패하면 그 묶음만 되돌리고 나머지는 계속한다. */
-export function drainRecountQueue(db: Database, kinds: RecountKind[], limit = 100): number {
+/**
+ * 종류마다 표시를 limit 개까지 센다. 지운 표시 수를 돌려준다. 한 종류가 실패하면 그 묶음만 되돌리고 나머지는 계속한다.
+ * 종류마다 결과를 report 로 알린다 — 오류, 또는 됐으면 null.
+ */
+export function drainRecountQueue(db: Database, kinds: RecountKind[], limit = 100, report: (kind: string, err: unknown) => void = () => {}): number {
   let done = 0;
   for (const { kind, pick, recount } of kinds) {
+    const choose = (): QueueRow[] => (pick
+      ? pick(db, limit)
+      : db.query('SELECT session_id, item FROM recount_queue WHERE kind = ? LIMIT ?').all(kind, limit) as QueueRow[]);
     const step = db.transaction(() => {
-      const rows = pick
-        ? pick(db, limit)
-        : db.query('SELECT session_id, item FROM recount_queue WHERE kind = ? LIMIT ?').all(kind, limit) as QueueRow[];
-      if (rows.length === 0) return 0;
+      const rows = choose();
       const counted = recount(db, rows);
       const remove = db.query('DELETE FROM recount_queue WHERE kind = ? AND session_id = ? AND item = ?');
       for (const r of counted) remove.run(kind, r.session_id, r.item);
       return counted.length;
     });
     try {
-      done += step.immediate();
+      // 셀 것이 없으면 쓰기 잠금을 잡지 않는다 — 쉬는 동안에도 몇 번씩 부른다.
+      if (choose().length > 0) done += step.immediate();
+      report(kind, null);
     } catch (err) {
-      console.warn(`[usage] recount of ${kind} failed — will retry:`, err);
+      report(kind, err);
     }
   }
   return done;

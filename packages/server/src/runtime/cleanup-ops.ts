@@ -91,7 +91,7 @@ function openForRead(dbPath: string, queryOnly: boolean): Database {
 }
 
 /** 쓰기 연결 — 서버 연결과 같은 PRAGMA(외래 키·busy_timeout 등, storage schema.ts WAL_MODE_PRAGMAS). */
-function openWritable(dbPath: string): Database {
+export function openWritable(dbPath: string): Database {
   const db = new Database(dbPath);
   // connection.ts enableWalMode 와 같은 방식 — 주석을 걷고 문장마다 실행한다.
   for (const pragma of WAL_MODE_PRAGMAS.replace(/--[^\n]*/g, '').split(';').map((p) => p.trim()).filter(Boolean)) {
