@@ -61,6 +61,8 @@ import {
 } from './sheet-logic';
 import { findStatusItem as findItem, requestStatusRefresh, useStatus } from '../../lib/status-api';
 import { useAsyncResource } from './use-settings-diag';
+import { StableFrame } from '../../components/StableFrame';
+import { viewKey } from '../../stores/view-store';
 import { LangSwitcher } from '../../components/LangSwitcher';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 
@@ -245,12 +247,12 @@ export function SettingsSheet({
 
   // 다시 읽다 실패해도 줄이 사라지지 않게 이전 값을 둔다. 첫 읽기 실패(서버에 API 없음 등)는 data=null.
   const status = useStatus({ keepLastOnError: true });
-  const bundle = useAsyncResource(bundleFetcher);
+  const bundle = useAsyncResource(bundleFetcher, viewKey('settings-bundle'));
   const b = bundle.data;
-  const storage = useAsyncResource(storageFetcher);
+  const storage = useAsyncResource(storageFetcher, viewKey('settings-storage'));
 
-  const hookUndo = useAsyncResource(previewDeps.fetchHookUndo);
-  const proxyUndo = useAsyncResource(previewDeps.fetchProxyUndo);
+  const hookUndo = useAsyncResource(previewDeps.fetchHookUndo, viewKey('settings-undo', 'hooks'));
+  const proxyUndo = useAsyncResource(previewDeps.fetchProxyUndo, viewKey('settings-undo', 'proxy'));
   const undoPoints: Record<UndoKind, HookUndoPoint | null> = { hooks: hookUndo.data, proxy: proxyUndo.data };
 
   const [busy, setBusy] = useState<string | null>(null);
@@ -492,11 +494,12 @@ export function SettingsSheet({
         ? storageRows({ ...storage.data, cleanup_job: cleanupJob }, {
             diskLevel: findItem(status.data, 'disk')?.level ?? 'ok',
             retentionDays: b?.diag?.retention?.days ?? null,
+            retentionPending: b === null && bundle.status === 'loading',
             fmtSize: formatBytes,
             fmtTime: fmtClock,
           })
         : null,
-    [storage.data, cleanupJob, status.data, b],
+    [storage.data, cleanupJob, status.data, b, bundle.status],
   );
 
   const sections = useMemo(
@@ -596,6 +599,8 @@ export function SettingsSheet({
           <SheetLineSkeletons count={3} />
         ) : (
           <>
+            {/* 관계 그래프 줄은 진단 묶음이 와야 안다 — 뒤늦게 끼어들지 않게 자리를 먼저 잡는다. */}
+            {b === null && bundle.status === 'loading' ? <SheetLineSkeletons count={1} /> : null}
             {lines.extra.filter((l) => l.id === 'graph').map(renderLine)}
             {/* 수집기 자기 진단(4.17 F11) — API 응답·한도 정보. 상단 줄에는 띄우지 않고 여기에만 그린다. */}
             {diagLines.map(renderLine)}
@@ -612,6 +617,7 @@ export function SettingsSheet({
             {t(`${K}.diag-info.copy`)}
           </button>
         </div>
+        <StableFrame id="settings-undo" guess={0} pending={!undoPoints.hooks && !undoPoints.proxy && (hookUndo.status === 'loading' || proxyUndo.status === 'loading')}>
         {(undoPoints.hooks || undoPoints.proxy) && (
         <div className="settings-sheet-diag-actions">
           {undoPoints.hooks && (
@@ -643,6 +649,7 @@ export function SettingsSheet({
           )}
         </div>
         )}
+        </StableFrame>
         {undoConfirm && undoPoints[undoConfirm] && (
           <UndoConfirm
             t={t}

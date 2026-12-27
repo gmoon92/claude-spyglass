@@ -58,6 +58,8 @@ export interface StorageRow {
   secondary?: boolean;
   /** 이름 칸 툴팁 문구 키. */
   tipKey?: string;
+  /** 값이 아직 없다 — 이름은 그대로 두고 값 자리만 스켈레톤으로 그린다. */
+  pending?: boolean;
 }
 
 export interface StorageRowOptions {
@@ -65,6 +67,8 @@ export interface StorageRowOptions {
   diskLevel: StatusLevel;
   /** 진단(/api/settings/diag retention.days) 보관 일수 — 정리 기록이 없을 때 쓴다. 모르면 null. */
   retentionDays: number | null;
+  /** 진단을 아직 읽는 중 — 보관 일수를 「확인할 수 없음」이라고 하지 않는다. */
+  retentionPending?: boolean;
   fmtSize: (bytes: number) => string;
   fmtTime: (ts: number) => string;
 }
@@ -126,6 +130,7 @@ export function storageRows(u: StorageUsage, o: StorageRowOptions): { main: Stor
     row('retention', `${K}.retention`, {
       valueKey: days != null ? { key: `${K}.retention-raw`, vars: { days } } : UNKNOWN,
       sub: { key: `${K}.retention-summary` },
+      ...(days == null && o.retentionPending ? { pending: true } : {}),
     }),
   ];
 
@@ -141,4 +146,20 @@ export function storageRows(u: StorageUsage, o: StorageRowOptions): { main: Stor
       : row('daily-growth', `${K}.daily-growth`, { valueKey: { key: `${K}.growth-value`, vars: { size: o.fmtSize(u.daily_growth_bytes) } } }),
   ];
   return { main, detail };
+}
+
+const EMPTY_USAGE: StorageUsage = {
+  total_bytes: 0,
+  items: { db: null, wal: null, graph: null, archive: null, logs: null },
+  saved_bytes: null,
+  disk_free_bytes: null,
+  daily_growth_bytes: null,
+  last_cleanup: null,
+};
+
+/** 응답 전의 줄 — 실제와 같은 이름·순서로 두고 값만 비운다. 값이 와도 줄이 움직이지 않는다. */
+export function pendingStorageRows(): { main: StorageRow[]; detail: StorageRow[] } {
+  const { main, detail } = storageRows(EMPTY_USAGE, { diskLevel: 'ok', retentionDays: null, fmtSize: () => '', fmtTime: () => '' });
+  const wait = (r: StorageRow): StorageRow => ({ ...r, value: null, valueKey: null, sub: r.id === 'retention' ? r.sub : null, pending: true });
+  return { main: main.map(wait), detail: detail.map(wait) };
 }

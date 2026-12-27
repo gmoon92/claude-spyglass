@@ -14,6 +14,7 @@
  *  - 대시보드 상태 한 줄(D1) → useStatus() → overall 로 점 색, level!=ok 항목의 statusReasonKey 문구, fix 로 이동.
  *  - 설정 한 장(C1, features/settings/SettingsSheet) → useStatus({ keepLastOnError: true }), findStatusItem·statusReasonKey.
  */
+import { putView, readView, viewKey } from '../stores/view-store';
 import { sharedRead } from './shared-read';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -273,10 +274,13 @@ export function requestStatusRefresh(): void {
 }
 
 /** 상태 API 읽기 훅 — 진입·창 포커스·주기·requestStatusRefresh 때 다시 읽는다. 겹친 요청은 앞의 것을 취소한다. */
+const STATUS_VIEW = viewKey('status');
+
 export function useStatus(options: UseStatusOptions = {}): StatusState {
   const { intervalMs = DEFAULT_INTERVAL_MS, keepLastOnError = false } = options;
-  const [data, setData] = useState<StatusPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  // 화면을 다시 열면 지난 상태부터 보이고 바로 다시 읽는다.
+  const [data, setData] = useState<StatusPayload | null>(() => (readView(STATUS_VIEW)?.value as StatusPayload | undefined) ?? null);
+  const [loading, setLoading] = useState(data === null);
   const loadRef = useRef<(fresh?: boolean) => void>(() => {});
 
   useEffect(() => {
@@ -288,6 +292,7 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
       inflight = ctrl;
       void fetchStatus(ctrl.signal, fresh).then((next) => {
         if (cancelled || ctrl.signal.aborted) return;
+        if (next !== null) putView(STATUS_VIEW, next);
         setData((prev) => (next === null && keepLastOnError ? prev : next));
         setLoading(false);
       });

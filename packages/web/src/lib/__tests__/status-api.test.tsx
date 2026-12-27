@@ -135,6 +135,18 @@ describe('useStatus', () => {
     expect(latest?.loading).toBe(false);
   });
 
+  it('다시 열면 답이 오기 전에도 지난 상태를 보인다', async () => {
+    mockFetch(() => new Response(JSON.stringify(statusEnvelope()), { status: 200 }));
+    await act(async () => { root.render(<Probe />); });
+    await flush();
+    act(() => root.unmount());
+    root = createRoot(container);
+    globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    await act(async () => { root.render(<Probe />); });
+    expect(latest?.data?.overall).toBe('warn');
+    expect(latest?.loading).toBe(false);
+  });
+
   it('창 포커스와 주기마다 다시 읽는다', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     mockFetch(() => new Response(JSON.stringify(statusEnvelope()), { status: 200 }));

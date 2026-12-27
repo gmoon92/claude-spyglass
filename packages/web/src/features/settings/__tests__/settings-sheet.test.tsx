@@ -20,6 +20,8 @@ import { ensureDom } from '../../../test-support/ensure-dom';
 import { SettingsSheet, type DiagnosticBundle, type PreviewDeps, type SettingsSheetProps } from '../SettingsSheet';
 import { HINT_REASONS, KNOWN_REASONS } from '../sheet-logic';
 import type { FixDeps } from '../fix-actions';
+import type { StorageUsage } from '../storage-logic';
+import { useViewStore } from '../../../stores/view-store';
 import type { DiagData, HookData } from '../types';
 import type { StatusPayload } from '../../../lib/status-api';
 import { envelope, STATUS_EXAMPLE, withItem } from './status-fixture';
@@ -87,6 +89,11 @@ function previewDeps(): PreviewDeps {
     proxyRestore: vi.fn(async () => ({ restoredFrom: '/z', preRestoreBackup: null })),
   };
 }
+
+const SMALL_USAGE: StorageUsage = {
+  total_bytes: 100, items: { db: 1, wal: 1, graph: 1, archive: 1, logs: 1 }, saved_bytes: 5, saved_state: 'ready',
+  disk_free_bytes: 7, daily_growth_bytes: 1, last_cleanup: null,
+};
 
 describe('SettingsSheet', () => {
   let container: HTMLElement;
@@ -249,6 +256,13 @@ describe('SettingsSheet', () => {
       expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('ui:settings-view.sheet.storage.not-cleaned');
       act(() => root.unmount());
       root = createRoot(container);
+      // 보던 값이 있으면 다시 읽다 실패해도 그 값을 둔다.
+      await mount(ALL_OK, { storageFetcher: async () => { throw new Error('boom'); } });
+      expect($('[data-storage-row="last-cleanup"]')).not.toBeNull();
+      expect($('[data-storage-section]')!.textContent).not.toContain(`${K}.storage.failed`);
+      act(() => root.unmount());
+      root = createRoot(container);
+      useViewStore.setState({ views: new Map() }); // 한 번도 읽지 못한 때
       await mount(ALL_OK, { storageFetcher: async () => { throw new Error('boom'); } });
       expect($('[data-storage-section]')!.textContent).toContain('ui:settings-view.sheet.storage.failed');
     });
@@ -572,11 +586,41 @@ describe('SettingsSheet', () => {
     expect(conn.querySelector('[role="status"] .sr-only')!.textContent).toBe('ui:settings-view.loading');
     expect($('.settings-loading')).toBeNull();
     // 저장 공간: 줄 5개 + 자세히 자리.
-    expect($$('#storage [data-skeleton-row]')).toHaveLength(5);
+    expect($$('#storage > .storage-kv [data-skeleton-row]')).toHaveLength(5);
     expect($('#storage .storage-note')).toBeNull();
     // 진단: 그래프 줄 + 진단 줄 둘 자리, 진단 정보 줄은 그대로.
     expect($$('#diagnostics [data-skeleton-line]')).toHaveLength(3);
     expect($('#diagnostics [data-line="diag-info"]')).not.toBeNull();
+  });
+
+  it('저장 공간은 응답 전후로 줄 이름과 순서가 같고 값만 채워진다', async () => {
+    let answer: (v: StorageUsage) => void = () => {};
+    await mount(STATUS_EXAMPLE, { storageFetcher: () => new Promise<StorageUsage>((res) => { answer = res; }) });
+    const labels = (): Array<string | null> => $$('#storage .storage-kv-label').map((el) => el.textContent);
+    const before = labels();
+    const firstRow = $('#storage [data-storage-row="used"]');
+    expect($$('#storage > .storage-kv [data-skeleton-row]')).toHaveLength(5);
+    await act(async () => { answer(SMALL_USAGE); });
+    expect(labels()).toEqual(before);
+    expect($('#storage [data-storage-row="used"]')).toBe(firstRow);
+    expect($$('#storage [data-skeleton-row]')).toHaveLength(0);
+  });
+
+  it('나갔다 다시 열면 지난 값부터 보인다 — 스켈레톤으로 돌아가지 않는다', async () => {
+    await mount(STATUS_EXAMPLE, { storageFetcher: async () => SMALL_USAGE });
+    const lines = $$('.sheet-line[data-line]').length;
+    act(() => root.unmount());
+    root = createRoot(container);
+    globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    const never = () => new Promise<never>(() => {});
+    await act(async () => {
+      root.render(createElement(SettingsSheet, {
+        onCopy: () => {}, bundleFetcher: never, storageFetcher: never, fixDeps: fixDeps(), previewDeps: previewDeps(), now: () => 0,
+      }));
+    });
+    expect($$('[data-skeleton-line]')).toHaveLength(0);
+    expect($$('#storage [data-skeleton-row]')).toHaveLength(0);
+    expect($$('.sheet-line[data-line]')).toHaveLength(lines);
   });
 
   it('응답이 오면 스켈레톤은 사라지고 실제 줄로 바뀐다', async () => {

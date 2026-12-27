@@ -6,11 +6,12 @@
  *   useEffect cleanup 로 대체(§5.1 신계약) — sub-tab 전환/언마운트 시 stale setState 차단.
  *
  * 상태: status('loading'|'ok'|'error') + data + error. refetch 로 수동 갱신(refresh 버튼 :134).
- *   stale-while-revalidate 없이 마운트/refetch 시 항상 최신 fetch(원본 디자인 :21).
+ *   마운트/refetch 때마다 새로 읽는다. view 를 주면 그동안 지난 값을 보인다.
  *
  * 무전역: fetcher 를 prop 으로 주입 가능(테스트/대체) — 기본 hooks-api.fetchDiag/fetchLogs.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { putView, readView } from '../../stores/view-store';
 
 export type AsyncStatus = 'loading' | 'ok' | 'error';
 
@@ -27,10 +28,11 @@ export interface AsyncState<T> {
  * 언마운트/재요청 시 이전 요청 abort → stale setState 방지(§5.1).
  *
  * @param fetcher (signal) => Promise<T> — 예: (s)=>fetchDiag(s).
+ * @param view 지난 값을 둘 열쇠(stores/view-store). 주면 화면을 다시 열 때 지난 값부터 보이고 새 값으로 바꾼다.
  */
-export function useAsyncResource<T>(fetcher: (signal: AbortSignal) => Promise<T>): AsyncState<T> {
+export function useAsyncResource<T>(fetcher: (signal: AbortSignal) => Promise<T>, view?: string): AsyncState<T> {
   const [status, setStatus] = useState<AsyncStatus>('loading');
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(() => (view ? (readView(view)?.value as T | undefined) ?? null : null));
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
@@ -44,6 +46,7 @@ export function useAsyncResource<T>(fetcher: (signal: AbortSignal) => Promise<T>
     fetcher(ctrl.signal)
       .then((d) => {
         if (!active) return; // 언마운트/재요청 후 도착한 stale 응답 무시(§5.1).
+        if (view) putView(view, d);
         setData(d);
         setStatus('ok');
       })
@@ -57,7 +60,7 @@ export function useAsyncResource<T>(fetcher: (signal: AbortSignal) => Promise<T>
       ctrl.abort();
     };
     // nonce 변경 = refetch 트리거. fetcher 는 호출처가 useCallback 으로 안정화.
-  }, [fetcher, nonce]);
+  }, [fetcher, nonce, view]);
 
   return { status, data, error, refetch };
 }

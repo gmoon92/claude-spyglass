@@ -105,6 +105,7 @@ body[data-app-mode="settings"] .main-layout {
   min-height: 0;
   padding: 20px 28px;
   overflow-y: auto;
+  scrollbar-gutter: stable; /* 내용이 길어져 스크롤 막대가 생겨도 폭이 그대로 */
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -526,12 +527,9 @@ body[data-app-mode="settings"] .main-layout {
 .cleanup-steps-note { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; padding-top: 10px; border-top: 1px solid var(--edge); color: var(--text-3); font-size: var(--fs-small); }
 .cleanup-steps-note > svg { flex: none; width: 16px; height: 16px; }
 
-/* 첫 그림 스켈레톤(5.0.1 ST7) — 실제 줄과 같은 높이로 자리를 먼저 잡는다(연결·진단 sheet-line 52px, 저장 공간 줄 32px + 자세히 39px). */
+/* 첫 그림 스켈레톤(5.0.1 ST7) — 실제 줄과 같은 높이로 자리를 먼저 잡는다(연결·진단 sheet-line 52px). */
 .sheet-line--skeleton { min-height: 52px; }
 .sheet-line--skeleton .sk-line { display: block; height: 10px; }
-.storage-kv-row--skeleton { min-height: 32px; align-items: center; }
-.storage-kv-row--skeleton .sk-line { display: block; height: 10px; }
-.storage-details-skeleton { height: 39px; display: flex; align-items: center; padding: 0 12px 0 40px; margin-top: 2px; }
 .settings-sheet .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;

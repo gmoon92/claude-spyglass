@@ -10,8 +10,8 @@
 import type { ReactElement } from 'react';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { ShellIcon } from '../../app/shell/ShellIcon';
-import type { StorageRow, TextRef } from './storage-logic';
-import { StorageRowSkeletons } from './SettingsSkeleton';
+import { SkeletonText } from '../../components/Skeleton';
+import { pendingStorageRows, type StorageRow, type TextRef } from './storage-logic';
 
 const K = 'ui:settings-view.sheet.storage';
 
@@ -38,10 +38,10 @@ function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
   return (
     <dl className="storage-kv">
       {rows.map((r) => (
-        <div className={`storage-kv-row${r.secondary ? ' storage-kv-row--secondary' : ''}`} key={r.id} data-storage-row={r.id}>
+        <div className={`storage-kv-row${r.secondary ? ' storage-kv-row--secondary' : ''}`} key={r.id} data-storage-row={r.id} {...(r.pending ? { 'data-skeleton-row': '' } : {})}>
           <dt className="storage-kv-label" data-tip={r.tipKey ? t(r.tipKey) : undefined}>{t(r.labelKey)}</dt>
           {/* 글자 값(아직 정리 전·확인할 수 없음)은 본문 글꼴 — 고정폭이면 한글 글자 사이가 벌어진다(5.1 C9). */}
-          <dd className={`storage-kv-value${r.value == null ? ' storage-kv-value--text' : ''}${r.tone ? ` storage-kv-value--${r.tone}` : ''}`}>{r.value ?? text(t, r.valueKey)}</dd>
+          <dd className={`storage-kv-value${r.value == null && !r.pending ? ' storage-kv-value--text' : ''}${r.tone ? ` storage-kv-value--${r.tone}` : ''}`}>{r.pending ? <SkeletonText width={64} /> : r.value ?? text(t, r.valueKey)}</dd>
           <dd className="storage-kv-sub">{text(t, r.sub)}</dd>
         </div>
       ))}
@@ -49,10 +49,13 @@ function Rows({ t, rows }: { t: T; rows: StorageRow[] }): ReactElement {
   );
 }
 
-export function StorageSection({ t, rows, loading, failed, cleanupRunning = false, onCleanup, notice = null }: StorageSectionProps): ReactElement {
+export function StorageSection({ t, rows: ready, loading, failed, cleanupRunning = false, onCleanup, notice = null }: StorageSectionProps): ReactElement {
+  // 응답 전에도 같은 줄을 그리고 값만 비운다 — 값이 와도 줄이 그대로다.
+  const rows = ready ?? (loading ? pendingStorageRows() : null);
   return (
     <section className="settings-sheet-section settings-card" id="storage" aria-labelledby="sheet-storage-title" data-storage-section>
       <h3 className="settings-section-title" id="sheet-storage-title">{t(`${K}.title`)}</h3>
+      {!ready && loading ? <span className="sr-only" role="status">{t(`${K}.loading`)}</span> : null}
       {rows ? (
         <>
           <Rows t={t} rows={rows.main} />
@@ -72,8 +75,6 @@ export function StorageSection({ t, rows, loading, failed, cleanupRunning = fals
         </>
       ) : failed ? (
         <p className="storage-note" role="status">{t(`${K}.failed`)}</p>
-      ) : loading ? (
-        <StorageRowSkeletons label={t(`${K}.loading`)} />
       ) : null}
     </section>
   );
