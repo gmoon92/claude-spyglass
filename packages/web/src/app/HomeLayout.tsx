@@ -20,12 +20,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { rangeLabel } from '../components/DateRangeDropdown';
 import { formatP95 } from '../components/TimelineMeta';
+import { AsOf } from '../components/AsOf';
 import { Skeleton } from '../components/Skeleton';
 import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
 import { useRetention } from '../lib/retention';
-import { useUsageToday } from '../lib/usage-insights-api';
+import { usageTodayView, useUsageToday } from '../lib/usage-insights-api';
 import { useStatus } from '../lib/status-api';
 import { fmtToken } from '../lib/formatters';
 import { HomeDetail } from '../features/dashboard/HomeDetail';
@@ -33,14 +34,14 @@ import { UsageInsightsView, usageHasContent } from '../features/dashboard/UsageI
 import { HomePulse } from '../features/dashboard/HomePulse';
 import { ModelUsageBars } from '../features/dashboard/ModelUsageBars';
 import { ExpensiveSessions } from '../features/dashboard/ExpensiveSessions';
-import { useTopUsageSessions } from './browse/use-top-usage-sessions';
+import { topSessionsView, useTopUsageSessions } from './browse/use-top-usage-sessions';
 import { computeHitRateView, hasCacheRecords } from '../features/dashboard/cache-stats';
 import { gettingStartedView } from '../features/getting-started/getting-started';
 import { GettingStarted, FirstRecordNotice, useFirstRecordNotice } from '../features/getting-started/GettingStarted';
 import { ShellIcon } from './shell/ShellIcon';
 import { SESSIONS_PATH } from './browse-route';
 import { useSessionsSeed } from './browse/use-sessions-seed';
-import { useHomeData } from './browse/use-home-data';
+import { homeViews, useHomeData } from './browse/use-home-data';
 import { HomeHeading } from './browse/HomeHeading';
 
 
@@ -129,7 +130,7 @@ export function HomeLayout(): ReactElement {
               <Skeleton variant="block" />
             </div>
           ) : usageHasContent(usageToday) ? (
-            <UsageInsightsView data={usageToday} />
+            <UsageInsightsView data={usageToday} asOf={<AsOf view={usageTodayView()} />} />
           ) : (
             /* 응답은 왔는데 쓸 것이 없으면(첫 기록 직후·빈 DB) 빈 카드로 자리를 지킨다 — 비우면 지금 볼 것이 왼쪽 1fr 칸에 홀로 섰다. */
             <section className="usage-insights usage-insights--empty" data-usage-empty>
@@ -146,8 +147,8 @@ export function HomeLayout(): ReactElement {
       {/* 2차 자리 — 기간 단추를 따르는 카드(B1). 모델별 사용량이 예전 「자세히」 모델 도넛을 대신한다(K4). */}
       {showSetup ? null : (
         <section className="home-ledger" data-home-ledger>
-          <ModelUsageBars rows={home.modelUsage} periodLabel={periodLabel} loading={!home.modelUsageReady} />
-          <ExpensiveSessions top={topSessions.data} sessions={sessions} periodLabel={periodLabel} onOpenSession={openSessionLargestTurn} onRetry={topSessions.reload} />
+          <ModelUsageBars rows={home.modelUsage} periodLabel={periodLabel} asOf={<AsOf view={homeViews.modelUsage(activeRange)} />} loading={!home.modelUsageReady} />
+          <ExpensiveSessions top={topSessions.data} sessions={sessions} periodLabel={periodLabel} asOf={<AsOf view={topSessionsView(activeRange)} />} onOpenSession={openSessionLargestTurn} onRetry={topSessions.reload} />
         </section>
       )}
       {/* 「자세히」(#chartSection 홈 모드) — 접힘 머리에 원 토큰·캐시 적중률(오늘)·P95(최근 30분) 요약, 펼치면 세 칸.
@@ -189,6 +190,7 @@ export function HomeLayout(): ReactElement {
             topRequests={home.topRequests}
             liveTimestamps={liveTimestamps}
             periodLabel={periodLabel}
+            topRequestsAsOf={<AsOf view={homeViews.topRequests(activeRange)} />}
             sessions={sessions}
             onOpenSession={openSession}
           />

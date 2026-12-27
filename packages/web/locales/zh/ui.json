@@ -17,6 +17,7 @@
   "anomaly.context-saturation.warn.label": "▦ ctx {{pct}}%",
   "anomaly.context-saturation.warn.modal": "建议使用 /clear 或 /compact",
   "anomaly.context-saturation.warn.tooltip": "会话上下文已使用 {{pct}}% — 接近上限",
+  "as-of": "截至 {{time}}",
   "cache-panel.hit-rate.desc": "发送给 Claude 的全部输入（新输入 + 缓存写入 + 缓存读取）中，从缓存重新读取的比例。越高越快、越省。\n期间跟随页面上方的日期筛选。与左下“缓存命中率”卡片口径相同，期间相同则数值相同（卡片为最近 24 小时）。\n70% 及以上显示为绿色，30–69% 为橙色，低于 30% 为红色。",
   "cache-panel.hit-rate.title": "缓存命中率",
   "cache-panel.precision-tooltip": "{{pct}}%（精确值）",

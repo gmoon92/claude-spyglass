@@ -11,8 +11,9 @@
  * 호출 흐름: BrowseLayout → useProjectSessions(selectedProject, range, resyncs)
  *   → mergeSessionLists(sse-store.sessions, 프로젝트분) → BrowseSidebar sessions.
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { fetchSessionsByProject, type RangeParams } from '../../api/fetchers';
+import { readView, useKept, viewKey } from '../../stores/view-store';
 import type { Session } from '@spyglass/types';
 
 /** 프로젝트별 조회 상한 — 서버 기본(100)보다 넉넉히. 한 프로젝트 목록이라 화면 부담이 작다. */
@@ -30,16 +31,20 @@ export function mergeSessionLists<T extends { id: string }>(all: readonly T[], e
  * 선택 프로젝트의 세션(기간 안). 프로젝트·기간·재연결 신호가 바뀌면 다시 읽는다.
  * 실패하면 직전 값을 둔다(전체 목록은 그대로 보이므로 따로 실패 표시는 하지 않는다).
  */
+const NO_SESSIONS: Session[] = [];
+
 export function useProjectSessions(project: string | null, range: RangeParams, resyncs: number): Session[] {
-  const [rows, setRows] = useState<{ project: string | null; list: Session[] }>({ project: null, list: [] });
   const { from, to } = range;
+  const view = viewKey('project-sessions', project, from, to);
+  const [rows, putRows] = useKept<Session[]>(view);
   useEffect(() => {
     if (!project) return;
     const ctrl = new AbortController();
     void fetchSessionsByProject(project, PROJECT_SESSIONS_LIMIT, ctrl.signal, { from, to }).then((list) => {
-      if (!ctrl.signal.aborted) setRows({ project, list });
+      // 실패도 빈 배열로 온다 — 보던 목록이 있으면 지우지 않는다.
+      if (!ctrl.signal.aborted && (list.length > 0 || !readView(view))) putRows(list);
     });
     return () => ctrl.abort();
-  }, [project, from, to, resyncs]);
-  return rows.project === project ? rows.list : [];
+  }, [project, from, to, resyncs, view, putRows]);
+  return rows ?? NO_SESSIONS;
 }

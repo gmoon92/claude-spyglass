@@ -26,6 +26,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TurnSpikeSummary } from '../../components/render/anomaly-badges';
+import { AsOf } from '../../components/AsOf';
+import { turnsView } from './use-session-detail';
 import { SkeletonRows } from '../../components/Skeleton';
 import { FlowHead } from './FlowHead';
 import { TurnList } from './TurnList';
@@ -53,6 +55,8 @@ interface FlowPaneProps {
   turns: TurnLike[];
   /** 턴을 아직 받지 못함. */
   loading?: boolean;
+  /** 보이는 턴이 지난번에 받은 값이면 true — 센 시각을 적는다. */
+  old?: boolean;
   /** 현재 활성 턴 ID. */
   activeTurnId: string | null;
   /** 세션 누적 토큰(비용 % 산출). */
@@ -79,6 +83,7 @@ export function FlowPane({
   onShowRequests,
   turns,
   loading = false,
+  old = false,
   activeTurnId,
   sessionTotalTokens,
   prologue = null,
@@ -112,6 +117,7 @@ export function FlowPane({
     <>
       {activeTurn ? <SystemReminderChip turnIndex={activeTurn.turn_index} reminders={activeReminders} /> : null}
       {activeTurn ? <TurnSpikeSummary agentSpike={agentSpike} samples={spikeSamples} /> : null}
+      {old ? <AsOf view={turnsView(sessionId)} /> : null}
     </>
   );
 

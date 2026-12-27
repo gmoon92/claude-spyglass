@@ -10,11 +10,12 @@
  *  - 홈 「비싼 세션」 은 기간 단추를 따른다 — GET /api/usage/top-sessions?from&to(5.2 4b-2, K3). 오늘 고정인
  *    top_sessions 는 읽기만 하고 홈에 그리지 않는다(한 숫자는 한 곳, D3).
  *
- * 의존성: react(useState/useEffect), fetch.
+ * 의존성: react(useEffect), stores/view-store(받은 값), fetch.
  * 호출 흐름: BrowseLayout(기본 화면) → UsageInsights(project) → useUsageToday → fetchUsageToday → parseUsageToday.
  */
 import { noteAnswer, noteBusy, readRereadingStale, type OnNote } from './reread-stale';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useKept, viewKey } from '../stores/view-store';
 
 const TIMEOUT_MS = 8000;
 
@@ -90,17 +91,20 @@ export async function fetchUsageToday(signal: AbortSignal, project?: string | nu
   }
 }
 
+/** 화면 저장소 열쇠 — 날이 바뀌면 달라져 어제 값이 「오늘」로 보이지 않는다. */
+export const usageTodayView = (project?: string | null): string => viewKey('usage-today', new Date().toDateString(), project);
+
 /** 마운트할 때, 프로젝트가 바뀔 때, 창에 다시 돌아올 때(focus) 읽는다. */
 /** 오늘 사용량 — 첫 응답 전에는 undefined(아직 모름), 응답이 없거나 실패면 null. 홈 카드 자리를 스켈레톤으로 잡는 근거. */
 export function useUsageToday(project?: string | null): UsageToday | null | undefined {
-  const [data, setData] = useState<UsageToday | null | undefined>(undefined);
+  const [data, putData] = useKept<UsageToday>(usageTodayView(project));
   useEffect(() => {
     let ctrl = new AbortController();
     const load = (): void => {
       ctrl.abort();
       ctrl = new AbortController();
       const c = ctrl;
-      void readRereadingStale((onNote) => fetchUsageToday(c.signal, project, onNote), setData, c.signal);
+      void readRereadingStale((onNote) => fetchUsageToday(c.signal, project, onNote), putData, c.signal);
     };
     load();
     window.addEventListener('focus', load);
@@ -108,7 +112,7 @@ export function useUsageToday(project?: string | null): UsageToday | null | unde
       window.removeEventListener('focus', load);
       ctrl.abort();
     };
-  }, [project]);
+  }, [project, putData]);
   return data;
 }
 

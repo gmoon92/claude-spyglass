@@ -17,6 +17,7 @@
   "anomaly.context-saturation.warn.label": "▦ ctx {{pct}}%",
   "anomaly.context-saturation.warn.modal": "/clear 또는 /compact 권장",
   "anomaly.context-saturation.warn.tooltip": "세션 컨텍스트 {{pct}}% 사용 — 한도 가까움",
+  "as-of": "{{time}} 기준",
   "cache-panel.hit-rate.desc": "Claude 에게 보낸 전체 입력(새 입력 + 캐시 쓰기 + 캐시 읽기) 중 캐시에서 다시 읽은 비율입니다. 높을수록 빠르고 저렴합니다.\n기간은 화면 위 날짜 필터를 따릅니다. 왼쪽 아래 '캐시 적중률' 카드와 같은 기준이라 기간이 같으면 같은 값입니다(카드는 최근 24시간).\n70% 이상은 초록, 30~69% 는 주황, 30% 미만은 빨강으로 표시합니다.",
   "cache-panel.hit-rate.title": "캐시 적중률",
   "cache-panel.precision-tooltip": "{{pct}}% (정밀)",

@@ -1,0 +1,132 @@
+/**
+ * views-reopen.test.tsx — 한 번 본 세션·목록·문서 건강을 다시 열면 서버가 답하기 전에 지난 값이 보인다 (5.3.2)
+ *
+ * 서버가 멈춘 상태(영영 답하지 않는 fetch)로 다시 열어, 첫 그림에 지난 값이 있는지 본다.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { useSessionDetail, type UseSessionDetailResult } from '../../features/session-detail/use-session-detail';
+import { useSessionBatch } from '../../features/browse/use-session-batch';
+import { useDocsHealth, type DocsHealthState } from '../../lib/docs-health-api';
+import { useSessionSummary } from '../../lib/session-summary-api';
+import { initialSSEState, useSSEStore } from '../../stores/sse-store';
+import type { ActiveRange } from '../../stores/app-store';
+import { useProjects } from '../browse/use-projects';
+import { useFeedSeed } from '../browse/use-feed-seed';
+import { useSessionsSeed } from '../browse/use-sessions-seed';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const TODAY = { type: 'preset', value: 'today' } as ActiveRange;
+let root: Root;
+let reply: (url: string) => unknown;
+/** 첫 그림부터 차례로 — 다시 열었을 때 [0] 이 누른 직후 보이는 값이다. */
+let seen: unknown[] = [];
+
+function show(hook: () => unknown): Promise<void> {
+  function Probe(): null { seen.push(hook()); return null; }
+  seen = [];
+  return act(async () => { root.render(<Probe />); });
+}
+/** 다른 화면에 갔다가 서버가 멈춘 채 다시 연다. */
+async function reopenStalled(hook: () => unknown): Promise<void> {
+  act(() => root.render(null));
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+  await show(hook);
+}
+const last = <T,>(): T => seen.at(-1) as T;
+
+beforeEach(() => {
+  useSSEStore.setState({ ...initialSSEState });
+  vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(JSON.stringify({ success: true, data: reply(String(u)) }))));
+  root = createRoot(document.createElement('div'));
+});
+afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals(); });
+
+const turn = (id: string): unknown => ({ turn_id: id, turn_index: 1, tool_calls: [], responses: [], prompt: { id: `p-${id}`, payload: 'x' } });
+
+describe('다시 열기', () => {
+  it('세션 상세 — 지난 턴이 바로 보이고 지난 값임을 알리며, 처음 보는 세션은 불러오는 중이다', async () => {
+    reply = () => [turn('t1')];
+    const a = (): UseSessionDetailResult => useSessionDetail('A');
+    await show(a);
+    expect(last<UseSessionDetailResult>()).toMatchObject({ loading: false, old: false });
+    await reopenStalled(a);
+    const first = seen[0] as UseSessionDetailResult;
+    expect(first.turns.map((t) => t.turn_id)).toEqual(['t1']);
+    expect(first).toMatchObject({ loading: false, loadFailed: false, old: true });
+    await show(() => useSessionDetail('B'));
+    expect(seen[0]).toMatchObject({ turns: [], loading: true, old: false });
+  });
+
+  it('세션 상세 — 다시 받기가 실패해도 지난 턴을 지우지 않는다', async () => {
+    reply = () => [turn('t1')];
+    const a = (): UseSessionDetailResult => useSessionDetail('A');
+    await show(a);
+    act(() => root.render(null));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+    await show(a);
+    expect(last<UseSessionDetailResult>().turns).toHaveLength(1);
+    expect(last<UseSessionDetailResult>()).toMatchObject({ loadFailed: false, old: true });
+  });
+
+  it('사실 줄·칩·프로젝트·「모든 세션」 표도 바로 보인다', async () => {
+    const hooks: Array<[() => unknown, unknown, (v: unknown) => boolean]> = [
+      [() => useSessionBatch('/api/sessions/context', ['A']), { A: { latest_pct: 0.5 } }, (v) => (v as { A?: unknown }).A !== undefined],
+      [() => useProjects(null, 0).projects, [{ project_name: 'p' }], (v) => (v as unknown[]).length === 1],
+      [() => useFeedSeed({ activeRange: null, sseResyncs: 0, projectFilter: null, enabled: true }).seedRequests, [{ id: 'r1' }], (v) => (v as unknown[]).length === 1],
+    ];
+    for (const [hook, data, ok] of hooks) {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, data }))));
+      await show(hook);
+      expect(ok(last()), JSON.stringify(data)).toBe(true);
+      await reopenStalled(hook);
+      expect(ok(seen[0]), JSON.stringify(data)).toBe(true);
+    }
+  });
+
+  it('프로젝트별 표는 다른 프로젝트의 지난 행을 보이지 않는다', async () => {
+    reply = () => [{ id: 'r1' }];
+    const rows = (p: string | null) => () => useFeedSeed({ activeRange: null, sseResyncs: 0, projectFilter: p, enabled: true }).seedRequests;
+    await show(rows('a'));
+    await reopenStalled(rows('b'));
+    expect(last()).toEqual([]);
+  });
+});
+
+describe('홈과 세션 화면이 나눠 쓰는 목록', () => {
+  const ids = (): string[] => useSSEStore.getState().sessions.map((s) => String((s as { id?: unknown }).id));
+  it('홈에서 「오늘」 을 보다 세션 화면을 열면 오늘 세션을 전체인 것처럼 보이지 않고, 돌아오면 지난 목록이 바로 보인다', async () => {
+    reply = () => [{ id: 'today-1' }];
+    const home = () => useSessionsSeed(TODAY);
+    const all = () => useSessionsSeed(null);
+    await show(home);
+    expect(ids()).toEqual(['today-1']);
+    await reopenStalled(all);
+    expect(ids()).toEqual([]);
+    expect(last()).toMatchObject({ sessionsLoading: true });
+    await reopenStalled(home);
+    expect(ids()).toEqual(['today-1']);
+    expect(last()).toMatchObject({ sessionsLoading: false });
+  });
+});
+
+describe('문서 건강', () => {
+  it('기간 끝(ms)이 달라져도 같은 이름의 기간이면 지난 값이 바로 보이고, 다른 기간이면 계산 중이다', async () => {
+    reply = () => ({ range: { from: 1, to: 2 }, rules: [], rule_hits: [], rule_summary: {} });
+    await show(() => useDocsHealth({ from: 1, to: 1_000 }, '7d'));
+    expect(last<DocsHealthState>().status).toBe('ready');
+    await reopenStalled(() => useDocsHealth({ from: 5, to: 9_000 }, '7d'));
+    expect(seen[0]).toMatchObject({ status: 'ready', refreshing: true });
+    await reopenStalled(() => useDocsHealth({ from: 5, to: 9_000 }, '30d'));
+    expect(seen[0]).toMatchObject({ status: 'loading', data: null });
+  });
+});
+
+it('사실 줄 — 다른 세션의 값을 보이지 않는다', async () => {
+  reply = () => ({ session: { id: 'A' } });
+  await show(() => useSessionSummary('A', 0));
+  await reopenStalled(() => useSessionSummary('B', 0));
+  expect(last()).toBeNull();
+});

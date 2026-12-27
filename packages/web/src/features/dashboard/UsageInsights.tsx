@@ -15,7 +15,7 @@
  *   components/render/extract(extractFirstPrompt — 세션 행과 같은 제목), react-i18next(ui:usage-insights.*).
  * 호출 흐름: HomeLayout 1차 자리 → <UsageInsightsView data/>(useUsageToday 는 HomeLayout) · ExpensiveSessions → <UsageTopList/>.
  */
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
@@ -41,6 +41,8 @@ export interface UsageSessionLike {
 
 export interface UsageInsightsViewProps {
   data: UsageToday | null;
+  /** 값을 센 시각 — 오래됐을 때만 보인다(components/AsOf). */
+  asOf?: ReactNode;
 }
 
 /**
@@ -114,7 +116,7 @@ export function splitUnit(text: string): [string, string] {
  * 시안 순서(H1·H4·H5·H13, 디자인 충실도 DF-1): 머리 「오늘 사용량 | 최근 14일 추이」 → 큰 숫자(오늘)와 평소 대비 →
  * 카드 폭 전체 14일 막대(세로 눈금 최대·절반·0, 아래 날짜 처음·가운데·오늘) → 바닥 「계산 방식」 접힘.
  */
-export function UsageInsightsView({ data }: UsageInsightsViewProps): ReactElement | null {
+export function UsageInsightsView({ data, asOf }: UsageInsightsViewProps): ReactElement | null {
   const { t, i18n } = useTranslation();
   if (!data || !usageHasContent(data)) return null;
 
@@ -128,7 +130,7 @@ export function UsageInsightsView({ data }: UsageInsightsViewProps): ReactElemen
     <section className="usage-insights" role="group" aria-label={t(`${K}.aria`)}>
       <header className="home-card-head usage-head">
         <h2 className="home-card-title" data-tip={t('ui:help.glossary.usage-weight.desc')}>{t(`${K}.title`)}</h2>
-        <span className="home-card-period">{t(`${K}.trend`)}</span>
+        <span className="home-card-period">{t(`${K}.trend`)}{asOf}</span>
       </header>
       <div className="usage-number">
         <strong className="usage-weight" aria-label={t(`${K}.today-aria`, { weight: fmtToken(data.weight) })}>

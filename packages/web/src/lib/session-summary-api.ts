@@ -10,7 +10,8 @@
  *
  * 호출 흐름: SessionsLayout → useSessionSummary(id, refreshKey) → SessionDetailHead 사실 줄.
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useKept, viewKey } from '../stores/view-store';
 
 export interface SessionSummaryFacts {
   model: string | null;
@@ -68,15 +69,14 @@ export async function fetchSessionSummary(sessionId: string, signal?: AbortSigna
  * 칸이 「—」 로 깜박이지 않게.
  */
 export function useSessionSummary(sessionId: string | null, refreshKey: number): SessionSummaryFacts | null {
-  const [state, setState] = useState<{ id: string | null; facts: SessionSummaryFacts | null }>({ id: null, facts: null });
+  const [facts, putFacts] = useKept<SessionSummaryFacts>(viewKey('session-summary', sessionId));
   useEffect(() => {
     if (!sessionId) return;
     const ctrl = new AbortController();
-    void fetchSessionSummary(sessionId, ctrl.signal).then((facts) => {
-      if (ctrl.signal.aborted) return;
-      setState((prev) => (facts || prev.id !== sessionId ? { id: sessionId, facts } : prev));
+    void fetchSessionSummary(sessionId, ctrl.signal).then((next) => {
+      if (!ctrl.signal.aborted) putFacts(next);
     });
     return () => ctrl.abort();
-  }, [sessionId, refreshKey]);
-  return state.id === sessionId ? state.facts : null;
+  }, [sessionId, refreshKey, putFacts]);
+  return facts ?? null;
 }

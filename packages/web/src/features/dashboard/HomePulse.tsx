@@ -15,13 +15,15 @@
  *  - 손볼 문서: 레일 문서 건강 칸과 같은 계산(features/topbar useDocsToFix). 누르면 문서 건강(/docs).
  *  모르는 값(옛 서버·요청 실패)은 '—' — 0 으로 보이지 않는다.
  */
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
 import { SESSIONS_PATH } from '../../app/browse-route';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
+import { AsOf } from '../../components/AsOf';
 import { Skeleton } from '../../components/Skeleton';
+import { useKept, viewKey } from '../../stores/view-store';
 import { useDocsToFix } from '../topbar/use-top-data';
 
 const K = 'ui:home-pulse';
@@ -99,13 +101,13 @@ async function getData(url: string, signal: AbortSignal): Promise<unknown> {
 }
 
 /**
- * 활동 중·막힌 곳 — 진입·창 포커스·1분마다 다시 읽는다.
+ * 활동 중·막힌 곳 — 진입·창 포커스·1분마다 다시 읽는다. 받은 값은 stores/view-store 에 두어 홈을 다시 열면 바로 보인다.
  * @param refreshKey 바뀌면 바로 다시 읽는다 — 홈이 SSE 로 세션이 열리고 닫히는 것을 넘겨, '방금' 세션이 생겼는데
  *   활동 중이 1분 동안 0 으로 남지 않게 한다(F07 고친 뒤 확인 F4). 홈은 세션 첫 시드 전에는 undefined 를 넘긴다 —
  *   undefined → 첫 값은 진입 읽기와 같은 상태라 다시 읽지 않고 기준만 잡는다(시드 도착 때 두 번 읽던 문제, 5.2 4a-1).
  */
 export function usePulseCounts(refreshKey?: string): PulseCounts {
-  const [counts, setCounts] = useState<PulseCounts>({ loading: true, active: null, blocked: null, firstBlocked: null });
+  const [kept, putCounts] = useKept<PulseCounts>(PULSE_VIEW);
   const reload = useRef<() => void>(() => {});
   useEffect(() => {
     let ctrl = new AbortController();
@@ -122,7 +124,7 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
         const ids = (activeIds(active) ?? []).slice(0, CONTEXT_MAX_IDS);
         const ctx = ids.length > 0 ? await getData(`/api/sessions/context?ids=${encodeURIComponent(ids.join(','))}`, c.signal) : null;
         if (c.signal.aborted) return;
-        setCounts({ ...pulseCounts(active, friction), ...contextHighCounts(ids, ctx), loading: false });
+        putCounts(Array.isArray(active) ? { ...pulseCounts(active, friction), ...contextHighCounts(ids, ctx) } : null);
       });
     };
     reload.current = load;
@@ -134,7 +136,7 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
       window.removeEventListener('focus', load);
       ctrl.abort();
     };
-  }, []);
+  }, [putCounts]);
   const seenKey = useRef(refreshKey);
   useEffect(() => {
     if (seenKey.current === refreshKey) return; // 첫 렌더는 위 진입 읽기가 맡는다
@@ -142,8 +144,11 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
     seenKey.current = refreshKey;
     if (!first) reload.current();
   }, [refreshKey]);
-  return counts;
+  return kept ?? (kept === null ? UNKNOWN : LOADING);
 }
+const PULSE_VIEW = viewKey('pulse');
+const UNKNOWN: PulseCounts = { active: null, blocked: null, firstBlocked: null };
+const LOADING: PulseCounts = { ...UNKNOWN, loading: true };
 
 export interface HomePulseViewProps {
   active: number | null;
@@ -187,7 +192,7 @@ export function HomePulseView({
       {/* 머리에 제 기간(「지금」) — 기간 단추를 따르지 않는 카드(B1·D2·H13). */}
       <header className="home-card-head pulse-head">
         <h2 className="home-card-title">{t(`${K}.aria`)}</h2>
-        <span className="home-card-period">{t(`${K}.period`)}</span>
+        <span className="home-card-period">{t(`${K}.period`)}<AsOf view={PULSE_VIEW} /></span>
       </header>
       {/* 활동 중 — 다른 세 줄처럼 누를 수 있다. 세션 하나가 아니라 세션 화면(목록)으로 간다(5.2 최종 검증 F4). */}
       {sessionsLink ? (

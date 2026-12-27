@@ -9,8 +9,9 @@
  *
  * 호출 흐름: FlowPane → useTurnMisses(sessionId) → fetchSessionMisses(lib/session-misses-api) → TurnList
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { COMPUTING_GIVE_UP_MS } from '../../lib/docs-health-api';
+import { useKept, viewKey } from '../../stores/view-store';
 import { fetchSessionMisses, missesByTurn, type SessionMiss } from '../../lib/session-misses-api';
 
 export interface TurnMisses {
@@ -27,9 +28,8 @@ export function isPendingTurn(misses: TurnMisses, startedAt: unknown): boolean {
 
 /** 세션이 바뀔 때마다 신선한 값을 받을 때까지 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. */
 export function useTurnMisses(sessionId: string | null | undefined): TurnMisses | null {
-  const [data, setData] = useState<TurnMisses | null>(null);
+  const [data, putData] = useKept<TurnMisses>(viewKey('turn-misses', sessionId));
   useEffect(() => {
-    setData(null);
     if (!sessionId) return;
     const ctrl = new AbortController();
     const started = Date.now();
@@ -37,11 +37,11 @@ export function useTurnMisses(sessionId: string | null | undefined): TurnMisses 
     const load = async (): Promise<void> => {
       const read = await fetchSessionMisses(sessionId, ctrl.signal);
       if (ctrl.signal.aborted || read.kind === 'unavailable' || read.kind === 'unreadable') return;
-      if (read.kind === 'ready') setData({ byTurn: missesByTurn(read.data), judgedTo: read.data.judged_to });
+      if (read.kind === 'ready') putData({ byTurn: missesByTurn(read.data), judgedTo: read.data.judged_to });
       if (read.retryAfterMs !== undefined && Date.now() - started < COMPUTING_GIVE_UP_MS) timer = setTimeout(() => void load(), read.retryAfterMs);
     };
     void load();
     return () => { ctrl.abort(); clearTimeout(timer); };
-  }, [sessionId]);
-  return data;
+  }, [sessionId, putData]);
+  return data ?? null;
 }

@@ -11,9 +11,10 @@
  *
  * @module features/browse/use-session-batch
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore, type SSEStoreState } from '../../stores/sse-store';
+import { useKept, viewKey } from '../../stores/view-store';
 
 /** 서버 한 번 호출 상한(server routes/sessions-context.ts·sessions-activity.ts MAX_IDS 와 같다). */
 export const SESSION_BATCH_MAX_IDS = 100;
@@ -45,7 +46,7 @@ function changeKeyOf(s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals'>, idS
  */
 export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Record<string, T> {
   const idsKey = ids.slice(0, SESSION_BATCH_MAX_IDS).join(',');
-  const [map, setMap] = useState<Record<string, T>>(EMPTY as Record<string, T>);
+  const [map, putMap] = useKept<Record<string, T>>(viewKey(endpoint));
 
   const idSetRef = useRef<{ key: string; set: Set<string> }>({ key: '', set: new Set() });
   if (idSetRef.current.key !== idsKey) idSetRef.current = { key: idsKey, set: new Set(idsKey ? idsKey.split(',') : []) };
@@ -57,15 +58,15 @@ export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Re
     if (!idsKey) return undefined;
     const controller = new AbortController();
     const answered = begin(controller.signal);
-    void fetchBatch<T>(endpoint, idsKey, controller.signal).then((map) => {
+    void fetchBatch<T>(endpoint, idsKey, controller.signal).then((next) => {
       answered();
-      if (map && !controller.signal.aborted) setMap(map);
+      if (next && !controller.signal.aborted) putMap(next);
     });
     return () => controller.abort();
-  }, [endpoint, idsKey, begin, tick]);
+  }, [endpoint, idsKey, begin, tick, putMap]);
 
   // 값은 세션 id 마다 하나라 목록이 바뀌어도 맞다 — 새 세션이 하나 생길 때마다 모든 행의 칩이 꺼졌다 켜지지 않게 그대로 둔다.
-  return idsKey ? map : (EMPTY as Record<string, T>);
+  return idsKey && map ? map : (EMPTY as Record<string, T>);
 }
 
 const EMPTY: Record<string, never> = {};

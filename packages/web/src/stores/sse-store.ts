@@ -59,6 +59,8 @@ export interface SSEStoreState {
   proxyFeed: NewProxyRequestEvent[];
   /** 세션 캐시(좌측 패널 SSoT 역할). React fetch 결과를 setSessions 로 시드. */
   sessions: SessionCacheRow[];
+  /** sessions 를 받은 기간의 이름(rangeKey) — 홈과 세션 화면이 서로 다른 기간으로 받는다. 받기 전 null. */
+  sessionsRange: string | null;
   /**
    * 캐시미스(이벤트 세션이 캐시에 없음) 발생 신호 — main.js 가 즉시 fetchAllSessions 하던 자리.
    * React 계층이 true 를 관찰하면 fetchers.fetchAllSessions 호출 후 setSessions/clearSessionsRefetch 로 닫는다.
@@ -85,7 +87,7 @@ export interface SSEStoreState {
 
   // ── 시드/신호 제어 (React 계층 결선용) ──
   /** 세션 캐시 교체 + refetch 신호 내림(fetch 완료 반영). */
-  setSessions: (sessions: SessionCacheRow[]) => void;
+  setSessions: (sessions: SessionCacheRow[], range?: string) => void;
   /** refetch 신호 내림(fetch 완료 후). */
   clearSessionsRefetch: () => void;
   /** 재연결 신호 올리기(app-sse 가 끊김 뒤 onOpen 에서 부른다). */
@@ -97,6 +99,7 @@ export const initialSSEState = {
   feed: [] as NewRequestEvent[],
   proxyFeed: [] as NewProxyRequestEvent[],
   sessions: [] as SessionCacheRow[],
+  sessionsRange: null as string | null,
   needsSessionsRefetch: false,
   compactSignals: {} as Record<string, number>,
   resyncs: 0,
@@ -178,7 +181,7 @@ export const useSSEStore = create<SSEStoreState>()((set) => ({
     }),
 
   // ── 시드/신호 제어 ──
-  setSessions: (sessions) => set({ sessions, needsSessionsRefetch: false }),
+  setSessions: (sessions, range) => set((s) => ({ sessions, sessionsRange: range ?? s.sessionsRange, needsSessionsRefetch: false })),
   clearSessionsRefetch: () => set({ needsSessionsRefetch: false }),
   markResync: () => set((state) => ({ resyncs: state.resyncs + 1 })),
 }));

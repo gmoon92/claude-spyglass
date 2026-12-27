@@ -78,7 +78,8 @@ import { useAppStore } from '../stores/app-store';
 import type { PresetValue } from '../stores/app-store';
 import { useSSEStore } from '../stores/sse-store';
 import { useProjects } from './browse/use-projects';
-import { rangeToParams } from './compute-range';
+import { readView, useKept, viewKey } from '../stores/view-store';
+import { rangeKey, rangeToParams } from './compute-range';
 import { fetchMetaDocs } from '../api/fetchers';
 import { useLivePace } from '../lib/live-pace';
 import { readRereadingStale } from '../lib/reread-stale';
@@ -161,6 +162,8 @@ const TOOLS_PATH = `${ROUTE_PATHS.metadocs}/tools`;
 /** 카탈로그를 새 기록에 맞춰 다시 읽는 가장 짧은 간격. */
 const CATALOG_MIN_GAP_MS = 10_000;
 
+const NO_DOCS: MetaDocRow[] = [];
+
 export function MetaDocsLayout(): ReactElement {
   // i18n — react-i18next 단일 경로. 자식 컴포넌트는 각자 useTranslation 으로 직접 구독한다(무전역).
   //   본 셸은 자기 JSX(프로젝트 테이블 헤더·탭 라벨·검색 placeholder 등)에서만 t 를 직접 쓴다. reload 불요.
@@ -186,11 +189,17 @@ export function MetaDocsLayout(): ReactElement {
   // SSE 재연결 신호 — 끊긴 동안의 호출은 feed 로 오지 않으므로 이것으로도 다시 집계한다.
   const resyncs = useSSEStore((s) => s.resyncs);
 
+  const [includeDeleted, setIncludeDeleted] = useState(false);
   // 카탈로그 데이터 + 좌측 프로젝트 시드.
-  const [rows, setRows] = useState<MetaDocRow[]>([]);
+  const catalogView = (project: string | null): string => viewKey('catalog', rangeKey(activeRange), project === GLOBAL_PROJECT_KEY ? null : project, includeDeleted);
+  const rowsView = catalogView(selectedProject);
+  const allView = catalogView(null);
+  const [keptRows, putRows] = useKept<MetaDocRow[]>(rowsView);
+  const rows = keptRows ?? NO_DOCS;
   // 왼쪽 프로젝트 표 수의 근거 — 프로젝트 없이 받은 전체 카탈로그. rows 는 고른 프로젝트로 좁혀 받으므로 그걸로 세면
   //   프로젝트를 골랐다 '전체'로 돌아와도 그 프로젝트 값이 남았다(5.0.1 디자이너 3 대조 #7). allKey = 받은 조건(기간·삭제 포함·동기화).
-  const [allRows, setAllRows] = useState<MetaDocRow[] | null>(null);
+  const [keptAll, putAll] = useKept<MetaDocRow[]>(allView);
+  const allRows = keptAll ?? null;
   const allKeyRef = useRef<string | null>(null);
   // 카탈로그 fetch 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지).
   // 첫 렌더부터 불러오는 중 — false 로 시작하면 effect 전 한 프레임 동안 왼쪽 칩이 0 으로 보인다(검증 DH-5).
@@ -203,7 +212,6 @@ export function MetaDocsLayout(): ReactElement {
   // 카탈로그 컨트롤 — 원본 모듈 state(meta-docs-view.js:46) 동치(레이아웃 로컬).
   const [type, setType] = useState<TypeFilter>('all');
   const [display, setDisplay] = useState<DisplayFilter>('all');
-  const [includeDeleted, setIncludeDeleted] = useState(false);
   const [sort, setSort] = useState<{ key: MetaDocSortKey; dir: SortDir }>(DEFAULT_SORT);
   // 검색 — 입력(searchInput, SearchBox 즉시 반영)과 카탈로그 적용(searchTerm, 디바운스)을 분리한다.
   //   매 키 입력이 곧장 searchTerm 으로 가면 MetaDocsLayout 전체(+카탈로그 hidden 재계산, flow 등)가
@@ -301,7 +309,7 @@ export function MetaDocsLayout(): ReactElement {
 
   // 문서 건강(5.0) — 같은 프로젝트·기간으로 읽는다. 상세는 주소 /docs/:docId 가 출처(ADR-001): 새로고침해도 같은 상세,
   //   닫기·Esc 는 /docs. 문서 행을 누르면 그래프 중심도 그 문서로 옮긴다.
-  const docsHealth = useDocsHealth({ from: flowRange.from, to: flowRange.to, project: selectedProject });
+  const docsHealth = useDocsHealth({ from: flowRange.from, to: flowRange.to, project: selectedProject }, rangeKey(activeRange));
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const detailDocId = docIdFromPath(pathname);
@@ -376,7 +384,8 @@ export function MetaDocsLayout(): ReactElement {
       const whole = selectedProject == null || selectedProject === GLOBAL_PROJECT_KEY;
       const keepAll = (list: unknown): void => {
         if (signal.aborted) return;
-        setAllRows(list as MetaDocRow[]);
+        const all = list as MetaDocRow[];
+        if (all.length > 0 || !readView(allView)) putAll(all); // 실패도 빈 배열로 온다 — 보던 것을 지우지 않는다
         allKeyRef.current = allKey;
       };
       const all = !whole && allKeyRef.current !== allKey ? fetchMetaDocs({ project: null, range, includeDeleted, signal }).then(keepAll) : null;
@@ -384,9 +393,9 @@ export function MetaDocsLayout(): ReactElement {
       const list = await fetchMetaDocs({ project: selectedProject, range, includeDeleted, signal });
       answered();
       if (signal.aborted) return;
-      setRows(list as unknown as MetaDocRow[]);
-      setCatalogLoading(false);
       if (whole) keepAll(list);
+      else if (list.length > 0 || !readView(rowsView)) putRows(list as unknown as MetaDocRow[]);
+      setCatalogLoading(false);
       setActiveRow(null); // 프로젝트 변경 시 자동 첫 행 중심으로 리셋.
       await all;
     })()
@@ -400,7 +409,7 @@ export function MetaDocsLayout(): ReactElement {
         }
       });
     return () => ctrl.abort();
-  }, [beginRead, selectedProject, refreshKey, activeRange, includeDeleted]);
+  }, [beginRead, selectedProject, refreshKey, activeRange, includeDeleted, rowsView, allView, putRows, putAll]);
 
   // 에이전트 실제 모델(F4) — 카탈로그와 같은 프로젝트·기간·동기화 시점으로 조회. 칩은 보조 정보라 실패는 조용히 숨긴다.
   useEffect(() => {
@@ -436,11 +445,10 @@ export function MetaDocsLayout(): ReactElement {
     void fetchMetaDocs({ project: selectedProject, range: rangeToParams(activeRange), includeDeleted, signal }).then((list) => {
       answered();
       if (signal.aborted || list.length === 0) return; // 실패(빈 배열)면 보던 표를 둔다
-      setRows(list as unknown as MetaDocRow[]);
-      if (selectedProject == null) setAllRows(list as unknown as MetaDocRow[]); // 전체를 받은 때만 왼쪽 수도 갱신
+      putRows(list as unknown as MetaDocRow[]); // 전체를 보고 있으면 왼쪽 수도 같은 열쇠라 함께 바뀐다
     });
     return () => ctrl.abort();
-  }, [live.tick, beginRead, resyncs, selectedProject, activeRange, includeDeleted]);
+  }, [live.tick, beginRead, resyncs, selectedProject, activeRange, includeDeleted, putRows]);
 
   // tools 탭 도구 통계 population — 원본 tool-stats.js loadProjectToolStats(view.js:311 onActivate).
   //   탭 진입('tools') / 프로젝트 변경 시 재조회(전체 기간 — 카탈로그 fetch 와 동형, range 미부착).

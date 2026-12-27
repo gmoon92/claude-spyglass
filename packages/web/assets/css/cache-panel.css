@@ -441,6 +441,8 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 .home-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 /* 카드 제목 — 시안 .surface-head h2(14px·600·--text-1). 기간은 오른쪽 12px 회색(디자인 충실도 DF-2). */
 .home-card-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-1); line-height: 1.3; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-of { color: var(--text-3); }
+.as-of::before { content: ' · '; }
 .home-card-period { color: var(--text-3); font-size: var(--text-small); white-space: nowrap; }
 .home-card-empty { margin: 0; color: var(--text-3); font-size: var(--text-meta); }
 /* ── 홈 화면 머리(5.2 4b-3) — 「홈」·날짜와 시각 · 기간 단추(오늘·7일·30일·전체·직접 지정) · 언어 ── */

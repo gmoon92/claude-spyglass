@@ -17,6 +17,7 @@
   "anomaly.context-saturation.warn.label": "▦ ctx {{pct}}%",
   "anomaly.context-saturation.warn.modal": "/clear または /compact を推奨",
   "anomaly.context-saturation.warn.tooltip": "セッションコンテキスト {{pct}}% 使用 — 上限に近づいています",
+  "as-of": "{{time}} 時点",
   "cache-panel.hit-rate.desc": "Claude への全入力(新しい入力 + キャッシュ書き込み + キャッシュ読み取り)のうち、キャッシュから読み直した割合です。高いほど速く安くなります。\n期間は画面上部の日付フィルターに従います。左下の「キャッシュヒット率」カードと同じ基準なので、期間が同じなら同じ値です(カードは直近24時間)。\n70%以上は緑、30〜69%はオレンジ、30%未満は赤で表示します。",
   "cache-panel.hit-rate.title": "キャッシュヒット率",
   "cache-panel.precision-tooltip": "{{pct}}% (精密値)",

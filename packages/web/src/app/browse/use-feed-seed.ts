@@ -13,7 +13,8 @@
 import { useEffect, useState } from 'react';
 import { fetchRequestsResult, type RequestRow as RequestRowData } from '../../api/fetchers';
 import type { ActiveRange } from '../../stores/app-store';
-import { rangeToParams } from '../compute-range';
+import { useKept, viewKey } from '../../stores/view-store';
+import { rangeKey, rangeToParams } from '../compute-range';
 
 export interface FeedSeedArgs {
   activeRange: ActiveRange;
@@ -33,9 +34,10 @@ export interface FeedSeed {
   feedLoadFailed: boolean;
 }
 
+const NO_ROWS: RequestRowData[] = [];
+
 export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }: FeedSeedArgs): FeedSeed {
-  const [seedRequests, setSeedRequests] = useState<RequestRowData[]>([]);
-  const [seedProject, setSeedProject] = useState<string | null>(null);
+  const [seedRequests, putSeedRequests] = useKept<RequestRowData[]>(viewKey('feed', rangeKey(activeRange), projectFilter));
   // 조회 실패 표시(ops #15) — 실제 0건과 구분해 "불러오기 실패 [다시 시도]" 를 보인다.
   const [feedLoadFailed, setFeedLoadFailed] = useState(false);
 
@@ -48,15 +50,13 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
     void fetchRequestsResult({ limit: 200, range: rangeToParams(activeRange), project: projectFilter }, signal).then((requests) => {
       if (signal.aborted) return;
       // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
-      if (!requests.failed) {
-        setSeedRequests(requests.rows);
-        setSeedProject(projectFilter);
-      }
+      if (!requests.failed) putSeedRequests(requests.rows);
       setFeedLoadFailed(requests.failed);
     });
     return () => ctrl.abort();
     // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
-  }, [enabled, activeRange, sseResyncs, projectFilter]);
+  }, [enabled, activeRange, sseResyncs, projectFilter, putSeedRequests]);
 
-  return { seedRequests, seedProject, feedLoadFailed };
+  // 열쇠에 프로젝트가 들어 있어 시드는 늘 지금 필터의 것이다.
+  return { seedRequests: seedRequests ?? NO_ROWS, seedProject: projectFilter, feedLoadFailed };
 }

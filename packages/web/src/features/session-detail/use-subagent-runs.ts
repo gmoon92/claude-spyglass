@@ -9,8 +9,9 @@
  *
  * 호출 흐름: SessionDetailContainer → useSubagentRuns(sessionId, turns.length) → <SubagentRunsContext.Provider> → ChipFlow
  */
-import { createContext, useEffect, useRef, useState } from 'react';
+import { createContext, useEffect, useRef } from 'react';
 import { z } from 'zod';
+import { useKept, viewKey } from '../../stores/view-store';
 import type { SubagentRun } from './subagent-chip-usage';
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -44,7 +45,7 @@ export async function fetchSessionSubagentRuns(sessionId: string, signal?: Abort
 export const SubagentRunsContext = createContext<SubagentRun[] | null>(null);
 
 export function useSubagentRuns(sessionId: string | null | undefined, refreshKey: number): SubagentRun[] | null {
-  const [state, setState] = useState<{ sessionId: string | null; runs: SubagentRun[] | null }>({ sessionId: null, runs: null });
+  const [kept, putRuns] = useKept<SubagentRun[]>(viewKey('subagent-runs', sessionId));
   // 진행 중인 요청(세션당 하나). 같은 세션을 받는 중이면 턴 수가 바뀌어도 새로 보내지 않는다 —
   //   예전엔 처음 턴이 들어올 때(0 → N) 앞 요청을 취소하고 다시 보내 한 번 열 때 두 번 나갔다(5.0.0 S1 검토).
   //   취소는 세션이 바뀌거나 화면을 떠날 때만 한다.
@@ -70,8 +71,7 @@ export function useSubagentRuns(sessionId: string | null | undefined, refreshKey
     inflight.current = entry;
     const finish = () => { if (inflight.current === entry) inflight.current = null; };
     const apply = (runs: SubagentRun[] | null) => {
-      if (entry.ctrl.signal.aborted) return;
-      setState((prev) => (runs === null && prev.sessionId === sessionId ? prev : { sessionId, runs }));
+      if (!entry.ctrl.signal.aborted) putRuns(runs);
     };
     void fetchSessionSubagentRuns(sessionId, entry.ctrl.signal).then((runs) => {
       if (entry.ctrl.signal.aborted) return;
@@ -82,7 +82,7 @@ export function useSubagentRuns(sessionId: string | null | undefined, refreshKey
         void fetchSessionSubagentRuns(sessionId, entry.ctrl.signal).then((again) => { apply(again); finish(); });
       }, SUBAGENT_RUNS_RETRY_MS);
     });
-  }, [sessionId, refreshKey]);
+  }, [sessionId, refreshKey, putRuns]);
 
-  return sessionId && state.sessionId === sessionId ? state.runs : null;
+  return kept ?? null;
 }

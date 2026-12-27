@@ -10,11 +10,12 @@
  * 호출 흐름: BrowseLayout → useSessionsSeed(activeRange) → BrowseSidebar props.
  *   BrowseLayout 에서 동작 그대로 옮겼다(ux-clarity 4.17 P4 — 화면 나누기 전 데이터 훅 분리).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { fetchAllSessions, fetchAllSessionsResult } from '../../api/fetchers';
-import { rangeToParams } from '../compute-range';
+import { rangeKey, rangeToParams } from '../compute-range';
 import type { ActiveRange } from '../../stores/app-store';
 import { useSSEStore } from '../../stores/sse-store';
+import { putView, readView, viewKey } from '../../stores/view-store';
 
 export interface SessionsSeedState {
   /** 첫 시드 fetch 전(또는 전환 중) — 빈 목록을 "데이터 없음" 대신 스켈레톤으로. */
@@ -30,13 +31,26 @@ export function useSessionsSeed(activeRange: ActiveRange): SessionsSeedState {
   // SSE 재연결 신호(ops #14) — 끊긴 동안 빠진 세션을 다시 읽는다.
   const sseResyncs = useSSEStore((s) => s.resyncs);
   // 좌측 세션 목록 초기/전환 로딩 — 초기값 true(마운트 직후 fetch 예정).
-  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [doneRange, setDoneRange] = useState<string | null>(null);
+  const range = rangeKey(activeRange);
+  const hasList = useSSEStore((s) => s.sessionsRange === range && s.sessions.length > 0);
+
+  // 홈(고른 기간)과 세션 화면(전체)이 목록 하나를 나눠 쓴다 — 다른 기간으로 받은 목록이면 그 기간 것으로 넣어 두고
+  //   이 기간의 마지막 목록으로 바꾼다. 예전엔 홈에서 「오늘」 을 보다 세션 화면을 열면 응답 전까지 오늘 세션만 보였다.
+  useLayoutEffect(() => {
+    const { sessions, sessionsRange } = useSSEStore.getState();
+    if (sessionsRange === range) return;
+    if (sessionsRange !== null) putView(viewKey('sessions', sessionsRange), sessions);
+    const kept = readView(viewKey('sessions', range))?.value as typeof sessions | undefined;
+    if (kept || sessionsRange !== null) setSessions(kept ?? [], range);
+  }, [range, setSessions]);
   const [sessionsLoadFailed, setSessionsLoadFailed] = useState(false);
 
   useEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const restRange = rangeToParams(activeRange);
+    const name = rangeKey(activeRange);
 
     // 세션 목록 — 도착 즉시 setSessions + 로딩 해제(A4). 과거엔 5개 Promise.all 의 .finally 에서만
     //   sessionsLoading 을 풀어, 세션이 먼저 와도 가장 느린 요청(dashboard 등)이 끝날 때까지 좌측
@@ -45,12 +59,12 @@ export function useSessionsSeed(activeRange: ActiveRange): SessionsSeedState {
       .then(({ rows: allSessions, failed }) => {
         if (signal.aborted) return;
         // 실패면 직전 목록을 두고 실패만 표시한다(ops #15) — 빈 배열로 덮으면 "세션 없음" 으로 보였다.
-        if (!failed) setSessions(allSessions as unknown as Parameters<typeof setSessions>[0]);
+        if (!failed) setSessions(allSessions as unknown as Parameters<typeof setSessions>[0], name);
         setSessionsLoadFailed(failed);
-        setSessionsLoading(false);
+        setDoneRange(name);
       })
       .catch(() => {
-        if (!signal.aborted) setSessionsLoading(false);
+        if (!signal.aborted) setDoneRange(name);
       });
     return () => ctrl.abort();
     // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 세션 목록은 프로젝트 필터와 무관(왼쪽은 모든 세션에서 고른다).
@@ -66,12 +80,12 @@ export function useSessionsSeed(activeRange: ActiveRange): SessionsSeedState {
     (async () => {
       const allSessions = await fetchAllSessions(rangeToParams(activeRange), 500, signal);
       if (signal.aborted) return;
-      setSessions(allSessions as unknown as Parameters<typeof setSessions>[0]);
+      setSessions(allSessions as unknown as Parameters<typeof setSessions>[0], rangeKey(activeRange));
     })().catch(() => {
       /* silent — fetcher 안전 폴백. 신호는 다음 setSessions(다른 경로) 또는 재신호 시 닫힘. */
     });
     return () => ctrl.abort();
   }, [needsSessionsRefetch, activeRange, setSessions]);
 
-  return { sessionsLoading, sessionsLoadFailed };
+  return { sessionsLoading: doneRange !== range && !hasList, sessionsLoadFailed };
 }

@@ -9,25 +9,30 @@
  * 의존성: api/fetchers(fetchProjects), app/compute-range(rangeToParams).
  * 호출 흐름: SessionsLayout → useProjects(activeRange, resyncs) → BrowseSidebar projects·projectsLoading.
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { fetchProjects } from '../../api/fetchers';
 import type { ProjectLike } from '../../features/browse/Sidebar';
 import type { ActiveRange } from '../../stores/app-store';
-import { rangeToParams } from '../compute-range';
+import { readView, useKept, viewKey } from '../../stores/view-store';
+import { rangeKey, rangeToParams } from '../compute-range';
 
 export interface ProjectsState {
   projects: ProjectLike[];
   projectsLoading: boolean;
 }
 
+const NO_PROJECTS: ProjectLike[] = [];
+
 export function useProjects(activeRange: ActiveRange, resyncs: number): ProjectsState {
-  const [state, setState] = useState<ProjectsState>({ projects: [], projectsLoading: true });
+  const view = viewKey('projects', rangeKey(activeRange));
+  const [projects, putProjects] = useKept<ProjectLike[]>(view);
   useEffect(() => {
     const ctrl = new AbortController();
     void fetchProjects(rangeToParams(activeRange), ctrl.signal).then((rows) => {
-      if (!ctrl.signal.aborted) setState({ projects: rows as ProjectLike[], projectsLoading: false });
+      // 실패도 빈 배열로 온다 — 보던 목록이 있으면 지우지 않는다.
+      if (!ctrl.signal.aborted && (rows.length > 0 || !readView(view))) putProjects(rows as ProjectLike[]);
     });
     return () => ctrl.abort();
-  }, [activeRange, resyncs]);
-  return state;
+  }, [activeRange, resyncs, view, putProjects]);
+  return { projects: projects ?? NO_PROJECTS, projectsLoading: projects === undefined };
 }

@@ -11,7 +11,7 @@
  * 의존성: UsageInsights(UsageTopList), react-i18next.
  * 호출 흐름: HomeLayout → useTopUsageSessions(activeRange) → <ExpensiveSessions top sessions periodLabel onOpenSession/>
  */
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { UsageTopSession } from '../../lib/usage-insights-api';
 import { UsageTopList, type UsageSessionLike } from './UsageInsights';
@@ -24,12 +24,14 @@ export interface ExpensiveSessionsProps {
   sessions: ReadonlyArray<UsageSessionLike>;
   /** 기간 단추의 지금 기간 이름(머리 표시). */
   periodLabel: string;
+  /** 값을 센 시각 — 오래됐을 때만 보인다(components/AsOf). */
+  asOf?: ReactNode;
   onOpenSession: (sessionId: string) => void;
   /** 실패 때 [다시 시도]. */
   onRetry?: () => void;
 }
 
-export function ExpensiveSessions({ top, sessions, periodLabel, onOpenSession, onRetry }: ExpensiveSessionsProps): ReactElement {
+export function ExpensiveSessions({ top, sessions, periodLabel, asOf, onOpenSession, onRetry }: ExpensiveSessionsProps): ReactElement {
   const { t } = useTranslation();
   const loading = top === undefined;
   const rows = top ? top.filter((s) => s.weight > 0) : [];
@@ -38,7 +40,7 @@ export function ExpensiveSessions({ top, sessions, periodLabel, onOpenSession, o
     <section className="home-card home-expensive" data-home-expensive aria-label={t('ui:usage-insights.top-label')} aria-busy={loading || undefined}>
       <header className="home-card-head">
         <h2 className="home-card-title" data-tip={t('ui:usage-insights.top-tip')}>{t('ui:usage-insights.top-label')}</h2>
-        <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}</span>
+        <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}{asOf}</span>
       </header>
       {list ?? (loading ? null : top === null ? (
         <p className="home-card-empty" data-expensive-failed><LoadFailed onRetry={onRetry} /></p>

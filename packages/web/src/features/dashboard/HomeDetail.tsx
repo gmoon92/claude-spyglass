@@ -13,7 +13,7 @@
  *   features/dashboard/UsageInsights(titleOf — 세션 제목 단일 출처), cache-stats, lib/privacy-alias.
  * 호출 흐름: HomeLayout 「자세히」(#chartSection) → <HomeDetail .../>
  */
-import { Fragment, type ReactElement } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmt, fmtToken } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
@@ -21,7 +21,8 @@ import { formatErrorRate, formatP95 } from '../../components/TimelineMeta';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { computeHitRateView, hasCacheRecords, type CacheStats } from './cache-stats';
 import { titleOf, type UsageSessionLike } from './UsageInsights';
-import type { RecentSummary, TodayTokens, TopRequest } from '../../app/browse/use-home-data';
+import { homeViews, type RecentSummary, type TodayTokens, type TopRequest } from '../../app/browse/use-home-data';
+import { AsOf } from '../../components/AsOf';
 
 const K = 'ui:home-detail';
 /** 막대 칸 수 — 1분에 한 칸. */
@@ -48,6 +49,8 @@ export interface HomeDetailProps {
   liveTimestamps: ReadonlyArray<number>;
   /** 기간 단추의 지금 기간 이름(토큰 많이 쓴 요청 머리). */
   periodLabel: string;
+  /** 토큰 많이 쓴 요청을 센 시각. */
+  topRequestsAsOf?: ReactNode;
   sessions: ReadonlyArray<UsageSessionLike>;
   onOpenSession: (sessionId: string) => void;
   /** 막대 기준 시각 — 테스트 고정용. */
@@ -70,7 +73,7 @@ function Kv({ rows }: { rows: Row[] }): ReactElement {
 }
 
 export function HomeDetail({
-  recent, todayTokens, todayCache, topRequests, liveTimestamps, periodLabel, sessions, onOpenSession, now = Date.now(),
+  recent, todayTokens, todayCache, topRequests, liveTimestamps, periodLabel, topRequestsAsOf, sessions, onOpenSession, now = Date.now(),
 }: HomeDetailProps): ReactElement {
   const { t } = useTranslation();
   const pa = usePrivacyAlias();
@@ -111,7 +114,7 @@ export function HomeDetail({
   return (
     <div className="home-detail-cols" data-home-detail-body>
       <section className="home-detail-col" data-home-detail-col="requests">
-        <h3>{t(`${K}.requests`)} <small>{t(`${K}.period-recent`)}</small></h3>
+        <h3>{t(`${K}.requests`)} <small>{t(`${K}.period-recent`)}<AsOf view={homeViews.recent()} /></small></h3>
         <div className="home-spark" role="img" aria-label={t(`${K}.spark-aria`, { count: sparkTotal })} data-tip={t(`${K}.spark-tip`)}>
           {spark.map((n, i) => (
             <span key={i} className="home-spark-bar" style={{ height: `${Math.round((n / sparkMax) * 100)}%` }} />
@@ -120,11 +123,11 @@ export function HomeDetail({
         <Kv rows={recentRows} />
       </section>
       <section className="home-detail-col" data-home-detail-col="tokens">
-        <h3>{t(`${K}.tokens`)} <small>{t('ui:main.date-filter.today.label')}</small></h3>
+        <h3>{t(`${K}.tokens`)} <small>{t('ui:main.date-filter.today.label')}<AsOf view={homeViews.todayTokens()} /></small></h3>
         <Kv rows={tokenRows} />
       </section>
       <section className="home-detail-col" data-home-detail-col="top-requests">
-        <h3>{t(`${K}.top-requests`)} <small className="home-card-period">{periodLabel}</small></h3>
+        <h3>{t(`${K}.top-requests`)} <small className="home-card-period">{periodLabel}{topRequestsAsOf}</small></h3>
         {topRequests === undefined ? null : !topRequests || topRequests.length === 0 ? (
           <p className="home-card-empty">{none}</p>
         ) : (

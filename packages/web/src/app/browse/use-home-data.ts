@@ -12,17 +12,18 @@
  *    머리의 「오늘」·「최근 30분」 과 어긋났다.
  *
  * 의존성: api/fetchers(fetchCacheStats), lib/reread-stale·live-pace, features/dashboard/metrics-fetchers(fetchModelUsage),
- *   app/compute-range(rangeToParams·rangeToMetricParams·buildModelUsageParams).
+ *   app/compute-range(rangeToParams·rangeToMetricParams·buildModelUsageParams·rangeKey), stores/view-store(받은 값).
  * 호출 흐름: HomeLayout → useHomeData({ activeRange, resyncs, liveKey }) → ModelUsageBars · HomeDetail
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { ActiveRange } from '../../stores/app-store';
 import { fetchCacheStats } from '../../api/fetchers';
 import { useLivePace } from '../../lib/live-pace';
 import { noteAnswer, noteBusy, readRereadingStale, type OnNote } from '../../lib/reread-stale';
 import { fetchModelUsage } from '../../features/dashboard/metrics-fetchers';
 import type { CacheStats } from '../../features/dashboard/cache-stats';
-import { buildModelUsageParams, rangeToMetricParams, rangeToParams } from '../compute-range';
+import { useKept, viewKey } from '../../stores/view-store';
+import { buildModelUsageParams, dayKey, rangeKey, rangeToMetricParams, rangeToParams } from '../compute-range';
 
 /** 토큰 많이 쓴 요청 수(H17 — 3건 승인). */
 export const TOP_REQUESTS_LIMIT = 3;
@@ -144,13 +145,22 @@ export interface UseHomeDataOptions {
   liveKey: string;
 }
 
+/** 화면 저장소 열쇠 — 카드가 언제 센 값인지(components/AsOf) 읽을 때도 쓴다. */
+export const homeViews = {
+  modelUsage: (range: ActiveRange) => viewKey('model-usage', rangeKey(range)),
+  topRequests: (range: ActiveRange) => viewKey('top-requests', rangeKey(range)),
+  recent: () => viewKey('recent'),
+  todayTokens: () => viewKey('today-tokens', dayKey()),
+  todayCache: () => viewKey('today-cache', dayKey()),
+};
+
 export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOptions): HomeData {
-  const [modelUsage, setModelUsage] = useState<unknown[]>([]);
-  const [modelUsageReady, setModelUsageReady] = useState(false);
-  const [topRequests, setTopRequests] = useState<TopRequest[] | null | undefined>(undefined);
-  const [recent, setRecent] = useState<RecentSummary | null | undefined>(undefined);
-  const [todayTokens, setTodayTokens] = useState<TodayTokens | null | undefined>(undefined);
-  const [todayCache, setTodayCache] = useState<CacheStats | null | undefined>(undefined);
+  // 받은 값은 화면 저장소에 둔다 — 홈을 다시 열면 지난 값이 바로 보이고 새 값이 오면 바뀐다.
+  const [modelUsage, putModelUsage] = useKept<unknown[]>(homeViews.modelUsage(activeRange));
+  const [topRequests, putTopRequests] = useKept<TopRequest[]>(homeViews.topRequests(activeRange));
+  const [recent, putRecent] = useKept<RecentSummary>(homeViews.recent());
+  const [todayTokens, putTodayTokens] = useKept<TodayTokens>(homeViews.todayTokens());
+  const [todayCache, putTodayCache] = useKept<CacheStats>(homeViews.todayCache());
   const { tick, begin } = useLivePace(liveKey);
 
   // 기간을 따르는 것 — 모델별 사용량·토큰 많이 쓴 요청.
@@ -158,30 +168,28 @@ export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOption
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const usageParams = buildModelUsageParams(rangeToMetricParams(activeRange), null);
-    void readRereadingStale((onNote) => fetchModelUsage(usageParams, signal, onNote), (rows) => {
-      setModelUsage(Array.isArray(rows) ? rows : []);
-      setModelUsageReady(true);
-    }, signal, begin(signal));
+    void readRereadingStale((onNote) => fetchModelUsage(usageParams, signal, onNote), putModelUsage, signal, begin(signal));
     const p = rangeToParams(activeRange) as { from?: number; to?: number };
-    void readRereadingStale((onNote) => fetchTopRequests({ from: p.from, to: p.to }, signal, onNote), setTopRequests, signal, begin(signal));
+    void readRereadingStale((onNote) => fetchTopRequests({ from: p.from, to: p.to }, signal, onNote), putTopRequests, signal, begin(signal));
     return () => ctrl.abort();
-  }, [activeRange, begin, resyncs, tick]);
+  }, [activeRange, begin, putModelUsage, putTopRequests, resyncs, tick]);
 
   // 제 기간이 고정인 것 — 최근 30분 요약, 오늘 토큰·캐시. 기간 단추와 무관하다(D2).
   useEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const now = Date.now();
-    void readRereadingStale((onNote) => fetchHomeSummary(now, signal, onNote), (d) => {
-      setRecent(d?.recent ?? null);
-      setTodayTokens(d?.today ?? null);
+    void readRereadingStale((onNote) => fetchHomeSummary(now, signal, onNote), (d, at) => {
+      putRecent(d?.recent ?? null, at);
+      putTodayTokens(d?.today ?? null, at);
     }, signal, begin(signal));
     const today = { from: localMidnight(now), to: now };
-    void readRereadingStale((onNote) => fetchCacheStats(today, signal, null, onNote), (c) => {
-      setTodayCache((c as unknown as CacheStats | null) ?? null);
+    void readRereadingStale((onNote) => fetchCacheStats(today, signal, null, onNote), (c, at) => {
+      putTodayCache((c as unknown as CacheStats | null) ?? null, at);
     }, signal, begin(signal));
     return () => ctrl.abort();
-  }, [begin, resyncs, tick]);
+    // 날이 바뀌면(putToday… 가 바뀐다) 다시 읽는다.
+  }, [begin, putRecent, putTodayTokens, putTodayCache, resyncs, tick]);
 
-  return { modelUsage, modelUsageReady, topRequests, recent, todayTokens, todayCache };
+  return { modelUsage: modelUsage ?? [], modelUsageReady: modelUsage !== undefined, topRequests, recent, todayTokens, todayCache };
 }

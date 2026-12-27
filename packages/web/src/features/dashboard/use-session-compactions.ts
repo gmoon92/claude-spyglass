@@ -12,8 +12,9 @@
  *
  * @module features/dashboard/use-session-compactions
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { useSSEStore } from '../../stores/sse-store';
+import { useKept, viewKey } from '../../stores/view-store';
 import type { ContextCompaction } from './context-chart-data';
 
 /** 다시 받기 디바운스(ms). 스트리밍 중 proxy 요청이 이어지므로 모았다가 한 번 받는다. */
@@ -38,8 +39,8 @@ async function fetchCompactions(sessionId: string, signal: AbortSignal): Promise
  * @param sessionId 선택 세션(차트 sessionKey).
  */
 export function useSessionCompactions(sessionId: string | null | undefined): ContextCompaction[] {
-  const [state, setState] = useState<{ sessionId: string | null; list: ContextCompaction[] }>({ sessionId: null, list: EMPTY });
-  const list = sessionId && state.sessionId === sessionId ? state.list : EMPTY;
+  const [kept, putList] = useKept<ContextCompaction[]>(viewKey('compactions', sessionId));
+  const list = kept ?? EMPTY;
   const hasPending = list.some((c) => c.post_tokens == null);
 
   const compactCount = useSSEStore((s) => (sessionId ? s.compactSignals[sessionId] ?? 0 : 0));
@@ -57,7 +58,7 @@ export function useSessionCompactions(sessionId: string | null | undefined): Con
     baselineRef.current = { sessionId, key: changeKey };
     const controller = new AbortController();
     void fetchCompactions(sessionId, controller.signal).then((data) => {
-      if (data && !controller.signal.aborted) setState({ sessionId, list: data });
+      if (data && !controller.signal.aborted) putList(data);
     });
     return () => controller.abort();
     // changeKey 는 기준값 기록용 — 세션이 바뀔 때만 이 effect 를 돈다.
@@ -72,14 +73,14 @@ export function useSessionCompactions(sessionId: string | null | undefined): Con
     const controller = new AbortController();
     const timer = setTimeout(() => {
       void fetchCompactions(sessionId, controller.signal).then((data) => {
-        if (data && !controller.signal.aborted) setState({ sessionId, list: data });
+        if (data && !controller.signal.aborted) putList(data);
       });
     }, COMPACTIONS_REFRESH_MS);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [sessionId, changeKey]);
+  }, [sessionId, changeKey, putList]);
 
   return list;
 }

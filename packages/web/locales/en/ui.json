@@ -17,6 +17,7 @@
   "anomaly.context-saturation.warn.label": "▦ ctx {{pct}}%",
   "anomaly.context-saturation.warn.modal": "/clear or /compact recommended",
   "anomaly.context-saturation.warn.tooltip": "Session context {{pct}}% used — approaching limit",
+  "as-of": "as of {{time}}",
   "cache-panel.hit-rate.desc": "Share of all input sent to Claude (new input + cache write + cache read) that was read back from the cache. Higher is faster and cheaper.\nThe period follows the date filter at the top. It uses the same basis as the 'Cache hit rate' card at the bottom left, so the same period gives the same value (the card covers the last 24 hours).\n70% or more is shown in green, 30–69% in orange, below 30% in red.",
   "cache-panel.hit-rate.title": "Cache hit rate",
   "cache-panel.precision-tooltip": "{{pct}}% (precise)",

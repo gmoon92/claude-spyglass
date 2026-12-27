@@ -3,6 +3,7 @@
 //   단언(키 passthrough)이 그대로 통과한다. (import 부수효과로 i18next.init 발화 — useTranslation 인스턴스 참조.)
 import { afterEach } from 'vitest';
 import { i18next } from './src/lib/i18n';
+import { useViewStore } from './src/stores/view-store';
 
 // ── 테스트 i18n 위임 (window.I18n 의존 제거) ──────────────────────────────────────
 //
@@ -49,6 +50,9 @@ const delegate = (key: unknown, opts?: unknown): string => {
 afterEach(() => {
   currentT = defaultT;
 });
+
+// 화면 저장소는 화면을 옮겨도 남는 것이 일이라 테스트끼리도 이어진다 — 테스트마다 비운다.
+afterEach(() => useViewStore.setState({ views: new Map() }));
 
 // P5-07: 테스트 타임존을 UTC 로 고정한다.
 //

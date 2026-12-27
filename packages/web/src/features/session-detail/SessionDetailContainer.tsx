@@ -165,6 +165,7 @@ export function SessionDetailContainer({
     spikeSamples,
     loading,
     loadFailed,
+    old,
   } = useSessionDetail(sessionId);
   // 홈 비싼 세션에서 열었으면(store.turnFocus) 받기가 끝난 뒤 가장 큰 턴을 고른다(4.17 AS-13).
   useTurnFocus(turns, loading, setActiveTurnId);
@@ -334,6 +335,7 @@ export function SessionDetailContainer({
           agentSpike={agentSpike}
           spikeSamples={spikeSamples}
           loading={loading}
+          old={old}
           onMarkerClick={setActiveTurnId}
           onShowRequests={showRequests}
         />

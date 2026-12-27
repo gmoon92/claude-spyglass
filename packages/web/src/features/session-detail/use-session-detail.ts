@@ -24,6 +24,7 @@ import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-r
 import { fetchSessionTurns, fetchTurnPayloads, type TurnRow, type PrologueRow } from './turns-fetcher';
 import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore } from '../../stores/sse-store';
+import { readView, useKept, viewKey } from '../../stores/view-store';
 
 /** useSessionDetail 반환 — DetailView 가 필요한 props 묶음. */
 export interface UseSessionDetailResult {
@@ -47,6 +48,8 @@ export interface UseSessionDetailResult {
   loading: boolean;
   /** 첫 조회를 불러오지 못함(실제 0건과 구분 — ops #15·#16). 다음 성공 조회에서 내려간다. */
   loadFailed: boolean;
+  /** 보이는 턴이 지난번에 받은 값이다(다시 연 뒤 새 응답 전) — 센 시각을 적는다. */
+  old: boolean;
 }
 
 /**
@@ -120,10 +123,15 @@ function carryPayloads(next: TurnRow[], prev: TurnRow[]): TurnRow[] {
 
 /** 한 세션에서 받은 턴. */
 interface HeldTurns {
-  sessionId: string;
   turns: TurnRow[];
   prologue: PrologueRow[];
-  failed: boolean;
+}
+/** 화면 저장소 열쇠. */
+export const turnsView = (sessionId: string | null | undefined): string => viewKey('session-turns', sessionId);
+/** 새로 받은 턴에, 저장된 턴이 이미 읽어 둔 본문을 옮겨 담는다. */
+function withKeptPayloads(view: string, turns: TurnRow[]): TurnRow[] {
+  const kept = readView(view)?.value as HeldTurns | undefined;
+  return kept ? carryPayloads(turns, kept.turns) : turns;
 }
 // 받기 전의 빈 값 — 렌더마다 새 배열이면 turns 를 보는 파생이 매번 다시 돈다.
 const NO_TURNS: TurnRow[] = [];
@@ -138,12 +146,15 @@ const NO_PROLOGUE: PrologueRow[] = [];
  */
 export function useSessionDetail(sessionId: string | null | undefined): UseSessionDetailResult {
   // 받은 값에 세션 id 를 함께 둔다 — 다른 세션을 누르면 새 응답이 올 때까지 앞 세션의 턴이 새 제목 아래 남던 결함(5.3.2).
-  const [held, setHeld] = useState<HeldTurns | null>(null);
-  const current = held !== null && held.sessionId === sessionId ? held : null;
-  const turns = current?.turns ?? NO_TURNS;
-  const prologue = current?.prologue ?? NO_PROLOGUE;
-  const loadFailed = current?.failed ?? false;
-  const loading = !!sessionId && current === null;
+  // 5.3.2: 값은 화면 저장소에 세션마다 둔다 — 한 번 본 세션을 다시 열면 지난 턴이 바로 보이고, 새 응답이 오면 바뀐다.
+  const view = turnsView(sessionId);
+  const [held, putHeld] = useKept<HeldTurns>(view);
+  const turns = held?.turns ?? NO_TURNS;
+  const prologue = held?.prologue ?? NO_PROLOGUE;
+  const loadFailed = !!sessionId && held === null;
+  const loading = !!sessionId && held === undefined;
+  // 이번에 연 뒤 새로 받은 세션 — 아직이면 보이는 턴은 지난 값이라 시각을 적는다.
+  const [freshId, setFreshId] = useState<string | null>(null);
   // 명시 활성 턴(사용자 칩/마커 클릭). null 이면 최신 턴 자동 폴백(resolveActiveTurnId).
   const [explicitTurnId, setExplicitTurnId] = useState<string | null>(null);
 
@@ -173,10 +184,12 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       const fast = await fetchSessionTurns(sessionId, signal, { includePayload: false });
       answered();
       if (signal.aborted) return;
-      setHeld({ sessionId, turns: fast.turns, prologue: fast.prologue, failed: fast.failed === true });
+      if (fast.failed) { putHeld(null); return; } // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
+      putHeld({ turns: withKeptPayloads(view, fast.turns), prologue: fast.prologue });
+      setFreshId(sessionId);
     })();
     return () => controller.abort();
-  }, [sessionId, begin]);
+  }, [sessionId, begin, view, putHeld]);
 
   // ── SSE 라이브 갱신(레거시 refreshDetailSession 등가, React 포트 미이식분 복원) ──
   //   진행 중 세션 상세를 보는 동안 새 요청이 SSE 로 도착하면(sse-store.feed 에 prepend), 그 세션의
@@ -203,15 +216,11 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       answered();
       // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
       if (ctrl.signal.aborted || result.failed) return;
-      setHeld((prev) => ({
-        sessionId,
-        turns: prev?.sessionId === sessionId ? carryPayloads(result.turns, prev.turns) : result.turns,
-        prologue: result.prologue,
-        failed: false,
-      }));
+      putHeld({ turns: withKeptPayloads(view, result.turns), prologue: result.prologue });
+      setFreshId(sessionId);
     });
     return () => ctrl.abort();
-  }, [sessionId, begin, tick, resyncs]);
+  }, [sessionId, begin, tick, resyncs, view, putHeld]);
 
   // 활성 턴 ID — 명시값 우선, 없으면 최신 턴(turn-views.js:923-925).
   const activeTurnId = useMemo(() => resolveActiveTurnId(turns, explicitTurnId), [turns, explicitTurnId]);
@@ -232,11 +241,14 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       .then((rows) => {
         if (ctrl.signal.aborted || rows.length === 0) return;
         const byId = new Map(rows.map((r) => [r.id, r.payload]));
-        setHeld((prev) => (prev?.sessionId === sessionId ? { ...prev, turns: mergeTurnPayloads(prev.turns, activeTurnId, byId) } : prev));
+        const kept = readView(view);
+        if (!kept) return;
+        const value = kept.value as HeldTurns;
+        putHeld({ ...value, turns: mergeTurnPayloads(value.turns, activeTurnId, byId) }, kept.at); // 본문을 더한 것이라 센 시각은 그대로
       })
       .catch(() => { /* silent — preview/tool_detail 폴백 유지 */ });
     return () => ctrl.abort();
-  }, [sessionId, activeTurnId, activeTurn]);
+  }, [sessionId, activeTurnId, activeTurn, view, putHeld]);
 
   // 신규 reminder by turn — computeNewRemindersByTurn(turns) (turn-views.js:929).
   const remindersByTurn = useMemo(
@@ -277,5 +289,6 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     spikeSamples,
     loading,
     loadFailed,
+    old: held != null && freshId !== sessionId,
   };
 }

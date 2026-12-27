@@ -61,6 +61,21 @@ export function rangeToParams(ar: ActiveRange, now: number = Date.now()): RangeP
   }
 }
 
+/** 그날을 가리키는 글 — 「오늘」 값의 열쇠. 자정이 지나면 달라져 어제 값이 「오늘」로 보이지 않는다. */
+export function dayKey(now: number = Date.now()): string {
+  return new Date(now).toDateString();
+}
+
+/**
+ * 기간의 이름 — 화면 저장소(stores/view-store) 열쇠. from/to 의 ms 는 부를 때마다 달라져 열쇠로 쓸 수 없다.
+ * 날짜에 매인 기간(오늘·어제·지난주)은 그날을 함께 적고, 직접 고른 기간만 from·to 를 쓴다.
+ */
+export function rangeKey(ar: ActiveRange, now: number = Date.now()): string {
+  if (ar == null) return 'all';
+  if (ar.type === 'custom') return `${ar.from}-${ar.to}`;
+  return ar.value === 'today' || ar.value === 'yesterday' || ar.value === 'week' ? `${ar.value}@${dayKey(now)}` : String(ar.value);
+}
+
 /**
  * /api/metrics/* 용 range 파라미터. 레거시 api.js getMetricRangeParams 1:1.
  * from/to 가 있으면 그대로, 없으면(전체) range:'all' 명시(서버 기본 24h 폴백 방지).

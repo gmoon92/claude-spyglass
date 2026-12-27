@@ -7,12 +7,13 @@
  *  - 연속 실패마다 그 도구의 마지막 오류문(top_failing_tools.last_error, 서버가 첫 줄 200자로 자른 것)을 붙인다.
  *  - 모양이 틀리거나 요청이 실패하면 null — 배지는 조용히 숨는다(세션 상세 나머지는 그대로).
  *
- * 의존성: react(useState/useEffect), fetch. 집계 규칙(연속 판정 10분 간격·최소 3회)은 서버 몫.
+ * 의존성: react(useEffect), stores/view-store(받은 값), fetch. 집계 규칙(연속 판정 10분 간격·최소 3회)은 서버 몫.
  *
  * 호출 흐름: BrowseLayout .chart-detail-meta → FrictionBadges(sessionId) → useSessionFriction
  *   → fetchSessionFriction → GET /api/friction?session_id=&from=0 → parseFriction.
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useKept, viewKey } from '../stores/view-store';
 
 /** 같은 도구가 끊김 없이 연달아 실패한 묶음 하나. */
 export interface FrictionRepeat {
@@ -82,17 +83,16 @@ export async function fetchSessionFriction(sessionId: string, signal?: AbortSign
 
 /** 세션이 바뀔 때마다 한 번 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. */
 export function useSessionFriction(sessionId: string | null | undefined): SessionFriction | null {
-  const [data, setData] = useState<SessionFriction | null>(null);
+  const [data, putData] = useKept<SessionFriction>(viewKey('session-friction', sessionId));
   useEffect(() => {
-    setData(null);
     if (!sessionId) return;
     const ctrl = new AbortController();
     void fetchSessionFriction(sessionId, ctrl.signal).then((next) => {
-      if (!ctrl.signal.aborted) setData(next);
+      if (!ctrl.signal.aborted) putData(next);
     });
     return () => ctrl.abort();
-  }, [sessionId]);
-  return data;
+  }, [sessionId, putData]);
+  return data ?? null;
 }
 
 /**
@@ -120,24 +120,24 @@ const NO_FRICTION: ReadonlyMap<string, FrictionRepeat> = new Map();
 
 /**
  * 세션 목록용 — 서버 기본 기간(GET /api/friction, 최근 하루)의 세션별 연속 실패를 한 번에 읽는다.
- * resync(재연결 신호)가 바뀌면 다시 읽는다. 실패하면 빈 맵(배지만 숨는다).
+ * resync(재연결 신호)가 바뀌면 다시 읽는다. 실패하면 보던 값을 두고, 처음부터 못 받았으면 빈 맵(배지만 숨는다).
  */
 export function useFrictionBySession(resync: number): ReadonlyMap<string, FrictionRepeat> {
-  const [data, setData] = useState<ReadonlyMap<string, FrictionRepeat>>(NO_FRICTION);
+  const [data, putData] = useKept<ReadonlyMap<string, FrictionRepeat>>(viewKey('friction-by-session'));
   useEffect(() => {
     const ctrl = new AbortController();
     const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
     void fetch('/api/friction', { signal: AbortSignal.any([ctrl.signal, timeout]) })
       .then(async (res) => {
-        if (!res.ok) return NO_FRICTION;
+        if (!res.ok) return null;
         const json = (await res.json()) as { success?: boolean; data?: unknown };
-        return json.success ? parseFrictionBySession(json.data) : NO_FRICTION;
+        return json.success ? parseFrictionBySession(json.data) : null;
       })
-      .catch(() => NO_FRICTION)
+      .catch(() => null)
       .then((next) => {
-        if (!ctrl.signal.aborted) setData(next);
+        if (!ctrl.signal.aborted) putData(next);
       });
     return () => ctrl.abort();
-  }, [resync]);
-  return data;
+  }, [resync, putData]);
+  return data ?? NO_FRICTION;
 }

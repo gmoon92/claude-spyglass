@@ -10,7 +10,7 @@
  * 의존성: components/render/model(ModelChip)·model-classify(modelClassOf), react-i18next.
  * 호출 흐름: HomeLayout → useHomeData(GET /api/metrics/model-usage?기간) → <ModelUsageBars rows periodLabel/>
  */
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ModelChip } from '../../components/render/model';
 import { modelClassOf } from '../../components/render/model-classify';
@@ -47,18 +47,20 @@ export interface ModelUsageBarsProps {
   rows: unknown;
   /** 기간 단추의 지금 기간 이름(머리 표시). */
   periodLabel: string;
+  /** 값을 센 시각 — 오래됐을 때만 보인다(components/AsOf). */
+  asOf?: ReactNode;
   /** 첫 응답 전 — 빈 줄 대신 자리만. */
   loading?: boolean;
 }
 
-export function ModelUsageBars({ rows, periodLabel, loading = false }: ModelUsageBarsProps): ReactElement {
+export function ModelUsageBars({ rows, periodLabel, asOf, loading = false }: ModelUsageBarsProps): ReactElement {
   const { t } = useTranslation();
   const shares = modelShares(rows);
   return (
     <section className="home-card home-models" data-home-models aria-label={t('ui:home-models.label')} aria-busy={loading || undefined}>
       <header className="home-card-head">
         <h2 className="home-card-title">{t('ui:home-models.label')}</h2>
-        <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}</span>
+        <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}{asOf}</span>
       </header>
       {shares.length === 0 ? (
         loading ? null : <p className="home-card-empty">{t('ui:empty-state.no-records')}</p>

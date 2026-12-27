@@ -4,11 +4,12 @@
  * 책임:
  *  - useMediaQuery: 창 폭 조건(1280 아래에서 조건 칸 1개 — 대응표 6-1 제약). SSR 에서는 false.
  *  - useDocsToFix: 레일 문서 건강 칸 숫자 = 본 화면과 같은 계산(lib/docs-health-api — 문서 건강 중간 대장 합의). 진입·창 포커스 때
- *    읽고 5분 안에는 다시 읽지 않는다. 규칙이 없거나 응답이 없으면 null — 숫자를 숨긴다.
+ *    읽고 5분 안에는 다시 읽지 않는다(받은 값은 stores/view-store 에 두어 홈을 여닫아도 같다). 규칙이 없거나 한 번도 못 받았으면 null — 숫자를 숨긴다.
  *
  * 의존성: react. 호출 흐름: AppShell → useDocsToFix() → AppRail docsToFix / TopStatus → useMediaQuery
  */
 import { useEffect, useState } from 'react';
+import { readView, useKept, viewKey } from '../../stores/view-store';
 import { COMPUTING_GIVE_UP_MS, deriveDocsHealthState, readDocsHealth, type DocsHealth } from '../../lib/docs-health-api';
 
 export function useMediaQuery(query: string): boolean {
@@ -26,6 +27,7 @@ export function useMediaQuery(query: string): boolean {
 
 /** 손볼 문서 수를 다시 읽는 최소 간격(ms). */
 const DOCS_REFRESH_MS = 5 * 60_000;
+const DOCS_TO_FIX_KEY = viewKey('docs-to-fix');
 
 /**
  * 레일 숫자 = 본 화면과 같은 계산(lib/docs-health-api deriveDocsHealthState — 서버 needs_fix, 옛 서버면 rule_hits 로 같은 규칙).
@@ -38,9 +40,10 @@ export function docsToFixFrom(d: DocsHealth | null): number | null {
 }
 
 export function useDocsToFix(): number | null {
-  const [count, setCount] = useState<number | null>(null);
+  // 레일과 홈 「지금 볼 것」 이 같은 값을 쓴다. 규칙이 없어 숫자가 없는 것(count null)도 받은 값이다.
+  const [kept, put] = useKept<{ count: number | null }>(DOCS_TO_FIX_KEY);
   useEffect(() => {
-    let last = 0;
+    let last = readView(DOCS_TO_FIX_KEY)?.at ?? 0;
     let ctrl: AbortController | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // 쿼리 없이 — 모든 프로젝트·최근 30일(서버 기본, 5분 캐시). 범위는 레일 칸 툴팁이 말한다(docs-health.rail.scope-tip).
@@ -52,7 +55,7 @@ export function useDocsToFix(): number | null {
         if (Date.now() - started < COMPUTING_GIVE_UP_MS) timer = setTimeout(() => { void read(signal, started); }, r.retryAfterMs);
         return;
       }
-      setCount(docsToFixFrom(r?.kind === 'ready' ? r.data : null));
+      put(r?.kind === 'ready' ? { count: docsToFixFrom(r.data) } : null);
     };
     const load = (): void => {
       if (Date.now() - last < DOCS_REFRESH_MS) return;
@@ -66,6 +69,6 @@ export function useDocsToFix(): number | null {
     const onFocus = (): void => { load(); };
     window.addEventListener('focus', onFocus);
     return () => { window.removeEventListener('focus', onFocus); ctrl?.abort(); if (timer !== undefined) clearTimeout(timer); };
-  }, []);
-  return count;
+  }, [put]);
+  return kept?.count ?? null;
 }
