@@ -753,6 +753,7 @@ export function MetaDocsLayout(): ReactElement {
               activeRow={flowRow}
               project={selectedProject}
               dateRange={flowRange}
+              rangeName={rangeKey(activeRange)}
               onRecenter={(row: FlowActiveRow) => setActiveRow(row)}
               docCount={catalogLoading ? undefined : projectFiltered.length}
               projectAliasNo={docsHealth.data?.project_alias_no}
@@ -775,6 +776,7 @@ export function MetaDocsLayout(): ReactElement {
                     activeRow={flowRowOfDoc(row)}
                     project={selectedProject}
                     dateRange={flowRange}
+                    rangeName={rangeKey(activeRange)}
                     projectAliasNo={docsHealth.data?.project_alias_no}
                   />
                 )}

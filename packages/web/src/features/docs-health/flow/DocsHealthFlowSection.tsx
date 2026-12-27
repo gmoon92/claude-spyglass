@@ -28,6 +28,8 @@ export interface DocsHealthFlowSectionProps {
   activeRow: FlowActiveRow | null;
   project?: string | null;
   dateRange?: { from?: number; to?: number };
+  /** 기간의 이름(app/compute-range rangeKey) — 다시 열 때 지난 값을 찾는 열쇠. */
+  rangeName?: string;
   /** 그래프 문서를 두 번 눌러 가운데를 바꿨을 때 — 본 화면 호출처가 고른 문서를 바꾼다. */
   onRecenter?: (row: FlowActiveRow) => void;
   variant?: 'section' | 'panel';
@@ -52,6 +54,7 @@ export function DocsHealthFlowSection({
   activeRow,
   project = null,
   dateRange,
+  rangeName,
   onRecenter,
   variant = 'section',
   docCount,
@@ -60,7 +63,7 @@ export function DocsHealthFlowSection({
   const { t } = useTranslation();
   const compact = variant === 'panel';
   const query = { from: dateRange?.from, to: dateRange?.to, project };
-  const flow = useDocsFlow(query, docCount !== 0);
+  const flow = useDocsFlow(query, docCount !== 0, rangeName);
   const active = refOf(activeRow);
   // 패널은 패널 안에서만 가운데를 옮긴다(본 화면 고른 문서는 그대로). 다른 문서를 열면 처음으로.
   const [panelCenter, setPanelCenter] = useState<FlowDocRef | null>(null);

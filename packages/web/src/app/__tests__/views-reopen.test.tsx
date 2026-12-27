@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { useSessionDetail, type UseSessionDetailResult } from '../../features/session-detail/use-session-detail';
 import { useSessionBatch } from '../../features/browse/use-session-batch';
 import { useDocsHealth, type DocsHealthState } from '../../lib/docs-health-api';
+import { useDocsFlow, type DocsFlowState } from '../../features/docs-health/flow/use-docs-flow';
 import { useSessionSummary } from '../../lib/session-summary-api';
 import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 import type { ActiveRange } from '../../stores/app-store';
@@ -120,6 +121,18 @@ describe('문서 건강', () => {
     await reopenStalled(() => useDocsHealth({ from: 5, to: 9_000 }, '7d'));
     expect(seen[0]).toMatchObject({ status: 'ready', refreshing: true });
     await reopenStalled(() => useDocsHealth({ from: 5, to: 9_000 }, '30d'));
+    expect(seen[0]).toMatchObject({ status: 'loading', data: null });
+  });
+
+  it('연계 흐름도 지난 값이 바로 보이고, 다른 기간·프로젝트의 것은 보이지 않는다', async () => {
+    reply = () => ({ range: { from: 1, to: 2 }, nodes: [], edges: [], dropped: [], unknown_turns: 0 });
+    await show(() => useDocsFlow({ from: 1, to: 1_000, project: null }, true, '7d'));
+    expect(last<DocsFlowState>().status).toBe('ready');
+    await reopenStalled(() => useDocsFlow({ from: 5, to: 9_000, project: null }, true, '7d'));
+    expect(seen[0]).toMatchObject({ status: 'ready' });
+    await reopenStalled(() => useDocsFlow({ from: 5, to: 9_000, project: null }, true, '30d'));
+    expect(seen[0]).toMatchObject({ status: 'loading', data: null });
+    await reopenStalled(() => useDocsFlow({ from: 5, to: 9_000, project: 'p' }, true, '7d'));
     expect(seen[0]).toMatchObject({ status: 'loading', data: null });
   });
 });
