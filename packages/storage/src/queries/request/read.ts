@@ -351,6 +351,33 @@ function topColumns(db: Database): string {
 }
 
 /**
+ * 토큰이 큰 행부터 이만큼까지 색인 순서로 보며 기간에 맞는 것을 찾는다. 기간의 행을 모두 읽어 정렬하면 24시간에 0.7초가 걸린다
+ * (파일 캐시가 빈 3GB 사본). 이 안에서 다 못 찾는 기간은 짧거나 토큰이 작은 때라 기간 색인으로 읽는다.
+ */
+const TOP_TOKENS_SCAN = 2_000;
+
+/** 토큰 큰 순으로 훑어 조건에 맞는 limit 행. 훑은 범위 안에서 다 찾지 못했으면 null. 토큰이 같으면 최근 것부터. */
+function topTokenRowsFromIndex(
+  db: Database, limit: number, range: TopTokenRange, scope?: ProjectScope | null,
+): TopTokenRequest[] | null {
+  const found: TopTokenRequest[] = [];
+  let scanned = 0;
+  const rows = db.query(`SELECT ${topColumns(db)} FROM requests INDEXED BY idx_requests_tokens ORDER BY tokens_total DESC LIMIT ?`)
+    .iterate(TOP_TOKENS_SCAN) as IterableIterator<TopTokenRequest>;
+  let complete = false;
+  for (const r of rows) {
+    scanned++;
+    // limit 번째와 토큰이 같은 행까지 본 뒤에 멈춰야 같은 값의 순서가 늘 같다.
+    if (found.length >= limit && r.tokens_total < found[limit - 1].tokens_total) { complete = true; break; }
+    if (range.fromTs != null && r.timestamp < range.fromTs) continue;
+    if (range.toTs != null && r.timestamp > range.toTs) continue;
+    if (inScope(scope, r.session_id)) found.push(r);
+  }
+  if (!complete && scanned === TOP_TOKENS_SCAN) return null;
+  return found.sort((a, b) => b.tokens_total - a.tokens_total || b.timestamp - a.timestamp).slice(0, limit);
+}
+
+/**
  * 토큰 사용량 상위 요청 조회 (Hot 테이블만 — Archive 로 옮겨진 오래된 요청은 대상이 아니다).
  *
  * payload 는 빼고 돌려준다(GET /api/requests/top 이 원문을 내보내지 않게). preview 는 복호화해 싣는다.
@@ -362,6 +389,10 @@ export function getTopTokenRequests(
   range: TopTokenRange = {},
   scope?: ProjectScope | null,
 ): TopTokenRequest[] {
+  if (!sessionId) {
+    const rows = topTokenRowsFromIndex(db, limit, range, scope);
+    if (rows) return decodeRequestRows(rows);
+  }
   const where: string[] = [];
   const params: Array<string | number> = [];
   if (sessionId) { where.push('session_id = ?'); params.push(sessionId); }
@@ -370,7 +401,7 @@ export function getTopTokenRequests(
   if (range.toTs != null) { where.push('timestamp <= ?'); params.push(range.toTs); }
 
   const sql = `SELECT ${topColumns(db)} FROM requests${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`
-    + ' ORDER BY tokens_total DESC LIMIT ?';
+    + ' ORDER BY tokens_total DESC, timestamp DESC LIMIT ?';
   return decodeRequestRows(db.query(sql).all(...params, limit) as TopTokenRequest[]);
 }
 
