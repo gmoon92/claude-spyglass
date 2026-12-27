@@ -43,6 +43,7 @@ export interface ActiveProxySessions {
 export function getActiveProxySessions(db: Database, now: number = Date.now()): ActiveProxySessions {
   const cutoff = now - LIVE_STALE_THRESHOLD_MS;
   const project = canonicalProjectNameExpr(db, 's.project_name');
+  // `+` 는 세션 색인을 못 쓰게 한다 — 플래너가 묶는 순서를 얻으려고 최근 30분 대신 모든 프록시 행을 훑는다.
   const sessions = db
     .query(
       `SELECT p.session_id AS session_id,
@@ -51,9 +52,9 @@ export function getActiveProxySessions(db: Database, now: number = Date.now()): 
          FROM proxy_requests p
          LEFT JOIN sessions s ON s.id = p.session_id
         WHERE p.timestamp >= ?
-          AND p.session_id IS NOT NULL
+          AND +p.session_id IS NOT NULL
           AND s.ended_at IS NULL
-        GROUP BY p.session_id
+        GROUP BY +p.session_id
         ORDER BY last_request_at DESC`,
     )
     .all(cutoff) as ActiveProxySession[];

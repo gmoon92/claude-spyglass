@@ -5,6 +5,10 @@
  *  - 실행 시간 P95·평균: 행마다 테이블을 다시 읽어 75·56ms → 부분 색인만 읽어 5·3ms
  *  - 컨텍스트 사용률: 모든 턴의 첫 프록시 행을 만들어 285ms → 세션마다 마지막 턴만 찾아 3ms
  *  - 메타 문서 사용량의 직접 호출: 시각 색인으로 요청 전체를 읽음 → slash_command 부분 색인
+ * 파일 캐시가 빈 3GB 운영 사본에서 잰 값(행마다 본문을 디스크에서 찾는다):
+ *  - 기간 토큰의 훅 행 14일: 시각 색인 → 본문 14.4초 → 091 덮는 색인만 읽어 0.07초
+ *  - 라이브 세션 목록: 그 세션들의 모든 요청 4.8초 → 세션마다 최신 행 0.14초
+ *  - 활성 프록시 세션: 프록시 세션 색인 전체 0.6초 → 최근 30분만 1ms
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
@@ -14,6 +18,9 @@ import { getAvgPromptDurationMs, getP95DurationMs } from '../queries/request/agg
 import { getStripStats } from '../queries/request/aggregate-strip';
 import { getSessionContextUsage } from '../queries/metrics/usage';
 import { listMetaDocsWithUsage } from '../queries/meta-document';
+import { getTokenUsageTotals } from '../queries/request/token-usage';
+import { getActiveProxySessions } from '../queries/proxy-active-sessions';
+import { listLiveSessions } from '../domain/session-status';
 
 let db: Database;
 beforeEach(() => {
@@ -64,6 +71,20 @@ describe('되풀이 집계의 실행 계획', () => {
   it('메타 문서 사용량은 직접 호출을 slash_command 색인으로 찾는다', () => {
     expect(planOf((d) => listMetaDocsWithUsage(d), 'usage_raw')).toContain('idx_requests_slash');
   });
+
+  it('기간 토큰의 훅 행은 덮는 색인만 읽는다', () => {
+    expect(planOf((d) => getTokenUsageTotals(d, 1), 'api_request_id')).toContain('SCAN requests USING COVERING INDEX idx_requests_session_usage');
+  });
+
+  it('라이브 세션 목록은 세션의 요청을 모두 잇지 않고 최신 행만 찾는다', () => {
+    const plan = planOf((d) => listLiveSessions(d, 1), 'last_activity_at');
+    expect(plan).toContain('CORRELATED SCALAR SUBQUERY');
+    expect(plan).not.toContain('JOIN');
+  });
+
+  it('활성 프록시 세션은 최근 구간만 시각 색인으로 읽는다', () => {
+    expect(planOf((d) => getActiveProxySessions(d, 1), 'last_request_at')).toMatch(/SEARCH p USING .*INDEX \S+ \(timestamp>\?\)/);
+  });
 });
 
 describe('getSessionContextUsage — 고른 행', () => {
@@ -83,6 +104,41 @@ describe('getSessionContextUsage — 고른 행', () => {
     expect(rows).toEqual([
       { session_id: 's1', model: 'm', anthropic_beta: 'first', final_tokens: 200 },
       { session_id: 's2', model: 'm', anthropic_beta: null, final_tokens: 300 },
+    ]);
+  });
+});
+
+describe('getTokenUsageTotals — 기간의 훅 행', () => {
+  it('같은 응답이 여러 행이면 가장 늦은 행, 같은 시각이면 먼저 저장된 행을 센다', () => {
+    db.run(`INSERT INTO sessions (id, project_name, started_at) VALUES ('s1', 'p', 1), ('s2', 'p', 1)`);
+    const req = db.prepare(`INSERT INTO requests (id, session_id, timestamp, type, event_type, api_request_id, tokens_input)
+                            VALUES (?, ?, ?, 'tool_call', ?, ?, ?)`);
+    req.run('late', 's1', 30, 'tool', 'm1', 1);
+    req.run('early', 's1', 20, 'assistant_response', 'm1', 10);
+    req.run('tie-z', 's2', 40, 'tool', 'm2', 100);
+    req.run('tie-a', 's2', 40, 'tool', 'm2', 1000);
+    req.run('running', 's2', 41, 'pre_tool', 'm3', 10000);
+    req.run('old', 's2', 5, 'tool', 'm4', 100000);
+    expect(getTokenUsageTotals(db, 10)).toMatchObject({ requests: 2, tokens_input: 101 });
+  });
+});
+
+describe('listLiveSessions — 고른 행', () => {
+  it('마지막 활동은 진행 중 도구 행을 빼고 세고(Agent 는 센다), 시작이 같으면 id 순이다', () => {
+    const now = 10_000_000;
+    db.run(`INSERT INTO sessions (id, project_name, started_at, ended_at) VALUES ('b', 'p', 5, NULL), ('a', 'p', 5, NULL), ('c', 'p', 9, NULL),
+            ('ended', 'p', 9, 10), ('stale', 'p', 9, NULL), ('running', 'p', 9, NULL)`);
+    const req = db.prepare(`INSERT INTO requests (id, session_id, timestamp, type, event_type, tool_name) VALUES (?, ?, ?, 'tool_call', ?, ?)`);
+    req.run('1', 'a', now - 30, 'tool', 'Read');
+    req.run('2', 'a', now - 10, 'pre_tool', 'Read');
+    req.run('3', 'b', now - 40, 'tool', 'Read');
+    req.run('4', 'b', now - 20, 'pre_tool', 'Agent');
+    req.run('5', 'c', now - 50, null, null);
+    req.run('6', 'ended', now - 5, 'tool', 'Read');
+    req.run('7', 'stale', 1, 'tool', 'Read');
+    req.run('8', 'running', now - 5, 'pre_tool', 'Read');
+    expect(listLiveSessions(db, now).map((s) => [s.id, s.last_activity_at, s.live_state])).toEqual([
+      ['c', now - 50, 'live'], ['a', now - 30, 'live'], ['b', now - 20, 'live'],
     ]);
   });
 });

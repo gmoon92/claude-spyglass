@@ -199,7 +199,7 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     let scans = 0;
     const query = db.query.bind(db);
     (db as unknown as { query: typeof db.query }).query = ((sql: string) => {
-      if (/FROM requests\s+WHERE event_type IN/.test(sql)) scans++;
+      if (/FROM requests INDEXED BY \S+\s+WHERE event_type IN/.test(sql)) scans++;
       return query(sql);
     }) as typeof db.query;
 

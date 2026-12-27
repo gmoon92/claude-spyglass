@@ -119,7 +119,9 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
   const hr = rangeClause('timestamp', fromTs, toTs);
   // 전체 기간은 두 세션 색인의 차집합부터 읽는다. CROSS JOIN으로 훅만 있는 세션마다
   // requests를 찾고, 기존 테이블 순서(rowid)를 복원해 중복 응답의 첫 행을 유지한다.
-  // 빈 세션 id는 위 proxied 집합과 같이 제외한다. 기간 조회는 기존 시간 색인을 쓴다.
+  // 빈 세션 id는 위 proxied 집합과 같이 제외한다.
+  // 기간 조회는 091 의 덮는 색인을 통째로 훑는다 — 플래너가 고르는 시각 색인은 행마다 본문을 디스크에서 찾아, 파일 캐시가
+  // 비면 14일에 10초가 넘는다. 순서는 시각 색인이 주던 그대로다(중복 응답의 첫 행이 값에 닿는다).
   const hot = fromTs === undefined && toTs === undefined
     ? db.query(`
         SELECT r.session_id, r.timestamp, r.api_request_id, r.model,
@@ -135,8 +137,9 @@ function scanCalls(db: Database, fromTs?: number, toTs?: number): UsageCall[] {
     : db.query(`
         SELECT session_id, timestamp, api_request_id, model,
                tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
-        FROM requests
+        FROM requests INDEXED BY idx_requests_session_usage
         WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
+        ORDER BY timestamp DESC, rowid
       `).all(...hr.params) as HookRow[];
   return toCalls(proxyRows, [...hot, ...archivedHookRows(db, { fromTs, toTs })]);
 }

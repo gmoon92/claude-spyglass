@@ -46,7 +46,6 @@ import type { Session } from '../schema';
 import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
 import {
-  ACTIVE_SESSION_REQUEST_JOIN_SQL,
   buildLiveSessionPredicate,
   buildLiveStateColumn,
   buildVisibleSessionPredicate,
@@ -188,18 +187,16 @@ export function listLiveSessions(
   db: Database,
   now: number = Date.now(),
 ): Session[] {
-  const liveStateCol = buildLiveStateColumn(now, 's.ended_at', 'MAX(r.timestamp)');
   const livePred = buildLiveSessionPredicate(now, 's');
+  // 마지막 활동은 세션마다 최신 행 하나만 찾는다 — requests 를 조인하면 라이브 세션의 모든 행을 읽는다.
   return db.query(`
     SELECT s.*,
-      MAX(r.timestamp) as last_activity_at,
-      ${liveStateCol.sql} as live_state
+      ${LAST_ACTIVITY_SQL} as last_activity_at,
+      'live' as live_state
     FROM sessions s
-    ${ACTIVE_SESSION_REQUEST_JOIN_SQL}
     WHERE ${livePred.sql}
-    GROUP BY s.id
-    ORDER BY s.started_at DESC
-  `).all(...liveStateCol.params, ...livePred.params) as Session[];
+    ORDER BY s.started_at DESC, s.id
+  `).all(...livePred.params) as Session[];
 }
 
 /**

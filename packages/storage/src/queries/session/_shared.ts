@@ -3,7 +3,6 @@
  *
  * # 책임
  *
- *  - "유의미한 request"(visible request) JOIN 보조절 정의
  *  - 시간 윈도우 WHERE 빌더 (fromTs/toTs)
  *  - LIVE / visible / live_state 술어 빌더 (SSoT 한 단계)
  *
@@ -22,7 +21,6 @@
  *
  * # 변경 이유
  *
- *  - "활성 요청" 정의(LEFT JOIN 보조절) 변경 시 `ACTIVE_SESSION_REQUEST_JOIN_SQL`만 수정.
  *  - "LIVE" 정의 변경 시 `LIVE_STALE_THRESHOLD_MS`와 `buildLiveSessionPredicate`만 수정.
  *  - "visible" 정의 변경 시 `buildVisibleSessionPredicate`만 수정.
  *
@@ -47,22 +45,11 @@ export function buildTimeWindow(
 }
 
 /**
- * "유의미한" requests만 세션에 LEFT JOIN하기 위한 ON 조건의 보조절.
- *
- * pre_tool 이벤트(Agent 제외)는 세션 활성도 판단·정렬·HAVING 필터에서 제외해야
- * 한다. 사이드바의 "빈 세션" 노출 정책(getAllSessions 주석 참고)이 이 한 줄에
- * 의존하므로 SSoT로 격리.
- */
-export const ACTIVE_SESSION_REQUEST_JOIN_SQL = `LEFT JOIN requests r ON r.session_id = s.id
-      AND (r.event_type IS NULL OR r.event_type != 'pre_tool' OR r.tool_name = 'Agent')`;
-
-/**
  * "visible 세션" 술어 빌더 — 적어도 1개의 visible request가 존재하는 세션.
  *
  * 사이드바·프로젝트 카운트·세션 통계 모두 같은 "세션" 정의를 사용해야 사용자
- * 화면 숫자가 일치한다. read.ts의 LEFT JOIN + `HAVING MAX(r.timestamp) IS NOT NULL`
- * 패턴과 의미적으로 동치 — read.ts는 last_activity_at 컬럼 derive 때문에 LEFT JOIN/MAX
- * 형태를 유지하고, 집계 쿼리(GROUP BY project 등)에서는 이 EXISTS 술어로 컴팩트하게 표현.
+ * 화면 숫자가 일치한다. 목록이 쓰는 마지막 활동 시각(domain/session-status.ts LAST_ACTIVITY_SQL)이
+ * NULL 이 아닌 것과 같은 뜻이다.
  *
  * 빈 세션 정의(visible_req = 0): 사용자가 데이터를 정리한 뒤 sessions 테이블에만
  * 잔존하거나, SessionEnd만 도달하고 다른 hook은 도달 안 한 ghost 행. 사이드바에
@@ -108,7 +95,7 @@ export interface SqlFragment {
  *   1) ended_at IS NULL (SessionEnd 미수신)
  *   2) 직전 STALE_THRESHOLD_MS 이내 visible request 존재 (stale 보정)
  *
- * (2)는 ACTIVE_SESSION_REQUEST_JOIN_SQL과 동일한 visible 정의(pre_tool 제외, Agent 예외).
+ * (2)는 buildVisibleSessionPredicate와 동일한 visible 정의(pre_tool 제외, Agent 예외).
  *
  * @param now 현재 시각(ms). 라우트에서 1회 결정한 값을 그대로 전달 → 한 응답 내 일관.
  * @param sessionAlias sessions 테이블 별칭 (기본 's').
