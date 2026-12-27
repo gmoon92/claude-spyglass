@@ -3,7 +3,8 @@
  *
  * 책임:
  *  - 세션 메타(orca_terminal·hub_role·시작/종료) + 마지막 활동 시각
- *  - 토큰 합계: stats_session_hourly(요약, 365일 보존). 원본 30일이 지나도 남는다.
+ *  - 토큰 합계: stats_session_hourly(요약, 365일 보존 — 원본 30일이 지나도 남는다)에, 그 표에 없는 프록시를 거치지 않은
+ *    호출(request/token-usage.ts getUnproxiedHourly, 원본에서 센다)을 더한다.
  *  - 부른 스킬·에이전트·슬래시 명령 횟수: requests(Hot)
  *  - 요약 대상 세션 목록 고르기(hub_role·활성 여부)
  *
@@ -15,6 +16,7 @@
 import type { Database } from 'bun:sqlite';
 import { cacheHitRate } from '../../domain/token-math';
 import { listLiveSessions } from '../../domain/session-status';
+import { getUnproxiedHourly } from '../request/token-usage';
 
 export interface SessionSummaryCore {
   session_id: string;
@@ -72,6 +74,16 @@ export function getSessionSummaryCore(db: Database, sessionId: string): SessionS
      GROUP BY model ORDER BY requests DESC`).all(sessionId) as Array<{
     model: string; requests: number; errors: number; ti: number; t_out: number; tcc: number; tcr: number;
   }>;
+  for (const u of getUnproxiedHourly(db, { sessionId })) {
+    let m = byModel.find((r) => r.model === u.model);
+    if (!m) byModel.push(m = { model: u.model, requests: 0, errors: 0, ti: 0, t_out: 0, tcc: 0, tcr: 0 });
+    m.requests += u.request_count;
+    m.ti += u.tokens_input;
+    m.t_out += u.tokens_output;
+    m.tcc += u.cache_creation_tokens;
+    m.tcr += u.cache_read_tokens;
+  }
+  byModel.sort((a, b) => b.requests - a.requests);
   const sum = (k: 'requests' | 'errors' | 'ti' | 't_out' | 'tcc' | 'tcr') => byModel.reduce((a, r) => a + r[k], 0);
   const input = sum('ti'), output = sum('t_out'), cc = sum('tcc'), cr = sum('tcr');
 
@@ -145,17 +157,24 @@ export interface SessionWindowActivity {
 
 /**
  * 기간 안의 세션 활동(토큰·스킬·에이전트) — /api/conversations?fields=summary 용.
- * 토큰은 stats_session_hourly 시간 버킷 단위라 기간 경계 시간의 토큰이 통째로 들어가거나 빠진다.
+ * 토큰은 시간 버킷 단위(stats_session_hourly + 프록시를 거치지 않은 호출)라 기간 경계 시간의 토큰이 통째로 들어가거나 빠진다.
  */
 export function getSessionWindowActivity(db: Database, sessionId: string, fromTs: number, toTs: number): SessionWindowActivity {
   const fromHour = Math.floor(fromTs / 1000 / 3600) * 3600;
-  const toHour = Math.floor(toTs / 1000);
+  const toHour = Math.floor(toTs / 1000 / 3600) * 3600;
   const t = db.query(`
     SELECT COALESCE(SUM(request_count),0) AS requests, COALESCE(SUM(tokens_input),0) AS ti,
            COALESCE(SUM(tokens_output),0) AS t_out, COALESCE(SUM(cache_creation_tokens),0) AS tcc,
            COALESCE(SUM(cache_read_tokens),0) AS tcr
       FROM stats_session_hourly WHERE session_id = ? AND hour_ts >= ? AND hour_ts <= ?`,
   ).get(sessionId, fromHour, toHour) as { requests: number; ti: number; t_out: number; tcc: number; tcr: number };
+  for (const u of getUnproxiedHourly(db, { fromTs: fromHour * 1000, toTs: (toHour + 3600) * 1000 - 1, sessionId })) {
+    t.requests += u.request_count;
+    t.ti += u.tokens_input;
+    t.t_out += u.tokens_output;
+    t.tcc += u.cache_creation_tokens;
+    t.tcr += u.cache_read_tokens;
+  }
   const named = (tool: string) => db.query(`
     SELECT tool_detail AS name, COUNT(*) AS calls FROM requests
      WHERE session_id = ? AND tool_name = ? AND tool_detail IS NOT NULL

@@ -6,6 +6,9 @@
  *  - 시간 버킷 행을 tz 의 로컬 날짜(YYYY-MM-DD)로 묶어 (date, session_id) 별 토큰·캐시 적중률을 낸다.
  *  - 모델별 내역은 models[] 로 접어 준다.
  *
+ * 프록시를 거치지 않은 호출: 요약 표에는 프록시 행만 있어, 원본에서 세어 더한다(token-usage.ts getUnproxiedHourly).
+ *  원본 보존 기간(기본 30일)이 지난 날에는 더할 것이 없다.
+ *
  * 프로젝트 이름: sessions 가 살아 있으면 그 값, 지워졌으면(원본 30일 경과) 요약에 복사해 둔 값.
  *  필터·표시 모두 project_aliases 를 적용해 대표 이름으로 맞춘다.
  *
@@ -18,6 +21,7 @@
 import type { Database } from 'bun:sqlite';
 import { cacheHitRate } from '../../domain/token-math';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
+import { getUnproxiedHourly } from '../request/token-usage';
 
 export interface SessionDailyOptions {
   /** ms epoch, 포함. hour 버킷 시작 시각 기준으로 거른다. */
@@ -87,8 +91,10 @@ export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {
   const projectExpr = canonicalProjectNameExpr(db, 'COALESCE(s.project_name, h.project_name)');
   const where: string[] = [];
   const params: Array<string | number> = [];
-  if (opts.from != null) { where.push('h.hour_ts >= ?'); params.push(Math.floor(opts.from / 1000 / 3600) * 3600); }
-  if (opts.to != null) { where.push('h.hour_ts <= ?'); params.push(Math.floor(opts.to / 1000)); }
+  const fromHour = opts.from != null ? Math.floor(opts.from / 1000 / 3600) * 3600 : null;
+  const toHour = opts.to != null ? Math.floor(opts.to / 1000 / 3600) * 3600 : null;
+  if (fromHour !== null) { where.push('h.hour_ts >= ?'); params.push(fromHour); }
+  if (toHour !== null) { where.push('h.hour_ts <= ?'); params.push(toHour); }
   if (opts.sessionId) { where.push('h.session_id = ?'); params.push(opts.sessionId); }
   if (opts.project) {
     const f = projectNameIn(db, 'COALESCE(s.project_name, h.project_name)', opts.project);
@@ -104,6 +110,25 @@ export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {
       LEFT JOIN sessions s ON s.id = h.session_id
      ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
   `).all(...params) as HourRow[];
+
+  // 요약 표와 같은 시간 칸(기간의 앞뒤 시간을 통째로)으로 더한다.
+  const unproxied = getUnproxiedHourly(db, {
+    fromTs: fromHour !== null ? fromHour * 1000 : undefined,
+    toTs: toHour !== null ? (toHour + 3600) * 1000 - 1 : undefined,
+    sessionId: opts.sessionId,
+  });
+  if (unproxied.length > 0) {
+    const f = opts.project ? projectNameIn(db, 's.project_name', opts.project) : null;
+    const names = new Map((db.query(`
+      SELECT s.id, ${canonicalProjectNameExpr(db, 's.project_name')} AS name FROM sessions s
+       WHERE s.id IN (SELECT value FROM json_each(?))${f ? ` AND ${f.sql}` : ''}
+    `).all(JSON.stringify([...new Set(unproxied.map((u) => u.session_id))]), ...(f?.params ?? [])) as Array<{ id: string; name: string | null }>)
+      .map((s) => [s.id, s.name]));
+    for (const u of unproxied) {
+      if (f && !names.has(u.session_id)) continue;
+      rows.push({ ...u, project_name: names.get(u.session_id) ?? null, error_count: 0 });
+    }
+  }
 
   const fmt = new Intl.DateTimeFormat('en-CA', {
     timeZone: opts.tz || undefined, year: 'numeric', month: '2-digit', day: '2-digit',

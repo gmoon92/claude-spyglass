@@ -10,7 +10,7 @@
  *   이 계산기가 (1) 빈 슬롯 채움 (2) 어제 동시각 비교 (3) delta% 계산을 담당.
  *
  *   ux-clarity A6: 토큰 = 프록시 실측 API 호출 기준, 캐시 포함 전체(상단 '토큰'과 같은 정의).
- *   프록시를 거치지 않은 세션의 훅 추정 몫은 estimated·estimated_tokens 로 알린다.
+ *   프록시를 거치지 않은 호출의 훅 추정 몫은 estimated·estimated_tokens 로 알린다.
  */
 
 import type { Database } from 'bun:sqlite';
@@ -22,7 +22,7 @@ export interface BurnRatePayload {
   current_total: number;
   yesterday_same_window: number;
   delta_pct: number | null;
-  /** 오늘 윈도우 중 훅 추정으로 센 토큰(프록시를 거치지 않은 세션 몫). */
+  /** 오늘 윈도우 중 훅 추정으로 센 토큰(프록시를 거치지 않은 호출 몫). */
   estimated_tokens: number;
   /** 추정이 섞였으면 true — 카드에 '추정' 표시. */
   estimated: boolean;

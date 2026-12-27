@@ -82,7 +82,11 @@ describe('되풀이 집계의 실행 계획', () => {
   });
 
   it('기간 토큰의 훅 행은 덮는 색인만 읽는다', () => {
-    expect(planOf((d) => getTokenUsageTotals(d, 1), 'api_request_id')).toContain('SCAN requests USING COVERING INDEX idx_requests_session_usage');
+    expect(planOf((d) => getTokenUsageTotals(d, 1), 'FROM requests')).toContain('SCAN requests USING COVERING INDEX idx_requests_session_usage');
+  });
+
+  it('훅 응답이 프록시에 있는지는 번호 색인만으로 찾는다', () => {
+    expect(planOf((d) => getTokenUsageTotals(d, 1), 'p.api_request_id')).toMatch(/SEARCH p USING COVERING INDEX idx_proxy_requests_api_request_id \(api_request_id=\?\)/);
   });
 
   it('라이브 세션 목록은 세션의 요청을 모두 잇지 않고 최신 행만 찾는다', () => {

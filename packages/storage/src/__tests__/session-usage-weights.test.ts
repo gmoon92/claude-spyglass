@@ -35,7 +35,7 @@ beforeEach(() => {
   hook('hook', 2200, 'tool', null, [5, 5, 1, 1]);
   hook('hook', 2300, 'prompt', null, [900, 0, 0, 0]);
   hook('hook', 2400, 'pre_tool', null, [900, 0, 0, 0]);
-  // 프록시 기록이 있는 세션은 훅 행을 세지 않는다.
+  // 프록시를 켜기 전의 호출(msg_2)이 있는 세션.
   proxy('both', 3000, [20, 0, 0, 0]);
   hook('both', 3001, 'tool', 'msg_2', [500, 0, 0, 0]);
   hook('none', 4000, 'prompt', null, [900, 0, 0, 0]);
@@ -73,7 +73,7 @@ describe('getSessionUsageWeights', () => {
     const weights = getSessionUsageWeights(db, IDS);
     expect(weights).toEqual(fromFullScan());
     expect(weights.get('hook')).toBe(38.4); // 7 + (5 + 5×5 + 1.25 + 0.1) — 겹친 80 과 두 번째 옛 행은 세지 않는다
-    expect(weights.get('both')).toBe(20);
+    expect(weights.get('both')).toBe(520);
     expect(weights.get('none')).toBe(0);
   });
 
@@ -103,7 +103,7 @@ describe('getSessionUsageWeights', () => {
     }
   });
 
-  it('넘기지 않은 세션의 행도, 프록시 기록이 있는 세션의 훅 행도 읽지 않는다', () => {
+  it('넘기지 않은 세션의 행은 읽지 않는다', () => {
     const read: string[] = [];
     const query = db.query.bind(db);
     db.query = ((sql: string) => {
@@ -112,7 +112,7 @@ describe('getSessionUsageWeights', () => {
       return { all: (...args: never[]) => { const rows = st.all(...args) as Array<{ session_id: string }>; read.push(...rows.map((r) => `${sql.includes('FROM requests') ? '훅' : '프록시'} ${r.session_id}`)); return rows; } };
     }) as typeof db.query;
     getSessionUsageWeights(db, ['hook', 'proxy', 'both']);
-    expect([...new Set(read)].sort()).toEqual(['프록시 both', '프록시 proxy', '훅 hook'].sort());
+    expect([...new Set(read)].sort()).toEqual(['프록시 both', '프록시 proxy', '훅 both', '훅 hook'].sort());
   });
 });
 

@@ -193,7 +193,7 @@ describe('computeCacheTrend — 집계/최신값', () => {
 });
 
 // =============================================================================
-// 기준 — 프록시 실측 우선, 프록시 없으면 추정 (prompt 행 제외)
+// 기준 — 호출마다 프록시 실측 우선, 프록시 기록이 없으면 추정 (prompt 행 제외)
 // =============================================================================
 
 describe('computeCacheTrend — 기준', () => {
@@ -207,9 +207,9 @@ describe('computeCacheTrend — 기준', () => {
     expect(r.estimated).toBe(false);
   });
 
-  it('프록시를 거친 세션은 실측만 — 같은 세션의 훅 행은 더하지 않는다', () => {
+  it('프록시를 거친 호출은 실측만 — 같은 응답의 훅 행은 더하지 않는다', () => {
     insertPrompt('p1', T0 + 1000, { tokens_input: 100, cache_read: 300 });
-    insertHook(SESSION, 'response', T0 + 1100, 'msg_x', { tokens_input: 5000, cache_read: 5000 });
+    insertHook(SESSION, 'response', T0 + 1100, 'msg_p1', { tokens_input: 5000, cache_read: 5000 });
     const r = computeCacheTrend(db.instance, window);
     expect(r.buckets[0].hit_rate).toBe(0.75);
     expect(r.savings_tokens_total).toBe(300);

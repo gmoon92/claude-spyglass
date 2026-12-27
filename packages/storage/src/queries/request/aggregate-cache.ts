@@ -31,7 +31,7 @@ export interface CacheStats {
  * 캐시 적중률 집계 — 오른쪽 캐시 패널(/api/stats/cache).
  * - fromTs / toTs 미지정 시 전체 기간. 경계는 ms 그대로(시간 버킷으로 넓히지 않는다).
  * - 데이터 출처: token-usage.ts getCacheUsageTotals — 토큰·24시간 카드·왼쪽 캐시 카드와 같은 호출 목록
- *   (프록시 실측 우선, 프록시 없는 세션은 훅 추정·같은 응답 한 번, prompt 행 제외). ux-clarity 결정1·D-9·D-21·X3.
+ *   (프록시 실측 우선, 프록시 기록이 없는 호출은 훅 추정·같은 응답 한 번, prompt 행 제외). ux-clarity 결정1·D-9·D-21·X3.
  *   예전에는 stats_hourly(모든 훅 행 누적 — 병렬 도구 중복·prompt 행 포함)라 왼쪽 카드와 값이 갈렸다.
  *
  * 산식(변경 없음): 분자 cache_read, 분모 tokens_input + cache_read + cache_creation(전체 입력 중 캐시에서 읽은 비율).

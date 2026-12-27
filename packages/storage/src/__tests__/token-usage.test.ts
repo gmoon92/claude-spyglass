@@ -16,7 +16,7 @@ import { runMigrations } from '../migrator';
 import { createRequest } from '../queries/request/write';
 import { createSession } from '../queries/session/write';
 import { createProxyRequest } from '../queries/proxy';
-import { getCacheUsageHourly, getTokenUsageHourly, getTokenUsageTotals } from '../queries/request/token-usage';
+import { getCacheUsageHourly, getSessionUsageWeights, getTokenUsageHourly, getTokenUsageTotals, getTopUsageSessions } from '../queries/request/token-usage';
 
 const HOUR = 3_600_000;
 let db: Database;
@@ -41,11 +41,11 @@ function hook(session: string, type: 'prompt' | 'tool_call' | 'response', ts: nu
     cache_read_tokens: u.cr, cache_creation_tokens: u.cc, duration_ms: 0, tokens_confidence: 'high',
   });
 }
-function proxy(session: string | null, ts: number, u: { i: number; o: number; cr: number; cc: number }): void {
+function proxy(session: string | null, ts: number, u: { i: number; o: number; cr: number; cc: number }, msg?: string | null): void {
   createProxyRequest(db, {
     id: `p-${++seq}`, timestamp: ts, method: 'POST', path: '/v1/messages', status_code: 200,
     model: 'claude-opus-5-5', tokens_input: u.i, tokens_output: u.o, cache_read_tokens: u.cr,
-    cache_creation_tokens: u.cc, session_id: session, api_request_id: `msg_p${seq}`,
+    cache_creation_tokens: u.cc, session_id: session, api_request_id: msg === undefined ? `msg_p${seq}` : msg,
   });
 }
 
@@ -78,9 +78,9 @@ describe('getTokenUsageTotals — 훅 추정(프록시 없는 세션)', () => {
 });
 
 describe('getTokenUsageTotals — 프록시 실측 우선', () => {
-  it('프록시 행이 있는 세션은 훅 행을 무시하고 프록시 값을 쓴다', () => {
+  it('같은 응답의 프록시 행과 훅 행은 한 번만 세고 프록시 값을 쓴다', () => {
     hook('proxied', 'tool_call', 1000, 'msg_x', { i: 9, o: 9, cr: 9, cc: 9 });
-    proxy('proxied', 1000, { i: 10, o: 20, cr: 300, cc: 40 });
+    proxy('proxied', 1000, { i: 10, o: 20, cr: 300, cc: 40 }, 'msg_x');
     proxy('proxied', 1500, { i: 1, o: 2, cr: 3, cc: 4 });
     const t = getTokenUsageTotals(db);
     expect(t.requests).toBe(2);
@@ -103,6 +103,86 @@ describe('getTokenUsageTotals — 프록시 실측 우선', () => {
     proxy('proxied', 1000, { i: 10, o: 0, cr: 0, cc: 0 });
     proxy('proxied', 9000, { i: 99, o: 0, cr: 0, cc: 0 });
     expect(getTokenUsageTotals(db, 0, 2000).tokens_total).toBe(10);
+  });
+});
+
+describe('프록시를 도중에 켜거나 끈 세션 — 프록시를 거치지 않은 호출도 센다', () => {
+  const a = { i: 1, o: 10, cr: 100, cc: 0 };
+  const b = { i: 2, o: 20, cr: 200, cc: 0 };
+  const c = { i: 3, o: 30, cr: 300, cc: 0 };
+  const none = { i: 0, o: 0, cr: 0, cc: 0 };
+
+  it('프록시를 켜기 전과 끈 뒤의 호출을 추정으로 더한다', () => {
+    hook('proxied', 'tool_call', 1000, 'msg_before', a);
+    proxy('proxied', 2000, b, 'msg_on');
+    hook('proxied', 'tool_call', 2001, 'msg_on', b);
+    hook('proxied', 'response', 3000, 'msg_after', c);
+    for (const t of [getTokenUsageTotals(db), getTokenUsageTotals(db, 0, 5000)]) {
+      expect([t.requests, t.tokens_total]).toEqual([3, 111 + 222 + 333]);
+      expect([t.estimated_requests, t.estimated_tokens]).toEqual([2, 111 + 333]);
+    }
+    expect(getSessionUsageWeights(db, ['proxied']).get('proxied')).toBe(getTopUsageSessions(db)[0].weight);
+    expect(getTopUsageSessions(db)[0].tokens).toBe(666);
+  });
+
+  it('번호가 다르면 네 값이 프록시와 같아도 다른 호출이다', () => {
+    proxy('proxied', 1000, a, 'msg_1');
+    hook('proxied', 'tool_call', 2000, 'msg_2', a);
+    expect(getTokenUsageTotals(db).requests).toBe(2);
+  });
+
+  it('번호가 같으면 훅의 토큰이 답이 끝나기 전의 값이어도 프록시 값만 쓴다', () => {
+    hook('proxied', 'tool_call', 1000, 'msg_1', { ...a, o: 1 });
+    proxy('proxied', 1000, a, 'msg_1');
+    const t = getTokenUsageTotals(db);
+    expect([t.requests, t.tokens_total, t.estimated]).toEqual([1, 111, false]);
+  });
+
+  it('번호 없는 훅 행은 네 값이 프록시나 번호 있는 훅 행과 같으면 세지 않는다', () => {
+    proxy('proxied', 1000, a, 'msg_1');
+    hook('proxied', 'tool_call', 1001, null, a);
+    hook('proxied', 'tool_call', 2000, 'msg_2', b);
+    hook('proxied', 'tool_call', 2001, null, b);
+    hook('proxied', 'tool_call', 3000, null, c);
+    hook('proxied', 'tool_call', 3001, null, c);
+    // 프록시와 번호가 같은 훅 행의 네 값(프록시와 다르다)을 가진 번호 없는 행도 그 응답의 것이다.
+    hook('proxied', 'tool_call', 1002, 'msg_1', { ...a, o: 4 });
+    hook('proxied', 'tool_call', 1003, null, { ...a, o: 4 });
+    const t = getTokenUsageTotals(db);
+    expect([t.requests, t.tokens_total]).toEqual([3, 666]);
+  });
+
+  it('프록시를 거친 세션의 토큰 0 인 훅 행은 세지 않는다', () => {
+    proxy('proxied', 1000, a, 'msg_1');
+    hook('proxied', 'tool_call', 1001, null, none);
+    hook('proxied', 'response', 1002, 'synthetic', none);
+    expect(getTokenUsageTotals(db).requests).toBe(1);
+  });
+
+  it('프록시 행이 기간 바로 밖에 있는 응답을 훅 행으로 다시 세지 않는다', () => {
+    proxy('proxied', 999, a, 'msg_1');
+    hook('proxied', 'tool_call', 1001, 'msg_1', a);
+    proxy('proxied', 1500, b, 'msg_2');
+    expect(getTokenUsageTotals(db, 1000, 2000).tokens_total).toBe(222);
+    // 기간 안에 프록시 행이 하나도 없어도 같다.
+    expect(getTokenUsageTotals(db, 1000, 1400).tokens_total).toBe(0);
+  });
+
+  it('이어 붙인 두 기간의 합이 전체와 같다 — 프록시 행과 훅 행이 경계의 양쪽에 있어도', () => {
+    hook('proxied', 'tool_call', 500, 'msg_0', c);
+    proxy('proxied', 999, a, 'msg_1');
+    hook('proxied', 'tool_call', 1001, 'msg_1', { ...a, o: 1 });
+    proxy('proxied', 1500, b, 'msg_2');
+    hook('proxied', 'tool_call', 1800, 'msg_3', c);
+    const all = getTokenUsageTotals(db).tokens_total;
+    expect(all).toBe(111 + 222 + 333 + 333);
+    expect(getTokenUsageTotals(db, 0, 1000).tokens_total + getTokenUsageTotals(db, 1001, 5000).tokens_total).toBe(all);
+  });
+
+  it('세션을 모르는 프록시 행과 번호가 같은 훅 행도 한 번만 센다', () => {
+    proxy(null, 1000, a, 'msg_1');
+    hook('proxied', 'tool_call', 1001, 'msg_1', a);
+    expect(getTokenUsageTotals(db).requests).toBe(1);
   });
 });
 
@@ -244,7 +324,7 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
   }, 30_000); // 행 넣기(트리거·색인)가 1초 남짓 걸린다
 });
 
-it('전체 기간에는 프록시를 덮는 색인으로 읽고 훅은 세션별로 찾는다', () => {
+it('전체 기간에는 프록시와 훅을 모두 덮는 색인으로 읽는다', () => {
   const query = db.query.bind(db);
   const plans: string[] = [];
   db.query = ((sql: string) => {
@@ -256,7 +336,7 @@ it('전체 기간에는 프록시를 덮는 색인으로 읽고 훅은 세션별
   }) as typeof db.query;
   getTokenUsageTotals(db);
   expect(plans.join('\n')).toContain('COVERING INDEX idx_proxy_requests_usage');
-  expect(plans.join('\n')).toMatch(/SEARCH r USING COVERING INDEX idx_requests_session_usage \(session_id=/);
+  expect(plans.join('\n')).toContain('COVERING INDEX idx_requests_session_usage');
 });
 
 it('전체 기간 훅 중복은 시각이 늦어도 먼저 저장된 행을 채택한다', () => {

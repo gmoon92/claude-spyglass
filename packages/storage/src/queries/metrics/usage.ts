@@ -20,7 +20,7 @@ import type {
 /**
  * 1) 모델 사용량 비율 (Donut)
  *
- * - 대시보드 '요청·토큰' 과 같은 호출 목록(token-usage getTokenUsageByModel): 프록시 실측 + 프록시 없는 세션의
+ * - 대시보드 '요청·토큰' 과 같은 호출 목록(token-usage getTokenUsageByModel): 프록시 실측 + 프록시 기록이 없는 호출의
  *   훅 추정(응답 단위 중복 제거). 토큰 = 4종 합(캐시 포함).
  * - 예전에는 prompt 행을 셌다 — prompt 행 usage 는 직전 턴 마지막 호출 값이라 그 프롬프트의 값이 아니고
  *   응답 행과 겹친다(token-usage.ts 머리말). 4.17 P1(ADR-002 결정 4)에서 같은 출처로 맞췄다.

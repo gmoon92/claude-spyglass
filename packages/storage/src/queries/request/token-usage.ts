@@ -4,8 +4,9 @@
  * @description
  *   정의(사용자 결정):
  *    - 요청 = 모델 API 호출 수. 토큰 = 입력 + 출력 + 캐시 쓰기 + 캐시 읽기(캐시 포함 전체).
- *    - 프록시를 거친 세션은 proxy_requests(API 호출 1건 = 1행, 실측)를 쓴다.
- *    - 프록시 기록이 없는 세션은 훅 행(requests)으로 추정하고 `estimated_*` 로 따로 알린다.
+ *    - 프록시를 거친 호출은 proxy_requests(API 호출 1건 = 1행, 실측)를 쓴다.
+ *    - 프록시 기록이 없는 호출은 훅 행(requests)으로 추정하고 `estimated_*` 로 따로 알린다. 세션이 아니라 호출마다 정한다 —
+ *      프록시를 도중에 켜거나 끈 세션에는 둘이 섞여 있다.
  *
  *   훅 추정 규칙(예전 집계가 틀린 이유를 피한다):
  *    - transcript 는 한 API 응답의 블록마다 같은 usage 를 반복해 적는다. 그래서 병렬 도구 행들이 같은 usage 를
@@ -17,12 +18,14 @@
  *    - prompt 행 usage 는 UserPromptSubmit 시점 transcript 의 마지막 assistant 값(= 직전 턴 마지막 호출)이라
  *      그 프롬프트의 값이 아니고, 직전 response 행과 겹친다 → 제외한다.
  *    - pre_tool(진행 중) 행은 usage 가 0 이라 제외한다.
+ *    - 프록시 기록이 있는가: 번호가 있으면 번호로만 본다(훅의 usage 는 답이 끝나기 전 값일 수 있어 프록시와 다르다).
+ *      번호가 없으면 같은 세션 + 같은 usage 4값으로 본다.
  *
  *   의존성: requests(Hot) + archive 원행(loadArchivedRequestRows), proxy_requests(보관 이주 대상 아님 — 원행 유지).
  *
  *   한 번 읽어 공유: 대시보드 한 화면이 요약·24시간 카드(오늘·어제)·캐시 카드로 같은 행을 4번 올리던 것을 막는다.
  *   읽은 행을 DB 연결마다 잠깐(SHARE_TTL_MS) 들고 있고, 그 사이 쓰기(changeMark)가 없으면 묻는 기간의 행만 걸러
- *   쓴다. 최근 48시간까지 넓혀 한 번에 올린다. 공유하는 것은 행이지 센 결과가 아니다 — '프록시를 거친 세션인가' 와
+ *   쓴다. 최근 48시간까지 넓혀 한 번에 올린다. 공유하는 것은 행이지 센 결과가 아니다 — 겹침 판정과
  *   중복 제거는 늘 묻는 기간의 행으로만 정한다. 그래야 직전에 무엇을 물었든 같은 질문의 답이 같다.
  *   세션 목록의 무게(getSessionUsageWeights)는 이 목록을 쓰지 않고 보이는 세션만 읽는다(scanSessionCalls).
  *
@@ -31,6 +34,7 @@
  *    - metrics calculators/burn-rate.ts → 좌하단 24시간 토큰 카드(시간 버킷)
  *    - metrics calculators/cache-trend.ts → 캐시 적중률 카드(getCacheUsageHourly — 같은 호출 목록의 입력·캐시 토큰)
  *    - storage aggregate-cache.ts getCacheStats → 오른쪽 캐시 패널(getCacheUsageTotals — 같은 호출 목록, 기간 합)
+ *    - storage stats/session-daily.ts·session/summary.ts → 허브용 세션 합계(getUnproxiedHourly — 요약 표에 없는 몫)
  *    - storage metrics/usage.ts → 모델 도넛·모델별 캐시 표(getTokenUsageByModel — 같은 호출 목록, 모델별 합)
  */
 
@@ -41,7 +45,7 @@ import { usageWeight } from '../../domain/usage-weight';
 
 /** 기간 합계. */
 export interface TokenUsageTotals {
-  /** 모델 API 호출 수(프록시 행 수 + 훅 추정 고유 응답 수). */
+  /** 모델 API 호출 수(프록시 행 수 + 프록시에 없는 훅 응답 수). */
   requests: number;
   tokens_input: number;
   tokens_output: number;
@@ -49,7 +53,7 @@ export interface TokenUsageTotals {
   cache_read_tokens: number;
   /** 입력 + 출력 + 캐시 쓰기 + 캐시 읽기. */
   tokens_total: number;
-  /** 훅 추정으로 센 호출 수·토큰(프록시를 거치지 않은 세션 몫). */
+  /** 훅 추정으로 센 호출 수·토큰(프록시를 거치지 않은 호출 몫). */
   estimated_requests: number;
   estimated_tokens: number;
   /** 추정이 섞였으면 true — 화면에 '추정' 표시. */
@@ -70,7 +74,7 @@ export interface CacheUsageHourRow {
   tokens_input: number;
   cache_read_tokens: number;
   cache_creation_tokens: number;
-  /** 이 시간의 호출 중 훅 추정(프록시 없는 세션)으로 센 수. */
+  /** 이 시간의 호출 중 훅 추정(프록시 기록이 없는 호출)으로 센 수. */
   estimated_requests: number;
 }
 
@@ -108,7 +112,7 @@ function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string
 interface UsageRows { proxy: ProxyRow[]; hooks: HookRow[] }
 
 /**
- * 기간 안의 프록시 행과 훅 행. 전체 기간이면 훅 행은 프록시 기록이 없는 세션의 것만 읽는다.
+ * 기간 안의 프록시 행과 훅 행.
  * 프로젝트 범위는 여기서 거르지 않는다(공유하는 행이라) — collectCalls 가 sessionId 로 거른다.
  */
 function scanRows(db: Database, fromTs?: number, toTs?: number): UsageRows {
@@ -121,29 +125,15 @@ function scanRows(db: Database, fromTs?: number, toTs?: number): UsageRows {
   `).all(...pr.params) as ProxyRow[];
 
   const hr = rangeClause('timestamp', fromTs, toTs);
-  // 전체 기간은 두 세션 색인의 차집합부터 읽는다. CROSS JOIN으로 훅만 있는 세션마다
-  // requests를 찾고, 기존 테이블 순서(rowid)를 복원해 중복 응답의 첫 행을 유지한다.
-  // 빈 세션 id는 위 proxied 집합과 같이 제외한다.
-  // 기간 조회는 091 의 덮는 색인을 통째로 훑는다 — 플래너가 고르는 시각 색인은 행마다 본문을 디스크에서 찾아, 파일 캐시가
-  // 비면 14일에 10초가 넘는다. 순서는 시각 색인이 주던 그대로다(중복 응답의 첫 행이 값에 닿는다).
-  const hot = fromTs === undefined && toTs === undefined
-    ? db.query(`
-        SELECT r.session_id, r.timestamp, r.api_request_id, r.model,
-               r.tokens_input, r.tokens_output, r.cache_creation_tokens, r.cache_read_tokens
-        FROM (
-          SELECT session_id FROM requests
-          EXCEPT SELECT session_id FROM proxy_requests WHERE session_id <> ''
-        ) AS unproxied
-        CROSS JOIN requests AS r ON r.session_id = unproxied.session_id
-        WHERE r.event_type IN ('tool', 'assistant_response')
-        ORDER BY r.rowid
-      `).all() as HookRow[]
-    : db.query(`
+  // 091 의 덮는 색인을 통째로 훑는다 — 플래너가 고르는 시각 색인은 행마다 본문을 디스크에서 찾아, 파일 캐시가
+  // 비면 14일에 10초가 넘는다. 순서는 중복 응답에서 채택하는 행을 정한다: 전체 기간은 저장 순서, 기간 조회는 시각 색인이 주던 순서.
+  const order = fromTs === undefined && toTs === undefined ? 'rowid' : 'timestamp DESC, rowid';
+  const hot = db.query(`
         SELECT session_id, timestamp, api_request_id, model,
                tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
         FROM requests INDEXED BY idx_requests_session_usage
         WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
-        ORDER BY timestamp DESC, rowid
+        ORDER BY ${order}
       `).all(...hr.params) as HookRow[];
   return { proxy: proxyRows, hooks: [...hot, ...archivedHookRows(db, { fromTs, toTs })] };
 }
@@ -160,9 +150,6 @@ function scanSessionCalls(db: Database, sessionIds: string[]): UsageCall[] {
     ORDER BY timestamp, rowid
   `).all(JSON.stringify(sessionIds)) as ProxyRow[];
 
-  const proxied = new Set(proxyRows.map((r) => r.session_id));
-  const hookOnly = sessionIds.filter((id) => !proxied.has(id));
-  if (hookOnly.length === 0) return toCalls(proxyRows, []);
   // 저장 순서(rowid)로 읽어 중복 응답의 첫 행을 유지한다.
   const hot = db.query(`
     SELECT session_id, timestamp, api_request_id, model,
@@ -170,8 +157,8 @@ function scanSessionCalls(db: Database, sessionIds: string[]): UsageCall[] {
     FROM requests
     WHERE session_id IN (SELECT value FROM json_each(?)) AND event_type IN ('tool', 'assistant_response')
     ORDER BY rowid
-  `).all(JSON.stringify(hookOnly)) as HookRow[];
-  return toCalls(proxyRows, [...hot, ...archivedHookRows(db, { sessionIds: hookOnly })]);
+  `).all(JSON.stringify(sessionIds)) as HookRow[];
+  return toCalls(db, proxyRows, [...hot, ...archivedHookRows(db, { sessionIds })]);
 }
 
 function archivedHookRows(db: Database, opts: Parameters<typeof loadArchivedRequestRows>[1]): HookRow[] {
@@ -179,15 +166,13 @@ function archivedHookRows(db: Database, opts: Parameters<typeof loadArchivedRequ
     .filter((r) => r.event_type === 'tool' || r.event_type === 'assistant_response') as unknown as HookRow[];
 }
 
-/** 프록시 행 + 프록시 기록이 없는 세션의 훅 행(중복 제거) → 호출 목록, 시각 오름차순. */
-function toCalls(proxyRows: ProxyRow[], hookRows: HookRow[]): UsageCall[] {
+/** 프록시 행 + 프록시 기록이 없는 훅 응답(중복 제거) → 호출 목록, 시각 오름차순. */
+function toCalls(db: Database, proxyRows: ProxyRow[], hookRows: HookRow[]): UsageCall[] {
   const calls: UsageCall[] = [];
-  const proxied = new Set<string>();
   for (const r of proxyRows) {
-    if (r.session_id) proxied.add(r.session_id);
     calls.push({ sessionId: r.session_id, timestamp: r.timestamp, model: r.model, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
   }
-  for (const r of dedupeHookRows(hookRows.filter((h) => !proxied.has(h.session_id)))) {
+  for (const r of withoutProxied(db, proxyRows, dedupeHookRows(hookRows))) {
     calls.push({
       sessionId: r.session_id,
       timestamp: r.timestamp,
@@ -202,10 +187,41 @@ function toCalls(proxyRows: ProxyRow[], hookRows: HookRow[]): UsageCall[] {
   return calls.sort((a, b) => a.timestamp - b.timestamp);
 }
 
+/**
+ * 프록시 기록이 없는 훅 응답만 남긴다. 번호는 기간과 상관없이 프록시 기록 전체에서 찾는다 — 프록시 행은 훅 행보다 먼저 찍혀,
+ * 기간이 그 사이에서 시작하면 묻는 기간의 행만으로는 거치지 않은 호출로 보인다.
+ * 훅끼리의 중복을 먼저 없앤 목록을 받는다(프록시와 번호가 같은 훅 행도 번호 없는 행의 짝이 된다).
+ */
+function withoutProxied(db: Database, proxyRows: ProxyRow[], hooks: HookRow[]): HookRow[] {
+  const ids = hooks.flatMap((h) => h.api_request_id || []);
+  const proxiedIds = new Set((db.query(`
+    SELECT p.api_request_id AS id FROM json_each(?) AS j CROSS JOIN proxy_requests AS p ON p.api_request_id = j.value
+  `).all(JSON.stringify(ids)) as Array<{ id: string }>).map((r) => r.id));
+  const sessions = new Set<string | null>();
+  const usages = new Set<string>();
+  for (const p of proxyRows) {
+    sessions.add(p.session_id);
+    usages.add(`${p.session_id}|${p.i}|${p.o}|${p.cc}|${p.cr}`);
+  }
+  return hooks.filter((h) => {
+    if (h.api_request_id && proxiedIds.has(h.api_request_id)) return false;
+    if (!sessions.has(h.session_id)) return true;
+    const usage = usageKey(h);
+    // 프록시를 거친 세션의 토큰 0 인 행은 모델이 만들지 않은 안내 글이나 값을 못 읽은 행이다.
+    return usage !== null && (!!h.api_request_id || !usages.has(usage));
+  });
+}
+
 interface HookRow {
   session_id: string; timestamp: number; api_request_id: string | null; model?: string | null;
   tokens_input: number | null; tokens_output: number | null;
   cache_creation_tokens: number | null; cache_read_tokens: number | null;
+}
+
+/** 같은 세션의 같은 usage 4값. 토큰이 모두 0 이면 null. */
+function usageKey(r: HookRow): string | null {
+  const i = r.tokens_input ?? 0, o = r.tokens_output ?? 0, cc = r.cache_creation_tokens ?? 0, cr = r.cache_read_tokens ?? 0;
+  return i + o + cc + cr > 0 ? `${r.session_id}|${i}|${o}|${cc}|${cr}` : null;
 }
 
 /**
@@ -216,10 +232,6 @@ function dedupeHookRows(rows: HookRow[]): HookRow[] {
   const out: HookRow[] = [];
   const seenId = new Set<string>();
   const seenUsage = new Set<string>();
-  const usageKey = (r: HookRow): string | null => {
-    const i = r.tokens_input ?? 0, o = r.tokens_output ?? 0, cc = r.cache_creation_tokens ?? 0, cr = r.cache_read_tokens ?? 0;
-    return i + o + cc + cr > 0 ? `${r.session_id}|${i}|${o}|${cc}|${cr}` : null;
-  };
   for (const r of rows) {
     if (!r.api_request_id) continue;
     const key = `${r.session_id}|${r.api_request_id}`;
@@ -263,7 +275,7 @@ function changeMark(db: Database): string {
 }
 
 /**
- * 기간 안의 API 호출 목록 — 프록시 실측 + 프록시 없는 세션의 훅 추정(중복 제거), 시각 오름차순.
+ * 기간 안의 API 호출 목록 — 프록시 실측 + 프록시 기록이 없는 호출의 훅 추정(중복 제거), 시각 오름차순.
  * 들고 있는 행이 기간 시작을 덮고, 시간·쓰기 조건이 맞으면 그 행을 걸러 쓴다. 행은 읽은 시각까지의 것이라,
  * 그 뒤 to 가 미래여도 새 행이 없다는 것은 changeMark 로 확인한다.
  */
@@ -271,7 +283,7 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
   const now = Date.now();
   const changes = changeMark(db);
   let entry = shared.get(db);
-  // 전체 기간으로 읽은 행에는 프록시를 거친 세션의 훅 행이 없다 — 전체를 물을 때만 쓴다.
+  // 전체 기간은 저장 순서로 읽어, 중복 응답에서 채택하는 행이 기간 조회와 다를 수 있다 — 전체를 물을 때만 쓴다.
   const covers = entry
     && now - entry.builtAt < SHARE_TTL_MS
     && entry.changes === changes
@@ -287,11 +299,55 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
   let calls = entry!.counted.get(key);
   if (!calls) {
     const inRange = (r: { timestamp: number }): boolean => (fromTs === undefined || r.timestamp >= fromTs) && (toTs === undefined || r.timestamp <= toTs);
-    calls = toCalls(entry!.rows.proxy.filter(inRange), entry!.rows.hooks.filter(inRange));
+    calls = toCalls(db, entry!.rows.proxy.filter(inRange), entry!.rows.hooks.filter(inRange));
     entry!.counted.set(key, calls);
   }
   // 프로젝트 범위 — 세션을 모르는 프록시 행은 어느 프로젝트인지 몰라 뺀다(inScope).
   return scope ? calls.filter((c) => inScope(scope, c.sessionId)) : calls;
+}
+
+/** 프록시 기록이 없는 호출의 세션 × 시간 × 모델 합 1칸. */
+export interface UnproxiedHourRow {
+  /** 시 단위 내림, 초 — 요약 표 stats_session_hourly 와 같은 단위. */
+  hour_ts: number;
+  session_id: string;
+  /** 모르면 ''. */
+  model: string;
+  request_count: number;
+  tokens_input: number;
+  tokens_output: number;
+  cache_creation_tokens: number;
+  cache_read_tokens: number;
+}
+
+/**
+ * 프록시 기록이 없는 호출의 시간 합계 — 프록시 행만 더해 둔 요약 표(stats_session_hourly)를 읽는 곳이 여기에 더해 쓴다
+ * (세션 일별 통계·세션 요약·기간 활동). 원본에서 세므로 원본 보존 기간(기본 30일) 안의 호출만 나온다.
+ * sessionId 를 주면 그 세션의 행만 읽는다.
+ */
+export function getUnproxiedHourly(
+  db: Database, opts: { fromTs?: number; toTs?: number; sessionId?: string | null } = {},
+): UnproxiedHourRow[] {
+  const { fromTs, toTs, sessionId } = opts;
+  const calls = sessionId ? scanSessionCalls(db, [sessionId]) : collectCalls(db, fromTs, toTs);
+  const rows = new Map<string, UnproxiedHourRow>();
+  for (const c of calls) {
+    if (!c.estimated || !c.sessionId || (fromTs !== undefined && c.timestamp < fromTs) || (toTs !== undefined && c.timestamp > toTs)) continue;
+    const hour_ts = Math.floor(c.timestamp / HOUR_MS) * 3600;
+    const model = c.model ?? '';
+    const key = `${hour_ts}|${c.sessionId}|${model}`;
+    let r = rows.get(key);
+    if (!r) {
+      r = { hour_ts, session_id: c.sessionId, model, request_count: 0, tokens_input: 0, tokens_output: 0, cache_creation_tokens: 0, cache_read_tokens: 0 };
+      rows.set(key, r);
+    }
+    r.request_count++;
+    r.tokens_input += c.input;
+    r.tokens_output += c.output;
+    r.cache_creation_tokens += c.cacheCreation;
+    r.cache_read_tokens += c.cacheRead;
+  }
+  return [...rows.values()];
 }
 
 function callTotal(c: UsageCall): number {
@@ -370,7 +426,7 @@ export function getTokenUsageHourly(db: Database, fromTs?: number, toTs?: number
 
 /**
  * 캐시 적중률용 시간 버킷(데이터 있는 시간만, 오름차순) — getTokenUsageHourly 와 같은 호출 목록(프록시 실측 우선,
- * 프록시 없는 세션은 훅 추정·중복 제거, prompt 행 제외). 빈 시간 채우기·적중률 계산은 호출처(metrics cache-trend) 몫.
+ * 프록시 기록이 없는 호출은 훅 추정·중복 제거, prompt 행 제외). 빈 시간 채우기·적중률 계산은 호출처(metrics cache-trend) 몫.
  */
 export function getCacheUsageHourly(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): CacheUsageHourRow[] {
   const byHour = new Map<number, CacheUsageHourRow>();
@@ -391,7 +447,7 @@ export interface CacheUsageTotals {
   tokens_input: number;
   cache_read_tokens: number;
   cache_creation_tokens: number;
-  /** 훅 추정(프록시 없는 세션)으로 센 호출이 섞였는가. */
+  /** 훅 추정(프록시 기록이 없는 호출)으로 센 호출이 섞였는가. */
   estimated: boolean;
 }
 
@@ -614,7 +670,7 @@ export function getUsageToday(db: Database, now: number = Date.now(), scope: Pro
   const todaySessions = new Set<string>();
   const todayBySession = new Map<string, { weight: number; tokens: number }>();
   const rows = scanRows(db, dayStart, now);
-  for (const c of toCalls(rows.proxy, rows.hooks)) {
+  for (const c of toCalls(db, rows.proxy, rows.hooks)) {
     if (!inScope(scope, c.sessionId)) continue;
     const w = usageWeight(c);
     const total = callTotal(c);

@@ -55,7 +55,7 @@ export const dashboardRouter: RouteHandler = (_req, db: Database, url, path, met
     const avgDurationMs = _avgRaw > 0 ? Math.round(_avgRaw) : null;
     const stripStats = getStripStats(db, fromTs, toTs, scope);
     // 요청·토큰(ux-clarity A6): 요청 = 모델 API 호출 수, 토큰 = 캐시 포함 전체. 프록시 실측 우선,
-    // 프록시를 거치지 않은 세션은 훅 추정(tokensEstimated). requests(getRequestStats)는 기존 위젯용으로 둔다.
+    // 프록시를 거치지 않은 호출은 훅 추정(tokensEstimated). requests(getRequestStats)는 기존 위젯용으로 둔다.
     const tokenUsage = getTokenUsageTotals(db, fromTs, toTs, scope);
 
     const data = {

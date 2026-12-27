@@ -7,6 +7,7 @@
  *  - tz 로 일자를 자른다(UTC 15:00 = KST 다음날 00:00)
  *  - 프로젝트 필터·표시에 별칭이 적용된다
  *  - cache_hit_rate = cache_read / (input + cache_read + cache_creation)
+ *  - 프록시를 거치지 않은 호출은 원본에서 세어 더한다 — 대시보드의 토큰 합과 같다
  *  - pruneSummaryTables 는 요약 보존 기간 밖 버킷만 지운다
  */
 
@@ -15,6 +16,8 @@ import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { getSessionDailyStats, isValidTimeZone } from '../queries/stats/session-daily';
 import { pruneSummaryTables, deleteOldData } from '../queries/session/retention';
+import { getSessionSummaryCore, getSessionWindowActivity } from '../queries/session/summary';
+import { getTokenUsageTotals } from '../queries/request/token-usage';
 
 const H = 3_600_000;
 const T0 = Date.UTC(2026, 10, 23, 14, 30); // 2026-11-23 14:30 UTC = 23:30 KST
@@ -110,5 +113,41 @@ describe('pruneSummaryTables', () => {
     expect(hourly()).toHaveLength(1);
     expect(pruneSummaryTables(db, now, 30).stats_session_hourly).toBe(1);
     expect(hourly()).toHaveLength(0);
+  });
+});
+
+describe('프록시를 도중에 켠 세션 — 거치지 않은 호출도 더한다', () => {
+  function hook(session: string, ts: number, msg: string, ti: number): void {
+    db.run(
+      `INSERT INTO requests (id, session_id, timestamp, type, event_type, tool_name, api_request_id, model, tokens_input, tokens_output)
+       VALUES (?, ?, ?, 'tool_call', 'tool', 'Bash', ?, 'claude-opus-5-5', ?, 0)`, [`h${++seq}`, session, ts, msg, ti]);
+  }
+  beforeEach(() => {
+    hook('s1', T0, 'msg_a', 100); // 켜기 전
+    px({ ts: T0 + H, ti: 20, to: 0 });
+    db.run(`UPDATE proxy_requests SET api_request_id = 'msg_b'`);
+    hook('s1', T0 + H, 'msg_b', 20); // 프록시와 같은 호출
+    hook('s2', T0, 'msg_c', 7); // 훅만 있는 세션
+  });
+
+  test('일별 통계·세션 요약·기간 활동이 대시보드와 같은 값을 낸다', () => {
+    const daily = getSessionDailyStats(db, { tz: 'UTC' });
+    expect(daily.map((r) => [r.session_id, r.project_name, r.requests, r.tokens_total])).toEqual([['s1', 'claude-hub', 2, 120], ['s2', 'old-name', 1, 7]]);
+    expect(daily[0].models).toHaveLength(1);
+    expect(daily.reduce((n, r) => n + r.tokens_total, 0)).toBe(getTokenUsageTotals(db).tokens_total);
+
+    const core = getSessionSummaryCore(db, 's1')!;
+    expect(core.tokens).toMatchObject({ requests: 2, total: 120, by_model: [{ model: 'claude-opus-5-5', requests: 2, total: 120 }] });
+    expect(getSessionWindowActivity(db, 's1', T0, T0 + H).tokens).toMatchObject({ requests: 2, total: 120 });
+    expect(getSessionWindowActivity(db, 's1', T0 + H, T0 + H).tokens).toMatchObject({ requests: 1, total: 20 });
+  });
+
+  test('기간·프로젝트(별칭)·세션으로 거른다', () => {
+    db.run("INSERT INTO project_aliases (alias, project_name) VALUES ('old-name', 'new-name')");
+    expect(getSessionDailyStats(db, { tz: 'UTC', project: 'new-name' }).map((r) => [r.session_id, r.project_name, r.tokens_total])).toEqual([['s2', 'new-name', 7]]);
+    expect(getSessionDailyStats(db, { tz: 'UTC', sessionId: 's1' })[0].tokens_total).toBe(120);
+    expect(getSessionDailyStats(db, { tz: 'UTC', from: T0 + H }).map((r) => r.tokens_total)).toEqual([20]);
+    hook('s2', T0 + H, 'msg_later', 9);
+    expect(getSessionDailyStats(db, { tz: 'UTC', to: T0 }).map((r) => r.tokens_total)).toEqual([100, 7]);
   });
 });
