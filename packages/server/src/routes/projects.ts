@@ -7,7 +7,7 @@
  *   세션 화면은 홈 숫자 묶음(/api/dashboard — 요청·도구·유형 집계까지 계산)을 부르지 않고 이것만 읽는다.
  *
  * 의존성: @spyglass/storage getProjectStats·projectAliasNumbers
- * 호출 흐름: api.ts SYNC_ROUTERS → projectsRouter
+ * 호출 흐름: api.ts → routes/read-routes.ts → projectsRouter
  */
 
 import { getProjectStats, projectAliasNumbers } from '@spyglass/storage';

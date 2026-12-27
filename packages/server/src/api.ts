@@ -26,32 +26,16 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { metricsRouter } from '@spyglass/metrics';
 import { applyCorsHeaders } from '@spyglass/types';
 import { jsonResponse, compressResponse } from './routes/_shared';
-import { sessionsRouter } from './routes/sessions';
-import { sessionSummaryRouter } from './routes/session-summary';
-import { sessionCompactionsRouter } from './routes/session-compactions';
+import { invalidateDashboardCache } from './routes/dashboard';
 import { sessionMissesRouter } from './routes/session-misses';
-import { sessionsContextRouter } from './routes/sessions-context';
-import { sessionsActivityRouter } from './routes/sessions-activity';
-import { requestsRouter } from './routes/requests';
-import { conversationsRouter } from './routes/conversations';
-import { statsRouter } from './routes/stats';
-import { dashboardRouter, invalidateDashboardCache } from './routes/dashboard';
-import { eventsRouter } from './routes/events';
-import { frictionRouter } from './routes/friction';
-import { instructionsRouter } from './routes/instructions';
+import { runReadRoute } from './routes/read-routes';
+import { metaDocsRouter } from './routes/meta-docs';
+import { getReadRunner } from './runtime/read-runner';
 import { hubMeasureRouter } from './routes/hub-measure';
 import { projectAliasesRouter } from './routes/project-aliases';
 import { docsHealthVerdictsRouter } from './routes/docs-health-verdicts';
-import { proxyRouter } from './routes/proxy';
-import { proxyActiveSessionsRouter } from './routes/proxy-active-sessions';
-import { usageLimitsRouter } from './routes/usage-limits';
-import { usageTodayRouter } from './routes/usage-today';
-import { projectsRouter } from './routes/projects';
-import { systemPromptsRouter } from './routes/system-prompts';
-import { metaDocsRouter } from './routes/meta-docs';
 import { docsHealthRouter } from './routes/docs-health';
 import { docsHealthCasesRouter } from './routes/docs-health-cases';
 import { docsHealthFlowRouter } from './routes/docs-health-flow';
@@ -77,28 +61,9 @@ export { invalidateDashboardCache };
  *   하위 경로(/active, /:id/requests 등)가 같은 파일 안에서 먼저 매칭되어야 함.
  *   파일 간 순서는 도메인 분리도 명확하면 서로 영향 없음.
  */
-const SYNC_ROUTERS = [
-  // sessionsRouter 의 /api/sessions/:id catch-all 보다 먼저 — /api/sessions/summary·/:id/summary
-  sessionSummaryRouter,
-  sessionCompactionsRouter,
+const MAIN_ROUTERS = [
   sessionMissesRouter,
-  sessionsContextRouter,
-  sessionsActivityRouter,
-  sessionsRouter,
-  requestsRouter,
-  conversationsRouter,
-  statsRouter,
-  dashboardRouter,
-  eventsRouter,
-  frictionRouter,
-  instructionsRouter,
   hubMeasureRouter,
-  proxyRouter,
-  proxyActiveSessionsRouter,
-  usageLimitsRouter,
-  usageTodayRouter,
-  projectsRouter,
-  systemPromptsRouter,
   docsHealthRouter,
   docsHealthCasesRouter,
   docsHealthFlowRouter,
@@ -125,13 +90,11 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   const path = url.pathname;
   const method = req.method;
 
-  // /api/metrics/* — 별도 비동기 라우터 (UI Redesign Phase 2 시각 지표)
-  const metricsResponse = await metricsRouter(req, db);
-  if (metricsResponse) return metricsResponse;
-
-  // /api/meta-docs/* — 비동기 라우터 (POST refresh 본문 파싱이 async)
-  const metaDocsResponse = await metaDocsRouter(req, db);
-  if (metaDocsResponse) return metaDocsResponse;
+  // POST /api/meta-docs/refresh — GET 은 아래 읽기 라우트(routes/read-routes.ts)에 있다.
+  if (method !== 'GET') {
+    const metaDocsResponse = await metaDocsRouter(req, db);
+    if (metaDocsResponse) return metaDocsResponse;
+  }
 
   // /api/projects/aliases — 프로젝트 별칭 관리 (비동기 — POST 본문 파싱). sessions 라우터의
   //   `/api/projects/:name/...` 보다 먼저 시도하지만 경로가 겹치지 않는다(세그먼트 수가 다름).
@@ -161,10 +124,13 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   const statusResponse = await statusRouter(req, db);
   if (statusResponse) return statusResponse;
 
-  for (const handler of SYNC_ROUTERS) {
+  for (const handler of MAIN_ROUTERS) {
     const res = handler(req, db, url, path, method);
     if (res) return res;
   }
 
-  return jsonResponse({ success: false, error: 'API endpoint not found' }, 404);
+  // 나머지 GET 은 DB 만 읽는다 — 서버에서는 Worker 가 읽는다(runtime/read-runner.ts).
+  const reader = getReadRunner();
+  if (reader && method === 'GET') return reader.get(url);
+  return runReadRoute(req, db);
 }

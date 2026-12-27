@@ -73,6 +73,11 @@ export function invalidateDashboardCache(): void {
   }, INVALIDATE_DEBOUNCE_MS);
 }
 
+/** 이 스레드의 대시보드 캐시만 바로 비운다 — 조회 Worker 용(runtime/read-worker.ts). */
+export function dropDashboardCache(): void {
+  _dashboardCache = null;
+}
+
 /**
  * 테스트/긴급 무효화용 — debounce 우회 + 즉시 캐시 null.
  * 운영 흐름에서는 invalidateDashboardCache()를 우선 사용.

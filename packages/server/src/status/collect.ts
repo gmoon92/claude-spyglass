@@ -21,13 +21,9 @@ import { existsSync, realpathSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   LIVE_STALE_THRESHOLD_MS,
-  getCollectionSignals,
   getDiskStatus,
   getDiskMinFreeBytes,
   getDiskWarnFreeBytes,
-  getCollectorDiagnosticCounts,
-  getUsageLimits,
-  type CollectorDiagnosticCounts,
 } from '@spyglass/storage';
 import { configFileError, configFilePath, ignoredConfigKeys } from '@spyglass/types';
 import { getVersionCache } from '../version-checker';
@@ -38,10 +34,13 @@ import { resolveHookPaths } from '../settings/claude-hooks';
 import { checkProxyInstalled } from '../settings/proxy-installer';
 import { resolveUpdateChannel } from '../runtime/install-layout';
 import { DB_PATH } from '../runtime/config';
+import { readStatusDbFacts, type StatusDbFacts } from './db-facts';
 import type { StatusInputs } from './evaluate';
 
-/** 상태 판정 입력. 한 부분이 실패해도 나머지로 판정할 수 있게 실패한 부분은 "모름" 쪽 값으로 둔다. */
-export async function collectStatusInputs(db: Database, now: number = Date.now()): Promise<StatusInputs> {
+/** 상태 판정 입력. facts 는 DB 에서 읽은 값(서버는 Worker 가 읽어 넘긴다). 한 부분이 실패해도 나머지로 판정할 수 있게 실패한 부분은 "모름" 쪽 값으로 둔다. */
+export async function collectStatusInputs(
+  db: Database, now: number = Date.now(), facts: StatusDbFacts = readStatusDbFacts(db, now),
+): Promise<StatusInputs> {
   const [hooks, proxy] = await Promise.all([
     detectHookStatus(),
     checkProxyInstalled('auto').catch(() => ({ shell: 'zsh', installed: false, corrupted: false })),
@@ -51,10 +50,8 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
   // 새 버전·다시 시작만·마이그레이션 지연·진행·실패는 업데이트 판정 한 곳(update/decide.ts)에서.
   const update = currentUpdate(db, now);
 
-  let signals = { lastEventAt: null as number | null, lastProxyRequestAt: null as number | null, bypassedSessions: 0, windowSeconds: 86400 };
-  try {
-    signals = getCollectionSignals(db, now);
-  } catch { /* DB 오류 — 수신 시각 모름 */ }
+  // null = DB 오류 — 수신 시각 모름
+  const signals = facts.signals ?? { lastEventAt: null, lastProxyRequestAt: null, bypassedSessions: 0, windowSeconds: 86400 };
 
   const disk = getDiskStatus(dirname(DB_PATH));
   const cfgPath = configFilePath();
@@ -104,7 +101,7 @@ export async function collectStatusInputs(db: Database, now: number = Date.now()
       ignoredKeys: ignoredConfigKeys(cfgPath),
     },
     graph: graphInputs(),
-    limits: limitsInputs(db, now),
+    limits: limitsInputs(facts),
   };
 }
 
@@ -128,26 +125,11 @@ function graphInputs(): StatusInputs['graph'] {
 }
 
 /**
- * 수집기 자기 진단 원천 수(4.17 F11). DB 를 읽지 못하면 null — 판정이 "읽지 못함" 으로 드러낸다(빈 값으로 정상처럼 보이지 않게).
- * 상태 항목 입력(collectStatusInputs)과 따로 둔다 — 진단은 overall 에 넣지 않는다(status/diagnostics.ts).
- */
-export function collectDiagnosticInputs(db: Database, now: number = Date.now()): CollectorDiagnosticCounts | null {
-  try {
-    return getCollectorDiagnosticCounts(db, now);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * 구독 한도 입력(F04) — 값은 /api/usage/limits 와 같은 getUsageLimits, 429 는 F11 과 같은 getCollectorDiagnosticCounts.
  * 읽지 못하면 관측 없음(no-data)으로 둔다 — "읽지 못함" 은 F11 진단(limit-headers·api-errors unreadable)이 드러낸다.
  */
-function limitsInputs(db: Database, now: number): StatusInputs['limits'] {
-  let u: ReturnType<typeof getUsageLimits> | null = null;
-  try { u = getUsageLimits(db, now); } catch { /* 관측 없음으로 */ }
-  let api: CollectorDiagnosticCounts['api'] | null = null;
-  try { api = getCollectorDiagnosticCounts(db, now).api; } catch { /* 429 모름 → 0 */ }
+function limitsInputs({ limits: u, diagnostics }: StatusDbFacts): StatusInputs['limits'] {
+  const api = diagnostics?.api; // null 이면 429 모름 → 0
   return {
     state: u?.state ?? 'unknown',
     status: u?.status ?? null,

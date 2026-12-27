@@ -72,6 +72,13 @@ describe('bundleWorker', () => {
     expect(reply).toEqual({ ok: false, error: expect.stringContaining('unable to open') });
   });
 
+  it('조회 Worker 도 파일 위치에 기대는 코드 없이 묶여 뜬다', async () => {
+    const url = await runtimeWorkerSpec('read-worker.ts');
+    expect(url).toStartWith('blob:');
+    expect((await (await fetch(url)).text()).match(/import\.meta\.(dir|dirname|url|path|file|filename)\b/g)).toBeNull();
+    expect(await firstMessage(url)).toEqual({ ready: true });
+  });
+
   it('운영 데이터 보호 장치의 판단과 마이그레이션 폴더가 묶기 전과 같다', async () => {
     const storage = join(import.meta.dir, '../../../storage/src');
     const answer = async (name: string, git: 'folder' | 'file' | 'none'): Promise<{ refusal: string | null; version: number }> => {

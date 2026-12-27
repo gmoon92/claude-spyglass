@@ -17,7 +17,7 @@
  *   조직 ID 는 넣지 않는다. 해석 규칙은 storage queries/usage-limits.ts.
  *
  * 의존성: @spyglass/storage getUsageLimits
- * 호출 흐름: api.ts SYNC_ROUTERS → usageLimitsRouter
+ * 호출 흐름: api.ts → routes/read-routes.ts → usageLimitsRouter
  */
 
 import { getUsageLimits } from '@spyglass/storage';

@@ -1,0 +1,211 @@
+/**
+ * runtime/read-runner.ts — 화면 조회를 Worker 에 맡기는 실행기 (5.3.2)
+ *
+ * 책임:
+ *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표)와 나머지(목록·세션 상세·상태). 집계가 길어도 목록은 기다리지 않는다.
+ *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
+ *    새 기록 신호를 받고 다시 읽는 요청이, 그 기록 전에 시작한 결과를 받지 않게. 그래서 같은 조회는 도는 것 하나, 기다리는 것 하나를 넘지 않는다.
+ *  - Worker 가 죽거나 뜨지 못하면 걸린 조회를 503 으로 끝내고, 다음 조회 때 다시 띄운다. 메인 스레드에서 대신 읽지 않는다 —
+ *    그러면 디스크가 느릴 때 모든 세션이 다시 멈춘다.
+ *
+ * 호출 흐름: lifecycle startServer → createReadRunner → setReadRunner / api.ts·routes/status.ts → getReadRunner()
+ */
+import { jsonResponse } from '../routes/_shared';
+import type { StatusDbFacts } from '../status/db-facts';
+import { runtimeWorkerSpec } from './worker-code';
+
+/** 새 값을 이만큼 기다린 뒤에는 직전 값을 준다(routes/status.ts). 화면 기준(API 300ms)과 같다. */
+export const GRACE_MS = 300;
+/** 이어서 실패할 때 다시 띄우는 간격 — 첫 실패 뒤에는 바로 띄운다. */
+const RESPAWN_MS = 1_000;
+const RESPAWN_MAX_MS = 30_000;
+const START_TIMEOUT_MS = 45_000;
+
+/** 집계 줄에서 도는 조회. 끝이 / 면 그 아래 모두. */
+const HEAVY = ['/api/dashboard', '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/stats/', '/api/metrics/', '/api/requests/top'];
+export const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
+
+/** Worker 의 답. ms = 읽는 데 걸린 시간(줄에서 기다린 시간은 빼고). error 면 읽지 못했다. */
+export interface Reply { status?: number; body?: ArrayBuffer; ms?: number; facts?: StatusDbFacts; error?: string; retryAfterMs?: number }
+interface Job { message: object; done: Promise<Reply>; settle: (r: Reply) => void; started: boolean }
+
+export interface ReadRunner {
+  get(url: URL): Promise<Response>;
+  /** get 과 같지만 응답으로 싸지 않은 Worker 의 답. */
+  read(url: URL): Promise<Reply>;
+  /** /api/status 의 DB 읽기 — 줄 맨 앞에 선다. 읽지 못하면 던진다. */
+  statusFacts(now: number): Promise<StatusDbFacts>;
+  stop(): void;
+}
+
+/** Worker 하나와 그 앞의 줄. 조회를 하나씩 맡긴다. */
+function createLane(dbPath: string, name: string) {
+  let worker: Worker | null = null;
+  let ready = false;
+  let starting: object | null = null;
+  let stopped = false;
+  let failures = 0;
+  let retryAt = 0;
+  let seq = 0;
+  let current: Job | null = null;
+  let queue: Job[] = [];
+  let startLimit: ReturnType<typeof setTimeout> | undefined;
+
+  /** 503 에 싣는 다시 부를 간격 — 실패가 이어지면 다시 띄우는 간격과 함께 늘어난다. */
+  const retryAfterMs = (): number => Math.max(RESPAWN_MS, retryAt - Date.now());
+  const failAll = (error: string): void => {
+    const jobs = current ? [current, ...queue] : queue;
+    current = null;
+    queue = [];
+    for (const j of jobs) j.settle({ error, retryAfterMs: retryAfterMs() });
+  };
+  const lose = (error: string): void => {
+    clearTimeout(startLimit);
+    const waitMs = failures === 0 ? 0 : Math.min(RESPAWN_MAX_MS, RESPAWN_MS * 2 ** (failures - 1));
+    failures++;
+    retryAt = Date.now() + waitMs;
+    console.warn(`[Server] ${name} read worker failed — next start in ${waitMs / 1000}s: ${error}`);
+    // 불러오는 중인 Worker 를 terminate 하면 프로세스째 죽을 수 있다(docs-health/worker-runner.ts stop) — 다 불러온 뒤 스스로 닫게 한다.
+    if (ready) worker?.terminate();
+    else worker?.postMessage({ type: 'close' });
+    worker = null;
+    starting = null;
+    ready = false;
+    failAll(error);
+  };
+  const next = (): void => {
+    if (!ready || current || queue.length === 0) return;
+    current = queue.shift()!;
+    current.started = true;
+    worker!.postMessage({ id: ++seq, dbPath, ...current.message });
+  };
+  const attach = (w: Worker): void => {
+    worker = w;
+    w.onmessage = (event: MessageEvent<{ ready: true } | ({ id: number } & Reply)>) => {
+      if (worker !== w) return;
+      if ('ready' in event.data) {
+        clearTimeout(startLimit);
+        ready = true;
+        starting = null;
+      } else {
+        failures = 0;
+        const done = current;
+        current = null;
+        done?.settle(event.data);
+      }
+      next();
+    };
+    w.onerror = (event: ErrorEvent) => { if (worker === w) lose(event.message); };
+    w.addEventListener('close', () => { if (worker === w) lose('worker exited'); });
+    (w as unknown as { unref?: () => void }).unref?.(); // Worker 가 서버 종료를 막지 않게
+  };
+  const start = (): void => {
+    const mine = {};
+    starting = mine;
+    startLimit = setTimeout(() => lose(`did not start within ${START_TIMEOUT_MS}ms`), START_TIMEOUT_MS);
+    startLimit.unref?.();
+    runtimeWorkerSpec('read-worker.ts')
+      .then((spec) => { if (starting === mine) attach(new Worker(spec)); })
+      .catch((err: unknown) => { if (starting === mine) lose(err instanceof Error ? err.message : String(err)); });
+  };
+  start();
+
+  return {
+    run(message: object, front = false): Job {
+      const { promise, resolve } = Promise.withResolvers<Reply>();
+      const job: Job = { message, done: promise, settle: resolve, started: false };
+      if (stopped || (!worker && !starting && Date.now() < retryAt)) {
+        job.settle({ error: 'read worker is not running', retryAfterMs: retryAfterMs() });
+        return job;
+      }
+      if (front) queue.unshift(job);
+      else queue.push(job);
+      if (!worker && !starting) start();
+      next();
+      return job;
+    },
+    stop(): void {
+      stopped = true;
+      starting = null;
+      clearTimeout(startLimit);
+      worker?.postMessage({ type: 'close' });
+      worker = null;
+      failAll('read worker stopped');
+    },
+  };
+}
+
+/** 무엇을 물었나 — 기간을 뺀 나머지(rest)와 기간, 물은 때. */
+export interface Asked { rest: string; from: number | null; to: number | null; at: number }
+
+export function ask(url: URL, at: number): Asked {
+  const params = new URLSearchParams(url.search);
+  const ms = (key: string): number | null => {
+    const raw = params.get(key);
+    if (!raw || !/^\d+$/.test(raw)) return null;
+    params.delete(key);
+    return Number(raw);
+  };
+  const from = ms('from');
+  const to = ms('to');
+  params.sort();
+  // 기간 인자 없이 「오늘」을 세는 조회 — 자정을 넘기면 다른 조회다.
+  const day = url.pathname === '/api/usage/today' ? new Date(at).toDateString() : '';
+  return { rest: `${url.pathname}?${params}${day}`, from, to, at };
+}
+
+/** 앞의 조회가 뒤의 조회와 같은 것인가. 화면은 「최근 7일」을 from = 지금 − 7일, to = 지금 으로 보내 둘 다 부를 때마다 밀린다. */
+export function isSame(a: Asked, b: Asked): boolean {
+  const passed = b.at - a.at;
+  const moved = (x: number | null, y: number | null): boolean =>
+    x === y || (x !== null && y !== null && Math.abs(y - x - passed) < 2_000);
+  return a.rest === b.rest && moved(a.from, b.from) && moved(a.to, b.to);
+}
+
+const failed = (r: Reply): boolean => r.error !== undefined;
+export const toResponse = (r: Reply): Response => (failed(r)
+  ? jsonResponse({ success: false, error: r.error, retry_after_ms: r.retryAfterMs }, 503)
+  : new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json' } }));
+
+export function createReadRunner(dbPath: string): ReadRunner {
+  const heavy = createLane(dbPath, 'aggregate');
+  const light = createLane(dbPath, 'list');
+  let waiting: Array<{ asked: Asked; job: Job }> = [];
+
+  const read = (url: URL): Promise<Reply> => {
+    const asked = ask(url, Date.now());
+    waiting = waiting.filter((w) => !w.job.started);
+    const same = waiting.find((w) => isSame(w.asked, asked));
+    if (same) {
+      same.asked = asked;
+      same.job.message = { get: url.href };
+      return same.job.done;
+    }
+    const job = (isHeavy(url.pathname) ? heavy : light).run({ get: url.href });
+    waiting.push({ asked, job });
+    // 시작하지 못하고 끝나기도 한다(Worker 가 죽음) — 남겨 두면 다음 요청이 그 실패를 받는다.
+    void job.done.then(() => { waiting = waiting.filter((w) => w.job !== job); });
+    return job.done;
+  };
+
+  return {
+    read,
+    get: async (url) => toResponse(await read(url)),
+    async statusFacts(now) {
+      const r = await light.run({ statusAt: now }, true).done;
+      if (!r.facts) throw new Error(r.error ?? 'read worker failed');
+      return r.facts;
+    },
+    stop(): void {
+      heavy.stop();
+      light.stop();
+    },
+  };
+}
+
+let runner: ReadRunner | null = null;
+/** 서버가 띄운 실행기. 없으면(테스트·CLI) 라우트가 그 자리에서 읽는다. */
+export const getReadRunner = (): ReadRunner | null => runner;
+export function setReadRunner(next: ReadRunner | null): void {
+  runner = next;
+}

@@ -23,7 +23,7 @@
  *   from/to 가 정수가 아니면 400. 계산은 storage getTopUsageSessions.
  *
  * 의존성: @spyglass/storage getUsageToday·getTopUsageSessions
- * 호출 흐름: api.ts SYNC_ROUTERS → usageTodayRouter
+ * 호출 흐름: api.ts → routes/read-routes.ts → usageTodayRouter
  */
 
 import { getTopUsageSessions, getUsageToday, resolveProjectScope } from '@spyglass/storage';

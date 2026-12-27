@@ -1,0 +1,246 @@
+/**
+ * 화면 조회 Worker(read-runner·read-worker) — 조회가 메인 스레드 밖에서 돌고, 집계가 길어도 목록과 상태가 기다리지 않는지.
+ * 나누기와 겹침은 가짜 Worker 로, 값과 배선은 진짜 Worker 로 본다.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout, setSystemTime, spyOn } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createProxyRequest, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
+import { apiRouter } from '../../api';
+import { invalidateDashboardCacheNow } from '../../routes/dashboard';
+import { invalidateStatusCache } from '../../routes/status';
+import { createReadRunner, setReadRunner, type ReadRunner } from '../read-runner';
+
+setDefaultTimeout(30_000);
+
+const RealWorker = globalThis.Worker;
+type Asked = { id: number; get?: string; statusAt?: number };
+
+/** 맡은 것을 적어 두기만 하는 Worker — 답은 테스트가 준다. */
+class FakeWorker extends EventTarget {
+  static all: FakeWorker[] = [];
+  static autoReady = true;
+  onmessage: ((e: MessageEvent) => void) | null = null;
+  onerror: ((e: ErrorEvent) => void) | null = null;
+  got: Asked[] = [];
+  constructor() {
+    super();
+    FakeWorker.all.push(this);
+    if (FakeWorker.autoReady) queueMicrotask(() => this.send({ ready: true }));
+  }
+  postMessage(m: Asked | { type: 'close' }): void { if ('id' in m) this.got.push(m); }
+  terminate(): void {}
+  send(data: object): void { this.onmessage?.({ data } as MessageEvent); }
+  answer(data: unknown): void {
+    this.send({ id: this.got.at(-1)!.id, status: 200, body: new TextEncoder().encode(JSON.stringify({ success: true, data })).buffer });
+  }
+  crash(): void { this.onerror?.({ message: 'boom' } as ErrorEvent); }
+}
+
+const url = (path: string) => new URL(`http://127.0.0.1:45277${path}`);
+const until = async (ok: () => boolean) => { while (!ok()) await Bun.sleep(1); };
+const json = async (r: Response | Promise<Response>) => (await (await r).json()) as Record<string, unknown>;
+
+describe('조회 나누기', () => {
+  let runner: ReadRunner;
+  let heavy: FakeWorker;
+  let light: FakeWorker;
+  beforeEach(async () => {
+    FakeWorker.all = [];
+    FakeWorker.autoReady = true;
+    globalThis.Worker = FakeWorker as unknown as typeof Worker;
+    spyOn(console, 'warn').mockImplementation(() => {});
+    runner = createReadRunner('/nowhere.db');
+    await until(() => FakeWorker.all.length === 2);
+    // 어느 것이 집계 몫인지는 맡겨 보아 안다.
+    const probe = runner.get(url('/api/stats/requests'));
+    await until(() => FakeWorker.all.some((w) => w.got.length > 0));
+    heavy = FakeWorker.all.find((w) => w.got.length > 0)!;
+    light = FakeWorker.all.find((w) => w !== heavy)!;
+    heavy.answer('probe');
+    await probe;
+    heavy.got = [];
+  });
+  afterEach(() => { runner.stop(); globalThis.Worker = RealWorker; setSystemTime(); (console.warn as unknown as { mockRestore(): void }).mockRestore(); });
+
+  it('집계가 도는 동안에도 목록과 상태는 바로 시작한다', async () => {
+    const slow = runner.get(url('/api/dashboard'));
+    const list = runner.get(url('/api/sessions?limit=10'));
+    await until(() => light.got.length === 1);
+    light.answer(['s1']);
+    expect(await json(list)).toEqual({ success: true, data: ['s1'] });
+    const facts = runner.statusFacts(1);
+    light.send({ id: light.got.at(-1)!.id, facts: { todaySessions: 3 } });
+    expect(await facts).toMatchObject({ todaySessions: 3 });
+    heavy.answer('done');
+    expect(await json(slow)).toEqual({ success: true, data: 'done' });
+  });
+
+  it('상태 조회는 기다리는 목록 조회보다 먼저 한다', async () => {
+    const all = [runner.get(url('/api/sessions')), runner.get(url('/api/requests')), runner.statusFacts(7)];
+    expect(light.got.map((m) => m.get)).toEqual(['http://127.0.0.1:45277/api/sessions']);
+    light.answer(1);
+    expect(light.got.at(-1)!.statusAt).toBe(7);
+    light.send({ id: light.got.at(-1)!.id, facts: {} });
+    light.answer(2);
+    await Promise.all(all);
+  });
+
+  it('겹친 조회는 도는 것과 기다리는 것 하나씩만 둔다 — 밀린 「최근 7일」은 가장 나중 요청의 기간으로 한 번 읽는다', async () => {
+    const t = Date.now();
+    const range = (days: number, now: number) => `/api/dashboard?from=${now - days * 86_400_000}&to=${now}`;
+    setSystemTime(new Date(t));
+    const running = runner.get(url(range(7, t)));
+    const asks = [5_000, 10_000, 20_000].map((later) => {
+      setSystemTime(new Date(t + later));
+      return runner.get(url(range(7, t + later)));
+    });
+    const day = runner.get(url(range(1, t + 20_000)));
+    const project = runner.get(url(`${range(7, t + 20_000)}&project=x`));
+    heavy.answer('첫 7일');
+    expect(await json(running)).toEqual({ success: true, data: '첫 7일' });
+    expect(heavy.got.at(-1)!.get).toEndWith(range(7, t + 20_000));
+    heavy.answer('다음 7일');
+    for (const r of asks) expect(await json(r)).toEqual({ success: true, data: '다음 7일' });
+    heavy.answer('하루');
+    expect(await json(day)).toEqual({ success: true, data: '하루' });
+    heavy.answer('프로젝트');
+    expect(await json(project)).toEqual({ success: true, data: '프로젝트' });
+    expect(heavy.got.length).toBe(4);
+  });
+
+  it('자정을 넘긴 「오늘」은 앞의 것과 묶지 않는다', async () => {
+    const midnight = new Date().setHours(24, 0, 0, 0);
+    setSystemTime(new Date(midnight - 1_000));
+    const all = [runner.get(url('/api/stats/requests')), runner.get(url('/api/usage/today'))];
+    setSystemTime(new Date(midnight + 1_000));
+    all.push(runner.get(url('/api/usage/today')));
+    for (let i = 1; i <= 3; i++) {
+      expect(heavy.got.length).toBe(i);
+      heavy.answer(i);
+    }
+    await Promise.all(all);
+  });
+
+  it('이미 시작한 조회에는 붙지 않는다 — 그 뒤에 생긴 기록이 빠진다', async () => {
+    const before = runner.get(url('/api/requests'));
+    const after = runner.get(url('/api/requests'));
+    const same = runner.get(url('/api/requests'));
+    light.answer(['a']);
+    expect(await json(before)).toEqual({ success: true, data: ['a'] });
+    light.answer(['a', 'b']);
+    expect(await json(after)).toEqual({ success: true, data: ['a', 'b'] });
+    expect(await json(same)).toEqual({ success: true, data: ['a', 'b'] });
+    expect(light.got.length).toBe(2);
+  });
+
+  it('Worker 가 죽으면 걸린 조회를 503 으로 끝내고, 다음 조회 때 다시 띄운다', async () => {
+    const lost = [runner.get(url('/api/sessions')), runner.get(url('/api/requests'))];
+    light.crash();
+    for (const r of await Promise.all(lost)) {
+      expect(r.status).toBe(503);
+      expect(await json(r)).toEqual({ success: false, error: 'boom', retry_after_ms: 1000 });
+    }
+    // 돌던 것도, 줄에서 기다리다 끝난 것도 새로 읽는다.
+    const again = [runner.get(url('/api/requests')), runner.get(url('/api/sessions'))];
+    await until(() => FakeWorker.all.length === 3 && FakeWorker.all[2].got.length === 1);
+    FakeWorker.all[2].answer('back');
+    FakeWorker.all[2].answer('back');
+    for (const r of again) expect(await json(r)).toEqual({ success: true, data: 'back' });
+  });
+
+  it('이어서 죽으면 다시 띄우는 간격이 늘고, 그동안의 조회는 바로 503 을 받는다', async () => {
+    const at = Date.now();
+    setSystemTime(new Date(at));
+    let workers = 2;
+    const crashOnce = async () => {
+      const r = runner.get(url('/api/sessions'));
+      await until(() => FakeWorker.all.at(-1)!.got.length === 1 || light.got.length === 1);
+      (FakeWorker.all.length === 2 ? light : FakeWorker.all.at(-1)!).crash();
+      light.got = [];
+      await r;
+    };
+    await crashOnce();
+    await crashOnce(); // 첫 실패 뒤에는 바로 띄운다
+    workers = FakeWorker.all.length;
+    expect(await json(runner.get(url('/api/sessions')))).toMatchObject({ error: 'read worker is not running', retry_after_ms: 1000 });
+    expect(FakeWorker.all.length).toBe(workers);
+  });
+
+  it('멈추면 기다리던 조회가 끝난다 — 서버 종료를 붙잡지 않는다', async () => {
+    const waiting = [runner.get(url('/api/dashboard')), runner.get(url('/api/sessions'))];
+    runner.stop();
+    for (const r of await Promise.all(waiting)) expect(r.status).toBe(503);
+  });
+});
+
+describe('진짜 Worker', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'spyglass-read-worker-'));
+  const NOW = Date.now();
+  let db: SpyglassDatabase;
+  let runner: ReadRunner;
+  beforeAll(() => {
+    db = new SpyglassDatabase({ dbPath: join(dir, 't.db'), autoInit: true });
+    const q = db.instance;
+    createSession(q, { id: 's1', project_name: 'hub', started_at: NOW - 3_600_000 });
+    createRequest(q, { id: 'p1', session_id: 's1', turn_id: 'T1', timestamp: NOW - 60_000, type: 'prompt', tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, payload: '{"prompt":"x"}' } as never);
+    createRequest(q, { id: 'b1', session_id: 's1', turn_id: 'T1', timestamp: NOW - 59_000, type: 'tool_call', event_type: 'tool', tool_name: 'Bash', tool_detail: 'ls', tokens_input: 3, tokens_output: 4, tokens_total: 7, duration_ms: 12, payload: '{}' } as never);
+    createProxyRequest(q, { id: 'x1', timestamp: NOW - 58_000, method: 'POST', path: '/v1/messages', status_code: 200, session_id: 's1', turn_id: 'T1', model: 'claude-sonnet-5-6', tokens_input: 5, tokens_output: 6, response_time_ms: 900 } as never);
+    runner = createReadRunner(join(dir, 't.db'));
+  });
+  afterEach(() => { setReadRunner(null); invalidateStatusCache(); });
+  afterAll(() => { runner.stop(); db.close(); rmSync(dir, { recursive: true, force: true }); });
+
+  const call = async (path: string) => {
+    const res = await apiRouter(new Request(url(path)), db.instance);
+    return { status: res.status, type: res.headers.get('Content-Type'), body: await res.json() };
+  };
+  /** 부를 때마다 바뀌는 값(지금 시각·걸린 시간)을 지운다. */
+  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['checkedAt', 'computed_at', 'computed_ms', 'generated_at', 'as_of', 'from', 'to'].includes(k) ? null : x)));
+
+  const PATHS = [
+    '/api/dashboard', `/api/dashboard?from=${NOW - 86_400_000}`, '/api/usage/today', '/api/usage/top-sessions', '/api/usage/limits',
+    '/api/stats/sessions', '/api/stats/requests', '/api/stats/cache', '/api/stats/proxy', '/api/stats/subagents', '/api/stats/tools',
+    '/api/metrics/model-usage', '/api/metrics/tool-categories', '/api/metrics/burn-rate', '/api/metrics/cache-trend',
+    '/api/sessions', '/api/sessions/active', '/api/sessions/s1', '/api/sessions/s1/turns', '/api/sessions/s1/requests', '/api/sessions/s1/summary',
+    '/api/sessions/s1/compactions', '/api/sessions/s1/subagent-usage', '/api/sessions/context?ids=s1', '/api/sessions/activity?ids=s1',
+    '/api/requests', '/api/requests/top', '/api/requests/by-type/prompt', '/api/requests/p1/payload', '/api/projects', '/api/projects/hub/sessions',
+    '/api/friction', '/api/events', '/api/conversations?session_id=s1', '/api/instructions/footprint', '/api/proxy-requests', '/api/proxy-requests/stats',
+    '/api/proxy/active-sessions', '/api/system-prompts', '/api/meta-docs', '/api/status', '/api/requests?limit=-1', '/api/none',
+  ];
+  it.each(PATHS)('%s — 메인 스레드에서 읽은 것과 같은 응답', async (path) => {
+    setReadRunner(null);
+    invalidateDashboardCacheNow();
+    const here = await call(path);
+    invalidateStatusCache();
+    setReadRunner(runner);
+    const there = await call(path);
+    expect({ ...there, body: stable(there.body) }).toEqual({ ...here, body: stable(here.body) });
+  });
+
+  it('메인 스레드가 방금 쓴 기록이 다음 조회에 보인다', async () => {
+    setReadRunner(runner);
+    const before = (await call('/api/dashboard')).body as { data: { summary: { totalSessions: number } } };
+    createSession(db.instance, { id: 's2', project_name: 'hub', started_at: NOW });
+    createRequest(db.instance, { id: 'p2', session_id: 's2', turn_id: 'T2', timestamp: NOW, type: 'prompt', tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0, payload: '{}' } as never);
+    const after = (await call('/api/dashboard')).body as typeof before;
+    expect(after.data.summary.totalSessions).toBe(before.data.summary.totalSessions + 1);
+  });
+
+  it('방금 쓴 토큰도 보인다 — 읽기 연결이 들고 있던 호출 목록을 다시 쓰지 않는다', async () => {
+    const total = async () => ((await call(`/api/dashboard?from=${NOW - 3_600_000}`)).body as { data: { summary: { totalTokens: number } } }).data.summary.totalTokens;
+    setReadRunner(runner);
+    const before = await total();
+    createProxyRequest(db.instance, { id: 'x2', timestamp: NOW, method: 'POST', path: '/v1/messages', status_code: 200, session_id: 's1', turn_id: 'T1', model: 'claude-sonnet-5-6', tokens_input: 100, tokens_output: 0, response_time_ms: 9 } as never);
+    expect(await total()).toBe(before + 100);
+  });
+
+  it('조회가 도는 동안 메인 스레드에서 DB 를 읽지 않는다', async () => {
+    setReadRunner(runner);
+    const query = spyOn(db.instance, 'query');
+    for (const path of ['/api/dashboard', '/api/sessions', '/api/requests', '/api/meta-docs', '/api/metrics/cache-trend']) await call(path);
+    expect(query).not.toHaveBeenCalled();
+    query.mockRestore();
+  });
+});

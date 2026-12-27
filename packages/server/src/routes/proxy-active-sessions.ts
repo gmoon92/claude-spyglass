@@ -12,7 +12,7 @@
  *   - last_request_at: 마지막 프록시 요청 시각(ms). 목록은 이 값 내림차순.
  *
  * 의존성: @spyglass/storage getActiveProxySessions
- * 호출 흐름: api.ts SYNC_ROUTERS → proxyActiveSessionsRouter
+ * 호출 흐름: api.ts → routes/read-routes.ts → proxyActiveSessionsRouter
  */
 
 import { getActiveProxySessions } from '@spyglass/storage';

@@ -28,7 +28,7 @@
  *        force?: boolean,               // throttle 우회
  *      }
  *
- * 호출자: api.ts → SYNC_ROUTERS
+ * 호출자: api.ts → routes/read-routes.ts
  *
  * 변경 이력 (migration-plan §B):
  *   `/api/meta-docs/flow` (SQLite ego BFS) 는 폐기되었고 `/api/graph/unified-flow` (Ladybug)

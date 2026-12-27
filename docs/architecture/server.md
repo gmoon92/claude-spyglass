@@ -108,32 +108,16 @@ packages/server/src/
 
 `api.ts`는 **fan-out 우선순위 디스패처**입니다.
 
-```ts
-const SYNC_ROUTERS = [
-  sessionsRouter, requestsRouter, conversationsRouter,
-  statsRouter, dashboardRouter, eventsRouter,
-  proxyRouter, systemPromptsRouter, versionRouter,
-];
+경로마다 도는 곳이 다릅니다.
 
-export async function apiRouter(req, db) {
-  const metricsResponse = await metricsRouter(req, db);
-  if (metricsResponse) return metricsResponse;
-  const metaDocsResponse = await metaDocsRouter(req, db);
-  if (metaDocsResponse) return metaDocsResponse;
-  const graphResponse = await graphRouter(req, db);
-  if (graphResponse) return graphResponse;
-  const settingsResponse = await settingsRouter(req, db);
-  if (settingsResponse) return settingsResponse;
+| 도는 곳 | 라우트 | 이유 |
+|---|---|---|
+| 메인 스레드 | `graph`·`settings`·`status`·POST 전부, `MAIN_ROUTERS`(문서 건강·놓친 기록·버전 등) | 메모리 상태를 읽거나 DB 에 쓴다 |
+| 조회 Worker | 나머지 GET(`routes/read-routes.ts`의 `READ_ROUTERS`, `metrics`, `meta-docs`) | DB 만 읽는다. 디스크를 기다려도 훅·프록시 중계·화면 파일이 멈추지 않는다 |
 
-  for (const handler of SYNC_ROUTERS) {
-    const res = handler(req, db, url, path, method);
-    if (res) return res;
-  }
-  return jsonResponse({ success: false, error: 'API endpoint not found' }, 404);
-}
-```
-
-`metaDocs`·`graph`·`settings`는 async(본문 파싱·IO)라 먼저 `await`하고, 나머지는 동기 `SYNC_ROUTERS`로 처리합니다.
+조회 Worker 는 둘입니다(`runtime/read-runner.ts` 가 나눠 맡긴다). 집계(대시보드·사용량·통계·지표)와 나머지(목록·세션 상세·상태의 DB 값)가 서로 기다리지 않습니다.
+같은 조회가 겹치면 도는 것 하나와 기다리는 것 하나만 두고, Worker 가 죽으면 503 과 `retry_after_ms`를 줍니다. 메인 스레드에서 대신 읽지 않습니다.
+테스트처럼 실행기가 없으면 `api.ts`가 같은 라우트를 그 자리에서 부릅니다.
 
 ---
 
@@ -241,7 +225,9 @@ flowchart TD
 
 ### 새 API 라우트 추가
 1. 기존 도메인이면 `routes/<domain>.ts`에 추가.
-2. 새 도메인이면 `routes/<new-domain>.ts` 작성 후 `api.ts`의 `SYNC_ROUTERS` 또는 async 체인에 1줄 추가.
+2. 새 도메인이면 `routes/<new-domain>.ts` 작성 후 등록한다. DB 만 읽는 GET 이면 `routes/read-routes.ts`의 `READ_ROUTERS`, 메모리 상태를 읽거나 쓰면 `api.ts`의 `MAIN_ROUTERS` 또는 async 체인에 1줄 추가.
+
+   몇십 ms 를 넘을 수 있는 집계면 `runtime/read-runner.ts`의 `HEAVY`에도 넣는다.
 
 ### 새 SSE 이벤트 타입 추가
 1. `sse.ts:SSEEventType`에 union 추가.

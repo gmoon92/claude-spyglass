@@ -12,6 +12,8 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import type { WorkerState } from '../docs-health/worker-memo';
 
 // =============================================================================
@@ -26,7 +28,7 @@ export interface ApiResponse<T = unknown> {
   prologue?: unknown;
   /** /api/docs-health 계산 상태(5.0.0 — 계산은 Worker): ready·stale(배경에서 다시 계산 중인 옛 값)·computing(202, data 없음). */
   status?: 'ready' | 'stale' | 'computing';
-  /** status 가 stale·computing 일 때 다시 읽을 간격 추정(ms). */
+  /** status 가 stale·computing 이거나 503 일 때 다시 읽을 간격(ms). */
   retry_after_ms?: number;
   meta?: {
     total?: number;
@@ -94,6 +96,8 @@ export function jsonResponse(body: ApiResponse, status = 200): Response {
  * 일반적 MTU(~1500B) 근처 — 대부분의 작은 JSON 응답은 그대로 통과한다.
  */
 const GZIP_MIN_BYTES = 1400;
+/** 압축은 메인 스레드 밖(스레드 풀)에서 — 1.6MB 응답을 메인에서 압축하면 그동안 다른 요청이 멈춘다. */
+const gzipAsync = promisify(gzip);
 
 /**
  * Accept-Encoding 협상 기반 gzip 응답 압축 — `/api/*` 응답 contract 의 cross-cutting 변환.
@@ -129,7 +133,7 @@ export async function compressResponse(res: Response, req: Request): Promise<Res
     return new Response(buf, { status: res.status, headers: res.headers });
   }
 
-  const gz = Bun.gzipSync(buf);
+  const gz = await gzipAsync(buf);
   const headers = new Headers(res.headers); // ACAO·Vary:Origin·Content-Type 보존
   headers.set('Content-Encoding', 'gzip');
   const existingVary = headers.get('Vary');
