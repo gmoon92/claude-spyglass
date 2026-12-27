@@ -197,7 +197,7 @@ describe('진짜 Worker', () => {
     return { status: res.status, type: res.headers.get('Content-Type'), body: await res.json() };
   };
   /** 부를 때마다 바뀌는 값(지금 시각·걸린 시간)을 지운다. */
-  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['checkedAt', 'computed_at', 'computed_ms', 'generated_at', 'as_of', 'from', 'to'].includes(k) ? null : x)));
+  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['at', 'checkedAt', 'computed_at', 'computed_ms', 'generated_at', 'as_of', 'from', 'to'].includes(k) ? null : x)));
 
   const PATHS = [
     '/api/dashboard', `/api/dashboard?from=${NOW - 86_400_000}`, '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/usage/limits',
