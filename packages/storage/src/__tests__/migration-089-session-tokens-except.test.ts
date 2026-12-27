@@ -39,6 +39,11 @@ const total = (db: Database, session: string): number =>
 function open(): Database {
   const db = new Database(':memory:');
   runMigrations(db);
+  // 093 이 트리거를 새로 만들었다 — 089 까지의 것으로 되돌려 견준다.
+  const later = db.query("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'trg_session_tokens_%'").all() as Array<{ name: string }>;
+  for (const { name } of later) db.run(`DROP TRIGGER ${name}`);
+  db.exec(SQL_076);
+  db.exec(SQL_089);
   return db;
 }
 
