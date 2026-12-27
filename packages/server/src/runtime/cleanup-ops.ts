@@ -24,7 +24,7 @@ import { Database } from 'bun:sqlite';
 import { chmodSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
-  archiveProxyBodies, deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, rebuildStatsHourly, retentionTotalRowBytes,
+  archiveProxyBodies, deleteOldData, FileArchiveStore, getArchiveDir, previewRetention, rebuildStatsHourly, statsHourlyDiffers, retentionTotalRowBytes,
   runVacuumMaintenance, WAL_MODE_PRAGMAS,
   type ArchiveStore, type RetentionPreview,
 } from '@spyglass/storage';
@@ -231,11 +231,12 @@ export function expireOp(dbPath: string, cutoff: number): RemoveOpResult {
     const step = Math.max(DAY_MS, (cutoff - (oldest ?? cutoff)) / 30);
     for (let before = (oldest ?? cutoff) + step; before < cutoff; before += step) remove(before);
     remove(cutoff);
-    // 남은 stats 도 원본에서 다시 집계한다(트리거가 놓친 것을 하루 한 번 바로잡는다). 지우고 넣는 사이에 훅 행이 끼지 않게 한 트랜잭션이다.
+    // 남은 stats 도 원본과 견줘, 다른 날만 다시 집계한다(트리거가 놓친 것을 하루 한 번 바로잡는다). 견주기는 잠금 밖에서 한다 —
+    // 하루치 원본을 디스크에서 읽는 동안 잠금을 잡으면 훅 저장과 프록시 중계가 1초 넘게 멈췄다. 지우고 넣는 사이에 훅 행이 끼지 않게 한 트랜잭션이다.
     const now = Date.now();
     for (let from = Math.floor(cutoff / 3_600_000) * 3_600; from * 1000 <= now; from += DAY_MS / 1000) {
-      const last = from * 1000 + DAY_MS > now;
-      db.transaction(() => rebuildStatsHourly(db, { sinceTs: from, untilTs: last ? undefined : from + DAY_MS / 1000, truncate: true })).immediate();
+      const until = from * 1000 + DAY_MS > now ? undefined : from + DAY_MS / 1000;
+      if (statsHourlyDiffers(db, from, until)) db.transaction(() => rebuildStatsHourly(db, { sinceTs: from, untilTs: until, truncate: true })).immediate();
     }
     if (pragmaNumber(db, 'auto_vacuum') === AUTO_VACUUM_INCREMENTAL) returnFreePages(db);
     else runVacuumMaintenance(db, dbPath);

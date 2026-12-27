@@ -61,6 +61,23 @@ export interface BuildAggregateOptions {
   truncate?: boolean;
 }
 
+const aggregateSelect = (sinceTs?: number, untilTs?: number): string => `${STATS_HOURLY_AGGREGATE_SELECT}
+    ${sinceTs === undefined ? '' : `AND timestamp >= ${sinceTs * 1000}`} ${untilTs === undefined ? '' : `AND timestamp < ${untilTs * 1000}`}
+    GROUP BY hour_ts, model, type, event_type`;
+
+/**
+ * [sinceTs, untilTs) 의 stats_hourly 가 requests 에서 센 것과 다른가. 읽기만 하므로 쓰기 잠금을 잡지 않는다 —
+ * 다를 때만 rebuildStatsHourly 를 부르면, 그때는 읽을 행이 캐시에 있어 잠금을 짧게 잡는다.
+ */
+export function statsHourlyDiffers(db: Database, sinceTs: number, untilTs?: number): boolean {
+  const kept = `SELECT ${STATS_HOURLY_INSERT_COLUMNS} FROM stats_hourly WHERE hour_ts >= ${sinceTs} AND hour_ts < ${untilTs ?? Number.MAX_SAFE_INTEGER}`;
+  const row = db.prepare(`
+    WITH counted AS MATERIALIZED (${aggregateSelect(sinceTs, untilTs)}), kept AS MATERIALIZED (${kept})
+    SELECT EXISTS (SELECT * FROM counted EXCEPT SELECT * FROM kept) OR EXISTS (SELECT * FROM kept EXCEPT SELECT * FROM counted) AS differs
+  `).get() as { differs: number };
+  return row.differs === 1;
+}
+
 /**
  * stats_hourly를 requests로부터 집계해 다시 채운다.
  *
@@ -82,14 +99,9 @@ export function rebuildStatsHourly(db: Database, options: BuildAggregateOptions 
     }
   }
 
-  const whereSinceFragment =
-    (sinceTs === undefined ? '' : ` AND timestamp >= ${sinceTs * 1000}`) +
-    (untilTs === undefined ? '' : ` AND timestamp < ${untilTs * 1000}`);
-
   const sql = `
     INSERT INTO stats_hourly (${STATS_HOURLY_INSERT_COLUMNS})
-    ${STATS_HOURLY_AGGREGATE_SELECT}${whereSinceFragment}
-    GROUP BY hour_ts, model, type, event_type
+    ${aggregateSelect(sinceTs, untilTs)}
     ON CONFLICT(hour_ts, model, type, event_type) DO NOTHING
   `;
   const result = db.prepare(sql).run();

@@ -224,6 +224,17 @@ describe('하루 정리(expire) — 메인 스레드 밖에서 하루치씩', ()
     db.run('UPDATE stats_hourly SET request_count = 99');
     expireOp(db.filename, NOW - 7 * DAY);
     expect(stats()).toMatchObject([{ request_count: 1 }]);
+    // 원본에 없는 칸도 지운다.
+    db.run("INSERT INTO stats_hourly (hour_ts, model, type, event_type, request_count) VALUES (?, 'ghost', 'prompt', '', 1)", [Math.floor((NOW - 2 * DAY) / 3_600_000) * 3_600]);
+    expireOp(db.filename, NOW - 7 * DAY);
+    expect(stats()).toMatchObject([{ request_count: 1 }]);
+  });
+
+  it('원본과 같은 날의 stats 는 다시 쓰지 않는다 — 잠금 밖에서 견준다', () => {
+    expireOp(db.filename, NOW - 7 * DAY);
+    db.run("CREATE TRIGGER no_rewrite BEFORE DELETE ON stats_hourly BEGIN SELECT RAISE(ABORT, 'rewritten'); END");
+    expireOp(db.filename, NOW - 7 * DAY);
+    expect(stats()).toMatchObject([{ request_count: 1 }]);
   });
 });
 
