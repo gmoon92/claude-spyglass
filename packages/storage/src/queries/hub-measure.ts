@@ -19,6 +19,7 @@ import { archiveHasRowsInRange } from '../archive/archive-index';
 import { getActiveKey } from '../runtime/encryption';
 import { decodeText } from '../payload-codec';
 import { bashCommandKey } from './bash-command-key';
+import { toolResultSize } from './batch-results';
 import { DocVersionTally, getDocLoadsSince, isConfirmedLoad, listDocLoads, type DocVersions } from './doc-loads';
 import { parseInstructionBlocks } from './instruction-footprint';
 import { loadSystemReminderTexts } from './system-reminder';
@@ -166,20 +167,6 @@ function singleCallTokens(db: Database, q: MeasureQuery): Map<string, ResponseTo
   return out;
 }
 
-/** 모델에 실린 결과의 바이트. 이미지·문서 조각은 세지 않고 개수만 돌려준다. */
-function resultSize(response: unknown): { bytes: number; media: number } {
-  if (response == null) return { bytes: 0, media: 0 };
-  if (typeof response === 'string') return { bytes: Buffer.byteLength(response), media: 0 };
-  if (!Array.isArray(response)) return { bytes: Buffer.byteLength(JSON.stringify(response)), media: 0 };
-  let bytes = 0;
-  let media = 0;
-  for (const block of response) {
-    if (block?.type === 'image' || block?.type === 'document') media++;
-    else bytes += Buffer.byteLength(typeof block?.text === 'string' ? block.text : JSON.stringify(block) ?? '');
-  }
-  return { bytes, media };
-}
-
 export function getToolResultStats(db: Database, q: MeasureQuery): ToolResultStats {
   const tokensOf = singleCallTokens(db, q);
   const tools = new Map<string, ToolResultRow>();
@@ -216,7 +203,7 @@ export function getToolResultStats(db: Database, q: MeasureQuery): ToolResultSta
     sessions.add(row.session_id);
     for (const c of payload.tool_calls) {
       if (typeof c?.tool_name !== 'string') continue;
-      const size = resultSize(c.tool_response);
+      const size = toolResultSize(c);
       const tokens = payload.tool_calls.length === 1 ? tokensOf.get(c.tool_use_id) : undefined;
       calls++;
       resultBytes += size.bytes;

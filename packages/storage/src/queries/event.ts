@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { encodeText, decodeText } from '../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../runtime/encryption';
+import { omitStoredResults, restoreOmittedResults } from './batch-results';
 import { archiveHasRowsInRange, getArchiveIndexRows, loadArchiveRows, getArchiveDir, FileArchiveStore } from '../archive';
 
 export interface ClaudeEvent {
@@ -27,11 +28,15 @@ export interface ClaudeEvent {
   payload_algo?: string | null;
 }
 
-/** 읽은 행들의 payload를 payload_algo 분기로 복호(평문/암호문 혼재 대응). */
-function decodeEventRows(rows: ClaudeEvent[]): ClaudeEvent[] {
+/** 도구 묶음 하나가 끝났을 때의 이벤트 — 도구 호출마다 결과를 한 벌 더 담는다. */
+const BATCH_EVENT = 'PostToolBatch';
+
+/** 읽은 행들의 payload를 payload_algo 분기로 복호(평문/암호문 혼재 대응)하고, 저장할 때 뺀 도구 결과를 채운다. */
+function decodeEventRows(db: Database, rows: ClaudeEvent[]): ClaudeEvent[] {
   const key = getActiveKey();
   for (const r of rows) {
     r.payload = decodeText(r.payload, r.payload_algo, key) ?? r.payload;
+    if (r.event_type === BATCH_EVENT) r.payload = restoreOmittedResults(db, r.session_id, r.payload);
   }
   return rows;
 }
@@ -39,7 +44,7 @@ function decodeEventRows(rows: ClaudeEvent[]): ClaudeEvent[] {
 export function createEvent(db: Database, event: ClaudeEvent): void {
   // R3: 옵트인 시 payload를 AES-256-GCM(base64-in-TEXT)로 암호화. OFF면 평문(algo NULL).
   const { value: payloadValue, algo } = encodeText(
-    event.payload,
+    event.event_type === BATCH_EVENT ? omitStoredResults(db, event.session_id, event.payload) : event.payload,
     shouldEncrypt() ? getActiveKey() : null,
   );
   db.prepare(`
@@ -100,21 +105,21 @@ export function getEventsBySession(db: Database, sessionId: string, limit = 100)
   const hot = db.query(
     'SELECT * FROM claude_events WHERE session_id = ? ORDER BY timestamp DESC LIMIT ?'
   ).all(sessionId, limit) as ClaudeEvent[];
-  return decodeEventRows(mergeEventArchive(db, hot, { sessionId }, limit));
+  return decodeEventRows(db, mergeEventArchive(db, hot, { sessionId }, limit));
 }
 
 export function getEventsByType(db: Database, eventType: string, limit = 100): ClaudeEvent[] {
   const hot = db.query(
     'SELECT * FROM claude_events WHERE event_type = ? ORDER BY timestamp DESC LIMIT ?'
   ).all(eventType, limit) as ClaudeEvent[];
-  return decodeEventRows(mergeEventArchive(db, hot, { eventType }, limit));
+  return decodeEventRows(db, mergeEventArchive(db, hot, { eventType }, limit));
 }
 
 export function getRecentEvents(db: Database, limit = 100): ClaudeEvent[] {
   const hot = db.query(
     'SELECT * FROM claude_events ORDER BY timestamp DESC LIMIT ?'
   ).all(limit) as ClaudeEvent[];
-  return decodeEventRows(mergeEventArchive(db, hot, {}, limit));
+  return decodeEventRows(db, mergeEventArchive(db, hot, {}, limit));
 }
 
 /** getEventsByTypesInRange 필터. 시각은 ms epoch, from·to 모두 포함(다른 stats 조회와 같은 규약). */
@@ -167,7 +172,7 @@ export function getEventsByTypesInRange(db: Database, f: EventRangeFilter): Clau
     }
     merged = merged.sort((a, b) => b.timestamp - a.timestamp).slice(0, f.limit);
   }
-  return decodeEventRows(merged);
+  return decodeEventRows(db, merged);
 }
 
 /**
