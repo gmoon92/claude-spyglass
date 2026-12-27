@@ -14,6 +14,8 @@ import {
   closeDatabase,
   createSession,
   createRequest,
+  insertDocLoads,
+  listDocLoads,
 } from '../index';
 import { deleteOldData } from '../queries/session/retention';
 
@@ -96,6 +98,13 @@ describe('retention → stats_hourly 보정', () => {
       .get(t2Bucket) as { request_count: number; tokens_input: number };
     expect(after.request_count).toBe(1);
     expect(after.tokens_input).toBe(100);
+  });
+
+  it('문서 해시 기록(doc_loads)도 이벤트와 같은 경계로 지운다', () => {
+    const row = { source: 'read' as const, session_id: sessionId, agent_id: null, cwd: null, file_path: '/a.md', content_hash: 'h', bytes: 1, status: 'ok' as const, part: 'full' as const };
+    insertDocLoads(db.instance, [{ ...row, ref_id: 'old', loaded_at: T2 - 1 }, { ...row, ref_id: 'new', loaded_at: T2 }]);
+    deleteOldData(db.instance, T2);
+    expect(listDocLoads(db.instance, 0, T3).map((r) => r.ref_id)).toEqual(['new']);
   });
 
   it('모든 데이터를 retention하면 stats_hourly가 비어짐', () => {

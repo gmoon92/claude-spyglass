@@ -23,6 +23,7 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { isMissing } from './scanner';
 
 export interface ProjectChain {
   /**
@@ -103,8 +104,9 @@ function hasClaudeDir(p: string): boolean {
   return isDirectory(join(p, '.claude'));
 }
 
+/** 확인하지 못하면 있는 것으로 본다 — 없는 것으로 보면 그 폴더 문서의 매핑이 사라진다. */
 function isDirectory(p: string): boolean {
-  try { return statSync(p).isDirectory(); } catch { return false; }
+  try { return statSync(p).isDirectory(); } catch (e) { return !isMissing(e); }
 }
 
 function realpathSafe(p: string): string {

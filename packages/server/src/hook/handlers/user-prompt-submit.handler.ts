@@ -19,7 +19,8 @@ import type { HookEventHandler, HookContext } from '../event-handler';
 import { resolveTranscriptContext } from '../transcript-context';
 import { extractHookAuditMeta } from '../audit-meta';
 import { processHookEvent } from '../processor';
-import { resolveSlashCommand } from '../slash-command';
+import { finishPendingSync } from '@spyglass/meta-docs';
+import { extractSlashCommand, resolveSlashCommand } from '../slash-command';
 import { slashCommandFromExpansion } from '../prompt-expansion';
 import { classifyPromptOrigin } from '../prompt-origin';
 import { makeRequestId, deriveTokensConfidence } from './_shared';
@@ -52,10 +53,12 @@ export class UserPromptSubmitHandler implements HookEventHandler {
     const promptText = typeof (raw as { prompt?: unknown }).prompt === 'string'
       ? (raw as { prompt: string }).prompt
       : undefined;
+    // 세션 시작 직후면 카탈로그 동기화가 아직 뒤에서 도는 중일 수 있다 — 여기서 못 찾은 이름은 다시 채워지지 않는다.
+    if (raw.cwd && extractSlashCommand(promptText)) finishPendingSync(db, raw.cwd);
     const slashCommand = slashCommandFromExpansion(db, raw.session_id, promptText, now) ?? resolveSlashCommand(db, promptText);
 
     const payload: NormalizedHookPayload = {
-      id: makeRequestId('prompt', now),
+      id: makeRequestId('prompt', ctx),
       session_id: raw.session_id,
       project_name: projectName,
       timestamp: now,

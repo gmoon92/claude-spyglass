@@ -27,6 +27,11 @@ import { markSlashCommand } from './slash-command-backfill';
 export const PROMPT_EXPANSION_EVENT = 'UserPromptExpansion';
 /** 프롬프트와 확장을 같은 턴으로 볼 시간 — 두 훅은 같은 입력에서 연달아 나온다(도착 차이는 보통 수십 ms). */
 export const EXPANSION_MATCH_WINDOW_MS = 10_000;
+/**
+ * 발생 시각이 뒤집힐 수 있는 폭. 두 훅은 거의 동시에 따로 뜨는 프로세스라, 나중에 처리한 쪽의 시각이 더 이를 수 있다.
+ * 훅 하나의 제한 시간(1초)보다 크게 어긋나지 않는다.
+ */
+const HOOK_ORDER_SLACK_MS = 1_000;
 
 interface ExpansionPayload {
   expansion_type?: unknown;
@@ -87,7 +92,7 @@ export function linkExpansionToPrompt(db: Database, sessionId: string, payload: 
   const p = typeof payload === 'object' && payload !== null ? (payload as ExpansionPayload) : null;
   const name = p ? expansionDocName(db, p) : null;
   if (!p || !name) return false;
-  const row = db.query(SQL_LATEST_PROMPT).get(sessionId, at - EXPANSION_MATCH_WINDOW_MS, at) as
+  const row = db.query(SQL_LATEST_PROMPT).get(sessionId, at - EXPANSION_MATCH_WINDOW_MS, at + HOOK_ORDER_SLACK_MS) as
     { id: string; turn_id: string | null; preview: string | null; preview_algo: string | null; slash_command: string | null } | null;
   if (!row || row.slash_command !== null) return false;
   const typed = decodeOrNull(row.preview, row.preview_algo);
@@ -102,7 +107,7 @@ export function linkExpansionToPrompt(db: Database, sessionId: string, payload: 
 export function slashCommandFromExpansion(db: Database, sessionId: string, promptText: string | undefined, now: number): string | null {
   if (!promptText || !firstLine(promptText).startsWith('/')) return null;
   const [latest] = getEventsByTypesInRange(db, {
-    eventTypes: [PROMPT_EXPANSION_EVENT], sessionId, fromTs: now - EXPANSION_MATCH_WINDOW_MS, toTs: now, limit: 1,
+    eventTypes: [PROMPT_EXPANSION_EVENT], sessionId, fromTs: now - EXPANSION_MATCH_WINDOW_MS, toTs: now + HOOK_ORDER_SLACK_MS, limit: 1,
   });
   const p = parsePayload(latest?.payload);
   if (!p || !matchesTypedLine(promptText, p)) return null;

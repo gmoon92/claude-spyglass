@@ -69,6 +69,8 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'meta_documents.source_root': small(1_024),
   'meta_doc_resolutions.cwd': small(1_024),
   'archive_index.archive_file': small(1_024),
+  'doc_loads.cwd': small(1_024), // Migration 090
+  'doc_loads.file_path': small(4_096), // 훅이 준 경로 그대로 — macOS·리눅스 경로 상한
   'archive_stats_hourly.duration_ms_sketch': small(16_384),
   'kuzu_outbox.last_error': small(4_096),
   'anomaly_thresholds.notes': small(2_048),
@@ -90,6 +92,8 @@ const ID_COLUMNS = [
   'claude_events.event_id', 'claude_events.event_type', 'claude_events.session_id', 'claude_events.agent_id',
   'claude_events.agent_type', 'claude_events.permission_mode', 'claude_events.source', 'claude_events.end_reason',
   'claude_events.model', 'claude_events.task_id', 'claude_events.notification_type', 'claude_events.payload_algo',
+  'doc_loads.source', 'doc_loads.ref_id', 'doc_loads.session_id', 'doc_loads.agent_id', // Migration 090
+  'doc_loads.content_hash', 'doc_loads.status', 'doc_loads.part',
   'kuzu_outbox.source', 'kuzu_outbox.event_id', 'kuzu_outbox.op',
   'meta_doc_resolutions.type', 'meta_doc_resolutions.name',
   'meta_documents.type', 'meta_documents.name', 'meta_documents.source',

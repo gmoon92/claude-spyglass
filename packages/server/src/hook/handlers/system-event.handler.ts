@@ -27,7 +27,7 @@ export class SystemEventHandler implements HookEventHandler {
     const { db, now, projectName } = ctx;
 
     const payload: NormalizedHookPayload = {
-      id: makeRequestId('sys', now),
+      id: makeRequestId('sys', ctx),
       session_id: raw.session_id,
       project_name: projectName,
       timestamp: now,

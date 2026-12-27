@@ -59,12 +59,16 @@ Claude Code는 등록된 hook을 매 이벤트마다 호출합니다. spyglass�
 
 1. **TTY가 아닐 때만 동작**(`[[ ! -t 0 ]]`).
 2. **원장 우선 기록**: `~/.spyglass/logs/hook-raw.jsonl`에 한 줄 append.
-3. **`hook_event_name` 추출**: python3 인라인 스크립트로 파싱.
+3. **최상위 `hook_event_name`·`cwd` 추출**: bash 내장 정규식으로 앞부분만 훑는다. 이벤트마다 도는 훅이라 python·git 을 띄우지 않는다(외부 명령은 `curl`, bash 5 미만이면 `date`, 4KB 넘는 payload 면 `cat`).
 4. **case 분기 라우팅**:
    - `UserPromptSubmit | PreToolUse | PostToolUse` → `/collect`
    - 빈 문자열(레거시 hook) → `/collect` 폴백
    - 그 외(`SessionStart`, `Stop`, `SessionEnd`, `Notification`, …) → `/events`
 5. **비동기 curl POST**: `( ... ) &`로 백그라운드 서브셸을 띄워 즉시 0 반환.
+
+발생 시각과 식별자: 훅이 `X-Spyglass-Event-Time`(ms)·`X-Spyglass-Event-Id` 헤더를 보낸다. 서버는 이 시각으로 저장하고, 같은 식별자가 다시 오면 저장하지 않는다. 헤더가 없거나 시각이 미래·하루 넘은 과거면 받은 시각을 쓴다(`packages/server/src/hook/event-stamp.ts`).
+
+메타 문서 카탈로그 동기화는 이벤트 루프를 막지 않게 뒤에서 나눠 돈다. `SessionStart` 는 응답을 보낸 뒤, 부팅은 알려진 폴더가 10개를 넘으면 서버를 연 뒤에 돈다(`packages/meta-docs/src/synchronizer.ts`).
 
 안전 장치:
 

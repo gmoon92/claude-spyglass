@@ -36,6 +36,7 @@ import { logDiscardedPayload } from './discard-diag';
 import { projectNameFromCwd } from './session';
 import { recordSessionHubEnv, takeHubEnv } from './hub-env';
 import { takeProjectRoot } from './project-root';
+import { isStoredRequest, readEventStamp } from './event-stamp';
 
 /**
  * raw Claude Code hook payload를 받아 dispatcher로 라우팅.
@@ -58,6 +59,7 @@ export async function handleHookHttpRequest(
     });
   }
 
+  const receivedAt = Date.now();
   let raw: ClaudeHookPayload;
   try {
     raw = (await req.json()) as ClaudeHookPayload;
@@ -99,9 +101,15 @@ export async function handleHookHttpRequest(
     raw,
   });
 
+  const { at, eventId } = readEventStamp(req.headers, receivedAt);
+  if (eventId && isStoredRequest(db.instance, eventId)) {
+    return jsonResponse(req, { success: true, request_id: eventId, session_id, saved: false });
+  }
+
   const ctx: HookContext = {
     db: db.instance,
-    now: Date.now(),
+    now: at,
+    eventId,
     projectName: projectNameFromCwd(cwd, projectRoot),
   };
 

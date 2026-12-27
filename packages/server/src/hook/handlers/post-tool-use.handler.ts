@@ -25,6 +25,7 @@ import { extractHookAuditMeta } from '../audit-meta';
 import { toolTimingMap } from '../timing';
 import { getLastTurnId } from '../turn';
 import { syncAssistantTexts } from '../assistant-text-sync';
+import { recordDocReads } from '../doc-loads';
 import { persistSubagentChildren } from '../persist';
 import { processHookEvent } from '../processor';
 import { makeRequestId, deriveTokensConfidence } from './_shared';
@@ -42,7 +43,7 @@ export class PostToolUseHandler implements HookEventHandler {
     if (duration_ms === 0 && raw.tool_use_id) {
       const startTs = toolTimingMap.get(raw.tool_use_id);
       if (startTs !== undefined) {
-        duration_ms = now - startTs;
+        duration_ms = Math.max(0, now - startTs);
         toolTimingMap.delete(raw.tool_use_id);
       }
     }
@@ -69,7 +70,7 @@ export class PostToolUseHandler implements HookEventHandler {
     );
 
     const payload: NormalizedHookPayload = {
-      id: makeRequestId('tool', now),
+      id: makeRequestId('tool', ctx),
       session_id: raw.session_id,
       project_name: projectName,
       timestamp: now,
@@ -93,6 +94,13 @@ export class PostToolUseHandler implements HookEventHandler {
     };
 
     const result = processHookEvent(db, payload);
+
+    // 읽은 지침 문서의 그때 내용 해시(Migration 090). 파일은 응답한 뒤에 읽는다.
+    try {
+      if (result.success) recordDocReads(db, raw, now, duration_ms);
+    } catch (e) {
+      console.warn('[Hook] doc read record skipped:', e);
+    }
 
     // v22: 메인 transcript에 늘어난 어시스턴트 텍스트 응답을 message_id 기반으로 저장.
     // turn 내 도구 호출 사이사이의 중간 응답이 보존되어 사용자 화면에 마지막 한 건만 보이던

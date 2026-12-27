@@ -20,6 +20,11 @@ export {
 
 export {
   syncCwd,
+  syncCwdInBackground,
+  syncCwdsInBackground,
+  stopBackgroundSync,
+  finishPendingSync,
+  isSyncPending,
   syncGlobalOnce,
   bootstrapSync,
   syncAllKnownCwds,

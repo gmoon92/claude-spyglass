@@ -11,13 +11,15 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import type { HookContext } from '../event-handler';
 
 /**
  * 한 hook 요청에 대한 고유 request id 생성.
  *
- * 포맷: `<prefix>-<timestamp>-<8자 uuid>`
+ * 포맷: `<prefix>-<훅이 붙인 식별자>`, 식별자가 없으면(옛 훅) `<prefix>-<timestamp>-<8자 uuid>`.
+ *  식별자를 쓰면 같은 이벤트를 다시 받아도 같은 id 라 두 번 저장되지 않는다(event-stamp.ts isStoredRequest).
  *  - prefix: 'pre' | 'tool' | 'prompt' | 'sys' (이벤트별로 prefix 다름)
- *  - timestamp: 핸들러 진입 시각 ms
+ *  - timestamp: 이벤트 시각 ms
  *  - uuid 8자: 같은 ms에 다중 hook 도착 시 충돌 방지
  *
  * 사용처:
@@ -26,8 +28,8 @@ import { randomUUID } from 'node:crypto';
  *  - 'prompt-...' → UserPromptSubmitHandler
  *  - 'sys-...'    → SystemEventHandler (fallback)
  */
-export function makeRequestId(prefix: string, now: number): string {
-  return `${prefix}-${now}-${randomUUID().slice(0, 8)}`;
+export function makeRequestId(prefix: string, { now, eventId }: Pick<HookContext, 'now' | 'eventId'>): string {
+  return `${prefix}-${eventId ?? `${now}-${randomUUID().slice(0, 8)}`}`;
 }
 
 /**

@@ -32,7 +32,8 @@ import type { ClaudeHookPayload, HookProcessResult } from './types';
  * 핸들러 실행 시 필요한 컨텍스트.
  *
  * - db          : SQLite Database 핸들 (정제 후 processHookEvent로 전달)
- * - now         : 핸들러 진입 시각 — Date.now() 캐시 (한 요청 내 일관성)
+ * - now         : 이벤트가 난 시각. 훅이 보낸 값이고, 없으면 받은 시각 (event-stamp.ts)
+ * - eventId     : 훅이 붙인 식별자. 옛 훅이면 null — 행 id 를 새로 만든다
  * - projectName : cwd에서 추출한 프로젝트 이름 (기본 'unknown')
  *
  * 핸들러는 이 외 외부 상태 없이 raw + ctx만으로 동작 → 테스트 용이.
@@ -40,6 +41,7 @@ import type { ClaudeHookPayload, HookProcessResult } from './types';
 export interface HookContext {
   db: Database;
   now: number;
+  eventId?: string | null;
   projectName: string;
 }
 

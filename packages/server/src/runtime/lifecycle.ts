@@ -56,7 +56,8 @@ import { awaitInFlight, getInFlightCount } from './in-flight';
 import { broadcastUpdate, closeAllConnections } from '../sse';
 import {
   bootstrapSync as bootstrapMetaDocsSync,
-  syncAllKnownCwds,
+  syncCwdsInBackground,
+  stopBackgroundSync,
   discoverKnownCwds,
 } from '@spyglass/meta-docs';
 import {
@@ -65,7 +66,7 @@ import {
 } from '../version-checker';
 
 /** 서버 인스턴스 */
-/** 문서 건강 예열을 서버 시작 뒤 얼마나 미룰지 — 카탈로그 배경 동기화가 먼저 끝나게. */
+/** 문서 건강 예열을 카탈로그 동기화가 끝난 뒤 얼마나 미룰지. */
 const DOCS_HEALTH_WARM_DELAY_MS = 5_000;
 
 let server: ReturnType<typeof Bun.serve> | null = null;
@@ -74,6 +75,8 @@ let legacyServers: Array<ReturnType<typeof Bun.serve>> = [];
 let db: SpyglassDatabase | null = null;
 /** 문서 건강 계산 Worker — 서버가 떠 있는 동안 하나. 정지 때 끝낸다. */
 let docsHealthRunner: WorkerRunner | null = null;
+/** 멈추는 중 — 카탈로그 동기화를 그치면 catalogSynced 가 이행되므로, 덜 끝난 카탈로그로 채우기를 시작하지 않게 본다. */
+let stopping = false;
 /** 데스크톱 앱이 띄운 서버의 번들 확인 멈춤 함수(app-bundle-watch.ts) — 그 밖의 서버는 null. */
 let stopBundleWatch: (() => void) | null = null;
 
@@ -115,6 +118,7 @@ export function startServer(options: {
 
   // 데이터베이스 연결
   db = getDatabase({ dbPath });
+  stopping = false;
   logVerbose(`[Server] Database connected: ${dbPath}`);
 
   // 5.1 K12: 중단 출처(프록시가 요청 본문의 중단 결과를 Skill·Agent 행에 잇는다)가 처음 켜진 시각을 남긴다.
@@ -188,7 +192,9 @@ export function startServer(options: {
   // v24: Behavior Definitions 카탈로그 부팅 동기화 — 글로벌(`~/.claude`) 1회 스캔.
   //  실패해도 부팅은 성공해야 하므로 try/catch로 격리. project chain은 SessionStart에서 lazy 동기화.
   //  추가로, 알려진 모든 cwd(다른 워크스페이스 포함)를 발견해 카탈로그 모집단을 확장한다.
-  //  10개 이상이면 setImmediate 백그라운드로 미뤄 부팅 지연을 막는다.
+  //  10개가 넘으면 서버를 먼저 열고 뒤에서 나눠 돈다. 그동안의 조회는 DB 에 남은 직전 카탈로그를 본다
+  //  (DB 를 처음 만든 부팅이면 동기화된 폴더의 문서부터 차례로 보인다).
+  let catalogSynced: Promise<void> = Promise.resolve();
   try {
     const dbInstance = db.instance;
     const knownCwds = discoverKnownCwds(dbInstance);
@@ -198,7 +204,7 @@ export function startServer(options: {
     //  시작한다(먼저 돌면 프로젝트 스킬을 못 찾아 그 호출을 영영 놓친다 — 채우기는 한 번만 돈다).
     const target = db;
     const startSlashBackfill = (): void => {
-      startSlashCommandBackfill(dbInstance, getActiveKey(), () => target === db);
+      startSlashCommandBackfill(dbInstance, getActiveKey(), () => target === db && !stopping);
     };
     if (knownCwds.length <= 10) {
       // 적으면 동기 부팅 (즉시 일관성 확보).
@@ -207,14 +213,8 @@ export function startServer(options: {
     } else {
       // 많으면 글로벌만 동기 처리, cwd별 동기화는 백그라운드로.
       bootstrapMetaDocsSync(dbInstance);
-      setImmediate(() => {
-        try {
-          syncAllKnownCwds(dbInstance, { force: true });
-          startSlashBackfill();
-        } catch (err) {
-          console.error('[Server] meta-docs background syncAllKnownCwds failed:', err);
-        }
-      });
+      catalogSynced = syncCwdsInBackground(dbInstance, knownCwds);
+      void catalogSynced.then(startSlashBackfill);
     }
   } catch (e) {
     console.error('[Server] meta-docs bootstrap sync failed:', e);
@@ -227,18 +227,17 @@ export function startServer(options: {
 
   // 문서 건강(/api/docs-health) 예열 — 서버가 뜬 뒤 배경에서 기본 매개변수의 계산을 띄워 캐시를 채운다.
   //   Worker 면 띄우기만 하고 바로 돌아온다. 시작을 막지 않고, 실패해도 조용히 넘긴다.
-  //   카탈로그 동기화(위 setImmediate)가 먼저 돌도록 잠시 뒤에 한다.
+  //   동기화가 덜 된 카탈로그로 계산한 값이 캐시에 남지 않게 카탈로그 동기화가 끝난 뒤에 한다.
   {
     const target = db;
-    const timer = setTimeout(() => {
+    void catalogSynced.then(() => setTimeout(() => {
       if (target !== db) return;
       try {
         logVerbose(`[Server] docs-health warmed in ${warmDocsHealth(target.instance)}ms`);
       } catch (err) {
         logVerbose(`[Server] docs-health warm-up skipped: ${err instanceof Error ? err.message : String(err)}`);
       }
-    }, DOCS_HEALTH_WARM_DELAY_MS);
-    timer.unref?.();
+    }, DOCS_HEALTH_WARM_DELAY_MS).unref?.());
   }
 
   // 보안 경고 (consistency-hardening P2.1): loopback 이 아닌 주소에 바인딩하면 평문 at-rest
@@ -326,6 +325,7 @@ export async function stopServer(): Promise<void> {
   // 1. 스케줄러 정리
   stopBundleWatch?.();
   stopBundleWatch = null;
+  stopping = true;
   stopMaintenanceSchedule();
   stopVersionCheckSchedule();
   // 문서 건강 Worker — 읽기 전용 핸들이 DB 를 잡고 있으니 DB close 전에 끝낸다.
@@ -363,6 +363,8 @@ export async function stopServer(): Promise<void> {
   }
 
   // 5. fire-and-forget IIFE 완료 대기 (proxy stream 분석/persist/broadcast)
+  //   카탈로그 동기화를 먼저 그친다 — 문서 해시 남기기(hook/doc-loads)가 동기화를 기다리느라 제한 시간을 다 쓰지 않게.
+  stopBackgroundSync();
   const remaining = getInFlightCount();
   if (remaining > 0) {
     console.log(`[Server] Waiting for ${remaining} in-flight background task(s)...`);

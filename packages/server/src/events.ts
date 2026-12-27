@@ -27,8 +27,10 @@ import { enrichRowWithAnomalies } from './domain/anomaly-enricher';
 import { invalidateDashboardCache } from './api';
 import { diagJson } from './diag-log';
 import { logDiscardedPayload } from './hook/discard-diag';
+import { recordInstructionLoad } from './hook/doc-loads';
 import { linkExpansionToPrompt, PROMPT_EXPANSION_EVENT } from './hook/prompt-expansion';
-import { syncCwd as syncMetaDocsCwd } from '@spyglass/meta-docs';
+import { readEventStamp } from './hook/event-stamp';
+import { finishPendingSync, syncCwdInBackground } from '@spyglass/meta-docs';
 import { corsHeaders } from '@spyglass/types';
 
 export interface RawHookPayload {
@@ -48,6 +50,7 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
     return json(req, { error: 'Method not allowed' }, 405);
   }
 
+  const receivedAt = Date.now();
   let payload: RawHookPayload;
   try {
     payload = await req.json();
@@ -61,6 +64,12 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
       logDiscardedPayload(payload, 'missing hook_event_name (/events)');
     }
     return json(req, { error: 'Missing required fields: hook_event_name, session_id' }, 400);
+  }
+
+  // 발생 시각·식별자(훅 헤더). 같은 식별자를 이미 저장했으면 뒤따르는 처리(응답 저장·실패 집계)까지 모두 건너뛴다.
+  const { at, eventId } = readEventStamp(req.headers, receivedAt);
+  if (eventId && db.query('SELECT 1 FROM claude_events WHERE event_id = ?').get(eventId)) {
+    return json(req, { success: true, event_id: eventId });
   }
 
   // 허브 환경 태그(hub_env) — 검증해 꺼내고 payload 에서는 지운다(claude_events.payload 에는 원본만 남긴다).
@@ -84,14 +93,14 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
     : null;
 
   const event: ClaudeEvent = {
-    event_id: crypto.randomUUID(),
+    event_id: eventId ?? crypto.randomUUID(),
     event_type: payload.hook_event_name,
     session_id: payload.session_id,
     transcript_path: payload.transcript_path ?? null,
     cwd: payload.cwd ?? null,
     agent_id: payload.agent_id ?? null,
     agent_type: payload.agent_type ?? null,
-    timestamp: Date.now(),
+    timestamp: at,
     payload: JSON.stringify(payload),
     schema_version: 1,
     permission_mode: (p.permission_mode as string) ?? null,
@@ -136,15 +145,8 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
         ended_at: null,
       });
       // v24: Behavior Definitions 카탈로그 동기화 — 해당 cwd의 project chain 스캔.
-      //  - 5초 in-memory throttle 보호 (synchronizer 내부)
-      //  - 실패해도 SessionStart 처리 200 유지: try/catch로 격리
-      if (event.cwd) {
-        try {
-          syncMetaDocsCwd(db, event.cwd);
-        } catch (e) {
-          console.error('[meta-docs] syncCwd failed on SessionStart:', e);
-        }
-      }
+      //  응답 뒤에 나눠 돈다(동기로 돌면 0.4~2.9초 동안 모든 요청이 멈췄다). 실패는 synchronizer 가 기록한다.
+      if (event.cwd) void syncCwdInBackground(db, event.cwd);
     } else if (event.event_type === 'PreCompact') {
       // 압축 시작 — requests 행이 생기지 않아 new_request 가 안 나가므로 따로 알린다.
       // 웹 세션 상세가 이 신호로 컨텍스트 값을 다시 받아 '압축 후 측정 대기' 로 바꾼다.
@@ -155,10 +157,14 @@ export async function eventsCollectHandler(req: Request, db: Database): Promise<
     } else if (event.event_type === 'Stop') {
       // Stop: 사용자가 본 Claude 응답 텍스트를 requests 테이블에 'response' 타입으로 저장
       saveAssistantResponse(db, payload, event.timestamp, projectRoot);
+    } else if (event.event_type === 'InstructionsLoaded') {
+      // 실린 지침 파일의 그때 내용 해시 — 파일은 응답한 뒤에 읽는다(Migration 090).
+      recordInstructionLoad(db, event, payload);
     } else if (event.event_type === PROMPT_EXPANSION_EVENT) {
       // `/이름` 직접 부름 확정(5.2) — 먼저 저장된 프롬프트 행에 확장 이름을 단다. 확장이 먼저 오면 프롬프트 저장이 맞춘다.
       //  실패해도 이벤트 저장(200)은 유지 — 정규식 값이 대체 수단으로 남는다.
       try {
+        if (event.cwd) finishPendingSync(db, event.cwd);
         linkExpansionToPrompt(db, event.session_id, payload, event.timestamp);
       } catch (err) {
         console.warn('[events] prompt expansion link skipped:', err);

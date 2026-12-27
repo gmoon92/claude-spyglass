@@ -57,7 +57,7 @@ export class PreToolUseHandler implements HookEventHandler {
     );
 
     const payload: NormalizedHookPayload = {
-      id: makeRequestId('pre', now),
+      id: makeRequestId('pre', ctx),
       session_id: raw.session_id,
       project_name: projectName,
       timestamp: now,

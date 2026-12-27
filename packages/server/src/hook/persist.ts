@@ -497,6 +497,7 @@ export interface AssistantTextContext {
  * 동작:
  *  - 각 entry의 message_id를 idempotent 키로 사용 → id=`resp-msg-<message_id>`
  *  - 이미 있는 행은 읽어서 확인하고 건너뛴다 — 본문 인코딩과 쓰기 잠금을 쓰지 않는다
+ *  - 응답 행·본문·대체 행 삭제는 한 트랜잭션이다. 행만 남으면 다음 시도가 '이미 있음'으로 건너뛰어 본문이 영영 빠진다
  *  - turn_id는 호출자가 결정 (현재 PostToolUse 시점의 turn — getLastTurnId 결과)
  *
  * 호출자: assistant-text-sync.ts — transcript 에서 늘어난 응답만 넘긴다(PostToolUse·Stop).
@@ -507,9 +508,10 @@ export function persistAssistantTextResponses(
   db: Database,
   entries: AssistantTextEntry[],
   context: AssistantTextContext,
-): { inserted: number; failed: AssistantTextEntry[] } {
+): { inserted: number; failed: AssistantTextEntry[]; dbLocked: boolean } {
   const failed: AssistantTextEntry[] = [];
-  if (entries.length === 0) return { inserted: 0, failed };
+  let dbLocked = false;
+  if (entries.length === 0) return { inserted: 0, failed, dbLocked };
 
   // INSERT OR IGNORE — id가 PRIMARY KEY라 중복 시 silent skip
   // requests 테이블의 모든 컬럼을 채워야 하므로 raw SQL 사용 (createRequest는 일반 INSERT)
@@ -564,31 +566,34 @@ export function persistAssistantTextResponses(
       const enc = encodeRequestPayload(
         JSON.stringify({ message_id: entry.messageId, text: entry.text, source: 'transcript' }),
       );
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const result = (stmt as any).run(
-        id,
-        context.sessionId,
-        entry.timestampMs,
-        entryTurnId,
-        entry.model || null,
-        entry.tokensInput,
-        entry.tokensOutput,
-        tokensTotal,
-        entry.cacheCreationTokens,
-        entry.cacheReadTokens,
-        previewText,
-        entry.messageId, // api_request_id — entry.messageId가 곧 Anthropic msg_xxx
-      );
-      if (result.changes > 0) {
+      const isNew = db.transaction(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const result = (stmt as any).run(
+          id,
+          context.sessionId,
+          entry.timestampMs,
+          entryTurnId,
+          entry.model || null,
+          entry.tokensInput,
+          entry.tokensOutput,
+          tokensTotal,
+          entry.cacheCreationTokens,
+          entry.cacheReadTokens,
+          previewText,
+          entry.messageId, // api_request_id — entry.messageId가 곧 Anthropic msg_xxx
+        );
+        if (result.changes === 0) return false;
         // 새로 INSERT 된 행만 payload 를 off-row 기록(INSERT OR IGNORE 로 skip 된 기존 행은 보존).
         upsertRequestPayload(db, id, enc.value, enc.algo);
         dropFallback.run(context.sessionId, entry.messageId, previewText, entry.timestampMs);
-        inserted++;
-      }
+        return true;
+      })();
+      if (isNew) inserted++;
     } catch (e) {
       failed.push(entry);
+      dbLocked ||= String((e as { code?: unknown }).code).startsWith('SQLITE_BUSY');
       console.error('[Hook] Failed to insert assistant text response:', e);
     }
   }
-  return { inserted, failed };
+  return { inserted, failed, dbLocked };
 }

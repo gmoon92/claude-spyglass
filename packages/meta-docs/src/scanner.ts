@@ -22,13 +22,19 @@
  *  - scanRoot(rootDir, source): MetaDocCandidate[]
  *  - scanProjectRoot(rootDir): MetaDocCandidate[] (루트 + 바로 아래 폴더)
  *  - scanGlobalUserDir(): MetaDocCandidate[] (~/.claude 스캔)
+ *  - scanProjectRootInBackground(rootDir): scanProjectRoot 와 같은 결과를 이벤트 루프를 막지 않고 낸다
+ *
+ * 비용(2026-12-27 실측, 문서 71개): 파일 읽기 356ms, 폴더 목록 9ms, stat 2ms. 파일 하나 여는 데 2.5ms 가 든다.
+ *  그래서 크기·수정 시각이 그대로인 파일은 다시 열지 않고(docCache), 뒤에서 돌 때는 읽기를 비동기로 한다.
  *
  * 호출자: synchronizer.ts
  *
  * 의존성: 표준 fs/path/os, Bun.YAML. claude-code 코드에 의존 안 함.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync, type Stats } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import type { MetaDocSource, MetaDocType } from '@spyglass/storage';
@@ -45,6 +51,55 @@ export interface MetaDocCandidate {
   user_invocable: boolean;
   /** frontmatter 원본 (간이 파서 결과) — JSON 직렬화 형태로 보존. */
   frontmatter_json: string | null;
+  /** 파일 전체(frontmatter + 본문) sha256 hex — 내용 이력(Migration 079)의 키. */
+  content_hash: string;
+}
+
+/**
+ * 스캔 한 걸음. 문자열이면 "이 파일을 읽어 달라"(답으로 내용, 못 읽으면 그 오류), null 이면 쉬어도 되는 자리다.
+ * 읽는 방법을 실행기에 맡겨 동기(runScan)와 비동기(runScanInBackground)가 같은 규칙을 쓴다.
+ */
+type Scan<T> = Generator<string | null, T, Buffer | Error | null>;
+
+/** 오류가 "그런 파일이 없다" 는 뜻인가. 권한·열린 파일 수 같은 다른 오류는 있는지 없는지 모르는 것이다. */
+export const isMissing = (e: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '');
+
+/** 경로가 없어졌는가. 확인하지 못하면 있는 것으로 본다. */
+export function isGone(path: string): boolean {
+  try { statSync(path); return false; } catch (e) { return isMissing(e); }
+}
+
+/** 뒤에서 도는 작업이 이벤트 루프를 한 번에 잡는 최대 시간. */
+export const SLICE_MS = 8;
+
+/** 이벤트 루프에 차례를 넘긴다 — 밀린 요청을 먼저 처리하게 한다. */
+export const nextTurn = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
+function runScan<T>(scan: Scan<T>): T {
+  let step = scan.next();
+  while (!step.done) step = scan.next(step.value === null ? null : readOrError(step.value));
+  return step.value;
+}
+
+async function runScanInBackground<T>(scan: Scan<T>): Promise<T> {
+  let since = performance.now();
+  let step = scan.next();
+  while (!step.done) {
+    let content: Buffer | Error | null = null;
+    if (step.value !== null) {
+      content = await readFile(step.value).catch((e: Error) => e);
+      since = performance.now();
+    } else if (performance.now() - since >= SLICE_MS) {
+      await nextTurn();
+      since = performance.now();
+    }
+    step = scan.next(content);
+  }
+  return step.value;
+}
+
+function readOrError(filePath: string): Buffer | Error {
+  try { return readFileSync(filePath); } catch (e) { return e as Error; }
 }
 
 const SUBDIRS: Array<{ sub: 'agents' | 'skills' | 'commands'; type: MetaDocType }> = [
@@ -61,17 +116,23 @@ const SUBDIRS: Array<{ sub: 'agents' | 'skills' | 'commands'; type: MetaDocType 
  * @param source      이 root가 속하는 source 종류 (DB의 source 컬럼에 들어감).
  * @param source_root DB에 저장될 source_root 값. project면 root realpath, user면 ~/.claude 절대경로.
  *                    호출자가 이미 realpath 정규화한 값을 넘긴다고 가정.
+ * @param unread      읽지 못해 있는지 없는지 모르는 파일·폴더의 경로를 여기에 담는다. 그 아래 문서는 없어진 것이 아니다.
  */
 export function scanRoot(
   root: string,
   source: MetaDocSource,
   source_root: string | null,
+  unread: string[] = [],
 ): MetaDocCandidate[] {
+  return runScan(rootScan(root, source, source_root, unread));
+}
+
+function* rootScan(root: string, source: MetaDocSource, source_root: string | null, unread: string[]): Scan<MetaDocCandidate[]> {
   const out: MetaDocCandidate[] = [];
   for (const { sub, type } of SUBDIRS) {
     const dir = join(root, '.claude', sub);
-    if (!isDirectory(dir)) continue;
-    out.push(...scanSubdir(dir, type, source, source_root));
+    if (!statOrNull(dir, unread)?.isDirectory()) continue;
+    out.push(...yield* subdirScan(dir, type, source, source_root, unread));
   }
   return out;
 }
@@ -83,13 +144,24 @@ export function scanRoot(
  * 문서가 루트와 폴더 사이에서 자리만 옮기면 같은 행에 이력이 이어진다.
  * 같은 키가 둘이면 한 행을 번갈아 덮어쓰므로 하나만 남긴다: 루트가 먼저, 폴더끼리는 이름순.
  *
- * @param root 프로젝트 루트 realpath.
+ * @param root   프로젝트 루트 realpath.
+ * @param unread scanRoot 와 같다.
  */
-export function scanProjectRoot(root: string): MetaDocCandidate[] {
-  const out = scanRoot(root, 'projectSettings', root);
+export function scanProjectRoot(root: string, unread: string[] = []): MetaDocCandidate[] {
+  return runScan(projectRootScan(root, unread));
+}
+
+/** scanProjectRoot 와 같은 결과 — 읽기는 비동기, 나머지는 SLICE_MS 마다 이벤트 루프에 차례를 넘긴다. */
+export function scanProjectRootInBackground(root: string, unread: string[] = []): Promise<MetaDocCandidate[]> {
+  return runScanInBackground(projectRootScan(root, unread));
+}
+
+function* projectRootScan(root: string, unread: string[]): Scan<MetaDocCandidate[]> {
+  const out = yield* rootScan(root, 'projectSettings', root, unread);
   const taken = new Set(out.map(docKey));
-  for (const folder of listModuleFolders(root)) {
-    for (const c of scanRoot(join(root, folder), 'projectSettings', root)) {
+  for (const folder of listModuleFolders(root, unread)) {
+    yield null;
+    for (const c of yield* rootScan(join(root, folder), 'projectSettings', root, unread)) {
       if (taken.has(docKey(c))) continue;
       taken.add(docKey(c));
       out.push(c);
@@ -102,12 +174,12 @@ export function scanProjectRoot(root: string): MetaDocCandidate[] {
  * 글로벌 `~/.claude/{agents,skills,commands}` 스캔.
  * 데몬 부팅 시 1회 + lazy resolve 시 재호출됨 (synchronizer가 throttle).
  */
-export function scanGlobalUserDir(): MetaDocCandidate[] {
+export function scanGlobalUserDir(unread: string[] = []): MetaDocCandidate[] {
   const root = homedir();
   const userClaude = join(root, '.claude');
   if (!isDirectory(userClaude)) return [];
   // user는 root가 ~/이지만 source_root는 ~/.claude 자체로 저장 (project와의 충돌 방지)
-  return scanRoot(root, 'userSettings', userClaude);
+  return scanRoot(root, 'userSettings', userClaude, unread);
 }
 
 // =============================================================================
@@ -122,47 +194,48 @@ function docKey(c: MetaDocCandidate): string {
  * 프로젝트에 속한 바로 아래 폴더 이름(이름순). 다른 프로젝트의 문서가 섞이지 않게
  * 심볼릭 링크, 자체 `.git`(저장소 폴더·워크트리 파일)이 있는 폴더, 점 폴더, node_modules 는 뺀다.
  */
-function listModuleFolders(root: string): string[] {
+function listModuleFolders(root: string, unread: string[]): string[] {
   try {
     return readdirSync(root, { withFileTypes: true })
       .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
       .map((e) => e.name)
       .filter((name) => !existsSync(join(root, name, '.git')))
       .sort();
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) unread.push(root);
     return [];
   }
 }
 
-function scanSubdir(
+function* subdirScan(
   dir: string,
   type: MetaDocType,
   source: MetaDocSource,
   source_root: string | null,
-): MetaDocCandidate[] {
+  unread: string[],
+): Scan<MetaDocCandidate[]> {
   const out: MetaDocCandidate[] = [];
   let entries: string[];
   try {
     entries = readdirSync(dir);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) unread.push(dir);
     return out;
   }
 
   for (const entry of entries) {
+    yield null;
     const full = join(dir, entry);
-    let st;
-    try {
-      st = statSync(full);
-    } catch {
-      continue;
-    }
+    const st = statOrNull(full, unread);
+    if (!st) continue;
 
     // skills는 SKILL.md를 가진 디렉토리만 인정 (claude-code 규칙)
     if (type === 'skill') {
       if (!st.isDirectory()) continue;
       const skillFile = join(full, 'SKILL.md');
-      if (!isFile(skillFile)) continue;
-      const cand = parseFile(skillFile, type, source, source_root, entry);
+      const skillStat = statOrNull(skillFile, unread);
+      if (!skillStat?.isFile()) continue;
+      const cand = yield* fileScan(skillFile, skillStat, type, source, source_root, entry, unread);
       if (cand) out.push(cand);
       continue;
     }
@@ -170,48 +243,73 @@ function scanSubdir(
     // agents/commands는 단일 .md 파일
     if (!st.isFile() || !entry.endsWith('.md')) continue;
     const nameFromFile = entry.replace(/\.md$/, '');
-    const cand = parseFile(full, type, source, source_root, nameFromFile);
+    const cand = yield* fileScan(full, st, type, source, source_root, nameFromFile, unread);
     if (cand) out.push(cand);
   }
   return out;
 }
 
-function parseFile(
+/** 파일 내용에서 뽑은 것 — 위치(type·source)에 따라 달라지지 않는 값만 담아 캐시한다. */
+interface ParsedDoc {
+  name: string | null;
+  description: string | null;
+  userInvocable: boolean;
+  frontmatterJson: string | null;
+  hash: string;
+}
+
+/** 읽은 파일의 결과. 크기·수정 시각·상태 변경 시각·inode 가 모두 그대로면 다시 열지 않는다. 오래 안 쓴 것부터 버린다. */
+const docCache = new Map<string, { stamp: string; doc: ParsedDoc }>();
+const DOC_CACHE_MAX = 2_000;
+
+const stampOf = (st: Stats): string => `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`;
+
+function* fileScan(
   filePath: string,
+  st: Stats,
   type: MetaDocType,
   source: MetaDocSource,
   source_root: string | null,
   fallbackName: string,
-): MetaDocCandidate | null {
-  let content: string;
-  try {
-    content = readFileSync(filePath, 'utf8');
-  } catch {
-    return null;
+  unread: string[],
+): Scan<MetaDocCandidate | null> {
+  const stamp = stampOf(st);
+  const cached = docCache.get(filePath);
+  let doc = cached?.stamp === stamp ? cached.doc : null;
+  if (!doc) {
+    const content: Buffer | Error | null = yield filePath;
+    if (!Buffer.isBuffer(content)) {
+      if (!isMissing(content)) unread.push(filePath);
+      return null;
+    }
+    doc = parseDoc(content);
   }
-
-  const { frontmatter, body } = splitFrontmatter(content);
-  const name = (typeof frontmatter.name === 'string' && frontmatter.name.trim())
-    || fallbackName;
-
-  const description = (typeof frontmatter.description === 'string' && frontmatter.description.trim())
-    || extractFirstHeading(body);
-
-  const userInvocable = type === 'command'
-    || frontmatter['user-invocable'] === true
-    || frontmatter['user-invocable'] === 'true';
+  docCache.delete(filePath); // 다시 넣어 가장 최근에 쓴 것으로 만든다
+  docCache.set(filePath, { stamp, doc });
+  if (docCache.size > DOC_CACHE_MAX) docCache.delete(docCache.keys().next().value!);
 
   return {
     type,
-    name: name.trim(),
+    name: doc.name ?? fallbackName.trim(),
     source,
     source_root,
     file_path: filePath,
-    description: description ?? null,
-    user_invocable: !!userInvocable,
-    frontmatter_json: Object.keys(frontmatter).length
-      ? safeStringify(frontmatter)
-      : null,
+    description: doc.description,
+    user_invocable: type === 'command' || doc.userInvocable,
+    frontmatter_json: doc.frontmatterJson,
+    content_hash: doc.hash,
+  };
+}
+
+function parseDoc(content: Buffer): ParsedDoc {
+  const { frontmatter, body } = splitFrontmatter(content.toString('utf8'));
+  return {
+    name: (typeof frontmatter.name === 'string' && frontmatter.name.trim()) || null,
+    description: (typeof frontmatter.description === 'string' && frontmatter.description.trim())
+      || extractFirstHeading(body),
+    userInvocable: frontmatter['user-invocable'] === true || frontmatter['user-invocable'] === 'true',
+    frontmatterJson: Object.keys(frontmatter).length ? safeStringify(frontmatter) : null,
+    hash: createHash('sha256').update(content).digest('hex'),
   };
 }
 
@@ -358,8 +456,8 @@ function isDirectory(p: string): boolean {
   try { return statSync(p).isDirectory(); } catch { return false; }
 }
 
-function isFile(p: string): boolean {
-  try { return statSync(p).isFile(); } catch { return false; }
+function statOrNull(p: string, unread: string[]): Stats | null {
+  try { return statSync(p); } catch (e) { if (!isMissing(e)) unread.push(p); return null; }
 }
 
 // 외부에서 basename이 필요한 경우 대비 re-export (synchronizer가 사용할 수 있음)

@@ -8,7 +8,8 @@
  *
  * 규칙:
  *  - 저장에 실패한 줄은 따로 적어 두고 다음 줄로 넘어간다. 한 줄이 계속 실패해도 나머지는 저장된다.
- *    적어 둔 줄은 간격을 늘려 가며 정해진 횟수만 다시 시도한다(RETRY_DELAYS_MS).
+ *    적어 둔 줄은 간격을 늘려 가며 정해진 횟수만 다시 시도한다(RETRY_DELAYS_MS). 훅이 더 오지 않아도 타이머가 시도한다.
+ *  - 다른 프로세스가 DB 를 잠가 실패하면 뒤의 줄도 시도하지 않고 함께 미룬다. 한 줄마다 잠금 대기 시간만큼 서버가 멈춘다.
  *  - 개행이 없는 마지막 줄은 읽어 보되 위치를 옮기지 않는다(쓰는 중일 수 있다).
  *  - 파일이 바뀌거나(dev·ino) 줄거나, 기억한 위치 바로 앞 내용이 다르면 처음부터 읽는다.
  *    다시 읽어도 이미 있는 행은 persistAssistantTextResponses 가 건너뛴다.
@@ -70,8 +71,14 @@ interface BacklogJob {
 }
 
 const cursorsByDb = new WeakMap<Database, Map<string, TextCursor>>();
-/** 여러 세션이 한꺼번에 밀려도 한 번에 하나씩만 읽는다. */
-const backlogJobs: BacklogJob[] = [];
+/** 저장하지 못한 구간이 남은 파일. 여러 세션이 한꺼번에 밀려도 타이머 하나가 한 번에 한 걸음씩만 처리한다. */
+const backlogJobs = new Map<TextCursor, BacklogJob>();
+let backlogTimer: ReturnType<typeof setTimeout> | undefined;
+/**
+ * 나눠 저장하다 실패한 DB 는 이 시각까지 쉰다. 다른 프로세스가 DB 를 잠그면 저장 한 번이
+ * 잠금 대기 시간만큼 이벤트 루프를 막으므로, 남은 줄과 파일로 잇달아 시도하지 않는다.
+ */
+const restUntilByDb = new WeakMap<Database, number>();
 
 /**
  * 늘어난 부분의 텍스트 응답을 저장한다.
@@ -96,15 +103,19 @@ export function syncAssistantTexts(
     if (from > cursor.offset) {
       cursor.pending.push({ from: cursor.offset, to: from, context, failures: 0, retryAt: 0 });
     }
-    const { savedTo, lastMessageId, failedLines } = saveRange(db, fd, from, stat.size, context);
+    const { savedTo, lastMessageId, failedLines, lockedAt } = saveRange(db, fd, from, stat.size, context);
     scheduleRetries(cursor, failedLines, context, 1);
+    if (lockedAt !== null) scheduleRetries(cursor, [{ from: lockedAt, to: savedTo }], context, 1);
     if (savedTo !== cursor.offset) {
       const markBytes = Math.min(MARK_BYTES, savedTo);
       cursor.mark = readAt(fd, savedTo - markBytes, markBytes);
       cursor.offset = savedTo;
     }
     cursor.lastMessageId = lastMessageId ?? cursor.lastMessageId;
-    if (findDueRange(cursor)) enqueueBacklog({ db, transcriptPath, cursor });
+    if (cursor.pending.length > 0) {
+      backlogJobs.set(cursor, { db, transcriptPath, cursor });
+      scheduleBacklogStep();
+    }
     return cursor.lastMessageId;
   } finally {
     closeSync(fd);
@@ -180,6 +191,7 @@ interface LineRange {
  * [from, to) 의 텍스트 응답을 한 줄씩 저장한다. limit 이 있으면 한 줄 이상 처리한 뒤 한도에서 멈춘다.
  *
  * @returns savedTo — 처리를 마친 줄의 끝. failedLines — 그 안에서 저장하지 못한 줄.
+ *   lockedAt — DB 가 잠겨 저장을 멈춘 줄의 시작. 그 줄부터 savedTo 까지는 저장하지 않고 마지막 응답 id 만 찾았다.
  *   쓰다 만 마지막 줄은 어느 쪽에도 넣지 않는다(다음 훅이 그 줄부터 다시 읽는다).
  */
 function saveRange(
@@ -189,32 +201,37 @@ function saveRange(
   to: number,
   context: AssistantTextContext,
   limit?: { bytes: number; ms: number },
-): { savedTo: number; lastMessageId: string | null; failedLines: LineRange[] } {
+): { savedTo: number; lastMessageId: string | null; failedLines: LineRange[]; lockedAt: number | null } {
   const stopAt = limit ? from + limit.bytes : Infinity;
   const deadline = limit ? performance.now() + limit.ms : Infinity;
   const failedLines: LineRange[] = [];
   let lastMessageId: string | null = null;
   let savedTo = from;
+  let lockedAt: number | null = null;
   for (const line of readLines(fd, from, to)) {
     const entry = parseAssistantTextLine(line.bytes);
     if (entry) {
       lastMessageId = entry.messageId;
-      const { failed } = persistAssistantTextResponses(db, [entry], context);
-      if (failed.length > 0 && line.terminated) failedLines.push({ from: line.start, to: line.end });
+      if (lockedAt === null) {
+        const { failed, dbLocked } = persistAssistantTextResponses(db, [entry], context);
+        if (dbLocked) lockedAt = line.start;
+        else if (failed.length > 0 && line.terminated) failedLines.push({ from: line.start, to: line.end });
+      }
     }
     if (line.terminated) savedTo = line.end;
     if (savedTo >= stopAt || performance.now() >= deadline) break;
   }
-  return { savedTo, lastMessageId, failedLines };
+  return { savedTo, lastMessageId, failedLines, lockedAt };
 }
 
-/** 실패한 줄을 다시 시도할 구간으로 적는다. failures 는 이번까지 실패한 횟수. */
+/** 실패한 줄(또는 이어진 여러 줄)을 다시 시도할 구간으로 적는다. failures 는 이번까지 실패한 횟수. */
 function scheduleRetries(
   cursor: TextCursor,
-  lines: LineRange[],
+  ranges: LineRange[],
   context: AssistantTextContext,
   failures: number,
 ): void {
+  const lines = ranges.filter(({ from, to }) => from < to); // 쓰다 만 줄에서 잠겼으면 미룰 것이 없다
   if (lines.length === 0) return;
   const delay = RETRY_DELAYS_MS[failures - 1];
   if (delay === undefined) {
@@ -230,37 +247,68 @@ function findDueRange(cursor: TextCursor): PendingRange | undefined {
   return cursor.pending.find((range) => range.retryAt <= now);
 }
 
-function enqueueBacklog(job: BacklogJob): void {
-  if (backlogJobs.some((queued) => queued.cursor === job.cursor)) return;
-  backlogJobs.push(job);
-  if (backlogJobs.length === 1) setTimeout(runBacklogStep, STEP_PAUSE_MS);
+/** 가장 먼저 처리할 수 있는 시각에 타이머를 맞춘다. */
+function scheduleBacklogStep(): void {
+  clearTimeout(backlogTimer);
+  let next = Infinity;
+  for (const { db, cursor } of backlogJobs.values()) {
+    const restUntil = restUntilByDb.get(db) ?? 0;
+    for (const { retryAt } of cursor.pending) next = Math.min(next, Math.max(retryAt, restUntil));
+  }
+  if (next === Infinity) return;
+  backlogTimer = setTimeout(runBacklogStep, Math.max(STEP_PAUSE_MS, next - Date.now()));
+  // 서버 정지를 붙잡지 않는다 — 못 한 저장은 다음에 켠 서버가 기록에서 다시 읽는다.
+  backlogTimer.unref();
 }
 
 function runBacklogStep(): void {
-  let hasMore = false;
-  try {
-    hasMore = saveBacklogStep(backlogJobs[0]);
-  } catch (e) {
-    console.error('[Hook] Failed to backfill assistant text responses:', e);
+  const now = Date.now();
+  const job = [...backlogJobs.values()].find(
+    ({ db, cursor }) => (restUntilByDb.get(db) ?? 0) <= now && findDueRange(cursor),
+  );
+  if (job) {
+    let hasPending = false; // 파일이 없어졌으면 다음 훅이 다시 줄 세운다
+    try {
+      hasPending = saveBacklogStep(job);
+    } catch (e) {
+      console.error('[Hook] Failed to backfill assistant text responses:', e);
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') hasPending = postponeDueRange(job.cursor);
+    }
+    if (!hasPending) backlogJobs.delete(job.cursor);
   }
-  if (!hasMore) backlogJobs.shift();
-  if (backlogJobs.length > 0) setTimeout(runBacklogStep, STEP_PAUSE_MS);
+  scheduleBacklogStep();
 }
 
-/** 저장하지 못한 구간을 한 걸음 처리한다. 지금 할 일이 더 없으면 false — 남은 구간은 다음 훅이 다시 줄 세운다. */
+/** 파일을 읽지 못했다 — 읽으려던 구간을 저장에 실패한 줄처럼 미룬다. 기다리는 구간이 더 없으면 false. */
+function postponeDueRange(cursor: TextCursor): boolean {
+  const range = findDueRange(cursor);
+  if (range) {
+    cursor.pending.splice(cursor.pending.indexOf(range), 1);
+    scheduleRetries(cursor, [range], range.context, range.failures + 1);
+  }
+  return cursor.pending.length > 0;
+}
+
+/** 저장하지 못한 구간을 한 걸음 처리한다. 이 커서로 할 일이 더 없으면 false. */
 function saveBacklogStep({ db, transcriptPath, cursor }: BacklogJob): boolean {
   const range = findDueRange(cursor);
   if (!range || cursorsByDb.get(db)?.get(transcriptPath) !== cursor) return false;
   const fd = openSync(transcriptPath, 'r');
   try {
     if (!isSameFile(cursor, fd, fstatSync(fd))) return false; // 다음 훅이 처음부터 읽는다
-    const { savedTo, failedLines } = saveRange(
+    const { savedTo, failedLines, lockedAt } = saveRange(
       db, fd, range.from, range.to, range.context, { bytes: STEP_BYTES, ms: STEP_BUDGET_MS },
     );
-    range.from = savedTo;
-    if (range.from >= range.to) cursor.pending.splice(cursor.pending.indexOf(range), 1);
-    scheduleRetries(cursor, failedLines, range.context, range.failures + 1);
-    return findDueRange(cursor) !== undefined;
+    const failures = range.failures + 1;
+    const doneTo = lockedAt ?? savedTo;
+    if (doneTo > range.from) range.failures = 0; // 나아가고 있으면 새로 센다 — 긴 구간이 가끔 잠긴 것만으로 횟수를 다 쓰지 않게
+    range.from = doneTo;
+    if (lockedAt !== null || range.from >= range.to) cursor.pending.splice(cursor.pending.indexOf(range), 1);
+    scheduleRetries(cursor, failedLines, range.context, failures);
+    // 잠긴 줄부터는 순서를 지키려고 한 구간으로 둔다.
+    if (lockedAt !== null) scheduleRetries(cursor, [{ from: lockedAt, to: range.to }], range.context, range.failures + 1);
+    if (failedLines.length > 0 || lockedAt !== null) restUntilByDb.set(db, Date.now() + RETRY_DELAYS_MS[0]);
+    return cursor.pending.length > 0;
   } finally {
     closeSync(fd);
   }

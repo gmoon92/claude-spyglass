@@ -8,25 +8,29 @@
  *  - 문서 내용 해시를 이력(meta_document_versions, Migration 079)에 남긴다 — 같은 내용이면 last_seen_at 만.
  *
  * 호출 트리거:
- *  - SessionStart hook (events.ts)        → syncCwd(cwd)
- *  - 데몬 부팅 (runtime/lifecycle.ts)      → syncGlobalOnce()
+ *  - SessionStart hook (events.ts)        → syncCwdInBackground(cwd) — 응답을 먼저 돌려주고 뒤에서 나눠 돈다
+ *  - 데몬 부팅 (runtime/lifecycle.ts)      → bootstrapSync(), 알려진 cwd 가 많으면 syncCwdsInBackground()
  *  - lazy resolve (aggregator/routes)     → syncCwd(cwd) — 호출 등장한 이름이 카탈로그에 없을 때
  *  - 수동 refresh API                      → syncCwd / syncGlobalOnce
  *
  * 동시 호출 방지:
  *  - 단일 사용자 로컬 데몬 가정. cwd별 in-memory mutex로 충분.
  *  - 같은 cwd에 대해 5초 이내 중복 호출은 즉시 skip (SessionStart 폭주 보호).
+ *  - 뒤에서 도는 동기화는 한 번에 하나만 돈다. 도는 사이 동기 호출(수동 refresh 등)이 같은 루트를 먼저 저장하면
+ *    늦은 쪽의 스캔은 낡은 것이라 버린다(syncInBackground).
  *
  * 외부 노출:
  *  - syncCwd(db, cwd): SyncResult
+ *  - syncCwdInBackground(db, cwd) · syncCwdsInBackground(db, cwds): Promise<void>
+ *  - stopBackgroundSync(): 뒤에서 도는 동기화를 그친다 — DB 를 닫기 전에 부른다
+ *  - finishPendingSync(db, cwd): 뒤에서 도는 중이면 지금 끝낸다 — 카탈로그에 이름이 있는지로 값을 확정하기 전에 부른다
+ *  - isSyncPending(cwd): 뒤에서 돌거나 차례를 기다리는 중인가
  *  - syncGlobalOnce(db): SyncResult
  *  - bootstrapSync(db, options?): 데몬 부팅 시 호출 — 글로벌 1회 + 최근 활성 cwd들 best-effort
  *
  * 의존성: storage 카탈로그 함수, scanner, resolver.
  */
 
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
 import type { Database } from 'bun:sqlite';
 import {
   upsertMetaDocument,
@@ -39,8 +43,10 @@ import {
   type UpsertMetaDocParams,
   logVerbose,
 } from '@spyglass/storage';
-import { scanGlobalUserDir, scanProjectRoot, type MetaDocCandidate } from './scanner';
-import { normalizeCwd, resolveProjectChain } from './resolver';
+import {
+  isGone, nextTurn, scanGlobalUserDir, scanProjectRoot, scanProjectRootInBackground, SLICE_MS, type MetaDocCandidate,
+} from './scanner';
+import { normalizeCwd, resolveProjectChain, type ProjectChain } from './resolver';
 import { discoverKnownCwds } from './known-cwds';
 
 export interface SyncResult {
@@ -58,10 +64,9 @@ export interface SyncAllKnownCwdsResult {
   durationMs: number;
 }
 
-interface SyncMetadata {
-  upserted: number;
-  softDeleted: number;
-}
+/** unread: 이번 스캔이 읽지 못한 경로 — 그 아래 직전 문서는 지우지 않는다(keepUnread). */
+type RootCandidates = Array<{ root: string; rows: MetaDocCandidate[]; unread: string[] }>;
+type DocRef = Pick<MetaDocCandidate, 'type' | 'name' | 'source' | 'source_root'>;
 
 /** SessionStart 폭주 방지용 throttle (cwd 단위). */
 const RECENT_SYNC_TTL_MS = 5_000;
@@ -83,6 +88,10 @@ function nextSeenAt(now: number): number {
   lastSeenAt = Math.max(now, lastSeenAt + 1);
   return lastSeenAt;
 }
+
+/** 루트·cwd 별로 마지막에 저장을 끝낸 동기화의 seenAt — 뒤에서 도는 동기화가 자기 스캔이 낡았는지 본다. */
+const committedByRoot = new Map<string, number>();
+const committedByCwd = new Map<string, number>();
 
 /**
  * 특정 cwd 기준으로 동기화.
@@ -111,46 +120,181 @@ export function syncCwd(db: Database, cwd: string, options: { force?: boolean } 
   const seenAt = nextSeenAt(t0);
 
   // 1) chain 스캔 — root별로 따로 모아 둠 (resolution 우선순위 계산을 위해)
-  const candidatesByRoot: Array<{ root: string; rows: MetaDocCandidate[] }> = [];
-  let totalScanned = 0;
+  const candidatesByRoot: RootCandidates = chain.source_roots.map((root) => {
+    const unread: string[] = [];
+    return { root, rows: withoutStandIns(db, root, scanProjectRoot(root, unread), unread), unread };
+  });
+  const docs = candidatesByRoot.flatMap((g) => g.rows);
+
+  // 2) upsert → 3)·4)
+  const finished = db.transaction(() => {
+    for (const c of docs) upsertOne(db, c, seenAt);
+    return finishSync(db, normalized, candidatesByRoot, chain, seenAt);
+  })();
+
+  return { scanned: docs.length, upserted: docs.length, ...finished, durationMs: Date.now() - t0 };
+}
+
+/** 저장의 마지막 — 이번 스캔에 없는 문서를 지우고 cwd 의 매핑을 바꾼다. 문서 upsert 를 모두 끝낸 뒤 한 트랜잭션에서 부른다. */
+function finishSync(
+  db: Database,
+  cwd: string,
+  candidatesByRoot: RootCandidates,
+  chain: ProjectChain,
+  seenAt: number,
+): Pick<SyncResult, 'softDeleted' | 'resolutions'> {
+  let softDeleted = 0;
+  const docsByRoot: DocRef[][] = [];
+  for (const { root, rows, unread } of candidatesByRoot) {
+    docsByRoot.push([...rows, ...keepUnread(db, 'projectSettings', root, unread, seenAt)]);
+    // 3) 이번 스캔에서 해당 root의 candidate에 포함되지 않은 기존 행 soft-delete
+    softDeleted += markMissingAsDeleted(db, { source: 'projectSettings', source_root: root, before: seenAt });
+    committedByRoot.set(root, seenAt);
+  }
+  // 4) resolutions 재계산: chain 우선순위에 따라 (type,name) → meta_document_id 결정
+  const resolutionRows = computeResolutions(db, docsByRoot, chain.user_root);
+  replaceResolutionsForCwd(db, cwd, resolutionRows);
+  committedByCwd.set(cwd, seenAt);
+  return { softDeleted, resolutions: resolutionRows.length };
+}
+
+/** 읽지 못한 문서 대신 다른 자리에서 나온 같은 이름의 문서를 뺀다 — 저장하면 직전 행이 다른 문서의 내용으로 바뀐다. */
+function withoutStandIns(db: Database, root: string, rows: MetaDocCandidate[], unread: string[]): MetaDocCandidate[] {
+  if (unread.length === 0) return rows;
+  const known = db.query(
+    `SELECT file_path FROM meta_documents
+      WHERE type = ? AND name = ? AND source = 'projectSettings' AND source_root = ? AND deleted_at IS NULL`,
+  );
+  return rows.filter((c) => {
+    const before = (known.get(c.type, c.name, root) as { file_path: string } | null)?.file_path;
+    return !before || before === c.file_path || !unread.some((path) => before === path || before.startsWith(`${path}/`));
+  });
+}
+
+/** 읽지 못한 경로에 있던 직전 문서를 이번에도 있는 것으로 둔다 — 내용은 바꾸지 않는다. */
+function keepUnread(db: Database, source: MetaDocSource, source_root: string, unread: string[], seenAt: number): DocRef[] {
+  const kept: DocRef[] = [];
+  for (const path of unread) {
+    kept.push(...db.query(
+      `UPDATE meta_documents SET last_seen_at = ?1
+        WHERE source = ?2 AND source_root = ?3 AND deleted_at IS NULL AND last_seen_at < ?1
+          AND (file_path = ?4 OR substr(file_path, 1, length(?4) + 1) = ?4 || '/')
+       RETURNING type, name, source, source_root`,
+    ).all(seenAt, source, source_root, path) as DocRef[]);
+  }
+  return kept;
+}
+
+/** 뒤에서 도는(또는 차례를 기다리는) 동기화 — key 는 정규화한 cwd. since(마지막 요청) 보다 늦게 저장된 동기화가 있으면 이미 최신이다. */
+const pendingByCwd = new Map<string, { done: Promise<void>; since: number }>();
+let backgroundQueue: Promise<void> = Promise.resolve();
+/** stopBackgroundSync 를 부를 때마다 늘어난다 — 그 전에 맡긴 동기화는 값이 달라져 스스로 그친다. */
+let backgroundRun = 0;
+
+/**
+ * syncCwd 를 응답 뒤로 미뤄 돌린다 — 이벤트 루프를 SLICE_MS 넘게 잡지 않는다.
+ *
+ * 세션 여러 개가 함께 시작해도 같은 cwd 는 한 번만 돈다. 도는 도중에 온 요청은 끝난 뒤 한 번 더 돌게 하고(스캔이 지나간
+ * 자리에 문서가 생겼을 수 있다), 시작한 지 5초 안에 끝난 동기화 뒤의 요청은 건너뛴다.
+ * 끝나기 전의 조회는 직전 동기화의 카탈로그를 본다. 문서는 하나씩 갱신되고, 사라진 문서 지우기와 cwd 매핑 교체는
+ * 마지막에 한 번에 한다. 이름이 카탈로그에 있는지로 값을 확정해 저장하는 곳은 finishPendingSync 를 먼저 부른다.
+ * 실패는 로그만 남긴다(다음 세션 시작 때 다시 돈다).
+ */
+export function syncCwdInBackground(db: Database, cwd: string): Promise<void> {
+  const normalized = normalizeCwd(cwd);
+  const running = pendingByCwd.get(normalized);
+  if (running) {
+    running.since = nextSeenAt(Date.now());
+    return running.done;
+  }
+  const now = Date.now();
+  if (now - (recentSyncByCwd.get(normalized) ?? 0) < RECENT_SYNC_TTL_MS) return Promise.resolve();
+  recentSyncByCwd.set(normalized, now);
+
+  const pending = { since: nextSeenAt(now), done: Promise.resolve() };
+  const run = backgroundRun;
+  const isStopped = (): boolean => run !== backgroundRun;
+  pending.done = backgroundQueue
+    .then(nextTurn)
+    .then(async () => {
+      let served: number;
+      do {
+        served = pending.since;
+        await syncInBackground(db, normalized, served, isStopped);
+      } while (pending.since !== served);
+    })
+    .catch((e) => { console.error('[meta-docs] background sync failed:', e); })
+    .finally(() => { if (!isStopped()) pendingByCwd.delete(normalized); });
+  backgroundQueue = pending.done;
+  pendingByCwd.set(normalized, pending);
+  return pending.done;
+}
+
+/** 여러 cwd 를 뒤에서 하나씩 동기화한다(부팅). 실패한 cwd 는 로그만 남기고 다음으로 간다. 모두 끝나면 이행된다. */
+export async function syncCwdsInBackground(db: Database, cwds: string[]): Promise<void> {
+  await Promise.all(cwds.map((cwd) => syncCwdInBackground(db, cwd)));
+}
+
+/** 뒤에서 도는·기다리는 동기화를 모두 그친다 — 닫힌 DB 에 쓰지 않게 서버가 멈출 때 부른다. */
+export function stopBackgroundSync(): void {
+  backgroundRun++;
+  pendingByCwd.clear();
+  recentSyncByCwd.clear();
+}
+
+/**
+ * cwd 의 동기화가 아직 뒤에서 돌고 있으면 기다리지 않고 지금 끝낸다(이미 읽은 파일은 다시 열지 않는다).
+ * 실패해도 던지지 않는다 — 훅 이벤트를 저장하는 길에서 부르므로, 던지면 그 이벤트를 잃는다.
+ */
+export function finishPendingSync(db: Database, cwd: string): void {
+  if (pendingByCwd.size === 0) return;
+  try {
+    const normalized = normalizeCwd(cwd);
+    const pending = pendingByCwd.get(normalized);
+    if (!pending || (committedByCwd.get(normalized) ?? 0) > pending.since) return;
+    syncCwd(db, normalized, { force: true });
+  } catch (e) {
+    console.error('[meta-docs] pending sync failed:', e);
+  }
+}
+
+/** cwd 의 동기화가 뒤에서 돌거나 차례를 기다리는 중인가 — 급하지 않은 쪽이 나중에 다시 볼지 정할 때. */
+export function isSyncPending(cwd: string): boolean {
+  return pendingByCwd.has(normalizeCwd(cwd));
+}
+
+async function syncInBackground(db: Database, cwd: string, since: number, isStopped: () => boolean): Promise<void> {
+  if (isStopped() || (committedByCwd.get(cwd) ?? 0) > since) return;
+  const chain = resolveProjectChain(cwd);
+  const seenAt = nextSeenAt(Date.now());
+
+  const candidatesByRoot: RootCandidates = [];
   for (const root of chain.source_roots) {
-    const rows = scanProjectRoot(root);
-    candidatesByRoot.push({ root, rows });
-    totalScanned += rows.length;
+    const unread: string[] = [];
+    const rows = await scanProjectRootInBackground(root, unread);
+    if (isStopped()) return;
+    candidatesByRoot.push({ root, rows: withoutStandIns(db, root, rows, unread), unread });
+  }
+  const docs = candidatesByRoot.flatMap((g) => g.rows);
+
+  // 쉬는 사이 다른 동기화가 같은 루트를 저장했으면 이 스캔은 낡았다 — 이어서 쓰면 방금 지운 문서가 되살아난다.
+  const isStale = (): boolean => chain.source_roots.some((root) => (committedByRoot.get(root) ?? 0) > seenAt);
+
+  for (let i = 0; i < docs.length;) {
+    if (isStale()) break;
+    db.transaction(() => {
+      const start = performance.now();
+      do upsertOne(db, docs[i++], seenAt); while (i < docs.length && performance.now() - start < SLICE_MS);
+    })();
+    await nextTurn();
+    if (isStopped()) return;
   }
 
-  // 2) upsert
-  const meta: SyncMetadata = { upserted: 0, softDeleted: 0 };
-  const upsertedIds = new Map<string, number>(); // key="type:name:source:source_root"
-
-  const tx = db.transaction(() => {
-    for (const group of candidatesByRoot) {
-      for (const c of group.rows) {
-        const id = upsertOne(db, c, seenAt);
-        meta.upserted++;
-        upsertedIds.set(catalogKey(c), id);
-      }
-      // 3) 이번 스캔에서 해당 root의 candidate에 포함되지 않은 기존 행 soft-delete
-      meta.softDeleted += markMissingAsDeleted(db, {
-        source: 'projectSettings',
-        source_root: group.root,
-        before: seenAt,
-      });
-    }
-  });
-  tx();
-
-  // 4) resolutions 재계산: chain 우선순위에 따라 (type,name) → meta_document_id 결정
-  const resolutionRows = computeResolutions(db, candidatesByRoot, chain.user_root);
-  replaceResolutionsForCwd(db, normalized, resolutionRows);
-
-  return {
-    scanned: totalScanned,
-    upserted: meta.upserted,
-    softDeleted: meta.softDeleted,
-    resolutions: resolutionRows.length,
-    durationMs: Date.now() - t0,
-  };
+  if (!isStale()) {
+    db.transaction(() => finishSync(db, cwd, candidatesByRoot, chain, seenAt))();
+  } else if ((committedByCwd.get(cwd) ?? 0) < seenAt) {
+    syncCwd(db, cwd, { force: true }); // 루트는 최신이지만 이 cwd 의 매핑이 아직 없다. 파일은 이미 읽어 두어 짧다
+  }
 }
 
 /**
@@ -166,11 +310,12 @@ export function syncGlobalOnce(db: Database, options: { force?: boolean } = {}):
   }
   lastGlobalSyncAt = t0;
 
-  const candidates = scanGlobalUserDir();
+  const unread: string[] = [];
+  const candidates = scanGlobalUserDir(unread);
   if (candidates.length === 0) {
     return { scanned: 0, upserted: 0, softDeleted: 0, resolutions: 0, durationMs: Date.now() - t0 };
   }
-  const sourceRoot = candidates[0].source_root; // 모두 같은 ~/.claude
+  const sourceRoot = candidates[0].source_root!; // 모두 같은 ~/.claude
 
   const seenAt = nextSeenAt(t0);
   let upserted = 0;
@@ -181,6 +326,7 @@ export function syncGlobalOnce(db: Database, options: { force?: boolean } = {}):
     }
   });
   tx();
+  keepUnread(db, 'userSettings', sourceRoot, unread, seenAt);
 
   const softDeleted = markMissingAsDeleted(db, {
     source: 'userSettings',
@@ -207,7 +353,7 @@ export function syncGlobalOnce(db: Database, options: { force?: boolean } = {}):
  *
  * 처리 방식:
  *  - active(deleted_at IS NULL)인 projectSettings 항목의 distinct source_root를 전수 검사.
- *  - existsSync로 디렉토리 미존재 확인 후 softDeleteBySourceRoot 호출.
+ *  - 디렉토리가 없는 것을 확인한 뒤 softDeleteBySourceRoot 호출(확인하지 못하면 두고 다음에 다시 본다).
  *
  * @returns 삭제된 source_root 목록
  */
@@ -222,7 +368,7 @@ export function pruneDeadSourceRoots(db: Database): string[] {
 
   const pruned: string[] = [];
   for (const { source_root } of rows) {
-    if (!existsSync(source_root)) {
+    if (isGone(source_root)) {
       softDeleteBySourceRoot(db, source_root, 'projectSettings');
       pruned.push(source_root);
       logVerbose(`[meta-docs] pruned dead source_root: ${source_root}`);
@@ -295,7 +441,7 @@ export function syncAllKnownCwds(
 // 내부 — upsert 한 줄, 우선순위 기반 resolution 계산
 // =============================================================================
 
-function upsertOne(db: Database, c: MetaDocCandidate, seenAt: number): number {
+function upsertOne(db: Database, c: MetaDocCandidate, seenAt: number): void {
   const params: UpsertMetaDocParams = {
     type: c.type,
     name: c.name,
@@ -308,25 +454,8 @@ function upsertOne(db: Database, c: MetaDocCandidate, seenAt: number): number {
     seen_at: seenAt,
   };
   const id = upsertMetaDocument(db, params);
-  // 내용 이력(Migration 079, ADR-008 결정 2): 해시는 scanner 가 아니라 여기서 계산한다
-  //   — scanner.ts 는 설명 원문(DF1) 담당이라 같은 파일을 둘이 고치지 않게 나눴다(CON-026).
-  const hash = contentHashOf(c.file_path);
-  if (hash) recordMetaDocumentVersion(db, { meta_document_id: id, content_hash: hash, seen_at: seenAt });
-  return id;
-}
-
-/** 파일 전체(frontmatter + 본문) sha256 hex. 경로가 없거나(built-in) 읽지 못하면 null — 이력을 남기지 않는다. */
-function contentHashOf(filePath: string | null): string | null {
-  if (!filePath) return null;
-  try {
-    return createHash('sha256').update(readFileSync(filePath)).digest('hex');
-  } catch {
-    return null;
-  }
-}
-
-function catalogKey(c: { type: MetaDocType; name: string; source: MetaDocSource; source_root: string | null }): string {
-  return `${c.type}:${c.name}:${c.source}:${c.source_root ?? ''}`;
+  // 내용 이력(Migration 079, ADR-008 결정 2)
+  recordMetaDocumentVersion(db, { meta_document_id: id, content_hash: c.content_hash, seen_at: seenAt });
 }
 
 /**
@@ -337,19 +466,19 @@ function catalogKey(c: { type: MetaDocType; name: string; source: MetaDocSource;
  *  2) project chain의 더 상위 root
  *  3) user (~/.claude)
  *
- * candidatesByRoot[0]가 deepest이므로 순회 순서대로 우선이 자연스럽게 부여된다.
+ * docsByRoot[0]가 deepest이므로 순회 순서대로 우선이 자연스럽게 부여된다.
  * user 후보는 별도로 DB에서 조회 (이미 syncGlobalOnce에서 upsert 되어 있음).
  */
 function computeResolutions(
   db: Database,
-  candidatesByRoot: Array<{ root: string; rows: MetaDocCandidate[] }>,
+  docsByRoot: DocRef[][],
   user_root: string | null,
 ): Array<{ type: MetaDocType; name: string; meta_document_id: number }> {
   const out: Array<{ type: MetaDocType; name: string; meta_document_id: number }> = [];
   const seen = new Set<string>(); // "type:name"
 
   // 1~2: project chain 우선
-  for (const { rows } of candidatesByRoot) {
+  for (const rows of docsByRoot) {
     for (const c of rows) {
       const key = `${c.type}:${c.name}`;
       if (seen.has(key)) continue;

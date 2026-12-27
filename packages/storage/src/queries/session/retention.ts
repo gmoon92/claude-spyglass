@@ -21,7 +21,7 @@ import { getSummaryRetentionDays } from '../../runtime/retention';
  *                      ref_count 차감. proxy_requests DELETE보다 선행(삭제 대상 행을 읽어야 함).
  *  2. proxy_requests — timestamp 기준 (sessions FK 없음)
  *  2b. artifacts     — 참조가 0이 된 고아 청크만 삭제 (system_prompts GC와 대칭).
- *  3. claude_events  — timestamp 기준 (sessions FK 없음)
+ *  3. claude_events  — timestamp 기준 (sessions FK 없음). doc_loads 도 같은 경계로
  *  3b. Warm Archive  — 완전 만료된 보관 파일·색인·archive_stats_* 삭제(ADR A1). 세션 판정 전에 해야
  *                      만료 색인이 세션을 하루 더 붙잡지 않는다. 이주 비활성이면 no-op.
  *  4. sessions       — started_at 기준, 단 오늘 이후 자식이 남아있는 세션은 보존
@@ -74,6 +74,8 @@ export function deleteOldData(db: Database, beforeTimestamp: number, options: De
 
   // 3. claude_events: timestamp 기준
   run('DELETE FROM claude_events WHERE timestamp < ?', beforeTimestamp);
+  //    그 이벤트·도구 호출이 실은 문서의 해시(Migration 090)도 같은 기간만 둔다.
+  run('DELETE FROM doc_loads WHERE loaded_at < ?', beforeTimestamp);
 
   // 3b. Warm Archive GC (ADR A1): 이주된 데이터도 retention 경계 도달 시 Hot과 동일하게 삭제.
   //    세션 삭제(4)보다 먼저 한다 — 완전 만료된 보관 파일의 색인이 남아 있으면 그 세션이 이번 회차에 안 지워지고
