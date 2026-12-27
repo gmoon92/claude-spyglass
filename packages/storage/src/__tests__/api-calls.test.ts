@@ -1,0 +1,192 @@
+/**
+ * 모델 호출 사실 표(api_calls)와 세션·시간 합계(Migration 094) — 원본을 어떤 순서로 넣고 고치고 지워도 원본에서 센 값과 같은가.
+ * 기댓값은 코드와 따로, 원본 전체를 한 번에 보고 정한다(expected).
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { runMigrations } from '../schema';
+import { drainRecountQueue, type RecountKind } from '../queries/usage/recount-queue';
+import { USAGE_KEPT_FROM_KEY, USAGE_RECOUNT } from '../queries/usage/api-calls';
+import { setMetadata } from '../queries/metadata';
+
+const HOUR = 3_600_000;
+const T0 = Date.UTC(2026, 5, 10, 11, 59, 58); // 정각 2초 앞 — 응답이 정각을 넘긴다
+let db: Database;
+
+type Tokens = [number, number, number, number];
+interface Hook { id: string; s: string; ts: number; key: string | null; t: Tokens; model?: string | null; agent?: string | null; event?: string }
+interface Proxy { id: string; s: string | null; ts: number; key: string | null; t: Tokens; model?: string | null }
+
+const hook = (r: Hook) => db.run(
+  `INSERT INTO requests (id, session_id, timestamp, type, event_type, model, agent_id, api_request_id, tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens)
+   VALUES (?, ?, ?, 'tool_call', ?, ?, ?, ?, ?, ?, ?, ?)`,
+  [r.id, r.s, r.ts, r.event ?? 'tool', r.model ?? 'opus', r.agent ?? null, r.key, ...r.t],
+);
+const proxy = (r: Proxy) => db.run(
+  `INSERT INTO proxy_requests (id, session_id, timestamp, method, path, model, api_request_id, tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens)
+   VALUES (?, ?, ?, 'POST', '/v1/messages', ?, ?, ?, ?, ?, ?)`,
+  [r.id, r.s, r.ts, r.model ?? 'opus', r.key, ...r.t],
+);
+const queued = () => (db.query('SELECT COUNT(*) AS n FROM recount_queue').get() as { n: number }).n;
+const drain = (limit?: number) => { while (queued() > 0) if (drainRecountQueue(db, [USAGE_RECOUNT], limit) === 0) throw new Error('대기열이 줄지 않는다'); };
+const calls = () => db.query('SELECT session_id, call_key, ts, estimated, tokens_input + tokens_output + cache_creation_tokens + cache_read_tokens AS tokens FROM api_calls ORDER BY session_id, call_key').all();
+const hours = () => db.query(`SELECT hour, session_id, SUM(calls) AS calls, SUM(tokens_input + tokens_output + cache_creation_tokens + cache_read_tokens) AS tokens,
+  SUM(calls * estimated) AS estimated FROM usage_by_session_hour GROUP BY hour, session_id ORDER BY hour, session_id`).all();
+
+interface Row { id: string; s: string; ts: number; key: string; t: string; tokens: number }
+/** 원본 전체를 보고 정한 호출 목록. */
+function expected(): Array<{ session_id: string; call_key: string; ts: number; estimated: number; tokens: number }> {
+  const load = (sql: string): Row[] => (db.query(sql).all() as Array<Omit<Row, 't' | 'tokens'> & { i: number; o: number; c: number; r: number }>)
+    .map((x) => ({ id: x.id, s: x.s, ts: x.ts, key: x.key, t: `${x.i}|${x.o}|${x.c}|${x.r}`, tokens: x.i + x.o + x.c + x.r }));
+  const cols = `id, COALESCE(session_id, '') AS s, timestamp AS ts, COALESCE(api_request_id, '') AS key,
+    COALESCE(tokens_input, 0) AS i, COALESCE(tokens_output, 0) AS o, COALESCE(cache_creation_tokens, 0) AS c, COALESCE(cache_read_tokens, 0) AS r`;
+  const proxies = load(`SELECT ${cols} FROM proxy_requests ORDER BY timestamp, id`);
+  const hooks = load(`SELECT ${cols} FROM requests WHERE event_type IN ('tool', 'assistant_response') ORDER BY timestamp, id`);
+  const out = new Map<string, Row & { estimated: number }>();
+  const add = (key: string, r: Row, estimated: number) => {
+    const at = `${r.s} ${key}`;
+    const was = out.get(at);
+    if (!was) out.set(at, { ...r, key, estimated });
+    else if (r.tokens > was.tokens) out.set(at, { ...was, t: r.t, tokens: r.tokens });
+  };
+  const has = (r: Row, only?: (key: string, estimated: number) => boolean) =>
+    r.tokens > 0 && [...out.values()].some((c) => c.s === r.s && c.t === r.t && (!only || only(c.key, c.estimated)));
+  for (const p of proxies) add(p.key || `p|${p.id}`, p, 0);
+  const byId = new Map<string, Row>();
+  for (const h of hooks) {
+    if (!h.key || proxies.some((p) => p.key === h.key)) continue;
+    const at = `${h.s} ${h.key}`;
+    const was = byId.get(at);
+    byId.set(at, was ? (h.tokens > was.tokens ? { ...was, t: h.t, tokens: h.tokens } : was) : h);
+  }
+  const unnumbered = (key: string, estimated: number) => estimated === 0 && !key.startsWith('msg_');
+  for (const h of byId.values()) if (!has(h, unnumbered)) add(h.key, h, 1);
+  const groups = new Map<string, Row>();
+  for (const h of hooks) if (!h.key && !groups.has(`${h.s} ${h.tokens > 0 ? h.t : h.id}`)) groups.set(`${h.s} ${h.tokens > 0 ? h.t : h.id}`, h);
+  for (const h of groups.values()) if (!has(h)) add(h.tokens > 0 ? `u|${h.t}` : `r|${h.id}`, h, 1);
+  return [...out.values()].map((r) => ({ session_id: r.s, call_key: r.key, ts: r.ts, estimated: r.estimated, tokens: r.tokens }))
+    .sort((a, b) => (a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : a.call_key < b.call_key ? -1 : 1));
+}
+const expectedHours = () => {
+  const out = new Map<string, { hour: number; session_id: string; calls: number; tokens: number; estimated: number }>();
+  for (const c of expected()) {
+    const hour = Math.floor(c.ts / HOUR) * HOUR;
+    const e = out.get(`${hour}|${c.session_id}`) ?? { hour, session_id: c.session_id, calls: 0, tokens: 0, estimated: 0 };
+    e.calls++; e.tokens += c.tokens; e.estimated += c.estimated;
+    out.set(`${hour}|${c.session_id}`, e);
+  }
+  return [...out.values()].sort((a, b) => a.hour - b.hour || (a.session_id < b.session_id ? -1 : 1));
+};
+const same = () => { expect(calls()).toEqual(expected()); expect(hours()).toEqual(expectedHours()); };
+
+beforeEach(() => {
+  db = new Database(':memory:');
+  runMigrations(db);
+  for (const s of ['a', 'b']) db.run('INSERT INTO sessions (id, project_name, started_at) VALUES (?, ?, ?)', [s, `p-${s}`, T0]);
+});
+afterEach(() => db.close());
+
+describe('호출 하나에 한 행', () => {
+  it('훅이 먼저 와도 프록시 기록이 오면 그 값과 시각으로 바뀐다 — 정각을 넘어도 한 칸에만 든다', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10], agent: 'ag' });
+    drain();
+    expect(calls()).toEqual([{ session_id: 'a', call_key: 'msg_1', ts: T0, estimated: 1, tokens: 16 }]);
+    proxy({ id: 'p1', s: 'a', ts: T0 + 3000, key: 'msg_1', t: [1, 9, 0, 10] });
+    drain();
+    expect(calls()).toEqual([{ session_id: 'a', call_key: 'msg_1', ts: T0 + 3000, estimated: 0, tokens: 20 }]);
+    expect(hours()).toEqual([{ hour: T0 + 2000, session_id: 'a', calls: 1, tokens: 20, estimated: 0 }]);
+    expect(db.query('SELECT agent_id FROM api_calls').get()).toEqual({ agent_id: 'ag' });
+    same();
+  });
+
+  it('번호 없이 잡힌 행은, 네 값이 같고 번호가 있는 행이 오면 빠진다. 그 행이 지워지면 다시 센다', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: null, t: [1, 5, 0, 10] });
+    hook({ id: 'h2', s: 'b', ts: T0, key: null, t: [1, 5, 0, 10] });
+    drain();
+    expect(calls()).toHaveLength(2);
+    proxy({ id: 'p1', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
+    drain();
+    expect(calls().map((c) => (c as { call_key: string }).call_key)).toEqual(['msg_1', 'u|1|5|0|10']);
+    same();
+    db.run("DELETE FROM proxy_requests WHERE id = 'p1'");
+    drain();
+    expect(calls()).toHaveLength(2);
+    same();
+  });
+
+  it('도중에 프록시를 켠 세션은 응답마다 정한다 — 프록시에 없는 응답은 훅으로 센다', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: 'msg_1', t: [1, 1, 0, 0] });
+    hook({ id: 'h2', s: 'a', ts: T0 + 9000, key: 'msg_2', t: [2, 2, 0, 0] });
+    proxy({ id: 'p2', s: 'a', ts: T0 + 9000, key: 'msg_2', t: [2, 2, 0, 0] });
+    drain();
+    expect(calls()).toMatchObject([{ call_key: 'msg_1', estimated: 1 }, { call_key: 'msg_2', estimated: 0 }]);
+    same();
+  });
+
+  it('프롬프트 행과 진행 중인 도구 행은 세지 않고, 끝나면 센다', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: null, t: [0, 0, 0, 0], event: 'pre_tool' });
+    drain();
+    expect(calls()).toEqual([]);
+    db.run("UPDATE requests SET event_type = 'tool', api_request_id = 'msg_1', tokens_input = 7 WHERE id = 'h1'");
+    drain();
+    expect(calls()).toMatchObject([{ call_key: 'msg_1', tokens: 7 }]);
+  });
+});
+
+/** 씨앗이 같으면 같은 순서 — 실패를 다시 볼 수 있게. */
+function random(seed: number): (n: number) => number {
+  let x = seed;
+  return (n) => { x = (x * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((x / 2_147_483_648) * n); };
+}
+
+it('아무 순서로 넣고 고치고 지우며 중간중간 비워도, 원본에서 한 번에 센 것과 같다', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    db.run('DELETE FROM requests'); db.run('DELETE FROM proxy_requests');
+    drain();
+    const pick = random(seed);
+    // 값의 가짓수를 줄여 번호·네 값이 자주 겹치게 한다.
+    const tokens = (): Tokens => [pick(2), pick(3), 0, pick(2)];
+    const key = () => [null, 'msg_1', 'msg_2', 'msg_3', 'req_9'][pick(5)];
+    const ts = () => T0 + pick(4) * 1000;
+    for (let n = 0; n < 40; n++) {
+      const id = `x${pick(12)}`;
+      const s = ['a', 'b'][pick(8) === 0 ? 1 : 0];
+      const table = pick(2) ? 'requests' : 'proxy_requests';
+      const exists = db.query(`SELECT 1 FROM ${table} WHERE id = ?`).get(id);
+      if (!exists && table === 'requests') hook({ id, s, ts: ts(), key: key(), t: tokens(), event: ['tool', 'assistant_response', 'prompt'][pick(3)] });
+      else if (!exists) proxy({ id, s, ts: ts(), key: key(), t: tokens() });
+      else if (pick(3) === 0) db.run(`DELETE FROM ${table} WHERE id = ?`, [id]);
+      else {
+        const t = tokens();
+        db.run(`UPDATE ${table} SET api_request_id = ?, timestamp = ?, tokens_input = ?, tokens_output = ?, cache_read_tokens = ? WHERE id = ?`, [key(), ts(), t[0], t[1], t[3], id]);
+      }
+      if (pick(3) === 0) drain(1 + pick(3));
+    }
+    drain(1 + pick(5));
+    try { same(); } catch (err) { throw new Error(`씨앗 ${seed}`, { cause: err }); }
+  }
+});
+
+describe('보존 기간과 대기열', () => {
+  it('보존 기간이 지나 원본을 지워도 합계와 프로젝트 이름은 남는다', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
+    drain();
+    const before = hours();
+    setMetadata(db, USAGE_KEPT_FROM_KEY, String(T0 + 24 * HOUR));
+    db.run('DELETE FROM requests');
+    db.run("DELETE FROM sessions WHERE id = 'a'");
+    expect(queued()).toBe(0);
+    expect(hours()).toEqual(before);
+    expect(db.query('SELECT project_name FROM usage_by_session_hour').get()).toEqual({ project_name: 'p-a' });
+  });
+
+  it('한 종류가 실패하면 그 묶음만 되돌리고 표시를 남긴다. 다른 종류는 계속한다', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
+    db.run("INSERT INTO recount_queue VALUES ('other', '', 'x')");
+    const broken: RecountKind = { kind: 'other', recount: (d) => { d.run("DELETE FROM sessions WHERE id = 'b'"); throw new Error('boom'); } };
+    expect(drainRecountQueue(db, [broken, USAGE_RECOUNT])).toBe(1);
+    expect(db.query('SELECT kind FROM recount_queue').all()).toEqual([{ kind: 'other' }]);
+    expect(db.query("SELECT 1 AS ok FROM sessions WHERE id = 'b'").get()).toEqual({ ok: 1 });
+    expect(calls()).toHaveLength(1);
+  });
+});

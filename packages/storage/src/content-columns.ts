@@ -102,6 +102,9 @@ const ID_COLUMNS = [
   'meta_document_versions.content_hash', // Migration 079 — sha256 hex 64자
   'miss_judgments.turn_id', 'miss_judgments.kind', 'miss_judgments.doc', 'miss_judgments.session_id', // Migration 083
   'miss_judgments.project', 'miss_judgments.verdict', 'miss_judgments.excerpt_algo',
+  'api_calls.session_id', 'api_calls.call_key', 'api_calls.model', 'api_calls.agent_id', // Migration 094
+  'usage_by_session_hour.session_id', 'usage_by_session_hour.model', 'usage_by_session_hour.project_name',
+  'recount_queue.kind', 'recount_queue.session_id', 'recount_queue.item',
   'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
   'project_alias_numbers.project_name', // Migration 081 — 가리기 별칭 번호의 프로젝트 이름 키
   'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',
