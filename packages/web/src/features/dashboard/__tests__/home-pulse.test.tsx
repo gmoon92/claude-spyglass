@@ -23,9 +23,9 @@ describe('pulseCounts', () => {
 });
 
 describe('HomePulseView', () => {
-  it('세 줄, 막힌 곳·손볼 문서가 있으면 주의 색, 모르는 값은 —', () => {
+  it('네 줄, 막힌 곳·손볼 문서가 있으면 주의 색, 모르는 값은 —', () => {
     const html = renderToStaticMarkup(<HomePulseView active={2} blocked={1} docsToFix={4} />);
-    expect([...html.matchAll(/data-pulse="([a-z]+)"/g)].map((m) => m[1])).toEqual(['active', 'blocked', 'docs']);
+    expect([...html.matchAll(/data-pulse="([a-z]+)"/g)].map((m) => m[1])).toEqual(['active', 'blocked', 'context', 'docs']);
     expect(html).toMatch(/data-pulse="blocked"[\s\S]*?pulse-value--warn/);
     expect(html).toMatch(/data-pulse="docs"[\s\S]*?pulse-value--warn/);
     const none = renderToStaticMarkup(<HomePulseView active={null} blocked={0} docsToFix={null} />);
@@ -35,8 +35,8 @@ describe('HomePulseView', () => {
 
   it('첫 응답 전에는 숫자 칸이 스켈레톤 — "—"·"0" 을 값처럼 보이지 않는다(H1), 줄마다 앞 아이콘(H5)', () => {
     const html = renderToStaticMarkup(<HomePulseView active={null} blocked={null} docsToFix={null} loading />);
-    expect(html.match(/pulse-value--loading/g)).toHaveLength(3);
+    expect(html.match(/pulse-value--loading/g)).toHaveLength(4);
     expect(html).not.toContain('>—<');
-    expect(html.match(/class="icon pulse-icon"/g)).toHaveLength(3);
+    expect(html.match(/class="icon pulse-icon"/g)).toHaveLength(4);
   });
 });

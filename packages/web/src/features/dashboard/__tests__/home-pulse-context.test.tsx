@@ -93,17 +93,17 @@ describe('HomePulse — 컨텍스트 70% 넘음 줄(H9)', () => {
     expect(onOpen).toHaveBeenCalledWith('b');
   });
 
-  it('활성 세션이 없으면 묻지 않고 줄도 없다', async () => {
+  it('활성 세션이 없으면 묻지 않고 줄은 「—」 로 둔다', async () => {
     active = [];
     await mount();
     expect(urls.some((u) => u.startsWith('/api/sessions/context'))).toBe(false);
-    expect(container.querySelector('[data-pulse="context"]')).toBeNull();
+    expect(container.querySelector('[data-pulse="context"] .pulse-value')!.textContent).toBe('—');
   });
 
-  it('컨텍스트 요청이 실패하면 줄이 없다 — 0 으로 보이지 않는다', async () => {
+  it('컨텍스트 요청이 실패해도 줄은 남고 「—」 — 0 으로 보이지 않는다', async () => {
     ctxStatus = 500;
     await mount();
-    expect(container.querySelector('[data-pulse="context"]')).toBeNull();
+    expect(container.querySelector('[data-pulse="context"] .pulse-value')!.textContent).toBe('—');
     expect(container.querySelector('[data-pulse="active"]')).not.toBeNull();
   });
 });

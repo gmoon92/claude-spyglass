@@ -4,6 +4,7 @@
  * 예전에는 다른 화면에 다녀올 때마다 카드가 모두 빈 자리로 돌아가 서버가 답할 때까지(많이 쓴 날 수 초) 기다렸다.
  * 단정: 다시 연 홈은 답이 하나도 오지 않아도 카드마다 지난 값을 그린다. 고른 기간이 다르면 앞 기간의 값을 보이지 않는다.
  *   다시 읽기가 실패해도 보던 값이 남고, 새 값이 오면 바뀐다.
+ *   처음 여는 홈과 기간을 바꾼 홈도 틀(칸·줄 이름·줄 수)은 값이 온 뒤와 같다 (5.3.4).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
@@ -136,5 +137,60 @@ describe('홈을 다시 열기', () => {
     useAppStore.setState({ activeRange: { type: 'preset', value: '30d' } as never });
     await open();
     expect(shown()).toEqual({ ...VALUES(1), model: null, expensive: null, topRequest: null });
+  });
+});
+
+describe('틀은 그대로, 값만 채운다', () => {
+  /** 값과 무관해야 하는 것 — 1차 카드의 칸, 「지금 볼 것」 줄, 「자세히」 줄 이름, 2차 카드의 목록 칸. */
+  const frame = (): Record<string, unknown> => ({
+    usage: ['.usage-head', '.usage-number .usage-compare', '.usage-chart-body', '.usage-chart-dates', '.usage-method > summary']
+      .filter((s) => container.querySelector(`[data-home-primary] ${s}`) !== null),
+    pulse: [...container.querySelectorAll('[data-pulse]')].map((e) => e.getAttribute('data-pulse')),
+    detail: [...container.querySelectorAll('.home-kv > dt')].map((e) => e.textContent),
+    bodies: ['.home-models-body', '.home-expensive-body', '.home-top-req-body'].filter((s) => container.querySelector(s) !== null),
+  });
+  const periods = (): Array<string | null> => ['[data-home-models]', '[data-home-expensive]', '[data-home-detail-col="top-requests"]']
+    .map((s) => container.querySelector(`${s} .home-card-period`)!.textContent);
+  const pick = async (v: string): Promise<void> => {
+    await act(async () => { container.querySelector<HTMLButtonElement>(`[data-period="${v}"]`)!.click(); });
+    await settle();
+  };
+
+  it('처음 열어 답을 기다리는 홈과 값이 온 홈의 틀이 같고, 기다리는 동안 「기록 없음」 을 보이지 않는다', async () => {
+    server = 'silent';
+    await open();
+    const waiting = frame();
+    expect(waiting.usage).toHaveLength(5);
+    expect(waiting.detail).toHaveLength(9);
+    expect(container.textContent).not.toContain('ui:empty-state.no-records');
+    leave();
+    server = 'ok';
+    await open();
+    expect(shown()).toEqual(VALUES(1));
+    expect(frame()).toEqual(waiting);
+  });
+
+  it('기간을 바꾸면 답이 올 때까지 앞 기간의 값과 이름이 함께 남고, 답이 오면 함께 바뀐다', async () => {
+    await open();
+    const before = periods();
+    server = 'silent';
+    await pick('30d');
+    expect(shown()).toEqual(VALUES(1));
+    expect(periods()).toEqual(before);
+    server = 'ok';
+    n = 2;
+    await pick('all');
+    expect(shown()).toMatchObject({ model: 'model-2', expensive: 'shown', topRequest: 'Tool2' });
+    for (const [i, label] of periods().entries()) expect(label).not.toBe(before[i]);
+  });
+
+  it('기간을 바꾼 뒤 답이 실패하면 앞 기간의 값을 새 기간의 값처럼 남기지 않는다', async () => {
+    await open();
+    const before = periods();
+    server = 'down';
+    await pick('30d');
+    expect(container.querySelector('[data-expensive-failed]')).not.toBeNull();
+    expect(shown()).toMatchObject({ model: null, topRequest: null });
+    for (const [i, label] of periods().entries()) expect(label).not.toBe(before[i]);
   });
 });

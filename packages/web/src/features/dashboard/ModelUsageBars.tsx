@@ -5,6 +5,7 @@
  *  - 예전 「자세히」 의 모델 도넛을 대신한다. 비율은 기간 안 토큰 합 기준(요청 수가 아니라 쓴 양), 큰 순.
  *  - Claude 계열(haiku·sonnet·opus·fable·mythos)은 제 색, 그 밖(외부·모르는 모델)은 회색(시안 modelBars — 「Claude 계열 색 + 그 밖은 회색」).
  *    모델 이름은 칩(ModelChip)이 그대로 보인다 — '모델 불명' 으로 뭉개지 않는다(원장 모델 표시).
+ *  - 목록 칸은 다섯 줄 높이로 고정한다 — 기간마다 모델 수가 달라도 카드가 늘거나 줄지 않는다. 더 많으면 칸 안에서 굴린다.
  *  - 기간 단추를 따르는 카드라 머리에 그 기간을 적는다(B1·D2).
  *
  * 의존성: components/render/model(ModelChip)·model-classify(modelClassOf), react-i18next.
@@ -14,6 +15,10 @@ import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ModelChip } from '../../components/render/model';
 import { modelClassOf } from '../../components/render/model-classify';
+import { Skeleton } from '../../components/Skeleton';
+
+/** 목록 칸에 한 번에 보이는 줄 수 — cache-panel.css .home-models-body 높이와 같다. */
+const VISIBLE_ROWS = 5;
 
 /** 제 색으로 칠하는 Claude 계열. 그 밖은 'other'(회색). */
 const CLAUDE_FAMILIES = new Set(['haiku', 'sonnet', 'opus', 'fable', 'mythos']);
@@ -49,7 +54,7 @@ export interface ModelUsageBarsProps {
   periodLabel: string;
   /** 값을 센 시각 — 오래됐을 때만 보인다(components/AsOf). */
   asOf?: ReactNode;
-  /** 첫 응답 전 — 빈 줄 대신 자리만. */
+  /** 첫 응답 전 — 같은 틀의 스켈레톤. */
   loading?: boolean;
 }
 
@@ -62,21 +67,29 @@ export function ModelUsageBars({ rows, periodLabel, asOf, loading = false }: Mod
         <h2 className="home-card-title">{t('ui:home-models.label')}</h2>
         <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}{asOf}</span>
       </header>
-      {shares.length === 0 ? (
-        loading ? null : <p className="home-card-empty">{t('ui:empty-state.no-records')}</p>
-      ) : (
-        <ol className="model-bars">
-          {shares.map((s) => (
-            <li key={s.model} data-model-row={s.model}>
-              <ModelChip r={{ model: s.model }} mini />
-              <span className="model-bar-track" aria-hidden="true">
-                <span className="model-bar-fill" data-tone={s.tone} style={{ width: `${Math.max(1, Math.min(100, s.pct))}%` }} />
-              </span>
-              <b className="data-num" aria-label={t('ui:home-models.row-aria', { model: s.model, pct: s.pct })}>{`${s.pct}%`}</b>
-            </li>
-          ))}
-        </ol>
-      )}
+      <div className="home-models-body">
+        {shares.length === 0 ? (
+          loading ? (
+            <div className="model-bars" aria-hidden="true">
+              {Array.from({ length: VISIBLE_ROWS }, (_, i) => (
+                <span className="model-bar-row" key={i}><Skeleton width={72} /><Skeleton variant="bar" /><Skeleton width={36} /></span>
+              ))}
+            </div>
+          ) : <p className="home-card-empty">{t('ui:empty-state.no-records')}</p>
+        ) : (
+          <ol className="model-bars">
+            {shares.map((s) => (
+              <li className="model-bar-row" key={s.model} data-model-row={s.model}>
+                <ModelChip r={{ model: s.model }} mini />
+                <span className="model-bar-track" aria-hidden="true">
+                  <span className="model-bar-fill" data-tone={s.tone} style={{ width: `${Math.max(1, Math.min(100, s.pct))}%` }} />
+                </span>
+                <b className="data-num" aria-label={t('ui:home-models.row-aria', { model: s.model, pct: s.pct })}>{`${s.pct}%`}</b>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
     </section>
   );
 }

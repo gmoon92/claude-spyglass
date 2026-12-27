@@ -24,6 +24,7 @@ import { extractFirstPrompt } from '../../components/render/extract';
 import { sessionTitleOf } from '../session-detail/session-title';
 import { useUsageToday, type UsageToday, type UsageTopSession } from '../../lib/usage-insights-api';
 import { Chevron } from '../../components/design-system/icons/Chevron';
+import { Skeleton } from '../../components/Skeleton';
 
 const K = 'ui:usage-insights';
 
@@ -68,13 +69,15 @@ export interface UsageTopListProps {
   top: ReadonlyArray<UsageTopSession>;
   sessions: ReadonlyArray<UsageSessionLike>;
   onOpenSession: (sessionId: string) => void;
+  /** 세션 목록을 아직 받는 중 — 제목을 모르는 행에 id 를 잠깐 보이지 않고 제목 자리만 둔다. */
+  titlesLoading?: boolean;
 }
 
 /**
  * 비싼 세션 행 목록 — 사용량 · 제목 · 프로젝트. 누르면 onOpenSession(호출처가 가장 큰 턴을 고른 채로 연다).
  * 목록에 없는 세션은 id 앞 8자. 무게 0 인 행은 뺀다.
  */
-export function UsageTopList({ top, sessions, onOpenSession }: UsageTopListProps): ReactElement | null {
+export function UsageTopList({ top, sessions, onOpenSession, titlesLoading = false }: UsageTopListProps): ReactElement | null {
   const { t } = useTranslation();
   const pa = usePrivacyAlias();
   const rows = top.filter((s) => s.weight > 0);
@@ -95,7 +98,9 @@ export function UsageTopList({ top, sessions, onOpenSession }: UsageTopListProps
             >
               <span className="usage-top-tokens">{fmtToken(s.weight)}</span>
               {/* 가리기(4.17 E5): 제목은 '세션 n', 프로젝트는 '프로젝트 n'(서버 고정 번호 alias_no·project_alias_no). */}
-              <span className="usage-top-text">{pa.session(row?.alias_no ?? null, title)}</span>
+              {!row && titlesLoading
+                ? <Skeleton className="usage-top-text" width="60%" />
+                : <span className="usage-top-text">{pa.session(row?.alias_no ?? null, title)}</span>}
               {row?.project_name ? <span className="usage-top-project">{pa.project(row?.project_alias_no ?? null, row.project_name)}</span> : null}
             </button>
           </li>
@@ -109,6 +114,48 @@ export function UsageTopList({ top, sessions, onOpenSession }: UsageTopListProps
 export function splitUnit(text: string): [string, string] {
   const m = /^(.*?)([kMB])$/.exec(text);
   return m ? [m[1], m[2]] : [text, ''];
+}
+
+/** 바닥 「계산 방식」 접힘 — 첫 응답 전에는 오늘 원 토큰 줄만 없다. */
+function UsageMethod({ tokens }: { tokens?: number }): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <details className="usage-method">
+      <summary><Chevron className="ds-chevron usage-method-chevron" size={10} aria-hidden="true" />{t(`${K}.method`)}</summary>
+      <dl>
+        {USAGE_METHOD.map(([key, factor]) => (
+          <Fragment key={key}><dt>{t(key)}</dt><dd>{factor}</dd></Fragment>
+        ))}
+      </dl>
+      {tokens === undefined ? null : <p>{t(`${K}.raw-today`, { tokens: fmtToken(tokens) })}</p>}
+      <p>{t(`${K}.not-billing`)}</p>
+    </details>
+  );
+}
+
+/** 첫 응답 전 — 값이 온 카드와 같은 틀(머리·큰 숫자·14일 막대 자리·계산 방식)에 값 자리만 비운다. */
+export function UsageInsightsLoading(): ReactElement {
+  const { t } = useTranslation();
+  return (
+    <section className="usage-insights usage-insights--loading" aria-label={t(`${K}.aria`)} aria-busy="true">
+      <header className="home-card-head usage-head">
+        <h2 className="home-card-title">{t(`${K}.title`)}</h2>
+        <span className="home-card-period">{t(`${K}.trend`)}</span>
+      </header>
+      <div className="usage-number">
+        <strong className="usage-weight"><Skeleton className="usage-weight-sk" /></strong>
+        <span className="usage-compare">
+          <b><Skeleton variant="line-lg" width={72} /></b>
+          <small><Skeleton variant="line-sm" width={96} /></small>
+        </span>
+      </div>
+      <div className="usage-chart">
+        <div className="usage-chart-body"><span /><div className="usage-day-bars" /></div>
+        <div className="usage-chart-dates" aria-hidden="true"><span>{'\u00a0'}</span></div>
+      </div>
+      <UsageMethod />
+    </section>
+  );
 }
 
 /**
@@ -182,16 +229,7 @@ export function UsageInsightsView({ data, asOf }: UsageInsightsViewProps): React
           <span>{t(`${K}.period-today`)}</span>
         </figcaption>
       </figure>
-      <details className="usage-method">
-        <summary><Chevron className="ds-chevron usage-method-chevron" size={10} aria-hidden="true" />{t(`${K}.method`)}</summary>
-        <dl>
-          {USAGE_METHOD.map(([key, factor]) => (
-            <Fragment key={key}><dt>{t(key)}</dt><dd>{factor}</dd></Fragment>
-          ))}
-        </dl>
-        <p>{t(`${K}.raw-today`, { tokens: fmtToken(data.tokens) })}</p>
-        <p>{t(`${K}.not-billing`)}</p>
-      </details>
+      <UsageMethod tokens={data.tokens} />
     </section>
   );
 }

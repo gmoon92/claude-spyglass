@@ -21,16 +21,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import { rangeLabel } from '../components/DateRangeDropdown';
 import { formatP95 } from '../components/TimelineMeta';
 import { AsOf } from '../components/AsOf';
-import { Skeleton } from '../components/Skeleton';
 import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
 import { useRetention } from '../lib/retention';
+import { useLastReady } from '../lib/use-last-ready';
 import { usageTodayView, useUsageToday } from '../lib/usage-insights-api';
 import { useStatus } from '../lib/status-api';
 import { fmtToken } from '../lib/formatters';
 import { HomeDetail } from '../features/dashboard/HomeDetail';
-import { UsageInsightsView, usageHasContent } from '../features/dashboard/UsageInsights';
+import { UsageInsightsLoading, UsageInsightsView, usageHasContent } from '../features/dashboard/UsageInsights';
 import { HomePulse } from '../features/dashboard/HomePulse';
 import { ModelUsageBars } from '../features/dashboard/ModelUsageBars';
 import { ExpensiveSessions } from '../features/dashboard/ExpensiveSessions';
@@ -114,6 +114,16 @@ export function HomeLayout(): ReactElement {
   // 비싼 세션은 기간 단추를 따른다(K3) — 오늘 고정 top_sessions 대신 기간 조회. SSE 재동기화 때 다시 읽는다.
   const topSessions = useTopUsageSessions(activeRange, sseResyncs);
 
+  // 기간 단추를 누르면 새 기간의 값이 올 때까지 카드는 앞 기간의 값과 그 기간 이름을 함께 둔다 — 비었다가 다시 차지 않고,
+  //   보이는 값과 머리의 기간 이름은 늘 짝이 맞는다.
+  const models = useLastReady(home.modelUsageReady, { rows: home.modelUsage, ready: home.modelUsageReady, periodLabel, view: homeViews.modelUsage(activeRange) });
+  const expensive = useLastReady(topSessions.data !== undefined, { top: topSessions.data, periodLabel, view: topSessionsView(activeRange) });
+  const topRequests = useLastReady(home.topRequests !== undefined, { rows: home.topRequests, periodLabel, view: homeViews.topRequests(activeRange) });
+  // 제목을 찾는 목록도 기간이 바뀌면 잠깐 빈다 — 새 목록이 올 때까지 앞 목록에서 찾는다.
+  const titleSessions = useLastReady(!sessionsLoading, sessions);
+  // 접힘 머리의 요약은 셋이 다 온 뒤 한꺼번에 — 하나씩 끼어들며 옆 값을 밀지 않게.
+  const summaryReady = home.todayTokens !== undefined && home.todayCache !== undefined && home.recent !== undefined;
+
   return (
     <main className={showSetup ? 'right-panel right-panel--setup' : 'right-panel'} data-testid="home-main" tabIndex={-1}>
       {/* 화면 머리 — 「홈」·지금 날짜와 시각·기간 단추(B3·H12). 시작하기 상태에서도 화면 이름은 「홈」. */}
@@ -124,11 +134,9 @@ export function HomeLayout(): ReactElement {
           시작하기 상태(기록 0)에서는 그리지 않는다 — 0 세션·— 개 줄은 할 일이 아니다(F07 고친 뒤 확인 F2). */}
       {showSetup ? null : (
         <section className="home-primary" data-home-primary tabIndex={-1}>
-          {/* 첫 응답 전에는 같은 높이의 스켈레톤 — 카드가 늦게 끼어들어 아래를 밀지 않게(layout-shift). */}
+          {/* 첫 응답 전에는 같은 틀의 스켈레톤 — 카드가 늦게 끼어들어 아래를 밀지 않게(layout-shift). */}
           {usageToday === undefined ? (
-            <div className="usage-insights usage-insights--loading" aria-busy="true">
-              <Skeleton variant="block" />
-            </div>
+            <UsageInsightsLoading />
           ) : usageHasContent(usageToday) ? (
             <UsageInsightsView data={usageToday} asOf={<AsOf view={usageTodayView()} />} />
           ) : (
@@ -147,8 +155,8 @@ export function HomeLayout(): ReactElement {
       {/* 2차 자리 — 기간 단추를 따르는 카드(B1). 모델별 사용량이 예전 「자세히」 모델 도넛을 대신한다(K4). */}
       {showSetup ? null : (
         <section className="home-ledger" data-home-ledger>
-          <ModelUsageBars rows={home.modelUsage} periodLabel={periodLabel} asOf={<AsOf view={homeViews.modelUsage(activeRange)} />} loading={!home.modelUsageReady} />
-          <ExpensiveSessions top={topSessions.data} sessions={sessions} periodLabel={periodLabel} asOf={<AsOf view={topSessionsView(activeRange)} />} onOpenSession={openSessionLargestTurn} onRetry={topSessions.reload} />
+          <ModelUsageBars rows={models.rows} periodLabel={models.periodLabel} asOf={<AsOf view={models.view} />} loading={!models.ready} />
+          <ExpensiveSessions top={expensive.top} sessions={titleSessions} titlesLoading={sessionsLoading} periodLabel={expensive.periodLabel} asOf={<AsOf view={expensive.view} />} onOpenSession={openSessionLargestTurn} onRetry={topSessions.reload} />
         </section>
       )}
       {/* 「자세히」(#chartSection 홈 모드) — 접힘 머리에 원 토큰·캐시 적중률(오늘)·P95(최근 30분) 요약, 펼치면 세 칸.
@@ -169,14 +177,14 @@ export function HomeLayout(): ReactElement {
               <span className="panel-label">{tx('ui:home-detail.label')}</span>
               {/* 원 토큰은 펼친 「토큰 오늘」 합계와 같은 값·같은 반올림 — 한 패널 한 출처(/api/home/summary 오늘 totalTokens, 5.2 최종 검증 F2).
                   예전 /api/usage/today tokens 는 따로 읽어 0.3M 쯤 어긋났다. 합계가 「—」(0·실패)이면 머리에도 두지 않는다. */}
-              {home.todayTokens && home.todayTokens.total > 0
+              {summaryReady && home.todayTokens && home.todayTokens.total > 0
                 ? <span className="home-detail-meta">{tx('ui:home-detail.raw', { tokens: fmtToken(home.todayTokens.total) })}</span>
                 : null}
               {/* 적중률 분모가 0 이면 '0%' 를 쓰지 않는다(E2). */}
-              {home.todayCache && hasCacheRecords(home.todayCache)
+              {summaryReady && home.todayCache && hasCacheRecords(home.todayCache)
                 ? <span className="home-detail-meta">{tx('ui:home-detail.cache', { pct: computeHitRateView(home.todayCache.hitRate).labelText })}</span>
                 : null}
-              {home.recent && home.recent.totalRequests > 0 && home.recent.p95DurationMs != null
+              {summaryReady && home.recent && home.recent.totalRequests > 0 && home.recent.p95DurationMs != null
                 ? <span className="home-detail-meta">{tx('ui:home-detail.p95', { value: formatP95(home.recent.p95DurationMs) })}</span>
                 : null}
             </button>
@@ -187,11 +195,12 @@ export function HomeLayout(): ReactElement {
             recent={home.recent}
             todayTokens={home.todayTokens}
             todayCache={home.todayCache}
-            topRequests={home.topRequests}
+            topRequests={topRequests.rows}
             liveTimestamps={liveTimestamps}
-            periodLabel={periodLabel}
-            topRequestsAsOf={<AsOf view={homeViews.topRequests(activeRange)} />}
-            sessions={sessions}
+            periodLabel={topRequests.periodLabel}
+            topRequestsAsOf={<AsOf view={topRequests.view} />}
+            sessions={titleSessions}
+            titlesLoading={sessionsLoading}
             onOpenSession={openSession}
           />
         </div>

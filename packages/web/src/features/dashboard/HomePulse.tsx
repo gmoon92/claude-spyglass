@@ -43,7 +43,7 @@ export interface PulseCounts {
   blocked: number | null;
   /** 막힌 세션 중 연속 실패가 가장 긴 세션(누르면 연다). */
   firstBlocked: string | null;
-  /** 컨텍스트 단계(warn·critical)인 활성 세션 수. 판정할 값이 없으면 null(줄을 그리지 않는다). */
+  /** 컨텍스트 단계(warn·critical)인 활성 세션 수. 판정할 값이 없으면 null('—'). */
   contextHigh?: number | null;
   /** 그중 컨텍스트가 가장 높은 세션(누르면 연다). */
   firstContextHigh?: string | null;
@@ -156,7 +156,7 @@ export interface HomePulseViewProps {
   docsToFix: number | null;
   /** 막힌 곳 줄 — 가장 오래 막힌 세션 열기. 없으면 누를 수 없는 줄. */
   onOpenBlocked?: () => void;
-  /** 컨텍스트 70% 넘음 — null·undefined 면 줄 없음(판정할 값 없음). */
+  /** 컨텍스트 70% 넘음 — null·undefined 면 '—'(판정할 값 없음). 줄은 늘 둔다: 값에 따라 넣고 빼면 아래 줄이 밀린다. */
   contextHigh?: number | null;
   /** 컨텍스트 줄 — 가장 높은 세션 열기. */
   onOpenContextHigh?: () => void;
@@ -207,12 +207,12 @@ export function HomePulseView({
       ) : (
         <div className="pulse-row" data-pulse="blocked" data-tip={t(`${K}.blocked-tip`)}>{body('blocked', `${K}.blocked`, blocked, `${K}.unit-sessions`, true)}</div>
       )}
-      {contextHigh == null ? null : onOpenContextHigh && contextHigh ? (
+      {onOpenContextHigh && contextHigh ? (
         <button type="button" className="pulse-row" data-pulse="context" data-tip={t(`${K}.context-tip`)} onClick={onOpenContextHigh}>
           {body('gauge', `${K}.context`, contextHigh, `${K}.unit-sessions`, true)}
         </button>
       ) : (
-        <div className="pulse-row" data-pulse="context" data-tip={t(`${K}.context-tip`)}>{body('gauge', `${K}.context`, contextHigh, `${K}.unit-sessions`, true)}</div>
+        <div className="pulse-row" data-pulse="context" data-tip={t(`${K}.context-tip`)}>{body('gauge', `${K}.context`, contextHigh ?? null, `${K}.unit-sessions`, true)}</div>
       )}
       {docsLink ? (
         <Link className="pulse-row" data-pulse="docs" to={ROUTE_PATHS.metadocs}>{body('doc-health', `${K}.docs`, docsToFix, `${K}.unit-docs`, true)}</Link>

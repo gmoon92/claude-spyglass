@@ -195,6 +195,8 @@
   align-items: flex-end;
   flex-wrap: wrap;
   gap: 8px 20px;
+  /* 비교 칸이 두 줄(배수)이든 한 줄(비교 전)이든 같은 높이. */
+  min-height: 64px;
   padding: 16px 16px 4px;
 }
 
@@ -242,6 +244,7 @@
   padding: 6px 0 0 44px;
   color: var(--text-3);
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .usage-day-bars {
@@ -401,7 +404,7 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 .home-primary:focus { outline: none; }
 .home-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius-lg); }
 .pulse-label { overflow: hidden; text-overflow: ellipsis; }
-.pulse-value { font-size: 15px; line-height: 1; color: var(--text-1); }
+.pulse-value { font-variant-numeric: tabular-nums; font-size: 15px; line-height: 1; color: var(--text-1); }
 .pulse-value--warn { color: var(--warn); }
 .pulse-unit { color: var(--text-3); font-size: var(--text-small); }
 @media (max-width: 1100px) {
@@ -443,6 +446,11 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 .home-card-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-1); line-height: 1.3; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-of { color: var(--text-3); }
 .as-of::before { content: ' · '; }
+/* 카드 머리의 기간은 오른쪽에 붙는다 — 시각이 뒤에 붙었다 사라지면 기간 글자가 밀리므로 앞(빈 쪽)에 둔다. */
+.home-card-head > .home-card-period { display: inline-flex; }
+.home-card-head .as-of { order: -1; }
+.home-card-head .as-of::before { content: none; }
+.home-card-head .as-of::after { content: '·'; margin: 0 4px; }
 .home-card-period { color: var(--text-3); font-size: var(--text-small); white-space: nowrap; }
 .home-card-empty { margin: 0; color: var(--text-3); font-size: var(--text-meta); }
 /* ── 홈 화면 머리(5.2 4b-3) — 「홈」·날짜와 시각 · 기간 단추(오늘·7일·30일·전체·직접 지정) · 언어 ── */
@@ -485,22 +493,26 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
   padding: 8px 4px 4px;
 }
 .home-detail-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.home-detail-col > h3 { margin: 0; font-size: var(--text-meta); font-weight: 600; color: var(--text-2); }
+.home-detail-col > h3 { margin: 0; font-size: var(--text-meta); font-weight: 600; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-detail-col > h3 > small { margin-left: 4px; font-weight: 400; color: var(--text-3); }
 .home-spark { display: flex; align-items: flex-end; gap: 2px; height: 40px; }
 .home-spark-bar { flex: 1 1 0; min-height: 1px; background: var(--accent); opacity: .7; border-radius: 1px; }
 .home-kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; margin: 0; font-size: var(--text-meta); }
-.home-kv > dt { color: var(--text-3); }
-.home-kv > dd { margin: 0; text-align: right; color: var(--text-1); }
+.home-kv > dt { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-kv > dd { margin: 0; text-align: right; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.home-kv > dd > .sk { display: inline-block; }
 .home-kv > dd.is-danger { color: var(--danger, var(--warn)); }
 .home-top-req { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.home-top-req-body { min-height: 84px; }
+.home-top-req-sk { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px; }
 .home-top-req button {
+  height: 28px;
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) 12px;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 4px;
+  padding: 0 4px;
   font: inherit;
   font-size: var(--text-meta);
   color: var(--text-2);
@@ -519,15 +531,16 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 
 /* 모델별 사용량(K4·H10) — 이름 칩 · 얇은 막대 · %. Claude 계열은 제 색, 그 밖은 회색(--model-other-color). */
 .model-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.model-bars > li {
+.model-bar-row {
   display: grid;
+  height: 20px;
   grid-template-columns: minmax(72px, 128px) minmax(0, 1fr) 48px;
   align-items: center;
   gap: 8px;
   font-size: var(--text-meta);
 }
-.model-bars > li > .model-chip { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-bars > li > b { text-align: right; color: var(--text-2); font-weight: var(--weight-strong); }
+.model-bar-row > .model-chip { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-bar-row > b { text-align: right; color: var(--text-2); font-weight: var(--weight-strong); }
 .model-bar-track { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
 .model-bar-fill { display: block; height: 100%; border-radius: 3px; background: var(--model-other-color); }
 .model-bar-fill[data-tone="haiku"] { background: var(--model-haiku-color); }
@@ -539,6 +552,7 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 /* 홈 '자세히' 접힘 머리 — 접혀 있어도 원 토큰·캐시 적중률 요약. 세션 상세에서는 chart-default-meta 자체가 숨는다. */
 .home-detail-toggle {
   display: inline-flex;
+  height: 20px; /* 요약 글자가 늦게 와도 머리 높이가 같다 */
   align-items: baseline;
   gap: 12px;
   padding: 0;
@@ -563,9 +577,16 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 .home-all-requests:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .home-all-requests-icon { width: 12px; height: 12px; }
 .home-detail-meta { color: var(--text-3); font-size: var(--text-meta); font-family: var(--font-data); }
-/* 첫 응답 전 자리 — 실제 카드와 같은 높이로 잡아 늦게 끼어들며 아래를 밀지 않게(layout-shift). */
-.home-primary > .usage-insights--loading { display: flex; align-items: stretch; padding: 12px 14px; }
-.usage-insights--loading > .sk { flex: 1; height: auto; min-height: 72px; }
+/* 첫 응답 전 자리 — 실제 카드와 같은 칸을 쓰고, 글자 대신 스켈레톤이 든 칸은 그 글자 줄의 높이를 갖는다(layout-shift). */
+.usage-insights--loading .usage-weight { display: flex; align-items: center; height: 1em; }
+.usage-insights--loading .usage-weight-sk { width: 2.4em; height: 0.7em; }
+.usage-insights--loading .usage-compare > * { display: flex; align-items: center; height: 1.2em; }
+
+/* 홈 2차 카드의 목록 칸 — 기간마다 줄 수가 달라도, 기다리는 중·기록 없음·실패여도 높이가 같다. */
+.home-models-body { height: 124px; overflow-y: auto; scrollbar-gutter: stable; }
+.home-expensive-body { min-height: 74px; }
+.home-expensive-body .usage-top-row { align-items: center; height: 24px; }
+.home-expensive-body [aria-hidden="true"] > .usage-top-row { pointer-events: none; }
 
 /* 홈 '자세히' 를 펼친 채로 새로 고칠 때 — 요청 추이 머리 숫자·캐시 칸·범례가 따로 도착하며 카드 높이가 246→160→248 로
    흔들려 아래 최근 요청 표를 밀었다(layout-shift 0.13~0.34). 다 그린 높이(1440: 248, 좁은 화면: 328)를 처음부터 잡아 둔다.
@@ -591,6 +612,7 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 .pulse-icon { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-3); }
 .pulse-value--loading { display: inline-flex; align-items: center; }
 /* 사용량 빈 카드 — 응답은 왔는데 쓸 것이 없을 때 1차 자리 두 칸 배치를 지킨다. */
+.home-primary > .usage-insights--empty { min-height: calc(273px + max(64px, 20px + clamp(40px, 6.5cqi, 72px))); }
 .home-primary > .usage-insights--empty > .usage-empty-text { margin: 0; padding: 16px; }
 .usage-empty-text { color: var(--text-3); font-size: var(--text-meta); }
 
