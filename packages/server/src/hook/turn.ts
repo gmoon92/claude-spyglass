@@ -26,18 +26,21 @@
 import type { Database } from 'bun:sqlite';
 
 /**
- * 세션 내 다음 turn_id 채번 — prompt 타입 수신 시 호출.
+ * 세션 내 다음 turn_id 채번 — prompt 타입 수신 시 호출. 이미 쓴 가장 큰 번호 + 1.
  *
- * 동일 session_id의 type='prompt' 행 수를 세서 +1 (1-based).
- * 동시 prompt가 들어올 가능성은 거의 없지만, 들어와도 SQLite UNIQUE 제약은 없으므로
- * 타이밍 경합 시 같은 turn_id가 부여될 수 있다 (실측상 문제 안 됨).
+ * 남은 프롬프트 수로 세면 안 된다 — 보존 정리가 옛 프롬프트를 지우면 수가 줄어, 이미 있는 턴의 번호가 다시 나온다.
+ * 모든 종류의 행을 본다 — 정리 경계에서 프롬프트만 지워지고 그 턴의 도구 행은 남을 수 있다.
+ * turn_hit_summary 도 본다 — 요청보다 오래(기본 365일) 남아, 요청이 모두 지워진 세션을 이어 쓰면 옛 판정을 덮어쓴다.
  */
 export function assignTurnId(db: Database, sessionId: string): string {
   const row = db.query(
-    `SELECT COUNT(*) as cnt FROM requests WHERE session_id = ? AND type = 'prompt'`,
-  ).get(sessionId) as { cnt: number } | null;
-  const next = (row?.cnt ?? 0) + 1;
-  return `${sessionId}-T${next}`;
+    `SELECT MAX(CAST(substr(turn_id, length(?1) + 3) AS INTEGER)) AS last FROM (
+       SELECT turn_id FROM requests WHERE session_id = ?1 AND turn_id IS NOT NULL
+       UNION ALL
+       SELECT turn_id FROM turn_hit_summary WHERE session_id = ?1
+     )`,
+  ).get(sessionId) as { last: number | null };
+  return `${sessionId}-T${(row.last ?? 0) + 1}`;
 }
 
 /**
