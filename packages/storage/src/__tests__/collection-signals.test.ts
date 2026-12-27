@@ -90,6 +90,25 @@ describe('getCollectionSignals', () => {
     expect(getCollectionSignals(db, NOW).bypassedSessions).toBe(0);
   });
 
+  // 이벤트를 모두 읽던 예전 조회와 같은 답인지 무작위 기록으로 견준다.
+  it('세션·이벤트·프록시가 섞여도 정의 그대로 센다', () => {
+    let x = 11;
+    const pick = (n: number): number => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
+    const types = ['SessionStart', 'UserPromptSubmit', 'Stop', 'PostToolUseFailure', 'SessionEnd'];
+    for (let round = 0; round < 12; round++) {
+      for (let i = 0; i < 25; i++) {
+        const ts = NOW - pick(2 * BYPASS_WINDOW_MS);
+        if (pick(4) === 0) proxyReq(`s${pick(30)}`, ts); else hook(`s${pick(30)}`, types[pick(types.length)], ts);
+      }
+      const since = NOW - BYPASS_WINDOW_MS;
+      const { n } = db.query(`SELECT COUNT(DISTINCT e.session_id) AS n FROM claude_events e
+        WHERE e.timestamp >= ? AND e.event_type IN ('UserPromptSubmit', 'Stop')
+          AND NOT EXISTS (SELECT 1 FROM proxy_requests p WHERE p.session_id = e.session_id AND p.timestamp >= ?)`)
+        .get(since, since) as { n: number };
+      expect(getCollectionSignals(db, NOW).bypassedSessions).toBe(n);
+    }
+  });
+
   it('창 기준은 24시간', () => {
     expect(BYPASS_WINDOW_MS).toBe(24 * 60 * 60 * 1000);
   });
