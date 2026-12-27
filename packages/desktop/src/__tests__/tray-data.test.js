@@ -29,8 +29,12 @@ describe('readLimits — 신선한 창만', () => {
   it('state ok — 5시간·주간 창', () => {
     expect(readLimits(limits(), NOW)).toEqual({
       claim: 'five', five: { pct: 62, resetsAt: NOW + 2 * HOUR, status: 'allowed' }, week: { pct: 41, resetsAt: NOW + 72 * HOUR, status: 'allowed' },
-      refilled: { five: false, week: false }, refilledAt: { five: null, week: null },
+      refilled: { five: false, week: false }, refilledAt: { five: null, week: null }, staleAt: null,
     });
+  });
+  it('서버가 오래된 관측(stale)이라 하면 그 관측 시각을 함께 준다 — 옛 서버(stale 없음)는 null', () => {
+    expect(readLimits(limits({ observed_at: NOW - 8 * HOUR, stale: true }), NOW).staleAt).toBe(NOW - 8 * HOUR);
+    expect(readLimits(limits({ observed_at: NOW - 8 * HOUR }), NOW).staleAt).toBeNull();
   });
   it('구독 아님(none)·관측 없음(unknown)·응답 없음은 null — ② 와 옆 글자를 숨긴다', () => {
     expect(readLimits(limits({ state: 'none', five_hour: null, seven_day: null }), NOW)).toBeNull();

@@ -106,6 +106,8 @@ export const DESKTOP_TEXT = {
       quotaRefilledDone: '다시 찼습니다.',
       quotaRefilledNext: '새 사용량은 다음 요청 때 들어옵니다.',
       resetAt: (at) => `${at} 다시 참`,
+      /** 오래된 관측 — 다시 차는 시각 뒤에 언제 값인지 붙인다. */
+      resetAtObserved: (reset, ago) => `${reset} · ${ago}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       /** 배지 값 — 아이콘 옆 글자도 percent 를 쓴다. */
       percent: (n) => `${n}%`,
@@ -242,6 +244,7 @@ export const DESKTOP_TEXT = {
       quotaRefilledDone: 'Refilled.',
       quotaRefilledNext: 'New usage arrives with the next request.',
       resetAt: (at) => `Resets ${at}`,
+      resetAtObserved: (reset, ago) => `${reset} · ${ago}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
       todayUsage: 'Today\'s usage',
@@ -371,6 +374,7 @@ export const DESKTOP_TEXT = {
       quotaRefilledDone: 'リセットされました。',
       quotaRefilledNext: '新しい使用量は次のリクエストで届きます。',
       resetAt: (at) => `${at} にリセット`,
+      resetAtObserved: (reset, ago) => `${reset} · ${ago}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
       todayUsage: '今日の使用量',
@@ -500,6 +504,7 @@ export const DESKTOP_TEXT = {
       quotaRefilledDone: '已重置。',
       quotaRefilledNext: '新的用量将在下次请求时更新。',
       resetAt: (at) => `${at} 重置`,
+      resetAtObserved: (reset, ago) => `${reset} · ${ago}`,
       resetOtherDay: (weekday, time) => `${weekday} ${time}`,
       percent: (n) => `${n}%`,
       todayUsage: '今日用量',

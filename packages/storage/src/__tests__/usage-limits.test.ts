@@ -66,7 +66,7 @@ describe('getUsageLimits', () => {
   test('관측이 없으면 unknown', () => {
     insert(NOW - 1000, null); // 옛 행·count_tokens 등은 판단 근거가 아니다
     expect(getUsageLimits(db, NOW)).toEqual({
-      state: 'unknown', observed_at: null, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
+      state: 'unknown', observed_at: null, stale: false, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
     });
   });
 
@@ -86,6 +86,7 @@ describe('getUsageLimits', () => {
     expect(getUsageLimits(db, NOW)).toEqual({
       state: 'ok',
       observed_at: NOW - 1000,
+      stale: false,
       status: 'allowed_warning',
       representative_claim: 'seven_day',
       five_hour: { used_percentage: 45, resets_at: Number(CAPTURED['5h-reset']) * 1000, status: 'allowed' },
@@ -160,6 +161,20 @@ describe('getUsageLimits', () => {
     const r = getUsageLimits(db, NOW);
     expect(r.five_hour?.used_percentage).toBe(90);
     expect(r.observed_at).toBe(NOW - 10_000);
+  });
+
+  // 프록시를 거치는 세션이 없으면 새 값이 오지 않는다 — 8시간 전 38% 를 지금 값으로 읽은 적이 있다(2026-12-28).
+  test('마지막 관측이 15분을 넘으면 값은 그대로 주되 stale 로 알린다', () => {
+    insert(NOW - 15 * 60_000, CAPTURED);
+    expect(getUsageLimits(db, NOW).stale).toBe(false);
+    const later = getUsageLimits(db, NOW + 1);
+    expect(later.stale).toBe(true);
+    expect(later.seven_day?.used_percentage).toBe(99);
+  });
+
+  test('stale 은 응답이 끝난 시각으로 잰다', () => {
+    insert(NOW - 20 * 60_000, CAPTURED, 'org-a', 10 * 60_000);
+    expect(getUsageLimits(db, NOW).stale).toBe(false);
   });
 
   test('응답 시간이 없는 행은 시작 시각을 끝난 시각으로 본다', () => {

@@ -207,9 +207,12 @@ export function trayMenuRows(j, ctx) {
   // ② 한도 — 주간·5시간 각각 한 줄(시안 순서: 주간 먼저). 값이 없으면 묶음째 없다.
   const quota = [];
   if (showDetail && ctx.limits) {
+    // 오래된 관측이면 언제 값인지 붙인다 — 웹 상단 칸의 "○분 전" 과 같은 뜻.
+    const { staleAt } = ctx.limits;
+    const resets = (at) => (staleAt ? t.resetAtObserved(reset(at), ago(t, ctx.now, staleAt)) : reset(at));
     for (const [key, name] of [['week', t.quotaWeek], ['five', t.quotaFive]]) {
       const w = ctx.limits[key];
-      if (w) quota.push(row(name, { value: t.percent(Math.round(w.pct)), detail: reset(w.resetsAt), action: open(LIMITS_PATH) }));
+      if (w) quota.push(row(name, { value: t.percent(Math.round(w.pct)), detail: resets(w.resetsAt), action: open(LIMITS_PATH) }));
       // #7 리셋이 지나 값을 뺀 창은 "다시 참"(새 값은 다음 응답 때). 이 한도가 없는 창은 refilled 가 false 라 줄이 없다.
       //   값 "다시 참", 부제목 "15:40에 다시 찼습니다."(시각 모르면 "다시 찼습니다."), 툴팁 "새 사용량은 다음 요청 때 들어옵니다." — 웹 팝오버와 같은 문구.
       else if (ctx.limits.refilled?.[key]) {

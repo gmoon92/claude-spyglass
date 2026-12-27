@@ -17,6 +17,7 @@
  *   - 창마다 window_state 로 null 의 이유를 준다: reset(리셋이 지나 다음 응답 때 새 값) · absent(헤더에 이 창이 없음·읽을 수 없음 —
  *     이 한도가 없는 계정). 화면은 reset 이면 "다시 참", absent 면 줄을 뺀다(5.0.0 검증 #7). state 가 ok 가 아니면 null.
  *     reset 인 창은 refilled_at 에 그 리셋 시각을 준다(화면이 날짜 계산 없이 "15:40에 다시 찼습니다").
+ *   - 마지막 관측이 15분을 넘으면 stale — 값은 그대로 준다(리셋 전에는 줄지 않으니 "적어도 이만큼" 이다). 새 값은 프록시를 거친 응답 때만 온다.
  *   - 퍼센트는 소수 첫째 자리까지(0.45 × 100 = 45.000…01 같은 부동소수 잔여를 지운다).
  *
  * 호출 흐름: server routes/usage-limits.ts → getUsageLimits(db, Date.now())
@@ -41,6 +42,8 @@ export interface UsageLimits {
   state: 'ok' | 'none' | 'unknown';
   /** 마지막 관측 시각(ms) — 그 응답이 끝난 시각(요청 시작 + 응답 시간). */
   observed_at: number | null;
+  /** 마지막 관측이 STALE_MS 보다 오래됐다 — 지금 사용률이 아니다. 관측이 없으면 false. */
+  stale: boolean;
   /** 전체 상태(헤더 unified-status). */
   status: string | null;
   /** 지금 묶이는 창 — five_hour / seven_day 등(헤더 unified-representative-claim). */
@@ -67,21 +70,25 @@ const SQL_LATEST_CANDIDATES = `
   LIMIT ${LATEST_CANDIDATES}
 `;
 
-const EMPTY: Omit<UsageLimits, 'state' | 'observed_at'> = {
+/** 웹 상단 칸이 "○분 전" 을 붙이는 기준(quota-view.ts STALE_MS)과 같은 값. */
+const STALE_MS = 15 * 60_000;
+
+const EMPTY: Omit<UsageLimits, 'state' | 'observed_at' | 'stale'> = {
   status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
 };
 
 export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
   const row = latestByEnd(db.query(SQL_LATEST_CANDIDATES).all() as CandidateRow[]);
-  if (!row) return { state: 'unknown', observed_at: null, ...EMPTY };
+  if (!row) return { state: 'unknown', observed_at: null, stale: false, ...EMPTY };
+  const stale = nowMs - row.endedAt > STALE_MS;
 
   let headers: Record<string, string>;
   try {
     headers = JSON.parse(row.rate_limit_json) as Record<string, string>;
   } catch {
-    return { state: 'unknown', observed_at: null, ...EMPTY };
+    return { state: 'unknown', observed_at: null, stale: false, ...EMPTY };
   }
-  if (Object.keys(headers).length === 0) return { state: 'none', observed_at: row.endedAt, ...EMPTY };
+  if (Object.keys(headers).length === 0) return { state: 'none', observed_at: row.endedAt, stale, ...EMPTY };
 
   const resetMs = epochSecToMs(headers['reset']);
   const claimExpired = resetMs != null && resetMs <= nowMs;
@@ -90,6 +97,7 @@ export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
   return {
     state: 'ok',
     observed_at: row.endedAt,
+    stale,
     status: claimExpired ? null : headers['status'] ?? null,
     representative_claim: claimExpired ? null : headers['representative-claim'] ?? null,
     five_hour: five.window,

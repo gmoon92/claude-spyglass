@@ -34,10 +34,11 @@ function heldReset(w) {
 
 /**
  * @typedef {{ pct: number, resetsAt: number, status: string | null }} LimitWindow
- * @typedef {{ claim: 'five' | 'week' | null, five: LimitWindow | null, week: LimitWindow | null, refilled: { five: boolean, week: boolean }, refilledAt: { five: number | null, week: number | null } }} Limits
+ * @typedef {{ claim: 'five' | 'week' | null, five: LimitWindow | null, week: LimitWindow | null, refilled: { five: boolean, week: boolean }, refilledAt: { five: number | null, week: number | null }, staleAt: number | null }} Limits
  *   refilled — 값이 없는 창 중 리셋이 지나 다시 찬 창(서버 window_state reset, 또는 앱이 들고 있는 동안 리셋 시각이 지남).
  *   이 한도가 없는 창(absent)·옛 서버는 false — 줄을 그리지 않는다(5.0.0 검증 #7).
  *   refilledAt — 다시 찬 시각(ms): 들고 있던 창이면 그 resets_at, 아니면 서버 refilled_at. 모르면 null.
+ *   staleAt — 서버가 오래된 관측(stale)이라 할 때 그 관측 시각(ms). 문턱은 서버에만 둔다. 아니면(옛 서버 포함) null.
  */
 
 /**
@@ -62,7 +63,7 @@ export function readLimits(data, now) {
     five: refilled.five ? heldReset(data.five_hour) ?? num(ra.five_hour) : null,
     week: refilled.week ? heldReset(data.seven_day) ?? num(ra.seven_day) : null,
   };
-  return { claim, five, week, refilled, refilledAt };
+  return { claim, five, week, refilled, refilledAt, staleAt: data.stale === true ? num(data.observed_at) : null };
 }
 
 /** 헤더 status 단계 — 높을수록 먼저 보인다. allowed·null 은 0(보이지 않음). */
