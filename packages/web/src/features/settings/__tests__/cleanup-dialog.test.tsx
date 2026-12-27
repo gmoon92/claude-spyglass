@@ -219,6 +219,20 @@ describe('진행·실패·끝', () => {
     expect($('[data-cleanup-again="retry"]')).not.toBeNull();
   });
 
+  it('나눠 지우다 멈춘 2단계 실패 → 지운 수와 "남은 기록부터", 세지 못했으면 "일부"', async () => {
+    const props = await mount();
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    const show = (removed_rows: number | null) => act(async () => {
+      root.render(createElement(CleanupDialog, { ...props, job: job({ id: 10, state: 'failed', failed_step: 2, error: 'boom', removed_rows }) }));
+    });
+    await show(1_200);
+    expect(text('[data-cleanup-failed]')).toContain('기록 1200개를 지웠습니다.');
+    expect(text('[data-cleanup-failed]')).toContain('다시 시도하면 남은 기록부터 지웁니다.');
+    expect(text('[data-cleanup-failed]')).not.toContain('지운 기록은 없습니다.');
+    await show(null);
+    expect(text('[data-cleanup-failed]')).toContain('일부 기록은 지웠습니다.');
+  });
+
   it('3단계 실패로 열면 "기록은 지웠습니다.(세션 n개)" + [공간 되찾기 다시] → 3단계만 다시', async () => {
     const props = await mount({ job: job({ state: 'failed', step: 3, failed_step: 3, deleted_sessions: 41 }) });
     expect($('[data-cleanup-failed]')?.textContent).toContain('기록은 지웠습니다.');

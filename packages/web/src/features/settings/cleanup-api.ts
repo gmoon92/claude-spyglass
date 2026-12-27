@@ -22,6 +22,8 @@ export interface CleanupJob {
   finished_at: number | null;
   expected_sessions: number | null;
   deleted_sessions: number | null;
+  /** 2단계가 도중에 실패했을 때 그 전에 지운 행 수. 세지 못했으면 null. 옛 서버는 없다(모두 되돌렸다). */
+  removed_rows?: number | null;
   backup: { path: string; bytes: number } | null;
   backup_skipped: boolean;
   freed_bytes: number | null;

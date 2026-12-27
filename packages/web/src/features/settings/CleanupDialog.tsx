@@ -8,7 +8,7 @@
  *    디스크 부족 경고 → [취소] [세션 n개 지우기]. 미리보기를 셀 수 없으면 지우기를 막고 [다시 세기](D1).
  *  - 진행: 단계 셋(백업 만들기·기록 지우기·공간 되찾기, 건너뛴 백업은 '건너뜀') + "정리하는 동안에도 새 기록은 계속 받습니다." + [창 닫기].
  *    창을 닫아도 정리는 계속되고 저장 공간 줄이 단계를 보인다.
- *  - 실패: 1·2단계 → "지운 기록은 없습니다." + [다시 시도], 3단계 → "기록은 지웠습니다." + [공간 되찾기 다시](3단계만).
+ *  - 실패: 1·2단계 → "지운 기록은 없습니다."(나눠 지우다 멈췄으면 "기록 n개를 지웠습니다.") + [다시 시도], 3단계 → "기록은 지웠습니다." + [공간 되찾기 다시](3단계만).
  *  - 끝나면 창을 닫고 알림 한 줄(호출처 onDone).
  * 작업 상태는 이 창이 따로 읽지 않는다 — SettingsSheet 가 저장 공간을 다시 읽어(cleanup_job) job 으로 넘긴다.
  * 창 틀은 [고치기] 미리보기와 같은 .fix-overlay/.fix-dialog(InstallPreviewPanel) — Esc·바깥 누르기·[취소]로 닫고 연 단추로 초점을 돌린다.
@@ -233,6 +233,11 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
             <>
               <Note icon="ok" tone="good" sub={t(`${C}.reclaim-failed-count`, { count: job.deleted_sessions ?? 0 })}>{t(`${C}.reclaim-failed-removed`)}</Note>
               <Note icon="warn" tone="warn">{t(`${C}.reclaim-failed-space`)}</Note>
+            </>
+          ) : job.removed_rows !== undefined && job.removed_rows !== 0 ? (
+            <>
+              <Note icon="warn" tone="warn">{job.removed_rows == null ? t(`${C}.failed-partly-unknown`) : t(`${C}.failed-partly`, { count: job.removed_rows })}</Note>
+              <Note>{t(`${C}.failed-resume`)}</Note>
             </>
           ) : (
             <>
