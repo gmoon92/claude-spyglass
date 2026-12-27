@@ -272,6 +272,8 @@ async function fetchCenterSeeds(
   client: LadybugClient,
   p: FetchCenterSeedsParams,
 ): Promise<SeedRow[]> {
+  // 세션이 하나도 없는 프로젝트 — 빈 목록을 IN 에 넘기면 Ladybug 가 프로세스째 죽는다(client.ts query).
+  if (p.projectSessionIds?.length === 0) return [];
   const conds: string[] = [];
   if (p.fromTs !== null) conds.push('seed.started_at >= $fromTs');
   if (p.toTs !== null) conds.push('seed.started_at <= $toTs');
@@ -293,7 +295,7 @@ async function fetchCenterSeeds(
     centerName: p.centerName,
     fromTs: p.fromTs,
     toTs: p.toTs,
-    projectSessionIds: p.projectSessionIds ?? [],
+    ...(p.projectSessionIds !== null && { projectSessionIds: p.projectSessionIds }),
   });
 
   // 받은 건 최근 순 — 뒤 단계(turn 집합·center 시각)가 기대는 시간 오름차순으로 되돌린다.

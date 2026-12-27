@@ -201,6 +201,9 @@ export class LadybugClient {
   /**
    * Cypher 쿼리 실행. 모든 Ladybug 호출은 본 메서드를 통과한다 (단일 진입점).
    * 실패는 LadybugUnavailableError 로 표준화되어 회로가 OPEN 결정할 수 있게 한다.
+   *
+   * 빈 목록 파라미터는 실행하지 않고 던진다 — Ladybug 0.16 은 `x IN $list` 의 목록이 비면 네이티브에서 죽어(세그폴트)
+   *   서버와 프록시가 함께 꺼진다. 부르는 쪽 실수라 회로에는 보고하지 않는다.
    */
   async query(cypher: string, params: Record<string, unknown> = {}): Promise<LadybugQueryResult> {
     // 'ready' 외에 connect() 가 *아직 진행 중*인 케이스도 허용해야 한다 — applySchema 가
@@ -216,6 +219,8 @@ export class LadybugClient {
     if (!this.connHandle) {
       throw new LadybugUnavailableError(`connection not established (state=${this.state})`, this.lastError);
     }
+    const emptyList = Object.entries(params ?? {}).find(([, value]) => Array.isArray(value) && value.length === 0);
+    if (emptyList) throw new LadybugUnavailableError(`empty list parameter: ${emptyList[0]}`);
     const started = Date.now();
     try {
       // Ladybug 0.16.x API:

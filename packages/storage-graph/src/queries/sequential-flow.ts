@@ -281,7 +281,6 @@ async function fetchCenterSeeds(
     centerName: p.centerName,
     fromTs: p.fromTs,
     toTs: p.toTs,
-    projectSessionIds: [], // 본 PR 에선 미사용 — project 분기는 향후 PR.
   });
 
   return result.rows.map((r) => ({
