@@ -25,7 +25,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { getSyncStatePath } from '../runtime/paths';
+import { mainFileId, mainFileStamp, pendingWalBytes } from '../runtime/checkpoint-files';
+import { getGraphDbPath, getSyncStatePath } from '../runtime/paths';
 
 interface SyncStateFile {
   cursor: number;
@@ -33,6 +34,10 @@ interface SyncStateFile {
   checkpoint: { cursor: number; file: string } | null;
   /** 되살리는 중인 파일(failedCheckpointStamp). 되살린 기록을 본 파일에 합치면 null 로 돌린다. */
   recovering: string | null;
+  /** cursor 를 적을 때 WAL 에 있던 양(pendingWalBytes). file 은 그때의 본 파일. 본 파일이 그대로인데 이보다 적으면 WAL 이 잘렸다. */
+  written: { file: string; walBytes: number } | null;
+  /** CHECKPOINT 를 시작한 본 파일(mainFileId). 끝나면 null. 이 값이 있으면 본 파일이 달라졌어도 checkpoint 까지는 들어 있다. */
+  merging: number | null;
   updated_at: number;
   bootstrap_completed_at: number | null;
 }
@@ -41,6 +46,8 @@ const INITIAL_STATE: SyncStateFile = {
   cursor: 0,
   checkpoint: null,
   recovering: null,
+  written: null,
+  merging: null,
   updated_at: 0,
   bootstrap_completed_at: null,
 };
@@ -51,12 +58,14 @@ const INITIAL_STATE: SyncStateFile = {
 export class SyncCursor {
   private state: SyncStateFile = { ...INITIAL_STATE };
   private path: string = '';
+  private dbPath: string = '';
   private loaded = false;
 
   /** 디스크에서 상태 로드. 파일이 없으면 INITIAL_STATE. */
   load(): void {
     if (this.loaded) return;
     this.path = getSyncStatePath();
+    this.dbPath = getGraphDbPath();
     if (existsSync(this.path)) {
       try {
         const raw = readFileSync(this.path, 'utf8');
@@ -65,6 +74,8 @@ export class SyncCursor {
           cursor: typeof parsed.cursor === 'number' ? parsed.cursor : 0,
           checkpoint: typeof parsed.checkpoint?.cursor === 'number' && typeof parsed.checkpoint.file === 'string' ? parsed.checkpoint : null,
           recovering: typeof parsed.recovering === 'string' ? parsed.recovering : null,
+          written: typeof parsed.written?.walBytes === 'number' && typeof parsed.written.file === 'string' ? parsed.written : null,
+          merging: typeof parsed.merging === 'number' ? parsed.merging : null,
           updated_at: typeof parsed.updated_at === 'number' ? parsed.updated_at : 0,
           bootstrap_completed_at:
             typeof parsed.bootstrap_completed_at === 'number' ? parsed.bootstrap_completed_at : null,
@@ -92,6 +103,31 @@ export class SyncCursor {
     if (lastId <= this.state.cursor) return;
     this.state.cursor = lastId;
     this.state.updated_at = Date.now();
+    const file = mainFileStamp(this.dbPath);
+    this.state.written = file ? { file, walBytes: pendingWalBytes(this.dbPath) } : null;
+    this.flush();
+  }
+
+  /**
+   * cursor 까지 반영한 기록의 일부가 WAL 에서 없어졌는지. WAL 이 기록 하나의 끝에서 딱 잘리면 라이브러리는 오류 없이 연다.
+   * 본 파일이 바뀌었으면 그 사이 합친 것이라 WAL 이 줄어도 잃은 것이 없다.
+   */
+  lostWalTail(): boolean {
+    if (!this.loaded) this.load();
+    const { written } = this.state;
+    return written !== null && written.file === mainFileStamp(this.dbPath) && pendingWalBytes(this.dbPath) < written.walBytes;
+  }
+
+  /**
+   * CHECKPOINT 를 시작하기 직전에 적는다. 도중에 죽으면 본 파일이 checkpoint 때와 달라지지만, 라이브러리는 합치기 전이나 뒤의 상태로만
+   *   열므로 checkpoint 까지는 믿을 수 있다. checkpoint 가 지금 본 파일의 것이 아니면 적지 않는다.
+   */
+  markMerging(): void {
+    if (!this.loaded) this.load();
+    const { checkpoint, merging } = this.state;
+    const id = mainFileId(this.dbPath);
+    if (merging === id || checkpoint === null || checkpoint.file !== mainFileStamp(this.dbPath)) return;
+    this.state.merging = id;
     this.flush();
   }
 
@@ -101,6 +137,7 @@ export class SyncCursor {
     if (cursor === 0 && this.state.recovering === null) return;
     if (cursor > 0) this.state.checkpoint = { cursor, file };
     this.state.recovering = null;
+    this.state.merging = null;
     this.flush();
   }
 
@@ -128,14 +165,16 @@ export class SyncCursor {
   /**
    * WAL 에 있던 기록이 빠졌을 때 되돌린다 — 그 뒤의 outbox 행을 모두 다시 반영한다(반영은 여러 번 해도 같다).
    *
-   * 적어 둔 CHECKPOINT 뒤로 본 파일이 그대로일 때만 그 위치를 믿는다. 옛 버전이 그 사이 돌았거나 파일을 바꿔 놓았으면
-   *   어디까지 저장됐는지 알 수 없어 처음부터 다시 넣는다. 오래 걸려도(27만 행에 0.5~2시간) 빠진 채로 두지 않는다.
+   * 적어 둔 CHECKPOINT 뒤로 본 파일이 그대로이거나, 우리가 시작한 CHECKPOINT 가 끊겨 달라진 것(markMerging)일 때만 그 위치를 믿는다.
+   *   옛 버전이 그 사이 돌았거나 파일을 바꿔 놓았으면 어디까지 저장됐는지 알 수 없어 처음부터 다시 넣는다.
+   *   오래 걸려도(27만 행에 2~3시간) 빠진 채로 두지 않는다.
    * @returns 되돌린 위치. 파일에 적지 못했으면 null — 그대로 열면 빠진 줄 모르게 되므로 열면 안 된다.
    */
   rewindToCheckpoint(file: string | null): number | null {
     if (!this.loaded) this.load();
-    const { checkpoint } = this.state;
-    const savedUpTo = checkpoint !== null && checkpoint.file === file ? checkpoint.cursor : 0;
+    const { checkpoint, merging } = this.state;
+    const interrupted = merging !== null && merging === mainFileId(this.dbPath);
+    const savedUpTo = checkpoint !== null && (checkpoint.file === file || interrupted) ? checkpoint.cursor : 0;
     this.state.cursor = Math.min(this.state.cursor, savedUpTo);
     return this.flush() ? this.state.cursor : null;
   }
@@ -154,8 +193,8 @@ export class SyncCursor {
     return this.state.bootstrap_completed_at !== null;
   }
 
-  /** 테스트 전용 — in-memory 만 초기화 (디스크 파일 별도 정리). */
-  reset(): void {
+  /** 다음에 쓸 때 파일을 다시 읽는다 — 다른 프로세스가 그 사이 적었을 때. */
+  reload(): void {
     this.state = { ...INITIAL_STATE };
     this.loaded = false;
   }

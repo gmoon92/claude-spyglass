@@ -256,6 +256,11 @@ export async function runOutboxTick(
       // enrich 자체 throw 도 row 실패로 취급(거의 없음, 방어적).
       rowError = err;
     }
+    // 그래프 파일에 쓰지 못했으면 이 행도 뒤의 행도 행 탓이 아니다. 실패로 세지 않고, 다시 연 그래프에서 이어 간다.
+    if (client.writeFailed) {
+      firstFailureError ??= rowError;
+      break;
+    }
     outcomes.push({ row, error: rowError });
     if (rowError === null) anySuccess = true;
     else if (firstFailureError === null) firstFailureError = rowError;
@@ -296,7 +301,8 @@ export async function runOutboxTick(
   }
   // 도중에 그래프를 다시 열며 커서를 되돌렸으면(rewindToCheckpoint) 그 자리에 둔다.
   if (cursor.current === startCursor && advanceTo > startCursor) cursor.advance(advanceTo);
-  breaker.recordSuccess();
+  // 쓰기 실패로 끊긴 batch 는 성공이 아니다. 성공으로 세면 client 가 센 연속 실패가 지워져, 다시 열기를 오래 되풀이한다.
+  if (!client.writeFailed) breaker.recordSuccess();
   return { processed, error: firstFailureError };
 }
 
@@ -352,10 +358,15 @@ async function tick(): Promise<void> {
 // 싱글톤 의존이 많아 직접 테스트가 어렵다 — 본 두 헬퍼가 cursor 전진 정합성의 핵심 primitive).
 export function readOutboxBatch(db: Database, afterId: number, limit: number): OutboxRow[] {
   // dead=1 (DLQ 격리) 행은 영구 skip — 부분 인덱스 idx_kuzu_outbox_live(dead=0) 사용.
+  // 같은 이벤트의 행이 뒤에 또 있으면 건너뛴다. enrich 는 SQLite 의 지금 값을 읽어 두 행의 결과가 같다 — 밀린 것을 다시 넣을 때 열에 넷이 겹친다.
   const stmt = db.prepare(
     `SELECT id, source, event_id, op, ts
-       FROM kuzu_outbox
+       FROM kuzu_outbox AS o
       WHERE id > ? AND dead = 0
+        AND NOT EXISTS (
+          SELECT 1 FROM kuzu_outbox AS later
+           WHERE later.source = o.source AND later.event_id = o.event_id AND later.id > o.id AND later.dead = 0
+        )
       ORDER BY id ASC
       LIMIT ?`,
   );

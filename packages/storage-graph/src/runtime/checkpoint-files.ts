@@ -11,7 +11,7 @@
  * 호출자: client.ts(open·checkpoint·close), sync/worker.ts([다시 시작])
  */
 
-import { existsSync, renameSync, rmSync, statSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { getDiskFreeBytes, getDiskMinFreeBytes } from '@spyglass/storage';
 
@@ -24,8 +24,7 @@ const failedCheckpointPath = (dbPath: string): string => `${dbPath}.wal.checkpoi
 export function hasRoomToCheckpoint(dbPath: string): boolean {
   const free = getDiskFreeBytes(dirname(dbPath));
   if (free === null) return true;
-  const walBytes = fileBytes(`${dbPath}.wal`) + fileBytes(failedCheckpointPath(dbPath));
-  return free >= getDiskMinFreeBytes() + walBytes * SPACE_PER_WAL_BYTE;
+  return free >= getDiskMinFreeBytes() + pendingWalBytes(dbPath) * SPACE_PER_WAL_BYTE;
 }
 
 /**
@@ -39,17 +38,56 @@ export function lowDiskReason(dbPath: string): string | null {
 /**
  * WAL 을 끝까지 다시 적용하지 못해 열지 못했는지 — 디스크가 차서 쓰기가 끊기면 WAL 끝이 잘린다.
  * 이때만 읽을 수 있는 데까지 열어도 된다. 본 파일이 깨진 것과 가리려고 어느 파일의 오류인지까지 본다.
+ * 잘린 자리에 따라 라이브러리가 기록의 종류나 값의 형을 읽다 실패해 문구가 달라진다(실측).
  */
 export function isWalReplayFailure(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);
   return /corrupted wal file|WAL file is corrupted/i.test(message)
-    || /Reading past the end of the file \S.*\.wal(\.checkpoint)? with size/.test(message);
+    || /Reading past the end of the file \S.*\.wal(\.checkpoint)? with size/.test(message)
+    || /Assertion failed in file "[^"]*\/(storage\/wal|common\/types)\/[^"]*"/.test(message)
+    || message.includes('Trying to a create a vector with ANY type');
+}
+
+/**
+ * 끊긴 CHECKPOINT 의 일부가 본 파일에 섞여 다시 열 수 없는지.
+ * 본 파일의 기본 키 색인에 아직 끝나지 않은 행이 들어 있다. WAL 을 치우면 열리지만 그 행은 다시 넣어도 들어가지 않는다(실측) — 그대로 둔다.
+ */
+export function isHalfMergedMainFile(err: unknown, dbPath: string): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /Found duplicated primary key value/.test(message)
+    || message.includes(`Cannot open file ${dbPath}.shadow: No such file`);
+}
+
+/** resumeInterruptedCheckpoint 가 건드리는 파일과 그 사본의 이름. */
+const RESUME_FILES = ['', '.wal', '.shadow'];
+const resumeCopyPath = (dbPath: string, ext: string): string => `${dbPath}${ext}.before-resume`;
+
+/**
+ * 합칠 기록 없이 부른 CHECKPOINT 가 끊긴 상태를, 라이브러리가 스스로 이어서 끝낼 수 있게 한다.
+ *
+ * `.wal.checkpoint` 없이 `.wal` 과 `.shadow` 만 남으면 라이브러리는 열면서 `.shadow` 를 쓸모없는 파일로 보고 먼저 지운 뒤, `.wal` 의
+ *   기록대로 그 파일을 찾다가 실패한다. 한 번 열면 되살릴 수 없으므로 열기 전에 고쳐야 한다. `.wal` 을 `.wal.checkpoint` 로 바꾸면
+ *   `.shadow` 를 지우지 않고 끝까지 적용한다(실측 29개 모두 빠진 행 없음).
+ * 다른 프로세스가 열고 있지 않을 때만 부른다(file-lock.ts) — 합치는 중인 프로세스의 파일도 같은 모양이다.
+ * 바꾸기 전에 세 파일의 사본을 남긴다. 사본은 열린 것을 본 뒤 removeResumeCopies 로 지운다.
+ * @returns 이어서 끝내게 했는지. 사본을 만들지 못하면 던지고 원본은 그대로다.
+ */
+export function resumeInterruptedCheckpoint(dbPath: string): boolean {
+  if (fileBytes(dbPath) === 0 || hasFailedCheckpoint(dbPath) || fileBytes(`${dbPath}.wal`) === 0 || fileBytes(`${dbPath}.shadow`) === 0) return false;
+  // APFS 는 공간을 쓰지 않고 복제한다. 못 하는 디스크에서는 그대로 복사한다.
+  for (const ext of RESUME_FILES) copyFileSync(dbPath + ext, resumeCopyPath(dbPath, ext), constants.COPYFILE_FICLONE);
+  renameSync(`${dbPath}.wal`, failedCheckpointPath(dbPath));
+  return true;
+}
+
+export function removeResumeCopies(dbPath: string): void {
+  for (const ext of RESUME_FILES) rmSync(resumeCopyPath(dbPath, ext), { force: true });
 }
 
 /**
  * 본 파일에 다 합친 직후 끊긴 CHECKPOINT 의 WAL 때문에 열지 못했는지 — 이 그래프의 `.shadow` 는 이미 비웠는데 WAL 이 남았다.
  * 권한 거부·잠금·디스크 부족·모듈 로드 실패와 섞이지 않게 라이브러리의 문구와 파일 경로가 모두 맞고, 정말 파일이 없거나 비었을 때만 참이다.
- * 「.shadow: No such file」 은 넣지 않는다 — 합치는 도중일 수 있어, WAL 을 치우고 열면 일부 행이 기본 키 중복으로 끝내 들어가지 않았다(실측).
+ * 「.shadow: No such file」 은 넣지 않는다(isHalfMergedMainFile).
  */
 export function isInterruptedCheckpoint(err: unknown, dbPath: string): boolean {
   const message = err instanceof Error ? err.message : String(err);
@@ -79,6 +117,16 @@ export function hasWalToMerge(dbPath: string): boolean {
 /** 도중에 실패한 CHECKPOINT 가 남긴 파일이 있는지. 다시 합치기 전까지는 이 파일에만 있는 기록이 있다. */
 export function hasFailedCheckpoint(dbPath: string): boolean {
   return existsSync(failedCheckpointPath(dbPath));
+}
+
+/** WAL 에 있는 바이트 수. CHECKPOINT 가 이름을 바꿔 놓은 것도 센다 — 본 파일이 그대로인 동안은 줄지 않는다. */
+export function pendingWalBytes(dbPath: string): number {
+  return fileBytes(`${dbPath}.wal`) + fileBytes(failedCheckpointPath(dbPath));
+}
+
+/** 본 파일이 같은 파일인지 가리는 값. CHECKPOINT 는 파일을 제자리에서 고쳐 이 값이 그대로다. 파일이 없으면 null. */
+export function mainFileId(dbPath: string): number | null {
+  return statSync(dbPath, { throwIfNoEntry: false })?.ino ?? null;
 }
 
 /** 본 파일이 그 CHECKPOINT 뒤 그대로인지 가리는 값. 본 파일은 합칠 때만 바뀐다. 파일이 없으면 null. */

@@ -113,6 +113,18 @@ describe('kuzu_outbox DLQ — 독성 op 격리 (consistency-hardening P1)', () =
     expect(readOutboxBatch(db.instance, a, 500).map((r) => r.id)).toEqual([c]);
   });
 
+  it('같은 이벤트의 행이 뒤에 또 있으면 앞의 것은 건너뛴다. 뒤의 것이 격리됐으면 앞의 것을 준다', () => {
+    const first = insertOutbox(db, 'a');
+    const other = insertOutbox(db, 'b');
+    db.instance.run("INSERT INTO kuzu_outbox(source, event_id, op) VALUES ('sessions', 'b', 'insert')"); // source 가 다르면 다른 이벤트다
+    const session = other + 1;
+    db.instance.run("INSERT INTO kuzu_outbox(source, event_id, op) VALUES ('requests', 'a', 'update')");
+    const last = session + 1;
+    expect(readOutboxBatch(db.instance, 0, 500).map((r) => r.id)).toEqual([other, session, last]);
+    db.instance.run('UPDATE kuzu_outbox SET dead = 1 WHERE id = ?', [last]);
+    expect(readOutboxBatch(db.instance, 0, 500).map((r) => r.id)).toEqual([first, other, session]);
+  });
+
   it('bounded recovery — 독성 row 2개는 MAX tick 내 DLQ 되어 read set 에서 사라진다 (영구 정체 반증)', () => {
     // row1, row2 는 매 tick 실패하는 독성 op. row3 는 정상.
     const r1 = insertOutbox(db, 'poison-1');

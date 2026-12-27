@@ -38,7 +38,7 @@ afterEach(() => {
 
 describe('그래프 클라이언트 상태', () => {
   it('열기 전에는 idle', () => {
-    expect(getLadybugClientStatus()).toEqual({ state: 'idle', error: null });
+    expect(getLadybugClientStatus()).toMatchObject({ state: 'idle', error: null });
   });
 
   it('열지 못하면 failed + 사유, 첫 사유는 경고 로그로 한 번만', async () => {
@@ -63,7 +63,7 @@ describe('그래프 클라이언트 상태', () => {
       await getLadybugClient().catch(() => {});
       expect(getLadybugClientStatus().state).toBe('failed');
       closeLadybugClient();
-      expect(getLadybugClientStatus()).toEqual({ state: 'idle', error: null });
+      expect(getLadybugClientStatus()).toMatchObject({ state: 'idle', error: null });
     } finally {
       warn.mockRestore();
     }

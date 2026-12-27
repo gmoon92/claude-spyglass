@@ -534,6 +534,7 @@ describe('CHECKPOINT 도중 죽어 WAL 이 열기를 막을 때', () => {
 
   it('.shadow 에 내용이 있으면 치우지 않는다', async () => {
     const left = await leaveStuckGraph();
+    renameSync(`${left}.wal`, leftover(left)); // .wal 과 .shadow 만 있으면 다른 길로 간다(graph-recovery.test.ts)
     writeFileSync(`${left}.shadow`, 'x');
     const client = await clientOnStuckGraph();
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
@@ -542,7 +543,7 @@ describe('CHECKPOINT 도중 죽어 WAL 이 열기를 막을 때', () => {
     } finally {
       warn.mockRestore();
     }
-    expect(existsSync(`${left}.wal`)).toBe(true);
+    expect(existsSync(leftover(left))).toBe(true);
     expect(getSyncCursor().current).toBe(900);
   }, 30_000);
 
