@@ -24,7 +24,7 @@ import { SubagentRunsContext } from './use-subagent-runs';
  */
 export function ChipFlow({ turn }: { turn: Record<string, unknown> }): ReactElement {
   const flow = useMemo(() => compressFlowWithResponses(turn) as FlowItem[], [turn]);
-  const runs = useContext(SubagentRunsContext);
+  const runs = useContext(SubagentRunsContext) ?? null;
   const usage = useMemo(() => agentChipUsage(flow, runs), [flow, runs]);
   let respSeq = 0;
   return (

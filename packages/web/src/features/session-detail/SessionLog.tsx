@@ -30,6 +30,8 @@ import { useTranslation } from 'react-i18next';
 import { useColResize } from '../../components/use-col-resize';
 import { RequestTableHead, type RequestSort, type RequestSortKey } from '../../components/render/RequestTableHead';
 import { TurnRows } from './TurnRows';
+import { LOG_TABLE_COLS } from './log-table-cols';
+import { RequestRowsSkeleton } from './RequestRowsSkeleton';
 
 interface RowLike {
   id?: string | null;
@@ -43,22 +45,6 @@ interface TurnLike {
   [k: string]: unknown;
 }
 
-/**
- * 9컬럼 col 너비 SSoT — 원본 turn-views.js:1004-1009 와 byte 동치.
- * 빈 width 는 가변 컬럼(Message). col-resize 가 드래그 후 이 값을 덮어쓴다.
- */
-export const LOG_TABLE_COLS: ReadonlyArray<string | null> = [
-  '100px', // Time
-  '88px', // Action
-  '120px', // Target
-  '130px', // Model
-  null, // Message (가변)
-  '48px', // in
-  '48px', // out
-  '52px', // Cache
-  '90px', // Duration ("DURATION" uppercase 헤더가 잘리지 않는 최소폭)
-];
-
 /** 같은 머리를 다시 누르면 내림 → 오름 → 꺼짐. 다른 머리면 그 열 내림차순부터(큰 값이 먼저 — "어디서 많이 썼나"). */
 export function nextSort(cur: RequestSort | null, key: RequestSortKey): RequestSort | null {
   if (!cur || cur.key !== key) return { key, dir: 'desc' };
@@ -68,6 +54,8 @@ export function nextSort(cur: RequestSort | null, key: RequestSortKey): RequestS
 interface SessionLogProps {
   /** 활성 턴(LogPane tbody 에 행으로 렌더). 없으면 빈 tbody. */
   activeTurn?: TurnLike | null;
+  /** 턴을 아직 받지 못함 — 표 본문에 불러오는 중 행을 그린다. */
+  loading?: boolean;
   /** 턴 단위 anomaly flags(filter-result.ts turnAnomalyMap 의 활성 턴 분). */
   anomalyFlags?: Map<string, Set<string>> | null;
   showSession?: boolean;
@@ -83,6 +71,7 @@ interface SessionLogProps {
  */
 export function SessionLog({
   activeTurn = null,
+  loading = false,
   anomalyFlags = null,
   showSession = false,
   flowPane,
@@ -114,6 +103,7 @@ export function SessionLog({
             </colgroup>
             <RequestTableHead sort={sort} onSort={onSort} />
             <tbody id="turnLogBody" ref={logBodyRef as RefObject<HTMLTableSectionElement> | undefined}>
+              {loading ? <RequestRowsSkeleton /> : null}
               <TurnRows turn={activeTurn} anomalyFlags={anomalyFlags} showSession={showSession} sort={sort} />
             </tbody>
           </table>

@@ -29,6 +29,7 @@ import { Chevron } from '../../components/design-system/icons/Chevron';
 import { Info } from '../../components/design-system/icons/Info';
 import { Bolt } from '../../components/design-system/icons/Bolt';
 import { SearchBox } from '../../components/SearchBox';
+import { Skeleton } from '../../components/Skeleton';
 import { ChatRoom, SystemPinChip, SystemPinBody, type SystemUsageLike } from './ChatRoom';
 import { type MessageLike } from './llm-input-state';
 
@@ -82,6 +83,8 @@ export interface LLMInputProps {
   isLive?: boolean;
   /** 대화방 "작성 중" 신호 — 타임라인 하단에 타이핑 버블 표시(LIVE 추적 중 세션 활동 시). */
   typing?: boolean;
+  /** 아직 한 번도 받지 못함 — 머리 칩과 대화 자리에 스켈레톤을 그린다. */
+  loading?: boolean;
   /** 추적 해제 중 미확인 신규 proxy 수 — "새 요청 N ↓" 알림. 기본 0. */
   pendingNewCount?: number;
   /** "최신으로" 복귀(LIVE 추적 재개) — 헤더 알림 클릭. */
@@ -184,6 +187,7 @@ export function LLMInput(props: LLMInputProps): ReactElement {
     pendingNewCount = 0,
     onFollowLatest,
     typing = false,
+    loading = false,
   } = props;
 
   // ── 선언적 로컬 상태 ── 대화(chat) 뷰 단일화(raw 아코디언 폐기). 검색어 + system 핀 펼침만 보유.
@@ -201,7 +205,10 @@ export function LLMInput(props: LLMInputProps): ReactElement {
         <div className="llm-input-abar">
           {proxyList.length > 0 ? (
             <ProxyChip proxyList={proxyList} proxyTotal={proxyTotal} activeId={requestId} onSelect={onSelectProxy} />
+          ) : loading ? (
+            <Skeleton className="llm-input-abar-sk" width={150} />
           ) : null}
+          {loading ? <Skeleton className="llm-input-abar-sk" width={240} /> : (
           <span className="llm-input-abar-meta">
             <span className="pill" data-tip={requestId}>{t('ui:llm-input.chat.req-label', { id: requestId.slice(0, 8) || '—' })}</span>
             {/* system 칩 — req 옆 한 줄 토글 칩(seg·size·ref). 펼치면 헤더 아래 전문(SystemPinBody). */}
@@ -220,6 +227,7 @@ export function LLMInput(props: LLMInputProps): ReactElement {
               </span>
             ) : null}
           </span>
+          )}
 
           {/* 신규 알림 — 과거 요청 보는 중 새 호출 도착 시 최신 복귀 CTA. (LIVE/과거 상태 배지는 제거 — 중복·과함) */}
           {pendingNewCount > 0 ? (
@@ -269,7 +277,7 @@ export function LLMInput(props: LLMInputProps): ReactElement {
         {pinOpen && systemHash ? <SystemPinBody content={systemContent} /> : null}
       </div>
 
-      <ChatRoom messages={messages} search={search} typing={typing} conversationKey={sessionId} />
+      <ChatRoom messages={messages} search={search} typing={typing} loading={loading} conversationKey={sessionId} />
     </>
   );
 }

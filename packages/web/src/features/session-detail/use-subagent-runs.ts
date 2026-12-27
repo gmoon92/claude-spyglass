@@ -42,9 +42,10 @@ export async function fetchSessionSubagentRuns(sessionId: string, signal?: Abort
   }
 }
 
-export const SubagentRunsContext = createContext<SubagentRun[] | null>(null);
+/** undefined = 아직 답을 기다린다, null = 읽지 못했다(또는 Provider 밖). */
+export const SubagentRunsContext = createContext<SubagentRun[] | null | undefined>(null);
 
-export function useSubagentRuns(sessionId: string | null | undefined, refreshKey: number): SubagentRun[] | null {
+export function useSubagentRuns(sessionId: string | null | undefined, refreshKey: number): SubagentRun[] | null | undefined {
   const [kept, putRuns] = useKept<SubagentRun[]>(viewKey('subagent-runs', sessionId));
   // 진행 중인 요청(세션당 하나). 같은 세션을 받는 중이면 턴 수가 바뀌어도 새로 보내지 않는다 —
   //   예전엔 처음 턴이 들어올 때(0 → N) 앞 요청을 취소하고 다시 보내 한 번 열 때 두 번 나갔다(5.0.0 S1 검토).
@@ -84,5 +85,5 @@ export function useSubagentRuns(sessionId: string | null | undefined, refreshKey
     });
   }, [sessionId, refreshKey, putRuns]);
 
-  return kept ?? null;
+  return kept;
 }

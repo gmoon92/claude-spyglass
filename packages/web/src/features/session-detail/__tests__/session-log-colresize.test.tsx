@@ -17,7 +17,8 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SessionLog, LOG_TABLE_COLS } from '../SessionLog';
+import { SessionLog } from '../SessionLog';
+import { LOG_TABLE_COLS } from '../log-table-cols';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // expandCols 파생 공식 SSoT 검증용 — TurnRows 내부 로직과 동기화 유지.

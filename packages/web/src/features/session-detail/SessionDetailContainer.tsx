@@ -30,7 +30,7 @@
  * @see packages/web/assets/js/views/detail-view.js#loadSession (원본 세션 로드)
  */
 import { useTurnFocus } from './turn-focus';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/app-store';
 import { LLMInput } from '../llm-input/LLMInput';
@@ -49,6 +49,9 @@ import type { TurnRow } from './turns-fetcher';
 import { useSessionLoad, type SessionAnomalies } from './detail-view';
 import { useLlmInput, useSystemPromptLibrary, useSysLibDetail } from './use-detail-aux';
 import { SessionRequests } from './SessionRequests';
+import { SkeletonRows } from '../../components/Skeleton';
+import { useBeforePaint } from '../../lib/use-before-paint';
+import { useKept, viewKey } from '../../stores/view-store';
 
 /**
  * System 프롬프트 라이브러리 표 + 컬럼 리사이즈 결선(원본 system-prompt-library.js:107 initColResize 동치).
@@ -83,7 +86,7 @@ function SysLibPane({
   const hasRows = !!rows && rows.length > 0;
   return (
     <div id="sysLibBody" className="syslib-body" role="region" aria-label={t('ui:html.syslib-body-aria')} ref={bodyRef}>
-      <SystemPromptLibrary rows={rows} sort={sort} onSort={onSort} onOpenRow={onOpenRow} />
+      {rows ? <SystemPromptLibrary rows={rows} sort={sort} onSort={onSort} onOpenRow={onOpenRow} /> : <SkeletonRows rows={12} />}
       {hasRows ? <SysLibColResize key={`syslib-colresize-${String(hasRows)}`} tableRef={tableRef} /> : null}
     </div>
   );
@@ -135,6 +138,14 @@ export interface SessionDetailContainerProps {
   onDetailData?: (data: { turns: TurnRow[]; loading: boolean; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias }) => void;
 }
 
+/** 세션 단건 응답에서 머리와 차트가 쓰는 값. */
+interface SessionHeadValue {
+  contextSaturation: unknown;
+  title: SessionTitle;
+  alias: SessionAlias;
+}
+const NO_HEAD: SessionHeadValue = { contextSaturation: null, title: { state: 'unknown' }, alias: { session: null, project: null } };
+
 /**
  * 세션 상세 조립 컨테이너 — 탭바 + 탭별 본문(로그/LLM/SysLib).
  *  - turns 는 useSessionDetail 로 fetch·파생, anomaly 는 useSessionLoad 로 헤더 뱃지 보강.
@@ -175,16 +186,12 @@ export function SessionDetailContainer({
   // 로드된 turns 상향 보고 — BrowseLayout 차트가 동일 turns 를 재fetch 하지 않도록(중복 제거).
   //   turns/loading 변화 시에만 통지. onDetailData 는 호출처가 useCallback 으로 안정화(루프 방지).
   //   contextSaturation 은 아래 useSessionLoad 결과(세션 단건) — 도넛이 현재 컨텍스트 %를 그린다.
-  const [contextSaturation, setContextSaturation] = useState<unknown>(null);
-  // 세션 제목 = 첫 사람 입력(4.17 F31) — 같은 단건 응답에서 꺼내 머리(BrowseLayout)로 올린다.
-  const [title, setTitle] = useState<SessionTitle>({ state: 'unknown' });
-  const [alias, setAlias] = useState<SessionAlias>({ session: null, project: null });
-  useEffect(() => {
-    setContextSaturation(null); // 세션 전환 시 이전 세션 값 제거.
-    setTitle({ state: 'unknown' });
-    setAlias({ session: null, project: null });
-  }, [sessionId]);
-  useEffect(() => {
+  //   세션 제목 = 첫 사람 입력(4.17 F31)도 같은 단건 응답에서 꺼내 머리(BrowseLayout)로 올린다.
+  //   값은 세션마다 화면 저장소에 둔다 — 다시 연 세션의 제목과 컨텍스트 %가 빈 값을 거치지 않는다.
+  const [head, putHead] = useKept<SessionHeadValue>(viewKey('session-head', sessionId));
+  const { contextSaturation, title, alias } = head ?? NO_HEAD;
+  // 그리기 전에 올린다 — 그린 뒤에 올리면 머리와 차트가 빈 값으로 한 번 그려졌다가 바뀐다.
+  useBeforePaint(() => {
     onDetailData?.({ turns, loading, contextSaturation, title, alias });
   }, [turns, loading, contextSaturation, title, alias, onDetailData]);
 
@@ -211,10 +218,8 @@ export function SessionDetailContainer({
     // detail-view.ts#useSessionLoad 가 anomaly-store.setBloatedSysFor 를 이미 수행(전역 CustomEvent 폐기).
     // 헤더 뱃지 추가 결선은 store(detailAnomalies) 소유로, 본 데이터 배선 범위 밖.
     // context_saturation 만 받아 세션 도넛(onDetailData)으로 올린다(ux-clarity A5).
-    setContextSaturation(a.contextSaturation ?? null);
-    setTitle(a.title);
-    setAlias(a.alias);
-  }, []);
+    putHead({ contextSaturation: a.contextSaturation ?? null, title: a.title, alias: a.alias });
+  }, [putHead]);
   // refreshKey=턴 수 — 새 턴이 쌓이면 현재 컨텍스트 값을 다시 받는다(세션을 처음 연 시점 값에 멈추지 않게).
   useSessionLoad(sessionId, { onAnomalies, refreshKey: turns.length });
   // 서브에이전트 칩 사용량(4.17 F26) — 새 턴이 쌓이면 다시 받는다(useSessionLoad 와 같은 기준).
@@ -255,6 +260,7 @@ export function SessionDetailContainer({
               pendingNewCount={llm.pendingNewCount}
               onFollowLatest={llm.followLatest}
               typing={llm.typing}
+              loading={llm.loading}
               onRefsClick={() => setRefsModalOpen(true)}
             />
           </div>

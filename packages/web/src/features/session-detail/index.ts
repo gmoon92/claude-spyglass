@@ -10,7 +10,8 @@
  *
  * @module features/session-detail
  */
-export { SessionLog, LOG_TABLE_COLS } from './SessionLog';
+export { SessionLog } from './SessionLog';
+export { LOG_TABLE_COLS } from './log-table-cols';
 export { TurnRows } from './TurnRows';
 export { computeDetailFilterResult } from './filter-result';
 export type { DetailFilterInput, DetailFilterResult } from './filter-result';

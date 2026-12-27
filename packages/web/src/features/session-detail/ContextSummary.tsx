@@ -34,10 +34,11 @@ export function contextSummaryOf(raw: unknown): ContextSummaryValue | null {
   return { pct, used, max, stage, awaiting: c.awaiting_post_compact === true };
 }
 
-export function ContextSummary({ saturation, live }: { saturation: unknown; live: boolean }): ReactElement | null {
+export function ContextSummary({ saturation, live }: { saturation: unknown; live: boolean }): ReactElement {
   const { t } = useTranslation();
   const v = contextSummaryOf(saturation);
-  if (!v) return null;
+  // 값이 없어도 자리는 둔다 — 머리 줄이 양끝 정렬이라 이 칸이 없으면 오른쪽 단추가 왼쪽에 붙었다가 값이 올 때 옮겨 간다.
+  if (!v) return <div className="context-summary" />;
   const tone = live && v.stage === 'critical' ? 'error' : live && v.stage === 'warn' ? 'warn' : 'muted';
   return (
     <div className="context-summary" data-tone={tone}>

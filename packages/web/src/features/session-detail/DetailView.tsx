@@ -206,6 +206,7 @@ export function DetailView({
     <div id="turnUnifiedBody" ref={detailRootRef}>
       <SessionLog
         activeTurn={resolvedActiveTurn as never}
+        loading={loading}
         anomalyFlags={anomalyFlags}
         flowPane={flowPane}
         logBodyRef={logBodyRef}

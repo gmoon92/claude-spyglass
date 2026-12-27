@@ -16,7 +16,9 @@ import { RequestTableHead } from '../../components/render/RequestTableHead';
 import { RequestRow } from '../../components/render/RequestRow';
 import { useColResize } from '../../components/use-col-resize';
 import { computeDetailFilterResult } from './filter-result';
-import { LOG_TABLE_COLS } from './SessionLog';
+import { Skeleton } from '../../components/Skeleton';
+import { LOG_TABLE_COLS } from './log-table-cols';
+import { RequestRowsSkeleton } from './RequestRowsSkeleton';
 
 interface ReqLike {
   id?: string | null;
@@ -77,7 +79,9 @@ export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[
         <div className="type-filter-btns" data-tip={t('session:session-detail.requests.kbd-hint')}>
           <FilterBar dataAttr="detail-filter" active={filter} onChange={setFilter} />
         </div>
-        <span className="session-requests-count num">{t('session:session-detail.requests.count', { count: rows.length, total: all.length })}</span>
+        <span className="session-requests-count num">
+          {loading ? <Skeleton width={96} /> : t('session:session-detail.requests.count', { count: rows.length, total: all.length })}
+        </span>
       </div>
       <div className="session-requests-body">
         <table ref={tableRef} className="session-requests-table">
@@ -87,11 +91,13 @@ export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[
             ))}
           </colgroup>
           <RequestTableHead />
-          <tbody>
-            {rows.length === 0 ? (
+          <tbody aria-busy={loading || undefined}>
+            {loading ? (
+              <RequestRowsSkeleton label={t('session:session-detail.requests.loading')} />
+            ) : rows.length === 0 ? (
               <tr>
                 <td colSpan={9} className="table-empty">
-                  {loading ? t('session:session-detail.requests.loading') : t('session:session-detail.requests.empty')}
+                  {t('session:session-detail.requests.empty')}
                 </td>
               </tr>
             ) : (

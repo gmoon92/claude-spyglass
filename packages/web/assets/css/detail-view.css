@@ -131,11 +131,13 @@
 
 /* === 마찰 신호 배지(ux-clarity F2) — .chart-detail-meta 안 #detailBadges 다음 ===========
    FrictionBadges.tsx: 같은 도구 연속 실패·권한 거부. 색은 .ds-badge[data-tone="warn"] 그대로. */
+/* 기준 크기 0 — 배지가 늦게 와도 제목 줄이 두 줄로 꺾이지 않고 남은 폭 안에서 말줄임한다. */
 .detail-friction {
-  display: inline-flex;
+  display: flex;
+  flex: 1 1 0;
   align-items: center;
   gap: var(--space-1);
-  min-width: 0;
+  min-width: 7rem;
 }
 
 .detail-friction-badge {

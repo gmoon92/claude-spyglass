@@ -30,6 +30,8 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
+import { Skeleton } from '../../components/Skeleton';
+import { useBeforePaint } from '../../lib/use-before-paint';
 import { ToolIcon } from '../../components/render/badges';
 import { Chip, type ChipTone } from '../../components/design-system/chips/Chip';
 import {
@@ -106,6 +108,8 @@ export interface ChatRoomProps {
   search: string;
   /** "작성 중" 신호 — true 면 타임라인 하단에 Claude 타이핑 버블(점 애니메이션). */
   typing?: boolean;
+  /** 아직 한 번도 받지 못함 — 빈 대화 문구 대신 말풍선 자리를 그린다. */
+  loading?: boolean;
   /**
    * "보고 있는 대화"의 정체성 키(= sessionId). 이 값이 바뀌면 **신선한 진입**(세션 전환)으로 보고
    * 다음 비어있지 않은 렌더에서 최신(맨 아래)으로 강제 점프한다. 같은 키 내 messages 변동(실시간 append·
@@ -635,6 +639,17 @@ function TypingBubble(): ReactElement {
   );
 }
 
+/** 대화를 받기 전 — 타임라인을 채우는 말풍선 자리. 넘치면 타임라인이 가린다. */
+function TimelineSkeleton(): ReactElement {
+  return (
+    <div className="chat-skeleton" role="status" aria-busy="true">
+      {Array.from({ length: 10 }, (_, i) => (
+        <Skeleton key={i} variant={i % 3 === 0 ? 'block-sm' : 'block'} width={`${i % 2 ? 72 : 56}%`} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * 우측 상시 인스펙터 패널 — 선택 항목의 전문(full)/원본(raw)을 표시.
  *  - 자체 검색박스 폐기 — 헤더(a-bar) 검색(term)이 좌측 타임라인·우측 인스펙터 본문을 동시 하이라이트.
@@ -646,12 +661,14 @@ function InspectorPanel({
   mode,
   onMode,
   term,
+  loading,
 }: {
   insp: InspectorPayload | null;
   mode: 'full' | 'raw';
   onMode: (m: 'full' | 'raw') => void;
   /** 헤더 검색에서 내려온 정규화 term(좌/우 공용 하이라이트). */
   term: string;
+  loading: boolean;
 }): ReactElement {
   const { t } = useTranslation();
   const src = insp ? (mode === 'full' ? insp.text : insp.raw) : '';
@@ -660,7 +677,7 @@ function InspectorPanel({
       <div className="chat-inspector-hd">
         <span className="chat-inspector-title">
           <span className="chat-ico"><Search size={13} /></span>
-          <span className="chat-inspector-label">{insp ? insp.title : t('ui:llm-input.chat.inspector-empty')}</span>
+          <span className="chat-inspector-label">{insp ? insp.title : loading ? <Skeleton width={120} /> : t('ui:llm-input.chat.inspector-empty')}</span>
           {/* 메타 칸(종류, n번째 메시지, 크기) — 가운데점 대신 칸 나눔, 넘치면 말줄임. 토글 자리는 침범하지 않는다(5.0.0 S7). */}
           {insp ? (
             <span className="chat-inspector-meta" title={insp.meta.join(', ')}>
@@ -682,6 +699,10 @@ function InspectorPanel({
       {insp ? (
         <div className="chat-inspector-body">
           <PrivacyGuard kind="content"><Highlighted text={src} term={term} /></PrivacyGuard>
+        </div>
+      ) : loading ? (
+        <div className="chat-inspector-body chat-skeleton" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} width={`${95 - (i % 3) * 15}%`} />)}
         </div>
       ) : (
         <div className="chat-inspector-body chat-inspector-body--empty">
@@ -708,7 +729,7 @@ function readSplit(): number {
 export function ChatRoom(props: ChatRoomProps): ReactElement {
   const { t: tBase } = useTranslation();
   const t = tBase as unknown as InspectorTFunc;
-  const { messages, search, typing = false, conversationKey } = props;
+  const { messages, search, typing = false, loading = false, conversationKey } = props;
 
   const renderItems = useMemo<ChatRenderItem[]>(() => groupParallelActions(toChatModel(messages)), [messages]);
   const term = search.trim().length >= SEARCH_MIN_LEN ? search.trim().toLowerCase() : '';
@@ -717,11 +738,13 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
   const [insp, setInsp] = useState<InspectorPayload | null>(() => lastInspectablePayload(renderItems, t));
   const [inspMode, setInspMode] = useState<'full' | 'raw'>('full');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  useEffect(() => {
+  // 대화가 바뀐 렌더에서 바로 맞춘다 — effect 로 미루면 새 대화 옆에 앞 대화의 상세(처음이면 빈 안내)가 한 장면 보인다.
+  const [inspItems, setInspItems] = useState(renderItems);
+  if (inspItems !== renderItems) {
+    setInspItems(renderItems);
     setInsp(lastInspectablePayload(renderItems, t));
     setSelectedKey(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderItems]);
+  }
   const activate: ActivateFn = (item, key) => {
     setInsp(inspectorPayloadOf(item, t));
     setSelectedKey(key);
@@ -734,6 +757,8 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
   const scrolledUpRef = useRef(false);
   // 신규 카드 stagger 판정용 — 직전 렌더의 renderItems 길이(다음 렌더에서 baseCount 로 읽힘).
   const prevCountRef = useRef(0);
+  // 직전에 그린 대화 — 다른 대화로 바뀐 렌더에서는 길이를 비교하지 않는다.
+  const shownKeyRef = useRef(conversationKey);
   // 최신 점프 "예약" 플래그 — 마운트 + conversationKey(세션) 변경 시 true. 다음 비어있지 않은 렌더에서 1회 소진.
   // 빈 배열(로딩 중) 단계에서는 소진하지 않아, 세션 전환 후 실제 메시지가 도착한 프레임에 정확히 점프한다.
   const pendingJumpRef = useRef(true);
@@ -744,10 +769,12 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
   };
   // 세션(대화 정체성) 변경 = 신선한 진입 → 최신 점프 재예약. messages 는 같은 참조 유지라 renderItems effect
   // 는 이 프레임에 발화하지 않고, 새 세션 payload 가 도착해 renderItems 가 바뀌는 프레임에서 점프가 일어난다.
-  useEffect(() => {
+  // 둘 다 그리기 전에 돈다 — 맨 위가 한 장면 보였다가 맨 아래로 튀지 않게.
+  useBeforePaint(() => {
     pendingJumpRef.current = true;
   }, [conversationKey]);
-  useEffect(() => {
+  useBeforePaint(() => {
+    shownKeyRef.current = conversationKey;
     prevCountRef.current = renderItems.length; // 다음 렌더의 baseCount(신규 판정 기준) 갱신.
 
     if (pendingJumpRef.current) {
@@ -818,9 +845,8 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
     window.addEventListener('pointerup', up);
   };
 
-  // 각 아이템을 chat-reveal 래퍼로 감싼다(페이드+슬라이드 입장). 인덱스 기반 key 라 기존 아이템은
-  // DOM 이 재사용돼 애니메이션이 재생되지 않고(이미 1회 forwards 종료), 새 턴으로 끝에 append 된 아이템만
-  // 새 노드로 마운트돼 자연스럽게 등장한다 — "지금 작성된 글"을 모션으로 구분.
+  // 새 턴으로 끝에 붙은 아이템만 chat-reveal(페이드+슬라이드)로 등장한다 — "지금 작성된 글"을 모션으로 구분.
+  // 대화를 열 때 있던 아이템은 바로 보인다. 전부 투명에서 나타나면 열 때마다 화면이 깜빡인다.
   const renderInner = (ri: ChatRenderItem, i: number): ReactElement => {
     const key = `i-${i}`;
     if ((ri as ActionGroup).kind === 'action-group') {
@@ -858,14 +884,14 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
     }
   };
   // 신규(이번 갱신에 끝에 append 된) 아이템만 순차 stagger 로 등장시킨다. baseCount = 직전 렌더 길이.
-  // 인덱스 ≥ baseCount = 새 노드 → animationDelay 부여(첫 마운트(base 0)는 동시 페이드 — 거대 이력 cascade 방지).
-  const baseCount = prevCountRef.current;
+  // 인덱스 ≥ baseCount = 새 노드. 처음 열거나(base 0) 대화가 바뀐 렌더에는 새 노드가 없는 것으로 본다.
+  const baseCount = shownKeyRef.current === conversationKey ? prevCountRef.current : 0;
   const renderItem = (ri: ChatRenderItem, i: number): ReactElement => {
     const isNew = baseCount > 0 && i >= baseCount;
     const delay = isNew ? Math.min(i - baseCount, 8) * 60 : 0;
     const style = delay ? ({ animationDelay: `${delay}ms` } as CSSProperties) : undefined;
     return (
-      <div className="chat-reveal" style={style} key={`i-${i}`}>
+      <div className={isNew ? 'chat-item chat-reveal' : 'chat-item'} style={style} key={`i-${i}`}>
         {renderInner(ri, i)}
       </div>
     );
@@ -878,7 +904,9 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
         <div className="chat-main">
           <div className="chat-timeline" ref={timelineRef} onScroll={onTimelineScroll}>
             {/* system 핀은 LLMInput a-head 로 흡수됨(헤더 고정). 타임라인은 순수 대화만. */}
-            {messages.length === 0 ? (
+            {loading ? (
+              <TimelineSkeleton />
+            ) : messages.length === 0 ? (
               <p className="chat-pin-sub">{t('ui:llm-input.no-messages')}</p>
             ) : (
               renderItems.map((ri, i) => renderItem(ri, i))
@@ -905,7 +933,7 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
         />
 
         {/* 우측 — 상시 인스펙터 (헤더 검색 term 공유) */}
-        <InspectorPanel insp={insp} mode={inspMode} onMode={setInspMode} term={term} />
+        <InspectorPanel insp={insp} mode={inspMode} onMode={setInspMode} term={term} loading={loading} />
       </div>
     </div>
   );

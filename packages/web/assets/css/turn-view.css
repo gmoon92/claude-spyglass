@@ -98,7 +98,11 @@
   gap: var(--space-3);
   min-width: 0;
   width: 100%;
+  /* 리마인더·스파이크 칩이 있는 턴과 없는 턴의 줄 높이를 같게 둔다. */
+  min-height: 24px;
 }
+#fhTokIn, #fhTokOut, #fhCost { display: inline-block; min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+#fhCost { min-width: 4ch; }
 
 /* .flow-head-active — 활성 턴 메타 행.
  *   prompt 는 flex:1 + ellipsis 로 가변 폭(긴 텍스트 안전 처리), meta · extra 는 우측 고정폭.
@@ -642,9 +646,11 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
+.log-table-wrap:has(.request-row-skeleton) { overflow-y: hidden; }
 .log-table-wrap::-webkit-scrollbar { width: 8px; }
 .log-table-wrap::-webkit-scrollbar-thumb {
   background: var(--border-strong);
@@ -1158,8 +1164,11 @@
   padding: var(--space-1) 0;
   flex: 0 1 auto;
   min-height: 5rem;
+  /* 높이를 턴 수와 상관없이 고정한다 — 내용만큼만 두면 턴이 올 때, 다른 세션으로 옮길 때마다 아래 표가 움직인다. */
+  height: 40vh;
   max-height: 40vh;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
@@ -1171,6 +1180,7 @@
   border-top: 1px solid var(--line);
 }
 .turn-list .turn:first-child { border-top: 0; }
+.turn-list:has(> .turn--skeleton) { overflow: hidden; }
 .turn-list .turn.is-selected {
   background: var(--l3-raised);
   box-shadow: inset 3px 0 0 var(--brand);
@@ -1301,6 +1311,8 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
+  min-height: calc(26px + 2 * var(--space-2));
+  box-sizing: border-box;
   padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--line);
   font-size: var(--fs-small);
@@ -1308,18 +1320,19 @@
 .flow-pane > .flow-tools .icon-btn { gap: var(--space-1); }
 .flow-pane > .flow-tools .icon-btn[aria-pressed="true"] { color: var(--brand); border-color: var(--brand-line); background: var(--brand-soft); }
 .flow-pane > .flow-tools .icon-btn:disabled { opacity: .5; cursor: default; }
-.flow-pane > .flow-tools .flow-tools-meta { margin-left: auto; color: var(--text-3); font-family: var(--font-num); }
-.flow-pane > .prologue-line {
-  display: flex;
+.flow-pane > .flow-tools .flow-tools-meta { margin-left: auto; color: var(--text-3); font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.flow-tools > .prologue-line {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-2) var(--space-4) 0;
-  padding: var(--space-1) var(--space-3);
+  box-sizing: border-box;
+  height: 26px;
+  padding: 0 var(--space-1) 0 var(--space-3);
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-s);
   color: var(--text-3);
   font-size: var(--fs-small);
 }
-.flow-pane > .prologue-line .icon-btn { margin-left: auto; gap: var(--space-1); }
+.flow-tools > .prologue-line .icon-btn { gap: var(--space-1); }
 /* FlowHead 는 목록 아래, 고른 턴의 요청 표 머리 줄로 붙는다. */
 .flow-pane > .turn-list + .flow-head { border-top: 1px solid var(--border); border-bottom: 0; }

@@ -27,6 +27,29 @@ import {
   type SystemPromptResult,
 } from './detail-aux-fetcher';
 import { useSSEStore } from '../../stores/sse-store';
+import { readView, useKept, viewKey } from '../../stores/view-store';
+
+/** 세션의 요청 목록과 전체 건수. */
+interface HeldList {
+  rows: ProxyMetaRow[];
+  total: number;
+}
+/**
+ * 화면에 보이는 요청 원문. 세션마다 하나만 둔다 — 원문 하나가 수 MB 라 요청마다 두면 실시간 추적 중에 계속 쌓인다.
+ * 요청을 바꾸면 새 원문이 올 때까지 앞 원문을 그대로 보인다.
+ */
+interface HeldBody {
+  requestId: string;
+  messages: unknown[];
+  systemHash: string | null;
+  systemSize: number | null;
+  systemContent: string | null;
+  systemMeta: SystemPromptResult['meta'];
+  decodeError: string | null;
+}
+// 받기 전의 빈 값 — 렌더마다 새 배열이면 이것을 보는 파생이 매번 다시 돈다.
+const NO_PROXIES: ProxyMetaRow[] = [];
+const NO_MESSAGES: unknown[] = [];
 
 /** latest proxy 선택 — timestamp 최대(원본 list[list.length-1] 가정 + 안전 비교). */
 function pickLatest(list: ProxyMetaRow[]): ProxyMetaRow | null {
@@ -79,6 +102,8 @@ export interface UseLlmInputResult {
    * 다음 proxy 완료(새 페이로드 도착) 또는 무활동 타임아웃 시 false. 채팅 타이핑 버블 표시용.
    */
   typing: boolean;
+  /** 이 세션의 목록이나 원문을 아직 한 번도 받지 못함 — 빈 대화와 구분한다. */
+  loading: boolean;
 }
 
 /** proxyFeed 이벤트(느슨)에서 session_id 추출(서버 broadcastNewProxyRequest 가 동봉, 스키마 passthrough). */
@@ -97,18 +122,22 @@ export function useLlmInput(
   sessionId: string | null | undefined,
   enabled: boolean,
 ): UseLlmInputResult {
-  const [proxyList, setProxyList] = useState<ProxyMetaRow[]>([]);
-  const [proxyTotal, setProxyTotal] = useState(0);
+  // 목록과 원문은 화면 저장소에 둔다 — 탭이나 화면을 옮겼다 돌아와도 지난 대화가 바로 보이고, 새 값이 오면 바뀐다.
+  const listView = viewKey('llm-list', sessionId);
+  const bodyView = viewKey('llm-body', sessionId);
+  const [list, putList] = useKept<HeldList>(listView);
+  const [body, putBody] = useKept<HeldBody>(bodyView);
+  const proxyList = list?.rows ?? NO_PROXIES;
+  const proxyTotal = list?.total ?? 0;
   // SSE effect 가 "이미 목록에 있나" 를 updater 밖에서 보려는 거울(updater 안 setState 는 StrictMode 에서 두 번 돈다).
   const proxyListRef = useRef<ProxyMetaRow[]>(proxyList);
   proxyListRef.current = proxyList;
-  const [requestId, setRequestId] = useState<string>('');
-  const [systemHash, setSystemHash] = useState<string | null>(null);
-  const [systemSize, setSystemSize] = useState<number | null>(null);
-  const [systemContent, setSystemContent] = useState<string | null>(null);
-  const [systemMeta, setSystemMeta] = useState<SystemPromptResult['meta']>(null);
-  const [messages, setMessages] = useState<unknown[]>([]);
-  const [decodeError, setDecodeError] = useState<string | null>(null);
+  const proxyTotalRef = useRef(proxyTotal);
+  proxyTotalRef.current = proxyTotal;
+  // 고른 요청 — 세션 id 를 함께 두어 다른 세션으로 옮기면 앞 세션의 선택이 남지 않는다. 고르기 전에는 처음 고를 요청.
+  const [picked, setPicked] = useState<{ sessionId: typeof sessionId; id: string } | null>(null);
+  const requestId = picked && picked.sessionId === sessionId ? picked.id : (pickInitial(proxyList)?.id ?? '');
+  const pick = useCallback((id: string) => setPicked({ sessionId, id }), [sessionId]);
   // LIVE 추적: 기본 ON(진입 시 최신 따라감). 수동 selectProxy 시 OFF, followLatest 로 재개.
   const [following, setFollowing] = useState(true);
   const [pendingNewCount, setPendingNewCount] = useState(0);
@@ -136,18 +165,19 @@ export function useLlmInput(
     lastSeenProxyRef.current = null;
     lastHookRef.current = null;
     (async () => {
-      const { rows: list, total } = await fetchSessionProxyList(sessionId, controller.signal);
+      const { rows, total } = await fetchSessionProxyList(sessionId, controller.signal);
       if (controller.signal.aborted) return;
-      setProxyList(list);
-      setProxyTotal(total);
+      // 빈 답은 0건인지 실패인지 알 수 없다 — 저장하지 않아 보던 목록이 있으면 그대로 남는다.
+      if (rows.length === 0) { putList(null); return; }
+      putList({ rows, total });
       // 처음에는 원본을 읽을 수 있는 가장 최근 요청(S4). 실시간 기준점(lastSeen)은 목록의 진짜 최신으로 둔다.
-      const initial = pickInitial(list);
-      setRequestId(initial ? initial.id : '');
-      const latest = pickLatest(list);
+      const initial = pickInitial(rows);
+      if (initial) pick(initial.id);
+      const latest = pickLatest(rows);
       if (latest) lastSeenProxyRef.current = latest.id;
     })();
     return () => controller.abort();
-  }, [sessionId, enabled]);
+  }, [sessionId, enabled, putList, pick]);
 
   // 1b) SSE — 이 세션에 새 proxy 호출이 도착하면 목록 merge + (추적 중이면) 최신 자동 점프.
   useEffect(() => {
@@ -159,18 +189,17 @@ export function useLlmInput(
     const row = newest as unknown as ProxyMetaRow;
     // 목록은 오름차순 — 새 요청은 끝에 붙인다(앞에 붙이면 새 요청이 "1번째"가 되고 번호가 밀린다).
     if (!proxyListRef.current.some((r) => r.id === row.id)) {
-      setProxyList((prev) => (prev.some((r) => r.id === row.id) ? prev : [...prev, row]));
-      setProxyTotal((n) => n + 1);
+      putList({ rows: [...proxyListRef.current, row], total: proxyTotalRef.current + 1 });
     }
     // 새 proxy(완성 턴) 도착 = "작성 중" 종료 — 메시지가 도착했으니 타이핑 버블 해제.
     setTyping(false);
     if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
     if (following) {
-      setRequestId(row.id); // 자동 점프(idempotent — 동일 id 면 재fetch effect 무시)
+      pick(row.id); // 자동 점프(idempotent — 동일 id 면 재fetch effect 무시)
     } else {
       setPendingNewCount((c) => c + 1);
     }
-  }, [proxyFeed, enabled, sessionId, following]);
+  }, [proxyFeed, enabled, sessionId, following, putList, pick]);
 
   // 1c) hook 활동 → "작성 중"(A안 휴리스틱). LIVE 추적 중 이 세션의 새 new_request 가 오면 다음 턴 생성
   //     중으로 보고 typing on, 무활동 7s 후 자동 해제(마지막 턴 대비). proxy 완료(1b)가 즉시 해제 우선.
@@ -197,15 +226,15 @@ export function useLlmInput(
       const missed = rows.filter((r) => !known.has(r.id));
       if (missed.length === 0) return;
       const at = (r: ProxyMetaRow) => Number((r as { timestamp?: unknown }).timestamp ?? 0);
-      setProxyList([...proxyListRef.current, ...missed].sort((a, b) => at(a) - at(b)));
-      setProxyTotal((n) => Math.max(n, total));
+      putList({ rows: [...proxyListRef.current, ...missed].sort((a, b) => at(a) - at(b)), total: Math.max(proxyTotalRef.current, total) });
       const latest = pickLatest(rows);
       if (latest) lastSeenProxyRef.current = latest.id;
-      if (following) setRequestId((id) => pickInitial(rows)?.id ?? id);
+      const initial = pickInitial(rows);
+      if (following) { if (initial) pick(initial.id); }
       else setPendingNewCount((c) => c + missed.length);
     });
     return () => controller.abort();
-  }, [resyncs, enabled, sessionId, following]);
+  }, [resyncs, enabled, sessionId, following, putList, pick]);
 
   // 언마운트 시 타이머 정리.
   useEffect(() => () => {
@@ -214,61 +243,56 @@ export function useLlmInput(
 
   // 2) 선택 proxy 의 messages + system 본문 fetch(원본 renderLlmInput 2단계).
   useEffect(() => {
-    if (!enabled || !requestId) {
-      setMessages([]);
-      setSystemHash(null);
-      setSystemSize(null);
-      setSystemContent(null);
-      setSystemMeta(null);
-      setDecodeError(null);
-      return;
-    }
+    if (!enabled || !requestId) return;
     const controller = new AbortController();
     (async () => {
       const m = await fetchProxyMessages(requestId, controller.signal);
       if (controller.signal.aborted) return;
-      setMessages(m.messages);
-      setSystemHash(m.systemHash);
-      setSystemSize(m.systemSize);
-      setDecodeError(m.decodeError);
-      if (m.systemHash) {
-        const sys = await fetchSystemPrompt(m.systemHash, controller.signal);
-        if (controller.signal.aborted) return;
-        setSystemContent(sys.content);
-        setSystemMeta(sys.meta);
-      } else {
-        setSystemContent(null);
-        setSystemMeta(null);
-      }
+      const held = readView(bodyView)?.value as HeldBody | undefined;
+      const empty = m.messages.length === 0 && !m.systemHash && !m.decodeError;
+      if (empty && held?.requestId === requestId) return; // 같은 요청을 다시 읽다 실패 — 보던 원문을 둔다
+      // 시스템 프롬프트가 앞 요청과 같으면 본문을 이어 쓴다 — 요청이 바뀔 때마다 비었다가 다시 차지 않게.
+      const same = m.systemHash !== null && held?.systemHash === m.systemHash ? held : null;
+      const next: HeldBody = {
+        requestId,
+        messages: m.messages,
+        systemHash: m.systemHash,
+        systemSize: m.systemSize,
+        systemContent: same?.systemContent ?? null,
+        systemMeta: same?.systemMeta ?? null,
+        decodeError: m.decodeError,
+      };
+      putBody(next);
+      if (!m.systemHash) return;
+      const sys = await fetchSystemPrompt(m.systemHash, controller.signal);
+      if (controller.signal.aborted || (sys.content === null && sys.meta === null)) return;
+      putBody({ ...next, systemContent: sys.content, systemMeta: sys.meta });
     })();
     return () => controller.abort();
-  }, [requestId, enabled]);
+  }, [requestId, enabled, bodyView, putBody]);
 
   // 수동 선택 — LIVE 추적 해제(사용자가 과거 proxy 를 보는 중엔 자동 점프 금지).
   const selectProxy = useCallback((id: string) => {
-    setRequestId(id);
+    pick(id);
     setFollowing(false);
-  }, []);
+  }, [pick]);
 
   // 최신으로 복귀 — 추적 재개 + pending 리셋 + 최신 proxy 선택.
   const followLatest = useCallback(() => {
     setFollowing(true);
     setPendingNewCount(0);
-    setProxyList((list) => {
-      const target = pickInitial(list);
-      if (target) setRequestId(target.id);
-      return list;
-    });
-  }, []);
+    const target = pickInitial(proxyListRef.current);
+    if (target) pick(target.id);
+  }, [pick]);
 
   return {
     requestId,
-    systemHash,
-    systemSize,
-    systemContent,
-    systemMeta,
-    messages,
-    decodeError,
+    systemHash: body?.systemHash ?? null,
+    systemSize: body?.systemSize ?? null,
+    systemContent: body?.systemContent ?? null,
+    systemMeta: body?.systemMeta ?? null,
+    messages: body?.messages ?? NO_MESSAGES,
+    decodeError: body?.decodeError ?? null,
     proxyList,
     proxyTotal,
     selectProxy,
@@ -276,12 +300,13 @@ export function useLlmInput(
     pendingNewCount,
     followLatest,
     typing,
+    loading: !!sessionId && (list === undefined || (requestId !== '' && !body)),
   };
 }
 
 /** useSystemPromptLibrary 반환. */
 export interface UseSystemPromptLibraryResult {
-  /** null = 아직 로드 안 됨(빈 상태 vs 로딩 구분은 컴포넌트가 rows===null 로 처리). */
+  /** null = 아직 받지 못함(스켈레톤), 빈 배열 = 없거나 읽지 못함. */
   rows: SysLibRowRaw[] | null;
 }
 
@@ -290,7 +315,7 @@ export interface UseSystemPromptLibraryResult {
  * 원본 loadSystemPromptLibrary: 서버 정렬 1회 + 클라이언트 재정렬(정렬은 SystemPromptLibrary 소유).
  */
 export function useSystemPromptLibrary(enabled: boolean): UseSystemPromptLibraryResult {
-  const [rows, setRows] = useState<SysLibRowRaw[] | null>(null);
+  const [kept, putRows] = useKept<SysLibRowRaw[]>(viewKey('syslib'));
 
   useEffect(() => {
     if (!enabled) return;
@@ -298,12 +323,12 @@ export function useSystemPromptLibrary(enabled: boolean): UseSystemPromptLibrary
     (async () => {
       const list = await fetchSystemPromptLibrary(controller.signal);
       if (controller.signal.aborted) return;
-      setRows(list);
+      putRows(list.length > 0 ? list : null); // 빈 답은 실패일 수도 있다 — 보던 표가 있으면 그대로 둔다
     })();
     return () => controller.abort();
-  }, [enabled]);
+  }, [enabled, putRows]);
 
-  return useMemo(() => ({ rows }), [rows]);
+  return useMemo(() => ({ rows: kept === undefined ? null : (kept ?? []) }), [kept]);
 }
 
 /** 행 클릭으로 연 본문 상세(원본 showDetailModal 의 fetch+표시 상태). */

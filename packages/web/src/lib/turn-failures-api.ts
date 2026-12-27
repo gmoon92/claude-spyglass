@@ -74,8 +74,8 @@ export async function fetchTurnFailures(sessionId: string, signal?: AbortSignal)
   }
 }
 
-/** 세션이 바뀔 때마다 한 번 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. */
-export function useTurnFailures(sessionId: string | null | undefined): TurnFailures | null {
+/** 세션이 바뀔 때마다 한 번 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. 답을 기다리는 동안은 undefined, 못 읽었으면 null. */
+export function useTurnFailures(sessionId: string | null | undefined): TurnFailures | null | undefined {
   const [data, putData] = useKept<TurnFailures>(viewKey('turn-failures', sessionId));
   useEffect(() => {
     if (!sessionId) return;
@@ -85,5 +85,5 @@ export function useTurnFailures(sessionId: string | null | undefined): TurnFailu
     });
     return () => ctrl.abort();
   }, [sessionId, putData]);
-  return data ?? null;
+  return data;
 }

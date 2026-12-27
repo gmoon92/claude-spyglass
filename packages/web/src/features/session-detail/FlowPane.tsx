@@ -23,12 +23,13 @@
  *
  * @module features/session-detail/FlowPane
  */
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TurnSpikeSummary } from '../../components/render/anomaly-badges';
 import { AsOf } from '../../components/AsOf';
 import { turnsView } from './use-session-detail';
-import { SkeletonRows } from '../../components/Skeleton';
+import { Skeleton } from '../../components/Skeleton';
+import { SubagentRunsContext } from './use-subagent-runs';
 import { FlowHead } from './FlowHead';
 import { TurnList } from './TurnList';
 import { FlowTools, PrologueLine } from './FlowTools';
@@ -75,6 +76,45 @@ interface FlowPaneProps {
   chipRefs: ChipJumpRefs;
 }
 
+/** 턴은 왔는데 행에 붙는 표시(실패·놓침·서브에이전트 사용량)가 아직이면 이만큼까지만 기다린다. */
+export const MARKS_WAIT_MS = 400;
+/** 목록 높이 상한(40vh)을 채우는 스켈레톤 줄 수 — 넘치는 줄은 목록이 가린다. */
+const SKELETON_TURNS = 8;
+const NO_ROWS: TurnLike[] = [];
+
+/**
+ * 턴 행을 그려도 되는지. 행을 먼저 그리고 표시가 뒤늦게 붙으면 그 아래 행이 모두 밀리므로, 처음 받는 세션은
+ * 표시까지 온 뒤(늦으면 MARKS_WAIT_MS 뒤) 한 번에 그린다. 지난 값이 있는 세션과 한 번 그린 세션은 기다리지 않는다.
+ */
+function useRowsReady(sessionId: string | null, loading: boolean, marksKnown: boolean): boolean {
+  const [seen, setSeen] = useState({ sessionId, shown: !loading });
+  if (seen.sessionId !== sessionId) setSeen({ sessionId, shown: !loading });
+  const waiting = !loading && !seen.shown;
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => setSeen({ sessionId, shown: true }), marksKnown ? 0 : MARKS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, marksKnown, sessionId]);
+  return !loading && (seen.shown || marksKnown);
+}
+
+/** 턴 행과 같은 격자의 자리 — 번호·시각 칸과 입력·칩 두 줄. */
+function TurnListSkeleton(): ReactElement {
+  return (
+    <>
+      {Array.from({ length: SKELETON_TURNS }, (_, i) => (
+        <li key={i} className="turn turn--skeleton" aria-hidden="true">
+          <Skeleton width={32} />
+          <div className="turn-body">
+            <Skeleton variant="line-lg" width={`${70 - (i % 3) * 12}%`} />
+            <Skeleton width={`${45 - (i % 2) * 15}%`} />
+          </div>
+        </li>
+      ))}
+    </>
+  );
+}
+
 /**
  * flow-pane 조립체. SessionLog 의 flowPane prop 으로 주입된다.
  */
@@ -107,9 +147,11 @@ export function FlowPane({
   useEffect(() => installChipDelegation(flowRef.current, chipRefs), [chipRefs]);
   // 고른 턴이 목록의 보이지 않는 곳에 있으면 목록만 스크롤해 보이게 한다(큰 세션에서 근거 턴·가장 큰 턴으로 열 때).
   const listRef = useRef<HTMLOListElement | null>(null);
-  useKeepActiveTurnVisible(listRef, activeTurnId);
   const failures = useTurnFailures(sessionId);
   const misses = useTurnMisses(sessionId);
+  const runs = useContext(SubagentRunsContext);
+  const rowsReady = useRowsReady(sessionId, loading, failures !== undefined && misses !== undefined && runs !== undefined);
+  useKeepActiveTurnVisible(listRef, rowsReady ? activeTurnId : null);
   // [사람 입력만] — 화면 안 상태(새 설정 키 없음). 세션을 바꿔도 켠 채로 둔다(같은 눈으로 다른 세션을 훑는다).
   const [humanOnly, setHumanOnly] = useState(false);
 
@@ -117,7 +159,6 @@ export function FlowPane({
     <>
       {activeTurn ? <SystemReminderChip turnIndex={activeTurn.turn_index} reminders={activeReminders} /> : null}
       {activeTurn ? <TurnSpikeSummary agentSpike={agentSpike} samples={spikeSamples} /> : null}
-      {old ? <AsOf view={turnsView(sessionId)} /> : null}
     </>
   );
 
@@ -129,12 +170,14 @@ export function FlowPane({
         aria-label={t('session:session-detail.turn-views.prologue-aria')}
         data-region="flow"
       >
-        <FlowTools turns={turns} humanOnly={humanOnly} onToggleHumanOnly={() => setHumanOnly((v) => !v)} />
-        <PrologueLine prologue={prologue as never} onShowRequests={onShowRequests} />
-        <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={loading || undefined}>
-          {loading ? <li className="turn-list-loading"><SkeletonRows rows={4} /></li> : null}
+        <FlowTools turns={turns} loading={loading} humanOnly={humanOnly} onToggleHumanOnly={() => setHumanOnly((v) => !v)}>
+          <PrologueLine prologue={prologue as never} onShowRequests={onShowRequests} />
+          {old ? <AsOf view={turnsView(sessionId)} /> : null}
+        </FlowTools>
+        <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={!rowsReady || undefined}>
+          {rowsReady ? null : <TurnListSkeleton />}
           <TurnList
-            turns={turns}
+            turns={rowsReady ? turns : NO_ROWS}
             activeTurnId={activeTurnId}
             failures={failures}
             misses={misses}

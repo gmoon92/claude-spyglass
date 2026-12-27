@@ -1,0 +1,217 @@
+/**
+ * steady-frame.test.tsx — 세션 상세의 틀은 그대로 두고 값만 바뀌는지
+ *
+ * 왜: 세션이나 탭을 열 때마다 줄이 생기고 목록이 늘어나며 아래 표가 밀렸고, 한 번 본 원본 탭도 비었다가 다시 찼다.
+ * 여기서는 (1) 받는 중과 받은 뒤의 바깥 구조가 같은지 (2) 다시 열었을 때 답이 오기 전에도 지난 값이 보이는지
+ * (3) 행에 붙는 표시가 행보다 늦게 와서 아래 행을 밀지 않는지를 본다. 실제 이동량은 브라우저에서 따로 잰다.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { ensureDom } from '../../../test-support/ensure-dom';
+import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
+import { LLMInput } from '../../llm-input/LLMInput';
+import { ContextSummary } from '../ContextSummary';
+import { FlowPane, MARKS_WAIT_MS } from '../FlowPane';
+import { SessionLog } from '../SessionLog';
+import { SessionRequests } from '../SessionRequests';
+import { useLlmInput, useSystemPromptLibrary } from '../use-detail-aux';
+
+ensureDom();
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// jsdom 에는 요소 scrollTo 가 없다.
+HTMLElement.prototype.scrollTo ??= () => undefined;
+
+const realFetch = globalThis.fetch;
+let container: HTMLElement;
+let root: Root;
+
+/** 주소 조각마다 답을 손으로 풀어 준다 — 풀기 전까지 응답이 오지 않은 상태다. */
+let answers: Map<string, (body: unknown, status?: number) => void>;
+const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
+};
+async function answer(part: string, body: unknown, status?: number): Promise<void> {
+  const key = [...answers.keys()].reverse().find((k) => k.includes(part));
+  if (!key) throw new Error(`요청이 없다: ${part}`);
+  answers.get(key)!(body, status);
+  answers.delete(key);
+  await flush();
+}
+
+const render = async (el: ReactElement): Promise<void> => {
+  await act(async () => { root.render(el); });
+  await flush();
+};
+const reopen = async (el: ReactElement): Promise<void> => {
+  act(() => root.unmount());
+  root = createRoot(container);
+  await render(el);
+};
+
+beforeEach(() => {
+  useSSEStore.setState({ ...initialSSEState, feed: [], proxyFeed: [], sessions: [] });
+  answers = new Map();
+  let n = 0;
+  globalThis.fetch = vi.fn((url: unknown) => new Promise<Response>((resolve) => {
+    n += 1;
+    answers.set(`${n} ${String(url)}`, (body, status) => resolve(json(body, status)));
+  })) as unknown as typeof fetch;
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  globalThis.fetch = realFetch;
+  vi.useRealTimers();
+});
+
+const chipRefs = { logBodyRef: { current: null }, detailRootRef: { current: null } };
+const turns = [
+  { turn_id: 't1', turn_index: 1, prompt: { preview: 'one' }, items: [] },
+  { turn_id: 't2', turn_index: 2, prompt: { preview: 'two' }, items: [] },
+];
+const prologue = [{ id: 'p1', type: 'tool_call', tool_name: 'Read' }];
+const flow = (loading: boolean, sessionId = 's1'): ReactElement => (
+  <FlowPane
+    sessionId={sessionId} turns={loading ? [] : turns} loading={loading} activeTurnId={loading ? null : 't2'}
+    sessionTotalTokens={0} prologue={loading ? null : prologue} chipRefs={chipRefs}
+  />
+);
+/** 바깥 틀 — flow-pane 바로 아래 줄들. */
+const frame = (): string[] => [...container.querySelector('.flow-pane')!.children].map((c) => `${c.tagName}.${c.classList[0]}`);
+const rows = (): number => container.querySelectorAll('li[data-turn]').length;
+
+describe('흐름 탭', () => {
+  it('받는 중과 받은 뒤의 줄 구성이 같다 — 첫 입력 전 도구가 있어도 줄이 늘지 않는다', async () => {
+    await render(flow(true));
+    const before = frame();
+    expect(container.querySelectorAll('.turn--skeleton').length).toBeGreaterThan(0);
+    await render(flow(false));
+    expect(frame()).toEqual(before);
+    expect(container.querySelector('.flow-tools .prologue-line')).not.toBeNull();
+  });
+
+  it('행에 붙는 표시가 오기 전에는 스켈레톤을 두고, 오면 행과 함께 한 번에 그린다', async () => {
+    await render(flow(true));
+    await render(flow(false));
+    expect(rows()).toBe(0);
+    await answer('/api/friction', { success: true, data: { repeated_failures: [] } });
+    await answer('/misses', {}, 404);
+    expect(rows()).toBe(2);
+    expect(container.querySelector('.turn--skeleton')).toBeNull();
+  });
+
+  it('표시가 늦으면 정한 시간까지만 기다린다', async () => {
+    vi.useFakeTimers();
+    await render(flow(true));
+    await render(flow(false));
+    act(() => { vi.advanceTimersByTime(MARKS_WAIT_MS - 1); });
+    expect(rows()).toBe(0);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(rows()).toBe(2);
+  });
+
+  it('지난 턴이 있는 세션은 표시를 기다리지 않고 바로 그린다', async () => {
+    await render(flow(true, 'a'));
+    await render(flow(false, 'b'));
+    expect(rows()).toBe(2);
+  });
+
+  it('요청 표는 받는 중에도 머리와 열이 같고 본문만 스켈레톤이다', async () => {
+    await render(<SessionLog loading />);
+    const cols = container.querySelectorAll('col').length;
+    expect(container.querySelectorAll('thead th').length).toBe(cols);
+    expect(container.querySelector('.request-row-skeleton')!.children.length).toBe(cols);
+    await render(<SessionLog activeTurn={turns[0]} />);
+    expect(container.querySelector('.request-row-skeleton')).toBeNull();
+    expect(container.querySelectorAll('col').length).toBe(cols);
+  });
+});
+
+describe('요청 탭·컨텍스트 머리', () => {
+  it('받는 중에는 스켈레톤 행, 정말 없을 때만 빈 문구', async () => {
+    await render(<SessionRequests turns={[]} prologue={[]} loading />);
+    expect(container.querySelector('.request-row-skeleton')).not.toBeNull();
+    expect(container.querySelector('.table-empty')).toBeNull();
+    await render(<SessionRequests turns={[]} prologue={[]} loading={false} />);
+    expect(container.querySelector('.request-row-skeleton')).toBeNull();
+    expect(container.querySelector('.table-empty')).not.toBeNull();
+  });
+
+  it('컨텍스트 값이 없어도 자리는 남는다', async () => {
+    await render(<ContextSummary saturation={null} live />);
+    expect(container.querySelector('.context-summary')).not.toBeNull();
+    expect(container.textContent).toBe('');
+  });
+});
+
+describe('원본 탭', () => {
+  let api: ReturnType<typeof useLlmInput>;
+  function Llm({ sid }: { sid: string }): ReactElement {
+    api = useLlmInput(sid, true);
+    return (
+      <LLMInput
+        sessionId={sid} requestId={api.requestId} messages={api.messages as never} loading={api.loading}
+        proxyList={api.proxyList as never} systemHash={api.systemHash} systemContent={api.systemContent}
+      />
+    );
+  }
+  const list = (...ids: string[]) => ({ data: ids.map((id, i) => ({ id, timestamp: i + 1 })), meta: { session_total: ids.length } });
+  const body = (text: string) => ({ data: { system_hash: null, messages: [{ role: 'user', content: text }] } });
+  const openFirst = async (): Promise<void> => {
+    await render(<Llm sid="s1" />);
+    await answer('session_id=s1', list('a', 'b'));
+    await answer('/b/messages', body('hello-b'));
+  };
+
+  it('처음에는 빈 대화 문구가 아니라 말풍선 자리를 보이고, 목록과 원문이 다 와야 걷는다', async () => {
+    await render(<Llm sid="s1" />);
+    expect(container.querySelector('.chat-timeline .chat-skeleton')).not.toBeNull();
+    expect(container.querySelector('.chat-pin-sub')).toBeNull();
+    await answer('session_id=s1', list('a', 'b'));
+    expect(container.querySelector('.chat-timeline .chat-skeleton')).not.toBeNull();
+    await answer('/b/messages', body('hello-b'));
+    expect(container.querySelector('.chat-skeleton')).toBeNull();
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-b');
+  });
+
+  it('다시 열면 답이 오기 전에 지난 대화가 보이고, 나타나는 움직임이 없다', async () => {
+    await openFirst();
+    await reopen(<Llm sid="s1" />);
+    expect(api.loading).toBe(false);
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-b');
+    expect(container.querySelector('.chat-reveal')).toBeNull();
+  });
+
+  it('다시 읽기가 실패해도 보던 목록과 원문이 남는다', async () => {
+    await openFirst();
+    await reopen(<Llm sid="s1" />);
+    await answer('/b/messages', {}, 500);
+    await answer('session_id=s1', {}, 500);
+    expect(api.proxyList).toHaveLength(2);
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-b');
+  });
+
+  it('처음 보는 다른 세션으로 옮기면 앞 세션의 대화와 선택이 남지 않는다', async () => {
+    await openFirst();
+    await render(<Llm sid="s2" />);
+    expect(api.loading).toBe(true);
+    expect(api.requestId).toBe('');
+    expect(container.textContent).not.toContain('hello-b');
+  });
+
+  it('시스템 프롬프트 라이브러리도 다시 열면 지난 표가 바로 있다', async () => {
+    let lib: ReturnType<typeof useSystemPromptLibrary>;
+    function Lib(): null { lib = useSystemPromptLibrary(true); return null; }
+    await render(<Lib />);
+    expect(lib!.rows).toBeNull();
+    await answer('/api/system-prompts', { data: [{ hash: 'h1' }] });
+    await reopen(<Lib />);
+    expect(lib!.rows).toHaveLength(1);
+  });
+});

@@ -26,8 +26,11 @@ export function isPendingTurn(misses: TurnMisses, startedAt: unknown): boolean {
   return typeof startedAt === 'number' && Number.isFinite(startedAt) && startedAt > misses.judgedTo;
 }
 
-/** 세션이 바뀔 때마다 신선한 값을 받을 때까지 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. */
-export function useTurnMisses(sessionId: string | null | undefined): TurnMisses | null {
+/**
+ * 세션이 바뀔 때마다 신선한 값을 받을 때까지 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다.
+ * 첫 답을 기다리는 동안은 undefined, 답은 왔지만 값이 없으면(계산 중·실패) null.
+ */
+export function useTurnMisses(sessionId: string | null | undefined): TurnMisses | null | undefined {
   const [data, putData] = useKept<TurnMisses>(viewKey('turn-misses', sessionId));
   useEffect(() => {
     if (!sessionId) return;
@@ -36,12 +39,13 @@ export function useTurnMisses(sessionId: string | null | undefined): TurnMisses 
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async (): Promise<void> => {
       const read = await fetchSessionMisses(sessionId, ctrl.signal);
-      if (ctrl.signal.aborted || read.kind === 'unavailable' || read.kind === 'unreadable') return;
-      if (read.kind === 'ready') putData({ byTurn: missesByTurn(read.data), judgedTo: read.data.judged_to });
+      if (ctrl.signal.aborted) return;
+      putData(read.kind === 'ready' ? { byTurn: missesByTurn(read.data), judgedTo: read.data.judged_to } : null);
+      if (read.kind === 'unavailable' || read.kind === 'unreadable') return;
       if (read.retryAfterMs !== undefined && Date.now() - started < COMPUTING_GIVE_UP_MS) timer = setTimeout(() => void load(), read.retryAfterMs);
     };
     void load();
     return () => { ctrl.abort(); clearTimeout(timer); };
   }, [sessionId, putData]);
-  return data ?? null;
+  return data;
 }

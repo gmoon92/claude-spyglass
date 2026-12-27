@@ -177,6 +177,8 @@
   padding: var(--space-2) var(--space-3);
   flex-wrap: wrap;
 }
+/* 칩 자리 — 칩과 같은 높이라 값이 와도 머리 줄이 그대로다. */
+.llm-input-abar-sk { height: 22px; }
 .llm-input-abar-spacer { flex: 1; min-width: var(--space-3); }
 
 /* proxy 칩 — 현재 선택 요약 + 투명 native select(클릭 시 214건 드롭다운). */

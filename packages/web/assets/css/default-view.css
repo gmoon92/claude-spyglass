@@ -590,10 +590,11 @@ canvas { display: block; }
 .session-title .detail-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-title .is-auto { color: var(--text-3); font-weight: 500; }
 .session-status { flex: 0 0 auto; }
-.fact-strip { display: grid; grid-template-columns: repeat(6, minmax(0, auto)); justify-content: start; gap: var(--space-2) var(--space-5); margin: 0; }
+/* 열 너비 고정 — 값이 '—' 에서 바뀔 때 뒤 칸이 옆으로 밀리지 않게. 모델·시작·턴·사용량·캐시·세션 ID 순. */
+.fact-strip { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 10rem) repeat(3, minmax(0, 6.5rem)) minmax(0, 8rem); justify-content: start; gap: var(--space-2) var(--space-5); margin: 0; }
 .fact-strip .fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fact-strip dt { font-size: var(--text-small); color: var(--text-3); white-space: nowrap; }
-.fact-strip dd { margin: 0; font-size: var(--text-body); color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fact-strip dd { height: 24px; line-height: 24px; margin: 0; font-size: var(--text-body); color: var(--text-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fact-strip .num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 .fact-none { color: var(--text-4); }
 .id-copy {
@@ -638,9 +639,12 @@ canvas { display: block; }
 .session-requests { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .session-requests-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
 .session-requests-count { font-size: var(--text-meta); color: var(--text-3); }
+.session-requests-tools { min-height: 24px; }
+.session-requests-count { font-variant-numeric: tabular-nums; }
 .session-requests-body { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.session-requests-body:has(.request-row-skeleton) { overflow: hidden; }
 /* 요청 표를 처음 받는 동안의 줄 — 최종 행과 같은 높이. */
-.feed-skeleton-row td { height: 38px; padding: 0 12px; box-sizing: border-box; }
+.feed-skeleton-row td, .request-row-skeleton td { height: 38px; padding: 0 12px; box-sizing: border-box; }
 .session-requests-table { width: 100%; table-layout: fixed; }
 
 /* [원본] 탭 아래 시스템 프롬프트 라이브러리(S25). */
@@ -648,7 +652,7 @@ canvas { display: block; }
    남는 높이만 받아 0 이 됐다(llm-input-chat.css .llm-input-body:has(.chat-room)). 그래서
    대화 원문 = 칸 높이에서 [라이브러리에서 보기] 줄(44px)을 뺀 만큼 고정, 그 줄과 라이브러리 표는 아래로 이어져 칸이 스크롤한다.
    1080 이하는 대화가 자기 높이로 흐르므로(llm-input-chat.css) 줄어들지만 않게 한다. */
-#detailLlmInputView { overflow-y: auto; }
+#detailLlmInputView { overflow-y: auto; scrollbar-gutter: stable; }
 #detailLlmInputView > .llm-input-body,
 #detailLlmInputView > .detail-syslib { flex: 0 0 auto; }
 @media (min-width: 1081px) {
