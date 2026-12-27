@@ -109,7 +109,12 @@ function rangeClause(col: string, fromTs?: number, toTs?: number): { sql: string
 }
 
 /** 집계의 원래 행 — 호출 목록은 toCalls 가 만든다. */
-interface UsageRows { proxy: ProxyRow[]; hooks: HookRow[] }
+interface UsageRows {
+  proxy: ProxyRow[];
+  hooks: HookRow[];
+  /** 훅 행의 번호 가운데 프록시 기록이 있는 것 — 묻는 기간마다 다시 찾지 않게 행과 함께 들고 있는다. */
+  proxiedIds: Set<string>;
+}
 
 /**
  * 기간 안의 프록시 행과 훅 행.
@@ -135,7 +140,8 @@ function scanRows(db: Database, fromTs?: number, toTs?: number): UsageRows {
         WHERE event_type IN ('tool', 'assistant_response') AND ${hr.sql}
         ORDER BY ${order}
       `).all(...hr.params) as HookRow[];
-  return { proxy: proxyRows, hooks: [...hot, ...archivedHookRows(db, { fromTs, toTs })] };
+  const hooks = [...hot, ...archivedHookRows(db, { fromTs, toTs })];
+  return { proxy: proxyRows, hooks, proxiedIds: findProxiedIds(db, hooks) };
 }
 
 /**
@@ -158,7 +164,8 @@ function scanSessionCalls(db: Database, sessionIds: string[]): UsageCall[] {
     WHERE session_id IN (SELECT value FROM json_each(?)) AND event_type IN ('tool', 'assistant_response')
     ORDER BY rowid
   `).all(JSON.stringify(sessionIds)) as HookRow[];
-  return toCalls(db, proxyRows, [...hot, ...archivedHookRows(db, { sessionIds })]);
+  const hooks = [...hot, ...archivedHookRows(db, { sessionIds })];
+  return toCalls({ proxy: proxyRows, hooks, proxiedIds: findProxiedIds(db, hooks) });
 }
 
 function archivedHookRows(db: Database, opts: Parameters<typeof loadArchivedRequestRows>[1]): HookRow[] {
@@ -167,12 +174,12 @@ function archivedHookRows(db: Database, opts: Parameters<typeof loadArchivedRequ
 }
 
 /** 프록시 행 + 프록시 기록이 없는 훅 응답(중복 제거) → 호출 목록, 시각 오름차순. */
-function toCalls(db: Database, proxyRows: ProxyRow[], hookRows: HookRow[]): UsageCall[] {
+function toCalls(rows: UsageRows): UsageCall[] {
   const calls: UsageCall[] = [];
-  for (const r of proxyRows) {
+  for (const r of rows.proxy) {
     calls.push({ sessionId: r.session_id, timestamp: r.timestamp, model: r.model, input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr, estimated: false });
   }
-  for (const r of withoutProxied(db, proxyRows, dedupeHookRows(hookRows))) {
+  for (const r of withoutProxied(rows, dedupeHookRows(rows.hooks))) {
     calls.push({
       sessionId: r.session_id,
       timestamp: r.timestamp,
@@ -188,18 +195,25 @@ function toCalls(db: Database, proxyRows: ProxyRow[], hookRows: HookRow[]): Usag
 }
 
 /**
- * 프록시 기록이 없는 훅 응답만 남긴다. 번호는 기간과 상관없이 프록시 기록 전체에서 찾는다 — 프록시 행은 훅 행보다 먼저 찍혀,
- * 기간이 그 사이에서 시작하면 묻는 기간의 행만으로는 거치지 않은 호출로 보인다.
- * 훅끼리의 중복을 먼저 없앤 목록을 받는다(프록시와 번호가 같은 훅 행도 번호 없는 행의 짝이 된다).
+ * 훅 행의 번호를 기간과 상관없이 프록시 기록 전체에서 찾는다 — 프록시 행은 훅 행보다 먼저 찍혀, 기간이 그 사이에서 시작하면
+ * 묻는 기간의 행만으로는 거치지 않은 호출로 보인다.
  */
-function withoutProxied(db: Database, proxyRows: ProxyRow[], hooks: HookRow[]): HookRow[] {
-  const ids = hooks.flatMap((h) => h.api_request_id || []);
-  const proxiedIds = new Set((db.query(`
+function findProxiedIds(db: Database, hooks: HookRow[]): Set<string> {
+  const ids = [...new Set(hooks.flatMap((h) => h.api_request_id || []))];
+  return new Set((db.query(`
     SELECT p.api_request_id AS id FROM json_each(?) AS j CROSS JOIN proxy_requests AS p ON p.api_request_id = j.value
   `).all(JSON.stringify(ids)) as Array<{ id: string }>).map((r) => r.id));
+}
+
+/**
+ * 프록시 기록이 없는 훅 응답만 남긴다.
+ * 훅끼리의 중복을 먼저 없앤 목록을 받는다(프록시와 번호가 같은 훅 행도 번호 없는 행의 짝이 된다).
+ * 프록시 행의 번호가 응답 번호(msg_)가 아니라 요청 번호(req_)이면 짝을 찾지 못해 두 번 센다(운영 30일에 많아야 183건).
+ */
+function withoutProxied({ proxy, proxiedIds }: UsageRows, hooks: HookRow[]): HookRow[] {
   const sessions = new Set<string | null>();
   const usages = new Set<string>();
-  for (const p of proxyRows) {
+  for (const p of proxy) {
     sessions.add(p.session_id);
     usages.add(`${p.session_id}|${p.i}|${p.o}|${p.cc}|${p.cr}`);
   }
@@ -299,7 +313,8 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
   let calls = entry!.counted.get(key);
   if (!calls) {
     const inRange = (r: { timestamp: number }): boolean => (fromTs === undefined || r.timestamp >= fromTs) && (toTs === undefined || r.timestamp <= toTs);
-    calls = toCalls(db, entry!.rows.proxy.filter(inRange), entry!.rows.hooks.filter(inRange));
+    const { proxy, hooks, proxiedIds } = entry!.rows;
+    calls = toCalls({ proxy: proxy.filter(inRange), hooks: hooks.filter(inRange), proxiedIds });
     entry!.counted.set(key, calls);
   }
   // 프로젝트 범위 — 세션을 모르는 프록시 행은 어느 프로젝트인지 몰라 뺀다(inScope).
@@ -669,8 +684,7 @@ export function getUsageToday(db: Database, now: number = Date.now(), scope: Pro
   let tokens = 0;
   const todaySessions = new Set<string>();
   const todayBySession = new Map<string, { weight: number; tokens: number }>();
-  const rows = scanRows(db, dayStart, now);
-  for (const c of toCalls(db, rows.proxy, rows.hooks)) {
+  for (const c of toCalls(scanRows(db, dayStart, now))) {
     if (!inScope(scope, c.sessionId)) continue;
     const w = usageWeight(c);
     const total = callTotal(c);
