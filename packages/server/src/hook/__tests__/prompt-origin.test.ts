@@ -12,7 +12,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readFileSync, unlinkSync } from 'node:fs';
+import { readFileSync, readdirSync, unlinkSync } from 'node:fs';
 import { SpyglassDatabase, createRequest, createSession, encodeText, generateKey } from '@spyglass/storage';
 import { classifyPromptOrigin } from '../prompt-origin';
 import { backfillPromptOrigins } from '../prompt-origin-backfill';
@@ -174,6 +174,36 @@ describe('Migration 078', () => {
     expect(cols).toContain('prompt_origin');
     const idx = db.instance.query("SELECT sql FROM sqlite_master WHERE name = 'idx_requests_prompt_origin_pending'").get() as { sql: string } | null;
     expect(idx?.sql).toContain('prompt_origin IS NULL');
+  });
+
+  it('열과 색인은 078 한 파일이 함께 만들고, 뒤 마이그레이션이 색인을 없애지 않는다 — 채우기 조회가 색인을 지정해 읽는다', () => {
+    const dir = join(import.meta.dir, '../../../../storage/migrations');
+    const code = (f: string) => readFileSync(join(dir, f), 'utf8').replace(/--[^\n]*/g, '');
+    const own = code('078-prompt-origin.sql');
+    expect(own).toMatch(/ADD COLUMN prompt_origin/);
+    expect(own).toMatch(/CREATE INDEX IF NOT EXISTS idx_requests_prompt_origin_pending/);
+    const removers = readdirSync(dir).filter((f) => f.endsWith('.sql') && f > '078-prompt-origin.sql')
+      .filter((f) => /DROP INDEX[^;]*idx_requests_prompt_origin_pending|DROP TABLE[^;]*\brequests\b|ALTER TABLE requests RENAME TO/i.test(code(f)));
+    expect(removers).toEqual([]);
+  });
+
+  it('채울 행을 미분류 색인으로만 찾는다(프롬프트 전부를 읽지 않는다)', () => {
+    const plans: string[] = [];
+    const spy = new Proxy(db.instance, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop);
+        if (prop !== 'query') return typeof value === 'function' ? value.bind(target) : value;
+        return (sql: string) => {
+          if (sql.includes('prompt_origin IS NULL') && sql.includes('LIMIT')) {
+            plans.push((target.query(`EXPLAIN QUERY PLAN ${sql}`).all(1) as Array<{ detail: string }>).map((r) => r.detail).join(' | '));
+          }
+          return target.query(sql);
+        };
+      },
+    });
+    backfillPromptOrigins(spy, { key: null });
+    expect(plans).toEqual([expect.stringContaining('idx_requests_prompt_origin_pending')]);
+    expect(plans[0]).not.toContain('TEMP B-TREE');
   });
 });
 

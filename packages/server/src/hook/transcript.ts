@@ -9,19 +9,23 @@
  *  - parseTranscript(path)              : 단일 transcript에서 마지막 assistant의 usage·model 추출
  *  - resolveSubagentTranscriptPath(...) : 서브에이전트 전용 transcript 경로 계산
  *  - extractSubagentToolCalls(path)     : 서브 transcript에서 모든 tool_use 항목 추출
- *  - extractAssistantTextEntries(path)  : 모든 assistant text 응답 entry 추출 (v22 — 중간 응답 보존용)
+ *  - parseAssistantTextLine(bytes)      : 한 줄에서 assistant text 응답 추출 (v22 — 중간 응답 보존용)
+ *  - parseAssistantMessageId(bytes)     : assistant 줄의 message.id
  *
  * 호출자:
  *  - transcript-context.ts: hook payload 컨텍스트에 따라 어느 transcript를 볼지 결정 후 호출
- *  - handlers/post-tool-use.handler.ts: Agent 분기에서 자식 tool_use 추출 + 매 PostToolUse마다 중간 응답 추출
+ *  - handlers/post-tool-use.handler.ts: Agent 분기에서 자식 tool_use 추출
+ *  - assistant-text-sync.ts: 늘어난 줄에서 텍스트 응답 추출
  *
  * 의존성:
- *  - node:fs (readFileSync) — 동기 파일 읽기 (collect 흐름은 한 번에 한 hook 처리이므로 OK)
+ *  - transcript-lines.ts: 필요한 구간만 줄 단위로 읽기. 훅마다 파일 전체를 읽지 않는다(수백 MB 까지 커진다)
+ *  - node:fs (readFileSync): 끝난 서브에이전트 기록만 한 번에 읽는다
  *  - diag-log: 진단 로그 (model-trace.log)
  */
 
-import { readFileSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { diagLog } from '../diag-log';
+import { readLinesFromEnd } from './transcript-lines';
 import type { TokenResult, TranscriptUsage, SubagentChildToolCall } from './types';
 
 /**
@@ -72,17 +76,17 @@ export function parseTranscript(transcriptPath: string, toolUseId?: string): Tra
     return defaultResult;
   }
 
+  let fd: number | undefined;
   try {
-    const content = readFileSync(transcriptPath, 'utf-8');
-    const lines = content.split('\n').filter((line: string) => line.trim());
-    let assistantSeen = 0;
-
+    fd = openSync(transcriptPath, 'r');
     // 마지막 assistant 메시지 탐색 (뒤에서 앞으로) — 최신 turn의 usage만 필요
-    for (let i = lines.length - 1; i >= 0; i--) {
+    const lines = readLinesFromEnd(fd, fstatSync(fd).size);
+    for (const bytes of lines) {
+      const line = bytes.toString('utf-8');
+      if (!line.trim()) continue;
       try {
-        const entry = JSON.parse(lines[i]) as Record<string, unknown>;
+        const entry = JSON.parse(line) as Record<string, unknown>;
         if (entry.type !== 'assistant') continue;
-        assistantSeen++;
 
         const message = entry.message as Record<string, unknown> | undefined;
         if (!message) continue;
@@ -90,8 +94,7 @@ export function parseTranscript(transcriptPath: string, toolUseId?: string): Tra
         const usage = message.usage as Record<string, unknown> | undefined;
         if (!usage) {
           diagLog('model-trace',
-            `parseTranscript: NO_USAGE path=${transcriptPath} `
-              + `lines=${lines.length} assistantSeen=${assistantSeen} model='${(message.model as string) ?? ''}'`,
+            `parseTranscript: NO_USAGE path=${transcriptPath} model='${(message.model as string) ?? ''}'`,
           );
           return {
             inputTokens: errorResult('NO_USAGE'),
@@ -103,9 +106,7 @@ export function parseTranscript(transcriptPath: string, toolUseId?: string): Tra
         }
 
         const extractedModel = (message.model as string) ?? '';
-        diagLog('model-trace',
-          `parseTranscript: OK path=${transcriptPath} lines=${lines.length} model='${extractedModel}'`,
-        );
+        diagLog('model-trace', `parseTranscript: OK path=${transcriptPath} model='${extractedModel}'`);
         const lastId = typeof message.id === 'string' ? message.id : undefined;
         return {
           inputTokens: successResult((usage?.input_tokens as number) ?? 0),
@@ -113,10 +114,12 @@ export function parseTranscript(transcriptPath: string, toolUseId?: string): Tra
           cacheCreationTokens: successResult((usage?.cache_creation_input_tokens as number) ?? 0),
           cacheReadTokens: successResult((usage?.cache_read_input_tokens as number) ?? 0),
           model: extractedModel,
-          messageId: lastId && toolUseId && findToolUseMessageId(lines, i, toolUseId) === lastId ? lastId : undefined,
+          messageId: lastId && toolUseId && (hasToolUse(message, toolUseId) || isToolUseInMessage(lines, lastId, toolUseId))
+            ? lastId
+            : undefined,
         };
       } catch {
-        diagLog('model-trace', `parseTranscript: PARSE_ERROR path=${transcriptPath} lineIdx=${i}`);
+        diagLog('model-trace', `parseTranscript: PARSE_ERROR path=${transcriptPath}`);
         return {
           inputTokens: errorResult('PARSE_ERROR'),
           outputTokens: errorResult('PARSE_ERROR'),
@@ -127,36 +130,66 @@ export function parseTranscript(transcriptPath: string, toolUseId?: string): Tra
       }
     }
     diagLog('model-trace',
-      `parseTranscript: NO_ASSISTANT_LINE path=${transcriptPath} lines=${lines.length} → defaultResult(model='')`,
+      `parseTranscript: NO_ASSISTANT_LINE path=${transcriptPath} → defaultResult(model='')`,
     );
   } catch (err) {
     diagLog('model-trace',
       `parseTranscript: READ_FAIL path=${transcriptPath} err=${(err as Error).message}`,
     );
     // 파일 읽기 실패 → defaultResult (NOT_FOUND)
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
 
   return defaultResult;
 }
 
 /**
- * tool_use id 를 담은 assistant 줄의 message.id — fromIdx 부터 앞으로(과거 쪽) 찾는다. 도구의 응답은 보통 끝 가까이에 있다.
- * 못 찾거나 깨진 줄만 있으면 undefined.
+ * 마지막 응답(messageId)의 앞쪽 줄에 그 tool_use 가 있는지. linesBefore 는 뒤에서 앞으로 준다.
+ *
+ * 한 응답의 줄들은 사이에 tool_result 가 끼어도 다른 응답과 섞이지 않는다(2026-12 실측: 기록 1,500개 7.3GB 에서 0건).
+ * 그래서 다른 응답을 만나면 멈춘다 — 아직 기록되지 않은 tool_use 를 찾느라 파일 처음까지 읽지 않는다.
  */
-function findToolUseMessageId(lines: string[], fromIdx: number, toolUseId: string): string | undefined {
-  for (let i = fromIdx; i >= 0; i--) {
-    if (!lines[i].includes(toolUseId)) continue; // 대부분의 줄은 파싱하지 않는다
-    try {
-      const entry = JSON.parse(lines[i]) as Record<string, unknown>;
-      if (entry.type !== 'assistant') continue;
-      const message = entry.message as Record<string, unknown> | undefined;
-      const content = message?.content;
-      if (Array.isArray(content) && content.some((c) => (c as Record<string, unknown>)?.type === 'tool_use' && (c as Record<string, unknown>).id === toolUseId)) {
-        return typeof message?.id === 'string' ? message.id : undefined;
-      }
-    } catch { /* 깨진 줄은 건너뛴다 */ }
+function isToolUseInMessage(linesBefore: Iterable<Buffer>, messageId: string, toolUseId: string): boolean {
+  for (const bytes of linesBefore) {
+    const message = parseAssistantMessage(bytes);
+    if (typeof message?.id !== 'string') continue;
+    if (message.id !== messageId) return false;
+    if (hasToolUse(message, toolUseId)) return true;
   }
-  return undefined;
+  return false;
+}
+
+function hasToolUse(message: Record<string, unknown>, toolUseId: string): boolean {
+  const { content } = message;
+  return Array.isArray(content) && content.some((block) => block?.type === 'tool_use' && block.id === toolUseId);
+}
+
+/** 줄이 assistant 응답이면 message, 아니면(다른 종류·깨진 줄) null. */
+function parseAssistantMessage(bytes: Buffer): Record<string, unknown> | null {
+  return parseAssistantEntry(bytes)?.message ?? null;
+}
+
+interface AssistantEntry {
+  timestamp?: string;
+  message: Record<string, unknown>;
+}
+
+function parseAssistantEntry(bytes: Buffer): AssistantEntry | null {
+  if (!bytes.includes('"assistant"')) return null; // 대부분의 줄은 파싱하지 않는다
+  try {
+    const entry = JSON.parse(bytes.toString('utf-8')) as (Partial<AssistantEntry> & { type?: string }) | null;
+    if (entry?.type !== 'assistant' || !entry.message) return null;
+    return { timestamp: entry.timestamp, message: entry.message };
+  } catch {
+    return null;
+  }
+}
+
+/** assistant 줄의 message.id. 다른 종류의 줄이면 null. */
+export function parseAssistantMessageId(bytes: Buffer): string | null {
+  const id = parseAssistantMessage(bytes)?.id;
+  return typeof id === 'string' ? id : null;
 }
 
 /**
@@ -217,6 +250,7 @@ export function extractSubagentToolCalls(
   let rollingParentToolUseId: string | null = null;
 
   for (const line of lines) {
+    if (!line.includes('"tool_use"')) continue; // 큰 tool_result 줄은 파싱하지 않는다
     let entry: Record<string, unknown>;
     try {
       entry = JSON.parse(line) as Record<string, unknown>;
@@ -292,23 +326,16 @@ function isSubagentParentTool(toolName: string): boolean {
 }
 
 /**
- * v22 — 메인 transcript의 모든 assistant 텍스트 응답 entry 추출.
+ * v22 — 메인 transcript의 assistant 텍스트 응답 1건.
  *
  * 배경:
  *  - Stop 훅은 turn 종료 시 1회만 발생하고 last_assistant_message는 마지막 1건만 담음.
  *  - 한 turn 안에서 어시스턴트가 도구 호출 사이사이 여러 번 텍스트를 출력하지만 hook으로는
  *    중간 응답이 보존되지 않음 → 사용자 화면에 마지막 응답만 보이는 문제.
  *
- * 동작:
- *  - transcript의 모든 assistant entry 중 content[].type='text' 블록이 있는 entry를 모두 추출.
- *  - 한 entry의 모든 text 블록은 join하여 한 응답으로 취급.
- *  - message_id를 idempotent 키로 노출 → 호출자가 응답 행 id를 `resp-msg-<message_id>`로 만들어
- *    INSERT OR IGNORE로 중복 방지.
- *
  * 토큰 부여:
  *  - usage는 한 entry에 한 번만. text 블록만 있는 entry는 그대로 usage 사용.
- *  - 같은 message_id의 다른 entry(예: tool_use 분리 entry)와 중복 카운트 방지를 위해
- *    호출자는 first-seen-only 정책으로 INSERT OR IGNORE.
+ *  - 같은 message_id의 텍스트가 여러 줄이면 먼저 나온 것을 남긴다(저장 쪽 INSERT OR IGNORE).
  */
 export interface AssistantTextEntry {
   messageId: string;
@@ -321,60 +348,39 @@ export interface AssistantTextEntry {
   cacheReadTokens: number;
 }
 
-export function extractAssistantTextEntries(
-  transcriptPath: string,
-): AssistantTextEntry[] {
-  let content: string;
-  try {
-    content = readFileSync(transcriptPath, 'utf-8');
-  } catch {
-    return [];
-  }
+/**
+ * transcript 한 줄에서 텍스트 응답을 꺼낸다. 한 줄의 text 블록은 모두 합친다.
+ *
+ * message_id를 idempotent 키로 노출 → 저장 쪽이 응답 행 id를 `resp-msg-<message_id>`로 만든다.
+ *
+ * @returns 텍스트가 없는 줄, 다른 종류의 줄, 깨진 줄이면 null
+ */
+export function parseAssistantTextLine(bytes: Buffer): AssistantTextEntry | null {
+  if (!bytes.includes('"text"')) return null;
+  const entry = parseAssistantEntry(bytes);
+  if (!entry) return null;
+  const { message } = entry;
+  const messageId = message.id as string | undefined;
+  if (!messageId || !Array.isArray(message.content)) return null;
 
-  const result: AssistantTextEntry[] = [];
-  const lines = content.split('\n').filter((l: string) => l.trim());
+  const text = (message.content as Array<Record<string, unknown> | null>)
+    .filter((block) => block?.type === 'text' && typeof block.text === 'string')
+    .map((block) => block?.text as string)
+    .join('\n')
+    .trim();
+  if (!text) return null;
 
-  for (const line of lines) {
-    let entry: Record<string, unknown>;
-    try {
-      entry = JSON.parse(line) as Record<string, unknown>;
-    } catch {
-      continue;
-    }
-    if (entry.type !== 'assistant') continue;
+  const usage = (message.usage ?? {}) as Record<string, unknown>;
+  const timestampMs = entry.timestamp ? Date.parse(entry.timestamp) : Date.now();
 
-    const message = entry.message as Record<string, unknown> | undefined;
-    if (!message) continue;
-    const messageId = message.id as string | undefined;
-    if (!messageId) continue;
-
-    const contentArr = message.content as Array<Record<string, unknown>> | undefined;
-    if (!Array.isArray(contentArr)) continue;
-
-    // 한 entry의 text 블록 모두 합침 (대부분 1개지만 안전하게)
-    const textParts = contentArr
-      .filter((c) => c.type === 'text' && typeof c.text === 'string')
-      .map((c) => c.text as string);
-    if (textParts.length === 0) continue;
-    const text = textParts.join('\n').trim();
-    if (!text) continue;
-
-    const usage = (message.usage ?? {}) as Record<string, unknown>;
-    const model = (message.model as string) ?? '';
-    const ts = entry.timestamp as string | undefined;
-    const timestampMs = ts ? Date.parse(ts) : Date.now();
-
-    result.push({
-      messageId,
-      text,
-      timestampMs: Number.isFinite(timestampMs) ? timestampMs : Date.now(),
-      model,
-      tokensInput: (usage.input_tokens as number) ?? 0,
-      tokensOutput: (usage.output_tokens as number) ?? 0,
-      cacheCreationTokens: (usage.cache_creation_input_tokens as number) ?? 0,
-      cacheReadTokens: (usage.cache_read_input_tokens as number) ?? 0,
-    });
-  }
-
-  return result;
+  return {
+    messageId,
+    text,
+    timestampMs: Number.isFinite(timestampMs) ? timestampMs : Date.now(),
+    model: (message.model as string) ?? '',
+    tokensInput: (usage.input_tokens as number) ?? 0,
+    tokensOutput: (usage.output_tokens as number) ?? 0,
+    cacheCreationTokens: (usage.cache_creation_input_tokens as number) ?? 0,
+    cacheReadTokens: (usage.cache_read_input_tokens as number) ?? 0,
+  };
 }

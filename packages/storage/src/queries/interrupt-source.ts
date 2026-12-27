@@ -20,9 +20,10 @@ const SINCE_KEY = 'interrupt_source_since';
 export function markToolUsesInterrupted(db: Database, sessionId: string | null, toolUseIds: readonly string[]): number {
   if (!sessionId || toolUseIds.length === 0) return 0;
   const marks = toolUseIds.map(() => '?').join(',');
+  // +session_id: 세션 색인을 쓰지 않게 한다 — 통계가 없는 DB 에서 세션의 행을 모두 읽지 않고 tool_use_id 색인을 탄다.
   const res = db.prepare(`
     UPDATE requests SET tool_interrupted = 1
-     WHERE session_id = ? AND tool_use_id IN (${marks})
+     WHERE +session_id = ? AND tool_use_id IN (${marks})
        AND tool_name IN ('Skill', 'Agent')
        AND (tool_interrupted IS NULL OR tool_interrupted != 1)
   `).run(sessionId, ...toolUseIds);

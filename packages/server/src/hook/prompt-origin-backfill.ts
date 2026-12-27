@@ -38,8 +38,11 @@ export interface PromptOriginBackfillResult {
   done: boolean;
 }
 
+// 색인을 지정하지 않으면 플래너가 (type) 색인을 골라, 채울 행이 없어도 서버를 시작할 때마다 프롬프트 전부를 읽는다(1.7만 행에 1~2초).
+// 이 색인은 prompt_origin 열과 같은 마이그레이션(078)이 만들어, 열이 있으면 늘 있다.
 const SQL_PENDING = `
-  SELECT id, session_id, turn_id, preview, preview_algo FROM requests
+  SELECT id, session_id, turn_id, preview, preview_algo
+  FROM requests INDEXED BY idx_requests_prompt_origin_pending
   WHERE type = 'prompt' AND prompt_origin IS NULL
   ORDER BY timestamp
   LIMIT ?

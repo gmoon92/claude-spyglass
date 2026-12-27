@@ -9,7 +9,7 @@
  *     (Migration 017: parent_tool_use_id로 부모 Agent에 매핑)
  *
  * 호출자: dispatcher.ts (REGISTRY)
- * 의존성: types, transcript, transcript-context, tool-detail, audit-meta, timing, turn, persist, processor
+ * 의존성: types, transcript, transcript-context, assistant-text-sync, tool-detail, audit-meta, timing, turn, persist, processor
  */
 
 import { diagLog } from '../../diag-log';
@@ -18,14 +18,14 @@ import type { HookEventHandler, HookContext } from '../event-handler';
 import {
   resolveSubagentTranscriptPath,
   extractSubagentToolCalls,
-  extractAssistantTextEntries,
 } from '../transcript';
 import { resolveTranscriptContext } from '../transcript-context';
 import { extractToolDetail } from '../tool-detail';
 import { extractHookAuditMeta } from '../audit-meta';
 import { toolTimingMap } from '../timing';
 import { getLastTurnId } from '../turn';
-import { persistSubagentChildren, persistAssistantTextResponses } from '../persist';
+import { syncAssistantTexts } from '../assistant-text-sync';
+import { persistSubagentChildren } from '../persist';
 import { processHookEvent } from '../processor';
 import { makeRequestId, deriveTokensConfidence } from './_shared';
 
@@ -94,20 +94,16 @@ export class PostToolUseHandler implements HookEventHandler {
 
     const result = processHookEvent(db, payload);
 
-    // v22: 메인 transcript의 모든 어시스턴트 텍스트 응답을 message_id 기반으로 INSERT OR IGNORE.
+    // v22: 메인 transcript에 늘어난 어시스턴트 텍스트 응답을 message_id 기반으로 저장.
     // turn 내 도구 호출 사이사이의 중간 응답이 보존되어 사용자 화면에 마지막 한 건만 보이던
-    // 현상이 해소된다. message_id 충돌 시 silent skip이라 매 PostToolUse 호출 안전.
+    // 현상이 해소된다.
     if (result.success && raw.transcript_path && raw.session_id) {
       try {
-        const entries = extractAssistantTextEntries(raw.transcript_path);
-        if (entries.length > 0) {
-          const turnId = getLastTurnId(db, raw.session_id) ?? undefined;
-          persistAssistantTextResponses(db, entries, {
-            sessionId: raw.session_id,
-            turnId,
-            projectName: ctx.projectName,
-          });
-        }
+        syncAssistantTexts(db, raw.transcript_path, {
+          sessionId: raw.session_id,
+          turnId: getLastTurnId(db, raw.session_id) ?? undefined,
+          projectName: ctx.projectName,
+        });
       } catch (e) {
         console.error('[Hook] Failed to persist assistant text responses:', e);
       }

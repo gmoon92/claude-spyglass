@@ -39,6 +39,9 @@ import { extractToolDetail } from './tool-detail';
 /**
  * tool_use_id 기준으로 pre_tool 레코드 조회.
  * 호출 시점: PostToolUse 처리 직전, Upsert 매칭 검사용.
+ *
+ * `+session_id` 의 + 는 그 조건에 색인을 쓰지 않게 하는 SQLite 문법이다. 없으면 통계가 없는 DB 에서 플래너가
+ * 세션 색인을 골라 그 세션의 행을 모두 읽는다(1만 행 세션에서 8ms, tool_use_id 색인은 0.1ms).
  */
 function findPreToolRecord(
   db: Database,
@@ -46,7 +49,7 @@ function findPreToolRecord(
   toolUseId: string,
 ): DbRequest | null {
   return db.query(
-    "SELECT * FROM requests WHERE session_id = ? AND tool_use_id = ? AND event_type = 'pre_tool' LIMIT 1",
+    "SELECT * FROM requests WHERE +session_id = ? AND tool_use_id = ? AND event_type = 'pre_tool' LIMIT 1",
   ).get(sessionId, toolUseId) as DbRequest | null;
 }
 
@@ -56,6 +59,8 @@ function findPreToolRecord(
  * 멱등 수집 판정용:
  *  - 중복 PostToolUse: 이미 'tool' 행이 있으면 새 행을 만들지 않고 흡수(첫 값 고정).
  *  - out-of-order 의 늦은 PreToolUse: 이미 'tool' 행이 있으면 pre 를 무시.
+ *
+ * `+session_id` 는 findPreToolRecord 와 같은 이유다.
  */
 function findToolRecord(
   db: Database,
@@ -63,7 +68,7 @@ function findToolRecord(
   toolUseId: string,
 ): { id: string } | null {
   return db.query(
-    "SELECT id FROM requests WHERE session_id = ? AND tool_use_id = ? AND event_type = 'tool' LIMIT 1",
+    "SELECT id FROM requests WHERE +session_id = ? AND tool_use_id = ? AND event_type = 'tool' LIMIT 1",
   ).get(sessionId, toolUseId) as { id: string } | null;
 }
 
@@ -475,6 +480,13 @@ export function persistSubagentChildren(
   return { inserted, backfilled };
 }
 
+/** 텍스트 응답을 저장할 세션. turnId 는 메시지 시각으로 turn 을 못 찾을 때만 쓴다. */
+export interface AssistantTextContext {
+  sessionId: string;
+  turnId?: string;
+  projectName: string;
+}
+
 /**
  * v22 — transcript에서 추출한 assistant text 응답들을 requests에 응답 행으로 INSERT.
  *
@@ -483,22 +495,21 @@ export function persistSubagentChildren(
  *  - 한 turn 안의 도구 호출 사이사이 출력된 어시스턴트 텍스트는 완전히 누락되던 문제
  *
  * 동작:
- *  - extractAssistantTextEntries로 transcript의 모든 text 응답 entry 확보
  *  - 각 entry의 message_id를 idempotent 키로 사용 → id=`resp-msg-<message_id>`
- *  - INSERT OR IGNORE로 중복 시 silent skip → 매 PostToolUse마다 호출해도 중복 행 없음
+ *  - 이미 있는 행은 읽어서 확인하고 건너뛴다 — 본문 인코딩과 쓰기 잠금을 쓰지 않는다
  *  - turn_id는 호출자가 결정 (현재 PostToolUse 시점의 turn — getLastTurnId 결과)
  *
- * 호출 시점: PostToolUseHandler 매 호출. 비용은 transcript 크기에 비례하지만 PostToolUse가
- *  이미 transcript를 읽고 있어 추가 부담 미미.
+ * 호출자: assistant-text-sync.ts — transcript 에서 늘어난 응답만 넘긴다(PostToolUse·Stop).
  *
- * @returns 새로 INSERT된 응답 행 수
+ * @returns { inserted, failed } — 새로 INSERT 된 행 수 + 저장하지 못한 entry(호출자가 다음에 다시 시도)
  */
 export function persistAssistantTextResponses(
   db: Database,
   entries: AssistantTextEntry[],
-  context: { sessionId: string; turnId?: string; projectName: string },
-): number {
-  if (entries.length === 0) return 0;
+  context: AssistantTextContext,
+): { inserted: number; failed: AssistantTextEntry[] } {
+  const failed: AssistantTextEntry[] = [];
+  if (entries.length === 0) return { inserted: 0, failed };
 
   // INSERT OR IGNORE — id가 PRIMARY KEY라 중복 시 silent skip
   // requests 테이블의 모든 컬럼을 채워야 하므로 raw SQL 사용 (createRequest는 일반 INSERT)
@@ -538,19 +549,21 @@ export function persistAssistantTextResponses(
     WHERE session_id = ? AND type = 'response' AND source = 'claude-code-hook'
       AND (api_request_id = ? OR (preview = ? AND ABS(timestamp - ?) <= 5000))
   `);
+  const findSaved = db.query('SELECT 1 FROM requests WHERE id = ?');
   for (const entry of entries) {
     if (entry.timestampMs < cutoff) continue;
     const id = `resp-msg-${entry.messageId}`;
-    const previewText = entry.text.slice(0, 2000);
-    const tokensTotal = entry.tokensInput + entry.tokensOutput;
-    const entryTurnId = getTurnIdAt(db, context.sessionId, entry.timestampMs)
-      ?? context.turnId
-      ?? null;
-    // R3: assistant_response payload도 옵트인 시 암호화(base64-in-TEXT) + payload_algo 기록.
-    const enc = encodeRequestPayload(
-      JSON.stringify({ message_id: entry.messageId, text: entry.text, source: 'transcript' }),
-    );
     try {
+      if (findSaved.get(id)) continue;
+      const previewText = entry.text.slice(0, 2000);
+      const tokensTotal = entry.tokensInput + entry.tokensOutput;
+      const entryTurnId = getTurnIdAt(db, context.sessionId, entry.timestampMs)
+        ?? context.turnId
+        ?? null;
+      // R3: assistant_response payload도 옵트인 시 암호화(base64-in-TEXT) + payload_algo 기록.
+      const enc = encodeRequestPayload(
+        JSON.stringify({ message_id: entry.messageId, text: entry.text, source: 'transcript' }),
+      );
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const result = (stmt as any).run(
         id,
@@ -573,8 +586,9 @@ export function persistAssistantTextResponses(
         inserted++;
       }
     } catch (e) {
+      failed.push(entry);
       console.error('[Hook] Failed to insert assistant text response:', e);
     }
   }
-  return inserted;
+  return { inserted, failed };
 }

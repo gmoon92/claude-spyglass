@@ -47,10 +47,8 @@ export class PreToolUseHandler implements HookEventHandler {
 
     // 서브에이전트 내부 hook이면 서브 transcript에서 model 추출.
     // 메인 세션 PreToolUse는 model 미지정 — proxy backfill 정책으로 채움.
-    const { transcriptData: preTranscriptData, modelOverride: preModelOverride } =
-      resolveTranscriptContext(raw);
     const preModel = raw.agent_id
-      ? (preModelOverride || preTranscriptData?.model || undefined)
+      ? (resolveTranscriptContext(raw).transcriptData?.model || undefined)
       : undefined;
 
     diagLog('model-trace',

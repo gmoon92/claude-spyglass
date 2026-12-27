@@ -20,8 +20,7 @@ import {
   type ClaudeEvent,
 } from '@spyglass/storage';
 import { ensureSession, getLastTurnId, getTurnIdAt, parseTranscript, projectNameFromCwd, recordSessionHubEnv, takeHubEnv, takeProjectRoot } from './hook';
-import { extractAssistantTextEntries } from './hook/transcript';
-import { persistAssistantTextResponses } from './hook/persist';
+import { syncAssistantTexts } from './hook/assistant-text-sync';
 import { broadcastNewRequest, broadcastSessionUpdate } from './sse';
 import { normalizeRequest } from './domain/request-normalizer';
 import { enrichRowWithAnomalies } from './domain/anomaly-enricher';
@@ -210,14 +209,7 @@ function saveAssistantResponse(
     let lastEntryMessageId: string | null = null;
     if (transcriptPath) {
       try {
-        const entries = extractAssistantTextEntries(transcriptPath);
-        if (entries.length > 0) {
-          persistAssistantTextResponses(db, entries, {
-            sessionId,
-            projectName,
-          });
-          lastEntryMessageId = entries[entries.length - 1].messageId;
-        }
+        lastEntryMessageId = syncAssistantTexts(db, transcriptPath, { sessionId, projectName });
       } catch (e) {
         console.error('[Events] transcript backfill on Stop failed:', e);
       }
