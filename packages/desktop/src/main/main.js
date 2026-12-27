@@ -32,6 +32,7 @@
  *   ipcMain 'app:privacy-mask' → 화면 가리기 상태(메뉴 막대 ④ 이름 가림) · 메뉴 막대 ⑤ → openUpdateFromTray
  *   app.on('before-quit')        → setQuitting 만. 앱은 보기 전용이라 서버를 끄지 않고 묻지도 않는다(server-process.js)
  *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'(UpdateInfo 모양)
+ *   ipcMain 'app:route-ready' → 화면 안에서 옮길 수 있는 화면 기록(page-route.js) — 메뉴 막대로 열 때 다시 불러오지 않는다
  *   ipcMain 'update:get-state' → 세션 수를 새로 세어 UpdateInfo
  *   ipcMain 'update:apply'     → 창 안 확인 창을 쓰는 화면이면 applyUpdate(이미 확인함), 옛 화면이면 openUpdateDialog(macOS 확인)
  *   ipcMain 'update:dialog-ready' / 'update:open-dialog-ack' → 창 안 확인 창을 띄울 수 있는 화면 기록 / 열었다는 답
@@ -53,6 +54,7 @@ import { startTray } from './tray.js';
 import { createDockSync } from './dock-sync.js';
 import { loginItemState, setLoginItem } from './login-item.js';
 import { askLoginItemOnce } from './login-ask.js';
+import { createPageRoutes } from './page-route.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -131,10 +133,11 @@ function createMainWindow() {
     return { action: 'deny' };
   });
 
-  // 새 문서로 이동하면 그 화면이 등록한 창 안 확인 창도 사라진다 — 새 화면이 다시 등록할 때까지 macOS 확인 창을 쓴다.
+  // 새 문서로 이동하면 그 화면이 등록한 창 안 확인 창·화면 안 이동도 사라진다 — 새 화면이 다시 등록할 때까지 macOS 확인 창을 쓴다.
   const contentsId = win.webContents.id;
-  win.webContents.on('did-navigate', () => { dialogPages.delete(contentsId); });
-  win.webContents.on('destroyed', () => { dialogPages.delete(contentsId); });
+  win.webContents.on('did-navigate', () => { dialogPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
+  win.webContents.on('render-process-gone', () => { pageRoutes.setReady(contentsId, false); });
+  win.webContents.on('destroyed', () => { dialogPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
 
   win.once('ready-to-show', () => win.show());
   win.on('closed', () => {
@@ -169,7 +172,7 @@ function showStartupError(message) {
 
 /**
  * 창 열기 — 메뉴 막대 ⑥·① 과 다시 실행(Finder·Spotlight, activate·second-instance). 창이 없으면 만들고, route 가 홈이
- * 아니면 그 화면으로 간다. 서버 주소가 없으면(시작 실패) 복구 안내 창.
+ * 아니면 그 화면으로 간다 — 떠 있는 화면이 스스로 옮길 수 있으면 맡기고, 아니면 다시 불러온다(page-route.js). 서버 주소가 없으면(시작 실패) 복구 안내 창.
  * @param {string} route 예: '/', '/settings#hooks'
  */
 function openWindow(route) {
@@ -179,7 +182,7 @@ function openWindow(route) {
     mainWindow.loadURL(serverOrigin + route).catch(() => {});
     return;
   }
-  if (route !== '/') mainWindow.loadURL(serverOrigin + route).catch(() => {});
+  if (route !== '/' && !pageRoutes.open(mainWindow.webContents, route)) mainWindow.loadURL(serverOrigin + route).catch(() => {});
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -247,6 +250,12 @@ function fromOurPage(event) {
   const url = event.senderFrame?.url ?? '';
   return Boolean(serverOrigin) && url.startsWith(serverOrigin);
 }
+
+/** 다시 불러오지 않고 화면 안에서 옮길 수 있는 화면. */
+const pageRoutes = createPageRoutes({ getServerOrigin: () => serverOrigin });
+ipcMain.on('app:route-ready', (event, on) => {
+  if (fromOurPage(event)) pageRoutes.setReady(event.sender.id, on === true);
+});
 
 /** 창 안 확인 창(웹 UpdateDialog)을 띄울 수 있는 화면 — preload onOpenDialog 를 등록한 우리 화면의 webContents id. */
 const dialogPages = new Set();

@@ -19,6 +19,8 @@
  *   - loginItem.getState()   → Promise<{ supported, enabled } | null>  로그인 시 시작(macOS 로그인 항목) 지금 값
  *   - loginItem.set(enabled) → Promise<{ supported, enabled } | null>  시작하기 안내의 "Mac 을 켤 때 spyglass 도 시작할까요?"
  *                             답을 반영한다. supported=false(개발 실행·macOS 밖)면 아무것도 바꾸지 않는다.
+ *   - navigation.onOpen(cb)  → 해제 함수.  메뉴 막대에서 화면을 고르면 cb(route). 등록한 화면은 앱이 다시 불러오지 않고
+ *                             주소만 보낸다(main/page-route.js). 등록하지 않은 옛 화면이면 앱이 loadURL 한다.
  *   노출 없이 하는 일: 화면의 가리기 표시(<html data-privacy-mask>, web lib/privacy-mask.ts)를 지켜보다 바뀌면
  *   'app:privacy-mask' 로 메인에 알린다 — 메뉴 막대 ④ 가 세션 이름 대신 번호를 보일지 정한다. 웹 코드는 그대로 둔다.
  *
@@ -32,6 +34,18 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', Object.freeze({
+  navigation: Object.freeze({
+    onOpen: (cb) => {
+      if (typeof cb !== 'function') return () => {};
+      const handler = (_event, route) => cb(route);
+      ipcRenderer.on('app:open-route', handler);
+      ipcRenderer.send('app:route-ready', true);
+      return () => {
+        ipcRenderer.removeListener('app:open-route', handler);
+        if (ipcRenderer.listenerCount('app:open-route') === 0) ipcRenderer.send('app:route-ready', false);
+      };
+    },
+  }),
   loginItem: Object.freeze({
     getState: () => ipcRenderer.invoke('app:login-item:get'),
     set: (enabled) => ipcRenderer.invoke('app:login-item:set', enabled === true),

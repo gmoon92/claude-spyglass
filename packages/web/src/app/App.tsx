@@ -31,6 +31,7 @@ import { useRetention } from '../lib/retention';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, pathToAppMode } from './app-mode-route';
 import { SESSION_ROUTE, SESSIONS_ROUTE } from './browse-route';
 import { BrowseRouteSync } from './BrowseRouteSync';
+import { DesktopRouteSync } from './DesktopRouteSync';
 import { HomeLayout } from './HomeLayout';
 import { SessionsLayout } from './SessionsLayout';
 import { AppShell } from './AppShell';
@@ -157,6 +158,7 @@ export function App(): ReactElement {
       <AppModeSync />
       <RetentionRangeSync />
       <BrowseRouteSync />
+      <DesktopRouteSync />
       <LayoutPreload />
       <AppShell>
         <AppRoutes />
