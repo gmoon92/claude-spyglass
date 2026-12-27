@@ -34,12 +34,33 @@ import { BrowseRouteSync } from './BrowseRouteSync';
 import { HomeLayout } from './HomeLayout';
 import { SessionsLayout } from './SessionsLayout';
 import { AppShell } from './AppShell';
+import { SkeletonRows } from '../components/Skeleton';
 
 // Chunk-6 지연 로딩(감사 §1) — MetaDocs/Settings 는 SSE 무관·사용자 탐색 시에만 진입하므로
 //   메인 번들에서 분리해 별도 청크로 lazy fetch 한다(browse 초기 로드 경량화). named export →
 //   default 로 래핑(React.lazy 계약). 홈·세션 레이아웃은 기본/폴백 경로라 동기 유지(분리 이득 낮음).
-const MetaDocsLayout = lazy(() => import('./MetaDocsLayout').then((m) => ({ default: m.MetaDocsLayout })));
-const SettingsLayout = lazy(() => import('./SettingsLayout').then((m) => ({ default: m.SettingsLayout })));
+const loadMetaDocsLayout = () => import('./MetaDocsLayout');
+const loadSettingsLayout = () => import('./SettingsLayout');
+const MetaDocsLayout = lazy(() => loadMetaDocsLayout().then((m) => ({ default: m.MetaDocsLayout })));
+const SettingsLayout = lazy(() => loadSettingsLayout().then((m) => ({ default: m.SettingsLayout })));
+
+/** 첫 화면 요청이 먼저 나가게 잠시 뒤에 받는다. */
+const LAYOUT_PRELOAD_DELAY_MS = 1_000;
+
+/**
+ * 누를 때 받으면 서버가 바쁜 동안 빈 화면이 된다(실측 7.4초). 첫 화면 뒤에 미리 받아 둔다.
+ * 실패하면 버린다 — 누를 때 lazy 가 다시 받는다.
+ */
+export function LayoutPreload(): null {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadMetaDocsLayout().catch(() => undefined);
+      loadSettingsLayout().catch(() => undefined);
+    }, LAYOUT_PRELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return null;
+}
 
 /**
  * URL → appMode 단방향 동기 — main.js applyAppMode(body[data-app-mode]) 의 선언적 대체.
@@ -100,9 +121,9 @@ export function LegacyMetaDocsRedirect(): ReactElement {
  */
 export function AppRoutes(): ReactElement {
   return (
-    // Suspense — lazy(MetaDocs/Settings) 청크 fetch 중 가림막. fallback=null(브라우저 전환 시 짧은 공백,
-    //   추가 마크업 없음). browse/미지 경로는 동기라 즉시 렌더(Suspense 무발화).
-    <Suspense fallback={null}>
+    // Suspense — lazy(MetaDocs/Settings) 청크를 받는 동안 자리 표시를 보인다.
+    //   browse/미지 경로는 동기라 즉시 렌더(Suspense 무발화).
+    <Suspense fallback={<SkeletonRows rows={8} className="layout-loading" />}>
       <Routes>
         {/* 세션 화면 — '/sessions'·'/sessions/:id' 가 한 레이아웃 라우트를 공유한다. React Router 는 다른 <Route> 로 옮겨 가면
             element 를 새로 마운트하므로(형제 라우트 = 다른 트리 위치), 각각 <Route element={<SessionsLayout/>}> 로 두면 세션을 열 때마다
@@ -137,6 +158,7 @@ export function App(): ReactElement {
       <AppModeSync />
       <RetentionRangeSync />
       <BrowseRouteSync />
+      <LayoutPreload />
       <AppShell>
         <AppRoutes />
       </AppShell>

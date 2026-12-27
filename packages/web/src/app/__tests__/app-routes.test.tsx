@@ -32,7 +32,7 @@ beforeAll(async () => {
  * MemoryRouter 로 경로를 고정해 AppRoutes 를 SSR 마크업으로 렌더한다.
  *
  * lazy 라우트(MetaDocs/Settings, React.lazy) 대응: 동기 renderToStaticMarkup 1회로는 Suspense
- *   fallback(null)만 나오므로, (1) 1차 렌더로 lazy import 를 트리거하고 (2) 마이크로태스크를 flush 해
+ *   fallback(자리 표시)만 나오므로, (1) 1차 렌더로 lazy import 를 트리거하고 (2) 마이크로태스크를 flush 해
  *   React.lazy promise 를 resolve 시킨 뒤 (3) 2차 렌더로 실제 레이아웃 마크업을 얻는다.
  *   renderToStaticMarkup 은 useEffect 를 발화하지 않으므로(SSE/EventSource/폴링 미생성) 기존
  *   "효과 없는 순수 구조 검증" 계약은 그대로 유지된다(클라이언트 렌더 전환 아님).
@@ -43,17 +43,30 @@ async function renderAt(path: string): Promise<string> {
       <AppRoutes />
     </MemoryRouter>
   );
-  // 1차 렌더로 lazy 로더(MetaDocs/Settings)를 트리거한다. Suspense fallback=null 이라 suspend 중에는
-  //   마크업이 빈 문자열('')이다 → 이를 "아직 미해결" 신호로 삼아, 비어있지 않을 때까지 flush+재렌더.
+  // 1차 렌더로 lazy 로더(MetaDocs/Settings)를 트리거한다. suspend 중에는 자리 표시(layout-loading)만
+  //   나온다 → 이를 "아직 미해결" 신호로 삼아, 사라질 때까지 flush+재렌더.
   //   browse/미지 경로(동기)는 1차에 즉시 non-empty → 루프 미진입. 모듈 그래프가 커 import resolve 가
   //   여러 tick 걸릴 수 있어 최대 20회 macrotask flush(상한 — 무한루프 가드).
   let html = renderToStaticMarkup(tree);
-  for (let i = 0; i < 20 && html.trim() === ''; i++) {
+  for (let i = 0; i < 20 && (html.trim() === '' || html.includes('layout-loading')); i++) {
     await new Promise((resolve) => setTimeout(resolve));
     html = renderToStaticMarkup(tree);
   }
   return html;
 }
+
+describe('AppRoutes — 화면 코드를 받는 동안', () => {
+  // lazy 는 한 번 풀리면 다시 기다리지 않으므로 이 파일에서 가장 먼저 돈다.
+  it.each(['/docs', '/settings'])('"%s" 는 빈 화면 대신 자리 표시를 보인다', (path) => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={[path]}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('layout-loading');
+    expect(html).toContain('aria-busy="true"');
+  });
+});
 
 describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
   it('"/" → 홈 레이아웃(세션 목록·최근 요청 표 없음)', async () => {
