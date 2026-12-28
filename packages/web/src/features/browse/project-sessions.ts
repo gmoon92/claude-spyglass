@@ -13,6 +13,7 @@
  */
 import { useEffect } from 'react';
 import { fetchSessionsByProject, type RangeParams } from '../../api/fetchers';
+import { latestRead } from '../../lib/latest-read';
 import { readView, useKept, viewKey } from '../../stores/view-store';
 import type { Session } from '@spyglass/types';
 
@@ -45,12 +46,15 @@ export function useProjectSessions(project: string | null, range: RangeParams, r
   const [rows, putRows] = useKept<Session[]>(view);
   useEffect(() => {
     if (!project) return;
-    const ctrl = new AbortController();
-    void fetchSessionsByProject(project, PROJECT_SESSIONS_LIMIT, ctrl.signal, { from, to }).then((list) => {
-      // 실패도 빈 배열로 온다 — 보던 목록이 있으면 지우지 않는다.
-      if (!ctrl.signal.aborted && (list.length > 0 || !readView(view))) putRows(list);
+    let here = true;
+    // 답이 오기 전에 떠나도 그 답은 받아 둔다(lib/latest-read).
+    void latestRead('project-sessions', `${view}#${resyncs}`, (signal) =>
+      fetchSessionsByProject(project, PROJECT_SESSIONS_LIMIT, signal, { from, to }),
+    ).then((list) => {
+      // 실패도 빈 배열로 온다 — 보던 목록이 있으면 지우지 않고, 떠난 뒤에는 빈 답을 남기지 않는다.
+      if (list && (list.length > 0 || (here && !readView(view)))) putRows(list);
     });
-    return () => ctrl.abort();
+    return () => { here = false; };
   }, [project, from, to, resyncs, view, putRows]);
   return { rows: rows ?? NO_SESSIONS, loading: project !== null && rows === undefined };
 }

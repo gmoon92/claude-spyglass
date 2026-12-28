@@ -66,7 +66,7 @@ export function HomeLayout(): ReactElement {
   const periodLabel = useMemo(() => rangeLabel(activeRange, tx, retention?.days), [activeRange, tx, retention?.days]);
 
   // 세션 목록 시드 — 비싼 세션 제목·시작하기 판정·지금 볼 것 다시 읽기 신호가 쓴다(목록은 세션 화면에서 그린다).
-  const { sessionsLoading } = useSessionsSeed(activeRange);
+  const { sessionsLoading } = useSessionsSeed(activeRange, 'home');
   // 라이브 재조회 신호 — 피드 맨 앞 행 id. feed 스토어는 마운트 시 빈 배열이라 첫 SSE 요청부터 작동. 홈은 늘 모든 프로젝트(K2).
   const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
   const home = useHomeData({ activeRange, resyncs: sseResyncs, liveKey: feedHeadId });

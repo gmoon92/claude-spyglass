@@ -7,11 +7,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useSessionDetail, type UseSessionDetailResult } from '../../features/session-detail/use-session-detail';
+import { useProjectSessions } from '../../features/browse/project-sessions';
 import { useSessionBatch } from '../../features/browse/use-session-batch';
 import { useDocsHealth, type DocsHealthState } from '../../lib/docs-health-api';
 import { useDocsFlow, type DocsFlowState } from '../../features/docs-health/flow/use-docs-flow';
 import { useSessionSummary } from '../../lib/session-summary-api';
 import { initialSSEState, useSSEStore } from '../../stores/sse-store';
+import { useViewStore } from '../../stores/view-store';
 import type { ActiveRange } from '../../stores/app-store';
 import { useProjects } from '../browse/use-projects';
 import { useFeedSeed } from '../browse/use-feed-seed';
@@ -100,8 +102,8 @@ describe('홈과 세션 화면이 나눠 쓰는 목록', () => {
   const ids = (): string[] => useSSEStore.getState().sessions.map((s) => String((s as { id?: unknown }).id));
   it('홈에서 「오늘」 을 보다 세션 화면을 열면 오늘 세션을 전체인 것처럼 보이지 않고, 돌아오면 지난 목록이 바로 보인다', async () => {
     reply = () => [{ id: 'today-1' }];
-    const home = () => useSessionsSeed(TODAY);
-    const all = () => useSessionsSeed(null);
+    const home = () => useSessionsSeed(TODAY, 'home');
+    const all = () => useSessionsSeed(null, 'sessions');
     await show(home);
     expect(ids()).toEqual(['today-1']);
     await reopenStalled(all);
@@ -110,6 +112,69 @@ describe('홈과 세션 화면이 나눠 쓰는 목록', () => {
     await reopenStalled(home);
     expect(ids()).toEqual(['today-1']);
     expect(last()).toMatchObject({ sessionsLoading: false });
+  });
+});
+
+describe('답이 오기 전에 떠난 목록', () => {
+  let answers: Array<{ url: string; signal: AbortSignal; send: (data: unknown) => Promise<void> }> = [];
+  beforeEach(() => {
+    answers = [];
+    useViewStore.setState({ views: new Map() });
+    useSSEStore.setState({ resyncs: 1 }); // 앞 시험이 답 없이 남긴 읽기를 이어 쓰지 않는다
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+      const signal = init.signal!;
+      signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError')));
+      answers.push({ url: String(url), signal, send: (data) => act(async () => {
+        resolve(new Response(JSON.stringify({ success: true, data })));
+        await new Promise((f) => setTimeout(f, 0));
+      }) });
+    })));
+  });
+  afterEach(async () => { for (const a of answers) await a.send([]); });
+  const leave = () => act(() => root.render(null));
+
+  it('「모든 세션」 표 — 다시 열면 첫 그림부터 그 답이고, 답 전에 돌아오면 읽던 것을 이어 쓴다', async () => {
+    const feed = () => useFeedSeed({ activeRange: null, sseResyncs: 0, projectFilter: null, enabled: true });
+    await show(feed);
+    leave();
+    await show(feed);
+    expect(answers).toHaveLength(1);
+    leave();
+    await answers[0]!.send([{ id: 'r1' }]);
+    await show(feed);
+    expect(seen[0]).toMatchObject({ feedLoading: false, seedRequests: [{ id: 'r1' }] });
+  });
+
+  it('왼쪽 목록 — 기간이 다른 홈으로 떠나도 끊기지 않고, 홈의 목록을 덮지도 않는다', async () => {
+    const shown = () => useSSEStore.getState().sessions.map((s) => String((s as { id?: unknown }).id));
+    await show(() => useSessionsSeed(null, 'sessions'));
+    leave();
+    await show(() => useSessionsSeed(TODAY, 'home'));
+    await answers[1]!.send([{ id: 'today-1' }]);
+    await answers[0]!.send([{ id: 'all-1' }]);
+    expect(shown()).toEqual(['today-1']);
+    leave();
+    await show(() => useSessionsSeed(null, 'sessions'));
+    expect(shown()).toEqual(['all-1']);
+    expect(last()).toMatchObject({ sessionsLoading: false });
+  });
+
+  it('고른 프로젝트의 목록 — 다시 열면 첫 그림부터 그 답이다', async () => {
+    const mine = () => useProjectSessions('p', {}, 0);
+    await show(mine);
+    leave();
+    await answers[0]!.send([{ id: 'p-1' }]);
+    await show(mine);
+    expect(seen[0]).toMatchObject({ loading: false, rows: [{ id: 'p-1' }] });
+  });
+
+  it('새 세션을 알리는 신호로 다시 읽다 실패해도 보던 목록을 지우지 않는다', async () => {
+    const list = () => useSessionsSeed(null, 'sessions');
+    await show(list);
+    await answers[0]!.send([{ id: 's-1' }]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+    await act(async () => { useSSEStore.setState({ needsSessionsRefetch: true }); await new Promise((f) => setTimeout(f, 0)); });
+    expect(useSSEStore.getState()).toMatchObject({ sessions: [{ id: 's-1' }], needsSessionsRefetch: false });
   });
 });
 

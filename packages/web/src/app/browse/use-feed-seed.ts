@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { fetchRequestsResult, type RequestRow as RequestRowData } from '../../api/fetchers';
+import { latestRead } from '../../lib/latest-read';
 import type { ActiveRange } from '../../stores/app-store';
 import { useKept, viewKey } from '../../stores/view-store';
 import { rangeKey, rangeToParams } from '../compute-range';
@@ -46,19 +47,20 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
   const [failedView, setFailedView] = useState<string | null>(null);
 
   //   range→params: REST 는 rangeToParams → {} | {from,to}, 'all'/null 은 {}(전체) — 서버 기본.
-  //   fetcher 는 실패 시 안전 폴백이라 throw 로 언마운트 없음. signal 로 이전 필터 응답 덮어쓰기를 막는다.
+  //   fetcher 는 실패 시 안전 폴백이라 throw 로 언마운트 없음. 조건이 바뀌면 앞의 읽기를 끊는다.
+  //   답이 오기 전에 상세나 다른 화면으로 가도 그 답은 받아 둔다(lib/latest-read) — 끊으면 다시 열 때 처음처럼 스켈레톤이 보인다.
   useEffect(() => {
     if (!enabled) return;
-    const ctrl = new AbortController();
-    const { signal } = ctrl;
-    void fetchRequestsResult({ limit: 200, range: rangeToParams(activeRange), project: projectFilter }, signal).then((requests) => {
-      if (signal.aborted) return;
+    let here = true;
+    void latestRead('feed', `${view}#${sseResyncs}`, (signal) =>
+      fetchRequestsResult({ limit: 200, range: rangeToParams(activeRange), project: projectFilter }, signal).then((r) => (r.failed ? null : r.rows)),
+    ).then((rows) => {
       // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).
-      putSeedRequests(requests.failed ? null : requests.rows);
-      setFailedView(requests.failed ? view : null);
+      if (here || rows !== null) putSeedRequests(rows);
+      if (here) setFailedView(rows === null ? view : null);
     });
-    return () => ctrl.abort();
-    // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
+    return () => { here = false; };
+    // sseResyncs: 재연결 뒤 다시 읽기(ops #14) — 끊기기 전에 시작한 읽기를 나눠 쓰지 않게 읽기 열쇠에도 넣는다. 피드는 seed 를 새로 받아 live 와 id 로 합치므로 빈 구간이 메워진다.
   }, [enabled, activeRange, sseResyncs, projectFilter, view, putSeedRequests]);
 
   // 열쇠에 프로젝트가 들어 있어 시드는 늘 지금 필터의 것이다.
