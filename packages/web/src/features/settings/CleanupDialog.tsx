@@ -398,6 +398,9 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
           <div className="cleanup-note" data-cleanup-backup>
             <Note icon="ok" tone="good" tip={backupTip}>{t(`${C}.backup`)}</Note>
             <Note tip={backupTip}>{t(preview!.backup.unfinished ? `${C}.backup-keep` : `${C}.backup-replace`)}</Note>
+            {period.archive_files ? (
+              <Note icon="warn" tone="warn" tip={t(`${C}.backup-without-originals-tip`)}>{t(`${C}.backup-without-originals`, { days: period.days })}</Note>
+            ) : null}
           </div>
         )
       ) : null}

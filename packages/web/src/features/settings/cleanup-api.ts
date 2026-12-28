@@ -44,6 +44,8 @@ export interface CleanupPeriodPreview {
   after_bytes: number | null;
   /** 한 번에 지우기에는 행이 너무 많다(서버 한도). 옛 서버는 없다. */
   too_large?: boolean;
+  /** 함께 지워질 보관 파일 수 — 그 안의 원본 요청은 백업에 없다. 옛 서버는 없다. */
+  archive_files?: number;
 }
 
 export interface CleanupPreview {

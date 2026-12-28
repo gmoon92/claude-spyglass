@@ -203,6 +203,17 @@ describe('한 번에 지우기 한도(409 too_large)', () => {
   });
 });
 
+describe('백업에 없는 원본 요청', () => {
+  it('함께 지워질 보관 파일이 있는 기간에서만 되돌릴 수 없다고 알린다', async () => {
+    const p = preview();
+    p.periods[0].archive_files = 12;
+    await mount({ previewFetcher: () => Promise.resolve(p) });
+    expect(text('[data-cleanup-backup]')).not.toContain('원본 요청'); // 처음 기간 30일 — 지울 보관 파일이 없다
+    await act(async () => { $('[data-cleanup-days="7"]')!.click(); });
+    expect(text('[data-cleanup-backup]')).toContain('7일이 지난 원본 요청은 백업에 들어가지 않아 되돌릴 수 없습니다.');
+  });
+});
+
 describe('일부만 지우고 멈춘 정리의 백업', () => {
   const stopped = (possible: boolean) => preview({
     backup: { possible, needed_bytes: 900, required_bytes: 990, unfinished: true, free_bytes: possible ? 10_000 : 100, path: '~/.spyglass/backups/' },
@@ -219,6 +230,7 @@ describe('일부만 지우고 멈춘 정리의 백업', () => {
     await mount({ previewFetcher: () => Promise.resolve(stopped(false)) });
     expect(text('[data-cleanup-no-room]')).toContain('지금은 지울 수 없습니다.');
     expect(text('[data-cleanup-no-room]')).toContain('여유가 990');
+    expect(text('[data-cleanup-no-room]')).toContain('다른 파일을 지워 자리를 만든 뒤 이 창을 다시 여세요.');
     expect($('[data-cleanup-no-backup]')).toBeNull();
     expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(true);
     expect(text('[data-cleanup-run]')).not.toContain('백업 없이');

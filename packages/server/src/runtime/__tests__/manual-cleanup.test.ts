@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import * as storageModule from '@spyglass/storage';
-import { createRequest, createSession, deleteOldData, runMigrations } from '@spyglass/storage';
+import { archiveOldData, createRequest, createSession, deleteOldData, FileArchiveStore, getArchiveDir, runMigrations } from '@spyglass/storage';
 import { closeLadybugClient } from '@spyglass/storage-graph';
 import { expireOp, reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
 import {
@@ -101,6 +101,20 @@ describe('실행 — 세 단계', () => {
     await waitForCleanup();
     expect(currentCleanupJob()?.deleted_sessions).toBe(2);
     expect(count("SELECT COUNT(*) AS c FROM turn_hit_summary WHERE turn_id = 't1'")).toBe(1);
+  });
+});
+
+describe('보관 파일', () => {
+  it('기간이 다 지난 보관 파일도 지운다 — 백업에 없는 기록이라 미리보기가 기간마다 파일 수를 알린다', async () => {
+    const files = () => readdirSync(getArchiveDir(db), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).length;
+    archiveOldData(db, { safeArchiveTs: NOW - 10 * DAY, store: new FileArchiveStore(getArchiveDir(db)) });
+    const before = files();
+    expect(before).toBeGreaterThan(0);
+    expect((await getCleanupPreview(db, NOW)).periods.map((p) => p.archive_files)).toEqual([before, 0, 0]);
+    await startCleanup(db, { days: 7 }, NOW);
+    await waitForCleanup();
+    expect(currentCleanupJob()?.state).toBe('done');
+    expect(files()).toBe(0);
   });
 });
 

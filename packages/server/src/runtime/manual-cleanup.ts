@@ -109,6 +109,8 @@ export interface CleanupPeriodPreview {
   after_bytes: number | null;
   /** 한 번에 지우기에는 행이 너무 많다(CLEANUP_MAX_ROWS) — 화면은 단추를 끄고 행 수는 말하지 않는다. */
   too_large: boolean;
+  /** 함께 지워질 보관 파일 수. 여기로 옮긴 원본 요청은 DB 백업에 없어 되돌릴 수 없다 — 화면이 0 보다 크면 알린다. */
+  archive_files: number;
 }
 
 export interface CleanupPreview {
@@ -291,6 +293,7 @@ export async function getCleanupPreview(db: Database, now: number = Date.now()):
         estimated_bytes: estimated,
         after_bytes: total == null ? null : Math.max(0, total - estimated),
         too_large: rowsOf(p) > rowLimit,
+        archive_files: p.expired_archive_files.length,
       };
     }),
     too_large: result.periods.some((p) => rowsOf(p) > rowLimit),
