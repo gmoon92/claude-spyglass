@@ -313,9 +313,12 @@ export function SettingsSheet({
   const cleanupStarted = useCallback((job: CleanupJob) => { setLiveJob(job); }, []);
   const cleanupDone = useCallback((job: CleanupJob) => {
     // 줄어든 용량은 화면 "사용" 과 같은 기준(job.freed_bytes — DB 본체 + WAL + 압축 보관)일 때만 덧붙인다(시안 끝 알림).
-    setCleanupNotice(job.freed_bytes != null && job.freed_bytes > 0
+    const removed = job.freed_bytes != null && job.freed_bytes > 0
       ? t('ui:settings-view.sheet.storage.cleanup.done-announce-size', { count: job.deleted_sessions ?? 0, size: formatBytes(job.freed_bytes) })
-      : t('ui:settings-view.sheet.storage.cleanup.done-announce', { count: job.deleted_sessions ?? 0 }));
+      : t('ui:settings-view.sheet.storage.cleanup.done-announce', { count: job.deleted_sessions ?? 0 });
+    setCleanupNotice(job.kept_backups
+      ? `${removed} ${t('ui:settings-view.sheet.storage.cleanup.done-backups', { count: job.kept_backups.count, size: formatBytes(job.kept_backups.bytes) })}`
+      : removed);
   }, [t]);
   const cleanupCopy = useCallback((text: string) => {
     void copyToClipboard(text, setCleanupNotice, t('ui:settings-view.sheet.storage.cleanup.copied'));

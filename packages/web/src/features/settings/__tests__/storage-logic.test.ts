@@ -85,6 +85,16 @@ describe('storageRows — 마지막 정리와 오래된 기록 정리(5.1 B1)', 
     });
   });
 
+  it('멈췄다 이어서 끝낸 정리가 백업 둘을 남겼으면 수와 크기를 마지막 정리 아래에 둔다. 그 밖에는 줄이 없다', () => {
+    const ids = (u: StorageUsage) => rows(u).main.map((r) => r.id);
+    expect(ids({ ...FULL, kept_backups: null })).not.toContain('cleanup-backups');
+    const u: StorageUsage = { ...FULL, kept_backups: { count: 2, bytes: 640 } };
+    expect(ids(u).slice(ids(u).indexOf('last-cleanup'))).toEqual(['last-cleanup', 'cleanup-backups', 'retention']);
+    expect(rows(u).main.find((r) => r.id === 'cleanup-backups')).toMatchObject({
+      valueKey: { key: `${K}.cleanup-backups-value`, vars: { count: 2, size: '640B' } }, sub: { key: `${K}.cleanup-backups-sub` },
+    });
+  });
+
   it('공간 되찾기가 남았으면 "되찾기 남음"(주의 색) · "방금 세션 n개 지움"', () => {
     const u: StorageUsage = { ...FULL, last_cleanup: { ...FULL.last_cleanup!, deleted_sessions: 41, manual: true, reclaim_pending: true } };
     expect(last(u)).toMatchObject({

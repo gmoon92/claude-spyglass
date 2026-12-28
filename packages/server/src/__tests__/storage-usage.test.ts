@@ -117,7 +117,7 @@ describe('GET /api/settings/storage', () => {
     const { success, data } = await res.json();
     expect(success).toBe(true);
     expect(Object.keys(data).sort()).toEqual(
-      ['cleanup_job', 'daily_growth_bytes', 'disk_free_bytes', 'items', 'last_cleanup', 'saved_bytes', 'saved_state', 'total_bytes'],
+      ['cleanup_job', 'daily_growth_bytes', 'disk_free_bytes', 'items', 'kept_backups', 'last_cleanup', 'saved_bytes', 'saved_state', 'total_bytes'],
     );
     expect(Object.keys(data.items).sort()).toEqual(['archive', 'db', 'graph', 'logs', 'wal']);
     expect(data.last_cleanup).toBeNull();

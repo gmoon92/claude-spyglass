@@ -21,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { getArchiveDir, getCasStats, getDiskFreeBytes, getMetadata, setMetadata, type CasStats } from '@spyglass/storage';
 import { getGraphDir } from '@spyglass/storage-graph';
+import { keptBackups, type KeptBackups } from './cleanup-backup';
 import { DB_PATH } from './config';
 import { dirSizeBytes } from './dir-size';
 import { runtimeWorkerSpec } from './worker-code';
@@ -273,6 +274,8 @@ export interface StorageUsage {
   disk_free_bytes: number | null;
   daily_growth_bytes: number | null;
   last_cleanup: LastCleanup | null;
+  /** 멈췄다 이어서 끝낸 정리가 남긴 백업 둘(total_bytes 에는 들지 않는다). 하나거나 없으면 null. */
+  kept_backups: KeptBackups | null;
 }
 
 export interface StoragePaths {
@@ -319,6 +322,7 @@ export async function collectStorageUsage(db: Database, paths: StoragePaths = de
     disk_free_bytes: getDiskFreeBytes(dirname(paths.dbPath)),
     daily_growth_bytes: dailyGrowthBytes(readSizeSamples(db)),
     last_cleanup: readLastCleanup(db),
+    kept_backups: keptBackups(paths.dbPath),
   };
 }
 

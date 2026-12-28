@@ -318,6 +318,34 @@ describe('SettingsSheet', () => {
       expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('03:00');
     });
 
+    it('이어서 끝낸 정리가 백업 둘을 남기면 끝 알림에 백업 문장을 붙이고, 저장 공간에 줄로도 남긴다', async () => {
+      const kept = { count: 2, bytes: 2_048 };
+      const job = {
+        id: 9, days: 7, cutoff: 1, state: 'done' as const, step: 3 as const, failed_step: null, error: null, started_at: 1, finished_at: 2,
+        expected_sessions: 2, deleted_sessions: 2, backup: { path: '~/b', bytes: 1_024 }, backup_skipped: false, kept_backups: kept,
+        freed_bytes: null, unreclaimed_bytes: null, reclaim: null, reclaim_only: false,
+      };
+      const preview = {
+        generated_at: 1, total_bytes: 9_000, auto: { retention_days: 30, last_cleanup: null, next_after: 2 }, job: null,
+        periods: [{ days: 7, cutoff: 1, sessions: 2, kept_sessions: 1, oldest_at: 1, estimated_bytes: 10, after_bytes: 8_990 }],
+        backup: { possible: true, needed_bytes: 1, required_bytes: 2, unfinished: true, free_bytes: 10, path: '~/b/' },
+      };
+      await mount(ALL_OK, { storageFetcher: async () => ({ ...USAGE, cleanup_job: null, kept_backups: kept }) });
+      expect(row('cleanup-backups')).not.toBeNull();
+      const statusFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith('/storage/cleanup')) return statusFetch(input, init);
+        return new Response(JSON.stringify({ success: true, data: init?.method === 'POST' ? { job } : preview }), { status: 200 });
+      }) as unknown as typeof fetch;
+      await act(async () => { $('[data-cleanup-open]')!.click(); });
+      for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+      await act(async () => { $('[data-cleanup-run]')!.click(); });
+      for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
+      expect($('[data-cleanup-dialog]')).toBeNull();
+      const C = 'ui:settings-view.sheet.storage.cleanup';
+      expect($('[data-cleanup-notice]')!.textContent).toBe(`${C}.done-announce ${C}.done-backups`);
+    });
+
     it('4개 언어에 저장 공간 문구가 다 있다', () => {
       const keys = ['title', 'used', 'saved', 'disk-free', 'last-cleanup', 'retention', 'unknown', 'computing', 'not-cleaned', 'cleaned-older',
         'retention-raw', 'retention-summary', 'details', 'item.db', 'item.wal', 'item.graph', 'item.archive', 'item.logs',

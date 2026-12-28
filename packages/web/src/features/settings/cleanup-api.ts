@@ -26,6 +26,8 @@ export interface CleanupJob {
   removed_rows?: number | null;
   backup: { path: string; bytes: number } | null;
   backup_skipped: boolean;
+  /** 멈췄다 이어서 끝낸 정리라 백업이 둘 남았으면 그 수와 크기. 옛 서버는 없다. */
+  kept_backups?: { count: number; bytes: number } | null;
   freed_bytes: number | null;
   unreclaimed_bytes: number | null;
   reclaim: 'incremental' | 'deferred' | null;

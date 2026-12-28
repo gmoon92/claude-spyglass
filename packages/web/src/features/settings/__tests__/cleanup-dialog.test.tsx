@@ -208,9 +208,9 @@ describe('일부만 지우고 멈춘 정리의 백업', () => {
     backup: { possible, needed_bytes: 900, required_bytes: 990, unfinished: true, free_bytes: possible ? 10_000 : 100, path: '~/.spyglass/backups/' },
   });
 
-  it('자리가 있으면 앞의 백업을 끝날 때까지 둔다고 알린다', async () => {
+  it('자리가 있으면 앞의 백업도 함께 둔다고 알린다', async () => {
     await mount({ previewFetcher: () => Promise.resolve(stopped(true)) });
-    expect(text('[data-cleanup-backup]')).toContain('멈춘 정리의 백업은 이번 정리가 끝날 때까지 남겨 둡니다.');
+    expect(text('[data-cleanup-backup]')).toContain('멈춘 정리의 백업도 함께 남겨 둡니다.');
     expect(text('[data-cleanup-backup]')).not.toContain('바뀝니다');
     expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(false);
   });

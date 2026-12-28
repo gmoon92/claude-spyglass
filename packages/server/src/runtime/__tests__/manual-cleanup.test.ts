@@ -18,7 +18,7 @@ import { expireOp, reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../
 import {
   currentCleanupJob, getCleanupPreview, resetCleanupState, setCleanupOpRunner, setCleanupRowLimit, runInWorker, startCleanup, startReclaim, waitForCleanup,
 } from '../manual-cleanup';
-import { readLastCleanup } from '../storage-usage';
+import { collectStorageUsage, defaultStoragePaths, readLastCleanup } from '../storage-usage';
 import { setAnswerCache, type CachedReadRunner } from '../answer-cache';
 import { settingsRouter } from '../../routes/settings';
 
@@ -197,7 +197,7 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
       db.run('DROP TRIGGER stop_at');
     };
 
-    it('서버가 다시 켜진 뒤 다시 눌러도 첫 백업이 남아 있고, 끝까지 지우면 하나만 남는다', async () => {
+    it('서버가 다시 켜진 뒤 다시 눌러도 첫 백업이 남아 있고, 끝까지 지우면 둘 다 남는다 — 다음 정리의 백업이 만들어진 뒤에 하나가 된다', async () => {
       many();
       await dieWhileRemoving('many-600');
       expect(files()).toEqual(['before-cleanup.db', 'before-cleanup.unfinished']);
@@ -206,6 +206,8 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
       await dieWhileRemoving('many-1100'); // 이어서 하다 또 꺼졌다
       expect(files()).toEqual(BOTH);
       expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, 700]);
+      const usageNow = () => collectStorageUsage(db, { ...defaultStoragePaths(db), dbPath: db.filename });
+      expect((await usageNow()).kept_backups).toBeNull(); // 아직 멈춘 채다 — 다음 정리에서 하나로 줄지 않는다
 
       let during: string[] = [];
       setCleanupOpRunner((op) => { if (op.op === 'remove') during = files(); return inline(op); });
@@ -213,11 +215,25 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
       expect(inBackup('before-cleanup.db')).toBe(1_200);
       await waitForCleanup();
       expect(during).toEqual(BOTH);
-      expect(currentCleanupJob()).toMatchObject({ state: 'done', backup: { path: join(dir, 'backups', 'before-cleanup.db') } });
       expect(left()).toBe(0);
-      expect(files()).toEqual(['before-cleanup.db']);
-      expect(inBackup('before-cleanup.db')).toBe(200);
+      expect(files()).toEqual(['before-cleanup-next.db', 'before-cleanup.db']);
+      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, 200]);
+      const bytes = files().reduce((sum, f) => sum + statSync(join(dir, 'backups', f)).size, 0);
+      expect(currentCleanupJob()).toMatchObject({ state: 'done', kept_backups: { count: 2, bytes } });
+      expect((await usageNow()).kept_backups).toEqual({ count: 2, bytes });
       expect((await getCleanupPreview(db, NOW)).backup.unfinished).toBe(false);
+
+      // 다음 정리 — 백업을 만들지 못하면 둘을 그대로 두고, 만든 뒤에만 하나로 바꾼다.
+      setCleanupOpRunner((op) => (op.op === 'backup' ? Promise.reject(new Error('disk')) : inline(op)));
+      await startCleanup(db, { days: 7 }, NOW);
+      await waitForCleanup();
+      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, 200]);
+      setCleanupOpRunner(inline);
+      await startCleanup(db, { days: 7 }, NOW);
+      await waitForCleanup();
+      expect(files()).toEqual(['before-cleanup.db']);
+      expect(inBackup('before-cleanup.db')).toBe(0);
+      expect(currentCleanupJob()).toMatchObject({ state: 'done', kept_backups: null });
     });
 
     it('백업 둘을 둘 자리가 없으면 시작하지 않는다 — 백업 없이 지우기를 골라도 같고, 멈춘 정리가 없으면 전처럼 고를 수 있다', async () => {

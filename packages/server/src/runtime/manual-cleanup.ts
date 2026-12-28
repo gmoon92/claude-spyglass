@@ -2,8 +2,8 @@
  * runtime/manual-cleanup.ts — 사용자가 여는 오래된 기록 정리 (5.1 B1, F32 · 결정 E2 · 개발 대장 조건 msg_281b075be1ef)
  *
  * 흐름: 미리보기(7·30·90일 한 번에) → 시작(기준선 고정) → 1 백업 만들기 → 2 기록 지우기 → 3 공간 되찾기.
- *  - 1 백업: DB 옆 backups/before-cleanup.db 하나(앞 백업을 바꾼다). 앞의 정리가 일부만 지우고 멈췄으면 그 백업을 끝날 때까지
- *    함께 둔다(cleanup-backup.ts). 디스크 여유가 쓰는 크기 × 1.1 보다 작으면 백업할 수 없고,
+ *  - 1 백업: DB 옆 backups/before-cleanup.db 하나(앞 백업을 바꾼다). 앞의 정리가 일부만 지우고 멈췄으면 그 백업도 함께
+ *    둔다(cleanup-backup.ts). 디스크 여유가 쓰는 크기 × 1.1 보다 작으면 백업할 수 없고,
  *    사용자가 "백업 없이 지우기" 를 고른 경우(confirm_no_backup)만 건너뛴다.
  *  - 2 기록 지우기: 먼저 턴 단위 히트 요약을 찍는다(E4, 자동 정리와 같은 호출 — 화면의 "문서 불림 기록은 남습니다").
  *    하루 정리와 같은 함수로 나눠 지운다(cleanup-ops removeOp) — 도중에 실패하면 앞의 묶음은 지워져 있다(removed_rows).
@@ -27,7 +27,7 @@ import {
   runCleanupOp,
   type CleanupOp, type CleanupOpResult, type PreviewOpResult, type ReclaimOpResult, type RemoveOpResult,
 } from './cleanup-ops';
-import { backupTarget, hasUnfinishedBackup, markUnfinished, settleBackup } from './cleanup-backup';
+import { backupTarget, clearUnfinished, dropFinishedBackup, hasUnfinishedBackup, keptBackups, markUnfinished, type KeptBackups } from './cleanup-backup';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
 import { getAnswerCache } from './answer-cache';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
@@ -83,6 +83,8 @@ export interface CleanupJob {
   /** 만든 백업(경로는 ~/ 꼴). 건너뛰었거나 아직이면 null. */
   backup: { path: string; bytes: number } | null;
   backup_skipped: boolean;
+  /** 멈췄다 이어서 끝낸 정리라 백업이 둘 남았으면 그 수와 크기. */
+  kept_backups: KeptBackups | null;
   /** 정리 전후 저장 크기 차이 — 화면 "사용" 과 같은 기준(DB 본체 + WAL + 압축 보관). 3단계 전이거나 잴 수 없으면 null. */
   freed_bytes: number | null;
   /** 3단계 뒤 남은 빈 페이지 바이트. deferred 면 전체 VACUUM 을 기다리는 크기. */
@@ -349,6 +351,7 @@ async function reclaimStep(db: Database, j: CleanupJob, bytesBefore: number | nu
   j.unreclaimed_bytes = r.freelist_bytes;
   const bytesAfter = await storageBytes(db);
   j.freed_bytes = bytesBefore != null && bytesAfter != null ? Math.max(0, bytesBefore - bytesAfter) : null;
+  j.kept_backups = keptBackups(dbPath);
   j.state = 'done';
   j.finished_at = Date.now();
   record(db, j, j.freed_bytes, false);
@@ -383,6 +386,7 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
         const target = backupTarget(dbPath);
         const b = (await opRunner({ op: 'backup', dbPath, target })) as { bytes: number };
         j.backup = { path: displayPath(target), bytes: b.bytes };
+        dropFinishedBackup(dbPath);
       } catch (err) {
         fail(j, 1, err);
         return;
@@ -412,7 +416,7 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
         const left = await opRunner({ op: 'preview', dbPath, cutoffs: [j.cutoff] }).catch(() => null) as PreviewOpResult | null;
         j.removed_rows = left?.periods[0] && recount.periods[0] ? Math.max(0, rowsOf(recount.periods[0]) - rowsOf(left.periods[0])) : null;
         // 시간이 넘어 실패로 알린 지우기는 뒤에서 더 지울 수 있다 — 그때는 0 이어도 표시를 둔다.
-        if (j.backup && !resumed && j.removed_rows === 0 && !/timed out/.test(message(err))) settleBackup(dbPath);
+        if (j.backup && !resumed && j.removed_rows === 0 && !/timed out/.test(message(err))) clearUnfinished(dbPath);
         throw err;
       }
     } catch (err) {
@@ -423,9 +427,9 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
     }
     if (j.backup) {
       try {
-        j.backup.path = displayPath(settleBackup(dbPath));
+        clearUnfinished(dbPath);
       } catch (err) {
-        console.warn('[cleanup] backup not settled:', err); // 표시가 남아 다음 정리가 두 백업을 지킨다
+        console.warn('[cleanup] unfinished mark not removed:', err); // 다음 정리가 이 백업을 한 번 더 지킬 뿐이다
       }
     }
     await deleteOldGraphData(j.cutoff).catch((err) => {
@@ -443,7 +447,7 @@ function newJob(days: number, cutoff: number, now: number, reclaimOnly: boolean)
   return {
     id: ++seq, days, cutoff, state: 'running', step: reclaimOnly ? 3 : 1, failed_step: null, error: null,
     started_at: now, finished_at: null, expected_sessions: null, deleted_sessions: null, removed_rows: 0,
-    backup: null, backup_skipped: false, freed_bytes: null, unreclaimed_bytes: null, reclaim: null, reclaim_only: reclaimOnly,
+    backup: null, backup_skipped: false, kept_backups: null, freed_bytes: null, unreclaimed_bytes: null, reclaim: null, reclaim_only: reclaimOnly,
   };
 }
 

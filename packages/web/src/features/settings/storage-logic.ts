@@ -8,7 +8,7 @@
  * 화면 문구 규칙: 한 줄 한 정보 — 값과 보조 문구를 칸으로 나누고 줄표·가운데점으로 잇지 않는다.
  * 빈 상태: 잴 수 없는 값(null) → "확인할 수 없음", 하루 증가 null(표본 7일 전) → "7일 뒤 표시", 정리 기록 없음 → "아직 정리 전".
  * 마지막 정리(5.1 B1 시안 prototype.js settings()): 정리 중 → "정리 중 · n/3 단계", 공간 되찾기 남음 → "되찾기 남음 · 방금 세션 n개 지움"(주의 색),
- *   그 밖 → 시각 · "n일 지난 세션 n개"(자동·수동 같은 꼴).
+ *   그 밖 → 시각 · "n일 지난 세션 n개"(자동·수동 같은 꼴). 멈췄다 이어서 끝낸 정리면 아래에 정리 백업 줄(수·크기).
  * 일별 요약 365일은 서버 설계 고정값이라 문구에 둔다(원본 보관 일수만 서버 값 — 사용자 설정이 아니다, E3).
  */
 import type { StatusLevel } from '../../lib/status-api';
@@ -35,6 +35,8 @@ export interface StorageUsage {
     /** 기록은 지웠지만 공간 되찾기가 남음. */
     reclaim_pending?: boolean;
   } | null;
+  /** 멈췄다 이어서 끝낸 정리가 남긴 백업 둘(total_bytes 에는 들지 않는다). 옛 서버는 없다. */
+  kept_backups?: { count: number; bytes: number } | null;
   /** 진행 중이거나 마지막 오래된 기록 정리 작업(5.1 B1). 옛 서버는 없다. */
   cleanup_job?: CleanupJob | null;
 }
@@ -127,6 +129,13 @@ export function storageRows(u: StorageUsage, o: StorageRowOptions): { main: Stor
     },
     sizeRow('disk-free', `${K}.disk-free`, u.disk_free_bytes, o.fmtSize, diskTone),
     lastCleanupRow(u, o),
+    // 정리했는데 덜 비어 보이는 까닭 — 백업 둘이 자리를 차지할 때만 둔다.
+    ...(u.kept_backups ? [row('cleanup-backups', `${K}.cleanup-backups`, {
+      valueKey: { key: `${K}.cleanup-backups-value`, vars: { count: u.kept_backups.count, size: o.fmtSize(u.kept_backups.bytes) } },
+      sub: { key: `${K}.cleanup-backups-sub` },
+      secondary: true,
+      tipKey: `${K}.cleanup-backups-tip`,
+    })] : []),
     row('retention', `${K}.retention`, {
       valueKey: days != null ? { key: `${K}.retention-raw`, vars: { days } } : UNKNOWN,
       sub: { key: `${K}.retention-summary` },
