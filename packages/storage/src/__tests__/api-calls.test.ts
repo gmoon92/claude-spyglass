@@ -322,6 +322,37 @@ describe('채우는 동안', () => {
   });
 });
 
+describe('094 를 다시 실행해도(적용 기록이 뒤로 간 DB)', () => {
+  const rerun = (from: number) => {
+    db.run('DELETE FROM _migrations WHERE version >= ?', [from]);
+    db.run(`PRAGMA user_version = ${from - 1}`);
+    runMigrations(db);
+  };
+  const state = () => [hours(), calls(), db.query('SELECT * FROM recount_queue ORDER BY session_id, item').all(),
+    db.query("SELECT * FROM metadata WHERE key LIKE 'api_calls%' OR key = 'usage_kept_from' ORDER BY key").all(), getProxyHourlyStats(db), getSessionDailyStats(db, { tz: 'UTC' })];
+
+  it('다 채운 DB, 채우는 중인 DB, 원본이 지워진 DB 의 값이 그대로다', () => {
+    fill(5, 200);
+    db.run("UPDATE proxy_requests SET response_time_ms = 700, first_token_ms = 90, cost_usd = 0.5, is_stream = 1, status_code = 500");
+    drain();
+    const same = () => {
+      const before = state();
+      for (const from of [94, 94, 72]) { // 72: 옛 요약 표를 만든 파일부터
+        rerun(from);
+        expect(state()).toEqual(before);
+      }
+    };
+    same();
+    setMetadata(db, API_CALLS_COVERED_KEY, String(T0 + 3 * HOUR));
+    same();
+    setMetadata(db, API_CALLS_COVERED_KEY, '0');
+    deleteOldData(db, T0 + 2 * HOUR);
+    same();
+    hook({ id: 'later', s: 'a', ts: T0 + 5 * HOUR, key: 'msg_later', t: [1, 1, 1, 1] }); // 트리거도 살아 있다
+    expect(queued()).toBe(1);
+  });
+});
+
 describe('기간별 읽기', () => {
   const add = (rows: UsageRow[]) => rows.reduce((t, r) => ({ calls: t.calls + r.calls, tokens: t.tokens + r.input + r.output + r.cacheCreation + r.cacheRead }), { calls: 0, tokens: 0 });
   const inRange = (from: number, to: number) => expected().filter((c) => c.ts >= from && c.ts <= to).reduce((t, c) => ({ calls: t.calls + 1, tokens: t.tokens + c.tokens }), { calls: 0, tokens: 0 });

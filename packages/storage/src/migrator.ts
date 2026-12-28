@@ -434,7 +434,9 @@ export function runMigrations(db: Database, debug: boolean = false): void {
               //     컬럼을 참조하는 후속 DML(056의 `UPDATE requests SET payload_algo=NULL`) 재실행.
               //     SQLite는 DROP COLUMN에 IF EXISTS를 미지원하므로, 이미 적용된 DROP의 재실행은
               //     "no such column"으로 실패한다 → 이미-적용으로 간주해 skip(063 멱등성 SSoT).
+              //   - 뷰라서 안 된다는 오류 셋: 표를 없애고 같은 이름의 뷰를 둔(094) 뒤에, 그 표를 만들고 채우고 없애는 문장(032·072·094) 재실행.
               if (
+                /use DROP VIEW to delete view|views may not be indexed|because it is a view/.test(msg) ||
                 msg.includes('duplicate column name') ||
                 msg.includes('already exists') ||
                 msg.includes('no such column')

@@ -22,7 +22,8 @@
 --
 -- 옛 표: 두 표와 트리거를 없애고 같은 이름의 뷰를 둔다 — 5.3.3 으로 되돌리면 그 판의 화면이 이 이름으로 읽는다(그동안의 새 기록은 들지 않는다).
 --
--- 재실행: _migrations 가 한 번만 돌게 하고, 도중에 실패하면 트랜잭션째 되돌린다.
+-- 재실행: _migrations 가 한 번만 돌게 하고, 도중에 실패하면 트랜잭션째 되돌린다. 적용 기록이 뒤로 가 다시 돌아도 값은 그대로다 —
+--   옛 표 자리에는 뷰가 있어, 옮기기는 뷰에 없는 updated_at 에서, DROP TABLE 은 뷰라서 건너뛴다(migrator.ts 의 이미 적용된 문장).
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS api_calls (
@@ -152,7 +153,7 @@ END;
 INSERT OR IGNORE INTO usage_by_session_hour
 SELECT hour_ts * 1000, session_id, model, 0, project_name, request_count, error_count, 0,
        tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens, 0, 0, 0, 0, 0
-  FROM stats_session_hourly;
+  FROM stats_session_hourly WHERE updated_at IS NOT NULL;
 INSERT OR IGNORE INTO usage_by_session_hour
 SELECT p.hour_ts * 1000, '', p.model, 0, NULL,
        MAX(0, p.request_count - COALESCE(s.n, 0)), MAX(0, p.error_count - COALESCE(s.e, 0)), p.stream_count,
@@ -162,7 +163,8 @@ SELECT p.hour_ts * 1000, '', p.model, 0, NULL,
   FROM stats_proxy_hourly p
   LEFT JOIN (SELECT hour_ts, model, SUM(request_count) AS n, SUM(error_count) AS e, SUM(tokens_input) AS i, SUM(tokens_output) AS o,
                     SUM(cache_creation_tokens) AS cc, SUM(cache_read_tokens) AS cr
-               FROM stats_session_hourly GROUP BY hour_ts, model) s ON s.hour_ts = p.hour_ts AND s.model = p.model;
+               FROM stats_session_hourly GROUP BY hour_ts, model) s ON s.hour_ts = p.hour_ts AND s.model = p.model
+ WHERE p.updated_at IS NOT NULL;
 
 DROP TRIGGER IF EXISTS trg_session_stats_after_insert;
 DROP TRIGGER IF EXISTS trg_proxy_stats_after_insert;
@@ -170,7 +172,7 @@ DROP TABLE stats_session_hourly;
 DROP TABLE stats_proxy_hourly;
 CREATE VIEW stats_session_hourly AS
 SELECT hour / 1000 AS hour_ts, session_id, model, project_name, calls AS request_count, errors AS error_count,
-       tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens, hour / 1000 AS updated_at
+       tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens
   FROM usage_by_session_hour WHERE estimated = 0 AND session_id <> '';
 CREATE VIEW stats_proxy_hourly AS
 SELECT hour / 1000 AS hour_ts, model, SUM(calls) AS request_count, SUM(errors) AS error_count, SUM(streams) AS stream_count,
@@ -178,7 +180,7 @@ SELECT hour / 1000 AS hour_ts, model, SUM(calls) AS request_count, SUM(errors) A
        SUM(cache_creation_tokens) AS cache_creation_tokens, SUM(cache_read_tokens) AS cache_read_tokens,
        SUM(response_ms_sum) AS response_time_ms_sum, SUM(response_ms_count) AS response_time_ms_count,
        SUM(first_token_ms_sum) AS first_token_ms_sum, SUM(first_token_ms_count) AS first_token_ms_count,
-       SUM(cost_usd) AS cost_usd_sum, hour / 1000 AS updated_at
+       SUM(cost_usd) AS cost_usd_sum
   FROM usage_by_session_hour WHERE estimated = 0 GROUP BY hour, model;
 
 INSERT OR IGNORE INTO metadata (key, value)
