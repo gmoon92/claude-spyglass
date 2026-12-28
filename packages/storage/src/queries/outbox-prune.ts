@@ -14,9 +14,15 @@
 
 import type { Database } from 'bun:sqlite';
 
-/** @returns 지운 행 수 */
-export function pruneFlushedOutbox(db: Database, cursor: number, beforeTs: number): number {
+/**
+ * 오래된 것부터 limit 개까지. 행은 시각 순서로 쌓이므로, 보존 기간 안의 첫 행을 만나면 더 읽지 않는다.
+ * @returns 지운 행 수
+ */
+export function pruneFlushedOutbox(db: Database, cursor: number, beforeTs: number, limit: number): number {
   if (!Number.isFinite(cursor) || cursor <= 0) return 0;
-  const r = db.run('DELETE FROM kuzu_outbox WHERE id <= ? AND ts < ? AND dead = 0', [cursor, beforeTs]);
+  const r = db.run(`DELETE FROM kuzu_outbox WHERE id IN (
+    SELECT id FROM kuzu_outbox WHERE dead = 0 AND id <= ?1
+       AND id < COALESCE((SELECT id FROM kuzu_outbox WHERE dead = 0 AND ts >= ?2 ORDER BY id LIMIT 1), ?1 + 1)
+     ORDER BY id LIMIT ?3)`, [cursor, beforeTs, limit]);
   return Number(r.changes ?? 0);
 }

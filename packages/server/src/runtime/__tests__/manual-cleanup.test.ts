@@ -155,13 +155,14 @@ describe('줄어든 용량 — 미리보기·실제·기록이 같은 기준(5.1
 });
 
 describe('2단계는 하루 정리처럼 나눠 지운다', () => {
-  /** 30일 전 한 시각에 몰린 요청 1,200개 — 500개 남짓씩 나뉘어 세 묶음이 된다. */
+  /** 30일 전 한 시각에 몰린 요청 1,200개 — 많아야 500개씩이라 세 묶음 이상이 된다. 묶음 크기는 걸린 시간에 따라 다르다. */
   const many = (): void => {
     db.transaction(() => {
       for (let i = 0; i < 1_200; i++) createRequest(db, { id: `many-${i}`, session_id: 'alive', timestamp: NOW - 30 * DAY + i, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
     })();
   };
   const left = () => count(`SELECT COUNT(*) c FROM requests WHERE timestamp < ${NOW - 7 * DAY}`);
+  const manyLeft = () => count("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'");
 
   it('도중에 실패하면 앞의 묶음은 지워져 있고 removed_rows 로 알린다 — 다시 시도하면 끝나고, 값은 한 번에 지운 것과 같다', async () => {
     many();
@@ -172,8 +173,9 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
     db.run("CREATE TRIGGER stop_late BEFORE DELETE ON requests WHEN OLD.id = 'many-1100' BEGIN SELECT RAISE(ABORT, 'boom'); END");
     await startCleanup(db, { days: 7 }, NOW);
     await waitForCleanup();
-    expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 2, removed_rows: 1_000, deleted_sessions: null });
-    expect(count("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'")).toBe(200);
+    expect(manyLeft()).toBeGreaterThanOrEqual(100); // many-1100 이 든 묶음은 그대로다
+    expect(manyLeft()).toBeLessThan(1_200);
+    expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 2, removed_rows: 1_200 - manyLeft(), deleted_sessions: null });
 
     db.run('DROP TRIGGER stop_late');
     await startCleanup(db, { days: 7 }, NOW);
@@ -215,12 +217,16 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
     it('서버가 다시 켜진 뒤 다시 눌러도 첫 백업이 남아 있고, 끝까지 지우면 둘 다 남는다 — 다음 정리의 백업이 만들어진 뒤에 하나가 된다', async () => {
       many();
       await dieWhileRemoving('many-600');
+      const first = manyLeft();
+      expect(first).toBeLessThan(1_200);
       expect(files()).toEqual(['before-cleanup.db', 'before-cleanup.unfinished']);
       expect((await getCleanupPreview(db, NOW)).backup.unfinished).toBe(true);
 
       await dieWhileRemoving('many-1100'); // 이어서 하다 또 꺼졌다
+      const second = manyLeft();
+      expect(second).toBeLessThan(first);
       expect(files()).toEqual(BOTH);
-      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, 700]);
+      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, first]);
       const usageNow = () => collectStorageUsage(db, { ...defaultStoragePaths(db), dbPath: db.filename });
       expect((await usageNow()).kept_backups).toBeNull(); // 아직 멈춘 채다 — 다음 정리에서 하나로 줄지 않는다
 
@@ -232,7 +238,7 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
       expect(during).toEqual(BOTH);
       expect(left()).toBe(0);
       expect(files()).toEqual(['before-cleanup-next.db', 'before-cleanup.db']);
-      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, 200]);
+      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, second]);
       const bytes = files().reduce((sum, f) => sum + statSync(join(dir, 'backups', f)).size, 0);
       expect(currentCleanupJob()).toMatchObject({ state: 'done', kept_backups: { count: 2, bytes } });
       expect((await usageNow()).kept_backups).toEqual({ count: 2, bytes });
@@ -242,7 +248,7 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
       setCleanupOpRunner((op) => (op.op === 'backup' ? Promise.reject(new Error('disk')) : inline(op)));
       await startCleanup(db, { days: 7 }, NOW);
       await waitForCleanup();
-      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, 200]);
+      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, second]);
       setCleanupOpRunner(inline);
       await startCleanup(db, { days: 7 }, NOW);
       await waitForCleanup();
@@ -386,13 +392,15 @@ describe('하루 정리(expire) — 메인 스레드 밖에서 하루치씩', ()
     expect(count("SELECT COUNT(*) c FROM requests")).toBe(1);
   });
 
-  it('하루치도 500행 남짓씩 나눠 지운다 — 뒤의 묶음이 실패해도 앞의 묶음은 지워져 있다', () => {
+  it('하루치도 500행까지씩 나눠 지운다 — 뒤의 묶음이 실패해도 앞의 묶음은 지워져 있다', () => {
     db.transaction(() => {
       for (let i = 0; i < 1_200; i++) createRequest(db, { id: `many-${i}`, session_id: 'alive', timestamp: NOW - 30 * DAY + i, type: 'prompt', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
     })();
     db.run("CREATE TRIGGER stop_late BEFORE DELETE ON requests WHEN OLD.id = 'many-1100' BEGIN SELECT RAISE(ABORT, 'boom'); END");
     expect(() => expireOp(db.filename, NOW - 7 * DAY)).toThrow('boom');
-    expect(count("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'")).toBe(200);
+    const left = count("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'");
+    expect(left).toBeGreaterThanOrEqual(100);
+    expect(left).toBeLessThan(1_200);
     db.run('DROP TRIGGER stop_late');
     expireOp(db.filename, NOW - 7 * DAY);
     expect(count("SELECT COUNT(*) c FROM requests WHERE timestamp < " + (NOW - 7 * DAY))).toBe(0);

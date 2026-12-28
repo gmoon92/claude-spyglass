@@ -23,6 +23,8 @@ import {
   getArchiveCutoffTs,
   floorToUtcDay,
   logVerbose,
+  firstStepSize,
+  nextStepSize,
   pruneFlushedOutbox,
   liveDataRefusal,
 } from '@spyglass/storage';
@@ -46,6 +48,8 @@ export const MAINTENANCE_STATE_FILE = join(SPYGLASS_DIR, 'state', 'maintenance-s
 /** 버킷화 이전 레거시 경로(루트 직속) — 업데이트한 기존 사용자 state 를 1회 이전. */
 const LEGACY_MAINTENANCE_STATE_FILE = join(SPYGLASS_DIR, 'maintenance-state.json');
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+/** 한 번에 지우는 outbox 행 수의 상한 — 서버를 며칠 꺼 두었으면 한 번에 수십만 행이 밀린다. */
+const OUTBOX_ROWS_MAX = 5_000;
 
 function todayDateString(): string {
   return new Date().toISOString().slice(0, 10);
@@ -121,6 +125,19 @@ function removeLegacyFlatLogs(): void {
   }
 }
 
+/** 메인 스레드에서 돈다 — 묶음 사이마다 밀린 훅·프록시를 먼저 받는다. */
+async function pruneOutbox(database: SpyglassDatabase, cutoff: number): Promise<number> {
+  let total = 0;
+  for (let limit = firstStepSize(OUTBOX_ROWS_MAX); ; ) {
+    const started = performance.now();
+    const removed = pruneFlushedOutbox(database.instance, getSyncCursor().current, cutoff, limit);
+    total += removed;
+    if (removed < limit) return total;
+    limit = nextStepSize(limit, performance.now() - started, OUTBOX_ROWS_MAX);
+    await Bun.sleep(1);
+  }
+}
+
 export interface CleanupResult {
   date: string;
   deletedSessions: number;
@@ -182,7 +199,7 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
 
   // 그래프 반영이 끝난 outbox 중 보존 기간 밖 행 정리(dead 는 남김). 실패는 흡수.
   try {
-    const pruned = pruneFlushedOutbox(database.instance, getSyncCursor().current, cutoff);
+    const pruned = await pruneOutbox(database, cutoff);
     if (pruned > 0) logVerbose(`[Maintenance] pruned ${pruned} flushed outbox row(s)`);
   } catch (err) {
     console.warn('[Maintenance] outbox prune skipped:', err);

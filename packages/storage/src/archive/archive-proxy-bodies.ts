@@ -29,6 +29,8 @@ import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeBlob } from '../payload-codec';
+import { readIndexes } from '../queries/session/read-ahead';
+import { firstStepSize, nextStepSize } from '../runtime/lock-step';
 import type { FileArchiveStore } from './archive-store';
 import { insertArchiveIndexRows, type ArchiveIndexRow } from './archive-index';
 
@@ -60,6 +62,9 @@ function ids(manifest: string): number[] {
   return manifest.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
 }
 
+/** 한 트랜잭션에서 옮기는 요청 수의 상한. */
+const BATCH_MAX = 200;
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS chunks (id INTEGER PRIMARY KEY, bytes BLOB NOT NULL, algo TEXT);
   CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, manifest TEXT NOT NULL);`;
@@ -71,15 +76,17 @@ const SCHEMA = `
  */
 export function archiveProxyBodies(
   db: Database,
-  opts: { beforeTs: number; store: ArchiveDir; batchSize?: number },
+  opts: { beforeTs: number; store: ArchiveDir },
 ): ProxyBodyArchiveResult {
-  const batchSize = opts.batchSize ?? 200;
+  let batchSize = firstStepSize(BATCH_MAX);
   const result: ProxyBodyArchiveResult = { requests: 0, chunksWritten: 0, chunksFreed: 0 };
   const pick = db.query(`
     SELECT id, timestamp, session_id, payload_manifest FROM proxy_requests
      WHERE payload_manifest_algo = 'chunks/v2' AND payload_manifest IS NOT NULL AND timestamp < ?
      ORDER BY timestamp, id LIMIT ?`);
   const loadChunk = db.query('SELECT stored_bytes, algo FROM artifacts WHERE id = ?');
+  const findRow = db.query('SELECT payload_manifest_algo FROM proxy_requests WHERE id = ?');
+  const findIndexed = db.query('SELECT archive_file FROM archive_index WHERE src_table = ? AND row_id = ?');
   mkdirSync(opts.store.dir, { recursive: true });
 
   for (;;) {
@@ -119,11 +126,18 @@ export function archiveProxyBodies(
     }
 
     // 2) 인덱스 + 상태 전환 + 참조 차감 + 고아 조각 삭제(원자 트랜잭션).
+    //    고칠 자리는 잠금 밖에서 미리 읽는다(조각 본문은 위에서 읽었다).
+    const refs = new Map<number, number>();
+    for (const r of rows) {
+      for (const id of ids(r.payload_manifest)) refs.set(id, (refs.get(id) ?? 0) + 1);
+      findRow.get(r.id);
+      findIndexed.get(PROXY_BODIES_TABLE, r.id);
+    }
+    readIndexes(db, 'artifacts', 'id IN (SELECT value FROM json_each(?1))', JSON.stringify([...refs.keys()]));
+    const started = performance.now();
     db.transaction(() => {
-      const refs = new Map<number, number>();
       const index: ArchiveIndexRow[] = [];
       for (const r of rows) {
-        for (const id of ids(r.payload_manifest)) refs.set(id, (refs.get(id) ?? 0) + 1);
         index.push({ src_table: PROXY_BODIES_TABLE, row_id: r.id, session_id: r.session_id, timestamp: r.timestamp, type: null, archive_file: fileFor(r.timestamp) });
       }
       insertArchiveIndexRows(db, index);
@@ -137,6 +151,7 @@ export function archiveProxyBodies(
       );
       result.chunksFreed += Number(freed.changes ?? 0);
     })();
+    batchSize = nextStepSize(batchSize, performance.now() - started, BATCH_MAX);
     result.requests += rows.length;
   }
   return result;

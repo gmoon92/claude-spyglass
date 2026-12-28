@@ -12,6 +12,7 @@ import { deleteExpiredArchive, FileArchiveStore, getArchiveDir, type ArchiveStor
 import { getSummaryRetentionDays } from '../../runtime/retention';
 import { settleToolHours } from '../request/tool-hours';
 import { forgetCallsBefore } from '../usage/api-calls';
+import { readAhead } from './read-ahead';
 
 /**
  * 보관 기간이 지난 데이터 전체 삭제 (일일 유지보수용)
@@ -89,16 +90,25 @@ function deleteRowsBefore(db: Database, beforeTimestamp: number): void {
 }
 
 /**
- * 기준 시각 앞의 가장 오래된 행을 rows 개 남짓 지운다. 그만큼 남아 있지 않으면 지우지 않고 false — 나머지와 세션·통계는
- * deleteOldData 가 한 번에 정리한다. 하루치를 나눠 지워 쓰기 잠금을 짧게 잡으려는 것이다(server cleanup-ops.ts expireOp).
+ * 기준 시각 앞의 가장 오래된 행을 rows 개 남짓 지운다. 그만큼 남아 있지 않으면 지우지 않고 null — 나머지와 세션·통계는
+ * deleteOldData 가 한 번에 정리한다. 하루치를 나눠 지워 쓰기 잠금을 짧게 잡으려는 것이다(server cleanup-ops.ts removeInSteps).
+ *
+ * @returns 쓰기 잠금을 쥔 시간(ms)
  */
-export function deleteOldestRows(db: Database, beforeTimestamp: number, rows: number): boolean {
+export function deleteOldestRows(db: Database, beforeTimestamp: number, rows: number): number | null {
   const oldest = ['requests', 'proxy_requests', 'claude_events']
     .map((t) => `SELECT * FROM (SELECT timestamp AS t FROM ${t} WHERE timestamp < ?1 ORDER BY timestamp LIMIT ?2)`).join(' UNION ALL ');
   const last = db.query(`SELECT t FROM (${oldest}) ORDER BY t LIMIT 1 OFFSET ?2 - 1`).get(beforeTimestamp, rows) as { t: number } | null;
-  if (!last) return false;
+  if (!last) return null;
+  readRowsBefore(db, last.t + 1);
+  const started = performance.now();
   db.transaction(() => deleteRowsBefore(db, last.t + 1)).immediate();
-  return true;
+  return performance.now() - started;
+}
+
+/** 곧 지울 행을 잠금 밖에서 미리 읽는다(read-ahead.ts) — 지우는 트랜잭션을 열기 전에 부른다. */
+export function readRowsBefore(db: Database, beforeTimestamp: number): void {
+  readAhead(db, beforeTimestamp, proxyArtifactRefsSql('p.timestamp < ?1'));
 }
 
 export function deleteOldData(db: Database, beforeTimestamp: number, options: DeleteOldDataOptions = {}): number {

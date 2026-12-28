@@ -205,7 +205,7 @@ describe('tool_runs_by_hour — 원본에서 센 값과 같다', () => {
         churn(rng(6), 300, 'a', drained);
         if (drained) drain();
         const before = [stats(null), stats('p')];
-        while (deleteOldestRows(db, CUT, 20));
+        while (deleteOldestRows(db, CUT, 20) !== null);
         deleteOldData(db, CUT);
         expect([stats(null), stats('p')]).toEqual(before);
         drain();

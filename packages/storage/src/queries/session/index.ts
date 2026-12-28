@@ -44,7 +44,7 @@ export {
 } from './write';
 
 // 멀티테이블 retention
-export { deleteOldData, deleteOldestRows, runRetentionCycle, pruneSummaryTables, type DeleteOldDataOptions } from './retention';
+export { deleteOldData, deleteOldestRows, readRowsBefore, runRetentionCycle, pruneSummaryTables, type DeleteOldDataOptions } from './retention';
 export { previewRetention, retentionTotalRowBytes, type RetentionPreview } from './retention-preview';
 
 // 집계

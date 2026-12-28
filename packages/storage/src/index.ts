@@ -91,6 +91,7 @@ export {
   deleteOldSessions,
   deleteOldData,
   deleteOldestRows,
+  readRowsBefore,
   runRetentionCycle,
   pruneSummaryTables,
   getSessionSummaryCore,
@@ -622,6 +623,7 @@ export { pruneFlushedOutbox } from './queries/outbox-prune';
 
 // VACUUM 전략 SSoT — 일일 정리와 1회성 이관 직후 회수에서 쓴다.
 export { rebuildStatsHourly, statsHourlyDiffers } from './queries/stats/build-aggregate';
+export { firstStepSize, nextStepSize } from './runtime/lock-step';
 export { runVacuumMaintenance, type VacuumResult, type VacuumAction } from './runtime/vacuum';
 
 // 정보성 콘솔 출력 게이트 (server·storage-graph·meta-docs 가 동일 스위치를 보는 SSoT)
