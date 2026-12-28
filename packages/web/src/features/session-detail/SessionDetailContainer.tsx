@@ -314,7 +314,7 @@ export function SessionDetailContainer({
       // 요청 — 이 세션 요청 전체 표 + 종류 필터(S23, 단축키 1~7 은 rightView=detail 에서 detailFilter 로).
       return (
         <div key="requests" id="detailRequestsView" className="detail-content">
-          <SessionRequests turns={turns as never} prologue={prologue as never} loading={loading} />
+          <SessionRequests key={sessionId} turns={turns as never} prologue={prologue as never} loading={loading} />
         </div>
       );
     }

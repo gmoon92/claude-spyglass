@@ -18,6 +18,8 @@ import { SessionLog } from '../SessionLog';
 import { useAppStore } from '../../../stores/app-store';
 import { FIRST_ROWS, MORE_GAP_MS, MORE_ROWS, SessionRequests } from '../SessionRequests';
 import { useLlmInput, useSystemPromptLibrary } from '../use-detail-aux';
+import { turnsView } from '../use-session-detail';
+import { putView } from '../../../stores/view-store';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -187,6 +189,23 @@ describe('요청 탭·컨텍스트 머리', () => {
     expect(drawnRows()).toBeLessThan(total);
     expect(restPx()).toBe((total - drawnRows()) * 38);
     act(() => useAppStore.getState().setDetailFilter('all'));
+  });
+
+  it('끝까지 그린 세션에서 다른 세션으로 바꿔도 처음 몫부터 그린다', async () => {
+    vi.useFakeTimers();
+    const total = FIRST_ROWS + MORE_ROWS;
+    for (const id of ['long-a', 'long-b']) {
+      const many = Array.from({ length: total }, (_, i) => ({ id: `${id}-${i}`, type: 'tool_call', tool_name: 'Read', timestamp: i + 1 }));
+      putView(turnsView(id), { turns: [], prologue: many });
+    }
+    act(() => useAppStore.setState({ detailTab: 'requests' }));
+    const drawnRows = (): number => container.querySelectorAll('.session-requests-table tbody tr:not(.session-requests-rest)').length;
+    await render(<SessionDetailContainer sessionId="long-a" />);
+    act(() => { vi.advanceTimersByTime(MORE_GAP_MS); });
+    expect(drawnRows()).toBe(total);
+    await render(<SessionDetailContainer sessionId="long-b" />);
+    expect(drawnRows()).toBe(FIRST_ROWS);
+    act(() => useAppStore.setState({ detailTab: 'log' }));
   });
 
   it('컨텍스트 값이 없어도 자리는 남는다', async () => {
