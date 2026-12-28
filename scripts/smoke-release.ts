@@ -175,7 +175,8 @@ async function smoke(target: Target): Promise<string[]> {
     report('훅 받기', hook.status === 200, String(hook.status));
     report('SSE', await waitFor(() => received.includes('event: new_request'), WAIT_MS));
 
-    const stored = await waitFor(async () => (await get('/api/dashboard')).data?.summary?.totalRequests === 1, WAIT_MS);
+    // summary.totalRequests 는 모델 호출 수라 토큰이 없는 이 훅은 들지 않는다 — 저장된 행 수를 본다
+    const stored = await waitFor(async () => (await get('/api/dashboard')).data?.requests?.total_requests === 1, WAIT_MS);
     report('훅 저장·대시보드 조회', stored);
     const page = await fetch(`${base}/`);
     report('화면 파일', page.status === 200 && (page.headers.get('content-type') ?? '').includes('text/html'), String(page.status));
