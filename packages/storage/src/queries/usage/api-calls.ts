@@ -3,7 +3,8 @@
  *
  * 규칙(5.3.3 의 대시보드 합계, source-calls.ts 와 같다) — 호출 하나에 한 행:
  *  1. 프록시 행은 하나가 호출 하나다. 응답 번호가 프록시에 없는 훅 행은 번호로 묶어 호출 하나로 센다(estimated).
- *     같은 번호의 훅 행끼리 값이 다르면 토큰이 가장 큰 행, 시각은 가장 이른 행이다.
+ *     같은 번호의 훅 행끼리 값이 다르면 토큰이 가장 큰 행, 시각은 가장 이른 행이다. 모델은 Skill·Agent 가 아닌 행의 것을 먼저 쓴다 —
+ *     그 두 도구의 행에는 불러낸 쪽(자식)의 모델이 적혀 있다.
  *  2. 번호 없는 훅 행은 같은 세션의 토큰 네 값으로 묶는다. 그 네 값의 번호 있는 훅 행이나 프록시 행이 있으면 같은 호출로 본다.
  *  3. 토큰이 모두 0 인 훅 행은 모델 호출이 아니다. 프록시 행은 0 이어도 호출이다(오류 응답).
  *
@@ -26,6 +27,7 @@ interface CallFacts extends CallTokens {
   session_id: string; ts: number; model: string; agent_id: string;
   is_error: number; is_stream: number; response_ms: number | null; first_token_ms: number | null; cost_usd: number | null;
 }
+interface HookFacts extends CallFacts { child: number }
 export interface ApiCall extends CallFacts { call_key: string; estimated: number }
 /** 바뀐 호출 — before 는 표에 있는 것, after 는 원본에서 정한 것. */
 export interface CallChange { before: ApiCall | null; after: ApiCall | null }
@@ -33,7 +35,7 @@ export interface CallChange { before: ApiCall | null; after: ApiCall | null }
 const TOKENS = `COALESCE(tokens_input, 0) AS i, COALESCE(tokens_output, 0) AS o,
   COALESCE(cache_creation_tokens, 0) AS cc, COALESCE(cache_read_tokens, 0) AS cr`;
 const SOURCE = `COALESCE(session_id, '') AS session_id, timestamp AS ts, COALESCE(model, '') AS model, ${TOKENS}`;
-const HOOK_ROW = `${SOURCE}, COALESCE(agent_id, '') AS agent_id, 0 AS is_error, 0 AS is_stream, NULL AS response_ms, NULL AS first_token_ms, NULL AS cost_usd`;
+const HOOK_ROW = `${SOURCE}, COALESCE(agent_id, '') AS agent_id, COALESCE(tool_name, '') IN ('Skill', 'Agent') AS child, 0 AS is_error, 0 AS is_stream, NULL AS response_ms, NULL AS first_token_ms, NULL AS cost_usd`;
 const PROXY_ROW = `${SOURCE}, '' AS agent_id, (COALESCE(status_code, 0) >= 400 OR error_type IS NOT NULL) AS is_error, COALESCE(is_stream, 0) = 1 AS is_stream,
   response_time_ms AS response_ms, first_token_ms, cost_usd`;
 const CALL = `session_id, call_key, ts, model, tokens_input AS i, tokens_output AS o, cache_creation_tokens AS cc, cache_read_tokens AS cr, agent_id, estimated,
@@ -46,15 +48,18 @@ const USAGE_KEY = `'u|' || COALESCE(tokens_input, 0) || '|' || COALESCE(tokens_o
 
 export const hourOf = (ts: number): number => Math.floor(ts / HOUR_MS) * HOUR_MS;
 const hourCeil = (ts: number): number => Math.ceil(ts / HOUR_MS) * HOUR_MS;
+/** 네 값이 모두 0 인 열쇠 — 모델 호출이 아니다. */
+const NO_TOKENS = 'u|0|0|0|0';
 const total = (t: CallTokens): number => t.i + t.o + t.cc + t.cr;
 const usageKey = (t: CallTokens): string => `u|${t.i}|${t.o}|${t.cc}|${t.cr}`;
 /** 표에 적힌 것과 같은가 — 열마다 견준다(두 곳에서 온 값이라 열 순서가 다르다). */
 const sameCall = (a: ApiCall | null, b: ApiCall | null): boolean =>
   a === b || (a !== null && b !== null && (Object.keys(a) as Array<keyof ApiCall>).every((k) => a[k] === b[k]));
 /** 토큰이 가장 큰 행(같으면 먼저 온 행)의 값에 가장 이른 시각. rows 는 (시각, id) 순이다. */
-const merge = (rows: CallFacts[]): CallFacts => ({
+const merge = (rows: HookFacts[]): CallFacts => ({
   ...rows.reduce((a, b) => (total(b) > total(a) ? b : a)),
   ts: rows[0].ts,
+  model: (rows.find((r) => r.model && !r.child) ?? rows.find((r) => r.model))?.model ?? '',
   agent_id: rows.find((r) => r.agent_id)?.agent_id ?? '',
 });
 
@@ -85,6 +90,7 @@ export function resolveCalls(db: Database, rows: QueueRow[]): CallChange[] {
     ids.get(id)!.add(session);
   };
   for (const { session_id: session, item } of rows) {
+    if (item === NO_TOKENS) continue;
     if (item.startsWith('u|')) {
       if (!usages.has(session)) usages.set(session, new Set());
       usages.get(session)!.add(item);
@@ -102,7 +108,7 @@ export function resolveCalls(db: Database, rows: QueueRow[]): CallChange[] {
   }
   for (const [id, marked] of ids) {
     const proxies = proxyById.all(id) as Array<CallFacts & { call_key: string }>;
-    const hooks = hooksById.all(id) as CallFacts[];
+    const hooks = hooksById.all(id) as HookFacts[];
     for (const r of [...proxies, ...hooks]) touch(r.session_id, r);
     const agent = hooks.find((h) => h.agent_id)?.agent_id ?? '';
     for (const p of proxies) put(p.session_id, p.call_key, { ...p, agent_id: agent }, 0);
@@ -120,13 +126,13 @@ function resolveUnnumbered(db: Database, session: string, keys: string[],
   put: (session: string, key: string, row: CallFacts | null, estimated: number) => void): void {
   const wanted = JSON.stringify(keys);
   const hooks = db.query(`SELECT ${HOOK_ROW} FROM requests INDEXED BY idx_requests_session_usage
-    WHERE session_id = ? AND ${HOOK} AND ${NO_ID} AND ${USAGE_KEY} IN (SELECT value FROM json_each(?)) ORDER BY timestamp, id`).all(session, wanted) as CallFacts[];
+    WHERE session_id = ? AND ${HOOK} AND ${NO_ID} AND ${USAGE_KEY} IN (SELECT value FROM json_each(?)) ORDER BY timestamp, id`).all(session, wanted) as HookFacts[];
   const covered = new Set(hooks.length === 0 ? [] : (db.query(`
     SELECT ${USAGE_KEY} AS k FROM requests INDEXED BY idx_requests_session_usage
      WHERE session_id = ?1 AND ${HOOK} AND NOT ${NO_ID} AND ${USAGE_KEY} IN (SELECT value FROM json_each(?2))
     UNION SELECT ${USAGE_KEY} FROM proxy_requests INDEXED BY idx_proxy_requests_session_usage
      WHERE session_id = ?1 AND ${USAGE_KEY} IN (SELECT value FROM json_each(?2))`).all(session, wanted) as Array<{ k: string }>).map((r) => r.k));
-  const groups = new Map<string, CallFacts[]>();
+  const groups = new Map<string, HookFacts[]>();
   for (const h of hooks) {
     const key = usageKey(h);
     if (!covered.has(key)) groups.set(key, [...(groups.get(key) ?? []), h]);
@@ -209,7 +215,8 @@ export function keepTrimmedSums(db: Database): void {
   if (call < from) db.transaction(() => forgetCallsBefore(db, from)).immediate();
 }
 
-const HOOK_ITEM = `COALESCE(NULLIF(api_request_id, ''), ${USAGE_KEY})`;
+/** 훅 행이 가리키는 호출의 열쇠. */
+export const HOOK_ITEM = `COALESCE(NULLIF(api_request_id, ''), ${USAGE_KEY})`;
 const PROXY_ITEM = `COALESCE(NULLIF(api_request_id, ''), 'p|' || id)`;
 /** 첫 걸음이 채우는 가장 짧은 기간 — 지금 시간의 칸은 새 기록이 계속 들어와 옛 요약으로 대신할 수 없다. */
 const FIRST_STEP_MS = 30 * 60_000;

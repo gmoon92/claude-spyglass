@@ -9,7 +9,7 @@
  */
 import type { Database } from 'bun:sqlite';
 import { getMetadata } from '../metadata';
-import { covers, HOUR_MS, hourOf, resolveCalls, summedFrom, USAGE_KEPT_FROM_KEY, type ApiCall } from './api-calls';
+import { covers, HOOK_ITEM, HOUR_MS, hourOf, resolveCalls, summedFrom, USAGE_KEPT_FROM_KEY, type ApiCall } from './api-calls';
 import type { QueueRow } from './recount-queue';
 import { sourceCalls, sourceSessionCalls } from './source-calls';
 
@@ -30,7 +30,8 @@ export interface UsageRow {
 
 interface Row { session_id: string; ts: number; model: string; calls: number; i: number; o: number; cc: number; cr: number; estimated: number }
 
-const TOKENS = 'tokens_input AS i, tokens_output AS o, cache_creation_tokens AS cc, cache_read_tokens AS cr, estimated';
+const CALL_TOKENS = 'tokens_input AS i, tokens_output AS o, cache_creation_tokens AS cc, cache_read_tokens AS cr';
+const TOKENS = `${CALL_TOKENS}, estimated`;
 const FACTS = `SELECT session_id, ts, model, 1 AS calls, ${TOKENS} FROM api_calls`;
 const HOURS = `SELECT session_id, hour AS ts, model, calls, ${TOKENS} FROM usage_by_session_hour`;
 
@@ -86,6 +87,32 @@ export function sessionUsageRows(db: Database, sessionIds: string[]): UsageRow[]
     return [...rows.map(toUsage), ...pending(db, (c) => wanted.has(c.session_id))];
   });
   return read() ?? sourceSessionCalls(db, sessionIds);
+}
+
+/** 서브에이전트가 부른 호출 하나. */
+export type AgentCall = Pick<ApiCall, 'agent_id' | 'model' | 'estimated' | 'i' | 'o' | 'cc' | 'cr'>;
+
+/** [fromTs, toTs] 에 서브에이전트가 부른 호출. 표를 아직 채우지 않은 기간은 서브에이전트의 훅 행이 가리키는 호출만 원본에서 정한다. */
+export function agentCalls(db: Database, { fromTs = 0, toTs = Number.MAX_SAFE_INTEGER, sessionId }: CellRange = {}): AgentCall[] {
+  const read = db.transaction((): AgentCall[] => {
+    const keep = (c: ApiCall): boolean => c.agent_id !== '' && c.ts >= fromTs && c.ts <= toTs && (!sessionId || c.session_id === sessionId);
+    const inSession = sessionId ? 'AND session_id = ?3' : '';
+    const params = sessionId ? [fromTs, toTs, sessionId] : [fromTs, toTs];
+    const marked = db.query("SELECT session_id, item FROM recount_queue WHERE kind = 'usage'").all() as QueueRow[];
+    if (!covers(db, fromTs)) {
+      marked.push(...db.query(`SELECT DISTINCT session_id, ${HOOK_ITEM} AS item FROM requests
+        WHERE agent_id IS NOT NULL AND timestamp >= ?1 AND timestamp <= ?2 ${inSession} AND event_type IN ('tool', 'assistant_response')`).all(...params) as QueueRow[]);
+    }
+    const calls = new Map((db.query(`SELECT session_id, call_key, ts, model, agent_id, estimated, ${CALL_TOKENS}
+      FROM api_calls ${sessionId ? '' : 'INDEXED BY idx_api_calls_agent'} WHERE agent_id <> '' AND ts >= ?1 AND ts <= ?2 ${inSession}`).all(...params) as ApiCall[]).map((c) => [`${c.session_id} ${c.call_key}`, c]));
+    for (const { before, after } of resolveCalls(db, marked)) {
+      const c = (after ?? before)!;
+      calls.delete(`${c.session_id} ${c.call_key}`);
+      if (after && keep(after)) calls.set(`${c.session_id} ${c.call_key}`, after);
+    }
+    return [...calls.values()];
+  });
+  return read();
 }
 
 const CELL_COLUMNS = ['hour', 'session_id', 'model', 'estimated', 'project_name', 'calls', 'errors', 'streams', 'tokens_input', 'tokens_output',

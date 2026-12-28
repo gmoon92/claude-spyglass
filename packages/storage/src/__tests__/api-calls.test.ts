@@ -150,6 +150,21 @@ describe('호출 하나에 한 행', () => {
     same();
   });
 
+  it('한 응답에 Skill·Agent 행이 있어도 그 응답의 모델은 부른 쪽의 것이다 — 채우기 전에도', () => {
+    // Skill·Agent 행에는 불러낸 쪽의 모델이 적힌다.
+    for (const [n, key] of ['msg_1', null].entries()) {
+      hook({ id: `s${n}`, s: 'a', ts: T0, key, t: [n + 1, 9, 0, 0], model: 'haiku' });
+      hook({ id: `b${n}`, s: 'a', ts: T0 + 1, key, t: [n + 1, 9, 0, 0], model: 'opus' });
+    }
+    hook({ id: 'only', s: 'a', ts: T0, key: 'msg_2', t: [5, 9, 0, 0], model: 'sonnet' });
+    db.run("UPDATE requests SET tool_name = CASE WHEN id = 'only' THEN 'Skill' WHEN id LIKE 's%' THEN 'Agent' ELSE 'Bash' END");
+    const byModel = () => getTokenUsageByModel(db).map((r) => [r.model, r.requests]).sort();
+    drain();
+    expect(byModel()).toEqual([['opus', 2], ['sonnet', 1]]);
+    unfilled();
+    expect(byModel()).toEqual([['opus', 2], ['sonnet', 1]]);
+  });
+
   it('프롬프트 행과 진행 중인 도구 행은 세지 않고, 끝나면 센다', () => {
     hook({ id: 'h1', s: 'a', ts: T0, key: null, t: [0, 0, 0, 0], event: 'pre_tool' });
     drain();

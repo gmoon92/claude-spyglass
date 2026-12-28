@@ -5,13 +5,11 @@
  *  - 서브에이전트 실행(agent_id) 단위로 agent_type·모델·토큰을 모아 (agent_type, model) 로 묶는다.
  *  - 모델 상한(max_tier) 초과 여부를 표시한다(허브의 CLAUDE_CODE_SUBAGENT_MODEL 상한 점검용).
  *
- * 모델·토큰의 출처:
- *  - 모델: requests.api_request_id 로 이어지는 proxy_requests.model 을 우선한다(실제 API 호출 기록).
+ * 모델·토큰의 출처: 모델 호출 표(api_calls, usage/usage-rows.ts agentCalls) — 대시보드 합계와 같은 호출을 같은 규칙으로 센다.
+ *  - 모델: 그 실행의 호출 가운데 프록시 기록이 있는 것의 모델을 우선한다(실제 API 호출 기록).
  *    proxy 가 없을 때만 requests.model 을 쓴다. requests.model 은 서브에이전트 첫 도구 행에 부모
  *    모델이 들어가던 이력이 있어(Migration 071 참고) 단독으로는 믿지 않는다.
- *  - 토큰: 같은 api_request_id 의 proxy 실측값. 한 응답에 도구 행이 여럿이어도 api_request_id 로
- *    중복을 없앤 뒤 더한다. 프록시 기록이 없는 응답은 훅 행의 토큰으로 더한다 — 겹침 규칙은 대시보드 합계와 같다
- *    (request/token-usage.ts: 번호가 있으면 번호로만, 없으면 같은 세션의 같은 네 값을 한 번).
+ *  - 토큰: 호출의 시각이 기간에 드는 것을 더한다.
  *
  * 범위: Hot 테이블만(원본 보존 30일). 프로젝트 필터는 project_aliases 를 적용한다.
  *
@@ -20,6 +18,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '../project-alias';
+import { agentCalls, type AgentCall } from '../usage/usage-rows';
 
 /** 모델 등급 — 높을수록 비싸다. 상한 비교에만 쓴다. */
 const TIER_ORDER = ['haiku', 'sonnet', 'opus', 'fable'] as const;
@@ -76,23 +75,21 @@ function tokensTotal(r: { tokens_input: number; tokens_output: number; cache_cre
 }
 
 /**
- * 서브에이전트 실행(agent_id) 단위 CTE — sub·runs·run_calls·run_model. 실행의 모델·토큰 판정의 단일 출처.
- *   1) sub: where 에 맞는 서브에이전트 행
+ * 서브에이전트 실행(agent_id) 단위 CTE — calls·sub·runs·run_model. 실행의 모델·토큰 판정의 단일 출처.
+ *   1) sub: where 에 맞는 서브에이전트 행. columns = 호출자가 더 쓰는 열
  *   2) runs: 실행 단위 → 대표 agent_type·훅 기록 모델·시각 범위
- *   3) run_calls: 실행의 api_request_id 집합(중복 제거) ↔ proxy 실측 모델·토큰
- *   4) hook_calls: 프록시 기록이 없는 응답(중복 제거) — 토큰만 쓴다. 훅의 모델은 위에 적은 까닭으로 믿지 않는다
- *   5) run_model: 실행의 모델 = proxy 모델 중 가장 많이 쓰인 것(없으면 호출자가 훅 기록 모델로), 토큰 합(3 + 4)
+ *   3) calls: 실행이 부른 모델 호출(agentCalls). 첫 인자로 callsParam 을 묶는다
+ *   4) run_model: 실행의 모델 = proxy 모델 중 가장 많이 쓰인 것(없으면 호출자가 훅 기록 모델로), 토큰 합
  * 호출자: getSubagentUsage(종류 × 모델 집계), getSessionSubagentRuns(세션의 실행별 값).
  */
-function runCtes(where: string): string {
-  return `    WITH sub AS (
-      SELECT r.session_id, r.agent_id, r.agent_type, r.model, r.api_request_id, r.timestamp,
-             r.parent_tool_use_id, r.turn_id,
-             r.event_type IN ('tool', 'assistant_response') AS counted,
-             COALESCE(r.tokens_input, 0)          AS ti,
-             COALESCE(r.tokens_output, 0)         AS t_out,
-             COALESCE(r.cache_creation_tokens, 0) AS tcc,
-             COALESCE(r.cache_read_tokens, 0)     AS tcr
+function runCtes(where: string, columns = ''): string {
+  return `    WITH calls AS MATERIALIZED (
+      SELECT value ->> 0 AS agent_id, value ->> 1 AS model, value ->> 2 AS estimated,
+             value ->> 3 AS ti, value ->> 4 AS t_out, value ->> 5 AS tcc, value ->> 6 AS tcr
+        FROM json_each(?)
+    ),
+    sub AS (
+      SELECT r.session_id, r.agent_id, r.agent_type, r.model, r.timestamp${columns}
         FROM requests r
        WHERE ${where}
     ),
@@ -108,50 +105,24 @@ function runCtes(where: string): string {
         FROM sub
        GROUP BY agent_id
     ),
-    run_calls AS (
-      SELECT DISTINCT sub.agent_id, p.api_request_id, p.model,
-             COALESCE(p.tokens_input, 0)          AS ti,
-             COALESCE(p.tokens_output, 0)         AS t_out,
-             COALESCE(p.cache_creation_tokens, 0) AS tcc,
-             COALESCE(p.cache_read_tokens, 0)     AS tcr
-        FROM sub
-        JOIN proxy_requests p ON p.api_request_id = sub.api_request_id
-       WHERE sub.api_request_id IS NOT NULL
-    ),
-    hook_calls AS (
-      SELECT agent_id, MAX(ti + t_out + tcc + tcr) AS total, ti, t_out, tcc, tcr
-        FROM (
-          SELECT agent_id, NULLIF(api_request_id, '') AS call_id, ti, t_out, tcc, tcr,
-                 MAX(COALESCE(api_request_id, '') <> '') OVER (PARTITION BY session_id, ti, t_out, tcc, tcr) AS has_id
-            FROM sub
-           WHERE counted AND ti + t_out + tcc + tcr > 0
-        ) h
-       WHERE CASE WHEN call_id IS NULL THEN NOT has_id
-                  ELSE NOT EXISTS (SELECT 1 FROM proxy_requests p WHERE p.api_request_id = h.call_id) END
-       GROUP BY agent_id, COALESCE(call_id, ti || '|' || t_out || '|' || tcc || '|' || tcr)
-    ),
-    run_tokens AS (
-      SELECT agent_id, COUNT(*) AS api_requests, SUM(ti) AS ti, SUM(t_out) AS t_out, SUM(tcc) AS tcc, SUM(tcr) AS tcr
-        FROM (SELECT agent_id, ti, t_out, tcc, tcr FROM run_calls
-              UNION ALL SELECT agent_id, ti, t_out, tcc, tcr FROM hook_calls)
-       GROUP BY agent_id
-    ),
     run_model AS (
       SELECT t.agent_id,
-             (SELECT rc2.model FROM run_calls rc2
-               WHERE rc2.agent_id = t.agent_id AND rc2.model IS NOT NULL
-               GROUP BY rc2.model ORDER BY COUNT(*) DESC LIMIT 1) AS proxy_model,
-             t.api_requests, t.ti, t.t_out, t.tcc, t.tcr
-        FROM run_tokens t
+             (SELECT c2.model FROM calls c2
+               WHERE c2.agent_id = t.agent_id AND c2.estimated = 0 AND c2.model <> ''
+               GROUP BY c2.model ORDER BY COUNT(*) DESC LIMIT 1) AS proxy_model,
+             COUNT(*) AS api_requests, SUM(ti) AS ti, SUM(t_out) AS t_out, SUM(tcc) AS tcc, SUM(tcr) AS tcr
+        FROM calls t
+       GROUP BY t.agent_id
     )`;
 }
+const callsParam = (calls: AgentCall[]): string => JSON.stringify(calls.map((c) => [c.agent_id, c.model, c.estimated, c.i, c.o, c.cc, c.cr]));
 
 /**
  * 서브에이전트 사용량을 (agent_type, model) 로 집계한다. runs 내림차순.
  */
 export function getSubagentUsage(db: Database, opts: SubagentUsageOptions = {}): SubagentUsageRow[] {
   const where: string[] = ['r.agent_id IS NOT NULL'];
-  const params: Array<string | number> = [];
+  const params: Array<string | number> = [callsParam(agentCalls(db, { fromTs: opts.from ?? undefined, toTs: opts.to ?? undefined }))];
   if (opts.from != null) { where.push('r.timestamp >= ?'); params.push(opts.from); }
   if (opts.to != null) { where.push('r.timestamp <= ?'); params.push(opts.to); }
   if (opts.project) {
@@ -231,7 +202,7 @@ const MAX_PARENT_DEPTH = 8;
  */
 export function getSessionSubagentRuns(db: Database, sessionId: string): SessionSubagentRun[] {
   const sql = `
-    ${runCtes('r.agent_id IS NOT NULL AND r.session_id = ?')},
+    ${runCtes('r.agent_id IS NOT NULL AND r.session_id = ?', ', r.parent_tool_use_id, r.turn_id')},
     up(agent_id, tid, depth) AS (
       SELECT DISTINCT agent_id, parent_tool_use_id, 0 FROM sub WHERE parent_tool_use_id IS NOT NULL
       UNION
@@ -279,6 +250,6 @@ export function getSessionSubagentRuns(db: Database, sessionId: string): Session
       LEFT JOIN agent_link al ON al.agent_id = runs.agent_id
      ORDER BY runs.first_at, runs.agent_id`;
 
-  const rows = db.query(sql).all(sessionId, sessionId, sessionId) as Array<Omit<SessionSubagentRun, 'tokens_total'>>;
+  const rows = db.query(sql).all(callsParam(agentCalls(db, { sessionId })), sessionId, sessionId, sessionId) as Array<Omit<SessionSubagentRun, 'tokens_total'>>;
   return rows.map((r) => ({ ...r, tokens_total: tokensTotal(r) }));
 }

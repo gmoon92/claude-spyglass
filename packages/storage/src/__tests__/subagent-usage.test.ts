@@ -14,6 +14,7 @@ import { Database } from 'bun:sqlite';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runMigrations } from '../migrator';
+import { settleUsage } from '../queries/usage/settle';
 import { getSessionSubagentRuns, getSubagentUsage, modelTier } from '../queries/stats/subagent-usage';
 
 const SUB_SYS = 'x-anthropic-billing-header: cc_version=2.1.330; cc_entrypoint=cli; cc_is_subagent=true; You are...';
@@ -29,8 +30,8 @@ afterEach(() => db.close());
 
 function req(id: string, o: { agent?: string | null; type?: string | null; model?: string | null; api?: string | null; ts?: number }) {
   db.run(
-    `INSERT INTO requests (id, session_id, timestamp, type, model, agent_id, agent_type, api_request_id)
-     VALUES (?, 's1', ?, 'tool_call', ?, ?, ?, ?)`,
+    `INSERT INTO requests (id, session_id, timestamp, type, event_type, model, agent_id, agent_type, api_request_id)
+     VALUES (?, 's1', ?, 'tool_call', 'tool', ?, ?, ?, ?)`,
     [id, o.ts ?? 2000, o.model ?? null, o.agent ?? null, o.type ?? null, o.api ?? null],
   );
 }
@@ -82,10 +83,26 @@ describe('getSubagentUsage', () => {
     hook('r5', null, 5); hook('r6', null, 5); // 번호 없는 옛 행
     hook('r7', null, 0); hook('r8', 'm8', 900, 'pre_tool');
 
-    const [row, ...rest] = getSubagentUsage(db);
-    expect(rest).toEqual([]);
-    expect(row).toMatchObject({ model: 'claude-haiku-5-5', model_source: 'proxy', runs: 1, api_requests: 3, tokens_input: 112, tokens_output: 10 });
-    expect(getSessionSubagentRuns(db, 's1')[0]).toMatchObject({ api_requests: 3, tokens_total: 122 });
+    const check = () => {
+      const [row, ...rest] = getSubagentUsage(db);
+      expect(rest).toEqual([]);
+      expect(row).toMatchObject({ model: 'claude-haiku-5-5', model_source: 'proxy', runs: 1, api_requests: 3, tokens_input: 112, tokens_output: 10 });
+      expect(getSessionSubagentRuns(db, 's1')[0]).toMatchObject({ api_requests: 3, tokens_total: 122 });
+    };
+    check(); // 대기열을 비우기 전
+    settleUsage(db);
+    check();
+    db.exec("DELETE FROM api_calls; DELETE FROM metadata WHERE key = 'api_calls_covered_from'"); // 표를 채우기 전
+    check();
+  });
+
+  test('기간을 주면 호출의 시각으로 자른다 — 이웃한 두 기간의 합이 전체와 같다', () => {
+    for (const [n, ts] of [1000, 2000, 3000].entries()) {
+      req(`r${n}`, { agent: 'a1', type: 'Explore', model: 'claude-haiku-5-5', api: `h${n}`, ts });
+      db.run('UPDATE requests SET tokens_input = ? WHERE id = ?', [10 ** n, `r${n}`]);
+    }
+    const tokens = (from?: number, to?: number) => getSubagentUsage(db, { from, to }).reduce((sum, r) => sum + r.tokens_total, 0);
+    expect([tokens(), tokens(0, 1999), tokens(2000)]).toEqual([111, 1, 110]);
   });
 
   test('메인 세션 행(agent_id NULL)은 집계하지 않고, 기간·프로젝트로 거른다', () => {

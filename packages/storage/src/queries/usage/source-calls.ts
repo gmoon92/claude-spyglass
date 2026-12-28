@@ -12,27 +12,40 @@ import type { UsageRow } from './usage-rows';
 const HOUR_MS = 3_600_000;
 
 interface SourceRow {
+  /** 훅 행만. 보관 파일에서 온 행에는 rowid 대신 tool_name 이 있다. */
+  rowid?: number; tool_name?: string | null;
   session_id: string | null; timestamp: number; api_request_id: string | null; model: string | null;
   tokens_input: number | null; tokens_output: number | null; cache_creation_tokens: number | null; cache_read_tokens: number | null;
 }
 const VALUES = 'model, tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens';
-const HOOK_COLUMNS = `session_id, timestamp, api_request_id, ${VALUES}`;
+const HOOK_COLUMNS = `rowid, session_id, timestamp, api_request_id, ${VALUES}`;
 /** 프록시 행은 하나가 호출 하나다. 번호를 읽으면 덮는 색인(091)을 쓰지 못해 넓은 행을 모두 읽는다. */
 const PROXY_COLUMNS = `session_id, timestamp, NULL AS api_request_id, ${VALUES}`;
 
 const total = (r: SourceRow): number => (r.tokens_input ?? 0) + (r.tokens_output ?? 0) + (r.cache_creation_tokens ?? 0) + (r.cache_read_tokens ?? 0);
 const usageKey = (r: SourceRow): string => `${r.session_id}|${r.tokens_input ?? 0}|${r.tokens_output ?? 0}|${r.cache_creation_tokens ?? 0}|${r.cache_read_tokens ?? 0}`;
 
-/** 같은 열쇠의 행을 하나로 — 토큰이 가장 큰 행의 값에 가장 이른 시각. rows 는 시각 순이다. */
-function mergeBy(rows: SourceRow[], keyOf: (r: SourceRow) => string): SourceRow[] {
-  const out = new Map<string, SourceRow>();
+/**
+ * 같은 열쇠의 행을 하나로 — 토큰이 가장 큰 행의 값에 가장 이른 시각, 모델은 Skill·Agent 가 아닌 행의 것을 먼저. rows 는 시각 순이다.
+ * 덮는 색인에는 도구 이름이 없어, 모델이 갈리는 묶음의 행만 표에서 찾는다.
+ */
+function mergeBy(db: Database, rows: SourceRow[], keyOf: (r: SourceRow) => string): SourceRow[] {
+  const groups = new Map<string, SourceRow[]>();
   for (const r of rows) {
     const key = keyOf(r);
-    const was = out.get(key);
-    if (!was) out.set(key, r);
-    else if (total(r) > total(was)) out.set(key, { ...r, timestamp: was.timestamp });
+    const group = groups.get(key);
+    if (group) group.push(r); else groups.set(key, [r]);
   }
-  return [...out.values()];
+  const mixed = [...groups.values()].filter((g) => g.some((r) => r.model !== g[0].model)).flat();
+  const children = new Set(mixed.length === 0 ? [] : (db.query(`SELECT rowid AS id FROM requests
+    WHERE rowid IN (SELECT value FROM json_each(?)) AND tool_name IN ('Skill', 'Agent')`)
+    .all(JSON.stringify(mixed.flatMap((r) => r.rowid ?? []))) as Array<{ id: number }>).map((r) => r.id));
+  const isChild = (r: SourceRow): boolean => (r.rowid === undefined ? r.tool_name === 'Skill' || r.tool_name === 'Agent' : children.has(r.rowid));
+  return [...groups.values()].map((g) => ({
+    ...g.reduce((a, b) => (total(b) > total(a) ? b : a)),
+    timestamp: g[0].timestamp,
+    model: (g.find((r) => r.model && !isChild(r)) ?? g.find((r) => r.model))?.model ?? null,
+  }));
 }
 
 /** 두 원본의 행 → 호출 목록, 시각 오름차순. */
@@ -46,8 +59,8 @@ function toCalls(db: Database, proxies: SourceRow[], hooks: SourceRow[]): UsageR
   });
   return [
     ...proxies.map(toRow(false)),
-    ...mergeBy(numbered.filter((h) => !proxied.has(h.api_request_id!)), (h) => `${h.session_id}|${h.api_request_id}`).filter((h) => total(h) > 0).map(toRow(true)),
-    ...mergeBy(hooks.filter((h) => !h.api_request_id && total(h) > 0 && !known.has(usageKey(h))), usageKey).map(toRow(true)),
+    ...mergeBy(db, numbered.filter((h) => !proxied.has(h.api_request_id!)), (h) => `${h.session_id}|${h.api_request_id}`).filter((h) => total(h) > 0).map(toRow(true)),
+    ...mergeBy(db, hooks.filter((h) => !h.api_request_id && total(h) > 0 && !known.has(usageKey(h))), usageKey).map(toRow(true)),
   ].sort((a, b) => a.timestamp - b.timestamp);
 }
 
