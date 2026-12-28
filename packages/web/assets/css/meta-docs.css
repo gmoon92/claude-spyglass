@@ -381,8 +381,10 @@
   .meta-docs-table .meta-doc-col-rate { width: 72px; }
   .meta-docs-table .meta-doc-col-turns { width: 68px; }
   .meta-docs-table .meta-doc-col-misses { width: 80px; }
-  .meta-docs-table .meta-doc-col-failures, .meta-docs-table .meta-doc-col-interrupts { width: 52px; }
-  .meta-docs-table td.meta-doc-col-doc { min-width: 156px; }
+  .meta-docs-table .meta-doc-col-failures, .meta-docs-table .meta-doc-col-interrupts { width: 54px; }
+  .meta-docs-table td.meta-doc-col-doc { min-width: 150px; }
+  /* 좁은 열에서는 대문자 변환을 풀어야 'Stopped' 가 한 낱말로 들어간다. */
+  .meta-docs-table thead th { padding-left: 5px; padding-right: 5px; text-transform: none; letter-spacing: 0; }
 }
 
 .meta-doc-name {
