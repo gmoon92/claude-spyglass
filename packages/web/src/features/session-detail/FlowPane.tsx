@@ -35,6 +35,7 @@ import { TurnList } from './TurnList';
 import { FlowTools, PrologueLine } from './FlowTools';
 import { SystemReminderChip } from './SystemReminderChip';
 import { installChipDelegation, type ChipJumpRefs } from './chip-jump';
+import { ReadingPlace } from '../../lib/reading-place';
 import { useKeepActiveTurnVisible } from './spine-visibility';
 import { useTurnFailures } from '../../lib/turn-failures-api';
 import { useTurnMisses } from './use-turn-misses';
@@ -186,6 +187,7 @@ export function FlowPane({
             onShowRequests={onShowRequests}
           />
         </ol>
+        <ReadingPlace box={listRef} resetKey={`${sessionId} ${humanOnly}`} />
         <FlowHead activeTurn={activeTurn} sessionTotalTokens={sessionTotalTokens} extra={extra} />
       </section>
     </>

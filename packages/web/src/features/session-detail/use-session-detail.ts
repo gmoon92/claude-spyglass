@@ -19,7 +19,7 @@
  * @see packages/web/assets/js/session-detail/turn-views.js#renderTurnCards (원본 파생, :918-941)
  * @see packages/web/src/features/session-detail/detail-view.ts (useSessionLoad — AbortController 패턴)
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-reminder';
 import { fetchSessionTurns, fetchTurnPayloads, type TurnRow, type PrologueRow } from './turns-fetcher';
@@ -38,6 +38,8 @@ export interface UseSessionDetailResult {
   activeTurnId: string | null;
   /** 칩/마커 클릭 등에서 활성 턴 전환(원본 setActiveTurnId 대응). */
   setActiveTurnId: (turnId: string | null) => void;
+  /** 흐름 탭을 내려 읽는 중(true)이면 새 턴이 와도 보던 턴에 머문다. */
+  holdTurn: (reading: boolean) => void;
   /** 활성 턴 객체(turns 에서 activeTurnId 로 탐색). */
   activeTurn: TurnRow | null;
   /** 활성 턴 신규 reminder 본문(computeNewRemindersByTurn). */
@@ -227,7 +229,17 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   }, [sessionId, begin, tick, resyncs, view, putHeld]);
 
   // 활성 턴 ID — 명시값 우선, 없으면 최신 턴(turn-views.js:923-925).
-  const activeTurnId = useMemo(() => resolveActiveTurnId(turns, explicitTurnId), [turns, explicitTurnId]);
+  //   흐름 탭을 내려 읽는 동안은 그때 보던 턴에 머문다 — 새 턴이 와도 읽던 표가 통째로 바뀌지 않는다. 맨 위로 올라오면 다시 최신 턴이다.
+  const [readingAt, setReadingAt] = useState<{ sessionId: string; turnId: string } | null>(null);
+  const heldTurnId = readingAt && readingAt.sessionId === sessionId ? readingAt.turnId : null;
+  const activeTurnId = useMemo(() => resolveActiveTurnId(turns, explicitTurnId ?? heldTurnId), [turns, explicitTurnId, heldTurnId]);
+  const shownRef = useRef({ sessionId, activeTurnId });
+  shownRef.current = { sessionId, activeTurnId };
+  const holdTurn = useCallback((reading: boolean) => setReadingAt((cur) => {
+    const { sessionId: id, activeTurnId: turnId } = shownRef.current;
+    if (!reading) return null;
+    return cur?.sessionId === id || !id || !turnId ? cur : { sessionId: id, turnId };
+  }), []);
 
   const activeTurn = useMemo(
     () => turns.find((t) => t.turn_id === activeTurnId) ?? null,
@@ -287,6 +299,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     prologue,
     activeTurnId,
     setActiveTurnId: setExplicitTurnId,
+    holdTurn,
     activeTurn,
     activeReminders,
     agentSpike,

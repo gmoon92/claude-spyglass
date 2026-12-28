@@ -27,6 +27,7 @@ import { RequestRow } from '../components/render/RequestRow';
 import { SearchBox } from '../components/SearchBox';
 import { FilterBar } from '../components/FilterBar';
 import { LoadFailed } from '../components/LoadFailed';
+import { ReadingPlace } from '../lib/reading-place';
 import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { ContextChart } from '../features/dashboard/ContextChart';
 import { SessionDetailContainer } from '../features/session-detail';
@@ -125,6 +126,11 @@ export function SessionsLayout(): ReactElement {
   });
   // 표 위에 포인터가 있는 동안 행 순서를 고정 — 새 요청이 끼어들어 누르려던 행이 밀리지 않게(ux-clarity A10).
   const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery, feedLoading]));
+  const feedBodyRef = useRef<HTMLDivElement>(null);
+  const showNewRequests = (): void => {
+    if (feedBodyRef.current) feedBodyRef.current.scrollTop = 0; // 내려 읽던 중이면 새 행은 위에 있다
+    feedFreeze.jumpToLatest();
+  };
 
   // 세션 열기 — 주소가 출처라 주소를 옮긴다(BrowseRouteSync 가 store 를 따라 맞춘다).
   //   프로젝트 필터는 바꾸지 않는다 — "모든 프로젝트" 에서 세션 하나를 열고 돌아왔을 때 표가 그 프로젝트로 좁혀져 있지 않게.
@@ -231,13 +237,13 @@ export function SessionsLayout(): ReactElement {
                   </div>
                 </div>
               </div>
-              <div className="feed-body" id="feedBody" {...feedFreeze.bind}>
+              <div className="feed-body" id="feedBody" ref={feedBodyRef} {...feedFreeze.bind}>
                 <div
                   className={feedFreeze.newCount > 0 ? 'scroll-lock-banner visible' : 'scroll-lock-banner'}
                   id="scrollLockBanner"
                 >
                   {feedFreeze.newCount > 0 ? (
-                    <button type="button" className="scroll-lock-banner-btn" onClick={feedFreeze.jumpToLatest}>
+                    <button type="button" className="scroll-lock-banner-btn" onClick={showNewRequests}>
                       {tx('ui:infra.new-requests-banner', { count: feedFreeze.newCount })}
                     </button>
                   ) : null}
@@ -274,6 +280,7 @@ export function SessionsLayout(): ReactElement {
                     {feedLoading ? <FeedSkeletonRows /> : null}
                   </tbody>
                 </table>
+                <ReadingPlace box={feedBodyRef} rowsIn="tbody" resetKey={JSON.stringify([feedFilter, searchQuery, projectFilter])} />
               </div>
             </div>
           </div>

@@ -359,7 +359,7 @@
 .sessions-all-main small { font-size: var(--text-meta); color: var(--text-3); }
 
 /* 목록 — 열 이름(thead, B5)과 행 칸이 같은 col 폭을 쓴다. 안에서 스크롤(D9). */
-.sessions-list-body { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.sessions-list-body { min-height: 0; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable; }
 .sessions-list-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 /* 열 이름이 잘리지 않는 폭(DF-4 「컨텍스...」) — 가장 긴 열 이름 ja 「コンテキスト」 6자(--text-small)+좌우 4px. */
 .sessions-list-col-ctx { width: 76px; }

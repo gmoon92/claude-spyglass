@@ -28,6 +28,7 @@
 import { useCallback, useRef, useState, type ReactNode, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useColResize } from '../../components/use-col-resize';
+import { ReadingPlace } from '../../lib/reading-place';
 import { RequestTableHead, type RequestSort, type RequestSortKey } from '../../components/render/RequestTableHead';
 import { TurnRows } from './TurnRows';
 import { LOG_TABLE_COLS } from './log-table-cols';
@@ -78,6 +79,7 @@ export function SessionLog({
   logBodyRef,
 }: SessionLogProps): ReactElement {
   const { t } = useTranslation();
+  const wrapRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
   const [sort, setSort] = useState<RequestSort | null>(null);
   const onSort = useCallback((key: RequestSortKey) => setSort((cur) => nextSort(cur, key)), []);
@@ -93,7 +95,7 @@ export function SessionLog({
         aria-label={t('session:session-detail.turn-views.active-turn-log-aria')}
         data-region="log"
       >
-        <div className="log-table-wrap">
+        <div className="log-table-wrap" ref={wrapRef}>
           <table className="requests-table" id="turnLogTable" ref={tableRef}>
             {/* 안정 노드 — 재조정 시 React 가 col 너비를 건드리지 않도록 key 없이 1회 구성. */}
             <colgroup>
@@ -108,6 +110,7 @@ export function SessionLog({
             </tbody>
           </table>
         </div>
+        <ReadingPlace box={wrapRef} rowsIn="tbody" resetKey={`${activeTurn?.turn_id} ${sort?.key} ${sort?.dir}`} />
       </section>
     </>
   );

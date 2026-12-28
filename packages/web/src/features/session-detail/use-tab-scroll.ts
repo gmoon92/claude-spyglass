@@ -9,17 +9,24 @@
  */
 import { useCallback, useRef, type RefObject, type UIEvent } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
+import { markRows, settleRows, type RowMarks } from '../../lib/reading-place';
 
 /** 상자 안에서 스스로 스크롤하는 칸. 턴 목록은 고른 턴이 보이게 스스로 맞추므로 세션이 바뀔 때 건드리지 않는다. */
 const TURN_LIST = '.turn-list';
-const INNER = ['.session-requests-body', '.log-table-wrap', TURN_LIST];
+const FLOW = ['.log-table-wrap', TURN_LIST];
+const INNER = ['.session-requests-body', ...FLOW];
+const rowsOf = (box: HTMLElement, name: string): Element | null => (name === TURN_LIST ? box : box.querySelector('tbody'));
+
+const noop = (): void => undefined;
 
 interface Places {
   sessionId: string;
   /** 「탭 칸」 → scrollTop. */
   tops: Map<string, number>;
-  /** 요청 표에서 읽던 자리까지의 행 수. */
-  requestRows: number;
+  /** 「탭 칸」 → 그때 보이던 행들. 다른 탭에 있는 동안 위에 행이 더해지면 scrollTop 만으로는 읽던 행이 어긋난다. */
+  marks: Map<string, RowMarks>;
+  /** 요청 표에서 읽던 자리 아래로 남은 행 수(SessionRequests). 아직 읽지 않았으면 null. */
+  requestsBelow: number | null;
 }
 
 export interface TabScroll {
@@ -27,10 +34,11 @@ export interface TabScroll {
   places: Places;
 }
 
-export function useTabScroll(sessionId: string, tab: string): TabScroll {
+/** @param onReadFlow 흐름 탭의 목록이나 표를 내려 읽는 중인가(스크롤할 때마다). 바뀌지 않는 함수여야 한다. */
+export function useTabScroll(sessionId: string, tab: string, onReadFlow: (reading: boolean) => void = noop): TabScroll {
   const boxRef = useRef<HTMLDivElement>(null);
   const placesRef = useRef<Places | null>(null);
-  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), requestRows: 0 };
+  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), marks: new Map(), requestsBelow: null };
   const places = placesRef.current;
   const shownRef = useRef(sessionId);
 
@@ -42,15 +50,30 @@ export function useTabScroll(sessionId: string, tab: string): TabScroll {
     for (const name of ['', ...INNER]) {
       const el = name ? box.querySelector<HTMLElement>(name) : box;
       const top = places.tops.get(`${tab} ${name}`) ?? (moved && name !== TURN_LIST ? 0 : undefined);
-      if (el && top !== undefined && el.scrollTop !== top) el.scrollTop = top;
+      if (!el || top === undefined) continue;
+      if (el.scrollTop !== top) el.scrollTop = top;
+      const list = name && rowsOf(el, name);
+      if (list) settleRows(el, list, places.marks.get(`${tab} ${name}`) ?? []);
     }
   }, [sessionId, tab, places]);
 
   const onScrollCapture = useCallback((e: UIEvent<HTMLDivElement>) => {
     const el = e.target as HTMLElement;
     const name = el === e.currentTarget ? '' : INNER.find((s) => el.matches(s));
-    if (name !== undefined) places.tops.set(`${tab} ${name}`, el.scrollTop);
-  }, [places, tab]);
+    if (name === undefined) return;
+    places.tops.set(`${tab} ${name}`, el.scrollTop);
+    const list = name && rowsOf(el, name);
+    if (list) {
+      const mark = (): RowMarks => {
+        const marks = markRows(el, list) ?? [];
+        places.marks.set(`${tab} ${name}`, marks);
+        return marks;
+      };
+      // 요청 표에서 아직 안 그린 곳까지 한 번에 내려가면 지금은 잴 행이 없다. 행은 이 스크롤에 이어 그려지므로 다음 그리기에서 잰다.
+      if (mark().length === 0 && el.scrollTop > 0) requestAnimationFrame(() => { if (el.isConnected) mark(); });
+    }
+    if (tab === 'log') onReadFlow(FLOW.some((s) => (places.tops.get(`log ${s}`) ?? 0) > 0));
+  }, [places, tab, onReadFlow]);
 
   return { boxProps: { ref: boxRef, onScrollCapture }, places };
 }

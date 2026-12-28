@@ -19,6 +19,7 @@ import { FilterBar } from '../../components/FilterBar';
 import { RequestTableHead } from '../../components/render/RequestTableHead';
 import { RequestRow } from '../../components/render/RequestRow';
 import { useColResize } from '../../components/use-col-resize';
+import { ReadingPlace } from '../../lib/reading-place';
 import { computeDetailFilterResult } from './filter-result';
 import { Skeleton } from '../../components/Skeleton';
 import { LOG_TABLE_COLS } from './log-table-cols';
@@ -76,8 +77,9 @@ interface SessionRequestsProps {
   turns: TurnLike[];
   prologue: ReqLike[];
   loading: boolean;
-  /** 읽던 자리까지의 행 수를 적어 두는 곳 — 탭을 다시 열면 거기까지는 처음부터 그려야 스크롤 자리가 맞는다. */
-  place?: { requestRows: number };
+  /** 읽던 자리 아래로 남은 행 수를 적어 두는 곳 — 탭을 다시 열면 거기까지는 처음부터 그려야 스크롤 자리가 맞는다.
+   *  위에서 세지 않는다. 다른 탭에 있는 동안 위에 더해진 행만큼 모자라게 된다. */
+  place?: { requestsBelow: number | null };
 }
 
 export function SessionRequests({ turns, prologue, loading, place }: SessionRequestsProps): ReactElement {
@@ -89,12 +91,16 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
     () => computeDetailFilterResult({ requests: all as never, turns: turns as never, filter }).flatFiltered as ReqLike[],
     [all, turns, filter],
   );
+  const boxRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement | null>(null);
-  const [drawn, setDrawn] = useState(() => Math.max(FIRST_ROWS, place?.requestRows ?? 0));
-  const [drawnFilter, setDrawnFilter] = useState(filter);
-  if (drawnFilter !== filter) { // 종류를 바꾸면 다른 표라 처음 몫부터 다시 그린다
-    setDrawnFilter(filter);
-    setDrawn(FIRST_ROWS);
+  const [drawn, setDrawn] = useState(() => place?.requestsBelow == null ? FIRST_ROWS : Math.max(FIRST_ROWS, rows.length - place.requestsBelow));
+  const [drawnOf, setDrawnOf] = useState({ filter, count: rows.length });
+  if (drawnOf.filter !== filter || drawnOf.count !== rows.length) {
+    const added = rows.length - drawnOf.count;
+    setDrawnOf({ filter, count: rows.length });
+    if (drawnOf.filter !== filter) setDrawn(FIRST_ROWS); // 종류를 바꾸면 다른 표라 처음 몫부터 다시 그린다
+    // 새 행은 위에 더해진다. 그만큼 더 그리지 않으면 읽던 행이 그린 곳 밖으로 밀려 없어진다.
+    else if (drawnOf.count > 0 && added > 0) setDrawn((n) => n + Math.min(added, MORE_ROWS));
   }
   const left = Math.max(0, rows.length - drawn);
   const partial = left > 0;
@@ -113,7 +119,7 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
     const { scrollTop, clientHeight } = e.currentTarget;
     const needed = Math.ceil((scrollTop + clientHeight) / rowPx) + FIRST_ROWS / 2;
-    if (place) place.requestRows = needed;
+    if (place) place.requestsBelow = rows.length - needed;
     if (left > 0 && needed > drawn) setDrawn(needed + MORE_ROWS);
   };
   useColResize(tableRef as RefObject<HTMLTableElement>, { storageKey: 'session-requests' });
@@ -128,7 +134,7 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
           {loading ? <Skeleton width={96} /> : t('session:session-detail.requests.count', { count: rows.length, total: all.length })}
         </span>
       </div>
-      <div className="session-requests-body" onScroll={onScroll}>
+      <div className="session-requests-body" ref={boxRef} onScroll={onScroll}>
         <table ref={tableRef} className="session-requests-table">
           <colgroup>
             {LOG_TABLE_COLS.map((w, i) => (
@@ -156,6 +162,7 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
           </tbody>
         </table>
       </div>
+      <ReadingPlace box={boxRef} rowsIn="tbody" resetKey={filter} />
     </div>
   );
 }

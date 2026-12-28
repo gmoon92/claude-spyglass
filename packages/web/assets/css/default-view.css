@@ -313,7 +313,7 @@ canvas { display: block; }
 
 /* container: 피드 표 열 구성을 화면 폭이 아니라 피드 영역 폭으로 정한다 — 왼쪽 패널을 접거나 넓히면
    같은 화면 폭에서도 피드 폭이 달라지기 때문(@media 로는 못 잡는다). */
-.feed-body { flex: 1; overflow-y: auto; scrollbar-gutter: stable; min-height: 0; container: feed / inline-size; }
+.feed-body { flex: 1; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable; min-height: 0; container: feed / inline-size; }
 .feed-body::-webkit-scrollbar { width: 3px; }
 .feed-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
@@ -645,7 +645,7 @@ canvas { display: block; }
 .session-requests-count { font-size: var(--text-meta); color: var(--text-3); }
 .session-requests-tools { min-height: 24px; }
 .session-requests-count { font-variant-numeric: tabular-nums; }
-.session-requests-body { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.session-requests-body { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; }
 .session-requests-body:has(.request-row-skeleton) { overflow: hidden; }
 /* 요청 표를 처음 받는 동안의 줄 — 최종 행과 같은 높이. */
 .request-row-skeleton td { height: 38px; padding: 0 12px; box-sizing: border-box; }

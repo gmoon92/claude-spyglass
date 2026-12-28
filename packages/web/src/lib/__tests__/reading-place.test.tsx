@@ -1,0 +1,176 @@
+/**
+ * reading-place.test.tsx — 목록 위에 새 행이 더해져도 읽던 행이 그 자리에 있다.
+ *
+ * jsdom 은 배치를 하지 않으므로 상자 200px, 행 38px(data-h 로 바꿈)로 자리를 흉내 낸다.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, useRef, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { KeepScreens } from '../../app/KeepScreens';
+import { ReadingPlace } from '../reading-place';
+import { SessionDetailContainer } from '../../features/session-detail/SessionDetailContainer';
+import { FIRST_ROWS } from '../../features/session-detail/SessionRequests';
+import { turnsView } from '../../features/session-detail/use-session-detail';
+import { putView, useViewStore } from '../../stores/view-store';
+import { useAppStore } from '../../stores/app-store';
+import { ensureDom } from '../../test-support/ensure-dom';
+
+ensureDom();
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const BOXES = '.box, .session-requests-body, .turn-list, .log-table-wrap';
+const height = (el: Element): number => Number((el as HTMLElement).dataset.h ?? 38);
+const rect = (top: number, h: number): DOMRect => ({ top, bottom: top + h, height: h, left: 0, right: 0, width: 0, x: 0, y: top }) as DOMRect;
+function fakeRect(this: Element): DOMRect {
+  if (this.closest('[style*="display: none"]')) return rect(0, 0);
+  if (this.matches(BOXES)) return rect(0, 200);
+  const box = this.closest(BOXES);
+  if (!box || !this.matches('tr, li')) return rect(0, 0);
+  let top = 0 - box.scrollTop;
+  for (let p = this.previousElementSibling; p; p = p.previousElementSibling) top += height(p);
+  return rect(top, height(this));
+}
+
+let container: HTMLDivElement;
+let root: Root;
+const render = (node: ReactElement): Promise<void> => act(async () => { root.render(node); });
+const el = (sel: string): HTMLElement => container.querySelector<HTMLElement>(sel)!;
+const at = (id: string): number => fakeRect.call(el(`[data-request-id="${id}"]`)).top;
+const scroll = (sel: string, top: number): void => {
+  el(sel).scrollTop = top;
+  act(() => { el(sel).dispatchEvent(new Event('scroll')); });
+};
+
+beforeEach(() => {
+  useViewStore.setState({ views: new Map() });
+  vi.stubGlobal('fetch', () => new Promise(() => undefined));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(fakeRect);
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  act(() => useAppStore.setState({ detailTab: 'log' }));
+});
+
+const ids = (from: number, to: number): string[] => Array.from({ length: from - to + 1 }, (_, i) => `r${from - i}`);
+function List({ rows, tall = {}, resetKey }: { rows: string[]; tall?: Record<string, number>; resetKey?: string }): ReactElement {
+  const box = useRef<HTMLDivElement>(null);
+  return (
+    <div className="box" ref={box}>
+      <table><tbody>{rows.map((id) => <tr key={id} data-request-id={id} data-h={tall[id]} />)}</tbody></table>
+      <ReadingPlace box={box} rowsIn="tbody" resetKey={resetKey} />
+    </div>
+  );
+}
+
+describe('ReadingPlace', () => {
+  it('내려 읽는 중이면 새 행이 위에 더해져도 보던 행이 그대로다', async () => {
+    await render(<List rows={ids(100, 1)} />);
+    el('.box').scrollTop = 390;
+    const before = at('r88');
+    await render(<List rows={ids(103, 1)} />);
+    expect([at('r88'), el('.box').scrollTop]).toEqual([before, 390 + 3 * 38]);
+  });
+
+  it('맨 위를 보고 있으면 새 행이 위에 나타난다', async () => {
+    await render(<List rows={ids(100, 1)} />);
+    await render(<List rows={ids(101, 1)} />);
+    expect([el('.box').scrollTop, at('r101')]).toEqual([0, 0]);
+  });
+
+  it('위의 행이 펼쳐지거나 줄어도 보던 행이 그대로고, 그동안 스크롤한 만큼은 되돌리지 않는다', async () => {
+    await render(<List rows={ids(100, 1)} />);
+    el('.box').scrollTop = 390;
+    await render(<List rows={ids(100, 1)} tall={{ r99: 90 }} />);
+    expect(el('.box').scrollTop).toBe(390 + 52);
+    el('.box').scrollTop = 800;
+    await render(<List rows={ids(101, 1)} tall={{ r99: 90 }} />);
+    expect(el('.box').scrollTop).toBe(838);
+  });
+
+  it('차례가 바뀌는 목록은 맨 위로 뛴 행을 따라가지 않는다', async () => {
+    const rows = ids(100, 1);
+    await render(<List rows={rows} />);
+    el('.box').scrollTop = 380; // r90 이 맨 앞
+    await render(<List rows={['r90', ...rows.filter((r) => r !== 'r90')]} />);
+    expect(el('.box').scrollTop).toBe(380); // r89 부터는 그대로
+    await render(<List rows={['r40', 'r90', ...rows.filter((r) => r !== 'r90' && r !== 'r40')]} />);
+    expect(el('.box').scrollTop).toBe(418); // 아래에 있던 행이 위로 뛰면 한 줄 밀린 만큼
+  });
+
+  it('보던 행이 모두 사라지거나 필터를 바꾸면 스크롤을 건드리지 않는다', async () => {
+    await render(<List rows={ids(100, 1)} resetKey="all" />);
+    el('.box').scrollTop = 390;
+    await render(<List rows={ids(300, 200)} resetKey="all" />);
+    expect(el('.box').scrollTop).toBe(390);
+    await render(<List rows={ids(310, 200)} resetKey="tool" />);
+    expect(el('.box').scrollTop).toBe(390);
+  });
+
+  it('화면을 숨겨 둔 동안 더해진 행도 다시 열 때 밀지 않는다', async () => {
+    let go!: NavigateFunction;
+    let rows = ids(100, 1);
+    const Nav = (): null => { go = useNavigate(); return null; };
+    const A = (): ReactElement => <List rows={rows} />;
+    function Screens(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={[['a', <A key="a" />], ['b', <p key="b" />]]} current={location.pathname === '/b' ? 'b' : 'a'} location={location} fallback={null} />;
+    }
+    const visit = (to: string): Promise<void> => act(async () => { go(to); });
+    await render(<MemoryRouter><Nav /><Screens /></MemoryRouter>);
+    el('.box').scrollTop = 390;
+    const before = at('r88');
+    await visit('/b');
+    expect(at('r88')).toBe(0); // 숨어서 잴 수 없다
+    rows = ids(105, 1);
+    await visit('/a');
+    expect([at('r88'), el('.box').scrollTop]).toEqual([before, 390 + 5 * 38]);
+  });
+});
+
+describe('세션 상세', () => {
+  const turn = (i: number): object => ({
+    turn_id: `T${i}`, turn_index: i, started_at: i, prompt: { id: `p${i}`, type: 'prompt', timestamp: i * 100, preview: 'x' },
+    items: Array.from({ length: 30 }, (_, k) => ({ kind: 'tool', request: { id: `t${i}-${k}`, type: 'tool_call', tool_name: 'Read', timestamp: i * 100 + k + 1 } })),
+  });
+  const put = (n: number): Promise<void> => act(async () => { putView(turnsView('live'), { turns: Array.from({ length: n }, (_, i) => turn(i + 1)) as never, prologue: [] }); });
+  const tab = (name: string): void => act(() => useAppStore.getState().setDetailTab(name));
+
+  it('다른 탭에 있는 동안 요청이 더해져도 돌아오면 읽던 행이 그 자리다', async () => {
+    await put(20);
+    act(() => useAppStore.setState({ detailTab: 'requests' }));
+    await render(<SessionDetailContainer sessionId="live" />);
+    scroll('.session-requests-body', 150 * 38);
+    await act(async () => { await new Promise((r) => requestAnimationFrame(r)); });
+    const first = [...container.querySelectorAll<HTMLElement>('.session-requests-table tbody tr')][150]!.dataset.requestId!;
+    expect(at(first)).toBe(0);
+    tab('log');
+    await put(23); // 93행이 위에 더해진다
+    tab('requests');
+    expect(at(first)).toBe(0);
+    expect(container.querySelectorAll('.session-requests-table tbody tr').length).toBeGreaterThan(FIRST_ROWS);
+    await put(24); // 열어 둔 채로 더해져도 같다
+    expect(at(first)).toBe(0);
+  });
+
+  it('흐름 탭을 내려 읽는 동안 새 턴이 와도 보던 턴에 머물고, 맨 위로 오면 최신 턴이다', async () => {
+    const selected = (): string | undefined => el('.turn-list .is-selected').dataset.turn;
+    await put(3);
+    act(() => useAppStore.setState({ detailTab: 'log' }));
+    await render(<SessionDetailContainer sessionId="live" />);
+    await put(4);
+    expect(selected()).toBe('T4'); // 맨 위에서는 따라간다
+    scroll('.log-table-wrap', 200);
+    await put(5);
+    expect(el('#turnLogBody [data-request-id="t4-9"]')).not.toBeNull();
+    expect(el('.log-table-wrap').scrollTop).toBe(200);
+    scroll('.log-table-wrap', 0);
+    expect(el('#turnLogBody [data-request-id="t5-9"]')).not.toBeNull();
+  });
+});

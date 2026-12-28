@@ -12,7 +12,7 @@
 // 수평 너비 드래그 핸들(.panel-resize-handle)은 그대로 둔다. 프로젝트 ↔ 세션 상하 분할 핸들은 프로젝트 표가 없어져 뺐다.
 // 호출 흐름: SessionsLayout → <BrowseSidebar/> (.main-layout 의 왼쪽 칸 aside.left-panel)
 
-import { useMemo, useState, useCallback, type ReactElement } from 'react';
+import { useMemo, useRef, useState, useCallback, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type ProjectLike, type SessionLike } from './Sidebar';
 import { SessionListRow } from './SessionListRow';
@@ -28,6 +28,7 @@ import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useFrictionBySession } from '../../lib/friction-api';
 import { usePanelResize } from './use-panel-resize';
 import { useSessionsContext, SESSIONS_CONTEXT_MAX_IDS } from './use-sessions-context';
+import { ReadingPlace } from '../../lib/reading-place';
 import { useSessionsActivity } from './use-sessions-activity';
 import { SessionSkeletonRows } from './skeleton-rows';
 import { ShellIcon } from '../../app/shell/ShellIcon';
@@ -93,6 +94,7 @@ export function BrowseSidebar({
         : recentView,
     [sort, narrowedAll, limit, pa.masked, ctxById, recentView],
   );
+  const listRef = useRef<HTMLDivElement>(null);
   const activityById = useSessionsActivity(view.rows.map((s) => s.id));
   const frictionById = useFrictionBySession(resyncs);
 
@@ -203,7 +205,7 @@ export function BrowseSidebar({
         <ShellIcon name="chevron-right" />
       </button>
 
-      <div className="panel-body sessions-list-body">
+      <div className="panel-body sessions-list-body" ref={listRef}>
         <table className="sessions-list-table">
           <colgroup>
             <col />
@@ -225,6 +227,7 @@ export function BrowseSidebar({
           </button>
         ) : null}
       </div>
+      <ReadingPlace box={listRef} rowsIn="tbody" resetKey={JSON.stringify([sort, search, selectedProject])} />
 
       <footer className="sessions-list-foot">
         <span className="num" data-sessions-range>{rangeText}</span>

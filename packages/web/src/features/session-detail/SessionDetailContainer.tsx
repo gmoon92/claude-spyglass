@@ -173,6 +173,7 @@ export function SessionDetailContainer({
     prologue,
     activeTurnId,
     setActiveTurnId,
+    holdTurn,
     activeTurn,
     activeReminders,
     agentSpike,
@@ -200,7 +201,7 @@ export function SessionDetailContainer({
 
   // 보조 탭 데이터(원본 setDetailView lazy 로드 대응) — 탭 활성일 때만 fetch.
   const llm = useLlmInput(sessionId, detailTab === 'llm');
-  const tabScroll = useTabScroll(sessionId, detailTab);
+  const tabScroll = useTabScroll(sessionId, detailTab, holdTurn);
   const syslib = useSystemPromptLibrary(detailTab === 'llm');
   // System 라이브러리 행 클릭 → 본문 상세 모달(원본 showDetailModal). hash 로 lazy-fetch.
   const sysDetail = useSysLibDetail();
