@@ -322,7 +322,7 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
     : [
         { id: 'sessions', label: t(`${C}.sessions`), value: t(`${C}.count`, { count: period.sessions }), sub: t(`${C}.sessions-sub`, { days: shown }), faint: none },
         {
-          id: 'size', label: t(`${C}.size`), faint: none, text: !none,
+          id: 'size', label: t(`${C}.size`), faint: none, text: true,
           value: none ? EMPTY : t(`${C}.size-value`, { size: fmtSize(period.estimated_bytes) }),
           sub: none || period.after_bytes == null ? '' : t(`${C}.size-after`, { size: fmtSize(period.after_bytes) }),
         },
