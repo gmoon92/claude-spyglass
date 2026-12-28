@@ -432,7 +432,8 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
       try {
         clearUnfinished(dbPath);
       } catch (err) {
-        console.warn('[cleanup] unfinished mark not removed:', err); // 다음 정리가 이 백업을 한 번 더 지킬 뿐이다
+        // 다음 정리가 이 백업을 한 번 더 지킬 뿐이다.
+        console.warn('[cleanup] unfinished mark not removed:', err);
       }
     }
     await deleteOldGraphData(j.cutoff).catch((err) => {
