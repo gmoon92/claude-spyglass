@@ -14,6 +14,9 @@ import { LLMInput } from '../../llm-input/LLMInput';
 import { ContextSummary } from '../ContextSummary';
 import { FlowPane, MARKS_WAIT_MS } from '../FlowPane';
 import { SessionDetailContainer } from '../SessionDetailContainer';
+import { fetchProxyMessages, fetchSessionProxyList, fetchSystemPromptLibrary } from '../detail-aux-fetcher';
+import { fetchTurnPayloads } from '../turns-fetcher';
+import { fetchSessionSubagentRuns } from '../use-subagent-runs';
 import { SessionLog } from '../SessionLog';
 import { useAppStore } from '../../../stores/app-store';
 import { FIRST_ROWS, MORE_GAP_MS, MORE_ROWS, SessionRequests } from '../SessionRequests';
@@ -333,6 +336,23 @@ describe('원본 탭', () => {
     expect(api.loading).toBe(false);
     expect(api.requestId).toBe('n');
     expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-n');
+  });
+
+  it('취소 신호가 있어도 시간 제한이 함께 걸린다', async () => {
+    const limits: AbortController[] = [];
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => { const c = new AbortController(); limits.push(c); return c.signal; });
+    const caller = new AbortController();
+    void fetchSessionProxyList('s', caller.signal);
+    void fetchProxyMessages('r', caller.signal);
+    void fetchSystemPromptLibrary(caller.signal);
+    void fetchTurnPayloads('s', 't', caller.signal);
+    void fetchSessionSubagentRuns('s', caller.signal);
+    const signals = vi.mocked(globalThis.fetch).mock.calls.map(([, init]) => init!.signal!);
+    expect(signals).toHaveLength(5);
+    limits.forEach((c) => c.abort());
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(caller.signal.aborted).toBe(false);
+    spy.mockRestore();
   });
 
   it('열지 않은 원본 탭의 목록과 원문은 받지 않는다', async () => {

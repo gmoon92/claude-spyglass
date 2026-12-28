@@ -19,9 +19,13 @@ import { z } from 'zod';
 
 const API = '';
 const DEFAULT_TIMEOUT_MS = 8000;
+/** 요청 원문은 수 MB 라 목록보다 길게 기다린다. */
+const MESSAGES_TIMEOUT_MS = 20_000;
 
-function signalOf(signal?: AbortSignal): AbortSignal {
-  return signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+/** 취소 신호와 시간 제한을 함께 건다 — 신호가 있다고 제한을 빼면 서버가 답하지 않을 때 스켈레톤이 끝나지 않는다. */
+function signalOf(signal?: AbortSignal, timeoutMs: number = DEFAULT_TIMEOUT_MS): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
 // ── proxy 목록(세션 컨텍스트 셀렉터 + latest 선택) ───────────────────────────
@@ -104,7 +108,7 @@ export async function fetchProxyMessages(
   if (!requestId) return EMPTY_MESSAGES;
   try {
     const url = `${API}/api/proxy-requests/${encodeURIComponent(requestId)}/messages`;
-    const res = await fetch(url, { signal: signalOf(signal) });
+    const res = await fetch(url, { signal: signalOf(signal, MESSAGES_TIMEOUT_MS) });
     if (!res.ok) return EMPTY_MESSAGES;
     const parsed = MessagesEnvelope.safeParse(await res.json());
     if (!parsed.success || !parsed.data.data) return EMPTY_MESSAGES;

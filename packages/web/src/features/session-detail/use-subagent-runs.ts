@@ -31,8 +31,9 @@ const Envelope = z.object({ success: z.literal(true), data: z.array(RunSchema) }
 /** 실패·모양 불일치는 null(읽지 못함). 실행이 없으면 빈 배열. */
 export async function fetchSessionSubagentRuns(sessionId: string, signal?: AbortSignal): Promise<SubagentRun[] | null> {
   try {
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
     const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/subagent-usage`, {
-      signal: signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
     if (!res.ok) return null;
     const parsed = Envelope.safeParse(await res.json());

@@ -115,7 +115,8 @@ export async function fetchTurnPayloads(
   if (!sessionId || !turnId) return [];
   try {
     const url = `${API}/api/sessions/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(turnId)}/payloads`;
-    const res = await fetch(url, { signal: signal ?? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) });
+    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!res.ok) return [];
     const json: unknown = await res.json();
     const parsed = TurnPayloadsEnvelopeSchema.safeParse(json);
