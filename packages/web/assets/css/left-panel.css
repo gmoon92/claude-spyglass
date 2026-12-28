@@ -402,7 +402,8 @@
 .session-list-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .session-list-time { flex: 0 0 auto; }
 .session-list-ctx, .session-list-usage { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: var(--text-small); color: var(--text-3); white-space: nowrap; }
-.session-list-usage { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+/* 칸(td)에 display 를 주면 줄 높이를 따라가지 않아 고른 줄 배경·줄 선이 끊긴다 — 배지만 아랫줄 오른쪽에 둔다. */
+.session-list-usage .session-list-blocked { display: table; margin: 4px 0 0 auto; }
 .session-list-none { color: var(--text-4); }
 .session-list-blocked { font-size: var(--text-small); }
 .sessions-list-more {
