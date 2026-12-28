@@ -97,6 +97,24 @@ describe('ReadingPlace', () => {
     expect([at('r88'), el('.box').scrollTop]).toEqual([before, 390 + 3 * 38]);
   });
 
+  it.each([['정수', 1], ['확대 110%', 1 / 1.1]])('브라우저가 scrollTop 을 반올림해도(%s) 어긋남이 쌓이지 않는다', async (_, unit) => {
+    const tall = Object.fromEntries(ids(300, 1).map((id) => [id, 39.3]));
+    await render(<List rows={ids(100, 1)} tall={tall} />);
+    const snap = (v: number): number => Math.round(v / unit) * unit;
+    let top = snap(390);
+    Object.defineProperty(el('.box'), 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = snap(v); } });
+    const before = at('r88');
+    for (let n = 101; n <= 300; n += 1) {
+      await render(<List rows={ids(n, 1)} tall={tall} />);
+      expect(Math.abs(at('r88') - before)).toBeLessThan(1);
+      if (n % 2) top += 0.2; // 옮긴 뒤에 브라우저가 한 번 더 다듬은 것
+    }
+    el('.box').scrollTop = top + 100; // 사용자가 스크롤하면 그 자리가 새 기준이다
+    const moved = at('r88');
+    await render(<List rows={ids(300, 1)} tall={{ ...tall, r300: 80 }} />);
+    expect(Math.abs(at('r88') - moved)).toBeLessThan(1);
+  });
+
   it('맨 위를 보고 있으면 새 행이 위에 나타난다', async () => {
     await render(<List rows={ids(100, 1)} />);
     await render(<List rows={ids(101, 1)} />);

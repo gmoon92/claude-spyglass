@@ -34,6 +34,12 @@ const rowKey = (el: Element): string => {
   return d.requestId || d.turn || d.sessionId || '';
 };
 
+/**
+ * 상자마다 마지막으로 옮기고 남은 어긋남. 창 확대가 100% 가 아니면 브라우저가 scrollTop 을 반올림해 딱 맞게 옮기지 못한다.
+ * 옮긴 자리를 그대로 새 기준으로 삼으면 새 행마다 그만큼 쌓이므로, 사용자가 스크롤하기 전까지는 어긋나기 전의 자리를 적는다.
+ */
+const leftovers = new WeakMap<HTMLElement, { scrollTop: number; px: number }>();
+
 /** 지금 보이는 행들의 자리. 맨 위면 빈 배열, 상자가 숨어 있어 잴 수 없으면 null. */
 export function markRows(box: HTMLElement, list: Element): RowMarks | null {
   const frame = box.getBoundingClientRect();
@@ -47,13 +53,17 @@ export function markRows(box: HTMLElement, list: Element): RowMarks | null {
     if (rows[mid]!.getBoundingClientRect().bottom > frame.top) hi = mid;
     else lo = mid + 1;
   }
+  const leftover = leftovers.get(box);
+  // 브라우저가 나중에 소수 자리를 한 번 더 다듬은 것(0.5px 안)은 사용자가 스크롤한 것으로 보지 않는다.
+  const drift = leftover ? box.scrollTop - leftover.scrollTop : 0;
+  const off = leftover && Math.abs(drift) < 0.5 ? leftover.px - drift : 0;
   const marks: RowMark[] = [];
   for (let i = lo; i < rows.length; i += 1) {
     const el = rows[i]!;
     const { top } = el.getBoundingClientRect();
     if (top >= frame.bottom) break;
     const key = rowKey(el);
-    if (key) marks.push({ el, key, top: top - frame.top });
+    if (key) marks.push({ el, key, top: top - frame.top - off });
   }
   return marks;
 }
@@ -80,7 +90,12 @@ export function settleRows(box: HTMLElement, list: Element, marks: RowMarks): vo
   }
   let best: { px: number; rows: number } | null = null;
   for (const move of moves.values()) if (!best || move.rows > best.rows) best = move;
-  if (best && Math.abs(best.px) >= 0.5) box.scrollTop += best.px;
+  if (!best) return;
+  const from = box.scrollTop;
+  if (Math.abs(best.px) >= 0.5) box.scrollTop += best.px;
+  const px = best.px - (box.scrollTop - from);
+  // 1px 이 넘게 남은 것은 반올림이 아니라 목록 끝에 닿은 것이다.
+  leftovers.set(box, { scrollTop: box.scrollTop, px: Math.abs(px) <= 1 ? px : 0 });
 }
 
 export interface ReadingPlaceProps {
