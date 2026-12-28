@@ -47,7 +47,7 @@ describe('#3 문서 표 열 너비 → 5.1.0 디자인 결정', () => {
 describe('상세를 옆에 붙이는 폭', () => {
   /** 레일 68 + 바깥 여백·칸 사이 13×3 + 테두리 2 를 뺀 문서 본문 폭. */
   const body = (win: number, left: number): number => win - 68 - 39 - 2 - left;
-  const left = (win: number): number => Math.min(384, Math.max(220, win * 0.24));
+  const left = (win: number): number => Math.min(480, Math.max(220, win * 0.24));
 
   it('왼쪽 칸이 224px 이던 때 붙던 창에서는 지금도 붙는다', () => {
     for (let win = 1000; win <= 2600; win += 1) {

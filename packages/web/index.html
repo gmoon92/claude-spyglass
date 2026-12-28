@@ -46,7 +46,7 @@
     //   2) left-panel-hidden   (JSON "true"/"false", layout-persist.js + 옛 키 fallback)
     //   3) chart-collapsed     (JSON "true"/"false", layout-persist.js)
     //   4) .app-ready          (window.load — React init과 분리한 안전망)
-    // clamp 범위는 design-tokens.css의 --panel-resize-min/max(144/384)와 일치.
+    // clamp 범위는 design-tokens.css의 --panel-resize-min/max(144/480)와 일치.
     (function () {
       function readNum(key) {
         try { var v = parseInt(localStorage.getItem(key), 10); return Number.isFinite(v) ? v : NaN; }
@@ -60,7 +60,7 @@
 
       // (1) 왼쪽 패널 너비 — 세션 화면과 문서 건강이 함께 쓴다(use-panel-resize)
       var w = readNum('spyglass:sessions-list-width');
-      if (Number.isFinite(w) && w >= 144 && w <= 384) {
+      if (Number.isFinite(w) && w >= 144 && w <= 480) {
         html.style.setProperty('--left-panel-width', w + 'px');
       }
 

@@ -3,7 +3,7 @@
 // 원본 2종을 React-idiomatic 으로 이식(레거시 핸들 3개 1:1):
 //   - assets/js/panel-resize.js initPanelResize — 수평 너비 드래그 + 더블클릭 Auto-fit.
 //       CSS var '--left-panel-width', localStorage 'spyglass:sessions-list-width', clamp(min/max).
-//       min/max 는 design-tokens.css 의 --panel-resize-min/max(144/384). 기본 폴백 180/480.
+//       min/max 는 design-tokens.css 의 --panel-resize-min/max(144/480). 기본 폴백 180/480.
 //   - assets/js/left-panel-vertical-resize.js — 수직 분할 핸들:
 //       initPanelVerticalResize(#panelVerticalHandle)        — 프로젝트 ↔ 세션,
 //         CSS var '--projects-panel-height', localStorage 'spyglass:panel-split'.

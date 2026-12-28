@@ -104,7 +104,7 @@
   --project-panel-height:      172px;
   --session-panel-height:      336px;   /* 세션 행 ~45px × 7 + 헤더 ~29px */
   --panel-resize-min:          144px;
-  --panel-resize-max:          384px;
+  --panel-resize-max:          480px;   /* 1920 에서 24vw(461px)가 다 쓰이는 폭 — index.html 첫 그림 보정의 상한과 같아야 한다 */
   --panel-resize-handle-width: 4px;
 
   /* ── LLM Input 탭 — system pre 본문 컨테이너 max-height (web-design-balance-pass ADR-006)
