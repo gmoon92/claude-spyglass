@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createProxyRequest, createRequest, createSession, getProxyHourlyStats, getSessionDailyStats, SpyglassDatabase } from '@spyglass/storage';
+import { createProxyRequest, createRequest, createSession, getProjectToolStats, getProxyHourlyStats, getSessionDailyStats, SpyglassDatabase } from '@spyglass/storage';
 import { startUsageSync, usageStep } from '../usage-sync';
 
 const T0 = Date.UTC(2026, 5, 10, 12);
@@ -46,6 +46,45 @@ describe('쓰기 Worker', () => {
     add('late');
     await Bun.sleep(600);
     expect(count('SELECT COUNT(*) AS n FROM recount_queue')).toBeGreaterThan(0);
+  });
+});
+
+describe('두 합계를 처음 채울 때(094·096)', () => {
+  /** 094·096 을 막 적용한 모습 — 호출은 하나도 세지 않았고, 도구는 시간마다 표시만 있다. 25일의 도구 실행 1,000개. */
+  function unfilled(): void {
+    db().transaction(() => {
+      for (let i = 0; i < 1_000; i++) {
+        createRequest(db(), { id: `f${i}`, session_id: 's', timestamp: T0 + i * 36 * 60_000, type: 'tool_call', event_type: 'tool', tool_name: i % 3 ? 'Bash' : 'Read',
+          duration_ms: i + 1, tokens_confidence: 'high', api_request_id: `msg_f${i}`, tokens_input: i, tokens_output: 1, tokens_total: i + 1 });
+      }
+    })();
+    db().exec("DELETE FROM recount_queue WHERE kind <> 'tools'; DELETE FROM api_calls; DELETE FROM usage_by_session_hour; DELETE FROM metadata WHERE key = 'api_calls_covered_from'");
+  }
+  const screens = () => [getProjectToolStats(db(), null, T0).sort((a, b) => a.tool_name.localeCompare(b.tool_name)), getSessionDailyStats(db(), { tz: 'UTC' })];
+  const covered = () => count("SELECT COUNT(*) AS n FROM metadata WHERE key = 'api_calls_covered_from' AND value = '0'") === 1;
+
+  it('함께 채우는 동안에도 끝난 뒤에도 화면의 값이 원본과 같다', async () => {
+    unfilled();
+    const { runs, tokens } = db().query('SELECT COUNT(*) AS runs, SUM(tokens_input + tokens_output) AS tokens FROM requests').get() as { runs: number; tokens: number };
+    const before = screens();
+    stop = startUsageSync(db());
+    let during = 0;
+    while (!covered() || count('SELECT COUNT(*) AS n FROM recount_queue') > 0) {
+      expect(screens()).toEqual(before);
+      if (count('SELECT COUNT(*) AS n FROM tool_runs_by_hour') > 0 && count('SELECT COUNT(*) AS n FROM recount_queue') > 0) during++;
+      await Bun.sleep(5);
+    }
+    expect(during).toBeGreaterThan(0);
+    expect(screens()).toEqual(before);
+    expect(db().query('SELECT SUM(runs) AS runs, SUM(tokens) AS tokens FROM tool_runs_by_hour').get()).toEqual({ runs, tokens });
+    expect(db().query('SELECT SUM(calls) AS runs, SUM(tokens_input + tokens_output) AS tokens FROM usage_by_session_hour').get()).toEqual({ runs, tokens });
+  }, 30_000);
+
+  it('도구를 세지 못해도 호출 채우기는 끝난다', () => {
+    unfilled();
+    db().run("CREATE TRIGGER stop_tools BEFORE INSERT ON tool_runs_by_hour BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    for (let i = 0; i < 50 && !covered(); i++) expect(usageStep(db(), () => {})).toBe(5000);
+    expect(covered()).toBe(true);
   });
 });
 
@@ -126,7 +165,7 @@ describe('한 걸음', () => {
     seen.length = 0;
     expect(step()).toBe(5000);
     // 한 종류가 실패해도 나머지는 센다.
-    expect(seen).toEqual([['recount of usage', false], ['recount of tools', true]]);
+    expect(seen).toEqual([['recount of usage', false], ['recount of tools', true], ['api_calls backfill', true]]);
     db().run('DROP TRIGGER stop_calls');
     step();
     expect(count('SELECT COUNT(*) AS n FROM api_calls')).toBe(2);

@@ -416,13 +416,18 @@ describe('하루 정리(expire) — 메인 스레드 밖에서 하루치씩', ()
   });
 });
 
-describe('모델 호출을 다 세기 전의 정리(094) — 지운 원본은 다시 셀 수 없다', () => {
+describe('호출과 도구를 다 세기 전의 정리(094·096) — 지운 원본은 다시 셀 수 없다', () => {
   const HOUR = 3_600_000;
   /** 원본에서 바로 더한 시간별 호출·토큰 — 자료의 번호가 모두 달라 한 행이 호출 하나다. */
   const source = () => db.query(`SELECT timestamp / ${HOUR} * ${HOUR} AS hour, COUNT(*) AS calls, SUM(tokens_input + tokens_output) AS tokens FROM (
       SELECT timestamp, tokens_input, tokens_output FROM requests WHERE event_type = 'tool' UNION ALL SELECT timestamp, tokens_input, tokens_output FROM proxy_requests
     ) GROUP BY 1 ORDER BY 1`).all();
   const sums = () => db.query('SELECT hour, SUM(calls) AS calls, SUM(tokens_input + tokens_output) AS tokens FROM usage_by_session_hour GROUP BY 1 ORDER BY 1').all();
+  /** 끝난 시간의 도구 실행 — 지금 시간은 아직 세지 않는다. */
+  const ended = Math.floor(NOW / HOUR) * HOUR;
+  const toolSource = () => db.query(`SELECT timestamp / ${HOUR} * ${HOUR} AS hour, COUNT(*) AS runs, SUM(tokens_input + tokens_output) AS tokens
+    FROM requests WHERE event_type = 'tool' AND timestamp < ${ended} GROUP BY 1 ORDER BY 1`).all();
+  const toolSums = () => db.query(`SELECT hour, SUM(runs) AS runs, SUM(tokens) AS tokens FROM tool_runs_by_hour WHERE hour < ${ended} GROUP BY 1 ORDER BY 1`).all();
   const old = () => count(`SELECT COUNT(*) c FROM requests WHERE timestamp < ${NOW - 7 * DAY}`);
   let stop: (() => void) | null = null;
   afterEach(() => { stop?.(); stop = null; });
@@ -432,11 +437,11 @@ describe('모델 호출을 다 세기 전의 정리(094) — 지운 원본은 �
     db.transaction(() => {
       for (let i = 0; i < 2_000; i++) {
         const timestamp = NOW - 25 * DAY + i * 18 * 60_000;
-        if (i % 4) createRequest(db, { id: `u-${i}`, session_id: 'alive', timestamp, type: 'tool_call', event_type: 'tool', api_request_id: `msg_h${i}`, tokens_input: i, tokens_output: 1, tokens_total: i + 1 });
+        if (i % 4) createRequest(db, { id: `u-${i}`, session_id: 'alive', timestamp, type: 'tool_call', event_type: 'tool', tool_name: 'Bash', tokens_confidence: 'high', api_request_id: `msg_h${i}`, tokens_input: i, tokens_output: 1, tokens_total: i + 1 });
         else createProxyRequest(db, { id: `u-${i}`, session_id: 'alive', timestamp, method: 'POST', path: '/v1/messages', api_request_id: `msg_p${i}`, tokens_input: i, tokens_output: 1 });
       }
     })();
-    db.exec("DELETE FROM recount_queue; DELETE FROM api_calls; DELETE FROM usage_by_session_hour; DELETE FROM metadata WHERE key = 'api_calls_covered_from'");
+    db.exec("DELETE FROM recount_queue WHERE kind <> 'tools'; DELETE FROM api_calls; DELETE FROM usage_by_session_hour; DELETE FROM metadata WHERE key = 'api_calls_covered_from'");
   }
   const remove = async () => { await startCleanup(db, { days: 7 }, NOW); await waitForCleanup(); };
   const expire = async () => { expireOp(db.filename, NOW - 7 * DAY); };
@@ -448,41 +453,50 @@ describe('모델 호출을 다 세기 전의 정리(094) — 지운 원본은 �
       // 아직 채우지 않은 옛 행과 채운 행이 하나씩 고쳐져 표시가 밀려 있다.
       db.run("UPDATE requests SET tokens_output = 5000 WHERE id IN ('u-1', 'u-1999')");
       const before = source();
+      const tools = toolSource();
       expect(sums()).not.toEqual(before);
+      expect(toolSums()).toEqual([]);
       await clean();
       expect(old()).toBe(0);
       expect(sums()).toEqual(before);
+      expect(toolSums()).toEqual(tools);
     });
   }
 
   it('채우기 Worker 와 정리 Worker 가 함께 돌아도 같다', async () => {
     unfilled();
     const before = source();
+    const tools = toolSource();
     setCleanupOpRunner(null);
     stop = startUsageSync(db);
     await remove();
     expect(currentCleanupJob()).toMatchObject({ state: 'done' });
     expect(old()).toBe(0);
     expect(sums()).toEqual(before);
-  });
+    expect(toolSums()).toEqual(tools);
+  }, 30_000); // Worker 둘이 번갈아 쓴다 — 바쁜 컴퓨터에서 기본 5초를 넘긴다
 
-  it('세지 못하면 하나도 지우지 않고 실패로 알린다. 고친 뒤 다시 하면 끝난다', async () => {
-    unfilled();
-    while (!backfillApiCalls(db)) { /* 끝까지 채운다 */ }
-    db.run("UPDATE requests SET tokens_output = 5000 WHERE id = 'u-1'");
-    const before = source();
-    db.run("CREATE TRIGGER stop_sums BEFORE INSERT ON usage_by_session_hour BEGIN SELECT RAISE(ABORT, 'boom'); END");
-    const rows = old();
-    await remove();
-    expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 2, removed_rows: 0 });
-    expect(() => expireOp(db.filename, NOW - 7 * DAY)).toThrow('recount of usage failed');
-    expect(old()).toBe(rows);
+  for (const [table, kind] of [['usage_by_session_hour', 'usage'], ['tool_runs_by_hour', 'tools']] as const) {
+    it(`${kind} 를 세지 못하면 하나도 지우지 않고 실패로 알린다. 고친 뒤 다시 하면 끝난다`, async () => {
+      unfilled();
+      while (!backfillApiCalls(db)) { /* 끝까지 채운다 */ }
+      db.run("UPDATE requests SET tokens_output = 5000 WHERE id = 'u-1'");
+      const before = source();
+      const tools = toolSource();
+      db.run(`CREATE TRIGGER stop_sums BEFORE INSERT ON ${table} BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+      const rows = old();
+      await remove();
+      expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 2, removed_rows: 0 });
+      expect(() => expireOp(db.filename, NOW - 7 * DAY)).toThrow(`recount of ${kind} failed`);
+      expect(old()).toBe(rows);
 
-    db.run('DROP TRIGGER stop_sums');
-    await remove();
-    expect(currentCleanupJob()).toMatchObject({ state: 'done' });
-    expect(sums()).toEqual(before);
-  });
+      db.run('DROP TRIGGER stop_sums');
+      await remove();
+      expect(currentCleanupJob()).toMatchObject({ state: 'done' });
+      expect(sums()).toEqual(before);
+      expect(toolSums()).toEqual(tools);
+    });
+  }
 });
 
 describe('시작 거절', () => {

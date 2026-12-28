@@ -31,16 +31,18 @@ export function usageStep(db: Database, report: Report): number {
     report(what, err);
   };
   const drained = drainRecountQueue(db, RECOUNT_KINDS, DRAIN_ROWS, (kind, err) => note(`recount of ${kind}`, err));
-  if (failed) return RETRY_MS;
-  if (drained >= DRAIN_ROWS) return STEP_MS;
-  try {
-    const done = backfillApiCalls(db);
-    note('api_calls backfill', null);
-    return done ? IDLE_MS : STEP_MS;
-  } catch (err) {
-    note('api_calls backfill', err);
-    return RETRY_MS;
+  let done = false;
+  if (drained < DRAIN_ROWS) {
+    // 한 종류를 세지 못해도 채우기는 나아간다.
+    try {
+      done = backfillApiCalls(db);
+      note('api_calls backfill', null);
+    } catch (err) {
+      note('api_calls backfill', err);
+    }
   }
+  if (failed) return RETRY_MS;
+  return done && drained === 0 ? IDLE_MS : STEP_MS; // 종류에 따라 한 걸음에 몇 개만 센다 — 센 것이 있으면 더 있을 수 있다
 }
 
 /** Worker 를 띄우고, 멈추는 함수를 돌려준다. */
