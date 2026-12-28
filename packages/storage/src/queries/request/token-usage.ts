@@ -391,3 +391,40 @@ const sumWeight = (calls: UsageRow[]): number => calls.reduce((n, c) => n + usag
 function sumDay(day_start: number, calls: UsageRow[]): UsageDay {
   return { day_start, weight: sumWeight(calls), tokens: calls.reduce((n, c) => n + callTotal(c), 0), sessions: sumBySession(calls).size };
 }
+
+/** 정리로 세션 행이 지워진 세션에 남은 합계. */
+export interface CleanedSessionTotals {
+  calls: number;
+  usage_weight: number;
+  /** 호출이 가장 많은 모델. */
+  model: string | null;
+  /** 합계에 남은 첫·마지막 시간(정각). */
+  first_at: number;
+  last_at: number;
+  project_name?: string;
+  project_alias_no?: number | null;
+}
+
+interface CleanedRow { model: string; first_at: number; last_at: number; calls: number; i: number; o: number; cc: number; cr: number }
+
+/**
+ * 원본이 정리된 세션의 상세가 「남은 것」을 보이게 시간 합계(usage_by_session_hour)를 모은다. 남은 합계가 없으면 null.
+ * 무게는 홈 「비싼 세션」과 같은 usageWeight. 세션 행이 있는 세션에는 부르지 않는다(원본에서 센다).
+ */
+export function getCleanedSessionTotals(db: Database, sessionId: string): CleanedSessionTotals | null {
+  const rows = db.query(`SELECT model, MIN(hour) AS first_at, MAX(hour) AS last_at, SUM(calls) AS calls, SUM(tokens_input) AS i,
+      SUM(tokens_output) AS o, SUM(cache_creation_tokens) AS cc, SUM(cache_read_tokens) AS cr
+    FROM usage_by_session_hour WHERE session_id = ? GROUP BY model`).all(sessionId) as CleanedRow[];
+  const calls = rows.reduce((n, r) => n + r.calls, 0);
+  if (calls <= 0) return null;
+  const weight = rows.reduce((n, r) => n + usageWeight({ input: r.i, output: r.o, cacheCreation: r.cc, cacheRead: r.cr }), 0);
+  const [named] = withCopiedProject(db, [{ session_id: sessionId, weight: 0, tokens: 0 }]);
+  return {
+    calls,
+    usage_weight: round(weight, 1),
+    model: [...rows].sort((a, b) => b.calls - a.calls)[0]!.model || null,
+    first_at: Math.min(...rows.map((r) => r.first_at)),
+    last_at: Math.max(...rows.map((r) => r.last_at)),
+    ...(named?.project_name ? { project_name: named.project_name, project_alias_no: named.project_alias_no } : {}),
+  };
+}

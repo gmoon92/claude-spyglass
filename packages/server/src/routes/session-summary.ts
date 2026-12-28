@@ -21,6 +21,7 @@
 
 import type { Database } from 'bun:sqlite';
 import {
+  getCleanedSessionTotals,
   getFrictionSummary,
   getSessionSummaryCore,
   getSessionUsageWeights,
@@ -85,8 +86,13 @@ export const sessionSummaryRouter: RouteHandler = (_req, db, url, path, method) 
   // GET /api/sessions/:id/summary
   const m = path.match(/^\/api\/sessions\/([^/]+)\/summary$/);
   if (m) {
-    const data = buildSummary(db, decodeURIComponent(m[1]));
-    if (!data) return jsonResponse({ success: false, error: 'Session not found' }, 404);
+    const id = decodeURIComponent(m[1]);
+    const data = buildSummary(db, id);
+    if (!data) {
+      // 원본이 정리된 세션은 남은 합계를 함께 준다 — 화면이 빈 상세 대신 까닭과 남은 것을 보인다.
+      const cleaned = getCleanedSessionTotals(db, id);
+      return jsonResponse({ success: false, error: 'Session not found', ...(cleaned ? { cleaned } : {}) }, 404);
+    }
     return jsonResponse({ success: true, data });
   }
 

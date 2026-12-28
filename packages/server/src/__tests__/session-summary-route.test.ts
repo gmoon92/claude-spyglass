@@ -64,7 +64,23 @@ describe('GET /api/sessions/:id/summary', () => {
   });
 
   it('없는 세션은 404', async () => {
-    expect((await call('/api/sessions/nope/summary')).status).toBe(404);
+    const res = await call('/api/sessions/nope/summary');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ success: false, error: 'Session not found' });
+  });
+
+  it('원본이 정리된 세션은 404 에 남은 합계(cleaned)를 함께 준다', async () => {
+    const hour = Math.floor(NOW / 3_600_000) * 3_600_000 - 40 * 86_400_000;
+    for (const [at, model, calls, output] of [[hour, 'claude-opus-5-5', 3, 100], [hour + 3_600_000, 'claude-haiku-5-5', 1, 10]] as const) {
+      db.instance.run(`INSERT INTO usage_by_session_hour (hour, session_id, model, estimated, project_name, calls, errors, streams, tokens_input,
+        tokens_output, cache_creation_tokens, cache_read_tokens, response_ms_sum, response_ms_count, first_token_ms_sum, first_token_ms_count, cost_usd)
+        VALUES (?, 'gone', ?, 0, 'hub', ?, 0, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0)`, [at, model, calls, output]);
+    }
+    const res = await call('/api/sessions/gone/summary');
+    expect(res.status).toBe(404);
+    const { cleaned } = await res.json() as { cleaned: Record<string, unknown> };
+    expect(cleaned).toMatchObject({ calls: 4, model: 'claude-opus-5-5', project_name: 'hub', first_at: hour, last_at: hour + 3_600_000 });
+    expect(cleaned.usage_weight as number).toBeGreaterThan(0);
   });
 });
 

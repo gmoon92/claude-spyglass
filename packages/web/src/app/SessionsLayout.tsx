@@ -32,6 +32,7 @@ import { NewRowsBanner } from '../components/NewRowsBanner';
 import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { ContextChart } from '../features/dashboard/ContextChart';
 import { SessionDetailContainer } from '../features/session-detail';
+import { CleanedNotice } from '../features/session-detail/CleanedNotice';
 import { SessionDetailHead } from '../features/session-detail/SessionDetailHead';
 import { sessionAliasOf, sessionTitleOf } from '../features/session-detail/session-title';
 import { ContextSummary } from '../features/session-detail/ContextSummary';
@@ -117,6 +118,8 @@ export function SessionsLayout(): ReactElement {
   const headRow = detailTitle.state === 'unknown' ? openRow : null;
   // 사실 줄 값(모델·시작·사용량·캐시 적중률) — 새 턴이 쌓이면 다시 읽는다.
   const facts = useSessionSummary(openSession, useChangeCount(openSession, detailTurnCount ?? undefined));
+  // 원본이 정리된 세션 — 차트·탭 대신 까닭과 남은 합계를 보인다.
+  const cleaned = facts?.cleaned ?? null;
   // 마찰 카드 [오류 요청] → [요청] 탭.
   const setDetailTab = useAppStore((s) => s.setDetailTab);
   const showRequests = useCallback(() => setDetailTab('requests'), [setDetailTab]);
@@ -188,37 +191,41 @@ export function SessionsLayout(): ReactElement {
             <SessionDetailHead
               sessionId={openSession}
               title={headRow ? sessionTitleOf(headRow) : detailTitle}
-              alias={headRow ? sessionAliasOf(headRow) : detailAlias}
-              projectName={openRow?.project_name ?? null}
+              alias={cleaned ? { session: null, project: cleaned.projectAliasNo } : headRow ? sessionAliasOf(headRow) : detailAlias}
+              projectName={openRow?.project_name ?? cleaned?.projectName ?? null}
               liveState={openRow?.live_state ?? (facts ? (facts.endedAt ? 'ended' : 'live') : null)}
-              turnCount={detailTurnCount}
+              turnCount={cleaned ? null : detailTurnCount}
               facts={facts}
               onBack={handleSelectAll}
               onShowRequests={showRequests}
             />
-            <div className="view-section-header">
-              {/* 컨텍스트 차트 머리 — 현재 %와 남은 한도(S15). 세션 화면에서 이 %는 여기 한 곳(D3). */}
-              <ContextSummary saturation={detailContextSaturation} live={openRow ? openRow.live_state !== 'ended' && !openRow.ended_at : !facts?.endedAt} />
-              {/* 상세는 세션 단위 값이라 기간 선택이 없다(detail-filter-scope). */}
-              <ChartActions collapsed={chartCollapsed} onToggle={toggleChart} />
-            </div>
-            <div className="charts-inner" id="sessionChartBody">
-              <TimelineChart
-                dataByKind={dataByKind}
-                donutMode={donutMode}
-                feedTimestamps={NO_TIMESTAMPS}
-                tokens={FALLBACK_TOKENS}
-                donutPending={donutPending}
-                donutLoading={detailLoading && contextTurns.length === 0}
-                contextSlot={
-                  <ContextChart
-                    turns={contextTurns}
-                    loading={detailLoading && contextTurns.length === 0}
-                    sessionKey={openSession}
-                  />
-                }
-              />
-            </div>
+            {cleaned ? null : (
+              <>
+              <div className="view-section-header">
+                {/* 컨텍스트 차트 머리 — 현재 %와 남은 한도(S15). 세션 화면에서 이 %는 여기 한 곳(D3). */}
+                <ContextSummary saturation={detailContextSaturation} live={openRow ? openRow.live_state !== 'ended' && !openRow.ended_at : !facts?.endedAt} />
+                {/* 상세는 세션 단위 값이라 기간 선택이 없다(detail-filter-scope). */}
+                <ChartActions collapsed={chartCollapsed} onToggle={toggleChart} />
+              </div>
+              <div className="charts-inner" id="sessionChartBody">
+                <TimelineChart
+                  dataByKind={dataByKind}
+                  donutMode={donutMode}
+                  feedTimestamps={NO_TIMESTAMPS}
+                  tokens={FALLBACK_TOKENS}
+                  donutPending={donutPending}
+                  donutLoading={detailLoading && contextTurns.length === 0}
+                  contextSlot={
+                    <ContextChart
+                      turns={contextTurns}
+                      loading={detailLoading && contextTurns.length === 0}
+                      sessionKey={openSession}
+                    />
+                  }
+                />
+              </div>
+              </>
+            )}
           </div>
         ) : null}
 
@@ -285,7 +292,9 @@ export function SessionsLayout(): ReactElement {
 
           {/* detailView(원본 :644) — 세션 상세(턴뷰/로그). 주소가 세션을 가리킬 때 마운트. */}
           <div id="detailView" className={detailActive ? 'right-view card active' : 'right-view card'}>
-            {openSession ? (
+            {openSession && cleaned ? (
+              <CleanedNotice cleaned={cleaned} />
+            ) : openSession ? (
               <SessionDetailContainer
                 sessionId={openSession}
                 projectName={selectedProject ?? ''}

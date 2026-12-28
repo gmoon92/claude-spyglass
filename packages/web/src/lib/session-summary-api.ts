@@ -20,6 +20,19 @@ export interface SessionSummaryFacts {
   /** 비용 무게(usage_weight). 옛 서버라 없으면 null — 원 토큰으로 대신하지 않는다. */
   usageWeight: number | null;
   cacheHitRate: number | null;
+  /** 원본이 정리된 세션에만 있다 — 남은 합계. */
+  cleaned?: SessionCleaned;
+}
+
+export interface SessionCleaned {
+  calls: number;
+  usageWeight: number;
+  model: string | null;
+  /** 합계에 남은 첫·마지막 시간(정각). */
+  firstAt: number;
+  lastAt: number;
+  projectName: string | null;
+  projectAliasNo: number | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -48,6 +61,29 @@ export function parseSessionSummary(raw: unknown): SessionSummaryFacts | null {
   };
 }
 
+/** 404 본문의 cleaned → 사실 줄 값. 정리된 세션이 아니면(모르는 세션·옛 서버) null. */
+export function parseCleanedSummary(raw: unknown): SessionSummaryFacts | null {
+  if (!isObj(raw)) return null;
+  const calls = numOrNull(raw.calls);
+  const usageWeight = numOrNull(raw.usage_weight);
+  const firstAt = numOrNull(raw.first_at);
+  const lastAt = numOrNull(raw.last_at);
+  if (calls == null || usageWeight == null || firstAt == null || lastAt == null) return null;
+  const model = typeof raw.model === 'string' && raw.model ? raw.model : null;
+  return {
+    model,
+    startedAt: null,
+    endedAt: lastAt,
+    usageWeight,
+    cacheHitRate: null,
+    cleaned: {
+      calls, usageWeight, model, firstAt, lastAt,
+      projectName: typeof raw.project_name === 'string' ? raw.project_name : null,
+      projectAliasNo: numOrNull(raw.project_alias_no),
+    },
+  };
+}
+
 const TIMEOUT_MS = 8000;
 
 export async function fetchSessionSummary(sessionId: string, signal?: AbortSignal): Promise<SessionSummaryFacts | null> {
@@ -56,6 +92,7 @@ export async function fetchSessionSummary(sessionId: string, signal?: AbortSigna
     const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/summary`, {
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
+    if (res.status === 404) return parseCleanedSummary(((await res.json()) as { cleaned?: unknown }).cleaned);
     if (!res.ok) return null;
     const json = (await res.json()) as { success?: boolean; data?: unknown };
     return json.success ? parseSessionSummary(json.data) : null;
