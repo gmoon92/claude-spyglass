@@ -478,7 +478,7 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
   cursor: pointer;
   white-space: nowrap;
 }
-.home-period > * + * { border-left: 1px solid var(--card-border); }
+.home-period > :where(:not(:first-child)) { border-left: 1px solid var(--card-border); }
 .home-period-btn[aria-pressed="true"],
 .home-period-custom.is-active .ds-dropdown-trigger { background: var(--surface); color: var(--text-1); font-weight: var(--weight-strong); }
 /* 누른 기간의 답을 기다리는 중 — 단추의 오른쪽 여백(10px) 안에 띄워 글자와 폭이 움직이지 않는다. */

@@ -185,6 +185,12 @@ describe('공통 레이아웃 css', () => {
     expect(rule('shell.css', '.status-actions')).toContain('display: contents');
     expect(rule('shell.css', '.notice[data-band="done"]')).toContain('position: absolute');
   });
+  it('「* + *」처럼 아무 요소의 다음 형제를 고르는 규칙은 두지 않는다 — 턴 한 줄이 끼어들 때마다 목록 전체의 스타일을 다시 계산한다', () => {
+    const files = (readdirSync(join(__dirname, '../../../assets/css'), { recursive: true }) as string[]).filter((f) => f.endsWith('.css'));
+    const found = files.flatMap((f) =>
+      (css(f).replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{};]*(?:^|[\s>,(])\*\s*[+~][^{};]*(?=\{)/gm) ?? []).map((sel) => `${f}: ${sel.trim()}`));
+    expect(found).toEqual([]);
+  });
   it('숫자 폭은 앱 전체에서 같다', () => {
     expect(rule('shell.css', '.app-shell')).toContain('tabular-nums');
   });
