@@ -1,17 +1,11 @@
 /**
- * detail-jump-interactions.test.tsx — 턴 마커 클릭 + 칩 점프(레거시 동작 복원) 검증.
+ * detail-jump-interactions.test.tsx — 칩 점프: 칩([data-chip-key]) 클릭 → #turnLogBody 안 매칭 행 flash + 자동 펼침.
  *
- *  기능 1) 턴 마커 클릭: 비활성 .turn-line[data-turn] / .ds-turn-marker 클릭 → onMarkerClick(turnId).
- *          원본 main.js:803-804 `.turn-line[data-turn]` → toggleTurn 위임 대응.
- *  기능 2) 칩 점프: turn-spine 칩([data-chip-key]) 클릭 → #turnLogBody 안 매칭 행 flash + 자동 펼침.
- *          원본 main.js#handleChipActivation 대응(행 안 [data-expand-id] 합성 click → RequestRow 펼침).
- *
- * 검증 방식: jsdom 실제 마운트(react-dom/client) + 네이티브 click 디스패치(원본 closest 위임 재현).
+ * 검증 방식: jsdom 실제 마운트(react-dom/client) + 네이티브 click 디스패치(closest 위임 재현).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { TurnSpine } from '../TurnSpine';
 import { handleChipActivation, installChipDelegation } from '../chip-jump';
 import { useExpandStore } from '../../../stores/expand-store';
 
@@ -41,32 +35,7 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const turns: any = [
-  { turn_id: 't1', turn_index: 2, prompt: { preview: 'active prompt' }, items: [{ kind: 'tool', request: { id: 'a1', type: 'tool_call', tool_name: 'Read', timestamp: '2026-04-28T10:01:00Z' } }] },
-  { turn_id: 't0', turn_index: 1, prompt: { preview: 'older prompt' }, items: [{ kind: 'tool', request: { id: 'a0', type: 'tool_call', tool_name: 'Bash', timestamp: '2026-04-28T09:00:00Z' } }] },
-];
-
-describe('기능 1 — 턴 마커 클릭 → onMarkerClick', () => {
-  it('비활성 마커(.ds-turn-marker) 클릭 → onMarkerClick(turn_id)', () => {
-    let got: string | null = null;
-    act(() => {
-      root.render(<TurnSpine turns={turns} activeTurnId="t1" onMarkerClick={(id) => { got = id; }} />);
-    });
-    // t0 = 비활성 turn-line. 그 안의 마커를 클릭.
-    const inactive = container.querySelector<HTMLElement>('.turn-line[data-turn="t0"] .ds-turn-marker');
-    expect(inactive).toBeTruthy();
-    act(() => { inactive!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-    expect(got).toBe('t0');
-  });
-
-  it('onMarkerClick 미주입이면 마커 클릭 무동작(에러 없음)', () => {
-    act(() => { root.render(<TurnSpine turns={turns} activeTurnId="t1" />); });
-    const inactive = container.querySelector<HTMLElement>('.turn-line[data-turn="t0"]');
-    expect(() => act(() => { inactive!.dispatchEvent(new MouseEvent('click', { bubbles: true })); })).not.toThrow();
-  });
-});
-
-describe('기능 2 — 칩 점프 → 행 flash + 펼침', () => {
+describe('칩 점프 → 행 flash + 펼침', () => {
   // #turnLogBody 안에 chip-key 행(data-request-id 보유). 칩은 별도 컨테이너.
   //   정공법: chip-jump 는 합성 click 대신 expand-store.expandByRid(rid) 로 행을 펼친다.
   //   RequestRow 대역으로 rid='a1' 에 expander 를 등록해 호출 여부를 센다.

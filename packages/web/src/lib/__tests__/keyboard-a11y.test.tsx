@@ -1,10 +1,10 @@
 /**
- * keyboard-a11y.test.tsx — 키보드로 행·정렬 머리·턴 마커를 쓸 수 있는지 (ux-clarity ops #29, 4.16.2)
+ * keyboard-a11y.test.tsx — 키보드로 행·정렬 머리를 쓸 수 있는지 (ux-clarity ops #29, 4.16.2)
  *
  * 예전: 클릭만 되는 <tr onClick>·<span onClick> 이 tabIndex·키 처리가 없어 키보드로 닿지 않았고,
  *   정렬 머리는 tabIndex={0} 인데 Enter 가 먹지 않았다(ops.md 6장).
  * 고친 뒤: Tab 으로 닿고 Enter·Space 로 펼치기·고르기·정렬, 위·아래 화살표로 행 사이 이동,
- *   턴 마커는 좌·우 화살표로 이동. 상태는 aria-expanded·aria-selected·aria-sort 로 알린다.
+ *   상태는 aria-expanded·aria-selected·aria-sort 로 알린다.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { act, type ReactElement } from 'react';
@@ -12,7 +12,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../test-support/ensure-dom';
 import { RequestRow } from '../../components/render/RequestRow';
 import { ProjectList, SessionList } from '../../features/browse/Sidebar';
-import { TurnSpine } from '../../features/session-detail/TurnSpine';
 import { MetaDocsCatalog } from '../../features/meta-docs/MetaDocsCatalog';
 import { ToolStatsMatrix } from '../../features/dashboard/ToolStatsMatrix';
 import type { ToolStatRow } from '../../features/dashboard/tool-stats-sort';
@@ -139,35 +138,6 @@ describe('왼쪽 프로젝트·세션 행', () => {
     expect(host.querySelector('[data-session-id="bbbbbbbb-2"]')!.getAttribute('aria-selected')).toBe('true');
     key(a, ' ');
     expect(picked).toBe('aaaaaaaa-1');
-  });
-});
-
-describe('턴 마커(탭)', () => {
-  const TURNS = [
-    { turn_id: 't1', turn_index: 1 },
-    { turn_id: 't2', turn_index: 2 },
-    { turn_id: 't3', turn_index: 3 },
-  ];
-  it('고른 턴만 Tab 으로 닿고(나머지 -1), 좌·우 화살표로 옮겨 Enter 로 고른다', () => {
-    let picked: string | null = null;
-    render(
-      <div role="tablist">
-        <TurnSpine turns={TURNS} activeTurnId="t3" onMarkerClick={(id) => { picked = id; }} />
-      </div>,
-    );
-    const tab = (id: string): HTMLElement => host.querySelector<HTMLElement>(`[role="tab"][data-turn="${id}"]`)!;
-    expect(tab('t3').tabIndex).toBe(0);
-    expect(tab('t2').tabIndex).toBe(-1);
-    // 최신(t3)이 왼쪽 — 오른쪽 화살표는 다음(오래된) 턴.
-    tab('t3').focus();
-    key(tab('t3'), 'ArrowRight');
-    expect(document.activeElement).toBe(tab('t2'));
-    key(tab('t2'), 'Enter');
-    expect(picked).toBe('t2');
-    key(tab('t2'), 'End');
-    expect(document.activeElement).toBe(tab('t1'));
-    key(tab('t1'), 'Home');
-    expect(document.activeElement).toBe(tab('t3'));
   });
 });
 

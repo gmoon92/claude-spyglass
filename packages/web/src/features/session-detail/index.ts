@@ -4,7 +4,7 @@
  * flat-view.js → SessionLog + computeDetailFilterResult(selector)
  * turn-rows.js → TurnRows (chipKey SSoT 는 turn-rows.js export 재사용, 재구현 없음)
  * turn-views.js(1117) → 턴 카드 서브컴포넌트 분해(P3-06):
- *   Chip/ChipFlow/TurnSpine(turn-spine 칩) · FlowHead/SystemReminderChip/PrologueCard/SessionBadges(메타)
+ *   Chip/ChipFlow(칩) · FlowHead/SystemReminderChip/SessionBadges(메타)
  *   · FlowPane(조립체 = SessionLog.flowPane 슬롯) · buildTurnHaystack(검색 lib).
  *   순환(turn-views⇄detail-view)은 SessionBadges.onBloatedSysHeader 콜백으로 차단(§5).
  *
@@ -17,12 +17,10 @@ export { computeDetailFilterResult } from './filter-result';
 export type { DetailFilterInput, DetailFilterResult } from './filter-result';
 
 // P3-06 — turn-views 분해 서브컴포넌트.
-export { Chip, ChipArrow, SpineArrow, type FlowItem } from './Chip';
+export { Chip, ChipArrow, type FlowItem } from './Chip';
 export { ChipFlow } from './ChipFlow';
-export { TurnLine, TurnSpine } from './TurnSpine';
 export { FlowHead } from './FlowHead';
 export { SystemReminderChip } from './SystemReminderChip';
-export { PrologueCard } from './PrologueCard';
 export { SessionBadges } from './SessionBadges';
 export { FlowPane } from './FlowPane';
 export { buildTurnHaystack, HAYSTACK_MAX, type HaystackTurn } from './turn-haystack';

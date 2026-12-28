@@ -1,9 +1,9 @@
 /**
- * features/session-detail/Chip.tsx — turn-spine chip 직렬화 leaf 컴포넌트 (P3-06)
+ * features/session-detail/Chip.tsx — chip 직렬화 leaf 컴포넌트 (P3-06)
  *
  * 원본: assets/js/session-detail/turn-views.js
  *   - fmtActionLabel (turn-views.js:109)
- *   - CHIP_ARROW_SVG / SPINE_ARROW_SVG 상수 (turn-views.js:97/100)
+ *   - CHIP_ARROW_SVG 상수 (turn-views.js:97)
  *   - chipAccessibilityAttrs (turn-views.js:207)
  *   - chipHtml (turn-views.js:130) — response/group/agent/mcp/plain 6분기.
  *
@@ -11,11 +11,6 @@
  *  - chipFromRequest / chipKey  → assets/js/session-detail/turn-rows.js (P3-05 가 lib 계약으로 확정).
  *  - subTypeOf                  → assets/js/request-types.js.
  *  - 응답 ◆ 글리프 / note 글리프 / 도구 아이콘 → 이미 동치 검증된 TSX(Diamond / ToolIcon).
- *
- * 동치 게이트(P3-06 TDD):
- *  - Chip 자체는 module-private 원본(chipHtml)이 export 되지 않아 직접 oracle 이 없다.
- *  - 대신 상위 TurnSpine.tsx 가 **exported** turnLineHtml/renderSpine 를 oracle 로 삼아
- *    렌더 동치를 보증한다(turn-spine 활성 턴에 chip-flow 전체가 임베드되므로 transitive 커버).
  *
  * @module features/session-detail/Chip
  */
@@ -60,29 +55,6 @@ export function ChipArrow(): ReactElement {
         d="M2 5 L7 5 M5 2.5 L7.5 5 L5 7.5"
         stroke="currentColor"
         strokeWidth={1.2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** turn-marker → turn-marker spine 화살표 (큰 톤). 원본 SPINE_ARROW_SVG(turn-views.js:100) 동치. */
-export function SpineArrow(): ReactElement {
-  return (
-    <svg
-      className="spine-arrow"
-      width={14}
-      height={14}
-      viewBox="0 0 10 10"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <path
-        d="M2 5 L7 5 M5 2.5 L7.5 5 L5 7.5"
-        stroke="currentColor"
-        strokeWidth={1.3}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

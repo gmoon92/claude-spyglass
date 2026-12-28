@@ -1,13 +1,12 @@
 /**
- * flow-meta-characterization.test.tsx — FlowHead/PrologueCard/SystemReminderChip/SessionBadges
+ * flow-meta-characterization.test.tsx — FlowHead/SystemReminderChip/SessionBadges
  * 특성화 테스트 (P3-06).
  *
  * 배경(§8 — 직접 export oracle 부재):
- *  - 원본 updateFlowHead/renderPrologueCardHtml/buildSystemReminderChip/updateSessionBadges 는
+ *  - 원본 updateFlowHead/buildSystemReminderChip/updateSessionBadges 는
  *    turn-views.js module-private(또는 DOM 변이) 라 직접 oracle 비교가 불가능하다.
  *  - 대신 원본 소스의 분기/마크업을 1:1 미러한 **특성화(characterization)** 로 핵심 불변식을 고정한다:
  *      id/class 골격, 복잡도 톤·비용% 계산식, reminder N=0 미렌더, maxCost/topTool 집계.
- *  - 칩 6분기 자체의 렌더 동치는 turn-spine-equivalence.test.tsx 가 exported oracle 로 보증.
  */
 import './_dom-stub';
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -23,7 +22,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const readSource = (rel: string): string =>
   readFileSync(resolvePath(dirname(fileURLToPath(import.meta.url)), rel), 'utf8');
 import { FlowHead } from '../FlowHead';
-import { PrologueCard } from '../PrologueCard';
 import { SystemReminderChip } from '../SystemReminderChip';
 import { SessionBadges } from '../SessionBadges';
 
@@ -78,30 +76,6 @@ describe('FlowHead — 복잡도/비용 분기(updateFlowHead turn-views.js:340-
     const turn: any = { prompt: { preview: 'p' }, summary: { tool_call_count: 0, total_tokens: 0 } };
     const html = r(<FlowHead activeTurn={turn} sessionTotalTokens={1} extra={<span className="MARK" />} />);
     expect(html).toMatch(/id="fhExtra"[^>]*>.*class="MARK"/);
-  });
-});
-
-// ── PrologueCard ────────────────────────────────────────────────────────────
-
-describe('PrologueCard — renderPrologueCardHtml(turn-views.js:758)', () => {
-  it('빈 prologue → null(빈 마크업)', () => {
-    // useTranslation(훅) 사용 → 컴포넌트로 렌더해야 한다(직접 함수 호출 시 invalid hook call).
-    //   null 반환은 renderToStaticMarkup 에서 빈 문자열.
-    expect(r(<PrologueCard prologue={[]} />)).toBe('');
-    expect(r(<PrologueCard prologue={null} />)).toBe('');
-  });
-
-  it('행마다 prologue-row + data-type + 시간, transcript 소스 태그', () => {
-    const prologue: any = [
-      { id: 'x1', type: 'tool_call', tool_name: 'Read', source: 'transcript-assistant-text', timestamp: '2026-04-28T10:00:00Z' },
-      { id: 'x2', type: 'response', source: 'log', timestamp: '2026-04-28T10:01:00Z' },
-    ];
-    const html = r(<PrologueCard prologue={prologue} />);
-    expect(html).toContain('class="turn-prologue-card"');
-    expect((html.match(/class="prologue-row"/g) || []).length).toBe(2);
-    expect(html).toContain('data-type="tool_call"');
-    expect(html).toContain('data-type="response"');
-    expect(html).toContain('prologue-source-tag'); // transcript + log 둘 다 태그
   });
 });
 

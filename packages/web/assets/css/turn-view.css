@@ -7,7 +7,6 @@
  *             (백워드 호환 흔적 두지 않음 — JS 측도 곧 makeRequestRow 위임으로 전환)
  * 시각 SSoT : ${CLAUDE_PROJECT_DIR}/.claude/.tmp/plans/turn-view-revamp/prototype.html
  * ADR 백링크:
- *   - ADR-turn-view-revamp-001 — turn-spine inline-flow + 활성 카드 박스 폐기
  *   - ADR-turn-view-revamp-002 — flow-head 두 행 구성 + log-pane 헤더 제거 + 영역 h2 제거
  *   - ADR-turn-view-revamp-003 — 칩 ↔ 행 1:1 점프 (data-chip-key) + row-highlight-flash
  *   - ADR-turn-view-revamp-004 — "턴 뷰" + "요청" 두 탭 → 단일 "로그" 탭 통합
@@ -15,9 +14,8 @@
  *
  * 호출 흐름:
  *   index.html → <link> 로 본 파일 로드
- *   session-detail/turn-views.js → .flow-pane / .flow-head / .turn-spine 마크업 생성
- *   session-detail/main.js       → 칩 클릭 위임 → .row-highlight-flash 토글
- *   render/rows.js               → .log-pane .requests-table 안 행 마크업 생성
+ *   features/session-detail/FlowPane.tsx → .flow-pane / .flow-head / .turn-list 마크업 생성, 칩 클릭 위임 → .row-highlight-flash
+ *   components/render/RequestRow.tsx     → .log-pane .requests-table 안 행 마크업 생성
  *
  * 토큰 SSoT:
  *   - 모든 색·간격·radius·duration 은 design-tokens.css 토큰만 참조.
@@ -56,8 +54,7 @@
  *   .flow-pane
  *     └─ <header class="flow-head">       — 한 행 구성 (ADR-002 갱신, 2026-05-20)
  *           └─ .flow-head-row.flow-head-active  — marker · model · prompt · meta · extra(reminder/spike)
- *     └─ <div class="turn-spine">         — 모든 턴이 inline-flow 로 흐름
- *           └─ .turn-line × N + .spine-arrow (마커 사이 SVG 화살표)
+ *     └─ <ol class="turn-list">           — 턴마다 한 행(아래 「.turn-list」 절)
  *
  * 레이아웃 (ADR-003, 2026-05-20):
  *   flow-pane 은 #turnUnifiedBody flex 컨테이너의 자식이며 `flex: 0 1 auto` 로 자기 크기.
@@ -165,119 +162,6 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * .turn-spine — 모든 턴이 inline-flow 로 이어지는 텍스트형 컨테이너.
- *
- * 디자인 결정 (ADR-001):
- *   · flex-wrap 접근의 한계 : flex item 은 box 단위로만 줄바꿈되므로 활성 턴이
- *     자기 너비를 다 차지해 마지막 칩 뒤 빈 영역이 남고 다음 마커가 다음 줄로 밀림.
- *   · inline-flow 접근 : 모든 자식(turn-line / ds-turn-marker / tool-chip / arrow)이
- *     inline 텍스트처럼 흐름. 줄바꿈은 자식 사이 어디서든 자연 발생.
- *   · 활성 turn-line 배경/테두리 하이라이트는 두지 않음 — multi-line 분리 문제 자체 회피.
- *     활성 표지는 ds-turn-marker[data-state="active"] accent 채움 + 칩 가시화로 전달.
- *   · `box-decoration-break: clone` 금지 — multi-line 시 박스가 줄 단위로 쪼개져
- *     "한 덩어리" 인지 실패하는 한계. 본 구현은 시도하지 않는다.
- *
- * 스크롤바 — meta-docs / syslib / llm-input 과 동일 8px thin 톤 SSoT (turn-view 일관성).
- * ───────────────────────────────────────────────────────────────────────── */
-.turn-spine {
-  /* ADR-003 (2026-05-20): flow-pane 은 자기 크기, log-pane 이 메인 스크롤.
-   *   spine 은 자연 높이를 유지하되 max-height 로 화면 절반 이상을 잠식하지 않도록 캡.
-   *   spine 자체에 overflow-y:auto 를 두어 200+ 턴 마커가 여러 줄로 wrap 될 때 내부 스크롤. */
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 40vh;
-  overflow-y: auto;
-  padding: var(--space-3) var(--space-4);
-  display: block;
-  /* 줄 사이 여백 — pill 들이 vertical-align: middle 로 정렬되며 시각 호흡 확보.
-     32px 는 ds-turn-marker(22px) + 양 옆 여유로 행간 ≥ marker 보장. */
-  line-height: 32px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
-}
-.turn-spine::-webkit-scrollbar { width: 8px; }
-.turn-spine::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: var(--radius-sm);
-}
-.turn-spine::-webkit-scrollbar-track { background: transparent; }
-
-/* .spine-arrow — 턴 마커 ↔ 턴 마커 사이의 inline SVG 화살표 (큰 톤).
- *   chip-arrow(작은 톤) 와 형제 관계로 위계 분리. */
-.spine-arrow {
-  display: inline-block;
-  vertical-align: middle;
-  color: var(--text-4);
-  opacity: 0.7;
-  margin: 0 var(--space-1);
-}
-
-/* ─────────────────────────────────────────────────────────────────────────
- * .turn-line — 한 턴의 inline 컨테이너 (ADR-001).
- *
- *   기본 (collapsed) : ds-turn-marker pill 하나만 안에 있는 inline 래퍼
- *   .is-active       : 마커 + chip-flow 가 inline 형제로 흐름 (배경/테두리 없음)
- *
- * 인라인 컨테이너이므로 자식 모두 inline / inline-flex 여야 한다.
- * 배경/테두리 하이라이트 없음 — multi-line 분리 문제 회피 (ADR-001 결정).
- * ───────────────────────────────────────────────────────────────────────── */
-.turn-line {
-  display: inline;
-  cursor: pointer;
-}
-.turn-line:not(.is-active):hover .ds-turn-marker {
-  border-color: var(--accent-border);
-  color: var(--accent);
-}
-
-/* 활성 턴 — 박스 하이라이트 없이 마커 채움 + 칩 가시화로만 표지.
- *   inline 요소는 transform 무효이므로 opacity fade 만 유지.
- *   chip-flow 내부 칩은 별도 stagger animation 으로 좌→우 흐름 시각화 (아래 .chip-flow > * 룰). */
-.turn-line.is-active {
-  cursor: default;
-  animation: turn-line-fade-in var(--dur-drawer) var(--ease);
-}
-
-@keyframes turn-line-fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-/* ─────────────────────────────────────────────────────────────────────────
- * chip-flow stagger — 활성 턴의 chip 들이 좌→우로 약간 밀려 들어오며 페이드 인.
- *   View Transitions API crossfade (turn-views.js#renderActiveTurn) 와 합쳐
- *   "이전 영역은 매끄럽게 접히고 새 영역은 자연스럽게 펼쳐지는" 인지를 만든다.
- *
- *   설계 기준:
- *     · `.do-chip-anim` 게이트 클래스 — JS 가 명시적으로 부여한 1회만 stagger 발현.
- *       (turn-views.js#renderActiveTurn 이 활성 턴 ID 가 실제로 바뀐 직후에만 부여 → ~400ms 뒤 제거)
- *     · SSE 신규 데이터 도착으로 spine innerHTML 이 교체되어도 클래스가 없으면 무자극 — 깜빡임 차단.
- *     · stagger 는 nth-child 6 까지만 차등 — 그 이후는 같은 delay 로 묶어 비용 한정.
- *     · ds-chip / spine-arrow / chip-arrow 등 모든 inline 자식에 일괄 적용.
- *     · prefers-reduced-motion 사용자에게는 본 키프레임도 무력화 (하단 룰 SSoT).
- * ───────────────────────────────────────────────────────────────────────── */
-@keyframes chip-flow-enter {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.turn-line.is-active.do-chip-anim .chip-flow > * {
-  animation: chip-flow-enter var(--dur-base) var(--ease) both;
-}
-.turn-line.is-active.do-chip-anim .chip-flow > *:nth-child(1) { animation-delay: 0ms; }
-.turn-line.is-active.do-chip-anim .chip-flow > *:nth-child(2) { animation-delay: 30ms; }
-.turn-line.is-active.do-chip-anim .chip-flow > *:nth-child(3) { animation-delay: 60ms; }
-.turn-line.is-active.do-chip-anim .chip-flow > *:nth-child(4) { animation-delay: 90ms; }
-.turn-line.is-active.do-chip-anim .chip-flow > *:nth-child(5) { animation-delay: 120ms; }
-.turn-line.is-active.do-chip-anim .chip-flow > *:nth-child(6) { animation-delay: 150ms; }
-.turn-line.is-active.do-chip-anim .chip-flow > *:nth-child(n+7) { animation-delay: 180ms; }
-
-/* ─────────────────────────────────────────────────────────────────────────
  * View Transitions API — 활성 턴 전환 crossfade (ADR-006, 2026-05-20).
  *
  *   동작:
@@ -310,12 +194,8 @@
 }
 
 /* prefers-reduced-motion — View Transitions snapshot 자체는 그려지나 애니메이션은 0.
- *   chip-flow stagger / turn-line-fade-in 도 동시에 무력화. 사용자 접근성 정책 SSoT. */
+ *   사용자 접근성 정책 SSoT. */
 @media (prefers-reduced-motion: reduce) {
-  .turn-line.is-active,
-  .turn-line.is-active.do-chip-anim .chip-flow > * {
-    animation: none;
-  }
   ::view-transition-old(tv-flow-pane),
   ::view-transition-old(tv-log-pane),
   ::view-transition-old(root),
@@ -327,61 +207,9 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
- * .ds-turn-marker — 한 턴의 식별자 pill (primitive).
- *
- *   inline-flex 라 inline-flow 에 자연 합류. 활성 상태는 accent 채움.
- *
- *   디자인 시스템 마이그레이션 후속 과제:
- *     본 클래스는 turn-view 외 다른 영역에서 재사용이 적어 우선 본 파일에 정의.
- *     향후 design-system/markers/turn-marker.css 로 추출해 흡수 가능.
- * ───────────────────────────────────────────────────────────────────────── */
-.ds-turn-marker {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  vertical-align: middle;
-  height: 22px;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: 11px;
-  background: var(--badge-grad-brand);
-  color: var(--accent);
-  font-family: var(--font-data);
-  font-size: var(--text-small);
-  font-weight: var(--weight-strong);
-  letter-spacing: 0.04em;
-  line-height: 1;
-  white-space: nowrap;
-  margin: 0 2px;
-  transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
-}
-.ds-turn-marker[data-state="active"] {
-  background: var(--accent);
-  color: var(--bg);
-  border-color: var(--accent);
-}
-.ds-turn-marker .marker-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.85;
-}
-.ds-turn-marker .marker-index {
-  font-variant-numeric: tabular-nums;
-}
-
-/* ─────────────────────────────────────────────────────────────────────────
  * 활성 턴 메타 — 모델 · prompt · IN/OUT meta.
  *
- *   turn-line 의 활성 상태에서 chip-flow 와 같은 inline-flow 에 합류하지만,
- *   본 작업(ADR-002)에서는 메타를 flow-head 로 이동시켰다.
- *   본 클래스들은 flow-head-active 안에서 사용되며 turn-line 안에서는
- *   사용되지 않는다 (turn-views.js 마크업 책임).
+ *   flow-head-active 안에서 쓴다(ADR-002 에서 메타를 flow-head 로 옮겼다).
  * ───────────────────────────────────────────────────────────────────────── */
 .turn-line-model {
   display: inline-flex;
@@ -1029,79 +857,6 @@
   font-weight: var(--weight-strong);
 }
 
-/* ─────────────────────────────────────────────────────────────────────────
- * 세션 프롤로그 (ADR-001 P1) — prompt 가 등록되기 전에 도착한 도구·응답 행 (보존).
- *
- *   일반 turn 과 시각 어휘를 공유하되 좌측 dim accent border + 옅은 배경으로
- *   "정상 turn 아님"을 명시한다. 본 ADR(turn-view-revamp) 범위 밖.
- * ───────────────────────────────────────────────────────────────────────── */
-.turn-prologue-card {
-  margin: 0 var(--space-4) var(--space-3);
-  border-left: var(--turn-row-border-w) solid var(--text-3);
-  border-radius: var(--radius-sm);
-  background: var(--white-bg-subtle);
-  padding: var(--space-2) var(--space-3) var(--space-2)
-           calc(var(--turn-row-indent) - var(--turn-row-border-w));
-}
-.turn-prologue-header {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
-  font-size: var(--text-meta);
-  margin-bottom: var(--space-2);
-}
-.turn-prologue-title {
-  color: var(--text-2);
-  font-weight: var(--weight-strong);
-}
-.turn-prologue-count {
-  color: var(--text-3);
-  font-family: var(--font-data);
-}
-.turn-prologue-hint {
-  color: var(--text-3);
-  font-size: var(--text-small);
-  cursor: help;
-}
-.turn-prologue-body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.prologue-row {
-  display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(200px, 2fr) auto auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-1) 0;
-  font-size: var(--text-meta);
-  border-bottom: 1px dotted var(--border);
-}
-.prologue-row:last-child { border-bottom: none; }
-.prologue-row-target { min-width: 0; overflow: hidden; }
-.prologue-row-preview {
-  color: var(--text-3);
-  font-family: var(--font-data);
-  font-size: var(--text-small);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.prologue-source-tag {
-  font-family: var(--font-data);
-  font-size: var(--text-small);
-  color: var(--text-3);
-  background: var(--bg-1, var(--surface));
-  padding: 0 var(--space-1);
-  border-radius: var(--radius-sm);
-}
-.prologue-row-time {
-  color: var(--text-3);
-  font-family: var(--font-data);
-  font-size: var(--text-small);
-}
-
 /* ── ADR-turn-view-revamp-003 §3.4 — 칩 → 행 점프 시각 효과 ──
  *
  * 책임:
@@ -1114,7 +869,7 @@
  * 적용 대상:
  *   - 활성 턴 log-pane 표 행(`.requests-table tr.row-highlight-flash`)
  *       - 모든 td 배경 페이드(row-flash) + 첫 td 좌측 4px accent bar(row-flash-marker).
- *   - turn-spine / flow-head 일반 칩(`[data-chip-key].row-highlight-flash`) — 칩 ↔ 칩 점프 시.
+ *   - 턴 목록 / flow-head 일반 칩(`[data-chip-key].row-highlight-flash`) — 칩 ↔ 칩 점프 시.
  *       - 칩 자체 배경 페이드.
  *
  * 강화 이력 (2026-05-20):
@@ -1142,13 +897,6 @@
 }
 [data-chip-key].row-highlight-flash {
   animation: row-flash 2.0s var(--ease) forwards;
-}
-
-/* 키보드 포커스(ops #29) — 턴 마커 탭. 정렬 머리·칩과 같은 accent 2px 테두리. */
-.turn-line[role="tab"]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
