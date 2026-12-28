@@ -2,6 +2,9 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { Database } from 'bun:sqlite';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { runMigrations } from '../migrator';
 import { getTopTokenRequests } from '../queries/request';
 import { resolveProjectScope } from '../queries/project-scope';
@@ -16,8 +19,16 @@ beforeEach(() => {
   // 옛 행일수록 토큰이 크다 — 최근 기간의 답은 색인 순서로 한참 뒤에 있다. 같은 토큰이 넷씩 있다.
   db.transaction(() => { for (let i = 0; i < 5_000; i++) ins.run(`r${i}`, i % 2 ? 's1' : 's2', i, 10_000 - Math.floor(i / 4)); })();
   sqls = [];
-  const query = db.query.bind(db);
-  db.query = ((sql: string) => { if (sql.includes('tokens_total DESC')) sqls.push(sql); return query(sql); }) as typeof db.query;
+  let inside = false; // Bun 1.3 의 query 는 안에서 prepare 를 부른다 — 한 번만 센다
+  for (const name of ['query', 'prepare'] as const) {
+    const real = db[name].bind(db) as (sql: string) => unknown;
+    db[name] = ((sql: string) => {
+      if (!inside && sql.includes('tokens_total DESC')) sqls.push(sql);
+      const outer = inside;
+      inside = true;
+      try { return real(sql); } finally { inside = outer; }
+    }) as never;
+  }
 });
 afterEach(() => db.close());
 
@@ -46,6 +57,29 @@ describe('getTopTokenRequests', () => {
     expect(ids(3, 's1')).toEqual(expected(3, (i) => i % 2 === 1));
     expect(sqls).toHaveLength(1);
     expect(sqls[0]).toContain('session_id = ?');
+  });
+
+  it('도중에 멈춘 뒤에도 그 연결이 다른 연결의 새 기록을 보고, WAL 도 비울 수 있다', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'top-token-'));
+    const path = join(dir, 'a.db');
+    const writer = new Database(path);
+    writer.run('PRAGMA journal_mode = WAL');
+    runMigrations(writer);
+    writer.run(`INSERT INTO sessions (id, project_name, started_at) VALUES ('s1', 'p', 1)`);
+    const add = (i: number) => writer.run(`INSERT INTO requests (id, session_id, timestamp, type, tokens_total) VALUES (?, 's1', ?, 'tool_call', ?)`, [`r${i}`, i, i]);
+    for (let i = 1; i <= 50; i++) add(i);
+    const reader = new Database(path, { readonly: true });
+    try {
+      expect(getTopTokenRequests(reader, 1).map((r) => r.id)).toEqual(['r50']);
+      add(51);
+      expect(reader.query('SELECT COUNT(*) AS n FROM requests').get()).toEqual({ n: 51 });
+      expect(writer.query('PRAGMA wal_checkpoint(TRUNCATE)').get()).toMatchObject({ busy: 0 });
+      expect(getTopTokenRequests(reader, 1).map((r) => r.id)).toEqual(['r51']);
+    } finally {
+      reader.close();
+      writer.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('행이 limit 보다 적으면 있는 만큼 준다', () => {

@@ -362,16 +362,21 @@ function topTokenRowsFromIndex(
 ): TopTokenRequest[] | null {
   const found: TopTokenRequest[] = [];
   let scanned = 0;
-  const rows = db.query(`SELECT ${topColumns(db)} FROM requests INDEXED BY idx_requests_tokens ORDER BY tokens_total DESC LIMIT ?`)
-    .iterate(TOP_TOKENS_SCAN) as IterableIterator<TopTokenRequest>;
+  // Bun 1.3 은 도중에 멈춘 iterate 를 정리하지 않는다 — 그 연결은 옛 시점의 기록만 보고, 같은 문장을 또 부르면 오류가 난다.
+  //   그래서 연결이 들고 있는 문장(db.query)을 쓰지 않고, 만들어 쓰고 바로 버린다.
+  const stmt = db.prepare(`SELECT ${topColumns(db)} FROM requests INDEXED BY idx_requests_tokens ORDER BY tokens_total DESC LIMIT ?`);
   let complete = false;
-  for (const r of rows) {
-    scanned++;
-    // limit 번째와 토큰이 같은 행까지 본 뒤에 멈춰야 같은 값의 순서가 늘 같다.
-    if (found.length >= limit && r.tokens_total < found[limit - 1].tokens_total) { complete = true; break; }
-    if (range.fromTs != null && r.timestamp < range.fromTs) continue;
-    if (range.toTs != null && r.timestamp > range.toTs) continue;
-    if (inScope(scope, r.session_id)) found.push(r);
+  try {
+    for (const r of stmt.iterate(TOP_TOKENS_SCAN) as IterableIterator<TopTokenRequest>) {
+      scanned++;
+      // limit 번째와 토큰이 같은 행까지 본 뒤에 멈춰야 같은 값의 순서가 늘 같다.
+      if (found.length >= limit && r.tokens_total < found[limit - 1].tokens_total) { complete = true; break; }
+      if (range.fromTs != null && r.timestamp < range.fromTs) continue;
+      if (range.toTs != null && r.timestamp > range.toTs) continue;
+      if (inScope(scope, r.session_id)) found.push(r);
+    }
+  } finally {
+    stmt.finalize();
   }
   if (!complete && scanned === TOP_TOKENS_SCAN) return null;
   return found.sort((a, b) => b.tokens_total - a.tokens_total || b.timestamp - a.timestamp).slice(0, limit);
