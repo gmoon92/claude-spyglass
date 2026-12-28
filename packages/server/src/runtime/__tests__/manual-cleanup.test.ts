@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import * as storageModule from '@spyglass/storage';
-import { archiveOldData, createRequest, createSession, deleteOldData, FileArchiveStore, getArchiveDir, runMigrations } from '@spyglass/storage';
+import { archiveOldData, backfillApiCalls, createProxyRequest, createRequest, createSession, deleteOldData, FileArchiveStore, getArchiveDir, runMigrations } from '@spyglass/storage';
 import { closeLadybugClient } from '@spyglass/storage-graph';
 import { expireOp, reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
 import {
@@ -20,6 +20,7 @@ import {
 } from '../manual-cleanup';
 import { collectStorageUsage, defaultStoragePaths, readLastCleanup } from '../storage-usage';
 import { setAnswerCache, type CachedReadRunner } from '../answer-cache';
+import { startUsageSync } from '../usage-sync';
 import { settingsRouter } from '../../routes/settings';
 
 const DAY = 86_400_000;
@@ -412,6 +413,75 @@ describe('하루 정리(expire) — 메인 스레드 밖에서 하루치씩', ()
     db.run("CREATE TRIGGER no_rewrite BEFORE DELETE ON stats_hourly BEGIN SELECT RAISE(ABORT, 'rewritten'); END");
     expireOp(db.filename, NOW - 7 * DAY);
     expect(stats()).toMatchObject([{ request_count: 1 }]);
+  });
+});
+
+describe('모델 호출을 다 세기 전의 정리(094) — 지운 원본은 다시 셀 수 없다', () => {
+  const HOUR = 3_600_000;
+  /** 원본에서 바로 더한 시간별 호출·토큰 — 자료의 번호가 모두 달라 한 행이 호출 하나다. */
+  const source = () => db.query(`SELECT timestamp / ${HOUR} * ${HOUR} AS hour, COUNT(*) AS calls, SUM(tokens_input + tokens_output) AS tokens FROM (
+      SELECT timestamp, tokens_input, tokens_output FROM requests WHERE event_type = 'tool' UNION ALL SELECT timestamp, tokens_input, tokens_output FROM proxy_requests
+    ) GROUP BY 1 ORDER BY 1`).all();
+  const sums = () => db.query('SELECT hour, SUM(calls) AS calls, SUM(tokens_input + tokens_output) AS tokens FROM usage_by_session_hour GROUP BY 1 ORDER BY 1').all();
+  const old = () => count(`SELECT COUNT(*) c FROM requests WHERE timestamp < ${NOW - 7 * DAY}`);
+  let stop: (() => void) | null = null;
+  afterEach(() => { stop?.(); stop = null; });
+
+  /** 25일에 걸친 훅 응답 1,500개와 프록시 응답 500개. 094 를 막 적용한 모습(하나도 세지 않음)으로 둔다. */
+  function unfilled(): void {
+    db.transaction(() => {
+      for (let i = 0; i < 2_000; i++) {
+        const timestamp = NOW - 25 * DAY + i * 18 * 60_000;
+        if (i % 4) createRequest(db, { id: `u-${i}`, session_id: 'alive', timestamp, type: 'tool_call', event_type: 'tool', api_request_id: `msg_h${i}`, tokens_input: i, tokens_output: 1, tokens_total: i + 1 });
+        else createProxyRequest(db, { id: `u-${i}`, session_id: 'alive', timestamp, method: 'POST', path: '/v1/messages', api_request_id: `msg_p${i}`, tokens_input: i, tokens_output: 1 });
+      }
+    })();
+    db.exec("DELETE FROM recount_queue; DELETE FROM api_calls; DELETE FROM usage_by_session_hour; DELETE FROM metadata WHERE key = 'api_calls_covered_from'");
+  }
+  const remove = async () => { await startCleanup(db, { days: 7 }, NOW); await waitForCleanup(); };
+  const expire = async () => { expireOp(db.filename, NOW - 7 * DAY); };
+
+  for (const [name, clean] of [['손 정리', remove], ['하루 정리', expire]] as const) {
+    it(`${name} — 하나도 채우지 않았어도, 채우는 중이고 표시가 밀렸어도 합계가 원본과 같다`, async () => {
+      unfilled();
+      backfillApiCalls(db); // 최신 200행쯤만 채웠다
+      // 아직 채우지 않은 옛 행과 채운 행이 하나씩 고쳐져 표시가 밀려 있다.
+      db.run("UPDATE requests SET tokens_output = 5000 WHERE id IN ('u-1', 'u-1999')");
+      const before = source();
+      expect(sums()).not.toEqual(before);
+      await clean();
+      expect(old()).toBe(0);
+      expect(sums()).toEqual(before);
+    });
+  }
+
+  it('채우기 Worker 와 정리 Worker 가 함께 돌아도 같다', async () => {
+    unfilled();
+    const before = source();
+    setCleanupOpRunner(null);
+    stop = startUsageSync(db);
+    await remove();
+    expect(currentCleanupJob()).toMatchObject({ state: 'done' });
+    expect(old()).toBe(0);
+    expect(sums()).toEqual(before);
+  });
+
+  it('세지 못하면 하나도 지우지 않고 실패로 알린다. 고친 뒤 다시 하면 끝난다', async () => {
+    unfilled();
+    while (!backfillApiCalls(db)) { /* 끝까지 채운다 */ }
+    db.run("UPDATE requests SET tokens_output = 5000 WHERE id = 'u-1'");
+    const before = source();
+    db.run("CREATE TRIGGER stop_sums BEFORE INSERT ON usage_by_session_hour BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    const rows = old();
+    await remove();
+    expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 2, removed_rows: 0 });
+    expect(() => expireOp(db.filename, NOW - 7 * DAY)).toThrow('recount of usage failed');
+    expect(old()).toBe(rows);
+
+    db.run('DROP TRIGGER stop_sums');
+    await remove();
+    expect(currentCleanupJob()).toMatchObject({ state: 'done' });
+    expect(sums()).toEqual(before);
   });
 });
 
