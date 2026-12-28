@@ -138,32 +138,38 @@ interface TurnRowProps {
   missPending?: boolean;
   /** 속을 아직 그리지 않는다 — 빈 줄로 자리만 둔다(use-filled-turns). */
   later?: boolean;
-  /** 번호 단추의 툴팁. */
-  tip?: string;
   onSelect?: (turnId: string) => void;
   onShowRequests?: () => void;
 }
 
 /** 턴 한 행. 속을 나중에 그리는 빈 줄이 수천 개일 수 있어 여기서는 훅을 부르지 않는다. */
-const TurnRow = memo(function TurnRow({ later = false, tip, ...row }: TurnRowProps): ReactElement {
+const TurnRow = memo(function TurnRow({ later = false, ...row }: TurnRowProps): ReactElement {
   const { turn, isActive, onSelect } = row;
   const select = onSelect ? () => onSelect(turn.turn_id) : undefined;
   if (later) return <li className="turn-later" data-turn={turn.turn_id} data-turn-state="inactive" aria-busy="true" style={{ height: laterHeight(turn) }} />;
-  const time = startedAt(turn);
   return (
     <li
       className={`turn${turnOriginOf(turn) === 'auto' ? ' turn--auto' : ''}${isActive ? ' is-selected' : ''}`}
       data-turn={turn.turn_id}
       data-turn-state={isActive ? 'active' : 'inactive'}
     >
-      <button type="button" className="turn-no" aria-pressed={isActive} onClick={select} data-tip={tip}>
-        T{turn.turn_index}
-        {time ? <small>{time}</small> : null}
-      </button>
+      <TurnNo turn={turn} isActive={isActive} select={select} />
       <TurnBody {...row} select={select} />
     </li>
   );
 });
+
+/** 턴의 번호와 시각 — 누르면 고른다. */
+function TurnNo({ turn, isActive, select }: { turn: TurnLike; isActive: boolean; select?: () => void }): ReactElement {
+  const { t } = useTranslation();
+  const time = startedAt(turn);
+  return (
+    <button type="button" className="turn-no" aria-pressed={isActive} onClick={select} data-tip={t('ui:detail-view.turn-marker-tip', { n: turn.turn_index })}>
+      T{turn.turn_index}
+      {time ? <small>{time}</small> : null}
+    </button>
+  );
+}
 
 /** 턴의 속 — 입력·칩 흐름·놓침·연속 실패. */
 function TurnBody({ turn, isActive, failures, misses, missPending = false, select, onShowRequests }: TurnRowProps & { select?: () => void }): ReactElement {
@@ -247,7 +253,6 @@ export const TurnList = memo(function TurnList({
   /** 「오류 요청」 — 요청 탭으로 간다. 없으면 단추를 그리지 않는다. */
   onShowRequests?: () => void;
 }): ReactElement | null {
-  const { t } = useTranslation();
   const sorted = useMemo(() => listedTurns(turns, humanOnly), [turns, humanOnly]);
   if (sorted.length === 0) return null;
   return (
@@ -266,7 +271,6 @@ export const TurnList = memo(function TurnList({
             misses={turnMisses}
             missPending={pending}
             later={later}
-            tip={later ? undefined : t('ui:detail-view.turn-marker-tip', { n: turn.turn_index })}
             onSelect={onSelect}
             onShowRequests={onShowRequests}
           />
