@@ -126,6 +126,7 @@
   "docs-health.detail.rules.title": "ルールの出典",
   "docs-health.detail.scope.all": "すべてのリポジトリのコマンドを数えます。",
   "docs-health.detail.scope.repo": "このリポジトリ内で実行したコマンドだけを数えます:",
+  "docs-health.detail.scope.repos": "規則ファイルがあるリポジトリ {{count}} か所の中で実行したコマンドだけを数えます。",
   "docs-health.detail.tab.evidence": "見逃しの根拠",
   "docs-health.detail.tab.flow": "連携フロー",
   "docs-health.detail.turn-basis": "ターン単位",

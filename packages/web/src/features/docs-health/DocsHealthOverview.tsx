@@ -22,6 +22,7 @@ import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { useTranslation } from 'react-i18next';
 import {
   deriveDocsHealthState,
+  distinctRules,
   rateRatio,
   type DocRate,
   type DocsHealth,
@@ -238,6 +239,7 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const fix = missed.filter((h) => !h.broad && h.auto_invocable);
   const broad = missed.filter((h) => h.broad);
   const ghost = ov?.ghost ?? [];
+  const ruleCount = distinctRules(data.rules).length;
   const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
   // 서버가 제때 불림 구성(docs[].rate)을 주면 비율 칸을 그것으로 바꾼다(기획 결정 2 — 한 줄에 비율 둘 금지).
   //   옛 서버(rate 없음)는 5.0 규칙 기반 비율 그대로. 머리도 같은 기준으로 고른다.
@@ -295,7 +297,7 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
         {/* 손볼 문서 수는 위 요약 칸에 있다. 같은 칸에 함께 두지만 손볼 문서로 세지 않는 두 묶음은 이름과 수를 따로 적는다. */}
         {!view.noRules && broad.length > 0 ? <span className="dh-faint" data-broad-count={broad.length}>{t('ui:docs-health.fix.broad-count', { count: broad.length })}</span> : null}
         {ghost.length > 0 ? <span className="dh-faint" data-ghost-count={ghost.length}>{t('ui:docs-health.fix.ghost-count', { count: ghost.length })}</span> : null}
-        {data.rules.length > 0 ? <span className="dh-faint">{t('ui:docs-health.fix.rules-count', { count: data.rules.length })}</span> : null}
+        {ruleCount > 0 ? <span className="dh-faint" data-rule-count={ruleCount}>{t('ui:docs-health.fix.rules-count', { count: ruleCount })}</span> : null}
       </div>
       {/* 줄 수와 상관없이 높이가 같은 칸 — 넘치면 안에서 내려 본다. 아래 목록이 값에 밀리지 않는다. */}
       <div className="dh-fix-box">

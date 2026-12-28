@@ -229,6 +229,16 @@ describe('개요', () => {
     expect(container.querySelectorAll('[data-group="fix"] [data-doc]')).toHaveLength(36);
   });
 
+  it('규칙 수는 내용으로 센다 — 저장소마다 되풀이된 줄은 하나, 다르게 적은 규칙은 따로', () => {
+    const [push, gchat] = base.rules;
+    const copies = ['/w/a', '/w/b'].map((root) => ({ ...push!, repo_root: root, source_file: `${root}/CLAUDE.md` }));
+    const different = { ...push!, repo_root: '/w/c', signatures: ['git push', 'git send'] };
+    show(state({ data: { ...base, rules: [push!, gchat!, ...copies] } }), 'hub');
+    expect(q('[data-rule-count]')!.getAttribute('data-rule-count')).toBe('2');
+    show(state({ data: { ...base, rules: [push!, gchat!, ...copies, different] } }), 'hub');
+    expect(q('[data-rule-count]')!.getAttribute('data-rule-count')).toBe('3');
+  });
+
   it('지난번 높이를 알면 읽는 동안 그 높이를 쓴다', () => {
     saveFrameHeight('docs-overview|hub', 612);
     show(loading(), 'hub');

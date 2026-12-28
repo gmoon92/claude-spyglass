@@ -30,6 +30,18 @@ describe('docDetailPath / docIdFromPath', () => {
 });
 
 describe('buildDocDetail', () => {
+  it('저장소마다 같은 규칙은 한 번만, 다르게 적은 규칙은 따로 보이고 저장소는 모두 안다', () => {
+    const d = data();
+    const push = d.rules.find((r) => r.doc === 'push')!;
+    d.rules.push({ ...push, repo_root: '/w/a' }, { ...push, repo_root: '/w/b', sentence: '푸시는 다르게 적었다', broad: true });
+    const m = buildDocDetail(d, 11)!;
+    expect(m.rules.map((r) => r.sentence)).toEqual([push.sentence, '푸시는 다르게 적었다']);
+    expect(m.repoRoots).toEqual(['/repo/hub', '/w/a', '/w/b']);
+    expect(m.broad).toBe(false);
+    d.rules.push({ ...push, repo_root: null });
+    expect(buildDocDetail(d, 11)!.repoRoots).toEqual([]);
+  });
+
   it('규칙 문서: 행·규칙·규칙 결과를 묶고 손볼 문서로 판정한다', () => {
     const m = buildDocDetail(data(), 11);
     expect(m?.row.name).toBe('push');

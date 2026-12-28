@@ -65,6 +65,19 @@ export interface DocsHealthRule {
   auto_invocable: boolean;
 }
 
+/**
+ * 내용이 같은 규칙을 하나로 — 서버는 저장소(워크트리 포함)마다 한 줄씩 준다. 문서·문장·찾는 명령이 모두 같은 것만 합치고
+ * 저장소마다 다르게 적은 규칙은 그대로 둔다. 처음 나온 줄을 남긴다. 저장소 범위를 볼 때는 원래 목록을 쓴다.
+ */
+export function distinctRules(rules: readonly DocsHealthRule[]): DocsHealthRule[] {
+  const byContent = new Map<string, DocsHealthRule>();
+  for (const r of rules) {
+    const key = JSON.stringify([r.kind, r.doc, r.sentence, [...r.signatures].sort()]);
+    if (!byContent.has(key)) byContent.set(key, r);
+  }
+  return [...byContent.values()];
+}
+
 /** 놓친 턴 근거(hit-rate/judge RuleEvidence). command_excerpt 는 가리기 대상(CON-031). */
 export interface RuleEvidence {
   session_id: string;

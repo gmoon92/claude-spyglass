@@ -126,6 +126,7 @@
   "docs-health.detail.rules.title": "规则出处",
   "docs-health.detail.scope.all": "统计所有仓库的命令。",
   "docs-health.detail.scope.repo": "只统计在此仓库内执行的命令：",
+  "docs-health.detail.scope.repos": "只统计在规则文件所在的 {{count}} 个仓库内执行的命令。",
   "docs-health.detail.tab.evidence": "遗漏依据",
   "docs-health.detail.tab.flow": "关联流程",
   "docs-health.detail.turn-basis": "按轮次",

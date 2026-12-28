@@ -364,9 +364,11 @@ function Verdict({ m, data }: { m: DocDetailModel; data: DocsHealth }): ReactEle
       </dl>
       {m.noAuto ? <p className="dhd-note">{t('ui:docs-health.detail.no-auto-note')}</p> : null}
       <p className="dhd-scope">
-        {m.repoRoot
-          ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}>{masked ? projectAlias(rootProjectName(m.repoRoot)) : shortenPath(m.repoRoot)}</span></>
-          : t('ui:docs-health.detail.scope.all')}
+        {m.repoRoots.length > 1
+          ? t('ui:docs-health.detail.scope.repos', { count: m.repoRoots.length })
+          : m.repoRoots[0]
+            ? <>{t('ui:docs-health.detail.scope.repo')} <span className={DH_MASK_CLASS}>{masked ? projectAlias(rootProjectName(m.repoRoots[0])) : shortenPath(m.repoRoots[0])}</span></>
+            : t('ui:docs-health.detail.scope.all')}
       </p>
     </section>
   );

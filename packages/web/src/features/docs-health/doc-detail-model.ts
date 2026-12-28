@@ -14,7 +14,7 @@
  * 의존성: lib/docs-health-api(타입·ruleRatio). 화면과 무관한 순수 함수.
  * 호출 흐름: 문서 건강 본 화면(웹 조수, 행 클릭 → navigate(docDetailPath(id))) → DocsHealthDetail(docId) → buildDocDetail
  */
-import { ruleRatio, type DocHealthRow, type DocsHealth, type DocsHealthRule, type RuleHit, type RuleRatio } from '../../lib/docs-health-api';
+import { distinctRules, ruleRatio, type DocHealthRow, type DocsHealth, type DocsHealthRule, type RuleHit, type RuleRatio } from '../../lib/docs-health-api';
 
 /** 문서 건강 주소(app-mode-route ROUTE_PATHS.metadocs 와 같다). */
 const DOCS_BASE = '/docs';
@@ -49,8 +49,8 @@ export interface DocDetailModel {
   needsFix: boolean;
   /** 같은 실제 파일을 가리키는 등록 위치 수(링크로 여러 프로젝트에 걸린 파일을 한 행으로 합친 수). */
   mergedLocations: number;
-  /** 놓침을 이 저장소 안 명령만 셀 때 그 저장소(규칙 repo_root). 모든 저장소면 null. */
-  repoRoot: string | null;
+  /** 놓침을 이 저장소들 안 명령만 셀 때 그 저장소(규칙 repo_root). 모든 저장소면(전역 규칙이 하나라도 있으면) 빈 배열. */
+  repoRoots: string[];
 }
 
 /** 문서 id → 상세 모델. 개요가 없거나(서버가 아직 주지 않음) 그 id 가 없으면 null. */
@@ -58,9 +58,11 @@ export function buildDocDetail(data: DocsHealth, docId: number): DocDetailModel 
   const row = data.overview?.docs.find((r) => r.id === docId);
   if (!row) return null;
   const isSkill = row.kind === 'skill';
-  const rules = isSkill ? data.rules.filter((r) => r.doc === row.name) : [];
+  const allRules = isSkill ? data.rules.filter((r) => r.doc === row.name) : [];
+  const rules = distinctRules(allRules);
+  const roots = allRules.map((r) => r.repo_root);
   const hit = isSkill ? data.rule_hits.find((h) => h.doc === row.name) ?? null : null;
-  const broad = (hit?.broad ?? false) || rules.some((r) => r.broad);
+  const broad = (hit?.broad ?? false) || (rules.length > 0 && rules.every((r) => r.broad));
   const noAuto = row.auto_invocable === false || hit?.auto_invocable === false;
   return {
     row,
@@ -71,6 +73,6 @@ export function buildDocDetail(data: DocsHealth, docId: number): DocDetailModel 
     noAuto,
     needsFix: !!hit && hit.manual_turns > 0 && !broad && !noAuto,
     mergedLocations: row.locations.length,
-    repoRoot: rules.find((r) => r.repo_root)?.repo_root ?? null,
+    repoRoots: roots.includes(null) ? [] : [...new Set(roots.filter((r): r is string => !!r))],
   };
 }
