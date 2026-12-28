@@ -619,7 +619,7 @@ describe('API', () => {
   });
 });
 
-describe('한 번에 지우기 한도(409 too_large, 5.1.0 — 잠금이 busy_timeout 5초를 넘지 않게)', () => {
+describe('한 번에 지우기 한도(409 too_large — 지우기가 작업 시간 한도를 넘지 않게)', () => {
   it('미리보기는 선택지마다 한도 초과를 알리고, 넘는 기간은 시작 전에 409 too_large — 아무것도 지우지 않는다', async () => {
     setCleanupRowLimit(2); // 시드: 7일보다 오래된 요청 3행
     try {

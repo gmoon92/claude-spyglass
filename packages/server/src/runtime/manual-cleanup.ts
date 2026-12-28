@@ -44,11 +44,11 @@ const PREVIEW_MAX_AGE_MS = DAY_MS;
 const BACKUP_SPACE_FACTOR = 1.1;
 /**
  * 한 번에 지울 수 있는 행 수(요청·프록시 요청·이벤트 합) — 서버 상수 하나, 설정 키 없음(개발 대장 결정, 5.1.0).
- * 2단계는 한 트랜잭션이라 지우는 동안 쓰기 잠금을 잡는다. 운영 사본에서 약 1만 행/초였으므로 4만 행이면 4초 남짓 —
- * 메인 스레드 쓰기의 busy_timeout(5초, storage schema.ts) 안에 든다. 넘으면 그동안 온 훅 쓰기가 SQLITE_BUSY 로 실패한다.
- * 나눠 지우기는 5.2.
+ * 나눠 지우므로 새 기록 저장은 막히지 않는다. 한도는 지우기가 작업 시간 한도(OP_TIMEOUT_MS 10분)를 넘지 않게 둔다 — 넘으면
+ * 실패로 알린 뒤에도 Worker 가 계속 지워 다음 정리와 겹친다. 3.2GB 사본에서 초당 약 2,000행이라 30만 행이면 약 150초,
+ * 3배 느린 컴퓨터에서도 8분 안이다.
  */
-export const CLEANUP_MAX_ROWS = 40_000;
+export const CLEANUP_MAX_ROWS = 300_000;
 let rowLimit = CLEANUP_MAX_ROWS;
 
 /** 테스트용 — 한도를 바꾼다(null = 기본). */
