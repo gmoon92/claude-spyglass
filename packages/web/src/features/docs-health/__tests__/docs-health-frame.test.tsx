@@ -79,6 +79,18 @@ describe('문서 상세', () => {
     expect(container.querySelectorAll('.dhd-compare-table tbody tr')).toHaveLength(2);
   });
 
+  it('효과 줄은 스켈레톤에도 본 화면에도 제때 불림 칸의 맨 아래에 있다', async () => {
+    const last = (): Element | null => q('.dhd-body .dhd-sec')!.lastElementChild;
+    open(detail(11));
+    expect(q('.dhd-body-skel')).not.toBeNull();
+    expect(last()!.matches('.dhd-fx-line[data-effect="loading"]')).toBe(true);
+    await send('cases', ok(CASES));
+    await send('projects', ok({ rows: [] }));
+    await send('effect', new Response('', { status: 404 }));
+    expect(q('.dhd-body-skel')).toBeNull();
+    expect(last()!.matches('.dhd-fx-line')).toBe(true);
+  });
+
   it('효과·비교가 늦으면 EXTRAS_WAIT_MS 까지만 기다린다', async () => {
     open(detail(11));
     vi.useFakeTimers();

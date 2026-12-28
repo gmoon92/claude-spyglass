@@ -220,6 +220,7 @@ function BodySkeleton({ label }: { label?: string }): ReactElement {
         <dl className="dhd-counts dhd-counts-3">{[0, 1, 2].map(cell)}</dl>
         <dl className="dhd-counts dhd-counts-3">{[0, 1, 2].map(cell)}</dl>
         <p className="dhd-scope"><SkText chars={18} /></p>
+        <DocEffectLine effect={null} loading />
       </section>
       <section className="dhd-sec">
         <h3><SkText chars={20} /></h3>
