@@ -203,12 +203,13 @@ describe('합칠 기록 없이 부른 CHECKPOINT 가 끊겼을 때', () => {
     client.close();
   }, 60_000);
 
-  it('열리지 않으면 사본을 남기고, 상태에 까닭과 기록이 남아 있다는 것을 적는다', async () => {
+  it('새로 만든 것까지 열리지 않으면 사본을 옮겨 둔 폴더에 남기고, 상태에 까닭과 기록이 남아 있다는 것을 적는다', async () => {
     const dbPath = await leaveInterrupted();
     const client = await clientWith(() => { throw new Error('Runtime exception: Found duplicated primary key value s1, which violates the uniqueness constraint.'); });
     await expect(client.connect()).rejects.toBeInstanceOf(LadybugUnavailableError);
     expect(client.status()).toMatchObject({ state: 'failed', error: expect.stringMatching(/interrupted.*records are safe.*kept in .*duplicated primary key/) });
-    expect(files(dbPath).filter((f) => f.endsWith('.before-resume'))).toHaveLength(3);
+    const [moved] = readdirSync(dirname(dbPath)).filter((f) => f.startsWith('unreadable-'));
+    expect(readdirSync(join(dirname(dbPath), moved!)).filter((f) => f.endsWith('.before-resume'))).toHaveLength(3);
   }, 60_000);
 
   it('사본을 만들지 못하면 아무것도 바꾸지 않고, 만들 수 있게 되면 연다', async () => {

@@ -517,8 +517,6 @@ describe('CHECKPOINT 도중 죽어 WAL 이 열기를 막을 때', () => {
     ['디스크 가득 참', (p: string) => `IO exception: Cannot write to file ${p}.shadow: No space left on device`],
     ['다른 그래프의 WAL', (p: string) => `Runtime exception: Database ID for temporary file '${p}.wal' does not match the current database.`],
     ['다른 그래프의 .shadow', () => `Runtime exception: Database ID for temporary file '/other/g.lbug.shadow' does not match the current database.`],
-    // 이 상태는 치우고 열어도 일부 행이 끝내 들어가지 않는다(실측)
-    ['.shadow 없음', (p: string) => `IO exception: Cannot open file ${p}.shadow: No such file or directory`],
   ])('%s 로 못 열었으면 파일도 커서도 그대로 둔다', async (_name, message) => {
     const left = await leaveStuckGraph();
     const client = await clientOnStuckGraph(message);
@@ -530,6 +528,22 @@ describe('CHECKPOINT 도중 죽어 WAL 이 열기를 막을 때', () => {
     }
     expect(readFileSync(`${left}.wal`, 'utf8')).toBe('unfinished checkpoint');
     expect(getSyncCursor().current).toBe(900);
+  }, 30_000);
+
+  it('.shadow 가 없어 못 열었으면 WAL 만 치우지 않고 그래프를 통째로 옮겨 처음부터 다시 만든다 — 치우고 열어도 일부 행이 끝내 들어가지 않는다(실측)', async () => {
+    const left = await leaveStuckGraph();
+    const client = await clientOnStuckGraph((p) => `IO exception: Cannot open file ${p}.shadow: No such file or directory`);
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await client.connect();
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await countSessions(client)).toBe(0);
+    expect(getSyncCursor().current).toBe(0);
+    const { movedTo } = getSyncCursor().rebuild!;
+    expect(readFileSync(join(dirname(left), movedTo, 'spyglass.lbug.wal'), 'utf8')).toBe('unfinished checkpoint');
+    client.close();
   }, 30_000);
 
   it('.shadow 에 내용이 있으면 치우지 않는다', async () => {

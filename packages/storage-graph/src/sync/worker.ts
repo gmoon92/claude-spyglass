@@ -36,7 +36,8 @@ import { getCircuitBreaker } from '../runtime/circuit-breaker';
 import { getLadybugClient, closeLadybugClient, LadybugUnavailableError } from '../client';
 import { lowDiskReason } from '../runtime/checkpoint-files';
 import { getGraphDbPath } from '../runtime/paths';
-import { getSyncCursor } from './cursor';
+import { removeOlderMovedGraphs } from '../runtime/rebuild-files';
+import { getSyncCursor, type SyncCursor } from './cursor';
 import { enrichOutboxRow, type OutboxRow } from './enrich';
 import { mergeOps } from './merge';
 
@@ -95,6 +96,8 @@ export interface SyncWorkerStatus {
    * (roadmap §02-5). 빈 큐 tick·전량 실패 tick 은 갱신하지 않는다 — idle ≠ success.
    */
   lastSuccessAt: number | null;
+  /** 열 수 없던 그래프를 옮겨 두고 다시 만드는 중이면 진행률(0~99)과 옮겨 둔 폴더 이름. 아니면 null. */
+  rebuild: { percent: number; movedTo: string } | null;
 }
 
 /**
@@ -187,7 +190,38 @@ export function getSyncWorkerStatus(): SyncWorkerStatus {
     circuitState: getCircuitBreaker().getState(),
     deadLetterCount: readDeadLetterCount(),
     lastSuccessAt,
+    rebuild: rebuildProgress(getSyncCursor()),
   };
+}
+
+/** export 는 테스트용. 다 채워야 끝난 것이므로 그 전에는 99 를 넘지 않는다. */
+export function rebuildProgress(cursor: Pick<SyncCursor, 'current' | 'rebuild'>): SyncWorkerStatus['rebuild'] {
+  const { rebuild } = cursor;
+  if (!rebuild) return null;
+  const { range } = rebuild;
+  const done = range ? (cursor.current - range.from) / Math.max(1, range.target - range.from) : 0;
+  return { percent: Math.min(99, Math.max(0, Math.floor(done * 100))), movedTo: rebuild.movedTo };
+}
+
+/**
+ * 다시 만드는 중이면 범위를 적고, 다 채웠으면 끝내고 더 오래된 폴더를 지운다. export 는 테스트용.
+ * 마지막 번호의 행이 격리됐거나 뒤 행에 합쳐졌으면 커서가 target 에 닿지 않으므로, 남은 행이 없어도 끝난 것으로 본다.
+ */
+export function trackRebuild(db: Database, cursor: SyncCursor, hasPending: boolean): void {
+  const { rebuild } = cursor;
+  if (!rebuild) return;
+  if (!rebuild.range) {
+    const { first, last } = db.query('SELECT MIN(id) AS first, MAX(id) AS last FROM kuzu_outbox').get() as { first: number | null; last: number | null };
+    cursor.setRebuildRange({ from: (first ?? 1) - 1, target: last ?? 0 });
+  }
+  if (hasPending && cursor.current < (cursor.rebuild?.range?.target ?? Infinity)) return;
+  cursor.finishRebuild();
+  console.warn(`[graph-sync] the relationship graph was rebuilt. The unreadable files are kept in ${rebuild.movedTo}`);
+  try {
+    removeOlderMovedGraphs(getGraphDbPath());
+  } catch (err) {
+    console.warn(`[graph-sync] could not remove older unreadable graph files: ${err}`);
+  }
 }
 
 // =============================================================================
@@ -330,7 +364,9 @@ async function tick(): Promise<void> {
     if (!db) return;
     const cursor = getSyncCursor();
     // 빈 큐 빠른 체크 — 큐가 비었으면 native client init(dlopen) 자체를 회피.
-    if (readOutboxBatch(db, cursor.current, 1).length === 0) return;
+    const hasPending = readOutboxBatch(db, cursor.current, 1).length > 0;
+    trackRebuild(db, cursor, hasPending);
+    if (!hasPending) return;
 
     // Ladybug ready 보장 — 첫 tick 에서만 native dlopen + DDL apply.
     let client: import('../client').LadybugClient | null = null;

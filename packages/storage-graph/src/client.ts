@@ -33,7 +33,7 @@
  */
 
 import { existsSync, statSync, chmodSync } from 'node:fs';
-import { getGraphDir, getGraphDbPath } from './runtime/paths';
+import { getGraphDir, getGraphDbPath, getSyncStatePath } from './runtime/paths';
 import { getCircuitBreaker } from './runtime/circuit-breaker';
 import {
   failedCheckpointStamp, hasFailedCheckpoint, hasRoomToCheckpoint, hasWalToMerge, isHalfMergedMainFile, isInterruptedCheckpoint, isWalReplayFailure, lowDiskReason, mainFileStamp,
@@ -41,6 +41,7 @@ import {
 } from './runtime/checkpoint-files';
 import { isHeldByOtherProcess } from './runtime/file-lock';
 import { isPermissionDenied, loadNativeModule } from './runtime/native-module';
+import { beginMoveAside, finishMoveAside, hasRoomToRebuild, hasUnfinishedMove } from './runtime/rebuild-files';
 import { applySchema, SchemaMismatchError } from './schema/apply';
 import { getSyncCursor } from './sync/cursor';
 import type {
@@ -194,9 +195,22 @@ export class LadybugClient {
         throw new TemporaryOpenError('another process is using the graph');
       }
       this.dbPath = dbPath;
+      if (hasUnfinishedMove(dbPath)) {
+        if (held !== false) throw new TemporaryOpenError('could not check whether another process is using the graph');
+        moveAsideAndReset(dbPath);
+      }
       if (held === false) resumeInterrupted(dbPath);
       this.hasUnmergedRecovery = hasFailedCheckpoint(dbPath);
-      this.dbHandle = await this.openDatabase(DatabaseCtor, ConnectionCtor, dbPath);
+      try {
+        this.dbHandle = await this.openDatabase(DatabaseCtor, ConnectionCtor, dbPath);
+      } catch (err) {
+        if (this.isClosed() || !isHalfMergedMainFile(err, dbPath) || !canRebuild(dbPath)) throw err;
+        console.warn(`[graph-client] the graph files cannot be opened — rebuilding the graph from the main database: ${errorText(err)}`);
+        beginMoveAside(dbPath);
+        moveAsideAndReset(dbPath);
+        this.hasUnmergedRecovery = false;
+        this.dbHandle = await this.openDatabase(DatabaseCtor, ConnectionCtor, dbPath);
+      }
       this.connHandle = new ConnectionCtor(this.dbHandle);
 
       // 파일이 만들어진 직후 소유자 전용 권한으로 강화 (P2.2) — 디렉토리는 paths 가 0o700.
@@ -645,6 +659,31 @@ function resumeInterrupted(dbPath: string): void {
   } catch (err) {
     throw new TemporaryOpenError(`could not back up the graph files before finishing an interrupted checkpoint: ${errorText(err)}`);
   }
+}
+
+/** 이 프로세스가 옮겨 두고 새로 만들기 시작한 그래프 — 새로 만든 것도 열리지 않으면 되풀이하지 않는다. */
+const rebuiltPaths = new Set<string>();
+
+/** 열 수 없는 그래프를 옮겨도 되는지. 남이 쓰고 있지 않다고 확인됐고, 처음이고, 두 벌을 둘 공간이 있을 때만. */
+function canRebuild(dbPath: string): boolean {
+  if (rebuiltPaths.has(dbPath) || isHeldByOtherProcess(dbPath) !== false) return false;
+  if (hasRoomToRebuild(dbPath)) return true;
+  console.warn('[graph-client] the graph was not rebuilt — free up some space and restart the graph');
+  return false;
+}
+
+/** 표시해 둔 폴더로 옮기고 위치를 0 으로 적는다. 실패하면 다음에 열 때 이어서 한다. */
+function moveAsideAndReset(dbPath: string): void {
+  rebuiltPaths.add(dbPath);
+  let movedTo: string | null;
+  try {
+    movedTo = finishMoveAside(dbPath, getSyncStatePath(), (name) => getSyncCursor().startRebuild(name));
+  } catch (err) {
+    throw new TemporaryOpenError(`could not move the unreadable graph files: ${errorText(err)}`);
+  }
+  if (!movedTo) throw new TemporaryOpenError('could not write sync_state.json');
+  lastWalRecovery = null; // 옮긴 파일의 이야기라 더는 맞지 않는다
+  console.warn(`[graph-client] moved the unreadable graph files to ${movedTo}`);
 }
 
 /** export 는 테스트용 — 여는 쪽(open)만 부른다. */

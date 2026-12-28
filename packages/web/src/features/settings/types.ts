@@ -77,6 +77,8 @@ export interface HookFiles {
 export interface GraphSyncStatus {
   running: boolean;
   cursor: number | string | null;
+  /** 열 수 없던 그래프를 옮겨 두고 다시 만드는 중이면 진행률(0~99). 옛 서버는 없음. */
+  rebuild?: { percent: number } | null;
 }
 
 /**

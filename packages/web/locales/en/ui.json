@@ -851,6 +851,8 @@
   "settings-view.sheet.graph.missing-no-installer": "The graph engine is missing, and neither brew nor npm was found to install it",
   "settings-view.sheet.graph.ok": "Normal",
   "settings-view.sheet.graph.ok-hint": "Syncing",
+  "settings-view.sheet.graph.rebuilding": "Rebuilding the graph, {{percent}}%",
+  "settings-view.sheet.graph.rebuilding-hint": "This can take a few hours. Until it finishes, the relationship graph shows only part of your records. Everything else works as usual",
   "settings-view.sheet.graph.restart-confirm": "Restart the relationship graph. It catches up from the records saved while it was stopped, and does not change records or settings.",
   "settings-view.sheet.graph.stopped": "Stopped",
   "settings-view.sheet.graph.stopped-hint": "Restart it to catch up on missed records",

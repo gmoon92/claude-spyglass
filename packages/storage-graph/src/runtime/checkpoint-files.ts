@@ -50,7 +50,7 @@ export function isWalReplayFailure(err: unknown): boolean {
 
 /**
  * 끊긴 CHECKPOINT 의 일부가 본 파일에 섞여 다시 열 수 없는지.
- * 본 파일의 기본 키 색인에 아직 끝나지 않은 행이 들어 있다. WAL 을 치우면 열리지만 그 행은 다시 넣어도 들어가지 않는다(실측) — 그대로 둔다.
+ * 본 파일의 기본 키 색인에 아직 끝나지 않은 행이 들어 있다. WAL 을 치우면 열리지만 그 행은 다시 넣어도 들어가지 않는다(실측) — 옮겨 두고 새로 만든다(rebuild-files.ts).
  */
 export function isHalfMergedMainFile(err: unknown, dbPath: string): boolean {
   const message = err instanceof Error ? err.message : String(err);

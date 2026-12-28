@@ -849,6 +849,8 @@
   "settings-view.sheet.graph.missing-no-installer": "グラフエンジンがなく、インストールに使う brew・npm も見つかりません",
   "settings-view.sheet.graph.ok": "正常",
   "settings-view.sheet.graph.ok-hint": "同期中",
+  "settings-view.sheet.graph.rebuilding": "グラフを再作成中 {{percent}}%",
+  "settings-view.sheet.graph.rebuilding-hint": "数時間かかることがあります。その間、関係グラフには一部だけが表示されます。ほかの画面はそのまま使えます",
   "settings-view.sheet.graph.restart-confirm": "関係グラフを再起動します。停止中に溜まった記録から続けて反映し、記録や設定は変更しません。",
   "settings-view.sheet.graph.stopped": "停止中",
   "settings-view.sheet.graph.stopped-hint": "再起動すると溜まった記録から反映します",

@@ -263,6 +263,16 @@ export function conditionalLines(diag: DiagData | null, ladybug: LadybugStatus |
       hintKey: `${K}.graph.stopped-hint`,
       action: { kind: 'restart-graph', labelKey: `${K}.action.restart` },
     });
+  } else if (diag.graph.sync.rebuild) {
+    // 열 수 없던 그래프를 원본에서 다시 만드는 중 — 저절로 끝나므로 단추를 두지 않는다. 몇 시간 걸릴 수 있어 얼마나 됐는지 보인다.
+    lines.push({
+      id: 'graph',
+      level: 'ok',
+      labelKey: `${K}.graph.label`,
+      messageKey: `${K}.graph.rebuilding`,
+      messageVars: { percent: diag.graph.sync.rebuild.percent },
+      hintKey: `${K}.graph.rebuilding-hint`,
+    });
   } else {
     lines.push({ id: 'graph', level: 'ok', labelKey: `${K}.graph.label`, messageKey: `${K}.graph.ok`, hintKey: `${K}.graph.ok-hint` });
   }

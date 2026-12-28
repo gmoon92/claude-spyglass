@@ -38,8 +38,17 @@ interface SyncStateFile {
   written: { file: string; walBytes: number } | null;
   /** CHECKPOINT 를 시작한 본 파일(mainFileId). 끝나면 null. 이 값이 있으면 본 파일이 달라졌어도 checkpoint 까지는 들어 있다. */
   merging: number | null;
+  /** 열 수 없던 그래프를 옮겨 두고 처음부터 다시 채우는 중. 다 채우면 null. */
+  rebuild: GraphRebuild | null;
   updated_at: number;
   bootstrap_completed_at: number | null;
+}
+
+export interface GraphRebuild {
+  /** 옛 파일을 옮겨 둔 폴더 이름(그래프 폴더 안) */
+  movedTo: string;
+  /** 다시 넣을 outbox 범위 — from 뒤부터 target 까지. 정리로 앞 번호가 지워졌을 수 있어 0 부터 세지 않는다. 워커가 첫 tick 에 적는다. */
+  range: { from: number; target: number } | null;
 }
 
 const INITIAL_STATE: SyncStateFile = {
@@ -48,9 +57,16 @@ const INITIAL_STATE: SyncStateFile = {
   recovering: null,
   written: null,
   merging: null,
+  rebuild: null,
   updated_at: 0,
   bootstrap_completed_at: null,
 };
+
+function parseRebuild(raw: Partial<GraphRebuild> | null | undefined): GraphRebuild | null {
+  if (typeof raw?.movedTo !== 'string') return null;
+  const { range } = raw;
+  return { movedTo: raw.movedTo, range: typeof range?.from === 'number' && typeof range.target === 'number' ? range : null };
+}
 
 /**
  * 커서 + 부트스트랩 메타를 묶어 관리. worker 가 인스턴스 1개를 모든 tick 에서 재사용.
@@ -76,6 +92,7 @@ export class SyncCursor {
           recovering: typeof parsed.recovering === 'string' ? parsed.recovering : null,
           written: typeof parsed.written?.walBytes === 'number' && typeof parsed.written.file === 'string' ? parsed.written : null,
           merging: typeof parsed.merging === 'number' ? parsed.merging : null,
+          rebuild: parseRebuild(parsed.rebuild),
           updated_at: typeof parsed.updated_at === 'number' ? parsed.updated_at : 0,
           bootstrap_completed_at:
             typeof parsed.bootstrap_completed_at === 'number' ? parsed.bootstrap_completed_at : null,
@@ -177,6 +194,34 @@ export class SyncCursor {
     const savedUpTo = checkpoint !== null && (checkpoint.file === file || interrupted) ? checkpoint.cursor : 0;
     this.state.cursor = Math.min(this.state.cursor, savedUpTo);
     return this.flush() ? this.state.cursor : null;
+  }
+
+  /**
+   * 옛 파일을 옮겨 둔 뒤 처음부터 다시 채우기 시작한다.
+   * @returns 적었는지. 적지 못했으면 빈 그래프를 열면 안 된다 — 다음에 켤 때 옛 위치부터 이어 가 앞쪽이 빠진다.
+   */
+  startRebuild(movedTo: string): boolean {
+    if (!this.loaded) this.load();
+    this.state = { ...INITIAL_STATE, rebuild: { movedTo, range: null }, updated_at: Date.now() };
+    return this.flush();
+  }
+
+  /** 다시 채우는 중이면 그 정보. */
+  get rebuild(): GraphRebuild | null {
+    if (!this.loaded) this.load();
+    return this.state.rebuild;
+  }
+
+  setRebuildRange(range: { from: number; target: number }): void {
+    if (!this.rebuild) return;
+    this.state.rebuild = { ...this.rebuild, range };
+    this.flush();
+  }
+
+  finishRebuild(): void {
+    if (!this.rebuild) return;
+    this.state.rebuild = null;
+    this.flush();
   }
 
   /** cold rebuild 완료 시 1회 호출 — UI 가 graph-ready 토글에 사용. */

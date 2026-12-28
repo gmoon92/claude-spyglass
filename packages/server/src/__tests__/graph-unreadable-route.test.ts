@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '@spyglass/storage';
-import { closeLadybugClient, resetCircuitBreaker } from '@spyglass/storage-graph';
+import { closeLadybugClient, getSyncCursor, resetCircuitBreaker, resetSyncCursor } from '@spyglass/storage-graph';
 import { graphRouter } from '../routes/graph';
 
 const saved = process.env.SPYGLASS_HOME;
@@ -65,6 +65,21 @@ describe('그래프를 읽지 못함', () => {
     expect(body.data.client).toMatchObject({ state: 'failed' });
     expect(String((body.data.client as { error: string }).error)).toMatch(/ENOTDIR|not a directory/i);
     expect(body.data.circuit).toBeDefined();
+  });
+
+  it('status: 옮겨 두고 다시 만드는 중이면 진행률을 싣고, 아니면 null 이다', async () => {
+    process.env.SPYGLASS_HOME = mkdtempSync(join(dir, 'home-'));
+    resetSyncCursor();
+    try {
+      expect((await get('/api/graph/status')).data.sync).toMatchObject({ rebuild: null });
+      const cursor = getSyncCursor();
+      cursor.startRebuild('unreadable-1');
+      cursor.setRebuildRange({ from: 100, target: 300 });
+      cursor.advance(150);
+      expect((await get('/api/graph/status')).data.sync).toMatchObject({ rebuild: { percent: 25, movedTo: 'unreadable-1' } });
+    } finally {
+      resetSyncCursor();
+    }
   });
 
   it('잘못된 요청(center 없음)은 읽지 못함이 아니다 — unavailable 을 붙이지 않는다', async () => {

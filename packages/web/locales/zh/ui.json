@@ -849,6 +849,8 @@
   "settings-view.sheet.graph.missing-no-installer": "图引擎缺失，也找不到可用于安装的 brew 或 npm",
   "settings-view.sheet.graph.ok": "正常",
   "settings-view.sheet.graph.ok-hint": "同步中",
+  "settings-view.sheet.graph.rebuilding": "正在重建关系图 {{percent}}%",
+  "settings-view.sheet.graph.rebuilding-hint": "可能需要几个小时。在此期间，关系图只显示部分内容，其他页面可照常使用",
   "settings-view.sheet.graph.restart-confirm": "重新启动关系图。会从停止期间积累的记录开始继续同步，不会更改记录或设置。",
   "settings-view.sheet.graph.stopped": "已停止",
   "settings-view.sheet.graph.stopped-hint": "重新启动后会从积压的记录开始同步",

@@ -232,6 +232,11 @@ describe('문제일 때만 보이는 줄(관계 그래프는 늘)', () => {
   it('P2: 회로·동기화가 정상이어도 클라이언트를 열지 못했으면 멈춤 + [다시 시작] — 예전엔 줄이 숨었다', () => {
     const failed = diagWith({ graph: { ...diagWith().graph, client: { state: 'failed', error: 'Database path cannot be a directory' } } });
     expect(conditionalLines(failed, ladybugOk)[0]).toMatchObject({ id: 'graph', messageKey: `${K}.graph.stopped`, action: { kind: 'restart-graph' } });
+    // 옮겨 두고 다시 만드는 중 — 저절로 끝나므로 단추 없이 진행률만. 다시 만들다 멈췄으면 「멈춤」 이 먼저다.
+    const sync = { running: true, cursor: 1, rebuild: { percent: 42 } };
+    const [rebuilding] = conditionalLines(diagWith({ graph: { ...diagWith().graph, sync } }), ladybugOk);
+    expect(rebuilding).toEqual({ id: 'graph', level: 'ok', labelKey: `${K}.graph.label`, messageKey: `${K}.graph.rebuilding`, messageVars: { percent: 42 }, hintKey: `${K}.graph.rebuilding-hint` });
+    expect(conditionalLines(diagWith({ graph: { ...failed.graph, sync } }), ladybugOk)[0]).toMatchObject({ messageKey: `${K}.graph.stopped` });
     const ready = diagWith({ graph: { ...diagWith().graph, client: { state: 'ready', error: null } } });
     expect(conditionalLines(ready, ladybugOk).map((l) => [l.id, l.level])).toEqual([['graph', 'ok']]);
   });
