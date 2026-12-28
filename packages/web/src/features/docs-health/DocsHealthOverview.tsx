@@ -99,7 +99,6 @@ export function DocsHealthOverview({ health, onOpenDoc, frameName = '' }: Props)
 /** 읽는 동안의 요약 띠·손볼 문서 — 이름과 머리는 진짜 글자, 값 자리만 스켈레톤. 클래스가 같아 값이 와도 칸이 움직이지 않는다. */
 function OverviewSkeleton(): ReactElement {
   const { t } = useTranslation();
-  // 줄바꿈까지 비슷하게 — 값이 왔을 때 이 줄이 두 줄로 늘면 아래가 밀린다.
   const basis = ['ui:docs-health.strip.basis', 'ui:docs-health.strip.excluded', 'ui:docs-health.strip.held', 'ui:docs-health.strip.scope'];
   const cells = ['ui:docs-health.strip.fix', 'ui:docs-health.strip.called', 'ui:docs-health.strip.unused', 'ui:docs-health.strip.ghost'];
   return (
@@ -219,7 +218,8 @@ function ScopeItem({ data }: { data: DocsHealth }): ReactElement | null {
   return (
     <div data-basis="scope" data-tip={t('ui:docs-health.strip.scope-tip')}>
       <dt>{t('ui:docs-health.strip.scope')}</dt>
-      <dd className={all ? undefined : DH_MASK_CLASS}>{all ? t('ui:docs-health.strip.scope-all') : names.join(', ')}</dd>
+      {/* 이름이 많으면 한 줄에서 잘린다(.dh-basis) — 전체는 툴팁. 가리는 중이면 이름이 이미 별칭이다. */}
+      <dd className={all ? undefined : DH_MASK_CLASS} data-tip={all ? undefined : names.join(', ')}>{all ? t('ui:docs-health.strip.scope-all') : names.join(', ')}</dd>
     </div>
   );
 }

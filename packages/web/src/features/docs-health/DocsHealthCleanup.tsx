@@ -42,30 +42,24 @@ const ACTION_KEY: Record<CleanupCandidate['reason'], string> = {
 export function DocsHealthCleanup({ data, copy = clipboardCopy }: Props): ReactElement | null {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
-  if (!data) {
-    return (
-      <div className="dh-cleanup" aria-busy="true">
-        <div className="dh-section-head"><h3>{t('ui:docs-health.cleanup.title')}</h3><b className="dh-num"><SkText chars={3} /></b></div>
-      </div>
-    );
-  }
-  const ov = data.overview;
-  if (!ov) return null;
-  const list = ov.cleanup;
+  // 읽는 동안에도 머리는 같은 요소다 — 수 자리만 비워 둔다.
+  const waiting = !data;
+  if (data && !data.overview) return null;
+  const list = data?.overview?.cleanup ?? [];
   const onCopy = async () => {
     const text = list.map((c) => `${c.name}\t${c.kind}\t${t(WHY_KEY[c.reason])}\t${t(ACTION_KEY[c.reason])}`).join('\n');
     setCopied(await copy(text));
   };
   return (
-    <details className="dh-cleanup">
+    <details className="dh-cleanup" aria-busy={waiting || undefined}>
       <summary className="dh-section-head">
         {/* 접힘 표시 — 공용 Chevron, 열리면 아래로(5.0.0 #8 — 예전 CSS 글자 ▸/▾). */}
         <Chevron className="dh-cleanup-chevron" size={12} aria-hidden="true" />
         <h3>{t('ui:docs-health.cleanup.title')}</h3>
-        <b className="dh-num">{list.length}</b>
+        <b className="dh-num">{waiting ? <SkText chars={3} /> : list.length}</b>
         <span className="dh-faint">{t('ui:docs-health.cleanup.basis')}</span>
       </summary>
-      {list.length === 0 ? (
+      {waiting ? null : list.length === 0 ? (
         <p className="dh-note dh-faint">{t('ui:docs-health.cleanup.empty')}</p>
       ) : (
         <>

@@ -4,6 +4,8 @@
  *  - 처음 여는 문서는 본문 스켈레톤에서 다 갖춘 본문으로 한 번만 바뀐다(5.0 칸을 거치거나 효과·비교가 나중에 끼어들지 않는다).
  *  - 요약 띠·손볼 문서는 읽는 동안에도 같은 상자를 쓴다.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -12,6 +14,7 @@ import { parseDocsHealth, useDocsHealth, type DocsHealth, type DocsHealthState }
 import { putView, useViewStore, viewKey } from '../../../stores/view-store';
 import { mergedData } from '../../../test-support/docs-health-fixture';
 import { DocsHealthDetail, EXTRAS_WAIT_MS } from '../DocsHealthDetail';
+import { DocsHealthCleanup } from '../DocsHealthCleanup';
 import { DocsHealthOverview } from '../DocsHealthOverview';
 import { DocsHealthFlowSection } from '../flow/DocsHealthFlowSection';
 import { readFrameHeight, saveFrameHeight } from '../../../components/StableFrame';
@@ -148,6 +151,30 @@ describe('개요', () => {
     show(state({}));
     expect(q('.dh-overview')).toBe(box);
     expect(frame()).toEqual(before);
+  });
+
+  it('규칙 범위의 이름이 아무리 많아도 기준 줄은 한 줄이고, 전체는 툴팁에 있다', () => {
+    const names = Array.from({ length: 35 }, (_, i) => `저장소-${i}`);
+    const d = data();
+    show(state({ data: { ...d, rules: names.map((n) => ({ ...d.rules[0]!, repo_root: `/repo/${n}` })) } }));
+    expect(q('[data-basis="scope"] dd')!.getAttribute('data-tip')).toBe(names.join(', '));
+    const css = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
+    const rule = (sel: string): string => css.slice(css.indexOf(`\n${sel} {`)).split('}')[0]!;
+    expect(rule('.dh-basis')).toMatch(/white-space: nowrap/);
+    expect(rule('.dh-basis')).not.toMatch(/flex-wrap/);
+    expect(rule('.dh-basis dd')).toMatch(/text-overflow: ellipsis/);
+    expect(rule('.dh-fix > .dh-section-head')).toMatch(/flex-wrap: nowrap/);
+  });
+
+  it('정리 후보 머리는 읽는 동안과 값이 온 뒤에 같은 것들로 되어 있다', () => {
+    const head = (): string[] => [...container.querySelectorAll('.dh-cleanup > summary > *')].map((e) => e.tagName);
+    open(<DocsHealthCleanup data={null} />);
+    const box = q('.dh-cleanup');
+    const before = head();
+    expect(before).toHaveLength(4);
+    open(<DocsHealthCleanup data={data()} />);
+    expect(q('.dh-cleanup')).toBe(box);
+    expect(head()).toEqual(before);
   });
 
   it('다시 읽기 표시는 켜지고 꺼져도 자리를 차지한다', () => {

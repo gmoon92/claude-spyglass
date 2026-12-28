@@ -1237,8 +1237,12 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-cell-label { color: var(--text-3); font-size: 12px; }
 .dh-cell .dh-num { font-size: 22px; line-height: 1.1; }
 .dh-cell-alert .dh-num { color: var(--warn); }
-.dh-basis { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
-.dh-basis > div { display: inline-flex; gap: var(--space-1); }
+/* 기준 줄은 늘 한 줄이다 — 답이 와야 아는 프로젝트 이름이 여러 줄로 접히면 아래 목록이 밀린다. 길면 규칙 범위부터 줄이고, 전체는 툴팁. */
+.dh-basis { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.dh-basis > div { display: flex; flex: 0 1 auto; gap: var(--space-1); min-width: 0; }
+.dh-basis > [data-basis="scope"] { flex-shrink: 1000; min-width: 6em; }
+.dh-basis dt { flex: none; }
+.dh-basis dd { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dh-basis dt { color: var(--text-4); }
 .dh-basis dd { margin: 0; color: var(--text-2); }
 .dh-refreshing { color: var(--text-3); }
@@ -1254,6 +1258,9 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 .dh-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
 .dh-section-head h3 { margin: 0; font-size: 14px; color: var(--text-1); }
+/* 손볼 문서 머리 — 전체 수와 규칙 수가 나중에 붙어도 한 줄이다. */
+.dh-fix > .dh-section-head { flex-wrap: nowrap; white-space: nowrap; }
+.dh-fix > .dh-section-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dh-note { margin: 0; padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); display: grid; gap: var(--space-1); }
 .dh-group { margin-top: var(--space-3); }
 .dh-group-title { margin: 0 0 var(--space-1); color: var(--text-3); font-size: 12px; }
