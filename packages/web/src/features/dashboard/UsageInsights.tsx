@@ -187,7 +187,7 @@ export function UsageInsightsView({ data, asOf }: UsageInsightsViewProps): React
         </strong>
         {data.ratio != null && data.typicalWeight != null ? (
           <span className="usage-compare" data-tip={t('ui:help.glossary.usual.desc')}>
-            <b>{t(`${K}.ratio`, { ratio: data.ratio })}</b>
+            <b>{t(`${K}.ratio`, { ratio: Math.round(data.ratio * 10) / 10 })}</b>
             <small>{t(`${K}.typical`, { weight: fmtToken(data.typicalWeight) })}</small>
           </span>
         ) : data.typicalWeight === 0 ? (

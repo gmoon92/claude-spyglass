@@ -84,7 +84,7 @@ export function ModelUsageBars({ rows, periodLabel, asOf, loading = false }: Mod
                 <span className="model-bar-track" aria-hidden="true">
                   <span className="model-bar-fill" data-tone={s.tone} style={{ width: `${Math.max(1, Math.min(100, s.pct))}%` }} />
                 </span>
-                <b className="data-num" aria-label={t('ui:home-models.row-aria', { model: s.model, pct: s.pct })}>{`${s.pct}%`}</b>
+                <b className="data-num" aria-label={t('ui:home-models.row-aria', { model: s.model, pct: s.pct || '<0.1' })}>{s.pct ? `${s.pct}%` : '<0.1%'}</b>
               </li>
             ))}
           </ol>
