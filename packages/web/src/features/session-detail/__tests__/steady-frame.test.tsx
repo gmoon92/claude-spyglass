@@ -249,6 +249,15 @@ describe('요청 탭·컨텍스트 머리', () => {
     expect(el('.log-table-wrap').scrollTop).toBe(0);
   });
 
+  it('턴을 처음부터 읽지 못하면 요청 탭도 「요청 없음」 이 아니라 실패를 보인다', async () => {
+    act(() => useAppStore.setState({ detailTab: 'requests' }));
+    await render(<SessionDetailContainer sessionId="broken" />);
+    await answer('/broken/turns', {}, 500);
+    expect(container.querySelector('#detailRequestsView .load-failed')).not.toBeNull();
+    expect(container.querySelector('.table-empty')).toBeNull();
+    act(() => useAppStore.setState({ detailTab: 'log' }));
+  });
+
   it('컨텍스트 값이 없어도 자리는 남는다', async () => {
     await render(<ContextSummary saturation={null} live />);
     expect(container.querySelector('.context-summary')).not.toBeNull();
@@ -296,6 +305,7 @@ describe('원본 탭', () => {
       <LLMInput
         sessionId={sid} requestId={api.requestId} messages={api.messages as never} loading={api.loading}
         proxyList={api.proxyList as never} systemHash={api.systemHash} systemContent={api.systemContent}
+        failed={api.failed} onRetry={api.retry}
       />
     );
   }
@@ -392,6 +402,37 @@ describe('원본 탭', () => {
     await answer('session_id=s1', {}, 500);
     expect(api.proxyList).toHaveLength(2);
     expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-b');
+    // 지난 값임을 알리고, 다시 시도해 성공하면 표시를 걷는다.
+    const again = container.querySelector<HTMLButtonElement>('.llm-input-abar .load-failed-retry')!;
+    act(() => again.click());
+    await flush();
+    await answer('/b/messages', body('hello-b2'));
+    await answer('session_id=s1', list('a', 'b'));
+    expect(container.querySelector('.load-failed')).toBeNull();
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-b2');
+  });
+
+  it('원문을 처음부터 읽지 못하면 빈 대화가 아니라 실패를 보이고, 고른 요청을 그대로 다시 읽는다', async () => {
+    await render(<Llm sid="bad" />);
+    await answer('session_id=bad', list('x', 'y'));
+    act(() => api.selectProxy('x'));
+    await flush();
+    await answer('/x/messages', {}, 500);
+    expect(api.loading).toBe(false);
+    expect(container.querySelector('.chat-timeline')).toBeNull();
+    act(() => container.querySelector<HTMLButtonElement>('.load-failed-retry')!.click());
+    await flush();
+    await answer('session_id=bad', list('x', 'y'));
+    await answer('/x/messages', body('hello-x'));
+    expect(api.requestId).toBe('x');
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-x');
+  });
+
+  it('요청이 정말 없는 세션은 실패로 알리지 않는다', async () => {
+    await render(<Llm sid="none" />);
+    await answer('session_id=none', list());
+    expect(api.loading).toBe(false);
+    expect(api.failed).toBe(false);
   });
 
   it('처음 보는 다른 세션으로 옮기면 앞 세션의 대화와 선택이 남지 않는다', async () => {

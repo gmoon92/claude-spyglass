@@ -105,6 +105,10 @@ export interface UseLlmInputResult {
   typing: boolean;
   /** 이 세션의 목록이나 원문을 아직 한 번도 받지 못함 — 빈 대화와 구분한다. */
   loading: boolean;
+  /** 목록이나 고른 요청의 원문을 마지막으로 읽다 실패함. 보던 값이 있으면 그대로 두고 함께 알린다. */
+  failed: boolean;
+  /** 실패한 읽기를 다시 한다 — 고른 요청은 그대로 둔다. */
+  retry: () => void;
 }
 
 /** proxyFeed 이벤트(느슨)에서 session_id 추출(서버 broadcastNewProxyRequest 가 동봉, 스키마 passthrough). */
@@ -113,6 +117,9 @@ function proxySessionId(p: unknown): string | undefined {
     ? (p as { session_id: string }).session_id
     : undefined;
 }
+
+/** 원문의 화면 저장소 열쇠. */
+export const llmBodyView = (sessionId: string | null | undefined): string => viewKey('llm-body', sessionId);
 
 /**
  * useLlmInput — 세션 LLM Input 탭 데이터. enabled(탭 활성) 일 때만 fetch(lazy, 원본 setDetailView 진입 시).
@@ -125,7 +132,7 @@ export function useLlmInput(
 ): UseLlmInputResult {
   // 목록과 원문은 화면 저장소에 둔다 — 탭이나 화면을 옮겼다 돌아와도 지난 대화가 바로 보이고, 새 값이 오면 바뀐다.
   const listView = viewKey('llm-list', sessionId);
-  const bodyView = viewKey('llm-body', sessionId);
+  const bodyView = llmBodyView(sessionId);
   const [list, putList] = useKept<HeldList>(listView);
   const [body, putBody] = useKept<HeldBody>(bodyView);
   const proxyList = list?.rows ?? NO_PROXIES;
@@ -156,23 +163,35 @@ export function useLlmInput(
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHookRef = useRef<string | null>(null);
 
+  // 마지막 읽기가 실패한 세션(목록)과 요청(원문), 그리고 다시 시도한 횟수.
+  const [listFailed, setListFailed] = useState<string | null>(null);
+  const [bodyFailed, setBodyFailed] = useState<string | null>(null);
+  const [tries, setTries] = useState(0);
+  const triedRef = useRef(tries);
+  const retry = useCallback(() => setTries((n) => n + 1), []);
+
   // 1) 세션 변경(+탭 활성) 시 proxy 목록 fetch → latest 선택. 세션 전환 시 LIVE 추적 초기화.
   useEffect(() => {
     if (!enabled || !sessionId) return;
     let here = true;
-    setFollowing(true);
-    setPendingNewCount(0);
-    setTyping(false);
-    lastSeenProxyRef.current = null;
-    lastHookRef.current = null;
+    const retried = triedRef.current !== tries;
+    triedRef.current = tries;
+    if (!retried) {
+      setFollowing(true);
+      setPendingNewCount(0);
+      setTyping(false);
+      lastSeenProxyRef.current = null;
+      lastHookRef.current = null;
+    }
     void latestRead('llm-list', sessionId, async (signal) => {
       const answer = await fetchSessionProxyList(sessionId, signal);
-      return answer.rows.length > 0 ? answer : null;
+      return answer.failed ? null : answer;
     }).then((answer) => {
       if (answer) putList(answer);
       if (!here) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다
-      // 빈 답은 0건인지 실패인지 알 수 없다 — 저장하지 않아 보던 목록이 있으면 그대로 남는다.
-      if (!answer) { putList(null); return; }
+      setListFailed(answer ? null : sessionId);
+      if (!answer) { putList(null); return; } // 보던 목록이 있으면 그대로 남는다
+      if (retried) return;
       // 처음에는 원본을 읽을 수 있는 가장 최근 요청(S4). 실시간 기준점(lastSeen)은 목록의 진짜 최신으로 둔다.
       const initial = pickInitial(answer.rows);
       if (initial) pick(initial.id);
@@ -180,7 +199,7 @@ export function useLlmInput(
       if (latest) lastSeenProxyRef.current = latest.id;
     });
     return () => { here = false; };
-  }, [sessionId, enabled, putList, pick]);
+  }, [sessionId, enabled, tries, putList, pick]);
 
   // 1b) SSE — 이 세션에 새 proxy 호출이 도착하면 목록 merge + (추적 중이면) 최신 자동 점프.
   useEffect(() => {
@@ -251,12 +270,12 @@ export function useLlmInput(
   useEffect(() => {
     if (!requestId) return;
     if (!enabled && (openedRef.current !== sessionId || readView(bodyView))) return;
+    let here = true;
     void latestRead('llm-body', requestId, async (signal) => {
       const m = await fetchProxyMessages(requestId, signal);
       if (signal.aborted) return null;
       const held = readView(bodyView)?.value as HeldBody | undefined;
-      const empty = m.messages.length === 0 && !m.systemHash && !m.decodeError;
-      if (empty && held?.requestId === requestId) return null; // 같은 요청을 다시 읽다 실패 — 보던 원문을 둔다
+      if (m.failed) return null; // 보던 원문이 있으면 그대로 둔다
       // 시스템 프롬프트가 앞 요청과 같으면 본문을 이어 쓴다 — 요청이 바뀔 때마다 비었다가 다시 차지 않게.
       const same = m.systemHash !== null && held?.systemHash === m.systemHash ? held : null;
       const next: HeldBody = {
@@ -269,12 +288,13 @@ export function useLlmInput(
         decodeError: m.decodeError,
       };
       putBody(next);
-      if (!m.systemHash) return null;
+      if (!m.systemHash) return true;
       const sys = await fetchSystemPrompt(m.systemHash, signal);
       if (!signal.aborted && (sys.content !== null || sys.meta !== null)) putBody({ ...next, systemContent: sys.content, systemMeta: sys.meta });
-      return null;
-    });
-  }, [requestId, enabled, sessionId, bodyView, putBody]);
+      return true;
+    }).then((read) => { if (here) setBodyFailed(read ? null : requestId); });
+    return () => { here = false; };
+  }, [requestId, enabled, sessionId, tries, bodyView, putBody]);
 
   // 수동 선택 — LIVE 추적 해제(사용자가 과거 proxy 를 보는 중엔 자동 점프 금지).
   const selectProxy = useCallback((id: string) => {
@@ -293,7 +313,8 @@ export function useLlmInput(
   // 번호와 글은 늘 같은 요청의 것이다. 새 요청을 따라갈 때는 새 글이 올 때까지 둘 다 앞 요청으로 두고(올 때마다 비지 않게),
   // 직접 고른 요청은 번호를 바로 바꾸고 글이 올 때까지 받는 중으로 보인다.
   const waiting = !!body && body.requestId !== requestId;
-  const shown = waiting && !following ? undefined : body;
+  const shown = !requestId || (waiting && !following) ? undefined : body;
+  const unread = requestId !== '' && bodyFailed === requestId;
   return {
     requestId: waiting && following ? body.requestId : requestId,
     systemHash: shown?.systemHash ?? null,
@@ -309,7 +330,9 @@ export function useLlmInput(
     pendingNewCount,
     followLatest,
     typing,
-    loading: !!sessionId && (list === undefined || (requestId !== '' && !shown)),
+    loading: !!sessionId && (list === undefined || (requestId !== '' && !shown && !unread)),
+    failed: unread || (!!sessionId && listFailed === sessionId),
+    retry,
   };
 }
 

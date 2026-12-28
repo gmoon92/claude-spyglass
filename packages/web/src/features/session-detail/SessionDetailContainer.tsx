@@ -43,11 +43,12 @@ import { DetailView } from './DetailView';
 import { useSessionDetail } from './use-session-detail';
 import { SubagentRunsContext, useSubagentRuns } from './use-subagent-runs';
 import type { SessionAlias, SessionTitle } from './session-title';
+import { AsOf } from '../../components/AsOf';
 import { LoadFailed } from '../../components/LoadFailed';
 import { useSSEStore } from '../../stores/sse-store';
 import type { TurnRow } from './turns-fetcher';
 import { useSessionLoad, type SessionAnomalies } from './detail-view';
-import { useLlmInput, useSystemPromptLibrary, useSysLibDetail } from './use-detail-aux';
+import { llmBodyView, useLlmInput, useSystemPromptLibrary, useSysLibDetail } from './use-detail-aux';
 import { SessionRequests } from './SessionRequests';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useBeforePaint } from '../../hooks/use-before-paint';
@@ -264,6 +265,9 @@ export function SessionDetailContainer({
               onFollowLatest={llm.followLatest}
               typing={llm.typing}
               loading={llm.loading}
+              failed={llm.failed}
+              onRetry={llm.retry}
+              asOf={<AsOf view={llmBodyView(sessionId)} />}
               onRefsClick={() => setRefsModalOpen(true)}
             />
           </div>
@@ -312,6 +316,14 @@ export function SessionDetailContainer({
         </div>
       );
     }
+    // 첫 조회 실패 + 보일 턴 없음 → 빈 상세나 「요청 없음」 대신 불러오기 실패(ops #15·#16).
+    if (detailTab !== 'llm' && loadFailed && turns.length === 0) {
+      return (
+        <div key="failed" id={detailTab === 'requests' ? 'detailRequestsView' : 'detailTurnView'} className="detail-content detail-load-failed">
+          <LoadFailed onRetry={markResync} />
+        </div>
+      );
+    }
     if (detailTab === 'requests') {
       // 요청 — 이 세션 요청 전체 표 + 종류 필터(S23, 단축키 1~7 은 rightView=detail 에서 detailFilter 로).
       return (
@@ -322,14 +334,6 @@ export function SessionDetailContainer({
     }
     // log(턴뷰) — 본 데이터 배선의 1급 결선. 원본 #detailTurnView.detail-content 래퍼 복원
     //   (탭 본문 컨테이너 SSoT — detail-view.css `.detail-content{flex:1;overflow-y:auto}`).
-    // 첫 조회 실패 + 보일 턴 없음 → 빈 상세 대신 불러오기 실패(ops #15·#16).
-    if (loadFailed && turns.length === 0) {
-      return (
-        <div key="log-failed" id="detailTurnView" className="detail-content detail-load-failed">
-          <LoadFailed onRetry={markResync} />
-        </div>
-      );
-    }
     return (
       <div key="log" id="detailTurnView" className="detail-content" {...tabScroll.boxProps}>
         <SubagentRunsContext.Provider value={subagentRuns}>

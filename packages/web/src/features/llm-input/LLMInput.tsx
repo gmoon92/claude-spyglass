@@ -21,13 +21,14 @@
  *
  * @module features/llm-input/LLMInput
  */
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtTime, fmtToken } from '../../lib/formatters';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { Info } from '../../components/design-system/icons/Info';
 import { Bolt } from '../../components/design-system/icons/Bolt';
+import { LoadFailed } from '../../components/LoadFailed';
 import { SearchBox } from '../../components/SearchBox';
 import { Skeleton } from '../../components/Skeleton';
 import { ChatRoom, SystemPinChip, SystemPinBody, type SystemUsageLike } from './ChatRoom';
@@ -85,6 +86,11 @@ export interface LLMInputProps {
   typing?: boolean;
   /** 아직 한 번도 받지 못함 — 머리 칩과 대화 자리에 스켈레톤을 그린다. */
   loading?: boolean;
+  /** 마지막 읽기가 실패함 — 보던 대화가 있으면 머리에, 없으면 대화 자리에 알린다. */
+  failed?: boolean;
+  onRetry?: () => void;
+  /** 보이는 원문을 받은 시각. */
+  asOf?: ReactNode;
   /** 추적 해제 중 미확인 신규 proxy 수 — "새 요청 N ↓" 알림. 기본 0. */
   pendingNewCount?: number;
   /** "최신으로" 복귀(LIVE 추적 재개) — 헤더 알림 클릭. */
@@ -188,7 +194,11 @@ export function LLMInput(props: LLMInputProps): ReactElement {
     onFollowLatest,
     typing = false,
     loading = false,
+    failed = false,
+    onRetry,
+    asOf = null,
   } = props;
+  const unread = failed && !loading && messages.length === 0;
 
   // ── 선언적 로컬 상태 ── 대화(chat) 뷰 단일화(raw 아코디언 폐기). 검색어 + system 핀 펼침만 보유.
   const [search, setSearch] = useState(initialSearch);
@@ -236,6 +246,8 @@ export function LLMInput(props: LLMInputProps): ReactElement {
             </button>
           ) : null}
 
+          {failed && !unread ? <>{asOf}<LoadFailed onRetry={onRetry} /></> : null}
+
           <span className="llm-input-abar-spacer" />
 
           {/* 검색 — 좌측 타임라인·우측 인스펙터 본문을 동시 하이라이트. .feed-search 래퍼(relative) 필수. */}
@@ -277,7 +289,11 @@ export function LLMInput(props: LLMInputProps): ReactElement {
         {pinOpen && systemHash ? <SystemPinBody content={systemContent} /> : null}
       </div>
 
-      <ChatRoom messages={messages} search={search} typing={typing} loading={loading} conversationKey={sessionId} />
+      {unread ? (
+        <div className="chat-room detail-load-failed"><LoadFailed onRetry={onRetry} /></div>
+      ) : (
+        <ChatRoom messages={messages} search={search} typing={typing} loading={loading} conversationKey={sessionId} />
+      )}
     </>
   );
 }

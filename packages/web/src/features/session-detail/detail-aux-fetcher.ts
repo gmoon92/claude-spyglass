@@ -42,15 +42,18 @@ const ProxyListEnvelope = z
 export interface SessionProxyList {
   rows: ProxyMetaRow[];
   total: number;
+  /** 읽지 못함 — 실제 0건과 구분한다. */
+  failed?: boolean;
 }
 
 const EMPTY_PROXY_LIST: SessionProxyList = { rows: [], total: 0 };
+const FAILED_PROXY_LIST: SessionProxyList = { rows: [], total: 0, failed: true };
 
 /**
  * GET /api/proxy-requests?session_id=&limit=500 — 세션의 proxy 요청 메타 목록(timestamp 오름차순).
  * 서버는 상한을 넘으면 가장 최근 500건을 주고 meta.session_total 에 전체 건수를 싣는다(버그 H1 —
  * 예전엔 앞에서 500건을 잘라 긴 세션의 최근 대화가 빠졌다). session_total 이 없으면 받은 건수가 전체.
- * 원본 ensureSessionProxyList. 실패/abort 는 빈 목록 폴백.
+ * 원본 ensureSessionProxyList. 실패/abort 는 빈 목록 + failed.
  */
 export async function fetchSessionProxyList(
   sessionId: string | null | undefined,
@@ -60,13 +63,13 @@ export async function fetchSessionProxyList(
   try {
     const url = `${API}/api/proxy-requests?session_id=${encodeURIComponent(sessionId)}&limit=500`;
     const res = await fetch(url, { signal: signalOf(signal) });
-    if (!res.ok) return EMPTY_PROXY_LIST;
+    if (!res.ok) return FAILED_PROXY_LIST;
     const parsed = ProxyListEnvelope.safeParse(await res.json());
-    if (!parsed.success) return EMPTY_PROXY_LIST;
+    if (!parsed.success) return FAILED_PROXY_LIST;
     const rows = parsed.data.data;
     return { rows, total: Math.max(rows.length, parsed.data.meta?.session_total ?? 0) };
   } catch {
-    return EMPTY_PROXY_LIST;
+    return FAILED_PROXY_LIST;
   }
 }
 
@@ -88,6 +91,8 @@ export interface ProxyMessagesResult {
   systemSize: number | null;
   messages: unknown[];
   decodeError: string | null;
+  /** 읽지 못함 — 빈 대화와 구분한다. */
+  failed?: boolean;
 }
 
 const EMPTY_MESSAGES: ProxyMessagesResult = {
@@ -96,10 +101,11 @@ const EMPTY_MESSAGES: ProxyMessagesResult = {
   messages: [],
   decodeError: null,
 };
+const FAILED_MESSAGES: ProxyMessagesResult = { ...EMPTY_MESSAGES, failed: true };
 
 /**
  * GET /api/proxy-requests/:id/messages — system_hash + messages 수신. 원본 renderLlmInput:220.
- * 실패/abort/data 누락은 빈 결과 폴백(원본 request-not-found 분기는 표면 빈 메시지로 수렴).
+ * 실패/abort/data 누락은 빈 결과 + failed(원본 request-not-found 분기는 표면 빈 메시지로 수렴).
  */
 export async function fetchProxyMessages(
   requestId: string | null | undefined,
@@ -109,9 +115,9 @@ export async function fetchProxyMessages(
   try {
     const url = `${API}/api/proxy-requests/${encodeURIComponent(requestId)}/messages`;
     const res = await fetch(url, { signal: signalOf(signal, MESSAGES_TIMEOUT_MS) });
-    if (!res.ok) return EMPTY_MESSAGES;
+    if (!res.ok) return FAILED_MESSAGES;
     const parsed = MessagesEnvelope.safeParse(await res.json());
-    if (!parsed.success || !parsed.data.data) return EMPTY_MESSAGES;
+    if (!parsed.success || !parsed.data.data) return FAILED_MESSAGES;
     const d = parsed.data.data;
     return {
       systemHash: d.system_hash ?? null,
@@ -120,7 +126,7 @@ export async function fetchProxyMessages(
       decodeError: d.decode_error ?? null,
     };
   } catch {
-    return EMPTY_MESSAGES;
+    return FAILED_MESSAGES;
   }
 }
 
