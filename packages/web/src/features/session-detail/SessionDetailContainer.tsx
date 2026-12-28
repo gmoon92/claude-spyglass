@@ -237,12 +237,13 @@ export function SessionDetailContainer({
     el.focus({ preventScroll: true });
   }, []);
 
+  // 탭마다 key 를 따로 둔다 — 상자를 돌려 쓰면 앞 탭의 자리에서 옮겨 온 것으로 잡혀 화면이 움직인다.
   const renderBody = (): ReactElement => {
     if (detailTab === 'llm') {
       // API 페이로드 — 원본 #detailLlmInputView.detail-content > #llmInputBody.llm-input-body 구조 복원.
       //   inner wrapper(llm-input-body)는 llm-input.css 스크롤/레이아웃 SSoT 라 반드시 유지한다.
       return (
-        <div id="detailLlmInputView" className="detail-content">
+        <div key="llm" id="detailLlmInputView" className="detail-content">
           <div id="llmInputBody" className="llm-input-body" role="region" aria-label={t('ui:html.llm-input-aria')}>
             <LLMInput
               sessionId={sessionId}
@@ -312,7 +313,7 @@ export function SessionDetailContainer({
     if (detailTab === 'requests') {
       // 요청 — 이 세션 요청 전체 표 + 종류 필터(S23, 단축키 1~7 은 rightView=detail 에서 detailFilter 로).
       return (
-        <div id="detailRequestsView" className="detail-content">
+        <div key="requests" id="detailRequestsView" className="detail-content">
           <SessionRequests turns={turns as never} prologue={prologue as never} loading={loading} />
         </div>
       );
@@ -322,13 +323,13 @@ export function SessionDetailContainer({
     // 첫 조회 실패 + 보일 턴 없음 → 빈 상세 대신 불러오기 실패(ops #15·#16).
     if (loadFailed && turns.length === 0) {
       return (
-        <div id="detailTurnView" className="detail-content detail-load-failed">
+        <div key="log-failed" id="detailTurnView" className="detail-content detail-load-failed">
           <LoadFailed onRetry={markResync} />
         </div>
       );
     }
     return (
-      <div id="detailTurnView" className="detail-content">
+      <div key="log" id="detailTurnView" className="detail-content">
         <SubagentRunsContext.Provider value={subagentRuns}>
         <DetailView
           sessionId={sessionId}

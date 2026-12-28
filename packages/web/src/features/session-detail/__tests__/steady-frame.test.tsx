@@ -13,6 +13,7 @@ import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 import { LLMInput } from '../../llm-input/LLMInput';
 import { ContextSummary } from '../ContextSummary';
 import { FlowPane, MARKS_WAIT_MS } from '../FlowPane';
+import { SessionDetailContainer } from '../SessionDetailContainer';
 import { SessionLog } from '../SessionLog';
 import { useAppStore } from '../../../stores/app-store';
 import { FIRST_ROWS, MORE_GAP_MS, MORE_ROWS, SessionRequests } from '../SessionRequests';
@@ -135,6 +136,18 @@ describe('흐름 탭', () => {
 });
 
 describe('요청 탭·컨텍스트 머리', () => {
+  it('탭을 누른 그 그리기에 새 상자와 표가 함께 있다', async () => {
+    act(() => useAppStore.setState({ detailTab: 'log' }));
+    await render(<SessionDetailContainer sessionId="s1" />);
+    const flowBox = container.querySelector('#detailTurnView')!;
+    act(() => useAppStore.getState().setDetailTab('requests'));
+    const box = container.querySelector('#detailRequestsView')!;
+    expect(box).not.toBe(flowBox); // 같은 상자를 돌려 쓰면 앞 탭의 자리에서 옮겨 온 것으로 잡힌다
+    expect(flowBox.isConnected).toBe(false);
+    expect(box.querySelectorAll('.session-requests-table tbody tr').length).toBeGreaterThan(0);
+    act(() => useAppStore.setState({ detailTab: 'log' }));
+  });
+
   it('받는 중에는 스켈레톤 행, 정말 없을 때만 빈 문구', async () => {
     await render(<SessionRequests turns={[]} prologue={[]} loading />);
     expect(container.querySelector('.request-row-skeleton')).not.toBeNull();

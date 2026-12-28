@@ -169,6 +169,11 @@ describe('공통 레이아웃 css', () => {
   it('목록 표와 상세는 전환 없이 바뀐다', () => {
     expect(rule('default-view.css', '.right-view')).not.toMatch(/transition|transform/);
   });
+  it('목록 표와 상세를 담은 상자는 보이지 않고 고른 쪽만 보인다 — 상세 차트가 들어와 상자가 내려가도 움직인 것이 아니다', () => {
+    expect(rule('default-view.css', '.content-switcher, .right-view')).toContain('visibility: hidden');
+    const shown = css('default-view.css').indexOf('.right-view.active { visibility: visible; }');
+    expect(shown).toBeGreaterThan(css('default-view.css').indexOf('.content-switcher, .right-view {'));
+  });
   it.each([
     ['default-view.css', '.feed-body'], ['default-view.css', '.session-requests-body'], ['left-panel.css', '.panel-body'],
     ['detail-view.css', '.detail-content'], ['layout.css', '.main-layout--single > .right-panel'],

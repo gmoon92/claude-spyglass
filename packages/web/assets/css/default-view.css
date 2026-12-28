@@ -11,6 +11,10 @@
 /* ADR-019: content-switcher는 viewport가 충분할 땐 flex:1로 잔여공간 차지,
    부족할 땐 min-height로 로그 피드 최소 가시성 보장 (right-panel 스크롤로 접근) */
 .content-switcher { position: relative; flex: 1 0 auto; overflow: hidden; min-height: 360px; }
+/* 보이는 것은 .active 하나뿐이다 — 상세를 열면 위에 차트 칸이 들어와 이 상자가 내려가는데,
+   상자와 숨은 쪽까지 보이는 것으로 두면 화면이 움직인 것으로 잡히고 숨은 표에 키보드 초점도 들어간다. */
+.content-switcher, .right-view { visibility: hidden; }
+.right-view.active { visibility: visible; }
 
 .right-view {
   position: absolute; inset: 0;
