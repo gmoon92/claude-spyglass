@@ -574,6 +574,11 @@ canvas { display: block; }
    SessionDetailHead 가 #chartSection 첫 줄로 들어와 상세 모드 그리드는 세 줄(머리 · 차트 머리 · 차트)이다. */
 .view-section#chartSection.chart-mode-detail { grid-template-rows: auto auto 1fr; }
 #chartSection.chart-mode-detail.chart-collapsed { grid-template-rows: auto auto 0fr; }
+/* 정리된 세션 — 차트 칸의 틀은 그대로 두고 그 자리에 안내를 채운다(답이 온 뒤 아래 칸이 당겨지지 않게). */
+#chartSection[data-cleaned] > .view-section-header,
+#chartSection[data-cleaned] .charts-inner > :not([data-session-cleaned]) { visibility: hidden; }
+#chartSection[data-cleaned] .charts-inner { position: relative; }
+#chartSection[data-cleaned] [data-session-cleaned] { position: absolute; inset: 0; justify-content: center; }
 /* 컨텍스트 %는 차트 머리 한 곳(D3) — 상세 도넛(같은 %)은 숨기고 컨텍스트 차트가 폭을 다 쓴다. */
 #chartSection.chart-mode-detail .donut-section { display: none; }
 #chartSection.chart-mode-detail .charts-inner { grid-template-columns: minmax(0, 1fr); }

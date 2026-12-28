@@ -186,7 +186,7 @@ export function SessionsLayout(): ReactElement {
         {/* 상세 차트 칸(#chartSection 상세 모드) — 세션 머리(제목·ID·프로젝트·마찰 배지)와 컨텍스트 추이·세션 컨텍스트 도넛.
             CSS(default-view.css)가 chart-mode-detail 로 타임라인을 숨기고 #contextGrowthChart 를 보인다. */}
         {detailActive ? (
-          <div className={`view-section card card--compact chart-mode-detail${chartCollapsed ? ' chart-collapsed' : ''}`} id="chartSection">
+          <div className={`view-section card card--compact chart-mode-detail${chartCollapsed ? ' chart-collapsed' : ''}`} id="chartSection" data-cleaned={cleaned ? '' : undefined}>
             {/* 세션 머리(S11~S14) — 빵부스러기 · 제목 · 상태 · 마찰 배지 · 사실 줄 6칸. */}
             <SessionDetailHead
               sessionId={openSession}
@@ -199,8 +199,6 @@ export function SessionsLayout(): ReactElement {
               onBack={handleSelectAll}
               onShowRequests={showRequests}
             />
-            {cleaned ? null : (
-              <>
               <div className="view-section-header">
                 {/* 컨텍스트 차트 머리 — 현재 %와 남은 한도(S15). 세션 화면에서 이 %는 여기 한 곳(D3). */}
                 <ContextSummary saturation={detailContextSaturation} live={openRow ? openRow.live_state !== 'ended' && !openRow.ended_at : !facts?.endedAt} />
@@ -223,9 +221,8 @@ export function SessionsLayout(): ReactElement {
                     />
                   }
                 />
+                {cleaned && !chartCollapsed ? <CleanedNotice cleaned={cleaned} /> : null}
               </div>
-              </>
-            )}
           </div>
         ) : null}
 
@@ -293,7 +290,8 @@ export function SessionsLayout(): ReactElement {
           {/* detailView(원본 :644) — 세션 상세(턴뷰/로그). 주소가 세션을 가리킬 때 마운트. */}
           <div id="detailView" className={detailActive ? 'right-view card active' : 'right-view card'}>
             {openSession && cleaned ? (
-              <CleanedNotice cleaned={cleaned} />
+              // 차트를 접어 두었으면 그 자리가 없어 여기서 알린다.
+              chartCollapsed ? <CleanedNotice cleaned={cleaned} /> : null
             ) : openSession ? (
               <SessionDetailContainer
                 sessionId={openSession}
