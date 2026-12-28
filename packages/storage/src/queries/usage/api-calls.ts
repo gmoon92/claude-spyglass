@@ -156,19 +156,31 @@ export const summedFrom = (db: Database): number => hourCeil(coveredFrom(db));
 export const covers = (db: Database, fromTs: number): boolean => coveredFrom(db) <= fromTs;
 const keptFrom = (db: Database): number => Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
 
+/**
+ * 프록시 원본이 지워진 시간인가 — 적어 둔 프록시 호출이 호출 표에 있는 것보다 많다. 그 몫은 다시 셀 수 없으니 두고 훅 몫만 다시 더한다.
+ * 가장 이른 원본의 앞만 볼 수는 없다 — 옛 시각의 행이 뒤늦게 들어오면 지워진 날들이 그 뒤에 놓인다.
+ */
+const PROXIES_GONE = `(SELECT COALESCE(SUM(u.calls), 0) FROM usage_by_session_hour u WHERE u.hour = ?1 AND u.estimated = 0 AND (?2 IS NULL OR u.session_id = ?2))
+  > (SELECT COUNT(*) FROM api_calls c WHERE c.ts >= ?1 AND c.ts < ?1 + ${HOUR_MS} AND c.estimated = 0 AND (?2 IS NULL OR c.session_id = ?2))`;
+/** 하루 안의 프록시 행은 지워지거나 다른 세션으로 옮겨질 수 있다. 그 뒤로 주는 것은 정리뿐이다. */
+const DAY_MS = 24 * HOUR_MS;
+
 /** (정각, 세션) 칸을 호출 표에서 다시 더한다. 원본이 지워진 때와 아직 다 채우지 않은 때의 칸은 두고 간다. */
 function sumCells(db: Database, cells: Iterable<{ hour: number; session: string }>): void {
   const from = Math.max(keptFrom(db), summedFrom(db));
   const named = db.query('SELECT project_name FROM usage_by_session_hour WHERE hour = ? AND session_id = ? AND project_name IS NOT NULL LIMIT 1');
-  const clear = db.query('DELETE FROM usage_by_session_hour WHERE hour = ? AND session_id = ?');
+  const gone = db.query(`SELECT ${PROXIES_GONE} AS gone`);
+  const clear = db.query('DELETE FROM usage_by_session_hour WHERE hour = ? AND session_id = ? AND estimated >= ?');
   const sum = db.query(`${INSERT_SUMS}
     SELECT ?1, session_id, model, estimated, COALESCE((SELECT project_name FROM sessions WHERE id = ?2), ?3), ${SUM_COLUMNS}
-    FROM api_calls INDEXED BY idx_api_calls_time WHERE session_id = ?2 AND ts >= ?1 AND ts < ?1 + ${HOUR_MS} GROUP BY model, estimated`);
+    FROM api_calls INDEXED BY idx_api_calls_time WHERE session_id = ?2 AND ts >= ?1 AND ts < ?1 + ${HOUR_MS} AND estimated >= ?4 GROUP BY model, estimated`);
   for (const { hour, session } of cells) {
     if (hour < from) continue;
     const name = (named.get(hour, session) as { project_name: string } | null)?.project_name ?? null;
-    clear.run(hour, session);
-    sum.run(hour, session, name);
+    /** 1 = 훅 몫만 다시 더한다. */
+    const least = hour < Date.now() - DAY_MS && (gone.get(hour, session) as { gone: number }).gone ? 1 : 0;
+    clear.run(hour, session, least);
+    sum.run(hour, session, name, least);
   }
 }
 
@@ -250,28 +262,15 @@ function sumHours(db: Database, from: number, to: number): void {
   const oldest = (db.query('SELECT MIN(ts) AS t FROM api_calls').get() as { t: number | null }).t;
   if (oldest === null) return;
   // 원본보다 오래된 칸은 옮겨 온 그대로 둔다.
-  let start = Math.max(from, hourOf(oldest), hourOf(keptFrom(db)));
-  if (start === hourOf(oldest) && start < to && trimmedBefore(db, start)) {
-    // 이 시간의 앞부분은 원본이 지워졌다. 프록시 몫은 옮겨 온 것이 더 맞으니 두고, 훅 몫만 더한다.
-    insertSums(db, start, start + HOUR_MS, 'AND estimated = 1');
-    if (oldest > keptFrom(db)) setMetadata(db, USAGE_KEPT_FROM_KEY, String(oldest));
-    start += HOUR_MS;
-  }
+  const start = Math.max(from, hourOf(oldest), hourOf(keptFrom(db)));
   if (start >= to) return;
-  db.run('DELETE FROM usage_by_session_hour WHERE hour >= ? AND hour < ?', [start, to]);
-  insertSums(db, start, to, '');
-}
-
-function insertSums(db: Database, from: number, to: number, filter: string): void {
+  const isGone = db.query(`SELECT ${PROXIES_GONE} AS gone`);
+  const gone = (db.query('SELECT DISTINCT hour FROM usage_by_session_hour WHERE hour >= ? AND hour < ?').all(start, to) as Array<{ hour: number }>)
+    .map((r) => r.hour).filter((hour) => (isGone.get(hour, null) as { gone: number }).gone);
+  const keep = JSON.stringify(gone);
+  db.run('DELETE FROM usage_by_session_hour WHERE hour >= ? AND hour < ? AND NOT (estimated = 0 AND hour IN (SELECT value FROM json_each(?)))', [start, to, keep]);
   db.query(`${INSERT_SUMS}
     SELECT ts / ${HOUR_MS} * ${HOUR_MS} AS h, session_id, model, estimated, (SELECT project_name FROM sessions WHERE id = api_calls.session_id), ${SUM_COLUMNS}
-    FROM api_calls WHERE ts >= ? AND ts < ? ${filter} GROUP BY h, session_id, model, estimated`).run(from, to);
-}
-
-/** 옮겨 온 옛 요약의 프록시 호출이 원본에 남은 것보다 많은가. */
-function trimmedBefore(db: Database, hour: number): boolean {
-  const { kept, left } = db.query(`SELECT
-    (SELECT COALESCE(SUM(calls), 0) FROM usage_by_session_hour WHERE hour = ?1 AND estimated = 0) AS kept,
-    (SELECT COUNT(*) FROM api_calls WHERE ts >= ?1 AND ts < ?1 + ${HOUR_MS} AND estimated = 0) AS left`).get(hour) as { kept: number; left: number };
-  return kept > left;
+    FROM api_calls WHERE ts >= ? AND ts < ? AND NOT (estimated = 0 AND ts / ${HOUR_MS} * ${HOUR_MS} IN (SELECT value FROM json_each(?)))
+    GROUP BY h, session_id, model, estimated`).run(start, to, keep);
 }

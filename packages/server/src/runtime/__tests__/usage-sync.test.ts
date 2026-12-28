@@ -98,11 +98,10 @@ describe('5.3.3 으로 되돌렸다가 다시 올린 DB', () => {
   const sums = (before: number) => db().query('SELECT * FROM usage_by_session_hour WHERE hour < ? ORDER BY hour, session_id, model, estimated').all(before);
   const screens = () => [getSessionDailyStats(db(), { tz: 'UTC' }), getProxyHourlyStats(db())];
   const drained = () => until(() => count('SELECT COUNT(*) AS n FROM recount_queue') === 0);
-  /** 5.3.3 의 하루 정리 — usage_kept_from 을 모르고 원본만 지운다. 삭제 트리거는 DB 에 남아 있어 표시가 쌓인다. */
+  /** 5.3.x 의 하루 정리 — usage_kept_from 을 모르고 원본만 지운다. */
   const cleanedByOldVersion = (cutoff: number) => {
     db().run('DELETE FROM requests WHERE timestamp < ?', [cutoff]);
     db().run('DELETE FROM proxy_requests WHERE timestamp < ?', [cutoff]);
-    expect(count('SELECT COUNT(*) AS n FROM recount_queue')).toBeGreaterThan(0);
   };
 
   it('그동안 정리된 날의 합계가 그대로다 — 켠 직후에도, 대기열을 비운 뒤에도', async () => {

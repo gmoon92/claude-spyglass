@@ -105,12 +105,14 @@ BEGIN
 END;
 
 -- 보존 기간이 지나 지우는 행은 다시 세지 않는다 — 합계는 원본보다 오래 남는다. 경계는 정리(session/retention.ts)가 지우기 전에 적는다.
+-- 하루 넘은 행의 삭제도 적지 않는다 — 그런 행을 지우는 것은 정리뿐이고, 5.3.x 로 되돌린 동안의 정리는 경계를 적지 않는다.
 -- 보관 파일로 옮기는 행(archive_index 에 먼저 적고 지운다)도 그대로 둔다 — 지운 것이 아니다.
 DROP TRIGGER IF EXISTS trg_usage_after_request_delete;
 CREATE TRIGGER trg_usage_after_request_delete
 AFTER DELETE ON requests
 WHEN OLD.event_type IN ('tool', 'assistant_response')
   AND OLD.timestamp >= COALESCE((SELECT CAST(value AS INTEGER) FROM metadata WHERE key = 'usage_kept_from'), 0)
+  AND OLD.timestamp >= (CAST(strftime('%s', 'now') AS INTEGER) - 86400) * 1000
   AND NOT EXISTS (SELECT 1 FROM archive_index a WHERE a.src_table = 'requests' AND a.row_id = OLD.id)
 BEGIN
   INSERT OR IGNORE INTO recount_queue SELECT 'usage', COALESCE(OLD.session_id, ''),
@@ -142,6 +144,7 @@ DROP TRIGGER IF EXISTS trg_usage_after_proxy_delete;
 CREATE TRIGGER trg_usage_after_proxy_delete
 AFTER DELETE ON proxy_requests
 WHEN OLD.timestamp >= COALESCE((SELECT CAST(value AS INTEGER) FROM metadata WHERE key = 'usage_kept_from'), 0)
+  AND OLD.timestamp >= (CAST(strftime('%s', 'now') AS INTEGER) - 86400) * 1000
 BEGIN
   INSERT OR IGNORE INTO recount_queue VALUES ('usage', COALESCE(OLD.session_id, ''), COALESCE(NULLIF(OLD.api_request_id, ''), 'p|' || OLD.id));
   INSERT OR IGNORE INTO recount_queue VALUES ('usage', COALESCE(OLD.session_id, ''), 'p|' || OLD.id);

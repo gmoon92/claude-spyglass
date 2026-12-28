@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { drainRecountQueue, type RecountKind } from '../queries/usage/recount-queue';
-import { API_CALLS_COVERED_KEY, backfillApiCalls, USAGE_KEPT_FROM_KEY, USAGE_RECOUNT } from '../queries/usage/api-calls';
+import { API_CALLS_COVERED_KEY, backfillApiCalls, keepTrimmedSums, USAGE_KEPT_FROM_KEY, USAGE_RECOUNT } from '../queries/usage/api-calls';
 import { sessionUsageRows, usageRows, type UsageRow } from '../queries/usage/usage-rows';
 import { setMetadata } from '../queries/metadata';
 import { getProxyHourlyStats } from '../queries/proxy-stats';
@@ -15,7 +15,8 @@ import { getSessionDailyStats } from '../queries/stats/session-daily';
 import { deleteOldData, pruneSummaryTables } from '../queries/session/retention';
 
 const HOUR = 3_600_000;
-const T0 = Date.UTC(2026, 5, 10, 11, 59, 58); // 정각 2초 앞 — 응답이 정각을 넘긴다
+/** 정각 2초 앞 — 응답이 정각을 넘긴다. 하루 넘은 행의 삭제는 정리로 보므로 하루 안에 둔다. */
+const T0 = Math.floor(Date.now() / HOUR) * HOUR - 20 * HOUR - 2000;
 let db: Database;
 
 type Tokens = [number, number, number, number];
@@ -36,7 +37,7 @@ const queued = () => (db.query("SELECT COUNT(*) AS n FROM recount_queue WHERE ki
 const drain = (limit?: number) => { while (queued() > 0) if (drainRecountQueue(db, [USAGE_RECOUNT], limit) === 0) throw new Error('대기열이 줄지 않는다'); };
 const calls = () => db.query('SELECT session_id, call_key, ts, estimated, tokens_input + tokens_output + cache_creation_tokens + cache_read_tokens AS tokens FROM api_calls ORDER BY session_id, call_key').all();
 const hours = () => db.query(`SELECT hour, session_id, SUM(calls) AS calls, SUM(tokens_input + tokens_output + cache_creation_tokens + cache_read_tokens) AS tokens,
-  SUM(calls * estimated) AS estimated FROM usage_by_session_hour GROUP BY hour, session_id ORDER BY hour, session_id`).all();
+  SUM(calls * estimated) AS estimated FROM usage_by_session_hour GROUP BY hour, session_id ORDER BY hour, session_id`).all() as Array<{ hour: number; session_id: string; calls: number; tokens: number; estimated: number }>;
 
 interface Row { id: string; s: string; ts: number; key: string; t: string; tokens: number }
 /** 원본 전체를 보고 정한 호출 목록. */
@@ -323,17 +324,61 @@ describe('채우는 동안', () => {
   });
 
   it('원본의 앞부분이 이미 지워진 시간은 옛 요약의 프록시 몫을 지킨다', () => {
-    proxy({ id: 'p1', s: 'a', ts: T0 + 2000 + 60_000, key: 'msg_1', t: [1, 0, 0, 0] });
-    proxy({ id: 'p2', s: 'a', ts: T0 + 2000 + 120_000, key: 'msg_2', t: [2, 0, 0, 0] });
-    hook({ id: 'h3', s: 'a', ts: T0 + 2000 + 180_000, key: 'msg_3', t: [4, 0, 0, 0] });
+    const H = T0 + 2000 - 30 * 24 * HOUR;
+    proxy({ id: 'p1', s: 'a', ts: H + 60_000, key: 'msg_1', t: [1, 0, 0, 0] });
+    proxy({ id: 'p2', s: 'a', ts: H + 120_000, key: 'msg_2', t: [2, 0, 0, 0] });
+    hook({ id: 'h3', s: 'a', ts: H + 180_000, key: 'msg_3', t: [4, 0, 0, 0] });
     unfilled();
     db.run("DELETE FROM proxy_requests WHERE id = 'p1'");
     db.run('DELETE FROM recount_queue');
     while (!backfillApiCalls(db)) { /* 한 걸음씩 */ }
     expect(hours()).toMatchObject([{ calls: 3, tokens: 7, estimated: 1 }]);
-    db.run("UPDATE requests SET tokens_input = 5 WHERE id = 'h3'"); // 잘린 시간은 다시 세지 않는다
+    db.run("UPDATE requests SET tokens_input = 5 WHERE id = 'h3'"); // 잘린 시간은 남은 원본의 몫만 다시 센다
     drain();
-    expect(hours()).toMatchObject([{ calls: 3, tokens: 7 }]);
+    expect(hours()).toMatchObject([{ calls: 3, tokens: 8 }]);
+  });
+});
+
+describe('원본이 없는 시간의 합계는 비우지 않는다 — 옛 시각의 행이 하나 섞여 있어도', () => {
+  const DAY = 24 * HOUR;
+  /** 열흘의 프록시·훅 기록. 하루에 넷씩. */
+  const tenDays = () => {
+    for (let i = 0; i < 40; i++) {
+      const ts = Date.now() - 12 * DAY + i * 6 * HOUR;
+      if (i % 2) proxy({ id: `p${i}`, s: 'a', ts, key: `msg_${i}`, t: [i, 1, 0, 0] });
+      else hook({ id: `h${i}`, s: 'a', ts, key: `msg_${i}`, t: [i, 1, 0, 0] });
+    }
+  };
+  const cutoff = () => Date.now() - 7 * DAY;
+  /** 5.3.4 의 하루 정리 — 경계를 적지 않고 원본만 지운다. 가장 이른 행 하나는 뒤늦게 다시 들어온 것으로 남긴다. */
+  const cleanedByOldVersion = () => {
+    db.run("DELETE FROM requests WHERE timestamp < ? AND id <> 'h0'", [cutoff()]);
+    db.run('DELETE FROM proxy_requests WHERE timestamp < ?', [cutoff()]);
+  };
+
+  it('옛 요약만 남은 날들을 채우기가 지나가도 남는다', () => {
+    tenDays();
+    unfilled(); // 옛 요약은 프록시 몫만 갖고 있다
+    const before = hours();
+    cleanedByOldVersion();
+    while (!backfillApiCalls(db, 3)) { /* 한 걸음씩 */ }
+    drain();
+    const after = new Map(hours().map((h) => [`${h.hour}|${h.session_id}`, h]));
+    for (const h of before) expect(after.get(`${h.hour}|${h.session_id}`)).toMatchObject({ calls: h.calls, tokens: h.tokens });
+  });
+
+  it('다 센 뒤에 옛 판이 지운 날들을 대기열이 비우지 않는다', () => {
+    tenDays();
+    drain();
+    const before = hours();
+    cleanedByOldVersion();
+    keepTrimmedSums(db);
+    drain();
+    expect(hours()).toEqual(before);
+    hook({ id: 'late', s: 'a', ts: Date.now() - 11 * DAY, key: 'msg_late', t: [100, 0, 0, 0] }); // 지워진 날에 행이 뒤늦게 들어온다
+    drain();
+    const sum = (rows: ReturnType<typeof hours>) => rows.reduce((n, h) => n + h.tokens, 0);
+    expect(sum(hours())).toBeGreaterThanOrEqual(sum(before));
   });
 });
 
