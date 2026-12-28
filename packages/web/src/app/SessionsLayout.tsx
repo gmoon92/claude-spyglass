@@ -27,7 +27,8 @@ import { RequestRow } from '../components/render/RequestRow';
 import { SearchBox } from '../components/SearchBox';
 import { FilterBar } from '../components/FilterBar';
 import { LoadFailed } from '../components/LoadFailed';
-import { ReadingPlace } from '../lib/reading-place';
+import { ReadingPlace, useUnseenRows } from '../lib/reading-place';
+import { NewRowsBanner } from '../components/NewRowsBanner';
 import { useFeedFreeze } from '../features/dashboard/use-feed-freeze';
 import { ContextChart } from '../features/dashboard/ContextChart';
 import { SessionDetailContainer } from '../features/session-detail';
@@ -125,8 +126,13 @@ export function SessionsLayout(): ReactElement {
     feed, seedRequests, seedProject, projectFilter, sidebarSessions, feedFilter, searchQuery,
   });
   // 표 위에 포인터가 있는 동안 행 순서를 고정 — 새 요청이 끼어들어 누르려던 행이 밀리지 않게(ux-clarity A10).
-  const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery, feedLoading]));
   const feedBodyRef = useRef<HTMLDivElement>(null);
+  const feedKey = JSON.stringify([feedFilter, searchQuery, projectFilter]);
+  const feedFreeze = useFeedFreeze(filteredFeedRows, JSON.stringify([feedFilter, searchQuery, feedLoading]));
+  // 새 요청 알림 — 내려 읽는 중이면 위에 더해진 것과 멈춰 둔 것을 함께 센다. 맨 위에서는 포인터가 멈춰 둔 것만이다.
+  const unseen = useUnseenRows(feedBodyRef, feedFreeze.rows, feedKey);
+  const newRequests = unseen.count + feedFreeze.newCount;
+  const newRequestsText = newRequests === 0 ? null : tx(unseen.reading ? 'ui:infra.new-requests-above' : 'ui:infra.new-requests-banner', { count: newRequests });
   const showNewRequests = (): void => {
     if (feedBodyRef.current) feedBodyRef.current.scrollTop = 0; // 내려 읽던 중이면 새 행은 위에 있다
     feedFreeze.jumpToLatest();
@@ -238,16 +244,7 @@ export function SessionsLayout(): ReactElement {
                 </div>
               </div>
               <div className="feed-body" id="feedBody" ref={feedBodyRef} {...feedFreeze.bind}>
-                <div
-                  className={feedFreeze.newCount > 0 ? 'scroll-lock-banner visible' : 'scroll-lock-banner'}
-                  id="scrollLockBanner"
-                >
-                  {feedFreeze.newCount > 0 ? (
-                    <button type="button" className="scroll-lock-banner-btn" onClick={showNewRequests}>
-                      {tx('ui:infra.new-requests-banner', { count: feedFreeze.newCount })}
-                    </button>
-                  ) : null}
-                </div>
+                <NewRowsBanner id="scrollLockBanner" text={newRequestsText} onClick={showNewRequests} />
                 <table ref={feedTableRef}>
                   {/* 기본 열 너비는 default-view.css(.feed-col-*)가 정한다 — 피드 영역이 좁으면 컨테이너 쿼리로 너비를 줄이고
                       in/out/cache 를 숨긴다. 인라인 style 로 두면 CSS 가 덮지 못하므로 넣지 않는다(드래그로 바꾼 너비만 인라인). */}
@@ -280,7 +277,7 @@ export function SessionsLayout(): ReactElement {
                     {feedLoading ? <FeedSkeletonRows /> : null}
                   </tbody>
                 </table>
-                <ReadingPlace box={feedBodyRef} rowsIn="tbody" resetKey={JSON.stringify([feedFilter, searchQuery, projectFilter])} />
+                <ReadingPlace box={feedBodyRef} rowsIn="tbody" resetKey={feedKey} />
               </div>
             </div>
           </div>

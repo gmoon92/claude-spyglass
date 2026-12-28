@@ -8,13 +8,20 @@ import { act, useRef, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { KeepScreens } from '../../app/KeepScreens';
-import { ReadingPlace } from '../reading-place';
+import { ReadingPlace, useUnseenRows } from '../reading-place';
 import { SessionDetailContainer } from '../../features/session-detail/SessionDetailContainer';
 import { FIRST_ROWS } from '../../features/session-detail/SessionRequests';
 import { turnsView } from '../../features/session-detail/use-session-detail';
 import { putView, useViewStore } from '../../stores/view-store';
 import { useAppStore } from '../../stores/app-store';
 import { ensureDom } from '../../test-support/ensure-dom';
+
+// 문구 대신 키와 값 — 알림에 실린 개수를 본다.
+vi.mock('react-i18next', async (original) => {
+  const t = (key: string, values?: object): string => (values ? `${key}${JSON.stringify(values)}` : key);
+  const api = { t, i18n: { language: 'ko' } };
+  return { ...(await original<typeof import('react-i18next')>()), useTranslation: () => api };
+});
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -146,6 +153,32 @@ describe('ReadingPlace', () => {
   });
 });
 
+describe('useUnseenRows', () => {
+  function Counted({ rows, filter = 'all' }: { rows: string[]; filter?: string }): ReactElement {
+    const box = useRef<HTMLDivElement>(null);
+    const { reading, count } = useUnseenRows(box, rows.map((id) => ({ id })), filter);
+    return <div className="box" ref={box} data-seen={`${reading} ${count}`} />;
+  }
+  const seen = (): string => el('.box').dataset.seen!;
+
+  it('내려 읽는 동안 위에 더해진 행을 세고, 맨 위로 오거나 필터를 바꾸면 다시 센다', async () => {
+    await render(<Counted rows={ids(10, 1)} />);
+    await render(<Counted rows={ids(11, 1)} />);
+    expect(seen()).toBe('false 0'); // 맨 위에서는 이미 보인다
+    scroll('.box', 100);
+    await render(<Counted rows={ids(14, 1)} />);
+    expect(seen()).toBe('true 3');
+    scroll('.box', 200);
+    expect(seen()).toBe('true 3'); // 더 내려가도 처음 읽기 시작한 때부터 센다
+    await render(<Counted rows={ids(40, 20)} />);
+    expect(seen()).toBe('true 21'); // 그 행이 뒤에서 잘려 나갔으면 지금 있는 행이 모두 새것이다
+    await render(<Counted rows={ids(40, 20)} filter="tool" />);
+    expect(seen()).toBe('true 0');
+    scroll('.box', 0);
+    expect(seen()).toBe('false 0');
+  });
+});
+
 describe('세션 상세', () => {
   const turn = (i: number): object => ({
     turn_id: `T${i}`, turn_index: i, started_at: i, prompt: { id: `p${i}`, type: 'prompt', timestamp: i * 100, preview: 'x' },
@@ -200,6 +233,39 @@ describe('세션 상세', () => {
     expect(el('#turnLogBody [data-request-id="t4-9"]')).not.toBeNull();
     expect(el('.log-table-wrap').scrollTop).toBe(200);
     scroll('.log-table-wrap', 0);
+    expect(el('#turnLogBody [data-request-id="t5-9"]')).not.toBeNull();
+  });
+
+  const notice = (): HTMLButtonElement | null => container.querySelector('.scroll-lock-banner button');
+
+  it('요청 탭을 내려 읽는 동안 온 요청 수를 알리고(다른 탭에 있던 동안도), 누르면 맨 위로 간다', async () => {
+    await put(20);
+    act(() => useAppStore.setState({ detailTab: 'requests' }));
+    await render(<SessionDetailContainer sessionId="live" />);
+    scroll('.session-requests-body', 20 * 38);
+    expect(notice()).toBeNull();
+    await put(21);
+    expect(notice()!.textContent).toContain('"count":31');
+    tab('log');
+    await put(22);
+    tab('requests');
+    expect(notice()!.textContent).toContain('"count":62');
+    act(() => notice()!.click());
+    scroll('.session-requests-body', el('.session-requests-body').scrollTop); // 브라우저가 보내는 스크롤
+    expect([el('.session-requests-body').scrollTop, notice()]).toEqual([0, null]);
+  });
+
+  it('흐름 탭을 내려 읽는 동안 온 턴 수를 알리고, 누르면 고른 턴이 있어도 최신 턴으로 간다', async () => {
+    await put(3);
+    act(() => useAppStore.setState({ detailTab: 'log' }));
+    await render(<SessionDetailContainer sessionId="live" />);
+    scroll('.log-table-wrap', 200);
+    expect(notice()).toBeNull();
+    await put(5);
+    expect(notice()!.textContent).toContain('"count":2');
+    act(() => notice()!.click());
+    expect(notice()).toBeNull();
+    expect(el('.log-table-wrap').scrollTop).toBe(0);
     expect(el('#turnLogBody [data-request-id="t5-9"]')).not.toBeNull();
   });
 

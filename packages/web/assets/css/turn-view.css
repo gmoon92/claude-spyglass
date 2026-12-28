@@ -1181,7 +1181,7 @@
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--line);
 }
-.turn-list .turn:first-child { border-top: 0; }
+.turn-list .turn:first-child, .turn-list .scroll-lock-banner + .turn { border-top: 0; }
 .turn-list:has(> .turn--skeleton) { overflow: hidden; }
 .turn-list .turn.is-selected {
   background: var(--l3-raised);

@@ -569,6 +569,7 @@
   "html.timeline-meta.volume-group-label": "累積 · 保存分すべて",
   "html.timeline-meta.volume-group-label-period": "累積 · {{period}}",
   "html.update-modal.copy": "コピー",
+  "infra.new-requests-above": "新しいリクエスト {{count}}件 — クリックで先頭へ",
   "infra.new-requests-banner": "表の上にマウスがあるため一時停止中 · 新しいリクエスト {{count}}件 — クリックで表示",
   "left-panel.all-sessions": "すべてのプロジェクト · {{count}}件",
   "left-panel.global-row-label": "全体",

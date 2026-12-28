@@ -36,6 +36,7 @@
   "session-detail.turn-list.miss-pending": "판정 전",
   "session-detail.turn-list.miss-pending-tip": "이 턴은 규칙 놓침을 아직 판정하지 않았습니다. 판정 전은 놓침이 없다는 뜻이 아닙니다.",
   "session-detail.turn-list.miss-tip": "규칙상 {{doc}} 을(를) 쓸 자리였는데 직접 처리했습니다. 누르면 문서 건강으로 갑니다.",
+  "session-detail.turn-list.new-turns": "새 턴 {{count}}개 — 클릭하면 최신 턴으로",
   "session-detail.turn-list.no-input": "입력 기록 없음",
   "session-detail.turn-list.prologue": "첫 입력 전 도구 {{count}}",
   "session-detail.turn-list.prologue-show": "보기",

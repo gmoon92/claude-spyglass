@@ -39,6 +39,7 @@
   "session-detail.turn-list.miss-pending": "Not judged yet",
   "session-detail.turn-list.miss-pending-tip": "Rule misses have not been judged for this turn yet. Not judged does not mean nothing was missed.",
   "session-detail.turn-list.miss-tip": "By its rules, {{doc}} should have been used here, but the work was done by hand. Click to open Doc health.",
+  "session-detail.turn-list.new-turns": "{{count}} new turn(s) — click to go to the latest",
   "session-detail.turn-list.no-input": "No input recorded",
   "session-detail.turn-list.prologue": "Tools before first input: {{count}}",
   "session-detail.turn-list.prologue-show": "View",

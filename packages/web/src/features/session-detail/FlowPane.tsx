@@ -36,6 +36,7 @@ import { FlowTools, PrologueLine } from './FlowTools';
 import { SystemReminderChip } from './SystemReminderChip';
 import { installChipDelegation, type ChipJumpRefs } from './chip-jump';
 import { ReadingPlace } from '../../lib/reading-place';
+import { NewRowsBanner } from '../../components/NewRowsBanner';
 import { useKeepActiveTurnVisible } from './spine-visibility';
 import { useTurnFailures } from '../../lib/turn-failures-api';
 import { useTurnMisses } from './use-turn-misses';
@@ -73,6 +74,9 @@ interface FlowPaneProps {
   spikeSamples?: number[];
   /** 비활성 마커 클릭 → 활성 턴 전환 위임(원본 main.js:803-804 toggleTurn). */
   onMarkerClick?: (turnId: string) => void;
+  /** 내려 읽기 시작한 뒤에 온 턴 수(useSessionDetail)와, 알림을 눌러 최신 턴으로 가는 일. */
+  newTurns?: number;
+  onShowLatestTurn?: () => void;
   /** 칩 점프 탐색 ref 스코프(DetailView 제공) — 전역 DOM 조회 대체. */
   chipRefs: ChipJumpRefs;
 }
@@ -132,6 +136,8 @@ export function FlowPane({
   agentSpike = null,
   spikeSamples = [],
   onMarkerClick,
+  newTurns = 0,
+  onShowLatestTurn,
   chipRefs,
 }: FlowPaneProps): ReactElement {
   const { t } = useTranslation();
@@ -176,6 +182,13 @@ export function FlowPane({
           {old ? <AsOf view={turnsView(sessionId)} /> : null}
         </FlowTools>
         <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={!rowsReady || undefined}>
+          {onShowLatestTurn ? (
+            <NewRowsBanner
+              as="li"
+              text={newTurns > 0 ? t('session:session-detail.turn-list.new-turns', { count: newTurns }) : null}
+              onClick={onShowLatestTurn}
+            />
+          ) : null}
           {rowsReady ? null : <TurnListSkeleton />}
           <TurnList
             turns={rowsReady ? turns : NO_ROWS}

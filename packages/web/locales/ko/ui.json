@@ -569,6 +569,7 @@
   "html.timeline-meta.volume-group-label": "누적 · 보관 기록 전체",
   "html.timeline-meta.volume-group-label-period": "누적 · {{period}}",
   "html.update-modal.copy": "복사",
+  "infra.new-requests-above": "새 요청 {{count}}개 — 클릭하면 맨 위로",
   "infra.new-requests-banner": "표 위에 마우스가 있어 목록을 멈춰 두었습니다 · 새 요청 {{count}}개 — 클릭하면 표시",
   "left-panel.all-sessions": "모든 프로젝트 · {{count}}개",
   "left-panel.global-row-label": "전체",

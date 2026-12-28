@@ -10,7 +10,7 @@
 import { useCallback, useRef, type RefObject, type UIEvent } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { useScreen, useWhenHidden } from '../../lib/screen-visible';
-import { isReading, markRows, settleRows, type RowMarks } from '../../lib/reading-place';
+import { isReading, markRows, settleRows, type ReadSince, type RowMarks } from '../../lib/reading-place';
 
 /** 상자 안에서 스스로 스크롤하는 칸. 턴 목록은 고른 턴이 보이게 스스로 맞추므로 세션이 바뀔 때 건드리지 않는다. */
 const TURN_LIST = '.turn-list';
@@ -28,18 +28,22 @@ interface Places {
   marks: Map<string, RowMarks>;
   /** 요청 표에서 읽던 자리 아래로 남은 행 수(SessionRequests). 아직 읽지 않았으면 null. */
   requestsBelow: number | null;
+  /** 요청 표를 내려 읽기 시작할 때의 맨 위 행 — 다른 탭에 있는 동안 온 요청도 센다. */
+  requests: { since: ReadSince | null };
 }
 
 export interface TabScroll {
   boxProps: { ref: RefObject<HTMLDivElement>; onScrollCapture: (e: UIEvent<HTMLDivElement>) => void };
   places: Places;
+  /** 흐름 탭의 목록과 표를 맨 위로 올린다. */
+  flowToTop: () => void;
 }
 
 /** @param onReadFlow 흐름 탭의 목록이나 표를 내려 읽는 중인가(스크롤할 때마다). 바뀌지 않는 함수여야 한다. */
 export function useTabScroll(sessionId: string, tab: string, onReadFlow: (reading: boolean) => void = noop): TabScroll {
   const boxRef = useRef<HTMLDivElement>(null);
   const placesRef = useRef<Places | null>(null);
-  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), marks: new Map(), requestsBelow: null };
+  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), marks: new Map(), requestsBelow: null, requests: { since: null } };
   const places = placesRef.current;
   const shownRef = useRef(sessionId);
 
@@ -94,5 +98,12 @@ export function useTabScroll(sessionId: string, tab: string, onReadFlow: (readin
     if (tab === 'log') onReadFlow(FLOW.some((s) => isReading(places.tops.get(`log ${s}`) ?? 0)));
   }, [places, tab, remember, onReadFlow]);
 
-  return { boxProps: { ref: boxRef, onScrollCapture }, places };
+  const flowToTop = useCallback(() => {
+    for (const name of FLOW) {
+      const el = boxRef.current?.querySelector(name);
+      if (el) el.scrollTop = 0;
+    }
+  }, []);
+
+  return { boxProps: { ref: boxRef, onScrollCapture }, places, flowToTop };
 }

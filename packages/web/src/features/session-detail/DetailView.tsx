@@ -144,6 +144,9 @@ interface DetailViewProps {
   anomalyFlags?: Map<string, Set<string>> | null;
   /** 비활성 마커 클릭 → 활성 턴 전환(원본 main.js:803-804 toggleTurn). FlowPane 으로 위임. */
   onMarkerClick?: (turnId: string) => void;
+  /** 내려 읽기 시작한 뒤에 온 턴 수(useSessionDetail)와, 알림을 눌러 최신 턴으로 가는 일. */
+  newTurns?: number;
+  onShowLatestTurn?: () => void;
 }
 
 /**
@@ -166,6 +169,8 @@ export function DetailView({
   spikeSamples = [],
   anomalyFlags = null,
   onMarkerClick,
+  newTurns = 0,
+  onShowLatestTurn,
 }: DetailViewProps): ReactElement {
   const sessionTotalTokens = totalTokens ?? 0;
   const resolvedActiveTurn =
@@ -191,6 +196,8 @@ export function DetailView({
       agentSpike={agentSpike}
       spikeSamples={spikeSamples}
       onMarkerClick={onMarkerClick}
+      newTurns={newTurns}
+      onShowLatestTurn={onShowLatestTurn}
       chipRefs={chipRefs}
     />
   );

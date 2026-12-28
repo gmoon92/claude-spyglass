@@ -19,7 +19,8 @@ import { FilterBar } from '../../components/FilterBar';
 import { RequestTableHead } from '../../components/render/RequestTableHead';
 import { RequestRow } from '../../components/render/RequestRow';
 import { useColResize } from '../../components/use-col-resize';
-import { ReadingPlace } from '../../lib/reading-place';
+import { ReadingPlace, useUnseenRows, type ReadSince } from '../../lib/reading-place';
+import { NewRowsBanner } from '../../components/NewRowsBanner';
 import { computeDetailFilterResult } from './filter-result';
 import { Skeleton } from '../../components/Skeleton';
 import { LOG_TABLE_COLS } from './log-table-cols';
@@ -77,21 +78,22 @@ interface SessionRequestsProps {
   turns: TurnLike[];
   prologue: ReqLike[];
   loading: boolean;
-  /** 읽던 자리 아래로 남은 행 수를 적어 두는 곳 — 탭을 다시 열면 거기까지는 처음부터 그려야 스크롤 자리가 맞는다.
+  /** 읽던 자리 아래로 남은 행 수와 읽기 시작한 행을 적어 두는 곳 — 탭을 다시 열면 거기까지는 처음부터 그려야 스크롤 자리가 맞는다.
    *  위에서 세지 않는다. 다른 탭에 있는 동안 위에 더해진 행만큼 모자라게 된다. */
-  place?: { requestsBelow: number | null };
+  place?: { requestsBelow: number | null; requests: { since: ReadSince | null } };
 }
 
 export function SessionRequests({ turns, prologue, loading, place }: SessionRequestsProps): ReactElement {
   const { t } = useTranslation();
   const filter = useAppStore((s) => s.detailFilter);
   const setFilter = useAppStore((s) => s.setDetailFilter);
+  const boxRef = useRef<HTMLDivElement>(null);
   const all = useMemo(() => flattenSessionRequests(turns, prologue), [turns, prologue]);
   const rows = useMemo(
     () => computeDetailFilterResult({ requests: all as never, turns: turns as never, filter }).flatFiltered as ReqLike[],
     [all, turns, filter],
   );
-  const boxRef = useRef<HTMLDivElement>(null);
+  const unseen = useUnseenRows(boxRef, rows, filter, place?.requests);
   const tableRef = useRef<HTMLTableElement | null>(null);
   const [drawn, setDrawn] = useState(() => place?.requestsBelow == null ? FIRST_ROWS : Math.max(FIRST_ROWS, rows.length - place.requestsBelow));
   const [drawnOf, setDrawnOf] = useState({ filter, count: rows.length });
@@ -135,6 +137,10 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
         </span>
       </div>
       <div className="session-requests-body" ref={boxRef} onScroll={onScroll}>
+        <NewRowsBanner
+          text={unseen.count > 0 ? t('ui:infra.new-requests-above', { count: unseen.count }) : null}
+          onClick={() => { if (boxRef.current) boxRef.current.scrollTop = 0; }}
+        />
         <table ref={tableRef} className="session-requests-table">
           <colgroup>
             {LOG_TABLE_COLS.map((w, i) => (

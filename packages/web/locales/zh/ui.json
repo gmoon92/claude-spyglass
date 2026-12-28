@@ -569,6 +569,7 @@
   "html.timeline-meta.volume-group-label": "累计 · 全部已保存",
   "html.timeline-meta.volume-group-label-period": "累计 · {{period}}",
   "html.update-modal.copy": "复制",
+  "infra.new-requests-above": "新增 {{count}} 条请求 — 点击回到顶部",
   "infra.new-requests-banner": "鼠标位于表格上方，列表已暂停 · 新增 {{count}} 条请求 — 点击显示",
   "left-panel.all-sessions": "所有项目 · {{count}} 个",
   "left-panel.global-row-label": "全部",

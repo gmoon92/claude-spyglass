@@ -12,8 +12,8 @@
  *
  * 호출 흐름: 목록을 그리는 컴포넌트 → <ReadingPlace box rowsIn resetKey/>. 상세 탭을 다녀올 때는 use-tab-scroll 이 markRows·settleRows 를 쓴다.
  */
-import { Component, type RefObject } from 'react';
-import { ScreenContext } from './screen-visible';
+import { Component, useRef, useState, type RefObject } from 'react';
+import { ScreenContext, useScreenEffect } from './screen-visible';
 
 /** 보이던 행 하나 — top 은 상자 위끝에서의 거리. */
 interface RowMark {
@@ -124,4 +124,37 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
   }
 
   render(): null { return null; }
+}
+
+/** 내려 읽기 시작할 때 맨 위에 있던 행. */
+export interface ReadSince {
+  resetKey: string;
+  head: string;
+}
+
+/**
+ * 내려 읽는 동안 위에 더해진 행 수. 맨 위로 돌아오면 0 이다.
+ * @param keep 부품이 떼어졌다 다시 붙어도(상세 탭) 이어서 셀 때 적어 두는 곳.
+ */
+export function useUnseenRows(
+  box: RefObject<HTMLElement | null>, rows: ReadonlyArray<{ id?: unknown }>, resetKey: string, keep?: { since: ReadSince | null },
+): { reading: boolean; count: number } {
+  const [since, setSince] = useState<ReadSince | null>(keep?.since ?? null);
+  const head = useRef('');
+  head.current = String(rows[0]?.id ?? '');
+  useScreenEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const look = (): void => setSince((cur) => {
+      const next = !isReading(el.scrollTop) ? null : cur?.resetKey === resetKey ? cur : { resetKey, head: head.current };
+      if (keep) keep.since = next;
+      return next;
+    });
+    look();
+    el.addEventListener('scroll', look, { passive: true });
+    return () => el.removeEventListener('scroll', look);
+  }, [box, resetKey, keep]);
+  if (!since || since.resetKey !== resetKey) return { reading: false, count: 0 };
+  const at = since.head ? rows.findIndex((r) => String(r.id) === since.head) : 0;
+  return { reading: true, count: at < 0 ? rows.length : at }; // 그 행이 뒤에서 잘려 나갔으면 지금 있는 행이 모두 새것이다
 }

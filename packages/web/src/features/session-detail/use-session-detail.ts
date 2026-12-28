@@ -40,6 +40,8 @@ export interface UseSessionDetailResult {
   setActiveTurnId: (turnId: string | null) => void;
   /** 흐름 탭을 내려 읽는 중(true)이면 새 턴이 와도 보던 턴에 머문다. */
   holdTurn: (reading: boolean) => void;
+  /** 내려 읽기 시작한 뒤에 온 턴 수. 읽는 중이 아니면 0. */
+  newTurns: number;
   /** 활성 턴 객체(turns 에서 activeTurnId 로 탐색). */
   activeTurn: TurnRow | null;
   /** 활성 턴 신규 reminder 본문(computeNewRemindersByTurn). */
@@ -162,7 +164,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   // 명시 활성 턴(사용자 칩/마커 클릭). null 이면 최신 턴 자동 폴백(resolveActiveTurnId).
   const [explicitTurnId, setExplicitTurnId] = useState<string | null>(null);
   // 흐름 탭을 내려 읽는 동안 머무는 턴(holdTurn).
-  const [readingAt, setReadingAt] = useState<{ sessionId: string; turnId: string } | null>(null);
+  const [readingAt, setReadingAt] = useState<{ sessionId: string; turnId: string; latest: number } | null>(null);
 
   const feed = useSSEStore((s) => s.feed);
   // SSE 재연결 신호(ops #14) — 끊긴 동안의 턴을 다시 읽는다(아래 라이브 재fetch 의존성).
@@ -235,12 +237,14 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   //   흐름 탭을 내려 읽는 동안은 그때 보던 턴에 머문다 — 새 턴이 와도 읽던 표가 통째로 바뀌지 않는다. 맨 위로 올라오면 다시 최신 턴이다.
   const heldTurnId = readingAt && readingAt.sessionId === sessionId ? readingAt.turnId : null;
   const activeTurnId = useMemo(() => resolveActiveTurnId(turns, explicitTurnId ?? heldTurnId), [turns, explicitTurnId, heldTurnId]);
-  const shownRef = useRef({ sessionId, activeTurnId });
-  shownRef.current = { sessionId, activeTurnId };
+  const latest = useMemo(() => turns.reduce((max, turn) => Math.max(max, turn.turn_index), 0), [turns]);
+  const newTurns = readingAt && readingAt.sessionId === sessionId ? turns.filter((turn) => turn.turn_index > readingAt.latest).length : 0;
+  const shownRef = useRef({ sessionId, activeTurnId, latest });
+  shownRef.current = { sessionId, activeTurnId, latest };
   const holdTurn = useCallback((reading: boolean) => setReadingAt((cur) => {
-    const { sessionId: id, activeTurnId: turnId } = shownRef.current;
+    const { sessionId: id, activeTurnId: turnId, latest: seen } = shownRef.current;
     if (!reading) return null;
-    return cur?.sessionId === id || !id || !turnId ? cur : { sessionId: id, turnId };
+    return cur?.sessionId === id || !id || !turnId ? cur : { sessionId: id, turnId, latest: seen };
   }), []);
 
   const activeTurn = useMemo(
@@ -302,6 +306,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     activeTurnId,
     setActiveTurnId: setExplicitTurnId,
     holdTurn,
+    newTurns,
     activeTurn,
     activeReminders,
     agentSpike,

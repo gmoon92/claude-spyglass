@@ -36,6 +36,7 @@
   "session-detail.turn-list.miss-pending": "判定前",
   "session-detail.turn-list.miss-pending-tip": "このターンはルールの見逃しをまだ判定していません。判定前は見逃しがないという意味ではありません。",
   "session-detail.turn-list.miss-tip": "ルール上 {{doc}} を使う場面でしたが、手作業で処理しました。クリックするとドキュメントの状態に移動します。",
+  "session-detail.turn-list.new-turns": "新しいターン {{count}}件 — クリックで最新のターンへ",
   "session-detail.turn-list.no-input": "入力の記録なし",
   "session-detail.turn-list.prologue": "最初の入力前のツール {{count}}",
   "session-detail.turn-list.prologue-show": "表示",
