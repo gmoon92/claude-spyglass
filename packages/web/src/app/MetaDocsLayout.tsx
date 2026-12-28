@@ -79,7 +79,8 @@ import { readView, useKept, viewKey } from '../stores/view-store';
 import { rangeKey, rangeToParams } from './compute-range';
 import { fetchMetaDocs } from '../api/fetchers';
 import { useLivePace } from '../lib/live-pace';
-import { readRereadingStale } from '../lib/reread-stale';
+import { latestRead } from '../lib/latest-read';
+import { readRereadingStale, type AnswerNote } from '../lib/reread-stale';
 import { DateRangeDropdown } from '../components/DateRangeDropdown';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { LangSwitcher } from '../components/LangSwitcher';
@@ -405,11 +406,21 @@ export function MetaDocsLayout(): ReactElement {
   }, [beginRead, selectedProject, refreshKey, activeRange, includeDeleted, rowsView, allView, putRows, putAll]);
 
   // 에이전트 실제 모델(F4) — 카탈로그와 같은 프로젝트·기간·동기화 시점으로 조회. 칩은 보조 정보라 실패는 조용히 숨긴다.
+  //   답이 오기 전에 떠나도 그 답은 받아 둔다(lib/latest-read). 다시 읽기는 보일 때만 한다.
   useScreenEffect(() => {
     const ctrl = new AbortController();
     const range = rangeToParams(activeRange);
     void readRereadingStale(
-      (onNote) => fetchSubagentModels({ project: selectedProject, from: range.from, to: range.to, signal: ctrl.signal, onNote }),
+      async (onNote) => {
+        const read = await latestRead('subagents', `${agentsView}#${refreshKey}`, async (signal) => {
+          let note: AnswerNote | undefined;
+          const list = await fetchSubagentModels({ project: selectedProject, from: range.from, to: range.to, signal, onNote: (n) => { note = n; } });
+          if (list.length > 0) putAgents(list);
+          return { list, note };
+        });
+        if (read?.note) onNote(read.note);
+        return read?.list ?? [];
+      },
       (list) => {
         if (list.length > 0 || !readView(agentsView)) putAgents(list); // 실패도 빈 배열로 온다 — 보던 것을 지우지 않는다
       },

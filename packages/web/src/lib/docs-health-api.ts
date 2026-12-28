@@ -23,6 +23,7 @@
 import { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from '../../../types/src/docs-health';
 import { unpackHealthDocs, type PackedDocs } from '../../../types/src/packed-strings';
 import { putView, readView, viewKey } from '../stores/view-store';
+import { latestRead } from './latest-read';
 import { sharedRead } from './shared-read';
 import { useCallback, useState } from 'react';
 import { useScreenEffect } from './screen-visible';
@@ -547,7 +548,8 @@ export interface DocsHealthState {
 
 /**
  * 문서 건강 읽기 훅 — 기간·프로젝트가 바뀌면 이전 값을 버리고 다시 읽는다(다른 기간 숫자가 섞이지 않게).
- * 쿼리는 값으로 비교한다(매 렌더 새 객체를 넘겨도 다시 읽지 않는다). 겹친 요청은 앞의 것을 취소한다.
+ * 쿼리는 값으로 비교한다(매 렌더 새 객체를 넘겨도 다시 읽지 않는다). 조건이 바뀌면 앞의 요청을 끊는다.
+ * 답이 오기 전에 화면을 떠나면 그 답은 받아 두고(lib/latest-read), 다시 묻기는 하지 않는다.
  * 서버가 같은 매개변수를 5분 캐시하므로 주기 재조회는 두지 않는다.
  * 서버가 계산 중(202)이면 계산 중을 유지하며 retry_after_ms 마다 다시 읽고, 지난 값(stale)이면 값을 보이며 다시 읽는다.
  * 계산 중이 COMPUTING_GIVE_UP_MS 를 넘으면 읽지 못함, 지난 값은 그때 다시 읽기만 멈춘다.
@@ -581,12 +583,13 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
         ? { ...prev, refreshing: true, failed: false }
         : initial(key),
     );
-    const ctrl = new AbortController();
+    let here = true;
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const read = (): void => {
-      void readDocsHealth({ from, to, project }, ctrl.signal).then((r) => {
-        if (ctrl.signal.aborted) return;
+      void latestRead('docs-health', view, (signal) => readDocsHealth({ from, to, project }, signal)).then((r) => {
+        if (r?.kind === 'ready') putView(view, r.data);
+        if (!here) return;
         const overdue = Date.now() - started >= COMPUTING_GIVE_UP_MS;
         if (r?.kind === 'computing') {
           if (overdue) {
@@ -601,7 +604,6 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
         }
         if (r?.kind === 'ready') {
           const again = r.stale && !overdue;
-          putView(view, r.data);
           setState({ key, status: 'ready', data: r.data, refreshing: again });
           if (again) timer = setTimeout(read, r.retryAfterMs);
           return;
@@ -613,14 +615,14 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
       });
     };
     read();
-    return () => { ctrl.abort(); if (timer !== undefined) clearTimeout(timer); };
+    return () => { here = false; if (timer !== undefined) clearTimeout(timer); };
     // key 는 from·to·project 에서 나온다 — 셋이 같으면 다시 읽지 않는다.
   }, [key, nonce]);
 
   const refresh = useCallback(() => setNonce((n) => n + 1), []);
-  // 쿼리가 막 바뀐 렌더(effect 전)에도 이전 기간·프로젝트 값을 보이지 않는다.
-  if (state.key !== key) {
-    const cached = lastOf(view);
+  // 쿼리가 막 바뀐 렌더(effect 전)에도 이전 기간·프로젝트 값을 보이지 않는다. 숨은 동안 온 첫 값은 다시 보이는 첫 그림부터 보인다.
+  const cached = state.key !== key || state.data === null ? lastOf(view) : undefined;
+  if (state.key !== key || cached) {
     return cached ? { status: 'ready', data: cached, refreshing: true, view, refresh } : { status: 'loading', data: null, refreshing: false, view, refresh };
   }
   return { status: state.status, data: state.data, refreshing: state.refreshing, failed: state.failed, view, refresh };

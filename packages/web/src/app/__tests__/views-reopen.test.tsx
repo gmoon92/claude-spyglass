@@ -4,8 +4,9 @@
  * 서버가 멈춘 상태(영영 답하지 않는 fetch)로 다시 열어, 첫 그림에 지난 값이 있는지 본다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { useSessionDetail, type UseSessionDetailResult } from '../../features/session-detail/use-session-detail';
 import { useProjectSessions } from '../../features/browse/project-sessions';
 import { useSessionBatch } from '../../features/browse/use-session-batch';
@@ -15,6 +16,8 @@ import { useSessionSummary } from '../../lib/session-summary-api';
 import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 import { useViewStore } from '../../stores/view-store';
 import type { ActiveRange } from '../../stores/app-store';
+import { KeepScreens } from '../KeepScreens';
+import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useProjects } from '../browse/use-projects';
 import { useFeedSeed } from '../browse/use-feed-seed';
 import { useSessionsSeed } from '../browse/use-sessions-seed';
@@ -166,6 +169,53 @@ describe('답이 오기 전에 떠난 목록', () => {
     await answers[0]!.send([{ id: 'p-1' }]);
     await show(mine);
     expect(seen[0]).toMatchObject({ loading: false, rows: [{ id: 'p-1' }] });
+  });
+
+  it('프로젝트 목록 — 세션 화면이 받던 것을 문서 건강이 이어 쓰고, 떠난 뒤 온 실패는 「없음」으로 보이지 않는다', async () => {
+    const projects = () => useProjects(null, 1);
+    await show(projects);
+    leave();
+    await show(projects);
+    expect(answers).toHaveLength(1);
+    leave();
+    await answers[0]!.send([]);
+    await show(projects);
+    expect(seen[0]).toMatchObject({ projectsLoading: true });
+    leave();
+    await answers[1]!.send([{ project_name: 'p' }]);
+    await show(projects);
+    expect(seen[0]).toMatchObject({ projectsLoading: false, projects: [{ project_name: 'p' }] });
+  });
+
+  it('문서 표의 실제 모델 — 떠난 뒤 온 답을 받아 둔다', async () => {
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/docs']}><MetaDocsLayout /></MemoryRouter>); });
+    leave();
+    const models = answers.filter((a) => a.url.includes('/api/stats/subagents'));
+    expect(models.map((a) => a.signal.aborted)).toEqual([false]);
+    const rows = [{ agent_type: 'dev', model: 'm', runs: 1 }];
+    await models[0]!.send(rows);
+    const kept = [...useViewStore.getState().views].filter(([key]) => key.includes('subagents')).map(([, v]) => v.value);
+    expect(kept).toEqual([rows]);
+  });
+
+  it('문서 건강 — 숨은 동안 온 답이 다시 보이는 첫 그림부터 보이고, 숨은 동안 다시 묻지 않는다', async () => {
+    let go!: NavigateFunction;
+    function Docs(): null { seen.push(useDocsHealth({ from: 1, to: 2 }, 'left').status); return null; }
+    const SCREENS = [['docs', <Docs />], ['other', null]] as const;
+    function Two(): ReactElement {
+      go = useNavigate();
+      const location = useLocation();
+      return <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'docs'} location={location} fallback={null} />;
+    }
+    seen = [];
+    await act(async () => { root.render(<MemoryRouter><Two /></MemoryRouter>); });
+    expect(last()).toBe('loading');
+    await act(async () => { go('/other'); });
+    await answers[0]!.send({ range: { from: 1, to: 2 }, rules: [], rule_hits: [], rule_summary: {} });
+    expect(answers).toHaveLength(1);
+    seen = [];
+    await act(async () => { go('/'); });
+    expect(new Set(seen)).toEqual(new Set(['ready']));
   });
 
   it('새 세션을 알리는 신호로 다시 읽다 실패해도 보던 목록을 지우지 않는다', async () => {
