@@ -1235,7 +1235,8 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-cell { display: grid; gap: 2px; padding: var(--space-3); border-right: 1px solid var(--border); }
 .dh-cell:last-child { border-right: 0; }
 .dh-cell-label { color: var(--text-3); font-size: 12px; }
-.dh-cell .dh-num { font-size: 22px; line-height: 1.1; }
+/* 높이를 정해 둔다 — 스켈레톤의 빈칸 글자가 숫자보다 2px 높아, 값이 오면 아래가 당겨졌다. */
+.dh-cell .dh-num { height: 1.1em; font-size: 22px; line-height: 1.1; }
 .dh-cell-alert .dh-num { color: var(--warn); }
 /* 기준 줄은 늘 한 줄이다 — 답이 와야 아는 프로젝트 이름이 여러 줄로 접히면 아래 목록이 밀린다. 길면 규칙 범위부터 줄이고, 전체는 툴팁. */
 .dh-basis { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; }
