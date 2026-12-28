@@ -29,6 +29,7 @@ import { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeBlob } from '../payload-codec';
+import { releaseArtifactRefs } from '../artifacts/release-refs';
 import { readIndexes } from '../queries/session/read-ahead';
 import { firstStepSize, nextStepSize } from '../runtime/lock-step';
 import type { FileArchiveStore } from './archive-store';
@@ -143,13 +144,7 @@ export function archiveProxyBodies(
       insertArchiveIndexRows(db, index);
       const mark = db.query(`UPDATE proxy_requests SET payload_manifest_algo = '${MANIFEST_ARCHIVED}' WHERE id = ?`);
       for (const r of rows) mark.run(r.id);
-      const dec = db.query('UPDATE artifacts SET ref_count = ref_count - ? WHERE id = ?');
-      for (const [id, n] of refs) dec.run(n, id);
-      const freed = db.run(
-        `DELETE FROM artifacts WHERE ref_count <= 0 AND id IN (SELECT value FROM json_each(?))`,
-        [JSON.stringify([...refs.keys()])],
-      );
-      result.chunksFreed += Number(freed.changes ?? 0);
+      result.chunksFreed += releaseArtifactRefs(db, refs);
     })();
     batchSize = nextStepSize(batchSize, performance.now() - started, BATCH_MAX);
     result.requests += rows.length;

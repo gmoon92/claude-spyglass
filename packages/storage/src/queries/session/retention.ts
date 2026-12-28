@@ -12,6 +12,7 @@ import { deleteExpiredArchive, FileArchiveStore, getArchiveDir, type ArchiveStor
 import { getSummaryRetentionDays } from '../../runtime/retention';
 import { settleToolHours } from '../request/tool-hours';
 import { forgetCallsBefore } from '../usage/api-calls';
+import { releaseArtifactRefs } from '../../artifacts/release-refs';
 import { readAhead } from './read-ahead';
 
 /**
@@ -169,7 +170,7 @@ export function deleteOldData(db: Database, beforeTimestamp: number, options: De
 }
 
 /**
- * 지울 proxy_requests 가 참조하던 artifact 의 ref_count 를 참조 개수만큼 정확히 차감한다(deleteOldData 1b).
+ * 지울 proxy_requests 가 참조하던 artifact 의 ref_count 를 참조 개수만큼 정확히 차감하고, 0 이 되는 조각은 지운다(deleteOldData 1b).
  * 참조는 두 곳 — payload_manifest(조각 id 목록, Migration 074)와 system_reminder_ref(Migration 075).
  * 공유 조각(살아있는 다른 요청도 참조)은 이 차감으로도 ref_count>0 을 유지해 보존된다.
  * 반드시 그 행들을 지우기 **전에** 부른다(지울 행을 읽어야 한다).
@@ -177,13 +178,8 @@ export function deleteOldData(db: Database, beforeTimestamp: number, options: De
  * @param where 지울 행을 고르는 조건(proxy_requests 별칭 p). 두 번 쓰이므로 params 도 두 번 묶는다.
  */
 function releaseProxyArtifacts(db: Database, where: string, params: unknown[]): void {
-  db.run(
-    `UPDATE artifacts
-        SET ref_count = ref_count - g.n
-       FROM (${proxyArtifactRefsSql(where)}) g
-      WHERE artifacts.id = g.id`,
-    [...params, ...params] as never,
-  );
+  const refs = db.query(proxyArtifactRefsSql(where)).values(...([...params, ...params] as never[])) as Array<[number, number]>;
+  releaseArtifactRefs(db, refs);
 }
 
 /**
