@@ -7,6 +7,8 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { SessionDetailHead } from '../SessionDetailHead';
 import { parseSessionSummary } from '../../../lib/session-summary-api';
 
@@ -62,5 +64,24 @@ describe('사실 줄 사용량 — /summary usage_weight(D3)', () => {
   it('호출이 없어 0 이면 0 으로 보인다(—가 아니다)', () => {
     const fact = usageFact(summary({ usage_weight: 0 }));
     expect(fact).not.toContain('fact-none');
+  });
+});
+
+describe('긴 세션 제목 — 상세 카드를 넓히지 않는다', () => {
+  const long = 'abcdefghij'.repeat(16);
+
+  it('제목은 말줄임 대상 안에 전부 담긴다', () => {
+    const html = renderToStaticMarkup(
+      <SessionDetailHead sessionId="s1-aaaa-bbbb" title={{ state: 'text', text: long }} alias={{ session: null, project: null }}
+        projectName="alpha" liveState="ended" turnCount={3} facts={null} onBack={() => {}} onShowRequests={() => {}} />,
+    );
+    expect(html).toMatch(new RegExp(`<h2 class="session-title"><[^>]*detail-session-title[^>]*>[^<]*${long}`));
+  });
+
+  // jsdom 은 배치를 재지 않는다 — 열 폭을 카드에 묶는 규칙을 본다(없으면 nowrap 제목의 폭이 열을 넓힌다).
+  it('차트 카드의 열은 카드 폭을 넘지 않는다', () => {
+    const css = readFileSync(join(__dirname, '../../../../assets/css/default-view.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const block = /\.view-section#chartSection \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\)/);
   });
 });
