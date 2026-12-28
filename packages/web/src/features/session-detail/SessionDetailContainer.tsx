@@ -53,7 +53,7 @@ import { llmBodyView, useLlmInput, useSystemPromptLibrary, useSysLibDetail } fro
 import { SessionRequests } from './SessionRequests';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useBeforePaint } from '../../hooks/use-before-paint';
-import { useWhenHidden } from '../../lib/screen-visible';
+import { BeforeHide, useWhenHidden } from '../../lib/screen-visible';
 import { useTabScroll } from './use-tab-scroll';
 import { useKept, viewKey } from '../../stores/view-store';
 
@@ -403,6 +403,7 @@ export function SessionDetailContainer({
         </div>
       </div>
       {renderBody()}
+      <BeforeHide run={tabScroll.beforeHide} />
     </Fragment>
   );
 }

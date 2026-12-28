@@ -5,11 +5,11 @@
  * 탭을 다시 열면 그리기 전에 되돌린다. 세션이 바뀌면 적어 둔 것을 버리고 맨 위에서 시작한다.
  * 원본 탭의 대화는 넣지 않는다 — 열 때마다 최신 말로 내려가는 것이 규칙이다(ChatRoom).
  *
- * 호출 흐름: SessionDetailContainer → useTabScroll(세션, 탭) → 상자에 boxProps, 요청 표에 requestRows.
+ * 호출 흐름: SessionDetailContainer → useTabScroll(세션, 탭) → 상자에 boxProps, <BeforeHide> 에 beforeHide, 요청 표에 places.
  */
 import { useCallback, useRef, type RefObject, type UIEvent } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
-import { useScreen, useWhenHidden } from '../../lib/screen-visible';
+import { useScreen } from '../../lib/screen-visible';
 import { isReading, markRows, settleRows, type ReadSince, type RowMarks } from '../../lib/reading-place';
 
 /** 상자 안에서 스스로 스크롤하는 칸. 턴 목록은 고른 턴이 보이게 스스로 맞추므로 세션이 바뀔 때 건드리지 않는다. */
@@ -35,6 +35,8 @@ interface Places {
 export interface TabScroll {
   boxProps: { ref: RefObject<HTMLDivElement>; onScrollCapture: (e: UIEvent<HTMLDivElement>) => void };
   places: Places;
+  /** 화면이 숨기 직전에 자리를 다시 적는다 — <BeforeHide run> 에 준다. */
+  beforeHide: () => void;
   /** 흐름 탭의 목록과 표를 맨 위로 올린다. */
   flowToTop: () => void;
   /** 흐름 탭을 떠나기 전에 턴 목록에서 보이던 턴. */
@@ -81,15 +83,15 @@ export function useTabScroll(sessionId: string, tab: string, onReadFlow: (readin
   const { visible } = useScreen();
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  // 화면이 숨기 직전에 다시 적는다 — 마지막 스크롤 뒤에 펼친 행이 있으면 그때 적은 자리는 옛것이다.
-  useWhenHidden(() => {
+  // 마지막 스크롤 뒤에 펼친 행이 있으면 그때 적은 자리는 옛것이다.
+  const beforeHide = useCallback(() => {
     const box = boxRef.current;
     if (!box) return;
     for (const name of ['', ...INNER]) {
       const el = name ? box.querySelector<HTMLElement>(name) : box;
       if (el) remember(el, name);
     }
-  });
+  }, [remember]);
 
   const onScrollCapture = useCallback((e: UIEvent<HTMLDivElement>) => {
     if (!visibleRef.current) return; // 숨은 뒤에 늦게 온 스크롤은 0 을 적는다
@@ -109,5 +111,5 @@ export function useTabScroll(sessionId: string, tab: string, onReadFlow: (readin
 
   const seenTurns = useCallback(() => (places.marks.get(`log ${TURN_LIST}`) ?? []).map((m) => m.key), [places]);
 
-  return { boxProps: { ref: boxRef, onScrollCapture }, places, flowToTop, seenTurns };
+  return { boxProps: { ref: boxRef, onScrollCapture }, places, beforeHide, flowToTop, seenTurns };
 }

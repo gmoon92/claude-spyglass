@@ -6,7 +6,7 @@
  *
  * 호출 흐름: KeepScreens 가 ScreenContext 로 알린다 → 화면 안의 훅이 useScreenEffect·useWhenHidden 으로 받는다.
  */
-import { createContext, useContext, useEffect, type DependencyList, type EffectCallback } from 'react';
+import { Component, createContext, useContext, useEffect, type DependencyList, type EffectCallback } from 'react';
 import { useBeforePaint } from '../hooks/use-before-paint';
 
 export interface ScreenState {
@@ -32,4 +32,27 @@ export function useScreenEffect(effect: EffectCallback, deps: DependencyList): v
 export function useWhenHidden(run: () => void): void {
   const { visible } = useScreen();
   useBeforePaint(() => { if (!visible) run(); }, [visible]);
+}
+
+/**
+ * 화면이 숨을 때, DOM 이 바뀌기 전에 한 번 부른다 — 크기와 자리를 재는 데 쓴다.
+ * useWhenHidden 은 새 화면의 틀로 폭이 바뀐 뒤라, 거기서 재면 숨을 화면을 틀린 폭으로 통째로 한 번 더 배치한다.
+ * 바뀌기 전에 도는 것은 class 의 getSnapshotBeforeUpdate 뿐이다.
+ */
+export class BeforeHide extends Component<{ run: () => void }> {
+  static contextType = ScreenContext;
+  declare context: ScreenState;
+
+  private visible = true;
+
+  getSnapshotBeforeUpdate(): null {
+    const was = this.visible;
+    this.visible = this.context.visible;
+    if (was && !this.visible) this.props.run();
+    return null;
+  }
+
+  componentDidUpdate(): void {} // getSnapshotBeforeUpdate 를 쓰려면 있어야 한다
+
+  render(): null { return null; }
 }

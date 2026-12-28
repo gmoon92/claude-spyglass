@@ -4,7 +4,7 @@
  * jsdom 은 배치를 하지 않으므로 상자 200px, 행 38px(data-h 로 바꿈)로 자리를 흉내 낸다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, useRef, type ReactElement } from 'react';
+import { act, useInsertionEffect, useRef, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { KeepScreens } from '../../app/KeepScreens';
@@ -76,12 +76,13 @@ function List({ rows, tall = {}, resetKey }: { rows: string[]; tall?: Record<str
   );
 }
 
-/** 화면 /a(주어진 것)와 /b 를 두고 오가는 함수를 준다. */
-async function twoScreens(screen: () => ReactElement): Promise<(to: string) => Promise<void>> {
+/** 화면 /a(주어진 것)와 /b 를 두고 오가는 함수를 준다. onFrame 은 주소가 바뀌는 그리기에서 틀의 DOM 이 바뀔 때 온다. */
+async function twoScreens(screen: () => ReactElement, onFrame?: (path: string) => void): Promise<(to: string) => Promise<void>> {
   let go!: NavigateFunction;
   function Screens(): ReactElement {
     go = useNavigate();
     const location = useLocation();
+    useInsertionEffect(() => onFrame?.(location.pathname), [location.pathname]);
     return <KeepScreens screens={[['a', screen()], ['b', <p />]]} current={location.pathname === '/b' ? 'b' : 'a'} location={location} fallback={null} />;
   }
   await render(<MemoryRouter><Screens /></MemoryRouter>);
@@ -172,6 +173,16 @@ describe('ReadingPlace', () => {
     rows = ids(105, 1);
     await visit('/a');
     expect([at('r88'), el('.box').scrollTop]).toEqual([before, 390 + 5 * 38]);
+  });
+
+  it('화면이 숨는 그리기에서 틀의 폭이 바뀌어 행 높이가 달라져도 스크롤을 건드리지 않는다', async () => {
+    const A = (): ReactElement => <List rows={ids(100, 1)} />;
+    const visit = await twoScreens(() => <A />, (path) => {
+      for (const row of container.querySelectorAll<HTMLElement>('tr')) row.dataset.h = path === '/b' ? '20' : '38';
+    });
+    el('.box').scrollTop = 390;
+    await visit('/b');
+    expect(el('.box').scrollTop).toBe(390);
   });
 });
 

@@ -23,7 +23,7 @@ import { useTooltipStore } from '../../stores/tooltip-store';
 import { ContextChart } from '../../features/dashboard/ContextChart';
 import { useDocsHealth } from '../../lib/docs-health-api';
 import { useTabScroll } from '../../features/session-detail/use-tab-scroll';
-import { useScreen, useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
+import { BeforeHide, useScreen, useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
 import { ensureDom } from '../../test-support/ensure-dom';
 
 ensureDom();
@@ -125,6 +125,26 @@ describe('KeepScreens', () => {
     log = [];
     await visit('/a/1');
     expect(log).toEqual(['b 숨음', 'b 끔', 'a 잼: a', 'a 켬']);
+  });
+});
+
+describe('숨기 직전에 재기', () => {
+  it('BeforeHide 는 새 화면의 틀로 바뀌기 전에, 숨을 때마다 한 번 부른다', async () => {
+    const seen: string[] = [];
+    const frame = (): string => container.querySelector<HTMLElement>('#frame')!.className;
+    const SCREENS = [['list', <BeforeHide run={() => seen.push(frame())} />], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      const current = location.pathname === '/other' ? 'other' : 'list';
+      return <div id="frame" className={current}><KeepScreens screens={SCREENS} current={current} location={location} fallback={null} /></div>;
+    }
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+    expect(seen).toEqual([]);
+    await visit('/other');
+    expect([seen, frame()]).toEqual([['list'], 'other']);
+    await visit('/');
+    await visit('/other');
+    expect(seen).toEqual(['list', 'list']);
   });
 });
 

@@ -13,7 +13,7 @@
  * 호출 흐름: 목록을 그리는 컴포넌트 → <ReadingPlace box rowsIn resetKey/>. 상세 탭을 다녀올 때는 use-tab-scroll 이 markRows·settleRows 를 쓴다.
  */
 import { Component, useRef, useState, type RefObject } from 'react';
-import { ScreenContext, useScreenEffect } from './screen-visible';
+import { ScreenContext, useScreenEffect, type ScreenState } from './screen-visible';
 
 /** 보이던 행 하나 — top 은 상자 위끝에서의 거리. */
 interface RowMark {
@@ -110,6 +110,7 @@ export interface ReadingPlaceProps {
 /** 행과 같은 부모가 그려야 한다 — 행이 바뀌는 그리기마다 바뀌기 직전의 자리를 재기 때문이다(그래서 class 다). */
 export class ReadingPlace extends Component<ReadingPlaceProps> {
   static contextType = ScreenContext;
+  declare context: ScreenState;
 
   private marks: RowMarks = [];
   private box: HTMLElement | null = null;
@@ -124,7 +125,10 @@ export class ReadingPlace extends Component<ReadingPlaceProps> {
     return null;
   }
 
-  componentDidUpdate(): void { this.settle(); }
+  componentDidUpdate(): void {
+    // 숨는 중에는 새 화면의 틀로 폭이 이미 바뀌어 있다. 다시 보일 때 componentDidMount 가 맞춘다.
+    if (this.context.visible) this.settle();
+  }
 
   private nodes(): { box: HTMLElement; list: Element } | null {
     // 화면이 숨으면 React 가 ref 를 비우고, 다시 보일 때 이 부품보다 늦게 채울 수 있다. DOM 은 그대로라 적어 둔 상자를 쓴다.
