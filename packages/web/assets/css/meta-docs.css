@@ -1266,6 +1266,10 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 /* 손볼 문서 머리 — 묶음별 수와 규칙 수가 나중에 붙어도 한 줄이다. */
 .dh-fix > .dh-section-head { flex-wrap: nowrap; white-space: nowrap; }
 .dh-fix > .dh-section-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 좁으면 한 줄에 다 들지 않는다 — 읽는 동안에도 두 줄 자리를 잡아, 글이 잘리지 않고 값이 와도 아래가 밀리지 않는다. */
+@container meta-catalog (max-width: 540px) {
+  .dh-fix > .dh-section-head { flex-wrap: wrap; row-gap: 0; align-content: flex-start; min-height: 42px; }
+}
 .dh-note { margin: 0; padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); display: grid; gap: var(--space-1); }
 .dh-group { margin-top: var(--space-3); }
 .dh-group-title { margin: 0 0 var(--space-1); color: var(--text-3); font-size: 12px; }
@@ -1333,7 +1337,8 @@ button.dh-go:focus-visible { outline: 1px solid var(--accent); outline-offset: 2
   .dh-row > [data-col="guided"], .dh-row-head > :nth-child(3) { display: none; }
 }
 @container meta-catalog (max-width: 600px) {
-  .dh-row { grid-template-columns: minmax(0, 1fr) minmax(120px, auto) minmax(56px, auto) auto; }
+  /* 막대를 숨겨 둘째 칸은 숫자만 든다 — 남는 폭은 문서 이름에 준다. */
+  .dh-row { grid-template-columns: minmax(104px, 1fr) minmax(64px, auto) minmax(48px, auto) auto; }
   .dh-row > [data-col="manual"], .dh-row-head > :nth-child(5) { display: none; }
   .dh-meter, .dh-meter-empty { display: none; }
 }
