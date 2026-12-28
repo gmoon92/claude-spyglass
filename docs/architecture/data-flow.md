@@ -185,7 +185,9 @@ WHERE event_type IS NULL OR event_type = 'tool'
 
 ## 6. 집계 단계
 
-`stats_hourly`·`stats_proxy_hourly`는 **트리거 기반 사전 집계** 테이블입니다.
+토큰·요청 수는 모델 호출 표에서 읽습니다(Migration 094). 트리거는 바뀐 호출의 열쇠만 `recount_queue` 에 적고, 쓰기 Worker(`server/runtime/usage-worker.ts`)가 원본에서 다시 세어 `api_calls`(호출 하나 = 한 행)와 `usage_by_session_hour`(시간 × 세션 × 모델)에 적습니다. 아직 비우지 않은 기록은 조회가 원본에서 메우므로 바로 보입니다(`storage/queries/usage/usage-rows.ts`).
+
+`stats_hourly`는 **트리거 기반 사전 집계** 테이블입니다.
 
 ```mermaid
 flowchart TD

@@ -173,10 +173,24 @@ erDiagram
         INTEGER request_count
         INTEGER tokens_total
     }
-    stats_proxy_hourly {
-        INTEGER hour_ts
+    api_calls {
+        TEXT session_id PK
+        TEXT call_key PK
+        INTEGER ts
         TEXT model
-        INTEGER request_count
+        INTEGER estimated
+    }
+    usage_by_session_hour {
+        INTEGER hour PK
+        TEXT session_id PK
+        TEXT model PK
+        INTEGER estimated PK
+        INTEGER calls
+    }
+    recount_queue {
+        TEXT kind PK
+        TEXT session_id PK
+        TEXT item PK
     }
     model_limits {
         TEXT pattern PK
@@ -214,7 +228,10 @@ erDiagram
     requests }o..o{ proxy_requests : "api_request_id (논리)"
     proxy_requests }o..o{ system_prompts : "system_hash → hash (논리)"
     requests }o..o{ stats_hourly : "AFTER INSERT/UPDATE 트리거"
-    proxy_requests }o..o{ stats_proxy_hourly : "AFTER INSERT 트리거"
+    requests }o..o{ recount_queue : "INSERT/UPDATE/DELETE 트리거"
+    proxy_requests }o..o{ recount_queue : "INSERT/UPDATE/DELETE 트리거"
+    recount_queue }o..o{ api_calls : "쓰기 Worker 가 다시 센다"
+    api_calls }o..o{ usage_by_session_hour : "쓰기 Worker 가 더한다"
     requests }o..o{ kuzu_outbox : "AFTER INSERT/UPDATE 트리거"
     sessions }o..o{ kuzu_outbox : "AFTER INSERT 트리거"
 ```
@@ -225,11 +242,12 @@ erDiagram
 
 - **Raw 수집**: `sessions`, `requests`, `claude_events`, `proxy_requests`, `proxy_tool_uses`
 - **카탈로그·정규화**: `system_prompts`, `meta_documents`, `meta_doc_resolutions`, `model_limits`
-- **사전 집계**: `stats_hourly`, `stats_proxy_hourly`
+- **사전 집계**: `stats_hourly`, `usage_by_session_hour`
+- **모델 호출**: `api_calls`, 대기열 `recount_queue`
 - **운영 메타**: `metadata`, `anomaly_thresholds`
 - **그래프 sync 큐**: `kuzu_outbox`
 - **시스템 메타**: `_migrations`
-- **뷰**: `correlated_requests`, `v_meta_doc_usage`, `v_flow_active_rows`
+- **뷰**: `stats_proxy_hourly`·`stats_session_hourly`(5.3.4 이하로 되돌렸을 때만 쓴다), `correlated_requests`, `v_meta_doc_usage`, `v_flow_active_rows`
 
 ---
 

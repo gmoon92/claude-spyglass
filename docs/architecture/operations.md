@@ -76,7 +76,6 @@ bun run typecheck # tsc --noEmit
 
 # 데이터 유지보수
 bun run rebuild-stats              # stats_hourly 재집계
-bun run rebuild-stats-proxy        # stats_proxy_hourly 재집계
 bun run backfill:system-prompts    # 과거 system_prompts 해시 백필
 bun run backfill:subagent-parents  # 서브에이전트 parent_tool_use_id 백필
 
@@ -138,9 +137,6 @@ bun run rebuild-stats
 
 # 특정 시점 이후만 재집계
 bun run rebuild-stats --since=1735603200   # unix epoch sec
-
-# proxy 사전 집계 재구성
-bun run rebuild-stats-proxy
 ```
 
 ### 5.2 SQLite 최적화

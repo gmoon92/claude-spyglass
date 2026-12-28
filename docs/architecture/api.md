@@ -58,7 +58,7 @@
 | `routes/sessions.ts` | `GET /api/sessions/active`, `/:id`, `/:id/requests`, `/:id/turns`, `/by-project` — 세션 행에 `orca_terminal`·`hub_role`, `/:id` 의 `anomalies.context_saturation` 에 현재 컨텍스트 `latest_*` 포함. `/:id/turns` 는 `?payload=0`·`?limit=N`(최근 N턴)·`?since_turn=N` |
 | `routes/requests.ts` | `GET /api/requests/recent`, `/:id`, `/top-tokens` |
 | `routes/conversations.ts` | `GET /api/conversations?start=YYYY-MM-DD&end=YYYY-MM-DD&project=` 또는 `?from=&to=`(ms) — `fields=summary` 면 원문 대신 세션별 첫 줄 프롬프트·수·토큰·스킬 |
-| `routes/stats.ts` | `GET /api/stats/sessions`, `/requests`, `/cache`, `/proxy`, `/proxy/by-model`, `/sessions/daily?from=&to=&tz=&project=&session_id=`(세션 × 일자 토큰·캐시 적중률, `stats_session_hourly`), `/subagents?from=&to=&project=&max_tier=`(서브에이전트 종류 × 실제 모델, proxy 실측 우선, `over_cap`) |
+| `routes/stats.ts` | `GET /api/stats/sessions`, `/requests`, `/cache`, `/proxy`, `/proxy/by-model`, `/sessions/daily?from=&to=&tz=&project=&session_id=`(세션 × 일자 토큰·캐시 적중률, `usage_by_session_hour`), `/subagents?from=&to=&project=&max_tier=`(서브에이전트 종류 × 실제 모델, proxy 실측 우선, `over_cap`) |
 | `routes/proxy.ts` | `GET /api/proxy/recent`, `/by-session/:id`, `/:id` |
 | `routes/friction.ts` | `GET /api/friction?from=&to=&session_id=&cwd_prefix=&limit=&repeat_min=` — 도구 실패·권한 요청/거부·API 실패·압축 집계(`claude_events` 위의 읽기 전용) |
 | `routes/instructions.ts` | `GET /api/instructions/footprint?from=&to=&path_prefix=&limit=&trend=` — 지침 문서(CLAUDE.md·rules·메모리 색인)별 컨텍스트 주입 바이트와 로드 횟수(`proxy_requests.system_reminder` 블록 파싱 + `InstructionsLoaded` 이벤트, 읽기 전용) |
@@ -78,7 +78,7 @@
 
 | 테이블 | 갱신 | 쓰는 API |
 |---|---|---|
-| `stats_session_hourly` (Migration 072) | `proxy_requests` INSERT 트리거 | `/api/stats/sessions/daily`, `/api/sessions/*/summary`, `/api/conversations?fields=summary` |
+| `usage_by_session_hour` (Migration 094) | 쓰기 Worker(`runtime/usage-worker.ts`)가 `api_calls` 에서 더한다 | `/api/stats/sessions/daily`, `/api/stats/proxy`, `/api/sessions/*/summary`, `/api/conversations?fields=summary` |
 | `stats_meta_usage_hourly` (Migration 073) | 호출: `requests` 트리거(pre_tool → tool 확정 시). 실패: `events.ts` 가 `PostToolUseFailure`(Skill/Agent, 중단 제외)를 받을 때 + 서버 기동 시 1회 백필 | `/api/meta-docs/usage/daily` |
 
 **도구 집계용 좁은 사본** — `tool_calls`(Migration 092)는 합계가 아니라 끝난 도구 행(`requests` 의 `event_type='tool'` 등)에서 집계에 쓰는 열만 옮긴 사본이다. 원본이 지워지면 함께 지워진다. `requests` 트리거 3개가 맞추고, 092 이전 행은 서버가 뒤에서 최신부터 채운다(`runtime/tool-calls-sync.ts`). 어디까지 채웠는지는 `metadata.tool_calls_covered_from`(0 = 전부)에 있고, 채우지 않은 기간은 조회가 `requests` 에서 세므로 값은 같다. 하루 한 번 최근 하루와 지난 하루를 원본과 견줘 다르면 고치고, 건수를 `metadata.tool_calls_checked` 에 남긴다. 쓰는 곳: `/api/dashboard`, 도구 탭, `/api/metrics/tool-categories`, `/api/home/summary`.

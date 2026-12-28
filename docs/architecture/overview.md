@@ -66,7 +66,8 @@ flowchart TD
 • proxy_requests
 • system_prompts
 • meta_documents
-• stats_hourly / stats_proxy_hourly
+• stats_hourly
+• api_calls / usage_by_session_hour
 • model_limits / anomaly_thresholds
 • kuzu_outbox (그래프 sync 큐)"]
     GRAPH["Ladybug 그래프 DB
