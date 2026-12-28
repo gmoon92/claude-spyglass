@@ -144,7 +144,7 @@ export { cacheHitRate, rowTokensSql } from './domain/token-math';
 // 사용량(비용 무게)과 오늘 평소 대비 — 4.17 F05(ADR-002). 웹·데스크톱은 받은 값만 그린다.
 export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weight';
 // 모델 호출 표(Migration 094) — 쓰기 Worker 가 뒤에서 채우고 비운다(server runtime/usage-sync.ts).
-export { backfillApiCalls } from './queries/usage/api-calls';
+export { backfillApiCalls, keepTrimmedSums } from './queries/usage/api-calls';
 export { drainRecountQueue } from './queries/usage/recount-queue';
 export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
+import { createProxyRequest, createRequest, createSession, getProxyHourlyStats, getSessionDailyStats, SpyglassDatabase } from '@spyglass/storage';
 import { startUsageSync, usageStep } from '../usage-sync';
 
 const T0 = Date.UTC(2026, 5, 10, 12);
@@ -34,7 +34,7 @@ describe('쓰기 Worker', () => {
   it('지난 기록을 채우고, 도는 동안 저장한 기록의 표시도 비운다. 멈춘 뒤에는 쓰지 않는다', async () => {
     add('old');
     db().exec("DELETE FROM recount_queue; DELETE FROM metadata WHERE key = 'api_calls_covered_from'");
-    stop = startUsageSync(database.getStatus().path);
+    stop = startUsageSync(db());
     await until(() => count('SELECT COUNT(*) AS n FROM api_calls') === 1);
     add('new');
     await until(() => count('SELECT COUNT(*) AS n FROM recount_queue') === 0);
@@ -46,6 +46,59 @@ describe('쓰기 Worker', () => {
     add('late');
     await Bun.sleep(600);
     expect(count('SELECT COUNT(*) AS n FROM recount_queue')).toBeGreaterThan(0);
+  });
+});
+
+describe('5.3.3 으로 되돌렸다가 다시 올린 DB', () => {
+  const HOUR = 3_600_000;
+  const DAY = 24 * HOUR;
+  const seed = (id: string, ts: number) => {
+    createRequest(db(), { id: `h${id}`, session_id: 's', timestamp: ts, type: 'tool_call', event_type: 'tool', api_request_id: `msg_h${id}`, tokens_input: 1, tokens_output: 2, tokens_total: 3 });
+    createProxyRequest(db(), { id: `p${id}`, session_id: 's', timestamp: ts + 1000, method: 'POST', path: '/v1/messages', model: 'opus', api_request_id: `msg_p${id}`, tokens_input: 10, tokens_output: 20 });
+  };
+  const sums = (before: number) => db().query('SELECT * FROM usage_by_session_hour WHERE hour < ? ORDER BY hour, session_id, model, estimated').all(before);
+  const screens = () => [getSessionDailyStats(db(), { tz: 'UTC' }), getProxyHourlyStats(db())];
+  const drained = () => until(() => count('SELECT COUNT(*) AS n FROM recount_queue') === 0);
+  /** 5.3.3 의 하루 정리 — usage_kept_from 을 모르고 원본만 지운다. 삭제 트리거는 DB 에 남아 있어 표시가 쌓인다. */
+  const cleanedByOldVersion = (cutoff: number) => {
+    db().run('DELETE FROM requests WHERE timestamp < ?', [cutoff]);
+    db().run('DELETE FROM proxy_requests WHERE timestamp < ?', [cutoff]);
+    expect(count('SELECT COUNT(*) AS n FROM recount_queue')).toBeGreaterThan(0);
+  };
+
+  it('그동안 정리된 날의 합계가 그대로다 — 켠 직후에도, 대기열을 비운 뒤에도', async () => {
+    for (let day = 0; day < 6; day++) for (let n = 0; n < 4; n++) seed(`${day}-${n}`, T0 + day * DAY + n * 20 * 60_000);
+    stop = startUsageSync(db());
+    await drained();
+    stop();
+    await Bun.sleep(100);
+    const before = { sums: sums(T0 + 6 * DAY), screens: screens() };
+
+    // 넷째 날의 첫 시간 가운데까지 지운다 — 잘린 시간의 합계도 줄지 않는다.
+    cleanedByOldVersion(T0 + 4 * DAY + 30 * 60_000);
+    stop = startUsageSync(db());
+    expect(screens()).toEqual(before.screens);
+    await drained();
+    expect(sums(T0 + 6 * DAY)).toEqual(before.sums);
+    expect(screens()).toEqual(before.screens);
+
+    // 되돌린 동안과 그 뒤에 쌓인 기록은 그대로 센다.
+    seed('new', T0 + 7 * DAY);
+    await drained();
+    expect(count(`SELECT SUM(calls) AS n FROM usage_by_session_hour WHERE hour >= ${T0 + 7 * DAY}`)).toBe(2);
+  });
+
+  it('원본이 하나도 남지 않아도 합계가 남는다', async () => {
+    seed('only', T0);
+    stop = startUsageSync(db());
+    await drained();
+    stop();
+    await Bun.sleep(100);
+    const before = sums(T0 + DAY);
+    cleanedByOldVersion(T0 + DAY);
+    stop = startUsageSync(db());
+    await drained();
+    expect(sums(T0 + DAY)).toEqual(before);
   });
 });
 

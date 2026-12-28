@@ -196,6 +196,19 @@ export function forgetCallsBefore(db: Database, beforeTs: number): void {
   db.run('DELETE FROM api_calls WHERE ts < ?', [beforeTs]);
 }
 
+/**
+ * 남은 원본보다 앞선 합계를 굳힌다 — 서버가 켜질 때, 조회와 비우기보다 먼저 부른다.
+ * 5.3.x 로 되돌린 동안의 정리는 경계(USAGE_KEPT_FROM_KEY)를 모르고 원본을 지운다. 그대로 비우면 지운 날의 합계가 0 이 된다.
+ */
+export function keepTrimmedSums(db: Database): void {
+  const { call, last, source } = db.query(`SELECT (SELECT MIN(ts) FROM api_calls) AS call, (SELECT MAX(ts) FROM api_calls) AS last,
+    (SELECT MIN(t) FROM (SELECT MIN(timestamp) AS t FROM requests UNION ALL SELECT MIN(timestamp) FROM proxy_requests)) AS source`)
+    .get() as { call: number | null; last: number; source: number | null };
+  if (call === null) return;
+  const from = source ?? last + 1;
+  if (call < from) db.transaction(() => forgetCallsBefore(db, from)).immediate();
+}
+
 const HOOK_ITEM = `COALESCE(NULLIF(api_request_id, ''), ${USAGE_KEY})`;
 const PROXY_ITEM = `COALESCE(NULLIF(api_request_id, ''), 'p|' || id)`;
 /** 첫 걸음이 채우는 가장 짧은 기간 — 지금 시간의 칸은 새 기록이 계속 들어와 옛 요약으로 대신할 수 없다. */

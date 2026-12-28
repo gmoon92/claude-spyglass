@@ -5,7 +5,7 @@
  * 호출 흐름: lifecycle startServer → startUsageSync / stopServer → 돌려받은 함수
  */
 import type { Database } from 'bun:sqlite';
-import { backfillApiCalls, drainRecountQueue, RECOUNT_KINDS } from '@spyglass/storage';
+import { backfillApiCalls, drainRecountQueue, keepTrimmedSums, RECOUNT_KINDS } from '@spyglass/storage';
 import { runtimeWorkerSpec } from './worker-code';
 
 /** 한 번에 세는 표시 수. */
@@ -44,7 +44,9 @@ export function usageStep(db: Database, report: Report): number {
 }
 
 /** Worker 를 띄우고, 멈추는 함수를 돌려준다. */
-export function startUsageSync(dbPath: string): () => void {
+export function startUsageSync(db: Database): () => void {
+  keepTrimmedSums(db);
+  const dbPath = db.filename;
   let worker: Worker | null = null;
   let ready = false;
   let stopped = false;
