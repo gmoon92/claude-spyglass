@@ -5,10 +5,11 @@
  *   같은 상태를 만드는 법: 이미 본 파일에 합친 WAL 을 되돌려 놓는다 — 라이브러리가 같은 행을 또 넣다가 같은 오류로 멈춘다.
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { closeDatabase, createRequest, createSession, getDatabase } from '@spyglass/storage';
+import * as storage from '@spyglass/storage';
 import { closeLadybugClient, getLadybugClient, getLadybugClientStatus, LadybugClient, waitForPendingCloses } from '../client';
 import type { LadybugNativeModule } from '../ladybug-native-types';
 import { getCircuitBreaker, resetCircuitBreaker } from '../runtime/circuit-breaker';
@@ -148,13 +149,16 @@ describe('옮기지 않는다', () => {
   it('디스크가 그래프 크기의 두 배만큼 남지 않았을 때', async () => {
     await breakGraph();
     const before = readFileSync(getGraphDbPath());
-    const { statfsSync } = await import('node:fs');
-    const s = statfsSync(graphDir());
-    // 열 수는 있지만 두 벌을 둘 자리는 없는 만큼만 남긴다
-    process.env.SPYGLASS_DISK_MIN_FREE_MB = String(Math.floor((Number(s.bavail) * Number(s.bsize)) / 1024 / 1024) - 2);
-    await expect(getLadybugClient()).rejects.toThrow('duplicated primary key');
-    expect(getLadybugClientStatus().state).toBe('failed');
-    expectUntouched(before);
+    const size = [getGraphDbPath(), `${getGraphDbPath()}.wal`].reduce((sum, file) => sum + statSync(file).size, 0);
+    // 열 수는 있지만 두 벌을 두기에는 1바이트 모자란다
+    const free = spyOn(storage, 'getDiskFreeBytes').mockReturnValue(storage.getDiskMinFreeBytes() + size * 2 - 1);
+    try {
+      await expect(getLadybugClient()).rejects.toThrow('duplicated primary key');
+      expect(getLadybugClientStatus().state).toBe('failed');
+      expectUntouched(before);
+    } finally {
+      free.mockRestore();
+    }
   }, 60_000);
 
   it.each([[true], [null]])('다른 프로세스가 쓰는지 물은 답이 %p 일 때', async (held) => {
