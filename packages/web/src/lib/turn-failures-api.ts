@@ -13,10 +13,11 @@
  *  - 마지막 오류문(top_failing_tools.last_error)은 도구 단위라 그 묶음의 오류가 아닐 수 있다 — 화면은 「마지막 오류」로만 부른다.
  *  - 모양이 틀리거나 요청이 실패하면 null — 실패 접힘만 조용히 빠진다(가짜 0 없음).
  *
- * 호출 흐름: FlowPane → useTurnFailures(sessionId) → GET /api/friction?session_id=&from=0&turns=1 → parseTurnFailures
+ * 호출 흐름: FlowPane → useTurnFailures(sessionId) → readSessionFriction(friction-api.ts, 머리 배지와 같은 답) → parseTurnFailures
  */
 import { useEffect } from 'react';
 import { useKept, viewKey } from '../stores/view-store';
+import { readSessionFriction } from './friction-api';
 
 /** 한 턴에서 일어난 같은 도구 연속 실패 한 줄. */
 export interface TurnFailure {
@@ -56,22 +57,9 @@ export function parseTurnFailures(raw: unknown, sessionId: string): TurnFailures
   return out;
 }
 
-const DEFAULT_TIMEOUT_MS = 8000;
-
-/** 세션 하나의 전체 기간(from=0) 연속 실패를 턴별로. 실패(HTTP 오류·!success·형식 오류·abort)는 null. */
+/** 세션 하나의 전체 기간 연속 실패를 턴별로. 실패·형식 오류는 null. */
 export async function fetchTurnFailures(sessionId: string, signal?: AbortSignal): Promise<TurnFailures | null> {
-  try {
-    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
-    const qs = new URLSearchParams({ session_id: sessionId, from: '0', turns: '1' });
-    const res = await fetch(`/api/friction?${qs.toString()}`, {
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { success?: boolean; data?: unknown };
-    return json.success ? parseTurnFailures(json.data, sessionId) : null;
-  } catch {
-    return null;
-  }
+  return parseTurnFailures(await readSessionFriction(sessionId, signal), sessionId);
 }
 
 /** 세션이 바뀔 때마다 한 번 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. 답을 기다리는 동안은 undefined, 못 읽었으면 null. */

@@ -10,10 +10,11 @@
  * 의존성: react(useEffect), stores/view-store(받은 값), fetch. 집계 규칙(연속 판정 10분 간격·최소 3회)은 서버 몫.
  *
  * 호출 흐름: BrowseLayout .chart-detail-meta → FrictionBadges(sessionId) → useSessionFriction
- *   → fetchSessionFriction → GET /api/friction?session_id=&from=0 → parseFriction.
+ *   → fetchSessionFriction → readSessionFriction → parseFriction. 흐름 탭의 턴별 실패(turn-failures-api.ts)도 readSessionFriction 의 답을 쓴다.
  */
 import { useEffect } from 'react';
 import { useScreenEffect } from './screen-visible';
+import { sharedRead } from './shared-read';
 import { useKept, viewKey } from '../stores/view-store';
 
 /** 같은 도구가 끊김 없이 연달아 실패한 묶음 하나. */
@@ -66,20 +67,25 @@ export function parseFriction(raw: unknown, sessionId: string): SessionFriction 
 
 const DEFAULT_TIMEOUT_MS = 8000;
 
-/** 세션 하나의 전체 기간(from=0) 마찰 신호. 실패(HTTP 오류·!success·형식 오류·abort)는 null. */
-export async function fetchSessionFriction(sessionId: string, signal?: AbortSignal): Promise<SessionFriction | null> {
+const readFriction = sharedRead(async (url, signal): Promise<unknown> => {
   try {
-    const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
-    const qs = new URLSearchParams({ session_id: sessionId, from: '0' });
-    const res = await fetch(`/api/friction?${qs.toString()}`, {
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
+    const res = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]) });
     if (!res.ok) return null;
     const json = (await res.json()) as { success?: boolean; data?: unknown };
-    return json.success ? parseFriction(json.data, sessionId) : null;
+    return json.success ? json.data : null;
   } catch {
     return null;
   }
+});
+
+/** 세션 하나의 전체 기간(from=0) 응답 data. 머리 배지와 흐름 탭이 함께 열리므로 한 번 물어 나눠 쓴다. 실패·abort 는 null. */
+export function readSessionFriction(sessionId: string, signal?: AbortSignal): Promise<unknown> {
+  return readFriction(`/api/friction?${new URLSearchParams({ session_id: sessionId, from: '0', turns: '1' })}`, signal);
+}
+
+/** 세션 하나의 마찰 신호. 실패·형식 오류는 null. */
+export async function fetchSessionFriction(sessionId: string, signal?: AbortSignal): Promise<SessionFriction | null> {
+  return parseFriction(await readSessionFriction(sessionId, signal), sessionId);
 }
 
 /** 세션이 바뀔 때마다 한 번 읽는다. 세션이 없으면 읽지 않는다. 이전 세션 요청은 취소한다. */
