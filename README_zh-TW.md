@@ -26,6 +26,8 @@ Bun standalone 伺服器 + CLI + 瀏覽器儀表板。
 
 ```bash
 brew tap gmoon92/spyglass
+# 非官方 tap 需要先信任一次(沒有 trust 指令的 brew 請略過)
+brew trust gmoon92/spyglass
 brew install spyglass
 
 # 常駐（登入時自動啟動）:

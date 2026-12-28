@@ -26,6 +26,8 @@ Bun standalone server + CLI + browser dashboard.
 
 ```bash
 brew tap gmoon92/spyglass
+# Homebrew asks you to trust a third-party tap once (skip if your brew has no "trust" command)
+brew trust gmoon92/spyglass
 brew install spyglass
 
 # Persistent (auto-start at login):

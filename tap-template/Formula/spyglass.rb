@@ -15,7 +15,8 @@
 #     NODE_PATH 주입으로 graph projection 이 native 를 찾는다. 실패 시 SQLite 자동 폴백.
 #
 # 호출 흐름:
-#   brew tap gmoon92/claude-code-spyglass
+#   brew tap gmoon92/spyglass
+#   brew trust gmoon92/spyglass            →  비공식 tap 신뢰(trust 명령이 없는 brew 면 생략)
 #   brew install spyglass                  →  tarball 다운로드 → bin/share 배치
 #   spyglass start                         →  background daemonize wrapper
 #   spyglass status / stop                 →  PID/LISTEN 기반 lifecycle

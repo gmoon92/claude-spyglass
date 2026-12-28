@@ -38,6 +38,7 @@ git push origin main
 
 ```bash
 brew tap gmoon92/spyglass
+brew trust gmoon92/spyglass      # trust 명령이 없는 brew 면 건너뜁니다
 brew install spyglass
 spyglass start
 spyglass open   # 포트: ~/.spyglass/config/application.yml 의 spyglass.server.port (기본 45277)
