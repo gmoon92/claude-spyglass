@@ -37,8 +37,11 @@ cp dist/release/spyglass-"$V"-darwin-*.tar.gz dist/release/spyglass-"$V"-darwin-
   cd packages/desktop
   bun run build:web
   bun run build:server-bins
-  ../../node_modules/.bin/electron-builder --mac --publish never --config electron-builder.yml
+  ../../node_modules/.bin/electron-builder --mac zip --arm64 --x64 --publish never --config electron-builder.yml
 )
+for arch in arm64 x64; do
+  ./scripts/build-dmg.sh "$V" "$arch"
+done
 for f in dist/desktop/spyglass-app-"$V"-*.zip dist/desktop/spyglass-app-"$V"-*.dmg; do
   cp "$f" "$OUT"/
   (cd "$OUT" && shasum -a 256 "$(basename "$f")" > "$(basename "$f").sha256")

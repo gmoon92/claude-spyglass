@@ -10,6 +10,7 @@
  *     사전 확인(tap 이 이미 그 버전·CI run 진행 중·옵션 충돌·tap 경로 문제)에 걸리면 빌드·업로드 전에 멈춘다.
  *   - update-tap.sh: tap-template 에 version·sha256 만 채워 tap 에 쓴다. --check 는 템플릿과 값 말고 다른 곳이 다르면 1.
  *     sha256 이 이상하면 tap 에 쓰지 않는다.
+ *   - build-dmg.sh: 디스크 이미지를 떼지 못한 실패만 두 번까지 다시 한다.
  *   - bump-version.sh: 루트·desktop package.json 의 첫 "version" 만 바꾼다. 형식이 틀리면 아무것도 바꾸지 않는다.
  *
  * 실제 GitHub·tap 은 건드리지 않는다:
@@ -381,5 +382,47 @@ describe('bump-version.sh — 루트·desktop package.json 의 버전을 맞춘�
       expect(run(sb, 'bump-version.sh', [bad]).status).not.toBe(0);
     }
     expect([readFileSync(rootPkg(), 'utf8'), readFileSync(deskPkg(), 'utf8')]).toEqual(before);
+  });
+});
+
+describe('build-dmg.sh — 디스크 이미지를 떼지 못하면 그 단계만 다시 한다', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'spyglass-dmg-test-'));
+    for (const d of ['scripts', 'bin', 'packages/desktop', 'node_modules/.bin', 'dist/desktop']) mkdirSync(join(dir, d), { recursive: true });
+    cpSync(join(PROJECT_ROOT, 'scripts/build-dmg.sh'), join(dir, 'scripts/build-dmg.sh'));
+    writeExec(join(dir, 'bin/sleep'), '#!/bin/sh\n');
+  });
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
+
+  /** 처음 failures 번은 message 를 내고 실패하는 가짜 electron-builder 로 돌린다. */
+  function build(failures: number, message: string): { status: number | null; calls: string[]; dmg: boolean } {
+    const dmg = join(dir, `dist/desktop/spyglass-app-${V}-x64.dmg`);
+    writeExec(join(dir, 'node_modules/.bin/electron-builder'), `#!/bin/sh
+echo "$*" >> '${dir}/calls'
+[ -e '${dmg}' ] && { echo 'leftover dmg'; exit 9; }
+echo x > '${dmg}'
+[ "$(wc -l < '${dir}/calls')" -gt ${failures} ] && exit 0
+echo '${message}' >&2; exit 1
+`);
+    const r = spawnSync('bash', [join(dir, 'scripts/build-dmg.sh'), V, 'x64'], { encoding: 'utf8', env: { ...process.env, PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
+    return { status: r.status, calls: readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n'), dmg: existsSync(dmg) };
+  }
+  const BUSY = 'hdiutil: could not eject "disk2" - Resource busy';
+
+  it('두 번 막혀도 세 번째에 되면 성공이다 — 이미 만든 앱으로 dmg 만 만든다', () => {
+    const r = build(2, BUSY);
+    expect({ status: r.status, times: r.calls.length, dmg: r.dmg }).toEqual({ status: 0, times: 3, dmg: true });
+    expect(r.calls[0]).toContain('--mac dmg --x64 --prepackaged ../../dist/desktop/mac/Claude Spyglass.app');
+  });
+
+  it('계속 막히면 두 번만 다시 하고 실패한다', () => {
+    const r = build(9, BUSY);
+    expect({ failed: r.status !== 0, times: r.calls.length }).toEqual({ failed: true, times: 3 });
+  });
+
+  it('다른 실패는 다시 하지 않는다', () => {
+    const r = build(1, 'No space left on device');
+    expect({ failed: r.status !== 0, times: r.calls.length }).toEqual({ failed: true, times: 1 });
   });
 });
