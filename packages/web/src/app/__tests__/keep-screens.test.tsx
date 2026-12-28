@@ -24,6 +24,7 @@ import { ContextChart } from '../../features/dashboard/ContextChart';
 import { useDocsHealth } from '../../lib/docs-health-api';
 import { useTabScroll } from '../../features/session-detail/use-tab-scroll';
 import { BeforeHide, useScreen, useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
+import { restTurns } from '../../features/session-detail/rest-turns';
 import { ensureDom } from '../../test-support/ensure-dom';
 
 ensureDom();
@@ -145,6 +146,47 @@ describe('숨기 직전에 재기', () => {
     await visit('/');
     await visit('/other');
     expect(seen).toEqual(['list', 'list']);
+  });
+});
+
+describe('쉬는 턴 줄', () => {
+  let resized: () => void;
+  let list: HTMLOListElement;
+  const resting = (): string[] => [...list.querySelectorAll<HTMLElement>('[data-rest]')].map((row) => row.dataset.turn!);
+  const setWidth = (px: number): void => { Object.defineProperty(list, 'clientWidth', { value: px, configurable: true }); };
+
+  beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(run: () => void) { resized = run; }
+      observe(): void {}
+      disconnect(): void {}
+    });
+    list = document.createElement('ol');
+    list.innerHTML = '<li data-turn="t3"><p>셋</p></li><li data-turn="t2" aria-busy="true"></li><li data-turn="t1"><p>하나</p></li>';
+    container.append(list);
+    setWidth(900);
+    restTurns(list, 900);
+  });
+
+  it('속을 그린 줄만 쉬고, 내용이 바뀐 줄은 다시 배치한다', async () => {
+    expect(resting()).toEqual(['t3', 't1']);
+    list.querySelector('[data-turn="t1"] p')!.append('더해진 칩');
+    await vi.waitFor(() => expect(resting()).toEqual(['t3']));
+  });
+
+  it('숨은 동안과 같은 폭에서는 그대로 쉬고, 폭이 바뀌면 모두 다시 배치한다', () => {
+    for (const px of [0, 900]) { setWidth(px); resized(); }
+    expect(resting()).toEqual(['t3', 't1']);
+    setWidth(1200);
+    resized();
+    expect(resting()).toEqual([]);
+  });
+
+  it('배치된 적이 없는 목록은 쉬게 하지 않는다', () => {
+    const fresh = list.cloneNode(true) as HTMLOListElement;
+    fresh.querySelectorAll('[data-rest]').forEach((row) => row.removeAttribute('data-rest'));
+    restTurns(fresh, 0);
+    expect(fresh.querySelector('[data-rest]')).toBeNull();
   });
 });
 

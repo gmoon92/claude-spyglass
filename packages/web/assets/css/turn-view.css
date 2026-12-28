@@ -1180,7 +1180,11 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--line);
+  /* 브라우저가 마지막 높이를 기억하게 한다 — 아래 data-rest 줄이 쓴다. */
+  contain-intrinsic-size: auto 46px;
 }
+/* 숨었다 다시 보이는 줄(rest-turns.ts) — 보이지 않으면 속을 배치하지 않는다. */
+.turn-list .turn[data-rest] { content-visibility: auto; }
 .turn-list .turn:first-child, .turn-list .scroll-lock-banner + .turn { border-top: 0; }
 .turn-list:has(> .turn--skeleton) { overflow: hidden; }
 .turn-list .turn.is-selected {

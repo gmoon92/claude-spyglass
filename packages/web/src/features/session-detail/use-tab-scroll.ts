@@ -9,8 +9,9 @@
  */
 import { useCallback, useRef, type RefObject, type UIEvent } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
-import { useScreen } from '../../lib/screen-visible';
+import { useScreen, useWhenHidden } from '../../lib/screen-visible';
 import { isReading, markRows, settleRows, type ReadSince, type RowMarks } from '../../lib/reading-place';
+import { restTurns } from './rest-turns';
 
 /** 상자 안에서 스스로 스크롤하는 칸. 턴 목록은 고른 턴이 보이게 스스로 맞추므로 세션이 바뀔 때 건드리지 않는다. */
 const TURN_LIST = '.turn-list';
@@ -26,6 +27,8 @@ interface Places {
   tops: Map<string, number>;
   /** 「탭 칸」 → 그때 보이던 행들. 다른 탭에 있는 동안 위에 행이 더해지면 scrollTop 만으로는 읽던 행이 어긋난다. */
   marks: Map<string, RowMarks>;
+  /** 화면이 숨기 직전의 턴 목록 폭(rest-turns). */
+  turnsWidth: number;
   /** 요청 표에서 읽던 자리 아래로 남은 행 수(SessionRequests). 아직 읽지 않았으면 null. */
   requestsBelow: number | null;
   /** 요청 표를 내려 읽기 시작할 때의 맨 위 행 — 다른 탭에 있는 동안 온 요청도 센다. */
@@ -47,7 +50,7 @@ export interface TabScroll {
 export function useTabScroll(sessionId: string, tab: string, onReadFlow: (reading: boolean) => void = noop): TabScroll {
   const boxRef = useRef<HTMLDivElement>(null);
   const placesRef = useRef<Places | null>(null);
-  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), marks: new Map(), requestsBelow: null, requests: { since: null } };
+  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), marks: new Map(), turnsWidth: 0, requestsBelow: null, requests: { since: null } };
   const places = placesRef.current;
   const shownRef = useRef(sessionId);
 
@@ -91,7 +94,12 @@ export function useTabScroll(sessionId: string, tab: string, onReadFlow: (readin
       const el = name ? box.querySelector<HTMLElement>(name) : box;
       if (el) remember(el, name);
     }
-  }, [remember]);
+    places.turnsWidth = box.querySelector(TURN_LIST)?.clientWidth ?? 0;
+  }, [places, remember]);
+  useWhenHidden(() => {
+    const turns = boxRef.current?.querySelector<HTMLElement>(TURN_LIST);
+    if (turns) restTurns(turns, places.turnsWidth);
+  });
 
   const onScrollCapture = useCallback((e: UIEvent<HTMLDivElement>) => {
     if (!visibleRef.current) return; // 숨은 뒤에 늦게 온 스크롤은 0 을 적는다
