@@ -18,7 +18,7 @@ import { SessionLog } from '../SessionLog';
 import { useAppStore } from '../../../stores/app-store';
 import { FIRST_ROWS, MORE_GAP_MS, MORE_ROWS, SessionRequests } from '../SessionRequests';
 import { useLlmInput, useSystemPromptLibrary } from '../use-detail-aux';
-import { turnsView } from '../use-session-detail';
+import { turnsView, useSessionDetail } from '../use-session-detail';
 import { putView } from '../../../stores/view-store';
 
 ensureDom();
@@ -67,9 +67,13 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
 });
-afterEach(() => {
+afterEach(async () => {
   act(() => root.unmount());
   container.remove();
+  vi.useRealTimers();
+  // 떠나도 끝까지 받는 읽기가 다음 시험으로 이어지지 않게 남은 요청을 실패로 끝낸다.
+  for (const done of answers.values()) done({}, 500);
+  await flush();
   globalThis.fetch = realFetch;
   vi.useRealTimers();
 });
@@ -249,6 +253,38 @@ describe('요청 탭·컨텍스트 머리', () => {
   });
 });
 
+describe('세션을 다시 열기', () => {
+  let detail: ReturnType<typeof useSessionDetail>;
+  const Detail = ({ sid }: { sid: string }): null => { detail = useSessionDetail(sid); return null; };
+  const answerOf = (id: string) => ({ data: [{ turn_id: `${id}-t1`, turn_index: 1 }], prologue: [] });
+
+  it('답이 오기 전에 화면을 떠나도 끝까지 받아 두어, 다시 열면 처음부터 보인다', async () => {
+    await render(<Detail sid="away" />);
+    expect(detail.loading).toBe(true);
+    await render(<p />);
+    await answer('/away/turns', answerOf('away'));
+    await render(<Detail sid="away" />);
+    expect(detail.loading).toBe(false);
+    expect(detail.turns).toHaveLength(1);
+  });
+
+  it('받는 중에 돌아오면 같은 요청을 이어 쓰고, 다른 세션을 열면 앞의 것을 끊는다', async () => {
+    const turnReads = (): number => vi.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).includes('/turns?')).length;
+    await render(<Detail sid="again" />);
+    const signal = vi.mocked(globalThis.fetch).mock.calls.find(([url]) => String(url).includes('/again/turns'))![1]!.signal!;
+    await render(<p />);
+    await render(<Detail sid="again" />);
+    expect(turnReads()).toBe(1);
+    expect(signal.aborted).toBe(false);
+    await render(<Detail sid="other" />);
+    expect(signal.aborted).toBe(true);
+    await answer('/other/turns', answerOf('other'));
+    expect(detail.loading).toBe(false);
+    expect(detail.loadFailed).toBe(false);
+    expect(detail.turns[0]!.turn_id).toBe('other-t1');
+  });
+});
+
 describe('원본 탭', () => {
   let api: ReturnType<typeof useLlmInput>;
   function Llm({ sid }: { sid: string }): ReactElement {
@@ -285,6 +321,24 @@ describe('원본 탭', () => {
     expect(api.loading).toBe(false);
     expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-b');
     expect(container.querySelector('.chat-reveal')).toBeNull();
+  });
+
+  it('답이 오기 전에 떠나도 끝까지 받아 두어, 다시 열면 처음부터 보인다', async () => {
+    const Tab = ({ on }: { on: boolean }): ReactElement | null => { api = useLlmInput('left', on); return null; };
+    await render(<Tab on />);
+    await render(<Tab on={false} />); // 목록이 오기 전에 다른 탭으로
+    await answer('session_id=left', list('m', 'n'));
+    await answer('/n/messages', body('hello-n'));
+    await reopen(<Llm sid="left" />);
+    expect(api.loading).toBe(false);
+    expect(api.requestId).toBe('n');
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-n');
+  });
+
+  it('열지 않은 원본 탭의 목록과 원문은 받지 않는다', async () => {
+    const Tab = (): null => { api = useLlmInput('s1', false); return null; };
+    await render(<Tab />);
+    expect(answers.size).toBe(0);
   });
 
   it('다시 읽기가 실패해도 보던 목록과 원문이 남는다', async () => {

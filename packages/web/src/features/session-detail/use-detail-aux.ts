@@ -26,6 +26,7 @@ import {
   type SysLibRowRaw,
   type SystemPromptResult,
 } from './detail-aux-fetcher';
+import { latestRead } from '../../lib/latest-read';
 import { useSSEStore } from '../../stores/sse-store';
 import { readView, useKept, viewKey } from '../../stores/view-store';
 
@@ -158,25 +159,27 @@ export function useLlmInput(
   // 1) 세션 변경(+탭 활성) 시 proxy 목록 fetch → latest 선택. 세션 전환 시 LIVE 추적 초기화.
   useEffect(() => {
     if (!enabled || !sessionId) return;
-    const controller = new AbortController();
+    let here = true;
     setFollowing(true);
     setPendingNewCount(0);
     setTyping(false);
     lastSeenProxyRef.current = null;
     lastHookRef.current = null;
-    (async () => {
-      const { rows, total } = await fetchSessionProxyList(sessionId, controller.signal);
-      if (controller.signal.aborted) return;
+    void latestRead('llm-list', sessionId, async (signal) => {
+      const answer = await fetchSessionProxyList(sessionId, signal);
+      return answer.rows.length > 0 ? answer : null;
+    }).then((answer) => {
+      if (answer) putList(answer);
+      if (!here) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다
       // 빈 답은 0건인지 실패인지 알 수 없다 — 저장하지 않아 보던 목록이 있으면 그대로 남는다.
-      if (rows.length === 0) { putList(null); return; }
-      putList({ rows, total });
+      if (!answer) { putList(null); return; }
       // 처음에는 원본을 읽을 수 있는 가장 최근 요청(S4). 실시간 기준점(lastSeen)은 목록의 진짜 최신으로 둔다.
-      const initial = pickInitial(rows);
+      const initial = pickInitial(answer.rows);
       if (initial) pick(initial.id);
-      const latest = pickLatest(rows);
+      const latest = pickLatest(answer.rows);
       if (latest) lastSeenProxyRef.current = latest.id;
-    })();
-    return () => controller.abort();
+    });
+    return () => { here = false; };
   }, [sessionId, enabled, putList, pick]);
 
   // 1b) SSE — 이 세션에 새 proxy 호출이 도착하면 목록 merge + (추적 중이면) 최신 자동 점프.
@@ -242,15 +245,18 @@ export function useLlmInput(
   }, []);
 
   // 2) 선택 proxy 의 messages + system 본문 fetch(원본 renderLlmInput 2단계).
+  //    탭을 떠나도 끝까지 받는다. 목록이 오기 전에 떠났으면 원문도 한 번은 받아 두어 다음에 열 때 바로 보인다.
+  const openedRef = useRef<typeof sessionId>(null);
+  if (enabled) openedRef.current = sessionId;
   useEffect(() => {
-    if (!enabled || !requestId) return;
-    const controller = new AbortController();
-    (async () => {
-      const m = await fetchProxyMessages(requestId, controller.signal);
-      if (controller.signal.aborted) return;
+    if (!requestId) return;
+    if (!enabled && (openedRef.current !== sessionId || readView(bodyView))) return;
+    void latestRead('llm-body', requestId, async (signal) => {
+      const m = await fetchProxyMessages(requestId, signal);
+      if (signal.aborted) return null;
       const held = readView(bodyView)?.value as HeldBody | undefined;
       const empty = m.messages.length === 0 && !m.systemHash && !m.decodeError;
-      if (empty && held?.requestId === requestId) return; // 같은 요청을 다시 읽다 실패 — 보던 원문을 둔다
+      if (empty && held?.requestId === requestId) return null; // 같은 요청을 다시 읽다 실패 — 보던 원문을 둔다
       // 시스템 프롬프트가 앞 요청과 같으면 본문을 이어 쓴다 — 요청이 바뀔 때마다 비었다가 다시 차지 않게.
       const same = m.systemHash !== null && held?.systemHash === m.systemHash ? held : null;
       const next: HeldBody = {
@@ -263,13 +269,12 @@ export function useLlmInput(
         decodeError: m.decodeError,
       };
       putBody(next);
-      if (!m.systemHash) return;
-      const sys = await fetchSystemPrompt(m.systemHash, controller.signal);
-      if (controller.signal.aborted || (sys.content === null && sys.meta === null)) return;
-      putBody({ ...next, systemContent: sys.content, systemMeta: sys.meta });
-    })();
-    return () => controller.abort();
-  }, [requestId, enabled, bodyView, putBody]);
+      if (!m.systemHash) return null;
+      const sys = await fetchSystemPrompt(m.systemHash, signal);
+      if (!signal.aborted && (sys.content !== null || sys.meta !== null)) putBody({ ...next, systemContent: sys.content, systemMeta: sys.meta });
+      return null;
+    });
+  }, [requestId, enabled, sessionId, bodyView, putBody]);
 
   // 수동 선택 — LIVE 추적 해제(사용자가 과거 proxy 를 보는 중엔 자동 점프 금지).
   const selectProxy = useCallback((id: string) => {

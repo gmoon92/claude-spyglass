@@ -9,7 +9,7 @@
  *     - spikeSamples: agentSpike.samples → tool_calls 토큰 시계열 폴백(turn-views.js:934-940).
  *
  * 이식 형태(detail-view.ts#useSessionLoad 패턴 동형):
- *   - turns fetch 는 fetchSessionTurns(colocated) — AbortController 로 세션 변경 시 직전 요청 abort.
+ *   - turns fetch 는 fetchSessionTurns(colocated) — 떠나도 끝까지 받아 두고, 다른 세션을 열면 앞의 것을 끊는다(latestRead).
  *   - 활성 턴은 컨테이너 로컬 state(useState) — 칩/마커 클릭 시 setActiveTurnId(원본 setActiveTurnId 대응).
  *   - 파생값(activeTurn/activeReminders/agentSpike/spikeSamples)은 useMemo 로 turns·activeTurnId 에서 계산.
  *
@@ -22,6 +22,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-reminder';
 import { fetchSessionTurns, fetchTurnPayloads, type TurnRow, type PrologueRow } from './turns-fetcher';
+import { latestRead } from '../../lib/latest-read';
 import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore } from '../../stores/sse-store';
 import { readView, useKept, viewKey } from '../../stores/view-store';
@@ -139,7 +140,7 @@ const NO_PROLOGUE: PrologueRow[] = [];
 
 /**
  * useSessionDetail — 선택 세션의 turns 를 로드하고 활성 턴·파생 메타를 제공.
- *  - sessionId 변경 시 직전 fetch abort + 활성 턴/turns 초기화(원본 loadSessionDetail 의 상태 리셋).
+ *  - sessionId 변경 시 직전 fetch abort + 활성 턴 초기화(원본 loadSessionDetail 의 상태 리셋).
  *  - 활성 턴은 turns 도착 후 최신 턴으로 기본 선택(원본 turn-views.js:923-925).
  *
  * @param sessionId 현재 선택 세션(falsy 면 빈 상태).
@@ -173,22 +174,24 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     // 세션 전환 시 이전 세션 잔재 제거(원본 loadSessionDetail clearExpandedTurnIds/setSearchQuery 대응).
     setExplicitTurnId(null);
     if (!sessionId) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const answered = begin(signal);
-    (async () => {
+    const left = new AbortController();
+    const answered = begin(left.signal);
+    void (async () => {
       // turns-payload-lazy-load: payload BLOB 없이 즉시 받아 렌더한다(세션 전환 cold I/O 회피).
       //   스파인은 payload 불요(비활성 turn=마커만), 활성 turn 행/펼침은 preview/tool_detail 폴백으로
       //   기능적으로 렌더된다. payload 는 활성 turn 으로 전환될 때만 on-demand 로 채운다(아래 effect) —
       //   세션 전체를 background 로 당기던 낭비 제거. 본 turn 만 로드하므로 세션 크기와 무관하게 일정.
-      const fast = await fetchSessionTurns(sessionId, signal, { includePayload: false });
+      const fast = await latestRead('session-turns', sessionId, async (signal) => {
+        const result = await fetchSessionTurns(sessionId, signal, { includePayload: false });
+        return result.failed ? null : result;
+      });
       answered();
-      if (signal.aborted) return;
-      if (fast.failed) { putHeld(null); return; } // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
-      putHeld({ turns: withKeptPayloads(view, fast.turns), prologue: fast.prologue });
-      setFreshId(sessionId);
+      if (fast) putHeld({ turns: withKeptPayloads(view, fast.turns), prologue: fast.prologue });
+      if (left.signal.aborted) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다
+      if (fast) setFreshId(sessionId);
+      else putHeld(null); // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
     })();
-    return () => controller.abort();
+    return () => left.abort();
   }, [sessionId, begin, view, putHeld]);
 
   // ── SSE 라이브 갱신(레거시 refreshDetailSession 등가, React 포트 미이식분 복원) ──
