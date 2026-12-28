@@ -64,7 +64,8 @@ import { keepNewReminderBlocks } from '@spyglass/types';
  * 목록의 first_prompt_payload(출처와 무관한 첫 프롬프트)는 옛 화면 호환으로 그대로 두고, 화면은 first_human_prompt 를 쓴다.
  */
 function firstHumanPrompt(db: Database, sessionId: string) {
-  return pickFirstHumanPrompt(getSessionPromptPreviews(db, sessionId));
+  // 거의 늘 첫 후보에서 정해진다 — 목록은 세션이 500개라 나머지 후보의 넓은 행까지 읽으면 디스크를 오래 읽는다.
+  return pickFirstHumanPrompt(getSessionPromptPreviews(db, sessionId, 1)) ?? pickFirstHumanPrompt(getSessionPromptPreviews(db, sessionId));
 }
 
 /** 목록에 첫 프롬프트 원문을 싣는가 — 화면은 ?payload=0 으로 뺀다(500건 630KB 중 355KB, 디스크에서 읽지도 않는다). */
