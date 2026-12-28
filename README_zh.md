@@ -116,7 +116,7 @@ spyglass:
 
 ## spyglass 能让你看到什么
 
-![Dashboard — real-time session feed and token metrics](docs/images/dashboard.png)
+![首页 — 今天的用量与平时的对比，以及需要查看的项目](docs/images/dashboard.png)
 
 ### 隐藏的系统提示词增长
 
@@ -141,6 +141,8 @@ Proxy 路径（opt-in）— 可观察:
 * 每秒 token 数（TPS）与首 token 时间（TTFT）
 * 系统提示词内容与哈希
 
+![会话视图 — 每一轮的代理、技能与工具调用链](docs/images/session-turn-view.png)
+
 ### 上下文流图
 
 查看会话如何作为关系图实际展开，而不仅仅是一份扁平的日志。
@@ -154,7 +156,7 @@ Ladybug 图中，因此仪表盘可以展示祖先/后代流、hot path，以及
 Spyglass 会在项目链与全局 `~/.claude` 范围内扫描 `.claude/agents`、`.claude/skills`、
 `.claude/commands`，解析优先级，并按工作区展示有效的目录。
 
-![Meta-docs catalog — agents, skills, and commands per workspace](docs/images/meta-docs-catalog.png)
+![文档健康 — 代理、技能与命令是否真的被调用](docs/images/meta-docs-catalog.png)
 
 ### Rule 传播
 
@@ -204,18 +206,34 @@ hook 脚本将原始 payload 推送到本地服务器，服务器对其进行归
 两条路径都写入同一个本地 SQLite 数据库。更新通过 SSE（`GET /events`）流式推送到
 客户端，后台 sync worker 将数据投影到 Ladybug 图中。
 
-```text
-── Hook Path (always on) ──────────────────────────────
-Claude Code CLI
-  →  spyglass-collect.sh
-        →  POST /collect   (UserPromptSubmit · Pre/PostToolUse)
-        →  POST /events    (SessionStart · Stop · SessionEnd · …)
-── Proxy Path (opt-in) ────────────────────────────────
-Claude Code CLI  →  Spyglass Server :45277/v1/*  →  Anthropic API
-── Storage & streaming ────────────────────────────────
-both paths  →  ~/.spyglass/spyglass.db (SQLite)
-            →  SSE  GET /events                (live dashboard push)
-            →  graph sync worker  →  Ladybug context-flow graph
+```mermaid
+flowchart TD
+    CC["Claude Code CLI"]
+    API["Anthropic API"]
+    FILES[".claude/ agents · skills · commands · rules<br/>CLAUDE.md"]
+
+    subgraph S["spyglass 服务器 · 127.0.0.1:45277"]
+        INGEST["POST /collect · POST /events"]
+        PROXY["Proxy /v1/*"]
+        DB[("SQLite<br/>~/.spyglass/spyglass.db")]
+        WORKERS["后台任务<br/>用量汇总 · 清理 · 图同步"]
+        GRAPH[("Ladybug graph")]
+        OUT["REST /api/* · SSE GET /events"]
+    end
+
+    CC -->|"钩子事件"| HOOK["spyglass-collect.sh"]
+    HOOK --> INGEST --> DB
+    CC -.->|"可选: ANTHROPIC_BASE_URL"| PROXY
+    PROXY <--> API
+    PROXY --> DB
+    FILES -->|"行为定义与规则"| DB
+    DB <--> WORKERS
+    WORKERS --> GRAPH
+    DB --> OUT
+    GRAPH --> OUT
+    OUT --> WEB["Web 仪表盘 (React)"]
+    OUT --> APP["桌面应用 (Electron)"]
+    OUT --> TUI["终端 UI (Ink)"]
 ```
 
 这使得以下成为可能:
@@ -226,12 +244,6 @@ both paths  →  ~/.spyglass/spyglass.db (SQLite)
 * token 与延迟遥测
 * 元文档目录（rule、skill、CLAUDE.md）
 * 运行时 diffing
-
----
-
-## 架构
-
-![Claude Spyglass Architecture — Hook Path + Proxy Path with Storage, Meta-docs Catalog, Metrics & Analysis, SSE/REST channels, and Web/TUI clients](docs/architecture/images/architecture.png)
 
 ---
 

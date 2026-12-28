@@ -116,7 +116,7 @@ spyglass:
 
 ## spyglass가 보여주는 것
 
-![Dashboard — real-time session feed and token metrics](docs/images/dashboard.png)
+![홈 — 평소와 견준 오늘 사용량과 지금 볼 것](docs/images/dashboard.png)
 
 ### 숨겨진 시스템 프롬프트 증가
 
@@ -141,6 +141,8 @@ Proxy 경로 (opt-in) — 다음을 들여다봅니다:
 * 초당 토큰 수(TPS)와 첫 토큰까지의 시간(TTFT)
 * 시스템 프롬프트 내용과 해시
 
+![세션 화면 — 턴마다 에이전트·스킬·도구 호출의 흐름](docs/images/session-turn-view.png)
+
 ### 컨텍스트 흐름 그래프
 
 세션이 단순한 평면 로그가 아니라 관계의 그래프로 어떻게 펼쳐지는지 봅니다.
@@ -154,7 +156,7 @@ hot path, 그리고 특정 도구 호출이 어떤 rule이나 agent를 끌어들
 Spyglass는 프로젝트 체인과 전역 `~/.claude` 전반에서 `.claude/agents`, `.claude/skills`,
 `.claude/commands`를 스캔하고, 우선순위를 해석하여, 워크스페이스별 유효 카탈로그를 보여줍니다.
 
-![Meta-docs catalog — agents, skills, and commands per workspace](docs/images/meta-docs-catalog.png)
+![문서 건강 — 에이전트·스킬·명령이 실제로 불리는지](docs/images/meta-docs-catalog.png)
 
 ### Rule 전파
 
@@ -204,18 +206,34 @@ hook 스크립트가 raw 페이로드를 로컬 서버로 보내면, 서버가 �
 두 경로 모두 같은 로컬 SQLite 데이터베이스에 기록합니다. 업데이트는 SSE(`GET /events`)를 통해
 클라이언트로 스트리밍되며, 백그라운드 sync worker가 데이터를 Ladybug 그래프로 투영합니다.
 
-```text
-── Hook Path (always on) ──────────────────────────────
-Claude Code CLI
-  →  spyglass-collect.sh
-        →  POST /collect   (UserPromptSubmit · Pre/PostToolUse)
-        →  POST /events    (SessionStart · Stop · SessionEnd · …)
-── Proxy Path (opt-in) ────────────────────────────────
-Claude Code CLI  →  Spyglass Server :45277/v1/*  →  Anthropic API
-── Storage & streaming ────────────────────────────────
-both paths  →  ~/.spyglass/spyglass.db (SQLite)
-            →  SSE  GET /events                (live dashboard push)
-            →  graph sync worker  →  Ladybug context-flow graph
+```mermaid
+flowchart TD
+    CC["Claude Code CLI"]
+    API["Anthropic API"]
+    FILES[".claude/ agents · skills · commands · rules<br/>CLAUDE.md"]
+
+    subgraph S["spyglass 서버 · 127.0.0.1:45277"]
+        INGEST["POST /collect · POST /events"]
+        PROXY["Proxy /v1/*"]
+        DB[("SQLite<br/>~/.spyglass/spyglass.db")]
+        WORKERS["뒤에서 도는 작업<br/>사용량 합계 · 정리 · 그래프 동기화"]
+        GRAPH[("Ladybug graph")]
+        OUT["REST /api/* · SSE GET /events"]
+    end
+
+    CC -->|"훅 이벤트"| HOOK["spyglass-collect.sh"]
+    HOOK --> INGEST --> DB
+    CC -.->|"선택: ANTHROPIC_BASE_URL"| PROXY
+    PROXY <--> API
+    PROXY --> DB
+    FILES -->|"행동 정의·규칙"| DB
+    DB <--> WORKERS
+    WORKERS --> GRAPH
+    DB --> OUT
+    GRAPH --> OUT
+    OUT --> WEB["웹 대시보드 (React)"]
+    OUT --> APP["데스크톱 앱 (Electron)"]
+    OUT --> TUI["터미널 UI (Ink)"]
 ```
 
 이를 통해 다음이 가능해집니다:
@@ -226,12 +244,6 @@ both paths  →  ~/.spyglass/spyglass.db (SQLite)
 * 토큰 및 지연 시간 텔레메트리
 * 메타 문서 카탈로그 (rule, skill, CLAUDE.md)
 * 런타임 diffing
-
----
-
-## 아키텍처
-
-![Claude Spyglass Architecture — Hook Path + Proxy Path with Storage, Meta-docs Catalog, Metrics & Analysis, SSE/REST channels, and Web/TUI clients](docs/architecture/images/architecture.png)
 
 ---
 

@@ -117,7 +117,7 @@ Without runtime visibility, finding the root cause would have been extremely dif
 
 ## What spyglass helps you see
 
-![Dashboard — real-time session feed and token metrics](docs/images/dashboard.png)
+![Home — today's usage against your usual, and what needs a look](docs/images/dashboard.png)
 
 ### Hidden system prompt growth
 
@@ -142,6 +142,8 @@ Proxy path (opt-in) — inspect:
 * tokens per second (TPS) and time to first token (TTFT)
 * system prompt content and hash
 
+![Session view — each turn as a chain of agents, skills, and tool calls](docs/images/session-turn-view.png)
+
 ### Context flow graph
 
 See how a session actually unfolds as a graph of relationships, not just a flat log.
@@ -156,7 +158,7 @@ Understand which agents, skills, and commands are active in a session.
 Spyglass scans `.claude/agents`, `.claude/skills`, and `.claude/commands` across the project
 chain and global `~/.claude`, resolves priority, and shows the effective catalog per workspace.
 
-![Meta-docs catalog — agents, skills, and commands per workspace](docs/images/meta-docs-catalog.png)
+![Document health — which agents, skills, and commands are actually called](docs/images/meta-docs-catalog.png)
 
 ### Rule propagation
 
@@ -206,18 +208,34 @@ all API traffic is intercepted. This unlocks full request/response capture, TPS,
 Both paths write to the same local SQLite database. Updates stream to clients via SSE
 (`GET /events`), and a background sync worker projects the data into the Ladybug graph.
 
-```text
-── Hook Path (always on) ──────────────────────────────
-Claude Code CLI
-  →  spyglass-collect.sh
-        →  POST /collect   (UserPromptSubmit · Pre/PostToolUse)
-        →  POST /events    (SessionStart · Stop · SessionEnd · …)
-── Proxy Path (opt-in) ────────────────────────────────
-Claude Code CLI  →  Spyglass Server :45277/v1/*  →  Anthropic API
-── Storage & streaming ────────────────────────────────
-both paths  →  ~/.spyglass/spyglass.db (SQLite)
-            →  SSE  GET /events                (live dashboard push)
-            →  graph sync worker  →  Ladybug context-flow graph
+```mermaid
+flowchart TD
+    CC["Claude Code CLI"]
+    API["Anthropic API"]
+    FILES[".claude/ agents · skills · commands · rules<br/>CLAUDE.md"]
+
+    subgraph S["spyglass server · 127.0.0.1:45277"]
+        INGEST["POST /collect · POST /events"]
+        PROXY["Proxy /v1/*"]
+        DB[("SQLite<br/>~/.spyglass/spyglass.db")]
+        WORKERS["background workers<br/>usage totals · cleanup · graph sync"]
+        GRAPH[("Ladybug graph")]
+        OUT["REST /api/* · SSE GET /events"]
+    end
+
+    CC -->|"hook events"| HOOK["spyglass-collect.sh"]
+    HOOK --> INGEST --> DB
+    CC -.->|"opt-in: ANTHROPIC_BASE_URL"| PROXY
+    PROXY <--> API
+    PROXY --> DB
+    FILES -->|"definitions & rules"| DB
+    DB <--> WORKERS
+    WORKERS --> GRAPH
+    DB --> OUT
+    GRAPH --> OUT
+    OUT --> WEB["Web dashboard (React)"]
+    OUT --> APP["Desktop app (Electron)"]
+    OUT --> TUI["Terminal UI (Ink)"]
 ```
 
 This enables:
@@ -228,12 +246,6 @@ This enables:
 * token and latency telemetry
 * meta-document catalog (rules, skills, CLAUDE.md)
 * runtime diffing
-
----
-
-## Architecture
-
-![Claude Spyglass Architecture — Hook Path + Proxy Path with Storage, Meta-docs Catalog, Metrics & Analysis, SSE/REST channels, and Web/TUI clients](docs/architecture/images/architecture.png)
 
 ---
 
