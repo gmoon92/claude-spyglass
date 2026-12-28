@@ -1259,10 +1259,10 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-group-title { margin: 0 0 var(--space-1); color: var(--text-3); font-size: 12px; }
 
 /* 손볼 문서 칸 — 줄 수와 상관없이 높이가 같다. 줄이 몇인지는 답이 와야 알아서, 줄 수에 맞추면 아래 목록이 밀린다.
-   470px = 표 머리와 여덟 줄 반(마지막 줄이 반쯤 잘려 더 있음이 보인다). 낮은 창에서는 아래 목록이 보이게 줄인다.
+   300px = 표 머리와 다섯 줄 남짓. 낮은 창에서는 아래 목록이 보이게 줄인다. 읽는 동안의 스켈레톤도 이 칸 안에 있다.
    아래 끝의 선은 더 내려 볼 줄이 있을 때만 보인다(내용과 함께 움직이는 바탕이 끝에서 덮는다). */
 .dh-fix-box {
-  height: min(470px, 45vh);
+  height: min(300px, 40vh);
   overflow-y: auto;
   scrollbar-gutter: stable;
   background:
@@ -1270,6 +1270,8 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
     linear-gradient(to top, var(--border-strong), transparent) bottom / 100% 8px no-repeat scroll;
 }
 .dh-overview[aria-busy] .dh-fix-box { overflow: hidden; }
+/* 줄이 하나도 없으면 까닭을 적은 말이 칸을 채우고 가운데에 놓인다. */
+.dh-fix-box > .dh-note:only-child { min-height: 100%; align-content: center; justify-items: center; text-align: center; }
 .dh-fix-box .dh-row-head { position: sticky; top: 0; z-index: 1; background: var(--surface-alt); }
 .dh-table { display: grid; }
 .dh-row {
