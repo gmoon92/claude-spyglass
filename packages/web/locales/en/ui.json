@@ -178,6 +178,7 @@
   "docs-health.fix.rules-count": "{{count}} rules",
   "docs-health.fix.sentence": "Called {{called}} of {{total}} times",
   "docs-health.fix.title": "Needs a fix",
+  "docs-health.fix.total": "{{count}} in total",
   "docs-health.fix.unread-body": "This does not mean there are no rules",
   "docs-health.fix.unread-title": "Could not read the rule files",
   "docs-health.fix.zero": "Every rule was followed",

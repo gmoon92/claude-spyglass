@@ -178,6 +178,7 @@
   "docs-health.fix.rules-count": "{{count}} 条规则",
   "docs-health.fix.sentence": "{{total}} 次中调用 {{called}} 次",
   "docs-health.fix.title": "待修文档",
+  "docs-health.fix.total": "共 {{count}} 个",
   "docs-health.fix.unread-body": "这并不表示没有规则",
   "docs-health.fix.unread-title": "无法读取规则文件",
   "docs-health.fix.zero": "所有规则都已遵守",

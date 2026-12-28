@@ -49,10 +49,12 @@ export interface StableFrameProps {
   pending: boolean;
   /** 지난번 높이를 모를 때 잡을 높이(px). */
   guess?: number;
+  /** 이 높이를 다음에 쓸 것으로 기억하나(기본 그렇다). 읽지 못한 칸처럼 잠깐의 모습이면 끈다. */
+  remember?: boolean;
   children: ReactNode;
 }
 
-export function StableFrame({ id, pending, guess, children }: StableFrameProps): ReactElement {
+export function StableFrame({ id, pending, guess, remember = true, children }: StableFrameProps): ReactElement {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shownOnce = useRef(false);
@@ -86,7 +88,7 @@ export function StableFrame({ id, pending, guess, children }: StableFrameProps):
     shownOnce.current = true;
     waitedAt.current = null;
     const el = inner.current;
-    if (!el) return undefined;
+    if (!el || !remember) return undefined;
     // 가려진 동안(다른 탭·앞 칸을 기다리는 중)의 0 은 높이가 아니다.
     const save = (): void => { if (el.getClientRects().length > 0) saveFrameHeight(id, el.offsetHeight); };
     save();
@@ -94,7 +96,7 @@ export function StableFrame({ id, pending, guess, children }: StableFrameProps):
     const ro = new ResizeObserver(save);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [id, pending, guess]);
+  }, [id, pending, guess, remember]);
 
   useEffect(() => {
     setTooLong(false);

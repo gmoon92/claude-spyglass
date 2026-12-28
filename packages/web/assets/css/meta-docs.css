@@ -1237,7 +1237,6 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-cell-label { color: var(--text-3); font-size: 12px; }
 .dh-cell .dh-num { font-size: 22px; line-height: 1.1; }
 .dh-cell-alert .dh-num { color: var(--warn); }
-.dh-overview-loading { align-content: start; overflow: hidden; }
 .dh-basis { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
 .dh-basis > div { display: inline-flex; gap: var(--space-1); }
 .dh-basis dt { color: var(--text-4); }
@@ -1259,6 +1258,19 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dh-group { margin-top: var(--space-3); }
 .dh-group-title { margin: 0 0 var(--space-1); color: var(--text-3); font-size: 12px; }
 
+/* 손볼 문서 칸 — 줄 수와 상관없이 높이가 같다. 줄이 몇인지는 답이 와야 알아서, 줄 수에 맞추면 아래 목록이 밀린다.
+   470px = 표 머리와 여덟 줄 반(마지막 줄이 반쯤 잘려 더 있음이 보인다). 낮은 창에서는 아래 목록이 보이게 줄인다.
+   아래 끝의 선은 더 내려 볼 줄이 있을 때만 보인다(내용과 함께 움직이는 바탕이 끝에서 덮는다). */
+.dh-fix-box {
+  height: min(470px, 45vh);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background:
+    linear-gradient(var(--surface-alt), var(--surface-alt)) bottom / 100% 8px no-repeat local,
+    linear-gradient(to top, var(--border-strong), transparent) bottom / 100% 8px no-repeat scroll;
+}
+.dh-overview[aria-busy] .dh-fix-box { overflow: hidden; }
+.dh-fix-box .dh-row-head { position: sticky; top: 0; z-index: 1; background: var(--surface-alt); }
 .dh-table { display: grid; }
 .dh-row {
   display: grid;

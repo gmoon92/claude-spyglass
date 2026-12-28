@@ -17,6 +17,7 @@
  */
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { StableFrame } from '../../components/StableFrame';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { useTranslation } from 'react-i18next';
 import {
@@ -29,7 +30,6 @@ import {
 } from '../../lib/docs-health-api';
 import { BroadRuleTag, DH_MASK_CLASS, DocKindTag, RatioText, RuleRatioText, rootProjectName, useProjectAliasOf } from './parts';
 import { useDocsHealthPeriodLabel } from './period-label';
-import { useFrameHeight } from './frame-height';
 import { SkText } from './SkText';
 import { ReadNote } from './ReadNote';
 
@@ -50,53 +50,57 @@ interface Props {
 const DAY_MS = 86_400_000;
 /** 이름이 바뀐 문서 묶음에서 처음 보이는 줄 수 — 나머지는 [n개 더 보기]. */
 const GHOST_PREVIEW = 3;
-/** 높이를 잰 적이 없을 때 스켈레톤 행 수. 잰 적이 있으면 그 높이까지 채우고 넘친 행은 자른다. */
-const SKELETON_ROWS = 5;
-const SKELETON_ROWS_MAX = 30;
+/** 스켈레톤 행 수 — 손볼 문서 칸(.dh-fix-box, 높이는 CSS)을 채울 만큼. 넘친 행은 칸이 자른다. */
+const SKELETON_ROWS = 10;
 
 export function DocsHealthOverview({ health, onOpenDoc, frameName = '' }: Props): ReactElement {
   const { t } = useTranslation();
   const loading = health.status === 'loading' || (health.status === 'ready' && !health.data);
-  const [frameRef, frameHeight] = useFrameHeight<HTMLElement>(`overview|${frameName}`, health.status === 'ready' && !!health.data);
-  const label = t('ui:docs-health.section.aria');
-  // 상태가 바뀌어도 바깥 상자(section)는 하나다 — 떼었다 붙이지 않는다.
+  const failed = !loading && (health.status === 'unreadable' || !health.data);
+  let kind = '';
+  let body: ReactNode;
   if (loading) {
-    return (
-      <section ref={frameRef} className="dh-overview dh-overview-loading" aria-busy="true" aria-label={label} style={frameHeight ? { height: frameHeight } : undefined}>
-        <OverviewSkeleton rows={frameHeight ? SKELETON_ROWS_MAX : SKELETON_ROWS} />
-      </section>
-    );
-  }
-  if (health.status === 'unreadable' || !health.data) {
-    return (
-      <section ref={frameRef} className="dh-overview dh-state" role="alert" aria-label={label}>
+    body = <OverviewSkeleton />;
+  } else if (failed || !health.data) {
+    kind = ' dh-state';
+    body = (
+      <>
         <p className="dh-state-title">{t('ui:docs-health.state.failed-title')}</p>
         <p className="dh-faint">{t('ui:docs-health.state.failed-body')}</p>
         <button type="button" className="control quiet" onClick={health.refresh}>{t('ui:docs-health.state.retry')}</button>
-      </section>
+      </>
     );
-  }
-  const data = health.data;
-  const view = deriveDocsHealthState(data);
-  if (view.noData) {
-    return (
-      <section ref={frameRef} className="dh-overview dh-state" aria-label={label}>
+  } else if (deriveDocsHealthState(health.data).noData) {
+    kind = ' dh-state';
+    body = (
+      <>
         <p className="dh-state-title">{t('ui:docs-health.state.empty-title')}</p>
         <p className="dh-faint">{t('ui:docs-health.state.empty-body')}</p>
-      </section>
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <SummaryStrip data={health.data} health={health} />
+        <FixSection data={health.data} onOpenDoc={onOpenDoc} />
+      </>
     );
   }
+  // 상태가 바뀌어도 상자(section)는 하나고, 기다리던 자리보다 줄지 않는다(StableFrame). guess 0 = 스켈레톤의 높이가 곧 자리다.
   return (
-    <section ref={frameRef} className="dh-overview" aria-label={label}>
-      <SummaryStrip data={data} health={health} />
-      <FixSection data={data} onOpenDoc={onOpenDoc} />
-    </section>
+    <StableFrame id={`docs-overview|${frameName}`} pending={loading} guess={0} remember={!failed}>
+      <section className={`dh-overview${kind}`} aria-label={t('ui:docs-health.section.aria')} aria-busy={loading || undefined} role={failed ? 'alert' : undefined}>
+        {body}
+      </section>
+    </StableFrame>
   );
 }
 
 /** 읽는 동안의 요약 띠·손볼 문서 — 이름과 머리는 진짜 글자, 값 자리만 스켈레톤. 클래스가 같아 값이 와도 칸이 움직이지 않는다. */
-function OverviewSkeleton({ rows }: { rows: number }): ReactElement {
+function OverviewSkeleton(): ReactElement {
   const { t } = useTranslation();
+  // 줄바꿈까지 비슷하게 — 값이 왔을 때 이 줄이 두 줄로 늘면 아래가 밀린다.
+  const basis = ['ui:docs-health.strip.basis', 'ui:docs-health.strip.excluded', 'ui:docs-health.strip.held', 'ui:docs-health.strip.scope'];
   const cells = ['ui:docs-health.strip.fix', 'ui:docs-health.strip.called', 'ui:docs-health.strip.unused', 'ui:docs-health.strip.ghost'];
   return (
     <>
@@ -106,26 +110,31 @@ function OverviewSkeleton({ rows }: { rows: number }): ReactElement {
             <div className="dh-cell" key={k}><span className="dh-cell-label">{t(k)}</span><b className="dh-num"><SkText chars={3} /></b></div>
           ))}
         </div>
-        <div className="dh-basis"><div role="status">{t('ui:docs-health.state.loading')}</div></div>
-        <ReadNote />
+        <dl className="dh-basis" aria-hidden="true">
+          <div><dd><SkText chars={10} /></dd></div>
+          {basis.map((k) => <div key={k}><dt>{t(k)}</dt><dd><SkText chars={8} /></dd></div>)}
+        </dl>
+        <ReadNote><span role="status">{t('ui:docs-health.state.loading')}</span></ReadNote>
       </div>
       <div className="dh-fix">
         <div className="dh-section-head"><h3>{t('ui:docs-health.fix.title')}</h3><span className="dh-faint">{t('ui:docs-health.fix.order')}</span></div>
-        <div className="dh-table" aria-hidden="true">
-          <FixHead serverRate />
-          {Array.from({ length: rows }, (_, i) => (
-            <div className="dh-row" key={i}>
-              <span className="dh-row-main">
-                <span className="dh-name-line"><span className="dh-doc-name"><SkText chars={18} /></span></span>
-                <span className="dh-sentence-line"><span className="dh-sentence"><SkText chars={44} /></span></span>
-              </span>
-              <span className="dh-called-cell"><SkText chars={12} /></span>
-              <span className="dh-col-num" data-col="guided"><SkText chars={3} /></span>
-              <span className="dh-col-num" data-col="rate"><SkText chars={4} /></span>
-              <span className="dh-col-num" data-col="manual"><SkText chars={3} /></span>
-              <span className="dh-go"><SkText chars={6} /></span>
-            </div>
-          ))}
+        <div className="dh-fix-box">
+          <div className="dh-table" aria-hidden="true">
+            <FixHead serverRate />
+            {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+              <div className="dh-row" key={i}>
+                <span className="dh-row-main">
+                  <span className="dh-name-line"><span className="dh-doc-name"><SkText chars={18} /></span></span>
+                  <span className="dh-sentence-line"><span className="dh-sentence"><SkText chars={44} /></span></span>
+                </span>
+                <span className="dh-called-cell"><SkText chars={12} /></span>
+                <span className="dh-col-num" data-col="guided"><SkText chars={3} /></span>
+                <span className="dh-col-num" data-col="rate"><SkText chars={4} /></span>
+                <span className="dh-col-num" data-col="manual"><SkText chars={3} /></span>
+                <span className="dh-go"><SkText chars={6} /></span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </>
@@ -229,6 +238,8 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const fix = missed.filter((h) => !h.broad && h.auto_invocable);
   const broad = missed.filter((h) => h.broad);
   const ghost = ov?.ghost ?? [];
+  /** 칸 안의 줄 수 — 칸보다 많으면 숨은 줄이 있다는 것을 머리에서 안다. */
+  const listed = fix.length + broad.length + ghost.length;
   const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
   // 서버가 제때 불림 구성(docs[].rate)을 주면 비율 칸을 그것으로 바꾼다(기획 결정 2 — 한 줄에 비율 둘 금지).
   //   옛 서버(rate 없음)는 5.0 규칙 기반 비율 그대로. 머리도 같은 기준으로 고른다.
@@ -283,10 +294,14 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
       <div className="dh-section-head">
         <h3>{t('ui:docs-health.fix.title')}</h3>
         {view.noRules ? null : <span className="dh-faint">{t('ui:docs-health.fix.order')}</span>}
+        {listed > 0 ? <span className="dh-faint" data-fix-total={listed}>{t('ui:docs-health.fix.total', { count: listed })}</span> : null}
         {data.rules.length > 0 ? <span className="dh-faint">{t('ui:docs-health.fix.rules-count', { count: data.rules.length })}</span> : null}
       </div>
-      {body}
-      {ghost.length > 0 ? <GhostGroup ghost={ghost} /> : null}
+      {/* 줄 수와 상관없이 높이가 같은 칸 — 넘치면 안에서 내려 본다. 아래 목록이 값에 밀리지 않는다. */}
+      <div className="dh-fix-box">
+        {body}
+        {ghost.length > 0 ? <GhostGroup ghost={ghost} /> : null}
+      </div>
     </div>
   );
 }

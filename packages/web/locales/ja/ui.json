@@ -178,6 +178,7 @@
   "docs-health.fix.rules-count": "規則 {{count}} 件",
   "docs-health.fix.sentence": "{{total}} 回中 {{called}} 回呼ばれた",
   "docs-health.fix.title": "直す文書",
+  "docs-health.fix.total": "全{{count}}件",
   "docs-health.fix.unread-body": "規則がないという意味ではありません",
   "docs-health.fix.unread-title": "規則ファイルを読み込めませんでした",
   "docs-health.fix.zero": "すべての規則が守られました",

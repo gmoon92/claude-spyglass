@@ -14,7 +14,7 @@ import { mergedData } from '../../../test-support/docs-health-fixture';
 import { DocsHealthDetail, EXTRAS_WAIT_MS } from '../DocsHealthDetail';
 import { DocsHealthOverview } from '../DocsHealthOverview';
 import { DocsHealthFlowSection } from '../flow/DocsHealthFlowSection';
-import { rememberFrame } from '../frame-height';
+import { readFrameHeight, saveFrameHeight } from '../../../components/StableFrame';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -159,12 +159,61 @@ describe('개요', () => {
     expect(line.getAttribute('data-on')).toBe('false');
   });
 
-  it('지난번 높이를 알면 읽는 동안 그 높이를 쓰고, 값이 오면 놓는다', () => {
-    rememberFrame('overview|hub', 612.4);
-    show(state({ status: 'loading', data: null }), 'hub');
-    expect((q('.dh-overview') as HTMLElement).style.height).toBe('612px');
+  const loading = (): DocsHealthState => state({ status: 'loading', data: null });
+  const frame = () => q('[data-frame="docs-overview|hub"]') as HTMLElement;
+  const base = data();
+  const none = { ...base, rules: [], rule_hits: [], overview: { ...base.overview!, docs: [], ghost: [], cleanup: [] } };
+  const again = (): void => { act(() => root.unmount()); root = createRoot(container); };
+
+  it('높이를 모르는 첫 그림에서도 아래 목록을 막지 않는다', () => {
+    show(loading(), 'hub');
+    expect(frame().hasAttribute('data-hold')).toBe(false);
+  });
+
+  it('손볼 문서는 읽는 동안에도, 줄이 없거나 많아도 같은 칸 안에 있다', () => {
+    const hit = base.rule_hits.find((h) => h.manual_turns > 0)!;
+    const many = { ...base, rule_hits: Array.from({ length: 40 }, (_, i) => ({ ...hit, doc: `문서-${i}`, broad: false, auto_invocable: true })) };
+    for (const s of [loading(), state({}), state({ data: many }), state({ data: { ...base, rule_hits: [] } })]) {
+      show(s, 'hub');
+      const box = q('.dh-fix-box')!;
+      expect(container.querySelectorAll('.dh-fix-box')).toHaveLength(1);
+      expect([...container.querySelectorAll('.dh-fix .dh-row, .dh-fix .dh-note')].every((e) => box.contains(e))).toBe(true);
+    }
+  });
+
+  it('칸 안의 줄 수를 머리에 적는다 — 넘친 줄이 있다는 것을 안다', () => {
+    const hit = base.rule_hits.find((h) => h.manual_turns > 0)!;
+    const many = { ...base, rule_hits: Array.from({ length: 40 }, (_, i) => ({ ...hit, doc: `문서-${i}`, broad: i > 35, auto_invocable: true })) };
+    show(state({ data: many }), 'hub');
+    expect(q('.dh-section-head [data-fix-total]')!.getAttribute('data-fix-total')).toBe(String(40 + base.overview!.ghost.length));
+  });
+
+  it('지난번 높이를 알면 읽는 동안 그 높이를 쓴다', () => {
+    saveFrameHeight('docs-overview|hub', 612);
+    show(loading(), 'hub');
+    expect(frame().style.height).toBe('612px');
     show(state({}), 'hub');
-    expect((q('.dh-overview') as HTMLElement).style.height).toBe('');
+    expect([frame().style.height, frame().style.minHeight]).toEqual(['', '612px']);
+  });
+
+  it('값이 있던 칸이 새 답에서 비거나 읽지 못해도 자리가 남는다', () => {
+    for (const next of [state({ data: none }), state({ status: 'unreadable', data: null })]) {
+      again();
+      saveFrameHeight('docs-overview|hub', 612);
+      show(loading(), 'hub');
+      show(next, 'hub');
+      expect(frame().style.minHeight).toBe('612px');
+    }
+  });
+
+  it('읽지 못한 모습의 높이는 다음에 쓸 것으로 기억하지 않는다', () => {
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}] as never);
+    saveFrameHeight('docs-overview|hub', 612);
+    show(state({ status: 'unreadable', data: null }), 'hub');
+    expect(readFrameHeight('docs-overview|hub')).toBe(612);
+    show(state({}), 'hub');
+    expect(readFrameHeight('docs-overview|hub')).toBe(0); // jsdom 의 높이 — 값을 그린 모습은 기억한다
+    rects.mockRestore();
   });
 
   it('다시 읽다 실패해도 보던 값을 둔다', async () => {

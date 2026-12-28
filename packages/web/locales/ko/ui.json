@@ -178,6 +178,7 @@
   "docs-health.fix.rules-count": "규칙 {{count}}개",
   "docs-health.fix.sentence": "{{total}}번 중 {{called}}번 불림",
   "docs-health.fix.title": "손볼 문서",
+  "docs-health.fix.total": "전체 {{count}}개",
   "docs-health.fix.unread-body": "규칙이 없다는 뜻이 아닙니다",
   "docs-health.fix.unread-title": "규칙 파일을 읽지 못했습니다",
   "docs-health.fix.zero": "모든 규칙이 지켜졌습니다",
