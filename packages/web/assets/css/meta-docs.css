@@ -325,6 +325,8 @@
 .meta-doc-col-interrupts { width: 84px; } /* 5.1 K12 */
 .meta-doc-col-last   { width: 116px; } /* '11월 24일 23:18' */
 .meta-doc-col-model  { width: 112px; }
+/* 영어 날짜('December 29 at 04:46')는 칸보다 길다 — 옆 칸에 겹치지 않게 접는다(이름 칸이 두 줄이라 줄 높이는 그대로). */
+.meta-docs-table td.meta-doc-col-last { white-space: normal; }
 .meta-docs-table td.meta-doc-col-doc { min-width: 200px; max-width: 0; }
 .meta-docs-table td.meta-doc-col-doc .meta-doc-doc-cell { min-width: 0; }
 .meta-docs-table td.meta-doc-col-doc .meta-doc-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
