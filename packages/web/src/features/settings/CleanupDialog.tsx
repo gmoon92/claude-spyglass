@@ -76,14 +76,14 @@ function Note({ icon, tone, tip, children, sub }: { icon?: ShellIconName; tone?:
   );
 }
 
-function Kv({ rows }: { rows: Array<{ id: string; label: string; value: string; sub?: string; faint?: boolean; tip?: string; text?: boolean; hold?: string }> }): ReactElement {
+function Kv({ rows }: { rows: Array<{ id: string; label: string; value: string; sub?: string; faint?: boolean; tip?: string; text?: boolean }> }): ReactElement {
   return (
     <dl className="cleanup-kv">
       {rows.map((r) => (
         <div className="cleanup-kv-row" key={r.id} data-cleanup-row={r.id}>
           <dt>{r.label}</dt>
           {/* 글자 값(최근 n일 원본·약 n MB·계산할 수 없음)은 본문 글꼴 — 고정폭이면 한글 사이가 벌어진다(저장 공간 caec5a1a 와 같다). */}
-          <dd className={`${r.text ? 'cleanup-kv-text' : 'data-num'}${r.faint ? ' faint' : ''}`} data-hold={r.hold}>{r.value}</dd>
+          <dd className={`${r.text ? 'cleanup-kv-text' : 'data-num'}${r.faint ? ' faint' : ''}`}>{r.value}</dd>
           <dd className="cleanup-kv-sub" data-tip={r.tip}>{r.sub ?? ''}</dd>
         </div>
       ))}
@@ -312,7 +312,7 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
   // 멈춘 정리의 백업을 지킬 자리가 없다 — 백업 없이 지우기도 막는다.
   const noRoom = noBackup && preview.backup.unfinished === true;
   const uncountable = t(`${C}.uncountable`);
-  const leftRow = { id: 'left', label: t(`${C}.left`), value: t(`${C}.left-raw`, { days: shown }), hold: t(`${C}.left-raw`, { days: 90 }), sub: t(`${C}.left-summary`), tip: t(`${C}.left-tip`), text: true };
+  const leftRow = { id: 'left', label: t(`${C}.left`), value: t(`${C}.left-raw`, { days: shown }), sub: t(`${C}.left-summary`), tip: t(`${C}.left-tip`), text: true };
   const rows = !calc
     ? [
         { id: 'sessions', label: t(`${C}.sessions`), value: loading ? '' : uncountable, faint: true, text: true },

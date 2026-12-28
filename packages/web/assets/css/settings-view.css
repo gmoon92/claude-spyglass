@@ -506,15 +506,14 @@ body[data-app-mode="settings"] .main-layout {
 .cleanup-dialog .faint { color: var(--text-4); }
 .cleanup-dialog .data-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .cleanup-preview { margin-top: 12px; border-block: 1px solid var(--edge); }
-/* 이름 · 값 · 보조 세 칸(시안 .kv — max-content max-content 1fr). 값이 없을 때도 줄 높이를 지켜 미리보기가 오면 밀리지 않게. */
-.cleanup-kv { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); column-gap: 20px; row-gap: 6px; margin: 0; padding: 10px 0; align-items: baseline; }
+/* 이름 옆에 값, 그 아래 줄에 보조 — 보조를 셋째 열에 두면 남는 폭이 좁아 값·언어에 따라 줄 수가 달라지고 창 높이가 바뀐다.
+   값이 없을 때도 두 줄 높이를 지켜 미리보기가 오거나 기간을 바꿔도 밀리지 않는다. */
+.cleanup-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 20px; margin: 0; padding: 6px 0 10px; align-items: baseline; }
 .cleanup-kv-row { display: contents; }
-.cleanup-kv dt { color: var(--text-3); }
-.cleanup-kv dd { margin: 0; min-height: 1.4em; color: var(--text-1); }
+.cleanup-kv dt { grid-column: 1; margin-top: 4px; color: var(--text-3); }
+.cleanup-kv dd { grid-column: 2; margin: 4px 0 0; min-height: 1.4em; color: var(--text-1); }
 .cleanup-kv dd.cleanup-kv-text { font-family: var(--font-ui); }
-/* 가장 긴 기간의 글로 열 폭을 잡아 둔다 — 기간을 바꿀 때 옆 칸이 두 줄로 접혀 창 높이가 바뀌지 않게. */
-.cleanup-kv dd[data-hold]::after { content: attr(data-hold); display: block; height: 0; overflow: hidden; visibility: hidden; }
-.cleanup-kv dd.cleanup-kv-sub { color: var(--text-3); font-size: var(--fs-small); min-width: 0; overflow-wrap: anywhere; }
+.cleanup-kv dd.cleanup-kv-sub { margin-top: 0; color: var(--text-3); font-size: var(--fs-small); min-width: 0; overflow-wrap: anywhere; }
 .cleanup-note { display: grid; gap: 2px; margin-top: 10px; }
 .cleanup-dialog .cleanup-note p { margin: 0; }
 .cleanup-note-stack { display: grid; }
