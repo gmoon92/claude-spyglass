@@ -505,15 +505,19 @@ body[data-app-mode="settings"] .main-layout {
 .cleanup-dialog .segmented button[aria-pressed="true"] { background: var(--l3-raised); color: var(--text-1); box-shadow: inset 0 -2px 0 var(--brand); }
 .cleanup-dialog .faint { color: var(--text-4); }
 .cleanup-dialog .data-num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* 좁은 창은 「기간」 이름을 늘 윗줄에 둔다 — 단추에 개수가 붙으며 줄이 바뀌면 창 높이가 바뀐다. */
+@media (max-width: 480px) { .cleanup-dialog .cleanup-days > span { flex-basis: 100%; } }
 .cleanup-preview { margin-top: 12px; border-block: 1px solid var(--edge); }
 /* 이름 옆에 값, 그 아래 줄에 보조 — 보조를 셋째 열에 두면 남는 폭이 좁아 값·언어에 따라 줄 수가 달라지고 창 높이가 바뀐다.
    값이 없을 때도 두 줄 높이를 지켜 미리보기가 오거나 기간을 바꿔도 밀리지 않는다. */
 .cleanup-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 20px; margin: 0; padding: 6px 0 10px; align-items: baseline; }
 .cleanup-kv-row { display: contents; }
 .cleanup-kv dt { grid-column: 1; margin-top: 4px; color: var(--text-3); }
-.cleanup-kv dd { grid-column: 2; margin: 4px 0 0; min-height: 1.4em; color: var(--text-1); }
+/* 빈 칸에도 글 기준선을 둔다 — 없으면 세는 동안의 줄 높이가 값이 온 뒤와 다르다. */
+.cleanup-kv dd:empty::before { content: '\200b'; }
+.cleanup-kv dd { grid-column: 2; margin: 4px 0 0; min-height: 1.4em; line-height: 1.4; color: var(--text-1); }
 .cleanup-kv dd.cleanup-kv-text { font-family: var(--font-ui); }
-.cleanup-kv dd.cleanup-kv-sub { margin-top: 0; line-height: 1.4; color: var(--text-3); font-size: var(--fs-small); min-width: 0; overflow-wrap: anywhere; }
+.cleanup-kv dd.cleanup-kv-sub { margin-top: 0; color: var(--text-3); font-size: var(--fs-small); min-width: 0; overflow-wrap: anywhere; }
 .cleanup-note { display: grid; gap: 2px; margin-top: 10px; }
 .cleanup-dialog .cleanup-note p { margin: 0; }
 .cleanup-note-stack { display: grid; }
