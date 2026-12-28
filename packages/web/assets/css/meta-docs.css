@@ -312,7 +312,8 @@
 .meta-docs-table thead th.num { text-align: right; }
 /* 긴 머리글(영어)은 낱말 자리에서 두 줄 — 열 폭은 고정이라 잘라 내지 않는다. */
 .meta-docs-table thead th { white-space: normal; vertical-align: bottom; line-height: 1.3; word-break: keep-all; overflow-wrap: anywhere; }
-.meta-docs-table thead th .ds-sort-head { padding: 0; text-align: inherit; } /* 단추 기본 좌우 여백만큼 머리글 칸이 좁았다 */
+/* 정렬 단추는 글처럼 흐르게 둔다 — flex 면 화살표에 밀린 이름이 낱말 중간에서 쪼개진다. 대문자·자간은 머리글 칸을 따른다(좁은 표에서 푼 것이 단추에도 먹게). */
+.meta-docs-table thead th .ds-sort-head { display: inline; padding: 0; text-align: inherit; text-transform: inherit; letter-spacing: inherit; }
 
 /* 열 너비 — 문서 칸만 가변(5.0.1 대조 #2). 고정 칸 합 638px(제때 불림·중단 포함 8칸).
    문서 칸은 최소 200px, 이름·종류 줄은 한 줄 줄임(전체 이름은 title) — 글자 단위로 세로로 끊기지 않게(5.1.0 디자인 결정).
