@@ -17,6 +17,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { decodeText, decodeBlob } from '../../payload-codec';
+import { iterateRows } from '../../runtime/iterate-rows';
 import type { DedupMeasure, RealizedDedup } from '../types';
 
 type ColumnKind = 'text' | 'blob';
@@ -79,9 +80,7 @@ function measureTarget(
 
   const sampled = sampleLimit != null && totalRows > sampleLimit;
   const limitClause = sampled ? `ORDER BY ${t.idColumn} LIMIT ${sampleLimit}` : '';
-  const stmt = db.query(
-    `SELECT ${t.column} AS val, ${t.algoColumn} AS algo FROM ${t.table} ${limitClause}`,
-  );
+  const sql = `SELECT ${t.column} AS val, ${t.algoColumn} AS algo FROM ${t.table} ${limitClause}`;
 
   // hash → 평문 byte size. 같은 해시는 한 번만 계산되므로 첫 size를 신뢰.
   const uniq = new Map<string, number>();
@@ -90,10 +89,10 @@ function measureTarget(
   let encryptedSkipped = 0;
   let errorSkipped = 0;
 
-  for (const row of stmt.iterate() as IterableIterator<{
+  for (const row of iterateRows<{
     val: string | Uint8Array | null;
     algo: string | null;
-  }>) {
+  }>(db, sql)) {
     if (row.val == null) continue;
     // 키 없는 암호문은 평문화 불가 → 분리 집계(분모 제외).
     if (!key && isEncrypted(row.algo)) {

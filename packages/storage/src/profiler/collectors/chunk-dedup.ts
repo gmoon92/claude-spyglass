@@ -21,6 +21,7 @@
 import type { Database } from 'bun:sqlite';
 import { decodeText, decodeBlob } from '../../payload-codec';
 import { splitConversation, sha256HexBytes } from '../../artifacts';
+import { iterateRows } from '../../runtime/iterate-rows';
 import type { ChunkDedupMeasure } from '../types';
 
 type ContentClass = 'conversation' | 'hook';
@@ -92,9 +93,7 @@ function measureTarget(
   const totalRows = (db.query(`SELECT COUNT(*) AS n FROM ${t.table}`).get() as { n: number }).n;
   const sampled = sampleLimit != null && totalRows > sampleLimit;
   const limitClause = sampled ? `LIMIT ${sampleLimit}` : '';
-  const stmt = db.query(
-    `SELECT ${t.column} AS val, ${t.algoColumn} AS algo FROM ${t.table} ${limitClause}`,
-  );
+  const sql = `SELECT ${t.column} AS val, ${t.algoColumn} AS algo FROM ${t.table} ${limitClause}`;
 
   const uniq = new Map<string, number>(); // chunkHash → byte size
   let measuredRows = 0;
@@ -103,10 +102,10 @@ function measureTarget(
   let chunkCount = 0;
   let totalChunkBytes = 0;
 
-  for (const row of stmt.iterate() as IterableIterator<{
+  for (const row of iterateRows<{
     val: string | Uint8Array | null;
     algo: string | null;
-  }>) {
+  }>(db, sql)) {
     if (row.val == null) continue;
     if (!key && isEncrypted(row.algo)) {
       encryptedSkipped++;
