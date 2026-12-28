@@ -69,6 +69,18 @@ function List({ rows, tall = {}, resetKey }: { rows: string[]; tall?: Record<str
   );
 }
 
+/** 화면 /a(주어진 것)와 /b 를 두고 오가는 함수를 준다. */
+async function twoScreens(screen: () => ReactElement): Promise<(to: string) => Promise<void>> {
+  let go!: NavigateFunction;
+  function Screens(): ReactElement {
+    go = useNavigate();
+    const location = useLocation();
+    return <KeepScreens screens={[['a', screen()], ['b', <p />]]} current={location.pathname === '/b' ? 'b' : 'a'} location={location} fallback={null} />;
+  }
+  await render(<MemoryRouter><Screens /></MemoryRouter>);
+  return (to) => act(async () => { go(to); });
+}
+
 describe('ReadingPlace', () => {
   it('내려 읽는 중이면 새 행이 위에 더해져도 보던 행이 그대로다', async () => {
     await render(<List rows={ids(100, 1)} />);
@@ -104,6 +116,13 @@ describe('ReadingPlace', () => {
     expect(el('.box').scrollTop).toBe(418); // 아래에 있던 행이 위로 뛰면 한 줄 밀린 만큼
   });
 
+  it('반 행쯤 내려간 것은 맨 위로 본다', async () => {
+    await render(<List rows={ids(100, 1)} />);
+    el('.box').scrollTop = 19;
+    await render(<List rows={ids(101, 1)} />);
+    expect(el('.box').scrollTop).toBe(19);
+  });
+
   it('보던 행이 모두 사라지거나 필터를 바꾸면 스크롤을 건드리지 않는다', async () => {
     await render(<List rows={ids(100, 1)} resetKey="all" />);
     el('.box').scrollTop = 390;
@@ -114,16 +133,9 @@ describe('ReadingPlace', () => {
   });
 
   it('화면을 숨겨 둔 동안 더해진 행도 다시 열 때 밀지 않는다', async () => {
-    let go!: NavigateFunction;
     let rows = ids(100, 1);
-    const Nav = (): null => { go = useNavigate(); return null; };
     const A = (): ReactElement => <List rows={rows} />;
-    function Screens(): ReactElement {
-      const location = useLocation();
-      return <KeepScreens screens={[['a', <A key="a" />], ['b', <p key="b" />]]} current={location.pathname === '/b' ? 'b' : 'a'} location={location} fallback={null} />;
-    }
-    const visit = (to: string): Promise<void> => act(async () => { go(to); });
-    await render(<MemoryRouter><Nav /><Screens /></MemoryRouter>);
+    const visit = await twoScreens(() => <A />);
     el('.box').scrollTop = 390;
     const before = at('r88');
     await visit('/b');
@@ -159,6 +171,23 @@ describe('세션 상세', () => {
     expect(at(first)).toBe(0);
   });
 
+  it('행을 펼친 뒤 스크롤하지 않고 다른 화면에 다녀와도, 숨은 뒤 늦게 온 스크롤이 있어도 그 자리다', async () => {
+    await put(20);
+    act(() => useAppStore.setState({ detailTab: 'requests' }));
+    const visit = await twoScreens(() => <SessionDetailContainer sessionId="live" />);
+    scroll('.session-requests-body', 20 * 38);
+    const rows = container.querySelectorAll<HTMLElement>('.session-requests-table tbody tr');
+    const read = rows[22]!.dataset.requestId!;
+    rows[20]!.dataset.h = '238'; // 맨 앞에 보이는 행을 펼쳤다
+    const before = at(read);
+    await visit('/b');
+    const top = el('.session-requests-body').scrollTop;
+    scroll('.session-requests-body', 0);
+    el('.session-requests-body').scrollTop = top;
+    await visit('/a');
+    expect([el('.session-requests-body').scrollTop, at(read)]).toEqual([20 * 38, before]);
+  });
+
   it('흐름 탭을 내려 읽는 동안 새 턴이 와도 보던 턴에 머물고, 맨 위로 오면 최신 턴이다', async () => {
     const selected = (): string | undefined => el('.turn-list .is-selected').dataset.turn;
     await put(3);
@@ -172,5 +201,16 @@ describe('세션 상세', () => {
     expect(el('.log-table-wrap').scrollTop).toBe(200);
     scroll('.log-table-wrap', 0);
     expect(el('#turnLogBody [data-request-id="t5-9"]')).not.toBeNull();
+  });
+
+  it('다른 세션을 보고 돌아오면 읽던 턴이 아니라 최신 턴이다', async () => {
+    await put(3);
+    act(() => useAppStore.setState({ detailTab: 'log' }));
+    await render(<SessionDetailContainer sessionId="live" />);
+    scroll('.turn-list', 60);
+    await render(<SessionDetailContainer sessionId="other" />);
+    await put(4);
+    await render(<SessionDetailContainer sessionId="live" />);
+    expect(el('#turnLogBody [data-request-id="t4-9"]')).not.toBeNull();
   });
 });

@@ -161,6 +161,8 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   const [freshId, setFreshId] = useState<string | null>(null);
   // 명시 활성 턴(사용자 칩/마커 클릭). null 이면 최신 턴 자동 폴백(resolveActiveTurnId).
   const [explicitTurnId, setExplicitTurnId] = useState<string | null>(null);
+  // 흐름 탭을 내려 읽는 동안 머무는 턴(holdTurn).
+  const [readingAt, setReadingAt] = useState<{ sessionId: string; turnId: string } | null>(null);
 
   const feed = useSSEStore((s) => s.feed);
   // SSE 재연결 신호(ops #14) — 끊긴 동안의 턴을 다시 읽는다(아래 라이브 재fetch 의존성).
@@ -176,6 +178,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   useEffect(() => {
     // 세션 전환 시 이전 세션 잔재 제거(원본 loadSessionDetail clearExpandedTurnIds/setSearchQuery 대응).
     setExplicitTurnId(null);
+    setReadingAt(null);
     if (!sessionId) return;
     const left = new AbortController();
     const answered = begin(left.signal);
@@ -230,7 +233,6 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
 
   // 활성 턴 ID — 명시값 우선, 없으면 최신 턴(turn-views.js:923-925).
   //   흐름 탭을 내려 읽는 동안은 그때 보던 턴에 머문다 — 새 턴이 와도 읽던 표가 통째로 바뀌지 않는다. 맨 위로 올라오면 다시 최신 턴이다.
-  const [readingAt, setReadingAt] = useState<{ sessionId: string; turnId: string } | null>(null);
   const heldTurnId = readingAt && readingAt.sessionId === sessionId ? readingAt.turnId : null;
   const activeTurnId = useMemo(() => resolveActiveTurnId(turns, explicitTurnId ?? heldTurnId), [turns, explicitTurnId, heldTurnId]);
   const shownRef = useRef({ sessionId, activeTurnId });

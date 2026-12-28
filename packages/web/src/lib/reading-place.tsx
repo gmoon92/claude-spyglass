@@ -23,6 +23,12 @@ interface RowMark {
 }
 export type RowMarks = readonly RowMark[];
 
+/** 이만큼(반 행)까지 내려간 것은 맨 위로 본다 — 실수로 조금 움직였다고 새 행이 숨으면 목록이 멈춘 것처럼 보인다. */
+const TOP_PX = 20;
+
+/** 내려 읽는 중인가. 자리를 지키는 곳은 모두 이 기준을 쓴다. */
+export const isReading = (scrollTop: number): boolean => scrollTop > TOP_PX;
+
 const rowKey = (el: Element): string => {
   const d = (el as HTMLElement).dataset;
   return d.requestId || d.turn || d.sessionId || '';
@@ -32,7 +38,7 @@ const rowKey = (el: Element): string => {
 export function markRows(box: HTMLElement, list: Element): RowMarks | null {
   const frame = box.getBoundingClientRect();
   if (frame.height === 0) return null;
-  if (box.scrollTop < 1) return [];
+  if (!isReading(box.scrollTop)) return [];
   const rows = list.children;
   let lo = 0;
   let hi = rows.length;

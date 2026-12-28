@@ -9,7 +9,8 @@
  */
 import { useCallback, useRef, type RefObject, type UIEvent } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
-import { markRows, settleRows, type RowMarks } from '../../lib/reading-place';
+import { useScreen, useWhenHidden } from '../../lib/screen-visible';
+import { isReading, markRows, settleRows, type RowMarks } from '../../lib/reading-place';
 
 /** 상자 안에서 스스로 스크롤하는 칸. 턴 목록은 고른 턴이 보이게 스스로 맞추므로 세션이 바뀔 때 건드리지 않는다. */
 const TURN_LIST = '.turn-list';
@@ -57,23 +58,41 @@ export function useTabScroll(sessionId: string, tab: string, onReadFlow: (readin
     }
   }, [sessionId, tab, places]);
 
+  const remember = useCallback((el: HTMLElement, name: string): void => {
+    const place = `${tab} ${name}`;
+    places.tops.set(place, el.scrollTop);
+    const list = name && rowsOf(el, name);
+    if (!list) return;
+    const mark = (): RowMarks => {
+      const marks = markRows(el, list) ?? [];
+      places.marks.set(place, marks);
+      return marks;
+    };
+    // 요청 표에서 아직 안 그린 곳까지 한 번에 내려가면 지금은 잴 행이 없다. 행은 이 스크롤에 이어 그려지므로 다음 그리기에서 잰다.
+    if (mark().length === 0 && isReading(el.scrollTop)) requestAnimationFrame(() => { if (el.isConnected && visibleRef.current) mark(); });
+  }, [places, tab]);
+
+  const { visible } = useScreen();
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  // 화면이 숨기 직전에 다시 적는다 — 마지막 스크롤 뒤에 펼친 행이 있으면 그때 적은 자리는 옛것이다.
+  useWhenHidden(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    for (const name of ['', ...INNER]) {
+      const el = name ? box.querySelector<HTMLElement>(name) : box;
+      if (el) remember(el, name);
+    }
+  });
+
   const onScrollCapture = useCallback((e: UIEvent<HTMLDivElement>) => {
+    if (!visibleRef.current) return; // 숨은 뒤에 늦게 온 스크롤은 0 을 적는다
     const el = e.target as HTMLElement;
     const name = el === e.currentTarget ? '' : INNER.find((s) => el.matches(s));
     if (name === undefined) return;
-    places.tops.set(`${tab} ${name}`, el.scrollTop);
-    const list = name && rowsOf(el, name);
-    if (list) {
-      const mark = (): RowMarks => {
-        const marks = markRows(el, list) ?? [];
-        places.marks.set(`${tab} ${name}`, marks);
-        return marks;
-      };
-      // 요청 표에서 아직 안 그린 곳까지 한 번에 내려가면 지금은 잴 행이 없다. 행은 이 스크롤에 이어 그려지므로 다음 그리기에서 잰다.
-      if (mark().length === 0 && el.scrollTop > 0) requestAnimationFrame(() => { if (el.isConnected) mark(); });
-    }
-    if (tab === 'log') onReadFlow(FLOW.some((s) => (places.tops.get(`log ${s}`) ?? 0) > 0));
-  }, [places, tab, onReadFlow]);
+    remember(el, name);
+    if (tab === 'log') onReadFlow(FLOW.some((s) => isReading(places.tops.get(`log ${s}`) ?? 0)));
+  }, [places, tab, remember, onReadFlow]);
 
   return { boxProps: { ref: boxRef, onScrollCapture }, places };
 }
