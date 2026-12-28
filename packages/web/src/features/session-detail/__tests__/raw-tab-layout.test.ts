@@ -32,4 +32,11 @@ describe('원본 탭 — 대화 원문이 칸 높이를 갖는다(F7)', () => {
     expect(decl('#detailLlmInputView > .detail-syslib')).toMatch(/flex:\s*0 0 auto/);
     expect(decl('#detailLlmInputView')).toMatch(/overflow-y:\s*auto/);
   });
+  it('넓은 폭에서 머리는 늘 한 줄이다 — 칩이 뒤늦게 붙어도 대화가 아래로 밀리지 않는다', () => {
+    const head = readFileSync(join(__dirname, '../../../../assets/css/llm-input.css'), 'utf8');
+    const block = /@media \(min-width: 1081px\)\s*\{([\s\S]*?)\n\}/.exec(head)?.[1] ?? '';
+    expect(block).toMatch(/\.llm-input-abar \{ flex-wrap: nowrap; \}/);
+    expect(block).toMatch(/\.llm-input-abar-meta \{[^}]*flex-wrap: nowrap; overflow: hidden/); // 넘치면 접히지 않고 줄어든다
+    expect(block).toMatch(/\.llm-input-abar-proxy-scope \{[^}]*text-overflow: ellipsis/);
+  });
 });
