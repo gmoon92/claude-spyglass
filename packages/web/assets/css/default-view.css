@@ -603,11 +603,13 @@ canvas { display: block; }
 .session-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .session-back svg { width: 14px; height: 14px; transform: scaleX(-1); }
 .session-crumb-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
-.session-title { margin: 0; min-width: 0; flex: 0 1 auto; font-size: var(--text-h3); font-weight: 600; color: var(--text-1); overflow: hidden; }
+/* 제목·상태·배지는 늘 한 줄이고 긴 제목만 말줄임한다 — 줄이 바뀌면 세션을 갈아탈 때 아래 차트가 오르내린다.
+   배지 칸은 배지가 없어도 자리를 잡아 둔다(늦게 온 배지가 상태를 옆으로 밀지 않게). 펼친 카드만 다음 줄을 다 쓴다. */
+.session-title-line { display: grid; grid-template-columns: minmax(0, max-content) max-content minmax(clamp(7rem, 30%, 24rem), 1fr); align-items: center; gap: var(--space-2); min-width: 0; }
+.session-title { margin: 0; min-width: 0; font-size: var(--text-h3); font-weight: 600; color: var(--text-1); overflow: hidden; }
 .session-title .detail-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-size: inherit; font-weight: inherit; } /* 공용 클래스의 보조 글자 크기를 제목에서는 쓰지 않는다 */
 .session-title .is-auto { color: var(--text-3); font-weight: 500; }
-.session-status { flex: 0 0 auto; }
+.session-status { grid-column: 2; }
 /* 열 너비 고정 — 값이 '—' 에서 바뀔 때 뒤 칸이 옆으로 밀리지 않게. 모델·시작·턴·사용량·캐시·세션 ID 순. */
 .fact-strip { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 10rem) repeat(3, minmax(0, 6.5rem)) minmax(0, 8rem); justify-content: start; gap: var(--space-2) var(--space-5); margin: 0; }
 .fact-strip .fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -632,7 +634,7 @@ canvas { display: block; }
 .detail-friction-badge[role="button"] { cursor: pointer; }
 .detail-friction-badge[role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .detail-friction-card {
-  flex-basis: 100%; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
+  grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
   padding: var(--space-2) var(--space-3); font-size: var(--text-meta); color: var(--text-2);
   background: var(--surface-alt); border: 1px solid var(--border); border-radius: var(--radius-md);
 }
