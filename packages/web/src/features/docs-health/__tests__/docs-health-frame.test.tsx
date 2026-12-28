@@ -220,11 +220,13 @@ describe('개요', () => {
     }
   });
 
-  it('칸 안의 줄 수를 머리에 적는다 — 넘친 줄이 있다는 것을 안다', () => {
+  it('손볼 문서로 세지 않는 묶음은 머리에 이름과 수를 따로 적는다 — 요약 칸의 손볼 문서 수와 어긋나 보이지 않게', () => {
     const hit = base.rule_hits.find((h) => h.manual_turns > 0)!;
     const many = { ...base, rule_hits: Array.from({ length: 40 }, (_, i) => ({ ...hit, doc: `문서-${i}`, broad: i > 35, auto_invocable: true })) };
     show(state({ data: many }), 'hub');
-    expect(q('.dh-section-head [data-fix-total]')!.getAttribute('data-fix-total')).toBe(String(40 + base.overview!.ghost.length));
+    expect(q('.dh-section-head [data-broad-count]')!.getAttribute('data-broad-count')).toBe('4');
+    expect(q('.dh-section-head [data-ghost-count]')!.getAttribute('data-ghost-count')).toBe(String(base.overview!.ghost.length));
+    expect(container.querySelectorAll('[data-group="fix"] [data-doc]')).toHaveLength(36);
   });
 
   it('지난번 높이를 알면 읽는 동안 그 높이를 쓴다', () => {

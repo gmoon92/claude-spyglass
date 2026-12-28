@@ -1263,7 +1263,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 
 .dh-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); }
 .dh-section-head h3 { margin: 0; font-size: 14px; color: var(--text-1); }
-/* 손볼 문서 머리 — 전체 수와 규칙 수가 나중에 붙어도 한 줄이다. */
+/* 손볼 문서 머리 — 묶음별 수와 규칙 수가 나중에 붙어도 한 줄이다. */
 .dh-fix > .dh-section-head { flex-wrap: nowrap; white-space: nowrap; }
 .dh-fix > .dh-section-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dh-note { margin: 0; padding: var(--space-3); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); display: grid; gap: var(--space-1); }

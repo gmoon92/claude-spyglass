@@ -238,8 +238,6 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const fix = missed.filter((h) => !h.broad && h.auto_invocable);
   const broad = missed.filter((h) => h.broad);
   const ghost = ov?.ghost ?? [];
-  /** 칸 안의 줄 수 — 칸보다 많으면 숨은 줄이 있다는 것을 머리에서 안다. */
-  const listed = fix.length + broad.length + ghost.length;
   const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
   // 서버가 제때 불림 구성(docs[].rate)을 주면 비율 칸을 그것으로 바꾼다(기획 결정 2 — 한 줄에 비율 둘 금지).
   //   옛 서버(rate 없음)는 5.0 규칙 기반 비율 그대로. 머리도 같은 기준으로 고른다.
@@ -294,7 +292,9 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
       <div className="dh-section-head">
         <h3>{t('ui:docs-health.fix.title')}</h3>
         {view.noRules ? null : <span className="dh-faint">{t('ui:docs-health.fix.order')}</span>}
-        {listed > 0 ? <span className="dh-faint" data-fix-total={listed}>{t('ui:docs-health.fix.total', { count: listed })}</span> : null}
+        {/* 손볼 문서 수는 위 요약 칸에 있다. 같은 칸에 함께 두지만 손볼 문서로 세지 않는 두 묶음은 이름과 수를 따로 적는다. */}
+        {!view.noRules && broad.length > 0 ? <span className="dh-faint" data-broad-count={broad.length}>{t('ui:docs-health.fix.broad-count', { count: broad.length })}</span> : null}
+        {ghost.length > 0 ? <span className="dh-faint" data-ghost-count={ghost.length}>{t('ui:docs-health.fix.ghost-count', { count: ghost.length })}</span> : null}
         {data.rules.length > 0 ? <span className="dh-faint">{t('ui:docs-health.fix.rules-count', { count: data.rules.length })}</span> : null}
       </div>
       {/* 줄 수와 상관없이 높이가 같은 칸 — 넘치면 안에서 내려 본다. 아래 목록이 값에 밀리지 않는다. */}
