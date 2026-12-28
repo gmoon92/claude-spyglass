@@ -14,6 +14,7 @@ import { ChatRoom } from '../../features/llm-input/ChatRoom';
 import { useSSEStore } from '../../stores/sse-store';
 import { useAppStore } from '../../stores/app-store';
 import { useViewStore } from '../../stores/view-store';
+import { StableFrame, saveFrameHeight } from '../../components/StableFrame';
 import { ContextChart } from '../../features/dashboard/ContextChart';
 import { useDocsHealth } from '../../lib/docs-health-api';
 import { useTabScroll } from '../../features/session-detail/use-tab-scroll';
@@ -290,6 +291,28 @@ describe('숨은 화면의 다시 읽기', () => {
       await visit('/');
       expect(box.scrollTop).toBe(top);
     }
+  });
+});
+
+describe('기억한 높이로 잡은 틀', () => {
+  it('짧은 답이 와도 보는 동안은 그 높이를 지키고, 나갔다 오면 실제 높이로 돌아간다', async () => {
+    saveFrameHeight('list', 612);
+    function List(): ReactElement {
+      const waiting = useSSEStore((s) => s.feed.length === 0);
+      return <StableFrame id="list" pending={waiting}><p>목록</p></StableFrame>;
+    }
+    const SCREENS = [['list', <List />], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'list'} location={location} fallback={null} />;
+    }
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+    act(() => useSSEStore.setState({ feed: [{ id: 'r1' }] as never }));
+    const frame = container.querySelector<HTMLElement>('.stable-frame')!;
+    expect(frame.style.minHeight).toBe('612px');
+    await visit('/other');
+    await visit('/');
+    expect(frame.style.minHeight).toBe('');
   });
 });
 

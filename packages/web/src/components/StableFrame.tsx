@@ -10,6 +10,7 @@
  * CSS: assets/css/skeleton.css .stable-frame.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useScreen } from '../lib/screen-visible';
 
 const STORE_KEY = 'spyglass:frame-heights';
 const MAX_FRAMES = 60;
@@ -55,20 +56,23 @@ export function StableFrame({ id, pending, guess, children }: StableFrameProps):
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const shownOnce = useRef(false);
+  const { visit } = useScreen();
   const waitedAt = useRef<number | null>(null);
-  const [frame, setFrame] = useState<{ id: string; pending: boolean; px: number | null }>(() => ({
+  const [frame, setFrame] = useState<{ id: string; pending: boolean; visit: number; px: number | null }>(() => ({
     id,
     pending,
+    visit,
     px: pending ? readFrameHeight(id) : null,
   }));
   const [tooLong, setTooLong] = useState(false);
 
   let now = frame;
-  if (frame.id !== id || frame.pending !== pending) {
+  if (frame.id !== id || frame.pending !== pending || frame.visit !== visit) {
     let px: number | null;
     if (pending) px = readFrameHeight(id) ?? (shownOnce.current ? outer.current?.offsetHeight ?? null : null);
-    else px = frame.id === id ? frame.px ?? waitedAt.current : null;
-    now = { id, pending, px };
+    // 숨겨 두었던 화면이 다시 보인 것(visit)도 나갔다 온 것이다.
+    else px = frame.id === id && frame.visit === visit ? frame.px ?? waitedAt.current : null;
+    now = { id, pending, visit, px };
     setFrame(now);
   }
   const unknown = pending && now.px === null && guess === undefined;
