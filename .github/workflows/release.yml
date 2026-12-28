@@ -148,7 +148,7 @@ jobs:
         uses: oven-sh/setup-bun@v2
         with:
           # Bun 1.3.12 darwin-arm64 서명 영역 잘림 버그는 BUN_NO_CODESIGN_MACHO_BINARY + ad-hoc codesign 으로 우회한다.
-          bun-version: "1.3.12"
+          bun-version-file: .bun-version
 
       - name: Install workspace deps
         run: bun install --frozen-lockfile
