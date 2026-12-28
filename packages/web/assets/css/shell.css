@@ -53,7 +53,8 @@
   min-height: 0; overflow-y: auto;
   background: var(--l1-frame);
   border-right: 1px solid var(--edge);
-  padding: 12px 6px;
+  /* 좌우 2px — 「Doc health」(61px)가 68px 레일에 한 줄로 들어가는 폭 */
+  padding: 12px 2px;
 }
 .product-rail button {
   position: relative;
@@ -65,14 +66,15 @@
 }
 .product-rail button .icon { width: 20px; height: 20px; }
 .product-rail button:hover, .product-rail button[aria-current] { background: var(--l3-raised); color: var(--text-1); }
-.product-rail button[aria-current]::before { content: ""; position: absolute; inset: 10px auto 10px -6px; width: 3px; background: var(--brand); }
+.product-rail button[aria-current]::before { content: ""; position: absolute; inset: 10px auto 10px -2px; width: 3px; background: var(--brand); }
 /* 이름은 한 줄 — 1024 폭에서 꺾이지 않게, 칸보다 긴 이름(일본어 등)은 말줄임(5.0.0 #9). */
-.product-rail button > span { text-align: center; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(var(--rail-w) - 16px); }
+.product-rail button > span { text-align: center; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .product-rail .rail-count { position: absolute; top: 6px; right: 8px; min-width: 18px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font: 600 var(--fs-micro)/16px var(--font-num); font-style: normal; }
 .product-rail .rail-dot { position: absolute; top: 10px; right: 14px; width: 7px; height: 7px; border-radius: 50%; background: var(--error); }
 .product-rail .rail-mask { margin-top: auto; min-height: 52px; font-size: var(--fs-micro); }
 .product-rail .rail-mask[aria-pressed="true"] { color: var(--text-1); background: var(--l3-raised); }
 .product-rail button:focus-visible, .top-icon:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.product-rail button:focus-visible { outline-offset: -2px; } /* 레일은 스크롤 칸이라 바깥 테두리가 잘린다 */
 
 @media (prefers-reduced-motion: reduce) {
   .product-rail button { transition: none; }
