@@ -84,6 +84,16 @@ function isoDateToLocalMs(iso: string, endOfDay = false): number {
   return dt.getTime();
 }
 
+/**
+ * 직접 지정 두 칸 → 조회 범위(시작일 00:00 ~ 종료일 23:59:59.999, 로컬). 종료일이 비면 오늘까지다.
+ * 시작일이 비었거나 끝이 시작보다 앞서면 null — 적용할 범위가 없다.
+ */
+function customRange(fromIso: string, toIso: string): { from: number; to: number } | null {
+  const from = isoDateToLocalMs(fromIso);
+  const to = toIso ? isoDateToLocalMs(toIso, true) : new Date().setHours(23, 59, 59, 999);
+  return Number.isFinite(from) && Number.isFinite(to) && from <= to ? { from, to } : null;
+}
+
 /** 활성 range 에서 현재 선택 프리셋 값(custom 이면 매칭 없음 → null). */
 function selectedPreset(ar: ActiveRange): string | null {
   if (ar && ar.type === 'preset') return ar.value;
@@ -206,13 +216,10 @@ export function DateRangeDropdown({
             type="button"
             className="ds-dropdown-footer-apply"
             data-role="custom-apply"
+            disabled={!customRange(customFrom, customTo)}
             onClick={() => {
-              // controlled state(customFrom/customTo)를 읽어 로컬 자정(from)/종일(to) ms 로 변환 후 통지
-              //   (레거시 applyCustomRange 1:1, DOM 역참조 없이 React state 직접 사용).
-              //   from <= to 순서 가드(레거시 동치) — 역순/무효는 무시(no-op). 90일 경고는 후속 hooks.
-              const from = isoDateToLocalMs(customFrom, false);
-              const to = isoDateToLocalMs(customTo, true);
-              if (Number.isFinite(from) && Number.isFinite(to) && from <= to) onApplyCustom?.(from, to);
+              const range = customRange(customFrom, customTo);
+              if (range) onApplyCustom?.(range.from, range.to);
             }}
           >
             {t('ui:main.date-filter.custom.apply')}

@@ -190,7 +190,28 @@ describe('DateRangeDropdown — controlled custom 입력(DOM 역참조 제거)',
     expect(applied!.to).toBe(new Date(2026, 0, 31, 23, 59, 59, 999).getTime());
   });
 
-  it('역순(from>to) 입력 시 apply 는 no-op(레거시 순서 가드 동치)', () => {
+  it('종료일이 비면 오늘까지 적용하고, 시작일이 비면 「적용」 을 누를 수 없다', () => {
+    const applied: number[][] = [];
+    act(() =>
+      root.render(<DateRangeDropdown activeRange={{ type: 'preset', value: 'all' }} open onApplyCustom={(from, to) => { applied.push([from, to]); }} />),
+    );
+    const input = (role: string): HTMLInputElement => container.querySelector<HTMLInputElement>(`[data-role="${role}"]`)!;
+    const applyBtn = container.querySelector<HTMLButtonElement>('[data-role="custom-apply"]')!;
+    const setVal = (el: HTMLInputElement, v: string): void => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el) as object, 'value')?.set?.call(el, v);
+      act(() => { el.dispatchEvent(new Event('input', { bubbles: true })); });
+    };
+    expect(applyBtn.disabled).toBe(true);
+    setVal(input('custom-to'), '2026-01-31');
+    expect(applyBtn.disabled).toBe(true);
+    setVal(input('custom-to'), '');
+    setVal(input('custom-from'), '2026-01-01');
+    expect(applyBtn.disabled).toBe(false);
+    act(() => applyBtn.click());
+    expect(applied).toEqual([[new Date(2026, 0, 1).getTime(), new Date().setHours(23, 59, 59, 999)]]);
+  });
+
+  it('역순(from>to)이면 「적용」 을 누를 수 없다', () => {
     let called = false;
     act(() =>
       root.render(
@@ -216,6 +237,7 @@ describe('DateRangeDropdown — controlled custom 입력(DOM 역참조 제거)',
       setVal(fromEl, '2026-02-10');
       setVal(toEl, '2026-02-01');
     });
+    expect(applyBtn.disabled).toBe(true);
     act(() => applyBtn.click());
     expect(called).toBe(false);
   });
