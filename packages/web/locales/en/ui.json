@@ -126,7 +126,7 @@
   "docs-health.detail.rules.title": "Rule source",
   "docs-health.detail.scope.all": "Commands in every repository count.",
   "docs-health.detail.scope.repo": "Only commands run inside this repository count:",
-  "docs-health.detail.scope.repos": "Only commands run inside the {{count}} repositories that hold the rule file count.",
+  "docs-health.detail.scope.repos": "Counts only commands run in the {{count}} repositories that have the rule file.",
   "docs-health.detail.tab.evidence": "Misses",
   "docs-health.detail.tab.flow": "Linked flow",
   "docs-health.detail.turn-basis": "per turn",
