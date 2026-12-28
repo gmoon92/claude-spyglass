@@ -17,16 +17,16 @@ import { LANGS, msg } from '../../../test-support/locales';
 const CSS = readFileSync(join(__dirname, '../../../../assets/css/meta-docs.css'), 'utf8');
 const widthOf = (cls: string): number => Number(CSS.match(new RegExp(`\\.${cls}\\s*\\{\\s*width:\\s*(\\d+)px`))?.[1] ?? NaN);
 
-// #3 은 5.1.0 디자인 결정(문서 표 열 너비)으로 대체 — 8칸이 되어 고정 칸 합이 572px.
-//   문서 칸 최소 200px·한 줄 줄임(전체 이름 title), 표 영역 804px 미만이면 '최근 적용'·'실제 모델' 숨김,
+// #3 은 5.1.0 디자인 결정(문서 표 열 너비)으로 대체 — 8칸이 되어 고정 칸 합이 638px.
+//   문서 칸 최소 200px·한 줄 줄임(전체 이름 title), 표 영역 870px 미만이면 '최근 적용'·'실제 모델' 숨김,
 //   '제때 불림'·'중단' 은 숨기지 않는다. 패널 붙임 기준은 본문 폭 DOCK_MIN_BODY_PX(MetaDocsLayout dh-drawer).
 describe('#3 문서 표 열 너비 → 5.1.0 디자인 결정', () => {
   const COLS = ['rate', 'turns', 'misses', 'failures', 'interrupts', 'last', 'model'];
-  it('숨기는 기준 804 = 고정 칸 합 + 문서 칸 200 + 여백 32', () => {
+  it('숨기는 기준 870 = 고정 칸 합 + 문서 칸 200 + 여백 32', () => {
     const fixed = COLS.map((c) => widthOf(`meta-doc-col-${c}`));
     expect(fixed.every(Number.isFinite)).toBe(true);
-    expect(fixed.reduce((a, b) => a + b, 0) + 200 + 32).toBe(804);
-    expect(CSS).toMatch(/@container meta-catalog \(max-width: 803px\)\s*\{[^}]*\.meta-doc-col-last,\s*\.meta-docs-table \.meta-doc-col-model\s*\{\s*display:\s*none/);
+    expect(fixed.reduce((a, b) => a + b, 0) + 200 + 32).toBe(870);
+    expect(CSS).toMatch(/@container meta-catalog \(max-width: 869px\)\s*\{[^}]*\.meta-doc-col-last,\s*\.meta-docs-table \.meta-doc-col-model\s*\{\s*display:\s*none/);
   });
 
   it("'제때 불림'·'중단' 은 어느 폭에서도 숨기지 않는다", () => {

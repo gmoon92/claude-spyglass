@@ -22,6 +22,10 @@ td {
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
+/* 요청 표의 긴 머리글('RESPONSE TIME')은 낱말 자리에서 두 줄 — 열을 넓히면 메시지 칸이 줄어든다. */
+.requests-table th,
+.session-requests-table th { white-space: normal; word-break: keep-all; vertical-align: bottom; }
+
 tr:last-child td { border-bottom: none; }
 tr:hover td {
   background: var(--raised);
