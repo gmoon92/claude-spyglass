@@ -435,6 +435,25 @@ describe('원본 탭', () => {
     expect(api.failed).toBe(false);
   });
 
+  it('지난 대화에서 고른 말풍선은 같은 답이 와도 풀리지 않고, 없어지면 마지막 것으로 간다', async () => {
+    const talk = (...texts: string[]) => ({ data: { system_hash: null, messages: texts.map((content, i) => ({ role: i % 2 ? 'assistant' : 'user', content })) } });
+    await render(<Llm sid="pick" />);
+    await answer('session_id=pick', list('p'));
+    await answer('/p/messages', talk('first', 'second', 'third'));
+    await reopen(<Llm sid="pick" />);
+    const picked = (): string => container.querySelector('.chat-inspector-body')!.textContent!;
+    expect(picked()).toBe('third');
+    act(() => container.querySelector<HTMLElement>('.chat-timeline .chat-item button, .chat-timeline .chat-item [role="button"]')!.click());
+    expect(picked()).toBe('first');
+    await answer('/p/messages', talk('first', 'second', 'third', 'fourth'));
+    expect(picked()).toBe('first');
+    expect(container.querySelector('.chat-selected')).not.toBeNull();
+    act(() => api.retry());
+    await flush();
+    await answer('/p/messages', talk('other'));
+    expect(picked()).toBe('other');
+  });
+
   it('처음 보는 다른 세션으로 옮기면 앞 세션의 대화와 선택이 남지 않는다', async () => {
     await openFirst();
     await render(<Llm sid="s2" />);

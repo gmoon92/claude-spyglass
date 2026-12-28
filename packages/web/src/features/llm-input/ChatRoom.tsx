@@ -53,6 +53,7 @@ import {
   toChatModel,
   groupParallelActions,
   inspectorPayloadOf,
+  inspectablePayloadAt,
   lastInspectablePayload,
   injectedLabelKey,
   type ChatItem,
@@ -742,8 +743,11 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
   const [inspItems, setInspItems] = useState(renderItems);
   if (inspItems !== renderItems) {
     setInspItems(renderItems);
-    setInsp(lastInspectablePayload(renderItems, t));
-    setSelectedKey(null);
+    // 고른 말풍선이 새 답에도 그대로 있으면 선택을 둔다 — 다시 연 대화를 읽는 중에 답이 와도 마지막 것으로 튀지 않는다.
+    const kept = selectedKey === null ? null : inspectablePayloadAt(renderItems, selectedKey, t);
+    const same = kept !== null && kept.raw === insp?.raw;
+    setInsp(same ? kept : lastInspectablePayload(renderItems, t));
+    if (!same) setSelectedKey(null);
   }
   const activate: ActivateFn = (item, key) => {
     setInsp(inspectorPayloadOf(item, t));

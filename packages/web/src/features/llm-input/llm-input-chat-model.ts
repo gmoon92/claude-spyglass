@@ -377,6 +377,16 @@ export function inspectorPayloadOf(item: ChatItem, t: InspectorTFunc): Inspector
   }
 }
 
+/** 화면 열쇠(`i-항목`, 묶음 안이면 `g-항목-순서`)가 가리키는 항목의 상세. 없으면 null. */
+export function inspectablePayloadAt(items: ChatRenderItem[], key: string, t: InspectorTFunc): InspectorPayload | null {
+  const [kind, i, j] = key.split('-');
+  const at = items[Number(i)];
+  if (!at) return null;
+  const group = (at as ActionGroup).kind === 'action-group' ? (at as ActionGroup) : null;
+  const item = kind === 'g' ? group?.actions[Number(j)] : group ? undefined : (at as ChatItem);
+  return item ? inspectorPayloadOf(item, t) : null;
+}
+
 /**
  * 렌더 항목 배열에서 '마지막 항목' 인스펙터 페이로드를 뽑는다(진입 기본 노출).
  * action-group 이면 그룹의 마지막 action 을 대상으로 한다. 비면 null.
