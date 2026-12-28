@@ -4,7 +4,7 @@
  * 꽉 찬 시간은 (세션, 모델) 합계 줄로, 정각이 아닌 앞뒤 조각은 호출 하나씩 준다. 아직 비우지 않은 대기열의 호출은 원본에서 정해
  * 옛 값을 빼는 줄(calls = −1)과 새 값을 더하는 줄로 준다 — 방금 저장한 기록이 바로 보인다. 그래서 부르는 쪽은 더하기만 하고,
  * 더한 calls 가 0 인 묶음은 없는 것으로 본다.
- * 원본이 남아 있는 첫 호출보다 앞은 세지 않는다. 홈 「모델별 사용량」·「비싼 세션」 만 정리 뒤에도 남는 합계까지 센다(keptSums).
+ * 원본이 남아 있는 첫 호출보다 앞은 세지 않는다. 홈 「모델별 사용량」·「비싼 세션」(keptSums)과 세션의 「사용량」(sessionUsageRows)만 정리 뒤에도 남는 합계까지 센다.
  * 표를 아직 채우지 않은 기간은 원본에서 센다(source-calls.ts) — 업데이트한 뒤 몇 분 동안만이다.
  */
 import type { Database } from 'bun:sqlite';
@@ -74,19 +74,14 @@ export function usageRows(db: Database, fromTs?: number, toTs?: number, keptSums
   return read() ?? sourceCalls(db, fromTs, toTs);
 }
 
-/** 이 세션들의 호출(원본이 남아 있는 기간 전체). */
+/** 이 세션들의 호출 — 원본이 지워진 기간의 합계까지. 기간 없는 usageRows(keptSums)에서 이 세션들만 고른 것과 합이 같다. */
 export function sessionUsageRows(db: Database, sessionIds: string[]): UsageRow[] {
   const read = db.transaction((): UsageRow[] | null => {
     if (!covers(db, 0)) return null;
     const wanted = new Set(sessionIds);
-    const inSessions = 'session_id IN (SELECT value FROM json_each(?))';
-    const from = oldestCall(db);
-    const first = Math.ceil(from / HOUR_MS) * HOUR_MS;
-    const rows = [
-      ...db.query(`${FACTS} INDEXED BY idx_api_calls_time WHERE ts >= ? AND ts < ? AND ${inSessions}`).all(from, first, JSON.stringify(sessionIds)),
-      ...db.query(`${HOURS} WHERE ${inSessions} AND hour >= ?`).all(JSON.stringify(sessionIds), first),
-    ] as Row[];
-    return [...rows.map(toUsage), ...pending(db, (c) => wanted.has(c.session_id))];
+    const rows = db.query(`${HOURS} WHERE session_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(sessionIds)) as Row[];
+    const keptFrom = Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
+    return [...rows.map(toUsage), ...pending(db, (c) => wanted.has(c.session_id) && hourOf(c.ts) >= keptFrom)];
   });
   return read() ?? sourceSessionCalls(db, sessionIds);
 }

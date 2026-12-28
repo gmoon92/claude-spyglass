@@ -285,9 +285,8 @@ function withCopiedProject(db: Database, sessions: UsageTopSession[]): UsageTopS
 }
 
 /**
- * 세션별 사용량(비용 무게, 보관 기록 전체) — 세션 목록 「사용량」 칸(5.2, 기획 D3 「1차 숫자는 비용 무게」).
- * 홈 「비싼 세션」 의 기간 없는 값과 같은 규칙(usageWeight, 같은 반올림)이다. 다만 이쪽은 원본이 남은 기간만 세므로,
- * 원본이 일부 지워진 세션은 홈 값이 더 크다.
+ * 세션별 사용량(비용 무게, 지워진 기간의 합계까지) — 세션 목록·상세 「사용량」 칸(5.2, 기획 D3 「1차 숫자는 비용 무게」).
+ * 홈 「비싼 세션」 의 「전체」 값과 같다(같은 합계, usageWeight, 같은 반올림).
  * 넘긴 세션의 행만 한 번에 읽는다. 호출이 없는 세션은 0.
  */
 export function getSessionUsageWeights(db: Database, sessionIds: Iterable<string>): Map<string, number> {

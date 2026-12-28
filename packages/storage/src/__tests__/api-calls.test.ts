@@ -10,7 +10,7 @@ import { API_CALLS_COVERED_KEY, backfillApiCalls, keepTrimmedSums, USAGE_KEPT_FR
 import { sessionUsageRows, usageRows, type UsageRow } from '../queries/usage/usage-rows';
 import { setMetadata } from '../queries/metadata';
 import { getProxyHourlyStats } from '../queries/proxy-stats';
-import { getTokenUsageByModel, getTokenUsageHourly, getTokenUsageTotals, getTopUsageSessions } from '../queries/request/token-usage';
+import { getSessionUsageWeights, getTokenUsageByModel, getTokenUsageHourly, getTokenUsageTotals, getTopUsageSessions } from '../queries/request/token-usage';
 import { getSessionDailyStats } from '../queries/stats/session-daily';
 import { getModelUsageStats } from '../queries/metrics/usage';
 import { deleteOldData, pruneSummaryTables } from '../queries/session/retention';
@@ -254,14 +254,18 @@ describe('보존 기간과 대기열', () => {
     proxy({ id: 'new', s: 'b', ts: now - DAY, key: 'msg_new', t: [7, 0, 0, 0] });
     drain();
     const home = () => ({ models: getModelUsageStats(db), top: getTopUsageSessions(db, {}, 9).map(({ session_id, weight, tokens }) => ({ session_id, weight, tokens })) });
+    const list = () => Object.fromEntries(getSessionUsageWeights(db, ['gone', 'a', 'b'])); // 세션 목록·상세의 「사용량」
+    const same = () => expect(list()).toEqual(Object.fromEntries(home().top.map((s) => [s.session_id, s.weight])));
     const week = () => ({ models: getModelUsageStats(db, now - 7 * DAY, now), top: getTopUsageSessions(db, { fromTs: now - 7 * DAY, toTs: now }) });
     const [all, seven] = [home(), week()];
     expect(all.top.map((s) => [s.session_id, s.tokens])).toEqual([['gone', 1500], ['a', 42], ['b', 7]]);
+    same();
 
     deleteOldData(db, cutoff);
     drain();
 
     expect(home()).toEqual(all);
+    same();
     expect(week()).toEqual(seven);
     // 다른 화면의 「전체」 는 그대로 — 남은 원본만.
     expect(getTokenUsageTotals(db).tokens_total).toBe(9);
@@ -272,6 +276,7 @@ describe('보존 기간과 대기열', () => {
     // 지운 날에 뒤늦게 온 기록은 비우기 전에도 뒤에도 더하지 않는다.
     hook({ id: 'late', s: 'gone', ts: cutoff - 4 * DAY, key: 'msg_late', t: [9999, 0, 0, 0], model: 'haiku' });
     expect(home()).toEqual(all);
+    same();
     drain();
     expect(home()).toEqual(all);
   });
