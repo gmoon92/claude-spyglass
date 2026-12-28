@@ -329,6 +329,8 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
         leftRow,
       ];
   const backupTip = t(`${C}.backup-tip`, { path: masked ? t('ui:privacy.path') : (preview?.backup.path ?? '') });
+  // 높이 틀의 한 줄 — 글은 CSS 가 그려 textContent·화면 읽기에는 없다.
+  const hold = (text: string): ReactElement => <p className="subtle"><span className="icon" /><span data-hold={text} /></p>;
 
   return (
     <>
@@ -351,59 +353,72 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
       <div className="cleanup-preview" aria-live="polite" aria-busy={loading}>
         <Kv rows={rows} />
       </div>
-      {loading ? (
-        <div className="cleanup-note" role="status" data-cleanup-counting>
-          <Note icon="pending">{t(`${C}.counting`)}</Note>
-        </div>
-      ) : (
-        <div className="cleanup-note">
-          {!calc ? (
-            <>
-              <Note icon="error" tone="error">{t(`${C}.calc-failed`)}</Note>
-              <Note>{t(`${C}.calc-only`)}</Note>
-            </>
-          ) : tooLarge ? (
-            <div data-cleanup-too-large={advice ?? undefined}>
-              <Note icon="warn" tone="warn">{t(`${C}.too-large`)}</Note>
-              <Note>{t(advice === 'longer' ? `${C}.too-large-longer` : `${C}.too-large-no-split`)}</Note>
-            </div>
-          ) : none ? (
-            <>
-              <Note icon="info">{t(`${C}.none`)}</Note>
-              <Note>{t(`${C}.none-auto`, { time: dailyTime(preview!.auto.next_after) })}</Note>
-            </>
-          ) : (
-            <Note icon="ok" tone="good" tip={t(`${C}.calls-kept-tip`)}>{t(`${C}.calls-kept`)}</Note>
-          )}
-        </div>
-      )}
-      {calc && !none && !tooLarge ? (
-        noRoom ? (
-          <aside className="cleanup-warning" data-cleanup-no-room>
-            <ShellIcon name="warn" />
-            <div>
-              <p>{t(`${C}.no-room`, { free: fmtSize(preview!.backup.free_bytes ?? 0) })}</p>
-              <p>{t(`${C}.no-room-need`, { need: fmtSize(preview!.backup.required_bytes ?? preview!.backup.needed_bytes) })}</p>
-            </div>
-          </aside>
-        ) : noBackup ? (
-          <aside className="cleanup-warning" data-cleanup-no-backup>
-            <ShellIcon name="warn" />
-            <div>
-              <p>{t(`${C}.no-backup`, { free: preview!.backup.free_bytes == null ? uncountable : fmtSize(preview!.backup.free_bytes) })}</p>
-              <p>{t(`${C}.no-backup-undo`)}</p>
-            </div>
-          </aside>
-        ) : (
-          <div className="cleanup-note" data-cleanup-backup>
-            <Note icon="ok" tone="good" tip={backupTip}>{t(`${C}.backup`)}</Note>
-            <Note tip={backupTip}>{t(preview!.backup.unfinished ? `${C}.backup-keep` : `${C}.backup-replace`)}</Note>
-            {period.archive_files ? (
-              <Note icon="warn" tone="warn" tip={t(`${C}.backup-without-originals-tip`)}>{t(`${C}.backup-without-originals`, { days: period.days })}</Note>
-            ) : null}
+      {/* 안내 칸 — 세는 중·지울 것 없음·원본 요청 줄의 유무로 창 높이가 바뀌지 않게, 보통 때의 가장 긴 모양을 안 보이게 깔아 둔다. */}
+      <div className="cleanup-note-stack">
+        <div className="cleanup-hold" aria-hidden="true">
+          <div className="cleanup-note">{hold(t(`${C}.calls-kept`))}</div>
+          <div className="cleanup-note">
+            {hold(t(`${C}.backup`))}
+            {hold(t(`${C}.backup-replace`))}
+            {hold(t(`${C}.backup-without-originals`, { days: shown }))}
           </div>
-        )
-      ) : null}
+        </div>
+        <div>
+          {loading ? (
+            <div className="cleanup-note" role="status" data-cleanup-counting>
+              <Note icon="pending">{t(`${C}.counting`)}</Note>
+            </div>
+          ) : (
+            <div className="cleanup-note">
+              {!calc ? (
+                <>
+                  <Note icon="error" tone="error">{t(`${C}.calc-failed`)}</Note>
+                  <Note>{t(`${C}.calc-only`)}</Note>
+                </>
+              ) : tooLarge ? (
+                <div data-cleanup-too-large={advice ?? undefined}>
+                  <Note icon="warn" tone="warn">{t(`${C}.too-large`)}</Note>
+                  <Note>{t(advice === 'longer' ? `${C}.too-large-longer` : `${C}.too-large-no-split`)}</Note>
+                </div>
+              ) : none ? (
+                <>
+                  <Note icon="info">{t(`${C}.none`)}</Note>
+                  <Note>{t(`${C}.none-auto`, { time: dailyTime(preview!.auto.next_after) })}</Note>
+                </>
+              ) : (
+                <Note icon="ok" tone="good" tip={t(`${C}.calls-kept-tip`)}>{t(`${C}.calls-kept`)}</Note>
+              )}
+            </div>
+          )}
+          {calc && !none && !tooLarge ? (
+            noRoom ? (
+              <aside className="cleanup-warning" data-cleanup-no-room>
+                <ShellIcon name="warn" />
+                <div>
+                  <p>{t(`${C}.no-room`, { free: fmtSize(preview!.backup.free_bytes ?? 0) })}</p>
+                  <p>{t(`${C}.no-room-need`, { need: fmtSize(preview!.backup.required_bytes ?? preview!.backup.needed_bytes) })}</p>
+                </div>
+              </aside>
+            ) : noBackup ? (
+              <aside className="cleanup-warning" data-cleanup-no-backup>
+                <ShellIcon name="warn" />
+                <div>
+                  <p>{t(`${C}.no-backup`, { free: preview!.backup.free_bytes == null ? uncountable : fmtSize(preview!.backup.free_bytes) })}</p>
+                  <p>{t(`${C}.no-backup-undo`)}</p>
+                </div>
+              </aside>
+            ) : (
+              <div className="cleanup-note" data-cleanup-backup>
+                <Note icon="ok" tone="good" tip={backupTip}>{t(`${C}.backup`)}</Note>
+                <Note tip={backupTip}>{t(preview!.backup.unfinished ? `${C}.backup-keep` : `${C}.backup-replace`)}</Note>
+                {period.archive_files ? (
+                  <Note icon="warn" tone="warn" tip={t(`${C}.backup-without-originals-tip`)}>{t(`${C}.backup-without-originals`, { days: period.days })}</Note>
+                ) : null}
+              </div>
+            )
+          ) : null}
+        </div>
+      </div>
       {startError ? <p className="fix-error" role="alert" data-cleanup-start-error><ShellIcon name="error" />{startError}</p> : null}
       <div className="fix-actions">
         <button ref={firstRef} type="button" className="control quiet" data-cleanup-cancel onClick={onClose}>
