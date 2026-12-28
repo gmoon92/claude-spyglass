@@ -338,6 +338,30 @@ describe('원본 탭', () => {
     expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-n');
   });
 
+  it('직접 고른 요청은 글이 올 때까지 앞 글을 새 번호로 보이지 않는다', async () => {
+    await openFirst();
+    act(() => api.selectProxy('a'));
+    await flush();
+    expect(api.requestId).toBe('a');
+    expect(api.loading).toBe(true);
+    expect(container.textContent).not.toContain('hello-b');
+    await answer('/a/messages', body('hello-a'));
+    expect(api.loading).toBe(false);
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-a');
+  });
+
+  it('새 요청을 따라갈 때는 새 글이 올 때까지 번호와 글을 함께 앞 요청으로 둔다', async () => {
+    await openFirst();
+    act(() => useSSEStore.setState({ proxyFeed: [{ id: 'c', session_id: 's1', timestamp: 9 } as never] }));
+    await flush();
+    expect(api.requestId).toBe('b');
+    expect(api.loading).toBe(false);
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-b');
+    await answer('/c/messages', body('hello-c'));
+    expect(api.requestId).toBe('c');
+    expect(container.querySelector('.chat-timeline')!.textContent).toContain('hello-c');
+  });
+
   it('취소 신호가 있어도 시간 제한이 함께 걸린다', async () => {
     const limits: AbortController[] = [];
     const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => { const c = new AbortController(); limits.push(c); return c.signal; });

@@ -290,14 +290,18 @@ export function useLlmInput(
     if (target) pick(target.id);
   }, [pick]);
 
+  // 번호와 글은 늘 같은 요청의 것이다. 새 요청을 따라갈 때는 새 글이 올 때까지 둘 다 앞 요청으로 두고(올 때마다 비지 않게),
+  // 직접 고른 요청은 번호를 바로 바꾸고 글이 올 때까지 받는 중으로 보인다.
+  const waiting = !!body && body.requestId !== requestId;
+  const shown = waiting && !following ? undefined : body;
   return {
-    requestId,
-    systemHash: body?.systemHash ?? null,
-    systemSize: body?.systemSize ?? null,
-    systemContent: body?.systemContent ?? null,
-    systemMeta: body?.systemMeta ?? null,
-    messages: body?.messages ?? NO_MESSAGES,
-    decodeError: body?.decodeError ?? null,
+    requestId: waiting && following ? body.requestId : requestId,
+    systemHash: shown?.systemHash ?? null,
+    systemSize: shown?.systemSize ?? null,
+    systemContent: shown?.systemContent ?? null,
+    systemMeta: shown?.systemMeta ?? null,
+    messages: shown?.messages ?? NO_MESSAGES,
+    decodeError: shown?.decodeError ?? null,
     proxyList,
     proxyTotal,
     selectProxy,
@@ -305,7 +309,7 @@ export function useLlmInput(
     pendingNewCount,
     followLatest,
     typing,
-    loading: !!sessionId && (list === undefined || (requestId !== '' && !body)),
+    loading: !!sessionId && (list === undefined || (requestId !== '' && !shown)),
   };
 }
 
