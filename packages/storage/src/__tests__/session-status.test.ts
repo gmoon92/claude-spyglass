@@ -275,16 +275,30 @@ describe('listVisibleSessions — 고르기와 첫 프롬프트', () => {
     expect(byId.get('s1')).not.toHaveProperty('first_prompt_payload_algo');
   });
 
-  it('첫 프롬프트 원문은 줄 세션을 고른 뒤에만 읽는다', () => {
+  it('마지막 요청이 대기 중 도구인 세션이 앞자리를 빼앗지 않는다', () => {
+    session('waiting');
+    add('w1', 'waiting', 9_000);
+    add('w2', 'waiting', 100, { type: 'tool_call', tool_name: 'Bash', event_type: 'pre_tool' });
+    session('busy');
+    add('b1', 'busy', 5_000);
+    expect(listVisibleSessions(db, 1, {}, NOW).map((s) => s.id)).toEqual(['busy']);
+    expect(listVisibleSessions(db, 2, {}, NOW).map((s) => s.id)).toEqual(['busy', 'waiting']);
+  });
+
+  it('첫 프롬프트 원문은 줄 세션을 고른 뒤에만 읽고, 고를 때는 요청 표를 훑지 않는다', () => {
+    session('s1');
+    add('r1', 's1', 1_000);
     const query = spyOn(db, 'query');
     listVisibleSessions(db, 9, {}, NOW);
-    const sql = query.mock.calls.map(([q]) => q).find((q) => q.includes('first_prompt_payload'))!;
+    const sqls = query.mock.calls.map(([q]) => q);
     query.mockRestore();
-    const plan = (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...([9, NOW] as never[])) as Array<{ detail: string }>).map((r) => r.detail);
-    const picked = plan.findIndex((d) => /^SCAN picked/.test(d));
-    expect(picked).toBeGreaterThan(0);
-    // 고르기 전에는 원문 표(p·rp)를 건드리지 않고, 마지막 활동은 색인으로 찾는다.
-    expect(plan.slice(0, picked).filter((d) => /\b(p|rp|request_payloads)\b/.test(d))).toEqual([]);
-    expect(plan.slice(0, picked).some((d) => /^SEARCH r USING INDEX \S+ \(session_id=\?\)/.test(d))).toBe(true);
+    const reads = sqls.findIndex((q) => q.includes('first_prompt_payload'));
+    const picking = sqls.slice(0, reads).filter((q) => q.includes('requests'));
+    expect(picking.length).toBeGreaterThan(0);
+    for (const sql of picking) {
+      expect(sql).not.toContain('request_payloads');
+      const plan = (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(sql.includes('?') ? ['s1'] : [] as never[])) as Array<{ detail: string }>).map((r) => r.detail);
+      expect(plan.filter((d) => /\br\b/.test(d)).every((d) => /^SEARCH r USING (COVERING )?INDEX \S+ \(session_id=\?\)/.test(d))).toBe(true);
+    }
   });
 });

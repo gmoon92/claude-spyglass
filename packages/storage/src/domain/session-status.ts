@@ -200,6 +200,32 @@ export function listLiveSessions(
 }
 
 /**
+ * 목록에 줄 세션의 [id, 마지막 활동] — 열린 세션 먼저, 마지막 활동이 늦은 순, 같으면 id 순.
+ *
+ * 마지막 활동은 요청의 넓은 행을 봐야 알지만, 마지막 요청 시각은 색인에만 있고 늘 그보다 늦거나 같다.
+ * 그 순서로 보다가 남은 세션이 더는 앞설 수 없으면 멈춘다 — 주지 않을 세션의 행까지 읽지 않는다.
+ */
+function pickRecent(db: Database, where: CompiledWhere, limit: number): Array<[string, number]> {
+  type Candidate = { id: string; open: number; at: number | null };
+  const later = (a: Candidate, b: Candidate): number => b.open - a.open || b.at! - a.at!;
+  const candidates = db.query(`
+    SELECT s.id, s.ended_at IS NULL AS open, (SELECT MAX(r.timestamp) FROM requests r WHERE r.session_id = s.id) AS at
+      FROM sessions s ${where.sql} ORDER BY open DESC, at DESC`).all(...where.params) as Candidate[];
+  const lastActivity = db.query(`SELECT ${LAST_ACTIVITY_SQL} AS at FROM (SELECT ? AS id) s`);
+  const picked: Candidate[] = [];
+  for (const c of candidates) {
+    if (picked.length >= limit && (limit === 0 || later(picked[limit - 1], c) < 0)) break;
+    const { at } = lastActivity.get(c.id) as { at: number | null };
+    if (at === null) continue;
+    const seen = { ...c, at };
+    let i = picked.length;
+    while (i > 0 && (later(seen, picked[i - 1]) || (seen.id < picked[i - 1].id ? -1 : 1)) < 0) i--;
+    picked.splice(i, 0, seen);
+  }
+  return picked.slice(0, limit).map((c) => [c.id, c.at!]);
+}
+
+/**
  * visible 세션 리스트 (사이드바 + 모든 세션 페이지).
  *
  * 응답 컬럼: sessions.* + first_prompt_payload + last_activity_at + live_state.
@@ -215,23 +241,14 @@ export function listVisibleSessions(
   includePayload: boolean = true,
 ): Session[] {
   const liveStateCol = buildLiveStateColumn(now, 's.ended_at', 'picked.last_activity_at');
-  const where = compileFilter(db, filter);
-
-  // 먼저 세션마다 마지막 활동 한 행만 색인으로 읽어 줄 세션을 고르고(picked), 고른 세션만 첫 프롬프트를 읽는다.
+  // 줄 세션을 먼저 고르고(picked), 고른 세션만 첫 프롬프트를 읽는다.
   //   한 번에 묶으면(LEFT JOIN + GROUP BY) 모든 세션의 모든 요청과 첫 프롬프트 원문을 읽은 뒤에 LIMIT 으로 버린다.
-  // 같은 시각이면 id 순 — 고르는 순서와 주는 순서가 같아야 한다.
+  const picked = pickRecent(db, compileFilter(db, filter), limit);
   // R3: first_prompt_payload는 클라이언트가 JSON.parse하므로 algo를 함께 가져와 서버측 복호한다.
   // storage-payload-detach 단계 C(063): payload 는 request_payloads off-row 테이블에 있다.
   const rows = db.query(`
-    WITH activity AS MATERIALIZED (
-      SELECT s.id, s.ended_at, ${LAST_ACTIVITY_SQL} AS last_activity_at
-      FROM sessions s
-      ${where.sql}
-    ), picked AS MATERIALIZED (
-      SELECT id, last_activity_at FROM activity
-      WHERE last_activity_at IS NOT NULL
-      ORDER BY (ended_at IS NULL) DESC, last_activity_at DESC, id ASC
-      LIMIT ?
+    WITH picked AS MATERIALIZED (
+      SELECT value ->> 0 AS id, value ->> 1 AS last_activity_at FROM json_each(?)
     )
     SELECT s.*,
       ${includePayload ? 'p.payload as first_prompt_payload, p.payload_algo as first_prompt_payload_algo,' : ''}
@@ -245,7 +262,7 @@ export function listVisibleSessions(
       WHERE r.session_id = s.id AND r.type = 'prompt'
       ORDER BY r.timestamp ASC LIMIT 1)` : ''}
     ORDER BY (s.ended_at IS NULL) DESC, picked.last_activity_at DESC, s.id ASC
-  `).all(...where.params, limit, ...liveStateCol.params) as Array<Session & { first_prompt_payload_algo?: string | null }>;
+  `).all(JSON.stringify(picked), ...liveStateCol.params) as Array<Session & { first_prompt_payload_algo?: string | null }>;
 
   const key = getActiveKey();
   for (const row of rows) {
