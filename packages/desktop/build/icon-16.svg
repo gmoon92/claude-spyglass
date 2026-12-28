@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024">
+  <title>Claude Spyglass 16px</title>
+  <!-- icon.svg 와 같은 모양. 16px 로 줄이면 두 원이 붙어 안쪽 원(r 6 → 4.5)과 선(2.75 → 2.5)만 다르다. icns 의 16x16 한 장에만 쓴다. -->
+  <rect x="100" y="100" width="824" height="824" rx="185.4" fill="#000"/>
+  <g transform="translate(512 512) scale(21) translate(-16 -16)" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="4.5"/><path d="M16 2v7m0 14v7M2 16h7m14 0h7"/></g>
+</svg>

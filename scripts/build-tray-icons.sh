@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build-tray-icons.sh — 메뉴 막대 아이콘 SVG 원본 → macOS 템플릿 PNG(16px·32px @2x).
+# build-tray-icons.sh — 메뉴 막대 아이콘 SVG 원본 → macOS 템플릿 PNG(16px·32px @2x). 끝에서 앱 아이콘 icns 도 다시 만든다.
 #
 # 원본: packages/desktop/src/assets/tray/<모양>.svg — 앱 아이콘·파비콘과 같은 흑백 조준 렌즈를 16px 에 맞춘 것(검정 선 + 투명 배경).
 #   normal 두 원 + 네 눈금, pending 끝이 열린 원, warning 느낌표, offline 끊긴 원 + 빗금. 모양을 바꾸면 SVG 를 고치고 이 스크립트를 다시 돌린다.
@@ -42,3 +42,16 @@ for spec in "warning light #000 #ae7700" "warning dark #fff #e8b94e" "offline li
   sips -s format png "$TMP/$shape-$look@2x.svg" --out "$DIR/tray-$shape-$look@2x.png" >/dev/null
 done
 ls -1 "$DIR"/*.png
+
+# 앱 아이콘 — build/icon.icns. 16x16 한 장만 icon-16.svg, 나머지(16@2x 부터)는 icon.png 를 줄인 것.
+#   icon-16.svg 는 16px 로 바로 그린다. 크게 그려 줄이면 두 원 사이가 다시 흐려진다.
+APP="$ROOT/packages/desktop/build"
+SET="$TMP/icon.iconset"
+mkdir "$SET"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$APP/icon.png" --out "$SET/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$APP/icon.png" --out "$SET/icon_${size}x${size}@2x.png" >/dev/null
+done
+sips -s format png "$APP/icon-16.svg" --out "$SET/icon_16x16.png" >/dev/null
+iconutil -c icns "$SET" -o "$APP/icon.icns"
+echo "$APP/icon.icns"

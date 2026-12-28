@@ -7,7 +7,7 @@
 #   - LadybugDB native binding (`.node`) 을 asar 밖으로 unpack 한다 — dlopen 호환성.
 #
 # 의존성:
-#   - packages/desktop/build/icon.png            — macOS .icns 자동 생성 소스 (1024x1024)
+#   - packages/desktop/build/icon.icns           — 앱·DMG 아이콘. icon.png(1024)와 16px 전용 icon-16.svg 로 만든다(scripts/build-tray-icons.sh)
 #   - packages/desktop/build/bin/spyglass-server — bun build --compile 산출물 (build:server-bin 스크립트)
 #   - packages/web/dist/                         — Vite 빌드 산출 정적 자원 (server 가 fs로 서빙, P4-08)
 #   - packages/storage/migrations/*.sql          — DB 마이그레이션 (migrator.ts 가 readdir)
@@ -101,7 +101,7 @@ mac:
       arch:
         - arm64
         - x64
-  icon: build/icon.png
+  icon: build/icon.icns
   hardenedRuntime: false
   gatekeeperAssess: false
   # ad-hoc 서명('-') — 무료. Apple Developer ID 가 아니라 Gatekeeper 확인은 통과하지 못하므로
@@ -111,7 +111,7 @@ mac:
 
 dmg:
   title: Claude Spyglass ${version}
-  icon: build/icon.png
+  icon: build/icon.icns
   contents:
     - x: 130
       y: 220
