@@ -135,7 +135,7 @@ interface TurnRowProps {
   misses?: SessionMiss[];
   /** judged_to 뒤에 시작한 턴 — 「판정 전」. */
   missPending?: boolean;
-  /** 속을 아직 그리지 않는다 — 줄과 번호만 둔다(use-filled-turns). */
+  /** 속을 아직 그리지 않는다 — 빈 줄로 자리만 둔다(use-filled-turns). */
   later?: boolean;
   /** 번호 단추의 툴팁. */
   tip?: string;
@@ -143,24 +143,23 @@ interface TurnRowProps {
   onShowRequests?: () => void;
 }
 
-/** 턴 한 행 — 줄과 번호. 속을 나중에 그리는 줄이 수천 개일 수 있어 여기서는 훅을 부르지 않는다. */
+/** 턴 한 행. 속을 나중에 그리는 빈 줄이 수천 개일 수 있어 여기서는 훅을 부르지 않는다. */
 const TurnRow = memo(function TurnRow({ later = false, tip, ...row }: TurnRowProps): ReactElement {
   const { turn, isActive, onSelect } = row;
   const select = onSelect ? () => onSelect(turn.turn_id) : undefined;
-  const time = later ? '' : startedAt(turn);
+  if (later) return <li className="turn-later" data-turn={turn.turn_id} data-turn-state="inactive" aria-busy="true" style={{ height: laterHeight(turn) }} />;
+  const time = startedAt(turn);
   return (
     <li
       className={`turn${turnOriginOf(turn) === 'auto' ? ' turn--auto' : ''}${isActive ? ' is-selected' : ''}`}
       data-turn={turn.turn_id}
       data-turn-state={isActive ? 'active' : 'inactive'}
-      aria-busy={later || undefined}
-      style={later ? { minHeight: laterHeight(turn) } : undefined}
     >
       <button type="button" className="turn-no" aria-pressed={isActive} onClick={select} data-tip={tip}>
         T{turn.turn_index}
         {time ? <small>{time}</small> : null}
       </button>
-      {later ? null : <TurnBody {...row} select={select} />}
+      <TurnBody {...row} select={select} />
     </li>
   );
 });

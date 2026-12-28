@@ -1185,6 +1185,9 @@
 }
 /* 숨었다 다시 보이는 줄(rest-turns.ts) — 보이지 않으면 속을 배치하지 않는다. */
 .turn-list .turn[data-rest] { content-visibility: auto; }
+/* 아직 속을 그리지 않은 턴의 자리(use-filled-turns) — 수천 개를 한 번에 배치하므로 격자도 글도 두지 않는다. 높이는 줄마다 어림해 넣는다.
+   contain 은 두지 않는다 — 속을 채워 풀릴 때마다 크롬이 화면 밖의 줄을 화면 안에서 움직인 것으로 센다(layout-shift). */
+.turn-list .turn-later { box-sizing: border-box; border-top: 1px solid var(--line); }
 .turn-list .turn:first-child, .turn-list .scroll-lock-banner + .turn { border-top: 0; }
 .turn-list:has(> .turn--skeleton) { overflow: hidden; }
 .turn-list .turn.is-selected {

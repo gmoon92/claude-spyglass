@@ -76,11 +76,11 @@ describe('흐름 목록을 나눠 그리기', () => {
     expect(drawn(container)).not.toContain('t100');
   });
 
-  it('아직 비어 있는 줄의 번호를 눌러도 그 턴을 고른다', () => {
-    const pick = vi.fn();
-    const { container } = render(pane({ onMarkerClick: pick }));
-    click(rows(container).at(-1)!.querySelector('.turn-no')!);
-    expect(pick).toHaveBeenCalledWith('t1');
+  it('아직 그리지 않은 턴은 높이만 있는 빈 줄이다 — 수천 줄을 한 번에 배치해도 가볍게', () => {
+    const { container } = render(pane({}));
+    const last = rows(container).at(-1)!;
+    expect(last.childNodes).toHaveLength(0);
+    expect(parseInt(last.style.height, 10)).toBeGreaterThan(40);
   });
 
   it('스크롤해 내려간 자리의 턴을 먼저 채운다', () => {
