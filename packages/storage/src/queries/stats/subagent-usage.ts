@@ -123,8 +123,9 @@ const callsParam = (calls: AgentCall[]): string => JSON.stringify(calls.map((c) 
 export function getSubagentUsage(db: Database, opts: SubagentUsageOptions = {}): SubagentUsageRow[] {
   const where: string[] = ['r.agent_id IS NOT NULL'];
   const params: Array<string | number> = [callsParam(agentCalls(db, { fromTs: opts.from ?? undefined, toTs: opts.to ?? undefined }))];
-  if (opts.from != null) { where.push('r.timestamp >= ?'); params.push(opts.from); }
-  if (opts.to != null) { where.push('r.timestamp <= ?'); params.push(opts.to); }
+  // +: 시각 색인을 쓰지 않는다 — 그 기간의 모든 요청 행을 읽게 된다. 서브에이전트 행만 담은 색인(idx_requests_agent_id)이 훨씬 작다.
+  if (opts.from != null) { where.push('+r.timestamp >= ?'); params.push(opts.from); }
+  if (opts.to != null) { where.push('+r.timestamp <= ?'); params.push(opts.to); }
   if (opts.project) {
     const f = projectNameIn(db, 's.project_name', opts.project);
     where.push(`r.session_id IN (SELECT s.id FROM sessions s WHERE ${f.sql})`);
