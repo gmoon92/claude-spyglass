@@ -163,7 +163,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
           ))}
         </nav>
       ) : null}
-      {!bodyReady && !(flow && tab === 'flow') ? <BodySkeleton label={t('ui:docs-health.detail.loading')} /> : (
+      {!bodyReady && !(flow && tab === 'flow') ? <BodySkeleton label={t('ui:docs-health.detail.loading')} guided={m.hit?.guided_turns ?? 0} broad={m.broad} /> : (
       <div className="dhd-body" role={flow ? 'tabpanel' : undefined}>
         {flow && tab === 'flow' ? flow : (
           <>
@@ -210,15 +210,24 @@ function useBodyReady(key: string, casesSettled: boolean, extrasSettled: boolean
 }
 
 /** 본문 스켈레톤 — 진짜 칸과 같은 클래스로 비율·여섯 칸·카드·근거 줄을 그리고, 패널 높이까지 채운다(넘치면 자른다). */
-function BodySkeleton({ label }: { label?: string }): ReactElement {
+function BodySkeleton({ label, guided = 0, broad = false }: { label?: string; guided?: number; broad?: boolean }): ReactElement {
+  const { t } = useTranslation();
   const cell = (k: number): ReactElement => <div key={k}><dt><SkText chars={8} /></dt><dd><SkText chars={3} /></dd></div>;
   return (
     <div className="dhd-body dhd-body-skel" role={label ? 'status' : undefined} aria-busy="true" aria-label={label}>
       <ReadNote />
       <section className="dhd-sec">
         <div className="dhd-verdict"><span><SkText chars={14} /></span><strong><SkText chars={4} /></strong><p><SkText chars={24} /></p></div>
+        <dl className="dhd-counts dhd-counts-3">
+          <div>
+            <dt><SkText chars={8} /></dt><dd><SkText chars={3} /></dd>
+            {/* 목록 답으로 이미 아는 줄은 스켈레톤에도 둔다 — 본문이 올 때 아래가 내려가지 않게. */}
+            {guided > 0 ? <dd className="dhd-subline">{t('ui:docs-health.detail.count.guided', { count: guided })}</dd> : null}
+          </div>
+          {[1, 2].map(cell)}
+        </dl>
         <dl className="dhd-counts dhd-counts-3">{[0, 1, 2].map(cell)}</dl>
-        <dl className="dhd-counts dhd-counts-3">{[0, 1, 2].map(cell)}</dl>
+        {broad ? <p className="dhd-note">{t('ui:docs-health.judge.broad-note')}</p> : null}
         <p className="dhd-scope"><SkText chars={18} /></p>
         <DocEffectLine effect={null} loading />
       </section>
