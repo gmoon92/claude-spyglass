@@ -97,10 +97,14 @@ describe('ReadingPlace', () => {
     expect([at('r88'), el('.box').scrollTop]).toEqual([before, 390 + 3 * 38]);
   });
 
-  it.each([['정수', 1], ['확대 110%', 1 / 1.1]])('브라우저가 scrollTop 을 반올림해도(%s) 어긋남이 쌓이지 않는다', async (_, unit) => {
-    const tall = Object.fromEntries(ids(300, 1).map((id) => [id, 39.3]));
+  // 행 높이의 소수 부분에 따라 위로도 아래로도 쌓인다. 단위와 다듬는 방향을 모두 돌린다.
+  const units = [['정수', 1], ['확대 110%', 1 / 1.1], ['확대 110%·DPR 2.2', 1 / 2.2]] as const;
+  const rounds = [['반올림', Math.round], ['올림', Math.ceil], ['내림', Math.floor]] as const;
+  const cases = units.flatMap(([u, unit]) => rounds.flatMap(([r, round]) => [39.3, 38.7].map((h) => [u, r, h, unit, round] as const)));
+  it.each(cases)('브라우저가 scrollTop 을 다듬어도(%s %s, 행 %spx) 어긋남이 쌓이지 않는다', async (_u, _r, h, unit, round) => {
+    const tall = Object.fromEntries(ids(300, 1).map((id) => [id, h]));
     await render(<List rows={ids(100, 1)} tall={tall} />);
-    const snap = (v: number): number => Math.round(v / unit) * unit;
+    const snap = (v: number): number => round(Number((v / unit).toFixed(6))) * unit;
     let top = snap(390);
     Object.defineProperty(el('.box'), 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = snap(v); } });
     const before = at('r88');
