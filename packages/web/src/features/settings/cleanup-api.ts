@@ -50,13 +50,14 @@ export interface CleanupPreview {
   periods: CleanupPeriodPreview[];
   /** 한도를 넘는 선택지가 하나라도 있나. 옛 서버는 없다. */
   too_large?: boolean;
-  backup: { possible: boolean; needed_bytes: number; free_bytes: number | null; path: string };
+  /** unfinished = 앞의 정리가 일부만 지우고 멈춰 그 백업을 지켜야 한다. unfinished·required_bytes 는 옛 서버에 없다. */
+  backup: { possible: boolean; needed_bytes: number; required_bytes?: number; unfinished?: boolean; free_bytes: number | null; path: string };
   auto: { retention_days: number; last_cleanup: unknown; next_after: number };
   job: CleanupJob | null;
 }
 
 /** 시작 거절 이유(server StartError). */
-export type CleanupStartError = 'bad_days' | 'busy' | 'stale_preview' | 'backup_unavailable' | 'too_large';
+export type CleanupStartError = 'bad_days' | 'busy' | 'stale_preview' | 'backup_unavailable' | 'backup_no_room' | 'too_large';
 
 export type CleanupStartResult = { ok: true; job: CleanupJob } | { ok: false; error: CleanupStartError | 'network' };
 

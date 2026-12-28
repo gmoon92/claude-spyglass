@@ -203,6 +203,36 @@ describe('한 번에 지우기 한도(409 too_large)', () => {
   });
 });
 
+describe('일부만 지우고 멈춘 정리의 백업', () => {
+  const stopped = (possible: boolean) => preview({
+    backup: { possible, needed_bytes: 900, required_bytes: 990, unfinished: true, free_bytes: possible ? 10_000 : 100, path: '~/.spyglass/backups/' },
+  });
+
+  it('자리가 있으면 앞의 백업을 끝날 때까지 둔다고 알린다', async () => {
+    await mount({ previewFetcher: () => Promise.resolve(stopped(true)) });
+    expect(text('[data-cleanup-backup]')).toContain('멈춘 정리의 백업은 이번 정리가 끝날 때까지 남겨 둡니다.');
+    expect(text('[data-cleanup-backup]')).not.toContain('바뀝니다');
+    expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('자리가 없으면 까닭과 필요한 크기를 보이고 지우기를 막는다 — 백업 없이 지우기로 바뀌지 않는다', async () => {
+    await mount({ previewFetcher: () => Promise.resolve(stopped(false)) });
+    expect(text('[data-cleanup-no-room]')).toContain('지금은 지울 수 없습니다.');
+    expect(text('[data-cleanup-no-room]')).toContain('여유가 990');
+    expect($('[data-cleanup-no-backup]')).toBeNull();
+    expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(true);
+    expect(text('[data-cleanup-run]')).not.toContain('백업 없이');
+  });
+
+  it('누른 뒤 자리가 모자라다는 답이 오면 까닭을 보이고 다시 센다', async () => {
+    const fetcher = vi.fn(() => Promise.resolve(preview()));
+    await mount({ previewFetcher: fetcher, starter: () => Promise.resolve({ ok: false as const, error: 'backup_no_room' as const }) });
+    await act(async () => { $('[data-cleanup-run]')!.click(); });
+    expect(text('[data-cleanup-start-error]')).toContain('디스크 여유가 모자라 정리를 시작하지 않았습니다.');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('진행·실패·끝', () => {
   it('도는 작업으로 열면 진행 단계 셋, 백업을 건너뛰면 1단계가 건너뜀', async () => {
     await mount({ job: job({ backup_skipped: true }) });

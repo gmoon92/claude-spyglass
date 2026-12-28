@@ -96,6 +96,7 @@ const START_ERROR_KEY: Record<CleanupStartError | 'network', string> = {
   stale_preview: `${C}.start-stale`,
   too_large: `${C}.too-large`,
   backup_unavailable: `${C}.start-failed`,
+  backup_no_room: `${C}.start-no-room`,
   bad_days: `${C}.start-failed`,
   network: `${C}.start-failed`,
 };
@@ -163,7 +164,7 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
     }
     if (r.error === 'too_large') { setTooLargeAfterStart(true); return; }
     setStartError(t(START_ERROR_KEY[r.error]));
-    if (r.error === 'stale_preview') preview.refetch();
+    if (r.error === 'stale_preview' || r.error === 'backup_no_room') preview.refetch();
   }, [onStarted, preview, t]);
 
   const run = (): void => {
@@ -308,6 +309,8 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
   const tooLarge = calc && !none && period.too_large === true;
   const advice = tooLarge && preview ? tooLargeAdvice(preview.periods, shown) : null;
   const noBackup = calc && preview !== null && !preview.backup.possible;
+  // 멈춘 정리의 백업을 지킬 자리가 없다 — 백업 없이 지우기도 막는다.
+  const noRoom = noBackup && preview.backup.unfinished === true;
   const uncountable = t(`${C}.uncountable`);
   const leftRow = { id: 'left', label: t(`${C}.left`), value: t(`${C}.left-raw`, { days: shown }), sub: t(`${C}.left-summary`), tip: t(`${C}.left-tip`), text: true };
   const rows = !calc
@@ -375,7 +378,15 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
         </div>
       )}
       {calc && !none && !tooLarge ? (
-        noBackup ? (
+        noRoom ? (
+          <aside className="cleanup-warning" data-cleanup-no-room>
+            <ShellIcon name="warn" />
+            <div>
+              <p>{t(`${C}.no-room`, { free: fmtSize(preview!.backup.free_bytes ?? 0) })}</p>
+              <p>{t(`${C}.no-room-need`, { need: fmtSize(preview!.backup.required_bytes ?? preview!.backup.needed_bytes) })}</p>
+            </div>
+          </aside>
+        ) : noBackup ? (
           <aside className="cleanup-warning" data-cleanup-no-backup>
             <ShellIcon name="warn" />
             <div>
@@ -386,7 +397,7 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
         ) : (
           <div className="cleanup-note" data-cleanup-backup>
             <Note icon="ok" tone="good" tip={backupTip}>{t(`${C}.backup`)}</Note>
-            <Note tip={backupTip}>{t(`${C}.backup-replace`)}</Note>
+            <Note tip={backupTip}>{t(preview!.backup.unfinished ? `${C}.backup-keep` : `${C}.backup-replace`)}</Note>
           </div>
         )
       ) : null}
@@ -407,10 +418,10 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
                 <ShellIcon name="copy" /><span>{t(`${C}.copy-diag`)}</span>
               </button>
             ) : null}
-          <button type="button" className="control primary" data-cleanup-run disabled={!calc || none || tooLarge || busy} onClick={onRun}>
+          <button type="button" className="control primary" data-cleanup-run disabled={!calc || none || tooLarge || noRoom || busy} onClick={onRun}>
             <span>{
               !calc || none ? t(`${C}.run-none`)
-                : noBackup ? t(`${C}.run-no-backup`, { count: period.sessions })
+                : noBackup && !noRoom ? t(`${C}.run-no-backup`, { count: period.sessions })
                   : t(`${C}.run`, { count: period.sessions })
             }</span>
           </button>

@@ -6,11 +6,12 @@
  *
  * @see packages/server/src/runtime/manual-cleanup.ts, cleanup-ops.ts
  */
-import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { afterAll, afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
+import * as storageModule from '@spyglass/storage';
 import { createRequest, createSession, deleteOldData, runMigrations } from '@spyglass/storage';
 import { closeLadybugClient } from '@spyglass/storage-graph';
 import { expireOp, reclaimOp, removeOp, runCleanupOp, type CleanupOp } from '../cleanup-ops';
@@ -147,7 +148,7 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
   };
   const left = () => count(`SELECT COUNT(*) c FROM requests WHERE timestamp < ${NOW - 7 * DAY}`);
 
-  it('도중에 실패하면 앞의 묶음은 지워져 있고 removed_rows 로 알린다 — 다시 시도하면 지우기 전 백업을 둔 채 끝나고, 값은 한 번에 지운 것과 같다', async () => {
+  it('도중에 실패하면 앞의 묶음은 지워져 있고 removed_rows 로 알린다 — 다시 시도하면 끝나고, 값은 한 번에 지운 것과 같다', async () => {
     many();
     const copy = join(dir, 'whole.db');
     db.run('VACUUM INTO ?', [copy]);
@@ -163,15 +164,114 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
     await startCleanup(db, { days: 7 }, NOW);
     await waitForCleanup();
     expect(currentCleanupJob()).toMatchObject({ state: 'done', removed_rows: 0 });
-    const backup = new Database(join(dir, 'backups', 'before-cleanup.db'));
-    expect(backup.query("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'").get()).toEqual({ c: 1_200 });
-    backup.close();
     expect(left()).toBe(0);
     for (const sql of [
       'SELECT id FROM requests ORDER BY id', 'SELECT id FROM sessions ORDER BY id',
       'SELECT hour_ts, model, type, event_type, request_count FROM stats_hourly ORDER BY 1, 2, 3, 4',
     ]) expect(db.query(sql).all()).toEqual(whole.query(sql).all());
     whole.close();
+  });
+
+  describe('일부만 지우고 멈춘 뒤의 백업', () => {
+    const files = () => readdirSync(join(dir, 'backups')).sort();
+    const BOTH = ['before-cleanup-next.db', 'before-cleanup.db', 'before-cleanup.unfinished'];
+    /** 백업에 든 many-* 요청 수. */
+    const inBackup = (name: string): number => {
+      const b = new Database(join(dir, 'backups', name));
+      try { return (b.query("SELECT COUNT(*) c FROM requests WHERE id LIKE 'many-%'").get() as { c: number }).c; } finally { b.close(); }
+    };
+    /** 지우는 도중에 서버가 꺼진 것처럼 — 앞의 묶음만 지워진 채 작업이 끝나지 않고, 메모리의 상태가 사라진다. */
+    const dieWhileRemoving = async (stopAt: string): Promise<void> => {
+      db.run(`CREATE TRIGGER stop_at BEFORE DELETE ON requests WHEN OLD.id = '${stopAt}' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+      await new Promise<void>((died) => {
+        setCleanupOpRunner((op) => {
+          if (op.op !== 'remove') return inline(op);
+          expect(() => runCleanupOp(op)).toThrow('boom');
+          died();
+          return new Promise(() => {});
+        });
+        void startCleanup(db, { days: 7 }, NOW);
+      });
+      resetCleanupState();
+      setCleanupOpRunner(inline);
+      db.run('DROP TRIGGER stop_at');
+    };
+
+    it('서버가 다시 켜진 뒤 다시 눌러도 첫 백업이 남아 있고, 끝까지 지우면 하나만 남는다', async () => {
+      many();
+      await dieWhileRemoving('many-600');
+      expect(files()).toEqual(['before-cleanup.db', 'before-cleanup.unfinished']);
+      expect((await getCleanupPreview(db, NOW)).backup.unfinished).toBe(true);
+
+      await dieWhileRemoving('many-1100'); // 이어서 하다 또 꺼졌다
+      expect(files()).toEqual(BOTH);
+      expect([inBackup('before-cleanup.db'), inBackup('before-cleanup-next.db')]).toEqual([1_200, 700]);
+
+      let during: string[] = [];
+      setCleanupOpRunner((op) => { if (op.op === 'remove') during = files(); return inline(op); });
+      await startCleanup(db, { days: 7 }, NOW);
+      expect(inBackup('before-cleanup.db')).toBe(1_200);
+      await waitForCleanup();
+      expect(during).toEqual(BOTH);
+      expect(currentCleanupJob()).toMatchObject({ state: 'done', backup: { path: join(dir, 'backups', 'before-cleanup.db') } });
+      expect(left()).toBe(0);
+      expect(files()).toEqual(['before-cleanup.db']);
+      expect(inBackup('before-cleanup.db')).toBe(200);
+      expect((await getCleanupPreview(db, NOW)).backup.unfinished).toBe(false);
+    });
+
+    it('백업 둘을 둘 자리가 없으면 시작하지 않는다 — 백업 없이 지우기를 골라도 같고, 멈춘 정리가 없으면 전처럼 고를 수 있다', async () => {
+      many();
+      await dieWhileRemoving('many-600');
+      const rows = left();
+      const real = { ...storageModule };
+      mock.module('@spyglass/storage', () => ({ ...real, getDiskFreeBytes: () => 1_000 }));
+      try {
+        const { backup } = await getCleanupPreview(db, NOW);
+        expect(backup).toMatchObject({ possible: false, unfinished: true, free_bytes: 1_000 });
+        expect(backup.required_bytes).toBeGreaterThan(backup.needed_bytes);
+        for (const confirmNoBackup of [false, true]) {
+          expect(await startCleanup(db, { days: 7, confirmNoBackup }, NOW)).toEqual({ ok: false, status: 409, error: 'backup_no_room' });
+        }
+        expect(left()).toBe(rows);
+        expect(inBackup('before-cleanup.db')).toBe(1_200);
+
+        rmSync(join(dir, 'backups'), { recursive: true });
+        expect(await startCleanup(db, { days: 7 }, NOW)).toEqual({ ok: false, status: 409, error: 'backup_unavailable' });
+        expect((await startCleanup(db, { days: 7, confirmNoBackup: true }, NOW)).ok).toBe(true);
+        await waitForCleanup();
+        expect(currentCleanupJob()).toMatchObject({ state: 'done', backup_skipped: true });
+        expect(existsSync(join(dir, 'backups'))).toBe(false);
+      } finally {
+        mock.module('@spyglass/storage', () => real);
+      }
+    });
+
+    it('하나도 지우지 못하고 실패하면 표시를 없앤다. 시간이 넘은 실패는 뒤에서 더 지울 수 있어 표시를 둔다', async () => {
+      setCleanupOpRunner((op) => (op.op === 'remove' ? Promise.reject(new Error('locked')) : inline(op)));
+      await startCleanup(db, { days: 7 }, NOW);
+      await waitForCleanup();
+      expect(currentCleanupJob()).toMatchObject({ state: 'failed', removed_rows: 0 });
+      expect(files()).toEqual(['before-cleanup.db']);
+
+      setCleanupOpRunner((op) => (op.op === 'remove' ? Promise.reject(new Error('cleanup remove timed out')) : inline(op)));
+      await startCleanup(db, { days: 7 }, NOW);
+      await waitForCleanup();
+      expect(files()).toEqual(['before-cleanup.db', 'before-cleanup.unfinished']);
+    });
+
+    it('표시를 쓰지 못하면 지우지 않는다', async () => {
+      const rows = left();
+      setCleanupOpRunner(async (op) => {
+        const r = await inline(op);
+        if (op.op === 'backup') rmSync(join(dir, 'backups'), { recursive: true });
+        return r;
+      });
+      await startCleanup(db, { days: 7 }, NOW);
+      await waitForCleanup();
+      expect(currentCleanupJob()).toMatchObject({ state: 'failed', failed_step: 2, removed_rows: 0 });
+      expect(left()).toBe(rows);
+    });
   });
 
   it('묶음 하나가 실패하면 그 묶음은 되돌아간다 — 세션·요청 수 그대로', () => {
