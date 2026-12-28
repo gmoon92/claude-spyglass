@@ -7,7 +7,7 @@
 //     최소 32px clamp. (resize-utils.js measureMaxWidth — scrollWidth 가 overflow:hidden 잘린 폭 포함.)
 //
 // React 이식 원칙(use-panel-resize.ts 선례 1:1):
-//   - tableRef 로 <table> 을 받고, 불가피한 DOM 조작(핸들 삽입 / col width 세팅)은 useEffect 내부 한정.
+//   - tableRef 로 <table> 을 받고, 불가피한 DOM 조작(핸들 삽입 / col width 세팅)은 useLayoutEffect 내부 한정.
 //   - mousedown 시 document 에 mousemove/mouseup 리스너 부착, mouseup·언마운트 시 철저 cleanup.
 //   - 셀렉터 계약(`.col-resize-handle`, `.dragging`) 보존 — table.css 가 동일 셀렉터로 스타일.
 //
@@ -20,8 +20,9 @@
 // 원본 col-resize.js 가 `cols[i]`(<col>) 없으면 너비 미적용(no-op)인 동작을 그대로 보존한다.
 // → 호출처는 <table> 에 <colgroup><col/>…</colgroup> 을 두어야 한다(원본 system-prompt-library.js 동일 전제).
 
-import { useEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
+import { useScreenEffect } from '../lib/screen-visible';
 
 /** col-resize.js Math.max(32, …) — 컬럼 최소 너비(px). */
 const MIN_COL_WIDTH = 32;
@@ -101,9 +102,10 @@ export function useColResize(
 ): void {
   const storageKey = opts?.storageKey;
 
-  useEffect(() => {
+  const detach = useRef<(() => void) | null>(null);
+  const attach = (): (() => void) | null => {
     const tableEl = tableRef.current;
-    if (!tableEl) return;
+    if (!tableEl) return null;
 
     const ths = Array.from(tableEl.querySelectorAll<HTMLTableCellElement>('thead th'));
     const cols = Array.from(tableEl.querySelectorAll<HTMLTableColElement>('col'));
@@ -198,7 +200,20 @@ export function useColResize(
         if (handle.parentNode === th) th.removeChild(handle);
       }
     };
-    // 빈 의존성: 마운트 1회 부착/복원, 언마운트 1회 cleanup. storageKey 는 마운트 시점 캡처.
+  };
+
+  // 빈 의존성: 마운트 1회 부착/복원, 언마운트 1회 cleanup. storageKey 는 마운트 시점 캡처.
+  // 그리기 전에 붙인다 — 뒤에 붙이면 기본 열 폭으로 한 번 그려졌다가 저장된 폭으로 움직인다.
+  useLayoutEffect(() => {
+    detach.current = attach();
+    return () => {
+      detach.current?.();
+      detach.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // 표를 감싼 바깥 요소의 ref 로 찾는 곳(시스템 프롬프트 표)은 위에서 아직 비어 있다 — 그때는 여기서 붙인다.
+  useScreenEffect(() => {
+    detach.current ??= attach();
   }, []);
 }

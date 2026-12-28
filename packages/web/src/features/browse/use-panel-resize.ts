@@ -19,7 +19,7 @@
 // FOUC: 수평 너비 preinit 은 index.html 인라인 스크립트가 이미 첫 paint 전 --left-panel-width 세팅.
 //   본 훅의 복원은 그 이후 React 마운트 시 idempotent 재적용.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
 /** 왼쪽 패널 폭 — 세션 화면과 문서 건강이 함께 쓴다. 폭이 다르면 두 화면을 오갈 때 칸이 줄었다 늘어난다. */
@@ -122,12 +122,14 @@ function computeAvailable(topEl: HTMLElement, bottomEl: HTMLElement): number {
   return topEl.getBoundingClientRect().height + bottomEl.getBoundingClientRect().height;
 }
 
-/** 비율(0..1) → topEl 높이(px) 를 지정 CSS var 에 적용(원본 applyRatioCssVar). */
-function applyRatioCssVar(ratio: number, topEl: HTMLElement, bottomEl: HTMLElement, cssVar: string): void {
-  const available = computeAvailable(topEl, bottomEl);
+/** 비율(0..1) → 위쪽 높이(px) 를 지정 CSS var 에 적용(원본 applyRatioCssVar). */
+function applyRatio(ratio: number, available: number, cssVar: string): void {
   if (available <= 0) return;
   const clamped = Math.max(SECTION_MIN_PX, Math.min(available - SECTION_MIN_PX, ratio * available));
   document.documentElement.style.setProperty(cssVar, `${clamped}px`);
+}
+function applyRatioCssVar(ratio: number, topEl: HTMLElement, bottomEl: HTMLElement, cssVar: string): void {
+  applyRatio(ratio, computeAvailable(topEl, bottomEl), cssVar);
 }
 
 /**
@@ -141,13 +143,18 @@ function wireVerticalHandle(
   bottomEl: HTMLElement,
   cssVar: string,
   storageKey: string,
+  /** 가용 높이를 이 패널 전체로 보고 첫 그리기 전에 복원한다(문서 화면 왼쪽). */
+  panel: HTMLElement | null = null,
 ): () => void {
   let raf = 0;
   const saved = localStorage.getItem(storageKey);
   if (saved != null) {
     const ratio = parseFloat(saved);
     if (Number.isFinite(ratio) && ratio > 0 && ratio < 1) {
-      raf = requestAnimationFrame(() => applyRatioCssVar(ratio, topEl, bottomEl, cssVar));
+      // 문서 화면 왼쪽은 그리기 전에 잡는다 — 다음 프레임에 잡으면 기본 높이로 한 번 그려져 요약 카드가 움직인다.
+      //   body 의 화면 표시(data-app-mode)는 아직 앞 화면 값일 수 있어 패널 높이를 바로 잰다.
+      if (panel) applyRatio(ratio, panel.getBoundingClientRect().height, cssVar);
+      else raf = requestAnimationFrame(() => applyRatioCssVar(ratio, topEl, bottomEl, cssVar));
     }
   }
 
@@ -273,12 +280,12 @@ export function useMetaDocsPanelResize(): UseMetaDocsPanelResizeRefs {
   // ── 프로젝트 섹션 ↔ 요약카드(원본 initPanelVerticalResize, metadocs 좌측). ──
   //   bottomEl(요약카드)은 MetaDocsSummaryCards 소유(#metaDocsSummaryCards)라 id 로 resolve.
   //   metadocs 모드에서는 computeAvailable 이 .left-panel 전체 높이를 쓰므로 bottomEl 은 null-check 용.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handle = vTopHandleRef.current;
     const topEl = vProjectsRef.current;
     const bottomEl = document.getElementById(META_SUMMARY_ID) as HTMLElement | null;
     if (!handle || !topEl || !bottomEl) return;
-    return wireVerticalHandle(handle, topEl, bottomEl, PROJECTS_HEIGHT_VAR, SPLIT_TOP_STORAGE_KEY);
+    return wireVerticalHandle(handle, topEl, bottomEl, PROJECTS_HEIGHT_VAR, SPLIT_TOP_STORAGE_KEY, topEl.closest<HTMLElement>('.left-panel'));
   }, []);
 
   // ── flow-region ↔ 카탈로그(원본 initMetaDocsFlowResize). topEl 은 MetaDocsFlow 소유라 id 로 resolve. ──
