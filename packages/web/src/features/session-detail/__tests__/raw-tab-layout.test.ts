@@ -37,6 +37,8 @@ describe('원본 탭 — 대화 원문이 칸 높이를 갖는다(F7)', () => {
     const block = /@media \(min-width: 1081px\)\s*\{([\s\S]*?)\n\}/.exec(head)?.[1] ?? '';
     expect(block).toMatch(/\.llm-input-abar \{ flex-wrap: nowrap; \}/);
     expect(block).toMatch(/\.llm-input-abar-meta \{[^}]*flex-wrap: nowrap; overflow: hidden/); // 넘치면 접히지 않고 줄어든다
+    expect(block).toMatch(/\.llm-input-abar-search \{ flex-basis: \d+px; \}/);
+    expect(/:not\(([^)]*)\) \{ flex-shrink: 0; \}/.exec(block)?.[1]).not.toContain('abar-search'); // 검색 칸은 줄지 않는다
     expect(block).toMatch(/\.llm-input-abar-proxy-scope \{[^}]*text-overflow: ellipsis/);
   });
 });
