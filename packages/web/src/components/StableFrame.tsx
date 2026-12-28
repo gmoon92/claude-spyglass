@@ -69,8 +69,9 @@ export function StableFrame({ id, pending, guess, children }: StableFrameProps):
   let now = frame;
   if (frame.id !== id || frame.pending !== pending || frame.visit !== visit) {
     let px: number | null;
-    if (pending) px = readFrameHeight(id) ?? (shownOnce.current ? outer.current?.offsetHeight ?? null : null);
-    // 숨겨 두었던 화면이 다시 보인 것(visit)도 나갔다 온 것이다.
+    // 숨겨 두었던 화면이 다시 보인 것(visit)도 나갔다 온 것이다. 그때는 ref 가 비어 있어, 아직 기다리는 중이면 잡아 둔 높이를 잇는다.
+    if (pending && frame.pending && frame.id === id) px = readFrameHeight(id) ?? frame.px;
+    else if (pending) px = readFrameHeight(id) ?? (shownOnce.current ? outer.current?.offsetHeight ?? null : null);
     else px = frame.id === id && frame.visit === visit ? frame.px ?? waitedAt.current : null;
     now = { id, pending, visit, px };
     setFrame(now);

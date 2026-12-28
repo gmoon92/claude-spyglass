@@ -319,6 +319,27 @@ describe('기억한 높이로 잡은 틀', () => {
     await visit('/');
     expect(frame.style.minHeight).toBe('');
   });
+
+  it('높이를 모르는 조건을 기다리다 나갔다 와도 잡아 둔 높이 그대로다', async () => {
+    const box = (id: string, pending: boolean): ReactElement => <StableFrame id={id} pending={pending}><p>목록</p></StableFrame>;
+    function List(): ReactElement {
+      const range = useAppStore((s) => s.selectedProject);
+      return range ? box('wait-b', true) : box('wait-a', false);
+    }
+    const SCREENS = [['list', <List />], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'list'} location={location} fallback={null} />;
+    }
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+    const frame = container.querySelector<HTMLElement>('.stable-frame')!;
+    Object.defineProperty(frame, 'offsetHeight', { value: 480 });
+    act(() => useAppStore.setState({ selectedProject: 'hub' }));
+    expect(frame.style.height).toBe('480px');
+    await visit('/other');
+    await visit('/');
+    expect([frame.style.height, frame.hasAttribute('data-hold')]).toEqual(['480px', false]);
+  });
 });
 
 describe('body 에 띄운 것', () => {
