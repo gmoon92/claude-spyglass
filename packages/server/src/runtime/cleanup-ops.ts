@@ -266,9 +266,19 @@ export function expireOp(dbPath: string, cutoff: number): RemoveOpResult {
       const until = from * 1000 + DAY_MS > now ? undefined : from + DAY_MS / 1000;
       if (statsHourlyDiffers(db, from, until)) db.transaction(() => rebuildStatsHourly(db, { sinceTs: from, untilTs: until, truncate: true })).immediate();
     }
+    // 아니면 전체 VACUUM 이 필요하다 — 부른 쪽이 메인 스레드에서 vacuumOp 로 한다.
     if (pragmaNumber(db, 'auto_vacuum') === AUTO_VACUUM_INCREMENTAL) returnFreePages(db);
-    else runVacuumMaintenance(db, dbPath);
     return total;
+  } finally {
+    db.close();
+  }
+}
+
+/** 빈 페이지를 조각마다 돌려줄 수 없는 DB 를 전체 VACUUM 으로 한 번 바꾼다. 끝날 때까지 쓰기를 막으므로 메인 스레드에서 부른다. */
+export function vacuumOp(dbPath: string): void {
+  const db = openWritable(dbPath);
+  try {
+    runVacuumMaintenance(db, dbPath);
   } finally {
     db.close();
   }

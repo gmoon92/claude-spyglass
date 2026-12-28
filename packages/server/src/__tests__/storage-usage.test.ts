@@ -132,6 +132,16 @@ describe('GET /api/settings/storage', () => {
 });
 
 describe('runCleanupNow 가 결과를 남긴다', () => {
+  it('빈 페이지를 나눠 돌려줄 수 없는 옛 DB 는 정리하면서 한 번에 바꾼다 — 다음부터는 나눠 돌려준다', async () => {
+    const { runCleanupNow } = await import('../runtime/maintenance');
+    const mode = () => db.instance.query('PRAGMA auto_vacuum').get();
+    db.instance.run('PRAGMA auto_vacuum = NONE');
+    db.instance.run('VACUUM');
+    expect(mode()).toEqual({ auto_vacuum: 0 });
+    await runCleanupNow(db);
+    expect(mode()).toEqual({ auto_vacuum: 2 });
+  });
+
   it('정리 뒤 마지막 정리에 지운 세션 수·보존 일수·회수 용량(잴 수 있음)이 남고, 하루 표본이 하나 생긴다', async () => {
     const { createSession } = await import('@spyglass/storage');
     const { runCleanupNow } = await import('../runtime/maintenance');

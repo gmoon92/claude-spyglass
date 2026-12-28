@@ -34,7 +34,7 @@ import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
 import { clearCleanupFailures, recordCleanupFailure } from './cleanup-failures';
 import { collectStorageUsage, dbFilesBytes, defaultStoragePaths, recordCleanupResult } from './storage-usage';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
-import { runCleanupOp, type ArchiveOpResult, type RemoveOpResult } from './cleanup-ops';
+import { vacuumOp, type ArchiveOpResult, type RemoveOpResult } from './cleanup-ops';
 import { runInWorker } from './manual-cleanup';
 
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000; // 1시간마다 조건 체크
@@ -164,11 +164,7 @@ export interface CleanupResult {
 export async function runCleanupNow(database: SpyglassDatabase): Promise<CleanupResult> {
   // 0) Archive 이주 (선택 — SPYGLASS_ARCHIVE_DAYS 설정 시에만). retention 삭제 '앞'에서 Hot→Warm 이동.
   //    best-effort: 실패는 흡수(자동업데이트·retention 체인 안 깨짐, vacuum.ts 정신).
-  //    전체 VACUUM 이 필요한 DB(auto_vacuum 이 아직 INCREMENTAL 이 아님)는 전처럼 메인 스레드에서 한 번 돈다 — Worker 에서 돌면
-  //    그동안 온 훅 쓰기가 busy_timeout(5초)을 넘겨 사라진다. 메인이 멈추면 늦어질 뿐이다.
-  const incremental = (database.instance.query('PRAGMA auto_vacuum').get() as { auto_vacuum: number }).auto_vacuum === 2;
-  const runOp: typeof runInWorker = incremental ? runInWorker : async (op) => runCleanupOp(op);
-  await archiveOldDataIfEnabled(database, runOp);
+  await archiveOldDataIfEnabled(database);
 
   const retentionDays = getRetentionDays();
   const cutoff = getRetentionCutoffTs();
@@ -181,7 +177,10 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
   });
   let deletedSessions: number;
   try {
-    ({ sessions: deletedSessions } = (await runOp({ op: 'expire', dbPath, cutoff })) as RemoveOpResult);
+    ({ sessions: deletedSessions } = (await runInWorker({ op: 'expire', dbPath, cutoff })) as RemoveOpResult);
+    // 전체 VACUUM 이 필요한 DB(auto_vacuum 이 아직 INCREMENTAL 이 아님)는 그것만 메인 스레드에서 한 번 한다 — Worker 에서 하면
+    // 그동안 온 훅 쓰기가 busy_timeout(5초)을 넘겨 사라진다. 메인이 멈추면 늦어질 뿐이다.
+    if ((database.instance.query('PRAGMA auto_vacuum').get() as { auto_vacuum: number }).auto_vacuum !== 2) vacuumOp(dbPath);
   } catch (err) {
     try {
       recordCleanupFailure(database.instance, err);
@@ -247,13 +246,13 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
  * 그것만 옮기면 행 조회는 그대로 둔 채 DB 를 가볍게 할 수 있다(archive/archive-proxy-bodies.ts).
  * best-effort: 실패는 흡수(retention·자동업데이트 체인 보호).
  */
-async function archiveOldDataIfEnabled(database: SpyglassDatabase, runOp: typeof runInWorker): Promise<void> {
+async function archiveOldDataIfEnabled(database: SpyglassDatabase): Promise<void> {
   const archiveCutoff = getArchiveCutoffTs();
   if (archiveCutoff == null) return; // 0 으로 끈 경우
   try {
     // UTC 일 경계로 내림 — Archive 파일이 하루 단위라 한 날을 반만 옮기지 않는다.
     const beforeTs = floorToUtcDay(archiveCutoff);
-    const r = (await runOp({ op: 'archive', dbPath: database.getStatus().path, beforeTs })) as ArchiveOpResult;
+    const r = (await runInWorker({ op: 'archive', dbPath: database.getStatus().path, beforeTs })) as ArchiveOpResult;
     if (r.requests > 0) {
       logVerbose(`[Maintenance] archived proxy bodies: ${r.requests} request(s), ${r.chunksWritten} chunk(s) written, ${r.chunksFreed} freed`);
     }
