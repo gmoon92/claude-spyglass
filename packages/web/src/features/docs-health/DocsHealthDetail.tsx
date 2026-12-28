@@ -240,7 +240,7 @@ function isUnused(m: DocDetailModel): boolean {
 
 /**
  * 5.1 위쪽 묶음 — 제때 불림·판정 카드·넣을 말·고친 뒤 효과·프로젝트 비교. 판정 기록은 규칙 출처 뒤(본문이 그린다).
- * 효과는 한 번 읽어 두 자리에 나눈다: 표본 부족·기다림은 제때 불림 칸 맨 아래 한 줄, 비교가 되면 넣을 말 다음 절(시안 rel=5.1).
+ * 효과는 한 번 읽어 두 자리에 나눈다: 제때 불림 칸 맨 아래 한 줄은 늘 있고, 비교가 되면 넣을 말 다음 절(시안 rel=5.1).
  * 프로젝트 비교는 문서 하나 단위 API(/docs/:id/projects)라 효과 다음에 둔다.
  */
 function Evidence51({ m, data, cases, effect: effectState, projects, path, logOpen, setLogOpen }: {
@@ -274,7 +274,7 @@ function Evidence51({ m, data, cases, effect: effectState, projects, path, logOp
         rulesUnread={data.rules_unread}
         interruptCell={<InterruptCount value={m.row.interrupts} since={data.overview?.interrupts_since ?? null} />}
       >
-        {effect ? <DocEffectLine effect={effect} /> : null}
+        <DocEffectLine effect={effect} loading={effectState.status === 'loading'} />
       </HitRate51>
       <JudgeCard
         docName={m.row.name}

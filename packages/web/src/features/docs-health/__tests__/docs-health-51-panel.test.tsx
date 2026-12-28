@@ -394,7 +394,7 @@ describe('5.1 고친 뒤 효과·프로젝트 비교 붙임(효과 부품 3009fc
   it('비교가 되면 넣을 말 다음 효과 절, 그 다음 프로젝트 비교', async () => {
     wire(effect({}), [projRow('hub'), projRow('toy')]);
     await render();
-    expect(q('[data-dh51="hit"] .dhd-fx-line')).toBeNull();
+    expect(q('[data-dh51="hit"] .dhd-fx-line')!.textContent).toContain('ui:docs-health.effect.changed-on');
     const suggest = q('[data-dh51="suggest"]');
     const fx = q('section[data-effect="ready"]');
     expect(suggest && fx && (suggest.compareDocumentPosition(fx) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
@@ -402,10 +402,10 @@ describe('5.1 고친 뒤 효과·프로젝트 비교 붙임(효과 부품 3009fc
     expect(compare && (fx!.compareDocumentPosition(compare) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
   });
 
-  it('효과 404(옛 서버)·고친 적 없음이면 한 줄도 절도 없다', async () => {
+  it('효과 404(옛 서버)·고친 적 없음이면 절은 없고 줄에는 「-」 만 있다', async () => {
     respond = (url) => (url.includes('/cases') ? ok(casesRaw()) : new Response('', { status: 404 }));
     await render();
-    expect(q('.dhd-fx-line')).toBeNull();
+    expect(q('.dhd-fx-line')!.lastElementChild!.textContent).toBe('-');
     expect(q('section[data-effect]')).toBeNull();
   });
 });

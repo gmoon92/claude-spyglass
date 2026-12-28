@@ -2,13 +2,13 @@
  * features/docs-health/judge/DocEffect.tsx — 문서 건강 5.1 고친 뒤 효과(HR6, 기획 hitrate-plan 6절·K6)
  *
  * 책임:
- *  - useDocEffect: 문서 하나의 효과 응답을 읽는다(문서·프로젝트가 바뀔 때만 다시). 404 는 unavailable(옛 서버, 칸 숨김),
+ *  - useDocEffect: 문서 하나의 효과 응답을 읽는다(문서·프로젝트가 바뀔 때만 다시). 404 는 unavailable(옛 서버),
  *    고친 적 없는 문서는 ready + null, 그 밖의 실패는 unreadable. 다른 문서로 가면 앞 문서 숫자를 바로 버린다.
- *  - DocEffectLine: 비교가 아직 안 되는 상태를 히트율 칸 맨 아래 한 줄로 — 시안 effectLine.
+ *  - DocEffectLine: 히트율 칸 맨 아래 한 줄 — 시안 effectLine. 답이 오기 전에도, 보일 숫자가 없어도('-') 늘 그린다.
  *    short(표본 부족) = '고친 뒤 효과' · '{날짜}에 고침' · '사람 턴 n/20'. 툴팁 문장은 화면 읽기 프로그램에도
  *    읽히게 aria-describedby 로 숨은 글을 가리킨다(data-tip 은 보이는 툴팁일 뿐 읽히지 않는다).
- *    waiting(고친 지 창 길이가 안 지남) = 같은 모양에 '비교까지 n일'(남은 날 0·없음은 그리지 않음), 툴팁은 '창이 모이면 비교'.
- *    trimmed(원본 정리로 비교 불가 — 할 일이 없고 숫자가 앞으로도 안 나옴)·ready 는 그리지 않는다(디자이너 4 확인).
+ *    waiting(고친 지 창 길이가 안 지남) = 같은 모양에 '비교까지 n일'(남은 날 0·없음은 '-'), 툴팁은 '창이 모이면 비교'.
+ *    trimmed(원본 정리로 비교 불가 — 할 일이 없고 숫자가 앞으로도 안 나옴)는 '-', ready 는 고친 날만 적는다.
  *  - DocEffectSection: ready 일 때만 '설명에 넣을 말' 다음 절 — 시안 effect51(놓침 전후, 전후 표, 같은 기간 바뀐 문서 경고).
  *    판정 비율·후보 수는 양쪽이 다 없으면(판정·매칭 저장 전) 그 줄을 뺀다. 보류는 서버가 합계만 주므로 표 아래 한 줄.
  *  - 비교 상태 판단은 서버 몫(status)이다. 여기서 human_turns 로 다시 판단하지 않는다.
@@ -26,6 +26,7 @@ import { fmt } from '../../../lib/formatters';
 import { getLocale } from '../../../lib/i18n-utils';
 import { viewKey } from '../../../stores/view-store';
 import { useKeptRead } from '../kept-read';
+import { SkText } from '../SkText';
 
 export interface DocEffectState {
   status: 'loading' | 'ready' | 'unavailable' | 'unreadable';
@@ -48,26 +49,42 @@ function changedDay(ts: number): string {
   return new Intl.DateTimeFormat(getLocale(), { month: 'long', day: 'numeric' }).format(new Date(ts));
 }
 
-/** 표본 부족·기다림 한 줄. 그 밖의 상태는 null. */
-export function DocEffectLine({ effect }: { effect: DocEffect }): ReactElement | null {
+/**
+ * 제때 불림 칸 맨 아래 한 줄 — 답이 오기 전에도, 보일 숫자가 없어도 자리가 있다(늦게 온 답이 아래를 밀지 않게).
+ * 숫자가 없으면 '-', 비교가 되면(ready) 숫자는 아래 절에 있어 고친 날만 적는다.
+ */
+export function DocEffectLine({ effect, loading = false }: { effect: DocEffect | null; loading?: boolean }): ReactElement {
   const { t } = useTranslation();
   const tipId = useId();
-  const short = effect.status === 'short';
+  const short = effect?.status === 'short';
   // 남은 날 0 은 서버가 ready·short 로 넘길 날이다 — '비교까지 0일' 을 보이지 않는다(디자이너 4).
-  const waiting = effect.status === 'waiting' && effect.days_left !== null && effect.days_left > 0;
-  if (!short && !waiting) return null;
-  const tip = short
-    ? t('ui:docs-health.effect.short-tip', { days: effect.window_days, min: effect.min_turns })
-    : t('ui:docs-health.effect.waiting-tip', { days: effect.window_days });
-  const value = short
-    ? t('ui:docs-health.effect.turns-progress', { n: effect.n ?? 0, min: effect.min_turns })
-    : t('ui:docs-health.effect.waiting', { count: effect.days_left });
+  const waiting = effect?.status === 'waiting' && effect.days_left !== null && effect.days_left > 0;
+  const day = effect ? t('ui:docs-health.effect.changed-on', { date: changedDay(effect.changed_at) }) : null;
+  let value: ReactElement | null;
+  if (loading) {
+    value = <span><SkText chars={16} /></span>;
+  } else if (effect && (short || waiting)) {
+    const tip = short
+      ? t('ui:docs-health.effect.short-tip', { days: effect.window_days, min: effect.min_turns })
+      : t('ui:docs-health.effect.waiting-tip', { days: effect.window_days });
+    value = (
+      <>
+        <span className="data-num" data-tip={tip} aria-describedby={tipId}>
+          {short
+            ? t('ui:docs-health.effect.turns-progress', { n: effect.n ?? 0, min: effect.min_turns })
+            : t('ui:docs-health.effect.waiting', { count: effect.days_left })}
+        </span>
+        <span id={tipId} className="dhd-sr">{tip}</span>
+      </>
+    );
+  } else {
+    value = effect?.status === 'ready' ? null : <span className="data-num">-</span>;
+  }
   return (
-    <p className="dhd-scope dhd-fx-line" data-effect={effect.status}>
+    <p className="dhd-scope dhd-fx-line" data-effect={loading ? 'loading' : effect?.status ?? 'none'} aria-busy={loading || undefined}>
       <span><ShellIcon name="pending" className="dhd-icon" />{t('ui:docs-health.effect.title')}</span>
-      <span>{t('ui:docs-health.effect.changed-on', { date: changedDay(effect.changed_at) })}</span>
-      <span className="data-num" data-tip={tip} aria-describedby={tipId}>{value}</span>
-      <span id={tipId} className="dhd-sr">{tip}</span>
+      {!loading && day ? <span className="dhd-fx-day" data-tip={day}>{day}</span> : null}
+      {value}
     </p>
   );
 }

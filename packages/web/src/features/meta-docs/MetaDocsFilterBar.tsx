@@ -28,11 +28,10 @@ export interface MetaDocsFilterBarProps {
   /** soft-deleted 포함 토글(컨트롤드). */
   includeDeleted: boolean;
   /**
-   * orphan(미등록 호출) 필터 버튼 노출 여부. 기본 true(기존 동작 보존).
-   * 호출처가 "orphan 0건이면 숨김(단 현재 orphan 필터 활성 시엔 유지)"을 계산해 전달 —
-   * 평상시 UI 노이즈를 줄이되, 미등록 호출(정합성 신호)이 생기면 자동 노출되는 센서 동작.
+   * 미등록 호출 문서가 있는가. 없으면 단추를 흐리게 두고 누를 수 없게 한다 — 있고 없음에 따라 단추가 생겼다 없어지면
+   * 거름 줄이 접히며 아래 표가 밀린다.
    */
-  showOrphan?: boolean;
+  hasOrphan?: boolean;
   /** 필터 버튼 클릭 통지(type/display). */
   onFilterChange?: (group: MetaFilterGroup, value: string) => void;
   /** includeDeleted 토글 통지. */
@@ -54,6 +53,7 @@ function TrashIcon(): ReactElement {
 interface FilterBtnDef {
   v: string;
   label: string;
+  disabled?: boolean;
 }
 
 /** 필터 버튼 1개 — 원본 btn() 합성(view.js:858) 동치(.replace 미사용, 직접 부여). */
@@ -77,6 +77,7 @@ function FilterBtn({
       data-strength="strong"
       data-meta-filter={group}
       data-value={def.v}
+      disabled={def.disabled}
       onClick={onClick}
     >
       {def.label}
@@ -89,7 +90,7 @@ export const MetaDocsFilterBar = memo(function MetaDocsFilterBar({
   type,
   display,
   includeDeleted,
-  showOrphan = true,
+  hasOrphan = true,
   onFilterChange,
   onIncludeDeletedChange,
 }: MetaDocsFilterBarProps): ReactElement {
@@ -101,12 +102,11 @@ export const MetaDocsFilterBar = memo(function MetaDocsFilterBar({
     { v: 'skill', label: t('ui:docs-health.kind.skill') },
     { v: 'command', label: t('ui:docs-health.kind.command') },
   ];
-  // orphan(미등록 호출)은 showOrphan 일 때만 노출 — 0건이면 호출처가 숨긴다.
   const displays: FilterBtnDef[] = [
     { v: 'all', label: t('ui:meta-docs-view.filter-all') },
     { v: 'used', label: t('ui:meta-docs-view.filter-used') },
     { v: 'unused', label: t('ui:meta-docs-view.filter-unused') },
-    ...(showOrphan ? [{ v: 'orphan', label: t('ui:meta-docs-view.filter-orphan') }] : []),
+    { v: 'orphan', label: t('ui:meta-docs-view.filter-orphan'), disabled: !hasOrphan },
   ];
 
   return (

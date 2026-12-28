@@ -78,17 +78,31 @@ describe('DocEffectLine — 표본 부족 한 줄', () => {
     expect(document.getElementById(left.getAttribute('aria-describedby')!)?.textContent).toBe('ui:docs-health.effect.waiting-tip(days=14)');
   });
 
-  it("남은 날이 없거나 0 이면 '비교까지 0일' 을 그리지 않는다", () => {
-    mount(<>
-      <DocEffectLine effect={effect({ status: 'waiting', days_left: 0, before: side(30), after: side(12) })} />
-      <DocEffectLine effect={effect({ status: 'waiting', days_left: null, before: side(30), after: side(12) })} />
-    </>);
-    expect(container.innerHTML).toBe('');
+  it("남은 날이 없거나 0 이면 '비교까지 0일' 대신 '-' 를 둔다", () => {
+    for (const days_left of [0, null]) {
+      mount(<DocEffectLine effect={effect({ status: 'waiting', days_left, before: side(30), after: side(12) })} />);
+      expect(text()).not.toContain('effect.waiting(');
+      expect(container.querySelector('.dhd-fx-line')!.lastElementChild!.textContent).toBe('-');
+    }
   });
 
-  it('ready·trimmed 이면 한 줄을 그리지 않는다', () => {
-    mount(<><DocEffectLine effect={effect()} /><DocEffectLine effect={effect({ status: 'trimmed', before: side(0), after: side(25) })} /></>);
-    expect(container.innerHTML).toBe('');
+  it('답을 기다리는 동안에도, 고친 적이 없거나 숫자가 없어도 줄은 하나 있다 — 늦게 온 답이 아래를 밀지 않는다', () => {
+    const lines = (): string[] => [...container.querySelectorAll('.dhd-fx-line')].map((e) => e.lastElementChild!.textContent!.trim());
+    mount(<DocEffectLine effect={null} loading />);
+    const line = container.querySelector('.dhd-fx-line');
+    expect(line!.getAttribute('aria-busy')).toBe('true');
+    mount(<DocEffectLine effect={null} />);
+    expect(container.querySelector('.dhd-fx-line')).toBe(line);
+    expect(lines()).toEqual(['-']);
+    mount(<DocEffectLine effect={effect({ status: 'trimmed', before: side(0), after: side(25) })} />);
+    expect(lines()).toEqual(['-']);
+  });
+
+  it('비교가 되면 숫자는 아래 절에만 있고 줄에는 고친 날만 적는다', () => {
+    mount(<DocEffectLine effect={effect()} />);
+    const line = container.querySelector('.dhd-fx-line')!;
+    expect(line.children).toHaveLength(2);
+    expect(line.lastElementChild!.textContent).toContain('ui:docs-health.effect.changed-on');
   });
 });
 

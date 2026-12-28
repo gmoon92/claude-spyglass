@@ -156,19 +156,19 @@ describe('MetaDocsFilterBar — 타입/표시/includeDeleted (view.js:836-908)',
     expect(html).toContain('data-meta-include-deleted');
     expect(html).toContain('checked');
   });
-  it('showOrphan 기본값(미지정) → orphan 버튼 노출 (기존 동작 보존)', () => {
+  it('hasOrphan 기본값(미지정) → 미등록 단추를 누를 수 있다', () => {
     const html = renderToStaticMarkup(
       <MetaDocsFilterBar type="all" display="all" includeDeleted={false} />,
     );
     expect(html).toContain('data-value="orphan"');
+    expect(html).not.toContain('disabled');
   });
-  it('showOrphan=false → orphan 버튼 숨김 (0건 시 노이즈 제거)', () => {
+  it('미등록이 0건이면 단추 자리는 그대로고 누를 수 없다', () => {
     const html = renderToStaticMarkup(
-      <MetaDocsFilterBar type="all" display="all" includeDeleted={false} showOrphan={false} />,
+      <MetaDocsFilterBar type="all" display="all" includeDeleted={false} hasOrphan={false} />,
     );
-    expect(html).not.toContain('data-value="orphan"');
-    // all/unused 는 그대로 노출
-    expect(html).toContain('data-value="unused"');
+    expect(html).toMatch(/<button[^>]*data-value="orphan"[^>]*disabled/);
+    expect(html.match(/disabled/g)).toHaveLength(1);
   });
 });
 

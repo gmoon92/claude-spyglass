@@ -292,10 +292,10 @@ export function MetaDocsLayout(): ReactElement {
   //   전체를 아직 못 받았으면 null — 왼쪽 수를 비워 둔다(프로젝트 목록이 먼저 와서 모두 0 으로 보였다).
   const metaCounts: MetaCounts | null = useMemo(() => (allRows ? countMetaDocsByProject(allRows) : null), [allRows]);
 
-  // orphan(미등록 호출) 필터 노출 여부 — 전체 카탈로그 기준 orphan 0건이면 버튼 숨김(UI 노이즈 제거).
-  //   단 현재 orphan 필터가 활성이면 0건이어도 유지해 사용자가 필터를 빠져나올 수 있게 한다.
+  // orphan(미등록 호출) 필터를 누를 수 있나 — 전체 카탈로그 기준 orphan 0건이면 흐리게 둔다.
+  //   단 현재 orphan 필터가 활성이면 0건이어도 눌린 모양을 그대로 둔다.
   //   카운트 SSoT 는 computeRowCounts(요약 카드와 동일 출처).
-  const showOrphanFilter = useMemo(
+  const hasOrphan = useMemo(
     () => computeRowCounts(rows).orphan > 0 || display === 'orphan',
     [rows, display],
   );
@@ -692,7 +692,7 @@ export function MetaDocsLayout(): ReactElement {
                 type={type}
                 display={display}
                 includeDeleted={includeDeleted}
-                showOrphan={showOrphanFilter}
+                hasOrphan={hasOrphan}
                 onFilterChange={onFilterChange}
                 onIncludeDeletedChange={setIncludeDeleted}
               />
