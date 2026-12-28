@@ -30,6 +30,9 @@ function decls(selector: string): Record<string, string> {
   return out;
 }
 
+/** 최소 높이는 :root 의 값으로 두고 상세 칸 최소 높이 계산과 함께 쓴다 — 그 값으로 풀어서 본다. */
+const resolve = (v: string): string => v.replace(/var\((--[\w-]+)\)/g, (_, name: string) => decls(':root')[name] ?? '');
+
 describe('흐름 탭 높이 나눔(F5)', () => {
   it('flow-pane 은 높이가 모자라면 줄어든다', () => {
     const d = decls('.flow-pane');
@@ -42,7 +45,7 @@ describe('흐름 탭 높이 나눔(F5)', () => {
     expect(d.flex).toBe('1 1 0');
     expect(d['min-height']).toBeDefined();
     expect(d['min-height']).not.toBe('0');
-    expect(d['min-height']).toMatch(/rem|px|vh/);
+    expect(resolve(d['min-height'])).toMatch(/rem|px|vh/);
   });
 
   it('flow-pane 안에서 줄어드는 것은 턴 목록뿐이고, 목록은 스스로 스크롤한다', () => {
@@ -50,7 +53,7 @@ describe('흐름 탭 높이 나눔(F5)', () => {
     const list = decls('.turn-list');
     expect(list.flex).toBe('0 1 auto');
     expect(list['overflow-y']).toBe('auto');
-    expect(list['min-height']).toMatch(/rem|px/);
+    expect(resolve(list['min-height'])).toMatch(/rem|px/);
     expect(list['max-height']).toBe('40vh');
   });
 });

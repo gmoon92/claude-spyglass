@@ -246,7 +246,8 @@ canvas { display: block; }
 
 /* contextGrowthChart canvas는 detail 모드에서만 보임 (chart-wrap의 column flex / position:relative는 위쪽 정의 참조).
    height는 context-chart.css의 100px과 일치 — 라인+영역이 한도(1M) 스케일 안에서 충분히 보이도록. */
-#chartSection #contextGrowthChart { width: 100%; height: 120px; display: block; }
+/* 높이는 창 높이를 따른다 — 낮은 창에서 차트가 아래 턴 목록 자리를 다 쓰지 않게. 데이터와 무관해 처음부터 같은 높이다. */
+#chartSection #contextGrowthChart { width: 100%; height: clamp(56px, 8vh, 120px); display: block; }
 #chartSection.chart-mode-detail #timelineChart { display: none; }
 #chartSection:not(.chart-mode-detail) #contextGrowthChart { display: none; }
 /* 툴팁 앵커 wrapper 는 박스를 만들지 않는다 — canvas 가 .chart-wrap(column flex)의 직계처럼 배치되게. */
@@ -584,7 +585,7 @@ canvas { display: block; }
 #chartSection[data-cleaned] > .view-section-header,
 #chartSection[data-cleaned] .charts-inner > :not([data-session-cleaned]) { visibility: hidden; }
 #chartSection[data-cleaned] .charts-inner { position: relative; }
-#chartSection[data-cleaned] [data-session-cleaned] { position: absolute; inset: 0; justify-content: center; }
+#chartSection[data-cleaned] [data-session-cleaned] { position: absolute; inset: 0; justify-content: center; padding-block: var(--space-1); }
 /* 컨텍스트 %는 차트 머리 한 곳(D3) — 상세 도넛(같은 %)은 숨기고 컨텍스트 차트가 폭을 다 쓴다. */
 #chartSection.chart-mode-detail .donut-section { display: none; }
 #chartSection.chart-mode-detail .charts-inner { grid-template-columns: minmax(0, 1fr); }

@@ -465,7 +465,7 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
-  min-height: clamp(8rem, 28vh, 16rem);
+  min-height: var(--log-pane-min);
   overflow: hidden;
 }
 
@@ -906,13 +906,17 @@
  *   높이가 모자라면 flow-pane 안에서 목록만 줄어든다(flex-shrink, 최소 한 줄 남짓). 머리줄·도구 줄은 줄지 않는다.
  *   고른 턴이 안 보이면 목록만 스크롤한다(spine-visibility.ts, li[data-turn]).
  * ───────────────────────────────────────────────────────────────────────── */
+/* 턴 목록과 요청 표의 최소 높이. 상세 칸이 둘을 담지 못하면 칸을 줄이지 않고 오른쪽 화면이 스크롤한다 — 135px 는 탭·도구 줄·머리줄·사이 여백. */
+:root { --turn-list-min: min(19rem, 26vh); --log-pane-min: clamp(7rem, 13vh, 16rem); }
+@media (max-height: 750px) { :root { --turn-list-min: 12.75rem; } }
+.right-panel:has(> #chartSection.chart-mode-detail:not(.chart-collapsed)) > .content-switcher { min-height: calc(135px + var(--turn-list-min) + var(--log-pane-min)); }
 .flow-pane > :not(.turn-list) { flex-shrink: 0; }
 .turn-list {
   list-style: none;
   margin: 0;
   padding: var(--space-1) 0;
   flex: 0 1 auto;
-  min-height: 5rem;
+  min-height: var(--turn-list-min); /* 턴 셋(낮은 창은 둘)이 보이는 높이 */
   /* 높이를 턴 수와 상관없이 고정한다 — 내용만큼만 두면 턴이 올 때, 다른 세션으로 옮길 때마다 아래 표가 움직인다. */
   height: 40vh;
   max-height: 40vh;
@@ -976,7 +980,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.turn-list .turn.is-selected .turn-input > span:last-child { white-space: normal; overflow-wrap: anywhere; }
+/* 고른 턴은 세 줄까지 펼치고 더 길면 그 칸 안에서 민다 — 긴 입력 하나가 목록을 다 차지해 앞뒤 턴이 안 보였다. */
+.turn-list .turn.is-selected .turn-input > span:last-child { white-space: normal; overflow-wrap: anywhere; max-height: 4.5em; overflow-y: auto; }
 .turn-list .faint { color: var(--text-4); }
 .turn-list .chip-row {
   display: flex;
