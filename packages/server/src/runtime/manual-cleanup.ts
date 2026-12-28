@@ -417,9 +417,10 @@ async function runJob(db: Database, j: CleanupJob, skipBackup: boolean): Promise
         j.deleted_sessions = r.sessions;
       } catch (err) {
         const left = await opRunner({ op: 'preview', dbPath, cutoffs: [j.cutoff] }).catch(() => null) as PreviewOpResult | null;
-        j.removed_rows = left?.periods[0] && recount.periods[0] ? Math.max(0, rowsOf(recount.periods[0]) - rowsOf(left.periods[0])) : null;
-        // 시간이 넘어 실패로 알린 지우기는 뒤에서 더 지울 수 있다 — 그때는 0 이어도 표시를 둔다.
-        if (j.backup && !resumed && j.removed_rows === 0 && !/timed out/.test(message(err))) clearUnfinished(dbPath);
+        // 시간이 넘어 실패로 알린 지우기는 뒤에서 더 지울 수 있다 — 지금 센 수가 0 이어도 「지운 기록은 없습니다」 가 아니라 모름(null)이고, 표시를 둔다.
+        const stillRemoving = /timed out/.test(message(err));
+        j.removed_rows = !stillRemoving && left?.periods[0] && recount.periods[0] ? Math.max(0, rowsOf(recount.periods[0]) - rowsOf(left.periods[0])) : null;
+        if (j.backup && !resumed && j.removed_rows === 0) clearUnfinished(dbPath);
         throw err;
       }
     } catch (err) {

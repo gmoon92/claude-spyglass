@@ -294,6 +294,7 @@ describe('2단계는 하루 정리처럼 나눠 지운다', () => {
       setCleanupOpRunner((op) => (op.op === 'remove' ? Promise.reject(new Error('cleanup remove timed out')) : inline(op)));
       await startCleanup(db, { days: 7 }, NOW);
       await waitForCleanup();
+      expect(currentCleanupJob()).toMatchObject({ state: 'failed', removed_rows: null }); // 0 이라고 알리지 않는다
       expect(files()).toEqual(['before-cleanup.db', 'before-cleanup.unfinished']);
     });
 
