@@ -591,7 +591,7 @@ canvas { display: block; }
 .session-crumb-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-title-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
 .session-title { margin: 0; min-width: 0; flex: 0 1 auto; font-size: var(--text-h3); font-weight: 600; color: var(--text-1); overflow: hidden; }
-.session-title .detail-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-title .detail-session-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; font-size: inherit; font-weight: inherit; } /* 공용 클래스의 보조 글자 크기를 제목에서는 쓰지 않는다 */
 .session-title .is-auto { color: var(--text-3); font-weight: 500; }
 .session-status { flex: 0 0 auto; }
 /* 열 너비 고정 — 값이 '—' 에서 바뀔 때 뒤 칸이 옆으로 밀리지 않게. 모델·시작·턴·사용량·캐시·세션 ID 순. */
