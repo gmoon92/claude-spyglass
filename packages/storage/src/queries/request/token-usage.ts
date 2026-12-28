@@ -37,8 +37,8 @@ import { inScope, type ProjectScope } from '../project-scope';
 import { usageWeight } from '../../domain/usage-weight';
 import { covers as usageCovered } from '../usage/api-calls';
 import { projectAliasNumbers } from '../alias-numbers';
-import { canonicalProjectNameExpr } from '../project-alias';
-import { sessionUsageRows, usageRows, type UsageRow } from '../usage/usage-rows';
+import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
+import { rawHourGone, sessionUsageRows, usageRows, type UsageRow } from '../usage/usage-rows';
 
 /** 기간 합계. */
 export interface TokenUsageTotals {
@@ -81,6 +81,16 @@ const HOUR_MS = 3_600_000;
 function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null, keptSums?: boolean): UsageRow[] {
   const calls = usageRows(db, fromTs, toTs, keptSums);
   return scope ? calls.filter((c) => inScope(scope, c.sessionId)) : calls;
+}
+
+/** 정리로 세션 행이 지워진 세션까지 넣은 범위 — 어느 프로젝트였는지는 합계에 복사해 둔 이름으로 안다. */
+function withGoneSessions(db: Database, scope: ProjectScope | null): ProjectScope | null {
+  if (!scope) return null;
+  const m = projectNameIn(db, 'project_name', scope.project);
+  const gone = db.query(`SELECT DISTINCT session_id AS id FROM usage_by_session_hour
+    WHERE ${m.sql} AND session_id NOT IN (SELECT id FROM sessions)`).all(...m.params) as Array<{ id: string }>;
+  const ids = [...scope.sessionIds, ...gone.map((r) => r.id)];
+  return { ...scope, sessionIds: new Set(ids), idsJson: JSON.stringify(ids) };
 }
 
 function callTotal(c: UsageRow): number {
@@ -262,7 +272,7 @@ export function getTopUsageSessions(
   limit: number = USAGE_TOP_SESSIONS,
   scope: ProjectScope | null = null,
 ): UsageTopSession[] {
-  const top = [...sumBySession(collectCalls(db, range.fromTs, range.toTs, scope, true)).entries()]
+  const top = [...sumBySession(collectCalls(db, range.fromTs, range.toTs, withGoneSessions(db, scope), true)).entries()]
     .filter(([, v]) => v.weight > 0)
     .sort((a, b) => b[1].weight - a[1].weight || (a[0] < b[0] ? -1 : 1))
     .slice(0, limit)
@@ -343,10 +353,12 @@ const round = (n: number, digits: number): number => Math.round(n * 10 ** digits
  *   평균이 아니라 중앙값 — 하루 크게 쓴 날 하나가 평소를 끌어올리지 않게.
  *   "지금과 같은 시각" 은 자정부터 지난 시간(ms)으로 잰다. 일광 절약 시간이 바뀌는 날은 한 시간 어긋난다.
  * 호출 목록은 다른 토큰 숫자와 같은 collectCalls(프록시 실측 + 훅 추정, 중복 제거)다. 하루마다 하루치와 「같은 시각까지」 를 따로 읽는다.
+ * 원본이 정리된 날은 시간 합계로 센다. 「같은 시각까지」 의 마지막 한 시간만 지난 분만큼 나눈 어림이다.
  * 함께 주는 것: 최근 14일 일별(days, 홈 14일 막대), 오늘 사용량 큰 세션 3개(top_sessions, 홈 비싼 세션).
- * scope 가 있으면 그 프로젝트 세션의 호출만 센다(홈 프로젝트 필터 — 세션을 모르는 프록시 호출은 빠진다).
+ * project 가 있으면 그 프로젝트 세션의 호출만 센다(홈 프로젝트 필터 — 세션을 모르는 프록시 호출은 빠진다).
  */
-export function getUsageToday(db: Database, now: number = Date.now(), scope: ProjectScope | null = null): UsageToday {
+export function getUsageToday(db: Database, now: number = Date.now(), project: ProjectScope | null = null): UsageToday {
+  const scope = withGoneSessions(db, project);
   const dayStart = localDayStart(now);
   const elapsed = now - dayStart;
   // 날짜는 Date 로 하루씩 거슬러 간다(일광 절약 시간 날도 로컬 자정이 맞게).
@@ -358,11 +370,19 @@ export function getUsageToday(db: Database, now: number = Date.now(), scope: Pro
   // 표를 아직 채우지 않았으면 14일치 원본을 한 번만 읽어 나눠 쓴다.
   const source = usageCovered(db, startOf(USAGE_TODAY_DAYS)) ? null : collectCalls(db, startOf(USAGE_TODAY_DAYS), now, scope);
   const between = (from: number, to: number): UsageRow[] =>
-    source?.filter((c) => c.timestamp >= from && c.timestamp <= to) ?? collectCalls(db, from, to, scope);
+    source?.filter((c) => c.timestamp >= from && c.timestamp <= to) ?? collectCalls(db, from, to, scope, true);
+  const gone = rawHourGone(db);
+  /** 그날 자정부터 지금과 같은 시각까지의 무게. */
+  const untilNow = (start: number): number => {
+    const end = start + elapsed;
+    if (!gone(end)) return sumWeight(between(start, end));
+    const lastHour = Math.floor(end / HOUR_MS) * HOUR_MS;
+    return sumWeight(between(start, lastHour - 1)) + sumWeight(between(lastHour, lastHour + HOUR_MS - 1)) * (end - lastHour) / HOUR_MS;
+  };
 
   const past = Array.from({ length: USAGE_TODAY_DAYS }, (_, i) => {
     const start = startOf(i + 1);
-    return { ...sumDay(start, between(start, startOf(i) - 1)), untilNow: sumWeight(between(start, start + elapsed)) };
+    return { ...sumDay(start, between(start, startOf(i) - 1)), untilNow: untilNow(start) };
   });
   const used = past.filter((d) => d.weight > 0);
   const typical = used.length >= USAGE_TODAY_MIN_DAYS ? round(median(used.map((d) => d.untilNow)), 1) : null;

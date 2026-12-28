@@ -14,8 +14,11 @@ import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createSession } from '../queries/session/write';
 import { createProxyRequest } from '../queries/proxy';
-import { getUsageToday } from '../queries/request/token-usage';
+import { getTopUsageSessions, getUsageToday } from '../queries/request/token-usage';
+import { drainRecountQueue } from '../queries/usage/recount-queue';
+import { USAGE_RECOUNT } from '../queries/usage/api-calls';
 import { resolveProjectScope } from '../queries/project-scope';
+import { deleteOldData } from '../queries/session/retention';
 import { usageWeight } from '../domain/usage-weight';
 
 let db: Database;
@@ -166,5 +169,32 @@ describe('getUsageToday', () => {
     expect(toy.top_sessions.map((x) => x.session_id)).toEqual(['s4']);
     expect(hub.days[12].weight).toBe(100);
     expect(getUsageToday(db, NOW).weight).toBe(400); // 범위 없음 = 전체(메모도 따로)
+  });
+
+  it('원본을 정리해도 14일 막대와 평소가 그대로다 — 마지막 한 시간만 지난 분만큼 나눈 어림', () => {
+    createSession(db, { id: 'gone', project_name: 'toy', started_at: 1 });
+    for (let d = -13; d <= -1; d++) { call(at(d, 9)); call(at(d, 10, 10), { o: 40 }); call(at(d, 20), { o: 60 }, 's2'); }
+    for (let d = -13; d <= -8; d++) call(at(d, 9), { o: 80 }, 'gone'); // 정리되면 세션 행까지 지워진다
+    call(at(0, 9));
+    drainRecountQueue(db, [USAGE_RECOUNT]);
+    const now = at(0, 10, 30); // 정리된 날의 10시대 200 은 절반(100)으로 어림한다
+    const read = () => ({ all: getUsageToday(db, now), toy: getUsageToday(db, now, resolveProjectScope(db, 'toy')) });
+    const top = () => getTopUsageSessions(db, { fromTs: at(-13, 0), toTs: now }, 9, resolveProjectScope(db, 'toy')).map((x) => [x.session_id, x.weight]);
+    const [before, topBefore] = [read(), top()];
+    expect(before.all.typical_weight).toBe(300);
+    expect(topBefore).toEqual([['gone', 2400]]);
+
+    deleteOldData(db, at(-6, 0));
+    drainRecountQueue(db, [USAGE_RECOUNT]);
+
+    expect(db.query("SELECT 1 FROM sessions WHERE id = 'gone'").get()).toBeNull();
+    const after = read();
+    expect(after.all.days).toEqual(before.all.days);
+    expect(after.toy.days).toEqual(before.toy.days);
+    expect([after.all.days_of_history, after.toy.days_of_history]).toEqual([before.all.days_of_history, before.toy.days_of_history]);
+    expect(top()).toEqual(topBefore);
+    // 정리된 날 -13~-8 은 100 + 400 + 100, -7 은 100 + 100, 남은 여섯 날은 100 + 200.
+    expect(after.all.typical_weight).toBe(300);
+    expect(getUsageToday(db, at(0, 11)).typical_weight).toBe(300); // 정각에는 어림이 없다
   });
 });

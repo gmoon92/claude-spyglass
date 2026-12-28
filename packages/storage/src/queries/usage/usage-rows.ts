@@ -4,7 +4,8 @@
  * 꽉 찬 시간은 (세션, 모델) 합계 줄로, 정각이 아닌 앞뒤 조각은 호출 하나씩 준다. 아직 비우지 않은 대기열의 호출은 원본에서 정해
  * 옛 값을 빼는 줄(calls = −1)과 새 값을 더하는 줄로 준다 — 방금 저장한 기록이 바로 보인다. 그래서 부르는 쪽은 더하기만 하고,
  * 더한 calls 가 0 인 묶음은 없는 것으로 본다.
- * 원본이 남아 있는 첫 호출보다 앞은 세지 않는다. 홈 「모델별 사용량」·「비싼 세션」(keptSums)과 세션의 「사용량」(sessionUsageRows)만 정리 뒤에도 남는 합계까지 센다.
+ * 원본이 남아 있는 첫 호출보다 앞은 세지 않는다. 홈 「모델별 사용량」·「비싼 세션」·14일 추이와 「평소」(keptSums), 세션의 「사용량」(sessionUsageRows)만
+ * 정리 뒤에도 남는 합계까지 센다.
  * 표를 아직 채우지 않은 기간은 원본에서 센다(source-calls.ts) — 업데이트한 뒤 몇 분 동안만이다.
  */
 import type { Database } from 'bun:sqlite';
@@ -54,6 +55,12 @@ const pending = (db: Database, keep: (c: ApiCall) => boolean): UsageRow[] => pen
 
 /** 원본이 남아 있는 첫 호출의 시각. */
 const oldestCall = (db: Database): number => (db.query('SELECT MIN(ts) AS t FROM api_calls').get() as { t: number | null }).t ?? 0;
+
+/** 이 시각이 든 시간의 원본이 정리로 지워졌는가 — 그 시간은 합계만 남아 분 단위로 나눌 수 없다. */
+export const rawHourGone = (db: Database): ((ts: number) => boolean) => {
+  const keptFrom = Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
+  return (ts) => hourOf(ts) < keptFrom;
+};
 
 /** [fromTs, toTs] 의 호출(생략 = 원본이 남아 있는 기간 전체, keptSums 면 원본이 지워진 기간의 합계까지). */
 export function usageRows(db: Database, fromTs?: number, toTs?: number, keptSums = false): UsageRow[] {
