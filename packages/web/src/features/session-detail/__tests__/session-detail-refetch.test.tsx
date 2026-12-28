@@ -110,6 +110,22 @@ describe('useSessionDetail — 재조회 실패에도 화면 유지', () => {
     expect(api.turns.map((t) => t.turn_id)).toEqual(['T1', 'T2']); // 실패해도 비우지 않는다
   });
 
+  it('다시 읽어도 내용이 그대로인 턴은 같은 객체고, 바뀐 턴과 새 턴만 새 객체다', async () => {
+    const answers = [
+      [{ turn_id: 'T1', turn_index: 1, items: [{ id: 'a' }] }, { turn_id: 'T2', turn_index: 2, items: [{ id: 'b' }] }],
+      [{ turn_id: 'T1', turn_index: 1, items: [{ id: 'a' }] }, { turn_id: 'T2', turn_index: 2, items: [{ id: 'b' }, { id: 'c' }] }, { turn_id: 'T3', turn_index: 3 }],
+    ];
+    globalThis.fetch = vi.fn(async (url: string) => ok(String(url).includes('/payloads') ? [] : answers.shift() ?? [])) as unknown as typeof fetch;
+    await act(async () => { root.render(createElement(Harness, { sid: 's3' })); });
+    await flush();
+    const [t1, t2] = api.turns;
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await flush();
+    expect(api.turns.map((t) => t.turn_id)).toEqual(['T1', 'T2', 'T3']);
+    expect([api.turns[0] === t1, api.turns[1] === t2]).toEqual([true, false]);
+    expect(api.turns[1]!.items).toEqual([{ id: 'b' }, { id: 'c' }]);
+  });
+
   it('첫 조회가 실패하면 로딩을 풀고 loadFailed 를 올린다', async () => {
     mode = 'fail';
     await act(async () => { root.render(createElement(Harness, { sid: 's2' })); });

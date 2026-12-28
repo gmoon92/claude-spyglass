@@ -11,7 +11,8 @@
  */
 import { createContext, useEffect, useRef } from 'react';
 import { z } from 'zod';
-import { useKept, viewKey } from '../../stores/view-store';
+import { sameJson } from '../../lib/same-json';
+import { readView, useKept, viewKey } from '../../stores/view-store';
 import type { SubagentRun } from './subagent-chip-usage';
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -47,7 +48,8 @@ export async function fetchSessionSubagentRuns(sessionId: string, signal?: Abort
 export const SubagentRunsContext = createContext<SubagentRun[] | null | undefined>(null);
 
 export function useSubagentRuns(sessionId: string | null | undefined, refreshKey: number): SubagentRun[] | null | undefined {
-  const [kept, putRuns] = useKept<SubagentRun[]>(viewKey('subagent-runs', sessionId));
+  const view = viewKey('subagent-runs', sessionId);
+  const [kept, putRuns] = useKept<SubagentRun[]>(view);
   // 진행 중인 요청(세션당 하나). 같은 세션을 받는 중이면 턴 수가 바뀌어도 새로 보내지 않는다 —
   //   예전엔 처음 턴이 들어올 때(0 → N) 앞 요청을 취소하고 다시 보내 한 번 열 때 두 번 나갔다(5.0.0 S1 검토).
   //   취소는 세션이 바뀌거나 화면을 떠날 때만 한다.
@@ -73,7 +75,9 @@ export function useSubagentRuns(sessionId: string | null | undefined, refreshKey
     inflight.current = entry;
     const finish = () => { if (inflight.current === entry) inflight.current = null; };
     const apply = (runs: SubagentRun[] | null) => {
-      if (!entry.ctrl.signal.aborted) putRuns(runs);
+      if (entry.ctrl.signal.aborted) return;
+      const old = readView(view)?.value as SubagentRun[] | undefined;
+      putRuns(old && sameJson(old, runs) ? old : runs); // 새 배열을 주면 모든 턴의 칩이 다시 그려진다
     };
     void fetchSessionSubagentRuns(sessionId, entry.ctrl.signal).then((runs) => {
       if (entry.ctrl.signal.aborted) return;
@@ -84,7 +88,7 @@ export function useSubagentRuns(sessionId: string | null | undefined, refreshKey
         void fetchSessionSubagentRuns(sessionId, entry.ctrl.signal).then((again) => { apply(again); finish(); });
       }, SUBAGENT_RUNS_RETRY_MS);
     });
-  }, [sessionId, refreshKey, putRuns]);
+  }, [sessionId, refreshKey, view, putRuns]);
 
   return kept;
 }

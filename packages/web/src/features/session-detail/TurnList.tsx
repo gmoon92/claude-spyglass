@@ -220,8 +220,9 @@ export function listedTurns<T extends TurnLike>(turns: readonly T[] | null | und
 /**
  * 모든 턴을 최신이 위로 세로 목록으로 그린다. 턴이 없으면 null.
  * data-turn 은 li 에 둔다 — 고른 턴이 보이게 스크롤하는 useKeepActiveTurnVisible 이 이 속성으로 찾는다.
+ * 세션 화면은 새 기록이 올 때마다 다시 그린다. 턴이 그대로면 수천 줄을 다시 훑지 않게 memo 로 둔다.
  */
-export function TurnList({
+export const TurnList = memo(function TurnList({
   turns,
   activeTurnId,
   failures = null,
@@ -272,4 +273,4 @@ export function TurnList({
       })}
     </>
   );
-}
+});

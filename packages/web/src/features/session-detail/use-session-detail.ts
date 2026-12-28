@@ -24,6 +24,7 @@ import { useScreenEffect } from '../../lib/screen-visible';
 import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-reminder';
 import { fetchSessionTurns, fetchTurnPayloads, type TurnRow, type PrologueRow } from './turns-fetcher';
 import { latestRead } from '../../lib/latest-read';
+import { sameJson } from '../../lib/same-json';
 import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore } from '../../stores/sse-store';
 import { readView, useKept, viewKey } from '../../stores/view-store';
@@ -134,10 +135,18 @@ interface HeldTurns {
 }
 /** 화면 저장소 열쇠. */
 export const turnsView = (sessionId: string | null | undefined): string => viewKey('session-turns', sessionId);
+/** 내용이 그대로인 턴은 앞 객체를 돌려준다 — 새 기록 하나에 수천 줄을 모두 다시 그리지 않게 한다(TurnRow 의 memo). */
+function reuseSameTurns(next: TurnRow[], prev: TurnRow[]): TurnRow[] {
+  const byId = new Map(prev.map((turn) => [turn.turn_id, turn]));
+  return next.map((turn) => {
+    const old = byId.get(turn.turn_id);
+    return old && sameJson(old, turn) ? old : turn;
+  });
+}
 /** 새로 받은 턴에, 저장된 턴이 이미 읽어 둔 본문을 옮겨 담는다. */
-function withKeptPayloads(view: string, turns: TurnRow[]): TurnRow[] {
+function mergeKept(view: string, turns: TurnRow[]): TurnRow[] {
   const kept = readView(view)?.value as HeldTurns | undefined;
-  return kept ? carryPayloads(turns, kept.turns) : turns;
+  return kept ? reuseSameTurns(carryPayloads(turns, kept.turns), kept.turns) : turns;
 }
 // 받기 전의 빈 값 — 렌더마다 새 배열이면 turns 를 보는 파생이 매번 다시 돈다.
 const NO_TURNS: TurnRow[] = [];
@@ -194,7 +203,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
         return result.failed ? null : result;
       });
       answered();
-      if (fast) putHeld({ turns: withKeptPayloads(view, fast.turns), prologue: fast.prologue });
+      if (fast) putHeld({ turns: mergeKept(view, fast.turns), prologue: fast.prologue });
       if (left.signal.aborted) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다
       if (fast) setFreshId(sessionId);
       else putHeld(null); // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
@@ -227,7 +236,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       answered();
       // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
       if (ctrl.signal.aborted || result.failed) return;
-      putHeld({ turns: withKeptPayloads(view, result.turns), prologue: result.prologue });
+      putHeld({ turns: mergeKept(view, result.turns), prologue: result.prologue });
       setFreshId(sessionId);
     });
     return () => ctrl.abort();
