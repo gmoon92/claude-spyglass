@@ -208,6 +208,40 @@ describe('요청 탭·컨텍스트 머리', () => {
     act(() => useAppStore.setState({ detailTab: 'log' }));
   });
 
+  it('탭을 다녀와도 읽던 자리이고, 세션을 바꾸면 맨 위다', async () => {
+    const total = 1000;
+    for (const id of ['read-a', 'read-b']) {
+      const many = Array.from({ length: total }, (_, i) => ({ id: `${id}-${i}`, type: 'tool_call', tool_name: 'Read', timestamp: i + 1 }));
+      putView(turnsView(id), { turns, prologue: many });
+    }
+    const el = (sel: string): HTMLElement => container.querySelector<HTMLElement>(sel)!;
+    const scroll = (sel: string, top: number): void => {
+      el(sel).scrollTop = top;
+      act(() => { el(sel).dispatchEvent(new Event('scroll')); }); // 브라우저처럼 위로 번지지 않는다
+    };
+    const tab = (name: string): void => act(() => useAppStore.getState().setDetailTab(name));
+    act(() => useAppStore.setState({ detailTab: 'log' }));
+    await render(<SessionDetailContainer sessionId="read-a" />);
+    scroll('.turn-list', 70);
+    scroll('.log-table-wrap', 120);
+    tab('requests');
+    expect(el('.session-requests-body').scrollTop).toBe(0); // 다른 탭의 자리가 옮겨 오지 않는다
+    scroll('.session-requests-body', 300 * 38);
+    tab('log');
+    expect(el('.turn-list').scrollTop).toBe(70);
+    expect(el('.log-table-wrap').scrollTop).toBe(120);
+    tab('requests');
+    expect(el('.session-requests-body').scrollTop).toBe(300 * 38);
+    const drawnRows = container.querySelectorAll('.session-requests-table tbody tr:not(.session-requests-rest)').length;
+    expect(drawnRows).toBeGreaterThan(300); // 그 자리의 행이 첫 그리기에 있다
+    expect(drawnRows).toBeLessThan(total);
+
+    await render(<SessionDetailContainer sessionId="read-b" />);
+    expect(el('.session-requests-body').scrollTop).toBe(0);
+    tab('log');
+    expect(el('.log-table-wrap').scrollTop).toBe(0);
+  });
+
   it('컨텍스트 값이 없어도 자리는 남는다', async () => {
     await render(<ContextSummary saturation={null} live />);
     expect(container.querySelector('.context-summary')).not.toBeNull();

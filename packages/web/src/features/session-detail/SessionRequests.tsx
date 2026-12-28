@@ -72,7 +72,15 @@ const ROW_PX = 38;
 
 const ROW_OPTS = { showSession: false, expandCols: 9 } as const;
 
-export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[]; prologue: ReqLike[]; loading: boolean }): ReactElement {
+interface SessionRequestsProps {
+  turns: TurnLike[];
+  prologue: ReqLike[];
+  loading: boolean;
+  /** 읽던 자리까지의 행 수를 적어 두는 곳 — 탭을 다시 열면 거기까지는 처음부터 그려야 스크롤 자리가 맞는다. */
+  place?: { requestRows: number };
+}
+
+export function SessionRequests({ turns, prologue, loading, place }: SessionRequestsProps): ReactElement {
   const { t } = useTranslation();
   const filter = useAppStore((s) => s.detailFilter);
   const setFilter = useAppStore((s) => s.setDetailFilter);
@@ -82,7 +90,7 @@ export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[
     [all, turns, filter],
   );
   const tableRef = useRef<HTMLTableElement | null>(null);
-  const [drawn, setDrawn] = useState(FIRST_ROWS);
+  const [drawn, setDrawn] = useState(() => Math.max(FIRST_ROWS, place?.requestRows ?? 0));
   const [drawnFilter, setDrawnFilter] = useState(filter);
   if (drawnFilter !== filter) { // 종류를 바꾸면 다른 표라 처음 몫부터 다시 그린다
     setDrawnFilter(filter);
@@ -91,21 +99,22 @@ export function SessionRequests({ turns, prologue, loading }: { turns: TurnLike[
   const left = Math.max(0, rows.length - drawn);
   const partial = left > 0;
   const [rowPx, setRowPx] = useState(ROW_PX);
+  const hasRows = rows.length > 0;
   useBeforePaint(() => {
-    if (!partial) return;
+    if (!hasRows) return;
     const px = tableRef.current?.tBodies[0]?.rows[0]?.getBoundingClientRect().height;
     if (px) setRowPx(px);
-  }, [partial]);
+  }, [hasRows, partial]);
   useEffect(() => {
     if (left === 0) return undefined;
     const timer = setTimeout(() => startTransition(() => setDrawn((n) => n + MORE_ROWS)), MORE_GAP_MS);
     return () => clearTimeout(timer);
   }, [left]);
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
-    if (left === 0) return;
     const { scrollTop, clientHeight } = e.currentTarget;
     const needed = Math.ceil((scrollTop + clientHeight) / rowPx) + FIRST_ROWS / 2;
-    if (needed > drawn) setDrawn(needed + MORE_ROWS);
+    if (place) place.requestRows = needed;
+    if (left > 0 && needed > drawn) setDrawn(needed + MORE_ROWS);
   };
   useColResize(tableRef as RefObject<HTMLTableElement>, { storageKey: 'session-requests' });
 

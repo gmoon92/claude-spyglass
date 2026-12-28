@@ -8,7 +8,8 @@
  *
  * 호출 흐름: FlowPane(.turn-spine ref) → useKeepActiveTurnVisible(ref, activeTurnId)
  */
-import { useEffect, type RefObject } from 'react';
+import type { RefObject } from 'react';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 
 /** box 안에서 el 이 보이도록 box.scrollTop 만 고친다(margin 만큼 여유). */
 export function keepInView(box: HTMLElement, el: HTMLElement, margin = 8): void {
@@ -19,7 +20,8 @@ export function keepInView(box: HTMLElement, el: HTMLElement, margin = 8): void 
 }
 
 export function useKeepActiveTurnVisible(boxRef: RefObject<HTMLElement | null>, activeTurnId: string | null): void {
-  useEffect(() => {
+  // 그리기 전에 맞춘다 — 탭을 다시 열 때는 뒤이어 읽던 자리로 되돌린다(use-tab-scroll).
+  useBeforePaint(() => {
     const box = boxRef.current;
     if (!box || !activeTurnId) return;
     const el = [...box.querySelectorAll<HTMLElement>('[data-turn]')].find((n) => n.dataset.turn === activeTurnId);

@@ -51,6 +51,7 @@ import { useLlmInput, useSystemPromptLibrary, useSysLibDetail } from './use-deta
 import { SessionRequests } from './SessionRequests';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useBeforePaint } from '../../hooks/use-before-paint';
+import { useTabScroll } from './use-tab-scroll';
 import { useKept, viewKey } from '../../stores/view-store';
 
 /**
@@ -197,6 +198,7 @@ export function SessionDetailContainer({
 
   // 보조 탭 데이터(원본 setDetailView lazy 로드 대응) — 탭 활성일 때만 fetch.
   const llm = useLlmInput(sessionId, detailTab === 'llm');
+  const tabScroll = useTabScroll(sessionId, detailTab);
   const syslib = useSystemPromptLibrary(detailTab === 'llm');
   // System 라이브러리 행 클릭 → 본문 상세 모달(원본 showDetailModal). hash 로 lazy-fetch.
   const sysDetail = useSysLibDetail();
@@ -243,7 +245,7 @@ export function SessionDetailContainer({
       // API 페이로드 — 원본 #detailLlmInputView.detail-content > #llmInputBody.llm-input-body 구조 복원.
       //   inner wrapper(llm-input-body)는 llm-input.css 스크롤/레이아웃 SSoT 라 반드시 유지한다.
       return (
-        <div key="llm" id="detailLlmInputView" className="detail-content">
+        <div key="llm" id="detailLlmInputView" className="detail-content" {...tabScroll.boxProps}>
           <div id="llmInputBody" className="llm-input-body" role="region" aria-label={t('ui:html.llm-input-aria')}>
             <LLMInput
               sessionId={sessionId}
@@ -313,8 +315,8 @@ export function SessionDetailContainer({
     if (detailTab === 'requests') {
       // 요청 — 이 세션 요청 전체 표 + 종류 필터(S23, 단축키 1~7 은 rightView=detail 에서 detailFilter 로).
       return (
-        <div key="requests" id="detailRequestsView" className="detail-content">
-          <SessionRequests key={sessionId} turns={turns as never} prologue={prologue as never} loading={loading} />
+        <div key="requests" id="detailRequestsView" className="detail-content" {...tabScroll.boxProps}>
+          <SessionRequests key={sessionId} turns={turns as never} prologue={prologue as never} loading={loading} place={tabScroll.places} />
         </div>
       );
     }
@@ -329,7 +331,7 @@ export function SessionDetailContainer({
       );
     }
     return (
-      <div key="log" id="detailTurnView" className="detail-content">
+      <div key="log" id="detailTurnView" className="detail-content" {...tabScroll.boxProps}>
         <SubagentRunsContext.Provider value={subagentRuns}>
         <DetailView
           sessionId={sessionId}
