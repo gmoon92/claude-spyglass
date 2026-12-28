@@ -22,6 +22,8 @@ import { putView, readView, viewKey } from '../../stores/view-store';
 export interface SessionsSeedState {
   /** 첫 시드 fetch 전(또는 전환 중) — 빈 목록을 "데이터 없음" 대신 스켈레톤으로. */
   sessionsLoading: boolean;
+  /** 이 기간의 목록을 서버에서 받았다 — 그 전에 보이는 목록은 지난 값이다. */
+  sessionsFresh: boolean;
   /** 조회 실패 — 직전 목록을 두고 실패만 표시한다(ops #15). */
   sessionsLoadFailed: boolean;
 }
@@ -98,5 +100,5 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
     return () => ctrl.abort();
   }, [needsSessionsRefetch, activeRange, setSessions, clearSessionsRefetch]);
 
-  return { sessionsLoading: doneRange !== range && !hasList, sessionsLoadFailed };
+  return { sessionsLoading: doneRange !== range && !hasList, sessionsFresh: doneRange === range, sessionsLoadFailed };
 }

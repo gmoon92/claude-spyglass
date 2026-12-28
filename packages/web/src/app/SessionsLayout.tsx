@@ -35,6 +35,7 @@ import { SessionDetailContainer } from '../features/session-detail';
 import { SessionDetailHead } from '../features/session-detail/SessionDetailHead';
 import { sessionAliasOf, sessionTitleOf } from '../features/session-detail/session-title';
 import { ContextSummary } from '../features/session-detail/ContextSummary';
+import { useChangeCount } from '../lib/change-count';
 import { useSessionSummary } from '../lib/session-summary-api';
 import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
 import { projectFilterOf } from '../features/browse/project-filter';
@@ -115,7 +116,7 @@ export function SessionsLayout(): ReactElement {
   // 상세 응답 전에는 목록 행의 제목을 쓴다 — 세션 ID 로 보였다가 제목으로 바뀌지 않게.
   const headRow = detailTitle.state === 'unknown' ? openRow : null;
   // 사실 줄 값(모델·시작·사용량·캐시 적중률) — 새 턴이 쌓이면 다시 읽는다.
-  const facts = useSessionSummary(openSession, detailTurnCount ?? 0);
+  const facts = useSessionSummary(openSession, useChangeCount(openSession, detailTurnCount ?? undefined));
   // 마찰 카드 [오류 요청] → [요청] 탭.
   const setDetailTab = useAppStore((s) => s.setDetailTab);
   const showRequests = useCallback(() => setDetailTab('requests'), [setDetailTab]);

@@ -4,7 +4,7 @@
  * 책임: GET /api/sessions/:id/subagent-usage 를 받아 SubagentRunsContext 로 내린다. 칩 계산은 subagent-chip-usage.ts.
  *  - 값 null = 아직 모름·읽지 못함 → 칩에 아무것도 붙이지 않는다('기록 없음' 과 구분, CON-019).
  *  - 세션이 바뀌면 null 로 비운 뒤 다시 받는다(다른 세션 값이 잠깐 보이지 않게).
- *  - refreshKey(턴 수)가 바뀌면 다시 받는다(같은 세션 요청이 진행 중이면 그 결과를 쓰고 새로 보내지 않는다). 실패하면 직전 값을 그대로 두고(빈 값으로 덮지 않음, ops #16 과 같은 원칙)
+ *  - refreshKey(새 턴)가 바뀌면 다시 받는다(같은 세션 요청이 진행 중이면 그 결과를 쓰고 새로 보내지 않는다). 실패하면 직전 값을 그대로 두고(빈 값으로 덮지 않음, ops #16 과 같은 원칙)
  *    SUBAGENT_RUNS_RETRY_MS 뒤 한 번 더 받는다.
  *
  * 호출 흐름: SessionDetailContainer → useSubagentRuns(sessionId, turns.length) → <SubagentRunsContext.Provider> → ChipFlow

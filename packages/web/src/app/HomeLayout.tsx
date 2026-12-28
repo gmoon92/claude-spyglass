@@ -25,6 +25,7 @@ import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
 import { useRetention } from '../lib/retention';
+import { useChangeCount } from '../lib/change-count';
 import { useLastReady } from '../lib/use-last-ready';
 import { useLate } from '../lib/use-late';
 import { rangeKey } from './compute-range';
@@ -71,7 +72,7 @@ export function HomeLayout(): ReactElement {
   const sumPeriodLabel = isAll ? tx('ui:home-period.all') : periodLabel;
 
   // 세션 목록 시드 — 비싼 세션 제목·시작하기 판정·지금 볼 것 다시 읽기 신호가 쓴다(목록은 세션 화면에서 그린다).
-  const { sessionsLoading } = useSessionsSeed(activeRange, 'home');
+  const { sessionsLoading, sessionsFresh } = useSessionsSeed(activeRange, 'home');
   // 라이브 재조회 신호 — 피드 맨 앞 행 id. feed 스토어는 마운트 시 빈 배열이라 첫 SSE 요청부터 작동. 홈은 늘 모든 프로젝트(K2).
   const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
   const home = useHomeData({ activeRange, resyncs: sseResyncs, liveKey: feedHeadId });
@@ -89,9 +90,9 @@ export function HomeLayout(): ReactElement {
   const showSetup = setup.show;
   const firstRecord = useFirstRecordNotice(showSetup);
   // 지금 볼 것 다시 읽기 신호 — 세션이 새로 열리거나 닫히면(SSE) 바로 활동 중을 다시 센다(F4).
-  //   첫 시드 전에는 undefined — 시드 도착('0:0' → 'n:m')은 열리고 닫힌 것이 아니라 진입 읽기와 같은 상태다(두 번 읽지 않게).
+  //   목록은 기간을 따르고 「지금 볼 것」은 따르지 않는다 — 첫 시드나 다른 기간의 목록이 와서 수가 달라진 것은 세지 않는다.
   const openSessions = sessions.reduce((n, s) => n + ((s as { ended_at?: number | null }).ended_at == null ? 1 : 0), 0);
-  const pulseKey = sessionsLoading ? undefined : `${sessions.length}:${openSessions}`;
+  const pulseKey = String(useChangeCount(rangeKey(activeRange), sessionsFresh ? `${sessions.length}:${openSessions}` : undefined));
 
   // 세션 열기 — store 를 바꾸면 BrowseRouteSync 가 /sessions/:id 로 옮긴다(세션 화면이 상세를 그린다).
   const openSession = useCallback(
