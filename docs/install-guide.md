@@ -78,7 +78,7 @@ flowchart TB
 
 | 구성요소 | 버전 | 확인 명령 |
 |---------|------|----------|
-| **Bun** | 1.2.0 이상 | `bun --version` |
+| **Bun** | 1.4.0 이상 | `bun --version` |
 | **Git** | 2.x 이상 | `git --version` |
 | **Claude Code** | 최신 | `claude --version` |
 | **curl** | 호스트 기본 | `curl --version` |

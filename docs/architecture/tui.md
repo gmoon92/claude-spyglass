@@ -39,7 +39,7 @@ TUI(Terminal UI, 터미널 사용자 인터페이스)는 같은 데이터를 브
   - SSE = Server-Sent Events, REST = HTTP REST API.
 - **언제 쓰나**: SSH·tmux 등 GUI 없는 환경, 빠르게 "지금 뭐가 돌고 있나" 확인, 회의실 모니터.
 - **스택**: React Ink 5 + React 18 / `asciichart` / `eventsource` (Bun에 표준 EventSource
-  부재) / `i18next` (ko/en/ja/zh) / 런타임 Bun 1.2+.
+  부재) / `i18next` (ko/en/ja/zh) / 런타임 Bun 1.4+.
 
 ### 시작 방법
 
