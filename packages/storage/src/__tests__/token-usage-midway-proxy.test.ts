@@ -96,3 +96,11 @@ it('세션 일별 통계도 같은 값이다', () => {
   const rows = getSessionDailyStats(db, { from: T0, to: END });
   expect(Object.fromEntries(rows.map((r) => [r.session_id, r.tokens_total]))).toEqual({ midway: MIDWAY, hookonly: 10_000, proxied: 100_000 });
 });
+
+it('기간을 어디서 둘로 나눠도 두 합을 더하면 전체와 같다', () => {
+  for (let min = 1; min < 33; min++) {
+    const cut = T0 + min * 60_000;
+    const parts = getTokenUsageTotals(db, T0, cut - 1).tokens_total + getTokenUsageTotals(db, cut, END).tokens_total;
+    expect(`${min}분: ${parts}`).toBe(`${min}분: ${ALL}`);
+  }
+});
