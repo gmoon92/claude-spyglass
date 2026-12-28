@@ -43,7 +43,7 @@ interface RawBucket {
 
 function getProxyTrendBuckets(db: Database, fromMs: number, toMs: number): ProxyTrendBucket[] {
   const rows = db.transaction(() => {
-    const cells = usageCells(db);
+    const cells = usageCells(db, { fromTs: fromMs, toTs: toMs });
     return db.query(
       `SELECT
          hour                       AS hour_ts,

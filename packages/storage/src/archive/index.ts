@@ -44,7 +44,6 @@ export {
 export {
   archiveOldStats,
   statsHourlyUnionSource,
-  statsProxyUnionSource,
   type StatsArchiveResult,
   type StatsArchiveOptions,
 } from './stats-bridge';

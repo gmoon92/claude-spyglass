@@ -4,7 +4,7 @@
  * @description
  *   현재 프로덕션 동작 고정용 characterization test. 동작 변경 금지.
  *
- *   데이터 소스: stats_proxy_hourly (proxy_requests INSERT 시 AFTER INSERT 트리거가 사전 집계).
+ *   데이터 소스: usage_by_session_hour 의 프록시 기록(storage usage-rows.ts usageCells).
  *   계산기 내부 SQL(getProxyTrendBuckets)이 hour_ts(sec) 기준 합산 후:
  *     - avg_response_time_ms = response_time_ms_sum / response_time_ms_count (count>0, round2)
  *     - avg_first_token_ms   = first_token_ms_sum   / first_token_ms_count   (count>0, round2)
@@ -46,7 +46,7 @@ afterEach(() => {
   }
 });
 
-/** proxy_requests 삽입 → stats_proxy_hourly 트리거 자동 누적 */
+/** proxy_requests 삽입 — 아직 비우지 않은 기록도 usageCells 가 원본에서 센다 */
 function insertProxy(
   id: string,
   fields: Partial<{

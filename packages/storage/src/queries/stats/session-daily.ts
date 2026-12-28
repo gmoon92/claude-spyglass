@@ -100,7 +100,7 @@ export function getSessionDailyStats(db: Database, opts: SessionDailyOptions = {
   }
 
   const rows = db.transaction(() => {
-    const cells = usageCells(db);
+    const cells = usageCells(db, { fromTs: opts.from ?? undefined, toTs: opts.to ?? undefined, sessionId: opts.sessionId });
     return db.query(`
       SELECT h.hour, h.session_id, h.model, ${projectExpr} AS project_name,
              h.calls AS request_count, h.errors AS error_count, h.tokens_input, h.tokens_output,

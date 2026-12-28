@@ -39,7 +39,7 @@ import { jsonResponse, parseListLimit, parseMsParam, takeList, type RouteHandler
 import { getAllTimeToolStats } from './tool-stats-cache';
 
 export const statsRouter: RouteHandler = (_req, db, url, path, method) => {
-  // GET /api/stats/sessions/daily — 허브 업무일지용 세션 × 일자 토큰 합계 (stats_session_hourly)
+  // GET /api/stats/sessions/daily — 허브 업무일지용 세션 × 일자 토큰 합계 (usage_by_session_hour)
   if (path === '/api/stats/sessions/daily' && method === 'GET') {
     const from = parseMsParam(url.searchParams.get('from'));
     const to = parseMsParam(url.searchParams.get('to'));

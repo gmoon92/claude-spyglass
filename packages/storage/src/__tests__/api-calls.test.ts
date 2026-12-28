@@ -4,11 +4,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { runMigrations } from '../schema';
+import { runMigrations } from '../migrator';
 import { drainRecountQueue, type RecountKind } from '../queries/usage/recount-queue';
 import { API_CALLS_COVERED_KEY, backfillApiCalls, USAGE_KEPT_FROM_KEY, USAGE_RECOUNT } from '../queries/usage/api-calls';
 import { sessionUsageRows, usageRows, type UsageRow } from '../queries/usage/usage-rows';
 import { setMetadata } from '../queries/metadata';
+import { getProxyHourlyStats } from '../queries/proxy-stats';
+import { getTokenUsageByModel, getTokenUsageHourly, getTokenUsageTotals, getTopUsageSessions } from '../queries/request/token-usage';
+import { getSessionDailyStats } from '../queries/stats/session-daily';
 import { deleteOldData, pruneSummaryTables } from '../queries/session/retention';
 
 const HOUR = 3_600_000;
@@ -51,21 +54,11 @@ function expected(): Array<{ session_id: string; call_key: string; ts: number; e
     if (!was) out.set(at, { ...r, key, estimated });
     else if (r.tokens > was.tokens) out.set(at, { ...was, t: r.t, tokens: r.tokens });
   };
-  const has = (r: Row, only?: (key: string, estimated: number) => boolean) =>
-    r.tokens > 0 && [...out.values()].some((c) => c.s === r.s && c.t === r.t && (!only || only(c.key, c.estimated)));
-  for (const p of proxies) add(p.key || `p|${p.id}`, p, 0);
-  const byId = new Map<string, Row>();
-  for (const h of hooks) {
-    if (!h.key || proxies.some((p) => p.key === h.key)) continue;
-    const at = `${h.s} ${h.key}`;
-    const was = byId.get(at);
-    byId.set(at, was ? (h.tokens > was.tokens ? { ...was, t: h.t, tokens: h.tokens } : was) : h);
-  }
-  const unnumbered = (key: string, estimated: number) => estimated === 0 && !key.startsWith('msg_');
-  for (const h of byId.values()) if (!has(h, unnumbered)) add(h.key, h, 1);
-  const groups = new Map<string, Row>();
-  for (const h of hooks) if (!h.key && !groups.has(`${h.s} ${h.tokens > 0 ? h.t : h.id}`)) groups.set(`${h.s} ${h.tokens > 0 ? h.t : h.id}`, h);
-  for (const h of groups.values()) if (!has(h) && !hooks.some((n) => n.key && n.s === h.s && h.tokens > 0 && n.t === h.t)) add(h.tokens > 0 ? `u|${h.t}` : `r|${h.id}`, h, 1);
+  for (const p of proxies) add(`p|${p.id}`, p, 0);
+  for (const h of hooks) if (h.key && !proxies.some((p) => p.key === h.key)) add(h.key, h, 1);
+  const covers = (r: Row, h: Row) => r.s === h.s && r.t === h.t;
+  for (const h of hooks) if (!h.key && !proxies.some((p) => covers(p, h)) && !hooks.some((n) => n.key && covers(n, h))) add(`u|${h.t}`, h, 1);
+  for (const [at, c] of out) if (c.estimated === 1 && c.tokens === 0) out.delete(at);
   return [...out.values()].map((r) => ({ session_id: r.s, call_key: r.key, ts: r.ts, estimated: r.estimated, tokens: r.tokens }))
     .sort((a, b) => (a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : a.call_key < b.call_key ? -1 : 1));
 }
@@ -95,7 +88,7 @@ describe('호출 하나에 한 행', () => {
     expect(calls()).toEqual([{ session_id: 'a', call_key: 'msg_1', ts: T0, estimated: 1, tokens: 16 }]);
     proxy({ id: 'p1', s: 'a', ts: T0 + 3000, key: 'msg_1', t: [1, 9, 0, 10] });
     drain();
-    expect(calls()).toEqual([{ session_id: 'a', call_key: 'msg_1', ts: T0 + 3000, estimated: 0, tokens: 20 }]);
+    expect(calls()).toEqual([{ session_id: 'a', call_key: 'p|p1', ts: T0 + 3000, estimated: 0, tokens: 20 }]);
     expect(hours()).toEqual([{ hour: T0 + 2000, session_id: 'a', calls: 1, tokens: 20, estimated: 0 }]);
     expect(db.query('SELECT agent_id FROM api_calls').get()).toEqual({ agent_id: 'ag' });
     same();
@@ -108,7 +101,7 @@ describe('호출 하나에 한 행', () => {
     expect(calls()).toHaveLength(2);
     proxy({ id: 'p1', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
     drain();
-    expect(calls().map((c) => (c as { call_key: string }).call_key)).toEqual(['msg_1', 'u|1|5|0|10']);
+    expect(calls()).toMatchObject([{ session_id: 'a', call_key: 'p|p1' }, { session_id: 'b', call_key: 'u|1|5|0|10' }]);
     same();
     db.run("DELETE FROM proxy_requests WHERE id = 'p1'");
     drain();
@@ -121,7 +114,7 @@ describe('호출 하나에 한 행', () => {
     hook({ id: 'h2', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
     proxy({ id: 'p1', s: 'a', ts: T0, key: 'msg_1', t: [1, 9, 0, 10] });
     drain();
-    expect(calls()).toEqual([{ session_id: 'a', call_key: 'msg_1', ts: T0, estimated: 0, tokens: 20 }]);
+    expect(calls()).toEqual([{ session_id: 'a', call_key: 'p|p1', ts: T0, estimated: 0, tokens: 20 }]);
     db.run("DELETE FROM requests WHERE id = 'h2'"); // 짝이 없어지면 다시 드러난다
     drain();
     expect(calls()).toHaveLength(2);
@@ -133,7 +126,27 @@ describe('호출 하나에 한 행', () => {
     hook({ id: 'h2', s: 'a', ts: T0 + 9000, key: 'msg_2', t: [2, 2, 0, 0] });
     proxy({ id: 'p2', s: 'a', ts: T0 + 9000, key: 'msg_2', t: [2, 2, 0, 0] });
     drain();
-    expect(calls()).toMatchObject([{ call_key: 'msg_1', estimated: 1 }, { call_key: 'msg_2', estimated: 0 }]);
+    expect(calls()).toMatchObject([{ call_key: 'msg_1', estimated: 1 }, { call_key: 'p|p2', estimated: 0 }]);
+    same();
+  });
+
+  it('토큰이 모두 0 인 훅 행은 세지 않는다. 프록시 행은 0 이어도 호출이다(오류 응답)', () => {
+    hook({ id: 'h1', s: 'a', ts: T0, key: null, t: [0, 0, 0, 0] });
+    hook({ id: 'h2', s: 'a', ts: T0, key: 'msg_0', t: [0, 0, 0, 0] });
+    proxy({ id: 'p1', s: 'a', ts: T0, key: 'req_1', t: [0, 0, 0, 0] });
+    drain();
+    expect(calls()).toMatchObject([{ call_key: 'p|p1', estimated: 0, tokens: 0 }]);
+    same();
+  });
+
+  it('비우기 전에 프록시 값이 바뀌어도, 옛 값에 가려졌던 번호 없는 행이 드러난다', () => {
+    proxy({ id: 'p1', s: 'a', ts: T0, key: 'msg_1', t: [1, 5, 0, 10] });
+    hook({ id: 'h1', s: 'a', ts: T0, key: null, t: [1, 5, 0, 10] });
+    drainRecountQueue(db, [{ ...USAGE_RECOUNT, pick: (d) => d.query("SELECT session_id, item FROM recount_queue WHERE item LIKE 'u|%'").all() as never }]);
+    expect(calls()).toEqual([]);
+    db.run("UPDATE proxy_requests SET tokens_output = 9 WHERE id = 'p1'");
+    drain();
+    expect(calls()).toHaveLength(2);
     same();
   });
 
@@ -209,7 +222,7 @@ describe('보존 기간과 대기열', () => {
     drain();
     expect(hours()).toEqual(before);
     expect(calls()).toEqual(expected());
-    expect(usageRows(db, cutoff)!.map((c) => c.output)).toEqual([6]);
+    expect(usageRows(db, cutoff).map((c) => c.output)).toEqual([6]);
   });
 
   it('지우는 경계는 앞으로 돌아가지 않는다', () => {
@@ -255,6 +268,60 @@ describe('채우기', () => {
   });
 });
 
+/** 채우기 전으로 되돌린다 — 옛 요약에서 옮긴 프록시 몫만 있는 상태(094 직후). */
+function unfilled(): void {
+  drain();
+  db.exec(`DELETE FROM usage_by_session_hour WHERE estimated = 1; DELETE FROM api_calls; DELETE FROM metadata WHERE key = '${API_CALLS_COVERED_KEY}'`);
+}
+
+describe('채우는 동안', () => {
+  const daily = () => getSessionDailyStats(db, { tz: 'UTC' }).map((r) => [r.date, r.session_id, r.requests, r.tokens_total]);
+  const now = () => ({ totals: getTokenUsageTotals(db), byModel: getTokenUsageByModel(db), hourly: getTokenUsageHourly(db), top: getTopUsageSessions(db, {}, 9), daily: daily(), proxy: getProxyHourlyStats(db) });
+
+  it('어느 걸음에서 읽어도 다 채운 뒤와 값이 같다 — 덜 센 값을 보이지 않는다', () => {
+    fill(7, 300);
+    drain();
+    const done = now();
+    unfilled();
+    expect(now()).toEqual(done);
+    let steps = 0;
+    // 첫 걸음은 지금 시간까지 채우므로, 지난 자료에서는 한 걸음씩 보게 경계를 먼저 둔다.
+    setMetadata(db, API_CALLS_COVERED_KEY, String(T0 + 7 * HOUR));
+    for (let ended = false; !ended; steps++) {
+      ended = backfillApiCalls(db, 40);
+      expect(now()).toEqual(done);
+    }
+    expect(steps).toBeGreaterThan(3);
+    same();
+  });
+
+  it('채우는 도중에 들어오고 고쳐진 기록도 맞다', () => {
+    fill(9, 300);
+    unfilled();
+    setMetadata(db, API_CALLS_COVERED_KEY, String(T0 + 7 * HOUR));
+    backfillApiCalls(db, 40);
+    hook({ id: 'late', s: 'a', ts: T0 + 5 * HOUR, key: 'msg_late', t: [100, 0, 0, 0] });
+    db.run('UPDATE requests SET tokens_output = 50 WHERE id IN (SELECT id FROM requests ORDER BY id LIMIT 20)');
+    drain();
+    while (!backfillApiCalls(db, 40)) drain();
+    same();
+  });
+
+  it('원본의 앞부분이 이미 지워진 시간은 옛 요약의 프록시 몫을 지킨다', () => {
+    proxy({ id: 'p1', s: 'a', ts: T0 + 2000 + 60_000, key: 'msg_1', t: [1, 0, 0, 0] });
+    proxy({ id: 'p2', s: 'a', ts: T0 + 2000 + 120_000, key: 'msg_2', t: [2, 0, 0, 0] });
+    hook({ id: 'h3', s: 'a', ts: T0 + 2000 + 180_000, key: 'msg_3', t: [4, 0, 0, 0] });
+    unfilled();
+    db.run("DELETE FROM proxy_requests WHERE id = 'p1'");
+    db.run('DELETE FROM recount_queue');
+    while (!backfillApiCalls(db)) { /* 한 걸음씩 */ }
+    expect(hours()).toMatchObject([{ calls: 3, tokens: 7, estimated: 1 }]);
+    db.run("UPDATE requests SET tokens_input = 5 WHERE id = 'h3'"); // 잘린 시간은 다시 세지 않는다
+    drain();
+    expect(hours()).toMatchObject([{ calls: 3, tokens: 7 }]);
+  });
+});
+
 describe('기간별 읽기', () => {
   const add = (rows: UsageRow[]) => rows.reduce((t, r) => ({ calls: t.calls + r.calls, tokens: t.tokens + r.input + r.output + r.cacheCreation + r.cacheRead }), { calls: 0, tokens: 0 });
   const inRange = (from: number, to: number) => expected().filter((c) => c.ts >= from && c.ts <= to).reduce((t, c) => ({ calls: t.calls + 1, tokens: t.tokens + c.tokens }), { calls: 0, tokens: 0 });
@@ -264,10 +331,10 @@ describe('기간별 읽기', () => {
     drain();
     const H = T0 + 2000; // 정각
     for (const [from, to] of [[H, H + 2 * HOUR - 1], [H + 1, H + 3 * HOUR], [T0 + 500, T0 + 1500], [H + 60_000, H + 120_000], [T0, T0 + 5.5 * HOUR]]) {
-      expect(add(usageRows(db, from, to)!)).toEqual(inRange(from, to));
+      expect(add(usageRows(db, from, to))).toEqual(inRange(from, to));
     }
-    expect(add(usageRows(db)!)).toEqual(inRange(0, Number.MAX_SAFE_INTEGER));
-    expect(add(sessionUsageRows(db, ['a'])!).calls).toBe(expected().filter((c) => c.session_id === 'a').length);
+    expect(add(usageRows(db))).toEqual(inRange(0, Number.MAX_SAFE_INTEGER));
+    expect(add(sessionUsageRows(db, ['a'])).calls).toBe(expected().filter((c) => c.session_id === 'a').length);
   });
 
   it('아직 비우지 않은 기록도 바로 보인다 — 고친 것은 옛 값을 뺀다', () => {
@@ -278,15 +345,20 @@ describe('기간별 읽기', () => {
     db.run("UPDATE requests SET tokens_output = 50 WHERE id IN (SELECT id FROM requests ORDER BY id LIMIT 20)");
     db.run('DELETE FROM proxy_requests WHERE id IN (SELECT id FROM proxy_requests ORDER BY id LIMIT 20)');
     expect(queued()).toBeGreaterThan(0);
-    for (const [from, to] of [[T0, T0 + 1.5 * HOUR], [T0 + 1.5 * HOUR, T0 + 6 * HOUR]]) expect(add(usageRows(db, from, to)!)).toEqual(inRange(from, to));
-    expect(add(sessionUsageRows(db, ['a', 'b'])!).calls).toBe(expected().filter((c) => c.session_id !== '').length);
+    for (const [from, to] of [[T0, T0 + 1.5 * HOUR], [T0 + 1.5 * HOUR, T0 + 6 * HOUR]]) expect(add(usageRows(db, from, to))).toEqual(inRange(from, to));
+    expect(add(sessionUsageRows(db, ['a', 'b'])).calls).toBe(expected().filter((c) => c.session_id !== '').length);
   });
 
-  it('채우지 않은 기간은 null — 원본에서 세게 한다', () => {
-    setMetadata(db, API_CALLS_COVERED_KEY, String(T0));
-    expect(usageRows(db, T0 - 1)).toBeNull();
-    expect(usageRows(db)).toBeNull();
-    expect(sessionUsageRows(db, ['a'])).toBeNull();
-    expect(usageRows(db, T0)).toEqual([]);
+  it('기간의 시작이 한 응답의 프록시 기록과 훅 기록 사이여도 한쪽 기간에만 든다', () => {
+    // 손으로 센 값: 12:00:10 에 시작한 응답 하나(1+9+90 = 100 토큰). 훅은 번호 없이 12:00:40 에 적혔다.
+    const start = T0 + 2000;
+    proxy({ id: 'p1', s: 'a', ts: start + 10_000, key: 'msg_1', t: [1, 9, 0, 90] });
+    hook({ id: 'h1', s: 'a', ts: start + 40_000, key: null, t: [1, 9, 0, 90] });
+    const cut = start + 20_000;
+    for (const settle of [() => {}, drain]) {
+      settle();
+      expect(add(usageRows(db, start, cut - 1))).toEqual({ calls: 1, tokens: 100 });
+      expect(add(usageRows(db, cut, start + HOUR))).toEqual({ calls: 0, tokens: 0 });
+    }
   });
 });

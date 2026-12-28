@@ -23,7 +23,6 @@
     "backfill:subagent-parents": "bun run packages/server/scripts/backfill-subagent-parents.ts",
     "backfill:text-payloads": "bun run packages/server/scripts/backfill-text-payloads.ts",
     "rebuild-stats": "bun run packages/storage/src/scripts/rebuild-stats.ts",
-    "rebuild-stats-proxy": "bun run packages/storage/src/scripts/rebuild-stats-proxy.ts",
     "desktop:dev": "bun run --cwd packages/desktop start",
     "desktop:build:mac": "bun run --cwd packages/desktop build:mac",
     "desktop:pack:mac": "bun run --cwd packages/desktop pack:mac"

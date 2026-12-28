@@ -26,7 +26,7 @@ import { chmodSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
   archiveProxyBodies, deleteOldData, deleteOldestRows, FileArchiveStore, getArchiveDir, previewRetention, rebuildStatsHourly, statsHourlyDiffers, retentionTotalRowBytes,
-  runVacuumMaintenance, WAL_MODE_PRAGMAS,
+  runVacuumMaintenance, settleUsage, WAL_MODE_PRAGMAS,
   type ArchiveStore, type RetentionPreview,
 } from '@spyglass/storage';
 
@@ -148,6 +148,7 @@ export function backupOp(dbPath: string, target: string): BackupOpResult {
 export function removeOp(dbPath: string, cutoff: number): RemoveOpResult {
   const db = openWritable(dbPath);
   try {
+    settleUsage(db, pauseForWriters);
     return removeBefore(db, cutoff);
   } finally {
     db.close();
@@ -236,6 +237,7 @@ export function expireOp(dbPath: string, cutoff: number): RemoveOpResult {
     total.archive_files += r.archive_files;
   };
   try {
+    settleUsage(db, pauseForWriters);
     const { oldest } = db.query(`SELECT MIN(t) AS oldest FROM (SELECT MIN(timestamp) AS t FROM requests
       UNION ALL SELECT MIN(timestamp) FROM proxy_requests UNION ALL SELECT MIN(timestamp) FROM claude_events)`).get() as { oldest: number | null };
     // 밀린 날이 많아도 30번까지만 나눈다.

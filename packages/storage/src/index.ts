@@ -148,6 +148,7 @@ export { backfillApiCalls } from './queries/usage/api-calls';
 export { drainRecountQueue } from './queries/usage/recount-queue';
 export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';
+export { settleUsage } from './queries/usage/settle';
 export { getUsageToday, getTopUsageSessions, getSessionUsageWeights, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 // 문서 건강(4.17 HR1·HR7) — 문서별 불린 턴·중단, 365일 마지막 호출.
 export { getMetaDocTurnStats, getMetaDocLastCalls, docKey, type DocTurnStats, type DocLastCall, type DocTurnStatsFilter } from './queries/docs-health';
@@ -245,7 +246,7 @@ export {
 export { getMetadata, setMetadata } from './queries/metadata';
 
 // =============================================================================
-// Proxy 통계 (proxy-hourly — stats_proxy_hourly 사전 집계 기반)
+// Proxy 통계 (프록시 기록의 시간 합계)
 // =============================================================================
 
 export {
@@ -590,7 +591,6 @@ export {
   MANIFEST_ARCHIVED,
   type ProxyBodyArchiveResult,
   statsHourlyUnionSource,
-  statsProxyUnionSource,
   deleteExpiredArchive,
   getArchiveDir,
   loadArchiveRows,
@@ -733,7 +733,7 @@ export {
   type SubagentUsageRow,
 } from './queries/stats/subagent-usage';
 
-// 허브 연동 요약 — 세션 × 일자 토큰 합계 (GET /api/stats/sessions/daily, 원천 stats_session_hourly)
+// 허브 연동 요약 — 세션 × 일자 토큰 합계 (GET /api/stats/sessions/daily, 원천 usage_by_session_hour)
 export {
   getSessionDailyStats,
   isValidTimeZone,

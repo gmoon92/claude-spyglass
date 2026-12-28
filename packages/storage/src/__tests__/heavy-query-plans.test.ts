@@ -21,6 +21,8 @@ import { getStripStats } from '../queries/request/aggregate-strip';
 import { getSessionContextUsage } from '../queries/metrics/usage';
 import { listMetaDocsWithUsage } from '../queries/meta-document';
 import { getTokenUsageTotals } from '../queries/request/token-usage';
+import { setMetadata } from '../queries/metadata';
+import { API_CALLS_COVERED_KEY } from '../queries/usage/api-calls';
 import { getActiveProxySessions } from '../queries/proxy-active-sessions';
 import { listLiveSessions } from '../domain/session-status';
 
@@ -81,11 +83,19 @@ describe('되풀이 집계의 실행 계획', () => {
     expect(planOf((d) => listMetaDocsWithUsage(d), 'usage_raw')).toContain('idx_requests_slash');
   });
 
-  it('기간 토큰의 훅 행은 덮는 색인만 읽는다', () => {
+  it('기간 토큰은 호출 표의 시각 색인과 시간 합계만 읽는다', () => {
+    const at = 1_800_000_000_000; // 정각이 아닌 시작
+    expect(planOf((d) => getTokenUsageTotals(d, at, at + 1000), 'FROM api_calls WHERE ts >=')).toBe('SEARCH api_calls USING COVERING INDEX idx_api_calls_time (ts>? AND ts<?)');
+    expect(planOf((d) => getTokenUsageTotals(d, at), 'FROM usage_by_session_hour')).toMatch(/^SEARCH usage_by_session_hour USING PRIMARY KEY \(hour>\? AND hour<\?\)$/);
+  });
+
+  it('표를 채우기 전 기간 토큰의 훅 행은 덮는 색인만 읽는다', () => {
+    setMetadata(db, API_CALLS_COVERED_KEY, String(Number.MAX_SAFE_INTEGER));
     expect(planOf((d) => getTokenUsageTotals(d, 1), 'FROM requests')).toContain('SCAN requests USING COVERING INDEX idx_requests_session_usage');
   });
 
-  it('훅 응답이 프록시에 있는지는 번호 색인만으로 찾는다', () => {
+  it('표를 채우기 전 훅 응답이 프록시에 있는지는 번호 색인만으로 찾는다', () => {
+    setMetadata(db, API_CALLS_COVERED_KEY, String(Number.MAX_SAFE_INTEGER));
     expect(planOf((d) => getTokenUsageTotals(d, 1), 'p.api_request_id')).toMatch(/SEARCH p USING COVERING INDEX idx_proxy_requests_api_request_id \(api_request_id=\?\)/);
   });
 
@@ -122,7 +132,7 @@ describe('getSessionContextUsage — 고른 행', () => {
 });
 
 describe('getTokenUsageTotals — 기간의 훅 행', () => {
-  it('같은 응답이 여러 행이면 가장 늦은 행, 같은 시각이면 먼저 저장된 행을 센다', () => {
+  it('같은 응답이 여러 행이면 토큰이 가장 큰 행을 한 번 센다', () => {
     db.run(`INSERT INTO sessions (id, project_name, started_at) VALUES ('s1', 'p', 1), ('s2', 'p', 1)`);
     const req = db.prepare(`INSERT INTO requests (id, session_id, timestamp, type, event_type, api_request_id, tokens_input)
                             VALUES (?, ?, ?, 'tool_call', ?, ?, ?)`);
@@ -132,7 +142,7 @@ describe('getTokenUsageTotals — 기간의 훅 행', () => {
     req.run('tie-a', 's2', 40, 'tool', 'm2', 1000);
     req.run('running', 's2', 41, 'pre_tool', 'm3', 10000);
     req.run('old', 's2', 5, 'tool', 'm4', 100000);
-    expect(getTokenUsageTotals(db, 10)).toMatchObject({ requests: 2, tokens_input: 101 });
+    expect(getTokenUsageTotals(db, 10)).toMatchObject({ requests: 2, tokens_input: 1010 });
   });
 });
 

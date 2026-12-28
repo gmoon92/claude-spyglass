@@ -1,8 +1,8 @@
 /**
- * stats_session_hourly (Migration 072) + getSessionDailyStats + pruneSummaryTables 회귀 가드.
+ * 세션 × 시간 합계(usage_by_session_hour) + getSessionDailyStats + pruneSummaryTables 회귀 가드.
  *
  * 고정하는 것:
- *  - proxy_requests INSERT 트리거가 세션 × 시간 × 모델로 누적하고 session_id 없는 행은 무시한다
+ *  - 프록시 기록을 세션 × 시간 × 모델로 더하고, session_id 없는 행은 세션 통계에서 뺀다
  *  - 원본(proxy_requests·sessions)이 지워져도 요약과 프로젝트 이름은 남는다(365일 보존의 이유)
  *  - tz 로 일자를 자른다(UTC 15:00 = KST 다음날 00:00)
  *  - 프로젝트 필터·표시에 별칭이 적용된다
@@ -42,15 +42,17 @@ function px(o: { session?: string | null; ts?: number; model?: string; ti?: numb
       o.session === undefined ? 's1' : o.session],
   );
 }
-const hourly = () => db.query('SELECT * FROM stats_session_hourly ORDER BY hour_ts, session_id, model').all() as Array<Record<string, unknown>>;
+const drain = () => drainRecountQueue(db, RECOUNT_KINDS);
+const hourly = () => db.query("SELECT * FROM usage_by_session_hour WHERE session_id <> '' ORDER BY hour, session_id, model").all() as Array<Record<string, unknown>>;
 
-describe('Migration 072 트리거', () => {
-  test('세션 × 시간 × 모델로 누적하고, session_id 없는 행은 무시한다', () => {
+describe('세션 × 시간 합계', () => {
+  test('세션 × 시간 × 모델로 더하고, session_id 없는 행은 세션 통계에서 뺀다', () => {
     px({}); px({ ti: 20, status: 500 }); px({ model: 'claude-haiku-5-5' }); px({ session: null });
+    drain();
     const rows = hourly();
     expect(rows).toHaveLength(2);
     expect(rows.find((r) => r.model === 'claude-opus-5-5')).toMatchObject({
-      session_id: 's1', project_name: 'claude-hub', request_count: 2, error_count: 1, tokens_input: 30, tokens_output: 10,
+      session_id: 's1', project_name: 'claude-hub', calls: 2, errors: 1, tokens_input: 30, tokens_output: 10,
     });
   });
 
@@ -130,13 +132,14 @@ describe('pruneSummaryTables', () => {
     const now = Date.UTC(2026, 10, 24);
     px({ ts: now - 400 * 24 * H }); // 400일 전
     px({ ts: now - 40 * 24 * H });  // 40일 전 — 원본 보존(30일) 밖이지만 요약 보존(365일) 안
+    drain();
     deleteOldData(db, now - 30 * 24 * H);
     expect(db.query('SELECT COUNT(*) AS n FROM proxy_requests').get()).toEqual({ n: 0 });
     // deleteOldData 는 Date.now() 기준으로 요약을 자르므로, 고정 시각으로 다시 확인한다.
     const removed = pruneSummaryTables(db, now, 365);
-    expect(removed.stats_session_hourly).toBe(0); // 400일 전 버킷은 이미 Date.now() 기준 prune 에서 빠졌다
+    expect(removed.usage_by_session_hour).toBe(0); // 400일 전 버킷은 이미 Date.now() 기준 prune 에서 빠졌다
     expect(hourly()).toHaveLength(1);
-    expect(pruneSummaryTables(db, now, 30).stats_session_hourly).toBe(1);
+    expect(pruneSummaryTables(db, now, 30).usage_by_session_hour).toBe(1);
     expect(hourly()).toHaveLength(0);
   });
 });

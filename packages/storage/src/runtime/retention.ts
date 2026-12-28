@@ -104,7 +104,7 @@ export function getRawLogRetentionCutoffTs(now: number = Date.now()): number {
 }
 
 /**
- * 허브 요약 테이블(stats_session_hourly 등) 보존 기간 기본값 — 원본(30일)과 별개.
+ * 허브 요약 테이블(usage_by_session_hour 등) 보존 기간 기본값 — 원본(30일)과 별개.
  *
  *   요약은 세션·시간 단위로 접힌 작은 행이라 길게 둬도 부담이 적고, 30일 넘는 추이(주간·월간
  *   업무일지)를 남기는 것이 존재 이유다. `SPYGLASS_SUMMARY_RETENTION_DAYS` 로 덮어쓴다.

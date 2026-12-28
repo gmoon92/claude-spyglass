@@ -2,7 +2,7 @@
  * 사전집계 버킷 Hot/Archive 병합 (단계2) — stats 이주 + UNION 조회 exact
  *
  * @description
- *   최우선 회귀 가드(ADR A6): stats_hourly/stats_proxy_hourly 버킷을 archive_stats_*로 이주한
+ *   최우선 회귀 가드(ADR A6): stats_hourly 버킷을 archive_stats_*로 이주한
  *   전/후, 모든 집계 조회 결과가 **완전히 동일(exact)**해야 한다. sum/count는 가법이라 UNION 후
  *   재집계 = 원본 집계. (P95는 비가법이라 별도 후순위 — 여기 미검증.)
  *
@@ -21,7 +21,6 @@ import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { archiveOldStats } from '../archive/stats-bridge';
 import { getRequestStats, getRequestStatsByType } from '../queries/request/aggregate-general';
-import { getProxyHourlyStats, getProxyHourlyStatsByModel } from '../queries/proxy-stats';
 
 const HOUR = 3600; // sec
 const DAY = 86400; // sec — hour_ts는 unix epoch sec
@@ -61,23 +60,6 @@ function seedHourly(
         tokens_input_high_sum, tokens_output_high_sum, tokens_total_high_sum, tokens_high_count)
      VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?, ?,?,?,?)`,
     [hourTs, opts.model ?? '', type, eventType, req, tin, tout, tot, cc, cr, dur, req, tin, tout, tot, req],
-  );
-}
-
-/** stats_proxy_hourly 버킷 1행 삽입. */
-function seedProxy(
-  hourTs: number,
-  opts: { model?: string; req?: number; err?: number; stream?: number; tin?: number; tout?: number; rt?: number; cost?: number } = {},
-): void {
-  const req = opts.req ?? 1;
-  db.run(
-    `INSERT INTO stats_proxy_hourly
-       (hour_ts, model, request_count, error_count, stream_count,
-        tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens,
-        response_time_ms_sum, response_time_ms_count, first_token_ms_sum, first_token_ms_count, cost_usd_sum)
-     VALUES (?,?,?,?,?, ?,?,?,?, ?,?,?,?,?)`,
-    [hourTs, opts.model ?? 'claude', req, opts.err ?? 0, opts.stream ?? 0,
-     opts.tin ?? 100, opts.tout ?? 50, 0, 0, opts.rt ?? 300, req, 120, req, opts.cost ?? 0.01],
   );
 }
 
@@ -126,32 +108,6 @@ describe('stats_hourly 병합 — 이주 전/후 집계 exact', () => {
     const windowed = getRequestStats(db, from, to);
     // recent(day50) 제외 → total_requests = old 4버킷 request_count(각 1) = 4
     expect(windowed.total_requests).toBe(4);
-  });
-});
-
-describe('stats_proxy_hourly 병합 — 이주 전/후 집계 exact', () => {
-  beforeEach(() => {
-    seedProxy(10 * DAY, { model: 'claude', req: 3, err: 1, stream: 2, cost: 0.05 });
-    seedProxy(11 * DAY, { model: 'sonnet', req: 5, err: 0, stream: 5, cost: 0.12 });
-    seedProxy(50 * DAY, { model: 'claude', req: 7, err: 2, stream: 1, cost: 0.30 });
-  });
-
-  test('getProxyHourlyStats: 전체 동일', () => {
-    const before = getProxyHourlyStats(db);
-    archiveOldStats(db, { safeArchiveTs: SAFE_TS_MS });
-    expect(getProxyHourlyStats(db)).toEqual(before);
-  });
-
-  test('getProxyHourlyStatsByModel: 모델별 동일', () => {
-    const before = getProxyHourlyStatsByModel(db);
-    archiveOldStats(db, { safeArchiveTs: SAFE_TS_MS });
-    expect(getProxyHourlyStatsByModel(db)).toEqual(before);
-  });
-
-  test('버킷 물리 이동', () => {
-    archiveOldStats(db, { safeArchiveTs: SAFE_TS_MS });
-    expect(countHot('stats_proxy_hourly')).toBe(1); // day50
-    expect(countHot('archive_stats_proxy_hourly')).toBe(2); // day10,11
   });
 });
 

@@ -313,7 +313,7 @@ describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
       session_id: ssotSession, timestamp: ssotNow + 2000,
       type: 'tool_call', tool_name: 'Bash', tool_detail: 'pwd',
       turn_id: 'T1', tool_use_id: 'ssot-tu-bash2',
-      event_type: 'tool',
+      event_type: 'tool', tokens_input: 1, tokens_output: 2,
     });
   });
 
@@ -354,7 +354,7 @@ describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
       success: boolean;
       data: { summary: { totalRequests: number } };
     };
-    // 대시보드 합계는 stats_hourly(확정된 행만 — 028/031 트리거) 기준이다. 시드 3행 중:
+    // 대시보드 합계는 토큰을 쓴 모델 호출 수(api_calls — 끝난 행만)다. 시드 3행 중:
     //   - bash-pre : 제외 (pre_tool)
     //   - agent-pre: 아직 제외 — Agent 는 PostToolUse 로 'tool' 이 되는 순간 집계된다
     //   - bash-tool: 포함
@@ -364,7 +364,7 @@ describe('ACTIVE_REQUEST_FILTER_SQL — pre_tool 누수 감지', () => {
 
     // Agent 가 완료되면(pre_tool → tool) 합계에 들어간다. 실제 완료 처리(persist.mergePostToolIntoPreTool)처럼
     // event_type 과 소요시간을 함께 갱신해야 stats 트리거(UPDATE OF tokens/duration)가 동작한다.
-    ssotDb.instance.run("UPDATE requests SET event_type = 'tool', duration_ms = 5 WHERE id = 'ssot-agent-pre'");
+    ssotDb.instance.run("UPDATE requests SET event_type = 'tool', duration_ms = 5, tokens_input = 3 WHERE id = 'ssot-agent-pre'");
     clearToolStatsCache();
     const after = await (await apiRouter(new Request(`http://x${path}`), ssotDb.instance)).json() as { data: { summary: { totalRequests: number } } };
     expect(after.data.summary.totalRequests).toBe(2);

@@ -15,6 +15,8 @@ import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createRequest } from '../queries/request/write';
 import { createSession } from '../queries/session/write';
+import { setMetadata } from '../queries/metadata';
+import { API_CALLS_COVERED_KEY, backfillApiCalls } from '../queries/usage/api-calls';
 import { createProxyRequest } from '../queries/proxy';
 import { getCacheUsageHourly, getSessionUsageWeights, getTokenUsageHourly, getTokenUsageTotals, getTopUsageSessions } from '../queries/request/token-usage';
 
@@ -223,12 +225,12 @@ describe('getTokenUsageTotals — 응답 id 가 없는 옛 훅 행(프록시 없
     expect(getTokenUsageTotals(db).requests).toBe(2);
   });
 
-  it('usage 가 다르면 id 가 없어도 따로 세고, 토큰 0 행끼리는 묶지 않는다', () => {
+  it('usage 가 다르면 id 가 없어도 따로 세고, 토큰이 모두 0 인 행은 세지 않는다', () => {
     hook('hookonly', 'tool_call', 1000, null, u);
     hook('hookonly', 'tool_call', 2000, null, { ...u, cr: 9100 });
     hook('hookonly', 'tool_call', 3000, null, { i: 0, o: 0, cr: 0, cc: 0 });
     hook('hookonly', 'tool_call', 3001, null, { i: 0, o: 0, cr: 0, cc: 0 });
-    expect(getTokenUsageTotals(db).requests).toBe(4);
+    expect(getTokenUsageTotals(db).requests).toBe(2);
   });
 
   it('다른 세션의 같은 usage 는 묶지 않는다', () => {
@@ -239,10 +241,10 @@ describe('getTokenUsageTotals — 응답 id 가 없는 옛 훅 행(프록시 없
   });
 });
 
-describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·캐시 카드가 같은 행을 다시 올리지 않는다', () => {
+describe('같은 화면의 여러 카드 — 기간을 나눠 물어도 값이 맞고 원본을 되풀이해 읽지 않는다', () => {
   const u = { i: 1, o: 10, cr: 100, cc: 0 };
 
-  it('공유 중에도 새 행이 들어오면 바로 반영한다', () => {
+  it('새 행이 들어오면 바로 반영한다', () => {
     const now = Date.now();
     hook('hookonly', 'tool_call', now - 1000, 'msg_1', u);
     expect(getTokenUsageTotals(db, now - HOUR, now + HOUR).requests).toBe(1);
@@ -252,7 +254,7 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     expect(getTokenUsageTotals(db, now - HOUR, now + HOUR).requests).toBe(3);
   });
 
-  it('공유하는 행을 기간별로 걸러도 따로 계산한 값과 같다', () => {
+  it('이웃한 기간의 합이 전체와 같다', () => {
     const now = Date.now();
     hook('hookonly', 'tool_call', now - 30 * HOUR, 'msg_old', u);
     hook('hookonly', 'tool_call', now - 2 * HOUR, 'msg_new', { ...u, cr: 300 });
@@ -264,9 +266,9 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     expect(yesterday.tokens_total).toBe(111);
   });
 
-  it('같은 질문은 직전에 무엇을 물었든 답이 같다 — 프록시를 거쳤는지는 묻는 기간의 기록으로만 정한다', () => {
+  it('같은 질문은 직전에 무엇을 물었든 답이 같다', () => {
     const now = Date.now();
-    // 닷새 전·40시간 전에는 프록시를 거쳤고 최근 24시간에는 훅 기록만 있다. 응답 하나는 24시간 경계에 걸친다.
+    // 닷새 전·40시간 전에는 프록시를 거쳤고 최근 24시간에는 훅 기록만 있다. 24시간 경계에 걸친 응답 하나는 처음 찍힌 어제에만 든다.
     proxy('proxied', now - 120 * HOUR, u);
     proxy('hookonly', now - 40 * HOUR, u);
     hook('proxied', 'tool_call', now - 2 * HOUR, 'msg_a', { ...u, cr: 200 });
@@ -281,10 +283,10 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
       day: () => getTokenUsageTotals(db, now - 24 * HOUR, now).tokens_total,
       yesterday: () => getTokenUsageTotals(db, now - 48 * HOUR, now - 24 * HOUR).tokens_total,
     };
-    /** 쓰기 하나로 공유하는 행을 버린 뒤 묻는다. */
+    /** 쓰기 하나를 끼워 다시 묻는다. */
     const alone = (name: string) => { db.run("UPDATE sessions SET started_at = started_at WHERE id = 'edge'"); return ASK[name](); };
     const expected = Object.fromEntries(Object.keys(ASK).map((name) => [name, alone(name)]));
-    expect(expected.day).toBe(211 + 311 + 411);
+    expect(expected).toMatchObject({ day: 211 + 311, yesterday: 111 + 411 });
     for (const first of Object.keys(ASK)) {
       for (const then of Object.keys(ASK)) {
         alone(first);
@@ -293,7 +295,7 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
     }
   });
 
-  it('성능: 1만 2천 행에서 대시보드 4번 호출(요약·24시간 오늘·어제·캐시)이 행을 한 번만 올린다', () => {
+  it('성능: 1만 2천 행에서 대시보드 4번 호출(요약·24시간 오늘·어제·캐시)이 원본을 읽지 않는다. 표를 채우기 전에는 한 번만 읽는다', () => {
     const now = Date.now();
     const insert = db.prepare(`INSERT INTO requests (id, session_id, timestamp, type, event_type, tool_name,
       api_request_id, tokens_input, tokens_output, tokens_total, cache_read_tokens, cache_creation_tokens, duration_ms)
@@ -312,35 +314,48 @@ describe('한 번 계산 공유 — 같은 화면의 요약·24시간 카드·�
       return query(sql);
     }) as typeof db.query;
 
-    const t0 = performance.now();
-    getTokenUsageTotals(db, now - 24 * HOUR, now);             // 요약(기본 24시간)
-    getTokenUsageHourly(db, now - 24 * HOUR, now + 5);         // 24시간 카드 오늘
-    getTokenUsageHourly(db, now - 48 * HOUR, now - 24 * HOUR); // 24시간 카드 어제
-    getCacheUsageHourly(db, now - 24 * HOUR, now + 9);         // 캐시 카드
-    const elapsed = performance.now() - t0;
-
-    expect(scans).toBe(1); // 예전: 4
-    expect(elapsed).toBeLessThan(2_000); // 실측 수십 ms(단독). 부하에서도 넘지 않을 상한.
+    const ask = () => {
+      scans = 0;
+      const t0 = performance.now();
+      const read = [
+        getTokenUsageTotals(db, now - 24 * HOUR, now),             // 요약(기본 24시간)
+        getTokenUsageHourly(db, now - 24 * HOUR, now + 5),         // 24시간 카드 오늘
+        getTokenUsageHourly(db, now - 48 * HOUR, now - 24 * HOUR), // 24시간 카드 어제
+        getCacheUsageHourly(db, now - 24 * HOUR, now + 9),         // 캐시 카드
+      ];
+      expect(performance.now() - t0).toBeLessThan(2_000); // 실측 수십 ms(단독). 부하에서도 넘지 않을 상한.
+      return { scans, read };
+    };
+    setMetadata(db, API_CALLS_COVERED_KEY, String(Number.MAX_SAFE_INTEGER));
+    const source = ask();
+    expect(source.scans).toBe(1);
+    while (!backfillApiCalls(db, 5_000)) { /* 끝까지 채운다 */ }
+    db.run('DELETE FROM recount_queue');
+    expect(ask()).toEqual({ scans: 0, read: source.read });
   }, 30_000); // 행 넣기(트리거·색인)가 1초 남짓 걸린다
 });
 
-it('전체 기간에는 프록시와 훅을 모두 덮는 색인으로 읽는다', () => {
-  const query = db.query.bind(db);
-  const plans: string[] = [];
-  db.query = ((sql: string) => {
-    if (sql.includes('tokens_input')) {
-      const rows = query(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[];
-      plans.push(...rows.map((row) => row.detail));
-    }
-    return query(sql);
-  }) as typeof db.query;
-  getTokenUsageTotals(db);
-  expect(plans.join('\n')).toContain('COVERING INDEX idx_proxy_requests_usage');
-  expect(plans.join('\n')).toContain('COVERING INDEX idx_requests_session_usage');
-});
+describe('표를 채우기 전 — 원본에서 센다', () => {
+  beforeEach(() => setMetadata(db, API_CALLS_COVERED_KEY, String(Number.MAX_SAFE_INTEGER)));
 
-it('전체 기간 훅 중복은 시각이 늦어도 먼저 저장된 행을 채택한다', () => {
-  hook('hookonly', 'response', 2000, 'same', { i: 7, o: 0, cr: 0, cc: 0 });
-  hook('hookonly', 'response', 1000, 'same', { i: 8, o: 0, cr: 0, cc: 0 });
-  expect(getTokenUsageTotals(db).tokens_input).toBe(7);
+  it('훅은 덮는 색인으로 읽는다', () => {
+    const query = db.query.bind(db);
+    const plans: string[] = [];
+    db.query = ((sql: string) => {
+      if (sql.includes('FROM requests INDEXED')) plans.push(...(query(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((row) => row.detail));
+      return query(sql);
+    }) as typeof db.query;
+    getTokenUsageTotals(db);
+    expect(plans.join('\n')).toContain('COVERING INDEX idx_requests_session_usage');
+  });
+
+  it('같은 번호의 훅 행끼리 값이 다르면 토큰이 가장 큰 행을 쓴다 — 채운 뒤와 같다', () => {
+    hook('hookonly', 'response', 2000, 'same', { i: 7, o: 0, cr: 0, cc: 0 });
+    hook('hookonly', 'response', 1000, 'same', { i: 8, o: 0, cr: 0, cc: 0 });
+    hook('hookonly', 'response', 3000, 'same', { i: 6, o: 0, cr: 0, cc: 0 });
+    expect(getTokenUsageTotals(db).tokens_input).toBe(8);
+    expect(getTokenUsageTotals(db, 0, 1000).tokens_input).toBe(8);
+    while (!backfillApiCalls(db)) { /* 끝까지 채운다 */ }
+    expect(getTokenUsageTotals(db, 0, 1000).tokens_input).toBe(8);
+  });
 });

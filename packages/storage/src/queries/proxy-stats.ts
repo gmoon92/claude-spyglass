@@ -1,11 +1,12 @@
 /**
- * proxy_requests 사전 집계 기반 통계 함수 (proxy-hourly ADR-001~005).
+ * 프록시 기록의 시간 합계 통계 함수 (proxy-hourly ADR-001~005).
  *
- * 데이터 소스: stats_proxy_hourly (사전 집계 SSoT)
+ * 데이터 소스: usage_by_session_hour 의 프록시 기록(estimated = 0, usage/usage-rows.ts). 훅으로 센 호출에는 응답 시간·오류·비용이 없다.
  * 책임: 응답 시간·비용·에러·스트리밍 비율을 단일 호출로 제공
  */
 import type { Database } from 'bun:sqlite';
-import { statsProxyUnionSource } from '../archive/stats-bridge';
+import { HOUR_MS, hourOf } from './usage/api-calls';
+import { usageCells } from './usage/usage-rows';
 
 export interface ProxyHourlyStats {
   /** 전체 proxy 요청 수 */
@@ -58,20 +59,28 @@ interface RawProxyAgg {
   cost_usd_sum: number;
 }
 
-function applyTimeWindow(
-  conditions: string[],
-  params: number[],
-  fromTs?: number,
-  toTs?: number
-): void {
-  if (fromTs !== undefined) {
-    conditions.push('hour_ts >= ?');
-    params.push(Math.floor(fromTs / 1000 / 3600) * 3600);
-  }
-  if (toTs !== undefined) {
-    conditions.push('hour_ts <= ?');
-    params.push(Math.floor(toTs / 1000 / 3600) * 3600);
-  }
+const SUMS = `
+      COALESCE(SUM(calls), 0)                  AS total_requests,
+      COALESCE(SUM(errors), 0)                 AS error_count,
+      COALESCE(SUM(streams), 0)                AS stream_count,
+      COALESCE(SUM(tokens_input), 0)           AS total_tokens_input,
+      COALESCE(SUM(tokens_output), 0)          AS total_tokens_output,
+      COALESCE(SUM(cache_creation_tokens), 0)  AS total_cache_creation_tokens,
+      COALESCE(SUM(cache_read_tokens), 0)      AS total_cache_read_tokens,
+      COALESCE(SUM(response_ms_sum), 0)        AS response_time_ms_sum,
+      COALESCE(SUM(response_ms_count), 0)      AS response_time_ms_count,
+      COALESCE(SUM(first_token_ms_sum), 0)     AS first_token_ms_sum,
+      COALESCE(SUM(first_token_ms_count), 0)   AS first_token_ms_count,
+      COALESCE(SUM(cost_usd), 0.0)             AS cost_usd_sum`;
+
+/** 기간(앞뒤 시간을 통째로)의 프록시 칸을 더한다. */
+function sumProxyCells(db: Database, columns: string, tail: string, fromTs?: number, toTs?: number): RawProxyAgg[] {
+  const read = db.transaction(() => {
+    const cells = usageCells(db, { fromTs, toTs });
+    return db.query(`SELECT ${columns} FROM ${cells.sql} WHERE estimated = 0 AND hour >= ? AND hour < ? ${tail}`)
+      .all(cells.param, fromTs === undefined ? 0 : hourOf(fromTs), toTs === undefined ? Number.MAX_SAFE_INTEGER : hourOf(toTs) + HOUR_MS) as RawProxyAgg[];
+  });
+  return read();
 }
 
 /**
@@ -79,28 +88,7 @@ function applyTimeWindow(
  * fromTs/toTs 미지정 시 전체 기간.
  */
 export function getProxyHourlyStats(db: Database, fromTs?: number, toTs?: number): ProxyHourlyStats {
-  const conditions: string[] = [];
-  const params: number[] = [];
-  applyTimeWindow(conditions, params, fromTs, toTs);
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-
-  const row = db.query(`
-    SELECT
-      COALESCE(SUM(request_count), 0)           AS total_requests,
-      COALESCE(SUM(error_count), 0)             AS error_count,
-      COALESCE(SUM(stream_count), 0)            AS stream_count,
-      COALESCE(SUM(tokens_input), 0)            AS total_tokens_input,
-      COALESCE(SUM(tokens_output), 0)           AS total_tokens_output,
-      COALESCE(SUM(cache_creation_tokens), 0)   AS total_cache_creation_tokens,
-      COALESCE(SUM(cache_read_tokens), 0)       AS total_cache_read_tokens,
-      COALESCE(SUM(response_time_ms_sum), 0)    AS response_time_ms_sum,
-      COALESCE(SUM(response_time_ms_count), 0)  AS response_time_ms_count,
-      COALESCE(SUM(first_token_ms_sum), 0)      AS first_token_ms_sum,
-      COALESCE(SUM(first_token_ms_count), 0)    AS first_token_ms_count,
-      COALESCE(SUM(cost_usd_sum), 0.0)          AS cost_usd_sum
-    FROM ${statsProxyUnionSource()}
-    ${whereClause}
-  `).get(...params) as RawProxyAgg;
+  const [row] = sumProxyCells(db, SUMS, '', fromTs, toTs);
 
   const errorRate = row.total_requests > 0 ? row.error_count / row.total_requests : 0;
   const streamRate = row.total_requests > 0 ? row.stream_count / row.total_requests : 0;
@@ -135,34 +123,11 @@ export function getProxyHourlyStatsByModel(
   fromTs?: number,
   toTs?: number
 ): ProxyHourlyStatsByModel[] {
-  const conditions: string[] = [];
-  const params: number[] = [];
-  applyTimeWindow(conditions, params, fromTs, toTs);
-  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-
-  type Raw = RawProxyAgg & { model: string; request_count: number };
-  const rows = db.query(`
-    SELECT
-      model,
-      SUM(request_count)           AS request_count,
-      SUM(error_count)             AS error_count,
-      SUM(stream_count)            AS stream_count,
-      SUM(tokens_input)            AS total_tokens_input,
-      SUM(tokens_output)           AS total_tokens_output,
-      SUM(response_time_ms_sum)    AS response_time_ms_sum,
-      SUM(response_time_ms_count)  AS response_time_ms_count,
-      SUM(first_token_ms_sum)      AS first_token_ms_sum,
-      SUM(first_token_ms_count)    AS first_token_ms_count,
-      SUM(cost_usd_sum)            AS cost_usd_sum
-    FROM ${statsProxyUnionSource()}
-    ${whereClause}
-    GROUP BY model
-    ORDER BY request_count DESC
-  `).all(...params) as Raw[];
+  const rows = sumProxyCells(db, `model, ${SUMS}`, 'GROUP BY model HAVING SUM(calls) > 0 ORDER BY total_requests DESC', fromTs, toTs) as Array<RawProxyAgg & { model: string }>;
 
   return rows.map((r) => ({
     model: r.model,
-    request_count: r.request_count,
+    request_count: r.total_requests,
     error_count: r.error_count,
     stream_count: r.stream_count,
     total_tokens_input: r.total_tokens_input,

@@ -1,6 +1,8 @@
 /**
  * getProxyHourlyStats / getProxyHourlyStatsByModel 단위 테스트.
  */
+import { RECOUNT_KINDS } from '../queries/usage/recount-kinds';
+import { drainRecountQueue } from '../queries/usage/recount-queue';
 import { describe, it, expect, beforeEach, afterEach, afterAll } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -78,7 +80,6 @@ describe('getProxyHourlyStats', () => {
 
   it('빈 DB: 0 값 반환', () => {
     db.instance.run('DELETE FROM proxy_requests');
-    db.instance.run('DELETE FROM stats_proxy_hourly');
     const s = getProxyHourlyStats(db.instance);
     expect(s.total_requests).toBe(0);
     expect(s.error_rate).toBe(0);
@@ -121,7 +122,20 @@ describe('getProxyHourlyStatsByModel', () => {
     expect(stats[1].model).toBe('haiku');
     expect(stats[1].request_count).toBe(1);
   });
+
+  it('모델을 모르는 기록은 빈 이름으로 따로 세고, 합은 원본에서 바로 더한 것과 같다 — 비우기 전에도 뒤에도', () => {
+    insertProxy(db, 'n1', { tokens_input: 7, response_time_ms: 0, first_token_ms: 5, cost_usd: 0.1, status_code: 200, error_type: 'overloaded' });
+    db.instance.run("UPDATE proxy_requests SET model = NULL WHERE id = 'n1'");
+    const source = db.instance.query(`SELECT COALESCE(model, '') AS model, COUNT(*) AS request_count, SUM(status_code >= 400 OR error_type IS NOT NULL) AS error_count,
+        SUM(COALESCE(tokens_input, 0)) AS total_tokens_input, ROUND(COALESCE(AVG(response_time_ms), 0), 2) AS avg_response_time_ms, ROUND(SUM(COALESCE(cost_usd, 0)), 6) AS total_cost_usd
+      FROM proxy_requests GROUP BY 1 ORDER BY 1`).all() as Array<Record<string, unknown>>;
+    const read = () => getProxyHourlyStatsByModel(db.instance).sort((a, b) => (a.model < b.model ? -1 : 1));
+    expect(source[0]).toMatchObject({ model: '', request_count: 1, error_count: 1 });
+    expect(read()).toMatchObject(source);
+    drainRecountQueue(db.instance, RECOUNT_KINDS);
+    expect(read()).toMatchObject(source);
+  });
 });
 
 // 임시 폴더 정리 — 파일 끝에 두어 다른 정리(DB 닫기) 뒤에 돈다.
-afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true }); });
+afterAll(() => { rmSync(TEST_DIR, { recursive: true, force: true });});

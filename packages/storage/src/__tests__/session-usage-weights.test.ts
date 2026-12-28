@@ -13,6 +13,8 @@ import { archiveOldData } from '../archive/migrate-to-archive';
 import { createProxyRequest } from '../queries/proxy';
 import { createRequest } from '../queries/request/write';
 import { createSession } from '../queries/session/write';
+import { setMetadata } from '../queries/metadata';
+import { API_CALLS_COVERED_KEY } from '../queries/usage/api-calls';
 import { getSessionUsageWeights, getTopUsageSessions } from '../queries/request/token-usage';
 
 type Usage = [input: number, output: number, cacheCreation: number, cacheRead: number];
@@ -28,7 +30,7 @@ beforeEach(() => {
   for (const id of ['proxy', 'hook', 'both', 'none', 'other']) createSession(db, { id, project_name: 'hub', started_at: 1 });
   proxy('proxy', 1000, [10, 2, 4, 15]);
   proxy('proxy', 1100, [3, 1, 0, 7]);
-  // 같은 응답이 두 행에 찍히면 먼저 저장된 행만, id 없는 옛 행은 같은 usage 를 한 번만 센다. 프롬프트·진행 중 행은 뺀다.
+  // 같은 응답이 두 행에 찍히면 토큰이 가장 큰 행만, id 없는 옛 행은 같은 usage 를 한 번만 센다. 프롬프트·진행 중 행은 뺀다.
   hook('hook', 2000, 'tool', 'msg_1', [7, 0, 0, 0]);
   hook('hook', 1500, 'assistant_response', 'msg_1', [80, 0, 0, 0]);
   hook('hook', 2100, 'tool', null, [5, 5, 1, 1]);
@@ -61,6 +63,8 @@ function proxy(session: string | null, ts: number, [i, o, cc, cr]: Usage): void 
   });
 }
 
+/** 표를 채우기 전으로 — 원본에서 센다(source-calls.ts). */
+const fromSource = (): void => setMetadata(db, API_CALLS_COVERED_KEY, String(Number.MAX_SAFE_INTEGER));
 const IDS = ['proxy', 'hook', 'both', 'none'];
 /** 기록 전체를 한 번 훑는 쪽의 값 — 홈 「비싼 세션」. 무게가 0 인 세션은 거기에 없다. */
 const fromFullScan = (): Map<string, number> => {
@@ -72,7 +76,7 @@ describe('getSessionUsageWeights', () => {
   it('프록시만·훅만·둘 다·둘 다 없는 세션의 값이 전체를 훑은 값과 같다', () => {
     const weights = getSessionUsageWeights(db, IDS);
     expect(weights).toEqual(fromFullScan());
-    expect(weights.get('hook')).toBe(38.4); // 7 + (5 + 5×5 + 1.25 + 0.1) — 겹친 80 과 두 번째 옛 행은 세지 않는다
+    expect(weights.get('hook')).toBe(111.4); // 80 + (5 + 5×5 + 1.25 + 0.1) — 겹친 7 과 두 번째 옛 행은 세지 않는다
     expect(weights.get('both')).toBe(520);
     expect(weights.get('none')).toBe(0);
   });
@@ -94,6 +98,7 @@ describe('getSessionUsageWeights', () => {
   it('여러 세션의 행이 한 보관 파일에 있어도 파일은 한 번만 풀고, 넘기지 않은 세션만 있는 파일은 열지 않는다', () => {
     hook('other', 86_400_000 + 1, 'tool', 'msg_3', [1, 0, 0, 0]);
     archiveOldData(db, { safeArchiveTs: 2 * 86_400_000, store: new FileArchiveStore(getArchiveDir(db)) });
+    fromSource();
     const reads = spyOn(FileArchiveStore.prototype, 'readDay');
     try {
       getSessionUsageWeights(db, ['hook', 'none']);
@@ -104,6 +109,7 @@ describe('getSessionUsageWeights', () => {
   });
 
   it('넘기지 않은 세션의 행은 읽지 않는다', () => {
+    fromSource();
     const read: string[] = [];
     const query = db.query.bind(db);
     db.query = ((sql: string) => {
@@ -117,6 +123,8 @@ describe('getSessionUsageWeights', () => {
 });
 
 describe('091 덮는 색인', () => {
+  beforeEach(fromSource);
+
   /** 실제로 부른 쿼리와 인자 그대로 계획을 본다. */
   function plans(): string {
     const seen: string[] = [];

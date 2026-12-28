@@ -17,6 +17,7 @@
  * @flow server/runtime/maintenance → computeSafeArchiveTs → archiveOldData(db, {safeArchiveTs, store})
  */
 
+import { settleUsage } from '../queries/usage/settle';
 import type { Database, SQLQueryBindings } from 'bun:sqlite';
 import { insertArchiveIndexRows, type ArchiveIndexRow } from './archive-index';
 import type { ArchiveStore } from './archive-store';
@@ -80,6 +81,7 @@ function utcDateStr(ts: number): string {
  * @returns 이주 결과 카운트
  */
 export function archiveOldData(db: Database, opts: ArchiveOptions): ArchiveResult {
+  settleUsage(db); // 옮긴 행은 다시 세지 않는다(094 삭제 트리거)
   const batchSize = opts.batchSize ?? 500;
   const result: ArchiveResult = { archived: 0, skippedRoundtripMismatch: 0, byTable: {} };
   for (const spec of SPECS) {

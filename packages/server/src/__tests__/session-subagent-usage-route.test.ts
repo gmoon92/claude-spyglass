@@ -19,9 +19,9 @@ beforeAll(() => {
   d.run("INSERT INTO sessions (id, project_name, started_at) VALUES ('s1', 'demo', 1000), ('empty', 'demo', 1000)");
   d.run(`INSERT INTO requests (id, session_id, timestamp, type, tool_name, tool_detail, tool_use_id, turn_id, event_type)
          VALUES ('ra', 's1', 2000, 'tool_call', 'Agent', 'Explore', 'tuA', 'T1', 'tool')`);
-  d.run(`INSERT INTO requests (id, session_id, timestamp, type, agent_id, agent_type, tool_name, parent_tool_use_id, turn_id, api_request_id)
-         VALUES ('r1', 's1', 2100, 'tool_call', 'a1', 'Explore', 'Read', 'tuA', 'T1', 'm1'),
-                ('r2', 's1', 2200, 'tool_call', 'a2', 'Plan', 'Read', NULL, 'T2', NULL)`);
+  d.run(`INSERT INTO requests (id, session_id, timestamp, type, agent_id, agent_type, tool_name, parent_tool_use_id, turn_id, api_request_id, event_type)
+         VALUES ('r1', 's1', 2100, 'tool_call', 'a1', 'Explore', 'Read', 'tuA', 'T1', 'm1', 'tool'),
+                ('r2', 's1', 2200, 'tool_call', 'a2', 'Plan', 'Read', NULL, 'T2', NULL, 'tool')`);
   d.run(`INSERT INTO proxy_requests (id, timestamp, method, path, model, tokens_input, tokens_output,
            cache_creation_tokens, cache_read_tokens, api_request_id, session_id)
          VALUES ('p1', 2100, 'POST', '/v1/messages', 'claude-haiku-5-5', 100, 10, 0, 900, 'm1', 's1')`);

@@ -66,7 +66,7 @@ export function getSessionSummaryCore(db: Database, sessionId: string): SessionS
     )`).get(sessionId) as { t: number | null };
 
   const byModel = db.transaction(() => {
-    const cells = usageCells(db);
+    const cells = usageCells(db, { sessionId });
     return db.query(`
       SELECT model, SUM(calls) AS requests, SUM(errors) AS errors,
              SUM(tokens_input) AS ti, SUM(tokens_output) AS t_out,
@@ -154,7 +154,7 @@ export interface SessionWindowActivity {
 export function getSessionWindowActivity(db: Database, sessionId: string, fromTs: number, toTs: number): SessionWindowActivity {
   const fromHour = Math.floor(fromTs / 3_600_000) * 3_600_000;
   const t = db.transaction(() => {
-    const cells = usageCells(db);
+    const cells = usageCells(db, { fromTs, toTs, sessionId });
     return db.query(`
       SELECT COALESCE(SUM(calls),0) AS requests, COALESCE(SUM(tokens_input),0) AS ti,
              COALESCE(SUM(tokens_output),0) AS t_out, COALESCE(SUM(cache_creation_tokens),0) AS tcc,

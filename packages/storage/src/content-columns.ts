@@ -123,8 +123,6 @@ const ID_COLUMNS = [
   'stats_hourly.model', 'stats_hourly.type', 'stats_hourly.event_type',
   'stats_meta_usage_hourly.session_id', 'stats_meta_usage_hourly.kind', 'stats_meta_usage_hourly.name',
   'stats_meta_usage_hourly.project_name',
-  'stats_proxy_hourly.model',
-  'stats_session_hourly.session_id', 'stats_session_hourly.model', 'stats_session_hourly.project_name',
   'system_prompts.hash', 'system_prompts.content_algo',
   'tool_calls.id', 'tool_calls.session_id', 'tool_calls.event_type', 'tool_calls.tool_name', // Migration 092
   'tool_calls.tool_detail', 'tool_calls.tokens_confidence', 'tool_calls.api_request_id',
