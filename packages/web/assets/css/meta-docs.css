@@ -741,6 +741,13 @@
   overflow: hidden;
 }
 
+/* 좁은 창: 왼쪽 패널이 위, 내용이 아래 한 칸(layout.css 768px) — 칸 지정을 풀지 않으면 옆에 둘째 열이 생겨 180px 줄에 갇힌다. */
+@media (max-width: 768px) {
+  .meta-docs-root { grid-column: 1; grid-row: 2; }
+  body[data-app-mode="metadocs"] .left-panel { display: flex; flex-direction: column; overflow-y: auto; }
+  body[data-app-mode="metadocs"] .left-panel > * { flex: none; }
+}
+
 /* 앱 모드별 가시성 — browse 기본 */
 body[data-app-mode="browse"] .meta-docs-root { display: none; }
 body[data-app-mode="metadocs"] .right-panel { display: none; }
