@@ -44,4 +44,7 @@ for f in dist/desktop/spyglass-app-"$V"-*.zip dist/desktop/spyglass-app-"$V"-*.d
   (cd "$OUT" && shasum -a 256 "$(basename "$f")" > "$(basename "$f").sha256")
 done
 
+# 3) 만든 서버를 켜 본다 — 실패하면 여기서 멈춰 업로드하지 않는다
+bun scripts/smoke-release.ts "$V"
+
 echo "[assets] $V →"; ls -1 "$OUT"
