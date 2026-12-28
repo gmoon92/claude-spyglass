@@ -4,6 +4,7 @@
  * 예전에는 다른 화면에 다녀올 때마다 카드가 모두 빈 자리로 돌아가 서버가 답할 때까지(많이 쓴 날 수 초) 기다렸다.
  * 단정: 다시 연 홈은 답이 하나도 오지 않아도 카드마다 지난 값을 그린다. 고른 기간이 다르면 앞 기간의 값을 보이지 않는다.
  *   다시 읽기가 실패해도 보던 값이 남고, 새 값이 오면 바뀐다.
+ *   기간을 바꾸고 오래 기다리면 누른 단추에 점이 보인다 (5.3.5).
  *   처음 여는 홈과 기간을 바꾼 홈도 틀(칸·줄 이름·줄 수)은 값이 온 뒤와 같다 (5.3.4).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { HomeLayout } from '../HomeLayout';
+import { LATE_AFTER_MS } from '../../lib/use-late';
 import { useAppStore } from '../../stores/app-store';
 import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 
@@ -137,6 +139,48 @@ describe('홈을 다시 열기', () => {
     useAppStore.setState({ activeRange: { type: 'preset', value: '30d' } as never });
     await open();
     expect(shown()).toEqual({ ...VALUES(1), model: null, expensive: null, topRequest: null });
+  });
+});
+
+describe('기간을 바꾸고 기다릴 때', () => {
+  const pick = (value: string) => act(async () => { useAppStore.setState({ activeRange: { type: 'preset', value } as never }); });
+  const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const signs = () => ({
+    dot: container.querySelector('.home-period')!.hasAttribute('data-late'),
+    busy: container.querySelector('[data-home-ledger]')!.getAttribute('aria-busy') === 'true',
+  });
+  const ON = { dot: true, busy: true };
+  const OFF = { dot: false, busy: false };
+
+  it('0.3초가 지나도 답이 없으면 표시하고, 답이 오면 지운다', async () => {
+    await open();
+    server = 'silent';
+    await pick('30d');
+    await wait(LATE_AFTER_MS - 150);
+    expect(signs()).toEqual(OFF);
+    await wait(250);
+    expect(signs()).toEqual(ON);
+    expect(shown().model).toBe('model-1');
+    server = 'ok';
+    n = 2;
+    await act(async () => { useSSEStore.getState().markResync(); }); // 같은 기간을 다시 읽어 이번에는 답이 온다
+    await settle();
+    expect(signs()).toEqual(OFF);
+    expect(shown().model).toBe('model-2');
+    await wait(LATE_AFTER_MS + 100);
+    expect(signs()).toEqual(OFF);
+  });
+
+  it('읽지 못했거나 그 기간의 지난 값이 있으면 기다린다고 하지 않는다', async () => {
+    await open();
+    server = 'down';
+    await pick('30d');
+    await wait(LATE_AFTER_MS + 100);
+    expect(signs()).toEqual(OFF);
+    server = 'silent';
+    await pick('7d');
+    await wait(LATE_AFTER_MS + 100);
+    expect(signs()).toEqual(OFF);
   });
 });
 

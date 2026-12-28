@@ -34,7 +34,8 @@ function useNowMinute(): number {
   return now;
 }
 
-export function HomeHeading(): ReactElement {
+/** late — 누른 기간의 값을 오래 기다리는 중. 누른 단추에 점을 보인다(단추 여백 안이라 폭은 그대로). */
+export function HomeHeading({ late = false }: { late?: boolean }): ReactElement {
   const { t, i18n } = useTranslation();
   const activeRange = useAppStore((s) => s.activeRange);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
@@ -74,7 +75,7 @@ export function HomeHeading(): ReactElement {
       </div>
       <div className="home-heading-tools">
         {/* 이 브라우저에서 처음 열 때만 — 어떤 단추가 있을지 알 때까지 자리만 두고 보이지 않는다(보였다가 사라지면 줄이 움직인다). */}
-        <div className="home-period" {...(retentionPending ? { 'data-pending': '' } : {})} role="group" aria-label={t('ui:home-period.aria')} data-tip={t('ui:home-period.tip')}>
+        <div className="home-period" {...(retentionPending ? { 'data-pending': '' } : {})} {...(late ? { 'data-late': '' } : {})} role="group" aria-label={t('ui:home-period.aria')} data-tip={t('ui:home-period.tip')}>
           {HOME_PERIODS.filter((v) => !presetCoversRetention(v, retention?.days)).map((v) => (
             <button
               key={v}

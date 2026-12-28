@@ -481,6 +481,20 @@ button.pulse-row:focus-visible, a.pulse-row:focus-visible { outline: 2px solid v
 .home-period > * + * { border-left: 1px solid var(--card-border); }
 .home-period-btn[aria-pressed="true"],
 .home-period-custom.is-active .ds-dropdown-trigger { background: var(--surface); color: var(--text-1); font-weight: var(--weight-strong); }
+/* 누른 기간의 답을 기다리는 중 — 단추의 오른쪽 여백(10px) 안에 띄워 글자와 폭이 움직이지 않는다. */
+.home-period-btn,
+.home-period-custom .ds-dropdown-trigger { position: relative; }
+.home-period[data-late] .home-period-btn[aria-pressed="true"]::after,
+.home-period[data-late] .home-period-custom.is-active .ds-dropdown-trigger::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 .home-period-btn:hover,
 .home-period-custom .ds-dropdown-trigger:hover { color: var(--text-1); }
 .home-period-btn:focus-visible,

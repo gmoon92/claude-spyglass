@@ -26,6 +26,8 @@ import { useAppStore } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
 import { useRetention } from '../lib/retention';
 import { useLastReady } from '../lib/use-last-ready';
+import { useLate } from '../lib/use-late';
+import { rangeKey } from './compute-range';
 import { usageTodayView, useUsageToday } from '../lib/usage-insights-api';
 import { useStatus } from '../lib/status-api';
 import { fmtToken } from '../lib/formatters';
@@ -119,6 +121,11 @@ export function HomeLayout(): ReactElement {
   const models = useLastReady(home.modelUsageReady, { rows: home.modelUsage, ready: home.modelUsageReady, periodLabel, view: homeViews.modelUsage(activeRange) });
   const expensive = useLastReady(topSessions.data !== undefined, { top: topSessions.data, periodLabel, view: topSessionsView(activeRange) });
   const topRequests = useLastReady(home.topRequests !== undefined, { rows: home.topRequests, periodLabel, view: homeViews.topRequests(activeRange) });
+  // 앞 기간의 값을 둔 채 0.3초 넘게 기다리면 누른 단추에 점을 보인다. 지난 값이 없는 카드는 스켈레톤이 대신 말하고,
+  //   접힌 「자세히」의 표는 보이지 않으므로 기다림으로 치지 않는다.
+  const ledgerHeld = models.view !== homeViews.modelUsage(activeRange) || expensive.view !== topSessionsView(activeRange);
+  const detailHeld = homeDetailOpen && topRequests.view !== homeViews.topRequests(activeRange);
+  const late = useLate(!showSetup && (ledgerHeld || detailHeld) ? rangeKey(activeRange) : null);
   // 제목을 찾는 목록도 기간이 바뀌면 잠깐 빈다 — 새 목록이 올 때까지 앞 목록에서 찾는다.
   const titleSessions = useLastReady(!sessionsLoading, sessions);
   // 접힘 머리의 요약은 셋이 다 온 뒤 한꺼번에 — 하나씩 끼어들며 옆 값을 밀지 않게.
@@ -127,7 +134,7 @@ export function HomeLayout(): ReactElement {
   return (
     <main className={showSetup ? 'right-panel right-panel--setup' : 'right-panel'} data-testid="home-main" tabIndex={-1}>
       {/* 화면 머리 — 「홈」·지금 날짜와 시각·기간 단추(B3·H12). 시작하기 상태에서도 화면 이름은 「홈」. */}
-      <HomeHeading />
+      <HomeHeading late={late} />
       {showSetup ? <GettingStarted view={setup} onGo={(path) => navigate(path)} /> : null}
       {firstRecord.visible && !showSetup ? <FirstRecordNotice onClose={firstRecord.dismiss} /> : null}
       {/* 홈 1차 자리(5.0.0 홈 v4 D1·H-1) — 사용량 카드(평소 대비·14일 막대)와 지금 볼 것(활동 중·막힌 곳·손볼 문서).
@@ -154,14 +161,14 @@ export function HomeLayout(): ReactElement {
       )}
       {/* 2차 자리 — 기간 단추를 따르는 카드(B1). 모델별 사용량이 예전 「자세히」 모델 도넛을 대신한다(K4). */}
       {showSetup ? null : (
-        <section className="home-ledger" data-home-ledger>
+        <section className="home-ledger" data-home-ledger aria-busy={(late && ledgerHeld) || undefined}>
           <ModelUsageBars rows={models.rows} periodLabel={models.periodLabel} asOf={<AsOf view={models.view} />} loading={!models.ready} />
           <ExpensiveSessions top={expensive.top} sessions={titleSessions} titlesLoading={sessionsLoading} periodLabel={expensive.periodLabel} asOf={<AsOf view={expensive.view} />} onOpenSession={openSessionLargestTurn} onRetry={topSessions.reload} />
         </section>
       )}
       {/* 「자세히」(#chartSection 홈 모드) — 접힘 머리에 원 토큰·캐시 적중률(오늘)·P95(최근 30분) 요약, 펼치면 세 칸.
           원 토큰·캐시 적중률이 홈에서 보이는 곳은 여기뿐(D3). */}
-      <div className={`view-section card card--compact${homeDetailOpen ? '' : ' chart-collapsed'}`} id="chartSection">
+      <div className={`view-section card card--compact${homeDetailOpen ? '' : ' chart-collapsed'}`} id="chartSection" aria-busy={(late && detailHeld) || undefined}>
         <div className="view-section-header">
           <div className="chart-default-meta">
             <button
