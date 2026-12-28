@@ -14,7 +14,7 @@
 //   데이터 contract)에 존재하지 않는 신규 UI 타입이다. 도메인 타입 재선언이 아니므로 여기서 선언한다.
 
 import { create } from 'zustand';
-import { presetCoversRetention } from '../lib/retention';
+import { presetCoversRetention, presetExceedsRetention, useRetention } from '../lib/retention';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 // 도넛 모드 SSoT 는 lib/chart-mode(universal leaf, architecture.md §1.3) — store→lib 는 정방향.
 import { chartModeToDonutMode, DONUT_MODES, type DonutMode, type ChartMode } from '../lib/chart-mode';
@@ -116,7 +116,7 @@ export interface AppStoreState {
   setFeedFilterBar: (b: unknown) => void;
   setDetailFilterBar: (b: unknown) => void;
   setActiveRange: (r: ActiveRange) => void;
-  /** 저장된 선택이 보관 기간을 덮는 고정 선택지면 '보관 기간 전체' 로 바꾼다(같은 범위, C5). App RetentionRangeSync 가 부른다. */
+  /** 저장된 선택이 보관 기간보다 긴 고정 선택지면 '보관 기간 전체' 로 바꾼다(C5). App RetentionRangeSync 가 부른다. */
   fitRangeToRetention: (retentionDays: number) => void;
   setFeedFilter: (f: string) => void;
   setDetailFilter: (f: string) => void;
@@ -253,7 +253,7 @@ export const useAppStore = create<AppStoreState>()(persist((set) => ({
   setActiveRange: (r) => set({ activeRange: r }),
   // 원천을 바꿔 기간 메뉴·문서 건강 요약 줄 등 기간 이름을 만드는 모든 곳이 같은 값을 읽게 한다(표시만 바꾸면 화면마다 어긋남).
   fitRangeToRetention: (days) => set((s) => (
-    s.activeRange?.type === 'preset' && presetCoversRetention(s.activeRange.value, days) ? { activeRange: { type: 'preset', value: 'all' } } : s
+    s.activeRange?.type === 'preset' && presetExceedsRetention(s.activeRange.value, days) ? { activeRange: { type: 'preset', value: 'all' } } : s
   )),
 
   // ── filter/search (P2-08) — in-memory only. partialize 비대상이라 localStorage 미기록(휘발). ──
@@ -281,3 +281,15 @@ export const useAppStore = create<AppStoreState>()(persist((set) => ({
   // 미지원/위반 데이터는 getItem 단계에서 null 처리되어 여기 도달하지 않는다(default 폴백).
   migrate: (persisted): PersistedSlice => persisted as PersistedSlice,
 }));
+
+const ALL_RANGE: ActiveRange = { type: 'preset', value: 'all' };
+
+/**
+ * 홈 밖 화면(문서 화면)이 읽는 기간. 보관 기간을 덮는 고정 선택지(홈의 「30일」)는 그 화면의 메뉴에 없고 같은 범위라
+ * '보관 기간 전체' 로 읽는다. 저장값은 그대로 둔다 — 홈은 고른 「30일」 을 계속 보인다.
+ */
+export function useFittedRange(): ActiveRange {
+  const range = useAppStore((s) => s.activeRange);
+  const days = useRetention()?.days;
+  return range?.type === 'preset' && presetCoversRetention(range.value, days) ? ALL_RANGE : range;
+}

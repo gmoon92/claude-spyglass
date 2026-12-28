@@ -8,7 +8,7 @@
  * 사용자 지정 구간과 전체(null)는 이름이 없어 일수로 적는다(fallbackKey, count·days 둘 다 넘김).
  */
 import { useTranslation } from 'react-i18next';
-import { useAppStore, type ActiveRange } from '../../stores/app-store';
+import { useFittedRange, type ActiveRange } from '../../stores/app-store';
 import { rangeLabel } from '../../components/DateRangeDropdown';
 import { useRetention } from '../../lib/retention';
 
@@ -22,7 +22,7 @@ export function docsHealthPeriodLabel(range: ActiveRange, days: number, t: TFunc
 /** 컴포넌트용 — 지금 고른 기간으로 이름을 만든다. */
 export function useDocsHealthPeriodLabel(days: number, fallbackKey: string): string {
   const { t } = useTranslation();
-  const range = useAppStore((s) => s.activeRange);
+  const range = useFittedRange();
   const retention = useRetention();
   return docsHealthPeriodLabel(range, days, t as TFunc, fallbackKey, retention?.days);
 }

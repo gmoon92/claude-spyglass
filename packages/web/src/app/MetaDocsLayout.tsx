@@ -71,7 +71,7 @@ import {
   type SortDir as ToolSortDir,
 } from '../features/dashboard/tool-stats-sort';
 import { MetaProjectList, type MetaCounts } from '../features/browse/Sidebar';
-import { useAppStore } from '../stores/app-store';
+import { useAppStore, useFittedRange } from '../stores/app-store';
 import type { PresetValue } from '../stores/app-store';
 import { useSSEStore } from '../stores/sse-store';
 import { useProjects } from './browse/use-projects';
@@ -182,7 +182,7 @@ export function MetaDocsLayout(): ReactElement {
   // 날짜 필터 SSoT — browse 차트 헤더와 동일 app-store.activeRange(persist cs.dateRange) 공유.
   //   과거 vanilla(6341d2b)는 글로벌 #dateFilter 를 메타 모드에서도 노출(meta-tabs-actions 슬롯)했으나
   //   React 이식에서 슬롯이 빈 채로 남아 누락 — 카탈로그/도구 통계가 같은 기간 분모를 쓰도록 복원한다.
-  const activeRange = useAppStore((s) => s.activeRange);
+  const activeRange = useFittedRange();
   const setActiveRange = useAppStore((s) => s.setActiveRange);
 
   // SSE 라이브 피드(head=최신) — 새 도구 호출 도착 신호. 카탈로그/랭킹 라이브 재집계 트리거로만 사용.

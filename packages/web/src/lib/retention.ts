@@ -82,11 +82,20 @@ const PRESET_DAYS: Readonly<Record<string, number>> = { '7d': 7, '30d': 30 };
 
 /**
  * 고정 기간 선택지가 보관 기간을 덮나 — 길이가 보관 일수 이상이면 '보관 기간 전체' 와 같은 범위다(5.1 C5, 검증 판정 F12).
- * 보관 일수를 모르면(읽기 전·옛 서버) false. 기간 메뉴(숨김)와 저장된 선택 맞추기(app-store fitRangeToRetention)가 같이 쓴다.
+ * 보관 일수를 모르면(읽기 전·옛 서버) false. 기간 메뉴(숨김)와 홈 밖 화면의 읽기(app-store useFittedRange)가 같이 쓴다.
  */
 export function presetCoversRetention(preset: string, retentionDays: number | null | undefined): boolean {
   const d = PRESET_DAYS[preset];
   return retentionDays != null && d !== undefined && d >= retentionDays;
+}
+
+/**
+ * 고정 기간 선택지가 보관 기간보다 긴가 — 홈 단추(숨김)와 저장된 선택 맞추기(app-store fitRangeToRetention)가 쓴다.
+ * 홈의 모델별 사용량·비싼 세션은 지난 합계까지 세므로 보관 일수와 같은 선택지('최근 30일')는 '전체' 와 다르다.
+ */
+export function presetExceedsRetention(preset: string, retentionDays: number | null | undefined): boolean {
+  const d = PRESET_DAYS[preset];
+  return retentionDays != null && d !== undefined && d > retentionDays;
 }
 
 /** 테스트 전용 — 모듈 캐시 초기화. */

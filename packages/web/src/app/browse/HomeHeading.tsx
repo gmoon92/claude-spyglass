@@ -6,7 +6,7 @@
  *  - 기간 단추 오늘 · 7일 · 30일 · 전체 · 직접 지정(H12). 모델별 사용량·비싼 세션·토큰 많이 쓴 요청 세 카드만 따른다(B1).
  *    기간은 store activeRange 하나(브라우저에 기억 — persist cs.dateRange, 새 설정 키 없음 D2).
  *  - 「전체」 — 모델별 사용량·비싼 세션은 정리 뒤 남은 합계까지, 토큰 많이 쓴 요청은 원본이 남은 기간만 센다(범위는 카드 머리가 적는다).
- *    보관 일수보다 긴 고정 기간은 숨긴다(5.1 C5 — 드롭다운과 같은 규칙 presetCoversRetention).
+ *    보관 일수보다 긴 고정 기간만 숨긴다(presetExceedsRetention). 같은 것(보관 30일의 「30일」)은 「전체」 와 값이 달라 둔다.
  *  - 「직접 지정」 은 날짜 두 칸만 있는 드롭다운(DateRangeDropdown showPresets=false). 메뉴는 fixed 로 트리거 아래·창 안
  *    (useFloatingMenuPosition — 조상 overflow 에 잘리지 않게). 바깥을 누르면 닫는다. 예전 「자세히」 머리의 기간 선택을 옮겼다.
  *  - 주간 요약 단추는 두지 않는다(H23). 언어 단추는 머리 오른쪽 끝(예전 「자세히」 머리에서 옮김).
@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { DateRangeDropdown, rangeLabel } from '../../components/DateRangeDropdown';
 import { LangSwitcher } from '../../components/LangSwitcher';
 import { useFloatingMenuPosition } from '../../components/use-floating-menu-position';
-import { presetCoversRetention, useRetentionState } from '../../lib/retention';
+import { presetExceedsRetention, useRetentionState } from '../../lib/retention';
 import { useAppStore, type PresetValue } from '../../stores/app-store';
 
 /** 머리 기간 단추 — 시안 periodButtons 순서. 직접 지정은 따로. */
@@ -77,7 +77,7 @@ export function HomeHeading({ late = false }: { late?: boolean }): ReactElement 
       <div className="home-heading-tools">
         {/* 이 브라우저에서 처음 열 때만 — 어떤 단추가 있을지 알 때까지 자리만 두고 보이지 않는다(보였다가 사라지면 줄이 움직인다). */}
         <div className="home-period" {...(retentionPending ? { 'data-pending': '' } : {})} {...(late ? { 'data-late': '' } : {})} role="group" aria-label={t('ui:home-period.aria')} data-tip={t('ui:home-period.tip')}>
-          {HOME_PERIODS.filter((v) => !presetCoversRetention(v, retention?.days)).map((v) => (
+          {HOME_PERIODS.filter((v) => !presetExceedsRetention(v, retention?.days)).map((v) => (
             <button
               key={v}
               type="button"

@@ -4,8 +4,9 @@
  * 배경: 보관이 30일이면 '최근 30일' 과 '보관 기간 전체(30일)' 가 같은 범위인데 둘 다 보였다.
  * 지키는 것: 고정 선택지 가운데 길이가 보관 일수 이상인 것은 숨긴다. 보관이 365일이면 둘 다 남는다.
  *   보관 일수를 아직 모르면(읽기 전·옛 서버) 숨기지 않는다. 새 설정 키 없음 — 일수는 GET /api/settings/retention.
- *   전에 골라 저장된(cs.dateRange) 숨긴 선택지는 보관 일수를 안 순간 원천(app-store activeRange)을 '보관 기간 전체' 로 한 번 바꾼다
- *   — 기간 메뉴와 문서 건강 요약 줄 등 기간 이름을 만드는 곳이 모두 같은 값을 읽는다(C5 수정 1).
+ *   홈 단추는 보관 일수보다 긴 것만 숨긴다 — 홈의 두 카드는 지난 합계까지 세어 '최근 30일' 과 '전체' 가 다르다.
+ *   저장된(cs.dateRange) 보관 일수보다 긴 선택지는 '보관 기간 전체' 로 바꾸고, 보관 일수와 같은 것은 저장값을 두고
+ *   홈 밖 화면만 '보관 기간 전체' 로 읽는다 — 그 화면의 기간 메뉴와 문서 건강 요약 줄이 같은 값을 읽는다(C5 수정 1).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
@@ -15,7 +16,7 @@ import { DateRangeDropdown, rangeLabel, visiblePresets } from '../DateRangeDropd
 import { loadRetention, resetRetentionForTests } from '../../lib/retention';
 import { RetentionRangeSync } from '../../app/App';
 import { HomeHeading } from '../../app/browse/HomeHeading';
-import { useAppStore } from '../../stores/app-store';
+import { useAppStore, useFittedRange, type ActiveRange } from '../../stores/app-store';
 import { docsHealthPeriodLabel } from '../../features/docs-health/period-label';
 import { ensureDom } from '../../test-support/ensure-dom';
 
@@ -45,18 +46,19 @@ describe('기간 선택 — 보관 기간과 겹치는 고정 선택지 (C5)', (
     expect(optionValues(html)).toEqual(['1h', 'today', 'yesterday', '7d', '30d', 'all']);
   });
 
-  /** 저장된 '30d' 를 가진 채 앱이 뜨고 보관 일수를 읽는다 — 기간 메뉴·문서 건강 요약 줄이 읽는 이름을 돌려준다. */
+  /** 저장된 '30d' 를 가진 채 앱이 뜨고 보관 일수를 읽는다 — 문서 화면의 기간 메뉴·문서 건강 요약 줄이 읽는 이름을 돌려준다. */
   async function savedThirtyDays(days: number): Promise<{ menu: string; docs: string; stored: string | null }> {
     useAppStore.getState().setActiveRange({ type: 'preset', value: '30d' });
     const fake = (async () => new Response(JSON.stringify({ success: true, data: { days, summaryDays: 365 } }), { status: 200 })) as unknown as typeof fetch;
     const host = document.createElement('div');
     const root = createRoot(host);
     globalThis.fetch = fake;
-    await act(async () => { root.render(createElement(RetentionRangeSync)); });
+    let range: ActiveRange = null;
+    const OtherScreen = (): null => { range = useFittedRange(); return null; };
+    await act(async () => { root.render(<><RetentionRangeSync /><OtherScreen /></>); });
     for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
     act(() => root.unmount());
     const t = (k: string) => k;
-    const range = useAppStore.getState().activeRange;
     return {
       menu: renderToStaticMarkup(<DateRangeDropdown activeRange={range} />).match(/ds-dropdown-trigger-label">([^<]+)</)![1],
       docs: docsHealthPeriodLabel(range, days, t, 'fallback'),
@@ -64,12 +66,19 @@ describe('기간 선택 — 보관 기간과 겹치는 고정 선택지 (C5)', (
     };
   }
 
-  it('보관 30일 + 저장된 최근 30일 → 원천이 보관 기간 전체로 바뀌어 메뉴와 문서 건강 요약 줄이 같은 선택을 말한다', async () => {
-    const { menu, docs, stored } = await savedThirtyDays(30);
+  it('보관 7일 + 저장된 최근 30일 → 원천이 보관 기간 전체로 바뀐다', async () => {
+    const { menu, stored } = await savedThirtyDays(7);
     expect(useAppStore.getState().activeRange).toEqual({ type: 'preset', value: 'all' });
     expect(menu).toBe('ui:main.date-filter.all.label-days');
-    expect(docs).toBe('ui:main.date-filter.all.label');
     expect(JSON.parse(stored!).value).toBe('all');
+  });
+
+  it('보관 30일 + 저장된 최근 30일 → 저장값은 남고, 문서 화면의 메뉴와 문서 건강 요약 줄은 보관 기간 전체를 말한다', async () => {
+    const { menu, docs, stored } = await savedThirtyDays(30);
+    expect(useAppStore.getState().activeRange).toEqual({ type: 'preset', value: '30d' });
+    expect(menu).toBe('ui:main.date-filter.all.label-days');
+    expect(docs).toBe('ui:main.date-filter.all.label');
+    expect(JSON.parse(stored!).value).toBe('30d');
   });
 
   it('보관 365일 + 저장된 최근 30일 → 그대로 최근 30일', async () => {
@@ -96,8 +105,16 @@ describe('기간 선택 — 보관 기간과 겹치는 고정 선택지 (C5)', (
   }
   const never = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
 
-  it('지난번 보관 일수를 기억해, 새로고침 뒤 답이 오기 전에도 「30일」 단추를 보였다 지우지 않는다', async () => {
+  it('홈: 보관 30일이면 「30일」 단추가 남고, 저장된 30일이 눌린 채로 보인다', async () => {
     localStorage.setItem('spyglass:retention', JSON.stringify({ days: 30, summaryDays: 365 }));
+    useAppStore.getState().setActiveRange({ type: 'preset', value: '30d' });
+    const close = await openHome(never);
+    expect(thirty()!.getAttribute('aria-pressed')).toBe('true');
+    close();
+  });
+
+  it('지난번 보관 일수를 기억해, 새로고침 뒤 답이 오기 전에도 「30일」 단추를 보였다 지우지 않는다', async () => {
+    localStorage.setItem('spyglass:retention', JSON.stringify({ days: 7, summaryDays: 365 }));
     const close = await openHome(never);
     expect(thirty()).toBeNull();
     expect(document.querySelector('.home-period')!.hasAttribute('data-pending')).toBe(false);
@@ -108,7 +125,7 @@ describe('기간 선택 — 보관 기간과 겹치는 고정 선택지 (C5)', (
     let answer: (r: Response) => void = () => {};
     const close = await openHome((() => new Promise<Response>((res) => { answer = res; })) as unknown as typeof fetch);
     expect(document.querySelector('.home-period')!.hasAttribute('data-pending')).toBe(true);
-    await act(async () => { answer(new Response(JSON.stringify({ success: true, data: { days: 30, summaryDays: 365 } }), { status: 200 })); });
+    await act(async () => { answer(new Response(JSON.stringify({ success: true, data: { days: 7, summaryDays: 365 } }), { status: 200 })); });
     for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); });
     expect(document.querySelector('.home-period')!.hasAttribute('data-pending')).toBe(false);
     expect(thirty()).toBeNull();
