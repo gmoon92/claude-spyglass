@@ -50,9 +50,9 @@ export interface DateRangeDropdownProps {
   activeRange: ActiveRange;
   /** 메뉴 열림 여부(명령형 상호작용은 후속 hooks; 본 컴포넌트는 표현만). 기본 닫힘(hidden). */
   open?: boolean;
-  /** 트리거 id(aria-controls 연결). 기본 'cs-date-range-trigger'. */
+  /** 트리거 id(aria-labelledby 연결). 화면이 함께 남아 있으므로 화면마다 다르게 준다. 기본 'cs-date-range-trigger'. */
   triggerId?: string;
-  /** 메뉴 id. 기본 'cs-date-range-menu'. */
+  /** 메뉴 id(aria-controls 연결). 화면마다 다르게 준다. 기본 'cs-date-range-menu'. */
   menuId?: string;
   /** 프리셋 선택 통지. 호출처가 setActiveRange({type:'preset',value}) 로 스토어 갱신. */
   onSelectPreset?: (value: PresetValue) => void;
@@ -159,7 +159,7 @@ export function DateRangeDropdown({
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open ? 'true' : 'false'}
-        aria-controls={listboxId}
+        aria-controls={showPresets ? listboxId : menuId}
         aria-label={t('ui:main.date-filter.trigger-aria')}
         {...(isCustom ? {} : { title: t(`ui:main.date-filter.${selected ?? 'all'}.title`) })}
       >

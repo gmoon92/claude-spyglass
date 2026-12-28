@@ -189,7 +189,7 @@ export function SessionsLayout(): ReactElement {
               {/* 상세는 세션 단위 값이라 기간 선택이 없다(detail-filter-scope). */}
               <ChartActions collapsed={chartCollapsed} onToggle={toggleChart} />
             </div>
-            <div className="charts-inner">
+            <div className="charts-inner" id="sessionChartBody">
               <TimelineChart
                 dataByKind={dataByKind}
                 donutMode={donutMode}

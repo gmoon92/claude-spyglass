@@ -103,6 +103,8 @@ export function HomeHeading({ late = false }: { late?: boolean }): ReactElement 
             }}
           >
             <DateRangeDropdown
+              triggerId="home-date-range-trigger"
+              menuId="home-date-range-menu"
               activeRange={activeRange}
               open={customOpen}
               triggerRef={triggerRef}

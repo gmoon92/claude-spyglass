@@ -176,7 +176,7 @@ export function HomeLayout(): ReactElement {
               className="home-detail-toggle"
               data-home-detail-toggle
               aria-expanded={homeDetailOpen}
-              aria-controls="chartSection"
+              aria-controls="homeDetailBody"
               onClick={toggleDetail}
             >
               {/* 시안: 접힘은 왼쪽 ⌄, 펼침은 ⌃(H2). 오른쪽 접기 단추는 세션 상세에서만 보인다. */}
@@ -197,7 +197,7 @@ export function HomeLayout(): ReactElement {
             </button>
           </div>
         </div>
-        <div className="charts-inner home-detail-body">
+        <div className="charts-inner home-detail-body" id="homeDetailBody">
           <HomeDetail
             recent={home.recent}
             todayTokens={home.todayTokens}

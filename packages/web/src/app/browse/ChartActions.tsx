@@ -31,7 +31,7 @@ export function ChartActions({ collapsed, onToggle }: ChartActionsProps): ReactE
         data-tip={t('ui:html.chart-section.toggle-title')}
         aria-label={t('ui:html.chart-section.toggle-aria')}
         aria-expanded={!collapsed}
-        aria-controls="chartSection"
+        aria-controls="sessionChartBody"
         onClick={onToggle}
       >
         <svg className="ds-chevron" data-dir={collapsed ? 'up' : 'down'} aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">

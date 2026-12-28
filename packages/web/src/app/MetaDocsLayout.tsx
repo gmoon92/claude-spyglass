@@ -645,6 +645,8 @@ export function MetaDocsLayout(): ReactElement {
               }}
             >
               <DateRangeDropdown
+                triggerId="docs-date-range-trigger"
+                menuId="docs-date-range-menu"
                 activeRange={activeRange}
                 open={dateOpen}
                 triggerRef={dateTriggerRef}
