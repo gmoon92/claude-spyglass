@@ -31,7 +31,8 @@ import { turnsView } from './use-session-detail';
 import { Skeleton } from '../../components/Skeleton';
 import { SubagentRunsContext } from './use-subagent-runs';
 import { FlowHead } from './FlowHead';
-import { TurnList } from './TurnList';
+import { TurnList, listedTurns } from './TurnList';
+import { useFilledTurns } from './use-filled-turns';
 import { FlowTools, PrologueLine } from './FlowTools';
 import { SystemReminderChip } from './SystemReminderChip';
 import { installChipDelegation, type ChipJumpRefs } from './chip-jump';
@@ -79,6 +80,8 @@ interface FlowPaneProps {
   onShowLatestTurn?: () => void;
   /** 칩 점프 탐색 ref 스코프(DetailView 제공) — 전역 DOM 조회 대체. */
   chipRefs: ChipJumpRefs;
+  /** 다른 탭에 다녀오기 전에 이 목록에서 보이던 턴(use-tab-scroll). */
+  seenTurns?: () => readonly string[];
 }
 
 /** 턴은 왔는데 행에 붙는 표시(실패·놓침·서브에이전트 사용량)가 아직이면 이만큼까지만 기다린다. */
@@ -139,6 +142,7 @@ export function FlowPane({
   newTurns = 0,
   onShowLatestTurn,
   chipRefs,
+  seenTurns,
 }: FlowPaneProps): ReactElement {
   const { t } = useTranslation();
   // 활성 턴 선형 탐색 — 활성 턴/턴목록 불변 시 재탐색 생략(턴 20+ 세션에서 매 렌더 O(n) 회피).
@@ -161,6 +165,8 @@ export function FlowPane({
   useKeepActiveTurnVisible(listRef, rowsReady ? activeTurnId : null);
   // [사람 입력만] — 화면 안 상태(새 설정 키 없음). 세션을 바꿔도 켠 채로 둔다(같은 눈으로 다른 세션을 훑는다).
   const [humanOnly, setHumanOnly] = useState(false);
+  const listed = useMemo(() => (rowsReady ? listedTurns(turns, humanOnly) : NO_ROWS), [rowsReady, turns, humanOnly]);
+  const { filled, onScroll } = useFilledTurns(listRef, listed, activeTurnId, sessionId, seenTurns);
 
   const extra = (
     <>
@@ -181,7 +187,7 @@ export function FlowPane({
           <PrologueLine prologue={prologue as never} onShowRequests={onShowRequests} />
           {old ? <AsOf view={turnsView(sessionId)} /> : null}
         </FlowTools>
-        <ol ref={listRef} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={!rowsReady || undefined}>
+        <ol ref={listRef} onScroll={onScroll} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={!rowsReady || undefined}>
           {onShowLatestTurn ? (
             <NewRowsBanner
               as="li"
@@ -196,6 +202,7 @@ export function FlowPane({
             failures={failures}
             misses={misses}
             humanOnly={humanOnly}
+            filled={filled}
             onSelect={onMarkerClick}
             onShowRequests={onShowRequests}
           />

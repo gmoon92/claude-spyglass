@@ -362,6 +362,7 @@ export function SessionDetailContainer({
           onMarkerClick={setActiveTurnId}
           newTurns={newTurns}
           onShowLatestTurn={showLatestTurn}
+          seenTurns={tabScroll.seenTurns}
           onShowRequests={showRequests}
         />
         </SubagentRunsContext.Provider>

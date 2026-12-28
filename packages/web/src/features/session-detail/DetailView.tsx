@@ -147,6 +147,8 @@ interface DetailViewProps {
   /** 내려 읽기 시작한 뒤에 온 턴 수(useSessionDetail)와, 알림을 눌러 최신 턴으로 가는 일. */
   newTurns?: number;
   onShowLatestTurn?: () => void;
+  /** 다른 탭에 다녀오기 전에 턴 목록에서 보이던 턴(FlowPane 으로 전달). */
+  seenTurns?: () => readonly string[];
 }
 
 /**
@@ -171,6 +173,7 @@ export function DetailView({
   onMarkerClick,
   newTurns = 0,
   onShowLatestTurn,
+  seenTurns,
 }: DetailViewProps): ReactElement {
   const sessionTotalTokens = totalTokens ?? 0;
   const resolvedActiveTurn =
@@ -199,6 +202,7 @@ export function DetailView({
       newTurns={newTurns}
       onShowLatestTurn={onShowLatestTurn}
       chipRefs={chipRefs}
+      seenTurns={seenTurns}
     />
   );
 

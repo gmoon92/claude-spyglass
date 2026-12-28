@@ -37,6 +37,8 @@ export interface TabScroll {
   places: Places;
   /** 흐름 탭의 목록과 표를 맨 위로 올린다. */
   flowToTop: () => void;
+  /** 흐름 탭을 떠나기 전에 턴 목록에서 보이던 턴. */
+  seenTurns: () => readonly string[];
 }
 
 /** @param onReadFlow 흐름 탭의 목록이나 표를 내려 읽는 중인가(스크롤할 때마다). 바뀌지 않는 함수여야 한다. */
@@ -105,5 +107,7 @@ export function useTabScroll(sessionId: string, tab: string, onReadFlow: (readin
     }
   }, []);
 
-  return { boxProps: { ref: boxRef, onScrollCapture }, places, flowToTop };
+  const seenTurns = useCallback(() => (places.marks.get(`log ${TURN_LIST}`) ?? []).map((m) => m.key), [places]);
+
+  return { boxProps: { ref: boxRef, onScrollCapture }, places, flowToTop, seenTurns };
 }

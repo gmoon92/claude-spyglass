@@ -32,6 +32,7 @@ import type { SessionMiss } from '../../lib/session-misses-api';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
 import { ChipFlow } from './ChipFlow';
 import { isPendingTurn, type TurnMisses } from './use-turn-misses';
+import { laterHeight } from './use-filled-turns';
 
 interface TurnLike {
   turn_id: string;
@@ -126,16 +127,7 @@ function MissFlag({ miss }: { miss: SessionMiss }): ReactElement {
   return inRouter ? <Link to={ROUTE_PATHS.metadocs} {...props}>{body}</Link> : <a href={ROUTE_PATHS.metadocs} {...props}>{body}</a>;
 }
 
-/** 턴 한 행. */
-export const TurnRow = memo(function TurnRow({
-  turn,
-  isActive,
-  failures,
-  misses,
-  missPending = false,
-  onSelect,
-  onShowRequests,
-}: {
+interface TurnRowProps {
   turn: TurnLike;
   isActive: boolean;
   failures?: TurnFailure[];
@@ -143,11 +135,39 @@ export const TurnRow = memo(function TurnRow({
   misses?: SessionMiss[];
   /** judged_to 뒤에 시작한 턴 — 「판정 전」. */
   missPending?: boolean;
+  /** 속을 아직 그리지 않는다 — 줄과 번호만 둔다(use-filled-turns). */
+  later?: boolean;
+  /** 번호 단추의 툴팁. */
+  tip?: string;
   onSelect?: (turnId: string) => void;
   onShowRequests?: () => void;
-}): ReactElement {
-  const { t } = useTranslation();
+}
+
+/** 턴 한 행 — 줄과 번호. 속을 나중에 그리는 줄이 수천 개일 수 있어 여기서는 훅을 부르지 않는다. */
+const TurnRow = memo(function TurnRow({ later = false, tip, ...row }: TurnRowProps): ReactElement {
+  const { turn, isActive, onSelect } = row;
   const select = onSelect ? () => onSelect(turn.turn_id) : undefined;
+  const time = later ? '' : startedAt(turn);
+  return (
+    <li
+      className={`turn${turnOriginOf(turn) === 'auto' ? ' turn--auto' : ''}${isActive ? ' is-selected' : ''}`}
+      data-turn={turn.turn_id}
+      data-turn-state={isActive ? 'active' : 'inactive'}
+      aria-busy={later || undefined}
+      style={later ? { minHeight: laterHeight(turn) } : undefined}
+    >
+      <button type="button" className="turn-no" aria-pressed={isActive} onClick={select} data-tip={tip}>
+        T{turn.turn_index}
+        {time ? <small>{time}</small> : null}
+      </button>
+      {later ? null : <TurnBody {...row} select={select} />}
+    </li>
+  );
+});
+
+/** 턴의 속 — 입력·칩 흐름·놓침·연속 실패. */
+function TurnBody({ turn, isActive, failures, misses, missPending = false, select, onShowRequests }: TurnRowProps & { select?: () => void }): ReactElement {
+  const { t } = useTranslation();
   // 고르지 않은 턴의 칩 — 칩 위임(버블, 네이티브)보다 먼저 도는 캡처 단계에서 턴부터 고른다.
   const selectFromChip = !isActive && select ? (e: MouseEvent | KeyboardEvent) => {
     if ('key' in e && e.key !== 'Enter' && e.key !== ' ') return;
@@ -155,58 +175,48 @@ export const TurnRow = memo(function TurnRow({
     select();
   } : undefined;
   const preview = turn.prompt?.preview || '';
-  const time = startedAt(turn);
   const origin = turnOriginOf(turn);
 
   return (
-    <li
-      className={`turn${origin === 'auto' ? ' turn--auto' : ''}${isActive ? ' is-selected' : ''}`}
-      data-turn={turn.turn_id}
-      data-turn-state={isActive ? 'active' : 'inactive'}
-    >
-      <button
-        type="button"
-        className="turn-no"
-        aria-pressed={isActive}
-        onClick={select}
-        data-tip={t('ui:detail-view.turn-marker-tip', { n: turn.turn_index })}
-      >
-        T{turn.turn_index}
-        {time ? <small>{time}</small> : null}
-      </button>
-      <div className="turn-body">
-        <p className="turn-input" onClick={select}>
-          {origin === 'auto' ? (
-            <span className="src-tag" data-tip={t('session:session-detail.turn-list.auto-tip')}>
-              {t('session:session-detail.turn-list.auto')}
-            </span>
-          ) : origin === 'human' ? (
-            <ChatUser size={13} className="src-human" />
-          ) : null}
-          <span>
-            {preview ? (
-              <PrivacyGuard kind="input">{preview}</PrivacyGuard>
-            ) : (
-              <span className="faint">{t('session:session-detail.turn-list.no-input')}</span>
-            )}
+    <div className="turn-body">
+      <p className="turn-input" onClick={select}>
+        {origin === 'auto' ? (
+          <span className="src-tag" data-tip={t('session:session-detail.turn-list.auto-tip')}>
+            {t('session:session-detail.turn-list.auto')}
           </span>
-          {missPending ? (
-            <span className="miss-pending" data-tip={t('session:session-detail.turn-list.miss-pending-tip')}>
-              {t('session:session-detail.turn-list.miss-pending')}
-            </span>
-          ) : null}
-        </p>
-        {hasFlow(turn) ? (
-          <div className="chip-row" onClickCapture={selectFromChip} onKeyDownCapture={selectFromChip}>
-            <ChipFlow turn={turn as Record<string, unknown>} />
-          </div>
+        ) : origin === 'human' ? (
+          <ChatUser size={13} className="src-human" />
         ) : null}
-        {misses?.map((m) => <MissFlag key={`${m.kind}\u0000${m.doc}`} miss={m} />)}
-        {failures?.map((f) => <FailFold key={f.tool} failure={f} onShowRequests={onShowRequests} />)}
-      </div>
-    </li>
+        <span>
+          {preview ? (
+            <PrivacyGuard kind="input">{preview}</PrivacyGuard>
+          ) : (
+            <span className="faint">{t('session:session-detail.turn-list.no-input')}</span>
+          )}
+        </span>
+        {missPending ? (
+          <span className="miss-pending" data-tip={t('session:session-detail.turn-list.miss-pending-tip')}>
+            {t('session:session-detail.turn-list.miss-pending')}
+          </span>
+        ) : null}
+      </p>
+      {hasFlow(turn) ? (
+        <div className="chip-row" onClickCapture={selectFromChip} onKeyDownCapture={selectFromChip}>
+          <ChipFlow turn={turn as Record<string, unknown>} />
+        </div>
+      ) : null}
+      {misses?.map((m) => <MissFlag key={`${m.kind}\u0000${m.doc}`} miss={m} />)}
+      {failures?.map((f) => <FailFold key={f.tool} failure={f} onShowRequests={onShowRequests} />)}
+    </div>
   );
-});
+}
+
+/** 목록에 놓이는 턴 — 최신이 위, [사람 입력만] 이면 자동 턴을 뺀다. */
+export function listedTurns<T extends TurnLike>(turns: readonly T[] | null | undefined, humanOnly: boolean): T[] {
+  return (turns ?? [])
+    .filter((t) => !humanOnly || turnOriginOf(t) !== 'auto')
+    .sort((a, b) => b.turn_index - a.turn_index);
+}
 
 /**
  * 모든 턴을 최신이 위로 세로 목록으로 그린다. 턴이 없으면 null.
@@ -218,6 +228,7 @@ export function TurnList({
   failures = null,
   misses = null,
   humanOnly = false,
+  filled,
   onSelect,
   onShowRequests,
 }: {
@@ -229,17 +240,14 @@ export function TurnList({
   misses?: TurnMisses | null;
   /** [사람 입력만] — origin 'auto' 턴을 숨긴다. */
   humanOnly?: boolean;
+  /** 속까지 그릴 턴(useFilledTurns). 없으면 모두 그린다. */
+  filled?: ReadonlySet<string>;
   onSelect?: (turnId: string) => void;
   /** 「오류 요청」 — 요청 탭으로 간다. 없으면 단추를 그리지 않는다. */
   onShowRequests?: () => void;
 }): ReactElement | null {
-  const sorted = useMemo(
-    () =>
-      (turns ?? [])
-        .filter((t) => !humanOnly || turnOriginOf(t) !== 'auto')
-        .sort((a, b) => b.turn_index - a.turn_index),
-    [turns, humanOnly],
-  );
+  const { t } = useTranslation();
+  const sorted = useMemo(() => listedTurns(turns, humanOnly), [turns, humanOnly]);
   if (sorted.length === 0) return null;
   return (
     <>
@@ -247,6 +255,7 @@ export function TurnList({
         const turnMisses = misses?.byTurn.get(turn.turn_id);
         // 놓침이 실려 왔으면 판정된 턴이다(서버 turn_at 과 화면 started_at 이 조금 달라도 놓침을 숨기지 않는다).
         const pending = !!misses && !turnMisses && isPendingTurn(misses, turn.started_at);
+        const later = !!filled && !filled.has(turn.turn_id);
         return (
           <TurnRow
             key={turn.turn_id}
@@ -255,6 +264,8 @@ export function TurnList({
             failures={failures?.get(turn.turn_id)}
             misses={turnMisses}
             missPending={pending}
+            later={later}
+            tip={later ? undefined : t('ui:detail-view.turn-marker-tip', { n: turn.turn_index })}
             onSelect={onSelect}
             onShowRequests={onShowRequests}
           />
