@@ -11,7 +11,8 @@
  *
  * @module features/browse/use-session-batch
  */
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore, type SSEStoreState } from '../../stores/sse-store';
 import { useKept, viewKey } from '../../stores/view-store';
@@ -56,7 +57,7 @@ export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Re
 
   // 목록이 바뀌면 즉시, 목록 세션에 새 기록이 오면 간격을 두고(tick) 받는다.
   const { tick, begin } = useLivePace(changeKey, idsKey);
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!idsKey) return undefined;
     const controller = new AbortController();
     const answered = begin(controller.signal);

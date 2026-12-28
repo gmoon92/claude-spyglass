@@ -16,6 +16,7 @@
  * 의존성: react-router-dom(Link), react-i18next, lib/docs-health-api(타입), ./doc-detail-model, ./parts, app/browse-route(sessionTurnPath).
  */
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { Link } from 'react-router-dom';
@@ -96,7 +97,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
     !extras || cases.status !== 'ready' || (effect.status !== 'loading' && projects !== null),
   );
 
-  useEffect(() => {
+  useScreenEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

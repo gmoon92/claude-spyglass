@@ -17,6 +17,7 @@
  * @module features/session-detail/detail-view
  */
 import { useEffect, useRef } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { useLivePace } from '../../lib/live-pace';
 import { useAnomalyStore } from '../../stores/anomaly-store';
 import { useSSEStore, type SSEStoreState } from '../../stores/sse-store';
@@ -110,7 +111,7 @@ export function useSessionLoad(sessionId: string | null | undefined, opts: UseSe
   const changeKey = useSSEStore((s) => sessionChangeKeyOf(s, sessionId));
   const { tick, begin } = useLivePace(changeKey, sessionId ?? '');
 
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!sessionId) return;
     const controller = new AbortController();
 

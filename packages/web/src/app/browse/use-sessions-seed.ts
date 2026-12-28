@@ -10,7 +10,8 @@
  * 호출 흐름: BrowseLayout → useSessionsSeed(activeRange) → BrowseSidebar props.
  *   BrowseLayout 에서 동작 그대로 옮겼다(ux-clarity 4.17 P4 — 화면 나누기 전 데이터 훅 분리).
  */
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { fetchAllSessionsResult } from '../../api/fetchers';
 import { latestRead } from '../../lib/latest-read';
 import { rangeKey, rangeToParams } from '../compute-range';
@@ -48,7 +49,7 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
   }, [range, setSessions]);
   const [sessionsLoadFailed, setSessionsLoadFailed] = useState(false);
 
-  useEffect(() => {
+  useScreenEffect(() => {
     let here = true;
     const restRange = rangeToParams(activeRange);
     const name = rangeKey(activeRange);
@@ -81,7 +82,7 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
   // SSE 캐시미스 → 세션 목록 재시드(기능 결함 #11) — sse-store.needsSessionsRefetch 구독·처리.
   //   이를 관찰해 fetchAllSessions → setSessions 로 닫는다(setSessions 가 신호를 false 로 리셋 → 루프 없음).
   //   현재 activeRange 스코프를 그대로 사용(위 effect 와 동일 파라미터)해 일관 시드.
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!needsSessionsRefetch) return;
     const ctrl = new AbortController();
     const { signal } = ctrl;

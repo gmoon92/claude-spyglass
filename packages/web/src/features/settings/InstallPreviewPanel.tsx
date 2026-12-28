@@ -16,6 +16,7 @@
  * @module features/settings/InstallPreviewPanel
  */
 import { useEffect, useId, useRef, type ReactElement } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { usePrivacyMask } from '../../lib/privacy-mask';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import type { HookPreviewData, ProxyPreviewData } from './types';
@@ -218,7 +219,7 @@ export function InstallPreviewPanel({ t, hook, proxy, busy, error = null, onAppl
     : t(`${F}.undo-note`, { card, button: t(undoKeys[0] ?? hookUndoKey) });
 
   useEffect(() => { cancelRef.current?.focus(); }, []);
-  useEffect(() => {
+  useScreenEffect(() => {
     // capture — 전역 Esc 체인(상세 닫기 등)보다 먼저 받아 창만 닫는다.
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || busy) return;

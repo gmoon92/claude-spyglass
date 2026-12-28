@@ -13,6 +13,7 @@
  * @module features/dashboard/use-session-compactions
  */
 import { useEffect, useRef } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { useSSEStore } from '../../stores/sse-store';
 import { useKept, viewKey } from '../../stores/view-store';
 import type { ContextCompaction } from './context-chart-data';
@@ -53,7 +54,7 @@ export function useSessionCompactions(sessionId: string | null | undefined): Con
 
   // 세션 선택 시 즉시 받기.
   const baselineRef = useRef<{ sessionId: string; key: string } | null>(null);
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!sessionId) return;
     baselineRef.current = { sessionId, key: changeKey };
     const controller = new AbortController();

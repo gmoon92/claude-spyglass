@@ -14,10 +14,6 @@
 
 /** 세션 화면(목록 + 「모든 세션」 표) 경로 — 상세를 닫으면(← · Esc) 여기로 간다(D1). */
 export const SESSIONS_PATH = '/sessions';
-/** 세션 화면 경로 패턴(React Router). */
-export const SESSIONS_ROUTE = 'sessions';
-/** 세션 상세 경로 패턴(React Router). */
-export const SESSION_ROUTE = 'sessions/:id';
 
 const SESSION_PATH_RE = /^\/sessions\/([^/]+)\/?$/;
 

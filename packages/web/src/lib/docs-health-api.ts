@@ -24,7 +24,8 @@ import { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from '../../../types/src/docs-health';
 import { unpackHealthDocs, type PackedDocs } from '../../../types/src/packed-strings';
 import { putView, readView, viewKey } from '../stores/view-store';
 import { sharedRead } from './shared-read';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useScreenEffect } from './screen-visible';
 
 // ── 상수 ──────────────────────────────────────────────────────────────────────
 /**
@@ -573,7 +574,7 @@ export function useDocsHealth(query: DocsHealthQuery, rangeName?: string): DocsH
   const [state, setState] = useState(() => initial(key));
   const [nonce, setNonce] = useState(0);
 
-  useEffect(() => {
+  useScreenEffect(() => {
     // 같은 쿼리로 다시 읽기(refresh)면 보던 값을 두고 refreshing, 쿼리가 바뀌었거나 값이 없으면 계산 중.
     setState((prev) =>
       prev.key === key && prev.status === 'ready'

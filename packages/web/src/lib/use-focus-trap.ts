@@ -5,7 +5,8 @@
  * 초점이 창 밖(상단 줄·레일)으로 나갔다. 창 안 마지막 칸에서 Tab 은 첫 칸으로, 첫 칸에서 Shift+Tab 은 마지막으로 돌린다.
  * 초점이 창 밖에 있을 때 Tab 을 누르면 창 첫 칸으로 데려온다.
  */
-import { useEffect, type RefObject } from 'react';
+import { type RefObject } from 'react';
+import { useScreenEffect } from './screen-visible';
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
@@ -14,7 +15,7 @@ function focusables(box: HTMLElement): HTMLElement[] {
 }
 
 export function useFocusTrap(boxRef: RefObject<HTMLElement>, active = true): void {
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!active) return undefined;
     const onKey = (e: KeyboardEvent): void => {
       const box = boxRef.current;

@@ -16,7 +16,8 @@
  */
 import { putView, readView, viewKey } from '../stores/view-store';
 import { sharedRead } from './shared-read';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useScreenEffect } from './screen-visible';
 
 // ── 타입 ──────────────────────────────────────────────────────────────────────
 export type StatusLevel = 'ok' | 'warn' | 'error';
@@ -286,7 +287,7 @@ export function useStatus(options: UseStatusOptions = {}): StatusState {
   const [failed, setFailed] = useState(false);
   const loadRef = useRef<(fresh?: boolean) => void>(() => {});
 
-  useEffect(() => {
+  useScreenEffect(() => {
     let inflight: AbortController | null = null;
     let cancelled = false;
     const load = (fresh = false): void => {

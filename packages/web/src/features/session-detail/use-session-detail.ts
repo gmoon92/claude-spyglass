@@ -20,6 +20,7 @@
  * @see packages/web/src/features/session-detail/detail-view.ts (useSessionLoad — AbortController 패턴)
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-reminder';
 import { fetchSessionTurns, fetchTurnPayloads, type TurnRow, type PrologueRow } from './turns-fetcher';
 import { latestRead } from '../../lib/latest-read';
@@ -202,7 +203,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   // 세션 진입/전환 run 은 초기 fetch effect 가 담당하므로 라이브 재fetch 를 건너뛰고, 같은 세션에서
   //   tick(새 요청)·resyncs(재연결)가 변할 때만 재fetch 한다(초기 중복 fetch 방지).
   const liveSessionRef = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!sessionId) {
       liveSessionRef.current = sessionId;
       return;

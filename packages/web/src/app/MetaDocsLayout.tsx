@@ -33,6 +33,7 @@
 // 레이어(architecture.md §1.3): app → features(meta-docs/browse/dashboard) + stores 정방향.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useScreen, useScreenEffect, useWhenHidden } from '../lib/screen-visible';
 import type { ReactElement, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -250,7 +251,8 @@ export function MetaDocsLayout(): ReactElement {
   const dateTriggerRef = useRef<HTMLButtonElement>(null);
   const dateMenuRef = useRef<HTMLDivElement>(null);
   const dateMenuStyle = useFloatingMenuPosition(dateOpen, dateTriggerRef, dateMenuRef);
-  useEffect(() => {
+  useWhenHidden(() => setDateOpen(false));
+  useScreenEffect(() => {
     if (!dateOpen) return undefined;
     const onDocDown = (e: MouseEvent): void => {
       const t = e.target as HTMLElement | null;
@@ -358,12 +360,16 @@ export function MetaDocsLayout(): ReactElement {
   const live = useLivePace(feedHeadId, '', CATALOG_MIN_GAP_MS);
   const beginRead = live.begin;
 
+  // 다시 읽을 신호 — 새 기록, 재연결, 화면이 다시 보임.
+  const liveKey = `${live.tick}|${resyncs}|${useScreen().visit}`;
+  const liveSeen = useRef('');
   // 카탈로그 population — 프로젝트 변경/동기화 클릭(refreshKey) 시 재조회(전체 기간).
   //   SSR 미발화 → 빈 rows 결정적 렌더. refreshKey 증가도 본 effect 를 재실행해 카탈로그를 재조회한다
   //   (원본 runRefresh→loadMetaDocsLibrary 동치 — 재스캔 결과를 카탈로그/좌측 카운트에 반영).
   useEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
+    liveSeen.current = liveKey; // 이 읽기가 맡는다
     setActiveRow(null); // 조건이 바뀌면 자동 첫 행 중심으로. 답이 온 뒤에 지우면 그사이 고른 문서가 풀려 그래프가 다시 그려진다.
     (async () => {
       const range = rangeToParams(activeRange);
@@ -399,7 +405,7 @@ export function MetaDocsLayout(): ReactElement {
   }, [beginRead, selectedProject, refreshKey, activeRange, includeDeleted, rowsView, allView, putRows, putAll]);
 
   // 에이전트 실제 모델(F4) — 카탈로그와 같은 프로젝트·기간·동기화 시점으로 조회. 칩은 보조 정보라 실패는 조용히 숨긴다.
-  useEffect(() => {
+  useScreenEffect(() => {
     const ctrl = new AbortController();
     const range = rangeToParams(activeRange);
     void readRereadingStale(
@@ -420,11 +426,9 @@ export function MetaDocsLayout(): ReactElement {
   //   activeRow 는 리셋하지 않는다(프로젝트/동기화 effect 와 달리 사용자의 flow 선택을 보존). 간격은
   //   lib/live-pace 가 정한다.
   // 도구 호출은 듬성하게도 이어지므로 가장 짧은 간격을 10초로 둔다(가려진 창에서는 쉰다).
-  const liveSeen = useRef(`${live.tick}|${resyncs}`);
   useEffect(() => {
-    const now = `${live.tick}|${resyncs}`;
-    if (liveSeen.current === now) return undefined; // 조건이 바뀐 것은 위 effect 가 읽는다
-    liveSeen.current = now;
+    if (liveSeen.current === liveKey) return undefined; // 조건이 바뀐 것은 위 effect 가 읽는다
+    liveSeen.current = liveKey;
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const answered = beginRead(signal);
@@ -434,7 +438,7 @@ export function MetaDocsLayout(): ReactElement {
       putRows(list as unknown as MetaDocRow[]); // 전체를 보고 있으면 왼쪽 수도 같은 열쇠라 함께 바뀐다
     });
     return () => ctrl.abort();
-  }, [live.tick, beginRead, resyncs, selectedProject, activeRange, includeDeleted, putRows]);
+  }, [liveKey, beginRead, selectedProject, activeRange, includeDeleted, putRows]);
 
   // 핸들러 — useCallback 으로 안정화해 memo 된 자식(MetaDocsCatalog/MetaDocsToolStats/MetaDocsFilterBar)의
   //   shallow 비교를 보존한다(검색 키 입력 등 셸 재렌더가 자식 재렌더로 번지지 않게 함, C3).

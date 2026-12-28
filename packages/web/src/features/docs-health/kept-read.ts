@@ -6,7 +6,8 @@
  *
  * 의존성: react, stores/view-store. 호출 흐름: useDocEffect·useDocProjects → useKeptRead(열쇠) → DocRead | null(읽는 중).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { putView, readView } from '../../stores/view-store';
 import type { DocRead } from '../../lib/docs-health-cases-api';
 
@@ -30,7 +31,7 @@ export function useKeptRead<T>(
   const [state, setState] = useState<{ key: string; value: KeptRead<T> | null }>(() => ({ key, value: kept() }));
   const readRef = useRef(read);
   readRef.current = read;
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!enabled) return undefined;
     const ac = new AbortController();
     const show = (r: DocRead<T>): void => {

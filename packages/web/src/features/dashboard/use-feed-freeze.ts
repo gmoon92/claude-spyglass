@@ -16,6 +16,7 @@
  *   resetKey(필터·검색) 가 바뀌면 멈춘 상태라도 바뀐 목록으로 다시 고정한다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useWhenHidden } from '../../lib/screen-visible';
 
 interface Identified {
   id?: unknown;
@@ -105,6 +106,7 @@ export function useFeedFreeze<T extends Identified>(rows: T[], resetKey: string)
 
   const onMouseEnter = useCallback(() => setFrozenIds(snapshot()), [snapshot]);
   const onMouseLeave = useCallback(() => setFrozenIds(null), []);
+  useWhenHidden(onMouseLeave); // 포인터를 올린 채 화면을 옮기면 mouseleave 가 오지 않는다
   const jumpToLatest = useCallback(() => setFrozenIds((cur) => (cur ? snapshot() : cur)), [snapshot]);
 
   return {

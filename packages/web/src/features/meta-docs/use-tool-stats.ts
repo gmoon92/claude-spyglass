@@ -8,7 +8,8 @@
  *
  * 호출 흐름: MetaDocsLayout → useToolStats → fetchProjectToolStats(/api/tool-stats) → MetaDocsToolStats.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { rangeKey, rangeToParams } from '../../app/compute-range';
 import { latestRead } from '../../lib/latest-read';
 import { useKept, viewKey } from '../../stores/view-store';
@@ -33,7 +34,7 @@ export function useToolStats(active: boolean, project: string | null, activeRang
   const [failedView, setFailedView] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const retry = useCallback(() => setTick((n) => n + 1), []);
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!active) return undefined;
     let here = true;
     const range = rangeToParams(activeRange);

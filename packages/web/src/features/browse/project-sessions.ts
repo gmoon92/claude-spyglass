@@ -11,7 +11,7 @@
  * 호출 흐름: BrowseLayout → useProjectSessions(selectedProject, range, resyncs)
  *   → mergeSessionLists(sse-store.sessions, 프로젝트분) → BrowseSidebar sessions.
  */
-import { useEffect } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { fetchSessionsByProject, type RangeParams } from '../../api/fetchers';
 import { latestRead } from '../../lib/latest-read';
 import { readView, useKept, viewKey } from '../../stores/view-store';
@@ -44,7 +44,7 @@ export function useProjectSessions(project: string | null, range: RangeParams, r
   const { from, to } = range;
   const view = viewKey('project-sessions', project, from, to);
   const [rows, putRows] = useKept<Session[]>(view);
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!project) return;
     let here = true;
     // 답이 오기 전에 떠나도 그 답은 받아 둔다(lib/latest-read).

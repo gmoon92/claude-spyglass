@@ -774,12 +774,19 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
   // 세션(대화 정체성) 변경 = 신선한 진입 → 최신 점프 재예약. messages 는 같은 참조 유지라 renderItems effect
   // 는 이 프레임에 발화하지 않고, 새 세션 payload 가 도착해 renderItems 가 바뀌는 프레임에서 점프가 일어난다.
   // 둘 다 그리기 전에 돈다 — 맨 위가 한 장면 보였다가 맨 아래로 튀지 않게.
+  // 숨겼던 화면이 다시 보일 때도 이 effect 들이 돈다 — 대화가 그대로면 읽던 자리에 둔다.
+  const jumpKeyRef = useRef(conversationKey);
+  const seenItemsRef = useRef<typeof renderItems | null>(null);
   useBeforePaint(() => {
+    if (jumpKeyRef.current === conversationKey) return;
+    jumpKeyRef.current = conversationKey;
     pendingJumpRef.current = true;
   }, [conversationKey]);
   useBeforePaint(() => {
     shownKeyRef.current = conversationKey;
     prevCountRef.current = renderItems.length; // 다음 렌더의 baseCount(신규 판정 기준) 갱신.
+    if (seenItemsRef.current === renderItems) return undefined;
+    seenItemsRef.current = renderItems;
 
     if (pendingJumpRef.current) {
       // 진입/세션 전환 — 데이터가 아직 없으면 점프 보류(다음 갱신까지). 채워지면 즉시 맨 아래로(누가 첫 프롬프트를 보고 싶겠나).

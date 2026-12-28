@@ -15,7 +15,7 @@
  *   app/compute-range(rangeToParams·rangeToMetricParams·buildModelUsageParams·rangeKey), stores/view-store(받은 값).
  * 호출 흐름: HomeLayout → useHomeData({ activeRange, resyncs, liveKey }) → ModelUsageBars · HomeDetail
  */
-import { useEffect } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import type { ActiveRange } from '../../stores/app-store';
 import { fetchCacheStats } from '../../api/fetchers';
 import { useLivePace } from '../../lib/live-pace';
@@ -164,7 +164,7 @@ export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOption
   const { tick, begin } = useLivePace(liveKey);
 
   // 기간을 따르는 것 — 모델별 사용량·토큰 많이 쓴 요청.
-  useEffect(() => {
+  useScreenEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const usageParams = buildModelUsageParams(rangeToMetricParams(activeRange), null);
@@ -175,7 +175,7 @@ export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOption
   }, [activeRange, begin, putModelUsage, putTopRequests, resyncs, tick]);
 
   // 제 기간이 고정인 것 — 최근 30분 요약, 오늘 토큰·캐시. 기간 단추와 무관하다(D2).
-  useEffect(() => {
+  useScreenEffect(() => {
     const ctrl = new AbortController();
     const { signal } = ctrl;
     const now = Date.now();

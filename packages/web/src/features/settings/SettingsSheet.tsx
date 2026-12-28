@@ -26,6 +26,7 @@
  * @module features/settings/SettingsSheet
  */
 import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
 import { Globe } from '../../components/design-system/icons/Globe';
 import { Refresh } from '../../components/design-system/icons/Refresh';
 import { Copy } from '../../components/design-system/icons/Copy';
@@ -283,7 +284,7 @@ export function SettingsSheet({
   const cleanupRunning = cleanupJob?.state === 'running';
   // 옛 서버(정리 API 없음)는 cleanup_job 키가 없다 — 단추를 두지 않는다.
   const cleanupSupported = storage.data != null && 'cleanup_job' in storage.data;
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!cleanupRunning) return undefined;
     let alive = true;
     const id = window.setInterval(() => {
@@ -297,7 +298,7 @@ export function SettingsSheet({
   }, [cleanupRunning, cleanupJobFetcher, storage.refetch]);
   // 압축 절약을 서버가 배경에서 세는 중이면("계산 중") 다 셀 때까지 저장 공간을 다시 읽는다.
   const casComputing = storage.data?.saved_state === 'computing';
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!casComputing) return undefined;
     const id = window.setTimeout(storage.refetch, CAS_POLL_MS);
     return () => window.clearTimeout(id);
@@ -433,6 +434,12 @@ export function SettingsSheet({
     setFocusResult(null);
   }, [focusResult]);
   const closePreview = useCallback(() => { setPreview(null); setPreviewError(null); }, []);
+  useWhenHidden(() => {
+    closeCleanup();
+    closePreview();
+    setUndoConfirm(null);
+    setGraphConfirm(null);
+  });
 
   const confirmUndo = useCallback(async () => {
     const kind = undoConfirm;

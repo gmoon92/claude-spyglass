@@ -9,7 +9,7 @@
  *
  * 호출 흐름: FlowPane → useTurnMisses(sessionId) → fetchSessionMisses(lib/session-misses-api) → TurnList
  */
-import { useEffect } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { COMPUTING_GIVE_UP_MS } from '../../lib/docs-health-api';
 import { useKept, viewKey } from '../../stores/view-store';
 import { fetchSessionMisses, missesByTurn, type SessionMiss } from '../../lib/session-misses-api';
@@ -32,7 +32,7 @@ export function isPendingTurn(misses: TurnMisses, startedAt: unknown): boolean {
  */
 export function useTurnMisses(sessionId: string | null | undefined): TurnMisses | null | undefined {
   const [data, putData] = useKept<TurnMisses>(viewKey('turn-misses', sessionId));
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!sessionId) return;
     const ctrl = new AbortController();
     const started = Date.now();

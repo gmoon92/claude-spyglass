@@ -10,7 +10,8 @@
  *   홈은 활동 중 세션만 세고 이 카드는 모든 세션의 묶음을 보인다 — 활동 중 세션만 거르면 홈 숫자와 같아진다(테스트로 고정).
  * 의존성: react(useState/useEffect), fetch, stores/view-store(지난 값).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { FRICTION_WINDOW_MS } from '../dashboard/HomePulse';
 import { latestRead } from '../../lib/latest-read';
 import { useKept, viewKey } from '../../stores/view-store';
@@ -113,7 +114,7 @@ export function useBlockedRuns(project: string | null): BlockedState {
   const [tick, setTick] = useState(0);
   const retry = useCallback(() => setTick((n) => n + 1), []);
   const picked = hasProject(project);
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!picked) return undefined;
     let here = true;
     void latestRead('blocked-runs', BLOCKED_VIEW, fetchBlockedRuns).then((next) => {

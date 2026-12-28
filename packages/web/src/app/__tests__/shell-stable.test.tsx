@@ -88,7 +88,8 @@ describe('문서 건강과 세션을 번갈아 열 때', () => {
     const grid = container.querySelector('.main-layout')!;
     const cells = [...grid.children].filter((e) => !e.classList.contains('sidebar-edge-toggle'));
     const kind = (e: Element): string => (e.matches('.left-panel') ? '왼쪽' : e.matches('.right-panel, .meta-docs-root') ? '오른쪽' : e.tagName);
-    return `${grid.className} | ${cells.map(kind).join('+')} | ${document.documentElement.style.getPropertyValue('--left-panel-width')}`;
+    const shape = grid.className.replace(' main-layout--sessions', ''); // 폭 960 미만에서만 쓰는 표시
+    return `${shape} | ${cells.map(kind).join('+')} | ${document.documentElement.style.getPropertyValue('--left-panel-width')}`;
   };
   const roundTrips = (): string[] => {
     act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Screens /></AppShell></MemoryRouter>));

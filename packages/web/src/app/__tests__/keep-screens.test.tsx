@@ -1,0 +1,347 @@
+/**
+ * keep-screens.test.tsx — 떠난 화면을 떼지 않고 숨겨 두었다가 그대로 다시 보인다.
+ *
+ * 단정: 다시 열어도 같은 DOM 이고 읽던 자리가 남는다. 숨은 화면은 그리지도, 읽지도, 키를 받지도 않는다.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, useLayoutEffect, useMemo, useRef, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { AppRoutes } from '../App';
+import { KEPT_SCREENS, KeepScreens } from '../KeepScreens';
+import { BrowseRouteSync } from '../BrowseRouteSync';
+import { ChatRoom } from '../../features/llm-input/ChatRoom';
+import { useSSEStore } from '../../stores/sse-store';
+import { useAppStore } from '../../stores/app-store';
+import { useViewStore } from '../../stores/view-store';
+import { ContextChart } from '../../features/dashboard/ContextChart';
+import { useDocsHealth } from '../../lib/docs-health-api';
+import { useTabScroll } from '../../features/session-detail/use-tab-scroll';
+import { useScreen, useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
+import { ensureDom } from '../../test-support/ensure-dom';
+
+ensureDom();
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+let go: NavigateFunction;
+let path = '';
+function Nav(): null {
+  go = useNavigate();
+  path = useLocation().pathname;
+  return null;
+}
+const visit = async (to: string | number): Promise<void> => {
+  await act(async () => { go(to as string); });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+};
+/** 늦게 받는 화면의 코드가 올 때까지. */
+const loaded = (): Promise<void> => vi.waitFor(async () => {
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  expect(container.querySelector('.layout-loading')).toBeNull();
+}, { timeout: 5_000 });
+const hidden = (el: Element | null): boolean => (el as HTMLElement).style.display === 'none';
+
+beforeEach(() => {
+  useViewStore.setState({ views: new Map() });
+  useSSEStore.setState({ sessions: [], sessionsRange: null, feed: [] });
+  useAppStore.setState({ selectedProject: null, selectedSession: null, rightView: 'default', activeRange: null });
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('KeepScreens', () => {
+  let renders: Record<string, number>;
+  let log: string[];
+  function Screen({ name }: { name: string }): ReactElement {
+    const { pathname } = useLocation();
+    const { visit: nth } = useScreen();
+    const feed = useSSEStore((s) => s.feed);
+    const box = useRef<HTMLDivElement>(null);
+    renders[name] = (renders[name] ?? 0) + 1;
+    useScreenEffect(() => {
+      log.push(`${name} 켬`);
+      return () => { log.push(`${name} 끔`); };
+    }, [name]);
+    useWhenHidden(() => log.push(`${name} 숨음`));
+    useLayoutEffect(() => {
+      const shown = [...container.querySelectorAll<HTMLElement>('[data-screen]')].filter((e) => !hidden(e)).map((e) => e.dataset.screen);
+      log.push(`${name} 잼: ${shown.join('+')}`);
+    }, [name]);
+    return <div ref={box} data-screen={name} data-path={pathname} data-nth={nth} data-feed={feed.length} />;
+  }
+  const SCREENS = [['a', <Screen name="a" />], ['b', <Screen name="b" />]] as const;
+  function Two(): ReactElement {
+    const location = useLocation();
+    return <KeepScreens screens={SCREENS} current={location.pathname.startsWith('/b') ? 'b' : 'a'} location={location} fallback={null} />;
+  }
+  const at = (name: string): HTMLElement => container.querySelector<HTMLElement>(`[data-screen="${name}"]`)!;
+
+  beforeEach(async () => {
+    renders = {};
+    log = [];
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/a/1']}><Nav /><Two /></MemoryRouter>); });
+  });
+
+  it('처음 갈 때 붙이고, 떠나면 같은 DOM 을 숨겨 두었다가 다시 보인다', async () => {
+    expect(at('b')).toBeNull();
+    const a = at('a');
+    await visit('/b/1');
+    expect([at('a') === a, hidden(a), hidden(at('b'))]).toEqual([true, true, false]);
+    await visit('/a/1');
+    expect([at('a') === a, hidden(a), hidden(at('b'))]).toEqual([true, false, true]);
+    expect(a.dataset.nth).toBe('2');
+  });
+
+  it('숨은 화면은 떠날 때의 주소를 보고, 값이 바뀌어도 그리지 않다가 다시 보일 때 맞춘다', async () => {
+    await visit('/b/1');
+    const before = renders.a;
+    await visit('/b/2');
+    act(() => useSSEStore.setState({ feed: [{ id: 'r1' }] as never }));
+    expect(renders.a).toBe(before);
+    expect(at('a').dataset.path).toBe('/a/1');
+    expect(at('b').dataset.feed).toBe('1');
+    await visit('/a/9');
+    expect([at('a').dataset.path, at('a').dataset.feed]).toEqual(['/a/9', '1']);
+  });
+
+  it('새 화면은 앞 화면이 숨은 뒤에 크기를 재고, 숨은 화면의 일은 멈췄다가 다시 보일 때 한 번 돈다', async () => {
+    log = [];
+    await visit('/b/1');
+    expect(log).toEqual(['a 숨음', 'a 끔', 'b 잼: b', 'b 켬']);
+    log = [];
+    await visit('/a/1');
+    expect(log).toEqual(['b 숨음', 'b 끔', 'a 잼: a', 'a 켬']);
+  });
+});
+
+describe('남겨 두는 수', () => {
+  it('상한을 넘으면 가장 오래전에 본 화면부터 뗀다', async () => {
+    const names = Array.from({ length: KEPT_SCREENS + 1 }, (_, i) => `s${i}`);
+    const screens = names.map((n) => [n, <p id={n} />] as const);
+    function All(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={screens} current={location.pathname.slice(1)} location={location} fallback={null} />;
+    }
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/s0']}><Nav /><All /></MemoryRouter>); });
+    for (const n of names.slice(1, -1)) await visit(`/${n}`);
+    await visit('/s0');
+    await visit(`/${names[KEPT_SCREENS]}`);
+    expect([...container.querySelectorAll('p')].map((e) => e.id)).toEqual(names.filter((n) => n !== 's1'));
+  });
+});
+
+/** 설정 화면이 읽는 주소. */
+const SETTINGS = /settings|hooks|proxy|status|doctor/;
+
+describe('네 화면', () => {
+  let asked: string[];
+  let answer: (url: string) => Promise<unknown> | unknown;
+  beforeEach(async () => {
+    asked = [];
+    answer = () => [];
+    vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => {
+      asked.push(String(u));
+      const data = await answer(String(u));
+      if (SETTINGS.test(String(u))) return new Response('{}', { status: 500 });
+      return new Response(JSON.stringify({ success: true, status: 'ready', data }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+  });
+  const open = async (first: string): Promise<void> => {
+    await act(async () => { root.render(<MemoryRouter initialEntries={[first]}><Nav /><BrowseRouteSync /><AppRoutes /></MemoryRouter>); });
+    await loaded();
+  };
+  const main = (id: string): Element | null => container.querySelector(id);
+  const HOME = '[data-testid="home-main"]';
+
+  it('오가도 네 화면의 DOM 이 그대로고 하나만 보인다', async () => {
+    await open('/');
+    const paths = ['/', '/sessions', '/docs', '/settings'];
+    const tops = (): HTMLElement[] => [...container.children].filter((e) => !hidden(e)) as HTMLElement[];
+    const first = new Map<string, HTMLElement[]>();
+    for (const p of paths) {
+      await visit(p);
+      await loaded();
+      first.set(p, tops());
+    }
+    for (const p of [...paths, ...paths]) {
+      await visit(p);
+      const now = tops();
+      expect(now.length).toBe(first.get(p)!.length);
+      now.forEach((e, i) => expect(e).toBe(first.get(p)![i]));
+    }
+  });
+
+  it('숨은 화면은 창을 다시 볼 때 읽지 않는다', async () => {
+    await open('/');
+    asked = [];
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(asked.length).toBeGreaterThan(0);
+    await visit('/sessions');
+    asked = [];
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(asked).toEqual([]);
+  });
+
+  for (const p of ['/', '/sessions', '/sessions/s1', '/docs', '/docs/11', '/docs/tools', '/settings']) {
+    it(`${p} — 다시 보일 때 같은 것을 두 번 읽지 않고, 숨은 동안에는 새 기록이 와도 읽지 않는다`, async () => {
+      const away = p === '/settings' ? '/docs' : '/settings';
+      await open(p);
+      await visit(away);
+      await loaded();
+      asked = [];
+      act(() => useSSEStore.setState((s) => ({ feed: [{ id: 'new', session_id: 's1' }, ...s.feed] as never })));
+      await act(async () => { await new Promise((r) => setTimeout(r, 700)); }); // 새 기록을 모으는 시간(0.5초)보다 길게
+      expect(asked.filter((u) => SETTINGS.test(u) === (p === '/settings'))).toEqual([]);
+      asked = [];
+      await visit(p);
+      const seen = asked.map((u) => u.replace(/\d{10,}/g, 'T'));
+      expect(seen.length).toBeGreaterThan(0);
+      expect(seen.filter((u, i) => seen.indexOf(u) !== i)).toEqual([]);
+    });
+  }
+
+  it('문서 상세를 열어 둔 채 세션 화면에서 Esc 를 눌러도 주소가 그대로다', async () => {
+    await open('/docs/11');
+    await visit('/sessions');
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(path).toBe('/sessions');
+    await visit(-1);
+    expect(path).toBe('/docs/11');
+  });
+
+  it('홈이 받던 「오늘」 목록이 늦게 와도 세션 화면의 목록을 덮지 않는다', async () => {
+    useAppStore.setState({ activeRange: { type: 'preset', value: 'today' } });
+    let late: (v: unknown) => void = () => {};
+    const today = { id: 'today-only', project_name: 'hub', started_at: 1, ended_at: null };
+    const every = { id: 'every', project_name: 'hub', started_at: 1, ended_at: null };
+    const list = /\/api\/sessions\?/;
+    answer = (url) => (!list.test(url) ? [] : url.includes('from=') ? new Promise((r) => { late = r; }) : [every]);
+    await open('/');
+    await visit('/sessions');
+    const ids = (): string[] => useSSEStore.getState().sessions.map((s) => s.id);
+    expect(ids()).toEqual(['every']);
+    await act(async () => { late([today]); });
+    expect(ids()).toEqual(['every']);
+  });
+
+  it('옛 주소는 새 주소로 한 번 옮기고, 세션을 오가면 주소의 세션이 열린다', async () => {
+    await open('/meta-docs/11');
+    expect(path).toBe('/docs/11');
+    await visit('/sessions/s1');
+    await visit('/docs');
+    await visit('/sessions/s2');
+    expect([path, useAppStore.getState().selectedSession]).toEqual(['/sessions/s2', 's2']);
+    await visit(-1);
+    await visit(-1);
+    expect([path, useAppStore.getState().selectedSession]).toEqual(['/sessions/s1', 's1']);
+    expect(main(HOME)).toBeNull();
+  });
+});
+
+describe('숨은 화면의 다시 읽기', () => {
+  function Reader(): ReactElement {
+    const { status } = useDocsHealth({ from: 1, to: 2, project: null } as never, 'x');
+    return <p>{status}</p>;
+  }
+  it('「계산 중」 재시도는 숨으면 멈추고, 다시 보이면 한 번 읽는다', async () => {
+    const calls = vi.fn(async () => new Response(JSON.stringify({ success: true, status: 'computing', retry_after_ms: 20 }), { status: 202, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', calls);
+    const SCREENS = [['docs', <Reader />], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'docs'} location={location} fallback={null} />;
+    }
+    const rest = (ms: number): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+    await rest(1_200);
+    expect(calls.mock.calls.length).toBeGreaterThan(1);
+    await visit('/other');
+    calls.mockClear();
+    await rest(1_200);
+    expect(calls).not.toHaveBeenCalled();
+    calls.mockImplementation(() => new Promise<never>(() => {}));
+    await visit('/');
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it('상세 탭은 숨기 전에 읽던 자리 그대로다', async () => {
+    function Tab(): ReactElement {
+      const { boxProps } = useTabScroll('s1', 'flow');
+      return <div id="box" {...boxProps} />;
+    }
+    const SCREENS = [['detail', <Tab />], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'detail'} location={location} fallback={null} />;
+    }
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+    const box = container.querySelector<HTMLElement>('#box')!;
+    for (const top of [300, 120]) {
+      act(() => { box.scrollTop = top; box.dispatchEvent(new Event('scroll', { bubbles: true })); });
+      await visit('/other');
+      await visit('/');
+      expect(box.scrollTop).toBe(top);
+    }
+  });
+});
+
+describe('차트', () => {
+  it('숨은 동안에는 값이 바뀌어도 그리지 않고, 다시 보일 때 그리기 전에 한 번 그린다', async () => {
+    const draw = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    let drawnAt = 0;
+    function Charted(): ReactElement {
+      useScreenEffect(() => { drawnAt = draw.mock.calls.length; }, []);
+      const count = useSSEStore((s) => s.feed.length);
+      const turns = useMemo(() => Array.from({ length: count }, (_, i) => ({ turn_index: i, prompt: { context_tokens: 1_000 } })) as never, [count]);
+      return <ContextChart turns={turns} sessionKey="s1" />;
+    }
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    useSSEStore.setState({ feed: [{ id: 'r1' }] as never });
+    const SCREENS = [['chart', <Charted />], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'chart'} location={location} fallback={null} />;
+    }
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+    expect(draw).toHaveBeenCalled();
+    await visit('/other');
+    draw.mockClear();
+    act(() => useSSEStore.setState({ feed: [{ id: 'r2' }, { id: 'r1' }] as never }));
+    expect(draw).not.toHaveBeenCalled();
+    await visit('/');
+    expect(drawnAt).toBe(1); // useEffect 는 그린 뒤에 돈다 — 그때 이미 그려져 있었다
+    expect(draw).toHaveBeenCalledTimes(1);
+    draw.mockRestore();
+  });
+});
+
+describe('원본 대화', () => {
+  it('중간을 읽다 나갔다 와도 그 자리다', async () => {
+    const jump = vi.fn();
+    const real = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = jump as never;
+    const messages = [{ role: 'user', content: '안녕' }, { role: 'assistant', content: '네' }] as never;
+    const SCREENS = [['chat', <ChatRoom messages={messages} search="" conversationKey="s1" />], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'chat'} location={location} fallback={null} />;
+    }
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(jump).toHaveBeenCalled();
+    jump.mockClear();
+    await visit('/other');
+    await visit('/');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(jump).not.toHaveBeenCalled();
+    HTMLElement.prototype.scrollTo = real;
+  });
+});

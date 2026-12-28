@@ -16,6 +16,7 @@
  *  모르는 값(옛 서버·요청 실패)은 '—' — 0 으로 보이지 않는다.
  */
 import { useEffect, useRef, type ReactElement } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { useTranslation } from 'react-i18next';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
@@ -109,7 +110,10 @@ async function getData(url: string, signal: AbortSignal): Promise<unknown> {
 export function usePulseCounts(refreshKey?: string): PulseCounts {
   const [kept, putCounts] = useKept<PulseCounts>(PULSE_VIEW);
   const reload = useRef<() => void>(() => {});
-  useEffect(() => {
+  const seenKey = useRef(refreshKey);
+  const lastKey = useRef(refreshKey);
+  lastKey.current = refreshKey;
+  useScreenEffect(() => {
     let ctrl = new AbortController();
     const load = (): void => {
       ctrl.abort();
@@ -129,6 +133,7 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
     };
     reload.current = load;
     load();
+    seenKey.current = lastKey.current; // 숨은 동안 바뀐 신호는 이 읽기가 맡는다
     const timer = setInterval(() => { if (!document.hidden) load(); }, POLL_MS); // 가려진 창은 다시 볼 때(focus) 읽는다
     window.addEventListener('focus', load);
     return () => {
@@ -137,7 +142,6 @@ export function usePulseCounts(refreshKey?: string): PulseCounts {
       ctrl.abort();
     };
   }, [putCounts]);
-  const seenKey = useRef(refreshKey);
   useEffect(() => {
     if (seenKey.current === refreshKey) return; // 첫 렌더는 위 진입 읽기가 맡는다
     const first = seenKey.current === undefined; // 시드 전(undefined) → 첫 값: 기준만 잡는다

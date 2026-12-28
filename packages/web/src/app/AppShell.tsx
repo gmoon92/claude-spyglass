@@ -136,6 +136,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   //   설정 화면은 body[data-app-mode] CSS 로 같은 일을 하지만, 그 속성은 마운트 뒤 붙어 새로고침 때 칸이 밀린다(5.0.1 ST7) —
   //   여기는 렌더에서 바로 클래스를 붙인다.
   const homeScreen = activeMode === 'browse' && railPage === 'home';
+  // 세션 화면만의 배치(left-panel.css) — 숨겨 둔 세션 목록이 다른 화면의 배치를 바꾸지 않게 클래스로 고른다.
+  const screenClass = homeScreen ? ' main-layout--single' : railPage === 'sessions' ? ' main-layout--sessions' : '';
   useEffect(() => {
     const doc = (globalThis as { document?: Document }).document;
     if (!doc) return;
@@ -198,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         onCloseDone={updateFlow.onCloseDone}
       />
 
-      <div className={`main-layout${homeScreen ? ' main-layout--single' : leftPanelHidden ? ' left-panel-hidden' : ''}${panelMoves}`}>
+      <div className={`main-layout${screenClass}${!homeScreen && leftPanelHidden ? ' left-panel-hidden' : ''}${panelMoves}`}>
         {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — ⌘B 단축키와 동작 공유. 홈에는 왼쪽 패널이 없어 그리지 않는다. */}
         {homeScreen ? null : <button
           className="sidebar-edge-toggle"

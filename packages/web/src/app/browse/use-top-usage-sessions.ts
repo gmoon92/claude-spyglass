@@ -9,7 +9,8 @@
  * 의존성: app/compute-range(rangeToParams), lib/usage-insights-api(fetchTopUsageSessions).
  * 호출 흐름: HomeLayout → useTopUsageSessions(activeRange, sseResyncs) → <ExpensiveSessions/>
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import type { ActiveRange } from '../../stores/app-store';
 import { useKept, viewKey } from '../../stores/view-store';
 import { rangeKey, rangeToParams } from '../compute-range';
@@ -28,7 +29,7 @@ export function useTopUsageSessions(activeRange: ActiveRange, refreshKey?: unkno
   const [data, putData] = useKept<UsageTopSession[]>(topSessionsView(activeRange));
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  useEffect(() => {
+  useScreenEffect(() => {
     let ctrl = new AbortController();
     const load = (): void => {
       ctrl.abort();

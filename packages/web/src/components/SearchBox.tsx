@@ -19,6 +19,7 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { useScreen } from '../lib/screen-visible';
 
 /** 원본 search-box.js 의 입력 정규화 — trim + lowercase (검색 매칭 SSoT). */
 export function normalizeQuery(raw: string): string {
@@ -49,13 +50,18 @@ export function SearchBox({ value, placeholder = '', onSearch, clearLabel, focus
 
   // 포커스 신호 구독 — 신호 증가 시 input 을 focus + select(레거시 activeSearchInput().focus()/select() 동치).
   //   초기 마운트(focusSignal===undefined 또는 0)에는 포커스를 빼앗지 않도록 신호가 truthy 일 때만 동작.
+  //   다른 화면에 있는 동안 쌓인 신호는 버린다.
+  const { visit } = useScreen();
+  const seenVisit = useRef(visit);
   useEffect(() => {
-    if (!focusSignal) return;
+    const back = seenVisit.current !== visit;
+    seenVisit.current = visit;
+    if (!focusSignal || back) return;
     const el = inputRef.current;
     if (!el) return;
     el.focus();
     el.select?.();
-  }, [focusSignal]);
+  }, [focusSignal, visit]);
   // 원본 svgSearch({ size:14, className:'feed-search-icon-svg' }) 마크업 1:1 (circle r=4.5 + 손잡이 line).
   return (
     <>

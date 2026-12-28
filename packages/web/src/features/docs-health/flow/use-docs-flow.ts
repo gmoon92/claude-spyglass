@@ -9,7 +9,8 @@
  *
  * 의존성: react, stores/view-store, lib/docs-health-api(COMPUTING_GIVE_UP_MS), lib/docs-health-flow-api.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useScreenEffect } from '../../../lib/screen-visible';
 import { COMPUTING_GIVE_UP_MS, type DocsHealthQuery } from '../../../lib/docs-health-api';
 import { putView, readView, viewKey } from '../../../stores/view-store';
 import { fetchDocsFlow, fetchFlowEvidence, type DocsFlow, type FlowEvidence } from '../../../lib/docs-health-flow-api';
@@ -45,7 +46,7 @@ export function useDocsFlow(query: DocsHealthQuery, enabled = true, rangeName?: 
   const [state, setState] = useState<FlowState>(initial);
   const [nonce, setNonce] = useState(0);
 
-  useEffect(() => {
+  useScreenEffect(() => {
     setState((prev) => (prev.key === key && prev.data ? { ...prev, failed: false } : initial()));
     if (!enabled) return undefined;
     const ctrl = new AbortController();
@@ -91,7 +92,7 @@ export function useFlowEvidence(flowKey: string | null, query: DocsHealthQuery, 
   const key = JSON.stringify([flowKey, from ?? null, to ?? null, project ?? null, limit]);
   const [state, setState] = useState<{ key: string } & FlowEvidenceState>({ key, status: flowKey ? 'loading' : 'idle', data: null });
 
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!flowKey) {
       setState({ key, status: 'idle', data: null });
       return undefined;

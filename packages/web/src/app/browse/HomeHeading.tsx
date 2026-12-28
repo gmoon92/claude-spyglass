@@ -13,7 +13,8 @@
  * 의존성: components/DateRangeDropdown·LangSwitcher·use-floating-menu-position, lib/retention, stores/app-store.
  * 호출 흐름: HomeLayout → <HomeHeading/>
  */
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
+import { useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
 import { useTranslation } from 'react-i18next';
 import { DateRangeDropdown, rangeLabel } from '../../components/DateRangeDropdown';
 import { LangSwitcher } from '../../components/LangSwitcher';
@@ -27,7 +28,8 @@ export const HOME_PERIODS: PresetValue[] = ['today', '7d', '30d', 'all'];
 /** 지금 날짜·시각 — 1분마다 바꾼다. */
 function useNowMinute(): number {
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
+  useScreenEffect(() => {
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, []);
@@ -46,7 +48,8 @@ export function HomeHeading({ late = false }: { late?: boolean }): ReactElement 
   const menuRef = useRef<HTMLDivElement>(null);
   const menuStyle = useFloatingMenuPosition(customOpen, triggerRef, menuRef);
 
-  useEffect(() => {
+  useWhenHidden(() => setCustomOpen(false));
+  useScreenEffect(() => {
     if (!customOpen) return;
     const onDocDown = (e: MouseEvent): void => {
       const target = e.target as HTMLElement | null;

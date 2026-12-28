@@ -19,7 +19,8 @@
  * @module features/dashboard/SystemPromptDetailModal
  * @see packages/web/assets/js/system-prompt-library.js#showDetailModal
  */
-import { useEffect, type ReactElement } from 'react';
+import { type ReactElement } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { CloseButton } from '../../components/design-system/primitives/CloseButton';
@@ -112,7 +113,7 @@ export function SystemPromptDetailModal({
 }: SystemPromptDetailModalProps): ReactElement | null {
   const { t } = useTranslation();
   // ESC 닫기(레거시 document.addEventListener('keydown', onKey)). hash 활성일 때만 등록.
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!hash) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();

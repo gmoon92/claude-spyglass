@@ -10,7 +10,8 @@
  *
  * 무전역: fetcher 를 prop 으로 주입 가능(테스트/대체) — 기본 hooks-api.fetchDiag/fetchLogs.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { putView, readView } from '../../stores/view-store';
 
 export type AsyncStatus = 'loading' | 'ok' | 'error';
@@ -38,7 +39,7 @@ export function useAsyncResource<T>(fetcher: (signal: AbortSignal) => Promise<T>
 
   const refetch = useCallback(() => setNonce((n) => n + 1), []);
 
-  useEffect(() => {
+  useScreenEffect(() => {
     const ctrl = new AbortController();
     let active = true;
     setStatus('loading');

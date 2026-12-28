@@ -17,6 +17,7 @@
  * @module features/session-detail/use-detail-aux
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useScreen, useWhenHidden } from '../../lib/screen-visible';
 import {
   fetchSessionProxyList,
   fetchProxyMessages,
@@ -155,7 +156,9 @@ export function useLlmInput(
   const hookFeed = useSSEStore((s) => s.feed);
   // SSE 재연결 신호 — 끊긴 동안 온 요청은 proxyFeed 로 오지 않으므로 목록을 다시 읽는다(1d).
   const resyncs = useSSEStore((s) => s.resyncs);
-  const seenResyncRef = useRef(resyncs);
+  // 화면이 숨은 동안 온 요청도 같은 길로 채운다.
+  const missKey = `${resyncs}|${useScreen().visit}`;
+  const seenMissRef = useRef(missKey);
   // 이미 반영한 신규 proxy id(중복 처리·pending 이중 증가 방지).
   const lastSeenProxyRef = useRef<string | null>(null);
   // "작성 중" 상태 + 무활동 자동 해제 타이머 + 마지막 반영 hook id(중복 방지).
@@ -237,13 +240,13 @@ export function useLlmInput(
     typingTimerRef.current = setTimeout(() => setTyping(false), 7000);
   }, [hookFeed, enabled, sessionId, following]);
 
-  // 1d) SSE 재연결 — 목록을 다시 읽어 빠진 요청을 채운다. 보고 있던 선택·추적 여부는 두고, 실패(빈 목록)면 그대로 둔다.
+  // 1d) SSE 재연결·다시 보임 — 목록을 다시 읽어 빠진 요청을 채운다. 보고 있던 선택·추적 여부는 두고, 실패(빈 목록)면 그대로 둔다.
   useEffect(() => {
-    if (!enabled || !sessionId || seenResyncRef.current === resyncs) return;
+    if (!enabled || !sessionId || seenMissRef.current === missKey) return;
     const controller = new AbortController();
     void fetchSessionProxyList(sessionId, controller.signal).then(({ rows, total }) => {
       if (controller.signal.aborted) return;
-      seenResyncRef.current = resyncs;
+      seenMissRef.current = missKey;
       const known = new Set(proxyListRef.current.map((r) => r.id));
       const missed = rows.filter((r) => !known.has(r.id));
       if (missed.length === 0) return;
@@ -256,7 +259,7 @@ export function useLlmInput(
       else setPendingNewCount((c) => c + missed.length);
     });
     return () => controller.abort();
-  }, [resyncs, enabled, sessionId, following, putList, pick]);
+  }, [missKey, enabled, sessionId, following, putList, pick]);
 
   // 언마운트 시 타이머 정리.
   useEffect(() => () => {
@@ -393,6 +396,7 @@ export interface UseSysLibDetailResult {
  */
 export function useSysLibDetail(): UseSysLibDetailResult {
   const [openHash, setOpenHash] = useState<string | null>(null);
+  useWhenHidden(() => setOpenHash(null));
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState<SysLibDetail | null>(null);
   const [error, setError] = useState<string | null>(null);

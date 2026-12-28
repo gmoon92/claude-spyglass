@@ -17,6 +17,7 @@
  * 호출 흐름: DocsHealthDetail → useDocCases(docId, query) → JudgeCard·HitRate51·Suggest51·JudgedLog
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useScreenEffect } from '../../../lib/screen-visible';
 import { putView, readView, viewKey } from '../../../stores/view-store';
 import type { DocsHealthQuery } from '../../../lib/docs-health-api';
 import { deleteVerdict, fetchDocCases, saveVerdict, type DocCases, type DocRead, type Verdict } from '../../../lib/docs-health-cases-api';
@@ -70,7 +71,7 @@ export function useDocCases(docId: number, query: DocsHealthQuery, enabled = tru
   const dataRef = useRef<DocCases | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  useScreenEffect(() => {
     setState((prev) => (prev.key !== key ? initial() : prev.readFailed ? { ...prev, readFailed: false } : prev));
     if (!enabled) return undefined;
     const ctrl = new AbortController();

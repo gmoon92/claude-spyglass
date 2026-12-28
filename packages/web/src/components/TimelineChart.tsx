@@ -21,7 +21,8 @@
  *
  * @module components/TimelineChart
  */
-import { memo, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { memo, useMemo, useState, type ReactElement } from 'react';
+import { useScreenEffect } from '../lib/screen-visible';
 import { Chart, type ChartProps } from './Chart';
 import { bucketizeByMinute } from './chart-data';
 
@@ -46,7 +47,8 @@ export const TimelineChart = memo(function TimelineChart({
 }: TimelineChartProps): ReactElement {
   // 30초 sliding window tick — 이 컴포넌트 로컬 소유(피드 테이블과 분리). 원본 BrowseLayout:163-167 이관.
   const [nowTick, setNowTick] = useState(() => Date.now());
-  useEffect(() => {
+  useScreenEffect(() => {
+    setNowTick(Date.now());
     const id = setInterval(() => setNowTick(Date.now()), TICK_MS);
     return () => clearInterval(id);
   }, []);

@@ -13,6 +13,7 @@
  *   → fetchSessionFriction → GET /api/friction?session_id=&from=0 → parseFriction.
  */
 import { useEffect } from 'react';
+import { useScreenEffect } from './screen-visible';
 import { useKept, viewKey } from '../stores/view-store';
 
 /** 같은 도구가 끊김 없이 연달아 실패한 묶음 하나. */
@@ -124,7 +125,7 @@ const NO_FRICTION: ReadonlyMap<string, FrictionRepeat> = new Map();
  */
 export function useFrictionBySession(resync: number): ReadonlyMap<string, FrictionRepeat> {
   const [data, putData] = useKept<ReadonlyMap<string, FrictionRepeat>>(viewKey('friction-by-session'));
-  useEffect(() => {
+  useScreenEffect(() => {
     const ctrl = new AbortController();
     const timeout = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
     void fetch('/api/friction', { signal: AbortSignal.any([ctrl.signal, timeout]) })

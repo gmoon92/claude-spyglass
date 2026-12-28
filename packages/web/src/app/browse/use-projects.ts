@@ -9,7 +9,7 @@
  * 의존성: api/fetchers(fetchProjects), app/compute-range(rangeToParams).
  * 호출 흐름: SessionsLayout → useProjects(activeRange, resyncs) → BrowseSidebar projects. projectsLoading 은 메타 문서 왼쪽 목록(MetaProjectList loading)용.
  */
-import { useEffect } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { fetchProjects } from '../../api/fetchers';
 import type { ProjectLike } from '../../features/browse/Sidebar';
 import type { ActiveRange } from '../../stores/app-store';
@@ -26,7 +26,7 @@ const NO_PROJECTS: ProjectLike[] = [];
 export function useProjects(activeRange: ActiveRange, resyncs: number): ProjectsState {
   const view = viewKey('projects', rangeKey(activeRange));
   const [projects, putProjects] = useKept<ProjectLike[]>(view);
-  useEffect(() => {
+  useScreenEffect(() => {
     const ctrl = new AbortController();
     void fetchProjects(rangeToParams(activeRange), ctrl.signal).then((rows) => {
       // 실패도 빈 배열로 온다 — 보던 목록이 있으면 지우지 않는다.

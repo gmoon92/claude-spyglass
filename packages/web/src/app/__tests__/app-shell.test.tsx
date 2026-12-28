@@ -51,7 +51,7 @@ describe('AppShell — chrome 마운트', () => {
     expect(home).not.toContain('id="btnPanelCollapse"');
     for (const path of ['/sessions', '/sessions/abc']) {
       const html = renderShell(<div />, path);
-      expect(html).toContain('class="main-layout"');
+      expect(html).toContain('class="main-layout main-layout--sessions"');
       expect(html).toContain('id="btnPanelCollapse"');
     }
   });

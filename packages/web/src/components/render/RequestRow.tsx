@@ -14,6 +14,7 @@
  * @module render/RequestRow
  */
 import { Fragment, memo, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { useTranslation } from 'react-i18next';
 import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
 import {
@@ -168,7 +169,7 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
   // ESC 우회 제거 — 펼쳐진 동안 expand-store 에 자신의 collapse 콜백을 등록한다.
   //   use-keyboard-shortcuts 의 ESC 가 DOM .click() 대신 collapseTopExpanded() 로 이 콜백을 호출해
   //   행 로컬 useState 를 닫는다(펼침 SSoT 는 그대로 이 useState). 공개 props 시그니처 불변.
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!expanded || !rid) return;
     useExpandStore.getState().register(rid, () => setExpanded(false));
     return () => useExpandStore.getState().unregister(rid);

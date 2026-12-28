@@ -10,7 +10,8 @@
  * 의존성: api/fetchers(fetchRequestsResult), app/compute-range.
  * 호출 흐름: SessionsLayout → useFeedSeed → useFeedRows → 표.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { fetchRequestsResult, type RequestRow as RequestRowData } from '../../api/fetchers';
 import { latestRead } from '../../lib/latest-read';
 import type { ActiveRange } from '../../stores/app-store';
@@ -49,7 +50,7 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
   //   range→params: REST 는 rangeToParams → {} | {from,to}, 'all'/null 은 {}(전체) — 서버 기본.
   //   fetcher 는 실패 시 안전 폴백이라 throw 로 언마운트 없음. 조건이 바뀌면 앞의 읽기를 끊는다.
   //   답이 오기 전에 상세나 다른 화면으로 가도 그 답은 받아 둔다(lib/latest-read) — 끊으면 다시 열 때 처음처럼 스켈레톤이 보인다.
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!enabled) return;
     let here = true;
     void latestRead('feed', `${view}#${sseResyncs}`, (signal) =>

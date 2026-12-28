@@ -20,21 +20,22 @@
 //
 // 레이어(architecture.md §1.3): app → features/hooks/stores/components 정방향(역참조 0).
 
-import { Suspense, useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import {
-  BrowserRouter, MemoryRouter, Navigate, Routes, Route,
-  useLocation,
+  BrowserRouter, MemoryRouter, Navigate,
+  useLocation, type Location,
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
 import { useRetention } from '../lib/retention';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, pathToAppMode } from './app-mode-route';
-import { SESSION_ROUTE, SESSIONS_ROUTE } from './browse-route';
+import { pathToRailPage, type RailPage } from './AppRail';
 import { BrowseRouteSync } from './BrowseRouteSync';
 import { DesktopRouteSync } from './DesktopRouteSync';
 import { HomeLayout } from './HomeLayout';
 import { SessionsLayout } from './SessionsLayout';
 import { AppShell } from './AppShell';
+import { KeepScreens } from './KeepScreens';
 import { RouteFrame } from './RouteFrame';
 import { preloadable } from './preloadable';
 
@@ -111,36 +112,34 @@ export function LegacyMetaDocsRedirect(): ReactElement {
   return <Navigate replace to={{ pathname: `${ROUTE_PATHS.metadocs}${rest}`, search, hash }} />;
 }
 
+const SCREENS: ReadonlyArray<readonly [RailPage, ReactElement]> = [
+  ['home', <HomeLayout />],
+  ['sessions', <SessionsLayout />],
+  ['docs', <MetaDocsLayout />],
+  ['settings', <SettingsLayout />],
+];
+
 /**
- * Routes 정의(테스트 진입점). 라우터 컨텍스트(Browser/Memory)는 호출처가 제공한다.
+ * 주소 → 화면(테스트 진입점). 라우터 컨텍스트(Browser/Memory)는 호출처가 제공한다.
  *   '/'·그 외       → HomeLayout(미지 경로 폴백 — main.js applyAppMode 무효값 가드 1:1)
- *   '/sessions'·'/sessions/:id' → SessionsLayout(경로 없는 레이아웃 라우트 하나 — 세션을 열고 닫아도 다시 마운트되지 않는다)
+ *   '/sessions'·'/sessions/:id' → SessionsLayout(세션을 열고 닫아도 다시 마운트되지 않는다)
  *   '/docs/*'      → MetaDocsLayout(4.17 문서 건강 주소, '/docs/tools' 는 [도구] 탭 자리)
- *   '/meta-docs/*' → '/docs' 로 바꿔 보냄
+ *   '/meta-docs/*' → '/docs' 로 바꿔 보냄. 남겨 두는 화면이 아니다 — 다시 보일 때 또 옮겨 간다.
  *   '/settings'    → SettingsLayout
+ * 화면은 저마다 주소를 읽어 상세를 정한다. 떠난 화면은 떼지 않고 숨겨 둔다(KeepScreens).
  */
 export function AppRoutes(): ReactElement {
+  const location = useLocation();
+  const legacy = `${location.pathname}/`.startsWith(`${LEGACY_METADOCS_PATH}/`);
+  const page = pathToRailPage(location.pathname);
+  // 옮겨 가는 동안에는 보던 화면을 그대로 둔다.
+  const last = useRef<{ page: RailPage; location: Location } | null>(null);
+  if (!legacy) last.current = { page, location };
   return (
-    // Suspense — MetaDocs/Settings 청크를 받는 동안 최종 화면과 같은 바깥 틀(RouteFrame)을 보인다.
-    //   browse/미지 경로는 동기라 즉시 렌더(Suspense 무발화).
-    <Suspense fallback={<RouteFrame />}>
-      <Routes>
-        {/* 세션 화면 — '/sessions'·'/sessions/:id' 가 한 레이아웃 라우트를 공유한다. React Router 는 다른 <Route> 로 옮겨 가면
-            element 를 새로 마운트하므로(형제 라우트 = 다른 트리 위치), 각각 <Route element={<SessionsLayout/>}> 로 두면 세션을 열 때마다
-            SessionsLayout 이 다시 마운트되어 목록·표를 다시 받는다. 경로 없는 부모 하나에 두면 자식만 바뀌고 SessionsLayout 은 그대로다
-            (자식 element 는 없음 — SessionsLayout 이 Outlet 을 쓰지 않고 주소로 상세를 정한다). 홈 ↔ 세션은 다시 마운트돼도 된다. */}
-        <Route element={<SessionsLayout />}>
-          <Route path={SESSIONS_ROUTE} element={null} />
-          <Route path={SESSION_ROUTE} element={null} />
-        </Route>
-        {/* 홈 — '/' 와 미지 경로(main.js applyAppMode 무효값 가드 1:1, SSR 단일 렌더에서도 결정적). */}
-        <Route index element={<HomeLayout />} />
-        <Route path="*" element={<HomeLayout />} />
-        <Route path={`${ROUTE_PATHS.metadocs}/*`} element={<MetaDocsLayout />} />
-        <Route path={`${LEGACY_METADOCS_PATH}/*`} element={<LegacyMetaDocsRedirect />} />
-        <Route path={ROUTE_PATHS.settings} element={<SettingsLayout />} />
-      </Routes>
-    </Suspense>
+    <>
+      {legacy && <LegacyMetaDocsRedirect />}
+      {last.current && <KeepScreens screens={SCREENS} current={last.current.page} location={last.current.location} fallback={<RouteFrame />} />}
+    </>
   );
 }
 

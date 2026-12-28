@@ -30,6 +30,7 @@
  * @module features/session-detail/SystemReminderChip
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
+import { useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Note } from '../../components/design-system/icons';
@@ -55,6 +56,7 @@ export function SystemReminderChip({
   // SSR 안전 portal 가드 — createPortal 은 server renderer 에서 throw 한다(renderToStaticMarkup).
   //   useEffect 는 client mount 후에만 실행되므로, mounted=true 가 되기 전(=SSR/초기 렌더)엔 portal 미렌더.
   const [mounted, setMounted] = useState(false);
+  useWhenHidden(() => setOpen(false));
   useEffect(() => setMounted(true), []);
   const chipRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -99,7 +101,7 @@ export function SystemReminderChip({
 
   // 전역 닫기 위임 — 팝오버가 열린 동안에만 부착(원본 useSystemReminderPopover 전역 리스너를 컴포넌트로 좁힘).
   //   capture 단계 사유(카드 토글 bubble 위임보다 먼저 가로채 칩 클릭이 카드 펼침을 일으키는 회귀 차단)는 원본과 동일.
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!open) return;
     const isInside = (target: EventTarget | null): boolean => {
       const node = target as Node | null;

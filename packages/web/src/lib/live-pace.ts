@@ -12,6 +12,7 @@
  * 호출 흐름: 데이터 훅 → useLivePace(맨 앞 기록 id) → tick 을 effect 의존성에, 읽을 때 begin(signal) → 답이 오면 그 함수를 부른다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useScreen } from './screen-visible';
 import { afterVisible } from './reread-stale';
 
 /** 이어서 오는 기록을 모으는 시간. */
@@ -34,10 +35,23 @@ export interface LivePace {
  */
 export function useLivePace(liveKey: string, scope = '', minGapMs: number = MIN_GAP_MS): LivePace {
   const [tick, setTick] = useState(0);
-  const pace = useRef({ seen: liveKey, scope, startedAt: 0, tookMs: 0, running: 0, stop: null as (() => void) | null });
+  const { visible } = useScreen();
+  const pace = useRef({ hidden: false, seen: liveKey, scope, startedAt: 0, tookMs: 0, running: 0, stop: null as (() => void) | null });
 
   useEffect(() => {
     const p = pace.current;
+    if (!visible) {
+      p.hidden = true;
+      p.stop?.();
+      p.stop = null;
+      return;
+    }
+    if (p.hidden) { // 다시 보인 화면은 어차피 처음부터 읽는다
+      p.hidden = false;
+      p.scope = scope;
+      p.seen = liveKey;
+      return;
+    }
     if (scope !== p.scope) {
       p.scope = scope;
       p.seen = liveKey;
@@ -60,7 +74,7 @@ export function useLivePace(liveKey: string, scope = '', minGapMs: number = MIN_
       setTick((n) => n + 1);
     };
     wait(GATHER_MS);
-  }, [liveKey, scope, minGapMs]);
+  }, [visible, liveKey, scope, minGapMs]);
 
   useEffect(() => () => {
     pace.current.stop?.();

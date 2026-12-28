@@ -16,6 +16,7 @@
  * 의존성: cleanup-api(미리보기·시작·다시), cleanup-logic(판정), 문구 ui:settings-view.sheet.storage.cleanup.*
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
+import { useScreenEffect } from '../../lib/screen-visible';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
 import { usePrivacyMask } from '../../lib/privacy-mask';
 import { useReturnFocus } from '../../lib/use-return-focus';
@@ -139,7 +140,7 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
   // 화면이 바뀌면 그 화면의 첫 단추로 — 누른 뒤 409 실패 창(tooLargeAfterStart)과 [다시 세기] 로 돌아올 때도(5.1.0 2차 B1-2:
   //   [screen] 만 보면 그 전환을 놓쳐 초점이 BODY 로 빠졌다).
   useEffect(() => { firstRef.current?.focus(); }, [screen, tooLargeAfterStart]);
-  useEffect(() => {
+  useScreenEffect(() => {
     // capture — 전역 Esc 체인(상세 닫기 등)보다 먼저 받아 창만 닫는다. 닫아도 정리는 계속된다.
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape') return;
