@@ -161,6 +161,19 @@ describe('judgeRuleMisses — 저장소 범위(R3)', () => {
     const r = judgeRuleMisses(inp, [rule('push', ['git push'], null)], { gitRootOf });
     expect(hitOf(r, 'push').manual_turns).toBe(1);
   });
+
+  it('같은 문서의 규칙이 저장소마다 있어도 문서 하나로 세고, 턴마다 판정은 하나다', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human'); bash(inp, 'T1', 'git commit -m a', HUB);
+    prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'git commit -m b', PRODUCT);
+    prompt(inp, 'T3', 'human'); bash(inp, 'T3', 'git commit -m c', HUB); bash(inp, 'T3', 'git commit -m d', PRODUCT);
+    prompt(inp, 'T4', 'human'); bash(inp, 'T4', 'git commit -m e', '/gone/worktree');
+    const rules = [HUB, PRODUCT, '/other'].map((root) => rule('commit', ['git commit'], root));
+    const r = judgeRuleMisses(inp, rules, { gitRootOf });
+    expect(r.docs).toHaveLength(1);
+    expect(r.docs[0]).toMatchObject({ signatures: ['git commit'], manual_turns: 3, held_turns: 1 });
+    expect(r.turns.map((t) => [t.turn_id, t.verdict])).toEqual([['T1', 'manual'], ['T2', 'manual'], ['T3', 'manual'], ['T4', 'held']]);
+  });
 });
 
 describe('directDocOf — 직접 호출 이름', () => {

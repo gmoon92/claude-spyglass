@@ -218,7 +218,21 @@ function judgeCommands(group: Group, rule: HitRule, deps: JudgeDeps): CommandVer
   return unsure ? { kind: 'unsure' } : null;
 }
 
-/** 규칙마다 묶음을 판정해 문서별 불림·놓침·보류와 근거 턴을 낸다. */
+/** 한 문서의 저장소별 규칙을 함께 본다 — 어느 저장소든 in 이면 가장 이른 실행, 없고 못 정한 것이 있으면 unsure. */
+function judgeDocCommands(group: Group, rules: HitRule[], deps: JudgeDeps): CommandVerdict {
+  let result: CommandVerdict = null;
+  for (const rule of rules) {
+    const v = judgeCommands(group, rule, deps);
+    if (v?.kind === 'in' && (result?.kind !== 'in' || v.at < result.at)) result = v;
+    else result ??= v;
+  }
+  return result;
+}
+
+/**
+ * 규칙 문서마다 묶음을 판정해 불림·놓침·보류와 근거 턴을 낸다.
+ * 같은 문서의 규칙이 저장소(워크트리)마다 있어도 문서 하나로 센다 — 묶음 하나에 판정도 하나다.
+ */
 export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: JudgeDeps): JudgeResult {
   const { groups, byTurn } = buildGroups(input.prompts);
   for (const s of input.skills) {
@@ -256,9 +270,12 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
       doc: rule.doc, kind: rule.kind, verdict, excerpt,
     });
   };
-  const docs: RuleHit[] = rules.map((rule) => {
+  const rulesByDoc = new Map<string, HitRule[]>();
+  for (const rule of rules) rulesByDoc.set(rule.doc, [...(rulesByDoc.get(rule.doc) ?? []), rule]);
+  const docs: RuleHit[] = [...rulesByDoc.values()].map((docRules) => {
+    const rule = docRules[0]!;
     const hit: RuleHit = {
-      doc: rule.doc, kind: rule.kind, signatures: rule.signatures,
+      doc: rule.doc, kind: rule.kind, signatures: [...new Set(docRules.flatMap((r) => r.signatures))],
       called_turns: 0, guided_turns: 0, direct_turns: 0, manual_turns: 0, held_turns: 0, hit_rate: null, evidence: [],
     };
     // 세션별 이 문서를 마지막으로 부른 시각 — 묶음은 세션·시간순이라 앞 묶음의 호출만 들어 있다.
@@ -271,7 +288,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
       const direct = g.directDocs.has(rule.doc);
       const called = direct || g.skills.has(rule.doc);
       if (g.origin === 'unknown') {
-        if (called || judgeCommands(g, rule, deps) !== null) {
+        if (called || judgeDocCommands(g, docRules, deps) !== null) {
           hit.held_turns += 1;
           turnOf(g, rule, 'held');
         }
@@ -283,7 +300,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
         turnOf(g, rule, direct ? 'direct' : 'called');
         continue;
       }
-      const v = judgeCommands(g, rule, deps);
+      const v = judgeDocCommands(g, docRules, deps);
       if (v?.kind === 'in' && priorCall !== undefined && stillGuided(g.session_id, priorCall, v.at)) {
         hit.called_turns += 1;
         hit.guided_turns += 1;
