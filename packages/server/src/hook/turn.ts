@@ -29,15 +29,20 @@ import type { Database } from 'bun:sqlite';
  * 세션 내 다음 turn_id 채번 — prompt 타입 수신 시 호출. 이미 쓴 가장 큰 번호 + 1.
  *
  * 남은 프롬프트 수로 세면 안 된다 — 보존 정리가 옛 프롬프트를 지우면 수가 줄어, 이미 있는 턴의 번호가 다시 나온다.
- * 모든 종류의 행을 본다 — 정리 경계에서 프롬프트만 지워지고 그 턴의 도구 행은 남을 수 있다.
+ * 첫 프롬프트 앞의 행도 본다 — 정리 경계에서 프롬프트만 지워지고 그 턴의 도구 행은 남을 수 있다. 세션의 행을 모두 읽지는 않는다 —
+ *   프롬프트를 저장할 때마다 부르는데, 큰 세션은 행이 만 개를 넘는다.
  * turn_hit_summary 도 본다 — 요청보다 오래(기본 365일) 남아, 요청이 모두 지워진 세션을 이어 쓰면 옛 판정을 덮어쓴다.
  */
 export function assignTurnId(db: Database, sessionId: string): string {
+  const largest = 'MAX(CAST(substr(turn_id, length(?1) + 3) AS INTEGER)) AS n';
   const row = db.query(
-    `SELECT MAX(CAST(substr(turn_id, length(?1) + 3) AS INTEGER)) AS last FROM (
-       SELECT turn_id FROM requests WHERE session_id = ?1 AND turn_id IS NOT NULL
+    `SELECT MAX(n) AS last FROM (
+       SELECT ${largest} FROM requests WHERE session_id = ?1 AND type = 'prompt'
        UNION ALL
-       SELECT turn_id FROM turn_hit_summary WHERE session_id = ?1
+       SELECT ${largest} FROM requests WHERE session_id = ?1 AND timestamp < IFNULL(
+         (SELECT timestamp FROM requests WHERE session_id = ?1 AND type = 'prompt' ORDER BY timestamp LIMIT 1), ${Number.MAX_SAFE_INTEGER})
+       UNION ALL
+       SELECT ${largest} FROM turn_hit_summary WHERE session_id = ?1
      )`,
   ).get(sessionId) as { last: number | null };
   return `${sessionId}-T${(row.last ?? 0) + 1}`;
