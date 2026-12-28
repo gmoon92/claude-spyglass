@@ -155,15 +155,17 @@ export function fileOutputTail(file, maxLines = OUTPUT_TAIL_LINES) {
  * 서버를 앱과 떨어진 프로세스로 띄운다.
  *   - detached: 자기 프로세스 그룹 — 앱(또는 앱을 띄운 터미널) 그룹에 가는 신호를 받지 않는다.
  *   - 출력은 outputFile 하나로(띄울 때마다 비운다 — 쌓이지 않는다). 앱 파이프에 묶지 않는다.
+ *   - cwd 는 출력 파일의 폴더(~/.spyglass/run) — 앱을 켠 터미널의 폴더를 물려받지 않는다.
  *   - unref: 앱의 이벤트 루프가 서버를 기다리지 않는다. 앱이 켜져 있는 동안 'exit' 이벤트는 그대로 받는다.
  * @param {{ cmd: string, args: string[], env: Record<string, string>, outputFile: string }} launch
  * @returns {{ child: import('node:child_process').ChildProcess, tail: ReturnType<typeof fileOutputTail> }}
  */
 export function spawnDetachedServer({ cmd, args, env, outputFile }) {
-  mkdirSync(path.dirname(outputFile), { recursive: true });
+  const cwd = path.dirname(outputFile);
+  mkdirSync(cwd, { recursive: true });
   const fd = openSync(outputFile, 'w');
   try {
-    const child = spawn(cmd, args, { env, stdio: ['ignore', fd, fd], detached: true });
+    const child = spawn(cmd, args, { cwd, env, stdio: ['ignore', fd, fd], detached: true });
     child.unref();
     return { child, tail: fileOutputTail(outputFile) };
   } finally {

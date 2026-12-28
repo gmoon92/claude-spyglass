@@ -11,7 +11,7 @@
  */
 import { afterAll, describe, expect, it } from 'bun:test';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -23,6 +23,7 @@ const FAKE = path.join(DIR, 'fake-server.js');
 writeFileSync(FAKE, `
 const [, port] = process.argv.slice(2);
 console.log('[Server] booting');
+console.log('cwd ' + process.cwd());
 Bun.serve({ port: Number(port), hostname: '127.0.0.1', fetch: () => new Response(String(process.pid)) });
 console.log('[Server] Running on ' + port);
 process.on('SIGTERM', () => process.exit(0));
@@ -88,6 +89,7 @@ describe('spawnDetachedServer — 앱과 떨어진 프로세스', () => {
       const text = readFileSync(out, 'utf8');
       expect(text).toContain(`[Server] Running on ${port}`);
       expect(text).not.toContain('previous server output');
+      expect(text).toContain(`cwd ${realpathSync(DIR)}\n`); // 앱을 켠 폴더가 아니라 출력 파일의 폴더
       expect(tail.text()).toContain('[Server] booting');
     } finally {
       await stopChild(child, 2000);

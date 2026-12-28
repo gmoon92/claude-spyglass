@@ -5,10 +5,10 @@
  *   서버를 다시 띄울 때까지 그래프가 꺼진다.
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { loadNativeModule, type NativeModuleLoader } from '../runtime/native-module';
+import { delimiter, join } from 'node:path';
+import { bundledModulePath, loadNativeModule, type NativeModuleLoader } from '../runtime/native-module';
 
 let warn: ReturnType<typeof spyOn>;
 beforeEach(() => { warn = spyOn(console, 'warn').mockImplementation(() => {}); });
@@ -55,6 +55,45 @@ describe('loadNativeModule', () => {
     const native = await loadNativeModule();
     expect(typeof (native.default ?? native).Database).toBe('function');
   }, 30_000);
+});
+
+describe('배포본의 부품 찾기', () => {
+  let dir: string;
+  beforeEach(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'graph-bundled-'))); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  /** 어디 것이 열렸는지 where 로 알 수 있는 부품. @returns 부품이 든 node_modules */
+  function putModule(where: string): string {
+    const root = join(dir, where, 'node_modules');
+    const pkg = join(root, '@ladybugdb/core');
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: '@ladybugdb/core', main: 'index.js' }));
+    writeFileSync(join(pkg, 'lbugjs.node'), '');
+    writeFileSync(join(pkg, 'index.js'), `module.exports = { where: ${JSON.stringify(where)} };`);
+    return root;
+  }
+
+  it('절대 경로로 준 폴더에서만 찾고, 없으면 없다고 던진다', () => {
+    const bundled = putModule('bundled');
+    expect(bundledModulePath(['', 'relative', join(dir, 'none'), bundled].join(delimiter))).toBe(join(bundled, '@ladybugdb/core/index.js'));
+    expect(() => bundledModulePath('')).toThrow('Cannot find package');
+    expect(() => bundledModulePath('node_modules')).toThrow('Cannot find package');
+  });
+
+  it('컴파일한 실행 파일은 함께 넣은 부품만 읽는다', () => {
+    const bundled = putModule('bundled');
+    putModule('work');
+    const entry = join(dir, 'entry.ts');
+    writeFileSync(entry, `import { loadNativeModule } from ${JSON.stringify(join(import.meta.dir, '../runtime/native-module.ts'))};
+      loadNativeModule().then((m: any) => console.log(m.where), (err) => console.log(err.message));`);
+    const bin = join(dir, 'app');
+    const built = Bun.spawnSync([process.execPath, 'build', '--compile', entry, '--outfile', bin], { cwd: dir, stderr: 'pipe' });
+    expect({ code: built.exitCode, err: built.exitCode === 0 ? '' : built.stderr.toString() }).toEqual({ code: 0, err: '' });
+    const run = (NODE_PATH?: string): string =>
+      Bun.spawnSync([bin], { cwd: join(dir, 'work'), env: { PATH: process.env.PATH, HOME: dir, ...(NODE_PATH ? { NODE_PATH } : {}) } }).stdout.toString().trim();
+    expect(run(bundled)).toBe('bundled');
+    expect(run()).toContain('Cannot find package');
+  }, 60_000);
 });
 
 describe('Bun 의 모듈 읽기', () => {

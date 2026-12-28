@@ -11,11 +11,14 @@
  *   - 모듈을 읽기 전에 네이티브 파일을 비동기로 먼저 열어 본다. 거부될 때 open() 이 0.6초쯤 걸리는데, require 는 그동안
  *     이벤트 루프를 막는다.
  *
+ *   - 배포본(컴파일한 실행 파일)은 함께 넣은 폴더에서만 찾는다. 이름으로 찾으면 Bun 이 켠 폴더의 node_modules 를 먼저 본다.
+ *
  * 호출자: client.ts(open)
  */
 
+import { existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import type { LadybugNativeModule } from '../ladybug-native-types';
 
 const MODULE_NAME = '@ladybugdb/core';
@@ -23,6 +26,7 @@ const NATIVE_FILE = 'lbugjs.node';
 /** 실측에서 0.3초 간격으로 최대 18번 다시 해야 열렸다. */
 const MAX_ATTEMPTS = 20;
 const RETRY_WAIT_MS = 500;
+const IS_COMPILED = import.meta.dir.startsWith('/$bunfs');
 
 export interface NativeModuleLoader {
   /** 네이티브 파일을 읽을 수 있는지 미리 본다 — 이벤트 루프를 막지 않는다. */
@@ -31,11 +35,20 @@ export interface NativeModuleLoader {
   wait(ms: number): Promise<void>;
 }
 
+/** 함께 넣은 폴더는 패키징이 NODE_PATH 로 알려 준다(tap-template/Formula/spyglass.rb). */
+export function bundledModulePath(nodePath = process.env.NODE_PATH ?? ''): string {
+  for (const dir of nodePath.split(delimiter)) {
+    const path = join(dir, MODULE_NAME, 'index.js');
+    if (isAbsolute(dir) && existsSync(path)) return path;
+  }
+  throw new Error(`Cannot find package '${MODULE_NAME}' bundled with this build`);
+}
+
 const defaultLoader: NativeModuleLoader = {
   async probe() {
     let file: string;
     try {
-      file = join(dirname(import.meta.require.resolve(MODULE_NAME)), NATIVE_FILE);
+      file = join(dirname(IS_COMPILED ? bundledModulePath() : import.meta.require.resolve(MODULE_NAME)), NATIVE_FILE);
     } catch {
       return; // 못 찾는 이유는 load 가 알린다
     }
@@ -43,10 +56,11 @@ const defaultLoader: NativeModuleLoader = {
     await handle.close();
   },
   load() {
+    if (IS_COMPILED) return import.meta.require(bundledModulePath()) as LadybugNativeModule;
     try {
       return import.meta.require(MODULE_NAME) as LadybugNativeModule;
     } catch (err) {
-      // 컴파일한 실행 파일은 모듈 위치에 따라 import 로만 찾기도 한다.
+      // 모듈 위치에 따라 import 로만 찾기도 한다.
       if (isNotFound(err)) return import(/* @vite-ignore */ MODULE_NAME as string);
       throw err;
     }

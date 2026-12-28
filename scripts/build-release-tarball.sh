@@ -114,8 +114,11 @@ mkdir -p "$STAGE_DIR/share/spyglass"
 # 문서 건강 계산 Worker(docs-health/compute-worker.ts)·오래된 기록 정리 Worker(runtime/cleanup-worker.ts)·압축 절약 통계 Worker(runtime/cas-stats-worker.ts)·화면 조회 Worker(runtime/read-worker.ts)는 추가 진입점으로
 # 같이 넣는다 — 빠지면 Worker 를 못 찾아 메인 스레드에서 돈다(docs-health/worker-runner.ts·runtime/manual-cleanup.ts WORKER_SPEC).
 echo "[build] compiling standalone bin (Bun)..."
+# 자동 읽기는 끈다 — 켜 두면 사용자가 명령을 친 폴더의 설정 파일이 서버에 섞인다.
 BUN_NO_CODESIGN_MACHO_BINARY=1 bun build \
   --compile \
+  --no-compile-autoload-bunfig \
+  --no-compile-autoload-dotenv \
   --minify \
   --target="$BUN_TARGET" \
   packages/server/src/index.ts \
