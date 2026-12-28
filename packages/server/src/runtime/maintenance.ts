@@ -29,6 +29,7 @@ import {
 import { deleteOldGraphData, getSyncCursor } from '@spyglass/storage-graph';
 import { getAnswerCache } from './answer-cache';
 import { PRUNE_TARGETS, LEGACY_FLAT_LOGS } from './log-paths';
+import { clearCleanupFailures, recordCleanupFailure } from './cleanup-failures';
 import { collectStorageUsage, dbFilesBytes, defaultStoragePaths, recordCleanupResult } from './storage-usage';
 import { acquireCleanupLock, releaseCleanupLock } from './cleanup-lock';
 import { runCleanupOp, type ArchiveOpResult, type RemoveOpResult } from './cleanup-ops';
@@ -161,7 +162,19 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
   await snapshotTurnHits(database.instance, { now: Date.now(), retentionCutoff: cutoff }).catch((err) => {
     console.warn('[Maintenance] turn hit summary snapshot skipped:', err);
   });
-  const { sessions: deletedSessions } = (await runOp({ op: 'expire', dbPath, cutoff })) as RemoveOpResult;
+  let deletedSessions: number;
+  try {
+    ({ sessions: deletedSessions } = (await runOp({ op: 'expire', dbPath, cutoff })) as RemoveOpResult);
+  } catch (err) {
+    try {
+      recordCleanupFailure(database.instance, err);
+    } catch (e) {
+      // DB 에 쓰지 못해 실패한 때 — 원래 오류를 가리지 않는다.
+      console.warn('[Maintenance] cleanup failure not recorded:', e);
+    }
+    throw err;
+  }
+  clearCleanupFailures(database.instance);
 
   await deleteOldGraphData(cutoff).catch((err) => {
     console.warn('[Maintenance] graph retention skipped:', err);

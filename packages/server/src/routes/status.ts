@@ -9,7 +9,7 @@
  *     세지 못하면 null.
  *   gap: 서버가 꺼져 있어 수집하지 못한 최근 구간 { from, to }(unix ms) — 다시 켜진 지 24시간 안의 가장 최근 것(B3).
  *     없거나 읽지 못하면 null. 판정 항목이 아니라 overall 에 영향을 주지 않는다.
- *   diagnostics: 수집기 자기 진단(4.17 F11) [api-errors, limit-headers] — items 와 같은 모양, 설정 진단 칸에만 보인다.
+ *   diagnostics: 수집기 자기 진단(4.17 F11) [api-errors, limit-headers, (이어서 실패했을 때만) cleanup] — items 와 같은 모양, 설정 진단 칸에만 보인다.
  *     overall 에 영향을 주지 않는다(status/diagnostics.ts).
  *   확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
  *
@@ -72,7 +72,7 @@ async function judge(db: Database, now: number): Promise<StatusResponseData> {
     ...report,
     today: { sessions: facts.todaySessions },
     gap: findRecentGap(db, now),
-    diagnostics: evaluateDiagnostics(facts.diagnostics),
+    diagnostics: evaluateDiagnostics(facts.diagnostics, facts.cleanupFailures),
   };
   if (gen === generation) cached = { data, at: now };
   return data;

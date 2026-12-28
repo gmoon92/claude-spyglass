@@ -59,6 +59,13 @@ describe('diagnosticLines', () => {
     expect(at('no-responses').messageKey).toBe(`${K}.limit.no-responses`);
   });
 
+  it('자동 정리 — 이어서 실패한 수와 마지막 오류', () => {
+    expect(lines([{ id: 'cleanup', level: 'warn', reason: 'failed', fix: null, detail: { count: 3, at: 1, error: 'recount of usage failed' } }])[0]).toMatchObject({
+      level: 'warn', labelKey: `${K}.cleanup.label`, messageKey: `${K}.cleanup.failed`, messageVars: { count: 3 },
+      hintKey: `${K}.cleanup.hint`, hintVars: { error: 'recount of usage failed' },
+    });
+  });
+
   it('모르는 reason 은 읽지 못함 문구로', () => {
     expect(lines([{ id: 'limit-headers', level: 'warn', reason: 'new-thing', fix: null, detail: {} }])[0].messageKey).toBe(`${K}.limit.unreadable`);
   });

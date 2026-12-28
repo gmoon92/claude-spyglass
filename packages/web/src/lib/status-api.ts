@@ -118,7 +118,7 @@ export interface StatusPayload {
   diagnostics?: DiagnosticItem[];
 }
 
-export type DiagnosticId = 'api-errors' | 'limit-headers';
+export type DiagnosticId = 'api-errors' | 'limit-headers' | 'cleanup';
 
 export interface DiagnosticItem {
   id: DiagnosticId;
@@ -129,7 +129,7 @@ export interface DiagnosticItem {
 
 const LEVELS: ReadonlySet<string> = new Set(['ok', 'warn', 'error']);
 const IDS: ReadonlySet<string> = new Set(['version', 'hooks', 'proxy', 'disk', 'config', 'graph', 'limits']);
-const DIAGNOSTIC_IDS: ReadonlySet<string> = new Set(['api-errors', 'limit-headers']);
+const DIAGNOSTIC_IDS: ReadonlySet<string> = new Set(['api-errors', 'limit-headers', 'cleanup']);
 
 /** data.diagnostics → 진단 항목. 모르는 id·이상한 level 은 버리고, 배열이 아니면 빈 배열(옛 서버). */
 function parseDiagnostics(raw: unknown): DiagnosticItem[] {

@@ -10,7 +10,8 @@
  *   - api-errors   : 최근 1시간 /v1/messages 의 429·5xx. 하나라도 있으면 warn(수·비율을 detail 로).
  *   - limit-headers: 구독 헤더를 받은 적 있는데 최근 6시간 판정 가능한 응답에 헤더가 하나도 없으면 warn(not-read).
  *                    처음부터 없었으면 API 키 사용자 — 경고하지 않는다(no-subscription).
- *   원천을 읽지 못하면(null) 둘 다 warn·unreadable — "없음" 과 "읽지 못함" 을 다른 문구로(CON-019).
+ *   - cleanup      : 하루 정리가 이어서 두 번 넘게 실패했을 때만 있는 항목. warn·failed(수·까닭을 detail 로).
+ *   원천을 읽지 못하면(null) 앞의 둘 다 warn·unreadable — "없음" 과 "읽지 못함" 을 다른 문구로(CON-019).
  * 문구는 주지 않는다. 화면은 `status.diagnostics.<id>.<reason>` 로 번역한다.
  *
  * 의존성: 없음(타입만, 순수 함수). 원천 수: @spyglass/storage getCollectorDiagnosticCounts(status/collect.ts).
@@ -18,25 +19,30 @@
  */
 
 import type { CollectorDiagnosticCounts } from '@spyglass/storage';
+import type { CleanupFailures } from '../runtime/cleanup-failures';
 import type { StatusLevel } from './evaluate';
 
-export type DiagnosticId = 'api-errors' | 'limit-headers';
+export type DiagnosticId = 'api-errors' | 'limit-headers' | 'cleanup';
+
+/** 한 번은 잠금이나 재시작으로도 실패하고 한 시간 뒤에 다시 한다 — 이어서 이만큼 실패하면 알린다. */
+const CLEANUP_FAILURES_TO_WARN = 2;
 
 export interface DiagnosticItem {
   id: DiagnosticId;
   level: StatusLevel;
   /** 문구 키 — 화면은 `status.diagnostics.<id>.<reason>`. */
   reason: string;
-  /** 고치는 곳. 둘 다 사용자가 누를 곳이 없어 null(진단 정보 복사로 알린다). */
+  /** 고치는 곳. 모두 사용자가 누를 곳이 없어 null(진단 정보 복사로 알린다). */
   fix: null;
   detail: Record<string, unknown>;
 }
 
-export function evaluateDiagnostics(counts: CollectorDiagnosticCounts | null): DiagnosticItem[] {
-  if (!counts) {
-    return [diag('api-errors', 'warn', 'unreadable', {}), diag('limit-headers', 'warn', 'unreadable', {})];
-  }
-  return [evaluateApiErrors(counts.api), evaluateLimitHeaders(counts.limitHeaders)];
+export function evaluateDiagnostics(counts: CollectorDiagnosticCounts | null, cleanup: CleanupFailures | null): DiagnosticItem[] {
+  const items = counts
+    ? [evaluateApiErrors(counts.api), evaluateLimitHeaders(counts.limitHeaders)]
+    : [diag('api-errors', 'warn', 'unreadable', {}), diag('limit-headers', 'warn', 'unreadable', {})];
+  if (cleanup && cleanup.count >= CLEANUP_FAILURES_TO_WARN) items.push(diag('cleanup', 'warn', 'failed', { ...cleanup }));
+  return items;
 }
 
 function diag(id: DiagnosticId, level: StatusLevel, reason: string, detail: Record<string, unknown>): DiagnosticItem {

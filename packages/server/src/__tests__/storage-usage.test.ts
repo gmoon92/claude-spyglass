@@ -150,6 +150,28 @@ describe('runCleanupNow 가 결과를 남긴다', () => {
     expect(typeof last!.freed_bytes).toBe('number');
     expect(readSizeSamples(db.instance)).toHaveLength(1);
   });
+
+  it('이어서 두 번 실패하면 상태 API 가 까닭과 함께 알리고, 성공하면 사라진다', async () => {
+    const { createRequest, createSession } = await import('@spyglass/storage');
+    const { runCleanupNow } = await import('../runtime/maintenance');
+    const timestamp = Date.now() - DAY; // 앞 시험의 정리가 보존 기간 앞의 합계를 굳혔다
+    createSession(db.instance, { id: 'stuck', project_name: 'hub', started_at: timestamp });
+    createRequest(db.instance, { id: 'stuck-1', session_id: 'stuck', timestamp, type: 'tool_call', event_type: 'tool', tokens_input: 1, tokens_output: 1, tokens_total: 2 });
+    const warnings = async () => {
+      const res = await apiRouter(new Request('http://127.0.0.1:45277/api/status?fresh=1'), db.instance) as Response;
+      const { data } = await res.json() as { data: { diagnostics: Array<{ id: string }> } };
+      return data.diagnostics.filter((d) => d.id === 'cleanup');
+    };
+    db.instance.run("CREATE TRIGGER stop_sums BEFORE INSERT ON usage_by_session_hour BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    await expect(runCleanupNow(db)).rejects.toThrow('recount of usage failed');
+    expect(await warnings()).toEqual([]);
+    await expect(runCleanupNow(db)).rejects.toThrow('recount of usage failed');
+    expect(await warnings()).toMatchObject([{ level: 'warn', reason: 'failed', detail: { count: 2, error: 'recount of usage failed' } }]);
+
+    db.instance.run('DROP TRIGGER stop_sums');
+    await runCleanupNow(db);
+    expect(await warnings()).toEqual([]);
+  });
 });
 
 describe('압축 절약(CAS) — 메인 스레드에서 기다리지 않는다(5.1.0, 운영 사본 /api/status 6.2초 막힘)', () => {

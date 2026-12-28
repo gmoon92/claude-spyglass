@@ -295,18 +295,19 @@ export function primaryFixLine(lines: readonly SheetLine[]): string | null {
 }
 
 // ── 수집기 자기 진단 줄 (4.17 F11, 시안 설정 › 진단 'API 응답'·'한도 정보') ─────────────────────
-/** 서버 reason 중 문구가 있는 것. 그 밖은 '읽지 못함' 문구로 그린다(모르는 판정을 정상처럼 보이지 않게). */
+/** 서버 reason 중 문구가 있는 것. 그 밖은 맨 뒤의 문구로 그린다(모르는 판정을 정상처럼 보이지 않게). */
 const DIAGNOSTIC_REASONS: Record<DiagnosticId, readonly string[]> = {
   'api-errors': ['normal', 'no-requests', 'errors', 'unreadable'],
   'limit-headers': ['reading', 'no-responses', 'no-subscription', 'not-read', 'unreadable'],
+  cleanup: ['failed'],
 };
-const DIAGNOSTIC_KEY: Record<DiagnosticId, string> = { 'api-errors': 'api', 'limit-headers': 'limit' };
+const DIAGNOSTIC_KEY: Record<DiagnosticId, string> = { 'api-errors': 'api', 'limit-headers': 'limit', cleanup: 'cleanup' };
+const DIAGNOSTIC_HINTS: Record<DiagnosticId, readonly string[]> = { 'api-errors': ['hint'], 'limit-headers': ['reading-hint', 'not-read-hint'], cleanup: ['hint'] };
 
 /** 진단 줄이 쓰는 문구 키(접두 `ui:settings-view.sheet.diag.` 뒤) — 미사용 키 검사(locale-unused-keys.test)가 읽는다. */
 export const DIAGNOSTIC_LINE_KEYS: readonly string[] = (Object.keys(DIAGNOSTIC_KEY) as DiagnosticId[]).flatMap((id) => {
   const short = DIAGNOSTIC_KEY[id];
-  const hints = id === 'api-errors' ? ['hint'] : ['reading-hint', 'not-read-hint'];
-  return ['label', ...DIAGNOSTIC_REASONS[id], ...hints].map((k) => `${short}.${k}`);
+  return ['label', ...DIAGNOSTIC_REASONS[id], ...DIAGNOSTIC_HINTS[id]].map((k) => `${short}.${k}`);
 });
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -314,12 +315,13 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 /**
  * 진단 항목 → 설정 줄. 줄 id 는 서버 id 그대로(앵커). 고칠 버튼은 없다(진단 정보 복사로 알린다).
  *  - API 응답: 문구 '429 n건'(errors), hint '최근 1시간 5xx n건' — 429 와 5xx 를 따로 보인다(429 는 한도 도달이 아니다, CON-009).
+ *  - 자동 정리: 이어서 실패했을 때만 오는 항목. 횟수와 마지막 오류를 그대로 보인다.
  *  - 한도 정보: not-read 만 주의. no-subscription 은 API 키 사용자라 정상 톤(ADR-003 결정 4).
  */
 export function diagnosticLines(items: readonly DiagnosticItem[]): SheetLine[] {
   return items.map((d) => {
     const short = DIAGNOSTIC_KEY[d.id];
-    const reason = DIAGNOSTIC_REASONS[d.id].includes(d.reason) ? d.reason : 'unreadable';
+    const reason = DIAGNOSTIC_REASONS[d.id].includes(d.reason) ? d.reason : DIAGNOSTIC_REASONS[d.id].at(-1)!;
     const line: SheetLine = {
       id: d.id,
       level: d.level,
@@ -332,6 +334,10 @@ export function diagnosticLines(items: readonly DiagnosticItem[]): SheetLine[] {
         line.hintKey = `${K}.diag.api.hint`;
         line.hintVars = { count: num(d.detail.serverErrors) };
       }
+    } else if (d.id === 'cleanup') {
+      line.messageVars = { count: num(d.detail.count) };
+      line.hintKey = `${K}.diag.cleanup.hint`;
+      line.hintVars = { error: String(d.detail.error ?? '') };
     } else if (reason === 'reading') {
       line.hintKey = `${K}.diag.limit.reading-hint`;
       line.hintVars = { count: num(d.detail.withHeaders) };
