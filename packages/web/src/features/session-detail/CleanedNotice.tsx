@@ -25,7 +25,7 @@ export function CleanedNotice({ cleaned }: { cleaned: SessionCleaned }): ReactEl
       <span className="state-empty-hint">
         {t(`${K}.kept`, {
           from: fmtDayTime(cleaned.firstAt),
-          to: fmtDayTime(cleaned.lastAt),
+          to: fmtDayTime(cleaned.lastAt + 3_600_000), // 합계는 시간 단위(lastAt 은 그 시간의 시작)라 끝은 다음 정시
           calls: fmt(cleaned.calls),
           usage: fmtToken(cleaned.usageWeight),
         })}
