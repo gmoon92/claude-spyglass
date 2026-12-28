@@ -64,7 +64,7 @@ describe('도구 호출 조회의 실행 계획', () => {
     it(`${name} tool_use_id 색인으로 찾는다`, () => {
       prepareStats();
       expect(plansOf(() => saveRequest(db, toolHook('tool', 'tu_new'))))
-        .toEqual(['SEARCH requests USING INDEX idx_requests_tool_call (tool_use_id=? AND session_id=?)']);
+        .toEqual(['SEARCH requests USING INDEX idx_requests_tool_use_id (tool_use_id=?)']);
       expect(plansOf(() => markToolUsesInterrupted(db, SESSION, ['tu_1', 'tu_2'])))
         .toEqual(['SEARCH requests USING INDEX idx_requests_tool_use_id (tool_use_id=?)']);
     });

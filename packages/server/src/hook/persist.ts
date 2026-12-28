@@ -37,8 +37,8 @@ import { extractPreview, extractToolUseId } from './preview';
 import { extractToolDetail } from './tool-detail';
 
 /**
- * 이미 저장된 그 도구 호출. 세션 안에서 도구 호출 하나는 한 행이다(고유 색인 idx_requests_tool_call, Migration 095).
- * type 조건이 있어야 그 색인을 쓴다.
+ * 이미 저장된 그 도구 호출. 세션 안에서 도구 호출 하나는 한 행이다(Migration 095 의 트리거가 막는다).
+ * +session_id·+type: 세션이나 종류 색인을 쓰지 않게 한다 — DB 통계와 상관없이 tool_use_id 색인으로 한두 행만 읽는다.
  */
 function findToolCall(
   db: Database,
@@ -46,7 +46,7 @@ function findToolCall(
   toolUseId: string,
 ): { id: string; event_type: string | null } | null {
   return db.query(
-    "SELECT id, event_type FROM requests WHERE session_id = ? AND tool_use_id = ? AND type = 'tool_call'",
+    "SELECT id, event_type FROM requests WHERE +session_id = ? AND tool_use_id = ? AND +type = 'tool_call'",
   ).get(sessionId, toolUseId) as { id: string; event_type: string | null } | null;
 }
 

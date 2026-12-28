@@ -1,7 +1,7 @@
 /**
  * 095 — 세션 안에서 도구 호출 하나는 한 행.
  *
- * 이미 겹친 행을 하나로 합치는 규칙, 고유 색인이 막는 것과 막지 않는 것, 저장 코드의 조회가 그 색인을 쓰는지 고정한다.
+ * 이미 겹친 행을 하나로 합치는 규칙, 트리거가 막는 것과 막지 않는 것, 찾기가 색인을 타는지 고정한다.
  */
 
 import { afterEach, beforeEach, expect, it } from 'bun:test';
@@ -31,10 +31,14 @@ function add(id: string, toolUseId: string | null, r: Row = {}): void {
   );
   db.run('INSERT INTO request_payloads (request_id, payload) VALUES (?, ?)', [id, `{"from":"${id}"}`]);
 }
+/** 095 이전 DB 처럼 겹친 행을 넣을 수 있게 한다. */
+function allowDuplicates(): void {
+  db.exec('DROP TRIGGER trg_requests_tool_call_once_insert; DROP TRIGGER trg_requests_tool_call_once_update');
+}
 const ids = (): string[] => (db.query('SELECT id FROM requests ORDER BY id').all() as Array<{ id: string }>).map((r) => r.id);
 
 it('겹친 행은 완성된 행, 훅 행, 먼저 온 행 순으로 하나만 남기고 본문도 함께 지운다', () => {
-  db.run('DROP INDEX idx_requests_tool_call');
+  allowDuplicates();
   add('a-pre-1', 'A', { event: 'pre_tool', at: 1 });
   add('a-pre-2', 'A', { event: 'pre_tool', at: 2 });
   add('b-pre', 'B', { event: 'pre_tool', at: 1 });
@@ -65,7 +69,7 @@ it('겹친 행은 완성된 행, 훅 행, 먼저 온 행 순으로 하나만 남
 });
 
 it('남는 행의 빈 칸은 지울 행의 값으로 채우고, 있던 값과 토큰 묶음은 지킨다', () => {
-  db.run('DROP INDEX idx_requests_tool_call');
+  allowDuplicates();
   const set = (id: string, values: Record<string, string | number>): void => {
     db.run(`UPDATE requests SET ${Object.keys(values).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(values), id]);
   };
@@ -99,17 +103,71 @@ it('같은 세션의 같은 도구 호출만 막는다', () => {
   add('other-session', 'X', { session: 's2' });
   add('no-id-1', null);
   add('no-id-2', null);
+  add('blank-1', '');
+  add('blank-2', '');
   add('slash-1', 'slash:s1-T1', { type: 'prompt', event: 'prompt' });
   add('slash-2', 'slash:s1-T1', { type: 'prompt', event: 'prompt' });
-  expect(ids()).toEqual(['no-id-1', 'no-id-2', 'other-session', 'slash-1', 'slash-2', 't1']);
+  expect(ids()).toEqual(['blank-1', 'blank-2', 'no-id-1', 'no-id-2', 'other-session', 'slash-1', 'slash-2', 't1']);
 });
 
-it('저장할 때의 조회가 이 색인을 쓴다 — 통계가 없어도, ANALYZE 뒤에도', () => {
-  const plan = (): string => (db.query(
-    "EXPLAIN QUERY PLAN SELECT id, event_type FROM requests WHERE session_id = ? AND tool_use_id = ? AND type = 'tool_call'",
-  ).all('s1', 'X') as Array<{ detail: string }>).map((r) => r.detail).join(' | ');
+it('고칠 때도 막는다 — 다른 칸만 고치거나 같은 값을 다시 쓰는 것은 막지 않는다', () => {
+  add('a', 'X');
+  add('b', 'Y');
+  add('c', 'X', { session: 's2' });
+  add('p', 'X', { type: 'prompt', event: 'prompt' });
+  for (const sql of ["SET tool_use_id = 'X' WHERE id = 'b'", "SET session_id = 's1' WHERE id = 'c'", "SET type = 'tool_call' WHERE id = 'p'"]) {
+    expect(() => db.run(`UPDATE requests ${sql}`)).toThrow(/UNIQUE/);
+  }
+  db.run("UPDATE requests SET tokens_input = 5, tool_use_id = tool_use_id, session_id = session_id");
+  db.run("UPDATE requests SET tool_use_id = 'Z' WHERE id = 'b'");
+  expect(ids()).toEqual(['a', 'b', 'c', 'p']);
+});
+
+it('색인으로 좁혀 찾은 겹친 행이 표를 모두 훑어 찾은 것과 같다', () => {
+  allowDuplicates();
+  let seed = 7;
+  const rand = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+  interface Sample { id: string; session: string; call: string | null; type: string; event: string; source: string; at: number }
+  const rows: Sample[] = Array.from({ length: 400 }, (_, i) => ({
+    id: `r${String(i).padStart(3, '0')}`, session: `s${1 + rand(2)}`, call: [null, '', ...Array.from({ length: 60 }, (_x, k) => `T${k}`)][rand(62)],
+    type: rand(8) === 0 ? 'prompt' : 'tool_call', event: ['tool', 'tool', 'pre_tool'][rand(3)],
+    source: rand(3) === 0 ? 'subagent-transcript' : 'claude-code-hook', at: 1 + rand(5),
+  }));
+  for (const r of rows) add(r.id, r.call, r);
+  const tokens = new Map(rows.map((r) => [r.id, rand(2) * (1 + rand(9))]));
+  for (const [id, n] of tokens) db.run('UPDATE requests SET tokens_input = ? WHERE id = ?', [n, id]);
+
+  const order = (r: Sample): string => `${r.event === 'pre_tool' ? 1 : 0}${r.source === 'subagent-transcript' ? 1 : 0}${r.at}${r.id}`;
+  const groups = new Map<string, Sample[]>();
+  for (const r of rows) {
+    const key = r.type === 'tool_call' && r.call ? `${r.session}|${r.call}` : r.id;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const expected = [...groups.values()].map((g) => {
+    const keep = g.sort((a, b) => (order(a) < order(b) ? -1 : 1))[0];
+    const rest = g.slice(1).sort((a, b) => (`${a.event === 'pre_tool' ? 1 : 0}${a.at}${a.id}` < `${b.event === 'pre_tool' ? 1 : 0}${b.at}${b.id}` ? -1 : 1));
+    return { id: keep.id, tokens: tokens.get(keep.id) || rest.map((r) => tokens.get(r.id)!).find((n) => n > 0) || 0 };
+  }).sort((a, b) => (a.id < b.id ? -1 : 1));
+  expect(expected.length).toBeLessThan(300);
+
+  db.run(SQL_095);
+  expect(db.query('SELECT id, tokens_input AS tokens FROM requests ORDER BY id').all()).toEqual(expected);
+});
+
+it('겹친 행 찾기와 트리거의 찾기가 tool_use_id 색인을 탄다 — 통계가 없어도, ANALYZE 뒤에도', () => {
+  const plan = (sql: string): string => {
+    const statement = db.query(`EXPLAIN QUERY PLAN ${sql}`);
+    return (statement.all(...new Array(statement.paramsCount).fill('x') as string[]) as Array<{ detail: string }>).map((r) => r.detail).join('\n');
+  };
+  const lookups = (db.query("SELECT sql FROM sqlite_master WHERE name LIKE 'trg_requests_tool_call_once_%'").all() as Array<{ sql: string }>)
+    .map(({ sql }) => /SELECT 1 FROM requests[^)]*/.exec(sql)![0].replace(/NEW\.\w+/g, '?'));
+  expect(lookups).toHaveLength(2);
+  const findDuplicates = /CREATE TABLE _tool_call_dups AS([^;]*);/.exec(SQL_095)![1];
   for (let i = 0; i < 300; i++) add(`r${i}`, `T${i}`, { session: `s${1 + (i % 2)}`, at: i });
-  expect(plan()).toContain('idx_requests_tool_call (tool_use_id=? AND session_id=?)');
-  db.run('ANALYZE');
-  expect(plan()).toContain('idx_requests_tool_call (tool_use_id=? AND session_id=?)');
+  for (const analyzed of [false, true]) {
+    if (analyzed) db.run('ANALYZE');
+    for (const sql of lookups) expect(plan(sql)).toBe('SEARCH requests USING INDEX idx_requests_tool_use_id (tool_use_id=?)');
+    expect(plan(findDuplicates)).toContain('SEARCH requests USING INDEX idx_requests_tool_use_id (tool_use_id=?)');
+    expect(plan(findDuplicates)).not.toContain('SCAN requests');
+  }
 });
