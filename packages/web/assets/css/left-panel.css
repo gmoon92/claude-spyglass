@@ -399,6 +399,9 @@
   white-space: nowrap;
   overflow: hidden;
 }
+/* 한 일 줄은 통째로 들어가는 항목까지만 — 넘치는 항목은 가려진 둘째 줄로 넘긴다. 글자 중간에서 자르면 숫자가 틀린 값으로 읽힌다. */
+.session-list-work { flex-wrap: wrap; align-content: flex-start; }
+.session-list-work > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .session-list-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .session-list-time { flex: 0 0 auto; }
 .session-list-ctx, .session-list-usage { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: var(--text-small); color: var(--text-3); white-space: nowrap; }
