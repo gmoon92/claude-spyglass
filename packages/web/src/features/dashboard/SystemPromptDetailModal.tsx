@@ -22,7 +22,7 @@
 import { type ReactElement } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { useTranslation } from 'react-i18next';
-import { createPortal } from 'react-dom';
+import { ScreenPortal } from '../../components/ScreenPortal';
 import { CloseButton } from '../../components/design-system/primitives/CloseButton';
 import { formatBytes } from './syslib-sort';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
@@ -183,19 +183,20 @@ export function SystemPromptDetailModal({
   // Portal 로 document.body 에 렌더 — 탭 본문(detail-content) 안에 두면 조상의
   // overflow/containing-block 에 fixed backdrop 이 갇혀 영역이 깨진다(LLM Input 탭 회귀).
   // body 직속이면 어느 탭에서 열든 viewport 전체를 덮는다.
-  return createPortal(
-    <div
-      id="sysLibDetailModal"
-      className="syslib-detail-modal"
-      role="dialog"
-      aria-modal="true"
-      // backdrop(=컨테이너 자기 자신) 직접 클릭 시에만 닫음(레거시 e.target === modal).
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      {inner}
-    </div>,
-    document.body,
+  return (
+    <ScreenPortal>
+      <div
+        id="sysLibDetailModal"
+        className="syslib-detail-modal"
+        role="dialog"
+        aria-modal="true"
+        // backdrop(=컨테이너 자기 자신) 직접 클릭 시에만 닫음(레거시 e.target === modal).
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+      >
+        {inner}
+      </div>
+    </ScreenPortal>
   );
 }

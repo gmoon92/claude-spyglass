@@ -31,7 +31,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
-import { createPortal } from 'react-dom';
+import { ScreenPortal } from '../../components/ScreenPortal';
 import { useTranslation } from 'react-i18next';
 import { Note } from '../../components/design-system/icons';
 import { computePopoverPosition, type PopoverPosition } from './system-reminder-popover';
@@ -207,7 +207,7 @@ export function SystemReminderChip({
       </button>
       {/* createPortal → document.body. transform 조상 containing-block 회피(원본 portal 사유 동일).
           SSR(renderToStaticMarkup)에서는 mounted=false 라 portal 미렌더 — 칩 버튼은 트리에 그대로 남는다. */}
-      {mounted ? createPortal(popover, document.body) : null}
+      {mounted ? <ScreenPortal>{popover}</ScreenPortal> : null}
     </span>
   );
 }

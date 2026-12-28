@@ -52,6 +52,7 @@ import { llmBodyView, useLlmInput, useSystemPromptLibrary, useSysLibDetail } fro
 import { SessionRequests } from './SessionRequests';
 import { SkeletonRows } from '../../components/Skeleton';
 import { useBeforePaint } from '../../hooks/use-before-paint';
+import { useWhenHidden } from '../../lib/screen-visible';
 import { useTabScroll } from './use-tab-scroll';
 import { useKept, viewKey } from '../../stores/view-store';
 
@@ -231,6 +232,7 @@ export function SessionDetailContainer({
   // System 칩(ref) 클릭 → 재사용/캐시 상세 모달. 본문·집계(usage)는 llm 훅이 이미 보유하므로
   // 추가 fetch 없이 SystemPromptDetailModal 을 재사용한다(syslib 탭과 동일 컴포넌트).
   const [refsModalOpen, setRefsModalOpen] = useState(false);
+  useWhenHidden(() => setRefsModalOpen(false));
   // [라이브러리에서 보기] — 원본 탭 아래 라이브러리 표로 내려가 초점을 옮긴다(S25).
   const sysLibRef = useRef<HTMLElement>(null);
   const jumpToSysLib = useCallback(() => {

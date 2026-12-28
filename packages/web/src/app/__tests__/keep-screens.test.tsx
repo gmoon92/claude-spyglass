@@ -15,6 +15,11 @@ import { useSSEStore } from '../../stores/sse-store';
 import { useAppStore } from '../../stores/app-store';
 import { useViewStore } from '../../stores/view-store';
 import { StableFrame, saveFrameHeight } from '../../components/StableFrame';
+import { Toast } from '../../components/settings/Toast';
+import { SystemPromptDetailModal } from '../../features/dashboard/SystemPromptDetailModal';
+import { SystemReminderChip } from '../../features/session-detail/SystemReminderChip';
+import { TooltipLayer } from '../../hooks/use-tooltip';
+import { useTooltipStore } from '../../stores/tooltip-store';
 import { ContextChart } from '../../features/dashboard/ContextChart';
 import { useDocsHealth } from '../../lib/docs-health-api';
 import { useTabScroll } from '../../features/session-detail/use-tab-scroll';
@@ -313,6 +318,65 @@ describe('기억한 높이로 잡은 틀', () => {
     await visit('/other');
     await visit('/');
     expect(frame.style.minHeight).toBe('');
+  });
+});
+
+describe('body 에 띄운 것', () => {
+  /** 화면 하나에 띄우고 다른 화면으로 옮긴다. 말풍선 층은 실제처럼 화면 밖에 둔다. */
+  async function mount(screen: ReactElement): Promise<void> {
+    const SCREENS = [['one', screen], ['other', <p>다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return (
+        <>
+          <KeepScreens screens={SCREENS} current={location.pathname === '/other' ? 'other' : 'one'} location={location} fallback={null} />
+          <TooltipLayer closeKey={location.key} />
+        </>
+      );
+    }
+    await act(async () => { root.render(<MemoryRouter><Nav /><Two /></MemoryRouter>); });
+  }
+  const onBody = (sel: string): HTMLElement | null => document.body.querySelector<HTMLElement>(sel);
+
+  it('시스템 프롬프트 창을 연 채 떠나면 창이 사라지고, 그동안 Esc 를 받지 않는다', async () => {
+    const close = vi.fn();
+    await mount(<SystemPromptDetailModal hash="h1" loading detail={null} onClose={close} />);
+    expect(onBody('#sysLibDetailModal')).not.toBeNull();
+    await visit('/other');
+    expect(onBody('#sysLibDetailModal')).toBeNull();
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('「복사함」 알림이 다른 화면에 남지 않는다', async () => {
+    await mount(<Toast message="복사함" />);
+    expect(onBody('.settings-toast')).not.toBeNull();
+    await visit('/other');
+    expect(onBody('.settings-toast')).toBeNull();
+  });
+
+  it('열어 둔 팝오버가 사라지고, 돌아오면 닫혀 있다', async () => {
+    await mount(<SystemReminderChip turnIndex={1} reminders={['알림 글']} />);
+    act(() => container.querySelector<HTMLElement>('.turn-system-reminder-chip')!.click());
+    expect(onBody('.turn-system-reminder-popover')!.hidden).toBe(false);
+    await visit('/other');
+    expect(onBody('.turn-system-reminder-popover')).toBeNull();
+    await visit('/');
+    expect(onBody('.turn-system-reminder-popover')!.hidden).toBe(true);
+  });
+
+  it('말풍선이 떠 있을 때 주소를 옮기면 설명도 차트 수치도 닫힌다', async () => {
+    await mount(<button type="button" data-tip="설명 글">단추</button>);
+    const hover = (): void => act(() => { container.querySelector('[data-tip]')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); });
+    hover();
+    expect(onBody('.stat-tooltip')).not.toBeNull();
+    await visit('/other');
+    expect(onBody('.stat-tooltip')).toBeNull();
+    await visit('/');
+    act(() => useTooltipStore.getState().setPointHover({ kind: 'timeline', detail: { label: '09:00', count: 3, clientX: 1, clientY: 1 } }));
+    expect(onBody('.stat-tooltip')).not.toBeNull();
+    await visit('/other');
+    expect(onBody('.stat-tooltip')).toBeNull();
   });
 });
 

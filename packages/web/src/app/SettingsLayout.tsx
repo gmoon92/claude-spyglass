@@ -14,11 +14,13 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SettingsSheet } from '../features/settings';
 import { Toast } from '../components/settings/Toast';
+import { useWhenHidden } from '../lib/screen-visible';
 
 export function SettingsLayout(): ReactElement {
   const { t } = useTranslation();
   const { hash, key } = useLocation();
   const [toast, setToast] = useState<string | null>(null);
+  useWhenHidden(() => setToast(null));
 
   const onCopy = useCallback((text: string) => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {

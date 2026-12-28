@@ -10,7 +10,7 @@
  * @module components/settings/Toast
  */
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { ScreenPortal } from '../ScreenPortal';
 
 export const TOAST_SHOW_DELAY_MS = 10;
 export const TOAST_DURATION_MS = 1800;
@@ -39,9 +39,9 @@ export function Toast({ message, onDone, container }: ToastProps) {
     };
   }, [message, onDone]);
 
-  const host = container ?? (typeof document !== 'undefined' ? document.body : null);
-  const node = (
-    <div className={`settings-toast${show ? ' is-show' : ''}`}>{message}</div>
+  return (
+    <ScreenPortal container={container}>
+      <div className={`settings-toast${show ? ' is-show' : ''}`}>{message}</div>
+    </ScreenPortal>
   );
-  return host ? createPortal(node, host) : node;
 }

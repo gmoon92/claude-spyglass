@@ -25,7 +25,10 @@ export function useScreenEffect(effect: EffectCallback, deps: DependencyList): v
   useEffect(() => (visible ? effect() : undefined), [visible, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** 화면이 숨을 때 한 번 부른다 — 열어 둔 창·메뉴를 닫는 데 쓴다. */
+/**
+ * 화면이 숨을 때 한 번 부른다 — 열어 둔 창·메뉴를 닫는 데 쓴다.
+ * 여기서 바꾼 상태는 화면이 다시 보일 때 반영된다. body 에 띄운 것은 그동안 남으므로 components/ScreenPortal 로 그린다.
+ */
 export function useWhenHidden(run: () => void): void {
   const { visible } = useScreen();
   useBeforePaint(() => { if (!visible) run(); }, [visible]);
