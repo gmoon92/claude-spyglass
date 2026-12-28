@@ -56,11 +56,8 @@ const pending = (db: Database, keep: (c: ApiCall) => boolean): UsageRow[] => pen
 /** 원본이 남아 있는 첫 호출의 시각. */
 const oldestCall = (db: Database): number => (db.query('SELECT MIN(ts) AS t FROM api_calls').get() as { t: number | null }).t ?? 0;
 
-/** 이 시각이 든 시간의 원본이 정리로 지워졌는가 — 그 시간은 합계만 남아 분 단위로 나눌 수 없다. */
-export const rawHourGone = (db: Database): ((ts: number) => boolean) => {
-  const keptFrom = Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
-  return (ts) => hourOf(ts) < keptFrom;
-};
+/** 정리로 원본이 지워진 경계. 이보다 앞서 시작한 시간은 합계만 남아 분 단위로 나눌 수 없다. 정리한 적이 없으면 0. */
+export const rawKeptFrom = (db: Database): number => Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0);
 
 /** [fromTs, toTs] 의 호출(생략 = 원본이 남아 있는 기간 전체, keptSums 면 원본이 지워진 기간의 합계까지). */
 export function usageRows(db: Database, fromTs?: number, toTs?: number, keptSums = false): UsageRow[] {

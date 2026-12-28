@@ -35,10 +35,10 @@
 import type { Database } from 'bun:sqlite';
 import { inScope, type ProjectScope } from '../project-scope';
 import { usageWeight } from '../../domain/usage-weight';
-import { covers as usageCovered } from '../usage/api-calls';
+import { covers as usageCovered, hourOf } from '../usage/api-calls';
 import { projectAliasNumbers } from '../alias-numbers';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
-import { rawHourGone, sessionUsageRows, usageRows, type UsageRow } from '../usage/usage-rows';
+import { rawKeptFrom, sessionUsageRows, usageRows, type UsageRow } from '../usage/usage-rows';
 
 /** 기간 합계. */
 export interface TokenUsageTotals {
@@ -83,12 +83,13 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
   return scope ? calls.filter((c) => inScope(scope, c.sessionId)) : calls;
 }
 
-/** 정리로 세션 행이 지워진 세션까지 넣은 범위 — 어느 프로젝트였는지는 합계에 복사해 둔 이름으로 안다. */
-function withGoneSessions(db: Database, scope: ProjectScope | null): ProjectScope | null {
+/** fromTs 뒤에 쓰고 정리로 세션 행이 지워진 세션까지 넣은 범위 — 어느 프로젝트였는지는 합계에 복사해 둔 이름으로 안다. */
+function withGoneSessions(db: Database, scope: ProjectScope | null, fromTs = 0): ProjectScope | null {
   if (!scope) return null;
   const m = projectNameIn(db, 'project_name', scope.project);
   const gone = db.query(`SELECT DISTINCT session_id AS id FROM usage_by_session_hour
-    WHERE ${m.sql} AND session_id NOT IN (SELECT id FROM sessions)`).all(...m.params) as Array<{ id: string }>;
+    WHERE hour >= ? AND hour < ? AND ${m.sql} AND session_id NOT IN (SELECT id FROM sessions)`)
+    .all(hourOf(fromTs), rawKeptFrom(db), ...m.params) as Array<{ id: string }>;
   const ids = [...scope.sessionIds, ...gone.map((r) => r.id)];
   return { ...scope, sessionIds: new Set(ids), idsJson: JSON.stringify(ids) };
 }
@@ -272,7 +273,7 @@ export function getTopUsageSessions(
   limit: number = USAGE_TOP_SESSIONS,
   scope: ProjectScope | null = null,
 ): UsageTopSession[] {
-  const top = [...sumBySession(collectCalls(db, range.fromTs, range.toTs, withGoneSessions(db, scope), true)).entries()]
+  const top = [...sumBySession(collectCalls(db, range.fromTs, range.toTs, withGoneSessions(db, scope, range.fromTs), true)).entries()]
     .filter(([, v]) => v.weight > 0)
     .sort((a, b) => b[1].weight - a[1].weight || (a[0] < b[0] ? -1 : 1))
     .slice(0, limit)
@@ -358,7 +359,6 @@ const round = (n: number, digits: number): number => Math.round(n * 10 ** digits
  * project 가 있으면 그 프로젝트 세션의 호출만 센다(홈 프로젝트 필터 — 세션을 모르는 프록시 호출은 빠진다).
  */
 export function getUsageToday(db: Database, now: number = Date.now(), project: ProjectScope | null = null): UsageToday {
-  const scope = withGoneSessions(db, project);
   const dayStart = localDayStart(now);
   const elapsed = now - dayStart;
   // 날짜는 Date 로 하루씩 거슬러 간다(일광 절약 시간 날도 로컬 자정이 맞게).
@@ -367,16 +367,17 @@ export function getUsageToday(db: Database, now: number = Date.now(), project: P
     d.setDate(d.getDate() - daysAgo);
     return d.getTime();
   };
+  const scope = withGoneSessions(db, project, startOf(USAGE_TODAY_DAYS));
   // 표를 아직 채우지 않았으면 14일치 원본을 한 번만 읽어 나눠 쓴다.
   const source = usageCovered(db, startOf(USAGE_TODAY_DAYS)) ? null : collectCalls(db, startOf(USAGE_TODAY_DAYS), now, scope);
   const between = (from: number, to: number): UsageRow[] =>
     source?.filter((c) => c.timestamp >= from && c.timestamp <= to) ?? collectCalls(db, from, to, scope, true);
-  const gone = rawHourGone(db);
+  const keptFrom = rawKeptFrom(db);
   /** 그날 자정부터 지금과 같은 시각까지의 무게. */
   const untilNow = (start: number): number => {
     const end = start + elapsed;
-    if (!gone(end)) return sumWeight(between(start, end));
-    const lastHour = Math.floor(end / HOUR_MS) * HOUR_MS;
+    const lastHour = hourOf(end);
+    if (lastHour >= keptFrom) return sumWeight(between(start, end));
     return sumWeight(between(start, lastHour - 1)) + sumWeight(between(lastHour, lastHour + HOUR_MS - 1)) * (end - lastHour) / HOUR_MS;
   };
 
