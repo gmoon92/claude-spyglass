@@ -179,7 +179,8 @@ export async function runCleanupNow(database: SpyglassDatabase): Promise<Cleanup
   try {
     ({ sessions: deletedSessions } = (await runInWorker({ op: 'expire', dbPath, cutoff })) as RemoveOpResult);
     // 전체 VACUUM 이 필요한 DB(auto_vacuum 이 아직 INCREMENTAL 이 아님)는 그것만 메인 스레드에서 한 번 한다 — Worker 에서 하면
-    // 그동안 온 훅 쓰기가 busy_timeout(5초)을 넘겨 사라진다. 메인이 멈추면 늦어질 뿐이다.
+    // 그동안 온 훅 쓰기가 busy_timeout(5초)을 넘겨 사라진다. 메인이 멈추면 작은 기록은 늦어질 뿐이고,
+    // 훅의 전송 제한(6초)보다 오래 멈추면 본문이 큰 기록만 사라진다.
     if ((database.instance.query('PRAGMA auto_vacuum').get() as { auto_vacuum: number }).auto_vacuum !== 2) vacuumOp(dbPath);
   } catch (err) {
     try {

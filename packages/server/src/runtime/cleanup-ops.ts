@@ -2,8 +2,8 @@
  * runtime/cleanup-ops.ts — 오래된 기록 정리(5.1 B1, F32)와 하루 정리(5.3.2)의 DB 작업. 각각 DB 경로를 받아 자기 연결을 열고 닫는다.
  *
  * 왜 따로 연결을 여나: 정리 작업은 cleanup-worker.ts(Bun Worker)에서 돈다. 메인 스레드는 그동안 수집 훅 요청을 계속 받는다.
- *   bun:sqlite 는 동기라 메인 스레드에서 1초 넘게 지우면 그동안 온 훅 요청은 응답이 늦는다(훅은 1초 시간 초과 —
- *   hooks/spyglass-collect.sh). Worker 가 쓰기 잠금을 잡은 동안 메인 쓰기는 busy_timeout(5초) 안에서 기다렸다가 저장된다.
+ *   bun:sqlite 는 동기라 메인 스레드에서 오래 지우면 그동안 온 훅 요청은 응답이 늦고, 훅의 전송 제한(6초 —
+ *   hooks/spyglass-collect.sh)을 넘기면 본문이 큰 기록은 사라진다. Worker 가 쓰기 잠금을 잡은 동안 메인 쓰기는 busy_timeout(5초) 안에서 기다렸다가 저장된다.
  *   Worker 를 못 쓰는 환경(테스트 등)에서는 manual-cleanup.ts 가 같은 함수를 메인 스레드에서 부른다.
  *
  *  - preview : 쓰기 막은 연결(query_only). 기준 시각마다 previewRetention + 지금 쓰는 바이트(백업 크기 추정).
