@@ -199,6 +199,24 @@ describe('요약을 찍은 뒤 — 경계는 snapshot_to', () => {
   });
 });
 
+describe('저장소마다 내용이 다른 규칙', () => {
+  it('한 저장소의 규칙만 넓으면 넓은 규칙이 아니다 — 세션 놓침과 문서 건강이 같다', async () => {
+    const other = join(TMP, 'other');
+    mkdirSync(join(other, '.git'), { recursive: true });
+    writeFileSync(join(other, 'CLAUDE.md'), '- 웹훅은 `Skill("notify")` 로 보내고 `curl -X POST` 로 부르지 않습니다.\n');
+    db.instance.query(`INSERT INTO meta_documents (type, name, source, source_root, first_seen_at) VALUES ('skill', 'other-doc', 'projectSettings', ?, 0)`).run(other);
+    try {
+      clearSessionMissesMemo();
+      const { body } = await get('/api/sessions/s1/misses');
+      expect((body.data.turns as Turn[]).flatMap((t) => t.misses).filter((m) => m.doc === 'notify')).toHaveLength(1);
+      await expectSameAsDocsHealth();
+    } finally {
+      db.instance.query(`DELETE FROM meta_documents WHERE name = 'other-doc'`).run();
+      clearDocsHealthCache();
+    }
+  });
+});
+
 describe('읽지 못한 규칙', () => {
   it('실시간 판정이나 넓은 규칙 판정에서 규칙을 못 읽었으면 rules_unread', () => {
     const build = (judge?: typeof computeTurnHits) => buildSessionMisses(db.instance, 's1', { judge });

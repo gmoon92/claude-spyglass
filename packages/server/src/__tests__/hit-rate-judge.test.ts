@@ -176,6 +176,20 @@ describe('judgeRuleMisses — 저장소 범위(R3)', () => {
   });
 });
 
+describe('judgeRuleMisses — 저장소마다 내용이 다른 규칙', () => {
+  it('찾는 명령은 그 규칙이 있는 저장소 안에서만 본다', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human'); bash(inp, 'T1', 'git cz', HUB);
+    prompt(inp, 'T2', 'human'); bash(inp, 'T2', 'git commit -m a', PRODUCT);
+    const rules = [rule('commit', ['git commit'], HUB), rule('commit', ['git cz'], PRODUCT)];
+    expect(judgeRuleMisses(inp, rules, { gitRootOf }).docs[0]).toMatchObject({ signatures: ['git commit', 'git cz'], manual_turns: 0 });
+    prompt(inp, 'T3', 'human'); bash(inp, 'T3', 'git commit -m b', HUB);
+    prompt(inp, 'T4', 'human'); bash(inp, 'T4', 'git cz', PRODUCT);
+    const r = judgeRuleMisses(inp, rules, { gitRootOf });
+    expect(r.turns.map((t) => [t.turn_id, t.verdict])).toEqual([['T3', 'manual'], ['T4', 'manual']]);
+  });
+});
+
 describe('directDocOf — 직접 호출 이름', () => {
   it('`/이름` 으로 시작할 때만(경로 제외)', () => {
     expect(directDocOf('/commit 메시지는 짧게')).toBe('commit');

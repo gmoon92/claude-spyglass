@@ -58,14 +58,11 @@ interface MissRow {
   excerpt: string | null;
 }
 
-/** 놓침으로 세지 않는 문서(kind\0doc) — 넓은 규칙. 문서 건강 사례처럼 kind·이름이 같은 첫 규칙을 본다. */
+/** 놓침으로 세지 않는 문서(kind\0doc) — 넓은 규칙. 문서 건강처럼 그 문서의 규칙이 저장소마다 달라도 모두 넓을 때만이다. */
 function broadDocKeys(rules: ReadonlyArray<HitRule>): Set<string> {
-  const first = new Map<string, HitRule>();
-  for (const r of rules) {
-    const key = `${r.kind}\u0000${r.doc}`;
-    if (!first.has(key)) first.set(key, r);
-  }
-  return new Set([...first].filter(([, r]) => isBroadRule(r.signatures)).map(([key]) => key));
+  const keyOf = (r: HitRule): string => `${r.kind}\u0000${r.doc}`;
+  const narrow = new Set(rules.filter((r) => !isBroadRule(r.signatures)).map(keyOf));
+  return new Set(rules.map(keyOf).filter((key) => !narrow.has(key)));
 }
 
 /** 요약이 덮지 않은 턴(turn_at > after)의 놓침을 세션 하나만 판정해 얻는다. 실패하면 null. */
