@@ -374,6 +374,8 @@
   margin-left: auto;
 }
 .chat-act-sub { font-size: var(--text-meta); color: var(--text-3); margin-top: var(--space-1); }
+/* 띄어쓰기 없는 긴 경로·명령이 칸 밖으로 나가 잘리지 않게 */
+.chat-act-sub { overflow-wrap: anywhere; }
 .chat-act-detail { margin-top: var(--space-1); }
 .chat-act-detail > summary { font-size: var(--text-small); color: var(--text-4); cursor: pointer; font-family: var(--font-data); }
 .chat-act-detail pre {

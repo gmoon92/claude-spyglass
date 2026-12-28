@@ -302,3 +302,8 @@
   opacity: 1;
   color: var(--accent);
 }
+
+/* 표의 열 폭 합(830px)보다 좁으면 칸 안에서 가로로 민다 — 넓은 창은 머리글 고정(sticky)을 살리려고 두지 않는다. */
+@media (max-width: 1199px) {
+  .detail-syslib { overflow-x: auto; }
+}
