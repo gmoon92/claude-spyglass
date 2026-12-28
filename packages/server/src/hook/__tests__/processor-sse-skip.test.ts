@@ -165,6 +165,23 @@ describe('T6 — SSE broadcast 스킵 정책', () => {
     expect(countNewRequest(listener.events())).toBe(1);
   });
 
+  it('두 번째 post 가 토큰을 채우면 고친 행을 updated 로 알린다', async () => {
+    await listener.drain();
+    processHookEvent(db.instance, makeTool({
+      id: 'fill-a', session_id: sessionId, event_type: 'tool',
+      tool_use_id: 'tu-sse-fill', timestamp: now + 1000, tokens_total: 0,
+    }));
+    processHookEvent(db.instance, makeTool({
+      id: 'fill-b', session_id: sessionId, event_type: 'tool',
+      tool_use_id: 'tu-sse-fill', timestamp: now + 2000, tokens_total: 30,
+    }));
+    await listener.drain();
+    const sent = listener.events();
+    expect(countNewRequest(sent)).toBe(2);
+    expect(sent.split('"event_phase":"updated"')).toHaveLength(2);
+    expect(sent).not.toContain('"fill-b"');
+  });
+
   it('pre→post 머지 → broadcast 1회 (pre 는 스킵, post 머지 시 1회)', async () => {
     await listener.drain();
     processHookEvent(db.instance, makeTool({

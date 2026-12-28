@@ -28,7 +28,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Database } from 'bun:sqlite';
-import { createRequest, getProxyToolUseById, encodeRequestPayload, upsertRequestPayload, getRetentionCutoffTs } from '@spyglass/storage';
+import { createRequest, getProxyToolUseById, encodeRequestPayload, upsertRequestPayload, getRequestById, getRetentionCutoffTs } from '@spyglass/storage';
 import type { Request as DbRequest } from '@spyglass/storage';
 import type { NormalizedHookPayload, SubagentChildToolCall } from './types';
 import type { AssistantTextEntry } from './transcript';
@@ -104,6 +104,78 @@ function mergePostToolIntoPreTool(
   return tx();
 }
 
+/** 같은 도구 호출을 나중에 알린 쪽이 아는 것. */
+interface LaterCall {
+  model?: string | null;
+  duration_ms?: number;
+  tokens_input: number;
+  tokens_output: number;
+  tokens_total: number;
+  cache_creation_tokens?: number;
+  cache_read_tokens?: number;
+  tokens_confidence?: string;
+  tokens_source?: string;
+  api_request_id?: string | null;
+  agent_id?: string | null;
+  agent_type?: string | null;
+  /** 결과가 든 훅 원문 */
+  payload?: string;
+}
+
+const hasTokens = (r: { tokens_input?: number | null; tokens_output?: number | null; tokens_total?: number | null; cache_creation_tokens?: number | null; cache_read_tokens?: number | null }): boolean =>
+  (r.tokens_input ?? 0) + (r.tokens_output ?? 0) + (r.tokens_total ?? 0) + (r.cache_creation_tokens ?? 0) + (r.cache_read_tokens ?? 0) > 0;
+
+function hasResult(payload: string | null | undefined): boolean {
+  if (!payload) return false;
+  try {
+    return (JSON.parse(payload) as { tool_response?: unknown } | null)?.tool_response != null;
+  } catch {
+    return true; // 풀지 못하는 원문은 덮지 않는다
+  }
+}
+
+/**
+ * 끝난 도구 호출이 또 오면 저장된 행의 빈 칸만 채운다. 있던 값은 그대로다 — 먼저 온 쪽이 토큰을 모를 수 있다.
+ * 토큰은 다섯 칸을 한 번에 옮긴다(두 쪽의 값을 섞지 않는다). 이미 겹친 행을 합치는 Migration 095 와 같은 규칙이다.
+ *
+ * @returns 채운 것이 있는지
+ */
+function fillMissing(db: Database, id: string, later: LaterCall): boolean {
+  const stored = db.query(`SELECT model, duration_ms, api_request_id, agent_id, agent_type,
+    tokens_input, tokens_output, tokens_total, cache_creation_tokens, cache_read_tokens FROM requests WHERE id = ?`).get(id) as DbRequest | null;
+  if (!stored) return false;
+  const set: Record<string, string | number | null> = {};
+  if (!stored.model && later.model) set.model = later.model;
+  if (!stored.duration_ms && later.duration_ms) set.duration_ms = later.duration_ms;
+  if (!stored.api_request_id && later.api_request_id) set.api_request_id = later.api_request_id;
+  if (!stored.agent_id && later.agent_id) set.agent_id = later.agent_id;
+  if (!stored.agent_type && later.agent_type) set.agent_type = later.agent_type;
+  if (!hasTokens(stored) && hasTokens(later)) {
+    Object.assign(set, {
+      tokens_input: later.tokens_input,
+      tokens_output: later.tokens_output,
+      tokens_total: later.tokens_total,
+      cache_creation_tokens: later.cache_creation_tokens ?? 0,
+      cache_read_tokens: later.cache_read_tokens ?? 0,
+      tokens_confidence: later.tokens_confidence ?? 'high',
+      tokens_source: later.tokens_source ?? 'transcript',
+    });
+  }
+  const columns = Object.keys(set);
+  const takesResult = hasResult(later.payload) && !hasResult(getRequestById(db, id)?.payload);
+  if (columns.length === 0 && !takesResult) return false;
+  db.transaction(() => {
+    if (columns.length > 0) {
+      db.query(`UPDATE requests SET ${columns.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...Object.values(set), id);
+    }
+    if (takesResult) {
+      const enc = encodeRequestPayload(later.payload);
+      upsertRequestPayload(db, id, enc.value, enc.algo);
+    }
+  })();
+  return true;
+}
+
 /**
  * tool_use_id로 proxy_tool_uses에서 정확한 api_request_id 조회 (ADR-001 P1-E).
  * 미수신/타사 client 발행 등으로 미스 시 null — 호출자는 시간 기반 fallback으로 진행.
@@ -120,6 +192,7 @@ function resolveApiRequestId(db: Database, toolUseId: string | null): string | n
  * 흐름:
  *  1. 같은 도구 호출이 이미 있으면(findToolCall)
  *     - 진행 중 행 + PostToolUse → mergePostToolIntoPreTool (UPDATE)
+ *     - 끝난 행 + PostToolUse → 빈 칸만 채운다(fillMissing)
  *     - 그 밖 → 버린다(duplicate)
  *  2. 일반 INSERT:
  *     - prompt 타입은 새 turn_id 채번 (assignTurnId)
@@ -131,11 +204,12 @@ function resolveApiRequestId(db: Database, toolUseId: string | null): string | n
  *   savedId    : Upsert 시 DB의 실제 id(pre-xxx) — SSE 브로드캐스트 일관성 위해 호출자가 사용
  *   duplicate  : true=멱등 흡수(중복 pre·post / 늦은 pre) — 새 행 미생성. 호출자는 세션 토큰
  *                누적·SSE 브로드캐스트를 *건너뛴다*(이중 누적 방지, P0.1 첫 값 고정 정책).
+ *   filled     : true=흡수하면서 저장된 행의 빈 칸을 채웠다 — 호출자는 고쳐진 행을 'updated' 로 알린다.
  */
 export function saveRequest(
   db: Database,
   payload: NormalizedHookPayload,
-): { saved: boolean; wasUpsert: boolean; savedId?: string; duplicate?: boolean } {
+): { saved: boolean; wasUpsert: boolean; savedId?: string; duplicate?: boolean; filled?: boolean } {
   try {
     const toolUseId = extractToolUseId(payload.payload);
     const isPostTool = payload.event_type === 'tool' && payload.request_type === 'tool_call';
@@ -150,7 +224,7 @@ export function saveRequest(
       : null;
 
     // 이미 있는 도구 호출이면 새 행을 만들지 않는다. 진행 중(pre_tool) 행에 결과가 오면 그 행을 완성하고,
-    // 나머지(두 번 온 pre·post, 늦게 온 pre)는 버린다 — 첫 값을 지키고, duplicate 로 호출자가 브로드캐스트를 건너뛴다.
+    // 두 번 온 post 는 빈 칸만 채운다. 나머지(두 번 온 pre, 늦게 온 pre)는 버린다 — 첫 값을 지킨다.
     const stored = payload.request_type === 'tool_call' && toolUseId
       ? findToolCall(db, payload.session_id, toolUseId)
       : null;
@@ -160,7 +234,9 @@ export function saveRequest(
         // savedId: DB의 실제 id(pre-xxx) — fetchRequests/SSE와 id 일치 보장
         return { saved: true, wasUpsert: true, savedId: stored.id };
       }
-      return { saved: true, wasUpsert: false, savedId: stored.id, duplicate: true };
+      const filled = isPostTool && stored.event_type !== 'pre_tool'
+        && fillMissing(db, stored.id, { ...payload, api_request_id: resolvedApiRequestId });
+      return { saved: true, wasUpsert: false, savedId: stored.id, duplicate: true, ...(filled ? { filled } : {}) };
     }
 
     // 일반 INSERT (pre_tool 또는 매칭 실패한 post_tool, 또는 prompt/system 등).
@@ -331,7 +407,7 @@ export function saveRequest(
  *   ⇒ Agent → Skill → Tool 깊이 2~3 트리가 정확히 구성되어
  *     metrics/calculators/anomaly.ts 의 WITH RECURSIVE(깊이 3) 가 작동.
  * - source='subagent-transcript', event_type='tool'
- * - 중복 방지: 동일 tool_use_id가 이미 존재하면 *권위값으로 parent 교정 후* skip.
+ * - 중복 방지: 동일 tool_use_id가 이미 존재하면 빈 칸(토큰·모델)을 채우고 *권위값으로 parent 교정 후* skip.
  *
  * Race 방어 (2026-05-26 사용자 명세, 작업 A) + G5 권위 교정:
  *   Claude Code 는 서브에이전트 *내부* 의 도구 호출도 메인 세션 PreToolUse/PostToolUse hook
@@ -376,9 +452,25 @@ export function persistSubagentChildren(
     //   권위값으로 수렴시킨다 (G5: 동일 타입 형제 서브에이전트 오귀속 교정).
     //   같으면 no-op(멱등). 깊이3 Skill/Task 정상 케이스는 resolved==existing 이라 불변.
     const existing = db.query(
-      'SELECT id, parent_tool_use_id FROM requests WHERE tool_use_id = ? LIMIT 1',
-    ).get(child.toolUseId) as { id: string; parent_tool_use_id: string | null } | null;
+      'SELECT id, session_id, event_type, parent_tool_use_id FROM requests WHERE tool_use_id = ? LIMIT 1',
+    ).get(child.toolUseId) as { id: string; session_id: string; event_type: string | null; parent_tool_use_id: string | null } | null;
     if (existing) {
+      // 진행 중 행은 두고 본다 — 실패한 호출도 그 모양으로 남고, 끝난 호출이면 그 훅이 와서 값을 채운다.
+      if (existing.session_id === context.sessionId && existing.event_type !== 'pre_tool') {
+        try {
+          fillMissing(db, existing.id, {
+            model: child.model,
+            tokens_input: child.tokensInput,
+            tokens_output: child.tokensOutput,
+            tokens_total: child.tokensInput + child.tokensOutput,
+            cache_creation_tokens: child.cacheCreationTokens,
+            cache_read_tokens: child.cacheReadTokens,
+            api_request_id: resolveApiRequestId(db, child.toolUseId),
+          });
+        } catch (e) {
+          console.error('[Collect] Failed to fill tool call from transcript:', e);
+        }
+      }
       const existingParent = existing.parent_tool_use_id;
       if (resolvedParentToolUseId && existingParent !== resolvedParentToolUseId) {
         try {

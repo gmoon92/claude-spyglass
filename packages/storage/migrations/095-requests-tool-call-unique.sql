@@ -6,14 +6,18 @@
 -- type 조건: 슬래시 프롬프트 행의 tool_use_id 는 'slash:<turn_id>' 가상값이고, 예전에 다시 쓰인 턴 번호 때문에 겹칠 수 있다.
 -- session_id: 저장 코드가 세션 안에서 찾는 것과 같은 범위다.
 --
--- 이미 겹친 행: 완성된 행 > 훅이 보낸 행 > 먼저 온 행 순으로 하나만 남긴다. 남는 행에 없는 부모·응답 id 는 지울 행에서 옮긴다.
+-- 이미 겹친 행: 완성된 행 > 훅이 보낸 행 > 먼저 온 행 순으로 하나만 남긴다. 남는 행의 빈 칸(토큰·모델·걸린 시간·본문·부모·응답 id·
+--   에이전트)은 지울 행의 값으로 채운다 — 토큰 없는 사본이 먼저 왔을 때 토큰이 사라지지 않게. 저장 코드(fillMissing)와 같은 규칙이다.
 --   저장할 때 더해 둔 시간별 합계(stats_*)는 고치지 않는다 — 지난 겹침만큼 많게 남는다.
 -- 시험: packages/storage/src/__tests__/migration-095-tool-call-unique.test.ts
 
 DROP TABLE IF EXISTS _tool_call_dups;
 CREATE TABLE _tool_call_dups AS
-SELECT id, keep_id, parent_tool_use_id, api_request_id FROM (
-  SELECT id, parent_tool_use_id, api_request_id,
+SELECT * FROM (
+  SELECT id, event_type IS 'pre_tool' AS unfinished, timestamp, parent_tool_use_id, api_request_id, model, duration_ms, agent_id, agent_type,
+         tokens_input, tokens_output, tokens_total, cache_creation_tokens, cache_read_tokens, tokens_confidence, tokens_source,
+         COALESCE(tokens_input, 0) + COALESCE(tokens_output, 0) + COALESCE(tokens_total, 0)
+           + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0) > 0 AS has_tokens,
          FIRST_VALUE(id) OVER (
            PARTITION BY session_id, tool_use_id
            ORDER BY event_type IS 'pre_tool', source IS 'subagent-transcript', timestamp, id
@@ -24,16 +28,39 @@ SELECT id, keep_id, parent_tool_use_id, api_request_id FROM (
 )
 WHERE id <> keep_id;
 
+UPDATE request_payloads SET request_id = (SELECT d.keep_id FROM _tool_call_dups d WHERE d.id = request_payloads.request_id)
+WHERE request_id IN (
+  SELECT id FROM (
+    SELECT d.id, ROW_NUMBER() OVER (PARTITION BY d.keep_id ORDER BY d.unfinished, d.timestamp, d.id) AS nth
+      FROM _tool_call_dups d JOIN request_payloads p ON p.request_id = d.id
+     WHERE NOT EXISTS (SELECT 1 FROM request_payloads k WHERE k.request_id = d.keep_id)
+  ) WHERE nth = 1
+);
 DELETE FROM request_payloads WHERE request_id IN (SELECT id FROM _tool_call_dups);
 DELETE FROM requests WHERE id IN (SELECT id FROM _tool_call_dups);
 
-UPDATE requests SET parent_tool_use_id = (SELECT MAX(d.parent_tool_use_id) FROM _tool_call_dups d WHERE d.keep_id = requests.id)
-WHERE parent_tool_use_id IS NULL
-  AND id IN (SELECT keep_id FROM _tool_call_dups WHERE parent_tool_use_id IS NOT NULL);
-UPDATE requests SET api_request_id = (SELECT MAX(d.api_request_id) FROM _tool_call_dups d WHERE d.keep_id = requests.id)
-WHERE api_request_id IS NULL
-  AND id IN (SELECT keep_id FROM _tool_call_dups WHERE api_request_id IS NOT NULL);
+UPDATE requests SET
+  parent_tool_use_id = COALESCE(parent_tool_use_id, (SELECT parent_tool_use_id FROM _tool_call_dups d
+    WHERE d.keep_id = requests.id AND d.parent_tool_use_id IS NOT NULL ORDER BY d.unfinished, d.timestamp, d.id LIMIT 1)),
+  api_request_id = COALESCE(api_request_id, (SELECT api_request_id FROM _tool_call_dups d
+    WHERE d.keep_id = requests.id AND d.api_request_id IS NOT NULL ORDER BY d.unfinished, d.timestamp, d.id LIMIT 1)),
+  agent_id = COALESCE(agent_id, (SELECT agent_id FROM _tool_call_dups d
+    WHERE d.keep_id = requests.id AND d.agent_id IS NOT NULL ORDER BY d.unfinished, d.timestamp, d.id LIMIT 1)),
+  agent_type = COALESCE(agent_type, (SELECT agent_type FROM _tool_call_dups d
+    WHERE d.keep_id = requests.id AND d.agent_type IS NOT NULL ORDER BY d.unfinished, d.timestamp, d.id LIMIT 1)),
+  model = COALESCE(NULLIF(model, ''), (SELECT model FROM _tool_call_dups d
+    WHERE d.keep_id = requests.id AND d.model <> '' ORDER BY d.unfinished, d.timestamp, d.id LIMIT 1)),
+  duration_ms = COALESCE(NULLIF(duration_ms, 0), (SELECT duration_ms FROM _tool_call_dups d
+    WHERE d.keep_id = requests.id AND d.duration_ms > 0 ORDER BY d.unfinished, d.timestamp, d.id LIMIT 1), duration_ms)
+WHERE id IN (SELECT keep_id FROM _tool_call_dups);
 
+-- 토큰은 한 행의 값을 통째로 옮긴다 — 두 행의 칸을 섞지 않는다.
+UPDATE requests SET (tokens_input, tokens_output, tokens_total, cache_creation_tokens, cache_read_tokens, tokens_confidence, tokens_source) =
+  (SELECT tokens_input, tokens_output, tokens_total, cache_creation_tokens, cache_read_tokens, tokens_confidence, tokens_source
+     FROM _tool_call_dups d WHERE d.keep_id = requests.id AND d.has_tokens ORDER BY d.unfinished, d.timestamp, d.id LIMIT 1)
+WHERE id IN (SELECT keep_id FROM _tool_call_dups WHERE has_tokens)
+  AND COALESCE(tokens_input, 0) + COALESCE(tokens_output, 0) + COALESCE(tokens_total, 0)
+      + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0) = 0;
 DROP TABLE _tool_call_dups;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_requests_tool_call

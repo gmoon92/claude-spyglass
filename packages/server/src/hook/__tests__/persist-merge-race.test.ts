@@ -14,10 +14,14 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import type { Database } from 'bun:sqlite';
 import {
+  RECOUNT_KINDS,
   SpyglassDatabase,
   createSession,
+  drainRecountQueue,
+  getProjectToolStats,
+  getRequestById,
 } from '@spyglass/storage';
-import { saveRequest } from '../persist';
+import { persistSubagentChildren, saveRequest } from '../persist';
 import type { NormalizedHookPayload } from '../types';
 
 /** ACTIVE_REQUEST_FILTER_SQL 우회 — 본 테스트는 pre_tool 행도 검증해야 함. */
@@ -203,6 +207,74 @@ describe('persist W-1 — pre/post merge race & 중복', () => {
     expect(rows[0].event_type).toBe('tool');
     // 첫 post 값(50) 고정 — 두 번째 post(70)는 무시.
     expect(rows[0].tokens_total).toBe(50);
+  });
+
+  describe('먼저 온 쪽이 모르는 칸', () => {
+    const tuid = 'tu-fill';
+    const post = (id: string, more: Partial<NormalizedHookPayload> = {}, response: unknown = 'done') => ({
+      ...makePayload({ id, session_id: sessionId, event_type: 'tool', tool_use_id: tuid, timestamp: now }),
+      payload: JSON.stringify({ tool_use_id: tuid, ...(response === undefined ? {} : { tool_response: response }) }),
+      ...more,
+    });
+    const TOKENS = { tokens_input: 10, tokens_output: 20, tokens_total: 30, cache_creation_tokens: 40, cache_read_tokens: 50 };
+    const stored = () => getRequestById(db.instance, 'first');
+    /** 모델 호출의 시간 합계 — [모델, 토큰 합] */
+    const hours = () => {
+      while (drainRecountQueue(db.instance, RECOUNT_KINDS) > 0);
+      return db.instance.query(`SELECT model, SUM(tokens_input + tokens_output + cache_creation_tokens + cache_read_tokens) AS tokens
+        FROM usage_by_session_hour GROUP BY model`).all();
+    };
+
+    it('토큰 없는 사본이 먼저 와도 나중 행의 토큰·모델·걸린 시간·결과가 남고 합계도 따라온다', () => {
+      saveRequest(db.instance, { ...post('first', { tokens_confidence: 'error' }), payload: JSON.stringify({ tool_use_id: tuid }) });
+      hours();
+      const later = post('second', { ...TOKENS, model: 'opus', duration_ms: 700, transcript_message_id: 'msg_1' });
+      expect(saveRequest(db.instance, later)).toEqual({ saved: true, wasUpsert: false, savedId: 'first', duplicate: true, filled: true });
+
+      expect(fetchAllRows(db.instance, sessionId)).toHaveLength(1);
+      expect(stored()).toMatchObject({ ...TOKENS, model: 'opus', duration_ms: 700, tokens_confidence: 'high', api_request_id: 'msg_1', payload: later.payload });
+      expect(hours()).toEqual([{ model: 'opus', tokens: 120 }]);
+      expect(getProjectToolStats(db.instance, null)[0]).toMatchObject({ call_count: 1, total_tokens: 120, p50_duration_ms: 700 });
+      expect(db.instance.query('SELECT total_tokens FROM sessions WHERE id = ?').get(sessionId)).toEqual({ total_tokens: 120 });
+      // 같은 것이 또 오면 바꿀 것이 없다.
+      expect(saveRequest(db.instance, later)).toEqual({ saved: true, wasUpsert: false, savedId: 'first', duplicate: true });
+    });
+
+    it('있던 값은 빈 값으로도 다른 값으로도 덮지 않고, 토큰 칸을 섞지 않는다', () => {
+      const first = post('first', { ...TOKENS, cache_read_tokens: 0, model: 'opus', duration_ms: 700 }, 'kept');
+      saveRequest(db.instance, first);
+      for (const later of [post('b', {}, undefined), post('c', { ...TOKENS, tokens_input: 99, model: 'haiku', duration_ms: 1 }, 'other')]) {
+        expect(saveRequest(db.instance, later)).toEqual({ saved: true, wasUpsert: false, savedId: 'first', duplicate: true });
+      }
+      expect(stored()).toMatchObject({ ...TOKENS, cache_read_tokens: 0, model: 'opus', duration_ms: 700, payload: first.payload });
+    });
+
+    describe('서브에이전트 기록에서 온 같은 호출', () => {
+      const fromTranscript = () => persistSubagentChildren(db.instance, [{
+        toolUseId: tuid, toolName: 'Bash', toolInput: { command: 'ls' }, timestampMs: now, model: 'opus',
+        tokensInput: 10, tokensOutput: 20, cacheCreationTokens: 40, cacheReadTokens: 50, parentToolUseId: null,
+      }], { parentToolUseId: 'agent-1', sessionId });
+
+      it('토큰 없이 끝난 행을 채운다', () => {
+        saveRequest(db.instance, post('first', { duration_ms: 700 }));
+        expect(fromTranscript()).toEqual({ inserted: 0, backfilled: 1 });
+        expect(stored()).toMatchObject({ ...TOKENS, model: 'opus', duration_ms: 700, parent_tool_use_id: 'agent-1' });
+      });
+
+      it('진행 중 행은 그대로 둔다 — 실패한 호출일 수 있다', () => {
+        saveRequest(db.instance, { ...post('first'), event_type: 'pre_tool' });
+        fromTranscript();
+        expect(stored()).toMatchObject({ event_type: 'pre_tool', tokens_total: 0 });
+      });
+
+      it('기록이 먼저 저장됐으면 늦게 온 훅의 결과와 걸린 시간을 더한다', () => {
+        fromTranscript();
+        const later = post('late', { duration_ms: 700, agent_id: 'a1' });
+        expect(saveRequest(db.instance, later)).toMatchObject({ duplicate: true, filled: true });
+        const [{ id }] = fetchAllRows(db.instance, sessionId);
+        expect(getRequestById(db.instance, id)).toMatchObject({ ...TOKENS, duration_ms: 700, agent_id: 'a1', payload: later.payload });
+      });
+    });
   });
 
   it('다른 session_id 의 같은 tool_use_id — 머지 격리 (session 별 SSoT)', () => {

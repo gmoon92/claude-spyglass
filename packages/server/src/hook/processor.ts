@@ -72,11 +72,12 @@ export function processHookEvent(
   }
 
   // 요청 저장 (Upsert 분기 포함)
-  const { saved, wasUpsert, savedId, duplicate } = saveRequest(db, payload);
+  const { saved, wasUpsert, savedId, duplicate, filled } = saveRequest(db, payload);
 
   // 멱등 흡수 (P0.1): 중복 post / 늦은 pre 는 새 행을 만들지 않았으므로 세션 토큰 누적과
   // SSE 브로드캐스트를 모두 건너뛴다 — 첫 값 고정 정책 + 토큰 이중 누적 방지.
-  if (saved && !duplicate) {
+  // 흡수하면서 빈 칸을 채웠으면(filled) 이미 보인 행이 바뀐 것이므로 'updated' 로 알린다.
+  if (saved && (!duplicate || filled)) {
     // 세션 토큰 누적 정책:
     //  - Upsert(pre_tool → tool 병합): pre_tool은 tokens_total=0이므로 단순히 post 토큰 누적
     //  - 일반 INSERT 중 pre_tool 외: 정상 누적
@@ -101,7 +102,7 @@ export function processHookEvent(
           session_total_tokens: updatedSession?.total_tokens ?? payload.tokens_total,
           // Upsert(pre_tool → tool 병합)는 사실상 'updated'지만, 클라가 첫 visible 노출이라
           // 'created'로 통일 (ADR-008 점진 롤아웃: in-place 갱신은 backfill 흐름에서만 사용).
-          event_phase: 'created',
+          event_phase: filled ? 'updated' : 'created',
         });
       }
     }

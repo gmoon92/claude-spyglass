@@ -64,6 +64,34 @@ it('겹친 행은 완성된 행, 훅 행, 먼저 온 행 순으로 하나만 남
   expect(ids()).toEqual(kept);
 });
 
+it('남는 행의 빈 칸은 지울 행의 값으로 채우고, 있던 값과 토큰 묶음은 지킨다', () => {
+  db.run('DROP INDEX idx_requests_tool_call');
+  const set = (id: string, values: Record<string, string | number>): void => {
+    db.run(`UPDATE requests SET ${Object.keys(values).map((k) => `${k} = ?`).join(', ')} WHERE id = ?`, [...Object.values(values), id]);
+  };
+  const row = (id: string): unknown => db.query(`SELECT model, duration_ms AS ms, tokens_input AS i, tokens_output AS o, tokens_total AS t,
+    cache_creation_tokens AS cc, cache_read_tokens AS cr, tokens_confidence AS conf, agent_id AS agent FROM requests WHERE id = ?`).get(id);
+  // 토큰 없는 사본이 먼저 왔다.
+  add('a-empty', 'A', { at: 1 }); set('a-empty', { tokens_confidence: 'error', duration_ms: 7 });
+  add('a-full', 'A', { at: 2 }); set('a-full', { tokens_input: 1, tokens_output: 2, tokens_total: 3, cache_creation_tokens: 4, cache_read_tokens: 5, model: 'opus', duration_ms: 9 });
+  // 먼저 온 행에 토큰이 있으면 한 칸이 0 이어도 섞지 않는다.
+  add('b-first', 'B', { at: 1 }); set('b-first', { tokens_input: 1, tokens_total: 1, model: 'opus' });
+  add('b-later', 'B', { at: 2 }); set('b-later', { tokens_input: 8, tokens_output: 8, tokens_total: 16, model: 'haiku', duration_ms: 3, agent_id: 'x' });
+  // 본문이 없는 행이 남으면 본문을 옮긴다. 끝난 행의 것이 먼저다.
+  add('c-keep', 'C', { at: 1 }); add('c-pre', 'C', { at: 0, event: 'pre_tool' }); add('c-done', 'C', { at: 2 });
+  db.run("DELETE FROM request_payloads WHERE request_id = 'c-keep'");
+
+  db.run(SQL_095);
+
+  expect(ids()).toEqual(['a-empty', 'b-first', 'c-keep']);
+  expect(row('a-empty')).toEqual({ model: 'opus', ms: 7, i: 1, o: 2, t: 3, cc: 4, cr: 5, conf: 'high', agent: null });
+  expect(row('b-first')).toEqual({ model: 'opus', ms: 3, i: 1, o: 0, t: 1, cc: 0, cr: 0, conf: 'high', agent: 'x' });
+  expect(db.query('SELECT request_id AS id, payload FROM request_payloads ORDER BY id').all()).toEqual([
+    { id: 'a-empty', payload: '{"from":"a-empty"}' }, { id: 'b-first', payload: '{"from":"b-first"}' }, { id: 'c-keep', payload: '{"from":"c-done"}' },
+  ]);
+  expect(db.query("SELECT total_tokens AS t FROM sessions WHERE id = 's1'").get()).toEqual({ t: 13 });
+});
+
 it('같은 세션의 같은 도구 호출만 막는다', () => {
   add('t1', 'X', { event: 'pre_tool' });
   expect(() => add('t2', 'X')).toThrow(/UNIQUE/);
