@@ -61,7 +61,9 @@ SPYGLASS_PORT="${SPYGLASS_SERVER_PORT:-${SPYGLASS_PORT:-45277}}"
 SPYGLASS_LEGACY_PORTS="${SPYGLASS_SERVER_LEGACY_PORTS-${SPYGLASS_LEGACY_PORTS-}}"
 SPYGLASS_COLLECT_PATH="/collect"
 SPYGLASS_EVENTS_PATH="/events"
-SPYGLASS_TIMEOUT="${SPYGLASS_HOOK_TIMEOUT:-${SPYGLASS_TIMEOUT:-1}}"
+# 전송 제한(초) — 서버가 쓰기 잠금을 기다리는 한도(busy_timeout 5초)보다 길어야 한다. 짧으면 서버가 막힌 동안 온 큰 본문이
+#   다 건너가기 전에 끊겨 기록이 사라진다. 전송은 훅과 떨어져 뒤에서 돌아 도구를 기다리게 하지 않는다(send_to_spyglass).
+SPYGLASS_TIMEOUT="${SPYGLASS_HOOK_TIMEOUT:-${SPYGLASS_TIMEOUT:-6}}"
 
 # 로그 설정 — collect 운영 로그·raw 원장 모두 일자별 버킷으로 분리(무한 단일 파일 증가 방지).
 #   TS log-paths.ts 가 SSoT 이며, 디렉토리명(collect/·hook-raw/)·날짜포맷(%Y-%m-%d)·7일 보존
@@ -150,7 +152,9 @@ send_to_spyglass() {
     local json_data="$1"
     local path="${2:-$SPYGLASS_COLLECT_PATH}"
 
-    # 비동기로 전송 (백그라운드)
+    # 뒤에서 전송한다. 훅의 입출력을 물려받지 않게 끊는다 — 쥐고 있으면 async 로 등록하지 않은 훅은
+    #   훅이 끝난 뒤에도 Claude Code 가 출력이 닫히기를 더 기다린다.
+    #   여기서 난 오류는 DIAG 를 켠 때 로그 파일에만 남는다.
     (
         local port http_code rc
         local primary_ports=" $SPYGLASS_RUN_PORT $SPYGLASS_PORT "
@@ -182,9 +186,7 @@ send_to_spyglass() {
         if [[ "$http_code" != "200" && "$http_code" != "201" && "$http_code" != "000" ]]; then
             error "Failed to send data: HTTP $http_code (path=$path port=$port)"
         fi
-    ) &
-
-    echo $!
+    ) </dev/null >/dev/null 2>&1 &
 }
 
 # raw hook payload를 /events로 전송 (SessionStart/Stop/SessionEnd용)

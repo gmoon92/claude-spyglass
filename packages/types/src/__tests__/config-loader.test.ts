@@ -50,7 +50,7 @@ const PREVIOUS_DEFAULTS: Record<string, string | undefined> = {
   SPYGLASS_SERVER_LOG: undefined,
   SPYGLASS_DAEMON_LOG: undefined,
   SPYGLASS_HUB_ENV_KEYS: undefined,
-  SPYGLASS_TIMEOUT: '1',
+  SPYGLASS_TIMEOUT: '6',
   SPYGLASS_API_URL: undefined,
   SPYGLASS_PROJECT: undefined,
   SPYGLASS_ALL_PROJECTS: undefined,

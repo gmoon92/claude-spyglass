@@ -114,4 +114,23 @@ describe('spyglass-collect.sh 설정', () => {
     runInfo(null);
     expect(await run({ SPYGLASS_HOST: '127.0.0.1', SPYGLASS_PORT: String(closedPort()), SPYGLASS_LEGACY_PORTS: String(server.port) })).toBe(true);
   }, SHELL_TEST_MS);
+
+  it('서버가 답하지 않아도 훅은 아무것도 출력하지 않고 먼저 끝난다', async () => {
+    runInfo(null);
+    let answer!: () => void; const held = new Promise<void>((r) => { answer = r; });
+    let arrive!: () => void; const arrived = new Promise<void>((r) => { arrive = r; });
+    let answered = false;
+    const slow = Bun.serve({ hostname: HOST, port: 0, async fetch(req) { await req.text(); arrive(); await held; return new Response('{}'); } });
+    try {
+      const proc = Bun.spawn(['bash', SCRIPT], {
+        stdin: new TextEncoder().encode(JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's', cwd: '/tmp', prompt: 'x' })),
+        stdout: 'pipe', stderr: 'pipe',
+        env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, SPYGLASS_PORT: String(slow.port), SPYGLASS_LEGACY_PORTS: '', SPYGLASS_TIMEOUT: '10' },
+      });
+      const closed = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]).then(([out]) => ({ out, answered }));
+      await arrived;
+      const first = await Promise.race([closed, Bun.sleep(5000).then(() => null)]);
+      expect(first).toEqual({ out: '', answered: false });
+    } finally { answered = true; answer(); slow.stop(true); }
+  }, SHELL_TEST_MS);
 });

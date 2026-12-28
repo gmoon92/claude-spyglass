@@ -14,6 +14,6 @@ export const hookConfig = defineConfigDomain({
   title: '수집 훅',
   properties: {
     'env-keys': { legacyEnv: 'SPYGLASS_HUB_ENV_KEYS', type: 'list', description: '수집 훅이 서버로 넘길 환경변수 허용 목록(쉼표 구분)' },
-    timeout: { legacyEnv: 'SPYGLASS_TIMEOUT', type: 'int', default: '1', description: '수집 훅의 서버 요청 타임아웃(초)' },
+    timeout: { legacyEnv: 'SPYGLASS_TIMEOUT', type: 'int', default: '6', description: '수집 훅의 서버 요청 타임아웃(초). 서버가 쓰기 잠금을 기다리는 5초보다 길게 둔다' },
   },
 });

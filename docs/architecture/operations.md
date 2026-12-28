@@ -40,7 +40,7 @@
 |------|--------|------|
 | `SPYGLASS_HOST` | `localhost` | 서버 호스트 (스크립트 측, 'Y' 포함) |
 | `SPYGLASS_PORT` | `9999` | 서버 포트 (스크립트 측, 'Y' 포함) |
-| `SPYGLASS_TIMEOUT` | `1` (초) | curl 타임아웃 |
+| `SPYGLASS_TIMEOUT` | `6` (초) | curl 타임아웃 |
 
 > **키 철자 주의**: 서버 런타임 설정(`SPGLASS_*`)과 hook 스크립트 설정(`SPYGLASS_*`)은 서로 다른 변수군입니다.
 

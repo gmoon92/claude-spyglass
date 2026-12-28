@@ -314,7 +314,7 @@ jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
     "SPYGLASS_DIR": "/Users/alice/.spyglass-src",   // 필수
     "SPYGLASS_HOST": "localhost",                    // 선택, 기본값: localhost
     "SPYGLASS_PORT": "45277",                         // 선택, 기본값: 45277
-    "SPYGLASS_TIMEOUT": "1"                          // 선택, 기본값: 1 (초)
+    "SPYGLASS_TIMEOUT": "6"                          // 선택, 기본값: 6 (초)
   }
 }
 ```
@@ -324,7 +324,7 @@ jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
 | `SPYGLASS_DIR` | 클론된 저장소 절대 경로 | **필수** |
 | `SPYGLASS_HOST` | 서버 호스트 | `localhost` |
 | `SPYGLASS_PORT` | 서버 포트 | `45277` |
-| `SPYGLASS_TIMEOUT` | 훅 → 서버 HTTP 타임아웃(초) | `1` |
+| `SPYGLASS_TIMEOUT` | 훅 → 서버 HTTP 타임아웃(초) | `6` |
 
 ### 4.7 Claude Code 재시작
 
@@ -337,8 +337,8 @@ jq '.env.SPYGLASS_DIR, (.hooks | keys | length)' "$SETTINGS"
 - `type: "command"` 필드가 없으면 Claude Code가 훅을 무시합니다.
 - `async: true`와 `timeout: 1`은 **서로 다른 층위의 타임아웃**입니다.
   - `timeout: 1` (settings.json): Claude Code가 동기 훅을 1초까지 기다리는 한도. `async: true`이면 Claude Code가 결과를 기다리지 않으므로 사실상 무의미합니다.
-  - `SPYGLASS_TIMEOUT` (환경변수, 기본 1초): `spyglass-collect.sh`가 내부적으로 `curl --max-time`에 적용하는 값. 서버 응답이 늦어도 훅이 1초 안에 종료됩니다.
-  - 결과적으로 두 값을 모두 1초로 두면 "Claude Code는 즉시 다음 단계 진행 + 훅 스크립트는 1초 안에 자기 정리" 라는 의도된 비동기 동작이 됩니다.
+  - `SPYGLASS_TIMEOUT` (환경변수, 기본 6초): `spyglass-collect.sh`가 내부적으로 `curl --max-time`에 적용하는 값. 서버가 쓰기 잠금을 기다리는 한도(5초)보다 길어야 서버가 잠깐 막힌 동안 온 큰 기록이 사라지지 않습니다.
+  - 전송은 훅의 입출력과 끊긴 채 뒤에서 돌기 때문에, 이 값을 늘려도 훅은 전송을 기다리지 않고 먼저 끝납니다.
 
 ---
 

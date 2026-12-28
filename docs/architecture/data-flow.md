@@ -72,7 +72,7 @@ Claude Code는 등록된 hook을 매 이벤트마다 호출합니다. spyglass�
 
 안전 장치:
 
-- 타임아웃 `SPYGLASS_TIMEOUT=1`초.
+- 타임아웃 `SPYGLASS_TIMEOUT=6`초. 서버가 쓰기 잠금을 기다리는 5초보다 길다. 전송은 훅의 입출력과 끊긴 채 뒤에서 돌아 훅은 먼저 끝난다.
 - HTTP 코드가 200/201/000 외이면 `collect.log`에 에러 기록.
 - 원장은 서버 전송 전에 쓰므로 서버가 죽어도 원본 보존.
 
@@ -82,7 +82,7 @@ Claude Code는 등록된 hook을 매 이벤트마다 호출합니다. spyglass�
 | --- | --- | --- |
 | `SPYGLASS_HOST` | `localhost` | 서버 호스트 |
 | `SPYGLASS_PORT` | `9999` | 서버 포트 |
-| `SPYGLASS_TIMEOUT` | `1` (초) | curl 타임아웃 |
+| `SPYGLASS_TIMEOUT` | `6` (초) | curl 타임아웃 |
 
 ---
 
@@ -379,7 +379,7 @@ sequenceDiagram
 |----------|-----------|
 | `pre_tool` 누락 | `findPreToolRecord` null → 일반 INSERT 경로로 새 `tool-<ts>` id 생성. |
 | 동일 id 재수신 | `requests.id`가 PRIMARY KEY → 두 번째 INSERT는 SQLite 단계에서 실패. `INSERT OR IGNORE`로 silent skip. |
-| 서버 장애 | `SPYGLASS_TIMEOUT=1`초. 모든 raw payload는 `hook-raw.jsonl`에 보존 → 서버 복구 후 replay 가능. |
+| 서버 장애 | `SPYGLASS_TIMEOUT=6`초. 모든 raw payload는 `hook-raw.jsonl`에 보존 → 서버 복구 후 replay 가능. |
 | SSE 연결 끊김 | 웹: 5초 후 자동 재연결. TUI: exponential backoff (1→15초). 재연결 성공 시 즉시 `fetchDashboard + fetchAllSessions`. |
 | Compact / Resume | `reactivateSession`이 `ended_at`을 NULL로 클리어. `broadcastSessionUpdate({action: 'started'})`. |
 | Transcript 미접근 | `confidence='error'` → `tokens_confidence='error'`, `tokens_source='unavailable'`. `stats_hourly`는 high 행만 별도 컬럼에 누적하므로 KPI에 영향 없음. |
