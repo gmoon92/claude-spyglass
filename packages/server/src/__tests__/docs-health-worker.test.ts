@@ -75,7 +75,7 @@ describe('Worker 실행기', () => {
   it('세션 턴별 놓침도 Worker 에서 계산한다', async () => {
     expect(await runner.sessionMisses!('s1', NOW)).toEqual({
       session_id: 's1', judged_to: NOW,
-      turns: [{ turn_id: 'T1', turn_at: expect.any(Number), misses: [{ doc: 'commit', kind: 'skill', excerpt: 'git commit -m a' }] }],
+      turns: [{ turn_id: 'T1', turn_at: expect.any(Number), misses: [{ doc: 'commit', doc_id: expect.any(Number), kind: 'skill', excerpt: 'git commit -m a' }] }],
       rules_unread: false,
     });
   });

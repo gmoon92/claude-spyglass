@@ -4,9 +4,9 @@
  * 시안: 허브 .claude/docs/design/spyglass-home-session/prototype.js turnRow·flowTab — 턴마다 한 행
  *   [T번호·시각] [입력 한 줄] [도구·문서 칩] [접힌 연속 실패]. 최신 턴이 위.
  *
- * 왜 TurnSpine(가로 마커 줄기)을 대신하나:
- *  - 줄기는 고른 턴 하나만 칩을 펼쳐, 어느 턴에서 무엇을 했는지 훑으려면 마커를 하나씩 눌러야 했다.
- *  - 목록은 모든 턴의 입력·칩을 한눈에 보인다. 칩은 Chip/ChipFlow 를 그대로 쓴다(서브에이전트 사용량 S18 포함).
+ * 왜 세로 목록인가:
+ *  - 모든 턴의 입력·칩을 한눈에 보인다(고른 턴만 펼치면 어느 턴에서 무엇을 했는지 하나씩 눌러야 한다).
+ *  - 칩은 Chip/ChipFlow 를 그대로 쓴다(서브에이전트 사용량 S18 포함).
  *
  * 동작:
  *  - 고르기: T번호 단추·입력 줄을 누르면 onSelect(turn_id). 고른 턴의 요청은 아래 log-pane 이 보인다.
@@ -14,7 +14,7 @@
  *    고르지 않은 턴의 칩은 먼저 그 턴을 고른다 — 점프 대상(요청 행)이 아직 아래에 없기 때문이다.
  *    그 클릭은 data-turn-state="inactive" 로 칩 위임이 건너뛴다(chip-jump.ts).
  *  - 실패: useTurnFailures 가 준 연속 실패를 <details> 로 접어 단다. 실패가 없는 턴은 아무것도 없다.
- *  - 놓침(S20): useTurnMisses 가 준 놓침이 있는 턴만 「push 스킬 놓침 · 명령 조각」 단추를 단다. 누르면 문서 건강(/docs).
+ *  - 놓침(S20): useTurnMisses 가 준 놓침이 있는 턴만 「push 스킬 놓침 · 명령 조각」 단추를 단다. 누르면 그 문서 상세(/docs/:id).
  *    judged_to 뒤에 시작한 턴은 「판정 전」 꼬리표만 — 놓침 없음으로 보이지 않게. 놓침이 없는 판정된 턴은 아무것도 없다(가짜 0 금지 D8).
  *  - 출처(S21): 서버 turn.origin 이 'auto' 면 「자동」 꼬리표, 'human' 이면 사람 아이콘. 'unknown'·필드 없음은 아무것도 붙이지 않는다
  *    (사람으로 꾸미지 않는다). humanOnly 면 auto 턴만 숨긴다 — unknown 은 숨기지 않는다.
@@ -103,7 +103,7 @@ function useKindLabel(): (kind: string) => string {
 }
 
 /**
- * 규칙 놓침 한 건 — 「push 스킬 놓침」 + 맞은 명령 조각(가리기 대상). 누르면 문서 건강.
+ * 규칙 놓침 한 건 — 「push 스킬 놓침」 + 맞은 명령 조각(가리기 대상). 누르면 그 문서의 상세(못 고르면 문서 건강 목록).
  * 라우터 밖(단독 렌더 테스트)에서는 Link 를 못 쓰니 같은 주소의 <a> 로 그린다(HomePulse 와 같은 처리).
  */
 function MissFlag({ miss }: { miss: SessionMiss }): ReactElement {
@@ -123,8 +123,9 @@ function MissFlag({ miss }: { miss: SessionMiss }): ReactElement {
       <Chevron dir="right" />
     </>
   );
+  const to = miss.doc_id === null ? ROUTE_PATHS.metadocs : `${ROUTE_PATHS.metadocs}/${miss.doc_id}`;
   const props = { className: 'miss-flag', 'data-tip': t('session:session-detail.turn-list.miss-tip', { doc: miss.doc }) };
-  return inRouter ? <Link to={ROUTE_PATHS.metadocs} {...props}>{body}</Link> : <a href={ROUTE_PATHS.metadocs} {...props}>{body}</a>;
+  return inRouter ? <Link to={to} {...props}>{body}</Link> : <a href={to} {...props}>{body}</a>;
 }
 
 interface TurnRowProps {

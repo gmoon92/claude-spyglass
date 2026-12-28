@@ -1,6 +1,6 @@
 /**
  * session-misses-api — 세션 턴별 놓침(5.2, 시안 S20) 계약 테스트.
- * 서버 계약: server routes/session-misses.ts — data { session_id, judged_to, turns[{ turn_id, turn_at, misses[{ doc, kind, excerpt }] }] }.
+ * 서버 계약: server routes/session-misses.ts — data { session_id, judged_to, turns[{ turn_id, turn_at, misses[{ doc, doc_id, kind, excerpt }] }] }.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchSessionMisses, missesByTurn, parseSessionMisses } from '../session-misses-api';
@@ -9,8 +9,8 @@ const raw = {
   session_id: 's1',
   judged_to: 1_765_400_900_000,
   turns: [
-    { turn_id: 't31', turn_at: 1_765_400_000_000, misses: [{ doc: 'push', kind: 'skill', excerpt: 'git push origin main' }] },
-    { turn_id: 't40', turn_at: 1_765_400_500_000, misses: [{ doc: 'commit', kind: 'skill', excerpt: null }, { doc: 'push', kind: 'skill', excerpt: 'git push' }] },
+    { turn_id: 't31', turn_at: 1_765_400_000_000, misses: [{ doc: 'push', doc_id: 24, kind: 'skill', excerpt: 'git push origin main' }] },
+    { turn_id: 't40', turn_at: 1_765_400_500_000, misses: [{ doc: 'commit', doc_id: null, kind: 'skill', excerpt: null }, { doc: 'push', doc_id: 24, kind: 'skill', excerpt: 'git push' }] },
   ],
 };
 
@@ -38,7 +38,7 @@ describe('parseSessionMisses', () => {
         'junk',
       ],
     })!;
-    expect(d.turns).toEqual([{ turn_id: 'b', turn_at: 2, misses: [{ doc: 'commit', kind: 'skill', excerpt: null }] }]);
+    expect(d.turns).toEqual([{ turn_id: 'b', turn_at: 2, misses: [{ doc: 'commit', doc_id: null, kind: 'skill', excerpt: null }] }]);
   });
 
   it('turns 가 배열이 아니면 읽지 못함', () => {
@@ -50,7 +50,7 @@ describe('parseSessionMisses', () => {
 describe('missesByTurn', () => {
   it('턴 ID → 놓친 문서 목록. 놓침 없는 턴은 키가 없다(아무것도 그리지 않는다)', () => {
     const m = missesByTurn(parseSessionMisses(raw)!);
-    expect(m.get('t31')).toEqual([{ doc: 'push', kind: 'skill', excerpt: 'git push origin main' }]);
+    expect(m.get('t31')).toEqual([{ doc: 'push', doc_id: 24, kind: 'skill', excerpt: 'git push origin main' }]);
     expect(m.get('t40')).toHaveLength(2);
     expect(m.has('t32')).toBe(false);
   });

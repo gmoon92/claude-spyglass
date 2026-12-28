@@ -42,6 +42,8 @@ export interface MatchDocRow {
   source: string;
   /** 프로젝트 문서의 뿌리(저장소 루트). 사용자·플러그인 문서는 전역. */
   source_root: string | null;
+  /** 문서 파일 경로. 링크 복사본을 원본과 가려 볼 때 쓴다. */
+  file_path: string | null;
   description: string | null;
   /** `disable-model-invocation: true` 가 아니면 true(5.1 기획 K2). */
   auto_invocable: boolean;
@@ -100,7 +102,7 @@ export function listMatchPrompts(db: Database, range: HitRateRange): MatchPrompt
 export function listMatchDocs(db: Database): MatchDocRow[] {
   const rows = db
     .query(
-      `SELECT id, type AS kind, name, source, source_root, description, first_seen_at,
+      `SELECT id, type AS kind, name, source, source_root, file_path, description, first_seen_at,
               CASE WHEN ${modelInvocationDisabledSql('meta_documents')} THEN 0 ELSE 1 END AS auto_invocable
        FROM meta_documents
        WHERE deleted_at IS NULL
@@ -114,7 +116,7 @@ export function listMatchDocs(db: Database): MatchDocRow[] {
 export function getMatchDoc(db: Database, id: number): MatchDocRow | null {
   const r = db
     .query(
-      `SELECT id, type AS kind, name, source, source_root, description, first_seen_at,
+      `SELECT id, type AS kind, name, source, source_root, file_path, description, first_seen_at,
               CASE WHEN ${modelInvocationDisabledSql('meta_documents')} THEN 0 ELSE 1 END AS auto_invocable
        FROM meta_documents WHERE id = ? AND deleted_at IS NULL`,
     )

@@ -54,7 +54,7 @@ const addDoc = (name: string): void => {
     .get(name, ROOT, `${name} 스킬`) as { id: number }).id;
 };
 
-type Turn = { turn_id: string; turn_at: number; misses: Array<{ doc: string; kind: string; excerpt: string | null }> };
+type Turn = { turn_id: string; turn_at: number; misses: Array<{ doc: string; doc_id: number | null; kind: string; excerpt: string | null }> };
 
 /** 운영의 Worker 와 같은 계산을 같은 프로세스에서 하는 실행기(진짜 Worker 는 docs-health-worker.test.ts). */
 const inProcess: DocsHealthRunner = {
@@ -130,11 +130,30 @@ describe('요약을 찍기 전 — 오늘 세션', () => {
     expect(status).toBe(200);
     expect(body.data.judged_to).toBeGreaterThanOrEqual(before);
     expect(body.data.turns).toEqual([
-      { turn_id: 'T1', turn_at: NOW - DAY, misses: [{ doc: 'commit', kind: 'skill', excerpt: 'git commit -m one' }] },
-      { turn_id: 'T5', turn_at: SNAP, misses: [{ doc: 'push', kind: 'skill', excerpt: 'git push origin main' }] },
-      { turn_id: 'T6', turn_at: SNAP + 60_000, misses: [{ doc: 'push', kind: 'skill', excerpt: 'git push -f' }] },
+      { turn_id: 'T1', turn_at: NOW - DAY, misses: [{ doc: 'commit', doc_id: ids.commit, kind: 'skill', excerpt: 'git commit -m one' }] },
+      { turn_id: 'T5', turn_at: SNAP, misses: [{ doc: 'push', doc_id: ids.push, kind: 'skill', excerpt: 'git push origin main' }] },
+      { turn_id: 'T6', turn_at: SNAP + 60_000, misses: [{ doc: 'push', doc_id: ids.push, kind: 'skill', excerpt: 'git push -f' }] },
     ]);
     expect(body.meta.total).toBe(3);
+  });
+
+  it('같은 이름의 문서가 여러 곳이면 세션 프로젝트 것의 id, 프로젝트 것이 없으면 사용자 전역 것의 id', async () => {
+    const userId = (db.instance
+      .query(`INSERT INTO meta_documents (type, name, source, description, first_seen_at) VALUES ('skill', 'commit', 'userSettings', '전역 commit', 0) RETURNING id`)
+      .get() as { id: number }).id;
+    const idOfCommit = async (): Promise<number | null> => {
+      clearSessionMissesMemo();
+      const { body } = await get('/api/sessions/s1/misses');
+      return (body.data.turns as Turn[])[0]!.misses[0]!.doc_id;
+    };
+    try {
+      expect(await idOfCommit()).toBe(ids.commit!);
+      db.instance.query(`UPDATE sessions SET project_name = 'elsewhere' WHERE id = 's1'`).run();
+      expect(await idOfCommit()).toBe(userId);
+    } finally {
+      db.instance.query(`UPDATE sessions SET project_name = 'hub' WHERE id = 's1'`).run();
+      db.instance.query(`DELETE FROM meta_documents WHERE id = ?`).run(userId);
+    }
   });
 
   it('세션별 놓침 합 = 문서 건강 사례의 rule_miss (넓은 규칙은 둘 다 0)', async () => {

@@ -175,14 +175,14 @@ describe('FlowPane — 칩 점프는 고른 턴에서만', () => {
 describe('TurnList — 규칙 놓침(S20)', () => {
   // t1 은 판정 범위 안(놓침 있음), t2 도 범위 안(놓침 없음), t3 는 judged_to 뒤.
   const misses: TurnMisses = {
-    byTurn: new Map([['t1', [{ doc: 'push', kind: 'skill', excerpt: 'git push origin /Users/someone/repo' }]]]),
+    byTurn: new Map([['t1', [{ doc: 'push', doc_id: 24, kind: 'skill', excerpt: 'git push origin /Users/someone/repo' }]]]),
     judgedTo: 1_700_000_150_000,
   };
 
-  it('놓침 있는 턴에만 「push 스킬 놓침 · 명령 조각」, 누르면 문서 건강', () => {
+  it('놓침 있는 턴에만 「push 스킬 놓침 · 명령 조각」, 누르면 그 문서 상세', () => {
     act(() => root.render(<TurnList turns={TURNS} activeTurnId={null} misses={misses} />));
     const flag = row('t1').querySelector<HTMLAnchorElement>('.miss-flag')!;
-    expect(flag.getAttribute('href')).toBe('/docs');
+    expect(flag.getAttribute('href')).toBe('/docs/24');
     expect(flag.querySelector('span')!.textContent).toBe('session:session-detail.turn-list.miss{"doc":"push","kind":"ui:docs-health.kind.skill"}');
     expect(flag.querySelector('small')!.textContent).toBe('git push origin /Users/someone/repo');
     expect(container.querySelectorAll('.miss-flag')).toHaveLength(1);

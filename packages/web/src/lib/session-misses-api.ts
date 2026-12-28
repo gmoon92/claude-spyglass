@@ -2,7 +2,7 @@
  * lib/session-misses-api.ts — 세션 턴별 놓침 읽기 (5.2, 시안 S20 「push 스킬 놓침 · 손으로 git push」)
  *
  * 서버 계약(server routes/session-misses.ts):
- *   GET /api/sessions/:id/misses → data { session_id, judged_to, turns[{ turn_id, turn_at, misses[{ doc, kind, excerpt }] }] }
+ *   GET /api/sessions/:id/misses → data { session_id, judged_to, turns[{ turn_id, turn_at, misses[{ doc, doc_id, kind, excerpt }] }] }
  *   turns 는 놓침이 있는 턴만(턴 시각 순). 세는 기준은 문서 건강 히트율의 rule_miss 와 같다(넓은 규칙·자동 호출 대상 아님 제외).
  *   judged_to: 이 시각까지의 턴만 판정됐다(턴 요약은 하루 한 번 찍힌다). null = 아직 판정 전.
  *   404 = 없는 세션 또는 이 기능이 없는 옛 서버.
@@ -19,6 +19,8 @@ const TIMEOUT_MS = 20_000;
 
 export interface SessionMiss {
   doc: string;
+  /** 문서 건강 상세의 id. null = 못 골랐거나 옛 서버 — 화면은 목록으로 간다. */
+  doc_id: number | null;
   kind: string;
   /** 규칙에 맞은 명령 조각(최대 120자). 없으면 null. */
   excerpt: string | null;
@@ -48,7 +50,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 
 function parseMiss(v: unknown): SessionMiss | null {
   if (!isObj(v) || typeof v.doc !== 'string' || typeof v.kind !== 'string') return null;
-  return { doc: v.doc, kind: v.kind, excerpt: typeof v.excerpt === 'string' ? v.excerpt : null };
+  return { doc: v.doc, doc_id: isNum(v.doc_id) ? v.doc_id : null, kind: v.kind, excerpt: typeof v.excerpt === 'string' ? v.excerpt : null };
 }
 
 export function parseSessionMisses(v: unknown): SessionMisses | null {
