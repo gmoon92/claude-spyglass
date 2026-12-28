@@ -585,7 +585,7 @@ canvas { display: block; }
 #chartSection[data-cleaned] > .view-section-header,
 #chartSection[data-cleaned] .charts-inner > :not([data-session-cleaned]) { visibility: hidden; }
 #chartSection[data-cleaned] .charts-inner { position: relative; }
-#chartSection[data-cleaned] [data-session-cleaned] { position: absolute; inset: 0; justify-content: center; padding-block: var(--space-1); }
+#chartSection[data-cleaned] [data-session-cleaned] { position: absolute; inset: 0; justify-content: center; gap: var(--space-1); padding-block: 0; }
 /* 컨텍스트 %는 차트 머리 한 곳(D3) — 상세 도넛(같은 %)은 숨기고 컨텍스트 차트가 폭을 다 쓴다. */
 #chartSection.chart-mode-detail .donut-section { display: none; }
 #chartSection.chart-mode-detail .charts-inner { grid-template-columns: minmax(0, 1fr); }
