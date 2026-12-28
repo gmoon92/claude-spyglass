@@ -12,6 +12,7 @@ import { setMetadata } from '../queries/metadata';
 import { getProxyHourlyStats } from '../queries/proxy-stats';
 import { getTokenUsageByModel, getTokenUsageHourly, getTokenUsageTotals, getTopUsageSessions } from '../queries/request/token-usage';
 import { getSessionDailyStats } from '../queries/stats/session-daily';
+import { getModelUsageStats } from '../queries/metrics/usage';
 import { deleteOldData, pruneSummaryTables } from '../queries/session/retention';
 
 const HOUR = 3_600_000;
@@ -239,6 +240,40 @@ describe('보존 기간과 대기열', () => {
     expect(hours()).toEqual(before);
     expect(calls()).toEqual(expected());
     expect(usageRows(db, cutoff).map((c) => c.output)).toEqual([6]);
+  });
+
+  it('홈 「전체」(모델별 사용량·비싼 세션)는 지운 날의 합계까지 세고, 다른 「전체」 는 원본이 남은 기간만 센다', () => {
+    const DAY = 24 * HOUR;
+    const now = Date.now();
+    const cutoff = Math.floor(now / HOUR) * HOUR - 15 * DAY + 90_000; // 시간의 가운데
+    db.run("INSERT INTO sessions (id, project_name, started_at) VALUES ('gone', 'p-gone', ?)", [cutoff - 5 * DAY]);
+    proxy({ id: 'g1', s: 'gone', ts: cutoff - 5 * DAY, key: 'msg_g1', t: [1000, 0, 0, 0], model: 'haiku' });
+    hook({ id: 'g2', s: 'gone', ts: cutoff - 4 * DAY, key: 'msg_g2', t: [500, 0, 0, 0], model: 'haiku' });
+    proxy({ id: 'cut1', s: 'a', ts: cutoff - 30_000, key: 'msg_cut1', t: [40, 0, 0, 0] }); // 잘리는 시간의 앞
+    proxy({ id: 'cut2', s: 'a', ts: cutoff + 30_000, key: 'msg_cut2', t: [2, 0, 0, 0] }); // 같은 시간의 뒤
+    proxy({ id: 'new', s: 'b', ts: now - DAY, key: 'msg_new', t: [7, 0, 0, 0] });
+    drain();
+    const home = () => ({ models: getModelUsageStats(db), top: getTopUsageSessions(db, {}, 9).map(({ session_id, weight, tokens }) => ({ session_id, weight, tokens })) });
+    const week = () => ({ models: getModelUsageStats(db, now - 7 * DAY, now), top: getTopUsageSessions(db, { fromTs: now - 7 * DAY, toTs: now }) });
+    const [all, seven] = [home(), week()];
+    expect(all.top.map((s) => [s.session_id, s.tokens])).toEqual([['gone', 1500], ['a', 42], ['b', 7]]);
+
+    deleteOldData(db, cutoff);
+    drain();
+
+    expect(home()).toEqual(all);
+    expect(week()).toEqual(seven);
+    // 다른 화면의 「전체」 는 그대로 — 남은 원본만.
+    expect(getTokenUsageTotals(db).tokens_total).toBe(9);
+    expect(getTokenUsageByModel(db).map((m) => m.model)).toEqual(['opus']);
+    // 세션 행이 지워진 세션만 요약에 복사해 둔 프로젝트 이름이 붙는다.
+    expect(db.query("SELECT 1 FROM sessions WHERE id = 'gone'").get()).toBeNull();
+    expect(getTopUsageSessions(db, {}, 9).map((s) => s.project_name)).toEqual(['p-gone', undefined, undefined]);
+    // 지운 날에 뒤늦게 온 기록은 비우기 전에도 뒤에도 더하지 않는다.
+    hook({ id: 'late', s: 'gone', ts: cutoff - 4 * DAY, key: 'msg_late', t: [9999, 0, 0, 0], model: 'haiku' });
+    expect(home()).toEqual(all);
+    drain();
+    expect(home()).toEqual(all);
   });
 
   it('지우는 경계는 앞으로 돌아가지 않는다', () => {

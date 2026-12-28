@@ -31,6 +31,9 @@ export interface UsageTopSession {
   sessionId: string;
   weight: number;
   tokens: number;
+  /** 정리로 지워진 세션만 — 세션 목록에 없어 서버가 함께 준다. */
+  projectName?: string;
+  projectAliasNo?: number | null;
 }
 
 export interface UsageToday {
@@ -125,10 +128,13 @@ export function parseTopUsageSessions(raw: unknown): UsageTopSession[] | null {
   return raw
     .filter(isObj)
     .filter((s) => typeof s.session_id === 'string' && s.session_id !== '')
-    .map((s) => ({ sessionId: s.session_id as string, weight: numOrNull(s.weight) ?? 0, tokens: numOrNull(s.tokens) ?? 0 }));
+    .map((s) => ({
+      sessionId: s.session_id as string, weight: numOrNull(s.weight) ?? 0, tokens: numOrNull(s.tokens) ?? 0,
+      ...(typeof s.project_name === 'string' ? { projectName: s.project_name, projectAliasNo: numOrNull(s.project_alias_no) } : {}),
+    }));
 }
 
-/** 기간(from/to, 생략 = 보관 기록 전체) 안 사용량 큰 세션. 실패하면 null. */
+/** 기간(from/to, 생략 = 전체) 안 사용량 큰 세션. 실패하면 null. */
 export async function fetchTopUsageSessions(
   signal: AbortSignal, range: { from?: number; to?: number }, limit: number = TOP_SESSIONS_LIMIT, onNote?: OnNote,
 ): Promise<UsageTopSession[] | null> {

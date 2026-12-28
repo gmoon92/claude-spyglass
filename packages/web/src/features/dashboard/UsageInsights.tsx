@@ -88,6 +88,7 @@ export function UsageTopList({ top, sessions, onOpenSession, titlesLoading = fal
       {rows.map((s) => {
         const row = byId.get(s.sessionId);
         const title = titleOf(row, t('ui:detail-view.auto-only-title')) ?? s.sessionId.slice(0, 8);
+        const project = row?.project_name ?? s.projectName;
         return (
           <li key={s.sessionId}>
             <button
@@ -101,7 +102,7 @@ export function UsageTopList({ top, sessions, onOpenSession, titlesLoading = fal
               {!row && titlesLoading
                 ? <Skeleton className="usage-top-text" width="60%" />
                 : <span className="usage-top-text">{pa.session(row?.alias_no ?? null, title)}</span>}
-              {row?.project_name ? <span className="usage-top-project">{pa.project(row?.project_alias_no ?? null, row.project_name)}</span> : null}
+              {project ? <span className="usage-top-project">{pa.project(row?.project_alias_no ?? s.projectAliasNo ?? null, project)}</span> : null}
             </button>
           </li>
         );

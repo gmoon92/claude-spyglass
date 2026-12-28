@@ -18,8 +18,9 @@
  *   계산 규칙은 storage queries/request/token-usage.ts getUsageToday, 무게 계수는 domain/usage-weight.ts.
  *
  * /api/usage/top-sessions — /api/requests/top 과 같은 관례
- *   요청: from/to(ms, 둘 다 포함, 생략 = 보관 기록 전체), limit(기본 3, 1~20 로 자름), project(선택)
+ *   요청: from/to(ms, 둘 다 포함, 생략 = 전체 — 원본이 지워진 기간의 합계까지), limit(기본 3, 1~20 로 자름), project(선택)
  *   응답: { success, data: [{ session_id, weight, tokens }](무게 큰 순), meta: { from, to, limit, project } }
+ *   정리로 지워진 세션의 행에는 project_name·project_alias_no 가 더 온다.
  *   from/to 가 정수가 아니면 400. 계산은 storage getTopUsageSessions.
  *
  * 의존성: @spyglass/storage getUsageToday·getTopUsageSessions

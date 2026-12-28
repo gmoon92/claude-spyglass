@@ -25,6 +25,7 @@ import type {
  * - 예전에는 prompt 행을 셌다 — prompt 행 usage 는 직전 턴 마지막 호출 값이라 그 프롬프트의 값이 아니고
  *   응답 행과 겹친다(token-usage.ts 머리말). 4.17 P1(ADR-002 결정 4)에서 같은 출처로 맞췄다.
  * - percentage 는 응답 단계에서 계산(요청 수 기준).
+ * - 홈 「모델별 사용량」 의 출처라 원본이 지워진 기간의 합계까지 센다(「비싼 세션」 과 같은 범위).
  * - project 지정 시 그 프로젝트(별칭 포함) 세션의 호출만(resolveProjectScope).
  */
 export function getModelUsageStats(
@@ -34,7 +35,7 @@ export function getModelUsageStats(
   project?: string
 ): ModelUsageRow[] {
   const scope = resolveProjectScope(db, project);
-  return getTokenUsageByModel(db, fromTs, toTs, scope).map((m) => ({
+  return getTokenUsageByModel(db, fromTs, toTs, scope, true).map((m) => ({
     model: m.model,
     request_count: m.requests,
     total_tokens: m.tokens_total,

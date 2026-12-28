@@ -4,7 +4,7 @@
  * 꽉 찬 시간은 (세션, 모델) 합계 줄로, 정각이 아닌 앞뒤 조각은 호출 하나씩 준다. 아직 비우지 않은 대기열의 호출은 원본에서 정해
  * 옛 값을 빼는 줄(calls = −1)과 새 값을 더하는 줄로 준다 — 방금 저장한 기록이 바로 보인다. 그래서 부르는 쪽은 더하기만 하고,
  * 더한 calls 가 0 인 묶음은 없는 것으로 본다.
- * 시작이 없으면 원본이 남아 있는 기간 전체다(합계 표는 더 오래 남지만, 다른 화면의 「전체」와 맞춘다).
+ * 원본이 남아 있는 첫 호출보다 앞은 세지 않는다. 홈 「모델별 사용량」·「비싼 세션」 만 정리 뒤에도 남는 합계까지 센다(keptSums).
  * 표를 아직 채우지 않은 기간은 원본에서 센다(source-calls.ts) — 업데이트한 뒤 몇 분 동안만이다.
  */
 import type { Database } from 'bun:sqlite';
@@ -55,11 +55,13 @@ const pending = (db: Database, keep: (c: ApiCall) => boolean): UsageRow[] => pen
 /** 원본이 남아 있는 첫 호출의 시각. */
 const oldestCall = (db: Database): number => (db.query('SELECT MIN(ts) AS t FROM api_calls').get() as { t: number | null }).t ?? 0;
 
-/** [fromTs, toTs] 의 호출(생략 = 원본이 남아 있는 기간 전체). */
-export function usageRows(db: Database, fromTs?: number, toTs?: number): UsageRow[] {
+/** [fromTs, toTs] 의 호출(생략 = 원본이 남아 있는 기간 전체, keptSums 면 원본이 지워진 기간의 합계까지). */
+export function usageRows(db: Database, fromTs?: number, toTs?: number, keptSums = false): UsageRow[] {
   const read = db.transaction((): UsageRow[] | null => {
     if (!covers(db, fromTs ?? 0)) return null;
-    const from = Math.max(fromTs ?? 0, oldestCall(db));
+    const from = Math.max(fromTs ?? 0, keptSums ? 0 : oldestCall(db));
+    // 원본이 지워진 시간의 합계는 비우기가 고치지 않는다 — 합계까지 셀 때는 뒤늦게 온 그 시간의 기록을 빼야 비우기 전후가 같다.
+    const keptFrom = keptSums ? Number(getMetadata(db, USAGE_KEPT_FROM_KEY) ?? 0) : 0;
     const end = (toTs ?? Number.MAX_SAFE_INTEGER - 1) + 1; // 끝은 포함한다
     const first = Math.ceil(from / HOUR_MS) * HOUR_MS;
     const last = Math.floor(end / HOUR_MS) * HOUR_MS;
@@ -67,7 +69,7 @@ export function usageRows(db: Database, fromTs?: number, toTs?: number): UsageRo
     const rows = first < last
       ? [...facts.all(from, first), ...db.query(`${HOURS} WHERE hour >= ? AND hour < ?`).all(first, last), ...facts.all(last, end)]
       : facts.all(from, end);
-    return [...(rows as Row[]).map(toUsage), ...pending(db, (c) => c.ts >= (fromTs ?? 0) && c.ts < end)];
+    return [...(rows as Row[]).map(toUsage), ...pending(db, (c) => c.ts >= (fromTs ?? 0) && c.ts < end && hourOf(c.ts) >= keptFrom)];
   });
   return read() ?? sourceCalls(db, fromTs, toTs);
 }

@@ -63,9 +63,12 @@ export function HomeLayout(): ReactElement {
   const setRightView = useAppStore((s) => s.setRightView);
   const setTurnFocus = useAppStore((s) => s.setTurnFocus);
   const activeRange = useAppStore((s) => s.activeRange);
-  // 기간 단추의 지금 기간 이름 — 기간을 따르는 세 카드 머리에 적는다(B1·D2).
+  // 기간 단추의 지금 기간 이름 — 기간을 따르는 세 카드 머리에 적는다(B1·D2). 「전체」 는 카드마다 범위가 다르다:
+  //   모델별 사용량·비싼 세션은 지워진 기간의 합계까지(「전체」), 토큰 많이 쓴 요청은 원본이 남은 기간만(「보관 기간 전체(n일)」).
   const retention = useRetention();
   const periodLabel = useMemo(() => rangeLabel(activeRange, tx, retention?.days), [activeRange, tx, retention?.days]);
+  const isAll = activeRange == null || (activeRange.type === 'preset' && activeRange.value === 'all');
+  const sumPeriodLabel = isAll ? tx('ui:home-period.all') : periodLabel;
 
   // 세션 목록 시드 — 비싼 세션 제목·시작하기 판정·지금 볼 것 다시 읽기 신호가 쓴다(목록은 세션 화면에서 그린다).
   const { sessionsLoading } = useSessionsSeed(activeRange, 'home');
@@ -118,8 +121,8 @@ export function HomeLayout(): ReactElement {
 
   // 기간 단추를 누르면 새 기간의 값이 올 때까지 카드는 앞 기간의 값과 그 기간 이름을 함께 둔다 — 비었다가 다시 차지 않고,
   //   보이는 값과 머리의 기간 이름은 늘 짝이 맞는다.
-  const models = useLastReady(home.modelUsageReady, { rows: home.modelUsage, ready: home.modelUsageReady, periodLabel, view: homeViews.modelUsage(activeRange) });
-  const expensive = useLastReady(topSessions.data !== undefined, { top: topSessions.data, periodLabel, view: topSessionsView(activeRange) });
+  const models = useLastReady(home.modelUsageReady, { rows: home.modelUsage, ready: home.modelUsageReady, periodLabel: sumPeriodLabel, view: homeViews.modelUsage(activeRange) });
+  const expensive = useLastReady(topSessions.data !== undefined, { top: topSessions.data, periodLabel: sumPeriodLabel, view: topSessionsView(activeRange) });
   const topRequests = useLastReady(home.topRequests !== undefined, { rows: home.topRequests, periodLabel, view: homeViews.topRequests(activeRange) });
   // 앞 기간의 값을 둔 채 0.3초 넘게 기다리면 누른 단추에 점을 보인다. 지난 값이 없는 카드는 스켈레톤이 대신 말하고,
   //   접힌 「자세히」의 표는 보이지 않으므로 기다림으로 치지 않는다.

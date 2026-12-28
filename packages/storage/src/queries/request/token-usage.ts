@@ -36,6 +36,8 @@ import type { Database } from 'bun:sqlite';
 import { inScope, type ProjectScope } from '../project-scope';
 import { usageWeight } from '../../domain/usage-weight';
 import { covers as usageCovered } from '../usage/api-calls';
+import { projectAliasNumbers } from '../alias-numbers';
+import { canonicalProjectNameExpr } from '../project-alias';
 import { sessionUsageRows, usageRows, type UsageRow } from '../usage/usage-rows';
 
 /** 기간 합계. */
@@ -75,9 +77,9 @@ export interface CacheUsageHourRow {
 
 const HOUR_MS = 3_600_000;
 
-/** 기간 안의 호출. 프로젝트 범위가 있으면 세션을 모르는 프록시 기록은 어느 프로젝트인지 몰라 뺀다(inScope). */
-function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): UsageRow[] {
-  const calls = usageRows(db, fromTs, toTs);
+/** 기간 안의 호출. 프로젝트 범위가 있으면 세션을 모르는 프록시 기록은 어느 프로젝트인지 몰라 뺀다(inScope). keptSums 는 usageRows. */
+function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null, keptSums?: boolean): UsageRow[] {
+  const calls = usageRows(db, fromTs, toTs, keptSums);
   return scope ? calls.filter((c) => inScope(scope, c.sessionId)) : calls;
 }
 
@@ -121,9 +123,11 @@ export interface TokenUsageByModelRow {
  * 모델별 합계(호출 수 내림차순) — 기간 합과 같은 호출 목록이라 도넛·모델별 캐시 표·대시보드 숫자가 맞는다.
  * 모델을 모르는 호출과 `<synthetic>` 같은 꺾쇠 이름(실제 모델 호출이 아님)은 뺀다(예전 도넛과 같은 규칙).
  */
-export function getTokenUsageByModel(db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null): TokenUsageByModelRow[] {
+export function getTokenUsageByModel(
+  db: Database, fromTs?: number, toTs?: number, scope?: ProjectScope | null, keptSums?: boolean,
+): TokenUsageByModelRow[] {
   const byModel = new Map<string, TokenUsageByModelRow>();
-  for (const c of collectCalls(db, fromTs, toTs, scope)) {
+  for (const c of collectCalls(db, fromTs, toTs, scope, keptSums)) {
     if (!c.model || /^<.*>$/.test(c.model)) continue;
     let m = byModel.get(c.model);
     if (!m) {
@@ -237,6 +241,9 @@ export interface UsageTopSession {
   session_id: string;
   weight: number;
   tokens: number;
+  /** 정리로 세션 행이 지워진 세션만 — 합계에 복사해 둔 프로젝트 이름과 그 가리기 번호(getTopUsageSessions). */
+  project_name?: string;
+  project_alias_no?: number | null;
 }
 
 /** 홈 14일 막대 칸 수(오늘 포함). */
@@ -247,7 +254,7 @@ const USAGE_TOP_SESSIONS = 3;
 /**
  * 기간 안 사용량(비용 무게)이 큰 세션 — 홈 「비싼 세션」(5.2 4b-2, 컨펌 K3·B2). 기간 단추(오늘·7일·30일·전체·직접 지정)를 따른다.
  * 호출 목록은 다른 토큰 숫자와 같은 collectCalls, 무게는 오늘 사용량과 같은 usageWeight. 세션을 모르는 프록시 호출은 뺀다.
- * from/to 생략 = 보관 기록 전체. 무게 큰 순, 같으면 세션 id 순(순서가 흔들리지 않게).
+ * from/to 생략 = 전체. 원본이 지워진 기간의 합계까지 센다. 무게 큰 순, 같으면 세션 id 순(순서가 흔들리지 않게).
  */
 export function getTopUsageSessions(
   db: Database,
@@ -255,16 +262,32 @@ export function getTopUsageSessions(
   limit: number = USAGE_TOP_SESSIONS,
   scope: ProjectScope | null = null,
 ): UsageTopSession[] {
-  return [...sumBySession(collectCalls(db, range.fromTs, range.toTs, scope)).entries()]
+  const top = [...sumBySession(collectCalls(db, range.fromTs, range.toTs, scope, true)).entries()]
     .filter(([, v]) => v.weight > 0)
     .sort((a, b) => b[1].weight - a[1].weight || (a[0] < b[0] ? -1 : 1))
     .slice(0, limit)
     .map(([id, v]) => ({ session_id: id, weight: round(v.weight, 1), tokens: v.tokens }));
+  return withCopiedProject(db, top);
+}
+
+/** 세션 행이 지워진 세션은 화면의 세션 목록에 없다 — 합계에 복사해 둔 프로젝트 이름을 붙인다. */
+function withCopiedProject(db: Database, sessions: UsageTopSession[]): UsageTopSession[] {
+  const copied = db.query(`SELECT ${canonicalProjectNameExpr(db, 'project_name')} AS name FROM usage_by_session_hour
+    WHERE session_id = ?1 AND project_name IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?1)
+    ORDER BY hour DESC LIMIT 1`);
+  let numbers: Map<string, number> | undefined;
+  return sessions.map((s) => {
+    const name = (copied.get(s.session_id) as { name: string } | null)?.name;
+    if (!name) return s;
+    numbers ??= projectAliasNumbers(db);
+    return { ...s, project_name: name, project_alias_no: numbers.get(name) ?? null };
+  });
 }
 
 /**
  * 세션별 사용량(비용 무게, 보관 기록 전체) — 세션 목록 「사용량」 칸(5.2, 기획 D3 「1차 숫자는 비용 무게」).
- * 홈 「비싼 세션」 의 기간 없는 값과 같은 규칙(같은 호출 목록 + usageWeight, 같은 반올림)이라 같은 세션이면 숫자가 같다.
+ * 홈 「비싼 세션」 의 기간 없는 값과 같은 규칙(usageWeight, 같은 반올림)이다. 다만 이쪽은 원본이 남은 기간만 세므로,
+ * 원본이 일부 지워진 세션은 홈 값이 더 크다.
  * 넘긴 세션의 행만 한 번에 읽는다. 호출이 없는 세션은 0.
  */
 export function getSessionUsageWeights(db: Database, sessionIds: Iterable<string>): Map<string, number> {

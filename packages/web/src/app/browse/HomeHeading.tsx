@@ -5,7 +5,8 @@
  *  - 화면 이름은 레일과 같은 「홈」(B3).
  *  - 기간 단추 오늘 · 7일 · 30일 · 전체 · 직접 지정(H12). 모델별 사용량·비싼 세션·토큰 많이 쓴 요청 세 카드만 따른다(B1).
  *    기간은 store activeRange 하나(브라우저에 기억 — persist cs.dateRange, 새 설정 키 없음 D2).
- *  - 보관 일수보다 긴 고정 기간은 「전체」 와 같아 숨긴다(5.1 C5 — 드롭다운과 같은 규칙 presetCoversRetention).
+ *  - 「전체」 — 모델별 사용량·비싼 세션은 정리 뒤 남은 합계까지, 토큰 많이 쓴 요청은 원본이 남은 기간만 센다(범위는 카드 머리가 적는다).
+ *    보관 일수보다 긴 고정 기간은 숨긴다(5.1 C5 — 드롭다운과 같은 규칙 presetCoversRetention).
  *  - 「직접 지정」 은 날짜 두 칸만 있는 드롭다운(DateRangeDropdown showPresets=false). 메뉴는 fixed 로 트리거 아래·창 안
  *    (useFloatingMenuPosition — 조상 overflow 에 잘리지 않게). 바깥을 누르면 닫는다. 예전 「자세히」 머리의 기간 선택을 옮겼다.
  *  - 주간 요약 단추는 두지 않는다(H23). 언어 단추는 머리 오른쪽 끝(예전 「자세히」 머리에서 옮김).
@@ -65,9 +66,6 @@ export function HomeHeading({ late = false }: { late?: boolean }): ReactElement 
   const lang = i18n.language || undefined;
   const dateText = new Intl.DateTimeFormat(lang, { month: 'long', day: 'numeric', weekday: 'short' }).format(now);
   const timeText = new Intl.DateTimeFormat(lang, { hour: '2-digit', minute: '2-digit' }).format(now);
-  const allTitle = retention?.days != null
-    ? t('ui:main.date-filter.all.label-days', { days: retention.days })
-    : t('ui:main.date-filter.all.label');
 
   return (
     <header className="home-heading" data-home-heading>
@@ -86,7 +84,6 @@ export function HomeHeading({ late = false }: { late?: boolean }): ReactElement 
               className="home-period-btn"
               data-period={v}
               aria-pressed={selected === v}
-              title={v === 'all' ? allTitle : undefined}
               onClick={() => {
                 setActiveRange({ type: 'preset', value: v });
                 setCustomOpen(false);

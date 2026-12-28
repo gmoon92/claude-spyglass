@@ -14,6 +14,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { HomeLayout } from '../HomeLayout';
+import { SessionsLayout } from '../SessionsLayout';
 import { useAppStore } from '../../stores/app-store';
 import { ensureDom } from '../../test-support/ensure-dom';
 
@@ -92,6 +93,34 @@ describe('홈 비싼 세션 — 기간을 따른다(K3)', () => {
     const last = all[all.length - 1];
     expect(last.searchParams.has('from')).toBe(false);
     expect(last.searchParams.has('to')).toBe(false);
+  });
+
+  it('「전체」: 지운 기간까지 세는 두 카드는 「전체」, 원본만 보는 토큰 많이 쓴 요청은 「보관 기간 전체」', async () => {
+    useAppStore.setState({ activeRange: { type: 'preset', value: 'all' } });
+    await mount();
+    const period = (sel: string): string => container.querySelector(`${sel} .home-card-period`)!.textContent!;
+    expect(period('[data-home-models]')).toBe('ui:home-period.all');
+    expect(period('[data-home-expensive]')).toBe('ui:home-period.all');
+    expect(period('[data-home-detail-col="top-requests"]')).toContain('ui:main.date-filter.all.label');
+  });
+
+  it('지워진 세션: 세션 목록에 없어도 ID 앞부분과 서버가 준 프로젝트 이름이 보인다', async () => {
+    top = [{ session_id: 'gone0001-aaaa', weight: 9_000, tokens: 1, project_name: 'old-project', project_alias_no: 3 }];
+    await mount();
+    const row = container.querySelector('[data-home-expensive] .usage-top-row')!;
+    expect(row.querySelector('.usage-top-text')!.textContent).toBe('gone0001');
+    expect(row.querySelector('.usage-top-project')!.textContent).toBe('old-project');
+  });
+
+  it('지워진 세션을 열어도(상세 404·턴 0) 세션 화면이 그려진다', async () => {
+    globalThis.fetch = vi.fn(async (u: RequestInfo | URL) => (/\/api\/sessions\/gone0001-aaaa(\/summary)?(\?|$)/.test(String(u))
+      ? new Response(JSON.stringify({ success: false, error: 'Session not found' }), { status: 404 })
+      : new Response(JSON.stringify({ success: true, data: [] }), { status: 200 }))) as unknown as typeof fetch;
+    useAppStore.setState({ turnFocus: 'largest' });
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions/gone0001-aaaa']}><SessionsLayout /></MemoryRouter>); });
+    await settle();
+    expect(container.querySelector('#chartSection')!.textContent).toContain('gone0001');
+    expect(useAppStore.getState().turnFocus).toBeNull();
   });
 
   it('직접 지정은 그 from/to 그대로', async () => {
