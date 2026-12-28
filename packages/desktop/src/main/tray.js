@@ -3,7 +3,8 @@
  *
  * 입력: 사용자가 컨펌한 시안(허브 `.claude/docs/design/spyglass-layout/menubar.html`)과 기획
  *   (허브 `.claude/docs/spyglass/ux-clarity/menubar-plan.md`). 네이티브 메뉴(팝오버 아님), 16px 흑백 템플릿 이미지,
- *   색·움직임 없음. 업데이트는 아이콘에 올리지 않는다(메뉴 ⑤ 만).
+ *   색·움직임 없음. 업데이트는 아이콘에 올리지 않는다(메뉴 ⑤ 만). 4모양의 그림은 앱 아이콘과 같은 조준 렌즈
+ *   (assets/tray/<모양>.svg → scripts/build-tray-icons.sh)이고, 주의·끊김에만 색 점이 붙는다.
  *
  * 책임:
  *   - Tray 를 만들고, 판정(tray-state.js judgeTray)이 바뀌면 아이콘·툴팁·메뉴를 바꾼다.

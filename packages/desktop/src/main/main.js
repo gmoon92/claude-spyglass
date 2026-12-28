@@ -102,7 +102,7 @@ function createMainWindow() {
     height: 900,
     minWidth: 960,
     minHeight: 600,
-    backgroundColor: '#1a1a1a', // favicon 다크 배경과 정합 — 초기 white flash 방지.
+    backgroundColor: '#1a1a1a', // 화면의 어두운 바탕과 맞춘다 — 초기 white flash 방지.
     // 표준 macOS 제목 표시줄 — 눈에 보이는 막대 전체가 창 끌기·더블클릭 확대 영역이다.
     //   예전 hiddenInset(제목 표시줄 숨김)은 끌 곳이 보이지 않아, 끌면 창 대신 화면 글자가 선택됐다(2026-12-09 사용자 제보).
     title: 'Claude Spyglass',
