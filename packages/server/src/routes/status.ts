@@ -4,11 +4,12 @@
  * 책임: HTTP 경계와 짧은 캐시만. 입력 수집은 status/collect.ts, 판정은 status/evaluate.ts(doctor 와 공용, B7).
  *   대시보드 한 줄(D1)과 설정 한 장(C1)이 같은 응답을 쓴다. 문구는 주지 않고 reason 코드만 준다.
  *
- * 응답: { success, data: { overall, checkedAt, items: [{ id, level, reason, fix, detail }], today: { sessions }, gap, diagnostics } }
+ * 응답: { success, data: { overall, checkedAt, items: [{ id, level, reason, fix, detail }], today: { sessions }, gap, alerts, diagnostics } }
  *   today.sessions: 로컬 자정 이후 활동한 세션 수 — 대시보드 "오늘" 과 같은 함수(status/db-facts 의 getSessionStats). 판정 항목이 아닌 메타 값.
  *     세지 못하면 null.
  *   gap: 서버가 꺼져 있어 수집하지 못한 최근 구간 { from, to }(unix ms) — 다시 켜진 지 24시간 안의 가장 최근 것(B3).
  *     없거나 읽지 못하면 null. 판정 항목이 아니라 overall 에 영향을 주지 않는다.
+ *   alerts: 최근 15분의 알림(alerts/log.ts) — 데스크톱 앱이 처음 본 것을 OS 알림으로 띄운다. overall 에 영향을 주지 않는다.
  *   diagnostics: 수집기 자기 진단(4.17 F11) [api-errors, limit-headers, (이어서 실패했을 때만) cleanup] — items 와 같은 모양, 설정 진단 칸에만 보인다.
  *     overall 에 영향을 주지 않는다(status/diagnostics.ts).
  *   확정 계약: claude-hub .claude/.tmp/extensions/spyglass-ux/status-api-contract.md
@@ -29,13 +30,14 @@ import { collectStatusInputs } from '../status/collect';
 import { NO_DB_FACTS, readStatusDbFacts, type StatusDbFacts } from '../status/db-facts';
 import { evaluateDiagnostics, type DiagnosticItem } from '../status/diagnostics';
 import { evaluateStatus, type StatusReport } from '../status/evaluate';
+import { recentAlerts, type AlertView } from '../alerts/log';
 import { recentCollectionGap, type CollectionGap } from '../runtime/collection-gap';
 import { GRACE_MS, getReadRunner } from '../runtime/read-runner';
 
 const STATUS_CACHE_TTL_MS = 10_000;
 /** 다시 판정하는 것이 GRACE_MS 를 넘기면 이 안의 직전 판정을 준다(checkedAt 이 언제 것인지 말한다). */
 const STATUS_STALE_MAX_MS = 60_000;
-type StatusResponseData = StatusReport & { today: { sessions: number | null }; gap: CollectionGap | null; diagnostics: DiagnosticItem[] };
+type StatusResponseData = StatusReport & { today: { sessions: number | null }; gap: CollectionGap | null; alerts: AlertView[]; diagnostics: DiagnosticItem[] };
 let cached: { data: StatusResponseData; at: number } | null = null;
 /** 진행 중 일반 판정 — 겹친 읽기가 나눠 기다린다. fresh 판정은 여기에 걸지 않는다(누른 뒤 상태를 새로 봐야 한다). */
 let pending: Promise<StatusResponseData> | null = null;
@@ -72,6 +74,7 @@ async function judge(db: Database, now: number): Promise<StatusResponseData> {
     ...report,
     today: { sessions: facts.todaySessions },
     gap: findRecentGap(db, now),
+    alerts: findRecentAlerts(db, now),
     diagnostics: evaluateDiagnostics(facts.diagnostics, facts.cleanupFailures),
   };
   if (gen === generation) cached = { data, at: now };
@@ -97,6 +100,15 @@ function findRecentGap(db: Database, now: number): CollectionGap | null {
     return recentCollectionGap(db, now);
   } catch {
     return null;
+  }
+}
+
+/** 최근 알림. 읽지 못하면 빈 목록 — 상태 응답 전체를 막지 않는다. */
+function findRecentAlerts(db: Database, now: number): AlertView[] {
+  try {
+    return recentAlerts(db, now);
+  } catch {
+    return [];
   }
 }
 

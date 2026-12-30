@@ -11,6 +11,7 @@
  * 호출 흐름: lifecycle startServer → createReadRunner → setReadRunner / api.ts·routes/status.ts → getReadRunner()
  */
 import { jsonResponse } from '../routes/_shared';
+import type { AlertFacts } from '../alerts/facts';
 import type { StatusDbFacts } from '../status/db-facts';
 import { runtimeWorkerSpec } from './worker-code';
 
@@ -30,7 +31,7 @@ const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? 
 export const isAggregate = (path: string): boolean => path === HOME || isHeavy(path);
 
 /** Worker 의 답. ms = 읽는 데 걸린 시간(줄에서 기다린 시간은 빼고). error 면 읽지 못했다. */
-export interface Reply { status?: number; body?: ArrayBuffer; ms?: number; facts?: StatusDbFacts; error?: string; retryAfterMs?: number }
+export interface Reply { status?: number; body?: ArrayBuffer; ms?: number; facts?: StatusDbFacts; alerts?: AlertFacts; error?: string; retryAfterMs?: number }
 interface Job { message: object; done: Promise<Reply>; settle: (r: Reply) => void; started: boolean }
 
 export interface ReadRunner {
@@ -39,6 +40,8 @@ export interface ReadRunner {
   read(url: URL): Promise<Reply>;
   /** /api/status 의 DB 읽기 — 줄 맨 앞에 선다. 읽지 못하면 던진다. */
   statusFacts(now: number): Promise<StatusDbFacts>;
+  /** 알림 판정의 DB 읽기. 읽지 못하면 던진다. */
+  alertFacts(now: number): Promise<AlertFacts>;
   stop(): void;
 }
 
@@ -199,6 +202,11 @@ export function createReadRunner(dbPath: string): ReadRunner {
       const r = await light.run({ statusAt: now }, true).done;
       if (!r.facts) throw new Error(r.error ?? 'read worker failed');
       return r.facts;
+    },
+    async alertFacts(now) {
+      const r = await heavy.run({ alertsAt: now }).done;
+      if (!r.alerts) throw new Error(r.error ?? 'read worker failed');
+      return r.alerts;
     },
     stop(): void {
       heavy.stop();

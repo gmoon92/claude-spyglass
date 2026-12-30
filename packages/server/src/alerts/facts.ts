@@ -1,0 +1,54 @@
+/**
+ * alerts/facts.ts — 알림 판정에 쓰는 값을 DB 에서 읽는다. 조회 Worker 가 부른다(runtime/read-worker.ts).
+ *
+ * 하나를 읽지 못해도 나머지는 판정한다 — 읽지 못한 것은 그 종류를 알리지 않는다.
+ * 세션 알림(컨텍스트·연속 실패)은 진행 중인 세션만 보고, 워커는 뺀다. 워커는 띄운 세션이 돌본다.
+ *
+ * 의존성: @spyglass/storage, @spyglass/metrics. 호출 흐름: alerts/watch.ts → read-runner alertFacts → readAlertFacts
+ */
+import type { Database } from 'bun:sqlite';
+import { detectCurrentContext } from '@spyglass/metrics';
+import {
+  getFrictionSummary, getLimitStates, getRequestAfterSilence, getTypicalDay, isWorkerSession, listLiveSessions, LIVE_STALE_THRESHOLD_MS,
+  type LimitState, type TypicalDay,
+} from '@spyglass/storage';
+
+/** 같은 도구가 이만큼 이어서 실패하면 알린다. */
+const FAILURE_STREAK = 4;
+/** 연속 실패를 찾는 기간과, 마지막 실패가 이보다 오래됐으면 이미 지나간 일로 보는 시간. */
+const FAILURE_WINDOW_MS = 30 * 60_000;
+const FAILURE_FRESH_MS = 10 * 60_000;
+
+export interface AlertFacts {
+  /** 컨텍스트가 85% 이상인 세션(판정은 metrics detectCurrentContext). */
+  contexts: Array<{ session_id: string; pct: number }>;
+  failures: Array<{ session_id: string; tool: string; streak: number }>;
+  limits: LimitState[];
+  /** 훅이 30분 조용한 뒤 온 첫 Claude 요청. 프록시를 쓰지 않으면 늘 null. */
+  silence: { last_event_at: number; request_at: number } | null;
+  usage: TypicalDay | null;
+}
+
+function read<T>(run: () => T, missing: T): T {
+  try {
+    return run();
+  } catch {
+    return missing;
+  }
+}
+
+export function readAlertFacts(db: Database, now: number): AlertFacts {
+  const watched = read(() => listLiveSessions(db, now).filter((s) => !isWorkerSession(s)).map((s) => s.id), []);
+  return {
+    contexts: read(() => watched.flatMap((id) => {
+      const c = detectCurrentContext(db, id);
+      return c.stage === 'critical' ? [{ session_id: id, pct: Math.round(c.latest_pct * 100) }] : [];
+    }), []),
+    failures: read(() => getFrictionSummary(db, { fromTs: now - FAILURE_WINDOW_MS, toTs: now, repeatMin: FAILURE_STREAK }).repeated_failures
+      .filter((r) => watched.includes(r.session_id) && now - r.last_at <= FAILURE_FRESH_MS)
+      .map((r) => ({ session_id: r.session_id, tool: r.tool_name, streak: r.streak })), []),
+    limits: read(() => getLimitStates(db, now), []),
+    silence: read(() => getRequestAfterSilence(db, LIVE_STALE_THRESHOLD_MS, now), null),
+    usage: read(() => getTypicalDay(db, now), null),
+  };
+}

@@ -407,6 +407,28 @@ export function getUsageToday(db: Database, now: number = Date.now(), project: P
   };
 }
 
+export interface TypicalDay {
+  /** 오늘 쓴 양(비용 무게). */
+  weight: number;
+  /** 평소 하루에 쓴 양. 쓴 날이 7일이 안 되면 null. */
+  typical_day: number | null;
+  /** 가장 오래된 기록의 시각. */
+  first_at: number | null;
+}
+
+/**
+ * 오늘 쓴 양과 평소 하루 — 평소 하루는 홈 14일 막대의 지난 날 가운데 쓴 날의 하루치 중앙값이고, 오늘은 넣지 않는다.
+ * getUsageToday 의 ratio 는 「같은 시각까지」 견주어 새벽에는 평소 값이 0 에 가깝다. 많이 쓴 날을 가려내는 데는 하루치를 쓴다.
+ */
+export function getTypicalDay(db: Database, now: number): TypicalDay {
+  const { weight, days } = getUsageToday(db, now);
+  const used = days.slice(0, -1).map((d) => d.weight).filter((w) => w > 0);
+  const { t } = db.query(`SELECT MIN(t) AS t FROM (
+    SELECT MIN(hour) AS t FROM usage_by_session_hour UNION ALL SELECT MIN(timestamp) FROM proxy_requests UNION ALL SELECT MIN(timestamp) FROM requests)`)
+    .get() as { t: number | null };
+  return { weight, typical_day: used.length >= USAGE_TODAY_MIN_DAYS ? median(used) : null, first_at: t };
+}
+
 const sumWeight = (calls: UsageRow[]): number => calls.reduce((n, c) => n + usageWeight(c), 0);
 
 function sumDay(day_start: number, calls: UsageRow[]): UsageDay {

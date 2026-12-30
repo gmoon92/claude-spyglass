@@ -19,6 +19,7 @@
  *   - routes/proxy.ts          — Proxy 도메인 (3개 라우트)
  *   - routes/usage-limits.ts   — 구독 한도 마지막 관측 (1개 라우트)
  *   - routes/system-prompts.ts — System Prompt 카탈로그 (2개 라우트)
+ *   - routes/alerts.ts         — 알림 목록·그만 보기 (2개 라우트)
  *   - metrics.ts (별도)        — UI Redesign Phase 2 시각 지표 (8개 라우트)
  *
  *   이 파일의 변경 이유: "라우터 등록·우선순위 변경" 또는 "신규 도메인 라우터 추가".
@@ -44,6 +45,7 @@ import { versionRouter } from './routes/version';
 import { graphRouter } from './routes/graph';
 import { settingsRouter } from './routes/settings';
 import { statusRouter } from './routes/status';
+import { alertsRouter } from './routes/alerts';
 import { updatePromptRouter } from './routes/update-prompt';
 
 // =============================================================================
@@ -124,6 +126,9 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   //   /api/update(POST 설치)는 versionRouter 의 정확 일치라 겹치지 않는다.
   const updatePromptResponse = await updatePromptRouter(req, db);
   if (updatePromptResponse) return updatePromptResponse;
+
+  const alertsResponse = await alertsRouter(req, db);
+  if (alertsResponse) return alertsResponse;
 
   const statusResponse = await statusRouter(req, db);
   if (statusResponse) return statusResponse;
