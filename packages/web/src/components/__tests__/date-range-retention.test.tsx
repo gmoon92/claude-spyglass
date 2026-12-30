@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
 import { DateRangeDropdown, rangeLabel, visiblePresets } from '../DateRangeDropdown';
 import { loadRetention, resetRetentionForTests } from '../../lib/retention';
 import { RetentionRangeSync } from '../../app/App';
@@ -100,7 +101,7 @@ describe('기간 선택 — 보관 기간과 겹치는 고정 선택지 (C5)', (
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    await act(async () => { root.render(<HomeHeading />); });
+    await act(async () => { root.render(<MemoryRouter><HomeHeading /></MemoryRouter>); });
     return () => { act(() => root.unmount()); host.remove(); };
   }
   const never = (() => new Promise<Response>(() => {})) as unknown as typeof fetch;
