@@ -14,6 +14,7 @@
  *       repeat_min : repeated_failures 로 올릴 최소 연속 횟수(기본 3, 최소 2)
  *       turns      : 1 이면 repeated_failures 마다 first_turn_id·first_turn_index·last_turn_index·alias_no 를 붙인다
  *                    (도구 탭 '막힌 곳' 카드, 5.1 C8). 묶음 목록·순서는 turns 없이 읽은 것과 같다 — 홈 막힌 곳·메뉴 막대와 같은 기준.
+ *                    묶음의 흔한 까닭(cause: {kind, count, line} | null)도 함께 붙는다 — 세션 상세의 처방 카드가 쓴다.
  *                    세션마다 턴을 한 번 더 읽으므로 홈처럼 자주 부르는 곳은 주지 않는다.
  *
  *   소비자: 허브 task-observer 의 객관 신호 보조 입력.
@@ -42,6 +43,7 @@ export const frictionRouter: RouteHandler = (_req, db, url, path, method) => {
   const toTs = numParam(url, 'to');
   if (fromTs === undefined && toTs === undefined) fromTs = now - DEFAULT_WINDOW_MS;
 
+  const withTurns = url.searchParams.get('turns') === '1';
   const summary = getFrictionSummary(db, {
     fromTs,
     toTs,
@@ -49,10 +51,11 @@ export const frictionRouter: RouteHandler = (_req, db, url, path, method) => {
     cwdPrefix: url.searchParams.get('cwd_prefix') || undefined,
     limit: numParam(url, 'limit'),
     repeatMin: numParam(url, 'repeat_min'),
+    causes: withTurns,
   });
 
   const { scanned_events, truncated, ...data } = summary;
-  if (url.searchParams.get('turns') === '1') {
+  if (withTurns) {
     data.repeated_failures = locateRepeatTurns(db, data.repeated_failures);
   }
   return jsonResponse({

@@ -137,9 +137,15 @@ describe('GET /api/friction', () => {
     ]);
   });
 
-  it('turns 를 주지 않으면 턴 칸은 없다(홈 숫자 읽기를 가볍게 둔다)', async () => {
+  it('turns 를 주지 않으면 턴 칸과 까닭 칸은 없다(홈 숫자 읽기를 가볍게 둔다)', async () => {
     const body = await get();
     expect(body.data.repeated_failures[0]).not.toHaveProperty('first_turn_index');
+    expect(body.data.repeated_failures[0]).not.toHaveProperty('cause');
+  });
+
+  it('turns=1 이면 까닭 칸이 있고, 모르는 오류는 null', async () => {
+    const [run] = (await get('?turns=1')).data.repeated_failures;
+    expect(run).toHaveProperty('cause', null);
   });
 
   it('POST 는 처리하지 않는다', async () => {

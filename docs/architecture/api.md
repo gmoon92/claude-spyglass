@@ -60,7 +60,7 @@
 | `routes/conversations.ts` | `GET /api/conversations?start=YYYY-MM-DD&end=YYYY-MM-DD&project=` 또는 `?from=&to=`(ms) — `fields=summary` 면 원문 대신 세션별 첫 줄 프롬프트·수·토큰·스킬 |
 | `routes/stats.ts` | `GET /api/stats/sessions`, `/requests`, `/cache`, `/proxy`, `/proxy/by-model`, `/sessions/daily?from=&to=&tz=&project=&session_id=`(세션 × 일자 토큰·캐시 적중률, `usage_by_session_hour`), `/subagents?from=&to=&project=&max_tier=`(서브에이전트 종류 × 실제 모델, proxy 실측 우선, `over_cap`) |
 | `routes/proxy.ts` | `GET /api/proxy/recent`, `/by-session/:id`, `/:id` |
-| `routes/friction.ts` | `GET /api/friction?from=&to=&session_id=&cwd_prefix=&limit=&repeat_min=` — 도구 실패·권한 요청/거부·API 실패·압축 집계(`claude_events` 위의 읽기 전용) |
+| `routes/friction.ts` | `GET /api/friction?from=&to=&session_id=&cwd_prefix=&limit=&repeat_min=&turns=` — 도구 실패·권한 요청/거부·API 실패·압축 집계(`claude_events` 위의 읽기 전용). `turns=1` 이면 연속 실패 묶음마다 턴 위치와 흔한 까닭(`cause`)을 붙인다 |
 | `routes/instructions.ts` | `GET /api/instructions/footprint?from=&to=&path_prefix=&limit=&trend=` — 지침 문서(CLAUDE.md·rules·메모리 색인)별 컨텍스트 주입 바이트와 로드 횟수(`proxy_requests.system_reminder` 블록 파싱 + `InstructionsLoaded` 이벤트, 읽기 전용) |
 | `routes/project-aliases.ts` | `GET/POST /api/projects/aliases`, `DELETE /api/projects/aliases/:alias` — 이름이 바뀐 프로젝트의 이력을 합쳐 조회(`project` 필터가 별칭 포함) |
 | `routes/docs-health-cases.ts` | `GET /api/docs-health/docs/:docId/cases?from=&to=&project=` — 문서 하나의 판정 대기(설명 매칭 놓침 후보·넓은 규칙 사례, 최대 5)·판정 기록·히트율 구성(`rate`, 개요 `docs[].rate` 와 같은 정의). 후보는 문서 건강 계산(Worker, 5분 캐시)에서 이 Mac 안 낱말·글자 조각 겹침으로 고르고 저장하지 않는다. 판정은 매 요청 읽음 |

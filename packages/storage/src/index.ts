@@ -407,6 +407,7 @@ export {
   type FrictionRepeatRow,
   type FrictionRepeatTurnRow,
 } from './queries/friction';
+export type { FrictionCauseKind, FrictionRepeatCause } from './queries/friction-cause';
 
 // =============================================================================
 // Observability Metrics (UI Redesign Phase 2 — Tier 1+2+3 시각 지표)

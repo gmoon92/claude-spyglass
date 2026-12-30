@@ -8,7 +8,7 @@
  * 외부 노출: getFrictionSummary(DB 조회 + 집계), summarizeFriction(이미 읽은 이벤트의 순수 집계),
  *   locateRepeatTurns(연속 실패 묶음에 턴 번호·세션 별칭을 붙임 — 도구 탭 '막힌 곳', 5.1 C8)
  * 호출자: server routes/friction.ts (GET /api/friction)
- * 의존: queries/event.ts getEventsByTypesInRange
+ * 의존: queries/event.ts getEventsByTypesInRange, queries/friction-cause.ts repeatCause(연속 실패의 흔한 까닭)
  *
  * 소비자: 허브 task-observer 의 "객관 신호" 보조 입력. 교정·gap·blind-spot 판단은 여기서 하지 않는다.
  *
@@ -21,6 +21,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange, type ClaudeEvent } from './event';
+import { repeatCause, type FrictionRepeatCause } from './friction-cause';
 import { ACTIVE_REQUEST_FILTER_SQL } from './request/read';
 
 /** 마찰로 세는 event_type. 이 목록이 집계 대상의 SSoT. */
@@ -51,6 +52,8 @@ export interface FrictionFilter {
   limit?: number;
   /** repeated_failures 로 올릴 최소 연속 횟수. 기본 3. */
   repeatMin?: number;
+  /** repeated_failures 마다 흔한 까닭(cause)을 붙인다. */
+  causes?: boolean;
 }
 
 export interface FrictionCounts {
@@ -81,6 +84,8 @@ export interface FrictionRepeatRow {
   streak: number;
   first_at: number;
   last_at: number;
+  /** causes 로 읽었을 때만 있다. 맞는 까닭이 없으면 null. */
+  cause?: FrictionRepeatCause | null;
 }
 
 /** 연속 실패 묶음 + 어느 턴에서 일어났는지(locateRepeatTurns). 턴을 모르면 null. */
@@ -139,7 +144,7 @@ function clipError(error: unknown): string | null {
  */
 export function summarizeFriction(
   events: ClaudeEvent[],
-  opts: { repeatMin?: number } = {},
+  opts: { repeatMin?: number; causes?: boolean } = {},
 ): Omit<FrictionSummary, 'scanned_events' | 'truncated'> {
   const repeatMin = Math.max(2, opts.repeatMin ?? 3);
   const sorted = events.slice().sort((a, b) => a.timestamp - b.timestamp);
@@ -148,7 +153,7 @@ export function summarizeFriction(
   const sessions = new Map<string, FrictionSessionRow>();
   const tools = new Map<string, FrictionToolRow>();
   // 세션별 실패 이벤트 열 — 연속 실패 계산용.
-  const failureSeq = new Map<string, Array<{ tool: string; at: number }>>();
+  const failureSeq = new Map<string, Array<{ tool: string; at: number; error: string }>>();
 
   for (const e of sorted) {
     let s = sessions.get(e.session_id);
@@ -174,7 +179,7 @@ export function summarizeFriction(
         t.last_error = clipError(p.error) ?? t.last_error;
 
         const seq = failureSeq.get(e.session_id) ?? [];
-        seq.push({ tool, at: e.timestamp });
+        seq.push({ tool, at: e.timestamp, error: opts.causes && typeof p.error === 'string' ? p.error : '' });
         failureSeq.set(e.session_id, seq);
         break;
       }
@@ -196,7 +201,10 @@ export function summarizeFriction(
       if (continues) continue;
       const len = i - runStart;
       if (len >= repeatMin) {
-        repeated.push({ session_id: sessionId, tool_name: prev.tool, streak: len, first_at: seq[runStart].at, last_at: prev.at });
+        repeated.push({
+          session_id: sessionId, tool_name: prev.tool, streak: len, first_at: seq[runStart].at, last_at: prev.at,
+          ...(opts.causes ? { cause: repeatCause(seq.slice(runStart, i).map((x) => x.error)) } : {}),
+        });
       }
       runStart = i;
     }
@@ -235,7 +243,7 @@ export function getFrictionSummary(db: Database, f: FrictionFilter): FrictionSum
     limit,
   });
   return {
-    ...summarizeFriction(events, { repeatMin: f.repeatMin }),
+    ...summarizeFriction(events, { repeatMin: f.repeatMin, causes: f.causes }),
     scanned_events: events.length,
     truncated: events.length >= limit,
   };
