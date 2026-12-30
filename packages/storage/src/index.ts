@@ -115,6 +115,7 @@ export {
   type SessionStats,
   type ProjectStats,
   // 세션 제목 후보 (4.17 F31)
+  getFirstPromptPreviews,
   getSessionPromptPreviews,
   type SessionPromptPreview,
   // 오래된 기록 정리 미리보기 (5.1 B1)

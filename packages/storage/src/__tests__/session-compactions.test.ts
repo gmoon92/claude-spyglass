@@ -12,7 +12,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
-import { createEvent } from '../queries/event';
+import { createEvent, getEventsByTypesInRange } from '../queries/event';
 import { createProxyRequest } from '../queries/proxy';
 import { getSessionCompactions } from '../queries/compaction';
 import { invalidateModelLimitsCache } from '../domain/model-limits';
@@ -138,5 +138,20 @@ describe('getSessionCompactions', () => {
     expect(c.pre_tokens).toBeNull();
     expect(c.post_tokens).toBe(40_000);
     expect(c.window_max).toBe(1_000_000);
+  });
+
+  it('드문 종류를 두 색인으로 골라도 답과 순서가 같다 — 같은 시각, 다른 세션, 기간, 상한', () => {
+    const kinds = ['PreCompact', 'PostToolBatch', 'SessionStart', 'MessageDisplay', 'PostCompact'];
+    for (let i = 0; i < 120; i += 1) {
+      event(kinds[(i * 7) % 5], i % 3 === 0 ? 'other' : 's', 1_000 + Math.floor(i / 6), { i }, i % 2 ? 'compact' : 'startup');
+    }
+    const eventTypes = ['PreCompact', 'SessionStart', 'PostCompact'];
+    for (const filter of [{ limit: 2_000 }, { limit: 7 }, { limit: 2_000, fromTs: 1_004, toTs: 1_012 }]) {
+      for (const sessionId of ['s', 'other', 'missing']) {
+        const plain = getEventsByTypesInRange(db, { eventTypes, sessionId, ...filter });
+        expect(getEventsByTypesInRange(db, { eventTypes, sessionId, rareInSession: true, ...filter })).toEqual(plain);
+        expect(plain.length > 0).toBe(sessionId !== 'missing');
+      }
+    }
   });
 });

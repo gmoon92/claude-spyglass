@@ -130,6 +130,11 @@ export interface EventRangeFilter {
   sessionId?: string;
   /** cwd 가 이 문자열로 시작하는 이벤트만. LIKE 를 쓰지 않아 `%`·`_` 를 이스케이프할 필요가 없다. */
   cwdPrefix?: string;
+  /**
+   * 고를 종류가 세션 기록 가운데 드물다(sessionId 와 함께). 세션 색인만 타면 그 세션의 모든 행을 읽고(2만 행 중 160행을 고르는 데
+   * 210MB), 종류 색인만 타면 다른 세션의 행까지 읽는다. 두 색인을 먼저 겹쳐 맞는 행만 읽는다.
+   */
+  rareInSession?: boolean;
   limit: number;
 }
 
@@ -146,14 +151,20 @@ export interface EventRangeFilter {
  */
 export function getEventsByTypesInRange(db: Database, f: EventRangeFilter): ClaudeEvent[] {
   if (f.eventTypes.length === 0) return [];
-  const where: string[] = [`event_type IN (${f.eventTypes.map(() => '?').join(',')})`];
-  const params: unknown[] = [...f.eventTypes];
+  const ofTypes = `event_type IN (${f.eventTypes.map(() => '?').join(',')})`;
+  const rare = f.rareInSession === true && !!f.sessionId;
+  const where: string[] = [rare
+    ? `rowid IN (SELECT rowid FROM claude_events INDEXED BY idx_events_type_time WHERE ${ofTypes}
+        INTERSECT SELECT rowid FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ?)`
+    : ofTypes];
+  const params: unknown[] = rare ? [...f.eventTypes, f.sessionId] : [...f.eventTypes];
   if (f.fromTs !== undefined) { where.push('timestamp >= ?'); params.push(f.fromTs); }
   if (f.toTs !== undefined) { where.push('timestamp <= ?'); params.push(f.toTs); }
-  if (f.sessionId) { where.push('session_id = ?'); params.push(f.sessionId); }
+  if (f.sessionId && !rare) { where.push('session_id = ?'); params.push(f.sessionId); }
   if (f.cwdPrefix) { where.push('substr(cwd, 1, ?) = ?'); params.push(f.cwdPrefix.length, f.cwdPrefix); }
+  // 같은 시각의 순서는 세션 색인을 거꾸로 읽을 때와 같게 rowid 로 정한다.
   const hot = db.query(
-    `SELECT * FROM claude_events WHERE ${where.join(' AND ')} ORDER BY timestamp DESC LIMIT ?`,
+    `SELECT * FROM claude_events WHERE ${where.join(' AND ')} ORDER BY timestamp DESC${rare ? ', rowid DESC' : ''} LIMIT ?`,
   ).all(...(params as []), f.limit) as ClaudeEvent[];
 
   let merged = hot;
