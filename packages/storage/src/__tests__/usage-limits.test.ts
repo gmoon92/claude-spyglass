@@ -16,9 +16,6 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { runMigrations } from '../migrator';
 import { createProxyRequest } from '../queries/proxy';
 import { getLimitStates, getUsageLimits } from '../queries/usage-limits';
@@ -43,16 +40,14 @@ const CAPTURED = {
   'status': 'allowed_warning',
 };
 
-let dir: string;
 let db: Database;
 let seq = 0;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'spyglass-usage-limits-'));
-  db = new Database(join(dir, 'spyglass.db'));
+  db = new Database(':memory:');
   runMigrations(db);
 });
-afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => db.close());
 
 function insert(ts: number, rateLimit: Record<string, string> | null, orgId = 'org-a', responseTimeMs?: number): void {
   createProxyRequest(db, {
