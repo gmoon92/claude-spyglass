@@ -42,6 +42,7 @@ import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
 import { UpdateDialog } from '../features/update/UpdateDialog';
 import { UpdateBands } from '../features/update/UpdateBands';
+import { WeeklyBand } from '../features/weekly/WeeklyBand';
 import { useVersionStore } from '../stores/version-store';
 import { copyToClipboard } from '../lib/clipboard';
 
@@ -199,6 +200,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         doneUrl={updateFlow.doneUrl}
         onCloseDone={updateFlow.onCloseDone}
       />
+      <WeeklyBand wait={!connected || updateFlow.restarting || !!updateFlow.done} />
 
       <div className={`main-layout${screenClass}${!homeScreen && leftPanelHidden ? ' left-panel-hidden' : ''}${panelMoves}`}>
         {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — ⌘B 단축키와 동작 공유. 홈에는 왼쪽 패널이 없어 그리지 않는다. */}

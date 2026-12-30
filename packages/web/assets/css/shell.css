@@ -181,9 +181,11 @@ button.top-badge { cursor: pointer; }
 /* ── 화면 칸 맨 위 띠: 다시 시작 중 · 업데이트 완료(U-2) — 시안 layout.css .notice ── */
 .product-view > .notice { margin: var(--space-4) var(--space-4) 0; }
 .notice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-m); background: var(--l2-card); color: var(--text-2); font-size: var(--fs-body); flex: none; }
-/* 업데이트를 마친 띠는 잠깐 떴다 사라진다 — 화면을 밀었다 되돌리지 않게 아래에 겹쳐 띄운다. */
+/* 업데이트를 마친 띠와 주간 요약 띠는 늦게 떴다 사라진다 — 화면을 밀었다 되돌리지 않게 아래에 겹쳐 띄운다. */
 .product-view { position: relative; }
 .notice[data-band="done"] { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-4); z-index: 20; background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--l2-card); }
+/* 저절로 닫히지 않으므로 화면을 덜 가리게 글만큼만 차지한다. */
+.notice[data-band="weekly"] { position: absolute; left: var(--space-4); bottom: var(--space-4); z-index: 20; max-width: calc(100% - 2 * var(--space-4)); border-color: var(--line-strong); }
 .notice b { color: var(--text-1); font-weight: var(--fw-medium); }
 .notice small { color: var(--text-3); font-size: var(--fs-small); }
 .notice.good { background: var(--ok-soft); border-color: var(--ok-soft); }

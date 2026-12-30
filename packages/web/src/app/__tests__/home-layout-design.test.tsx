@@ -2,7 +2,7 @@
  * home-layout-design.test.tsx — 홈이 컨펌 시안 순서·기간 규칙을 따른다 (5.2 4b-3, B1·B3·D2·D3·H12~H19·H23)
  *
  * 단정:
- *  - 머리: 화면 이름 「홈」(레일과 같은 키), 기간 단추 오늘·7일·30일·전체 + 직접 지정, 주간 요약 단추 없음.
+ *  - 머리: 화면 이름 「홈」(레일과 같은 키), 기간 단추 오늘·7일·30일·전체 + 직접 지정, 「주간 요약」 은 /weekly 로 가는 링크.
  *  - 순서: 머리 → 1차(오늘 사용량·지금 볼 것) → 2차(모델별 사용량·비싼 세션) → 「자세히」 → 모든 세션 링크.
  *  - 기간 단추를 누르면 기간을 따르는 조회(모델·비싼 세션·토큰 많이 쓴 요청)만 다시 읽고,
  *    「요청」 최근 30분·「토큰」 오늘 조회는 다시 읽지 않는다(B1·D2).
@@ -88,14 +88,14 @@ describe('sparkCounts', () => {
 });
 
 describe('홈 — 시안 배치(4b-3)', () => {
-  it('머리 「홈」·기간 단추 다섯, 주간 요약 없음, 카드 순서는 시안대로', async () => {
+  it('머리 「홈」·기간 단추 다섯·「주간 요약」, 카드 순서는 시안대로', async () => {
     await mount();
     const head = $('[data-home-heading]')!;
     expect(head.querySelector('h1')!.textContent).toBe('ui:rail.home');
     expect([...head.querySelectorAll('[data-period]')].map((b) => b.getAttribute('data-period'))).toEqual(['today', '7d', '30d', 'all']);
     expect(head.querySelector('[data-period="today"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(head.querySelector('#dateFilter .ds-dropdown-trigger')!.textContent).toBe('ui:home-period.custom');
-    expect(container.textContent).not.toContain('weekly');
+    expect(head.querySelector('[data-home-weekly]')!.getAttribute('href')).toBe('/weekly');
     const order = [head, $('[data-home-primary]')!, $('[data-home-ledger]')!, $('#chartSection')!, $('[data-home-all-requests]')!];
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true);
     expect($('[data-home-ledger] [data-home-models]')).not.toBeNull();
