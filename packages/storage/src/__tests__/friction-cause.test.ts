@@ -45,6 +45,19 @@ describe('classifyFailure', () => {
     expect(classifyFailure(error)).toBeNull();
   });
 
+  it('까닭 앞의 경로가 길면 앞을 줄여 200자 안에 까닭을 남긴다', () => {
+    const line = `/Users/someone/${'deep/'.repeat(50)}python3: can't open file 'a.py': [Errno 2] No such file or directory`;
+    const cut = classifyFailure(`Exit code 2\n${line}`)?.line ?? '';
+    expect(cut).toHaveLength(200);
+    expect(cut).toStartWith('…');
+    expect(cut).toEndWith("python3: can't open file 'a.py': [Errno 2] No such file or directory");
+  });
+
+  it('까닭이 앞에 있으면 긴 줄은 뒤를 자른다', () => {
+    const line = `(eval):1: no matches found: ${'long/'.repeat(50)}*.md`;
+    expect(classifyFailure(line)?.line).toBe(line.slice(0, 200));
+  });
+
   it('끝쪽에 까닭이 둘이면 마지막 것', () => {
     expect(classifyFailure('Exit code 1\n(eval):1: no matches found: *.md\nls: a: No such file or directory')?.kind).toBe('missing-path');
   });

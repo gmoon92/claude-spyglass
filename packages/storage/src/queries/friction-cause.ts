@@ -32,8 +32,10 @@ const TAIL_LINES = 4;
 const REPEAT_CAUSE_MIN = 2;
 
 const GLOB = /^(?:\(eval\)|zsh)(?::\d+)?: no matches found: /;
-const MISSING = [
-  /: (?:\[Errno 2\] )?No such file or directory$/,
+/** 까닭이 줄 끝에 오는 모양. 앞에 긴 경로가 붙는다. */
+const MISSING_AT_END = /: (?:\[Errno 2\] )?No such file or directory$/;
+/** 까닭이 줄 앞에 오는 모양. */
+const MISSING_AT_START = [
   /^(?:\w*Error: )?(?:\[Errno 2\]|ENOENT:) no such file or directory\b/i,
   /^(?:\(eval\)|zsh|bash)(?::cd)?(?::(?: line )?\d+)?: no such file or directory: /,
   /^File does not exist\./,
@@ -48,7 +50,7 @@ export function classifyFailure(error: string): FrictionCause | null {
   const tailStart = Math.max(0, lines.length - TAIL_LINES);
   for (let i = lines.length - 1; i >= tailStart; i--) {
     const kind = kindOf(lines, i);
-    if (kind) return { kind, line: lines[i].slice(0, FRICTION_CAUSE_LINE_MAX_CHARS) };
+    if (kind) return { kind, line: cutLine(lines[i]) };
   }
   return null;
 }
@@ -56,8 +58,14 @@ export function classifyFailure(error: string): FrictionCause | null {
 function kindOf(lines: string[], i: number): FrictionCauseKind | null {
   const line = lines[i];
   if (GLOB.test(line)) return 'no-glob-match';
-  if (MISSING.some((re) => re.test(line))) return 'missing-path';
+  if (MISSING_AT_END.test(line) || MISSING_AT_START.some((re) => re.test(line))) return 'missing-path';
   return DATA_EXCEPTION.test(line) && endsTraceback(lines, i) ? 'unexpected-data' : null;
+}
+
+/** 상한까지 자른다. 까닭이 줄 끝에 있으면 앞을, 아니면 뒤를 줄여 까닭을 남긴다. */
+function cutLine(line: string): string {
+  if (line.length <= FRICTION_CAUSE_LINE_MAX_CHARS || !MISSING_AT_END.test(line)) return line.slice(0, FRICTION_CAUSE_LINE_MAX_CHARS);
+  return `…${line.slice(1 - FRICTION_CAUSE_LINE_MAX_CHARS)}`;
 }
 
 /** i 번째 줄이 호출 자취의 끝(예외 줄)인가. 자취는 들여쓰고 예외 줄만 맨 앞에서 시작한다. */
