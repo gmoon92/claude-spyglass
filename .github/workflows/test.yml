@@ -12,7 +12,8 @@ jobs:
   unit:
     name: unit (${{ matrix.package }})
     # server 는 파일 권한·소켓 버퍼처럼 맥에서만 맞는 시험이 있다(지원하는 OS 가 맥뿐이다).
-    runs-on: ${{ matrix.package == 'server' && 'macos-latest' || 'ubuntu-latest' }}
+    # Intel 맥을 쓴다 — macos-latest(arm64)는 못 받고 취소되는 일이 잦고, 그러면 릴리스가 초안에 머문다(release.yml "러너 대기").
+    runs-on: ${{ matrix.package == 'server' && 'macos-26-intel' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
