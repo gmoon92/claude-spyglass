@@ -72,7 +72,9 @@
 .product-rail button > span { text-align: center; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .product-rail .rail-count { position: absolute; top: 6px; right: 8px; min-width: 18px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font: 600 var(--fs-micro)/16px var(--font-num); font-style: normal; }
 .product-rail .rail-dot { position: absolute; top: 10px; right: 14px; width: 7px; height: 7px; border-radius: 50%; background: var(--error); }
-.product-rail .rail-mask { margin-top: auto; min-height: 52px; font-size: var(--fs-micro); }
+.product-rail .rail-alerts { margin-top: auto; }
+.product-rail .rail-alerts, .product-rail .rail-mask { min-height: 52px; font-size: var(--fs-micro); }
+.product-rail .rail-alerts[aria-expanded="true"] { color: var(--text-1); background: var(--l3-raised); }
 .product-rail .rail-mask[aria-pressed="true"] { color: var(--text-1); background: var(--l3-raised); }
 .product-rail button:focus-visible, .top-icon:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .product-rail button:focus-visible { outline-offset: -2px; } /* 레일은 스크롤 칸이라 바깥 테두리가 잘린다 */
@@ -81,15 +83,35 @@
   .product-rail button { transition: none; }
 }
 
+/* ── 레일: 최근 알림 — 크기는 처음부터 고정(읽는 동안에도 창이 늘지 않는다) ── */
+.alerts-fly { position: fixed; z-index: 60; left: 76px; bottom: 12px; width: 380px; height: min(480px, calc(100vh - 72px)); display: flex; flex-direction: column; background: var(--l4-float); border: 1px solid var(--line-strong); border-radius: var(--radius-m); box-shadow: var(--frame-shadow); }
+.alerts-fly:focus { outline: none; }
+.alerts-fly h2 { margin: 0; padding: 14px 16px 8px; font-size: 14px; font-weight: var(--fw-medium); color: var(--text-1); }
+.alerts-fly button { background: none; border: 0; border-radius: var(--radius-s); color: var(--text-3); font: inherit; font-size: var(--fs-small); cursor: pointer; }
+.alerts-fly button:hover { background: var(--l3-raised); color: var(--text-1); }
+.alerts-fly button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.alerts-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0 8px 8px; list-style: none; }
+.alerts-list li { display: flex; align-items: center; gap: 4px; min-height: 56px; }
+.alerts-list .alert-pending { padding: 0 8px; }
+.alerts-list .alerts-empty { padding: 0 8px; color: var(--text-3); font-size: var(--fs-small); }
+.alerts-list .alert-go { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 2px 8px; padding: 8px; text-align: left; }
+.alert-go b { color: var(--text-1); font-weight: var(--fw-medium); }
+.alert-go span { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.alerts-list .alert-mute { flex: none; padding: 6px 8px; color: var(--text-4); }
+.alerts-fly .load-failed { padding: 8px 16px; }
+.alerts-muted { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 16px; border-top: 1px solid var(--line); color: var(--text-3); font-size: var(--fs-small); }
+.alerts-muted button { padding: 4px 8px; border: 1px solid var(--line-strong); }
+
 /* 좁은 창(720 아래): 레일이 상단 줄 아래 가로 막대 */
 @media (max-width: 720px) {
   .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
   .app-status { padding-inline: 8px; }
   .product-rail { grid-column: 1; grid-row: 2; flex-direction: row; border-right: 0; border-bottom: 1px solid var(--edge); padding: 4px 8px; overflow: visible; }
   .product-rail button { flex: 1; min-height: 42px; }
-  .product-rail .rail-mask { margin-top: 0; }
+  .product-rail .rail-alerts { margin-top: 0; }
   .product-rail button[aria-current]::before { inset: auto 10px -4px; width: auto; height: 2px; }
   .product-view { grid-column: 1; grid-row: 3; }
+  .alerts-fly { inset: 117px 8px auto; width: auto; height: min(480px, calc(100vh - 129px)); }
 }
 
 /* ── 상단 줄: 전체 상태 · 조건 칸 · 외 n건 (T-1·T-5, 시안 layout.css 353~384) ── */
@@ -165,6 +187,7 @@
 .quota-fly .kv .kv-val { color: var(--text-1); text-align: right; margin: 0; }
 .quota-fly .kv .kv-val.warning { color: var(--warn); }
 .quota-fly .kv .kv-sub { color: var(--text-3); font-size: var(--fs-small); margin: 0; }
+.quota-forecast { margin: 0; color: var(--text-1); font-size: var(--fs-small); }
 .quota-meta { display: flex; gap: 12px; align-items: center; color: var(--text-3); font-size: var(--fs-small); margin: 0; }
 
 /* ── 상단 줄 배지: 업데이트(T-3·U-3) · 가리는 중(T-4) — 시안 layout.css .top-badge ── */

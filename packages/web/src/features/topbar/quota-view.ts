@@ -36,6 +36,8 @@ export interface QuotaInput {
   /** 리셋이 지난 창의 그 리셋 시각(서버 refilled_at) — "15:40에 다시 찼습니다". */
   fiveRefilledAt: number | null;
   weekRefilledAt: number | null;
+  /** 이 속도면 5시간 창을 다 쓰는 시각(서버 five_hour_full_at). 근거가 없거나 옛 서버면 null. */
+  fiveFullAt: number | null;
   /** 막힌 쪽 창(경고·막힘일 때만). */
   bind: 'five' | 'week' | null;
   observedAt: number | null;
@@ -97,7 +99,7 @@ export function readQuota(data: unknown): QuotaInput | null {
   }
   return {
     reason: best === 2 ? 'rejected' : best === 1 ? 'warning' : 'ok',
-    five, week, fiveState, weekState, fiveRefilledAt: refilledAt('five_hour'), weekRefilledAt: refilledAt('seven_day'), bind,
+    five, week, fiveState, weekState, fiveRefilledAt: refilledAt('five_hour'), weekRefilledAt: refilledAt('seven_day'), fiveFullAt: num(data.five_hour_full_at), bind,
     observedAt: num(data.observed_at),
     source: data.source === 'statusline' || data.source === 'proxy' ? data.source : null,
     sources: { statusline: readSource(data.sources, 'statusline'), proxy: readSource(data.sources, 'proxy') },
@@ -113,7 +115,7 @@ export function readQuota(data: unknown): QuotaInput | null {
 export function readStatusLimits(item: { reason: string; detail: unknown }): QuotaInput | null {
   if (item.reason === 'no-data' || !isObj(item.detail)) return null;
   const d = item.detail;
-  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day, window_state: d.window_state, refilled_at: d.refilled_at, source: d.source, sources: d.sources });
+  const base = readQuota({ state: 'ok', observed_at: d.observed_at, representative_claim: null, five_hour: d.five_hour, seven_day: d.seven_day, window_state: d.window_state, refilled_at: d.refilled_at, five_hour_full_at: d.five_hour_full_at, source: d.source, sources: d.sources });
   if (!base) return null;
   // 한도 칸 색은 헤더 판정만(기획자 대장 결정 A): 서버 reason 이 throttled(429)여도 창의 헤더 status 로 다시 판정한다 —
   //   429 는 상단 줄 조건 칸이 따로 말하고, 회색으로 덮으면 더 급한 경고가 감춰진다. 429 횟수는 팝오버용으로 남긴다.
@@ -167,6 +169,8 @@ export interface QuotaChipView {
   /** 팝오버에 5시간 줄이 있나 — 없으면 출처 툴팁의 "5시간 창이 언제 시작되는지…" 문장을 뺀다(C6 대조 Q2). */
   fiveListed: boolean;
   source: QuotaSource;
+  /** "이 속도면 15:40쯤 5시간 한도를 다 씁니다" — 말할 근거가 없으면 null. */
+  forecast: string | null;
   /** 두 출처의 값이 다를 때 창마다 한 줄. 같으면 빈 배열. */
   differ: string[];
 }
@@ -199,6 +203,8 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
   const percent = (pct: number): string => (staleMin !== null ? t('ui:quota.at-least', { pct: Math.round(pct) }) : `${Math.round(pct)}%`);
   const source = q.source ?? 'proxy';
   const differ = differLines(q, now, t);
+  const forecast = q.fiveFullAt !== null && q.fiveFullAt > now && staleMin === null && live('five')
+    ? t('ui:quota.forecast', { at: resetLabel(q.fiveFullAt, now, locale, t) }) : null;
   const refilledClock = (k: 'five' | 'week'): string | null => {
     const held = q[k];
     const at = held && held.resetsAt <= now ? held.resetsAt : k === 'five' ? q.fiveRefilledAt : q.weekRefilledAt;
@@ -226,7 +232,7 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
     return {
       tone, icon, name, value: t('ui:quota.refilled'), reset: null,
       stale: staleMin !== null ? t('ui:quota.stale', { n: staleMin }) : null,
-      rows, refilledAt: refilledClock(key), fiveListed, source, differ,
+      rows, refilledAt: refilledClock(key), fiveListed, source, forecast, differ,
     };
   }
   return {
@@ -234,6 +240,6 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
     value: q.reason === 'rejected' ? null : percent(w.pct),
     reset: resetLabel(w.resetsAt, now, locale, t),
     stale: staleMin !== null ? t('ui:quota.stale', { n: staleMin }) : null,
-    rows, refilledAt: null, fiveListed, source, differ,
+    rows, refilledAt: null, fiveListed, source, forecast, differ,
   };
 }

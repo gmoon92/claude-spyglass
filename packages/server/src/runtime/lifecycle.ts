@@ -56,6 +56,7 @@ import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-run
 import { getAnswerCache, setAnswerCache, withLastAnswers } from './answer-cache';
 import { createReadRunner, getReadRunner, setReadRunner } from './read-runner';
 import { startUsageSync } from './usage-sync';
+import { startAlertWatch } from '../alerts/watch';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -89,6 +90,7 @@ let stopping = false;
 /** 데스크톱 앱이 띄운 서버의 번들 확인 멈춤 함수(app-bundle-watch.ts) — 그 밖의 서버는 null. */
 let stopBundleWatch: (() => void) | null = null;
 let stopUsageSync: (() => void) | null = null;
+let stopAlertWatch: (() => void) | null = null;
 
 /**
  * 서버 시작
@@ -252,6 +254,7 @@ export function startServer(options: {
   });
   setAnswerCache(answers);
   setReadRunner(answers);
+  stopAlertWatch = startAlertWatch(db.instance, answers.alertFacts);
   setTimeout(() => { if (getAnswerCache() === answers) void answers.warm(); }, HOME_WARM_DELAY_MS).unref?.();
 
   // 문서 건강(/api/docs-health) 예열 — 서버가 뜬 뒤 배경에서 기본 매개변수의 계산을 띄워 캐시를 채운다.
@@ -360,6 +363,8 @@ export async function stopServer(): Promise<void> {
   stopVersionCheckSchedule();
   // 문서 건강 Worker — 읽기 전용 핸들이 DB 를 잡고 있으니 DB close 전에 끝낸다.
   //   실행기는 HTTP 가 멈출 때까지 넣어 둔다 — 먼저 빼면 그 사이 온 요청이 메인 스레드에서 계산한다.
+  stopAlertWatch?.();
+  stopAlertWatch = null;
   docsHealthRunner?.stop();
   getReadRunner()?.stop();
   stopUsageSync?.();

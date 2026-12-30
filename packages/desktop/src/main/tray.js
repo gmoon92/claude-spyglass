@@ -14,6 +14,7 @@
  *   - 아이콘 옆 글자(한도 경고 82%·막힘 15:40)는 Tray.setTitle. 주의·끊김 아이콘은 색 점 이미지(막대 밝기별 두 벌),
  *     메뉴가 열린 동안(눌린 상태)은 흑백 템플릿.
  *   - 메뉴 줄 제목·값·보조 정보는 menuItemText 로 label·sublabel(macOS 14.4+, 그 아래는 한 줄 호환안).
+ *   - /api/status 에 실려 온 새 알림을 시스템 알림으로 띄운다(alert-notifier.js — 요청을 더 보내지 않는다).
  *   - 메뉴가 열려 있는 동안은 다시 그리지 않는다(줄 순서 고정) — 닫힐 때 밀린 것을 반영한다.
  *   - 메뉴 줄의 할 일(open·restart-server·show-recovery·copy-diagnostics·update·quit)을 main.js 가 준 함수로 실행한다.
  *     quit 은 app.quit() — 앱만 끝나고 서버는 그대로 돈다(앱은 보기 전용, server-process.js). 묻지 않는다.
@@ -29,6 +30,8 @@ import { fileURLToPath } from 'node:url';
 import { judgeTray, menuItemText, supportsSublabel, trayBesideText, trayIcon, trayMenuRows, trayTooltip } from './tray-state.js';
 import { pickAttention, pickQuota, readLimits, readToday } from './tray-data.js';
 import { createTrayPoller } from './tray-poller.js';
+import { createAlertNotifier } from './alert-notifier.js';
+import { notify } from './notify.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ICON_DIR = path.join(__dirname, '..', 'assets', 'tray');
@@ -129,12 +132,13 @@ export function startTray(ctx) {
     ]);
     return { sessions, limits, usageToday, context, friction };
   }
+  const alerts = createAlertNotifier({ notify, open: ctx.actions.open, isMasked: ctx.isMasked, getLocale: () => app.getLocale() });
   const poller = createTrayPoller({
     // service 필드로 spyglass 인지 확인한다(서버 runtime/dispatch.ts /health — 훅도 같은 필드로 판별).
     checkHealth: async () => (await fetchJson('/health'))?.service === 'spyglass',
     checkStatus: async () => (await fetchJson('/api/status'))?.data ?? null,
     checkDetail,
-    onUpdate: (s) => { snapshot = s; render(); },
+    onUpdate: (s) => { snapshot = s; render(); alerts.show(s.status?.alerts); },
   });
 
   /** 판정 입력 — 세부 확인 값은 몇 분 묵을 수 있어 그리는 시각 기준으로 다시 고른다(리셋 지난 한도 창은 빠진다). */

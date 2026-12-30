@@ -117,6 +117,7 @@ export function withLastAnswers(reader: ReadRunner, opts: {
   return {
     read: reader.read,
     statusFacts: reader.statusFacts,
+    alertFacts: reader.alertFacts,
     get: (url) => (isAggregate(url.pathname) ? get(url) : reader.get(url)),
     async warm() {
       const count = homeAggregates(0).length;

@@ -56,6 +56,16 @@ describe('quotaChip — 칸 한 개', () => {
   it('정상 — 회색, 5시간 62%, 15:40', () => {
     expect(chip()).toMatchObject({ tone: 'neutral', icon: 'gauge', name: 'ui:quota.five', value: '62%', reset: '15:40', stale: null });
   });
+  it('이 속도면 다 쓰는 시각 — 서버가 준 때만, 지났거나 관측이 오래되면 뺀다', () => {
+    const full = { five_hour_full_at: at(11, 14, 10) };
+    expect(chip(full).forecast).toBe('ui:quota.forecast{"at":"14:10"}');
+    expect(chip().forecast).toBeNull();
+    expect(chip(full, at(11, 14, 10)).forecast).toBeNull();
+    expect(chip({ ...full, observed_at: NOW - STALE_MS - 1 }).forecast).toBeNull();
+    // 상단 줄은 /api/status 의 limits 항목으로 읽는다
+    const fromStatus = readStatusLimits({ reason: 'ok', detail: { ...limits(full), count_429_1h: 0, last_429_at: null } })!;
+    expect(quotaChip(fromStatus, NOW, 'ko', t).forecast).toBe('ui:quota.forecast{"at":"14:10"}');
+  });
   it('5시간 값이 없으면 주간', () => {
     expect(chip({ five_hour: null })).toMatchObject({ name: 'ui:quota.week', value: '41%' });
   });

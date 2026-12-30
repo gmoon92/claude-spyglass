@@ -16,12 +16,9 @@
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { runMigrations } from '../migrator';
 import { createProxyRequest } from '../queries/proxy';
-import { getUsageLimits } from '../queries/usage-limits';
+import { getLimitStates, getUsageLimits } from '../queries/usage-limits';
 
 const NOW = Date.UTC(2026, 11, 10, 14, 0); // 2026-12-10 14:00Z
 const SEC = (ms: number) => String(Math.floor(ms / 1000));
@@ -43,16 +40,14 @@ const CAPTURED = {
   'status': 'allowed_warning',
 };
 
-let dir: string;
 let db: Database;
 let seq = 0;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'spyglass-usage-limits-'));
-  db = new Database(join(dir, 'spyglass.db'));
+  db = new Database(':memory:');
   runMigrations(db);
 });
-afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => db.close());
 
 function insert(ts: number, rateLimit: Record<string, string> | null, orgId = 'org-a', responseTimeMs?: number): void {
   createProxyRequest(db, {
@@ -66,7 +61,7 @@ describe('getUsageLimits', () => {
   test('관측이 없으면 unknown', () => {
     insert(NOW - 1000, null); // 옛 행·count_tokens 등은 판단 근거가 아니다
     expect(getUsageLimits(db, NOW)).toEqual({
-      state: 'unknown', observed_at: null, stale: false, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
+      state: 'unknown', observed_at: null, stale: false, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null, five_hour_full_at: null,
     });
   });
 
@@ -93,6 +88,7 @@ describe('getUsageLimits', () => {
       seven_day: { used_percentage: 99, resets_at: Number(CAPTURED['7d-reset']) * 1000, status: 'allowed_warning' },
       window_state: { five_hour: 'ok', seven_day: 'ok' },
       refilled_at: { five_hour: null, seven_day: null },
+      five_hour_full_at: null,
     });
   });
 
@@ -180,5 +176,65 @@ describe('getUsageLimits', () => {
   test('응답 시간이 없는 행은 시작 시각을 끝난 시각으로 본다', () => {
     insert(NOW - 5_000, {}, 'org-a');
     expect(getUsageLimits(db, NOW)).toMatchObject({ state: 'none', observed_at: NOW - 5_000 });
+  });
+});
+
+describe('이 속도면 5시간 창을 다 쓰는 시각', () => {
+  const MIN = 60_000;
+  const used = (ratio: string, over: Record<string, string> = {}) => ({ ...CAPTURED, '5h-utilization': ratio, ...over });
+  const fullAt = () => getUsageLimits(db, NOW).five_hour_full_at;
+
+  test('20분에 20%p 올랐고 60% 면 40분 뒤다', () => {
+    insert(NOW - 20 * MIN, used('0.40'));
+    insert(NOW, used('0.60'));
+    expect(fullAt()).toBe(NOW + 40 * MIN);
+  });
+
+  test('동시에 돈 요청이 작은 값을 늦게 가져와도 큰 값이 지금 값이다', () => {
+    insert(NOW - 20 * MIN, used('0.40'));
+    insert(NOW - 1 * MIN, used('0.60'));
+    insert(NOW, used('0.58'));
+    expect(fullAt()).toBe(NOW + 40 * MIN);
+  });
+
+  test('자료가 10분치보다 적으면 말하지 않는다', () => {
+    insert(NOW - 9 * MIN, used('0.40'));
+    insert(NOW, used('0.60'));
+    expect(fullAt()).toBeNull();
+  });
+
+  test('다시 차는 시각이 먼저면 말하지 않는다', () => {
+    insert(NOW - 20 * MIN, used('0.40'));
+    insert(NOW, used('0.42'));
+    expect(fullAt()).toBeNull();
+  });
+
+  test('마지막 관측이 15분을 넘으면 말하지 않는다', () => {
+    insert(NOW - 28 * MIN, used('0.40'));
+    insert(NOW - 16 * MIN, used('0.60'));
+    expect(fullAt()).toBeNull();
+  });
+
+  test('다시 찬 창과 앞 창을 이어 재지 않는다', () => {
+    insert(NOW - 20 * MIN, used('0.10', { '5h-reset': SEC(NOW - 5 * MIN) }));
+    insert(NOW, used('0.60'));
+    expect(fullAt()).toBeNull();
+  });
+
+  test('다른 계정의 값과 섞지 않는다', () => {
+    insert(NOW - 20 * MIN, used('0.10'), 'org-b');
+    insert(NOW, used('0.60'), 'org-a');
+    expect(fullAt()).toBeNull();
+  });
+});
+
+describe('getLimitStates', () => {
+  test('계정마다 마지막 상태를 따로 준다', () => {
+    insert(NOW - 3000, CAPTURED, 'org-a');
+    insert(NOW - 2000, { ...CAPTURED, '7d-status': 'allowed', '7d-utilization': '0.10' }, 'org-b');
+    insert(NOW - 1000, CAPTURED, 'org-a');
+    expect(getLimitStates(db, NOW).filter((s) => s.window === 'seven_day').map((s) => [s.account, s.status, s.used_percentage])).toEqual([
+      ['org-a', 'allowed_warning', 99], ['org-b', 'allowed', 10],
+    ]);
   });
 });

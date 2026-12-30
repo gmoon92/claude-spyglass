@@ -141,6 +141,7 @@ export {
   type SessionStatusAggregate,
   type ProjectStatusMetrics,
 } from './domain/session-status';
+export { isWorkerSession } from './domain/worker-session';
 export { cacheHitRate, rowTokensSql } from './domain/token-math';
 // 사용량(비용 무게)과 오늘 평소 대비 — 4.17 F05(ADR-002). 웹·데스크톱은 받은 값만 그린다.
 export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weight';
@@ -150,7 +151,7 @@ export { drainRecountQueue } from './queries/usage/recount-queue';
 export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';
 export { settleUsage } from './queries/usage/settle';
-export { getUsageToday, getTopUsageSessions, getSessionUsageWeights, getCleanedSessionTotals, type CleanedSessionTotals, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
+export { getUsageToday, getTypicalDay, type TypicalDay, getTopUsageSessions, getSessionUsageWeights, getCleanedSessionTotals, type CleanedSessionTotals, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 // 문서 건강(4.17 HR1·HR7) — 문서별 불린 턴·중단, 365일 마지막 호출.
 export { getMetaDocTurnStats, getMetaDocLastCalls, docKey, type DocTurnStats, type DocLastCall, type DocTurnStatsFilter } from './queries/docs-health';
 // 문서 중단 출처(5.1 K12) — 대화 본문의 중단 결과를 Skill·Agent 행에 잇고, 출처가 켜진 시각을 남긴다.
@@ -475,8 +476,8 @@ export {
   type ProxySystemUsageStats,
 } from './queries/proxy';
 export { getActiveProxySessions, type ActiveProxySession, type ActiveProxySessions } from './queries/proxy-active-sessions';
-export { USAGE_STALE_MS, getUsageLimits, type UsageLimits, type UsageLimitWindow, type UsageLimitWindowState } from './queries/usage-limits';
-export { getCollectionSignals, BYPASS_WINDOW_MS, type CollectionSignals } from './queries/collection-signals';
+export { USAGE_STALE_MS, getUsageLimits, getLimitStates, type LimitState, type UsageLimits, type UsageLimitWindow, type UsageLimitWindowState } from './queries/usage-limits';
+export { getCollectionSignals, getRequestAfterSilence, BYPASS_WINDOW_MS, type CollectionSignals } from './queries/collection-signals';
 
 // =============================================================================
 // System Prompt Catalog (v22 — content-addressable dedup)

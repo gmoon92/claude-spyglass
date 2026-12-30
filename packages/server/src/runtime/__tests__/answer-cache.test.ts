@@ -26,7 +26,7 @@ const open = (version = '1') => {
     asked.push({ path: u.pathname + u.search, settle: resolve });
     return promise;
   };
-  const reader: ReadRunner = { read, get: async (u) => toResponse(await read(u)), statusFacts: () => Promise.reject(new Error('unused')), stop() {} };
+  const reader: ReadRunner = { read, get: async (u) => toResponse(await read(u)), statusFacts: () => Promise.reject(new Error('unused')), alertFacts: () => Promise.reject(new Error('unused')), stop() {} };
   cache = withLastAnswers(reader, { dbPath: join(dir, 't.db'), version, changeCount: () => written });
 };
 const answer = (data: string, ms = 0) => asked.shift()!.settle({ status: 200, ms, body: new TextEncoder().encode(JSON.stringify({ success: true, data })).buffer as ArrayBuffer });

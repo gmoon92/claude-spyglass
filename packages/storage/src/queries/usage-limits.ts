@@ -18,6 +18,8 @@
  *     이 한도가 없는 계정). 화면은 reset 이면 "다시 참", absent 면 줄을 뺀다(5.0.0 검증 #7). state 가 ok 가 아니면 null.
  *     reset 인 창은 refilled_at 에 그 리셋 시각을 준다(화면이 날짜 계산 없이 "15:40에 다시 찼습니다").
  *   - 마지막 관측이 15분을 넘으면 stale — 값은 그대로 준다(리셋 전에는 줄지 않으니 "적어도 이만큼" 이다). 새 값은 프록시를 거친 응답 때만 온다.
+ *   - five_hour_full_at: 최근 30분 속도가 이어지면 5시간 창을 다 쓰는 시각. 주간 창에는 주지 않는다 — 30분 속도로 며칠 뒤를 말하면
+ *     기록에서 이틀 넘게 어긋났다(5시간 창은 가운데값 10분 안팎).
  *   - 퍼센트는 소수 첫째 자리까지(0.45 × 100 = 45.000…01 같은 부동소수 잔여를 지운다).
  *
  * 프록시를 거치지 않은 세션의 값은 server runtime/usage-snapshot.ts 가 상태 줄 파일에서 읽어 이 값과 합친다.
@@ -55,6 +57,8 @@ export interface UsageLimits {
   window_state: { five_hour: UsageLimitWindowState; seven_day: UsageLimitWindowState } | null;
   /** 리셋이 지난 창(window_state reset)의 그 리셋 시각(ms) — 화면 "15:40에 다시 찼습니다". 그 밖의 창은 null, state 가 ok 가 아니면 null. */
   refilled_at: { five_hour: number | null; seven_day: number | null } | null;
+  /** 이 속도면 5시간 창을 다 쓰는 시각(ms). 다시 차기 전에 닿지 않거나, 자료가 10분치보다 적거나, 관측이 오래됐으면 null. */
+  five_hour_full_at: number | null;
 }
 
 /**
@@ -65,7 +69,7 @@ export interface UsageLimits {
  */
 const LATEST_CANDIDATES = 20;
 const SQL_LATEST_CANDIDATES = `
-  SELECT timestamp, response_time_ms, rate_limit_json FROM proxy_requests
+  SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests
   WHERE rate_limit_json IS NOT NULL
   ORDER BY timestamp DESC
   LIMIT ${LATEST_CANDIDATES}
@@ -75,7 +79,7 @@ const SQL_LATEST_CANDIDATES = `
 export const USAGE_STALE_MS = 15 * 60_000;
 
 const EMPTY: Omit<UsageLimits, 'state' | 'observed_at' | 'stale'> = {
-  status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null,
+  status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null, five_hour_full_at: null,
 };
 
 export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
@@ -105,17 +109,80 @@ export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
     seven_day: week.window,
     window_state: { five_hour: five.state, seven_day: week.state },
     refilled_at: { five_hour: five.refilledAt, seven_day: week.refilledAt },
+    five_hour_full_at: five.window ? fiveHourFullAt(readPace(db, nowMs).filter((o) => o.account === row.anthropic_org_id), nowMs) : null,
   };
 }
 
-interface CandidateRow { timestamp: number; response_time_ms: number | null; rate_limit_json: string }
+/** 속도를 재는 기간과, 재는 데 필요한 가장 짧은 자료. */
+const PACE_WINDOW_MS = 30 * 60_000;
+const PACE_MIN_SPAN_MS = 10 * 60_000;
+/** 예고 시각은 5분 단위로 올린다 — 분까지 맞는 값이 아니다. */
+const FULL_AT_STEP_MS = 5 * 60_000;
+
+interface Observation { account: string | null; endedAt: number; headers: Record<string, string> }
+
+/** 최근 30분의 한도 헤더 — 응답이 끝난 순. */
+function readPace(db: Database, nowMs: number): Observation[] {
+  const rows = db.query(`SELECT timestamp, response_time_ms, anthropic_org_id, rate_limit_json FROM proxy_requests
+    WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp <= ?`).all(nowMs - PACE_WINDOW_MS, nowMs) as CandidateRow[];
+  return rows.flatMap((r) => {
+    try {
+      return [{ account: r.anthropic_org_id, endedAt: r.timestamp + (r.response_time_ms ?? 0), headers: JSON.parse(r.rate_limit_json) as Record<string, string> }];
+    } catch {
+      return [];
+    }
+  }).sort((a, b) => a.endedAt - b.endedAt);
+}
+
+/** 한 계정의 관측으로 5시간 창을 다 쓰는 시각을 어림한다. 마지막 관측과 같은 창(리셋 시각이 같은 것)만 쓴다. */
+function fiveHourFullAt(seen: Observation[], nowMs: number): number | null {
+  const last = seen.at(-1);
+  const resetsAt = epochSecToMs(last?.headers['5h-reset']);
+  if (!last || resetsAt == null || nowMs - last.endedAt > USAGE_STALE_MS) return null;
+  const used = seen.filter((o) => o.headers['5h-reset'] === last.headers['5h-reset'])
+    .map((o) => ({ at: o.endedAt, permille: Math.round(Number(o.headers['5h-utilization']) * 1000) }))
+    .filter((o) => Number.isFinite(o.permille));
+  if (used.length === 0) return null;
+  const span = last.endedAt - used[0].at;
+  // 동시에 돈 요청은 답이 뒤바뀌어 온다. 창 안에서 사용률은 줄지 않으므로 큰 값이 지금 값이다.
+  const permille = Math.max(...used.map((o) => o.permille));
+  const rise = permille - used[0].permille;
+  if (span < PACE_MIN_SPAN_MS || rise <= 0 || permille >= 1000) return null;
+  const fullAt = Math.ceil((last.endedAt + ((1000 - permille) * span) / rise) / FULL_AT_STEP_MS) * FULL_AT_STEP_MS;
+  return fullAt > nowMs && fullAt < resetsAt ? fullAt : null;
+}
+
+/** 계정·창 하나의 한도 판정(헤더 status 그대로) — 알림이 쓴다. account 는 판정에만 쓰고 밖으로 내지 않는다. */
+export interface LimitState {
+  account: string | null;
+  window: 'five_hour' | 'seven_day';
+  status: string;
+  used_percentage: number;
+  resets_at: number;
+  full_at: number | null;
+}
+
+/** 최근 30분에 답을 받은 계정마다 마지막 관측의 창 둘. 계정이 둘이면 상태가 번갈아 와서 섞으면 바뀐 것처럼 보인다. */
+export function getLimitStates(db: Database, nowMs: number): LimitState[] {
+  const byAccount = Map.groupBy(readPace(db, nowMs), (o) => o.account);
+  return [...byAccount].flatMap(([account, seen]) => {
+    const { headers } = seen.at(-1)!;
+    return ([['5h', 'five_hour'], ['7d', 'seven_day']] as const).flatMap(([key, name]) => {
+      const { window } = toWindow(headers, key, nowMs);
+      if (!window?.status) return [];
+      return [{ account, window: name, ...window, status: window.status, full_at: key === '5h' ? fiveHourFullAt(seen, nowMs) : null }];
+    });
+  });
+}
+
+interface CandidateRow { timestamp: number; response_time_ms: number | null; anthropic_org_id: string | null; rate_limit_json: string }
 
 /** 응답이 끝난 시각이 가장 늦은 후보(같으면 먼저 읽은 — 시작이 늦은 — 행). 응답 시간이 없으면 시작 시각. */
-function latestByEnd(rows: CandidateRow[]): { endedAt: number; rate_limit_json: string } | null {
-  let best: { endedAt: number; rate_limit_json: string } | null = null;
+function latestByEnd(rows: CandidateRow[]): (CandidateRow & { endedAt: number }) | null {
+  let best: (CandidateRow & { endedAt: number }) | null = null;
   for (const r of rows) {
     const endedAt = r.timestamp + (r.response_time_ms ?? 0);
-    if (!best || endedAt > best.endedAt) best = { endedAt, rate_limit_json: r.rate_limit_json };
+    if (!best || endedAt > best.endedAt) best = { ...r, endedAt };
   }
   return best;
 }

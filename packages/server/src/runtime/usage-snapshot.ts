@@ -14,6 +14,9 @@
  *   - observed_at 은 그 값이 처음 보인 시각이다 — 같은 값을 다시 써도 새 관측으로 치지 않는다.
  *   - 프록시 값과도 같은 규칙으로 합친다. 상태 줄 값은 정수로 반올림돼 있어 0.5 까지는 같은 값으로 보고 프록시 쪽을 쓴다.
  *
+ *   - 다 쓰는 시각(five_hour_full_at)은 프록시 값으로만 낸다. 5시간 창을 상태 줄 값으로 보이면 예고를 뺀다 — 서버를 켠 직후 옛 값에서
+ *     지금 값으로 뛰면 속도를 잘못 재고, 두 출처의 값이 크게 다를 때가 있다.
+ *
  * 한계: 파일에 계정 표시가 없다. 계정 둘을 번갈아 쓰면 리셋이 더 뒤인 쪽(같으면 큰 쪽) 값이 보인다.
  *   기억은 메모리에만 있다 — 서버를 다시 켠 직후 파일에 옛 값이 있으면 다음에 큰 값이 쓰일 때까지 그 값이 보인다.
  *
@@ -43,7 +46,7 @@ const ROUNDING = 0.5;
 const NOTHING_SEEN: SeenUsage = { five_hour: null, seven_day: null };
 const NO_PROXY: UsageLimits = {
   state: 'unknown', observed_at: null, stale: false, status: null, representative_claim: null,
-  five_hour: null, seven_day: null, window_state: null, refilled_at: null,
+  five_hour: null, seven_day: null, window_state: null, refilled_at: null, five_hour_full_at: null,
 };
 
 const sameWindow = (a: Reading, b: Reading): boolean => Math.abs(a.resets_at - b.resets_at) <= SAME_WINDOW_MS;
@@ -130,15 +133,15 @@ export function mergeUsageLimits(proxyLimits: UsageLimits | null, seen: SeenUsag
       // 상태 줄에는 판정(status)이 없다. 같은 창에서 이미 난 경고·막힘은 창이 끝날 때까지 맞고, allowed 는 지금도 그런지 모른다.
       const status = p && sameWindow(s, p) && p.status !== 'allowed' ? p.status : null;
       const window: UsageLimitWindow = { ...reading(s)!, status };
-      return { window, state: 'ok' as const, refilledAt: null };
+      return { window, state: 'ok' as const, refilledAt: null, fromProxy: false };
     }
     if (p) {
       observe(proxy.observed_at!, 'proxy');
-      return { window: p, state: 'ok' as const, refilledAt: null };
+      return { window: p, state: 'ok' as const, refilledAt: null, fromProxy: true };
     }
     // 남은 seen 은 리셋이 지난 창이다.
     const refilledAt = Math.max(seen[key]?.resets_at ?? 0, proxy.refilled_at?.[key] ?? 0) || null;
-    return { window: null, state: refilledAt ? 'reset' as const : 'absent' as const, refilledAt };
+    return { window: null, state: refilledAt ? 'reset' as const : 'absent' as const, refilledAt, fromProxy: false };
   };
   const five = pick('five_hour');
   const week = pick('seven_day');
@@ -155,6 +158,7 @@ export function mergeUsageLimits(proxyLimits: UsageLimits | null, seen: SeenUsag
     seven_day: week.window,
     window_state: { five_hour: five.state, seven_day: week.state },
     refilled_at: { five_hour: five.refilledAt, seven_day: week.refilledAt },
+    five_hour_full_at: five.fromProxy ? proxy.five_hour_full_at : null,
     source,
     sources,
   };

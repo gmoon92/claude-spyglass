@@ -7,14 +7,16 @@
  * 규약(runtime/read-runner.ts 와 짝): 다 불러오면 보냄 { ready: true }
  *   받음 { id, dbPath, get } → 보냄 { id, status, body, ms } — 라우트가 만든 응답 그대로와 걸린 시간
  *   받음 { id, dbPath, statusAt } → 보냄 { id, facts }
+ *   받음 { id, dbPath, alertsAt } → 보냄 { id, alerts }
  *   던지면 보냄 { id, error }
  *   받음 { type: 'close' } → DB 를 닫고 끝난다
  *
- * 의존성: routes/read-routes(메인과 같은 라우트 함수), status/db-facts. api.ts 를 부르지 않는다 — 서버 전체(그래프 네이티브 모듈 포함)가 딸려 온다.
+ * 의존성: routes/read-routes(메인과 같은 라우트 함수), status/db-facts, alerts/facts. api.ts 를 부르지 않는다 — 서버 전체(그래프 네이티브 모듈 포함)가 딸려 온다.
  */
 import { Database } from 'bun:sqlite';
 import { runReadRoute } from '../routes/read-routes';
 import { readStatusDbFacts } from '../status/db-facts';
+import { readAlertFacts } from '../alerts/facts';
 
 declare const self: Worker;
 
@@ -29,7 +31,7 @@ function open(path: string): Database {
   return db;
 }
 
-type ReadMessage = { id: number; dbPath: string } & ({ get: string } | { statusAt: number });
+type ReadMessage = { id: number; dbPath: string } & ({ get: string } | { statusAt: number } | { alertsAt: number });
 
 self.onmessage = async (event: MessageEvent<ReadMessage | { type: 'close' }>) => {
   const m = event.data;
@@ -41,6 +43,10 @@ self.onmessage = async (event: MessageEvent<ReadMessage | { type: 'close' }>) =>
     const conn = open(m.dbPath);
     if ('statusAt' in m) {
       self.postMessage({ id: m.id, facts: readStatusDbFacts(conn, m.statusAt) });
+      return;
+    }
+    if ('alertsAt' in m) {
+      self.postMessage({ id: m.id, alerts: readAlertFacts(conn, m.alertsAt) });
       return;
     }
     const start = performance.now();

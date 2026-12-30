@@ -44,7 +44,7 @@ describe('GET /api/usage/limits', () => {
     const body = await res.json();
     expect(body).toEqual({
       success: true,
-      data: { state: 'unknown', observed_at: null, stale: false, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null, source: null, sources: { statusline: null, proxy: null } },
+      data: { state: 'unknown', observed_at: null, stale: false, status: null, representative_claim: null, five_hour: null, seven_day: null, window_state: null, refilled_at: null, five_hour_full_at: null, source: null, sources: { statusline: null, proxy: null } },
     });
   });
 

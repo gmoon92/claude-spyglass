@@ -5,18 +5,19 @@
  *   대응표 R-1 "홈 · 세션 · 문서 건강 · 설정, 아이콘 아래 이름 — 문서 건강에 손볼 문서 수, 설정에 고칠 것 점", R-2 "가리기(레일 맨 아래 · 설정 위)".
  *
  * 책임:
- *  - 칸 넷: 위에 홈 · 세션 · 문서 건강, 아래에 가리기 · 설정. 현재 칸은 주소에서 정한다(ADR-417 ADR-001 — URL 이 출처).
+ *  - 칸 넷: 위에 홈 · 세션 · 문서 건강, 아래에 알림 · 가리기 · 설정. 현재 칸은 주소에서 정한다(ADR-417 ADR-001 — URL 이 출처).
  *  - 누르면 onSelect(칸) — 주소 이동은 호출처(AppShell)가 railPath 로 한다.
  *  - 문서 건강 칸 숫자(손볼 문서 수)와 설정 칸 점(고칠 것 있음)은 값이 있을 때만. 점은 role 없는 장식이라 스크린 리더가
  *    읽지 않으므로 버튼 이름(aria-label)에 합친다(시안 자기 비평 — 설정 점 접근성).
  *
- * 의존성: react-i18next, app/shell/ShellIcon, app/PrivacyMaskButton, app/browse-route(sessionPath), app/app-mode-route.
+ * 의존성: react-i18next, app/shell/ShellIcon, app/PrivacyMaskButton, features/alerts/AlertsButton, app/browse-route(sessionPath), app/app-mode-route.
  * 호출 흐름: AppShell → <AppRail page={pathToRailPage(pathname)} …/> → 클릭 → navigate(railPath(칸, 마지막 세션))
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon, type ShellIconName } from './shell/ShellIcon';
 import { PrivacyMaskButton } from './PrivacyMaskButton';
+import { AlertsButton } from '../features/alerts/AlertsButton';
 import { sessionPath } from './browse-route';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS } from './app-mode-route';
 
@@ -56,11 +57,13 @@ export interface AppRailProps {
   /** 설정에 고칠 것(오류)이 있나 — 점. */
   settingsAlert: boolean;
   onSelect: (page: RailPage) => void;
+  /** 알림 줄을 눌렀을 때 갈 주소. */
+  onGo: (path: string) => void;
 }
 
 const K = 'ui:rail';
 
-export function AppRail({ page, docsToFix, settingsAlert, onSelect }: AppRailProps): ReactElement {
+export function AppRail({ page, docsToFix, settingsAlert, onSelect, onGo }: AppRailProps): ReactElement {
   const { t } = useTranslation();
   const item = (p: RailPage): ReactElement => {
     const count = p === 'docs' && docsToFix ? docsToFix : null;
@@ -91,7 +94,8 @@ export function AppRail({ page, docsToFix, settingsAlert, onSelect }: AppRailPro
       {item('home')}
       {item('sessions')}
       {item('docs')}
-      {/* 가리기는 화면이 아니라 상태 토글 — 아래로 밀고(margin-top:auto) 그 바로 아래 설정. */}
+      {/* 화면이 아닌 것(알림 창·가리기 토글)은 아래로 밀고(margin-top:auto) 그 바로 아래 설정. */}
+      <AlertsButton onGo={onGo} />
       <PrivacyMaskButton />
       {item('settings')}
     </nav>

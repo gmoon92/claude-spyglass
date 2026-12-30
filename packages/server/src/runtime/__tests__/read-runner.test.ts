@@ -241,6 +241,10 @@ describe('진짜 Worker', () => {
     expect({ ...there, body: stable(there.body) }).toEqual({ ...here, body: stable(here.body) });
   });
 
+  it('알림 판정에 쓸 값도 Worker 가 읽는다', async () => {
+    expect(await runner.alertFacts(NOW)).toMatchObject({ contexts: [], failures: [], limits: [], usage: { typical_day: null } });
+  });
+
   it('메인 스레드가 방금 쓴 기록이 다음 조회에 보인다', async () => {
     setReadRunner(runner);
     const before = (await call('/api/dashboard')).body as { data: { summary: { totalSessions: number } } };

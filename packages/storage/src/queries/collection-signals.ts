@@ -51,10 +51,27 @@ const BYPASSED_SESSIONS_SQL = `
  */
 export function getCollectionSignals(db: Database, now: number = Date.now()): CollectionSignals {
   const since = now - BYPASS_WINDOW_MS;
-  const lastHookEventAt = (db.query('SELECT MAX(timestamp) AS t FROM claude_events').get() as { t: number | null }).t;
-  const lastRequestAt = (db.query('SELECT MAX(timestamp) AS t FROM requests').get() as { t: number | null }).t;
-  const lastEventAt = lastHookEventAt == null ? lastRequestAt : lastRequestAt == null ? lastHookEventAt : Math.max(lastHookEventAt, lastRequestAt);
+  const lastEventAt = readLastEventAt(db);
   const lastProxyRequestAt = (db.query('SELECT MAX(timestamp) AS t FROM proxy_requests').get() as { t: number | null }).t;
   const bypassedSessions = (db.query(BYPASSED_SESSIONS_SQL).get(since, since, since) as { n: number }).n;
   return { lastEventAt, lastProxyRequestAt, bypassedSessions, windowSeconds: BYPASS_WINDOW_MS / 1000 };
+}
+
+/** 훅이 마지막으로 보낸 기록의 시각. 한 번도 없으면 null. */
+function readLastEventAt(db: Database): number | null {
+  const lastHookEventAt = (db.query('SELECT MAX(timestamp) AS t FROM claude_events').get() as { t: number | null }).t;
+  const lastRequestAt = (db.query('SELECT MAX(timestamp) AS t FROM requests').get() as { t: number | null }).t;
+  return lastHookEventAt == null ? lastRequestAt : lastRequestAt == null ? lastHookEventAt : Math.max(lastHookEventAt, lastRequestAt);
+}
+
+/**
+ * 훅이 조용해진 지 quietMs 가 지난 뒤 처음 온 Claude 요청의 시각. 없으면 null.
+ * 프록시를 거치지 않는 사용자는 Claude 를 쓰는지 알 길이 없어 늘 null 이다. 훅을 한 번도 받지 못했을 때도 null(설치 전).
+ */
+export function getRequestAfterSilence(db: Database, quietMs: number, now: number): { last_event_at: number; request_at: number } | null {
+  const lastEventAt = readLastEventAt(db);
+  if (lastEventAt === null) return null;
+  const { t } = db.query('SELECT MIN(timestamp) AS t FROM proxy_requests WHERE timestamp > ? AND timestamp <= ?')
+    .get(lastEventAt + quietMs, now) as { t: number | null };
+  return t === null ? null : { last_event_at: lastEventAt, request_at: t };
 }

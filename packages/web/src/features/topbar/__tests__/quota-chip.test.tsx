@@ -21,7 +21,7 @@ ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const view = (over: Partial<View> = {}): View => ({
-  tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null, refilledAt: null, fiveListed: true, source: 'proxy', differ: [],
+  tone: 'warning', icon: 'warn', name: 'WEEK', value: '99%', reset: 'MON 09:00', stale: null, refilledAt: null, fiveListed: true, source: 'proxy', forecast: null, differ: [],
   rows: [
     { name: 'FIVE', pct: null, value: null, tone: 'neutral', reset: null, empty: 'no-value', refilledAt: null },
     { name: 'WEEK', pct: 99, value: '99%', tone: 'warning', reset: 'MON 09:00', empty: null, refilledAt: null },
@@ -41,6 +41,11 @@ describe('QuotaChipView — 마크업', () => {
     const html = renderToStaticMarkup(<QuotaChipView view={view({ tone: 'danger', icon: 'error', name: 'HIT', value: null, stale: '20m' })} observedAt={1} count429={null} last429At={null} />);
     expect(html).not.toContain('<b class="data-num">');
     expect(html).toContain('class="q-stale"');
+  });
+  it('다 쓰는 시각은 말할 근거가 있을 때만 한 줄', () => {
+    const open = (forecast: string | null) => renderToStaticMarkup(<QuotaChipView view={view({ forecast })} observedAt={null} count429={null} last429At={null} initiallyOpen />);
+    expect(open('FULL 14:10')).toContain('FULL 14:10</p>');
+    expect(open(null)).not.toContain('quota-forecast');
   });
   it('처음부터 열기 — 팝오버 줄(값 없는 창은 —), 429 줄은 값이 있을 때만', () => {
     const html = renderToStaticMarkup(<QuotaChipView view={view()} observedAt={Date.now()} count429={3} last429At={Date.now()} initiallyOpen />);
