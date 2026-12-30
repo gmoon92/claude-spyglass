@@ -21,8 +21,10 @@
  *                             답을 반영한다. supported=false(개발 실행·macOS 밖)면 아무것도 바꾸지 않는다.
  *   - navigation.onOpen(cb)  → 해제 함수.  메뉴 막대에서 화면을 고르면 cb(route). 등록한 화면은 앱이 다시 불러오지 않고
  *                             주소만 보낸다(main/page-route.js). 등록하지 않은 옛 화면이면 앱이 loadURL 한다.
- *   노출 없이 하는 일: 화면의 가리기 표시(<html data-privacy-mask>, web lib/privacy-mask.ts)를 지켜보다 바뀌면
+ *   노출 없이 하는 일(1): 화면의 가리기 표시(<html data-privacy-mask>, web lib/privacy-mask.ts)를 지켜보다 바뀌면
  *   'app:privacy-mask' 로 메인에 알린다 — 메뉴 막대 ④ 가 세션 이름 대신 번호를 보일지 정한다. 웹 코드는 그대로 둔다.
+ *   노출 없이 하는 일(2): 오른쪽을 누른 자리에서 가장 가까운 [data-copy-id]·[data-copy-path] 값을 'app:copy-target' 으로
+ *   넘긴다(main/context-menu.js). 메뉴의 찾기('app:find')는 화면의 ⌘F 와 같은 키로 바꿔 화면에 넘긴다.
  *
  * 보안 원칙:
  *   - ipcRenderer 를 그대로 노출하지 않는다. 채널은 아래 것만(main.js ipcMain 과 같은 이름).
@@ -93,4 +95,16 @@ window.addEventListener('DOMContentLoaded', () => {
   report(stored || root.hasAttribute(PRIVACY_MASK_ATTR));
   new MutationObserver(() => report(root.hasAttribute(PRIVACY_MASK_ATTR)))
     .observe(root, { attributes: true, attributeFilter: [PRIVACY_MASK_ATTR] });
+});
+
+const COPY_ID_ATTR = 'data-copy-id';
+const COPY_PATH_ATTR = 'data-copy-path';
+window.addEventListener('contextmenu', (event) => {
+  const near = (attr) => event.target?.closest?.(`[${attr}]`)?.getAttribute(attr) ?? null;
+  // 답을 기다린다(sendSync) — 메인이 메뉴를 띄우기 전에 이 값을 받아 두어야 한다. 값이 없어도 보내 앞서 누른 값을 지운다.
+  ipcRenderer.sendSync('app:copy-target', { id: near(COPY_ID_ATTR), path: near(COPY_PATH_ATTR) });
+}, true);
+
+ipcRenderer.on('app:find', () => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true }));
 });

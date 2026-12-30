@@ -15,12 +15,15 @@
  *   - electron 42.x
  *   - ./server-process.js  — Bun 서버 attach/spawn
  *   - ./menu.js            — macOS 메뉴바
+ *   - ./context-menu.js    — 오른쪽 누르기 메뉴
+ *   - ./window-state.js    — 창 크기·자리·전체 화면 기억
+ *   - ./link-target.js     — 링크·놓은 파일이 갈 곳
  *   - ./settings.js        — 서버 주소(run/server.json·환경변수·application.yml 포트)
  *   - ../preload/preload.cjs — Renderer 격리 통신 통로 (업데이트 상태·적용 IPC)
  *
  * 호출 흐름:
  *   electron .   →   app.whenReady()
- *                      → buildAppMenu()
+ *                      → drawAppMenu()
  *                      → ensureServer()  (attach or spawn)
  *                      → createMainWindow()  → loadURL(http://<host>:<port>)
  *                      → startAutoUpdate(serverOrigin)  (서버 시작 실패면 주소 없이 → GitHub 직접 확인) → 시작 실패 창
@@ -38,7 +41,7 @@
  *   ipcMain 'update:dialog-ready' / 'update:open-dialog-ack' → 창 안 확인 창을 띄울 수 있는 화면 기록 / 열었다는 답
  */
 
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, shell } from 'electron';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +58,10 @@ import { createDockSync } from './dock-sync.js';
 import { loginItemState, setLoginItem } from './login-item.js';
 import { askLoginItemOnce } from './login-ask.js';
 import { createPageRoutes } from './page-route.js';
+import { contextMenuItems, readCopyTarget } from './context-menu.js';
+import { desktopText } from './desktop-text.js';
+import { linkTarget } from './link-target.js';
+import { captureWindowState, loadWindowState, resolveWindowState, saveWindowState } from './window-state.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -90,6 +97,10 @@ let updateOpening = false;
 const dialogReadyWaiters = new Set();
 /** 메뉴 막대 ⑤ 로 창을 새로 열었을 때 화면 준비를 기다리는 최대 시간 — 넘으면 macOS 확인 창(openUpdateDialog). */
 const DIALOG_READY_WAIT_MS = 8000;
+/** 마지막으로 오른쪽을 누른 자리의 번호·경로 — 메뉴가 뜨기 바로 전에 화면이 알린다(preload). */
+let copyTarget = null;
+/** 창을 끄는 동안 파일을 계속 쓰지 않게 묶는 시간. */
+const WINDOW_STATE_SETTLE_MS = 500;
 
 /**
  * 보안 기본값으로 단일 BrowserWindow 를 생성한다.
@@ -97,9 +108,13 @@ const DIALOG_READY_WAIT_MS = 8000;
  */
 function createMainWindow() {
   dockSync?.set(true);
+  const stateFs = { readFileSync, writeFileSync, mkdirSync };
+  const statePath = path.join(app.getPath('userData'), 'window-state.json');
+  const primaryId = screen.getPrimaryDisplay().id;
+  const displays = screen.getAllDisplays().sort((a, b) => Number(b.id === primaryId) - Number(a.id === primaryId));
+  const state = resolveWindowState(loadWindowState(stateFs, statePath), displays.map((d) => d.workArea));
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    ...state.bounds,
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#1a1a1a', // 화면의 어두운 바탕과 맞춘다 — 초기 white flash 방지.
@@ -112,26 +127,27 @@ function createMainWindow() {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      spellcheck: false, // 검색 칸뿐이라 이름·경로에 빨간 밑줄만 생긴다.
       preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
     },
   });
 
   // 외부 origin 으로의 이동 차단 — 로컬 spyglass origin 만 허용.
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(serverOrigin)) {
-      event.preventDefault();
-      shell.openExternal(url).catch(() => {});
-    }
+    const target = linkTarget(url, serverOrigin);
+    if (target.kind === 'ours') return;
+    event.preventDefault();
+    if (target.kind === 'external') shell.openExternal(url).catch(() => {});
   });
 
-  // 팝업/window.open 차단 → 시스템 브라우저로 위임 (보안 + UX).
+  // 새 창은 만들지 않는다 — ⌘ 를 누르고 누른 우리 링크는 같은 창에서, 바깥 링크는 브라우저로.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(serverOrigin)) {
-      return { action: 'allow' };
-    }
-    shell.openExternal(url).catch(() => {});
+    const target = linkTarget(url, serverOrigin);
+    if (target.kind === 'ours') showRoute(win, target.route);
+    if (target.kind === 'external') shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
+  attachContextMenu(win);
 
   // 새 문서로 이동하면 그 화면이 등록한 창 안 확인 창·화면 안 이동도 사라진다 — 새 화면이 다시 등록할 때까지 macOS 확인 창을 쓴다.
   const contentsId = win.webContents.id;
@@ -139,12 +155,33 @@ function createMainWindow() {
   win.webContents.on('render-process-gone', () => { pageRoutes.setReady(contentsId, false); });
   win.webContents.on('destroyed', () => { dialogPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
 
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    win.show();
+    // 보인 뒤에 바꾼다 — 전체 화면을 끝냈을 때 돌아갈 크기가 남는다.
+    if (state.fullScreen) win.setFullScreen(true);
+  });
+
+  let saveTimer = null;
+  const saveNow = () => { clearTimeout(saveTimer); saveWindowState(stateFs, statePath, captureWindowState(win)); };
+  const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, WINDOW_STATE_SETTLE_MS); };
+  for (const changed of ['resize', 'move', 'enter-full-screen', 'leave-full-screen']) win.on(changed, saveSoon);
+  win.on('close', saveNow);
   win.on('closed', () => {
+    clearTimeout(saveTimer);
     if (mainWindow === win) mainWindow = null;
   });
 
   return win;
+}
+
+/** 오른쪽 누르기 메뉴 — 보여 줄 것이 없으면 띄우지 않는다. */
+function attachContextMenu(win) {
+  win.webContents.on('context-menu', (_event, params) => {
+    const target = copyTarget;
+    copyTarget = null;
+    const items = contextMenuItems(params, target, desktopText(app.getLocale()).menu, (text) => clipboard.writeText(text));
+    if (items.length > 0) Menu.buildFromTemplate(items).popup({ window: win });
+  });
 }
 
 /**
@@ -167,6 +204,7 @@ function showStartupError(message) {
   const html = startupErrorHtml(message, { locale: app.getLocale(), port });
   win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   recoveryWindow = win;
+  attachContextMenu(win);
   win.on('closed', () => { if (recoveryWindow === win) recoveryWindow = null; });
 }
 
@@ -186,6 +224,30 @@ function openWindow(route) {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+/** 떠 있는 창의 화면을 옮긴다 — 화면이 스스로 옮길 수 없으면 다시 불러온다. */
+function showRoute(win, route) {
+  if (!pageRoutes.open(win.webContents, route)) win.loadURL(serverOrigin + route).catch(() => {});
+}
+
+/** 앱 메뉴의 설정·화면 이동. openWindow('/') 는 창을 앞으로 가져오기만 하므로, 떠 있던 창이면 홈으로 옮기기까지 한다. */
+function goTo(route) {
+  if (!started) return;
+  const wasOpen = Boolean(serverOrigin && mainWindow && !mainWindow.isDestroyed());
+  openWindow(route);
+  if (wasOpen && route === '/') showRoute(mainWindow, route);
+}
+
+/** 앱 메뉴의 찾기 — 화면의 ⌘F 와 같은 일을 시킨다. 창이 닫혀 있으면 검색 칸이 있는 세션 화면을 연다. */
+function findInPage() {
+  if (!mainWindow || mainWindow.isDestroyed()) { goTo('/sessions'); return; }
+  openWindow('/');
+  mainWindow.webContents.send('app:find');
+}
+
+function drawAppMenu() {
+  buildAppMenu(updateOffer.plan(), { goTo, find: findInPage });
 }
 
 /** 복구 안내 — 서버 시작 실패 창과 같은 화면(startup-error.js: 무엇이 안 됐는지·해 볼 일·오류 원문). */
@@ -255,6 +317,11 @@ function fromOurPage(event) {
 const pageRoutes = createPageRoutes({ getServerOrigin: () => serverOrigin });
 ipcMain.on('app:route-ready', (event, on) => {
   if (fromOurPage(event)) pageRoutes.setReady(event.sender.id, on === true);
+});
+
+ipcMain.on('app:copy-target', (event, raw) => {
+  copyTarget = fromOurPage(event) ? readCopyTarget(raw) : null;
+  event.returnValue = null; // 화면이 답을 기다린다(preload sendSync).
 });
 
 /** 창 안 확인 창(웹 UpdateDialog)을 띄울 수 있는 화면 — preload onOpenDialog 를 등록한 우리 화면의 webContents id. */
@@ -337,7 +404,7 @@ onManagedExit(() => { tray?.serverExited(); });
 
 // 제안이 바뀌면 메뉴 항목과 열린 창에 알린다(앱 업데이트·서버 맞추기는 제안 하나).
 updateOffer.subscribe((state) => {
-  buildAppMenu(updateOffer.plan());
+  drawAppMenu();
   tray?.refresh(); // 업데이트 진행 중이면 메뉴 막대는 판정 전 모양
 
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('update:state', state);
@@ -369,7 +436,7 @@ async function askLoginAfter(firstCheck) {
 }
 
 app.whenReady().then(async () => {
-  buildAppMenu();
+  drawAppMenu();
   if (process.platform === 'darwin') {
     dockSync = createDockSync({ initial: true, show: () => { app.dock?.show(); }, hide: () => { app.dock?.hide(); } });
     // 메뉴 막대는 서버 준비 전부터 보인다(판정 전 모양) — 창을 닫아도 남아 기록 상태를 보인다.
