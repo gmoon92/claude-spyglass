@@ -37,6 +37,7 @@ const PROJECT_ROOT = resolve(__dirname, '../../../..');
 const V = '9.9.9';
 const TAG = `v${V}`;
 const REPO = 'gmoon92/claude-spyglass';
+const PUBLISH_CMD = `gh workflow run release.yml --repo ${REPO} -f tag=${TAG} -f publish_only=true`;
 
 /** 가짜 빌드가 만드는 sha256 — update-tap.sh 가 이 값을 그대로 tap 에 채워야 한다. */
 const SHA = {
@@ -52,7 +53,16 @@ echo "gh $*" >> "$FAKE_GH_LOG"
 case "$1 $2" in
   "run list") printf '%s' "\${FAKE_GH_ACTIVE_RUNS:-}" ;;
   "api repos/gmoon92/homebrew-spyglass/contents/Formula/spyglass.rb") git --git-dir="$FAKE_TAP_REMOTE" show main:Formula/spyglass.rb ;;
-  "release view") [[ -f "$FAKE_GH_STORE/exists" ]] ;;
+  "api repos/gmoon92/claude-spyglass/actions/workflows/test.yml/runs?"*) printf '7\\t1\\tcompleted\\t%s\\n' "\${FAKE_GH_TESTS:-success}" ;;
+  "api repos/gmoon92/claude-spyglass/actions/runs/7/attempts/1/jobs?"*)
+    sed -n '/^EXPECTED=(/,/^)/s/^  "\\(.*\\)"$/\\1/p' "$FAKE_GATE" | while IFS= read -r n; do printf '%s\\t%s\\n' "\${FAKE_GH_TESTS:-success}" "$n"; done ;;
+  "release view")
+    if [[ " $* " == *" --json assets "* ]]; then # 올라간 파일의 digest — FAKE_GH_STALE 로 이름이 맞는 파일은 옛 산출물이다
+      cd "$FAKE_GH_STORE/assets" && for f in *.sha256; do
+        [[ "$f" == \${FAKE_GH_STALE:--} ]] && echo "\${f%.sha256} sha256:0" || echo "\${f%.sha256} sha256:$(cut -d' ' -f1 "$f")"
+      done; exit 0
+    fi
+    [[ -f "$FAKE_GH_STORE/exists" ]] ;;
   "release create")
     touch "$FAKE_GH_STORE/exists"
     for a in "$@"; do [[ "$a" == "--draft" ]] && touch "$FAKE_GH_STORE/draft"; done ;;
@@ -72,7 +82,7 @@ esac
 `;
 
 const FAKE_BUILD = `#!/usr/bin/env bash
-# 가짜 build-release-assets.sh — update-tap.sh 가 읽는 .sha256 4개만 만든다.
+# 가짜 build-release-assets.sh — 산출물 6개와 .sha256 을 만든다.
 set -euo pipefail
 V="$1"; D=dist/release-assets; mkdir -p "$D"
 w() { echo "$1  $2" > "$D/$2.sha256"; echo x > "$D/$2"; }
@@ -80,6 +90,8 @@ w ${SHA.srvArm} "spyglass-$V-darwin-arm64.tar.gz"
 w ${SHA.srvX64} "spyglass-$V-darwin-x64.tar.gz"
 w ${SHA.appArm} "spyglass-app-$V-arm64.zip"
 w ${SHA.appX64} "spyglass-app-$V-x64.zip"
+w ${SHA.srvArm} "spyglass-app-$V-arm64.dmg"
+w ${SHA.srvX64} "spyglass-app-$V-x64.dmg"
 `;
 
 interface Sandbox {
@@ -136,7 +148,7 @@ function makeSandbox(): Sandbox {
   writeExec(join(bin, 'pgrep'), '#!/bin/sh\nif [ -n "$FAKE_PGREP_HIT" ]; then echo "$FAKE_PGREP_HIT"; exit 0; fi\nexit 1\n');
 
   // 스크립트 저장소 — 실제 스크립트·템플릿 + 가짜 빌드, 태그 v9.9.9
-  for (const s of ['release-local.sh', 'release-notes.sh', 'update-tap.sh', 'bump-version.sh']) {
+  for (const s of ['release-local.sh', 'release-notes.sh', 'update-tap.sh', 'bump-version.sh', 'release-gate.sh']) {
     cpSync(join(PROJECT_ROOT, 'scripts', s), join(repo, 'scripts', s));
   }
   cpSync(join(PROJECT_ROOT, 'tap-template'), join(repo, 'tap-template'), { recursive: true });
@@ -163,6 +175,7 @@ function makeSandbox(): Sandbox {
     FAKE_GH_STORE: store,
     FAKE_GH_LOG: log,
     FAKE_TAP_REMOTE: tapRemote,
+    FAKE_GATE: join(repo, 'scripts', 'release-gate.sh'),
   });
   return { dir, repo, tap, tapRemote, store, log, env };
 }
@@ -203,7 +216,7 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
   it('--tap: draft 생성 → 업로드 → (tap 이 sha 를 내려받음) → 공개, tap 원격에 그 버전·sha256 이 올라간다', () => {
     const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
     expect(r.status).toBe(0);
-    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload', 'download', 'edit --draft=false']);
+    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload', 'download', 'view', 'edit --draft=false']);
     expect(existsSync(join(sb.store, 'draft'))).toBe(false); // 공개됨
 
     const formula = remoteFormula(sb);
@@ -224,9 +237,18 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
     const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
     expect(r.status).not.toBe(0);
     expect(r.out).toContain('tap 단계 실패');
-    expect(r.out).toContain(`gh release edit ${TAG}`);
+    expect(r.out).toContain(PUBLISH_CMD);
     expect(releaseCalls(sb)).not.toContain('edit --draft=false');
     expect(existsSync(join(sb.store, 'draft'))).toBe(true);
+  }, 60_000);
+
+  it('산출물이 .sha256 과 다르면(다시 올리다 끊긴 초안) tap 을 건드리지 않고 draft 로 남긴다', () => {
+    const before = remoteFormula(sb);
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], { FAKE_GH_STALE: '*-x64.dmg.sha256' });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain(`spyglass-app-${V}-x64.dmg 이 없거나 .sha256 과 다르다`);
+    expect(existsSync(join(sb.store, 'draft'))).toBe(true);
+    expect(remoteFormula(sb)).toBe(before);
   }, 60_000);
 
   it('--tap 없음: draft 로 두고 공개 명령을 알려 준다', () => {
@@ -234,14 +256,25 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
     expect(r.status).toBe(0);
     expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload']);
     expect(existsSync(join(sb.store, 'draft'))).toBe(true);
-    expect(r.out).toContain(`gh release edit ${TAG} --repo ${REPO} --draft=false`);
+    expect(r.out).toContain(PUBLISH_CMD);
+  }, 60_000);
+
+  it('시험이 통과하지 않았으면 tap 을 건드리지 않고 draft 로 남긴다', () => {
+    const before = remoteFormula(sb);
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], { FAKE_GH_TESTS: 'failure' });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain('unit (server): failure');
+    expect(r.out).toContain(PUBLISH_CMD);
+    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload']);
+    expect(existsSync(join(sb.store, 'draft'))).toBe(true);
+    expect(remoteFormula(sb)).toBe(before);
   }, 60_000);
 
   it('이미 있는 릴리스는 다시 만들지 않고 올린 뒤 공개한다', () => {
     writeFileSync(join(sb.store, 'exists'), '');
     const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
     expect(r.status).toBe(0);
-    expect(releaseCalls(sb)).toEqual(['view', 'upload', 'download', 'edit --draft=false']);
+    expect(releaseCalls(sb)).toEqual(['view', 'upload', 'download', 'view', 'edit --draft=false']);
   }, 60_000);
 
   it('공개 실패는 0 이 아닌 값 + 공개 명령만 다시 하라는 안내(tap 은 끝난 상태)', () => {
@@ -346,6 +379,21 @@ describe('update-tap.sh — tap-template 에 version·sha256 만 채운다', () 
     expect(r.out).toContain('tap-template 과 다르다');
   });
 
+  it('tap 을 더 새 버전에서 옛 버전으로 되돌리지 않는다(정식은 같은 번호의 rc 보다 새 버전)', () => {
+    const formula = join(sb.tap, 'Formula', 'spyglass.rb');
+    const template = readFileSync(formula, 'utf8');
+    const from = (version: string) => {
+      writeFileSync(formula, template.replace(/^  version ".*"$/m, version && `  version "${version}"`));
+      const r = run(sb, 'update-tap.sh', [V, sb.tap], { UPDATE_TAP_SHA_DIR: shaDir });
+      return { ...r, updated: readFileSync(formula, 'utf8').includes(`  version "${V}"`) };
+    };
+    for (const older of ['9.9.8', `${V}-rc.1`, V]) expect([older, from(older).status]).toEqual([older, 0]);
+    for (const refused of ['9.10.0-rc.1', '10.0.0', '']) expect([refused, from(refused).status]).toEqual([refused, 1]);
+    const r = from('9.10.0');
+    expect(r.out).toContain('더 새 버전(9.10.0)');
+    expect(r.updated).toBe(false);
+  });
+
   it('sha256 이 이상하면 tap 에 쓰지 않는다', () => {
     writeFileSync(join(shaDir, `spyglass-app-${V}-x64.zip.sha256`), 'not-a-sha  x\n');
     const before = readdirSync(join(sb.tap, 'Formula')).map((n) => readFileSync(join(sb.tap, 'Formula', n), 'utf8'));
@@ -424,5 +472,51 @@ echo '${message}' >&2; exit 1
   it('다른 실패는 다시 하지 않는다', () => {
     const r = build(1, 'No space left on device');
     expect({ failed: r.status !== 0, times: r.calls.length }).toEqual({ failed: true, times: 1 });
+  });
+});
+
+describe('릴리스 워크플로 — 시험이 통과해야 tap 을 갱신하고 공개한다', () => {
+  const workflow = (name: string) =>
+    Bun.YAML.parse(readFileSync(join(PROJECT_ROOT, '.github/workflows', name), 'utf8')) as Record<string, any>;
+  /** 조건식을 그대로 계산한다 — 여기 쓴 문법(==, &&, ||, !, 문자열)은 JS 와 뜻이 같다. */
+  const evaluate = (expr: string, ctx: Record<string, unknown>) =>
+    new Function(...Object.keys(ctx), `return (${expr.replace(/^\$\{\{|\}\}$/g, '')})`)(...Object.values(ctx));
+
+  it('tap 잡은 시험이 success 이고 빌드가 success(또는 이어서 공개)일 때만 돈다', () => {
+    const { jobs } = workflow('release.yml');
+    expect(jobs.tests.steps.at(-1).run).toContain('scripts/release-gate.sh');
+    expect(jobs.tests.if).toBeUndefined();
+    expect(jobs.tap.needs).toEqual(['build', 'tests']);
+    const runs = (tests: string, build: string, publish_only: boolean, cancelled = false) => evaluate(jobs.tap.if, {
+      cancelled: () => cancelled, inputs: { publish_only }, needs: { tests: { result: tests }, build: { result: build } },
+    });
+    expect(runs('success', 'success', false)).toBe(true);
+    expect(runs('success', 'skipped', true)).toBe(true);
+    expect(runs('success', 'success', false, true)).toBe(false);
+    expect(runs('success', 'skipped', false)).toBe(false);
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      expect(runs(result, 'success', false)).toBe(false);
+      expect(runs(result, 'skipped', true)).toBe(false);
+      if (result !== 'skipped') expect(runs('success', result, true)).toBe(false);
+    }
+  });
+
+  it('main 의 다음 push 는 앞 커밋의 시험을 취소하지 않고, PR 의 새 push 는 앞 실행을 취소한다', () => {
+    const { concurrency } = workflow('test.yml');
+    const expr = concurrency.group.match(/\$\{\{([^}]*event_name[^}]*)\}\}/)[1];
+    const group = (event_name: string, ref: string, sha: string) => evaluate(expr, { github: { event_name, ref, sha } });
+    expect(concurrency['cancel-in-progress']).toBe(true);
+    expect(group('push', 'refs/heads/main', 'a')).not.toBe(group('push', 'refs/heads/main', 'b'));
+    expect(group('pull_request', 'refs/pull/1/merge', 'a')).toBe(group('pull_request', 'refs/pull/1/merge', 'b'));
+    expect(group('pull_request', 'refs/pull/1/merge', 'a')).not.toBe(group('pull_request', 'refs/pull/2/merge', 'a'));
+  });
+
+  it('release.yml 을 부르는 워크플로는 시험 기록을 읽을 권한을 준다', () => {
+    for (const name of ['auto-release.yml', 'release-fallback.yml']) {
+      const w = workflow(name);
+      const callers = Object.values<any>(w.jobs).filter((j) => j.uses === './.github/workflows/release.yml');
+      expect(callers).toHaveLength(1);
+      expect((callers[0].permissions ?? w.permissions).actions).toBe('read');
+    }
   });
 });

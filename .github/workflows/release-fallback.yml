@@ -28,7 +28,7 @@ on:
 
 permissions:
   contents: write   # release.yml 이 릴리스 업로드
-  actions: read     # gate 가 실패한 run 의 잡 목록을 읽는다
+  actions: read     # gate 가 실패한 run 의 잡 목록을, release.yml 의 tests 잡이 시험 기록을 읽는다
 
 concurrency:
   group: release-fallback-${{ github.event.workflow_run.head_sha }}

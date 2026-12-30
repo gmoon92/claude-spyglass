@@ -55,6 +55,14 @@ TAP="${2:?tap 저장소 경로}"
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]] || { echo "[update-tap] 버전 형식이 아니다: $V" >&2; exit 1; }
 [[ -d "$TAP" ]] || { echo "[update-tap] tap 경로가 없다: $TAP" >&2; exit 1; }
 
+# 초안으로 남은 옛 버전을 나중에 공개하면 tap 이 옛 버전으로 돌아간다.
+TAP_V="$(sed -nE 's/^  version "([^"]+)".*/\1/p' "$TAP/Formula/spyglass.rb" | head -1)"
+[[ -n "$TAP_V" ]] || { echo "[update-tap] tap 의 지금 버전을 읽지 못했다: $TAP/Formula/spyglass.rb" >&2; exit 1; }
+# sort -V 는 ~ 를 가장 앞에 둔다 — 5.6.0-rc.1 을 5.6.0 보다 옛 버전으로 본다. 변수로 넣어야 bash 3.2 에서도 ~ 하나로 바뀐다.
+pre='~'
+newest="$(printf '%s\n' "${TAP_V/-/$pre}" "${V/-/$pre}" | sort -V | tail -1)"
+[[ "$newest" == "${V/-/$pre}" ]] || { echo "[update-tap] tap 이 이미 더 새 버전($TAP_V)이다 — $V 로 되돌리지 않는다" >&2; exit 1; }
+
 SHA_DIR="${UPDATE_TAP_SHA_DIR:-}"
 if [[ -z "$SHA_DIR" ]]; then
   SHA_DIR="$TMP/sha"
@@ -76,6 +84,15 @@ SRV_ARM="$(sum "spyglass-$V-darwin-arm64.tar.gz.sha256")"
 SRV_X64="$(sum "spyglass-$V-darwin-x64.tar.gz.sha256")"
 APP_ARM="$(sum "spyglass-app-$V-arm64.zip.sha256")"
 APP_X64="$(sum "spyglass-app-$V-x64.zip.sha256")"
+
+# 다시 올리다 끊긴 초안에는 새 .sha256 과 옛 산출물이 섞일 수 있다. 그대로 tap 에 적으면 brew 설치가 깨진다.
+if [[ -z "${UPDATE_TAP_SHA_DIR:-}" ]]; then
+  DIGESTS="$(gh release view "v$V" --repo "$REPO" --json assets --jq '.assets[] | select(.state == "uploaded") | .name + " " + (.digest // "")')"
+  for f in spyglass-"$V"-darwin-{arm64,x64}.tar.gz spyglass-app-"$V"-{arm64,x64}.{zip,dmg}; do
+    want="$(sum "$f.sha256")"
+    grep -qxF -- "$f sha256:$want" <<<"$DIGESTS" || { echo "[update-tap] 릴리스의 $f 이 없거나 .sha256 과 다르다 — 다시 빌드해 올려야 한다" >&2; exit 1; }
+  done
+fi
 
 OUT="$TMP/out"
 mkdir -p "$OUT/Formula" "$OUT/Casks"
