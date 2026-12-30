@@ -190,7 +190,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         helpOpen={helpOpen}
         onHelp={onHelp}
       />
-      <AppRail page={railPage} docsToFix={docsToFix} settingsAlert={settingsAlert} onSelect={onRail} />
+      <AppRail page={railPage} docsToFix={docsToFix} settingsAlert={settingsAlert} onSelect={onRail} onGo={navigate} />
       <section className="product-view">
       <ErrorBanner visible={!connected} onRetry={onRetry} />
       <UpdateBands

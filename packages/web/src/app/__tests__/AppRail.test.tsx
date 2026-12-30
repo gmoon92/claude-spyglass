@@ -2,7 +2,7 @@
  * AppRail.test.tsx — 레일(주 화면 v4 R-1·R-2, 기획자 대장 컨펌 시안 foundation.html)
  *
  * 단정:
- *  - 칸 순서: 홈 · 세션 · 문서 건강 (위) / 가리기 · 설정 (아래). 아이콘 아래 이름 글자.
+ *  - 칸 순서: 홈 · 세션 · 문서 건강 (위) / 알림 · 가리기 · 설정 (아래). 아이콘 아래 이름 글자.
  *  - 현재 화면은 주소에서 정한다(pathToRailPage): '/'·모르는 경로 → 홈, '/sessions…' → 세션, '/docs…'(옛 '/meta-docs…') → 문서 건강,
  *    '/settings' → 설정. 4.17 에는 세션 목록 화면이 없어 '/sessions/:id' 도 세션 칸이다.
  *  - 누르면 그 화면 주소로(railPath) — 세션은 마지막으로 연 세션 상세, 없으면 '/sessions'.
@@ -43,13 +43,13 @@ describe('pathToRailPage · railPath — 주소가 출처', () => {
 
 describe('AppRail — 마크업', () => {
   const render = (props: Partial<Parameters<typeof AppRail>[0]> = {}) => renderToStaticMarkup(
-    <AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={() => {}} {...props} />,
+    <AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={() => {}} onGo={() => {}} {...props} />,
   );
 
-  it('홈·세션·문서 건강·설정 네 칸과 이름 글자, 순서는 위 셋 → 가리기 → 설정', () => {
+  it('홈·세션·문서 건강·설정 네 칸과 이름 글자, 순서는 위 셋 → 알림 → 가리기 → 설정', () => {
     const html = render();
     expect(RAIL_PAGES).toEqual(['home', 'sessions', 'docs', 'settings']);
-    const order = ['data-rail-page="home"', 'data-rail-page="sessions"', 'data-rail-page="docs"', 'data-privacy-mask-toggle', 'data-rail-page="settings"']
+    const order = ['data-rail-page="home"', 'data-rail-page="sessions"', 'data-rail-page="docs"', 'data-alerts-toggle', 'data-privacy-mask-toggle', 'data-rail-page="settings"']
       .map((s) => html.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -95,7 +95,7 @@ describe('AppRail — 누르기', () => {
 
   it('칸을 누르면 onSelect(그 칸)', () => {
     const calls: string[] = [];
-    act(() => root.render(<AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={(p) => calls.push(p)} />));
+    act(() => root.render(<AppRail page="home" docsToFix={null} settingsAlert={false} onSelect={(p) => calls.push(p)} onGo={() => {}} />));
     expect(container.querySelectorAll('[data-rail-page]')).toHaveLength(4);
     act(() => container.querySelector<HTMLElement>('[data-rail-page="docs"]')!.click());
     act(() => container.querySelector<HTMLElement>('[data-rail-page="sessions"]')!.click());
