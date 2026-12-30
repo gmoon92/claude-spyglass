@@ -333,7 +333,7 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
     expect(f.some((r) => r[0] === '넷째')).toBe(false);
     expect(f).toContainEqual(['세션 더 보기', '2개', '']);
     expect(rs.find((r) => r.label === '계측 도구').action).toEqual({ type: 'open', path: '/sessions/s2' });
-    expect(rs.find((r) => r.label === '세션 더 보기').action).toEqual({ type: 'open', path: '/' });
+    expect(rs.find((r) => r.label === '세션 더 보기').action).toEqual({ type: 'open', path: '/sessions' });
     // 세션 id 는 주소 안전하게 — 웹 app/browse-route.ts sessionPath 와 같은 모양
     const odd = [{ id: 'a/b c', name: 'x', reason: { kind: 'context', pct: 90 } }];
     expect(rows(j2({ attention: odd }), { attention: odd }).find((r) => r.label === 'x').action).toEqual({ type: 'open', path: '/sessions/a%2Fb%20c' });
