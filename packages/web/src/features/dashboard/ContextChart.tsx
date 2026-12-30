@@ -260,7 +260,6 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
       return;
     }
     hoveredRef.current = idx;
-    canvas.style.cursor = idx >= 0 ? 'crosshair' : '';
     redraw();
     if (idx >= 0) {
       setPointHover({ kind: 'ctx', detail: buildCtxPointHoverDetail(render.pts[idx], render.window, e.clientX, e.clientY, compactionBefore(render, idx)) });
@@ -276,7 +275,6 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
     if (hoveredRef.current === -1) return;
     hoveredRef.current = -1;
     redraw();
-    if (canvasRef.current) canvasRef.current.style.cursor = '';
     clearPointHover();
   }, [redraw, clearPointHover]);
 

@@ -1159,6 +1159,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 .dhd-note { margin: 0; color: var(--text-3); font-size: 12px; }
 .dhd-tabs { display: flex; gap: var(--space-1); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); }
 .dhd-tabs button { padding: var(--space-2) var(--space-1); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-3); cursor: pointer; }
+.dhd-tabs button:disabled, .dhd-answer:disabled { cursor: default; }
 .dhd-tabs button[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--text-1); }
 .dhd-tabs button b { margin-left: 4px; font-weight: 600; }
 /* 숫자가 바뀌어도 글자 폭이 흔들리지 않게 — 문서 건강 숫자 칸 모두. */
