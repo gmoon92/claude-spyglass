@@ -311,7 +311,7 @@ export function getSessionUsageWeights(db: Database, sessionIds: Iterable<string
 interface SessionSum { calls: number; weight: number; tokens: number }
 
 /** 호출 목록 → 세션별 무게·토큰 합. 세션을 모르는 프록시 호출은 뺀다. */
-function sumBySession(calls: UsageRow[]): Map<string, SessionSum> {
+export function sumBySession(calls: UsageRow[]): Map<string, SessionSum> {
   const bySession = new Map<string, SessionSum>();
   for (const c of calls) {
     if (!c.sessionId) continue;
@@ -344,7 +344,7 @@ function median(xs: number[]): number {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-const round = (n: number, digits: number): number => Math.round(n * 10 ** digits) / 10 ** digits;
+export const round = (n: number, digits: number): number => Math.round(n * 10 ** digits) / 10 ** digits;
 
 /**
  * 오늘 사용량과 평소 대비 — 홈 "오늘" 카드·메뉴 막대 ③ "오늘 평소의 1.3배" 의 단일 출처(ADR-002 결정 3).
@@ -368,10 +368,7 @@ export function getUsageToday(db: Database, now: number = Date.now(), project: P
     return d.getTime();
   };
   const scope = withGoneSessions(db, project, startOf(USAGE_TODAY_DAYS));
-  // 표를 아직 채우지 않았으면 14일치 원본을 한 번만 읽어 나눠 쓴다.
-  const source = usageCovered(db, startOf(USAGE_TODAY_DAYS)) ? null : collectCalls(db, startOf(USAGE_TODAY_DAYS), now, scope);
-  const between = (from: number, to: number): UsageRow[] =>
-    source?.filter((c) => c.timestamp >= from && c.timestamp <= to) ?? collectCalls(db, from, to, scope, true);
+  const between = usageReader(db, startOf(USAGE_TODAY_DAYS), now, scope);
   const keptFrom = rawKeptFrom(db);
   /** 그날 자정부터 지금과 같은 시각까지의 무게. */
   const untilNow = (start: number): number => {
@@ -407,9 +404,18 @@ export function getUsageToday(db: Database, now: number = Date.now(), project: P
   };
 }
 
+/**
+ * [since, until] 안의 짧은 기간을 여러 번 읽는 함수(원본이 정리된 날은 시간 합계로) — 홈 14일 막대와 주간 요약이 같은 값을 내게 같이 쓴다.
+ * 표를 아직 채우지 않았으면 원본을 한 번만 읽어 나눠 쓴다.
+ */
+export function usageReader(db: Database, since: number, until: number, scope: ProjectScope | null = null): (from: number, to: number) => UsageRow[] {
+  const source = usageCovered(db, since) ? null : collectCalls(db, since, until, scope);
+  return (from, to) => source?.filter((c) => c.timestamp >= from && c.timestamp <= to) ?? collectCalls(db, from, to, scope, true);
+}
+
 const sumWeight = (calls: UsageRow[]): number => calls.reduce((n, c) => n + usageWeight(c), 0);
 
-function sumDay(day_start: number, calls: UsageRow[]): UsageDay {
+export function sumDay(day_start: number, calls: UsageRow[]): UsageDay {
   return { day_start, weight: sumWeight(calls), tokens: calls.reduce((n, c) => n + callTotal(c), 0), sessions: sumBySession(calls).size };
 }
 

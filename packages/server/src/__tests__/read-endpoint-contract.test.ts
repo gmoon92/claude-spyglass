@@ -153,6 +153,16 @@ const CONTRACTS: Contract[] = [
     required: ['weight', 'tokens', 'typical_weight', 'ratio', 'days_of_history', 'as_of', 'day_start'],
   },
   {
+    path: '/api/usage/week',
+    shape: 'object',
+    required: ['from', 'to', 'prev_from', 'weight', 'tokens', 'cache_read_tokens', 'prev_weight', 'days', 'projects'],
+  },
+  {
+    path: '/api/friction/week',
+    shape: 'object',
+    required: ['from', 'to', 'runs'],
+  },
+  {
     // HR2(규칙 기반 놓침) 필드 + 문서 건강 필드(docs-health/overview mergeDocsHealth)
     path: '/api/docs-health',
     shape: 'object',

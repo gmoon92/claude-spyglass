@@ -118,12 +118,12 @@ describe('마지막 답', () => {
     for (const r of waits) expect(await json(r)).toEqual({ success: true, data: 'x' });
   });
 
-  it('자정을 넘기면 어제 센 「오늘」을 주지 않는다', async () => {
+  it.each(['/api/usage/today', '/api/friction/week'])('자정을 넘기면 어제 센 「오늘」·「지난주」를 주지 않는다 — %s', async (path) => {
     const midnight = new Date(at).setHours(24, 0, 0, 0);
     setSystemTime(new Date(midnight - 1_000));
-    await hold('/api/usage/today', 'yesterday');
+    await hold(path, 'yesterday');
     setSystemTime(new Date(midnight + 1_000));
-    const r = cache.get(url('/api/usage/today'));
+    const r = cache.get(url(path));
     answer('today');
     expect(await json(r)).toEqual({ success: true, data: 'today' });
   });
