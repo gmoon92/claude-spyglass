@@ -68,6 +68,7 @@ export function getSessionCompactions(db: Database, sessionId: string): SessionC
   const events = getEventsByTypesInRange(db, {
     eventTypes: ['PreCompact', 'SessionStart', 'PostCompact'],
     sessionId,
+    rareInSession: true,
     limit: EVENT_LIMIT,
   })
     .filter((e) => e.event_type !== 'SessionStart' || e.source === 'compact')
