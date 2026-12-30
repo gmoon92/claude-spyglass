@@ -474,7 +474,7 @@ export {
   type ProxySystemUsageStats,
 } from './queries/proxy';
 export { getActiveProxySessions, type ActiveProxySession, type ActiveProxySessions } from './queries/proxy-active-sessions';
-export { USAGE_STALE_MS, getUsageLimits, type UsageLimits, type UsageLimitWindow, type UsageLimitWindowState } from './queries/usage-limits';
+export { USAGE_STALE_MS, getUsageLimits, getLimitStates, type LimitState, type UsageLimits, type UsageLimitWindow, type UsageLimitWindowState } from './queries/usage-limits';
 export { getCollectionSignals, BYPASS_WINDOW_MS, type CollectionSignals } from './queries/collection-signals';
 
 // =============================================================================

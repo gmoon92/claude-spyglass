@@ -744,6 +744,8 @@
   "quota.differ": "{{name}}: 상태 줄 {{statusline}}%, 프록시 {{proxy}}%. 큰 값을 보입니다",
   "quota.empty-tip": "이번 응답에 값이 없습니다",
   "quota.five": "5시간",
+  "quota.forecast": "이 속도면 {{at}}쯤 5시간 한도를 다 씁니다",
+  "quota.forecast-tip": "최근 30분에 쓴 속도로 어림한 시각입니다",
   "quota.last": "마지막",
   "quota.no-value": "정보 없음",
   "quota.observed": "{{at}} 관측",

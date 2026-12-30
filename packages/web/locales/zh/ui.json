@@ -744,6 +744,8 @@
   "quota.differ": "{{name}}：状态栏 {{statusline}}%，代理 {{proxy}}%。显示较大的值",
   "quota.empty-tip": "本次响应没有该值",
   "quota.five": "5 小时",
+  "quota.forecast": "按此速度，5 小时限额约在 {{at}} 用完",
+  "quota.forecast-tip": "根据最近 30 分钟的使用速度估算",
   "quota.last": "最后",
   "quota.no-value": "暂无信息",
   "quota.observed": "{{at}} 观测",

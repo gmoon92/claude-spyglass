@@ -22,7 +22,7 @@ const snap = (at: number, five: [number, number] | null, week: [number, number] 
 const proxy = (at: number, week: number, over: Partial<UsageLimits> = {}): UsageLimits => ({
   state: 'ok', observed_at: at, stale: NOW - at > 15 * MIN, status: 'allowed', representative_claim: 'seven_day',
   five_hour: null, seven_day: { used_percentage: week, resets_at: WEEK, status: 'allowed' },
-  window_state: { five_hour: 'absent', seven_day: 'ok' }, refilled_at: { five_hour: null, seven_day: null }, ...over,
+  window_state: { five_hour: 'absent', seven_day: 'ok' }, refilled_at: { five_hour: null, seven_day: null }, five_hour_full_at: null, ...over,
 });
 
 describe('rememberSnapshot — 파일을 이어서 읽을 때', () => {
@@ -60,6 +60,14 @@ describe('mergeUsageLimits', () => {
     const p = proxy(NOW - MIN, 38);
     expect(mergeUsageLimits(p, EMPTY, NOW)).toMatchObject({ ...p, source: 'proxy' });
     expect(mergeUsageLimits(null, EMPTY, NOW)).toMatchObject({ state: 'unknown', source: null });
+  });
+
+  test('다 쓰는 시각은 5시간 창을 프록시 값으로 보일 때만 준다', () => {
+    const p = proxy(NOW - MIN, 38, { five_hour: { used_percentage: 15, resets_at: FIVE, status: 'allowed' }, five_hour_full_at: NOW + H });
+    const five = (pct: number): SeenUsage => ({ five_hour: { used_percentage: pct, resets_at: FIVE, observed_at: NOW }, seven_day: null });
+    expect(mergeUsageLimits(p, EMPTY, NOW).five_hour_full_at).toBe(NOW + H);
+    expect(mergeUsageLimits(p, five(15), NOW).five_hour_full_at).toBe(NOW + H);
+    expect(mergeUsageLimits(p, five(96), NOW).five_hour_full_at).toBeNull();
   });
 
   test('프록시가 옛 값에 멈췄으면 상태 줄 값·시각을 쓴다', () => {

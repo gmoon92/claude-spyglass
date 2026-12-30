@@ -2,10 +2,10 @@
  * features/topbar/QuotaChip.tsx — 상단 줄 한도 칸 + 팝오버 (주 화면 v4 T-2 · F04 · F13 팝오버)
  *
  * 입력: 기획자 대장이 컨펌한 시안(review-v4.js quotaChip()·quotaContent()). 시안의 <details> 대신 버튼 + 팝오버로 만들고
- *   바깥 클릭·Esc 로 닫는다(시안에 없음 — 앱에 필요). "닿는 시각 예고"(4.18 자리 표시)는 그리지 않는다.
+ *   바깥 클릭·Esc 로 닫는다(시안에 없음 — 앱에 필요).
  *
  * 책임:
- *  - QuotaChipView(그리기만): 칸(아이콘 · 이름 · 값 · 다시 차는 시각 · 관측 지남)과 팝오버(5시간·주간 줄 + 미터, 관측 시각·출처,
+ *  - QuotaChipView(그리기만): 칸(아이콘 · 이름 · 값 · 다시 차는 시각 · 관측 지남)과 팝오버(5시간·주간 줄 + 미터, 5시간 창을 다 쓰는 시각, 관측 시각·출처,
  *    요청 거절 횟수 — 서버 F04 뒤).
  *  - 앵커 limits: 칸을 감싼 요소가 id="limits". 주소 해시가 #limits 면(메뉴 막대 ② 한도 줄) 팝오버를 연다.
  *  - QuotaChip: 서버 한도 판정(/api/status limits, F04)이 있으면 그것, 없으면 useUsageLimits(GET /api/usage/limits, 60초·창 포커스)
@@ -144,6 +144,7 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
               </span>
             )))}
           </div>
+          {view.forecast ? <p className="quota-forecast" data-quota-forecast data-tip={t('ui:quota.forecast-tip')}>{view.forecast}</p> : null}
           {count429 !== null ? (
             <dl className="kv">
               <dt data-tip={t('ui:help.glossary.request-error.desc')}>{t('ui:quota.throttled')}</dt>

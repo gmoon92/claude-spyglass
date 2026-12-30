@@ -745,6 +745,8 @@
   "quota.differ": "{{name}}: status line {{statusline}}%, proxy {{proxy}}%. The higher value is shown",
   "quota.empty-tip": "This response had no value",
   "quota.five": "5 hours",
+  "quota.forecast": "At this pace, the 5-hour limit runs out around {{at}}",
+  "quota.forecast-tip": "Estimated from the last 30 minutes of use",
   "quota.last": "Last",
   "quota.no-value": "No data",
   "quota.observed": "read at {{at}}",

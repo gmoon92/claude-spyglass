@@ -139,6 +139,7 @@ function limitsInputs({ limits, diagnostics }: StatusDbFacts, seen: SeenUsage, n
     seven_day: u.seven_day,
     window_state: u.window_state,
     refilled_at: u.refilled_at,
+    five_hour_full_at: u.five_hour_full_at,
     observed_at: u.observed_at,
     source: u.source,
     sources: u.sources,
