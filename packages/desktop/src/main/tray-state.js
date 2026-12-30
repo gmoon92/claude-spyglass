@@ -134,9 +134,10 @@ export function trayBesideText(j, ctx) {
 
 /**
  * 창에서 열 주소 — 웹 app/browse-route.ts 와 같은 모양(ADR-417 ADR-001: URL 이 화면 상태의 출처).
- *   세션 상세 /sessions/:id(id 는 인코딩), 홈 한도 칸 /#limits(칸이 그려지면 웹이 스크롤한다).
+ *   세션 목록 /sessions, 세션 상세 /sessions/:id(id 는 인코딩), 홈 한도 칸 /#limits(칸이 그려지면 웹이 스크롤한다).
  */
-const sessionPath = (id) => `/sessions/${encodeURIComponent(id)}`;
+const SESSIONS_PATH = '/sessions';
+const sessionPath = (id) => `${SESSIONS_PATH}/${encodeURIComponent(id)}`;
 const LIMITS_PATH = '/#limits';
 
 /** ④ 에 보이는 손볼 세션 수 — 넘치면 "세션 더 보기 n개" 한 줄(기획 상태 변형). */
@@ -239,8 +240,7 @@ export function trayMenuRows(j, ctx) {
   const sessions = attention.slice(0, ATTENTION_ROWS).map((a, i) => row(ctx.masked ? t.maskedSession(a.aliasNo ?? i + 1) : a.name, a.reason.kind === 'failures'
     ? { value: t.times(a.reason.streak), detail: t.attentionFailures(a.reason.tool), action: open(sessionPath(a.id)) }
     : { value: t.percent(a.reason.pct), detail: t.attentionContext, action: open(sessionPath(a.id)) }));
-  // 세션 목록 화면은 4.18 — 그때까지 "세션 더 보기" 는 홈(왼쪽 세션 목록).
-  if (attention.length > ATTENTION_ROWS) sessions.push(row(t.attentionMore, { value: t.count(attention.length - ATTENTION_ROWS), action: open('/') }));
+  if (attention.length > ATTENTION_ROWS) sessions.push(row(t.attentionMore, { value: t.count(attention.length - ATTENTION_ROWS), action: open(SESSIONS_PATH) }));
 
   // ⑤ 업데이트 — 버전은 배지, 누르면 기존 확인 창.
   const update = ctx.update && j.line !== 'updating' && j.line !== 'first-run'
