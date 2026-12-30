@@ -37,6 +37,7 @@ const PROJECT_ROOT = resolve(__dirname, '../../../..');
 const V = '9.9.9';
 const TAG = `v${V}`;
 const REPO = 'gmoon92/claude-spyglass';
+const PUBLISH_CMD = `gh workflow run release.yml --repo ${REPO} -f tag=${TAG} -f publish_only=true`;
 
 /** 가짜 빌드가 만드는 sha256 — update-tap.sh 가 이 값을 그대로 tap 에 채워야 한다. */
 const SHA = {
@@ -52,6 +53,9 @@ echo "gh $*" >> "$FAKE_GH_LOG"
 case "$1 $2" in
   "run list") printf '%s' "\${FAKE_GH_ACTIVE_RUNS:-}" ;;
   "api repos/gmoon92/homebrew-spyglass/contents/Formula/spyglass.rb") git --git-dir="$FAKE_TAP_REMOTE" show main:Formula/spyglass.rb ;;
+  "api repos/gmoon92/claude-spyglass/actions/workflows/test.yml/runs?"*) printf '7\\t1\\tcompleted\\t%s\\n' "\${FAKE_GH_TESTS:-success}" ;;
+  "api repos/gmoon92/claude-spyglass/actions/runs/7/attempts/1/jobs?"*)
+    sed -n '/^EXPECTED=(/,/^)/s/^  "\\(.*\\)"$/\\1/p' "$FAKE_GATE" | while IFS= read -r n; do printf '%s\\t%s\\n' "\${FAKE_GH_TESTS:-success}" "$n"; done ;;
   "release view") [[ -f "$FAKE_GH_STORE/exists" ]] ;;
   "release create")
     touch "$FAKE_GH_STORE/exists"
@@ -136,7 +140,7 @@ function makeSandbox(): Sandbox {
   writeExec(join(bin, 'pgrep'), '#!/bin/sh\nif [ -n "$FAKE_PGREP_HIT" ]; then echo "$FAKE_PGREP_HIT"; exit 0; fi\nexit 1\n');
 
   // 스크립트 저장소 — 실제 스크립트·템플릿 + 가짜 빌드, 태그 v9.9.9
-  for (const s of ['release-local.sh', 'release-notes.sh', 'update-tap.sh', 'bump-version.sh']) {
+  for (const s of ['release-local.sh', 'release-notes.sh', 'update-tap.sh', 'bump-version.sh', 'release-gate.sh']) {
     cpSync(join(PROJECT_ROOT, 'scripts', s), join(repo, 'scripts', s));
   }
   cpSync(join(PROJECT_ROOT, 'tap-template'), join(repo, 'tap-template'), { recursive: true });
@@ -163,6 +167,7 @@ function makeSandbox(): Sandbox {
     FAKE_GH_STORE: store,
     FAKE_GH_LOG: log,
     FAKE_TAP_REMOTE: tapRemote,
+    FAKE_GATE: join(repo, 'scripts', 'release-gate.sh'),
   });
   return { dir, repo, tap, tapRemote, store, log, env };
 }
@@ -224,7 +229,7 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
     const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
     expect(r.status).not.toBe(0);
     expect(r.out).toContain('tap 단계 실패');
-    expect(r.out).toContain(`gh release edit ${TAG}`);
+    expect(r.out).toContain(PUBLISH_CMD);
     expect(releaseCalls(sb)).not.toContain('edit --draft=false');
     expect(existsSync(join(sb.store, 'draft'))).toBe(true);
   }, 60_000);
@@ -234,7 +239,18 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
     expect(r.status).toBe(0);
     expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload']);
     expect(existsSync(join(sb.store, 'draft'))).toBe(true);
-    expect(r.out).toContain(`gh release edit ${TAG} --repo ${REPO} --draft=false`);
+    expect(r.out).toContain(PUBLISH_CMD);
+  }, 60_000);
+
+  it('시험이 통과하지 않았으면 tap 을 건드리지 않고 draft 로 남긴다', () => {
+    const before = remoteFormula(sb);
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], { FAKE_GH_TESTS: 'failure' });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain('unit (server): failure');
+    expect(r.out).toContain(PUBLISH_CMD);
+    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload']);
+    expect(existsSync(join(sb.store, 'draft'))).toBe(true);
+    expect(remoteFormula(sb)).toBe(before);
   }, 60_000);
 
   it('이미 있는 릴리스는 다시 만들지 않고 올린 뒤 공개한다', () => {
@@ -424,5 +440,41 @@ echo '${message}' >&2; exit 1
   it('다른 실패는 다시 하지 않는다', () => {
     const r = build(1, 'No space left on device');
     expect({ failed: r.status !== 0, times: r.calls.length }).toEqual({ failed: true, times: 1 });
+  });
+});
+
+describe('릴리스 워크플로 — 시험이 통과해야 tap 을 갱신하고 공개한다', () => {
+  const workflow = (name: string) =>
+    Bun.YAML.parse(readFileSync(join(PROJECT_ROOT, '.github/workflows', name), 'utf8')) as Record<string, any>;
+  /** 조건식을 그대로 계산한다 — 여기 쓴 문법(==, &&, ||, !, 문자열)은 JS 와 뜻이 같다. */
+  const evaluate = (expr: string, ctx: Record<string, unknown>) =>
+    new Function(...Object.keys(ctx), `return (${expr.replace(/^\$\{\{|\}\}$/g, '')})`)(...Object.values(ctx));
+
+  it('tap 잡은 시험이 success 이고 빌드가 success(또는 이어서 공개)일 때만 돈다', () => {
+    const { jobs } = workflow('release.yml');
+    expect(jobs.tests.steps.at(-1).run).toContain('scripts/release-gate.sh');
+    expect(jobs.tests.if).toBeUndefined();
+    expect(jobs.tap.needs).toEqual(['build', 'tests']);
+    const runs = (tests: string, build: string, publish_only: boolean, cancelled = false) => evaluate(jobs.tap.if, {
+      cancelled: () => cancelled, inputs: { publish_only }, needs: { tests: { result: tests }, build: { result: build } },
+    });
+    expect(runs('success', 'success', false)).toBe(true);
+    expect(runs('success', 'skipped', true)).toBe(true);
+    expect(runs('success', 'success', false, true)).toBe(false);
+    expect(runs('success', 'skipped', false)).toBe(false);
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      expect(runs(result, 'success', false)).toBe(false);
+      expect(runs(result, 'skipped', true)).toBe(false);
+      if (result !== 'skipped') expect(runs('success', result, true)).toBe(false);
+    }
+  });
+
+  it('release.yml 을 부르는 워크플로는 시험 기록을 읽을 권한을 준다', () => {
+    for (const name of ['auto-release.yml', 'release-fallback.yml']) {
+      const w = workflow(name);
+      const callers = Object.values<any>(w.jobs).filter((j) => j.uses === './.github/workflows/release.yml');
+      expect(callers).toHaveLength(1);
+      expect((callers[0].permissions ?? w.permissions).actions).toBe('read');
+    }
   });
 });

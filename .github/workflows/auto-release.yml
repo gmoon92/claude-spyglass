@@ -4,7 +4,7 @@
 # 흐름:
 #   scripts/bump-version.sh X.Y.Z → 커밋 `chore(release): 버전 X.Y.Z` → main 푸시
 #     → (이 워크플로) package.json 버전의 태그 vX.Y.Z 가 없으면 생성·푸시
-#     → release.yml 호출(GitHub Release → macOS 빌드 → Homebrew tap 갱신)
+#     → release.yml 호출(GitHub Release → macOS 빌드 → 시험 통과 확인 → Homebrew tap 갱신 → 공개)
 #   평소 커밋(버전이 그대로)은 태그가 이미 있으므로 아무 일도 하지 않는다 — 커밋 수로 버전이 오르지 않는다.
 #
 # 왜 release.yml 을 직접 호출하나: GITHUB_TOKEN 으로 푸시한 태그는 다른 워크플로(push tags 트리거)를 깨우지 않는다.
@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: read     # release.yml 의 tests 잡이 시험 기록을 읽는다 — 불린 워크플로는 부른 쪽보다 넓은 권한을 못 갖는다
 
 concurrency:
   group: auto-release
