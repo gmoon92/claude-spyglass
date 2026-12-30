@@ -131,7 +131,7 @@ describe('툴팁 문구 — 개발자 말 없이, 4개 언어', () => {
 });
 
 // ux-clarity D-17: 상단 '평균'·P95 는 도구 실행 시간(aggregate-latency.ts, type='tool_call' AND event_type='tool')이다.
-//   81d632d 가 툴팁을 "사용자 입력 응답 시간" 으로 잘못 확정한 적이 있어 라벨·툴팁이 도구 실행을 말하는지 고정한다.
+//   4b55ff9 가 툴팁을 "사용자 입력 응답 시간" 으로 잘못 확정한 적이 있어 라벨·툴팁이 도구 실행을 말하는지 고정한다.
 describe('평균·P95 — 실제 값(도구 실행 시간)에 맞는 라벨·툴팁', () => {
   const TOOL = { ko: /도구/, en: /tool/i, ja: /ツール/, zh: /工具/ };
   const USER_INPUT = { ko: /사용자 입력/, en: /user input/i, ja: /ユーザー入力/, zh: /用户输入/ };

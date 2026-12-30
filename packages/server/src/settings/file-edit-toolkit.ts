@@ -85,7 +85,7 @@ export const BACKUP_TAG = 'spyglass-bak';
  * 대상 파일을 `<target>.spyglass-bak-YYYYMMDD-HHMMSS` 로 복사.
  *
  *   - 이름에 spyglass 를 넣는다 — 사람들이 직접 만드는 `<target>.bak-<날짜>` 와 구별해, 정리·되돌리기(backup-history)가
- *     사용자 백업을 지우거나 되돌리기 지점으로 쓰지 않게 한다(6e0755d 뒤 점검에서 확인한 위험).
+ *     사용자 백업을 지우거나 되돌리기 지점으로 쓰지 않게 한다(aa57319 뒤 점검에서 확인한 위험).
  *
  *   - 대상 파일이 없으면 *null 반환* — 백업할 게 없는 상태.
  *   - 동일 초 안에 두 번 호출되면 `-${random}` 추가 suffix 로 충돌 회피.

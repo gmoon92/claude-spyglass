@@ -3,8 +3,8 @@
  *
  * @description
  *   운영 기본값(SPYGLASS_DIAG_ENABLED off)에서는 [PROXY] 정보성 라인이 stdout에
- *   찍히지 않아야 한다 — hook [RECV] 게이트(d94bc5c)와 동일 방향.
- *   (과거 626777e는 방향이 반대여서 운영 중 프록시 요청마다 노이즈가 발생했음.)
+ *   찍히지 않아야 한다 — hook [RECV] 게이트(6055a92)와 동일 방향.
+ *   (과거 5107e87는 방향이 반대여서 운영 중 프록시 요청마다 노이즈가 발생했음.)
  *
  *   isDiagEnabled()의 ENABLED는 모듈 로드 시 1회 평가되므로 같은 프로세스에서
  *   양 분기를 검증할 수 없다 → env를 달리한 서브프로세스(Bun.spawnSync)로 격리.

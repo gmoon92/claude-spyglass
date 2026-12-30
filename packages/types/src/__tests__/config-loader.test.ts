@@ -213,7 +213,7 @@ describe('yml 오류', () => {
   });
 });
 
-describe('쓰이지 않는 yml 키 (1ea694b 뒤 점검)', () => {
+describe('쓰이지 않는 yml 키 (1a82009 뒤 점검)', () => {
   test('4.13~4.15 에 있다가 지운 키·오타는 적혀 있어도 아무 값에도 쓰이지 않는다 — ignoredConfigKeys 가 알려 준다', () => {
     writeYml([
       'spyglass:',

@@ -360,7 +360,7 @@ async function askLoginAfter(firstCheck) {
       fs: { readFileSync, writeFileSync, mkdirSync },
       statePath: path.join(app.getPath('userData'), 'login-ask.json'),
       updateOffered: () => updateOffer.plan() != null,
-      // 창이 있으면 그 창의 시트로 — 부모 없는 macOS 창은 Esc 응답이 첫 버튼과 구별되지 않는다(3c6f078 참고).
+      // 창이 있으면 그 창의 시트로 — 부모 없는 macOS 창은 Esc 응답이 첫 버튼과 구별되지 않는다(8b34705 참고).
       showMessageBox: (opts) => (mainWindow && !mainWindow.isDestroyed() ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts)),
     });
   } catch {

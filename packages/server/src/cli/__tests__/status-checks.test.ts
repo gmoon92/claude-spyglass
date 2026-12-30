@@ -78,7 +78,7 @@ describe('statusCheckResults', () => {
   }
 });
 
-describe('statusCheckResults — 설정 파일의 쓰이지 않는 키 (1ea694b 뒤 점검)', () => {
+describe('statusCheckResults — 설정 파일의 쓰이지 않는 키 (1a82009 뒤 점검)', () => {
   const withIgnored = (keys: string[]): StatusReport => ({
     overall: 'ok',
     checkedAt: Date.now(),

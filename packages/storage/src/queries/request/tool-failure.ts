@@ -25,7 +25,7 @@ import { projectNameIn } from '../project-alias';
 /**
  * 한 번에 읽는 실패 이벤트 수(페이지 크기, friction 의 FRICTION_MAX_LIMIT 과 같은 값).
  * 상한이 아니다 — 페이지를 이어 읽어 끝까지 센다. 예전에는 이 값에서 말없이 잘라 오류율·도구별 오류 수가
- * 실제보다 작게 나올 수 있었다(dfc2524). 페이지로 나누는 까닭은 복호한 payload 를 한꺼번에 들고 있지 않기 위해서다.
+ * 실제보다 작게 나올 수 있었다(661ca39). 페이지로 나누는 까닭은 복호한 payload 를 한꺼번에 들고 있지 않기 위해서다.
  */
 export const TOOL_FAILURE_SCAN_LIMIT = 20_000;
 

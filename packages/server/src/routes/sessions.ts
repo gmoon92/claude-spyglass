@@ -292,7 +292,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
  * - response orphan은 첫 turn의 responses 앞에 추가
  * - summary.tool_call_count / total_tokens / duration_ms도 보정
  *
- * c397081의 retroactive 매핑(--fix CLI 전용 SQL)을 실시간 응답 단계에서 무손실로 적용한 등가.
+ * de62c2d의 retroactive 매핑(--fix CLI 전용 SQL)을 실시간 응답 단계에서 무손실로 적용한 등가.
  */
 function absorbOrphansIntoFirstTurn(turns: TurnItem[], orphans: Request[]): TurnItem[] {
   if (turns.length === 0 || orphans.length === 0) return turns;

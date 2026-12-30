@@ -99,7 +99,7 @@ describe('도구별 error_count — 실제 실패 기준', () => {
   });
 });
 
-describe('실패가 많아도 말없이 자르지 않는다 — dfc2524 상한', () => {
+describe('실패가 많아도 말없이 자르지 않는다 — 661ca39 상한', () => {
   it('2만 건 + 1 의 실패를 모두 센다(같은 ms 에 몰린 6,000건 포함)', async () => {
     const { getToolFailures, TOOL_FAILURE_SCAN_LIMIT } = await import('../queries/request/tool-failure');
     const N = TOOL_FAILURE_SCAN_LIMIT + 1;

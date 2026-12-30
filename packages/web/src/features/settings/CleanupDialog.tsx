@@ -82,7 +82,7 @@ function Kv({ rows }: { rows: Array<{ id: string; label: string; value: string; 
       {rows.map((r) => (
         <div className="cleanup-kv-row" key={r.id} data-cleanup-row={r.id}>
           <dt>{r.label}</dt>
-          {/* 글자 값(최근 n일 원본·약 n MB·계산할 수 없음)은 본문 글꼴 — 고정폭이면 한글 사이가 벌어진다(저장 공간 caec5a1a 와 같다). */}
+          {/* 글자 값(최근 n일 원본·약 n MB·계산할 수 없음)은 본문 글꼴 — 고정폭이면 한글 사이가 벌어진다(저장 공간 517c7147 와 같다). */}
           <dd className={`${r.text ? 'cleanup-kv-text' : 'data-num'}${r.faint ? ' faint' : ''}`}>{r.value}</dd>
           <dd className="cleanup-kv-sub" data-tip={r.tip}>{r.sub ?? ''}</dd>
         </div>

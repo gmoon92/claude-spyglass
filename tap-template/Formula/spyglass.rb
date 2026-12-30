@@ -25,7 +25,7 @@
 #
 # 비범위:
 #   - 코드 서명 / Apple Developer ID 는 미적용. ad-hoc codesign 으로만 서명되어 있음.
-#   - windows/linux 미지원 — release.yml 이 macOS 전용(darwin arm64/x64)으로 축소됨(e1f8266).
+#   - windows/linux 미지원 — release.yml 이 macOS 전용(darwin arm64/x64)으로 축소됨(2030b3a).
 #
 # 플랫폼 (macOS 전용):
 #   - darwin-arm64 / darwin-x64 2개 url+sha256.

@@ -20,7 +20,7 @@
 | 동봉 방식 | `bun build --compile` standalone bin을 `extraResources`로 동봉, child로 spawn (`server-process.js`) |
 | 자동 업데이트 | `packages/desktop/src/main/auto-updater.js` (GitHub Releases API 폴리 기반 알림) |
 
-Electron 앱은 커밋 `30cda7f`(2026-05-25, v2.10.0)에서 "Local agent mode"로 처음 도입됐고, 같은 커밋에서 Homebrew "Headless mode"도 함께 구축됐다. 처음부터 **brew가 recommended**였다.
+Electron 앱은 커밋 `3412545`(2026-05-25, v2.10.0)에서 "Local agent mode"로 처음 도입됐고, 같은 커밋에서 Homebrew "Headless mode"도 함께 구축됐다. 처음부터 **brew가 recommended**였다.
 
 ### 1.2 "과금"의 정체 — Apple Developer Program 연 \$99
 

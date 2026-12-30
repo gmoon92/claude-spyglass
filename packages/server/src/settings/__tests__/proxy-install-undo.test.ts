@@ -172,7 +172,7 @@ describe('backup-history — 대상 파일별 정리', () => {
   });
 });
 
-describe('사용자가 직접 만든 백업은 건드리지 않는다 (6e0755d 위험)', () => {
+describe('사용자가 직접 만든 백업은 건드리지 않는다 (aa57319 위험)', () => {
   // 사람들이 흔히 쓰는 모양: cp ~/.zshrc ~/.zshrc.bak-$(date +%Y%m%d-%H%M%S)
   const MANUAL = '.zshrc.bak-20250101-120000';
 

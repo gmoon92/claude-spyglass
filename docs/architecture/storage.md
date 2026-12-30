@@ -9,7 +9,7 @@
 | 항목 | 값 |
 |------|-----|
 | 시각 | 2026-06-06 16:44:03 KST |
-| 커밋 | `4ea9686` |
+| 커밋 | `21ba039` |
 | 태그 | `v4.4.0` |
 | 마이그레이션 | `057-preview-encryption.sql` (`PRAGMA user_version = 57`) |
 
@@ -389,5 +389,5 @@ cutoff SSoT: `packages/storage/src/runtime/retention.ts`의 `getRetentionCutoffT
 
 > **문서 기준**
 > - 시각: 2026-06-06 16:44:03 KST
-> - 커밋: `4ea9686`
+> - 커밋: `21ba039`
 > - 태그: `v4.4.0`

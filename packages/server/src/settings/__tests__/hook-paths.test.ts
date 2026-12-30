@@ -3,7 +3,7 @@
  *
  * 배경: 설치(claude-hooks)와 진단(hook-detect)이 process.cwd() 기준 저장소 경로만 봤다. brew·DMG 판은
  *   서버가 저장소 밖에서 뜨므로 프로필을 못 읽고, settings.json 의 SPYGLASS_DIR 도 엉뚱한 곳을 가리켰다.
- *   패키징(78c8380)이 <ROOT>/spyglass-collect.sh·settings.hooks.full.json 을 동봉하고 SPYGLASS_HOOKS_ROOT 를 주입한다.
+ *   패키징(d07b1e7)이 <ROOT>/spyglass-collect.sh·settings.hooks.full.json 을 동봉하고 SPYGLASS_HOOKS_ROOT 를 주입한다.
  *
  * 계약: SPYGLASS_DIR = dirname(SPYGLASS_HOOKS_ROOT) — 프로필 명령 `bash $SPYGLASS_DIR/hooks/spyglass-collect.sh` 가
  *   그대로 동봉 스크립트를 가리킨다. 파일이 없으면 설치는 쓰기 전에 실패하고 진단이 "찾을 수 없음" 을 알린다.

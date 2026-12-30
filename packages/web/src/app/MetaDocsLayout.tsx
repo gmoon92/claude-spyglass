@@ -1,7 +1,7 @@
 // app/MetaDocsLayout.tsx — metadocs 모드 레이아웃 조립 (P4-06 셸 / P4-07 결선 / meta-docs-view 콘텐츠)
 //
 // 원본: index.html 의 좌측 .left-panel(metadocs 축약: 프로젝트 + 요약 카드) + #metaDocsRoot(:779).
-//   #metaDocsRoot(2ae3c39:index.html :779~):
+//   #metaDocsRoot(48140f9:index.html :779~):
 //     .meta-tabs(#metaTabBar) — .meta-tabs-list(docs/tools 탭) + .meta-tabs-actions(date/lang 슬롯)
 //     #metaDocsBody(.meta-docs-body, role=tabpanel) — docs 탭 본문:
 //       #metaDocsFlowRegion(ego-graph) + #metaDocsFlowHandle(resize) + .meta-docs-catalog-area(filters+search+table)
@@ -180,7 +180,7 @@ export function MetaDocsLayout(): ReactElement {
   const selectedProject = useAppStore((s) => s.selectedProject);
   const setSelectedProject = useAppStore((s) => s.setSelectedProject);
   // 날짜 필터 SSoT — browse 차트 헤더와 동일 app-store.activeRange(persist cs.dateRange) 공유.
-  //   과거 vanilla(6341d2b)는 글로벌 #dateFilter 를 메타 모드에서도 노출(meta-tabs-actions 슬롯)했으나
+  //   과거 vanilla(e6ada2a)는 글로벌 #dateFilter 를 메타 모드에서도 노출(meta-tabs-actions 슬롯)했으나
   //   React 이식에서 슬롯이 빈 채로 남아 누락 — 카탈로그/도구 통계가 같은 기간 분모를 쓰도록 복원한다.
   const activeRange = useFittedRange();
   const setActiveRange = useAppStore((s) => s.setActiveRange);
@@ -635,7 +635,7 @@ export function MetaDocsLayout(): ReactElement {
             </button>
           </div>
           <div className="meta-tabs-actions">
-            {/* date-filter(원본 meta-tabs-shared-date-filter, 6341d2b) — 글로벌 activeRange 를 메타 모드에서도
+            {/* date-filter(원본 meta-tabs-shared-date-filter, e6ada2a) — 글로벌 activeRange 를 메타 모드에서도
                 노출. 카탈로그/도구 통계가 같은 기간 분모를 쓴다(위 fetch effect 에 range 전달). */}
             <div
               id="dateFilter"
