@@ -56,7 +56,13 @@ case "$1 $2" in
   "api repos/gmoon92/claude-spyglass/actions/workflows/test.yml/runs?"*) printf '7\\t1\\tcompleted\\t%s\\n' "\${FAKE_GH_TESTS:-success}" ;;
   "api repos/gmoon92/claude-spyglass/actions/runs/7/attempts/1/jobs?"*)
     sed -n '/^EXPECTED=(/,/^)/s/^  "\\(.*\\)"$/\\1/p' "$FAKE_GATE" | while IFS= read -r n; do printf '%s\\t%s\\n' "\${FAKE_GH_TESTS:-success}" "$n"; done ;;
-  "release view") [[ -f "$FAKE_GH_STORE/exists" ]] ;;
+  "release view")
+    if [[ " $* " == *" --json assets "* ]]; then # 올라간 파일의 digest — FAKE_GH_STALE 로 이름이 맞는 파일은 옛 산출물이다
+      cd "$FAKE_GH_STORE/assets" && for f in *.sha256; do
+        [[ "$f" == \${FAKE_GH_STALE:--} ]] && echo "\${f%.sha256} sha256:0" || echo "\${f%.sha256} sha256:$(cut -d' ' -f1 "$f")"
+      done; exit 0
+    fi
+    [[ -f "$FAKE_GH_STORE/exists" ]] ;;
   "release create")
     touch "$FAKE_GH_STORE/exists"
     for a in "$@"; do [[ "$a" == "--draft" ]] && touch "$FAKE_GH_STORE/draft"; done ;;
@@ -76,7 +82,7 @@ esac
 `;
 
 const FAKE_BUILD = `#!/usr/bin/env bash
-# 가짜 build-release-assets.sh — update-tap.sh 가 읽는 .sha256 4개만 만든다.
+# 가짜 build-release-assets.sh — 산출물 6개와 .sha256 을 만든다.
 set -euo pipefail
 V="$1"; D=dist/release-assets; mkdir -p "$D"
 w() { echo "$1  $2" > "$D/$2.sha256"; echo x > "$D/$2"; }
@@ -84,6 +90,8 @@ w ${SHA.srvArm} "spyglass-$V-darwin-arm64.tar.gz"
 w ${SHA.srvX64} "spyglass-$V-darwin-x64.tar.gz"
 w ${SHA.appArm} "spyglass-app-$V-arm64.zip"
 w ${SHA.appX64} "spyglass-app-$V-x64.zip"
+w ${SHA.srvArm} "spyglass-app-$V-arm64.dmg"
+w ${SHA.srvX64} "spyglass-app-$V-x64.dmg"
 `;
 
 interface Sandbox {
@@ -208,7 +216,7 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
   it('--tap: draft 생성 → 업로드 → (tap 이 sha 를 내려받음) → 공개, tap 원격에 그 버전·sha256 이 올라간다', () => {
     const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
     expect(r.status).toBe(0);
-    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload', 'download', 'edit --draft=false']);
+    expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload', 'download', 'view', 'edit --draft=false']);
     expect(existsSync(join(sb.store, 'draft'))).toBe(false); // 공개됨
 
     const formula = remoteFormula(sb);
@@ -234,6 +242,15 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
     expect(existsSync(join(sb.store, 'draft'))).toBe(true);
   }, 60_000);
 
+  it('산출물이 .sha256 과 다르면(다시 올리다 끊긴 초안) tap 을 건드리지 않고 draft 로 남긴다', () => {
+    const before = remoteFormula(sb);
+    const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap], { FAKE_GH_STALE: '*-x64.dmg.sha256' });
+    expect(r.status).not.toBe(0);
+    expect(r.out).toContain(`spyglass-app-${V}-x64.dmg 이 없거나 .sha256 과 다르다`);
+    expect(existsSync(join(sb.store, 'draft'))).toBe(true);
+    expect(remoteFormula(sb)).toBe(before);
+  }, 60_000);
+
   it('--tap 없음: draft 로 두고 공개 명령을 알려 준다', () => {
     const r = run(sb, 'release-local.sh', [V]);
     expect(r.status).toBe(0);
@@ -257,7 +274,7 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
     writeFileSync(join(sb.store, 'exists'), '');
     const r = run(sb, 'release-local.sh', [V, '--tap', sb.tap]);
     expect(r.status).toBe(0);
-    expect(releaseCalls(sb)).toEqual(['view', 'upload', 'download', 'edit --draft=false']);
+    expect(releaseCalls(sb)).toEqual(['view', 'upload', 'download', 'view', 'edit --draft=false']);
   }, 60_000);
 
   it('공개 실패는 0 이 아닌 값 + 공개 명령만 다시 하라는 안내(tap 은 끝난 상태)', () => {
@@ -360,6 +377,21 @@ describe('update-tap.sh — tap-template 에 version·sha256 만 채운다', () 
     const r = run(sb, 'update-tap.sh', ['--check', sb.tap]);
     expect(r.status).toBe(1);
     expect(r.out).toContain('tap-template 과 다르다');
+  });
+
+  it('tap 을 더 새 버전에서 옛 버전으로 되돌리지 않는다(정식은 같은 번호의 rc 보다 새 버전)', () => {
+    const formula = join(sb.tap, 'Formula', 'spyglass.rb');
+    const template = readFileSync(formula, 'utf8');
+    const from = (version: string) => {
+      writeFileSync(formula, template.replace(/^  version ".*"$/m, version && `  version "${version}"`));
+      const r = run(sb, 'update-tap.sh', [V, sb.tap], { UPDATE_TAP_SHA_DIR: shaDir });
+      return { ...r, updated: readFileSync(formula, 'utf8').includes(`  version "${V}"`) };
+    };
+    for (const older of ['9.9.8', `${V}-rc.1`, V]) expect([older, from(older).status]).toEqual([older, 0]);
+    for (const refused of ['9.10.0-rc.1', '10.0.0', '']) expect([refused, from(refused).status]).toEqual([refused, 1]);
+    const r = from('9.10.0');
+    expect(r.out).toContain('더 새 버전(9.10.0)');
+    expect(r.updated).toBe(false);
   });
 
   it('sha256 이 이상하면 tap 에 쓰지 않는다', () => {

@@ -30,11 +30,14 @@ gh workflow run release.yml --repo gmoon92/claude-spyglass -f tag=vX.Y.Z -f publ
 | 이 커밋의 시험 기록이 없음 | 태그가 main 에 push 한 마지막 커밋에 있는지 본다. 아니면 새 버전으로 낸다 |
 | 그 사이 더 새 버전이 공개됨 | 이 버전은 공개하지 않는다. tap 이 옛 버전으로 돌아가므로 명령도 거부한다. 초안은 지운다 |
 | 결과를 조회하지 못함 | GitHub 상태를 보고 위 명령을 다시 쓴다 |
-| 초안에 산출물이 없음 | `-f publish_only=true` 를 빼고 실행한다. 다시 빌드한 뒤 같은 확인을 거쳐 공개한다 |
+| 초안의 산출물이 빠졌거나 `.sha256` 과 다름 | `-f publish_only=true` 를 빼고 실행한다. 다시 빌드한 뒤 같은 확인을 거쳐 공개한다 |
 
 ```bash
 gh run list --repo gmoon92/claude-spyglass --workflow test.yml --commit <40자리 커밋>
 gh run rerun <실행 id> --repo gmoon92/claude-spyglass --failed
 ```
+
+태그는 다른 커밋으로 옮기지 않는다. 옮긴 뒤 이어서 공개하면 새 커밋의 시험으로 옛 커밋의 산출물이 공개된다.
+이 확인은 5.6.0 부터 있다. 그 앞 커밋에 태그를 달거나 옛 릴리스 실행을 다시 돌리면 확인 없이 공개되므로 하지 않는다.
 
 `gh release edit --draft=false` 로 직접 공개하지 않는다. 시험을 보지 않고 공개되고, tap 보다 업데이트 알림이 먼저 뜬다.
