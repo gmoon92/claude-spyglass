@@ -16,7 +16,7 @@
  *                      broad, auto_invocable }]
  *                    called_turns 는 guided_turns(앞서 부르고 압축 없음 — 지침 적용 중)를 포함한다. 로컬 주소 대상 실행은 세지 않는다.
  *                    "턴" 은 사람 턴 묶음. evidence = [{ session_id, turn_id, at, command_excerpt }]
- *     rule_summary : { human_turns, auto_only_turns, unknown_turns, decoded_commands }
+ *     rule_summary : { human_turns, instructed_turns, auto_only_turns, unknown_turns, decoded_commands }
  *     docs·summary·ghost·cleanup : 문서 건강 개요(실제 파일 하나에 한 행, 규칙 결과는 docs[].rule) — docs-health/overview.ts
  *     docs[].rate : { called, rule_miss, recall_miss, judged_miss, denominator } — 히트율 구성(5.1 K1, overview docRate). 모든 행에 있고 사례가 없으면
  *                   denominator 0(필드가 없으면 옛 서버 — K5 구분). judged_miss 는 판정 표(083)를 응답 때 읽는다(캐시 아님).

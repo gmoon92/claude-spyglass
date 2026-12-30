@@ -14,12 +14,11 @@
 import type { Database } from 'bun:sqlite';
 import { listCompactionTimes, listMatchCalls, listMatchDocs, listMatchPrompts } from '@spyglass/storage';
 import { stripToolNotices } from '@spyglass/types';
-import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
+import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { findMissCandidates, projectOfRoot, type MissCandidatesResult } from './miss-candidates';
 import type { DocHealthRow } from '../docs-health/overview';
 
-const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
 const GLOBAL_SOURCES: ReadonlySet<string> = new Set(['userSettings', 'plugin', 'policySettings', 'built-in', 'bundled']);
 
 export interface MissRange {
@@ -34,8 +33,7 @@ export function computeMissCandidates(db: Database, range: MissRange): MissCandi
     session_id: p.session_id,
     turn_id: p.turn_id,
     timestamp: p.timestamp,
-    // 저장된 출처(DF3)가 먼저, 미분류는 같은 분류기로 원문을 본다 — hit-rate/service computeRuleMisses 와 같다.
-    origin: (p.stored_origin && ORIGINS.has(p.stored_origin) ? p.stored_origin : classifyPromptOrigin(p.text)) as PromptOrigin,
+    ...promptInputOf(p, p.text),
     project: p.project,
     direct_doc: directDocOfPrompt(p.slash_command, p.text),
     // 사람 글에 붙은 Orca 알림은 사람이 친 말이 아니다 — 걷어 낸 글로 점수·발췌를 만든다.

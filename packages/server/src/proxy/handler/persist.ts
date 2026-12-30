@@ -25,6 +25,7 @@ import {
 } from '@spyglass/storage';
 import type { RequestMeta, StreamState } from '../types';
 import { backfillRequestFromProxy } from '../backfill';
+import { confirmScheduledTurn, hasCronMark } from '../../hook/scheduled-prompt';
 import type { HandlerContext } from './_shared';
 import { rateLimitColumnValue, type AnthropicResponseHeaders } from '../audit-headers';
 
@@ -148,6 +149,8 @@ export function persistProxyRequest(
     // Migration 077: 구독 한도 헤더 — '{}'·NULL 판단에 실제 status 가 필요해 여기서 정한다(buildPersistArgs 시점엔 0)
     args.rate_limit_json = rateLimitColumnValue(anthropicHeaders.rateLimit, ctx.url.pathname, statusCode);
     createProxyRequest(db, args);
+
+    if (ctx.sessionId && ctx.turnId && hasCronMark(ctx.clientUserAgent)) confirmScheduledTurn(db, ctx.sessionId, ctx.turnId);
 
     // v66(CAS Phase 3): CAS 행이면 payload 청크를 artifact store + manifest에 적재.
     //   같은 트랜잭션이라 proxy_requests INSERT와 원자적으로 commit/rollback된다.

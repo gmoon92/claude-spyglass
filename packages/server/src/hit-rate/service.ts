@@ -22,7 +22,7 @@ import { logVerbose, type HitRateSkillRow, listCompactionTimes, listFlowCalls, l
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
-import { classifyPromptOrigin, type PromptOrigin } from '../hook/prompt-origin';
+import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
@@ -430,8 +430,6 @@ function makeGitRootOf(): (dir: string) => string | null {
   };
 }
 
-const ORIGINS: ReadonlySet<string> = new Set(['human', 'auto', 'unknown']);
-
 /** 조회 시 계산. 캐시를 보지 않는다 — 라우트는 getDocsHealth 를 쓴다. */
 export function computeRuleMisses(db: Database, range: DocsHealthRange, now: number = Date.now()): RuleMissesResult {
   return judgeRange(db, range, now).result;
@@ -472,9 +470,7 @@ function judgeRange(
     session_id: p.session_id,
     turn_id: p.turn_id,
     timestamp: p.timestamp,
-    // DF3 가 저장한 값이 먼저. 미분류(NULL — 배경 채우기 전)는 같은 분류기(DF3 단일 출처)로 원문을 본다.
-    // 원문을 못 읽으면 classifyPromptOrigin(null) = unknown(보류).
-    origin: (p.stored_origin && ORIGINS.has(p.stored_origin) ? p.stored_origin : classifyPromptOrigin(p.text)) as PromptOrigin,
+    ...promptInputOf(p, p.text),
     direct_doc: directDocOfPrompt(p.slash_command, p.text),
   }));
 

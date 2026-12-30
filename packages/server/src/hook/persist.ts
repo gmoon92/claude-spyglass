@@ -381,6 +381,7 @@ export function saveRequest(
         slash_command: payload.slash_command ?? null,
         // Migration 078: 턴 출처(사람/자동) — 프롬프트 행만 값이 있다.
         prompt_origin: payload.prompt_origin ?? null,
+        prompt_instruction: payload.prompt_instruction ?? null,
       });
     };
 

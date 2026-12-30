@@ -38,6 +38,8 @@ const CASES: Array<[kind: PromptKind, why: string, text: string, over?: Record<s
   ['scheduled', '등록한 예약 글', '워커 상태를  점검한다'],
   ['scheduled', '출처가 auto 여도 예약이 먼저', '[점검] orca orchestration check 로 본다', { prompt_origin: 'auto' }],
   ['other_session', '세션 메시지 태그', '<cross-session-message from="a">끝</cross-session-message>'],
+  ['other_session', '새 지시로 저장된 세션 메시지', '<cross-session-message from="a">다음 일</cross-session-message>', { prompt_origin: 'auto', prompt_instruction: 'peer' }],
+  ['scheduled', '등록 기록이 지워진 예약 실행', '등록 기록이 없는 점검 글', { prompt_origin: 'auto', prompt_instruction: 'scheduled' }],
   ['other_session', '허브 머리', '[허브] 구역을 맞추자'],
   ['other_session', '다른 세션의 terminal send', '빌드 결과를 정리해서 보고해라'],
   ['hub_script', '허브 스크립트 문장', '메인이 보내는 dispatch 메일 지시를 받아 수행한다'],

@@ -16,6 +16,7 @@
  * 호출 흐름: MetaDocsLayout [문서] 탭 → useDocsHealth → <DocsHealthOverview health onOpenDoc>.
  */
 import { useState, type ReactElement, type ReactNode } from 'react';
+import { fmt } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { StableFrame } from '../../components/StableFrame';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
@@ -100,7 +101,13 @@ export function DocsHealthOverview({ health, onOpenDoc, frameName = '' }: Props)
 /** 읽는 동안의 요약 띠·손볼 문서 — 이름과 머리는 진짜 글자, 값 자리만 스켈레톤. 클래스가 같아 값이 와도 칸이 움직이지 않는다. */
 function OverviewSkeleton(): ReactElement {
   const { t } = useTranslation();
-  const basis = ['ui:docs-health.strip.basis', 'ui:docs-health.strip.excluded', 'ui:docs-health.strip.held', 'ui:docs-health.strip.scope'];
+  // 칸 이름(data-basis)은 값이 온 뒤와 같다 — 좁은 폭에서 같은 칸이 빠진다.
+  const basis = [
+    ['human', 'ui:docs-health.strip.basis', 32],
+    ['auto', 'ui:docs-health.strip.excluded', 8],
+    ['held', 'ui:docs-health.strip.held', 6],
+    ['scope', 'ui:docs-health.strip.scope', 8],
+  ] as const;
   const cells = ['ui:docs-health.strip.fix', 'ui:docs-health.strip.called', 'ui:docs-health.strip.unused', 'ui:docs-health.strip.ghost'];
   return (
     <>
@@ -111,8 +118,8 @@ function OverviewSkeleton(): ReactElement {
           ))}
         </div>
         <dl className="dh-basis" aria-hidden="true">
-          <div><dd><SkText chars={10} /></dd></div>
-          {basis.map((k) => <div key={k}><dt>{t(k)}</dt><dd><SkText chars={8} /></dd></div>)}
+          <div data-basis="period"><dd><SkText chars={10} /></dd></div>
+          {basis.map(([id, k, chars]) => <div key={id} data-basis={id}><dt>{t(k)}</dt><dd><SkText chars={chars} /></dd></div>)}
         </dl>
         <ReadNote><span role="status">{t('ui:docs-health.state.loading')}</span></ReadNote>
       </div>
@@ -168,9 +175,13 @@ function SummaryStrip({ data, health }: { data: DocsHealth; health: DocsHealthSt
         <div data-basis="period" data-count={days} data-tip={t('ui:docs-health.strip.period-tip')}>
           <dd>{periodLabel}</dd>
         </div>
-        <div data-basis="human" data-count={data.rule_summary.human_turns}>
+        <div data-basis="human" data-count={data.rule_summary.human_turns} data-tip={t('ui:help.glossary.person-turn.desc')}>
           <dt>{t('ui:docs-health.strip.basis')}</dt>
-          <dd>{t('ui:docs-health.strip.basis-value', { count: data.rule_summary.human_turns })}</dd>
+          <dd>
+            {data.rule_summary.instructed_turns > 0
+              ? t('ui:docs-health.strip.basis-value-instructed', { human: fmt(data.rule_summary.human_turns), instructed: fmt(data.rule_summary.instructed_turns) })
+              : t('ui:docs-health.strip.basis-value', { count: data.rule_summary.human_turns })}
+          </dd>
         </div>
         <div data-basis="auto" data-count={data.rule_summary.auto_only_turns} data-tip={t('ui:docs-health.strip.excluded-tip')}>
           <dt>{t('ui:docs-health.strip.excluded')}</dt>
@@ -268,10 +279,10 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   } else {
     body = (
       <>
-        {/* 사람 입력이 0턴이면 '지켜졌다'가 아니라 판정할 턴이 없다(없음과 지켜짐을 나눈다, 직접 대조 #5). */}
+        {/* 판정할 턴(사람 입력·새 지시)이 0이면 '지켜졌다'가 아니라 판정할 턴이 없다(없음과 지켜짐을 나눈다, 직접 대조 #5). */}
         {fix.length === 0 ? (
           <p className="dh-note dh-faint" data-group="fix">
-            {data.rule_summary.human_turns === 0 ? t('ui:docs-health.fix.no-human') : data.rules_unread ? t('ui:docs-health.fix.zero-unread') : t('ui:docs-health.fix.zero')}
+            {data.rule_summary.human_turns + data.rule_summary.instructed_turns === 0 ? t('ui:docs-health.fix.no-human') : data.rules_unread ? t('ui:docs-health.fix.zero-unread') : t('ui:docs-health.fix.zero')}
           </p>
         ) : null}
         {fix.length > 0 ? (
