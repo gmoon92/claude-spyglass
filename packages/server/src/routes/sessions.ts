@@ -11,7 +11,8 @@
  *   - GET /api/sessions/:id/requests
  *   - GET /api/sessions/:id/stats
  *   - GET /api/sessions/:id/turns  (5.2 S21 턴마다 origin·meta.auto_count, ?payload=0, ?limit=N 최근 N턴, ?since_turn=N turn_index>N,
- *       ?reminders=new 각 턴 system_reminder 에 그 턴에 처음 나온 블록만 — P3 5.0.1, 화면이 쓴다)
+ *       ?reminders=new 각 턴 system_reminder 에 그 턴에 처음 나온 블록만 — P3 5.0.1, 화면이 쓴다,
+ *       ?since_version= 지난 답의 meta.version 뒤에 바뀐 턴만 — 5.5, 화면이 쓴다)
  *   - GET /api/sessions/:id/tool-stats
  *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
  *   - GET /api/sessions/:id/events
@@ -57,6 +58,7 @@ import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, takeList, type RouteHan
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
 import { turnOriginMap } from '../domain/turn-origin';
+import { changedTurns } from '../domain/turn-versions';
 import { keepNewReminderBlocks } from '@spyglass/types';
 
 /**
@@ -184,12 +186,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
       const all = reduce(normalizeTurns([implicit], sessionId));
       // 프롬프트 없는 암묵 턴 — 출처를 모른다(unknown).
       const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window)).map((t) => ({ ...t, origin: 'unknown' as const }));
-      return jsonResponse({
-        success: true,
-        data: turns,
-        prologue: [],
-        meta: { total: all.length, prologue_count: 0, auto_count: 0, implicit_turn: true, ...windowMeta(asked, window, all, turns.length) },
-      });
+      return turnsResponse(db, url, turns, { total: all.length, prologue_count: 0, auto_count: 0, implicit_turn: true, ...windowMeta(asked, window, all, turns.length) });
     }
 
     const mergedTurns = rawOrphans.length > 0
@@ -203,12 +200,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const autoCount = all.filter((t) => origins.get(t.turn_id) === 'auto').length;
     const turns = enrichTurnsWithWindowMax(db, sliceTurns(all, window))
       .map((t) => ({ ...t, origin: origins.get(t.turn_id) ?? 'unknown' }));
-    return jsonResponse({
-      success: true,
-      data: turns,
-      prologue: [],
-      meta: { total: all.length, prologue_count: 0, auto_count: autoCount, ...windowMeta(asked, window, all, turns.length) },
-    });
+    return turnsResponse(db, url, turns, { total: all.length, prologue_count: 0, auto_count: autoCount, ...windowMeta(asked, window, all, turns.length) });
   }
 
   // GET /api/sessions/:id/turns/:turnId/payloads — 단일 turn 행별 payload 배치(on-demand lazy-load).
@@ -284,6 +276,22 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   return helperFallthrough(_req, db, url, path, method);
 };
+
+/**
+ * 턴 목록의 답. ?since_version 이 있으면 그 판 뒤에 바뀐 턴만 싣고 meta 에 version·partial·removed 를 더한다(domain/turn-versions.ts).
+ * 받는 쪽은 removed 를 빼고, 같은 turn_id 를 바꾸고, turn_index 가 큰 것부터 놓으면 전체를 받은 것과 같다.
+ */
+function turnsResponse(db: Database, url: URL, turns: Array<NormalizedTurn & { origin: string }>, meta: Record<string, unknown>): Response {
+  const asked = url.searchParams.get('since_version');
+  if (asked === null) return jsonResponse({ success: true, data: turns, prologue: [], meta });
+  const same = new URL(url);
+  same.searchParams.delete('since_version');
+  same.searchParams.sort();
+  const { json, version, partial, removed } = changedTurns(db, same.pathname + same.search, turns, asked);
+  // 턴은 견줄 때 이미 JSON 으로 바꿨다 — 큰 세션을 두 번 바꾸지 않게 그대로 이어 붙인다.
+  const body = `{"success":true,"data":[${json.join(',')}],"prologue":[],"meta":${JSON.stringify({ ...meta, version, partial, removed })}}`;
+  return new Response(body, { headers: { 'Content-Type': 'application/json' } });
+}
 
 /**
  * orphan(turn_id NULL) 행을 첫 turn에 흡수.
