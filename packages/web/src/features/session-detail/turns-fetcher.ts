@@ -35,6 +35,7 @@ const TurnsEnvelopeSchema = z
   .object({
     data: z.array(TurnRowSchema),
     prologue: z.array(PrologueRowSchema).optional(),
+    meta: z.object({ version: z.string().optional(), partial: z.boolean().optional(), removed: z.array(z.string()).optional() }).passthrough().optional(),
   })
   .passthrough();
 
@@ -42,6 +43,11 @@ const TurnsEnvelopeSchema = z
 export interface SessionTurnsResult {
   turns: TurnRow[];
   prologue: PrologueRow[];
+  /** 이 답의 판 번호 — 다음에 sinceVersion 으로 보내면 그 뒤에 바뀐 턴만 온다. */
+  version?: string;
+  /** true 면 turns 는 sinceVersion 뒤에 바뀐 턴만이고, removed 는 그 뒤에 없어진 턴이다. */
+  partial?: boolean;
+  removed?: string[];
   /**
    * 불러오지 못함(HTTP 오류·형식 오류·네트워크·타임아웃·abort) — 실제 0건과 구분한다(ops #15·#16).
    * 호출처는 이 값이 true 면 직전 화면을 비우지 않는다.
@@ -65,11 +71,12 @@ const TURNS_TIMEOUT_MS = 20_000;
  *
  * @param sessionId 대상 세션(falsy 면 빈 결과).
  * @param signal AbortController.signal — 세션 변경 시 직전 요청 abort.
+ * @param opts.sinceVersion 지난 답의 version(본문 없이 받을 때만 쓴다). 서버가 모르는 번호면 전체가 온다.
  */
 export async function fetchSessionTurns(
   sessionId: string | null | undefined,
   signal?: AbortSignal,
-  opts?: { includePayload?: boolean; timeoutMs?: number },
+  opts?: { includePayload?: boolean; timeoutMs?: number; sinceVersion?: string },
 ): Promise<SessionTurnsResult> {
   if (!sessionId) return EMPTY;
   try {
@@ -78,7 +85,7 @@ export async function fetchSessionTurns(
     //   서버 기본은 payload 포함이므로 ?payload=0 일 때만 명시.
     // P3(5.0.1): 본문 없이 받을 때(화면 첫 조회·라이브 재조회)는 리마인더도 그 턴에 처음 나온 블록만 받는다(reminders=new).
     //   computeNewRemindersByTurn 결과는 같다(lib/__tests__/system-reminder-new-only). 큰 세션 응답 26MB → 3MB.
-    const qs = opts?.includePayload === false ? '?payload=0&reminders=new' : '';
+    const qs = opts?.includePayload === false ? `?payload=0&reminders=new&since_version=${encodeURIComponent(opts.sinceVersion ?? '')}` : '';
     const url = `${API}/api/sessions/${encodeURIComponent(sessionId)}/turns${qs}`;
     const timeout = AbortSignal.timeout(opts?.timeoutMs ?? TURNS_TIMEOUT_MS);
     const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
@@ -86,7 +93,8 @@ export async function fetchSessionTurns(
     const json: unknown = await res.json();
     const parsed = TurnsEnvelopeSchema.safeParse(json);
     if (!parsed.success) return FAILED;
-    return { turns: parsed.data.data, prologue: parsed.data.prologue ?? [] };
+    const { data, prologue, meta } = parsed.data;
+    return { turns: data, prologue: prologue ?? [], version: meta?.version, partial: meta?.partial, removed: meta?.removed };
   } catch {
     return FAILED;
   }

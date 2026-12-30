@@ -126,6 +126,51 @@ describe('useSessionDetail — 재조회 실패에도 화면 유지', () => {
     expect(api.turns[1]!.items).toEqual([{ id: 'b' }, { id: 'c' }]);
   });
 
+  it('지난 판 번호를 보내 바뀐 턴만 받고, 나머지 턴과 읽어 둔 본문은 그대로 둔다', async () => {
+    const part = (data: unknown[], version: string, removed: string[] = []) =>
+      new Response(JSON.stringify({ success: true, data, prologue: [], meta: { version, partial: true, removed } }), { status: 200 });
+    const row = (id: string, more = {}) => ({ id, preview: id, ...more });
+    const first = [
+      { turn_id: 'T3', turn_index: 3, tool_calls: [row('c')] },
+      { turn_id: 'T2', turn_index: 2, tool_calls: [row('b')] },
+      { turn_id: 'T1', turn_index: 1, tool_calls: [row('a')] },
+    ];
+    const answers = [
+      new Response(JSON.stringify({ success: true, data: first, prologue: [], meta: { version: 'k.1', partial: false, removed: [] } }), { status: 200 }),
+      part([], 'k.1'),
+      part([{ turn_id: 'T4', turn_index: 4 }, { turn_id: 'T3', turn_index: 3, tool_calls: [row('c'), row('d')] }], 'k.2', ['T1']),
+      new Response('down', { status: 503 }),
+      part([], 'k.2'),
+    ];
+    const asked: string[] = [];
+    globalThis.fetch = vi.fn(async (u: string) => {
+      const url = new URL(String(u), 'http://x');
+      if (url.pathname.endsWith('/payloads')) return new Response(JSON.stringify({ data: url.pathname.includes('/T3/') ? [{ id: 'c', payload: '본문' }] : [] }), { status: 200 });
+      asked.push(url.searchParams.get('since_version')!);
+      return answers.shift()!;
+    }) as unknown as typeof fetch;
+    const again = async (): Promise<void> => {
+      await act(async () => { useSSEStore.getState().markResync(); });
+      await flush();
+    };
+    await act(async () => { root.render(createElement(Harness, { sid: 's4' })); });
+    await flush();
+    const held = api.turns;
+    expect((held[0]!.tool_calls as Array<{ payload?: string }>)[0]!.payload).toBe('본문');
+
+    await again();
+    expect(api.turns).toBe(held); // 바뀐 것이 없으면 배열도 그대로 — 이 값을 보는 계산이 돌지 않는다
+    await again();
+    expect(api.turns.map((t) => [t.turn_id, t.turn_index])).toEqual([['T4', 4], ['T3', 3], ['T2', 2]]);
+    expect(api.turns[2]).toBe(held[1]);
+    expect(api.turns[1]!.tool_calls).toEqual([row('c', { payload: '본문' }), row('d')]);
+    const merged = api.turns;
+    await again(); // 실패
+    await again();
+    expect(api.turns).toBe(merged);
+    expect(asked).toEqual(['', 'k.1', 'k.1', 'k.2', 'k.2']);
+  });
+
   it('첫 조회가 실패하면 로딩을 풀고 loadFailed 를 올린다', async () => {
     mode = 'fail';
     await act(async () => { root.render(createElement(Harness, { sid: 's2' })); });

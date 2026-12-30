@@ -55,7 +55,7 @@
 |--------|-------------|
 | `routes/dashboard.ts` | `GET /api/dashboard?range=...` (응답 캐시) |
 | `routes/session-summary.ts` | `GET /api/sessions/:id/summary`, `GET /api/sessions/summary?hub_role=&active=1&limit=` — 세션 한 장 요약(메타·토큰·스킬/에이전트/명령·컨텍스트 `latest_*`·마찰). `sessionsRouter` 의 `/:id` catch-all 보다 먼저 등록 |
-| `routes/sessions.ts` | `GET /api/sessions/active`, `/:id`, `/:id/requests`, `/:id/turns`, `/by-project` — 세션 행에 `orca_terminal`·`hub_role`, `/:id` 의 `anomalies.context_saturation` 에 현재 컨텍스트 `latest_*` 포함. `/:id/turns` 는 `?payload=0`·`?limit=N`(최근 N턴)·`?since_turn=N` |
+| `routes/sessions.ts` | `GET /api/sessions/active`, `/:id`, `/:id/requests`, `/:id/turns`, `/by-project` — 세션 행에 `orca_terminal`·`hub_role`, `/:id` 의 `anomalies.context_saturation` 에 현재 컨텍스트 `latest_*` 포함. `/:id/turns` 는 `?payload=0`·`?limit=N`(최근 N턴)·`?since_turn=N`·`?since_version=`(지난 답의 `meta.version` 뒤에 바뀐 턴만, `domain/turn-versions.ts`) |
 | `routes/requests.ts` | `GET /api/requests/recent`, `/:id`, `/top-tokens` |
 | `routes/conversations.ts` | `GET /api/conversations?start=YYYY-MM-DD&end=YYYY-MM-DD&project=` 또는 `?from=&to=`(ms) — `fields=summary` 면 원문 대신 세션별 첫 줄 프롬프트·수·토큰·스킬 |
 | `routes/stats.ts` | `GET /api/stats/sessions`, `/requests`, `/cache`, `/proxy`, `/proxy/by-model`, `/sessions/daily?from=&to=&tz=&project=&session_id=`(세션 × 일자 토큰·캐시 적중률, `usage_by_session_hour`), `/subagents?from=&to=&project=&max_tier=`(서브에이전트 종류 × 실제 모델, proxy 실측 우선, `over_cap`) |

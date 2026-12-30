@@ -20,9 +20,10 @@
  * @see packages/web/src/features/session-detail/detail-view.ts (useSessionLoad — AbortController 패턴)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { mergeChangedTurns } from '../../../../types/src/changed-turns';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-reminder';
-import { fetchSessionTurns, fetchTurnPayloads, type TurnRow, type PrologueRow } from './turns-fetcher';
+import { fetchSessionTurns, fetchTurnPayloads, type SessionTurnsResult, type TurnRow, type PrologueRow } from './turns-fetcher';
 import { latestRead } from '../../lib/latest-read';
 import { sameJson } from '../../lib/same-json';
 import { useLivePace } from '../../lib/live-pace';
@@ -132,6 +133,8 @@ function carryPayloads(next: TurnRow[], prev: TurnRow[]): TurnRow[] {
 interface HeldTurns {
   turns: TurnRow[];
   prologue: PrologueRow[];
+  /** 서버가 준 판 번호 — 다음에는 이 뒤에 바뀐 턴만 받는다. */
+  version?: string;
 }
 /** 화면 저장소 열쇠. */
 export const turnsView = (sessionId: string | null | undefined): string => viewKey('session-turns', sessionId);
@@ -147,6 +150,27 @@ function reuseSameTurns(next: TurnRow[], prev: TurnRow[]): TurnRow[] {
 function mergeKept(view: string, turns: TurnRow[]): TurnRow[] {
   const kept = readView(view)?.value as HeldTurns | undefined;
   return kept ? reuseSameTurns(carryPayloads(turns, kept.turns), kept.turns) : turns;
+}
+/** 턴을 읽는다. 가진 것이 있으면 그 뒤에 바뀐 턴만 묻는다. base 는 물을 때 가진 것 — 답은 여기에 맞춰 온다. */
+interface TurnsAnswer { base: HeldTurns | undefined; result: SessionTurnsResult }
+async function readTurns(view: string, sessionId: string, signal: AbortSignal): Promise<TurnsAnswer | null> {
+  const base = readView(view)?.value as HeldTurns | undefined;
+  const result = await fetchSessionTurns(sessionId, signal, { includePayload: false, sinceVersion: base?.version });
+  return result.failed ? null : { base, result };
+}
+/** 답을 가진 턴에 합친다. 결과는 전체를 받은 것과 같고, 바뀌지 않은 턴은 앞 객체 그대로다. */
+function applyAnswer(view: string, { base, result }: TurnsAnswer): HeldTurns {
+  const { prologue, version } = result;
+  const kept = readView(view)?.value as HeldTurns | undefined;
+  if (kept && version !== undefined && kept.version === version) return kept;
+  if (!result.partial || !base) return { turns: mergeKept(view, result.turns), prologue, version };
+  // 묻는 사이 본문만 더해졌으면 그 턴을 쓴다. 다른 답이 먼저 왔으면 물을 때 가진 것에 합친다.
+  if (kept?.version === base.version) return { turns: replaceTurns(kept!.turns, result), prologue, version };
+  return { turns: mergeKept(view, replaceTurns(base.turns, result)), prologue, version };
+}
+function replaceTurns(held: TurnRow[], { turns: changed, removed = [] }: SessionTurnsResult): TurnRow[] {
+  const ids = new Set(changed.map((turn) => turn.turn_id));
+  return mergeChangedTurns(held, carryPayloads(changed, held.filter((turn) => ids.has(turn.turn_id))), removed);
 }
 // 받기 전의 빈 값 — 렌더마다 새 배열이면 turns 를 보는 파생이 매번 다시 돈다.
 const NO_TURNS: TurnRow[] = [];
@@ -198,12 +222,9 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       //   스파인은 payload 불요(비활성 turn=마커만), 활성 turn 행/펼침은 preview/tool_detail 폴백으로
       //   기능적으로 렌더된다. payload 는 활성 turn 으로 전환될 때만 on-demand 로 채운다(아래 effect) —
       //   세션 전체를 background 로 당기던 낭비 제거. 본 turn 만 로드하므로 세션 크기와 무관하게 일정.
-      const fast = await latestRead('session-turns', sessionId, async (signal) => {
-        const result = await fetchSessionTurns(sessionId, signal, { includePayload: false });
-        return result.failed ? null : result;
-      });
+      const fast = await latestRead('session-turns', sessionId, (signal) => readTurns(view, sessionId, signal));
       answered();
-      if (fast) putHeld({ turns: mergeKept(view, fast.turns), prologue: fast.prologue });
+      if (fast) putHeld(applyAnswer(view, fast));
       if (left.signal.aborted) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다
       if (fast) setFreshId(sessionId);
       else putHeld(null); // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
@@ -232,11 +253,11 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     const answered = begin(ctrl.signal);
     // 라이브 재fetch 도 payload=0(낭비 회피). 이미 on-demand 로 로드된 활성 turn 의 payload 는
     //   carryPayloads 로 보존 병합해 펼침 본문이 깜빡이지 않게 한다 — 빠진 turn 은 on-demand effect 가 채움.
-    void fetchSessionTurns(sessionId, ctrl.signal, { includePayload: false }).then((result) => {
+    void readTurns(view, sessionId, ctrl.signal).then((answer) => {
       answered();
       // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
-      if (ctrl.signal.aborted || result.failed) return;
-      putHeld({ turns: mergeKept(view, result.turns), prologue: result.prologue });
+      if (ctrl.signal.aborted || !answer) return;
+      putHeld(applyAnswer(view, answer));
       setFreshId(sessionId);
     });
     return () => ctrl.abort();
