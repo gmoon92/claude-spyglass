@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
-import { getSessionPromptPreviews } from '../queries/session/prompt-previews';
+import { getFirstPromptPreviews, getSessionPromptPreviews } from '../queries/session/prompt-previews';
 
 let db: Database;
 beforeEach(() => {
@@ -59,5 +59,23 @@ describe('getSessionPromptPreviews', () => {
 
     expect(getSessionPromptPreviews(db, 's1', 2).map((r) => r.request_id)).toEqual(['h1', 'h2']);
     expect(getSessionPromptPreviews(db, 'missing')).toEqual([]);
+  });
+});
+
+describe('getFirstPromptPreviews', () => {
+  test('답이 있으면 getSessionPromptPreviews 의 첫 후보와 같고, 가를 수 없는 세션은 답에 없다', () => {
+    const sessions = ['human', 'pending', 'auto-first', 'same-time', 'no-prompt'];
+    prompt('h2', 200, '둘째', 'human', { session: 'human' });
+    prompt('h1', 100, '첫째', 'human', { session: 'human' });
+    prompt('t1', 50, '도구 행', null, { session: 'human', type: 'tool_call' });
+    prompt('n1', 100, '분류 전 입력', null, { session: 'pending' });
+    prompt('a1', 100, '자동 입력', 'auto', { session: 'auto-first' });
+    prompt('a2', 200, '사람 입력', 'human', { session: 'auto-first' });
+    prompt('s2', 100, '나', 'human', { session: 'same-time' });
+    prompt('s1', 100, '가', 'human', { session: 'same-time' });
+
+    const firsts = getFirstPromptPreviews(db, sessions);
+    expect([...firsts.keys()].sort()).toEqual(['human', 'pending']);
+    for (const [id, first] of firsts) expect([first]).toEqual(getSessionPromptPreviews(db, id, 1));
   });
 });
