@@ -13,6 +13,7 @@
 import { useCallback, useState } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { FRICTION_WINDOW_MS } from '../dashboard/HomePulse';
+import { parseFrictionCause, type FrictionCauseKind } from '../../lib/friction-api';
 import { latestRead } from '../../lib/latest-read';
 import { useKept, viewKey } from '../../stores/view-store';
 
@@ -30,6 +31,8 @@ export interface BlockedRun {
   firstTurn: number | null;
   lastTurn: number | null;
   aliasNo: number | null;
+  /** 흔한 까닭. 모르면 null. */
+  cause: FrictionCauseKind | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -52,6 +55,7 @@ export function parseBlockedRuns(raw: unknown): BlockedRun[] | null {
       firstTurn: numOrNull(r.first_turn_index),
       lastTurn: numOrNull(r.last_turn_index),
       aliasNo: numOrNull(r.alias_no),
+      cause: parseFrictionCause(r.cause)?.kind ?? null,
     });
   }
   return runs;

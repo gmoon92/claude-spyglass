@@ -8,6 +8,8 @@
  *  - 신호가 없으면 아무것도 그리지 않는다. 연속 실패는 도구마다 하나(묶음이 여럿이면 ×N), 많은 순 최대 2개, 권한 거부는 1개.
  *  - 마지막 오류문은 경로가 섞일 수 있어 툴팁에만 넣고, 가리기(E4)가 켜져 있으면 툴팁에서도 뺀다.
  *
+ *  - 배지를 누르면 카드가 열린다. 흔한 까닭을 알면 처방(FrictionRemedy), 모르면 마지막 오류문만 보인다.
+ *
  * 의존성: lib/friction-api.ts(useSessionFriction — 집계는 서버 /api/friction), lib/privacy-mask.ts(usePrivacyMask),
  *   react-i18next(session:session-detail.friction.*). 배지 모양은 design-system .ds-badge[data-tone].
  *
@@ -18,6 +20,7 @@ import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSessionFriction, type SessionFriction } from '../../lib/friction-api';
 import { usePrivacyMask } from '../../lib/privacy-mask';
+import { FrictionRemedy } from './FrictionRemedy';
 
 const K = 'session:session-detail.friction';
 /** 머리 한 줄에 보일 연속 실패 배지 수 — 나머지는 많지 않은 쪽이라 뺀다. */
@@ -29,7 +32,6 @@ export interface FrictionBadgesViewProps {
   masked: boolean;
   /**
    * 배지를 누르면 열리는 카드의 [오류 요청] — 세션 [요청] 탭으로(5.2 4c-2 · S14). 없으면 배지는 누를 수 없는 표시만.
-   * 카드에는 무엇이 반복됐는지와 마지막 오류만 둔다. 처방 목록은 만들지 않는다(D7).
    */
   onShowRequests?: () => void;
 }
@@ -48,16 +50,20 @@ export function FrictionBadgesView({ friction, masked, onShowRequests }: Frictio
     <>
     <div className="detail-friction" role="group" aria-label={t(`${K}.aria`)}>
       {repeats.map((r) => {
-        const tip = r.lastError && !masked
-          ? t(`${K}.repeat-tip-error`, { tool: r.tool, count: r.streak, error: r.lastError })
-          : t(`${K}.repeat-tip`, { tool: r.tool, count: r.streak });
+        const tip = [
+          r.lastError && !masked
+            ? t(`${K}.repeat-tip-error`, { tool: r.tool, count: r.streak, error: r.lastError })
+            : t(`${K}.repeat-tip`, { tool: r.tool, count: r.streak }),
+          ...(r.runs > 1 ? [t(`${K}.repeat-runs-tip`, { count: r.runs })] : []),
+          ...(r.cause && clickable ? [t(`${K}.remedy.open-tip`)] : []),
+        ].join('\n');
         return (
           <span
             key={r.tool}
             className="detail-friction-badge ds-badge"
             data-tone="warn"
             data-friction="repeat"
-            data-tip={r.runs > 1 ? `${tip}\n${t(`${K}.repeat-runs-tip`, { count: r.runs })}` : tip}
+            data-tip={tip}
             {...badgeProps}
           >
             {t(`${K}.repeat`, { tool: r.tool, count: r.streak })}
@@ -84,7 +90,8 @@ export function FrictionBadgesView({ friction, masked, onShowRequests }: Frictio
           {repeats.map((r) => (
             <li key={r.tool}>
               <b>{t(`${K}.repeat`, { tool: r.tool, count: r.streak })}</b>
-              {r.lastError && !masked ? <span className="detail-friction-error">{t(`${K}.last-error`, { error: r.lastError })}</span> : null}
+              {r.cause ? <FrictionRemedy cause={r.cause} streak={r.streak} masked={masked} /> : null}
+              {!r.cause && r.lastError && !masked ? <span className="detail-friction-error">{t(`${K}.last-error`, { error: r.lastError })}</span> : null}
             </li>
           ))}
           {friction.permissionDenied > 0 ? <li><b>{t(`${K}.denied`, { count: friction.permissionDenied })}</b></li> : null}

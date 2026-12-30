@@ -18,7 +18,7 @@ import { sessionTurnPath } from '../../../app/browse-route';
 
 const run = (over: Partial<BlockedRun> = {}): BlockedRun => ({
   sessionId: 's1', projectName: 'hub', tool: 'Bash', streak: 4,
-  firstTurnId: 't-9', firstTurn: 44, lastTurn: 47, aliasNo: 1, ...over,
+  firstTurnId: 't-9', firstTurn: 44, lastTurn: 47, aliasNo: 1, cause: null, ...over,
 });
 const html = (el: React.ReactElement) => renderToStaticMarkup(<MemoryRouter>{el}</MemoryRouter>);
 const state = (h: string) => /data-blocked-state="(\w+)"/.exec(h)?.[1] ?? null;
@@ -66,6 +66,12 @@ describe('MetaDocsBlockedCard — 줄', () => {
   it('줄을 누르면 그 세션 상세의 첫 실패 턴으로 연다', () => {
     const h = html(<MetaDocsBlockedCard project="hub" runs={[run()]} />);
     expect(h).toContain(`href="${sessionTurnPath('s1', 't-9')}"`);
+  });
+
+  it('흔한 까닭을 알면 줄에 까닭 이름이 붙고, 모르면 붙지 않는다', () => {
+    const label = 'session:session-detail.friction.remedy.missing-path.label';
+    expect(html(<MetaDocsBlockedCard project="hub" runs={[run({ cause: 'missing-path' })]} />)).toContain(label);
+    expect(html(<MetaDocsBlockedCard project="hub" runs={[run()]} />)).not.toContain('friction.remedy');
   });
 
   it('턴을 모르면 세션만 연다', () => {

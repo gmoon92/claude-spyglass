@@ -4,6 +4,7 @@
  * 책임:
  *  - 서버 마찰 집계(storage queries/friction.ts getFrictionSummary)에서 화면이 쓰는 두 가지만 뽑는다:
  *    같은 도구 연속 실패(repeated_failures, 이 세션 것만)와 권한 거부 수(by_session.permission_denied).
+ *  - 연속 실패마다 서버가 고른 흔한 까닭(cause)을 읽는다. 배지 숫자와 같은 묶음(가장 긴 것)의 까닭만 쓴다.
  *  - 연속 실패마다 그 도구의 마지막 오류문(top_failing_tools.last_error, 서버가 첫 줄 200자로 자른 것)을 붙인다.
  *  - 모양이 틀리거나 요청이 실패하면 null — 배지는 조용히 숨는다(세션 상세 나머지는 그대로).
  *
@@ -17,6 +18,19 @@ import { useScreenEffect } from './screen-visible';
 import { sharedRead } from './shared-read';
 import { useKept, viewKey } from '../stores/view-store';
 
+/** 화면에 처방 문구가 있는 까닭 — 서버 storage queries/friction-cause.ts FrictionCauseKind 와 같은 값. */
+export const FRICTION_CAUSE_KINDS = ['missing-path', 'no-glob-match', 'unexpected-data'] as const;
+export type FrictionCauseKind = (typeof FRICTION_CAUSE_KINDS)[number];
+
+/** 연속 실패의 흔한 까닭. */
+export interface FrictionCause {
+  kind: FrictionCauseKind;
+  /** 연속 실패 중 이 까닭으로 실패한 횟수. */
+  count: number;
+  /** 근거가 된 오류 줄. 경로가 섞일 수 있어 가리기를 따른다. */
+  line: string;
+}
+
 /** 같은 도구가 끊김 없이 연달아 실패한 묶음 하나. */
 export interface FrictionRepeat {
   tool: string;
@@ -25,6 +39,8 @@ export interface FrictionRepeat {
   runs: number;
   /** 그 도구의 마지막 오류문(첫 줄). 경로가 섞일 수 있어 화면에는 툴팁으로만 보인다. */
   lastError: string | null;
+  /** 가장 긴 묶음의 까닭. 맞는 까닭이 없으면 null — 처방 없이 원문만 보인다. */
+  cause: FrictionCause | null;
 }
 
 export interface SessionFriction {
@@ -36,6 +52,13 @@ export interface SessionFriction {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/** 묶음의 cause 칸 → 까닭. 없거나 화면이 모르는 유형이면 null. */
+export function parseFrictionCause(raw: unknown): FrictionCause | null {
+  if (!isObj(raw) || typeof raw.line !== 'string') return null;
+  const kind = FRICTION_CAUSE_KINDS.find((k) => k === raw.kind);
+  return kind ? { kind, count: num(raw.count), line: raw.line } : null;
+}
 
 /** 응답 data → 이 세션의 마찰 신호. 모양이 틀리면 null. */
 export function parseFriction(raw: unknown, sessionId: string): SessionFriction | null {
@@ -55,7 +78,10 @@ export function parseFriction(raw: unknown, sessionId: string): SessionFriction 
       seen.runs += 1;
       seen.streak = Math.max(seen.streak, num(r.streak));
     } else {
-      byTool.set(r.tool_name, { tool: r.tool_name, streak: num(r.streak), runs: 1, lastError: lastErrors.get(r.tool_name) ?? null });
+      byTool.set(r.tool_name, {
+        tool: r.tool_name, streak: num(r.streak), runs: 1,
+        lastError: lastErrors.get(r.tool_name) ?? null, cause: parseFrictionCause(r.cause),
+      });
     }
   }
   const repeats = [...byTool.values()];
@@ -117,7 +143,7 @@ export function parseFrictionBySession(raw: unknown): Map<string, FrictionRepeat
       seen.runs += 1;
       seen.streak = Math.max(seen.streak, streak);
     } else if (!seen || streak > seen.streak) {
-      out.set(r.session_id, { tool: r.tool_name, streak, runs: 1, lastError: null });
+      out.set(r.session_id, { tool: r.tool_name, streak, runs: 1, lastError: null, cause: null });
     }
   }
   return out;

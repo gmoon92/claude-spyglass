@@ -16,7 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../../test-support/ensure-dom';
-import { parseFriction, type SessionFriction } from '../../../lib/friction-api';
+import { FRICTION_CAUSE_KINDS, parseFriction, type SessionFriction } from '../../../lib/friction-api';
 import { FrictionBadges, FrictionBadgesView } from '../FrictionBadges';
 import { LANGS, loadLocale, under } from '../../../test-support/locales';
 
@@ -168,5 +168,78 @@ describe('같은 도구 연속 실패 묶음 합치기', () => {
     expect(html).toMatch(/repeat-runs-tip\(\{&quot;count&quot;:3\}\)/);
     // 묶음이 하나뿐인 Edit 에는 ×N 이 없다.
     expect(html.match(/detail-friction-runs/g)).toHaveLength(1);
+  });
+});
+
+describe('처방 카드', () => {
+  const K = 'session:session-detail.friction';
+  const LINE = 'ls: /Users/someone/secret: No such file or directory';
+  const withCause = (cause: unknown): SessionFriction => parseFriction({
+    ...RAW,
+    repeated_failures: [{ session_id: SID, tool_name: 'Bash', streak: 4, first_at: 1, last_at: 4, cause }],
+  }, SID) as SessionFriction;
+  const known = withCause({ kind: 'missing-path', count: 3, line: LINE });
+  let container: HTMLDivElement;
+  let root: Root;
+  const copied: string[] = [];
+  beforeEach(() => {
+    copied.length = 0;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s: string) => { copied.push(s); } } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => { act(() => root.unmount()); container.remove(); });
+  const open = (friction: SessionFriction, masked = false): void => {
+    act(() => root.render(<FrictionBadgesView friction={friction} masked={masked} onShowRequests={() => {}} />));
+    act(() => { container.querySelector<HTMLElement>('[data-friction="repeat"]')!.click(); });
+  };
+  const copy = async (): Promise<void> => {
+    await act(async () => { container.querySelector<HTMLButtonElement>('.detail-friction-copy button')!.click(); });
+  };
+
+  it('까닭을 알면 무슨 일·흔한 원인·할 일 세 줄과 근거 오류를 보인다', () => {
+    open(known);
+    expect([...container.querySelectorAll('.detail-friction-remedy dd')].map((d) => d.textContent)).toEqual([
+      `${K}.remedy.missing-path.what({"streak":4,"count":3})`,
+      `${K}.remedy.missing-path.why({"streak":4,"count":3})`,
+      `${K}.remedy.missing-path.todo({"streak":4,"count":3})`,
+    ]);
+    expect(container.querySelector('.detail-friction-error')?.textContent).toContain(LINE);
+  });
+
+  it('까닭을 모르거나 화면이 모르는 유형이면 처방 없이 마지막 오류만 보인다', () => {
+    for (const cause of [null, undefined, { kind: 'brand-new', count: 3, line: LINE }]) {
+      open(withCause(cause));
+      expect(container.querySelector('.detail-friction-remedy')).toBeNull();
+      expect(container.querySelector('.detail-friction-error')?.textContent).toContain(`${K}.last-error`);
+      act(() => root.render(null));
+    }
+  });
+
+  it('[메시지 복사]는 부탁하는 글과 근거 오류를 함께 복사하고 결과를 알린다', async () => {
+    open(known);
+    await copy();
+    expect(copied).toHaveLength(1);
+    expect(copied[0]).toContain(`${K}.remedy.missing-path.ask`);
+    expect(copied[0]).toContain(LINE);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(`${K}.remedy.copied`);
+  });
+
+  it('가리기가 켜지면 화면과 복사한 글 모두에 오류 원문이 없다', async () => {
+    open(known, true);
+    await copy();
+    expect(container.innerHTML).not.toContain('someone');
+    expect(copied[0]).toContain(`${K}.remedy.missing-path.ask`);
+    expect(copied[0]).not.toContain('someone');
+  });
+
+  it.each(LANGS)('까닭마다 문구가 다 있다 — %s', (lang) => {
+    const f = under(loadLocale(lang, 'session'), 'session-detail.friction.remedy');
+    for (const kind of FRICTION_CAUSE_KINDS) {
+      for (const part of ['label', 'why', 'todo']) expect(f[`${kind}.${part}`], `${kind}.${part}`).toBeTruthy();
+      expect(f[`${kind}.what`]).toMatch(/\{\{streak\}\}[\s\S]*\{\{count\}\}|\{\{count\}\}[\s\S]*\{\{streak\}\}/);
+      expect(f[`${kind}.ask`]).toContain('{{count}}');
+    }
   });
 });
