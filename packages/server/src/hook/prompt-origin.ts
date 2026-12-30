@@ -80,24 +80,31 @@ function isPeerMessage(text: string): boolean {
   return end < 0 || text.slice(end + close.length).trim() === '';
 }
 
-/** 이보다 짧은 예약 글(「계속」 따위)은 사람도 똑같이 치므로 프록시의 예약 표시까지 있어야 예약으로 본다. 공백을 뺀 글자 수. */
+/** 이보다 짧은 글(「계속」 따위)은 사람도 똑같이 친다. 공백을 뺀 글자 수. */
 const SCHEDULED_MIN_CHARS = 60;
 /** 저장된 미리보기(preview.ts)와 같은 길이만 견준다 — 새 행과 지난 행의 판정이 같아진다. */
 const SCHEDULED_COMPARE_CHARS = 2000;
 
 const scheduleKey = (text: string): string => text.slice(0, SCHEDULED_COMPARE_CHARS).replace(/\s+/g, '');
 
-/** 같은 세션이나 같은 프로젝트에서 먼저 등록한 예약 글과 같은가. */
+/**
+ * 같은 세션이나 같은 프로젝트에서 등록한 예약 글과 같은가. 글만 같아서는 모자라고, 글이 길다 · 먼저 등록됐다 · 프록시의 예약 표시가
+ * 있다 가운데 둘이 맞아야 한다. 실행된 턴이 같은 글을 다시 등록하므로, 첫 등록이 기록에 없으면 등록이 실행보다 늦게 보인다.
+ */
 export function matchesScheduledText(
   p: { text: string; at: number; session_id: string; project: string | null; cronMarked: () => boolean },
   registered: readonly ScheduledText[],
 ): boolean {
   const key = scheduleKey(p.text);
-  const found = registered.some((s) =>
-    s.at < p.at && p.at - s.at <= SCHEDULE_LOOKBACK_MS
+  const same = registered.filter((s) =>
+    Math.abs(p.at - s.at) <= SCHEDULE_LOOKBACK_MS
     && (s.session_id === p.session_id || (s.project !== null && s.project === p.project))
     && scheduleKey(s.text) === key);
-  return found && (key.length >= SCHEDULED_MIN_CHARS || p.cronMarked());
+  if (same.length === 0) return false;
+  const long = key.length >= SCHEDULED_MIN_CHARS;
+  const before = same.some((s) => s.at < p.at);
+  if (long && before) return true;
+  return (long || before) && p.cronMarked();
 }
 
 /** 앞쪽에 붙은 <system-reminder>…</system-reminder> 블록(여러 개 가능)을 걷어 낸다. */

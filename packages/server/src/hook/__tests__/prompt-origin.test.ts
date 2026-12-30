@@ -176,6 +176,12 @@ describe('scanPromptInstructions — 097 이전 사람 행', () => {
     put('html', 4, '<section from="a">붙여 넣은 화면</section>');
     put('short', 5, SHORT);
     put('short-marked', 6, SHORT);
+    register('c3', 's', T0 + MIN, `다시 등록 ${LONG}`);
+    register('c4', 's', T0 + MIN, '나중');
+    put('later', 7, `다시 등록 ${LONG}`);
+    put('later-marked', 8, `다시 등록 ${LONG}`);
+    put('later-short-marked', 9, '나중');
+    for (const turn of ['s-T8', 's-T9']) apiRequest(`px-${turn}`, 's', turn, 'claude-cli/2.1.0 (external, cli, workload/cron)');
     apiRequest('px5', 's', 's-T5', 'claude-cli/2.1.0 (external, cli)');
     apiRequest('px6', 's', 's-T6', 'claude-cli/2.1.0 (external, cli, workload/cron)');
     db.instance.query(`INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, excerpt, computed_at)
@@ -183,14 +189,15 @@ describe('scanPromptInstructions — 097 이전 사람 행', () => {
     const expected = {
       peer: ['auto', 'peer'], cron: ['auto', 'scheduled'], typed: ['human', null], html: ['human', null],
       short: ['human', null], 'short-marked': ['auto', 'scheduled'],
+      later: ['human', null], 'later-marked': ['auto', 'scheduled'], 'later-short-marked': ['human', null],
     };
     const all = () => Object.fromEntries(Object.keys(expected).map((id) => [id, stored(id)]));
 
     const scan = scanPromptInstructions(db.instance, null);
     let steps = 1;
     while (!scan.step(2)) steps++;
-    expect(steps).toBe(4);
-    expect(scan.updated).toEqual({ peer: 1, scheduled: 2 });
+    expect(steps).toBe(5);
+    expect(scan.updated).toEqual({ peer: 1, scheduled: 3 });
     expect(all()).toEqual(expected as never);
     expect(db.instance.query('SELECT COUNT(*) n FROM turn_hit_summary').get()).toEqual({ n: 1 });
 

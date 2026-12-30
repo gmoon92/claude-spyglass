@@ -2,7 +2,7 @@
  * hook 모듈 — 들어온 프롬프트가 예약해 둔 글의 실행인지 DB 기록으로 확인한다.
  *
  * 훅 payload 에는 예약 실행 표시가 없다. 등록 기록(CronCreate·ScheduleWakeup)과 같은 글인지 보고(규칙은 prompt-origin.ts
- * matchesScheduledText), 짧은 글은 프록시 요청의 예약 표시까지 있을 때만 예약으로 본다.
+ * matchesScheduledText), 짧은 글이나 등록이 늦게 보이는 글은 프록시 요청의 예약 표시까지 있을 때만 예약으로 본다.
  * 프록시를 거치지 않는 세션에는 그 표시가 없어 짧은 예약 글은 사람으로 남는다.
  *
  * 호출 흐름: handlers/user-prompt-submit(새 행) · prompt-origin-backfill(지난 행) · proxy/handler/persist(표시가 도착한 턴)
@@ -23,7 +23,7 @@ export function turnHasCronMark(db: Database, sessionId: string, turnId: string 
   ).get(sessionId, turnId) !== null;
 }
 
-/** 새 프롬프트 — 아직 API 요청이 없어 짧은 글은 여기서 정하지 않는다(confirmScheduledTurn 이 정한다). */
+/** 새 프롬프트 — 아직 API 요청이 없어 표시가 필요한 글은 여기서 정하지 않는다(confirmScheduledTurn 이 정한다). */
 export function isScheduledPrompt(db: Database, p: { text: string; at: number; session_id: string; project: string | null }): boolean {
   return matchesScheduledText({ ...p, cronMarked: () => false }, listScheduledTexts(db, p.at - SCHEDULE_LOOKBACK_MS, p.at));
 }
@@ -41,7 +41,7 @@ export function confirmScheduledTurn(db: Database, sessionId: string, turnId: st
   if (text === null) return;
   const scheduled = matchesScheduledText(
     { text, at: row.timestamp, session_id: sessionId, project: row.project, cronMarked: () => true },
-    listScheduledTexts(db, row.timestamp - SCHEDULE_LOOKBACK_MS, row.timestamp),
+    listScheduledTexts(db, row.timestamp - SCHEDULE_LOOKBACK_MS, row.timestamp + SCHEDULE_LOOKBACK_MS),
   );
   if (scheduled) db.query(`UPDATE requests SET prompt_origin = 'auto', prompt_instruction = 'scheduled' WHERE id = ?`).run(row.id);
 }
