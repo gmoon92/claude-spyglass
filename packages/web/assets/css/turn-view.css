@@ -476,16 +476,8 @@
   overflow-y: auto;
   overflow-anchor: none; /* 읽던 행은 lib/reading-place 가 지킨다. 다른 목록도 같다. */
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 .log-table-wrap:has(.request-row-skeleton) { overflow-y: hidden; }
-.log-table-wrap::-webkit-scrollbar { width: 8px; }
-.log-table-wrap::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: var(--radius-sm);
-}
-.log-table-wrap::-webkit-scrollbar-track { background: transparent; }
 
 /* row-highlight-flash 의 시각 SSoT 는 본 파일 하단(L990+) 의 통합 정의를 참조.
  * (legacy 1.4s 정의는 강화된 2.0s 정의로 흡수되어 제거됨 — 2026-05-20.) */
@@ -722,11 +714,6 @@
   overflow-y: auto;
 }
 
-.turn-system-reminder-popover-body::-webkit-scrollbar { width: 8px; }
-.turn-system-reminder-popover-body::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: var(--radius-sm);
-}
 
 .turn-system-reminder-item {
   margin: 0;
@@ -922,8 +909,6 @@
   overflow-y: auto;
   overflow-anchor: none;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 .turn-list .turn {
   display: grid;

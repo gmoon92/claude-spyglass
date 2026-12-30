@@ -74,16 +74,18 @@ describe('FilterBar — 그룹/버튼 DOM 계약', () => {
 
   it('title 이 있는 항목만 title 속성(all 은 없음)', () => {
     const html = renderToStaticMarkup(<FilterBar dataAttr="filter" active="all" />);
-    expect(html).toContain('title="ui:filter-bar.prompt-title"');
+    expect(html).toContain('data-tip="ui:filter-bar.prompt-title"');
+    // 풍선은 화면에만 뜬다 — 화면 읽기 도구는 같은 글을 aria-description 으로 읽는다.
+    expect(html).toContain('aria-description="ui:filter-bar.prompt-title"');
     // all 은 hasTitle=false → title 속성 자체가 없음
-    expect(html).not.toContain('title="ui:filter-bar.all-title"');
+    expect(html).not.toContain('ui:filter-bar.all-title');
   });
 
   it('key 의 언더스코어는 하이픈 세그먼트로 i18n 키 해석(tool_call→tool-call)', () => {
     const html = renderToStaticMarkup(<FilterBar dataAttr="filter" active="all" />);
     // 버튼 라벨/타이틀 키가 하이픈으로 정규화되는지(원본 filter-bar.js 매핑 1:1).
     expect(html).toContain('>ui:filter-bar.tool-call<');
-    expect(html).toContain('title="ui:filter-bar.tool-call-title"');
+    expect(html).toContain('data-tip="ui:filter-bar.tool-call-title"');
   });
 });
 

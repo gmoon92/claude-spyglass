@@ -20,6 +20,7 @@ import { PATH_TOKEN, type CaseExcluded, type DocCases, type JudgedCase, type Pen
 import { sessionTurnPath } from '../../../app/browse-route';
 import { fmtDayTime } from '../../../lib/formatters';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
+import { copyTarget } from '../../../lib/copy-target';
 import { PrivacyGuard } from '../../../components/PrivacyGuard';
 import { ShellIcon, type ShellIconName } from '../../../app/shell/ShellIcon';
 import { BroadRuleTag, DH_MASK_CLASS } from '../parts';
@@ -55,6 +56,7 @@ export interface JudgeCardProps {
 
 export function JudgeCard({ docName, cases, judge, undo, done, failed, busy = false, onCopyDescRequest, onOpenLog }: JudgeCardProps): ReactElement | null {
   const { t } = useTranslation();
+  const masked = usePrivacyAlias().masked;
   const [cursor, setCursor] = useState(0);
   const pending = cases.pending;
   // 대기 목록이 줄면(판정 → 다시 읽기) 같은 자리의 다음 사례를 보인다.
@@ -152,12 +154,12 @@ export function JudgeCard({ docName, cases, judge, undo, done, failed, busy = fa
     <section className="dhd-sec" id="dhd-judge" data-dh51="judge" data-state="card">
       {head(aside)}
       {doneLine}{failLine}
-      <article className="dhd-card" data-turn={c.turn_id}>
+      <article className="dhd-card" data-turn={c.turn_id} {...copyTarget({ id: c.turn_id }, masked)}>
         <p className="dhd-q"><Question name={docName} broad={c.source === 'broad-rule'} /></p>
         <p className="dhd-excerpt"><Excerpt c={c} /></p>
         <div className="dhd-turn-meta">
           <span className="data-num">{fmtDayTime(c.at)}</span>
-          <span className={DH_MASK_CLASS}><PrivacyGuard kind="session">{c.session_id.slice(0, 8)}</PrivacyGuard></span>
+          <span className={DH_MASK_CLASS} {...copyTarget({ id: c.session_id }, masked)}><PrivacyGuard kind="session">{c.session_id.slice(0, 8)}</PrivacyGuard></span>
         </div>
         <div className="dhd-answers" role="group" aria-label={t('ui:docs-health.judge.card.answers')}>
           {VERDICTS.map(({ v, icon }) => (
@@ -289,6 +291,7 @@ export function JudgedLog({ cases, judge, open, onToggle }: {
   onToggle: (open: boolean) => void;
 }): ReactElement | null {
   const { t } = useTranslation();
+  const masked = usePrivacyAlias().masked;
   const [editing, setEditing] = useState<string | null>(null);
   if (!cases.auto_invocable || cases.judged.length === 0) return null;
   return (
@@ -297,7 +300,7 @@ export function JudgedLog({ cases, judge, open, onToggle }: {
         <summary><ShellIcon name="chevron-down" className="dhd-icon" /> {t('ui:docs-health.judge.log.title', { count: cases.judged.length })}</summary>
         <ol className="dhd-turns">
           {cases.judged.map((j) => (
-            <li key={j.turn_id} data-turn={j.turn_id}>
+            <li key={j.turn_id} data-turn={j.turn_id} {...copyTarget({ id: j.turn_id }, masked)}>
               <div className="dhd-turn dhd-log-row">
                 <span className="dhd-turn-cmd"><Excerpt c={j} /></span>
                 <span className="dhd-turn-meta">

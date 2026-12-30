@@ -32,6 +32,8 @@ import { useTranslation } from 'react-i18next';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { Skeleton } from '../../components/Skeleton';
 import { useBeforePaint } from '../../hooks/use-before-paint';
+import { startResizeDrag } from '../../lib/drag-resize';
+import { scrollBehavior } from '../../lib/reduced-motion';
 import { ToolIcon } from '../../components/render/badges';
 import { Chip, type ChipTone } from '../../components/design-system/chips/Chip';
 import {
@@ -681,7 +683,7 @@ function InspectorPanel({
           <span className="chat-inspector-label">{insp ? insp.title : loading ? <Skeleton width={120} /> : t('ui:llm-input.chat.inspector-empty')}</span>
           {/* 메타 칸(종류, n번째 메시지, 크기) — 가운데점 대신 칸 나눔, 넘치면 말줄임. 토글 자리는 침범하지 않는다(5.0.0 S7). */}
           {insp ? (
-            <span className="chat-inspector-meta" title={insp.meta.join(', ')}>
+            <span className="chat-inspector-meta" data-tip={insp.meta.join(', ')}>
               {insp.meta.map((part, i) => (
                 <span key={i} className="chat-inspector-meta-part">{part}</span>
               ))}
@@ -769,7 +771,7 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
   const scrollToLatest = (smooth: boolean): void => {
     const el = timelineRef.current;
     if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? scrollBehavior() : 'auto' });
   };
   // 세션(대화 정체성) 변경 = 신선한 진입 → 최신 점프 재예약. messages 는 같은 참조 유지라 renderItems effect
   // 는 이 프레임에 발화하지 않고, 새 세션 payload 가 도착해 renderItems 가 바뀌는 프레임에서 점프가 일어난다.
@@ -837,24 +839,23 @@ export function ChatRoom(props: ChatRoomProps): ReactElement {
       /* noop */
     }
   }, [leftPct]);
+  const cancelResizeRef = useRef<(() => void) | null>(null);
   const onResizeStart = (e: ReactPointerEvent): void => {
     e.preventDefault();
     const shell = shellRef.current;
     if (!shell) return;
     const rect = shell.getBoundingClientRect();
-    const move = (ev: PointerEvent): void => {
-      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
-      setLeftPct(Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, pct)));
-    };
-    const up = (): void => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      document.body.style.cursor = '';
-    };
-    document.body.style.cursor = 'col-resize';
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
+    cancelResizeRef.current?.();
+    cancelResizeRef.current = startResizeDrag({
+      cursor: 'col-resize',
+      events: 'pointer',
+      onMove: (ev) => {
+        const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+        setLeftPct(Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, pct)));
+      },
+    });
   };
+  useEffect(() => () => cancelResizeRef.current?.(), []);
 
   // 새 턴으로 끝에 붙은 아이템만 chat-reveal(페이드+슬라이드)로 등장한다 — "지금 작성된 글"을 모션으로 구분.
   // 대화를 열 때 있던 아이템은 바로 보인다. 전부 투명에서 나타나면 열 때마다 화면이 깜빡인다.

@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import type { DocsFlow, FlowDocRef, FlowEdge, FlowEvidence, FlowRel } from '../../../lib/docs-health-flow-api';
 import { PrivacyGuard } from '../../../components/PrivacyGuard';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
+import { copyTarget } from '../../../lib/copy-target';
 import { sessionTurnPath } from '../../../app/browse-route';
 import { fmtDayTime } from '../../../lib/formatters';
 import { ShellIcon, type ShellIconName } from '../../../app/shell/ShellIcon';
@@ -147,6 +148,8 @@ function Graph({ lines, center, compact, selectedKey, onSelect, onRecenter }: Gr
         tabIndex={0}
         role="button"
         aria-label={`${l.other.name} ${t(REL_KEYS[l.edge.rel])} ${l.edge.turns}`}
+        data-tip={tip}
+        aria-description={tip}
         onClick={() => onSelect(selectedKey === l.edge.key ? null : l.edge.key)}
         onDoubleClick={() => onRecenter(l.other)}
         onKeyDown={(ev) => {
@@ -156,7 +159,6 @@ function Graph({ lines, center, compact, selectedKey, onSelect, onRecenter }: Gr
           else onSelect(selectedKey === l.edge.key ? null : l.edge.key);
         }}
       >
-        <title>{tip}</title>
         <rect x={x} y={y} width={w} height={nh} rx={4} />
         <ShellIcon name={kindIcon(l.other.kind)} className="kd" x={x + 8} y={y + 8} size={12} />
         <text className="nm" x={x + 26} y={y + 18}>{trim(l.other.name, l.edge.manual > 0 ? chars - 8 : chars)}</text>
@@ -174,8 +176,7 @@ function Graph({ lines, center, compact, selectedKey, onSelect, onRecenter }: Gr
       ? `M${end[0] - a * 0.6},${end[1] - a} L${end[0]},${end[1]} L${end[0] + a * 0.6},${end[1] - a} z`
       : `M${end[0] - a},${end[1] - a * 0.6} L${end[0]},${end[1]} L${end[0] - a},${end[1] + a * 0.6} z`;
     return (
-      <g key={`e-${l.edge.key}`} className={`fl-edge ${l.edge.rel}${selectedKey === l.edge.key ? ' is-path' : ''}`} onClick={() => onSelect(selectedKey === l.edge.key ? null : l.edge.key)}>
-        <title>{`${l.edge.from.name} ${t(REL_KEYS[l.edge.rel])} ${l.edge.to.name} ${l.edge.turns}`}</title>
+      <g key={`e-${l.edge.key}`} className={`fl-edge ${l.edge.rel}${selectedKey === l.edge.key ? ' is-path' : ''}`} data-tip={`${l.edge.from.name} ${t(REL_KEYS[l.edge.rel])} ${l.edge.to.name} ${l.edge.turns}`} onClick={() => onSelect(selectedKey === l.edge.key ? null : l.edge.key)}>
         <path className="hit" d={d} />
         <path className="ln" d={d} strokeWidth={w} strokeDasharray={dash} />
         {head ? <path className="fl-head" d={head} /> : null}
@@ -311,7 +312,7 @@ function EvidenceList({ edge, other, compact, evidence, onClose, onRecenter, onM
       {data ? (
         <ol className={`fl-turns${compact ? ' compact' : ''}`}>
           {data.turns.map((r) => (
-            <li key={`${r.session_id}-${r.turn_id}-${r.kind}`}>
+            <li key={`${r.session_id}-${r.turn_id}-${r.kind}`} {...copyTarget({ id: r.turn_id }, pa.masked)}>
               <Link to={sessionTurnPath(r.session_id, r.turn_id)} data-tip={t('ui:docs-health.detail.evidence.open-tip')}>
                 <span className="fl-turn-meta">
                   <span className="data-num">{fmtDayTime(r.at)}</span>
@@ -323,7 +324,7 @@ function EvidenceList({ edge, other, compact, evidence, onClose, onRecenter, onM
                   {r.excerpt ? <PrivacyGuard kind="input">{r.excerpt}</PrivacyGuard> : <span className="faint">{t('ui:docs-health.flow.excerpt-none')}</span>}
                 </span>
                 <span className="fl-turn-what">{t(WHAT_KEYS[r.kind], { a: edge.from.name, b: edge.to.name })}</span>
-                <span className="fl-turn-go data-num" title={r.session_id}>{r.session_id.slice(0, 8)}<ShellIcon name="chevron-right" /></span>
+                <span className="fl-turn-go data-num" data-tip={r.session_id} aria-description={pa.masked ? undefined : r.session_id} {...copyTarget({ id: r.session_id }, pa.masked)}>{r.session_id.slice(0, 8)}<ShellIcon name="chevron-right" /></span>
               </Link>
             </li>
           ))}

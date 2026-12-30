@@ -84,6 +84,8 @@ describe('DocsFlowView — 2차 그래프', () => {
     expect(html).toContain('fl-node center');
     expect(html).toContain('>Explore<');
     expect(html).toContain('ui:docs-health.flow.manual-mark');
+    // 이름(aria-label)에 없는 「두 번 누르면 가운데로」를 화면 읽기 도구도 읽는다.
+    expect(html).toMatch(/<g class="fl-node [^>]*aria-description="ui:docs-health\.flow\.node-tip/);
   });
 
   it('범례는 네 종류, 가운데 문서에 없는 종류는 없음 표시', () => {
@@ -132,6 +134,7 @@ describe('DocsFlowView — 3차 근거 턴', () => {
     expect(html).toContain('ui:docs-health.flow.excerpt-none');
     expect(html).toContain('ui:docs-health.flow.ev-count');
     expect(html).toContain('ui:docs-health.flow.ev-more');
+    expect(html).toMatch(/class="fl-turn-go data-num"[^>]*aria-description="a1c3e9ff-0000"/);
   });
 
   it('선을 안 골랐으면 안내 한 줄', () => {

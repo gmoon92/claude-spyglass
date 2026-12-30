@@ -13,9 +13,10 @@ import { ShellIcon } from '../../app/shell/ShellIcon';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { LoadFailed } from '../../components/LoadFailed';
 import { Skeleton, SkeletonText } from '../../components/Skeleton';
-import { rateRatio, useDocsHealth, type DocHealthRow } from '../../lib/docs-health-api';
+import { docPathOf, rateRatio, useDocsHealth, type DocHealthRow } from '../../lib/docs-health-api';
 import { fmtToken } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import { splitUnit } from '../dashboard/UsageInsights';
 import { docDetailPath } from '../docs-health/doc-detail-model';
 import { DocKindTag, RatioText } from '../docs-health/parts';
@@ -48,6 +49,7 @@ function DocCard({ title, tip, countLabel, docs, count, failed, onRetry, none }:
   failed: boolean; onRetry: () => void; none: string;
 }): ReactElement {
   const { t } = useTranslation();
+  const { masked } = usePrivacyAlias();
   let body: ReactElement;
   if (failed) body = <p className="home-card-empty"><LoadFailed onRetry={onRetry} /></p>;
   else if (!docs) {
@@ -61,7 +63,7 @@ function DocCard({ title, tip, countLabel, docs, count, failed, onRetry, none }:
     body = (
       <ul className="weekly-doc-list">
         {docs.map((d) => (
-          <li key={d.id}>
+          <li key={d.id} {...copyTarget({ path: docPathOf(d) }, masked)}>
             <Link className="weekly-doc" to={docDetailPath(d.id)}>
               <span className="weekly-doc-name"><DocKindTag kind={d.kind} iconOnly /><span>{d.name}</span></span>
               <b className="data-num">{count(d)}</b>

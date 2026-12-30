@@ -58,6 +58,9 @@
       }
       var html = document.documentElement;
 
+      // (0) 맥 앱 안인지 — app-feel.css 의 앱 전용 규칙이 첫 그림부터 걸리게 한다.
+      if (window.electronAPI) html.setAttribute('data-desktop-app', '');
+
       // (1) 왼쪽 패널 너비 — 세션 화면과 문서 건강이 함께 쓴다(use-panel-resize)
       var w = readNum('spyglass:sessions-list-width');
       if (Number.isFinite(w) && w >= 144 && w <= 480) {

@@ -17,6 +17,7 @@ import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmt, fmtToken } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import { formatErrorRate, formatP95 } from '../../components/TimelineMeta';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { computeHitRateView, hasCacheRecords, type CacheStats } from './cache-stats';
@@ -143,7 +144,7 @@ export function HomeDetail({
                 const row = byId.get(r.sessionId);
                 const title = titleOf(row, auto) ?? r.sessionId.slice(0, 8);
                 return (
-                  <li key={r.id}>
+                  <li key={r.id} {...copyTarget({ id: r.id }, pa.masked)}>
                     <button type="button" data-top-request={r.id} onClick={() => onOpenSession(r.sessionId)}>
                       <b className="data-num">{fmtToken(r.tokens)}</b>
                       <span className="home-top-req-tool">{r.toolName ?? r.type ?? '—'}</span>

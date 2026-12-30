@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { sessionPath, sessionTurnPath } from '../../app/browse-route';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import { useSSEStore } from '../../stores/sse-store';
 import { sessionTitleOf, type SessionTitle } from '../session-detail/session-title';
 import type { BlockedRun } from './blocked-runs';
@@ -77,8 +78,9 @@ function WhereText({ run }: { run: BlockedRun }): ReactElement {
 /** children — 글 아래에 덧붙일 것(주간 요약의 까닭과 할 일). */
 export function BlockedRow({ run, children }: { run: BlockedRun; children?: ReactNode }): ReactElement {
   const { t } = useTranslation();
+  const { masked } = usePrivacyAlias();
   return (
-    <li className="blocked-row">
+    <li className="blocked-row" {...copyTarget({ id: run.sessionId }, masked)}>
       <div className="blocked-row-text">
         <span className="blocked-row-what">
           <b>{t(`${K}.blocked-row`, { tool: run.tool, count: run.streak })}</b>

@@ -17,6 +17,7 @@
  */
 import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import { useTranslation } from 'react-i18next';
 import { fmtToken } from '../../lib/formatters';
 import { USAGE_METHOD } from './usage-method';
@@ -90,7 +91,7 @@ export function UsageTopList({ top, sessions, onOpenSession, titlesLoading = fal
         const title = titleOf(row, t('ui:detail-view.auto-only-title')) ?? s.sessionId.slice(0, 8);
         const project = row?.project_name ?? s.projectName;
         return (
-          <li key={s.sessionId}>
+          <li key={s.sessionId} {...copyTarget({ id: s.sessionId }, pa.masked)}>
             <button
               type="button"
               className="usage-top-row"

@@ -18,6 +18,7 @@
 import { useEffect, useId, useRef, type ReactElement } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { usePrivacyMask } from '../../lib/privacy-mask';
+import { copyTarget } from '../../lib/copy-target';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import type { HookPreviewData, ProxyPreviewData } from './types';
 import { useReturnFocus } from '../../lib/use-return-focus';
@@ -153,7 +154,7 @@ function HookFolds({ t, data, masked }: { t: T; data: HookPreviewData; masked: b
       </details>
       <details className="fold hook-preview-diff">
         <summary><ShellIcon name="chevron-right" />{t(`${F}.raw`)}</summary>
-        <p className="fix-path data-num">{masked ? t(`${F}.path-masked`) : CLAUDE_SETTINGS_PATH}</p>
+        <p className="fix-path data-num" {...copyTarget({ path: CLAUDE_SETTINGS_PATH }, masked)}>{masked ? t(`${F}.path-masked`) : CLAUDE_SETTINGS_PATH}</p>
         <pre>{diffText(data)}</pre>
       </details>
     </>
@@ -170,7 +171,7 @@ function ProxyFolds({ t, data, masked }: { t: T; data: ProxyPreviewData; masked:
       </details>
       <details className="fold hook-preview-diff">
         <summary><ShellIcon name="chevron-right" />{t(`${F}.raw`)}</summary>
-        <p className="fix-path data-num">{masked ? t(`${F}.path-masked`) : data.profilePath}</p>
+        <p className="fix-path data-num" {...copyTarget({ path: data.profilePath }, masked)}>{masked ? t(`${F}.path-masked`) : data.profilePath}</p>
         <pre>{proxyDiffText(data)}</pre>
       </details>
     </>

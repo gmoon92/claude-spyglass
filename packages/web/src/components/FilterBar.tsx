@@ -91,6 +91,7 @@ export function FilterBar({ dataAttr, active, onChange }: FilterBarProps) {
             const isActive = item.key === active;
             // 원본 클래스 합성(:53): ds-filter-btn type-filter-btn type-filter-{key}[ active].
             const cls = `ds-filter-btn type-filter-btn type-filter-${item.key}${isActive ? ' active' : ''}`;
+            const tip = item.hasTitle ? t(`ui:filter-bar.${i18nKeySeg(item.key)}-title`) : undefined;
             return (
               <button
                 key={item.key}
@@ -99,7 +100,8 @@ export function FilterBar({ dataAttr, active, onChange }: FilterBarProps) {
                 aria-pressed={isActive ? 'true' : 'false'}
                 data-strength="soft"
                 {...{ [`data-${dataAttr}`]: item.key }}
-                {...(item.hasTitle ? { title: t(`ui:filter-bar.${i18nKeySeg(item.key)}-title`) } : {})}
+                data-tip={tip}
+                aria-description={tip}
                 onClick={() => onChange?.(item.key)}
               >
                 {t(`ui:filter-bar.${i18nKeySeg(item.key)}`)}

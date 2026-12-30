@@ -9,7 +9,9 @@
  */
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CleanupCandidate, DocsHealth } from '../../lib/docs-health-api';
+import { docPathOf, type CleanupCandidate, type DocsHealth } from '../../lib/docs-health-api';
+import { copyTarget } from '../../lib/copy-target';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { DocKindTag } from './parts';
 import { SkText } from './SkText';
 import { Chevron } from '../../components/design-system/icons';
@@ -41,11 +43,16 @@ const ACTION_KEY: Record<CleanupCandidate['reason'], string> = {
 
 export function DocsHealthCleanup({ data, copy = clipboardCopy }: Props): ReactElement | null {
   const { t } = useTranslation();
+  const { masked } = usePrivacyAlias();
   const [copied, setCopied] = useState(false);
   // 읽는 동안에도 머리는 같은 요소다 — 수 자리만 비워 둔다.
   const waiting = !data;
   if (data && !data.overview) return null;
   const list = data?.overview?.cleanup ?? [];
+  const pathOf = (id: number | null): string | null => {
+    const doc = id === null ? undefined : data?.overview?.docs.find((d) => d.id === id);
+    return doc ? docPathOf(doc) : null;
+  };
   const onCopy = async () => {
     const text = list.map((c) => `${c.name}\t${c.kind}\t${t(WHY_KEY[c.reason])}\t${t(ACTION_KEY[c.reason])}`).join('\n');
     setCopied(await copy(text));
@@ -71,7 +78,7 @@ export function DocsHealthCleanup({ data, copy = clipboardCopy }: Props): ReactE
               <span role="columnheader">{t('ui:docs-health.cleanup.col-action')}</span>
             </div>
             {list.map((c) => (
-              <div className="dh-row dh-cleanup-row" role="row" key={`${c.reason}:${c.kind}:${c.name}`} data-doc={c.name}>
+              <div className="dh-row dh-cleanup-row" role="row" key={`${c.reason}:${c.kind}:${c.name}`} data-doc={c.name} {...copyTarget({ path: pathOf(c.id) }, masked)}>
                 <span role="cell" className="dh-doc-name">{c.name}</span>
                 <span role="cell"><DocKindTag kind={c.reason === 'ghost' ? 'ghost' : c.kind} /></span>
                 <span role="cell" className="dh-faint">{t(WHY_KEY[c.reason])}</span>

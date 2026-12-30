@@ -68,6 +68,7 @@ describe('DateRangeDropdown — DOM 계약(셀렉터/aria 보존)', () => {
     );
     // from/to 1·2ms → 둘 다 1970-01-01 (ISO slice, locale 무관 순수 포맷).
     expect(html).toContain('1970-01-01 ~ 1970-01-01');
+    expect(html).not.toContain('aria-description');
     expect(html).not.toContain('aria-selected="true"');
   });
 
@@ -86,6 +87,8 @@ describe('DateRangeDropdown — DOM 계약(셀렉터/aria 보존)', () => {
       <DateRangeDropdown activeRange={{ type: 'preset', value: 'today' }} />
     );
     expect(html).toContain('ui:main.date-filter.today.label');
+    expect(html).toContain('data-tip="ui:main.date-filter.today.title"');
+    expect(html).toContain('aria-description="ui:main.date-filter.today.title"');
   });
 });
 

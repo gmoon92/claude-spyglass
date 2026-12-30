@@ -114,6 +114,14 @@ describe('MetaDocsLayout — metadocs 프로젝트 클릭 = 카탈로그 스코�
     expect(projectQuery(metaDocsUrls[0])).toBeNull();
   });
 
+  it('찾기 신호가 오면 문서 표의 검색 칸으로 초점이 간다(⌘F)', async () => {
+    await mountLayout();
+    const input = container.querySelector('.meta-docs-search-wrap input');
+    expect(document.activeElement).not.toBe(input);
+    act(() => useAppStore.getState().requestSearchFocus());
+    expect(document.activeElement).toBe(input);
+  });
+
   it('좌측이 metadocs 분기 — 가상 __global__ 행 + meta 카운트 셀(세션/토큰 셀 아님)', async () => {
     await mountLayout();
     expect(container.querySelector('tr[data-project="__global__"]')).not.toBeNull();

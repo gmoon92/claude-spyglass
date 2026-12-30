@@ -382,6 +382,11 @@ function parseOverview(r: Obj): DocsOverview | 'absent' | 'invalid' {
   };
 }
 
+/** 문서 파일의 전체 경로 — 링크면 실제 파일, 모르면 처음 찾은 자리. */
+export function docPathOf(row: Pick<DocHealthRow, 'real_path' | 'locations'>): string | null {
+  return row.real_path ?? row.locations.find((l) => l.file_path)?.file_path ?? null;
+}
+
 /** 응답 data → DocsHealth. 모양이 틀리면 null(읽지 못함). */
 export function parseDocsHealth(raw: unknown): DocsHealth | null {
   if (!isObj(raw)) return null;

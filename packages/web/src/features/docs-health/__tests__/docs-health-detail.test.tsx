@@ -106,7 +106,8 @@ describe('DocsHealthDetail — 시안 대조(디자이너 3 #5·#15)', () => {
   };
 
   it('#5 머리·저장소 범위·규칙 출처의 홈 경로를 ~/ 로 줄인다(사용자 이름을 보이지 않는다)', () => {
-    const h = html(homeData(), 11);
+    // data-copy-path 는 앱의 「경로 복사」가 읽는 전체 경로라 화면에 보이지 않는다.
+    const h = html(homeData(), 11).replace(/ data-copy-path="[^"]*"/g, '');
     expect(h).not.toContain('alice');
     expect(h).toContain('~/hub/.claude/skills/push/SKILL.md');
     expect(h).toContain('~/hub/CLAUDE.md');
@@ -115,7 +116,7 @@ describe('DocsHealthDetail — 시안 대조(디자이너 3 #5·#15)', () => {
 
   it('#15 근거 턴 날짜는 월·일·시:분(초 없음)', () => {
     const h = html(data(), 11);
-    const turn = /<li data-dhd-turn="true">([\s\S]*?)<\/li>/.exec(h)?.[1] ?? '';
+    const turn = /<li data-dhd-turn="true"[^>]*>([\s\S]*?)<\/li>/.exec(h)?.[1] ?? '';
     expect(turn).not.toMatch(/\d{1,2}:\d{2}:\d{2}/);
     expect(turn).toMatch(/\d{1,2}:\d{2}/);
   });

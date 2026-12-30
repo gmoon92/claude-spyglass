@@ -261,8 +261,6 @@
   height: 150px;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 .blocked-card-body > .state-empty { box-sizing: border-box; min-height: 100%; }
 /* 실패 단추가 생겨도 머리 높이가 늘지 않게 자리를 미리 둔다. */

@@ -16,6 +16,7 @@ import { preloadable } from '../preloadable';
 import { SessionsLayout } from '../SessionsLayout';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { SettingsLayout } from '../SettingsLayout';
+import { useAppStore } from '../../stores/app-store';
 
 const realFetch = globalThis.fetch;
 const realEventSource = globalThis.EventSource;
@@ -56,6 +57,18 @@ describe('화면을 옮길 때', () => {
 
   it('첫 상태를 받기 전에는 한도 칸 자리에 스켈레톤이 있다', () => {
     expect(container.querySelector('.status-actions > .quota-chip .sk')).not.toBeNull();
+  });
+
+  it('⌘F 는 세션 화면과 문서 건강에서만 찾기로 이어진다', () => {
+    const signal = (): number => useAppStore.getState().searchFocusSignal;
+    const find = (): void => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true })); });
+    const reached = ['/docs', '/sessions', '/', '/settings', '/weekly'].filter((path) => {
+      act(() => go(path));
+      const before = signal();
+      find();
+      return signal() > before;
+    });
+    expect(reached).toEqual(['/docs', '/sessions']);
   });
 
   it('body 속성이 새 화면과 함께 바뀐다', () => {

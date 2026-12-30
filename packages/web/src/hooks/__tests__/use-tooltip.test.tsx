@@ -296,3 +296,19 @@ describe('TooltipLayer — 키보드 초점 툴팁은 그대로', () => {
   });
 });
 
+
+describe('TooltipLayer — 너비를 끄는 동안', () => {
+  it('지나가는 곳의 설명을 띄우지 않고, 놓으면 다시 띄운다', () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-tip', '지나가는 단추');
+    document.body.appendChild(trigger);
+    act(() => root.render(<TooltipLayer />));
+    const over = () => act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 10, clientY: 10 })); });
+    document.documentElement.setAttribute('data-drag-cursor', 'col-resize');
+    over();
+    expect(document.querySelector('.stat-tooltip')).toBeNull();
+    document.documentElement.removeAttribute('data-drag-cursor');
+    over();
+    expect(document.querySelector('.stat-tooltip')).not.toBeNull();
+  });
+});

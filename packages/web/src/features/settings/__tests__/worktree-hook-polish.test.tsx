@@ -127,7 +127,8 @@ describe('옛 워크트리 훅 정리 창 (C11)', () => {
     const btn = $('[data-undo="hooks"]')!;
     expect(btn.textContent).toBe(`${K}.retired-undo.button`);
     expect(note.dataset.undoNote).toBe(`${K}.retired-undo.button`);
-    expect(btn.getAttribute('title')).toBe(`${K}.retired-undo.title`);
+    expect(btn.getAttribute('data-tip')).toBe(`${K}.retired-undo.title`);
+    expect(btn.getAttribute('aria-description')).toBe(btn.getAttribute('data-tip'));
     await click('[data-undo="hooks"]');
     expect($('[data-undo-confirm="hooks"]')!.textContent).toContain(`${K}.retired-undo.confirm`);
   });

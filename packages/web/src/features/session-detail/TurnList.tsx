@@ -27,6 +27,8 @@ import { Link, useInRouterContext } from 'react-router-dom';
 import { ChatUser, Chevron, ErrorIcon, Warn } from '../../components/design-system/icons';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { fmtClock } from '../../lib/formatters';
+import { copyTarget } from '../../lib/copy-target';
+import { usePrivacyAlias } from '../../lib/privacy-alias';
 import type { TurnFailure, TurnFailures } from '../../lib/turn-failures-api';
 import type { SessionMiss } from '../../lib/session-misses-api';
 import { ROUTE_PATHS } from '../../app/app-mode-route';
@@ -138,19 +140,22 @@ interface TurnRowProps {
   missPending?: boolean;
   /** 속을 아직 그리지 않는다 — 빈 줄로 자리만 둔다(use-filled-turns). */
   later?: boolean;
+  /** 가리는 중 — 복사 속성을 붙이지 않는다. */
+  masked: boolean;
   onSelect?: (turnId: string) => void;
   onShowRequests?: () => void;
 }
 
 /** 턴 한 행. 속을 나중에 그리는 빈 줄이 수천 개일 수 있어 여기서는 훅을 부르지 않는다. */
 const TurnRow = memo(function TurnRow({ later = false, ...row }: TurnRowProps): ReactElement {
-  const { turn, isActive, onSelect } = row;
+  const { turn, isActive, masked, onSelect } = row;
   const select = onSelect ? () => onSelect(turn.turn_id) : undefined;
   if (later) return <li className="turn-later" data-turn={turn.turn_id} data-turn-state="inactive" aria-busy="true" style={{ height: laterHeight(turn) }} />;
   return (
     <li
       className={`turn${turnOriginOf(turn) === 'auto' ? ' turn--auto' : ''}${isActive ? ' is-selected' : ''}`}
       data-turn={turn.turn_id}
+      {...copyTarget({ id: turn.turn_id }, masked)}
       data-turn-state={isActive ? 'active' : 'inactive'}
     >
       <TurnNo turn={turn} isActive={isActive} select={select} />
@@ -253,6 +258,7 @@ export const TurnList = memo(function TurnList({
   /** 「오류 요청」 — 요청 탭으로 간다. 없으면 단추를 그리지 않는다. */
   onShowRequests?: () => void;
 }): ReactElement | null {
+  const { masked } = usePrivacyAlias();
   const sorted = useMemo(() => listedTurns(turns, humanOnly), [turns, humanOnly]);
   if (sorted.length === 0) return null;
   return (
@@ -271,6 +277,7 @@ export const TurnList = memo(function TurnList({
             misses={turnMisses}
             missPending={pending}
             later={later}
+            masked={masked}
             onSelect={onSelect}
             onShowRequests={onShowRequests}
           />

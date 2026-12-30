@@ -32,12 +32,12 @@ function stubRectHeight(el: Element, height: number): void {
 }
 
 function mouse(type: string, clientY: number): MouseEvent {
-  return new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+  return new MouseEvent(type, { bubbles: true, cancelable: true, buttons: type === 'mouseup' ? 0 : 1, clientY });
 }
 
 /** 수평 드래그용 MouseEvent(clientX). */
 function mouseX(type: string, clientX: number): MouseEvent {
-  return new MouseEvent(type, { bubbles: true, cancelable: true, clientX });
+  return new MouseEvent(type, { bubbles: true, cancelable: true, buttons: type === 'mouseup' ? 0 : 1, clientX });
 }
 
 /** getBoundingClientRect().width 스텁(jsdom 은 0 반환). */
@@ -113,6 +113,21 @@ describe('useMetaDocsPanelResize — .panel-resize-handle(수평 너비 — meta
     // mouseup 후 panel 실측 너비를 'spyglass:sessions-list-width' 로 저장(stub 224 → "224").
     act(() => document.dispatchEvent(mouseX('mouseup', 200)));
     expect(localStorage.getItem('spyglass:sessions-list-width')).toBe('224');
+  });
+
+  it('끄는 동안 커서를 붙들고, 끄다가 화면이 사라져도 남지 않는다', () => {
+    mount();
+    const handle = container.querySelector('.panel-resize-handle')!;
+    const held = () => document.documentElement.getAttribute('data-drag-cursor');
+    act(() => handle.dispatchEvent(mouseX('mousedown', 100)));
+    expect(held()).toBe('col-resize');
+    act(() => document.dispatchEvent(mouseX('mouseup', 100)));
+    expect(held()).toBeNull();
+    act(() => container.querySelector('#panelVerticalHandle')!.dispatchEvent(mouseX('mousedown', 100)));
+    expect(held()).toBe('row-resize');
+    act(() => root.unmount());
+    expect(held()).toBeNull();
+    root = createRoot(container);
   });
 
   it('clamp — min(180px) 이하로는 줄지 않는다', () => {

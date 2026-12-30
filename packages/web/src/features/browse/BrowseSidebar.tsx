@@ -156,7 +156,13 @@ export function BrowseSidebar({
 
   return (
     <aside className="left-panel sessions-list" data-testid="browse-sidebar" ref={panelRef}>
-      <div className="panel-resize-handle" data-tip={t('ui:html.left-panel.resize-title')} ref={widthHandleRef} />
+      <div
+        className="panel-resize-handle"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('ui:html.left-panel.resize-title')}
+        ref={widthHandleRef}
+      />
 
       <header className="sessions-list-head">
         <h2 className="screen-reader">{t('ui:sessions-list.heading')}</h2>

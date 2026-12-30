@@ -433,6 +433,17 @@ html, body {
   /* 앱처럼 글 위에서도 화살표 — 글은 그대로 고를 수 있다. 입력 칸은 브라우저가 I 모양으로 둔다. */
   cursor: default;
 }
+/* 창 전체는 위아래 끝에서 튕기지 않는다. 옆(x)은 그대로 둔다 — 브라우저의 옆으로 밀어 뒤로 가기가 산다.
+   기본 부품(고르는 목록·날짜 칸·스크롤 막대)은 어두운 모양으로 그린다. */
+html {
+  overscroll-behavior-y: none;
+  color-scheme: dark;
+}
+/* 단추와 입력 칸은 브라우저가 따로 정한 글꼴(Arial)을 쓴다 — 화면 글꼴을 물려받게 한다. 크기는 칸마다 정한다. */
+button, input, select, textarea {
+  font-family: inherit;
+  font-feature-settings: inherit;
+}
 /* 펼친 본문·코드는 골라 복사하는 글이다. */
 pre { cursor: text; }
 

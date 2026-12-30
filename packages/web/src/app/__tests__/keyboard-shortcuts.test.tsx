@@ -67,12 +67,16 @@ function Harness({
   helpOpen,
   onToggleHelp,
   onCloseHelp,
+  feedSearch,
+  docsSearch,
 }: {
   helpOpen: boolean;
+  feedSearch?: boolean;
+  docsSearch?: boolean;
   onToggleHelp: () => void;
   onCloseHelp: () => void;
 }): null {
-  useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp });
+  useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch, docsSearch });
   return null;
 }
 
@@ -87,11 +91,12 @@ describe('useKeyboardShortcuts — 레거시 wireKeyboard 동작 동치', () => 
   let root: Root;
   const calls: string[] = [];
 
-  function mount(helpOpen = false): void {
+  function mount(helpOpen = false, screen: { feedSearch?: boolean; docsSearch?: boolean } = {}): void {
     act(() => {
       root.render(
         <Harness
           helpOpen={helpOpen}
+          {...screen}
           onToggleHelp={() => calls.push('toggle')}
           onCloseHelp={() => calls.push('close')}
         />,
@@ -172,6 +177,33 @@ describe('useKeyboardShortcuts — 레거시 wireKeyboard 동작 동치', () => 
     pressKey({ key: '/' });
     pressKey({ key: 'f', metaKey: true });
     expect(useAppStore.getState().searchFocusSignal).toBe(before);
+  });
+
+  it('문서 건강에서 `/`·⌘F 는 검색 칸으로 가고, 세션 상세를 열어 둔 채 옮겨 와도 같다', () => {
+    mount(false, { feedSearch: false, docsSearch: true });
+    pressKey({ key: '/' });
+    pressKey({ key: 'f', metaKey: true });
+    expect(useAppStore.getState().searchFocusSignal).toBe(2);
+    useAppStore.setState({ rightView: 'detail' });
+    pressKey({ key: 'f', metaKey: true });
+    expect(useAppStore.getState().searchFocusSignal).toBe(3);
+  });
+
+  it('문서 건강에서 Esc·1-7 은 세션 화면의 검색어와 거르기를 바꾸지 않는다', () => {
+    mount(false, { feedSearch: false, docsSearch: true });
+    useAppStore.setState({ searchQuery: 'abc' });
+    pressKey({ key: '4' });
+    pressKey({ key: 'Escape' });
+    expect(useAppStore.getState().feedFilter).toBe('all');
+    expect(useAppStore.getState().detailFilter).toBe('all');
+    expect(useAppStore.getState().searchQuery).toBe('abc');
+  });
+
+  it('검색 칸이 없는 화면(홈·설정·주간)에서 `/`·⌘F 는 아무 일도 하지 않는다', () => {
+    mount(false, { feedSearch: false });
+    pressKey({ key: '/' });
+    pressKey({ key: 'f', metaKey: true });
+    expect(useAppStore.getState().searchFocusSignal).toBe(0);
   });
 
   it('ESC 우선순위 1 — 도움말 모달 열림 시 닫기만 수행(detail 유지)', () => {

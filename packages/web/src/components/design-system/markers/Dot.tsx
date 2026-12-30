@@ -58,7 +58,7 @@ const VALID_SIZES = new Set<DotSize>(['sm', 'md', 'lg']);
  * 작은 원형 상태 마커(dot) — 원본 renderDot 의 속성/순서를 그대로 재현.
  *
  * 속성 순서(원본 문자열과 동치 핵심):
- *   class → data-tone → data-size → aria-hidden → title?.
+ *   class → data-tone → data-size → aria-hidden → data-tip?.
  */
 export function Dot({ tone = 'info', size = 'md', label, ariaHidden = true }: DotProps = {}) {
   const safeTone: DotTone = VALID_TONES.has(tone) ? tone : 'info';
@@ -69,7 +69,7 @@ export function Dot({ tone = 'info', size = 'md', label, ariaHidden = true }: Do
       data-tone={safeTone}
       data-size={safeSize}
       aria-hidden={ariaHidden ? 'true' : 'false'}
-      {...(label ? { title: label } : {})}
+      {...(label ? { 'data-tip': label, ...(ariaHidden ? {} : { role: 'img', 'aria-label': label }) } : {})}
     />
   );
 }

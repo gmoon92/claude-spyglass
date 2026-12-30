@@ -314,8 +314,6 @@ canvas { display: block; }
 /* container: 피드 표 열 구성을 화면 폭이 아니라 피드 영역 폭으로 정한다 — 왼쪽 패널을 접거나 넓히면
    같은 화면 폭에서도 피드 폭이 달라지기 때문(@media 로는 못 잡는다). */
 .feed-body { flex: 1; overflow-y: auto; overflow-anchor: none; scrollbar-gutter: stable; min-height: 0; container: feed / inline-size; }
-.feed-body::-webkit-scrollbar { width: 3px; }
-.feed-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
 /* ── 최근 요청 표 열 너비 (D7) ───────────────────────────────────────────────
    기본 너비는 여기서만 정한다(BrowseLayout colgroup 은 클래스만). 드래그로 바꾼 너비는 col 인라인

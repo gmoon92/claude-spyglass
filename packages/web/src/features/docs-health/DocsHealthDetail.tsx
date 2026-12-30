@@ -17,11 +17,13 @@
  */
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
+import { scrollBehavior } from '../../lib/reduced-motion';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import type { DocHealthRow, DocsHealth, DocsHealthQuery, RuleEvidence } from '../../lib/docs-health-api';
+import { docPathOf, type DocHealthRow, type DocsHealth, type DocsHealthQuery, type RuleEvidence } from '../../lib/docs-health-api';
 import { sessionTurnPath } from '../../app/browse-route';
 import { fmt, fmtDayTime } from '../../lib/formatters';
 import { formatTokens, shortenPath } from '../meta-docs/meta-docs-sort';
@@ -135,14 +137,15 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
     );
   }
   const flow = renderFlow ? renderFlow(m.row) : null;
-  const path = m.row.real_path ?? m.row.locations.find((l) => l.file_path)?.file_path ?? null;
+  const path = docPathOf(m.row);
 
   return (
     <aside className="dhd-panel" aria-label={m.row.name}>
       <header className="dhd-head">
         <div className="dhd-title">
           {/* tabIndex=-1: 본 화면이 패널을 열 때 여기로 초점을 옮긴다(키보드 사용자가 패널 시작을 안다). */}
-          <h2 title={m.row.name} tabIndex={-1}>{m.row.name}</h2>
+          {/* 풍선은 안쪽 글에 둔다 — h2 에 두면 패널을 열 때 옮겨 온 초점에 풍선이 뜬다. */}
+          <h2 tabIndex={-1}><span data-tip={m.row.name}>{m.row.name}</span></h2>
           <DocKindTag kind={m.row.kind} />
           {m.noAuto ? <ManualOnlyTag /> : null}
           {m.broad ? <BroadRuleTag /> : null}
@@ -150,7 +153,7 @@ export function DocsHealthDetail({ data, docId, onClose, onOpenDoc, renderFlow, 
         </div>
         {closeBtn}
         {/* 홈 아래 경로는 ~/ 로 줄인다 — 사용자 이름이 화면에 남지 않게(시안 대조 #5). 가리기는 그대로. */}
-        {path ? <div className={`dhd-path ${DH_MASK_CLASS}`} title={privacyMasked ? undefined : shortenPath(path)}><PrivacyGuard kind="path">{shortenPath(path)}</PrivacyGuard></div> : null}
+        {path ? <div className={`dhd-path ${DH_MASK_CLASS}`} data-tip={privacyMasked ? undefined : shortenPath(path)} {...copyTarget({ path }, privacyMasked)}><PrivacyGuard kind="path">{shortenPath(path)}</PrivacyGuard></div> : null}
         {m.broad ? <p className="dhd-note">{t('ui:docs-health.detail.broad-note')}</p> : null}
       </header>
       {flow ? (
@@ -271,7 +274,7 @@ function Evidence51({ m, data, cases, effect: effectState, projects, path, logOp
   const c = cases.data;
   if (!c) return null;
   const copyText = (text: string): void => { void navigator.clipboard.writeText(text).catch(() => undefined); };
-  const scrollTo = (id: string): void => { document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  const scrollTo = (id: string): void => { document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: scrollBehavior() }); };
   const request = buildImproveRequest(t, masker, { path, description: c.description, ruleSentences: m.rules.map((r) => r.sentence), cases: c });
   return (
     <>
@@ -418,12 +421,13 @@ function Evidence({ m, showAll, onToggle }: { m: DocDetailModel; showAll: boolea
 
 function EvidenceRow({ e }: { e: RuleEvidence }): ReactElement {
   const { t } = useTranslation();
+  const masked = usePrivacyAlias().masked;
   return (
-    <li data-dhd-turn>
+    <li data-dhd-turn {...copyTarget({ id: e.turn_id }, masked)}>
       <Link className="dhd-turn" to={sessionTurnPath(e.session_id, e.turn_id)} data-tip={t('ui:docs-health.detail.evidence.open-tip')}>
         <span className="dhd-turn-meta data-num">{fmtDayTime(e.at)}</span>
         <span className={`dhd-turn-cmd ${DH_MASK_CLASS}`}><PrivacyGuard kind="input">{e.command_excerpt}</PrivacyGuard></span>
-        <span className="dhd-turn-side" title={e.session_id}>{e.session_id.slice(0, 8)}<ShellIcon name="chevron-right" className="dhd-icon" /></span>
+        <span className="dhd-turn-side" data-tip={e.session_id} aria-description={masked ? undefined : e.session_id} {...copyTarget({ id: e.session_id }, masked)}>{e.session_id.slice(0, 8)}<ShellIcon name="chevron-right" className="dhd-icon" /></span>
       </Link>
     </li>
   );
@@ -448,7 +452,7 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
         return (
           <figure key={`${r.source_file}:${r.sentence}`} className="dhd-rule">
             {masked ? null : <p className={DH_MASK_CLASS}>{withCode(r.sentence)}</p>}
-            <small className={DH_MASK_CLASS}><PrivacyGuard kind="path">{shortenPath(r.source_file)}</PrivacyGuard></small>
+            <small className={DH_MASK_CLASS} {...copyTarget({ path: r.source_file }, masked)}><PrivacyGuard kind="path">{shortenPath(r.source_file)}</PrivacyGuard></small>
             {others.length && !masked ? (
               <span className="dhd-rule-others">
                 {t('ui:docs-health.detail.rules.same-sentence')}
@@ -476,6 +480,7 @@ function RuleSource({ m, data, onOpenDoc }: { m: DocDetailModel; data: DocsHealt
  */
 function Facts({ row, merged, tokens, data }: { row: DocHealthRow; merged: number; tokens: DocsHealthDetailProps['tokens']; data: DocsHealth }): ReactElement {
   const { t } = useTranslation();
+  const masked = usePrivacyAlias().masked;
   const projectAlias = useProjectAliasOf(data);
   const model = row.actual_models[0]?.model ?? null;
   const paths = [...new Set([row.real_path, ...row.locations.map((l) => l.file_path)].filter((p): p is string => !!p))];
@@ -493,7 +498,7 @@ function Facts({ row, merged, tokens, data }: { row: DocHealthRow; merged: numbe
           <dt>{t('ui:docs-health.detail.facts.path')}</dt>
           <dd className="dhd-facts-paths">
             {paths.length
-              ? paths.map((p) => <span key={p} className={DH_MASK_CLASS}><PrivacyGuard kind="path">{shortenPath(p)}</PrivacyGuard></span>)
+              ? paths.map((p) => <span key={p} className={DH_MASK_CLASS} {...copyTarget({ path: p }, masked)}><PrivacyGuard kind="path">{shortenPath(p)}</PrivacyGuard></span>)
               : '—'}
           </dd>
           {tokens ? (

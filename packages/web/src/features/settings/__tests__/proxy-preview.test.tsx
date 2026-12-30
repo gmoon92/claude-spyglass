@@ -213,7 +213,8 @@ describe('SettingsSheet — 프록시 설치 미리보기·되돌리기', () => 
     expect($('[data-undo="hooks"]')).toBeNull();
     const btn = $('[data-undo="proxy"]')!;
     expect(btn.textContent).toBe(`${K}.proxy-undo.button`);
-    expect(btn.getAttribute('title')).toBe(`${K}.proxy-undo.title`);
+    expect(btn.getAttribute('data-tip')).toBe(`${K}.proxy-undo.title`);
+    expect(btn.getAttribute('aria-description')).toBe(btn.getAttribute('data-tip'));
     await click('[data-undo="proxy"]');
     expect(pd.proxyRestore).not.toHaveBeenCalled();
     expect($('[data-undo-confirm="proxy"]')!.textContent).toContain(`${K}.proxy-undo.confirm`);

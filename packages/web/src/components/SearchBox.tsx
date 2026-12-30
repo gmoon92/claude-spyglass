@@ -49,14 +49,16 @@ export function SearchBox({ value, placeholder = '', onSearch, clearLabel, focus
   const inputRef = useRef<HTMLInputElement>(null);
 
   // 포커스 신호 구독 — 신호 증가 시 input 을 focus + select(레거시 activeSearchInput().focus()/select() 동치).
-  //   초기 마운트(focusSignal===undefined 또는 0)에는 포커스를 빼앗지 않도록 신호가 truthy 일 때만 동작.
-  //   다른 화면에 있는 동안 쌓인 신호는 버린다.
+  //   신호는 세션 화면과 문서 건강이 함께 쓴다 — 처음 열기 전이나 다른 화면에 있는 동안 쌓인 신호는 버린다.
   const { visit } = useScreen();
   const seenVisit = useRef(visit);
+  const seenSignal = useRef(focusSignal);
   useEffect(() => {
     const back = seenVisit.current !== visit;
     seenVisit.current = visit;
-    if (!focusSignal || back) return;
+    const signaled = seenSignal.current !== focusSignal;
+    seenSignal.current = focusSignal;
+    if (!focusSignal || !signaled || back) return;
     const el = inputRef.current;
     if (!el) return;
     el.focus();
@@ -88,6 +90,7 @@ export function SearchBox({ value, placeholder = '', onSearch, clearLabel, focus
         type="text"
         placeholder={placeholder}
         autoComplete="off"
+        spellCheck={false}
         value={value}
         onChange={(e) => onSearch(normalizeQuery(e.currentTarget.value))}
       />

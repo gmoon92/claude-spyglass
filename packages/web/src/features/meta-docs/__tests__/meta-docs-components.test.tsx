@@ -186,7 +186,8 @@ describe('MetaDocsCatalog — 경로는 표에 없다', () => {
     };
     const html = renderToStaticMarkup(<MetaDocsCatalog rows={[shared, ROWS[0]]} />);
     expect(html).not.toContain('meta-doc-other-locations');
-    expect(html).not.toContain('/p/hub');
+    // data-copy-path 는 앱의 「경로 복사」가 읽는 값이라 화면에 보이지 않는다.
+    expect(html.replace(/ data-copy-path="[^"]*"/g, '')).not.toContain('/p/hub');
   });
 });
 

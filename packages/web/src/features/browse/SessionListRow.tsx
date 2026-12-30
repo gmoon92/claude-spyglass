@@ -14,6 +14,7 @@ import { memo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtRelative, fmtToken } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import { rowKeyProps } from '../../lib/keyboard-a11y';
 import type { FrictionRepeat } from '../../lib/friction-api';
 import { sessionContextChip, type SessionContextLike } from '../../components/render/session-context';
@@ -68,6 +69,7 @@ export const SessionListRow = memo(function SessionListRow({ s, selected, ctx, a
     <tr
       className={`clickable session-list-row${selected ? ' row-selected' : ''}`}
       data-session-id={s.id}
+      {...copyTarget({ id: s.id }, pa.masked)}
       data-live={live}
       onClick={select}
       {...rowKeyProps<HTMLTableRowElement>(select)}

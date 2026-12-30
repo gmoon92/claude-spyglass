@@ -86,7 +86,7 @@ function stubScrollWidth(el: Element, width: number): void {
 }
 
 function mouse(type: string, clientX: number): MouseEvent {
-  return new MouseEvent(type, { bubbles: true, cancelable: true, clientX });
+  return new MouseEvent(type, { bubbles: true, cancelable: true, buttons: type === 'mouseup' ? 0 : 1, clientX });
 }
 
 let container: HTMLDivElement;

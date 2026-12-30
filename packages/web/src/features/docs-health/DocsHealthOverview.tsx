@@ -18,10 +18,13 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { fmt } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import { StableFrame } from '../../components/StableFrame';
 import { PrivacyGuard } from '../../components/PrivacyGuard';
 import { useTranslation } from 'react-i18next';
 import {
+  docPathOf,
+  type DocHealthRow,
   deriveDocsHealthState,
   distinctRules,
   rateRatio,
@@ -254,10 +257,12 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
   const open = (h: RuleHit) => onOpenDoc({ id: idOf(h), kind: h.kind, name: h.doc });
   // 서버가 제때 불림 구성(docs[].rate)을 주면 비율 칸을 그것으로 바꾼다(기획 결정 2 — 한 줄에 비율 둘 금지).
   //   옛 서버(rate 없음)는 5.0 규칙 기반 비율 그대로. 머리도 같은 기준으로 고른다.
-  const rateOf = (h: RuleHit): DocRate | null => {
+  const docOf = (h: RuleHit): DocHealthRow | null => {
     const id = idOf(h);
-    return (id != null ? ov?.docs.find((d) => d.id === id)?.rate : null) ?? null;
+    return (id != null ? ov?.docs.find((d) => d.id === id) : null) ?? null;
   };
+  const rateOf = (h: RuleHit): DocRate | null => docOf(h)?.rate ?? null;
+  const pathOf = (h: RuleHit): string | null => { const doc = docOf(h); return doc && docPathOf(doc); };
   const serverRate = missed.some((h) => rateOf(h) !== null);
 
   let body: ReactNode;
@@ -288,13 +293,13 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
         {fix.length > 0 ? (
           <div className="dh-table" role="table" data-group="fix">
             <FixHead serverRate={serverRate} />
-            {fix.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} rate={rateOf(h)} onOpen={() => open(h)} />)}
+            {fix.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} rate={rateOf(h)} path={pathOf(h)} onOpen={() => open(h)} />)}
           </div>
         ) : null}
         {broad.length > 0 ? (
           <div className="dh-table dh-group" role="table" data-group="broad">
             <p className="dh-group-title">{t('ui:docs-health.fix.broad-group')}</p>
-            {broad.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} rate={rateOf(h)} broad onOpen={() => open(h)} />)}
+            {broad.map((h) => <FixRow key={`${h.kind}:${h.doc}`} hit={h} rate={rateOf(h)} path={pathOf(h)} broad onOpen={() => open(h)} />)}
           </div>
         ) : null}
       </>
@@ -369,13 +374,13 @@ function FixHead({ serverRate }: { serverRate: boolean }): ReactElement {
   );
 }
 
-function FixRow({ hit, rate, broad = false, onOpen }: { hit: RuleHit; rate: DocRate | null; broad?: boolean; onOpen: () => void }): ReactElement {
+function FixRow({ hit, rate, path, broad = false, onOpen }: { hit: RuleHit; rate: DocRate | null; path: string | null; broad?: boolean; onOpen: () => void }): ReactElement {
   const privacyMasked = usePrivacyAlias().masked;
   const { t } = useTranslation();
   const total = hit.called_turns + hit.manual_turns;
   const pct = total > 0 ? Math.round((hit.called_turns / total) * 100) : 0;
   return (
-    <div className={broad ? 'dh-row dh-row-broad' : 'dh-row'} role="row" data-doc={hit.doc}>
+    <div className={broad ? 'dh-row dh-row-broad' : 'dh-row'} role="row" data-doc={hit.doc} {...copyTarget({ path }, privacyMasked)}>
       <button type="button" className="dh-row-main" role="cell" onClick={onOpen}>
         <span className="dh-name-line">
           {broad ? null : <span className="dh-fix-mark" aria-hidden="true" />}

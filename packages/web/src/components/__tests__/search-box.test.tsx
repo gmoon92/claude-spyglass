@@ -49,6 +49,11 @@ describe('SearchBox — DOM 계약(셀렉터 보존)', () => {
     expect(html).toContain('autoComplete="off"');
   });
 
+  it('검색어에 맞춤법 밑줄이 생기지 않는다', () => {
+    const html = renderToStaticMarkup(<SearchBox value="" onSearch={() => {}} clearLabel="Clear" />);
+    expect(html).toMatch(/<input[^>]*spellcheck="false"/i);
+  });
+
   it('value 비어있으면 clear 버튼에 visible 클래스 없음', () => {
     const html = renderToStaticMarkup(<SearchBox value="" onSearch={() => {}} clearLabel="Clear" />);
     expect(html).not.toContain('feed-search-clear visible');
@@ -118,9 +123,15 @@ describe('SearchBox — focusSignal 구독(keyboard-shortcuts `/`·⌘F DOM 우�
   });
 
   it('focusSignal 증가 시 input 을 focus(자기 ref) — id 셀렉터 의존 없음', () => {
+    act(() => { root.render(<SearchBox value="" onSearch={() => {}} clearLabel="Clear" focusSignal={0} />); });
     act(() => { root.render(<SearchBox value="" onSearch={() => {}} clearLabel="Clear" focusSignal={1} />); });
     const input = container.querySelector<HTMLInputElement>('.feed-search-input');
     expect(document.activeElement).toBe(input);
+  });
+
+  it('다른 화면에서 이미 쌓인 신호로는 처음 열 때 초점을 가져가지 않는다', () => {
+    act(() => { root.render(<SearchBox value="" onSearch={() => {}} clearLabel="Clear" focusSignal={3} />); });
+    expect(document.activeElement).not.toBe(container.querySelector('.feed-search-input'));
   });
 
   it('focusSignal 미주입(undefined) 이면 포커스를 빼앗지 않는다(detail 미결선 슬롯 동치)', () => {

@@ -22,13 +22,15 @@ export interface MetaDocsSearchProps {
   clearLabel: string;
   /** 정규화된 질의 통지(입력/클리어 단일 진입점). */
   onSearch: (query: string) => void;
+  /** 값이 늘면 입력 칸으로 초점을 옮긴다(`/`·⌘F). */
+  focusSignal?: number;
 }
 
-export function MetaDocsSearch({ value, placeholder, clearLabel, onSearch }: MetaDocsSearchProps): ReactElement {
+export function MetaDocsSearch({ value, placeholder, clearLabel, onSearch, focusSignal }: MetaDocsSearchProps): ReactElement {
   // 원본 .meta-docs-search-wrap 컨테이너 유지(셀렉터 계약) + 내부는 P2-08 SearchBox.
   return (
     <div className="meta-docs-search-wrap">
-      <SearchBox value={value} placeholder={placeholder} clearLabel={clearLabel} onSearch={onSearch} />
+      <SearchBox value={value} placeholder={placeholder} clearLabel={clearLabel} onSearch={onSearch} focusSignal={focusSignal} />
     </div>
   );
 }

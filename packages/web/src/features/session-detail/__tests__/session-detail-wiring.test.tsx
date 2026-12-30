@@ -102,6 +102,9 @@ describe('SessionDetailContainer — 상세 탭바 + 기본 본문', () => {
     expect(html).toContain('id="detailSearchContainer"');
     // 탭 3종 — value/i18n 키(원본 initDetailTabBar TABS).
     expect((html.match(/class="ds-tab view-tab/g) ?? []).length).toBe(3);
+    // 「원본」 탭의 설명 — 앱 풍선과 화면 읽기 도구가 같은 글을 쓰고, 브라우저 기본 풍선은 없다.
+    expect(html).toMatch(/<button class="ds-tab view-tab"[^>]* data-tip="([^"]+tab-llm-title)" aria-description="\1"/);
+    expect(html).not.toMatch(/<button[^>]* title=/);
     expect(html).toContain('data-tab-value="log"');
     expect(html).toContain('data-tab-value="llm"');
     expect(html).toContain('data-tab-value="requests"'); // 5.2 4c-2 — 흐름·요청·원본(라이브러리는 원본 아래)

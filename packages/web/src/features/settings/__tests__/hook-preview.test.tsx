@@ -269,7 +269,8 @@ describe('SettingsSheet — 훅 설치 미리보기·되돌리기', () => {
     await mount(STATUS_EXAMPLE, { hook });
     const btn = $('[data-undo="hooks"]')!;
     expect(btn.textContent).toContain(`${K}.undo.button`);
-    expect(btn.getAttribute('title')).toContain(`${K}.undo.title`);
+    expect(btn.getAttribute('data-tip')).toContain(`${K}.undo.title`);
+    expect(btn.getAttribute('aria-description')).toBe(btn.getAttribute('data-tip'));
     await click('[data-undo="hooks"]');
     expect(hook.hookRestore).not.toHaveBeenCalled();
     expect($('[data-undo-confirm="hooks"]')!.textContent).toContain(`${K}.undo.confirm`);

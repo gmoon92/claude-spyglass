@@ -41,6 +41,7 @@ import { Tab } from '../../components/design-system/primitives/Tab';
 import { useColResize } from '../../components/use-col-resize';
 import { DetailView } from './DetailView';
 import { useChangeCount } from '../../lib/change-count';
+import { scrollBehavior } from '../../lib/reduced-motion';
 import { useSessionDetail } from './use-session-detail';
 import { SubagentRunsContext, useSubagentRuns } from './use-subagent-runs';
 import type { SessionAlias, SessionTitle } from './session-title';
@@ -248,7 +249,7 @@ export function SessionDetailContainer({
   const jumpToSysLib = useCallback(() => {
     const el = sysLibRef.current;
     if (!el) return;
-    el.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    el.scrollIntoView?.({ block: 'start', behavior: scrollBehavior() });
     el.focus({ preventScroll: true });
   }, []);
 
@@ -384,6 +385,7 @@ export function SessionDetailContainer({
         <div className="view-tab-group" id="viewTabGroup" role="tablist">
           {TABS.map(({ value, labelKey, titleKey }) => {
             const selected = detailTab === value;
+            const tip = titleKey ? t(titleKey) : undefined;
             return (
               <Tab
                 key={value}
@@ -391,7 +393,8 @@ export function SessionDetailContainer({
                 value={value}
                 selected={selected}
                 className={selected ? 'ds-tab view-tab active' : 'ds-tab view-tab'}
-                title={titleKey ? t(titleKey) : undefined}
+                data-tip={tip}
+                aria-description={tip}
                 onClick={() => setDetailTab(value)}
               />
             );

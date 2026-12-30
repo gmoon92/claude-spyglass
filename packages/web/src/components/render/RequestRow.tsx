@@ -17,6 +17,8 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type MouseEvent, 
 import { useScreenEffect } from '../../lib/screen-visible';
 import { useTranslation } from 'react-i18next';
 import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
+import { copyTarget } from '../../lib/copy-target';
+import { usePrivacyMask } from '../../lib/privacy-mask';
 import {
   escHtml,
   fmtToken,
@@ -210,6 +212,7 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
   else if (bloatedInfo?.stage === 'critical') bloatedRowCls = ' row-bloated-critical';
 
   const trustCls = rowTrustClass(r);
+  const [masked] = usePrivacyMask();
   // r 객체 참조가 바뀌어도 실제 검색 관련 필드가 변하지 않으면 재연산 생략.
   const haystack = useMemo(
     () => buildSearchHaystack(r),
@@ -243,6 +246,7 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
       data-sub-type={subTypeOf(r)}
       data-trust={trustOf(r)}
       data-request-id={r.id ?? ''}
+      {...copyTarget({ id: r.id }, masked)}
       data-search-haystack={haystack}
     >
       {/* 열에는 시각만 — '00:12 · 35분 전' 을 다 넣으면 1024px 화면에서 상대 시각이 '00:12 · 3…' 로 잘렸다.
@@ -299,6 +303,7 @@ export const RequestRow = memo(function RequestRow({ r, opts = {} }: { r: RowLik
             data-goto-session={r.session_id || ''}
             data-goto-project={r.project_name || ''}
             data-tip={r.session_id || ''}
+            {...copyTarget({ id: r.session_id }, masked)}
             onClick={onSessClick}
             {...(gotoSession
               ? {

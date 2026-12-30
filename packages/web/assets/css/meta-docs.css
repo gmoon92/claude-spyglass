@@ -45,19 +45,7 @@
   padding: 0 16px 24px;
   background: var(--surface-alt, #17171a);
   border-top: 1px solid var(--border, #26262b);
-  /* meta-table-scroll ADR-003: 스크롤바 토큰. */
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
-.meta-docs-catalog-area::-webkit-scrollbar { width: 8px; height: 8px; }
-.meta-docs-catalog-area::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: var(--radius-sm);
-}
-.meta-docs-catalog-area::-webkit-scrollbar-thumb:hover {
-  background: var(--text-3);
-}
-.meta-docs-catalog-area::-webkit-scrollbar-track { background: transparent; }
 
 /* ── 스코프 헤더 (선택 프로젝트 ↔ 전체 프로젝트) ─────────────────────── */
 .meta-docs-scope {
@@ -1109,19 +1097,7 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* 스크롤바 토큰 — Behavior Definitions body와 동일 (ADR-003) */
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
-.meta-tool-stats-body::-webkit-scrollbar { width: 8px; height: 8px; }
-.meta-tool-stats-body::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: var(--radius-sm);
-}
-.meta-tool-stats-body::-webkit-scrollbar-thumb:hover {
-  background: var(--text-3);
-}
-.meta-tool-stats-body::-webkit-scrollbar-track { background: transparent; }
 
 /* ADR-004 후속: 세션 도구 탭이 메타 모드 [도구 통계]와 중복이라 제거되면서,
  *   우상단 outbound 링크 ".ts-mx-outbound"도 함께 사라짐. 관련 룰 전부 삭제. */

@@ -16,6 +16,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fmtTimestamp, fmtToken } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { copyTarget } from '../../lib/copy-target';
 import type { SessionSummaryFacts } from '../../lib/session-summary-api';
 import { ModelChip } from '../../components/render/model';
 import { ShellIcon } from '../../app/shell/ShellIcon';
@@ -115,7 +116,7 @@ export function SessionDetailHead({
           {facts?.cacheHitRate != null ? <span className="num">{`${(facts.cacheHitRate * 100).toFixed(1)}%`}</span> : none}
         </Fact>
         <Fact label={t(`${K}.fact-id`)}>
-          <button type="button" className="id-copy num" onClick={copyId} data-tip={sessionId} aria-label={t(`${K}.copy-id`)}>
+          <button type="button" className="id-copy num" {...copyTarget({ id: sessionId }, pa.masked)} onClick={copyId} data-tip={sessionId} aria-label={t(`${K}.copy-id`)}>
             <span>{`${sessionId.slice(0, 8)}…`}</span>
             <ShellIcon name="copy" />
             {copied ? <span className="id-copied" role="status">{t(`${K}.copied`)}</span> : null}

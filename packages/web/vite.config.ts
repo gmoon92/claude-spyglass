@@ -49,6 +49,7 @@ const DAEMON_CSS = [
   '/assets/css/weekly.css',
   '/assets/css/settings-view.css',
   '/assets/css/design-system/_index.css',
+  '/assets/css/app-feel.css',
 ] as const;
 
 /**

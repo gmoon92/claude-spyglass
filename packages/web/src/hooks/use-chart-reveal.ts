@@ -19,16 +19,11 @@
  * @module hooks/use-chart-reveal
  */
 import { useEffect, useRef, type DependencyList } from 'react';
+import { prefersReducedMotion } from '../lib/reduced-motion';
 
 /** ease-out cubic — 시작은 빠르고 끝에서 부드럽게 정착(은은한 전환). */
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
-}
-
-/** prefers-reduced-motion: reduce 여부(SSR/matchMedia 부재 시 false). */
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /**

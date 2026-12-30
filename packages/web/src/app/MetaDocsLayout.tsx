@@ -221,6 +221,7 @@ export function MetaDocsLayout(): ReactElement {
   //   매 키 입력이 곧장 searchTerm 으로 가면 MetaDocsLayout 전체(+카탈로그 hidden 재계산, flow 등)가
   //   글자마다 재렌더된다. 입력 반응성은 searchInput 으로 즉시 유지하되, 무거운 하위 갱신은 디바운스한다.
   const [searchInput, setSearchInput] = useState('');
+  const searchFocusSignal = useAppStore((s) => s.searchFocusSignal);
   const [searchTerm, setSearchTerm] = useState('');
   useEffect(() => {
     const id = setTimeout(() => setSearchTerm(searchInput), 180);
@@ -509,7 +510,9 @@ export function MetaDocsLayout(): ReactElement {
             누락됐던 회귀를 복원. layout.css 가 --left-panel-width 를 모드 무관 적용한다. */}
         <div
           className="panel-resize-handle"
-          data-tip={tx('ui:html.left-panel.resize-title')}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={tx('ui:html.left-panel.resize-title')}
           ref={widthHandleRef}
         />
 
@@ -579,7 +582,9 @@ export function MetaDocsLayout(): ReactElement {
         <div
           className="panel-vertical-handle"
           id="panelVerticalHandle"
-          data-tip={tx('ui:html.left-panel.vertical-handle-title')}
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={tx('ui:html.left-panel.vertical-handle-title')}
           ref={vTopHandleRef}
         />
 
@@ -701,6 +706,7 @@ export function MetaDocsLayout(): ReactElement {
                 placeholder={tx('ui:meta-docs-view.search-placeholder')}
                 clearLabel={tx('ui:meta-docs-view.search-placeholder')}
                 onSearch={setSearchInput}
+                focusSignal={searchFocusSignal}
               />
             </div>
             {/* 카탈로그 테이블(원본 head:680) — 정렬/표시필터/검색 위임(meta-docs-sort).

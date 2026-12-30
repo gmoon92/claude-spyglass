@@ -127,8 +127,6 @@
 }
 
 .panel-body { flex: 1; overflow-y: auto; scrollbar-gutter: stable; min-height: 0; }
-.panel-body::-webkit-scrollbar { width: 3px; }
-.panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
 
 /* panel-toggle-edge-redesign: 사이드바 토글은 main-layout 자식 .sidebar-edge-toggle
    (layout.css 정의)로 통합. 차트 헤더 안 토글 폐기로 .btn-panel-toggle 클래스도 함께 제거.

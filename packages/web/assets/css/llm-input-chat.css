@@ -114,8 +114,6 @@
 /* flex column 에서 자식이 flex-shrink(기본 1)로 압축돼 카드가 2px 로 붕괴되는 것 방지 —
    자식은 자연 높이를 유지하고, 넘치면 timeline 이 스크롤한다(지저분한 얇은 라인 해소). */
 .chat-timeline > * { flex-shrink: 0; }
-.chat-timeline::-webkit-scrollbar { width: 10px; }
-.chat-timeline::-webkit-scrollbar-thumb { background: var(--raised); border-radius: 8px; border: 2px solid var(--surface); }
 .chat-jump-latest {
   position: absolute;
   left: 50%;

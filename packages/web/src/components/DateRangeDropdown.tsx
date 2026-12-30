@@ -159,6 +159,7 @@ export function DateRangeDropdown({
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
 
+  const tip = isCustom ? undefined : t(`ui:main.date-filter.${selected ?? 'all'}.title`);
   return (
     <div className="ds-dropdown" data-component="date-range-dropdown">
       <button
@@ -171,7 +172,8 @@ export function DateRangeDropdown({
         aria-expanded={open ? 'true' : 'false'}
         aria-controls={showPresets ? listboxId : menuId}
         aria-label={t('ui:main.date-filter.trigger-aria')}
-        {...(isCustom ? {} : { title: t(`ui:main.date-filter.${selected ?? 'all'}.title`) })}
+        data-tip={tip}
+        aria-description={tip}
       >
         <span className="ds-dropdown-trigger-label">{triggerText ?? triggerLabel}</span>
       </button>

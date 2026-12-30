@@ -21,6 +21,8 @@
  */
 import { memo, useMemo, type ReactElement, type RefObject } from 'react';
 import { onActivateKey, rowKeyProps } from '../../lib/keyboard-a11y';
+import { copyTarget } from '../../lib/copy-target';
+import { usePrivacyMask } from '../../lib/privacy-mask';
 import { useTranslation } from 'react-i18next';
 import { SortHead, type SortState } from '../../components/design-system/markers/SortHead';
 import { SkeletonText } from '../../components/Skeleton';
@@ -256,6 +258,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   interruptsSince = null,
 }: MetaDocsCatalogProps): ReactElement {
   const { t } = useTranslation();
+  const [masked] = usePrivacyMask();
   // 고른 기간이 전부 출처 이전이면 서버가 모든 행의 중단을 null 로 준다 — 머리 툴팁에 "앞서 비어 있음" 을 붙인다.
   const interruptsAllBefore = healthDocs != null && healthDocs.length > 0 && healthDocs.every((d) => d.interrupts === null);
   const interruptsHeadTip = useInterruptsHeadTip(interruptsSince, interruptsAllBefore);
@@ -383,6 +386,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
               className={`${cls}${r.id == null ? ' is-static' : ''}${clickable ? ' is-clickable' : ''}`}
               data-type={String(r.type ?? '')}
               data-name={String(r.name ?? '')}
+              {...copyTarget({ path: r.file_path }, masked)}
               {...(hidden ? { hidden: true } : {})}
               {...(isActive ? { 'data-flow-active': '1' } : {})}
               onClick={clickable ? () => onRowClick(r) : undefined}
@@ -397,7 +401,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                   <ShellIcon name={KIND_ICONS[String(r.type ?? '').toLowerCase()] ?? 'skill'} className="meta-doc-kind-icon" />
                   <span className="meta-doc-doc-text">
                     {/* 설명 툴팁은 이름 칸에만(5.0.1 D1) — 행 어디서나 같은 설명이 뜨지 않게. */}
-                    <span className="meta-doc-name" title={String(r.name ?? '')} {...(tip ? { 'data-tip': tip } : {})}>{String(r.name ?? '')}</span>
+                    <span className="meta-doc-name" data-tip={tip || String(r.name ?? '')} data-tip-title={tip ? String(r.name ?? '') : undefined}>{String(r.name ?? '')}</span>
                     <span className="meta-doc-doc-sub">
                       <small className="meta-doc-kind">{kindKey ? t(kindKey) : String(r.type ?? '')}</small>
                       {external ? (

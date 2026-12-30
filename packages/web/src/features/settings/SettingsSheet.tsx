@@ -548,6 +548,8 @@ export function SettingsSheet({
     </StatusLine>
   );
 
+  const hookUndoTip = undoPoints.hooks ? t(hookUndoRetired ? 'ui:settings-view.sheet.retired-undo.title' : 'ui:settings-view.sheet.undo.title', { when: fmtRelative(undoPoints.hooks.createdAt) }) : undefined;
+  const proxyUndoTip = undoPoints.proxy ? t(`${K}.proxy-undo.title`, { when: fmtRelative(undoPoints.proxy.createdAt) }) : undefined;
   return (
     <div className="settings-sheet" data-testid="settings-sheet">
       <header className="settings-sheet-head">
@@ -640,9 +642,8 @@ export function SettingsSheet({
               type="button"
               className="settings-action-btn settings-action-secondary"
               data-undo="hooks"
-              title={hookUndoRetired
-                ? t('ui:settings-view.sheet.retired-undo.title', { when: fmtRelative(undoPoints.hooks.createdAt) })
-                : t('ui:settings-view.sheet.undo.title', { when: fmtRelative(undoPoints.hooks.createdAt) })}
+              data-tip={hookUndoTip}
+              aria-description={hookUndoTip}
               disabled={busy === 'undo'}
               onClick={() => setUndoConfirm('hooks')}
             >
@@ -655,7 +656,8 @@ export function SettingsSheet({
               type="button"
               className="settings-action-btn settings-action-secondary"
               data-undo="proxy"
-              title={t(`${K}.proxy-undo.title`, { when: fmtRelative(undoPoints.proxy.createdAt) })}
+              data-tip={proxyUndoTip}
+              aria-description={proxyUndoTip}
               disabled={busy === 'proxy-undo'}
               onClick={() => setUndoConfirm('proxy')}
             >

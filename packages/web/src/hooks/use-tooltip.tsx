@@ -48,6 +48,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { positionAbovePoint } from '../features/dashboard/tooltip';
 import type { CtxPointHoverDetail } from '../features/dashboard/context-chart-data';
+import { DRAG_CURSOR_ATTR } from '../lib/drag-resize';
 import { useTooltipStore } from '../stores/tooltip-store';
 
 /** 툴팁 내용 — title/desc 2단(desc 는 \n → <br> 치환). */
@@ -333,6 +334,8 @@ export function TooltipLayer({ closeKey }: {
       | { kind: 'cache'; cache: CacheTip }
       | null {
       if (!(target instanceof Element)) return null;
+      // 너비·높이를 끄는 동안 지나가는 곳의 설명은 띄우지 않는다.
+      if (document.documentElement.hasAttribute(DRAG_CURSOR_ATTR)) return null;
       // 키 기반 채널 — i18n 사전에 매핑된 content 가 있을 때만 채택하고, 없으면(미등록 키) 다음 채널로
       //   fall-through 한다. 죽은 키가 같은 요소의 data-tip(raw) 을 가리던 문제 차단.
       const ctx = target.closest<HTMLElement>('[data-ctx-tooltip]');

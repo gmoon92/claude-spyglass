@@ -21,6 +21,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
+import { startResizeDrag } from '../../lib/drag-resize';
 
 /** 왼쪽 패널 폭 — 세션 화면과 문서 건강이 함께 쓴다. 폭이 다르면 두 화면을 오갈 때 칸이 줄었다 늘어난다. */
 const WIDTH_VAR = '--left-panel-width';
@@ -65,25 +66,21 @@ function wireWidthHandle(panel: HTMLElement, handle: HTMLElement): () => void {
   const saved = localStorage.getItem(WIDTH_STORAGE_KEY);
   if (saved) setPanelWidth(parseInt(saved, 10));
 
+  let cancelDrag: (() => void) | null = null;
   const onMouseDown = (e: MouseEvent): void => {
     e.preventDefault();
     const startX = e.clientX;
     const startW = panel.getBoundingClientRect().width;
-    document.body.style.userSelect = 'none';
     handle.classList.add('dragging');
-
-    const onMove = (ev: MouseEvent): void => {
-      setPanelWidth(startW + (ev.clientX - startX));
-    };
-    const onUp = (): void => {
-      document.body.style.userSelect = '';
-      handle.classList.remove('dragging');
-      localStorage.setItem(WIDTH_STORAGE_KEY, String(Math.round(panel.getBoundingClientRect().width)));
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    cancelDrag?.();
+    cancelDrag = startResizeDrag({
+      cursor: 'col-resize',
+      onMove: (ev) => { setPanelWidth(startW + (ev.clientX - startX)); },
+      onEnd: () => {
+        handle.classList.remove('dragging');
+        localStorage.setItem(WIDTH_STORAGE_KEY, String(Math.round(panel.getBoundingClientRect().width)));
+      },
+    });
   };
 
   // 더블클릭 Auto-fit — 패널 내 가장 긴 콘텐츠 너비에 맞춤(원본 measureMaxWidth + 28 여유).
@@ -101,6 +98,7 @@ function wireWidthHandle(panel: HTMLElement, handle: HTMLElement): () => void {
   handle.addEventListener('mousedown', onMouseDown);
   handle.addEventListener('dblclick', onDblClick);
   return () => {
+    cancelDrag?.();
     handle.removeEventListener('mousedown', onMouseDown);
     handle.removeEventListener('dblclick', onDblClick);
   };
@@ -158,34 +156,33 @@ function wireVerticalHandle(
     }
   }
 
+  let cancelDrag: (() => void) | null = null;
   const onMouseDown = (e: MouseEvent): void => {
     e.preventDefault();
     const startY = e.clientY;
     const startTopH = topEl.getBoundingClientRect().height;
     const available = computeAvailable(topEl, bottomEl);
-    document.body.style.userSelect = 'none';
     handle.classList.add('dragging');
-
-    const onMove = (ev: MouseEvent): void => {
-      const newTopH = startTopH + (ev.clientY - startY);
-      applyRatioCssVar(available > 0 ? newTopH / available : 0.35, topEl, bottomEl, cssVar);
-    };
-    const onUp = (): void => {
-      document.body.style.userSelect = '';
-      handle.classList.remove('dragging');
-      const total = computeAvailable(topEl, bottomEl);
-      const ratio = total > 0 ? topEl.getBoundingClientRect().height / total : 0.35;
-      localStorage.setItem(storageKey, String(ratio));
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    cancelDrag?.();
+    cancelDrag = startResizeDrag({
+      cursor: 'row-resize',
+      onMove: (ev) => {
+        const newTopH = startTopH + (ev.clientY - startY);
+        applyRatioCssVar(available > 0 ? newTopH / available : 0.35, topEl, bottomEl, cssVar);
+      },
+      onEnd: () => {
+        handle.classList.remove('dragging');
+        const total = computeAvailable(topEl, bottomEl);
+        const ratio = total > 0 ? topEl.getBoundingClientRect().height / total : 0.35;
+        localStorage.setItem(storageKey, String(ratio));
+      },
+    });
   };
 
   handle.addEventListener('mousedown', onMouseDown);
   return () => {
     if (raf) cancelAnimationFrame(raf);
+    cancelDrag?.();
     handle.removeEventListener('mousedown', onMouseDown);
   };
 }

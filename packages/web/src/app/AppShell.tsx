@@ -164,7 +164,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const onHelp = useCallback(() => setHelpOpen((v) => !v), []);
   const onCloseHelp = useCallback(() => setHelpOpen(false), []);
   // 「모든 세션」 표(검색·종류 필터)는 세션 화면에만 있다 — 홈에서 Esc·/·1-7 은 아무 일도 하지 않는다.
-  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: railPage === 'sessions' });
+  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: railPage === 'sessions', docsSearch: railPage === 'docs' });
 
   const onRetry = useCallback(() => {
     // 원본 retryBtn → 재연결. SSE 컨트롤러는 자체 5초 backoff 재연결하므로, 즉시 재시도는 reload 동치.

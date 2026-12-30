@@ -22,6 +22,7 @@
 
 import { useLayoutEffect, useRef } from 'react';
 import type { RefObject } from 'react';
+import { startResizeDrag } from '../lib/drag-resize';
 import { useScreenEffect } from '../lib/screen-visible';
 
 /** col-resize.js Math.max(32, …) — 컬럼 최소 너비(px). */
@@ -132,17 +133,8 @@ export function useColResize(
       onMouseDown: (e: MouseEvent) => void;
       onDblClick: (e: MouseEvent) => void;
     }> = [];
-    // 드래그 중 document 에 부착되어 mouseup 전에 언마운트될 수 있는 리스너 추적(cleanup 안전).
-    const docListeners: Array<{ type: 'mousemove' | 'mouseup'; fn: (e: MouseEvent) => void }> = [];
-
-    const addDocListener = (type: 'mousemove' | 'mouseup', fn: (e: MouseEvent) => void): void => {
-      document.addEventListener(type, fn);
-      docListeners.push({ type, fn });
-    };
-    const removeDocListeners = (): void => {
-      for (const { type, fn } of docListeners) document.removeEventListener(type, fn);
-      docListeners.length = 0;
-    };
+    // 드래그 중에 언마운트될 수 있다 — cleanup 이 끌기를 취소한다.
+    let cancelDrag: (() => void) | null = null;
 
     ths.forEach((th, i) => {
       const handle = document.createElement('div');
@@ -157,19 +149,19 @@ export function useColResize(
         const startW = th.getBoundingClientRect().width;
         handle.classList.add('dragging');
 
-        const onMove = (ev: MouseEvent): void => {
-          const newW = Math.max(MIN_COL_WIDTH, startW + (ev.clientX - startX));
-          if (cols[i]) cols[i].style.width = `${newW}px`;
-        };
-        const onUp = (): void => {
-          handle.classList.remove('dragging');
-          removeDocListeners();
-          // 드래그 종료 시점의 실제 col 너비를 영속(없으면 미저장).
-          if (cols[i]) persist(i, parseFloat(cols[i].style.width) || cols[i].getBoundingClientRect().width);
-        };
-
-        addDocListener('mousemove', onMove);
-        addDocListener('mouseup', onUp);
+        cancelDrag?.();
+        cancelDrag = startResizeDrag({
+          cursor: 'col-resize',
+          onMove: (ev) => {
+            const newW = Math.max(MIN_COL_WIDTH, startW + (ev.clientX - startX));
+            if (cols[i]) cols[i].style.width = `${newW}px`;
+          },
+          onEnd: () => {
+            handle.classList.remove('dragging');
+            // 드래그 종료 시점의 실제 col 너비를 영속(없으면 미저장).
+            if (cols[i]) persist(i, parseFloat(cols[i].style.width) || cols[i].getBoundingClientRect().width);
+          },
+        });
       };
 
       // 더블클릭 Auto-fit — col-resize.js dblclick 1:1(최대 콘텐츠 너비 + 16px, 최소 32px).
@@ -193,7 +185,7 @@ export function useColResize(
     });
 
     return () => {
-      removeDocListeners();
+      cancelDrag?.();
       for (const { handle, th, onMouseDown, onDblClick } of attached) {
         handle.removeEventListener('mousedown', onMouseDown);
         handle.removeEventListener('dblclick', onDblClick);

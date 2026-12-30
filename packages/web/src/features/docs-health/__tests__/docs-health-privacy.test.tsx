@@ -42,7 +42,7 @@ afterEach(() => {
 function mount(node: ReactElement): void {
   act(() => root.render(<MemoryRouter>{node}</MemoryRouter>));
 }
-const tips = () => [...container.querySelectorAll('[data-tip],[title]')].map((e) => `${e.getAttribute('data-tip') ?? ''} ${e.getAttribute('title') ?? ''}`).join('\n');
+const tips = () => [...container.querySelectorAll('[data-tip],[title],[aria-description]')].map((e) => `${e.getAttribute('data-tip') ?? ''} ${e.getAttribute('title') ?? ''} ${e.getAttribute('aria-description') ?? ''}`).join('\n');
 
 describe('문서 건강 상세 — 가리는 중', () => {
   it('규칙 문장 대신 안내 한 줄, 찾는 명령은 보이고 근거 턴 명령은 가림, 걸린 프로젝트·저장소 루트는 별칭', () => {
@@ -64,6 +64,14 @@ describe('문서 건강 상세 — 가리는 중', () => {
     // 툴팁에도 원문 없음.
     expect(tips()).not.toMatch(/Skill\("push"\)|\/repo\/|\bhub\b|\btoy\b/);
     expect(text).not.toMatch(/\bhub\b|\btoy\b/);
+  });
+
+  it('근거 턴의 줄인 세션 번호는 전체 번호를 설명으로 읽고, 가리는 중에는 읽지 않는다', () => {
+    mount(<DocsHealthDetail dateRange={{}} data={data()} docId={11} onClose={() => {}} onOpenDoc={() => {}} />);
+    const described = () => container.querySelector('.dhd-turn-side')!.getAttribute('aria-description');
+    expect(described()).toBeNull();
+    act(() => setPrivacyMask(false));
+    expect(described()).toBe('s-1');
   });
 });
 

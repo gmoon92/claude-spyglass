@@ -25,6 +25,7 @@
  * @module features/session-detail/chip-jump
  */
 import type { RefObject } from 'react';
+import { scrollBehavior } from '../../lib/reduced-motion';
 import { useExpandStore } from '../../stores/expand-store';
 
 /** flash 클래스 노출 시간 — 원본 main.js#CHIP_FLASH_MS(2200) 동치. */
@@ -76,7 +77,7 @@ export function findChipTargetByRequestId(rid: string, refs: ChipJumpRefs): Elem
  */
 export function flashChipTarget(el: Element | null): void {
   if (!el) return;
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   el.classList.remove('row-highlight-flash');
   // reflow 강제 — 애니메이션 재시작(원본 void el.offsetWidth).
   void (el as HTMLElement).offsetWidth;
