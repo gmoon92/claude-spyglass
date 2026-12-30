@@ -150,7 +150,7 @@ describe('buildFlow — 사람 출처 묶음만', () => {
       groups: [
         { ...g('s1', 'T1', 0), origin: 'unknown', calls: [call('skill', 'commit', 1), call('skill', 'push', 2)] },
         { ...g('s2', 'T1', 0), origin: 'auto-only', calls: [call('skill', 'commit', 1), call('skill', 'push', 2)] },
-        { ...g('s3', 'T1', 0), origin: 'human', calls: [call('skill', 'commit', 1)] },
+        { ...g('s3', 'T1', 0), origin: 'instructed', calls: [call('skill', 'commit', 1)] },
       ],
       verdicts: [{ session_id: 's1', turn_id: 'T1', doc: 'push', verdict: 'manual' }],
       ruledDocs: new Set(['push']),

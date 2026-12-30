@@ -29,6 +29,8 @@ export interface MatchPromptRow {
   project: string | null;
   /** DF3 가 저장한 출처(human·auto·unknown). 미분류면 null. */
   stored_origin: string | null;
+  /** 사람이 치지 않은 새 지시의 종류(097 peer·scheduled). 아니면 null. */
+  stored_instruction: string | null;
   /** 저장된 직접 호출 이름(선행 `/` 없음). */
   slash_command: string | null;
   /** 미리보기 원문(앞 2,000자). 지워졌거나 못 풀면 null. */
@@ -79,16 +81,16 @@ function rangeWhere(db: Database, range: HitRateRange, timeIndexed = true): { sq
   return { sql: conds.join(' AND '), params };
 }
 
-/** 기간 안 프롬프트(사람·미분류만 원문을 푼다 — 자동 턴은 묶음 경계로만 쓴다). 시간 오름차순. */
+/** 기간 안 프롬프트(사람·미분류·새 지시만 원문을 푼다 — 나머지 자동 턴은 묶음에 합칠 때만 쓴다). 시간 오름차순. */
 export function listMatchPrompts(db: Database, range: HitRateRange): MatchPromptRow[] {
   const key = getActiveKey();
   const w = rangeWhere(db, range);
   const rows = db
     .query(
-      `SELECT r.session_id, r.turn_id, r.timestamp, r.prompt_origin AS stored_origin, r.slash_command,
+      `SELECT r.session_id, r.turn_id, r.timestamp, r.prompt_origin AS stored_origin, r.prompt_instruction AS stored_instruction, r.slash_command,
               ${canonicalProjectNameExpr(db, 's.project_name')} AS project,
-              CASE WHEN r.prompt_origin IS NULL OR r.prompt_origin = 'human' THEN r.preview END AS preview,
-              CASE WHEN r.prompt_origin IS NULL OR r.prompt_origin = 'human' THEN r.preview_algo END AS preview_algo
+              CASE WHEN r.prompt_origin IS NULL OR r.prompt_origin = 'human' OR r.prompt_instruction IS NOT NULL THEN r.preview END AS preview,
+              CASE WHEN r.prompt_origin IS NULL OR r.prompt_origin = 'human' OR r.prompt_instruction IS NOT NULL THEN r.preview_algo END AS preview_algo
        FROM requests r
        LEFT JOIN sessions s ON s.id = r.session_id
        WHERE r.type = 'prompt' AND ${w.sql}

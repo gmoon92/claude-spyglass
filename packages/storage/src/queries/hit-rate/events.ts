@@ -39,6 +39,8 @@ export interface HitRatePromptRow {
   text: string | null;
   /** DF3 가 저장한 출처(human·auto·unknown). 미분류면 null. */
   stored_origin: string | null;
+  /** 사람이 치지 않은 새 지시의 종류(097 peer·scheduled). 아니면 null. */
+  stored_instruction: string | null;
   /** 저장된 직접 호출 이름(선행 `/` 없음). 없으면 null. */
   slash_command: string | null;
 }
@@ -123,7 +125,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
   // 미분류(NULL — 4.17 이전·배경 채우기 전) 행만 지금처럼 풀어 서버가 같은 분류기로 본다.
   const promptRows = db
     .query(
-      `SELECT r.session_id, r.turn_id, r.timestamp, r.prompt_origin AS stored_origin, r.slash_command,
+      `SELECT r.session_id, r.turn_id, r.timestamp, r.prompt_origin AS stored_origin, r.prompt_instruction AS stored_instruction, r.slash_command,
               CASE WHEN r.prompt_origin IS NULL THEN p.payload END AS payload,
               CASE WHEN r.prompt_origin IS NULL THEN p.payload_algo END AS payload_algo,
               CASE WHEN r.prompt_origin IS NULL THEN r.preview END AS preview,
@@ -134,7 +136,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
     .all(...w.params) as Array<{
-      session_id: string; turn_id: string; timestamp: number; stored_origin: string | null; slash_command: string | null;
+      session_id: string; turn_id: string; timestamp: number; stored_origin: string | null; stored_instruction: string | null; slash_command: string | null;
       payload: string | null; payload_algo: string | null; preview: string | null; preview_algo: string | null;
     }>;
   let decodedPrompts = 0;
@@ -142,7 +144,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
     if (r.stored_origin !== null) {
       return {
         session_id: r.session_id, turn_id: r.turn_id, timestamp: r.timestamp, text: null,
-        stored_origin: r.stored_origin, slash_command: r.slash_command,
+        stored_origin: r.stored_origin, stored_instruction: r.stored_instruction, slash_command: r.slash_command,
       };
     }
     decodedPrompts += 1;
@@ -150,7 +152,7 @@ export function listHitRateEvents(db: Database, range: HitRateRange): HitRateEve
     const text = typeof fromPayload === 'string' ? fromPayload : safeDecode(r.preview, r.preview_algo, key);
     return {
       session_id: r.session_id, turn_id: r.turn_id, timestamp: r.timestamp, text,
-      stored_origin: r.stored_origin, slash_command: r.slash_command,
+      stored_origin: r.stored_origin, stored_instruction: r.stored_instruction, slash_command: r.slash_command,
     };
   });
 

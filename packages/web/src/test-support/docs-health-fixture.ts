@@ -43,7 +43,7 @@ export function ruleOnlyData(): Record<string, unknown> {
         evidence: [],
       },
     ],
-    rule_summary: { human_turns: 500, auto_only_turns: 12, unknown_turns: 7, decoded_commands: 140 },
+    rule_summary: { human_turns: 500, instructed_turns: 0, auto_only_turns: 12, unknown_turns: 7, decoded_commands: 140 },
   };
 }
 

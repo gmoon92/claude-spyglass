@@ -54,6 +54,15 @@ describe('findMissCandidates', () => {
     expect(of(r, 'commit')!.called_turns).toBe(1);
   });
 
+  it('다른 세션 메시지·예약 실행은 후보로 묻지 않고 사람 턴 수에도 없지만, 불림·다시 부름은 센다', () => {
+    const called = auto({ text: ASK, instruction: 'peer' });
+    const missed = auto({ text: ASK, instruction: 'scheduled', session_id: 's2' });
+    const again = human('/commit', { direct_doc: 'commit', session_id: 's2' });
+    const r = findMissCandidates({ prompts: [called, missed, again], docs: [COMMIT, PUSH], calls: [call(called, 'commit')] });
+    expect(of(r, 'commit')).toMatchObject({ candidates: [], human_turns: 1, called_turns: 2, recall_miss: 1 });
+    expect(r.summary).toMatchObject({ human_turns: 1, auto_turns: 2 });
+  });
+
   it('자동 호출 대상이 아닌 문서(K2)·명령·설명 빈 문서는 후보를 내지 않는다', () => {
     const p = human(ASK);
     const r = findMissCandidates({

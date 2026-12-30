@@ -54,6 +54,18 @@ describe('judgeRuleMisses — 묶음 판정', () => {
     expect(r.summary.human_turns).toBe(2);
   });
 
+  it('다른 세션 메시지·예약 실행은 자동 턴이지만 새 묶음을 시작해 사람 턴처럼 판정한다 — 사람 턴 수에는 넣지 않는다', () => {
+    const inp = input();
+    prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'commit'); bash(inp, 'T1', 'git commit -m a');
+    (inp.compactions ??= []).push({ session_id: 's1', at: (ts += 5) });
+    prompt(inp, 'T2', 'auto'); inp.prompts.at(-1)!.instruction = 'peer'; bash(inp, 'T2', 'git commit -m b');
+    prompt(inp, 'T3', 'unknown');
+    prompt(inp, 'T4', 'auto'); inp.prompts.at(-1)!.instruction = 'scheduled'; bash(inp, 'T4', 'git commit -m c');
+    const r = judgeRuleMisses(inp, RULES, { gitRootOf });
+    expect(hitOf(r, 'commit')).toMatchObject({ called_turns: 1, manual_turns: 2 });
+    expect(r.summary).toMatchObject({ human_turns: 1, instructed_turns: 2, unknown_turns: 1, held_groups: 1, auto_only_turns: 0 });
+  });
+
   it('자동 턴(알림)이 끼어도 같은 묶음 — 사람 턴의 스킬이 뒤 자동 턴의 명령을 덮는다', () => {
     const inp = input();
     prompt(inp, 'T1', 'human'); skill(inp, 'T1', 'push');

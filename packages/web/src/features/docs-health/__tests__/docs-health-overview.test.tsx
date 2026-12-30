@@ -83,6 +83,12 @@ describe('요약 띠와 손볼 문서', () => {
     expect(h).toContain('data-basis="auto" data-count="12"');
     expect(h).toContain('data-basis="held" data-count="9"');
   });
+  it('다른 세션 메시지·예약이 있으면 사람 입력과 나눠 두 수를 적고, 없으면 사람 입력만 적는다', () => {
+    const raw = mergedData();
+    raw.rule_summary = { ...(raw.rule_summary as object), human_turns: 4480, instructed_turns: 2418 };
+    expect(html(ready(parsed(raw)))).toContain('ui:docs-health.strip.basis-value-instructed');
+    expect(h).not.toContain('basis-value-instructed');
+  });
   it('손볼 문서: push 는 손볼 묶음, gchat 은 넓은 규칙 묶음(K9)', () => {
     const fix = h.slice(h.indexOf('data-group="fix"'), h.indexOf('data-group="broad"'));
     const broad = h.slice(h.indexOf('data-group="broad"'), h.indexOf('data-group="ghost"'));

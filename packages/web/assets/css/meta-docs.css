@@ -1257,10 +1257,10 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 /* 높이를 정해 둔다 — 스켈레톤의 빈칸 글자가 숫자보다 2px 높아, 값이 오면 아래가 당겨졌다. */
 .dh-cell .dh-num { height: 1.1em; font-size: 22px; line-height: 1.1; }
 .dh-cell-alert .dh-num { color: var(--warn); }
-/* 기준 줄은 늘 한 줄이다 — 답이 와야 아는 프로젝트 이름이 여러 줄로 접히면 아래 목록이 밀린다. 길면 규칙 범위부터 줄이고, 전체는 툴팁. */
+/* 기준 줄은 늘 한 줄이다 — 답이 와야 아는 프로젝트 이름이 여러 줄로 접히면 아래 목록이 밀린다. 규칙 범위는 남는 자리만 쓰고, 전체는 툴팁. */
 .dh-basis { display: flex; align-items: baseline; gap: var(--space-4); margin: 0; padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; }
 .dh-basis > div { display: flex; flex: 0 1 auto; gap: var(--space-1); min-width: 0; }
-.dh-basis > [data-basis="scope"] { flex-shrink: 1000; min-width: 6em; }
+.dh-basis > [data-basis="scope"] { flex: 1 1 0; min-width: 6em; }
 .dh-basis dt { flex: none; }
 .dh-basis dd { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dh-basis dt { color: var(--text-4); }
@@ -1270,6 +1270,10 @@ body[data-app-mode="browse"] #metaDocsSummaryCards {
 /* 센 시각·실패 표시 줄 — 비어 있어도 같은 높이다. */
 .dh-read-note { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); height: 24px; padding: 0 var(--space-3); color: var(--text-3); font-size: 12px; white-space: nowrap; }
 .dh-read-note .as-of::before { content: none; }
+/* 좁으면 무엇을 세었는지(사람 입력 + 다른 세션 메시지·예약)를 다 보이게 기간(위 기간 고르기와 같은 값)과 제외 칸을 뺀다. */
+@container meta-catalog (max-width: 900px) {
+  .dh-basis > [data-basis="period"], .dh-basis > [data-basis="auto"] { display: none; }
+}
 /* 상세를 옆에 연 폭(1309 에서 514px)은 4칸을 지킨다 — 2×2 로 접히면 띠가 65px 자라 아래 목록이 내려갔다. */
 @container meta-catalog (max-width: 560px) {
   .dh-cell { padding-inline: var(--space-2); }
