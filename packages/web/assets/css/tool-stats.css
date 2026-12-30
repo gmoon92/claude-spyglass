@@ -283,6 +283,10 @@
 .blocked-row + .blocked-row { border-top: 1px solid var(--border); }
 .blocked-row-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .blocked-row-text b { color: var(--warn); font-weight: var(--weight-strong); }
+/* 까닭 이름은 짧은 첫 줄에 둔다 — 세션 제목 줄에 붙이면 글이 긴 언어에서 줄이 하나 늘어난다. */
+.blocked-row-what { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.blocked-row-what b { flex: none; max-width: 100%; }
+.blocked-row-cause { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-meta); color: var(--text-muted); }
 .blocked-row-where { font-size: var(--font-meta); color: var(--text-dim); }
 .blocked-row-open { flex: none; font-size: var(--font-meta); color: var(--text-muted); text-decoration: none; }
 .blocked-row-open:hover,
