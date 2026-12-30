@@ -4,7 +4,7 @@
  * 순서: 많이 불린 문서 · 놓친 문서 → 쓴 양(그 전주 대비·하루 7개) · 많이 쓴 프로젝트 · 아낀 것 → 막힌 곳 3개(까닭과 할 일).
  * 세 조회를 나란히 읽고, 먼저 온 칸부터 채운다. 칸 크기는 처음부터 같다(weekly.css).
  *
- * 호출 흐름: app/WeeklyLayout → WeeklyView → weekly-data(읽기) · weekly-text(복사하는 글)
+ * 호출 흐름: app/App.tsx → WeeklyView → weekly-data(읽기) · weekly-text(복사하는 글)
  */
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
