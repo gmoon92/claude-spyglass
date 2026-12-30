@@ -149,7 +149,7 @@ describe('#2 경로·토큰은 상세 패널 문서 정보로', () => {
 });
 
 describe('D2 누를 수 있는 행은 행 전체가 손가락(디자이너 4 msg_947b15f1554d)', () => {
-  it('누를 수 있는 행 안의 툴팁 요소는 물음표 대신 행 커서를 물려받고, 못 누르는 행은 기본 화살표 그대로', () => {
+  it('누를 수 있는 행 안의 툴팁 요소도 행 커서를 물려받고, 못 누르는 행은 기본 화살표 그대로', () => {
     expect(css).toMatch(/\.meta-doc-row\.is-clickable, \.meta-doc-row\.is-clickable td \{ cursor: pointer; \}/);
     expect(css).toMatch(/\.meta-doc-row\.is-clickable \[data-tip\][^{]*\{[^}]*cursor:\s*inherit/);
     expect(css).toMatch(/\.meta-doc-row\.is-static, \.meta-doc-row\.is-static td \{ cursor: default; \}/);

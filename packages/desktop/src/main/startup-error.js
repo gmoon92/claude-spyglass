@@ -74,13 +74,13 @@ export function startupErrorHtml(message, opts = {}) {
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><title>spyglass</title>
 <style>
-  body{background:#1a1a1a;color:#f0ede8;font-family:-apple-system,"Segoe UI",sans-serif;padding:28px 32px;margin:0;font-size:13px;line-height:1.55;}
+  body{background:#1a1a1a;color:#f0ede8;font-family:-apple-system,"Segoe UI",sans-serif;padding:28px 32px;margin:0;font-size:13px;line-height:1.55;cursor:default;}
   h1{color:#d97757;font-size:18px;margin:0 0 8px;}
   p{margin:0 0 12px;color:#d6d3ce;}
   ol{margin:0 0 14px;padding-left:20px;}
   li{margin:0 0 4px;}
   summary{cursor:pointer;color:#a0a0a0;}
-  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#a0a0a0;background:#0d0d0d;padding:12px;border-radius:6px;user-select:text;}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#a0a0a0;background:#0d0d0d;padding:12px;border-radius:6px;user-select:text;cursor:text;}
 </style></head>
 <body>
   <h1>${esc(m.title)}</h1>

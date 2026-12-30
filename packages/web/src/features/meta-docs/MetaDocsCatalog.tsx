@@ -396,7 +396,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                   {orphan ? <span className="meta-doc-orphan-dot" aria-hidden="true" /> : null}
                   <ShellIcon name={KIND_ICONS[String(r.type ?? '').toLowerCase()] ?? 'skill'} className="meta-doc-kind-icon" />
                   <span className="meta-doc-doc-text">
-                    {/* 설명 툴팁은 이름 칸에만(5.0.1 D1) — 행 전체에 걸면 [data-tip]{cursor:help} 로 누를 수 있는 행 커서가 물음표가 됐다. */}
+                    {/* 설명 툴팁은 이름 칸에만(5.0.1 D1) — 행 어디서나 같은 설명이 뜨지 않게. */}
                     <span className="meta-doc-name" title={String(r.name ?? '')} {...(tip ? { 'data-tip': tip } : {})}>{String(r.name ?? '')}</span>
                     <span className="meta-doc-doc-sub">
                       <small className="meta-doc-kind">{kindKey ? t(kindKey) : String(r.type ?? '')}</small>

@@ -255,7 +255,7 @@ body:has(.alerts-fly) .notice[data-band="weekly"] { visibility: hidden; }
 .control.quiet:hover { background: var(--l3-raised); border-color: var(--line-strong); }
 .control.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 600; }
 .control.primary:hover { background: var(--brand-hover); }
-.control:disabled { opacity: .6; cursor: progress; }
+.control:disabled { opacity: .6; cursor: default; }
 .control:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* S8 — 설정 줄 단추는 기본 보조(회색), 가장 급한 [고치기] 하나만 대표 색(sheet-logic primaryFixLine). */

@@ -430,7 +430,11 @@ html, body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  /* 앱처럼 글 위에서도 화살표 — 글은 그대로 고를 수 있다. 입력 칸은 브라우저가 I 모양으로 둔다. */
+  cursor: default;
 }
+/* 펼친 본문·코드는 골라 복사하는 글이다. */
+pre { cursor: text; }
 
 /* 데이터 폰트 헬퍼 클래스 */
 .font-data,

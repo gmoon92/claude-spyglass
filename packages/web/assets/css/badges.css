@@ -98,7 +98,6 @@
   letter-spacing: 0.02em;
   vertical-align: middle;
   white-space: nowrap;
-  cursor: help;
   border: 1px solid transparent;
 }
 /* glyph `▤` — ::before로 부착해 호출 측이 라벨 텍스트만 주입 (SSoT 보존).
@@ -133,7 +132,6 @@
   border-radius: 50%;
   margin-left: 6px;
   vertical-align: middle;
-  cursor: help;
 }
 .badge-bloated-sys--dot::before { content: none; }   /* dot에는 glyph 없음 */
 
@@ -191,7 +189,6 @@ tr.row-bloated-critical > td:first-child,
   font-family: var(--font-ui);
   line-height: 1;
   white-space: nowrap;
-  cursor: help;
   border: 1px solid transparent;
 }
 .badge-context-saturation--full {
@@ -229,7 +226,6 @@ tr.row-bloated-critical > td:first-child,
   background: rgba(255,255,255,0.04);
   border: 1px dashed rgba(255,255,255,0.18);
   border-radius: var(--radius-sm, 4px);
-  cursor: help;
 }
 
 /* ── AGENT SPIKE (↑×N) — 기존 .badge-spike 변형 ─────────────────────────
@@ -265,7 +261,6 @@ tr.row-bloated-critical > td:first-child,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: help;
 }
 .turn-spike-summary-label {
   font-variant-numeric: tabular-nums;
@@ -376,13 +371,7 @@ tr.row-bloated-critical > td:first-child,
 /* 긴 토큰(공백 없는 식별자·URL·슬래시 경로)도 280px cap 안에서 줄바꿈 — 가로 삐져나감 차단.
  * 한국어는 어절 단위 자연 줄바꿈(keep-all). settings-tooltip-bubble 공식과 동일. */
 .stat-tooltip-desc { color: var(--text-dim); overflow-wrap: anywhere; word-break: keep-all; }
-[data-stat-tooltip],
-[data-cache-panel-tooltip],
-[data-ctx-tooltip],
-[data-mini-badge-tooltip],
-[data-tip] { cursor: help; }
-/* 인터랙티브 요소(버튼·링크·클릭 행)는 data-tip 이 붙어도 pointer 어포던스 유지 — help(?) 커서 회귀 차단.
- * 네이티브 title 시절에도 버튼은 pointer 였으므로 동작 보존. */
+/* 설명 풍선만 뜨는 곳은 커서를 바꾸지 않는다(design-tokens.css 의 기본 화살표). 누를 수 있는 것은 손 모양. */
 button[data-tip],
 a[data-tip],
 [role="button"][data-tip],
@@ -606,7 +595,7 @@ tr[data-type="tool_call"] td.cell-msg .prompt-preview {
  *  model 칩이 'dot+라벨'이라면 sub-type 칩은 '라벨만' → 같은 라인에 나란히 와도
  *  시각 위계로 구분(model = 도구 본질, sub-type = 분류 표지).
  *
- *  호버: cursor:help + title 속성 (네이티브 툴팁)으로 전체 식별자 노출
+ *  호버: title 속성 (네이티브 툴팁)으로 전체 식별자 노출
  *       (subTypeBadgeHtml이 r.tool_name/tool_detail로 풀네임 주입).
  */
 .sub-type-chip {
@@ -623,7 +612,6 @@ tr[data-type="tool_call"] td.cell-msg .prompt-preview {
   line-height: 1.4;
   border: 1px solid transparent;
   white-space: nowrap;
-  cursor: help;
   transition: filter var(--dur-fast) var(--ease);
 }
 /* ADR-003 left-rail-meta-docs: agent/skill chip은 Behavior Definitions 딥링크 트리거 — pointer + hover 강조 */

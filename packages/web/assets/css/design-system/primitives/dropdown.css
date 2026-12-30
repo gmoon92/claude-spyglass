@@ -151,7 +151,7 @@
 
 .ds-dropdown-item[aria-disabled="true"] {
   color: var(--text-4);
-  cursor: not-allowed;
+  cursor: default;
   background: transparent;
 }
 
@@ -228,10 +228,10 @@
 }
 
 .ds-dropdown-footer-apply:disabled {
+  cursor: default;
   background: var(--surface);
   color: var(--text-4);
   border-color: var(--border);
-  cursor: not-allowed;
 }
 
 .ds-dropdown-footer-apply:focus-visible {

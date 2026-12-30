@@ -15,13 +15,6 @@
 #contextGrowthChart {
   width: 100%;
   height: 120px;
-  /* .context-growth-anchor[data-ctx-tooltip]의 cursor:help(badges.css) 상속을 override — 차트 위는 데이터 탐색(crosshair). */
-  cursor: crosshair;
-}
-
-/* 전체 요청 타임라인도 호버 데이터 툴팁이 떠 cursor:help 상속을 crosshair 로 교정. */
-#timelineChart {
-  cursor: crosshair;
 }
 
 /* 빈 상태 토글 (legacy 호환 — 현재 main.js에서는 hidden 속성 토글 사용) */

@@ -108,7 +108,6 @@
   font-size: var(--text-small);
   font-weight: var(--weight-strong);
   color: var(--error);
-  cursor: help;
   transition: transform var(--dur-fast) var(--ease);
 }
 .anomaly-badge[hidden] { display: none; }

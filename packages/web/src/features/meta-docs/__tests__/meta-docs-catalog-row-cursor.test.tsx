@@ -1,7 +1,7 @@
 /**
  * 문서 표 행 커서·툴팁 (5.0.1 D1, 디자이너 4 A 대조 msg_0727e423a723 p-docs)
  *
- * 누를 수 있는 문서 행 위 커서가 물음표(help)였다 — 행 전체(tr)에 설명 툴팁(data-tip)이 걸려 [data-tip]{cursor:help} 가 이겼다.
+ * 행 전체(tr)에 설명 툴팁(data-tip)을 걸면 행 어디서나 같은 설명이 뜬다.
  * 누를 수 있는 행은 손(pointer), 설명 툴팁은 이름 칸에만 둔다. 누를 수 없는 행(문서 파일 없음)은 기본 화살표 그대로.
  */
 import { describe, it, expect } from 'vitest';

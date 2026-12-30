@@ -151,8 +151,8 @@ body[data-app-mode="settings"] .main-layout {
 }
 /* 미리보기 모드 등에서 비활성 — no-op 임을 시각적으로 명시. */
 .settings-action-btn:disabled {
+  cursor: default;
   opacity: 0.45;
-  cursor: not-allowed;
   filter: none !important;
   transform: none !important;
 }
@@ -380,7 +380,7 @@ body[data-app-mode="settings"] .main-layout {
   cursor: pointer;
   white-space: nowrap;
 }
-.sheet-line-action:disabled { opacity: 0.6; cursor: progress; }
+.sheet-line-action:disabled { opacity: 0.6; cursor: default; }
 .sheet-line-result {
   grid-column: 2 / -1;
   margin-top: 4px;

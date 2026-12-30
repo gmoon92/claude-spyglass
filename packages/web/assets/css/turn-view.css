@@ -823,7 +823,6 @@
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  cursor: help;
 }
 
 .askq-option-marker {

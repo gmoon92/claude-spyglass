@@ -272,7 +272,6 @@
   border-radius: 3px;
   /* 테두리는 안쪽 그림자로 — border 는 위아래 2px 를 더해 칩이 오는 순간 행이 2px 컸다(5.1 C9). */
   color: var(--text-3);
-  cursor: help;
 }
 .sess-row-ctx[data-tone="warn"] {
   color: var(--color-warn);
@@ -424,7 +423,7 @@
 }
 .sessions-list-more:hover { background: var(--surface-alt); }
 .sessions-list-foot { display: flex; justify-content: space-between; gap: var(--space-2); min-height: 1.5em; line-height: 1.5; padding: 0 4px; font-size: var(--text-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
-.sessions-list-retention { cursor: help; white-space: nowrap; }
+.sessions-list-retention { white-space: nowrap; }
 
 /* 좁은 폭(D9) — 960 미만이면 목록이 위, 상세가 아래. 목록은 안에서 스크롤한다.
    세션 화면에만 걸리게 AppShell 이 붙인 --sessions 로 고른다. 숨겨 둔 세션 목록도 DOM 에 있어 :has 로는 고르지 못한다.

@@ -179,9 +179,6 @@ canvas { display: block; }
 }
 
 /* hover (tooltip 트리거 시각 hint) — layout shift 방지 위해 padding 변경 없음, 미세 outline */
-.header-stat[data-stat-tooltip] {
-  cursor: help;
-}
 .header-stat[data-stat-tooltip]:hover {
   background: var(--accent-bg-light);
 }
@@ -654,7 +651,7 @@ canvas { display: block; }
 
 /* 컨텍스트 차트 머리 「컨텍스트 창 77% · 770K / 1M」(S15) — 색은 서버 단계, 진행 중만(D5). */
 .context-summary { display: inline-flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
-.context-summary-label { font-size: var(--text-meta); color: var(--text-3); cursor: help; }
+.context-summary-label { font-size: var(--text-meta); color: var(--text-3); }
 .context-summary-pct { font-size: var(--text-h3); font-weight: 600; color: var(--text-1); }
 .context-summary[data-tone="warn"] .context-summary-pct { color: var(--color-warn); }
 .context-summary[data-tone="error"] .context-summary-pct { color: var(--color-danger); }
@@ -693,4 +690,4 @@ canvas { display: block; }
 .detail-syslib:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .detail-syslib-head { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-2); }
 .detail-syslib-head h3 { margin: 0; font-size: var(--text-body); font-weight: 600; color: var(--text-1); }
-.detail-syslib-note { font-size: var(--text-small); color: var(--text-3); cursor: help; }
+.detail-syslib-note { font-size: var(--text-small); color: var(--text-3); }

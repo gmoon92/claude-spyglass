@@ -119,7 +119,7 @@
   display: inline-flex; gap: 4px;
 }
 /* ⓘ 정보 버튼(meta-docs-flow-call-graph ADR-003) — scope 그룹 내 인라인 배치.
-   클릭 액션이 아닌 hover 정보임을 cursor: help 로 정직하게 표시(Interaction Honesty).
+   누르는 단추가 아니라 설명만 뜨므로 커서는 보통 화살표다.
    브라우저 네이티브 title 툴팁을 그대로 사용 — JS 의존 0, 접근성 자동 처리. */
 .meta-docs-flow-region .flow-toolbar .flow-info-btn {
   min-width: 22px; height: 22px; padding: 0;
@@ -130,7 +130,6 @@
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 50%;
-  cursor: help;
   vertical-align: middle;
 }
 
@@ -569,7 +568,7 @@ button.fl-top-row:hover { background: var(--l3-raised); }
 .fl-node .ct { fill: var(--text-3); font: 11px var(--font-num); text-anchor: end; }
 .fl-node .kd { color: var(--text-3); }
 .fl-manual { fill: var(--text-3); font-size: 10px; text-anchor: end; }
-.fl-node[data-fl] { cursor: pointer; }
+.fl-node[role="button"] { cursor: pointer; }
 .fl-node[data-fl]:hover rect { stroke: var(--line-strong); fill: var(--l2-card); }
 .fl-node[data-fl]:focus-visible { outline: none; }
 .fl-node[data-fl]:focus-visible rect { stroke: var(--brand); stroke-width: 2; }
