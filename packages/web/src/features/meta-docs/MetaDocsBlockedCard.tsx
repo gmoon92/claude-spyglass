@@ -140,11 +140,11 @@ export function MetaDocsBlockedCard({ project, runs, loading = false, failed = f
           {shown.map((run, i) => (
             <li key={`${run.sessionId}-${run.tool}-${i}`} className="blocked-row">
               <div className="blocked-row-text">
-                <b>{t(`${K}.blocked-row`, { tool: run.tool, count: run.streak })}</b>
-                <span className="blocked-row-where">
-                  <WhereText run={run} />
-                  {run.cause ? ` · ${t(`session:session-detail.friction.remedy.${run.cause}.label`)}` : null}
+                <span className="blocked-row-what">
+                  <b>{t(`${K}.blocked-row`, { tool: run.tool, count: run.streak })}</b>
+                  {run.cause ? <span className="blocked-row-cause">{t(`session:session-detail.friction.remedy.${run.cause}.label`)}</span> : null}
                 </span>
+                <span className="blocked-row-where"><WhereText run={run} /></span>
               </div>
               <Link
                 className="blocked-row-open"
