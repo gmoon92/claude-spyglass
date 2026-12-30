@@ -30,7 +30,7 @@
  *   menu.js "업데이트 확인…" → checkForUpdates({ interactive: true })
  */
 
-import { app, dialog, Notification, shell } from 'electron';
+import { app, dialog, shell } from 'electron';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { isBrewInstall, upgradeWithBrew, upgradeServerWithBrew, fetchTapCaskVersion, CASK_FULL_NAME, FORMULA_FULL_NAME } from './brew-upgrade.js';
@@ -39,6 +39,7 @@ import { createTapRetryGate, classifyUpgrade, compareSemver, normalizeTag, isTap
 import { createUpdateOffer } from './update-offer.js';
 import { upgradeAttachedServer } from './server-update.js';
 import { desktopText } from './desktop-text.js';
+import { notify } from './notify.js';
 import { updateDialogOptions } from './quit-guard.js';
 
 /** 대화상자·알림 문구 — 부를 때마다 시스템 언어로 고른다(app ready 뒤에만 불린다). */
@@ -101,16 +102,6 @@ async function fetchLatestRelease(recheck) {
   return fetchReleaseFromServer(serverOrigin, { recheck });
 }
 
-
-/** 비모달 macOS 알림. 클릭하면 onClick. 알림을 못 띄우는 환경이면 조용히 넘어간다. */
-function notify(title, body, onClick) {
-  try {
-    if (!Notification.isSupported()) return;
-    const n = new Notification({ title, body, silent: true });
-    if (onClick) n.on('click', onClick);
-    n.show();
-  } catch { /* 알림 실패는 업데이트 흐름과 무관 */ }
-}
 
 /** 업데이트 재시작 중인가 — 메뉴 막대(main.js isUpdating)가 다시 여는 몇 초 동안 판정 전 모양을 보인다. */
 let relaunchingForUpdate = false;

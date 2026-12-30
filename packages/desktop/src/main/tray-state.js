@@ -105,7 +105,7 @@ function hhmm(ms) {
 }
 
 /** 다시 차는 시각 — 오늘이면 "15:40", 다른 날이면 "월 09:00"(요일은 그 언어의 짧은 이름). */
-function resetLabel(resetsAt, now, locale) {
+export function resetLabel(resetsAt, now, locale) {
   const t = desktopText(locale).tray;
   if (new Date(resetsAt).toDateString() === new Date(now).toDateString()) return hhmm(resetsAt);
   let weekday;
@@ -136,9 +136,9 @@ export function trayBesideText(j, ctx) {
  * 창에서 열 주소 — 웹 app/browse-route.ts 와 같은 모양(ADR-417 ADR-001: URL 이 화면 상태의 출처).
  *   세션 목록 /sessions, 세션 상세 /sessions/:id(id 는 인코딩), 홈 한도 칸 /#limits(칸이 그려지면 웹이 스크롤한다).
  */
-const SESSIONS_PATH = '/sessions';
-const sessionPath = (id) => `${SESSIONS_PATH}/${encodeURIComponent(id)}`;
-const LIMITS_PATH = '/#limits';
+export const SESSIONS_PATH = '/sessions';
+export const sessionPath = (id) => `${SESSIONS_PATH}/${encodeURIComponent(id)}`;
+export const LIMITS_PATH = '/#limits';
 
 /** ④ 에 보이는 손볼 세션 수 — 넘치면 "세션 더 보기 n개" 한 줄(기획 상태 변형). */
 const ATTENTION_ROWS = 3;
