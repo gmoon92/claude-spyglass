@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { AppShell } from '../../../app/AppShell';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { AlertsButton } from '../AlertsButton';
@@ -98,5 +100,25 @@ describe('AlertsButton', () => {
     await open();
     act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
     expect(fly()).toBeNull();
+  });
+});
+
+describe('앱 틀 안의 알림', () => {
+  it('한도 줄은 한도 창을 닫은 뒤 다시 눌러도 연다', async () => {
+    const limits = { state: 'ok', observed_at: AT, five_hour: { used_percentage: 91, resets_at: AT + 3_600_000, status: 'allowed_warning' }, seven_day: null };
+    vi.stubGlobal('EventSource', class { addEventListener(): void {} removeEventListener(): void {} close(): void {} });
+    vi.stubGlobal('fetch', async (path: string) => {
+      if (path === '/api/alerts') return Response.json({ success: true, data: server });
+      return path === '/api/usage/limits' ? Response.json({ success: true, data: limits }) : new Response('', { status: 503 });
+    });
+    await act(async () => { root.render(<MemoryRouter><AppShell><div /></AppShell></MemoryRouter>); });
+    await vi.waitFor(() => expect(host.querySelector('#limits')).not.toBeNull());
+    for (let i = 0; i < 2; i += 1) {
+      expect(host.querySelector('.quota-fly')).toBeNull();
+      await open();
+      await press(row('limit').querySelector('.alert-go'));
+      await vi.waitFor(() => expect(host.querySelector('.quota-fly')).not.toBeNull());
+      act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    }
   });
 });

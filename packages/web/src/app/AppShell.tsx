@@ -37,6 +37,7 @@ import { MaskingBadge } from '../features/topbar/MaskingBadge';
 import { ErrorBanner } from './ErrorBanner';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
+import { useOpenRoute } from './use-open-route';
 import { DashboardWarning } from './DashboardWarning';
 import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
@@ -70,6 +71,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+  const openRoute = useOpenRoute();
 
   // 레거시 모드(body[data-app-mode] CSS 게이트용) — 현재 경로에서 도출(SSR 결정적, store hydrate 무관).
   const activeMode = pathToAppMode(location.pathname);
@@ -191,7 +193,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         helpOpen={helpOpen}
         onHelp={onHelp}
       />
-      <AppRail page={railPage} docsToFix={docsToFix} settingsAlert={settingsAlert} onSelect={onRail} onGo={navigate} />
+      <AppRail page={railPage} docsToFix={docsToFix} settingsAlert={settingsAlert} onSelect={onRail} onGo={openRoute} />
       <section className="product-view">
       <ErrorBanner visible={!connected} onRetry={onRetry} />
       <UpdateBands

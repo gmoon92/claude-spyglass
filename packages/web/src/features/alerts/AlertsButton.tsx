@@ -6,7 +6,7 @@
  * - 가리기가 켜지면 프로젝트 이름 대신 세션 번호를 보인다.
  *
  * 의존성: alert-text, components/ScreenPortal(레일은 스크롤 칸이라 안에 두면 잘린다). 모양은 assets/css/shell.css .alerts-fly.
- * 호출 흐름: AppRail → <AlertsButton onGo/> → AppShell navigate
+ * 호출 흐름: AppRail → <AlertsButton onGo/> → AppShell useOpenRoute
  */
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
