@@ -185,6 +185,9 @@ describe('공통 레이아웃 css', () => {
     expect(rule('shell.css', '.status-actions')).toContain('display: contents');
     expect(rule('shell.css', '.notice[data-band="done"]')).toContain('position: absolute');
   });
+  it('알림 패널이 열린 동안 주간 요약 띠를 감춘다 — 덮인 띠의 닫기 단추만 옆으로 나오지 않는다', () => {
+    expect(rule('shell.css', 'body:has(.alerts-fly) .notice[data-band="weekly"]')).toContain('visibility: hidden');
+  });
   it('「* + *」처럼 아무 요소의 다음 형제를 고르는 규칙은 두지 않는다 — 턴 한 줄이 끼어들 때마다 목록 전체의 스타일을 다시 계산한다', () => {
     const files = (readdirSync(join(__dirname, '../../../assets/css'), { recursive: true }) as string[]).filter((f) => f.endsWith('.css'));
     const found = files.flatMap((f) =>

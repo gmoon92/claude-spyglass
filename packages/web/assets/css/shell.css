@@ -209,6 +209,8 @@ button.top-badge { cursor: pointer; }
 .notice[data-band="done"] { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-4); z-index: 20; background: linear-gradient(var(--ok-soft), var(--ok-soft)), var(--l2-card); }
 /* 저절로 닫히지 않으므로 화면을 덜 가리게 글만큼만 차지한다. */
 .notice[data-band="weekly"] { position: absolute; left: var(--space-4); bottom: var(--space-4); z-index: 20; max-width: calc(100% - 2 * var(--space-4)); border-color: var(--line-strong); }
+/* 알림 패널이 띠를 덮으면 닫기 단추만 옆으로 나온다 — 패널이 열린 동안 띠를 감추고, 닫으면 다시 보인다. */
+body:has(.alerts-fly) .notice[data-band="weekly"] { visibility: hidden; }
 .notice b { color: var(--text-1); font-weight: var(--fw-medium); }
 .notice small { color: var(--text-3); font-size: var(--fs-small); }
 .notice.good { background: var(--ok-soft); border-color: var(--ok-soft); }
