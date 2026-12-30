@@ -15,6 +15,7 @@ import { archiveHasRowsInRange } from '../archive/archive-index';
 import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
 import { bashCommandKey } from './bash-command-key';
+import { listScheduledTexts, SCHEDULE_LOOKBACK_MS } from './scheduled-texts';
 import { inFolders, type MeasureQuery, scanEvents, sessionStartCwds } from './hub-measure';
 
 /** 목록의 행 수 상한. 넘친 만큼은 합계로만 준다. */
@@ -113,6 +114,8 @@ export interface PromptSourceRow {
   hub_role: string | null;
   /** 저장된 출처(078). 미분류면 null. */
   stored_origin: string | null;
+  /** 사람이 치지 않은 새 지시의 종류(097). */
+  stored_instruction: string | null;
   /** 프롬프트 원문. 읽지 못하면 null. */
   text: string | null;
 }
@@ -125,7 +128,7 @@ export function* scanPrompts(db: Database, q: MeasureQuery): Generator<PromptSou
   const roles = hubRoles(db);
   const key = getActiveKey();
   const stmt = db.query(`
-    SELECT r.id, r.session_id, r.timestamp, r.turn_id, r.prompt_origin, p.payload, p.payload_algo
+    SELECT r.id, r.session_id, r.timestamp, r.turn_id, r.prompt_origin, r.prompt_instruction, p.payload, p.payload_algo
     FROM requests r LEFT JOIN request_payloads p ON p.request_id = r.id
     WHERE r.type = 'prompt' AND r.timestamp <= ? AND (r.timestamp, r.id) > (?, ?)
     ORDER BY r.timestamp, r.id LIMIT ${CHUNK}`);
@@ -134,7 +137,7 @@ export function* scanPrompts(db: Database, q: MeasureQuery): Generator<PromptSou
   for (;;) {
     const rows = stmt.all(q.to, ts, id) as Array<{
       id: string; session_id: string; timestamp: number; turn_id: string | null; prompt_origin: string | null;
-      payload: string | null; payload_algo: string | null;
+      prompt_instruction: string | null; payload: string | null; payload_algo: string | null;
     }>;
     for (const r of rows) {
       const payload = parsePayload(r.payload, r.payload_algo, key);
@@ -146,6 +149,7 @@ export function* scanPrompts(db: Database, q: MeasureQuery): Generator<PromptSou
         turn: turn ? Number(turn[1]) : null,
         hub_role: roles.get(r.session_id) ?? null,
         stored_origin: r.prompt_origin,
+        stored_instruction: r.prompt_instruction,
         text: typeof payload?.prompt === 'string' ? payload.prompt : null,
       };
     }
@@ -154,8 +158,6 @@ export function* scanPrompts(db: Database, q: MeasureQuery): Generator<PromptSou
   }
 }
 
-/** 되풀이 예약은 등록한 뒤 7일까지 돈다(CronCreate). */
-const SCHEDULE_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 /** 기간 끝에 걸친 전송을 놓치지 않을 여유. */
 const SEND_MARGIN_MS = 60 * 60 * 1000;
 const SEND_TEXT = /--text[ =]+(["'])([\s\S]*?)(?<!\\)\1/g;
@@ -187,14 +189,5 @@ export function listInsertedTexts(db: Database, q: MeasureQuery): InsertedTexts 
     for (const m of command.matchAll(SEND_TEXT)) sent.push({ at: r.timestamp, session_id: r.session_id, text: m[2] });
   }
 
-  const scheduled: InsertedTexts['scheduled'] = [];
-  const crons = db.query(`
-    SELECT r.timestamp, p.payload, p.payload_algo FROM requests r JOIN request_payloads p ON p.request_id = r.id
-    WHERE r.type = 'tool_call' AND r.tool_name IN ('CronCreate', 'ScheduleWakeup') AND r.timestamp >= ? AND r.timestamp <= ?`,
-  ).all(q.from - SCHEDULE_LOOKBACK_MS, q.to) as Array<{ timestamp: number; payload: string; payload_algo: string | null }>;
-  for (const r of crons) {
-    const text = parsePayload(r.payload, r.payload_algo, key)?.tool_input?.prompt;
-    if (typeof text === 'string' && text.trim() !== '') scheduled.push({ at: r.timestamp, text });
-  }
-  return { sent, scheduled };
+  return { sent, scheduled: listScheduledTexts(db, q.from - SCHEDULE_LOOKBACK_MS, q.to) };
 }

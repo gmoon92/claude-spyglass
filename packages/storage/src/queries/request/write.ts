@@ -96,6 +96,8 @@ export interface CreateRequestParams {
   slash_command?: string | null;
   /** Migration 078: 프롬프트 행의 턴 출처 'human'|'auto'|'unknown'(server hook/prompt-origin.ts). 다른 행은 null. */
   prompt_origin?: string | null;
+  /** Migration 097: 사람이 치지 않은 새 지시의 종류 'peer'|'scheduled'(server hook/prompt-origin.ts). 그 밖은 null. */
+  prompt_instruction?: string | null;
 }
 
 /**
@@ -111,8 +113,8 @@ const SQL_CREATE_REQUEST = `
     cache_creation_tokens, cache_read_tokens, preview, tool_use_id, event_type,
     tokens_confidence, tokens_source, parent_tool_use_id, api_request_id,
     permission_mode, agent_id, agent_type, tool_interrupted, tool_user_modified,
-    slash_command, preview_algo, prompt_origin, tool_command, tool_command_algo
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    slash_command, preview_algo, prompt_origin, prompt_instruction, tool_command, tool_command_algo
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `;
 
 /**
@@ -179,6 +181,7 @@ export function createRequest(
       params.slash_command ?? null,
       encPreview.algo,
       params.prompt_origin ?? null,
+      params.prompt_instruction ?? null,
       encCommand.value,
       encCommand.algo,
     );
@@ -233,6 +236,7 @@ export function createRequests(
         item.slash_command ?? null,
         encPreview.algo,
         item.prompt_origin ?? null,
+        item.prompt_instruction ?? null,
         encCommand.value,
         encCommand.algo,
       );

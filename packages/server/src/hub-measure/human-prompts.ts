@@ -13,7 +13,7 @@
 import type { Database } from 'bun:sqlite';
 import { ORCA_NUDGE_RE } from '@spyglass/types';
 import { listInsertedTexts, MEASURE_MAX_EVENTS, type MeasureQuery, promptsArchived, scanPrompts } from '@spyglass/storage';
-import { classifyPromptOrigin, promptHead } from '../hook/prompt-origin';
+import { promptHead, promptInputOf } from '../hook/prompt-origin';
 
 export const PROMPT_KINDS = [
   'typed',             // 사람이 친 글(붙여 넣은 덩어리가 섞여 있어도 친 부분이 있으면 여기)
@@ -101,10 +101,11 @@ export function getHumanPromptStats(db: Database, q: MeasureQuery): HumanPromptS
     else sent.set(key, [s]);
   }
 
-  const kindOf = (p: { at: number; session_id: string; stored_origin: string | null }, text: string, typed: string): PromptKind => {
+  const kindOf = (p: { at: number; session_id: string; stored_origin: string | null; stored_instruction: string | null }, text: string, typed: string): PromptKind => {
     const head = promptHead(text);
     if ((scheduled.get(squash(text)) ?? Infinity) < p.at) return 'scheduled';
-    const origin = p.stored_origin ?? classifyPromptOrigin(text);
+    const { origin, instruction } = promptInputOf(p, text);
+    if (instruction) return instruction === 'peer' ? 'other_session' : 'scheduled';
     if (origin === 'auto') return autoKind(head);
     if (origin !== 'human') return 'unknown';
     if (SESSION_TAG.test(head)) return 'other_session';
@@ -120,9 +121,9 @@ export function getHumanPromptStats(db: Database, q: MeasureQuery): HumanPromptS
   const rows: HumanPromptRow[] = [];
   let prompts = 0;
   let truncated = false;
-  for (const { text, stored_origin, ...p } of scanPrompts(db, q)) {
+  for (const { text, stored_origin, stored_instruction, ...p } of scanPrompts(db, q)) {
     const typed = text?.replace(PASTED, '').replace(ORCA_NUDGE_RE, '').trim() ?? '';
-    const kind = text === null ? 'unknown' : kindOf({ ...p, stored_origin }, text, typed);
+    const kind = text === null ? 'unknown' : kindOf({ ...p, stored_origin, stored_instruction }, text, typed);
     const chars = text === null ? null : countChars(text);
     const typedChars = text === null ? null : kind === 'typed' ? countChars(typed) : 0;
     prompts++;

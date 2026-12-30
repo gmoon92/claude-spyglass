@@ -14,7 +14,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
-import { SpyglassDatabase } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
 
 const CAPTURED_UNIFIED_HEADERS: Record<string, string> = {
   'anthropic-ratelimit-unified-5h-reset': '1796926200',
@@ -139,5 +139,35 @@ describe('프록시 → proxy_requests.rate_limit_json', () => {
   it('count_tokens 나 헤더 없는 오류 응답은 NULL — 마지막 관측을 덮지 않는다', async () => {
     expect(await send('json-no-limits', '/v1/messages/count_tokens')).toBeNull();
     expect(await send('error-no-limits')).toBeNull();
+  });
+});
+
+describe('프록시 → 예약 표시가 붙은 요청이 온 턴', () => {
+  it('짧은 예약 글로 저장된 프롬프트를 예약 실행으로 고친다 — 표시가 없으면 그대로 사람', async () => {
+    const at = Date.now();
+    const source = () => db.instance.query("SELECT prompt_origin o, prompt_instruction i FROM requests WHERE id = 'cron-prompt'").get();
+    const call = async (userAgent: string): Promise<void> => {
+      mode = 'json';
+      const count = () => (db.instance.query("SELECT COUNT(*) n FROM proxy_requests WHERE session_id = 'cron-s'").get() as { n: number }).n;
+      const before = count();
+      const url = new URL('http://127.0.0.1:45999/v1/messages');
+      const res = await handleProxy(new Request(url, {
+        method: 'POST', body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 8, messages: [{ role: 'user', content: 'hi' }] }),
+        headers: { 'content-type': 'application/json', 'x-claude-code-session-id': 'cron-s', 'user-agent': userAgent },
+      }), url, db.instance);
+      await res.text();
+      for (let i = 0; i < 100 && count() === before; i++) await Bun.sleep(20);
+      expect(count()).toBe(before + 1);
+    };
+    createSession(db.instance, { id: 'cron-s', project_name: 'demo-app', started_at: at });
+    createRequest(db.instance, {
+      id: 'cron-reg', session_id: 'cron-s', timestamp: at - 60_000, type: 'tool_call', event_type: 'tool', tool_name: 'CronCreate',
+      payload: JSON.stringify({ tool_input: { prompt: '계속' } }),
+    });
+    createRequest(db.instance, { id: 'cron-prompt', session_id: 'cron-s', turn_id: 'cron-s-T1', timestamp: at, type: 'prompt', event_type: 'prompt', preview: '계속', prompt_origin: 'human' });
+    await call('claude-cli/2.1.0 (external, cli)');
+    expect(source()).toEqual({ o: 'human', i: null });
+    await call('claude-cli/2.1.0 (external, cli, workload/cron)');
+    expect(source()).toEqual({ o: 'auto', i: 'scheduled' });
   });
 });

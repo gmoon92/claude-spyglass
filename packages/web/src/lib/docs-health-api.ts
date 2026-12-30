@@ -107,8 +107,10 @@ export interface RuleHit {
 }
 
 export interface RuleSummary {
-  /** 사람 턴으로 시작한 묶음 수(히트율 표본). */
+  /** 사람 턴으로 시작한 묶음 수. */
   human_turns: number;
+  /** 다른 세션 메시지·예약 실행으로 시작한 묶음 수 — 히트율 표본에는 들고 사람 턴 수에는 들지 않는다. 옛 서버면 0. */
+  instructed_turns: number;
   auto_only_turns: number;
   /** 출처를 모르는 턴으로 시작한 묶음 수(보류). */
   unknown_turns: number;
@@ -399,6 +401,7 @@ export function parseDocsHealth(raw: unknown): DocsHealth | null {
     rule_hits: rows(raw.rule_hits, parseRuleHit),
     rule_summary: {
       human_turns: num(s.human_turns),
+      instructed_turns: num(s.instructed_turns),
       auto_only_turns: num(s.auto_only_turns),
       unknown_turns: num(s.unknown_turns),
       decoded_commands: num(s.decoded_commands),
@@ -469,7 +472,7 @@ export function deriveDocsHealthState(d: DocsHealth): DocsHealthViewState {
     ghostCalls: ov ? Math.max(ov.summary.ghost_calls, ov.ghost.reduce((s, g) => s + g.calls, 0)) : 0,
     cleanupCount: ov?.cleanup.length ?? 0,
     overviewReady: ov !== null,
-    noData: d.rule_summary.human_turns === 0 && docCount === 0,
+    noData: d.rule_summary.human_turns + d.rule_summary.instructed_turns === 0 && docCount === 0,
   };
 }
 

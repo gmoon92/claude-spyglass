@@ -6,16 +6,18 @@
  *
  *  1) 규칙 표 — 실제로 들어온 앞부분(샌드박스 사본 상위 꼴)을 그대로 고정
  *  2) /collect(UserPromptSubmit) 로 들어온 프롬프트 행에 출처가 저장된다
- *  3) 4.17 이전 행(NULL)은 배경 채우기가 preview(평문·압축·암호화)를 풀어 채운다 — 멱등, 프롬프트 행만
+ *  3) 다른 세션 메시지·예약 실행은 자동이면서 새 지시로 남는다(097) — 새 행, 프록시 표시가 늦게 온 턴, 지난 행
+ *  4) 4.17 이전 행(NULL)은 배경 채우기가 preview(평문·압축·암호화)를 풀어 채운다 — 멱등, 프롬프트 행만
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFileSync, readdirSync, unlinkSync } from 'node:fs';
-import { SpyglassDatabase, createRequest, createSession, encodeText, generateKey } from '@spyglass/storage';
-import { classifyPromptOrigin } from '../prompt-origin';
-import { backfillPromptOrigins } from '../prompt-origin-backfill';
+import { SpyglassDatabase, createProxyRequest, createRequest, createSession, encodeText, generateKey, getMetadata } from '@spyglass/storage';
+import { classifyPrompt, classifyPromptOrigin, type PromptClass } from '../prompt-origin';
+import { backfillPromptOrigins, PROMPT_INSTRUCTION_SCANNED_KEY, scanPromptInstructions } from '../prompt-origin-backfill';
+import { confirmScheduledTurn } from '../scheduled-prompt';
 import { handleHookHttpRequest } from '../http-entry';
 
 describe('classifyPromptOrigin — 규칙 표', () => {
@@ -57,6 +59,27 @@ describe('classifyPromptOrigin — 규칙 표', () => {
   }
 });
 
+describe('classifyPrompt — 다른 세션이 보낸 메시지', () => {
+  const PEER = { origin: 'auto', instruction: 'peer' } as const;
+  const HUMAN = { origin: 'human', instruction: null } as const;
+  const cases: Array<[string, string, PromptClass]> = [
+    ['세션 메시지', '<cross-session-message from="uds:/tmp/a.sock" from-name="demo-app">빌드해 줘</cross-session-message>', PEER],
+    ['에이전트 메시지', '<agent-message from="worker-1">끝났다</agent-message>\n', PEER],
+    ['길이에서 잘려 닫는 태그가 없음', `<cross-session-message from="a">${'가'.repeat(1900)}`, PEER],
+    ['본문에 닫는 태그가 인용됨', '<agent-message from="a">「</agent-message>」 를 붙여라</agent-message>', PEER],
+    ['닫는 태그 뒤에 사람이 덧붙인 글', '<agent-message from="a">끝</agent-message>\n이거 왜 이래?', HUMAN],
+    ['사람 글 가운데의 태그', '이 태그 뭐야 <cross-session-message from="a">x</cross-session-message>', HUMAN],
+    ['보낸 이 속성이 없는 같은 이름', '<agent-message>x</agent-message>', HUMAN],
+    ['이름이 비슷한 다른 태그', '<agent-message-list from="a">x</agent-message-list>', HUMAN],
+    ['붙여 넣은 HTML', '<div class="card" from="a"><p>안녕</p></div>', HUMAN],
+    ['붙여 넣은 HTML 문서', '<!DOCTYPE html>\n<html lang="ko"><body>x</body></html>', HUMAN],
+    ['붙여 넣은 XML', '<?xml version="1.0"?>\n<message from="a">x</message>', HUMAN],
+    ['붙여 넣은 XMPP 메시지', '<message from="a" to="b"><body>x</body></message>', HUMAN],
+    ['메일을 읽으라는 도구 지시는 새 지시가 아니라 알림', '<cross-session-message from="a">orca orchestration check</cross-session-message>', { origin: 'auto', instruction: null }],
+  ];
+  for (const [name, text, expected] of cases) it(name, () => expect(classifyPrompt(text)).toEqual(expected));
+});
+
 const TEST_DB_PATH = join(tmpdir(), `spyglass-prompt-origin-${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}.db`);
 let db: SpyglassDatabase;
 beforeEach(() => { db = new SpyglassDatabase({ dbPath: TEST_DB_PATH, autoInit: true }); });
@@ -83,6 +106,98 @@ describe('/collect(UserPromptSubmit) — 프롬프트 행에 출처 저장', () 
       await Bun.sleep(2);
     }
     expect(originOf(sid)).toEqual(['human', 'auto']);
+  });
+});
+
+const LONG = '워커 상태를 점검하고 멈춘 일이 있으면 까닭을 적은 뒤 다음 일을 이어서 진행한다. 새로 온 메일이 있으면 먼저 읽고 답장까지 보낸 다음에 한다. 끝나면 결과를 표로 정리해 둔다.';
+const SHORT = '계속';
+const MIN = 60_000;
+const register = (id: string, session: string, at: number, prompt: string, tool = 'CronCreate'): void => {
+  createRequest(db.instance, {
+    id, session_id: session, timestamp: at, type: 'tool_call', event_type: 'tool', tool_name: tool,
+    payload: JSON.stringify({ tool_name: tool, tool_input: { prompt } }),
+  });
+};
+const stored = (id: string): [string | null, string | null] => {
+  const r = db.instance.query('SELECT prompt_origin o, prompt_instruction i FROM requests WHERE id = ?').get(id) as { o: string | null; i: string | null };
+  return [r.o, r.i];
+};
+const apiRequest = (id: string, session: string, turn: string, userAgent: string): void => {
+  createProxyRequest(db.instance, {
+    id, timestamp: Date.now(), method: 'POST', path: '/v1/messages', status_code: 200, response_time_ms: 1,
+    session_id: session, turn_id: turn, client_user_agent: userAgent,
+  } as never);
+};
+
+describe('예약 실행 — 새 행(/collect)과 늦게 온 프록시 표시', () => {
+  it('같은 세션·같은 프로젝트에 먼저 등록한 글과 같으면 예약, 다른 프로젝트·지난 등록·등록 전은 사람', async () => {
+    const now = Date.now();
+    for (const [id, project] of [['reg', 'demo-app'], ['far', 'other-app']]) createSession(db.instance, { id, project_name: project, started_at: now - 9 * 86_400_000 });
+    register('c1', 'reg', now - MIN, LONG);
+    register('c2', 'far', now - MIN, `다른 프로젝트 ${LONG}`);
+    register('c3', 'reg', now - 8 * 86_400_000, `오래전 등록 ${LONG}`);
+    register('c4', 'reg', now + 60 * MIN, `나중 등록 ${LONG}`);
+    register('c5', 'reg', now - MIN, SHORT);
+    const sid = `sch-${crypto.randomUUID()}`;
+    const prompts = [LONG.replaceAll(' ', '  '), `다른 프로젝트 ${LONG}`, `오래전 등록 ${LONG}`, `나중 등록 ${LONG}`, SHORT];
+    for (const prompt of prompts) {
+      expect((await handleHookHttpRequest(post({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: '/work/demo-app', prompt }), db)).status).toBe(200);
+      await Bun.sleep(2);
+    }
+    const rows = db.instance.query("SELECT prompt_origin o, prompt_instruction i FROM requests WHERE session_id = ? AND type = 'prompt' ORDER BY timestamp").all(sid) as Array<{ o: string; i: string | null }>;
+    expect(rows.map((r) => [r.o, r.i])).toEqual([['auto', 'scheduled'], ['human', null], ['human', null], ['human', null], ['human', null]]);
+  });
+
+  it('짧은 예약 글은 예약 표시가 붙은 요청이 와야 예약이 된다 — 등록한 적 없는 글은 표시가 있어도 사람', () => {
+    const at = Date.now();
+    createSession(db.instance, { id: 's', project_name: 'demo-app', started_at: at });
+    register('c', 's', at - MIN, SHORT, 'ScheduleWakeup');
+    createRequest(db.instance, { id: 'short', session_id: 's', turn_id: 's-T1', timestamp: at, type: 'prompt', event_type: 'prompt', preview: SHORT, prompt_origin: 'human' });
+    createRequest(db.instance, { id: 'own', session_id: 's', turn_id: 's-T2', timestamp: at + 1, type: 'prompt', event_type: 'prompt', preview: '이건 내가 친 글', prompt_origin: 'human' });
+    expect(stored('short')).toEqual(['human', null]);
+    confirmScheduledTurn(db.instance, 's', 's-T1');
+    confirmScheduledTurn(db.instance, 's', 's-T2');
+    expect([stored('short'), stored('own')]).toEqual([['auto', 'scheduled'], ['human', null]]);
+  });
+});
+
+describe('scanPromptInstructions — 097 이전 사람 행', () => {
+  it('두 종류에 걸리는 행만 고치고, 턴 요약은 남기고, 등록 기록이 지워진 뒤에도 뒤집지 않는다', () => {
+    const T0 = 1_700_000_000_000;
+    createSession(db.instance, { id: 's', project_name: 'demo-app', started_at: T0 });
+    register('c1', 's', T0, LONG);
+    register('c2', 's', T0, SHORT);
+    const put = (id: string, i: number, text: string): void => {
+      createRequest(db.instance, { id, session_id: 's', turn_id: `s-T${i}`, timestamp: T0 + i, type: 'prompt', event_type: 'prompt', preview: text, prompt_origin: 'human' });
+    };
+    put('peer', 1, '<cross-session-message from="a">커밋해</cross-session-message>');
+    put('cron', 2, LONG);
+    put('typed', 3, '커밋하고 푸시해');
+    put('html', 4, '<section from="a">붙여 넣은 화면</section>');
+    put('short', 5, SHORT);
+    put('short-marked', 6, SHORT);
+    apiRequest('px5', 's', 's-T5', 'claude-cli/2.1.0 (external, cli)');
+    apiRequest('px6', 's', 's-T6', 'claude-cli/2.1.0 (external, cli, workload/cron)');
+    db.instance.query(`INSERT INTO turn_hit_summary (session_id, turn_id, turn_at, hour_ts, origin, doc, kind, verdict, excerpt, computed_at)
+      VALUES ('s', 's-T1', 0, 0, 'human', 'commit', 'skill', 'manual', NULL, 0)`).run();
+    const expected = {
+      peer: ['auto', 'peer'], cron: ['auto', 'scheduled'], typed: ['human', null], html: ['human', null],
+      short: ['human', null], 'short-marked': ['auto', 'scheduled'],
+    };
+    const all = () => Object.fromEntries(Object.keys(expected).map((id) => [id, stored(id)]));
+
+    const scan = scanPromptInstructions(db.instance, null);
+    let steps = 1;
+    while (!scan.step(2)) steps++;
+    expect(steps).toBe(4);
+    expect(scan.updated).toEqual({ peer: 1, scheduled: 2 });
+    expect(all()).toEqual(expected as never);
+    expect(db.instance.query('SELECT COUNT(*) n FROM turn_hit_summary').get()).toEqual({ n: 1 });
+
+    db.instance.query("DELETE FROM requests WHERE type = 'tool_call'").run();
+    while (!scanPromptInstructions(db.instance, null).step());
+    backfillPromptOrigins(db.instance, { key: null });
+    expect(all()).toEqual(expected as never);
   });
 });
 
@@ -218,6 +333,7 @@ describe('startPromptOriginBackfill — 서버 시작 뒤 배경', () => {
     expect((db.instance.query("SELECT prompt_origin FROM requests WHERE id='bg1'").get() as { prompt_origin: string | null }).prompt_origin).toBeNull();
     await Bun.sleep(400);
     expect((db.instance.query("SELECT prompt_origin FROM requests WHERE id='bg1'").get() as { prompt_origin: string | null }).prompt_origin).toBe('human');
+    expect(getMetadata(db.instance, PROMPT_INSTRUCTION_SCANNED_KEY)).not.toBeNull();
     current = false;
   });
 });

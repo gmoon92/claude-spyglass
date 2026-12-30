@@ -10,7 +10,7 @@
  *  - proxy 응답 도착 시 backfill로 model 채워짐 (proxy/backfill.ts)
  *
  * 호출자: dispatcher.ts (REGISTRY)
- * 의존성: types, transcript-context, audit-meta, processor, prompt-origin
+ * 의존성: types, transcript-context, audit-meta, processor, prompt-origin, scheduled-prompt
  */
 
 import { diagLog } from '../../diag-log';
@@ -22,7 +22,8 @@ import { processHookEvent } from '../processor';
 import { finishPendingSync } from '@spyglass/meta-docs';
 import { extractSlashCommand, resolveSlashCommand } from '../slash-command';
 import { slashCommandFromExpansion } from '../prompt-expansion';
-import { classifyPromptOrigin } from '../prompt-origin';
+import { classifyPrompt, type PromptClass } from '../prompt-origin';
+import { isScheduledPrompt } from '../scheduled-prompt';
 import { makeRequestId, deriveTokensConfidence } from './_shared';
 
 export class UserPromptSubmitHandler implements HookEventHandler {
@@ -57,6 +58,13 @@ export class UserPromptSubmitHandler implements HookEventHandler {
     if (raw.cwd && extractSlashCommand(promptText)) finishPendingSync(db, raw.cwd);
     const slashCommand = slashCommandFromExpansion(db, raw.session_id, promptText, now) ?? resolveSlashCommand(db, promptText);
 
+    // Migration 078·097: 사람/자동 턴과 새 지시의 종류. 규칙은 prompt-origin.ts 하나.
+    let source: PromptClass = classifyPrompt(promptText);
+    if (source.origin === 'human' && promptText !== undefined
+      && isScheduledPrompt(db, { text: promptText, at: now, session_id: raw.session_id, project: projectName })) {
+      source = { origin: 'auto', instruction: 'scheduled' };
+    }
+
     const payload: NormalizedHookPayload = {
       id: makeRequestId('prompt', ctx),
       session_id: raw.session_id,
@@ -77,8 +85,8 @@ export class UserPromptSubmitHandler implements HookEventHandler {
       tokens_confidence: tokensConfidence,
       tokens_source: tokensSource,
       slash_command: slashCommand,
-      // Migration 078(DF3): 사람/자동 턴 — 히트율 분모. 규칙은 prompt-origin.ts 하나.
-      prompt_origin: classifyPromptOrigin((raw as { prompt?: unknown }).prompt),
+      prompt_origin: source.origin,
+      prompt_instruction: source.instruction,
       ...extractHookAuditMeta(raw),
     };
 

@@ -1,7 +1,8 @@
 /**
  * hit-rate/judge.ts — 사람 턴 묶음 단위 규칙 기반 놓침 판정 (HR2, ADR-009 2·3·4)
  *
- * 묶음 = 사람 턴 + 다음 사람 턴 전까지의 자동 턴. 규칙 문서마다:
+ * 묶음 = 사람 턴 + 다음 사람 턴 전까지의 자동 턴. 다른 세션 메시지·예약 실행은 출처가 자동이지만 하던 일의 이어짐이 아니라
+ * 새 지시라서 사람 턴처럼 새 묶음을 시작하고 똑같이 판정한다('instructed'). 규칙 문서마다:
  *  - 묶음에 규칙 스킬 호출 또는 `/이름` 직접 호출이 있으면 **불림**(명령이 함께 있어도 — 스킬이 실행한 것).
  *  - 없고 규칙 저장소 안에서 서명 명령을 실행했으면 **놓침**. 단, 같은 세션에서 앞서 그 문서를 불렀고 그 뒤로
  *    컨텍스트 압축이 없었으면 지침이 아직 적용 중이라 **불림(지침 적용 중, guided)** 으로 센다(기획 대장 결정 1).
@@ -17,13 +18,15 @@
 import { posix } from 'node:path';
 import type { HitRule } from './rules';
 import { makeSignatureMatcher, targetsLocalAddress, type SignatureMatch } from './rules';
-import type { PromptOrigin } from '../hook/prompt-origin';
+import type { PromptInstruction, PromptOrigin } from '../hook/prompt-origin';
 
 export interface JudgePrompt {
   session_id: string;
   turn_id: string;
   timestamp: number;
   origin: PromptOrigin;
+  /** 사람이 치지 않은 새 지시(다른 세션 메시지·예약 실행)면 그 종류 — 자동 턴이지만 새 묶음을 시작한다. */
+  instruction?: PromptInstruction | null;
   /** `/이름` 으로 시작한 프롬프트면 그 이름. */
   direct_doc: string | null;
 }
@@ -100,6 +103,7 @@ export interface TurnVerdict {
   turn_id: string;
   /** 묶음 첫 프롬프트 시각(ms) */
   at: number;
+  /** 'human' 에는 새 지시 묶음(다른 세션 메시지·예약 실행)도 든다 — 'unknown' 만 보류다. */
   origin: 'human' | 'unknown';
   /** 규칙 문서 이름. '' = 규칙과 엮이지 않은 출처 모름 묶음(보류 묶음 수 held_groups 를 맞추는 묶음 행) */
   doc: string;
@@ -114,8 +118,10 @@ export interface JudgeResult {
   /** 묶음별 판정 — docs·summary 와 같은 판정에서 나온다(verdict 별 수 = 문서 집계, 보류 묶음 수 = held_groups). */
   turns: TurnVerdict[];
   summary: {
-    /** 사람 턴으로 시작한 묶음 수(히트율 표본). */
+    /** 사람 턴으로 시작한 묶음 수. */
     human_turns: number;
+    /** 다른 세션 메시지·예약 실행으로 시작한 묶음 수 — 히트율 표본은 human_turns 와 이것의 합이다. */
+    instructed_turns: number;
     /** 첫 사람 턴 전 자동 턴만 있는 묶음 수(제외). */
     auto_only_turns: number;
     /** 출처를 모르는 턴으로 시작한 묶음 수(보류). */
@@ -130,7 +136,7 @@ export interface JudgeResult {
 }
 
 export interface Group {
-  origin: PromptOrigin | 'auto-only';
+  origin: PromptOrigin | 'auto-only' | 'instructed';
   session_id: string;
   turn_id: string;
   /** 묶음 첫 프롬프트 시각 */
@@ -169,9 +175,9 @@ export function buildGroups(prompts: JudgePrompt[]): { groups: Group[]; byTurn: 
       continue;
     }
     const newSession = cur === null || cur.session_id !== p.session_id;
-    if (p.origin === 'human' || p.origin === 'unknown' || newSession) {
+    if (p.origin !== 'auto' || p.instruction || newSession) {
       cur = {
-        origin: p.origin === 'auto' ? 'auto-only' : p.origin,
+        origin: p.origin !== 'auto' ? p.origin : p.instruction ? 'instructed' : 'auto-only',
         session_id: p.session_id,
         turn_id: p.turn_id,
         at: p.timestamp,
@@ -333,6 +339,7 @@ export function judgeRuleMisses(input: JudgeInput, rules: HitRule[], deps: Judge
     turns,
     summary: {
       human_turns: groups.filter((g) => g.origin === 'human').length,
+      instructed_turns: groups.filter((g) => g.origin === 'instructed').length,
       auto_only_turns: groups.filter((g) => g.origin === 'auto-only').length,
       unknown_turns: groups.filter((g) => g.origin === 'unknown').length,
       held_groups: heldGroups.size,

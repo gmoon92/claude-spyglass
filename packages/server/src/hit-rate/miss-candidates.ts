@@ -6,6 +6,7 @@
  *
  * 묶음(K8) = 사람 턴 + 다음 사람 턴 전까지의 자동 턴. 묶는 규칙은 judge.ts buildGroups 와 같다(사람·모름 턴이나
  *   새 세션에서 새 묶음). 후보는 출처가 "사람" 이고 원문이 있는 묶음에서만 낸다.
+ *   다른 세션 메시지·예약 실행 묶음('instructed')은 히트율 재료(불림·다시 부름)만 센다 — 사용자가 친 글이 아니라 맞는지 물을 수 없다.
  *
  * 한 묶음 × 한 문서가 후보가 되려면:
  *  1. 문서가 자동 호출 대상(스킬·에이전트, `disable-model-invocation` 아님 — K2), 설명이 있음.
@@ -25,7 +26,7 @@
  */
 
 import { posix } from 'node:path';
-import type { PromptOrigin } from '../hook/prompt-origin';
+import type { PromptInstruction, PromptOrigin } from '../hook/prompt-origin';
 import { buildMatchIndex, excerptAround, overlapSpans, scorePrompt, tokenize, type DocScore, type MatchIndex, type Token } from './match';
 
 /** 이름이 안 나왔을 때 후보 문턱(0~1). 운영 사본 상위 문서 사례로 맞춘 값 — 보고서 표 참고. */
@@ -42,6 +43,8 @@ export interface CandidatePrompt {
   turn_id: string;
   timestamp: number;
   origin: PromptOrigin;
+  /** 사람이 치지 않은 새 지시면 그 종류(judge.ts JudgePrompt 와 같다). */
+  instruction?: PromptInstruction | null;
   project: string | null;
   /** `/이름` 직접 호출이면 그 이름. */
   direct_doc: string | null;
@@ -123,7 +126,7 @@ interface Group {
   session_id: string;
   turn_id: string;
   at: number;
-  origin: PromptOrigin | 'auto-only';
+  origin: PromptOrigin | 'auto-only' | 'instructed';
   project: string | null;
   text: string | null;
   direct: string | null;
@@ -158,12 +161,12 @@ function buildGroups(prompts: ReadonlyArray<CandidatePrompt>): { groups: Group[]
       continue;
     }
     const newSession = cur === null || cur.session_id !== p.session_id;
-    if (p.origin === 'human' || p.origin === 'unknown' || newSession) {
+    if (p.origin !== 'auto' || p.instruction || newSession) {
       cur = {
         session_id: p.session_id,
         turn_id: p.turn_id,
         at: p.timestamp,
-        origin: p.origin === 'auto' ? 'auto-only' : p.origin,
+        origin: p.origin !== 'auto' ? p.origin : p.instruction ? 'instructed' : 'auto-only',
         project: p.project,
         text: p.text,
         direct: p.direct_doc,
@@ -209,9 +212,9 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
     }
   }
   const { groups, byTurn } = buildGroups(input.prompts);
-  // 사람 턴 원문을 한 번만 나눠 색인(프롬프트 쪽 희소도)과 점수에 같이 쓴다.
+  // 사람 턴·새 지시의 원문을 한 번만 나눠 색인(프롬프트 쪽 희소도)과 점수에 같이 쓴다.
   const tokensOf = new Map<Group, Token[]>();
-  for (const g of groups) if (g.origin === 'human' && g.text?.trim() && !g.direct) tokensOf.set(g, tokenize(g.text));
+  for (const g of groups) if ((g.origin === 'human' || g.origin === 'instructed') && g.text?.trim() && !g.direct) tokensOf.set(g, tokenize(g.text));
   const index: MatchIndex = buildMatchIndex(
     [...docs].map(([key, d]) => ({ key, name: d.name, description: d.description })),
     [...tokensOf.values()],
@@ -261,16 +264,17 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
   const summary = { human_turns: 0, auto_turns: autoTurns, no_text_turns: 0, served_turns: 0, guided_pairs: 0 };
   for (let i = 0; i < groups.length; i += 1) {
     const g = groups[i]!;
-    if (g.origin !== 'human') continue;
+    const instructed = g.origin === 'instructed';
+    if (g.origin !== 'human' && !instructed) continue;
     if (g.text === null || g.text.trim() === '') {
-      summary.no_text_turns += 1;
+      if (!instructed) summary.no_text_turns += 1;
       continue;
     }
-    summary.human_turns += 1;
+    if (!instructed) summary.human_turns += 1;
     const inScope = [...perDoc.keys()].filter((k) => available(docs.get(k)!, g));
     for (const k of inScope) {
       const d = perDoc.get(k)!;
-      d.human_turns += 1;
+      if (!instructed) d.human_turns += 1;
       // 같은 묶음 안 `/이름` 도 불린 묶음으로 센다 — 다시 부름이면 docRate 가 불림에서 뺀다(다음 묶음 경우와 같게).
       if (g.called.has(k) || laterKeys(g).has(k)) d.called_turns += 1;
     }
@@ -294,6 +298,7 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
         recalled.add(k);
       } else d.recall_no_overlap += 1;
     }
+    if (instructed) continue;
     // 겹친 구간은 문턱 근처 문서만 만든다(문서 × 프롬프트 전부 만들면 콜드 계산이 몇 배 걸린다).
     const passing = scores
       .filter((s) => s.name_hit || s.score >= MIN_SCORE)
@@ -341,7 +346,7 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
   for (const d of input.docs) for (const v of nameVariants(d.name)) allByName.set(v, (allByName.get(v) ?? new Set()).add(docKey(d.kind, d.name)));
   const directCount = new Map<string, number>();
   for (const g of groups) {
-    if (g.origin !== 'human' || !g.direct) continue;
+    if ((g.origin !== 'human' && g.origin !== 'instructed') || !g.direct) continue;
     const keys = new Set(nameVariants(g.direct).flatMap((v) => [...(allByName.get(v) ?? [])]));
     for (const k of keys) directCount.set(k, (directCount.get(k) ?? 0) + 1);
   }
