@@ -1,0 +1,62 @@
+/* 주간 요약(/weekly) — 카드 모양은 홈 카드(cache-panel.css)를 쓰고, 여기서는 자리와 높이만 정한다.
+   값이 온 뒤에 카드가 늘거나 줄지 않게 본문 높이를 줄 수로 고정한다. */
+.weekly-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--space-4); flex: none; }
+.weekly > .home-card { flex: none; }
+.weekly .home-card-empty { padding: var(--space-3) 0; }
+
+/* 홈과 주간 요약 머리의 단추 — 기간 단추와 같은 높이. */
+.home-tool-btn {
+  display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 4px 10px;
+  font: inherit; font-size: var(--text-meta); color: var(--text-2); white-space: nowrap; text-decoration: none;
+  background: none; border: 1px solid var(--card-border); border-radius: var(--radius-md, 6px); cursor: pointer;
+}
+.home-tool-btn:hover:not(:disabled) { color: var(--text-1); }
+.home-tool-btn:disabled { opacity: 0.5; cursor: default; }
+.home-tool-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.home-tool-btn > .icon { width: 14px; height: 14px; }
+.weekly-copied { color: var(--text-3); font-size: var(--text-small); }
+
+.weekly-doc-body { height: 160px; } /* 32px × 5줄(WEEKLY_DOC_ROWS) */
+.weekly-doc-list { margin: 0; padding: 0; list-style: none; }
+.weekly-doc {
+  display: grid; grid-template-columns: minmax(0, 1fr) max(64px, 6em) max(84px, 7em); align-items: center; gap: 8px;
+  box-sizing: border-box; height: 32px; color: var(--text-2); font-size: var(--text-meta); text-decoration: none;
+}
+.weekly-doc > :nth-child(n + 2) { text-align: right; justify-self: end; }
+.weekly-doc-name { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-1); }
+.weekly-doc-name > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weekly-doc b { font-weight: 600; color: var(--text-1); }
+a.weekly-doc:hover .weekly-doc-name, a.weekly-doc:focus-visible .weekly-doc-name { text-decoration: underline; }
+.weekly-doc-cols { height: 24px; color: var(--text-3); font-size: var(--text-small); white-space: nowrap; }
+
+/* 비교 글은 카드가 좁으면 숫자 아래, 넓으면 옆 — 글 길이가 아니라 카드 폭으로 정해 값이 와도 높이가 같다. */
+.weekly-used { container: weekly-used / inline-size; }
+.weekly-used .usage-number { flex-flow: column nowrap; align-items: flex-start; gap: 8px; min-height: 0; padding: 8px 0 4px; }
+.weekly-used .usage-compare { min-width: 0; max-width: 100%; padding: 0; border: 0; }
+.weekly-used .usage-compare > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 18px; min-height: 18px; }
+.weekly-used .usage-compare > small { font-size: var(--text-small); }
+@container weekly-used (min-width: 440px) {
+  .weekly-used .usage-number { flex-direction: row; align-items: flex-end; gap: 20px; }
+  .weekly-used .usage-compare { padding-left: 16px; border-left: 1px solid var(--border); }
+  .weekly-used .usage-compare > b { font-size: 18px; line-height: 24px; min-height: 24px; }
+}
+.weekly-used .usage-weight { font-size: 40px; }
+.weekly-used[aria-busy] .usage-weight { display: flex; align-items: center; height: 1em; }
+.weekly-used .usage-weight-sk { width: 2.4em; height: 0.7em; }
+.weekly-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; height: 116px; }
+.weekly-day { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.weekly-day .usage-day { flex: 1; min-height: 0; border-bottom: 1px solid var(--border); }
+.weekly-day small { color: var(--text-3); font-size: 11px; line-height: 14px; text-align: center; white-space: nowrap; }
+
+.weekly-projects .model-bars { min-height: 72px; padding: 8px 0; } /* 20px × 3줄 + 사이 */
+.weekly-project-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-1); }
+.weekly-saved { margin: auto 0 0; padding-top: var(--space-2); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--text-meta); }
+
+.weekly-blocked-body { min-height: 245px; } /* 까닭이 있는 줄 셋 */
+.weekly-blocked .blocked-row { align-items: flex-start; padding: var(--space-3) 0; }
+.weekly-remedy { font-size: var(--text-meta); color: var(--text-2); }
+.weekly-remedy > summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; color: var(--text-2); }
+.weekly-remedy > summary::-webkit-details-marker { display: none; }
+.weekly-remedy[open] > summary { margin-bottom: var(--space-2); }
+.weekly-remedy .ds-chevron { transition: transform 0.12s ease; }
+.weekly-remedy[open] .ds-chevron { transform: rotate(90deg); }

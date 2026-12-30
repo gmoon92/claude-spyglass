@@ -1,6 +1,7 @@
 /**
  * GET /api/usage/today — 오늘 사용량(비용 무게)과 평소 대비 (4.17 F05, ADR-002 결정 3)
  * GET /api/usage/top-sessions?from=&to=&limit=&project= — 기간 안 사용량 큰 세션 (5.2 4b-2, 컨펌 K3·B2)
+ * GET /api/usage/week — 지난주 사용량과 그 전주(주간 요약)
  *
  * 책임:
  *   메뉴 막대 ③ "오늘 평소의 1.3배" 와 홈 "오늘" 카드가 같은 숫자를 보이게, 오늘 사용량과 평소 대비를 한 번에 준다.
@@ -23,11 +24,19 @@
  *   정리로 지워진 세션의 행에는 project_name·project_alias_no 가 더 온다.
  *   from/to 가 정수가 아니면 400. 계산은 storage getTopUsageSessions.
  *
- * 의존성: @spyglass/storage getUsageToday·getTopUsageSessions
+ * /api/usage/week
+ *   요청: 인자 없음 — 지난주(월요일부터 일요일까지, types/week.ts)를 서버가 정한다.
+ *   응답: { success, data: { from, to, prev_from, weight, tokens, cache_read_tokens, prev_weight, days, projects } }
+ *   - days        : 하루 7개 — /api/usage/today days 와 같은 모양·같은 값. weight·tokens 는 이 7개의 합이다
+ *   - prev_weight : 그 전주의 합. 그 전주를 첫날부터 기록하지 않았으면 null(화면은 비교하지 않는다)
+ *   - projects    : 많이 쓴 프로젝트 3개 [{ project_name, project_alias_no, weight }]
+ *   지난주 기록이 없으면 weight 0. 계산은 storage getUsageWeek.
+ *
+ * 의존성: @spyglass/storage getUsageToday·getTopUsageSessions·getUsageWeek
  * 호출 흐름: api.ts → routes/read-routes.ts → usageTodayRouter
  */
 
-import { getTopUsageSessions, getUsageToday, resolveProjectScope } from '@spyglass/storage';
+import { getTopUsageSessions, getUsageToday, getUsageWeek, resolveProjectScope } from '@spyglass/storage';
 import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
 
 /** /api/usage/top-sessions limit 기본값과 상한. */
@@ -40,6 +49,9 @@ export const usageTodayRouter: RouteHandler = (_req, db, url, path, method) => {
     // ?project= — 프로젝트 범위(별칭 포함). 없으면 전체(메뉴 막대·홈).
     const scope = resolveProjectScope(db, url.searchParams.get('project'));
     return jsonResponse({ success: true, data: getUsageToday(db, Date.now(), scope) });
+  }
+  if (path === '/api/usage/week') {
+    return jsonResponse({ success: true, data: getUsageWeek(db, Date.now()) });
   }
   if (path === '/api/usage/top-sessions') {
     const from = parseMsParam(url.searchParams.get('from'));

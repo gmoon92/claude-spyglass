@@ -25,6 +25,9 @@ export const ROUTE_PATHS = {
   settings: '/settings',
 } as const;
 
+/** 주간 요약 주소 — 모드와 레일 칸은 홈과 같다(그 외 주소의 폴백). */
+export const WEEKLY_PATH = '/weekly';
+
 /** 4.16 까지의 메타 문서 주소 — 즐겨찾기·옛 링크를 /docs 로 바꿔 보낸다. */
 export const LEGACY_METADOCS_PATH = '/meta-docs';
 

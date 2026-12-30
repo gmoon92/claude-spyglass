@@ -28,7 +28,7 @@ import {
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
 import { useRetention } from '../lib/retention';
-import { LEGACY_METADOCS_PATH, ROUTE_PATHS, pathToAppMode } from './app-mode-route';
+import { LEGACY_METADOCS_PATH, ROUTE_PATHS, WEEKLY_PATH, pathToAppMode } from './app-mode-route';
 import { pathToRailPage, type RailPage } from './AppRail';
 import { BrowseRouteSync } from './BrowseRouteSync';
 import { DesktopRouteSync } from './DesktopRouteSync';
@@ -44,6 +44,7 @@ import { preloadable } from './preloadable';
 //   default 로 래핑(React.lazy 계약). 홈·세션 레이아웃은 기본/폴백 경로라 동기 유지(분리 이득 낮음).
 const MetaDocsLayout = preloadable(() => import('./MetaDocsLayout').then((m) => m.MetaDocsLayout));
 const SettingsLayout = preloadable(() => import('./SettingsLayout').then((m) => m.SettingsLayout));
+const WeeklyView = preloadable(() => import('../features/weekly/WeeklyView').then((m) => m.WeeklyView));
 
 /** 첫 화면 요청이 먼저 나가게 잠시 뒤에 받는다. */
 const LAYOUT_PRELOAD_DELAY_MS = 1_000;
@@ -57,6 +58,7 @@ export function LayoutPreload(): null {
     const timer = setTimeout(() => {
       MetaDocsLayout.preload().catch(() => undefined);
       SettingsLayout.preload().catch(() => undefined);
+      WeeklyView.preload().catch(() => undefined);
     }, LAYOUT_PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
@@ -112,11 +114,14 @@ export function LegacyMetaDocsRedirect(): ReactElement {
   return <Navigate replace to={{ pathname: `${ROUTE_PATHS.metadocs}${rest}`, search, hash }} />;
 }
 
-const SCREENS: ReadonlyArray<readonly [RailPage, ReactElement]> = [
+type Screen = RailPage | 'weekly';
+
+const SCREENS: ReadonlyArray<readonly [Screen, ReactElement]> = [
   ['home', <HomeLayout />],
   ['sessions', <SessionsLayout />],
   ['docs', <MetaDocsLayout />],
   ['settings', <SettingsLayout />],
+  ['weekly', <WeeklyView />],
 ];
 
 /**
@@ -126,14 +131,15 @@ const SCREENS: ReadonlyArray<readonly [RailPage, ReactElement]> = [
  *   '/docs/*'      → MetaDocsLayout(4.17 문서 건강 주소, '/docs/tools' 는 [도구] 탭 자리)
  *   '/meta-docs/*' → '/docs' 로 바꿔 보냄. 남겨 두는 화면이 아니다 — 다시 보일 때 또 옮겨 간다.
  *   '/settings'    → SettingsLayout
+ *   '/weekly'      → WeeklyView(주간 요약. 레일은 홈 칸)
  * 화면은 저마다 주소를 읽어 상세를 정한다. 떠난 화면은 떼지 않고 숨겨 둔다(KeepScreens).
  */
 export function AppRoutes(): ReactElement {
   const location = useLocation();
   const legacy = `${location.pathname}/`.startsWith(`${LEGACY_METADOCS_PATH}/`);
-  const page = pathToRailPage(location.pathname);
+  const page: Screen = location.pathname === WEEKLY_PATH ? 'weekly' : pathToRailPage(location.pathname);
   // 옮겨 가는 동안에는 보던 화면을 그대로 둔다.
-  const last = useRef<{ page: RailPage; location: Location } | null>(null);
+  const last = useRef<{ page: Screen; location: Location } | null>(null);
   if (!legacy) last.current = { page, location };
   return (
     <>

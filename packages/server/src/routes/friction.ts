@@ -5,7 +5,7 @@
  *   변경 이유: "어떤 마찰 신호를 어떤 단위로 노출할지" 정책 변경.
  *   집계 로직은 storage queries/friction.ts 에 있고, 이 파일은 쿼리 파라미터 해석과 응답 포장만 한다.
  *
- *   포함 라우트 (1개):
+ *   포함 라우트 (2개):
  *   - GET /api/friction?from=&to=&session_id=&cwd_prefix=&limit=&repeat_min=&turns=
  *       from·to    : ms epoch, 둘 다 포함. 둘 다 없으면 최근 24시간. from 만 주면 지금까지.
  *       session_id : 한 세션으로 좁힘
@@ -17,15 +17,22 @@
  *                    묶음의 흔한 까닭(cause: {kind, count, line} | null)도 함께 붙는다 — 세션 상세의 처방 카드가 쓴다.
  *                    세션마다 턴을 한 번 더 읽으므로 홈처럼 자주 부르는 곳은 주지 않는다.
  *
+ *   - GET /api/friction/week — 지난주(types/week.ts)에 가장 길게 막힌 곳 3개(주간 요약)
+ *       응답: { success, data: { from, to, runs } }. runs 는 같은 기간을 turns=1 로 읽은 repeated_failures 의 앞 3개와 같다.
+ *       한 주를 다 읽고 턴은 3개만 찾는다. 디스크가 바쁘면 1초를 넘기도 해 집계 줄에서 돈다(read-runner HEAVY).
+ *
  *   소비자: 허브 task-observer 의 객관 신호 보조 입력.
  *   의존: @spyglass/storage getFrictionSummary
  */
 
-import { getFrictionSummary, locateRepeatTurns } from '@spyglass/storage';
+import { FRICTION_MAX_LIMIT, getFrictionSummary, locateRepeatTurns } from '@spyglass/storage';
+import { lastWeekOf } from '@spyglass/types';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 /** 기간을 주지 않았을 때의 기본 창. /api/proxy-requests/stats 의 기본 24시간과 같다. */
 const DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const WEEK_RUNS = 3;
 
 /** 숫자 쿼리 파라미터 — 없거나 숫자가 아니면 undefined (다른 라우트와 같은 관대한 해석). */
 function numParam(url: URL, key: string): number | undefined {
@@ -36,6 +43,11 @@ function numParam(url: URL, key: string): number | undefined {
 }
 
 export const frictionRouter: RouteHandler = (_req, db, url, path, method) => {
+  if (path === '/api/friction/week' && method === 'GET') {
+    const { from, to } = lastWeekOf(Date.now());
+    const { repeated_failures } = getFrictionSummary(db, { fromTs: from, toTs: to, causes: true, limit: FRICTION_MAX_LIMIT });
+    return jsonResponse({ success: true, data: { from, to, runs: locateRepeatTurns(db, repeated_failures.slice(0, WEEK_RUNS)) } });
+  }
   if (path !== '/api/friction' || method !== 'GET') return null;
 
   const now = Date.now();

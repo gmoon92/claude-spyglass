@@ -222,13 +222,13 @@ describe('진짜 Worker', () => {
   const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['at', 'checkedAt', 'computed_at', 'computed_ms', 'generated_at', 'as_of', 'from', 'to', 'freeBytes'].includes(k) ? null : x)));
 
   const PATHS = [
-    '/api/dashboard', `/api/dashboard?from=${NOW - 86_400_000}`, '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/usage/limits',
+    '/api/dashboard', `/api/dashboard?from=${NOW - 86_400_000}`, '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/usage/week', '/api/usage/limits',
     '/api/stats/sessions', '/api/stats/requests', '/api/stats/cache', '/api/stats/proxy', '/api/stats/subagents', '/api/stats/tools',
     '/api/metrics/model-usage', '/api/metrics/tool-categories', '/api/metrics/burn-rate', '/api/metrics/cache-trend',
     '/api/sessions', '/api/sessions/active', '/api/sessions/s1', '/api/sessions/s1/turns', '/api/sessions/s1/requests', '/api/sessions/s1/summary',
     '/api/sessions/s1/compactions', '/api/sessions/s1/subagent-usage', '/api/sessions/context?ids=s1', '/api/sessions/activity?ids=s1',
     '/api/requests', '/api/requests/top', '/api/requests/by-type/prompt', '/api/requests/p1/payload', '/api/projects', '/api/projects/hub/sessions',
-    '/api/friction', '/api/events', '/api/conversations?session_id=s1', '/api/instructions/footprint', '/api/proxy-requests', '/api/proxy-requests/stats',
+    '/api/friction', '/api/friction/week', '/api/events', '/api/conversations?session_id=s1', '/api/instructions/footprint', '/api/proxy-requests', '/api/proxy-requests/stats',
     '/api/proxy/active-sessions', '/api/system-prompts', '/api/meta-docs', '/api/status', '/api/requests?limit=-1', '/api/none',
   ];
   it.each(PATHS)('%s — 메인 스레드에서 읽은 것과 같은 응답', async (path) => {

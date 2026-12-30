@@ -25,7 +25,7 @@ const START_TIMEOUT_MS = 45_000;
 /** 첫 화면의 짧은 집계 — 몇 초 걸리는 집계(통계·서브에이전트)를 기다리지 않게 목록 줄에서 돈다. */
 const HOME = '/api/home/summary';
 /** 집계 줄에서 도는 조회. 끝이 / 면 그 아래 모두. */
-const HEAVY = ['/api/dashboard', '/api/usage/today', '/api/usage/top-sessions', '/api/stats/', '/api/metrics/', '/api/requests/top'];
+const HEAVY = ['/api/dashboard', '/api/usage/today', '/api/usage/top-sessions', '/api/friction/week', '/api/stats/', '/api/metrics/', '/api/requests/top'];
 const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
 /** 마지막 답을 들고 있을 조회(answer-cache.ts). */
 export const isAggregate = (path: string): boolean => path === HOME || isHeavy(path);
@@ -156,8 +156,8 @@ export function ask(url: URL, at: number): Asked {
   const from = ms('from');
   const to = ms('to');
   params.sort();
-  // 기간 인자 없이 「오늘」을 세는 조회 — 자정을 넘기면 다른 조회다.
-  const day = url.pathname === '/api/usage/today' ? new Date(at).toDateString() : '';
+  // 기간 인자 없이 「오늘」·「지난주」를 세는 조회 — 자정을 넘기면 다른 조회다.
+  const day = url.pathname === '/api/usage/today' || url.pathname === '/api/friction/week' ? new Date(at).toDateString() : '';
   return { rest: `${url.pathname}?${params}${day}`, from, to, at };
 }
 

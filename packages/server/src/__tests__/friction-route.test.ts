@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
 import { SpyglassDatabase, createEvent } from '@spyglass/storage';
+import { lastWeekOf } from '@spyglass/types';
 import { apiRouter } from '../api';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -151,5 +152,38 @@ describe('GET /api/friction', () => {
   it('POST 는 처리하지 않는다', async () => {
     const res = await apiRouter(new Request('http://x/api/friction', { method: 'POST' }), db.instance);
     expect(res.status).toBe(404);
+  });
+});
+
+describe('GET /api/friction/week', () => {
+  const path = `${TEST_DB_PATH}-week`;
+  const week = new SpyglassDatabase({ dbPath: path, autoInit: true });
+  const { from, to } = lastWeekOf(Date.now());
+  const read = async (query: string) => (await (await apiRouter(new Request(`http://x/api/friction${query}`), week.instance)).json()).data;
+  const fail = (session: string, times: number, at: number): void => {
+    for (let i = 0; i < times; i++) {
+      createEvent(week.instance, {
+        event_id: `wk-${session}-${i}-${SUFFIX}`, event_type: 'PostToolUseFailure', session_id: session, cwd: '/work/hub', timestamp: at + i * 1000,
+        payload: JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\ncat: /work/hub/none.md: No such file or directory' }),
+      });
+    }
+  };
+  afterAll(() => {
+    week.close();
+    for (const s of ['', '-wal', '-shm']) { try { unlinkSync(path + s); } catch {} }
+  });
+
+  it('지난주에 가장 길게 막힌 셋을 까닭과 함께 준다 — 같은 기간을 turns=1 로 읽은 앞 셋과 같다', async () => {
+    fail('w3', 3, from);
+    fail('w6', 6, from + 30 * HOUR);
+    fail('w4', 4, from + 50 * HOUR);
+    fail('w5', 5, to - 10_000);
+    fail('before', 9, from - 60_000);
+    fail('after', 9, to + 1);
+    const body = await read('/week');
+    expect(body).toMatchObject({ from, to });
+    expect(body.runs.map((r: { session_id: string; streak: number }) => [r.session_id, r.streak])).toEqual([['w6', 6], ['w5', 5], ['w4', 4]]);
+    expect(body.runs[0].cause).toMatchObject({ kind: 'missing-path', count: 6 });
+    expect(body.runs).toEqual((await read(`?turns=1&from=${from}&to=${to}`)).repeated_failures.slice(0, 3));
   });
 });

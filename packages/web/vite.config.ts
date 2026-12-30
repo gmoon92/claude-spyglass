@@ -46,6 +46,7 @@ const DAEMON_CSS = [
   '/assets/css/flow-diagram.css',
   '/assets/css/obs-panel.css',
   '/assets/css/shell.css',
+  '/assets/css/weekly.css',
   '/assets/css/settings-view.css',
   '/assets/css/design-system/_index.css',
 ] as const;

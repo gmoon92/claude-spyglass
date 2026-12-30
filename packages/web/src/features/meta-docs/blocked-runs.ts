@@ -13,7 +13,7 @@
 import { useCallback, useState } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { FRICTION_WINDOW_MS } from '../dashboard/HomePulse';
-import { parseFrictionCause, type FrictionCauseKind } from '../../lib/friction-api';
+import { parseFrictionCause, type FrictionCause } from '../../lib/friction-api';
 import { latestRead } from '../../lib/latest-read';
 import { useKept, viewKey } from '../../stores/view-store';
 
@@ -32,7 +32,7 @@ export interface BlockedRun {
   lastTurn: number | null;
   aliasNo: number | null;
   /** 흔한 까닭. 모르면 null. */
-  cause: FrictionCauseKind | null;
+  cause: FrictionCause | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -43,8 +43,13 @@ const strOrNull = (v: unknown): string | null => (typeof v === 'string' && v !==
 /** 응답 data → 막힌 묶음(서버 순서 = 연속 실패 많은 순). 모양이 틀리면 null. */
 export function parseBlockedRuns(raw: unknown): BlockedRun[] | null {
   if (!isObj(raw) || !Array.isArray(raw.repeated_failures)) return null;
+  return parseBlockedRows(raw.repeated_failures);
+}
+
+/** 묶음 배열만 — 주간 요약(/api/friction/week runs)도 같은 모양으로 온다. */
+export function parseBlockedRows(rows: unknown[]): BlockedRun[] {
   const runs: BlockedRun[] = [];
-  for (const r of raw.repeated_failures) {
+  for (const r of rows) {
     if (!isObj(r) || typeof r.session_id !== 'string' || typeof r.tool_name !== 'string') continue;
     runs.push({
       sessionId: r.session_id,
@@ -55,7 +60,7 @@ export function parseBlockedRuns(raw: unknown): BlockedRun[] | null {
       firstTurn: numOrNull(r.first_turn_index),
       lastTurn: numOrNull(r.last_turn_index),
       aliasNo: numOrNull(r.alias_no),
-      cause: parseFrictionCause(r.cause)?.kind ?? null,
+      cause: parseFrictionCause(r.cause),
     });
   }
   return runs;

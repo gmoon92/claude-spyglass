@@ -70,7 +70,7 @@ describe('MetaDocsBlockedCard — 줄', () => {
 
   it('흔한 까닭을 알면 줄에 까닭 이름이 붙고, 모르면 붙지 않는다', () => {
     const label = 'session:session-detail.friction.remedy.missing-path.label';
-    expect(html(<MetaDocsBlockedCard project="hub" runs={[run({ cause: 'missing-path' })]} />)).toContain(label);
+    expect(html(<MetaDocsBlockedCard project="hub" runs={[run({ cause: { kind: 'missing-path', count: 4, line: 'cat: /none: No such file or directory' } })]} />)).toContain(label);
     expect(html(<MetaDocsBlockedCard project="hub" runs={[run()]} />)).not.toContain('friction.remedy');
   });
 
