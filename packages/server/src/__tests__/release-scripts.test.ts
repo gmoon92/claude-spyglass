@@ -469,6 +469,16 @@ describe('릴리스 워크플로 — 시험이 통과해야 tap 을 갱신하고
     }
   });
 
+  it('main 의 다음 push 는 앞 커밋의 시험을 취소하지 않고, PR 의 새 push 는 앞 실행을 취소한다', () => {
+    const { concurrency } = workflow('test.yml');
+    const expr = concurrency.group.match(/\$\{\{([^}]*event_name[^}]*)\}\}/)[1];
+    const group = (event_name: string, ref: string, sha: string) => evaluate(expr, { github: { event_name, ref, sha } });
+    expect(concurrency['cancel-in-progress']).toBe(true);
+    expect(group('push', 'refs/heads/main', 'a')).not.toBe(group('push', 'refs/heads/main', 'b'));
+    expect(group('pull_request', 'refs/pull/1/merge', 'a')).toBe(group('pull_request', 'refs/pull/1/merge', 'b'));
+    expect(group('pull_request', 'refs/pull/1/merge', 'a')).not.toBe(group('pull_request', 'refs/pull/2/merge', 'a'));
+  });
+
   it('release.yml 을 부르는 워크플로는 시험 기록을 읽을 권한을 준다', () => {
     for (const name of ['auto-release.yml', 'release-fallback.yml']) {
       const w = workflow(name);

@@ -4,7 +4,8 @@ on:
   pull_request: { branches: [main] }
 permissions: { contents: read }
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # push 는 커밋마다 따로 묶는다 — 릴리스는 그 커밋의 시험이 끝까지 통과해야 공개된다(scripts/release-gate.sh).
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
