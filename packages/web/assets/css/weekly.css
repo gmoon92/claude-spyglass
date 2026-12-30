@@ -19,7 +19,7 @@
 .weekly-doc-body { height: 160px; } /* 32px × 5줄(WEEKLY_DOC_ROWS) */
 .weekly-doc-list { margin: 0; padding: 0; list-style: none; }
 .weekly-doc {
-  display: grid; grid-template-columns: minmax(0, 1fr) max(64px, 6em) max(84px, 7em); align-items: center; gap: 8px;
+  display: grid; grid-template-columns: minmax(0, 1fr) max(64px, 6em) max(108px, 9em); align-items: center; gap: 8px;
   box-sizing: border-box; height: 32px; color: var(--text-2); font-size: var(--text-meta); text-decoration: none;
 }
 .weekly-doc > :nth-child(n + 2) { text-align: right; justify-self: end; }
