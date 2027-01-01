@@ -1,9 +1,10 @@
 /**
  * find.ts — 찾기 화면과 서버가 함께 쓰는 조회의 모양.
  *   GET /api/find?q=&kind=&scope=all&before=&limit=50  → FindResponse
+ *   GET /api/find/one?id=<줄의 id>                     → FoundOne
  *   GET /api/files/history?path=                       → FileHistoryResponse
  *
- * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, text, path, ask. 그때는 글로 찾지도 않는다.
+ * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, text, path, ask, 그리고 FoundOne 의 모든 글. 그때는 글로 찾지도 않는다.
  *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
@@ -43,6 +44,27 @@ export interface FindResponse {
   next: string | null;
   /** 찾은 날마다의 줄 수, 새 날부터. 쪽과 상관없이 모두 센다. day 는 이 Mac 의 날짜(YYYY-MM-DD). */
   days: Array<{ day: string; n: number }>;
+}
+
+/** 찾은 줄 하나의 앞뒤. 내 말과 답, 정한 것만 있다 — 파일은 FileHistoryResponse 를 본다. */
+export interface FoundOne {
+  /** 답이 나온 부탁, 또는 물음 앞에 내가 한 말. 내 말을 찾았으면 그 말. */
+  ask: string | null;
+  /** 내 말을 찾았으면 그 말의 마지막 답, 답을 찾았으면 그 답. 아직 없으면 null. */
+  answer: {
+    /** 첫 문장. 표나 코드뿐이면 null. */
+    first: string | null;
+    /** 첫 문장 뒤의 글, 300자까지. */
+    rest: string | null;
+    /** 기록에 남은 답. */
+    text: string;
+    /** 답이 더 길어 앞부분만 남았는가. */
+    cut: boolean;
+  } | null;
+  /** 그다음에 내가 한 말. */
+  nextAsk: string | null;
+  /** 정한 것을 찾았을 때. 고르지 않았으면 chosen 이 null 이다. */
+  decision: { question: string; chosen: string | null; /** 고르지 않은 보기. */ others: string[] } | null;
 }
 
 /** 한 턴에서 그 파일을 고친 것. */

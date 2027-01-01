@@ -55,6 +55,11 @@ it('낱말이 없으면 빈 목록, 모르는 인자 값은 400 이다', async (
   for (const bad of ['kind=x', 'scope=mine', 'before=x', 'limit=0']) expect((await call(`?q=a&${bad}`)).status).toBe(400);
 });
 
+it('찾은 줄 하나의 앞뒤를 한 줄로 다듬어 준다. id 가 없으면 400, 모르는 줄은 404 다', async () => {
+  expect((await call('/one?id=first')).data as unknown).toMatchObject({ ask: '분기 보고서 만들기', answer: { text: '표 100% 끝', cut: false }, nextAsk: null, decision: null });
+  expect([(await call('/one')).status, (await call('/one?id=none')).status]).toEqual([400, 404]);
+});
+
 it('파일의 내력은 부탁을 한 줄로 다듬고 대화 이름을 붙인다. 경로가 없으면 400 이다', async () => {
   const add = (id: string, p: object): void => {
     createRequest(db.instance, { id, session_id: 'talk', timestamp: T + 1, type: 'prompt', ...p } as Parameters<typeof createRequest>[1]);

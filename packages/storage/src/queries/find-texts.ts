@@ -6,7 +6,7 @@
  * 호출 흐름: server runtime/usage-sync.ts(쓰기 Worker) → drainRecountQueue([FIND_RECOUNT])·backfillFindTexts / usage-worker.ts → retryLockedFindTexts
  */
 import type { Database } from 'bun:sqlite';
-import type { FindKind } from '@spyglass/types';
+import type { FindKind, FoundOne } from '@spyglass/types';
 import { decodeText, encodeText } from '../payload-codec';
 import { getActiveKey, rereadKey, shouldEncrypt } from '../runtime/encryption';
 import { getMetadata, setMetadata } from './metadata';
@@ -17,7 +17,7 @@ export const FIND_TEXTS_COVERED_KEY = 'find_texts_covered_from';
 /** 열쇠가 없어 담지 못한 행의 표시(recount_queue.kind). */
 const LOCKED = 'find-locked';
 /** 답은 앞부분만 담는다. 미리보기(requests.preview)의 상한과 같다. */
-const PREVIEW_MAX = 2_000;
+export const PREVIEW_MAX = 2_000;
 
 /** 098 트리거의 조건과 같다. */
 const HAS_FIND_TEXT = `(type = 'response' OR (type = 'prompt' AND prompt_origin = 'human')
@@ -28,8 +28,8 @@ interface SourceRow {
   id: string; at: number; session_id: string; turn_id: string | null; type: string; tool_name: string | null;
   tool_detail: string | null; preview: string | null; preview_algo: string | null;
 }
-interface Payload { prompt?: unknown; tool_input?: ToolInput; tool_response?: { answers?: Answers } | null }
-interface ToolInput { questions?: Array<{ question?: unknown }>; answers?: Answers; notebook_path?: unknown }
+export interface Payload { prompt?: unknown; tool_input?: ToolInput; tool_response?: { answers?: Answers } | null }
+interface ToolInput { questions?: Array<{ question?: unknown; options?: Array<{ label?: unknown }> }>; answers?: Answers; notebook_path?: unknown }
 type Answers = Record<string, unknown>;
 
 interface Found { kind: FindKind; texts: string[]; /** 암호로 담을 글인가. */ sealed: boolean }
@@ -49,15 +49,20 @@ function open(text: string | null, algo: string | null, key: Buffer | null): str
   }
 }
 
-/** 물음마다 「물음 → 고른 답」. 답을 모르면 물음만 둔다. */
-function decisionsOf(payload: Payload | null): string[] {
+type Decision = NonNullable<FoundOne['decision']>;
+
+/** 물음마다 고른 답과 고르지 않은 보기. 차례는 담은 행의 part 와 같다. 답을 모르면 chosen 이 null 이다. */
+export function decisionsOf(payload: Payload | null): Decision[] {
   const input = payload?.tool_input;
   const answers = payload?.tool_response?.answers ?? input?.answers ?? {};
-  return (input?.questions ?? []).flatMap(({ question }) => {
+  return (input?.questions ?? []).flatMap(({ question, options }): Decision[] => {
     if (typeof question !== 'string') return [];
     const answer = answers[question];
     const chosen = Array.isArray(answer) ? answer.join(', ') : answer;
-    return typeof chosen === 'string' && chosen !== '' ? [`${question} → ${chosen}`] : [question];
+    const labels = (Array.isArray(options) ? options : []).flatMap((o) => (typeof o?.label === 'string' ? [o.label] : []));
+    if (typeof chosen !== 'string' || chosen === '') return [{ question, chosen: null, others: labels }];
+    // 여럿을 고르면 「가, 나」로 온다. 보기 안에도 쉼표가 있을 수 있어 나누지 않고 견준다.
+    return [{ question, chosen, others: labels.filter((l) => !`, ${chosen}, `.includes(`, ${l}, `)) }];
   });
 }
 
@@ -66,7 +71,7 @@ function textsOf(row: SourceRow, readPayload: () => { value: Payload | null; sea
   if (row.type === 'tool_call') {
     if (row.tool_name === 'AskUserQuestion') {
       const { value, sealed } = readPayload();
-      return { kind: 'decision', texts: decisionsOf(value), sealed };
+      return { kind: 'decision', texts: decisionsOf(value).map(({ question, chosen }) => (chosen === null ? question : `${question} → ${chosen}`)), sealed };
     }
     if (row.tool_detail !== null) return { kind: 'file', texts: [row.tool_detail], sealed: false };
     const { value, sealed } = readPayload();

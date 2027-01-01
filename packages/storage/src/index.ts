@@ -157,6 +157,7 @@ export { backfillApiCalls, keepTrimmedSums } from './queries/usage/api-calls';
 export { backfillFindTexts, retryLockedFindTexts } from './queries/find-texts'; // 찾을 글만 모은 표(Migration 098)
 export { findTexts, parseBefore, foundSpan } from './queries/find';
 export { getFileHistory } from './queries/find-history';
+export { getFoundOne } from './queries/find-one';
 export { getRepeats } from './queries/repeats';
 export { getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';
 export { drainRecountQueue } from './queries/usage/recount-queue';

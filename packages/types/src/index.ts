@@ -140,7 +140,7 @@ export type { TopAsk, TopAsksResponse } from './top-asks';
 export type { LongTalk, LongTalksResponse } from './long-talks';
 export type { ToolCall, ToolCallsResponse } from './tool-calls';
 
-export { FIND_KINDS, type FileEdit, type FileHistoryResponse, type FindKind, type FindResponse, type FindRow } from './find';
+export { FIND_KINDS, type FileEdit, type FileHistoryResponse, type FindKind, type FindResponse, type FindRow, type FoundOne } from './find';
 export type { Repeat, RepeatedAsk, RepeatsResponse } from './repeats';
 export type { Talk, TalksResponse } from './talks';
 export type { NowAwayKind, NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting } from './now';
