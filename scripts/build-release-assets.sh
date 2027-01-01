@@ -23,6 +23,8 @@ PKG_V="$(bun -e "console.log(require('./package.json').version)")"
 DESK_V="$(bun -e "console.log(require('./packages/desktop/package.json').version)")"
 [[ "$V" == "$DESK_V" ]] || { echo "[assets] packages/desktop/package.json 버전($DESK_V)이 $V 와 다르다 — scripts/bump-version.sh 로 올릴 것" >&2; exit 1; }
 
+bun test scripts/structure
+
 rm -rf "$OUT" dist/release dist/desktop
 mkdir -p "$OUT"
 

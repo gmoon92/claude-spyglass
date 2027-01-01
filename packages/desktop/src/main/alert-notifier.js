@@ -3,23 +3,31 @@
  *
  * 무엇을 알릴지, 묶을지, 그만 볼지는 서버(alerts/)가 정한다. 여기서는 앱이 켜진 뒤 처음 보는 것만 가려 문구를 붙인다.
  * 켤 때 이미 있던 것은 띄우지 않는다 — 앱을 다시 열 때마다 지난 알림이 쏟아진다. 놓친 것은 화면의 알림 목록에 있다.
- * 가리기가 켜졌거나 아직 모르면 프로젝트 이름 대신 「세션 n」을 쓴다.
+ * 가리기가 켜졌거나 아직 모르면 프로젝트 이름 대신 「대화 n」을 쓰고 물음의 글도 적지 않는다.
+ * 물음의 알림은 그 물음이 /api/now 의 기다리는 줄에서 사라지면(답했거나 치웠으면) 거둔다.
  *
- * 의존성: desktop-text.js, tray-state.js(resetLabel·화면 주소). 호출 흐름: tray.js poller onUpdate → show(status.alerts)
+ * 의존성: desktop-text.js, when.js. 호출 흐름: tray.js poller onUpdate → show(status.alerts, now.waiting)
  */
 import { desktopText } from './desktop-text.js';
-import { LIMITS_PATH, resetLabel, SESSIONS_PATH, sessionPath } from './tray-state.js';
+import { clockLabel } from './when.js';
+
+/** 화면 주소. 웹 app/browse-route.ts 와 같은 모양. */
+const SESSIONS_PATH = '/sessions';
+const LIMITS_PATH = '/?panel=limit';
+/** 맥이 보이는 것은 이보다 짧다. */
+const BODY_MAX = 300;
+const sessionPath = (id) => `${SESSIONS_PATH}/${encodeURIComponent(id)}`;
 
 /**
  * @param {{ id: number, at: number, kind: string, count: number, session: { id: string, project_name: string | null, alias_no: number | null } | null,
- *   pct?: number, tool?: string, streak?: number, window?: string, status?: string, resets_at?: number, full_at?: number | null }} a
- * @param {{ now: number, locale: string, masked: boolean }} ctx
+ *   asked_at?: number, pct?: number, tool?: string, streak?: number, window?: string, status?: string, resets_at?: number, full_at?: number | null }} a
+ * @param {{ now: number, locale: string, masked: boolean, ask?: { name: string | null, text: string | null } }} ctx ask 는 그 물음의 /api/now 줄. 비밀번호와 키는 서버가 가렸다
  * @returns {{ title: string, body: string, path: string } | null} 이 앱이 모르는 종류면 null
  */
-export function alertMessage(a, { now, locale, masked }) {
-  const { alerts: t, tray } = desktopText(locale);
+export function alertMessage(a, { now, locale, masked, ask }) {
+  const t = desktopText(locale).alerts;
   const name = () => {
-    if (masked) return a.session.alias_no ? tray.maskedSession(a.session.alias_no) : t.session;
+    if (masked) return a.session.alias_no ? t.maskedSession(a.session.alias_no) : t.session;
     return a.session.project_name || a.session.id.slice(0, 8);
   };
   const about = (value) => (a.session ? `${name()} · ${value}` : t.sessions(a.count));
@@ -28,27 +36,36 @@ export function alertMessage(a, { now, locale, masked }) {
     case 'context': return { title: t.context, body: about(`${a.pct}%`), path };
     case 'failures': return { title: t.failures, body: about(t.failuresDetail(a.tool, a.streak)), path };
     case 'limit': {
-      const reset = tray.resetAt(resetLabel(a.resets_at, now, locale));
-      const full = a.full_at ? t.fullAt(resetLabel(a.full_at, now, locale)) : null;
-      const names = a.window === 'five_hour' ? [t.limitFive, tray.quotaRejectedFive] : [t.limitWeek, tray.quotaRejectedWeek];
+      const reset = t.resetAt(clockLabel(a.resets_at, now, locale, 'weekday'));
+      const full = a.full_at ? t.fullAt(clockLabel(a.full_at, now, locale, 'weekday')) : null;
+      const names = a.window === 'five_hour' ? [t.limitFive, t.limitFiveFull] : [t.limitWeek, t.limitWeekFull];
       return a.status === 'rejected'
         ? { title: names[1], body: reset, path: LIMITS_PATH }
         : { title: names[0], body: [`${a.pct}%`, full ?? reset].join(' · '), path: LIMITS_PATH };
     }
     case 'silence': return { title: t.silence, body: t.silenceBody, path: '/settings#hooks' };
-    case 'usage': return { title: t.usage, body: t.usageBody, path: '/usage' };
+    case 'waiting': {
+      if (masked || !ask) return { title: t.waiting, body: name(), path };
+      return { title: t.waiting, body: [ask.name ?? name(), ask.text].filter(Boolean).join(' · ').replace(/\s+/g, ' ').slice(0, BODY_MAX), path };
+    }
+    case 'usage': return { title: t.usage, body: t.usageBody, path: '/' };
     default: return null;
   }
 }
 
 /**
- * @param {{ notify: (title: string, body: string, onClick: () => void) => void, open: (path: string) => void,
+ * @param {{ notify: (title: string, body: string, onClick: () => void) => (() => void), open: (path: string) => void,
  *   isMasked: () => boolean, getLocale: () => string, now?: () => number }} deps
  */
 export function createAlertNotifier({ notify, open, isMasked, getLocale, now = Date.now }) {
   let seen = null;
+  /** 떠 있는 물음의 알림 { a, close }. */
+  let asked = [];
   return {
-    show(alerts) {
+    /** @param {unknown} alerts @param {Array<{ sessionId: string, at: number, name: string | null, text: string | null }> | undefined} waiting 모르면 undefined */
+    show(alerts, waiting) {
+      const askOf = (a) => waiting?.find((w) => w.sessionId === a.session?.id && w.at === a.asked_at);
+      if (waiting) asked = asked.filter((n) => askOf(n.a) || n.close());
       if (!Array.isArray(alerts)) return;
       const first = seen === null;
       seen ??= new Set();
@@ -56,8 +73,12 @@ export function createAlertNotifier({ notify, open, isMasked, getLocale, now = D
         const key = `${a.id}:${a.at}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const m = first ? null : alertMessage(a, { now: now(), locale: getLocale(), masked: isMasked() });
-        if (m) notify(m.title, m.body, () => open(m.path));
+        const ask = askOf(a);
+        if (first || (a.kind === 'waiting' && waiting && !ask)) continue; // 그사이 답했다
+        const m = alertMessage(a, { now: now(), locale: getLocale(), masked: isMasked(), ask });
+        if (!m) continue;
+        const close = notify(m.title, m.body, () => open(m.path));
+        if (a.kind === 'waiting') asked.push({ a, close });
       }
     },
   };

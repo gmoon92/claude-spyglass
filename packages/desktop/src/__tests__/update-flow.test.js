@@ -1,9 +1,9 @@
 /**
  * update-flow.test.js — 데스크톱 업데이트 흐름(4.17.0): 제안 하나 → 창 안 확인 창 → [지금 업데이트] 면 끝까지.
  *
- * 사용자 요구(2026-12-10): 새 버전이 있으면 "업데이트가 있습니다" 확인 창. [나중에] = 배지 "업데이트 있음" 유지,
+ * 새 버전이 있으면 "업데이트가 있습니다" 확인 창. [나중에] = 배지 "업데이트 있음" 유지,
  *   [지금 업데이트] = 설치하고 자동으로 다시 시작. 중간 상태("설치됨 · 재시작 필요")를 보이지 않는다. 확인 없이 꺼지면 안 된다.
- *   기획: 허브 .claude/docs/spyglass/ux-clarity/update-flow-plan.md 5·8절(4단계). 계약: packages/types/src/update.ts.
+ *   계약: packages/types/src/update.ts.
  *
  * 단정:
  *   - 앱 업데이트와 붙은 brew services 서버 맞추기는 제안 하나다. [지금 업데이트] 는 cask → formula → 다시 시작을 한 번에.
@@ -33,7 +33,7 @@ const setDiskVersion = (v) => writeFileSync(path.join(BUNDLE, 'Contents', 'Info.
 
 const RUNNING = '4.16.0';
 const calls = { cask: 0, formula: 0, external: [], relaunch: 0, dialogs: [], notes: [], order: [] };
-const electronApp = { isPackaged: true, getVersion: () => RUNNING, getLocale: () => 'ko', on() {}, relaunch() { calls.relaunch++; calls.order.push('relaunch'); }, quit() {} };
+const electronApp = { isPackaged: true, getVersion: () => RUNNING, getPreferredSystemLanguages: () => ['ko-KR'], on() {}, relaunch() { calls.relaunch++; calls.order.push('relaunch'); }, quit() {} };
 let dialogImpl = async () => ({ response: 1 });
 class FakeNotification {
   static isSupported() { return true; }
@@ -157,7 +157,7 @@ describe('제안 하나 — 알림·메뉴는 창 안 확인 창을 연다', () 
     const d = calls.dialogs[0];
     expect(d.message).toBe('새 버전 v4.17.0 로 업데이트할 수 있습니다');
     expect(d.detail).toContain('지금 v4.16.0 → v4.17.0');
-    expect(d.detail).toContain('Claude 세션이 2개');
+    expect(d.detail).toContain('답하고 있는 대화가 2개');
     expect(d.buttons).toEqual(['지금 업데이트', '나중에']);
     expect(d.cancelId).toBe(1);
     expect(calls.cask).toBe(0);

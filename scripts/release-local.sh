@@ -113,7 +113,7 @@ bash "$ROOT/scripts/release-notes.sh" "$TAG" > "$WT/release-notes.md"
 
 # --- 3) 업로드 -----------------------------------------------------------------
 # 없으면 draft 로 만든다(CI 와 같은 기준). 이미 있으면 공개 여부와 상관없이 그대로 쓴다.
-PRE=""; [[ "$TAG" == *-* ]] && PRE="--prerelease"
+PRE=""; LATEST="--latest"; [[ "$TAG" == *-* ]] && { PRE="--prerelease"; LATEST=""; }
 gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
   || gh release create "$TAG" --repo "$REPO" --title "$TAG" --generate-notes --draft $PRE
 gh release upload "$TAG" --repo "$REPO" --clobber dist/release-assets/*
@@ -142,5 +142,5 @@ else
   echo "[release-local] tap 푸시 완료: $(git -C "$TAP" log --oneline -1)"
 fi
 # tap 이 이 버전을 가리킨 뒤에만 공개한다. 이미 공개된 릴리스면 아무것도 바뀌지 않는다.
-gh release edit "$TAG" --repo "$REPO" --notes-file "$WT/release-notes.md" --draft=false || die "공개 실패 — tap 은 끝났다. 이어서: $PUBLISH_CMD"
+gh release edit "$TAG" --repo "$REPO" --notes-file "$WT/release-notes.md" --draft=false $LATEST || die "공개 실패 — tap 은 끝났다. 이어서: $PUBLISH_CMD"
 echo "[release-local] $TAG 공개"

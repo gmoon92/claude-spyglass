@@ -37,6 +37,31 @@ describe('preload 업데이트 IPC 계약', () => {
     expect(main).toContain("'update:state'");
   });
 
+  it('저전력 모드 — 묻는 것과 알리는 채널을 main.js 와 같은 이름으로 쓴다', () => {
+    const src = readFileSync(preloadPath, 'utf8');
+    const main = readFileSync(path.join(root, 'main', 'main.js'), 'utf8');
+    expect(src).toContain("ipcRenderer.invoke('app:low-power:get')");
+    expect(main).toContain("ipcMain.handle('app:low-power:get'");
+    expect(src).toContain("ipcRenderer.on('app:low-power'");
+    expect(main).toContain("send('app:low-power'");
+  });
+
+  it('화면의 첫 스크립트보다 먼저 앱의 언어를 묻는다', () => {
+    const src = readFileSync(preloadPath, 'utf8');
+    const main = readFileSync(path.join(root, 'main', 'main.js'), 'utf8');
+    expect(src).toContain("ipcRenderer.sendSync('app:language:get')");
+    expect(main).toMatch(/ipcMain\.on\('app:language:get', \(event\) => \{ event\.returnValue = /);
+  });
+
+  it('뒤로·앞으로와 전체 화면과 언어 — main.js 가 보내는 이름을 preload 가 듣는다', () => {
+    const src = readFileSync(preloadPath, 'utf8');
+    const main = readFileSync(path.join(root, 'main', 'main.js'), 'utf8');
+    for (const ch of ['app:travel', 'app:full-screen', 'app:pick-language']) {
+      expect(src).toContain(`ipcRenderer.on('${ch}'`);
+      expect(main).toContain(`send('${ch}'`);
+    }
+  });
+
   it('창 안 확인 창 — 등록·열기·답 채널을 main.js 와 같은 이름으로 쓴다', () => {
     const src = readFileSync(preloadPath, 'utf8');
     const main = readFileSync(path.join(root, 'main', 'main.js'), 'utf8');

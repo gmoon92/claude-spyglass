@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <title>Claude Spyglass</title>
-  <rect x="100" y="100" width="824" height="824" rx="185.4" fill="#000"/>
-  <g transform="translate(512 512) scale(21) translate(-16 -16)" fill="none" stroke="#fff" stroke-width="2.75" stroke-linecap="round"><circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="6"/><path d="M16 2v7m0 14v7M2 16h7m14 0h7"/></g>
-</svg>

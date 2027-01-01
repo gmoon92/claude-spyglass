@@ -2,7 +2,7 @@
 #
 # spyglass One-Liner Installation Script
 #
-# @description Bun, 저장소, 환경 설정 자동화
+# @description 맥에서는 앱을 깐다(Homebrew). 다른 운영체제와 이미 소스로 깐 곳에서는 Bun, 저장소, 환경 설정을 맡는다
 # @usage curl -fsSL https://raw.githubusercontent.com/gmoon92/claude-spyglass/main/scripts/install.sh | bash
 # @note --dry-run 플래그로 변경 없이 계획만 출력 가능
 #
@@ -71,6 +71,39 @@ log_hint() {
 die() {
   log_error "$1"
   exit 1
+}
+
+# =============================================================================
+# 맥: 앱 설치. 서버와 연결은 앱이 맡는다
+# =============================================================================
+
+# README 의 까는 세 줄과 같다
+readonly APP_COMMANDS=(
+  "brew tap gmoon92/spyglass"
+  "brew trust gmoon92/spyglass"
+  "brew install --cask gmoon92/spyglass/spyglass-app"
+)
+
+install_app() {
+  log_step "Installing the Claude Spyglass app"
+
+  if [[ -z "$DRY_RUN" ]] && ! command -v brew &> /dev/null; then
+    log_warn "Homebrew is not installed"
+    log_hint "Download the app here: https://github.com/gmoon92/claude-spyglass/releases/latest"
+    log_hint "Or install Homebrew (https://brew.sh) and re-run this script."
+    exit 1
+  fi
+
+  local command
+  for command in "${APP_COMMANDS[@]}"; do
+    if [[ -n "$DRY_RUN" ]]; then
+      log_info "[DRY-RUN] $command"
+    else
+      $command || die "Failed: $command"
+    fi
+  done
+
+  log_success "Done. Open Claude Spyglass from your Applications folder and press Connect."
 }
 
 # =============================================================================
@@ -219,7 +252,7 @@ EOF
       if [[ "$non_empty_hooks" -gt 0 ]]; then
         log_warn "Hooks are already configured"
         log_hint "To preserve existing settings and add new hooks, see the configuration guide:"
-        log_hint "  $SPYGLASS_DIR/README.md (Hooks section)"
+        log_hint "  $SPYGLASS_DIR/README.md (Connecting collection section)"
         return 0
       fi
     fi
@@ -306,11 +339,17 @@ step_finish() {
   echo "     bun run dev"
   echo "  3. Verify environment:"
   echo "     bun run doctor"
-  echo "  4. Open dashboard (while server is running):"
-  echo "     open http://localhost:45277   (포트를 바꾸려면 ~/.spyglass/config/application.yml 의 spyglass.server.port)"
+  if [[ "$(uname -s)" == "Darwin" ]]; then
+    echo "  4. Install the app to see your records:"
+    printf '     %s\n' "${APP_COMMANDS[@]}"
+    echo "     Or open http://localhost:45277 in a browser while the server is running."
+  else
+    echo "  4. Open dashboard (while server is running):"
+    echo "     http://localhost:45277   (change the port: spyglass.server.port in ~/.spyglass/config/application.yml)"
+  fi
   echo ""
   log_info "For detailed configuration, see:"
-  log_hint "$SPYGLASS_DIR/README.md (Hooks section)"
+  log_hint "$SPYGLASS_DIR/README.md (Connecting collection section)"
 }
 
 # =============================================================================
@@ -321,6 +360,11 @@ main() {
   if [[ "$DRY_RUN" == "--dry-run" ]]; then
     log_info "=== DRY-RUN MODE ==="
     echo ""
+  fi
+
+  if [[ "$(uname -s)" == "Darwin" && ! -d "$SPYGLASS_DIR/.git" ]]; then
+    install_app
+    return
   fi
 
   step_detect_bun

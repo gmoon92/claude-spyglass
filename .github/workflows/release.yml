@@ -291,5 +291,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false
+          # 업데이트 알림은 Latest 하나만 본다. 시험판은 Latest 가 될 수 없다(GitHub 가 거부한다).
+          LATEST="--latest"; [[ "$RELEASE_TAG" == *-* ]] && LATEST=""
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/release-notes.md" --draft=false $LATEST
           echo "[release] $RELEASE_TAG 공개"

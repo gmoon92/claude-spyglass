@@ -10,25 +10,61 @@ const message = (a, masked = false, locale = 'ko') => alertMessage(a, { now: NOW
 
 describe('alertMessage', () => {
   it('세션 알림 — 이름과 값, 누르면 그 세션', () => {
-    expect(message(failures(1))).toEqual({ title: '같은 도구가 계속 실패합니다', body: 'demo-app · Bash 4번', path: '/sessions/abcdef12-0000' });
+    expect(message(failures(1))).toEqual({ title: '같은 도구에서 오류가 연속으로 났습니다', body: 'demo-app · Bash 4회', path: '/sessions/abcdef12-0000' });
     expect(message({ ...failures(1), kind: 'context', pct: 90 }).body).toBe('demo-app · 90%');
   });
   it('가리기가 켜지면 이름 대신 번호', () => {
-    expect(message(failures(1), true).body).toBe('세션 7 · Bash 4번');
-    expect(message(failures(1, { session: { ...session, alias_no: null } }), true).body).toBe('세션 · Bash 4번');
+    expect(message(failures(1), true).body).toBe('대화 7 · Bash 4회');
+    expect(message(failures(1, { session: { ...session, alias_no: null } }), true).body).toBe('대화 · Bash 4회');
   });
   it('묶음은 세션 수만, 누르면 세션 목록', () => {
-    expect(message(failures(1, { count: 5, session: null }))).toMatchObject({ body: '세션 5개', path: '/sessions' });
+    expect(message(failures(1, { count: 5, session: null }))).toMatchObject({ body: '대화 5개', path: '/sessions' });
   });
   it('한도 — 다 쓰는 시각을 알면 그 시각, 모르면 다시 차는 시각', () => {
-    expect(message(limit())).toEqual({ title: '5시간 한도에 가까워졌습니다', body: '91% · 15:40 다시 참', path: '/usage#limits' });
-    expect(message(limit({ full_at: new Date(2026, 11, 28, 14, 10).getTime() })).body).toBe('91% · 이 속도면 14:10쯤 다 씁니다');
-    expect(message(limit({ window: 'seven_day', status: 'rejected' }))).toMatchObject({ title: '주간 한도 도달', body: '15:40 다시 참' });
+    expect(message(limit())).toEqual({ title: '5시간 한도에 가까워졌습니다', body: '91% · 15:40 초기화', path: '/?panel=limit' });
+    expect(message(limit({ full_at: new Date(2026, 11, 28, 14, 10).getTime() })).body).toBe('91% · 이 속도면 14:10쯤 도달합니다');
+    expect(message(limit({ resets_at: new Date(2026, 11, 29, 9, 0).getTime() })).body).toBe('91% · 화 09:00 초기화');
+    expect(message(limit({ window: 'seven_day', status: 'rejected' }))).toMatchObject({ title: '주간 한도에 도달했습니다', body: '15:40 초기화' });
   });
   it('수집 끊김은 훅 설정으로, 많이 쓴 날은 홈으로. 모르는 종류는 띄우지 않는다', () => {
     expect(message({ id: 1, at: NOW, kind: 'silence', count: 1, session: null }).path).toBe('/settings#hooks');
-    expect(message({ id: 1, at: NOW, kind: 'usage', count: 1, session: null }).path).toBe('/usage');
+    expect(message({ id: 1, at: NOW, kind: 'usage', count: 1, session: null }).path).toBe('/');
     expect(message({ id: 1, at: NOW, kind: 'later', count: 1, session: null })).toBeNull();
+  });
+});
+
+describe('오래 선 물음', () => {
+  const alert = { id: 9, at: NOW, kind: 'waiting', count: 1, session, asked_at: NOW - 300_000 };
+  const ask = { sessionId: session.id, at: NOW - 300_000, name: '검색 화면 정리하기', text: '옛 파일을\n지울까요?' };
+  const start = () => {
+    const up = new Set();
+    const n = createAlertNotifier({
+      notify: (_title, body) => { up.add(body); return () => up.delete(body); }, open: () => {}, isMasked: () => false, getLocale: () => 'ko', now: () => NOW,
+    });
+    n.show([], []);
+    return { up, show: n.show };
+  };
+  it('대화 이름과 물음의 글을 한 줄로, 가리면 번호만', () => {
+    const say = (masked, a = ask) => alertMessage(alert, { now: NOW, locale: 'ko', masked, ask: a });
+    expect(say(false)).toEqual({ title: '질문이 5분 넘게 답을 기다리고 있습니다', body: '검색 화면 정리하기 · 옛 파일을 지울까요?', path: '/sessions/abcdef12-0000' });
+    expect(say(true).body).toBe('대화 7');
+    expect(say(false, null).body).toBe('demo-app');
+  });
+  it('답하면 거둔다. 못 읽었을 때는 그대로 둔다', () => {
+    const { up, show } = start();
+    show([alert], [ask]);
+    expect(up.size).toBe(1);
+    show([alert], undefined);
+    expect(up.size).toBe(1);
+    show([alert], [{ ...ask, at: NOW }]); // 같은 대화의 다음 물음
+    expect(up.size).toBe(0);
+    show([alert], [ask]);
+    expect(up.size).toBe(0);
+  });
+  it('알리기 전에 답했으면 띄우지 않는다', () => {
+    const { up, show } = start();
+    show([alert], []);
+    expect(up.size).toBe(0);
   });
 });
 
@@ -48,7 +84,7 @@ describe('createAlertNotifier', () => {
     n.show([failures(2, { tool: 'Read' }), failures(1)]);
     n.show([failures(3, { count: 4, session: null })]);
     n.show([failures(3, { count: 5, session: null })]);
-    expect(shown.map((s) => s.body)).toEqual(['demo-app · Read 4번', '세션 4개']);
+    expect(shown.map((s) => s.body)).toEqual(['demo-app · Read 4회', '대화 4개']);
     shown[0].onClick();
     expect(opened).toEqual(['/sessions/abcdef12-0000']);
   });

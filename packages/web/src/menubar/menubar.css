@@ -1,0 +1,77 @@
+/* 메뉴 막대의 작은 창. 값은 themes/base.css 와 고른 테마에서 온다. 창 자체는 비치고 둥근 모서리는 여기서 준다 */
+* { box-sizing: border-box; margin: 0; }
+html, body { background: transparent; overflow: hidden; }
+.menubar { position: relative; overflow: hidden; border-radius: var(--radius-panel); background: var(--face); color: var(--ink); font: var(--w) var(--text-small)/1.5 var(--font); letter-spacing: -.01em; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; user-select: none; cursor: default; }
+/* 창의 테두리. 비치는 창에는 맥이 그려 주지 않는다. 안쪽의 면이 덮지 않게 위에 얹는다 */
+.menubar::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+.menubar b { font-weight: var(--w-mid); }
+.menubar .sub { color: var(--sub); }
+.menubar button { border: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: default; }
+.menubar.menubar > * + * { border-top: 1px solid var(--line); }
+.menubar button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.menubar svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menubar svg :is(.fill, rect, circle) { fill: currentColor; stroke: none; }
+.menubar svg:is(.waiting, .stuck, .full) { color: var(--call); }
+.menubar svg.running { color: var(--live); }
+
+.menubar .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: 32px; flex: none; padding: 0 var(--space-3); border-radius: var(--radius-ctl); font-weight: var(--w-mid); white-space: nowrap; }
+.menubar .btn.main { height: var(--ctl-h); background: var(--brand); color: var(--brand-ink); }
+.menubar .btn.plain { background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); }
+.menubar .btn.text { padding: 0 var(--space-2); color: var(--sub); }
+.menubar .btn.text:hover { color: var(--ink); }
+.menubar :is(.btn, .menubar-limits, .menubar-talks button, .menubar-update, .menubar-asked, .menubar-day):hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.menubar .btn:active { background-image: linear-gradient(var(--press), var(--press)); }
+
+.menubar-stop { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--lift); }
+
+/* 물음 */
+.menubar-ask { padding-bottom: var(--space-4); background: var(--lift); }
+.menubar-ask > :not(.menubar-asked) { display: flex; width: calc(100% - 2 * var(--space-4)); margin: 0 var(--space-4); }
+.menubar-ask > .sub { margin-top: var(--space-2); }
+.menubar .menubar-asked { display: block; width: 100%; padding: var(--space-4) var(--space-4) var(--space-3); }
+.menubar-asked .who { display: flex; align-items: center; gap: var(--space-2); }
+.menubar-asked .who > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menubar-asked .who b { color: var(--call); white-space: nowrap; }
+.menubar-asked strong { display: block; max-height: 160px; margin-top: var(--space-2); overflow-y: auto; font-size: var(--text-head); line-height: 1.35; font-weight: var(--w-mid); letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
+.menubar-asked :is(code, .choice) { display: block; margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-ctl); background: var(--bg); overflow-wrap: anywhere; }
+.menubar-asked .choice + .choice { margin-top: var(--space-1); }
+.menubar-asked code { max-height: 160px; overflow-y: auto; font: var(--w) var(--text-small)/1.4 var(--mono); white-space: pre-wrap; }
+
+/* 오늘의 작은 그림. 글은 그림 위에 있다 */
+.menubar-day { position: relative; height: 168px; }
+.menubar-day p { position: absolute; left: var(--space-4); top: var(--space-3); pointer-events: none; text-shadow: 0 1px 12px var(--bg); }
+.menubar-day strong { display: block; font-size: var(--text-title); line-height: 1.3; font-weight: var(--w-big); letter-spacing: -.03em; }
+[data-asked] .menubar-day { height: 112px; }
+:is([data-asked], [data-first]) .menubar-day strong { font-size: var(--text-head); }
+[data-first] .menubar-day p { right: var(--space-4); }
+[data-theme=clock] .menubar-day p { top: 50%; right: auto; max-width: 136px; translate: 0 -50%; }
+[data-theme=clock][data-asked] .menubar-day p { max-width: 188px; }
+
+/* 한도 둘 */
+.menubar .menubar-limits { display: block; width: 100%; padding: var(--space-3) var(--space-4); }
+.menubar-limit { display: block; }
+.menubar-limit + .menubar-limit { margin-top: var(--space-3); }
+.menubar-limit > span:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
+.menubar-limit .sub { white-space: nowrap; }
+.menubar .meter { position: relative; display: block; height: 8px; margin-top: var(--space-1); border-radius: var(--radius-bar); background: var(--weave-0); box-shadow: inset 0 0 0 1px var(--line); }
+.meter i { position: absolute; }
+.meter i:first-child { inset: 0 auto 0 0; border-radius: var(--radius-bar); background: var(--water); }
+.meter i:last-child { top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
+.menubar-limit[data-near] b { font-size: var(--text-head); line-height: 1.35; }
+.menubar-limit[data-near] .meter i:first-child { background: var(--ink); }
+.menubar-limit[data-near] .meter i:last-child { top: 0; bottom: 0; background: var(--face); }
+
+/* 지금 도는 대화 */
+.menubar-talks { padding: var(--space-1) var(--space-2); }
+.menubar .menubar-talks button { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-2); border-radius: var(--radius-ctl); }
+.menubar-talks button > span { flex: 1; min-width: 0; }
+.menubar-talks button > span > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
+.menubar-talks svg:is(.stuck, .full) + span .sub { color: var(--call); }
+
+.menubar .menubar-update { display: block; width: 100%; padding: var(--space-3) var(--space-4); font-weight: var(--w-mid); }
+.menubar footer { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-2); }
+.menubar footer .plain { margin-right: auto; }
+/* 말풍선. 창 밖으로 나갈 수 없어 단추 위에 띄운다 */
+.menubar [data-tip] { position: relative; }
+.menubar [data-tip]:is(:hover, :focus-visible)::after { content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% + var(--space-1)); padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); background: var(--ink); color: var(--face); font-size: var(--text-tick); pointer-events: none; }
+.menubar kbd { font: inherit; font-weight: var(--w); color: var(--dim); }

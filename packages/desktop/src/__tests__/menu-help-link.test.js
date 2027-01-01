@@ -7,7 +7,7 @@ import { describe, expect, it, mock } from 'bun:test';
 const opened = [];
 let template = null;
 mock.module('electron', () => ({
-  app: { getLocale: () => 'ko', name: 'Claude Spyglass', getVersion: () => '0.0.0', on() {}, relaunch() {}, quit() {} },
+  app: { getPreferredSystemLanguages: () => ['ko-KR'], name: '@spyglass/desktop', getVersion: () => '0.0.0', on() {}, relaunch() {}, quit() {} },
   Menu: { setApplicationMenu: () => {}, buildFromTemplate: (t) => { template = t; return t; } },
   shell: { openExternal: async (url) => { opened.push(url); } },
   dialog: { showMessageBox: async () => ({ response: 1 }) },

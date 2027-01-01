@@ -3,9 +3,9 @@
  *
  * @description
  *   electron-updater(Squirrel.Mac)는 Apple Developer ID 서명이 있어야 동작하므로, 설치를 맡은 brew 에 업데이트도 맡긴다.
- *   사용자 결정(2026-12-10): 새 버전이 있으면 "업데이트가 있습니다" 확인 창. [나중에] = 배지 "업데이트 있음" 유지,
+ *   새 버전이 있으면 "업데이트가 있습니다" 확인 창. [나중에] = 배지 "업데이트 있음" 유지,
  *   [지금 업데이트] = 설치하고 자동으로 다시 시작. 중간 상태는 보이지 않는다. 확인 없이 갑자기 꺼지면 안 된다.
- *   기획: 허브 .claude/docs/spyglass/ux-clarity/update-flow-plan.md 5·8절. 화면 계약: packages/types/src/update.ts.
+ *   화면 계약: packages/types/src/update.ts.
  *
  *     1) 시작 시 + CHECK_INTERVAL_MS 마다 + 창 포커스 때(최소 FOCUS_MIN_INTERVAL_MS 간격) 확인한다.
  *        - 디스크 번들이 이미 새 버전이면(터미널 brew upgrade, M4) 다시 시작만 남은 제안.
@@ -39,11 +39,12 @@ import { createTapRetryGate, classifyUpgrade, compareSemver, normalizeTag, isTap
 import { createUpdateOffer } from './update-offer.js';
 import { upgradeAttachedServer } from './server-update.js';
 import { desktopText } from './desktop-text.js';
+import { appLocale } from './language.js';
 import { notify } from './notify.js';
 import { updateDialogOptions } from './quit-guard.js';
 
-/** 대화상자·알림 문구 — 부를 때마다 시스템 언어로 고른다(app ready 뒤에만 불린다). */
-const text = () => desktopText(app.getLocale());
+/** 대화상자·알림 문구 — 부를 때마다 앱의 언어로 고른다(app ready 뒤에만 불린다). */
+const text = () => desktopText(appLocale());
 
 /** 같은 실행 안에서 업그레이드를 두 번 돌리지 않는다(버튼을 연달아 누를 때·탭 둘). */
 let upgrading = false;
@@ -194,7 +195,7 @@ export async function openUpdateDialog() {
   if (!p || quitting) return;
   if (await ui.openInWindow()) return;
   updateOffer.setActiveSessions(await ui.activeSessions(p));
-  const { response } = await dialog.showMessageBox(updateDialogOptions(updateOffer.rendererState(), p, app.getLocale()));
+  const { response } = await dialog.showMessageBox(updateDialogOptions(updateOffer.rendererState(), p, appLocale()));
   // 확인 창이 열린 동안 종료 요청 — 창이 사용자 클릭 없이 0 으로 끝났을 수 있다(setQuitting 참고)
   if (quitting || response !== 0) return;
   await applyUpdate();

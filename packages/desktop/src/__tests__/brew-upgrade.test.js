@@ -10,10 +10,10 @@
 import { describe, expect, it } from 'bun:test';
 import { upgradeWithBrew, upgradeServerWithBrew, fetchTapCaskVersion, CASK_FULL_NAME, FORMULA_FULL_NAME, TAP_AUTO_UPDATE_SECS } from '../main/brew-upgrade.js';
 
-function fakeExec(calls, fail = false, stdout = 'out') {
+function fakeExec(calls, fail = false, stdout = 'out', stderr = '') {
   return (file, args, opts, cb) => {
     calls.push({ file, args, env: opts.env });
-    cb(fail ? new Error('boom') : null, stdout, '');
+    cb(fail ? new Error('boom') : null, stdout, stderr);
   };
 }
 
@@ -57,10 +57,16 @@ describe('fetchTapCaskVersion — tap 이 아는 새 버전(설치·재시작 �
   it('brew outdated --cask --json=v2 로 tap 을 새로 받아 current_version 을 읽는다', async () => {
     const calls = [];
     const out = JSON.stringify({ formulae: [], casks: [{ name: 'spyglass-app', installed_versions: ['4.15.0'], current_version: '4.16.0' }] });
-    const res = await fetchTapCaskVersion(BREW, { execFileImpl: fakeExec(calls, false, out) });
+    // 진짜 brew 는 새 버전이 있으면 목록을 내고도 1 로 끝난다.
+    const res = await fetchTapCaskVersion(BREW, { execFileImpl: fakeExec(calls, true, out) });
     expect(res).toEqual({ ok: true, version: '4.16.0' });
     expect(calls[0].args).toEqual(['outdated', '--cask', '--json=v2', CASK_FULL_NAME]);
     expect(calls[0].env.HOMEBREW_AUTO_UPDATE_SECS).toBe(String(TAP_AUTO_UPDATE_SECS));
+  });
+
+  it('앞의 갱신 안내와 stderr 의 경고가 섞여도 읽는다', async () => {
+    const out = `==> Auto-updated Homebrew!\n${JSON.stringify({ formulae: [], casks: [{ name: 'spyglass-app', current_version: '4.16.0' }] })}\n`;
+    expect(await fetchTapCaskVersion(BREW, { execFileImpl: fakeExec([], true, out, 'Warning: 다른 tap 을 못 받았다') })).toEqual({ ok: true, version: '4.16.0' });
   });
 
   it('목록에 없으면(설치판이 tap 과 같음) version null', async () => {
@@ -70,6 +76,7 @@ describe('fetchTapCaskVersion — tap 이 아는 새 버전(설치·재시작 �
 
   it('brew 실패·이상한 출력이면 ok=false', async () => {
     expect((await fetchTapCaskVersion(BREW, { execFileImpl: fakeExec([], true) })).ok).toBe(false);
+    expect((await fetchTapCaskVersion(BREW, { execFileImpl: fakeExec([], true, '', 'Error: Refusing to load cask from untrusted tap') })).ok).toBe(false);
     expect((await fetchTapCaskVersion(BREW, { execFileImpl: fakeExec([], false, 'not json') })).ok).toBe(false);
     expect((await fetchTapCaskVersion(null)).ok).toBe(false);
   });

@@ -20,6 +20,13 @@ const menu = (p, target = null) => {
 };
 
 describe('contextMenuItems', () => {
+  it('파일의 줄이면 Finder 에서 보기와 경로 복사를 보인다', () => {
+    const shown = [];
+    const items = contextMenuItems(params(), { id: null, path: '/a/b.md', file: '/a/b.md' }, m, () => {}, (file) => shown.push(file));
+    expect(items.map((i) => i.label)).toEqual(['Finder 에서 보기', '경로 복사']);
+    items[0].click();
+    expect(shown).toEqual(['/a/b.md']);
+  });
   it('고른 글이 있으면 복사만', () => {
     const { items } = menu(params({ selectionText: '오류' }));
     expect(items).toEqual([{ role: 'copy', label: '복사하기' }]);
@@ -46,9 +53,9 @@ describe('contextMenuItems', () => {
 
 describe('readCopyTarget', () => {
   it('글자만 받고 빈 값과 다른 모양은 버린다', () => {
-    expect(readCopyTarget({ id: 'a', path: '/b' })).toEqual({ id: 'a', path: '/b' });
-    expect(readCopyTarget({ id: '', path: 3 })).toEqual({ id: null, path: null });
-    expect(readCopyTarget(null)).toEqual({ id: null, path: null });
+    expect(readCopyTarget({ id: 'a', path: '/b' })).toEqual({ id: 'a', path: '/b', file: null });
+    expect(readCopyTarget({ id: '', path: 3 })).toEqual({ id: null, path: null, file: null });
+    expect(readCopyTarget(null)).toEqual({ id: null, path: null, file: null });
   });
 });
 
@@ -61,7 +68,8 @@ describe('preload — 누른 자리의 값', () => {
     const events = [];
     const electron = {
       contextBridge: { exposeInMainWorld: () => {} },
-      ipcRenderer: { on: (ch, fn) => onMain.set(ch, fn), send: () => {}, sendSync: (...args) => { sent.push(args); } },
+      // 언어는 창이 뜨며 한 번 묻는다. 여기서는 누른 자리의 값만 본다
+      ipcRenderer: { on: (ch, fn) => onMain.set(ch, fn), send: () => {}, sendSync: (...args) => { if (args[0] !== 'app:language:get') sent.push(args); } },
     };
     class Key { constructor(type, init) { Object.assign(this, { type }, init); } }
     new Function('require', 'window', 'document', 'KeyboardEvent', src)(
@@ -78,14 +86,14 @@ describe('preload — 누른 자리의 값', () => {
     const { sent, onWindow } = load();
     const { fn, capture } = onWindow.get('contextmenu');
     expect(capture).toBe(true);
-    fn({ target: node({ 'data-copy-id': 's-1', 'data-copy-path': '/a' }) });
-    expect(sent).toEqual([['app:copy-target', { id: 's-1', path: '/a' }]]);
+    fn({ target: node({ 'data-copy-id': 's-1', 'data-copy-path': '/a', 'data-file-path': '/a' }) });
+    expect(sent).toEqual([['app:copy-target', { id: 's-1', path: '/a', file: '/a' }]]);
   });
   it('값이 없는 자리도 알려 앞서 누른 값이 남지 않게 한다', () => {
     const { sent, onWindow } = load();
     onWindow.get('contextmenu').fn({ target: node({}) });
     onWindow.get('contextmenu').fn({ target: {} });
-    expect(sent).toEqual([['app:copy-target', { id: null, path: null }], ['app:copy-target', { id: null, path: null }]]);
+    expect(sent).toEqual([['app:copy-target', { id: null, path: null, file: null }], ['app:copy-target', { id: null, path: null, file: null }]]);
   });
   it('메뉴의 찾기는 화면의 ⌘F 와 같은 키로 넘긴다', () => {
     const { onMain, events } = load();

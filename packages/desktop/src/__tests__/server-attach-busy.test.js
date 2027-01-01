@@ -1,7 +1,7 @@
 /**
  * server-attach-busy.test.js — 서버가 떠 있는데 /health 가 잠깐 느리면 앱이 서버를 새로 띄우다 포트 충돌로 꺼지던 문제(5.1.2).
  *
- * 재현한 문제(2026-12-16, 설치 앱 5.1.2, 기계 부하 load 8~12):
+ * 재현한 문제(컴퓨터가 몹시 바쁠 때):
  *   운영 서버가 45277 에서 정상인데(GET /health 0.5~7ms) 앱 시작 때 ensureServer 의 probeHealth 가 1초 시간 초과 한 번으로
  *   "서버 없음" 이라 판단해 `serve` 를 띄웠다. 자식은 EADDRINUSE 로 바로 끝나고 waitUntilReady 가 throw → 시작 실패 창, 앱 꺼짐.
  *

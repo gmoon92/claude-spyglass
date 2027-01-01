@@ -85,7 +85,8 @@ describe('main.js 연결', () => {
   const main = readFileSync(path.join(import.meta.dir, '../main/main.js'), 'utf8');
   it('떠 있는 창에서는 화면에 맡기지 못했을 때만 loadURL 한다', () => {
     const body = /function openWindow\(route\) \{([\s\S]*?)\n\}/.exec(main)?.[1] ?? '';
-    expect(body).toMatch(/route !== '\/' && !pageRoutes\.open\(mainWindow\.webContents, route\)\) mainWindow\.loadURL/);
+    expect(body).toContain('if (route) showRoute(mainWindow, route);');
+    expect(main).toMatch(/function showRoute\(win, route\) \{\n  if \(!pageRoutes\.open\(win\.webContents, route\)\) win\.loadURL/);
   });
   it('우리 화면의 알림만 받고, 새 문서로 가거나 화면이 죽으면 거둔다', () => {
     expect(main).toMatch(/ipcMain\.on\('app:route-ready', \(event, on\) => \{\s*if \(fromOurPage\(event\)\)/);

@@ -4,7 +4,7 @@
  * 배경: 예전 창은 영문 한 줄("spyglass server failed to start")과 스택만 보여, 개발자가 아닌 사용자는
  *   무엇을 해야 할지 알 수 없었다. 무엇이 안 됐는지, 해 볼 일, 문제를 알릴 때 쓸 오류 원문을 나눠 보인다.
  *
- * 언어: 시스템 언어(app.getLocale())의 앞부분으로 ko·ja·zh 를 고르고, 그 밖은 en(desktop-text.js pickLang).
+ * 언어: 앱의 언어(language.js)의 앞부분으로 ko·ja·zh 를 고르고, 그 밖은 en(desktop-text.js pickLang).
  *   이 창은 HTML 한 장이라 문구를 이 파일에 둔다. 다른 대화상자·알림·메뉴 문구는 desktop-text.js.
  *
  * 순수 함수만 둔다(electron 미의존) — 테스트에서 바로 부른다.
@@ -74,13 +74,15 @@ export function startupErrorHtml(message, opts = {}) {
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><title>spyglass</title>
 <style>
-  body{background:#0c0d0d;color:#f0ede8;font-family:-apple-system,"Segoe UI",sans-serif;padding:28px 32px;margin:0;font-size:13px;line-height:1.55;cursor:default;}
-  h1{color:#d97757;font-size:18px;margin:0 0 8px;}
-  p{margin:0 0 12px;color:#d6d3ce;}
+  :root{color-scheme:light dark;--bg:#f2f3ef;--ink:#1c1e1d;--sub:#4b504d;--dim:#666b67;--mark:#a8482a;--box:#e1e3df}
+  @media (prefers-color-scheme:dark){:root{--bg:#0c0d0d;--ink:#f0ede8;--sub:#d6d3ce;--dim:#a0a0a0;--mark:#d97757;--box:#191b1b}}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI",sans-serif;padding:28px 32px;margin:0;font-size:13px;line-height:1.55;cursor:default;}
+  h1{color:var(--mark);font-size:18px;margin:0 0 8px;}
+  p{margin:0 0 12px;color:var(--sub);}
   ol{margin:0 0 14px;padding-left:20px;}
   li{margin:0 0 4px;}
-  summary{cursor:pointer;color:#a0a0a0;}
-  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#a0a0a0;background:#0d0d0d;padding:12px;border-radius:6px;user-select:text;cursor:text;}
+  summary{cursor:pointer;color:var(--dim);}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:var(--dim);background:var(--box);padding:12px;border-radius:6px;user-select:text;cursor:text;}
 </style></head>
 <body>
   <h1>${esc(m.title)}</h1>

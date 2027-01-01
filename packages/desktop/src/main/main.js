@@ -29,9 +29,12 @@
  *                      → startAutoUpdate(serverOrigin)  (서버 시작 실패면 주소 없이 → GitHub 직접 확인) → 시작 실패 창
  *   app.on('window-all-closed')  → macOS 외에서만 quit. macOS 는 메뉴 막대에 남고 Dock 아이콘만 숨긴다(dock-sync.js)
  *   app.on('activate')·second-instance → 창 열기(메뉴 막대 아이콘이 가려졌을 때의 대체 진입점)
- *   메뉴 막대(tray.js) → 판정·메뉴 ①⑥⑦, 서버 다시 시작·복구 안내·진단 정보 복사, ⑦ 은 app.quit()(묻지 않고 앱만 끝남)
+ *   메뉴 막대(tray.js) 누르기 → 작은 창(menubar-window.js) → ipcMain 'app:menubar:act'(열기·다시 시작·까닭·진단 정보 복사·업데이트·종료). 종료는 묻지 않고 앱만 끝난다
  *   ipcMain 'app:login-item:get'·'app:login-item:set' → 로그인 시 시작(login-item.js)
+ *   ipcMain 'app:summon:get'·'app:summon:set' → 어디서든 작은 창을 부르는 단축키(summon.js)
  *   첫 창·첫 업데이트 확인 뒤 → askLoginAfter → login-ask.js askLoginItemOnce(패키징 macOS 첫 실행에 한 번 묻기, 5.0.0 C1)
+ *   ipcMain 'app:brightness:get'·'app:brightness:set' → 밝게, 어둡게, 맥의 설정에 맞춤(brightness.js)
+ *   ipcMain 'app:window-face' → 고른 테마의 바탕색과 작은 창의 한 장이 쓸 색(window-face.js)
  *   ipcMain 'app:privacy-mask' → 화면 가리기 상태(메뉴 막대 ④ 이름 가림) · 메뉴 막대 ⑤ → openUpdateFromTray
  *   app.on('before-quit')        → setQuitting 만. 앱은 보기 전용이라 서버를 끄지 않고 묻지도 않는다(server-process.js)
  *   업데이트 제안(auto-updater updateOffer) 변경 → 메뉴 다시 그리기 + 창에 'update:state'(UpdateInfo 모양)
@@ -41,8 +44,11 @@
  *   ipcMain 'update:dialog-ready' / 'update:open-dialog-ack' → 창 안 확인 창을 띄울 수 있는 화면 기록 / 열었다는 답
  */
 
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, shell, systemPreferences } from 'electron';
+import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureServer, getManagedMode, getServerChannel, getServerOwner, onManagedExit } from './server-process.js';
@@ -61,7 +67,16 @@ import { createPageRoutes } from './page-route.js';
 import { contextMenuItems, readCopyTarget } from './context-menu.js';
 import { desktopText } from './desktop-text.js';
 import { linkTarget } from './link-target.js';
-import { captureWindowState, loadWindowState, resolveWindowState, saveWindowState } from './window-state.js';
+import { appLocale, chooseLanguage, languageForPage } from './language.js';
+import { createLowPower } from './low-power.js';
+import { menubarPageHtml } from './menubar-page.js';
+import { createMenubarWindow, MENUBAR_WIDTH } from './menubar-window.js';
+import { createFiles } from './files.js';
+import { createSummon } from './summon.js';
+import { createBrightness } from './brightness.js';
+import { findTalkApp } from './talk-app.js';
+import { createWindowFace, PLAIN_FACE } from './window-face.js';
+import { captureWindowState, loadWindowState, placeOf, resolveWindowState, saveWindowState } from './window-state.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -70,12 +85,32 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 //   이 앱은 비밀을 저장하지 않는 로컬 대시보드라 키체인이 필요 없다. app ready 전에 설정해야 한다.
 if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
 
-// 제목 표시줄을 앱 화면(다크)과 맞춘다 — 시스템이 라이트 모드여도 막대가 밝게 튀지 않게.
-nativeTheme.themeSource = 'dark';
+let mainFace = null;
+/** app ready 뒤에 부른다. */
+function windowFace() {
+  mainFace ??= createWindowFace({ readFileSync, writeFileSync }, path.join(app.getPath('userData'), 'window-face.json'));
+  return mainFace;
+}
+const isDark = () => nativeTheme.shouldUseDarkColors;
+/** 안내 창에는 테마가 없다(startup-error.js). */
+const plainColor = () => (isDark() ? PLAIN_FACE.dark : PLAIN_FACE.light);
+function paintWindows() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(windowFace().color(isDark()));
+  if (recoveryWindow && !recoveryWindow.isDestroyed()) recoveryWindow.setBackgroundColor(plainColor());
+}
+nativeTheme.on('updated', paintWindows);
 
+/**
+ * 창 머리(web app/window/WindowHead.tsx)가 없는 화면의 끄는 자리. 창에 제목 막대가 없어, 이것이 없으면 옮길 수 없다.
+ * 그리기 전, 서버가 답하지 않을 때, 창 머리가 없던 5.7 까지의 화면이 그렇다.
+ */
+const SPARE_GRIP = 'body:not(:has(> #react-root > .app-shell > .win-head))::before { content: ""; position: fixed; z-index: 2147483647; inset: 0 0 auto; height: 28px; -webkit-app-region: drag; }';
 
 let mainWindow = null;
 let serverOrigin = null;
+/** 창이 마지막으로 보인 화면의 주소. 창을 닫았다 열거나 앱을 다시 켜면 여기로 온다. 아직 창을 연 적이 없으면 null. */
+let lastPlace = null;
+const lastUrl = () => serverOrigin + (lastPlace ?? '/');
 /** 메뉴 막대(tray.js) — macOS 에서만. */
 let tray = null;
 /** Dock 아이콘은 창이 있을 때만(메뉴 막대 기획 결정 3) — 1초 안의 연달은 보이기·숨기기는 마지막 것만(dock-sync.js). */
@@ -99,6 +134,8 @@ const dialogReadyWaiters = new Set();
 const DIALOG_READY_WAIT_MS = 8000;
 /** 마지막으로 오른쪽을 누른 자리의 번호·경로 — 메뉴가 뜨기 바로 전에 화면이 알린다(preload). */
 let copyTarget = null;
+/** 터미널 앱을 찾는 명령 하나의 시간 제한. */
+const TALK_APP_TIMEOUT_MS = 3000;
 /** 창을 끄는 동안 파일을 계속 쓰지 않게 묶는 시간. */
 const WINDOW_STATE_SETTLE_MS = 500;
 
@@ -112,14 +149,19 @@ function createMainWindow() {
   const statePath = path.join(app.getPath('userData'), 'window-state.json');
   const primaryId = screen.getPrimaryDisplay().id;
   const displays = screen.getAllDisplays().sort((a, b) => Number(b.id === primaryId) - Number(a.id === primaryId));
-  const state = resolveWindowState(loadWindowState(stateFs, statePath), displays.map((d) => d.workArea));
+  const saved = loadWindowState(stateFs, statePath);
+  lastPlace ??= placeOf(saved?.place);
+  const state = resolveWindowState(saved, displays.map((d) => d.workArea));
   const win = new BrowserWindow({
     ...state.bounds,
-    minWidth: 960,
+    // 맥북의 화면 반쪽. 이보다 넓으면 나란히 보기에 놓이지 않는다.
+    minWidth: 720,
     minHeight: 600,
-    backgroundColor: '#0c0d0d', // 화면의 어두운 바탕과 맞춘다 — 초기 white flash 방지.
-    // 표준 macOS 제목 표시줄 — 눈에 보이는 막대 전체가 창 끌기·더블클릭 확대 영역이다.
-    //   예전 hiddenInset(제목 표시줄 숨김)은 끌 곳이 보이지 않아, 끌면 창 대신 화면 글자가 선택됐다(2026-12-09 사용자 제보).
+    backgroundColor: windowFace().color(isDark()),
+    // 제목 막대를 숨기고 창의 단추 셋은 메뉴 판 안에 둔다. 끄는 자리와 두 번 눌러 키우는 자리는 화면의 창 머리와 메뉴의 빈 곳이다
+    //   (packages/web app/window/frame.css 의 -webkit-app-region). 그 자리가 없는 화면에는 SPARE_GRIP 을 깐다.
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: 18, y: 19 },
     title: 'Claude Spyglass',
     show: false,
     webPreferences: {
@@ -151,6 +193,7 @@ function createMainWindow() {
 
   // 새 문서로 이동하면 그 화면이 등록한 창 안 확인 창·화면 안 이동도 사라진다 — 새 화면이 다시 등록할 때까지 macOS 확인 창을 쓴다.
   const contentsId = win.webContents.id;
+  win.webContents.on('dom-ready', () => { win.webContents.insertCSS(SPARE_GRIP).catch(() => {}); });
   win.webContents.on('did-navigate', () => { dialogPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
   win.webContents.on('render-process-gone', () => { pageRoutes.setReady(contentsId, false); });
   win.webContents.on('destroyed', () => { dialogPages.delete(contentsId); pageRoutes.setReady(contentsId, false); });
@@ -162,9 +205,21 @@ function createMainWindow() {
   });
 
   let saveTimer = null;
-  const saveNow = () => { clearTimeout(saveTimer); saveWindowState(stateFs, statePath, captureWindowState(win)); };
+  const saveNow = () => { clearTimeout(saveTimer); saveWindowState(stateFs, statePath, { ...captureWindowState(win), place: lastPlace }); };
   const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, WINDOW_STATE_SETTLE_MS); };
   for (const changed of ['resize', 'move', 'enter-full-screen', 'leave-full-screen']) win.on(changed, saveSoon);
+  const keepPlace = (url) => {
+    if (!serverOrigin || !url.startsWith(`${serverOrigin}/`)) return;
+    lastPlace = placeOf(url.slice(serverOrigin.length));
+    saveSoon();
+  };
+  const tellFullScreen = () => { if (!win.isDestroyed()) win.webContents.send('app:full-screen', win.isFullScreen()); };
+  for (const changed of ['enter-full-screen', 'leave-full-screen']) win.on(changed, tellFullScreen);
+  win.webContents.on('dom-ready', tellFullScreen);
+  win.webContents.on('did-navigate', (_event, url) => keepPlace(url));
+  win.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame) keepPlace(url); });
+  // 세 손가락으로 쓸기. 두 손가락은 화면이 알린다(app:travel).
+  win.on('swipe', (_event, direction) => { if (direction === 'left') travel('back'); else if (direction === 'right') travel('forward'); });
   win.on('close', saveNow);
   win.on('closed', () => {
     clearTimeout(saveTimer);
@@ -174,12 +229,36 @@ function createMainWindow() {
   return win;
 }
 
+/** 메뉴 막대의 작은 창. panel 이라 눌러도 다른 앱이 뒤로 가지 않고, 전체 화면 위에도 뜬다. */
+function makeMenubarWindow() {
+  const win = new BrowserWindow({
+    width: MENUBAR_WIDTH, height: 1, show: false, type: 'panel', frame: false, transparent: true, hasShadow: true,
+    resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
+    webPreferences: {
+      contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true,
+      preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
+    },
+  });
+  win.setAlwaysOnTop(true, 'pop-up-menu');
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return win;
+}
+
+const menubarWindow = createMenubarWindow({
+  makeWindow: makeMenubarWindow,
+  getOrigin: () => serverOrigin,
+  ownPage: (page) => 'data:text/html;charset=utf-8,' + encodeURIComponent(menubarPageHtml(page, { since: tray?.lastOkAt() ?? null, now: Date.now(), locale: appLocale(), colors: windowFace().page() })),
+  areaOf: (icon) => screen.getDisplayMatching(icon).workArea,
+});
+
 /** 오른쪽 누르기 메뉴 — 보여 줄 것이 없으면 띄우지 않는다. */
 function attachContextMenu(win) {
   win.webContents.on('context-menu', (_event, params) => {
     const target = copyTarget;
     copyTarget = null;
-    const items = contextMenuItems(params, target, desktopText(app.getLocale()).menu, (text) => clipboard.writeText(text));
+    const items = contextMenuItems(params, target, desktopText(appLocale()).menu, (text) => clipboard.writeText(text), files.reveal);
     if (items.length > 0) Menu.buildFromTemplate(items).popup({ window: win });
   });
 }
@@ -195,13 +274,13 @@ function showStartupError(message) {
   const win = new BrowserWindow({
     width: 600,
     height: 420,
-    backgroundColor: '#0c0d0d',
+    backgroundColor: plainColor(),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   // 안내 문구의 포트는 앱이 띄우려던 주소와 같게(설정 파일·환경변수로 바꿨을 수 있다).
   let port = DEFAULT_PORT;
   try { port = resolveServerAddress().port; } catch { /* 기본 포트로 안내 */ }
-  const html = startupErrorHtml(message, { locale: app.getLocale(), port });
+  const html = startupErrorHtml(message, { locale: appLocale(), port });
   win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   recoveryWindow = win;
   attachContextMenu(win);
@@ -209,18 +288,18 @@ function showStartupError(message) {
 }
 
 /**
- * 창 열기 — 메뉴 막대 ⑥·① 과 다시 실행(Finder·Spotlight, activate·second-instance). 창이 없으면 만들고, route 가 홈이
- * 아니면 그 화면으로 간다 — 떠 있는 화면이 스스로 옮길 수 있으면 맡기고, 아니면 다시 불러온다(page-route.js). 서버 주소가 없으면(시작 실패) 복구 안내 창.
- * @param {string} route 예: '/', '/settings#hooks'
+ * 창 열기 — 메뉴 막대 ⑥·① 과 다시 실행(Finder·Spotlight, activate·second-instance). 창이 없으면 만든다. 서버 주소가 없으면(시작 실패) 복구 안내 창.
+ * @param {string} [route] 갈 화면. 예: '/', '/settings#hooks'. 떠 있는 화면이 스스로 옮길 수 있으면 맡기고, 아니면 다시 불러온다(page-route.js).
+ *   주지 않으면 떠 있던 창은 그대로 앞으로 오고, 닫혀 있던 창은 보던 화면으로 열린다.
  */
 function openWindow(route) {
   if (!serverOrigin) { showRecovery(); return; }
   if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = createMainWindow();
-    mainWindow.loadURL(serverOrigin + route).catch(() => {});
+    mainWindow.loadURL(route ? serverOrigin + route : lastUrl()).catch(() => {});
     return;
   }
-  if (route !== '/' && !pageRoutes.open(mainWindow.webContents, route)) mainWindow.loadURL(serverOrigin + route).catch(() => {});
+  if (route) showRoute(mainWindow, route);
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -231,23 +310,28 @@ function showRoute(win, route) {
   if (!pageRoutes.open(win.webContents, route)) win.loadURL(serverOrigin + route).catch(() => {});
 }
 
-/** 앱 메뉴의 설정·화면 이동. openWindow('/') 는 창을 앞으로 가져오기만 하므로, 떠 있던 창이면 홈으로 옮기기까지 한다. */
+/** 앱 메뉴의 설정·화면 이동. */
 function goTo(route) {
-  if (!started) return;
-  const wasOpen = Boolean(serverOrigin && mainWindow && !mainWindow.isDestroyed());
-  openWindow(route);
-  if (wasOpen && route === '/') showRoute(mainWindow, route);
+  if (started) openWindow(route);
+}
+
+/**
+ * 앱 메뉴와 쓸어넘기기의 뒤로·앞으로. 뒤로는 Esc 처럼 한 겹을 먼저 닫고, 닫을 것이 없으면 화면의 history 로 간다(preload).
+ * webContents.navigationHistory 는 화면을 누르지 않고 옮긴 길(⌘1~3, 메뉴 막대)을 건너뛰어 쓰지 않는다.
+ */
+function travel(way) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('app:travel', way);
 }
 
 /** 앱 메뉴의 찾기 — 화면의 ⌘F 와 같은 일을 시킨다. 창이 닫혀 있으면 검색 칸이 있는 세션 화면을 연다. */
 function findInPage() {
   if (!mainWindow || mainWindow.isDestroyed()) { goTo('/sessions'); return; }
-  openWindow('/');
+  openWindow();
   mainWindow.webContents.send('app:find');
 }
 
 function drawAppMenu() {
-  buildAppMenu(updateOffer.plan(), { goTo, find: findInPage });
+  buildAppMenu(updateOffer.plan(), { goTo, find: findInPage, travel, pickLanguage });
 }
 
 /** 복구 안내 — 서버 시작 실패 창과 같은 화면(startup-error.js: 무엇이 안 됐는지·해 볼 일·오류 원문). */
@@ -262,7 +346,7 @@ async function restartServer() {
     const result = await ensureServer({ port, host });
     serverOrigin = `http://${result.host}:${result.port}`;
     lastServerError = null;
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(serverOrigin).catch(() => {});
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.loadURL(lastUrl()).catch(() => {});
     return true;
   } catch (err) {
     lastServerError = err?.stack || err?.message || String(err);
@@ -289,7 +373,7 @@ async function openUpdateFromTray() {
   updateOpening = true;
   try {
     if (serverOrigin && !updateUi.inWindow()) {
-      openWindow('/');
+      openWindow();
       await waitForDialogPage(DIALOG_READY_WAIT_MS);
     }
     await openUpdateDialog();
@@ -362,7 +446,7 @@ const updateUi = {
   // brew services restart 직후 서버가 다시 뜰 때까지 잠깐 기다렸다 화면을 다시 불러온다.
   onServerRestarted: async () => {
     await new Promise((r) => setTimeout(r, 3000));
-    await mainWindow?.loadURL(serverOrigin).catch(() => {});
+    await mainWindow?.loadURL(lastUrl()).catch(() => {});
   },
 };
 
@@ -388,6 +472,34 @@ ipcMain.on('update:dialog-ready', (event, on) => {
 });
 
 // 가리기 상태 — 메뉴 막대 ④ 가 세션 이름 대신 번호를 보일지(preload.cjs 가 화면 표시를 보고 알린다).
+// 언어는 창, 작은 창, 메뉴, 메뉴 막대, 알림이 늘 같다. 창에서 고르면 앱이 따라가고, 메뉴에서 고르면 창이 따라간다.
+function useLanguage(lang) {
+  if (!chooseLanguage(lang)) return false;
+  drawAppMenu();
+  tray?.refresh();
+  return true;
+}
+function pickLanguage(lang) {
+  // 바뀌지 않았어도 다시 그린다. 맥은 누른 항목에 점을 먼저 옮긴다.
+  if (!useLanguage(lang)) drawAppMenu();
+  mainWindow?.webContents.send('app:pick-language', lang);
+}
+ipcMain.on('app:language', (event, lang) => {
+  if (fromOurPage(event) && event.sender === mainWindow?.webContents) useLanguage(lang);
+});
+// 화면의 첫 스크립트보다 먼저 답해야 하므로 기다리게 한다(sendSync). 비밀이 아니라 누가 묻는지 가리지 않는다.
+ipcMain.on('app:language:get', (event) => { event.returnValue = languageForPage(); });
+
+// 두 손가락으로 옆으로 쓸기 — 시스템 설정의 「페이지 쓸어넘기기」를 껐으면 따르지 않는다. 고른 적이 없으면 켜진 것이다.
+ipcMain.on('app:travel', (event, way) => {
+  if (!fromOurPage(event) || event.sender !== mainWindow?.webContents) return;
+  if (systemPreferences.getUserDefault('AppleEnableSwipeNavigateWithScrolls', 'string') !== '0') travel(way);
+});
+
+ipcMain.on('app:window-face', (event, face) => {
+  if (fromOurPage(event) && event.sender === mainWindow?.webContents && windowFace().keep(face)) paintWindows();
+});
+
 ipcMain.on('app:privacy-mask', (event, on) => {
   if (!fromOurPage(event)) return;
   privacyMask = on === true;
@@ -398,6 +510,91 @@ ipcMain.on('update:open-dialog-ack', (_event, id) => { openAcks.get(id)?.(); });
 // 로그인 시 시작 — 앱 확인 창으로 첫 실행에 한 번 묻는다(askLoginAfter). 앱은 macOS 로그인 항목만 읽고 바꾼다(login-item.js).
 ipcMain.handle('app:login-item:get', (event) => (fromOurPage(event) ? loginItemState(app, process.platform) : null));
 ipcMain.handle('app:login-item:set', (event, enabled) => (fromOurPage(event) ? setLoginItem(app, process.platform, enabled) : null));
+
+/** 작은 창을 부르는 단축키. 메뉴 막대가 없는 운영체제에서는 쓰지 않는다. */
+const summonFile = () => path.join(app.getPath('userData'), 'summon.json');
+const summon = createSummon({
+  keys: globalShortcut,
+  load: () => { try { return JSON.parse(readFileSync(summonFile(), 'utf8')).shortcut; } catch { return null; } },
+  save: (shortcut) => { try { writeFileSync(summonFile(), JSON.stringify({ shortcut })); } catch { /* 못 적으면 이번 실행에서만 쓴다 */ } },
+  press: () => tray?.toggle(),
+});
+ipcMain.handle('app:summon:get', (event) => (fromOurPage(event) && tray ? summon.state() : null));
+ipcMain.handle('app:summon:set', (event, shortcut) => (fromOurPage(event) && tray ? summon.set(shortcut) : null));
+
+const brightnessFile = () => path.join(app.getPath('userData'), 'brightness.json');
+const brightness = createBrightness({
+  theme: nativeTheme,
+  load: () => { try { return JSON.parse(readFileSync(brightnessFile(), 'utf8')).mode; } catch { return null; } },
+  save: (mode) => { try { writeFileSync(brightnessFile(), JSON.stringify({ mode })); } catch { /* 못 적으면 이번 실행에서만 쓴다 */ } },
+});
+ipcMain.handle('app:brightness:get', (event) => (fromOurPage(event) ? brightness.mode() : null));
+ipcMain.handle('app:brightness:set', (event, mode) => (fromOurPage(event) ? brightness.set(mode) : null));
+
+// 기다리는 대화의 터미널 앱 — 찾기와 앞으로 가져오기. 경로는 화면에 주지 않고, 열 때 다시 찾는다.
+const talkApp = (talk) => findTalkApp(talk, {
+  home: homedir(),
+  pidOf: async (id) => {
+    try {
+      const res = await fetch(`${serverOrigin}/api/this-computer/pid?id=${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(TALK_APP_TIMEOUT_MS) });
+      const pid = res.ok ? (await res.json()).data?.pid : null;
+      return Number.isInteger(pid) ? pid : null;
+    } catch { return null; }
+  },
+  // lsof 는 못 읽은 프로세스가 하나라도 있으면 1로 끝난다 — 그때까지의 출력을 쓴다.
+  run: (program, args) => new Promise((resolve) => {
+    execFile(program, args, { timeout: TALK_APP_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }, (_err, stdout) => resolve(stdout ?? ''));
+  }),
+});
+ipcMain.handle('app:talk-app:find', async (event, talk) => (fromOurPage(event) ? (await talkApp(talk))?.name ?? null : null));
+ipcMain.handle('app:talk-app:open', async (event, talk) => {
+  const found = fromOurPage(event) ? await talkApp(talk) : null;
+  return found !== null && (await shell.openPath(found.path)) === '';
+});
+
+// 저전력 모드 — 화면의 그림이 멈출 때를 안다. 화면이 처음 물을 때부터 지켜본다.
+let lowPower = null;
+ipcMain.handle('app:low-power:get', (event) => {
+  if (!fromOurPage(event) || process.platform !== 'darwin') return false;
+  lowPower ??= createLowPower({
+    systemPreferences, powerMonitor,
+    run: (program, args) => new Promise((resolve) => { execFile(program, args, { timeout: 5_000 }, (_err, stdout) => resolve(stdout ?? '')); }),
+    tell: (on) => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send('app:low-power', on); },
+  });
+  return lowPower.read();
+});
+
+// 대화가 남긴 파일 — 화면이 준 경로를 맥의 앱과 Finder 로 보낸다(files.js).
+const files = createFiles({
+  openPath: (file) => shell.openPath(file),
+  showInFolder: (file) => shell.showItemInFolder(file),
+  home: homedir(),
+  iconOf: (name) => app.getFileIcon(name, { size: 'normal' }),
+  stat: (file) => stat(file),
+});
+ipcMain.handle('app:files:icon', (event, file) => (fromOurPage(event) ? files.icon(file) : null));
+ipcMain.handle('app:files:open', (event, file) => (fromOurPage(event) ? files.open(file) : false));
+ipcMain.on('app:files:look', (event, file) => { if (fromOurPage(event)) files.look(file, BrowserWindow.fromWebContents(event.sender)); });
+ipcMain.on('app:files:drag', (event, file) => { if (fromOurPage(event)) files.drag(file, event.sender); });
+
+// 메뉴 막대의 작은 창이 시키는 일 — 그 창이 보낸 것만 듣는다. 앱의 한 장(menubar-page.js)은 서버 주소가 아니라서 창으로 가린다.
+ipcMain.on('app:menubar:resize', (event, height) => { if (menubarWindow.owns(event.sender.id)) menubarWindow.resize(height); });
+const menubarActs = {
+  close: () => menubarWindow.close(),
+  quit: () => app.quit(),
+  restart: () => { tray?.restart(); },
+  diagnostics: copyDiagnostics,
+  recovery: () => { menubarWindow.close(); showRecovery(); },
+  update: () => { menubarWindow.close(); openUpdateFromTray().catch(() => {}); },
+  open: (route) => {
+    if (typeof route !== 'string' || !/^\/(?!\/)/.test(route)) return;
+    menubarWindow.close();
+    openWindow(route);
+  },
+};
+ipcMain.on('app:menubar:act', (event, act, route) => {
+  if (menubarWindow.owns(event.sender.id) && Object.hasOwn(menubarActs, act)) menubarActs[act](route);
+});
 
 // 앱이 띄운 서버가 앱 모르게 끝나면 메뉴 막대가 바로 "기록이 멈췄습니다" 를 보인다(server-process onManagedExit).
 onManagedExit(() => { tray?.serverExited(); });
@@ -423,7 +620,7 @@ async function askLoginAfter(firstCheck) {
     await askLoginItemOnce({
       app,
       platform: process.platform,
-      locale: app.getLocale(),
+      locale: appLocale(),
       fs: { readFileSync, writeFileSync, mkdirSync },
       statePath: path.join(app.getPath('userData'), 'login-ask.json'),
       updateOffered: () => updateOffer.plan() != null,
@@ -436,6 +633,7 @@ async function askLoginAfter(firstCheck) {
 }
 
 app.whenReady().then(async () => {
+  brightness.start();
   drawAppMenu();
   if (process.platform === 'darwin') {
     dockSync = createDockSync({ initial: true, show: () => { app.dock?.show(); }, hide: () => { app.dock?.hide(); } });
@@ -445,9 +643,11 @@ app.whenReady().then(async () => {
       getServerOwner,
       isUpdating: () => updateOffer.rendererState().state === 'installing' || isRelaunchingForUpdate(),
       isMasked: () => privacyMask ?? true,
-      getUpdate: () => updateOffer.rendererState(),
-      actions: { open: openWindow, restartServer, showRecovery, copyDiagnostics, openUpdate: () => { openUpdateFromTray().catch(() => {}); } },
+      popup: menubarWindow,
+      open: openWindow,
+      restartServer,
     });
+    summon.start();
   }
 
   try {
@@ -457,7 +657,7 @@ app.whenReady().then(async () => {
     serverOrigin = `http://${result.host}:${result.port}`;
 
     mainWindow = createMainWindow();
-    await mainWindow.loadURL(serverOrigin);
+    await mainWindow.loadURL(lastUrl());
 
     // 업데이트 확인(제안만, 설치·재시작은 확인 창에서 고른 뒤) — 창 표시 뒤 시작해 첫 화면을 막지 않는다.
     const firstUpdateCheck = startAutoUpdate(serverOrigin, { ui: updateUi });
@@ -487,7 +687,7 @@ app.on('window-all-closed', () => {
 // macOS: 창이 없을 때 다시 실행(Finder·Spotlight)하거나 Dock 아이콘을 누르면 창을 연다 — 메뉴 막대 아이콘이 가려졌을 때의 대체 진입점.
 //   첫 실행 때도 activate 가 오므로 시작이 끝난 뒤에만 받는다.
 app.on('activate', () => {
-  if (started && BrowserWindow.getAllWindows().length === 0) openWindow('/');
+  if (started && BrowserWindow.getAllWindows().length === 0) openWindow();
 });
 
 // 종료 — 앱은 보기 전용이다. 앱이 띄운 서버도 앱과 떨어진 프로세스라 그대로 돌고(프록시를 쓰는 Claude 세션이 계속 거친다),
@@ -503,6 +703,6 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (started) openWindow('/');
+    if (started) openWindow();
   });
 }

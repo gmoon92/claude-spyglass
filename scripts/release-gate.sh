@@ -21,6 +21,7 @@ API="repos/${GITHUB_REPOSITORY:-gmoon92/claude-spyglass}/actions"
 
 # test.yml 의 작업 이름. 어긋나면 scripts/test-release-automation.sh 가 실패한다.
 EXPECTED=(
+  "structure"
   "unit (storage)"
   "unit (server)"
   "unit (storage-graph)"

@@ -56,14 +56,14 @@ export function upgradeWithBrew(brew = findBrew(), opts = {}) {
 /**
  * tap 이 아는 이 앱의 새 버전 — `brew outdated --cask --json=v2` (설치·재시작 없음, 확인만).
  * tap 을 새로 받아(TAP_AUTO_UPDATE_SECS) 설치판보다 새 버전이 있으면 그 버전, 없으면 null.
+ * 성공은 종료 코드가 아니라 목록을 받았는지로 본다. brew 는 이름을 주고 물으면 새 버전이 있을 때 1 로 끝난다.
  * @returns {Promise<{ ok: boolean, version: string | null }>}
  */
 export async function fetchTapCaskVersion(brew = findBrew(), opts = {}) {
-  const { ok, output } = await runBrew(brew, ['outdated', '--cask', '--json=v2', CASK_FULL_NAME], { ...opts, refreshTap: true });
-  if (!ok) return { ok: false, version: null };
+  const { stdout } = await runBrew(brew, ['outdated', '--cask', '--json=v2', CASK_FULL_NAME], { ...opts, refreshTap: true });
   try {
-    // 자동 갱신 안내 등이 앞에 섞일 수 있어 첫 '{' 부터 읽는다.
-    const json = JSON.parse(output.slice(output.indexOf('{')));
+    // 자동 갱신 안내 등이 앞에 섞일 수 있어 첫 '{' 부터 읽는다. 경고는 stderr 로 오므로 stdout 만 본다.
+    const json = JSON.parse(stdout.slice(stdout.indexOf('{')));
     const casks = Array.isArray(json?.casks) ? json.casks : null;
     if (!casks) return { ok: false, version: null };
     const hit = casks.find((c) => typeof c?.name === 'string' && (c.name === CASK_TOKEN || c.name.endsWith(`/${CASK_TOKEN}`)));
@@ -92,7 +92,7 @@ export async function upgradeServerWithBrew(brew = findBrew(), opts = {}) {
  */
 function runBrew(brew, args, opts = {}) {
   // output 은 brew 원문 출력 자리라(대화상자 detail 에 그대로 붙는다) 셸 오류처럼 영어로 둔다.
-  if (!brew) return Promise.resolve({ ok: false, output: 'brew: command not found' });
+  if (!brew) return Promise.resolve({ ok: false, output: 'brew: command not found', stdout: '' });
   const run = opts.execFileImpl ?? execFile;
   return new Promise((resolve) => {
     run(
@@ -108,7 +108,7 @@ function runBrew(brew, args, opts = {}) {
       },
       (err, stdout, stderr) => {
         const output = `${stdout ?? ''}${stderr ?? ''}`.trim();
-        resolve({ ok: !err, output: output || (err ? String(err.message) : '') });
+        resolve({ ok: !err, output: output || (err ? String(err.message) : ''), stdout: String(stdout ?? '') });
       },
     );
   });

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_SIZE, captureWindowState, loadWindowState, resolveWindowState, saveWindowState } from '../main/window-state.js';
+import { DEFAULT_SIZE, captureWindowState, loadWindowState, placeOf, resolveWindowState, saveWindowState } from '../main/window-state.js';
 
 const LAPTOP = { x: 0, y: 25, width: 1512, height: 920 };
 const EXTERNAL = { x: 1512, y: 0, width: 2560, height: 1415 };
@@ -88,6 +88,11 @@ describe('저장과 읽기', () => {
     expect(loadWindowState(memory({ '/u/a.json': '{"x":' }), '/u/a.json')).toBeNull();
     expect(() => saveWindowState({ ...memory(), writeFileSync: () => { throw new Error('ENOSPC'); } }, '/u/a.json', saved())).not.toThrow();
   });
+});
+
+it('보던 화면은 우리 서버 안의 길만 받는다', () => {
+  expect(['/', '/sessions/a1?turn=t1', '/settings#link'].map(placeOf)).toEqual(['/', '/sessions/a1?turn=t1', '/settings#link']);
+  expect([undefined, null, 3, '', 'docs', '//example.com/a', '/\\\\example.com', 'https://example.com'].map(placeOf)).toEqual(Array(8).fill(null));
 });
 
 describe('main.js 연결', () => {

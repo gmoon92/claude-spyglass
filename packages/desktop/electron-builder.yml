@@ -7,7 +7,7 @@
 #   - LadybugDB native binding (`.node`) 을 asar 밖으로 unpack 한다 — dlopen 호환성.
 #
 # 의존성:
-#   - packages/desktop/build/icon.icns           — 앱·DMG 아이콘. icon.png(1024)와 16px 전용 icon-16.svg 로 만든다(scripts/build-tray-icons.sh)
+#   - packages/desktop/build/icon.icns           — 앱·DMG 아이콘. brand 의 SVG 로 만든다(scripts/build-icons.sh)
 #   - packages/desktop/build/bin/spyglass-server — bun build --compile 산출물 (build:server-bin 스크립트)
 #   - packages/web/dist/                         — Vite 빌드 산출 정적 자원 (server 가 fs로 서빙, P4-08)
 #   - packages/storage/migrations/*.sql          — DB 마이그레이션 (migrator.ts 가 readdir)

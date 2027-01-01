@@ -72,12 +72,14 @@ grep -qx -- '- 표 표시 지연 수정' notes
 grep -q 'compare/v1.0.0...v1.0.1' notes
 ! grep -q 'chore(release)' notes || exit 1
 mkdir -p docs/releases
-echo '작성한 원고' > docs/releases/v1.0.2.md
+printf '%s\n' '맨 위 한 줄.' '' '```bash' 'brew update' '```' '' '- 작성한 "원고" $HOME \`그대로\`' > docs/releases/v1.0.2.md
 git add docs/releases
 git commit -qm 'docs: 원고'
 git tag v1.0.2
 bash "$root/scripts/release-notes.sh" v1.0.2 > notes
-grep -qx '작성한 원고' notes
+# 원고는 맨 위부터 글자 하나 바꾸지 않고 싣고, 그 뒤에 견주는 주소만 붙인다.
+head -n "$(wc -l < docs/releases/v1.0.2.md)" notes | cmp - docs/releases/v1.0.2.md
+grep -q 'compare/v1.0.1...v1.0.2' notes
 
 # release-gate.sh — 시험이 모두 success 일 때만 통과한다. 가짜 gh 는 GitHub 응답 모양의 JSON 에 진짜 jq 를 돌린다.
 sha=$(printf 'a%.0s' {1..40})

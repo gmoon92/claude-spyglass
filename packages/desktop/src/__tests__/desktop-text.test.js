@@ -14,7 +14,8 @@ import { describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DESKTOP_TEXT, desktopText } from '../main/desktop-text.js';
+import { HIDDEN } from '../../../types/src/hide-secrets';
+import { DESKTOP_TEXT, desktopText, withHiddenWord } from '../main/desktop-text.js';
 import { updateDialogOptions } from '../main/quit-guard.js';
 import { updateMenuLabel } from '../main/update-offer.js';
 
@@ -33,6 +34,15 @@ describe('DESKTOP_TEXT', () => {
       typeof v === 'object' ? strings(v) : typeof v === 'function' ? [v(7, '9.9.9')] : [v]);
     for (const lang of ['en', 'ja', 'zh']) {
       for (const s of strings(DESKTOP_TEXT[lang])) expect(s).not.toMatch(HANGUL);
+    }
+  });
+
+  it('서버가 가린 자리는 창과 같은 말로 바뀐다', () => {
+    const answer = JSON.stringify({ text: `deploy --password ${HIDDEN}`, choices: [HIDDEN] });
+    for (const lang of LANGS) {
+      const words = JSON.parse(readFileSync(new URL(`../../../web/locales/${lang}/ui.json`, import.meta.url), 'utf8'));
+      const word = words['again.ask.hidden'];
+      expect(JSON.parse(withHiddenWord(answer, lang))).toEqual({ text: `deploy --password ${word}`, choices: [word] });
     }
   });
 

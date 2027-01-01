@@ -7,13 +7,16 @@
  *
  * 대상: Homebrew 용 서버와 데스크톱 앱 안의 서버, 각각 arm64·x64. 앱 창은 띄우지 않는다.
  *   이 기계가 켤 수 없는 구조는 안에 든 Bun 버전만 본다(Intel 러너의 arm64, Rosetta 없는 Mac 의 x64).
+ * 앱에 언어 폴더가 있는지도 본다. 비어 있는 폴더라 묶는 방법에 따라 말없이 빠지고, 빠지면 한국어 맥에서도 창이 영어로 처음 뜬다.
  * 격리: HOME 을 임시 폴더로 바꾸고 빈 포트를 쓴다 — 이 기계의 ~/.spyglass 와 실행 중인 서버를 건드리지 않는다.
  * 켠 폴더에는 설정 파일과 부품을 미리 둔다 — 배포본이 하나라도 읽으면 실패다.
  * 관계 그래프는 결과만 적는다. 배포본에서 열리지 않는 것이 알려진 문제라, 고칠 때까지 빌드를 막지 않는다.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+// @ts-expect-error 타입이 없는 js 다
+import { DESKTOP_TEXT } from '../packages/desktop/src/main/desktop-text.js';
 
 type Arch = 'arm64' | 'x64';
 interface Target { name: string; arch: Arch; bin: string; env: Record<string, string> }
@@ -48,9 +51,17 @@ function brewServer(arch: Arch): Target {
   };
 }
 
+const appResources = (arch: Arch): string => join(dist, 'desktop', arch === 'arm64' ? 'mac-arm64' : 'mac', 'Claude Spyglass.app', 'Contents', 'Resources');
+
+/** 앱이 쓰는 말 가운데 언어 폴더가 없는 것. 중국어처럼 지역까지 붙은 폴더(zh_CN.lproj)도 그 말로 친다. */
+function missingLanguages(arch: Arch): string[] {
+  const folders = readdirSync(appResources(arch)).filter((name) => name.endsWith('.lproj')).map((name) => name.slice(0, -'.lproj'.length).split('_')[0]);
+  return Object.keys(DESKTOP_TEXT).filter((lang) => !folders.includes(lang));
+}
+
 /** 환경변수는 packages/desktop/src/main/server-process.js 가 넣는 것과 같다. */
 function appServer(arch: Arch): Target {
-  const resources = join(dist, 'desktop', arch === 'arm64' ? 'mac-arm64' : 'mac', 'Claude Spyglass.app', 'Contents', 'Resources');
+  const resources = appResources(arch);
   return {
     name: `앱 안의 서버 ${arch}`,
     arch,
@@ -208,6 +219,11 @@ async function smoke(target: Target): Promise<string[]> {
 }
 
 const failures: string[] = [];
+for (const arch of ['arm64', 'x64'] as const) {
+  const missing = missingLanguages(arch);
+  console.log(`[smoke] 앱 ${arch} 의 언어 폴더 — ${missing.length === 0 ? '통과' : `없음: ${missing.join(', ')}`}`);
+  if (missing.length > 0) failures.push(`앱 ${arch}: 언어 폴더 없음(${missing.join(', ')})`);
+}
 for (const target of [brewServer('arm64'), brewServer('x64'), appServer('arm64'), appServer('x64')]) {
   console.log(`[smoke] ${target.name}`);
   if (canRun(target.arch)) {

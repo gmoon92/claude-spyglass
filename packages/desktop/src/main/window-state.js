@@ -1,5 +1,5 @@
 /**
- * window-state.js — 창의 마지막 크기·자리·전체 화면을 남기고 다시 쓴다(순수 — fs·창·화면 목록은 인자로 받는다).
+ * window-state.js — 창의 마지막 크기·자리·전체 화면과 보던 화면을 남기고 다시 쓴다(순수 — fs·창·화면 목록은 인자로 받는다).
  *
  * 파일이 없거나 깨졌으면 기본 크기로 연다. 모니터가 빠져 창을 잡을 수 없는 자리면 보이는 화면 안으로 옮긴다.
  *
@@ -65,6 +65,9 @@ export function captureWindowState(win) {
   const { x, y, width, height } = fullScreen || win.isMinimized() ? win.getNormalBounds() : win.getBounds();
   return { x, y, width, height, fullScreen };
 }
+
+/** 남긴 화면의 주소. 우리 서버 안의 길이 아니면 null. */
+export const placeOf = (place) => (typeof place === 'string' && /^\/(?![/\\])/.test(place) ? place : null);
 
 /** @returns {unknown} 읽은 값 그대로. 없거나 깨졌으면 null */
 export function loadWindowState(fs, statePath) {

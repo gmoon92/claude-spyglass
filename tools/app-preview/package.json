@@ -1,0 +1,6 @@
+{
+  "name": "spyglass-app-preview",
+  "version": "0.0.0",
+  "private": true,
+  "main": "main.cjs"
+}

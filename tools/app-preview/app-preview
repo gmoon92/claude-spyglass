@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+/**
+ * app-preview — 시안이나 만드는 중인 화면을 spyglass 앱 창에서 보고 누른다
+ *
+ * 창은 따로 도는 main.cjs 가 들고 있고, 이 명령은 그 창에 한 가지를 시키고 끝난다.
+ */
+const { spawn, spawnSync } = require('node:child_process');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { isUsers, parseArgs } = require('./rules.cjs');
+
+const HELP = `app-preview <폴더 | html | 주소> [--name 이름] [--size 1200x762] [--dark | --light] [--calm] [--browser] [--shot 그림.png] [--show | --hide]
+  폴더는 index.html 을 띄우고, 저장하면 저절로 바뀐다. 이미 떠 있으면 그 창을 쓴다
+  띄운 뒤에는 폴더 없이 쓴다: app-preview --shot a.png · app-preview --light · app-preview --stop
+app-preview click <글자 | 선택자 | 가로,세로>   hover <같음>   select <칸> <고를 글>
+app-preview type <글>   key Enter | Down | cmd+k …   eval '<코드>'   errors   status
+app-preview check <폴더 | 파일 | 주소>… --values <값 파일 | 값 폴더> ['#/길' | '?물음'…] [--click <글자 | 선택자>]… [--all]
+  값 파일에 없는 색, 모서리, 간격, 글자 크기를 센다. 0 이면 종료 값 0, 아니면 1. --values 는 여러 번 준다
+  적힌 것(css, html, js 의 색)과 그려진 것을 함께 본다. 그려진 것은 준 길마다 어둡게 한 번, 밝게 한 번 연다
+  --click 은 길마다 누르고 다시 센다. 여러 번 주면 차례로 이어 누른다
+  pictures.js 에만 적힌 색은 「그림」으로 따로 센다. 쓸 색은 같은 폴더의 값 파일에: /* check-pictures #2b3178 #75539f */
+  봐줄 값은 값 파일에만 적는다: /* check-allow space 0 1px */ (종류는 color, radius, space, text)
+app-preview cpu [--seconds 60] [--back | --covered]   가만히 두고 이 창의 프로세스가 쓴 CPU 만 잰다
+  그냥 재면 앞에 있는 창, --back 은 다른 앱을 쓰는 중, --covered 는 덮인 창이다
+app-preview drag [--seconds 4]   창을 끄는 것처럼 줄였다 늘이며 장 사이 시간을 잰다. 느린 5% 가 33ms 안이어야 한다
+  --name    창 이름. 어디에 두어도 된다. 안 주면 Orca 터미널마다 하나. 사람마다 다른 이름을 쓴다
+  --size    제목 막대까지 더한 창 크기. 1200x762 면 화면은 1200x730, 막대를 숨긴 창은 1200x762 그대로
+  --shot    그림이 한 색뿐이면 남기지 않고 실패로 끝난다
+  --wait    찍기 전에 기다릴 밀리초(기본 300)
+  --before  이 js 를 화면의 코드보다 먼저 돌린다. 저장된 값이나 시각을 정해 두고 열 때. 다음에 열 때까지 그대로다
+  --calm    맥의 「동작 줄이기」를 켠 것처럼 띄운다. 맥의 설정은 그대로다. 창을 처음 띄울 때만 준다
+  --browser 브라우저로 연 것처럼 띄운다. 앱의 다리(preload)가 없고 User-Agent 에 Electron 이 없다. 창을 처음 띄울 때만 준다
+  --show    사람이 볼 때만. 앞으로 나오지 않는다
+  --window  window.json 을 다른 자리에서 읽는다(주소를 띄울 때)
+window.json (폴더 안): titleBarStyle(default, hidden, hiddenInset), vibrancy, trafficLightPosition {x,y}, backgroundColor
+30분 동안 쓰지 않으면 스스로 꺼진다. 이름이 user- 로 시작하면 사용자에게 띄운 창이다. --stop 과 30분으로 꺼지지 않는다. 명령이 끝날 때 자식까지 끄는 도구로 감싸 켜면 창도 꺼지니 감싸지 않는다.`;
+
+const DESKTOP = path.join(__dirname, '../../packages/desktop/node_modules/electron');
+const fail = (text) => { console.error(`app-preview: ${text}`); process.exit(1); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** 제품이 쓰는 Electron. 아직 풀지 않았으면 이 맥이 받아 둔 것을 푼다. 새로 받지는 않는다. */
+function electron() {
+  const bin = path.join(DESKTOP, 'dist/Electron.app/Contents/MacOS/Electron');
+  if (fs.existsSync(bin)) return bin;
+  if (!fs.existsSync(DESKTOP)) fail('packages/desktop 의 꾸러미가 없다. bun install 을 먼저 한다');
+  const { version } = JSON.parse(fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'));
+  const zip = `electron-v${version}-darwin-${process.arch}.zip`;
+  const cache = path.join(os.homedir(), 'Library/Caches/electron');
+  const found = (fs.existsSync(cache) ? fs.readdirSync(cache) : []).map((d) => path.join(cache, d, zip)).find((f) => fs.existsSync(f));
+  if (!found) fail(`받아 둔 ${zip} 이 없다. bun ${path.join(DESKTOP, 'install.js')} 로 한 번 받는다`);
+  const sum = crypto.createHash('sha256').update(fs.readFileSync(found)).digest('hex');
+  if (JSON.parse(fs.readFileSync(path.join(DESKTOP, 'checksums.json'), 'utf8'))[zip] !== sum) fail(`받아 둔 파일이 온전하지 않다: ${found}`);
+  const r = spawnSync('ditto', ['-x', '-k', found, path.join(DESKTOP, 'dist')], { encoding: 'utf8' });
+  if (r.status !== 0) fail(`Electron 을 풀지 못했다: ${r.stderr}`);
+  fs.writeFileSync(path.join(DESKTOP, 'path.txt'), 'Electron.app/Contents/MacOS/Electron');
+  return bin;
+}
+
+async function ask(state, body, ms = 30_000) {
+  const res = await fetch(`http://127.0.0.1:${state.port}/__do`, { method: 'POST', headers: { 'x-app-preview': '1' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
+  return res.json();
+}
+
+const readState = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+
+async function running(file) {
+  const state = readState(file);
+  if (!state) return null;
+  try { await ask(state, { command: 'status' }, 5_000); return state; } catch (e) {
+    // 갇힌 셸에서는 이 맥의 포트에도 닿지 못한다. 꺼진 것과 가른다.
+    if (['EPERM', 'EACCES'].includes(e.cause?.code)) fail('이 셸은 127.0.0.1 에 닿지 못한다. 셸의 네트워크가 막혀 있다');
+    if (e.name === 'TimeoutError') fail('창이 답하지 않는다. 앞 명령이 도는 중인지 본다');
+    return null;
+  }
+}
+
+async function start(dir, file, { calm, browser }) {
+  const bin = electron();
+  fs.mkdirSync(dir, { recursive: true });
+  // 같은 이름을 동시에 켜면 하나만 켜고 나머지는 그 창을 기다린다.
+  const lock = path.join(dir, 'starting');
+  try { if (Date.now() - fs.statSync(lock).mtimeMs > 25_000) fs.rmdirSync(lock); } catch { /* 없다 */ }
+  try { fs.mkdirSync(lock); } catch { return waitFor(dir, file); }
+  process.on('exit', () => fs.rmSync(lock, { recursive: true, force: true }));
+  fs.rmSync(file, { force: true });
+  const log = fs.openSync(path.join(dir, 'log.txt'), 'w');
+  const env = { ...process.env, APP_PREVIEW_STATE: file, ELECTRON_DISABLE_SECURITY_WARNINGS: 'true', APP_PREVIEW_CALM: calm ? '1' : '', APP_PREVIEW_BROWSER: browser ? '1' : '' }; delete env.ELECTRON_RUN_AS_NODE;
+  spawn(bin, [`--user-data-dir=${path.join(dir, 'data')}`, __dirname], { detached: true, stdio: ['ignore', log, log], env }).unref();
+  return waitFor(dir, file);
+}
+
+async function waitFor(dir, file) {
+  for (let i = 0; i < 100; i++) { await sleep(200); const s = await running(file); if (s) return s; }
+  return fail(`창이 20초 안에 켜지지 않았다. 까닭: ${path.join(dir, 'log.txt')}`);
+}
+
+async function main() {
+  const a = parseArgs(process.argv.slice(2));
+  if (a.command === 'help' || process.argv.length === 2) return console.log(HELP);
+  const name = a.name ?? (process.env.ORCA_TERMINAL_HANDLE ?? os.userInfo().username).slice(0, 13);
+  const dir = path.join(os.homedir(), 'Library/Caches/spyglass-app-preview', name);
+  const file = path.join(dir, 'state.json');
+  const need = { click: 1, hover: 1, select: 2, type: 1, key: 1, eval: 1, check: 1 }[a.command] ?? 0;
+  if (a.words.length < need) fail(`${a.command} 에 줄 것이 모자란다. app-preview --help`);
+
+  if (a.command === 'stop' && isUsers(name)) fail(`「${name}」 은 사용자가 보는 창이라 끄지 않는다. 사용자가 닫을 때만 꺼진다`);
+  let state = await running(file);
+  if (a.command === 'stop') { if (state) await ask(state, { command: 'stop' }); return console.log(state ? '껐다' : '떠 있지 않다'); }
+  const body = { ...a, words: a.words };
+  if (a.command === 'open' && a.words.length) {
+    const what = a.words.join(' ');
+    if (/^https?:\/\//.test(what) || /^(localhost|127\.0\.0\.1):\d+/.test(what)) body.url = /^http/.test(what) ? what : `http://${what}`;
+    else { body.path = path.resolve(what); if (!fs.existsSync(body.path)) fail(`없다: ${body.path}`); }
+  }
+  if (a.command === 'check') {
+    if (!a.values) fail('check 에는 --values <값 파일> 을 준다');
+    const must = (p) => { const full = path.resolve(p); if (!fs.existsSync(full)) fail(`없다: ${full}`); return full; };
+    const isUrl = (w) => /^https?:\/\//.test(w);
+    Object.assign(body, { looks: a.words.filter((w) => /^[#?]/.test(w)), url: a.words.find(isUrl), paths: a.words.filter((w) => !/^[#?]/.test(w) && !isUrl(w)).map(must), values: a.values.map(must) });
+  }
+  if (a.window) body.windowFile = path.resolve(a.window);
+  if (a.before) body.before = fs.readFileSync(path.resolve(a.before), 'utf8');
+  if (state && a.calm && !state.calm) fail(`「${name}」 창은 이미 떠 있다. --calm 은 처음 띄울 때만 듣는다. 다른 --name 으로 띄운다`);
+  if (state && a.browser && !state.browser) fail(`「${name}」 창은 앱으로 떠 있다. --browser 는 처음 띄울 때만 듣는다. 다른 --name 으로 띄운다`);
+  if (!state) {
+    if (a.command !== 'check' && !body.path && !body.url) fail(`「${name}」 창이 떠 있지 않다. 폴더나 html 이나 주소를 먼저 준다`);
+    state = await start(dir, file, a);
+  }
+  const out = await ask(state, body, a.command === 'check' ? 120_000 : a.command === 'cpu' || a.command === 'drag' ? (a.seconds ?? 60) * 1_000 + 30_000 : undefined);
+  if (out.error) fail(out.error);
+  if (out.said) console.log(out.said);
+  if (out.bad) process.exitCode = 1;
+  if (a.shot) {
+    const got = await ask(state, { command: 'shot', wait: a.wait });
+    if (got.error) fail(got.error);
+    fs.mkdirSync(path.dirname(path.resolve(a.shot)), { recursive: true });
+    fs.writeFileSync(a.shot, Buffer.from(got.png, 'base64'));
+    // 그림에는 모니터의 색 공간으로 바뀐 값이 들어 있다. 적은 값 그대로 보이게 sRGB 로 맞춘다.
+    const sips = spawnSync('sips', ['--matchTo', '/System/Library/ColorSync/Profiles/sRGB Profile.icc', a.shot, '--out', a.shot], { stdio: 'ignore' });
+    if (sips.status !== 0) console.log('색을 sRGB 로 맞추지 못했다. 모니터의 색 공간 값이다');
+    console.log(`찍었다: ${path.resolve(a.shot)}${got.said ? `\n${got.said}` : ''}`);
+  }
+}
+
+main().catch((e) => fail(e.message));

@@ -1,5 +1,5 @@
 /**
- * login-ask.js — 로그인 시 시작을 첫 실행에 한 번 묻기 (5.0.0 C1, 기획 대장 결정 · 허브 menubar-plan.md 결정 4).
+ * login-ask.js — 로그인 시 시작을 첫 실행에 한 번 묻기 (docs/product/5.8/outside-window.md W04).
  *
  * 왜: 프록시 스니펫은 셸이 열릴 때 spyglass 가 떠 있어야 연결된다 — 재부팅 뒤 앱을 켜기 전에 연 터미널은 끝까지 기록되지 않는다.
  *   그래서 패키징된 macOS 앱의 첫 실행에 앱 확인 창으로 한 번 묻는다. 값의 주인은 macOS 로그인 항목이고(login-item.js),

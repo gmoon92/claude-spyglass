@@ -66,7 +66,7 @@ describe('updateDialogOptions — 창 안 확인 창을 못 띄울 때의 확인
     expect(o.message).toBe('새 버전 v4.17.0 로 업데이트할 수 있습니다');
     expect(o.detail).toContain('지금 v4.16.0 → v4.17.0');
     expect(o.detail).toContain('앱이 다시 열립니다');
-    expect(o.detail).not.toContain('세션');
+    expect(o.detail).not.toContain('대화');
     expect(o.buttons).toEqual(['지금 업데이트', '나중에']);
     expect(o.defaultId).toBe(0);
     expect(o.cancelId).toBe(1);
@@ -74,7 +74,7 @@ describe('updateDialogOptions — 창 안 확인 창을 못 띄울 때의 확인
   it('세션이 끊기면 같은 창에 세션 수 — 버튼 이름은 그대로, 기본만 [나중에]', async () => {
     const { updateDialogOptions } = await import('../main/quit-guard.js');
     const o = updateDialogOptions(info(2), { relaunch: false }, 'ko');
-    expect(o.detail).toContain('Claude 세션이 2개');
+    expect(o.detail).toContain('답하고 있는 대화가 2개');
     expect(o.detail).toContain('몇 초 동안 다시 시작');
     expect(o.buttons).toEqual(['지금 업데이트', '나중에']);
     expect(o.defaultId).toBe(1);
