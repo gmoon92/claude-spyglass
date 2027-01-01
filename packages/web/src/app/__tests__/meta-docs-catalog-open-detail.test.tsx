@@ -118,6 +118,30 @@ describe('고른 줄 = 주소의 문서', () => {
     expect([path, chosen()]).toEqual(['/docs/42', ['push']]);
   });
 
+  it('그래프에서 가운데를 바꾸면 그 줄, 그 뒤 기간을 바꾸면 첫 문서가 아니라 주소의 문서로 돌아온다', async () => {
+    useAppStore.setState({ activeRange: null });
+    await open('/docs/42');
+    const doc = (kind: string, name: string) => ({ kind, name });
+    const edge = (key: string, from: unknown, to: unknown) => ({ key, from, to, rel: 'next', turns: 2, guided: 0, manual: 0, ruled: false });
+    const flow = {
+      groups: 9, nodes: [], top: ['e'],
+      edges: [edge('e', doc('agent', 'judge'), doc('skill', 'commit')), edge('f', doc('skill', 'push'), doc('skill', 'commit'))],
+    };
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/docs-health/flow')) return json({ success: true, status: 'ready', data: flow });
+      return json({ data: url.includes('/api/meta-docs') ? DOCS : [] });
+    }) as unknown as typeof fetch;
+    await act(async () => useAppStore.setState({ activeRange: { type: 'preset', value: '7d' } }));
+    await settle();
+    act(() => container.querySelector('section.dh-flow button.fl-top-row')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(chosen()).toEqual(['judge']);
+    await act(async () => useAppStore.setState({ activeRange: { type: 'preset', value: '30d' } }));
+    await settle();
+    expect([path, chosen()]).toEqual(['/docs/42', ['push']]);
+    useAppStore.setState({ activeRange: null });
+  });
+
   it('없는 번호면 고른 줄이 없다', async () => {
     await open('/docs/999');
     expect(chosen()).toEqual([]);
