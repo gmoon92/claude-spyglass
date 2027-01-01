@@ -24,13 +24,15 @@ export type FeedRowLike = { id?: string | null; [k: string]: unknown };
 const EMPTY_ROWS: RequestRowData[] = [];
 
 /**
- * 최근 것부터. 끊긴 동안의 행은 시드에만 있어, 라이브 뒤에 붙이기만 하면 더 새 행이 옛 행 아래에 놓인다.
- * 같은 시각이면 id 로 가른다 — 시드에 있던 행이 라이브로 바뀌어도 자리가 바뀌지 않게.
+ * 라이브와 시드를 합쳐 최근 것부터. 끊긴 동안의 행은 시드에만 있어, 라이브 뒤에 붙이기만 하면 더 새 행이 옛 행 아래에 놓인다.
+ * 같은 시각이면 서버가 준 순서이고 아직 시드에 없는 행이 그 앞이다 — 시드의 행이 라이브로 바뀌어도 자리가 바뀌지 않는다.
  */
-function newestFirst(a: FeedRowLike, b: FeedRowLike): number {
-  const gap = Number(b.timestamp) - Number(a.timestamp);
-  if (gap) return gap;
-  return String(a.id) < String(b.id) ? 1 : -1;
+function mergeNewestFirst(live: readonly FeedRowLike[], seed: readonly FeedRowLike[]): FeedRowLike[] {
+  const liveIds = new Set(live.map((r) => r.id));
+  const place = new Map(seed.map((r, i) => [r.id, i]));
+  const at = (r: FeedRowLike): number => place.get(r.id) ?? -1;
+  return [...live, ...seed.filter((r) => !liveIds.has(r.id))]
+    .sort((a, b) => Number(b.timestamp) - Number(a.timestamp) || at(a) - at(b));
 }
 
 export interface FeedRowsArgs {
@@ -67,9 +69,7 @@ export function useFeedRows({
     [projectFilter, sidebarSessions, seedForFilter],
   );
   const feedRows: FeedRowLike[] = useMemo(() => {
-    const liveIds = new Set(feed.map((r) => r.id));
-    const seedTail = seedForFilter.filter((r) => !liveIds.has(r.id as string));
-    const rows = [...(feed as unknown as FeedRowLike[]), ...(seedTail as unknown as FeedRowLike[])].sort(newestFirst);
+    const rows = mergeNewestFirst(feed as unknown as FeedRowLike[], seedForFilter as unknown as FeedRowLike[]);
     return filterRowsByProject(rows as Array<FeedRowLike & { session_id?: unknown }>, filterIds);
   }, [feed, seedForFilter, filterIds]);
 
