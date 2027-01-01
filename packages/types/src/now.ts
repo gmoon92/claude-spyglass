@@ -29,7 +29,7 @@ export interface NowWaiting extends NowPlace {
   /** 내가 마지막으로 한 부탁. */
   ask: string | null;
   tool: string | null;
-  /** permission: 하려는 일, question: 첫 물음, stuck: 마지막 오류 한 줄(오류 글이 없으면 null). */
+  /** permission: 하려는 일(명령이면 명령 그대로), question: 첫 물음, stuck: 마지막 오류 한 줄(오류 글이 없으면 null). */
   text: string | null;
   /** stuck 에서 아는 까닭. 모르면 null 이고 그때는 text 를 쓴다. word 는 못 찾은 파일 이름이나 없는 항목의 이름. */
   cause: { kind: 'missing-path' | 'no-glob-match' | 'unexpected-data'; word: string | null } | null;
@@ -60,10 +60,12 @@ export interface NowResponse {
   waiting: NowWaiting[];
   /**
    * 그사이 답을 마치고 5분이 지나도 조용한 대화. 내가 말을 건 것만 새것부터 다섯 줄, more 는 그 나머지, workers 는 워커의 수.
-   * 5분이 안 된 것은 running 에도 없다.
+   * 5분이 안 된 것은 running 에도 없고 settling 에 있다.
    */
   finished: { rows: NowFinished[]; more: number; workers: number };
   running: NowRunning[];
+  /** 답을 마친 지 5분이 안 된 대화의 sessionId. 아직 이어질 수 있어 줄로 보이지 않는다. */
+  settling: string[];
 }
 
 /** at 은 todo 면 할 일이 마지막으로 바뀐 때, question 이면 물은 때다. 한 대화가 두 종류로 다 나올 수 있다. 새것부터. */

@@ -23,8 +23,8 @@ function request(sessionId: string, type: string, at: number, extra: { turn?: st
     .run(`r-${++seq}`, sessionId, at, type, type === 'tool_call' ? 'tool' : type, extra.turn ?? null, extra.tool ?? null, extra.detail ?? null,
       extra.preview ?? null, type === 'prompt' ? extra.origin ?? 'human' : null);
 }
-const failure = (sessionId: string, at: number, description: string, error = 'Exit code 1\ncat: sales.csv: No such file or directory'): void =>
-  event(sessionId, 'PostToolUseFailure', at, { tool_name: 'Bash', error, tool_input: { command: 'cat sales.csv', description } });
+const failure = (sessionId: string, at: number, command: string, error = 'Exit code 1\ncat: sales.csv: No such file or directory'): void =>
+  event(sessionId, 'PostToolUseFailure', at, { tool_name: 'Bash', error, tool_input: { command, description: '판매 표를 읽는다' } });
 const read = (since = NOW - 180 * MIN) => getNow(db, { now: NOW, since });
 
 beforeEach(() => {
@@ -40,7 +40,7 @@ describe('나를 기다리는 일', () => {
     event('s1', 'PermissionRequest', NOW - 4 * MIN, { tool_name: 'Bash', tool_input: { command: 'rm -r out', description: '결과 폴더 지우기' } });
     expect(read().waiting).toEqual([{
       key: 'permission:s1', kind: 'permission', sessionId: 's1', project: 'shop', folder: null, at: NOW - 4 * MIN, turnId: 't1', tool: 'Bash',
-      text: '결과 폴더 지우기', cause: null, tries: [], questions: [], count: 1,
+      text: 'rm -r out', cause: null, tries: [], questions: [], count: 1,
     }]);
   });
 
@@ -94,9 +94,9 @@ describe('나를 기다리는 일', () => {
 
 describe('막힘', () => {
   const failThrice = (sessionId: string): void => {
-    failure(sessionId, NOW - 6 * MIN, '판매 표 읽기');
-    failure(sessionId, NOW - 5 * MIN, '다른 폴더에서 읽기');
-    failure(sessionId, NOW - 4 * MIN, '판매 표 읽기');
+    failure(sessionId, NOW - 6 * MIN, 'cat sales.csv');
+    failure(sessionId, NOW - 5 * MIN, 'cat data/sales.csv');
+    failure(sessionId, NOW - 4 * MIN, 'cat sales.csv');
   };
 
   it('막힌 채 답을 마친 대화는 끝난 대화로 또 올리지 않는다', () => {
@@ -115,7 +115,7 @@ describe('막힘', () => {
     event('s1', 'Stop', NOW - 3 * MIN);
     expect(read().waiting).toMatchObject([{
       key: 'stuck:s1:Bash', kind: 'stuck', at: NOW - 4 * MIN, turnId: 't1', tool: 'Bash', cause: { kind: 'missing-path', word: 'sales.csv' },
-      text: 'cat: sales.csv: No such file or directory', tries: ['판매 표 읽기', '다른 폴더에서 읽기'], count: 3,
+      text: 'cat: sales.csv: No such file or directory', tries: ['cat sales.csv', 'cat data/sales.csv'], count: 3,
     }]);
   });
 
@@ -136,12 +136,12 @@ describe('막힘', () => {
     session('s1');
     session('s2');
     for (const at of [6, 5, 4]) {
-      failure('s1', NOW - at * MIN, '올리기', 'Exit code 1\nfatal: remote refused');
-      failure('s2', NOW - at * MIN, '올리기', 'Exit code 2');
+      failure('s1', NOW - at * MIN, 'git push', 'Exit code 1\nfatal: remote refused');
+      failure('s2', NOW - at * MIN, 'git push', 'Exit code 2');
     }
     const of = (id: string) => read().waiting.find((w) => w.sessionId === id);
     expect(of('s1')).toMatchObject({ cause: null, text: 'fatal: remote refused' });
-    expect(of('s2')).toMatchObject({ cause: null, text: null, tries: ['올리기'] });
+    expect(of('s2')).toMatchObject({ cause: null, text: null, tries: ['git push'] });
   });
 
   it('그 뒤로 다른 일을 해냈거나 새로 말을 걸었으면 막힌 것이 아니다', () => {
@@ -177,14 +177,14 @@ describe('그사이 끝난 대화', () => {
     });
   });
 
-  it('답한 지 5분이 안 된 대화는 끝남에도 도는 중에도 없다', () => {
+  it('답한 지 5분이 안 된 대화는 끝남에도 도는 중에도 없고 따로 알린다. 워커는 알리지 않는다', () => {
     for (const id of ['s1', 'w']) {
       session(id, id === 'w' ? 'worker' : null);
       request(id, 'prompt', NOW - 20 * MIN);
       event(id, 'Stop', NOW - 5 * MIN + 1);
     }
-    expect(read()).toMatchObject({ finished: { rows: [], more: 0, workers: 0 }, running: [] });
-    expect(getNow(db, { now: NOW + 1, since: 0 }).finished).toMatchObject({ rows: [{ sessionId: 's1' }], workers: 1 });
+    expect(read()).toMatchObject({ finished: { rows: [], more: 0, workers: 0 }, running: [], settling: ['s1'] });
+    expect(getNow(db, { now: NOW + 1, since: 0 })).toMatchObject({ finished: { rows: [{ sessionId: 's1' }], workers: 1 }, settling: [] });
   });
 
   it('내가 말을 건 대화만 새것부터 다섯 줄, 나머지는 수로, 워커는 따로 센다', () => {

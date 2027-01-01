@@ -35,7 +35,7 @@ function readLeft(db: Database, now: number): NowLeftResponse {
 }
 
 function readNow(db: Database, now: number, since: number): NowResponse {
-  const { waiting, finished, running, asOf } = getNow(db, { now, since });
+  const { waiting, finished, running, settling, asOf } = getNow(db, { now, since });
   const name = (sessionId: string): string | null => nameOf(db, sessionId);
   return {
     asOf,
@@ -44,5 +44,6 @@ function readNow(db: Database, now: number, since: number): NowResponse {
     })),
     finished: { ...finished, rows: finished.rows.map((r) => ({ ...r, name: name(r.sessionId) })) },
     running: running.map((r) => ({ ...r, name: name(r.sessionId) })),
+    settling,
   };
 }

@@ -43,6 +43,7 @@ export interface NowSummary {
   waiting: WaitingRow[];
   finished: { rows: FinishedRow[]; more: number; workers: number };
   running: RunningRow[];
+  settling: string[];
 }
 
 export const isHubWorker = (s: Pick<SessionStateRow, 'hubRole'>): boolean => s.hubRole === 'worker';
@@ -62,6 +63,7 @@ export function getNow(db: Database, { now, since }: { now: number; since: numbe
     finished: finishedRows(db, now, since, states.filter((s) => !blocked.has(s.id))),
     running: mine.filter((s) => s.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
       .map((s) => ({ sessionId: s.id, project: s.project, at: s.startedAt, doing: doingOf(db, s.id, now) })),
+    settling: mine.filter((s) => s.state === 'resting' && !blocked.has(s.id) && now - s.startedAt < QUIET_MS).map((s) => s.id),
   };
 }
 
@@ -226,7 +228,7 @@ export function folderOf(db: Database, sessionId: string, at: number): string | 
 
 /** 무엇을 하려 했나 — 사람이 읽을 설명이 있으면 그것, 없으면 명령이나 대상. */
 function inputText(input: ToolInput): string | null {
-  for (const field of ['description', 'command', 'file_path', 'pattern', 'url', 'query']) {
+  for (const field of ['command', 'description', 'file_path', 'pattern', 'url', 'query']) {
     const value = input[field];
     if (typeof value === 'string' && value.trim() !== '') return value.trim().slice(0, TEXT_MAX);
   }
