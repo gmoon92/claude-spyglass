@@ -19,6 +19,9 @@ import { useSSEStore } from '../../stores/sse-store';
 import { useKept, viewKey } from '../../stores/view-store';
 import { rangeKey, rangeToParams } from '../compute-range';
 
+/** 한 번에 받는 시드 행 수 — 이만큼 찼으면 더 옛 행이 남아 있을 수 있다. */
+export const FEED_SEED_LIMIT = 200;
+
 export interface FeedSeedArgs {
   activeRange: ActiveRange;
   /** SSE 재연결 횟수(ops #14) — 바뀌면 다시 읽는다. */
@@ -62,7 +65,7 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
     let here = true;
     void latestRead('feed', `${view}#${sseResyncs}`, (signal) => {
       const feedBefore = useSSEStore.getState().feed;
-      return fetchRequestsResult({ limit: 200, range: rangeToParams(activeRange), project: projectFilter }, signal)
+      return fetchRequestsResult({ limit: FEED_SEED_LIMIT, range: rangeToParams(activeRange), project: projectFilter }, signal)
         .then((r): Seed | null => (r.failed ? null : { rows: r.rows, feedBefore }));
     }).then((next) => {
       // 실패면 직전 시드를 두고 실패만 표시한다(ops #15).

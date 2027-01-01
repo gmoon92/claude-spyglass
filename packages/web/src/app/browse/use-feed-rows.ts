@@ -16,6 +16,7 @@ import { buildSearchHaystack } from '../../components/render/RequestRow';
 import type { RequestRow as RequestRowData } from '../../api/fetchers';
 import { filterRowsByProject, projectSessionIds } from '../../features/browse/project-filter';
 import { subTypeOf, SUB_TYPES } from '../../features/dashboard/request-types';
+import { FEED_SEED_LIMIT } from './use-feed-seed';
 
 /** RequestRow 가 받는 RowLike 최소 형태(피드 이벤트/REST 행 공용). */
 export type FeedRowLike = { id?: string | null; [k: string]: unknown };
@@ -31,7 +32,9 @@ function mergeNewestFirst(feed: readonly FeedRowLike[], seed: readonly FeedRowLi
   const place = new Map(seed.map((r, i) => [r.id, i]));
   // 연결이 끊긴 사이 채워진 모델·토큰은 시드에만 있다. 갱신된 라이브 행은 새 객체라 읽기 전의 것과 구별된다.
   const before = new Set(feedBeforeSeed);
-  const live = feed.filter((r) => !(place.has(r.id) && before.has(r)));
+  // 시드가 상한까지 찼으면 그보다 옛 라이브 행과의 사이가 비었을 수 있어, 이어진 구간만 남긴다.
+  const seedEnd = seed.length >= FEED_SEED_LIMIT ? Number(seed[seed.length - 1].timestamp) : -Infinity;
+  const live = feed.filter((r) => !(Number(r.timestamp) < seedEnd) && !(place.has(r.id) && before.has(r)));
   const liveIds = new Set(live.map((r) => r.id));
   const at = (r: FeedRowLike): number => place.get(r.id) ?? -1;
   return [...live, ...seed.filter((r) => !liveIds.has(r.id))]

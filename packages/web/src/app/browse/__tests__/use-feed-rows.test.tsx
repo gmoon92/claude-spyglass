@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useFeedRows, type FeedRows, type FeedRowsArgs } from '../use-feed-rows';
+import { FEED_SEED_LIMIT } from '../use-feed-seed';
 import type { RequestRow as RequestRowData } from '../../../api/fetchers';
 
 function run(args: Partial<FeedRowsArgs>): FeedRows {
@@ -88,6 +89,15 @@ describe('useFeedRows', () => {
       expect(models(run({ feed: early, feedBeforeSeed: early, seedRequests: filled }))).toEqual(['opus']);
       const later = live([{ id: 't', type: 'tool_call', timestamp: 10, model: 'sonnet' }]);
       expect(models(run({ feed: later, feedBeforeSeed: early, seedRequests: filled }))).toEqual(['sonnet']);
+    });
+
+    it('시드가 상한까지 찼으면 시드보다 옛 라이브 행은 버린다 — 그 사이가 빠졌을 수 있다', () => {
+      const old = live([{ id: 'old', type: 'prompt', timestamp: 1 }]);
+      const rows = Array.from({ length: FEED_SEED_LIMIT }, (_, i) => ({ id: `s${i}`, type: 'prompt', timestamp: 1000 - i }));
+      const full = ids(run({ feed: old, seedRequests: seed(rows) }));
+      expect(full).toHaveLength(FEED_SEED_LIMIT);
+      expect(full).not.toContain('old');
+      expect(ids(run({ feed: old, seedRequests: seed(rows.slice(1)) })).at(-1)).toBe('old');
     });
   });
 });
