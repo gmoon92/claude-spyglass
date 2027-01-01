@@ -8,6 +8,7 @@
  *    캐시 적중률(/api/stats/cache?오늘). 예전에는 숫자 몇 개를 얻으려고 /api/dashboard 전체를 두 번 불렀다(5.3.2).
  *    홈은 늘 모든 프로젝트(K2) — project 를 붙이지 않는다.
  *  - 다시 읽기: 기간이 바뀌면 기간 몫만, SSE 재연결(resyncs)이면 전부, 새 요청이 들어오면(liveKey) 간격을 두고 전부(lib/live-pace).
+ *  - 30분 막대의 빈 구간: 끊긴 동안의 요청은 라이브로 오지 않으므로 다시 이을 때마다 최근 30분 요청을 한 번 받는다(missed).
  *  - 예전 useDashboardData(5.2 에서 걷어냄 — 기간 하나로 요약·캐시·도넛을 다 읽음)를 홈에서 쓰지 않는다 — 요약·캐시가 기간을 따라가
  *    머리의 「오늘」·「최근 30분」 과 어긋났다.
  *
@@ -15,9 +16,10 @@
  *   app/compute-range(rangeToParams·rangeToMetricParams·buildModelUsageParams·rangeKey), stores/view-store(받은 값).
  * 호출 흐름: HomeLayout → useHomeData({ activeRange, resyncs, liveKey }) → ModelUsageBars · HomeDetail
  */
+import { useState } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import type { ActiveRange } from '../../stores/app-store';
-import { fetchCacheStats } from '../../api/fetchers';
+import { fetchCacheStats, fetchRequestsResult } from '../../api/fetchers';
 import { useLivePace } from '../../lib/live-pace';
 import { noteAnswer, noteBusy, readRereadingStale, type OnNote } from '../../lib/reread-stale';
 import { fetchModelUsage } from '../../features/dashboard/metrics-fetchers';
@@ -27,6 +29,8 @@ import { buildModelUsageParams, dayKey, rangeKey, rangeToMetricParams, rangeToPa
 
 /** 토큰 많이 쓴 요청 수(H17 — 3건 승인). */
 export const TOP_REQUESTS_LIMIT = 3;
+/** 막대가 보이는 기간. */
+const RECENT_MS = 30 * 60_000;
 const TIMEOUT_MS = 8000;
 
 /** 「요청」 칸 — 최근 30분 요약. */
@@ -66,7 +70,11 @@ export interface HomeData {
   recent: RecentSummary | null | undefined;
   todayTokens: TodayTokens | null | undefined;
   todayCache: CacheStats | null | undefined;
+  /** 다시 이은 뒤 받은 최근 30분 요청 — 라이브 행과 겹칠 수 있어 id 로 합친다. */
+  missed: ReadonlyArray<{ id: string; timestamp: number }>;
 }
+
+const NONE: HomeData['missed'] = [];
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -194,5 +202,15 @@ export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOption
     // 날이 바뀌면(putToday… 가 바뀐다) 다시 읽는다.
   }, [begin, putRecent, putTodayTokens, putTodayCache, resyncs, tick]);
 
-  return { modelUsage: modelUsage ?? [], modelUsageReady: modelUsage !== undefined, topRequests, recent, todayTokens, todayCache };
+  const [missed, setMissed] = useState(NONE);
+  useScreenEffect(() => {
+    if (resyncs === 0) return undefined;
+    const ctrl = new AbortController();
+    void fetchRequestsResult({ range: { from: Date.now() - RECENT_MS } }, ctrl.signal).then(({ rows, failed }) => {
+      if (!failed && !ctrl.signal.aborted) setMissed(rows.map((r) => ({ id: String(r.id), timestamp: Number(r.timestamp) })));
+    });
+    return () => ctrl.abort();
+  }, [resyncs]);
+
+  return { modelUsage: modelUsage ?? [], modelUsageReady: modelUsage !== undefined, topRequests, recent, todayTokens, todayCache, missed };
 }

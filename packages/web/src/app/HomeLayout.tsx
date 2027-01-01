@@ -76,10 +76,10 @@ export function HomeLayout(): ReactElement {
   // 라이브 재조회 신호 — 피드 맨 앞 행 id. feed 스토어는 마운트 시 빈 배열이라 첫 SSE 요청부터 작동. 홈은 늘 모든 프로젝트(K2).
   const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
   const home = useHomeData({ activeRange, resyncs: sseResyncs, liveKey: feedHeadId });
-  // 「요청」 칸 막대 — SSE 라이브 행 시각(분 단위 서버 조회가 없다).
+  // 「요청」 칸 막대 — SSE 라이브 행 시각(분 단위 서버 조회가 없다)과 끊긴 동안의 요청.
   const liveTimestamps = useMemo(
-    () => feed.map((r) => Number((r as { timestamp?: unknown }).timestamp)).filter((n) => Number.isFinite(n)),
-    [feed],
+    () => [...new Map([...home.missed, ...feed].map((r) => [String(r.id), Number(r.timestamp)])).values()].filter((n) => Number.isFinite(n)),
+    [feed, home.missed],
   );
 
   // 시작하기(F07) — 서버가 받은 기록이 전혀 없을 때만 홈 대신 3단계. 상태는 진입·포커스 때만 다시 읽고(주기는 상단 줄 몫),

@@ -17,6 +17,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { HomeLayout } from '../HomeLayout';
 import { sparkCounts } from '../../features/dashboard/HomeDetail';
 import { useAppStore } from '../../stores/app-store';
+import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 import { ensureDom } from '../../test-support/ensure-dom';
 
 ensureDom();
@@ -26,6 +27,7 @@ const realFetch = globalThis.fetch;
 let container: HTMLDivElement;
 let root: Root;
 let urls: string[] = [];
+let missed: unknown[] = [];
 
 function respond(url: string): unknown {
   if (url.startsWith('/api/friction')) return { totals: {}, repeated_failures: [], top_failing_tools: [], by_session: [] };
@@ -39,6 +41,7 @@ function respond(url: string): unknown {
         tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 1_900_000, cacheRead: 24_400_000 } } };
   }
   if (url.startsWith('/api/stats/cache')) return { hitRate: 0.9, cacheReadTokens: 24_400_000, cacheCreationTokens: 1_900_000 };
+  if (url.startsWith('/api/requests?')) return missed;
   if (url.startsWith('/api/requests/top')) {
     return [
       { id: 'r1', session_id: 'sess-aaaa1111', turn_id: 'sess-aaaa1111-T3', tokens_total: 20_600, tool_name: 'Write', type: 'tool_call' },
@@ -164,5 +167,19 @@ describe('홈 — 시안 배치(4b-3)', () => {
     useAppStore.setState({ turnFocus: null });
     await act(async () => { $('[data-top-request="r2"]')!.click(); });
     expect(useAppStore.getState()).toMatchObject({ selectedSession: 'sess-bbbb2222', rightView: 'detail', turnFocus: null });
+  });
+
+  it('끊겼다 다시 이으면 30분 막대에 그동안의 요청도 센다 — 이미 받은 것은 두 번 세지 않는다', async () => {
+    const bars = () => [...container.querySelectorAll<HTMLElement>('.home-spark-bar')].map((b) => b.style.height);
+    const at = (min: number) => Date.now() - min * 60_000 - 1_000;
+    useSSEStore.setState({ ...initialSSEState, feed: [{ id: 'seen', session_id: 's', timestamp: at(20) }] as never });
+    missed = [{ id: 'gone', session_id: 's', type: 'prompt', timestamp: at(5) }, { id: 'seen', session_id: 's', type: 'prompt', timestamp: at(20) }];
+    await mount();
+    expect(count('/api/requests?')).toBe(0); // 이어져 있는 동안은 묻지 않는다
+    expect([bars()[9], bars()[24]]).toEqual(['100%', '0%']);
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await settle();
+    expect(count('/api/requests?')).toBe(1);
+    expect([bars()[9], bars()[24]]).toEqual(['100%', '100%']);
   });
 });
