@@ -433,6 +433,19 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
     expect(rows()).toBe(TOTAL);
   });
 
+  it('50턴만 받은 채 떠났다 돌아와 연결을 다시 이어도 받던 것을 이어 쓰고, 그사이 바뀐 턴만 더 묻는다', async () => {
+    await open('long-9');
+    await answer('/long-9/turns?', recent);
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await flush();
+    expect(turnReads()).toEqual([['50', null], [null, '']]);
+    await answer('/long-9/turns?', whole);
+    expect(rows()).toBe(TOTAL);
+    expect(turnReads()).toEqual([['50', null], [null, ''], [null, 'k.1']]);
+    await answer('/long-9/turns?', { data: [row(121)], prologue: [], meta: { total: 121, auto_count: AUTO, version: 'k.2', partial: true, removed: [] } });
+    expect(rows()).toBe(121);
+  });
+
   it.each([
     ['가장 큰 턴', 'largest' as const],
     ['50턴 앞의 특정 턴', { turnId: 't3' }],

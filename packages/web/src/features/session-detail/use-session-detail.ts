@@ -187,6 +187,17 @@ async function readTurns(view: string, sessionId: string, signal: AbortSignal): 
   const result = await fetchSessionTurns(sessionId, signal, { includePayload: false, sinceVersion: base?.version });
   return result.failed ? null : { base, result };
 }
+/**
+ * 다시 읽는다. 앞의 턴을 채우는 중이면 그 받기를 이어 쓰고(큰 세션 25MB 를 처음부터 또 받지 않게), 그사이 바뀐 턴만 더 묻는다.
+ */
+async function rereadTurns(view: string, sessionId: string, signal: AbortSignal): Promise<TurnsAnswer | null> {
+  if (!wholeTurns(view)) {
+    const filled = await latestRead('session-turns', sessionId, (own) => readTurns(view, sessionId, own));
+    if (!filled) return null;
+    putView(view, applyAnswer(view, filled));
+  }
+  return readTurns(view, sessionId, signal);
+}
 /** 답을 가진 턴에 합친다. 결과는 전체를 받은 것과 같고, 바뀌지 않은 턴은 앞 객체 그대로다. */
 function applyAnswer(view: string, { base, result }: TurnsAnswer): HeldTurns {
   const { prologue, version } = result;
@@ -291,7 +302,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     const answered = begin(ctrl.signal);
     // 라이브 재fetch 도 payload=0(낭비 회피). 이미 on-demand 로 로드된 활성 turn 의 payload 는
     //   carryPayloads 로 보존 병합해 펼침 본문이 깜빡이지 않게 한다 — 빠진 turn 은 on-demand effect 가 채움.
-    void readTurns(view, sessionId, ctrl.signal).then((answer) => {
+    void rereadTurns(view, sessionId, ctrl.signal).then((answer) => {
       answered();
       // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
       if (ctrl.signal.aborted) return;

@@ -25,8 +25,8 @@ const received: SessionAnomalies[] = [];
 // 호출부(SessionDetailContainer)처럼 안정된 콜백을 넘긴다 — 매 렌더 새 함수면 초기 로드가 다시 돈다.
 const onAnomalies = (a: SessionAnomalies): void => { received.push(a); };
 
-function Probe({ sessionId }: { sessionId: string }) {
-  useSessionLoad(sessionId, { onAnomalies });
+function Probe({ sessionId, refreshKey }: { sessionId: string; refreshKey?: number }) {
+  useSessionLoad(sessionId, { onAnomalies, refreshKey });
   return null;
 }
 
@@ -95,6 +95,29 @@ describe('useSessionLoad — 실시간 다시 받기', () => {
     });
     act(() => { vi.advanceTimersByTime(MIN_GAP_MS); });
     await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  const pass = async (): Promise<void> => {
+    await flush();
+    for (let i = 0; i < 4; i += 1) {
+      act(() => { vi.advanceTimersByTime(MIN_GAP_MS / 2); });
+      await flush();
+    }
+  };
+
+  it('실시간 연결을 다시 이으면 새 기록이 없어도 다시 받는다 — 끊긴 동안의 신호는 다시 오지 않는다', async () => {
+    act(() => { useSSEStore.getState().markResync(); });
+    await pass();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((received.at(-1)?.contextSaturation as { latest_pct: number }).latest_pct).toBe(0.02);
+  });
+
+  it('다시 이으며 턴이 늘고 새 요청까지 이어 와도 한 번만 받는다', async () => {
+    act(() => { useSSEStore.getState().markResync(); });
+    act(() => root.render(<Probe sessionId="s1" refreshKey={1} />));
+    act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'p1')); });
+    await pass();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

@@ -82,16 +82,16 @@ async function loadAnomalies(
 }
 
 /**
- * 이 세션의 "값이 바뀌었을 수 있다" 신호 — 최신 proxy 요청 id + 압축 시작 횟수를 이은 문자열.
+ * 이 세션의 "값이 바뀌었을 수 있다" 신호 — 최신 proxy 요청 id + 압축 시작 횟수 + 다시 이은 횟수를 이은 문자열.
  * 원시 문자열이라 zustand selector 로 그대로 구독해도 같은 값이면 재렌더하지 않는다.
  */
 function sessionChangeKeyOf(
-  s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals'>,
+  s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals' | 'resyncs'>,
   sessionId: string | null | undefined,
 ): string {
   if (!sessionId) return '';
   const hit = s.proxyFeed.find((p) => (p as { session_id?: unknown }).session_id === sessionId);
-  return `${hit ? String(hit.id) : ''}|${s.compactSignals[sessionId] ?? 0}`;
+  return `${hit ? String(hit.id) : ''}|${s.compactSignals[sessionId] ?? 0}|${s.resyncs}`;
 }
 
 /**
@@ -101,7 +101,9 @@ function sessionChangeKeyOf(
  *  - 성공: anomaly-store.setBloatedSysFor + onAnomalies 콜백(store 갱신이 사이드바 dot 재렌더 신호).
  *  - 실시간: 이 세션의 new_proxy_request·압축 시작(session_update 'compacting') 신호가 오면
  *    간격을 두고(lib/live-pace) 다시 받는다 — 압축 뒤 컨텍스트 배지가 화면을 다시 고르지 않아도 바뀐다.
+ *    연결을 다시 이었을 때(resyncs)도 같다 — 끊긴 동안의 신호는 다시 오지 않는다.
  *  - refreshKey(호출부, 예: 턴 수)가 바뀌어도 같은 세션을 다시 받는다(ux-clarity A5 도넛).
+ *    신호와 한데 모은다 — 새 기록 하나나 다시 잇기 하나가 둘을 함께 바꿔도 한 번만 받는다.
  *
  * @param sessionId 현재 선택 세션(falsy 면 no-op).
  * @param opts onAnomalies 콜백.
@@ -109,7 +111,7 @@ function sessionChangeKeyOf(
 export function useSessionLoad(sessionId: string | null | undefined, opts: UseSessionLoadOptions = {}): void {
   const { onAnomalies, refreshKey } = opts;
   const changeKey = useSSEStore((s) => sessionChangeKeyOf(s, sessionId));
-  const { tick, begin } = useLivePace(changeKey, sessionId ?? '');
+  const { tick, begin } = useLivePace(`${changeKey}|${String(refreshKey ?? '')}`, sessionId ?? '');
 
   useScreenEffect(() => {
     if (!sessionId) return;
@@ -119,12 +121,12 @@ export function useSessionLoad(sessionId: string | null | undefined, opts: UseSe
     void loadAnomalies(sessionId, controller.signal, onAnomalies).then(() => answered());
 
     return () => controller.abort();
-  }, [sessionId, begin, onAnomalies, refreshKey]);
+  }, [sessionId, begin, onAnomalies]);
 
   const seenTick = useRef(tick);
   useEffect(() => {
     if (!sessionId) return;
-    if (seenTick.current === tick) return; // 세션·턴 수가 바뀐 것은 위 effect 가 받는다
+    if (seenTick.current === tick) return; // 세션이 바뀐 것은 위 effect 가 받는다
     seenTick.current = tick;
     const controller = new AbortController();
     const answered = begin(controller.signal);
