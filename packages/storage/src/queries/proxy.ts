@@ -765,6 +765,14 @@ export function getMainThreadContextByTurn(db: Database, sessionId: string): Map
   return out;
 }
 
+/** 마지막으로 보낸 대화 본체 요청의 id. 제목 만들기나 하위 에이전트의 요청은 내 대화의 글이 아니다. */
+export function getLastMainRequestId(db: Database, sessionId: string): string | null {
+  const row = db.query<{ id: string }, [string]>(
+    `SELECT id FROM proxy_requests WHERE session_id = ? AND ${MAIN_THREAD_CONDITION} ORDER BY timestamp DESC LIMIT 1`,
+  ).get(sessionId);
+  return row?.id ?? null;
+}
+
 /**
  * 시각 ts 바로 앞(before) 또는 바로 뒤(after)의 대화 본체 요청 — 압축 전후 컨텍스트 측정용.
  *

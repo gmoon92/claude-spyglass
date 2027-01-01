@@ -160,6 +160,8 @@ export { getFileHistory } from './queries/find-history';
 export { getFoundOne } from './queries/find-one';
 export { getRepeats } from './queries/repeats';
 export { getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';
+export { getAskDid, getAskSteps, getTalkLengthBars, listAskCandidates, turnStartedAt } from './queries/talk-asks';
+export { getLastMainRequestId } from './queries/proxy';
 export { drainRecountQueue } from './queries/usage/recount-queue';
 export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';

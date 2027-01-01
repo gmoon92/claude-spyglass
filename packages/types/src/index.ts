@@ -143,6 +143,7 @@ export type { ToolCall, ToolCallsResponse } from './tool-calls';
 export { FIND_KINDS, type FileEdit, type FileHistoryResponse, type FindKind, type FindResponse, type FindRow, type FoundOne } from './find';
 export type { Repeat, RepeatedAsk, RepeatsResponse } from './repeats';
 export type { Talk, TalksResponse } from './talks';
+export type { AskDid, TalkAsk, TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStep, TalkStepsResponse } from './talk-asks';
 export type { NowAwayKind, NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting } from './now';
 // SSE 핑 간격(server)과 조용해진 연결을 버리는 규칙(web·tui) 공용(단일 출처)
 export { createSilenceCheck, SSE_PING_MS, SSE_SILENCE_MS, type SSELine } from './sse';
