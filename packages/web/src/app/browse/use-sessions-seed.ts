@@ -25,7 +25,7 @@ export interface SessionsSeedState {
   sessionsLoading: boolean;
   /** 이 기간의 목록을 서버에서 받았다 — 그 전에 보이는 목록은 지난 값이다. */
   sessionsFresh: boolean;
-  /** 조회 실패 — 직전 목록을 두고 실패만 표시한다(ops #15). */
+  /** 이 기간의 목록을 하나도 받지 못했다(ops #15). 이어 받기의 실패는 moreSessions 가 알린다. */
   sessionsLoadFailed: boolean;
   /** 이 기간에 아직 받지 않은 세션이 있으면 더 부르는 길. */
   moreSessions: MoreSessions | null;
@@ -44,7 +44,7 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
   // SSE 재연결 신호(ops #14) — 끊긴 동안 빠진 세션을 다시 읽는다.
   const sseResyncs = useSSEStore((s) => s.resyncs);
   // 좌측 세션 목록 초기/전환 로딩 — 초기값 true(마운트 직후 fetch 예정).
-  const [doneRange, setDoneRange] = useState<string | null>(null);
+  const [done, setDone] = useState<{ range: string; failed: boolean } | null>(null);
   const range = rangeKey(activeRange);
   const received = useSSEStore((s) => (s.sessionsRange === range ? s.sessions.length : 0));
   const hasList = received > 0;
@@ -73,13 +73,13 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
     const kept = readView(viewKey('sessions', range))?.value as typeof sessions | undefined;
     if (kept || sessionsRange !== null) setSessions(kept ?? [], range);
   }, [range, setSessions]);
-  const [sessionsLoadFailed, setSessionsLoadFailed] = useState(false);
   const [sessionsTotal] = useKept<number>(totalView(range));
 
   useScreenEffect(() => {
     let here = true;
     const name = rangeKey(activeRange);
-    setSessionsLoadFailed(false);
+    // 실패만 지우면 답이 올 때까지 0건으로 보인다 — 아직 읽지 않은 것으로 되돌린다.
+    setDone((d) => (d?.failed ? null : d));
 
     // 답이 오기 전에 떠나도 그 답은 받아 둔다(lib/latest-read). 화면마다 따로 읽는다 — 하나로 묶으면 기간이 다른 홈을 열 때 세션 화면의 읽기가 끊긴다.
     void latestRead(`sessions-${screen}`, `${name}#${sseResyncs}#${asked}#${attempt}#${missed}`, (signal) => fetchAllSessionsResult(rangeToParams(activeRange), asked, signal))
@@ -97,17 +97,18 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
         if (!here) return;
         const failed = r === null || r.failed;
         if (failed) clearSessionsRefetch(); // 다음 기록이 다시 알린다
-        setSessionsLoadFailed(failed);
-        setDoneRange(name);
+        setDone((d) => (d?.range === name && d.failed === failed ? d : { range: name, failed }));
       });
     return () => { here = false; };
     // sseResyncs: 재연결 뒤 다시 읽기(ops #14). 세션 목록은 프로젝트 필터와 무관(왼쪽은 모든 세션에서 고른다).
   }, [setSessions, clearSessionsRefetch, activeRange, sseResyncs, screen, asked, attempt, missed]);
 
+  const read = done?.range === range;
+  const failed = read && done.failed;
   return {
-    sessionsLoading: doneRange !== range && !hasList,
-    sessionsFresh: doneRange === range,
-    sessionsLoadFailed,
-    moreSessions: useMemo(() => more(received, sessionsTotal, sessionsLoadFailed), [more, received, sessionsTotal, sessionsLoadFailed]),
+    sessionsLoading: !read && !hasList,
+    sessionsFresh: read,
+    sessionsLoadFailed: failed && !hasList,
+    moreSessions: useMemo(() => more(received, sessionsTotal, failed), [more, received, sessionsTotal, failed]),
   };
 }

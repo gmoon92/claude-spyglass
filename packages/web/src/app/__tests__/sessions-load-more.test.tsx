@@ -26,6 +26,8 @@ let host: HTMLDivElement;
 let root: Root;
 let sessions: Row[];
 let down: boolean;
+/** 답을 늦출 때 넣는다. */
+let wait: Promise<void> | null;
 let lists: string[];
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -33,6 +35,7 @@ beforeEach(() => {
     .__setTestT((key, v) => `${key}${v ? `(${Object.entries(v).filter(([k]) => k !== 'count').map(([, x]) => String(x)).join('/')})` : ''}`);
   sessions = [...alpha, ...beta];
   down = false;
+  wait = null;
   lists = [];
   vi.stubGlobal('fetch', vi.fn(async (u: string) => {
     const url = new URL(u, 'http://x');
@@ -42,6 +45,7 @@ beforeEach(() => {
       return new Response(JSON.stringify({ success: true, data: url.pathname === '/api/projects' ? names : url.pathname.startsWith('/api/sessions/') ? {} : [] }));
     }
     lists.push(`${project ?? '*'} ${url.searchParams.get('limit')}`);
+    await wait;
     if (down) return new Response('', { status: 500 });
     const all = project ? sessions.filter((s) => s.project_name.startsWith(project)) : sessions;
     return new Response(JSON.stringify({ success: true, data: all.slice(0, Number(url.searchParams.get('limit'))), meta: { total: all.length } }));
@@ -91,6 +95,16 @@ const search = async (q: string): Promise<void> => {
   });
   await settle();
 };
+const retry = (): HTMLButtonElement | null => box().querySelector('.load-failed-retry');
+/** [다시 시도]를 누르고 답이 오기 전에 멈춘다. 돌려준 것을 부르면 답이 온다. */
+async function retryHeld(): Promise<() => Promise<void>> {
+  let answer!: () => void;
+  wait = new Promise((resolve) => { answer = resolve; });
+  down = false;
+  await act(async () => { retry()!.click(); });
+  await settle();
+  return async () => { answer(); await settle(); };
+}
 const until = async (done: () => boolean): Promise<void> => { for (let i = 0; i < 60 && !done(); i++) await toEnd(); };
 
 it('끝까지 내리면 모든 세션이 한 번씩 나오고, 머리와 바닥은 처음부터 모든 수를 적는다', async () => {
@@ -122,6 +136,18 @@ it('이어 받지 못하면 보던 목록을 두고 다시 부를 길을 남긴�
   await toEnd();
   expect(ids().length).toBeGreaterThan(500);
   expect(box().querySelector('.load-failed')).toBeNull();
+});
+
+it('처음부터 받지 못한 목록을 다시 부르는 동안 0건으로 보이지 않는다', async () => {
+  down = true;
+  await open();
+  expect(retry()).not.toBeNull();
+  const answer = await retryHeld();
+  expect(box().querySelector('.sk-session-row')).not.toBeNull();
+  expect(box().textContent).not.toContain('no-data');
+  expect([head(), foot()]).toEqual(['', '']);
+  await answer();
+  expect(head()).toContain('(1,203)');
 });
 
 it('새 세션이 오면 바로 다시 읽고 이어 받은 것은 남는다. 이어지는 것은 간격을 두고 한 번에 읽는다', async () => {
