@@ -137,7 +137,7 @@ export interface DocsOverview {
   summary: DocsHealthSummary;
   /** 이름이 바뀌었거나 지워진 문서의 이름으로 불린 호출. */
   ghost: GhostCall[];
-  /** 등록된 적 없는 이름으로 불린 호출 — 어디서 정의했는지 모른다. */
+  /** 등록된 적 없는 이름으로 불린 호출 — 어디서 정의했는지 모른다. 작업 복사본에만 있다가 지워진 이름도 여기다. */
   unregistered: GhostCall[];
   cleanup: CleanupCandidate[];
   /** 작업 복사본에만 있는 문서(이름순) — docs 에 없다. 수는 summary.copy_only. */
@@ -160,8 +160,8 @@ function hasDescription(d: string | null): boolean {
 const nameKey = (kind: string, name: string): string => docKey(kind === 'command' ? 'skill' : kind, name);
 
 /** 지워진 등록 행. */
-function listDeletedRows(db: Database): Array<{ id: number; type: string; name: string }> {
-  return db.query('SELECT id, type, name FROM meta_documents WHERE deleted_at IS NOT NULL ORDER BY id').all() as Array<{ id: number; type: string; name: string }>;
+function listDeletedRows(db: Database): Array<{ id: number; type: string; name: string; source: string; source_root: string | null }> {
+  return db.query('SELECT id, type, name, source, source_root FROM meta_documents WHERE deleted_at IS NOT NULL ORDER BY id').all() as ReturnType<typeof listDeletedRows>;
 }
 
 const projectOf = (root: string | null): string | null => (root ? basename(root) : null);
@@ -199,7 +199,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const deletedNames = new Set<string>();
   const pastIds = new Map<string, number[]>();
   for (const r of listDeletedRows(db)) {
-    deletedNames.add(nameKey(r.type, r.name));
+    if (!isWorkCopy(r)) deletedNames.add(nameKey(r.type, r.name)); // 워크트리에서만 시험한 이름은 등록이 지워진 것이 아니다
     const key = docKey(r.type, r.name);
     pastIds.set(key, [...(pastIds.get(key) ?? []), r.id]);
   }
