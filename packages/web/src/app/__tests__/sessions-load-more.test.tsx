@@ -14,6 +14,9 @@ import { useAppStore } from '../../stores/app-store';
 import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 import { useViewStore } from '../../stores/view-store';
 
+/** 줄을 1,200개까지 그려 한가할 때도 3초를 넘긴다. */
+vi.setConfig({ testTimeout: 30_000 });
+
 type Row = { id: string; project_name: string; started_at: number; last_activity_at: number; ended_at: number; first_human_prompt: { text: string } };
 const row = (i: number, project_name: string): Row => ({
   id: `s${i}`, project_name, started_at: 10_000 - i, last_activity_at: 10_000 - i, ended_at: 20_000, first_human_prompt: { text: `입력 ${i}` },
