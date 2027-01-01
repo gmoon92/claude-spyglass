@@ -47,11 +47,15 @@ import {
   getSessionSubagentRuns,
   getSessionToolStats,
   getTurnsBySession,
+  listSessionTurns,
+  getTurnPromptOrigins,
+  getReminderTexts,
   getTurnPayloads,
   fillTurnPayloads,
   getOrphanRowsBySession,
   type Request,
   type TurnItem,
+  type TurnRef,
   getModelMaxTokens,
 } from '@spyglass/storage';
 import { normalizeRequests, normalizeTurns, type NormalizedTurn } from '../domain/request-normalizer';
@@ -59,7 +63,7 @@ import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomal
 import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, takeList, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
-import { turnOriginMap } from '../domain/turn-origin';
+import { turnOrigin, turnOriginMap } from '../domain/turn-origin';
 import { changedTurns } from '../domain/turn-versions';
 import { keepNewReminderBlocks } from '@spyglass/types';
 
@@ -185,6 +189,12 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     //   ?reminders=new 면 세션 처음부터 본 블록을 뺀다 — 자르기(limit·since_turn) 전에 전체 턴 기준으로. 기본 응답은 그대로.
     const newRemindersOnly = url.searchParams.get('reminders') === 'new';
     const reduce = (all: NormalizedTurn[]): NormalizedTurn[] => (newRemindersOnly ? keepNewReminderBlocks(all) : all);
+    if (window.limit !== null || window.sinceTurn !== null) {
+      const list = listSessionTurns(db, sessionId);
+      const wanted = sliceTurns(list, window);
+      // 첫 턴까지 달라면 턴 번호 없는 행도 합쳐야 하니 아래에서 전체를 읽는다.
+      if (wanted.length < list.length) return recentTurnsResponse(db, url, sessionId, list, wanted, { includePayload, newRemindersOnly, meta: windowMeta(asked, window, list, wanted.length) });
+    }
     const rawTurns = getTurnsBySession(db, sessionId, { includePayload: false });
     const rawOrphans = getOrphanRowsBySession(db, sessionId);
 
@@ -283,6 +293,31 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   return helperFallthrough(_req, db, url, path, method);
 };
+
+/**
+ * 뒤쪽 턴 몇 개만 달라는 답 — 그 턴의 기록만 읽는다. 큰 세션을 다 읽고 자르면 처음 열 때 2초가 넘게 걸린다.
+ * 답은 전체를 읽고 자른 것과 같다. 세션 전체로 정하는 값(번호·수·앞에서 나온 리마인더)은 그 값만 따로 읽는다.
+ * @param list   세션의 모든 턴
+ * @param wanted list 에서 고른 턴(첫 턴은 들지 않는다)
+ */
+function recentTurnsResponse(
+  db: Database, url: URL, sessionId: string, list: TurnRef[], wanted: TurnRef[],
+  opts: { includePayload: boolean; newRemindersOnly: boolean; meta: Record<string, unknown> },
+): Response {
+  const raw = getTurnsBySession(db, sessionId, { includePayload: false, turns: wanted });
+  if (opts.includePayload) fillTurnPayloads(db, sessionId, raw);
+  let turns = normalizeTurns(raw, sessionId);
+  if (opts.newRemindersOnly && turns.length > 0) {
+    const first = Math.min(...wanted.map((t) => t.turn_index));
+    const earlier = getReminderTexts(db, sessionId, list.filter((t) => t.turn_index < first).map((t) => t.turn_id));
+    const seen = earlier.map((system_reminder) => ({ turn_index: 0, system_reminder }));
+    turns = keepNewReminderBlocks<{ turn_index: number; system_reminder?: string | null }>([...turns, ...seen]).slice(0, turns.length) as NormalizedTurn[];
+  }
+  const origins = new Map([...getTurnPromptOrigins(db, sessionId)].map(([id, prompt]) => [id, turnOrigin(prompt)]));
+  const data = enrichTurnsWithWindowMax(db, turns).map((t) => ({ ...t, origin: origins.get(t.turn_id) ?? 'unknown' }));
+  const auto_count = list.filter((t) => origins.get(t.turn_id) === 'auto').length;
+  return turnsResponse(db, url, data, { total: list.length, prologue_count: 0, auto_count, ...opts.meta });
+}
 
 /**
  * 턴 목록의 답. ?since_version 이 있으면 그 판 뒤에 바뀐 턴만 싣고 meta 에 version·partial·removed 를 더한다(domain/turn-versions.ts).

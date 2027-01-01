@@ -750,16 +750,17 @@ export function getLatestContextProxyForSession(
  *
  * 인덱스: idx_proxy_requests_session_turn_ts(session_id, turn_id, timestamp) — 세션 범위만 훑는다.
  *
+ * @param turnIds 있으면 이 턴들만 읽는다.
  * @returns turn_id → 그 턴의 마지막 본체 요청 컨텍스트
  */
-export function getMainThreadContextByTurn(db: Database, sessionId: string): Map<string, number> {
-  const rows = db.query<{ turn_id: string; ctx: number }, [string]>(
+export function getMainThreadContextByTurn(db: Database, sessionId: string, turnIds?: readonly string[]): Map<string, number> {
+  const rows = db.query<{ turn_id: string; ctx: number }, string[]>(
     `SELECT turn_id,
             COALESCE(tokens_input,0) + COALESCE(cache_read_tokens,0) + COALESCE(cache_creation_tokens,0) AS ctx
-       FROM proxy_requests
-      WHERE session_id = ? AND turn_id IS NOT NULL AND ${MAIN_THREAD_CONDITION}
-      ORDER BY timestamp ASC`,
-  ).all(sessionId);
+       FROM proxy_requests ${turnIds ? 'INDEXED BY idx_proxy_requests_session_turn_ts' : ''}
+      WHERE session_id = ?1 AND turn_id IS NOT NULL ${turnIds ? 'AND turn_id IN (SELECT value FROM json_each(?2))' : ''} AND ${MAIN_THREAD_CONDITION}
+      ORDER BY timestamp ASC, rowid DESC`,
+  ).all(...(turnIds ? [sessionId, JSON.stringify(turnIds)] : [sessionId]));
   const out = new Map<string, number>();
   for (const r of rows) out.set(r.turn_id, r.ctx); // 오름차순이라 마지막 값이 남는다
   return out;

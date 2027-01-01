@@ -126,7 +126,11 @@ export {
   type TurnToolCall,
   type TurnResponse,
   type TurnItem,
+  type TurnRef,
   // Turn 함수
+  listSessionTurns,
+  getTurnPromptOrigins,
+  getReminderTexts,
   getTurnsBySession,
   getTurnPayloads,
   fillTurnPayloads,

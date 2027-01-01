@@ -52,6 +52,23 @@ function screen() {
   };
 }
 
+/** 몇 턴만 달라고 한 답이 전체를 받아 자른 것과 같다 — 뒤에서 몇 턴(limit), 어느 번호 뒤(since_turn), 본문과 리마인더를 다 실은 답까지. */
+async function sameAsSliced(what: string): Promise<void> {
+  for (const form of ['payload=0&reminders=new', 'payload=0', 'reminders=new', '']) {
+    const ask = async (query: string): Promise<Answer> =>
+      (await apiRouter(new Request(`http://localhost/api/sessions/${S}/turns?${form}${query}`), db.instance)).json() as Promise<Answer>;
+    const whole = await ask('');
+    for (const n of [1, 2, 3]) {
+      const last = await ask(`&limit=${n}`);
+      expect([what, form, n, last.data]).toEqual([what, form, n, whole.data.slice(0, n)]);
+      expect(last.meta).toMatchObject(whole.meta);
+      const after = await ask(`&since_turn=${n}`);
+      expect([what, form, n, after.data]).toEqual([what, form, n, whole.data.filter((t) => t.turn_index > n)]);
+      expect(after.meta).toMatchObject(whole.meta);
+    }
+  }
+}
+
 const tokens = (n: number) => ({ tokens_input: n, tokens_output: n, tokens_total: n * 2 });
 const prompt = (turn: string, at: number, more = {}) => createRequest(db.instance, {
   id: `p-${turn}`, session_id: S, timestamp: T0 + at, type: 'prompt', turn_id: turn, model: MODEL, preview: `묻기 ${turn}`, ...tokens(1), ...more,
@@ -105,6 +122,16 @@ const STEPS: Array<[what: string, write: () => unknown]> = [
   ['없어진 턴이 다시 생긴다', () => prompt('t2', 100, { preview: '다시' })],
   ['하루 정리가 첫 턴을 가운데서 자른다', () => deleteOldData(db.instance, T0 + 14)],
   ['마지막 턴이 이어진다', () => tool('pre-b', 220, 'pre_tool')],
+  ['압축 뒤 컨텍스트가 줄어든다', () => proxy('x3c', 't3', 222, { cache_read_tokens: 10 })],
+  ['부탁 없이 시작한 턴', () => createRequest(db.instance, { id: 'n1', session_id: S, timestamp: T0 + 300, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', turn_id: 't4', ...tokens(3) })],
+  ['숨긴 행이 먼저인 턴 — 시작은 보이는 행부터다', () => {
+    for (const [id, at, event_type] of [['h-pre', 290, 'pre_tool'], ['h-done', 310, 'tool']] as const) createRequest(db.instance, { id, session_id: S, timestamp: T0 + at, type: 'tool_call', tool_name: 'Bash', event_type, turn_id: 't5', ...tokens(1) });
+  }],
+  ['출처를 모르는 옛 자동 턴', () => { prompt('t6', 400, { preview: '<task-notification>끝</task-notification>' }); sql("UPDATE requests SET prompt_origin = NULL WHERE id = 'p-t6'"); }],
+  ['같은 시각에 시작한 두 턴', () => {
+    prompt('t8', 500);
+    createRequest(db.instance, { id: 'r-t7', session_id: S, timestamp: T0 + 500, type: 'response', turn_id: 't7', ...tokens(1) });
+  }],
 ];
 
 describe('since_version — 합친 결과가 전체와 같다', () => {
@@ -117,6 +144,7 @@ describe('since_version — 합친 결과가 전체와 같다', () => {
       write();
       if (JSON.stringify((await read('')).data) === before) quiet.push(what); // 아무것도 바꾸지 않는 단계는 시험하는 것이 없다
       for (const s of screens) if ((i + 1) % s.every === 0) await s.look();
+      await sameAsSliced(what);
     }
     expect(quiet).toEqual([]);
   });
