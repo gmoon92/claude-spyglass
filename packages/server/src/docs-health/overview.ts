@@ -301,6 +301,7 @@ export interface RuleHitLike {
 
 /**
  * 규칙 기반 놓침 응답(range·rules·rule_hits·rule_summary)에 문서 건강 필드를 더한다. HR2 필드는 바꾸지 않는다.
+ * 작업 복사본에만 있는 문서는 열 수 없어 손볼 문서로 세지 않는다.
  * 문서 순서: 놓침 많은 규칙 문서 → 호출 많은 문서 → 이름. 한 단어 서명 규칙(broad)은 손볼 문서 수·순위에서 뺀다.
  */
 export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
@@ -321,7 +322,8 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
   // broad 규칙의 놓침은 순위·손볼 문서 수에 넣지 않는다(행에는 수가 그대로 남는다).
   const rankedMisses = (r: DocRuleResult | null): number => (r && !r.broad ? r.manual_turns : 0);
   docs.sort((a, b) => rankedMisses(b.rule) - rankedMisses(a.rule) || b.calls - a.calls || a.name.localeCompare(b.name));
-  const needsFix = [...hits.values()].filter((h) => h.manual_turns > 0 && h.broad !== true && h.auto_invocable !== false).length;
+  const copyOnly = new Set(overview.copy_only_docs.map((d) => docKey(d.kind, d.name)));
+  const needsFix = [...hits].filter(([key, h]) => h.manual_turns > 0 && h.broad !== true && h.auto_invocable !== false && !copyOnly.has(key)).length;
   return {
     ...ruleData,
     docs,

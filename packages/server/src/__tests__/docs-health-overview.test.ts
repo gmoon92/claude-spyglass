@@ -273,6 +273,13 @@ describe('mergeDocsHealth — 규칙 기반 놓침(HR2) 응답에 추가만 한�
     expect(merged.docs.find((d) => d.name === 'old-report')!.rule).toMatchObject({ manual_turns: 99, broad: true });
   });
 
+  it('작업 복사본에만 있는 문서의 놓침은 손볼 문서로 세지 않는다 — 열 수 있는 문서가 없다', () => {
+    const hits = ['push', 'draft'].map((doc) => ({ ...ruleData.rule_hits[0]!, doc }));
+    const merged = mergeDocsHealth({ ...ruleData, rule_hits: hits }, { ...overview, copy_only_docs: [{ kind: 'skill', name: 'draft' }] });
+    expect(merged.summary.needs_fix).toBe(1);
+    expect(merged.rule_hits).toBe(hits);
+  });
+
   it('규칙 결과가 없으면(HR2 전 서버·규칙 없음) needs_fix 0, rule 은 모두 null', () => {
     const merged = mergeDocsHealth({}, overview);
     expect(merged.summary.needs_fix).toBe(0);

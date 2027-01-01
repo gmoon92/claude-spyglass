@@ -26,6 +26,7 @@ import {
   docPathOf,
   type DocHealthRow,
   deriveDocsHealthState,
+  missedRuleHits,
   distinctRules,
   rateRatio,
   type DocRate,
@@ -249,7 +250,7 @@ function FixSection({ data, onOpenDoc }: { data: DocsHealth; onOpenDoc: (doc: Op
     const docs = ov?.docs ?? [];
     return (docs.find((d) => d.name === h.doc && d.kind === h.kind) ?? docs.find((d) => d.name === h.doc))?.id ?? null;
   };
-  const missed = data.rule_hits.filter((h) => h.manual_turns > 0).sort((a, b) => b.manual_turns - a.manual_turns || a.doc.localeCompare(b.doc));
+  const missed = missedRuleHits(data).sort((a, b) => b.manual_turns - a.manual_turns || a.doc.localeCompare(b.doc));
   const fix = missed.filter((h) => !h.broad && h.auto_invocable);
   const broad = missed.filter((h) => h.broad);
   const ghost = ov?.ghost ?? [];

@@ -132,6 +132,15 @@ describe('자동 호출 대상 아님(K2)', () => {
     expect(groupDocs(h, 'broad')).toEqual(['gchat']);
   });
 
+  it('작업 복사본에만 있는 문서는 손볼 목록에 없다 — 눌러도 열 문서가 없다', () => {
+    const raw = mergedData();
+    const hit = (raw.rule_hits as Hit[]).find((x) => x.doc === 'push')!;
+    raw.rule_hits = [hit, { ...hit, doc: 'draft' }, { ...hit, doc: 'wide-draft', broad: true }];
+    raw.copy_only_docs = [{ kind: 'skill', name: 'draft' }, { kind: 'skill', name: 'wide-draft' }];
+    const h = html(raw);
+    expect(h).toContain('push');
+    expect(h).not.toContain('draft');
+  });
   it('개요가 있으면 서버 needs_fix 를 쓰고, 행 목록도 같은 기준이라 손볼 행이 없다', () => {
     const raw = manualOnly(mergedData());
     raw.summary = { ...(raw.summary as object), needs_fix: 0 };

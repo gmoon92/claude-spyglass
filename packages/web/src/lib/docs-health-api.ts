@@ -490,10 +490,16 @@ export interface DocsHealthViewState {
   noData: boolean;
 }
 
+/** 놓침이 있는 규칙 결과. 작업 복사본에만 있는 문서는 열 수 없어 뺀다. */
+export function missedRuleHits(d: DocsHealth): RuleHit[] {
+  const copyOnly = new Set((d.overview?.copy_only_docs ?? []).map((c) => `${c.kind}:${c.name}`));
+  return d.rule_hits.filter((h) => h.manual_turns > 0 && !copyOnly.has(`${h.kind}:${h.doc}`));
+}
+
 export function deriveDocsHealthState(d: DocsHealth): DocsHealthViewState {
   const ov = d.overview;
   const noRules = d.rules.length === 0;
-  const missing = d.rule_hits.filter((h) => h.manual_turns > 0);
+  const missing = missedRuleHits(d);
   const needsFix = ov?.summary.needs_fix ?? missing.filter((h) => !h.broad && h.auto_invocable).length;
   const docCount = ov ? Math.max(ov.summary.docs, ov.docs.length) : 0;
   return {
