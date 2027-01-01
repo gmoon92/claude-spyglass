@@ -21,7 +21,7 @@
 
 import { deleteProjectAlias, listProjectAliases, upsertProjectAlias } from '@spyglass/storage';
 import type { Database } from 'bun:sqlite';
-import { jsonResponse } from './_shared';
+import { jsonResponse, pathPart } from './_shared';
 
 const ALIASES_PATH = '/api/projects/aliases';
 const ALIAS_ITEM_PREFIX = `${ALIASES_PATH}/`;
@@ -60,7 +60,7 @@ export async function projectAliasesRouter(req: Request, db: Database): Promise<
   }
 
   if (path.startsWith(ALIAS_ITEM_PREFIX) && method === 'DELETE') {
-    const alias = decodeURIComponent(path.slice(ALIAS_ITEM_PREFIX.length));
+    const alias = pathPart(path.slice(ALIAS_ITEM_PREFIX.length));
     if (!deleteProjectAlias(db, alias)) {
       return jsonResponse({ success: false, error: 'Alias not found' }, 404);
     }

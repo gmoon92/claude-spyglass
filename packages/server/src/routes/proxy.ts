@@ -19,7 +19,7 @@ import {
   getRecentProxyRequests,
   reconstructProxyPayloadText,
 } from '@spyglass/storage';
-import { jsonResponse, limitMeta, parseListLimit, takeList, type RouteHandler } from './_shared';
+import { jsonResponse, limitMeta, parseListLimit, pathPart, takeList, type RouteHandler } from './_shared';
 
 export const proxyRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/proxy-requests — HTTP 레벨 메트릭 (프록시 수집)
@@ -50,7 +50,7 @@ export const proxyRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/proxy-requests/:id/messages — payload(zstd) 디코드 후 user messages + system_hash 반환
   // T-09 LLM Input 탭이 의존. 본문(system content)은 미동봉 — 클라이언트가 system_hash로 별도 lazy-fetch.
   if (path.match(/^\/api\/proxy-requests\/[^\/]+\/messages$/) && method === 'GET') {
-    const id = path.split('/')[3];
+    const id = pathPart(path.split('/')[3]);
     const row = getProxyRequestById(db, id);
     if (!row) return jsonResponse({ success: false, error: 'proxy request not found' }, 404);
 

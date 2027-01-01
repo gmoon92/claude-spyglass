@@ -28,7 +28,7 @@ import {
   listSessionIdsForSummary,
 } from '@spyglass/storage';
 import { summarizeSessionAnomalies } from '../domain/anomaly-enricher';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { jsonResponse, pathPart, type RouteHandler } from './_shared';
 
 /** 목록형에서 마찰 이벤트를 세션마다 읽는 상한 — 요약 목적이라 작게 잡는다. */
 const LIST_FRICTION_LIMIT = 2000;
@@ -86,7 +86,7 @@ export const sessionSummaryRouter: RouteHandler = (_req, db, url, path, method) 
   // GET /api/sessions/:id/summary
   const m = path.match(/^\/api\/sessions\/([^/]+)\/summary$/);
   if (m) {
-    const id = decodeURIComponent(m[1]);
+    const id = pathPart(m[1]);
     const data = buildSummary(db, id);
     if (!data) {
       // 원본이 정리된 세션은 남은 합계를 함께 준다 — 화면이 빈 상세 대신 까닭과 남은 것을 보인다.

@@ -165,6 +165,15 @@ export type RouteHandler = (
   method: string,
 ) => Response | null;
 
+/** 주소의 한 칸에 적힌 이름이나 id 를 푼다. 풀 수 없는 % 글자면 적힌 그대로 — 예외를 던지면 500 이 된다. */
+export function pathPart(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 // =============================================================================
 // 목록 limit 상한
 // =============================================================================

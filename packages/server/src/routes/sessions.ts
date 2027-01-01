@@ -60,7 +60,7 @@ import {
 } from '@spyglass/storage';
 import { normalizeRequests, normalizeTurns, type NormalizedTurn } from '../domain/request-normalizer';
 import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomaly-enricher';
-import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, takeList, type RouteHandler } from './_shared';
+import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, pathPart, takeList, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
 import { turnOrigin, turnOriginMap } from '../domain/turn-origin';
@@ -154,7 +154,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/sessions/:id/requests — ADR-001 (log-view-unification): 응답 직전 정규화
   // anomaly-bloated-sys ADR-003: bloated_sys / agent_spike 필드 부여 (서버 단일 SSoT)
   if (path.match(/^\/api\/sessions\/[^\/]+\/requests$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     const page = parseListLimit(url);
     if (page instanceof Response) return page;
     const { rows, meta } = takeList(page, (n) => getRequestsBySession(db, sessionId, n));
@@ -164,7 +164,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/sessions/:id/stats
   if (path.match(/^\/api\/sessions\/[^\/]+\/stats$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     const stats = getRequestStatsBySession(db, sessionId);
     return jsonResponse({ success: true, data: stats });
   }
@@ -174,7 +174,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   //  - prompt 0건이면 orphan들로 implicit turn(T1)을 합성
   //  - prompt 있으면 orphan을 첫 turn의 tool_calls/responses에 합쳐 normalizeTurns에 넘김
   if (path.match(/^\/api\/sessions\/[^\/]+\/turns$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     // turns-payload-lazy-load: ?payload=0 면 payload BLOB 을 빼고 빠르게 반환(세션 전환 즉시 렌더).
     //   클라이언트는 초기 fast(payload=0) → 직후 background full(기본) prefetch 로 payload 를 채운다.
     //   기본값(파라미터 없음)은 payload 포함 — 대신 최근 TURNS_WITH_PAYLOAD_MAX 턴까지만 준다.
@@ -226,8 +226,8 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   //   순서 무관(서로 다른 경로).
   const turnPayloadsMatch = path.match(/^\/api\/sessions\/([^/]+)\/turns\/([^/]+)\/payloads$/);
   if (turnPayloadsMatch && method === 'GET') {
-    const sessionId = decodeURIComponent(turnPayloadsMatch[1]);
-    const turnId = decodeURIComponent(turnPayloadsMatch[2]);
+    const sessionId = pathPart(turnPayloadsMatch[1]);
+    const turnId = pathPart(turnPayloadsMatch[2]);
     const data = getTurnPayloads(db, sessionId, turnId);
     return jsonResponse({ success: true, data, meta: { total: data.length } });
   }
@@ -235,7 +235,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/sessions/:id/tool-stats
   const toolStatsMatch = path.match(/^\/api\/sessions\/([^/]+)\/tool-stats$/);
   if (toolStatsMatch && method === 'GET') {
-    const sessionId = decodeURIComponent(toolStatsMatch[1]);
+    const sessionId = pathPart(toolStatsMatch[1]);
     const rows = getSessionToolStats(db, sessionId);
     // data-honesty-ui: confidence 카운트 → has_low_confidence boolean 파생
     const data = rows.map((r) => ({
@@ -249,7 +249,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // 없는 세션은 404 로 "실행 없음(빈 배열)" 과 구분한다.
   const subagentUsageMatch = path.match(/^\/api\/sessions\/([^/]+)\/subagent-usage$/);
   if (subagentUsageMatch && method === 'GET') {
-    const sessionId = decodeURIComponent(subagentUsageMatch[1]);
+    const sessionId = pathPart(subagentUsageMatch[1]);
     if (!getSessionById(db, sessionId)) {
       return jsonResponse({ success: false, error: 'Session not found' }, 404);
     }
@@ -264,7 +264,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/sessions/:id/events — events 라우터에서도 매칭되지만 ordering으로 여기서 먼저
   if (path.match(/^\/api\/sessions\/[^\/]+\/events$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     const page = parseListLimit(url, 100, EVENTS_MAX_LIMIT);
     if (page instanceof Response) return page;
     const { rows, meta } = takeList(page, (n) => getEventsBySession(db, sessionId, n));
@@ -278,7 +278,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // 게이지 표시용 메타(context_tokens, window_max, pct, threshold_*)를 함께 노출.
   // turn_count는 클라이언트 UI 가이드 힌트(예: 20턴+ → /clear 권장)용 보조 메타.
   if (path.startsWith('/api/sessions/') && method === 'GET') {
-    const id = path.replace('/api/sessions/', '');
+    const id = pathPart(path.replace('/api/sessions/', ''));
     const session = getSessionById(db, id);
     if (!session) {
       return jsonResponse({ success: false, error: 'Session not found' }, 404);
@@ -529,7 +529,7 @@ function buildImplicitTurnFromOrphans(
 const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/projects/:name/sessions
   if (path.match(/^\/api\/projects\/[^\/]+\/sessions$/) && method === 'GET') {
-    const projectName = path.split('/')[3];
+    const projectName = pathPart(path.split('/')[3]);
     const page = parseListLimit(url);
     if (page instanceof Response) return page;
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
@@ -548,7 +548,7 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/projects/:name/tool-stats (ADR-004 meta-docs-tool-stats) — /api/tool-stats?project= 의 별칭(옛 화면 호환).
   const projectToolStatsMatch = path.match(/^\/api\/projects\/([^/]+)\/tool-stats$/);
   if (projectToolStatsMatch && method === 'GET') {
-    return toolStatsResponse(db, url, decodeURIComponent(projectToolStatsMatch[1]));
+    return toolStatsResponse(db, url, pathPart(projectToolStatsMatch[1]));
   }
 
   return null;

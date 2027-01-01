@@ -18,7 +18,7 @@ import {
   getEventStats,
   getRecentEvents,
 } from '@spyglass/storage';
-import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, takeList, type RouteHandler } from './_shared';
+import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, pathPart, takeList, type RouteHandler } from './_shared';
 
 export const eventsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/events
@@ -31,7 +31,7 @@ export const eventsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/events/by-type/:type
   if (path.match(/^\/api\/events\/by-type\/[^\/]+$/) && method === 'GET') {
-    const eventType = path.split('/')[4];
+    const eventType = pathPart(path.split('/')[4]);
     const page = parseListLimit(url, 100, EVENTS_MAX_LIMIT);
     if (page instanceof Response) return page;
     const { rows, meta } = takeList(page, (n) => getEventsByType(db, eventType, n));
