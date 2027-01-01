@@ -6,7 +6,7 @@
  *    막대는 이 화면을 연 뒤 SSE 로 들어온 라이브 행(예전 30분 타임라인과 같은 출처 — 분 단위 서버 조회가 없다).
  *  - 「토큰」 오늘(H14·H15): 입력 · 출력 · 캐시 쓰기 · 캐시 읽기 · 합계 · 캐시 적중률. 원 토큰·캐시 적중률이 보이는
  *    곳은 여기와 접힘 요약 줄뿐(D3).
- *  - 「토큰 많이 쓴 요청」 기간 단추를 따른다(B1·H17 3건): 토큰 · 도구 · 세션 제목, 누르면 그 세션을 연다.
+ *  - 「토큰 많이 쓴 요청」 기간 단추를 따른다(B1·H17 3건): 토큰 · 도구 · 세션 제목, 누르면 그 요청이 든 턴을 연다.
  *  - 칸 머리에 제 기간. 숫자가 없으면 '기록 없음', 첫 응답 전에는 '…'.
  *
  * 의존성: app/browse/use-home-data(모양), components/TimelineMeta(formatP95·formatErrorRate),
@@ -56,7 +56,8 @@ export interface HomeDetailProps {
   sessions: ReadonlyArray<UsageSessionLike>;
   /** 세션 목록을 아직 받는 중(제목 자리만 둔다). */
   titlesLoading?: boolean;
-  onOpenSession: (sessionId: string) => void;
+  /** turnId 가 null 이면 세션만 연다. */
+  onOpenRequest: (sessionId: string, turnId: string | null) => void;
   /** 막대 기준 시각 — 테스트 고정용. */
   now?: number;
 }
@@ -77,7 +78,7 @@ function Kv({ rows }: { rows: Row[] }): ReactElement {
 }
 
 export function HomeDetail({
-  recent, todayTokens, todayCache, topRequests, liveTimestamps, periodLabel, topRequestsAsOf, sessions, titlesLoading = false, onOpenSession, now = Date.now(),
+  recent, todayTokens, todayCache, topRequests, liveTimestamps, periodLabel, topRequestsAsOf, sessions, titlesLoading = false, onOpenRequest, now = Date.now(),
 }: HomeDetailProps): ReactElement {
   const { t } = useTranslation();
   const pa = usePrivacyAlias();
@@ -145,7 +146,7 @@ export function HomeDetail({
                 const title = titleOf(row, auto) ?? r.sessionId.slice(0, 8);
                 return (
                   <li key={r.id} {...copyTarget({ id: r.id }, pa.masked)}>
-                    <button type="button" data-top-request={r.id} onClick={() => onOpenSession(r.sessionId)}>
+                    <button type="button" data-top-request={r.id} onClick={() => onOpenRequest(r.sessionId, r.turnId)}>
                       <b className="data-num">{fmtToken(r.tokens)}</b>
                       <span className="home-top-req-tool">{r.toolName ?? r.type ?? '—'}</span>
                       {/* 가리기(4.17 E5) — 세션 제목은 '세션 n'. */}

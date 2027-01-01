@@ -110,6 +110,13 @@ export function HomeLayout(): ReactElement {
     },
     [setTurnFocus, openSession],
   );
+  const openRequestTurn = useCallback(
+    (id: string, turnId: string | null) => {
+      if (turnId) setTurnFocus({ turnId });
+      openSession(id);
+    },
+    [setTurnFocus, openSession],
+  );
 
   // 홈 '자세히'(5.0.0 홈 v4 H-5) — 요청(최근 30분)·토큰(오늘)·토큰 많이 쓴 요청은 2차 자리 아래로 접는다.
   //   기본은 접힘, 펼친 상태는 기억한다. 세션 상세의 차트 접기(spyglass.chart-collapsed)와는 따로 둔다.
@@ -212,7 +219,7 @@ export function HomeLayout(): ReactElement {
             topRequestsAsOf={<AsOf view={topRequests.view} />}
             sessions={titleSessions}
             titlesLoading={sessionsLoading}
-            onOpenSession={openSession}
+            onOpenRequest={openRequestTurn}
           />
         </div>
       </div>

@@ -50,6 +50,8 @@ export interface TodayTokens {
 export interface TopRequest {
   id: string;
   sessionId: string;
+  /** 그 요청이 든 턴 — 모르면 null(세션만 연다). */
+  turnId: string | null;
   tokens: number;
   /** 도구 이름 — 도구 호출이 아니면 null(호출처가 유형으로). */
   toolName: string | null;
@@ -101,6 +103,7 @@ export function toTopRequests(raw: unknown): TopRequest[] | null {
     .map((r) => ({
       id: r.id as string,
       sessionId: r.session_id as string,
+      turnId: typeof r.turn_id === 'string' && r.turn_id ? r.turn_id : null,
       tokens: num(r.tokens_total),
       toolName: typeof r.tool_name === 'string' && r.tool_name ? r.tool_name : null,
       type: typeof r.type === 'string' ? r.type : null,

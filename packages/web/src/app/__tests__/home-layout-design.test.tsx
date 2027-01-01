@@ -40,7 +40,10 @@ function respond(url: string): unknown {
   }
   if (url.startsWith('/api/stats/cache')) return { hitRate: 0.9, cacheReadTokens: 24_400_000, cacheCreationTokens: 1_900_000 };
   if (url.startsWith('/api/requests/top')) {
-    return [{ id: 'r1', session_id: 'sess-aaaa1111', tokens_total: 20_600, tool_name: 'Write', type: 'tool_call' }];
+    return [
+      { id: 'r1', session_id: 'sess-aaaa1111', turn_id: 'sess-aaaa1111-T3', tokens_total: 20_600, tool_name: 'Write', type: 'tool_call' },
+      { id: 'r2', session_id: 'sess-bbbb2222', turn_id: null, tokens_total: 10_300, tool_name: 'Read', type: 'tool_call' },
+    ];
   }
   return [];
 }
@@ -151,5 +154,15 @@ describe('홈 — 시안 배치(4b-3)', () => {
     // 누르면 그 세션을 연다.
     await act(async () => { (top.querySelector('[data-top-request="r1"]') as HTMLButtonElement).click(); });
     expect(useAppStore.getState().selectedSession).toBe('sess-aaaa1111');
+  });
+
+  it('토큰 많이 쓴 요청을 누르면 그 요청이 든 턴을 고르라고 넘긴다 — 턴을 모르면 세션만 연다', async () => {
+    useAppStore.setState({ turnFocus: null });
+    await mount();
+    await act(async () => { $('[data-top-request="r1"]')!.click(); });
+    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'sess-aaaa1111', rightView: 'detail', turnFocus: { turnId: 'sess-aaaa1111-T3' } });
+    useAppStore.setState({ turnFocus: null });
+    await act(async () => { $('[data-top-request="r2"]')!.click(); });
+    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'sess-bbbb2222', rightView: 'detail', turnFocus: null });
   });
 });
