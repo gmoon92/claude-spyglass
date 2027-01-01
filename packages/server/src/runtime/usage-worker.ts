@@ -9,10 +9,14 @@
  * 걸음마다 짧은 트랜잭션 하나다 — 메인 스레드의 저장이 쓰기 잠금을 기다리는 시간이 한 걸음을 넘지 않는다.
  */
 import type { Database } from 'bun:sqlite';
+import { retryLockedFindTexts } from '@spyglass/storage';
 import { openWritable } from './cleanup-ops';
 import { usageStep } from './usage-sync';
 
 declare const self: Worker;
+
+/** 열쇠가 없어 담지 못한 글을 다시 볼 간격. */
+const RETRY_LOCKED_MS = 10 * 60_000;
 
 let db: Database | null = null;
 const failing = new Set<string>();
@@ -28,12 +32,22 @@ function run(): void {
   setTimeout(run, wait);
 }
 
+function retryLocked(): void {
+  try {
+    retryLockedFindTexts(db!);
+  } catch (err) {
+    console.warn('[Server] retry of locked texts failed — will retry:', err);
+  }
+}
+
 self.onmessage = (event: MessageEvent<{ dbPath: string } | { type: 'close' }>) => {
   if ('type' in event.data) {
     db?.close();
     process.exit(0); // Worker 안의 process.exit 는 이 Worker 만 끝낸다
   }
   db = openWritable(event.data.dbPath);
+  retryLocked();
+  setInterval(retryLocked, RETRY_LOCKED_MS);
   run();
 };
 

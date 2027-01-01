@@ -3,17 +3,19 @@
  *
  * 새 행은 098 의 트리거가 적은 표시(recount_queue)를 비우며 담고, 그 앞의 행은 최신부터 조금씩 채운다. 둘 다 같은 함수로 담으므로
  * 몇 번을 다시 담아도 값이 같다. 지우기는 트리거가 원본과 함께 한다.
- * 호출 흐름: server runtime/usage-sync.ts(쓰기 Worker) → drainRecountQueue([FIND_RECOUNT])·backfillFindTexts
+ * 호출 흐름: server runtime/usage-sync.ts(쓰기 Worker) → drainRecountQueue([FIND_RECOUNT])·backfillFindTexts / usage-worker.ts → retryLockedFindTexts
  */
 import type { Database } from 'bun:sqlite';
 import type { FindKind } from '@spyglass/types';
 import { decodeText, encodeText } from '../payload-codec';
-import { getActiveKey, shouldEncrypt } from '../runtime/encryption';
+import { getActiveKey, rereadKey, shouldEncrypt } from '../runtime/encryption';
 import { getMetadata, setMetadata } from './metadata';
 import type { RecountKind } from './usage/recount-queue';
 
 /** 이 시각부터의 글은 모두 표에 있다. 0 이면 전체, 값이 없으면 아직 채우지 않았다. */
 export const FIND_TEXTS_COVERED_KEY = 'find_texts_covered_from';
+/** 열쇠가 없어 담지 못한 행의 표시(recount_queue.kind). */
+const LOCKED = 'find-locked';
 /** 답은 앞부분만 담는다. 미리보기(requests.preview)의 상한과 같다. */
 const PREVIEW_MAX = 2_000;
 
@@ -32,8 +34,20 @@ type Answers = Record<string, unknown>;
 
 interface Found { kind: FindKind; texts: string[]; /** 암호로 담을 글인가. */ sealed: boolean }
 
+const isSealed = (algo: string | null): boolean => algo?.includes('aes') ?? false;
 /** 원본이 암호였으면 설정을 끈 뒤에 담아도 암호다. */
-const mustSeal = (algo: string | null): boolean => (algo?.includes('aes') ?? false) || shouldEncrypt();
+const mustSeal = (algo: string | null): boolean => isSealed(algo) || shouldEncrypt();
+
+/** 지금 열쇠로 풀 수 없는 글. 열쇠가 돌아오면 풀릴 수 있다. */
+class LockedText extends Error {}
+
+function open(text: string | null, algo: string | null, key: Buffer | null): string | null {
+  try {
+    return decodeText(text, algo, key);
+  } catch (err) {
+    throw isSealed(algo) ? new LockedText() : err;
+  }
+}
 
 /** 물음마다 「물음 → 고른 답」. 답을 모르면 물음만 둔다. */
 function decisionsOf(payload: Payload | null): string[] {
@@ -59,7 +73,7 @@ function textsOf(row: SourceRow, readPayload: () => { value: Payload | null; sea
     const path = value?.tool_input?.notebook_path;
     return { kind: 'file', texts: typeof path === 'string' ? [path] : [], sealed };
   }
-  const preview = decodeText(row.preview, row.preview_algo, key) ?? '';
+  const preview = open(row.preview, row.preview_algo, key) ?? '';
   const sealed = mustSeal(row.preview_algo);
   if (row.type === 'response') return { kind: 'answer', texts: [preview.slice(0, PREVIEW_MAX)], sealed };
   if (preview.length < PREVIEW_MAX) return { kind: 'mine', texts: [preview], sealed };
@@ -83,16 +97,19 @@ function putFindTexts(db: Database, ids: string[]): void {
       if (db.query('SELECT 1 FROM requests WHERE id = ?').get(id)) remove.run(id);
       continue;
     }
-    remove.run(id);
     let found: Found;
     try {
       found = textsOf(row, () => {
         const p = payload.get(id) as { payload: string; payload_algo: string | null } | null;
-        return { value: p && JSON.parse(decodeText(p.payload, p.payload_algo, key) ?? 'null') as Payload | null, sealed: mustSeal(p?.payload_algo ?? null) };
+        return { value: p && JSON.parse(open(p.payload, p.payload_algo, key) ?? 'null') as Payload | null, sealed: mustSeal(p?.payload_algo ?? null) };
       }, key);
-    } catch {
-      continue; // 키가 없거나 깨진 본문 — 이 행 때문에 뒤의 행이 막히지 않게 건너뛴다
+    } catch (err) {
+      // 이 행 때문에 뒤의 행이 막히지 않게 건너뛴다. 열쇠가 없어서면 앞서 담은 글을 두고 표시를 남긴다.
+      if (err instanceof LockedText) db.query("INSERT OR IGNORE INTO recount_queue (kind, session_id, item) VALUES (?, '', ?)").run(LOCKED, id);
+      else remove.run(id);
+      continue;
     }
+    remove.run(id);
     const secret = found.sealed ? key : null;
     found.texts.forEach((raw, part) => {
       const text = raw.normalize('NFC'); // 맥의 파일 이름처럼 자모가 나뉜 글도 친 낱말로 찾게 한다
@@ -111,6 +128,25 @@ export const FIND_RECOUNT: RecountKind = {
     return rows;
   },
 };
+
+/** 담지 못한 행에 써 본 열쇠. */
+let tried: Buffer | null | undefined;
+
+/**
+ * 열쇠가 없어 담지 못한 행을 다시 담게 표시한다. 열쇠를 새로 읽어 보고, 써 본 열쇠와 같으면 아무것도 하지 않는다 —
+ * 끝내 풀리지 않는 행이 있어도 프로세스마다 열쇠 하나에 한 번만 푼다.
+ */
+export function retryLockedFindTexts(db: Database): void {
+  if (!db.query('SELECT 1 FROM recount_queue WHERE kind = ? LIMIT 1').get(LOCKED)) return;
+  rereadKey();
+  const key = getActiveKey();
+  if (tried !== undefined && (key === null || tried === null ? key === tried : key.equals(tried))) return;
+  db.transaction(() => {
+    db.query("INSERT OR IGNORE INTO recount_queue (kind, session_id, item) SELECT 'find', session_id, item FROM recount_queue WHERE kind = ?").run(LOCKED);
+    db.query('DELETE FROM recount_queue WHERE kind = ?').run(LOCKED);
+  }).immediate();
+  tried = key;
+}
 
 /** 채우지 않은 행 가운데 가장 최신 것부터 requests 행 stepRows 개만큼을 담는다. 다 채웠으면 true. */
 export function backfillFindTexts(db: Database, stepRows = 200): boolean {

@@ -9,7 +9,7 @@ import { runMigrations } from '../migrator';
 import { decodeText } from '../payload-codec';
 import { findTexts } from '../queries/find';
 import { getFileHistory } from '../queries/find-history';
-import { backfillFindTexts, FIND_RECOUNT, FIND_TEXTS_COVERED_KEY } from '../queries/find-texts';
+import { backfillFindTexts, FIND_RECOUNT, FIND_TEXTS_COVERED_KEY, retryLockedFindTexts } from '../queries/find-texts';
 import { getMetadata } from '../queries/metadata';
 import { createRequest, updateRequest, type CreateRequestParams } from '../queries/request/write';
 import { deleteOldData } from '../queries/session/retention';
@@ -146,6 +146,16 @@ describe('지우기', () => {
     expect(rows()).toEqual([['mine', '둘']]);
   });
 
+  it('보관 파일로 옮긴 글만 남은 세션을 지워도 그 글이 함께 지워진다', () => {
+    say('moved', '옮김');
+    drain();
+    insertArchiveIndexRows(db, [{ src_table: 'requests', row_id: 'moved', session_id: 's1', timestamp: 100, type: 'prompt', archive_file: 'f' }]);
+    db.run("DELETE FROM requests WHERE id = 'moved'");
+    expect(rows('text')).toEqual([['옮김']]);
+    deleteSession(db, 's1');
+    expect(rows()).toEqual([]);
+  });
+
   it('기한이 지난 글은 정리 때 지워진다. 보관 파일로 옮긴 행의 글은 그때까지 남는다', () => {
     say('moved', '옮김', { timestamp: 100 });
     say('old', '지난 것', { timestamp: 150 });
@@ -234,5 +244,54 @@ describe('암호 저장', () => {
     expect(rows('text').at(-1)).toEqual(['/work/a.ts']); // 원본(tool_detail)이 평문인 경로는 그대로다
     expect(findTexts(db, { q: 'ipynb', limit: 10 }).rows).toMatchObject([{ id: 'n2', path: '/work/비밀.ipynb' }]);
     expect(getFileHistory(db, '/work/비밀.ipynb').rows).toMatchObject([{ edits: 2 }]);
+  });
+
+  describe('열쇠가 없을 때', () => {
+    const swap = (value: string): void => {
+      process.env.SPYGLASS_ENCRYPTION_KEY = value;
+      resetEncryptionRuntime();
+    };
+
+    it('풀지 못한 글은 표시를 남겨, 열쇠가 돌아오면 담는다. 그 앞에 담은 글은 그대로다', () => {
+      const right = process.env.SPYGLASS_ENCRYPTION_KEY!;
+      say('a', '비밀 말');
+      drain();
+      answer('b', '비밀 답', { timestamp: 101 });
+      db.run("UPDATE requests SET turn_id = 't9' WHERE id = 'a'");
+      swap(generateKey().toString('base64'));
+      drain();
+      expect(rows('request_id')).toEqual([['a']]);
+      expect(marks()).toBe(0);
+      process.env.SPYGLASS_ENCRYPTION_KEY = right; // 도는 중에 돌아왔다 — 들고 있는 열쇠는 아직 틀린 것이다
+      retryLockedFindTexts(db);
+      drain();
+      expect(opened()).toEqual(['비밀 말', '비밀 답']);
+      expect(rows('turn_id')).toEqual([['t9'], ['t1']]);
+    });
+
+    it('지난 기록을 채우다 풀지 못한 글도 같다', () => {
+      const right = process.env.SPYGLASS_ENCRYPTION_KEY!;
+      seal();
+      forget();
+      swap(generateKey().toString('base64'));
+      fill();
+      expect(rows()).toEqual([]);
+      swap(right);
+      retryLockedFindTexts(db);
+      drain();
+      expect(opened()).toEqual(['비밀 말', '비밀 답', '색은?', '크기는?']);
+    });
+
+    it('같은 열쇠로는 다시 하지 않는다', () => {
+      say('a', '비밀 말');
+      swap(generateKey().toString('base64'));
+      drain();
+      retryLockedFindTexts(db);
+      drain();
+      const before = db.query('SELECT total_changes() AS n').get();
+      retryLockedFindTexts(db);
+      expect(marks()).toBe(0);
+      expect(db.query('SELECT total_changes() AS n').get()).toEqual(before);
+    });
   });
 });

@@ -41,6 +41,11 @@ export function getActiveKey(env: NodeJS.ProcessEnv = settingsEnv()): Buffer | n
   return cached;
 }
 
+/** 열쇠 자료를 다시 읽는다 — 잠깐 없던 파일이 돌아왔을 때. 지금도 없으면 들고 있는 것을 그대로 쓰고, 새로 만들지 않는다. */
+export function rereadKey(env: NodeJS.ProcessEnv = settingsEnv()): void {
+  if (env.SPYGLASS_ENCRYPTION_KEY?.trim() || fs.existsSync(defaultKeyFilePath(env))) cached = loadKey(env);
+}
+
 /** 신규 쓰기를 암호화할지 — 옵트인 ON + 활성 키 존재 시에만. */
 export function shouldEncrypt(env: NodeJS.ProcessEnv = settingsEnv()): boolean {
   return isEncryptionEnabled(env) && getActiveKey(env) != null;

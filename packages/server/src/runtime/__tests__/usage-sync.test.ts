@@ -49,6 +49,15 @@ describe('쓰기 Worker', () => {
   });
 });
 
+describe('열쇠가 없어 담지 못한 글', () => {
+  it('Worker 가 뜰 때 다시 담는다', async () => {
+    createRequest(db(), { id: 'p', session_id: 's', timestamp: T0, type: 'prompt', prompt_origin: 'human', preview: '하나' });
+    db().exec("DELETE FROM recount_queue; INSERT INTO recount_queue VALUES ('find-locked', '', 'p')");
+    stop = startUsageSync(db());
+    await until(() => count('SELECT COUNT(*) AS n FROM find_texts') === 1 && count('SELECT COUNT(*) AS n FROM recount_queue') === 0);
+  });
+});
+
 describe('두 합계를 처음 채울 때(094·096)', () => {
   /** 094·096 을 막 적용한 모습 — 호출은 하나도 세지 않았고, 도구는 시간마다 표시만 있다. 25일의 도구 실행 1,000개. */
   function unfilled(): void {
@@ -141,6 +150,15 @@ describe('5.3.3 으로 되돌렸다가 다시 올린 DB', () => {
 });
 
 describe('한 걸음', () => {
+  it('호출 채우기가 실패해도 찾을 글은 채운다', () => {
+    createRequest(db(), { id: 'p', session_id: 's', timestamp: T0, type: 'prompt', prompt_origin: 'human', preview: '하나' });
+    add('old');
+    db().exec("DELETE FROM recount_queue; DELETE FROM find_texts; DELETE FROM metadata WHERE key IN ('api_calls_covered_from', 'find_texts_covered_from')");
+    db().run("CREATE TRIGGER stop_calls BEFORE INSERT ON api_calls BEGIN SELECT RAISE(ABORT, 'boom'); END");
+    expect(usageStep(db(), () => {})).toBe(5000);
+    expect(count('SELECT COUNT(*) AS n FROM find_texts')).toBe(1);
+  });
+
   it('새 기록이 끊이지 않아도 지난 기록을 채운다', () => {
     add('old');
     db().exec("DELETE FROM recount_queue; DELETE FROM metadata WHERE key = 'api_calls_covered_from'");
