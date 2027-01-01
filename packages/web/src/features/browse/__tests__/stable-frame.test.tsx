@@ -142,7 +142,7 @@ describe('useProjectSessions', () => {
     function Probe({ project }: { project: string | null }): null { seen.push(useProjectSessions(project, {}, 0)); return null; }
     const show = (project: string | null): Promise<void> => { seen = []; return act(async () => { root.render(<Probe project={project} />); }); };
     await show(null);
-    expect(seen.at(-1)).toEqual({ rows: [], loading: false });
+    expect(seen.at(-1)).toEqual({ rows: [], loading: false, failed: false, more: null });
     vi.stubGlobal('fetch', vi.fn(async () => ok([{ id: 'x' }])));
     await show('p');
     expect(seen[0]!.loading).toBe(true);

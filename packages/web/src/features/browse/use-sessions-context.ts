@@ -18,7 +18,7 @@ export const SESSIONS_CONTEXT_MAX_IDS = SESSION_BATCH_MAX_IDS;
 /**
  * 보이는 세션들의 현재 컨텍스트 값(id → 값). 값이 없는 세션은 맵에 없다.
  *
- * @param ids 목록 순서의 세션 id(앞에서 SESSIONS_CONTEXT_MAX_IDS 개만 받는다).
+ * @param ids 목록 순서의 세션 id.
  */
 export function useSessionsContext(ids: readonly string[]): Record<string, SessionContextLike> {
   return useSessionBatch<SessionContextLike>('/api/sessions/context', ids);

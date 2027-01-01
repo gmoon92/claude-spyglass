@@ -12,7 +12,7 @@ const tx = (key: string): string => key;
 function Probe({ id }: { id: string | null }): null { seen.push(useDetailChartData(id, tx)); return null; }
 const open = (id: string | null): Promise<void> => { seen = []; return act(async () => { root.render(<Probe id={id} />); }); };
 const loaded = (text: string): DetailData => ({
-  turns: [{ turn_id: 't' }] as unknown as DetailData['turns'], loading: false, turnCount: 1, contextSaturation: null,
+  turns: [{ turn_id: 't' }] as unknown as DetailData['turns'], loading: false, failed: false, turnCount: 1, contextSaturation: null,
   title: { state: 'text', text }, alias: { session: 1, project: 1 },
 });
 

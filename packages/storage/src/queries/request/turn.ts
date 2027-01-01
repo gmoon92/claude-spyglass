@@ -187,6 +187,85 @@ export function countTurnsForSession(db: Database, sessionId: string): number {
   return row?.cnt ?? 0;
 }
 
+/** 턴의 자리 — 번호는 세션 전체에서 시작한 차례다. */
+export interface TurnRef {
+  turn_id: string;
+  turn_index: number;
+}
+
+/**
+ * 세션의 모든 턴과 번호(최신 먼저). getTurnsBySession 의 턴·번호와 같다.
+ * 색인만 읽는다 — 큰 세션의 행을 모두 읽으면 디스크에서 1초가 넘는다.
+ */
+export function listSessionTurns(db: Database, sessionId: string): TurnRef[] {
+  const firsts = db.query<{ tool: number; turn_id: string; at: number }, [string]>(`
+    SELECT type = 'tool_call' AS tool, turn_id, MIN(timestamp) AS at
+    FROM requests INDEXED BY idx_requests_session_type_turn_ts
+    WHERE session_id = ? AND type IN ('prompt', 'tool_call', 'response') AND turn_id IS NOT NULL
+    GROUP BY type, turn_id
+  `).all(sessionId);
+  const startedAt = new Map<string, number>();
+  for (const { tool, turn_id, at } of firsts) if (!tool) startedAt.set(turn_id, Math.min(at, startedAt.get(turn_id) ?? at));
+  // 목록에서 빼는 행(ACTIVE_REQUEST_FILTER_SQL)은 도구 행뿐이고 색인으로는 가리지 못한다 — 도구 행이 맨 앞인 턴만 행을 읽는다.
+  const exact = db.query<{ at: number | null }, [string, string]>(`
+    SELECT MIN(timestamp) AS at FROM requests
+    WHERE session_id = ? AND turn_id = ? AND type IN ('prompt', 'tool_call', 'response') AND ${ACTIVE_REQUEST_FILTER_SQL}
+  `);
+  for (const { tool, turn_id, at } of firsts) {
+    if (!tool || at >= (startedAt.get(turn_id) ?? Infinity)) continue;
+    const real = exact.get(sessionId, turn_id)?.at;
+    if (real != null) startedAt.set(turn_id, real);
+  }
+  return [...startedAt]
+    .sort(([a, x], [b, y]) => x - y || (a < b ? -1 : 1))
+    .map(([turn_id], i) => ({ turn_id, turn_index: i + 1 }))
+    .reverse();
+}
+
+/** 턴마다 입력 출처를 정하는 값(getTurnsBySession 의 prompt 와 같은 행). preview 는 출처가 저장되지 않은 옛 행에만 싣는다. */
+export function getTurnPromptOrigins(db: Database, sessionId: string): Map<string, { prompt_origin: string | null; preview: string | null }> {
+  const rows = db.query<{ turn_id: string; prompt_origin: string | null; preview: string | null; preview_algo: string | null }, [string]>(`
+    SELECT turn_id, prompt_origin, CASE WHEN prompt_origin IS NULL THEN preview END AS preview, preview_algo
+    FROM requests INDEXED BY idx_requests_session_type_turn_ts
+    WHERE session_id = ? AND type = 'prompt' AND turn_id IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL}
+    ORDER BY turn_id, timestamp
+  `).all(sessionId);
+  const key = getActiveKey();
+  return new Map(rows.map((r) => [r.turn_id, {
+    prompt_origin: r.prompt_origin,
+    preview: r.preview === null ? null : decodeText(r.preview, r.preview_algo, key) ?? r.preview,
+  }]));
+}
+
+/**
+ * 턴마다 마지막 system_reminder. 마지막 요청의 것이 그 턴에 쌓인 것을 모두 담는다.
+ * 턴의 뒤에서부터 찾아 첫 행에서 멈춘다 — 행이 커서 모두 읽으면 느리다.
+ */
+function lastReminders(db: Database, sessionId: string, turnIds?: readonly string[]) {
+  const turns = turnIds
+    ? 'SELECT value AS turn_id FROM json_each(?2)'
+    : 'SELECT DISTINCT turn_id FROM proxy_requests INDEXED BY idx_proxy_requests_session_turn_ts WHERE session_id = ?1 AND turn_id IS NOT NULL';
+  return db.query(`
+    SELECT t.turn_id, pr.system_reminder, pr.system_reminder_ref
+    FROM (${turns}) t
+    CROSS JOIN proxy_requests pr ON pr.rowid = (
+      SELECT rowid FROM proxy_requests INDEXED BY idx_proxy_requests_session_turn_ts
+      WHERE session_id = ?1 AND turn_id = t.turn_id AND (system_reminder IS NOT NULL OR system_reminder_ref IS NOT NULL)
+      ORDER BY timestamp DESC LIMIT 1)
+  `).all(...(turnIds ? [sessionId, JSON.stringify(turnIds)] : [sessionId])) as Array<{
+    turn_id: string;
+    system_reminder: string | null;
+    system_reminder_ref: number | null;
+  }>;
+}
+
+/** 이 턴들에 실렸던 system_reminder 원문. 같은 글은 한 번만 준다. */
+export function getReminderTexts(db: Database, sessionId: string, turnIds: readonly string[]): string[] {
+  const rows = lastReminders(db, sessionId, turnIds);
+  const once = new Map(rows.map((r) => [r.system_reminder_ref ?? r.system_reminder, r]));
+  return resolveSystemReminders(db, [...once.values()]).flatMap((r) => r.system_reminder ?? []);
+}
+
 /**
  * 세션별 턴 목록 조회 — turn_id 기준 prompt + tool_calls + responses 그룹화.
  *
@@ -197,11 +276,13 @@ export function countTurnsForSession(db: Database, sessionId: string): number {
  *
  * proxy_requests 의 system_hash / system_reminder / anthropic_beta 3쿼리는 그대로 유지
  * (각각 ORDER 방향이 달라 단일 윈도우로 합치기 어려워 별 sprint 에서 처리).
+ *
+ * @param opts.turns 이 턴들의 기록만 읽는다(listSessionTurns 에서 고른 것). 답은 전체를 읽어 그 턴만 남긴 것과 같다.
  */
 export function getTurnsBySession(
   db: Database,
   sessionId: string,
-  opts: { includePayload?: boolean } = {}
+  opts: { includePayload?: boolean; turns?: readonly TurnRef[] } = {}
 ): TurnItem[] {
   // turns-payload-lazy-load: includePayload=false 면 request_payloads JOIN 자체를 생략한다.
   //   세션 전환 체감 병목의 실제 주범은 비활성 turn payload BLOB 의 cold 디스크 I/O 라,
@@ -209,6 +290,10 @@ export function getTurnsBySession(
   //   기본값 true — 기존 호출자(SSE 라이브 refetch·background full fetch 등) 계약은 불변.
   //   클라이언트는 초기엔 false(즉시 렌더), 직후 background 로 true(전체 payload prefetch)를 부른다.
   const includePayload = opts.includePayload !== false;
+  const turnIds = opts.turns?.map((t) => t.turn_id);
+  const indexOf = opts.turns && new Map(opts.turns.map((t) => [t.turn_id, t.turn_index]));
+  const params = turnIds ? [sessionId, JSON.stringify(turnIds)] : [sessionId];
+  const inTurns = turnIds ? 'AND turn_id IN (SELECT value FROM json_each(?2))' : '';
   // ─── 1. 단일 SELECT — prompt / tool_call / response 행을 한 번에 회수 ───
   // 인덱스 활용: idx_requests_session_type_turn_ts (Migration 047) 가 ORDER BY (turn_id, timestamp)
   // 를 인덱스만으로 충족 (TEMP B-TREE 제거 — EXPLAIN QUERY PLAN 으로 검증됨).
@@ -254,12 +339,12 @@ export function getTurnsBySession(
            r.tool_name, r.tool_detail, r.event_type, r.parent_tool_use_id, r.tool_use_id
     FROM requests r
     ${payloadJoin}
-    WHERE r.session_id = ?
-      AND r.turn_id IS NOT NULL
+    WHERE r.session_id = ?1
+      AND r.turn_id IS NOT NULL ${inTurns}
       AND r.type IN ('prompt', 'tool_call', 'response')
       AND ${ACTIVE_REQUEST_FILTER_SQL}
     ORDER BY r.turn_id, r.timestamp ASC
-  `).all(sessionId) as UnifiedRow[];
+  `).all(...params) as UnifiedRow[];
 
   // R3: payload를 payload_algo 분기로, preview를 preview_algo 분기로 서버측 복호(평문/암호문 혼재).
   // 이후 turn 구조의 prompt.payload/preview·t.payload·r.payload/preview가 모두 평문으로 클라이언트에 전달된다.
@@ -347,15 +432,15 @@ export function getTurnsBySession(
   const systemRows = db.query(`
     WITH first_hash_per_turn AS (
       SELECT turn_id, MIN(timestamp) AS ts
-      FROM proxy_requests
-      WHERE session_id = ? AND turn_id IS NOT NULL AND system_hash IS NOT NULL
+      FROM proxy_requests INDEXED BY idx_proxy_requests_session_turn_ts
+      WHERE session_id = ?1 AND turn_id IS NOT NULL ${inTurns} AND system_hash IS NOT NULL
       GROUP BY turn_id
     )
     SELECT pr.turn_id, pr.system_hash, pr.system_byte_size
-    FROM proxy_requests pr
-    JOIN first_hash_per_turn f ON pr.turn_id = f.turn_id AND pr.timestamp = f.ts
-    WHERE pr.session_id = ?
-  `).all(sessionId, sessionId) as Array<{
+    FROM first_hash_per_turn f
+    CROSS JOIN proxy_requests pr INDEXED BY idx_proxy_requests_session_turn_ts
+      ON pr.session_id = ?1 AND pr.turn_id = f.turn_id AND pr.timestamp = f.ts
+  `).all(...params) as Array<{
     turn_id: string;
     system_hash: string;
     system_byte_size: number | null;
@@ -363,23 +448,7 @@ export function getTurnsBySession(
   const systemByTurn = new Map(systemRows.map(s => [s.turn_id, s]));
 
   // v21 (system-reminder-badge): turn 별 마지막 system_reminder.
-  // 마지막 proxy 요청이 reminder 누적의 상위집합이므로 MAX(timestamp).
-  const reminderRows = db.query(`
-    WITH last_reminder_per_turn AS (
-      SELECT turn_id, MAX(timestamp) AS ts
-      FROM proxy_requests
-      WHERE session_id = ? AND turn_id IS NOT NULL AND (system_reminder IS NOT NULL OR system_reminder_ref IS NOT NULL)
-      GROUP BY turn_id
-    )
-    SELECT pr.turn_id, pr.system_reminder, pr.system_reminder_ref
-    FROM proxy_requests pr
-    JOIN last_reminder_per_turn l ON pr.turn_id = l.turn_id AND pr.timestamp = l.ts
-    WHERE pr.session_id = ?
-  `).all(sessionId, sessionId) as Array<{
-    turn_id: string;
-    system_reminder: string | null;
-    system_reminder_ref: number | null;
-  }>;
+  const reminderRows = lastReminders(db, sessionId, turnIds);
   // Migration 075: 원문은 CAS(artifacts)에 있다 — 참조로 채운다(이관 전 행은 원문 컬럼 그대로).
   resolveSystemReminders(db, reminderRows);
   const reminderByTurn = new Map(reminderRows.map(r => [r.turn_id, r.system_reminder]));
@@ -388,22 +457,22 @@ export function getTurnsBySession(
   const betaRows = db.query(`
     WITH first_beta_per_turn AS (
       SELECT turn_id, MIN(timestamp) AS ts
-      FROM proxy_requests
-      WHERE session_id = ? AND turn_id IS NOT NULL
+      FROM proxy_requests INDEXED BY idx_proxy_requests_session_turn_ts
+      WHERE session_id = ?1 AND turn_id IS NOT NULL ${inTurns}
       GROUP BY turn_id
     )
     SELECT pr.turn_id, pr.anthropic_beta
-    FROM proxy_requests pr
-    JOIN first_beta_per_turn f ON pr.turn_id = f.turn_id AND pr.timestamp = f.ts
-    WHERE pr.session_id = ?
-  `).all(sessionId, sessionId) as Array<{
+    FROM first_beta_per_turn f
+    CROSS JOIN proxy_requests pr INDEXED BY idx_proxy_requests_session_turn_ts
+      ON pr.session_id = ?1 AND pr.turn_id = f.turn_id AND pr.timestamp = f.ts
+  `).all(...params) as Array<{
     turn_id: string;
     anthropic_beta: string | null;
   }>;
   const betaByTurn = new Map(betaRows.map(b => [b.turn_id, b.anthropic_beta]));
 
-  // D-7: 턴마다 마지막 대화 본체 프록시 호출의 컨텍스트(세션 범위 1쿼리).
-  const proxyContextByTurn = getMainThreadContextByTurn(db, sessionId);
+  // D-7: 턴마다 마지막 대화 본체 프록시 호출의 컨텍스트(1쿼리).
+  const proxyContextByTurn = getMainThreadContextByTurn(db, sessionId, turnIds);
 
   const turns: TurnItem[] = turnSummaries.map((summary, idx) => {
     const prompt = promptMap.get(summary.turn_id);
@@ -435,7 +504,7 @@ export function getTurnsBySession(
 
     return {
       turn_id: summary.turn_id,
-      turn_index: idx + 1,
+      turn_index: indexOf?.get(summary.turn_id) ?? idx + 1,
       started_at: summary.started_at,
       prompt: prompt ? {
         id: prompt.id,

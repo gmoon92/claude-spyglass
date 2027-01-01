@@ -17,7 +17,7 @@
  *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
  *   - GET /api/sessions/:id/events
  *   - GET /api/sessions/:id  (catch-all — 마지막에 배치, 4.17 F31 first_human_prompt 포함)
- *   - GET /api/projects/:name/sessions  (같은 first_human_prompt)
+ *   - GET /api/projects/:name/sessions  (같은 first_human_prompt · meta.total·returned 도 /api/sessions 와 같다)
  *   - GET /api/tool-stats?project&from&to (P3 — 프로젝트 없으면 전체, 행마다 source)
  *   - GET /api/projects/:name/tool-stats  (ADR-004 — /api/tool-stats?project= 별칭)
  *
@@ -47,19 +47,23 @@ import {
   getSessionSubagentRuns,
   getSessionToolStats,
   getTurnsBySession,
+  listSessionTurns,
+  getTurnPromptOrigins,
+  getReminderTexts,
   getTurnPayloads,
   fillTurnPayloads,
   getOrphanRowsBySession,
   type Request,
   type TurnItem,
+  type TurnRef,
   getModelMaxTokens,
 } from '@spyglass/storage';
 import { normalizeRequests, normalizeTurns, type NormalizedTurn } from '../domain/request-normalizer';
 import { enrichWithAnomalies, summarizeSessionAnomalies } from '../domain/anomaly-enricher';
-import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, takeList, type RouteHandler } from './_shared';
+import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, pathPart, takeList, type RouteHandler } from './_shared';
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
-import { turnOriginMap } from '../domain/turn-origin';
+import { turnOrigin, turnOriginMap } from '../domain/turn-origin';
 import { changedTurns } from '../domain/turn-versions';
 import { keepNewReminderBlocks } from '@spyglass/types';
 
@@ -150,7 +154,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/sessions/:id/requests — ADR-001 (log-view-unification): 응답 직전 정규화
   // anomaly-bloated-sys ADR-003: bloated_sys / agent_spike 필드 부여 (서버 단일 SSoT)
   if (path.match(/^\/api\/sessions\/[^\/]+\/requests$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     const page = parseListLimit(url);
     if (page instanceof Response) return page;
     const { rows, meta } = takeList(page, (n) => getRequestsBySession(db, sessionId, n));
@@ -160,7 +164,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/sessions/:id/stats
   if (path.match(/^\/api\/sessions\/[^\/]+\/stats$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     const stats = getRequestStatsBySession(db, sessionId);
     return jsonResponse({ success: true, data: stats });
   }
@@ -170,7 +174,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   //  - prompt 0건이면 orphan들로 implicit turn(T1)을 합성
   //  - prompt 있으면 orphan을 첫 turn의 tool_calls/responses에 합쳐 normalizeTurns에 넘김
   if (path.match(/^\/api\/sessions\/[^\/]+\/turns$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     // turns-payload-lazy-load: ?payload=0 면 payload BLOB 을 빼고 빠르게 반환(세션 전환 즉시 렌더).
     //   클라이언트는 초기 fast(payload=0) → 직후 background full(기본) prefetch 로 payload 를 채운다.
     //   기본값(파라미터 없음)은 payload 포함 — 대신 최근 TURNS_WITH_PAYLOAD_MAX 턴까지만 준다.
@@ -185,6 +189,12 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     //   ?reminders=new 면 세션 처음부터 본 블록을 뺀다 — 자르기(limit·since_turn) 전에 전체 턴 기준으로. 기본 응답은 그대로.
     const newRemindersOnly = url.searchParams.get('reminders') === 'new';
     const reduce = (all: NormalizedTurn[]): NormalizedTurn[] => (newRemindersOnly ? keepNewReminderBlocks(all) : all);
+    if (window.limit !== null || window.sinceTurn !== null) {
+      const list = listSessionTurns(db, sessionId);
+      const wanted = sliceTurns(list, window);
+      // 첫 턴까지 달라면 턴 번호 없는 행도 합쳐야 하니 아래에서 전체를 읽는다.
+      if (wanted.length < list.length) return recentTurnsResponse(db, url, sessionId, list, wanted, { includePayload, newRemindersOnly, meta: windowMeta(asked, window, list, wanted.length) });
+    }
     const rawTurns = getTurnsBySession(db, sessionId, { includePayload: false });
     const rawOrphans = getOrphanRowsBySession(db, sessionId);
 
@@ -216,8 +226,8 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   //   순서 무관(서로 다른 경로).
   const turnPayloadsMatch = path.match(/^\/api\/sessions\/([^/]+)\/turns\/([^/]+)\/payloads$/);
   if (turnPayloadsMatch && method === 'GET') {
-    const sessionId = decodeURIComponent(turnPayloadsMatch[1]);
-    const turnId = decodeURIComponent(turnPayloadsMatch[2]);
+    const sessionId = pathPart(turnPayloadsMatch[1]);
+    const turnId = pathPart(turnPayloadsMatch[2]);
     const data = getTurnPayloads(db, sessionId, turnId);
     return jsonResponse({ success: true, data, meta: { total: data.length } });
   }
@@ -225,7 +235,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/sessions/:id/tool-stats
   const toolStatsMatch = path.match(/^\/api\/sessions\/([^/]+)\/tool-stats$/);
   if (toolStatsMatch && method === 'GET') {
-    const sessionId = decodeURIComponent(toolStatsMatch[1]);
+    const sessionId = pathPart(toolStatsMatch[1]);
     const rows = getSessionToolStats(db, sessionId);
     // data-honesty-ui: confidence 카운트 → has_low_confidence boolean 파생
     const data = rows.map((r) => ({
@@ -239,7 +249,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // 없는 세션은 404 로 "실행 없음(빈 배열)" 과 구분한다.
   const subagentUsageMatch = path.match(/^\/api\/sessions\/([^/]+)\/subagent-usage$/);
   if (subagentUsageMatch && method === 'GET') {
-    const sessionId = decodeURIComponent(subagentUsageMatch[1]);
+    const sessionId = pathPart(subagentUsageMatch[1]);
     if (!getSessionById(db, sessionId)) {
       return jsonResponse({ success: false, error: 'Session not found' }, 404);
     }
@@ -254,7 +264,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/sessions/:id/events — events 라우터에서도 매칭되지만 ordering으로 여기서 먼저
   if (path.match(/^\/api\/sessions\/[^\/]+\/events$/) && method === 'GET') {
-    const sessionId = path.split('/')[3];
+    const sessionId = pathPart(path.split('/')[3]);
     const page = parseListLimit(url, 100, EVENTS_MAX_LIMIT);
     if (page instanceof Response) return page;
     const { rows, meta } = takeList(page, (n) => getEventsBySession(db, sessionId, n));
@@ -268,7 +278,7 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
   // 게이지 표시용 메타(context_tokens, window_max, pct, threshold_*)를 함께 노출.
   // turn_count는 클라이언트 UI 가이드 힌트(예: 20턴+ → /clear 권장)용 보조 메타.
   if (path.startsWith('/api/sessions/') && method === 'GET') {
-    const id = path.replace('/api/sessions/', '');
+    const id = pathPart(path.replace('/api/sessions/', ''));
     const session = getSessionById(db, id);
     if (!session) {
       return jsonResponse({ success: false, error: 'Session not found' }, 404);
@@ -283,6 +293,31 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   return helperFallthrough(_req, db, url, path, method);
 };
+
+/**
+ * 뒤쪽 턴 몇 개만 달라는 답 — 그 턴의 기록만 읽는다. 큰 세션을 다 읽고 자르면 처음 열 때 2초가 넘게 걸린다.
+ * 답은 전체를 읽고 자른 것과 같다. 세션 전체로 정하는 값(번호·수·앞에서 나온 리마인더)은 그 값만 따로 읽는다.
+ * @param list   세션의 모든 턴
+ * @param wanted list 에서 고른 턴(첫 턴은 들지 않는다)
+ */
+function recentTurnsResponse(
+  db: Database, url: URL, sessionId: string, list: TurnRef[], wanted: TurnRef[],
+  opts: { includePayload: boolean; newRemindersOnly: boolean; meta: Record<string, unknown> },
+): Response {
+  const raw = getTurnsBySession(db, sessionId, { includePayload: false, turns: wanted });
+  if (opts.includePayload) fillTurnPayloads(db, sessionId, raw);
+  let turns = normalizeTurns(raw, sessionId);
+  if (opts.newRemindersOnly && turns.length > 0) {
+    const first = Math.min(...wanted.map((t) => t.turn_index));
+    const earlier = getReminderTexts(db, sessionId, list.filter((t) => t.turn_index < first).map((t) => t.turn_id));
+    const seen = earlier.map((system_reminder) => ({ turn_index: 0, system_reminder }));
+    turns = keepNewReminderBlocks<{ turn_index: number; system_reminder?: string | null }>([...turns, ...seen]).slice(0, turns.length) as NormalizedTurn[];
+  }
+  const origins = new Map([...getTurnPromptOrigins(db, sessionId)].map(([id, prompt]) => [id, turnOrigin(prompt)]));
+  const data = enrichTurnsWithWindowMax(db, turns).map((t) => ({ ...t, origin: origins.get(t.turn_id) ?? 'unknown' }));
+  const auto_count = list.filter((t) => origins.get(t.turn_id) === 'auto').length;
+  return turnsResponse(db, url, data, { total: list.length, prologue_count: 0, auto_count, ...opts.meta });
+}
 
 /**
  * 턴 목록의 답. ?since_version 이 있으면 그 판 뒤에 바뀐 턴만 싣고 meta 에 version·partial·removed 를 더한다(domain/turn-versions.ts).
@@ -494,14 +529,15 @@ function buildImplicitTurnFromOrphans(
 const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/projects/:name/sessions
   if (path.match(/^\/api\/projects\/[^\/]+\/sessions$/) && method === 'GET') {
-    const projectName = path.split('/')[3];
+    const projectName = pathPart(path.split('/')[3]);
     const page = parseListLimit(url);
     if (page instanceof Response) return page;
     const fromTs = url.searchParams.get('from') ? parseInt(url.searchParams.get('from')!, 10) : undefined;
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
     const { rows, meta } = takeList(page, (n) => getSessionsByProject(db, projectName, n, fromTs, toTs, Date.now(), withPayload(url)));
     const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, rows)));
-    return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, ...meta } });
+    const total = meta.truncated ? countVisibleSessions(db, { fromTs, toTs, projectName }) : sessions.length;
+    return jsonResponse({ success: true, data: sessions, meta: { total, returned: sessions.length, ...meta } });
   }
 
   // GET /api/tool-stats?from&to&project? (P3, ADR-006) — 프로젝트를 고르지 않으면 전체. 도구 탭의 기본 요청.
@@ -512,7 +548,7 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/projects/:name/tool-stats (ADR-004 meta-docs-tool-stats) — /api/tool-stats?project= 의 별칭(옛 화면 호환).
   const projectToolStatsMatch = path.match(/^\/api\/projects\/([^/]+)\/tool-stats$/);
   if (projectToolStatsMatch && method === 'GET') {
-    return toolStatsResponse(db, url, decodeURIComponent(projectToolStatsMatch[1]));
+    return toolStatsResponse(db, url, pathPart(projectToolStatsMatch[1]));
   }
 
   return null;

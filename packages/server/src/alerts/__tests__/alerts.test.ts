@@ -76,7 +76,7 @@ describe('같은 도구 연속 실패', () => {
     expect(kinds()).toEqual([]);
   });
 
-  test('워커와 끝난 세션, 10분 넘게 지난 실패는 뺀다. 사용자가 보는 메인은 알린다', () => {
+  test('워커와 끝난 세션, 10분 넘게 지난 실패는 뺀다. 메인과, 역할 표시 없이 Orca 에서 도는 대화는 알린다', () => {
     session('hub-worker', { hub_role: 'worker', orca_terminal: 'term_1' });
     session('orca-only', { orca_terminal: 'term_2' });
     session('ended', { ended_at: NOW - MIN });
@@ -85,7 +85,7 @@ describe('같은 도구 연속 실패', () => {
     for (const id of ['hub-worker', 'orca-only', 'ended', 'main']) fail(id, 4);
     fail('old', 4, NOW - 11 * MIN);
     check();
-    expect(listAlerts(db).map((a) => a.session?.id)).toEqual(['main']);
+    expect(listAlerts(db).map((a) => a.session?.id).sort()).toEqual(['main', 'orca-only']);
   });
 });
 

@@ -139,9 +139,10 @@ export interface SessionDetailContainerProps {
    *   미주입이면 무동작(직접 SSR 렌더 등 단독 사용 시 안전) — 옵셔널 계약.
    *   contextSaturation: /api/sessions/:id 의 anomalies.context_saturation — 세션 도넛(현재 컨텍스트 %)
    *   입력. 아직 안 받았으면 null(ux-clarity A5).
-   *   최근 턴만 온 동안은 turns 를 비우고 loading 으로 둔다 — 일부만 센 차트가 보이지 않게. turnCount 는 늘 전체 수다.
+   *   최근 턴만 온 동안은 turns 를 비우고 loading 으로 둔다 — 일부만 센 차트가 보이지 않게. 나머지를 못 받으면 loading 대신 failed 다.
+   *   turnCount 는 늘 전체 수이고, 모르면 null 이다.
    */
-  onDetailData?: (data: { turns: TurnRow[]; loading: boolean; turnCount: number | null; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias }) => void;
+  onDetailData?: (data: { turns: TurnRow[]; loading: boolean; failed: boolean; turnCount: number | null; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias }) => void;
 }
 
 /** 세션 단건 응답에서 머리와 차트가 쓰는 값. */
@@ -187,13 +188,14 @@ export function SessionDetailContainer({
     loadFailed,
     rest,
     old,
+    askedFocus,
   } = useSessionDetail(sessionId);
-  // 홈 비싼 세션에서 열었으면(store.turnFocus) 받기가 끝난 뒤 가장 큰 턴을 고른다(4.17 AS-13).
-  useTurnFocus(turns, loading || rest !== null, setActiveTurnId);
-  // 고를 턴이 아직 안 왔으면 흐름 탭은 받는 중으로 둔다 — 최신 턴을 보였다가 그 턴으로 건너뛰지 않게.
   const turnFocus = useAppStore((s) => s.turnFocus);
+  // 홈 비싼 세션에서 열었으면(store.turnFocus) 가장 큰 턴을 고른다(4.17 AS-13).
+  useTurnFocus(sessionId, turns, loading || loadFailed || rest !== null ? 'partial' : old || askedFocus !== turnFocus ? 'old' : 'fresh', setActiveTurnId);
+  // 고를 턴이 아직 안 왔으면 흐름 탭은 받는 중으로 둔다 — 최신 턴을 보였다가 그 턴으로 건너뛰지 않게.
   const setTurnFocus = useAppStore((s) => s.setTurnFocus);
-  const seeking = rest !== null && !rest.failed && focusNeedsRest(turnFocus, turns);
+  const seeking = rest !== null && !rest.failed && focusNeedsRest(turnFocus, sessionId, turns);
   // 채우지 못한 목록에서 스스로 고르거나 읽기 시작했으면, 나중에 채워져도 찾던 턴으로 옮기지 않는다.
   const selectTurn = useCallback((turnId: string) => {
     setTurnFocus(null);
@@ -204,7 +206,7 @@ export function SessionDetailContainer({
     if (reading && restFailed) setTurnFocus(null);
     holdTurn(reading);
   }, [restFailed, setTurnFocus, holdTurn]);
-  const turnCount = rest ? rest.totals.turns : loading ? null : turns.length;
+  const turnCount = rest ? rest.totals.turns : loading || loadFailed ? null : turns.length;
   // [다시 시도] — 재연결 신호와 같은 경로(useSessionDetail 이 resyncs 에 다시 읽는다, ops #14·#16).
   const markResync = useSSEStore((s) => s.markResync);
 
@@ -217,8 +219,8 @@ export function SessionDetailContainer({
   const { contextSaturation, title, alias } = head ?? NO_HEAD;
   // 그리기 전에 올린다 — 그린 뒤에 올리면 머리와 차트가 빈 값으로 한 번 그려졌다가 바뀐다.
   useBeforePaint(() => {
-    onDetailData?.({ turns: rest ? NO_TURNS : turns, loading: loading || rest !== null, turnCount, contextSaturation, title, alias });
-  }, [turns, loading, rest, turnCount, contextSaturation, title, alias, onDetailData]);
+    onDetailData?.({ turns: rest ? NO_TURNS : turns, loading: loading || (rest !== null && !rest.failed), failed: loadFailed || restFailed, turnCount, contextSaturation, title, alias });
+  }, [turns, loading, loadFailed, rest, restFailed, turnCount, contextSaturation, title, alias, onDetailData]);
 
   // 보조 탭 데이터(원본 setDetailView lazy 로드 대응) — 탭 활성일 때만 fetch.
   const llm = useLlmInput(sessionId, detailTab === 'llm');

@@ -66,21 +66,29 @@ describe('events 조회 병합 — 이주 전/후 동일', () => {
     expect(getRecentEvents(db, 100).map((e) => e.event_id)).toEqual(['new', 'old']);
   });
 
+  // Agent 로 본다 — 끝나지 않은 호출을 보관 조회가 돌려주는 도구는 이것뿐이다.
   test('연속 실패: 사이에 낀 성공이 보관으로 옮겨져도 끊긴 채다', () => {
     for (const i of [1, 2, 3]) {
       createEvent(db, {
         event_id: `f${i}`, event_type: 'PostToolUseFailure', session_id: 's1', timestamp: DAY * 10 + i * 1000,
-        payload: JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\nerror: bad' }),
+        payload: JSON.stringify({ tool_name: 'Agent', error: 'Exit code 1\nerror: bad' }),
       });
     }
     const streaks = () => getFrictionSummary(db, {}).repeated_failures.map((r) => r.streak);
+    const archived = (id: string, extra: Partial<Parameters<typeof createRequest>[1]>) => {
+      createRequest(db, {
+        id, session_id: 's1', timestamp: DAY * 10 + 2400, type: 'tool_call', tool_name: 'Agent', event_type: 'tool', duration_ms: 100, ...extra,
+      });
+      archiveOldData(db, { safeArchiveTs: DAY * 20, store });
+      expect(db.query('SELECT COUNT(*) AS n FROM requests').get()).toEqual({ n: 0 });
+      return streaks();
+    };
     expect(streaks()).toEqual([3]);
-    createRequest(db, {
-      id: 'pre-ok', session_id: 's1', timestamp: DAY * 10 + 2400, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', duration_ms: 100,
-    });
-    archiveOldData(db, { safeArchiveTs: DAY * 20, store });
-    expect(db.query('SELECT COUNT(*) AS n FROM requests').get()).toEqual({ n: 0 });
-    expect(streaks()).toEqual([]);
+    expect(archived('other-tool', { tool_name: 'Read' })).toEqual([3]);
+    expect(archived('other-agent', { agent_id: 'w1' })).toEqual([3]);
+    expect(archived('not-done', { event_type: 'pre_tool' })).toEqual([3]);
+    expect(archived('whose', { source: 'subagent-transcript' })).toEqual([3]);
+    expect(archived('pre-ok', {})).toEqual([]);
   });
 
   test('archive 빈 상태 → Hot-only 무변경', () => {

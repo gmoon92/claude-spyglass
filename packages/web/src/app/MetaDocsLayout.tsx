@@ -87,6 +87,7 @@ import { useFloatingMenuPosition } from '../components/use-floating-menu-positio
 import { LangSwitcher } from '../components/LangSwitcher';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { docRowsById, useDocsHealth, type DocHealthRow } from '../lib/docs-health-api';
+import { useOldDocName } from '../lib/docs-health-cases-api';
 import { DocsHealthOverview, type OpenDocTarget } from '../features/docs-health/DocsHealthOverview';
 import { DocsHealthCleanup } from '../features/docs-health/DocsHealthCleanup';
 import { DocsHealthDetail } from '../features/docs-health/DocsHealthDetail';
@@ -318,15 +319,20 @@ export function MetaDocsLayout(): ReactElement {
   );
 
   // flow 활성 행이자 카탈로그의 고른 줄. 상세가 열려 있으면 주소의 문서다 — 주소로 바로 열거나 뒤로 가도 맞는다.
-  //   목록에 아직 없거나 거르기에 걸렸으면 고른 줄이 없다. 그래프에서 가운데를 바꾸면 그 상세에 있는 동안은 바꾼 문서가 우선.
+  //   목록에 아직 없거나 거르기에 걸렸으면 고른 줄이 없다. 그래프에서 가운데를 바꾸면 그 상세에 있는 동안은 바꾼 문서가 우선이고,
+  //   기간·프로젝트를 바꿔 그것이 풀리면 다시 주소의 문서다.
   //   상세가 없으면 명시 지정 우선, 없으면 정렬 대상 첫 초점 행 자동 선택.
   const detailDocId = docIdFromPath(pathname);
   const healthDocs = docsHealth.data?.overview?.docs;
-  const detailDoc = useMemo(() => (detailDocId === null || !healthDocs ? undefined : docRowsById(healthDocs).get(detailDocId)), [detailDocId, healthDocs]);
+  const listedDoc = useMemo(() => (detailDocId === null || !healthDocs ? undefined : docRowsById(healthDocs).get(detailDocId)), [detailDocId, healthDocs]);
+  const oldDocId = healthDocs && !listedDoc ? detailDocId : null;
+  const oldName = useOldDocName(oldDocId);
+  const detailDoc = listedDoc ?? (oldName ? healthDocs?.find((d) => d.kind === oldName.kind && d.name === oldName.name) : undefined);
   const [recenteredAt, setRecenteredAt] = useState<number | null>(null);
   useEffect(() => setRecenteredAt((at) => (at === detailDocId ? at : null)), [detailDocId]);
   const flowRow = useMemo((): FlowActiveRow | null => {
-    if (detailDocId === null || recenteredAt === detailDocId) return activeRow ?? pickFlowRow(typeFiltered);
+    if (detailDocId === null) return activeRow ?? pickFlowRow(typeFiltered);
+    if (activeRow && recenteredAt === detailDocId) return activeRow;
     const row = rowOfDocId(typeFiltered, detailDocId, detailDoc);
     return row?.name && row.type ? { type: row.type, name: row.name, id: toFlowId(row.id) } : null;
   }, [activeRow, typeFiltered, detailDocId, detailDoc, recenteredAt]);
@@ -740,7 +746,7 @@ export function MetaDocsLayout(): ReactElement {
               matched={typeFiltered.length > 0}
               onSort={onSort}
               onRowClick={onRowClick}
-              activeRowName={flowRow?.name ?? null}
+              activeRow={flowRow}
               tableRef={catalogTableRef}
               loading={catalogLoading}
               agentModels={agentModels}
@@ -765,8 +771,8 @@ export function MetaDocsLayout(): ReactElement {
           {detailDocId !== null ? (
             <aside className="dh-detail-dock" aria-label={tx('ui:docs-health.section.aria')} tabIndex={-1} ref={detailDockRef}>
               <DocsHealthDetail
-                data={docsHealth.data}
-                docId={detailDocId}
+                data={oldDocId !== null && oldName === undefined ? null : docsHealth.data}
+                docId={listedDoc ? detailDocId : detailDoc?.id ?? detailDocId}
                 tokens={detailTokens}
                 project={selectedProject}
                 dateRange={flowRange}

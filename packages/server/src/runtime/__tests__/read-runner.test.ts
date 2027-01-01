@@ -24,12 +24,14 @@ class FakeWorker extends EventTarget {
   onmessage: ((e: MessageEvent) => void) | null = null;
   onerror: ((e: ErrorEvent) => void) | null = null;
   got: Asked[] = [];
+  /** 조회가 아닌 말(끝내기·판 번호 표). */
+  told: Array<{ type: string }> = [];
   constructor() {
     super();
     FakeWorker.all.push(this);
     if (FakeWorker.autoReady) queueMicrotask(() => this.send({ ready: true }));
   }
-  postMessage(m: Asked | { type: 'close' }): void { if ('id' in m) this.got.push(m); }
+  postMessage(m: Asked | { type: string }): void { if ('id' in m) this.got.push(m); else this.told.push(m); }
   terminate(): void {}
   send(data: object): void { this.onmessage?.({ data } as MessageEvent); }
   answer(data: unknown): void {
@@ -143,6 +145,55 @@ describe('조회 나누기', () => {
     expect(asked(light).at(-1)).toBe('/api/friction');
     light.answer(3);
     await home;
+  });
+
+  const whole = (id: string, version = ''): string => `/api/sessions/${id}/turns?payload=0&reminders=new&since_version=${version}`;
+
+  it('세션 전체를 처음 받는 조회는 그때 띄운 셋째 줄에서 돈다 — 그동안 다른 세션도 새 턴도 홈 집계도 기다리지 않는다', async () => {
+    expect(FakeWorker.all.length).toBe(2);
+    const first = runner.get(url(whole('big')));
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    const third = FakeWorker.all[2]!;
+    expect(asked(third)).toEqual([whole('big')]);
+    const light50 = runner.get(url(turns50('small')));
+    light.answer(1);
+    const changed = runner.get(url(whole('small', 'ab12.3')));
+    light.answer(2);
+    const tui = runner.get(url('/api/sessions/small/turns')); // 본문을 실으면 최근 100턴뿐이다
+    light.answer(3);
+    const home = runner.get(url('/api/dashboard'));
+    heavy.answer(4);
+    await Promise.all([light50, changed, tui, home]);
+    expect(asked(light)).toEqual([turns50('small'), whole('small', 'ab12.3'), '/api/sessions/small/turns']);
+    third.answer(['t1']);
+    expect(await json(first)).toEqual({ success: true, data: ['t1'] });
+    expect(FakeWorker.all.length).toBe(3);
+  });
+
+  it('전체를 준 판 번호 표는 답보다 먼저 목록 줄로 간다', async () => {
+    const first = runner.get(url(whole('big')));
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    const third = FakeWorker.all[2]!;
+    const turnTable = { key: 'k', sent: { id: 'ab12' } };
+    let toldFirst = false;
+    void first.then(() => { toldFirst = light.told.length === 1; });
+    third.send({ id: third.got[0]!.id, status: 200, body: new ArrayBuffer(0), turnTable });
+    await first;
+    expect(light.told).toMatchObject([{ type: 'turn-table', turnTable }]);
+    expect(toldFirst).toBe(true);
+  });
+
+  it('셋째 줄도 죽으면 다시 뜨고, 서버를 끄면 함께 끝난다', async () => {
+    const lost = runner.get(url(whole('big')));
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    FakeWorker.all[2]!.crash();
+    expect((await lost).status).toBe(503);
+    const again = runner.get(url(whole('big')));
+    await until(() => FakeWorker.all[3]?.got.length === 1);
+    FakeWorker.all[3]!.answer(['t1']);
+    expect((await again).status).toBe(200);
+    runner.stop();
+    expect(FakeWorker.all[3]!.told).toEqual([{ type: 'close' }]);
   });
 
   it('세션을 연달아 누르면 마지막 세션의 최근 턴과 요약이 앞의 것보다 먼저다', async () => {
@@ -375,6 +426,26 @@ describe('진짜 Worker', () => {
     const before = await total();
     createProxyRequest(db.instance, { id: 'x2', timestamp: NOW, method: 'POST', path: '/v1/messages', status_code: 200, session_id: 's1', turn_id: 'T1', model: 'claude-sonnet-5-6', tokens_input: 100, tokens_output: 0, response_time_ms: 9 } as never);
     expect(await total()).toBe(before + 100);
+  });
+
+  it('세션 전체를 받은 뒤 첫 새 턴에서는 바뀐 턴만 온다', async () => {
+    setReadRunner(runner);
+    type Answer = { data: Array<{ turn_id: string }>; meta: { version: string; partial: boolean } };
+    const ask = async (version: string) => (await call(`/api/sessions/s3/turns?payload=0&reminders=new&since_version=${version}`)).body as Answer;
+    const prompt = (n: number) => createRequest(db.instance, { id: `s3-p${n}`, session_id: 's3', turn_id: `s3-T${n}`, timestamp: NOW + n, type: 'prompt', tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0 } as never);
+    createSession(db.instance, { id: 's3', project_name: 'hub', started_at: NOW });
+    prompt(1);
+    prompt(2);
+    const first = await ask('');
+    expect([first.meta.partial, first.data.length]).toEqual([false, 2]);
+    prompt(3);
+    const next = await ask(first.meta.version);
+    expect([next.meta.partial, next.data.map((t) => t.turn_id)]).toEqual([true, ['s3-T3']]);
+    // 다시 전체를 받아도(새로 고침) 그다음은 바뀐 턴만이다.
+    const reloaded = await ask('');
+    expect([reloaded.meta.partial, reloaded.data.length]).toEqual([false, 3]);
+    prompt(4);
+    expect((await ask(reloaded.meta.version)).data.map((t) => t.turn_id)).toEqual(['s3-T4']);
   });
 
   it('화면이 연결을 끊은 것이 줄까지 전해진다', async () => {

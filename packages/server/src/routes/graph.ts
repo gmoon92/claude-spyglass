@@ -31,7 +31,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { projectNameIn } from '@spyglass/storage';
-import { jsonResponse } from './_shared';
+import { jsonResponse, pathPart } from './_shared';
 import {
   getCircuitBreaker,
   getSyncWorkerStatus,
@@ -94,14 +94,14 @@ export async function graphRouter(req: Request, db: Database): Promise<Response 
 
   const initialMatch = path.match(/^\/api\/graph\/sessions\/([^/]+)\/initial$/);
   if (initialMatch) {
-    const sessionId = decodeURIComponent(initialMatch[1]);
+    const sessionId = pathPart(initialMatch[1]);
     const recentTurns = parseIntParam(url.searchParams.get('recentTurns'), 10);
     return await handleSessionInitial(sessionId, recentTurns, db);
   }
 
   const neighborsMatch = path.match(/^\/api\/graph\/turns\/([^/]+)\/neighbors$/);
   if (neighborsMatch) {
-    const turnId = decodeURIComponent(neighborsMatch[1]);
+    const turnId = pathPart(neighborsMatch[1]);
     const depth = parseIntParam(url.searchParams.get('depth'), 3);
     const dirRaw = url.searchParams.get('dir') ?? 'both';
     const dir: 'in' | 'out' | 'both' =
@@ -111,7 +111,7 @@ export async function graphRouter(req: Request, db: Database): Promise<Response 
 
   const pathMatch = path.match(/^\/api\/graph\/turns\/([^/]+)\/path$/);
   if (pathMatch) {
-    const fromTurn = decodeURIComponent(pathMatch[1]);
+    const fromTurn = pathPart(pathMatch[1]);
     const toTurn = url.searchParams.get('to') ?? '';
     return await handleTurnPath(fromTurn, toTurn, db);
   }

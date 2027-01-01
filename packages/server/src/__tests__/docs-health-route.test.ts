@@ -20,7 +20,7 @@ import { unpackHealthDocs } from '../../../types/src/packed-strings';
 
 const TEST_DIR = mkdtempSync(join(tmpdir(), 'spyglass-docs-health-'));
 const TEST_DB_PATH = join(TEST_DIR, 'test.db');
-const ROOT = realpathSync(mkdtempSync(join(TEST_DIR, 'hub-')));
+const ROOT = join(realpathSync(TEST_DIR), 'hub'); // 폴더 이름 = 세션의 프로젝트 이름
 const PRODUCT = join(ROOT, 'workspace', 'product');
 let db: SpyglassDatabase;
 const NOW = Date.now();
@@ -43,7 +43,7 @@ const skill = (turn: string, name: string): void =>
   req({ session_id: 's1', turn_id: turn, type: 'tool_call', tool_name: 'Skill', event_type: 'tool', tool_detail: name });
 
 beforeAll(() => {
-  mkdirSync(join(ROOT, '.git'));
+  mkdirSync(join(ROOT, '.git'), { recursive: true });
   mkdirSync(join(ROOT, '.claude', 'rules'), { recursive: true });
   mkdirSync(join(PRODUCT, '.git'), { recursive: true });
   writeFileSync(join(ROOT, 'CLAUDE.md'), '# 규칙\n\n- **Git**: 커밋은 `Skill("commit")`, 푸시는 `Skill("push")` 로 합니다. `git commit`·`git push` 를 직접 실행하지 않습니다.\n');

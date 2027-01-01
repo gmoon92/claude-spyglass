@@ -138,7 +138,7 @@ export function SessionRequests({ turns, prologue, loading, rest = null, onRetry
           <FilterBar dataAttr="detail-filter" active={filter} onChange={setFilter} />
         </div>
         <span className="session-requests-count num">
-          {loading || rest ? <Skeleton width={96} /> : t('session:session-detail.requests.count', { count: rows.length, total: all.length })}
+          {rest?.failed ? <LoadFailed onRetry={onRetry} /> : loading || rest ? <Skeleton width={96} /> : t('session:session-detail.requests.count', { count: rows.length, total: all.length })}
         </span>
       </div>
       <div className="session-requests-body" ref={boxRef} onScroll={onScroll}>

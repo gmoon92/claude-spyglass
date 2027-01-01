@@ -25,6 +25,7 @@ import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from 
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
+import { docRuleRoots } from '../docs-health/doc-copies';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
@@ -79,7 +80,18 @@ export type DocsHealthResult = RuleMissesResult & DocsOverview & {
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
   const judged = judgeRange(db, range, now);
   const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
-  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+}
+
+/**
+ * 화면에 줄 규칙 — 판정은 모든 벌의 규칙으로 하지만, 보일 때는 작업 복사본과 다른 프로젝트의 것을 뺀다.
+ * 그러면 규칙이 하나도 안 남는데 놓침이 있는 문서는 판정한 규칙을 그대로 준다 — 까닭 없는 놓침이 되지 않게.
+ */
+function rulesToShow(db: Database, { rules, rule_hits }: RuleMissesResult, project?: string): RuleMissesResult['rules'] {
+  const roots = new Set(docRuleRoots(db, project).map(({ source, root }) => (source === 'userSettings' ? null : realRootOf(root))));
+  const shown = new Set(rules.filter((r) => roots.has(r.repo_root)).map((r) => r.doc));
+  const missed = new Set(rule_hits.filter((h) => h.manual_turns > 0).map((h) => h.doc));
+  return rules.filter((r) => roots.has(r.repo_root) || (missed.has(r.doc) && !shown.has(r.doc)));
 }
 
 /**

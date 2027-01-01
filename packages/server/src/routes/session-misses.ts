@@ -16,14 +16,14 @@
 
 import { getSessionById } from '@spyglass/storage';
 import { getSessionMissesState } from '../hit-rate/session-misses';
-import { jsonResponse, workerStateResponse, type RouteHandler } from './_shared';
+import { jsonResponse, pathPart, workerStateResponse, type RouteHandler } from './_shared';
 
 export const sessionMissesRouter: RouteHandler = (_req, db, _url, path, method) => {
   if (method !== 'GET') return null;
   const m = path.match(/^\/api\/sessions\/([^/]+)\/misses$/);
   if (!m) return null;
 
-  const sessionId = decodeURIComponent(m[1]);
+  const sessionId = pathPart(m[1]);
   if (!getSessionById(db, sessionId)) {
     return jsonResponse({ success: false, error: 'Session not found' }, 404);
   }

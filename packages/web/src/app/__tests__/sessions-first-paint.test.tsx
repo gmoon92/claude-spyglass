@@ -41,3 +41,33 @@ it('상세 제목은 목록 행의 첫 입력을 먼저 쓴다', async () => {
   await open(`/sessions/${id}`);
   expect(host.querySelector('#chartSection')!.textContent).toContain('첫 입력 글');
 });
+
+it('앞의 턴을 받지 못하면 차트와 요청 건수가 불러오는 중에 머물지 않고 실패로 보이며, 거기서 다시 부른다', async () => {
+  const turn = (n: number) => ({ turn_id: `t${n}`, turn_index: n, prompt: { id: `p${n}`, type: 'prompt', timestamp: n, model: 'm', context_tokens: n, window_max: 1_000 }, items: [], tool_calls: [], responses: [] });
+  let broken = true;
+  const reply = (body: unknown, status = 200): Promise<Response> => Promise.resolve(new Response(JSON.stringify(body), { status }));
+  vi.stubGlobal('fetch', vi.fn((u: string) => {
+    const { pathname, searchParams } = new URL(u, 'http://x');
+    if (!pathname.endsWith('/turns')) return new Promise<Response>(() => {});
+    if (searchParams.has('limit')) return reply({ data: [turn(3)], prologue: [], meta: { total: 3, auto_count: 0, truncated: true } });
+    return broken ? reply({}, 500) : reply({ data: [turn(3), turn(2), turn(1)], prologue: [], meta: { total: 3, auto_count: 0, version: 'k.1' } });
+  }));
+  const settle = (): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  useAppStore.setState({ detailTab: 'requests' });
+  for (const spot of ['#chartSection', '.session-requests-count']) {
+    broken = true;
+    useViewStore.setState({ views: new Map() });
+    await open('/sessions/s1');
+    await settle();
+    expect(host.querySelector('#contextGrowthChart')!.className).not.toContain('is-loading');
+    expect(host.querySelector('.session-requests-count .sk')).toBeNull();
+    broken = false;
+    act(() => host.querySelector<HTMLElement>(`${spot} .load-failed-retry`)!.click());
+    await settle();
+    expect(host.querySelector('.load-failed')).toBeNull();
+    expect(host.querySelector('.session-requests-count')!.textContent).not.toBe('');
+    act(() => root.unmount());
+    root = createRoot(host);
+  }
+  useAppStore.setState({ detailTab: 'log' });
+});

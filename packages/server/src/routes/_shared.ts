@@ -63,7 +63,7 @@ export interface ApiResponse<T = unknown> {
     /** /api/instructions/footprint: 표본 세션 수와 읽은 InstructionsLoaded 이벤트 수 */
     sampled_sessions?: number;
     load_events?: number;
-    /** /api/sessions/:id/turns: since_turn 범위와 실제 반환한 턴 수(total 은 전체 턴 수). /api/sessions 의 returned 도 준 줄 수다 */
+    /** /api/sessions/:id/turns: since_turn 범위와 실제 반환한 턴 수(total 은 전체 턴 수). /api/sessions·/api/projects/:name/sessions 의 returned 도 준 줄 수다 */
     since_turn?: number;
     returned?: number;
     /** /api/requests/top: 적용한 기간(ms, 둘 다 포함 — 없으면 null) */
@@ -164,6 +164,15 @@ export type RouteHandler = (
   path: string,
   method: string,
 ) => Response | null;
+
+/** 주소의 한 칸에 적힌 이름이나 id 를 푼다. 풀 수 없는 % 글자면 적힌 그대로 — 예외를 던지면 500 이 된다. */
+export function pathPart(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
 
 // =============================================================================
 // 목록 limit 상한

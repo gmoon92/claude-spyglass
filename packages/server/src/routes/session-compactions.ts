@@ -13,14 +13,14 @@
  */
 
 import { getSessionById, getSessionCompactions } from '@spyglass/storage';
-import { jsonResponse, type RouteHandler } from './_shared';
+import { jsonResponse, pathPart, type RouteHandler } from './_shared';
 
 export const sessionCompactionsRouter: RouteHandler = (_req, db, _url, path, method) => {
   if (method !== 'GET') return null;
   const m = path.match(/^\/api\/sessions\/([^/]+)\/compactions$/);
   if (!m) return null;
 
-  const sessionId = decodeURIComponent(m[1]);
+  const sessionId = pathPart(m[1]);
   if (!getSessionById(db, sessionId)) {
     return jsonResponse({ success: false, error: 'Session not found' }, 404);
   }

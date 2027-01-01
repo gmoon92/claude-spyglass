@@ -54,19 +54,19 @@ export interface DocRuleResult {
 export interface DocHealthRow {
   /** 대표 번호 — 작업 복사본이 아닌 벌의 카탈로그 행 id(doc-copies representativeOf). */
   id: number;
-  /** 같은 문서의 지워진 벌의 번호. 워크트리를 지운 뒤 옛 주소(/docs/:id)로 열어도 이 문서다. */
-  past_ids: number[];
   kind: string;
   name: string;
-  /** 기준 벌의 실제 파일 — 설명(has_description)·auto_invocable 도 이 벌의 값이다. 프로젝트로 좁히면 그 프로젝트의 벌. */
+  /** 기준 벌의 실제 파일 — 설명(has_description)도 이 벌의 값이다. 프로젝트로 좁히면 그 프로젝트의 벌. */
   real_path: string | null;
   projects: string[];
   /** 등록된 위치 전부(작업 복사본 포함). 기준 벌이 맨 앞. */
   locations: DocLocation[];
   /** 내용이 서로 다른 벌 수(작업 복사본 제외, 1 이면 모두 같다). 저장된 내용 해시가 없으면 null. */
   content_variants: number | null;
+  /** 실제 파일이 real_path 와 같은 위치 수(링크 포함, 작업 복사본 제외). 내용만 같고 따로 있는 파일은 세지 않는다. */
+  same_file_locations: number;
   /**
-   * 모델이 스스로 부를 수 있나 — `disable-model-invocation: true` 면 false. false 문서는 놓침을 세지 않고
+   * 모델이 스스로 부를 수 있나 — 모든 벌이 `disable-model-invocation: true` 면 false(놓침 판정과 같은 기준). false 문서는 놓침을 세지 않고
    * 손볼 문서 수·정리 후보에 넣지 않는다(5.1 기획 K2). 표시는 행에 남긴다.
    */
   auto_invocable: boolean;
@@ -160,8 +160,8 @@ function hasDescription(d: string | null): boolean {
 const nameKey = (kind: string, name: string): string => docKey(kind === 'command' ? 'skill' : kind, name);
 
 /** 지워진 등록 행. */
-function listDeletedRows(db: Database): Array<{ id: number; type: string; name: string; source: string; source_root: string | null }> {
-  return db.query('SELECT id, type, name, source, source_root FROM meta_documents WHERE deleted_at IS NOT NULL ORDER BY id').all() as ReturnType<typeof listDeletedRows>;
+function listDeletedRows(db: Database): Array<{ type: string; name: string; source: string; source_root: string | null }> {
+  return db.query('SELECT type, name, source, source_root FROM meta_documents WHERE deleted_at IS NOT NULL').all() as ReturnType<typeof listDeletedRows>;
 }
 
 const projectOf = (root: string | null): string | null => (root ? basename(root) : null);
@@ -197,11 +197,8 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const ghost: GhostCall[] = [];
   const unregistered: GhostCall[] = [];
   const deletedNames = new Set<string>();
-  const pastIds = new Map<string, number[]>();
   for (const r of listDeletedRows(db)) {
     if (!isWorkCopy(r)) deletedNames.add(nameKey(r.type, r.name)); // 워크트리에서만 시험한 이름은 등록이 지워진 것이 아니다
-    const key = docKey(r.type, r.name);
-    pastIds.set(key, [...(pastIds.get(key) ?? []), r.id]);
   }
   // 등록된 적 없는데 `플러그인:이름` 으로도 불린 이름은 그 플러그인 문서를 짧게 부른 것이다. 기간 밖에서 불렸어도 안다(365일 요약).
   //   이름에 ':' 가 든 사용자 문서(등록된 이름)는 플러그인이 아니다.
@@ -242,18 +239,19 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const last = lastCalls.get(key)?.last_called_at ?? null;
     const since = last ?? firstSeenAt;
     const t = turnStats.get(key);
+    const realPath = definition.file_path ? realpathOf(definition.file_path) : null;
     const row: DocHealthRow = {
       id: representativeOf(own).id!,
-      past_ids: pastIds.get(key) ?? [],
       kind: r.type,
       name: r.name,
-      real_path: definition.file_path ? realpathOf(definition.file_path) : null,
+      real_path: realPath,
       projects: [...new Set(own.map((s) => projectOf(s.source_root)).filter((p): p is string => p != null))],
       locations: [...r.sources]
         .sort((a, b) => Number(b.id === definition.id) - Number(a.id === definition.id))
         .map((s) => ({ id: s.id!, project: projectOf(s.source_root), source: s.source, file_path: s.file_path, work_copy: isWorkCopy(s) })),
       content_variants: variants || null,
-      auto_invocable: definition.auto_invocable !== false,
+      same_file_locations: own.filter((s) => s.file_path != null && realpathOf(s.file_path) === realPath).length,
+      auto_invocable: r.sources.some((s) => byId.get(s.id)!.auto_invocable !== false),
       has_description: hasDescription(definition.description),
       calls: r.invocations,
       failures: r.failures,

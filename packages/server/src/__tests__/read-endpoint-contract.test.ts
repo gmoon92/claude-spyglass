@@ -178,6 +178,12 @@ const CONTRACTS: Contract[] = [
       'rate.held', 'excluded', 'excluded.auto_turns', 'excluded.recall_no_overlap', 'suggest', 'suggest.add_words', 'suggest.counter_words', 'suggest.missed_excerpts', 'suggest.counter_excerpts',
     ],
   },
+  // 옛 문서 번호가 어느 문서였나 — 상세 주소의 번호가 개요 목록에 없을 때만 읽는다.
+  {
+    path: '/api/docs-health/docs/1/name',
+    shape: 'object',
+    required: ['kind', 'name'],
+  },
   // 연계 흐름 기간 집계(5.1 HR4 — 웹 중간 대장 합의 계약). 근거(evidence)는 /flow/evidence 가 따로 준다.
   {
     path: '/api/docs-health/flow',

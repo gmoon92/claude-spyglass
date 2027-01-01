@@ -102,10 +102,15 @@ const EXIT_CODE = /^Exit code \d+$/;
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g;
 const ERROR_WORDS = /error|exception|fail|not found|no such|denied|cannot|can't|unable|invalid|unknown|missing|refused|timed? ?out|fatal|unexpected|exceeded|does not|no matches/i;
-/** 오류 낱말이 들어도 오류가 아닌 것 — 경로·파일 이름과 「FAIL 0」·「0 errors」 같은 요약. */
-const NOT_ERROR = /\S*\/\S*|\S+\.[a-z]\w{0,4}\b|\b(?:fail\w*|errors?)\s*[:=]?\s*0\b|\b0 (?:fail\w*|errors?)\b/gi;
+/** 오류 낱말이 들어도 오류가 아닌 것 — 경로·파일 이름(콜론이 붙으면 예외 이름)과 「FAIL 0」·「0 errors」 같은 요약. */
+const NOT_ERROR = /\S*\/\S*|\S+\.[a-z]\w{0,4}\b(?!:\s)|\b(?:fail\w*|errors?)\s*[:=]?\s*0\b|\b0 (?:fail\w*|errors?)\b/gi;
 
-const looksLikeError = (line: string): boolean => ERROR_WORDS.test(line.replace(NOT_ERROR, ' '));
+/** 긴 줄은 앞뒤를 남긴다 — 앞에는 「error:」, 긴 경로가 낀 줄의 뒤에는 까닭이 온다. */
+const keepEnds = (line: string, head: number, tail: number): string =>
+  line.length <= head + tail + 1 ? line : `${line.slice(0, head)}…${line.slice(-tail)}`;
+
+// 빈칸 없는 아주 긴 줄에서 NOT_ERROR 는 글자 수의 제곱만큼 걸린다.
+const looksLikeError = (line: string): boolean => ERROR_WORDS.test(keepEnds(line, 300, 300).replace(NOT_ERROR, ' '));
 
 function errorLine(error: string): string | null {
   const lines = error.replace(ANSI, '').split('\n').map((l) => l.trim()).filter((l) => l !== '' && l !== TRACEBACK);
@@ -121,7 +126,7 @@ function errorLine(error: string): string | null {
 export function repeatHint(failures: Array<{ error: string; description?: string }>): FrictionHint | null {
   for (let i = failures.length - 1; i >= 0; i--) {
     const line = errorLine(failures[i].error);
-    if (line) return { from: 'error', text: line.slice(0, FRICTION_CAUSE_LINE_MAX_CHARS) };
+    if (line) return { from: 'error', text: keepEnds(line, 60, FRICTION_CAUSE_LINE_MAX_CHARS - 61) };
   }
   const description = failures.at(-1)?.description?.trim();
   return description ? { from: 'description', text: description.slice(0, FRICTION_CAUSE_LINE_MAX_CHARS) } : null;

@@ -100,6 +100,7 @@ describe('buildDocsOverview — 문서 행', () => {
     expect([...commit.projects].sort()).toEqual(['hub', 'other', 'toy']);
     expect(commit.locations.map((l) => l.project)).toEqual(['hub', 'toy', 'other']);
     expect(commit.locations.every((l) => !l.work_copy)).toBe(true);
+    expect(commit.same_file_locations).toBe(2); // hub 원본과 toy 링크 — other 는 따로 있는 파일이다
   });
 
   it('호출 수·불린 턴·중단을 따로 센다(같은 턴 두 번 = 턴 하나)', () => {
@@ -213,19 +214,15 @@ describe('같은 이름의 벌 — 작업 복사본·내용이 다른 벌·프�
     const all = row('report')!;
     const two = row('report', 'two')!;
     expect(all).toMatchObject({ real_path: join(HOME, 'w/one/.claude/skills/report/SKILL.md'), has_description: true, auto_invocable: true });
-    expect(two).toMatchObject({ id: all.id, real_path: join(HOME, 'w/two/.claude/skills/report/SKILL.md'), has_description: false, auto_invocable: false });
+    expect(two).toMatchObject({ id: all.id, real_path: join(HOME, 'w/two/.claude/skills/report/SKILL.md'), has_description: false, auto_invocable: true }); // 놓침처럼 모든 벌로 정한다
     expect(two.locations.map((l) => l.project)).toEqual(['two', 'one']);
   });
 
-  it('번호는 작업 복사본이 아닌 벌의 것이고 프로젝트로 좁혀도 같다 — 지워진 벌의 번호는 past_ids 에 남는다', () => {
+  it('번호는 작업 복사본이 아닌 벌의 것이고 프로젝트로 좁혀도 같다', () => {
     const idOf = (name: string, root: string) =>
       (d.instance.query('SELECT id FROM meta_documents WHERE name = ? AND source_root = ?').get(name, root) as { id: number }).id;
     const main = idOf('commit', P);
     expect([row('commit')!.id, row('commit', 'two')!.id]).toEqual([main, main]);
-    const gone = copy(d, join(P, 'work', '.worktrees', 'p', 'gone'), 'commit', 'old');
-    d.instance.run('UPDATE meta_documents SET deleted_at = 1 WHERE id = ?', [gone]);
-    expect(row('commit')!.past_ids).toEqual([gone]);
-    expect(row('report')!.past_ids).toEqual([]);
   });
 
   it('점 폴더는 다른 뿌리 아래 남은 경로에서만 찾는다', () => {

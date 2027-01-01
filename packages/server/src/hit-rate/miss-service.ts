@@ -12,12 +12,13 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { listCompactionTimes, listMatchCalls, listMatchDocs, listMatchPrompts } from '@spyglass/storage';
+import { docKey, listCompactionTimes, listMatchCalls, listMatchDocs, listMatchPrompts, type MatchDocRow } from '@spyglass/storage';
 import { stripToolNotices } from '@spyglass/types';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { findMissCandidates, projectOfRoot, type MissCandidatesResult } from './miss-candidates';
 import type { DocHealthRow } from '../docs-health/overview';
+import { docCopyRules } from '../docs-health/doc-copies';
 
 const GLOBAL_SOURCES: ReadonlySet<string> = new Set(['userSettings', 'plugin', 'policySettings', 'built-in', 'bundled']);
 
@@ -39,7 +40,21 @@ export function computeMissCandidates(db: Database, range: MissRange): MissCandi
     // 사람 글에 붙은 Orca 알림은 사람이 친 말이 아니다 — 걷어 낸 글로 점수·발췌를 만든다.
     text: p.text === null ? null : stripToolNotices(p.text),
   }));
-  const docs = listMatchDocs(db).map((d) => ({
+  // 모든 벌을 넘긴다 — 쓸 수 있던 프로젝트와 직접 부른 수는 벌마다 본다. 설명은 앞의 것을 쓰므로(findMissCandidates)
+  //   화면에 보이는 기준 벌을 맨 앞에 둔다. 기준 벌이 수동 전용이면 모델이 부를 수 있는 벌 가운데서 고른다.
+  const { definitionOf } = docCopyRules(db, range.project);
+  const copiesOfDoc = new Map<string, MatchDocRow[]>();
+  for (const d of listMatchDocs(db)) {
+    const key = docKey(d.kind, d.name);
+    const copies = copiesOfDoc.get(key);
+    if (copies) copies.push(d); else copiesOfDoc.set(key, [d]);
+  }
+  const ordered = [...copiesOfDoc.values()].flatMap((copies) => {
+    const auto = copies.filter((d) => d.auto_invocable);
+    const first = definitionOf(auto.length > 0 ? auto : copies);
+    return [first, ...copies.filter((d) => d !== first)];
+  });
+  const docs = ordered.map((d) => ({
     kind: d.kind,
     name: d.name,
     description: d.description,

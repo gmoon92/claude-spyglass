@@ -17,7 +17,7 @@ const K = 'session:session-detail.cleaned';
 export function CleanedNotice({ cleaned }: { cleaned: SessionCleaned }): ReactElement {
   const { t } = useTranslation();
   const setTurnFocus = useAppStore((s) => s.setTurnFocus);
-  // 홈 「비싼 세션」은 가장 큰 턴을 고르라는 표지를 남기고 온다. 고를 턴이 없으니 지운다 — 남으면 다음에 여는 세션에 걸린다.
+  // 홈 「비싼 세션」은 가장 큰 턴을 고르라는 표지를 남기고 온다. 고를 턴이 없으니 지운다.
   useEffect(() => setTurnFocus(null), [setTurnFocus]);
   return (
     <div className="state-empty" data-session-cleaned>

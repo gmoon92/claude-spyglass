@@ -24,7 +24,7 @@ import {
 } from '@spyglass/storage';
 import { normalizeRequests } from '../domain/request-normalizer';
 import { enrichWithAnomalies } from '../domain/anomaly-enricher';
-import { jsonResponse, parseListLimit, parseMsParam, takeList, type RouteHandler } from './_shared';
+import { jsonResponse, parseListLimit, parseMsParam, pathPart, takeList, type RouteHandler } from './_shared';
 
 /** /api/requests/top limit 기본값과 상한. */
 const TOP_DEFAULT_LIMIT = 10;
@@ -65,7 +65,7 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
   {
     const m = path.match(/^\/api\/requests\/([^/]+)\/payload$/);
     if (m && method === 'GET') {
-      const id = decodeURIComponent(m[1]);
+      const id = pathPart(m[1]);
       const row = getRequestById(db, id);
       if (!row) return jsonResponse({ success: false, error: 'request not found' }, 404);
       // payload 는 평문 디코드 완료(null 가능 — 본문 없는 행). preview 도 함께 제공(폴백 용도).
@@ -96,7 +96,7 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
 
   // GET /api/requests/by-type/:type — ADR-001: 응답 직전 정규화 + anomaly 부여 (ADR-003)
   if (path.match(/^\/api\/requests\/by-type\/[^\/]+$/) && method === 'GET') {
-    const type = path.split('/')[4] as 'prompt' | 'tool_call' | 'system';
+    const type = pathPart(path.split('/')[4]) as 'prompt' | 'tool_call' | 'system';
     const page = parseListLimit(url);
     if (page instanceof Response) return page;
     const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10));

@@ -2,8 +2,10 @@
  * runtime/read-runner.ts — 화면 조회를 Worker 에 맡기는 실행기 (5.3.2)
  *
  * 책임:
- *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 하다 만 일, 그리고 세션 하나를 처음부터 세는 isSessionDeep)와
- *    나머지(목록·세션 상세·상태·홈 요약). 집계가 길어도 목록과 홈, 다른 세션의 턴은 기다리지 않는다.
+ *  - 조회를 세 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 하다 만 일, 그리고 세션 하나를 처음부터 세는 isSessionDeep),
+ *    세션 전체를 처음 받는 조회(isWholeSession), 나머지(목록·세션 상세·상태·홈 요약). 집계나 큰 세션이 길어도 목록과 홈,
+ *    다른 세션의 턴은 기다리지 않는다. 셋째 Worker 는 처음 쓸 때 띄운다.
+ *  - 세션 전체를 준 판 번호 표(domain/turn-versions.ts)는 답보다 먼저 목록 줄로 옮긴다 — 그 뒤 바뀐 턴은 목록 줄이 고른다.
  *  - 줄의 차례는 상태·알림 → 방금 누른 세션(isPressing, 나중에 누른 것부터) → 나머지(온 차례)다.
  *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
  *    새 기록 신호를 받고 다시 읽는 요청이, 그 기록 전에 시작한 결과를 받지 않게. 그래서 같은 조회는 도는 것 하나, 기다리는 것 하나를 넘지 않는다.
@@ -16,7 +18,9 @@
 import { jsonResponse } from '../routes/_shared';
 import type { AlertFacts } from '../alerts/facts';
 import type { StatusDbFacts } from '../status/db-facts';
+import type { TurnTable } from '../domain/turn-versions';
 import { runtimeWorkerSpec } from './worker-code';
+import type { WorkerSetup } from './read-worker';
 
 /** 새 값을 이만큼 기다린 뒤에는 직전 값을 준다(routes/status.ts). 화면 기준(API 300ms)과 같다. */
 export const GRACE_MS = 300;
@@ -24,6 +28,9 @@ export const GRACE_MS = 300;
 const RESPAWN_MS = 1_000;
 const RESPAWN_MAX_MS = 30_000;
 const START_TIMEOUT_MS = 45_000;
+/** 줄마다의 SQLite 캐시(KB). 64MB 는 메인 연결(storage schema WAL_MODE_PRAGMAS)과 같다. 세션 전체는 한 번 훑고 말아 작게 둔다. */
+const CACHE_KB = 64_000;
+const WHOLE_CACHE_KB = 16_000;
 
 /** 첫 화면의 짧은 집계 — 몇 초 걸리는 집계(통계·서브에이전트)를 기다리지 않게 목록 줄에서 돈다. */
 const HOME = '/api/home/summary';
@@ -35,6 +42,10 @@ const isSessionDeep = ({ pathname, searchParams }: URL): boolean =>
   /^\/api\/sessions\/[^/]+\/summary$/.test(pathname) || (pathname === '/api/friction' && searchParams.has('session_id'));
 /** 하다 만 일 — 이레치 기록을 훑는다. 치운 줄이 옛 답으로 다시 보이지 않게 마지막 답을 들고 있지 않는다(isAggregate 아님). */
 const LEFT_WORK = '/api/now/left';
+/** 세션 전체를 처음 받는 조회 — 가장 큰 세션은 디스크에서 1.5초를 읽는다. 최근 턴(limit)과 바뀐 턴(since_version=번호)은 목록 줄에 남는다. */
+const isWholeSession = ({ pathname, searchParams }: URL): boolean =>
+  /^\/api\/sessions\/[^/]+\/turns$/.test(pathname) && searchParams.get('payload') === '0'
+  && !searchParams.has('limit') && !searchParams.has('since_turn') && !searchParams.get('since_version');
 /** 누른 세션의 첫 화면이 기다리는 조회 — 최근 턴과 머리의 값. */
 const isPressing = (url: URL): boolean =>
   isSessionDeep(url) || (/^\/api\/sessions\/[^/]+\/turns$/.test(url.pathname) && url.searchParams.has('limit'));
@@ -42,7 +53,7 @@ const isPressing = (url: URL): boolean =>
 export const isAggregate = (path: string): boolean => path === HOME || isHeavy(path);
 
 /** Worker 의 답. ms = 읽는 데 걸린 시간(줄에서 기다린 시간은 빼고). error 면 읽지 못했다. */
-export interface Reply { status?: number; body?: ArrayBuffer; ms?: number; facts?: StatusDbFacts; alerts?: AlertFacts; error?: string; retryAfterMs?: number }
+export interface Reply { status?: number; body?: ArrayBuffer; ms?: number; facts?: StatusDbFacts; alerts?: AlertFacts; error?: string; retryAfterMs?: number; turnTable?: TurnTable }
 /** 줄에서의 차례 — 작은 것부터. 0 과 1 은 나중에 온 것이 먼저다. */
 type Rank = 0 | 1 | 2;
 interface Job { message: object; rank: Rank; done: Promise<Reply>; settle: (r: Reply) => void; started: boolean }
@@ -62,8 +73,13 @@ export interface ReadRunner {
 /** 물은 쪽이 모두 떠난 조회의 답 — 받을 화면이 없다. */
 const LEFT: Reply = { error: 'the client left' };
 
-/** Worker 하나와 그 앞의 줄. 조회를 하나씩 맡긴다. */
-function createLane(dbPath: string, name: string) {
+/**
+ * Worker 하나와 그 앞의 줄. 조회를 하나씩 맡긴다.
+ * @param opts.setup    맡길 때마다 함께 보내는 그 Worker 의 설정.
+ * @param opts.lazy     처음 맡길 때 띄운다.
+ * @param opts.onReply  답을 돌려주기 전에 부른다.
+ */
+function createLane(dbPath: string, name: string, opts: { setup: WorkerSetup; lazy?: boolean; onReply?: (r: Reply) => void }) {
   let worker: Worker | null = null;
   let ready = false;
   let starting: object | null = null;
@@ -101,7 +117,7 @@ function createLane(dbPath: string, name: string) {
     if (!ready || current || queue.length === 0) return;
     current = queue.shift()!;
     current.started = true;
-    worker!.postMessage({ id: ++seq, dbPath, ...current.message });
+    worker!.postMessage({ id: ++seq, dbPath, ...opts.setup, ...current.message });
   };
   const attach = (w: Worker): void => {
     worker = w;
@@ -115,6 +131,7 @@ function createLane(dbPath: string, name: string) {
         failures = 0;
         const done = current;
         current = null;
+        opts.onReply?.(event.data);
         done?.settle(event.data);
       }
       next();
@@ -132,7 +149,7 @@ function createLane(dbPath: string, name: string) {
       .then((spec) => { if (starting === mine) attach(new Worker(spec)); })
       .catch((err: unknown) => { if (starting === mine) lose(err instanceof Error ? err.message : String(err)); });
   };
-  start();
+  if (!opts.lazy) start();
   const line = (job: Job): void => {
     const at = job.rank === 2 ? -1 : queue.findIndex((j) => j.rank >= job.rank);
     if (at < 0) queue.push(job);
@@ -163,6 +180,10 @@ function createLane(dbPath: string, name: string) {
       if (!queue.includes(job)) return;
       queue = queue.filter((j) => j !== job);
       job.settle(LEFT);
+    },
+    /** 조회가 아닌 말을 전한다. 떠 있지 않으면 버린다. */
+    tell(message: object): void {
+      if (ready) worker?.postMessage({ dbPath, ...opts.setup, ...message });
     },
     stop(): void {
       stopped = true;
@@ -211,14 +232,20 @@ export const toResponse = (r: Reply): Response => (failed(r)
 interface Waiting { asked: Asked; job: Job; askers: number }
 
 export function createReadRunner(dbPath: string): ReadRunner {
-  const heavy = createLane(dbPath, 'aggregate');
-  const light = createLane(dbPath, 'list');
+  const heavy = createLane(dbPath, 'aggregate', { setup: { cacheKb: CACHE_KB } });
+  const light = createLane(dbPath, 'list', { setup: { cacheKb: CACHE_KB } });
+  const whole = createLane(dbPath, 'whole session', {
+    setup: { cacheKb: WHOLE_CACHE_KB, movesTurnTable: true },
+    lazy: true,
+    // 버려지면 다음 새 턴에서 전체를 한 번 더 줄 뿐이다.
+    onReply: ({ turnTable }) => { if (turnTable) light.tell({ type: 'turn-table', turnTable }); },
+  });
   let waiting: Waiting[] = [];
 
   const read = (url: URL, signal?: AbortSignal): Promise<Reply> => {
     if (signal?.aborted) return Promise.resolve(LEFT);
     const asked = ask(url, Date.now());
-    const lane = isHeavy(url.pathname) || isSessionDeep(url) || url.pathname === LEFT_WORK ? heavy : light;
+    const lane = isHeavy(url.pathname) || isSessionDeep(url) || url.pathname === LEFT_WORK ? heavy : isWholeSession(url) ? whole : light;
     waiting = waiting.filter((w) => !w.job.started);
     const join = (w: Waiting): Promise<Reply> => {
       w.askers += 1;
@@ -261,6 +288,7 @@ export function createReadRunner(dbPath: string): ReadRunner {
     stop(): void {
       heavy.stop();
       light.stop();
+      whole.stop();
     },
   };
 }

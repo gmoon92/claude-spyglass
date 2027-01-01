@@ -32,6 +32,7 @@ const DOCS = 12;
 const dbPath = join(base, 't.db');
 const repos = Array.from({ length: FOLDERS }, (_, i) => join(base, `r${i}`));
 const realSetTimeout = globalThis.setTimeout;
+const realSetImmediate = globalThis.setImmediate;
 
 function doc(repo: string, name: string): void {
   mkdirSync(join(repo, '.claude', 'skills', name), { recursive: true });
@@ -51,6 +52,7 @@ beforeAll(() => {
 }, 60_000);
 afterAll(async () => {
   globalThis.setTimeout = realSetTimeout;
+  globalThis.setImmediate = realSetImmediate;
   await stopServer();
   closeDatabase();
   reader.close();
@@ -68,14 +70,25 @@ describe('부팅의 카탈로그 동기화', () => {
       return realSetTimeout(fn, ms, ...rest);
     }) as typeof setTimeout;
 
+    // 동기화가 조회 Worker 가 뜨는 것보다 먼저 끝나기도 한다. 한 폴더를 마치고 차례를 넘길 때 붙잡아, 답이 올 때까지 도는 도중에 둔다.
+    const held: Array<() => void> = [];
+    globalThis.setImmediate = ((fn: () => void) => {
+      if (folders('new') === 0) return realSetImmediate(fn);
+      held.push(fn);
+    }) as typeof setImmediate;
+
     const server = startServer({ port: 0, dbPath });
     expect([folders('old'), folders('new')]).toEqual([FOLDERS, 0]);
 
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/meta-docs?limit=500`);
+    const res = await fetch(`http://127.0.0.1:${server.port}/api/meta-docs?limit=500`, { signal: AbortSignal.timeout(45_000) }).finally(() => {
+      globalThis.setImmediate = realSetImmediate;
+    });
+    const synced = folders('new');
+    for (const fn of held) realSetImmediate(fn);
     expect(res.status).toBe(200);
     const { data } = await res.json() as { data: Array<{ name: string }> };
     expect(data.filter((d) => d.name === 'old').length).toBeGreaterThan(0);
-    expect(folders('new')).toBeLessThan(FOLDERS); // 아직 도는 중에 답했다
+    expect(synced).toBeLessThan(FOLDERS); // 아직 도는 중에 답했다
 
     const limit = Date.now() + 40_000;
     while ((startedAt.backfill === undefined || startedAt.warm === undefined) && Date.now() < limit) await Bun.sleep(10);

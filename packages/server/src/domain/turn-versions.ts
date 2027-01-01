@@ -6,7 +6,8 @@
  *   밀리고, 다른 세션 때문에 컨텍스트 한도가 오른다. 원인을 하나씩 좇지 않고 결과를 견주므로 빠지는 것이 없다.
  * 판 번호(version)는 「표 id.몇 번째」다. 모르는 표(서버 재시작, 오래 안 봐 버린 것)면 전체를 준다.
  *
- * 표는 부르는 스레드의 메모리에 있다 — /turns 는 조회 Worker 가운데 목록 줄 하나에서만 돈다(runtime/read-runner.ts).
+ * 표는 부르는 스레드의 메모리에 있다. 세션 전체를 처음 주는 Worker 와 그 뒤 바뀐 턴을 고르는 Worker 가 달라, 처음 준 표는
+ *   takeTurnTable → putTurnTable 로 옮긴다(runtime/read-runner.ts).
  * 호출 흐름: routes/sessions.ts → changedTurns
  */
 import type { Database } from 'bun:sqlite';
@@ -76,6 +77,26 @@ export function changedTurns(db: Database, key: string, turns: ReadonlyArray<{ t
     json: all.filter((_, i) => sent.turns.get(turns[i]!.turn_id)!.rev > since),
     removed: [...sent.removed].filter(([, at]) => at > since).map(([turnId]) => turnId),
   };
+}
+
+/** 다른 Worker 로 옮길 표 하나. */
+export interface TurnTable { key: string; sent: Sent }
+
+/** 방금 답한 조회의 표를 꺼낸다 — 여기에는 남기지 않는다. 같은 표를 두 곳에서 고치면 번호가 어긋난다. */
+export function takeTurnTable(db: Database): TurnTable | undefined {
+  const kept = tables.get(db);
+  const last = kept && [...kept].at(-1);
+  if (!last) return undefined;
+  kept.delete(last[0]);
+  return { key: last[0], sent: last[1] };
+}
+
+export function putTurnTable(db: Database, { key, sent }: TurnTable): void {
+  const kept = tables.get(db) ?? new Map<string, Sent>();
+  tables.set(db, kept);
+  kept.delete(key);
+  kept.set(key, sent);
+  dropOldest(kept);
 }
 
 function dropOldest(kept: Map<string, Sent>): void {

@@ -31,7 +31,7 @@ const base: SessionLike = {
 
 function usageCell(s: SessionLike): string {
   const html = renderToStaticMarkup(
-    <table><tbody><SessionListRow s={s} selected={false} ctx={null} activity={null} friction={null} onSelect={() => {}} /></tbody></table>,
+    <table><tbody><SessionListRow s={s} selected={false} ctx={null} activity={null} friction={null} when="" onSelect={() => {}} /></tbody></table>,
   );
   const m = html.match(/<td class="session-list-usage num">([\s\S]*?)<\/td>/);
   expect(m).not.toBeNull();

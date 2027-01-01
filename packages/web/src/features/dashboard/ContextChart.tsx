@@ -31,6 +31,7 @@ import {
 import { useSessionCompactions } from './use-session-compactions';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { useTooltipStore } from '../../stores/tooltip-store';
+import { LoadFailed } from '../../components/LoadFailed';
 
 const PAD = { top: 4, right: 6, bottom: 4, left: 6 };
 
@@ -206,6 +207,9 @@ export interface ContextChartProps {
   turns: ReadonlyArray<ContextTurn> | null;
   /** 데이터 fetch 진행 중 여부 — true 면 canvas 에 shimmer 스켈레톤(빈 상태 오해 방지). */
   loading?: boolean;
+  /** 턴을 받지 못했다 — 빈 차트 대신 실패와 [다시 시도]를 그 자리에 보인다. */
+  failed?: boolean;
+  onRetry?: () => void;
   /** 세션 식별자 — 압축 이력을 읽고, 바뀌면 짚던 점을 놓는다. */
   sessionKey?: string | null;
 }
@@ -218,7 +222,7 @@ export interface ContextChartProps {
  *  - mousemove → 그려진 점과 동일 좌표계로 hit-test(15px) → 가장 가까운 점 강조 + tooltip-store 갱신.
  *  - 수치 툴팁 표시는 TooltipLayer 가 tooltip-store 를 구독해 처리(차트=발행, 툴팁=표시 단일책임 분리).
  */
-export function ContextChart({ turns, loading = false, sessionKey = null }: ContextChartProps) {
+export function ContextChart({ turns, loading = false, failed = false, onRetry, sessionKey = null }: ContextChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // 압축 경계 — 세션 압축 이력(서버 SSoT). 압축 신호·측정 대기 해소 시 훅이 다시 받는다.
   const compactions = useSessionCompactions(sessionKey);
@@ -279,13 +283,19 @@ export function ContextChart({ turns, loading = false, sessionKey = null }: Cont
   }, [redraw, clearPointHover]);
 
   return (
-    <canvas
-      id="contextGrowthChart"
-      ref={canvasRef}
-      className={loading ? 'is-loading' : undefined}
-      aria-busy={loading ? 'true' : undefined}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-    />
+    <>
+      <canvas
+        id="contextGrowthChart"
+        ref={canvasRef}
+        className={loading ? 'is-loading' : undefined}
+        aria-busy={loading ? 'true' : undefined}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+      />
+      {failed ? (
+        // 이 칸은 누르기를 막아 둔 안내 자리다(default-view.css). 단추는 눌려야 한다.
+        <div className="context-chart-empty"><span style={{ pointerEvents: 'auto' }}><LoadFailed onRetry={onRetry} /></span></div>
+      ) : null}
+    </>
   );
 }

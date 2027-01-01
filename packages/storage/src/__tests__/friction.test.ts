@@ -266,6 +266,21 @@ describe('getFrictionSummary — 실패 사이에 끝난 성공', () => {
     expect(streaks()).toEqual([[3, 1000, 3000]]);
   });
 
+  it('하위 에이전트 기록에서 옮긴 성공도 누구인지 알면 그 에이전트의 실패를 끊는다', () => {
+    insert(...[1000, 2000, 3000].map((t) => byAgent('w1', fail('a', t, 'Bash'))));
+    call('a', 1900, 'Bash', { id: 'sub-1', source: 'subagent-transcript', agent_id: 'w1', duration_ms: 5000 }); // 마지막 실패 뒤에 끝남
+    expect(streaks()).toEqual([[3, 1000, 3000]]);
+    call('a', 1900, 'Bash', { id: 'sub-2', source: 'subagent-transcript', agent_id: 'w1', duration_ms: 500 });
+    expect(streaks()).toEqual([]);
+  });
+
+  it('이어진 실패가 없으면 성공을 찾지 않는다 — 대부분의 조회가 요청 표를 읽지 않는다', () => {
+    const spans: unknown[] = [];
+    const look = (...events: ClaudeEvent[]) => { summarizeFriction(events, { successEndsIn: (span) => { spans.push(span); return []; } }); return spans.length; };
+    expect(look(fail('a', 1000, 'Bash'), fail('a', 2000, 'Bash'), fail('a', 3000, 'Read'), fail('b', 4000, 'Bash'))).toBe(0);
+    expect(look(...[1000, 2000, 3000].map((t) => fail('a', t, 'Bash')))).toBe(1);
+  });
+
   it('끊긴 묶음의 까닭은 남은 실패에서만 고른다', () => {
     const glob = { error: 'Exit code 1\n(eval):1: no matches found: *.x' };
     insert(fail('a', 1000, 'Bash', glob), fail('a', 2000, 'Bash', glob), ...[3000, 4000, 5000].map((t) => fail('a', t, 'Bash')));

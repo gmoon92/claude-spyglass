@@ -161,7 +161,7 @@ describe('홈 — 시안 배치(4b-3)', () => {
     useAppStore.setState({ turnFocus: null });
     await mount();
     await act(async () => { $('[data-top-request="r1"]')!.click(); });
-    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'sess-aaaa1111', rightView: 'detail', turnFocus: { turnId: 'sess-aaaa1111-T3' } });
+    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'sess-aaaa1111', rightView: 'detail', turnFocus: { sessionId: 'sess-aaaa1111', turnId: 'sess-aaaa1111-T3' } });
     useAppStore.setState({ turnFocus: null });
     await act(async () => { $('[data-top-request="r2"]')!.click(); });
     expect(useAppStore.getState()).toMatchObject({ selectedSession: 'sess-bbbb2222', rightView: 'detail', turnFocus: null });

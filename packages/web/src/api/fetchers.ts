@@ -283,7 +283,7 @@ export async function fetchAllSessionsResult(
 }
 
 /**
- * GET /api/projects/:name/sessions — 해당 프로젝트 세션 배열만 raw 반환.
+ * GET /api/projects/:name/sessions — 해당 프로젝트 세션만. 돌려주는 모양은 fetchAllSessionsResult 와 같다.
  * 원본(api.js:364)의 getAllSessions().filter merge + setAllSessions + renderBrowserSessions 는
  * **제거** — merge 는 store(호출처) 책임. 본 fetcher 는 프로젝트 결과만 반환.
  */
@@ -292,7 +292,7 @@ export async function fetchSessionsByProject(
   limit = 200,
   signal?: AbortSignal,
   range: RangeParams = {},
-): Promise<Session[]> {
+): Promise<{ rows: Session[]; failed: boolean; total?: number }> {
   // range: 날짜 필터 기간(ops #26 — 전체 목록과 같은 기간으로 프로젝트 세션을 따로 읽는다).
   const url = withQuery(`${API}/api/projects/${encodeURIComponent(projectName)}/sessions`, {
     limit,
@@ -300,8 +300,8 @@ export async function fetchSessionsByProject(
     to: range.to,
     payload: 0,
   });
-  const rows = await fetchParsed<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
-  return rows as unknown as Session[];
+  const r = await fetchParsedResult<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
+  return { rows: r.data as unknown as Session[], failed: r.failed, total: r.total };
 }
 
 // =============================================================================

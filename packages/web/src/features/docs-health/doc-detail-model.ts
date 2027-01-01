@@ -47,7 +47,7 @@ export interface DocDetailModel {
   noAuto: boolean;
   /** 손볼 문서 — 놓친 턴이 있고, 넓은 규칙이 아니고, 자동 호출 대상인 규칙 문서. */
   needsFix: boolean;
-  /** 「같은 파일 N곳」 으로 보일 위치 수 — 작업 복사본은 빼고, 내용이 다른 벌이 있으면 같은 파일이 아니라 1. */
+  /** 「같은 파일 N곳」 으로 보일 위치 수. 옛 서버는 실제 파일이 같은 위치만 한 행에 묶었다. */
   mergedLocations: number;
   /** 놓침을 이 저장소들 안 명령만 셀 때 그 저장소(규칙 repo_root). 모든 저장소면(전역 규칙이 하나라도 있으면) 빈 배열. */
   repoRoots: string[];
@@ -72,7 +72,7 @@ export function buildDocDetail(data: DocsHealth, docId: number): DocDetailModel 
     broad,
     noAuto,
     needsFix: !!hit && hit.manual_turns > 0 && !broad && !noAuto,
-    mergedLocations: (row.content_variants ?? 1) > 1 ? 1 : row.locations.filter((l) => !l.work_copy).length,
+    mergedLocations: row.same_file_locations ?? row.locations.length,
     repoRoots: roots.includes(null) ? [] : [...new Set(roots.filter((r): r is string => !!r))],
   };
 }

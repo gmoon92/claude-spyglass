@@ -226,6 +226,9 @@ export {
   getCacheUsageHourly,
   getCacheUsageTotals,
   // 턴 집계
+  listSessionTurns,
+  getTurnPromptOrigins,
+  getReminderTexts,
   getTurnsBySession,
   getTurnPayloads,
   fillTurnPayloads,
@@ -253,6 +256,7 @@ export {
   type TokenUsageByModelRow,
   type CacheUsageHourRow,
   type TurnItem,
+  type TurnRef,
   type TurnToolCall,
   type ConversationRow,
 } from './queries/request';

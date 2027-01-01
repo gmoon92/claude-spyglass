@@ -118,6 +118,30 @@ describe('고른 줄 = 주소의 문서', () => {
     expect([path, chosen()]).toEqual(['/docs/42', ['push']]);
   });
 
+  it('그래프에서 가운데를 바꾸면 그 줄, 그 뒤 기간을 바꾸면 첫 문서가 아니라 주소의 문서로 돌아온다', async () => {
+    useAppStore.setState({ activeRange: null });
+    await open('/docs/42');
+    const doc = (kind: string, name: string) => ({ kind, name });
+    const edge = (key: string, from: unknown, to: unknown) => ({ key, from, to, rel: 'next', turns: 2, guided: 0, manual: 0, ruled: false });
+    const flow = {
+      groups: 9, nodes: [], top: ['e'],
+      edges: [edge('e', doc('agent', 'judge'), doc('skill', 'commit')), edge('f', doc('skill', 'push'), doc('skill', 'commit'))],
+    };
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/docs-health/flow')) return json({ success: true, status: 'ready', data: flow });
+      return json({ data: url.includes('/api/meta-docs') ? DOCS : [] });
+    }) as unknown as typeof fetch;
+    await act(async () => useAppStore.setState({ activeRange: { type: 'preset', value: '7d' } }));
+    await settle();
+    act(() => container.querySelector('section.dh-flow button.fl-top-row')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(chosen()).toEqual(['judge']);
+    await act(async () => useAppStore.setState({ activeRange: { type: 'preset', value: '30d' } }));
+    await settle();
+    expect([path, chosen()]).toEqual(['/docs/42', ['push']]);
+    useAppStore.setState({ activeRange: null });
+  });
+
   it('없는 번호면 고른 줄이 없다', async () => {
     await open('/docs/999');
     expect(chosen()).toEqual([]);
@@ -132,20 +156,47 @@ describe('고른 줄 = 주소의 문서', () => {
   });
 });
 
-it('지워진 사본의 번호로 열어도 그 문서가 고른 줄이고 상세가 열린다', async () => {
-  useViewStore.setState({ views: new Map() });
-  const health = mergedData() as { docs: Array<Record<string, unknown>> };
-  health.docs.find((d) => d.name === 'push')!.past_ids = [903];
-  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.includes('/api/docs-health?')) return json(docsHealthEnvelope(health));
-    return json({ data: url.includes('/api/meta-docs') ? [{ id: 12, type: 'agent', name: 'pm', invocations: 9 }, { id: 11, type: 'skill', name: 'push', invocations: 4 }] : [] });
-  }) as unknown as typeof fetch;
-  await act(async () => { root.render(<MemoryRouter initialEntries={['/docs/903']}><MetaDocsLayout /><LocationProbe /></MemoryRouter>); });
-  for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
-  expect([...container.querySelectorAll('.meta-docs-table tr[aria-selected="true"]')].map((r) => r.getAttribute('data-name'))).toEqual(['push']);
-  expect(container.querySelector('.dh-detail-dock h2')!.textContent).toBe('push');
-  expect(path).toBe('/docs/903');
+describe('개요 목록에 없는 번호로 연 상세', () => {
+  const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); }); };
+  const asked: string[] = [];
+  const open = async (at: string, answer: Promise<Response>) => {
+    useViewStore.setState({ views: new Map() });
+    asked.length = 0;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/docs-health?')) return json(docsHealthEnvelope(mergedData()));
+      if (url.endsWith('/name')) { asked.push(url); return answer; }
+      return json({ data: url.includes('/api/meta-docs') ? [{ id: 12, type: 'agent', name: 'pm', invocations: 9 }, { id: 11, type: 'skill', name: 'push', invocations: 4 }] : [] });
+    }) as unknown as typeof fetch;
+    await act(async () => { root.render(<MemoryRouter initialEntries={[at]}><MetaDocsLayout /><LocationProbe /></MemoryRouter>); });
+    await settle();
+  };
+  const chosen = () => [...container.querySelectorAll('.meta-docs-table tr[aria-selected="true"]')].map((r) => r.getAttribute('data-name'));
+  const dock = () => container.querySelector('.dh-detail-dock')!;
+
+  it('지워진 사본의 번호면 서버에 이름을 물어 그 문서를 연다 — 답이 올 때까지 없는 문서로 보이지 않는다', async () => {
+    let reply: (r: Response) => void = () => {};
+    await open('/docs/903', new Promise((done) => { reply = done; }));
+    expect(asked).toEqual(['/api/docs-health/docs/903/name']);
+    expect(dock().querySelector('[aria-busy="true"]')).not.toBeNull();
+    await act(async () => reply(json({ success: true, data: { kind: 'skill', name: 'push' } })));
+    await settle();
+    expect(chosen()).toEqual(['push']);
+    expect(dock().querySelector('h2')!.textContent).toBe('push');
+    expect(path).toBe('/docs/903');
+  });
+
+  it('서버도 모르는 번호면 찾을 수 없는 문서다', async () => {
+    await open('/docs/904', Promise.resolve(new Response('{}', { status: 404 })));
+    expect(chosen()).toEqual([]);
+    expect(dock().querySelector('h2')!.textContent).toBe('#904');
+  });
+
+  it('목록에 있는 번호면 묻지 않는다', async () => {
+    await open('/docs/11', Promise.resolve(new Response('{}', { status: 404 })));
+    expect(chosen()).toEqual(['push']);
+    expect(asked).toEqual([]);
+  });
 });
 
 describe('작업 복사본에만 있는 문서', () => {

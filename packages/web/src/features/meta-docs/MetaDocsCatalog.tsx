@@ -29,6 +29,7 @@ import { SkeletonText } from '../../components/Skeleton';
 import { StableFrame } from '../../components/StableFrame';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import type { AgentModelUse, AgentModels } from './subagent-models';
+import type { FlowActiveRow } from './flow-types';
 import { docRowsById, rateRatio, type DocHealthRow } from '../../lib/docs-health-api';
 import { BroadRuleTag, RatioText } from '../docs-health/parts';
 import { InterruptValue, useInterruptsHeadTip } from '../docs-health/interrupt-count';
@@ -63,8 +64,8 @@ export interface MetaDocsCatalogProps {
   onSort?: (key: MetaDocSortKey) => void;
   /** 행 클릭 통지(P4-03 flow 재중심 — orphan 은 호출처가 무시). */
   onRowClick?: (row: MetaDocRow) => void;
-  /** 활성 flow 행 식별(data-flow-active 표시 — P4-03 단방향 계약). name 매칭. */
-  activeRowName?: string | null;
+  /** 활성 flow 행 식별(data-flow-active 표시 — P4-03 단방향 계약). 종류와 이름으로 견준다. */
+  activeRow?: FlowActiveRow | null;
   /** 카탈로그 <table> ref — 호출처(MetaDocsLayout)가 useColResize 로 컬럼 리사이즈 부착(병존). */
   tableRef?: RefObject<HTMLTableElement>;
   /** 줄 수가 달라지는 조건(기간·프로젝트·삭제 포함) — 조건마다 틀 높이를 따로 기억한다. */
@@ -250,7 +251,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   matched = false,
   onSort,
   onRowClick,
-  activeRowName = null,
+  activeRow = null,
   tableRef,
   loading = false,
   agentModels = null,
@@ -354,7 +355,7 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
           const kindKey = KIND_KEYS[String(r.type ?? '').toLowerCase()];
           const models = r.type === 'agent' ? agentModels?.get(String(r.name ?? '')) ?? null : null;
           const hidden = !visibleBySearch(r.name, searchTerm);
-          const isActive = activeRowName != null && r.name === activeRowName;
+          const isActive = activeRow != null && r.type === activeRow.type && r.name === activeRow.name;
           // orphan 은 flow 재중심 불가(view.js:969) → 클릭 통지하되 호출처가 무시.
           const rowKey = r.id != null ? `id:${r.id}` : `orphan:${r.name}:${idx}`;
           // 문서 파일이 없는 행(빌트인·플러그인·미등록 호출, id 없음)은 상세가 없다 — 누를 수 없음을 보이고(기본 커서·초점 없음)
