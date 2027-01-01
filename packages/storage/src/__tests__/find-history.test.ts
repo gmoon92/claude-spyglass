@@ -42,10 +42,27 @@ describe('고친 턴', () => {
     edit('a', 't2', T + DAY + 1);
     const { rows, days, from, filling } = read();
     expect(rows).toEqual([
-      { at: T + DAY + 1, sessionId: 'a', turnId: 't2', ask: '<알림>', askBy: 'other', edits: 1 },
+      { at: T + DAY + 1, sessionId: 'a', turnId: 't2', ask: '시간 초과를 30초로', askBy: 'auto', edits: 1 },
       { at: T + 2, sessionId: 'a', turnId: 't1', ask: '시간 초과를 30초로', askBy: 'me', edits: 2 },
     ]);
     expect({ days, from, filling }).toEqual({ days: 2, from: T, filling: false });
+  });
+
+  it('스스로 이어 간 턴에는 바로 앞에 내가 친 말을 붙이고, 워커가 맡은 일은 그 글을 그대로 둔다', () => {
+    db.run(`UPDATE sessions SET hub_role = 'worker' WHERE id = 'b'`);
+    ask('a', 'early', T, '<알림>', 'auto');
+    edit('a', 'early', T + 1);
+    ask('a', 't1', T + 2, '첫 부탁');
+    ask('a', 't2', T + 3, '둘째 부탁');
+    ask('a', 't3', T + 4, '<알림>', 'auto');
+    edit('a', 't3', T + 5);
+    ask('a', 't4', T + 6, '나중 부탁');
+    ask('b', 'w1', T + 7, '워커가 들은 내 말');
+    ask('b', 'w2', T + 8, '맡긴 일', 'auto');
+    edit('b', 'w2', T + 9);
+    expect(read().rows.map((r) => [r.turnId, r.ask, r.askBy])).toEqual([
+      ['w2', '맡긴 일', 'other'], ['t3', '둘째 부탁', 'auto'], ['early', null, 'auto'],
+    ]);
   });
 
   it('부탁이 기록에 없으면 null 이다', () => {

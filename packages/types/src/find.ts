@@ -51,10 +51,10 @@ export interface FileEdit {
   at: number;
   sessionId: string;
   turnId: string | null;
-  /** 그 턴을 시작한 부탁. 기록에 없으면 null. */
+  /** 그 턴을 시작한 부탁. auto 면 그 대화에서 바로 앞에 내가 친 말. 기록에 없으면 null. */
   ask: string | null;
-  /** me: 내가 친 말, other: 다른 세션이 맡긴 일이나 알림. 부탁이 기록에 없으면 null. */
-  askBy: 'me' | 'other' | null;
+  /** me: 내가 친 말, auto: 내 대화가 알림 따위를 받고 스스로 이어 감, other: 워커가 맡은 일. 그 턴의 입력이 기록에 없으면 null. */
+  askBy: 'me' | 'auto' | 'other' | null;
   /** 고친 횟수. */
   edits: number;
 }

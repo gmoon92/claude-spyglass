@@ -32,19 +32,29 @@ export function getFileHistory(db: Database, path: string): FileHistoryResponse 
   };
 }
 
-/** 그 턴을 시작한 입력. */
+interface Prompt { at: number; preview: string | null; preview_algo: string | null; prompt_origin: string | null }
+
+/** 그 턴을 시작한 부탁. */
 function askOf(db: Database, { sessionId, turnId }: Edit): Pick<FileEdit, 'ask' | 'askBy'> {
-  const prompt = turnId === null ? null : db.query(`SELECT preview, preview_algo, prompt_origin FROM requests
-    WHERE session_id = ? AND type = 'prompt' AND turn_id = ? ORDER BY timestamp LIMIT 1`)
-    .get(sessionId, turnId) as { preview: string | null; preview_algo: string | null; prompt_origin: string | null } | null;
+  const prompt = turnId === null ? null : db.query(`SELECT timestamp AS at, preview, preview_algo, prompt_origin FROM requests
+    WHERE session_id = ? AND type = 'prompt' AND turn_id = ? ORDER BY timestamp LIMIT 1`).get(sessionId, turnId) as Prompt | null;
   if (!prompt) return { ask: null, askBy: null };
-  let ask: string | null = null;
+  if (prompt.prompt_origin === 'human') return { ask: textOf(prompt), askBy: 'me' };
+  if (db.query(`SELECT 1 FROM sessions WHERE id = ? AND hub_role = 'worker'`).get(sessionId)) return { ask: textOf(prompt), askBy: 'other' };
+  // 알림의 글로는 왜 고쳤는지 알 수 없다 — 이 일을 시작하게 한 내 말을 준다.
+  const mine = db.query(`SELECT timestamp AS at, preview, preview_algo, prompt_origin FROM requests
+    WHERE session_id = ? AND type = 'prompt' AND prompt_origin = 'human' AND timestamp <= ? ORDER BY timestamp DESC LIMIT 1`)
+    .get(sessionId, prompt.at) as Prompt | null;
+  return { ask: mine && textOf(mine), askBy: 'auto' };
+}
+
+/** 키가 없거나 깨졌으면 null — 누가 했는지만 알린다. */
+function textOf({ preview, preview_algo }: Prompt): string | null {
   try {
-    ask = decodeText(prompt.preview, prompt.preview_algo, getActiveKey());
+    return decodeText(preview, preview_algo, getActiveKey());
   } catch {
-    // 키가 없거나 깨진 글 — 누가 했는지만 알린다
+    return null;
   }
-  return { ask, askBy: prompt.prompt_origin === 'human' ? 'me' : 'other' };
 }
 
 /** edits 는 앞선 것부터다. */
