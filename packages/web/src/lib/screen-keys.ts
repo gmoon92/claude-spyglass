@@ -16,6 +16,8 @@ export interface ScreenKeys {
   primary?: () => void;
   /** Space — 「자세히」. */
   more?: () => void;
+  /** ⌫ — 고른 줄을 치운다. */
+  remove?: () => void;
   /** Esc — 접을 것이 있어 접었으면 true. */
   back?: () => boolean;
 }

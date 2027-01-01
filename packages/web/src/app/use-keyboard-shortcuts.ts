@@ -45,6 +45,8 @@ function actsOnItsOwn(el: EventTarget | null): boolean {
     && el.closest('button, a[href], summary, select, [role="button"], [role="tab"], [role="option"], [role="menuitem"]') !== null;
 }
 
+const isIn = (el: EventTarget | null, selector: string): boolean => el instanceof Element && el.closest(selector) !== null;
+
 /** 확인 창이 떠 있으면 뒤의 화면은 키를 받지 않는다. */
 const dialogOpen = (): boolean => document.querySelector('[aria-modal="true"]') !== null;
 
@@ -82,7 +84,7 @@ export interface KeyboardShortcutOpts {
 /**
  * 전역 키보드 단축키 wiring — AppShell 에서 1회 마운트.
  *   `?` 도움말 토글 / `/`·⌘F 검색 포커스 / 1-7 필터 / ESC 우선순위 체인 / ⌘B 옆 메뉴 / ⌘K 찾기 /
- *   ↑↓·Enter·Space 는 보이는 화면이 적어 둔 일(lib/screen-keys).
+ *   ↑↓·Enter·Space·⌫ 는 보이는 화면이 적어 둔 일(lib/screen-keys).
  */
 export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch = true, docsSearch = false, onToggleSide, onFind, onReturn }: KeyboardShortcutOpts): void {
   useEffect(() => {
@@ -135,17 +137,24 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
     /** 보이는 화면의 목록 키(lib/screen-keys). 받았으면 true. */
     function handleScreenKey(e: KeyboardEvent): boolean {
       const keys = screenKeys();
-      if (!keys || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dialogOpen()) return false;
+      if (!keys || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || dialogOpen()) return false;
       const typing = isTypingTarget(e.target);
+      const searching = typing && isIn(e.target, '[data-pane-search]');
+      if (e.key === 'Enter' && searching) { (e.target as HTMLElement).blur(); return true; }
       if (e.key === 'Enter' && keys.primary) {
         // 보낼 말의 빈칸을 채우고 바로 누를 수 있게 그 칸에서는 받는다.
-        if (typing ? !(e.target as Element).closest('[data-enter-primary]') : actsOnItsOwn(e.target)) return false;
-        keys.primary();
+        if (typing ? !isIn(e.target, '[data-enter-primary]') : actsOnItsOwn(e.target)) return false;
+        // 누르고 있는 동안 다음 일의 단추까지 눌리지 않게 한다.
+        if (!e.repeat) keys.primary();
+        return true;
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && keys.move && (searching || !typing) && !isIn(e.target, 'select')) {
+        keys.move(e.key === 'ArrowDown' ? 1 : -1);
         return true;
       }
       if (typing) return false;
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && keys.move) { keys.move(e.key === 'ArrowDown' ? 1 : -1); return true; }
-      if (e.key === ' ' && keys.more && !actsOnItsOwn(e.target)) { keys.more(); return true; }
+      if (e.key === ' ' && keys.more && !actsOnItsOwn(e.target)) { if (!e.repeat) keys.more(); return true; }
+      if (e.key === 'Backspace' && keys.remove) { if (!e.repeat) keys.remove(); return true; }
       return false;
     }
 
@@ -153,7 +162,7 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
       // 한글을 치는 중의 Enter·Esc 는 글자를 마치는 키다. Safari 는 마치는 키의 isComposing 을 false 로 준다.
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
-        if (!helpOpen && !dialogOpen() && isTypingTarget(e.target) && (e.target as Element).closest('[data-enter-primary]')) {
+        if (!helpOpen && !dialogOpen() && isIn(e.target, '[data-enter-primary], [data-pane-search]')) {
           (e.target as HTMLElement).blur();
           e.preventDefault();
           return;

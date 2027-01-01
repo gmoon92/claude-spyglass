@@ -4,11 +4,13 @@
  * 떠날 때 온 곳의 주소를 새 주소의 state 에 적는다. 방문 기록을 한 칸 되돌리는 방식은 그 화면에서 다른 줄을
  * 고르면 어긋난다. 보던 줄과 스크롤 자리는 숨겨 둔 화면(KeepScreens)에 그대로 있다.
  *
- * 호출 흐름: 화면 → useLeave()(주소) · useReturn() → PaneScreen back · AppShell(Esc).
+ * 호출 흐름: 화면 → useLeave()(주소) · useBack() → PaneScreen back · AppShell(Esc) → useReturn().
  */
 import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, type Location } from 'react-router-dom';
-import { pageOf, type Page } from './pages';
+import { useTranslation } from 'react-i18next';
+import type { PaneLink } from '../../components/pane/PaneScreen';
+import { PAGE_NAME_KEYS, pageOf, type Page } from './pages';
 
 interface From { path: string; state: unknown }
 
@@ -45,4 +47,11 @@ export function useReturn(): { page: Page; back: () => void } | null {
       back: () => navigate(from.path, { replace: true, state: from.state }),
     };
   }, [navigate, location]);
+}
+
+/** 온 곳의 이름을 단 단추. PaneScreen 의 back 에 그대로 넣는다. */
+export function useBack(): PaneLink | undefined {
+  const { t } = useTranslation();
+  const from = useReturn();
+  return from ? { label: t(PAGE_NAME_KEYS[from.page]), run: from.back } : undefined;
 }

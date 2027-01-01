@@ -12,6 +12,13 @@ export const MENU_PAGES = ['now', 'sessions', 'docs', 'usage'] as const;
 export type MenuPage = (typeof MENU_PAGES)[number];
 export type Page = MenuPage | 'settings';
 
+export const PAGE_NAME_KEYS: Record<Page, string> = {
+  now: 'ui:window.now', sessions: 'ui:window.sessions', docs: 'ui:window.docs', usage: 'ui:window.usage', settings: 'ui:window.settings',
+};
+
+/** 새 틀(components/pane)로 바꾼 화면. 나머지는 지금까지의 배치를 쓴다. 다 바뀌면 지운다. */
+export const PANE_PAGES: readonly Page[] = ['now'];
+
 const under = (path: string, base: string): boolean => path === base || path.startsWith(`${base}/`);
 
 /** 모르는 주소는 「지금」이다. 지난주 요약은 사용량 안에 든다. */

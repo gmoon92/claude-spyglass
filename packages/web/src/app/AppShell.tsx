@@ -26,7 +26,7 @@ import { useAppStore } from '../stores/app-store';
 import { buildAppSSECallbacks } from './app-sse';
 import { pathToAppMode } from './app-mode-route';
 import { useTranslation } from 'react-i18next';
-import { pageOf, pagePath, type Page } from './window/pages';
+import { PANE_PAGES, pageOf, pagePath, type Page } from './window/pages';
 import { SideMenu } from './window/SideMenu';
 import { sideNote, type SideNote } from './window/side-note';
 import { useReturn } from './window/use-return';
@@ -141,9 +141,10 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 「지금」과 사용량에는 왼쪽 패널이 없다 — .main-layout 을 한 칸으로 쓰고, 접기 단추를 그리지 않는다.
   //   설정 화면은 body[data-app-mode] CSS 로 같은 일을 하지만, 그 속성은 마운트 뒤 붙어 새로고침 때 칸이 밀린다(5.0.1 ST7) —
   //   여기는 렌더에서 바로 클래스를 붙인다.
-  const single = page === 'now' || page === 'usage';
+  const panes = PANE_PAGES.includes(page);
+  const single = panes || page === 'usage';
   // 세션 화면만의 배치(left-panel.css) — 숨겨 둔 세션 목록이 다른 화면의 배치를 바꾸지 않게 클래스로 고른다.
-  const screenClass = page === 'now' ? ' main-layout--panes' : page === 'usage' ? ' main-layout--single' : page === 'sessions' ? ' main-layout--sessions' : '';
+  const screenClass = panes ? ' main-layout--panes' : page === 'usage' ? ' main-layout--single' : page === 'sessions' ? ' main-layout--sessions' : '';
 
   // shallow dismiss 로컬 상태 — 초기값은 localStorage 영속분 반영(원본 applyShallowWarning dismiss 판정).
   const [shallowDismissed, setShallowDismissed] = useState<boolean>(() => readShallowDismissed());

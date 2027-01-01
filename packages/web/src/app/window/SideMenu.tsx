@@ -6,13 +6,10 @@
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ShellIcon } from '../shell/ShellIcon';
-import { MENU_PAGES, type MenuPage, type Page } from './pages';
+import { PaneIcon } from '../../components/pane/PaneIcon';
+import { MENU_PAGES, PAGE_NAME_KEYS, type Page } from './pages';
 import type { SideNote } from './side-note';
 
-const NAME_KEYS: Record<MenuPage, string> = {
-  now: 'ui:window.now', sessions: 'ui:window.sessions', docs: 'ui:window.docs', usage: 'ui:window.usage',
-};
 const UPDATE_KEYS = {
   available: 'ui:window.update-available', installing: 'ui:window.update-installing', failed: 'ui:window.update-failed',
 } as const;
@@ -35,7 +32,7 @@ export function SideMenu({ page, todo, note, hidden, onSelect, onNote }: SideMen
     <nav className="win-side" aria-label={t('ui:window.menu')}>
       {MENU_PAGES.map((p) => (
         <button key={p} type="button" className="win-nav" data-page={p} aria-current={p === page ? 'page' : undefined} onClick={() => onSelect(p)}>
-          <span>{t(NAME_KEYS[p])}</span>
+          <span>{t(PAGE_NAME_KEYS[p])}</span>
           {p === 'now' && todo ? <span>{todo}</span> : null}
         </button>
       ))}
@@ -50,7 +47,7 @@ export function SideMenu({ page, todo, note, hidden, onSelect, onNote }: SideMen
           data-tip={t('ui:window.settings')}
           onClick={() => onSelect('settings')}
         >
-          <ShellIcon name="gear" />
+          <PaneIcon name="gear" />
         </button>
       </div>
     </nav>
