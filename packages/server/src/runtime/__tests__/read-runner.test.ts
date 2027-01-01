@@ -104,6 +104,17 @@ describe('조회 나누기', () => {
     expect(isAggregate('/api/now/left')).toBe(false);
   });
 
+  it('늘 실리는 규칙을 세는 동안에도 누른 대화는 바로 시작한다. 마지막 답을 들고 있는다', async () => {
+    const rules = runner.get(url('/api/instructions/at-start'));
+    const turns = runner.get(url('/api/sessions/a/turns?limit=10'));
+    await until(() => light.got.length === 1 && heavy.got.length === 1);
+    expect(asked(light)).toEqual(['/api/sessions/a/turns?limit=10']);
+    light.answer(1);
+    heavy.answer(2);
+    await Promise.all([rules, turns]);
+    expect(isAggregate('/api/instructions/at-start')).toBe(true);
+  });
+
   it('상태 조회는 기다리는 목록 조회보다 먼저 한다', async () => {
     const all = [runner.get(url('/api/sessions')), runner.get(url('/api/requests')), runner.statusFacts(7)];
     expect(light.got.map((m) => m.get)).toEqual(['http://127.0.0.1:45277/api/sessions']);
