@@ -80,6 +80,7 @@ export interface SSEController {
  *     onerror(close + onError + 5초 retry). 생성 throw 시 retry 예약.
  *   watchdog:  SSE_SILENCE_MS 동안 핑도 없고 서버는 답하면 onerror 와 같이 처리(types createSilenceCheck).
  *   rest():    탭이 숨고 REST_AFTER_MS 뒤 연결과 재연결 예약을 놓는다. 보이면 바로 connect().
+ *              주소를 옮겨 떠날 때는 바로 놓는다(브라우저가 얼려 두면 그 시간이 오지 않는다).
  *              브라우저는 한 서버에 연결을 6개까지만 열어, 안 보이는 탭들이 쥐고 있으면 모든 탭의 조회가 멈춘다.
  *   retry():   stop 되지 않았으면 RETRY_DELAY_MS 후 connect() 재호출.
  *   stop():    stopped=true, 타이머 clear, source close.
@@ -183,9 +184,19 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
   }
 
   function rest() {
+    if (restTimer !== null) {
+      clearTimeout(restTimer);
+      restTimer = null;
+    }
+    if (resting) return;
     resting = true;
     release();
     onRest?.();
+  }
+
+  /** 뒤로 가기로 돌아온 화면. 처음 열릴 때의 pageshow 에는 놓은 것이 없어 아무 일도 하지 않는다. */
+  function onPageShow() {
+    if (!document.hidden) onVisibility();
   }
 
   function onVisibility() {
@@ -205,11 +216,19 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
     stopped = true;
     clearInterval(watchdog);
     if (restTimer !== null) clearTimeout(restTimer);
-    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', rest);
+      window.removeEventListener('pageshow', onPageShow);
+    }
     release();
   }
 
-  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', rest);
+    window.addEventListener('pageshow', onPageShow);
+  }
   // 처음부터 안 보이는 탭(새 탭으로 열기)은 보일 때 잇는다.
   if (typeof document !== 'undefined' && document.hidden) rest();
   else connect();
