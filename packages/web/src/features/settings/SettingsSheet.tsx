@@ -25,8 +25,9 @@
  *
  * @module features/settings/SettingsSheet
  */
-import { useCallback, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { Globe } from '../../components/design-system/icons/Globe';
 import { Refresh } from '../../components/design-system/icons/Refresh';
 import { Copy } from '../../components/design-system/icons/Copy';
@@ -75,6 +76,10 @@ const CLEANUP_POLL_MS = 1_500;
 const CAS_POLL_MS = 3_000;
 /** 이동해 온 줄 강조 시간(ms) — 시안 flashTo 1.4초. */
 const FLASH_MS = 1400;
+/** 자료가 다 온 뒤 자리를 더 맞추지 않기까지(ms). */
+const SETTLE_MS = 300;
+/** 사용자가 직접 움직였다고 보는 입력 — 스크롤 막대를 끄는 것은 pointerdown 이다. */
+const USER_MOVES = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
 
 export const SETTINGS_SECTION_IDS = ['version', 'hooks', 'proxy', 'config'] as const;
 
@@ -229,6 +234,49 @@ function StatusLine({
   );
 }
 
+/**
+ * 그 줄을 화면 가운데에 보이고 한 번 강조한다.
+ * 줄은 제 자료가 온 뒤에야 그려지고 위 칸도 늦게 와 높이를 바꾸므로, 다 올 때까지(settled) 그릴 때마다 자리를 다시 맞춘다.
+ * 사용자가 그사이 움직이면 그만둔다 — 보던 곳에서 끌어오지 않는다.
+ */
+function useJumpTo(id: string | undefined, nonce: string | undefined, settled: boolean): void {
+  const jump = useRef<{ id: string; nonce: string | undefined; done: boolean; flashed: boolean } | null>(null);
+  const flashTimer = useRef<number | undefined>(undefined);
+
+  useBeforePaint(() => {
+    if (!id) { jump.current = null; return undefined; }
+    // 숨겼다 다시 보인 화면에서도 이 effect 가 돈다 — 같은 이동이면 보던 자리를 그대로 둔다.
+    if (jump.current?.id !== id || jump.current.nonce !== nonce) jump.current = { id, nonce, done: false, flashed: false };
+    const mine = jump.current;
+    const stop = (): void => { mine.done = true; };
+    for (const type of USER_MOVES) window.addEventListener(type, stop, { capture: true, passive: true });
+    return () => { for (const type of USER_MOVES) window.removeEventListener(type, stop, { capture: true }); };
+  }, [id, nonce]);
+
+  useBeforePaint(() => {
+    const mine = jump.current;
+    if (!mine || mine.done) return;
+    const el = document.getElementById(mine.id);
+    if (!el) return;
+    el.scrollIntoView?.({ block: 'center' });
+    if (mine.flashed) return;
+    mine.flashed = true;
+    // 모양은 shell.css .is-flash. 이미 붙어 있으면 떼고 다시 그려야(offsetWidth 읽기) 애니메이션이 처음부터 다시 돈다.
+    el.classList.remove('is-flash');
+    void el.offsetWidth;
+    el.classList.add('is-flash');
+    window.clearTimeout(flashTimer.current); // 앞 강조의 끝이 이 강조를 지우지 않게
+    flashTimer.current = window.setTimeout(() => el.classList.remove('is-flash'), FLASH_MS);
+  });
+
+  // 다시 열린 화면은 지난번에 다 온 상태로 시작해 곧바로 다시 읽는다 — 잠깐 기다려 그것까지 온 뒤에 끝낸다.
+  useEffect(() => {
+    if (!settled) return undefined;
+    const timer = window.setTimeout(() => { if (jump.current?.flashed) jump.current.done = true; }, SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [id, nonce, settled]);
+}
+
 export function SettingsSheet({
   onCopy,
   focusId,
@@ -363,21 +411,13 @@ export function SettingsSheet({
     };
   }, [status.data, b, storage.data?.total_bytes]);
 
-  // ── 앵커로 스크롤 — 줄이 그려진 뒤 한 번 ─────────────────────────────────────
-  const ready = !!status.data;
-  useEffect(() => {
-    if (!ready || !focusId) return;
-    const el = document.getElementById(focusId);
-    if (!el) return;
-    el.scrollIntoView?.({ block: 'center' });
-    // 상단 줄 조건에서 왔을 때 그 줄을 1.4초 강조한다(주 화면 v4 T-1 — "설정의 그 줄로 이동·강조"). 모양은 shell.css .is-flash.
-    //   이미 붙어 있으면 떼고 다시 그려야(offsetWidth 읽기) 애니메이션이 처음부터 다시 돈다.
-    el.classList.remove('is-flash');
-    void el.offsetWidth;
-    el.classList.add('is-flash');
-    const timer = window.setTimeout(() => el.classList.remove('is-flash'), FLASH_MS);
-    return () => { window.clearTimeout(timer); el.classList.remove('is-flash'); };
-  }, [ready, focusId, focusNonce]);
+  // ── 앵커로 스크롤 ───────────────────────────────────────────────────────────
+  useJumpTo(
+    focusId,
+    focusNonce,
+    (status.data !== null || status.failed)
+      && [bundle.status, storage.status, hookUndo.status, proxyUndo.status].every((s) => s !== 'loading'),
+  );
 
   // ── 버튼 ────────────────────────────────────────────────────────────────────
   const runInstall = useCallback(

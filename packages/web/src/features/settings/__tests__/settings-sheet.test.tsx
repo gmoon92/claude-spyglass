@@ -510,12 +510,73 @@ describe('SettingsSheet', () => {
       await mount(STATUS_EXAMPLE, { focusId: 'proxy', focusNonce: 'k1' });
       expect($('#proxy')!.classList.contains('is-flash')).toBe(true);
       $('#proxy')!.classList.remove('is-flash'); // 1.4초 뒤 강조가 끝난 상태
+      spy.mockClear();
       await mount(STATUS_EXAMPLE, { focusId: 'proxy', focusNonce: 'k2' });
       expect($('#proxy')!.classList.contains('is-flash')).toBe(true);
-      expect(spy).toHaveBeenCalledTimes(2);
+      expect(spy).toHaveBeenCalled();
     } finally {
       proto.scrollIntoView = orig;
     }
+  });
+
+  // 상단 경고 「관계 그래프 멈춤」 → /settings#graph. 그 줄은 진단 묶음이 온 뒤에야 그려지고, 저장 공간은 더 늦게 와 높이를 바꾼다.
+  describe('늦게 그려지는 줄로 이동', () => {
+    const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+    const orig = proto.scrollIntoView;
+    let spy: ReturnType<typeof vi.fn>;
+    let sendBundle: () => Promise<void>;
+    let sendStorage: () => Promise<void>;
+    let late: Partial<SettingsSheetProps>;
+    const last = () => spy.mock.contexts[spy.mock.contexts.length - 1];
+
+    beforeEach(() => {
+      spy = vi.fn();
+      proto.scrollIntoView = spy;
+      let giveBundle: (b: DiagnosticBundle) => void = () => {};
+      let giveStorage: (u: StorageUsage) => void = () => {};
+      const bundleLater = new Promise<DiagnosticBundle>((r) => { giveBundle = r; });
+      const storageLater = new Promise<StorageUsage>((r) => { giveStorage = r; });
+      sendBundle = () => act(async () => { giveBundle(bundle); });
+      sendStorage = () => act(async () => { giveStorage(SMALL_USAGE); });
+      late = { bundleFetcher: () => bundleLater, storageFetcher: () => storageLater, focusId: 'graph', focusNonce: 'k1' };
+    });
+    afterEach(() => { proto.scrollIntoView = orig; });
+
+    it('줄이 그려지는 대로 그 줄을 보이고 강조한다', async () => {
+      await mount(STATUS_EXAMPLE, late);
+      expect($('#graph')).toBeNull();
+      await sendBundle();
+      expect(last()).toBe($('#graph'));
+      expect($('#graph')!.classList.contains('is-flash')).toBe(true);
+    });
+
+    it('뒤늦게 온 칸이 높이를 바꾸면 자리를 다시 맞춘다 — 강조는 한 번', async () => {
+      await mount(STATUS_EXAMPLE, late);
+      await sendBundle();
+      $('#graph')!.classList.remove('is-flash');
+      spy.mockClear();
+      await sendStorage();
+      expect(last()).toBe($('#graph'));
+      expect($('#graph')!.classList.contains('is-flash')).toBe(false);
+    });
+
+    it('그사이 사용자가 스크롤했으면 끌어오지 않는다', async () => {
+      await mount(STATUS_EXAMPLE, late);
+      act(() => { container.dispatchEvent(new Event('wheel', { bubbles: true })); });
+      await sendBundle();
+      await sendStorage();
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('다 온 뒤에 다시 읽은 것으로는 움직이지 않는다', async () => {
+      await mount(STATUS_EXAMPLE, late);
+      await sendBundle();
+      await sendStorage();
+      await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+      spy.mockClear();
+      await act(async () => { $('[data-sheet-recheck]')!.click(); });
+      expect(spy).not.toHaveBeenCalled();
+    });
   });
 
   it('관계 그래프 줄은 늘 보인다 — 정상이면 정상·동기화 중(단추 없음), 멈추면 [다시 시작]', async () => {
