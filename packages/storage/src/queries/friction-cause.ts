@@ -2,7 +2,7 @@
  * friction-cause — 도구 실패 오류문에서 흔한 까닭 한 가지를 고른다.
  *
  * 맡은 일: 오류문 → 유형과 그 근거가 된 한 줄. 처방 문구는 화면의 언어리소스에 있다.
- * 확실한 모양만 본다. 어느 것에도 맞지 않으면 null 이고, 화면은 원문만 보인다.
+ * 확실한 모양만 본다. 어느 것에도 맞지 않으면 null 이고, 그때는 단서(repeatHint — 오류로 보이는 줄, 없으면 명령 설명)를 준다.
  */
 
 /**
@@ -87,4 +87,42 @@ export function repeatCause(errors: string[]): FrictionRepeatCause | null {
     if (!top || seen.count >= top.count) top = seen;
   }
   return top && top.count >= REPEAT_CAUSE_MIN ? top : null;
+}
+
+/**
+ * 아는 까닭이 없을 때의 단서. error: 오류로 보이는 줄, description: 그 명령을 부르며 적은 설명.
+ * 낱말로 고른 줄이라 까닭이라고 단정하지 않는다. 경로와 업무 글이 섞이므로 화면은 가리기를 켜면 숨긴다.
+ */
+export interface FrictionHint {
+  from: 'error' | 'description';
+  text: string;
+}
+
+const EXIT_CODE = /^Exit code \d+$/;
+// eslint-disable-next-line no-control-regex
+const ANSI = /\u001b\[[0-9;]*m/g;
+const ERROR_WORDS = /error|exception|fail|not found|no such|denied|cannot|can't|unable|invalid|unknown|missing|refused|timed? ?out|fatal|unexpected|exceeded|does not|no matches/i;
+/** 오류 낱말이 들어도 오류가 아닌 것 — 경로·파일 이름과 「FAIL 0」·「0 errors」 같은 요약. */
+const NOT_ERROR = /\S*\/\S*|\S+\.[a-z]\w{0,4}\b|\b(?:fail\w*|errors?)\s*[:=]?\s*0\b|\b0 (?:fail\w*|errors?)\b/gi;
+
+const looksLikeError = (line: string): boolean => ERROR_WORDS.test(line.replace(NOT_ERROR, ' '));
+
+function errorLine(error: string): string | null {
+  const lines = error.replace(ANSI, '').split('\n').map((l) => l.trim()).filter((l) => l !== '' && l !== TRACEBACK);
+  const first = lines[0];
+  if (first === undefined) return null;
+  // 첫 줄이 종료 번호뿐이면 그 뒤는 명령의 출력이라 끝에 가까운 줄이 까닭에 가깝다. 아니면 도구가 적은 오류문이다.
+  const message = EXIT_CODE.test(first) ? null : first;
+  if (message && looksLikeError(message)) return message;
+  return lines.findLast(looksLikeError) ?? message;
+}
+
+/** 묶음에서 마지막 실패에 가장 가까운 오류 줄, 없으면 마지막 명령의 설명. */
+export function repeatHint(failures: Array<{ error: string; description?: string }>): FrictionHint | null {
+  for (let i = failures.length - 1; i >= 0; i--) {
+    const line = errorLine(failures[i].error);
+    if (line) return { from: 'error', text: line.slice(0, FRICTION_CAUSE_LINE_MAX_CHARS) };
+  }
+  const description = failures.at(-1)?.description?.trim();
+  return description ? { from: 'description', text: description.slice(0, FRICTION_CAUSE_LINE_MAX_CHARS) } : null;
 }

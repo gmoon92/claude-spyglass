@@ -4,7 +4,7 @@
  * 처방이 틀리면 화면 전체를 믿지 못하게 되므로, 맞는 모양을 잡는 것만큼 애매한 것을 놓아주는지를 본다.
  */
 import { describe, it, expect } from 'bun:test';
-import { classifyFailure, repeatCause } from '../queries/friction-cause';
+import { classifyFailure, repeatCause, repeatHint } from '../queries/friction-cause';
 import { summarizeFriction } from '../queries/friction';
 
 const TRACE = 'Traceback (most recent call last):\n  File "<stdin>", line 3, in <module>\n    print(row["name"])\n          ~~~^^^^^^^^';
@@ -79,18 +79,51 @@ describe('repeatCause', () => {
   });
 });
 
+describe('repeatHint', () => {
+  const hint = (error: string, description?: string) => repeatHint([{ error, description }]);
+
+  it('종료 번호뿐인 첫 줄과 호출 자취 머리를 건너뛰고 오류로 보이는 마지막 줄', () => {
+    expect(hint('Exit code 1\nerror: first\nok\nfatal: not a git repository\ndone', '상태 보기')).toEqual({ from: 'error', text: 'fatal: not a git repository' });
+    expect(hint('Exit code 1\nTraceback (most recent call last):\n  File "a.py", line 1\nTypeError: bad operand')).toEqual({ from: 'error', text: 'TypeError: bad operand' });
+  });
+  it('첫 줄이 오류면 그 줄, 오류로 보이는 줄이 없으면 종료 번호가 아닌 첫 줄', () => {
+    expect(hint('Error: quota exceeded\nretry failed')?.text).toBe('Error: quota exceeded');
+    expect(hint('[navigate] ok\n[click] Error: no such element')?.text).toBe('[click] Error: no such element');
+    expect(hint('Tab 1 is not in the group.\nPick another')?.text).toBe('Tab 1 is not in the group.');
+  });
+  it('「실패 0」 요약이나 파일 이름에 든 낱말은 오류가 아니다 — 설명으로 넘어간다', () => {
+    expect(hint('Exit code 1\nFAIL 0, WARN 0\n0 errors\nsrc/error-page.ts\nmissing.md', '검사 돌리기')).toEqual({ from: 'description', text: '검사 돌리기' });
+  });
+  it('색 코드는 빼고 200자까지', () => {
+    expect(hint('Exit code 1\n\u001b[31merror\u001b[0m: bad')?.text).toBe('error: bad');
+    expect(hint(`Exit code 1\nerror: ${'x'.repeat(500)}`)?.text).toHaveLength(200);
+  });
+  it('마지막 실패에 오류 줄이 없으면 앞 실패에서 찾고, 아무것도 없으면 null', () => {
+    expect(repeatHint([{ error: 'Exit code 1\nerror: bad' }, { error: 'Exit code 1', description: '보기' }])).toEqual({ from: 'error', text: 'error: bad' });
+    expect(repeatHint([{ error: 'Exit code 1' }, { error: '' }])).toBeNull();
+  });
+});
+
 describe('summarizeFriction — causes', () => {
-  const event = (i: number, error: string) => ({
+  const event = (i: number, error: string, description?: string) => ({
     event_id: `e${i}`, event_type: 'PostToolUseFailure', session_id: 's1', timestamp: i * 1000,
-    payload: JSON.stringify({ tool_name: 'Bash', error }),
+    payload: JSON.stringify({ tool_name: 'Bash', error, tool_input: { command: 'x', description } }),
   }) as Parameters<typeof summarizeFriction>[0][number];
   const events = ['a', 'b', 'c'].map((f, i) => event(i, `Exit code 1\nls: ${f}: No such file or directory`));
 
   it('켜면 묶음에 까닭이 붙고, 그 밖의 값은 켜지 않은 것과 같다', () => {
     const plain = summarizeFriction(events);
-    const { repeated_failures: [{ cause, ...run }], ...rest } = summarizeFriction(events, { causes: true });
+    const { repeated_failures: [{ cause, hint, ...run }], ...rest } = summarizeFriction(events, { causes: true });
     expect(cause).toEqual({ kind: 'missing-path', count: 3, line: 'ls: c: No such file or directory' });
     expect({ ...rest, repeated_failures: [run] }).toEqual(plain);
+    expect(hint).toBeNull(); // 아는 까닭이 있으면 그것만 보인다
     expect(plain.repeated_failures[0]).not.toHaveProperty('cause');
+    expect(plain.repeated_failures[0]).not.toHaveProperty('hint');
+  });
+
+  it('아는 까닭이 없으면 단서를 준다', () => {
+    const run = (error: string) => summarizeFriction([1, 2, 3].map((i) => event(i, error, '작업 상태 보기')), { causes: true }).repeated_failures[0];
+    expect(run('Exit code 2\nerror: bad flag')).toMatchObject({ cause: null, hint: { from: 'error', text: 'error: bad flag' } });
+    expect(run('Exit code 2')).toMatchObject({ cause: null, hint: { from: 'description', text: '작업 상태 보기' } });
   });
 });

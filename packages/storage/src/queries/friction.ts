@@ -8,7 +8,7 @@
  * 외부 노출: getFrictionSummary(DB 조회 + 집계), summarizeFriction(이미 읽은 이벤트의 순수 집계),
  *   locateRepeatTurns(연속 실패 묶음에 턴 번호·세션 별칭을 붙임 — 도구 탭 '막힌 곳', 5.1 C8)
  * 호출자: server routes/friction.ts (GET /api/friction)
- * 의존: queries/event.ts getEventsByTypesInRange, queries/friction-cause.ts repeatCause(연속 실패의 흔한 까닭)
+ * 의존: queries/event.ts getEventsByTypesInRange, queries/friction-cause.ts repeatCause·repeatHint(연속 실패의 흔한 까닭과 단서)
  *
  * 소비자: 허브 task-observer 의 "객관 신호" 보조 입력. 교정·gap·blind-spot 판단은 여기서 하지 않는다.
  *
@@ -25,7 +25,7 @@
 import type { Database } from 'bun:sqlite';
 import type { Request } from '../schema';
 import { getEventsByTypesInRange, type ClaudeEvent } from './event';
-import { repeatCause, type FrictionRepeatCause } from './friction-cause';
+import { repeatCause, repeatHint, type FrictionHint, type FrictionRepeatCause } from './friction-cause';
 import { ACTIVE_REQUEST_FILTER_SQL, loadArchivedRequestRows } from './request/read';
 
 /** 마찰로 세는 event_type. 이 목록이 집계 대상의 SSoT. */
@@ -58,7 +58,7 @@ export interface FrictionFilter {
   limit?: number;
   /** repeated_failures 로 올릴 최소 연속 횟수. 기본 3. */
   repeatMin?: number;
-  /** repeated_failures 마다 흔한 까닭(cause)을 붙인다. */
+  /** repeated_failures 마다 흔한 까닭(cause)과, 모르면 단서(hint)를 붙인다. */
   causes?: boolean;
 }
 
@@ -92,6 +92,8 @@ export interface FrictionRepeatRow {
   last_at: number;
   /** causes 로 읽었을 때만 있다. 맞는 까닭이 없으면 null. */
   cause?: FrictionRepeatCause | null;
+  /** cause 가 null 일 때의 단서. causes 로 읽었을 때만 있다. */
+  hint?: FrictionHint | null;
 }
 
 /** 연속 실패 묶음 + 어느 턴에서 일어났는지(locateRepeatTurns). 턴을 모르면 null. */
@@ -125,6 +127,7 @@ interface FailurePayload {
   tool_name?: string;
   error?: string;
   is_interrupt?: boolean;
+  tool_input?: { description?: unknown } | null;
 }
 
 function parsePayload(e: ClaudeEvent): FailurePayload {
@@ -156,6 +159,7 @@ interface Failure {
   tool: string;
   at: number;
   error: string;
+  description?: string;
 }
 
 /** 두 실패 사이에 끝난 성공이 있는 자리마다 나눈다. */
@@ -214,7 +218,11 @@ export function summarizeFriction(
         const key = `${e.session_id}|${agentId ?? ''}`;
         let actor = failureSeq.get(key);
         if (!actor) { actor = { session_id: e.session_id, agent_id: agentId, seq: [] }; failureSeq.set(key, actor); }
-        actor.seq.push({ tool, at: e.timestamp, error: opts.causes && typeof p.error === 'string' ? p.error : '' });
+        const description = opts.causes ? p.tool_input?.description : undefined;
+        actor.seq.push({
+          tool, at: e.timestamp, error: opts.causes && typeof p.error === 'string' ? p.error : '',
+          ...(typeof description === 'string' ? { description } : {}),
+        });
         break;
       }
       case 'PermissionRequest': totals.permission_requests++; s.permission_requests++; break;
@@ -241,9 +249,10 @@ export function summarizeFriction(
       }) ?? [];
       for (const run of splitAtSuccess(candidate, successEnds)) {
         if (run.length < repeatMin) continue;
+        const cause = opts.causes ? repeatCause(run.map((x) => x.error)) : null;
         repeated.push({
           session_id, tool_name: prev.tool, streak: run.length, first_at: run[0].at, last_at: run[run.length - 1].at,
-          ...(opts.causes ? { cause: repeatCause(run.map((x) => x.error)) } : {}),
+          ...(opts.causes ? { cause, hint: cause ? null : repeatHint(run) } : {}),
         });
       }
     }

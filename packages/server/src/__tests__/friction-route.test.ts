@@ -142,11 +142,13 @@ describe('GET /api/friction', () => {
     const body = await get();
     expect(body.data.repeated_failures[0]).not.toHaveProperty('first_turn_index');
     expect(body.data.repeated_failures[0]).not.toHaveProperty('cause');
+    expect(body.data.repeated_failures[0]).not.toHaveProperty('hint');
   });
 
-  it('turns=1 이면 까닭 칸이 있고, 모르는 오류는 null', async () => {
+  it('turns=1 이면 까닭 칸이 있고, 모르는 오류는 null. 실마리가 없으면 단서도 null', async () => {
     const [run] = (await get('?turns=1')).data.repeated_failures;
     expect(run).toHaveProperty('cause', null);
+    expect(run).toHaveProperty('hint', null);
   });
 
   it('POST 는 처리하지 않는다', async () => {
@@ -183,7 +185,7 @@ describe('GET /api/friction/week', () => {
     const body = await read('/week');
     expect(body).toMatchObject({ from, to });
     expect(body.runs.map((r: { session_id: string; streak: number }) => [r.session_id, r.streak])).toEqual([['w6', 6], ['w5', 5], ['w4', 4]]);
-    expect(body.runs[0].cause).toMatchObject({ kind: 'missing-path', count: 6 });
+    expect(body.runs[0]).toMatchObject({ cause: { kind: 'missing-path', count: 6 }, hint: null });
     expect(body.runs).toEqual((await read(`?turns=1&from=${from}&to=${to}`)).repeated_failures.slice(0, 3));
   });
 });

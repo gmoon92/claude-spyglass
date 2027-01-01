@@ -15,6 +15,7 @@
  *       turns      : 1 이면 repeated_failures 마다 first_turn_id·first_turn_index·last_turn_index·alias_no 를 붙인다
  *                    (도구 탭 '막힌 곳' 카드, 5.1 C8). 묶음 목록·순서는 turns 없이 읽은 것과 같다 — 홈 막힌 곳·메뉴 막대와 같은 기준.
  *                    묶음의 흔한 까닭(cause: {kind, count, line} | null)도 함께 붙는다 — 세션 상세의 처방 카드가 쓴다.
+ *                    cause 가 null 이면 단서(hint: {from: 'error' | 'description', text} | null)를 준다. 경로와 업무 글이 섞인다.
  *                    세션마다 턴을 한 번 더 읽으므로 홈처럼 자주 부르는 곳은 주지 않는다.
  *
  *   - GET /api/friction/week — 지난주(types/week.ts)에 가장 길게 막힌 곳 3개(주간 요약)
