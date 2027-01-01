@@ -8,7 +8,7 @@ import type { Database } from 'bun:sqlite';
 import type { FileEdit, FileHistoryResponse } from '@spyglass/types';
 import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
-import { foundSpan, localDay } from './find';
+import { foundSpan, localDay, openText } from './find';
 
 /** 이 안에 다른 대화가 또 고쳤으면 서로 모르고 덮었을 수 있다. */
 const CLASH_MS = 30 * 60_000;
@@ -17,8 +17,7 @@ interface Edit { at: number; sessionId: string; turnId: string | null }
 
 /** ask 는 입력의 원문이다. 한 줄로 다듬는 규칙은 서버에 있다. */
 export function getFileHistory(db: Database, path: string): FileHistoryResponse {
-  const edits = db.query(`SELECT at, session_id AS sessionId, turn_id AS turnId FROM find_texts
-    WHERE kind = 'file' AND text = ? ORDER BY at, request_id`).all(path.normalize('NFC')) as Edit[];
+  const edits = editsOf(db, path.normalize('NFC'));
   const turns = new Map<string, Edit & { edits: number }>();
   for (const e of edits) {
     const key = JSON.stringify([e.sessionId, e.turnId]);
@@ -30,6 +29,19 @@ export function getFileHistory(db: Database, path: string): FileHistoryResponse 
     clashes: clashesOf(edits).reverse(),
     days: new Set(edits.map((e) => localDay(e.at))).size,
   };
+}
+
+/** 고친 기록, 앞선 것부터. */
+function editsOf(db: Database, path: string): Edit[] {
+  const plain = db.query(`SELECT at, session_id AS sessionId, turn_id AS turnId FROM find_texts
+    WHERE kind = 'file' AND text = ? ORDER BY at, request_id`).all(path) as Edit[];
+  const key = getActiveKey();
+  if (!key) return plain;
+  // 암호로 담긴 경로(노트북)는 색인으로 못 찾아 풀어서 견준다.
+  const sealed = (db.query(`SELECT at, session_id AS sessionId, turn_id AS turnId, text, text_algo AS algo FROM find_texts
+    WHERE kind = 'file' AND text_algo IS NOT NULL ORDER BY at, request_id`).all() as Array<Edit & { text: string; algo: string }>)
+    .filter((e) => openText(e.text, e.algo, key) === path).map(({ at, sessionId, turnId }) => ({ at, sessionId, turnId }));
+  return sealed.length > 0 ? [...plain, ...sealed].sort((a, b) => a.at - b.at) : plain;
 }
 
 interface Prompt { at: number; preview: string | null; preview_algo: string | null; prompt_origin: string | null }

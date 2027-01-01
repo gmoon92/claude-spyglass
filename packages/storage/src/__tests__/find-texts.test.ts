@@ -7,6 +7,8 @@ import { generateKey } from '../crypto';
 import { insertArchiveIndexRows } from '../archive/archive-index';
 import { runMigrations } from '../migrator';
 import { decodeText } from '../payload-codec';
+import { findTexts } from '../queries/find';
+import { getFileHistory } from '../queries/find-history';
 import { backfillFindTexts, FIND_RECOUNT, FIND_TEXTS_COVERED_KEY } from '../queries/find-texts';
 import { getMetadata } from '../queries/metadata';
 import { createRequest, updateRequest, type CreateRequestParams } from '../queries/request/write';
@@ -216,5 +218,21 @@ describe('암호 저장', () => {
     fill();
     expect(rows('text').flat().join()).not.toContain('비밀');
     expect(opened()).toEqual(['비밀 말', '비밀 답', '색은?', '크기는?']);
+  });
+
+  const notebook = (id: string, path: string, timestamp: number): string => add({
+    id, timestamp, type: 'tool_call', event_type: 'tool', tool_name: 'NotebookEdit', payload: JSON.stringify({ tool_input: { notebook_path: path } }),
+  });
+
+  it('본문에서 꺼낸 노트북 경로는 암호문이고, 그래도 찾기와 내력에 한 파일로 나온다', () => {
+    notebook('n1', '/work/비밀.ipynb', 100);
+    notebook('n2', '/work/비밀.ipynb', 101);
+    notebook('n3', '/tmp/비밀.ipynb', 102);
+    edit('e', '/work/a.ts', { timestamp: 103 });
+    drain();
+    expect(rows('text').flat().join()).not.toContain('ipynb');
+    expect(rows('text').at(-1)).toEqual(['/work/a.ts']); // 원본(tool_detail)이 평문인 경로는 그대로다
+    expect(findTexts(db, { q: 'ipynb', limit: 10 }).rows).toMatchObject([{ id: 'n2', path: '/work/비밀.ipynb' }]);
+    expect(getFileHistory(db, '/work/비밀.ipynb').rows).toMatchObject([{ edits: 2 }]);
   });
 });

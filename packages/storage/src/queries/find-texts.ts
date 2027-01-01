@@ -30,9 +30,10 @@ interface Payload { prompt?: unknown; tool_input?: ToolInput; tool_response?: { 
 interface ToolInput { questions?: Array<{ question?: unknown }>; answers?: Answers; notebook_path?: unknown }
 type Answers = Record<string, unknown>;
 
-interface Found { kind: FindKind; texts: string[]; sealed: boolean }
+interface Found { kind: FindKind; texts: string[]; /** 암호로 담을 글인가. */ sealed: boolean }
 
-const isSealed = (algo: string | null): boolean => algo?.includes('aes') ?? false;
+/** 원본이 암호였으면 설정을 끈 뒤에 담아도 암호다. */
+const mustSeal = (algo: string | null): boolean => (algo?.includes('aes') ?? false) || shouldEncrypt();
 
 /** 물음마다 「물음 → 고른 답」. 답을 모르면 물음만 둔다. */
 function decisionsOf(payload: Payload | null): string[] {
@@ -53,11 +54,13 @@ function textsOf(row: SourceRow, readPayload: () => { value: Payload | null; sea
       const { value, sealed } = readPayload();
       return { kind: 'decision', texts: decisionsOf(value), sealed };
     }
-    const path = row.tool_detail ?? readPayload().value?.tool_input?.notebook_path;
-    return { kind: 'file', texts: typeof path === 'string' ? [path] : [], sealed: false };
+    if (row.tool_detail !== null) return { kind: 'file', texts: [row.tool_detail], sealed: false };
+    const { value, sealed } = readPayload();
+    const path = value?.tool_input?.notebook_path;
+    return { kind: 'file', texts: typeof path === 'string' ? [path] : [], sealed };
   }
   const preview = decodeText(row.preview, row.preview_algo, key) ?? '';
-  const sealed = isSealed(row.preview_algo);
+  const sealed = mustSeal(row.preview_algo);
   if (row.type === 'response') return { kind: 'answer', texts: [preview.slice(0, PREVIEW_MAX)], sealed };
   if (preview.length < PREVIEW_MAX) return { kind: 'mine', texts: [preview], sealed };
   const full = readPayload().value?.prompt;
@@ -85,12 +88,12 @@ function putFindTexts(db: Database, ids: string[]): void {
     try {
       found = textsOf(row, () => {
         const p = payload.get(id) as { payload: string; payload_algo: string | null } | null;
-        return { value: p && JSON.parse(decodeText(p.payload, p.payload_algo, key) ?? 'null') as Payload | null, sealed: isSealed(p?.payload_algo ?? null) };
+        return { value: p && JSON.parse(decodeText(p.payload, p.payload_algo, key) ?? 'null') as Payload | null, sealed: mustSeal(p?.payload_algo ?? null) };
       }, key);
     } catch {
       continue; // 키가 없거나 깨진 본문 — 이 행 때문에 뒤의 행이 막히지 않게 건너뛴다
     }
-    const secret = found.kind !== 'file' && (found.sealed || shouldEncrypt()) ? key : null;
+    const secret = found.sealed ? key : null;
     found.texts.forEach((raw, part) => {
       const text = raw.normalize('NFC'); // 맥의 파일 이름처럼 자모가 나뉜 글도 친 낱말로 찾게 한다
       if (text.trim() === '') return;

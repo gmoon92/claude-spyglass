@@ -19,8 +19,11 @@ const TEXT_MAX: Record<FindKind, number> = { mine: 2_000, answer: 300, decision:
 const LEAD = 40;
 const WORDS_MAX = 8;
 
+/** 임시 폴더. 암호로 담긴 경로는 푼 뒤에 본다. */
+const TEMP_ROOTS = ['/tmp/', '/private/tmp/', '/private/var/folders/', '/var/folders/'];
+const isTemp = (path: string): boolean => TEMP_ROOTS.some((r) => path.startsWith(r)) || path.includes('/.tmp/');
 const DEFAULT_SCOPE = `(kind <> 'answer' OR (is_last = 1 AND session_id NOT IN (SELECT id FROM sessions WHERE hub_role = 'worker')))
-  AND (kind <> 'file' OR NOT (text LIKE '/tmp/%' OR text LIKE '/private/tmp/%' OR text LIKE '/private/var/folders/%' OR text LIKE '/var/folders/%' OR text LIKE '%/.tmp/%'))`;
+  AND (kind <> 'file' OR NOT (${TEMP_ROOTS.map((r) => `text LIKE '${r}%'`).join(' OR ')} OR text LIKE '%/.tmp/%'))`;
 
 export interface FindOptions {
   q: string;
@@ -87,10 +90,11 @@ function search(db: Database, words: string[], kind: FindKind | undefined, all: 
     .values(...(kind ? [kind] : []), ...words.map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`)) as Array<[number, string, number, FindKind, string | null, string | null]>;
   const key = getActiveKey();
   const hits: Hit[] = [];
-  for (const [at, id, part, k, text, algo] of rows) {
+  for (const [at, id, part, k, raw, algo] of rows) {
+    const text = algo === null ? raw : openText(raw, algo, key) ?? '';
     if (algo !== null) {
-      const folded = fold(openText(text, algo, key) ?? '');
-      if (!words.every((w) => folded.includes(w))) continue;
+      const folded = fold(text!);
+      if (!words.every((w) => folded.includes(w)) || (k === 'file' && !all && isTemp(text!))) continue;
     }
     hits.push({ at, id, part, kind: k, text: k === 'file' ? text : null });
   }
