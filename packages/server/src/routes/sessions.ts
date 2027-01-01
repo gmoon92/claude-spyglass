@@ -67,7 +67,7 @@ import { keepNewReminderBlocks } from '@spyglass/types';
  * 4.17 F31: 세션 제목 = 첫 사람 입력. 상세(GET /api/sessions/:id)와 목록이 같은 함수로 같은 글을 낸다.
  * 목록의 first_prompt_payload(출처와 무관한 첫 프롬프트)는 옛 화면 호환으로 그대로 두고, 화면은 first_human_prompt 를 쓴다.
  */
-function firstHumanPrompt(db: Database, sessionId: string) {
+export function firstHumanPrompt(db: Database, sessionId: string) {
   // 거의 늘 첫 후보에서 정해진다 — 나머지 후보의 넓은 행까지 읽으면 디스크를 오래 읽는다.
   return pickFirstHumanPrompt(getSessionPromptPreviews(db, sessionId, 1)) ?? pickFirstHumanPrompt(getSessionPromptPreviews(db, sessionId));
 }

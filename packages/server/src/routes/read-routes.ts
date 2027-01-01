@@ -15,6 +15,7 @@ import { frictionRouter } from './friction';
 import { homeRouter } from './home';
 import { instructionsRouter } from './instructions';
 import { metaDocsRouter } from './meta-docs';
+import { nowRouter } from './now';
 import { projectsRouter } from './projects';
 import { proxyRouter } from './proxy';
 import { proxyActiveSessionsRouter } from './proxy-active-sessions';
@@ -41,6 +42,7 @@ const READ_ROUTERS = [
   statsRouter,
   dashboardRouter,
   homeRouter,
+  nowRouter,
   eventsRouter,
   frictionRouter,
   instructionsRouter,
