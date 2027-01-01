@@ -491,7 +491,7 @@ code, pre, kbd, samp {
   --win-bg: #0c0d0d; --win-raised: #2a2c2c; --win-hover: #191b1b; --win-line: #343737;
   --win-text-1: #f4f4f1; --win-text-2: #b9bcb9; --win-text-3: #8f938f; --win-mark: #f4f4f1; --win-bar: #3c403f;
   --win-big: 24px; --win-mid: 16px; --win-base: 14px;
-  --win-tick: 1.5px; --win-r-tick: 1px; --win-r-btn: 19px; --win-w-head: 600; --win-w-name: 500; --win-w-on: 600; --win-track: -.015em;
+  --win-tick: 2px; --win-ring: 1.5px; --win-r-tick: 1px; --win-r-btn: 19px; --win-w-head: 600; --win-w-name: 500; --win-w-on: 600; --win-track: -.015em;
   --win-nav-h: 34px; --win-btn-h: 38px; --win-side-w: 168px; --win-list-w: 300px;
   --win-font: -apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', system-ui, sans-serif;
 }
