@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { SUPPORTED_LANGS } from '../lib/i18n';
 
 /** 지원 언어 → 네이티브 표기 라벨. 기존 index.html <option> 텍스트 1:1 보존. */
-const LANG_LABELS: Record<string, string> = {
+export const LANG_LABELS: Record<string, string> = {
   ko: '한국어',
   en: 'English',
   ja: '日本語',

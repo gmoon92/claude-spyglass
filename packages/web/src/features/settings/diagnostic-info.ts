@@ -185,3 +185,13 @@ export function formatDiagnosticText(sections: DiagnosticSection[], now: number,
   }
   return lines.join('\n') + '\n';
 }
+
+/** `https://` 의 빗금은 경로가 아니다. 빈칸이 든 폴더 이름도 있어 따옴표·괄호·쌍점까지 지운다. */
+const PATHS = /file:\/\/[^"\n()]*|(?:~|(?<![\w/.])(?<!:(?=\/\/)))\/(?=\S)[^"\n():]*/g;
+
+/** 남에게 보내는 글. 경로에는 사람과 회사의 이름이 들어 있어 모두 지운다. */
+export function shareText(src: DiagnosticSources, now: number, userAgent: string): string {
+  const own = (src.status?.diagnostics ?? []).map((d): [string, string] => [d.id, `${d.level} (${d.reason}) ${JSON.stringify(d.detail)}`]);
+  const sections = [...buildDiagnosticSections(src), ...(own.length > 0 ? [{ title: 'Collector', rows: own }] : [])];
+  return formatDiagnosticText(sections.map((s) => ({ ...s, rows: s.rows.map(([k, v]): [string, string] => [k, v.replace(PATHS, '…')]) })), now, userAgent);
+}

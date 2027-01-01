@@ -183,6 +183,8 @@ export interface InstallPreviewPanelProps {
   /** 보일 칸 — undefined 면 그 칸 없음. null 이면 불러오는 중. */
   hook?: HookPreviewData | null;
   proxy?: ProxyPreviewData | null;
+  /** 되돌리기 단추가 있는 곳의 이름. 없으면 옛 설정의 「진단」 카드. */
+  place?: string;
   busy: boolean;
   /** 적용이 실패했을 때 이유 — 창을 닫지 않고 안에 보인다(인터랙션 표 "실패하면 창 안에 이유"). */
   error?: string | null;
@@ -195,7 +197,7 @@ export interface InstallPreviewPanelProps {
  * 순서: 제목 → 무엇을 하는지 한 문장 → 되돌릴 수 있나 → [취소]·[적용] → 접힌 목록 → 접힌 원문 비교·파일 위치.
  * 적용 중에는 [적용] 이 "적용 중" 으로 흐려지고, 실패하면 이유가 창 안에 남는다. Esc·바깥(배경) 누르기·[취소] 로 닫는다(적용 중 제외).
  */
-export function InstallPreviewPanel({ t, hook, proxy, busy, error = null, onApply, onCancel }: InstallPreviewPanelProps): ReactElement {
+export function InstallPreviewPanel({ t, hook, proxy, place, busy, error = null, onApply, onCancel }: InstallPreviewPanelProps): ReactElement {
   const loading = hook === null || proxy === null;
   // 깨진 settings.json 은 서버도 쓰지 않는다(409). 다시 설치도 훅부터 하므로 같이 막는다.
   const blocked = hook?.unreadable === true;
@@ -210,7 +212,7 @@ export function InstallPreviewPanel({ t, hook, proxy, busy, error = null, onAppl
     : proxy !== undefined ? `${F}.title-proxy` : retiredOnly ? `${F}.title-retired` : `${F}.title-hooks`;
   const allNoop = (!hook || hook.noop) && (!proxy || proxy.noop);
   // 되돌리기 단추는 진단 카드에 생긴다 — 안내 문장이 그 자리와 단추 이름을 그대로 말한다.
-  const card = t('ui:settings-view.sheet.diagnostics-title');
+  const card = place ?? t('ui:settings-view.sheet.diagnostics-title');
   const hookUndoKey = retiredOnly ? UNDO_BUTTON_KEYS.retired : UNDO_BUTTON_KEYS.hooks;
   const undoKeys: string[] = [];
   if (hook !== undefined) undoKeys.push(hookUndoKey);
