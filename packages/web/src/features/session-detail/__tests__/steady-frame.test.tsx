@@ -308,7 +308,7 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
   const recent = { data: range(TOTAL - 49, TOTAL), prologue: [], meta: { total: TOTAL, auto_count: AUTO, truncated: true } };
   const whole = { data: range(1, TOTAL), prologue: [], meta: { total: TOTAL, auto_count: AUTO, version: 'k.1', partial: false, removed: [] } };
 
-  type Shown = { turns: unknown[]; loading: boolean; turnCount: number | null };
+  type Shown = { turns: unknown[]; loading: boolean; turnCount: number | null; failed: boolean };
   let shown: Shown[] = [];
   const onDetailData = (d: unknown): void => { shown.push(d as Shown); };
   const calls = (part: string): URL[] => vi.mocked(globalThis.fetch).mock.calls.map(([u]) => new URL(String(u), 'http://x')).filter((u) => (u.pathname + u.search).includes(part));
@@ -403,7 +403,7 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
     expect(rows()).toBe(50);
     expect(container.querySelector('#turnList > li:last-child .load-failed')).not.toBeNull();
     expect(meta()).toContain(`"count":${TOTAL}`);
-    expect(last()).toMatchObject({ turns: [], loading: true, turnCount: TOTAL });
+    expect(last()).toMatchObject({ turns: [], loading: false, failed: true, turnCount: TOTAL });
 
     act(() => container.querySelector<HTMLElement>('#turnList .load-failed-retry')!.click());
     await flush();
@@ -412,11 +412,13 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
     await answer('/long-4/turns?', whole);
     expect(rows()).toBe(TOTAL);
     expect(container.querySelector('#turnList .load-failed')).toBeNull();
+    expect(last()).toMatchObject({ loading: false, failed: false });
   });
 
   it('첫 조회가 실패한 뒤 다시 읽어 최근 턴이 오면, 나머지를 받는 동안은 실패가 아니라 받는 중이다', async () => {
     await open('long-10');
     await answer('/long-10/turns?', {}, 500);
+    expect(last()).toMatchObject({ loading: false, failed: true, turnCount: null }); // 0턴이 아니다
     act(() => container.querySelector<HTMLElement>('.load-failed-retry')!.click());
     await flush();
     await answer('/long-10/turns?', recent);
@@ -547,7 +549,9 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
     await flush();
     await answer('/focus-retry/turns?', recent);
     await answer('/focus-retry/turns?', whole);
-    await marks(); // 실패를 보이던 자리에 목록이 이제 붙어 행 표시를 처음 묻는다
+    // 실패를 보이던 자리에 목록이 이제 붙어 행 표시를 처음 묻는다
+    await answer('/api/friction', { success: true, data: { repeated_failures: [] } });
+    await answer('/misses', {}, 404);
     expect(selected()).toBe('t3');
   });
 

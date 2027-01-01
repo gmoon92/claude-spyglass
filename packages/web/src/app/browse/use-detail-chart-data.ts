@@ -25,14 +25,15 @@ import { useAppStore } from '../../stores/app-store';
 import { useKept, viewKey } from '../../stores/view-store';
 import type { SessionAlias, SessionTitle } from '../../features/session-detail/session-title';
 
-/** SessionDetailContainer.onDetailData 가 올려 주는 값. turnCount 는 turns 가 다 오기 전에도 세션 전체 수다. */
-export type DetailData = { turns: TurnRow[]; loading: boolean; turnCount: number | null; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias };
+/** SessionDetailContainer.onDetailData 가 올려 주는 값. turnCount 는 turns 가 다 오기 전에도 세션 전체 수다. failed 면 turns 를 다 받지 못했다. */
+export type DetailData = { turns: TurnRow[]; loading: boolean; failed: boolean; turnCount: number | null; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias };
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
 export interface DetailChartData {
   onDetailData: (d: DetailData) => void;
   detailLoading: boolean;
+  detailFailed: boolean;
   contextTurns: ReturnType<typeof toContextTurns>;
   donutCache: DonutDatum[];
   donutPending: { label: string; title: string } | null;
@@ -50,6 +51,7 @@ export interface DetailChartData {
 const LOADING_DETAIL: DetailData = {
   turns: [],
   loading: true,
+  failed: false,
   turnCount: null,
   contextSaturation: null,
   title: { state: 'unknown' },
@@ -105,7 +107,7 @@ export function useDetailChartData(sessionId: string | null, tx: Translate): Det
   }, [detailActive, setChartMode]);
 
   return {
-    onDetailData, detailLoading, contextTurns, donutCache, donutPending,
+    onDetailData, detailLoading, detailFailed: detailData.failed, contextTurns, donutCache, donutPending,
     detailTitle: detailData.title, detailAlias: detailData.alias, detailTurnCount: detailData.turnCount, detailContextSaturation,
   };
 }

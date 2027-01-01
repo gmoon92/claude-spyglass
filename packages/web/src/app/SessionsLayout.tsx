@@ -110,7 +110,7 @@ export function SessionsLayout(): ReactElement {
   });
   // 세션 상세 차트(컨텍스트 추이·세션 도넛) — turns 는 SessionDetailContainer 가 받아 onDetailData 로 올린다.
   const {
-    onDetailData, detailLoading, contextTurns, donutCache, donutPending, detailTitle, detailAlias, detailTurnCount, detailContextSaturation,
+    onDetailData, detailLoading, detailFailed, contextTurns, donutCache, donutPending, detailTitle, detailAlias, detailTurnCount, detailContextSaturation,
   } = useDetailChartData(openSession, tx);
   // 열린 세션의 목록 행(프로젝트·진행 상태) — 프로젝트를 고르지 않고 열어도 빵부스러기에 그 세션 프로젝트가 보인다.
   const openRow = useMemo(() => (openSession ? sidebarSessions.find((s) => s.id === openSession) ?? null : null), [openSession, sidebarSessions]);
@@ -218,6 +218,8 @@ export function SessionsLayout(): ReactElement {
                     <ContextChart
                       turns={contextTurns}
                       loading={detailLoading && contextTurns.length === 0}
+                      failed={detailFailed && !chartCollapsed}
+                      onRetry={markResync}
                       sessionKey={openSession}
                     />
                   }
