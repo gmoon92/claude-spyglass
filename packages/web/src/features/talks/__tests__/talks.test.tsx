@@ -151,6 +151,7 @@ describe('화면', () => {
     await open();
     expect([names(), on()]).toEqual([['이름 a', '이름 b'], '이름 a']);
     expect([text('h1'), text('.pane-todo')]).toEqual(['답 a', '둘째 문장입니다.']);
+    expect(q('.pane-row')!.dataset.copyId).toBe('a');
     await click('ui:now.copy-open');
     expect(copied).toHaveBeenCalledWith('claude --resume a');
     await click('이름 b');

@@ -48,7 +48,7 @@ export function UsageScreen(): ReactElement {
     todo,
     middle: bars ? <PaneBars {...bars} />
       : say ? <PaneSay text={say} />
-        : calls ? <PaneRows rows={calls.map(({ id, name, why, path }) => ({ id, name, why, run: () => go(path) }))} /> : undefined,
+        : calls ? <PaneRows rows={calls.map(({ id, name, why, path }) => ({ id, name, why, copy: { id }, run: () => go(path) }))} /> : undefined,
     action: button && actionOf(button),
     more: more && { lead: more.lead, links: more.failedOnly ? [only] : more.links?.map(({ label, path }) => ({ label, run: () => go(path) })) },
   });

@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { useKeyboardShortcuts } from '../../../app/use-keyboard-shortcuts';
 import { useBack, useLeave, useStay } from '../../../app/window/use-return';
+import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { DRAW_ALL, LINE_HEIGHT, ROW_HEIGHT, drawnRows, scrollToRow } from '../pane-window';
 import { PaneScreen, type PaneDetail, type PaneScreenProps } from '../PaneScreen';
 import { PaneBars, PaneChoices, PaneCode, PaneSay } from '../PaneMiddle';
@@ -272,6 +273,19 @@ describe('틀', () => {
     expect(q('.pane-detail > div')!.textContent).toBe('htnl');
   });
 
+  it('줄을 오른쪽으로 눌러 복사할 번호와 경로가 붙고, 가리는 동안에는 빠진다', () => {
+    const near = (name: string, attr: string): string | null =>
+      [...document.querySelectorAll('.pane-row, .pane-line')].find((x) => x.textContent?.startsWith(name))!.closest(`[${attr}]`)?.getAttribute(attr) ?? null;
+    const items = [{ id: 'a', name: '대화', why: '', copy: { id: 's-1' } }, { id: 'b', name: '문서', why: '', copy: { path: '/a/b.md' } }, { id: 'c', name: '빈 줄', why: '' }];
+    const detail = (): PaneDetail => ({ head: '문장', middle: <PaneRows rows={[{ id: 'x', name: '부탁', copy: { id: 't-1' }, run: () => undefined }]} /> });
+    act(() => root.render(<MemoryRouter><Screen items={items} detail={detail} /></MemoryRouter>));
+    expect([near('대화', 'data-copy-id'), near('문서', 'data-copy-path'), near('부탁', 'data-copy-id')]).toEqual(['s-1', '/a/b.md', 't-1']);
+    expect([near('빈 줄', 'data-copy-id'), near('빈 줄', 'data-copy-path')]).toEqual([null, null]);
+    act(() => setPrivacyMask(true));
+    const left = document.querySelectorAll('[data-copy-id], [data-copy-path]').length;
+    act(() => setPrivacyMask(false));
+    expect(left).toBe(0);
+  });
   it('토스트는 2.2초, 되돌리기가 있으면 5초 동안 뜬다', () => {
     vi.useFakeTimers();
     const undo = vi.fn();

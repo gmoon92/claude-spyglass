@@ -9,7 +9,9 @@ export interface CopyTargetProps {
   'data-copy-path'?: string;
 }
 
-export function copyTarget({ id, path }: { id?: string | null; path?: string | null }, masked: boolean): CopyTargetProps {
+export interface CopyValue { id?: string | null; path?: string | null }
+
+export function copyTarget({ id, path }: CopyValue, masked: boolean): CopyTargetProps {
   if (masked) return {};
   return { ...(id ? { 'data-copy-id': id } : {}), ...(path ? { 'data-copy-path': path } : {}) };
 }

@@ -7,6 +7,8 @@
  */
 import { useRef, useState, type ReactElement } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
+import { copyTarget, type CopyValue } from '../../lib/copy-target';
+import { usePrivacyMask } from '../../lib/privacy-mask';
 import { DRAW_ALL, LINE_HEIGHT, drawnRows, scrollToRow } from './pane-window';
 import { useView } from './use-view';
 
@@ -18,6 +20,8 @@ export interface PaneRow {
   /** 펼치는 줄이면 펼쳤는지. 한 번에 하나만 펼친다. 펼치면 why 대신 lines 가 보인다. */
   open?: boolean;
   lines?: readonly string[];
+  /** PaneItem.copy 와 같다. */
+  copy?: CopyValue;
 }
 
 /** 펼친 줄을 데려올 때 위에 남기는 틈. */
@@ -28,6 +32,7 @@ export function PaneRows({ rows }: { rows: readonly PaneRow[] }): ReactElement {
   const scroller = useRef<HTMLElement | null>(null);
   const openRow = useRef<HTMLDivElement>(null);
   const [openHeight, setOpenHeight] = useState(LINE_HEIGHT);
+  const [masked] = usePrivacyMask();
   useBeforePaint(() => { scroller.current = box.current?.closest<HTMLElement>('.pane-detail') ?? null; }, []);
 
   const long = rows.length > DRAW_ALL;
@@ -59,7 +64,7 @@ export function PaneRows({ rows }: { rows: readonly PaneRow[] }): ReactElement {
     const x = rows[i];
     const text = <><span>{x.name}</span><span>{x.open ? null : x.why}</span></>;
     return (
-      <div key={x.id} ref={x.open ? openRow : undefined} data-open={x.open ? '' : undefined} style={long ? { top: i * LINE_HEIGHT + (at >= 0 && i > at ? extra : 0) } : undefined}>
+      <div key={x.id} {...copyTarget(x.copy ?? {}, masked)} ref={x.open ? openRow : undefined} data-open={x.open ? '' : undefined} style={long ? { top: i * LINE_HEIGHT + (at >= 0 && i > at ? extra : 0) } : undefined}>
         {x.run ? <button type="button" className="pane-line" aria-expanded={x.open} onClick={x.run}>{text}</button> : <div className="pane-line">{text}</div>}
         {x.open && x.lines?.length ? <ul>{x.lines.map((line, n) => <li key={n}>{line}</li>)}</ul> : null}
       </div>

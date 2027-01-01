@@ -26,6 +26,7 @@ export function askRows({ t, privacy, asks, did, open, steps, go }: {
   return asks.map(({ id, text }) => ({
     id,
     name: privacy.input(text),
+    copy: { id },
     why: did[id] && t(`ui:history.did.${did[id]}`),
     run: () => go(id === open ? null : id),
     open: id === open,

@@ -5,6 +5,8 @@
  */
 import { useRef, type ReactElement } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
+import { copyTarget, type CopyValue } from '../../lib/copy-target';
+import { usePrivacyMask } from '../../lib/privacy-mask';
 import { DRAW_ALL, ROW_HEIGHT, drawnRows, scrollToRow } from './pane-window';
 import { useView } from './use-view';
 
@@ -14,6 +16,8 @@ export interface PaneItem {
   name: string;
   /** 짧은 까닭. */
   why: string;
+  /** 맥 앱에서 오른쪽을 눌러 복사할 번호나 경로. 가리는 중에는 붙지 않는다. */
+  copy?: CopyValue;
 }
 
 export function PaneList({ items, selected, onSelect }: {
@@ -22,6 +26,7 @@ export function PaneList({ items, selected, onSelect }: {
   onSelect: (id: string) => void;
 }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
+  const [masked] = usePrivacyMask();
   const at = items.findIndex((x) => x.id === selected);
   // 부모의 ref 는 처음 그릴 때 이 effect 보다 늦게 채워진다. 스크롤되는 칸을 여기서 찾는다.
   const scroller = useRef<HTMLElement | null>(null);
@@ -58,6 +63,7 @@ export function PaneList({ items, selected, onSelect }: {
             type="button"
             className="pane-row"
             data-list-row={x.id}
+            {...copyTarget(x.copy ?? {}, masked)}
             style={{ top: i * ROW_HEIGHT }}
             aria-current={on ? 'true' : undefined}
             tabIndex={on || (at < 0 && i === 0) ? 0 : -1}

@@ -119,7 +119,7 @@ export function TalksScreen(): ReactElement {
         <PaneScreen
           search={searching}
           items={nearDocs.length > 0 ? nearDocs.map((d) => ({ id: `doc:${d.id}`, name: d.name, why: t('ui:talks.near.why') }))
-            : (found?.rows ?? []).map((r) => ({ id: r.id, name: foundName(r), why: t(`ui:talks.found.kind.${r.kind}`) }))}
+            : (found?.rows ?? []).map((r) => ({ id: r.id, name: foundName(r), why: t(`ui:talks.found.kind.${r.kind}`), copy: r.kind === 'file' ? { path: r.path } : { id: r.sessionId } }))}
           selected={row?.id ?? (doc ? `doc:${doc.id}` : null)}
           onSelect={(id) => keep(findPath(q, id))}
           detail={detail}
@@ -142,7 +142,7 @@ export function TalksScreen(): ReactElement {
     <>
       <PaneScreen
         search={searching}
-        items={rows.map((r) => ({ id: r.sessionId, name: privacy.masked ? (r.aliasNo === null ? privacy.project(r.projectAliasNo, r.project) : privacy.session(r.aliasNo, r.name)) : names.get(r.sessionId)!.trim().replace(/\s+/g, ' '), why: words(r).why }))}
+        items={rows.map((r) => ({ id: r.sessionId, name: privacy.masked ? (r.aliasNo === null ? privacy.project(r.projectAliasNo, r.project) : privacy.session(r.aliasNo, r.name)) : names.get(r.sessionId)!.trim().replace(/\s+/g, ' '), why: words(r).why, copy: { id: r.sessionId } }))}
         selected={talk?.sessionId ?? null}
         onSelect={(id) => keep(sessionPath(id))}
         detail={history.on ? history.detail : talk ? words(talk).detail : absent}
