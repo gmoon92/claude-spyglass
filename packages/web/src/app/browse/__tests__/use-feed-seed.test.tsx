@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useFeedSeed } from '../use-feed-seed';
 import { useFeedRows } from '../use-feed-rows';
+import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 
 const api = vi.hoisted(() => ({
   fetchDashboard: vi.fn(),
@@ -23,12 +24,13 @@ const feed = (id: string) => ({ rows: [{ id, session_id: id, type: 'prompt' }], 
 
 function Probe({ project, sync, enabled = true }: { project: string | null; sync: number; enabled?: boolean }) {
   const data = useFeedSeed({ activeRange: null, projectFilter: project, sseResyncs: sync, enabled });
+  const feed = useSSEStore((s) => s.feed);
   const { filteredFeedRows } = useFeedRows({
-    ...data, projectFilter: project, feed: [], sidebarSessions: [], feedFilter: 'all', searchQuery: '',
+    ...data, projectFilter: project, feed, sidebarSessions: [], feedFilter: 'all', searchQuery: '',
   });
   return (
     <table data-failed={data.feedLoadFailed} data-loading={data.feedLoading}><tbody>
-      {filteredFeedRows.map(({ id }) => <tr key={String(id)}><td>{String(id)}</td></tr>)}
+      {filteredFeedRows.map(({ id, model }) => <tr key={String(id)} data-model={String(model)}><td>{String(id)}</td></tr>)}
     </tbody></table>
   );
 }
@@ -43,6 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   act(() => root.unmount());
+  useSSEStore.setState(initialSSEState);
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
@@ -115,4 +118,18 @@ it('앞 프로젝트의 실패 표시가 지난 행이 있는 프로젝트로 �
   await render('kept');
   expect(host.querySelector('td')?.textContent).toBe('new');
   expect(failed()).toBe('false');
+});
+
+it('다시 읽은 시드가 먼저 온 라이브 행의 빈 값을 채우고, 읽는 사이 온 라이브 값은 덮지 않는다', async () => {
+  const push = (id: string, model: string | null) => useSSEStore.getState().applyNewRequest({ id, session_id: 's', type: 'tool_call', timestamp: 1, model } as never);
+  const models = () => Object.fromEntries([...host.querySelectorAll('tr')].map((r) => [r.textContent, r.dataset.model]));
+  await render('fill');
+  await act(async () => { push('a', null); push('b', null); });
+  const requests = pending();
+  api.fetchRequestsResult.mockReturnValueOnce(requests.promise);
+  await render('fill', 1);
+  await act(async () => push('b', 'live'));
+  const row = (id: string) => ({ id, session_id: 's', type: 'tool_call', timestamp: 1, model: 'seed' });
+  await act(async () => requests.resolve({ rows: [row('a'), row('b')], failed: false }));
+  expect(models()).toEqual({ a: 'seed', b: 'live' });
 });

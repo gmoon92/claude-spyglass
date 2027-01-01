@@ -11,7 +11,7 @@ function run(args: Partial<FeedRowsArgs>): FeedRows {
   let out: FeedRows = { feedTimestamps: [], filteredFeedRows: [] };
   function Probe(): null {
     out = useFeedRows({
-      feed: [], seedRequests: [], seedProject: null, projectFilter: null, sidebarSessions: [],
+      feed: [], seedRequests: [], feedBeforeSeed: [], seedProject: null, projectFilter: null, sidebarSessions: [],
       feedFilter: 'all', searchQuery: '', ...args,
     });
     return null;
@@ -79,6 +79,15 @@ describe('useFeedRows', () => {
         run({ feed: live([x, y]), seedRequests: seed([y, x]) }),
       ].map((r) => ids(r).join());
       expect(new Set(orders).size).toBe(1);
+    });
+
+    it('같은 행은 시드를 읽기 전에 온 것이면 시드 값, 읽기 시작한 뒤에 온 것이면 라이브 값이다', () => {
+      const early = live([{ id: 't', type: 'tool_call', timestamp: 10, model: null }]);
+      const filled = seed([{ id: 't', type: 'tool_call', timestamp: 10, model: 'opus' }]);
+      const models = (r: FeedRows) => r.filteredFeedRows.map((x) => x.model);
+      expect(models(run({ feed: early, feedBeforeSeed: early, seedRequests: filled }))).toEqual(['opus']);
+      const later = live([{ id: 't', type: 'tool_call', timestamp: 10, model: 'sonnet' }]);
+      expect(models(run({ feed: later, feedBeforeSeed: early, seedRequests: filled }))).toEqual(['sonnet']);
     });
   });
 });

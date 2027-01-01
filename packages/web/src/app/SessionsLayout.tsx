@@ -105,7 +105,7 @@ export function SessionsLayout(): ReactElement {
   const { sessionsLoading, sessionsLoadFailed, sessionsTotal } = useSessionsSeed(activeRange, 'sessions');
   const { projects } = useProjects(activeRange, sseResyncs);
   // 「모든 세션」 표 시드 — 상세에서는 표가 안 보이므로 읽지 않는다.
-  const { seedRequests, seedProject, feedLoadFailed, feedLoading } = useFeedSeed({
+  const { seedRequests, feedBeforeSeed, seedProject, feedLoadFailed, feedLoading } = useFeedSeed({
     activeRange, sseResyncs, projectFilter, enabled: !detailActive,
   });
   // 세션 상세 차트(컨텍스트 추이·세션 도넛) — turns 는 SessionDetailContainer 가 받아 onDetailData 로 올린다.
@@ -127,7 +127,7 @@ export function SessionsLayout(): ReactElement {
 
   // 최근 요청 표 행 — 라이브 feed + 시드 병합, 프로젝트·종류·검색 필터(app/browse/use-feed-rows).
   const { filteredFeedRows } = useFeedRows({
-    feed, seedRequests, seedProject, projectFilter, sidebarSessions, feedFilter, searchQuery,
+    feed, seedRequests, feedBeforeSeed, seedProject, projectFilter, sidebarSessions, feedFilter, searchQuery,
   });
   // 표 위에 포인터가 있는 동안 행 순서를 고정 — 새 요청이 끼어들어 누르려던 행이 밀리지 않게(ux-clarity A10).
   const feedBodyRef = useRef<HTMLDivElement>(null);
