@@ -1,6 +1,6 @@
 name: test
 on:
-  push: { branches: [main] }
+  push: { branches: [main, ship/5.8.0] }
   pull_request: { branches: [main] }
 permissions: { contents: read }
 concurrency:
@@ -9,8 +9,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  structure:
+    name: structure
+    runs-on: ubuntu-latest
+    # 부르는 방향과 한 곳에서만 할 일을 글로 본다. 설치가 필요 없어 먼저 돌고, 걸리면 나머지를 돌리지 않는다.
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version-file: .bun-version }
+      - run: bun test scripts/structure
+
   unit:
     name: unit (${{ matrix.package }})
+    needs: [structure]
     # server 는 파일 권한·소켓 버퍼처럼 맥에서만 맞는 시험이 있다(지원하는 OS 가 맥뿐이다).
     # Intel 맥을 쓴다 — macos-latest(arm64)는 못 받고 취소되는 일이 잦고, 그러면 릴리스가 초안에 머문다(release.yml "러너 대기").
     runs-on: ${{ matrix.package == 'server' && 'macos-26-intel' || 'ubuntu-latest' }}
@@ -43,6 +54,7 @@ jobs:
 
   web-unit:
     name: unit (web — Vitest)
+    needs: [structure]
     runs-on: ubuntu-latest
     # P5-07: Vite 생태계 통일 — web 단위 테스트 러너를 bun test → Vitest 로 전환(단계적 전환의 마지막).
     #   package.json "test": "vitest run" 을 bun 으로 구동. jsdom 환경·TZ=UTC 는 vitest.config.ts/setup 에서 고정.
@@ -59,6 +71,7 @@ jobs:
 
   web-typecheck:
     name: web typecheck (checkJs, blocking)
+    needs: [structure]
     runs-on: ubuntu-latest
     # R5(2026-05-30): @ts-check + JSDoc 보강으로 181개 에러를 0으로 줄임.
     # globals.d.ts ambient 보강 + 파일별 수정으로 타입 계약 확정 → CI 차단 모드 승격.
