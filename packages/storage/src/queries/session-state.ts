@@ -7,6 +7,8 @@
  *
  * 한계
  *  - 허락한 뒤 도구가 끝날 때까지는 새 기록이 없어 기다리는 중으로 남는다.
+ *  - 하위 에이전트를 TaskStop 으로 멈추면 끝난 기록이 없어 그 물음이 남는다.
+ *  - 허락 창이 뜨는 순간에 친 말이 들어오면 창이 떠 있어도 풀린 것으로 본다.
  */
 import type { Database } from 'bun:sqlite';
 import { projectAliasNumbers } from './alias-numbers';
@@ -49,7 +51,7 @@ const isRest = (e: EventRow): boolean => ['Stop', 'StopFailure', 'TeammateIdle']
 
 /**
  * 세션마다 아직 답하지 않은 물음 가운데 가장 먼저 물은 때. 에이전트마다 제 마지막 기록보다 뒤에 물은 것만 남는다.
- * 끝난 하위 에이전트와 닫은 창의 물음, 내가 다음 말을 한 뒤의 물음은 뺀다 — 허락 창이 떠 있으면 말을 할 수 없다.
+ * 끝난 하위 에이전트와 닫은 창의 물음, 내가 다음 말을 한 뒤의 물음은 뺀다 — 허락 창이 떠 있는 동안에는 말을 칠 수 없다.
  */
 function pendingAsks(db: Database, { now, activeSince, sessionIds }: { now: number; activeSince: number; sessionIds: ReadonlySet<string> }): Map<string, number> {
   const asks = db.query(`
