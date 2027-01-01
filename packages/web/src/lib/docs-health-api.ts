@@ -153,6 +153,8 @@ export interface DocHealthRow {
   locations: DocLocation[];
   /** 내용이 서로 다른 벌 수(작업 복사본 제외). 모르면 null. */
   content_variants: number | null;
+  /** 실제 파일이 같은 위치 수(작업 복사본 제외). 옛 서버면 null. */
+  same_file_locations: number | null;
   has_description: boolean;
   calls: number;
   failures: number;
@@ -342,6 +344,7 @@ function parseDocRow(o: Obj): DocHealthRow | null {
     projects: strList(o.projects),
     locations: rows(o.locations, parseLocation),
     content_variants: numOrNull(o.content_variants),
+    same_file_locations: numOrNull(o.same_file_locations),
     has_description: o.has_description === true,
     calls: num(o.calls),
     failures: num(o.failures),

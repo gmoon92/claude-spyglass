@@ -65,6 +65,8 @@ export interface DocHealthRow {
   locations: DocLocation[];
   /** 내용이 서로 다른 벌 수(작업 복사본 제외, 1 이면 모두 같다). 저장된 내용 해시가 없으면 null. */
   content_variants: number | null;
+  /** 실제 파일이 real_path 와 같은 위치 수(링크 포함, 작업 복사본 제외). 내용만 같고 따로 있는 파일은 세지 않는다. */
+  same_file_locations: number;
   /**
    * 모델이 스스로 부를 수 있나 — `disable-model-invocation: true` 면 false. false 문서는 놓침을 세지 않고
    * 손볼 문서 수·정리 후보에 넣지 않는다(5.1 기획 K2). 표시는 행에 남긴다.
@@ -242,17 +244,19 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const last = lastCalls.get(key)?.last_called_at ?? null;
     const since = last ?? firstSeenAt;
     const t = turnStats.get(key);
+    const realPath = definition.file_path ? realpathOf(definition.file_path) : null;
     const row: DocHealthRow = {
       id: representativeOf(own).id!,
       past_ids: pastIds.get(key) ?? [],
       kind: r.type,
       name: r.name,
-      real_path: definition.file_path ? realpathOf(definition.file_path) : null,
+      real_path: realPath,
       projects: [...new Set(own.map((s) => projectOf(s.source_root)).filter((p): p is string => p != null))],
       locations: [...r.sources]
         .sort((a, b) => Number(b.id === definition.id) - Number(a.id === definition.id))
         .map((s) => ({ id: s.id!, project: projectOf(s.source_root), source: s.source, file_path: s.file_path, work_copy: isWorkCopy(s) })),
       content_variants: variants || null,
+      same_file_locations: own.filter((s) => s.file_path != null && realpathOf(s.file_path) === realPath).length,
       auto_invocable: definition.auto_invocable !== false,
       has_description: hasDescription(definition.description),
       calls: r.invocations,

@@ -100,6 +100,7 @@ describe('buildDocsOverview — 문서 행', () => {
     expect([...commit.projects].sort()).toEqual(['hub', 'other', 'toy']);
     expect(commit.locations.map((l) => l.project)).toEqual(['hub', 'toy', 'other']);
     expect(commit.locations.every((l) => !l.work_copy)).toBe(true);
+    expect(commit.same_file_locations).toBe(2); // hub 원본과 toy 링크 — other 는 따로 있는 파일이다
   });
 
   it('호출 수·불린 턴·중단을 따로 센다(같은 턴 두 번 = 턴 하나)', () => {

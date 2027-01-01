@@ -63,6 +63,13 @@ describe('buildDocDetail', () => {
     expect(buildDocDetail(d, 902)).toBeNull();
   });
 
+  it('「같은 파일 N곳」은 서버가 준 실제 파일이 같은 위치 수다 — 옛 서버는 같은 파일만 묶었으므로 위치 수', () => {
+    const raw = mergedData() as { docs: Array<Record<string, unknown>> };
+    expect(buildDocDetail(parseDocsHealth(raw)!, 11)!.mergedLocations).toBe(2);
+    raw.docs.find((r) => r.id === 11)!.same_file_locations = 1;
+    expect(buildDocDetail(parseDocsHealth(raw)!, 11)!.mergedLocations).toBe(1);
+  });
+
   it('지워진 사본의 번호로도 같은 문서가 열린다', () => {
     const raw = mergedData() as { docs: Array<Record<string, unknown>> };
     raw.docs.find((r) => r.id === 11)!.past_ids = [903, 12]; // 살아 있는 번호(12)가 먼저다
