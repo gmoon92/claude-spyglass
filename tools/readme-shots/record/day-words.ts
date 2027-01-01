@@ -143,7 +143,7 @@ export const SKILLS: Array<[string, string, number]> = [
 ];
 
 /** 도구에 넣는 글. */
-export const CODE = { done: '끝\n', was: '앞의 글', now: '고친 글', fresh: '새로 쓴 글\n', a: '가', b: '나', report: '보고서', budget: '예산.csv', total: '합계', amount: '총액', remove: '옛 검색 파일 지우기', coupon: '쿠폰 계산을 더한다' };
+export const CODE = { done: '끝\n', was: '앞의 글', now: '고친 글', fresh: '새로 쓴 글\n', a: '가', b: '나', report: '보고서', budget: '예산.csv', total: '합계', amount: '총액', remove: '옛 검색 파일 지우기', coupon: '쿠폰 계산을 더한다', ask: '쿠폰은 합계가 정해진 뒤에 한 번만 적용해 줘' };
 
 /** 다른 말의 글. 칸의 수가 한국어와 같아야 한다. */
 export interface Words {

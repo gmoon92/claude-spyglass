@@ -8,7 +8,7 @@ export type Lang = (typeof LANGS)[number];
 export const NOW = new Date(2026, 11, 29, 14, 20).getTime();
 
 /** 대화가 일한 폴더. 그림에 찍히므로 사람 이름이 없는 자리다. */
-export const WORK = '/private/var/tmp/spyglass-sample/work';
+export const WORK = '/private/var/tmp/acme';
 
 export interface Scene {
   name: string;

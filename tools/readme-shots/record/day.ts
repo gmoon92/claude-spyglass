@@ -307,6 +307,8 @@ function tell(talk: Talk, no: number): void {
           if (r >= 0.34 && r < 0.67 && path.endsWith(`/shop/${CODE_FILE}`)) {
             const c = nextCode(path);
             tool(turnId, end, run, c.name, c.input, api, { response: c.response });
+            // code 그림이 여는 줄이다. 그 줄을 넣은 요청은 쿠폰 이야기여야 한다. 무작위를 쓰지 않아 다른 기록은 그대로다.
+            if (String(c.input.new_string).includes('applyCoupon(Math')) db.query("UPDATE requests SET preview = ? WHERE turn_id = ? AND type = 'prompt'").run(CODE.ask, turnId);
           } else if (r < 0.34) tool(turnId, end, run, 'Read', { file_path: path }, api);
           else if (r < 0.6) tool(turnId, end, run, 'Edit', { file_path: path, old_string: CODE.was, new_string: CODE.now }, api);
           else if (r < 0.67) tool(turnId, end, run, 'Write', { file_path: path, content: CODE.fresh }, api);

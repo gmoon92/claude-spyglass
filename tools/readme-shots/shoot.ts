@@ -36,9 +36,8 @@ if (!(port > 1024) || port === LIVE_PORT) throw new Error(`쓸 수 없는 포트
 if (!existsSync(join(REPO, 'packages/web/dist/index.html'))) throw new Error('화면이 없다. 먼저 bun run web:build');
 
 const origin = `http://127.0.0.1:${port}`;
-/** 지우는 것은 여기 둘뿐이다. WORK 의 윗폴더는 이 도구만 쓴다. */
+/** 지우는 것은 temp 와 WORK 둘뿐이다. 둘 다 이 도구만 쓴다. */
 const temp = mkdtempSync('/private/tmp/readme-shots-');
-const workRoot = dirname(WORK);
 const CODE = join(temp, 'code');
 const clock = join(temp, 'clock');
 let shift = 0;
@@ -62,7 +61,7 @@ const answers = async (): Promise<boolean> => fetch(`${origin}/health`, { signal
 
 async function startServer(lang: Lang, asks: boolean): Promise<void> {
   const state = mkdtempSync(join(temp, `${lang}-`)), home = join(state, 'home');
-  rmSync(workRoot, { recursive: true, force: true });
+  rmSync(WORK, { recursive: true, force: true });
   const made = spawnSync('bun', [join(CODE, 'tools/readme-shots/record/day.ts'), state, CODE], { encoding: 'utf8', env: { ...process.env, SEED_LANG: lang, SEED_NOW: String(NOW), SEED_WORK: WORK, SEED_ASK: asks ? '1' : '0' } });
   if (made.status !== 0) throw new Error(`기록을 만들지 못했다: ${made.stderr}`);
   // 훅이 이어져 있지 않으면 첫 화면이 「기록이 들어오지 않습니다」가 된다.
@@ -178,7 +177,7 @@ async function clean(): Promise<void> {
   cleaned = true;
   try { preview('--stop'); } catch { /* 떠 있지 않다 */ }
   await stopServer();
-  rmSync(workRoot, { recursive: true, force: true });
+  rmSync(WORK, { recursive: true, force: true });
   if (values.keep) console.log(`남겨 둠: ${temp}`); else rmSync(temp, { recursive: true, force: true });
 }
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => void clean().then(() => process.exit(130)));

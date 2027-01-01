@@ -54,5 +54,5 @@ export const words: Words = {
     'report-writing': '先写结论再写报告。需要报告、摘要或演示文稿时使用。', 'screen-words': '让界面文字简短易懂。修改按钮和提示文字时使用。', 'make-table': '制作从合计开始的表格。需要并排比较数字时使用。',
     'run-tests': '只运行改动部分的测试。', worksheet: '同时制作练习和答案。需要课堂材料时使用。', translate: '中英互译并统一用词。',
   },
-  code: { done: '完成\n', was: '原来的文字', now: '改好的文字', fresh: '新写的文字\n', a: '甲', b: '乙', report: '报告', budget: '预算.csv', total: '合计', amount: '总额', remove: '删除旧的搜索文件', coupon: '添加优惠券计算' },
+  code: { done: '完成\n', was: '原来的文字', now: '改好的文字', fresh: '新写的文字\n', a: '甲', b: '乙', report: '报告', budget: '预算.csv', total: '合计', amount: '总额', remove: '删除旧的搜索文件', coupon: '添加优惠券计算', ask: '优惠券等总价确定后只用一次' },
 };
