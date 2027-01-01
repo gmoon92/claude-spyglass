@@ -18,13 +18,14 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, type HitRateSkillRow, listCompactionTimes, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listRuleRoots, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { logVerbose, type HitRateSkillRow, listCompactionTimes, listFlowCalls, listHitRateEvents, listMatchDocs, listMetaDocNames, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
+import { docRuleRoots, manualOnlyOf } from '../docs-health/doc-copies';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
@@ -89,7 +90,7 @@ export function computeDocsHealth(db: Database, range: DocsHealthRange, now: num
 function computeDocsFlow(
   db: Database,
   range: DocsHealthRange,
-  judged: { turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; result: RuleMissesResult },
+  judged: { turns: TurnVerdict[]; isManualOnly: (doc: string) => boolean; prompts: JudgePrompt[]; result: RuleMissesResult },
 ): DocsFlowResult {
   const { groups, byTurn } = buildGroups(judged.prompts);
   const commands = new Set(listMatchDocs(db).filter((d) => d.kind === 'command').map((d) => d.name));
@@ -107,7 +108,7 @@ function computeDocsFlow(
   return buildFlow({
     groups: groups.map((g) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin, calls: callsOf.get(g)! })),
     // 자동 호출 대상이 아닌 문서(K2)의 놓침은 세지 않는다 — 개요·E4 와 같다.
-    verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.manualOnly.has(t.doc))),
+    verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.isManualOnly(t.doc))),
     ruledDocs: new Set(judged.result.rules.map((r) => r.doc)),
   });
 }
@@ -383,12 +384,12 @@ export interface CollectedRules {
   unread_roots: Set<string | null>;
 }
 
-/** 카탈로그 뿌리들의 규칙 파일에서 규칙을 뽑고, 같은 (문서, 저장소) 는 서명을 합친다. */
-export function collectRules(db: Database): CollectedRules {
+/** 규칙 뿌리(doc-copies docRuleRoots)의 규칙 파일에서 규칙을 뽑고, 같은 (문서, 저장소) 는 서명을 합친다. */
+export function collectRules(db: Database, project?: string): CollectedRules {
   const knownDocNames = listMetaDocNames(db);
   const merged = new Map<string, HitRule>();
   const unreadRoots = new Set<string | null>();
-  for (const { source, root } of listRuleRoots(db)) {
+  for (const { source, root } of docRuleRoots(db, project)) {
     const unreadBefore = unreadCount;
     const repoRoot = source === 'userSettings' ? null : realRootOf(root);
     if (source === 'projectSettings' && repoRoot === null) {
@@ -445,9 +446,9 @@ export interface TurnHits {
  * 자동 호출 대상이 아닌 문서(K2)의 놓침은 응답처럼 세지 않으므로 그 manual 행은 남기지 않는다.
  */
 export function computeTurnHits(db: Database, range: DocsHealthRange, now: number = Date.now()): TurnHits {
-  const { turns, manualOnly, rules_unread } = judgeRange(db, range, now);
+  const { turns, isManualOnly, rules_unread } = judgeRange(db, range, now);
   const rows = turns
-    .filter((t) => !(t.verdict === 'manual' && manualOnly.has(t.doc)))
+    .filter((t) => !(t.verdict === 'manual' && isManualOnly(t.doc)))
     .map((t) => ({
       session_id: t.session_id, turn_id: t.turn_id, turn_at: t.at, origin: t.origin,
       doc: t.doc, kind: t.kind, verdict: t.verdict, excerpt: t.excerpt,
@@ -459,10 +460,10 @@ function judgeRange(
   db: Database,
   range: DocsHealthRange,
   now: number,
-): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; rules_unread: boolean } {
-  const { rules, unread_roots } = collectRules(db);
+): { result: RuleMissesResult; turns: TurnVerdict[]; isManualOnly: (doc: string) => boolean; prompts: JudgePrompt[]; rules_unread: boolean } {
+  const { rules, unread_roots } = collectRules(db, range.project);
   const rules_unread = unread_roots.size > 0;
-  const manualOnly = listManualOnlyDocNames(db);
+  const isManualOnly = manualOnlyOf(db, range.project);
   const events = listHitRateEvents(db, { fromTs: range.from, toTs: range.to, project: range.project, sessionId: range.session });
 
   const prompts = events.prompts.map((p) => ({
@@ -498,11 +499,11 @@ function judgeRange(
     rules,
     { gitRootOf: makeGitRootOf(), homeDir: homedir() },
   );
-  return { turns: judged.turns, manualOnly, prompts, rules_unread, result: {
+  return { turns: judged.turns, isManualOnly, prompts, rules_unread, result: {
     range: { from: range.from, to: range.to },
-    rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
+    rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !isManualOnly(r.doc) })),
     rule_hits: judged.docs.map((h) => {
-      const flags = { broad: isBroadRule(h.signatures), auto_invocable: !manualOnly.has(h.doc) };
+      const flags = { broad: isBroadRule(h.signatures), auto_invocable: !isManualOnly(h.doc) };
       // 모델이 부를 수 없게 만든 문서를 "놓쳤다" 고 하면 틀린 지적이다 — 놓침·근거를 비우고 불린 수만 둔다(K2).
       return flags.auto_invocable ? { ...h, ...flags } : { ...h, ...flags, manual_turns: 0, hit_rate: null, evidence: [] };
     }),

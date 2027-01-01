@@ -334,7 +334,6 @@ export {
   loadBashCommands,
   listRuleRoots,
   listMetaDocNames,
-  listManualOnlyDocNames,
   BASH_DETAIL_MAX,
   type HitRateRange,
   type HitRateEvents,
