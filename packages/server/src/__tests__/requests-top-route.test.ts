@@ -10,6 +10,7 @@
  *    meta.{from,to,limit,project}.
  *  - from/to(ms, 둘 다 포함)·session_id·limit(1~100 로 자름) 해석.
  *  - from/to 가 정수가 아니면 400.
+ *  - calls·rereadShare 는 그 기록이 든 부탁의 것이다.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -96,6 +97,48 @@ describe('GET /api/requests/top', () => {
     expect((await get('?limit=0')).meta.limit).toBe(1);
     expect((await get('?limit=5000')).meta.limit).toBe(100);
     expect((await get('?limit=abc')).meta.limit).toBe(10);
+  });
+
+  describe('그 부탁이 비싼 까닭', () => {
+    const ask = (id: string, ts: number): void => {
+      createRequest(db.instance, {
+        id, session_id: 's3', timestamp: ts, type: 'prompt', turn_id: id, tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 0,
+      });
+    };
+    const tool = (id: string, ts: number, tokens: number): void => {
+      createRequest(db.instance, {
+        id, session_id: 's3', timestamp: ts, type: 'tool_call', tool_name: 'Bash', tokens_input: 0, tokens_output: tokens, tokens_total: tokens, duration_ms: 0,
+      });
+    };
+    const call = (key: string, ts: number, t: { input?: number; output?: number; write?: number; read?: number }): void => {
+      db.instance.query(`INSERT INTO api_calls (session_id, call_key, ts, model, agent_id, tokens_input, tokens_output, cache_creation_tokens, cache_read_tokens,
+                                                estimated, is_error, is_stream) VALUES ('s3', ?, ?, 'm', '', ?, ?, ?, ?, 0, 0, 0)`)
+        .run(key, ts, t.input ?? 0, t.output ?? 0, t.write ?? 0, t.read ?? 0);
+    };
+    beforeAll(() => {
+      createSession(db.instance, { id: 's3', project_name: 'p', started_at: BASE });
+      tool('before', BASE + 50, 40);
+      call('c0', BASE + 60, { read: 1_000 });
+      ask('T1', BASE + 100);
+      call('c1', BASE + 110, { input: 100, write: 80, read: 3_000 });
+      tool('in-first', BASE + 120, 30);
+      call('c2', BASE + 130, { output: 20, read: 3_000 });
+      ask('T2', BASE + 200);
+      call('c3', BASE + 210, { input: 10 });
+      tool('in-second', BASE + 220, 20);
+      ask('T3', BASE + 300);
+      tool('not-counted', BASE + 310, 10);
+    });
+    const reasons = async () => Object.fromEntries((await get('?session_id=s3&limit=4')).data.map((r) => [r.id, [r.calls, r.rereadShare]]));
+
+    it('같은 부탁의 호출만 세고, 다시 읽은 몫에 캐시 쓰기는 넣지 않는다', async () => {
+      // 무게 100 + 5×20 + 1.25×80 + 0.1×6000 = 900, 읽기 600
+      expect(await reasons()).toMatchObject({ 'in-first': [2, 600 / 900], 'in-second': [1, 0] });
+    });
+
+    it('앞선 부탁이 없거나 호출 기록이 없으면 null', async () => {
+      expect(await reasons()).toMatchObject({ before: [null, null], 'not-counted': [null, null] });
+    });
   });
 
   it('from/to 가 정수가 아니면 400', async () => {
