@@ -16,9 +16,10 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, setSystemTime, s
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SpyglassDatabase, createRequest, createSession, getMatchDoc, upsertDocVerdict, upsertTurnHitSummary } from '@spyglass/storage';
+import { SpyglassDatabase, createRequest, createSession, upsertDocVerdict, upsertTurnHitSummary } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { buildDocProjects, clearDocProjectsMemo } from '../docs-health/doc-projects';
+import { resolveDoc } from '../docs-health/doc-copies';
 import { WORKER_MEMO_MS } from '../docs-health/worker-memo';
 import { setDocsHealthRunner, type DocsHealthRunner } from '../hit-rate/service';
 
@@ -62,7 +63,7 @@ let asked = 0;
 const inProcess: DocsHealthRunner = {
   compute: () => Promise.reject(new Error('unused')),
   computeTurnHits: () => Promise.reject(new Error('unused')),
-  docProjects: async (id, range) => { asked += 1; return buildDocProjects(db.instance, getMatchDoc(db.instance, id)!, range); },
+  docProjects: async (id, range) => { asked += 1; return buildDocProjects(db.instance, resolveDoc(db.instance, id)!, range); },
 };
 beforeEach(() => { asked = 0; clearDocProjectsMemo(); setDocsHealthRunner(inProcess); });
 

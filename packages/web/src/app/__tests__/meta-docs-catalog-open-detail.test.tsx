@@ -132,6 +132,22 @@ describe('고른 줄 = 주소의 문서', () => {
   });
 });
 
+it('지워진 사본의 번호로 열어도 그 문서가 고른 줄이고 상세가 열린다', async () => {
+  useViewStore.setState({ views: new Map() });
+  const health = mergedData() as { docs: Array<Record<string, unknown>> };
+  health.docs.find((d) => d.name === 'push')!.past_ids = [903];
+  globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('/api/docs-health?')) return json(docsHealthEnvelope(health));
+    return json({ data: url.includes('/api/meta-docs') ? [{ id: 12, type: 'agent', name: 'pm', invocations: 9 }, { id: 11, type: 'skill', name: 'push', invocations: 4 }] : [] });
+  }) as unknown as typeof fetch;
+  await act(async () => { root.render(<MemoryRouter initialEntries={['/docs/903']}><MetaDocsLayout /><LocationProbe /></MemoryRouter>); });
+  for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
+  expect([...container.querySelectorAll('.meta-docs-table tr[aria-selected="true"]')].map((r) => r.getAttribute('data-name'))).toEqual(['push']);
+  expect(container.querySelector('.dh-detail-dock h2')!.textContent).toBe('push');
+  expect(path).toBe('/docs/903');
+});
+
 describe('작업 복사본에만 있는 문서', () => {
   const src = (id: number, root: string) => ({ id, source: 'projectSettings', source_root: root, file_path: `${root}/SKILL.md`, deleted_at: null });
   const DOCS = [

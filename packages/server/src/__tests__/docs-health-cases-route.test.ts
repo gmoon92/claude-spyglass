@@ -118,6 +118,15 @@ describe('GET /api/docs-health/docs/:docId/cases', () => {
       const { body } = await get('/api/docs-health');
       const row = body.data.docs.find((d: any) => d.name === 'commit');
       expect(row.locations.map((l: any) => l.id)).toContain(copyId);
+
+      // 사본이 지워져도 그 번호는 같은 문서를 연다
+      db.instance.query('UPDATE meta_documents SET deleted_at = 1 WHERE id = ?').run(copyId);
+      clearDocsHealthCache();
+      const main = await get(`/api/docs-health/docs/${commitId}/cases`);
+      expect(await get(`/api/docs-health/docs/${copyId}/cases`)).toEqual(main);
+      const effect = await get(`/api/docs-health/docs/${commitId}/effect`);
+      expect(effect.status).toBe(200);
+      expect(await get(`/api/docs-health/docs/${copyId}/effect`)).toEqual(effect);
     } finally {
       await verdict('DELETE', `?turn_id=T1&doc_id=${copyId}`);
       db.instance.query('DELETE FROM meta_documents WHERE id = ?').run(copyId);

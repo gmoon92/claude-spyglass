@@ -21,7 +21,6 @@ import { Database } from 'bun:sqlite';
 import {
   getHookBlockStats,
   getInstructionLoadStats,
-  getMatchDoc,
   getToolResultStats,
   type MeasureQuery,
 } from '@spyglass/storage';
@@ -29,6 +28,7 @@ import { computeDocsHealth, computeTurnHits, type DocsHealthRange } from '../hit
 import { getHumanPromptStats } from '../hub-measure/human-prompts';
 import type { MeasureOp } from '../hub-measure/service';
 import { buildSessionMisses } from '../hit-rate/session-misses';
+import { resolveDoc } from './doc-copies';
 import { buildDocProjects, type DocProjectsData } from './doc-projects';
 
 declare const self: Worker;
@@ -66,7 +66,7 @@ type ComputeMessage = { id: number; dbPath: string; now: number } & (
 );
 
 function docProjects(conn: Database, range: DocsHealthRange & { docId: number }): DocProjectsData {
-  const doc = getMatchDoc(conn, range.docId);
+  const doc = resolveDoc(conn, range.docId, range.project);
   if (!doc) throw new Error('doc not found');
   return buildDocProjects(conn, doc, range);
 }

@@ -12,7 +12,7 @@ import type { Database } from 'bun:sqlite';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, relative, sep } from 'node:path';
-import { getMatchDoc, listMatchDocs, listRuleRoots, resolveProjectNames, type MatchDocRow } from '@spyglass/storage';
+import { getMatchDocName, listMatchDocs, listRuleRoots, resolveProjectNames, type MatchDocRow } from '@spyglass/storage';
 import { makeRealpathOf } from '../routes/meta-docs';
 
 export interface DocCopy {
@@ -50,6 +50,8 @@ export interface DocCopyRules {
    * → 링크가 아닌 원본 파일 → 먼저 등록된 것.
    */
   definitionOf: <T extends DocCopy>(copies: readonly T[]) => T;
+  /** 문서의 번호를 주는 벌 — 기준 벌과 같은 순서지만 프로젝트를 보지 않아, 어느 프로젝트로 좁혀도 번호가 같다. */
+  representativeOf: <T extends DocCopy>(copies: readonly T[]) => T;
 }
 
 export function docCopyRules(db: Database, project?: string | null, realpathOf: (p: string) => string = makeRealpathOf()): DocCopyRules {
@@ -67,16 +69,17 @@ export function docCopyRules(db: Database, project?: string | null, realpathOf: 
     return c.source_root != null && names.has(basename(c.source_root)) ? 0 : 2;
   };
   const isLink = (c: DocCopy): boolean => c.file_path != null && realpathOf(c.file_path) !== c.file_path;
-  const rank = (c: DocCopy): number[] => [Number(isWorkCopy(c)), Number(rootMissing(c.source_root)), scope(c), Number(isLink(c)), c.id ?? Infinity];
+  const first = <T extends DocCopy>(copies: readonly T[], scopeOf: (c: DocCopy) => number): T =>
+    copies
+      .map((copy) => ({ copy, rank: [Number(isWorkCopy(copy)), Number(rootMissing(copy.source_root)), scopeOf(copy), Number(isLink(copy)), copy.id ?? Infinity] }))
+      .reduce((best, c) => {
+        const i = c.rank.findIndex((v, k) => v !== best.rank[k]);
+        return i >= 0 && c.rank[i]! < best.rank[i]! ? c : best;
+      }).copy;
   return {
     isWorkCopy,
-    definitionOf: <T extends DocCopy>(copies: readonly T[]): T =>
-      copies
-        .map((copy) => ({ copy, rank: rank(copy) }))
-        .reduce((best, c) => {
-          const i = c.rank.findIndex((v, k) => v !== best.rank[k]);
-          return i >= 0 && c.rank[i]! < best.rank[i]! ? c : best;
-        }).copy,
+    definitionOf: (copies) => first(copies, scope),
+    representativeOf: (copies) => first(copies, () => 0),
   };
 }
 
@@ -85,10 +88,16 @@ export function copiesOf(db: Database, doc: Pick<MatchDocRow, 'kind' | 'name'>):
   return listMatchDocs(db).filter((d) => d.kind === doc.kind && d.name === doc.name);
 }
 
-/** 주소의 문서 번호 → 기준 벌. 접혀 안 보이는 사본의 번호로 열어도 같은 문서가 나온다. 모르는 번호면 null. */
+/** 주소의 문서 번호 → 같은 문서의 살아 있는 벌. 접혀 안 보이거나 지워진 벌의 번호여도 된다. 모르는 번호면 빈 목록. */
+export function copiesOfId(db: Database, id: number): MatchDocRow[] {
+  const doc = getMatchDocName(db, id);
+  return doc ? copiesOf(db, doc) : [];
+}
+
+/** 주소의 문서 번호 → 기준 벌. 살아 있는 벌이 없으면 null. */
 export function resolveDoc(db: Database, id: number, project?: string | null): MatchDocRow | null {
-  const doc = getMatchDoc(db, id);
-  return doc && docCopyRules(db, project).definitionOf(copiesOf(db, doc));
+  const copies = copiesOfId(db, id);
+  return copies.length > 0 ? docCopyRules(db, project).definitionOf(copies) : null;
 }
 
 /** 문서 행 id → 마지막으로 본 내용 해시. 동기화가 저장해 둔 값이라 파일을 읽지 않는다. */

@@ -27,8 +27,8 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { getMatchDoc, listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
-import { resolveDoc } from '../docs-health/doc-copies';
+import { listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
+import { copiesOfId, resolveDoc } from '../docs-health/doc-copies';
 import { buildDocEffect } from '../docs-health/doc-effect';
 import { getDocProjectsState } from '../docs-health/doc-projects';
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
@@ -88,7 +88,7 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
   const pj = PROJECTS_PATH.exec(path);
   if (pj) {
     const id = Number(pj[1]);
-    if (!getMatchDoc(db, id)) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+    if (copiesOfId(db, id).length === 0) return jsonResponse({ success: false, error: 'doc not found' }, 404);
     return workerStateResponse(getDocProjectsState(id, cacheKeyOf(fromParam, toParam, project), { from, to, project }, now));
   }
   const m = CASES_PATH.exec(path);
@@ -96,7 +96,7 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
   const docId = Number(m[1]);
 
   // 모르는 문서는 계산을 띄우기 전에 404 — 없는 id 로 Worker 계산을 깨우지 않는다.
-  if (!getMatchDoc(db, docId)) return jsonResponse({ success: false, error: 'doc not found' }, 404);
+  if (copiesOfId(db, docId).length === 0) return jsonResponse({ success: false, error: 'doc not found' }, 404);
 
   const state = getDocsHealthState(db, cacheKeyOf(fromParam, toParam, project), { from, to, project }, now);
   switch (state.status) {

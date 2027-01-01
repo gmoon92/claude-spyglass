@@ -114,16 +114,9 @@ export function listMatchDocs(db: Database): MatchDocRow[] {
   return rows.map((r) => ({ ...r, auto_invocable: r.auto_invocable === 1 }));
 }
 
-/** 카탈로그 행 하나(삭제된 것은 없음). GET /api/docs-health/docs/:docId/cases 가 주소의 id 를 (종류, 이름) 으로 푼다. */
-export function getMatchDoc(db: Database, id: number): MatchDocRow | null {
-  const r = db
-    .query(
-      `SELECT id, type AS kind, name, source, source_root, file_path, description, first_seen_at,
-              CASE WHEN ${modelInvocationDisabledSql('meta_documents')} THEN 0 ELSE 1 END AS auto_invocable
-       FROM meta_documents WHERE id = ? AND deleted_at IS NULL`,
-    )
-    .get(id) as (Omit<MatchDocRow, 'auto_invocable'> & { auto_invocable: number }) | null;
-  return r ? { ...r, auto_invocable: r.auto_invocable === 1 } : null;
+/** 카탈로그 행 번호 → (종류, 이름). 지워진 행도 푼다 — 번호가 적힌 옛 주소가 같은 문서를 연다. */
+export function getMatchDocName(db: Database, id: number): Pick<MatchDocRow, 'kind' | 'name'> | null {
+  return db.query('SELECT type AS kind, name FROM meta_documents WHERE id = ?').get(id) as Pick<MatchDocRow, 'kind' | 'name'> | null;
 }
 
 /**

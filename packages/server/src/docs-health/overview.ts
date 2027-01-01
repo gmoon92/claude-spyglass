@@ -52,7 +52,10 @@ export interface DocRuleResult {
 }
 
 export interface DocHealthRow {
+  /** 대표 번호 — 작업 복사본이 아닌 벌의 카탈로그 행 id(doc-copies representativeOf). */
   id: number;
+  /** 같은 문서의 지워진 벌의 번호. 워크트리를 지운 뒤 옛 주소(/docs/:id)로 열어도 이 문서다. */
+  past_ids: number[];
   kind: string;
   name: string;
   /** 기준 벌의 실제 파일 — 설명(has_description)·auto_invocable 도 이 벌의 값이다. 프로젝트로 좁히면 그 프로젝트의 벌. */
@@ -156,10 +159,9 @@ function hasDescription(d: string | null): boolean {
 /** 이름을 견줄 때의 종류 — 스킬은 `/이름` 으로도 불려 명령으로 남을 수 있다(등록이 지워지면 어느 쪽인지 모른다). */
 const nameKey = (kind: string, name: string): string => docKey(kind === 'command' ? 'skill' : kind, name);
 
-/** 지워진 등록 행이 있는 이름. */
-function listDeletedNames(db: Database): Set<string> {
-  const rows = db.query('SELECT DISTINCT type, name FROM meta_documents WHERE deleted_at IS NOT NULL').all() as Array<{ type: string; name: string }>;
-  return new Set(rows.map((r) => nameKey(r.type, r.name)));
+/** 지워진 등록 행. */
+function listDeletedRows(db: Database): Array<{ id: number; type: string; name: string }> {
+  return db.query('SELECT id, type, name FROM meta_documents WHERE deleted_at IS NOT NULL ORDER BY id').all() as Array<{ id: number; type: string; name: string }>;
 }
 
 const projectOf = (root: string | null): string | null => (root ? basename(root) : null);
@@ -174,7 +176,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const realpathOf = makeRealpathOf();
   const folded = groupMetaDocsByName(withExists, realpathOf);
   const byId = new Map(withExists.map((r) => [r.id, r]));
-  const { isWorkCopy, definitionOf } = docCopyRules(db, args.project, realpathOf);
+  const { isWorkCopy, definitionOf, representativeOf } = docCopyRules(db, args.project, realpathOf);
   const hashes = latestContentHashes(db);
 
   const turnStats = getMetaDocTurnStats(db, { fromTs: args.from, toTs: args.to, project: args.project });
@@ -194,7 +196,13 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const docs: DocHealthRow[] = [];
   const ghost: GhostCall[] = [];
   const unregistered: GhostCall[] = [];
-  const deletedNames = listDeletedNames(db);
+  const deletedNames = new Set<string>();
+  const pastIds = new Map<string, number[]>();
+  for (const r of listDeletedRows(db)) {
+    deletedNames.add(nameKey(r.type, r.name));
+    const key = docKey(r.type, r.name);
+    pastIds.set(key, [...(pastIds.get(key) ?? []), r.id]);
+  }
   // `플러그인:이름` 으로도 불린 이름은 그 플러그인 문서를 짧게 부른 것이다. 기간 밖에서 불렸어도 안다(365일 요약).
   //   이름에 ':' 가 든 사용자 문서(등록된 이름)는 플러그인이 아니다.
   const registered = new Set(folded.filter((r) => r.id != null).map((r) => docKey(r.type, r.name)));
@@ -235,7 +243,8 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const since = last ?? firstSeenAt;
     const t = turnStats.get(key);
     const row: DocHealthRow = {
-      id: r.id,
+      id: representativeOf(own).id!,
+      past_ids: pastIds.get(key) ?? [],
       kind: r.type,
       name: r.name,
       real_path: definition.file_path ? realpathOf(definition.file_path) : null,
@@ -261,7 +270,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const oldEnough = firstSeenAt != null && firstSeenAt <= cleanupBefore;
     // 사용자가 `/이름` 으로만 부르는 문서는 오래 안 불려도 정리 후보로 단정하지 않는다(K2).
     if (row.auto_invocable && oldEnough && (last == null || last <= cleanupBefore)) {
-      cleanup.push({ kind: r.type, name: r.name, id: r.id, reason: 'unused-90d', last_called_at: last });
+      cleanup.push({ kind: r.type, name: r.name, id: row.id, reason: 'unused-90d', last_called_at: last });
     }
   }
 

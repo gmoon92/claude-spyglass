@@ -86,7 +86,7 @@ import { DateRangeDropdown } from '../components/DateRangeDropdown';
 import { useFloatingMenuPosition } from '../components/use-floating-menu-position';
 import { LangSwitcher } from '../components/LangSwitcher';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useDocsHealth } from '../lib/docs-health-api';
+import { docRowsById, useDocsHealth, type DocHealthRow } from '../lib/docs-health-api';
 import { DocsHealthOverview, type OpenDocTarget } from '../features/docs-health/DocsHealthOverview';
 import { DocsHealthCleanup } from '../features/docs-health/DocsHealthCleanup';
 import { DocsHealthDetail } from '../features/docs-health/DocsHealthDetail';
@@ -111,9 +111,10 @@ function toFlowId(id: number | string | null | undefined): number | null {
   return null;
 }
 
-/** 문서 번호의 행 — 카탈로그 행은 이름당 하나라 같은 이름의 다른 위치(sources[].id)로 열어도 찾는다. */
-function rowOfDocId(rows: MetaDocRow[], docId: number): MetaDocRow | undefined {
-  return rows.find((r) => toFlowId(r.id) === docId || (r.sources ?? []).some((l) => toFlowId(l.id) === docId));
+/** 문서 번호의 행 — 이름당 하나라 같은 이름의 다른 위치(sources[].id)로 열어도 찾는다. 지워진 번호는 문서 건강이 아는 이름(doc)으로 찾는다. */
+function rowOfDocId(rows: MetaDocRow[], docId: number, doc: DocHealthRow | undefined): MetaDocRow | undefined {
+  return rows.find((r) => toFlowId(r.id) === docId || (r.sources ?? []).some((l) => toFlowId(l.id) === docId))
+    ?? (doc && rows.find((r) => r.id != null && r.type === doc.kind && r.name === doc.name));
 }
 
 function pickFlowRow(rows: MetaDocRow[]): FlowActiveRow | null {
@@ -320,13 +321,15 @@ export function MetaDocsLayout(): ReactElement {
   //   목록에 아직 없거나 거르기에 걸렸으면 고른 줄이 없다. 그래프에서 가운데를 바꾸면 그 상세에 있는 동안은 바꾼 문서가 우선.
   //   상세가 없으면 명시 지정 우선, 없으면 정렬 대상 첫 초점 행 자동 선택.
   const detailDocId = docIdFromPath(pathname);
+  const healthDocs = docsHealth.data?.overview?.docs;
+  const detailDoc = useMemo(() => (detailDocId === null || !healthDocs ? undefined : docRowsById(healthDocs).get(detailDocId)), [detailDocId, healthDocs]);
   const [recenteredAt, setRecenteredAt] = useState<number | null>(null);
   useEffect(() => setRecenteredAt((at) => (at === detailDocId ? at : null)), [detailDocId]);
   const flowRow = useMemo((): FlowActiveRow | null => {
     if (detailDocId === null || recenteredAt === detailDocId) return activeRow ?? pickFlowRow(typeFiltered);
-    const row = rowOfDocId(typeFiltered, detailDocId);
+    const row = rowOfDocId(typeFiltered, detailDocId, detailDoc);
     return row?.name && row.type ? { type: row.type, name: row.name, id: toFlowId(row.id) } : null;
-  }, [activeRow, typeFiltered, detailDocId, recenteredAt]);
+  }, [activeRow, typeFiltered, detailDocId, detailDoc, recenteredAt]);
 
   // 상세는 주소 /docs/:docId 가 출처(ADR-001): 새로고침해도 같은 상세, 닫기·Esc 는 /docs. 문서 행을 누르면 그래프 중심도 그 문서로 옮긴다.
   const navigate = useNavigate();
@@ -342,10 +345,10 @@ export function MetaDocsLayout(): ReactElement {
   // 상세 패널 '문서 정보' 의 토큰 — 문서 표에서 토큰 칸을 빼며 옮겼다(5.0.1 대조 #2).
   const detailTokens = useMemo(() => {
     if (detailDocId === null) return null;
-    const row = rowOfDocId(rows, detailDocId);
+    const row = rowOfDocId(rows, detailDocId, detailDoc);
     if (!row) return null;
     return { total: row.total_tokens ?? 0, agentRun: row.type === 'agent' ? agentTokens?.get(String(row.name ?? '')) ?? null : null };
-  }, [detailDocId, rows, agentTokens]);
+  }, [detailDocId, detailDoc, rows, agentTokens]);
   const openHealthDoc = useCallback(
     (doc: OpenDocTarget) => {
       setActiveRow(flowRowOfDoc(doc));
@@ -741,7 +744,7 @@ export function MetaDocsLayout(): ReactElement {
               tableRef={catalogTableRef}
               loading={catalogLoading}
               agentModels={agentModels}
-              healthDocs={docsHealth.data?.overview?.docs ?? null}
+              healthDocs={healthDocs ?? null}
               interruptsSince={docsHealth.data?.overview?.interrupts_since ?? null}
             />
             {/* col-resize 결선기 — 표 머리는 늘 있으므로 처음부터 붙인다(값이 올 때 열 폭이 바뀌지 않는다). */}

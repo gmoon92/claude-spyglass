@@ -351,7 +351,7 @@ export { listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type FlowCallRow, ty
 export {
   listMatchPrompts,
   listMatchDocs,
-  getMatchDoc,
+  getMatchDocName,
   listMatchCalls,
   listTurnToolCounts,
   type MatchPromptRow,
