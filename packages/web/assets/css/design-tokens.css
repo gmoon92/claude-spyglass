@@ -496,5 +496,5 @@ code, pre, kbd, samp {
   --win-font: -apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', system-ui, sans-serif;
 }
 /* 한자는 언어마다 글꼴이 다르다. 그 언어의 글꼴을 먼저 두지 않으면 한 줄에 두 글꼴이 섞인다. */
-:root:lang(ja) { --win-font: -apple-system, 'Hiragino Sans', system-ui, sans-serif; }
-:root:lang(zh) { --win-font: -apple-system, 'PingFang SC', system-ui, sans-serif; }
+:root:lang(ja) { --win-font: -apple-system, 'Hiragino Sans', 'Apple SD Gothic Neo', system-ui, sans-serif; }
+:root:lang(zh) { --win-font: -apple-system, 'PingFang SC', 'Apple SD Gothic Neo', system-ui, sans-serif; }

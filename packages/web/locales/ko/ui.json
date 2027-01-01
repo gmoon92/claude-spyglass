@@ -1489,7 +1489,7 @@
   "window.docs": "문서",
   "window.menu": "메뉴",
   "window.now": "지금",
-  "window.offline": "서버와 연결이 끊겼습니다",
+  "window.offline": "다시 연결하기",
   "window.sessions": "대화",
   "window.settings": "설정",
   "window.tools": "알림과 가리기, 도움말",

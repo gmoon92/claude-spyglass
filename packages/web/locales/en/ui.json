@@ -1491,7 +1491,7 @@
   "window.docs": "Docs",
   "window.menu": "Menu",
   "window.now": "Now",
-  "window.offline": "Lost connection to the server",
+  "window.offline": "Reconnect",
   "window.sessions": "Sessions",
   "window.settings": "Settings",
   "window.tools": "Alerts, masking and help",

@@ -7,7 +7,7 @@
 :lang(ja) .app-shell.win { word-break: auto-phrase; }
 :lang(zh) .app-shell.win { word-break: normal; }
 /* 눈금 — 고른 메뉴, 고른 줄, 으뜸 단추가 함께 쓴다 */
-.win-nav[aria-current]::before, .pane-row[aria-current]::after, .pane-btn::before, .pane-btn::after { content: ''; position: absolute; top: 50%; height: var(--win-tick); margin-top: calc(var(--win-tick) / -2); border-radius: var(--win-r-tick); background: var(--win-mark); }
+.win-nav[aria-current]::before, .pane-row[aria-current]::after, .pane-btn::before, .pane-btn::after { content: ''; position: absolute; top: 50%; height: var(--win-tick); margin-top: -1px; border-radius: var(--win-r-tick); background: var(--win-mark); }
 .app-shell.win.win--side-hidden { grid-template-columns: minmax(0, 1fr); }
 .win > .product-view { grid-column: 2; grid-row: 1; }
 .win--side-hidden > .product-view { grid-column: 1; }
