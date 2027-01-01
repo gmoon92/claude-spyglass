@@ -137,6 +137,8 @@ export { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from './docs-health';
 
 export { lastWeekOf, type LastWeek } from './week';
 export type { TopAsk, TopAsksResponse } from './top-asks';
+export type { LongTalk, LongTalksResponse } from './long-talks';
+export type { ToolCall, ToolCallsResponse } from './tool-calls';
 
 export { FIND_KINDS, type FileEdit, type FileHistoryResponse, type FindKind, type FindResponse, type FindRow } from './find';
 export type { Repeat, RepeatedAsk, RepeatsResponse } from './repeats';

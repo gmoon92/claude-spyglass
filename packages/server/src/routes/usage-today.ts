@@ -2,6 +2,8 @@
  * GET /api/usage/today — 오늘 사용량(비용 무게)과 평소 대비 (4.17 F05, ADR-002 결정 3)
  * GET /api/usage/top-sessions?from=&to=&limit=&project= — 기간 안 사용량 큰 세션 (5.2 4b-2, 컨펌 K3·B2)
  * GET /api/usage/top-asks?from=&to=&limit= — 기간 안 많이 쓴 부탁
+ * GET /api/usage/long-talks — 길어진 대화
+ * GET /api/usage/tool-calls?from=&to=&limit=&failed=1 — 요청 기록
  * GET /api/usage/week — 지난주 사용량과 그 전주(주간 요약)
  *
  * 책임:
@@ -28,6 +30,12 @@
  * /api/usage/top-asks — from/to 는 top-sessions 와 같다. limit 기본 3, 1~20
  *   응답: { success, data: TopAsksResponse } (@spyglass/types top-asks.ts)
  *
+ * /api/usage/long-talks — 요청: 인자 없음. 응답: { success, data: LongTalksResponse } (@spyglass/types long-talks.ts)
+ *   길이는 세션 목록과 같은 함수(metrics detectCurrentContext)로 잰다. 압축을 마치고 다시 재기 전인 대화는 뺀다.
+ *
+ * /api/usage/tool-calls — from 은 꼭 준다(없으면 400). to 생략 = 지금, limit 기본 30, 1~100, failed=1 이면 실패한 것만
+ *   응답: { success, data: ToolCallsResponse } (@spyglass/types tool-calls.ts)
+ *
  * /api/usage/week
  *   요청: 인자 없음 — 지난주(월요일부터 일요일까지, types/week.ts)를 서버가 정한다.
  *   응답: { success, data: { from, to, prev_from, weight, tokens, cache_read_tokens, prev_weight, days, projects } }
@@ -36,20 +44,27 @@
  *   - projects    : 많이 쓴 프로젝트 3개 [{ project_name, project_alias_no, weight }]
  *   지난주 기록이 없으면 weight 0. 계산은 storage getUsageWeek.
  *
- * 의존성: @spyglass/storage getUsageToday·getTopUsageSessions·getTopAsks·getUsageWeek, domain/session-title.ts(대화 이름과 친 말)
+ * 의존성: @spyglass/storage getUsageToday·getTopUsageSessions·getTopAsks·getToolCalls·getUsageWeek·listSessionStates, @spyglass/metrics detectCurrentContext, domain/session-title.ts(대화 이름과 친 말)
  * 호출 흐름: api.ts → routes/read-routes.ts → usageTodayRouter
  */
 
 import type { Database } from 'bun:sqlite';
-import type { TopAsksResponse } from '@spyglass/types';
-import { getLastPromptPreviews, getTopAsks, getTopUsageSessions, getUsageToday, getUsageWeek, resolveProjectScope } from '@spyglass/storage';
+import { detectCurrentContext } from '@spyglass/metrics';
+import type { LongTalksResponse, TopAsksResponse } from '@spyglass/types';
+import {
+  getLastPromptPreviews, getToolCalls, getTopAsks, getTopUsageSessions, getUsageToday, getUsageWeek, listSessionStates, resolveProjectScope,
+} from '@spyglass/storage';
 import { pickFirstHumanPrompt } from '../domain/session-title';
-import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
+import { jsonResponse, parseListLimit, parseMsParam, type RouteHandler } from './_shared';
 import { firstHumanPrompt } from './sessions';
 
 /** top-sessions·top-asks 의 limit 기본값과 상한. */
 const TOP_DEFAULT_LIMIT = 3;
 const TOP_MAX_LIMIT = 20;
+/** 이보다 오래 쓰지 않은 대화는 이어 쓸 것으로 보지 않는다. */
+const LONG_TALK_WINDOW_MS = 24 * 60 * 60 * 1000;
+const CALLS_DEFAULT_LIMIT = 30;
+const CALLS_MAX_LIMIT = 100;
 
 export const usageTodayRouter: RouteHandler = (_req, db, url, path, method) => {
   if (method !== 'GET') return null;
@@ -60,6 +75,16 @@ export const usageTodayRouter: RouteHandler = (_req, db, url, path, method) => {
   }
   if (path === '/api/usage/week') {
     return jsonResponse({ success: true, data: getUsageWeek(db, Date.now()) });
+  }
+  if (path === '/api/usage/long-talks') return jsonResponse({ success: true, data: readLongTalks(db, Date.now()) });
+  if (path === '/api/usage/tool-calls') {
+    const from = parseMsParam(url.searchParams.get('from'));
+    const to = parseMsParam(url.searchParams.get('to'));
+    if (from == null || to === undefined) return jsonResponse({ success: false, error: 'from must be a ms epoch integer' }, 400);
+    const page = parseListLimit(url, CALLS_DEFAULT_LIMIT, CALLS_MAX_LIMIT);
+    if (page instanceof Response) return page;
+    const failedOnly = url.searchParams.get('failed') === '1';
+    return jsonResponse({ success: true, data: getToolCalls(db, { fromTs: from, toTs: to ?? Date.now(), limit: page.limit, failedOnly }) });
   }
   if (path === '/api/usage/top-sessions' || path === '/api/usage/top-asks') {
     const from = parseMsParam(url.searchParams.get('from'));
@@ -89,5 +114,16 @@ function readTopAsks(db: Database, range: { fromTs?: number; toTs?: number }, li
       name: firstHumanPrompt(db, r.sessionId)?.text ?? null,
       ask: pickFirstHumanPrompt(getLastPromptPreviews(db, r.sessionId, r.at).filter((p) => p.request_id === r.requestId))?.text ?? null,
     })),
+  };
+}
+
+function readLongTalks(db: Database, now: number): LongTalksResponse {
+  const open = listSessionStates(db, { now, activeSince: now - LONG_TALK_WINDOW_MS }).filter((s) => s.state !== 'ended' && s.hubRole !== 'worker');
+  return {
+    rows: open.flatMap(({ id }) => {
+      const { latest_pct: share, stage, awaiting_post_compact: unmeasured } = detectCurrentContext(db, id);
+      const name = firstHumanPrompt(db, id)?.text ?? null;
+      return share > 0 && !unmeasured && name !== null ? [{ sessionId: id, name, share, stage }] : [];
+    }).sort((a, b) => b.share - a.share),
   };
 }
