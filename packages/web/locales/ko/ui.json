@@ -945,6 +945,7 @@
   "now.first.head": "Claude Code 와 연결하면 시작합니다",
   "now.first.head-connected": "Claude Code 에 한 번 물어보면 시작합니다",
   "now.fold": "답이 와 있는 대화",
+  "now.gone": "지금은 기다리지 않습니다",
   "now.left.head": "할 일이 남은 채 멈췄습니다",
   "now.left.lead": "할 일 {{total}}개 가운데 {{left}}개가 남았고, {{ago}}에 멈췄습니다.",
   "now.left.say": "남은 할 일을 이어서 해 줘: {{items}}",

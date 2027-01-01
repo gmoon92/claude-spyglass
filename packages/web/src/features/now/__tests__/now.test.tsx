@@ -45,7 +45,7 @@ describe('줄의 차례', () => {
   });
   it('기록으로 이어진 것을 알 때만 「다시 이어짐」이다. 모르면 까닭을 말하지 않는다', () => {
     const running = [{ ...place('a', 0), name: null, doing: null }];
-    expect(keys(mergeRows(freshRows([a, b]), [], answer([], { running }), {}))).toEqual(['a:again', 'b:gone']);
+    expect(keys(mergeRows(freshRows([a, stuck('b')]), [], answer([], { running }), {}))).toEqual(['a:again', 'b:gone']);
     expect(keys(mergeRows(freshRows([a]), [], answer([], { settling: ['a'] }), {}))).toEqual(['a:again']);
     const rows = [finished('b', { at: NOW })];
     expect(keys(mergeRows(freshRows([b]), [], answer([], { finished: { rows, more: 0, workers: 0 } }), {}))).toEqual(['b:again']);
@@ -55,9 +55,9 @@ describe('줄의 차례', () => {
     expect(keys(mergeRows(gone, [a], answer([a]), {}))).toEqual(['a:live']);
   });
   it('다른 줄로 옮기면 끝난 줄이 빠진다', () => {
-    const rows = mergeRows(freshRows([a, b]), [b], answer([b]), {});
+    const rows = mergeRows(freshRows([stuck('a'), b]), [b], answer([b]), {});
     expect(keys(leaveRows(rows, 'permission:b'))).toEqual(['b:live']);
-    expect(keys(leaveRows(rows, 'permission:a'))).toEqual(['a:gone', 'b:live']);
+    expect(keys(leaveRows(rows, 'stuck:a:Bash'))).toEqual(['a:gone', 'b:live']);
   });
   it('치운 줄은 빠지고, 치운 뒤 새 기록이 생기면 다시 나온다', () => {
     const away = { [a.key]: a.at };
@@ -67,7 +67,7 @@ describe('줄의 차례', () => {
   });
   it('접힌 줄은 한 대화에 한 줄이고, 나를 기다리는 대화는 넣지 않는다', () => {
     const data = answer([a], { finished: { rows: [finished('a'), finished('d'), finished('e')], more: 0, workers: 0 } });
-    const rows = foldRows(data, [left('e'), left('e', { key: 'question:e', kind: 'question' }), left('f')], {});
+    const rows = foldRows(data, [left('e'), left('e', { key: 'question:e', kind: 'question' }), left('f')], {}, []);
     expect(rows.map((r) => `${r.sessionId}:${r.kind}`)).toEqual(['d:finished', 'e:todo', 'f:todo']);
   });
 });
@@ -222,6 +222,63 @@ describe('화면', () => {
     await settle();
     expect(names()).toEqual(['이름 a', '이름 b', '이름 c']);
     expect(sent.some((s) => s.startsWith('DELETE /api/now/away?kind=permission&key=permission%3Ab'))).toBe(true);
+  });
+
+  const count = (): string => q('[data-page="now"]')!.textContent!;
+  const running = (ids: string[]): NowResponse['running'] => ids.map((id) => ({ ...place(id, 0), name: null, doing: null }));
+  const asking = (): number => [...document.querySelectorAll('.pane-row span')].filter((e) => /^ui:now\.(ask|pick)/.test(e.textContent!)).length;
+
+  it('이어진 줄이 자리를 차지해도 그 뒤에 온 허락은 보인다. 보던 줄은 밀리지 않는다', async () => {
+    const five = ['a', 'b', 'c', 'd', 'e'];
+    await open([...five, 'f', 'g'].map((id) => waiting(id)));
+    await again(answer([waiting('f'), waiting('g'), waiting('new')], { running: running(five) }));
+    expect(names().slice(0, 5)).toEqual(five.map((id) => `이름 ${id}`));
+    expect(names()).toContain('이름 new');
+    expect(count()).toContain(String(asking()));
+    expect(q('.pane-rest')).toBeNull();
+  });
+  it('다섯 줄이 다 기다리는 중이어도 보는 동안 새로 온 줄은 「n개 더」 위에 보인다', async () => {
+    const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => waiting(id));
+    await open(six);
+    await again(answer([...six, waiting('new')]));
+    expect(names()).toEqual(['a', 'b', 'c', 'd', 'e', 'new'].map((id) => `이름 ${id}`));
+    await click('.pane-rest');
+    expect(names().at(-1)).toBe('이름 f');
+  });
+  it('같은 대화가 허락 다음에 바로 물으면 그 자리에서 물음으로 바뀌고 고른 줄도 따라간다', async () => {
+    await open([waiting('a'), waiting('b'), waiting('c')]);
+    await press('ArrowDown');
+    await again(answer([waiting('a'), waiting('c'), pick('b')]));
+    expect(names()).toEqual(['이름 a', '이름 b', '이름 c']);
+    expect(q('.pane-row[aria-current] b')!.textContent).toBe('이름 b');
+    expect(q('.pane-detail h1')!.textContent).toBe('첫 문장을 무엇으로 할까요?');
+  });
+  it('30분을 넘긴 물음은 접힌 줄을 다시 읽어 그 자리에 남고, 다른 줄로 가면 접힌 줄에 있다', async () => {
+    await open([waiting('a'), waiting('b')]);
+    let answerLeft: () => void = () => {};
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => (input === '/api/now/left' ? new Promise((r) => { answerLeft = () => r(real(input, init)); }) : real(input, init))));
+    lefts = [left('a', { key: 'question:a', kind: 'question', items: ['rm src/old-search.ts'] })];
+    await again(answer([waiting('b')]));
+    expect(q('.pane-detail h1')!.textContent).toBe('ui:now.ask.head-command');
+    await act(async () => answerLeft());
+    await settle();
+    expect(q('.pane-detail h1')!.textContent).toBe('ui:now.unanswered.head');
+    await press('ArrowDown');
+    expect(names()).toEqual(['이름 b']);
+    await click('.pane-fold');
+    expect(names()).toEqual(['이름 b', '이름 a']);
+  });
+  it('창을 닫아 사라진 줄은 아직 묻는 것처럼 보이지 않는다. 까닭도 단추도 없다', async () => {
+    await open([waiting('a')]);
+    await again(answer([]));
+    expect(q('.pane-row span')!.textContent).toBe('ui:now.gone');
+    expect(q('.pane-detail h1')!.textContent).toBe('ui:now.gone');
+    expect(q('.pane-btn')).toBeNull();
+    expect(count()).toBe('ui:window.now');
+    await press('Backspace');
+    expect(names()).toEqual([]);
+    expect(sent.some((s) => s.startsWith('POST'))).toBe(false);
   });
 
   it('할 일이 없는 날 — 한 문장과 접힌 한 줄. 하다 만 일은 첫 줄이 뜬 뒤에 읽어 아래에 붙인다', async () => {

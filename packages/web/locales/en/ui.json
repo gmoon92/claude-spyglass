@@ -946,6 +946,7 @@
   "now.first.head": "Connect Claude Code to get started",
   "now.first.head-connected": "Ask Claude Code anything to get started",
   "now.fold": "Sessions with an answer",
+  "now.gone": "It’s no longer waiting",
   "now.left.head": "It stopped with work left to do",
   "now.left.lead": "{{left}} of {{total}} to-dos are left. It stopped {{ago}}.",
   "now.left.say": "Carry on with what’s left: {{items}}",

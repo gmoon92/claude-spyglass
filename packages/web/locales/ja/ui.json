@@ -945,6 +945,7 @@
   "now.first.head": "Claude Code とつなぐと始まります",
   "now.first.head-connected": "Claude Code に一度話しかけると始まります",
   "now.fold": "返事が来ている会話",
+  "now.gone": "今は待っていません",
   "now.left.head": "やることを残して止まっています",
   "now.left.lead": "やること{{total}}件のうち{{left}}件が残り、{{ago}}に止まりました。",
   "now.left.say": "残りの作業を続けてください: {{items}}",

@@ -945,6 +945,7 @@
   "now.first.head": "连接 Claude Code 即可开始",
   "now.first.head-connected": "向 Claude Code 提一个问题即可开始",
   "now.fold": "已有回答的对话",
+  "now.gone": "现在不再等待",
   "now.left.head": "还有事情没做完就停下了",
   "now.left.lead": "{{total}} 件事中还剩 {{left}} 件，{{ago}}停下。",
   "now.left.say": "请继续做剩下的事：{{items}}",

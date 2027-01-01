@@ -20,14 +20,14 @@ import { readRereadingStale } from '../../lib/reread-stale';
 import { useScreen, useScreenEffect } from '../../lib/screen-visible';
 import { useKept, viewKey } from '../../stores/view-store';
 import { bringBack, fetchLeft, putAway } from './now-api';
-import { foldRows, freshRows, leaveRows, mergeRows, notAway, type FoldRow, type NowRow } from './now-rows';
+import { foldRows, followRow, freshRows, leaveRows, mergeRows, notAway, settleRows, type FoldRow, type NowRow } from './now-rows';
 import { useNowStore, type NowBlank } from './now-store';
 import { nowWords } from './now-words';
 
-/** 급한 차례로 이만큼만 먼저 보인다. 나머지는 「n개 더」. */
-const FIRST_ROWS = 5;
 /** 하다 만 일은 디스크에서 처음 읽을 때 1초 넘게 걸린다. 첫 줄이 다 뜬 뒤에 읽는다. */
 const LEFT_AFTER_MS = 1_000;
+/** 하다 만 일을 못 읽었을 때 다시 읽는 간격. */
+const LEFT_RETRY_MS = 5_000;
 const COPIED_MS = 2_200;
 const LEFT_VIEW = viewKey('now-left');
 
@@ -57,15 +57,35 @@ export function NowScreen(): ReactElement {
   const [filled, setFilled] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState<{ key: string; note: string; just: boolean } | null>(null);
 
-  const seenVisit = useRef(visit);
+  const seenVisit = useRef<number | null>(null);
   useBeforePaint(() => {
     if (!data || !visible) return;
     const waiting = data.waiting.filter(notAway(away));
     const opened = seenVisit.current !== visit;
     seenVisit.current = visit;
     // 다시 연 화면은 서버의 차례로 세운다. 보던 줄은 이어졌더라도 남긴다.
-    setRows((was) => mergeRows(opened ? freshRows(waiting).concat(was.filter((r) => r.item.key === selected && !waiting.some((w) => w.key === selected))) : was, waiting, data, away));
+    const kept = rows.filter((r) => r.item.key === selected && !waiting.some((w) => w.sessionId === r.item.sessionId));
+    const next = mergeRows(opened ? [...freshRows(waiting, all), ...kept] : rows, waiting, data, away);
+    setRows(next);
+    setSelected(followRow(rows, next, selected));
   }, [data, away, visit, visible]);
+
+  // 목록에서 빠진 물음은 답한 것일 수도, 30분이 지나 하다 만 일로 옮겨 간 것일 수도 있다. 물어보고 정한다.
+  const checking = rows.filter((r) => r.state === 'checking').map((r) => r.item.key).join();
+  useScreenEffect(() => {
+    if (!checking) return undefined;
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async (): Promise<void> => {
+      const found = await fetchLeft(ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      if (!found) { timer = setTimeout(() => void ask(), LEFT_RETRY_MS); return; }
+      putLeft(found);
+      setRows((was) => settleRows(was, found));
+    };
+    void ask();
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [checking]);
 
   useScreenEffect(() => {
     if (!data || blank) return undefined;
@@ -75,11 +95,11 @@ export function NowScreen(): ReactElement {
   }, [data === null, blank, visit]);
 
   // 펼쳐 둔 줄은 그대로 두고, 늦게 온 하다 만 일만 아래에 붙인다.
-  const folded = data ? foldRows(data, left ?? [], away) : [];
+  const folded = data ? foldRows(data, left ?? [], away, rows) : [];
   useEffect(() => {
     if (!left) return;
     setFold((open) => open && [...open, ...folded.filter((f) => !open.some((o) => o.sessionId === f.sessionId))]);
-  }, [left]);
+  }, [left, rows]);
 
   useEffect(() => {
     if (!copied?.just) return undefined;
@@ -94,8 +114,8 @@ export function NowScreen(): ReactElement {
     return <PaneScreen items={[]} selected={null} onSelect={() => undefined} detail={null} empty={{ head: t(head), action, alone: true }} />;
   }
 
-  const shown = all ? rows : rows.slice(0, FIRST_ROWS);
-  const open = fold?.filter(notAway(away)) ?? null;
+  const shown = rows.filter((r) => !r.hidden);
+  const open = fold?.filter(notAway(away)).filter((f) => !rows.some((r) => r.item.sessionId === f.sessionId)) ?? null;
   const lines = [...shown.map((r) => r.item), ...(open ?? [])];
   const current = lines.find((x) => x.key === selected) ?? lines[0] ?? null;
 
@@ -105,20 +125,26 @@ export function NowScreen(): ReactElement {
     setCopied(null);
   };
   const remove = ({ kind, key, at }: { kind: NowAwayKind; key: string; at: number }): void => {
-    const i = lines.findIndex((x) => x.key === key);
+    const i = lines.findIndex((x) => x.key === key || x === current);
     const was = rows;
-    select((lines[i + 1] ?? lines[i - 1])?.key ?? null);
-    useNowStore.setState((s) => ({ away: { ...s.away, [key]: at } }));
+    const hide = (): void => {
+      select((lines[i + 1] ?? lines[i - 1])?.key ?? null);
+      useNowStore.setState((s) => ({ away: { ...s.away, [key]: at } }));
+    };
+    hide();
     const undo = (): void => {
       useNowStore.setState((s) => ({ away: Object.fromEntries(Object.entries(s.away).filter(([k]) => k !== key)) }));
       // 있던 자리로 되돌린다.
       setRows(was);
-      setSelected(key);
+      setSelected(selected);
     };
     void putAway(kind, key, at).then((ok) => {
       if (!ok) { undo(); notify(t('ui:now.away-failed')); }
     });
-    notify(t('ui:now.away-done'), () => { undo(); void bringBack(kind, key).then(refresh); });
+    notify(t('ui:now.away-done'), () => {
+      undo();
+      void bringBack(kind, key).then(refresh);
+    });
   };
 
   const words = nowWords({
@@ -136,23 +162,28 @@ export function NowScreen(): ReactElement {
   // 가리면 이름이 모두 같은 글이 되어 줄을 가려낼 수 없다. 프로젝트 번호로 대신한다.
   const nameOf = (x: { name: string | null; project: string; projectAliasNo: number | null }): string =>
     (x.name && !privacy.masked ? x.name : privacy.project(x.projectAliasNo, x.project));
-  const stateOf = (key: string): NowRow['state'] | undefined => rows.find((r) => r.item.key === key)?.state;
-
-  const nextUp = rows.find((r) => r.state === 'live' && r.item.key !== current?.key)?.item.key ?? null;
-  const again: PaneDetail = { head: t('ui:now.again'), action: { label: t(nextUp ? 'ui:now.next' : 'ui:now.close'), run: () => select(nextUp) } };
-  const waitingNow = shown.find((r) => r.item === current);
-  const detail = !current ? null : stateOf(current.key) === 'again' ? again
-    : waitingNow ? words.waiting(waitingNow.item).detail : words.folded(current as FoldRow).detail;
+  const nextUp = shown.find((r) => r.state === 'live' && r.item.key !== current?.key)?.item.key ?? null;
+  const wordsOf = ({ item, state, left: asked }: NowRow): { why: string; detail: PaneDetail } => {
+    if (state === 'again') return { why: t('ui:now.again'), detail: { head: t('ui:now.again'), action: { label: t(nextUp ? 'ui:now.next' : 'ui:now.close'), run: () => select(nextUp) } } };
+    if (state === 'gone') return { why: t('ui:now.gone'), detail: { head: t('ui:now.gone') } };
+    return asked ? words.folded(asked) : words.waiting(item);
+  };
+  const currentRow = shown.find((r) => r.item === current);
+  const detail = !current ? null : currentRow ? wordsOf(currentRow).detail : words.folded(current as FoldRow).detail;
+  const putAwayCurrent = (): void => {
+    if (currentRow?.state === 'again' || currentRow?.state === 'gone') select(nextUp);
+    else if (current) remove(currentRow?.left ?? current);
+  };
 
   return (
     <>
       <PaneScreen
-        items={shown.map(({ item, state }) => ({ id: item.key, name: nameOf(item), why: state === 'again' ? t('ui:now.again') : words.waiting(item).why }))}
+        items={shown.map((r) => ({ id: r.item.key, name: nameOf(r.item), why: wordsOf(r).why }))}
         selected={current?.key ?? null}
         onSelect={select}
         detail={detail}
-        onRemove={() => { if (current && stateOf(current.key) !== 'again') remove(current); }}
-        rest={rows.length > shown.length ? { label: t('ui:now.rest', { n: rows.length - shown.length }), run: () => setAll(true) } : undefined}
+        onRemove={putAwayCurrent}
+        rest={rows.length > shown.length ? { label: t('ui:now.rest', { n: rows.length - shown.length }), run: () => { setAll(true); setRows(rows.map((r) => ({ ...r, hidden: false }))); } } : undefined}
         fold={folded.length > 0 || open ? {
           label: t('ui:now.fold'),
           open: open !== null,
