@@ -1,0 +1,65 @@
+/** 지어낸 30일의 영어 글. 칸의 수는 day-words.ts 의 한국어와 같아야 한다(무작위의 차례가 같게). */
+import type { Words } from './day-words';
+export const words: Words = {
+  projects: {
+    shop: {
+      name: 'Online store',
+      files: ['src/cart.ts', 'src/search.tsx', 'src/coupon.ts', 'src/orders.ts', 'src/banner.tsx', 'src/photo.ts', 'src/review.tsx', 'styles/list.css', 'tests/cart.test.ts', 'docs/bundle-list.md'],
+      commands: ['npm test', 'npm run build', 'git status', 'git diff --stat', 'ls src', 'npm run lint', 'grep -rn "total" src'],
+      asks: ['The cart total lags when I change the quantity', 'If two coupons overlap, pick the one to apply first', 'Suggest similar items when a search finds nothing', 'Tall photos push the product list down', 'Link order numbers to delivery tracking',
+        'Email me when stock drops below three', 'Rotate the home banner by day of the week', 'Show average ratings to one decimal place', 'Add membership renewal dates to the calendar', 'Keep the refund button on the order page only',
+        'Shorten product names that run past two lines', 'Find out why checkout opens twice', 'List old orders with a blank address', 'The menu runs off the screen on phones', 'Show how much more gets free shipping', 'I need a link to share a wish list with friends',
+        'Make today’s sales figure bigger on the admin page', 'The address search text is too small', 'Move sold-out products to the end', 'Turn on “keep me signed in”'],
+      answers: ['Fixed. All the tests pass.', 'I found the cause and fixed it. The total is now calculated once.', 'I updated the page and removed the old code.'],
+    },
+    report: {
+      name: 'Q4 report',
+      files: ['report.md', 'sales.csv', 'survey.csv', 'summary.md', 'slides.md', 'budget.csv', 'charts/by-quarter.svg', 'competitors.md'],
+      commands: ['wc -l survey.csv', 'head -5 sales.csv', 'python3 tools/sum.py sales.csv', 'ls charts', 'python3 tools/chart.py budget.csv'],
+      asks: ['Sum up the growth for each quarter in one line', 'Pull just the complaints out of the survey', 'I’d like a chart next to last year’s numbers', 'List five questions the CEO might ask', 'Explain why some items went over budget', 'Open page one with the conclusion',
+        'Put competitor prices side by side in a table', 'Which region dropped the most?', 'Trim it to fit a ten-minute talk', 'Add footnotes for where the numbers come from', 'Give next year’s target a low and a high case', 'Find months where customers and revenue don’t line up',
+        'Move the appendix to its own file', 'Write chart titles as full sentences', 'Include the share of repeat buyers', 'Describe each team’s work in three words', 'What were the three most expensive events?', 'Check whether any week is missing', 'End with the next steps', 'The terms are mixed up, so pick one for each'],
+      answers: ['I rebuilt the table and the chart. The conclusion is on page one.', 'I sorted the survey answers into six groups.', 'I corrected two places where the numbers didn’t match.'],
+    },
+    writing: {
+      name: 'Writing',
+      files: ['signup-guide.md', 'manual.md', 'new-year-newsletter.md', 'interview/transcript.md', 'interview/edited.md', 'notice.md', 'about-french.md', 'drafts/winter.md'],
+      commands: ['wc -m signup-guide.md', 'ls interview', 'diff drafts/winter.md drafts/winter-2.md', 'grep -n "click" manual.md'],
+      asks: ['The first paragraph is long, so split it in two', 'Point out words a newcomer would trip over', 'Give me ten title ideas', 'Clean the filler words out of the transcript', 'Put the manual in the order people do things', 'Every sentence ends the same way and it drags', 'The notice should lead with the start date', 'Make the French intro read like a letter',
+        'Mark where the pictures should go', 'Use one style of quotation marks', 'The last scene of the winter story feels rushed', 'Write captions for the newsletter photos', 'Check the quotes against the recording', 'Make the greeting less stiff', 'Paragraphs three and five say the same thing', 'Read it as if you were a parent',
+        'Try alternating questions and answers', 'Tell me where the metaphors repeat', 'Only check the spelling', 'If we cut it in half, what stays?'],
+      answers: ['I split it into two paragraphs and shortened the opening.', 'I replaced seven hard words with plain ones.', 'I reordered the contents to match how people use it.'],
+    },
+    lesson: {
+      name: 'Lesson plans',
+      files: ['science/lesson.md', 'science/experiment.md', 'math/fractions.md', 'math/answers.md', 'group-activity.md', 'rubric.md', 'letter-home.md', 'word-cards.csv'],
+      commands: ['ls science', 'wc -l word-cards.csv', 'python3 tools/cards.py word-cards.csv', 'head -20 math/fractions.md'],
+      asks: ['Make six easy fraction problems and four hard ones', 'Write one sentence for each experiment photo', 'How should I seat five groups?', 'Cut activities so it ends in forty minutes', 'Put the rubric in words kids can read', 'Add an example sentence to the back of each card', 'Turn last week’s review into a game', 'List what to bring in the letter home',
+        'Show two lines of working in the answer key', 'A way to show refraction with a glass of water', 'Make sure the quiet kids get a turn', 'Pick a debate topic that splits the class', 'Homework should take ten minutes', 'Do it hands-on instead of a video', 'Warn them about the three common mistakes', 'Plan the term with one line per week',
+        'I want to open with a story about the stars', 'Starter sentences to help them present', 'Worksheets for three different levels', 'Choose a single closing question'],
+      answers: ['I made ten problems and an answer key.', 'The activities now fit in forty minutes.', 'I added the supplies and the date to the letter.'],
+    },
+  },
+  yes: ['Yes, go ahead', 'Sounds good, continue', 'Ok, do it', 'Great, keep going', 'Yes please', 'Sure, proceed'],
+  talks: {
+    s1: 'Rebuild the online store', s2: 'Write the Q4 report', s3: 'Tidy up the search page', s4: 'Polish the sign-up guide', s5: 'Plan a middle school science lesson', s6: 'Fix the cart total', s7: 'Put together the January issue',
+    m1: 'Compress a folder of images', m2: 'Import data from our former system', m3: 'Write the user manual',
+    p01: 'Turn the sales table into a chart', p02: 'Make a fractions worksheet', p03: 'Find what’s wrong with the coupon math', p04: 'Brainstorm blog post titles', p05: 'Group the survey answers', p06: 'Label the lab results',
+    p07: 'Connect to the courier’s API', p08: 'Compare five competing products', p09: 'Plan the group activity', p10: 'Edit an interview with a baker', p11: 'Set up inventory alerts', p12: 'Draft next year’s plan', p13: 'Write the final exam rubric',
+    p14: 'Make the notice easier to read', p15: 'Try a fresh look for the front page', p16: 'Shorten the meeting slides', p17: 'Write a letter to parents', p18: 'Refine the star ratings', p19: 'Translate the French intro', p20: 'Split up the budget items',
+    p21: 'Make a hundred word cards', p22: 'Read the winter story draft', p23: 'Draw the membership tiers', p24: 'Questions for the book discussion', p25: 'Script the intro video', p26: 'Update all the price tags',
+    b1: 'What’s the difference between “affect” and “effect”?', b2: 'Count the orders with no phone number', b3: 'The three states of water in one sentence', b4: 'Merge last quarter’s table with this one', b5: 'Task: find and fix the typos in thirty product descriptions', b6: 'Finish the autumn newsletter',
+  },
+  loaded: [
+    { file: '.claude/CLAUDE.md', head: 'Everywhere', lines: ['Answer in plain English', 'Keep it short', 'Say so when you don’t know'] },
+    { file: 'CLAUDE.md', head: 'Online store', lines: ['Calculate totals in one place only', 'Run the tests for the part you changed first', 'Keep button labels to two words', 'Resize photos to 800 pixels wide', 'Never change orders and payments together'] },
+    { file: 'CLAUDE.md', head: 'Q4 report', lines: ['Put the conclusion on page one', 'Cite a source for every number', 'Start tables with the total'] },
+    { file: '.claude/rules/wording.md', head: 'Wording', lines: ['Buttons say what they do', 'One idea per line'] },
+  ],
+  said: ['Keep the meeting notes to three lines', 'Show the total first in tables', 'Write it without any jargon'],
+  skills: {
+    'report-writing': 'Writes reports conclusion first. Use for reports, summaries and slides.', 'screen-words': 'Keeps interface text short and clear. Use when editing buttons and help text.', 'make-table': 'Builds tables that start with the total. Use to compare numbers.',
+    'run-tests': 'Runs only the tests for what changed.', worksheet: 'Makes a worksheet with its answer key. Use for class materials.', translate: 'Translates between English and French and keeps terms consistent.',
+  },
+  code: { done: 'Done\n', was: 'The old text', now: 'The new text', fresh: 'A new draft\n', a: 'a', b: 'b', report: 'report', budget: 'budget.csv', total: 'total', amount: 'amount', remove: 'Delete the old search file', coupon: 'Add the coupon calculation' },
+};

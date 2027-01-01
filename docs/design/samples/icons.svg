@@ -1,0 +1,672 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1392" viewBox="0 0 960 1392">
+<!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
+<title>기호 모두</title>
+<rect x="0" y="0" width="960" height="1392" rx="0" fill="#f1f2ec"/>
+<rect x="8" y="8" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M24 24v140M24 24h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M31 24v140M24 31h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M38 24v140M24 38h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M45 24v140M24 45h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M52 24v140M24 52h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M59 24v140M24 59h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M66 24v140M24 66h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M73 24v140M24 73h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M80 24v140M24 80h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M87 24v140M24 87h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M94 24v140M24 94h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M101 24v140M24 101h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M108 24v140M24 108h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M115 24v140M24 115h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M122 24v140M24 122h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M129 24v140M24 129h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M136 24v140M24 136h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M143 24v140M24 143h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M150 24v140M24 150h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M157 24v140M24 157h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M164 24v140M24 164h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(24 24) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12.9l6.9-4 2 3.5-6.9 4z"/><path fill="#0f2a3f" stroke="none" d="M10.6 6.4l4.3-2.5a1 1 0 0 1 1.4.4l2 3.5a1 1 0 0 1-.4 1.3l-4.3 2.5z"/></g>
+<g transform="translate(184 48) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12.9l6.9-4 2 3.5-6.9 4z"/><path fill="#0f2a3f" stroke="none" d="M10.6 6.4l4.3-2.5a1 1 0 0 1 1.4.4l2 3.5a1 1 0 0 1-.4 1.3l-4.3 2.5z"/></g>
+<g transform="translate(184 92) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 12.9l6.9-4 2 3.5-6.9 4z"/><path fill="#c98a0c" stroke="none" d="M10.6 6.4l4.3-2.5a1 1 0 0 1 1.4.4l2 3.5a1 1 0 0 1-.4 1.3l-4.3 2.5z"/></g>
+<text x="194" y="84" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="194" y="128" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="24" y="186" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">find</text>
+<text x="24" y="206" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">찾는 칸</text>
+<rect x="248" y="8" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M264 24v140M264 24h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M271 24v140M264 31h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M278 24v140M264 38h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M285 24v140M264 45h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M292 24v140M264 52h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M299 24v140M264 59h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M306 24v140M264 66h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M313 24v140M264 73h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M320 24v140M264 80h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M327 24v140M264 87h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M334 24v140M264 94h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M341 24v140M264 101h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M348 24v140M264 108h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M355 24v140M264 115h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M362 24v140M264 122h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M369 24v140M264 129h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M376 24v140M264 136h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M383 24v140M264 143h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M390 24v140M264 150h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M397 24v140M264 157h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M404 24v140M264 164h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(264 24) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5V5a1.5 1.5 0 0 1 1.5-1.5H12"/><rect fill="#0f2a3f" stroke="none" x="7.5" y="7" width="9.5" height="10" rx="2"/></g>
+<g transform="translate(424 48) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5V5a1.5 1.5 0 0 1 1.5-1.5H12"/><rect fill="#0f2a3f" stroke="none" x="7.5" y="7" width="9.5" height="10" rx="2"/></g>
+<g transform="translate(424 92) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5V5a1.5 1.5 0 0 1 1.5-1.5H12"/><rect fill="#c98a0c" stroke="none" x="7.5" y="7" width="9.5" height="10" rx="2"/></g>
+<text x="434" y="84" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="434" y="128" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="264" y="186" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">copy</text>
+<text x="264" y="206" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">복사 단추</text>
+<rect x="488" y="8" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M504 24v140M504 24h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M511 24v140M504 31h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M518 24v140M504 38h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M525 24v140M504 45h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M532 24v140M504 52h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M539 24v140M504 59h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M546 24v140M504 66h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M553 24v140M504 73h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M560 24v140M504 80h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M567 24v140M504 87h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M574 24v140M504 94h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M581 24v140M504 101h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M588 24v140M504 108h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M595 24v140M504 115h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M602 24v140M504 122h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M609 24v140M504 129h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M616 24v140M504 136h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M623 24v140M504 143h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M630 24v140M504 150h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M637 24v140M504 157h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M644 24v140M504 164h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(504 24) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h6"/><rect fill="#0f2a3f" stroke="none" x="9.5" y="3" width="4" height="14" rx="1.4"/></g>
+<g transform="translate(664 48) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h6"/><rect fill="#0f2a3f" stroke="none" x="9.5" y="3" width="4" height="14" rx="1.4"/></g>
+<g transform="translate(664 92) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h6"/><rect fill="#c98a0c" stroke="none" x="9.5" y="3" width="4" height="14" rx="1.4"/></g>
+<text x="674" y="84" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="674" y="128" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="504" y="186" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">wall</text>
+<text x="504" y="206" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">반복된 오류</text>
+<rect x="728" y="8" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M744 24v140M744 24h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M751 24v140M744 31h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M758 24v140M744 38h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M765 24v140M744 45h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M772 24v140M744 52h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M779 24v140M744 59h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M786 24v140M744 66h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M793 24v140M744 73h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M800 24v140M744 80h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M807 24v140M744 87h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M814 24v140M744 94h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M821 24v140M744 101h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M828 24v140M744 108h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M835 24v140M744 115h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M842 24v140M744 122h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M849 24v140M744 129h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M856 24v140M744 136h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M863 24v140M744 143h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M870 24v140M744 150h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M877 24v140M744 157h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M884 24v140M744 164h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(744 24) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.5h16"/><path fill="#0f2a3f" stroke="none" d="M4.8 7.6a2.3 3.3 0 1 1 4.6 0c0 1.6-.7 2-.7 3.4a1.6 1.6 0 0 1-3.2 0c0-1.4-.7-1.8-.7-3.4zM11 5.6a2.3 3.3 0 1 1 4.6 0c0 1.6-.7 2-.7 3.4a1.6 1.6 0 0 1-3.2 0c0-1.4-.7-1.8-.7-3.4z"/></g>
+<g transform="translate(904 48) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.5h16"/><path fill="#0f2a3f" stroke="none" d="M4.8 7.6a2.3 3.3 0 1 1 4.6 0c0 1.6-.7 2-.7 3.4a1.6 1.6 0 0 1-3.2 0c0-1.4-.7-1.8-.7-3.4zM11 5.6a2.3 3.3 0 1 1 4.6 0c0 1.6-.7 2-.7 3.4a1.6 1.6 0 0 1-3.2 0c0-1.4-.7-1.8-.7-3.4z"/></g>
+<g transform="translate(904 92) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.5h16"/><path fill="#c98a0c" stroke="none" d="M4.8 7.6a2.3 3.3 0 1 1 4.6 0c0 1.6-.7 2-.7 3.4a1.6 1.6 0 0 1-3.2 0c0-1.4-.7-1.8-.7-3.4zM11 5.6a2.3 3.3 0 1 1 4.6 0c0 1.6-.7 2-.7 3.4a1.6 1.6 0 0 1-3.2 0c0-1.4-.7-1.8-.7-3.4z"/></g>
+<text x="914" y="84" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="914" y="128" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="744" y="186" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">again</text>
+<text x="744" y="206" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">반복한 요청</text>
+<rect x="8" y="240" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M24 256v140M24 256h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M31 256v140M24 263h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M38 256v140M24 270h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M45 256v140M24 277h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M52 256v140M24 284h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M59 256v140M24 291h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M66 256v140M24 298h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M73 256v140M24 305h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M80 256v140M24 312h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M87 256v140M24 319h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M94 256v140M24 326h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M101 256v140M24 333h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M108 256v140M24 340h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M115 256v140M24 347h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M122 256v140M24 354h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M129 256v140M24 361h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M136 256v140M24 368h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M143 256v140M24 375h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M150 256v140M24 382h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M157 256v140M24 389h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M164 256v140M24 396h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(24 256) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 10M15 5L5 15"/></g>
+<g transform="translate(184 280) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 10M15 5L5 15"/></g>
+<g transform="translate(184 324) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l10 10M15 5L5 15"/></g>
+<text x="194" y="316" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="194" y="360" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="24" y="418" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">close</text>
+<text x="24" y="438" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">쓰는 곳 없음</text>
+<rect x="248" y="240" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M264 256v140M264 256h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M271 256v140M264 263h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M278 256v140M264 270h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M285 256v140M264 277h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M292 256v140M264 284h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M299 256v140M264 291h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M306 256v140M264 298h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M313 256v140M264 305h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M320 256v140M264 312h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M327 256v140M264 319h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M334 256v140M264 326h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M341 256v140M264 333h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M348 256v140M264 340h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M355 256v140M264 347h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M362 256v140M264 354h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M369 256v140M264 361h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M376 256v140M264 368h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M383 256v140M264 375h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M390 256v140M264 382h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M397 256v140M264 389h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M404 256v140M264 396h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(264 256) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h9"/><path fill="#0f2a3f" stroke="none" d="M11 5.2l6 4.8-6 4.8z"/></g>
+<g transform="translate(424 280) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h9"/><path fill="#0f2a3f" stroke="none" d="M11 5.2l6 4.8-6 4.8z"/></g>
+<g transform="translate(424 324) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h9"/><path fill="#c98a0c" stroke="none" d="M11 5.2l6 4.8-6 4.8z"/></g>
+<text x="434" y="316" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="434" y="360" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="264" y="418" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">go</text>
+<text x="264" y="438" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">패널의 이름을 눌러 들어가기</text>
+<rect x="488" y="240" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M504 256v140M504 256h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M511 256v140M504 263h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M518 256v140M504 270h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M525 256v140M504 277h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M532 256v140M504 284h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M539 256v140M504 291h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M546 256v140M504 298h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M553 256v140M504 305h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M560 256v140M504 312h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M567 256v140M504 319h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M574 256v140M504 326h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M581 256v140M504 333h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M588 256v140M504 340h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M595 256v140M504 347h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M602 256v140M504 354h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M609 256v140M504 361h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M616 256v140M504 368h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M623 256v140M504 375h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M630 256v140M504 382h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M637 256v140M504 389h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M644 256v140M504 396h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(504 256) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 17h16M10 17v-5.5"/><circle fill="#0f2a3f" stroke="none" cx="10" cy="3.5" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="12.57" cy="5.37" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="11.59" cy="8.38" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="8.41" cy="8.38" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="7.43" cy="5.37" r="2.1"/></g>
+<g transform="translate(664 280) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 17h16M10 17v-5.5"/><circle fill="#0f2a3f" stroke="none" cx="10" cy="3.5" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="12.57" cy="5.37" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="11.59" cy="8.38" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="8.41" cy="8.38" r="2.1"/><circle fill="#0f2a3f" stroke="none" cx="7.43" cy="5.37" r="2.1"/></g>
+<g transform="translate(664 324) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 17h16M10 17v-5.5"/><circle fill="#c98a0c" stroke="none" cx="10" cy="3.5" r="2.1"/><circle fill="#c98a0c" stroke="none" cx="12.57" cy="5.37" r="2.1"/><circle fill="#c98a0c" stroke="none" cx="11.59" cy="8.38" r="2.1"/><circle fill="#c98a0c" stroke="none" cx="8.41" cy="8.38" r="2.1"/><circle fill="#c98a0c" stroke="none" cx="7.43" cy="5.37" r="2.1"/></g>
+<text x="674" y="316" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="674" y="360" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="504" y="418" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">open</text>
+<text x="504" y="438" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">재발 없음</text>
+<rect x="728" y="240" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M744 256v140M744 256h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M751 256v140M744 263h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M758 256v140M744 270h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M765 256v140M744 277h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M772 256v140M744 284h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M779 256v140M744 291h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M786 256v140M744 298h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M793 256v140M744 305h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M800 256v140M744 312h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M807 256v140M744 319h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M814 256v140M744 326h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M821 256v140M744 333h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M828 256v140M744 340h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M835 256v140M744 347h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M842 256v140M744 354h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M849 256v140M744 361h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M856 256v140M744 368h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M863 256v140M744 375h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M870 256v140M744 382h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M877 256v140M744 389h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M884 256v140M744 396h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(744 256) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle fill="#0f2a3f" stroke="none" cx="4.5" cy="10" r="1.5"/><circle fill="#0f2a3f" stroke="none" cx="10" cy="10" r="1.5"/><circle fill="#0f2a3f" stroke="none" cx="15.5" cy="10" r="1.5"/></g>
+<g transform="translate(904 280) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle fill="#0f2a3f" stroke="none" cx="4.5" cy="10" r="1.5"/><circle fill="#0f2a3f" stroke="none" cx="10" cy="10" r="1.5"/><circle fill="#0f2a3f" stroke="none" cx="15.5" cy="10" r="1.5"/></g>
+<g transform="translate(904 324) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle fill="#c98a0c" stroke="none" cx="4.5" cy="10" r="1.5"/><circle fill="#c98a0c" stroke="none" cx="10" cy="10" r="1.5"/><circle fill="#c98a0c" stroke="none" cx="15.5" cy="10" r="1.5"/></g>
+<text x="914" y="316" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="914" y="360" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="744" y="418" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">more</text>
+<text x="744" y="438" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">쓰는 곳 없음</text>
+<rect x="8" y="472" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M24 488v140M24 488h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M31 488v140M24 495h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M38 488v140M24 502h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M45 488v140M24 509h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M52 488v140M24 516h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M59 488v140M24 523h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M66 488v140M24 530h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M73 488v140M24 537h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M80 488v140M24 544h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M87 488v140M24 551h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M94 488v140M24 558h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M101 488v140M24 565h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M108 488v140M24 572h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M115 488v140M24 579h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M122 488v140M24 586h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M129 488v140M24 593h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M136 488v140M24 600h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M143 488v140M24 607h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M150 488v140M24 614h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M157 488v140M24 621h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M164 488v140M24 628h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(24 488) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5L8 10l-4.5 4.5"/><rect fill="#0f2a3f" stroke="none" x="10.5" y="12.5" width="7" height="3.2" rx="1"/></g>
+<g transform="translate(184 512) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5L8 10l-4.5 4.5"/><rect fill="#0f2a3f" stroke="none" x="10.5" y="12.5" width="7" height="3.2" rx="1"/></g>
+<g transform="translate(184 556) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5L8 10l-4.5 4.5"/><rect fill="#c98a0c" stroke="none" x="10.5" y="12.5" width="7" height="3.2" rx="1"/></g>
+<text x="194" y="548" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="194" y="592" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="24" y="650" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">shell</text>
+<text x="24" y="670" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">대화가 있는 앱 열기</text>
+<rect x="248" y="472" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M264 488v140M264 488h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M271 488v140M264 495h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M278 488v140M264 502h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M285 488v140M264 509h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M292 488v140M264 516h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M299 488v140M264 523h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M306 488v140M264 530h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M313 488v140M264 537h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M320 488v140M264 544h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M327 488v140M264 551h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M334 488v140M264 558h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M341 488v140M264 565h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M348 488v140M264 572h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M355 488v140M264 579h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M362 488v140M264 586h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M369 488v140M264 593h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M376 488v140M264 600h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M383 488v140M264 607h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M390 488v140M264 614h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M397 488v140M264 621h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M404 488v140M264 628h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(264 488) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h8"/><circle fill="#0f2a3f" stroke="none" cx="14" cy="10" r="3.6"/></g>
+<g transform="translate(424 512) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h8"/><circle fill="#0f2a3f" stroke="none" cx="14" cy="10" r="3.6"/></g>
+<g transform="translate(424 556) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h8"/><circle fill="#c98a0c" stroke="none" cx="14" cy="10" r="3.6"/></g>
+<text x="434" y="548" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="434" y="592" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="264" y="650" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">run</text>
+<text x="264" y="670" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">작업 중</text>
+<rect x="488" y="472" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M504 488v140M504 488h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M511 488v140M504 495h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M518 488v140M504 502h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M525 488v140M504 509h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M532 488v140M504 516h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M539 488v140M504 523h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M546 488v140M504 530h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M553 488v140M504 537h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M560 488v140M504 544h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M567 488v140M504 551h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M574 488v140M504 558h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M581 488v140M504 565h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M588 488v140M504 572h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M595 488v140M504 579h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M602 488v140M504 586h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M609 488v140M504 593h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M616 488v140M504 600h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M623 488v140M504 607h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M630 488v140M504 614h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M637 488v140M504 621h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M644 488v140M504 628h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(504 488) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h12.5"/><rect fill="#0f2a3f" stroke="none" x="14.5" y="5" width="3" height="10" rx="1.2"/></g>
+<g transform="translate(664 512) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h12.5"/><rect fill="#0f2a3f" stroke="none" x="14.5" y="5" width="3" height="10" rx="1.2"/></g>
+<g transform="translate(664 556) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h12.5"/><rect fill="#c98a0c" stroke="none" x="14.5" y="5" width="3" height="10" rx="1.2"/></g>
+<text x="674" y="548" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="674" y="592" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="504" y="650" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">done</text>
+<text x="504" y="670" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">넣었음</text>
+<rect x="728" y="472" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M744 488v140M744 488h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M751 488v140M744 495h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M758 488v140M744 502h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M765 488v140M744 509h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M772 488v140M744 516h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M779 488v140M744 523h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M786 488v140M744 530h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M793 488v140M744 537h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M800 488v140M744 544h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M807 488v140M744 551h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M814 488v140M744 558h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M821 488v140M744 565h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M828 488v140M744 572h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M835 488v140M744 579h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M842 488v140M744 586h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M849 488v140M744 593h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M856 488v140M744 600h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M863 488v140M744 607h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M870 488v140M744 614h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M877 488v140M744 621h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M884 488v140M744 628h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(744 488) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h7"/><path fill="#0f2a3f" stroke="none" d="M10.5 3.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3.2l-3.3 3.2V4.5a1 1 0 0 1 .5-1z"/></g>
+<g transform="translate(904 512) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h7"/><path fill="#0f2a3f" stroke="none" d="M10.5 3.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3.2l-3.3 3.2V4.5a1 1 0 0 1 .5-1z"/></g>
+<g transform="translate(904 556) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h7"/><path fill="#c98a0c" stroke="none" d="M10.5 3.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3.2l-3.3 3.2V4.5a1 1 0 0 1 .5-1z"/></g>
+<text x="914" y="548" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="914" y="592" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="744" y="650" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">wait</text>
+<text x="744" y="670" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">「오늘」의 입력 필요</text>
+<rect x="8" y="704" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M24 720v140M24 720h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M31 720v140M24 727h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M38 720v140M24 734h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M45 720v140M24 741h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M52 720v140M24 748h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M59 720v140M24 755h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M66 720v140M24 762h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M73 720v140M24 769h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M80 720v140M24 776h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M87 720v140M24 783h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M94 720v140M24 790h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M101 720v140M24 797h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M108 720v140M24 804h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M115 720v140M24 811h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M122 720v140M24 818h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M129 720v140M24 825h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M136 720v140M24 832h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M143 720v140M24 839h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M150 720v140M24 846h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M157 720v140M24 853h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M164 720v140M24 860h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(24 720) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h9M3 15.5h6"/><rect fill="#0f2a3f" stroke="none" x="6" y="7.8" width="11.5" height="4.4" rx="1.4"/></g>
+<g transform="translate(184 744) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h9M3 15.5h6"/><rect fill="#0f2a3f" stroke="none" x="6" y="7.8" width="11.5" height="4.4" rx="1.4"/></g>
+<g transform="translate(184 788) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h9M3 15.5h6"/><rect fill="#c98a0c" stroke="none" x="6" y="7.8" width="11.5" height="4.4" rx="1.4"/></g>
+<text x="194" y="780" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="194" y="824" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="24" y="882" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">code</text>
+<text x="24" y="902" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">코드 변경 이력 열기</text>
+<rect x="248" y="704" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M264 720v140M264 720h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M271 720v140M264 727h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M278 720v140M264 734h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M285 720v140M264 741h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M292 720v140M264 748h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M299 720v140M264 755h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M306 720v140M264 762h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M313 720v140M264 769h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M320 720v140M264 776h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M327 720v140M264 783h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M334 720v140M264 790h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M341 720v140M264 797h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M348 720v140M264 804h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M355 720v140M264 811h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M362 720v140M264 818h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M369 720v140M264 825h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M376 720v140M264 832h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M383 720v140M264 839h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M390 720v140M264 846h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M397 720v140M264 853h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M404 720v140M264 860h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(264 720) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle fill="#0f2a3f" stroke="none" cx="10" cy="10" r="7.5"/><path d="M2.5 10H6M14 10h3.5"/><ellipse fill="#0f2a3f" stroke="none" cx="10" cy="10" rx="2.6" ry="7.5"/></g>
+<g transform="translate(424 744) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle fill="#0f2a3f" stroke="none" cx="10" cy="10" r="7.5"/><path d="M2.5 10H6M14 10h3.5"/><ellipse fill="#0f2a3f" stroke="none" cx="10" cy="10" rx="2.6" ry="7.5"/></g>
+<g transform="translate(424 788) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle fill="#c98a0c" stroke="none" cx="10" cy="10" r="7.5"/><path d="M2.5 10H6M14 10h3.5"/><ellipse fill="#c98a0c" stroke="none" cx="10" cy="10" rx="2.6" ry="7.5"/></g>
+<text x="434" y="780" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="434" y="824" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="264" y="882" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">globe</text>
+<text x="264" y="902" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">언어를 고르는 곳: 설정의 첫 줄, 메뉴 맨 아래, 첫 연결 화면</text>
+<rect x="488" y="704" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M504 720v140M504 720h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M511 720v140M504 727h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M518 720v140M504 734h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M525 720v140M504 741h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M532 720v140M504 748h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M539 720v140M504 755h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M546 720v140M504 762h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M553 720v140M504 769h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M560 720v140M504 776h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M567 720v140M504 783h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M574 720v140M504 790h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M581 720v140M504 797h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M588 720v140M504 804h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M595 720v140M504 811h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M602 720v140M504 818h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M609 720v140M504 825h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M616 720v140M504 832h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M623 720v140M504 839h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M630 720v140M504 846h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M637 720v140M504 853h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M644 720v140M504 860h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(504 720) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15h5l5.2-7.2"/><circle fill="#0f2a3f" stroke="none" cx="14.6" cy="5.4" r="3"/></g>
+<g transform="translate(664 744) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15h5l5.2-7.2"/><circle fill="#0f2a3f" stroke="none" cx="14.6" cy="5.4" r="3"/></g>
+<g transform="translate(664 788) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15h5l5.2-7.2"/><circle fill="#c98a0c" stroke="none" cx="14.6" cy="5.4" r="3"/></g>
+<text x="674" y="780" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="674" y="824" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="504" y="882" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">today</text>
+<text x="504" y="902" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">메뉴 「오늘」</text>
+<rect x="728" y="704" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M744 720v140M744 720h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M751 720v140M744 727h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M758 720v140M744 734h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M765 720v140M744 741h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M772 720v140M744 748h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M779 720v140M744 755h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M786 720v140M744 762h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M793 720v140M744 769h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M800 720v140M744 776h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M807 720v140M744 783h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M814 720v140M744 790h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M821 720v140M744 797h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M828 720v140M744 804h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M835 720v140M744 811h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M842 720v140M744 818h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M849 720v140M744 825h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M856 720v140M744 832h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M863 720v140M744 839h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M870 720v140M744 846h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M877 720v140M744 853h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M884 720v140M744 860h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(744 720) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h14M3 14.5h5"/><rect fill="#0f2a3f" stroke="none" x="10" y="11.6" width="7.4" height="5.8" rx="2"/><path d="M3 10h5"/></g>
+<g transform="translate(904 744) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h14M3 14.5h5"/><rect fill="#0f2a3f" stroke="none" x="10" y="11.6" width="7.4" height="5.8" rx="2"/><path d="M3 10h5"/></g>
+<g transform="translate(904 788) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.5h14M3 14.5h5"/><rect fill="#c98a0c" stroke="none" x="10" y="11.6" width="7.4" height="5.8" rx="2"/><path d="M3 10h5"/></g>
+<text x="914" y="780" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="914" y="824" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="744" y="882" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">sessions</text>
+<text x="744" y="902" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">메뉴 「대화」</text>
+<rect x="8" y="936" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M24 952v140M24 952h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M31 952v140M24 959h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M38 952v140M24 966h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M45 952v140M24 973h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M52 952v140M24 980h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M59 952v140M24 987h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M66 952v140M24 994h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M73 952v140M24 1001h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M80 952v140M24 1008h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M87 952v140M24 1015h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M94 952v140M24 1022h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M101 952v140M24 1029h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M108 952v140M24 1036h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M115 952v140M24 1043h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M122 952v140M24 1050h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M129 952v140M24 1057h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M136 952v140M24 1064h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M143 952v140M24 1071h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M150 952v140M24 1078h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M157 952v140M24 1085h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M164 952v140M24 1092h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(24 952) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10H7M13 10h4.5"/><path fill="#0f2a3f" stroke="none" d="M8 3h1.8v14H8zM10.6 3h1.8v4.2h-1.8zM10.6 12.8h1.8V17h-1.8z"/></g>
+<g transform="translate(184 976) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10H7M13 10h4.5"/><path fill="#0f2a3f" stroke="none" d="M8 3h1.8v14H8zM10.6 3h1.8v4.2h-1.8zM10.6 12.8h1.8V17h-1.8z"/></g>
+<g transform="translate(184 1020) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10H7M13 10h4.5"/><path fill="#c98a0c" stroke="none" d="M8 3h1.8v14H8zM10.6 3h1.8v4.2h-1.8zM10.6 12.8h1.8V17h-1.8z"/></g>
+<text x="194" y="1012" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="194" y="1056" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="24" y="1114" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">docs</text>
+<text x="24" y="1134" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">메뉴 「문서」</text>
+<rect x="248" y="936" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M264 952v140M264 952h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M271 952v140M264 959h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M278 952v140M264 966h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M285 952v140M264 973h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M292 952v140M264 980h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M299 952v140M264 987h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M306 952v140M264 994h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M313 952v140M264 1001h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M320 952v140M264 1008h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M327 952v140M264 1015h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M334 952v140M264 1022h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M341 952v140M264 1029h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M348 952v140M264 1036h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M355 952v140M264 1043h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M362 952v140M264 1050h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M369 952v140M264 1057h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M376 952v140M264 1064h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M383 952v140M264 1071h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M390 952v140M264 1078h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M397 952v140M264 1085h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M404 952v140M264 1092h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(264 952) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h5M12.5 6.5h5M2.5 13.5h9"/><circle fill="#0f2a3f" stroke="none" cx="10" cy="6.5" r="2.4"/><circle fill="#0f2a3f" stroke="none" cx="14" cy="13.5" r="2.4"/></g>
+<g transform="translate(424 976) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h5M12.5 6.5h5M2.5 13.5h9"/><circle fill="#0f2a3f" stroke="none" cx="10" cy="6.5" r="2.4"/><circle fill="#0f2a3f" stroke="none" cx="14" cy="13.5" r="2.4"/></g>
+<g transform="translate(424 1020) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h5M12.5 6.5h5M2.5 13.5h9"/><circle fill="#c98a0c" stroke="none" cx="10" cy="6.5" r="2.4"/><circle fill="#c98a0c" stroke="none" cx="14" cy="13.5" r="2.4"/></g>
+<text x="434" y="1012" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="434" y="1056" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="264" y="1114" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">settings</text>
+<text x="264" y="1134" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">메뉴 맨 아래의 설정</text>
+<rect x="488" y="936" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M504 952v140M504 952h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M511 952v140M504 959h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M518 952v140M504 966h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M525 952v140M504 973h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M532 952v140M504 980h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M539 952v140M504 987h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M546 952v140M504 994h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M553 952v140M504 1001h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M560 952v140M504 1008h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M567 952v140M504 1015h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M574 952v140M504 1022h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M581 952v140M504 1029h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M588 952v140M504 1036h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M595 952v140M504 1043h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M602 952v140M504 1050h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M609 952v140M504 1057h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M616 952v140M504 1064h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M623 952v140M504 1071h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M630 952v140M504 1078h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M637 952v140M504 1085h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M644 952v140M504 1092h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(504 952) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h7"/><path fill="#0f2a3f" stroke="none" d="M10.5 3.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3.2L10 14.7V4.5a1 1 0 0 1 .5-1z"/></g>
+<g transform="translate(664 976) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h7"/><path fill="#0f2a3f" stroke="none" d="M10.5 3.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3.2L10 14.7V4.5a1 1 0 0 1 .5-1z"/></g>
+<g transform="translate(664 1020) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14h7"/><path fill="#c98a0c" stroke="none" d="M10.5 3.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3.2L10 14.7V4.5a1 1 0 0 1 .5-1z"/></g>
+<text x="674" y="1012" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="674" y="1056" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="504" y="1114" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">waiting</text>
+<text x="504" y="1134" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">입력 필요</text>
+<rect x="728" y="936" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M744 952v140M744 952h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M751 952v140M744 959h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M758 952v140M744 966h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M765 952v140M744 973h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M772 952v140M744 980h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M779 952v140M744 987h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M786 952v140M744 994h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M793 952v140M744 1001h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M800 952v140M744 1008h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M807 952v140M744 1015h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M814 952v140M744 1022h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M821 952v140M744 1029h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M828 952v140M744 1036h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M835 952v140M744 1043h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M842 952v140M744 1050h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M849 952v140M744 1057h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M856 952v140M744 1064h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M863 952v140M744 1071h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M870 952v140M744 1078h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M877 952v140M744 1085h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M884 952v140M744 1092h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(744 952) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v11.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3"/><rect fill="#0f2a3f" stroke="none" x="6.5" y="4" width="7" height="10" rx=".8"/></g>
+<g transform="translate(904 976) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v11.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3"/><rect fill="#0f2a3f" stroke="none" x="6.5" y="4" width="7" height="10" rx=".8"/></g>
+<g transform="translate(904 1020) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v11.5a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3"/><rect fill="#c98a0c" stroke="none" x="6.5" y="4" width="7" height="10" rx=".8"/></g>
+<text x="914" y="1012" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="914" y="1056" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="744" y="1114" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">full</text>
+<text x="744" y="1134" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">작은 창의 컨텍스트가 거의 찬 대화</text>
+<rect x="8" y="1168" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M24 1184v140M24 1184h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M31 1184v140M24 1191h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M38 1184v140M24 1198h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M45 1184v140M24 1205h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M52 1184v140M24 1212h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M59 1184v140M24 1219h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M66 1184v140M24 1226h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M73 1184v140M24 1233h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M80 1184v140M24 1240h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M87 1184v140M24 1247h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M94 1184v140M24 1254h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M101 1184v140M24 1261h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M108 1184v140M24 1268h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M115 1184v140M24 1275h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M122 1184v140M24 1282h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M129 1184v140M24 1289h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M136 1184v140M24 1296h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M143 1184v140M24 1303h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M150 1184v140M24 1310h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M157 1184v140M24 1317h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M164 1184v140M24 1324h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(24 1184) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4.5A1.5 1.5 0 0 0 3 5.5v9A1.5 1.5 0 0 0 4.5 16H10"/><rect fill="#0f2a3f" stroke="none" x="12" y="3" width="5.5" height="14" rx="1.6"/></g>
+<g transform="translate(184 1208) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4.5A1.5 1.5 0 0 0 3 5.5v9A1.5 1.5 0 0 0 4.5 16H10"/><rect fill="#0f2a3f" stroke="none" x="12" y="3" width="5.5" height="14" rx="1.6"/></g>
+<g transform="translate(184 1252) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H4.5A1.5 1.5 0 0 0 3 5.5v9A1.5 1.5 0 0 0 4.5 16H10"/><rect fill="#c98a0c" stroke="none" x="12" y="3" width="5.5" height="14" rx="1.6"/></g>
+<text x="194" y="1244" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="194" y="1288" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="24" y="1346" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">panel</text>
+<text x="24" y="1366" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">패널을 켜고 끄는 단추</text>
+<rect x="248" y="1168" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M264 1184v140M264 1184h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M271 1184v140M264 1191h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M278 1184v140M264 1198h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M285 1184v140M264 1205h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M292 1184v140M264 1212h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M299 1184v140M264 1219h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M306 1184v140M264 1226h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M313 1184v140M264 1233h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M320 1184v140M264 1240h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M327 1184v140M264 1247h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M334 1184v140M264 1254h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M341 1184v140M264 1261h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M348 1184v140M264 1268h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M355 1184v140M264 1275h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M362 1184v140M264 1282h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M369 1184v140M264 1289h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M376 1184v140M264 1296h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M383 1184v140M264 1303h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M390 1184v140M264 1310h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M397 1184v140M264 1317h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M404 1184v140M264 1324h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(264 1184) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h.01M10 10h.01M15 10h.01"/></g>
+<g transform="translate(424 1208) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h.01M10 10h.01M15 10h.01"/></g>
+<g transform="translate(424 1252) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h.01M10 10h.01M15 10h.01"/></g>
+<text x="434" y="1244" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="434" y="1288" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="264" y="1346" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">dots</text>
+<text x="264" y="1366" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">패널의 차례 바꾸기</text>
+<rect x="488" y="1168" width="224" height="216" rx="14" fill="#ffffff"/>
+<path d="M504 1184v140M504 1184h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M511 1184v140M504 1191h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M518 1184v140M504 1198h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M525 1184v140M504 1205h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M532 1184v140M504 1212h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M539 1184v140M504 1219h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M546 1184v140M504 1226h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M553 1184v140M504 1233h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M560 1184v140M504 1240h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M567 1184v140M504 1247h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M574 1184v140M504 1254h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<path d="M581 1184v140M504 1261h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M588 1184v140M504 1268h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M595 1184v140M504 1275h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M602 1184v140M504 1282h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M609 1184v140M504 1289h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M616 1184v140M504 1296h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M623 1184v140M504 1303h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M630 1184v140M504 1310h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M637 1184v140M504 1317h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="0.5"/>
+<path d="M644 1184v140M504 1324h140" stroke="#0f2a3f" stroke-opacity="0.13" stroke-width="1.2"/>
+<g transform="translate(504 1184) scale(7)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></g>
+<g transform="translate(664 1208) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></g>
+<g transform="translate(664 1252) scale(1)" fill="none" stroke="#0f2a3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></g>
+<text x="674" y="1244" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">20px</text>
+<text x="674" y="1288" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="10" font-weight="500" text-anchor="middle" fill="#46596a">메뉴</text>
+<text x="504" y="1346" font-family="ui-monospace, Menlo, monospace" font-size="14" font-weight="650" text-anchor="start" fill="#0f2a3f">close-2</text>
+<text x="504" y="1366" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#46596a">패널 닫기</text>
+</svg>

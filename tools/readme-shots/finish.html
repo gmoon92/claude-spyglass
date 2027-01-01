@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>readme-shots</title>
+<p>찍은 그림을 줄이고 붙이는 쪽</p>
+<script>
+  /** shots: [{ src, crop?: [x, y, 너비, 높이](창의 점), round }]. 나란히 놓아 너비 width 의 webp 로. 너무 크면 질을 낮춘다. */
+  async function finish({ shots, width, gap, max, windowWidth }) {
+    const parts = await Promise.all(shots.map(async (s) => {
+      const img = new Image(); img.src = s.src; await img.decode();
+      const k = img.naturalWidth / windowWidth, [x, y, w, h] = s.crop ?? [0, 0, windowWidth, img.naturalHeight / k];
+      return { img, k, x, y, w, h, round: s.round };
+    }));
+    const all = parts.reduce((n, p) => n + p.w, 0), scale = (width - gap * (parts.length - 1)) / all;
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = Math.round(Math.max(...parts.map((p) => p.h)) * scale);
+    const c = canvas.getContext('2d'); c.imageSmoothingQuality = 'high';
+    let left = 0;
+    for (const p of parts) {
+      c.save(); c.beginPath(); c.roundRect(left, 0, p.w * scale, p.h * scale, p.round * scale); c.clip();
+      c.drawImage(p.img, p.x * p.k, p.y * p.k, p.w * p.k, p.h * p.k, left, 0, p.w * scale, p.h * scale); c.restore();
+      left += p.w * scale + gap;
+    }
+    for (let q = .92; ; q -= .04) {
+      const url = canvas.toDataURL('image/webp', q), bytes = url.length * .75;
+      if (bytes <= max || q < .5) return url.slice(url.indexOf(',') + 1);
+    }
+  }
+</script>

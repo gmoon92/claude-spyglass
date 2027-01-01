@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="450" viewBox="0 0 1240 450">
+<!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
+<title>글자 크기의 본보기</title>
+<rect x="0" y="0" width="1240" height="450" rx="0" fill="#fafbf7"/>
+<text x="200" y="32" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="650" text-anchor="start" fill="#46596a">한국어</text>
+<text x="460" y="32" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="650" text-anchor="start" fill="#46596a">English</text>
+<text x="720" y="32" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="650" text-anchor="start" fill="#46596a">日本語</text>
+<text x="980" y="32" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="650" text-anchor="start" fill="#46596a">中文</text>
+<path d="M24 46H1216" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="94" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--text-big</text>
+<text x="24" y="111" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">40px · 750</text>
+<text x="200" y="108" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="40" font-weight="750" text-anchor="start" fill="#0f2a3f">평소의 1.6배</text>
+<text x="460" y="108" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="40" font-weight="750" text-anchor="start" fill="#0f2a3f">1.6× usual</text>
+<text x="720" y="108" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="40" font-weight="750" text-anchor="start" fill="#0f2a3f">ふだんの1.6倍</text>
+<text x="980" y="108" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="40" font-weight="750" text-anchor="start" fill="#0f2a3f">平时的 1.6 倍</text>
+<path d="M24 122H1216" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="154" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--text-title</text>
+<text x="24" y="171" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">24px · 750</text>
+<text x="200" y="168" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="24" font-weight="750" text-anchor="start" fill="#0f2a3f">코드 변경 이력</text>
+<text x="460" y="168" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="24" font-weight="750" text-anchor="start" fill="#0f2a3f">Code change history</text>
+<text x="720" y="168" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="24" font-weight="750" text-anchor="start" fill="#0f2a3f">コードの変更履歴</text>
+<text x="980" y="168" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="24" font-weight="750" text-anchor="start" fill="#0f2a3f">代码变更历史</text>
+<path d="M24 182H1216" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="208" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--text-head</text>
+<text x="24" y="225" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">18px · 650</text>
+<text x="200" y="222" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="650" text-anchor="start" fill="#0f2a3f">반복되는 문제</text>
+<text x="460" y="222" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="650" text-anchor="start" fill="#0f2a3f">Recurring issues</text>
+<text x="720" y="222" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="650" text-anchor="start" fill="#0f2a3f">繰り返し起きる問題</text>
+<text x="980" y="222" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="650" text-anchor="start" fill="#0f2a3f">反复出现的问题</text>
+<path d="M24 236H1216" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="259" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--text-body</text>
+<text x="24" y="276" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">15px · 500</text>
+<text x="200" y="273" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#0f2a3f">생성·수정한 파일</text>
+<text x="460" y="273" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#0f2a3f">Files created or edited</text>
+<text x="720" y="273" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#0f2a3f">作成・変更したファイル</text>
+<text x="980" y="273" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="15" font-weight="500" text-anchor="start" fill="#0f2a3f">新建和修改的文件</text>
+<path d="M24 287H1216" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="308" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--text-small</text>
+<text x="24" y="325" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">13px · 500</text>
+<text x="200" y="322" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">입력 필요 · 작업 중</text>
+<text x="460" y="322" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">Needs input · Working</text>
+<text x="720" y="322" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">入力が必要・作業中</text>
+<text x="980" y="322" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">需要输入 · 工作中</text>
+<path d="M24 336H1216" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="356" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--text-tick</text>
+<text x="24" y="373" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">12px · 500</text>
+<text x="200" y="370" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">대기 중</text>
+<text x="460" y="370" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">Idle</text>
+<text x="720" y="370" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">待機中</text>
+<text x="980" y="370" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="12" font-weight="500" text-anchor="start" fill="#0f2a3f">空闲</text>
+<text x="24" y="426" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--mono</text>
+<text x="200" y="426" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="500" text-anchor="start" fill="#0f2a3f">no matches found: *.tmp</text>
+</svg>

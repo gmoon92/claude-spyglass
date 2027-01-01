@@ -204,6 +204,13 @@ erDiagram
         INTEGER at
         TEXT text
     }
+    code_edits {
+        TEXT request_id PK
+        TEXT kind
+        INTEGER at
+        INTEGER failed
+        BLOB marks
+    }
     model_limits {
         TEXT pattern PK
         INTEGER max_tokens
@@ -246,11 +253,12 @@ erDiagram
     api_calls }o..o{ usage_by_session_hour : "쓰기 Worker 가 더한다"
     recount_queue }o..o{ find_texts : "쓰기 Worker 가 담는다"
     requests }o..o{ find_texts : "DELETE 트리거"
+    requests ||--o| code_edits : "FK CASCADE"
     requests }o..o{ kuzu_outbox : "AFTER INSERT/UPDATE 트리거"
     sessions }o..o{ kuzu_outbox : "AFTER INSERT 트리거"
 ```
 
-> 실선(`||--o{`)은 DB가 강제하는 FOREIGN KEY(`requests → sessions`, `meta_doc_resolutions → meta_documents`). 점선(`}o..o{`)은 논리적 연결 또는 트리거 전용 채널입니다.
+> 실선(`||--o{`)은 DB가 강제하는 FOREIGN KEY(`requests → sessions`, `code_edits → requests`, `meta_doc_resolutions → meta_documents`). 점선(`}o..o{`)은 논리적 연결 또는 트리거 전용 채널입니다.
 
 ### 4.2 테이블 분류
 
@@ -258,7 +266,7 @@ erDiagram
 - **카탈로그·정규화**: `system_prompts`, `meta_documents`, `meta_doc_resolutions`, `model_limits`
 - **사전 집계**: `stats_hourly`, `usage_by_session_hour`
 - **모델 호출**: `api_calls`, 대기열 `recount_queue`
-- **찾기**: `find_texts`
+- **찾기**: `find_texts`, `code_edits`
 - **화면에서 치운 줄**: `put_away`
 - **운영 메타**: `metadata`, `anomaly_thresholds`
 - **그래프 sync 큐**: `kuzu_outbox`

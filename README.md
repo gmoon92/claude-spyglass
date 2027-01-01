@@ -1,271 +1,165 @@
-# 🔭 Spyglass
+# Spyglass
 
 **English** | [한국어](README_ko.md) | [日本語](README_ja.md) | [简体中文](README_zh.md) | [繁體中文](README_zh-TW.md)
 
-`claude-spyglass` helps you inspect what actually happens inside Claude Code sessions:
+**Spyglass is a Mac app that shows you, in pictures, how the work you gave Claude Code went.** Once you know where the usage went and where errors came up, you can ask better next time.
 
-* hidden system prompt growth
-* rule, skill, and agent injection propagation
-* context inflation
-* runtime anomalies (spike · loop · slow)
-* session structure and tool activity
-* context flow graph (turn → tool → meta-document relationships)
-* API token usage, cost, and latency
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/today.webp">
+  <img src="docs/images/en/today-light.webp" alt="The Today screen. Usage over the last 24 hours is drawn as mountains, and the five conversations that used the most each have their own color">
+</picture>
 
-Unlike most Claude tooling focused on productivity, `claude-spyglass` focuses on visibility.
+*All names and numbers in these pictures are made up.*
 
----
+## Why you might like it
+
+**If you use Claude Code for anything**
+
+- **Know where your usage goes.** See at a glance which conversation used how much today, and when.
+- **Stop repeating yourself.** See the requests you keep making and the errors that keep coming back.
+- **Find past requests and files.** Search by what you said, what Claude answered, or a file name.
+
+**If you write code**
+
+- **Find out why a line was written.** Paste one line of code to find the request that added it.
+- **See where you could use less.** Spyglass points out files that were read again and command output that ran too long.
+- **See what your hooks and MCP tools cost.** Check the time they take and the tokens they use.
 
 ## Install
 
-Spyglass supports two deployment modes — both fully supported and share `~/.spyglass/` state.
+You need a Mac, [Claude Code](https://code.claude.com/docs) and [Homebrew](https://brew.sh).
 
-### 1. Headless mode — Homebrew Formula (recommended)
+1. Paste this into Terminal. The second line lets Homebrew install the app from this repository. You only need it once.
+   ```bash
+   brew tap gmoon92/spyglass
+   brew trust gmoon92/spyglass
+   brew install --cask gmoon92/spyglass/spyglass-app
+   ```
+2. Open **Claude Spyglass** from your Applications folder.
+3. Click **[Connect]**. You see what will change in your settings file first. Nothing changes until you click **[Apply]**.
+4. Open a new terminal and send Claude Code a request. It shows up in Today right away.
 
-Bun standalone server + CLI + browser dashboard.
+If you have used Spyglass before, or you don't use Homebrew, read the [release notes](https://github.com/gmoon92/claude-spyglass/releases/latest) first.
 
-```bash
-brew tap gmoon92/spyglass
-# Homebrew asks you to trust a third-party tap once (skip if your brew has no "trust" command)
-brew trust gmoon92/spyglass
-brew install spyglass
+## Take a look around
 
-# Persistent (auto-start at login):
-brew services start spyglass
-spyglass open
+### Today
 
-# Or manual mode (current session only):
-spyglass start
-spyglass open
+See the last 24 hours in one picture. The taller the mountain, the more you used that hour, and each conversation has its own color. A tree in bloom marks a request that created or edited a file. Click a mountain to see what you asked for at that time.
 
-# Update (also restarts the service if you use brew services):
-brew upgrade spyglass
-```
+Click **[Play the day]** to watch the day unfold from the start, or drag “Now” to the left to go back to an earlier time. You can also compare your weekly limit with the same point in the previous period.
 
-When a new version is out, the dashboard shows an update badge with this command to copy.
+### Conversations
 
-The bundled binary embeds the Bun runtime — **no system Bun required**.
+<img src="docs/images/en/talk.webp" alt="The Conversations screen. A list of conversations is on the left, and the usage of each request in the selected one is drawn on the right">
 
-### 2. Local agent mode — Electron app
+Search past conversations by request, answer or file name. Open one to see which request used the most and where errors happened. Copy any request you want to use again.
 
-Same backend wrapped in a dock-aware shell. Use when dock visibility and OS
-integration matter (daily on-machine use). Download the DMG from GitHub Releases.
+The files it created or edited are there too. Press Space to preview one, or drag it into an email or Finder.
 
-When a new version is out, the app tells you with a notification and in the app menu. Nothing installs on its own: click it to install and restart. If Claude sessions are using the proxy at that moment, the app asks first, because restarting cuts them off.
+### Docs
 
-### Uninstall
+<img src="docs/images/en/docs.webp" alt="The Docs screen. Each recurring issue has its own line, with the days it happened marked across 30 days">
 
-```bash
-brew uninstall spyglass
-rm -rf ~/.spyglass    # optional — wipe local data
-```
+Each recurring issue gets one line across the last 30 days. Click **[Copy rule text]** and paste it into a document such as `CLAUDE.md`. Spyglass then tells you whether the issue came back.
 
-### From source (contributors)
+### Menu bar
+
+<img src="docs/images/en/menubar.webp" alt="The small window that opens from the menu bar, with today&#x27;s usage, limits and working conversations" width="384">
+
+Click the menu bar icon to see today's usage, your limits and the conversations waiting for your answer. You don't have to open the main window. When Claude needs your answer, you get a notification too.
+
+### Developer panels
+
+<img src="docs/images/en/code.webp" alt="The Code change history panel, showing the request that added a line and the code before and after">
+
+These are off at first. Turn on Developer panels in Settings. Paste one whole line of code into Code change history to see the request that added it and what Claude answered.
+
+Usage you can reduce shows each cause and how to cut it. There is also Time and tokens by hook and tool.
+
+### Themes
+
+<img src="docs/images/en/themes.webp" alt="The same day in three themes. From left to right: Landscape, Stone and Clock">
+
+See the same records as a **Landscape**, as **Stone** or as a **Clock**. The numbers are the same in all three.
+
+## Your records stay on this Mac
+
+- Records are kept only in `~/.spyglass/` on this Mac.
+- Spyglass goes online only to check for and download new versions, and to download tools it needs. It never sends your records.
+- If you turn on usage collection, what Claude Code sends and receives passes through Spyglass on this Mac on its way to where it was already going.
+- Spyglass never calls Claude on its own, so it doesn't add to your usage.
+
+## Good to know
+
+- It runs on Mac only. There is no Windows or Linux app.
+- You can also see the same screens in a browser. After you start your Mac, open the app once, then go to `http://127.0.0.1:45277`. The menu bar, notifications, and the small window you open with a keyboard shortcut are only in the app. You also need the app to preview files, drag and drop them, or adjust the brightness.
+- It comes in English, Korean, Japanese and Chinese. It starts in your Mac's language, and you can change that in Settings.
+- It reads Claude Code records only. Conversations on claude.ai or in the Claude app don't appear.
+- Records are kept for 30 days by default.
+- Recording starts when you connect. Conversations from before that don't appear.
+- Limits and exact usage appear only when usage collection is on.
+- It tells you when a new version is out, but never installs it on its own.
+
+## Uninstall
+
+1. In Settings (⌘,), go to Connection, open Details and undo the connection.
+2. Paste this into Terminal.
+   ```bash
+   brew uninstall --cask spyglass-app
+   ```
+3. To delete your records as well, run this line too. Deleted records can't be recovered.
+   ```bash
+   rm -rf ~/.spyglass
+   ```
+
+## Learn more
+
+These documents are in Korean.
+
+- [Product](docs/product/5.8/README.md): who it is for and what we are building
+- [Design](docs/design/README.md): color, layout, motion and themes
+- [Development](docs/development/5.8/README.md): how each feature is built
+- [Server structure and how records are collected](docs/architecture/index.md)
+
+<details>
+<summary><b>Run from source</b></summary>
+
+You need Bun 1.4 or later.
 
 ```bash
 git clone https://github.com/gmoon92/claude-spyglass.git
 cd claude-spyglass
 bun install
-bun run dev
+bun run dev            # the server (keep this terminal open)
+bun run desktop:dev    # the Mac app, in another terminal
 ```
 
-### Connect collection (hooks · proxy)
+</details>
 
-Once the server is running, open **Settings** (gear icon on the left rail) in the dashboard. Everything is on one page: the **Event collection** (hooks) and **API usage collection** (proxy) rows show whether they are connected, and a row that needs attention has a **Fix** button.
+<details>
+<summary><b>How records are collected</b></summary>
 
-- **Fix** first shows exactly what will change in `~/.claude/settings.json` or your shell profile. Nothing is written until you click **Apply**.
-- The previous file is backed up, so **Undo hook install** / **Undo proxy install** takes you back.
-- After connecting, restart Claude Code (for the proxy, in a new terminal).
+There are two ways. Turn them on and off under Connection in Settings.
 
-### Configuration
+- **Event collection (hooks)** receives the events Claude Code sends as it works. Conversations, tools and errors come from here.
+- **Usage collection (proxy, optional)** points `ANTHROPIC_BASE_URL` at the server on this Mac. Exact usage and subscription limits come from here.
 
-Settings are changed in one file, `~/.spyglass/config/application.yml`. On first run it is created with only the values worth changing (port, retention days, archive days, encryption) as commented defaults; see every other setting with `spyglass config` and add it to the file in the same format. Uncomment a line, change it, and restart the server. Environment variables (`SPYGLASS_SERVER_PORT`, …) take precedence.
+Either way, you first see what will change in `~/.claude/settings.json` or your shell profile, and the original file is backed up. After connecting, open a new terminal and restart Claude Code.
+
+</details>
+
+<details>
+<summary><b>Settings file</b></summary>
+
+Edit `~/.spyglass/config/application.yml`, then restart the server. The values worth changing are already there as comments. Environment variables such as `SPYGLASS_SERVER_PORT` take priority over the file.
 
 ```yaml
 spyglass:
   server:
-    port: 45277      # server / proxy port
+    port: 45277          # used by the server and usage collection
   storage:
-    retention-days: 30
+    retention-days: 30   # how many days to keep records
 ```
 
-Run `spyglass config` to see every setting with its current value and where it came from. Hooks, the `claude()` shell function and the desktop app find the running server's port in `~/.spyglass/run/server.json`, so changing the port needs no other edits.
-
----
-
-## Why this exists
-
-One day, a non-engineer on our team suddenly started hitting 80% context usage with a single prompt.
-
-The prompt itself was small.
-No large attachments were used.
-The session was nearly empty.
-
-Something inside the runtime had changed.
-
-Using `claude-spyglass`, we traced the issue to:
-
-* ~30 rule documents
-* accidentally committed without proper scoping metadata
-* globally injected into Claude Code system prompts
-
-The system prompt had silently exploded.
-
-Without runtime visibility, finding the root cause would have been extremely difficult.
-
----
-
-## What spyglass helps you see
-
-![Home — today's usage against your usual, and what needs a look](docs/images/dashboard.png)
-
-### Hidden system prompt growth
-
-See how rules, CLAUDE.md files, hooks, and runtime injections affect the actual prompt size.
-
-### Context inflation sources
-
-Identify which files or runtime components consume context budget.
-
-### Runtime tracing
-
-Hook path — inspect:
-
-* tool call flow and timing (PreToolUse / PostToolUse)
-* session structure and event sequence
-* turn-level token accumulation
-
-Proxy path (opt-in) — inspect:
-
-* full API request and response metadata
-* input / output / cache tokens and estimated cost
-* tokens per second (TPS) and time to first token (TTFT)
-* system prompt content and hash
-
-![Session view — each turn as a chain of agents, skills, and tool calls](docs/images/session-turn-view.png)
-
-### Context flow graph
-
-See how a session actually unfolds as a graph of relationships, not just a flat log.
-Turn → tool call → meta-document edges are streamed from SQLite into a local
-embedded Ladybug graph by a background sync worker, so the dashboard can show
-ancestor/descendant flows, hot paths, and which rules or agents a given tool
-call pulled in.
-
-### Behavior definition catalog
-
-Understand which agents, skills, and commands are active in a session.
-Spyglass scans `.claude/agents`, `.claude/skills`, and `.claude/commands` across the project
-chain and global `~/.claude`, resolves priority, and shows the effective catalog per workspace.
-
-![Document health — which agents, skills, and commands are actually called](docs/images/meta-docs-catalog.png)
-
-### Rule propagation
-
-Understand how CLAUDE.md files and rules are injected and propagated across sessions.
-See which rules are active in each project and where they originate.
-
-### Runtime anomaly detection
-
-Detect three categories of runtime anomaly:
-
-* **spike** — prompt token input exceeds 200% of the session average
-* **loop** — the same tool is called 3 or more times consecutively within a turn
-* **slow** — tool call duration exceeds the P95 threshold across all calls
-
----
-
-## Local-first by design
-
-`claude-spyglass` runs entirely on your machine.
-
-No hosted backend.
-No remote telemetry.
-No prompt uploads.
-
-Your:
-
-* prompts
-* source code
-* internal rules
-* session artifacts
-* runtime metadata
-
-never leave your local environment.
-
----
-
-## How it works
-
-`claude-spyglass` collects runtime data from Claude Code through two independent paths.
-
-**Hook path** (always active): Claude Code fires events at each turn via registered hooks.
-The hook script pushes raw payloads to the local server, which normalizes and stores them.
-
-**Proxy path** (opt-in): When `ANTHROPIC_BASE_URL` is pointed at the local server,
-all API traffic is intercepted. This unlocks full request/response capture, TPS, and TTFT.
-
-Both paths write to the same local SQLite database. Updates stream to clients via SSE
-(`GET /events`), and a background sync worker projects the data into the Ladybug graph.
-
-```mermaid
-flowchart TD
-    CC["Claude Code CLI"]
-    API["Anthropic API"]
-    FILES[".claude/ agents · skills · commands · rules<br/>CLAUDE.md"]
-
-    subgraph S["spyglass server · 127.0.0.1:45277"]
-        INGEST["POST /collect · POST /events"]
-        PROXY["Proxy /v1/*"]
-        DB[("SQLite<br/>~/.spyglass/spyglass.db")]
-        WORKERS["background workers<br/>usage totals · cleanup · graph sync"]
-        GRAPH[("Ladybug graph")]
-        OUT["REST /api/* · SSE GET /events"]
-    end
-
-    CC -->|"hook events"| HOOK["spyglass-collect.sh"]
-    HOOK --> INGEST --> DB
-    CC -.->|"opt-in: ANTHROPIC_BASE_URL"| PROXY
-    PROXY <--> API
-    PROXY --> DB
-    FILES -->|"definitions & rules"| DB
-    DB <--> WORKERS
-    WORKERS --> GRAPH
-    DB --> OUT
-    GRAPH --> OUT
-    OUT --> WEB["Web dashboard (React)"]
-    OUT --> APP["Desktop app (Electron)"]
-    OUT --> TUI["Terminal UI (Ink)"]
-```
-
-This enables:
-
-* runtime tracing
-* prompt inspection
-* context analysis
-* token and latency telemetry
-* meta-document catalog (rules, skills, CLAUDE.md)
-* runtime diffing
-
----
-
-## Use cases
-
-* Investigating sudden context inflation
-* Understanding hidden prompt and rule injections
-* Debugging Claude Code runtime behavior
-* Auditing active agents, skills, and commands per workspace
-* Analyzing session structure and tool call patterns
-* Measuring real API cost and token burn rate
-* Detecting prompt spikes, tool loops, and slow calls
-* Team-level Claude Code governance
-
----
-
-## Philosophy
-
-AI coding assistants are becoming increasingly complex runtime systems.
-
-But most of their behavior remains invisible.
-
-`claude-spyglass` exists to make Claude Code observable.
+</details>

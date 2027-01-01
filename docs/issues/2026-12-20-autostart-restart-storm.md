@@ -24,7 +24,7 @@
 | 그래프 동기화 | `kuzu_outbox` 140,393행, dead 0, 커서 뒤 미처리 25행(따라잡음) | `sync_state.json` 의 cursor vs `max(id)` |
 | 재시작 횟수 | 172회(전체), 23:44~00:20 사이 11회 | `grep -c "down → bun run dev" ~/.claude/logs/spyglass-autostart.log` |
 
-같은 시각 다른 CPU 사용처: 보안 에이전트 2종(ESET 40%, Endpoint Protector 26%, 프로세스 생성마다 검사), node(Claude 세션) 여러 개, WindowServer 28%.
+같은 시각 다른 CPU 사용처: 보안 에이전트(프로세스 생성마다 검사), node(Claude 세션) 여러 개, WindowServer 28%.
 
 ## 3. 관련 코드·파일
 

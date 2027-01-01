@@ -1,134 +1,95 @@
-# 패키지 구조
+# 패키지 구조와 경계
 
-> Bun workspaces(`packages/*`) 기반 모노레포. 의존은 단방향으로만 흐릅니다.
+무엇을 어디에 두고 누가 누구를 부를 수 있는지 적는다. 「시험」이라고 적은 것은 `bun run structure` 가 지킨다.
 
----
+| 절 | 내용 |
+|---|---|
+| [1. 꾸러미](#1-꾸러미) | 꾸러미마다 맡은 일과 부를 수 있는 꾸러미 |
+| [2. 화면의 층](#2-화면의-층) | `packages/web/src` 의 폴더와 부르는 방향 |
+| [3. 서버의 안쪽](#3-서버의-안쪽) | `packages/server/src` 의 폴더와 부르는 방향 |
+| [4. 한 곳에서만 하는 일](#4-한-곳에서만-하는-일) | 글 가리기, 대화의 상태, 그림의 글자 자리처럼 함수가 정해진 일 |
+| [5. 구조 시험](#5-구조-시험) | 걸렸을 때 할 일과 목록을 내리는 법 |
+| [6. 옮길 차례](#6-옮길-차례) | 지금 어기는 것을 줄이는 순서와 위험 |
 
-## 문서 기준
+## 1. 꾸러미
 
-| 항목 | 값 |
-|------|-----|
-| 시각 | 2026-06-06 16:44:03 KST |
-| 커밋 | `21ba039` |
-| 태그 | `v4.4.0` |
+| 꾸러미 | 맡은 일 | 부를 수 있는 꾸러미 |
+|---|---|---|
+| `types` | 답의 모양과, 서버와 화면이 똑같이 해야 하는 셈(비밀 키 가리기 등) | 없음 |
+| `storage` | SQLite 연결, 스키마, 마이그레이션, 모든 SQL | types |
+| `storage-graph` | 그래프 DB 와 그리로 옮기는 일 | storage, types |
+| `metrics` | `/api/metrics/*` 의 셈 | storage, types |
+| `meta-docs` | 스킬과 규칙 문서를 찾아 목록으로 맞추는 일 | storage, types |
+| `server` | HTTP, SSE, 훅 수집, 프록시 | 위의 모두 |
+| `web` | 브라우저와 앱 창의 화면 | types |
+| `tui` | 터미널 화면 | types |
+| `desktop` | 서버를 띄우고 화면을 감싸는 맥 앱 | 없음 |
 
----
+- 화면 셋(web, tui, desktop)은 저장소를 부르지 않고 서버의 답만 읽는다.
+- 다른 꾸러미는 이름(`@spyglass/<이름>`)으로만 부른다. 밖에서 쓸 것은 그 꾸러미의 `index.ts` 에 드러낸다.
 
-## 1. 디렉토리 구조
+## 2. 화면의 층
 
-```
-claude-spyglass/
-├── package.json                       — 워크스페이스 루트, npm scripts, dependencies
-├── bun.lock                            — 워크스페이스 잠금 파일
-├── tsconfig.json                       — 루트 TS 설정 (path 별칭 없음)
-├── settings.json                       — Claude Code hook 등록
-├── docker-compose.yml / Dockerfile     — (선택) 컨테이너 실행
-├── hooks/
-│   └── spyglass-collect.sh             — Claude Code 훅 수집 스크립트
-├── scripts/                            — 빌드/배포 보조 스크립트
-├── packages/
-│   ├── types/                          — 공통 타입 정의 (런타임 0줄)
-│   ├── storage/                        — SQLite 스키마 + 쿼리 + 마이그레이션
-│   ├── storage-graph/                  — Ladybug 그래프 DB + outbox sync
-│   ├── metrics/                        — 관찰성 메트릭 라우터 + 계산기
-│   ├── meta-docs/                      — Behavior Definitions 스캐너 + 동기화
-│   ├── server/                         — Bun HTTP 서버 (API + SSE + Hook + Proxy)
-│   ├── tui/                            — Ink 기반 터미널 UI
-│   ├── web/                            — React 18 + Vite 웹 대시보드
-│   └── desktop/                        — Electron 데스크톱 래퍼
-└── docs/                               — 운영/스키마/아키텍처 문서
-```
+제 층이거나 아래층만 부른다. 위에서 아래 차례다.
 
----
+| 층 | 폴더 | 맡은 일 |
+|---|---|---|
+| 6 | `main.tsx`, `menubar/` | 창 하나를 여는 곳 |
+| 5 | `app/` | 창의 틀과 주소 |
+| 4 | `features/<기능>/` | 장면 하나. 다른 기능의 안쪽을 부르지 않는다 |
+| 3 | `components/` | 둘이 넘는 기능이 쓰는 조각. `picture/` 는 그림의 뼈대다 |
+| 2 | `hooks/`, `themes/` | 함께 쓰는 훅, 테마를 고르고 싣는 일 |
+| 1 | `api/`, `stores/` | 서버에 묻는 일, 창이 함께 보는 값 |
+| 0 | `lib/`, `schema/` | 화면의 모양을 모르는 셈과 작은 훅, 답의 검사 |
 
-## 2. 패키지 의존 그래프
+### 테마
 
-```mermaid
-flowchart TD
-    TYPES["@spyglass/types
-모든 패키지가 import"]
-    STORAGE["@spyglass/storage
-(SQLite SSoT)"]
-    GRAPH["@spyglass/storage-graph
-(Ladybug 그래프)"]
-    METRICS["@spyglass/metrics
-(관찰성 메트릭)"]
-    METADOCS["@spyglass/meta-docs
-(Behavior Definitions)"]
-    SERVER["@spyglass/server
-(HTTP/SSE/Graph/Settings)"]
-    WEB["packages/web
-(React 18 + Vite SPA)"]
-    TUI["@spyglass/tui
-(Ink + React)"]
-    DESKTOP["packages/desktop
-(Electron 래퍼)"]
+`themes/types.ts` 가 계약이다. 테마 폴더는 계약의 그림을 모두 그리고 화면이 쓰는 색 이름을 모두 정한다. 아무것도 들이지 않고, 필요한 것은 그림의 뼈대가 `PictureOptions` 로 넘긴다. 화면은 테마를 이름으로 가르지 않는다. 테마마다 다른 것은 `tokens.css` 의 값으로 둔다.
 
-    TYPES -->|"import (type-only)"| STORAGE
-    TYPES -->|"import (type-only)"| GRAPH
-    TYPES -->|"import (type-only)"| METRICS
-    TYPES -->|"import (type-only)"| METADOCS
-    TYPES -->|"import (type-only)"| SERVER
-    TYPES -->|"import (type-only)"| WEB
-    TYPES -->|"import (type-only)"| TUI
-    STORAGE -->|"import workspace"| GRAPH
-    STORAGE -->|"import workspace"| METRICS
-    STORAGE -->|"import workspace"| METADOCS
-    STORAGE -->|"import workspace"| SERVER
-    STORAGE -->|"import workspace"| TUI
-    GRAPH -->|"import workspace"| SERVER
-    METRICS -->|"import workspace"| SERVER
-    METADOCS -->|"import workspace"| SERVER
-    SERVER -->|"import workspace"| TUI
-    SERVER -.->|"런타임 spawn"| DESKTOP
-```
+## 3. 서버의 안쪽
 
-핵심 관찰: **상위(`types`)는 누구에게도 의존하지 않고**, 의존은 항상 한 방향(`types → storage → storage-graph → server → tui`)으로만 흐릅니다. 양 방향 의존성은 금지됩니다.
+| 폴더 | 맡은 일 |
+|---|---|
+| `routes/` | 요청을 읽고 답을 만든다. 부르기만 하고 불리지 않는다. 여는 것은 `runtime/`, `api.ts`, `index.ts` 뿐이다 |
+| `domain/` | 요청과 상관없는 판단. domain 만 부른다 |
+| `hook/`, `proxy/` | 기록이 들어오는 두 길 |
+| `runtime/` | 켜고 끄기, 워커, 정리 |
+| 나머지 | 기능 하나씩(`alerts/`, `again/`, `settings/`, `update/` 등) |
 
----
+## 4. 한 곳에서만 하는 일
 
-## 3. 패키지별 책임
+| 일 | 자리 | 밖에서 하면 |
+|---|---|---|
+| 비밀 키 가리기 | `types/src/hide-secrets.ts` 의 `hideSecrets`, 줄마다면 `hideLines` | 자리마다 아는 꼴이 달라 한쪽에서 샌다 |
+| 글 자르기 | 같은 파일의 `hideAndCut` | 잘린 키를 알아보지 못한다. 자른 글 뒤에 다른 글을 붙이면 더 그렇다 |
+| 답 내보내기 | `server/src/routes/_shared.ts` 의 `jsonResponse` | 마지막으로 가리는 문을 지나지 않는다 |
+| 대화의 보일 상태 | `storage/src/queries/now.ts` 의 `shownStates`. 바탕은 `session-state.ts` 다 | 같은 대화가 화면마다 다른 말로 나온다 |
+| 그림의 글자 자리 | `web/src/components/picture/seats.ts` 의 `seatLabels`. 테마는 `seat` 으로 받는다 | 글이 서로 겹친다 |
+| SQL | `storage/src/queries/` | 스키마를 바꿀 때 놓친다 |
 
-| 패키지 | 책임 | 런타임 | 주요 디렉토리 |
-|--------|------|--------|---------------|
-| `@spyglass/types` | 서버/TUI/웹이 공유하는 TS 타입 contract. **런타임 0줄.** | TS 선언만 | `src/{request,session,turn,i18n}.ts` |
-| `@spyglass/storage` | SQLite 연결, 스키마, 마이그레이션, 모든 SQL 쿼리, retention SSoT. | Bun/Node | `src/{connection,schema,migrator,queries/*,runtime/retention}` |
-| `@spyglass/storage-graph` | Ladybug 그래프 client, outbox sync worker, unified-flow 쿼리, 회로 차단기, 그래프 retention. | Bun + Ladybug | `src/{client,queries/*,sync/*,runtime/*,schema/*}` |
-| `@spyglass/metrics` | 관찰성 메트릭 라우터 + 계산기. 11개 `/api/metrics/*` 엔드포인트. | Bun | `src/{router.ts,calculators/*,tool-category.ts}` |
-| `@spyglass/meta-docs` | Behavior Definitions 스캐너, 리졸버, 동기화. | Bun/Node | `src/{scanner.ts,resolver.ts,synchronizer.ts,known-cwds.ts}` |
-| `@spyglass/server` | HTTP 서버 + SSE + Hook 수집 + Proxy + Graph + Settings. | Bun | `src/{api,sse,hook,proxy,routes,runtime,settings}` |
-| `@spyglass/tui` | Ink 기반 터미널 UI. SSE 클라이언트, KPI strip, 사이드바, screens. | React 18 + Ink 5 | `src/{app.tsx,components,screens,hooks,stores}` |
-| `packages/web` | React 18 + Vite 웹 대시보드. Zustand 상태관리, React Router v6, react-i18next. | 브라우저 | `src/{main.tsx,app/,features/,components/}` |
-| `packages/desktop` | 서버를 띄우고 대시보드를 감싸는 Electron 래퍼. | Electron | `main/`, `preload/` |
+## 5. 구조 시험
 
----
+- `scripts/structure/` 에 있다. 설치 없이 몇 초 안에 끝나고, GitHub 시험과 배포 빌드에서 맨 먼저 돈다.
+- 걸리면 적힌 대로 정해진 함수나 아래층을 쓴다. 지금 어기는 수는 `known.json` 에 파일마다 적혀 있다. 늘면 실패하고 줄면 지나친다.
+- 줄였으면 `bun run structure:lower` 로 목록을 내린다. 올리는 명령은 없다.
+- 규칙을 더할 때는 `rules.ts` 에 어긴 예와 맞는 예를 함께 적는다.
+- 이름이 `max` 뿐인 변수로 자르는 것과, 자른 글 뒤에 다른 글을 붙이는 것은 못 잡는다.
+- 그리는 중에 `ref` 의 요소를 읽는 것은 컴포넌트와 훅의 몸에 바로 적은 줄과 `useMemo` 안만 본다. 함수로 한 번 감싸면 못 잡는다.
 
-## 4. 주요 함수 진입점
+## 6. 옮길 차례
 
-| 영역 | 진입 파일 |
-|------|-----------|
-| 전체 서버 부팅 | `packages/server/src/index.ts`, `runtime/lifecycle.ts` |
-| HTTP 라우팅 | `packages/server/src/runtime/dispatch.ts` |
-| API fan-out | `packages/server/src/api.ts` |
-| Hook 수집 | `packages/server/src/hook/dispatcher.ts` |
-| Proxy | `packages/server/src/proxy/handler/index.ts` |
-| SSE | `packages/server/src/sse.ts` |
-| 메트릭 | `packages/metrics/src/router.ts` |
-| Meta-docs | `packages/meta-docs/src/synchronizer.ts` |
-| Graph 라우터 | `packages/server/src/routes/graph.ts` |
-| 통합 flow 쿼리 | `packages/storage-graph/src/queries/unified-flow.ts` |
-| 그래프 sync worker | `packages/storage-graph/src/sync/worker.ts` |
-| DB 연결 | `packages/storage/src/connection.ts` |
-| 마이그레이션 | `packages/storage/src/migrator.ts` |
-| Retention SSoT | `packages/storage/src/runtime/retention.ts` |
-| 공통 타입 | `packages/types/src/request.ts` |
-| TUI 루트 | `packages/tui/src/app.tsx` |
-| 웹 진입점 | `packages/web/src/main.tsx` |
-| Hook 수집 스크립트 | `hooks/spyglass-collect.sh` |
+5.8.1 부터 한 줄을 한 덩이로 한다. 옮기기만 하는 커밋과 동작을 고치는 커밋을 나눈다.
 
----
-
-> **문서 기준**
-> - 시각: 2026-06-06 16:44:03 KST
-> - 커밋: `21ba039`
-> - 태그: `v4.4.0`
+| 차례 | 무엇 | 줄어드는 것 | 위험 |
+|---|---|---|---|
+| 1 | 손으로 돌리는 저장 공간 보고서(`profiler/report/markdown.ts`)의 글을 `hideAndCut` 으로 | 글 자르기 1 | 낮음 |
+| 2 | 주소를 다루는 다섯(`browse-route`, `use-return`, `app-mode-route`, `today-route`, `window/pages`)을 `lib/` 와 `hooks/` 로, `ShellIcon` 을 `components/` 로 | 화면의 층 141 가운데 96 | 낮음. 동작은 그대로이고 바뀌는 파일이 많아 다른 갈래와 부딪힌다 |
+| 3 | `shownStates` 를 제 파일로 옮기고, 날 상태를 따로 읽는 곳이 그것을 받게 | 대화의 상태 31 | 중간. 「오늘」, 「대화」, 그림, 메뉴 막대가 함께 읽는다 |
+| 4 | 창 밖에 뜨는 면까지 테마의 색이 닿는 자리를 하나로, 테마 이름으로 가른 것을 값으로 | 테마 이름 16 | 중간. 보이는 것이 바뀔 수 있어 세 테마를 눌러 본다 |
+| 5 | 답에 「모름」과 「없음」을 따로 두고 빈 패널이 그것을 읽게 | 시험으로 세지 않는다 | 중간. 답의 모양이 바뀐다 |
+| 6 | 언어 파일을 기능마다 나누고, 지워진 글을 시험이 알리게 | 시험으로 세지 않는다 | 낮음. 한 번에 옮겨야 한다 |
+| 7 | `types` 의 안쪽 파일을 길로 부르는 것을 이름으로 | 꾸러미의 안쪽 28 가운데 19 | 낮음. 화면의 묶음 크기를 견준다 |
+| 8 | 맥이 잠깐 거절한 파일을 다시 여는 일을 읽는 쪽도 함수 하나로 | 시험으로 세지 않는다 | 중간. 켜는 시간이 달라진다 |
+| 9 | 여러 기능이 쓰는 `dashboard`, `now`, `topbar` 의 조각을 `components/` 로 | 기능의 안쪽 78 | 중간 |
+| 10 | 서버의 SQL 을 `storage` 로 | 저장소 밖의 SQL 68 | 높음. 기록을 쌓는 길이다 |
+| 11 | 기록을 쌓을 때 자르는 것 | 글 자르기 42 | 높음. 자른 글로 묶는 집계가 있어 옛 기록과 갈라진다 |

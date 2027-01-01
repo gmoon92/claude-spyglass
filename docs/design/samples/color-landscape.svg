@@ -1,0 +1,488 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="2084" viewBox="0 0 960 2084">
+<!-- design-samples 가 만든다. 손으로 고치지 않는다 -->
+<title>풍경 테마의 색</title>
+<rect x="0" y="0" width="480" height="2084" rx="0" fill="#f1f2ec"/>
+<filter id="drop-light" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="5.5" flood-color="#1e465f" flood-opacity="0.18"/></filter>
+<text x="24" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#0f2a3f">풍경 · 밝음</text>
+<text x="24" y="76" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">바탕과 면</text>
+<rect x="24" y="88" width="56" height="28" rx="6" fill="#f1f2ec" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="100" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--bg</text>
+<text x="92" y="115" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">창 바탕</text>
+<text x="456" y="100" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#f1f2ec</text>
+<rect x="24" y="128" width="56" height="28" rx="6" fill="#fafbf7" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="140" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--face</text>
+<text x="92" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">면(본문, 읽는 장면)</text>
+<text x="456" y="140" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#fafbf7</text>
+<text x="456" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.1</text>
+<rect x="24" y="168" width="56" height="28" rx="6" fill="#ffffff" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="180" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--lift</text>
+<text x="92" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">떠 있는 것, 고른 칸</text>
+<text x="456" y="180" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#ffffff</text>
+<text x="456" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.1</text>
+<rect x="24" y="208" width="56" height="28" rx="6" fill="#0f2a3f" fill-opacity="0.13" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="220" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--line</text>
+<text x="92" y="235" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">테두리, 가르는 금</text>
+<text x="456" y="220" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">rgba(15, 42, 63, .13)</text>
+<text x="24" y="272" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">글</text>
+<rect x="24" y="284" width="56" height="28" rx="6" fill="#0f2a3f" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="296" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--ink</text>
+<text x="92" y="311" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">본문 글</text>
+<text x="456" y="296" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#0f2a3f</text>
+<text x="456" y="311" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 13.1</text>
+<rect x="24" y="324" width="56" height="28" rx="6" fill="#46596a" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="336" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--sub</text>
+<text x="92" y="351" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">곁의 글</text>
+<text x="456" y="336" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#46596a</text>
+<text x="456" y="351" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 6.4</text>
+<rect x="24" y="364" width="56" height="28" rx="6" fill="#5d6e7d" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="376" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--dim</text>
+<text x="92" y="391" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">가장 흐린 글(눈금, 시각)</text>
+<text x="456" y="376" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#5d6e7d</text>
+<text x="456" y="391" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 4.7</text>
+<rect x="24" y="404" width="56" height="28" rx="6" fill="#9d2e1e" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="416" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--call-text</text>
+<text x="92" y="431" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">그림 위의 주홍 글</text>
+<text x="456" y="416" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#9d2e1e</text>
+<text x="456" y="431" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 6.6</text>
+<rect x="24" y="444" width="56" height="28" rx="6" fill="#000000" fill-opacity="0" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="456" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--under</text>
+<text x="92" y="471" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">그림 위 한 줄의 받침</text>
+<text x="456" y="456" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">transparent</text>
+<text x="24" y="508" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">테마색</text>
+<rect x="24" y="520" width="56" height="28" rx="6" fill="#ffc652" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="532" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--brand</text>
+<text x="92" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">으뜸 단추, 고른 것, 지금, 키보드 테두리</text>
+<text x="456" y="532" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#ffc652</text>
+<text x="456" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.4</text>
+<rect x="24" y="560" width="56" height="28" rx="6" fill="#2a1b00" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="572" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--brand-ink</text>
+<text x="92" y="587" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">테마색 위의 글</text>
+<text x="456" y="572" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#2a1b00</text>
+<text x="456" y="587" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">--brand 위 10.7</text>
+<rect x="24" y="600" width="56" height="28" rx="6" fill="#c98a0c" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="612" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--brand-mark</text>
+<text x="92" y="627" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">기호의 채운 조각</text>
+<text x="456" y="612" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#c98a0c</text>
+<text x="456" y="627" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 2.6</text>
+<text x="24" y="664" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">대화</text>
+<rect x="24" y="676" width="56" height="28" rx="6" fill="#3a7dae" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="688" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--t1</text>
+<text x="92" y="703" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">대화 1</text>
+<text x="456" y="688" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#3a7dae</text>
+<text x="456" y="703" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 3.9</text>
+<rect x="24" y="716" width="56" height="28" rx="6" fill="#d0774d" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="728" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--t2</text>
+<text x="92" y="743" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">대화 2</text>
+<text x="456" y="728" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#d0774d</text>
+<text x="456" y="743" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 2.9</text>
+<rect x="24" y="756" width="56" height="28" rx="6" fill="#41a18f" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="768" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--t3</text>
+<text x="92" y="783" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">대화 3</text>
+<text x="456" y="768" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#41a18f</text>
+<text x="456" y="783" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 2.8</text>
+<rect x="24" y="796" width="56" height="28" rx="6" fill="#c3a746" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="808" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--t4</text>
+<text x="92" y="823" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">대화 4</text>
+<text x="456" y="808" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#c3a746</text>
+<text x="456" y="823" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 2.1</text>
+<rect x="24" y="836" width="56" height="28" rx="6" fill="#ae5571" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="848" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--t5</text>
+<text x="92" y="863" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">대화 5</text>
+<text x="456" y="848" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#ae5571</text>
+<text x="456" y="863" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 4.3</text>
+<rect x="24" y="876" width="56" height="28" rx="6" fill="#8ba0ac" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="888" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--rest</text>
+<text x="92" y="903" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">기타</text>
+<text x="456" y="888" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#8ba0ac</text>
+<text x="456" y="903" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 2.4</text>
+<text x="24" y="940" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">상태</text>
+<rect x="24" y="952" width="56" height="28" rx="6" fill="#cf2f12" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="964" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--call</text>
+<text x="92" y="979" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">입력 필요, 반복된 오류</text>
+<text x="456" y="964" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#cf2f12</text>
+<text x="456" y="979" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 4.6</text>
+<rect x="24" y="992" width="56" height="28" rx="6" fill="#ffffff" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1004" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--call-ink</text>
+<text x="92" y="1019" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">주홍 위의 글</text>
+<text x="456" y="1004" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#ffffff</text>
+<text x="456" y="1019" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">--call 위 5.2</text>
+<rect x="24" y="1032" width="56" height="28" rx="6" fill="#027c68" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1044" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--live</text>
+<text x="92" y="1059" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">작업 중</text>
+<text x="456" y="1044" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#027c68</text>
+<text x="456" y="1059" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 4.6</text>
+<text x="24" y="1096" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">덧칠과 그림자</text>
+<rect x="24" y="1108" width="56" height="28" rx="6" fill="#0f2a3f" fill-opacity="0.05" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1120" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--hover</text>
+<text x="92" y="1135" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">올렸을 때 덧칠</text>
+<text x="456" y="1120" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">rgba(15, 42, 63, .05)</text>
+<rect x="24" y="1148" width="56" height="28" rx="6" fill="#0f2a3f" fill-opacity="0.1" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1160" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--press</text>
+<text x="92" y="1175" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">눌렀을 때 덧칠</text>
+<text x="456" y="1160" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">rgba(15, 42, 63, .1)</text>
+<rect x="30" y="1192" width="44" height="20" rx="6" fill="#ffffff" filter="url(#drop-light)"/>
+<text x="92" y="1200" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--shadow</text>
+<text x="92" y="1215" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">떠 있는 것의 그림자</text>
+<text x="456" y="1200" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">rgba(30, 70, 95, .18)</text>
+<text x="24" y="1252" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">막대와 칸</text>
+<rect x="24" y="1264" width="56" height="28" rx="6" fill="#8fc4d2" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1276" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--water</text>
+<text x="92" y="1291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">컨텍스트와 한도의 찬 막대</text>
+<text x="456" y="1276" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#8fc4d2</text>
+<text x="456" y="1291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.7</text>
+<rect x="24" y="1304" width="56" height="28" rx="6" fill="#ffffff" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1316" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--usual</text>
+<text x="92" y="1331" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">평소의 선</text>
+<text x="456" y="1316" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#ffffff</text>
+<text x="456" y="1331" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.1</text>
+<rect x="24" y="1344" width="56" height="28" rx="6" fill="#0f3c50" fill-opacity="0.07" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1356" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--weave-0</text>
+<text x="92" y="1371" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">문서의 날 칸(가장 옅음)</text>
+<text x="456" y="1356" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">rgba(15, 60, 80, .07)</text>
+<rect x="24" y="1384" width="56" height="28" rx="6" fill="#a5cccd" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1396" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--weave-1</text>
+<text x="92" y="1411" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">문서의 날 칸</text>
+<text x="456" y="1396" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#a5cccd</text>
+<text x="456" y="1411" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 1.5</text>
+<rect x="24" y="1424" width="56" height="28" rx="6" fill="#6fa9ae" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1436" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--weave-2</text>
+<text x="92" y="1451" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">문서의 날 칸</text>
+<text x="456" y="1436" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#6fa9ae</text>
+<text x="456" y="1451" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 2.3</text>
+<rect x="24" y="1464" width="56" height="28" rx="6" fill="#1d5f70" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="92" y="1476" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#0f2a3f">--weave-3</text>
+<text x="92" y="1491" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#46596a">문서의 날 칸(가장 많이 사용됨)</text>
+<text x="456" y="1476" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#0f2a3f">#1d5f70</text>
+<text x="456" y="1491" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#46596a">바탕 위 6.4</text>
+<text x="24" y="1528" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#46596a">그림 안에서만</text>
+<rect x="24" y="1540" width="100" height="24" rx="4" fill="#f0961e" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--lamp</text>
+<rect x="136" y="1540" width="100" height="24" rx="4" fill="#8fc4d2" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--pool</text>
+<rect x="248" y="1540" width="100" height="24" rx="4" fill="#12324a" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--deep</text>
+<rect x="360" y="1540" width="100" height="24" rx="4" fill="#f9bd4e" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sun</text>
+<rect x="24" y="1588" width="100" height="24" rx="4" fill="#3f7f9e" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--range</text>
+<rect x="136" y="1588" width="100" height="24" rx="4" fill="#dfa02c" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--range-now</text>
+<rect x="248" y="1588" width="100" height="24" rx="4" fill="#b4c8d8" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-0</text>
+<rect x="360" y="1588" width="100" height="24" rx="4" fill="#b9cddb" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-1</text>
+<rect x="24" y="1636" width="100" height="24" rx="4" fill="#bfd3de" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-2</text>
+<rect x="136" y="1636" width="100" height="24" rx="4" fill="#bddbe4" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-3</text>
+<rect x="248" y="1636" width="100" height="24" rx="4" fill="#a5d3e1" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-4</text>
+<rect x="360" y="1636" width="100" height="24" rx="4" fill="#95cbe0" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-5</text>
+<rect x="24" y="1684" width="100" height="24" rx="4" fill="#a3cbdc" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-6</text>
+<rect x="136" y="1684" width="100" height="24" rx="4" fill="#a9c4d4" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-7</text>
+<rect x="248" y="1684" width="100" height="24" rx="4" fill="#a9bfd0" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-8</text>
+<rect x="360" y="1684" width="100" height="24" rx="4" fill="#adc2d3" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--sky-9</text>
+<rect x="24" y="1732" width="100" height="24" rx="4" fill="#dfe8ea" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-0</text>
+<rect x="136" y="1732" width="100" height="24" rx="4" fill="#e6eae7" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-1</text>
+<rect x="248" y="1732" width="100" height="24" rx="4" fill="#f5d9c8" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-2</text>
+<rect x="360" y="1732" width="100" height="24" rx="4" fill="#fbe3c9" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-3</text>
+<rect x="24" y="1780" width="100" height="24" rx="4" fill="#e9f4ee" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-4</text>
+<rect x="136" y="1780" width="100" height="24" rx="4" fill="#eaf6f2" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-5</text>
+<rect x="248" y="1780" width="100" height="24" rx="4" fill="#fbecd0" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-6</text>
+<rect x="360" y="1780" width="100" height="24" rx="4" fill="#fbc19a" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-7</text>
+<rect x="24" y="1828" width="100" height="24" rx="4" fill="#f0b6a2" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-8</text>
+<rect x="136" y="1828" width="100" height="24" rx="4" fill="#dde3e5" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--low-9</text>
+<rect x="248" y="1828" width="100" height="24" rx="4" fill="#fff0d6" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--glow</text>
+<rect x="360" y="1828" width="100" height="24" rx="4" fill="#ffffff" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--moon</text>
+<rect x="24" y="1876" width="100" height="24" rx="4" fill="#c5dbe0" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--lake</text>
+<rect x="136" y="1876" width="100" height="24" rx="4" fill="#dfe4dc" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--bed</text>
+<rect x="248" y="1876" width="100" height="24" rx="4" fill="#cdd6d2" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--bed-low</text>
+<rect x="360" y="1876" width="100" height="24" rx="4" fill="#ffffff" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--fog</text>
+<rect x="24" y="1924" width="100" height="24" rx="4" fill="#fffaee" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--snow</text>
+<rect x="136" y="1924" width="100" height="24" rx="4" fill="#fff3cf" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--lamp-heart</text>
+<rect x="248" y="1924" width="100" height="24" rx="4" fill="#f4b056" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--lamp-lit</text>
+<rect x="360" y="1924" width="100" height="24" rx="4" fill="#7a3a12" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--lamp-wood</text>
+<rect x="24" y="1972" width="100" height="24" rx="4" fill="#06121d" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--rock-shade</text>
+<rect x="136" y="1972" width="100" height="24" rx="4" fill="#f0e3c6" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--pebble</text>
+<rect x="248" y="1972" width="100" height="24" rx="4" fill="#8fbf6a" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--leaf-spring</text>
+<rect x="360" y="1972" width="100" height="24" rx="4" fill="#c8692e" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--leaf-autumn</text>
+<rect x="24" y="2020" width="100" height="24" rx="4" fill="#f08bb0" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="24" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--bloom-spring</text>
+<rect x="136" y="2020" width="100" height="24" rx="4" fill="#fffbe9" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="136" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--bloom-summer</text>
+<rect x="248" y="2020" width="100" height="24" rx="4" fill="#f5a800" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="248" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--bloom-autumn</text>
+<rect x="360" y="2020" width="100" height="24" rx="4" fill="#e0618f" stroke="#0f2a3f" stroke-opacity="0.13"/>
+<text x="360" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#46596a">--bloom-winter</text>
+<rect x="480" y="0" width="480" height="2084" rx="0" fill="#0b1a27"/>
+<filter id="drop-dark" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="6" stdDeviation="6.25" flood-color="#000000" flood-opacity="0.42"/></filter>
+<text x="504" y="40" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="18" font-weight="750" text-anchor="start" fill="#f6eedf">풍경 · 어두움</text>
+<text x="504" y="76" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">바탕과 면</text>
+<rect x="504" y="88" width="56" height="28" rx="6" fill="#0b1a27" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="100" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--bg</text>
+<text x="572" y="115" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">창 바탕</text>
+<text x="936" y="100" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#0b1a27</text>
+<rect x="504" y="128" width="56" height="28" rx="6" fill="#10273a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="140" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--face</text>
+<text x="572" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">면(본문, 읽는 장면)</text>
+<text x="936" y="140" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#10273a</text>
+<text x="936" y="155" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 1.2</text>
+<rect x="504" y="168" width="56" height="28" rx="6" fill="#17344a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="180" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--lift</text>
+<text x="572" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">떠 있는 것, 고른 칸</text>
+<text x="936" y="180" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#17344a</text>
+<text x="936" y="195" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 1.4</text>
+<rect x="504" y="208" width="56" height="28" rx="6" fill="#f6eedf" fill-opacity="0.14" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="220" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--line</text>
+<text x="572" y="235" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">테두리, 가르는 금</text>
+<text x="936" y="220" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">rgba(246, 238, 223, .14)</text>
+<text x="504" y="272" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">글</text>
+<rect x="504" y="284" width="56" height="28" rx="6" fill="#f6eedf" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="296" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--ink</text>
+<text x="572" y="311" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">본문 글</text>
+<text x="936" y="296" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#f6eedf</text>
+<text x="936" y="311" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 15.3</text>
+<rect x="504" y="324" width="56" height="28" rx="6" fill="#c2c4bd" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="336" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--sub</text>
+<text x="572" y="351" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">곁의 글</text>
+<text x="936" y="336" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#c2c4bd</text>
+<text x="936" y="351" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 10.0</text>
+<rect x="504" y="364" width="56" height="28" rx="6" fill="#97a3a8" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="376" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--dim</text>
+<text x="572" y="391" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">가장 흐린 글(눈금, 시각)</text>
+<text x="936" y="376" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#97a3a8</text>
+<text x="936" y="391" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 6.8</text>
+<rect x="504" y="404" width="56" height="28" rx="6" fill="#fd8167" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="416" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--call-text</text>
+<text x="572" y="431" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">그림 위의 주홍 글</text>
+<text x="936" y="416" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#fd8167</text>
+<text x="936" y="431" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 7.1</text>
+<rect x="504" y="444" width="56" height="28" rx="6" fill="#0b1a27" fill-opacity="0.34" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="456" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--under</text>
+<text x="572" y="471" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">그림 위 한 줄의 받침</text>
+<text x="936" y="456" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">rgba(11, 26, 39, .34)</text>
+<text x="504" y="508" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">테마색</text>
+<rect x="504" y="520" width="56" height="28" rx="6" fill="#ffd27a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="532" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--brand</text>
+<text x="572" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">으뜸 단추, 고른 것, 지금, 키보드 테두리</text>
+<text x="936" y="532" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#ffd27a</text>
+<text x="936" y="547" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 12.4</text>
+<rect x="504" y="560" width="56" height="28" rx="6" fill="#2a1b00" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="572" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--brand-ink</text>
+<text x="572" y="587" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">테마색 위의 글</text>
+<text x="936" y="572" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#2a1b00</text>
+<text x="936" y="587" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">--brand 위 11.8</text>
+<rect x="504" y="600" width="56" height="28" rx="6" fill="#ffd27a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="612" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--brand-mark</text>
+<text x="572" y="627" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">기호의 채운 조각</text>
+<text x="936" y="612" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#ffd27a</text>
+<text x="936" y="627" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 12.4</text>
+<text x="504" y="664" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">대화</text>
+<rect x="504" y="676" width="56" height="28" rx="6" fill="#478bbd" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="688" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--t1</text>
+<text x="572" y="703" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">대화 1</text>
+<text x="936" y="688" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#478bbd</text>
+<text x="936" y="703" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 4.8</text>
+<rect x="504" y="716" width="56" height="28" rx="6" fill="#d6865e" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="728" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--t2</text>
+<text x="572" y="743" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">대화 2</text>
+<text x="936" y="728" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#d6865e</text>
+<text x="936" y="743" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 6.2</text>
+<rect x="504" y="756" width="56" height="28" rx="6" fill="#4baf9c" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="768" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--t3</text>
+<text x="572" y="783" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">대화 3</text>
+<text x="936" y="768" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#4baf9c</text>
+<text x="936" y="783" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 6.6</text>
+<rect x="504" y="796" width="56" height="28" rx="6" fill="#ccb259" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="808" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--t4</text>
+<text x="572" y="823" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">대화 4</text>
+<text x="936" y="808" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#ccb259</text>
+<text x="936" y="823" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 8.5</text>
+<rect x="504" y="836" width="56" height="28" rx="6" fill="#b36881" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="848" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--t5</text>
+<text x="572" y="863" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">대화 5</text>
+<text x="936" y="848" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#b36881</text>
+<text x="936" y="863" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 4.4</text>
+<rect x="504" y="876" width="56" height="28" rx="6" fill="#7d94a3" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="888" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--rest</text>
+<text x="572" y="903" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">기타</text>
+<text x="936" y="888" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#7d94a3</text>
+<text x="936" y="903" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 5.6</text>
+<text x="504" y="940" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">상태</text>
+<rect x="504" y="952" width="56" height="28" rx="6" fill="#ff5b3d" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="964" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--call</text>
+<text x="572" y="979" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">입력 필요, 반복된 오류</text>
+<text x="936" y="964" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#ff5b3d</text>
+<text x="936" y="979" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 5.7</text>
+<rect x="504" y="992" width="56" height="28" rx="6" fill="#2b0a03" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1004" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--call-ink</text>
+<text x="572" y="1019" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">주홍 위의 글</text>
+<text x="936" y="1004" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#2b0a03</text>
+<text x="936" y="1019" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">--call 위 5.9</text>
+<rect x="504" y="1032" width="56" height="28" rx="6" fill="#5fe0c4" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1044" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--live</text>
+<text x="572" y="1059" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">작업 중</text>
+<text x="936" y="1044" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#5fe0c4</text>
+<text x="936" y="1059" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 10.9</text>
+<text x="504" y="1096" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">덧칠과 그림자</text>
+<rect x="504" y="1108" width="56" height="28" rx="6" fill="#fff6e4" fill-opacity="0.07" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1120" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--hover</text>
+<text x="572" y="1135" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">올렸을 때 덧칠</text>
+<text x="936" y="1120" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">rgba(255, 246, 228, .07)</text>
+<rect x="504" y="1148" width="56" height="28" rx="6" fill="#000000" fill-opacity="0.14" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1160" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--press</text>
+<text x="572" y="1175" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">눌렀을 때 덧칠</text>
+<text x="936" y="1160" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">rgba(0, 0, 0, .14)</text>
+<rect x="510" y="1192" width="44" height="20" rx="6" fill="#17344a" filter="url(#drop-dark)"/>
+<text x="572" y="1200" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--shadow</text>
+<text x="572" y="1215" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">떠 있는 것의 그림자</text>
+<text x="936" y="1200" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">rgba(0, 0, 0, .42)</text>
+<text x="504" y="1252" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">막대와 칸</text>
+<rect x="504" y="1264" width="56" height="28" rx="6" fill="#2f7a9c" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1276" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--water</text>
+<text x="572" y="1291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">컨텍스트와 한도의 찬 막대</text>
+<text x="936" y="1276" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#2f7a9c</text>
+<text x="936" y="1291" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 3.7</text>
+<rect x="504" y="1304" width="56" height="28" rx="6" fill="#fff6e4" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1316" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--usual</text>
+<text x="572" y="1331" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">평소의 선</text>
+<text x="936" y="1316" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#fff6e4</text>
+<text x="936" y="1331" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 16.4</text>
+<rect x="504" y="1344" width="56" height="28" rx="6" fill="#a0cdd7" fill-opacity="0.08" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1356" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--weave-0</text>
+<text x="572" y="1371" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">문서의 날 칸(가장 옅음)</text>
+<text x="936" y="1356" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">rgba(160, 205, 215, .08)</text>
+<rect x="504" y="1384" width="56" height="28" rx="6" fill="#2f6878" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1396" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--weave-1</text>
+<text x="572" y="1411" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">문서의 날 칸</text>
+<text x="936" y="1396" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#2f6878</text>
+<text x="936" y="1411" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 2.8</text>
+<rect x="504" y="1424" width="56" height="28" rx="6" fill="#4b909a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1436" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--weave-2</text>
+<text x="572" y="1451" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">문서의 날 칸</text>
+<text x="936" y="1436" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#4b909a</text>
+<text x="936" y="1451" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 4.8</text>
+<rect x="504" y="1464" width="56" height="28" rx="6" fill="#b4e6df" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="572" y="1476" font-family="ui-monospace, Menlo, monospace" font-size="12" font-weight="650" text-anchor="start" fill="#f6eedf">--weave-3</text>
+<text x="572" y="1491" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="start" fill="#c2c4bd">문서의 날 칸(가장 많이 사용됨)</text>
+<text x="936" y="1476" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="500" text-anchor="end" fill="#f6eedf">#b4e6df</text>
+<text x="936" y="1491" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="11" font-weight="500" text-anchor="end" fill="#c2c4bd">바탕 위 12.9</text>
+<text x="504" y="1528" font-family="-apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif" font-size="13" font-weight="650" text-anchor="start" fill="#c2c4bd">그림 안에서만</text>
+<rect x="504" y="1540" width="100" height="24" rx="4" fill="#ffb347" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--lamp</text>
+<rect x="616" y="1540" width="100" height="24" rx="4" fill="#1d5a78" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--pool</text>
+<rect x="728" y="1540" width="100" height="24" rx="4" fill="#06121d" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--deep</text>
+<rect x="840" y="1540" width="100" height="24" rx="4" fill="#ffe2b4" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1578" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sun</text>
+<rect x="504" y="1588" width="100" height="24" rx="4" fill="#2c7391" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--range</text>
+<rect x="616" y="1588" width="100" height="24" rx="4" fill="#e3a94a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--range-now</text>
+<rect x="728" y="1588" width="100" height="24" rx="4" fill="#07131f" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-0</text>
+<rect x="840" y="1588" width="100" height="24" rx="4" fill="#0a1a2a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1626" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-1</text>
+<rect x="504" y="1636" width="100" height="24" rx="4" fill="#143048" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-2</text>
+<rect x="616" y="1636" width="100" height="24" rx="4" fill="#1e4a67" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-3</text>
+<rect x="728" y="1636" width="100" height="24" rx="4" fill="#22617f" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-4</text>
+<rect x="840" y="1636" width="100" height="24" rx="4" fill="#1f6788" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1674" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-5</text>
+<rect x="504" y="1684" width="100" height="24" rx="4" fill="#245f80" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-6</text>
+<rect x="616" y="1684" width="100" height="24" rx="4" fill="#244d6d" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-7</text>
+<rect x="728" y="1684" width="100" height="24" rx="4" fill="#1a3550" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-8</text>
+<rect x="840" y="1684" width="100" height="24" rx="4" fill="#0f2438" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1722" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--sky-9</text>
+<rect x="504" y="1732" width="100" height="24" rx="4" fill="#14304a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-0</text>
+<rect x="616" y="1732" width="100" height="24" rx="4" fill="#1f4259" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-1</text>
+<rect x="728" y="1732" width="100" height="24" rx="4" fill="#9c6f6c" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-2</text>
+<rect x="840" y="1732" width="100" height="24" rx="4" fill="#e0a07c" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1770" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-3</text>
+<rect x="504" y="1780" width="100" height="24" rx="4" fill="#7fb3ba" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-4</text>
+<rect x="616" y="1780" width="100" height="24" rx="4" fill="#8fc3c2" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-5</text>
+<rect x="728" y="1780" width="100" height="24" rx="4" fill="#b9bfa4" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-6</text>
+<rect x="840" y="1780" width="100" height="24" rx="4" fill="#ec9460" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1818" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-7</text>
+<rect x="504" y="1828" width="100" height="24" rx="4" fill="#a65c56" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-8</text>
+<rect x="616" y="1828" width="100" height="24" rx="4" fill="#2c4a60" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--low-9</text>
+<rect x="728" y="1828" width="100" height="24" rx="4" fill="#ffd6a0" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--glow</text>
+<rect x="840" y="1828" width="100" height="24" rx="4" fill="#e8eef0" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1866" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--moon</text>
+<rect x="504" y="1876" width="100" height="24" rx="4" fill="#0c2233" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--lake</text>
+<rect x="616" y="1876" width="100" height="24" rx="4" fill="#123247" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--bed</text>
+<rect x="728" y="1876" width="100" height="24" rx="4" fill="#06121d" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--bed-low</text>
+<rect x="840" y="1876" width="100" height="24" rx="4" fill="#dfe9e6" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1914" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--fog</text>
+<rect x="504" y="1924" width="100" height="24" rx="4" fill="#fffaee" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--snow</text>
+<rect x="616" y="1924" width="100" height="24" rx="4" fill="#fff3cf" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--lamp-heart</text>
+<rect x="728" y="1924" width="100" height="24" rx="4" fill="#ffc675" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--lamp-lit</text>
+<rect x="840" y="1924" width="100" height="24" rx="4" fill="#7a3a12" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="1962" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--lamp-wood</text>
+<rect x="504" y="1972" width="100" height="24" rx="4" fill="#06121d" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--rock-shade</text>
+<rect x="616" y="1972" width="100" height="24" rx="4" fill="#f0e3c6" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--pebble</text>
+<rect x="728" y="1972" width="100" height="24" rx="4" fill="#8fbf6a" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--leaf-spring</text>
+<rect x="840" y="1972" width="100" height="24" rx="4" fill="#c8692e" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="2010" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--leaf-autumn</text>
+<rect x="504" y="2020" width="100" height="24" rx="4" fill="#ffb7cd" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="504" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--bloom-spring</text>
+<rect x="616" y="2020" width="100" height="24" rx="4" fill="#fff0c8" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="616" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--bloom-summer</text>
+<rect x="728" y="2020" width="100" height="24" rx="4" fill="#ffc94d" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="728" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--bloom-autumn</text>
+<rect x="840" y="2020" width="100" height="24" rx="4" fill="#ff9dbb" stroke="#f6eedf" stroke-opacity="0.14"/>
+<text x="840" y="2058" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="500" text-anchor="start" fill="#c2c4bd">--bloom-winter</text>
+</svg>

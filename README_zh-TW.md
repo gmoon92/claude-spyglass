@@ -1,271 +1,165 @@
-# 🔭 Spyglass
+# Spyglass
 
 [English](README.md) | [한국어](README_ko.md) | [日本語](README_ja.md) | [简体中文](README_zh.md) | **繁體中文**
 
-`claude-spyglass` 幫助你觀察 Claude Code 工作階段內部實際發生的事情:
+**這是一款 Mac App，用圖畫讓你看到交給 Claude Code 的工作進行得如何。** 知道用量花在哪裡、錯誤出在哪裡，下次就能交代得更清楚。
 
-* 隱藏的系統提示詞增長
-* rule、skill、agent 的注入傳播
-* 上下文膨脹
-* 執行階段異常（spike · loop · slow）
-* 工作階段結構與工具活動
-* 上下文流圖（turn → tool → 中繼文件關係）
-* API token 用量、成本與延遲
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/zh/today.webp">
+  <img src="docs/images/zh/today-light.webp" alt="「今天」畫面。最近 24 小時的用量畫成了山，用量最多的五個對話各有一種顏色">
+</picture>
 
-與大多數專注於生產力的 Claude 工具不同，`claude-spyglass` 專注於**可見性（visibility）**。
+*圖中的名稱和數字都是虛構的。App 尚無繁體中文，圖片是簡體中文畫面。*
 
----
+## 它能幫你做什麼
+
+**只要你在用 Claude Code**
+
+- **知道用量花在哪裡。** 今天哪個對話在什麼時候用了多少，一眼就能看到。
+- **少做重複的事。** 你一再提出的請求和一再出現的錯誤，都會整理在一起。
+- **找到以前的請求和檔案。** 可以用你說過的話、得到的回答或檔名來找。
+
+**如果你寫程式**
+
+- **查清楚這行程式碼為什麼這樣寫。** 貼上一行程式碼，就能找到加入這一行的請求。
+- **看看哪裡可以少用一些。** 它會指出重複讀取的檔案和過長的指令輸出。
+- **查看 hook 和 MCP 工具花了多少時間和 token。** 哪個慢、哪個占用的 token 多，一看就知道。
 
 ## 安裝
 
-Spyglass 支援兩種部署模式 — 兩者皆完全受支援，並共用 `~/.spyglass/` 狀態。
+需要一台 Mac、[Claude Code](https://code.claude.com/docs) 和 [Homebrew](https://brew.sh)。
 
-### 1. Headless 模式 — Homebrew Formula（推薦）
+1. 把下面幾行貼到終端機。第二行用來允許 Homebrew 安裝這個儲存庫中的 App，只需執行一次。
+   ```bash
+   brew tap gmoon92/spyglass
+   brew trust gmoon92/spyglass
+   brew install --cask gmoon92/spyglass/spyglass-app
+   ```
+2. 從「應用程式」檔案夾打開 **Claude Spyglass**。
+3. 按一下 **[連接]**。App 會先告訴你設定檔裡有哪些地方要改。在你按下 **[應用]** 之前，什麼都不會改動。
+4. 開一個新的終端機視窗，向 Claude Code 提出請求。從第一個請求開始，就會顯示在「今天」裡。
 
-Bun standalone 伺服器 + CLI + 瀏覽器儀表板。
+如果你以前用過 Spyglass，或者不使用 Homebrew，請先看[版本說明](https://github.com/gmoon92/claude-spyglass/releases/latest)。
 
-```bash
-brew tap gmoon92/spyglass
-# 非官方 tap 需要先信任一次(沒有 trust 指令的 brew 請略過)
-brew trust gmoon92/spyglass
-brew install spyglass
+## 畫面介紹
 
-# 常駐（登入時自動啟動）:
-brew services start spyglass
-spyglass open
+### 今天
 
-# 或手動模式（僅目前工作階段）:
-spyglass start
-spyglass open
+最近 24 小時都在一張圖裡。用得越多的時段，山就越高，每個對話有自己的顏色。開花的樹表示新增或修改過檔案的請求。點一下山，就能看到當時的請求。
 
-# 更新(若以 brew services 執行，服務也會隨之重新啟動):
-brew upgrade spyglass
-```
+按一下 **[播放一天]**，可以從頭看一遍這一天。把「現在」往左拖，就能回到之前的時刻。每週限制還可以和上一個週期的同一時間比較。
 
-有新版本時，儀表板會顯示更新徽章，點擊即可複製此指令。
+### 對話
 
-打包的二進位檔已內嵌 Bun 執行階段 — **無需在系統中另外安裝 Bun。**
+<img src="docs/images/zh/talk.webp" alt="「對話」畫面。左邊是對話列表，右邊畫出了所選對話中每個請求的用量">
 
-### 2. Local agent 模式 — Electron 應用程式
+可以用請求、回答或檔名尋找以前的對話。打開一個對話，就能看到哪個請求用量最大、哪裡出了錯。想再用一次的請求可以直接複製。
 
-將相同的後端包裹在感知 dock 的外殼中。當 dock 可見性與作業系統整合很重要時（日常在本機使用）使用它。請從 GitHub Releases 下載 DMG。
+對話中新增和修改的檔案也都在這裡。按空白鍵預覽，或者拖到郵件和 Finder 中。
 
-有新版本時，應用程式會透過通知與應用程式選單告訴你。不會自動安裝，點擊後才會安裝並重新啟動。此時若有 Claude 工作階段正在使用代理，重新啟動會中斷它們，因此會先詢問你。
+### 文檔
 
-### 解除安裝
+<img src="docs/images/zh/docs.webp" alt="「文檔」畫面。反覆出現的問題每個占一行，出現的日期標在 30 天的線上">
 
-```bash
-brew uninstall spyglass
-rm -rf ~/.spyglass    # 選用 — 徹底清除本機資料
-```
+反覆出現的問題一行一個，標出最近 30 天裡哪幾天出現過。按一下 **[複製規則文本]**，貼到 `CLAUDE.md` 這樣的文件裡。之後同樣的問題有沒有再出現，它會告訴你。
 
-### 從原始碼建置（貢獻者）
+### 選單列
+
+<img src="docs/images/zh/menubar.webp" alt="從選單列打開的小視窗，顯示今天的用量、使用限制和工作中的對話" width="384">
+
+按一下選單列圖示，就能看到今天的用量、使用限制和等你回答的對話。不必打開主視窗。Claude 等你回答時，也會發送通知。
+
+### 開發者面板
+
+<img src="docs/images/zh/code.webp" alt="「代碼變更歷史」面板，顯示加入某一行的請求，以及修改前後的程式碼">
+
+這些面板一開始是關閉的，請在設定中開啟「開發者面板」。把一整行程式碼貼到「代碼變更歷史」，就能看到加入這一行的請求和 Claude 的回答。
+
+「可減少的用量」會同時列出原因和減少的方法。另外還有「各 hook 和工具的時間與 token」。
+
+### 主題
+
+<img src="docs/images/zh/themes.webp" alt="用三種主題畫出的同一天，從左到右是風景、石頭、時鐘">
+
+同樣的記錄，可以選 **風景**、**石頭** 或 **時鐘** 來看。無論選哪一種，數字都一樣。
+
+## 記錄不會離開這台 Mac
+
+- 記錄只儲存在這台 Mac 的 `~/.spyglass/` 檔案夾裡。
+- 只有在檢查和下載新版本，以及下載所需工具時才會連上網路。不會傳送你的記錄。
+- 開啟用量收集後，Claude Code 收發的內容會經過這台 Mac 上的 Spyglass，再到達原來的目的地。
+- Spyglass 不會自己去呼叫 Claude，所以不會增加你的用量。
+
+## 使用前請了解
+
+- 只能在 Mac 上使用。沒有 Windows 版和 Linux 版。
+- 也可以用瀏覽器查看。Mac 開機後先打開一次 App，再前往 `http://127.0.0.1:45277`。選單列、通知、用快速鍵打開的小視窗、檔案預覽和拖放、亮度設定只能在 App 中使用。
+- 介面支援簡體中文、英文、韓文和日文，還沒有繁體中文。可以在「主題和設定」中更改。
+- 只能看 Claude Code 的記錄。在 claude.ai 或 Claude App 裡的對話不會顯示。
+- 記錄預設保留 30 天。
+- 從連接之後的對話開始記錄，在那之前的對話不會顯示。
+- 開啟用量收集後，才會顯示使用限制和準確的用量。
+- 有新版本時會通知你，但不會自動安裝。
+
+## 解除安裝
+
+1. 在設定（⌘,）的「連接」中展開「詳情」，取消連接。
+2. 把下面這行貼到終端機。
+   ```bash
+   brew uninstall --cask spyglass-app
+   ```
+3. 如果還想刪除儲存的記錄，再執行下面這行。刪除後無法復原。
+   ```bash
+   rm -rf ~/.spyglass
+   ```
+
+## 了解更多
+
+以下文件為韓文。
+
+- [產品](docs/product/5.8/README.md)：為誰做、做什麼
+- [設計](docs/design/README.md)：顏色、版面、動態、主題
+- [開發](docs/development/5.8/README.md)：每個功能是怎麼做的
+- [伺服器結構與收集方式](docs/architecture/index.md)
+
+<details>
+<summary><b>從原始碼執行</b></summary>
+
+需要 Bun 1.4 或更新版本。
 
 ```bash
 git clone https://github.com/gmoon92/claude-spyglass.git
 cd claude-spyglass
 bun install
-bun run dev
+bun run dev            # 伺服器（請保持這個終端機視窗開啟）
+bun run desktop:dev    # Mac App（在另一個終端機視窗中執行）
 ```
 
-### 連接收集(鉤子 · 代理)
+</details>
 
-伺服器執行後，開啟儀表板左側欄的 **設置**(齒輪)。所有內容都在同一頁：**事件收集**(鉤子)與 **API 用量收集**(代理)兩列顯示是否已連接，需要處理的列會有 **修复** 按鈕。
+<details>
+<summary><b>記錄是怎麼收集的</b></summary>
 
-- **修复** 會先顯示 `~/.claude/settings.json` 或 shell 設定檔中將要變更的地方，點擊 **应用** 後才會寫入。
-- 變更前會備份原檔案，可用 **撤销钩子安装** / **撤销代理安装** 還原。
-- 連接後請重新啟動 Claude Code(代理需在新終端機中)。
+有兩種方式，在設定的「連接」中開啟或關閉。
 
-(畫面文字目前以簡體中文顯示。)
+- **事件收集（hook）**：接收 Claude Code 工作時送出的事件。對話、工具和錯誤都來自這裡。
+- **用量收集（代理，可選）**：讓 `ANTHROPIC_BASE_URL` 指向這台 Mac 上的伺服器。準確的用量和訂閱的使用限制來自這裡。
 
-### 設定
+無論哪種方式，都會先顯示 `~/.claude/settings.json` 或 Shell 設定檔中要改的地方，並備份原來的檔案。連接後，請開一個新的終端機視窗，重新啟動 Claude Code。
 
-設定在 `~/.spyglass/config/application.yml` 這一個檔案中修改。首次執行時只以註解形式列出值得修改的項目(連接埠、保留天數、Archive 天數、加密);其他設定可用 `spyglass config` 查看,依相同格式寫入即可生效。移除要修改那一行前的 `#`、改好值後重新啟動伺服器即可。環境變數(如 `SPYGLASS_SERVER_PORT`)優先於檔案。
+</details>
+
+<details>
+<summary><b>設定檔</b></summary>
+
+修改 `~/.spyglass/config/application.yml` 後，重新啟動伺服器。常用的值已經以註解的形式寫在裡面。如果設定了 `SPYGLASS_SERVER_PORT` 這樣的環境變數，則以環境變數為準。
 
 ```yaml
 spyglass:
   server:
-    port: 45277      # 伺服器 / proxy 連接埠
+    port: 45277          # 伺服器和用量收集使用的連接埠
   storage:
-    retention-days: 30
+    retention-days: 30   # 記錄保留的天數
 ```
 
-執行 `spyglass config` 可查看所有設定的目前值及其來源。Hook、`claude()` shell 函式與桌面應用程式會從 `~/.spyglass/run/server.json` 讀取執行中伺服器的連接埠,因此變更連接埠後無需修改其他地方。
-
----
-
-## 為什麼會有這個專案
-
-有一天，團隊裡一位非工程師，僅憑一條提示詞就突然達到了 80% 的上下文用量。
-
-提示詞本身很小。
-沒有使用大型附件。
-工作階段幾乎是空的。
-
-執行階段內部發生了某些變化。
-
-我們使用 `claude-spyglass` 將問題追蹤到:
-
-* 約 30 個 rule 文件
-* 在沒有適當作用域中繼資料的情況下被誤提交
-* 被全域注入到 Claude Code 的系統提示詞中
-
-系統提示詞在無聲中爆炸了。
-
-如果沒有執行階段的可見性，找到根本原因將極其困難。
-
----
-
-## spyglass 能讓你看到什麼
-
-![首頁 — 今天的用量與平時的比較，以及需要查看的項目](docs/images/dashboard.png)
-
-### 隱藏的系統提示詞增長
-
-查看 rule、CLAUDE.md 檔案、hook 以及執行階段注入如何影響實際的提示詞大小。
-
-### 上下文膨脹來源
-
-辨識哪些檔案或執行階段元件正在消耗上下文預算。
-
-### 執行階段追蹤
-
-Hook 路徑 — 可觀察:
-
-* 工具呼叫的流程與時序（PreToolUse / PostToolUse）
-* 工作階段結構與事件順序
-* turn 層級的 token 累積
-
-Proxy 路徑（opt-in）— 可觀察:
-
-* 完整的 API 請求與回應中繼資料
-* input / output / cache token 與估算成本
-* 每秒 token 數（TPS）與首 token 時間（TTFT）
-* 系統提示詞內容與雜湊
-
-![工作階段畫面 — 每一輪的代理、技能與工具呼叫鏈](docs/images/session-turn-view.png)
-
-### 上下文流圖
-
-查看工作階段如何作為關係圖實際展開，而不僅僅是一份扁平的日誌。
-turn → 工具呼叫 → 中繼文件的邊由背景 sync worker 從 SQLite 串流傳輸到本機嵌入式
-Ladybug 圖中，因此儀表板可以呈現祖先/後代流、hot path，以及某次工具呼叫
-拉入了哪些 rule 或 agent。
-
-### Behavior definition 目錄
-
-了解工作階段中有哪些 agent、skill、command 處於作用中狀態。
-Spyglass 會在專案鏈與全域 `~/.claude` 範圍內掃描 `.claude/agents`、`.claude/skills`、
-`.claude/commands`，解析優先順序，並依工作區呈現有效的目錄。
-
-![文件健康 — 代理、技能與指令是否真的被呼叫](docs/images/meta-docs-catalog.png)
-
-### Rule 傳播
-
-了解 CLAUDE.md 檔案與 rule 如何在工作階段之間被注入和傳播。
-查看每個專案中哪些 rule 處於作用中狀態，以及它們源自何處。
-
-### 執行階段異常偵測
-
-偵測三類執行階段異常:
-
-* **spike** — 提示詞輸入 token 超過工作階段平均值的 200%
-* **loop** — 同一工具在一個 turn 內連續被呼叫 3 次或以上
-* **slow** — 工具呼叫耗時超過所有呼叫的 P95 閾值
-
----
-
-## 設計原則: Local-first
-
-`claude-spyglass` 完全執行在你自己的機器上。
-
-沒有託管後端。
-沒有遠端遙測。
-沒有提示詞上傳。
-
-你的:
-
-* 提示詞
-* 原始碼
-* 內部 rule
-* 工作階段產物
-* 執行階段中繼資料
-
-絕不會離開你的本機環境。
-
----
-
-## 運作原理
-
-`claude-spyglass` 透過兩條獨立的路徑從 Claude Code 收集執行階段資料。
-
-**Hook 路徑**（始終作用中）: Claude Code 透過已註冊的 hook 在每個 turn 觸發事件。
-hook 指令稿將原始 payload 推送到本機伺服器，伺服器對其進行正規化並儲存。
-
-**Proxy 路徑**（opt-in）: 當 `ANTHROPIC_BASE_URL` 指向本機伺服器時，
-所有 API 流量都會被攔截。這將解鎖完整的請求/回應擷取、TPS 與 TTFT。
-
-兩條路徑都寫入同一個本機 SQLite 資料庫。更新透過 SSE（`GET /events`）串流推送到
-用戶端，背景 sync worker 將資料投影到 Ladybug 圖中。
-
-```mermaid
-flowchart TD
-    CC["Claude Code CLI"]
-    API["Anthropic API"]
-    FILES[".claude/ agents · skills · commands · rules<br/>CLAUDE.md"]
-
-    subgraph S["spyglass 伺服器 · 127.0.0.1:45277"]
-        INGEST["POST /collect · POST /events"]
-        PROXY["Proxy /v1/*"]
-        DB[("SQLite<br/>~/.spyglass/spyglass.db")]
-        WORKERS["背景工作<br/>用量彙總 · 清理 · 圖同步"]
-        GRAPH[("Ladybug graph")]
-        OUT["REST /api/* · SSE GET /events"]
-    end
-
-    CC -->|"掛鉤事件"| HOOK["spyglass-collect.sh"]
-    HOOK --> INGEST --> DB
-    CC -.->|"選用: ANTHROPIC_BASE_URL"| PROXY
-    PROXY <--> API
-    PROXY --> DB
-    FILES -->|"行為定義與規則"| DB
-    DB <--> WORKERS
-    WORKERS --> GRAPH
-    DB --> OUT
-    GRAPH --> OUT
-    OUT --> WEB["Web 儀表板 (React)"]
-    OUT --> APP["桌面應用程式 (Electron)"]
-    OUT --> TUI["終端機 UI (Ink)"]
-```
-
-這使得以下成為可能:
-
-* 執行階段追蹤
-* 提示詞檢查
-* 上下文分析
-* token 與延遲遙測
-* 中繼文件目錄（rule、skill、CLAUDE.md）
-* 執行階段 diffing
-
----
-
-## 使用情境
-
-* 調查突發的上下文膨脹
-* 理解隱藏的提示詞與 rule 注入
-* 偵錯 Claude Code 執行階段行為
-* 稽核每個工作區中作用中的 agent、skill、command
-* 分析工作階段結構與工具呼叫模式
-* 測量真實的 API 成本與 token 消耗速率
-* 偵測提示詞 spike、工具 loop 與 slow 呼叫
-* 團隊層級的 Claude Code 治理
-
----
-
-## 理念
-
-AI 程式設計助理正變得越來越像複雜的執行階段系統。
-
-但它們的大部分行為仍然是不可見的。
-
-`claude-spyglass` 的存在，就是為了讓 Claude Code 變得可觀測（observable）。
+</details>
