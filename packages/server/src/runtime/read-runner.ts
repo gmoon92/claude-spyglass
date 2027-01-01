@@ -28,7 +28,7 @@ const START_TIMEOUT_MS = 45_000;
 /** 첫 화면의 짧은 집계 — 몇 초 걸리는 집계(통계·서브에이전트)를 기다리지 않게 목록 줄에서 돈다. */
 const HOME = '/api/home/summary';
 /** 집계 줄에서 도는 조회. 끝이 / 면 그 아래 모두. */
-const HEAVY = ['/api/dashboard', '/api/usage/today', '/api/usage/top-sessions', '/api/friction/week', '/api/stats/', '/api/metrics/', '/api/requests/top'];
+const HEAVY = ['/api/dashboard', '/api/usage/today', '/api/usage/top-sessions', '/api/friction/week', '/api/stats/', '/api/metrics/', '/api/requests/top', '/api/repeats'];
 const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
 /** 세션 하나를 처음부터 세는 조회 — 큰 세션을 디스크에서 처음 읽으면 몇 초 걸린다. 세션마다 달라 마지막 답을 들고 있지 않는다(isAggregate 아님). */
 const isSessionDeep = ({ pathname, searchParams }: URL): boolean =>

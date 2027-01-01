@@ -89,7 +89,7 @@ function search(db: Database, words: string[], kind: FindKind | undefined, all: 
   const hits: Hit[] = [];
   for (const [at, id, part, k, text, algo] of rows) {
     if (algo !== null) {
-      const folded = fold(open(text, algo, key) ?? '');
+      const folded = fold(openText(text, algo, key) ?? '');
       if (!words.every((w) => folded.includes(w))) continue;
     }
     hits.push({ at, id, part, kind: k, text: k === 'file' ? text : null });
@@ -98,7 +98,7 @@ function search(db: Database, words: string[], kind: FindKind | undefined, all: 
 }
 
 /** 키가 없거나 깨졌으면 null — 한 줄 때문에 찾기 전체가 실패하지 않게 한다. */
-function open(text: string | null, algo: string | null, key: Buffer | null): string | null {
+export function openText(text: string | null, algo: string | null, key: Buffer | null): string | null {
   try {
     return decodeText(text, algo, key);
   } catch {
@@ -121,7 +121,7 @@ function rowOf(db: Database, { id, part, kind, at }: Hit, word: string): Unnamed
   const r = db.query(`SELECT f.session_id AS sessionId, f.turn_id AS turnId, s.project_name AS project, f.text, f.text_algo AS algo
     FROM find_texts f LEFT JOIN sessions s ON s.id = f.session_id WHERE f.request_id = ? AND f.part = ?`)
     .get(id, part) as { sessionId: string; turnId: string | null; project: string | null; text: string; algo: string | null };
-  const full = open(r.text, r.algo, getActiveKey()) ?? '';
+  const full = openText(r.text, r.algo, getActiveKey()) ?? '';
   const found = fold(full).indexOf(word);
   const text = around(full, found, TEXT_MAX[kind]);
   return {

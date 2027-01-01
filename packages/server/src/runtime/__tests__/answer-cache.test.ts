@@ -163,7 +163,7 @@ describe('마지막 답', () => {
   it('미리 세어 둔 답을 홈의 첫 요청이 받는다 — 하나씩 센다', async () => {
     const midnight = new Date(at).setHours(0, 0, 0, 0);
     const warmed = cache.warm();
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       expect(asked.length).toBe(1);
       answer(`v${i}`);
       await Bun.sleep(0);
@@ -172,6 +172,7 @@ describe('마지막 답', () => {
     later(5_000);
     expect(await json(cache.get(url(`/api/home/summary?today=${midnight}`)))).toMatchObject({ computed_at: at, data: 'v0' });
     expect(await json(cache.get(url(`/api/stats/cache?from=${midnight}&to=${at + 5_000}`)))).toMatchObject({ computed_at: at, data: 'v3' });
+    expect(await json(cache.get(url('/api/repeats')))).toMatchObject({ computed_at: at, data: 'v6' });
   });
 });
 

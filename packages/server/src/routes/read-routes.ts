@@ -20,6 +20,7 @@ import { nowRouter } from './now';
 import { projectsRouter } from './projects';
 import { proxyRouter } from './proxy';
 import { proxyActiveSessionsRouter } from './proxy-active-sessions';
+import { repeatsRouter } from './repeats';
 import { requestsRouter } from './requests';
 import { sessionCompactionsRouter } from './session-compactions';
 import { sessionSummaryRouter } from './session-summary';
@@ -45,6 +46,7 @@ const READ_ROUTERS = [
   homeRouter,
   nowRouter,
   findRouter,
+  repeatsRouter,
   eventsRouter,
   frictionRouter,
   instructionsRouter,

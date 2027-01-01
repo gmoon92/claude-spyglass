@@ -23,13 +23,14 @@ const REST_MAX_MS = 30_000;
 const MAX_ANSWERS = 40;
 const SAVE_EVERY_MS = 60_000;
 
-/** 홈을 열면 바로 부르는 집계 — 기간은 기본값인 「오늘」(web use-home-data.ts·use-top-usage-sessions.ts·usage-insights-api.ts). */
-function homeAggregates(now: number): string[] {
+/** 미리 세어 둘 집계 — 홈을 열면 바로 부르는 것(기간은 기본값인 「오늘」, web use-home-data.ts·use-top-usage-sessions.ts·usage-insights-api.ts)과 되풀이한 부탁. */
+function warmedAggregates(now: number): string[] {
   const midnight = new Date(now).setHours(0, 0, 0, 0);
   const today = `from=${midnight}&to=${now}`;
   return [
     `/api/home/summary?today=${midnight}`, '/api/usage/today', `/api/usage/top-sessions?limit=3&${today}`,
     `/api/stats/cache?${today}`, `/api/metrics/model-usage?${today}`, `/api/requests/top?limit=3&${today}`,
+    '/api/repeats',
   ];
 }
 
@@ -45,7 +46,7 @@ function lastResponse(a: Pick<Held, 'asked' | 'body' | 'tookMs'>, retryAfterMs: 
 }
 
 export interface CachedReadRunner extends ReadRunner {
-  /** 홈이 처음 부르는 집계를 하나씩 미리 세어 둔다. 그동안 온 화면의 요청은 많아야 하나를 기다린다. */
+  /** 홈이 처음 부르는 집계와 되풀이한 부탁을 하나씩 미리 세어 둔다. 그동안 온 화면의 요청은 많아야 하나를 기다린다. */
   warm(): Promise<void>;
   /** 마지막 답을 모두 버린다(파일도) — 기록을 정리한 뒤, 지운 글이 답에 남지 않게. */
   forget(): void;
@@ -121,10 +122,10 @@ export function withLastAnswers(reader: ReadRunner, opts: {
     // 집계는 떠난 뒤에도 끝까지 센다 — 다음에 열 때 그 답을 바로 준다.
     get: (url, signal) => (isAggregate(url.pathname) ? get(url) : reader.get(url, signal)),
     async warm() {
-      const count = homeAggregates(0).length;
+      const count = warmedAggregates(0).length;
       for (let i = 0; i < count; i++) {
         const now = Date.now();
-        const url = new URL(homeAggregates(now)[i], 'http://127.0.0.1');
+        const url = new URL(warmedAggregates(now)[i], 'http://127.0.0.1');
         const asked = ask(url, now);
         await (running.find((r) => isSame(r.asked, asked)) ?? start(url, asked, opts.changeCount())).done;
       }
