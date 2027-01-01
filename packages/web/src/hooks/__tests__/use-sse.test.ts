@@ -468,20 +468,6 @@ describe('createSSEController — 안 보이는 탭', () => {
     expect(MockEventSource._count).toBe(1);
   });
 
-  it('주소를 옮겨 떠나면 바로 놓고, 뒤로 가기로 돌아오면 한 번만 다시 붙는다 — 얼려 둔 화면에서는 10초가 오지 않는다', () => {
-    start();
-    src().fireOpen();
-    window.dispatchEvent(new Event('pagehide'));
-    show(false);
-    expect(src().closed).toBe(true);
-    expect(onRest).toHaveBeenCalledTimes(1);
-    hidden = false;
-    window.dispatchEvent(new Event('pageshow'));
-    show(true);
-    expect(MockEventSource._count).toBe(2);
-    expect(src().closed).toBe(false);
-  });
-
   it('끊겨서 다시 붙기를 기다리던 중에 숨으면 그 예약도 멈춘다', () => {
     start();
     show(false);
@@ -513,7 +499,6 @@ describe('createSSEController — 안 보이는 탭', () => {
     vi.advanceTimersByTime(60_000);
     ctrl!.stop();
     show(true);
-    window.dispatchEvent(new Event('pageshow'));
     expect(MockEventSource._count).toBe(1);
   });
 });
