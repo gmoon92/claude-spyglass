@@ -1,0 +1,76 @@
+/**
+ * now.ts — 「지금」 화면과 서버가 함께 쓰는 조회의 모양.
+ *   GET /api/now?since=<마지막으로 본 때, ms>  → NowResponse
+ *   GET /api/now/left                          → NowLeftResponse
+ *
+ * 시각은 모두 ms. 서버는 문장을 만들지 않는다 — 까닭은 종류로 주고 화면이 말로 바꾼다. 기록에 없는 값은 null.
+ * 가리기를 켜면 화면이 숨길 글: name, ask, text, word, tries, questions, answer, doing, items. 나머지에는 업무 글이 없다.
+ *
+ * 의존성: 없음(웹 번들에도 들어간다).
+ */
+
+interface NowPlace {
+  /** 치우기의 열쇠. 같은 대화의 같은 종류면 늘 같다. */
+  key: string;
+  sessionId: string;
+  /** 대화 이름 — 내가 처음 한 말. 사람이 한 말이 없으면 null. */
+  name: string | null;
+  project: string;
+  at: number;
+}
+
+export interface NowWaiting extends NowPlace {
+  /** permission: 허락 창, question: 고르는 창, stuck: 같은 도구가 이어 실패한 뒤 나아가지 못함 */
+  kind: 'permission' | 'question' | 'stuck';
+  turnId: string | null;
+  /** 내가 마지막으로 한 부탁. */
+  ask: string | null;
+  tool: string | null;
+  /** permission: 하려는 일, question: 첫 물음, stuck: 마지막 오류 한 줄(오류 글이 없으면 null). */
+  text: string | null;
+  /** stuck 에서 아는 까닭. 모르면 null 이고 그때는 text 를 쓴다. word 는 못 찾은 파일 이름이나 없는 항목의 이름. */
+  cause: { kind: 'missing-path' | 'no-glob-match' | 'unexpected-data'; word: string | null } | null;
+  /** stuck 에서 해 본 일, 앞선 것부터. 나머지는 빈다. */
+  tries: string[];
+  /** question 에서 물은 것 모두와 고를 답. 나머지는 빈다. */
+  questions: Array<{ text: string; choices: string[] }>;
+  /** stuck 에서 이어진 실패 수. 나머지는 1. */
+  count: number;
+}
+
+export interface NowFinished extends NowPlace {
+  turnId: string | null;
+  /** 마지막 답의 첫 문장. */
+  answer: string | null;
+  /** 그사이 고친 파일 수. */
+  files: number;
+}
+
+export interface NowRunning extends Omit<NowPlace, 'key'> {
+  /** 지금 다루는 파일이나 명령. 입력만 받았으면 null. */
+  doing: string | null;
+}
+
+export interface NowResponse {
+  asOf: number;
+  /** 급한 차례 — 허락과 물음(오래 기다린 것부터), 그다음 막힘. */
+  waiting: NowWaiting[];
+  /** 그사이 답을 마친 대화. 내가 말을 건 것만 새것부터 다섯 줄, more 는 그 나머지, workers 는 워커의 수. */
+  finished: { rows: NowFinished[]; more: number; workers: number };
+  running: NowRunning[];
+}
+
+export interface NowLeft extends NowPlace {
+  /** todo: 끝내지 않은 할 일이 있음, question: 30분 넘게 답하지 않은 허락이나 물음에서 멈춤 */
+  kind: 'todo' | 'question';
+  /** 남은 수와 모두. question 은 물음의 수. */
+  left: number;
+  total: number;
+  /** 남은 할 일의 제목, 또는 물음의 글. */
+  items: string[];
+}
+
+export interface NowLeftResponse {
+  asOf: number;
+  rows: NowLeft[];
+}

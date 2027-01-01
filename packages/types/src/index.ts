@@ -136,6 +136,8 @@ export { ORCA_NUDGE_RE, stripToolNotices } from './tool-notices';
 export { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from './docs-health';
 
 export { lastWeekOf, type LastWeek } from './week';
+
+export type { NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting } from './now';
 // SSE 핑 간격(server)과 조용해진 연결을 버리는 규칙(web·tui) 공용(단일 출처)
 export { createSilenceCheck, SSE_PING_MS, SSE_SILENCE_MS, type SSELine } from './sse';
 // 바뀐 턴만 받아 합치기 — 화면(web)이 쓰고 server 시험이 계약을 고정한다
