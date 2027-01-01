@@ -155,7 +155,7 @@ export { listSessionStates } from './queries/session-state';
 // 모델 호출 표(Migration 094) — 쓰기 Worker 가 뒤에서 채우고 비운다(server runtime/usage-sync.ts).
 export { backfillApiCalls, keepTrimmedSums } from './queries/usage/api-calls';
 export { backfillFindTexts } from './queries/find-texts'; // 찾을 글만 모은 표(Migration 098)
-export { findTexts, parseBefore } from './queries/find';
+export { findTexts, parseBefore, foundSpan } from './queries/find';
 export { getFileHistory } from './queries/find-history';
 export { getRepeats } from './queries/repeats';
 export { getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';

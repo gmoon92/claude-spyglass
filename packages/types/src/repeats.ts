@@ -33,6 +33,8 @@ export interface Repeat {
 export interface RepeatsResponse {
   /** 묶은 때. 마지막 결과를 들고 있다가 주므로 지금보다 앞설 수 있다. */
   asOf: number;
+  /** 지난 기록을 아직 담는 중인가. 그동안은 수가 모자라므로 rows 를 비워 준다 — 「없음」으로 보이지 않는다. */
+  filling: boolean;
   /** 많이 한 것부터. 묶음은 비슷함으로 어림한 것이라 수를 세어 보이지 않는다. */
   rows: Repeat[];
 }
