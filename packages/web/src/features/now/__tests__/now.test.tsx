@@ -280,6 +280,18 @@ describe('화면', () => {
     expect(names()).toEqual([]);
     expect(sent.some((s) => s.startsWith('POST'))).toBe(false);
   });
+  it('상태 조회가 늦어도 받은 줄은 바로 보인다. 줄이 없으면 끊긴 것인지 알 때까지 말하지 않는다', async () => {
+    const real = globalThis.fetch;
+    let late: () => void = () => {};
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => (input.startsWith('/api/status') ? new Promise((r) => { late = () => r(real(input, init)); }) : real(input, init))));
+    await open([]);
+    expect(q('h1')).toBeNull();
+    await again(answer([waiting('a')]));
+    expect(names()).toEqual(['이름 a']);
+    await act(async () => late());
+    await settle();
+    expect(names()).toEqual(['이름 a']);
+  });
 
   it('할 일이 없는 날 — 한 문장과 접힌 한 줄. 하다 만 일은 첫 줄이 뜬 뒤에 읽어 아래에 붙인다', async () => {
     lefts = [left('z')];

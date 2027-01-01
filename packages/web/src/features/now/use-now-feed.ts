@@ -53,8 +53,9 @@ export function useNowFeed(status: StatusPayload | null, statusPending: boolean)
 
   const data = useNowStore((s) => s.data);
   const away = useNowStore((s) => s.away);
-  // 보던 값이 있으면 한 번 못 읽었다고 지우지 않는다.
-  const blank = statusPending || (!data && !failed) ? undefined : blankOf(status, failed && !data);
+  // 보던 값이 있으면 한 번 못 읽었다고 지우지 않는다. 줄이 있으면 상태를 기다리지 않는다(서버가 바쁘면 몇 초 걸린다).
+  const known = statusPending ? data !== null && data.waiting.length > 0 : data !== null || failed;
+  const blank = known ? blankOf(status, failed && !data) : undefined;
   useEffect(() => useNowStore.setState({ blank }), [blank]);
   return { todo: data && !blank ? data.waiting.filter(notAway(away)).length : null, blank: blank ?? null };
 }
