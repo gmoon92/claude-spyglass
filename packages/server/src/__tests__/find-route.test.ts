@@ -1,0 +1,56 @@
+/** GET /api/find — 인자를 해석하고 대화 이름을 붙인다. 무엇을 찾는지는 storage find.test.ts 가 본다. */
+import { afterAll, beforeAll, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { FindResponse } from '@spyglass/types';
+import { createRequest, createSession, drainRecountQueue, RECOUNT_KINDS, SpyglassDatabase } from '@spyglass/storage';
+import { apiRouter } from '../api';
+
+const T = new Date(2026, 11, 20, 12).getTime();
+const dir = mkdtempSync(join(tmpdir(), 'find-route-'));
+let db: SpyglassDatabase;
+
+const call = async (query: string): Promise<{ status: number; data: FindResponse }> => {
+  const res = await apiRouter(new Request(`http://x/api/find${query}`), db.instance);
+  return { status: res.status, data: ((await res.json()) as { data: FindResponse }).data };
+};
+const ids = async (query: string): Promise<string[]> => (await call(query)).data.rows.map((r) => r.id);
+
+beforeAll(() => {
+  db = new SpyglassDatabase({ dbPath: join(dir, 'a.db'), autoInit: true });
+  for (const id of ['talk', 'auto']) createSession(db.instance, { id, project_name: 'shop', started_at: T });
+  const add = (id: string, p: object): void => {
+    createRequest(db.instance, { id, session_id: 'talk', timestamp: T, type: 'response', turn_id: 't1', ...p } as Parameters<typeof createRequest>[1]);
+  };
+  add('first', { type: 'prompt', prompt_origin: 'human', preview: '분기 보고서 만들기' });
+  add('middle', { preview: '표 100% 중', timestamp: T + 1 });
+  add('last', { preview: '표 100% 끝', timestamp: T + 2 });
+  add('no-name', { preview: '표 1000개', timestamp: T + 3, session_id: 'auto' });
+  drainRecountQueue(db.instance, RECOUNT_KINDS);
+});
+afterAll(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
+
+it('이름은 그 대화에서 처음 한 말이고, 없으면 null 이다', async () => {
+  const { status, data } = await call(`?q=${encodeURIComponent('표')}`);
+  expect(status).toBe(200);
+  expect(data.rows.map((r) => [r.id, r.name, r.project])).toEqual([['no-name', null, 'shop'], ['last', '분기 보고서 만들기', 'shop']]);
+  expect(data).toMatchObject({ from: T, filling: false, next: null, days: [{ day: '2026-12-20', n: 2 }] });
+});
+
+it('주소의 100%25 는 글자 100% 다. scope=all 이면 중간의 답도 준다', async () => {
+  expect(await ids('?q=100%25')).toEqual(['last']);
+  expect(await ids('?q=100%25&scope=all')).toEqual(['last', 'middle']);
+});
+
+it('next 를 before 로 주면 이어진다', async () => {
+  const q = `?q=${encodeURIComponent('표')}&limit=1`;
+  const { data } = await call(q);
+  expect(data.rows.map((r) => r.id)).toEqual(['no-name']);
+  expect(await ids(`${q}&before=${encodeURIComponent(data.next!)}`)).toEqual(['last']);
+});
+
+it('낱말이 없으면 빈 목록, 모르는 인자 값은 400 이다', async () => {
+  expect((await call('?q=')).data.rows).toEqual([]);
+  for (const bad of ['kind=x', 'scope=mine', 'before=x', 'limit=0']) expect((await call(`?q=a&${bad}`)).status).toBe(400);
+});

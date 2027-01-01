@@ -137,6 +137,7 @@ export { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from './docs-health';
 
 export { lastWeekOf, type LastWeek } from './week';
 
+export { FIND_KINDS, type FindKind, type FindResponse, type FindRow } from './find';
 export type { NowAwayKind, NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting } from './now';
 // SSE 핑 간격(server)과 조용해진 연결을 버리는 규칙(web·tui) 공용(단일 출처)
 export { createSilenceCheck, SSE_PING_MS, SSE_SILENCE_MS, type SSELine } from './sse';

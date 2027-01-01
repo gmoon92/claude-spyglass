@@ -61,6 +61,7 @@
 | `routes/stats.ts` | `GET /api/stats/sessions`, `/requests`, `/cache`, `/proxy`, `/proxy/by-model`, `/sessions/daily?from=&to=&tz=&project=&session_id=`(세션 × 일자 토큰·캐시 적중률, `usage_by_session_hour`), `/subagents?from=&to=&project=&max_tier=`(서브에이전트 종류 × 실제 모델, proxy 실측 우선, `over_cap`) |
 | `routes/proxy.ts` | `GET /api/proxy/recent`, `/by-session/:id`, `/:id` |
 | `routes/friction.ts` | `GET /api/friction?from=&to=&session_id=&cwd_prefix=&limit=&repeat_min=&turns=` — 도구 실패·권한 요청/거부·API 실패·압축 집계(`claude_events` 위의 읽기 전용). `turns=1` 이면 연속 실패 묶음마다 턴 위치와 흔한 까닭(`cause`)을 붙인다. `GET /api/friction/week` — 지난주에 가장 길게 막힌 곳 3개(주간 요약) |
+| `routes/find.ts` | `GET /api/find?q=&kind=mine\|answer\|decision\|file&scope=all&before=&limit=50` — 내가 친 말, 답, 정한 것, 고친 파일을 글로 찾는다(`find_texts`). 여러 낱말은 모두 든 것, `%`·`_` 도 글자다. 기본은 워커가 아닌 대화의 턴 마지막 답과 임시 폴더 밖의 파일, `scope=all` 이면 나머지까지. `days` 는 찾은 날마다의 줄 수. 모양은 `types/src/find.ts` |
 | `routes/alerts.ts` | `GET /api/alerts` — 최근 알림 50개와 그만 보기로 한 종류. `POST /api/alerts/mute` `{kind, muted}` — 종류별 그만 보기. 무엇을 알리는지는 `alerts/judge.ts` |
 | `routes/usage-today.ts` | `GET /api/usage/today`(오늘 사용량과 평소 대비, 최근 14일), `GET /api/usage/top-sessions?from=&to=&limit=&project=`(기간 안 사용량 큰 세션), `GET /api/usage/week`(지난주 월~일의 사용량·그 전주·하루 7개·많이 쓴 프로젝트 3개 — 주간 요약) |
 | `routes/instructions.ts` | `GET /api/instructions/footprint?from=&to=&path_prefix=&limit=&trend=` — 지침 문서(CLAUDE.md·rules·메모리 색인)별 컨텍스트 주입 바이트와 로드 횟수(`proxy_requests.system_reminder` 블록 파싱 + `InstructionsLoaded` 이벤트, 읽기 전용) |

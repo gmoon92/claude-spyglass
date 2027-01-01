@@ -11,6 +11,7 @@ import { jsonResponse } from './_shared';
 import { conversationsRouter } from './conversations';
 import { dashboardRouter } from './dashboard';
 import { eventsRouter } from './events';
+import { findRouter } from './find';
 import { frictionRouter } from './friction';
 import { homeRouter } from './home';
 import { instructionsRouter } from './instructions';
@@ -43,6 +44,7 @@ const READ_ROUTERS = [
   dashboardRouter,
   homeRouter,
   nowRouter,
+  findRouter,
   eventsRouter,
   frictionRouter,
   instructionsRouter,

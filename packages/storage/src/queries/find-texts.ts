@@ -6,6 +6,7 @@
  * 호출 흐름: server runtime/usage-sync.ts(쓰기 Worker) → drainRecountQueue([FIND_RECOUNT])·backfillFindTexts
  */
 import type { Database } from 'bun:sqlite';
+import type { FindKind } from '@spyglass/types';
 import { decodeText, encodeText } from '../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../runtime/encryption';
 import { getMetadata, setMetadata } from './metadata';
@@ -15,8 +16,6 @@ import type { RecountKind } from './usage/recount-queue';
 export const FIND_TEXTS_COVERED_KEY = 'find_texts_covered_from';
 /** 답은 앞부분만 담는다. 미리보기(requests.preview)의 상한과 같다. */
 const PREVIEW_MAX = 2_000;
-
-export type FindKind = 'mine' | 'answer' | 'decision' | 'file';
 
 /** 098 트리거의 조건과 같다. */
 const HAS_FIND_TEXT = `(type = 'response' OR (type = 'prompt' AND prompt_origin = 'human')

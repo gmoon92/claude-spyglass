@@ -1,0 +1,45 @@
+/**
+ * find.ts — 찾기 화면과 서버가 함께 쓰는 조회의 모양.
+ *   GET /api/find?q=&kind=&scope=all&before=&limit=50  → FindResponse
+ *
+ * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, text, path. 그때는 글로 찾지도 않는다.
+ *
+ * 의존성: 없음(웹 번들에도 들어간다).
+ */
+
+/** mine: 내가 친 말, answer: Claude 의 답, decision: 물음과 내가 고른 답, file: 편집 도구로 고친 파일 */
+export const FIND_KINDS = ['mine', 'answer', 'decision', 'file'] as const;
+export type FindKind = (typeof FIND_KINDS)[number];
+
+export interface FindRow {
+  kind: FindKind;
+  /** 줄마다 다른 열쇠. */
+  id: string;
+  at: number;
+  sessionId: string;
+  turnId: string | null;
+  /** 대화 이름 — 내가 처음 한 말. 사람이 한 말이 없으면 null. */
+  name: string | null;
+  project: string | null;
+  /** 찾은 자리 둘레의 글. file 은 경로다. */
+  text: string;
+  /** text 가 글의 일부인가. 전문은 그 턴에 있다. */
+  cut: boolean;
+  /** text 에서 첫 낱말이 있는 곳 [시작, 길이]. */
+  mark: [number, number];
+  /** file 의 경로. 나머지는 null. */
+  path: string | null;
+}
+
+export interface FindResponse {
+  /** 이때부터의 글을 찾았다. 찾을 글이 없으면 null. */
+  from: number | null;
+  /** 지난 기록을 아직 담는 중인가 — from 이 더 앞으로 간다. */
+  filling: boolean;
+  /** 새것부터. file 은 파일마다 마지막으로 고친 때 한 줄. */
+  rows: FindRow[];
+  /** 다음 쪽을 부를 before. 더 없으면 null. */
+  next: string | null;
+  /** 찾은 날마다의 줄 수, 새 날부터. 쪽과 상관없이 모두 센다. day 는 이 Mac 의 날짜(YYYY-MM-DD). */
+  days: Array<{ day: string; n: number }>;
+}
