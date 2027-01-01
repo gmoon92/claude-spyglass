@@ -13,9 +13,9 @@ let seq = 0;
 function session(id: string, role: string | null = null, terminal: string | null = null): void {
   db.query("INSERT INTO sessions (id, project_name, started_at, hub_role, orca_terminal) VALUES (?, 'shop', 0, ?, ?)").run(id, role, terminal);
 }
-function event(sessionId: string, type: string, at: number, payload: object = {}): void {
-  db.query('INSERT INTO claude_events (event_id, event_type, session_id, timestamp, payload) VALUES (?, ?, ?, ?, ?)')
-    .run(`e-${++seq}`, type, sessionId, at, JSON.stringify(payload));
+function event(sessionId: string, type: string, at: number, payload: object = {}, from: { cwd?: string; source?: string } = {}): void {
+  db.query('INSERT INTO claude_events (event_id, event_type, session_id, timestamp, payload, cwd, source) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(`e-${++seq}`, type, sessionId, at, JSON.stringify(payload), from.cwd ?? null, from.source ?? null);
 }
 function request(sessionId: string, type: string, at: number, extra: { turn?: string; tool?: string; detail?: string; preview?: string; origin?: string } = {}): void {
   db.query(`INSERT INTO requests (id, session_id, timestamp, type, event_type, turn_id, tool_name, tool_detail, preview, prompt_origin)
@@ -39,7 +39,7 @@ describe('나를 기다리는 일', () => {
     request('s1', 'prompt', NOW - 5 * MIN, { turn: 't1' });
     event('s1', 'PermissionRequest', NOW - 4 * MIN, { tool_name: 'Bash', tool_input: { command: 'rm -r out', description: '결과 폴더 지우기' } });
     expect(read().waiting).toEqual([{
-      key: 'permission:s1', kind: 'permission', sessionId: 's1', project: 'shop', at: NOW - 4 * MIN, turnId: 't1', tool: 'Bash',
+      key: 'permission:s1', kind: 'permission', sessionId: 's1', project: 'shop', folder: null, at: NOW - 4 * MIN, turnId: 't1', tool: 'Bash',
       text: '결과 폴더 지우기', cause: null, tries: [], questions: [], count: 1,
     }]);
   });
@@ -61,6 +61,28 @@ describe('나를 기다리는 일', () => {
     event('old', 'PermissionRequest', NOW - 31 * MIN, { tool_name: 'Bash' });
     event('w', 'PermissionRequest', NOW - MIN, { tool_name: 'Bash' });
     expect(read().waiting).toEqual([]);
+  });
+
+  it('허락, 물음 차례로 세우고 같은 종류는 오래된 것부터다', () => {
+    for (const [id, at, tool] of [['q', 9, 'AskUserQuestion'], ['new', 2, 'Bash'], ['old', 5, 'Bash']] as const) {
+      session(id);
+      event(id, 'PermissionRequest', NOW - at * MIN, { tool_name: tool });
+    }
+    expect(read().waiting.map((w) => w.sessionId)).toEqual(['old', 'new', 'q']);
+  });
+
+  it('폴더는 대화 창을 연 폴더의 이름이다. 작업하며 옮긴 폴더와 압축 때의 폴더가 아니다', () => {
+    session('s1');
+    event('s1', 'SessionStart', NOW - 60 * MIN, {}, { cwd: '/w/shop-web', source: 'startup' });
+    event('s1', 'SessionStart', NOW - 30 * MIN, {}, { cwd: '/w/shop-web/src', source: 'compact' });
+    event('s1', 'PermissionRequest', NOW - MIN, { tool_name: 'Bash' }, { cwd: '/w/shop-web/src/cart' });
+    expect(read().waiting[0].folder).toBe('shop-web');
+  });
+
+  it('창을 연 기록이 없으면 마지막 작업 폴더를 쓴다', () => {
+    session('s1');
+    event('s1', 'PermissionRequest', NOW - MIN, { tool_name: 'Bash' }, { cwd: '/w/shop-api/' });
+    expect(read().waiting[0].folder).toBe('shop-api');
   });
 
   it('역할 표시 없이 Orca 터미널에서 도는 대화는 내 대화다', () => {
@@ -155,17 +177,27 @@ describe('그사이 끝난 대화', () => {
     });
   });
 
+  it('답한 지 5분이 안 된 대화는 끝남에도 도는 중에도 없다', () => {
+    for (const id of ['s1', 'w']) {
+      session(id, id === 'w' ? 'worker' : null);
+      request(id, 'prompt', NOW - 20 * MIN);
+      event(id, 'Stop', NOW - 5 * MIN + 1);
+    }
+    expect(read()).toMatchObject({ finished: { rows: [], more: 0, workers: 0 }, running: [] });
+    expect(getNow(db, { now: NOW + 1, since: 0 }).finished).toMatchObject({ rows: [{ sessionId: 's1' }], workers: 1 });
+  });
+
   it('내가 말을 건 대화만 새것부터 다섯 줄, 나머지는 수로, 워커는 따로 센다', () => {
     for (let i = 1; i <= 7; i++) {
       session(`s${i}`);
       request(`s${i}`, 'prompt', NOW - 100 * MIN);
-      event(`s${i}`, 'Stop', NOW - i * MIN);
+      event(`s${i}`, 'Stop', NOW - (10 + i) * MIN);
     }
     session('auto');
     request('auto', 'prompt', NOW - 100 * MIN, { origin: 'auto' });
-    event('auto', 'Stop', NOW - MIN);
+    event('auto', 'Stop', NOW - 10 * MIN);
     session('w', 'worker');
-    event('w', 'Stop', NOW - MIN);
+    event('w', 'Stop', NOW - 10 * MIN);
     const { rows, more, workers } = read().finished;
     expect(rows.map((r) => r.sessionId)).toEqual(['s1', 's2', 's3', 's4', 's5']);
     expect({ more, workers }).toEqual({ more: 2, workers: 1 });
@@ -177,7 +209,7 @@ describe('그사이 끝난 대화', () => {
       request(id, 'prompt', NOW - 100 * MIN);
     }
     event('seen', 'Stop', NOW - 20 * MIN);
-    event('closed', 'Stop', NOW - MIN);
+    event('closed', 'Stop', NOW - 8 * MIN);
     db.run("UPDATE sessions SET ended_at = ? WHERE id = 'closed'", [NOW]);
     expect(read(NOW - 10 * MIN).finished).toEqual({ rows: [], more: 0, workers: 0 });
   });
@@ -221,7 +253,7 @@ describe('치우기', () => {
     for (let i = 2; i <= 7; i++) {
       session(`s${i}`);
       request(`s${i}`, 'prompt', NOW - 100 * MIN);
-      event(`s${i}`, 'Stop', NOW - i * MIN);
+      event(`s${i}`, 'Stop', NOW - (10 + i) * MIN);
     }
     putAway(db, { kind: 'finished', key: 'finished:s2', at: NOW });
     const { rows, more } = read().finished;

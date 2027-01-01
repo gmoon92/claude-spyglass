@@ -24,6 +24,8 @@ export interface NowWaiting extends NowPlace {
   /** permission: 허락 창, question: 고르는 창, stuck: 같은 도구가 이어 실패한 뒤 나아가지 못함 */
   kind: 'permission' | 'question' | 'stuck';
   turnId: string | null;
+  /** 대화 창을 연 폴더의 이름(경로 아님). 모르면 null 이고 그때는 project 를 쓴다 — project 는 워크트리와 별칭을 합친 이름이다. */
+  folder: string | null;
   /** 내가 마지막으로 한 부탁. */
   ask: string | null;
   tool: string | null;
@@ -54,9 +56,12 @@ export interface NowRunning extends Omit<NowPlace, 'key'> {
 
 export interface NowResponse {
   asOf: number;
-  /** 급한 차례 — 허락과 물음(오래 기다린 것부터), 그다음 막힘. */
+  /** 급한 차례 — 허락, 물음, 막힘. 같은 종류는 오래된 것부터. */
   waiting: NowWaiting[];
-  /** 그사이 답을 마친 대화. 내가 말을 건 것만 새것부터 다섯 줄, more 는 그 나머지, workers 는 워커의 수. */
+  /**
+   * 그사이 답을 마치고 5분이 지나도 조용한 대화. 내가 말을 건 것만 새것부터 다섯 줄, more 는 그 나머지, workers 는 워커의 수.
+   * 5분이 안 된 것은 running 에도 없다.
+   */
   finished: { rows: NowFinished[]; more: number; workers: number };
   running: NowRunning[];
 }

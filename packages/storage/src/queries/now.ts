@@ -22,10 +22,14 @@ import { listSessionStates, type SessionStateRow } from './session-state';
 
 const FINISHED_ROWS = 5;
 const TEXT_MAX = 200;
+/** 답한 뒤 이만큼 조용해야 끝난 것으로 본다 — 하위 에이전트를 쓴 대화의 절반 넘게가 5분 안에 스스로 이어 간다. */
+const QUIET_MS = 5 * 60_000;
 /** 막힘에 싣는 해 본 일의 수. */
 const TRIES_MAX = 5;
 /** 마지막 부탁의 후보 수 — 마지막 입력이 알림이면 그 앞을 본다. */
 const ASK_CANDIDATES = 5;
+
+const URGENCY: ReadonlyArray<NowWaiting['kind']> = ['permission', 'question', 'stuck'];
 
 /** 서버가 이름과 마지막 부탁을 채우기 전의 줄. */
 type Unnamed<T> = Omit<T, 'name' | 'ask'>;
@@ -50,10 +54,10 @@ export function getNow(db: Database, { now, since }: { now: number; since: numbe
   const stuck = stuckRows(db, now, mine.filter((s) => s.state !== 'ended' && !asked.has(s.id)));
   // 막힌 채 답을 마친 대화는 끝난 것이 아니다.
   const blocked = new Set(stuck.map((w) => w.sessionId));
-  const byAge = (a: WaitingRow, b: WaitingRow): number => a.at - b.at;
+  const byUrgency = (a: WaitingRow, b: WaitingRow): number => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind) || a.at - b.at;
   return {
     asOf: now,
-    waiting: [...asking.sort(byAge), ...stuck.sort(byAge)].filter((w) => !isPutAway(db, w.kind, w)),
+    waiting: [...asking, ...stuck].sort(byUrgency).filter((w) => !isPutAway(db, w.kind, w)),
     finished: finishedRows(db, now, since, states.filter((s) => !blocked.has(s.id))),
     running: mine.filter((s) => s.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
       .map((s) => ({ sessionId: s.id, project: s.project, at: s.startedAt, doing: doingOf(db, s.id, now) })),
@@ -72,7 +76,8 @@ export function askOf(db: Database, s: SessionStateRow): WaitingRow {
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : [];
   const kind = tool === 'AskUserQuestion' ? 'question' : 'permission';
   return {
-    key: `${kind}:${s.id}`, kind, sessionId: s.id, project: s.project, at: s.startedAt, turnId: turnAt(db, s.id, s.startedAt), tool,
+    key: `${kind}:${s.id}`, kind, sessionId: s.id, project: s.project, folder: folderOf(db, s.id, s.startedAt), at: s.startedAt,
+    turnId: turnAt(db, s.id, s.startedAt), tool,
     text: kind === 'question' ? questions[0]?.text ?? null : inputText(input), cause: null, tries: [], questions, count: 1,
   };
 }
@@ -101,7 +106,7 @@ function stuckRows(db: Database, now: number, sessions: SessionStateRow[]): Wait
     if (!s || run.last_at < from || movedOn.get(run.session_id, run.last_at, now)) return [];
     const inputs = inputsOf(db, run);
     return [{
-      key: `stuck:${s.id}:${run.tool_name}`, kind: 'stuck' as const, sessionId: s.id, project: s.project, at: run.last_at,
+      key: `stuck:${s.id}:${run.tool_name}`, kind: 'stuck' as const, sessionId: s.id, project: s.project, folder: folderOf(db, s.id, run.last_at), at: run.last_at,
       turnId: turnAt(db, s.id, run.last_at), tool: run.tool_name, text: run.cause?.line ?? (run.hint?.from === 'error' ? run.hint.text : null),
       cause: run.cause ? { kind: run.cause.kind, word: causeWord(run.cause, inputs) } : null,
       tries: [...new Set(inputs.map(inputText).filter((t) => t !== null))].slice(-TRIES_MAX), questions: [], count: run.streak,
@@ -138,7 +143,7 @@ const finishedKey = (sessionId: string): string => `finished:${sessionId}`;
 
 /** 그사이 답을 마친 대화. 내가 말을 건 것만 줄로 주고 워커는 수만 센다. */
 function finishedRows(db: Database, now: number, since: number, states: SessionStateRow[]): NowSummary['finished'] {
-  const done = states.filter((s) => s.state !== 'ended' && s.last === 'resting' && s.startedAt >= since);
+  const done = states.filter((s) => s.state !== 'ended' && s.last === 'resting' && s.startedAt >= since && now - s.startedAt >= QUIET_MS);
   const spoken = db.query(`
     SELECT 1 FROM requests WHERE session_id = ? AND type = 'prompt' AND (prompt_origin = 'human' OR prompt_origin IS NULL) LIMIT 1
   `);
@@ -211,6 +216,17 @@ function turnAt(db: Database, sessionId: string, at: number): string | null {
     SELECT turn_id FROM requests WHERE session_id = ? AND timestamp <= ? AND turn_id IS NOT NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, at) as { turn_id: string } | null;
   return row?.turn_id ?? null;
+}
+
+/** 대화 창을 연 폴더의 이름. 작업하며 옮겨 다닌 폴더는 창의 폴더가 아니라서, 연 기록이 없을 때만 마지막 작업 폴더를 쓴다. */
+function folderOf(db: Database, sessionId: string, at: number): string | null {
+  const starts = getEventsByTypesInRange(db, { eventTypes: ['SessionStart'], sessionId, toTs: at, rareInSession: true, limit: 50 });
+  // 압축 뒤의 시작은 그때 일하던 폴더를 적는다.
+  const opened = starts.find((e) => e.cwd && e.source !== 'compact')?.cwd;
+  const cwd = opened ?? (db.query(`
+    SELECT cwd FROM claude_events WHERE session_id = ? AND timestamp <= ? AND cwd IS NOT NULL ORDER BY timestamp DESC LIMIT 1
+  `).get(sessionId, at) as { cwd: string } | null)?.cwd;
+  return cwd?.split(/[\\/]/).findLast((name) => name !== '') ?? null;
 }
 
 /** 무엇을 하려 했나 — 사람이 읽을 설명이 있으면 그것, 없으면 명령이나 대상. */
