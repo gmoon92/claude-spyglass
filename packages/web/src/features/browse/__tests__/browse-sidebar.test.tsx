@@ -6,7 +6,7 @@
  *  - S2: 프로젝트 선택·정렬(최근/컨텍스트)·검색. 프로젝트 표·상하 분할 핸들은 없다.
  *  - S8: 「모든 세션 · 최근 요청」 행 — 상세가 닫혀 있으면 눌린 상태.
  *  - B5: 열 이름 한 줄 「첫 입력 · 컨텍스트 · 사용량」.
- *  - S28: 50행 넘으면 「1–50 / n」 + 더 보기.
+ *  - S28: 50행 넘으면 「n개 중 50개」 + 더 보기.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -89,20 +89,12 @@ describe('BrowseSidebar — 세션 목록 골격(4c-1)', () => {
     expect(html).toMatch(/session-list-row row-selected/);
   });
 
-  it('S28 — 50행 넘으면 앞 50행만 그리고 「1–50 / n」 + 더 보기', () => {
+  it('S28 — 50행 넘으면 앞 50행만 그리고 「n개 중 50개」 + 더 보기', () => {
     const many = Array.from({ length: 120 }, (_, i) => sess(i + 1));
     const html = render({ sessions: many });
     expect(html.match(/class="clickable session-list-row/g)?.length).toBe(50);
     expect(html).toContain('ui:sessions-list.range');
     expect(html).toContain('ui:sessions-list.more');
-  });
-
-  it('받은 500건을 다 펼쳐도 세션이 더 있으면 전체 수를 함께 적는다', () => {
-    (globalThis as unknown as { __setTestT: (fn: (key: string, vars?: Record<string, unknown>) => string) => void })
-      .__setTestT((key, vars) => `${key}:${vars?.total ?? vars?.n ?? ''}`);
-    const html = render({ sessions: Array.from({ length: 500 }, (_, i) => sess(i + 1)), sessionsTotal: 1525 });
-    expect(html).toContain('ui:sessions-list.range:1,525');
-    expect(html).toContain('ui:sessions-list.count:1,525');
   });
 
   it('S28 — 0건이면 「없음」, 실패면 「불러오지 못함 [다시 시도]」', () => {

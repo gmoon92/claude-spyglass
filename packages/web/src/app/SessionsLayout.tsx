@@ -38,12 +38,13 @@ import { sessionAliasOf, sessionTitleOf } from '../features/session-detail/sessi
 import { ContextSummary } from '../features/session-detail/ContextSummary';
 import { useChangeCount } from '../lib/change-count';
 import { useSessionSummary } from '../lib/session-summary-api';
-import { mergeSessionLists, useProjectSessions } from '../features/browse/project-sessions';
+import { mergeSessionLists, projectSessionsView, useProjectSessions } from '../features/browse/project-sessions';
+import { resetPages } from '../features/browse/session-pages';
 import { projectFilterOf } from '../features/browse/project-filter';
 import { useSSEStore } from '../stores/sse-store';
 import { useAppStore, type ActiveRange } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
-import { rangeToParams } from './compute-range';
+import { rangeKey, rangeToParams } from './compute-range';
 import { SESSIONS_PATH, sessionIdFromPath, sessionPath } from './browse-route';
 import { useSessionsSeed } from './browse/use-sessions-seed';
 import { useProjects } from './browse/use-projects';
@@ -97,12 +98,12 @@ export function SessionsLayout(): ReactElement {
   //   홈에서 「오늘」 을 고른 뒤 세션 화면이 보이지 않는 채로 오늘 세션만 남았다. 이 화면엔 기간 단추가 없다(시안).
   const activeRange = SESSIONS_RANGE;
   const usageRange = SESSIONS_RANGE_PARAMS;
-  // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
+  // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건부터) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
   const projectSessions = useProjectSessions(projectFilter, usageRange, sseResyncs);
   const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions.rows, projectFilter), [sessions, projectSessions.rows, projectFilter]);
 
   // ── 데이터 훅 — 세션 화면 것만 ──
-  const { sessionsLoading, sessionsLoadFailed, sessionsTotal } = useSessionsSeed(activeRange, 'sessions');
+  const { sessionsLoading, sessionsLoadFailed, moreSessions } = useSessionsSeed(activeRange, 'sessions');
   const { projects } = useProjects(activeRange, sseResyncs);
   // 「모든 세션」 표 시드 — 상세에서는 표가 안 보이므로 읽지 않는다.
   const { seedRequests, feedBeforeSeed, seedProject, feedLoadFailed, feedLoading } = useFeedSeed({
@@ -152,7 +153,10 @@ export function SessionsLayout(): ReactElement {
   const feedRowOpts = useMemo(() => ({ showSession: true, onGotoSession }), [onGotoSession]);
   // BrowseSidebar 콜백 — useCallback 으로 안정화해 행(memo)을 보호한다.
   //   목록 머리의 프로젝트 선택 상자가 고른 값(빈 값 = 모든 프로젝트)을 그대로 넣는다(4c-1 — 프로젝트 표를 대신함).
-  const handleSelectProject = useCallback((p: string | null) => setSelectedProject(p), [setSelectedProject]);
+  const handleSelectProject = useCallback((p: string | null) => {
+    resetPages(p ? projectSessionsView(p, SESSIONS_RANGE_PARAMS) : rangeKey(SESSIONS_RANGE)); // 바꾼 목록은 처음 길이부터
+    setSelectedProject(p);
+  }, [setSelectedProject]);
   // 「모든 세션 · 최근 요청」 행 — 상세를 닫는 것과 같은 주소(/sessions, D1).
   const handleSelectAll = useCallback(() => navigate(SESSIONS_PATH), [navigate]);
 
@@ -170,7 +174,7 @@ export function SessionsLayout(): ReactElement {
       <BrowseSidebar
         projects={projects}
         sessions={sidebarSessions}
-        sessionsTotal={sessionsTotal}
+        more={projectFilter ? projectSessions.more : moreSessions}
         selectedProject={projectFilter}
         selectedSession={openSession}
         sessionsLoading={sessionsLoading || projectSessions.loading}

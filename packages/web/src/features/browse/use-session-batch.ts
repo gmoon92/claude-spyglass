@@ -12,11 +12,11 @@
  *
  * @module features/browse/use-session-batch
  */
-import { useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore, type SSEStoreState } from '../../stores/sse-store';
-import { useKept, viewKey } from '../../stores/view-store';
+import { putView, readView, useKept, viewKey } from '../../stores/view-store';
 
 /** 서버 한 번 호출 상한(server routes/sessions-context.ts·sessions-activity.ts MAX_IDS 와 같다). */
 export const SESSION_BATCH_MAX_IDS = 100;
@@ -44,17 +44,28 @@ function changeKeyOf(s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals' | 're
 
 /**
  * 보이는 세션들의 값(id → 값). 서버가 값을 주지 않은 세션은 맵에 없다.
+ * 앞에서 SESSION_BATCH_MAX_IDS 개는 신호가 올 때마다 다시 받는다. 그 뒤(펼친 옛 세션)는 한 묶음씩 이어서 한 번 받고,
+ * 그 뒤로는 새 기록이 온 세션만 다시 받는다.
  *
  * @param endpoint 예: '/api/sessions/context'
- * @param ids 목록 순서의 세션 id(앞에서 SESSION_BATCH_MAX_IDS 개만 받는다).
+ * @param ids 목록 순서의 세션 id.
  */
 export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Record<string, T> {
+  const allKey = ids.join(',');
   const idsKey = ids.slice(0, SESSION_BATCH_MAX_IDS).join(',');
-  const [map, putMap] = useKept<Record<string, T>>(viewKey(endpoint));
+  const view = viewKey(endpoint);
+  const [map] = useKept<Record<string, T>>(view);
 
   const idSetRef = useRef<{ key: string; set: Set<string> }>({ key: '', set: new Set() });
-  if (idSetRef.current.key !== idsKey) idSetRef.current = { key: idsKey, set: new Set(idsKey ? idsKey.split(',') : []) };
-  const changeKey = useSSEStore((s) => (idsKey ? changeKeyOf(s, idSetRef.current.set) : ''));
+  if (idSetRef.current.key !== allKey) idSetRef.current = { key: allKey, set: new Set(ids) };
+  const changeKey = useSSEStore((s) => (allKey ? changeKeyOf(s, idSetRef.current.set) : ''));
+
+  // 값은 세션 id 마다 하나라, 청한 세션 것만 갈아 끼운다 — 새 세션이 하나 생길 때마다 모든 행의 칩이 꺼졌다 켜지지 않는다.
+  const merge = useCallback((asked: string, got: Record<string, T>) => {
+    const next = { ...(readView(view)?.value as Record<string, T> | undefined) };
+    for (const id of asked.split(',')) delete next[id];
+    putView(view, Object.assign(next, got));
+  }, [view]);
 
   // 목록이 바뀌면 즉시, 목록 세션에 새 기록이 오면 간격을 두고(tick) 받는다.
   const { tick, begin } = useLivePace(changeKey, idsKey);
@@ -62,14 +73,32 @@ export function useSessionBatch<T>(endpoint: string, ids: readonly string[]): Re
     if (!idsKey) return undefined;
     const controller = new AbortController();
     const answered = begin(controller.signal);
-    void fetchBatch<T>(endpoint, idsKey, controller.signal).then((next) => {
+    void fetchBatch<T>(endpoint, idsKey, controller.signal).then((got) => {
       answered();
-      if (next && !controller.signal.aborted) putMap(next);
+      if (got && !controller.signal.aborted) merge(idsKey, got);
     });
     return () => controller.abort();
-  }, [endpoint, idsKey, begin, tick, putMap]);
+  }, [endpoint, idsKey, begin, tick, merge]);
 
-  // 값은 세션 id 마다 하나라 목록이 바뀌어도 맞다 — 새 세션이 하나 생길 때마다 모든 행의 칩이 꺼졌다 켜지지 않게 그대로 둔다.
+  const older = useRef({ known: new Set<string>(), busy: false });
+  const [olderRound, setOlderRound] = useState(0);
+  useScreenEffect(() => {
+    for (const p of useSSEStore.getState().proxyFeed) older.current.known.delete(String((p as { session_id?: unknown }).session_id ?? ''));
+  }, [tick]);
+  useScreenEffect(() => {
+    const o = older.current;
+    const due = allKey.split(',').slice(SESSION_BATCH_MAX_IDS).filter((id) => !o.known.has(id)).slice(0, SESSION_BATCH_MAX_IDS);
+    if (o.busy || due.length === 0) return;
+    o.busy = true; // 한 번에 한 묶음 — 빠르게 펼쳐도 서버에 쌓이지 않는다
+    void fetchBatch<T>(endpoint, due.join(','), new AbortController().signal).then((got) => {
+      o.busy = false;
+      if (!got) return; // 못 받은 묶음은 목록이 바뀌거나 새 기록이 올 때 다시 청한다
+      for (const id of due) o.known.add(id);
+      merge(due.join(','), got);
+      setOlderRound((n) => n + 1);
+    });
+  }, [endpoint, allKey, tick, olderRound, merge]);
+
   return idsKey && map ? map : (EMPTY as Record<string, T>);
 }
 

@@ -199,15 +199,16 @@ describe('fetchAllSessions (api.js:344 데이터 역전)', () => {
 describe('fetchSessionsByProject (api.js:364 데이터 역전)', () => {
   it('GET project sessions → raw Session[] 반환 (merge 는 호출처 책임)', async () => {
     responder = () => ({ data: [validSession()] });
-    const list = await fetchSessionsByProject('my proj');
+    const { rows, failed } = await fetchSessionsByProject('my proj');
     expect(calls[0].url).toContain('/api/projects/my%20proj/sessions');
     expect(calls[0].url).toContain('payload=0');
-    expect(list).toHaveLength(1);
+    expect(rows).toHaveLength(1);
+    expect(failed).toBe(false);
   });
 
-  it('HTTP 실패 → 빈 배열 폴백', async () => {
+  it('HTTP 실패 → 빈 배열과 실패 표지', async () => {
     respondOk = () => false;
-    expect(await fetchSessionsByProject('p')).toEqual([]);
+    expect(await fetchSessionsByProject('p')).toMatchObject({ rows: [], failed: true });
   });
 });
 

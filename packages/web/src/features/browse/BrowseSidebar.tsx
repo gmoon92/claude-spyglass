@@ -6,17 +6,18 @@
 //      정렬은 브라우저에 기억한다(D4 — 새 설정 키 없음). 검색은 이 목록만 좁힌다(「모든 세션」 표 검색과 따로).
 //   3) 「모든 세션 · 최근 요청」 행(S8) — 누르면 /sessions(상세를 닫은 것과 같다, D1).
 //   4) 열 이름 한 줄 「첫 입력 · 컨텍스트 · 사용량」(B5) — 표의 thead 라 행 칸과 폭이 늘 맞는다.
-//   5) 세션 행(SessionListRow) — 앞에서 50개, 「더 보기」 로 50개씩(S28 10,000행).
-//   6) 바닥 — 「1–50 / n」(넘칠 때) 또는 「n개」, 보관 기간.
+//   5) 세션 행(SessionListRow) — 앞에서 50개. 끝 가까이 내리면 50개씩 더 그리고, 받은 것을 다 그렸으면 500개씩 더 받는다(session-pages).
+//      검색은 받은 세션 안에서만 찾으므로 저절로 더 받지 않는다 — 그 사실을 적고 끝의 단추로 더 받는다.
+//   6) 바닥 — 「n개 중 50개」(남았을 때) 또는 「n개」, 보관 기간.
 //
 // 수평 너비 드래그 핸들(.panel-resize-handle)은 그대로 둔다. 프로젝트 ↔ 세션 상하 분할 핸들은 프로젝트 표가 없어져 뺐다.
 // 호출 흐름: SessionsLayout → <BrowseSidebar/> (.main-layout 의 왼쪽 칸 aside.left-panel)
 
-import { useMemo, useRef, useState, useCallback, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type ProjectLike, type SessionLike } from './Sidebar';
 import { SessionListRow } from './SessionListRow';
-import { SESSION_LIST_PAGE_SIZE, contextFetchIds, sessionCount, sessionListView, type SessionListSort } from './session-list-view';
+import { SESSION_LIST_PAGE_SIZE, contextFetchIds, sessionListView, type SessionListSort } from './session-list-view';
 import { Skeleton } from '../../components/Skeleton';
 import { LoadFailed } from '../../components/LoadFailed';
 import { SearchBox } from '../../components/SearchBox';
@@ -29,6 +30,7 @@ import { useFrictionBySession } from '../../lib/friction-api';
 import { usePanelResize } from './use-panel-resize';
 import { useSessionsContext, SESSIONS_CONTEXT_MAX_IDS } from './use-sessions-context';
 import { ReadingPlace } from '../../lib/reading-place';
+import type { MoreSessions } from './session-pages';
 import { useSessionsActivity } from './use-sessions-activity';
 import { SessionSkeletonRows } from './skeleton-rows';
 import { ShellIcon } from '../../app/shell/ShellIcon';
@@ -39,8 +41,8 @@ const SORT_CONTEXT_KEY = 'spyglass.sessions-sort-context';
 export interface BrowseSidebarProps {
   projects: readonly ProjectLike[];
   sessions: readonly SessionLike[];
-  /** 모든 세션 수(서버가 센 값) — sessions 는 500건까지만 온다. */
-  sessionsTotal?: number | null;
+  /** 아직 받지 않은 세션이 있으면 더 부르는 길. */
+  more?: MoreSessions | null;
   selectedProject: string | null;
   selectedSession: string | null;
   onSelectProject?: (project: string | null) => void;
@@ -56,7 +58,7 @@ export interface BrowseSidebarProps {
 export function BrowseSidebar({
   projects,
   sessions,
-  sessionsTotal,
+  more = null,
   selectedProject,
   selectedSession,
   onSelectProject,
@@ -86,7 +88,11 @@ export function BrowseSidebar({
     () => sessionListView(sessions, { project: selectedProject, search, sort: 'recent', limit: Number.MAX_SAFE_INTEGER, masked: pa.masked }, () => null).rows,
     [sessions, selectedProject, search, pa.masked],
   );
-  const ctxIds = useMemo(() => contextFetchIds(narrowedAll, recentView.rows, SESSIONS_CONTEXT_MAX_IDS), [narrowedAll, recentView.rows]);
+  // 최근 순이면 펼친 행의 값도 받는다. 컨텍스트 순에서는 받지 않는다 — 내려 읽는 동안 값이 더 와 차례가 바뀐다.
+  const ctxIds = useMemo(() => {
+    const first = contextFetchIds(narrowedAll, recentView.rows, SESSIONS_CONTEXT_MAX_IDS);
+    return sort === 'context' ? first : [...new Set([...first, ...recentView.rows.map((s) => s.id)])];
+  }, [narrowedAll, recentView.rows, sort]);
   const ctxById = useSessionsContext(ctxIds);
   // 2차: 컨텍스트 정렬이면 서버 값으로 다시 줄 세운다(D5). 값이 오기 전이나 받지 못했을 때는 최근 순 그대로라 세션을 열 수 있고,
   //   값은 한 응답에 모두 오므로 순서는 그때 한 번 바뀐다.
@@ -101,33 +107,50 @@ export function BrowseSidebar({
   const activityById = useSessionsActivity(view.rows.map((s) => s.id));
   const frictionById = useFrictionBySession(resyncs);
 
+  /** 다른 목록으로 바뀐다 — 내려 둔 자리에 머물면 새 목록의 끝이라 저절로 더 부른다. */
+  const fromTop = useCallback(() => {
+    setLimit(SESSION_LIST_PAGE_SIZE);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, []);
   const onSearch = useCallback((q: string) => {
     setSearch(q);
-    setLimit(SESSION_LIST_PAGE_SIZE);
-  }, []);
+    fromTop();
+  }, [fromTop]);
   const onProjectChange = useCallback(
     (v: string) => {
       onSelectProject?.(v || null);
-      setLimit(SESSION_LIST_PAGE_SIZE);
+      fromTop();
     },
-    [onSelectProject],
+    [onSelectProject, fromTop],
   );
   const selectSession = useCallback((id: string) => onSelectSession?.(id), [onSelectSession]);
 
   const showing = view.rows.length;
-  const total = sessionCount(
-    view.total,
-    search !== '',
-    selectedProject ? projects.find((p) => p.project_name === selectedProject)?.session_count : sessionsTotal,
-  );
+  const total = search ? view.total : Math.max(view.total, more?.total ?? 0);
   // 개수를 모를 때(첫 응답 전·불러오기 실패)는 머리·발 개수를 비운다 — 가짜 「0개」 를 보이지 않는다(H1 · F8 · D8).
   const firstLoad = Boolean(sessionsLoading) && view.total === 0;
   const countUnknown = firstLoad || (sessions.length === 0 && Boolean(sessionsLoadFailed));
   const rangeText = countUnknown
     ? null
+    : search && more
+      ? t('ui:sessions-list.found', { n: fmt(total), received: fmt(more.received) })
     : total > showing
-      ? t('ui:sessions-list.range', { from: showing ? 1 : 0, to: fmt(showing), total: fmt(total) })
+      ? t('ui:sessions-list.range', { shown: fmt(showing), total: fmt(total) })
       : t('ui:sessions-list.count-short', { count: total, n: fmt(total) });
+
+  const hidden = view.total > showing;
+  const showMore = hidden ? () => setLimit((n) => n + SESSION_LIST_PAGE_SIZE) : more?.load;
+  const nearEnd = useRef<(() => void) | null>(null);
+  nearEnd.current = hidden || (!search && more?.state === 'idle') ? showMore ?? null : null;
+  useEffect(() => {
+    const box = listRef.current!;
+    const look = (): void => {
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < box.clientHeight) nearEnd.current?.();
+    };
+    look(); // 더 그렸는데도 끝이 가까우면 이어서
+    box.addEventListener('scroll', look, { passive: true });
+    return () => box.removeEventListener('scroll', look);
+  }, [showing, view.total, more]);
 
   let body: ReactElement | ReactElement[];
   if (firstLoad) {
@@ -144,7 +167,7 @@ export function BrowseSidebar({
     body = (
       <tr>
         <td colSpan={3} className="table-empty">
-          {search ? t('ui:sessions-list.no-match') : t('ui:left-panel.no-data')}
+          {search && more ? t('ui:sessions-list.no-match-received', { received: fmt(more.received) }) : search ? t('ui:sessions-list.no-match') : t('ui:left-panel.no-data')}
         </td>
       </tr>
     );
@@ -235,9 +258,11 @@ export function BrowseSidebar({
           </thead>
           <tbody id="browserSessionsBody">{body}</tbody>
         </table>
-        {view.total > showing ? (
-          <button type="button" className="sessions-list-more" onClick={() => setLimit((n) => n + SESSION_LIST_PAGE_SIZE)}>
-            {t('ui:sessions-list.more')}
+        {!hidden && more?.state === 'failed' ? (
+          <LoadFailed onRetry={more.load ?? undefined} />
+        ) : showMore && !firstLoad ? (
+          <button type="button" className="sessions-list-more" disabled={!hidden && more?.state === 'loading'} onClick={showMore}>
+            {t(hidden ? 'ui:sessions-list.more' : more?.state === 'loading' ? 'ui:html.detail-loading' : 'ui:sessions-list.load-more')}
           </button>
         ) : null}
       </div>
