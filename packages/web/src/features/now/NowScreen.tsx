@@ -115,7 +115,7 @@ export function NowScreen(): ReactElement {
       setRows(was);
       setSelected(key);
     };
-    void putAway(kind, key).then((ok) => {
+    void putAway(kind, key, at).then((ok) => {
       if (!ok) { undo(); notify(t('ui:now.away-failed')); }
     });
     notify(t('ui:now.away-done'), () => { undo(); void bringBack(kind, key).then(refresh); });
@@ -133,7 +133,9 @@ export function NowScreen(): ReactElement {
       },
     },
   });
-  const nameOf = (x: { name: string | null; project: string }): string => (x.name ? privacy.input(x.name) : privacy.project(null, x.project));
+  // 가리면 이름이 모두 같은 글이 되어 줄을 가려낼 수 없다. 프로젝트 번호로 대신한다.
+  const nameOf = (x: { name: string | null; project: string; projectAliasNo: number | null }): string =>
+    (x.name && !privacy.masked ? x.name : privacy.project(x.projectAliasNo, x.project));
   const stateOf = (key: string): NowRow['state'] | undefined => rows.find((r) => r.item.key === key)?.state;
 
   const nextUp = rows.find((r) => r.state === 'live' && r.item.key !== current?.key)?.item.key ?? null;

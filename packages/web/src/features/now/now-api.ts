@@ -23,8 +23,9 @@ export const fetchLeft = async (signal: AbortSignal, onNote?: OnNote): Promise<N
 
 const sent = (path: string, init: RequestInit): Promise<boolean> => fetch(path, init).then((r) => r.ok, () => false);
 
-export const putAway = (kind: NowAwayKind, key: string): Promise<boolean> =>
-  sent('/api/now/away', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, key }) });
+/** at 은 화면이 본 줄의 것이다. 누르는 사이에 온 기록까지 치우지 않는다. */
+export const putAway = (kind: NowAwayKind, key: string, at: number): Promise<boolean> =>
+  sent('/api/now/away', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, key, at }) });
 
 export const bringBack = (kind: NowAwayKind, key: string): Promise<boolean> =>
   sent(`/api/now/away?${new URLSearchParams({ kind, key }).toString()}`, { method: 'DELETE' });

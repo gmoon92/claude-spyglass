@@ -22,7 +22,7 @@ import { blankOf } from '../use-now-feed';
 
 const NOW = Date.now();
 const MINUTE = 60_000;
-const place = (id: string, at = 6): Pick<NowWaiting, 'sessionId' | 'project' | 'at'> => ({ sessionId: id, project: 'shop', at: NOW - at * MINUTE });
+const place = (id: string, at = 6): Pick<NowWaiting, 'sessionId' | 'project' | 'projectAliasNo' | 'at'> => ({ sessionId: id, project: 'shop', projectAliasNo: 7, at: NOW - at * MINUTE });
 const waiting = (id: string, over: Partial<NowWaiting> = {}): NowWaiting => ({
   key: `permission:${id}`, ...place(id), name: `이름 ${id}`, kind: 'permission', turnId: 't1', folder: 'shop-web', ask: '옛 검색은 이제 필요 없어',
   tool: 'Bash', text: 'rm src/old-search.ts', cause: null, tries: [], questions: [], count: 1, ...over,
@@ -217,7 +217,7 @@ describe('화면', () => {
     expect(names()).toEqual(['이름 a', '이름 c']);
     expect(q('.pane-row[aria-current] b')!.textContent).toBe('이름 c');
     expect(q('[data-page="now"]')!.textContent).toContain('2');
-    expect(sent).toContain('POST /api/now/away {"kind":"permission","key":"permission:b"}');
+    expect(sent).toContain('POST /api/now/away {"kind":"permission","key":"permission:b","at":' + (NOW - 6 * MINUTE) + '}');
     await click('.pane-toast button');
     await settle();
     expect(names()).toEqual(['이름 a', '이름 b', '이름 c']);
@@ -274,6 +274,7 @@ describe('화면', () => {
     act(() => setPrivacyMask(true));
     await open([waiting('a'), pick('b'), stuck('c')], { finished: { rows: [finished('d')], more: 0, workers: 0 } });
     await click('.pane-fold');
+    expect(names()).toEqual(Array(4).fill('ui:privacy.project'));
     for (let i = 0; i < 4; i += 1) {
       await press(' ');
       expect(words().join(' ')).not.toMatch(/이름 |검색|old-search|문장을|가입|sales|ENOENT|report|shop|사진/);
