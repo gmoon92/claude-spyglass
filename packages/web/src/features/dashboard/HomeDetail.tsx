@@ -3,7 +3,7 @@
  *
  * 책임:
  *  - 「요청」 최근 30분(H16): 분 단위 막대 + 요청 수 · 도구 실행 P95 · 오류율. 숫자는 서버(/api/home/summary),
- *    막대는 이 화면을 연 뒤 SSE 로 들어온 라이브 행(예전 30분 타임라인과 같은 출처 — 분 단위 서버 조회가 없다).
+ *    막대는 이 화면을 연 뒤 SSE 로 들어온 라이브 행과 끊긴 동안의 요청(분 단위 서버 조회가 없다).
  *  - 「토큰」 오늘(H14·H15): 입력 · 출력 · 캐시 쓰기 · 캐시 읽기 · 합계 · 캐시 적중률. 원 토큰·캐시 적중률이 보이는
  *    곳은 여기와 접힘 요약 줄뿐(D3).
  *  - 「토큰 많이 쓴 요청」 기간 단추를 따른다(B1·H17 3건): 토큰 · 도구 · 세션 제목, 누르면 그 요청이 든 턴을 연다.
@@ -47,8 +47,8 @@ export interface HomeDetailProps {
   todayTokens: TodayTokens | null | undefined;
   todayCache: CacheStats | null | undefined;
   topRequests: TopRequest[] | null | undefined;
-  /** SSE 라이브 행 시각(ms). */
-  liveTimestamps: ReadonlyArray<number>;
+  /** 막대에 셀 요청 시각(ms). 끊긴 동안을 아직 메우지 않았으면 undefined(자리 표시). */
+  liveTimestamps: ReadonlyArray<number> | undefined;
   /** 기간 단추의 지금 기간 이름(토큰 많이 쓴 요청 머리). */
   periodLabel: string;
   /** 토큰 많이 쓴 요청을 센 시각. */
@@ -58,7 +58,7 @@ export interface HomeDetailProps {
   titlesLoading?: boolean;
   /** turnId 가 null 이면 세션만 연다. */
   onOpenRequest: (sessionId: string, turnId: string | null) => void;
-  /** 막대 기준 시각 — 테스트 고정용. */
+  /** 막대 기준 시각 — 보던 막대를 그대로 둘 때는 그것을 센 시각. */
   now?: number;
 }
 
@@ -83,7 +83,7 @@ export function HomeDetail({
   const { t } = useTranslation();
   const pa = usePrivacyAlias();
   const none = t('ui:empty-state.no-records');
-  const spark = sparkCounts(liveTimestamps, now);
+  const spark = sparkCounts(liveTimestamps ?? [], now);
   const sparkMax = Math.max(1, ...spark);
   const sparkTotal = spark.reduce((a, b) => a + b, 0);
 
@@ -117,11 +117,15 @@ export function HomeDetail({
     <div className="home-detail-cols" data-home-detail-body>
       <section className="home-detail-col" data-home-detail-col="requests">
         <h3>{t(`${K}.requests`)} <small>{t(`${K}.period-recent`)}<AsOf view={homeViews.recent()} /></small></h3>
-        <div className="home-spark" role="img" aria-label={t(`${K}.spark-aria`, { count: sparkTotal })} data-tip={t(`${K}.spark-tip`)}>
-          {spark.map((n, i) => (
-            <span key={i} className="home-spark-bar" style={{ height: `${Math.round((n / sparkMax) * 100)}%` }} />
-          ))}
-        </div>
+        {liveTimestamps === undefined ? (
+          <div className="home-spark" aria-busy="true"><Skeleton variant="block" style={{ height: '100%' }} /></div>
+        ) : (
+          <div className="home-spark" role="img" aria-label={t(`${K}.spark-aria`, { count: sparkTotal })} data-tip={t(`${K}.spark-tip`)}>
+            {spark.map((n, i) => (
+              <span key={i} className="home-spark-bar" style={{ height: `${Math.round((n / sparkMax) * 100)}%` }} />
+            ))}
+          </div>
+        )}
         <Kv rows={recentRows} />
       </section>
       <section className="home-detail-col" data-home-detail-col="tokens">

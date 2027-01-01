@@ -32,7 +32,7 @@ let top: unknown;
 let today: UsageToday | null | undefined;
 
 function Probe(): null {
-  home = useHomeData({ activeRange: null, resyncs: 0, liveKey: '' });
+  home = useHomeData({ activeRange: null, resyncs: 0, liveKey: '', detailOpen: false });
   top = useTopUsageSessions(null).data;
   today = useUsageToday(null);
   return null;

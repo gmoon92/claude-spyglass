@@ -192,4 +192,74 @@ describe('홈 — 시안 배치(4b-3)', () => {
     await settle();
     expect([...container.querySelectorAll<HTMLElement>('.home-spark-bar')].filter((b) => b.style.height === '0%')).toHaveLength(0);
   });
+
+  describe('30분 막대의 빈 구간은 「자세히」가 펼쳐져 있을 때만 읽는다', () => {
+    const resync = () => act(async () => { useSSEStore.getState().markResync(); });
+    const toggle = () => act(async () => { $('[data-home-detail-toggle]')!.click(); });
+    const bars = () => [...container.querySelectorAll<HTMLElement>('.home-spark-bar')].map((b) => b.style.height);
+    /** 이 조회의 답을 붙잡아 둔다 — 돌려준 함수를 부르면 답한다. */
+    function hold(): () => void {
+      const base = globalThis.fetch;
+      let release!: () => void;
+      const gate = new Promise<void>((r) => { release = r; });
+      globalThis.fetch = (async (u: RequestInfo | URL, init?: RequestInit) => {
+        const answer = await base(u, init);
+        if (String(u).startsWith('/api/requests?')) await gate;
+        return answer;
+      }) as typeof fetch;
+      return release;
+    }
+    beforeEach(() => {
+      useSSEStore.setState({ ...initialSSEState });
+      missed = [{ id: 'gone', session_id: 's', type: 'prompt', timestamp: Date.now() - 5 * 60_000 - 1_000 }];
+    });
+
+    it('접힌 채 다시 이으면 0번, 펼치면 1번, 접었다 펴도 그대로, 펼친 채 다시 이으면 1번 더', async () => {
+      localStorage.setItem('spyglass.home-detail-open', '0');
+      await mount();
+      await resync();
+      await resync();
+      await settle();
+      expect(count('/api/requests?')).toBe(0);
+      await toggle();
+      await settle();
+      expect(count('/api/requests?')).toBe(1);
+      expect(bars()[24]).toBe('100%');
+      await toggle();
+      await toggle();
+      await settle();
+      expect(count('/api/requests?')).toBe(1);
+      await resync();
+      await settle();
+      expect(count('/api/requests?')).toBe(2);
+    });
+
+    it('펼친 뒤 값이 올 때까지 0 막대 대신 자리 표시를 둔다', async () => {
+      localStorage.setItem('spyglass.home-detail-open', '0');
+      await mount();
+      await resync();
+      const release = hold();
+      await toggle();
+      await settle();
+      expect(bars()).toEqual([]);
+      expect($('.home-spark')!.getAttribute('aria-busy')).toBe('true');
+      await act(async () => release());
+      await settle();
+      expect(bars()[24]).toBe('100%');
+    });
+
+    it('펼친 채 다시 이으면 값이 올 때까지 보던 막대를 그대로 둔다', async () => {
+      useSSEStore.setState({ feed: [{ id: 'seen', session_id: 's', timestamp: Date.now() - 20 * 60_000 - 1_000 }] as never });
+      await mount();
+      const before = bars();
+      expect(before[9]).toBe('100%');
+      const release = hold();
+      await resync();
+      await settle();
+      expect(bars()).toEqual(before);
+      await act(async () => release());
+      await settle();
+      expect([bars()[9], bars()[24]]).toEqual(['100%', '100%']);
+    });
+  });
 });

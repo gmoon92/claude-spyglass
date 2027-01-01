@@ -9,12 +9,13 @@
  *    홈은 늘 모든 프로젝트(K2) — project 를 붙이지 않는다.
  *  - 다시 읽기: 기간이 바뀌면 기간 몫만, SSE 재연결(resyncs)이면 전부, 새 요청이 들어오면(liveKey) 간격을 두고 전부(lib/live-pace).
  *  - 30분 막대의 빈 구간: 끊긴 동안의 요청은 라이브로 오지 않으므로 다시 이을 때마다 최근 30분 요청을 한 번 받는다(missed).
+ *    수천 건일 수 있어 막대가 보일 때만(detailOpen) 읽는다.
  *  - 예전 useDashboardData(5.2 에서 걷어냄 — 기간 하나로 요약·캐시·도넛을 다 읽음)를 홈에서 쓰지 않는다 — 요약·캐시가 기간을 따라가
  *    머리의 「오늘」·「최근 30분」 과 어긋났다.
  *
  * 의존성: api/fetchers(fetchCacheStats), lib/reread-stale·live-pace, features/dashboard/metrics-fetchers(fetchModelUsage),
  *   app/compute-range(rangeToParams·rangeToMetricParams·buildModelUsageParams·rangeKey), stores/view-store(받은 값).
- * 호출 흐름: HomeLayout → useHomeData({ activeRange, resyncs, liveKey }) → ModelUsageBars · HomeDetail
+ * 호출 흐름: HomeLayout → useHomeData({ activeRange, resyncs, liveKey, detailOpen }) → ModelUsageBars · HomeDetail
  */
 import { useState } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
@@ -72,11 +73,12 @@ export interface HomeData {
   recent: RecentSummary | null | undefined;
   todayTokens: TodayTokens | null | undefined;
   todayCache: CacheStats | null | undefined;
-  /** 다시 이은 뒤 받은 최근 30분 요청 — 라이브 행과 겹칠 수 있어 id 로 합친다. */
-  missed: ReadonlyArray<{ id: string; timestamp: number }>;
+  /** 다시 이은 뒤 받은 최근 30분 요청 — 라이브 행과 겹칠 수 있어 id 로 합친다. 아직 받지 않았으면 undefined. */
+  missed: MissedRows | undefined;
 }
 
-const NONE: HomeData['missed'] = [];
+type MissedRows = ReadonlyArray<{ id: string; timestamp: number }>;
+const NONE: MissedRows = [];
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -156,6 +158,8 @@ export interface UseHomeDataOptions {
   resyncs: number;
   /** 새 요청 신호(피드 맨 앞 id). 빈 문자열이면 아직 없음. */
   liveKey: string;
+  /** 「자세히」가 펼쳐져 막대가 보이나. */
+  detailOpen: boolean;
 }
 
 /** 화면 저장소 열쇠 — 카드가 언제 센 값인지(components/AsOf) 읽을 때도 쓴다. */
@@ -167,7 +171,7 @@ export const homeViews = {
   todayCache: () => viewKey('today-cache', dayKey()),
 };
 
-export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOptions): HomeData {
+export function useHomeData({ activeRange, resyncs, liveKey, detailOpen }: UseHomeDataOptions): HomeData {
   // 받은 값은 화면 저장소에 둔다 — 홈을 다시 열면 지난 값이 바로 보이고 새 값이 오면 바뀐다.
   const [modelUsage, putModelUsage] = useKept<unknown[]>(homeViews.modelUsage(activeRange));
   const [topRequests, putTopRequests] = useKept<TopRequest[]>(homeViews.topRequests(activeRange));
@@ -204,15 +208,17 @@ export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOption
     // 날이 바뀌면(putToday… 가 바뀐다) 다시 읽는다.
   }, [begin, putRecent, putTodayTokens, putTodayCache, resyncs, tick]);
 
-  const [missed, setMissed] = useState(NONE);
+  // 몇 번째 이음까지 메웠나 — 접었다 펴거나 화면을 오가도 같은 이음을 다시 받지 않는다.
+  const [filled, setFilled] = useState({ resyncs: 0, rows: NONE });
   useScreenEffect(() => {
-    if (resyncs === 0) return undefined;
+    if (!detailOpen || filled.resyncs === resyncs) return undefined;
     const ctrl = new AbortController();
     void fetchRequestsResult({ limit: MISSED_LIMIT, range: { from: Date.now() - RECENT_MS } }, ctrl.signal).then(({ rows, failed }) => {
-      if (!failed && !ctrl.signal.aborted) setMissed(rows.map((r) => ({ id: String(r.id), timestamp: Number(r.timestamp) })));
+      if (ctrl.signal.aborted) return;
+      setFilled((prev) => ({ resyncs, rows: failed ? prev.rows : rows.map((r) => ({ id: String(r.id), timestamp: Number(r.timestamp) })) }));
     });
     return () => ctrl.abort();
-  }, [resyncs]);
+  }, [detailOpen, resyncs]);
 
-  return { modelUsage: modelUsage ?? [], modelUsageReady: modelUsage !== undefined, topRequests, recent, todayTokens, todayCache, missed };
+  return { modelUsage: modelUsage ?? [], modelUsageReady: modelUsage !== undefined, topRequests, recent, todayTokens, todayCache, missed: filled.resyncs === resyncs ? filled.rows : undefined };
 }

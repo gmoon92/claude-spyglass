@@ -75,12 +75,18 @@ export function HomeLayout(): ReactElement {
   const { sessionsLoading, sessionsFresh } = useSessionsSeed(activeRange, 'home');
   // 라이브 재조회 신호 — 피드 맨 앞 행 id. feed 스토어는 마운트 시 빈 배열이라 첫 SSE 요청부터 작동. 홈은 늘 모든 프로젝트(K2).
   const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
-  const home = useHomeData({ activeRange, resyncs: sseResyncs, liveKey: feedHeadId });
+  // 홈 '자세히'(5.0.0 홈 v4 H-5) — 요청(최근 30분)·토큰(오늘)·토큰 많이 쓴 요청은 2차 자리 아래로 접는다.
+  //   기본은 접힘, 펼친 상태는 기억한다. 세션 상세의 차트 접기(spyglass.chart-collapsed)와는 따로 둔다.
+  const [homeDetailOpen, setHomeDetailOpen] = usePersistentFlag('spyglass.home-detail-open', false);
+  const toggleDetail = useCallback(() => setHomeDetailOpen((v) => !v), [setHomeDetailOpen]);
+  const home = useHomeData({ activeRange, resyncs: sseResyncs, liveKey: feedHeadId, detailOpen: homeDetailOpen });
   // 「요청」 칸 막대 — SSE 라이브 행 시각(분 단위 서버 조회가 없다)과 끊긴 동안의 요청.
   const liveTimestamps = useMemo(
-    () => [...new Map([...home.missed, ...feed].map((r) => [String(r.id), Number(r.timestamp)])).values()].filter((n) => Number.isFinite(n)),
+    () => home.missed && [...new Map([...home.missed, ...feed].map((r) => [String(r.id), Number(r.timestamp)])).values()].filter((n) => Number.isFinite(n)),
     [feed, home.missed],
   );
+  // 끊긴 동안을 메우기 전에는 보던 막대를 그 시각 그대로 둔다 — 빈 구간이 일이 없던 것처럼 보이지 않게. 보던 것이 없으면 자리 표시.
+  const spark = useLastReady(homeDetailOpen && liveTimestamps !== undefined, { timestamps: liveTimestamps, now: Date.now() });
 
   // 시작하기(F07) — 서버가 받은 기록이 전혀 없을 때만 홈 대신 3단계. 상태는 진입·포커스 때만 다시 읽고(주기는 상단 줄 몫),
   //   첫 기록 도착은 SSE 로 세션·요청이 들어오는 순간 안다(liveCount). 보이다 사라지면 띠 '첫 기록이 들어왔습니다' 한 번.
@@ -118,10 +124,6 @@ export function HomeLayout(): ReactElement {
     [setTurnFocus, openSession],
   );
 
-  // 홈 '자세히'(5.0.0 홈 v4 H-5) — 요청(최근 30분)·토큰(오늘)·토큰 많이 쓴 요청은 2차 자리 아래로 접는다.
-  //   기본은 접힘, 펼친 상태는 기억한다. 세션 상세의 차트 접기(spyglass.chart-collapsed)와는 따로 둔다.
-  const [homeDetailOpen, setHomeDetailOpen] = usePersistentFlag('spyglass.home-detail-open', false);
-  const toggleDetail = useCallback(() => setHomeDetailOpen((v) => !v), [setHomeDetailOpen]);
   // 1차 자리 사용량 카드와 '자세히' 요약(원 토큰)이 같은 응답을 쓴다 — 한 번만 읽는다. 홈은 모든 프로젝트(K2).
   const usageToday = useUsageToday(null);
   // 비싼 세션은 기간 단추를 따른다(K3) — 오늘 고정 top_sessions 대신 기간 조회. SSE 재동기화 때 다시 읽는다.
@@ -214,7 +216,8 @@ export function HomeLayout(): ReactElement {
             todayTokens={home.todayTokens}
             todayCache={home.todayCache}
             topRequests={topRequests.rows}
-            liveTimestamps={liveTimestamps}
+            liveTimestamps={spark.timestamps}
+            now={spark.now}
             periodLabel={topRequests.periodLabel}
             topRequestsAsOf={<AsOf view={topRequests.view} />}
             sessions={titleSessions}
