@@ -9,7 +9,7 @@ import type { FoundOne } from '@spyglass/types';
 import { getActiveKey } from '../runtime/encryption';
 import { answerParts } from './answer-text';
 import { openText } from './find';
-import { decisionsOf, PREVIEW_MAX, type Payload } from './find-texts';
+import { decisionsOf, PREVIEW_MAX, type ToolBody } from './find-texts';
 
 interface Text { at: number; text: string; algo: string | null }
 interface Row extends Text { requestId: string; part: number; kind: string; sessionId: string }
@@ -51,5 +51,5 @@ function lastAnswer(db: Database, { sessionId, at }: Row, before: number): Text 
 function decisionOf(db: Database, { requestId, part }: Row): FoundOne['decision'] {
   const p = db.query('SELECT payload, payload_algo AS algo FROM request_payloads WHERE request_id = ?').get(requestId) as { payload: string; algo: string | null } | null;
   const text = p && openText(p.payload, p.algo, getActiveKey());
-  return (text && decisionsOf(JSON.parse(text) as Payload)[part]) || null;
+  return (text && decisionsOf(JSON.parse(text) as ToolBody)[part]) || null;
 }

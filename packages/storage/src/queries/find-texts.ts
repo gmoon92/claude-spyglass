@@ -28,7 +28,7 @@ interface SourceRow {
   id: string; at: number; session_id: string; turn_id: string | null; type: string; tool_name: string | null;
   tool_detail: string | null; preview: string | null; preview_algo: string | null;
 }
-export interface Payload { prompt?: unknown; tool_input?: ToolInput; tool_response?: { answers?: Answers } | null }
+export interface ToolBody { prompt?: unknown; tool_input?: ToolInput; tool_response?: { answers?: Answers } | null }
 interface ToolInput { questions?: Array<{ question?: unknown; options?: Array<{ label?: unknown }> }>; answers?: Answers; notebook_path?: unknown }
 type Answers = Record<string, unknown>;
 
@@ -52,7 +52,7 @@ function open(text: string | null, algo: string | null, key: Buffer | null): str
 type Decision = NonNullable<FoundOne['decision']>;
 
 /** 물음마다 고른 답과 고르지 않은 보기. 차례는 담은 행의 part 와 같다. 답을 모르면 chosen 이 null 이다. */
-export function decisionsOf(payload: Payload | null): Decision[] {
+export function decisionsOf(payload: ToolBody | null): Decision[] {
   const input = payload?.tool_input;
   const answers = payload?.tool_response?.answers ?? input?.answers ?? {};
   return (input?.questions ?? []).flatMap(({ question, options }): Decision[] => {
@@ -67,7 +67,7 @@ export function decisionsOf(payload: Payload | null): Decision[] {
 }
 
 /** 원본 한 행에서 찾을 글을 뽑는다. */
-function textsOf(row: SourceRow, readPayload: () => { value: Payload | null; sealed: boolean }, key: Buffer | null): Found {
+function textsOf(row: SourceRow, readPayload: () => { value: ToolBody | null; sealed: boolean }, key: Buffer | null): Found {
   if (row.type === 'tool_call') {
     if (row.tool_name === 'AskUserQuestion') {
       const { value, sealed } = readPayload();
@@ -106,7 +106,7 @@ function putFindTexts(db: Database, ids: string[]): void {
     try {
       found = textsOf(row, () => {
         const p = payload.get(id) as { payload: string; payload_algo: string | null } | null;
-        return { value: p && JSON.parse(open(p.payload, p.payload_algo, key) ?? 'null') as Payload | null, sealed: mustSeal(p?.payload_algo ?? null) };
+        return { value: p && JSON.parse(open(p.payload, p.payload_algo, key) ?? 'null') as ToolBody | null, sealed: mustSeal(p?.payload_algo ?? null) };
       }, key);
     } catch (err) {
       // 이 행 때문에 뒤의 행이 막히지 않게 건너뛴다. 열쇠가 없어서면 앞서 담은 글을 두고 표시를 남긴다.
