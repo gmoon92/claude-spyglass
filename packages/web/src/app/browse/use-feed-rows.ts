@@ -28,13 +28,12 @@ const EMPTY_ROWS: RequestRowData[] = [];
  * 라이브와 시드를 합쳐 최근 것부터. 끊긴 동안의 행은 시드에만 있어, 라이브 뒤에 붙이기만 하면 더 새 행이 옛 행 아래에 놓인다.
  * 같은 시각이면 서버가 준 순서이고 아직 시드에 없는 행이 그 앞이다 — 시드의 행이 라이브로 바뀌어도 자리가 바뀌지 않는다.
  */
-function mergeNewestFirst(feed: readonly FeedRowLike[], seed: readonly FeedRowLike[], feedBeforeSeed: readonly unknown[]): FeedRowLike[] {
+function mergeNewestFirst(feed: readonly FeedRowLike[], seed: readonly FeedRowLike[], feedBeforeSeed: WeakSet<object>): FeedRowLike[] {
   const place = new Map(seed.map((r, i) => [r.id, i]));
   // 연결이 끊긴 사이 채워진 모델·토큰은 시드에만 있다. 갱신된 라이브 행은 새 객체라 읽기 전의 것과 구별된다.
-  const before = new Set(feedBeforeSeed);
   // 시드가 상한까지 찼으면 그보다 옛 라이브 행과의 사이가 비었을 수 있어, 이어진 구간만 남긴다.
   const seedEnd = seed.length >= FEED_SEED_LIMIT ? Number(seed[seed.length - 1].timestamp) : -Infinity;
-  const live = feed.filter((r) => !(Number(r.timestamp) < seedEnd) && !(place.has(r.id) && before.has(r)));
+  const live = feed.filter((r) => !(Number(r.timestamp) < seedEnd) && !(place.has(r.id) && feedBeforeSeed.has(r)));
   const liveIds = new Set(live.map((r) => r.id));
   const at = (r: FeedRowLike): number => place.get(r.id) ?? -1;
   return [...live, ...seed.filter((r) => !liveIds.has(r.id))]
@@ -46,7 +45,7 @@ export interface FeedRowsArgs {
   feed: ReadonlyArray<{ id?: unknown }>;
   seedRequests: RequestRowData[];
   /** 시드를 읽기 시작할 때 이미 있던 라이브 행(use-feed-seed). */
-  feedBeforeSeed: readonly unknown[];
+  feedBeforeSeed: WeakSet<object>;
   /** 시드를 받은 프로젝트 필터 — 지금 필터와 다르면 시드를 쓰지 않는다. */
   seedProject: string | null;
   projectFilter: string | null;

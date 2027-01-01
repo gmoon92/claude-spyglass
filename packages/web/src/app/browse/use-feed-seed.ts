@@ -36,7 +36,7 @@ export interface FeedSeed {
   /** 피드 시드 — 초기 /api/requests. 읽기 시작한 뒤에 온 SSE 행이 우선(id-dedup 병합). */
   seedRequests: RequestRowData[];
   /** 시드를 읽기 시작할 때 이미 있던 라이브 행 — 같은 id 면 나중에 읽은 시드가 더 새 값이다. */
-  feedBeforeSeed: readonly unknown[];
+  feedBeforeSeed: WeakSet<object>;
   /** 시드가 어느 필터로 받은 것인지 — 프로젝트를 바꾼 직후 이전 프로젝트 시드가 섞여 보이지 않게. */
   seedProject: string | null;
   feedLoadFailed: boolean;
@@ -46,9 +46,10 @@ export interface FeedSeed {
 
 interface Seed {
   rows: RequestRowData[];
-  feedBefore: readonly unknown[];
+  /** 목록에서 밀려난 라이브 행을 붙들지 않게 WeakSet — 시드는 화면을 떠나도 남는다. */
+  feedBefore: WeakSet<object>;
 }
-const NO_SEED: Seed = { rows: [], feedBefore: [] };
+const NO_SEED: Seed = { rows: [], feedBefore: new WeakSet() };
 
 export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }: FeedSeedArgs): FeedSeed {
   const view = viewKey('feed', rangeKey(activeRange), projectFilter);
@@ -64,7 +65,7 @@ export function useFeedSeed({ activeRange, sseResyncs, projectFilter, enabled }:
     if (!enabled) return;
     let here = true;
     void latestRead('feed', `${view}#${sseResyncs}`, (signal) => {
-      const feedBefore = useSSEStore.getState().feed;
+      const feedBefore = new WeakSet<object>(useSSEStore.getState().feed);
       return fetchRequestsResult({ limit: FEED_SEED_LIMIT, range: rangeToParams(activeRange), project: projectFilter }, signal)
         .then((r): Seed | null => (r.failed ? null : { rows: r.rows, feedBefore }));
     }).then((next) => {

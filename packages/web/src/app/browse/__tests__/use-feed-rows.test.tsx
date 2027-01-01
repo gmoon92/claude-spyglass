@@ -12,7 +12,7 @@ function run(args: Partial<FeedRowsArgs>): FeedRows {
   let out: FeedRows = { feedTimestamps: [], filteredFeedRows: [] };
   function Probe(): null {
     out = useFeedRows({
-      feed: [], seedRequests: [], feedBeforeSeed: [], seedProject: null, projectFilter: null, sidebarSessions: [],
+      feed: [], seedRequests: [], feedBeforeSeed: new WeakSet(), seedProject: null, projectFilter: null, sidebarSessions: [],
       feedFilter: 'all', searchQuery: '', ...args,
     });
     return null;
@@ -86,18 +86,18 @@ describe('useFeedRows', () => {
       const early = live([{ id: 't', type: 'tool_call', timestamp: 10, model: null }]);
       const filled = seed([{ id: 't', type: 'tool_call', timestamp: 10, model: 'opus' }]);
       const models = (r: FeedRows) => r.filteredFeedRows.map((x) => x.model);
-      expect(models(run({ feed: early, feedBeforeSeed: early, seedRequests: filled }))).toEqual(['opus']);
+      expect(models(run({ feed: early, feedBeforeSeed: new WeakSet(early), seedRequests: filled }))).toEqual(['opus']);
       const later = live([{ id: 't', type: 'tool_call', timestamp: 10, model: 'sonnet' }]);
-      expect(models(run({ feed: later, feedBeforeSeed: early, seedRequests: filled }))).toEqual(['sonnet']);
+      expect(models(run({ feed: later, feedBeforeSeed: new WeakSet(early), seedRequests: filled }))).toEqual(['sonnet']);
     });
 
     it('시드가 상한까지 찼으면 시드보다 옛 라이브 행은 버린다 — 그 사이가 빠졌을 수 있다', () => {
       const old = live([{ id: 'old', type: 'prompt', timestamp: 1 }]);
       const rows = Array.from({ length: FEED_SEED_LIMIT }, (_, i) => ({ id: `s${i}`, type: 'prompt', timestamp: 1000 - i }));
-      const full = ids(run({ feed: old, seedRequests: seed(rows) }));
+      const full = ids(run({ feed: old, feedBeforeSeed: new WeakSet(old), seedRequests: seed(rows) }));
       expect(full).toHaveLength(FEED_SEED_LIMIT);
       expect(full).not.toContain('old');
-      expect(ids(run({ feed: old, seedRequests: seed(rows.slice(1)) })).at(-1)).toBe('old');
+      expect(ids(run({ feed: old, feedBeforeSeed: new WeakSet(old), seedRequests: seed(rows.slice(1)) })).at(-1)).toBe('old');
     });
   });
 });
