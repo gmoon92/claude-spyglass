@@ -214,8 +214,8 @@ export function useHomeData({ activeRange, resyncs, liveKey, detailOpen }: UseHo
     if (!detailOpen || filled.resyncs === resyncs) return undefined;
     const ctrl = new AbortController();
     void fetchRequestsResult({ limit: MISSED_LIMIT, range: { from: Date.now() - RECENT_MS } }, ctrl.signal).then(({ rows, failed }) => {
-      if (ctrl.signal.aborted) return;
-      setFilled((prev) => ({ resyncs, rows: failed ? prev.rows : rows.map((r) => ({ id: String(r.id), timestamp: Number(r.timestamp) })) }));
+      if (failed || ctrl.signal.aborted) return; // 실패는 적지 않는다 — 다시 펴거나 이을 때 읽는다
+      setFilled({ resyncs, rows: rows.map((r) => ({ id: String(r.id), timestamp: Number(r.timestamp) })) });
     });
     return () => ctrl.abort();
   }, [detailOpen, resyncs]);

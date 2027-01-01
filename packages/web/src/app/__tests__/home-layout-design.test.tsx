@@ -248,6 +248,27 @@ describe('홈 — 시안 배치(4b-3)', () => {
       expect(bars()[24]).toBe('100%');
     });
 
+    it('조회가 실패하면 0 막대를 보이지 않고, 다시 펴면 다시 읽는다', async () => {
+      localStorage.setItem('spyglass.home-detail-open', '0');
+      await mount();
+      await resync();
+      const base = globalThis.fetch;
+      globalThis.fetch = (async (u: RequestInfo | URL, init?: RequestInit) => {
+        const answer = await base(u, init);
+        return String(u).startsWith('/api/requests?') ? new Response('x', { status: 500 }) : answer;
+      }) as typeof fetch;
+      await toggle();
+      await settle();
+      expect(count('/api/requests?')).toBe(1);
+      expect(bars()).toEqual([]);
+      globalThis.fetch = base;
+      await toggle();
+      await toggle();
+      await settle();
+      expect(count('/api/requests?')).toBe(2);
+      expect(bars()[24]).toBe('100%');
+    });
+
     it('펼친 채 다시 이으면 값이 올 때까지 보던 막대를 그대로 둔다', async () => {
       useSSEStore.setState({ feed: [{ id: 'seen', session_id: 's', timestamp: Date.now() - 20 * 60_000 - 1_000 }] as never });
       await mount();
