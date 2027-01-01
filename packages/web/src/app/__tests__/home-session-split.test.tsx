@@ -64,6 +64,8 @@ function stubFetch(): void {
     else if (pathname === '/api/sessions/active') data = [SESSIONS[0]];
     else if (pathname === '/api/requests') data = project === 'beta' ? [req('rb', 'b1')] : [req('ra', 'a1'), req('rb', 'b1')];
     else if (pathname === '/api/stats/cache') data = { hitRate: 0.5, cacheReadTokens: 1, cacheCreationTokens: 1, savingsTokens: 1, savingsRate: 0.5 };
+    else if (pathname === '/api/usage/top-sessions') data = [{ session_id: 'a1', weight: 10, tokens: 20, project_name: 'alpha' }];
+    else if (pathname === '/api/requests/top') data = [{ id: 'r1', session_id: 'a1', turn_id: 'a1-T1', tokens_total: 20, tool_name: 'Write', type: 'tool_call' }];
     else if (pathname === '/api/friction') data = { totals: {}, repeated_failures: [], top_failing_tools: [], by_session: [] };
     else if (pathname === '/api/usage/today') data = {
       weight: 1200, tokens: 2000, typical_weight: null, ratio: null, days_of_history: 3, as_of: NOW, day_start: NOW - 3_600_000,
@@ -218,5 +220,41 @@ describe('홈은 늘 모든 프로젝트(K2·D11) — 프로젝트 선택은 세
     }
     expect(urls.filter((u) => new URL(u, 'http://x').pathname === '/api/metrics/model-usage').every((u) => !u.includes('project='))).toBe(true);
     expect(container.querySelector('.chart-scope')).toBeNull();
+  });
+});
+
+describe('턴을 골라 연 상세는 그 턴이 보이는 흐름 탭이다 — 마지막에 본 탭이 요청·원본이어도', () => {
+  beforeEach(() => localStorage.setItem('spyglass.home-detail-open', '1'));
+  afterEach(() => {
+    localStorage.removeItem('spyglass.home-detail-open');
+    useAppStore.setState({ detailTab: 'log' });
+  });
+  const flowShown = () => [!!container.querySelector('#detailTurnView'), !!container.querySelector('#detailRequestsView, #detailLlmInputView')];
+
+  it.each(['requests', 'llm'])('마지막 탭 %s — 홈의 토큰 많이 쓴 요청·비싼 세션', async (tab) => {
+    for (const row of ['[data-top-request="r1"]', '[data-home-expensive] .usage-top-row']) {
+      act(() => useAppStore.setState({ detailTab: tab }));
+      await mount('/');
+      const target = container.querySelector<HTMLElement>(row)!;
+      await act(async () => { (target.matches('button') ? target : target.querySelector('button') ?? target).click(); });
+      await flush();
+      expect(where).toBe('/sessions/a1');
+      expect([row, ...flowShown()]).toEqual([row, true, false]);
+      act(() => root.unmount());
+      root = createRoot(container);
+      useAppStore.setState({ selectedSession: null, rightView: 'default', turnFocus: null });
+    }
+  });
+
+  it('근거 턴 주소(?turn=)로 열 때도 같다', async () => {
+    useAppStore.setState({ detailTab: 'requests' });
+    await mount('/sessions/a1?turn=a1-T1');
+    expect(flowShown()).toEqual([true, false]);
+  });
+
+  it('턴을 고르지 않고 열면 마지막에 본 탭 그대로다', async () => {
+    useAppStore.setState({ detailTab: 'requests' });
+    await mount('/sessions/a1');
+    expect(flowShown()).toEqual([false, true]);
   });
 });

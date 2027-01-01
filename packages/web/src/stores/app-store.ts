@@ -242,7 +242,8 @@ export const useAppStore = create<AppStoreState>()(persist((set) => ({
 
   // ── 기존 라우팅 상태 (state.js:66-82) ──
   setRightView: (v) => set({ rightView: v }),
-  setTurnFocus: (f) => set({ turnFocus: f }),
+  // 고른 턴은 흐름 탭에만 보인다 — 마지막에 본 탭이 요청·원본이면 골라도 안 보인다.
+  setTurnFocus: (f) => set(f ? { turnFocus: f, detailTab: 'log' } : { turnFocus: null }),
   setDetailTab: (t) => set({ detailTab: t }),
   setSelectedProject: (p) => set({ selectedProject: p }),
   setSelectedSession: (s) => set({ selectedSession: s }),
