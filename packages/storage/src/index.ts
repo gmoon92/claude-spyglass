@@ -291,6 +291,7 @@ export {
 export { getSessionCompactions, type SessionCompaction } from './queries/compaction';
 
 // 지침 문서 주입 현황 (GET /api/instructions/footprint) — system_reminder 블록 파싱 + InstructionsLoaded 집계, 새 테이블 없음
+export { getRulesAtStart, type RuleAtStart } from './queries/rules-at-start';
 export {
   getInstructionFootprint,
   parseInstructionBlocks,

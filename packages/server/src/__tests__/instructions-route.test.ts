@@ -100,6 +100,21 @@ describe('GET /api/instructions/footprint', () => {
     expect(b.data.window.from).not.toBeNull();
   });
 
+  it('at-start 는 대화를 열 때 실린 규칙을 최근 30일만 준다', async () => {
+    const load = (session: string, at: number): void => {
+      createEvent(db.instance, {
+        event_id: `at-start-${session}`, event_type: 'InstructionsLoaded', session_id: session, timestamp: at,
+        payload: JSON.stringify({ file_path: '/at-start/CLAUDE.md', load_reason: 'session_start' }),
+      });
+    };
+    const now = Date.now();
+    load('recent', now - 60_000);
+    load('old', now - 31 * 24 * 60 * 60_000);
+    const res = await apiRouter(new Request('http://x/api/instructions/at-start'), db.instance);
+    const { data } = (await res!.json()) as { data: Array<{ path: string; sessions: number; since: number }> };
+    expect(data.filter((r) => r.path === '/at-start/CLAUDE.md')).toEqual([{ path: '/at-start/CLAUDE.md', sessions: 1, since: now - 60_000 }]);
+  });
+
   it('POST 는 처리하지 않는다', async () => {
     const res = await apiRouter(new Request('http://x/api/instructions/footprint', { method: 'POST' }), db.instance);
     expect(res.status).toBe(404);
