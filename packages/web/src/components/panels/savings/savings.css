@@ -1,0 +1,51 @@
+/* savings.css — 줄일 수 있는 사용량: 패널의 작은 모습과 본문에 크게 연 판. 값은 themes/base.css 와 테마의 것만 쓴다. 시안 design/app/scene-dev.css */
+:is(.savings, .savings-board) [data-cause=reread] { --cause: var(--t2); }
+:is(.savings, .savings-board) [data-cause=output] { --cause: var(--t4); }
+:is(.savings, .savings-board) [data-cause=cache] { --cause: var(--t5); }
+
+/* 찾은 것이 없으면 서지 않는다. 홀로 켜져 있으면 빈자리가 남으므로 그대로 두고 말한다 */
+.panel:has(> .savings-none):not(:only-child) { display: none; }
+.panel .savings > p { margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.savings > p b { display: inline-block; margin-inline-end: var(--space-1); color: var(--ink); font-size: var(--text-title); font-weight: var(--w-big); letter-spacing: -.03em; }
+.savings-split { display: flex; gap: 2px; height: 12px; margin-bottom: var(--space-3); overflow: hidden; border-radius: var(--radius-bar); }
+.savings-split i { flex: 0 0 0; min-width: 0; background: var(--cause, var(--weave-0)); }
+.savings-split [data-cause] { min-width: var(--bar-min); }
+.savings-row { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--ctl-h); padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: var(--text-small); text-align: start; }
+.savings-row i, .savings-cause h2 i, .savings-key i { flex: none; width: 10px; height: 10px; border-radius: var(--radius-bar); background: var(--cause); }
+.savings-row span { flex: 1; min-width: 0; }
+.savings-row b { font-weight: var(--w-mid); font-variant-numeric: tabular-nums; }
+.savings-row:hover span { text-decoration: underline; text-underline-offset: 3px; }
+
+/* 크게 연 판. 대화 목록과 본문의 자리를 함께 덮는다 */
+.savings-board { container-type: inline-size; grid-column: 1 / -1; min-width: 0; padding: var(--space-5) var(--space-6) var(--space-6); overflow: hidden auto; scrollbar-width: thin; }
+.savings-board > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }
+.savings-board > header > div:first-child { min-width: 0; }
+.savings-board[data-days] { --when: 128px; }
+.savings-acts { display: flex; flex: none; gap: var(--space-2); }
+.savings-graph { margin-bottom: var(--space-5); }
+.savings-turns { display: flex; align-items: flex-end; gap: 2px; height: 176px; border-bottom: 1px solid var(--line); }
+.talks .savings-turns button { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 1px; min-width: 0; height: 100%; }
+.savings-turns i { flex: none; min-height: var(--bar-min); background: var(--cause, var(--weave-1)); }
+.talks .savings-turns button:hover { background: var(--hover); }
+.savings-graph > p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); margin-top: var(--space-1); }
+.savings-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.savings-key > span { display: inline-flex; align-items: center; gap: var(--space-1); }
+
+.savings-cause { padding: var(--space-4) 0; border-top: 1px solid var(--line); }
+.savings-cause > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-1); }
+.savings-cause h2 { display: flex; align-items: center; gap: var(--space-2); }
+.savings-cause > header > b { flex: none; font-size: var(--text-head); font-weight: var(--w-mid); }
+.savings-cause ul { margin: var(--space-2) calc(-1 * var(--space-2)) 0; padding: 0; list-style: none; }
+.talks .savings-item { display: grid; grid-template-columns: var(--when, 64px) minmax(0, 1fr) 96px; gap: var(--space-4); align-items: baseline; box-sizing: border-box; width: 100%; min-height: var(--ctl-h); padding: var(--space-2); border-radius: var(--radius-ctl); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.talks button.savings-item:hover { background: var(--hover); }
+.talks .savings-item code { display: -webkit-box; max-width: none; margin: 0; padding: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; background: none; box-shadow: none; font: var(--w) var(--text-small)/1.5 var(--mono); white-space: pre-line; overflow-wrap: anywhere; }
+.savings-item small { display: block; color: var(--sub); }
+.savings-item b { font-weight: var(--w-mid); text-align: end; }
+.savings-how { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-card); background: var(--weave-0); font-size: var(--text-small); }
+.savings-how > span:first-child { text-wrap: pretty; user-select: text; }
+.savings-how > span + span { flex: none; }
+@container (max-width: 640px) {
+  .talks .savings-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .talks .savings-item > :first-child { grid-column: 1 / -1; }
+  .savings-how { flex-wrap: wrap; }
+}

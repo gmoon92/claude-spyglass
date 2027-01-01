@@ -22,6 +22,7 @@ import { copyTarget } from '../../lib/copy-target';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import type { HookPreviewData, ProxyPreviewData } from './types';
 import { useReturnFocus } from '../../lib/use-return-focus';
+import { useTheme } from '../../themes/theme-store';
 
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -98,7 +99,7 @@ function HookBlock({ t, data }: { t: T; data: HookPreviewData }): ReactElement {
   return (
     <div className="fix-block" data-hook-section>
       <p className="fix-sentence">
-        <b>{data.noop ? <span data-preview-noop>{t(`${P}.noop`)}</span> : t(summary.sentenceKey, { n: summary.n, m: summary.m })}</b>
+        <b>{data.noop ? <span data-preview-noop>{t(`${P}.noop`)}</span> : t(summary.sentenceKey, { n: summary.n, m: summary.m, count: summary.n || summary.m })}</b>
       </p>
       {data.unreadable && <p className="fix-warn" data-preview-unreadable><ShellIcon name="warn" />{t(`${P}.unreadable`)}</p>}
       {data.diff.spyglassDir !== 'unchanged' && (
@@ -108,7 +109,7 @@ function HookBlock({ t, data }: { t: T; data: HookPreviewData }): ReactElement {
         <div className="fix-warn" data-preview-foreign>
           <ShellIcon name="warn" />
           <div>
-            {t(`${P}.foreign`, { n: foreign.length })}
+            {t(`${P}.foreign`, { n: foreign.length, count: foreign.length })}
             <ul>{foreign.map((line) => <li key={line}><code>{line}</code></li>)}</ul>
           </div>
         </div>
@@ -142,7 +143,7 @@ function HookFolds({ t, data, masked }: { t: T; data: HookPreviewData; masked: b
   return (
     <>
       <details className="fold">
-        <summary><ShellIcon name="chevron-right" />{t(`${F}.hook-list`, { n: changed.length })}</summary>
+        <summary><ShellIcon name="chevron-right" />{t(`${F}.hook-list`, { n: changed.length, count: changed.length })}</summary>
         <ul className="fix-events">
           {changed.map((c) => (
             <li key={c.event} data-change={c.event} data-kind={c.kind}>
@@ -166,7 +167,7 @@ function ProxyFolds({ t, data, masked }: { t: T; data: ProxyPreviewData; masked:
   return (
     <>
       <details className="fold">
-        <summary><ShellIcon name="chevron-right" />{t(`${F}.proxy-list`, { n: data.added.length })}</summary>
+        <summary><ShellIcon name="chevron-right" />{t(`${F}.proxy-list`, { n: data.added.length, count: data.added.length })}</summary>
         <pre className="fix-lines">{data.added.join('\n')}</pre>
       </details>
       <details className="fold hook-preview-diff">
@@ -203,6 +204,7 @@ export function InstallPreviewPanel({ t, hook, proxy, place, busy, error = null,
   const blocked = hook?.unreadable === true;
   const [masked] = usePrivacyMask();
   const titleId = useId();
+  const { attributes } = useTheme();
   const cancelRef = useRef<HTMLButtonElement>(null);
   // 닫히면(Esc·[취소]·바깥 누르기·적용 끝) 초점을 연 [고치기] 단추로(5.0.0 #4 — 예전엔 상단 줄로 빠졌다).
   useReturnFocus();
@@ -235,7 +237,7 @@ export function InstallPreviewPanel({ t, hook, proxy, place, busy, error = null,
 
   return (
     <div className="fix-overlay" data-fix-overlay onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
-      <div className="fix-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-install-preview>
+      <div className="fix-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-install-preview {...attributes}>
         <h2 id={titleId}>{t(titleKey)}</h2>
         {loading && <p className="fix-note">{t('ui:settings-view.loading')}</p>}
         {hook && <HookBlock t={t} data={hook} />}

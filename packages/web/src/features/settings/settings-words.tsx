@@ -4,18 +4,24 @@
  * 아직 읽지 못한 값은 말하지 않는다. 상세가 null 이면 읽는 중이다.
  * 호출 흐름: SettingsScreen → settingsWords(…)(줄) → PaneScreen 의 items · detail.
  */
+import type { ReactNode } from 'react';
+import { keyRows } from '../../app/keys';
+import { Icon } from '../../components/kit/Icon';
 import type { PaneAction, PaneDetail, PaneLink } from '../../components/pane/PaneScreen';
 import { PaneRows } from '../../components/pane/PaneRows';
 import { LANG_LABELS } from '../../components/LangSwitcher';
-import { SUPPORTED_LANGS } from '../../lib/i18n';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
 import { findStatusItem, type StatusPayload } from '../../lib/status-api';
+import type { Summon } from '../../lib/summon';
+import { THEME_NAME_KEYS } from '../../themes/ThemePicker';
 import { alertText, KIND_KEYS, type AlertKind } from '../alerts/alert-text';
 import type { FixResult } from './fix-actions';
 import { UNDO_BUTTON_KEYS } from './InstallPreviewPanel';
+import { LookSheet } from './LookSheet';
 import type { DiagnosticBundle } from './install-sources';
 import { problemsOf, type SettingsRowId } from './settings-rows';
-import type { SheetAction, SheetLine } from './sheet-logic';
+import { conditionalLines, diagnosticLines, type SheetAction, type SheetLine } from './sheet-logic';
+import { storageRows, type StorageRow } from './storage-logic';
 import type { AlertList } from './use-alerts';
 import type { Cleanup } from './use-cleanup';
 import type { Asking, Install } from './use-install';
@@ -23,6 +29,8 @@ import type { Asking, Install } from './use-install';
 export interface SettingsWordsInput {
   t: (key: string, vars?: Record<string, unknown>) => string;
   lang: string;
+  /** 고른 테마. 고를 것이 하나뿐이거나 읽기 전이면 null. */
+  theme: string | null;
   privacy: PrivacyAlias;
   /** 「3분 전」. */
   ago: (at: number) => string;
@@ -31,15 +39,25 @@ export interface SettingsWordsInput {
   size: (bytes: number) => string;
   /** 읽기 전이면 undefined, 읽지 못했으면 null. */
   status: StatusPayload | null | undefined;
+  /** 다시 읽지 못해 지난 값을 보이고 있으면 그 값을 읽은 때. 지금 값이면 null. */
+  old: { status: number | null; storage: number | null };
   bundle: DiagnosticBundle | null;
   install: Pick<Install, 'busy' | 'result' | 'asking' | 'undo' | 'retired'>;
-  cleanup: Pick<Cleanup, 'storage' | 'job' | 'done'>;
+  cleanup: Pick<Cleanup, 'storage' | 'failed' | 'job' | 'done'>;
   alerts: AlertList | null | undefined;
+  /** 어디서든 작은 창을 부르는 단축키. 앱 밖이면 null. */
+  summon: Summon | null;
+  /** 데스크톱 앱 안인가. */
+  app: boolean;
+  /** 「개발자 패널」이 켜져 있나. */
+  dev: boolean;
   /** 복사할 글. 아직 다 읽지 못했으면 null. */
   share: string | null;
   copied: boolean;
   act: {
     recheck: () => void;
+    retryStatus: () => void;
+    retryStorage: () => void;
     fix: (action: SheetAction) => void;
     reinstall: () => void;
     update: () => void;
@@ -53,11 +71,12 @@ export interface SettingsWordsInput {
     retryAlerts: () => void;
     open: (path: string) => void;
     mask: (on: boolean) => void;
+    dev: (on: boolean) => void;
     terms: () => void;
     copy: (text: string) => void;
   };
 }
-export interface SettingsWords { name: string; why: string; detail: PaneDetail | null }
+export interface SettingsWords { name: string; why: string; mark?: ReactNode; detail: PaneDetail | null }
 
 const V = 'ui:settings-pane';
 const S = 'ui:settings-view.sheet';
@@ -85,27 +104,28 @@ const FOUND: Record<string, readonly [string, string]> = {
   'graph.stopped': [`${V}.link.graph-stopped`, `${V}.link.todo-graph-restart`],
 };
 
-/** 단축키 표. 키를 듣는 곳은 app/use-keyboard-shortcuts 다. */
-export const KEY_ROWS = [
-  { key: '↑ ↓', name: `${V}.keys.move` },
-  { key: 'Enter', name: `${V}.keys.press` },
-  { key: 'Esc', name: `${V}.keys.back` },
-  { key: '⌘K', name: `${V}.keys.find` },
-] as const;
+/** 하나일 때의 글은 count 로만 골라진다. 서버는 그 수를 bypassedSessions 로 준다. */
+const counted = (vars: SheetLine['messageVars']): SheetLine['messageVars'] => (typeof vars?.bypassedSessions === 'number' ? { ...vars, count: vars.bypassedSessions } : vars);
 
 export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) => SettingsWords {
-  const { t, lang, privacy, ago, clock, size, status, bundle, install, cleanup, alerts, share, copied, act } = input;
+  const { t, lang, theme, privacy, ago, clock, size, status, old, bundle, install, cleanup, alerts, summon, app, dev, share, copied, act } = input;
+  const terms: PaneLink = { label: t(`${V}.keys.terms`), run: act.terms };
   const recheck: PaneLink = { label: t(`${S}.action.recheck`), run: act.recheck };
   const down = { head: t(`${V}.down`), action: recheck };
   const working: PaneAction = { label: t(`${S}.action.working`), run: () => undefined, disabled: true };
   const told = ({ key, vars, noteKey }: FixResult): string => [t(key, vars), noteKey ? t(noteKey) : ''].filter(Boolean).join(' ');
 
+  /** 지난 값을 보일 때, 언제 값인지와 다시 읽는 단추. */
+  const stale = (at: number | null, run: () => void): Pick<PaneDetail, 'note' | 'links'> | null =>
+    (at === null ? null : { note: t(`${V}.stale`, { when: ago(at) }), links: [{ label: t(`${V}.retry`), run }] });
+
   const problem = (line: SheetLine): { head: string; todo?: string; action: PaneAction } => {
     const reason = line.messageKey.split('.').at(-1) ?? '';
     const words = FOUND[`${line.id}.${reason}`];
-    const { action } = line;
+    const { action, messageVars } = line;
+    const vars = counted(messageVars);
     return {
-      head: words ? t(words[0], line.messageVars) : t(line.messageKey, line.messageVars),
+      head: words ? t(words[0], vars) : t(line.messageKey, vars),
       todo: words && t(words[1]),
       action: install.busy ? working : action ? { label: t(action.labelKey), run: () => act.fix(action) } : recheck,
     };
@@ -143,22 +163,28 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
     const rebuild = bundle?.diag?.graph.sync?.rebuild;
     const config = findStatusItem(status, 'config')?.detail;
     const code = config?.error ? privacy.content(`${config.error} (${config.path ?? ''})`) : undefined;
-    const note = install.result ? told(install.result)
-      : newer ? t(`${V}.link.newer`, { version: version.detail.updateVersion ?? '' })
+    const past = stale(old.status, act.retryStatus);
+    const usedAt = findStatusItem(status, 'proxy')?.detail.lastRequestAt;
+    const checkedAt = version?.detail.lastCheckedAt;
+    const note = install.result ? told(install.result) : past ? past.note
+      : newer ? (version.detail.updateVersion ? t(`${V}.link.newer`, { version: version.detail.updateVersion }) : t(`${V}.link.newer-unnamed`))
         : rebuild ? t(`${S}.graph.rebuilding`, { percent: rebuild.percent }) : undefined;
 
     const detail: PaneDetail = install.asking ? asked(install.asking) : {
       ...(first ?? {
         head: t(receiving ? `${V}.link.head` : `${V}.link.head-ready`),
-        todo: at ? t(`${V}.link.last`, { when: ago(at) }) : t(`${V}.link.todo-first`),
+        todo: at ? t(`${V}.link.last`, { when: ago(at) }) : t(status.recordsUnread ? 'ui:unread.head' : `${V}.link.todo-first`),
         action: install.busy ? working : newer ? update : undefined,
       }),
       middle: problems.length > 1 ? (
         <PaneRows rows={problems.slice(1).map((line) => { const { head, action } = problem(line); return { id: line.id, name: head, why: action.label, run: action.disabled ? undefined : action.run }; })} />
       ) : undefined,
       note,
+      links: past?.links,
       more: {
-        lead: version ? t({ 'up-to-date': `${V}.link.version`, 'update-available': `${V}.link.version-old`, checking: `${V}.link.version-checking` }[version.reason] ?? `${V}.link.version-unknown`, { version: version.detail.runningVersion ?? '' }) : '',
+        lead: [version?.detail.runningVersion ? t({ 'up-to-date': `${V}.link.version`, 'update-available': `${V}.link.version-old`, checking: `${V}.link.version-checking` }[version.reason] ?? `${V}.link.version-unknown`, { version: version.detail.runningVersion }) : '',
+          checkedAt && version.reason !== 'checking' ? t(`${V}.link.version-checked`, { when: ago(checkedAt) }) : '',
+          usedAt ? t(`${V}.link.usage-last`, { when: ago(usedAt) }) : ''].filter(Boolean).join(' '),
         code,
         links: [
           ...(first && newer ? [update] : []),
@@ -196,18 +222,25 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
       done.kept_backups ? t(`${S}.storage.cleanup.done-backups`, { count: done.kept_backups.count, size: size(done.kept_backups.bytes) }) : '',
     ].filter(Boolean).join(' ');
     const free = item?.detail.freeBytes;
+    const past = stale(old.storage, act.retryStorage) ?? stale(old.status, act.retryStatus)
+      ?? (!storage && cleanup.failed ? { note: t(`${S}.storage.failed`), links: [{ label: t(`${V}.retry`), run: act.retryStorage }] } : null);
+    const rows = storage && storageRows(storage, { diskLevel: item?.level ?? 'ok', retentionDays: days, fmtSize: size, fmtTime: clock });
+    const shown = rows && [...rows.main.filter((r) => r.id === 'used'), ...rows.detail, ...rows.main.filter((r) => r.id === 'disk-free')];
+    const value = (r: StorageRow): string => r.value ?? (r.valueKey ? t(r.valueKey.key, r.valueKey.vars) : '');
     return {
       name,
       why: t(short ? `${V}.disk.why-low` : stuck ? `${V}.link.why-fix` : unknown ? `${V}.disk.why-unknown` : `${V}.disk.why`),
       detail: {
         head: t(short ? (item.reason === 'critical' ? `${V}.disk.head-full` : `${V}.disk.head-low`) : stuck ? `${V}.disk.head-stuck` : unknown ? `${V}.disk.head-unknown` : `${V}.disk.head`),
         todo: short && free != null ? t(`${V}.disk.todo-low`, { free: size(free) }) : stuck && !short ? t(`${V}.disk.todo-stuck`, { count: Number(stuck.detail.count) || 1 }) : keep,
+        middle: shown ? <PaneRows rows={shown.map((r) => ({ id: r.id, name: t(r.labelKey), why: value(r) }))} /> : undefined,
         action: urgent && clean ? clean : undefined,
-        note: running ? t(`${V}.disk.running`, { step: job.step }) : ended ?? (left ? t(`${V}.disk.left`) : undefined),
+        note: running ? t(`${V}.disk.running`, { step: job.step }) : ended ?? past?.note ?? (left ? t(`${V}.disk.left`) : undefined),
+        links: past?.links,
         more: storage ? {
           lead: [
-            t(`${V}.disk.used`, { size: size(storage.total_bytes) }),
-            last ? t(`${V}.disk.cleaned`, { when: ago(last.at) }) : '',
+            last ? t(`${V}.disk.cleaned`, { when: ago(last.at) }) : t(`${V}.disk.not-cleaned`),
+            last ? t(`${V}.disk.cleaned-older`, { days: last.retention_days, count: last.deleted_sessions }) : '',
             backups ? t(`${S}.storage.cleanup.done-backups`, { count: backups.count, size: size(backups.bytes) }) : '',
           ].filter(Boolean).join(' '),
           code: stuck?.detail.error ? privacy.content(String(stuck.detail.error)) : undefined,
@@ -243,19 +276,23 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
     };
   };
 
+  /** 수집이 스스로 본 것. 자동 정리는 「저장 공간」이 말한다. */
+  const collecting = (): SheetLine[] => [
+    ...conditionalLines(bundle?.diag ?? null, bundle?.ladybug ?? null, true).filter((x) => x.id === 'graph'),
+    ...diagnosticLines(status?.diagnostics ?? []).filter((x) => x.id !== 'cleanup'),
+  ];
+  const seen = (x: SheetLine): string => [t(x.messageKey, counted(x.messageVars)), x.level !== 'ok' && x.hintKey ? t(x.hintKey, x.hintVars) : ''].filter(Boolean).join(', ');
+
   return (row) => {
     switch (row) {
       case 'link': return link();
       case 'disk': return disk();
       case 'bell': return bell();
-      case 'lang': return {
-        name: t(`${V}.lang.name`),
-        why: LANG_LABELS[lang] ?? lang,
-        detail: {
-          head: t(`${V}.lang.head`),
-          todo: t(`${V}.lang.todo`),
-          middle: <PaneRows rows={SUPPORTED_LANGS.map((x) => ({ id: x, name: LANG_LABELS[x] ?? x, why: x === lang ? t(`${V}.lang.now`) : '', run: () => act.lang(x) }))} />,
-        },
+      case 'look': return {
+        name: t(`${V}.look.name`),
+        mark: <Icon name="globe" tone="brand" />,
+        why: [LANG_LABELS[lang] ?? lang, theme && (THEME_NAME_KEYS[theme] ? t(THEME_NAME_KEYS[theme]) : theme)].filter(Boolean).join(' · '),
+        detail: { head: t(`${V}.look.name`), whole: <LookSheet t={t} lang={lang} onLang={act.lang} /> },
       };
       case 'mask': return {
         name: t(`${V}.mask.name`),
@@ -266,13 +303,29 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
           action: { label: t(privacy.masked ? `${V}.mask.turn-off` : `${V}.mask.turn-on`), run: () => act.mask(!privacy.masked) },
         },
       };
+      case 'dev': return {
+        name: t(`${V}.dev.name`),
+        why: t(dev ? `${V}.on` : `${V}.off`),
+        detail: {
+          head: t(`${V}.dev.name`),
+          todo: t(`${V}.dev.about`),
+          action: { label: t(dev ? `${V}.dev.turn-off` : `${V}.dev.turn-on`), run: () => act.dev(!dev) },
+        },
+      };
       case 'keys': return {
         name: t(`${V}.keys.name`),
         why: t(`${V}.keys.why`),
         detail: {
           head: t(`${V}.keys.head`),
-          middle: <PaneRows rows={KEY_ROWS.map(({ key, name }) => ({ id: key, name: t(name), why: key }))} />,
-          more: { lead: t(`${V}.keys.lead`), links: [{ label: t(`${V}.keys.terms`), run: act.terms }] },
+          todo: summon?.why,
+          middle: <PaneRows rows={[
+            ...(summon ? [{ id: 'summon', name: summon.name, why: summon.value, run: summon.change.run }] : []),
+            ...keyRows().map(({ key, name }) => ({ id: key, name: t(name), why: key })),
+          ]} />,
+          action: summon?.change,
+          links: summon?.on ? [{ label: t(`${V}.keys.turn-off`), run: summon.turnOff }] : app ? undefined : [terms],
+          // ⌘ 과 숫자는 앱의 메뉴가 듣는다. 브라우저에서는 탭을 바꾼다.
+          more: app ? { lead: t(`${V}.keys.lead`), links: [terms] } : undefined,
         },
       };
       case 'help': return {
@@ -281,6 +334,7 @@ export function settingsWords(input: SettingsWordsInput): (row: SettingsRowId) =
         detail: {
           head: t(`${V}.help.head`),
           todo: t(`${V}.help.todo`),
+          middle: collecting().length > 0 ? <PaneRows rows={collecting().map((x) => ({ id: x.id, name: t(x.labelKey), why: seen(x) }))} /> : undefined,
           action: { label: t(copied ? `${V}.copied` : `${V}.help.copy`), run: () => share && act.copy(share), disabled: copied || share === null },
           more: share === null ? undefined : { lead: t(`${V}.help.lead`), code: share },
         },

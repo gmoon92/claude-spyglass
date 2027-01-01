@@ -7,17 +7,17 @@ import { findStatusItem, type StatusPayload } from '../../lib/status-api';
 import type { DiagnosticBundle } from './install-sources';
 import { conditionalLines, hooksLine, proxyLine, serverLine, type SheetLine } from './sheet-logic';
 
-export const SETTINGS_ROWS = ['link', 'disk', 'lang', 'bell', 'mask', 'keys', 'help'] as const;
+export const SETTINGS_ROWS = ['look', 'link', 'disk', 'bell', 'mask', 'dev', 'keys', 'help'] as const;
 export type SettingsRowId = (typeof SETTINGS_ROWS)[number];
 
-/** 5.7 까지의 칸 이름. 먼저 깔린 앱과 서버가 보낸다. 나머지 옛 이름은 모두 「연결」이다. */
-const OLD_NAMES: Record<string, SettingsRowId> = { storage: 'disk', language: 'lang' };
+/** 이름 없이 오면 맨 앞의 「언어와 테마」다. 읽지 못하는 말로 떠도 메뉴의 지구본을 누르면 언어가 바로 보인다. 나머지는 옛 칸 이름이고, 모르는 이름은 모두 「연결」이다. */
+const OTHER_NAMES: Record<string, SettingsRowId> = { '': 'look', language: 'look', lang: 'look', screen: 'look', storage: 'disk' };
 
 export const settingsPath = (id: SettingsRowId): string => `/settings#${id}`;
 
 export function rowOfHash(hash: string): SettingsRowId {
   const name = hash.replace(/^#/, '');
-  return SETTINGS_ROWS.find((id) => id === name) ?? OLD_NAMES[name] ?? 'link';
+  return SETTINGS_ROWS.find((id) => id === name) ?? OTHER_NAMES[name] ?? 'link';
 }
 
 /** 연결에서 고칠 것. 오류가 먼저다. 새 버전은 고칠 것이 아니고, 디스크는 「저장 공간」이 말한다. */

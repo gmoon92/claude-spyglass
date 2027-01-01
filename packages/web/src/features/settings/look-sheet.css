@@ -1,0 +1,19 @@
+/* look-sheet.css — 설정의 「언어와 테마」. 값은 themes/base.css 와 테마의 것만 쓴다. 가장 작은 창(720x600)에서도 스크롤 없이 다 보인다 */
+/* 목록의 첫 줄. 좁은 창의 영어처럼 이름이 길면 두 줄까지 넘긴다. 한 줄일 때의 자리와 줄의 높이는 다른 줄과 같다 */
+.pane .pane-row[data-list-row=look] { display: flex; flex-direction: column; justify-content: center; padding-block: 0; }
+.pane-row[data-list-row=look] > b { display: -webkit-box; flex: none; padding-block: 2.4px; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.pane .pane-detail:has(.look) { padding-top: var(--space-6); }
+.look { display: grid; gap: var(--space-6); container-type: inline-size; color: var(--ink); font-size: var(--text-body); }
+.look h2 { margin: 0 0 var(--space-2); font-size: var(--text-body); font-weight: var(--w-mid); line-height: 1.5; }
+.look h2 > span { color: var(--sub); font-weight: var(--w); }
+.look-langs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.look .look-langs > button { height: var(--ctl-h); border-radius: var(--radius-ctl); background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); text-align: center; }
+.look .look-langs > button:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.look .look-langs > [aria-pressed=true] { outline: 2px solid var(--brand); outline-offset: 2px; font-weight: var(--w-mid); }
+.look-modes { display: inline-flex; max-width: 100%; box-sizing: border-box; padding: var(--space-1); border-radius: var(--radius-ctl); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.look .look-modes > button { min-height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-tag); color: var(--sub); font-size: var(--text-small); font-weight: var(--w-mid); text-align: center; }
+.look .look-modes > button:hover { color: var(--ink); }
+.look .look-modes > [aria-pressed=true] { background: var(--lift); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+/* 고른 것의 테두리와 키보드의 테두리가 같은 자리에 겹치지 않는다 */
+.pane .look button:focus-visible { outline: 2px solid var(--brand-mark); outline-offset: 5px; }
+@container (max-width: 359px) { .look-langs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

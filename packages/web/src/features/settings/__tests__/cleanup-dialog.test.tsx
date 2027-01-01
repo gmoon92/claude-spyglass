@@ -2,7 +2,7 @@
  * cleanup-dialog.test.tsx — [오래된 기록 정리…] 창(5.1 B1). 시안 review-v4.js cleanupDialog()(기획 검토 1회 반영본).
  *
  * 지키는 것:
- *   - 처음 기간 = 지울 것이 있는 가장 긴 선택지, 단추 이름은 결과("세션 n개 지우기"), 0개면 단추 끔 + 자동 정리 시각.
+ *   - 처음 기간 = 지울 것이 있는 가장 긴 선택지, 단추 이름은 결과("대화 n개 지우기"), 0개면 단추 끔 + 자동 정리 시각.
  *   - 미리보기를 셀 수 없으면 지우기를 막고 [다시 세기](D1). 디스크 부족이면 경고 + "백업 없이 n개 지우기".
  *   - [지우기] 는 미리보기 기준선(cutoff)과 백업 없이 여부를 보낸다.
  *   - 진행 화면 단계 셋, 1·2단계 실패 "지운 기록은 없습니다." + [다시 시도], 3단계 실패 "기록은 지웠습니다." + [공간 되찾기 다시].
@@ -14,6 +14,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { LANGS, loadLocale, msg } from '../../../test-support/locales';
+import { i18next } from '../../../lib/i18n';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { CleanupDialog, type CleanupDialogProps } from '../CleanupDialog';
 import type { CleanupJob, CleanupPreview } from '../cleanup-api';
@@ -76,13 +77,13 @@ const $ = (sel: string) => document.querySelector(sel) as HTMLElement | null;
 const text = (sel: string) => $(sel)?.textContent ?? '';
 
 describe('고르기 화면', () => {
-  it('처음 기간은 지울 것이 있는 가장 긴 선택지(30일), 단추는 "세션 3개 지우기", 선택지 옆에 수', async () => {
+  it('처음 기간은 지울 것이 있는 가장 긴 선택지(30일), 단추는 "대화 3개 지우기", 선택지 옆에 수', async () => {
     await mount();
     expect($('[data-cleanup-days="30"]')?.getAttribute('aria-pressed')).toBe('true');
     expect(text('[data-cleanup-days="7"]')).toContain('41개');
-    expect(text('[data-cleanup-run]')).toBe('세션 3개 지우기');
+    expect(text('[data-cleanup-run]')).toBe('대화 3개 지우기');
     expect(text('[data-cleanup-row="size"]')).toContain('약 20B');
-    expect(document.body.textContent).toContain('문서 불림 기록은 남습니다.');
+    expect(document.body.textContent).toContain('문서 사용 기록은 남습니다.');
     expect(document.body.textContent).toContain('지우기 전에 백업을 하나 남깁니다.');
   });
 
@@ -95,17 +96,19 @@ describe('고르기 화면', () => {
   it('기간을 바꾸면 미리보기와 단추가 따라간다', async () => {
     await mount();
     await act(async () => { $('[data-cleanup-days="7"]')!.click(); });
-    expect(text('[data-cleanup-run]')).toBe('세션 41개 지우기');
+    expect(text('[data-cleanup-run]')).toBe('대화 41개 지우기');
     expect(text('[data-cleanup-row="sessions"]')).toContain('7일보다 오래된 원본');
   });
 
   it('0개면 단추를 끄고 자동 정리 시각을 서버 값으로', async () => {
+    const was = vi.spyOn(i18next, 'language', 'get').mockReturnValue('ko');
     await mount();
     await act(async () => { $('[data-cleanup-days="90"]')!.click(); });
     expect(($('[data-cleanup-run]') as HTMLButtonElement).disabled).toBe(true);
     expect(text('[data-cleanup-run]')).toBe('지우기');
     expect(document.body.textContent).toContain('지울 기록이 없습니다.');
     expect(document.body.textContent).toContain('매일 09:00에 정리됩니다.');
+    was.mockRestore();
   });
 
   it('모두 0이면 90일 + 꺼짐', async () => {
@@ -275,10 +278,10 @@ describe('진행·실패·끝', () => {
     expect(text('[data-cleanup-failed]')).toContain('일부 기록은 지웠습니다.');
   });
 
-  it('3단계 실패로 열면 "기록은 지웠습니다.(세션 n개)" + [공간 되찾기 다시] → 3단계만 다시', async () => {
+  it('3단계 실패로 열면 "기록은 지웠습니다.(대화 n개)" + [공간 되찾기 다시] → 3단계만 다시', async () => {
     const props = await mount({ job: job({ state: 'failed', step: 3, failed_step: 3, deleted_sessions: 41 }) });
     expect($('[data-cleanup-failed]')?.textContent).toContain('기록은 지웠습니다.');
-    expect($('[data-cleanup-failed]')?.textContent).toContain('세션 41개');
+    expect($('[data-cleanup-failed]')?.textContent).toContain('대화 41개');
     await act(async () => { $('[data-cleanup-again="reclaim"]')!.click(); });
     expect(props.reclaimer).toHaveBeenCalledTimes(1);
     expect(props.onStarted).toHaveBeenCalledWith(expect.objectContaining({ id: 11 }));

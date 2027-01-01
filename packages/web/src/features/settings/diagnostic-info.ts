@@ -189,9 +189,13 @@ export function formatDiagnosticText(sections: DiagnosticSection[], now: number,
 /** `https://` 의 빗금은 경로가 아니다. 빈칸이 든 폴더 이름도 있어 따옴표·괄호·쌍점까지 지운다. */
 const PATHS = /file:\/\/[^"\n()]*|(?:~|(?<![\w/.])(?<!:(?=\/\/)))\/(?=\S)[^"\n():]*/g;
 
-/** 남에게 보내는 글. 경로에는 사람과 회사의 이름이 들어 있어 모두 지운다. */
-export function shareText(src: DiagnosticSources, now: number, userAgent: string): string {
+/** 오류의 원문. 무엇이 들었는지 몰라 가리기를 켠 동안에는 통째로 가린다. */
+const ERRORS = /("error":")(?:[^"\\]|\\.)+(?=")|^(missing — ).+/g;
+
+/** 남에게 보내는 글. 경로에는 사람과 회사의 이름이 들어 있어 모두 지운다. hide 는 가리기를 켰을 때만 준다. */
+export function shareText(src: DiagnosticSources, now: number, userAgent: string, hide?: (text: string) => string): string {
+  const clean = (v: string): string => (hide ? v.replace(ERRORS, (x, quoted?: string, plain?: string) => (quoted ?? plain ?? '') + hide(x)) : v).replace(PATHS, '…');
   const own = (src.status?.diagnostics ?? []).map((d): [string, string] => [d.id, `${d.level} (${d.reason}) ${JSON.stringify(d.detail)}`]);
   const sections = [...buildDiagnosticSections(src), ...(own.length > 0 ? [{ title: 'Collector', rows: own }] : [])];
-  return formatDiagnosticText(sections.map((s) => ({ ...s, rows: s.rows.map(([k, v]): [string, string] => [k, v.replace(PATHS, '…')]) })), now, userAgent);
+  return formatDiagnosticText(sections.map((s) => ({ ...s, rows: s.rows.map(([k, v]): [string, string] => [k, clean(v)]) })), now, userAgent);
 }

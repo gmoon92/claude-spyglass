@@ -13,6 +13,7 @@ import type { StorageUsage } from './storage-logic';
 import { useAsyncResource } from './use-settings-diag';
 
 const POLL_MS = 1_500;
+export const STORAGE_VIEW = viewKey('settings-storage');
 
 export interface Cleanup {
   storage: StorageUsage | null;
@@ -29,7 +30,7 @@ export interface Cleanup {
 }
 
 export function useCleanup(): Cleanup {
-  const { data: storage, status, refetch } = useAsyncResource(fetchStorageUsage, viewKey('settings-storage'));
+  const { data: storage, status, refetch } = useAsyncResource(fetchStorageUsage, STORAGE_VIEW);
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<CleanupJob | null>(null);
   const [live, setLive] = useState<CleanupJob | null>(null);

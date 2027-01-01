@@ -1,0 +1,75 @@
+/* hook-tools.css — 훅·도구별 시간과 토큰: 패널의 작은 모습과 본문에 크게 연 판. 값은 themes/base.css 와 테마의 것만 쓴다. 시안 design/app/scene-dev.css */
+.hook-bar { display: flex; gap: 2px; height: 12px; margin-bottom: var(--space-3); }
+.hook-bar[data-names] { height: 40px; }
+.hook-bar i { display: flex; flex: 0 0 0; align-items: center; box-sizing: border-box; min-width: var(--space-1); overflow: hidden; border-radius: var(--radius-bar); background: var(--weave-1); font-style: normal; }
+.hook-bar [data-unused] { background: none; box-shadow: inset 0 0 0 2px var(--dim); }
+.hook-bar span { min-width: 0; padding: 0 var(--space-3); overflow: hidden; font-size: var(--text-tick); font-weight: var(--w-mid); white-space: nowrap; text-overflow: ellipsis; }
+
+/* 패널 */
+.panel .hook-big { margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
+.hook-big b { margin: 0 var(--space-1); color: var(--ink); font-size: var(--text-title); font-weight: var(--w-big); letter-spacing: -.03em; white-space: nowrap; }
+.panel .hook-go + .hook-big { margin-top: var(--space-4); }
+.hook-go { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: var(--ctl-h); padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: var(--text-small); text-align: start; }
+.hook-go :is(code, span) { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hook-go code { font: var(--w) var(--text-small)/1.4 var(--mono); }
+.hook-go b { flex: none; font-weight: var(--w-mid); font-variant-numeric: tabular-nums; }
+.hook-go:hover :is(code, span) { text-decoration: underline; text-underline-offset: 3px; }
+
+/* 크게 연 판 */
+.hook-board { container-type: inline-size; font-variant-numeric: tabular-nums; }
+.hook-board header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.hook-board > header { margin-bottom: var(--space-4); }
+.hook-board > header > div:first-child { min-width: 0; }
+.hook-acts { display: flex; flex: none; gap: var(--space-2); }
+.hook-board > section + section { margin-top: var(--space-6); }
+.hook-board section > header { align-items: baseline; margin-bottom: var(--space-2); }
+.hook-board section > header > p { font-size: var(--text-small); }
+.hook-board section > p { margin: var(--space-3) 0; }
+.hook-board ul { margin: 0; padding: 0; list-style: none; }
+.hook-board code { font-family: var(--mono); font-size: var(--text-small); }
+.hook-board b { font-weight: var(--w-mid); }
+
+.docs .hook-row { display: grid; gap: var(--space-4); align-items: center; box-sizing: border-box; width: 100%; min-height: 44px; padding: var(--space-2) 0; border-top: 1px solid var(--line); font-size: var(--text-small); }
+.docs button.hook-row:hover { background: var(--hover); box-shadow: calc(var(--space-2) * -1) 0 var(--hover), var(--space-2) 0 var(--hover); }
+.docs .hook-turn:hover { background: var(--hover); }
+.docs .hook-row.head { min-height: 28px; padding-block: 0; border: 0; color: var(--sub); }
+.hook-row h2 { color: var(--ink); }
+.hook-row > * { min-width: 0; }
+.hook-row > code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.docs .hook-row.tools { grid-template-columns: minmax(0, 1fr) 72px minmax(0, 200px) 96px; }
+.hook-row.tools > :nth-child(n + 2) { text-align: end; }
+.docs .hook-row.times { grid-template-columns: minmax(0, 1.2fr) 128px 48px minmax(0, 1.8fr) 72px 72px 80px; }
+.hook-row.times > :is(:nth-child(3), :nth-child(n + 5)) { text-align: end; }
+.docs .hook-row.late { grid-template-columns: minmax(0, 1fr) 176px 144px; }
+.hook-row.late > b { text-align: end; }
+.hook-row .when { color: var(--sub); }
+
+/* 시간의 눈금 */
+.hook-row .axis { position: relative; align-self: stretch; }
+.axis :is(u, s, i, b) { position: absolute; }
+.axis u { bottom: var(--space-1); translate: -50% 0; font-size: var(--text-tick); text-decoration: none; white-space: nowrap; }
+.axis s { top: calc(-1 * var(--space-2)); bottom: calc(-1 * var(--space-2)); width: 1px; background: var(--line); }
+.axis i { top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--t1); opacity: .34; }
+.axis b { top: 50%; height: 4px; margin-top: -2px; border-radius: var(--radius-bar); background: var(--ink); }
+.axis b::before { content: ''; position: absolute; top: -6px; left: -2px; width: 4px; height: 16px; border-radius: var(--radius-bar); background: var(--ink); }
+
+/* 편 줄의 속 */
+.hook-in { padding: var(--space-2) 0 var(--space-4) var(--space-5); font-size: var(--text-small); }
+.hook-in .whole { display: block; margin-bottom: var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.hook-in h3 { margin-top: var(--space-3); color: var(--sub); font-size: var(--text-small); font-weight: var(--w); }
+.hook-tool { display: grid; grid-template-columns: minmax(0, 1fr) 152px minmax(0, 176px) 96px; gap: var(--space-4); align-items: center; min-height: 28px; }
+.hook-tool.head { color: var(--sub); }
+.hook-tool > code { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hook-tool > :nth-child(n + 2) { text-align: end; }
+.docs .hook-turn { display: inline-flex; gap: var(--space-3); min-height: 28px; align-items: center; justify-content: flex-end; padding: 0 var(--space-2); border-radius: var(--radius-tag); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.hook-in > .hook-turn { display: flex; justify-content: flex-start; margin-inline-start: calc(var(--space-2) * -1); }
+
+@container (max-width: 760px) {
+  .docs .hook-row.times { grid-template-columns: minmax(0, 1fr) 48px 72px 72px 80px; row-gap: 0; }
+  .docs .hook-row.tools { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 176px) 80px; gap: var(--space-3); }
+  .hook-row.times .axis { display: none; }
+  .hook-row.times .when { grid-row: 2; grid-column: 1 / -1; }
+  .hook-row.times.head .when { display: none; }
+  .hook-tool { grid-template-columns: minmax(0, 1fr) minmax(0, 128px) 80px; gap: 0 var(--space-3); }
+  .hook-tool > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; justify-self: start; margin-inline-start: calc(var(--space-2) * -1); }
+}

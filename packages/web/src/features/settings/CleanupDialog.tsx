@@ -20,8 +20,10 @@ import { useScreenEffect } from '../../lib/screen-visible';
 import { ShellIcon, type ShellIconName } from '../../app/shell/ShellIcon';
 import { usePrivacyMask } from '../../lib/privacy-mask';
 import { useReturnFocus } from '../../lib/use-return-focus';
+import { useTheme } from '../../themes/theme-store';
 import { useFocusTrap } from '../../lib/use-focus-trap';
 import { getLocale } from '../../lib/i18n-utils';
+import { clockName } from '../../lib/when';
 import { useAsyncResource } from './use-settings-diag';
 import {
   fetchCleanupPreview, startCleanup, startReclaim,
@@ -62,9 +64,7 @@ function initialWatch(job: CleanupJob | null): number | null {
   return job.state === 'running' || (job.state === 'failed' && job.failed_step === 3) ? job.id : null;
 }
 
-function dailyTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-}
+const dailyTime = (ts: number): string => clockName(ts, getLocale());
 
 /** 안내 한 줄 — 아이콘 + 사실 하나(+ 작은 보조). 아이콘이 없으면 자리만 둔다(위 줄과 글 시작을 맞춘다). */
 function Note({ icon, tone, tip, children, sub }: { icon?: ShellIconName; tone?: string; tip?: string; children: ReactNode; sub?: string }): ReactElement {
@@ -105,6 +105,7 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
   const { t, job, fmtSize, onStarted, onDone, onClose, onCopy } = props;
   const [masked] = usePrivacyMask();
   const titleId = useId();
+  const { attributes } = useTheme();
   const firstRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   /** 연 시각 — 여는 단추를 빠르게 두 번 누르면 두 번째 누름이 배경(바깥)에 떨어져 창이 바로 닫혔다(5.1.0 2차 경미). */
@@ -274,7 +275,7 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
       // 열린 직후 0.4초 안의 바깥 누름은 여는 단추를 두 번 누른 것 — 무시한다.
       if (e.target === e.currentTarget && performance.now() - openedAt.current > OPEN_GUARD_MS) onClose();
     }}>
-      <div ref={boxRef} className="fix-dialog cleanup-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-cleanup-dialog={screen}>
+      <div ref={boxRef} className="fix-dialog cleanup-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} data-cleanup-dialog={screen} {...attributes}>
         {body}
       </div>
     </div>

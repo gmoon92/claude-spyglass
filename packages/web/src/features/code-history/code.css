@@ -1,0 +1,57 @@
+/* code.css — 코드 변경 이력을 놓는 법. 값은 모두 themes/base.css 와 테마의 것이다. 시안 design/app/scene-dev.css */
+.code-board { --add: color-mix(in srgb, var(--live) 14%, transparent); --del: color-mix(in srgb, var(--call) 14%, transparent); container-type: inline-size; grid-column: 1 / -1; min-width: 0; padding: var(--space-5) var(--space-6) var(--space-6); overflow: hidden auto; scrollbar-width: thin; }
+.code-board > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.code-board > header > div:first-child { min-width: 0; }
+.code-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.code-board > header .code-acts { flex: none; }
+.code-days { height: 64px; margin: var(--space-3) 0 var(--space-5); }
+.code-two { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.code-two > section { min-width: 0; }
+@container (max-width: 720px) { .code-two { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); } }
+
+.code-file { padding: var(--space-3) 0; overflow: hidden; }
+.code-lines { max-height: 60vh; overflow: auto; scrollbar-width: thin; }
+/* 긴 파일도 보이는 줄만 그리게 한다 */
+.talks .code-lines button { display: flex; align-items: stretch; width: max-content; min-width: 100%; height: 26px; padding-inline-end: var(--space-4); line-height: 26px; content-visibility: auto; contain-intrinsic-size: auto 26px; }
+.code-lines i { flex: none; width: 4px; margin: 0 var(--space-3); background: var(--who); }
+.code-lines span { flex: none; min-width: 32px; margin-inline-end: var(--space-3); color: var(--dim); font-size: var(--text-tick); font-variant-numeric: tabular-nums; text-align: end; }
+.talks .code-lines code { display: block; max-width: none; margin: 0; padding: 0; background: none; box-shadow: none; line-height: inherit; white-space: pre; overflow-wrap: normal; }
+.code-lines [data-none] code { color: var(--sub); }
+.code-lines button:hover { background: var(--hover); }
+.talks .code-lines [aria-current] { background: var(--weave-0); box-shadow: inset 0 0 0 1px var(--line); }
+.code-lines [aria-current] span { color: var(--ink); font-weight: var(--w-mid); }
+.code-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: var(--space-3) var(--space-3) 0 !important; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.code-key span { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
+.code-key b { overflow: hidden; font-weight: inherit; white-space: nowrap; text-overflow: ellipsis; }
+.code-key i { flex: none; width: 4px; height: 12px; }
+.code-key [data-none] { box-shadow: inset 0 0 0 1px var(--dim); }
+
+.code-change { --add: color-mix(in srgb, var(--live) 14%, transparent); --del: color-mix(in srgb, var(--call) 14%, transparent); min-width: 0; }
+.talks-body > .code-change { padding: var(--space-5); }
+/* kit.css 가 글과 코드 칸의 여백을 0 으로 두어 .talks 를 붙여 이긴다 */
+.talks .code-change > * + * { margin-top: var(--space-3); }
+.talks .code-change > p + p, .talks .code-change > p + h2 { margin-top: var(--space-1); }
+.code-ask, .code-said > p:not(:first-child) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 8; white-space: pre-line; text-wrap: pretty; user-select: text; }
+.code-said > p + p + p { margin-top: var(--space-2); }
+.talks .code-link { overflow: hidden; max-width: 100%; font-weight: var(--w-mid); text-decoration: underline; text-decoration-color: var(--line); text-overflow: ellipsis; text-underline-offset: 3px; }
+.code-diff { overflow: auto hidden; padding: var(--space-3) 0 !important; border-radius: var(--radius-card); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font: var(--w) var(--text-small)/1.7 var(--mono); scrollbar-width: thin; user-select: text; }
+.code-diff span { display: block; width: max-content; min-width: 100%; box-sizing: border-box; padding: 0 var(--space-4); }
+.code-diff i { display: inline-block; width: 20px; color: var(--sub); font-style: normal; user-select: none; }
+.code-diff [data-mark=add] { background: var(--add); }
+.code-diff [data-mark=add] i { color: var(--live); }
+.code-diff [data-mark=del] { background: var(--del); }
+.code-diff [data-mark=del] i { color: var(--call); }
+.code-diff [data-hit] { font-weight: var(--w-big); }
+.code-facts { display: grid; gap: var(--space-2); font-size: var(--text-small); }
+.code-facts > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: var(--space-3); }
+.code-facts dt { color: var(--sub); }
+.code-facts small { display: block; }
+.talks .code-facts code { display: inline; margin: 0; padding: 0; background: none; box-shadow: none; }
+.talks .code-past { margin: var(--space-5) 0 var(--space-2); }
+
+.talks .code-group { margin: var(--space-3) var(--space-2) var(--space-1); font-size: var(--text-small); font-weight: var(--w-mid); }
+.code-group span, .code-note { color: var(--sub); }
+.talks .code-note { margin: var(--space-2); font-size: var(--text-small); }
+.talks .code-found b { display: block; overflow: hidden; font-weight: var(--w-mid); white-space: nowrap; text-overflow: ellipsis; }
+/* 긴 경로는 앞을 자른다. 뒤가 어느 파일인지를 말한다 */
+.code-found small:has(> bdi) { direction: rtl; text-align: start; }

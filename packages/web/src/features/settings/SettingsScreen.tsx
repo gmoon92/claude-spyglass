@@ -1,5 +1,5 @@
 /**
- * features/settings/SettingsScreen.tsx — 「설정」(/settings, /settings#<줄>). 연결, 저장 공간, 언어, 알림, 이름 가리기, 단축키, 문제 알리기
+ * features/settings/SettingsScreen.tsx — 「설정」(/settings, /settings#<줄>). 언어와 테마, 연결, 저장 공간, 알림, 이름 가리기, 개발자 패널, 단축키, 문제 알리기
  *
  * 줄과 주소는 settings-rows, 말은 settings-words 가 정한다. 여기서는 읽은 값과 누른 일을 잇는다.
  * 호출 흐름: App.AppRoutes → <SettingsScreen/> → PaneScreen · InstallPreviewPanel · CleanupDialog.
@@ -10,15 +10,20 @@ import { useLocation } from 'react-router-dom';
 import { useBack, useLeave, useStay } from '../../app/window/use-return';
 import { PaneScreen } from '../../components/pane/PaneScreen';
 import { usePaneToast } from '../../components/pane/use-pane-toast';
+import { setDevPanels, useDevPanels } from '../../components/panels/panels-store';
 import { copyToClipboard } from '../../lib/clipboard';
-import { fmtClock, fmtRelative } from '../../lib/formatters';
+import { fmtClock } from '../../lib/formatters';
+import { whenName } from '../../lib/when';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { setPrivacyMask } from '../../lib/privacy-mask';
+import { isInApp } from '../../lib/in-app';
 import { formatBytes } from '../../lib/settings-format';
-import { requestStatusRefresh, useStatus } from '../../lib/status-api';
+import { requestStatusRefresh, STATUS_VIEW, useStatus } from '../../lib/status-api';
+import { useSummon } from '../../lib/summon';
 import { useHelpStore } from '../../stores/help-store';
 import { useVersionStore } from '../../stores/version-store';
-import { viewKey } from '../../stores/view-store';
+import { readView, viewKey } from '../../stores/view-store';
+import { themeNames, useTheme, useThemeStore } from '../../themes/theme-store';
 import type { AlertKind } from '../alerts/alert-text';
 import { CleanupDialog } from './CleanupDialog';
 import { shareText } from './diagnostic-info';
@@ -28,7 +33,7 @@ import { rowOfHash, settingsPath, SETTINGS_ROWS, type SettingsRowId } from './se
 import { settingsWords } from './settings-words';
 import type { SheetAction } from './sheet-logic';
 import { useAlerts } from './use-alerts';
-import { useCleanup } from './use-cleanup';
+import { STORAGE_VIEW, useCleanup } from './use-cleanup';
 import { useInstall } from './use-install';
 import { useAsyncResource } from './use-settings-diag';
 
@@ -49,6 +54,10 @@ export function SettingsScreen(): ReactElement {
   const bundle = useAsyncResource(fetchDiagnosticBundle, viewKey('settings-bundle'));
   const cleanup = useCleanup();
   const [alerts, mute, retryAlerts] = useAlerts();
+  const summon = useSummon();
+  const dev = useDevPanels();
+  const { name: shownTheme } = useTheme();
+  const theme = useThemeStore((s) => s.chosen) ?? shownTheme;
   // 메뉴 아래의 한 줄도 따로 상태를 읽고 있어 모두 다시 읽게 한다.
   const reload = (): void => { requestStatusRefresh(); bundle.refetch(); cleanup.refetch(); };
   const install = useInstall(reload);
@@ -61,8 +70,8 @@ export function SettingsScreen(): ReactElement {
 
   const row = rowOfHash(hash);
   const share = useMemo(
-    () => (bundle.data && !status.loading ? shareText({ status: status.data, ...bundle.data }, Date.now(), navigator.userAgent) : null),
-    [bundle.data, status.data, status.loading],
+    () => (bundle.data && !status.loading ? shareText({ status: status.data, ...bundle.data }, Date.now(), navigator.userAgent, privacy.masked ? privacy.content : undefined) : null),
+    [bundle.data, status.data, status.loading, privacy],
   );
   const copy = (text: string, done: () => void): void => {
     void copyToClipboard(text, (label) => (label === 'Copied' ? done() : notify(t('ui:settings-pane.copy-failed'))));
@@ -82,19 +91,27 @@ export function SettingsScreen(): ReactElement {
   };
   const muteKinds = (kinds: readonly AlertKind[]): void => {
     const before = alerts?.muted ?? [];
-    void mute(kinds).then((ok) => {
-      if (!ok) notify(t('ui:settings-pane.bell.failed'));
-      else if (Math.abs(kinds.length - before.length) > 1) notify(t('ui:settings-pane.bell.done'), () => void mute(before));
+    const change = (to: readonly AlertKind[], done?: () => void): void => {
+      void mute(to).then((ok) => (ok ? done?.() : notify(t('ui:settings-pane.bell.failed'))));
+    };
+    change(kinds, () => {
+      if (Math.abs(kinds.length - before.length) > 1) notify(t('ui:settings-pane.bell.done'), () => change(before));
     });
   };
 
   const words = settingsWords({
-    t, privacy, install, cleanup, alerts, share, copied,
-    lang: i18n.language, ago: fmtRelative, clock: fmtClock, size: formatBytes,
+    t, privacy, install, cleanup, alerts, summon, dev, share, copied, app: isInApp(),
+    lang: i18n.language, theme: themeNames().length > 1 ? theme : null, ago: (at) => whenName(at, Date.now(), i18n.language), clock: fmtClock, size: formatBytes,
     status: status.loading && !status.data ? undefined : status.data,
+    old: {
+      status: status.failed && status.data ? readView(STATUS_VIEW)?.at ?? null : null,
+      storage: cleanup.failed && cleanup.storage ? readView(STORAGE_VIEW)?.at ?? null : null,
+    },
     bundle: bundle.data,
     act: {
       recheck, fix, retryAlerts,
+      retryStatus: () => status.refresh({ fresh: true }),
+      retryStorage: cleanup.refetch,
       reinstall: () => install.start('reinstall'),
       update: () => useVersionStore.getState().openModal(false),
       ask: install.ask,
@@ -105,6 +122,7 @@ export function SettingsScreen(): ReactElement {
       mute: muteKinds,
       open: leave,
       mask: setPrivacyMask,
+      dev: setDevPanels,
       terms: useHelpStore.getState().toggle,
       copy: (text) => copy(text, () => setCopied(true)),
     },
@@ -115,7 +133,7 @@ export function SettingsScreen(): ReactElement {
   return (
     <>
       <PaneScreen
-        items={all.map(({ id, name, why }) => ({ id, name, why }))}
+        items={all.map(({ id, name, why, mark }) => ({ id, name, why, mark }))}
         selected={row}
         onSelect={(id) => { if (!install.busy) install.close(); stay(settingsPath(id as SettingsRowId)); }}
         detail={all.find((x) => x.id === row)?.detail ?? null}
