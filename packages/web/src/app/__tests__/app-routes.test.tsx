@@ -71,7 +71,7 @@ describe('AppRoutes — 화면 코드를 받는 동안', () => {
 describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
   it('"/" → 지금 화면', async () => {
     const html = await renderAt('/');
-    expect(html).toContain('data-testid="now-screen"');
+    expect(html).toContain('data-now=');
     expect(html).not.toContain('data-testid="home-main"');
   });
 
@@ -126,7 +126,7 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
 
   it('모르는 주소 → 지금 화면', async () => {
     const html = await renderAt('/no-such-route');
-    expect(html).toContain('data-testid="now-screen"');
+    expect(html).toContain('data-now=');
   });
 });
 

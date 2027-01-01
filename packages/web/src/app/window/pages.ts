@@ -4,7 +4,7 @@
  * 옆 메뉴 넷(지금 · 대화 · 문서 · 사용량)과 맨 아래 설정. 지금 화면은 주소로 정한다.
  * 호출 흐름: App.AppRoutes · AppShell → pageOf(주소) / pagePath(화면).
  */
-import { sessionPath, SESSIONS_PATH } from '../browse-route';
+import { sessionPath, sessionTurnPath, SESSIONS_PATH } from '../browse-route';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, USAGE_PATH, WEEKLY_PATH } from '../app-mode-route';
 
 /** 옆 메뉴의 차례. */
@@ -40,3 +40,7 @@ export function pagePath(page: Page, lastSession: string | null): string {
     default: return ROUTE_PATHS.browse;
   }
 }
+
+/** 「지난 기록 읽기」가 가는 곳. 새 기록 화면(features/talk-history)이 나오면 그 주소로 바꾼다. */
+export const historyPath = (sessionId: string, turnId: string | null): string =>
+  turnId ? sessionTurnPath(sessionId, turnId) : sessionPath(sessionId);

@@ -2,7 +2,10 @@
    그림은 통과한 시안(mockups/final) 그대로다. 색·글자 크기·굵기·모서리는 design-tokens.css 의 --win-* 로만 쓴다(시험: components/pane).
    고른 것은 상자로 칠하지 않는다. 눈금이 가리키고, 칸을 나누는 선이 고른 줄에서 끊긴다. */
 
-.app-shell.win { grid-template-columns: var(--win-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--win-bg); word-break: keep-all; }
+.app-shell.win { grid-template-columns: var(--win-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--win-bg); word-break: keep-all; overflow-wrap: anywhere; }
+/* 띄어 쓰지 않는 말은 keep-all 이면 줄을 바꾸지 못한다. */
+:lang(ja) .app-shell.win { word-break: auto-phrase; }
+:lang(zh) .app-shell.win { word-break: normal; }
 /* 눈금 — 고른 메뉴, 고른 줄, 으뜸 단추가 함께 쓴다 */
 .win-nav[aria-current]::before, .pane-row[aria-current]::after, .pane-btn::before, .pane-btn::after { content: ''; position: absolute; top: 50%; height: var(--win-tick); margin-top: calc(var(--win-tick) / -2); border-radius: var(--win-r-tick); background: var(--win-mark); }
 .app-shell.win.win--side-hidden { grid-template-columns: minmax(0, 1fr); }
@@ -31,7 +34,7 @@
 .pane-icon { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ── 목록 | 상세 (components/pane). 모든 화면이 이 한 벌을 쓴다 ── */
-.pane { display: grid; grid-template-columns: var(--win-list-w) minmax(0, 1fr); min-width: 0; min-height: 0; color: var(--win-text-2); font-family: var(--win-font); font-size: var(--win-base); line-height: 1.5; overflow-wrap: anywhere; }
+.pane { display: grid; grid-template-columns: var(--win-list-w) minmax(0, 1fr); min-width: 0; min-height: 0; color: var(--win-text-2); font-family: var(--win-font); font-size: var(--win-base); line-height: 1.5; }
 .pane--alone { grid-template-columns: minmax(0, 1fr); }
 .pane :is(button, input, select), .pane-toast button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
 .pane :is(button, select):focus-visible, .pane-toast button:focus-visible { outline: 2px solid var(--win-mark); outline-offset: 2px; }
@@ -64,7 +67,6 @@
 .pane-detail > div { max-width: 560px; }
 .pane h1 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--win-text-1); font-size: var(--win-big); font-weight: var(--win-w-head); line-height: 1.3; letter-spacing: var(--win-track); text-wrap: balance; }
 .pane-todo { margin-top: 10px; font-size: var(--win-mid); text-wrap: pretty; }
-:lang(ja) .pane { word-break: auto-phrase; }
 .pane .pane-back { display: flex; align-items: center; gap: 4px; margin: -12px 0 20px -6px; color: var(--win-text-3); }
 .pane .pane-back:hover { color: var(--win-text-1); }
 .pane-box { margin-top: 28px; padding: 14px 0; box-shadow: inset 0 1px var(--win-line), inset 0 -1px var(--win-line); color: var(--win-text-1); font-size: var(--win-mid); line-height: 1.7; white-space: pre-wrap; user-select: text; }

@@ -33,6 +33,7 @@ import { useReturn } from './window/use-return';
 import { SESSIONS_PATH } from './browse-route';
 import { useBeforePaint } from '../hooks/use-before-paint';
 import { useTopStatus } from '../features/topbar/TopStatus';
+import { useNowFeed } from '../features/now/use-now-feed';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
 import { DashboardWarning } from './DashboardWarning';
@@ -106,7 +107,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   useSSE(useMemo(() => buildAppSSECallbacks(lifecycle), [lifecycle]));
 
   // 설정이 잘못됐나 — 설정 위의 한 줄이 쓴다.
-  const { view: topStatus } = useTopStatus(connected);
+  const { view: topStatus, status, pending: statusPending } = useTopStatus(connected);
+  const now = useNowFeed(status, statusPending);
+  const nowBlank = page === 'now' ? now.blank : null;
 
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
   //   결과를 version-store 에 기록해, 위치가 분리된 사이드바 배지(트리거)와 셸 모달/경고(오버레이)가
@@ -181,7 +184,10 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   const updateState = useVersionStore((s) => s.update.state);
   const openUpdate = useVersionStore((s) => s.openModal);
-  const note = sideNote({ connected, restarting: updateFlow.restarting, conditions: topStatus.all, update: updateState });
+  // 첫 화면이 이미 크게 말한 것을 한 줄로 또 말하지 않는다.
+  const note = nowBlank ? null : sideNote({ connected, restarting: updateFlow.restarting, conditions: topStatus.all, update: updateState });
+  // 처음 깐 날에는 볼 기록이 없어 연결하는 단추 하나만 둔다.
+  const noSide = nowBlank === 'first';
   const onNote = useCallback((n: SideNote) => {
     if (n.kind === 'offline') onRetry();
     else if (n.kind === 'settings') navigate(n.path);
@@ -203,8 +209,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
     <>
       {/* 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다. 「지금」은 제 칸(목록 | 상세)을 그리고,
           다른 화면은 기존 레이아웃 그리드(.main-layout — 왼쪽 패널 + 내용)에 들어간다. */}
-      <div className={`app-shell win${sideHidden ? ' win--side-hidden' : ''}`} data-testid="app-shell">
-      <SideMenu page={page} todo={null} note={note} hidden={sideHidden} onSelect={onSelect} onNote={onNote} />
+      <div className={`app-shell win${sideHidden || noSide ? ' win--side-hidden' : ''}`} data-testid="app-shell">
+      <SideMenu page={page} todo={now.todo} note={note} hidden={sideHidden || noSide} onSelect={onSelect} onNote={onNote} />
       <section className="product-view">
       <UpdateBands
         restarting={updateFlow.restarting}
