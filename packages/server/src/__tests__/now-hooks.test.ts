@@ -157,6 +157,26 @@ describe('상태를 바꾸지 않는 기록', () => {
   });
 });
 
+describe('치우기', () => {
+  const away = (body: object): Promise<Response> => apiRouter(new Request('http://x/api/now/away', { method: 'POST', body: JSON.stringify(body) }), db.instance);
+
+  it('화면이 본 물음만 치운다. 그사이 온 새 물음은 남는다', async () => {
+    await hook('UserPromptSubmit', { prompt: '정리해 줘' });
+    await ask('t1', 'git push');
+    const [seen] = (await now()).waiting;
+    await done('t1', 'git push');
+    await ask('t2', 'git tag v1');
+    expect((await away({ key: seen.key, kind: seen.kind, at: seen.at })).status).toBe(200);
+    expect(await asked()).toEqual(['git tag v1']);
+    const [next] = (await now()).waiting;
+    await away({ key: next.key, kind: next.kind, at: next.at });
+    expect(await asked()).toEqual([]);
+    // 늦게 도착한 앞의 치우기가 뒤의 것을 되살리지 않는다.
+    await away({ key: seen.key, kind: seen.kind, at: seen.at });
+    expect(await asked()).toEqual([]);
+  });
+});
+
 it('하위 에이전트 둘이 같은 도구에서 막혀도 줄은 하나다', async () => {
   await hook('UserPromptSubmit', { prompt: '정리해 줘' });
   for (const agent of ['a1', 'a2']) {

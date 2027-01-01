@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isPutAway, SpyglassDatabase } from '@spyglass/storage';
+import { SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 
 const dir = mkdtempSync(join(tmpdir(), 'now-away-'));
@@ -14,22 +14,23 @@ const call = (method: string, query = '', body?: string): Promise<Response> =>
 beforeAll(() => { db = new SpyglassDatabase({ dbPath: join(dir, 'a.db'), autoInit: true }); });
 afterAll(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
 
-it('치우고 되돌린다. 없는 것을 되돌려도 실패가 아니다', async () => {
-  const row = { key: 'stuck:s1:Bash', at: Date.now() };
-  expect((await call('POST', '', JSON.stringify({ key: row.key, kind: 'stuck' }))).status).toBe(200);
-  expect(isPutAway(db.instance, 'stuck', row)).toBe(true);
-  const back = async (): Promise<unknown> => (await call('DELETE', `?kind=stuck&key=${encodeURIComponent(row.key)}`)).json();
+it('치운 적이 있으면 되돌리고, 없는 것을 되돌려도 실패가 아니다', async () => {
+  const at = Date.now();
+  const put = await call('POST', '', JSON.stringify({ key: 'stuck:s1:Bash', kind: 'stuck', at }));
+  expect(await put.json()).toEqual({ success: true, data: { at } });
+  const back = async (): Promise<unknown> => (await call('DELETE', '?kind=stuck&key=stuck%3As1%3ABash')).json();
   expect(await back()).toEqual({ success: true, data: { deleted: true } });
   expect(await back()).toEqual({ success: true, data: { deleted: false } });
-  expect(isPutAway(db.instance, 'stuck', row)).toBe(false);
 });
 
 it.each([
   ['JSON 아님', '{'],
   ['null', 'null'],
-  ['빈 key', JSON.stringify({ key: '', kind: 'stuck' })],
-  ['너무 긴 key', JSON.stringify({ key: 'x'.repeat(201), kind: 'stuck' })],
-  ['모르는 kind', JSON.stringify({ key: 'a', kind: 'other' })],
+  ['빈 key', JSON.stringify({ key: '', kind: 'stuck', at: 1 })],
+  ['너무 긴 key', JSON.stringify({ key: 'x'.repeat(201), kind: 'stuck', at: 1 })],
+  ['모르는 kind', JSON.stringify({ key: 'a', kind: 'other', at: 1 })],
+  ['at 이 없음', JSON.stringify({ key: 'a', kind: 'stuck' })],
+  ['지금보다 뒤의 at', JSON.stringify({ key: 'a', kind: 'stuck', at: Date.now() + 3_600_000 })],
 ])('%s 이면 400', async (_name, body) => {
   expect((await call('POST', '', body)).status).toBe(400);
 });
