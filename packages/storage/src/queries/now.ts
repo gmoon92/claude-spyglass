@@ -15,6 +15,7 @@ import { getActiveKey } from '../runtime/encryption';
 import { getEventsByTypesInRange } from './event';
 import { getFrictionSummary, type FrictionRepeatRow } from './friction';
 import type { FrictionCause } from './friction-cause';
+import { isPutAway } from './now-away';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 import type { SessionPromptPreview } from './session/prompt-previews';
 import { listSessionStates, type SessionStateRow } from './session-state';
@@ -50,7 +51,7 @@ export function getNow(db: Database, { now, since }: { now: number; since: numbe
   const byAge = (a: WaitingRow, b: WaitingRow): number => a.at - b.at;
   return {
     asOf: now,
-    waiting: [...asking.sort(byAge), ...stuck.sort(byAge)],
+    waiting: [...asking.sort(byAge), ...stuck.sort(byAge)].filter((w) => !isPutAway(db, w.kind, w)),
     finished: finishedRows(db, now, since, states),
     running: mine.filter((s) => s.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
       .map((s) => ({ sessionId: s.id, project: s.project, at: s.startedAt, doing: doingOf(db, s.id, now) })),
@@ -131,20 +132,23 @@ function causeWord({ kind, line }: FrictionCause, inputs: ToolInput[]): string |
   return word?.trim() || null;
 }
 
+const finishedKey = (sessionId: string): string => `finished:${sessionId}`;
+
 /** 그사이 답을 마친 대화. 내가 말을 건 것만 줄로 주고 워커는 수만 센다. */
 function finishedRows(db: Database, now: number, since: number, states: SessionStateRow[]): NowSummary['finished'] {
   const done = states.filter((s) => s.state !== 'ended' && s.last === 'resting' && s.startedAt >= since);
   const spoken = db.query(`
     SELECT 1 FROM requests WHERE session_id = ? AND type = 'prompt' AND (prompt_origin = 'human' OR prompt_origin IS NULL) LIMIT 1
   `);
-  const mine = done.filter((s) => !isHubWorker(s) && spoken.get(s.id)).sort((a, b) => b.startedAt - a.startedAt);
+  const mine = done.filter((s) => !isHubWorker(s) && spoken.get(s.id) && !isPutAway(db, 'finished', { key: finishedKey(s.id), at: s.startedAt }))
+    .sort((a, b) => b.startedAt - a.startedAt);
   const edited = db.query(`
     SELECT COUNT(DISTINCT tool_detail) AS n FROM requests
      WHERE session_id = ? AND type = 'tool_call' AND timestamp >= ? AND timestamp <= ? AND ${EDIT_SQL}
   `);
   return {
     rows: mine.slice(0, FINISHED_ROWS).map((s) => ({
-      key: `finished:${s.id}`, sessionId: s.id, project: s.project, at: s.startedAt, turnId: turnAt(db, s.id, s.startedAt),
+      key: finishedKey(s.id), sessionId: s.id, project: s.project, at: s.startedAt, turnId: turnAt(db, s.id, s.startedAt),
       answer: lastAnswer(db, s.id, now), files: (edited.get(s.id, since, now) as { n: number }).n,
     })),
     more: Math.max(0, mine.length - FINISHED_ROWS),

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { getNow } from '../queries/now';
+import { bringBack, putAway } from '../queries/now-away';
 
 const MIN = 60_000;
 const NOW = 10_000 * MIN;
@@ -182,4 +183,40 @@ it('도는 대화는 지금 하는 일을 주고, 입력만 받았으면 모른�
     { sessionId: 's1', project: 'shop', at: NOW - MIN, doing: '/w/a.md' },
     { sessionId: 's2', project: 'shop', at: NOW - 2 * MIN, doing: null },
   ]);
+});
+
+describe('치우기', () => {
+  beforeEach(() => {
+    session('s1');
+    request('s1', 'prompt', NOW - 100 * MIN);
+    event('s1', 'PermissionRequest', NOW - 5 * MIN, { tool_name: 'Bash' });
+  });
+
+  it('치운 줄은 빠지고 되돌리면 다시 나온다', () => {
+    const [{ kind, key }] = read().waiting;
+    putAway(db, { kind, key, at: NOW });
+    expect(read().waiting).toEqual([]);
+    expect(bringBack(db, kind, key)).toBe(true);
+    expect(read().waiting).toHaveLength(1);
+  });
+
+  it('치운 뒤 같은 대화가 다시 물으면 다시 나온다', () => {
+    const [{ kind, key }] = read().waiting;
+    putAway(db, { kind, key, at: NOW - 4 * MIN });
+    request('s1', 'prompt', NOW - 3 * MIN);
+    event('s1', 'PermissionRequest', NOW - 2 * MIN, { tool_name: 'Bash' });
+    expect(read().waiting).toMatchObject([{ key, at: NOW - 2 * MIN }]);
+  });
+
+  it('치운 끝난 대화는 나머지 수에서도 빠진다', () => {
+    for (let i = 2; i <= 7; i++) {
+      session(`s${i}`);
+      request(`s${i}`, 'prompt', NOW - 100 * MIN);
+      event(`s${i}`, 'Stop', NOW - i * MIN);
+    }
+    putAway(db, { kind: 'finished', key: 'finished:s2', at: NOW });
+    const { rows, more } = read().finished;
+    expect(rows.map((r) => r.sessionId)).toEqual(['s3', 's4', 's5', 's6', 's7']);
+    expect(more).toBe(0);
+  });
 });

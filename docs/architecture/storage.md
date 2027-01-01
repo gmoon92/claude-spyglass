@@ -192,6 +192,11 @@ erDiagram
         TEXT session_id PK
         TEXT item PK
     }
+    put_away {
+        TEXT kind PK
+        TEXT key PK
+        INTEGER at
+    }
     find_texts {
         TEXT request_id PK
         INTEGER part PK
@@ -254,6 +259,7 @@ erDiagram
 - **사전 집계**: `stats_hourly`, `usage_by_session_hour`
 - **모델 호출**: `api_calls`, 대기열 `recount_queue`
 - **찾기**: `find_texts`
+- **화면에서 치운 줄**: `put_away`
 - **운영 메타**: `metadata`, `anomaly_thresholds`
 - **그래프 sync 큐**: `kuzu_outbox`
 - **시스템 메타**: `_migrations`

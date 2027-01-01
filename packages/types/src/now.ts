@@ -2,6 +2,7 @@
  * now.ts — 「지금」 화면과 서버가 함께 쓰는 조회의 모양.
  *   GET /api/now?since=<마지막으로 본 때, ms>  → NowResponse
  *   GET /api/now/left                          → NowLeftResponse
+ *   POST·DELETE /api/now/away { key, kind }     → 치우기와 되돌리기. 치운 뒤 새 기록이 생기면 다시 나온다
  *
  * 시각은 모두 ms. 서버는 문장을 만들지 않는다 — 까닭은 종류로 주고 화면이 말로 바꾼다. 기록에 없는 값은 null.
  * 가리기를 켜면 화면이 숨길 글: name, ask, text, word, tries, questions, answer, doing, items. 나머지에는 업무 글이 없다.
@@ -69,6 +70,9 @@ export interface NowLeft extends NowPlace {
   /** 남은 할 일의 제목, 또는 물음의 글. */
   items: string[];
 }
+
+/** 치울 수 있는 줄의 종류. repeat 은 되풀이한 부탁의 「이건 아님」이다. */
+export type NowAwayKind = NowWaiting['kind'] | NowLeft['kind'] | 'finished' | 'repeat';
 
 export interface NowLeftResponse {
   asOf: number;

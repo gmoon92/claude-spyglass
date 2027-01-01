@@ -107,6 +107,7 @@ const ID_COLUMNS = [
   'usage_by_session_hour.session_id', 'usage_by_session_hour.model', 'usage_by_session_hour.project_name',
   'recount_queue.kind', 'recount_queue.session_id', 'recount_queue.item',
   'find_texts.request_id', 'find_texts.kind', 'find_texts.session_id', 'find_texts.turn_id', 'find_texts.text_algo', // Migration 098
+  'put_away.kind', 'put_away.key', // Migration 099
   'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
   'project_alias_numbers.project_name', // Migration 081 — 가리기 별칭 번호의 프로젝트 이름 키
   'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',
