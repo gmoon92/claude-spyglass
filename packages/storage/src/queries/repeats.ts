@@ -26,6 +26,8 @@ const MIN_CALLED = 1 / 3;
 
 /** 이미 문서를 이름으로 부른 말. */
 const SLASH_COMMAND = /^(\/[\w:-]+(\s|$)|<command-)/;
+/** 소문자 뒤에 대문자가 두 번 넘게 오는 낱말 — 긴 클래스 이름 하나가 같다고 같은 부탁은 아니다. GitHub, IntelliJ 는 남는다. */
+const CODE_NAME = /\b\w*[a-z][A-Z]\w*[a-z][A-Z]\w*/g;
 const NOT_WORDS = /<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content\b[^>]*>|<[^>]+>|https?:\S+|[/~][\w./-]{6,}|\[image[^\]]*\]/g;
 /** 대답에 쓰는 낱말. */
 const ASSENT = new RegExp(`^(${[
@@ -57,7 +59,7 @@ function readAsks(db: Database): Array<Ask & { clean: string }> {
   for (const [id, at, sessionId, turnId, raw, algo] of rows) {
     const text = openText(raw, algo, key)?.replace(ORCA_NUDGE_RE, ' ').trim();
     if (!text || SLASH_COMMAND.test(text)) continue;
-    const clean = text.normalize('NFC').toLowerCase().replace(NOT_WORDS, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const clean = text.normalize('NFC').replace(CODE_NAME, ' ').toLowerCase().replace(NOT_WORDS, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     if (clean.length > MAX_CHARS || clean.split(' ').filter((w) => !ASSENT.test(w)).join(' ').length < MIN_CHARS) continue;
     if (!scripted.has(sessionId)) scripted.set(sessionId, isScripted(db, sessionId));
     if (scripted.get(sessionId)) continue;

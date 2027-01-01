@@ -91,6 +91,13 @@ describe('부탁이 아닌 것', () => {
     expect(texts()).toEqual([]);
   });
 
+  it('긴 클래스 이름이 같은 것으로는 묶지 않는다. 제품 이름은 낱말로 본다', () => {
+    ['OrderPaymentRetryPolicy 로 가자', '아니 OrderPaymentRetryPolicy 는 빼', 'OrderPaymentRetryPolicy 가 왜 필요해'].forEach((t, i) => say(t, T + i * DAY));
+    expect(texts()).toEqual([]);
+    ['IntelliJ 켜 봐', 'IntelliJ 좀 켜 봐', 'IntelliJ 켜 봐 지금'].forEach((t, i) => say(t, T + i * DAY + HOUR));
+    expect(repeats().map((r) => r.count)).toEqual([3]);
+  });
+
   it('붙여 넣은 글이 같은 것으로는 묶지 않는다', () => {
     const paste = '<pasted_content id="a1">서버 시작 로그 첫 줄과 둘째 줄</pasted_content id="a1">';
     ['왜 느린지 찾아 줘', '표로 정리해 볼래', '영어로 옮겨 놓자'].forEach((t, i) => say(`${t} ${paste}`, T + i * DAY));
