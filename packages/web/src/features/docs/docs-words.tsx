@@ -31,6 +31,7 @@ export interface DocsWordsInput {
 }
 export interface DocsWords { name: string; why: string; detail: PaneDetail }
 
+const K = 'ui:docsView';
 const DAY = 24 * 60 * 60_000;
 /** 이보다 적게 불린 문서는 「잘 불린다」고 하지 않는다. */
 const WELL_CALLED = 5;
@@ -53,30 +54,29 @@ const oneLine = (text: string): string => text.trim().replace(/\s+/g, ' ');
 
 export function docsWords({ t, lang, privacy, now, copied, topProject, act }: DocsWordsInput): (row: DocsRow) => DocsWords {
   const { masked } = privacy;
-  const say = (key: string, vars?: Record<string, unknown>): string => t(`ui:docsView.${key}`, vars);
   const n = (value: number): string => value.toLocaleString(lang);
   const copying = (id: string, label: string, text: string): Pick<PaneDetail, 'action'> =>
-    ({ action: copied === id ? { label: say('copied'), run: () => undefined, disabled: true } : { label, run: () => act.copy(id, text), disabled: masked } });
+    ({ action: copied === id ? { label: t(`${K}.copied`), run: () => undefined, disabled: true } : { label, run: () => act.copy(id, text), disabled: masked } });
   const pathCode = (path: string | null): string | undefined => (path ? privacy.path(path) : undefined);
-  const named = ({ doc, type }: { doc: string; type: DocKind | null }): string => (type ? say(`named.${type}`, { doc }) : doc);
-  const drop = (key: string): PaneLink => ({ label: say('drop'), run: () => act.drop(key) });
+  const named = ({ doc, type }: { doc: string; type: DocKind | null }): string => (type ? t(`${K}.named.${type}`, { doc }) : doc);
+  const drop = (key: string): PaneLink => ({ label: t(`${K}.drop`), run: () => act.drop(key) });
 
   const rule = (r: RuleRow): DocsWords => {
     const often = r.often ? 'often' : 'sometimes';
-    const line = say('rule.say', { commands: r.commands.join(', '), doc: r.doc });
+    const line = t(`${K}.rule.say`, { commands: r.commands.join(', '), doc: r.doc });
     const { last } = r;
     return {
-      name: say('rule.name', { doc: r.doc }),
-      why: say(`rule.${often}.why`),
+      name: t(`${K}.rule.name`, { doc: r.doc }),
+      why: t(`${K}.rule.${often}.why`),
       detail: {
-        head: say(`rule.${often}.head`, { doc: r.doc }),
-        todo: r.file && !masked ? say('rule.todo', { file: baseName(r.file) }) : say('rule.todo-hidden'),
+        head: t(`${K}.rule.${often}.head`, { doc: r.doc }),
+        todo: r.file && !masked ? t(`${K}.rule.todo`, { file: baseName(r.file) }) : t(`${K}.rule.todo-hidden`),
         middle: <PaneSay text={masked ? privacy.content(line) : line} />,
-        ...copying(r.id, say('rule.copy'), line),
+        ...copying(r.id, t(`${K}.rule.copy`), line),
         more: {
-          lead: say(r.sentence ? 'rule.lead-now' : 'rule.lead', { total: n(r.total), missed: n(r.missed) }),
+          lead: t(r.sentence ? `${K}.rule.lead-now` : `${K}.rule.lead`, { total: n(r.total), missed: n(r.missed) }),
           code: r.sentence ? privacy.content(r.sentence) : undefined,
-          links: last ? [{ label: say('rule.read'), run: () => act.read(last.sessionId, last.turnId) }] : undefined,
+          links: last ? [{ label: t(`${K}.rule.read`), run: () => act.read(last.sessionId, last.turnId) }] : undefined,
         },
       },
     };
@@ -84,16 +84,16 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
 
   const never = (r: NeverRow): DocsWords => {
     const many = r.paths.length > 1;
-    const lead = r.lastCalledAt !== null ? say('never.lead-called', { date: dayText(r.lastCalledAt, lang) })
-      : r.firstSeenAt !== null && now - r.firstSeenAt >= DAY ? say('never.lead', { n: n(Math.floor((now - r.firstSeenAt) / DAY)) }) : null;
-    const todo = { blank: 'never.todo-blank', differs: many ? 'never.todo-differs' : 'never.todo', unused: 'never.todo' }[r.why];
+    const lead = r.lastCalledAt !== null ? t(`${K}.never.lead-called`, { date: dayText(r.lastCalledAt, lang) })
+      : r.firstSeenAt !== null && now - r.firstSeenAt >= DAY ? t(`${K}.never.lead`, { n: n(Math.floor((now - r.firstSeenAt) / DAY)) }) : null;
+    const todo = { blank: `${K}.never.todo-blank`, differs: many ? `${K}.never.todo-differs` : `${K}.never.todo`, unused: `${K}.never.todo` }[r.why];
     return {
       name: named(r),
-      why: say(r.why === 'blank' ? 'never.why-blank' : 'never.why'),
+      why: t(r.why === 'blank' ? `${K}.never.why-blank` : `${K}.never.why`),
       detail: {
-        head: say(r.why === 'blank' ? 'never.head-blank' : r.lastCalledAt === null ? 'never.head' : 'never.head-called'),
-        todo: say(todo, { n: r.paths.length }),
-        ...(r.paths.length > 0 ? copying(r.id, say(many ? 'never.copy-many' : 'copy-path', { n: r.paths.length }), r.paths.join('\n')) : {}),
+        head: t(r.why === 'blank' ? `${K}.never.head-blank` : r.lastCalledAt === null ? `${K}.never.head` : `${K}.never.head-called`),
+        todo: t(todo, { n: r.paths.length }),
+        ...(r.paths.length > 0 ? copying(r.id, t(many ? `${K}.never.copy-many` : `${K}.copy-path`, { n: r.paths.length }), r.paths.join('\n')) : {}),
         more: lead ? { lead, code: r.paths.length > 0 ? (masked ? privacy.path(r.paths[0]) : r.paths.join('\n')) : undefined } : undefined,
       },
     };
@@ -105,11 +105,11 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
       const waiting = effect.status === 'waiting';
       return {
         name: doc,
-        why: say(waiting ? 'after.wait.why' : 'after.short.why'),
+        why: t(waiting ? `${K}.after.wait.why` : `${K}.after.short.why`),
         detail: {
-          head: say(waiting ? 'after.wait.head' : 'after.short.head'),
-          todo: waiting && effect.days_left ? say('after.wait.todo', { n: effect.days_left }) : undefined,
-          more: { lead: waiting ? say('after.wait.lead', { days }) : say('after.short.lead', { days, n: effect.min_turns }) },
+          head: t(waiting ? `${K}.after.wait.head` : `${K}.after.short.head`),
+          todo: waiting && effect.days_left ? t(`${K}.after.wait.todo`, { n: effect.days_left }) : undefined,
+          more: { lead: waiting ? t(`${K}.after.wait.lead`, { days }) : t(`${K}.after.short.lead`, { days, n: effect.min_turns }) },
         },
       };
     }
@@ -117,26 +117,26 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
     const state = since === 0 ? 'kept' : since < before ? 'less' : 'still';
     return {
       name: doc,
-      why: say(`after.${state}.why`),
+      why: t(`${K}.after.${state}.why`),
       detail: {
-        head: say(`after.${state}.head`),
-        todo: say(state === 'kept' ? 'after.kept.todo' : 'after.still.todo'),
-        ...(state === 'still' && path ? copying(id, say('copy-path'), path) : {}),
-        more: { lead: say(before > 0 && since > 0 ? 'after.lead' : before > 0 ? 'after.lead-kept' : since > 0 ? 'after.lead-new' : 'after.lead-none', { days, before: n(before), after: n(since) }) },
+        head: t(`${K}.after.${state}.head`),
+        todo: t(state === 'kept' ? `${K}.after.kept.todo` : `${K}.after.still.todo`),
+        ...(state === 'still' && path ? copying(id, t(`${K}.copy-path`), path) : {}),
+        more: { lead: t(before > 0 && since > 0 ? `${K}.after.lead` : before > 0 ? `${K}.after.lead-kept` : since > 0 ? `${K}.after.lead-new` : `${K}.after.lead-none`, { days, before: n(before), after: n(since) }) },
       },
     };
   };
 
   const tool = (r: ToolRow): DocsWords => {
-    const count = r.failures > 0 ? say('tool.lead', { total: n(r.calls), failed: n(r.failures) }) : say('tool.lead-none', { total: n(r.calls) });
+    const count = r.failures > 0 ? t(`${K}.tool.lead`, { total: n(r.calls), failed: n(r.failures) }) : t(`${K}.tool.lead-none`, { total: n(r.calls) });
     return {
       name: r.name,
-      why: say(`tool.${r.fails}.why`),
+      why: t(`${K}.tool.${r.fails}.why`),
       detail: {
-        head: say(`tool.${r.fails}.head`, { name: r.name }),
-        todo: say(r.fails === 'rarely' ? 'nothing' : 'tool.todo'),
-        action: r.fails === 'rarely' ? undefined : { label: say('tool.open'), run: act.requests },
-        more: { lead: r.usualMs ? `${count} ${say('tool.usual', { span: spanText(r.usualMs, lang) })}` : count, code: r.full ?? undefined },
+        head: t(`${K}.tool.${r.fails}.head`, { name: r.name }),
+        todo: t(r.fails === 'rarely' ? `${K}.nothing` : `${K}.tool.todo`),
+        action: r.fails === 'rarely' ? undefined : { label: t(`${K}.tool.open`), run: act.requests },
+        more: { lead: r.usualMs ? `${count} ${t(`${K}.tool.usual`, { span: spanText(r.usualMs, lang) })}` : count, code: r.full ?? undefined },
       },
     };
   };
@@ -151,13 +151,13 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
         const asks = row.asks.map(oneLine);
         return {
           name: privacy.input(asks[0]),
-          why: say('repeat.why'),
+          why: t(`${K}.repeat.why`),
           detail: {
-            head: say('repeat.head'),
-            todo: say('repeat.todo'),
+            head: t(`${K}.repeat.head`),
+            todo: t(`${K}.repeat.todo`),
             middle: <PaneChoices items={masked ? [privacy.input(asks[0])] : asks} />,
-            ...copying(row.id, say('repeat.copy'), [say('repeat.say'), ...asks.map((x) => `- ${x}`)].join('\n')),
-            more: { lead: say('repeat.lead', { date: dayText(row.lastAt, lang) }), links: [drop(row.key)] },
+            ...copying(row.id, t(`${K}.repeat.copy`), [t(`${K}.repeat.say`), ...asks.map((x) => `- ${x}`)].join('\n')),
+            more: { lead: t(`${K}.repeat.lead`, { date: dayText(row.lastAt, lang) }), links: [drop(row.key)] },
           },
         };
       }
@@ -165,13 +165,13 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
         const ask = oneLine(row.ask);
         return {
           name: privacy.input(ask),
-          why: say('uncalled.why'),
+          why: t(`${K}.uncalled.why`),
           detail: {
-            head: say('uncalled.head', { doc: row.doc }),
-            todo: say('uncalled.todo', { doc: row.doc }),
+            head: t(`${K}.uncalled.head`, { doc: row.doc }),
+            todo: t(`${K}.uncalled.todo`, { doc: row.doc }),
             middle: <PaneSay text={privacy.input(ask)} />,
-            ...copying(row.id, say('uncalled.copy'), ask),
-            more: { lead: say(row.sometimes ? 'uncalled.lead-sometimes' : 'uncalled.lead'), code: pathCode(row.path), links: [drop(row.key)] },
+            ...copying(row.id, t(`${K}.uncalled.copy`), ask),
+            more: { lead: t(row.sometimes ? `${K}.uncalled.lead-sometimes` : `${K}.uncalled.lead`), code: pathCode(row.path), links: [drop(row.key)] },
           },
         };
       }
@@ -179,27 +179,27 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
         const well = row.calls >= WELL_CALLED;
         return {
           name: named(row),
-          why: say(well ? 'good.why' : 'good.why-some'),
+          why: t(well ? `${K}.good.why` : `${K}.good.why-some`),
           detail: {
-            head: say(well ? 'good.head' : 'good.head-some'),
-            todo: say('nothing'),
-            more: { lead: topProject ? say('good.lead-project', { n: n(row.calls), project: topProject }) : say('good.lead', { n: n(row.calls) }), code: pathCode(row.path) },
+            head: t(well ? `${K}.good.head` : `${K}.good.head-some`),
+            todo: t(`${K}.nothing`),
+            more: { lead: topProject ? t(`${K}.good.lead-project`, { n: n(row.calls), project: topProject }) : t(`${K}.good.lead`, { n: n(row.calls) }), code: pathCode(row.path) },
           },
         };
       }
       case 'fresh': return {
         name: named(row),
-        why: say('fresh.why'),
-        detail: { head: say('fresh.head'), todo: say('fresh.todo'), more: row.path ? { lead: say('fresh.lead'), code: pathCode(row.path) } : undefined },
+        why: t(`${K}.fresh.why`),
+        detail: { head: t(`${K}.fresh.head`), todo: t(`${K}.fresh.todo`), more: row.path ? { lead: t(`${K}.fresh.lead`), code: pathCode(row.path) } : undefined },
       };
-      case 'copy': return { name: row.doc, why: say('fold-why'), detail: { head: say('fold-head'), todo: say('fold-todo') } };
+      case 'copy': return { name: row.doc, why: t(`${K}.fold-why`), detail: { head: t(`${K}.fold-head`), todo: t(`${K}.fold-todo`) } };
       case 'load': return {
         name: privacy.path(row.name),
-        why: say('load.why'),
+        why: t(`${K}.load.why`),
         detail: {
-          head: say('load.head'),
-          todo: say('load.todo'),
-          more: { lead: say('load.lead', { date: dayText(row.since, lang), n: n(row.sessions) }), code: pathCode(row.path) },
+          head: t(`${K}.load.head`),
+          todo: t(`${K}.load.todo`),
+          more: { lead: t(`${K}.load.lead`, { date: dayText(row.since, lang), n: n(row.sessions) }), code: pathCode(row.path) },
         },
       };
     }

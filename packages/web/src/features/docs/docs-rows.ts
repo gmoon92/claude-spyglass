@@ -18,7 +18,7 @@ export interface RuleRow { kind: 'rule'; id: string; doc: string; often: boolean
 export interface RepeatRow { kind: 'repeat'; id: string; key: string; asks: string[]; lastAt: number }
 export interface UncalledRow { kind: 'uncalled'; id: string; key: string; doc: string; ask: string; sometimes: boolean; path: string | null }
 /** 에이전트와 스킬의 이름이 같을 때만 종류를 붙인다. */
-const DOC_KINDS = ['agent', 'skill', 'command'] as const;
+export const DOC_KINDS = ['agent', 'skill', 'command'] as const;
 export type DocKind = (typeof DOC_KINDS)[number];
 export interface NeverRow { kind: 'never'; id: string; doc: string; type: DocKind | null; why: 'differs' | 'blank' | 'unused'; paths: string[]; firstSeenAt: number | null; lastCalledAt: number | null }
 export interface GoodRow { kind: 'good'; id: string; doc: string; type: DocKind | null; calls: number; path: string | null }

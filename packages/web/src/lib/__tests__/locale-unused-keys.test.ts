@@ -28,6 +28,7 @@ import { DATE_RANGE_PRESETS } from '../../components/DateRangeDropdown';
 import { HOME_PERIODS } from '../../app/browse/HomeHeading';
 import { CACHE_SLICE_IDS } from '../../components/chart-data';
 import { DIAGNOSTIC_LINE_KEYS, HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
+import { DOC_GROUPS, DOC_KINDS } from '../../features/docs/docs-rows';
 import { FRICTION_CAUSE_KINDS } from '../friction-api';
 import { GLOSSARY } from '../../app/KeyboardHelpModal';
 import { LANGS, loadLocale } from '../../test-support/locales';
@@ -156,6 +157,13 @@ export function dynamicValues(src: string): Record<string, string[]> {
     // TimelineMeta.tsx groupText(kind, part): 기간이 있으면 -period.
     'ui:html.timeline-meta.': ['quality', 'volume'].flatMap((k) => ['label', 'aria'].flatMap((p) => [`${k}-group-${p}`, `${k}-group-${p}-period`])),
     'ui:main.date-filter.': cross(DATE_RANGE_PRESETS, ['label', 'title']),
+    // features/docs: 묶음의 이름과 빈 말, 종류를 붙인 이름, 줄의 상태마다 다른 말.
+    'ui:docsView.group.': [...DOC_GROUPS],
+    'ui:docsView.empty.': [...DOC_GROUPS],
+    'ui:docsView.named.': [...DOC_KINDS],
+    'ui:docsView.rule.': cross(['often', 'sometimes'], ['head', 'why']),
+    'ui:docsView.after.': cross(['kept', 'less', 'still'], ['head', 'why']),
+    'ui:docsView.tool.': cross(['often', 'sometimes', 'rarely'], ['head', 'why']),
     // features/talk-history/history-words.ts: 한 일(types AskDid)과 단계(TalkStep 의 kind).
     'ui:history.did.': ['edit', 'write', 'agent', 'run', 'read', 'use', 'answer', 'permission', 'question', 'stuck', 'running', 'stopped'],
     'ui:history.step.': ['edit', 'write', 'skill', 'agent', 'use', 'web', 'question', 'permission'],
