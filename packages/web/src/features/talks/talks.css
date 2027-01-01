@@ -1,0 +1,131 @@
+/* talks.css — 대화 장면을 놓는 법. 값은 모두 themes/base.css 와 테마의 것이다 */
+.talks { display: grid; grid-template-columns: clamp(216px, 30%, 280px) minmax(0, 1fr); width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--face); }
+.talks small { font-size: var(--text-small); }
+
+/* ── 왼쪽: 찾는 칸과 줄 ── */
+.talks-list { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--line); }
+.talks-list > .kit-field, .talks .talks-masked { flex: none; margin: var(--space-4) var(--space-4) var(--space-2); }
+.talks .kit-field .pane-field { flex: 1; width: auto; height: auto; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; outline: 0; color: var(--ink); font: inherit; text-overflow: ellipsis; }
+.talks-scroll { position: relative; flex: 1; min-height: 0; overflow: hidden auto; padding: var(--space-1) var(--space-2) var(--space-4); scrollbar-width: none; }
+.talks-rows { position: relative; }
+/* 높이는 TalkList 의 TALK_ROW 와 같다 */
+.talks .talks-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; height: 58px; padding: var(--space-2); border-radius: var(--radius-ctl); }
+.talks :is(.talks-row, .talks-found, .talks-asks button):not([aria-current]):hover { background: var(--hover); }
+.talks :is(.talks-row, .talks-found)[aria-current] { background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); }
+.talks-mini { flex: none; width: 40px; height: 40px; }
+.talks-words { flex: 1; min-width: 0; }
+.talks-words :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.talks-words b { font-weight: var(--w-mid); }
+.talks-words small, .talks-found small { color: var(--sub); }
+.talks em { color: var(--call); font-style: normal; font-weight: var(--w-mid); }
+.talks .talks-fold { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 40px; margin-top: var(--space-2); padding: 0 var(--space-2); border-top: 1px solid var(--line); color: var(--sub); font-size: var(--text-small); font-weight: var(--w-mid); }
+.talks .talks-fold:hover { color: var(--ink); }
+.talks-none { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-3) var(--space-2); }
+
+.talks-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-bottom: var(--space-2); }
+.talks .talks-kinds button { padding: var(--space-1) var(--space-2); border-radius: var(--radius-tag); color: var(--sub); font-size: var(--text-small); font-weight: var(--w-mid); }
+.talks .talks-kinds button[aria-pressed=true] { background: var(--lift); color: var(--ink); }
+.talks .talks-found { display: block; width: 100%; padding: var(--space-3) var(--space-2); border-radius: var(--radius-ctl); font-size: var(--text-small); }
+.talks-found > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.talks-found small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.talks small.talks-tail { display: flex; }
+.talks-tail > span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.talks-tail > :last-child { flex: none; }
+.talks mark { border-radius: var(--radius-bar); background: var(--brand); color: var(--brand-ink); }
+
+/* ── 오른쪽: 고른 대화 ── */
+.talks-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; }
+/* 읽던 글을 밀지 않게 높이 없이 위에 뜬다 */
+.talks-new { position: sticky; top: var(--space-3); z-index: 1; flex: none; align-self: center; height: 0; }
+.talks .talks-back { align-self: flex-start; margin: var(--space-3) 0 calc(-1 * var(--space-3)) var(--space-3); }
+/* 이름이 한두 글자만 남을 만큼 좁으면 여는 명령이 아랫줄로 내려간다 */
+.talks-top { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-5) var(--space-5) var(--space-3); }
+.talks-who { flex: 1 1 160px; min-width: 0; }
+.talks-who p { margin-top: 3px; }
+.talks-who h1 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.talks-face { flex: none; width: 112px; height: 112px; }
+.talks-top:has(.talks-face) { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-content: start; gap: var(--space-1) var(--space-4); }
+.talks-face { grid-row: 1 / 3; }
+.talks-face ~ * { justify-self: start; max-width: 100%; margin: 0; }
+.talks-face ~ .talks-who { align-self: end; }
+/* 바로 밑에 같은 글이 온전히 있다 */
+.talks-face ~ .talks-who h1 { -webkit-line-clamp: 1; }
+.talks-top > .talks-face ~ .talks-resume { justify-items: start; max-width: 100%; margin: 0; text-align: start; }
+/* 그림 옆에 단추가 다 들어가지 않으면 그림 밑으로 내린다 */
+@container (max-width: 360px) {
+  .talks-top > .talks-face { grid-row: 1; }
+  .talks-top > .talks-face ~ .talks-who { align-self: center; }
+  .talks-top > .talks-face ~ .talks-resume { grid-column: 1 / -1; margin-top: var(--space-2); }
+}
+.talks-state { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); color: var(--live); font-size: var(--text-small); font-weight: var(--w-mid); }
+.talks-state[data-call] { color: var(--call); }
+.talks-resume { flex: none; display: grid; margin-inline-start: auto; justify-items: end; gap: var(--space-1); min-width: min-content; max-width: 55%; text-align: end; }
+.talks-resume small { text-wrap: balance; }
+.talks-ends { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); padding: 0 var(--space-5) var(--space-4); }
+.talks-ends > * { min-width: 0; }
+.talks-ends p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.talks-life { flex: 1 0 300px; min-height: 0; margin: 0 var(--space-5); overflow: hidden; border-radius: var(--radius-panel); transition: flex-basis var(--move) var(--ease); }
+.talks-body[data-open] .talks-life { flex: 0 0 120px; }
+.talks-note { display: block; }
+
+/* 둘째 줄로 넘어가도 윗줄과 세로 줄이 맞는다 */
+.talks-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); align-items: start; justify-items: start; gap: var(--space-2) var(--space-3); margin-top: auto; padding: var(--space-4) var(--space-5); }
+.talks .talks-facts > * { color: var(--sub); font-size: var(--text-small); }
+.talks-facts b { display: block; color: var(--ink); font-size: var(--text-body); font-weight: var(--w-mid); }
+.talks .talks-facts [data-stuck], .talks-facts [data-stuck] b { color: var(--call); }
+.talks .talks-facts [data-stuck] { font-weight: var(--w-mid); }
+.talks-facts button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.talks-inside { flex: none; display: grid; justify-items: start; gap: var(--space-2); margin: 0 var(--space-5) var(--space-5); padding: var(--space-4); }
+.talks-inside dl { display: grid; gap: var(--space-1); width: 100%; }
+.talks-inside dl > div { display: flex; justify-content: space-between; }
+.talks-inside dt { color: var(--sub); }
+.talks-inside .kit-btn { margin-inline-start: calc(-1 * var(--space-3)); }
+.talks-why { padding: 0 var(--space-5) var(--space-4); text-wrap: pretty; }
+.talks-facts:has(+ .talks-why) { padding-bottom: var(--space-2); }
+.talks-blank { display: grid; justify-items: start; gap: var(--space-3); padding: var(--space-5); }
+
+/* ── 차례 하나: 내 말에서 떠나 한 일을 지나 답에 닿는 길 ── */
+.talks-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5) var(--space-1); }
+.talks-nav > span { display: flex; flex: none; }
+.talks-asks { border-top: 1px solid var(--line); margin-top: var(--space-2); }
+.talks .talks-asks button { display: flex; align-items: baseline; gap: var(--space-4); width: 100%; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
+.talks-asks small { flex: none; min-width: 88px; }
+.talks-asks button > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.talks-way { position: relative; padding: var(--space-2) var(--space-5) var(--space-4); }
+.talks-way > div { position: relative; padding: 0 0 var(--space-5) var(--space-7); }
+.talks-way > div::before { content: ''; position: absolute; left: 11px; top: 14px; bottom: -14px; width: 2px; background: var(--weave-1); }
+.talks-way > div:last-child::before { display: none; }
+.talks-way > div::after { content: ''; position: absolute; left: 4px; top: 6px; width: 16px; height: 16px; border-radius: var(--radius-bar); background: var(--weave-3); }
+.talks-way > .ask::after { border-radius: 50%; background: var(--brand-mark); }
+.talks-way > .step { padding-bottom: var(--space-3); font-size: var(--text-small); }
+.talks-way > .step::after { left: 6px; top: 5px; width: 12px; height: 12px; background: var(--weave-2); }
+.talks-way > .step[data-stuck]::after { left: 2px; width: 20px; background: var(--call); }
+.talks-way > .none::after { background: var(--face); box-shadow: inset 0 0 0 2px var(--weave-2); }
+.talks-way > .asks::after { background: var(--call); }
+.talks-way .talks-did { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; border-radius: var(--radius-bar); font-size: inherit; }
+.talks-did > b { flex: none; min-width: 64px; font-weight: var(--w-mid); }
+.talks-did > span { flex: 1; min-width: 0; overflow: hidden; color: var(--sub); white-space: nowrap; text-overflow: ellipsis; }
+.talks-did > :is(em, small) { flex: none; color: var(--sub); }
+.talks-did > em { color: var(--call); }
+.talks-way button.talks-did:is(:hover, [aria-expanded=true]) > span { color: var(--ink); }
+.talks-step-body { display: grid; gap: var(--space-3); padding: var(--space-2) 0 var(--space-2); }
+.talks-step-body section { display: grid; gap: var(--space-1); min-width: 0; }
+.talks-step-body b { font-weight: var(--w-mid); }
+.talks .talks-step-body code { display: block; width: auto; max-height: 240px; margin-top: var(--space-1); overflow: auto; -webkit-line-clamp: none; }
+.talks code { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; width: fit-content; max-width: 100%; box-sizing: border-box; margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-ctl); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font: var(--w) var(--text-small)/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.talks-way .say { max-width: 620px; white-space: pre-line; text-wrap: pretty; user-select: text; }
+.talks-way .ask .say { font-size: var(--text-title); line-height: 1.4; font-weight: var(--w-mid); letter-spacing: -.025em; }
+.talks-way .answer .say { font-size: var(--text-head); line-height: 1.6; }
+.talks-way .ask .say[data-short] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.talks-body[data-open] .talks-way .ask .say { font-size: var(--text-head); }
+.talks-body[data-open] .talks-way .answer .say { font-size: var(--text-body); }
+.talks-way .kit-btn { margin-top: var(--space-2); margin-inline-start: calc(-1 * var(--space-3)); }
+/* 단추의 왼쪽 여백만큼 당겨 글자를 줄 맞춘다 */
+.talks-wall { max-width: 620px; margin-top: var(--space-2); }
+.talks-wall:empty { display: none; }
+.talks-way .talks-wall p { display: block; }
+.talks-wall .kit-btn { vertical-align: top; }
+.talks-wall .kit-btn + .kit-btn { margin-inline-start: 0; }
+.talks-waiting > b { font-weight: var(--w-mid); }
+
+@media (prefers-reduced-motion: reduce) { .talks-life { transition: none; } }

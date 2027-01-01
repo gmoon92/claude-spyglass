@@ -7,29 +7,47 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
-import type { FileHistoryResponse, FindResponse, FindRow, FoundOne, NowLeft, NowWaiting, Talk } from '@spyglass/types';
+import type { FindKind, FindResponse, FindRow, NowLeft, NowWaiting, Talk, TalkCell, TalkTool, TalkTurn } from '@spyglass/types';
 import { AppRoutes } from '../../../app/App';
+import { AppShell } from '../../../app/AppShell';
+import { turnOnFollow } from '../../../components/panels/follow/use-follow';
+import { FRAME_START, chooseProject, useFrameStore } from '../../../components/frame/frame-store';
+import { usePanelsStore } from '../../../components/panels/panels-store';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 import { useViewStore } from '../../../stores/view-store';
 import { LANGS, loadLocale } from '../../../test-support/locales';
 import { addOlder, mergeTalks, namesOf, withOpened } from '../talks-rows';
-import { dayText, shortRest } from '../talks-words';
+import { chooseSort } from '../talks-sort';
+import { dayText, foundText, splitFound, spanText, timesOf, type T } from '../talks-words';
+import { whenName } from '../../../lib/when';
 import { TalksScreen } from '../TalksScreen';
 
 const NOW = Date.now();
 const MINUTE = 60_000;
 const talk = (id: string, ago = 10, over: Partial<Talk> = {}): Talk => ({
-  sessionId: id, at: NOW - ago * MINUTE, name: `이름 ${id}`, lastAsk: `마지막 ${id}`, project: 'shop', projectAliasNo: 1, aliasNo: 4, folder: 'shop-web',
-  state: 'answered', waiting: null, answer: `답 ${id}`, rest: '둘째 문장입니다.', ...over,
+  sessionId: id, at: NOW - ago * MINUTE, name: `이름 ${id}`, lastAsk: `마지막 ${id}`, tellingAsk: `가를 말 ${id}`, project: 'shop', projectAliasNo: 1, aliasNo: 4, folder: 'shop-web',
+  state: 'answered', live: false, waiting: null, left: null, full: null, answer: `답 ${id}`, rest: '둘째 문장입니다.', ...over,
 });
 const asking = (id: string, over: Partial<NowWaiting> = {}): NowWaiting => ({
   key: `permission:${id}`, sessionId: id, project: 'shop', projectAliasNo: 1, at: NOW, name: null, kind: 'permission', turnId: 't', folder: 'shop-web',
   ask: null, tool: 'Bash', text: 'rm a', cause: null, tries: [], questions: [], count: 1, ...over,
 });
+const left = (id: string, items: string[], until: number | null = null): NowLeft => ({ key: `todo:${id}`, kind: 'todo', sessionId: id, name: null, project: 'shop', projectAliasNo: 1, at: NOW, left: 2, total: 5, items, until });
 const found = (kind: FindRow['kind'], over: Partial<FindRow> = {}): FindRow => ({
   kind, id: `${kind}:1`, at: NOW, sessionId: 's3', turnId: 't3', name: '결제 시험 고치기', project: 'shop', projectAliasNo: 1, text: '장바구니 합계가 틀려', cut: false, mark: [0, 4], path: null, ...over,
 });
+const cells = (n: number): TalkCell[] => Array.from({ length: n }, (_, i) => ({
+  at: NOW + i, turnId: `t${i + 1}`, turns: 1, human: 1, weight: (i + 1) * 100, model: 'claude-opus-4-1', peak: 50, window_max: 100, tools: {}, edits: 0, failed: i === 1 ? 2 : 0, compacted: 0, rest_before_min: 0,
+}));
+const turnOf = (id: string, turns: number): TalkTurn => {
+  const index = Number(id.slice(1));
+  return {
+    turnId: id, at: NOW, index, turns, prev: index > 1 ? `t${index - 1}` : null, next: index < turns ? `t${index + 1}` : null, origin: 'human', ask: `장바구니 합계가 틀려 ${id}`, answer: `할인을 두 번 뺍니다 ${id}`, midway: null,
+    steps: Array.from({ length: 14 }, (_, i) => ({ id: `s${i}`, at: NOW, kind: 'edit' as const, name: `cart-${i}.ts`, ms: 1000, error: i === 1 ? '파일이 없습니다' : null })),
+    more: 0, weight: 700, calls: 5, model: 'claude-opus-4-1', peak: 9, window_max: 100, ms: 74_000,
+  };
+};
 const ids = (rows: readonly Talk[]): string => rows.map((r) => r.sessionId).join('');
 
 describe('목록의 줄', () => {
@@ -56,23 +74,59 @@ describe('목록의 줄', () => {
     expect(ids(withOpened([a, c], b))).toBe('abc');
     expect(ids(withOpened([a, b], b))).toBe('ab');
   });
-  it('이름이 겹치면 마지막 부탁이 이름이다', () => {
-    const names = namesOf([{ ...a, name: '시작하자' }, { ...b, name: '시작하자', lastAsk: null }, { ...c, name: null }]);
-    expect([...names.values()]).toEqual(['마지막 a', '시작하자', 'shop']);
+  it('컨텍스트가 많이 찬 순이면 새 줄도 제 몫의 자리에 들어가고, 다시 열면 그 차례로 선다', () => {
+    const [x, y, z] = [talk('x', 3, { full: 0.9 }), talk('y', 2, { full: 0.4 }), talk('z', 1)];
+    const list = { rows: [x, y, z], next: null, filling };
+    const now = { rows: [{ ...x, full: 0.1 }, y, talk('n', 0, { full: 0.5 }), z], next: null, filling };
+    expect(ids(mergeTalks(list, now, false, 'full').rows)).toBe('nxyz');
+    expect(ids(mergeTalks(list, now, true, 'full').rows)).toBe('nyxz');
+    expect(ids(withOpened([x, y], z, 'full'))).toBe('xyz');
+  });
+  it('이름이 겹치면 맞장구가 아닌 마지막 말이 이름이다', () => {
+    const names = namesOf([{ ...a, name: '시작하자' }, { ...b, name: '시작하자', tellingAsk: null }, { ...c, name: null }]);
+    expect([...names.values()]).toEqual(['가를 말 a', '시작하자', 'shop']);
   });
 });
 
 describe('말', () => {
-  it('둘째 글은 끝맺은 문장까지만 쓴다', () => {
-    expect(shortRest(`${'가'.repeat(100)}. ${'나'.repeat(100)}.`)).toBe(`${'가'.repeat(100)}.`);
-    expect(shortRest('가'.repeat(200))).toBe(`${'가'.repeat(160)}…`);
+  const row = (text: string, at = 0): string => foundText(found('answer', { text, mark: [at, 1] }));
+  it('찾은 줄은 떨어진 부호로 시작하지 않는다. 글에 붙은 부호는 글이다', () => {
+    expect(['. 그래서 고쳤습니다', '## 표를\n고쳤습니다', '- — 둘째', '.env 를 고쳐', '-v 를 붙여', '→'].map((x) => row(x))).toEqual(['그래서 고쳤습니다', '표를 고쳤습니다', '둘째', '.env 를 고쳐', '-v 를 붙여', '→']);
+  });
+  it('찾은 말이 멀리 있으면 그 둘레부터 보인다. 파일은 이름만 보인다', () => {
+    expect(row(`${'가'.repeat(40)}합계를 본다`, 40)).toBe(`…${'가'.repeat(14)}합계를 본다`);
+    expect(foundText(found('file', { path: 'shop/src/cart.ts' }))).toBe('cart.ts');
+  });
+  it('찾은 말에만 불을 켠다. 부호는 글자로 찾는다', () => {
+    expect(splitFound('Cart 합계와 cart.ts', ['cart', '합계'])).toEqual(['', 'Cart', ' ', '합계', '와 ', 'cart', '.ts']);
+    expect(splitFound('a+b (c)', ['a+b', '('])).toEqual(['', 'a+b', ' ', '(', 'c)']);
+    expect(splitFound('글', [''])).toEqual(['글']);
+  });
+  it('평소 대화의 1.5배부터 몇 배인지 말하고, 견줄 대화가 없으면 말하지 않는다', () => {
+    const t: T = (key, vars) => `${key.split('.').at(-1)}${vars ? ` ${String(vars.n)}` : ''}`;
+    expect([[100, null], [100, 90], [150, 100], [1234, 100], [99_999, 1]].map(([used, usual]) => timesOf(t, used!, usual))).toEqual(['used', 'used', 'used-times 1.5', 'used-times 12', 'used-most']);
+  });
+  it('하루 안은 얼마 전, 그 앞은 날이다. 자정을 넘겨도 같고, 1분이 안 돼도 1분이다', () => {
+    const now = new Date(2026, 11, 20, 12).getTime();
+    expect([now, now - 8 * MINUTE, now - 130 * MINUTE, now - 1440 * MINUTE].map((at) => whenName(at, now, 'ko'))).toEqual(['1분 전', '8분 전', '2시간 전', '12월 19일']);
+    const dawn = new Date(2026, 11, 20, 1).getTime();
+    expect(whenName(dawn - 180 * MINUTE, dawn, 'ko')).toBe('3시간 전');
+  });
+  it('시작과 마지막은 하루 안이면 시각, 날을 넘기면 날이다', () => {
+    const at = (d: number, h: number): number => new Date(2026, 11, d, h, 5).getTime();
+    expect([spanText(at(20, 9), at(20, 13), at(20, 14), null), spanText(at(20, 9), at(20, 13), at(20, 14), '지금'), spanText(at(18, 9), at(20, 13), at(20, 14), null)]).toEqual(['9:05 AM – 1:05 PM', '9:05 AM – 지금', 'Dec 18 – Dec 20']);
+  });
+  it('시작과 마지막이 같은 분이면 시각 하나다', () => {
+    const at = new Date(2026, 11, 20, 9, 5).getTime();
+    expect([spanText(at, at + 20_000, at, null), spanText(at, at + 20_000, at, '지금')]).toEqual(['9:05 AM', '9:05 AM – 지금']);
   });
   it('날은 오늘과 어제, 그 앞은 날짜다', () => {
     const now = new Date(2026, 11, 20, 1).getTime();
     expect([now, now - 2 * 60 * MINUTE, new Date(2026, 11, 8).getTime(), new Date(2025, 11, 8).getTime()].map((at) => dayText(at, now, 'ko'))).toEqual(['오늘', '어제', '12월 8일', '2025년 12월 8일']);
   });
   it('네 언어에 같은 문구가 있다', () => {
-    const keys = (lang: string): string[] => Object.keys(loadLocale(lang)).filter((k) => k.startsWith('talks.'));
+    // 하나일 때의 글(_one)은 영어에만 있다.
+    const keys = (lang: string): string[] => Object.keys(loadLocale(lang)).filter((k) => k.startsWith('talks.') && !k.endsWith('_one'));
     for (const lang of LANGS) expect(keys(lang)).toEqual(keys('ko'));
   });
 });
@@ -84,19 +138,21 @@ describe('화면', () => {
   let talks: Talk[];
   let next: string | null;
   let others: Record<string, Talk>;
-  let lefts: NowLeft[];
   let hits: Partial<FindResponse> & { rows: FindRow[] };
-  let one: FoundOne;
-  let history: FileHistoryResponse;
+  let turns: number;
   let asked: string[];
   let fail: boolean;
   let failing: string;
+  /** 차례의 답에 덮어쓸 값과, 그 대화가 쓴 도구. */
+  let midway: Partial<TalkTurn> | null;
+  let tools: TalkTool[] | null;
   let filling: boolean;
+  let walls: TalkTurn['steps'][number]['wall'][];
   const copied = vi.fn((_: string) => Promise.resolve());
   const q = <E extends HTMLElement>(s: string): E | null => container.querySelector<E>(s);
   const text = (s: string): string | undefined => q(s)?.textContent ?? undefined;
-  const names = (): string[] => [...container.querySelectorAll('.pane-list .pane-row b')].map((e) => e.textContent!);
-  const on = (): string | undefined => text('.pane-list .pane-row[aria-current] b');
+  const names = (): string[] => [...container.querySelectorAll('.talks-row b, .talks-found > span')].map((e) => e.textContent!);
+  const on = (): string | undefined => text('.talks-row[aria-current] b, .talks-found[aria-current] > span');
   const settle = (ms = 20): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
   const click = async (label: string): Promise<void> => {
     await act(async () => [...container.querySelectorAll<HTMLElement>('button')].find((e) => e.textContent?.includes(label))!.click());
@@ -117,6 +173,8 @@ describe('화면', () => {
     await act(async () => { q('input')!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); });
   };
   let go: (path: string) => void;
+  /** 다른 화면에서 온 것처럼 연다(useLeave). */
+  const navigateFrom = (path: string): void => (go as ReturnType<typeof useNavigate>)(path, { state: { from: { path: '/now', state: null } } });
   function Spy(): null { go = useNavigate(); const l = useLocation(); here = l.pathname + l.search; return null; }
   const open = async (path = '/sessions', screen = <TalksScreen />): Promise<void> => {
     await act(async () => root.render(<MemoryRouter initialEntries={[path]}><Spy />{screen}</MemoryRouter>));
@@ -125,9 +183,9 @@ describe('화면', () => {
 
   beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
   beforeEach(() => {
-    talks = [talk('a', 1), talk('b', 2)]; next = null; others = {}; lefts = []; hits = { rows: [] }; asked = []; fail = false; failing = ''; filling = false; copied.mockClear();
-    one = { ask: '장바구니 합계가 틀려', answer: { first: '할인을 두 번 뺍니다', rest: '마지막 것을 지웠습니다.', text: '전문', cut: false }, nextAsk: '시험도', decision: null };
-    history = { from: NOW, filling: false, rows: [], clashes: [], days: 1 };
+    talks = [talk('a', 1), talk('b', 2)]; next = null; others = {}; hits = { rows: [] }; asked = []; fail = false; failing = ''; midway = null; tools = null; filling = false; copied.mockClear();
+    turns = 1; walls = [];
+    chooseSort('recent');
     const ok = (data: unknown, status = 200): Response => new Response(JSON.stringify({ success: status === 200, data }), { status });
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       const url = new URL(input, 'http://x');
@@ -138,12 +196,25 @@ describe('화면', () => {
         case '/api/talks': {
           const id = p.get('id');
           if (id) return others[id] ? ok({ asOf: NOW, rows: [others[id]], next: null }) : ok(null, 404);
+          if (p.get('group') === 'once') return ok({ asOf: NOW, filling: false, rows: [talk('o', 3000)], next: null });
+          if (p.get('project')) return ok({ asOf: NOW, filling, rows: talks.filter((r) => r.project === p.get('project')), next: null });
           return p.get('before') ? ok({ asOf: NOW, rows: [talk('z', 99)], next: null }) : ok({ asOf: NOW, filling, rows: talks, next });
         }
-        case '/api/now/left': return ok({ asOf: NOW, rows: lefts });
-        case '/api/find': return ok({ from: NOW, filling: false, next: null, days: [], ...hits });
-        case '/api/find/one': return ok(one);
-        case '/api/files/history': return ok(history);
+        case '/api/talks/folds': return ok({ once: 1, given: 0 });
+        case '/api/find': {
+          const kinds = { mine: 0, answer: 0, decision: 0, file: 0 };
+          for (const r of hits.rows) kinds[r.kind] += 1;
+          return ok({ from: NOW, filling: false, project: null, next: null, days: [], kinds, ...hits, rows: hits.rows.filter((r) => r.kind === (p.get('kind') as FindKind)) });
+        }
+        case '/api/picture/talk': return p.get('id') === 'nope' ? ok(null, 404) : ok({ talkId: p.get('id'), live: talks.find((x) => x.sessionId === p.get('id'))?.live ?? false, cells: cells(turns), tail: cells(turns).map((c) => c.turnId), compactions: [], one: null, scale: null, marks: [] });
+        case '/api/talks/turn': return p.get('turn') === 'gone' ? ok(null, 404) : midway ? ok({ ...turnOf(p.get('turn')!, turns), ...midway }) : ok(walls.length === 0 ? turnOf(p.get('turn')!, turns) : { ...turnOf(p.get('turn')!, turns), steps: turnOf(p.get('turn')!, turns).steps.slice(0, walls.length).map((s, i) => ({ ...s, error: '파일이 없습니다', wall: walls[i] })) });
+        case '/api/talks/tools': return ok({ tools: tools ?? [], slowest: null });
+        case '/api/talks/step': return p.get('step') === 's2' ? ok({ given: [], got: [] }) : ok({ given: [{ name: 'command', text: 'make cart', more: 0 }, { name: 'cwd', text: '/shop', more: 0 }], got: [{ name: 'stdout', text: '끝', more: 7 }] });
+        case '/api/again': return ok({ rows: [{ id: 'w.edit-before-read', talks: 3 }, { id: 'w.one', talks: 1 }] });
+        case '/api/talks/asks': return ok({ rows: [2, 1].map((i) => ({ id: `a${i}`, turnId: `t${i}`, at: NOW + i, text: `${i}번째 말` })) });
+        case '/api/sessions/a/summary': return ok({ session_id: 'a', usage_weight: 300, usual_weight: 100, edited_files: 4, last_activity_at: NOW, tokens: { input: 1, output: 2, cache_creation: 3, cache_read: 4, by_model: [] } });
+        case '/api/sessions/bare/summary': return ok({ session_id: 'bare', usage_weight: tools ? 300 : 0, tokens: { by_model: [] } });
+        case '/api/sessions/old/summary': return new Response(JSON.stringify({ success: false, cleaned: { calls: 31, usage_weight: 5000, first_at: NOW, last_at: NOW, model: 'claude-opus-4-1' } }), { status: 404 });
         default: return new Promise<Response>(() => {});
       }
     }));
@@ -155,71 +226,378 @@ describe('화면', () => {
   });
   afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); act(() => setPrivacyMask(false)); });
 
-  it('첫 줄이 골라지고, 답의 첫 문장과 그 뒤가 보이고, 여는 명령을 복사한다', async () => {
+  it('첫 줄이 골라지고, 차례가 하나뿐이면 그 차례를 바로 보이고, 여는 명령을 복사한다', async () => {
     await open();
-    expect([names(), on()]).toEqual([['이름 a', '이름 b'], '이름 a']);
-    expect([text('h1'), text('.pane-todo')]).toEqual(['답 a', '둘째 문장입니다.']);
-    expect(q('.pane-row')!.dataset.copyId).toBe('a');
+    expect([names(), on(), text('h1')]).toEqual([['이름 a', '이름 b'], '이름 a', '이름 a']);
+    expect([text('.ask .say'), text('.answer .say'), q('.talks-life')]).toEqual(['장바구니 합계가 틀려 t1', '할인을 두 번 뺍니다 t1', null]);
+    expect(q('.talks-row')!.dataset.copyId).toBe('a');
     await click('ui:now.copy-open');
     expect(copied).toHaveBeenCalledWith('claude --resume a');
     await click('이름 b');
-    expect([here, text('h1')]).toEqual(['/sessions/b', '답 b']);
-    await click('ui:pane.more');
-    expect(here).toBe('/sessions/b/all');
-    expect(on()).toBe('이름 b');
+    expect([here, text('h1')]).toEqual(['/sessions/b', '이름 b']);
+  });
+
+  it('계속 실패하는 대화는 목록과 머리가 같은 말을 같은 색으로 한다. 잘 되고 있는 것은 그 색이 아니다', async () => {
+    talks = [talk('a', 1, { live: true, state: 'stuck' }), talk('b', 2, { live: true, state: 'running' })];
+    await open();
+    expect([...container.querySelectorAll('.talks-row small em')].map((e) => e.textContent)).toEqual(['ui:now.fail.why']);
+    expect([text('.talks-state'), q('.talks-state')!.hasAttribute('data-call')]).toEqual(['ui:now.fail.why', true]);
+    await click('이름 b');
+    expect([text('.talks-state'), q('.talks-state')!.hasAttribute('data-call')]).toEqual(['ui:talks.running.why', false]);
+  });
+
+  describe('연 대화까지 내려가기', () => {
+    let height: { mockRestore: () => void };
+    const scroller = (): HTMLElement => q('.talks-scroll')!;
+    const many = (): Talk[] => Array.from({ length: 15 }, (_, i) => talk(`n${i}`, i + 1));
+    beforeEach(() => { height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(290); });
+    afterEach(() => height.mockRestore());
+
+    it('주소로 연 대화가 아래에 있으면 보일 만큼만 내려간다', async () => {
+      talks = many();
+      await open('/sessions/n9');
+      expect(scroller().scrollTop).toBe(10 * 58 - 290);
+    });
+    it('이미 고른 대화를 다른 화면에서 다시 열어도 그 줄로 간다. 여기서 차례만 열면 그대로다', async () => {
+      talks = many();
+      await open('/sessions/n9');
+      scroller().scrollTop = 0;
+      await act(async () => go('/sessions/n9/all/t1'));
+      await settle();
+      expect(scroller().scrollTop).toBe(0);
+      await act(async () => navigateFrom('/sessions/n9'));
+      await settle();
+      expect(scroller().scrollTop).toBe(10 * 58 - 290);
+    });
+  });
+
+  it('차례가 여럿이면 마지막 말과 답, 아랫줄의 값을 보인다. 막힌 곳을 누르면 그 차례다', async () => {
+    turns = 3;
+    await open();
+    expect([...container.querySelectorAll('.talks-ends p')].map((e) => e.textContent)).toEqual(['마지막 a', '답 a 둘째 문장입니다.']);
+    const facts = [...container.querySelectorAll('.talks-facts > *')].map((e) => `${e.querySelector('b')!.textContent}|${e.lastChild!.textContent}`);
+    expect(facts.slice(0, 3)).toEqual(['600|ui:talks.fact.used-times', '3|ui:talks.fact.turns', '50%|ui:talks.fact.full']);
+    expect(facts.at(-1)).toBe('4|ui:talks.fact.files');
+    // 한 차례에서 오류가 둘 났다. 난 차례의 수가 아니라 오류의 수로 말한다.
+    expect(facts).toContain('ui:today.asks-count|ui:talks.fact.stuck-first');
+    await click('ui:talks.fact.stuck-first');
+    expect([here, text('.ask .say'), q('.talks-ends')]).toEqual(['/sessions/a/all/t2', '장바구니 합계가 틀려 t2', null]);
+  });
+
+  it('한 일을 누르면 넣은 것과 받은 것이 펴지고, 다시 누르면 접힌다. 가리는 중에는 펴지 않는다', async () => {
+    await open();
+    const did = (i: number) => container.querySelectorAll<HTMLElement>('.talks-did')[i];
+    const press = (i: number) => act(async () => { did(i).click(); });
+    const body = () => [...container.querySelectorAll('.talks-step-body section')].map((e) => [...e.querySelectorAll('b, small, code')].map((x) => x.textContent));
+    await press(0);
+    expect(body()).toEqual([['ui:talks.step-body.given', 'command', 'make cart', 'cwd', '/shop'], ['ui:talks.step-body.got', '끝', 'ui:talks.step-body.cut']]);
+    expect(did(0).getAttribute('aria-expanded')).toBe('true');
+    await press(0);
+    expect(body()).toEqual([]);
+    await press(2);
+    expect(container.textContent).toContain('ui:talks.step-body.gone');
+    await act(async () => setPrivacyMask(true));
+    expect([container.querySelectorAll('button.talks-did').length, did(0).tagName]).toEqual([0, 'P']);
+  });
+
+  it('앞뒤 차례로 넘기고, Esc 는 차례를 닫는다', async () => {
+    turns = 3;
+    await open('/sessions/a/all/t2', <AppRoutes />);
+    const press = async (key: string): Promise<void> => {
+      await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+      await settle();
+    };
+    await press('ArrowRight');
+    expect([here, text('.ask .say')]).toEqual(['/sessions/a/all/t3', '장바구니 합계가 틀려 t3']);
+    expect([...container.querySelectorAll<HTMLButtonElement>('.talks-nav button')].map((b) => b.disabled)).toEqual([false, true, false]);
+    await press('ArrowRight');
+    expect(here).toBe('/sessions/a/all/t3');
+    await click('ui:talks.turn.close');
+    expect([here, q('.talks-way')]).toEqual(['/sessions/a', null]);
+  });
+
+  it('한 일은 처음 열둘만 보이고 나머지는 눌러서 본다. 막힌 일은 받은 오류가 그대로 보인다', async () => {
+    await open();
+    expect([container.querySelectorAll('.step .talks-did').length, text('.step code')]).toEqual([12, '파일이 없습니다']);
+    await click('ui:talks.turn.rest');
+    expect(container.querySelectorAll('.step .talks-did')).toHaveLength(14);
+  });
+
+  it('오류의 풀이는 처음 한 번만 적고, 시킬 글을 복사한다. 여러 대화에서 난 오류면 「반복되는 문제」로 간다', async () => {
+    const wall = { explain: 'edit-before-read', again: 'w.edit-before-read' };
+    walls = [wall, wall, { explain: null, again: 'w.one' }];
+    await open();
+    expect([...container.querySelectorAll('.talks-wall')].map((e) => e.textContent)).toEqual([
+      'ui:again.wall.edit-before-read-name ui:again.wall.edit-before-read-meansui:again.wall.edit-before-read-lineui:talks.wall.copyui:talks.wall.again', '',
+    ]);
+    await click('ui:talks.wall.copy');
+    expect(copied).toHaveBeenCalledWith('ui:talks.wall.ask\n\n파일이 없습니다');
+    await click('ui:talks.wall.again');
+    expect(here).toBe('/docs?again=w.edit-before-read');
+  });
+
+  it('칸에 차례가 여럿이면 그 칸의 내 말을 먼저 고른다', async () => {
+    turns = 3;
+    await open('/sessions/a/all/t2?cell');
+    expect([...container.querySelectorAll('.talks-asks span')].map((e) => e.textContent)).toEqual(['1번째 말']);
+    expect(asked.some((x) => x.startsWith('/api/talks/turn'))).toBe(false);
+    await click('1번째 말');
+    expect([here, text('.ask .say')]).toEqual(['/sessions/a/all/t1', '장바구니 합계가 틀려 t1']);
+  });
+
+  it('새 차례가 오면 수만 알리고, 따라가기를 켜면 데려간다. 앞의 차례를 읽는 중이면 켜 두어도 밀지 않는다', async () => {
+    const more = async (n: number): Promise<void> => {
+      turns = n;
+      await act(async () => useSSEStore.setState((s) => ({ resyncs: s.resyncs + 1 })));
+      await settle();
+    };
+    const panels = usePanelsStore.getState();
+    turns = 2;
+    await open('/sessions/a/all/t2');
+    await more(3);
+    expect([here, text('.talks-new')]).toEqual(['/sessions/a/all/t2', 'ui:panels.follow-new']);
+    await click('ui:panels.follow-new');
+    expect([here, q('.talks-new')]).toEqual(['/sessions/a/all/t3', null]);
+    act(turnOnFollow);
+    await more(4);
+    expect(here).toBe('/sessions/a/all/t4');
+    await act(async () => go('/sessions/a/all/t1'));
+    await settle();
+    await more(5);
+    expect([here, text('.talks-new')]).toEqual(['/sessions/a/all/t1', 'ui:panels.follow-new']);
+    act(() => usePanelsStore.setState(panels, true));
+  });
+
+  it('열면 커서가 찾는 칸에 있어 바로 칠 수 있다. 차례를 펴 둔 주소와 다른 화면에서 온 자리에서는 옮기지 않는다', async () => {
+    turns = 3;
+    await open();
+    expect(document.activeElement).toBe(q('[data-pane-search]'));
+    for (const [path, state] of [['/sessions/a/all/t2', undefined], ['/sessions/a', { from: { path: '/', state: null } }]] as const) {
+      act(() => root.unmount());
+      root = createRoot(container);
+      await act(async () => root.render(<MemoryRouter initialEntries={[{ pathname: path, state }]}><TalksScreen /></MemoryRouter>));
+      await settle();
+      expect([path, document.activeElement === q('[data-pane-search]')]).toEqual([path, false]);
+    }
+  });
+
+  it('차례의 수를 누르면 내가 한 부탁이 모두 나오고, 고르면 그 차례다. 닫으면 대화다', async () => {
+    turns = 3;
+    await open();
+    await click('ui:talks.fact.turns');
+    expect([here, [...container.querySelectorAll('.talks-asks span')].map((e) => e.textContent)]).toEqual(['/sessions/a/all', ['1번째 말', '2번째 말']]);
+    await click('ui:talks.turn.close');
+    expect(here).toBe('/sessions/a');
+  });
+
+  it('쓴 양을 누르면 무게를 달기 전의 토큰 넷과 가장 많이 쓴 차례로 가는 길이 나온다', async () => {
+    turns = 3;
+    await open();
+    await click('ui:talks.fact.used-times');
+    expect(container.querySelectorAll('.talks-inside dd')).toHaveLength(4);
+    await click('ui:talks.most');
+    expect(here).toBe('/sessions/a/all/t3');
+  });
+
+  it('기록이 정리된 대화는 남은 합계만 보인다', async () => {
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => (String(input).startsWith('/api/picture/talk?') ? new Response('{}', { status: 404 }) : answer(input, init)));
+    await open('/sessions/old');
+    expect([text('h1'), text('.talks-facts b')]).toEqual(['ui:talks.cleaned', '5K']);
   });
 
   it('하는 중인 대화와 나를 기다리는 대화에는 여는 명령이 없다 — 창이 이미 열려 있다', async () => {
-    talks = [talk('a', 1, { state: 'running' }), talk('b', 2, { state: 'permission', waiting: asking('b') }), talk('c', 3, { state: 'stuck', waiting: asking('c', { kind: 'stuck', cause: null }) })];
+    talks = [talk('a', 1, { state: 'running', live: true }), talk('b', 2, { state: 'waiting', live: true, waiting: asking('b') }), talk('c', 3, { state: 'stuck', live: true, waiting: asking('c', { kind: 'stuck', cause: null }) })];
     await open();
-    expect([text('.pane-note'), q('.pane-btn')]).toEqual(['ui:talks.running.note', null]);
+    expect([text('.talks-state'), q('.talks-top button')]).toEqual(['ui:talks.running.why', null]);
     await click('이름 b');
-    expect([text('h1'), text('.pane-todo'), q('.pane-btn')]).toEqual(['ui:now.ask.head-command', 'ui:now.ask.todo', null]);
+    expect([text('.talks-waiting b'), text('.talks-waiting code'), text('.talks-state'), q('.answer')]).toEqual(['ui:now.ask.head-command', 'rm a', 'ui:today.waiting', null]);
+    expect(text('.talks-row[aria-current] em')).toBe('ui:today.waiting');
     await click('이름 c');
-    expect(text('.pane-todo')).toBe('ui:talks.fail.todo');
+    expect([text('.talks-waiting b'), text('.talks-state'), q('.talks-resume')]).toEqual(['ui:now.fail.head-going', 'ui:now.fail.why', null]);
   });
 
-  it('왜 멈췄는지 모르면 까닭을 비운다', async () => {
-    talks = [talk('a', 1, { state: null })];
+  it('창을 닫은 기록이 없는 대화에는 그 창을 닫은 뒤에 붙여 넣으라고 적는다', async () => {
+    const failed = asking('a', { kind: 'stuck', cause: null, stopped: true });
+    talks = [talk('a', 1, { state: 'stuck', waiting: failed }), talk('b', 2, { state: 'stopped' }), talk('c', 3, { state: 'ended' })];
     await open();
-    expect([text('.pane-row span'), text('h1')]).toEqual(['', '답 a']);
+    expect([text('.talks-waiting b'), text('.talks-resume small')]).toEqual(['ui:now.fail.head', 'ui:mac.resume-note']);
+    await click('이름 b');
+    expect(text('.talks-resume small')).toBe('ui:mac.resume-note');
+    await click('이름 c');
+    expect(text('.talks-resume small')).toBe('ui:now.open-note');
   });
 
-  it('할 일이 남은 대화는 늦게 온 값으로 까닭이 바뀐다', async () => {
-    lefts = [{ key: 'todo:a', kind: 'todo', sessionId: 'a', name: null, project: 'shop', projectAliasNo: 1, at: NOW, left: 2, total: 5, items: ['일본어', '중국어'] }];
+  it('답이 기록에 없으면 없다고만 하고, 남은 할 일은 답 밑에 적는다', async () => {
+    turns = 2;
+    talks = [talk('a', 1, { state: 'stopped', answer: null, rest: null }), talk('b', 2, { left: left('b', ['일본어', '중국어']) })];
     await open();
-    await settle(1_100);
-    expect([text('.pane-row span'), text('.pane-todo')]).toEqual(['ui:now.left.why', 'ui:talks.left.todo']);
+    expect(text('.talks-ends div:last-child p')).toBe('ui:talks.turn.no-answer');
+    await click('이름 b');
+    expect(text('.talks-ends small')).toBe('ui:talks.left.todo');
   });
 
   it('대화가 끝나거나 새로 열리면 다시 읽는다. 보던 줄은 그대로 골라져 있다', async () => {
-    talks[0] = talk('a', 1, { state: 'running' });
+    talks[0] = talk('a', 1, { state: 'running', live: true });
     await open();
     talks = [talk('n', 0), talk('a', 0), talk('b', 2)];
     await act(async () => useSSEStore.getState().applySessionUpdate({ session_id: 'a', action: 'ended', ended_at: NOW } as never));
     await settle(2_300);
-    expect([names(), on(), q('.pane-row[aria-current] span')!.textContent]).toEqual([['이름 n', '이름 a', '이름 b'], '이름 a', 'ui:now.answered.why']);
+    expect([names(), on(), q('.talks-state')]).toEqual([['이름 n', '이름 a', '이름 b'], '이름 a', null]);
+  });
+
+  it('정렬을 고르면 그 차례로 서고 기억한다. 보던 대화는 그대로다', async () => {
+    await open();
+    expect(on()).toBe('이름 a');
+    talks = [talk('b', 2, { full: 0.82 }), talk('a', 1)];
+    await click('ui:talks.sort.full');
+    expect(useFrameStore.getState().talk).toBe('a');
+    expect([names(), on(), asked.some((x) => x.includes('group=open&sort=full'))]).toEqual([['이름 b', '이름 a'], '이름 a', true]);
+    expect([...container.querySelectorAll('.talks-row small')].map((e) => e.textContent)).toEqual(['82% · shop', 'shop · 1 min. ago']);
+    expect([q('[aria-pressed=true]')?.textContent, localStorage.getItem('spyglass:talks-sort')]).toEqual(['ui:talks.sort.full', 'full']);
+  });
+
+  it('작은 그림의 색은 늘 하루의 다섯에서 온다. 그 값이 없거나 한 주를 골라 두었으면 따로 읽는다', async () => {
+    const day = (): string[] => asked.filter((x) => x.startsWith('/api/picture/day'));
+    await open();
+    expect(day()).toEqual(['/api/picture/day?range=day']);
+    asked.length = 0;
+    const give = (range: 'day' | 'week') => act(async () => useFrameStore.setState((s) => ({ range, day: { ...s.day, value: { range, talks: ['a'] } as never } })));
+    await give('day');
+    await settle(0);
+    expect(day()).toEqual([]);
+    await give('week');
+    await settle(0);
+    expect(day()).toEqual(['/api/picture/day?range=day']);
+    act(() => useFrameStore.setState(FRAME_START));
+  });
+
+  it('접은 묶음은 수만 보이고, 펼칠 때 읽는다. 없는 묶음은 줄도 없다', async () => {
+    await open();
+    expect([...container.querySelectorAll('.talks-fold')].map((e) => e.textContent)).toEqual(['ui:talks.fold.once1']);
+    expect(asked.some((x) => x.includes('group=once'))).toBe(false);
+    await click('ui:talks.fold.once');
+    expect(names()).toEqual(['이름 a', '이름 b', '이름 o']);
+    await click('이름 o');
+    expect([on(), names().length]).toEqual(['이름 o', 3]);
+  });
+
+  it('일하는 도중의 말은 그 자리에 서고, 끝에는 답이 없다고 적는다', async () => {
+    const step = (id: string, at: number) => ({ id, at, kind: 'run' as const, name: id, ms: 1000, error: null });
+    midway = { answer: null, midway: { at: NOW + 2, text: '하나만 남았습니다' }, steps: [step('앞', NOW + 1), step('뒤', NOW + 3)] };
+    await open('/sessions/a');
+    expect([...container.querySelectorAll('.talks-way .step, .talks-way .none')].map((e) => e.querySelector('.talks-did > span')?.textContent ?? e.textContent)).toEqual(['앞', '하나만 남았습니다', '뒤', 'ui:talks.turn.no-answer']);
+  });
+
+  it('내 요청이 기록에 없는 대화는 남은 사용량과 도구를 말한다. 아무것도 없을 때에만 없다고 한다', async () => {
+    turns = 0;
+    others = { bare: talk('bare', 5, { name: null, lastAsk: null, tellingAsk: null }) };
+    tools = [{ kind: 'read', name: null, calls: 2, failed: 0, ms: 10 }, { kind: 'run', name: null, calls: 11, failed: 0, ms: 5 }, { kind: 'use', name: 'Made', calls: 1, failed: 0, ms: 0 }];
+    await open('/sessions/bare');
+    expect(text('h1')).toBe('ui:talks.file.no-ask');
+    const seen = text('.talks-facts')!;
+    expect(['ui:talks.fact.used', 'ui:talks.step.run', 'ui:talks.step.read', 'Made'].map((x) => seen.indexOf(x)).every((at, i, all) => at >= 0 && at > (all[i - 1] ?? -1))).toBe(true);
+  });
+  it('내 요청도 남은 것도 없으면 기록이 없다고 한다', async () => {
+    turns = 0;
+    others = { bare: talk('bare', 5) };
+    await open('/sessions/bare');
+    expect(text('.talks-body h2')).toBe('ui:talks.gone.head');
+  });
+
+  it('이름이 겹치는 대화를 열면 머리의 이름도 목록과 같다', async () => {
+    talks = [talk('a', 1, { name: '시작하자' }), talk('b', 2, { name: '시작하자' })];
+    await open('/sessions/b');
+    expect([names(), on(), text('h1')]).toEqual([['가를 말 a', '가를 말 b'], '가를 말 b', '가를 말 b']);
+  });
+
+  it('짧은 대화의 긴 첫 요청은 접혀 있고 누르면 펴진다. 긴 대화에서 골라 연 요청은 접지 않는다', async () => {
+    const tall = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(90);
+    await open('/sessions/a');
+    expect(q('.ask .say')!.dataset.short).toBe('true');
+    await click('ui:talks.turn.whole-ask');
+    expect([q('.ask .say')!.dataset.short, container.textContent!.includes('ui:talks.turn.whole-ask')]).toEqual([undefined, false]);
+    turns = 2;
+    await act(async () => go('/sessions/b/all/t1'));
+    await settle();
+    expect(q('.ask .say')!.dataset.short).toBeUndefined();
+    tall.mockRestore();
+  });
+
+  describe('파일의 코드 변경 이력을 여는 동안의 패널', () => {
+    const FILE = '/find?file=%2Fshop%2Fcart.ts';
+    const panels = usePanelsStore.getState();
+    const from = (path: string, state: unknown = null): { state: unknown } => ({ state: { from: { path, state } } });
+    const leave = async (path: string, to: { state: unknown }): Promise<void> => {
+      asked = [];
+      await act(async () => (go as ReturnType<typeof useNavigate>)(path, to));
+      await settle();
+    };
+    /** 패널이 물은 대화와 차례. */
+    const wanted = (): string[] => [...new Set(asked.map((u) => new URL(u, 'http://x').searchParams).flatMap((q) => [q.get('id'), q.get('session_id'), q.get('turn_id')]).filter((x): x is string => x !== null))];
+    const shell = <AppShell><AppRoutes /></AppShell>;
+    beforeEach(() => {
+      vi.stubGlobal('EventSource', class { addEventListener(): void {} removeEventListener(): void {} close(): void {} });
+      talks = [talk('a', 1), talk('b', 2), talk('c', 3)];
+      turns = 3;
+      usePanelsStore.setState({ on: { talk: ['tools', 'sent'] } });
+    });
+    afterEach(() => act(() => { usePanelsStore.setState(panels, true); chooseProject(null); }));
+
+    it('온 대화와 차례를 그대로 두고, 목록의 첫 대화를 묻지 않는다. 이력에서 이력을 열어도 같고, 닫으면 온 자리다', async () => {
+      await open('/sessions/b/all/t2', shell);
+      const first = asked.find((u) => u.startsWith('/api/proxy-requests/first'));
+      expect(first).toBe('/api/proxy-requests/first?session_id=b&turn_id=t2');
+      await leave(FILE, from('/sessions/b/all/t2'));
+      expect([useFrameStore.getState().talk, wanted()]).toEqual(['b', []]);
+      await leave('/find?file=%2Fshop%2Fsum.ts', from(FILE, from('/sessions/b/all/t2').state));
+      expect([useFrameStore.getState().talk, wanted()]).toEqual(['b', []]);
+      await click('ui:now.close');
+      await click('ui:now.close');
+      expect([here, useFrameStore.getState().talk]).toEqual(['/sessions/b/all/t2', 'b']);
+    });
+
+    it('찾은 줄에서 열었으면 그 줄의 대화다. 닫으면 찾던 줄로 간다', async () => {
+      hits = { rows: [found('mine'), found('mine', { id: 'mine:2', sessionId: 'c' })] };
+      const row = '/find?q=%ED%95%A9%EA%B3%84&row=mine%3A2';
+      await open(row, shell);
+      expect(useFrameStore.getState().talk).toBe('c');
+      await leave(FILE, from(row));
+      expect([useFrameStore.getState().talk, wanted()]).toEqual(['c', []]);
+      await click('ui:now.close');
+      expect([here, useFrameStore.getState().talk]).toEqual([row, 'c']);
+    });
+
+    it('어느 대화에서 왔는지 모르면 고르라고 하고 아무 대화도 묻지 않는다', async () => {
+      useFrameStore.setState({ talk: 'c' }); // 전에 보던 대화
+      await open(FILE, shell);
+      expect([useFrameStore.getState().talk, wanted()]).toEqual([null, []]);
+      expect(container.textContent).toContain('ui:panels.pick');
+      await click('ui:now.close');
+      expect([here, useFrameStore.getState().talk]).toEqual(['/sessions', 'a']);
+      await leave(FILE, from('/now'));
+      expect([useFrameStore.getState().talk, wanted()]).toEqual([null, []]);
+    });
   });
 
   it('목록에 없는 대화도 주소로 열린다', async () => {
     others = { w: talk('w', 50) };
     await open('/sessions/w');
-    expect([on(), text('h1')]).toEqual(['이름 w', '답 w']);
+    expect([on(), text('h1')]).toEqual(['이름 w', '이름 w']);
   });
-  it('기록에 없는 대화의 주소면 다른 대화의 답을 보이지 않는다', async () => {
+  it('기록에 없는 대화의 주소면 다른 대화를 대신 보이지 않는다', async () => {
     await open('/sessions/nope');
-    expect([on(), text('h1'), names().length]).toEqual([undefined, 'ui:talks.gone.head', 2]);
+    expect([on(), text('.talks-body h2'), names().length]).toEqual([undefined, 'ui:talks.gone.head', 2]);
     await click('이름 a');
-    expect(text('h1')).toBe('답 a');
+    expect(text('h1')).toBe('이름 a');
   });
   it('그 대화를 읽지 못했으면 다시 시도할 수 있다', async () => {
-    others = { w: talk('w', 50) };
-    failing = 'id=w';
-    await open('/sessions/w');
-    expect(text('h1')).toBe('ui:now.down.head');
+    failing = 'id=a';
+    await open('/sessions/a');
+    expect(text('.talks-body h2')).toBe('ui:now.down.head');
     failing = '';
     await click('ui:now.down.button');
-    expect(text('h1')).toBe('답 w');
+    expect(text('.answer .say')).toBe('할인을 두 번 뺍니다 t1');
   });
 
   it('더 불러오면 아래에 붙는다', async () => {
@@ -233,41 +611,86 @@ describe('화면', () => {
   it('지난 기록을 담는 동안에는 받은 줄 아래에 그렇다고 알린다. 줄이 없어도 없다고 하지 않는다', async () => {
     filling = true;
     await open();
-    expect(text('.pane-rest')).toBe('ui:talks.filling');
+    expect(text('.talks-fold')).toBe('ui:talks.filling');
     talks = [];
     await click('ui:talks.filling');
-    expect(text('h1')).toBe('ui:talks.filling');
+    expect(text('.talks-none b')).toBe('ui:talks.filling');
   });
 
   it('읽지 못하면 다시 시도할 수 있다', async () => {
     fail = true;
     await open();
-    expect(text('h1')).toBe('ui:now.down.head');
+    expect(text('.talks-none b')).toBe('ui:now.down.head');
     fail = false;
     await click('ui:now.down.button');
     expect(names()).toHaveLength(2);
   });
 
-  it('찾기 — 칸을 잃지 않고 내 말의 답을 보인다. 지우면 목록으로 돌아온다', async () => {
+  it('찾기 — 칸을 잃지 않고 찾은 줄의 차례를 바로 편다. 지우면 보던 대화로 돌아온다', async () => {
     hits = { rows: [found('mine')] };
+    turns = 3;
     await open('/sessions/b');
     const input = q('input');
     await type('합계');
     expect(q('input')).toBe(input);
     expect(here).toBe(`/find?${new URLSearchParams({ q: '합계' }).toString()}`);
-    expect([names(), text('h1'), text('.pane-row span')]).toEqual([['장바구니 합계가 틀려'], '할인을 두 번 뺍니다', 'ui:talks.found.kind.mine']);
-    await click('ui:talks.found.copy-answer');
-    expect(copied).toHaveBeenCalledWith('전문');
-    await click('ui:pane.more');
-    await click('ui:now.read');
-    expect(here).toBe('/sessions/s3/all/t3');
-  });
-  it('찾는 말을 지우면 보던 대화로 돌아온다', async () => {
-    hits = { rows: [found('mine')] };
-    await open('/sessions/b');
-    await type('합계');
+    expect([names(), text('.answer .say'), text('.ask mark')]).toEqual([['장바구니 합계가 틀려'], '할인을 두 번 뺍니다 t3', '합계']);
+    await click('ui:talks.turn.copy-answer');
+    expect(copied).toHaveBeenCalledWith('할인을 두 번 뺍니다 t3');
+    await click('ui:talks.turn.close');
+    expect([q('.talks-way'), names().length]).toEqual([null, 1]);
     await type('');
     expect([here, on()]).toEqual(['/sessions/b', '이름 b']);
+  });
+  it('찾기 — 종류마다의 수를 보이고, 내 말에 없으면 있는 종류로 연다', async () => {
+    hits = { rows: [found('file', { path: 'a/cart.ts', text: 'a/cart.ts', mark: [2, 4] }), found('decision', { text: '합계는 어디에 둘까요? → 맨 위' })] };
+    await open('/find?q=합계');
+    const kinds = (): string[] => [...container.querySelectorAll('.talks-kinds button')].map((e) => e.textContent!);
+    expect([kinds(), names()]).toEqual([['ui:talks.found.kind.mine 0', 'ui:talks.found.kind.answer 0', 'ui:talks.found.kind.decision 1', 'ui:talks.found.kind.file 1'], ['합계는 어디에 둘까요? → 맨 위']]);
+    await click('ui:talks.found.kind.file');
+    expect([names(), new URLSearchParams(here.split('?')[1]).get('kind')]).toEqual([['cart.ts'], 'file']);
+  });
+
+  describe('프로젝트로 좁히기', () => {
+    const last = (path: string): URLSearchParams => new URL(asked.findLast((x) => x.startsWith(`${path}?`))!, 'http://x').searchParams;
+    beforeEach(() => {
+      talks = [talk('a', 1), talk('b', 2, { project: 'blog' }), talk('c', 3, { project: 'blog' })];
+      hits = { project: 'blog', rows: [found('mine')] };
+    });
+
+    afterEach(() => act(() => chooseProject(null)));
+
+    it('이름을 치면 맨 위에 나오지만 저절로 좁히지 않는다. 고르면 좁혀지고 칸이 빈다', async () => {
+      await open();
+      await type('blo');
+      expect([text('.talks-found'), names(), on(), here]).toEqual(['blogui:talks.project.button', ['장바구니 합계가 틀려'], '장바구니 합계가 틀려', '/find?q=blo']);
+      await click('blog');
+      expect([names(), on(), here, q<HTMLInputElement>('input')!.value]).toEqual([['이름 b', '이름 c'], '이름 b', '/sessions', '']);
+      await click('이름 c');
+      expect([names(), here]).toEqual([['이름 b', '이름 c'], '/sessions/c']);
+    });
+
+    it('창 머리에서 고르면 그 프로젝트의 첫 대화부터 보이고, 찾기도 그 안에서만 한다. 풀면 모두다', async () => {
+      await open('/sessions/a');
+      await act(async () => chooseProject('blog'));
+      await settle();
+      expect([names(), on(), here]).toEqual([['이름 b', '이름 c'], '이름 b', '/sessions']);
+      await type('합계');
+      expect([last('/api/find').get('q'), last('/api/find').get('project')]).toEqual(['합계', 'blog']);
+      await act(async () => chooseProject(null));
+      await settle();
+      expect([last('/api/find').get('project'), new URLSearchParams(here.split('?')[1]).get('q')]).toEqual([null, '합계']);
+      await type('');
+      expect([names().length, here]).toEqual([3, '/sessions']);
+    });
+
+    it('이름이 맞는 프로젝트만 있으면 없다고 하지 않는다', async () => {
+      hits = { project: 'blog', rows: [] };
+      await open('/find?q=blog');
+      expect(q('.talks-none')).toBeNull();
+      await click('ui:talks.project.button');
+      expect(names()).toEqual(['이름 b', '이름 c']);
+    });
   });
 
   it('치고 바로 다른 대화를 누르면 그 대화가 열린 채다', async () => {
@@ -286,24 +709,15 @@ describe('화면', () => {
     await settle(320);
     expect([on(), q<HTMLInputElement>('input')!.value]).toEqual(['둘째 줄', '합']);
   });
-  it('한글을 치다가 지난 기록을 열면 그 기록에 남는다', async () => {
-    hits = { rows: [found('mine')] };
-    await open('/find?q=합');
-    await click('ui:pane.more');
-    await composeAndLeave('합계');
-    await click('ui:now.read');
-    await settle(320);
-    expect(here).toBe('/sessions/s3/all/t3');
-  });
   it('한글을 치다가 메뉴를 누르면 그 화면에 남고, 돌아와도 치던 말로 찾지 않는다', async () => {
     await open('/sessions/a', <AppRoutes />);
     await composeAndLeave('합계');
-    await act(async () => go('/usage'));
+    await act(async () => go('/docs/7'));
     await settle(320);
-    expect(here).toBe('/usage');
+    expect(here).toBe('/docs/7');
     await act(async () => go('/sessions/a'));
     await settle(320);
-    expect([here, q<HTMLInputElement>('input')!.value]).toEqual(['/sessions/a', '']);
+    expect([here, q<HTMLInputElement>('.talks input')!.value]).toEqual(['/sessions/a', '']);
   });
   it('낱말 사이를 띄우고 쉬어도 띄어 쓴 것이 남는다', async () => {
     hits = { rows: [found('mine')] };
@@ -311,70 +725,30 @@ describe('화면', () => {
     await type('합계 ');
     expect([here, q<HTMLInputElement>('input')!.value]).toEqual([`/find?${new URLSearchParams({ q: '합계' }).toString()}`, '합계 ']);
   });
-  it.each([
-    ['상세', found('mine'), 'id=mine', '할인을 두 번 뺍니다'],
-    ['파일의 내력', found('file', { path: 'a/cart.ts' }), 'path=', 'ui:talks.file.head'],
-  ])('찾은 줄을 읽지 못했으면 다시 시도할 수 있다 — %s', async (_, row, broken, head) => {
-    hits = { rows: [row] };
-    failing = broken;
-    await open('/find?q=합계');
-    expect(text('h1')).toBe('ui:now.down.head');
-    failing = '';
-    await click('ui:now.down.button');
-    expect(text('h1')).toBe(head);
-  });
-
-  it('찾기 — 고른 답을 그대로 첫 문장으로 쓴다', async () => {
-    hits = { rows: [found('decision', { text: '합계는 어디에 둘까요? → 맨 위' })] };
-    one = { ...one, answer: null, decision: { question: '합계는 어디에 둘까요?', chosen: '맨 위', others: ['맨 아래'] } };
-    await open('/find?q=합계');
-    expect([names(), text('h1'), text('.pane-btn')]).toEqual([['합계는 어디에 둘까요?'], '맨 위', 'ui:talks.found.copy-choice']);
-  });
-
-  it('고친 파일 — 마지막으로 고친 날에 두 대화가 부딪혔을 때만 확인하라고 한다', async () => {
-    hits = { rows: [found('file', { path: 'shop-web/src/cart.ts', text: 'shop-web/src/cart.ts' })] };
-    const edit = (sessionId: string, turnId: string, ask: string, askBy: 'me' | 'auto' = 'me') => ({ at: NOW, sessionId, turnId, name: '결제', ask, askBy, edits: 1 });
-    history = { ...history, rows: [edit('s3', 't4', '할인 시험', 'auto'), edit('s3', 't3', '할인 시험'), edit('s2', 't1', '검색')], clashes: [{ at: NOW, sessionIds: ['s3', 's2'], turnIds: ['t3', 't1'] }] };
-    await open('/find?q=cart');
-    expect([names(), text('h1'), text('.pane-todo')]).toEqual([['cart.ts'], 'ui:talks.file.clash', 'ui:talks.file.todo']);
-    expect([...container.querySelectorAll('.pane-line span:first-child')].map((e) => e.textContent)).toEqual(['할인 시험', '검색']);
-  });
-  it('고친 파일 — 부딪힌 적이 없으면 마지막으로 고친 때만 말한다', async () => {
-    hits = { rows: [found('file', { path: 'a/cart.ts' })] };
-    await open('/find?q=cart');
-    expect([text('h1'), q('.pane-todo'), q('.pane-btn')]).toEqual(['ui:talks.file.head', null, null]);
-  });
 
   it('지난 기록을 담는 동안에는 없다고 하지 않는다', async () => {
     hits = { rows: [], filling: true };
     await open('/find?q=합계');
-    expect([text('h1'), q('.pane-todo')]).toEqual(['ui:talks.filling', null]);
+    expect([text('.talks-none b'), q('.talks-none p')]).toEqual(['ui:talks.filling', null]);
   });
   it('찾은 것이 없으면 언제부터 찾았는지 말한다', async () => {
     await open('/find?q=합계');
-    expect([text('h1'), text('.pane-todo')]).toEqual(['ui:talks.none.head', 'ui:talks.none.todo']);
+    expect([text('.talks-none b'), text('.talks-none p')]).toEqual(['ui:talks.none.head', 'ui:talks.none.todo']);
   });
 
-  it('가리기가 켜지면 업무 글이 하나도 없고, 글로 찾지 않는다', async () => {
+  it('가리기가 켜지면 업무 글이 하나도 없고, 글로 찾지 않는다. 왜 못 찾는지 적는다', async () => {
     act(() => setPrivacyMask(true));
-    talks = [talk('a'), talk('b', 2, { state: 'running' }), talk('c', 3, { state: null })];
+    talks = [talk('a'), talk('b', 2, { state: 'running', live: true }), talk('c', 3, { state: 'stopped' })];
     await open('/find?q=합계');
     expect(asked.some((x) => x.startsWith('/api/find'))).toBe(false);
-    expect(q('input')).toBeNull();
-    for (const i of [0, 1, 2]) {
-      await act(async () => container.querySelectorAll<HTMLElement>('.pane-list .pane-row')[i].click());
-      expect(container.textContent).not.toMatch(/이름 |답 [abc]|마지막 [abc]|둘째 문장|shop/);
+    expect([q('input'), text('.talks-masked')]).toEqual([null, 'ui:talks.masked']);
+    for (const n of [1, 3]) {
+      turns = n;
+      for (const i of [0, 1, 2]) {
+        await act(async () => container.querySelectorAll<HTMLElement>('.talks-row')[i].click());
+        await settle();
+        expect(container.textContent).not.toMatch(/이름 |답 [abc]|마지막 [abc]|둘째 문장|shop|장바구니|할인|cart|파일이 없습니다/);
+      }
     }
-  });
-
-  it('덜 보인다 — 글 조각과 으뜸 단추의 수', async () => {
-    talks = Array.from({ length: 10 }, (_, i) => talk(String(i), i));
-    next = 'x';
-    await open();
-    const walk = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-    let n = 0;
-    while (walk.nextNode()) if (walk.currentNode.textContent!.trim()) n += 1;
-    expect(n).toBeLessThanOrEqual(34);
-    expect(container.querySelectorAll('.pane-btn')).toHaveLength(1);
   });
 });
