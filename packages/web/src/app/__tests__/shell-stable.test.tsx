@@ -13,8 +13,7 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'r
 import { AppShell } from '../AppShell';
 import { RouteFrame } from '../RouteFrame';
 import { preloadable } from '../preloadable';
-import { MetaDocsLayout } from '../MetaDocsLayout';
-import { SettingsLayout } from '../SettingsLayout';
+import { SettingsScreen } from '../../features/settings/SettingsScreen';
 import { useAppStore } from '../../stores/app-store';
 import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 
@@ -80,13 +79,10 @@ describe('늦게 받는 화면의 대기 자리', () => {
     act(() => root.render(<MemoryRouter initialEntries={[path]}>{screen}</MemoryRouter>));
     return [...container.children].map((e) => `${e.tagName}#${e.id}.${[...e.classList].filter((c) => c !== 'layout-loading').join('.')}`);
   };
-  it.each([
-    ['/docs', <MetaDocsLayout key="d" />],
-    ['/settings', <SettingsLayout key="s" />],
-  ])('"%s" 는 최종 화면과 바깥 틀이 같다', (path, screen) => {
-    const waiting = frame(<RouteFrame />, path);
+  it('설정은 최종 화면과 바깥 틀이 같다', () => {
+    const waiting = frame(<RouteFrame />, '/settings');
     expect(waiting.length).toBeGreaterThan(0);
-    expect(frame(screen, path)).toEqual(waiting);
+    expect(frame(<SettingsScreen />, '/settings')).toEqual(waiting);
   });
 
   it('미리 받아 둔 화면은 대기 자리를 거치지 않는다', async () => {
@@ -118,6 +114,10 @@ describe('공통 레이아웃 css', () => {
   it('칸 너비 전환은 접기를 누른 때만 걸린다', () => {
     expect(rule('layout.css', '.main-layout')).not.toContain('transition');
     expect(rule('layout.css', '.main-layout.panel-moves')).toContain('grid-template-columns');
+  });
+  it('화면의 이름으로 창의 칸을 바꾸지 않는다. 새 화면이 폭 0 인 칸에 들어간다', () => {
+    const files = (readdirSync(join(__dirname, '../../../assets/css')) as string[]).filter((f) => f.endsWith('.css'));
+    expect(files.filter((f) => /body\[data-app-mode[^{},]*\.main-layout\s*[{,]/.test(css(f)))).toEqual([]);
   });
   it('목록 표와 상세는 전환 없이 바뀐다', () => {
     expect(rule('default-view.css', '.right-view')).not.toMatch(/transition|transform/);

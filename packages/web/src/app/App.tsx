@@ -40,8 +40,8 @@ import { KeepScreens } from './KeepScreens';
 import { RouteFrame } from './RouteFrame';
 import { preloadable } from './preloadable';
 
-// 새 틀의 화면은 작아 함께 싣는다. 설정은 커서 따로 받는다.
-const SettingsLayout = preloadable(() => import('./SettingsLayout').then((m) => m.SettingsLayout));
+// 설정은 설치 창과 정리 창까지 실려 커서 따로 받는다.
+const SettingsScreen = preloadable(() => import('../features/settings/SettingsScreen').then((m) => m.SettingsScreen));
 
 /** 첫 화면 요청이 먼저 나가게 잠시 뒤에 받는다. */
 const LAYOUT_PRELOAD_DELAY_MS = 1_000;
@@ -53,7 +53,7 @@ const LAYOUT_PRELOAD_DELAY_MS = 1_000;
 export function LayoutPreload(): null {
   useEffect(() => {
     const timer = setTimeout(() => {
-      SettingsLayout.preload().catch(() => undefined);
+      SettingsScreen.preload().catch(() => undefined);
     }, LAYOUT_PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
@@ -112,7 +112,7 @@ const SCREENS: ReadonlyArray<readonly [Page, ReactElement]> = [
   ['usage', <UsageScreen />],
   ['sessions', <TalksScreen />],
   ['docs', <DocsScreen />],
-  ['settings', <SettingsLayout />],
+  ['settings', <SettingsScreen />],
 ];
 
 /**
@@ -121,7 +121,7 @@ const SCREENS: ReadonlyArray<readonly [Page, ReactElement]> = [
  *   '/usage'·'/usage/<줄>' → UsageScreen
  *   '/sessions'·'/sessions/:id'·그 아래·'/find' → TalksScreen(따로 두면 글을 치는 사이 찾는 칸을 잃는다)
  *   '/docs/*'      → DocsScreen(문서 번호, 묶음, 묶음의 줄)
- *   '/settings'    → SettingsLayout
+ *   '/settings#<줄>' → SettingsScreen
  *   옛 주소        → 바꿔 보낸다(browse-route currentRoute)
  * 화면은 저마다 주소를 읽어 상세를 정한다. 떠난 화면은 떼지 않고 숨겨 둔다(KeepScreens).
  */

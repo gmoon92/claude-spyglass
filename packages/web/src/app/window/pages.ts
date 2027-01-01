@@ -16,9 +16,6 @@ export const PAGE_NAME_KEYS: Record<Page, string> = {
   now: 'ui:window.now', sessions: 'ui:window.sessions', docs: 'ui:window.docs', usage: 'ui:window.usage', settings: 'ui:window.settings',
 };
 
-/** 새 틀(components/pane)로 바꾼 화면. 나머지는 지금까지의 배치를 쓴다. 다 바뀌면 지운다. */
-export const PANE_PAGES: readonly Page[] = MENU_PAGES;
-
 const under = (path: string, base: string): boolean => path === base || path.startsWith(`${base}/`);
 
 /** 모르는 주소는 「지금」이다. 옛 주소는 바꿔 보내기 직전에 한 번 그려지므로 갈 화면으로 본다. */

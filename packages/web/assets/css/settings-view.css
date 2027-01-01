@@ -77,18 +77,6 @@ body[data-app-mode="settings"] .panel-resize-handle {
   display: none !important;
 }
 
-/* settings 모드의 메인 grid — app-rail + (gap 0) + settingsView 1fr.
- *
- *   left-panel 컬럼은 0px 로 collapse — display:none 위 룰과 함께 적용해 폭/마진/border
- *   모두 0 으로 만들어 app-rail 과 settingsView 사이의 잔여 영역을 제거. */
-body[data-app-mode="settings"] .main-layout {
-  grid-template-columns: 0 1fr !important;
-  gap: 0 !important;
-  /* 칸 전환(layout.css 200ms)을 끈다(5.0.1 ST7) — data-app-mode 는 마운트 뒤(app-ready 뒤) 붙어서, 설정을 새로고침하면
-     왼쪽 칸이 220px→0 으로 줄어드는 동안 설정 화면 전체가 가로로 밀렸다(layout-shift 약 0.12). 왼쪽 패널은 이 모드에서 숨겨져 있어 애니메이션이 보일 것도 없다. */
-  transition: none !important;
-}
-
 .settings-title {
   margin: 0;
   font-size: 16px;

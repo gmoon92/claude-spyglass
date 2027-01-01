@@ -41,8 +41,8 @@ describe('AppShell — chrome 마운트', () => {
     expect(at('class="main-layout')).toBeGreaterThan(at('class="product-view"'));
   });
 
-  it('새 틀의 화면은 한 칸을 통째로 쓴다', () => {
-    for (const path of ['/', '/usage', '/docs', '/sessions', '/sessions/abc/all', '/find?q=a']) {
+  it('화면은 한 칸을 통째로 쓴다', () => {
+    for (const path of ['/', '/usage', '/docs', '/sessions', '/sessions/abc/all', '/find?q=a', '/settings']) {
       expect(renderShell(<div />, path)).toContain('class="main-layout main-layout--panes"');
     }
   });

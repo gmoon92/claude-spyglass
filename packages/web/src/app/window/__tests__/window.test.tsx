@@ -183,11 +183,14 @@ describe('창', () => {
     expect(q('.pane-back')!.textContent).toBe('ui:window.find');
   });
 
-  it('알림·가리기·도움말은 설정 안에 있고, 도움말 단추가 창을 연다', async () => {
+  it('설정은 서버가 보내는 옛 이름의 주소로도 그 줄이 열린다', async () => {
+    await open('/settings#storage');
+    await vi.waitFor(() => expect(q('.pane-row[aria-current="true"]')!.textContent).toContain('ui:settingsView.disk.name'));
+  });
+
+  it('? 는 설정에서도 도움말 창을 열고 Esc 가 닫는다', async () => {
     await open('/settings');
-    await vi.waitFor(() => expect(q('.settings-tools')).not.toBeNull());
-    for (const one of ['[data-alerts-toggle]', '[data-privacy-mask-toggle]', '[data-help-open]']) expect(q(`.settings-tools ${one}`), one).not.toBeNull();
-    act(() => q('[data-help-open]')!.click());
+    await key({ key: '?' });
     expect(q('#kbdHelpBackdrop')).not.toBeNull();
     await key({ key: 'Escape' });
     expect(q('#kbdHelpBackdrop')).toBeNull();

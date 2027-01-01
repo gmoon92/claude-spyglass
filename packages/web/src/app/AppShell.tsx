@@ -26,7 +26,7 @@ import { useAppStore } from '../stores/app-store';
 import { buildAppSSECallbacks } from './app-sse';
 import { pathToAppMode } from './app-mode-route';
 import { useTranslation } from 'react-i18next';
-import { PANE_PAGES, pageOf, pagePath, type Page } from './window/pages';
+import { pageOf, pagePath, type Page } from './window/pages';
 import { SideMenu } from './window/SideMenu';
 import { sideNote, type SideNote } from './window/side-note';
 import { useReturn } from './window/use-return';
@@ -191,8 +191,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   return (
     <>
-      {/* 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다. 새 틀의 화면은 제 칸(목록 | 상세)을 그리고,
-          설정은 기존 레이아웃 그리드(.main-layout)에 들어간다. */}
+      {/* 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다. 화면은 제 칸(목록 | 상세)을 그린다. */}
       <div className={`app-shell win${sideHidden || noSide ? ' win--side-hidden' : ''}`} data-testid="app-shell">
       <SideMenu page={page} todo={now.todo} note={note} hidden={sideHidden || noSide} onSelect={onSelect} onNote={onNote} />
       <section className="product-view">
@@ -203,7 +202,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         onCloseDone={updateFlow.onCloseDone}
       />
 
-      <div className={PANE_PAGES.includes(page) ? 'main-layout main-layout--panes' : 'main-layout'}>
+      <div className="main-layout main-layout--panes">
         {/* 콘텐츠 슬롯 — AppRoutes(좌/우 패널 레이아웃). */}
         {children}
       </div>

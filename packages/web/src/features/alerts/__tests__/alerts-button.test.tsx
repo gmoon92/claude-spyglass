@@ -115,9 +115,11 @@ describe('앱 틀 안의 알림', () => {
     await act(async () => { root.render(<MemoryRouter initialEntries={['/settings']}><AppShell><AppRoutes /></AppShell></MemoryRouter>); });
     for (let i = 0; i < 2; i += 1) {
       await press(host.querySelector('[data-page="settings"]'));
-      await vi.waitFor(() => expect(host.querySelector('[data-alerts-toggle]')).not.toBeNull());
-      await open();
-      await press(row('limit').querySelector('.alert-go'));
+      const find = (css: string, text: string): Element | null => [...host.querySelectorAll(css)].find((e) => e.textContent!.includes(text)) ?? null;
+      await vi.waitFor(() => expect(find('.pane-row', 'settingsView.bell.name')).not.toBeNull());
+      await press(find('.pane-row', 'settingsView.bell.name'));
+      if (!host.querySelector('.pane-more')) await press(host.querySelector('.pane-quiet[aria-expanded]'));
+      await press(find('.pane-more .pane-quiet', 'limit'));
       await vi.waitFor(() => expect(host.querySelector('.pane-row[aria-current]')?.textContent).toContain('usageView.limit'));
     }
   });

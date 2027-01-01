@@ -25,7 +25,7 @@ beforeAll(async () => {
   // lazy 라우트 모듈(MetaDocs/Settings) 프리로드 — ESM 캐시 워밍. App.tsx 의 React.lazy 가 동일 모듈을
   //   import 하므로, 캐시가 데워지면 renderAt 의 flush 루프에서 즉시 resolve 된다(무거운 모듈 그래프의
   //   dynamic import 가 동기 setTimeout flush 만으로는 제때 안 끝나는 문제 회피).
-  await import('../SettingsLayout');
+  await import('../../features/settings/SettingsScreen');
 });
 
 /**
@@ -75,7 +75,7 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
     expect(html).not.toContain('data-testid="home-main"');
   });
 
-  it.each(['/sessions', '/sessions/abc', '/sessions/abc/all/t1', '/sessions/abc/raw', '/sessions/abc/full', '/find?q=a', '/usage', '/usage/limit', '/docs', '/docs/11', '/docs/tools'])('"%s" → 새 틀(목록 | 상세), 옛 화면 없음', async (path) => {
+  it.each(['/sessions', '/sessions/abc', '/sessions/abc/all/t1', '/sessions/abc/raw', '/sessions/abc/full', '/find?q=a', '/usage', '/usage/limit', '/docs', '/docs/11', '/docs/tools', '/settings', '/settings#disk', '/settings#hooks'])('"%s" → 새 틀(목록 | 상세), 옛 화면 없음', async (path) => {
     const html = await renderAt(path);
     expect(html).toContain('class="pane');
     expect(html).not.toMatch(/data-testid="(home-main|meta-docs-root|sessions-main|settings-layout)"/);
@@ -88,23 +88,9 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
     expect(html).not.toContain('data-testid="settings-layout"');
   });
 
-  it('"/settings" → SettingsLayout 마운트', async () => {
-    const html = await renderAt('/settings');
-    expect(html).toContain('data-testid="settings-layout"');
-    expect(html).not.toContain('data-testid="home-main"');
-  });
 
   it('모르는 주소 → 지금 화면', async () => {
     const html = await renderAt('/no-such-route');
     expect(html).toContain('data-now=');
-  });
-});
-
-describe('레이아웃 마운트 계약 — 핵심 컨테이너 region', () => {
-  it('SettingsLayout 은 탭 없이 설정 한 장을 마운트한다', async () => {
-    const html = await renderAt('/settings');
-    expect(html).toContain('data-testid="settings-sheet"');
-    expect(html).not.toContain('data-testid="settings-nav"');
-    expect(html).not.toContain('data-settings-tab=');
   });
 });
