@@ -729,8 +729,6 @@
   "html.requests-panel.label": "最近请求",
   "html.requests-panel.search-placeholder": "搜索模型、工具、消息",
   "html.settings.root-aria": "设置面板",
-  "html.sidebar-toggle.aria": "切换左侧面板",
-  "html.sidebar-toggle.title": "切换左侧面板",
   "html.syslib-body-aria": "系统提示词库",
   "html.timeline-meta.aria": "摘要指标",
   "html.timeline-meta.avg-label": "平均工具调用",

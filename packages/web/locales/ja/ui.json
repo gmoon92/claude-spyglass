@@ -729,8 +729,6 @@
   "html.requests-panel.label": "最近のリクエスト",
   "html.requests-panel.search-placeholder": "モデル・ツール・メッセージを検索",
   "html.settings.root-aria": "設定パネル",
-  "html.sidebar-toggle.aria": "左パネルを切り替え",
-  "html.sidebar-toggle.title": "左パネルを切り替え",
   "html.syslib-body-aria": "システムプロンプトライブラリ",
   "html.timeline-meta.aria": "サマリー指標",
   "html.timeline-meta.avg-label": "平均ツール実行",

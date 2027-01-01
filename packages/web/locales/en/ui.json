@@ -729,8 +729,6 @@
   "html.requests-panel.label": "Recent requests",
   "html.requests-panel.search-placeholder": "Search model, tool, message",
   "html.settings.root-aria": "Settings panel",
-  "html.sidebar-toggle.aria": "Toggle left panel",
-  "html.sidebar-toggle.title": "Toggle left panel",
   "html.syslib-body-aria": "System prompt library",
   "html.timeline-meta.aria": "Summary stats",
   "html.timeline-meta.avg-label": "Avg tool call",

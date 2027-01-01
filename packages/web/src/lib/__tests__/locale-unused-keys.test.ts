@@ -164,6 +164,10 @@ export function dynamicValues(src: string): Record<string, string[]> {
     'ui:docsView.rule.': cross(['often', 'sometimes'], ['head', 'why']),
     'ui:docsView.after.': cross(['kept', 'less', 'still'], ['head', 'why']),
     'ui:docsView.tool.': cross(['often', 'sometimes', 'rarely'], ['head', 'why']),
+    // features/talks: 막힌 까닭마다 다른 할 일, 찾은 것의 종류(types FIND_KINDS), 그것이 나온 자리(대화 이름이 없으면 -unnamed).
+    'ui:talks.': ['missing', 'fail'].flatMap((k) => [`${k}.todo`, `${k}.todo-hidden`]),
+    'ui:talks.found.kind.': ['mine', 'answer', 'decision', 'file'],
+    'ui:talks.found.': ['asked-me', 'chose', 'answered-in', 'asked'].flatMap((k) => [k, `${k}-unnamed`]),
     // features/talk-history/history-words.ts: 한 일(types AskDid)과 단계(TalkStep 의 kind).
     'ui:history.did.': ['edit', 'write', 'agent', 'run', 'read', 'use', 'answer', 'permission', 'question', 'stuck', 'running', 'stopped'],
     'ui:history.step.': ['edit', 'write', 'skill', 'agent', 'use', 'web', 'question', 'permission'],
