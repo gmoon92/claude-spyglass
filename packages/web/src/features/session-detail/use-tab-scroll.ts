@@ -29,8 +29,8 @@ interface Places {
   marks: Map<string, RowMarks>;
   /** 화면이 숨기 직전의 턴 목록 폭(rest-turns). */
   turnsWidth: number;
-  /** 요청 표에서 읽던 자리 아래로 남은 행 수(SessionRequests). 아직 읽지 않았으면 null. */
-  requestsBelow: number | null;
+  /** 요청 표에서 읽던 데까지 그리려면 있어야 하는 마지막 행(SessionRequests). 아직 읽지 않았으면 null. */
+  requestsTo: string | null;
   /** 요청 표를 내려 읽기 시작할 때의 맨 위 행 — 다른 탭에 있는 동안 온 요청도 센다. */
   requests: { since: ReadSince | null };
 }
@@ -50,7 +50,7 @@ export interface TabScroll {
 export function useTabScroll(sessionId: string, tab: string, onReadFlow: (reading: boolean) => void = noop): TabScroll {
   const boxRef = useRef<HTMLDivElement>(null);
   const placesRef = useRef<Places | null>(null);
-  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), marks: new Map(), turnsWidth: 0, requestsBelow: null, requests: { since: null } };
+  if (placesRef.current?.sessionId !== sessionId) placesRef.current = { sessionId, tops: new Map(), marks: new Map(), turnsWidth: 0, requestsTo: null, requests: { since: null } };
   const places = placesRef.current;
   const shownRef = useRef(sessionId);
 

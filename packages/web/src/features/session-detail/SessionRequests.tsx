@@ -22,9 +22,11 @@ import { useColResize } from '../../components/use-col-resize';
 import { ReadingPlace, useUnseenRows, type ReadSince } from '../../lib/reading-place';
 import { NewRowsBanner } from '../../components/NewRowsBanner';
 import { computeDetailFilterResult } from './filter-result';
+import { LoadFailed } from '../../components/LoadFailed';
 import { Skeleton } from '../../components/Skeleton';
 import { LOG_TABLE_COLS } from './log-table-cols';
 import { RequestRowsSkeleton } from './RequestRowsSkeleton';
+import type { RestTurns } from './use-session-detail';
 
 interface ReqLike {
   id?: string | null;
@@ -78,12 +80,15 @@ interface SessionRequestsProps {
   turns: TurnLike[];
   prologue: ReqLike[];
   loading: boolean;
-  /** 읽던 자리 아래로 남은 행 수와 읽기 시작한 행을 적어 두는 곳 — 탭을 다시 열면 거기까지는 처음부터 그려야 스크롤 자리가 맞는다.
-   *  위에서 세지 않는다. 다른 탭에 있는 동안 위에 더해진 행만큼 모자라게 된다. */
-  place?: { requestsBelow: number | null; requests: { since: ReadSince | null } };
+  /** 앞의 턴을 아직 채우는 중이면 그 상태 — 건수를 세지 않고, 표 끝에 더 있다는 자리를 둔다. */
+  rest?: RestTurns | null;
+  onRetry?: () => void;
+  /** 어느 행까지 그려야 하는지와 읽기 시작한 행을 적어 두는 곳 — 탭을 다시 열면 거기까지는 처음부터 그려야 스크롤 자리가 맞는다.
+   *  수로 세지 않는다. 다른 탭에 있는 동안 위에는 새 행이, 아래에는 앞의 턴이 더해진다. */
+  place?: { requestsTo: string | null; requests: { since: ReadSince | null } };
 }
 
-export function SessionRequests({ turns, prologue, loading, place }: SessionRequestsProps): ReactElement {
+export function SessionRequests({ turns, prologue, loading, rest = null, onRetry, place }: SessionRequestsProps): ReactElement {
   const { t } = useTranslation();
   const filter = useAppStore((s) => s.detailFilter);
   const setFilter = useAppStore((s) => s.setDetailFilter);
@@ -95,7 +100,7 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
   );
   const unseen = useUnseenRows(boxRef, rows, filter, place?.requests);
   const tableRef = useRef<HTMLTableElement | null>(null);
-  const [drawn, setDrawn] = useState(() => place?.requestsBelow == null ? FIRST_ROWS : Math.max(FIRST_ROWS, rows.length - place.requestsBelow));
+  const [drawn, setDrawn] = useState(() => place?.requestsTo == null ? FIRST_ROWS : Math.max(FIRST_ROWS, rows.findIndex((r) => r.id === place.requestsTo) + 1));
   const [drawnOf, setDrawnOf] = useState({ filter, count: rows.length });
   if (drawnOf.filter !== filter || drawnOf.count !== rows.length) {
     const added = rows.length - drawnOf.count;
@@ -121,7 +126,7 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
   const onScroll = (e: UIEvent<HTMLDivElement>): void => {
     const { scrollTop, clientHeight } = e.currentTarget;
     const needed = Math.ceil((scrollTop + clientHeight) / rowPx) + FIRST_ROWS / 2;
-    if (place) place.requestsBelow = rows.length - needed;
+    if (place) place.requestsTo = rows[Math.min(needed, rows.length) - 1]?.id ?? null;
     if (left > 0 && needed > drawn) setDrawn(needed + MORE_ROWS);
   };
   useColResize(tableRef as RefObject<HTMLTableElement>, { storageKey: 'session-requests' });
@@ -133,7 +138,7 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
           <FilterBar dataAttr="detail-filter" active={filter} onChange={setFilter} />
         </div>
         <span className="session-requests-count num">
-          {loading ? <Skeleton width={96} /> : t('session:session-detail.requests.count', { count: rows.length, total: all.length })}
+          {loading || rest ? <Skeleton width={96} /> : t('session:session-detail.requests.count', { count: rows.length, total: all.length })}
         </span>
       </div>
       <div className="session-requests-body" ref={boxRef} onScroll={onScroll}>
@@ -151,7 +156,7 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
           <tbody aria-busy={loading || undefined}>
             {loading ? (
               <RequestRowsSkeleton label={t('session:session-detail.requests.loading')} />
-            ) : rows.length === 0 ? (
+            ) : rows.length === 0 && !rest ? (
               <tr>
                 <td colSpan={9} className="table-empty">
                   {t('session:session-detail.requests.empty')}
@@ -164,6 +169,9 @@ export function SessionRequests({ turns, prologue, loading, place }: SessionRequ
               <tr className="session-requests-rest" aria-hidden="true">
                 <td colSpan={9} style={{ height: left * rowPx, padding: 0, border: 0 }} />
               </tr>
+            ) : null}
+            {!loading && rest ? (
+              rest.failed ? <tr><td colSpan={9} className="table-empty"><LoadFailed onRetry={onRetry} /></td></tr> : <RequestRowsSkeleton />
             ) : null}
           </tbody>
         </table>

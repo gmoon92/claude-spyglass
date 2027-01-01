@@ -22,11 +22,12 @@
  *
  * @module features/session-detail/FlowPane
  */
-import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TurnSpikeSummary } from '../../components/render/anomaly-badges';
 import { AsOf } from '../../components/AsOf';
-import { turnsView } from './use-session-detail';
+import { turnsView, type RestTurns } from './use-session-detail';
+import { LoadFailed } from '../../components/LoadFailed';
 import { Skeleton } from '../../components/Skeleton';
 import { SubagentRunsContext } from './use-subagent-runs';
 import { FlowHead } from './FlowHead';
@@ -58,6 +59,9 @@ interface FlowPaneProps {
   turns: TurnLike[];
   /** 턴을 아직 받지 못함. */
   loading?: boolean;
+  /** 앞의 턴을 아직 채우는 중이면 그 상태. 없으면 turns 가 전부다. */
+  rest?: RestTurns | null;
+  onRetryRest?: () => void;
   /** 보이는 턴이 지난번에 받은 값이면 true — 센 시각을 적는다. */
   old?: boolean;
   /** 현재 활성 턴 ID. */
@@ -123,6 +127,29 @@ function TurnListSkeleton(): ReactElement {
 }
 
 /**
+ * 목록에 놓을 턴. 앞의 턴 수천 줄이 한꺼번에 채워질 때만, 누르기와 스크롤이 먼저 되게 목록을 미뤄 그린다.
+ * 그 밖의 때(새 턴, 다른 세션, 받기 전)는 바로 그린다.
+ */
+function useListedLater(sessionId: string | null, turns: TurnLike[], rest: RestTurns | null): { turns: TurnLike[]; rest: RestTurns | null } {
+  const now = useMemo(() => ({ sessionId, turns, rest }), [sessionId, turns, rest]);
+  const later = useDeferredValue(now);
+  const filling = later.sessionId === sessionId && later.rest !== null && rest === null && later.turns.length > 0;
+  return filling ? later : now;
+}
+
+/** 목록 끝 — 앞의 턴이 더 있다는 자리. turn--skeleton 을 붙이면 목록이 스크롤되지 않는다(turn-view.css). */
+function RestOfTurns({ failed, onRetry }: { failed: boolean; onRetry?: () => void }): ReactElement {
+  return failed ? (
+    <li className="turn"><span /><LoadFailed onRetry={onRetry} /></li>
+  ) : (
+    <li className="turn" aria-hidden="true">
+      <Skeleton width={32} />
+      <div className="turn-body"><Skeleton variant="line-lg" width="58%" /></div>
+    </li>
+  );
+}
+
+/**
  * flow-pane 조립체. SessionLog 의 flowPane prop 으로 주입된다.
  */
 export function FlowPane({
@@ -130,6 +157,8 @@ export function FlowPane({
   onShowRequests,
   turns,
   loading = false,
+  rest = null,
+  onRetryRest,
   old = false,
   activeTurnId,
   sessionTotalTokens,
@@ -149,7 +178,7 @@ export function FlowPane({
     () => turns.find((t) => t.turn_id === activeTurnId) ?? null,
     [turns, activeTurnId],
   );
-  const summaryLabel = t('session:session-detail.turn-views.meta-tool-count', { count: turns.length });
+  const summaryLabel = t('session:session-detail.turn-views.meta-tool-count', { count: rest?.totals.turns ?? turns.length });
 
   // 칩 클릭 위임 — 원본 main.js#initChipActivationDelegation 대응. flow-pane section 한 곳에 1회 부착해
   //   turn-list / flow-head 안 모든 [data-chip-key] 칩 클릭을 단일 핸들러로 처리(행 점프 + flash + 펼침).
@@ -161,10 +190,12 @@ export function FlowPane({
   const misses = useTurnMisses(sessionId);
   const runs = useContext(SubagentRunsContext);
   const rowsReady = useRowsReady(sessionId, loading, failures !== undefined && misses !== undefined && runs !== undefined);
-  useKeepActiveTurnVisible(listRef, rowsReady ? activeTurnId : null);
+  const list = useListedLater(sessionId, turns, rest);
+  const activeListed = useMemo(() => list.turns.some((turn) => turn.turn_id === activeTurnId), [list, activeTurnId]);
+  useKeepActiveTurnVisible(listRef, rowsReady && activeListed ? activeTurnId : null);
   // [사람 입력만] — 화면 안 상태(새 설정 키 없음). 세션을 바꿔도 켠 채로 둔다(같은 눈으로 다른 세션을 훑는다).
   const [humanOnly, setHumanOnly] = useState(false);
-  const listed = useMemo(() => (rowsReady ? listedTurns(turns, humanOnly) : NO_ROWS), [rowsReady, turns, humanOnly]);
+  const listed = useMemo(() => (rowsReady ? listedTurns(list.turns, humanOnly) : NO_ROWS), [rowsReady, list, humanOnly]);
   const { filled, onScroll } = useFilledTurns(listRef, listed, activeTurnId, sessionId, seenTurns);
 
   const extra = (
@@ -182,11 +213,11 @@ export function FlowPane({
         aria-label={t('session:session-detail.turn-views.prologue-aria')}
         data-region="flow"
       >
-        <FlowTools turns={turns} loading={loading} humanOnly={humanOnly} onToggleHumanOnly={() => setHumanOnly((v) => !v)}>
+        <FlowTools turns={turns} totals={rest?.totals} loading={loading} humanOnly={humanOnly} onToggleHumanOnly={() => setHumanOnly((v) => !v)}>
           <PrologueLine prologue={prologue as never} onShowRequests={onShowRequests} />
           {old ? <AsOf view={turnsView(sessionId)} /> : null}
         </FlowTools>
-        <ol ref={listRef} onScroll={onScroll} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={!rowsReady || undefined}>
+        <ol ref={listRef} onScroll={onScroll} className="turn-list" id="turnList" aria-label={summaryLabel} aria-busy={!rowsReady || (list.rest !== null && !list.rest.failed) || undefined}>
           {onShowLatestTurn ? (
             <NewRowsBanner
               as="li"
@@ -196,7 +227,7 @@ export function FlowPane({
           ) : null}
           {rowsReady ? null : <TurnListSkeleton />}
           <TurnList
-            turns={rowsReady ? turns : NO_ROWS}
+            turns={rowsReady ? list.turns : NO_ROWS}
             activeTurnId={activeTurnId}
             failures={failures}
             misses={misses}
@@ -205,6 +236,7 @@ export function FlowPane({
             onSelect={onMarkerClick}
             onShowRequests={onShowRequests}
           />
+          {rowsReady && list.rest ? <RestOfTurns failed={list.rest.failed} onRetry={onRetryRest} /> : null}
         </ol>
         <ReadingPlace box={listRef} resetKey={`${sessionId} ${humanOnly}`} />
         <FlowHead activeTurn={activeTurn} sessionTotalTokens={sessionTotalTokens} extra={extra} />

@@ -33,6 +33,7 @@ import { BloatedSysBadge, ContextSaturationBadge } from '../../components/render
 import { bloatedSysInfo, contextSaturationInfo } from '../../lib/anomaly-field';
 import { SessionLog } from './SessionLog';
 import { FlowPane } from './FlowPane';
+import type { RestTurns } from './use-session-detail';
 
 interface TurnLike {
   turn_id: string;
@@ -127,6 +128,9 @@ interface DetailViewProps {
   turns: TurnLike[];
   /** 턴을 아직 받지 못함 — 목록 자리에 불러오는 중을 그린다. */
   loading?: boolean;
+  /** 앞의 턴을 아직 채우는 중이면 그 상태와 [다시 시도](FlowPane 으로 전달). */
+  rest?: RestTurns | null;
+  onRetryRest?: () => void;
   /** 보이는 턴이 지난번에 받은 값인지. */
   old?: boolean;
   /** 현재 활성 턴 ID. */
@@ -162,6 +166,8 @@ export function DetailView({
   totalTokens = 0,
   turns,
   loading = false,
+  rest = null,
+  onRetryRest,
   old = false,
   activeTurnId,
   activeTurn,
@@ -191,6 +197,8 @@ export function DetailView({
       onShowRequests={onShowRequests}
       turns={turns as never}
       loading={loading}
+      rest={rest}
+      onRetryRest={onRetryRest}
       old={old}
       activeTurnId={activeTurnId}
       sessionTotalTokens={sessionTotalTokens}

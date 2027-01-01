@@ -146,7 +146,7 @@ describe('useSessionDetail — 재조회 실패에도 화면 유지', () => {
     globalThis.fetch = vi.fn(async (u: string) => {
       const url = new URL(String(u), 'http://x');
       if (url.pathname.endsWith('/payloads')) return new Response(JSON.stringify({ data: url.pathname.includes('/T3/') ? [{ id: 'c', payload: '본문' }] : [] }), { status: 200 });
-      asked.push(url.searchParams.get('since_version')!);
+      asked.push(url.searchParams.get('since_version') ?? 'recent');
       return answers.shift()!;
     }) as unknown as typeof fetch;
     const again = async (): Promise<void> => {
@@ -168,7 +168,7 @@ describe('useSessionDetail — 재조회 실패에도 화면 유지', () => {
     await again(); // 실패
     await again();
     expect(api.turns).toBe(merged);
-    expect(asked).toEqual(['', 'k.1', 'k.1', 'k.2', 'k.2']);
+    expect(asked).toEqual(['recent', 'k.1', 'k.1', 'k.2', 'k.2']);
   });
 
   it('첫 조회가 실패하면 로딩을 풀고 loadFailed 를 올린다', async () => {

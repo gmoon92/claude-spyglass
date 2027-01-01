@@ -25,8 +25,8 @@ import { useAppStore } from '../../stores/app-store';
 import { useKept, viewKey } from '../../stores/view-store';
 import type { SessionAlias, SessionTitle } from '../../features/session-detail/session-title';
 
-/** SessionDetailContainer.onDetailData 가 올려 주는 값. */
-export type DetailData = { turns: TurnRow[]; loading: boolean; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias };
+/** SessionDetailContainer.onDetailData 가 올려 주는 값. turnCount 는 turns 가 다 오기 전에도 세션 전체 수다. */
+export type DetailData = { turns: TurnRow[]; loading: boolean; turnCount: number | null; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias };
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
 
@@ -40,7 +40,7 @@ export interface DetailChartData {
   detailTitle: SessionTitle;
   /** 가리기 별칭 번호(4.17 E5). */
   detailAlias: SessionAlias;
-  /** 받은 턴 수(사실 줄 「턴」, 5.2 4c-2). 첫 응답 전이면 null. */
+  /** 세션의 턴 수(사실 줄 「턴」, 5.2 4c-2). 첫 응답 전이면 null. */
   detailTurnCount: number | null;
   /** 서버 context_saturation 원값 — 차트 머리 「컨텍스트 창 n% · used / max」(5.2 4c-2 · S15). */
   detailContextSaturation: unknown;
@@ -50,6 +50,7 @@ export interface DetailChartData {
 const LOADING_DETAIL: DetailData = {
   turns: [],
   loading: true,
+  turnCount: null,
   contextSaturation: null,
   title: { state: 'unknown' },
   alias: { session: null, project: null },
@@ -103,9 +104,8 @@ export function useDetailChartData(sessionId: string | null, tx: Translate): Det
     setChartMode(detailActive ? 'detail' : 'default');
   }, [detailActive, setChartMode]);
 
-  const detailTurnCount = detailLoading && detailTurns.length === 0 ? null : detailTurns.length;
   return {
     onDetailData, detailLoading, contextTurns, donutCache, donutPending,
-    detailTitle: detailData.title, detailAlias: detailData.alias, detailTurnCount, detailContextSaturation,
+    detailTitle: detailData.title, detailAlias: detailData.alias, detailTurnCount: detailData.turnCount, detailContextSaturation,
   };
 }

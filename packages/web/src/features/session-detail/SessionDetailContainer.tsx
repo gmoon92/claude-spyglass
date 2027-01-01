@@ -29,7 +29,7 @@
  * @see packages/web/assets/js/session-detail/turn-views.js#setDetailView (원본 탭 스위치, :569-585)
  * @see packages/web/assets/js/views/detail-view.js#loadSession (원본 세션 로드)
  */
-import { useTurnFocus } from './turn-focus';
+import { focusNeedsRest, useTurnFocus } from './turn-focus';
 import { Fragment, useCallback, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from '../../stores/app-store';
@@ -139,8 +139,9 @@ export interface SessionDetailContainerProps {
    *   미주입이면 무동작(직접 SSR 렌더 등 단독 사용 시 안전) — 옵셔널 계약.
    *   contextSaturation: /api/sessions/:id 의 anomalies.context_saturation — 세션 도넛(현재 컨텍스트 %)
    *   입력. 아직 안 받았으면 null(ux-clarity A5).
+   *   최근 턴만 온 동안은 turns 를 비우고 loading 으로 둔다 — 일부만 센 차트가 보이지 않게. turnCount 는 늘 전체 수다.
    */
-  onDetailData?: (data: { turns: TurnRow[]; loading: boolean; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias }) => void;
+  onDetailData?: (data: { turns: TurnRow[]; loading: boolean; turnCount: number | null; contextSaturation: unknown; title: SessionTitle; alias: SessionAlias }) => void;
 }
 
 /** 세션 단건 응답에서 머리와 차트가 쓰는 값. */
@@ -149,6 +150,7 @@ interface SessionHeadValue {
   title: SessionTitle;
   alias: SessionAlias;
 }
+const NO_TURNS: TurnRow[] = [];
 const NO_HEAD: SessionHeadValue = { contextSaturation: null, title: { state: 'unknown' }, alias: { session: null, project: null } };
 
 /**
@@ -183,10 +185,26 @@ export function SessionDetailContainer({
     spikeSamples,
     loading,
     loadFailed,
+    rest,
     old,
   } = useSessionDetail(sessionId);
   // 홈 비싼 세션에서 열었으면(store.turnFocus) 받기가 끝난 뒤 가장 큰 턴을 고른다(4.17 AS-13).
-  useTurnFocus(turns, loading, setActiveTurnId);
+  useTurnFocus(turns, loading || rest !== null, setActiveTurnId);
+  // 고를 턴이 아직 안 왔으면 흐름 탭은 받는 중으로 둔다 — 최신 턴을 보였다가 그 턴으로 건너뛰지 않게.
+  const turnFocus = useAppStore((s) => s.turnFocus);
+  const setTurnFocus = useAppStore((s) => s.setTurnFocus);
+  const seeking = rest !== null && !rest.failed && focusNeedsRest(turnFocus, turns);
+  // 채우지 못한 목록에서 스스로 고르거나 읽기 시작했으면, 나중에 채워져도 찾던 턴으로 옮기지 않는다.
+  const selectTurn = useCallback((turnId: string) => {
+    setTurnFocus(null);
+    setActiveTurnId(turnId);
+  }, [setTurnFocus, setActiveTurnId]);
+  const restFailed = rest?.failed === true;
+  const onReadFlow = useCallback((reading: boolean) => {
+    if (reading && restFailed) setTurnFocus(null);
+    holdTurn(reading);
+  }, [restFailed, setTurnFocus, holdTurn]);
+  const turnCount = rest ? rest.totals.turns : loading ? null : turns.length;
   // [다시 시도] — 재연결 신호와 같은 경로(useSessionDetail 이 resyncs 에 다시 읽는다, ops #14·#16).
   const markResync = useSSEStore((s) => s.markResync);
 
@@ -199,12 +217,12 @@ export function SessionDetailContainer({
   const { contextSaturation, title, alias } = head ?? NO_HEAD;
   // 그리기 전에 올린다 — 그린 뒤에 올리면 머리와 차트가 빈 값으로 한 번 그려졌다가 바뀐다.
   useBeforePaint(() => {
-    onDetailData?.({ turns, loading, contextSaturation, title, alias });
-  }, [turns, loading, contextSaturation, title, alias, onDetailData]);
+    onDetailData?.({ turns: rest ? NO_TURNS : turns, loading: loading || rest !== null, turnCount, contextSaturation, title, alias });
+  }, [turns, loading, rest, turnCount, contextSaturation, title, alias, onDetailData]);
 
   // 보조 탭 데이터(원본 setDetailView lazy 로드 대응) — 탭 활성일 때만 fetch.
   const llm = useLlmInput(sessionId, detailTab === 'llm');
-  const tabScroll = useTabScroll(sessionId, detailTab, holdTurn);
+  const tabScroll = useTabScroll(sessionId, detailTab, onReadFlow);
   const { flowToTop } = tabScroll;
   const showLatestTurn = useCallback(() => {
     setActiveTurnId(null);
@@ -235,7 +253,7 @@ export function SessionDetailContainer({
     putHead({ contextSaturation: a.contextSaturation ?? null, title: a.title, alias: a.alias });
   }, [putHead]);
   // 새 턴이 쌓이면 현재 컨텍스트 값을 다시 받는다(세션을 처음 연 시점 값에 멈추지 않게). 열 때 받은 턴은 새 턴이 아니다.
-  const newTurnCount = useChangeCount(sessionId, loading || old ? undefined : turns.length);
+  const newTurnCount = useChangeCount(sessionId, old ? undefined : turnCount ?? undefined);
   useSessionLoad(sessionId, { onAnomalies, refreshKey: newTurnCount });
   // 서브에이전트 칩 사용량(4.17 F26) — 새 턴이 쌓이면 다시 받는다(useSessionLoad 와 같은 기준).
   const subagentRuns = useSubagentRuns(sessionId, newTurnCount);
@@ -341,7 +359,7 @@ export function SessionDetailContainer({
       // 요청 — 이 세션 요청 전체 표 + 종류 필터(S23, 단축키 1~7 은 rightView=detail 에서 detailFilter 로).
       return (
         <div key="requests" id="detailRequestsView" className="detail-content" {...tabScroll.boxProps}>
-          <SessionRequests key={sessionId} turns={turns as never} prologue={prologue as never} loading={loading} place={tabScroll.places} />
+          <SessionRequests key={sessionId} turns={turns as never} prologue={prologue as never} loading={loading} rest={rest} onRetry={markResync} place={tabScroll.places} />
         </div>
       );
     }
@@ -353,16 +371,18 @@ export function SessionDetailContainer({
         <DetailView
           sessionId={sessionId}
           totalTokens={totalTokens}
-          turns={turns as never}
-          activeTurnId={activeTurnId}
-          activeTurn={activeTurn as never}
+          turns={(seeking ? NO_TURNS : turns) as never}
+          activeTurnId={seeking ? null : activeTurnId}
+          activeTurn={(seeking ? null : activeTurn) as never}
           prologue={prologue as never}
           activeReminders={activeReminders}
           agentSpike={agentSpike}
           spikeSamples={spikeSamples}
-          loading={loading}
+          loading={loading || seeking}
+          rest={rest}
+          onRetryRest={markResync}
           old={old}
-          onMarkerClick={setActiveTurnId}
+          onMarkerClick={selectTurn}
           newTurns={newTurns}
           onShowLatestTurn={showLatestTurn}
           seenTurns={tabScroll.seenTurns}

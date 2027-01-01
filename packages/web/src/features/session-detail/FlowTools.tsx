@@ -7,6 +7,7 @@
  *
  * 규칙:
  *  - 자동 턴 수는 서버 turn.origin 을 센다(턴을 전부 읽으므로 meta.auto_count 와 같다).
+ *    최근 턴만 온 동안은 세지 않고 서버가 전체로 센 값(totals)을 쓴다.
  *    어느 턴에도 origin 이 없으면(옛 서버) 「자동 n」 과 [사람 입력만] 을 그리지 않는다 — 모르는 것을 0 으로 보이지 않는다.
  *  - 첫 입력 전 도구는 프롤로그(turn_id 없는 행) 중 도구 실행만 센다. 없으면 그리지 않는다.
  *    「보기」 는 요청 탭으로 간다(onShowRequests). 갈 길이 없으면 단추를 그리지 않는다.
@@ -18,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { ChatUser, Chevron } from '../../components/design-system/icons';
 import { Skeleton } from '../../components/Skeleton';
 import { turnOriginOf } from './TurnList';
+import type { TurnTotals } from './turns-fetcher';
 
 interface TurnLike {
   turn_id: string;
@@ -27,12 +29,15 @@ interface TurnLike {
 
 export function FlowTools({
   turns,
+  totals,
   loading = false,
   humanOnly,
   onToggleHumanOnly,
   children,
 }: {
   turns: TurnLike[];
+  /** 최근 턴만 왔을 때 세션 전체의 수. */
+  totals?: TurnTotals;
   /** 턴을 아직 받지 못함 — 줄은 그대로 두고 수 자리만 스켈레톤으로 둔다. */
   loading?: boolean;
   humanOnly: boolean;
@@ -49,8 +54,8 @@ export function FlowTools({
       if (o !== null) k = true;
       if (o === 'auto') a += 1;
     }
-    return { known: k, auto: a };
-  }, [turns]);
+    return { known: k, auto: totals?.auto ?? a };
+  }, [turns, totals]);
   return (
     <div className="flow-tools">
       {known ? (
@@ -67,7 +72,7 @@ export function FlowTools({
       ) : null}
       {children}
       <span className="flow-tools-meta">
-        {loading ? <Skeleton width={96} /> : <span>{t('session:session-detail.turn-views.meta-tool-count', { count: turns.length })}</span>}
+        {loading ? <Skeleton width={96} /> : <span>{t('session:session-detail.turn-views.meta-tool-count', { count: totals?.turns ?? turns.length })}</span>}
         {known ? (
           <>
             <span className="meta-sep">·</span>

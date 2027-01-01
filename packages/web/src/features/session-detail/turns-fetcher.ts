@@ -35,9 +35,25 @@ const TurnsEnvelopeSchema = z
   .object({
     data: z.array(TurnRowSchema),
     prologue: z.array(PrologueRowSchema).optional(),
-    meta: z.object({ version: z.string().optional(), partial: z.boolean().optional(), removed: z.array(z.string()).optional() }).passthrough().optional(),
+    meta: z
+      .object({
+        version: z.string().optional(),
+        partial: z.boolean().optional(),
+        removed: z.array(z.string()).optional(),
+        truncated: z.boolean().optional(),
+        total: z.number().optional(),
+        auto_count: z.number().optional(),
+      })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
+
+/** 세션 전체의 턴 수와 자동 턴 수(서버가 자르기 전에 센 값). */
+export interface TurnTotals {
+  turns: number;
+  auto: number;
+}
 
 /** fetchSessionTurns 결과 — turns 본문 + prologue 행(turn_id NULL). */
 export interface SessionTurnsResult {
@@ -48,6 +64,8 @@ export interface SessionTurnsResult {
   /** true 면 turns 는 sinceVersion 뒤에 바뀐 턴만이고, removed 는 그 뒤에 없어진 턴이다. */
   partial?: boolean;
   removed?: string[];
+  /** 최근 몇 턴만 받았고 앞에 더 있다 — 합계는 turns 를 세지 말고 이 값을 쓴다. */
+  totals?: TurnTotals;
   /**
    * 불러오지 못함(HTTP 오류·형식 오류·네트워크·타임아웃·abort) — 실제 0건과 구분한다(ops #15·#16).
    * 호출처는 이 값이 true 면 직전 화면을 비우지 않는다.
@@ -71,12 +89,13 @@ const TURNS_TIMEOUT_MS = 20_000;
  *
  * @param sessionId 대상 세션(falsy 면 빈 결과).
  * @param signal AbortController.signal — 세션 변경 시 직전 요청 abort.
+ * @param opts.limit 최근 몇 턴만(본문 없이 받을 때만 쓴다). sinceVersion 과 함께 쓰지 않는다.
  * @param opts.sinceVersion 지난 답의 version(본문 없이 받을 때만 쓴다). 서버가 모르는 번호면 전체가 온다.
  */
 export async function fetchSessionTurns(
   sessionId: string | null | undefined,
   signal?: AbortSignal,
-  opts?: { includePayload?: boolean; timeoutMs?: number; sinceVersion?: string },
+  opts?: { includePayload?: boolean; timeoutMs?: number; sinceVersion?: string; limit?: number },
 ): Promise<SessionTurnsResult> {
   if (!sessionId) return EMPTY;
   try {
@@ -85,7 +104,8 @@ export async function fetchSessionTurns(
     //   서버 기본은 payload 포함이므로 ?payload=0 일 때만 명시.
     // P3(5.0.1): 본문 없이 받을 때(화면 첫 조회·라이브 재조회)는 리마인더도 그 턴에 처음 나온 블록만 받는다(reminders=new).
     //   computeNewRemindersByTurn 결과는 같다(lib/__tests__/system-reminder-new-only). 큰 세션 응답 26MB → 3MB.
-    const qs = opts?.includePayload === false ? `?payload=0&reminders=new&since_version=${encodeURIComponent(opts.sinceVersion ?? '')}` : '';
+    const range = opts?.limit ? `limit=${opts.limit}` : `since_version=${encodeURIComponent(opts?.sinceVersion ?? '')}`;
+    const qs = opts?.includePayload === false ? `?payload=0&reminders=new&${range}` : '';
     const url = `${API}/api/sessions/${encodeURIComponent(sessionId)}/turns${qs}`;
     const timeout = AbortSignal.timeout(opts?.timeoutMs ?? TURNS_TIMEOUT_MS);
     const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
@@ -94,7 +114,10 @@ export async function fetchSessionTurns(
     const parsed = TurnsEnvelopeSchema.safeParse(json);
     if (!parsed.success) return FAILED;
     const { data, prologue, meta } = parsed.data;
-    return { turns: data, prologue: prologue ?? [], version: meta?.version, partial: meta?.partial, removed: meta?.removed };
+    const result: SessionTurnsResult = { turns: data, prologue: prologue ?? [], version: meta?.version, partial: meta?.partial, removed: meta?.removed };
+    if (!meta?.truncated) return result;
+    if (meta.total === undefined || meta.auto_count === undefined) return FAILED;
+    return { ...result, totals: { turns: meta.total, auto: meta.auto_count } };
   } catch {
     return FAILED;
   }

@@ -23,12 +23,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { mergeChangedTurns } from '../../../../types/src/changed-turns';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { computeNewRemindersByTurn, type ReminderTurn } from '../../lib/system-reminder';
-import { fetchSessionTurns, fetchTurnPayloads, type SessionTurnsResult, type TurnRow, type PrologueRow } from './turns-fetcher';
+import { fetchSessionTurns, fetchTurnPayloads, type SessionTurnsResult, type TurnRow, type TurnTotals, type PrologueRow } from './turns-fetcher';
 import { latestRead } from '../../lib/latest-read';
 import { sameJson } from '../../lib/same-json';
 import { useLivePace } from '../../lib/live-pace';
 import { useSSEStore } from '../../stores/sse-store';
-import { readView, useKept, viewKey } from '../../stores/view-store';
+import { putView, readView, useKept, viewKey } from '../../stores/view-store';
 
 /** useSessionDetail 반환 — DetailView 가 필요한 props 묶음. */
 export interface UseSessionDetailResult {
@@ -56,8 +56,18 @@ export interface UseSessionDetailResult {
   loading: boolean;
   /** 첫 조회를 불러오지 못함(실제 0건과 구분 — ops #15·#16). 다음 성공 조회에서 내려간다. */
   loadFailed: boolean;
+  /** 최근 턴만 왔고 앞의 턴을 채우는 중이다. null 이면 turns 가 전부다. */
+  rest: RestTurns | null;
   /** 보이는 턴이 지난번에 받은 값이다(다시 연 뒤 새 응답 전) — 센 시각을 적는다. */
   old: boolean;
+}
+
+/** 아직 오지 않은 앞의 턴. */
+export interface RestTurns {
+  /** 세션 전체로 센 수 — 받은 턴을 세어 보이지 않는다. */
+  totals: TurnTotals;
+  /** 채우지 못했다. 다시 읽어 다 채울 때까지 그대로다. */
+  failed: boolean;
 }
 
 /**
@@ -135,7 +145,11 @@ interface HeldTurns {
   prologue: PrologueRow[];
   /** 서버가 준 판 번호 — 다음에는 이 뒤에 바뀐 턴만 받는다. */
   version?: string;
+  /** 있으면 최근 턴만 가진 것이다. 이때는 바뀐 턴만 묻지 않고 전체를 받는다. */
+  totals?: TurnTotals;
 }
+/** 처음 여는 세션에서 먼저 받는 턴 수 — 수천 턴을 다 받기 전에 첫 글이 보이게 한다. */
+const RECENT_TURNS = 50;
 /** 화면 저장소 열쇠. */
 export const turnsView = (sessionId: string | null | undefined): string => viewKey('session-turns', sessionId);
 /** 내용이 그대로인 턴은 앞 객체를 돌려준다 — 새 기록 하나에 수천 줄을 모두 다시 그리지 않게 한다(TurnRow 의 memo). */
@@ -151,10 +165,25 @@ function mergeKept(view: string, turns: TurnRow[]): TurnRow[] {
   const kept = readView(view)?.value as HeldTurns | undefined;
   return kept ? reuseSameTurns(carryPayloads(turns, kept.turns), kept.turns) : turns;
 }
-/** 턴을 읽는다. 가진 것이 있으면 그 뒤에 바뀐 턴만 묻는다. base 는 물을 때 가진 것 — 답은 여기에 맞춰 온다. */
+/** 전체를 가졌으면 그것. 최근 턴만 가졌거나 처음이면 undefined. */
+function wholeTurns(view: string): HeldTurns | undefined {
+  const kept = readView(view)?.value as HeldTurns | undefined;
+  return kept?.totals ? undefined : kept;
+}
+/**
+ * 턴을 읽는다. 전체를 가졌으면 그 뒤에 바뀐 턴만 묻고, 아니면 최근 턴을 먼저 받아 보인 뒤 전체를 받는다.
+ * base 는 물을 때 가진 것 — 답은 여기에 맞춰 온다.
+ */
 interface TurnsAnswer { base: HeldTurns | undefined; result: SessionTurnsResult }
 async function readTurns(view: string, sessionId: string, signal: AbortSignal): Promise<TurnsAnswer | null> {
-  const base = readView(view)?.value as HeldTurns | undefined;
+  const base = wholeTurns(view);
+  if (!base) {
+    const recent = await fetchSessionTurns(sessionId, signal, { includePayload: false, limit: RECENT_TURNS });
+    if (recent.failed) return null;
+    if (!recent.totals) return { base, result: recent };
+    // 묻는 사이 다른 읽기가 전체를 받아 두었으면 덮지 않는다.
+    if (!wholeTurns(view)) putView(view, { turns: mergeKept(view, recent.turns), prologue: recent.prologue, totals: recent.totals } satisfies HeldTurns);
+  }
   const result = await fetchSessionTurns(sessionId, signal, { includePayload: false, sinceVersion: base?.version });
   return result.failed ? null : { base, result };
 }
@@ -194,6 +223,11 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   const loading = !!sessionId && held === undefined;
   // 이번에 연 뒤 새로 받은 세션 — 아직이면 보이는 턴은 지난 값이라 시각을 적는다.
   const [freshId, setFreshId] = useState<string | null>(null);
+  // 앞의 턴을 채우지 못한 세션. 다시 읽는 동안에도 지우지 않는다 — 읽던 목록이 불러오는 중으로 바뀌었다 돌아오지 않게.
+  const [unfilledId, setUnfilledId] = useState<string | null>(null);
+  const totals = held?.totals;
+  const unfilled = unfilledId === sessionId;
+  const rest = useMemo<RestTurns | null>(() => (totals ? { totals, failed: unfilled } : null), [totals, unfilled]);
   // 명시 활성 턴(사용자 칩/마커 클릭). null 이면 최신 턴 자동 폴백(resolveActiveTurnId).
   const [explicitTurnId, setExplicitTurnId] = useState<string | null>(null);
   // 흐름 탭을 내려 읽는 동안 머무는 턴(holdTurn).
@@ -214,6 +248,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     // 세션 전환 시 이전 세션 잔재 제거(원본 loadSessionDetail clearExpandedTurnIds/setSearchQuery 대응).
     setExplicitTurnId(null);
     setReadingAt(null);
+    setUnfilledId(null);
     if (!sessionId) return;
     const left = new AbortController();
     const answered = begin(left.signal);
@@ -227,7 +262,10 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       if (fast) putHeld(applyAnswer(view, fast));
       if (left.signal.aborted) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다
       if (fast) setFreshId(sessionId);
-      else putHeld(null); // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
+      else {
+        putHeld(null); // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
+        setUnfilledId(sessionId);
+      }
     })();
     return () => left.abort();
   }, [sessionId, begin, view, putHeld]);
@@ -256,7 +294,11 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     void readTurns(view, sessionId, ctrl.signal).then((answer) => {
       answered();
       // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
-      if (ctrl.signal.aborted || !answer) return;
+      if (ctrl.signal.aborted) return;
+      if (!answer) {
+        setUnfilledId(sessionId);
+        return;
+      }
       putHeld(applyAnswer(view, answer));
       setFreshId(sessionId);
     });
@@ -343,6 +385,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     spikeSamples,
     loading,
     loadFailed,
-    old: held != null && freshId !== sessionId,
+    rest,
+    old: held != null && freshId !== sessionId && !(rest && !rest.failed),
   };
 }

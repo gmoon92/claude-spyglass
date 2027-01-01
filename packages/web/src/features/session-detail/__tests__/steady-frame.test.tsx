@@ -297,6 +297,210 @@ describe('세션을 다시 열기', () => {
   });
 });
 
+describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 뒤에서 채운다', () => {
+  const TOTAL = 120;
+  const AUTO = 30;
+  const row = (n: number, tokens = 1) => ({
+    turn_id: `t${n}`, turn_index: n, origin: n <= AUTO ? 'auto' : 'human', prompt: { id: `p${n}`, type: 'prompt', preview: `in ${n}`, timestamp: n },
+    summary: { total_tokens: n === 3 ? 900 : tokens }, items: [], tool_calls: [], responses: [],
+  });
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => row(to - i));
+  const recent = { data: range(TOTAL - 49, TOTAL), prologue: [], meta: { total: TOTAL, auto_count: AUTO, truncated: true } };
+  const whole = { data: range(1, TOTAL), prologue: [], meta: { total: TOTAL, auto_count: AUTO, version: 'k.1', partial: false, removed: [] } };
+
+  type Shown = { turns: unknown[]; loading: boolean; turnCount: number | null };
+  let shown: Shown[] = [];
+  const onDetailData = (d: unknown): void => { shown.push(d as Shown); };
+  const calls = (part: string): URL[] => vi.mocked(globalThis.fetch).mock.calls.map(([u]) => new URL(String(u), 'http://x')).filter((u) => (u.pathname + u.search).includes(part));
+  const turnReads = (): Array<[string | null, string | null]> => calls('/turns?').map((u) => [u.searchParams.get('limit'), u.searchParams.get('since_version')]);
+  const meta = (): string => container.querySelector('.flow-tools-meta')!.textContent!;
+  const selected = (): string | undefined => container.querySelector<HTMLElement>('li.is-selected')?.dataset.turn;
+  /** 행에 붙는 표시까지 온 것으로 해 행을 바로 그리게 한다. */
+  const marks = async (): Promise<void> => {
+    await answer('/api/friction', { success: true, data: { repeated_failures: [] } });
+    await answer('/misses', {}, 404);
+    await answer('/subagent-usage', { success: true, data: [] });
+  };
+  const open = async (id: string): Promise<void> => {
+    await render(<SessionDetailContainer sessionId={id} onDetailData={onDetailData} />);
+    await marks();
+  };
+  const last = (): Shown => shown.at(-1)!;
+
+  beforeEach(() => {
+    shown = [];
+    useAppStore.setState({ detailTab: 'log', turnFocus: null });
+    (globalThis as unknown as { __setTestT: (fn: (k: string, v?: unknown) => string) => void }).__setTestT((k, v) => (v ? `${k}${JSON.stringify(v)}` : k));
+  });
+  afterEach(() => useAppStore.setState({ detailTab: 'log', turnFocus: null }));
+
+  it('최근 50턴을 먼저 그리고, 합계는 처음부터 전체 수이며, 차트에는 일부만 센 값을 넘기지 않는다', async () => {
+    await open('long-1');
+    expect(turnReads()).toEqual([['50', null]]);
+    await answer('/long-1/turns?', recent);
+    expect(rows()).toBe(50);
+    expect(meta()).toContain(`"count":${TOTAL}`);
+    expect(meta()).toContain(`"count":${AUTO}`);
+    expect(container.querySelector('.turn--skeleton')).toBeNull(); // 이 줄이 있으면 목록이 스크롤되지 않는다(turn-view.css)
+    expect(container.querySelector('#turnList')!.getAttribute('aria-busy')).toBe('true');
+    expect(last()).toMatchObject({ turns: [], loading: true, turnCount: TOTAL });
+    expect(turnReads()).toEqual([['50', null], [null, '']]);
+
+    const first = container.querySelector('li[data-turn="t120"]');
+    await answer('/long-1/turns?', whole);
+    expect(rows()).toBe(TOTAL);
+    expect(container.querySelector('li[data-turn="t120"]')).toBe(first);
+    expect(container.querySelector('#turnList')!.getAttribute('aria-busy')).toBeNull();
+    expect(last()).toMatchObject({ loading: false, turnCount: TOTAL });
+    expect(last().turns).toHaveLength(TOTAL);
+    expect(shown.filter((d) => d.turns.length !== 0 && d.turns.length !== TOTAL)).toEqual([]);
+    // 나머지가 온 것을 새 기록으로 세어 세션 단건과 서브에이전트 사용량을 또 묻지 않는다.
+    expect(calls('/api/sessions/long-1').filter((u) => u.pathname === '/api/sessions/long-1')).toHaveLength(1);
+    expect(calls('/long-1/subagent-usage')).toHaveLength(1);
+  });
+
+  it('50턴이 전부인 세션은 한 번만 묻는다', async () => {
+    await open('short-1');
+    await answer('/short-1/turns?', { data: range(1, 7), prologue: [], meta: { total: 7, auto_count: 7 } });
+    expect(turnReads()).toEqual([['50', null]]);
+    expect(rows()).toBe(7);
+    expect(last()).toMatchObject({ loading: false, turnCount: 7 });
+  });
+
+  it('고른 턴과 읽어 둔 본문은 나머지가 와도 그대로다', async () => {
+    await open('long-2');
+    await answer('/long-2/turns?', recent);
+    act(() => container.querySelector<HTMLElement>('li[data-turn="t100"] .turn-no')!.click());
+    await flush();
+    await answer('/turns/t100/payloads', { data: [{ id: 'p100', payload: 'body' }] });
+    await answer('/long-2/turns?', whole);
+    expect(selected()).toBe('t100');
+    expect(calls('/turns/t100/payloads')).toHaveLength(1);
+  });
+
+  it('채우는 중에 온 새 기록은 채운 뒤에 바뀐 턴만 받아 더하고, 고른 턴은 그대로다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    await open('long-3');
+    await answer('/long-3/turns?', recent);
+    act(() => container.querySelector<HTMLElement>('li[data-turn="t100"] .turn-no')!.click());
+    await act(async () => { useSSEStore.setState({ feed: [{ id: 'new', session_id: 'long-3' }] as never }); });
+    await act(async () => { vi.advanceTimersByTime(5_000); });
+    await flush();
+    expect(turnReads()).toEqual([['50', null], [null, '']]);
+    await answer('/long-3/turns?', whole);
+    for (let i = 0; i < 70; i += 1) await act(async () => { vi.advanceTimersByTime(500); });
+    await flush();
+    expect(turnReads().at(-1)).toEqual([null, 'k.1']);
+    await answer('/long-3/turns?', { data: [row(121)], prologue: [], meta: { total: 121, auto_count: AUTO, version: 'k.2', partial: true, removed: [] } });
+    expect(rows()).toBe(121);
+    expect(selected()).toBe('t100');
+  });
+
+  it('나머지를 받지 못하면 실패를 목록 끝에 알리고 합계는 전체 수로 둔다. 다시 시도하면 채운다', async () => {
+    await open('long-4');
+    await answer('/long-4/turns?', recent);
+    await answer('/long-4/turns?', {}, 500);
+    expect(rows()).toBe(50);
+    expect(container.querySelector('#turnList > li:last-child .load-failed')).not.toBeNull();
+    expect(meta()).toContain(`"count":${TOTAL}`);
+    expect(last()).toMatchObject({ turns: [], loading: true, turnCount: TOTAL });
+
+    act(() => container.querySelector<HTMLElement>('#turnList .load-failed-retry')!.click());
+    await flush();
+    await answer('/long-4/turns?', recent);
+    expect(container.querySelector('#turnList .load-failed')).not.toBeNull(); // 채워질 때까지는 아직 실패다
+    await answer('/long-4/turns?', whole);
+    expect(rows()).toBe(TOTAL);
+    expect(container.querySelector('#turnList .load-failed')).toBeNull();
+  });
+
+  it('채우는 중에 화면을 떠나도 이어서 받고, 다른 세션에 다녀오면 다시 채운다', async () => {
+    await open('long-5');
+    await answer('/long-5/turns?', recent);
+    await render(<p />);
+    await answer('/long-5/turns?', whole);
+    await open('long-5');
+    expect(rows()).toBe(TOTAL);
+
+    await open('long-6');
+    await answer('/long-6/turns?', recent);
+    await open('long-7'); // 앞 세션의 받기를 끊는다
+    await open('long-6');
+    expect(rows()).toBe(50);
+    expect(container.querySelector('#turnList .load-failed')).toBeNull();
+    await answer('/long-6/turns?', recent);
+    await answer('/long-6/turns?', whole);
+    expect(rows()).toBe(TOTAL);
+  });
+
+  it.each([
+    ['가장 큰 턴', 'largest' as const],
+    ['50턴 앞의 특정 턴', { turnId: 't3' }],
+  ])('%s: 그 턴이 올 때까지 기다렸다가 고른다', async (_name, turnFocus) => {
+    const id = `focus-${typeof turnFocus}`;
+    useAppStore.setState({ turnFocus });
+    await open(id);
+    await answer(`/${id}/turns?`, recent);
+    expect(useAppStore.getState().turnFocus).toEqual(turnFocus);
+    expect(rows()).toBe(0); // 다른 턴을 보였다가 건너뛰지 않는다
+    expect(container.querySelector('.turn--skeleton')).not.toBeNull();
+    await answer(`/${id}/turns?`, whole);
+    expect(selected()).toBe('t3');
+    expect(useAppStore.getState().turnFocus).toBeNull();
+  });
+
+  it('50턴 안의 특정 턴은 나머지를 기다리지 않고 고른다', async () => {
+    useAppStore.setState({ turnFocus: { turnId: 't90' } });
+    await open('focus-near');
+    await answer('/focus-near/turns?', recent);
+    expect(selected()).toBe('t90');
+    expect(useAppStore.getState().turnFocus).toBeNull();
+  });
+
+  it('찾던 턴을 못 받은 채 다른 턴을 고르면, 나중에 채워져도 고른 턴에 머문다', async () => {
+    useAppStore.setState({ turnFocus: { turnId: 't3' } });
+    await open('focus-failed');
+    await answer('/focus-failed/turns?', recent);
+    await answer('/focus-failed/turns?', {}, 500);
+    expect(rows()).toBe(50);
+    act(() => container.querySelector<HTMLElement>('li[data-turn="t100"] .turn-no')!.click());
+    act(() => container.querySelector<HTMLElement>('#turnList .load-failed-retry')!.click());
+    await flush();
+    await answer('/focus-failed/turns?', recent);
+    await answer('/focus-failed/turns?', whole);
+    expect(selected()).toBe('t100');
+  });
+
+  it('요청 탭은 건수를 전체가 온 뒤에 보이고, 걸러서 0건이어도 아직 「요청 없음」이라 하지 않는다', async () => {
+    useAppStore.setState({ detailTab: 'requests' });
+    await render(<SessionDetailContainer sessionId="long-8" />);
+    await answer('/long-8/turns?', recent);
+    const count = (): string => container.querySelector('.session-requests-count')!.textContent!;
+    expect(container.querySelectorAll('#detailRequestsView tbody tr:not(.request-row-skeleton)').length).toBe(50);
+    expect(count()).toBe('');
+    act(() => useAppStore.getState().setDetailFilter('tool_call'));
+    expect(container.querySelector('#detailRequestsView .table-empty')).toBeNull();
+    act(() => useAppStore.getState().setDetailFilter('all'));
+    await answer('/long-8/turns?', whole);
+    expect(count()).toContain(`"count":${TOTAL}`);
+    expect(container.querySelector('.request-row-skeleton')).toBeNull();
+  });
+
+  it('요청 표를 읽다 다른 탭에 다녀온 사이 아래로 많은 행이 채워져도 읽던 데까지만 그린다', async () => {
+    const reqs = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => ({ id: `r${from + i}`, type: 'tool_call', tool_name: 'Read', timestamp: from + i }));
+    const place = { requestsTo: null, requests: { since: null } };
+    const table = (from: number): ReactElement => <SessionRequests turns={[]} prologue={reqs(from, 20_000)} loading={false} place={place} />;
+    await render(table(19_500));
+    const box = container.querySelector('.session-requests-body')!;
+    Object.defineProperty(box, 'scrollTop', { value: 200 * 38, configurable: true });
+    act(() => { box.dispatchEvent(new Event('scroll', { bubbles: true })); });
+    await reopen(table(0));
+    const drawn = container.querySelectorAll('tbody tr:not(.session-requests-rest)').length;
+    expect(drawn).toBeGreaterThan(200);
+    expect(drawn).toBeLessThan(500);
+  });
+});
+
 describe('원본 탭', () => {
   let api: ReturnType<typeof useLlmInput>;
   function Llm({ sid }: { sid: string }): ReactElement {
