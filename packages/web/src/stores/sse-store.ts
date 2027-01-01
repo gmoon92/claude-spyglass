@@ -76,6 +76,8 @@ export interface SSEStoreState {
    * 이 값이 바뀌면 화면(BrowseLayout 목록·통계, 세션 상세)이 서버에서 다시 읽어 빈 구간을 메운다.
    */
   resyncs: number;
+  /** 대화가 열리거나 닫힌 횟수. sessions 를 받지 않은 화면(대화)이 다시 읽을 때를 안다. */
+  sessionMoves: number;
 
   // ── 액션 (SSE 3 핸들러 순수 전이) ──
   /** new_request: 세션 total_tokens 패치(+캐시미스 신호) + feed prepend/upsert(+cap). */
@@ -103,6 +105,7 @@ export const initialSSEState = {
   needsSessionsRefetch: false,
   compactSignals: {} as Record<string, number>,
   resyncs: 0,
+  sessionMoves: 0,
 };
 
 /**
@@ -161,23 +164,24 @@ export const useSSEStore = create<SSEStoreState>()((set) => ({
         const prev = state.compactSignals[upd.session_id] ?? 0;
         return { compactSignals: { ...state.compactSignals, [upd.session_id]: prev + 1 } };
       }
+      const moved = upd.action === 'started' || upd.action === 'ended' ? { sessionMoves: state.sessionMoves + 1 } : {};
       const idx = state.sessions.findIndex(
         (s) => (s as { id?: string }).id === upd.session_id,
       );
       if (idx < 0) {
         // 캐시에 없는 새 세션 → 전체 갱신 신호(main.js:422-423 fetchAllSessions 대체).
-        return { needsSessionsRefetch: true };
+        return { ...moved, needsSessionsRefetch: true };
       }
       // ended_at 패치 — main.js:418-419. ended(+ended_at)→설정 / started→null / 그 외 무변형.
       const cur = state.sessions[idx] as { ended_at?: number | null };
       let endedAt: number | null | undefined;
       if (upd.action === 'ended' && upd.ended_at != null) endedAt = upd.ended_at;
       else if (upd.action === 'started') endedAt = null;
-      else return {}; // token_update 등 → ended_at 무변형(상태 변경 없음).
+      else return moved; // token_update 등 → ended_at 무변형(상태 변경 없음).
 
       const sessions = state.sessions.slice();
       sessions[idx] = { ...cur, ended_at: endedAt } as SessionCacheRow;
-      return { sessions };
+      return { ...moved, sessions };
     }),
 
   // ── 시드/신호 제어 ──
