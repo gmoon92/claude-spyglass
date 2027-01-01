@@ -108,4 +108,14 @@ describe('useSessionCompactions', () => {
     await tick();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('끊겼다 다시 이으면 한 번 다시 받는다 — 그동안의 압축 신호는 오지 않는다', async () => {
+    await mount('s1');
+    serverData = [DONE];
+    act(() => { useSSEStore.getState().markResync(); });
+    await tick();
+    await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(latest).toEqual([DONE]);
+  });
 });

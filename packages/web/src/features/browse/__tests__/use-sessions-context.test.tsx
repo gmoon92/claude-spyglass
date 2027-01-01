@@ -107,4 +107,31 @@ describe('useSessionsContext', () => {
     await flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  describe('끊겼다 다시 이으면', () => {
+    const later = async (ms: number): Promise<void> => { act(() => { vi.advanceTimersByTime(ms); }); await flush(); };
+
+    it('그동안의 기록은 오지 않으므로 한 번 다시 받는다', async () => {
+      act(() => { useSSEStore.getState().markResync(); });
+      await later(MIN_GAP_MS);
+      await later(60_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect((latest.s1 as { latest_pct: number }).latest_pct).toBe(0.2);
+    });
+
+    it('새로 읽은 목록이 달라도, 이어서 기록이 와도 한 번이다', async () => {
+      act(() => { useSSEStore.getState().markResync(); });
+      await later(100);
+      IDS = ['new', ...IDS];
+      act(() => root.render(<Probe />));
+      await later(60_000);
+      expect(fetchMock.mock.calls.map(([u]) => String(u))).toEqual(['/api/sessions/context?ids=s1%2Cs2', '/api/sessions/context?ids=new%2Cs1%2Cs2']);
+      act(() => {
+        useSSEStore.getState().markResync();
+        useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'p9'));
+      });
+      await later(60_000);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+  });
 });

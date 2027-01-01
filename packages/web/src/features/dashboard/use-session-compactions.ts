@@ -5,6 +5,7 @@
  *   - 세션 선택 시 한 번.
  *   - 이 세션의 압축 시작 신호(sse-store compactSignals ← session_update 'compacting') — 새 압축 추가.
  *   - 측정 대기(post_tokens null) 압축이 있을 때만 이 세션의 새 proxy 요청 — 압축 후 값 채우기.
+ *   - 끊겼다 다시 이었을 때(resyncs) — 그동안의 신호는 다시 오지 않는다.
  *   신호가 몰리면 COMPACTIONS_REFRESH_MS 동안 모았다가 한 번 받는다.
  *
  * 의존성: stores/sse-store(proxyFeed·compactSignals), context-chart-data(ContextCompaction 타입).
@@ -50,7 +51,8 @@ export function useSessionCompactions(sessionId: string | null | undefined): Con
     const hit = s.proxyFeed.find((p) => (p as { session_id?: unknown }).session_id === sessionId);
     return hit ? String(hit.id) : '';
   });
-  const changeKey = `${compactCount}|${newestProxyId}`;
+  const resyncs = useSSEStore((s) => s.resyncs);
+  const changeKey = `${resyncs}|${compactCount}|${newestProxyId}`;
 
   // 세션 선택 시 즉시 받기.
   const baselineRef = useRef<{ sessionId: string; key: string } | null>(null);

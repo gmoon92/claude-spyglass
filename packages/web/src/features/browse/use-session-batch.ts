@@ -4,6 +4,7 @@
  * 책임: GET <endpoint>?ids=a,b,c 를 한 번에 받아 두고, 바뀔 수 있을 때 다시 받는다.
  *   - 목록(id 묶음)이 바뀔 때 즉시.
  *   - 목록 세션의 새 proxy 요청(sse-store proxyFeed) 또는 압축 시작 신호(compactSignals).
+ *   - 끊겼다 다시 이었을 때(resyncs) — 그동안의 신호는 다시 오지 않는다.
  *     간격은 lib/live-pace 가 정한다(그동안 온 신호는 한 번에 모은다).
  *
  * 쓰는 곳: use-sessions-context(컨텍스트 % 칩, ux-clarity F1) · use-sessions-activity(한 일 요약, 4.17 F08).
@@ -33,12 +34,12 @@ async function fetchBatch<T>(endpoint: string, ids: string, signal: AbortSignal)
   }
 }
 
-/** 목록 세션의 최신 proxy id + 압축 신호 합 — 이 값이 바뀌면 다시 받는다. */
-function changeKeyOf(s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals'>, idSet: ReadonlySet<string>): string {
+/** 재연결 횟수 + 목록 세션의 최신 proxy id + 압축 신호 합 — 이 값이 바뀌면 다시 받는다. */
+function changeKeyOf(s: Pick<SSEStoreState, 'proxyFeed' | 'compactSignals' | 'resyncs'>, idSet: ReadonlySet<string>): string {
   const hit = s.proxyFeed.find((p) => idSet.has(String((p as { session_id?: unknown }).session_id ?? '')));
   let compacts = 0;
   for (const id of idSet) compacts += s.compactSignals[id] ?? 0;
-  return `${hit ? String(hit.id) : ''}|${compacts}`;
+  return `${s.resyncs}|${hit ? String(hit.id) : ''}|${compacts}`;
 }
 
 /**
