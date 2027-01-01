@@ -1,7 +1,7 @@
 /**
  * window.test.tsx — 창 뼈대
  *
- * 메뉴 넷과 설정 그림, 평소에는 없는 한 줄, 주소, 키(⌘B · ⌘K · Esc 로 온 곳에 돌아가기)를 본다.
+ * 메뉴 넷과 설정, 평소에는 없는 한 줄, 주소, 키(⌘B · ⌘K · Esc 로 온 곳에 돌아가기)를 본다.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactElement } from 'react';
@@ -30,7 +30,7 @@ describe('주소', () => {
   });
 });
 
-describe('설정 그림 위의 한 줄', () => {
+describe('설정 위의 한 줄', () => {
   it('평소와 가벼운 주의에는 없다', () => {
     expect(sideNote(calm)).toBeNull();
     expect(sideNote({ ...calm, conditions: [condition('warning')] })).toBeNull();
@@ -80,10 +80,10 @@ describe('창', () => {
     vi.unstubAllGlobals();
   });
 
-  it('메뉴 넷과 설정 그림만 있고, 맨 위 줄과 한 줄 알림은 없다', async () => {
+  it('메뉴 넷과 설정만 있고, 맨 위 줄과 한 줄 알림은 없다', async () => {
     await open('/', <div />);
     expect([...container.querySelectorAll('[data-page]')].map((e) => e.getAttribute('data-page'))).toEqual(['now', 'sessions', 'docs', 'usage', 'settings']);
-    expect(q('.win-gear')!.textContent).toBe('');
+    expect(q('.win-side svg')).toBeNull();
     for (const gone of ['.app-status', '.product-rail', '.win-note', '.notice', '.error-banner']) expect(q(gone), gone).toBeNull();
   });
 
@@ -173,6 +173,6 @@ describe('문구', () => {
   it.each(LANGS)('%s — 메뉴 이름이 옆 메뉴 폭에 한 줄로 든다', (lang) => {
     // 14px 굵은 글자: 한글·한자 14px, 로마자 8px 로 넉넉히 잡는다. 쓸 수 있는 폭은 168 - 24 - 20, 수가 붙는 「지금」은 24 를 더 뺀다.
     const width = (s: string): number => [...s].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 14 : 8), 0);
-    for (const p of MENU_PAGES) expect(width(msg(lang, `ui:window.${p}`)!)).toBeLessThanOrEqual(p === 'now' ? 100 : 124);
+    for (const p of [...MENU_PAGES, 'settings']) expect(width(msg(lang, `ui:window.${p}`)!)).toBeLessThanOrEqual(p === 'now' ? 100 : 124);
   });
 });

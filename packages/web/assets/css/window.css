@@ -1,84 +1,89 @@
 /* window.css — 창: 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다.
-   그림은 통과한 시안(mockups/final) 그대로다. 색·글자 크기·굵기·모서리·단추·고른 줄은 design-tokens.css 의 --win-* 로만 쓴다(시험: components/pane). */
+   그림은 통과한 시안(mockups/final) 그대로다. 색·글자 크기·굵기·모서리는 design-tokens.css 의 --win-* 로만 쓴다(시험: components/pane).
+   고른 것은 상자로 칠하지 않는다. 눈금이 가리키고, 칸을 나누는 선이 고른 줄에서 끊긴다. */
 
 .app-shell.win { grid-template-columns: var(--win-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--win-bg); word-break: keep-all; }
+/* 눈금 — 고른 메뉴, 고른 줄, 으뜸 단추가 함께 쓴다 */
+.win-nav[aria-current]::before, .pane-row[aria-current]::after, .pane-btn::before, .pane-btn::after { content: ''; position: absolute; top: 50%; height: var(--win-tick); margin-top: calc(var(--win-tick) / -2); border-radius: var(--win-r-tick); background: var(--win-mark); }
 .app-shell.win.win--side-hidden { grid-template-columns: minmax(0, 1fr); }
 .win > .product-view { grid-column: 2; grid-row: 1; }
 .win--side-hidden > .product-view { grid-column: 1; }
 
 /* ── 옆 메뉴 ── */
-.win-side { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 16px 12px; background: var(--win-side); color: var(--win-text-2); font-size: var(--win-base); line-height: 1.5; }
+.win-side { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 16px 12px; border-right: 1px solid var(--win-line); color: var(--win-text-2); font-family: var(--win-font); font-size: var(--win-base); line-height: 1.5; }
 .win-side button, .win-note-alone button { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
-.win-side button:focus-visible, .win-note-alone button:focus-visible { outline: 2px solid var(--win-text-3); outline-offset: -2px; }
-.win-side .win-nav { display: flex; flex: none; justify-content: space-between; gap: 8px; height: var(--win-nav-h); padding: 0 10px; border-radius: var(--win-radius-s); line-height: var(--win-nav-h); white-space: nowrap; }
+.win-side button:focus-visible, .win-note-alone button:focus-visible { outline: 2px solid var(--win-mark); outline-offset: 2px; }
+.win-side .win-nav { position: relative; display: flex; width: 100%; flex: none; justify-content: space-between; gap: 8px; height: var(--win-nav-h); padding: 0 10px; line-height: var(--win-nav-h); white-space: nowrap; }
 .win-side .win-nav:hover { color: var(--win-text-1); }
-.win-side .win-nav[aria-current] { color: var(--win-text-1); font-weight: var(--win-weight-strong); background: var(--win-on-bg); box-shadow: var(--win-on-mark); }
+.win-side .win-nav[aria-current] { color: var(--win-text-1); font-weight: var(--win-w-on); }
+.win-nav[aria-current]::before { left: -12px; width: 14px; }
 .win-side-end { margin-top: auto; }
-.win-side .win-gear { display: grid; place-items: center; width: var(--win-nav-h); height: var(--win-nav-h); padding: 0; border-radius: var(--win-radius-s); color: var(--win-text-3); }
-.win-side .win-gear:hover { color: var(--win-text-1); }
-.win-side .win-gear[aria-current] { color: var(--win-text-1); background: var(--win-on-bg); }
 
 /* 연결이나 설정이 잘못됐을 때와 업데이트가 있을 때만 나오는 한 줄 */
-.win-note { display: block; width: 100%; padding: 8px 10px; border-radius: var(--win-radius-s); color: var(--win-text-1); }
+.win-note { display: block; width: 100%; padding: 8px 10px; color: var(--win-text-1); }
 .win-note:hover:not(:disabled) { background: var(--win-raised); }
-.win-note-alone { position: fixed; z-index: 30; left: 12px; bottom: 12px; max-width: 280px; border-radius: var(--win-radius-s); background: var(--win-raised); color: var(--win-text-1); font-size: var(--win-base); }
+.win-note-alone { position: fixed; z-index: 30; left: 12px; bottom: 12px; max-width: 280px; background: var(--win-raised); color: var(--win-text-1); font-size: var(--win-base); }
 
 /* ── 화면이 제 칸을 그리는 자리 ── */
 .main-layout.main-layout--panes, html:not(.app-ready).preinit-left-panel-hidden .main-layout.main-layout--panes { grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 0; padding: 0; }
 
 /* ── 그림 ── */
-.pane-icon { display: block; flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: var(--win-icon-stroke); stroke-linecap: var(--win-icon-cap); stroke-linejoin: round; }
+.pane-icon { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ── 목록 | 상세 (components/pane). 모든 화면이 이 한 벌을 쓴다 ── */
-.pane { display: grid; grid-template-columns: var(--win-list-w) minmax(0, 1fr); min-width: 0; min-height: 0; color: var(--win-text-2); font-size: var(--win-base); line-height: 1.5; overflow-wrap: anywhere; }
+.pane { display: grid; grid-template-columns: var(--win-list-w) minmax(0, 1fr); min-width: 0; min-height: 0; color: var(--win-text-2); font-family: var(--win-font); font-size: var(--win-base); line-height: 1.5; overflow-wrap: anywhere; }
 .pane--alone { grid-template-columns: minmax(0, 1fr); }
 .pane :is(button, input, select), .pane-toast button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
-.pane :is(button, select):focus-visible, .pane-toast button:focus-visible { outline: 2px solid var(--win-text-3); outline-offset: 2px; }
+.pane :is(button, select):focus-visible, .pane-toast button:focus-visible { outline: 2px solid var(--win-mark); outline-offset: 2px; }
 .pane :is(ul, li) { list-style: none; }
 
 /* 목록. 줄 높이는 pane-window.ts 의 ROW_HEIGHT 와 같다 */
-.pane-list { position: relative; min-height: 0; padding: 16px 12px; overflow: auto; border-right: 1px solid var(--win-line); }
+.pane-list { position: relative; min-height: 0; padding: 16px 12px; overflow: auto; background: linear-gradient(var(--win-line), var(--win-line)) right / 1px 100% no-repeat; }
 .pane-rows { position: relative; }
-.pane .pane-row { position: absolute; left: 0; display: block; width: 100%; height: 65px; padding: 10px 12px; border-radius: var(--win-radius-s); }
+.pane .pane-row { position: absolute; left: 0; display: block; width: 100%; height: 65px; padding: 10px 22px 10px 12px; }
 .pane-row > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pane-row > b { color: var(--win-text-1); font-size: var(--win-mid); font-weight: var(--win-weight-name); }
+.pane-row > b { color: var(--win-text-2); font-size: var(--win-mid); font-weight: var(--win-w-name); }
 .pane-row > span { color: var(--win-text-3); }
-.pane .pane-row[aria-current] { background: var(--win-on-bg); box-shadow: var(--win-on-mark); }
-.pane .pane-row[aria-current]:focus-visible { background: var(--win-on-bg-focus); outline: 0; }
-.pane .pane-row:focus-visible { outline-offset: -2px; }
+.pane-row[aria-current] > b { color: var(--win-text-1); font-weight: var(--win-w-on); }
+.pane-row[aria-current]::before { content: ''; position: absolute; right: -12px; top: 8px; bottom: 8px; width: 1px; background: var(--win-bg); }
+.pane-row[aria-current]::after { right: -12px; width: 20px; }
 .pane-row[aria-current] > span { color: var(--win-text-2); }
 .pane .pane-fold { display: flex; align-items: center; gap: 6px; margin: 20px 0 4px; padding: 6px 12px; color: var(--win-text-3); }
 .pane .pane-rest { margin: 0; }
 .pane .pane-fold:hover { color: var(--win-text-1); }
-.pane-fold .pane-icon { width: 14px; height: 14px; transition: transform .12s; }
-.pane-fold[aria-expanded="true"] .pane-icon { transform: rotate(90deg); }
-.pane .pane-field { display: block; width: 100%; height: 36px; margin-bottom: 12px; padding: 0 12px; border-radius: var(--win-radius-s); background: var(--win-side); color: var(--win-text-1); }
+.pane-fold[aria-expanded="true"] .v { display: none; }
+.pane .pane-field { display: block; width: 100%; height: 36px; margin-bottom: 12px; padding: 0 12px; box-shadow: inset 0 -1px var(--win-line); color: var(--win-text-1); }
 .pane-field::placeholder, .pane-box input::placeholder { color: var(--win-text-3); opacity: 1; }
-.pane .pane-field:focus { outline: 2px solid var(--win-text-3); outline-offset: 0; }
+.pane .pane-field:focus { outline: 2px solid var(--win-mark); outline-offset: 0; }
 .pane-pick { position: relative; }
 .pane .pane-pick select { appearance: none; padding-right: 34px; }
-.pane-pick .pane-icon { position: absolute; top: 9px; right: 10px; color: var(--win-text-3); pointer-events: none; }
+.pane-pick .pane-icon { position: absolute; top: 10px; right: 10px; color: var(--win-text-3); pointer-events: none; }
 
 /* 상세: 문장 하나, 할 일 하나, 가운데 하나, 단추 하나, 자세히 */
 .pane-detail { position: relative; min-height: 0; padding: clamp(40px, 13vh, 120px) 48px 40px; overflow: auto; }
 .pane-detail > div { max-width: 560px; }
-.pane h1 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--win-text-1); font-size: var(--win-big); font-weight: var(--win-weight-head); line-height: 1.3; letter-spacing: var(--win-track-head); text-wrap: balance; }
+.pane h1 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--win-text-1); font-size: var(--win-big); font-weight: var(--win-w-head); line-height: 1.3; letter-spacing: var(--win-track); text-wrap: balance; }
 .pane-todo { margin-top: 10px; font-size: var(--win-mid); text-wrap: pretty; }
 :lang(ja) .pane { word-break: auto-phrase; }
 .pane .pane-back { display: flex; align-items: center; gap: 4px; margin: -12px 0 20px -6px; color: var(--win-text-3); }
 .pane .pane-back:hover { color: var(--win-text-1); }
-.pane-back .pane-icon { width: 16px; height: 16px; }
-.pane-box { margin-top: 28px; padding: 16px 18px; border-radius: var(--win-radius-m); background: var(--win-box-bg); box-shadow: var(--win-box-edge); color: var(--win-text-1); font-size: var(--win-mid); line-height: 1.7; white-space: pre-wrap; user-select: text; }
+.pane-box { margin-top: 28px; padding: 14px 0; box-shadow: inset 0 1px var(--win-line), inset 0 -1px var(--win-line); color: var(--win-text-1); font-size: var(--win-mid); line-height: 1.7; white-space: pre-wrap; user-select: text; }
 .pane-box > li + li { margin-top: 6px; }
 .pane .pane-box input { width: 7em; padding: 0 6px; border-bottom: 1.5px solid var(--win-text-3); color: var(--win-text-1); }
-.pane .pane-box input:focus { border-color: var(--win-text-1); outline: 0; }
+.pane .pane-box input:focus { border-color: var(--win-mark); outline: 0; }
 .pane code { font-size: inherit; white-space: pre-wrap; user-select: text; }
 /* 원문이 아무리 길어도 으뜸 단추가 화면 밖으로 밀리지 않는다 */
 .pane-box > code { display: block; max-height: 11em; overflow: auto; }
 .pane-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 28px; }
-.pane .pane-btn { height: var(--win-btn-h); padding: 0 18px; border-radius: var(--win-radius-s); background: var(--win-btn-bg); box-shadow: var(--win-btn-edge); color: var(--win-btn-text); font-weight: var(--win-weight-strong); }
-.pane-btn:hover:not(:disabled) { filter: brightness(1.1); }
-.pane .pane-btn:disabled { background: var(--win-raised); box-shadow: none; color: var(--win-text-2); }
+/* 으뜸 단추는 앱 아이콘을 옆으로 늘인 것이다: 고리와, 고리를 가로지르는 눈금 둘 */
+.pane .pane-btn { position: relative; height: var(--win-btn-h); margin: 0 8px; padding: 0 22px; border-radius: var(--win-r-btn); box-shadow: inset 0 0 0 var(--win-tick) var(--win-mark); color: var(--win-text-1); font-weight: var(--win-w-on); }
+.pane-btn::before { left: -8px; width: 15px; }
+.pane-btn::after { right: -8px; width: 15px; }
+.pane .pane-btn:hover, .pane .pane-btn:disabled { background: var(--win-raised); }
+.pane .pane-btn:disabled { box-shadow: none; color: var(--win-text-2); }
+.pane-btn:disabled::before, .pane-btn:disabled::after { display: none; }
+/* 초점 테두리는 눈금 바깥에 둔다 */
+.pane .pane-btn:focus-visible { outline-offset: 10px; }
 .pane .pane-quiet { color: var(--win-text-3); }
 .pane .pane-quiet:hover { color: var(--win-text-1); }
 .pane-note { margin-top: 12px; color: var(--win-text-3); }
@@ -92,8 +97,8 @@
 /* 닫힌 줄의 높이는 pane-window.ts 의 LINE_HEIGHT 와 같다 */
 .pane-lines { position: relative; margin-top: 24px; }
 .pane-lines--long > div { position: absolute; left: 0; width: 100%; }
-.pane .pane-line { display: flex; justify-content: space-between; gap: 20px; min-height: 44px; width: calc(100% + 24px); margin: 0 -12px; padding: 10px 12px; border-radius: var(--win-radius-s); }
-.pane button.pane-line:hover { background: var(--win-side); }
+.pane .pane-line { display: flex; justify-content: space-between; gap: 20px; min-height: 44px; width: calc(100% + 24px); margin: 0 -12px; padding: 10px 12px; }
+.pane button.pane-line:hover { background: var(--win-hover); }
 .pane-line > :first-child { min-width: 0; color: var(--win-text-1); font-size: var(--win-mid); line-height: 24px; }
 .pane-lines > :not([data-open]) .pane-line > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-line > :last-child { flex: none; max-width: 50%; color: var(--win-text-3); line-height: 24px; }
@@ -102,17 +107,17 @@
 .pane-bars { margin-top: 28px; }
 .pane-bars svg { display: block; width: 100%; }
 .pane-bars rect { fill: var(--win-bar); }
-.pane-bars rect[data-hot] { fill: var(--win-bar-on); }
+.pane-bars rect[data-hot] { fill: var(--win-text-1); }
 .pane-bars path { stroke: var(--win-text-3); stroke-dasharray: 3 5; }
 .pane-bars figcaption { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; color: var(--win-text-3); }
 
 /* 목록 없이 한 문장만 */
 .pane-none { display: grid; place-content: center; justify-items: center; gap: 10px; min-height: 0; padding: 0 40px 8vh; text-align: center; }
 .pane .pane-none .pane-btn { margin-top: 18px; }
-.pane-toast { position: fixed; z-index: 40; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: 80vw; padding: 8px 16px; border-radius: var(--win-radius-s); background: var(--win-raised); color: var(--win-text-1); font-size: var(--win-base); line-height: 1.5; }
+.pane-toast { position: fixed; z-index: 40; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: 80vw; padding: 8px 16px; background: var(--win-raised); color: var(--win-text-1); font-family: var(--win-font); font-size: var(--win-base); line-height: 1.5; }
 .pane-toast button { margin-left: 14px; text-decoration: underline; }
 
 /* ── 설정 맨 위: 알림 · 가리기 · 도움말 ── */
 .settings-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-4); }
-.settings-tools button { display: inline-flex; align-items: center; gap: 8px; height: var(--win-nav-h); padding: 0 12px; border: 1px solid var(--win-line); border-radius: var(--win-radius-s); background: none; color: var(--win-text-2); font: inherit; font-size: var(--win-base); }
+.settings-tools button { display: inline-flex; align-items: center; gap: 8px; height: var(--win-nav-h); padding: 0 12px; border: 1px solid var(--win-line); background: none; color: var(--win-text-2); font: inherit; font-size: var(--win-base); }
 .settings-tools button:hover, .settings-tools button[aria-pressed="true"], .settings-tools button[aria-expanded="true"] { background: var(--win-raised); color: var(--win-text-1); }

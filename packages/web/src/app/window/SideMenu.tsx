@@ -1,12 +1,11 @@
 /**
- * app/window/SideMenu.tsx — 창 왼쪽의 메뉴 넷과 맨 아래 설정 그림
+ * app/window/SideMenu.tsx — 창 왼쪽의 메뉴 넷과 맨 아래 설정
  *
- * 설정 그림 위의 한 줄은 평소에 없다(side-note). 메뉴를 접어도 그 한 줄은 창 왼쪽 아래에 남는다.
+ * 설정 위의 한 줄은 평소에 없다(side-note). 메뉴를 접어도 그 한 줄은 창 왼쪽 아래에 남는다.
  * 모양은 assets/css/window.css. 호출 흐름: AppShell → <SideMenu/>.
  */
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PaneIcon } from '../../components/pane/PaneIcon';
 import { MENU_PAGES, PAGE_NAME_KEYS, type Page } from './pages';
 import type { SideNote } from './side-note';
 
@@ -40,14 +39,12 @@ export function SideMenu({ page, todo, note, hidden, onSelect, onNote }: SideMen
         {line}
         <button
           type="button"
-          className="win-gear"
+          className="win-nav"
           data-page="settings"
           aria-current={page === 'settings' ? 'page' : undefined}
-          aria-label={t('ui:window.settings')}
-          data-tip={t('ui:window.settings')}
           onClick={() => onSelect('settings')}
         >
-          <PaneIcon name="gear" />
+          {t(PAGE_NAME_KEYS.settings)}
         </button>
       </div>
     </nav>

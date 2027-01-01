@@ -105,7 +105,7 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
   });
 
   const foldButton = fold ? (
-    <button type="button" className="pane-fold" aria-expanded={fold.open} onClick={fold.onToggle}>{fold.label}<PaneIcon name="right" /></button>
+    <button type="button" className="pane-fold" aria-expanded={fold.open} onClick={fold.onToggle}>{fold.label}<PaneIcon name="fold" /></button>
   ) : null;
   const button = shown?.action ? <button type="button" className="pane-btn" disabled={shown.action.disabled} onClick={press}>{shown.action.label}</button> : null;
 
@@ -125,7 +125,7 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
             <select className="pane-field" aria-label={groups.label} value={groups.value} onChange={(e) => groups.onChange(e.target.value)}>
               {groups.options.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
             </select>
-            <PaneIcon name="down" />
+            <PaneIcon name="fold" />
           </div>
         ) : null}
         <PaneList items={items} selected={selected} scroller={scroller} onSelect={select} />

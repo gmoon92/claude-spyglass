@@ -1,5 +1,5 @@
 /**
- * app/window/side-note.ts — 설정 그림 위에 한 줄을 띄울지 정한다(순수)
+ * app/window/side-note.ts — 설정 위에 한 줄을 띄울지 정한다(순수)
  *
  * 연결이나 설정이 잘못됐을 때와 업데이트가 있을 때만 나온다. 여럿이면 급한 것 하나만.
  * 호출 흐름: AppShell → sideNote(…) → SideMenu.

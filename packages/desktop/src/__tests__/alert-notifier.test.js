@@ -21,7 +21,7 @@ describe('alertMessage', () => {
     expect(message(failures(1, { count: 5, session: null }))).toMatchObject({ body: '세션 5개', path: '/sessions' });
   });
   it('한도 — 다 쓰는 시각을 알면 그 시각, 모르면 다시 차는 시각', () => {
-    expect(message(limit())).toEqual({ title: '5시간 한도에 가까워졌습니다', body: '91% · 15:40 다시 참', path: '/#limits' });
+    expect(message(limit())).toEqual({ title: '5시간 한도에 가까워졌습니다', body: '91% · 15:40 다시 참', path: '/usage#limits' });
     expect(message(limit({ full_at: new Date(2026, 11, 28, 14, 10).getTime() })).body).toBe('91% · 이 속도면 14:10쯤 다 씁니다');
     expect(message(limit({ window: 'seven_day', status: 'rejected' }))).toMatchObject({ title: '주간 한도 도달', body: '15:40 다시 참' });
   });

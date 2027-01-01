@@ -309,20 +309,26 @@ describe('틀', () => {
 describe('생김새', () => {
   const value = (name: string): string[] => [...CSS.matchAll(new RegExp(`(?<![\\w-])${name}:\\s*([^;}]+)`, 'g'))].map((m) => m[1].trim());
 
+  const tokens = readFileSync(join(WEB, 'assets/css/design-tokens.css'), 'utf8');
+
   it('색·모서리·굵기·글자 크기는 이름으로만 쓴다', () => {
-    expect(CSS).not.toMatch(/#[0-9a-f]{3,8}\b(?![^{]*\{)|rgba?\(|hsla?\(/i);
-    for (const v of value('border-radius')) expect(v).toMatch(/^var\(--win-radius-[sm]\)$/);
-    for (const v of value('font-weight')) expect(v).toMatch(/^var\(--win-weight-\w+\)$/);
+    expect(CSS).not.toMatch(/:[^{}]*(#[0-9a-f]{3,8}\b|rgba?\(|hsla?\()/i);
+    for (const v of value('border-radius')) expect(v).toMatch(/^var\(--win-r-\w+\)$/);
+    for (const v of value('font-weight')) expect(v).toMatch(/^var\(--win-w-\w+\)$/);
     for (const v of value('font-size')) expect(v).toMatch(/^(inherit|var\(--win-(big|mid|base)\))$/);
-    for (const v of value('stroke-width')) expect(v).toBe('var(--win-icon-stroke)');
   });
-  it('색이 있는 것은 으뜸 단추뿐이다', () => {
-    expect(CSS).not.toMatch(/--win-accent|--win-on-accent/);
-    expect(CSS.split('}').filter((rule) => rule.includes('--win-btn-bg'))).toHaveLength(1);
-    expect(CSS).toMatch(/\.pane \.pane-btn \{[^}]*var\(--win-btn-bg\)/);
+  it('색이 없다 — 검정 바탕과 흰 선, 회색뿐이다', () => {
+    const colors = [...tokens.matchAll(/--win-[\w-]+: #([0-9a-f]{6});/g)].map((m) => m[1]);
+    expect(colors.length).toBeGreaterThan(5);
+    for (const hex of colors) {
+      const rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      expect(Math.max(...rgb) - Math.min(...rgb), hex).toBeLessThanOrEqual(5);
+    }
+  });
+  it('으뜸 단추의 초점 테두리는 양옆 눈금(8px)보다 바깥이다', () => {
+    expect(Number(/\.pane-btn:focus-visible \{ outline-offset: (\d+)px/.exec(CSS)![1])).toBeGreaterThan(8);
   });
   it('쓰는 이름이 모두 design-tokens.css 에 있다', () => {
-    const tokens = readFileSync(join(WEB, 'assets/css/design-tokens.css'), 'utf8');
     for (const [name] of CSS.matchAll(/--win-[\w-]+/g)) expect(tokens).toContain(`${name}:`);
   });
   it('새 창에는 새 그림만 쓰고, 이모지와 글자 그림이 없다', () => {

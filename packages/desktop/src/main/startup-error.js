@@ -74,7 +74,7 @@ export function startupErrorHtml(message, opts = {}) {
   return `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><title>spyglass</title>
 <style>
-  body{background:#1a1a1a;color:#f0ede8;font-family:-apple-system,"Segoe UI",sans-serif;padding:28px 32px;margin:0;font-size:13px;line-height:1.55;cursor:default;}
+  body{background:#0c0d0d;color:#f0ede8;font-family:-apple-system,"Segoe UI",sans-serif;padding:28px 32px;margin:0;font-size:13px;line-height:1.55;cursor:default;}
   h1{color:#d97757;font-size:18px;margin:0 0 8px;}
   p{margin:0 0 12px;color:#d6d3ce;}
   ol{margin:0 0 14px;padding-left:20px;}

@@ -107,6 +107,8 @@ void i18next
 //   이 키('spyglass:lang')를 읽어 복원한다. SSR/시크릿모드(storage 차단)는 가드로 안전 폴백.
 i18next.on('languageChanged', (lng) => {
   if (typeof window === 'undefined') return;
+  // 글꼴과 줄바꿈이 :lang() 으로 갈린다. 처음 값은 index.html 이 적는다.
+  document.documentElement.lang = lng;
   try {
     window.localStorage?.setItem(LANG_STORAGE_KEY, lng);
   } catch { /* 시크릿 모드 등 storage 차단 — 영속 생략 */ }

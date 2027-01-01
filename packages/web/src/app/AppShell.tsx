@@ -5,9 +5,9 @@
 //   chrome gap(.manual-verify-p4-07 §5)을 메운다. 콘텐츠(AppRoutes)를 chrome 으로 감싼다.
 //
 // 결선:
-//   - 틀: SideMenu(옆 메뉴와 설정 그림) | section.product-view(띠 + .main-layout).
+//   - 틀: SideMenu(옆 메뉴와 설정) | section.product-view(띠 + .main-layout).
 //   - 화면은 주소(pageOf), 누르면 navigate(pagePath) — store→URL 고정 navigate 없음(ADR-417 ADR-001).
-//   - 설정 그림 위의 한 줄(sideNote): 연결 끊김 · 설정 잘못 · 업데이트. 평소에는 없다.
+//   - 설정 위의 한 줄(sideNote): 연결 끊김 · 설정 잘못 · 업데이트. 평소에는 없다.
 //     SSE 생명주기(onOpen/onError)는 본 셸이 보유한 connected 상태와 SSEBinding 으로 결선.
 //   - 알림 · 가리기 · 도움말은 설정 안(SettingsTools).
 //   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 확인 창(UpdateDialog)·띠(UpdateBands).
@@ -105,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   );
   useSSE(useMemo(() => buildAppSSECallbacks(lifecycle), [lifecycle]));
 
-  // 설정이 잘못됐나 — 설정 그림 위의 한 줄이 쓴다.
+  // 설정이 잘못됐나 — 설정 위의 한 줄이 쓴다.
   const { view: topStatus } = useTopStatus(connected);
 
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
