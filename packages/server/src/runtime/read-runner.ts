@@ -2,7 +2,9 @@
  * runtime/read-runner.ts — 화면 조회를 Worker 에 맡기는 실행기 (5.3.2)
  *
  * 책임:
- *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표)와 나머지(목록·세션 상세·상태·홈 요약). 집계가 길어도 목록과 홈은 기다리지 않는다.
+ *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 그리고 세션 하나를 처음부터 세는 isSessionDeep)와
+ *    나머지(목록·세션 상세·상태·홈 요약). 집계가 길어도 목록과 홈, 다른 세션의 턴은 기다리지 않는다.
+ *  - 줄의 차례는 상태·알림 → 방금 누른 세션(isPressing, 나중에 누른 것부터) → 나머지(온 차례)다.
  *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
  *    새 기록 신호를 받고 다시 읽는 요청이, 그 기록 전에 시작한 결과를 받지 않게. 그래서 같은 조회는 도는 것 하나, 기다리는 것 하나를 넘지 않는다.
  *  - Worker 가 죽거나 뜨지 못하면 걸린 조회를 503 으로 끝내고, 다음 조회 때 다시 띄운다. 메인 스레드에서 대신 읽지 않는다 —
@@ -27,12 +29,20 @@ const HOME = '/api/home/summary';
 /** 집계 줄에서 도는 조회. 끝이 / 면 그 아래 모두. */
 const HEAVY = ['/api/dashboard', '/api/usage/today', '/api/usage/top-sessions', '/api/friction/week', '/api/stats/', '/api/metrics/', '/api/requests/top'];
 const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
+/** 세션 하나를 처음부터 세는 조회 — 큰 세션을 디스크에서 처음 읽으면 몇 초 걸린다. 세션마다 달라 마지막 답을 들고 있지 않는다(isAggregate 아님). */
+const isSessionDeep = ({ pathname, searchParams }: URL): boolean =>
+  /^\/api\/sessions\/[^/]+\/summary$/.test(pathname) || (pathname === '/api/friction' && searchParams.has('session_id'));
+/** 누른 세션의 첫 화면이 기다리는 조회 — 최근 턴과 머리의 값. */
+const isPressing = (url: URL): boolean =>
+  isSessionDeep(url) || (/^\/api\/sessions\/[^/]+\/turns$/.test(url.pathname) && url.searchParams.has('limit'));
 /** 마지막 답을 들고 있을 조회(answer-cache.ts). */
 export const isAggregate = (path: string): boolean => path === HOME || isHeavy(path);
 
 /** Worker 의 답. ms = 읽는 데 걸린 시간(줄에서 기다린 시간은 빼고). error 면 읽지 못했다. */
 export interface Reply { status?: number; body?: ArrayBuffer; ms?: number; facts?: StatusDbFacts; alerts?: AlertFacts; error?: string; retryAfterMs?: number }
-interface Job { message: object; done: Promise<Reply>; settle: (r: Reply) => void; started: boolean }
+/** 줄에서의 차례 — 작은 것부터. 0 과 1 은 나중에 온 것이 먼저다. */
+type Rank = 0 | 1 | 2;
+interface Job { message: object; rank: Rank; done: Promise<Reply>; settle: (r: Reply) => void; started: boolean }
 
 export interface ReadRunner {
   get(url: URL): Promise<Response>;
@@ -40,7 +50,7 @@ export interface ReadRunner {
   read(url: URL): Promise<Reply>;
   /** /api/status 의 DB 읽기 — 줄 맨 앞에 선다. 읽지 못하면 던진다. */
   statusFacts(now: number): Promise<StatusDbFacts>;
-  /** 알림 판정의 DB 읽기. 읽지 못하면 던진다. */
+  /** 알림 판정의 DB 읽기 — 줄 맨 앞에 선다. 읽지 못하면 던진다. */
   alertFacts(now: number): Promise<AlertFacts>;
   stop(): void;
 }
@@ -118,15 +128,16 @@ function createLane(dbPath: string, name: string) {
   start();
 
   return {
-    run(message: object, front = false): Job {
+    run(message: object, rank: Rank = 2): Job {
       const { promise, resolve } = Promise.withResolvers<Reply>();
-      const job: Job = { message, done: promise, settle: resolve, started: false };
+      const job: Job = { message, rank, done: promise, settle: resolve, started: false };
       if (stopped || (!worker && !starting && Date.now() < retryAt)) {
         job.settle({ error: 'read worker is not running', retryAfterMs: retryAfterMs() });
         return job;
       }
-      if (front) queue.unshift(job);
-      else queue.push(job);
+      const at = rank === 2 ? -1 : queue.findIndex((j) => j.rank >= rank);
+      if (at < 0) queue.push(job);
+      else queue.splice(at, 0, job);
       if (!worker && !starting) start();
       next();
       return job;
@@ -188,7 +199,7 @@ export function createReadRunner(dbPath: string): ReadRunner {
       same.job.message = { get: url.href };
       return same.job.done;
     }
-    const job = (isHeavy(url.pathname) ? heavy : light).run({ get: url.href });
+    const job = (isHeavy(url.pathname) || isSessionDeep(url) ? heavy : light).run({ get: url.href }, isPressing(url) ? 1 : 2);
     waiting.push({ asked, job });
     // 시작하지 못하고 끝나기도 한다(Worker 가 죽음) — 남겨 두면 다음 요청이 그 실패를 받는다.
     void job.done.then(() => { waiting = waiting.filter((w) => w.job !== job); });
@@ -199,12 +210,12 @@ export function createReadRunner(dbPath: string): ReadRunner {
     read,
     get: async (url) => toResponse(await read(url)),
     async statusFacts(now) {
-      const r = await light.run({ statusAt: now }, true).done;
+      const r = await light.run({ statusAt: now }, 0).done;
       if (!r.facts) throw new Error(r.error ?? 'read worker failed');
       return r.facts;
     },
     async alertFacts(now) {
-      const r = await heavy.run({ alertsAt: now }).done;
+      const r = await heavy.run({ alertsAt: now }, 0).done;
       if (!r.alerts) throw new Error(r.error ?? 'read worker failed');
       return r.alerts;
     },

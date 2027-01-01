@@ -55,6 +55,15 @@ describe('마지막 답', () => {
     expect(await json(r)).toEqual({ success: true, data: 'v' });
   });
 
+  it('세션 하나를 세는 조회는 들고 있지 않는다 — 세션마다 답이 쌓인다', async () => {
+    for (const path of ['/api/sessions/s1/summary', '/api/friction?session_id=s1&from=0&turns=1']) {
+      await hold(path, 'old');
+      const again = cache.get(url(path));
+      answer('new');
+      expect(await json(again)).toEqual({ success: true, data: 'new' });
+    }
+  });
+
   it('기록이 늘지 않았으면 1분 안에는 다시 세지 않는다', async () => {
     await hold('/api/dashboard', 'old', 40);
     later(59_000);

@@ -15,7 +15,7 @@ import { createReadRunner, setReadRunner, type ReadRunner } from '../read-runner
 setDefaultTimeout(30_000);
 
 const RealWorker = globalThis.Worker;
-type Asked = { id: number; get?: string; statusAt?: number };
+type Asked = { id: number; get?: string; statusAt?: number; alertsAt?: number };
 
 /** 맡은 것을 적어 두기만 하는 Worker — 답은 테스트가 준다. */
 class FakeWorker extends EventTarget {
@@ -101,6 +101,50 @@ describe('조회 나누기', () => {
     light.send({ id: light.got.at(-1)!.id, facts: {} });
     light.answer(2);
     await Promise.all(all);
+  });
+
+  const turns50 = (id: string): string => `/api/sessions/${id}/turns?payload=0&reminders=new&limit=50`;
+  const asked = (w: FakeWorker): string[] => w.got.map((m) => (m.get ? m.get.replace('http://127.0.0.1:45277', '') : m.alertsAt !== undefined ? 'alerts' : 'status'));
+
+  it('한 세션을 깊게 세는 조회가 도는 동안에도 다른 세션의 최근 턴은 바로 시작한다', async () => {
+    const deep = [runner.get(url('/api/sessions/big/summary')), runner.get(url('/api/friction?session_id=big&from=0&turns=1'))];
+    const turns = runner.get(url(turns50('small')));
+    expect(asked(light)).toEqual([turns50('small')]);
+    light.answer(['t1']);
+    expect(await json(turns)).toEqual({ success: true, data: ['t1'] });
+    expect(asked(heavy)).toEqual(['/api/sessions/big/summary']); // 아직 도는 중이다
+    heavy.answer(1);
+    heavy.answer(2);
+    await Promise.all(deep);
+    // 홈의 「막힌 곳」은 몇 초 걸리는 통계를 기다리지 않게 목록 줄에 남는다.
+    const home = runner.get(url('/api/friction'));
+    expect(asked(light).at(-1)).toBe('/api/friction');
+    light.answer(3);
+    await home;
+  });
+
+  it('세션을 연달아 누르면 마지막 세션의 최근 턴과 요약이 앞의 것보다 먼저다', async () => {
+    const stats = [runner.get(url('/api/dashboard')), runner.get(url('/api/stats/tools'))];
+    const all = ['a', 'b', 'c'].flatMap((id) => [
+      runner.get(url(`/api/sessions/${id}`)), runner.get(url(turns50(id))), runner.get(url(`/api/sessions/${id}/summary`)),
+    ]);
+    for (let i = 0; i < 6; i += 1) light.answer(i);
+    expect(asked(light)).toEqual(['/api/sessions/a', turns50('c'), turns50('b'), turns50('a'), '/api/sessions/b', '/api/sessions/c']);
+    for (let i = 0; i < 5; i += 1) heavy.answer(i);
+    expect(asked(heavy)).toEqual(['/api/dashboard', '/api/sessions/c/summary', '/api/sessions/b/summary', '/api/sessions/a/summary', '/api/stats/tools']);
+    await Promise.all([...stats, ...all]);
+  });
+
+  it('집계가 밀려 있고 세션을 계속 눌러도 알림 판정은 도는 것 하나만 기다린다', async () => {
+    const before = ['/api/dashboard', '/api/stats/tools', '/api/sessions/a/summary'].map((p) => runner.get(url(p)));
+    const alerts = runner.alertFacts(7);
+    const after = runner.get(url('/api/sessions/b/summary'));
+    heavy.answer('dashboard');
+    expect(asked(heavy)).toEqual(['/api/dashboard', 'alerts']);
+    heavy.send({ id: heavy.got.at(-1)!.id, alerts: {} });
+    await alerts;
+    for (let i = 0; i < 3; i += 1) heavy.answer(i);
+    await Promise.all([...before, after]);
   });
 
   it('겹친 조회는 도는 것과 기다리는 것 하나씩만 둔다 — 밀린 「최근 7일」은 가장 나중 요청의 기간으로 한 번 읽는다', async () => {
