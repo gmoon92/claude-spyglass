@@ -12,6 +12,7 @@
  * 의존성: features/browse/Sidebar(sortSessions·SessionLike), features/session-detail/session-title.
  * 호출 흐름: BrowseSidebar → sessionListView(...) → SessionListRow
  */
+import { PROJECT_SESSIONS_LIMIT } from './project-sessions';
 import { sortSessions, type SessionLike } from './Sidebar';
 import { sessionTitleOf } from '../session-detail/session-title';
 
@@ -32,7 +33,7 @@ export interface SessionListQuery {
 }
 
 export interface SessionListView<T> {
-  /** 좁힌 뒤 전체 수(머리 「세션 n개」·바닥 「1–50 / n」). */
+  /** 받은 목록을 좁힌 수. 머리·바닥의 세션 수는 sessionCount 로 정한다. */
   total: number;
   /** 지금 그릴 행(앞에서 limit 개). */
   rows: T[];
@@ -48,6 +49,14 @@ function matches(s: SessionLike, q: string, masked: boolean): boolean {
   const title = sessionTitleOf(s);
   if (title.state === 'text' && title.text.toLowerCase().includes(q)) return true;
   return (s.project_name ?? '').toLowerCase().includes(q);
+}
+
+/**
+ * 머리·바닥에 적는 세션 수. 목록은 500건까지만 받으므로 꽉 찼으면 서버가 센 수를 쓴다.
+ * 검색 결과는 받은 목록 안에서만 찾은 것이라 그 수 그대로다.
+ */
+export function sessionCount(listed: number, searching: boolean, counted: number | null | undefined): number {
+  return !searching && listed >= PROJECT_SESSIONS_LIMIT ? Math.max(listed, counted ?? 0) : listed;
 }
 
 export function sessionListView<T extends SessionLike>(

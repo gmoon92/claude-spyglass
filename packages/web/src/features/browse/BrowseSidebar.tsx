@@ -16,7 +16,7 @@ import { useMemo, useRef, useState, useCallback, type ReactElement } from 'react
 import { useTranslation } from 'react-i18next';
 import { type ProjectLike, type SessionLike } from './Sidebar';
 import { SessionListRow } from './SessionListRow';
-import { SESSION_LIST_PAGE_SIZE, contextFetchIds, sessionListView, type SessionListSort } from './session-list-view';
+import { SESSION_LIST_PAGE_SIZE, contextFetchIds, sessionCount, sessionListView, type SessionListSort } from './session-list-view';
 import { Skeleton } from '../../components/Skeleton';
 import { LoadFailed } from '../../components/LoadFailed';
 import { SearchBox } from '../../components/SearchBox';
@@ -39,6 +39,8 @@ const SORT_CONTEXT_KEY = 'spyglass.sessions-sort-context';
 export interface BrowseSidebarProps {
   projects: readonly ProjectLike[];
   sessions: readonly SessionLike[];
+  /** 모든 세션 수(서버가 센 값) — sessions 는 500건까지만 온다. */
+  sessionsTotal?: number | null;
   selectedProject: string | null;
   selectedSession: string | null;
   onSelectProject?: (project: string | null) => void;
@@ -54,6 +56,7 @@ export interface BrowseSidebarProps {
 export function BrowseSidebar({
   projects,
   sessions,
+  sessionsTotal,
   selectedProject,
   selectedSession,
   onSelectProject,
@@ -112,14 +115,19 @@ export function BrowseSidebar({
   const selectSession = useCallback((id: string) => onSelectSession?.(id), [onSelectSession]);
 
   const showing = view.rows.length;
+  const total = sessionCount(
+    view.total,
+    search !== '',
+    selectedProject ? projects.find((p) => p.project_name === selectedProject)?.session_count : sessionsTotal,
+  );
   // 개수를 모를 때(첫 응답 전·불러오기 실패)는 머리·발 개수를 비운다 — 가짜 「0개」 를 보이지 않는다(H1 · F8 · D8).
   const firstLoad = Boolean(sessionsLoading) && view.total === 0;
   const countUnknown = firstLoad || (sessions.length === 0 && Boolean(sessionsLoadFailed));
   const rangeText = countUnknown
     ? null
-    : view.total > showing
-      ? t('ui:sessions-list.range', { from: showing ? 1 : 0, to: fmt(showing), total: fmt(view.total) })
-      : t('ui:sessions-list.count-short', { count: view.total, n: fmt(view.total) });
+    : total > showing
+      ? t('ui:sessions-list.range', { from: showing ? 1 : 0, to: fmt(showing), total: fmt(total) })
+      : t('ui:sessions-list.count-short', { count: total, n: fmt(total) });
 
   let body: ReactElement | ReactElement[];
   if (firstLoad) {
@@ -167,7 +175,7 @@ export function BrowseSidebar({
       <header className="sessions-list-head">
         <h2 className="screen-reader">{t('ui:sessions-list.heading')}</h2>
         <span className="sessions-list-count num" id="sessionPaneHint">
-          {firstLoad ? <Skeleton variant="line" width={72} /> : countUnknown ? null : t('ui:sessions-list.count', { count: view.total, n: fmt(view.total) })}
+          {firstLoad ? <Skeleton variant="line" width={72} /> : countUnknown ? null : t('ui:sessions-list.count', { count: total, n: fmt(total) })}
         </span>
       </header>
 

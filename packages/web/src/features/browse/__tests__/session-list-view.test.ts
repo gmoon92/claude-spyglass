@@ -6,7 +6,7 @@
  *  - 컨텍스트를 받아 올 id 는 진행 중 먼저, 다음에 보이는 행, 상한까지.
  */
 import { describe, it, expect } from 'vitest';
-import { contextFetchIds, sessionListView } from '../session-list-view';
+import { contextFetchIds, sessionCount, sessionListView } from '../session-list-view';
 import type { SessionLike } from '../Sidebar';
 
 const s = (id: string, at: number, extra: Partial<SessionLike> = {}): SessionLike => ({
@@ -21,6 +21,17 @@ const s = (id: string, at: number, extra: Partial<SessionLike> = {}): SessionLik
 
 const base = { project: null, search: '', sort: 'recent' as const, limit: 50, masked: false };
 const none = (): null => null;
+
+describe('sessionCount — 목록은 500건까지만 받는다', () => {
+  it('꽉 찼으면 서버가 센 수, 덜 찼으면 받은 수', () => {
+    expect(sessionCount(500, false, 1525)).toBe(1525);
+    expect(sessionCount(120, false, 121)).toBe(120);
+  });
+  it('검색 결과이거나 서버가 센 수를 모르면 받은 수', () => {
+    expect(sessionCount(500, true, 1525)).toBe(500);
+    expect([null, undefined, 500].map((n) => sessionCount(500, false, n))).toEqual([500, 500, 500]);
+  });
+});
 
 describe('sessionListView', () => {
   const list = [s('a', 10), s('b', 30, { project_name: 'beta' }), s('c', 20)];

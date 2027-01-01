@@ -47,7 +47,7 @@ afterAll(() => {
 
 interface ListResponse {
   data: Array<Record<string, unknown>>;
-  meta: { limit: number; requested_limit?: number; truncated?: boolean };
+  meta: { total?: number; returned?: number; limit: number; requested_limit?: number; truncated?: boolean };
   error?: string;
 }
 
@@ -111,6 +111,15 @@ describe('목록 API limit 상한', () => {
     const all = await get(withLimit(path, total));
     expect(all.data).toHaveLength(total);
     expect(all.meta).not.toHaveProperty('truncated');
+  });
+
+  it('/api/sessions — 잘려도 total 은 기간 안 모든 세션 수, returned 는 준 줄 수', async () => {
+    expect((await get('/api/sessions?limit=1')).meta).toMatchObject({ total: 2, returned: 1, truncated: true });
+    expect((await get('/api/sessions?limit=2')).meta).toMatchObject({ total: 2, returned: 2 });
+    createSession(db.instance, { id: 's3', project_name: 'p', started_at: BASE - 10_000 });
+    createRequest(db.instance, { id: 'older', session_id: 's3', timestamp: BASE - 10_000, type: 'prompt' });
+    expect((await get(`/api/sessions?limit=1&from=${BASE - 1}`)).meta.total).toBe(2);
+    expect((await get('/api/sessions?limit=1')).meta.total).toBe(3);
   });
 
   it('자를 때 오래된 쪽이 빠진다 — 세션 프록시 목록은 오래된 순이어도 최신 행이 남는다', async () => {

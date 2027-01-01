@@ -6,7 +6,7 @@
  *   변경 이유: "세션 조회·세션별 자식 데이터 제공 정책 변경".
  *
  *   포함 라우트 (11개):
- *   - GET /api/sessions  (4.17 F31 — 세션마다 first_human_prompt, 상세 제목과 같은 글 · 5.2 usage_weight 비용 무게)
+ *   - GET /api/sessions  (meta.total = 기간 안 모든 세션 수, meta.returned = 준 줄 수 · 4.17 F31 — 세션마다 first_human_prompt, 상세 제목과 같은 글 · 5.2 usage_weight 비용 무게)
  *   - GET /api/sessions/active
  *   - GET /api/sessions/:id/requests
  *   - GET /api/sessions/:id/stats
@@ -29,6 +29,7 @@
 import type { Database } from 'bun:sqlite';
 import {
   countTurnsForSession,
+  countVisibleSessions,
   getActiveSessions,
   resolveProjectScope,
   getAllSessions,
@@ -132,7 +133,8 @@ export const sessionsRouter: RouteHandler = (_req, db, url, path, method) => {
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
     const { rows, meta } = takeList(page, (n) => getAllSessions(db, n, fromTs, toTs, Date.now(), withPayload(url)));
     const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, rows)));
-    return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, ...meta } });
+    const total = meta.truncated ? countVisibleSessions(db, { fromTs, toTs }) : sessions.length;
+    return jsonResponse({ success: true, data: sessions, meta: { total, returned: sessions.length, ...meta } });
   }
 
   // GET /api/sessions/active

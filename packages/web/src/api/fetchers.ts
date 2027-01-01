@@ -102,7 +102,7 @@ async function fetchParsedResult<T, F>(
   fallback: F,
   signal?: AbortSignal,
   onNote?: OnNote,
-): Promise<{ data: T | F; failed: boolean }> {
+): Promise<{ data: T | F; failed: boolean; total?: number }> {
   try {
     const res = await fetch(url, { signal: withTimeout(signal) });
     if (!res.ok) {
@@ -110,9 +110,10 @@ async function fetchParsedResult<T, F>(
       return { data: fallback, failed: true };
     }
     const json: unknown = await res.json();
-    const parsed = parseApiEnvelope<{ data: T }>(schema as z.ZodType<{ data: T }>, json);
+    const parsed = parseApiEnvelope<{ data: T; meta?: { total?: unknown } | null }>(schema as z.ZodType<{ data: T }>, json);
     if (parsed.ok) noteAnswer(json, onNote);
-    return parsed.ok && parsed.data ? { data: parsed.data.data, failed: false } : { data: fallback, failed: true };
+    const total = parsed.ok ? parsed.data?.meta?.total : undefined;
+    return parsed.ok && parsed.data ? { data: parsed.data.data, failed: false, ...(typeof total === 'number' ? { total } : {}) } : { data: fallback, failed: true };
   } catch {
     return { data: fallback, failed: true };
   }
@@ -270,15 +271,15 @@ export async function fetchAllSessions(range: RangeParams = {}, limit = 500, sig
   return rows as unknown as Session[];
 }
 
-/** fetchAllSessions 와 같되 실패 여부를 함께(ops #15). 좌측 세션 목록이 쓴다. */
+/** fetchAllSessions 와 같되 실패 여부(ops #15)와 기간 안 모든 세션 수(total — 받은 줄은 limit 까지)를 함께. 좌측 세션 목록이 쓴다. */
 export async function fetchAllSessionsResult(
   range: RangeParams = {},
   limit = 500,
   signal?: AbortSignal,
-): Promise<{ rows: Session[]; failed: boolean }> {
+): Promise<{ rows: Session[]; failed: boolean; total?: number }> {
   const url = withQuery(`${API}/api/sessions`, { limit, from: range.from, to: range.to, payload: 0 });
   const r = await fetchParsedResult<SessionRow[], SessionRow[]>(url, SessionListEnvelope, [], signal);
-  return { rows: r.data as unknown as Session[], failed: r.failed };
+  return { rows: r.data as unknown as Session[], failed: r.failed, total: r.total };
 }
 
 /**

@@ -102,7 +102,7 @@ export function SessionsLayout(): ReactElement {
   const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions.rows), [sessions, projectSessions.rows]);
 
   // ── 데이터 훅 — 세션 화면 것만 ──
-  const { sessionsLoading, sessionsLoadFailed } = useSessionsSeed(activeRange, 'sessions');
+  const { sessionsLoading, sessionsLoadFailed, sessionsTotal } = useSessionsSeed(activeRange, 'sessions');
   const { projects } = useProjects(activeRange, sseResyncs);
   // 「모든 세션」 표 시드 — 상세에서는 표가 안 보이므로 읽지 않는다.
   const { seedRequests, seedProject, feedLoadFailed, feedLoading } = useFeedSeed({
@@ -170,6 +170,7 @@ export function SessionsLayout(): ReactElement {
       <BrowseSidebar
         projects={projects}
         sessions={sidebarSessions}
+        sessionsTotal={sessionsTotal}
         selectedProject={projectFilter}
         selectedSession={openSession}
         sessionsLoading={sessionsLoading || projectSessions.loading}

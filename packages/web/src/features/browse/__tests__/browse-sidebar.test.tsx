@@ -97,6 +97,14 @@ describe('BrowseSidebar — 세션 목록 골격(4c-1)', () => {
     expect(html).toContain('ui:sessions-list.more');
   });
 
+  it('받은 500건을 다 펼쳐도 세션이 더 있으면 전체 수를 함께 적는다', () => {
+    (globalThis as unknown as { __setTestT: (fn: (key: string, vars?: Record<string, unknown>) => string) => void })
+      .__setTestT((key, vars) => `${key}:${vars?.total ?? vars?.n ?? ''}`);
+    const html = render({ sessions: Array.from({ length: 500 }, (_, i) => sess(i + 1)), sessionsTotal: 1525 });
+    expect(html).toContain('ui:sessions-list.range:1,525');
+    expect(html).toContain('ui:sessions-list.count:1,525');
+  });
+
   it('S28 — 0건이면 「없음」, 실패면 「불러오지 못함 [다시 시도]」', () => {
     expect(render({ sessions: [] })).toContain('ui:left-panel.no-data');
     const failed = render({ sessions: [], sessionsLoadFailed: true });

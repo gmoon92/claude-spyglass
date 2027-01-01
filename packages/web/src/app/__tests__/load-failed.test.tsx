@@ -40,6 +40,8 @@ describe('fetchers — 실패와 0건', () => {
     expect((await fetchAllSessionsResult({})).failed).toBe(true);
     respond(200, { success: true, data: [] });
     expect(await fetchAllSessionsResult({})).toEqual({ rows: [], failed: false });
+    respond(200, { success: true, data: [], meta: { total: 1525, returned: 0 } });
+    expect((await fetchAllSessionsResult({})).total).toBe(1525);
   });
 });
 

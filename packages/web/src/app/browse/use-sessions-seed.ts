@@ -17,7 +17,7 @@ import { latestRead } from '../../lib/latest-read';
 import { rangeKey, rangeToParams } from '../compute-range';
 import type { ActiveRange } from '../../stores/app-store';
 import { useSSEStore } from '../../stores/sse-store';
-import { putView, readView, viewKey } from '../../stores/view-store';
+import { putView, readView, useKept, viewKey } from '../../stores/view-store';
 
 export interface SessionsSeedState {
   /** 첫 시드 fetch 전(또는 전환 중) — 빈 목록을 "데이터 없음" 대신 스켈레톤으로. */
@@ -26,7 +26,11 @@ export interface SessionsSeedState {
   sessionsFresh: boolean;
   /** 조회 실패 — 직전 목록을 두고 실패만 표시한다(ops #15). */
   sessionsLoadFailed: boolean;
+  /** 이 기간의 모든 세션 수(서버가 센 값). 목록은 500건까지만 받는다. */
+  sessionsTotal: number | null;
 }
+
+const totalView = (range: string): string => viewKey('sessions-total', range);
 
 export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sessions'): SessionsSeedState {
   const setSessions = useSSEStore((s) => s.setSessions);
@@ -50,6 +54,7 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
     if (kept || sessionsRange !== null) setSessions(kept ?? [], range);
   }, [range, setSessions]);
   const [sessionsLoadFailed, setSessionsLoadFailed] = useState(false);
+  const [sessionsTotal] = useKept<number>(totalView(range));
 
   useScreenEffect(() => {
     let here = true;
@@ -69,6 +74,7 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
           // 떠난 뒤 다른 기간의 목록이 떠 있으면 덮지 않고 이 기간의 지난 목록으로만 둔다.
           if (here || shown === null || shown === name) setSessions(rows, name);
           else putView(viewKey('sessions', name), rows);
+          if (r.total !== undefined) putView(totalView(name), r.total);
         }
         if (!here) return;
         setSessionsLoadFailed(r === null || r.failed);
@@ -89,16 +95,17 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
     const ctrl = new AbortController();
     const { signal } = ctrl;
     (async () => {
-      const { rows, failed } = await fetchAllSessionsResult(rangeToParams(activeRange), 500, signal);
+      const { rows, failed, total } = await fetchAllSessionsResult(rangeToParams(activeRange), 500, signal);
       if (signal.aborted) return;
       // 실패면 보던 목록을 두고 신호만 내린다 — 빈 배열로 덮으면 목록이 사라졌다. 다음 캐시미스가 다시 올린다.
       if (failed) { clearSessionsRefetch(); return; }
       setSessions(rows as unknown as Parameters<typeof setSessions>[0], rangeKey(activeRange));
+      if (total !== undefined) putView(totalView(rangeKey(activeRange)), total);
     })().catch(() => {
       /* silent — fetcher 안전 폴백. 신호는 다음 setSessions(다른 경로) 또는 재신호 시 닫힘. */
     });
     return () => ctrl.abort();
   }, [needsSessionsRefetch, activeRange, setSessions, clearSessionsRefetch]);
 
-  return { sessionsLoading: doneRange !== range && !hasList, sessionsFresh: doneRange === range, sessionsLoadFailed };
+  return { sessionsLoading: doneRange !== range && !hasList, sessionsFresh: doneRange === range, sessionsLoadFailed, sessionsTotal: sessionsTotal ?? null };
 }
