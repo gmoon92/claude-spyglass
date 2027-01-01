@@ -191,6 +191,7 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
         why: say('fresh.why'),
         detail: { head: say('fresh.head'), todo: say('fresh.todo'), more: row.path ? { lead: say('fresh.lead'), code: pathCode(row.path) } : undefined },
       };
+      case 'copy': return { name: row.doc, why: say('fold-why'), detail: { head: say('fold-head'), todo: say('fold-todo') } };
       case 'load': return {
         name: privacy.path(row.name),
         why: say('load.why'),

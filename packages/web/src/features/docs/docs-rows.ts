@@ -4,7 +4,7 @@
  * 줄의 id 가 곧 주소의 꼬리다. 카탈로그에 있는 문서는 번호(/docs/12), 번호가 없는 것은 묶음/이름이다(/docs/tools/Bash).
  * 한 문서는 고칠 것·안 불린 문서·잘 불린 문서 가운데 한 곳에만 있어, 번호만으로 묶음이 정해진다. 「고친 뒤」는 겹칠 수 있어 번호로 열지 않는다.
  *
- * 호출 흐름: DocsScreen → placeOf(주소) → ruleRows · askRows · neverRows · goodRows · loadRows · afterRows · toolRows → docs-words.
+ * 호출 흐름: DocsScreen → placeOf(주소) → ruleRows · askRows · neverRows · copyRows · goodRows · loadRows · afterRows · toolRows → docs-words.
  */
 import type { Repeat } from '@spyglass/types';
 import { distinctRules, docPathOf, docRowsById, missedRuleHits, type DocHealthRow, type DocsHealth, type RuleHit } from '../../lib/docs-health-api';
@@ -21,10 +21,12 @@ export interface NeverRow { kind: 'never'; id: string; doc: string; why: 'differ
 export interface GoodRow { kind: 'good'; id: string; doc: string; calls: number; path: string | null }
 /** 아직 지켜보는 문서. 목록에는 없고 주소로만 열린다. */
 export interface FreshRow { kind: 'fresh'; id: string; doc: string; path: string | null }
+/** 작업 복사본에만 있는 문서. 이름만 안다. */
+export interface CopyRow { kind: 'copy'; id: string; doc: string }
 export interface LoadRow { kind: 'load'; id: string; name: string; path: string; sessions: number; since: number }
 export interface AfterRow { kind: 'after'; id: string; doc: string; path: string | null; effect: DocEffect }
 export interface ToolRow { kind: 'tool'; id: string; name: string; calls: number; failures: number; fails: 'often' | 'sometimes' | 'rarely'; usualMs: number | null }
-export type DocsRow = RuleRow | RepeatRow | UncalledRow | NeverRow | GoodRow | FreshRow | LoadRow | AfterRow | ToolRow;
+export type DocsRow = RuleRow | RepeatRow | UncalledRow | NeverRow | GoodRow | FreshRow | CopyRow | LoadRow | AfterRow | ToolRow;
 
 export interface RuleAtStart { path: string; sessions: number; since: number }
 
@@ -123,6 +125,9 @@ function catalogRows(data: DocsHealth, now: number): Array<NeverRow | GoodRow | 
 export const neverRows = (data: DocsHealth, now: number): NeverRow[] =>
   catalogRows(data, now).filter((r) => r.kind === 'never')
     .sort((a, b) => NEVER_ORDER.indexOf(a.why) - NEVER_ORDER.indexOf(b.why) || (a.firstSeenAt ?? now) - (b.firstSeenAt ?? now));
+
+export const copyRows = (data: DocsHealth): CopyRow[] =>
+  (data.overview?.copy_only_docs ?? []).map((d) => ({ kind: 'copy', id: `never/${keyOf(d)}`, doc: d.name }));
 
 export const goodRows = (data: DocsHealth, now: number): GoodRow[] =>
   catalogRows(data, now).filter((r) => r.kind === 'good').sort((a, b) => b.calls - a.calls);
