@@ -136,6 +136,7 @@ export { ORCA_NUDGE_RE, stripToolNotices } from './tool-notices';
 export { DOCS_HEALTH_COMPUTE_TIMEOUT_MS } from './docs-health';
 
 export { lastWeekOf, type LastWeek } from './week';
+export type { TopAsk, TopAsksResponse } from './top-asks';
 
 export { FIND_KINDS, type FileEdit, type FileHistoryResponse, type FindKind, type FindResponse, type FindRow } from './find';
 export type { Repeat, RepeatedAsk, RepeatsResponse } from './repeats';

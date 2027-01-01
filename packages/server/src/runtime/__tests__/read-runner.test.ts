@@ -326,7 +326,7 @@ describe('진짜 Worker', () => {
   const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['at', 'checkedAt', 'computed_at', 'computed_ms', 'generated_at', 'as_of', 'asOf', 'from', 'to', 'freeBytes'].includes(k) ? null : x)));
 
   const PATHS = [
-    '/api/dashboard', `/api/dashboard?from=${NOW - 86_400_000}`, '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/usage/week', '/api/usage/limits',
+    '/api/dashboard', `/api/dashboard?from=${NOW - 86_400_000}`, '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/usage/top-asks', '/api/usage/week', '/api/usage/limits',
     '/api/stats/sessions', '/api/stats/requests', '/api/stats/cache', '/api/stats/proxy', '/api/stats/subagents', '/api/stats/tools',
     '/api/metrics/model-usage', '/api/metrics/tool-categories', '/api/metrics/burn-rate', '/api/metrics/cache-trend',
     '/api/sessions', '/api/sessions/active', '/api/sessions/s1', '/api/sessions/s1/turns', '/api/sessions/s1/requests', '/api/sessions/s1/summary',

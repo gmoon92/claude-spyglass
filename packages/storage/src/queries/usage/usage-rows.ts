@@ -78,6 +78,14 @@ export function usageRows(db: Database, fromTs?: number, toTs?: number, keptSums
   return read() ?? sourceCalls(db, fromTs, toTs);
 }
 
+/** usageRows 와 합이 같지만 시간으로 묶지 않은 호출 하나씩 — 언제 불렀는지로 나눌 때 쓴다. */
+export function callRows(db: Database, fromTs = 0, toTs = Number.MAX_SAFE_INTEGER): UsageRow[] {
+  const read = db.transaction((): UsageRow[] | null => (covers(db, fromTs)
+    ? [...(db.query(`${FACTS} WHERE ts >= ? AND ts <= ?`).all(fromTs, toTs) as Row[]).map(toUsage), ...pending(db, (c) => c.ts >= fromTs && c.ts <= toTs)]
+    : null));
+  return read() ?? sourceCalls(db, fromTs, toTs);
+}
+
 /** 이 세션들의 호출 — 원본이 지워진 기간의 합계까지. 기간 없는 usageRows(keptSums)에서 이 세션들만 고른 것과 합이 같다. */
 export function sessionUsageRows(db: Database, sessionIds: string[]): UsageRow[] {
   const read = db.transaction((): UsageRow[] | null => {

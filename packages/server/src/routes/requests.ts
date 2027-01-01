@@ -8,15 +8,13 @@
  *   포함 라우트 (3개):
  *   - GET /api/requests
  *   - GET /api/requests/top?from=&to=&session_id=&limit=  (토큰 큰 순, payload 원문 제외)
- *       줄마다 calls·rereadShare — 그 기록이 든 부탁이 API 를 부른 횟수와 쌓인 대화를 다시 읽은 몫(0~1). 모르면 null.
  *   - GET /api/requests/by-type/:type
  *
  *   목록·by-type 은 NormalizedRequest 정규화를 거쳐 응답한다(ADR-001 log-view-unification).
- *   top 은 대시보드 "토큰을 가장 많이 쓴 요청"용 — 정규화 없이 행에 부탁의 까닭만 더하고, payload 원문은 storage 에서 뺀다.
+ *   top 은 대시보드 "토큰을 가장 많이 쓴 요청"용 — 정규화 없이 행 그대로, payload 원문은 storage 에서 뺀다.
  */
 
 import {
-  askCostAt,
   getAllRequests,
   getP95DurationMs,
   getRequestById,
@@ -92,7 +90,7 @@ export const requestsRouter: RouteHandler = (_req, db, url, path, method) => {
     const project = url.searchParams.get('project')?.trim() || null;
     const requests = getTopTokenRequests(
       db, limit, sessionId, { fromTs: from ?? undefined, toTs: to ?? undefined }, resolveProjectScope(db, project),
-    ).map((r) => ({ ...r, ...askCostAt(db, r.session_id, r.timestamp) }));
+    );
     return jsonResponse({ success: true, data: requests, meta: { from, to, limit, project } });
   }
 
