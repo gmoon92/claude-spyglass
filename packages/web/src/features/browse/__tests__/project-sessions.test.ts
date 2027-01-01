@@ -35,13 +35,18 @@ describe('mergeSessionLists', () => {
   it('프로젝트 조회분을 더하고, 같은 id 는 전체 목록 값을 쓴다', () => {
     const all = [{ id: 'a', project_name: 'p', total_tokens: 99 }, { id: 'x', project_name: 'q' }];
     const extra = [{ id: 'a', project_name: 'p', total_tokens: 1 }, { id: 'b', project_name: 'p' }];
-    const out = mergeSessionLists(all, extra);
+    const out = mergeSessionLists(all, extra, 'p');
     expect(out.map((s) => s.id)).toEqual(['a', 'x', 'b']);
     expect(out[0].total_tokens).toBe(99);
   });
+  it('옛 이름으로 남은 세션도 고른 프로젝트의 것으로 맞춘다 — 전체 목록에 이미 있던 것까지', () => {
+    const all = [{ id: 'a', project_name: 'old' }, { id: 'x', project_name: 'q' }];
+    const extra = [{ id: 'a', project_name: 'old' }, { id: 'b', project_name: 'old' }];
+    expect(mergeSessionLists(all, extra, 'p').map((s) => `${s.id}:${s.project_name}`)).toEqual(['a:p', 'x:q', 'b:p']);
+  });
   it('더할 것이 없으면 같은 배열을 그대로 돌려준다(불필요한 재렌더 방지)', () => {
-    const all = [{ id: 'a' }];
-    expect(mergeSessionLists(all, [])).toBe(all);
-    expect(mergeSessionLists(all, [{ id: 'a' }])).toBe(all);
+    const all = [{ id: 'a', project_name: 'p' }];
+    expect(mergeSessionLists(all, [], 'p')).toBe(all);
+    expect(mergeSessionLists(all, [{ id: 'a', project_name: 'p' }], 'p')).toBe(all);
   });
 });

@@ -20,12 +20,16 @@ import type { Session } from '@spyglass/types';
 /** 프로젝트별 조회 상한 — 서버 기본(100)보다 넉넉히. 한 프로젝트 목록이라 화면 부담이 작다. */
 export const PROJECT_SESSIONS_LIMIT = 500;
 
-/** 전체 목록 뒤에 없는 id 만 더한다. 더할 것이 없으면 같은 배열(참조 유지). */
-export function mergeSessionLists<T extends { id: string }>(all: readonly T[], extra: readonly T[]): T[] {
-  if (extra.length === 0) return all as T[];
-  const seen = new Set(all.map((s) => s.id));
-  const add = extra.filter((s) => !seen.has(s.id));
-  return add.length === 0 ? (all as T[]) : [...all, ...add];
+/**
+ * 전체 목록에 고른 프로젝트의 세션을 더한다. 더하거나 고칠 것이 없으면 같은 배열(참조 유지).
+ * 서버는 이름을 바꾼 프로젝트의 옛 이름 세션까지 준다 — 고른 이름으로 맞춰야 프로젝트로 거를 때 빠지지 않는다.
+ */
+export function mergeSessionLists<T extends { id: string; project_name: string }>(all: readonly T[], extra: readonly T[], project: string | null): T[] {
+  if (project === null || extra.length === 0) return all as T[];
+  const named = (s: T): T => (s.project_name === project ? s : { ...s, project_name: project });
+  const left = new Map(extra.map((s) => [s.id, s]));
+  const merged = all.map((s) => (left.delete(s.id) ? named(s) : s));
+  return left.size === 0 && merged.every((s, i) => s === all[i]) ? (all as T[]) : [...merged, ...[...left.values()].map(named)];
 }
 
 /**

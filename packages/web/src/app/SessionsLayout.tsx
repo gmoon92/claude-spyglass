@@ -99,7 +99,7 @@ export function SessionsLayout(): ReactElement {
   const usageRange = SESSIONS_RANGE_PARAMS;
   // 선택 프로젝트 세션 따로 읽기(ops #26) — 전체 목록(최근 500건) 밖의 오래된 프로젝트 세션이 비어 보이지 않게.
   const projectSessions = useProjectSessions(projectFilter, usageRange, sseResyncs);
-  const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions.rows), [sessions, projectSessions.rows]);
+  const sidebarSessions = useMemo(() => mergeSessionLists(sessions, projectSessions.rows, projectFilter), [sessions, projectSessions.rows, projectFilter]);
 
   // ── 데이터 훅 — 세션 화면 것만 ──
   const { sessionsLoading, sessionsLoadFailed, sessionsTotal } = useSessionsSeed(activeRange, 'sessions');
