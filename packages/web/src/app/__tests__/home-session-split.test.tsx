@@ -6,14 +6,15 @@
  *  - 상세를 닫으면(← · Esc) 세션 목록이 아니라 홈(/)으로 갔다.
  *  - 홈 숫자가 왼쪽 프로젝트 선택을 따라 좁혀졌다(K2: 홈은 늘 모든 프로젝트).
  *
- * 하네스: 라우트(AppRoutes)와 주소 맞추기(BrowseRouteSync)를 MemoryRouter 로 실제 마운트하고 fetch 대역으로 URL 을 모은다.
+ * 하네스: 옛 화면 둘(HomeLayout, SessionsLayout)와 주소 맞추기(BrowseRouteSync)를 MemoryRouter 로 실제 마운트하고 fetch 대역으로 URL 을 모은다.
  *   Esc 는 AppShell 과 같은 방식(현재 칸이 세션일 때만 표 검색이 있다)으로 useKeyboardShortcuts 를 붙인다.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
-import { AppRoutes } from '../App';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
+import { HomeLayout } from '../HomeLayout';
+import { SessionsLayout } from '../SessionsLayout';
 import { BrowseRouteSync } from '../BrowseRouteSync';
 import { pathToRailPage } from '../AppRail';
 import { useKeyboardShortcuts } from '../use-keyboard-shortcuts';
@@ -101,7 +102,10 @@ async function mount(path: string): Promise<void> {
       <MemoryRouter initialEntries={[path]}>
         <BrowseRouteSync />
         <Keys />
-        <AppRoutes />
+        <Routes>
+          <Route path="/sessions/*" element={<SessionsLayout />} />
+          <Route path="*" element={<HomeLayout />} />
+        </Routes>
         <Probe />
       </MemoryRouter>,
     );

@@ -1,7 +1,7 @@
 /**
  * shell-stable.test.tsx — 화면을 옮길 때 틀이 비거나 줄었다 늘지 않는다.
  *
- * 단정: 화면 숨김을 정하는 body 속성은 새 화면이 그려지기 전에 바뀐다. 칸 너비는 접기를 누른 화면에서만 움직인다.
+ * 단정: 화면 숨김을 정하는 body 속성은 새 화면이 그려지기 전에 바뀐다. 
  *   늦게 받는 화면의 대기 자리는 최종 화면과 바깥 틀이 같고, 미리 받아 둔 화면은 대기 자리를 거치지 않는다.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,6 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'r
 import { AppShell } from '../AppShell';
 import { RouteFrame } from '../RouteFrame';
 import { preloadable } from '../preloadable';
-import { SessionsLayout } from '../SessionsLayout';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { SettingsLayout } from '../SettingsLayout';
 import { useAppStore } from '../../stores/app-store';
@@ -49,14 +48,13 @@ describe('화면을 옮길 때', () => {
     useEffect(() => { seen.push([pathname, document.body.dataset.appMode]); }, [pathname]);
     return <div />;
   }
-  const layout = (): string => container.querySelector('.main-layout')!.className;
 
   beforeEach(() => {
     seen = [];
     act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Probe /></AppShell></MemoryRouter>));
   });
 
-  it('⌘F 는 세션 화면과 문서 건강에서만 찾기로 이어진다', () => {
+  it('⌘F 는 대화 화면에서만 찾기로 이어진다', () => {
     const signal = (): number => useAppStore.getState().searchFocusSignal;
     const find = (): void => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true })); });
     const reached = ['/docs', '/sessions', '/', '/settings', '/weekly'].filter((path) => {
@@ -65,7 +63,7 @@ describe('화면을 옮길 때', () => {
       find();
       return signal() > before;
     });
-    expect(reached).toEqual(['/docs', '/sessions']);
+    expect(reached).toEqual(['/sessions']);
   });
 
   it('body 속성이 새 화면과 함께 바뀐다', () => {
@@ -73,62 +71,6 @@ describe('화면을 옮길 때', () => {
     act(() => go('/settings'));
     act(() => go('/docs'));
     expect(seen).toEqual([['/docs', 'metadocs'], ['/sessions', 'browse'], ['/settings', 'settings'], ['/docs', 'metadocs']]);
-  });
-
-  it('칸 너비는 접기를 누른 화면에서만 움직이고, 옮기면 바로 제 폭이다', () => {
-    expect(layout()).not.toContain('panel-moves');
-    act(() => container.querySelector<HTMLButtonElement>('#btnPanelCollapse')!.click());
-    expect(layout()).toContain('left-panel-hidden');
-    expect(layout()).toContain('panel-moves');
-    act(() => go('/sessions'));
-    expect(layout()).toContain('left-panel-hidden');
-    expect(layout()).not.toContain('panel-moves');
-  });
-});
-
-describe('문서 건강과 세션을 번갈아 열 때', () => {
-  let go: NavigateFunction;
-  function Screens(): ReactElement {
-    const { pathname } = useLocation();
-    go = useNavigate();
-    return pathname === '/docs' ? <MetaDocsLayout /> : <SessionsLayout />;
-  }
-  /** 왼쪽 칸의 자리와 크기를 정하는 것 — 격자 클래스, 격자에 놓이는 칸의 순서, 폭 변수. */
-  const frame = (): string => {
-    const grid = container.querySelector('.main-layout')!;
-    const cells = [...grid.children].filter((e) => !e.classList.contains('sidebar-edge-toggle'));
-    const kind = (e: Element): string => (e.matches('.left-panel') ? '왼쪽' : e.matches('.right-panel, .meta-docs-root') ? '오른쪽' : e.tagName);
-    const shape = grid.className.replace(' main-layout--sessions', ''); // 폭 960 미만에서만 쓰는 표시
-    return `${shape} | ${cells.map(kind).join('+')} | ${document.documentElement.style.getPropertyValue('--left-panel-width')}`;
-  };
-  const roundTrips = (): string[] => {
-    act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Screens /></AppShell></MemoryRouter>));
-    const seen = new Set([frame()]);
-    for (let i = 0; i < 20; i += 1) {
-      act(() => go('/sessions'));
-      seen.add(frame());
-      act(() => go('/docs'));
-      seen.add(frame());
-    }
-    return [...seen];
-  };
-  afterEach(() => {
-    localStorage.clear();
-    document.documentElement.style.removeProperty('--left-panel-width');
-  });
-
-  it('20번 오가도 왼쪽 칸의 틀이 한 가지다', () => {
-    expect(roundTrips()).toEqual(['main-layout | 왼쪽+오른쪽 | ']);
-  });
-  it('끌어서 바꾼 폭도 두 화면이 같다', () => {
-    localStorage.setItem('spyglass:sessions-list-width', '300');
-    expect(roundTrips()).toEqual(['main-layout | 왼쪽+오른쪽 | 300px']);
-  });
-  it('왼쪽 칸 폭은 css 한 곳에서만 정한다', () => {
-    const dir = join(__dirname, '../../../assets/css');
-    const defs = readdirSync(dir).filter((f) => f.endsWith('.css'))
-      .flatMap((f) => (readFileSync(join(dir, f), 'utf8').match(/^\s*--left-panel-width\s*:/gm) ?? []).map(() => f));
-    expect(defs).toEqual(['design-tokens.css']);
   });
 });
 

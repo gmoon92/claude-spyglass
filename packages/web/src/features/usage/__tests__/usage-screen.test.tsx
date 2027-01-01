@@ -110,7 +110,7 @@ describe('단추', () => {
     await click('.pane-btn');
     expect([here, head()]).toEqual(['/usage/top', 'ui:usageView.top.head']);
     await click('.pane-btn');
-    expect(here).toBe('/sessions/s6?turn=t1');
+    expect(here).toBe('/sessions/s6/all/t1');
   });
   it('지난주 요약을 복사했다고 알린다', async () => {
     await open('/usage/week');
@@ -129,7 +129,7 @@ describe('단추', () => {
     await click('.pane-quiet', 'ui:usageView.requests.show-all');
     expect(lines()).toBe(2);
     await click('.pane-lines .pane-line');
-    expect(here).toBe('/sessions/s2?turn=t7');
+    expect(here).toBe('/sessions/s2/all/t7');
   });
 });
 

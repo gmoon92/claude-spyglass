@@ -4,7 +4,7 @@
  * 옆 메뉴 넷(지금 · 대화 · 문서 · 사용량)과 맨 아래 설정. 지금 화면은 주소로 정한다.
  * 호출 흐름: App.AppRoutes · AppShell → pageOf(주소) / pagePath(화면).
  */
-import { sessionPath, sessionTurnPath, SESSIONS_PATH } from '../browse-route';
+import { FIND_PATH, sessionPath, SESSIONS_PATH } from '../browse-route';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, USAGE_PATH, WEEKLY_PATH } from '../app-mode-route';
 
 /** 옆 메뉴의 차례. */
@@ -17,13 +17,13 @@ export const PAGE_NAME_KEYS: Record<Page, string> = {
 };
 
 /** 새 틀(components/pane)로 바꾼 화면. 나머지는 지금까지의 배치를 쓴다. 다 바뀌면 지운다. */
-export const PANE_PAGES: readonly Page[] = ['now'];
+export const PANE_PAGES: readonly Page[] = MENU_PAGES;
 
 const under = (path: string, base: string): boolean => path === base || path.startsWith(`${base}/`);
 
-/** 모르는 주소는 「지금」이다. 지난주 요약은 사용량 안에 든다. */
+/** 모르는 주소는 「지금」이다. 옛 주소는 바꿔 보내기 직전에 한 번 그려지므로 갈 화면으로 본다. */
 export function pageOf(pathname: string): Page {
-  if (under(pathname, SESSIONS_PATH)) return 'sessions';
+  if (under(pathname, SESSIONS_PATH) || pathname === FIND_PATH) return 'sessions';
   if (under(pathname, ROUTE_PATHS.metadocs) || under(pathname, LEGACY_METADOCS_PATH)) return 'docs';
   if (under(pathname, USAGE_PATH) || under(pathname, WEEKLY_PATH)) return 'usage';
   if (under(pathname, ROUTE_PATHS.settings)) return 'settings';
@@ -41,6 +41,5 @@ export function pagePath(page: Page, lastSession: string | null): string {
   }
 }
 
-/** 「지난 기록 읽기」가 가는 곳. 새 기록 화면(features/talk-history)이 나오면 그 주소로 바꾼다. */
-export const historyPath = (sessionId: string, turnId: string | null): string =>
-  turnId ? sessionTurnPath(sessionId, turnId) : sessionPath(sessionId);
+/** 「지난 기록 읽기」가 가는 곳. */
+export { historyPath } from '../../features/talk-history/paths';

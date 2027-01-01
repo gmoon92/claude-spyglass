@@ -48,10 +48,16 @@ describe('DesktopRouteSync', () => {
   });
 
   it('이미 그 앵커에 있으면 떼었다가 다시 붙인다', async () => {
-    mount('/usage#limits');
+    mount('/settings#hooks');
+    await press('/settings#hooks');
+    expect([...new Set(seen)]).toEqual(['/settings#hooks', '/settings']);
+    expect(seen.at(-1)).toBe('/settings#hooks');
+  });
+
+  it('메뉴 막대가 보내는 한도 주소는 사용량의 한도 줄로 바로 간다', async () => {
+    mount('/docs');
     await press('/usage#limits');
-    expect([...new Set(seen)]).toEqual(['/usage#limits', '/usage']);
-    expect(seen.at(-1)).toBe('/usage#limits');
+    expect([...new Set(seen)]).toEqual(['/docs', '/usage/limit']);
   });
 
   it('화면이 내려가면 등록을 거두고, 다리가 없는 브라우저에서는 아무 일도 없다', () => {

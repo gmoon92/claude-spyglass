@@ -57,7 +57,7 @@ describe('오늘', () => {
 describe('가장 비싼 부탁', () => {
   it('친 말과 그 자리로 가는 단추. 새 대화는 다시 읽은 몫이 절반 이상일 때만 권한다', () => {
     const d = one('top', { asks: [ask()] });
-    expect([d.why, d.say, d.button]).toEqual(['회의록 요약', '회의록을 모아 줘', { label: '지난 기록 읽기', path: '/sessions/s6?turn=t1' }]);
+    expect([d.why, d.say, d.button]).toEqual(['회의록 요약', '회의록을 모아 줘', { label: '지난 기록 읽기', path: '/sessions/s6/all/t1' }]);
     expect(d.todo).toContain('새 대화에서');
     expect(d.more!.lead).toBe('이 부탁이 쓴 양의 65%는 쌓인 대화를 다시 읽은 것입니다.');
     expect(one('top', { asks: [ask({ rereadShare: 0.49 })] }).todo).toBeUndefined();

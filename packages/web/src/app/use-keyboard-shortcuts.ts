@@ -71,8 +71,6 @@ export interface KeyboardShortcutOpts {
    * Esc·`/`·1-7 이 보이지 않는 검색어·필터를 바꾸지 않게 한다(홈에서 Esc 는 아무 일 없음). 기본 true.
    */
   feedSearch?: boolean;
-  /** 문서 건강 화면인가 — `/`·⌘F 만 그 화면의 검색 칸으로 간다. Esc·1-7 은 세션 화면의 것이라 걸지 않는다. */
-  docsSearch?: boolean;
   /** ⌘B — 옆 메뉴를 접고 편다. */
   onToggleSide?: () => void;
   /** ⌘K — 대화의 찾는 칸을 연다. */
@@ -86,7 +84,7 @@ export interface KeyboardShortcutOpts {
  *   `?` 도움말 토글 / `/`·⌘F 검색 포커스 / 1-7 필터 / ESC 우선순위 체인 / ⌘B 옆 메뉴 / ⌘K 찾기 /
  *   ↑↓·Enter·Space·⌫ 는 보이는 화면이 적어 둔 일(lib/screen-keys).
  */
-export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch = true, docsSearch = false, onToggleSide, onFind, onReturn }: KeyboardShortcutOpts): void {
+export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch = true, onToggleSide, onFind, onReturn }: KeyboardShortcutOpts): void {
   useEffect(() => {
     const doc = (globalThis as { document?: Document }).document;
     if (!doc) return;
@@ -94,7 +92,7 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
     function focusActiveSearch(): void {
       const s = useAppStore.getState();
       // 포커스 대상 검색박스가 존재하는 뷰에서만 신호를 보낸다(detail 미결선 슬롯 → no-op, 레거시 동치).
-      if (!docsSearch && !hasFocusableSearch(s.rightView, feedSearch)) return;
+      if (!hasFocusableSearch(s.rightView, feedSearch)) return;
       s.requestSearchFocus();
     }
 
@@ -206,5 +204,5 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
 
     doc.addEventListener('keydown', onKey);
     return () => doc.removeEventListener('keydown', onKey);
-  }, [helpOpen, onToggleHelp, onCloseHelp, feedSearch, docsSearch, onToggleSide, onFind, onReturn]);
+  }, [helpOpen, onToggleHelp, onCloseHelp, feedSearch, onToggleSide, onFind, onReturn]);
 }

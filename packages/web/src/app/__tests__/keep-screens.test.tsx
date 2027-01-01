@@ -9,7 +9,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { AppRoutes } from '../App';
 import { KEPT_SCREENS, KeepScreens } from '../KeepScreens';
-import { BrowseRouteSync } from '../BrowseRouteSync';
 import { ChatRoom } from '../../features/llm-input/ChatRoom';
 import { useSSEStore } from '../../stores/sse-store';
 import { useAppStore } from '../../stores/app-store';
@@ -214,7 +213,7 @@ describe('네 화면', () => {
   let answer: (url: string) => Promise<unknown> | unknown;
   beforeEach(async () => {
     asked = [];
-    answer = () => [];
+    answer = () => null;
     vi.stubGlobal('fetch', vi.fn(async (u: RequestInfo | URL) => {
       asked.push(String(u));
       const data = await answer(String(u));
@@ -223,11 +222,9 @@ describe('네 화면', () => {
     }));
   });
   const open = async (first: string): Promise<void> => {
-    await act(async () => { root.render(<MemoryRouter initialEntries={[first]}><Nav /><BrowseRouteSync /><AppRoutes /></MemoryRouter>); });
+    await act(async () => { root.render(<MemoryRouter initialEntries={[first]}><Nav /><AppRoutes /></MemoryRouter>); });
     await loaded();
   };
-  const main = (id: string): Element | null => container.querySelector(id);
-  const HOME = '[data-testid="home-main"]';
 
   it('오가도 다섯 화면의 DOM 이 그대로고 하나만 보인다', async () => {
     await open('/');
@@ -252,13 +249,13 @@ describe('네 화면', () => {
     asked = [];
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(asked.length).toBeGreaterThan(0);
-    await visit('/sessions');
+    await visit('/settings');
     asked = [];
     await act(async () => { window.dispatchEvent(new Event('focus')); });
-    expect(asked).toEqual([]);
+    expect(asked.filter((u) => !SETTINGS.test(u))).toEqual([]);
   });
 
-  for (const p of ['/usage', '/sessions', '/sessions/s1', '/docs', '/docs/11', '/docs/tools', '/settings']) {
+  for (const p of ['/usage', '/sessions', '/sessions/s1', '/docs', '/docs/never', '/docs/tools', '/settings']) {
     it(`${p} — 다시 보일 때 같은 것을 두 번 읽지 않고, 숨은 동안에는 새 기록이 와도 읽지 않는다`, async () => {
       const away = p === '/settings' ? '/docs' : '/settings';
       await open(p);
@@ -285,32 +282,13 @@ describe('네 화면', () => {
     expect(path).toBe('/docs/11');
   });
 
-  it('홈이 받던 「오늘」 목록이 늦게 와도 세션 화면의 목록을 덮지 않는다', async () => {
-    useAppStore.setState({ activeRange: { type: 'preset', value: 'today' } });
-    let late: (v: unknown) => void = () => {};
-    const today = { id: 'today-only', project_name: 'hub', started_at: 1, ended_at: null };
-    const every = { id: 'every', project_name: 'hub', started_at: 1, ended_at: null };
-    const list = /\/api\/sessions\?/;
-    answer = (url) => (!list.test(url) ? [] : url.includes('from=') ? new Promise((r) => { late = r; }) : [every]);
-    await open('/');
-    await visit('/sessions');
-    const ids = (): string[] => useSSEStore.getState().sessions.map((s) => s.id);
-    expect(ids()).toEqual(['every']);
-    await act(async () => { late([today]); });
-    expect(ids()).toEqual(['every']);
-  });
-
-  it('옛 주소는 새 주소로 한 번 옮기고, 세션을 오가면 주소의 세션이 열린다', async () => {
+  it('옛 주소는 새 주소로 한 번 옮긴다', async () => {
     await open('/meta-docs/11');
     expect(path).toBe('/docs/11');
     await visit('/sessions/s1');
     await visit('/docs');
-    await visit('/sessions/s2');
-    expect([path, useAppStore.getState().selectedSession]).toEqual(['/sessions/s2', 's2']);
     await visit(-1);
-    await visit(-1);
-    expect([path, useAppStore.getState().selectedSession]).toEqual(['/sessions/s1', 's1']);
-    expect(main(HOME)).toBeNull();
+    expect(path).toBe('/sessions/s1');
   });
 });
 

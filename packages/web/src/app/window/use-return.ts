@@ -10,7 +10,8 @@ import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, type Location } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { PaneLink } from '../../components/pane/PaneScreen';
-import { PAGE_NAME_KEYS, pageOf, type Page } from './pages';
+import { FIND_PATH } from '../browse-route';
+import { PAGE_NAME_KEYS, pageOf } from './pages';
 
 interface From { path: string; state: unknown }
 
@@ -37,13 +38,14 @@ export function useStay(): (path: string) => void {
 }
 
 /** 온 곳. 메뉴로 열었으면 null. */
-export function useReturn(): { page: Page; back: () => void } | null {
+export function useReturn(): { nameKey: string; back: () => void } | null {
   const navigate = useNavigate();
   const location = useLocation();
   return useMemo(() => {
     const from = fromOf(location);
+    const pathname = from?.path.split(/[?#]/)[0] ?? '';
     return from && {
-      page: pageOf(from.path.split(/[?#]/)[0]),
+      nameKey: pathname === FIND_PATH ? 'ui:window.find' : PAGE_NAME_KEYS[pageOf(pathname)],
       back: () => navigate(from.path, { replace: true, state: from.state }),
     };
   }, [navigate, location]);
@@ -53,5 +55,5 @@ export function useReturn(): { page: Page; back: () => void } | null {
 export function useBack(): PaneLink | undefined {
   const { t } = useTranslation();
   const from = useReturn();
-  return from ? { label: t(PAGE_NAME_KEYS[from.page]), run: from.back } : undefined;
+  return from ? { label: t(from.nameKey), run: from.back } : undefined;
 }

@@ -153,7 +153,7 @@ describe('화면', () => {
     expect(q('.pane-box')!.textContent).toBe('rm src/old-search.ts');
     expect(q('[data-page="now"]')!.textContent).toContain('1');
     await click('.pane-btn');
-    expect(here).toBe('/sessions/a?turn=t1');
+    expect(here).toBe('/sessions/a/all/t1');
     await press('Escape');
     expect(here).toBe('/');
   });

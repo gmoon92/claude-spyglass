@@ -25,7 +25,7 @@ beforeAll(async () => {
   // lazy 라우트 모듈(MetaDocs/Settings) 프리로드 — ESM 캐시 워밍. App.tsx 의 React.lazy 가 동일 모듈을
   //   import 하므로, 캐시가 데워지면 renderAt 의 flush 루프에서 즉시 resolve 된다(무거운 모듈 그래프의
   //   dynamic import 가 동기 setTimeout flush 만으로는 제때 안 끝나는 문제 회피).
-  await Promise.all([import('../MetaDocsLayout'), import('../SettingsLayout')]);
+  await import('../SettingsLayout');
 });
 
 /**
@@ -57,7 +57,7 @@ async function renderAt(path: string): Promise<string> {
 
 describe('AppRoutes — 화면 코드를 받는 동안', () => {
   // lazy 는 한 번 풀리면 다시 기다리지 않으므로 이 파일에서 가장 먼저 돈다.
-  it.each(['/docs', '/settings'])('"%s" 는 빈 화면 대신 자리 표시를 보인다', (path) => {
+  it.each(['/settings'])('"%s" 는 빈 화면 대신 자리 표시를 보인다', (path) => {
     const html = renderToStaticMarkup(
       <MemoryRouter initialEntries={[path]}>
         <AppRoutes />
@@ -75,34 +75,10 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
     expect(html).not.toContain('data-testid="home-main"');
   });
 
-  it('"/usage" → 쓴 양(세션 목록·최근 요청 표 없음)', async () => {
-    const html = await renderAt('/usage');
-    expect(html).toContain('data-testid="home-main"');
-    expect(html).toContain('data-home-primary');
-    expect(html).not.toContain('data-testid="browse-sidebar"');
-    expect(html).not.toContain('id="requestsBody"');
-    expect(html).not.toContain('data-testid="sessions-main"');
-    expect(html).not.toContain('data-testid="meta-docs-root"');
-    expect(html).not.toContain('data-testid="settings-layout"');
-  });
-
-  it('"/sessions" → 세션 레이아웃(목록 + 「모든 세션」 최근 요청 표), 홈 칸 없음', async () => {
-    const html = await renderAt('/sessions');
-    expect(html).toContain('data-testid="sessions-main"');
-    expect(html).toContain('data-testid="browse-sidebar"');
-    expect(html).toContain('id="requestsBody"');
-    expect(html).not.toContain('data-home-primary');
-    expect(html).not.toContain('data-testid="home-main"');
-  });
-
-  it('"/sessions/:id" → 세션 레이아웃(목록 + 상세) — 첫 렌더부터 주소로 상세, 홈 칸 없음', async () => {
-    const html = await renderAt('/sessions/abc');
-    expect(html).toContain('data-testid="sessions-main"');
-    expect(html).toContain('data-testid="browse-sidebar"');
-    expect(html).toMatch(/id="detailView" class="right-view card active"/);
-    expect(html).toContain('chart-mode-detail');
-    expect(html).not.toContain('data-home-primary');
-    expect(html).not.toContain('data-testid="meta-docs-root"');
+  it.each(['/sessions', '/sessions/abc', '/sessions/abc/all/t1', '/sessions/abc/raw', '/sessions/abc/full', '/find?q=a', '/usage', '/usage/limit', '/docs', '/docs/11', '/docs/tools'])('"%s" → 새 틀(목록 | 상세), 옛 화면 없음', async (path) => {
+    const html = await renderAt(path);
+    expect(html).toContain('class="pane');
+    expect(html).not.toMatch(/data-testid="(home-main|meta-docs-root|sessions-main|settings-layout)"/);
   });
 
   it('옛 "/meta-docs" 는 화면을 그리지 않고 /docs 로 바꿔 보낸다(Navigate — SSR 은 빈 마크업, 이동은 browse-route-sync.test)', async () => {
@@ -110,12 +86,6 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
     expect(html).not.toContain('data-testid="home-main"');
     expect(html).not.toContain('data-testid="sessions-main"');
     expect(html).not.toContain('data-testid="settings-layout"');
-  });
-
-  it('"/docs" → MetaDocsLayout 마운트(4.17 주소, 옛 /meta-docs 는 바꿔 보냄 — browse-route-sync.test)', async () => {
-    const html = await renderAt('/docs');
-    expect(html).toContain('data-testid="meta-docs-root"');
-    expect(html).not.toContain('data-testid="home-main"');
   });
 
   it('"/settings" → SettingsLayout 마운트', async () => {
@@ -131,18 +101,6 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
 });
 
 describe('레이아웃 마운트 계약 — 핵심 컨테이너 region', () => {
-  it('홈 레이아웃은 「모델별 사용량」 카드를 마운트한다 — 요청 추이 타임라인·도넛은 없다(4b-1 K4)', async () => {
-    const html = await renderAt('/usage');
-    expect(html).toContain('data-home-models');
-    expect(html).not.toContain('id="timelineChart"');
-    expect(html).toContain('data-testid="home-main"');
-  });
-
-  it('MetaDocsLayout 은 메타 카탈로그 region 을 마운트한다', async () => {
-    const html = await renderAt('/docs');
-    expect(html).toContain('class="meta-docs-catalog-area"');
-  });
-
   it('SettingsLayout 은 탭 없이 설정 한 장을 마운트한다', async () => {
     const html = await renderAt('/settings');
     expect(html).toContain('data-testid="settings-sheet"');

@@ -41,16 +41,9 @@ describe('AppShell — chrome 마운트', () => {
     expect(at('class="main-layout')).toBeGreaterThan(at('class="product-view"'));
   });
 
-  it('「지금」과 사용량에는 왼쪽 패널과 접기 단추가 없다 — 대화 화면은 두 칸·접기 단추', () => {
-    for (const [path, layout] of [['/', 'main-layout--panes'], ['/usage', 'main-layout--single']]) {
-      const html = renderShell(<div />, path);
-      expect(html).toContain(`class="main-layout ${layout}"`);
-      expect(html).not.toContain('id="btnPanelCollapse"');
-    }
-    for (const path of ['/sessions', '/sessions/abc']) {
-      const html = renderShell(<div />, path);
-      expect(html).toContain('class="main-layout main-layout--sessions"');
-      expect(html).toContain('id="btnPanelCollapse"');
+  it('새 틀의 화면은 한 칸을 통째로 쓴다', () => {
+    for (const path of ['/', '/usage', '/docs', '/sessions', '/sessions/abc/all', '/find?q=a']) {
+      expect(renderShell(<div />, path)).toContain('class="main-layout main-layout--panes"');
     }
   });
 

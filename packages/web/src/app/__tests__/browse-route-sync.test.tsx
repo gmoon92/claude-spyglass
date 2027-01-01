@@ -3,30 +3,29 @@
  *
  * 단정 — 주소가 출처, store(selectedSession·rightView)는 주소를 따라간다(기존 소비자는 그대로 store 를 읽는다):
  *   - /sessions/:id 로 들어오면(새로고침·메뉴 막대·링크) 그 세션 상세가 열린다.
- *   - 옛 /?session=<id> 는 /sessions/<id> 로 바꿔 보낸다(replace — 뒤로 가기에 옛 주소가 남지 않게).
  *   - 화면에서 세션을 고르면(store) 주소가 /sessions/<id> 가 되고, 상세를 닫으면(← · ESC) 세션 목록(/sessions)으로 간다
  *     (5.2 D1 — 홈·세션 화면을 나눈 뒤 「← 모든 세션」 과 Esc 는 같은 동작).
  *   - 뒤로 가기로 / 가 되면 상세가 닫힌다.
  *   - 다른 화면(/settings 등)에 있을 때 store 가 바뀌어도 주소를 건드리지 않는다.
- *   - 옛 /meta-docs 는 /docs 로 바꿔 보낸다.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation, useNavigate, Routes, Route } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { NavigateFunction } from 'react-router-dom';
 import { BrowseRouteSync } from '../BrowseRouteSync';
-import { LegacyMetaDocsRedirect } from '../App';
 import { useAppStore } from '../../stores/app-store';
 
 let container: HTMLDivElement;
 let root: Root;
 let where = '';
+let state: unknown;
 let go: NavigateFunction = () => {};
 
 function Probe(): null {
   const loc = useLocation();
   where = `${loc.pathname}${loc.search}${loc.hash}`;
+  state = loc.state;
   go = useNavigate();
   return null;
 }
@@ -36,10 +35,6 @@ function mount(entries: string[], index?: number): void {
     root.render(
       <MemoryRouter key={entries.join('|')} initialEntries={entries} initialIndex={index}>
         <BrowseRouteSync />
-        <Routes>
-          <Route path="/meta-docs/*" element={<LegacyMetaDocsRedirect />} />
-          <Route path="*" element={null} />
-        </Routes>
         <Probe />
       </MemoryRouter>,
     );
@@ -65,11 +60,6 @@ describe('BrowseRouteSync — 주소 → 상세', () => {
     expect(where).toBe('/sessions/abc');
   });
 
-  it('옛 /?session=<id> 는 /sessions/<id> 로 바꿔 보내고 상세를 연다', () => {
-    mount(['/?session=abc']);
-    expect(where).toBe('/sessions/abc');
-    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'abc', rightView: 'detail' });
-  });
 
   it('뒤로 가기로 / 가 되면 상세가 닫힌다', () => {
     mount(['/', '/sessions/abc'], 1);
@@ -109,15 +99,6 @@ describe('BrowseRouteSync — 화면에서 고르기·닫기 → 주소', () => 
     mount(['/settings']);
     act(() => useAppStore.setState({ selectedSession: 's1', rightView: 'detail' }));
     expect(where).toBe('/settings');
-  });
-});
-
-describe('옛 /meta-docs → /docs', () => {
-  it('하위 경로·쿼리·해시를 지키며 바꿔 보낸다', () => {
-    mount(['/meta-docs']);
-    expect(where).toBe('/docs');
-    mount(['/meta-docs/tools?x=1#y']);
-    expect(where).toBe('/docs/tools?x=1#y');
   });
 });
 

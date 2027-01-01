@@ -7,8 +7,7 @@
 //   App        — 최상위. BrowserRouter + 최상위 SSE 바인딩(useSSE) + AppModeSync + AppRoutes.
 //   AppRoutes  — Routes 정의(테스트 진입점: MemoryRouter 로 감싸 경로별 레이아웃 마운트 검증).
 //   AppModeSync— URL → app-store.appMode 단방향 동기(applyAppMode 의 선언적 대체, app-mode-route SSoT).
-//   BrowseRouteSync — 세션 상세 주소(/sessions/:id)·홈 앵커 ↔ 탐색 화면 상태(ADR-417 ADR-001).
-//   NowScreen('/')·HomeLayout('/usage')·SessionsLayout('/sessions'·'/sessions/:id') — 5.2 4a-1 에서 BrowseLayout 을 둘로 갈랐다.
+//   NowScreen('/')·UsageScreen('/usage')·DocsScreen('/docs')·TalksScreen('/sessions'·'/find')
 //
 // init 순서(tasks.json verify §2: store hydrate → 라우터 마운트 → SSE 연결):
 //   1) store hydrate: app-store persist 미들웨어가 모듈 로드 시 자동 복원(activeRange). 별도 호출 불요.
@@ -24,28 +23,25 @@ import { useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import {
   BrowserRouter, MemoryRouter, Navigate,
-  useLocation, type Location,
+  createPath, useLocation, type Location,
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
 import { useRetention } from '../lib/retention';
-import { LEGACY_METADOCS_PATH, ROUTE_PATHS, WEEKLY_PATH, pathToAppMode } from './app-mode-route';
+import { pathToAppMode } from './app-mode-route';
 import { pageOf, type Page } from './window/pages';
+import { currentRoute } from './browse-route';
 import { NowScreen } from '../features/now/NowScreen';
-import { BrowseRouteSync } from './BrowseRouteSync';
+import { DocsScreen } from '../features/docs/DocsScreen';
+import { TalksScreen } from '../features/talks/TalksScreen';
+import { UsageScreen } from '../features/usage/UsageScreen';
 import { DesktopRouteSync } from './DesktopRouteSync';
-import { HomeLayout } from './HomeLayout';
-import { SessionsLayout } from './SessionsLayout';
 import { AppShell } from './AppShell';
 import { KeepScreens } from './KeepScreens';
 import { RouteFrame } from './RouteFrame';
 import { preloadable } from './preloadable';
 
-// Chunk-6 지연 로딩(감사 §1) — MetaDocs/Settings 는 SSE 무관·사용자 탐색 시에만 진입하므로
-//   메인 번들에서 분리해 별도 청크로 lazy fetch 한다(browse 초기 로드 경량화). named export →
-//   default 로 래핑(React.lazy 계약). 홈·세션 레이아웃은 기본/폴백 경로라 동기 유지(분리 이득 낮음).
-const MetaDocsLayout = preloadable(() => import('./MetaDocsLayout').then((m) => m.MetaDocsLayout));
+// 새 틀의 화면은 작아 함께 싣는다. 설정은 커서 따로 받는다.
 const SettingsLayout = preloadable(() => import('./SettingsLayout').then((m) => m.SettingsLayout));
-const WeeklyView = preloadable(() => import('../features/weekly/WeeklyView').then((m) => m.WeeklyView));
 
 /** 첫 화면 요청이 먼저 나가게 잠시 뒤에 받는다. */
 const LAYOUT_PRELOAD_DELAY_MS = 1_000;
@@ -57,9 +53,7 @@ const LAYOUT_PRELOAD_DELAY_MS = 1_000;
 export function LayoutPreload(): null {
   useEffect(() => {
     const timer = setTimeout(() => {
-      MetaDocsLayout.preload().catch(() => undefined);
       SettingsLayout.preload().catch(() => undefined);
-      WeeklyView.preload().catch(() => undefined);
     }, LAYOUT_PRELOAD_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
@@ -105,48 +99,42 @@ export function RetentionRangeSync(): null {
   return null;
 }
 
-/**
- * 옛 /meta-docs(4.16 까지의 메타 문서 주소) → /docs 로 바꿔 보낸다(replace). 하위 경로·쿼리·해시는 그대로 —
- *   즐겨찾기·옛 링크가 한 번에 새 주소로 간다(ADR-417 ADR-001 결정 1).
- */
-export function LegacyMetaDocsRedirect(): ReactElement {
-  const { pathname, search, hash } = useLocation();
-  const rest = pathname.slice(LEGACY_METADOCS_PATH.length);
-  return <Navigate replace to={{ pathname: `${ROUTE_PATHS.metadocs}${rest}`, search, hash }} />;
+/** 옛 주소면 지금 주소로 바꿔 보낸다. 뒤로 가기에 옛 주소가 남지 않고, 돌아갈 곳(state.from)은 지킨다. */
+export function OldAddressRedirect(): ReactElement | null {
+  const location = useLocation();
+  const here = createPath(location);
+  const to = currentRoute(here);
+  return to === here ? null : <Navigate replace to={to} state={location.state} />;
 }
 
-type Screen = Page | 'weekly';
-
-const SCREENS: ReadonlyArray<readonly [Screen, ReactElement]> = [
+const SCREENS: ReadonlyArray<readonly [Page, ReactElement]> = [
   ['now', <NowScreen />],
-  ['usage', <HomeLayout />],
-  ['sessions', <SessionsLayout />],
-  ['docs', <MetaDocsLayout />],
+  ['usage', <UsageScreen />],
+  ['sessions', <TalksScreen />],
+  ['docs', <DocsScreen />],
   ['settings', <SettingsLayout />],
-  ['weekly', <WeeklyView />],
 ];
 
 /**
  * 주소 → 화면(테스트 진입점). 라우터 컨텍스트(Browser/Memory)는 호출처가 제공한다.
  *   '/'·그 외       → NowScreen(모르는 주소도)
- *   '/usage'       → HomeLayout(쓴 양. 새 화면이 나올 때까지)
- *   '/sessions'·'/sessions/:id' → SessionsLayout(세션을 열고 닫아도 다시 마운트되지 않는다)
- *   '/docs/*'      → MetaDocsLayout(4.17 문서 건강 주소, '/docs/tools' 는 [도구] 탭 자리)
- *   '/meta-docs/*' → '/docs' 로 바꿔 보냄. 남겨 두는 화면이 아니다 — 다시 보일 때 또 옮겨 간다.
+ *   '/usage'·'/usage/<줄>' → UsageScreen
+ *   '/sessions'·'/sessions/:id'·그 아래·'/find' → TalksScreen(따로 두면 글을 치는 사이 찾는 칸을 잃는다)
+ *   '/docs/*'      → DocsScreen(문서 번호, 묶음, 묶음의 줄)
  *   '/settings'    → SettingsLayout
- *   '/weekly'      → WeeklyView(지난주 요약. 메뉴는 사용량)
+ *   옛 주소        → 바꿔 보낸다(browse-route currentRoute)
  * 화면은 저마다 주소를 읽어 상세를 정한다. 떠난 화면은 떼지 않고 숨겨 둔다(KeepScreens).
  */
 export function AppRoutes(): ReactElement {
   const location = useLocation();
-  const legacy = `${location.pathname}/`.startsWith(`${LEGACY_METADOCS_PATH}/`);
-  const page: Screen = location.pathname === WEEKLY_PATH ? 'weekly' : pageOf(location.pathname);
+  const here = createPath(location);
+  const page = pageOf(location.pathname);
   // 옮겨 가는 동안에는 보던 화면을 그대로 둔다.
-  const last = useRef<{ page: Screen; location: Location } | null>(null);
-  if (!legacy) last.current = { page, location };
+  const last = useRef<{ page: Page; location: Location } | null>(null);
+  if (currentRoute(here) === here) last.current = { page, location };
   return (
     <>
-      {legacy && <LegacyMetaDocsRedirect />}
+      <OldAddressRedirect />
       {last.current && <KeepScreens screens={SCREENS} current={last.current.page} location={last.current.location} fallback={<RouteFrame />} />}
     </>
   );
@@ -165,7 +153,6 @@ export function App(): ReactElement {
     <BrowserRouter>
       <AppModeSync />
       <RetentionRangeSync />
-      <BrowseRouteSync />
       <DesktopRouteSync />
       <LayoutPreload />
       <AppShell>

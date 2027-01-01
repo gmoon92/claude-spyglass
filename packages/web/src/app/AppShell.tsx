@@ -30,7 +30,8 @@ import { PANE_PAGES, pageOf, pagePath, type Page } from './window/pages';
 import { SideMenu } from './window/SideMenu';
 import { sideNote, type SideNote } from './window/side-note';
 import { useReturn } from './window/use-return';
-import { SESSIONS_PATH } from './browse-route';
+import { SESSIONS_PATH, sessionIdFromPath } from './browse-route';
+import { historyPlace } from '../features/talk-history/paths';
 import { useBeforePaint } from '../hooks/use-before-paint';
 import { useTopStatus } from '../features/topbar/TopStatus';
 import { useNowFeed } from '../features/now/use-now-feed';
@@ -41,7 +42,6 @@ import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
 import { UpdateDialog } from '../features/update/UpdateDialog';
 import { UpdateBands } from '../features/update/UpdateBands';
-import { WeeklyBand } from '../features/weekly/WeeklyBand';
 import { useVersionStore } from '../stores/version-store';
 import { useHelpStore } from '../stores/help-store';
 import { copyToClipboard } from '../lib/clipboard';
@@ -76,9 +76,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 지금 화면 — 주소가 출처(ADR-417 ADR-001). 누르면 그 화면 주소로 바로 간다(store→URL 고정 navigate 없음).
   const page = pageOf(location.pathname);
   // 「대화」는 마지막으로 연 대화로(없으면 목록 /sessions).
-  const selectedSession = useAppStore((s) => s.selectedSession);
+  const openTalk = historyPlace(location.pathname)?.sessionId ?? sessionIdFromPath(location.pathname);
   const [lastSession, setLastSession] = useState<string | null>(null);
-  useEffect(() => { if (selectedSession) setLastSession(selectedSession); }, [selectedSession]);
+  useEffect(() => { if (openTalk) setLastSession(openTalk); }, [openTalk]);
   const onSelect = useCallback((to: Page) => navigate(pagePath(to, lastSession)), [navigate, lastSession]);
 
   // body[data-app-mode] 동기화 — 레거시 main.js#applyAppMode(:73-123) 의 선언적 대체.
@@ -131,24 +131,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const [sideHidden, setSideHidden] = useState(false);
   const onToggleSide = useCallback(() => setSideHidden((v) => !v), []);
 
-  // 좌측 패널 접기(#btnPanelCollapse) — 원본 main.js#toggleLeftPanel(:911).
-  //   .main-layout 에 left-panel-hidden 클래스를 토글(원본 클래스 1:1).
-  const [leftPanelHidden, setLeftPanelHidden] = useState(false);
-  // 칸 너비는 접기를 누른 그 화면에서만 움직인다 — 늘 걸어 두면 설정에서 나올 때 왼쪽 칸이 0 에서 벌어지는 것이 보인다.
-  const [toggledAt, setToggledAt] = useState<string | null>(null);
-  const toggleLeftPanel = useCallback(() => {
-    setLeftPanelHidden((v) => !v);
-    setToggledAt(location.key);
-  }, [location.key]);
-  const panelMoves = toggledAt === location.key ? ' panel-moves' : '';
-  // 「지금」과 사용량에는 왼쪽 패널이 없다 — .main-layout 을 한 칸으로 쓰고, 접기 단추를 그리지 않는다.
-  //   설정 화면은 body[data-app-mode] CSS 로 같은 일을 하지만, 그 속성은 마운트 뒤 붙어 새로고침 때 칸이 밀린다(5.0.1 ST7) —
-  //   여기는 렌더에서 바로 클래스를 붙인다.
-  const panes = PANE_PAGES.includes(page);
-  const single = panes || page === 'usage';
-  // 세션 화면만의 배치(left-panel.css) — 숨겨 둔 세션 목록이 다른 화면의 배치를 바꾸지 않게 클래스로 고른다.
-  const screenClass = panes ? ' main-layout--panes' : page === 'usage' ? ' main-layout--single' : page === 'sessions' ? ' main-layout--sessions' : '';
-
   // shallow dismiss 로컬 상태 — 초기값은 localStorage 영속분 반영(원본 applyShallowWarning dismiss 판정).
   const [shallowDismissed, setShallowDismissed] = useState<boolean>(() => readShallowDismissed());
 
@@ -159,9 +141,11 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 찾는 칸은 대화 목록 위에 있다. 그 화면이 그려진 뒤에 신호를 보낸다 — SearchBox 는 숨은 동안의 신호를 버린다.
   const finding = useRef(false);
   const onFind = useCallback(() => {
+    // 대화 화면에서는 보던 대화를 그대로 두고 칸으로만 간다.
+    if (page === 'sessions') { useAppStore.getState().requestSearchFocus(); return; }
     finding.current = true;
-    navigate(SESSIONS_PATH, { replace: location.pathname === SESSIONS_PATH });
-  }, [navigate, location.pathname]);
+    navigate(SESSIONS_PATH);
+  }, [navigate, page]);
   useEffect(() => {
     if (!finding.current) return undefined;
     finding.current = false;
@@ -175,7 +159,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
     return cameFrom !== null;
   }, [cameFrom]);
   // 「모든 세션」 표(검색·종류 필터)는 세션 화면에만 있다 — 홈에서 Esc·/·1-7 은 아무 일도 하지 않는다.
-  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: page === 'sessions', docsSearch: page === 'docs', onToggleSide, onFind, onReturn });
+  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: page === 'sessions', onToggleSide, onFind, onReturn });
 
   const onRetry = useCallback(() => {
     // 원본 retryBtn → 재연결. SSE 컨트롤러는 자체 5초 backoff 재연결하므로, 즉시 재시도는 reload 동치.
@@ -207,8 +191,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   return (
     <>
-      {/* 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다. 「지금」은 제 칸(목록 | 상세)을 그리고,
-          다른 화면은 기존 레이아웃 그리드(.main-layout — 왼쪽 패널 + 내용)에 들어간다. */}
+      {/* 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다. 새 틀의 화면은 제 칸(목록 | 상세)을 그리고,
+          설정은 기존 레이아웃 그리드(.main-layout)에 들어간다. */}
       <div className={`app-shell win${sideHidden || noSide ? ' win--side-hidden' : ''}`} data-testid="app-shell">
       <SideMenu page={page} todo={now.todo} note={note} hidden={sideHidden || noSide} onSelect={onSelect} onNote={onNote} />
       <section className="product-view">
@@ -218,22 +202,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
         doneUrl={updateFlow.doneUrl}
         onCloseDone={updateFlow.onCloseDone}
       />
-      {page === 'usage' ? <WeeklyBand wait={!connected || updateFlow.restarting || !!updateFlow.done} /> : null}
 
-      <div className={`main-layout${screenClass}${!single && leftPanelHidden ? ' left-panel-hidden' : ''}${panelMoves}`}>
-        {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — 왼쪽 패널이 있는 화면에만. */}
-        {single ? null : <button
-          className="sidebar-edge-toggle"
-          id="btnPanelCollapse"
-          type="button"
-          data-tip={t('ui:html.sidebar-toggle.title')}
-          aria-label={t('ui:html.sidebar-toggle.aria')}
-          onClick={toggleLeftPanel}
-        >
-          <svg className="ds-chevron" data-dir={leftPanelHidden ? 'right' : 'left'} aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M7.5 2L3.5 6L7.5 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>}
+      <div className={PANE_PAGES.includes(page) ? 'main-layout main-layout--panes' : 'main-layout'}>
         {/* 콘텐츠 슬롯 — AppRoutes(좌/우 패널 레이아웃). */}
         {children}
       </div>

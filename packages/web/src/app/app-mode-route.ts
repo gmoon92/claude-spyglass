@@ -16,7 +16,7 @@ import type { AppMode } from '../stores/app-store';
  * 모드별 라우트 경로 상수 — 라우터 <Route path> 와 useNavigate 가 공유하는 SSoT.
  *   browse   → '/'           (기본. 좌측 패널 + 우측 default/detail)
  *   metadocs → '/docs'  (메타 문서 카탈로그/flow/tool-stats — 4.17 문서 건강 주소, ADR-417 ADR-001.
- *                        옛 '/meta-docs' 는 App.tsx LegacyMetaDocsRedirect 가 바꿔 보낸다)
+ *                        옛 '/meta-docs' 는 browse-route currentRoute 가 바꾼다)
  *   settings → '/settings'   (진단/Hook/Graph/SQLite/Proxy 6 패널)
  */
 export const ROUTE_PATHS = {
@@ -27,8 +27,10 @@ export const ROUTE_PATHS = {
 
 /** 사용량 화면 주소. */
 export const USAGE_PATH = '/usage';
+export const USAGE_LIMIT_PATH = `${USAGE_PATH}/limit`;
+export const USAGE_WEEK_PATH = `${USAGE_PATH}/week`;
 
-/** 주간 요약 주소 — 사용량에서 연다. */
+/** 5.7 까지의 주간 요약 주소. 지금은 사용량의 「지난주」다. */
 export const WEEKLY_PATH = '/weekly';
 
 /** 4.16 까지의 메타 문서 주소 — 즐겨찾기·옛 링크를 /docs 로 바꿔 보낸다. */
@@ -59,7 +61,7 @@ export function pathToAppMode(path: string): AppMode {
   if (path === ROUTE_PATHS.metadocs || path.startsWith(`${ROUTE_PATHS.metadocs}/`)) {
     return 'metadocs';
   }
-  // 옛 주소 — 바꿔 보내기(LegacyMetaDocsRedirect) 직전 한 렌더 동안 모드가 browse 로 깜빡이지 않게.
+  // 옛 주소 — 바꿔 보내기(OldAddressRedirect) 직전 한 렌더 동안 모드가 browse 로 깜빡이지 않게.
   if (path === LEGACY_METADOCS_PATH || path.startsWith(`${LEGACY_METADOCS_PATH}/`)) {
     return 'metadocs';
   }

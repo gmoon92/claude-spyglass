@@ -9,7 +9,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { AppShell } from '../../AppShell';
 import { AppRoutes } from '../../App';
-import { BrowseRouteSync } from '../../BrowseRouteSync';
 import { useAppStore } from '../../../stores/app-store';
 import { useVersionStore } from '../../../stores/version-store';
 import { LANGS, msg } from '../../../test-support/locales';
@@ -51,11 +50,13 @@ describe('창', () => {
   let root: Root;
   let go: NavigateFunction;
   let here = '';
+  let state: unknown;
   const source: { onopen?: () => void; onerror?: () => void } = {};
 
   function Spy(): null {
     const l = useLocation();
     here = l.pathname + l.search + l.hash;
+    state = l.state;
     go = useNavigate();
     return null;
   }
@@ -63,7 +64,7 @@ describe('창', () => {
   const key = (init: KeyboardEventInit, at: EventTarget = document): Promise<void> =>
     act(async () => { at.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })); await new Promise((r) => setTimeout(r, 5)); });
   const open = (path: string, body: ReactElement = <AppRoutes />): Promise<void> =>
-    act(async () => { root.render(<MemoryRouter initialEntries={[path]}><Spy /><BrowseRouteSync /><AppShell>{body}</AppShell></MemoryRouter>); });
+    act(async () => { root.render(<MemoryRouter initialEntries={[path]}><Spy /><AppShell>{body}</AppShell></MemoryRouter>); });
 
   beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
   beforeEach(() => {
@@ -124,25 +125,32 @@ describe('창', () => {
     }
   });
 
-  it('⌘K 는 어느 화면에서나 대화의 찾는 칸으로 간다', async () => {
+  it('⌘K 는 어느 화면에서나 대화의 찾는 칸으로 간다. 대화를 보던 중이면 그 대화를 그대로 둔다', async () => {
     await open('/');
-    for (const path of ['/', '/sessions/s1', '/usage']) {
+    for (const [path, to] of [['/', '/sessions'], ['/sessions/s1/all', '/sessions/s1/all'], ['/usage', '/sessions'], ['/settings', '/sessions']]) {
       await act(async () => go(path));
       (document.activeElement as HTMLElement | null)?.blur();
       await key({ key: 'k', metaKey: true });
-      expect(here, path).toBe('/sessions');
-      await vi.waitFor(() => expect(document.activeElement === q('#feedSearchContainer .feed-search-input'), path).toBe(true));
+      expect(here, path).toBe(to);
+      await vi.waitFor(() => expect(document.activeElement === q('[data-pane-search]') || q('[data-pane-search]')!.contains(document.activeElement), path).toBe(true));
     }
   });
 
-  it('다른 화면에서 넘어온 대화에서 Esc 는 온 곳으로 돌아간다. 메뉴로 연 대화는 목록으로 간다', async () => {
+  it('「대화」는 마지막으로 연 대화로 돌아간다. 「자세히」에서 떠났어도 같다', async () => {
+    await open('/sessions/a%2Fb/all/t1');
+    act(() => q('[data-page="usage"]')!.click());
+    await act(async () => q('[data-page="sessions"]')!.click());
+    expect(here).toBe('/sessions/a%2Fb');
+  });
+
+  it('다른 화면에서 넘어온 대화에서 Esc 는 온 곳으로 돌아간다. 메뉴로 연 대화는 그대로다', async () => {
     await open('/');
     await act(async () => go('/sessions/s1', { state: { from: { path: '/usage', state: null } } }));
     await key({ key: 'Escape' });
     expect(here).toBe('/usage');
     await act(async () => go('/sessions/s1'));
     await key({ key: 'Escape' });
-    expect(here).toBe('/sessions');
+    expect(here).toBe('/sessions/s1');
   });
 
   it('한글을 치는 중의 키는 받지 않는다', async () => {
@@ -153,9 +161,26 @@ describe('창', () => {
     expect(here).toBe('/sessions/s1');
   });
 
-  it('옛 한도 주소는 사용량의 한도 칸으로 간다', async () => {
-    await open('/#limits');
-    expect(here).toBe('/usage#limits');
+  it.each([['/#limits', '/usage/limit'], ['/usage#limits', '/usage/limit'], ['/weekly', '/usage/week'], ['/meta-docs/tools', '/docs/tools'], ['/?session=s1', '/sessions/s1'], ['/sessions/s1?turn=t1', '/sessions/s1/all/t1']])('옛 주소 %s 는 %s 로 간다', async (old, now) => {
+    await open(old);
+    expect(here).toBe(now);
+    expect(q('.pane')).not.toBeNull();
+  });
+
+  it('옛 주소를 바꿔 보낼 때 온 곳을 지킨다', async () => {
+    await open('/usage/full');
+    const from = { from: { path: '/usage/full', state: null } };
+    await act(async () => go('/sessions/s1?turn=t1', { state: from }));
+    expect(here).toBe('/sessions/s1/all/t1');
+    expect(state).toEqual(from);
+    await key({ key: 'Escape' });
+    expect(here).toBe('/usage/full');
+  });
+
+  it('찾은 것에서 넘어온 화면의 돌아가기 이름은 「찾기」다', async () => {
+    await open('/');
+    await act(async () => go('/docs', { state: { from: { path: '/find?q=a', state: null } } }));
+    expect(q('.pane-back')!.textContent).toBe('ui:window.find');
   });
 
   it('알림·가리기·도움말은 설정 안에 있고, 도움말 단추가 창을 연다', async () => {

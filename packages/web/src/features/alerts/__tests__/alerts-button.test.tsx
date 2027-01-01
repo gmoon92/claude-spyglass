@@ -64,7 +64,7 @@ describe('AlertsButton', () => {
     await press(row('limit').querySelector('.alert-go'));
     await open();
     await press(row('context').querySelector('.alert-go'));
-    expect(gone).toEqual(['/sessions/s1', '/usage#limits', '/sessions']);
+    expect(gone).toEqual(['/sessions/s1', '/usage/limit', '/sessions']);
   });
 
   it('가리기가 켜지면 프로젝트 이름을 보이지 않는다', async () => {
@@ -105,7 +105,7 @@ describe('AlertsButton', () => {
 });
 
 describe('앱 틀 안의 알림', () => {
-  it('한도 줄은 한도 창을 닫은 뒤 다시 눌러도 연다', async () => {
+  it('한도 줄은 몇 번을 눌러도 사용량의 「한도」를 연다', async () => {
     const limits = { state: 'ok', observed_at: AT, five_hour: { used_percentage: 91, resets_at: AT + 3_600_000, status: 'allowed_warning' }, seven_day: null };
     vi.stubGlobal('EventSource', class { addEventListener(): void {} removeEventListener(): void {} close(): void {} });
     vi.stubGlobal('fetch', async (path: string) => {
@@ -116,11 +116,9 @@ describe('앱 틀 안의 알림', () => {
     for (let i = 0; i < 2; i += 1) {
       await press(host.querySelector('[data-page="settings"]'));
       await vi.waitFor(() => expect(host.querySelector('[data-alerts-toggle]')).not.toBeNull());
-      expect(host.querySelector('.quota-fly')).toBeNull();
       await open();
       await press(row('limit').querySelector('.alert-go'));
-      await vi.waitFor(() => expect(host.querySelector('.quota-fly')).not.toBeNull());
-      act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+      await vi.waitFor(() => expect(host.querySelector('.pane-row[aria-current]')?.textContent).toContain('usageView.limit'));
     }
   });
 });

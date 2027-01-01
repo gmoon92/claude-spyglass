@@ -2,8 +2,8 @@
  * features/alerts/alert-text.ts — 알림 한 건의 제목·설명·갈 곳(순수). 무엇을 알릴지와 묶음은 서버(server alerts/)가 정한다.
  * 데스크톱 앱의 시스템 알림도 같은 말을 쓴다(desktop alert-notifier.js·desktop-text.js).
  */
-import { USAGE_PATH } from '../../app/app-mode-route';
-import { homeAnchorPath, sessionPath } from '../../app/browse-route';
+import { USAGE_LIMIT_PATH, USAGE_PATH } from '../../app/app-mode-route';
+import { sessionPath } from '../../app/browse-route';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
 import { resetLabel } from '../topbar/quota-view';
 
@@ -45,7 +45,7 @@ export function alertText(a: AlertItem, ctx: { t: T; locale: string; privacy: Pr
     case 'limit': {
       // 지난 알림의 시각이라, 알린 때를 기준으로 「내일」·요일을 붙인다.
       const reset = t('ui:quota.reset-tip', { at: resetLabel(a.resets_at!, a.at, locale, t) });
-      const path = homeAnchorPath('limits');
+      const path = USAGE_LIMIT_PATH;
       const five = a.window === 'five_hour';
       return a.status === 'rejected'
         ? { title: t(five ? 'ui:alerts.limit-five-rejected' : 'ui:alerts.limit-week-rejected'), detail: reset, path }
