@@ -102,6 +102,8 @@ export interface StatusPayload {
   overall: StatusLevel;
   /** 서버 판정 시각(unix ms). */
   checkedAt: number;
+  /** 서버가 기록을 읽지 못했다 — 마지막 시각이 없어도 「기록 없음」이 아니다. */
+  recordsUnread?: boolean;
   /**
    * 오늘(서버 로컬 자정 이후) 요약 — 대시보드 한 줄 '오늘 세션 N개'(메인 결정 2026-12-09).
    * 이 필드가 없는 옛 서버면 null — 화면은 그 칸을 숨긴다.
@@ -176,6 +178,7 @@ export function parseStatus(raw: unknown): StatusPayload | null {
   return {
     overall: r.overall as StatusLevel,
     checkedAt: typeof r.checkedAt === 'number' ? r.checkedAt : 0,
+    recordsUnread: (r as { recordsUnread?: unknown }).recordsUnread === true,
     today: today && typeof today.sessions === 'number' ? { sessions: today.sessions } : null,
     gap:
       gap && typeof gap.from === 'number' && typeof gap.to === 'number' && gap.to >= gap.from
@@ -197,13 +200,13 @@ export function findStatusItem<Id extends StatusItemId>(
 
 /**
  * 서버가 받은 기록이 아직 하나도 없나(시작하기 상태) — 훅 마지막 수신·프록시 마지막 요청이 둘 다 없다.
- * 두 항목이 없는 옛 서버거나 상태를 못 읽었으면 판정 근거가 없어 false(지금처럼 동작).
+ * 두 항목이 없는 옛 서버거나, 상태나 기록을 못 읽었으면 판정 근거가 없어 false.
  * 쓰는 곳: 시작하기 보일 조건(features/getting-started), 업데이트 자동 창 보류(features/update use-update-flow).
  */
 export function hasNoRecordsYet(payload: StatusPayload | null | undefined): boolean {
   const hooks = findStatusItem(payload, 'hooks');
   const proxy = findStatusItem(payload, 'proxy');
-  if (!hooks || !proxy) return false;
+  if (!hooks || !proxy || payload?.recordsUnread) return false;
   return hooks.detail.lastEventAt == null && proxy.detail.lastRequestAt == null;
 }
 

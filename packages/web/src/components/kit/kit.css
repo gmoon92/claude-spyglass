@@ -1,0 +1,35 @@
+/* kit.css — 세 장면이 함께 쓰는 조각: 단추, 카드, 입력칸, 글자. 시안 design/base.css 의 것 그대로다.
+   값은 themes/base.css 와 테마의 것만 쓴다. data-theme 을 단 요소 안에서만 산다. 옛 화면의 .btn, .card 와 겹치지 않게 kit- 를 붙인다. */
+.kit { color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; word-break: keep-all; overflow-wrap: anywhere; }
+.kit:is(:lang(ja), :lang(zh)) { word-break: normal; line-break: strict; }
+.kit:lang(ja) { word-break: auto-phrase; }
+.kit :is(h1, h2, h3, p, pre, dl, dd) { margin: 0; }
+.kit h1 { font-size: var(--text-title); line-height: 1.3; font-weight: var(--w-big); letter-spacing: -.03em; }
+.kit h1.kit-big { font-size: var(--text-big); line-height: 1.1; letter-spacing: -.045em; }
+.kit h2 { font-size: var(--text-head); line-height: 1.35; font-weight: var(--w-mid); letter-spacing: -.02em; }
+.kit button { border: 0; padding: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: default; }
+.kit input { min-width: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+.kit :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.kit-sub { color: var(--sub); }
+.kit-small { font-size: var(--text-small); }
+.kit-num { font-variant-numeric: tabular-nums; }
+
+/* 단추: 높이 하나, 넷 */
+.kit .kit-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); flex: none; height: var(--ctl-h); box-sizing: border-box; padding: 0 var(--space-4); border-radius: var(--radius-ctl); font-weight: var(--w-mid); white-space: nowrap; transition: background var(--quick), opacity var(--quick), transform var(--quick) var(--ease); }
+.kit .kit-btn.main { background: var(--brand); color: var(--brand-ink); }
+.kit .kit-btn.plain { background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); }
+.kit .kit-btn.text { padding: 0 var(--space-3); color: var(--sub); }
+.kit .kit-btn:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.kit .kit-btn.text:hover { color: var(--ink); }
+.kit .kit-btn:active { transform: scale(.97); background-image: linear-gradient(var(--press), var(--press)); }
+.kit .kit-btn:disabled { opacity: .38; background-image: none; transform: none; }
+
+.kit-card { border-radius: var(--radius-card); background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); }
+.kit-field { display: flex; align-items: center; gap: var(--space-2); height: var(--ctl-h); box-sizing: border-box; padding: 0 var(--space-3); border-radius: var(--radius-ctl); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); color: var(--sub); }
+.kit .kit-field input { flex: 1; color: var(--ink); }
+.kit-field:focus-within { box-shadow: inset 0 0 0 2px var(--brand); }
+.kit-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.kit-icon .fill { fill: var(--kit-fill, currentColor); stroke: none; }
+.kit-icon.brand { --kit-fill: var(--brand-mark); }
+.kit-icon.stuck { --kit-fill: var(--call); }
+.kit-icon.said { --kit-fill: var(--weave-3); }

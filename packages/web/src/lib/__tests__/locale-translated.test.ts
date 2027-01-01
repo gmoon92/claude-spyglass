@@ -8,6 +8,10 @@
  *
  * 의존성: packages/web/locales/{ko,en,ja,zh}/ui.json 을 test-support/locales 로 읽는다.
  */
+import i18next from 'i18next';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { loadLocale } from '../../test-support/locales';
 import type { FlatLocale } from '../locale-flat';
@@ -56,5 +60,69 @@ describe.each(['ko', 'en', 'ja', 'zh'] as const)('막연한·내부 용어 안�
     const msg = at(ui, 'html.error-banner.msg');
     expect(msg).toContain('spyglass');
     expect(msg.length).toBeGreaterThan(20);
+  });
+});
+
+describe.each([
+  ['ja', /(\{\{\w+\}\}|\d) +(件|回|日|ターン|つ|トークン|時間|分|秒|倍|か所|語|行)/],
+  ['zh', /(\{\{\w+\}\}|\d) +(个|次|天|小时|分钟|秒|条|轮|倍|行|步|份|处|句)/],
+] as const)('수와 단위는 붙여 쓴다 — %s', (lang, apart) => {
+  it.each(['ui', 'session', 'badges', 'common', 'request'])('%s.json', (ns) => {
+    expect(Object.entries(loadLocale(lang, ns)).filter(([, text]) => apart.test(String(text)))).toEqual([]);
+  });
+});
+
+it.each(['ui', 'session', 'badges', 'common', 'request'])('영어는 하나와 여럿을 「(s)」로 뭉치지 않는다 — %s.json', (ns) => {
+  expect(Object.entries(loadLocale('en', ns)).filter(([, text]) => /\(s\)/.test(String(text)))).toEqual([]);
+});
+
+/** 새 앱에서 열 수 없는 옛 화면의 글. 옛 화면을 지울 때 함께 지운다. */
+const OLD_SCREENS = /^(chart|detail-view|docs-health|left-panel|llm-input|main|meta-docs-view|sessions-list|syslib|usage-insights|usage-view|weekly)\./;
+/** 수가 하나가 될 수 없는 글. */
+const NEVER_ONE = [
+  // 둘이나 셋부터만 보인다
+  'alerts.failures-detail', 'living.stuck', 'menubar.stuck', 'now.fail.lead', 'now.fail.lead-same', 'now.missing.lead',
+  'settings-pane.disk.todo-stuck', 'settings-view.sheet.diag.cleanup.failed', 'settings-view.sheet.storage.cleanup.done-backups',
+  'talks.turn.split', 'talks.wall.again', 'today.why-many', 'tool-stats.blocked-row',
+  // 이레가 넘는 기간
+  'docs-detail.unused', 'help.glossary.retention.desc', 'settings-pane.disk.keep', 'settings-view.sheet.storage.cleanup.backup-without-originals',
+  'settings-view.sheet.storage.cleanup.days-option', 'settings-view.sheet.storage.cleanup.left-raw', 'settings-view.sheet.storage.cleanup.sessions-sub',
+  'settings-view.sheet.storage.retention-raw',
+  // 토큰과 글자의 수
+  'html.requests-panel.cache-tip-tokens', 'load.desc-chars', 'load.desc-total', 'load.size', 'save.raw', 'save.raw-write',
+  'stat-tooltip.point-hover.accumulated', 'stat-tooltip.point-hover.accumulated-with-limit', 'stat-tooltip.point-hover.delta',
+  'today.tokens', 'today.why-full',
+  // 훅 전체의 수, 괜찮을 때라 안 그리는 덧글, 하나일 때의 글이 living.done-one 으로 따로 있는 것
+  'settings-view.sheet.result.hooks-partial', 'settings-view.sheet.diag.limit.reading-hint', 'living.done',
+];
+/** s 로 끝나도 여럿이 아닌 낱말. */
+const SINGULAR = new Set(['is', 'was', 'has', 'does', 'this', 'its', 'as', 'us', 'always', 'less', 'across', 'unless', 'vs', 'access', 'address', 'process', 'progress', 'status', 'success']);
+/** 수 바로 뒤 네 낱말 안에 여럿의 낱말이나 동사가 오나. */
+const saysMany = (text: string): boolean => [...text.matchAll(/\{\{\w+\}\}((?: +[A-Za-z'-]+){1,4})/g)].some(([, tail]) =>
+  tail!.trim().split(/ +/).some((w) => /^(are|were|have)$/.test(w) || (/[a-z]s$/.test(w) && !SINGULAR.has(w.toLowerCase()))));
+
+describe('영어는 하나와 여럿을 가른다', () => {
+  const en = loadLocale('en', 'ui');
+
+  it('수 뒤에 여럿의 낱말이 오면 하나일 때의 글(_one)이 있다', () => {
+    const lacking = Object.entries(en).filter(([key, text]) => !key.endsWith('_one') && !(`${key}_one` in en) && !OLD_SCREENS.test(key) && saysMany(String(text))).map(([key]) => key);
+    // 목록에 있는데 더는 안 걸리는 것도 떨어진다. 목록에서 지운다.
+    expect(lacking.sort()).toEqual([...NEVER_ONE].sort());
+  });
+
+  it('하나일 때의 글이 있는 열쇠는 부르는 줄이 count 를 넘긴다', () => {
+    const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
+    const files = (readdirSync(src, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f) && !f.includes('__tests__'));
+    const missing = files.flatMap((f) => [...readFileSync(join(src, f), 'utf8').matchAll(/'ui:([\w.-]+)'(?: : 'ui:[\w.-]+')?, (\{[^}]*\})/g)]
+      .filter(([, key, vars]) => `${key}_one` in en && !/[{,] *count *[:,}]|\.\.\.inDays\(/.test(vars!)).map(([, key]) => `${f} ${key}`));
+    expect(missing).toEqual([]);
+  });
+
+  it('수가 둘인 글은 저마다 가른다', async () => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: 'en', resources: { en: { ui: en } }, keySeparator: false, interpolation: { escapeValue: false } });
+    const said = (n: number, days: number): string => i18n.t('ui:again.times-said', { n, days, count: n });
+    expect([said(1, 1), said(1, 2), said(3, 1), said(3, 2)]).toEqual(['1 time on 1 day', '1 time on 2 days', '3 times on 1 day', '3 times on 2 days']);
+    expect(i18n.t('ui:load.used', { n: '5', days: 1, count: 5 })).toBe('Used 5 times in the last 1 day');
   });
 });

@@ -223,8 +223,13 @@ body:has(.alerts-fly) .notice[data-band="weekly"] { visibility: hidden; }
 .notice-close:focus-visible, .notice-link:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
 /* ── 설정 [고치기] 미리보기 창(ST-1 · C-9 · AS-25, 시안 review-dialog · repairDialog) — 줄 안에 두되 화면 위에 고정 ── */
-.fix-overlay { position: fixed; inset: 0; z-index: 9500; display: grid; place-items: center; background: rgb(0 0 0 / .65); }
+.fix-overlay { position: fixed; inset: 0; z-index: 9500; display: grid; place-items: center; background: rgb(var(--veil) / .65); }
 .fix-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; padding: 24px; color: var(--text-2); background: var(--l4-float); border: 1px solid var(--line-strong); border-radius: var(--radius-m); box-shadow: var(--frame-shadow); animation: fix-dialog-in 160ms ease-out; font-size: var(--fs-body); text-align: left; }
+/* 창의 색 이름을 고른 테마의 값에 잇는다(window.css 의 .pane 과 같은 방법). 처음 설치한 사람이 [연결하기]를 누르면 처음 보는 창이 이것이다 */
+.fix-dialog[data-theme]:not([data-theme='']) {
+  --text-1: var(--ink); --text-2: var(--sub); --text-3: var(--dim); --text-4: var(--dim); --l1-frame: var(--bg); --l3-raised: var(--face); --l4-float: var(--lift);
+  --line-strong: var(--line); --edge: var(--line); --on-brand: var(--brand-ink); --brand-hover: color-mix(in oklab, var(--brand) 88%, var(--ink)); --radius-m: var(--radius-card);
+}
 @keyframes fix-dialog-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .fix-dialog { animation: none; } }
 .fix-dialog h2 { font-size: 16px; color: var(--text-1); margin: 0; }

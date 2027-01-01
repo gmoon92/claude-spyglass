@@ -2,9 +2,9 @@
 
 /* ── CSS 변수 (canvas overlay 참조용) ───────────────────────────────────── */
 :root {
-  --ctx-chart-line-grid:      rgba(255,255,255,0.04); /* 격자선 */
+  --ctx-chart-line-grid:      color-mix(in srgb, var(--text-1) 6%, transparent); /* 격자선 */
   --ctx-chart-fill-normal:    rgba(217,119,87,0.22);  /* 라인 아래 = 사용량 (진한 fill) */
-  --ctx-chart-fill-remaining: rgba(255,255,255,0.025);/* 라인 위 = 남은 한도 (매우 옅음) */
+  --ctx-chart-fill-remaining: color-mix(in srgb, var(--text-1) 3%, transparent);/* 라인 위 = 남은 한도 (매우 옅음) */
   --ctx-chart-stroke:         var(--accent);          /* 꺾은선 stroke */
   --ctx-chart-compact:        var(--text-muted);      /* 압축 경계 세로 점선 (테마 따라감) */
 }

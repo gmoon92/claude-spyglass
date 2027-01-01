@@ -507,6 +507,62 @@ describe('createSSEController — 안 보이는 탭', () => {
     expect(onOpen).toHaveBeenCalledTimes(2);
   });
 
+  describe('다른 탭이 이으면', () => {
+    /** 이 탭 말고 다른 탭들. */
+    const heard: string[] = [];
+    let here: { onmessage: (() => void) | null; closed: boolean };
+    const otherConnects = () => here.onmessage?.();
+    beforeEach(() => {
+      heard.length = 0;
+      vi.stubGlobal('BroadcastChannel', class {
+        onmessage: (() => void) | null = null;
+        closed = false;
+        constructor() { here = this; }
+        postMessage(text: string) { heard.push(text); }
+        close() { this.closed = true; }
+      });
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('숨은 탭은 10초를 기다리지 않고 놓고, 보일 때 다시 붙으며 알린다', () => {
+      start();
+      expect(heard).toHaveLength(1);
+      show(false);
+      otherConnects();
+      expect(src().closed).toBe(true);
+      expect(onRest).toHaveBeenCalledTimes(1);
+      show(true);
+      expect(MockEventSource._count).toBe(2);
+      expect(heard).toHaveLength(2);
+    });
+
+    it('소식이 숨은 것보다 먼저 와도 놓는다', () => {
+      start();
+      otherConnects();
+      expect(src().closed).toBe(false);
+      vi.advanceTimersByTime(50);
+      show(false);
+      expect(src().closed).toBe(true);
+    });
+
+    it('나란히 보이는 창은 놓지 않는다. 한참 뒤에 숨으면 그때부터 10초다', () => {
+      start();
+      otherConnects();
+      vi.advanceTimersByTime(60_000);
+      expect(src().closed).toBe(false);
+      show(false);
+      expect(src().closed).toBe(false);
+      vi.advanceTimersByTime(10_000);
+      expect(src().closed).toBe(true);
+    });
+
+    it('stop() 은 통로도 닫는다', () => {
+      start();
+      ctrl!.stop();
+      expect(here.closed).toBe(true);
+    });
+  });
+
   it('stop() 뒤에는 탭이 다시 보여도 붙지 않는다', () => {
     start();
     show(false);

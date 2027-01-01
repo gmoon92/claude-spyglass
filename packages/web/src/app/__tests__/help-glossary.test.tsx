@@ -1,5 +1,5 @@
 /**
- * help-glossary.test.tsx — `?` 도움말 창의 [용어]·[단축키] 탭(5.0.1 F09). 용어는 기획 확정본(glossary-501.md) 18개,
+ * help-glossary.test.tsx — `?` 도움말 창의 [용어]·[단축키] 탭(5.0.1 F09). 용어는 화면에 나오는 말이고,
  * 키 help.glossary.<키>.term/.desc — 화면 툴팁도 같은 키를 쓴다. 히트율은 5.1 이라 없다.
  */
 import '../../test-support/ensure-dom';
@@ -22,12 +22,12 @@ describe('도움말 창 탭', () => {
     expect(html).toMatch(/role="tabpanel"[^>]*data-help-panel="glossary"(?![^>]*hidden)/);
   });
 
-  it('용어 18개를 세 묶음(사용량과 한도·문서 건강·저장과 가리기)으로, 히트율은 없다', () => {
-    expect(GLOSSARY.map((g) => g.section)).toEqual(['usage', 'docs', 'storage']);
-    expect(ALL).toHaveLength(18);
+  it('그림의 말까지 네 묶음으로 보인다. 히트율은 없다', () => {
+    expect(GLOSSARY.map((g) => g.section)).toEqual(['picture', 'usage', 'docs', 'storage']);
+    expect(ALL).toHaveLength(24);
     expect(ALL).not.toContain('hit-rate');
     const html = renderToStaticMarkup(<KeyboardHelpModal open onClose={() => {}} />);
-    for (const s of ['usage', 'docs', 'storage']) expect(html).toContain(`ui:help.glossary.section.${s}`);
+    for (const s of ['picture', 'usage', 'docs', 'storage']) expect(html).toContain(`ui:help.glossary.section.${s}`);
     for (const k of ALL) {
       expect(html).toContain(`ui:help.glossary.${k}.term`);
       expect(html).toContain(`ui:help.glossary.${k}.desc`);

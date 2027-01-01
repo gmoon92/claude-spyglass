@@ -17,6 +17,7 @@ import type { UpdateFailReason, UpdateInfo } from '@spyglass/types';
 import { useVersionStore } from '../../stores/version-store';
 import type { VersionPayload } from '../dashboard/version-check-controller';
 import { useDesktopUpdate } from '../../lib/desktop-update';
+import { reloadPage } from '../../lib/reconnect';
 import { fetchStatus, hasNoRecordsYet } from '../../lib/status-api';
 import {
   doneToShow, mergeDesktop, primaryKind, resolveUpdateInfo, sameVersion, shouldAutoOpen, type PrimaryKind,
@@ -59,9 +60,6 @@ export interface UpdateFlow {
   onCloseDone: () => void;
 }
 
-function defaultReload(): void {
-  try { (globalThis as { location?: Location }).location?.reload(); } catch { /* noop */ }
-}
 function defaultCopy(text: string): Promise<void> {
   const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
   return clip ? clip.writeText(text) : Promise.reject(new Error('no clipboard'));
@@ -71,7 +69,7 @@ function defaultOpenUrl(url: string): void {
 }
 
 export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
-  const { refresh, lang, reload = defaultReload, copy = defaultCopy, openUrl = defaultOpenUrl } = options;
+  const { refresh, lang, reload = reloadPage, copy = defaultCopy, openUrl = defaultOpenUrl } = options;
   const serverUpdate = useVersionStore((s) => s.view.update);
   const runningVersion = useVersionStore((s) => s.view.runningVersion ?? s.view.currentVersion);
   const open = useVersionStore((s) => s.modalOpen);

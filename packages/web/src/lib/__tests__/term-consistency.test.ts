@@ -8,12 +8,15 @@
  *     `{{tokens}}` 같은 치환 변수는 번역 대상이 아니라 빼고 본다.
  *   - 기준표: claude-hub `.claude/.tmp/extensions/spyglass-ux/glossary.md`(3단계 D4, 메인 승인 2026-12-09).
  *
+ *   - 저장소의 용어집(docs/product/5.8/words.md)의 「쓰지 않을 말」이 한국어에 새로 들어오지 않아야 한다.
+ *     낱말을 여기 베끼지 않고 용어집의 표를 읽는다. 세지 않는 말도 용어집이 정한다.
+ *
  * 의존성: packages/web/locales/{ko,en,ja,zh}/*.json 을 test-support/locales 로 읽는다(i18next 초기화 불필요).
  *
  * 호출 흐름: vitest → loadValues(lang) → 언어별 BANNED 정규식 → 걸린 키 목록이 비어 있어야 통과.
  */
 import { describe, it, expect } from 'vitest';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { LOCALES_DIR, loadLocale } from '../../test-support/locales';
 
@@ -59,15 +62,14 @@ const BANNED: Record<'ko' | 'en' | 'ja' | 'zh', Array<[RegExp, string]>> = {
     [/Graph DB/, '関係フローグラフ'],
   ],
   zh: [
-    [/(?<![\w-])tokens?(?![\w-])/i, '词元'],
-    [/令牌/, '词元'],
+    [/令牌|词元/, 'token'],
+    [/钩子/, 'hook'],
     [/(?<![\w-])proxy(?![\w-])/i, '代理'],
     [/回合/, '轮次'],
     [/Turn/, '轮次'],
     [/Hit Rate/, '缓存命中率'],
     [/(?<![\w-])Creation(?![\w-])/, '缓存写入'],
     [/孤立/, '未登记调用'],
-    [/(?<![\w-])Hook(?![\w-])/, '钩子'],
     [/实时会话|Live Pulse/, '活跃会话'],
     [/Anomaly/, '异常检测'],
     [/Graph DB/, '关系流图'],
@@ -90,4 +92,55 @@ describe.each(Object.keys(BANNED) as Array<keyof typeof BANNED>)('용어 통일(
     const hits = [...values].filter(([, v]) => re.test(v.replace(/\{\{[^}]*\}\}/g, ''))).map(([k, v]) => `${k} = ${v.slice(0, 60)} (→ ${to})`);
     expect(hits).toEqual([]);
   });
+});
+
+const WORDS_MD = readFileSync(join(LOCALES_DIR, '../../../docs/product/5.8/words.md'), 'utf8');
+
+/** 용어집 표의 마지막 칸 「쓰지 않을 말」. 괄호 안의 설명은 빼고 쉼표로 나눈다. */
+function unwantedWords(md: string): string[] {
+  const skip = new Set(/\*\*세지 않는 말\*\*: ([^.]+)\./.exec(md)![1]!.split(',').map((w) => w.trim()));
+  const words: string[] = [];
+  let inTable = false;
+  for (const line of md.split('\n')) {
+    if (!line.startsWith('|')) { inTable = false; continue; }
+    const cell = line.split('|').at(-2)!.trim();
+    if (cell === '쓰지 않을 말') { inTable = true; continue; }
+    if (inTable && !/^-+$/.test(cell)) words.push(...cell.replace(/\([^)]*\)/g, '').split(',').map((w) => w.trim()));
+  }
+  return [...new Set(words)].filter((w) => w !== '' && !skip.has(w));
+}
+
+/** 낱말만으로는 다른 말에 걸리는 것. */
+const AS_PATTERN: Record<string, RegExp> = {
+  세션: /세션(?! ID)/,
+  턴: /(?<!패|스)턴/,
+  'n% 참': /(?:\}\}|\d)% 참/,
+};
+
+/** 복사해 가는 글의 본문은 세지 않는다. */
+const COPIED_TEXT = /^ui:again\.(ask\.|wall\..*-line$)/;
+
+/** 아직 옛 말이 남은 열쇠의 수(앞말마다). 고치면 줄이고, 늘리지 않는다. 여기 없는 앞말은 0 이다. */
+const LEFT: Record<string, number> = {
+  'session:rows': 6, 'session:session-detail': 22, 'ui:anomaly': 6, 'ui:detail-view': 3, 'ui:docs-health': 97,
+  'ui:home-detail': 1, 'ui:home-period': 1, 'ui:home-pulse': 3, 'ui:html': 8, 'ui:left-panel': 3, 'ui:llm-input': 7,
+  'ui:meta-docs-view': 9, 'ui:panels': 6, 'ui:rail': 1, 'ui:session-head': 6, 'ui:sessions-list': 6, 'ui:stat-tooltip': 8,
+  'ui:syslib': 6, 'ui:tool-stats': 1, 'ui:usage-insights': 2, 'ui:usage-view': 14, 'ui:weekly': 4,
+};
+
+it('용어집의 「쓰지 않을 말」이 한국어에 남은 것보다 늘지 않는다', () => {
+  const patterns = unwantedWords(WORDS_MD).map((w) => AS_PATTERN[w] ?? new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  const hits: Record<string, string[]> = {};
+  for (const [k, v] of loadValues('ko')) {
+    if (COPIED_TEXT.test(k)) continue;
+    const re = patterns.find((p) => p.test(v));
+    if (re) (hits[k.split('.')[0]!] ??= []).push(`${k} = ${v.slice(0, 60)} (${re.source})`);
+  }
+  expect(Object.entries(hits).filter(([head, list]) => list.length > (LEFT[head] ?? 0))).toEqual([]);
+});
+
+it('용어집에서 「쓰지 않을 말」을 읽는다', () => {
+  const words = unwantedWords(WORDS_MD);
+  expect(words).toEqual(expect.arrayContaining(['부탁', '쓴 양', '세션', '도는 중', '「또」']));
+  expect(words).not.toContain('모양');
 });

@@ -5,10 +5,12 @@
  * 호출 흐름: App → AppRoutes → <Suspense fallback={<RouteFrame/>}>
  */
 import type { ReactElement } from 'react';
+import { useTheme } from '../themes/theme-store';
 
 export function RouteFrame(): ReactElement {
+  const { attributes } = useTheme();
   return (
-    <div className="pane layout-loading" aria-busy="true">
+    <div className="pane layout-loading" aria-busy="true" {...attributes}>
       <div className="pane-list" />
       <main className="pane-detail" />
     </div>

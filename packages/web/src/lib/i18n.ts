@@ -35,7 +35,7 @@ function mapPrimaryTag(tag: string): string | null {
   return (SUPPORTED_LANGS as readonly string[]).includes(primary) ? primary : null;
 }
 
-/** 초기 언어 결정 — 레거시 resolveLang 우선순위(URL → localStorage → navigator → 'ko') 1:1. */
+/** 처음 언어: 주소 → 고른 것 → 시스템 언어의 차례. 네 말이 하나도 없으면 영어다(packages/desktop 의 desktop-text.js knownTag 와 같은 답). */
 export function resolveInitialLang(): string {
   if (typeof window === 'undefined') return 'ko';
   try {
@@ -54,7 +54,7 @@ export function resolveInitialLang(): string {
       if (mapped) return mapped;
     }
   } catch { /* navigator 부재 */ }
-  return 'ko';
+  return 'en';
 }
 
 /**

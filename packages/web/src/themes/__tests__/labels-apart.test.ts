@@ -1,0 +1,56 @@
+/**
+ * labels-apart.test.ts — 그림 안의 글자끼리 겹치지 않고, 셈이 깨진 글이 없다: 테마 × 기간과 대화 × 너비 × 네 언어.
+ *
+ * 캔버스에 실제로 적힌 글의 네모를 견주므로, 자리를 정하는 함수를 거치지 않고 적은 글도 걸린다.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../../locales/en/ui.json';
+import ja from '../../../locales/ja/ui.json';
+import ko from '../../../locales/ko/ui.json';
+import zh from '../../../locales/zh/ui.json';
+import { seatLabels } from '../../components/picture/seats';
+import { drawings, LANGS, touching, wordsIn, type Written } from '../../test-support/drawn-pictures';
+import { openRoom } from '../../test-support/theme-room';
+import { folders } from '../folders';
+import type { ThemePictures, ThemeValues } from '../types';
+
+const WORDS = { ko, en, ja, zh };
+/** 창의 너비와 높이, 왼쪽 메뉴의 너비. */
+const WINDOWS = [[720, 600, 84], [960, 700, 200], [1200, 875, 200]] as const;
+
+const written: Written[] = [];
+beforeEach(() => openRoom(written));
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], path]))('%s', (theme, path) => {
+  it.each(drawings('ko', ko).filter((d) => d.kind === 'day' || d.kind === 'talk').map((d, i) => [d.name, i] as const))('%s', async (name) => {
+    await folders.pictures[path]();
+    const found: string[] = [];
+    for (const lang of LANGS) {
+      const { kind, days, values } = drawings(lang, WORDS[lang]).find((d) => d.name === name)!;
+      for (const [width, height, menu] of WINDOWS) {
+        written.length = 0;
+        const room = kind === 'day'
+          ? { width, height, inset: { top: 190, right: width > 1000 ? 304 : 12, bottom: 130, left: menu + 16, text: menu + 420, say: menu + 360 } }
+          : { width: width - menu - 40, height: Math.round(height * .55) };
+        // 문서에 붙은 칸에만 그리는 테마가 있다
+        const box = document.body.appendChild(document.createElement('div'));
+        (window.SpyTheme![theme][kind] as ThemePictures['day'])(box, values as never, {
+          ...room, dark: true, pick: null, motion: false, pace: 'still', seat: seatLabels, text: wordsIn(lang, WORDS[lang], days),
+        }).destroy();
+        box.remove();
+        expect(written.length, `${lang} ${width}: 적힌 글`).toBeGreaterThan(0);
+        found.push(...touching(written).map((pair) => `${lang} ${width}: ${pair}`));
+        found.push(...written.filter((w) => /NaN|undefined|Infinity|\[object/.test(w.text)).map((w) => `${lang} ${width}: 깨진 글 「${w.text}」`));
+        const word = (values as ThemeValues['talk']).scale.word;
+        expect(written.map((w) => w.text), `${lang} ${width}: 눈금의 이름은 수와 떨어지지 않는다`).not.toContain(word);
+        if (kind === 'day' && days === null) {
+          const { yesterday, today } = wordsIn(lang, WORDS[lang], days);
+          // 시계는 바늘이 오늘이 어디까지인지를 말한다
+          expect(written.map((w) => w.text), `${lang} ${width}: 어제와 오늘`).toEqual(expect.arrayContaining(theme === 'clock' ? [yesterday] : [yesterday, today]));
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  }, 30_000);
+});

@@ -5,7 +5,7 @@ import type { T } from './usage-rows';
 const K = 'ui:usage-view.call';
 
 /** mcp__서버__도구 는 도구 이름만. */
-const bare = (tool: string): string => tool.split('__').at(-1)!.replaceAll('_', ' ');
+export const toolName = (tool: string): string => tool.split('__').at(-1)!.replaceAll('_', ' ');
 const fileName = (path: string): string => path.split('/').at(-1) || path;
 
 /** 무슨 일인지만 — 파일 이름도 명령도 없이. */
@@ -18,7 +18,8 @@ export function callKind(tool: string, t: T): string {
     case 'Grep': case 'Glob': return t(`${K}.search`);
     case 'WebFetch': case 'WebSearch': return t(`${K}.web`);
     case 'Agent': case 'Task': return t(`${K}.agent`);
-    default: return bare(tool);
+    case 'AskUserQuestion': return t(`${K}.question`);
+    default: return toolName(tool);
   }
 }
 

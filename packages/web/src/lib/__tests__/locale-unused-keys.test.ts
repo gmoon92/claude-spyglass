@@ -28,8 +28,9 @@ import { DATE_RANGE_PRESETS } from '../../components/DateRangeDropdown';
 import { HOME_PERIODS } from '../../app/browse/HomeHeading';
 import { CACHE_SLICE_IDS } from '../../components/chart-data';
 import { DIAGNOSTIC_LINE_KEYS, HINT_REASONS, KNOWN_REASONS } from '../../features/settings/sheet-logic';
-import { DOC_GROUPS, DOC_KINDS } from '../../features/docs/docs-rows';
+import { TOOL_ORDERS } from '../../features/docs/panels/tool-groups';
 import { FRICTION_CAUSE_KINDS } from '../friction-api';
+import { TOOL_WORDS, WALL_HELP } from '../wall-words';
 import { GLOSSARY } from '../../app/KeyboardHelpModal';
 import { LANGS, loadLocale } from '../../test-support/locales';
 
@@ -38,7 +39,14 @@ const NAMESPACES = ['ui', 'common', 'badges', 'request', 'session'] as const;
 type Ns = (typeof NAMESPACES)[number];
 
 /** 일부러 남기는 키(`ns:키` → 사유). 비어 있는 것이 정상. */
-const KEEP: Record<string, string> = {};
+/** 글이 화면보다 먼저 들어왔다. 화면에 거는 사람이 그 줄을 지운다. */
+const KEEP: Record<string, string> = {
+  'ui:unread.panel': '못 읽음',
+  'ui:themes.landscape-line': '설정의 모양 고르기',
+  'ui:themes.stone-line': '설정의 모양 고르기',
+  'ui:themes.clock-line': '설정의 모양 고르기',
+  'ui:themes.same': '설정의 모양 고르기',
+};
 
 /** i18next 복수형 접미. */
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
@@ -58,7 +66,7 @@ function groupPaths(ns: string, keys: string[]): string[] {
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) return name === '__tests__' ? [] : sourceFiles(p);
+    if (statSync(p).isDirectory()) return name === '__tests__' || name === 'test-support' ? [] : sourceFiles(p);
     return /\.(ts|tsx)$/.test(name) && !/\.test\.(ts|tsx)$/.test(name) ? [p] : [];
   });
 }
@@ -137,6 +145,8 @@ export function dynamicValues(src: string): Record<string, string[]> {
     // lib/anomaly-field.ts: stage warn|critical(+ awaiting) → anomaly-badges.tsx 가 .label/.tooltip/.modal(awaiting 은 modal 없음).
     'ui:anomaly.bloated-sys.': cross(['warn', 'critical'], ['label', 'tooltip', 'modal']),
     'ui:anomaly.context-saturation.': [...cross(['warn', 'critical'], ['label', 'tooltip', 'modal']), ...cross(['awaiting'], ['label', 'tooltip'])],
+    // app/window/WindowHead.tsx: 기간(FRAME_RANGES)
+    'ui:frame.': ['day', 'week', 'month'],
     // hooks/use-tooltip.tsx: data-*-tooltip 값 → <ns>.<값>.title/.desc
     'ui:cache-panel.': cross(attr('cache-panel'), ['title', 'desc']),
     'ui:stat-tooltip.': cross([...attr('stat'), ...attr('ctx')], ['title', 'desc']),
@@ -158,19 +168,10 @@ export function dynamicValues(src: string): Record<string, string[]> {
     'ui:html.timeline-meta.': ['quality', 'volume'].flatMap((k) => ['label', 'aria'].flatMap((p) => [`${k}-group-${p}`, `${k}-group-${p}-period`])),
     'ui:main.date-filter.': cross(DATE_RANGE_PRESETS, ['label', 'title']),
     // features/docs: 묶음의 이름과 빈 말, 종류를 붙인 이름, 줄의 상태마다 다른 말.
-    'ui:docs-view.group.': [...DOC_GROUPS],
-    'ui:docs-view.empty.': [...DOC_GROUPS],
-    'ui:docs-view.named.': [...DOC_KINDS],
-    'ui:docs-view.rule.': cross(['often', 'sometimes'], ['head', 'why']),
-    'ui:docs-view.after.': cross(['kept', 'less', 'still'], ['head', 'why']),
-    'ui:docs-view.tool.': cross(['often', 'sometimes', 'rarely'], ['head', 'why']),
-    // features/talks: 막힌 까닭마다 다른 할 일, 찾은 것의 종류(types FIND_KINDS), 그것이 나온 자리(대화 이름이 없으면 -unnamed).
-    'ui:talks.': ['missing', 'fail'].flatMap((k) => [`${k}.todo`, `${k}.todo-hidden`]),
+    // features/talks: 찾은 것의 종류(types FIND_KINDS), 차례에서 한 일의 종류(TalkTurnStep 의 kind).
     'ui:talks.found.kind.': ['mine', 'answer', 'decision', 'file'],
-    'ui:talks.found.': ['asked-me', 'chose', 'answered-in', 'asked'].flatMap((k) => [k, `${k}-unnamed`]),
-    // features/talk-history/history-words.ts: 한 일(types AskDid)과 단계(TalkStep 의 kind).
-    'ui:history.did.': ['edit', 'write', 'agent', 'run', 'read', 'use', 'answer', 'permission', 'question', 'stuck', 'running', 'stopped'],
-    'ui:history.step.': ['edit', 'write', 'skill', 'agent', 'use', 'web', 'question', 'permission'],
+    'ui:talks.sort.': ['recent', 'full'],
+    'ui:talks.step.': ['read', 'search', 'edit', 'write', 'run', 'skill', 'agent', 'question', 'use'],
     // app/browse/HomeHeading.tsx 홈 머리 기간 단추(5.2 4b-3): t(`ui:home-period.${v}`).
     'ui:home-period.': [...HOME_PERIODS],
     // cache-stats ratioLabel — 읽기 70% 이상 stable, 아니면 building.
@@ -182,6 +183,13 @@ export function dynamicValues(src: string): Record<string, string[]> {
     'ui:settings-view.sheet.diag.': [...DIAGNOSTIC_LINE_KEYS],
     // FrictionRemedy.tsx 처방 문구와 MetaDocsBlockedCard.tsx 까닭 이름.
     'session:session-detail.friction.remedy.': cross(FRICTION_CAUSE_KINDS, ['label', 'what', 'why', 'todo', 'ask']),
+    // lib/wall-words.ts: 막힌 것의 이름, 뜻, 할 일(do)이나 문서에 넣을 줄(line). 풀이가 없으면 도구의 이름.
+    'ui:again.wall.': Object.entries(WALL_HELP).flatMap(([k, help]) => ['name', 'means', ...(help ? [help] : [])].map((part) => `${k}-${part}`)),
+    'ui:docs-panels.order-': [...TOOL_ORDERS],
+    'ui:docs-panels.tools-': ['builtin', 'docs'],
+    'ui:docs-panels.tool-': ['calls', 'failures', 'usual', 'slow', 'tokens'],
+    'ui:again.tool.': [...Object.values(TOOL_WORDS), 'browser', 'connection', 'other'],
+    ...Object.fromEntries(['recent', 'cause', 'prevents'].map((part) => [`ui:again.ask.${part}-`, ['1', '2', '3']])), // 남은 원문의 수
     // KeyboardHelpModal [용어](5.0.1 F09): 묶음 이름과 용어마다 term·desc.
     'ui:help.glossary.section.': GLOSSARY.map((g) => g.section),
     'ui:help.glossary.': GLOSSARY.flatMap((g) => g.terms.flatMap((k) => [`${k}.term`, `${k}.desc`])),

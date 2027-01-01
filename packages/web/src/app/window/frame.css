@@ -1,0 +1,109 @@
+/* frame.css — 창의 뼈대: 메뉴 | 알림 띠 / 창 머리 / 화면 | 패널. 세 장면이 같다. 값은 themes/base.css 와 테마의 것만 쓴다.
+   메뉴, 머리의 단추, 패널은 비치는 판이다. 그림이 창 전체인 장면(data-spread)은 그 뒤로 깔리고, 읽는 장면은 둥근 면 하나에 놓인다.
+   색과 간격의 이름은 data-theme 을 단 요소 안에서만 산다. 창 자체와 화면의 칸에는 아직 옛 이름이 산다. */
+.app-shell.win { position: relative; z-index: 0; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
+/* 창의 바탕은 물듦이 다 덮는다. 옛 바탕색은 물듦이 없는 창에만 남긴다 */
+.app-shell.win:has(> .win-wash) { background: none; }
+.win-wash { position: absolute; z-index: -1; inset: 0; background: var(--wash); }
+.win > .notice { grid-area: 1 / 2 / 2 / 4; z-index: 3; }
+.win > .win-side { grid-area: 1 / 1 / 4 / 2; z-index: 2; }
+.win > .win-head { grid-area: 2 / 2 / 3 / 4; z-index: 2; }
+.win > .panels { grid-area: 3 / 3 / 4 / 4; z-index: 2; }
+/* 여백은 space-2 와 space-4, 모서리는 radius-panel */
+.win > .product-view { grid-area: 3 / 2 / 4 / 3; margin: 0 8px 8px 16px; border-radius: 18px; background: var(--win-bg); }
+.win[data-nav-hidden] > .product-view { margin-left: 8px; }
+.win[data-spread] > .product-view { grid-area: 2 / 1 / 4 / 4; z-index: 0; margin: 0; border-radius: initial; }
+.view-edge { position: absolute; z-index: 1; inset: 0; border-radius: 18px; box-shadow: inset 0 0 0 1px var(--line); pointer-events: none; }
+.win[data-spread] .view-edge { display: none; }
+
+.win :is(.win-side, .panel, .win-seg, .win-project, .win-lang, .win-masked, .win-rewind, .panels-button) { background-color: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* ── 메뉴 ── */
+.win-side { display: flex; flex-direction: column; gap: var(--space-1); box-sizing: border-box; width: calc(var(--nav-w) - var(--space-2)); min-height: 0; margin: var(--space-2) 0 var(--space-2) var(--space-2); padding: var(--space-7) var(--space-2) var(--space-2); overflow: hidden auto; scrollbar-width: none; border-radius: var(--radius-panel); color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; }
+.win-side button, .win-head button, .win-note-alone button { flex: none; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: default; }
+.win-side :focus-visible, .win-head :focus-visible, .win-note-alone :focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.win-side .win-nav { position: relative; display: flex; align-items: center; gap: var(--space-3); width: 100%; height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-ctl); color: var(--sub); font-weight: var(--w-mid); white-space: nowrap; transition: background var(--quick), color var(--quick); }
+.win-side .win-nav:hover { color: var(--ink); }
+.win-side .win-nav[aria-current] { background: var(--chosen); color: var(--ink); }
+.win-nav > span { overflow: hidden; text-overflow: ellipsis; }
+.win-nav > b { display: grid; place-items: center; min-width: 20px; height: 20px; box-sizing: border-box; margin-inline-start: auto; padding: 0 var(--space-1); border-radius: var(--radius-ctl); background: var(--call); color: var(--call-ink); font-size: var(--text-tick); font-variant-numeric: tabular-nums; }
+.win-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.win-icon .fill { fill: var(--brand-mark); stroke: none; }
+/* 설정의 지구본. 모르는 말로 떠 있어도 여기를 누르면 언어가 보인다 */
+.win-nav > .kit-icon { margin-inline-start: auto; color: var(--sub); }
+.win-side-end { margin-top: auto; padding-top: var(--space-3); }
+/* 연결이나 설정이 잘못됐을 때와 업데이트가 있을 때만 나오는 한 줄 */
+.win-side .win-note, .win-note-alone .win-note { display: block; width: 100%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-ctl); font-size: var(--text-small); }
+.win-note:hover:not(:disabled) { background: var(--hover); }
+.win-note[data-side-note=offline]:disabled { opacity: .5; }
+.win-note-todo { display: block; width: fit-content; margin-top: var(--space-1); padding: 0 var(--space-2); border-radius: var(--radius-ctl); background: var(--brand); color: var(--brand-ink); }
+.win-note-alone { position: fixed; z-index: 30; left: var(--space-3); bottom: var(--space-3); max-width: var(--panel-w); border-radius: var(--radius-ctl); background: var(--lift); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font: var(--w) var(--text-small)/1.5 var(--font); }
+
+/* 많이 쓴 대화 */
+.top-talks h3 { margin: var(--space-5) var(--space-3) var(--space-1); color: var(--sub); font-size: var(--text-tick); font-weight: var(--w); }
+.top-talks .top-talk { display: flex; align-items: center; gap: var(--space-2); width: 100%; height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-ctl); font-size: var(--text-small); letter-spacing: -.02em; transition: opacity var(--quick); }
+.top-talks .top-talk:hover { background: var(--hover); }
+.top-talk i { flex: none; width: 10px; height: 10px; border-radius: var(--radius-bar); }
+.top-talk span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.top-talk b { color: var(--sub); font-weight: var(--w); font-variant-numeric: tabular-nums; }
+.top-talks .top-talk[aria-pressed=true] { background: var(--chosen); }
+.top-talks[data-picked] .top-talk:not([aria-pressed=true]) { opacity: .5; }
+.top-talks .top-open { display: flex; align-items: center; gap: var(--space-1); height: 28px; margin-left: var(--space-4); padding: 0 var(--space-2); border-radius: var(--radius-ctl); font-size: var(--text-small); font-weight: var(--w-mid); white-space: nowrap; }
+.top-talks .top-open:hover { background: var(--hover); }
+.top-open svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.top-open .fill { fill: currentColor; stroke: none; }
+/* 기록을 읽은 뒤에 옅은 데서 나타난다 */
+.top-talks { transition: opacity var(--move); }
+@starting-style { .top-talks { opacity: 0; } }
+
+/* 좁은 창의 메뉴: 기호 밑에 작은 이름 */
+.win[data-slim] .win-side { width: calc(var(--nav-slim) - var(--space-2)); padding-inline: var(--space-1); }
+.win[data-slim] .win-nav { flex-direction: column; justify-content: center; gap: 2px; height: 56px; padding: 0; font-size: var(--text-tick); letter-spacing: -.045em; }
+.win[data-slim] .win-nav > span { max-width: 100%; }
+.win[data-slim] .win-nav[data-page=settings] { display: grid; grid-template-columns: auto auto; place-content: center; gap: 2px var(--space-2); }
+.win[data-slim] .win-nav[data-page=settings] > span { grid-area: 2 / 1 / 3 / 3; justify-self: center; }
+.win[data-slim] .win-nav > .kit-icon { grid-area: 1 / 2; margin: 0; }
+.win[data-slim] .win-nav > b { position: absolute; top: var(--space-1); right: var(--space-1); }
+.win[data-slim] .win-side .win-note { padding: var(--space-1); font-size: var(--text-tick); overflow-wrap: anywhere; }
+
+/* ── 창 머리 ── */
+.win-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: var(--bar-h); box-sizing: border-box; padding: 0 var(--space-3) 0 var(--space-5); color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; user-select: none; }
+.win-seg { display: inline-flex; flex: none; padding: var(--space-1); border-radius: var(--radius-ctl); }
+.win-head .win-seg button { height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-tag); color: var(--sub); font-size: var(--text-small); font-weight: var(--w-mid); white-space: nowrap; transition: background var(--quick), color var(--quick); }
+.win-head .win-seg button:hover { color: var(--ink); }
+.win-head .win-seg button[aria-pressed=true] { background: var(--lift); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+.win-head :is(.win-project, .win-masked, .win-rewind) { min-width: 0; height: var(--ctl-h); padding: 0 var(--space-3); border-radius: var(--radius-ctl); background-color: var(--glass); font-weight: var(--w-mid); white-space: nowrap; }
+/* 누르면 단추가 살짝 줄어든다. 깔리는 색은 app-feel.css */
+.win-head :is(.win-project, .win-masked, .win-rewind, .panels-button), .today .today-main { transition: scale var(--quick) var(--ease); }
+.win-head :is(.win-project, .win-masked, .win-rewind, .panels-button):active, .today .today-main:active { scale: .97; }
+.win-head .win-project { flex: 0 1 auto; max-width: 240px; }
+.win-head .win-project-all:not(:hover, [aria-expanded=true]) { color: var(--sub); }
+.win-project > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.win-head :is(.win-project, .win-masked, .win-rewind):hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+/* 고르는 칸이 단추 전체를 덮어 기호와 꺾쇠를 눌러도 목록이 열린다 */
+.win-lang { position: relative; flex: none; height: var(--ctl-h); border-radius: var(--radius-ctl); }
+.win-lang:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.win-lang > svg { position: absolute; top: 50%; width: 20px; height: 20px; margin: 0; color: var(--sub); translate: 0 -50%; pointer-events: none; }
+.win-lang > svg:first-child { inset-inline-start: var(--space-3); }
+.win-lang > .win-lang-open { inset-inline-end: var(--space-2); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.win-lang select { field-sizing: content; height: var(--ctl-h); box-sizing: border-box; margin: 0; padding: 0 calc(var(--space-2) + 24px) 0 calc(var(--space-3) + 28px); border: 0; border-radius: inherit; appearance: none; background: none; color: inherit; font: inherit; font-weight: var(--w-mid); }
+.win-lang .lang-switcher-wrap { border-radius: inherit; }
+.win-lang select:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.win-head .win-rewind { position: relative; flex: none; padding: 0 var(--space-4); }
+.win-head .win-rewind[data-past] { background-color: var(--brand); color: var(--brand-ink); }
+/* 되감은 동안 새 기록이 오면 점 하나. 그림은 튀지 않는다 */
+.win-head .win-rewind[data-fresh]::after { content: ''; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 2px var(--bg); }
+.win-grip { flex: 1 0 var(--space-7); align-self: stretch; }
+/* 앱 창에는 제목 막대가 없다. 창의 단추 셋은 메뉴의 위쪽 빈 곳에 앉고(packages/desktop main.js), 머리와 메뉴의 빈 곳이 모두 끄는 자리다 */
+html[data-desktop-app] :is(.win-head, .win-side) { -webkit-app-region: drag; }
+html[data-desktop-app] :is(.win-head > :not(.win-grip), .win-side > *) { -webkit-app-region: no-drag; }
+html[data-desktop-app] .win-grip { cursor: grab; }
+/* 메뉴를 접으면 창의 단추 셋이 머리 위에 온다 */
+html[data-desktop-app] .win[data-nav-hidden] .win-head { padding-inline-start: calc(var(--space-7) + var(--space-6)); }
+html[data-desktop-app] .win[data-nav-hidden] > .notice { margin-inline-start: 80px; }
+/* 전체 화면에는 창의 단추 셋이 없다 */
+html[data-full-screen] .win .win-side { padding-top: var(--space-2); }
+html[data-desktop-app][data-full-screen] .win[data-nav-hidden] .win-head { padding-inline-start: var(--space-5); }
+html[data-desktop-app][data-full-screen] .win[data-nav-hidden] > .notice { margin-inline-start: 0; }
+/* 끄는 자리는 그 위에 뜬 것의 누름까지 가져간다 */
+html[data-desktop-app] :is([role=dialog], [role=menu], .panels) { -webkit-app-region: no-drag; }

@@ -6,6 +6,7 @@
  *   - 옛 주소 /?session=<id>(메뉴 막대 4.17 이전)는 세션 id 로 읽는다.
  *   - 옛 주소는 지금 주소로 바꾼다. 바꾼 주소를 또 바꾸지 않는다.
  */
+import { dayPath } from '../today-route';
 import { describe, it, expect } from 'vitest';
 import {
   sessionPath, sessionIdFromPath, legacySessionId, currentRoute,
@@ -36,14 +37,17 @@ describe('세션 주소', () => {
 
 describe('옛 주소', () => {
   it.each([
-    ['/#limits', '/usage/limit'], ['/usage#limits', '/usage/limit'], ['/weekly', '/usage/week'], ['/weekly/', '/usage/week'],
+    ['/#limits', '/?panel=limit'], ['/usage#limits', '/?panel=limit'], ['/usage/limit', '/?panel=limit'],
+    ['/weekly', '/?panel=last-week'], ['/weekly/', '/?panel=last-week'], ['/usage/week', '/?panel=last-week'], ['/usage/full', '/?panel=run'],
+    ['/usage', '/'], ['/usage/', '/'], ['/usage/today', '/'], ['/usage/none', '/'], ['/usage/top', dayPath(Date.now())],
+    ['/usage/requests', '/docs/tools'], ['/usage/requests?failed=1', '/docs/tools'], ['/usage/requests?failed=1&tool=mcp__a%2Fb', '/docs/tools/mcp__a%2Fb'],
     ['/?session=a%2Fb', '/sessions/a%2Fb'], ['/meta-docs', '/docs'], ['/meta-docs/tools?x=1#y', '/docs/tools?x=1#y'],
     ['/sessions/a%2Fb?turn=t%2F9', '/sessions/a%2Fb/all/t%2F9'],
   ])('%s → %s', (old, now) => {
     expect(currentRoute(old)).toBe(now);
     expect(currentRoute(now)).toBe(now);
   });
-  it.each(['/', '/?session=', '/sessions', '/sessions/a', '/sessions/a/full', '/sessions/a/all/t', '/find?q=a', '/docs/tools', '/usage', '/usage/limit', '/settings#hooks', '/weekly-plan', '/meta-docs-old'])('%s 는 그대로', (path) => {
+  it.each(['/', '/?session=', '/sessions', '/sessions/a', '/sessions/a/full', '/sessions/a/all/t', '/find?q=a', '/docs/tools', '/?range=week', '/?panel=limit', '/today/2027-01-01', '/today/2027-01-01/09?talk=a', '/today?rest=1', '/usage-note', '/settings#hooks', '/weekly-plan', '/meta-docs-old'])('%s 는 그대로', (path) => {
     expect(currentRoute(path)).toBe(path);
   });
 });

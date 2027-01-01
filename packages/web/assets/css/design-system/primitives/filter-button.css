@@ -29,6 +29,6 @@
 /* strong: accent 풀 채움 + 흰 텍스트 — meta-doc-filter-btn.active 계열 */
 .ds-filter-btn[aria-pressed="true"][data-strength="strong"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }

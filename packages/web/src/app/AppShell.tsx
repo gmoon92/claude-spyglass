@@ -5,7 +5,7 @@
 //   chrome gap(.manual-verify-p4-07 §5)을 메운다. 콘텐츠(AppRoutes)를 chrome 으로 감싼다.
 //
 // 결선:
-//   - 틀: SideMenu(옆 메뉴와 설정) | section.product-view(띠 + .main-layout).
+//   - 틀: UpdateBands / SideMenu | WindowHead / section.product-view(.main-layout) | Panels. 자리는 window/frame.css.
 //   - 화면은 주소(pageOf), 누르면 navigate(pagePath) — store→URL 고정 navigate 없음(ADR-417 ADR-001).
 //   - 설정 위의 한 줄(sideNote): 연결 끊김 · 설정 잘못 · 업데이트. 평소에는 없다.
 //     SSE 생명주기(onOpen/onError)는 본 셸이 보유한 connected 상태와 SSEBinding 으로 결선.
@@ -25,13 +25,25 @@ import { TooltipLayer } from '../hooks/use-tooltip';
 import { useAppStore } from '../stores/app-store';
 import { buildAppSSECallbacks } from './app-sse';
 import { pathToAppMode } from './app-mode-route';
+import { todayPlace } from './today-route';
 import { useTranslation } from 'react-i18next';
 import { pageOf, pagePath, type Page } from './window/pages';
+import { sceneOf } from './window/scene-of';
 import { SideMenu } from './window/SideMenu';
+import { WindowHead } from './window/WindowHead';
+import './window/frame.css';
 import { sideNote, type SideNote } from './window/side-note';
-import { useReturn } from './window/use-return';
+import { underFile, useReturn } from './window/use-return';
+import { toggleNav, useFrameStore } from '../components/frame/frame-store';
+import { useDay } from '../components/frame/use-day';
+import { PLACE, useSlim } from '../components/frame/use-frame';
+import { useMenuSlide } from '../lib/opening';
+import { useReconnect } from '../lib/reconnect';
+import { useTheme } from '../themes/theme-store';
+import { Panels } from '../components/panels/Panels';
+import type { PanelPlace } from '../components/panels/types';
 import { SESSIONS_PATH, sessionIdFromPath } from './browse-route';
-import { historyPlace } from '../features/talk-history/paths';
+import { historyPath, historyPlace } from '../features/talk-history/paths';
 import { useBeforePaint } from '../hooks/use-before-paint';
 import { useTopStatus } from '../features/topbar/TopStatus';
 import { useNowFeed } from '../features/now/use-now-feed';
@@ -48,6 +60,15 @@ import { copyToClipboard } from '../lib/clipboard';
 
 /** shallow warning dismiss 영속 키 — version-check.js SHALLOW_DISMISS_KEY(:50) 1:1. */
 const SHALLOW_DISMISS_KEY = 'spyglass:shallow-warning-dismissed';
+
+/** 마지막으로 연 대화. 못 받은 코드 때문에 창을 새로 읽어도(lib/late-code) 「대화」가 그 대화로 간다. 창을 닫으면 잊는다. */
+const LAST_TALK_KEY = 'spyglass:last-talk';
+function keptTalk(): string | null {
+  try { return sessionStorage.getItem(LAST_TALK_KEY); } catch { return null; }
+}
+function keepTalk(id: string): void {
+  try { sessionStorage.setItem(LAST_TALK_KEY, id); } catch { /* 못 남기면 목록으로 간다 */ }
+}
 
 /** localStorage 안전 읽기 — dismiss 됨? (SSR/예외 안전). */
 function readShallowDismissed(): boolean {
@@ -76,9 +97,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 지금 화면 — 주소가 출처(ADR-417 ADR-001). 누르면 그 화면 주소로 바로 간다(store→URL 고정 navigate 없음).
   const page = pageOf(location.pathname);
   // 「대화」는 마지막으로 연 대화로(없으면 목록 /sessions).
-  const openTalk = historyPlace(location.pathname)?.sessionId ?? sessionIdFromPath(location.pathname);
-  const [lastSession, setLastSession] = useState<string | null>(null);
-  useEffect(() => { if (openTalk) setLastSession(openTalk); }, [openTalk]);
+  const under = underFile(location);
+  const history = historyPlace(under ?? '');
+  const openTalk = history?.sessionId ?? sessionIdFromPath(under ?? '');
+  const openTurn = history?.turn ?? null;
+  const [lastSession, setLastSession] = useState(keptTalk);
+  useEffect(() => { if (openTalk) { setLastSession(openTalk); keepTalk(openTalk); } }, [openTalk]);
   const onSelect = useCallback((to: Page) => navigate(pagePath(to, lastSession)), [navigate, lastSession]);
 
   // body[data-app-mode] 동기화 — 레거시 main.js#applyAppMode(:73-123) 의 선언적 대체.
@@ -108,8 +132,6 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   // 설정이 잘못됐나 — 설정 위의 한 줄이 쓴다.
   const { view: topStatus, status, pending: statusPending } = useTopStatus(connected);
-  const now = useNowFeed(status, statusPending);
-  const nowBlank = page === 'now' ? now.blank : null;
 
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
   //   결과를 version-store 에 기록해, 위치가 분리된 사이드바 배지(트리거)와 셸 모달/경고(오버레이)가
@@ -126,10 +148,26 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // 업데이트 흐름(update-flow-plan) — 서버·앱 상태 합치기, 처음 발견한 버전 한 번 자동으로 묻기, [지금 업데이트],
   //   다시 연결, 띠. 확인 창 열림은 version-store 가 소유(사이드바 배지가 연다).
   const updateFlow = useUpdateFlow({ refresh, lang: i18n.language });
+  const now = useNowFeed(status, statusPending, !connected && !updateFlow.restarting);
+  const nowBlank = page === 'today' ? now.blank : null;
 
   // 옆 메뉴 접기(⌘B).
-  const [sideHidden, setSideHidden] = useState(false);
-  const onToggleSide = useCallback(() => setSideHidden((v) => !v), []);
+  const sideHidden = useFrameStore((s) => s.navHidden);
+
+  // 뼈대 — 「오늘」의 값은 여기서 한 번 읽어 메뉴, 그림, 큰 값이 함께 본다.
+  const scene = sceneOf(page);
+  const { attributes } = useTheme();
+  const slim = useSlim();
+  // 「오늘」의 그림은 창 전체에 깔린다. 상세를 열면 그림이 띠가 되어 본문 안으로 들어온다.
+  const spread = scene === 'today' && todayPlace(location.pathname, location.search).kind === 'picture';
+  const project = useFrameStore((s) => s.project);
+  const shownTalk = useFrameStore((s) => s.talk);
+  useDay(scene === 'today', location.pathname);
+  const place = useMemo<PanelPlace>(() => {
+    // 온 대화를 모르는 파일의 이력에서는 전에 보던 대화도 넘기지 않는다.
+    const talkId = scene === 'talk' ? openTalk ?? (under === null ? null : shownTalk) : undefined;
+    return { talkId, turnId: openTurn, turnPath: (turn) => historyPath(talkId ?? '', turn), project: project ?? undefined };
+  }, [scene, openTalk, openTurn, under, shownTalk, project]);
 
   // shallow dismiss 로컬 상태 — 초기값은 localStorage 영속분 반영(원본 applyShallowWarning dismiss 판정).
   const [shallowDismissed, setShallowDismissed] = useState<boolean>(() => readShallowDismissed());
@@ -159,19 +197,18 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
     return cameFrom !== null;
   }, [cameFrom]);
   // 「모든 세션」 표(검색·종류 필터)는 세션 화면에만 있다 — 홈에서 Esc·/·1-7 은 아무 일도 하지 않는다.
-  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: page === 'sessions', onToggleSide, onFind, onReturn });
+  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: page === 'sessions', onToggleSide: toggleNav, onFind, onReturn });
 
-  const onRetry = useCallback(() => {
-    // 원본 retryBtn → 재연결. SSE 컨트롤러는 자체 5초 backoff 재연결하므로, 즉시 재시도는 reload 동치.
-    try { (globalThis as { location?: Location }).location?.reload(); } catch { /* noop */ }
-  }, []);
+  const { asking, ask: onRetry } = useReconnect();
 
   const updateState = useVersionStore((s) => s.update.state);
   const openUpdate = useVersionStore((s) => s.openModal);
-  // 첫 화면이 이미 크게 말한 것을 한 줄로 또 말하지 않는다.
-  const note = nowBlank ? null : sideNote({ connected, restarting: updateFlow.restarting, conditions: topStatus.all, update: updateState });
+  const side = sideNote({ connected, restarting: updateFlow.restarting, conditions: topStatus.all, update: updateState });
+  // 첫 화면이 이미 크게 말한 것을 한 줄로 또 말하지 않는다. 끊긴 연결은 남긴다: 상세를 열면 첫 화면의 말이 보이지 않는다.
+  const note = nowBlank && side?.kind !== 'offline' ? null : side;
   // 처음 깐 날에는 볼 기록이 없어 연결하는 단추 하나만 둔다.
   const noSide = nowBlank === 'first';
+  useMenuSlide(sideHidden || noSide ? 0 : slim ? PLACE.navSlim : PLACE.nav);
   const onNote = useCallback((n: SideNote) => {
     if (n.kind === 'offline') onRetry();
     else if (n.kind === 'settings') navigate(n.path);
@@ -191,22 +228,26 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   return (
     <>
-      {/* 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다. 화면은 제 칸(목록 | 상세)을 그린다. */}
-      <div className={`app-shell win${sideHidden || noSide ? ' win--side-hidden' : ''}`} data-testid="app-shell">
-      <SideMenu page={page} todo={now.todo} note={note} hidden={sideHidden || noSide} onSelect={onSelect} onNote={onNote} />
-      <section className="product-view">
+      {/* 알림 띠 / 메뉴 | 창 머리 / 메뉴 | 화면 | 패널. 창은 스크롤되지 않고 칸만 스크롤된다. */}
+      <div className="app-shell win" data-testid="app-shell" data-spread={spread || undefined} data-slim={slim || undefined} data-nav-hidden={sideHidden || noSide || undefined}>
+      <div className="win-wash" {...attributes} />
       <UpdateBands
         restarting={updateFlow.restarting}
         done={updateFlow.done}
         doneUrl={updateFlow.doneUrl}
         onCloseDone={updateFlow.onCloseDone}
       />
-
+      <SideMenu page={page} todo={now.todo} note={note} asking={asking} hidden={sideHidden || noSide} slim={slim} talks={scene === 'today'} onSelect={onSelect} onNote={onNote} />
+      <WindowHead scene={scene} first={noSide} place={place} />
+      <section className="product-view">
+        {/* 면의 테. 테마의 색은 data-theme 을 단 요소에서만 읽힌다 */}
+        <i className="view-edge" aria-hidden="true" {...attributes} />
       <div className="main-layout main-layout--panes">
         {/* 콘텐츠 슬롯 — AppRoutes(좌/우 패널 레이아웃). */}
         {children}
       </div>
       </section>
+      {scene && !noSide ? <Panels scene={scene} place={place} /> : null}
       </div>
 
       <UpdateDialog
@@ -234,7 +275,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
       {/* 전역 호버 툴팁(B-1 — React Portal). document 위임으로 [data-*-tooltip]/.cache-cell 감지 +
           tooltip-store point-hover 구독 → createPortal(body) 로 .stat-tooltip/.cache-tooltip 표시.
           per-component JSX 수정 없음(레거시 stat/obs/cache-panel/cache 툴팁 통합 포팅). */}
-      <TooltipLayer closeKey={location.key} />
+      <TooltipLayer closeKey={location.key} theme={attributes} />
     </>
   );
 }

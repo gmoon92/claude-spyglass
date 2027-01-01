@@ -10,11 +10,11 @@ describe('ToolStatsMatrix — 0건과 읽지 못함', () => {
   it('0건이면 데이터 없음', () => {
     const h = renderToStaticMarkup(<ToolStatsMatrix stats={[]} />);
     expect(h).toContain('ui:tool-stats.no-data');
-    expect(h).not.toContain('ui:load-failed.message');
+    expect(h).not.toContain('ui:unread.head');
   });
   it('읽지 못함이면 불러오기 실패와 다시 시도', () => {
     const h = renderToStaticMarkup(<ToolStatsMatrix stats={null} failed onRetry={() => {}} />);
-    expect(h).toContain('ui:load-failed.message');
+    expect(h).toContain('ui:unread.head');
     expect(h).toContain('ui:load-failed.retry');
     expect(h).not.toContain('ui:tool-stats.no-data');
   });

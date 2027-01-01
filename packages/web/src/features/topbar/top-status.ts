@@ -26,6 +26,8 @@ export interface Condition {
   tone: 'warning' | 'danger';
   /** 칸 이름 — 짧게. */
   label: string;
+  /** 누르면 하는 일 — 「고치기」. */
+  todo: string;
   /** 툴팁 — 긴 설명. */
   tip: string;
   /** 누르면 갈 곳(설정의 그 구역). */
@@ -55,6 +57,11 @@ const COND_KEYS: Readonly<Record<string, string>> = {
   'proxy.bypassed': 'ui:top.cond.proxy.bypassed',
   'config.parse-error': 'ui:top.cond.config.parse-error',
 };
+/** 「고치기」가 아닌 것. */
+const DO_KEYS: Readonly<Record<string, string>> = {
+  'hooks.not-registered': 'ui:top.do.connect', 'proxy.not-installed': 'ui:top.do.on', 'proxy.bypassed': 'ui:top.do.see',
+  disk: 'ui:top.do.clean', graph: 'ui:top.do.see',
+};
 const CONDITION_IDS: ReadonlySet<string> = new Set(['hooks', 'proxy', 'disk', 'config', 'graph']);
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
@@ -75,14 +82,14 @@ export function formatFreeBytes(bytes: number): string {
   return `${Math.round(bytes / 1e6)} MB`;
 }
 
-/** fix 키('settings#hooks') → 경로. 없으면 설정 첫 화면. 시작하기(F07) 1단계도 같은 길을 쓴다. */
+/** fix 키('settings#hooks') → 경로. 없으면 「연결」이다. 이름 없는 /settings 는 언어와 테마를 연다. 시작하기(F07) 1단계도 같은 길을 쓴다. */
 export function pathOf(item: StatusItem): string {
   const fix = item.fix;
   if (fix && fix.startsWith('settings')) {
     const hash = fix.slice('settings'.length);
-    return `${ROUTE_PATHS.settings}${hash}`;
+    return `${ROUTE_PATHS.settings}${hash || '#link'}`;
   }
-  return ROUTE_PATHS.settings;
+  return item.id === 'disk' ? `${ROUTE_PATHS.settings}#disk` : `${ROUTE_PATHS.settings}#link`;
 }
 
 /** 서버 문장(툴팁) — reason 문구 키에 detail 값을 넘긴다. */
@@ -119,6 +126,7 @@ export function buildConditions(status: StatusPayload, t: TFunc, _now?: number):
       list.push({
         id: 'limits', tone: 'warning',
         label: t('ui:top.cond.limits.throttled', { count: d.count_429_1h ?? 0 }),
+        todo: t('ui:top.do.see'),
         tip: typeof d.last_429_at === 'number' ? t('ui:top.cond.limits.throttled-tip', { at: hm(d.last_429_at) }) : sentence(item, t),
         path: pathOf(item), rank: 1, order,
       });
@@ -127,7 +135,7 @@ export function buildConditions(status: StatusPayload, t: TFunc, _now?: number):
     if (!CONDITION_IDS.has(item.id) || item.level === 'ok') continue;
     list.push({
       id: item.id, tone: item.level === 'error' ? 'danger' : 'warning',
-      label: labelOf(item, t), tip: sentence(item, t), path: pathOf(item),
+      label: labelOf(item, t), todo: t(DO_KEYS[item.id] ?? DO_KEYS[`${item.id}.${item.reason}`] ?? 'ui:top.do.fix'), tip: sentence(item, t), path: pathOf(item),
       rank: item.level === 'error' ? 0 : 1, order,
     });
   }
@@ -137,6 +145,7 @@ export function buildConditions(status: StatusPayload, t: TFunc, _now?: number):
     list.push({
       id: 'gap', tone: 'warning',
       label: t('ui:top.cond.gap', { duration: formatDuration(status.gap.to - status.gap.from, t) }),
+      todo: t('ui:top.do.see'),
       tip: t('ui:top.cond.gap-tip', { from: hm(status.gap.from), to: hm(status.gap.to) }),
       path: `${ROUTE_PATHS.settings}#hooks`,
       rank: 1, order: hooksOrder,
@@ -168,6 +177,7 @@ export function buildTopStatus(input: {
   const all = buildConditions(status, t, now);
   const hooks = status.items.find((i) => i.id === 'hooks');
   const lastEventAt = (hooks?.detail as { lastEventAt?: number | null } | undefined)?.lastEventAt ?? null;
+  if (status.recordsUnread) return { overall: { tone: 'neutral', label: t('ui:top.overall.unreadable'), sub: null }, chips: all, all };
   if (lastEventAt === null) return { overall: { tone: 'neutral', label: t('ui:top.overall.setup'), sub: null }, chips: all, all };
   if (all.length === 0) {
     return { overall: { tone: 'good', label: t('ui:top.overall.ok'), sub: t('ui:top.last-record', { when: rel(lastEventAt) }) }, chips: [], all };

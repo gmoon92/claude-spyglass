@@ -1,0 +1,30 @@
+/* 시계: 하루의 하늘이 한 바퀴를 돈다. 테마색은 바늘 끝의 해. 대화 색 다섯에는 노랑과 주황이 없다 */
+[data-theme=clock] {
+  color-scheme: light;
+  --bg: #e6edf5; --face: #f5f8fc; --lift: #ffffff; --line: rgba(30, 50, 80, .13); --ink: #121a28; --sub: #4c596e; --dim: #5e6b82;
+  --brand: #ffcb52; --brand-ink: #231a00; --brand-mark: #d99400; --hover: rgba(18, 26, 40, .05); --press: rgba(18, 26, 40, .1);
+  --t1: #2b81fd; --t2: #008d6d; --t3: #6d991d; --t4: #d5569b; --t5: #7154d7; --rest: #a9b5c7;
+  --call: #b82600; --call-ink: #ffffff; --live: #007865; --water: #5fb2d6; --usual: rgba(18, 26, 40, .6);
+  --weave-0: rgba(40, 70, 110, .07); --weave-1: #a9c6ea; --weave-2: #7ea8dc; --weave-3: #2b62b4;
+  /* 하루의 하늘. 자정부터 자정까지, 시각은 pictures.js 의 SKY */
+  --sky-0: #1b2358; --sky-1: #2b3178; --sky-2: #75539f; --sky-3: #dd93ae; --sky-4: #7cb9ee; --sky-5: #3f98ee; --sky-6: #58a6e6; --sky-7: #e7b653; --sky-8: #a8649a; --sky-9: #4a3f8c; --sky-10: #1b2358;
+  /* 많이 쓴 다섯에 들지 않는 대화의 작은 그림(talkMini)에만. 색조는 그 시각의 하늘, 바탕과의 대비는 다섯보다 낮게 고르다 */
+  --far-0: #a2add0; --far-1: #a1abd8; --far-2: #b7a5d3; --far-3: #cca2b1; --far-4: #91b2ce; --far-5: #8cb1d8; --far-6: #8ab1d5; --far-7: #c4ab7b; --far-8: #c9a2c0; --far-9: #aba9d8; --far-10: #a2add0;
+  /* 해의 빛, 안쪽의 어둠, 테두리의 빛, 바늘과 뒤의 옅은 살 */
+  --glow: rgba(255, 207, 92, .85); --glow-end: rgba(255, 207, 92, 0); --dusk: rgba(8, 14, 34, .42); --dusk-2: rgba(8, 14, 34, .12); --rim: rgba(255, 255, 255, .28); --rim-0: rgba(255, 255, 255, 0); --hand: #ffffff;
+  --ring: #dde5ef; --shadow: 0 18px 44px rgba(40, 70, 110, .18);
+  /* 날씨와 철(design/motion.md). 안개, 한도의 그늘, 하늘 테의 빛깔 */
+  --mist: rgba(236, 240, 246, .92); --mist-end: rgba(236, 240, 246, .1); --low: rgba(27, 35, 88, .24); --low-end: rgba(27, 35, 88, 0);
+  --season-spring: rgba(244, 170, 200, .38); --season-summer: rgba(120, 214, 150, .34); --season-autumn: rgba(233, 140, 70, .42); --season-winter: rgba(240, 247, 255, .3);
+}
+[data-theme=clock][data-mode=dark] {
+  color-scheme: dark;
+  --bg: #0d1118; --face: #141a24; --lift: #1e2634; --line: rgba(190, 210, 240, .12); --ink: #f2f5fa; --sub: #b0bacb; --dim: #8591a5;
+  --brand: #ffcf5c; --brand-ink: #231a00; --brand-mark: #ffcf5c; --hover: rgba(255, 255, 255, .07); --press: rgba(0, 0, 0, .12);
+  --t1: #66a5ff; --t2: #34d3b2; --t3: #a6cf57; --t4: #dd78af; --t5: #9079de; --rest: #5b6980;
+  --call: #ff8a72; --call-ink: #2b0a03; --live: #3fd9bb; --water: #2f8fb8; --usual: rgba(242, 245, 250, .65);
+  --weave-0: rgba(160, 185, 220, .07); --weave-1: #2b4569; --weave-2: #4779bd; --weave-3: #a5cbff;
+  --far-0: #646d8e; --far-1: #646c96; --far-2: #786790; --far-3: #8a6471; --far-4: #53718c; --far-5: #4c7299; --far-6: #4d7393; --far-7: #836b3d; --far-8: #886380; --far-9: #6c6a96; --far-10: #646d8e;
+  --ring: #0f141d; --shadow: 0 18px 50px rgba(0, 0, 0, .45);
+  --mist: rgba(176, 188, 208, .78); --mist-end: rgba(176, 188, 208, .06); --low: rgba(0, 0, 0, .6); --low-end: rgba(0, 0, 0, 0);
+}

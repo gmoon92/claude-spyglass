@@ -2,17 +2,18 @@
  * features/alerts/alert-text.ts — 알림 한 건의 제목·설명·갈 곳(순수). 무엇을 알릴지와 묶음은 서버(server alerts/)가 정한다.
  * 데스크톱 앱의 시스템 알림도 같은 말을 쓴다(desktop alert-notifier.js·desktop-text.js).
  */
-import { USAGE_LIMIT_PATH, USAGE_PATH } from '../../app/app-mode-route';
+import { ROUTE_PATHS } from '../../app/app-mode-route';
+import { TODAY_PANELS, todayPanelPath } from '../../app/today-route';
 import { sessionPath } from '../../app/browse-route';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
 import { resetLabel } from '../topbar/quota-view';
 
-export type AlertKind = 'context' | 'failures' | 'limit' | 'silence' | 'usage';
+export type AlertKind = 'context' | 'failures' | 'limit' | 'silence' | 'usage' | 'waiting';
 
 /** 종류 이름 키 — 그만 보기 단추와 아래 목록이 쓴다. */
 export const KIND_KEYS: Record<AlertKind, string> = {
   context: 'ui:alerts.kind.context', failures: 'ui:alerts.kind.failures', limit: 'ui:alerts.kind.limit',
-  silence: 'ui:alerts.kind.silence', usage: 'ui:alerts.kind.usage',
+  silence: 'ui:alerts.kind.silence', usage: 'ui:alerts.kind.usage', waiting: 'ui:alerts.kind.waiting',
 };
 
 export interface AlertItem {
@@ -45,13 +46,14 @@ export function alertText(a: AlertItem, ctx: { t: T; locale: string; privacy: Pr
     case 'limit': {
       // 지난 알림의 시각이라, 알린 때를 기준으로 「내일」·요일을 붙인다.
       const reset = t('ui:quota.reset-tip', { at: resetLabel(a.resets_at!, a.at, locale, t) });
-      const path = USAGE_LIMIT_PATH;
+      const path = todayPanelPath(TODAY_PANELS.limit);
       const five = a.window === 'five_hour';
       return a.status === 'rejected'
         ? { title: t(five ? 'ui:alerts.limit-five-rejected' : 'ui:alerts.limit-week-rejected'), detail: reset, path }
         : { title: t(five ? 'ui:alerts.limit-five-warning' : 'ui:alerts.limit-week-warning'), detail: `${a.pct}% · ${reset}`, path };
     }
     case 'silence': return { title: t('ui:alerts.silence'), detail: t('ui:alerts.silence-detail'), path: '/settings#hooks' };
-    case 'usage': return { title: t('ui:alerts.usage'), detail: t('ui:alerts.usage-detail'), path: USAGE_PATH };
+    case 'waiting': return { title: t('ui:alerts.waiting'), detail: a.session ? privacy.session(a.session.alias_no, a.session.project_name ?? a.session.id.slice(0, 8)) : '', path };
+    case 'usage': return { title: t('ui:alerts.usage'), detail: t('ui:alerts.usage-detail'), path: ROUTE_PATHS.browse };
   }
 }

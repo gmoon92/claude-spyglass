@@ -4,7 +4,7 @@
  * 책임: 선택 세션의 압축 이력(GET /api/sessions/:id/compactions)을 받아 두고, 바뀔 수 있을 때 다시 받는다.
  *   - 세션 선택 시 한 번.
  *   - 이 세션의 압축 시작 신호(sse-store compactSignals ← session_update 'compacting') — 새 압축 추가.
- *   - 측정 대기(post_tokens null) 압축이 있을 때만 이 세션의 새 proxy 요청 — 압축 후 값 채우기.
+ *   - 마지막 압축이 측정 대기(post_tokens null)일 때만 이 세션의 새 proxy 요청 — 압축 후 값 채우기.
  *   - 끊겼다 다시 이었을 때(resyncs) — 그동안의 신호는 다시 오지 않는다.
  *   신호가 몰리면 COMPACTIONS_REFRESH_MS 동안 모았다가 한 번 받는다.
  *
@@ -43,7 +43,9 @@ async function fetchCompactions(sessionId: string, signal: AbortSignal): Promise
 export function useSessionCompactions(sessionId: string | null | undefined): ContextCompaction[] {
   const [kept, putList] = useKept<ContextCompaction[]>(viewKey('compactions', sessionId));
   const list = kept ?? EMPTY;
-  const hasPending = list.some((c) => c.post_tokens == null);
+  // 앞의 압축은 다음 압축까지 호출이 없었으면 끝내 비어 있다.
+  const last = list.at(-1);
+  const hasPending = last !== undefined && last.post_tokens == null;
 
   const compactCount = useSSEStore((s) => (sessionId ? s.compactSignals[sessionId] ?? 0 : 0));
   const newestProxyId = useSSEStore((s) => {

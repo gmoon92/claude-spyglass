@@ -5,7 +5,12 @@ import { App } from './app';
 // i18n — react-i18next 인스턴스 초기화(import 부수효과). 초기 언어는 init(lng: resolveInitialLang())이
 //   SSoT 이고, 런타임 전환·localStorage 영속은 i18n.ts 의 languageChanged 리스너가 담당한다. 레거시
 //   window.I18n 전역 및 i18n-legacy-bridge 는 react-i18next 단일화로 완전히 제거됐다.
-import './lib/i18n';
+import { i18next } from './lib/i18n';
+import { followAppLanguage } from './lib/app-language';
+import { keepReadingHeight } from './lib/reading-height';
+import { watchSwipe } from './lib/swipe-travel';
+import { showHiddenWord } from './stores/show-hidden-word';
+import { keepWindowFace } from './themes/window-face';
 
 // P4-10: 운영 진입 전환 — index.html(#react-root)에 App(AppShell+AppRoutes) 트리를 마운트.
 //   - App: BrowserRouter + AppModeSync + AppShell(chrome: rail/footer/banner/modal/warning) + AppRoutes.
@@ -18,6 +23,12 @@ const fontReady = Promise.race([
   document.fonts?.load("13px 'Inter Variable'").catch(() => undefined),
   new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS)),
 ]);
+
+showHiddenWord(i18next);
+followAppLanguage();
+keepWindowFace();
+watchSwipe();
+keepReadingHeight();
 
 if (container) void fontReady.then(() => {
   createRoot(container).render(

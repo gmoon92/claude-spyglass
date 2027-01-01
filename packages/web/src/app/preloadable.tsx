@@ -5,12 +5,13 @@
  * 여기서는 받아 둔 화면이 있으면 그것을 바로 그리고, 없을 때만 lazy 로 기다린다.
  */
 import { createElement, lazy, useState, type ComponentType, type ReactElement } from 'react';
+import { getCode } from '../lib/late-code';
 
 export type Preloadable = (() => ReactElement) & { preload: () => Promise<void> };
 
 export function preloadable(load: () => Promise<ComponentType>): Preloadable {
   let loaded: ComponentType | null = null;
-  const get = (): Promise<ComponentType> => load().then((c) => (loaded = c));
+  const get = (): Promise<ComponentType> => getCode(load).then((c) => (loaded = c));
   const Lazy = lazy(() => get().then((c) => ({ default: c })));
 
   function Screen(): ReactElement {

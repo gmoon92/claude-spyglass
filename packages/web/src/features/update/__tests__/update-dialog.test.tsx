@@ -69,6 +69,12 @@ describe('확인 창 — 확인 화면', () => {
     expect(dialog({ action: 'command', command: 'x' }, { primary: 'copy', copied: true })).toContain('ui:update.dialog.copied');
   });
 
+  it('앱과 함께 깐 서버를 브라우저로 보면, 명령만으로는 앱이 다시 열리지 않는다고 말한다', () => {
+    const html = dialog({ action: 'app', command: 'brew upgrade --cask spyglass-app' }, { primary: 'copy' });
+    expect(html).toContain('ui:update.dialog.command-note-app');
+    expect(dialog({ action: 'command', command: 'x' }, { primary: 'copy' })).not.toContain('command-note-app');
+  });
+
   it('앱 판(브라우저): [다운로드 페이지 열기]', () => {
     expect(dialog({ action: 'download', downloadUrl: 'https://example.test/d' }, { primary: 'download' }))
       .toContain('ui:update.dialog.download-page');

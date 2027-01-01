@@ -7,7 +7,7 @@
 //   App        — 최상위. BrowserRouter + 최상위 SSE 바인딩(useSSE) + AppModeSync + AppRoutes.
 //   AppRoutes  — Routes 정의(테스트 진입점: MemoryRouter 로 감싸 경로별 레이아웃 마운트 검증).
 //   AppModeSync— URL → app-store.appMode 단방향 동기(applyAppMode 의 선언적 대체, app-mode-route SSoT).
-//   NowScreen('/')·UsageScreen('/usage')·DocsScreen('/docs')·TalksScreen('/sessions'·'/find')
+//   TodayScreen('/'·'/today')·DocsScreen('/docs')·TalksScreen('/sessions'·'/find')
 //
 // init 순서(tasks.json verify §2: store hydrate → 라우터 마운트 → SSE 연결):
 //   1) store hydrate: app-store persist 미들웨어가 모듈 로드 시 자동 복원(activeRange). 별도 호출 불요.
@@ -26,14 +26,14 @@ import {
   createPath, useLocation, type Location,
 } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
+import { useSceneFade } from '../lib/opening';
 import { useRetention } from '../lib/retention';
 import { pathToAppMode } from './app-mode-route';
 import { pageOf, type Page } from './window/pages';
 import { currentRoute } from './browse-route';
-import { NowScreen } from '../features/now/NowScreen';
+import { TodayScreen } from '../features/today/TodayScreen';
 import { DocsScreen } from '../features/docs/DocsScreen';
 import { TalksScreen } from '../features/talks/TalksScreen';
-import { UsageScreen } from '../features/usage/UsageScreen';
 import { DesktopRouteSync } from './DesktopRouteSync';
 import { AppShell } from './AppShell';
 import { KeepScreens } from './KeepScreens';
@@ -48,7 +48,7 @@ const LAYOUT_PRELOAD_DELAY_MS = 1_000;
 
 /**
  * 누를 때 받으면 서버가 바쁜 동안 빈 화면이 된다(실측 7.4초). 첫 화면 뒤에 미리 받아 둔다.
- * 실패하면 버린다 — 누를 때 lazy 가 다시 받는다.
+ * 못 받으면 서버가 돌아왔을 때 창을 새로 읽는다(lib/late-code).
  */
 export function LayoutPreload(): null {
   useEffect(() => {
@@ -108,8 +108,7 @@ export function OldAddressRedirect(): ReactElement | null {
 }
 
 const SCREENS: ReadonlyArray<readonly [Page, ReactElement]> = [
-  ['now', <NowScreen />],
-  ['usage', <UsageScreen />],
+  ['today', <TodayScreen />],
   ['sessions', <TalksScreen />],
   ['docs', <DocsScreen />],
   ['settings', <SettingsScreen />],
@@ -117,8 +116,7 @@ const SCREENS: ReadonlyArray<readonly [Page, ReactElement]> = [
 
 /**
  * 주소 → 화면(테스트 진입점). 라우터 컨텍스트(Browser/Memory)는 호출처가 제공한다.
- *   '/'·그 외       → NowScreen(모르는 주소도)
- *   '/usage'·'/usage/<줄>' → UsageScreen
+ *   '/'·'/today/*'  → TodayScreen(모르는 주소도)
  *   '/sessions'·'/sessions/:id'·그 아래·'/find' → TalksScreen(따로 두면 글을 치는 사이 찾는 칸을 잃는다)
  *   '/docs/*'      → DocsScreen(문서 번호, 묶음, 묶음의 줄)
  *   '/settings#<줄>' → SettingsScreen
@@ -132,6 +130,7 @@ export function AppRoutes(): ReactElement {
   // 옮겨 가는 동안에는 보던 화면을 그대로 둔다.
   const last = useRef<{ page: Page; location: Location } | null>(null);
   if (currentRoute(here) === here) last.current = { page, location };
+  useSceneFade(last.current?.page ?? page);
   return (
     <>
       <OldAddressRedirect />

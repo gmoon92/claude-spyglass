@@ -136,14 +136,14 @@ describe('홈 비싼 세션 — 기간을 따른다(K3)', () => {
     const card = container.querySelector('[data-home-expensive]')!;
     expect(card.querySelectorAll('.usage-top-row').length).toBe(0);
     expect(card.textContent).toContain('ui:empty-state.no-records');
-    expect(card.textContent).not.toContain('ui:load-failed.message');
+    expect(card.textContent).not.toContain('ui:unread.head');
   });
 
   it('불러오기에 실패하면 「불러오지 못함」 + [다시 시도] — 기록 없음과 다르다(K3 보정 1), 누르면 다시 읽는다', async () => {
     failTop = true;
     await mount();
     const card = container.querySelector('[data-home-expensive]')!;
-    expect(card.textContent).toContain('ui:load-failed.message');
+    expect(card.textContent).toContain('ui:unread.head');
     expect(card.textContent).not.toContain('ui:empty-state.no-records');
     const retry = card.querySelector<HTMLButtonElement>('.load-failed-retry')!;
     expect(retry.textContent).toBe('ui:load-failed.retry');

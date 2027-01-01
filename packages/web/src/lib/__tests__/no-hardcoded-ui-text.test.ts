@@ -18,8 +18,8 @@ import { dirname, join, relative } from 'node:path';
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const ATTR_LITERAL = /\b(aria-label|data-tip|title|placeholder|alt)="([A-Za-z][^"]*)"/g;
 const TEXT_NODE = /(?<![=-])>\s*([A-Za-z][A-Za-z /·&.,:()'-]*[A-Za-z.)])\s*<\/?[A-Za-z]/g;
-/** 번역하지 않는 표기: 키보드 키 이름. */
-const ALLOWED_TEXT = new Set(['Esc']);
+/** 번역하지 않는 표기: 키보드 키 이름, 읽을 수 없는 언어로 떠도 찾게 늘 곁에 적는 Language(LookSheet). */
+const ALLOWED_TEXT = new Set(['Esc', 'Language']);
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

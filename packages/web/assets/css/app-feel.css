@@ -55,10 +55,17 @@ html[data-drag-cursor="col-resize"], html[data-drag-cursor="col-resize"] * { cur
 html[data-drag-cursor="row-resize"], html[data-drag-cursor="row-resize"] * { cursor: row-resize !important; }
 
 /* ── 누르는 동안 — 단추·탭·줄이 살짝 어두워진다. 크기와 자리는 그대로다.
-   줄 안의 단추를 누르면 그 단추만 어두워진다. ── */
+   줄 안의 단추를 누르면 그 단추만 어두워진다.
+   테마 안에서는 어두워지는 대신 테마의 색이 깔린다. 둘을 겹치면 너무 어둡다. ── */
 :is(button, a[href], summary, th[aria-sort], tr[data-kb-row], [role="button"], [role="tab"], [role="option"], .turn-input):not(:disabled, [aria-disabled="true"], :has(:is(button, a[href], [role="button"], .col-resize-handle):active)):active {
-  filter: brightness(0.8);
+  filter: var(--press-filter, brightness(0.8));
 }
+[data-theme] { --press-filter: none; }
+[data-theme] :is(button, a[href], summary, [role="button"], [role="tab"], [role="option"]):not(:disabled, [aria-disabled="true"]):active { background-image: linear-gradient(var(--press), var(--press)); }
+
+/* 접히는 것(lib/opening)은 다시 놓일 뿐 나타나는 것이 아니다. */
+[data-closing] { background: var(--face) !important; }
+[data-closing] * { animation: none !important; }
 
 /* ── 움직임 줄이기 — 모든 전환과 애니메이션을 끈다. 끝 모양은 남아야 하므로 none 이 아니라 아주 짧게 한 번 돌린다. ── */
 @media (prefers-reduced-motion: reduce) {

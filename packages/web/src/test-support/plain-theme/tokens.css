@@ -1,0 +1,5 @@
+[data-theme=plain] {
+  --face: #fff; --lift: #fff; --line: #ccc; --ink: #222; --shadow: none; --brand: #a60; --call: #c20; --live: #086; --none: transparent;
+  --t1: #26c; --t2: #288; --t3: #682; --t4: #a48; --t5: #64c; --rest: #999;
+}
+[data-theme=plain][data-mode=dark] { --face: #111; --lift: #222; --line: #444; --ink: #eee; }

@@ -52,11 +52,11 @@
    Flow 전용 토큰 — design-tokens.css에 없는 값만 정의.
    ============================================================================ */
 .meta-docs-flow-region {
-  --flow-grid-dot:   rgba(255, 255, 255, 0.045);
+  --flow-grid-dot:   color-mix(in srgb, var(--text-1) 5%, transparent);
   --flow-edge:       var(--border-strong);
   --flow-edge-hi:    var(--accent);
   --flow-edge-dim:   rgba(110, 118, 129, 0.45);
-  --flow-pct-bg:     #1d1d22;
+  --flow-pct-bg:     var(--raised);
   --flow-pct-border: var(--border-strong);
 
   /* meta-docs-flow-strength 로컬 스코프 토큰 — design-tokens.css의 4단 텍스트 위계

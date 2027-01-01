@@ -5,6 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../../app/App';
 import { AppShell } from '../../../app/AppShell';
+import { panels } from '../../../components/panels/list';
+import { onPanels, togglePanel, usePanelsStore } from '../../../components/panels/panels-store';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { AlertsButton } from '../AlertsButton';
@@ -64,7 +66,7 @@ describe('AlertsButton', () => {
     await press(row('limit').querySelector('.alert-go'));
     await open();
     await press(row('context').querySelector('.alert-go'));
-    expect(gone).toEqual(['/sessions/s1', '/usage/limit', '/sessions']);
+    expect(gone).toEqual(['/sessions/s1', '/?panel=limit', '/sessions']);
   });
 
   it('가리기가 켜지면 프로젝트 이름을 보이지 않는다', async () => {
@@ -90,7 +92,7 @@ describe('AlertsButton', () => {
     await press(host.querySelector('[data-alerts-toggle]'));
     server = null;
     await open();
-    expect(fly()!.textContent).toContain('ui:load-failed.message');
+    expect(fly()!.textContent).toContain('ui:unread.head');
     expect(fly()!.textContent).not.toContain('ui:alerts.empty');
   });
 
@@ -105,7 +107,9 @@ describe('AlertsButton', () => {
 });
 
 describe('앱 틀 안의 알림', () => {
-  it('한도 줄은 몇 번을 눌러도 사용량의 「한도」를 연다', async () => {
+  it('한도 줄은 몇 번을 눌러도 「오늘」에 한도 패널을 켠다', async () => {
+    const limit = panels.find((p) => p.id === 'limit');
+    usePanelsStore.setState({ on: { today: [] } });
     const limits = { state: 'ok', observed_at: AT, five_hour: { used_percentage: 91, resets_at: AT + 3_600_000, status: 'allowed_warning' }, seven_day: null };
     vi.stubGlobal('EventSource', class { addEventListener(): void {} removeEventListener(): void {} close(): void {} });
     vi.stubGlobal('fetch', async (path: string) => {
@@ -120,7 +124,9 @@ describe('앱 틀 안의 알림', () => {
       await press(find('.pane-row', 'settings-pane.bell.name'));
       if (!host.querySelector('.pane-more')) await press(host.querySelector('.pane-quiet[aria-expanded]'));
       await press(find('.pane-more .pane-quiet', 'limit'));
-      await vi.waitFor(() => expect(host.querySelector('.pane-row[aria-current]')?.textContent).toContain('usage-view.limit'));
+      await vi.waitFor(() => expect(onPanels(usePanelsStore.getState(), 'today')).toEqual([limit]));
+      expect(host.querySelector('[data-page="today"]')!.getAttribute('aria-current')).toBe('page');
+      act(() => togglePanel('today', 'limit'));
     }
   });
 });

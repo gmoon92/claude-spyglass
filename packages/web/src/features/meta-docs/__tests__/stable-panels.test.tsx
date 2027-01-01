@@ -85,11 +85,11 @@ describe('도구 표', () => {
     expect(box.querySelector('.sk')).toBeNull();
     await answers[1]!(null);
     expect(box.textContent).toContain('Bash');
-    expect(box.querySelector('.ts-mx-note')?.textContent).toContain('ui:load-failed.message');
+    expect(box.querySelector('.ts-mx-note')?.textContent).toContain('ui:unread.head');
     act(() => box.querySelector<HTMLButtonElement>('.ts-mx-note .load-failed-retry')!.click());
     await answers[2]!(tools('Read'));
     expect(box.textContent).toContain('Read');
-    expect(box.textContent).not.toContain('ui:load-failed.message');
+    expect(box.textContent).not.toContain('ui:unread.head');
   });
 
   it('답이 오기 전에 떠나도 그 답을 받아 두어, 다시 열면 첫 그림부터 값이다', async () => {
@@ -131,7 +131,7 @@ describe('도구 표', () => {
     show(<Tools project="hub" />);
     expect(box.textContent).not.toContain('Bash');
     await answers[1]!(null);
-    expect(box.textContent).toContain('ui:load-failed.message');
+    expect(box.textContent).toContain('ui:unread.head');
   });
 });
 
@@ -173,7 +173,7 @@ describe('막힌 곳 카드', () => {
     expect(box.querySelector('[data-blocked-state="rows"]')).not.toBeNull();
     const head = box.querySelector('.blocked-card-head')!;
     expect(head.querySelector('.as-of')).not.toBeNull();
-    expect(head.textContent).toContain('ui:load-failed.message');
+    expect(head.textContent).toContain('ui:unread.head');
   });
 });
 

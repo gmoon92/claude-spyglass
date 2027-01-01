@@ -9,7 +9,7 @@
  *  - 실패(failed): "업데이트하지 못했습니다 — 지금 버전은 그대로 쓸 수 있습니다" + 이유 + [다시 시도]·[명령 복사] + 접힌 자세히.
  *  - 첫 초점: 저절로 뜬 창(auto)은 [나중에], 사용자가 연 창은 주 버튼. Esc 는 어느 화면이든 onLater(기획 대장 결정 2026-12-11).
  *
- * 의존성: update-model(PrimaryKind·progressSteps), 디자인 시스템 아이콘, CSS badges.css(.update-modal*·.update-dialog*).
+ * 의존성: update-model(PrimaryKind·progressSteps), 디자인 시스템 아이콘, CSS badges.css(.update-modal*·.update-dialog*), 단추와 글꼴은 kit.css.
  * 호출 흐름: AppShell → useUpdateFlow → <UpdateDialog …controlled props />.
  */
 import { memo, useEffect, useRef, type ReactElement, type ReactNode } from 'react';
@@ -20,13 +20,15 @@ import { progressSteps, showTag, type PrimaryKind } from './update-model';
 import type { ReleaseNotes } from './update-api';
 import { useReturnFocus } from '../../lib/use-return-focus';
 import { useFocusTrap } from '../../lib/use-focus-trap';
+import { useTheme } from '../../themes/theme-store';
+import '../../components/kit/kit.css';
 
 export interface UpdateDialogProps {
   open: boolean;
   info: UpdateInfo;
   primary: PrimaryKind;
   inApp: boolean;
-  /** 자동으로 열렸는가 — [나중에] 아래 안내 한 줄, 첫 초점이 [나중에]. */
+  /** 자동으로 열렸는가 — [나중에] 아래에 다시 여는 곳을 적고, 첫 초점이 [나중에]. */
   auto: boolean;
   notes: ReleaseNotes | null;
   copied: boolean;
@@ -90,8 +92,9 @@ export const UpdateDialog = memo(function UpdateDialog(props: UpdateDialogProps)
  */
 function DialogFrame({ state, onLater, children }: { state: UpdateInfo['state']; onLater: () => void; children: ReactNode }): ReactElement {
   const boxRef = useRef<HTMLDivElement>(null);
-  // 저절로 떠서 연 단추가 없으면(열린 순간 초점이 body) 상단 '업데이트 있음' 배지로 — 다시 열 곳(5.0.1).
-  useReturnFocus(() => document.querySelector<HTMLElement>('button[data-top-update]'));
+  const { attributes } = useTheme();
+  // 저절로 떠서 연 단추가 없으면(열린 순간 초점이 body) 옆 메뉴 아래의 「새 버전이 있습니다」로. 다시 열 곳이다(app/window/SideMenu.tsx).
+  useReturnFocus(() => document.querySelector<HTMLElement>('button[data-side-note="update"]'));
   useFocusTrap(boxRef);
   return (
     <div
@@ -99,7 +102,7 @@ function DialogFrame({ state, onLater, children }: { state: UpdateInfo['state'];
       data-state={state}
       onClick={(e) => { if (e.target === e.currentTarget) onLater(); }}
     >
-      <div ref={boxRef} className="update-modal" role="dialog" aria-modal="true" aria-labelledby="updateDialogTitle">
+      <div ref={boxRef} className="update-modal kit" role="dialog" aria-modal="true" aria-labelledby="updateDialogTitle" {...attributes}>
         {children}
       </div>
     </div>
@@ -146,7 +149,7 @@ function Confirm({ info, primary, inApp, auto, notes, copied, onPrimary, onLater
         {primary === 'copy' && info.command ? (
           <div className="update-modal-cmd-block">
             <code className="update-modal-cmd">{info.command}</code>
-            <p className="update-modal-note">{t('ui:update.dialog.command-note')}</p>
+            <p className="update-modal-note">{t(info.action === 'app' ? 'ui:update.dialog.command-note-app' : 'ui:update.dialog.command-note')}</p>
           </div>
         ) : null}
         {showSessions ? (
@@ -159,16 +162,16 @@ function Confirm({ info, primary, inApp, auto, notes, copied, onPrimary, onLater
       <div className="update-modal-actions">
         {/* 첫 초점: 저절로 뜬 창은 [나중에](하던 입력의 Enter 로 업데이트되지 않게), 사용자가 연 창은 주 버튼.
             주 버튼이 없으면 [나중에]. 대표 색(주 버튼 클래스)은 초점과 무관하다. */}
-        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater} autoFocus={laterFirst}>
+        <button type="button" className="kit-btn plain" onClick={onLater} autoFocus={laterFirst}>
           {t('ui:update.dialog.later')}
         </button>
         {primary !== 'none' ? (
-          <button type="button" className="update-modal-btn update-modal-btn-primary" onClick={onPrimary} autoFocus={!laterFirst}>
+          <button type="button" className="kit-btn main" onClick={onPrimary} autoFocus={!laterFirst}>
             {primaryLabel}
           </button>
         ) : null}
       </div>
-      {auto ? <p className="update-dialog-hint">{t('ui:update.dialog.later-hint')}</p> : null}
+      {auto ? <p className="update-dialog-hint">{t('ui:update.dialog.later-hint', { name: t('ui:window.update-available') })}</p> : null}
     </>
   );
 }
@@ -194,7 +197,7 @@ function Progress({ info, onLater }: UpdateDialogProps): ReactElement {
         <p className="update-modal-note">{t('ui:update.progress.close-hint')}</p>
       </div>
       <div className="update-modal-actions">
-        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater}>
+        <button type="button" className="kit-btn plain" onClick={onLater}>
           {t('ui:update.dialog.close')}
         </button>
       </div>
@@ -224,16 +227,16 @@ function Failed({ info, primary, copied, onPrimary, onLater, onCopyCommand }: Up
         ) : null}
       </div>
       <div className="update-modal-actions">
-        <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onLater}>
+        <button type="button" className="kit-btn plain" onClick={onLater}>
           {t('ui:update.dialog.close')}
         </button>
         {info.command ? (
-          <button type="button" className="update-modal-btn update-modal-btn-secondary" onClick={onCopyCommand}>
+          <button type="button" className="kit-btn plain" onClick={onCopyCommand}>
             {copied ? t('ui:update.dialog.copied') : t('ui:update.dialog.copy-command')}
           </button>
         ) : null}
         {canRetry ? (
-          <button type="button" className="update-modal-btn update-modal-btn-primary" onClick={onPrimary}>
+          <button type="button" className="kit-btn main" onClick={onPrimary}>
             {t('ui:update.failed.retry')}
           </button>
         ) : null}

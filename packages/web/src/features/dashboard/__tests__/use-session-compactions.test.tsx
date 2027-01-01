@@ -4,7 +4,7 @@
  * 검증 핵심:
  *  - 세션이 정해지면 /api/sessions/:id/compactions 를 한 번 받는다(세션 없으면 받지 않고 빈 배열).
  *  - 이 세션의 압축 시작 신호(session_update 'compacting')가 오면 디바운스 뒤 다시 받는다.
- *  - 측정 대기(post_tokens null)인 압축이 있을 때만 이 세션의 새 proxy 요청에 다시 받는다 — 압축 후 값을 채우려고.
+ *  - 마지막 압축이 측정 대기(post_tokens null)일 때만 이 세션의 새 proxy 요청에 다시 받는다 — 압축 후 값을 채우려고.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
@@ -103,6 +103,14 @@ describe('useSessionCompactions', () => {
 
   it('측정 대기 압축이 없으면 proxy 요청에는 다시 받지 않는다', async () => {
     serverData = [DONE];
+    await mount('s1');
+    act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'p1')); });
+    await tick();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('앞의 압축만 비어 있으면 proxy 요청에 다시 받지 않는다 — 끝내 채워지지 않는다', async () => {
+    serverData = [PENDING, { ...DONE, at: 3, completed_at: 4 }];
     await mount('s1');
     act(() => { useSSEStore.getState().applyNewProxyRequest(proxyFor('s1', 'p1')); });
     await tick();

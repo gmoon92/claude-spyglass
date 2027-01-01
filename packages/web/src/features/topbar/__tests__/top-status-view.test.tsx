@@ -18,7 +18,7 @@ import type { Condition, TopStatusView as View } from '../top-status';
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const cond = (id: string, tone: 'danger' | 'warning' = 'warning'): Condition => ({ id, tone, label: `L-${id}`, tip: `T-${id}`, path: `/settings#${id}` });
+const cond = (id: string, tone: 'danger' | 'warning' = 'warning'): Condition => ({ id, tone, label: `L-${id}`, todo: '', tip: `T-${id}`, path: `/settings#${id}` });
 const view = (chips: Condition[], all = chips): View => ({ overall: { tone: 'warning', label: 'OVERALL', sub: 'SUB' }, chips, all });
 
 describe('TopStatusView — 마크업', () => {

@@ -9,7 +9,8 @@ import type { Condition } from '../../features/topbar/top-status';
 
 export type SideNote =
   | { kind: 'offline' }
-  | { kind: 'settings'; label: string; path: string }
+  /** todo: 누르면 하는 일. */
+  | { kind: 'settings'; label: string; todo: string; path: string }
   | { kind: 'update'; state: 'available' | 'installing' | 'failed' };
 
 export function sideNote({ connected, restarting, conditions, update }: {
@@ -21,7 +22,7 @@ export function sideNote({ connected, restarting, conditions, update }: {
 }): SideNote | null {
   if (!connected && !restarting) return { kind: 'offline' };
   const broken = conditions.find((c) => c.tone === 'danger');
-  if (broken) return { kind: 'settings', label: broken.label, path: broken.path };
+  if (broken) return { kind: 'settings', label: broken.label, todo: broken.todo, path: broken.path };
   if (update === 'available' || update === 'installing' || update === 'failed') return { kind: 'update', state: update };
   return null;
 }

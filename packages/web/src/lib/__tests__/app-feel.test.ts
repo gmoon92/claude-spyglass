@@ -183,10 +183,13 @@ describe('둘 다 걸리는 모양', () => {
     expect(feel()).toMatch(/a,\s*img\s*\{[^}]*-webkit-user-drag:\s*none/);
   });
 
-  it('누르는 동안의 모양은 한 규칙이고 밝기만 바꾼다', () => {
+  it('누르는 동안 어두워지고, 테마 안에서는 그 대신 테마의 색만 깔린다. 둘이 겹치지 않는다', () => {
     const pressed = [...feel().matchAll(/([^{}]+):active[^{}]*\{([^{}]*)\}/g)];
-    expect(pressed).toHaveLength(1);
-    expect(pressed[0][2].trim()).toMatch(/^filter:\s*brightness\(0\.\d+\);$/);
+    expect(pressed.map((m) => m[2].trim())).toEqual([
+      expect.stringMatching(/^filter:\s*var\(--press-filter, brightness\(0\.\d+\)\);$/), 'background-image: linear-gradient(var(--press), var(--press));',
+    ]);
+    expect(pressed[1][0]).toContain('[data-theme]');
+    expect(feel()).toMatch(/\[data-theme\] \{ --press-filter: none; \}/);
     for (const part of ['button', 'a[href]', '[role="tab"]', 'tr[data-kb-row]']) expect(pressed[0][0]).toContain(part);
   });
 

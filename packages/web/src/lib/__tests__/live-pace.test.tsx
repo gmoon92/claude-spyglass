@@ -2,12 +2,13 @@
  * live-pace.test.tsx — 새 기록이 올 때 화면을 다시 읽는 간격 (5.3.2)
  *
  * 단정: 기록이 쉬지 않고 와도 간격 = max(2초, 직전 계산 시간 × 20), 최대 30초. 앞의 답이 오기 전에는 겹쳐 읽지 않는다.
+ *   훑어보는 값은 더 드물게 읽는다(glanceGap).
  *   가려진 창에서는 읽지 않고 다시 보이면 한 번 읽는다. 열 때 이미 있던 기록·대상이 바뀐 것은 새 기록으로 세지 않는다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { useLivePace } from '../live-pace';
+import { glanceGap, useLivePace } from '../live-pace';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,9 +17,10 @@ let reads: number[] = [];
 let answer: Array<(computeMs?: number) => void> = [];
 let auto: number | undefined;
 let hidden = false;
+let gap: (() => number) | undefined;
 
 function Probe({ live, scope }: { live: string; scope?: string }): null {
-  const { tick, begin } = useLivePace(live, scope);
+  const { tick, begin } = useLivePace(live, scope, gap);
   useEffect(() => {
     const ctrl = new AbortController();
     reads.push(Date.now());
@@ -39,6 +41,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
   hidden = false;
+  gap = undefined;
   reads = [];
   answer = [];
   auto = 10;
@@ -112,6 +115,29 @@ describe('useLivePace', () => {
     show('b1', 'B'); // 대상이 바뀜 — 새로 읽는다
     act(() => { vi.advanceTimersByTime(60_000); });
     expect(reads).toHaveLength(2);
+  });
+
+  it('훑어보는 값은 앞에서 20초, 뒤에서 1분마다 읽는다. 조용하다가 온 기록은 바로, 창으로 돌아오면 밀린 것을 바로 읽는다', () => {
+    const front = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    gap = glanceGap;
+    show('');
+    stream(81_000);
+    for (const g of gaps()) { expect(g).toBeGreaterThanOrEqual(20_000); expect(g).toBeLessThanOrEqual(20_500); }
+
+    // 한 번에 보내면 그사이의 읽기가 끝에서야 시작한 것으로 적힌다
+    for (let t = 0; t < 60; t++) act(() => { vi.advanceTimersByTime(1_000); });
+    let seen = reads.length;
+    show('quiet');
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(reads).toHaveLength(seen + 1);
+
+    front.mockReturnValue(false);
+    seen = reads.length;
+    stream(40_000);
+    expect(reads).toHaveLength(seen);
+    front.mockReturnValue(true);
+    act(() => { window.dispatchEvent(new Event('focus')); vi.advanceTimersByTime(0); });
+    expect(reads).toHaveLength(seen + 1);
   });
 
   it('화면을 떠나면 밀린 것을 읽지 않는다', () => {

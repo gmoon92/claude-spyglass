@@ -9,13 +9,13 @@
 import { describe, it, expect } from 'vitest';
 import { LANGS, msg } from '../../../test-support/locales';
 
-const LABEL: Record<string, string> = { ko: '토큰', en: 'Tokens', ja: 'トークン', zh: '词元' };
+const LABEL: Record<string, string> = { ko: '토큰', en: 'Tokens', ja: 'トークン', zh: 'token' };
 
 const RE: Record<string, { four: RegExp; excluded: RegExp; once: RegExp; notUsed: RegExp; perRun: RegExp; exact: RegExp }> = {
   ko: { four: /입력, 출력, 캐시 쓰기, 캐시 읽기/, excluded: /들어가지 않/, once: /한 번만/, notUsed: /스킬이나 에이전트가 실행되며 쓴 토큰이 아닙니다/, perRun: /실행마다/, exact: /정확히 읽은/ },
   en: { four: /[Ii]nput, output, cache write, and cache read/, excluded: /not included/, once: /only once/, notUsed: /[Nn]ot the tokens the skill or agent used/, perRun: /once per run/, exact: /read exactly/ },
-  ja: { four: /入力、出力、キャッシュ書き込み、キャッシュ読み取り/, excluded: /含まず|含みません/, once: /1 回だけ/, notUsed: /スキルやエージェントが実行中に使ったトークンではありません/, perRun: /実行ごと/, exact: /正確に読めた/ },
-  zh: { four: /输入、输出、缓存写入、缓存读取/, excluded: /不含/, once: /只计一次/, notUsed: /不是技能或代理运行时使用的词元/, perRun: /按每次运行/, exact: /读取准确/ },
+  ja: { four: /入力、出力、キャッシュ書き込み、キャッシュ読み取り/, excluded: /含まず|含みません/, once: /1回だけ/, notUsed: /スキルやエージェントが実行中に使ったトークンではありません/, perRun: /実行ごと/, exact: /正確に読めた/ },
+  zh: { four: /输入、输出、缓存写入、缓存读取/, excluded: /不含/, once: /只计一次/, notUsed: /不是技能或代理运行时使用的 token/, perRun: /按每次运行/, exact: /读取准确/ },
 };
 
 /** 줄표·가운데점(한국어 '·', 일본어 '・', 긴 줄표 '—'·'–'). */
@@ -54,7 +54,7 @@ describe('토큰 열 이름·툴팁 (카탈로그·도구 탭)', () => {
   });
 
   it.each(LANGS)('%s: 기여도 툴팁은 "응답 토큰" 대신 같은 열 이름을 쓴다', (lang) => {
-    const old: Record<string, RegExp> = { ko: /응답 토큰/, en: /response tokens/i, ja: /応答トークン/, zh: /响应词元/ };
+    const old: Record<string, RegExp> = { ko: /응답 토큰/, en: /response tokens/i, ja: /応答トークン/, zh: /响应 ?token/ };
     expect(msg(lang, 'ui:tool-stats.col-pct-title') ?? '').not.toMatch(old[lang]);
   });
 

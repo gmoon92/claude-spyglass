@@ -25,12 +25,10 @@ export const ROUTE_PATHS = {
   settings: '/settings',
 } as const;
 
-/** 사용량 화면 주소. */
+/** 5.7 까지의 사용량 화면 주소. 지금은 「오늘」이 맡는다(browse-route currentRoute 가 바꾼다). */
 export const USAGE_PATH = '/usage';
-export const USAGE_LIMIT_PATH = `${USAGE_PATH}/limit`;
-export const USAGE_WEEK_PATH = `${USAGE_PATH}/week`;
 
-/** 5.7 까지의 주간 요약 주소. 지금은 사용량의 「지난주」다. */
+/** 5.7 까지의 주간 요약 주소. */
 export const WEEKLY_PATH = '/weekly';
 
 /** 4.16 까지의 메타 문서 주소 — 즐겨찾기·옛 링크를 /docs 로 바꿔 보낸다. */

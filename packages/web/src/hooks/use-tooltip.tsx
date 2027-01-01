@@ -45,6 +45,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import type { Theme } from '../themes/theme-store';
 import { useTranslation } from 'react-i18next';
 import { positionAbovePoint } from '../features/dashboard/tooltip';
 import type { CtxPointHoverDetail } from '../features/dashboard/context-chart-data';
@@ -233,12 +234,14 @@ function positionAbove(
  *   [data-cache-panel-tooltip] / .cache-cell 를 감지하고, stores/tooltip-store 의
  *   point-hover 를 구독해 단일 floating 툴팁을 createPortal 로 표시한다(레거시 4개 init* 통합).
  */
-export function TooltipLayer({ closeKey }: {
+export function TooltipLayer({ closeKey, theme }: {
   /**
    * 경로 표지(AppShell 이 location.key 를 넘긴다). 바뀌면 떠 있던 툴팁을 닫는다 — 툴팁을 띄운 채 뒤로 가기·레일 이동을 하면
    * 트리거가 DOM 에서 빠져 mouseout 이 오지 않아 공용 툴팁이 새 화면에 남았다(5.0.0 셸 동작). 라우터 밖(테스트)에선 생략.
    */
   closeKey?: string;
+  /** 상자는 body 에 그려져 창의 테마 밖이다. 창이 쓰는 테마의 속성을 받아 상자에도 단다. */
+  theme?: Theme['attributes'];
 } = {}): ReactElement | null {
   const { t } = useTranslation();
   const tRef = useRef<TFunc>(t);
@@ -361,6 +364,8 @@ export function TooltipLayer({ closeKey }: {
       if (tip) {
         const desc = tip.dataset.tip ?? '';
         if (!desc) return null; // 빈 data-tip 은 무시(과거 빈 title 동치)
+        // data-tip-cut: 글이 「…」로 잘렸을 때만. 다 보이는 이름을 되풀이하지 않는다.
+        if (tip.dataset.tipCut !== undefined && ![tip, ...tip.querySelectorAll('*')].some((el) => el.scrollWidth > el.clientWidth)) return null;
         const title = tip.dataset.tipTitle;
         return { kind: 'stat', content: { title: title || undefined, desc } };
       }
@@ -494,14 +499,14 @@ export function TooltipLayer({ closeKey }: {
 
   if (tip.kind === 'cache') {
     return createPortal(
-      <div ref={cacheElRef} className="cache-tooltip" style={style}>
+      <div ref={cacheElRef} className="cache-tooltip" {...theme} style={style}>
         <CacheBody read={tip.cache.read} write={tip.cache.write} t={t as TFunc} />
       </div>,
       doc.body,
     );
   }
   return createPortal(
-    <div ref={statElRef} className="stat-tooltip" style={style}>
+    <div ref={statElRef} className="stat-tooltip" {...theme} style={style}>
       <StatBody content={tip.content} />
     </div>,
     doc.body,

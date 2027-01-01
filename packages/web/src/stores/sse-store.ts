@@ -78,6 +78,8 @@ export interface SSEStoreState {
   resyncs: number;
   /** 대화가 열리거나 닫힌 횟수. sessions 를 받지 않은 화면(대화)이 다시 읽을 때를 안다. */
   sessionMoves: number;
+  /** 「또」의 금이나 물을 것이 바뀐 횟수. 서버가 알려 주거나 화면이 직접 바꾼 것. */
+  againMoves: number;
 
   // ── 액션 (SSE 3 핸들러 순수 전이) ──
   /** new_request: 세션 total_tokens 패치(+캐시미스 신호) + feed prepend/upsert(+cap). */
@@ -94,6 +96,7 @@ export interface SSEStoreState {
   clearSessionsRefetch: () => void;
   /** 재연결 신호 올리기(app-sse 가 끊김 뒤 onOpen 에서 부른다). */
   markResync: () => void;
+  markAgainMoved: () => void;
 }
 
 /** 진짜 초기값 — 테스트 beforeEach 복원 SSoT(app-store initialState 패턴). */
@@ -106,6 +109,7 @@ export const initialSSEState = {
   compactSignals: {} as Record<string, number>,
   resyncs: 0,
   sessionMoves: 0,
+  againMoves: 0,
 };
 
 /**
@@ -188,4 +192,5 @@ export const useSSEStore = create<SSEStoreState>()((set) => ({
   setSessions: (sessions, range) => set((s) => ({ sessions, sessionsRange: range ?? s.sessionsRange, needsSessionsRefetch: false })),
   clearSessionsRefetch: () => set({ needsSessionsRefetch: false }),
   markResync: () => set((state) => ({ resyncs: state.resyncs + 1 })),
+  markAgainMoved: () => set((state) => ({ againMoves: state.againMoves + 1 })),
 }));

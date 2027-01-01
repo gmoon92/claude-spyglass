@@ -18,7 +18,7 @@ import { ensureDom } from '../../test-support/ensure-dom';
 import { fetchAllSessionsResult, fetchRequestsResult } from '../../api/fetchers';
 import { LoadFailed } from '../../components/LoadFailed';
 import { SessionList } from '../../features/browse/Sidebar';
-import { LANGS, loadLocale, under } from '../../test-support/locales';
+import { LANGS, loadLocale } from '../../test-support/locales';
 
 ensureDom();
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,7 +52,7 @@ describe('LoadFailed', () => {
     document.body.appendChild(container);
     const root = createRoot(container);
     act(() => root.render(createElement(LoadFailed, { onRetry: () => { n += 1; } })));
-    expect(container.textContent).toContain('ui:load-failed.message');
+    expect(container.textContent).toContain('ui:unread.head');
     act(() => container.querySelector<HTMLButtonElement>('button')!.click());
     expect(n).toBe(1);
     act(() => root.unmount());
@@ -65,7 +65,7 @@ describe('세션 목록 — 실패와 0건', () => {
     const html = renderToStaticMarkup(
       <table><tbody><SessionList sessions={[]} selectedProject="p" selectedSession={null} loadFailed onRetry={() => {}} /></tbody></table>,
     );
-    expect(html).toContain('ui:load-failed.message');
+    expect(html).toContain('ui:unread.head');
     expect(html).not.toContain('ui:left-panel.no-data');
   });
   it('정상 0건은 그대로 "세션 없음"', () => {
@@ -78,8 +78,8 @@ describe('세션 목록 — 실패와 0건', () => {
 
 describe('문구 — 4개 언어', () => {
   it.each(LANGS)('%s', (l) => {
-    const g = under(loadLocale(l, 'ui'), 'load-failed');
-    for (const k of ['message', 'retry', 'tip']) expect(g[k], k).toBeTruthy();
+    const ui = loadLocale(l, 'ui');
+    for (const k of ['unread.head', 'load-failed.retry', 'load-failed.tip']) expect(ui[k], k).toBeTruthy();
   });
 });
 
@@ -92,7 +92,7 @@ describe('세션 상세 — 첫 조회 실패', () => {
     const root = createRoot(container);
     await act(async () => { root.render(createElement(SessionDetailContainer, { sessionId: 'sx' })); });
     for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
-    expect(container.querySelector('.detail-load-failed')?.textContent).toContain('ui:load-failed.message');
+    expect(container.querySelector('.detail-load-failed')?.textContent).toContain('ui:unread.head');
     act(() => root.unmount());
     container.remove();
   });

@@ -23,10 +23,10 @@ import { useAppStore } from '../stores/app-store';
 import { useExpandStore } from '../stores/expand-store';
 import { FILTER_GROUPS } from '../components/FilterBar';
 import { screenKeys } from '../lib/screen-keys';
+import { isCommand } from './keys';
 
 /**
  * 1–7 키 → 필터 키 매핑 SSoT — FilterBar 그룹 토폴로지(FILTER_GROUPS)를 평탄화.
- * 도움말 모달(KeyboardHelpModal) 필터 표도 이 배열에서 파생해 매핑·표가 항상 일치한다.
  */
 export const KEYBOARD_FILTER_KEYS: readonly string[] = FILTER_GROUPS.flatMap((g) =>
   g.items.map((i) => i.key),
@@ -73,7 +73,7 @@ export interface KeyboardShortcutOpts {
   feedSearch?: boolean;
   /** ⌘B — 옆 메뉴를 접고 편다. */
   onToggleSide?: () => void;
-  /** ⌘K — 대화의 찾는 칸을 연다. */
+  /** ⌘K · ⌘F · `/` — 대화의 찾는 칸을 연다. 없으면 ⌘F 와 `/` 는 이 화면의 검색 칸으로 간다. */
   onFind?: () => void;
   /** Esc — 다른 화면에서 넘어온 대화면 그 화면으로 돌아가고 true. */
   onReturn?: () => boolean;
@@ -81,7 +81,7 @@ export interface KeyboardShortcutOpts {
 
 /**
  * 전역 키보드 단축키 wiring — AppShell 에서 1회 마운트.
- *   `?` 도움말 토글 / `/`·⌘F 검색 포커스 / 1-7 필터 / ESC 우선순위 체인 / ⌘B 옆 메뉴 / ⌘K 찾기 /
+ *   `?` 도움말 토글 / `/` 검색 포커스 / 1-7 필터 / ESC 우선순위 체인 / ⌘B 옆 메뉴 / ⌘K·⌘F 찾기 /
  *   ↑↓·Enter·Space·⌫ 는 보이는 화면이 적어 둔 일(lib/screen-keys).
  */
 export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch = true, onToggleSide, onFind, onReturn }: KeyboardShortcutOpts): void {
@@ -106,30 +106,30 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
     }
 
     // ESC 우선순위(레거시 handleEscape 1:1): 모달 → 확장 패널 → 검색 클리어 → detail 닫기.
-    function handleEscape(): void {
+    function handleEscape(): boolean {
       if (helpOpen) {
         onCloseHelp();
-        return;
+        return true;
       }
       // 펼침 행이 있으면 하나 닫고 멈춤(레거시 querySelector('[data-expand-for]').click() 우회 대체).
       //   collapseTopExpanded 가 등록된 collapse 콜백(RequestRow setExpanded(false))을 호출하고
       //   닫을 행이 있었는지 boolean 으로 반환한다(레거시 expandRow 존재 분기 1:1).
-      if (useExpandStore.getState().collapseTopExpanded()) return;
-      if (screenKeys()?.back?.()) return;
-      if (onReturn?.()) return;
+      if (useExpandStore.getState().collapseTopExpanded()) return true;
+      if (screenKeys()?.back?.()) return true;
+      if (onReturn?.()) return true;
       const s = useAppStore.getState();
       // 검색어가 있으면 클리어만 수행 — 레거시는 "검색 input 존재(=feed 뷰) && input.value" 였다.
       //   store 전환: 포커스 가능한 검색박스가 있는 뷰(hasFocusableSearch)에서만 searchQuery 클리어 분기.
       //   detail 뷰는 input 미존재라 이 분기를 건너뛰고 곧장 detail 닫기로 간다(레거시 1:1).
       if (hasFocusableSearch(s.rightView, feedSearch) && s.searchQuery) {
         s.setSearchQuery('');
-        return;
+        return true;
       }
-      if (s.rightView === 'detail') {
-        s.setRightView('default');
-        // 세션 선택도 푼다(X7) — 남기면 왼쪽 세션 행의 선택 표시가 상세를 닫은 뒤에도 남았다.
-        s.setSelectedSession(null);
-      }
+      if (s.rightView !== 'detail') return false;
+      s.setRightView('default');
+      // 세션 선택도 푼다(X7) — 남기면 왼쪽 세션 행의 선택 표시가 상세를 닫은 뒤에도 남았다.
+      s.setSelectedSession(null);
+      return true;
     }
 
     /** 보이는 화면의 목록 키(lib/screen-keys). 받았으면 true. */
@@ -167,18 +167,13 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
           e.preventDefault();
           return;
         }
-        handleEscape();
-        e.preventDefault();
+        // 앱의 뒤로 가기가 보낸 Esc 는 닫은 것이 없으면 그대로 돌려준다. 그래야 지나온 화면으로 간다(desktop preload.cjs).
+        if (handleEscape() || e.isTrusted) e.preventDefault();
         return;
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        focusActiveSearch();
-        return;
-      }
-      const command = e.metaKey || e.ctrlKey ? e.key.toLowerCase() : null;
-      const run = command === 'b' ? onToggleSide : command === 'k' ? onFind : undefined;
-      if (run) {
+      const command = isCommand(e) ? e.key.toLowerCase() : null;
+      const run = command === 'b' ? onToggleSide : command === 'k' ? onFind : command === 'f' ? onFind ?? focusActiveSearch : undefined;
+      if (run && !dialogOpen()) {
         e.preventDefault();
         run();
         return;
@@ -188,9 +183,9 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
         return;
       }
       if (isTypingTarget(e.target)) return;
-      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !dialogOpen()) {
         e.preventDefault();
-        focusActiveSearch();
+        (onFind ?? focusActiveSearch)();
         return;
       }
       if (e.key === '?' || (e.shiftKey && e.key === '/')) {

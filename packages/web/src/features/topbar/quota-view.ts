@@ -13,8 +13,10 @@
  *  - 관측이 15분을 넘으면 값은 하한이다 — "적어도 38%". 두 출처(상태 줄·프록시)의 값이 5%p 넘게 다르면 둘을 함께 보인다(5.3.3).
  *  - 시안과 다르게: 시안은 경고·막힘이면 무조건 주간을 보였다(표본이 모두 주간) — 여기서는 막힌 쪽 창.
  *
- * 의존성: 없음(번역 함수·지역을 인자로). 호출 흐름: QuotaChip(useUsageLimits) → readQuota → quotaChip
+ * 의존성: lib/when.ts(번역 함수·지역을 인자로). 호출 흐름: QuotaChip(useUsageLimits) → readQuota → quotaChip
  */
+
+import { clockName, weekdayName } from '../../lib/when';
 
 export type QuotaReason = 'ok' | 'warning' | 'rejected' | 'throttled';
 type TFunc = (key: string, vars?: Record<string, unknown>) => string;
@@ -124,20 +126,14 @@ export function readStatusLimits(item: { reason: string; detail: unknown }): Quo
   return { ...base, reason, count429: num(d.count_429_1h) ?? 0, last429At: num(d.last_429_at) };
 }
 
-const pad2 = (n: number): string => String(n).padStart(2, '0');
-const hhmm = (ms: number): string => { const d = new Date(ms); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
-
 /** 다시 차는 시각 — 오늘 "15:40", 내일 "내일 09:00", 그 뒤 "월 09:00"(요일은 그 언어의 짧은 이름). */
 export function resetLabel(resetsAt: number, now: number, locale: string, t: TFunc): string {
   const day = (ms: number): number => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
   const diffDays = Math.round((day(resetsAt) - day(now)) / 86_400_000);
-  const time = hhmm(resetsAt);
+  const time = clockName(resetsAt, locale);
   if (diffDays <= 0) return time;
   if (diffDays === 1) return t('ui:quota.tomorrow', { time });
-  let weekday: string;
-  try { weekday = new Intl.DateTimeFormat(locale || 'en', { weekday: 'short' }).format(new Date(resetsAt)); }
-  catch { weekday = new Intl.DateTimeFormat('en', { weekday: 'short' }).format(new Date(resetsAt)); }
-  return t('ui:quota.weekday-time', { weekday, time });
+  return t('ui:quota.weekday-time', { weekday: weekdayName(resetsAt, locale, 'short'), time });
 }
 
 export interface QuotaRow {
@@ -208,7 +204,7 @@ export function quotaChip(q: QuotaInput, now: number, locale: string, t: TFunc):
   const refilledClock = (k: 'five' | 'week'): string | null => {
     const held = q[k];
     const at = held && held.resetsAt <= now ? held.resetsAt : k === 'five' ? q.fiveRefilledAt : q.weekRefilledAt;
-    return at !== null ? hhmm(at) : null;
+    return at !== null ? clockName(at, locale) : null;
   };
   const row = (k: 'five' | 'week'): QuotaRow | null => {
     const x = live(k);

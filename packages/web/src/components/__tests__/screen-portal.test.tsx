@@ -17,6 +17,12 @@ const ALLOWED: Record<string, string> = {
   'hooks/use-tooltip.tsx': '화면 밖(AppShell)에 하나만 있는 말풍선 — 주소가 바뀌면 스스로 닫는다(keep-screens 시험이 지킨다)',
 };
 
+/** body 에 바로 붙여도 되는 파일과 까닭. 모두 스스로 지운다. */
+const APPENDING: Record<string, string> = {
+  'lib/opening.ts': '닫힌 상세가 접히는 모습 — 눌리지도 읽히지도 않고, 다 접히거나 화면이 떼이면 사라진다',
+  'themes/window-face.ts': '테마의 색을 읽는 보이지 않는 요소 — 읽고 바로 뗀다',
+};
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.isDirectory()) return e.name === '__tests__' ? [] : sources(join(dir, e.name));
@@ -32,8 +38,8 @@ describe('body 에 띄우는 길', () => {
     expect(using(/\bcreatePortal\b/)).toEqual(Object.keys(ALLOWED).sort());
   });
 
-  it('react-dom 을 통째로 들여와 돌아가지 않고, body 에 손으로 붙이지도 않는다', () => {
+  it('react-dom 을 통째로 들여와 돌아가지 않고, body 에는 정해 둔 파일만 붙인다', () => {
     expect(using(/(\* as \w+|import \w+) from 'react-dom'/)).toEqual([]);
-    expect(using(/document\.body\.(append|appendChild|prepend|insertBefore|insertAdjacent\w+)\(/)).toEqual([]);
+    expect(using(/document\.body\.(append|appendChild|prepend|insertBefore|insertAdjacent\w+)\(/)).toEqual(Object.keys(APPENDING).sort());
   });
 });

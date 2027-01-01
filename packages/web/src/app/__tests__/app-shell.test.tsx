@@ -42,9 +42,15 @@ describe('AppShell — chrome 마운트', () => {
   });
 
   it('화면은 한 칸을 통째로 쓴다', () => {
-    for (const path of ['/', '/usage', '/docs', '/sessions', '/sessions/abc/all', '/find?q=a', '/settings']) {
+    for (const path of ['/', '/today/2027-01-01', '/docs', '/sessions', '/sessions/abc/all', '/find?q=a', '/settings']) {
       expect(renderShell(<div />, path)).toContain('class="main-layout main-layout--panes"');
     }
+  });
+
+  it('「오늘」의 그림은 처음 그릴 때부터 창 전체에 깔린다. 상세와 다른 화면은 깔지 않는다', () => {
+    const spread = (path: string): boolean => renderShell(<div />, path).includes('data-spread');
+    expect(spread('/')).toBe(true);
+    for (const path of ['/today/2027-01-01', '/today?rest=1', '/docs', '/sessions', '/settings']) expect(spread(path)).toBe(false);
   });
 
   it('children(콘텐츠 슬롯)을 chrome 안에 렌더한다', () => {

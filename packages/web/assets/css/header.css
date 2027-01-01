@@ -63,7 +63,8 @@
   flex-shrink: 0;
 }
 
-#lang-switcher {
+/* 창 머리의 것(.win-lang)은 모양이 다르다. 아이디가 그쪽 규칙을 이기므로 여기서 뺀다(app/window/frame.css) */
+#lang-switcher:not(.win-lang *) {
   /* 외형 초기화 */
   appearance: none;
   -webkit-appearance: none;
@@ -84,19 +85,19 @@
   /* select 네이티브 드롭다운은 OS가 렌더링 — 배경 지정 제거로 다크 테마 호환 */
 }
 
-#lang-switcher:hover {
+#lang-switcher:not(.win-lang *):hover {
   border-color: var(--text-4);
   color: var(--text-2);
 }
 
-#lang-switcher:focus {
+#lang-switcher:not(.win-lang *):focus {
   outline: none;
   border-color: var(--info);
   color: var(--text-2);
 }
 
 /* select 옵션은 OS 네이티브 렌더링이므로 배경색만 fallback */
-#lang-switcher option {
+#lang-switcher:not(.win-lang *) option {
   background: var(--floating);
   color: var(--text-2);
 }

@@ -69,16 +69,20 @@ describe('AppRoutes — 화면 코드를 받는 동안', () => {
 });
 
 describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
-  it('"/" → 지금 화면', async () => {
-    const html = await renderAt('/');
-    expect(html).toContain('data-now=');
+  it.each(['/', '/today/2027-01-01', '/today/2027-01-01/09?talk=a', '/today?rest=1'])('"%s" → 오늘', async (path) => {
+    const html = await renderAt(path);
+    expect(html).toContain('class="today"');
     expect(html).not.toContain('data-testid="home-main"');
   });
 
-  it.each(['/sessions', '/sessions/abc', '/sessions/abc/all/t1', '/sessions/abc/raw', '/sessions/abc/full', '/find?q=a', '/usage', '/usage/limit', '/docs', '/docs/11', '/docs/tools', '/settings', '/settings#disk', '/settings#hooks'])('"%s" → 새 틀(목록 | 상세), 옛 화면 없음', async (path) => {
+  it.each(['/sessions', '/sessions/abc', '/sessions/abc/all/t1', '/sessions/abc/raw', '/sessions/abc/full', '/find?q=a', '/settings', '/settings#disk', '/settings#hooks'])('"%s" → 새 틀(목록 | 상세), 옛 화면 없음', async (path) => {
     const html = await renderAt(path);
     expect(html).toContain('class="pane');
     expect(html).not.toMatch(/data-testid="(home-main|meta-docs-root|sessions-main|settings-layout)"/);
+  });
+
+  it.each(['/docs', '/docs?again=a1', '/docs/11'])('"%s" → 문서의 장면', async (path) => {
+    expect(await renderAt(path)).toContain('class="docs kit"');
   });
 
   it('옛 "/meta-docs" 는 화면을 그리지 않고 /docs 로 바꿔 보낸다(Navigate — SSR 은 빈 마크업, 이동은 browse-route-sync.test)', async () => {
@@ -89,8 +93,8 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
   });
 
 
-  it('모르는 주소 → 지금 화면', async () => {
+  it('모르는 주소 → 오늘', async () => {
     const html = await renderAt('/no-such-route');
-    expect(html).toContain('data-now=');
+    expect(html).toContain('class="today"');
   });
 });

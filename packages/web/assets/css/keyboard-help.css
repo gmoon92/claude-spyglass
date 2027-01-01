@@ -3,7 +3,7 @@
 .kbd-help-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgb(var(--veil) / .6);
   z-index: 100;
   display: none;
   align-items: center;
@@ -19,7 +19,7 @@
   width: min(480px, 90vw);
   max-height: 80vh;
   overflow: auto;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-floating);
 }
 
 .kbd-help-header {

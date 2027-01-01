@@ -63,12 +63,12 @@ describe('buildConditions — 조건 칸', () => {
     expect(c[2].path).toBe('/settings#hooks');
   });
 
-  it('그래프 멈춤·설정 파일 오류도 조건, 디스크는 fix 가 없어도 설정으로', () => {
+  it('그래프 멈춤·설정 파일 오류도 조건, 디스크는 fix 가 없어도 「저장 공간」으로', () => {
     const s = status({}, { config: { level: 'warn', reason: 'parse-error' } });
     s.items.push({ id: 'graph', level: 'warn', reason: 'unreadable', fix: 'settings#graph', detail: {} } as StatusPayload['items'][number]);
     expect(buildConditions(s, t, NOW).map((x) => x.label)).toEqual(['ui:top.cond.config.parse-error', 'ui:top.cond.graph']);
     const d = buildConditions(status({}, { disk: { level: 'warn', reason: 'low', detail: { freeBytes: 2e9 } } }), t, NOW);
-    expect(d[0].path).toBe('/settings');
+    expect(d[0].path).toBe('/settings#disk');
   });
 });
 
@@ -141,3 +141,9 @@ describe('T-5 끊김·확인 중(5.0.0 결정 msg_9dc6ab7fb204)', () => {
   });
 });
 
+it('할 일과 갈 곳 — 무엇을 누르면 어디가 열리는지 함께 준다', () => {
+  const first = (id: string, reason: string, detail = {}) => buildConditions(status({}, { [id]: { level: 'error', reason, detail } }), t)[0]!;
+  expect([first('hooks', 'not-registered'), first('hooks', 'not-receiving'), first('proxy', 'not-installed'), first('disk', 'critical', { freeBytes: 2e9 })].map(({ todo, path }) => [todo, path])).toEqual([
+    ['ui:top.do.connect', '/settings#hooks'], ['ui:top.do.fix', '/settings#hooks'], ['ui:top.do.on', '/settings#proxy'], ['ui:top.do.clean', '/settings#disk'],
+  ]);
+});

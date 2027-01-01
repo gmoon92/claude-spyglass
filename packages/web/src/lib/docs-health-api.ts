@@ -104,6 +104,8 @@ export interface RuleHit {
   /** false 면 자동 호출 대상이 아닌 문서 — 서버가 manual 0 으로 준다. 없는 서버면 true. */
   auto_invocable: boolean;
   evidence: RuleEvidence[];
+  /** 안 불린 턴이 있는 날과 그 수. 더하면 manual_turns 다. */
+  missed_days: Array<{ date: string; n: number }>;
 }
 
 export interface RuleSummary {
@@ -309,6 +311,7 @@ function parseRuleHit(o: Obj): RuleHit | null {
     broad: o.broad === true,
     auto_invocable: o.auto_invocable !== false,
     evidence: rows(o.evidence, parseEvidence),
+    missed_days: rows(o.missed_days, (d) => (typeof d.date === 'string' && isNum(d.n) ? { date: d.date, n: d.n } : null)),
   };
 }
 

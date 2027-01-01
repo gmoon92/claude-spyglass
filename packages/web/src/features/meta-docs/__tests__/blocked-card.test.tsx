@@ -38,13 +38,13 @@ describe('MetaDocsBlockedCard — 상태 구분', () => {
     expect(state(h)).toBe('none');
     expect(h).toContain('ui:tool-stats.blocked-none');
     expect(h).not.toContain('ui:tool-stats.blocked-pick');
-    expect(h).not.toContain('ui:load-failed.message');
+    expect(h).not.toContain('ui:unread.head');
   });
 
   it('읽지 못하면 불러오기 실패 + 다시 시도 — 0건으로 보이지 않는다', () => {
     const h = html(<MetaDocsBlockedCard project="hub" runs={null} failed onRetry={() => {}} />);
     expect(state(h)).toBe('failed');
-    expect(h).toContain('ui:load-failed.message');
+    expect(h).toContain('ui:unread.head');
     expect(h).toContain('ui:load-failed.retry');
     expect(h).not.toContain('ui:tool-stats.blocked-none');
   });
@@ -53,7 +53,7 @@ describe('MetaDocsBlockedCard — 상태 구분', () => {
     const h = html(<MetaDocsBlockedCard project="hub" runs={null} loading />);
     expect(state(h)).toBeNull();
     expect(h).not.toContain('ui:tool-stats.blocked-none');
-    expect(h).not.toContain('ui:load-failed.message');
+    expect(h).not.toContain('ui:unread.head');
   });
 
   it('실패가 한 건이라도 있으면 줄이 보이고, 실패 상태 위에서도 이전 줄을 0건으로 바꾸지 않는다', () => {

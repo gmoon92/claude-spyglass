@@ -32,6 +32,9 @@
   --success: #3FB950;   /* 6.1:1 — 성공, Live, 활성 */
   --info:    #58A6FF;   /* 7.4:1 — 정보, 진행 중 */
   --neutral: #8B949E;   /* 5.5:1 — 비활성, 일반 */
+  --danger-red: #e0413e;
+  --on-accent: #ffffff;  /* accent 로 채운 단추의 글자 */
+  --veil: 0 0 0;         /* 창 뒤를 가리는 막과 그림자의 바탕색. rgb(var(--veil) / 진하기) 로 쓴다 */
   --accent:  #FF7A45;   /* 6.3:1 — 비용 sparkline + 활성 세션 1맥락 전용 */
 
   /* ── 호환성 alias ── */
@@ -498,3 +501,32 @@ code, pre, kbd, samp {
 /* 한자는 언어마다 글꼴이 다르다. 그 언어의 글꼴을 먼저 두지 않으면 한 줄에 두 글꼴이 섞인다. */
 :root:lang(ja) { --win-font: -apple-system, 'Hiragino Sans', 'Apple SD Gothic Neo', system-ui, sans-serif; }
 :root:lang(zh) { --win-font: -apple-system, 'PingFang SC', 'Apple SD Gothic Neo', system-ui, sans-serif; }
+
+/* ── 밝은 바탕 ── 어두운 값과 같은 이름이다. 글자 색은 놓이는 면에서 4.5:1 을 넘는다(시험: lib/__tests__/light-tokens.test.ts). */
+@media (prefers-color-scheme: light) {
+  html { color-scheme: light; }
+  :root {
+    --bg: #f1f2ec; --surface: #fafbf7; --surface-alt: #ffffff; --raised: #e9ece6; --floating: #ffffff;
+    --border: #d9ddd6; --border-strong: #b9c1bd; --edge: #d2d7d0;
+    --text-1: #0f2a3f; --text-2: #2b4254; --text-3: #46596a; --text-4: #586978;
+    --error: #b3261e; --warn: #805300; --success: #1a6e35; --info: #0b5cad; --neutral: #46596a; --accent: #b0401a;
+    --pink: #a8326e; --danger-red: #b3261e;
+    --on-accent: #ffffff; --veil: 15 42 63;
+    --shadow-floating: 0 8px 24px rgb(15 42 63 / .18); --frame-shadow: 0 18px 60px rgb(15 42 63 / .12);
+    --color-warn-soft: rgb(128 83 0 / .22); --color-danger-soft: rgb(179 38 30 / .22); --color-accent-soft: rgb(176 64 26 / .18);
+    --white-bg-subtle: rgb(15 42 63 / .03);
+
+    --sub-type-mcp-color: #0b6373; --sub-type-agent-color: #9a3c17; --sub-type-skill-color: #6b5000; --sub-type-task-color: #874100;
+    --cache-creation-color: #6336b5; --cache-read-color: #0b6347;
+    --type-prompt-color: #8f3d12; --type-tool_call-color: #0b6049; --type-response-color: #17568f;
+    --blue-text: #17568f; --red-text: #a3221b; --sky-text: #0b5c75;
+    --model-haiku-color: #0b5c75; --model-opus-color: #5b3db5; --model-fable-color: #0b6358; --model-mythos-color: #436009; --model-other-color: #46596a; --model-external-color: #982c63;
+    --tool-fs: #0b6049; --tool-bash: #944309; --tool-search: #6f4c00; --tool-web: #982c63;
+    --data-positive: #0b6b50; --data-info: #0b6580; --data-amber: #805300;
+    --brand-primary: #b0401a; --brand-warm: #c2661a; --brand-deep: #8f3312;
+    --brand: #a8431f; --brand-hover: #8f3615; --on-brand: #ffffff;
+
+    --win-bg: #f2f3ef; --win-raised: #e1e3df; --win-hover: #e8eae6; --win-line: #cdd0cb;
+    --win-text-1: #161816; --win-text-2: #454845; --win-text-3: #5f635f; --win-mark: #161816; --win-bar: #c1c5c0;
+  }
+}

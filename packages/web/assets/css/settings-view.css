@@ -147,7 +147,7 @@ body[data-app-mode="settings"] .panel-resize-handle {
 
 .settings-action-primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .settings-action-primary:hover {
@@ -227,7 +227,7 @@ body[data-app-mode="settings"] .panel-resize-handle {
   padding: 8px 16px;
   border-radius: 999px;
   font-size: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-floating);
   opacity: 0;
   transition: opacity var(--dur-fast) ease, transform var(--dur-fast) ease;
   z-index: 9999;
@@ -345,8 +345,8 @@ body[data-app-mode="settings"] .panel-resize-handle {
 .sheet-line--ok .sheet-line-icon { color: var(--success); }
 .sheet-line--warn { background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .sheet-line--warn .sheet-line-icon { color: var(--warn); }
-.sheet-line--error { background: color-mix(in srgb, var(--danger-red, #e0413e) 10%, transparent); }
-.sheet-line--error .sheet-line-icon { color: var(--danger-red, #e0413e); }
+.sheet-line--error { background: color-mix(in srgb, var(--danger-red) 10%, transparent); }
+.sheet-line--error .sheet-line-icon { color: var(--danger-red); }
 .sheet-line-label { color: var(--text-1); font-weight: 600; }
 .sheet-line-message { color: var(--text-2); min-width: 0; overflow-wrap: anywhere; }
 .sheet-line-hint { grid-column: 4; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
@@ -360,7 +360,7 @@ body[data-app-mode="settings"] .panel-resize-handle {
   appearance: none;
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 12px;
   font-weight: 600;
   padding: 4px 12px;
@@ -385,7 +385,7 @@ body[data-app-mode="settings"] .panel-resize-handle {
 .sheet-line-result:focus:not(:focus-visible) { outline: none; }
 .sheet-line-result--ok { color: var(--success); }
 .sheet-line-result--warn { color: var(--warn); }
-.sheet-line-result--error { color: var(--danger-red, #e0413e); }
+.sheet-line-result--error { color: var(--danger-red); }
 
 /* 진단 단추 줄 — 설정 줄과 같은 왼쪽(줄 안쪽 여백 12px)에 맞춘다. 복사 단추는 아이콘 + 글자. */
 .settings-sheet-diag-actions { display: flex; gap: 8px; margin: 4px 0 8px; padding: 0 12px; }
@@ -470,7 +470,7 @@ body[data-app-mode="settings"] .panel-resize-handle {
 .storage-kv-value { margin: 0; color: var(--text-1); font-family: var(--font-data); font-variant-numeric: tabular-nums; }
 .storage-kv-value--text { font-family: var(--font-ui); }
 .storage-kv-value--warn { color: var(--warn); }
-.storage-kv-value--error { color: var(--danger-red, #e0413e); }
+.storage-kv-value--error { color: var(--danger-red); }
 .storage-kv-sub { margin: 0; color: var(--text-3); min-width: 0; overflow-wrap: anywhere; }
 .storage-details { margin: 2px 0 0 0; }
 .settings-card > .storage-kv { padding: 8px 4px; }

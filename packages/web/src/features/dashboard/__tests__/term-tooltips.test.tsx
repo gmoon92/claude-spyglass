@@ -80,7 +80,7 @@ describe("도구 탭 '토큰' — 대시보드 토큰과 다른 점을 툴팁에
     ko: { cache: /캐시 쓰기, 캐시 읽기/, dashboard: /대시보드 '토큰'/ },
     en: { cache: /cache write, and cache read/, dashboard: /dashboard 'Tokens'/ },
     ja: { cache: /キャッシュ書き込み、キャッシュ読み取り/, dashboard: /ダッシュボードの「トークン」/ },
-    zh: { cache: /缓存写入、缓存读取/, dashboard: /仪表盘的「词元」/ },
+    zh: { cache: /缓存写入、缓存读取/, dashboard: /仪表盘的「token」/ },
   };
   it.each(LANGS)('%s', (lang) => {
     const tip = msg(lang, 'ui:tool-stats.col-tokens-title') ?? '';

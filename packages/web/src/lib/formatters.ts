@@ -6,8 +6,17 @@
 
 import { getLocale } from './i18n-utils';
 import { i18next } from './i18n';
+import { clockName, isEnglish } from './when';
 
 export function fmt(n: number | null | undefined) { return (n ?? 0).toLocaleString(getLocale()); }
+
+/** 글의 크기. 「12KB」, 1,000KB 부터 「1.2MB」, 영어는 「12 KB」. 1KB 가 안 돼도 1KB 다. Intl 의 단위는 「kB」라 쓰지 않는다. */
+export function textSize(bytes: number): string {
+  const kb = Math.max(1, Math.round(bytes / 1000));
+  const [n, unit] = kb < 1000 ? [kb, 'KB'] : [bytes / 1e6, 'MB'];
+  const lang = getLocale();
+  return `${n.toLocaleString(lang, { maximumFractionDigits: 1 })}${isEnglish(lang) ? ' ' : ''}${unit}`;
+}
 
 export function formatDuration(ms: number | null | undefined) {
   if (ms === null || ms === undefined || isNaN(ms) || ms < 0) return '—';
@@ -81,8 +90,8 @@ export function fmtClock(ts: string | number | null | undefined) {
   const d = new Date(toDateArg(ts));
   const isToday = d.toDateString() === new Date().toDateString();
   const locale = getLocale();
-  // hourCycle:'h23' — 24시간제 고정(fmtTime 주석 참조: ICU 버전 무관 결정론 + 로그 시각 적합).
-  const time  = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  // 영어만 오전과 오후다(lib/when.ts). 나머지는 24시간제.
+  const time  = isEnglish(locale) ? clockName(d.getTime(), locale) : d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const prefix = isToday ? '' : d.toLocaleDateString(locale, { month: '2-digit', day: '2-digit' }) + ' ';
   return `${prefix}${time}`;
 }

@@ -19,14 +19,18 @@ const one = (id: UsageId, data: Partial<UsageData>, masked = false): { name: str
 
 const day = (weight: number) => ({ dayStart: 0, weight, tokens: 0, sessions: 1 });
 const today = (over: object = {}) => ({ weight: 8_200_000, tokens: 1, typicalWeight: 10_300_000, ratio: 0.8, daysOfHistory: 14, days: [day(3), day(8)], topSessions: [], ...over });
-const ask = (over: object = {}) => ({ requestId: 'r', sessionId: 's6', turnId: 't1', name: '회의록 요약', ask: '회의록을 모아 줘', worker: false, at: NOW, share: 0.31, calls: 4, rereadShare: 0.65, ...over });
+const ask = (over: object = {}) => ({ requestId: 'r', sessionId: 's6', turnId: 't1', name: '회의록 요약', ask: '회의록을 모아 줘', worker: false, from: null, at: NOW, share: 0.31, calls: 4, rereadShare: 0.65, ...over });
+type Ask = ReturnType<typeof ask>;
+/** mine 을 주지 않으면 맨 위가 내 부탁이다. */
+const asks = (top?: Ask, mine: Ask | null = top ?? null) => ({ weight: 1, rows: top ? [top] : [], mine });
+const work = (over: object = {}): Ask => ask({ requestId: 'w', sessionId: 's9', turnId: 't9', worker: true, name: null, ask: null, share: 0.4, rereadShare: 0, ...over });
 
 describe('목록', () => {
   it('하나라도 읽는 중이면 모두 제자리에 세워 두고, 다 읽은 뒤에 값이 없는 줄을 한 번에 뺀다', () => {
-    const reading = rows({ week: undefined, asks: [ask()] });
+    const reading = rows({ week: undefined, asks: asks(ask()) });
     expect(reading.map((r) => r.id)).toEqual(['today', 'top', 'full', 'week', 'limit', 'requests']);
     expect(reading.filter((r) => r.detail).map((r) => r.id)).toEqual(['top']);
-    expect(rows({ asks: [ask()] }).map((r) => r.id)).toEqual(['top']);
+    expect(rows({ asks: asks(ask()) }).map((r) => r.id)).toEqual(['top']);
   });
 });
 
@@ -39,10 +43,10 @@ describe('오늘', () => {
     expect([d.head, d.why, d.more!.lead, d.bars!.usual]).toEqual(['오늘 쓴 양입니다', '8.2M', '오늘 8.2M 입니다.', undefined]);
   });
   it('한 부탁이 20% 이상일 때만 그 몫을 말한다. 단추는 부탁이 있으면 늘 있다', () => {
-    expect(one('today', { today: today(), asks: [ask({ share: 0.2 })] }).todo).toBe('오늘 쓴 양의 20%가 부탁 하나에 들었습니다.');
-    const small = one('today', { today: today(), asks: [ask({ share: 0.19 })] });
+    expect(one('today', { today: today(), asks: asks(ask({ share: 0.2 })) }).todo).toBe('오늘 쓴 양의 20%가 부탁 하나에 들었습니다.');
+    const small = one('today', { today: today(), asks: asks(ask({ share: 0.19 })) });
     expect([small.todo, small.button]).toEqual([undefined, { label: '가장 비싼 부탁 보기', path: '/usage/top' }]);
-    expect(one('today', { today: today(), asks: [] }).button).toBeUndefined();
+    expect(one('today', { today: today(), asks: asks() }).button).toBeUndefined();
   });
   it('버전이 다른 같은 계열을 모아 가장 많이 쓴 모델을 말한다', () => {
     const models = [{ model: 'gpt-x', pct: 35, tone: 'other' }, { model: 'claude-opus-4-1', pct: 34, tone: 'opus' }, { model: 'claude-opus-4-5', pct: 31, tone: 'opus' }];
@@ -56,16 +60,27 @@ describe('오늘', () => {
 
 describe('가장 비싼 부탁', () => {
   it('친 말과 그 자리로 가는 단추. 새 대화는 다시 읽은 몫이 절반 이상일 때만 권한다', () => {
-    const d = one('top', { asks: [ask()] });
+    const d = one('top', { asks: asks(ask()) });
     expect([d.why, d.say, d.button]).toEqual(['회의록 요약', '회의록을 모아 줘', { label: '지난 기록 읽기', path: '/sessions/s6/all/t1' }]);
     expect(d.todo).toContain('새 대화에서');
     expect(d.more!.lead).toBe('이 부탁이 쓴 양의 65%는 쌓인 대화를 다시 읽은 것입니다.');
-    expect(one('top', { asks: [ask({ rereadShare: 0.49 })] }).todo).toBeUndefined();
-    expect(one('top', { asks: [ask({ rereadShare: 0 })] }).more).toBeUndefined();
+    expect(one('top', { asks: asks(ask({ rereadShare: 0.49 })) }).todo).toBeUndefined();
+    expect(one('top', { asks: asks(ask({ rereadShare: 0 })) }).more).toBeUndefined();
   });
-  it('워커의 부탁이면 글 상자가 없다', () => {
-    const d = one('top', { asks: [ask({ worker: true, name: null, ask: null })] });
-    expect([d.why, d.say]).toEqual(['하위 작업', undefined]);
+  it('맡긴 일이 더 비싸도 내 부탁을 먼저 보이고, 더 비싼 일이 어느 부탁에서 나왔는지 적는다', () => {
+    const d = one('top', { asks: asks(work({ from: { sessionId: 's1', turnId: 't3', ask: '보고서를 만들어 줘' } }), ask({ rereadShare: 0 })) });
+    expect([d.head, d.why, d.say, d.button]).toEqual(['내가 한 부탁 가운데 오늘 가장 비쌌습니다', '회의록 요약', '회의록을 모아 줘', { label: '지난 기록 읽기', path: '/sessions/s6/all/t1' }]);
+    expect(d.more!.lead).toBe('「보고서를 만들어 줘」에서 나온 일이 더 비쌌습니다. 오늘 쓴 양의 40%입니다.');
+  });
+  it.each([[true, '다른 대화가 맡긴 일이 더 비쌌습니다. 오늘 쓴 양의 40%입니다.'], [false, '저절로 이어진 일이 더 비쌌습니다. 오늘 쓴 양의 40%입니다.']])('시킨 부탁을 못 찾으면 지어내지 않는다(워커 %s)', (worker, lead) =>
+    expect(one('top', { asks: asks(work({ worker }), ask({ rereadShare: 0 })) }).more!.lead).toBe(lead));
+  it('몫이 아주 작으면 0%라고 하지 않는다', () =>
+    expect(one('top', { asks: asks(work({ share: 0.004 }), ask({ rereadShare: 0, share: 0.003 })) }).more!.lead).toBe('다른 대화가 맡긴 일이 더 비쌌습니다.'));
+  it('내가 한 부탁이 없는 날에는 맡긴 일을 세우고, 나온 부탁을 알 때만 글을 보인다', () => {
+    const known = one('top', { asks: asks(work({ from: { sessionId: 's1', turnId: null, ask: '보고서를 만들어 줘' } }), null) });
+    expect([known.head, known.why, known.say, known.button]).toEqual(['이 일이 오늘 가장 비쌌습니다', '내 부탁에서 나온 일', '보고서를 만들어 줘', { label: '지난 기록 읽기', path: '/sessions/s9/all/t9' }]);
+    const unknown = one('top', { asks: asks(work(), null) });
+    expect([unknown.why, unknown.say]).toEqual(['다른 대화가 맡긴 일', undefined]);
   });
 });
 
@@ -127,13 +142,25 @@ describe('한도', () => {
 });
 
 describe('요청 기록', () => {
-  const call = (tool: string, detail: string | null, state: 'failed' | 'done' = 'done') => ({ id: `${tool}${detail}`, sessionId: 's1', turnId: null, at: NOW, tool, detail, state });
+  const call = (tool: string, detail: string | null, state: 'failed' | 'done' | 'asking' = 'done') => ({ id: `${tool}${detail}`, sessionId: 's1', turnId: null, at: NOW, tool, detail, state });
   const calls = { total: 1412, failed: 7, lastFailed: call('Read', '/w/a.csv', 'failed'), rows: [call('Read', '/w/a.csv', 'failed'), call('Bash', 'bun test cart\n--watch'), call('mcp__sheet__get_rows', '{}')] };
   it('파일은 이름만, 명령은 첫 줄, 모르는 도구는 도구 이름', () => {
     const d = one('requests', { calls });
     expect(d.head).toBe('마지막 실패는 파일 읽기입니다');
     expect(d.calls!.map((c) => [c.name, c.why])).toEqual([['a.csv 읽기', '실패'], ['bun test cart', '마침'], ['get rows', '마침']]);
     expect(d.more).toEqual({ lead: '오늘 요청은 1,412번이고 그 가운데 7번 실패했습니다.', failedOnly: true });
+  });
+  it('골라 달라고 물은 것은 허락을 물은 것이 아니다', () => {
+    const d = one('requests', { calls: { ...calls, rows: [call('AskUserQuestion', 'Q×1 어느 쪽?', 'asking'), call('Bash', 'rm a', 'asking')] } });
+    expect(d.calls!.map((c) => [c.name, c.why])).toEqual([['고를 것 묻기', '골라 달라고 함'], ['rm a', '허락을 물음']]);
+  });
+  it('한 도구의 실패만 볼 때는 오늘이 아니라 30일을 말한다. 오늘 요청이 없어도 줄이 있다', () => {
+    const ofTool = (over: object) => one('requests', { calls: null, ofTool: { tool: 'mcp__sheet__get_rows', calls: { ...calls, rows: [calls.rows[0]], ...over } } });
+    expect([ofTool({}).head, ofTool({}).more]).toEqual(['get rows 도구가 실패한 요청입니다', { lead: '30일 동안 7번 실패했습니다. 마지막 1번을 보입니다.', failedOnly: true }]);
+    expect(ofTool({ failed: 1 }).more!.lead).toBe('30일 동안 1번 실패했습니다.');
+    expect([ofTool({ failed: 0, rows: [] }).head, ofTool({ failed: 0, rows: [] }).calls]).toEqual(['get rows 도구는 30일 동안 실패가 없습니다', undefined]);
+    expect(one('requests', { calls, ofTool: { tool: 'Bash', calls: null } }).retry).toBe(true);
+    expect(rows({ calls, ofTool: { tool: 'Bash', calls: undefined } }).find((r) => r.id === 'requests')!.detail).toBeNull();
   });
   it('실패가 없으면 실패만 보기도 없다', () => {
     const d = one('requests', { calls: { ...calls, failed: 0, lastFailed: null } });
@@ -144,7 +171,7 @@ describe('요청 기록', () => {
 it('가리면 대화 이름, 친 말, 프로젝트, 파일, 명령이 어디에도 없다', () => {
   const secret = '비밀';
   const text = JSON.stringify(rows({
-    asks: [ask({ name: secret, ask: secret })],
+    asks: asks(work({ from: { sessionId: 'a', turnId: null, ask: secret } }), ask({ name: secret, ask: secret })),
     talks: [{ sessionId: 'a', name: secret, share: 0.9, stage: 'critical' }, { sessionId: 'b', name: secret, share: 0.5, stage: null }],
     week: { weight: 1, cacheReadTokens: 0, prevWeight: 2, days: [], projects: [{ name: secret, aliasNo: 1, weight: 1 }] },
     calls: { total: 1, failed: 0, lastFailed: null, rows: [{ id: 'x', sessionId: 's', turnId: null, at: 0, tool: 'Bash', detail: secret, state: 'done' }] },

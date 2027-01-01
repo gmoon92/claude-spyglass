@@ -6,26 +6,25 @@
 //   레거시는 backdrop 의 .visible 클래스 토글로 show/hide 했으나, controlled React 에선
 //   open 시에만 마운트(visible 동반)한다 — CSS 계약(.kbd-help-backdrop.visible{display:flex}) 동일.
 //
-// 필터 행(1–7)은 단축키 매핑 SSoT(use-keyboard-shortcuts.ts KEYBOARD_FILTER_KEYS)에서 파생해
-//   실제 1-7 키 동작과 표가 항상 일치한다(레거시는 하드코딩 — 매핑·표 이중 관리였음).
+// 단축키 탭의 표는 설정의 「단축키」와 같은 것이다(keys.ts).
 //
-// 레이어: app 셸 컴포넌트(controlled, 무전역). i18n 키 ui.main.kbd-help.* (4 locale 기존재).
+// 레이어: app 셸 컴포넌트(controlled, 무전역).
 //
-// 탭 [용어]·[단축키](5.0.1 F09, 시안 review-v4 helpPane): 용어는 기획 확정본(허브 ux-clarity/glossary-501.md)의 18개를
-//   세 묶음(사용량과 한도·문서 건강·저장과 가리기)으로 보인다. 키는 help.glossary.<키>.term/.desc — 화면 툴팁도 같은 키를
+// 탭 [용어]·[단축키](5.0.1 F09, 시안 review-v4 helpPane): 용어는 화면에 나오는 말을
+//   네 묶음(그림·사용량과 한도·문서 건강·저장과 가리기)으로 보인다. 키는 help.glossary.<키>.term/.desc — 화면 툴팁도 같은 키를
 //   쓴다(사용량·평소·429·압축으로 아낀 공간). 히트율은 5.1 이라 넣지 않는다. 보관 기간 문장의 일수는 서버 값(lib/retention).
 //   두 패널을 모두 그리고 고르지 않은 쪽은 hidden — 단축키 마크업 계약(keyboard-shortcuts.test)을 그대로 지킨다.
 //   언어 선택은 설정으로 옮겼으니(배치 v4) 이 창에 두지 않는다.
 
 import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { KEYBOARD_FILTER_KEYS } from './use-keyboard-shortcuts';
-import { i18nKeySeg } from '../components/FilterBar';
+import { keyRows } from './keys';
 import { useRetention } from '../lib/retention';
 
 type HelpTab = 'glossary' | 'keys';
-/** 용어 묶음과 순서 — glossary-501.md 표 순서. 히트율(hit-rate)은 5.1 이라 뺐다. */
+/** 용어 묶음과 순서. 그림에 나오는 말이 먼저다. */
 export const GLOSSARY: ReadonlyArray<{ section: string; terms: readonly string[] }> = [
+  { section: 'picture', terms: ['life', 'bubble', 'grain', 'again', 'stuck', 'hazy'] },
   { section: 'usage', terms: ['usage-weight', 'usual', 'raw-token', 'context-window', 'subscription-limit', 'request-error'] },
   { section: 'docs', terms: ['doc', 'called', 'missed', 'broad-rule', 'needs-fix', 'unregistered', 'person-turn'] },
   { section: 'storage', terms: ['retention', 'compression-saved', 'mask', 'proxy', 'hook'] },
@@ -49,11 +48,6 @@ function nextTabByKey(key: string, current: HelpTab): HelpTab | null {
   if (key === 'Home') return TABS[0].id;
   if (key === 'End') return TABS[TABS.length - 1].id;
   return null;
-}
-
-/** 필터 키 → 도움말 라벨 키. 화면 필터 버튼(FilterBar)과 같은 `ui:filter-bar.*` 문구를 쓴다. */
-function filterLabelKey(key: string): string {
-  return `ui:filter-bar.${i18nKeySeg(key)}`;
 }
 
 export interface KeyboardHelpModalProps {
@@ -141,35 +135,12 @@ export function KeyboardHelpModal({ open, onClose }: KeyboardHelpModalProps): Re
         </div>
         <div className="kbd-help-body" role="tabpanel" id="help-panel-keys" aria-labelledby="help-tab-keys" data-help-panel="keys" hidden={tab !== 'keys'}>
           <div className="kbd-help-section">
-            <div className="kbd-help-section-title">{t('ui:main.kbd-help.section.nav')}</div>
-            <div className="kbd-help-row">
-              <span className="kbd-key">/</span>
-              <span className="kbd-help-desc">{t('ui:main.kbd-help.focus-search')}</span>
-            </div>
-            <div className="kbd-help-row">
-              <span className="kbd-key">Esc</span>
-              <span className="kbd-help-desc">{t('ui:main.kbd-help.close-modal')}</span>
-            </div>
-            <div className="kbd-help-row">
-              <span className="kbd-key">⌘F</span>
-              <span className="kbd-help-desc">{t('ui:main.kbd-help.focus-search-cmd')}</span>
-            </div>
-          </div>
-          <div className="kbd-help-section">
-            <div className="kbd-help-section-title">{t('ui:main.kbd-help.section.filter')}</div>
-            {KEYBOARD_FILTER_KEYS.map((key, i) => (
+            {keyRows().map(({ key, name }) => (
               <div className="kbd-help-row" key={key}>
-                <span className="kbd-key">{i + 1}</span>
-                <span className="kbd-help-desc">{t(filterLabelKey(key))}</span>
+                <span className="kbd-key">{key}</span>
+                <span className="kbd-help-desc">{t(name)}</span>
               </div>
             ))}
-          </div>
-          <div className="kbd-help-section">
-            <div className="kbd-help-section-title">{t('ui:main.kbd-help.section.help')}</div>
-            <div className="kbd-help-row">
-              <span className="kbd-key">?</span>
-              <span className="kbd-help-desc">{t('ui:main.kbd-help.help-toggle')}</span>
-            </div>
           </div>
         </div>
       </div>

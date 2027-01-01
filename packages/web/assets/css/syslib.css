@@ -142,7 +142,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-5);
-  background: rgba(0, 0, 0, 0.55);
+  background: rgb(var(--veil) / .55);
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
   animation: syslib-modal-fade var(--dur-base) var(--ease);
@@ -166,7 +166,7 @@
   background: var(--floating);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-floating);
   overflow: hidden;
 }
 .syslib-detail-close {

@@ -223,8 +223,8 @@ tr.row-bloated-critical > td:first-child,
   line-height: 1;
   white-space: nowrap;
   color: var(--text-dim);
-  background: rgba(255,255,255,0.04);
-  border: 1px dashed rgba(255,255,255,0.18);
+  background: color-mix(in srgb, var(--text-1) 4%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--text-1) 18%, transparent);
   border-radius: var(--radius-sm, 4px);
 }
 
@@ -336,7 +336,7 @@ tr.row-bloated-critical > td:first-child,
   font-size: 11px;
   line-height: 1.7;
   color: var(--text);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  box-shadow: var(--shadow-floating);
 }
 .cache-tooltip-title {
   font-size: 10px; font-weight: 600; color: var(--text-muted);
@@ -362,7 +362,7 @@ tr.row-bloated-critical > td:first-child,
   font-size: 11px;
   line-height: 1.6;
   color: var(--text);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  box-shadow: var(--shadow-floating);
 }
 .stat-tooltip-title {
   font-size: 10px; font-weight: 600; color: var(--text-muted);
@@ -371,6 +371,10 @@ tr.row-bloated-critical > td:first-child,
 /* 긴 토큰(공백 없는 식별자·URL·슬래시 경로)도 280px cap 안에서 줄바꿈 — 가로 삐져나감 차단.
  * 한국어는 어절 단위 자연 줄바꿈(keep-all). settings-tooltip-bubble 공식과 동일. */
 .stat-tooltip-desc { color: var(--text-dim); overflow-wrap: anywhere; word-break: keep-all; }
+/* 창의 테마를 받은 상자. 옅은 글도 --sub 까지만 쓴다(올린 면 위에서 4.5:1 을 넘는다). */
+:is(.stat-tooltip, .cache-tooltip)[data-theme] { border: 0; border-radius: var(--radius-ctl); background: var(--lift); box-shadow: var(--shadow), 0 0 0 1px var(--line); color: var(--ink); font-family: var(--font); }
+:is(.stat-tooltip, .cache-tooltip)[data-theme] :is(.stat-tooltip-title, .cache-tooltip-title, .cache-tooltip-label) { color: var(--sub); }
+[data-theme] .stat-tooltip-desc, .cache-tooltip[data-theme] .cache-tooltip-value { color: var(--ink); }
 /* 설명 풍선만 뜨는 곳은 커서를 바꾸지 않는다(design-tokens.css 의 기본 화살표). 누를 수 있는 것은 손 모양. */
 button[data-tip],
 a[data-tip],
@@ -689,7 +693,7 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgb(var(--veil) / .5);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -708,13 +712,18 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px;
-  max-width: 380px;
+  max-width: 440px;
   width: 100%;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  box-shadow: var(--shadow-floating);
   transform: translateY(8px);
   transition: transform var(--dur-fast) var(--ease);
 }
-.update-modal-close {
+/* 창의 색 이름을 고른 테마의 값에 잇는다(shell.css 의 .fix-dialog 와 같은 방법). 단추와 글꼴은 kit.css 다 */
+.update-modal[data-theme]:not([data-theme='']) {
+  --surface: var(--lift); --surface-alt: var(--face); --border: var(--line); --text: var(--ink); --text-1: var(--ink); --text-2: var(--sub); --text-muted: var(--sub); --text-dim: var(--dim); --accent: var(--ink);
+  --radius-sm: var(--radius-tag); --radius-lg: var(--radius-card); --font-meta: var(--text-small); --font-data: var(--mono);
+}
+.update-dialog .update-modal-close {
   position: absolute;
   top: var(--space-2);
   right: var(--space-2);
@@ -735,14 +744,15 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   transform: translateY(0);
 }
 .update-modal-title {
-  font-family: var(--font-ui);
-  font-size: 15px;
-  font-weight: 600;
+  padding-right: var(--space-5);
+  font-size: var(--text-head);
+  font-weight: var(--w-mid);
+  line-height: 1.35;
+  text-wrap: balance;
   color: var(--text-1);
   margin-bottom: 12px;
 }
 .update-modal-body {
-  font-family: var(--font-ui);
   font-size: var(--text-body);
   color: var(--text-2);
   line-height: 1.6;
@@ -790,28 +800,6 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-.update-modal-btn {
-  padding: 6px 14px;
-  border-radius: var(--radius-md);
-  font-family: var(--font-ui);
-  font-size: var(--text-body);
-  font-weight: 600;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: filter var(--dur-fast) var(--ease);
-}
-.update-modal-btn:hover {
-  filter: brightness(1.1);
-}
-.update-modal-btn-primary {
-  background: var(--accent);
-  color: #fff;
-}
-.update-modal-btn-secondary {
-  background: var(--surface-alt);
-  color: var(--text-2);
-  border-color: var(--border);
 }
 .update-modal-error {
   margin-top: 12px;
@@ -935,8 +923,8 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 
 /* 분기 2 · success (N건 적용) — green 톤 + check */
 .update-modal-migration[data-state="success"] {
-  border-color: rgba(46, 160, 67, 0.32);
-  background: rgba(46, 160, 67, 0.06);
+  border-color: color-mix(in srgb, var(--green) 32%, transparent);
+  background: color-mix(in srgb, var(--green) 6%, transparent);
   box-shadow: inset 2px 0 0 var(--green);
 }
 .update-modal-migration[data-state="success"] .update-modal-migration-glyph {
@@ -953,7 +941,7 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 /* 분기 3 · failed — danger 톤 + ! 글리프 + 미세 점멸 */
 .update-modal-migration[data-state="failed"] {
   border-color: var(--color-danger-soft);
-  background: rgba(244, 113, 116, 0.06);
+  background: color-mix(in srgb, var(--error) 6%, transparent);
   box-shadow: inset 2px 0 0 var(--color-danger);
 }
 .update-modal-migration[data-state="failed"] .update-modal-migration-glyph {
@@ -1029,7 +1017,7 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   padding: var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-warn-soft);
-  background: rgba(240, 183, 47, 0.06);
+  background: color-mix(in srgb, var(--warn) 6%, transparent);
   box-shadow: inset 2px 0 0 var(--color-warn);
   display: flex;
   flex-direction: column;
@@ -1170,8 +1158,8 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
 .update-modal-cmd-copy.is-copied,
 .dashboard-warning-cmd-copy.is-copied {
   color: var(--green);
-  border-color: rgba(46, 160, 67, 0.32);
-  background: rgba(46, 160, 67, 0.08);
+  border-color: color-mix(in srgb, var(--green) 32%, transparent);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 
 /* ── DASHBOARD WARNING · SHALLOW CLONE (T-10, ADR-007) ────────────────────
@@ -1190,7 +1178,7 @@ tr.row-trust-unknown:hover { opacity: 0.95; }
   border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--color-warn-soft);
-  box-shadow: inset 2px 0 0 var(--color-warn), 0 4px 16px rgba(0, 0, 0, 0.32);
+  box-shadow: inset 2px 0 0 var(--color-warn), var(--shadow-floating);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: var(--font-meta);
@@ -1292,7 +1280,7 @@ tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
 
 /* ── 업데이트 확인 창(UpdateDialog, update-flow-plan 5절) ─────────────────────
    틀(.update-modal*)은 그대로 쓰고, 확인·진행·실패 화면에만 필요한 조각을 덧붙인다. 색·여백은 토큰만. */
-.update-dialog-versions {
+.update-dialog .update-dialog-versions {
   margin: 0 0 var(--space-3);
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
@@ -1329,9 +1317,9 @@ tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
   margin-top: var(--space-1);
   font-size: var(--font-meta);
   color: var(--accent);
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
-.update-dialog-notes-link:hover { text-decoration: underline; }
 .update-dialog .update-modal-note { text-align: left; margin-top: var(--space-2); }
 .update-dialog .update-modal-warn {
   display: flex;
@@ -1339,7 +1327,7 @@ tr:has(> td.cell-msg .prompt-preview) { cursor: pointer; }
   gap: var(--space-2);
 }
 .update-dialog .update-modal-warn svg { flex-shrink: 0; margin-top: 2px; }
-.update-dialog-hint {
+.update-dialog .update-dialog-hint {
   margin: var(--space-2) 0 0;
   text-align: right;
   font-size: var(--font-meta);

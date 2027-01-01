@@ -31,5 +31,6 @@ export function createSSEStoreCallbacks(): SSECallbacks {
     onNewRequest: (data) => useSSEStore.getState().applyNewRequest(data),
     onNewProxyRequest: (data) => useSSEStore.getState().applyNewProxyRequest(data),
     onSessionUpdate: (data) => useSSEStore.getState().applySessionUpdate(data),
+    onAgainUpdate: () => useSSEStore.getState().markAgainMoved(),
   };
 }

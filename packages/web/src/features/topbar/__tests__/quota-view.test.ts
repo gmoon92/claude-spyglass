@@ -47,7 +47,7 @@ describe('resetLabel — 다시 차는 시각', () => {
   it('오늘 15:40 · 내일 09:00 · 그 뒤는 요일', () => {
     expect(resetLabel(at(11, 15, 40), NOW, 'ko', t)).toBe('15:40');
     expect(resetLabel(at(12, 9, 0), NOW, 'ko', t)).toBe('ui:quota.tomorrow{"time":"09:00"}');
-    expect(resetLabel(at(14, 9, 0), NOW, 'en', t)).toBe('ui:quota.weekday-time{"weekday":"Mon","time":"09:00"}');
+    expect(resetLabel(at(14, 9, 0), NOW, 'en', t).replace(/\s/g, ' ')).toBe('ui:quota.weekday-time{"weekday":"Mon","time":"9:00 AM"}');
   });
 });
 

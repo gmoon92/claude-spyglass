@@ -1,0 +1,41 @@
+/* base.css — 모든 테마가 같이 쓰는 값. 색은 여기 없고 themes/<이름>/tokens.css 에 있다.
+   data-theme 을 단 요소의 안에서만 산다. design-tokens.css 와 같은 이름(--text-body, --space-1 …)이 있어 :root 에 두면 옛 화면이 바뀐다. */
+/* check-allow space 0 1px 2px */ /* check-allow radius 50% */ /* check-allow color transparent */
+[data-theme] {
+  /* 간격: 4의 배수 일곱 */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
+  /* 모서리: 한 겹 안으로 들어갈 때마다 4 씩 줄어든다. 패널 18 > 카드 14 > 단추와 입력칸 10 > 작은 표 6 */
+  --radius-panel: 18px; --radius-card: 14px; --radius-ctl: 10px; --radius-tag: 6px; --radius-bar: 4px;
+  /* 글자: 여섯 크기, 굵기 셋 */
+  --font: -apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', 'PingFang SC', sans-serif; --mono: ui-monospace, Menlo, monospace;
+  --text-big: 40px; --text-title: 24px; --text-head: 18px; --text-body: 15px; --text-small: 13px; --text-tick: 12px; --w: 500; --w-mid: 650; --w-big: 750;
+  /* 자리 */
+  --bar-h: 52px; --nav-w: 200px; --nav-slim: 84px; --panel-w: 280px; --ctl-h: 36px;
+  /* 움직임 */
+  --quick: .16s; --move: .32s; --grow: .6s; --ease: cubic-bezier(.2, .8, .2, 1);
+  /* 창: 접히는 길이, 손을 멈췄다고 보는 시간, 늘여 쓰는 한도, 접히는 너비, 가장 작은 창 */
+  --shut: .22s; --settle: .14s; --stretch: 1.15; --slim-at: 1100px; --win-min-w: 720px; --win-min-h: 600px;
+  /* 그래프 */
+  --bar-min: 2px; --tick-line: 1px;
+  /* 그림 위에 얹는 것의 비치는 재질: background: var(--glass); backdrop-filter: var(--glass-blur) */
+  --glass: color-mix(in oklab, var(--bg) 62%, transparent); --glass-blur: blur(28px) saturate(1.5); --glass-on: color-mix(in oklab, var(--bg) 74%, transparent);
+  /* 고른 줄 */
+  --chosen: color-mix(in oklab, var(--ink) 14%, transparent);
+  /* 그림이 없는 화면에서 판 뒤의 바탕: 테마의 색이 옅게 번진다 */
+  --wash: radial-gradient(90% 70% at 0 100%, color-mix(in oklab, var(--water) 34%, transparent), transparent), radial-gradient(70% 60% at 100% 0, color-mix(in oklab, var(--brand) 20%, transparent), transparent), radial-gradient(60% 60% at 30% 0, color-mix(in oklab, var(--t1) 16%, transparent), transparent), var(--bg);
+}
+/* 맥의 「투명도 줄이기」 */
+@media (prefers-reduced-transparency: reduce) { [data-theme] { --glass: var(--face); --glass-blur: none; --glass-on: var(--lift); --wash: var(--bg); } }
+/* 테마의 색을 아직 못 읽었을 때. 메뉴와 창 머리는 그래도 보인다 */
+[data-theme=''] { --bg: var(--first-bg, var(--win-bg)); --face: var(--win-bg); --lift: var(--win-raised); --line: var(--win-line); --ink: var(--win-text-1); --sub: var(--win-text-2); --dim: var(--win-text-3); --brand: var(--win-mark); --brand-mark: var(--win-mark); --brand-ink: var(--win-bg); --call: var(--win-mark); --call-ink: var(--win-bg); --hover: var(--win-hover); --press: var(--win-hover); --rest: var(--win-text-3); --water: var(--win-bg); --t1: var(--win-bg); --wash: var(--bg); --shadow: 0 0 transparent; }
+
+/* 한자는 언어마다 글꼴이 다르다. 그 언어의 글꼴을 먼저 두지 않으면 한 낱말에 두 글꼴이 섞인다. design-tokens.css 의 --win-font 와 같은 차례다. */
+[data-theme]:lang(ja) { --font: -apple-system, 'Hiragino Sans', 'Apple SD Gothic Neo', 'PingFang SC', sans-serif; }
+[data-theme]:lang(zh) { --font: -apple-system, 'PingFang SC', 'Apple SD Gothic Neo', 'Hiragino Sans', sans-serif; }
+/* 띄어 쓰는 말은 낱말에서, 일본어는 구절에서, 중국어는 글자 사이에서 줄을 바꾼다. 구절을 모르는 브라우저에서는 일본어도 글자 사이다. kit.css 와 같다. */
+[data-theme] { word-break: keep-all; }
+[data-theme]:is(:lang(ja), :lang(zh)) { word-break: normal; line-break: strict; }
+[data-theme]:lang(ja) { word-break: auto-phrase; }
+/* 테마와 밝기가 바뀔 때 창 전체가 물든다. 길이는 --move 와 같다(여기는 data-theme 밖이라 그 값을 못 읽는다). 물드는 동안에도 누르면 먹는다 */
+::view-transition { pointer-events: none; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: .32s; }

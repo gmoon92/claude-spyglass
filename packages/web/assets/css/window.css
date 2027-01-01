@@ -1,32 +1,14 @@
-/* window.css — 창: 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다.
+/* window.css — 화면의 칸. 메뉴, 창 머리, 패널의 자리는 src/app/window/frame.css. 창은 스크롤되지 않고 칸만 스크롤된다.
    그림은 통과한 시안(mockups/final) 그대로다. 색·글자 크기·굵기·모서리는 design-tokens.css 의 --win-* 로만 쓴다(시험: components/pane).
    고른 것은 상자로 칠하지 않는다. 눈금이 가리키고, 칸을 나누는 선이 고른 줄에서 끊긴다. */
 
-.app-shell.win { grid-template-columns: var(--win-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--win-bg); word-break: keep-all; overflow-wrap: anywhere; }
+.app-shell.win { background: var(--win-bg); word-break: keep-all; overflow-wrap: anywhere; }
 /* 띄어 쓰지 않는 말은 keep-all 이면 줄을 바꾸지 못한다. */
 :lang(ko) .app-shell.win { word-break: keep-all; }
 :lang(ja) .app-shell.win { word-break: auto-phrase; }
 :lang(zh) .app-shell.win { word-break: normal; }
-/* 눈금 — 고른 메뉴, 고른 줄, 으뜸 단추가 함께 쓴다 */
-.win-nav[aria-current]::before, .pane-row[aria-current]::after, .pane-btn::before, .pane-btn::after { content: ''; position: absolute; top: 50%; height: var(--win-tick); margin-top: -1px; border-radius: var(--win-r-tick); background: var(--win-mark); }
-.app-shell.win.win--side-hidden { grid-template-columns: minmax(0, 1fr); }
-.win > .product-view { grid-column: 2; grid-row: 1; }
-.win--side-hidden > .product-view { grid-column: 1; }
-
-/* ── 옆 메뉴 ── */
-.win-side { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 16px 12px; border-right: 1px solid var(--win-line); color: var(--win-text-2); font-family: var(--win-font); font-size: var(--win-base); line-height: 1.5; }
-.win-side button, .win-note-alone button { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
-.win-side button:focus-visible, .win-note-alone button:focus-visible { outline: 2px solid var(--win-mark); outline-offset: 2px; }
-.win-side .win-nav { position: relative; display: flex; width: 100%; flex: none; justify-content: space-between; gap: 8px; height: var(--win-nav-h); padding: 0 10px; line-height: var(--win-nav-h); white-space: nowrap; }
-.win-side .win-nav:hover { color: var(--win-text-1); }
-.win-side .win-nav[aria-current] { color: var(--win-text-1); font-weight: var(--win-w-on); }
-.win-nav[aria-current]::before { left: -12px; width: 14px; }
-.win-side-end { margin-top: auto; }
-
-/* 연결이나 설정이 잘못됐을 때와 업데이트가 있을 때만 나오는 한 줄 */
-.win-note { display: block; width: 100%; padding: 8px 10px; color: var(--win-text-1); }
-.win-note:hover:not(:disabled) { background: var(--win-raised); }
-.win-note-alone { position: fixed; z-index: 30; left: 12px; bottom: 12px; max-width: 280px; background: var(--win-raised); color: var(--win-text-1); font-size: var(--win-base); }
+/* 눈금 — 고른 줄과 으뜸 단추가 함께 쓴다 */
+.pane-row[aria-current]::after, .pane-btn::before, .pane-btn::after { content: ''; position: absolute; top: 50%; height: var(--win-tick); margin-top: -1px; border-radius: var(--win-r-tick); background: var(--win-mark); }
 
 /* ── 화면이 제 칸을 그리는 자리 ── */
 .main-layout.main-layout--panes, html:not(.app-ready).preinit-left-panel-hidden .main-layout.main-layout--panes { grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 0; padding: 0; }
@@ -37,6 +19,12 @@
 /* ── 목록 | 상세 (components/pane). 모든 화면이 이 한 벌을 쓴다 ── */
 .pane { display: grid; grid-template-columns: var(--win-list-w) minmax(0, 1fr); min-width: 0; min-height: 0; color: var(--win-text-2); font-family: var(--win-font); font-size: var(--win-base); line-height: 1.5; }
 .pane--alone { grid-template-columns: minmax(0, 1fr); }
+/* 창의 색 이름을 고른 테마의 값에 잇는다. 테마를 읽기 전('')에는 잇지 않는다: base.css 가 거꾸로 이 이름들을 읽어 서로 물린다 */
+:is(.pane, .pane-toast)[data-theme]:not([data-theme='']) {
+  --win-bg: var(--face); --win-raised: var(--lift); --win-hover: var(--hover); --win-line: var(--line); --win-bar: var(--line);
+  --win-text-1: var(--ink); --win-text-2: var(--sub); --win-text-3: var(--dim); --win-mark: var(--brand-mark);
+}
+.pane[data-theme] { background: var(--win-bg); }
 .pane :is(button, input, select), .pane-toast button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
 .pane :is(button, select):focus-visible, .pane-toast button:focus-visible { outline: 2px solid var(--win-mark); outline-offset: 2px; }
 .pane :is(ul, li) { list-style: none; }
@@ -46,6 +34,9 @@
 .pane-rows { position: relative; }
 .pane .pane-row { position: absolute; left: 0; display: block; width: 100%; height: 65px; padding: 10px 22px 10px 12px; }
 .pane-row > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 기호가 있으면 글이 그만큼 들어간다 */
+.pane .pane-row:has(> svg) { padding-right: 12px; padding-left: 44px; }
+.pane-row > svg { position: absolute; top: 22px; left: 12px; }
 .pane-row > b { color: var(--win-text-2); font-size: var(--win-mid); font-weight: var(--win-w-name); }
 .pane-row > span { color: var(--win-text-3); }
 .pane-row[aria-current] > b { color: var(--win-text-1); font-weight: var(--win-w-on); }
@@ -124,3 +115,10 @@
 .settings-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-4); }
 .settings-tools button { display: inline-flex; align-items: center; gap: 8px; height: var(--win-nav-h); padding: 0 12px; border: 1px solid var(--win-line); background: none; color: var(--win-text-2); font: inherit; font-size: var(--win-base); }
 .settings-tools button:hover, .settings-tools button[aria-pressed="true"], .settings-tools button[aria-expanded="true"] { background: var(--win-raised); color: var(--win-text-1); }
+
+/* 좁은 창에서는 목록을 줄여 머리 문장이 잘리지 않게 한다 */
+@media (max-width: 860px) {
+  .pane { --win-list-w: 212px; }
+  .pane .pane-detail { padding-inline: 28px; }
+  .pane h1 { -webkit-line-clamp: 3; }
+}

@@ -228,11 +228,36 @@ describe('TooltipLayer — React #185(Maximum update depth) 회귀 가드', () =
 
 // 5.0.0 셸 동작(디자이너 4 반복 동작 대조): 툴팁을 띄운 채 경로가 바뀌면(뒤로 가기·레일 이동) 트리거가 사라져
 // mouseout 이 오지 않고 공용 툴팁이 새 화면에 남았다. AppShell 이 location.key 를 closeKey 로 넘기면 바뀔 때 한 곳에서 닫는다.
+describe('TooltipLayer — 창의 테마', () => {
+  it('body 에 그려지는 상자에도 창이 쓰는 테마의 속성을 단다', () => {
+    act(() => root.render(<TooltipLayer theme={{ 'data-theme': 'stone', 'data-mode': 'dark' }} />));
+    act(() => useTooltipStore.getState().setPointHover({ kind: 'ctx', detail: ctxDetail }));
+    expect(document.querySelector('.stat-tooltip')!.getAttribute('data-theme')).toBe('stone');
+    expect(document.querySelector('.stat-tooltip')!.getAttribute('data-mode')).toBe('dark');
+  });
+});
+
 describe('TooltipLayer — 경로가 바뀌면 닫는다', () => {
   let host: HTMLElement;
   let r: Root;
   beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); r = createRoot(host); });
   afterEach(() => { act(() => r.unmount()); host.remove(); useTooltipStore.getState().clearPointHover(); });
+
+  it('data-tip-cut 은 글이 잘렸을 때만 뜬다', () => {
+    const trigger = document.createElement('button');
+    trigger.setAttribute('data-tip', '아주 긴 대화의 이름');
+    trigger.setAttribute('data-tip-cut', '');
+    const name = trigger.appendChild(document.createElement('span'));
+    document.body.appendChild(trigger);
+    act(() => r.render(<TooltipLayer />));
+    const over = (): void => act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 5, clientY: 5 })); });
+    over();
+    expect(document.querySelector('.stat-tooltip')).toBeNull();
+    Object.defineProperty(name, 'scrollWidth', { value: 200 });
+    over();
+    expect(document.querySelector('.stat-tooltip')!.textContent).toContain('아주 긴 대화의 이름');
+    trigger.remove();
+  });
 
   it('data-tip 툴팁이 떠 있어도 closeKey 가 바뀌면 사라진다', () => {
     const trigger = document.createElement('button');

@@ -212,7 +212,7 @@
 
 .ds-dropdown-footer-apply {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border: 1px solid var(--accent);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-sm);

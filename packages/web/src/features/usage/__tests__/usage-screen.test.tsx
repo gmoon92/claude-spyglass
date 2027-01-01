@@ -12,9 +12,10 @@ const NOW = Date.now();
 const call = (id: string, over: object = {}) => ({ id, sessionId: 's2', turnId: 't7', at: NOW, tool: 'Read', detail: '/w/shop/notes.md', state: 'done', ...over });
 const failedCall = call('c9', { tool: 'Bash', detail: 'bun run report', state: 'failed' });
 const day = (weight: number) => ({ day_start: NOW, weight, tokens: 1, sessions: 1 });
+const MINE = { requestId: 'r', sessionId: 's6', turnId: 't1', name: '회의록 요약', ask: '회의록을 모아 줘', worker: false, from: null, at: NOW, share: 0.31, calls: 4, rereadShare: 0.65 };
 const ANSWERS: Record<string, unknown> = {
   '/api/usage/today': { weight: 8_200_000, tokens: 1, typical_weight: 10_300_000, ratio: 0.8, days_of_history: 14, days: [day(3), day(8)], top_sessions: [] },
-  '/api/usage/top-asks': { rows: [{ requestId: 'r', sessionId: 's6', turnId: 't1', name: '회의록 요약', ask: '회의록을 모아 줘', worker: false, at: NOW, share: 0.31, calls: 4, rereadShare: 0.65 }] },
+  '/api/usage/top-asks': { weight: 1, rows: [MINE], mine: MINE },
   '/api/metrics/model-usage': [{ model: 'claude-opus-4-5', weight: 10 }],
   '/api/usage/long-talks': { rows: [{ sessionId: 's3', name: '사진 정리', share: 0.9, stage: 'critical' }] },
   '/api/usage/week': { weight: 40, prev_weight: 50, cache_read_tokens: 0, days: [day(1), day(2)], projects: [{ project_name: 'shop', project_alias_no: 4, weight: 9 }] },
@@ -68,7 +69,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 describe('주소와 줄', () => {
   it('줄 여섯이 서고 첫 줄이 골라진다. 줄을 고르면 주소가 바뀐다', async () => {
     await open();
-    expect(names()).toEqual(['today.name', 'top.name', 'full.name', 'week.name', 'limit.week', 'requests.name'].map((k) => `ui:usage-view.${k}`));
+    expect(names()).toEqual(['today.name', 'top.name', 'full.name', 'week.name', 'limit.name', 'requests.name'].map((k) => `ui:usage-view.${k}`));
     expect(head()).toBe('ui:usage-view.today.head-less');
     await click('.pane-row:nth-of-type(3)');
     expect([here, head()]).toEqual(['/usage/full', 'ui:usage-view.full.head']);
@@ -145,6 +146,16 @@ describe('단추', () => {
     answers['/api/usage/tool-calls'] = { total: 1, failed: 0, lastFailed: null, rows: [call('c1')] };
     await open('/usage/requests?failed=1');
     expect([head(), lines()]).toEqual(['ui:usage-view.requests.head-none', 1]);
+  });
+  it('한 도구의 실패만 — 30일을 묻고, 모두 보기를 누르면 오늘의 요청으로 돌아온다', async () => {
+    await open('/usage/requests?failed=1&tool=mcp__sheet__get');
+    const url = new URL(calls.find((c) => c.includes('tool='))!, 'http://x');
+    expect([url.searchParams.get('tool'), Math.round((Date.now() - Number(url.searchParams.get('from'))) / 86_400_000)]).toEqual(['mcp__sheet__get', 30]);
+    expect(asked('failed=1')).toBe(1);
+    expect(head()).toBe('ui:usage-view.requests.tool-head');
+    await click('.pane-quiet', 'ui:pane.more');
+    await click('.pane-quiet', 'ui:usage-view.requests.show-all');
+    expect([here, head()]).toEqual(['/usage/requests', 'ui:usage-view.requests.head']);
   });
   it('실패만 읽지 못하면 모든 요청을 실패처럼 두지 않고, 다시 읽거나 모두 볼 수 있다', async () => {
     const lines = (): number => document.querySelectorAll('.pane-lines .pane-line').length;

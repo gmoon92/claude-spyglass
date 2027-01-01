@@ -11,6 +11,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { UpdateInfo } from '@spyglass/types';
 import { UpdateDialog, type UpdateDialogProps } from '../UpdateDialog';
+import { SideMenu } from '../../../app/window/SideMenu';
 import { ensureDom } from '../../../test-support/ensure-dom';
 
 ensureDom();
@@ -69,7 +70,7 @@ describe('확인 창 첫 초점', () => {
 
   it('대표 색(주 버튼)은 초점과 무관하게 [지금 업데이트]', () => {
     render({ auto: true });
-    expect(container.querySelector('.update-modal-btn-primary')?.textContent).toBe('ui:update.dialog.update-now');
+    expect(container.querySelector('.kit-btn.main')?.textContent).toBe('ui:update.dialog.update-now');
   });
 });
 
@@ -145,7 +146,7 @@ describe('U1 — 닫으면 초점이 연 단추로 돌아간다', () => {
   };
   it('Esc', () => closeVia(() => pressEsc()));
   it('바깥(배경) 누르기', () => closeVia((ov) => act(() => { ov.click(); })));
-  it('[나중에]', () => closeVia((ov) => act(() => { (ov.querySelector('.update-modal-btn-secondary') as HTMLButtonElement).click(); })));
+  it('[나중에]', () => closeVia((ov) => act(() => { (ov.querySelector('.kit-btn.plain') as HTMLButtonElement).click(); })));
   it('[✕]', () => closeVia((ov) => act(() => { (ov.querySelector('.update-modal-close') as HTMLButtonElement).click(); })));
 });
 
@@ -167,12 +168,12 @@ describe('U2 — Tab 은 창 안에서만 돈다', () => {
 });
 
 // 5.0.1(디자이너 4 msg_2ce3beecda7b): 저절로 뜬 창은 연 단추가 없어, Esc 로 닫으면 초점이 상단 줄 전체 상태 단추로 갔다.
-// 열린 순간 초점이 body(또는 없음)였으면 상단 '업데이트 있음' 배지로 보낸다(다시 열 곳). 입력 칸에 있었다면 그곳으로.
+// 열린 순간 초점이 body(또는 없음)였으면 옆 메뉴 아래의 「새 버전이 있습니다」로 보낸다(다시 열 곳). 입력 칸에 있었다면 그곳으로.
 describe('저절로 뜬 창을 닫으면', () => {
   function Harness({ open, onLater }: { open: boolean; onLater: () => void }) {
     return (
       <>
-        <button type="button" data-top-update="available" id="badge">badge</button>
+        <SideMenu page="today" todo={null} note={{ kind: 'update', state: 'available' }} hidden={false} slim={false} talks={false} onSelect={noop} onNote={noop} />
         <input id="search" />
         <UpdateDialog
           open={open} info={base} primary="update" inApp={false} auto notes={null} copied={false}
@@ -190,9 +191,9 @@ describe('저절로 뜬 창을 닫으면', () => {
     pressEsc();
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   };
-  it('열릴 때 초점이 body 였으면 상단 업데이트 배지로', () => {
+  it('열릴 때 초점이 body 였으면 옆 메뉴의 새 버전 줄로', () => {
     openThenEsc(() => (document.activeElement as HTMLElement | null)?.blur());
-    expect((document.activeElement as HTMLElement | null)?.id).toBe('badge');
+    expect(document.activeElement?.textContent).toBe('ui:window.update-available');
   });
   it('열릴 때 초점이 입력 칸이었으면 그 칸으로', () => {
     openThenEsc(() => (container.querySelector('#search') as HTMLInputElement).focus());

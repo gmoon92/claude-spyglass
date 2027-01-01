@@ -49,7 +49,7 @@ export interface SummaryParts {
 
 export function summaryText({ period, docs, usage, blocked, projectName }: SummaryParts, t: T): string {
   const section = (title: string, rows: string[] | null | undefined, none: string): string =>
-    [title, ...(rows ? (rows.length ? rows : [none]) : [t('ui:load-failed.message')]).map((r) => `- ${r}`)].join('\n');
+    [title, ...(rows ? (rows.length ? rows : [none]) : [t('ui:unread.head')]).map((r) => `- ${r}`)].join('\n');
   return [
     `${t(`${K}.title`)} (${period}, ${t(`${K}.this-mac`)})`,
     section(t(`${K}.called`), docs?.called.map((d) => `${d.name}: ${t('ui:docs-health.catalog.col-turns')} ${d.turns}${rateText(d, t)}`), t(`${K}.called-none`)),

@@ -63,7 +63,9 @@ const DAEMON_CSS = [
 function externalizeDaemonAssets(): Plugin {
   return {
     name: 'spyglass-externalize-daemon-assets',
-    transformIndexHtml() {
+    transformIndexHtml(_html, { path }) {
+      // 메뉴 막대의 작은 창은 옛 화면의 CSS 를 쓰지 않는다.
+      if (path === '/menubar.html') return [];
       return [
         ...DAEMON_CSS.map((href) => ({
           tag: 'link',
@@ -148,8 +150,8 @@ export default defineConfig({
     //   디버깅이 필요하면 환경변수로 일시 활성: SPYGLASS_SOURCEMAP=1 npm run build.
     sourcemap: process.env.SPYGLASS_SOURCEMAP === '1',
     rollupOptions: {
-      // 운영 진입(P4-10): index.html(#react-root) 단일 엔트리. 구 index.react.html 은 P5-01 정리 대상.
-      input: resolve(__dirname, 'index.html'),
+      // index 는 창, menubar 는 메뉴 막대의 작은 창.
+      input: { index: resolve(__dirname, 'index.html'), menubar: resolve(__dirname, 'menubar.html') },
       output: {
         // vendor 분리(감사 §1) — 변경 빈도 낮은 node_modules(react/router/zustand 등)를 별도 청크로
         //   격리해 앱 코드 변경 시 vendor 청크 캐시 히트를 유지(브라우저 재다운로드 감소).

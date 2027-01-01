@@ -20,9 +20,18 @@ export interface SessionSummaryFacts {
   /** 비용 무게(usage_weight). 옛 서버라 없으면 null — 원 토큰으로 대신하지 않는다. */
   usageWeight: number | null;
   cacheHitRate: number | null;
+  /** 평소 대화의 쓴 양. 견줄 대화가 적거나 부탁이 하나뿐이면 null. */
+  usualWeight?: number | null;
+  lastAt?: number | null;
+  /** 편집 도구로 만들거나 고친 파일의 수. */
+  editedFiles?: number | null;
+  /** 무게를 달기 전의 토큰. 더하면 원 토큰이다. */
+  tokens?: SessionTokens | null;
   /** 원본이 정리된 세션에만 있다 — 남은 합계. */
   cleaned?: SessionCleaned;
 }
+
+export interface SessionTokens { input: number; cacheWrite: number; cacheRead: number; output: number }
 
 export interface SessionCleaned {
   calls: number;
@@ -58,7 +67,16 @@ export function parseSessionSummary(raw: unknown): SessionSummaryFacts | null {
     endedAt: numOrNull(raw.ended_at),
     usageWeight: numOrNull(raw.usage_weight),
     cacheHitRate: numOrNull(tokens.cache_hit_rate),
+    usualWeight: numOrNull(raw.usual_weight),
+    lastAt: numOrNull(raw.last_activity_at),
+    editedFiles: numOrNull(raw.edited_files),
+    tokens: tokensOf(tokens),
   };
+}
+
+function tokensOf(raw: Obj): SessionTokens | null {
+  const [input, cacheWrite, cacheRead, output] = [raw.input, raw.cache_creation, raw.cache_read, raw.output].map(numOrNull);
+  return input === null || cacheWrite === null || cacheRead === null || output === null ? null : { input, cacheWrite, cacheRead, output };
 }
 
 /** 404 본문의 cleaned → 사실 줄 값. 정리된 세션이 아니면(모르는 세션·옛 서버) null. */

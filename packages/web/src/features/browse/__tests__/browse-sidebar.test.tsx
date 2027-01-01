@@ -100,13 +100,13 @@ describe('BrowseSidebar — 세션 목록 골격(4c-1)', () => {
   it('S28 — 0건이면 「없음」, 실패면 「불러오지 못함 [다시 시도]」', () => {
     expect(render({ sessions: [] })).toContain('ui:left-panel.no-data');
     const failed = render({ sessions: [], sessionsLoadFailed: true });
-    expect(failed).toContain('ui:load-failed.message');
+    expect(failed).toContain('ui:unread.head');
     expect(failed).not.toContain('ui:left-panel.no-data');
   });
 
   it('목록을 불러오지 못하면 머리·발 개수를 숨긴다 — 가짜 「세션 0개」「0개」 없음(최종 검증 F8 · D8)', () => {
     const html = render({ sessions: [], sessionsLoadFailed: true });
-    expect(html).toContain('ui:load-failed.message');
+    expect(html).toContain('ui:unread.head');
     expect(html).not.toContain('ui:sessions-list.count');
     expect(html).not.toContain('ui:sessions-list.range');
   });

@@ -1,0 +1,35 @@
+/* 풍경 테마의 값. 간격, 글자, 모서리, 단추는 뼈대(design/base.css)에만 있다 */
+[data-theme=landscape] {
+  color-scheme: light;
+  --bg: #f1f2ec; --face: #fafbf7; --lift: #ffffff; --line: rgba(15, 42, 63, .13);
+  --ink: #0f2a3f; --sub: #46596a; --dim: #5d6e7d;
+  --brand: #ffc652; --brand-ink: #2a1b00;
+  --t1: #3a7dae; --t2: #d0774d; --t3: #41a18f; --t4: #c3a746; --t5: #ae5571; --rest: #8ba0ac;
+  --call: #cf2f12; --call-text: #9d2e1e; --under: transparent; /* 그림 위의 주홍 글자, 그림 위 한 줄의 받침 */ --call-ink: #ffffff; --lamp: #f0961e;
+  --water: #8fc4d2; --pool: #8fc4d2; --usual: #ffffff; --deep: #12324a; --sun: #f9bd4e; --range: #3f7f9e; --range-now: #dfa02c; /* 날의 산맥, 오늘의 산 */
+  --brand-mark: #c98a0c; --hover: rgba(15, 42, 63, .05); --press: rgba(15, 42, 63, .1); --live: #027c68;
+  --weave-0: rgba(15, 60, 80, .07); --weave-1: #a5cccd; --weave-2: #6fa9ae; --weave-3: #1d5f70; --shadow: 0 18px 44px rgba(30, 70, 95, .18);
+  /* 하늘: 자정부터 밤까지 열 때의 위쪽 색과 물가 쪽 색. 시각은 pictures.js 의 HOURS */
+  --sky-0: #b4c8d8; --sky-1: #b9cddb; --sky-2: #bfd3de; --sky-3: #bddbe4; --sky-4: #a5d3e1; --sky-5: #95cbe0; --sky-6: #a3cbdc; --sky-7: #a9c4d4; --sky-8: #a9bfd0; --sky-9: #adc2d3;
+  --low-0: #dfe8ea; --low-1: #e6eae7; --low-2: #f5d9c8; --low-3: #fbe3c9; --low-4: #e9f4ee; --low-5: #eaf6f2; --low-6: #fbecd0; --low-7: #fbc19a; --low-8: #f0b6a2; --low-9: #dde3e5;
+  --glow: #fff0d6; --moon: #ffffff; --lake: #c5dbe0; --bed: #dfe4dc; --bed-low: #cdd6d2; --fog: #ffffff; --snow: #fffaee; --lamp-heart: #fff3cf; --lamp-lit: #f4b056; --lamp-wood: #7a3a12; --rock-shade: #06121d; --pebble: #f0e3c6; --leaf-spring: #8fbf6a; --leaf-autumn: #c8692e; /* 철마다 나무에 섞는 빛 */
+  --bloom-spring: #f08bb0; --bloom-summer: #fffbe9; --bloom-autumn: #f5a800; --bloom-winter: #e0618f; /* 파일을 남긴 요청의 꽃과 재발 없음의 물가 꽃. 가을은 열매 */
+}
+[data-theme=landscape][data-mode=dark] {
+  color-scheme: dark;
+  --bg: #0b1a27; --face: #10273a; --lift: #17344a; --line: rgba(246, 238, 223, .14);
+  --ink: #f6eedf; --sub: #c2c4bd; --dim: #97a3a8;
+  --brand: #ffd27a; --brand-ink: #2a1b00;
+  --t1: #478bbd; --t2: #d6865e; --t3: #4baf9c; --t4: #ccb259; --t5: #b36881; --rest: #7d94a3;
+  --call: #ff5b3d; --call-text: #fd8167; --under: rgba(11, 26, 39, .34); --call-ink: #2b0a03; --lamp: #ffb347;
+  --water: #2f7a9c; --pool: #1d5a78; /* 그림의 물 */ --usual: #fff6e4; --deep: #06121d; --sun: #ffe2b4; --range: #2c7391; --range-now: #e3a94a;
+  --brand-mark: #ffd27a; --hover: rgba(255, 246, 228, .07); --press: rgba(0, 0, 0, .14); --live: #5fe0c4;
+  --weave-0: rgba(160, 205, 215, .08); --weave-1: #2f6878; --weave-2: #4b909a; --weave-3: #b4e6df; --shadow: 0 18px 50px rgba(0, 0, 0, .42);
+  /* 하늘: 자정부터 밤까지 열 때의 위쪽 색과 물가 쪽 색. 시각은 pictures.js 의 HOURS */
+  --sky-0: #07131f; --sky-1: #0a1a2a; --sky-2: #143048; --sky-3: #1e4a67; --sky-4: #22617f; --sky-5: #1f6788; --sky-6: #245f80; --sky-7: #244d6d; --sky-8: #1a3550; --sky-9: #0f2438;
+  --low-0: #14304a; --low-1: #1f4259; --low-2: #9c6f6c; --low-3: #e0a07c; --low-4: #7fb3ba; --low-5: #8fc3c2; --low-6: #b9bfa4; --low-7: #ec9460; --low-8: #a65c56; --low-9: #2c4a60;
+  --glow: #ffd6a0; --moon: #e8eef0; --lake: #0c2233; --bed: #123247; --bed-low: #06121d; --fog: #dfe9e6; --lamp-lit: #ffc675;
+  --bloom-spring: #ffb7cd; --bloom-summer: #fff0c8; --bloom-autumn: #ffc94d; --bloom-winter: #ff9dbb;
+}
+/* 그림을 지우거나 남기는 데만 쓰는 검정. 화면에 보이지 않는다 */
+/* check-pictures #000000 */

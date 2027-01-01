@@ -34,6 +34,7 @@ import type {
   TrustLevel,
   SessionLiveState,
 } from '@spyglass/types';
+import { inWords } from '../lib/hidden-word';
 
 // =============================================================================
 // 공통 결과 타입 — 안전 파싱 판별 유니온 (throw 대신 명시 반환, any 금지)
@@ -263,7 +264,7 @@ export function parseSSEMessage(
   let envelopeInput: unknown = raw;
   if (typeof raw === 'string') {
     try {
-      envelopeInput = JSON.parse(raw);
+      envelopeInput = JSON.parse(inWords(raw));
     } catch {
       return { ok: false, error: 'invalid JSON in SSE message' };
     }

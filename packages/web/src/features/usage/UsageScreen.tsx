@@ -1,5 +1,5 @@
 /**
- * features/usage/UsageScreen.tsx — 「사용량」(/usage, /usage/<줄>, /usage/requests?failed=1). 오늘, 비싼 부탁, 길어진 대화, 지난주, 한도, 요청 기록
+ * features/usage/UsageScreen.tsx — 「사용량」(/usage, /usage/<줄>, /usage/requests?failed=1[&tool=]). 오늘, 비싼 부탁, 길어진 대화, 지난주, 한도, 요청 기록
  *
  * 값은 usage-data 가 읽고, 줄과 말은 usage-rows 가 정한다. 모르는 줄의 주소면 첫 줄이다.
  * 호출 흐름: App.AppRoutes → <UsageScreen/> → PaneScreen.
@@ -28,8 +28,9 @@ export function UsageScreen(): ReactElement {
   const stay = useStay();
   const back = useBack();
   const [toast, notify] = usePaneToast();
-  const failedOnly = new URLSearchParams(search).get('failed') === '1';
-  const [data, retry] = useUsageData(failedOnly);
+  const query = new URLSearchParams(search);
+  const failedOnly = query.get('failed') === '1';
+  const [data, retry] = useUsageData(failedOnly, failedOnly && pathname === USAGE_REQUESTS_PATH ? query.get('tool') || null : null);
 
   const rows = usageRows(data, { t, locale: i18n.language, privacy, now: Date.now() });
   const asked = pathname.slice(USAGE_PATH.length + 1);

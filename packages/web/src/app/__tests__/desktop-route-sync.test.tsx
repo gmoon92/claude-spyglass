@@ -54,10 +54,10 @@ describe('DesktopRouteSync', () => {
     expect(seen.at(-1)).toBe('/settings#hooks');
   });
 
-  it('메뉴 막대가 보내는 한도 주소는 사용량의 한도 줄로 바로 간다', async () => {
+  it('메뉴 막대가 보내는 한도 주소는 「오늘」의 한도 패널로 바로 간다', async () => {
     mount('/docs');
     await press('/usage#limits');
-    expect([...new Set(seen)]).toEqual(['/docs', '/usage/limit']);
+    expect([...new Set(seen)]).toEqual(['/docs', '/?panel=limit']);
   });
 
   it('화면이 내려가면 등록을 거두고, 다리가 없는 브라우저에서는 아무 일도 없다', () => {

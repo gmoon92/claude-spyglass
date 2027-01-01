@@ -5,8 +5,7 @@
  *   React 마이그레이션에서 누락(AppShell onHelp no-op)됐던 표면의 복원 검증.
  *
  * 전략:
- *  - 모달 마크업: renderToStaticMarkup(무 DOM) — 레거시 #kbdHelpBackdrop 셀렉터 계약 + 필터 7행
- *    (KEYBOARD_FILTER_KEYS SSoT 파생) 단정.
+ *  - 모달 마크업: renderToStaticMarkup(무 DOM) — 레거시 #kbdHelpBackdrop 셀렉터 계약 + 단축키 표(keys.ts).
  *  - 단축키 훅: createRoot + act 라이브 마운트(update-badge-i18n 선례) 후 document 에 실 keydown
  *    디스패치 — controlled action(setFeedFilter/setSearchQuery/setRightView) 결과를 app-store 로 단정.
  *
@@ -16,7 +15,7 @@
  *  - ESC 확장 닫기: 레거시 querySelector('[data-expand-for]').click() 우회 제거 →
  *    expand-store.collapseTopExpanded() 가 등록된 collapse 콜백을 호출하는지로 검증. DOM .click() 검증 폐기.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -24,6 +23,8 @@ import { KeyboardHelpModal } from '../KeyboardHelpModal';
 import { useKeyboardShortcuts, KEYBOARD_FILTER_KEYS } from '../use-keyboard-shortcuts';
 import { useAppStore } from '../../stores/app-store';
 import { useExpandStore } from '../../stores/expand-store';
+import { isCommand, keyRows } from '../keys';
+import { LANGS, msg } from '../../test-support/locales';
 import { ensureDom } from '../../test-support/ensure-dom';
 
 ensureDom();
@@ -32,22 +33,14 @@ ensureDom();
 // KeyboardHelpModal 은 react-i18next useTranslation 직접 구독 → vitest.setup 기본 passthrough t(키 그대로).
 
 describe('KeyboardHelpModal — 레거시 renderKbdHelpModal 마크업 동치', () => {
-  it('open=true 면 #kbdHelpBackdrop(dialog) + 섹션 3종 + 필터 7행을 렌더한다', () => {
+  it('open=true 면 창과, 설정과 같은 단축키 표를 그린다', () => {
     const html = renderToStaticMarkup(<KeyboardHelpModal open onClose={() => {}} />);
     expect(html).toContain('id="kbdHelpBackdrop"');
     expect(html).toContain('kbd-help-backdrop visible');
     expect(html).toContain('role="dialog"');
     expect(html).toContain('id="kbdHelpClose"');
-    expect(html).toContain('ui:main.kbd-help.section.nav');
-    expect(html).toContain('ui:main.kbd-help.section.filter');
-    expect(html).toContain('ui:main.kbd-help.section.help');
-    // 필터 행은 단축키 매핑 SSoT(7키)에서 파생 — 1~7 키 캡 모두 노출.
-    expect(KEYBOARD_FILTER_KEYS).toHaveLength(7);
-    for (let i = 1; i <= 7; i++) expect(html).toContain(`<span class="kbd-key">${i}</span>`);
-    // 필터 이름은 화면 필터 버튼과 같은 언어리소스 키(원문 tool_call·All 하드코딩 아님).
-    expect(html).toContain('>ui:filter-bar.all<');
-    expect(html).toContain('>ui:filter-bar.tool-call<');
-    expect(html).not.toContain('>tool_call<');
+    const keys = [...html.matchAll(/class="kbd-key">([^<]+)<\/span><span class="kbd-help-desc">([^<]+)</g)].map(([, key, name]) => ({ key, name }));
+    expect(keys).toEqual(keyRows());
   });
 
   it('open=false 면 아무것도 렌더하지 않는다(레거시 .visible 제거 동치)', () => {
@@ -62,19 +55,39 @@ describe('KeyboardHelpModal — 레거시 renderKbdHelpModal 마크업 동치', 
   });
 });
 
+describe('단축키 표와 명령 키', () => {
+  const on = (platform: string): void => { vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform as typeof navigator.platform); };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('맥에서는 ⌘ 만 받고 Ctrl 은 입력칸에 둔다. 다른 곳에서는 Ctrl 을 받는다', () => {
+    const [ctrl, meta] = [{ ctrlKey: true, metaKey: false }, { ctrlKey: false, metaKey: true }];
+    on('MacIntel');
+    expect([isCommand(ctrl), isCommand(meta)]).toEqual([false, true]);
+    expect(keyRows().map((r) => r.key)).toContain('⌘B');
+    on('Win32');
+    expect(isCommand(ctrl)).toBe(true);
+    expect(keyRows().map((r) => r.key)).toContain('Ctrl+B');
+  });
+  it.each(LANGS)('%s — 표의 이름이 모두 있다', (lang) => {
+    for (const { name } of keyRows()) expect(msg(lang, name), name).toBeTruthy();
+  });
+});
+
 /** 훅 단독 마운트 하네스 — AppShell 결선(helpOpen 로컬 상태 + 토글/닫기 콜백)의 최소 동치. */
 function Harness({
   helpOpen,
   onToggleHelp,
   onCloseHelp,
   feedSearch,
+  onFind,
 }: {
   helpOpen: boolean;
   feedSearch?: boolean;
+  onFind?: () => void;
   onToggleHelp: () => void;
   onCloseHelp: () => void;
 }): null {
-  useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch });
+  useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feedSearch, onFind });
   return null;
 }
 
@@ -89,7 +102,7 @@ describe('useKeyboardShortcuts — 레거시 wireKeyboard 동작 동치', () => 
   let root: Root;
   const calls: string[] = [];
 
-  function mount(helpOpen = false, screen: { feedSearch?: boolean } = {}): void {
+  function mount(helpOpen = false, screen: { feedSearch?: boolean; onFind?: () => void } = {}): void {
     act(() => {
       root.render(
         <Harness
@@ -159,6 +172,13 @@ describe('useKeyboardShortcuts — 레거시 wireKeyboard 동작 동치', () => 
     pressKey({ key: '/' });
     // DOM getElementById 우회 폐기 — store 신호 증가로 SearchBox(구독자)가 focus 하도록 위임.
     expect(useAppStore.getState().searchFocusSignal).toBe(before + 1);
+  });
+
+  it('찾는 칸을 여는 화면에서 `/` 는 그 칸을 연다', () => {
+    const onFind = vi.fn();
+    mount(false, { onFind });
+    pressKey({ key: '/' });
+    expect(onFind).toHaveBeenCalledTimes(1);
   });
 
   it('⌘F 키 → 검색 포커스 요청(타이핑 타깃과 무관, 동일 신호 경로)', () => {
@@ -238,6 +258,18 @@ describe('useKeyboardShortcuts — 레거시 wireKeyboard 동작 동치', () => 
     pressKey({ key: 'Escape' });
     expect(useAppStore.getState().rightView).toBe('default');
     expect(useAppStore.getState().selectedSession).toBeNull();
+  });
+
+  it('스크립트가 보낸 Esc 는 닫은 것이 있을 때만 막는다 — 앱의 뒤로 가기가 이것으로 지나온 화면에 갈지 정한다', () => {
+    mount();
+    const press = (): boolean => {
+      const key = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => { document.dispatchEvent(key); });
+      return key.defaultPrevented;
+    };
+    useAppStore.setState({ rightView: 'detail' });
+    expect(press()).toBe(true);
+    expect(press()).toBe(false);
   });
 
   it('ESC 우선순위 4 — detail 뷰면 default 로 복귀(레거시 onCloseDetail)', () => {

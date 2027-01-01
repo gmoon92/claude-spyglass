@@ -10,6 +10,8 @@
   <style>
     html:not(.app-ready) body { opacity: 0; }
     html.app-ready body { opacity: 1; transition: opacity 120ms ease-out; }
+    /* 첫 그림의 바탕. 지난번 테마의 --bg 이고, 아직 모르면 창의 바탕(--win-bg)이다. 뒤에 실리는 design-tokens.css 를 :root 로 이긴다 */
+    html:root, html:root body { background: var(--first-bg, var(--win-bg)); }
   </style>
   <script>
     // FOUC 방지 — react-i18next(main.tsx module) 초기화 전에 URL ?lang= / localStorage / navigator
@@ -17,7 +19,7 @@
     // 항상 ko로 렌더되어 :lang() CSS pseudo-content·스크린리더가 한국어로 한 번 잡힌 뒤
     // i18n 초기화 후 다른 언어로 깜빡임(FOUC) 발생.
     // (resolveInitialLang(lib/i18n.ts)와 동일 우선순위·동일 localStorage 키 'spyglass:lang' — 정합.)
-    // 우선순위: URL ?lang → localStorage 'spyglass:lang' → navigator.language → 'ko'
+    // 우선순위: URL ?lang → localStorage 'spyglass:lang' → navigator.languages → 'en'
     (function () {
       var SUPPORTED = ['ko', 'en', 'ja', 'zh'];
       function pick() {
@@ -34,7 +36,7 @@
           var primary = String(navs[i]).split('-')[0].toLowerCase();
           if (SUPPORTED.indexOf(primary) >= 0) return primary;
         }
-        return 'ko';
+        return 'en';
       }
       document.documentElement.lang = pick();
     })();
@@ -60,6 +62,12 @@
 
       // (0) 맥 앱 안인지 — app-feel.css 의 앱 전용 규칙이 첫 그림부터 걸리게 한다.
       if (window.electronAPI) html.setAttribute('data-desktop-app', '');
+
+      // (0-1) 지난번 테마의 바탕 — 남기는 곳은 src/themes/window-face.ts
+      try {
+        var face = JSON.parse(localStorage.getItem('spyglass:window-face'));
+        if (/^#[0-9a-f]{6}$/i.test(face.light) && /^#[0-9a-f]{6}$/i.test(face.dark)) html.style.setProperty('--first-bg', 'light-dark(' + face.light + ', ' + face.dark + ')');
+      } catch (_) {}
 
       // (1) 왼쪽 패널 너비 — 세션 화면과 문서 건강이 함께 쓴다(use-panel-resize)
       var w = readNum('spyglass:sessions-list-width');

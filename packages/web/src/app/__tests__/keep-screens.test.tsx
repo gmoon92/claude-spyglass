@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { AppRoutes } from '../App';
 import { KEPT_SCREENS, KeepScreens } from '../KeepScreens';
+import { TalksScreen } from '../../features/talks/TalksScreen';
 import { ChatRoom } from '../../features/llm-input/ChatRoom';
 import { useSSEStore } from '../../stores/sse-store';
 import { useAppStore } from '../../stores/app-store';
@@ -128,6 +129,49 @@ describe('KeepScreens', () => {
   });
 });
 
+describe('화면 하나의 오류', () => {
+  const open = async (first: ReactElement): Promise<void> => {
+    const screens = [['first', first], ['other', <p id="other">다른 화면</p>]] as const;
+    function Two(): ReactElement {
+      const location = useLocation();
+      return <KeepScreens screens={screens} current={location.pathname === '/settings' ? 'other' : 'first'} location={location} fallback={null} />;
+    }
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions']}><Nav /><Two /></MemoryRouter>); });
+  };
+  const broken = (): Element | null => container.querySelector('.screen-broken');
+
+  it('「대화」를 연 뒤 다른 화면에서 언어를 바꾸고 돌아와도 찾는 칸이 그대로 선다', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+    // 찾는 칸은 너비를 안 뒤에만 글이 들어가는지 잰다.
+    const sizes = (['clientWidth', 'clientHeight'] as const).map((name) => vi.spyOn(Element.prototype, name, 'get').mockImplementation(function (this: Element) { return this.classList.contains('kit-field') ? 200 : 0; }));
+    const field = (): string | undefined => container.querySelector<HTMLInputElement>('.talks-list [data-pane-search]')?.placeholder;
+    await open(<TalksScreen />);
+    expect(field()).toBe('ui:talks.search');
+    await visit('/settings');
+    (globalThis as { __setTestT?: (fn: (key: string) => string) => void }).__setTestT?.((key) => `en ${key}`);
+    await visit('/sessions');
+    expect([broken(), field()]).toEqual([null, 'en ui:talks.search']);
+    sizes.forEach((s) => s.mockRestore());
+  });
+
+  it('깨진 화면만 깨졌다고 말하고 다른 화면은 그대로다. 다시 누르거나 돌아오면 다시 그려 본다', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let bad = true;
+    function Fragile(): ReactElement { if (bad) throw new Error('깨짐'); return <p id="whole">멀쩡함</p>; }
+    const again = (): Promise<void> => act(async () => { broken()!.querySelector('button')!.click(); });
+    await open(<Fragile />);
+    expect(broken()?.textContent).toContain('ui:screen.broken');
+    await again();
+    expect(broken()).not.toBeNull();
+    await visit('/settings');
+    expect([hidden(broken()), container.querySelector('#other')?.textContent]).toEqual([true, '다른 화면']);
+    bad = false;
+    await visit('/sessions');
+    expect([broken(), container.querySelector('#whole')?.textContent]).toEqual([null, '멀쩡함']);
+    said.mockRestore();
+  });
+});
+
 describe('숨기 직전에 재기', () => {
   it('BeforeHide 는 새 화면의 틀로 바뀌기 전에, 숨을 때마다 한 번 부른다', async () => {
     const seen: string[] = [];
@@ -208,7 +252,7 @@ describe('남겨 두는 수', () => {
 /** 설정 화면이 읽는 주소. */
 const SETTINGS = /settings|hooks|proxy|status|doctor/;
 
-describe('네 화면', () => {
+describe('메뉴의 화면', () => {
   let asked: string[];
   let answer: (url: string) => Promise<unknown> | unknown;
   beforeEach(async () => {
@@ -226,9 +270,9 @@ describe('네 화면', () => {
     await loaded();
   };
 
-  it('오가도 다섯 화면의 DOM 이 그대로고 하나만 보인다', async () => {
+  it('오가도 네 화면의 DOM 이 그대로고 하나만 보인다', async () => {
     await open('/');
-    const paths = ['/', '/sessions', '/docs', '/usage', '/settings'];
+    const paths = ['/', '/sessions', '/docs', '/settings'];
     const tops = (): HTMLElement[] => [...container.children].filter((e) => !hidden(e)) as HTMLElement[];
     const first = new Map<string, HTMLElement[]>();
     for (const p of paths) {
@@ -245,7 +289,7 @@ describe('네 화면', () => {
   });
 
   it('숨은 화면은 창을 다시 볼 때 읽지 않는다', async () => {
-    await open('/usage');
+    await open('/sessions');
     asked = [];
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(asked.length).toBeGreaterThan(0);
@@ -255,7 +299,7 @@ describe('네 화면', () => {
     expect(asked.filter((u) => !SETTINGS.test(u))).toEqual([]);
   });
 
-  for (const p of ['/usage', '/sessions', '/sessions/s1', '/docs', '/docs/never', '/docs/tools', '/settings']) {
+  for (const p of ['/sessions', '/sessions/s1', '/docs', '/docs/7', '/settings']) {
     it(`${p} — 다시 보일 때 같은 것을 두 번 읽지 않고, 숨은 동안에는 새 기록이 와도 읽지 않는다`, async () => {
       const away = p === '/settings' ? '/docs' : '/settings';
       await open(p);

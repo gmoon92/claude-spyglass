@@ -38,6 +38,12 @@ const RETRY_DELAY_MS = 5000;
 /** 탭이 숨고 이만큼 지나면 연결을 놓는다(ms) — 잠깐 다녀온 것으로 끊었다 잇지 않게. */
 const REST_AFTER_MS = 10_000;
 
+/** 막 이었다고 다른 탭에 알리는 통로. */
+const TABS_CHANNEL = 'spyglass:events';
+
+/** 탭을 옮기면 새 탭이 이었다는 소식이 이 탭이 숨은 것보다 먼저 올 수 있다(ms). */
+const SWITCHED_MS = 1_000;
+
 /** /events 엔드포인트 — sse.js EventSource('/events') 1:1. */
 const SSE_URL = '/events';
 
@@ -54,6 +60,8 @@ export interface SSECallbacks {
   onNewRequest: (data: NewRequestEvent) => void;
   onNewProxyRequest?: (data: NewProxyRequestEvent) => void;
   onSessionUpdate?: (data: SessionUpdateEvent) => void;
+  /** 실린 값은 없다. 바뀌었다는 것만 안다. */
+  onAgainUpdate?: () => void;
   onOpen?: () => void;
   onError?: () => void;
   /** 탭이 안 보여 일부러 놓았다 — 오류가 아니다. 보이면 저절로 다시 잇고 onOpen 을 부른다. */
@@ -82,17 +90,20 @@ export interface SSEController {
  *   rest():    탭이 숨고 REST_AFTER_MS 뒤 연결과 재연결 예약을 놓는다. 보이면 바로 connect().
  *              주소를 옮겨 떠날 때는 바로 놓는다(브라우저가 얼려 두면 그 시간이 오지 않는다).
  *              브라우저는 한 서버에 연결을 6개까지만 열어, 안 보이는 탭들이 쥐고 있으면 모든 탭의 조회가 멈춘다.
+ *              그래서 다른 탭이 이으면 숨은 탭은 기다리지 않고 놓는다.
  *   retry():   stop 되지 않았으면 RETRY_DELAY_MS 후 connect() 재호출.
  *   stop():    stopped=true, 타이머 clear, source close.
  */
 export function createSSEController(callbacks: SSECallbacks): SSEController {
-  const { onNewRequest, onNewProxyRequest, onSessionUpdate, onOpen, onError, onRest } = callbacks;
+  const { onNewRequest, onNewProxyRequest, onSessionUpdate, onAgainUpdate, onOpen, onError, onRest } = callbacks;
 
   let source: EventSource | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let restTimer: ReturnType<typeof setTimeout> | null = null;
   let resting = false;
   let stopped = false;
+  const tabs = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(TABS_CHANNEL);
+  let otherAt = -Infinity;
   // 마지막으로 무엇이든(핑 포함) 받은 때.
   let heardAt = Date.now();
   const heard = () => { heardAt = Date.now(); };
@@ -148,6 +159,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
 
     try {
       source = new EventSource(SSE_URL);
+      tabs?.postMessage('connected');
       heard();
       source.addEventListener('ping', heard);
 
@@ -155,6 +167,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
       // 선택 채널 — 미지정 시 등록하지 않음(sse.js 후방호환 1:1).
       bind('new_proxy_request', onNewProxyRequest as ((d: unknown) => void) | undefined);
       bind('session_update', onSessionUpdate as ((d: unknown) => void) | undefined);
+      if (onAgainUpdate) source.addEventListener('again_update', () => { heard(); onAgainUpdate(); });
 
       source.onopen = () => {
         heard();
@@ -199,13 +212,19 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
     if (!document.hidden) onVisibility();
   }
 
+  function onOtherTab() {
+    otherAt = Date.now();
+    if (document.hidden) rest();
+  }
+
   function onVisibility() {
     if (restTimer !== null) {
       clearTimeout(restTimer);
       restTimer = null;
     }
     if (document.hidden) {
-      if (!resting) restTimer = setTimeout(rest, REST_AFTER_MS);
+      if (Date.now() - otherAt < SWITCHED_MS) rest();
+      else if (!resting) restTimer = setTimeout(rest, REST_AFTER_MS);
     } else if (resting) {
       resting = false;
       connect();
@@ -215,6 +234,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
   function stop() {
     stopped = true;
     clearInterval(watchdog);
+    tabs?.close();
     if (restTimer !== null) clearTimeout(restTimer);
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibility);
@@ -225,6 +245,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
   }
 
   if (typeof document !== 'undefined') {
+    if (tabs) tabs.onmessage = onOtherTab;
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', rest);
     window.addEventListener('pageshow', onPageShow);
@@ -253,6 +274,7 @@ export function useSSE(callbacks: SSECallbacks): void {
       onNewRequest: (d) => cbRef.current.onNewRequest?.(d),
       onNewProxyRequest: (d) => cbRef.current.onNewProxyRequest?.(d),
       onSessionUpdate: (d) => cbRef.current.onSessionUpdate?.(d),
+      onAgainUpdate: () => cbRef.current.onAgainUpdate?.(),
       onOpen: () => cbRef.current.onOpen?.(),
       onError: () => cbRef.current.onError?.(),
       onRest: () => cbRef.current.onRest?.(),

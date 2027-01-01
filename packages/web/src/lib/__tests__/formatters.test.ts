@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { fmt, formatDuration, fmtToken, fmtRelative, fmtTime, fmtDate, fmtTimestamp, fmtClock, escHtml, shortModelName } from '../formatters';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { i18next } from '../i18n';
+import { fmt, formatDuration, fmtToken, fmtRelative, fmtTime, fmtDate, fmtTimestamp, fmtClock, escHtml, shortModelName, textSize } from '../formatters';
 
 // fmtRelative 가 i18next.t 를 사용하므로 테스트 t 를 ko fallback 으로 주입(vitest.setup __setTestT).
 //   afterEach 자동 복원 대응으로 각 테스트 전 재주입한다.
@@ -12,6 +13,13 @@ beforeEach(() => {
       'common:formatters.days-ago': `${vars?.n}일 전`,
     };
     return map[key] ?? key;
+  });
+});
+
+describe('textSize', () => {
+  it('1,000KB 부터 MB 이고, 1KB 가 안 돼도 1KB 다', () => {
+    const digits = (n: number): string => textSize(n).replace(/\s/g, '');
+    expect([0, 300, 64_400, 999_400, 999_600, 1_240_000].map(digits)).toEqual(['1', '1', '64', '999', '1', '1.2'].map((n, i) => n + (i < 4 ? 'KB' : 'MB')));
   });
 });
 
@@ -260,11 +268,11 @@ describe('fmtTimestamp', () => {
     expect(result).toContain(':');
   });
 
-  it('오늘 시간 (fmtRelative 공백 불가) → HH:mm만 반환', () => {
+  it('오늘 시간은 시각을 적는다(영어는 5:56 PM)', () => {
     // fmtRelative가 빈 문자열을 반환하는 경우는 없지만, 로직상 그럴 수 있음
     const ts = new Date().getTime();
     const result = fmtTimestamp(ts);
-    expect(result).toMatch(/\d{2}:\d{2}/);
+    expect(result).toMatch(/\d{1,2}:\d{2}/);
   });
 });
 
@@ -282,6 +290,12 @@ describe('fmtClock', () => {
     expect(result).not.toContain('·');
     expect(result).not.toContain('전');
     expect(fmtTimestamp(ts).startsWith(result)).toBe(true);
+  });
+
+  it.each([['en', '1:05 PM'], ['ko', '13:05']])('시각은 영어만 오전과 오후다: %s', (lang, clock) => {
+    const was = vi.spyOn(i18next, 'language', 'get').mockReturnValue(lang);
+    expect(fmtClock(new Date(2026, 11, 20, 13, 5).getTime())).toContain(clock);
+    was.mockRestore();
   });
 
   it('다른 날은 날짜를 앞에 붙이고 상대 시각은 없다', () => {

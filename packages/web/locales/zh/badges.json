@@ -1,7 +1,7 @@
 {
   "renderers.anomaly.loop": "重复调用",
   "renderers.anomaly.slow": "慢",
-  "renderers.anomaly.spike": "词元激增",
+  "renderers.anomaly.spike": "token 激增",
   "renderers.extract.chars": "共{{n}}字",
   "renderers.model.no-info": "无模型信息",
   "renderers.model.synthetic": "SDK合成",
