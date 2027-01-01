@@ -86,5 +86,15 @@ describe('buildAppSSECallbacks — 재연결 뒤 다시 읽기 신호(ops #14)',
     cb.onOpen?.(); // 끊김 없이 다시 open 이 와도 올리지 않는다
     expect(useSSEStore.getState().resyncs).toBe(1);
   });
-});
 
+  it('안 보여서 놓았다 다시 붙어도 신호를 올린다 — 오류로는 알리지 않는다', () => {
+    let errored = 0;
+    let rested = 0;
+    const cb = buildAppSSECallbacks({ onError: () => { errored += 1; }, onRest: () => { rested += 1; } });
+    cb.onOpen?.();
+    cb.onRest?.();
+    cb.onOpen?.();
+    expect(useSSEStore.getState().resyncs).toBe(1);
+    expect([errored, rested]).toEqual([0, 1]);
+  });
+});

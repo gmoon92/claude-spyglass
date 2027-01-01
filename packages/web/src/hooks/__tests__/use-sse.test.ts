@@ -391,6 +391,118 @@ describe('createSSEController — 결선/재연결/Zod 검증/cleanup', () => {
   });
 });
 
+// 탭마다 연결 하나를 잡아 크롬의 한도(주소마다 6개)가 차면 모든 탭의 조회가 멈췄다 — 안 보이는 탭은 놓는다.
+describe('createSSEController — 안 보이는 탭', () => {
+  let hidden: boolean;
+  let onOpen: ReturnType<typeof vi.fn>;
+  let onError: ReturnType<typeof vi.fn>;
+  let onRest: ReturnType<typeof vi.fn>;
+  let ctrl: { stop: () => void } | null;
+  const src = () => MockEventSource._last!;
+  const show = (on: boolean) => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')); };
+  const start = () => { ctrl = createSSEController({ onNewRequest: () => {}, onOpen, onError, onRest }); };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    hidden = false;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    MockEventSource._last = null;
+    MockEventSource._count = 0;
+    onOpen = vi.fn(() => {});
+    onError = vi.fn(() => {});
+    onRest = vi.fn(() => {});
+    ctrl = null;
+  });
+  afterEach(() => {
+    ctrl?.stop();
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('숨고 10초가 지나면 놓는다 — 오류가 아니고, 숨어 있는 동안 다시 붙지 않는다', () => {
+    start();
+    src().fireOpen();
+    show(false);
+    vi.advanceTimersByTime(9_900);
+    expect(src().closed).toBe(false);
+    vi.advanceTimersByTime(200);
+    expect(src().closed).toBe(true);
+    expect(onRest).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(3_600_000);
+    expect(MockEventSource._count).toBe(1);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('보이면 기다리지 않고 바로 다시 붙는다', () => {
+    start();
+    src().fireOpen();
+    show(false);
+    vi.advanceTimersByTime(60_000);
+    show(true);
+    expect(MockEventSource._count).toBe(2);
+    expect(src().closed).toBe(false);
+  });
+
+  it('잠깐 다녀오면 그대로 둔다 — 여러 번 다녀와도 시간은 마지막에 숨은 때부터 잰다', () => {
+    start();
+    for (let i = 0; i < 5; i++) {
+      show(false);
+      vi.advanceTimersByTime(6_000);
+      show(true);
+      vi.advanceTimersByTime(1_000);
+    }
+    vi.advanceTimersByTime(20_000);
+    expect(src().closed).toBe(false);
+    expect(MockEventSource._count).toBe(1);
+    expect(onRest).not.toHaveBeenCalled();
+  });
+
+  it('처음부터 안 보이는 탭은 보일 때까지 붙지 않는다', () => {
+    hidden = true;
+    start();
+    vi.advanceTimersByTime(60_000);
+    expect(MockEventSource._count).toBe(0);
+    expect(onRest).toHaveBeenCalledTimes(1);
+    show(true);
+    expect(MockEventSource._count).toBe(1);
+  });
+
+  it('끊겨서 다시 붙기를 기다리던 중에 숨으면 그 예약도 멈춘다', () => {
+    start();
+    show(false);
+    vi.advanceTimersByTime(8_000);
+    src().fireError();
+    vi.advanceTimersByTime(60_000);
+    expect(MockEventSource._count).toBe(1);
+    show(true);
+    expect(MockEventSource._count).toBe(2);
+  });
+
+  it('놓은 동안 서버가 꺼졌으면 다시 보일 때 오류를 알리고, 뜰 때까지 다시 붙는다', () => {
+    start();
+    src().fireOpen();
+    show(false);
+    vi.advanceTimersByTime(60_000);
+    show(true);
+    src().fireError();
+    expect(onError).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(5_000);
+    src().fireOpen();
+    expect(MockEventSource._count).toBe(3);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it('stop() 뒤에는 탭이 다시 보여도 붙지 않는다', () => {
+    start();
+    show(false);
+    vi.advanceTimersByTime(60_000);
+    ctrl!.stop();
+    show(true);
+    expect(MockEventSource._count).toBe(1);
+  });
+});
+
 // ── useSSE 훅 — SSR 스모크(결선 무결성) ─────────────────────────────────────────
 describe('useSSE — 호스트 컴포넌트 SSR 스모크', () => {
   beforeEach(() => {

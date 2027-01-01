@@ -98,7 +98,12 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   // SSE 연결 상태 — onOpen=연결, onError=끊김. 초기 true(연결 시도 중엔 배너 숨김 — 원본 onError 전까지 숨김).
   const [connected, setConnected] = useState(true);
   const lifecycle = useMemo(
-    () => ({ onOpen: () => setConnected(true), onError: () => setConnected(false) }),
+    () => ({
+      onOpen: () => setConnected(true),
+      onError: () => setConnected(false),
+      // 놓기 전의 끊김 표시를 지운다 — 다시 볼 때 서버가 정말 꺼져 있으면 onError 가 바로 다시 띄운다.
+      onRest: () => setConnected(true),
+    }),
     [],
   );
   useSSE(useMemo(() => buildAppSSECallbacks(lifecycle), [lifecycle]));

@@ -35,6 +35,9 @@ import { createSilenceCheck } from '../../../types/src/sse';
 /** SSE 재연결 backoff(ms) — sse.js _retry 5000 1:1. */
 const RETRY_DELAY_MS = 5000;
 
+/** 탭이 숨고 이만큼 지나면 연결을 놓는다(ms) — 잠깐 다녀온 것으로 끊었다 잇지 않게. */
+const REST_AFTER_MS = 10_000;
+
 /** /events 엔드포인트 — sse.js EventSource('/events') 1:1. */
 const SSE_URL = '/events';
 
@@ -53,6 +56,8 @@ export interface SSECallbacks {
   onSessionUpdate?: (data: SessionUpdateEvent) => void;
   onOpen?: () => void;
   onError?: () => void;
+  /** 탭이 안 보여 일부러 놓았다 — 오류가 아니다. 보이면 저절로 다시 잇고 onOpen 을 부른다. */
+  onRest?: () => void;
 }
 
 /** createSSEController 반환 — 마운트별 생명주기 핸들. */
@@ -74,14 +79,18 @@ export interface SSEController {
  *     3 채널 addEventListener(검증 래퍼) + onopen(타이머 clear + onOpen) +
  *     onerror(close + onError + 5초 retry). 생성 throw 시 retry 예약.
  *   watchdog:  SSE_SILENCE_MS 동안 핑도 없고 서버는 답하면 onerror 와 같이 처리(types createSilenceCheck).
+ *   rest():    탭이 숨고 REST_AFTER_MS 뒤 연결과 재연결 예약을 놓는다. 보이면 바로 connect().
+ *              브라우저는 한 서버에 연결을 6개까지만 열어, 안 보이는 탭들이 쥐고 있으면 모든 탭의 조회가 멈춘다.
  *   retry():   stop 되지 않았으면 RETRY_DELAY_MS 후 connect() 재호출.
  *   stop():    stopped=true, 타이머 clear, source close.
  */
 export function createSSEController(callbacks: SSECallbacks): SSEController {
-  const { onNewRequest, onNewProxyRequest, onSessionUpdate, onOpen, onError } = callbacks;
+  const { onNewRequest, onNewProxyRequest, onSessionUpdate, onOpen, onError, onRest } = callbacks;
 
   let source: EventSource | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let restTimer: ReturnType<typeof setTimeout> | null = null;
+  let resting = false;
   let stopped = false;
   // 마지막으로 무엇이든(핑 포함) 받은 때.
   let heardAt = Date.now();
@@ -162,9 +171,7 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
     }
   }
 
-  function stop() {
-    stopped = true;
-    clearInterval(watchdog);
+  function release() {
     if (retryTimer !== null) {
       clearTimeout(retryTimer);
       retryTimer = null;
@@ -175,7 +182,37 @@ export function createSSEController(callbacks: SSECallbacks): SSEController {
     }
   }
 
-  connect();
+  function rest() {
+    resting = true;
+    release();
+    onRest?.();
+  }
+
+  function onVisibility() {
+    if (restTimer !== null) {
+      clearTimeout(restTimer);
+      restTimer = null;
+    }
+    if (document.hidden) {
+      if (!resting) restTimer = setTimeout(rest, REST_AFTER_MS);
+    } else if (resting) {
+      resting = false;
+      connect();
+    }
+  }
+
+  function stop() {
+    stopped = true;
+    clearInterval(watchdog);
+    if (restTimer !== null) clearTimeout(restTimer);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisibility);
+    release();
+  }
+
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+  // 처음부터 안 보이는 탭(새 탭으로 열기)은 보일 때 잇는다.
+  if (typeof document !== 'undefined' && document.hidden) rest();
+  else connect();
   return { stop };
 }
 
@@ -199,6 +236,7 @@ export function useSSE(callbacks: SSECallbacks): void {
       onSessionUpdate: (d) => cbRef.current.onSessionUpdate?.(d),
       onOpen: () => cbRef.current.onOpen?.(),
       onError: () => cbRef.current.onError?.(),
+      onRest: () => cbRef.current.onRest?.(),
     });
     return () => ctrl.stop();
     // 빈 의존성: 마운트 1회 연결 / 언마운트 1회 cleanup. 콜백은 cbRef 로 최신 유지.

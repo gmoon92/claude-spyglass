@@ -17,6 +17,7 @@ import { SessionsLayout } from '../SessionsLayout';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { SettingsLayout } from '../SettingsLayout';
 import { useAppStore } from '../../stores/app-store';
+import { initialSSEState, useSSEStore } from '../../stores/sse-store';
 
 const realFetch = globalThis.fetch;
 const realEventSource = globalThis.EventSource;
@@ -209,5 +210,65 @@ describe('공통 레이아웃 css', () => {
   });
   it('숫자 폭은 앱 전체에서 같다', () => {
     expect(rule('shell.css', '.app-shell')).toContain('tabular-nums');
+  });
+});
+
+describe('탭을 한참 숨겼다 다시 볼 때', () => {
+  const sources: Array<{ onopen?: () => void; onerror?: () => void; closed: boolean }> = [];
+  let hidden: boolean;
+  let go: NavigateFunction;
+  let resyncsSeen: Array<[path: string, resyncs: number]>;
+  function Probe(): ReactElement {
+    const { pathname } = useLocation();
+    const resyncs = useSSEStore((s) => s.resyncs);
+    go = useNavigate();
+    useEffect(() => { resyncsSeen.push([pathname, resyncs]); }, [pathname, resyncs]);
+    return <div />;
+  }
+  const show = (on: boolean): void => act(() => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')); });
+  const pass = (ms: number): void => act(() => { vi.advanceTimersByTime(ms); });
+  const last = () => sources[sources.length - 1];
+  const band = (): Element | null => container.querySelector('.error-banner');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    hidden = false;
+    sources.length = 0;
+    resyncsSeen = [];
+    useSSEStore.setState({ ...initialSSEState });
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    globalThis.EventSource = class {
+      closed = false;
+      constructor() { sources.push(this); }
+      addEventListener(): void {}
+      close(): void { this.closed = true; }
+    } as unknown as typeof EventSource;
+    act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Probe /></AppShell></MemoryRouter>));
+    act(() => last().onopen?.());
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('연결 끊김 띠 없이 놓았다 잇고, 숨은 사이 옮긴 화면이 다시 읽을 신호를 받는다', () => {
+    show(false);
+    pass(30_000);
+    expect(last().closed).toBe(true);
+    expect(band()).toBeNull();
+    act(() => go('/sessions'));
+    show(true);
+    expect(sources).toHaveLength(2);
+    expect(band()).toBeNull();
+    act(() => last().onopen?.());
+    expect(resyncsSeen).toEqual([['/docs', 0], ['/sessions', 0], ['/sessions', 1]]);
+  });
+
+  it('숨기 직전의 끊김 띠도 다시 볼 때 남아 있지 않다 — 서버가 정말 꺼져 있으면 그때 뜬다', () => {
+    act(() => last().onerror?.());
+    expect(band()).not.toBeNull();
+    show(false);
+    pass(30_000);
+    show(true);
+    expect(band()).toBeNull();
+    act(() => last().onerror?.());
+    expect(band()).not.toBeNull();
   });
 });
