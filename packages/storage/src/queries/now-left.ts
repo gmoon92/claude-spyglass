@@ -113,10 +113,10 @@ function subjectsOf(db: Database, sessionId: string, open: Todo[]): string[] {
 
 function questionRows(db: Database, sessions: SessionStateRow[]): LeftRow[] {
   return sessions.filter((s) => s.state === 'silent' && s.last === 'waiting').flatMap((s) => {
-    const ask = askOf(db, s);
-    const row = { key: `question:${s.id}`, at: s.startedAt };
     // 기다리는 줄일 때 치운 것도 치운 것이다.
-    if (isPutAway(db, 'question', row) || isPutAway(db, ask.kind, ask)) return [];
+    const row = s.asks.map((a) => ({ key: `question:${s.id}`, at: a.at })).find((r) => !isPutAway(db, 'question', r) && !isPutAway(db, 'permission', { ...r, key: `permission:${s.id}` }));
+    if (!row) return [];
+    const ask = askOf(db, s, row.at);
     const items = ask.questions.length > 0 ? ask.questions.map((q) => q.text) : ask.text === null ? [] : [ask.text];
     const count = Math.max(1, items.length);
     return [{ ...row, kind: 'question' as const, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, left: count, total: count, items }];

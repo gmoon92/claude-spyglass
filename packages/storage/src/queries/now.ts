@@ -13,13 +13,15 @@ import type { NowFinished, NowRunning, NowWaiting } from '@spyglass/types';
 import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
 import { firstSentence } from './answer-text';
-import { getEventsByTypesInRange } from './event';
+import { getEventsByTypesInRange, parsePayload as parse } from './event';
 import { getFrictionSummary, type FrictionRepeatRow } from './friction';
 import type { FrictionCause } from './friction-cause';
 import { isPutAway } from './now-away';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 import type { SessionPromptPreview } from './session/prompt-previews';
 import { listSessionStates, type SessionStateRow } from './session-state';
+
+export { parse };
 
 const FINISHED_ROWS = 5;
 const TEXT_MAX = 200;
@@ -51,15 +53,14 @@ export const isHubWorker = (s: Pick<SessionStateRow, 'hubRole'>): boolean => s.h
 export function getNow(db: Database, { now, since }: { now: number; since: number }): NowSummary {
   const states = listSessionStates(db, { now, activeSince: Math.min(since, now - LIVE_STALE_THRESHOLD_MS) });
   const mine = states.filter((s) => !isHubWorker(s));
-  const asking = mine.filter((s) => s.state === 'waiting').map((s) => askOf(db, s));
-  const asked = new Set(asking.map((w) => w.sessionId));
-  const stuck = stuckRows(db, now, mine.filter((s) => s.state !== 'ended' && !asked.has(s.id)));
+  const asking = mine.filter((s) => s.state === 'waiting').flatMap((s) => firstAsk(db, s) ?? []);
+  const stuck = stuckRows(db, now, mine.filter((s) => s.state !== 'ended' && s.state !== 'waiting'));
   // 막힌 채 답을 마친 대화는 끝난 것이 아니다.
   const blocked = new Set(stuck.map((w) => w.sessionId));
   const byUrgency = (a: WaitingRow, b: WaitingRow): number => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind) || a.at - b.at;
   return {
     asOf: now,
-    waiting: [...asking, ...stuck].sort(byUrgency).filter((w) => !isPutAway(db, w.kind, w)),
+    waiting: [...asking, ...stuck.filter((w) => !isPutAway(db, w.kind, w))].sort(byUrgency),
     finished: finishedRows(db, now, since, states.filter((s) => !blocked.has(s.id))),
     running: mine.filter((s) => s.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
       .map((s) => ({ sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, at: s.startedAt, doing: doingOf(db, s.id, now) })),
@@ -70,17 +71,26 @@ export function getNow(db: Database, { now, since }: { now: number; since: numbe
 interface ToolInput { questions?: unknown; [field: string]: unknown }
 interface PermissionPayload { tool_name?: string; tool_input?: ToolInput }
 
+/** 치우지 않은 물음 가운데 가장 먼저 물은 것. 하나를 치워도 다른 에이전트의 물음은 남는다. 모두 치웠으면 null. */
+export function firstAsk(db: Database, s: SessionStateRow): WaitingRow | null {
+  for (const { at } of s.asks) {
+    const ask = askOf(db, s, at);
+    if (!isPutAway(db, ask.kind, ask)) return ask;
+  }
+  return null;
+}
+
 /** 기다리는 세션의 물음 — 허락 창이거나 고르는 창(AskUserQuestion)이다. */
-export function askOf(db: Database, s: SessionStateRow): WaitingRow {
+export function askOf(db: Database, s: SessionStateRow, at: number = s.startedAt): WaitingRow {
   const [event] = getEventsByTypesInRange(db, {
-    eventTypes: ['PermissionRequest'], sessionId: s.id, fromTs: s.startedAt, toTs: s.startedAt, limit: 1,
+    eventTypes: ['PermissionRequest'], sessionId: s.id, fromTs: at, toTs: at, limit: 1,
   });
   const { tool_name: tool = null, tool_input: input = {} } = (event ? parse(event.payload) : {}) as PermissionPayload;
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : [];
   const kind = tool === 'AskUserQuestion' ? 'question' : 'permission';
   return {
-    key: `${kind}:${s.id}`, kind, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, folder: folderOf(db, s.id, s.startedAt), at: s.startedAt,
-    turnId: turnAt(db, s.id, s.startedAt), tool,
+    key: `${kind}:${s.id}`, kind, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, folder: folderOf(db, s.id, at), at,
+    turnId: turnAt(db, s.id, at), tool,
     text: kind === 'question' ? questions[0]?.text ?? null : inputText(input), cause: null, tries: [], questions, count: 1,
   };
 }
@@ -237,14 +247,4 @@ function inputText(input: ToolInput): string | null {
     if (typeof value === 'string' && value.trim() !== '') return value.trim().slice(0, TEXT_MAX);
   }
   return null;
-}
-
-/** 저장된 payload. 깨졌으면 빈 것. */
-export function parse(payload: string): object {
-  try {
-    const value: unknown = JSON.parse(payload);
-    return value && typeof value === 'object' ? value : {};
-  } catch {
-    return {};
-  }
 }

@@ -109,6 +109,31 @@ it('주 대화가 묻는 동안 뒤에서 하위 에이전트가 일해도 물�
   expect(await asked()).toEqual(['git push']);
 });
 
+describe('도구를 나란히 부를 때', () => {
+  beforeEach(async () => {
+    await hook('UserPromptSubmit', { prompt: '두 파일을 지워 줘' });
+    await ask('t1', 'rm a.md');
+    await hook('PreToolUse', bash('t2', 'rm b.md'), 300);
+  });
+
+  it('바로 뒤에 시작하거나 끝난 다른 호출은 물음을 풀지 않는다. 물은 호출이 끝나야 풀린다', async () => {
+    await hook('PostToolUse', { ...bash('t2', 'rm b.md'), tool_response: { stdout: '' } }, 9_000);
+    expect(await asked()).toEqual(['rm a.md']);
+    await hook('PostToolUse', { ...bash('t1', 'rm a.md'), tool_response: { stdout: '' } }, 9_000);
+    expect(await asked()).toEqual([]);
+  });
+  it('다른 호출의 실패도 풀지 않는다', async () => {
+    await hook('PostToolUseFailure', { ...bash('t2', 'rm b.md'), error: 'Exit code 1' }, 9_000);
+    expect(await asked()).toEqual(['rm a.md']);
+    await hook('PostToolUseFailure', { ...bash('t1', 'rm a.md'), error: 'Exit code 1' }, 9_000);
+    expect(await asked()).toEqual([]);
+  });
+  it('거절하면 끝난 기록이 없다. 한참 뒤에 시작한 다음 호출이 오면 풀린 것이다', async () => {
+    await hook('PreToolUse', bash('t3', 'ls'), 20_000);
+    expect(await asked()).toEqual([]);
+  });
+});
+
 describe('같은 대화를 두 창에서 열었을 때', () => {
   it('한 창을 닫은 뒤 남은 창이 물으면 보인다', async () => {
     await hook('UserPromptSubmit', { prompt: '정리해 줘' });
@@ -174,6 +199,17 @@ describe('치우기', () => {
     // 늦게 도착한 앞의 치우기가 뒤의 것을 되살리지 않는다.
     await away({ key: seen.key, kind: seen.kind, at: seen.at });
     expect(await asked()).toEqual([]);
+  });
+
+  it('한 에이전트의 물음을 치워도 다른 에이전트의 물음은 남는다. 하다 만 일에서도 같다', async () => {
+    await hook('UserPromptSubmit', { prompt: '나눠서 정리해 줘' });
+    await ask('t1', 'rm -r out', 'a1');
+    await ask('t2', 'rm -r tmp', 'a2');
+    const [seen] = (await now()).waiting;
+    expect(seen.text).toBe('rm -r out');
+    await away({ key: seen.key, kind: seen.kind, at: seen.at });
+    expect(await asked()).toEqual(['rm -r tmp']);
+    expect((await get<NowLeftResponse>('/api/now/left', clock + 31 * MIN)).rows).toMatchObject([{ items: ['rm -r tmp'] }]);
   });
 });
 

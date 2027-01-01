@@ -12,11 +12,18 @@
  */
 import type { Database } from 'bun:sqlite';
 import { projectAliasNumbers } from './alias-numbers';
+import { getEventsByTypesInRange, parsePayload, type ClaudeEvent } from './event';
 import { canonicalProjectNameExpr } from './project-alias';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 
 export type LastRecord = 'waiting' | 'resting' | 'running';
 export type SessionState = 'ended' | 'silent' | LastRecord;
+
+export interface PendingAsk {
+  at: number;
+  /** 물은 도구 호출(requests.id). 못 찾으면 null. */
+  callId: string | null;
+}
 
 export interface SessionStateRow {
   id: string;
@@ -28,6 +35,8 @@ export interface SessionStateRow {
   last: LastRecord;
   /** 이 상태가 시작된 때. 뒤따르는 알림이 아니라 물은 때·답을 마친 때다. */
   startedAt: number;
+  /** 답하지 않은 물음, 먼저 물은 것부터. */
+  asks: PendingAsk[];
 }
 
 /**
@@ -49,34 +58,67 @@ interface EventRow { event_type: string; notification_type: string | null; times
 
 const isRest = (e: EventRow): boolean => ['Stop', 'StopFailure', 'TeammateIdle'].includes(e.event_type) || e.notification_type === 'idle_prompt';
 
-/**
- * 세션마다 아직 답하지 않은 물음 가운데 가장 먼저 물은 때. 에이전트마다 제 마지막 기록보다 뒤에 물은 것만 남는다.
- * 끝난 하위 에이전트와 닫은 창의 물음, 내가 다음 말을 한 뒤의 물음은 뺀다 — 허락 창이 떠 있는 동안에는 말을 칠 수 없다.
- */
-function pendingAsks(db: Database, { now, activeSince, sessionIds }: { now: number; activeSince: number; sessionIds: ReadonlySet<string> }): Map<string, number> {
-  const asks = db.query(`
-    SELECT session_id AS id, COALESCE(agent_id, '') AS agent, timestamp AS at FROM claude_events
-     WHERE event_type = 'PermissionRequest' AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp
-  `).all(activeSince, now) as Array<{ id: string; agent: string; at: number }>;
-  const movedOn = db.query(`
+/** 나란히 부른 호출들은 이 안에 잇달아 적힌다. 이보다 뒤에 시작한 호출은 앞의 것이 끝난 뒤의 것으로 본다. */
+const SIDE_BY_SIDE_MS = 3_000;
+/** 물음과 그 호출의 기록이 떨어질 수 있는 시간. */
+const ASKED_CALL_MS = 60_000;
+
+/** 그때 뒤로 그 에이전트가 다른 일로 넘어갔는가. 나란히 부른 다른 호출이 시작하거나 실패한 것은 넘어간 것이 아니다. */
+export function movedOnReader(db: Database): (call: { sessionId: string; agent: string; at: number; now: number }) => boolean {
+  const query = db.query(`
     SELECT 1 FROM claude_events
      WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND (
        (event_type = 'SessionEnd' AND ?2 <> '')
-       OR (COALESCE(agent_id, '') = ?2 AND event_type <> 'PermissionRequest' AND ${WORK_SQL(NOT_WORK.filter((t) => t !== 'SubagentStop'))})
+       OR (COALESCE(agent_id, '') = ?2 AND event_type NOT IN ('PermissionRequest', 'PostToolUseFailure')
+           AND ${WORK_SQL(NOT_WORK.filter((t) => t !== 'SubagentStop'))})
      )
     UNION ALL
     SELECT 1 FROM requests
      WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND source IS NOT 'subagent-transcript' AND (
-       (type = 'tool_call' AND COALESCE(agent_id, '') = ?2)
+       (type = 'tool_call' AND COALESCE(agent_id, '') = ?2 AND timestamp > ?3 + ${SIDE_BY_SIDE_MS})
        OR (type = 'prompt' AND (?2 = '' OR prompt_origin = 'human'))
      )
     LIMIT 1
   `);
-  const first = new Map<string, number>();
+  return ({ sessionId, agent, at, now }) => query.get(sessionId, agent, at, now) !== null;
+}
+
+interface AskEvent { tool_name?: string; tool_input?: Record<string, unknown> }
+interface AskedCall { id: string; useId: string | null; detail: string | null; done: number }
+
+/**
+ * 세션마다 아직 답하지 않은 물음, 먼저 물은 것부터. 물은 호출이 끝나거나 그 에이전트가 다른 일로 넘어가면 풀린 것이다.
+ * 거절한 호출은 끝난 기록이 없어 넘어간 것으로만 안다.
+ * 끝난 하위 에이전트와 닫은 창의 물음, 내가 다음 말을 한 뒤의 물음은 뺀다 — 허락 창이 떠 있는 동안에는 말을 칠 수 없다.
+ */
+function pendingAsks(db: Database, { now, activeSince, sessionIds }: { now: number; activeSince: number; sessionIds: ReadonlySet<string> }): Map<string, PendingAsk[]> {
+  const asks = db.query(`
+    SELECT session_id AS id, COALESCE(agent_id, '') AS agent, timestamp AS at FROM claude_events
+     WHERE event_type = 'PermissionRequest' AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp
+  `).all(activeSince, now) as Array<{ id: string; agent: string; at: number }>;
+  const movedOn = movedOnReader(db);
+  const calls = db.query(`
+    SELECT id, tool_use_id AS useId, tool_detail AS detail, event_type IS NOT 'pre_tool' AS done FROM requests
+     WHERE session_id = ? AND type = 'tool_call' AND COALESCE(agent_id, '') = ? AND tool_name = ? AND timestamp BETWEEN ? AND ?
+     ORDER BY timestamp DESC LIMIT 20
+  `);
+  const eventsOf = (type: string, sessionId: string, fromTs: number, toTs: number): ClaudeEvent[] =>
+    getEventsByTypesInRange(db, { eventTypes: [type], sessionId, fromTs, toTs, rareInSession: true, limit: 200 });
+
+  const pending = new Map<string, PendingAsk[]>();
   for (const { id, agent, at } of asks) {
-    if (sessionIds.has(id) && !first.has(id) && !movedOn.get(id, agent, at, now)) first.set(id, at);
+    if (!sessionIds.has(id) || movedOn({ sessionId: id, agent, at, now })) continue;
+    const event = eventsOf('PermissionRequest', id, at, at).find((e) => (e.agent_id ?? '') === agent);
+    const { tool_name: tool = '', tool_input: input = {} } = (event ? parsePayload(event.payload) : {}) as AskEvent;
+    const near = calls.all(id, agent, tool, at - ASKED_CALL_MS, at) as AskedCall[];
+    const texts = Object.values(input).filter((v) => typeof v === 'string');
+    const call = near.find((c) => c.detail && texts.some((v) => v.includes(c.detail!))) ?? near[0];
+    if (call?.done) continue;
+    const failed = eventsOf('PostToolUseFailure', id, at, now)
+      .some((e) => (e.agent_id ?? '') === agent && (!call || (parsePayload(e.payload) as { tool_use_id?: string }).tool_use_id === call.useId));
+    if (!failed) pending.set(id, [...(pending.get(id) ?? []), { at, callId: call?.id ?? null }]);
   }
-  return first;
+  return pending;
 }
 
 /** activeSince 뒤에 기록이 있는 세션의 상태. now 뒤의 기록은 보지 않는다. sessionIds 를 주면 그 세션만 읽는다. */
@@ -114,10 +156,10 @@ export function listSessionStates(
 
     let last: LastRecord = 'running';
     let startedAt = lastAt;
-    const askedAt = asked.get(id);
-    if (askedAt !== undefined) {
+    const asks = asked.get(id) ?? [];
+    if (asks.length > 0) {
       last = 'waiting';
-      startedAt = askedAt;
+      startedAt = asks[0].at;
     } else if (recent[0] && recent[0].timestamp >= requestAt && isRest(recent[0])) {
       last = 'resting';
       for (const e of recent) {
@@ -128,6 +170,6 @@ export function listSessionStates(
     // 같은 대화를 연 다른 창이 남아 있으면 닫은 뒤에도 기록이 이어진다.
     const ended = endedAt !== null && endedAt <= now && lastAt <= endedAt;
     const state = ended ? 'ended' : now - lastAt > LIVE_STALE_THRESHOLD_MS ? 'silent' : last;
-    return [{ id, project, projectAliasNo: aliasNumbers.get(project) ?? null, hubRole, state, last, startedAt }];
+    return [{ id, project, projectAliasNo: aliasNumbers.get(project) ?? null, hubRole, state, last, startedAt, asks }];
   });
 }

@@ -211,3 +211,13 @@ export function getEventStats(db: Database): { event_type: string; count: number
     'SELECT event_type, COUNT(*) as count FROM claude_events GROUP BY event_type ORDER BY count DESC'
   ).all() as { event_type: string; count: number }[];
 }
+
+/** 저장된 payload. 깨졌으면 빈 것. */
+export function parsePayload(payload: string): object {
+  try {
+    const value: unknown = JSON.parse(payload);
+    return value && typeof value === 'object' ? value : {};
+  } catch {
+    return {};
+  }
+}
