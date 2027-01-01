@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { NowLeftResponse, NowResponse } from '@spyglass/types';
+import type { NowLeftResponse, NowResponse, ToolCallsResponse } from '@spyglass/types';
 import { SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { eventsCollectHandler } from '../events';
@@ -210,6 +210,27 @@ describe('치우기', () => {
     await away({ key: seen.key, kind: seen.kind, at: seen.at });
     expect(await asked()).toEqual(['rm -r tmp']);
     expect((await get<NowLeftResponse>('/api/now/left', clock + 31 * MIN)).rows).toMatchObject([{ items: ['rm -r tmp'] }]);
+  });
+});
+
+describe('요청 기록의 상태', () => {
+  const calls = async (): Promise<string[]> =>
+    (await get<ToolCallsResponse>(`/api/usage/tool-calls?from=${NOW - 60 * MIN}`, clock + 1_000)).rows.map((c) => `${c.detail} ${c.state}`);
+
+  beforeEach(() => hook('UserPromptSubmit', { prompt: '정리해 줘' }));
+
+  it('허락을 기다림은 물은 그 호출에만 붙는다', async () => {
+    await ask('t1', 'rm -r out', 'a1');
+    await hook('PreToolUse', bash('t2', 'bun test', 'a2'));
+    expect(await calls()).toEqual(['bun test running', 'rm -r out asking']);
+  });
+  it('내가 끊은 호출과 거절한 호출은 하는 중이 아니다', async () => {
+    await hook('PreToolUse', bash('t1', 'sleep 900'));
+    await hook('PostToolUseFailure', { ...bash('t1', 'sleep 900'), error: 'interrupted', is_interrupt: true });
+    await ask('t2', 'rm -r out');
+    await run('t3', 'ls');
+    await hook('PreToolUse', bash('t4', 'bun test'));
+    expect(await calls()).toEqual(['bun test running', 'ls done']);
   });
 });
 
