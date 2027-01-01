@@ -91,6 +91,7 @@ export function canonicalProject(db: Database, name: string): string {
   return resolveProjectNames(db, name)[0] ?? name;
 }
 
+/** @param doc 기준 벌(doc-copies resolveDoc) — 고친 이력은 벌마다 따로 저장된다. */
 export function buildDocEffect(
   db: Database,
   doc: MatchDocRow,

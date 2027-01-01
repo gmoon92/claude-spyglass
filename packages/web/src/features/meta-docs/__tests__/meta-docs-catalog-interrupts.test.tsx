@@ -20,8 +20,8 @@ const rows: MetaDocRow[] = [
   { id: 2, type: 'agent', name: 'helper', source: 'projectSettings', source_root: '/p', file_path: '/p/h.md', invocations: 1, last_used_at: 1, total_tokens: 10 },
 ] as never;
 const docs = (a: number | null, b: number | null) => [
-  { id: 1, kind: 'skill', name: 'commit', interrupts: a, rule: null },
-  { id: 2, kind: 'agent', name: 'helper', interrupts: b, rule: null },
+  { id: 1, kind: 'skill', name: 'commit', locations: [], interrupts: a, rule: null },
+  { id: 2, kind: 'agent', name: 'helper', locations: [], interrupts: b, rule: null },
 ] as unknown as DocHealthRow[];
 const SINCE = Date.UTC(2026, 11, 2, 3);
 

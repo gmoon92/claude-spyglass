@@ -54,6 +54,15 @@ describe('buildDocDetail', () => {
     expect(m?.mergedLocations).toBe(2);
   });
 
+  it('접혀 안 보이는 사본의 번호로도 같은 문서가 열린다 — 위치 번호가 없는 옛 서버 응답에서는 못 찾을 뿐이다', () => {
+    const raw = mergedData() as { docs: Array<{ id: number; locations: Array<Record<string, unknown>> }> };
+    expect(buildDocDetail(parseDocsHealth(raw)!, 901)).toBeNull();
+    raw.docs.find((r) => r.id === 11)!.locations[1]!.id = 901;
+    const d = parseDocsHealth(raw)!;
+    expect(buildDocDetail(d, 901)).toEqual(buildDocDetail(d, 11));
+    expect(buildDocDetail(d, 902)).toBeNull();
+  });
+
   it('규칙이 없는 문서', () => {
     const m = buildDocDetail(data(), 12);
     expect(m?.rules).toEqual([]);

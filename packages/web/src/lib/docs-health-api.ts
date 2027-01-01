@@ -132,12 +132,16 @@ export interface DocRuleResult {
 }
 
 export interface DocLocation {
+  /** 이 위치의 카탈로그 행 id. 옛 서버면 null. */
+  id: number | null;
   project: string | null;
   source: string | null;
   file_path: string | null;
+  /** 작업 복사본(워크트리·임시 폴더)의 위치. 옛 서버면 false. */
+  work_copy: boolean;
 }
 
-/** 실제 파일 하나에 한 행(docs-health/overview DocHealthRow). */
+/** (종류, 이름) 하나에 한 행(docs-health/overview DocHealthRow). */
 export interface DocHealthRow {
   id: number;
   kind: string;
@@ -145,6 +149,8 @@ export interface DocHealthRow {
   real_path: string | null;
   projects: string[];
   locations: DocLocation[];
+  /** 내용이 서로 다른 벌 수(작업 복사본 제외). 모르면 null. */
+  content_variants: number | null;
   has_description: boolean;
   calls: number;
   failures: number;
@@ -161,6 +167,16 @@ export interface DocHealthRow {
   auto_invocable: boolean | null;
   /** 5.1 제때 불림 구성(서버 K1, 판정 저장 docRate). 칸이 없는 옛 서버면 null — 0(사례 없음)과 구분한다. */
   rate: DocRate | null;
+}
+
+/**
+ * 문서 번호 → 행. 접혀 안 보이는 사본의 번호(주소·링크·프로젝트로 좁힌 카탈로그 행)도 같은 문서로 찾는다.
+ */
+export function docRowsById(docs: readonly DocHealthRow[]): Map<number, DocHealthRow> {
+  const byId = new Map<number, DocHealthRow>();
+  for (const d of docs) for (const l of d.locations) if (l.id !== null) byId.set(l.id, d);
+  for (const d of docs) byId.set(d.id, d);
+  return byId;
 }
 
 /** 서버가 계산한 제때 불림 구성(필드 이름은 rate). 웹은 분모로 표기만 고른다(rateRatio). */
@@ -298,7 +314,7 @@ function parseDocRule(v: unknown): DocRuleResult | null {
 }
 
 function parseLocation(o: Obj): DocLocation {
-  return { project: strOrNull(o.project), source: strOrNull(o.source), file_path: strOrNull(o.file_path) };
+  return { id: numOrNull(o.id), project: strOrNull(o.project), source: strOrNull(o.source), file_path: strOrNull(o.file_path), work_copy: o.work_copy === true };
 }
 
 function parseModel(o: Obj): { model: string; runs: number } | null {
@@ -314,6 +330,7 @@ function parseDocRow(o: Obj): DocHealthRow | null {
     real_path: strOrNull(o.real_path),
     projects: strList(o.projects),
     locations: rows(o.locations, parseLocation),
+    content_variants: numOrNull(o.content_variants),
     has_description: o.has_description === true,
     calls: num(o.calls),
     failures: num(o.failures),

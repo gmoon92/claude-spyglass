@@ -100,6 +100,31 @@ describe('GET /api/docs-health/docs/:docId/cases', () => {
     expect(body.data.rate.judged_miss).toBe(1);
   });
 
+  it('접힌 사본의 번호로 열고 판정해도 같은 문서다 — 저장된 판정을 잃지 않고 설명은 기준 벌의 것이다', async () => {
+    const copyId = (db.instance.query(
+      `INSERT INTO meta_documents (type, name, source, source_root, file_path, description, first_seen_at)
+       VALUES ('skill', 'commit', 'projectSettings', '/home/u/.claude/.tmp/x', '/home/u/.claude/.tmp/x/.claude/skills/commit/SKILL.md', '사본', 0) RETURNING id`,
+    ).get() as { id: number }).id;
+    const verdict = (method: string, qs: string, body?: unknown) =>
+      apiRouter(new Request(`http://127.0.0.1:45277/api/docs-health/verdicts${qs}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }), db.instance);
+    try {
+      clearDocsHealthCache();
+      const byCopy = await get(`/api/docs-health/docs/${copyId}/cases`);
+      const byMain = await get(`/api/docs-health/docs/${commitId}/cases`);
+      expect(byCopy.body.data).toEqual(byMain.body.data);
+      expect(byCopy.body.data.judged.map((j: any) => j.turn_id)).toEqual(['T2']);
+      expect((await verdict('POST', '', { turn_id: 'T1', doc_id: copyId, verdict: 'no' })).status).toBe(200);
+      expect((await get(`/api/docs-health/docs/${commitId}/cases`)).body.data.judged.map((j: any) => j.turn_id).sort()).toEqual(['T1', 'T2']);
+      const { body } = await get('/api/docs-health');
+      const row = body.data.docs.find((d: any) => d.name === 'commit');
+      expect(row.locations.map((l: any) => l.id)).toContain(copyId);
+    } finally {
+      await verdict('DELETE', `?turn_id=T1&doc_id=${copyId}`);
+      db.instance.query('DELETE FROM meta_documents WHERE id = ?').run(copyId);
+      clearDocsHealthCache();
+    }
+  });
+
   it('판정된 사례로 넣을 말·복사용 발췌를 만든다(HR3b) — 설명에 이미 있는 말은 넣지 않는다', async () => {
     upsertDocVerdict(db.instance, { turn_id: 'T1', kind: 'skill', name: 'commit', verdict: 'yes', judged_at: NOW + 1 });
     upsertDocVerdict(db.instance, { turn_id: 'T3', kind: 'skill', name: 'commit', verdict: 'yes', judged_at: NOW + 2 });

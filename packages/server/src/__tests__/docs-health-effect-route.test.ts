@@ -132,8 +132,19 @@ describe('GET /api/docs-health/docs/:docId/effect', () => {
     expect(d.n).toBeNull();
   });
 
-  it('프로젝트를 다른 곳으로 넘겨도 그 문서의 프로젝트로 센다(다른 파일과 섞지 않는다)', async () => {
+  it('같은 이름이면 어느 벌의 번호로 열어도 같은 효과다', async () => {
+    const a = await get(`/api/docs-health/docs/${hubDoc}/effect`);
+    const b = await get(`/api/docs-health/docs/${toyDoc}/effect`);
+    expect(b.body.data).toEqual(a.body.data);
+  });
+
+  it('프로젝트로 좁히면 그 프로젝트 벌의 고친 이력을 본다 — toy 의 commit 은 고친 적이 없다', async () => {
     const { body } = await get(`/api/docs-health/docs/${hubDoc}/effect?project=toy`);
+    expect(body.data).toEqual({ changed_at: null });
+  });
+
+  it('그 프로젝트에 이 문서가 없으면 이 문서의 프로젝트로 센다', async () => {
+    const { body } = await get(`/api/docs-health/docs/${hubDoc}/effect?project=elsewhere`);
     expect(body.data.project).toBe('hub');
     expect(body.data.after.miss).toBe(1);
   });

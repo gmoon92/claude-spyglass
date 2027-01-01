@@ -28,6 +28,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { getMatchDoc, listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
+import { resolveDoc } from '../docs-health/doc-copies';
 import { buildDocEffect } from '../docs-health/doc-effect';
 import { getDocProjectsState } from '../docs-health/doc-projects';
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
@@ -39,10 +40,10 @@ const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/cases$/;
 const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
 const PROJECTS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/projects$/;
 
-function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number }) {
-  const doc = getMatchDoc(db, docId);
+function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number; project?: string }) {
+  const doc = resolveDoc(db, docId, range.project);
   if (!doc) return null;
-  const row = value.docs.find((d) => d.id === docId) ?? value.docs.find((d) => d.kind === doc.kind && d.name === doc.name);
+  const row = value.docs.find((d) => d.kind === doc.kind && d.name === doc.name);
   const ruleHit = value.rule_hits.find((h) => h.kind === doc.kind && h.doc === doc.name);
   const verdicts = listDocVerdicts(db, { kind: doc.kind, name: doc.name, fromTs: range.from, toTs: range.to });
   // 대신 한 일 — 화면에 보일 판정 대기 묶음만 한 번에 읽는다. 만들면서 묶음을 모으고(판정 대기 순서와 같다), 읽은 뒤 채운다.
@@ -72,9 +73,10 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
   if (method !== 'GET' || !path.startsWith('/api/docs-health/docs/')) return null;
   const fx = EFFECT_PATH.exec(path);
   if (fx) {
-    const doc = getMatchDoc(db, Number(fx[1]));
+    const requested = url.searchParams.get('project') || null;
+    const doc = resolveDoc(db, Number(fx[1]), requested);
     if (!doc) return jsonResponse({ success: false, error: 'doc not found' }, 404);
-    return jsonResponse({ success: true, data: buildDocEffect(db, doc, url.searchParams.get('project') || null) });
+    return jsonResponse({ success: true, data: buildDocEffect(db, doc, requested) });
   }
   const now = Date.now();
   const fromParam = numParam(url, 'from');
@@ -103,7 +105,7 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
     case 'failed':
       return jsonResponse({ success: false, error: state.error }, 500);
     default: {
-      const data = casesOf(db, docId, state.value, { from, to });
+      const data = casesOf(db, docId, state.value, { from, to, project });
       if (!data) return jsonResponse({ success: false, error: 'doc not found' }, 404);
       return state.status === 'stale'
         ? jsonResponse({ success: true, status: 'stale', data, retry_after_ms: state.retryAfterMs })

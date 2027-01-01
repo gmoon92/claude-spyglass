@@ -21,17 +21,16 @@
  *   → 문서 건강 Worker(docs-health/compute-worker.ts) → buildSessionMisses.
  */
 import type { Database } from 'bun:sqlite';
-import { basename } from 'node:path';
-import { getMetadata, getSessionById, listManualOnlyDocNames, listMatchDocs, listSessionTurnMisses, logVerbose, type MatchDocRow } from '@spyglass/storage';
+import { getMetadata, getSessionById, listManualOnlyDocNames, listMatchDocs, listSessionTurnMisses, logVerbose } from '@spyglass/storage';
+import { docCopyRules } from '../docs-health/doc-copies';
 import { TURN_SNAPSHOT_TO_KEY } from '../docs-health/turn-snapshot';
 import { createWorkerMemo, type WorkerState } from '../docs-health/worker-memo';
-import { makeRealpathOf } from '../routes/meta-docs';
 import { isBroadRule, type HitRule } from './rules';
 import { collectRules, computeTurnHits } from './service';
 
 export interface SessionMiss {
   doc: string;
-  /** 문서 건강 상세(/docs/:id)의 카탈로그 id. 어느 파일인지 못 고르면 null. */
+  /** 문서 건강 상세(/docs/:id)의 카탈로그 id. 작업 복사본에만 있는 이름이면 null. */
   doc_id: number | null;
   kind: string;
   /** 규칙에 맞은 명령 조각(최대 120자, 원문 재저장 아님). 가리기 대상. */
@@ -70,28 +69,15 @@ function broadDocKeys(rules: ReadonlyArray<HitRule>): Set<string> {
 }
 
 /**
- * 놓친 문서를 문서 건강 상세의 id 로 푼다. 링크 복사본은 문서 건강처럼 원본 파일 행이 대표다(routes/meta-docs foldRows).
- * 같은 이름의 파일이 여럿이면 이 세션 프로젝트 것 → 사용자 전역 것 순이고, 그래도 못 고르면 null — 다른 파일의 상세를 열지 않는다.
+ * 놓친 문서를 문서 건강 상세의 id 로 푼다 — 같은 이름은 한 문서라, 이 세션 프로젝트로 좁힌 기준 벌(docs-health/doc-copies)의 id 를 준다.
+ * 작업 복사본에만 있는 이름은 문서 건강에 행이 없어 null.
  */
-function docIdResolver(docs: ReadonlyArray<MatchDocRow>, project: string | undefined): (kind: string, name: string) => number | null {
-  const realpathOf = makeRealpathOf();
-  const isLink = (d: MatchDocRow): number => (d.file_path != null && realpathOf(d.file_path) !== d.file_path ? 1 : 0);
+function docIdResolver(db: Database, project: string | undefined): (kind: string, name: string) => number | null {
+  const { isWorkCopy, definitionOf } = docCopyRules(db, project);
+  const docs = listMatchDocs(db).filter((d) => !isWorkCopy(d));
   return (kind, name) => {
-    const files = new Map<string, MatchDocRow[]>();
-    for (const d of docs) {
-      if (d.kind !== kind || d.name !== name) continue;
-      const key = d.file_path == null ? `\u0001${d.id}` : realpathOf(d.file_path);
-      files.set(key, [...(files.get(key) ?? []), d]);
-    }
-    const groups = [...files.values()];
-    const only = (of: (d: MatchDocRow) => boolean): MatchDocRow[] | null => {
-      const found = groups.filter((g) => g.some(of));
-      return found.length === 1 ? found[0]! : null;
-    };
-    const picked = only(() => true)
-      ?? only((d) => d.source_root != null && basename(d.source_root) === project)
-      ?? only((d) => d.source === 'userSettings');
-    return picked ? [...picked].sort((a, b) => isLink(a) - isLink(b) || a.id - b.id)[0]!.id : null;
+    const copies = docs.filter((d) => d.kind === kind && d.name === name);
+    return copies.length > 0 ? definitionOf(copies).id : null;
   };
 }
 
@@ -148,7 +134,7 @@ export function buildSessionMisses(
     if (unread_roots.size > 0) rulesUnread = true;
     const broad = broadDocKeys(rules);
     const manualOnly = listManualOnlyDocNames(db);
-    const docIdOf = docIdResolver(listMatchDocs(db), getSessionById(db, sessionId)?.project_name);
+    const docIdOf = docIdResolver(db, getSessionById(db, sessionId)?.project_name);
     for (const r of rows) {
       if (r.kind === 'command' || manualOnly.has(r.doc) || broad.has(`${r.kind}\u0000${r.doc}`)) continue;
       const last = turns.at(-1);

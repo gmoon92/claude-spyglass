@@ -18,7 +18,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, type HitRateSkillRow, listCompactionTimes, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMetaDocNames, listRuleRoots, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { logVerbose, type HitRateSkillRow, listCompactionTimes, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listRuleRoots, loadBashCommands, type MeasureQuery, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
@@ -79,7 +79,7 @@ export type DocsHealthResult = RuleMissesResult & DocsOverview & {
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
   const judged = judgeRange(db, range, now);
   const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
-  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), flow: computeDocsFlow(db, range, judged, merged.docs), rules_unread: judged.rules_unread };
+  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -90,10 +90,9 @@ function computeDocsFlow(
   db: Database,
   range: DocsHealthRange,
   judged: { turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; result: RuleMissesResult },
-  docs: ReadonlyArray<{ kind: string; name: string }>,
 ): DocsFlowResult {
   const { groups, byTurn } = buildGroups(judged.prompts);
-  const commands = new Set(docs.filter((d) => d.kind === 'command').map((d) => d.name));
+  const commands = new Set(listMatchDocs(db).filter((d) => d.kind === 'command').map((d) => d.name));
   const callsOf = new Map<object, FlowCall[]>(groups.map((g) => [g, []]));
   for (const p of judged.prompts) {
     if (!p.direct_doc) continue;

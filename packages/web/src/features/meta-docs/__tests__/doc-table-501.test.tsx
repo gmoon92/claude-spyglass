@@ -36,9 +36,9 @@ const rows: MetaDocRow[] = [
   { id: null, type: 'agent', name: 'Explore', invocations: 4, last_used_at: T, total_tokens: 5 },
 ] as never;
 const healthDocs = [
-  { id: 1, kind: 'skill', name: 'commit', turns: 7, failures: 2, interrupts: 1, rule: { called_turns: 7, manual_turns: 3, held_turns: 0, hit_rate: 0.7, broad: false } },
-  { id: 2, kind: 'agent', name: 'helper', turns: 3, failures: 0, interrupts: 0, rule: null },
-  { id: 3, kind: 'skill', name: 'idle', turns: 0, failures: 0, interrupts: 0, rule: { called_turns: 0, manual_turns: 0, held_turns: 0, hit_rate: null, broad: false } },
+  { id: 1, kind: 'skill', name: 'commit', locations: [], turns: 7, failures: 2, interrupts: 1, rule: { called_turns: 7, manual_turns: 3, held_turns: 0, hit_rate: 0.7, broad: false } },
+  { id: 2, kind: 'agent', name: 'helper', locations: [], turns: 3, failures: 0, interrupts: 0, rule: null },
+  { id: 3, kind: 'skill', name: 'idle', locations: [], turns: 0, failures: 0, interrupts: 0, rule: { called_turns: 0, manual_turns: 0, held_turns: 0, hit_rate: null, broad: false } },
 ] as unknown as DocHealthRow[];
 const agentModels = new Map([['helper', [{ model: 'claude-haiku-5-5', runs: 3 }]]]) as never;
 

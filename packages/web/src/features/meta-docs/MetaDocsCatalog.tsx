@@ -29,7 +29,7 @@ import { SkeletonText } from '../../components/Skeleton';
 import { StableFrame } from '../../components/StableFrame';
 import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import type { AgentModelUse, AgentModels } from './subagent-models';
-import { rateRatio, type DocHealthRow, type DocRuleResult } from '../../lib/docs-health-api';
+import { docRowsById, rateRatio, type DocHealthRow } from '../../lib/docs-health-api';
 import { BroadRuleTag, RatioText } from '../docs-health/parts';
 import { InterruptValue, useInterruptsHeadTip } from '../docs-health/interrupt-count';
 import { fmtDayTime } from '../../lib/formatters';
@@ -204,12 +204,12 @@ function RateCell({ type, registered, doc }: { type: string; registered: boolean
 
 /**
  * 규칙 놓침 칸 — 규칙이 있으면 손으로 한 사람 턴 수(넓은 규칙이면 꼬리표), 규칙이 없으면 '—' 와 툴팁 "규칙 없음".
- * 문서 건강을 아직 못 읽었으면(rules=null) '—'. 0 도 '—'. 색은 쓰지 않는다(K10).
+ * 문서 건강을 아직 못 읽었으면(docs=null) '—'. 0 도 '—'. 색은 쓰지 않는다(K10).
  */
-function RuleMissesCell({ id, rules }: { id: number | null; rules: ReadonlyMap<number, DocRuleResult | null> | null }): ReactElement {
+function RuleMissesCell({ id, docs }: { id: number | null; docs: ReadonlyMap<number, DocHealthRow> | null }): ReactElement {
   const { t } = useTranslation();
-  if (rules === null) return <Na />;
-  const rule = id != null ? rules.get(id) ?? null : null;
+  if (docs === null) return <Na />;
+  const rule = id != null ? docs.get(id)?.rule ?? null : null;
   if (rule === null) return <Na tip={t('ui:docs-health.catalog.no-rule')} />;
   if (rule.manual_turns === 0 && !rule.broad) return <Na />;
   return (
@@ -263,38 +263,21 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
   const interruptsAllBefore = healthDocs != null && healthDocs.length > 0 && healthDocs.every((d) => d.interrupts === null);
   const interruptsHeadTip = useInterruptsHeadTip(interruptsSince, interruptsAllBefore);
   // 문서 id → 규칙 결과·불린 턴. 정렬(rule_misses·turns)과 칸이 같이 쓴다.
-  const rules = useMemo(
-    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.rule] as const)) : null),
-    [healthDocs],
-  );
-  const docById = useMemo(
-    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d] as const)) : null),
-    [healthDocs],
-  );
-  const turnsById = useMemo(
-    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.turns] as const)) : null),
-    [healthDocs],
-  );
-  const interruptsById = useMemo(
-    () => (healthDocs ? new Map(healthDocs.map((d) => [d.id, d.interrupts] as const)) : null),
-    [healthDocs],
-  );
+  const docById = useMemo(() => (healthDocs ? docRowsById(healthDocs) : null), [healthDocs]);
   // 표시필터 → 정렬(순수 lib). 원본 loadMetaDocsLibrary 순서(view.js:521-522) 동치.
   //   useMemo deps 에서 searchTerm 을 **제외**한다: 검색은 행 hidden 토글(visibleBySearch)일 뿐
   //   정렬 집합을 바꾸지 않으므로, 키 입력마다 O(n log n) applySort(+Intl.Collator 생성)를 재실행할
   //   이유가 없다. rows/display/sort 가 불변이면 동일 sorted ref 를 재사용한다.
   const sorted = useMemo(() => {
     const filtered = applyDisplayFilter(rows, display);
-    const withMisses = rules
-      ? filtered.map((r) => ({
-        ...r,
-        rule_misses: typeof r.id === 'number' ? rules.get(r.id)?.manual_turns ?? null : null,
-        turns: typeof r.id === 'number' ? turnsById?.get(r.id) ?? null : null,
-        interrupts: typeof r.id === 'number' ? interruptsById?.get(r.id) ?? null : null,
-      }))
+    const withMisses = docById
+      ? filtered.map((r) => {
+        const doc = typeof r.id === 'number' ? docById.get(r.id) : undefined;
+        return { ...r, rule_misses: doc?.rule?.manual_turns ?? null, turns: doc?.turns ?? null, interrupts: doc?.interrupts ?? null };
+      })
       : filtered;
     return applySort(withMisses, sort.key, sort.dir);
-  }, [rows, display, sort.key, sort.dir, rules, turnsById, interruptsById]);
+  }, [rows, display, sort.key, sort.dir, docById]);
 
   // 머리 줄은 상태와 관계없이 그대로 두고 본문만 바꾼다. 표시 필터로 0줄이 된 것은 읽는 중이 아니다.
   const pending = loading && rows.length === 0;
@@ -424,15 +407,15 @@ export const MetaDocsCatalog = memo(function MetaDocsCatalog({
                 <TurnsCell turns={typeof r.turns === 'number' ? r.turns : null} calls={inv} registered={r.id != null} />
               </td>
               <td className="num">
-                <RuleMissesCell id={typeof r.id === 'number' ? r.id : null} rules={rules} />
+                <RuleMissesCell id={typeof r.id === 'number' ? r.id : null} docs={docById} />
               </td>
               <td className="num">
                 <FailuresCell failures={r.failures ?? 0} invocations={inv} />
               </td>
               <td className="num">
                 {/* 문서 건강을 못 읽었거나 등록 문서가 아니면 다른 칸처럼 '—'. 읽었으면 출처 규칙(5.1 K12). */}
-                {interruptsById && typeof r.id === 'number' && interruptsById.has(r.id)
-                  ? <InterruptValue value={interruptsById.get(r.id) ?? null} faintClass="meta-doc-na" />
+                {docById && typeof r.id === 'number' && docById.has(r.id)
+                  ? <InterruptValue value={docById.get(r.id)!.interrupts} faintClass="meta-doc-na" />
                   : <Na />}
               </td>
               <td className="data-num meta-doc-col-last">{lastUsed ?? <Na />}</td>

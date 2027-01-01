@@ -1,8 +1,8 @@
 /**
  * docs-health/doc-projects.ts — 프로젝트 비교(HR5, 기획 hitrate-plan 4절) 계산
  *
- * 행 = 이 문서를 쓰는 프로젝트. 프로젝트 문서는 링크로 같은 실제 파일을 쓰는 사본들의 프로젝트(doc-effect docProjectsOf),
- * 사용자 문서(프로젝트 없음)는 기간 안에 이 문서를 부르거나 놓친 프로젝트. 이름만 같은 다른 파일의 프로젝트는 넣지 않는다.
+ * 행 = 이 문서를 쓰는 프로젝트. 프로젝트 문서는 같은 (종류, 이름)이 등록된 프로젝트(작업 복사본 제외 — 개요의 projects 와 같다),
+ * 사용자 공용 벌이 있는 문서는 어디서나 걸리므로 기간 안에 이 문서를 부르거나 놓친 프로젝트.
  * 칸(웹 ProjectCompareRow):
  *  - called: 기간 안 그 프로젝트에서 이 문서를 부른 턴(개요 turns 와 같은 원천 — getMetaDocTurnStats).
  *  - rule_miss: 턴 요약(080)의 규칙 놓침(manual). recall_miss: 다시 부름은 저장 원천이 없어 0.
@@ -25,7 +25,8 @@ import {
   type MatchDocRow,
 } from '@spyglass/storage';
 import { collectRules } from '../hit-rate/service';
-import { canonicalProject, docProjectsOf } from './doc-effect';
+import { copiesOf, docCopyRules } from './doc-copies';
+import { canonicalProject } from './doc-effect';
 import { createWorkerMemo, type WorkerState } from './worker-memo';
 
 export interface ProjectCompareRow {
@@ -74,8 +75,12 @@ export function buildDocProjects(
   const calledIn = (project: string): number =>
     getMetaDocTurnStats(db, { fromTs: range.from, toTs: range.to, project }).get(docKey(doc.kind, doc.name))?.turns ?? 0;
 
-  const docProjects = docProjectsOf(db, doc);
-  const global = docProjects.length === 0;
+  const { isWorkCopy } = docCopyRules(db);
+  const all = copiesOf(db, doc);
+  const own = all.filter((c) => !isWorkCopy(c));
+  const copies = own.length > 0 ? own : all;
+  const global = copies.some((c) => c.source !== 'projectSettings' || c.source_root == null);
+  const docProjects = global ? [] : [...new Set(copies.map((c) => canonicalProject(db, basename(c.source_root!))))];
   const want = range.project ? canonicalProject(db, range.project) : null;
   // 사용자 문서는 사람 턴이 있던 프로젝트 중 이 문서를 부르거나 놓친 곳만(아래에서 거른다).
   let projects = global ? [...human.keys()] : docProjects;

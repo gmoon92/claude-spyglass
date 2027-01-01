@@ -2,19 +2,19 @@
  * docs-health/overview.ts — 문서 건강 첫 판(4.17 HR1·HR7)의 문서 행·요약·헛도는 호출·정리 후보.
  *
  * 책임:
- *  - buildDocsOverview: 카탈로그(listMetaDocsWithUsage)를 실제 파일 하나에 한 행으로 접고(DF2 의 collapseLinkedCopies 재사용),
+ *  - buildDocsOverview: 카탈로그(listMetaDocsWithUsage)를 (종류, 이름) 하나에 한 행으로 접고(카탈로그 group=name 과 같은 식·같은 번호),
  *    불린 턴·중단(기간), 365일 마지막 호출, 에이전트의 실제 모델을 붙인다. 카탈로그에 없는 이름의 호출은 ghost,
  *    90일 넘게 안 불린 문서(생긴 지 90일 넘은 것만)와 ghost 는 cleanup 후보 목록이다 — 파일은 고치지 않는다.
  *  - mergeDocsHealth: 규칙 기반 놓침(HR2, hit-rate/service — meta 워커)의 응답을 그대로 두고 docs·summary·ghost·cleanup 을
  *    **추가만** 한다. 규칙 결과는 이름으로 문서 행에 붙이고(rule), 놓침이 있는 규칙 문서 수를 needs_fix 로 낸다.
  *
  * 이름 정리(DF2): 목록 라우트의 source_roots·sources 는 웹 카탈로그가 쓰므로 그대로 두고, 여기서는
- *   real_path(링크를 푼 실제 파일) · projects(걸린 프로젝트 폴더 이름) · locations(위치마다 project·source·file_path)로 준다.
- * 한계: 호출은 이름으로 붙는다(requests 에 작업 경로가 없다) — 이름이 같은 다른 파일도 같은 호출 수를 받는다.
- *   프로젝트로 좁히면 그 프로젝트 세션의 호출만 센다.
+ *   real_path(기준 벌의 실제 파일) · projects(걸린 프로젝트 폴더 이름) · locations(위치마다 id·project·source·file_path)로 준다.
+ * 호출은 이름으로 붙는다(requests 에 작업 경로가 없다) — 벌마다 같은 수가 복사돼 있어 더하지 않는다. 프로젝트로 좁히면 그 프로젝트
+ *   세션의 호출만 센다. 작업 복사본은 위치에만 남기고, 복사본에만 있는 이름은 수(copy_only)만 준다. 규칙은 doc-copies.ts.
  *
  * 의존성: @spyglass/storage(listMetaDocsWithUsage·getMetaDocTurnStats·getMetaDocLastCalls·getSubagentUsage·docKey),
- *   routes/meta-docs(collapseLinkedCopies·makeRealpathOf·buildSourceRootExistsCache).
+ *   routes/meta-docs(groupMetaDocsByName·makeRealpathOf·buildSourceRootExistsCache), ./doc-copies(작업 복사본·기준 벌).
  * 호출 흐름: routes/docs-health.ts → hit-rate/service getDocsHealth(computeRuleMisses + buildDocsOverview → mergeDocsHealth, 5분 캐시) → 응답.
  */
 import type { Database } from 'bun:sqlite';
@@ -23,17 +23,22 @@ import { isExternalDocName } from '@spyglass/types';
 import {
   docKey, getInterruptSourceSince, getMetaDocLastCalls, getMetaDocTurnStats, getSubagentUsage, listMetaDocsWithUsage,
 } from '@spyglass/storage';
-import { buildSourceRootExistsCache, collapseLinkedCopies, makeRealpathOf } from '../routes/meta-docs';
+import { buildSourceRootExistsCache, groupMetaDocsByName, makeRealpathOf } from '../routes/meta-docs';
+import { docCopyRules, latestContentHashes } from './doc-copies';
 
 const DAY_MS = 86_400_000;
 /** 정리 후보 기준 — 이 기간 동안 한 번도 안 불렸고, 생긴 지도 이만큼 넘은 문서(최종본 HR7 "90일 동안 한 번도 안 불린 문서"). */
 export const CLEANUP_UNUSED_DAYS = 90;
 
 export interface DocLocation {
+  /** 이 위치의 카탈로그 행 id — 접힌 사본의 번호로 연 주소(/docs/:id)를 이 문서로 푼다. */
+  id: number;
   /** source_root 의 폴더 이름(가리기 대상). 사용자 설정 등 루트가 없으면 null. */
   project: string | null;
   source: string | null;
   file_path: string | null;
+  /** 작업 복사본(워크트리·임시 폴더)의 위치. */
+  work_copy: boolean;
 }
 
 export interface DocRuleResult {
@@ -49,9 +54,13 @@ export interface DocHealthRow {
   id: number;
   kind: string;
   name: string;
+  /** 기준 벌의 실제 파일 — 설명(has_description)·auto_invocable 도 이 벌의 값이다. 프로젝트로 좁히면 그 프로젝트의 벌. */
   real_path: string | null;
   projects: string[];
+  /** 등록된 위치 전부(작업 복사본 포함). 기준 벌이 맨 앞. */
   locations: DocLocation[];
+  /** 내용이 서로 다른 벌 수(작업 복사본 제외, 1 이면 모두 같다). 저장된 내용 해시가 없으면 null. */
+  content_variants: number | null;
   /**
    * 모델이 스스로 부를 수 있나 — `disable-model-invocation: true` 면 false. false 문서는 놓침을 세지 않고
    * 손볼 문서 수·정리 후보에 넣지 않는다(5.1 기획 K2). 표시는 행에 남긴다.
@@ -95,6 +104,8 @@ export interface DocsHealthSummary {
   unused: number;
   unused_90d: number;
   ghost_calls: number;
+  /** 작업 복사본에만 있는 이름 수 — docs·called·unused 에 넣지 않는다. */
+  copy_only: number;
   /** 놓침이 있는 규칙 문서 수 — 규칙 결과를 합치기 전(buildDocsOverview)에는 null. */
   needs_fix: number | null;
 }
@@ -146,7 +157,10 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     source_root_exists: r.source_root != null ? (exists.get(r.source_root) ?? false) : null,
   }));
   const realpathOf = makeRealpathOf();
-  const folded = collapseLinkedCopies(withExists, realpathOf);
+  const folded = groupMetaDocsByName(withExists, realpathOf);
+  const byId = new Map(withExists.map((r) => [r.id, r]));
+  const { isWorkCopy, definitionOf } = docCopyRules(db, args.project, realpathOf);
+  const hashes = latestContentHashes(db);
 
   const turnStats = getMetaDocTurnStats(db, { fromTs: args.from, toTs: args.to, project: args.project });
   // 중단은 출처가 켜진 뒤에만 셀 수 있다(5.1 K12) — 기간이 전부 그 전이면 행 값을 null 로 둔다.
@@ -165,6 +179,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const docs: DocHealthRow[] = [];
   const ghost: GhostCall[] = [];
   const cleanup: CleanupCandidate[] = [];
+  let copyOnly = 0;
 
   for (const r of folded) {
     const key = docKey(r.type, r.name);
@@ -176,18 +191,32 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
       }
       continue;
     }
+    const own = r.sources.filter((s) => !isWorkCopy(s));
+    if (own.length === 0) {
+      copyOnly += 1;
+      continue;
+    }
+    const definition = byId.get(definitionOf(own).id)!;
+    const firstSeenAt = own.reduce<number | null>((min, s) => {
+      const at = byId.get(s.id)!.first_seen_at;
+      return at == null || (min != null && min <= at) ? min : at;
+    }, null);
+    const variants = new Set(own.map((s) => hashes.get(s.id!)).filter((h) => h !== undefined)).size;
     const last = lastCalls.get(key)?.last_called_at ?? null;
-    const since = last ?? r.first_seen_at;
+    const since = last ?? firstSeenAt;
     const t = turnStats.get(key);
     const row: DocHealthRow = {
       id: r.id,
       kind: r.type,
       name: r.name,
-      real_path: r.file_path ? realpathOf(r.file_path) : null,
-      projects: [...new Set(r.sources.map((s) => projectOf(s.source_root)).filter((p): p is string => p != null))],
-      locations: r.sources.map((s) => ({ project: projectOf(s.source_root), source: s.source, file_path: s.file_path })),
-      auto_invocable: r.auto_invocable !== false,
-      has_description: hasDescription(r.description),
+      real_path: definition.file_path ? realpathOf(definition.file_path) : null,
+      projects: [...new Set(own.map((s) => projectOf(s.source_root)).filter((p): p is string => p != null))],
+      locations: [...r.sources]
+        .sort((a, b) => Number(b.id === definition.id) - Number(a.id === definition.id))
+        .map((s) => ({ id: s.id!, project: projectOf(s.source_root), source: s.source, file_path: s.file_path, work_copy: isWorkCopy(s) })),
+      content_variants: variants || null,
+      auto_invocable: definition.auto_invocable !== false,
+      has_description: hasDescription(definition.description),
       calls: r.invocations,
       failures: r.failures,
       interrupts: interruptsCountable ? (t?.interrupts ?? 0) : null,
@@ -195,12 +224,12 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
       last_used_at: r.last_used_at,
       last_called_at: last,
       unused_days: since != null ? Math.floor((now - since) / DAY_MS) : null,
-      first_seen_at: r.first_seen_at,
+      first_seen_at: firstSeenAt,
       actual_models: r.type === 'agent' ? (models.get(r.name) ?? []) : [],
       rule: null,
     };
     docs.push(row);
-    const oldEnough = r.first_seen_at != null && r.first_seen_at <= cleanupBefore;
+    const oldEnough = firstSeenAt != null && firstSeenAt <= cleanupBefore;
     // 사용자가 `/이름` 으로만 부르는 문서는 오래 안 불려도 정리 후보로 단정하지 않는다(K2).
     if (row.auto_invocable && oldEnough && (last == null || last <= cleanupBefore)) {
       cleanup.push({ kind: r.type, name: r.name, id: r.id, reason: 'unused-90d', last_called_at: last });
@@ -217,6 +246,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
       unused: docs.length - called,
       unused_90d: cleanup.filter((c) => c.reason === 'unused-90d').length,
       ghost_calls: ghost.length,
+      copy_only: copyOnly,
       needs_fix: null,
     },
     ghost,

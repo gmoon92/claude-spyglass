@@ -20,9 +20,9 @@ const rows: MetaDocRow[] = [
 ] as never;
 const rule = (manual: number, broad = false) => ({ called_turns: 1, manual_turns: manual, held_turns: 0, hit_rate: 0.5, broad });
 const healthDocs = [
-  { id: 1, kind: 'skill', name: 'commit', rule: rule(3) },
-  { id: 2, kind: 'skill', name: 'notify', rule: rule(7, true) },
-  { id: 3, kind: 'agent', name: 'helper', rule: null },
+  { id: 1, kind: 'skill', name: 'commit', locations: [], rule: rule(3) },
+  { id: 2, kind: 'skill', name: 'notify', locations: [], rule: rule(7, true) },
+  { id: 3, kind: 'agent', name: 'helper', locations: [], rule: null },
 ] as unknown as DocHealthRow[];
 
 const cellOf = (html: string, name: string): string => {
@@ -36,6 +36,12 @@ describe('MetaDocsCatalog — 규칙 놓침 열', () => {
     const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows, healthDocs }));
     const heads = [...html.matchAll(/data-meta-sort="([^"]+)"/g)].map((m) => m[1]);
     expect(heads.slice(1, 3)).toEqual(['turns', 'rule_misses']);
+    expect(cellOf(html, 'commit')).toContain('>3<');
+  });
+
+  it('프로젝트로 좁혀 행 번호가 그 위치의 번호로 바뀌어도 같은 문서의 값을 보인다', () => {
+    const docs = [{ ...healthDocs[0]!, locations: [{ id: 91 }] }] as unknown as DocHealthRow[];
+    const html = renderToStaticMarkup(createElement(MetaDocsCatalog, { rows: [{ ...rows[0]!, id: 91 }], healthDocs: docs }));
     expect(cellOf(html, 'commit')).toContain('>3<');
   });
 

@@ -14,7 +14,7 @@
  * 의존성: lib/docs-health-api(타입·ruleRatio). 화면과 무관한 순수 함수.
  * 호출 흐름: 문서 건강 본 화면(웹 조수, 행 클릭 → navigate(docDetailPath(id))) → DocsHealthDetail(docId) → buildDocDetail
  */
-import { distinctRules, ruleRatio, type DocHealthRow, type DocsHealth, type DocsHealthRule, type RuleHit, type RuleRatio } from '../../lib/docs-health-api';
+import { distinctRules, docRowsById, ruleRatio, type DocHealthRow, type DocsHealth, type DocsHealthRule, type RuleHit, type RuleRatio } from '../../lib/docs-health-api';
 
 /** 문서 건강 주소(app-mode-route ROUTE_PATHS.metadocs 와 같다). */
 const DOCS_BASE = '/docs';
@@ -47,7 +47,7 @@ export interface DocDetailModel {
   noAuto: boolean;
   /** 손볼 문서 — 놓친 턴이 있고, 넓은 규칙이 아니고, 자동 호출 대상인 규칙 문서. */
   needsFix: boolean;
-  /** 같은 실제 파일을 가리키는 등록 위치 수(링크로 여러 프로젝트에 걸린 파일을 한 행으로 합친 수). */
+  /** 「같은 파일 N곳」 으로 보일 위치 수 — 작업 복사본은 빼고, 내용이 다른 벌이 있으면 같은 파일이 아니라 1. */
   mergedLocations: number;
   /** 놓침을 이 저장소들 안 명령만 셀 때 그 저장소(규칙 repo_root). 모든 저장소면(전역 규칙이 하나라도 있으면) 빈 배열. */
   repoRoots: string[];
@@ -55,7 +55,7 @@ export interface DocDetailModel {
 
 /** 문서 id → 상세 모델. 개요가 없거나(서버가 아직 주지 않음) 그 id 가 없으면 null. */
 export function buildDocDetail(data: DocsHealth, docId: number): DocDetailModel | null {
-  const row = data.overview?.docs.find((r) => r.id === docId);
+  const row = data.overview ? docRowsById(data.overview.docs).get(docId) : undefined;
   if (!row) return null;
   const isSkill = row.kind === 'skill';
   const allRules = isSkill ? data.rules.filter((r) => r.doc === row.name) : [];
@@ -72,7 +72,7 @@ export function buildDocDetail(data: DocsHealth, docId: number): DocDetailModel 
     broad,
     noAuto,
     needsFix: !!hit && hit.manual_turns > 0 && !broad && !noAuto,
-    mergedLocations: row.locations.length,
+    mergedLocations: (row.content_variants ?? 1) > 1 ? 1 : row.locations.filter((l) => !l.work_copy).length,
     repoRoots: roots.includes(null) ? [] : [...new Set(roots.filter((r): r is string => !!r))],
   };
 }

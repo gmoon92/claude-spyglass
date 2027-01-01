@@ -67,11 +67,12 @@ export function unpackSources(strings: readonly string[], sources: readonly Pack
 // ── 문서 건강 행(/api/docs-health docs) ──────────────────────────────────────────
 interface HealthDoc {
   real_path: string | null;
-  locations: Array<{ project: string | null; source: string | null; file_path: string | null }>;
+  locations: Array<{ project: string | null; source: string | null; file_path: string | null; id?: number; work_copy?: boolean }>;
 }
 /** 숫자·참거짓·null 은 그대로, 글·목록·객체는 [표 번호](JSON 글로 적는다). */
 type Cell = number | boolean | null | [number];
-type PackedLocation = [project: number, source: number, head: number, tail: number];
+/** 뒤의 두 칸은 나중에 더했다 — 옛 화면은 앞 네 칸만 읽고, 옛 서버 응답에는 없다. 그래서 늘 맨 뒤에만 더한다. */
+type PackedLocation = [project: number, source: number, head: number, tail: number, id?: number, workCopy?: boolean];
 export interface PackedDocs {
   strings: string[];
   /** cells 의 칸 이름. */
@@ -89,7 +90,10 @@ export function packHealthDocs<T extends HealthDoc>(docs: readonly T[]): PackedD
     rows: docs.map((d) => [
       keys.map((k) => cell((d as Record<string, unknown>)[k])),
       ...t.putPath(d.real_path),
-      d.locations.map((l): PackedLocation => [t.put(l.project), t.put(l.source), ...t.putPath(l.file_path)]),
+      d.locations.map((l): PackedLocation => {
+        const where: [number, number, number, number] = [t.put(l.project), t.put(l.source), ...t.putPath(l.file_path)];
+        return l.id === undefined ? where : [...where, l.id, l.work_copy === true];
+      }),
     ]),
   };
 }
@@ -105,6 +109,9 @@ export function unpackHealthDocs({ strings, keys, rows }: PackedDocs): Array<Rec
   return rows.map(([cells, head, tail, locations]) => ({
     ...Object.fromEntries(keys.map((k, i) => [k, valueOf(cells[i]!)])),
     real_path: pathAt(strings, head, tail),
-    locations: locations.map(([project, source, h, l]) => ({ project: textAt(strings, project), source: textAt(strings, source), file_path: pathAt(strings, h, l) })),
+    locations: locations.map(([project, source, h, l, id, workCopy]) => ({
+      project: textAt(strings, project), source: textAt(strings, source), file_path: pathAt(strings, h, l),
+      ...(id === undefined ? {} : { id, work_copy: workCopy === true }),
+    })),
   }));
 }

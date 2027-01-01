@@ -117,21 +117,21 @@ async function get(path: string): Promise<{ status: number; body: any }> {
 }
 
 describe('GET /api/docs-health/docs/:docId/projects', () => {
-  it('같은 파일을 쓰는 프로젝트마다 불림·놓침·사람 턴·규칙 유무', async () => {
+  it('이 이름이 등록된 프로젝트마다 불림·놓침·사람 턴·규칙 유무', async () => {
     const { status, body } = await get(`/api/docs-health/docs/${hubDoc}/projects`);
     expect(status).toBe(200);
     expect(body.success).toBe(true);
     expect(body.data.rows).toEqual([
       { project: 'hub', called: 3, rule_miss: 2, recall_miss: 0, judged_miss: 1, human_turns: 5, has_rule: true },
+      { project: 'lab', called: 4, rule_miss: 4, recall_miss: 0, judged_miss: 0, human_turns: 4, has_rule: false },
       { project: 'toy', called: 1, rule_miss: 0, recall_miss: 0, judged_miss: 0, human_turns: 2, has_rule: false },
     ]);
   });
 
-  it('이름만 같은 다른 파일은 자기 프로젝트 한 행 — hub·toy 숫자가 섞이지 않는다', async () => {
-    const { body } = await get(`/api/docs-health/docs/${labDoc}/projects`);
-    expect(body.data.rows).toEqual([
-      { project: 'lab', called: 4, rule_miss: 4, recall_miss: 0, judged_miss: 0, human_turns: 4, has_rule: false },
-    ]);
+  it('내용이 다른 벌의 번호로 열어도 같은 표다', async () => {
+    const a = await get(`/api/docs-health/docs/${hubDoc}/projects`);
+    const b = await get(`/api/docs-health/docs/${labDoc}/projects`);
+    expect(b.body.data.rows).toEqual(a.body.data.rows);
   });
 
   it('프로젝트 필터 — 그 프로젝트 행만', async () => {
@@ -186,7 +186,7 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
     const has = (body: any) => Object.fromEntries(body.data.rows.map((r: { project: string; has_rule: boolean | null }) => [r.project, r.has_rule]));
     try {
       const first = await get(url);
-      expect(has(first.body)).toEqual({ hub: true, toy: false, zoo: null });
+      expect(has(first.body)).toEqual({ hub: true, lab: false, toy: false, zoo: null });
       expect(first.body.status).toBe('stale');
       expect(first.body.retry_after_ms).toBeGreaterThan(1_000);
       await once(url);
@@ -204,7 +204,7 @@ describe('GET /api/docs-health/docs/:docId/projects', () => {
       await new Promise((ok) => setTimeout(ok, 1));
       const last = await once(url);
       expect(last.body.status).toBe('ready');
-      expect(has(last.body)).toEqual({ hub: true, toy: false, zoo: true });
+      expect(has(last.body)).toEqual({ hub: true, lab: false, toy: false, zoo: true });
       expect(asked).toBe(3);
     } finally {
       setSystemTime();

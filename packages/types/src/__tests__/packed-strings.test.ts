@@ -25,4 +25,17 @@ describe('packed-strings', () => {
     expect(unpackHealthDocs(wire(packHealthDocs(docs))) as unknown).toEqual(docs);
     expect(unpackHealthDocs(wire(packHealthDocs([])))).toEqual([]);
   });
+
+  it('문서 건강 위치의 번호·작업 복사본 표지 — 앞 네 칸은 그대로라 옛 화면도 읽는다', () => {
+    const locations = [
+      { id: 7, project: 'a', source: 'projectSettings', file_path: PATHS[0]!, work_copy: false },
+      { id: 9, project: 'b', source: 'projectSettings', file_path: PATHS[1]!, work_copy: true },
+    ];
+    const old = locations.map(({ project, source, file_path }) => ({ project, source, file_path }));
+    const now = wire(packHealthDocs([{ name: 'x', real_path: null, locations }]));
+    expect(unpackHealthDocs(now)[0]!.locations).toEqual(locations);
+    const before = wire(packHealthDocs([{ name: 'x', real_path: null, locations: old }]));
+    expect(now.rows[0]![3].map((l) => l.slice(0, 4))).toEqual(before.rows[0]![3]);
+    expect(unpackHealthDocs(before)[0]!.locations).toEqual(old);
+  });
 });

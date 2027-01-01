@@ -25,13 +25,13 @@ const rows: MetaDocRow[] = [
 ] as never;
 const rate = (called: number, denominator: number) => ({ called, rule_miss: denominator - called, judged_miss: 0, recall_miss: 0, denominator });
 const healthDocs = [
-  { id: 1, kind: 'skill', name: 'push', rule: null, auto_invocable: true, rate: rate(9, 13) },
-  { id: 2, kind: 'skill', name: 'notify', rule: null, auto_invocable: true, rate: rate(3, 5) },
-  { id: 3, kind: 'skill', name: 'quiet', rule: null, auto_invocable: true, rate: rate(0, 0) },
-  { id: 4, kind: 'agent', name: 'helper', rule: null, auto_invocable: false, rate: rate(0, 0) },
-  { id: 5, kind: 'command', name: 'deploy', rule: null, auto_invocable: null, rate: rate(0, 0) },
-  { id: 6, kind: 'skill', name: 'oldsrv', rule: null, auto_invocable: true, rate: null },
-  { id: 7, kind: 'claude-md', name: 'CLAUDE.md', rule: null, auto_invocable: null, rate: null },
+  { id: 1, kind: 'skill', name: 'push', locations: [], rule: null, auto_invocable: true, rate: rate(9, 13) },
+  { id: 2, kind: 'skill', name: 'notify', locations: [], rule: null, auto_invocable: true, rate: rate(3, 5) },
+  { id: 3, kind: 'skill', name: 'quiet', locations: [], rule: null, auto_invocable: true, rate: rate(0, 0) },
+  { id: 4, kind: 'agent', name: 'helper', locations: [], rule: null, auto_invocable: false, rate: rate(0, 0) },
+  { id: 5, kind: 'command', name: 'deploy', locations: [], rule: null, auto_invocable: null, rate: rate(0, 0) },
+  { id: 6, kind: 'skill', name: 'oldsrv', locations: [], rule: null, auto_invocable: true, rate: null },
+  { id: 7, kind: 'claude-md', name: 'CLAUDE.md', locations: [], rule: null, auto_invocable: null, rate: null },
 ] as unknown as DocHealthRow[];
 
 const cellOf = (html: string, name: string): string => {

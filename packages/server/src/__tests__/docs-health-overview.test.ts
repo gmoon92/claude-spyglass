@@ -3,8 +3,9 @@
  *
  * 운영에서 본 모양을 그대로 만든다:
  *  - toy 가 허브의 .claude/skills 폴더를 통째로 링크해 쓴다 → 같은 실제 파일이 카탈로그에 두 행(DF2).
- *    문서 건강은 실제 파일 하나에 한 행, 걸린 프로젝트는 projects·locations 로 보인다(source_roots·sources 를 쉬운 이름으로).
- *  - other 는 이름만 같은 자기 commit 을 갖는다 → 다른 파일이라 합치지 않는다.
+ *    문서 건강은 (종류, 이름) 하나에 한 행, 걸린 프로젝트는 projects·locations 로 보인다(source_roots·sources 를 쉬운 이름으로).
+ *  - other 는 이름만 같은 자기 commit 을 갖는다 → 같은 행이고 「내용이 다른 2벌」이다.
+ *  - 워크트리·임시 폴더의 작업 복사본은 세지 않는다. 복사본에만 있는 이름은 수만 준다.
  *  - 이름이 바뀐 뒤에도 옛 이름(gpt-review)으로 불린 호출 → 헛도는 호출(ghost).
  *  - 90일 넘게 안 불린 문서 → 정리 후보. 새로 생긴 지 90일이 안 된 문서는 후보가 아니다.
  *  - 규칙 기반 놓침(HR2, meta 워커)의 rule_hits 는 그대로 두고 문서 행에 붙이며, 손볼 문서 수(needs_fix)를 낸다.
@@ -12,10 +13,11 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession, ensureInterruptSourceSince, upsertMetaDocument } from '@spyglass/storage';
 import { scanRoot } from '@spyglass/meta-docs';
+import { makeIsWorkCopy } from '../docs-health/doc-copies';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 
 const DAY = 86_400_000;
@@ -90,17 +92,13 @@ const doc = (name: string, root?: string) =>
   overview.docs.filter((d) => d.name === name && (!root || d.real_path?.startsWith(root)));
 
 describe('buildDocsOverview — 문서 행', () => {
-  it('링크로 같은 실제 파일은 한 행, 걸린 프로젝트는 projects·locations 로 보인다', () => {
-    const hubCommit = doc('commit', HUB);
-    expect(hubCommit).toHaveLength(1);
-    expect(hubCommit[0].real_path).toBe(join(HUB, '.claude', 'skills', 'commit', 'SKILL.md'));
-    expect(hubCommit[0].projects.sort()).toEqual(['hub', 'toy']);
-    expect(hubCommit[0].locations.map((l) => l.project).sort()).toEqual(['hub', 'toy']);
-  });
-
-  it('이름만 같은 다른 파일은 합치지 않는다', () => {
-    expect(doc('commit')).toHaveLength(2);
-    expect(doc('commit', OTHER)[0].projects).toEqual(['other']);
+  it('이름이 같으면 한 행, 걸린 프로젝트는 projects·locations 로 보인다 — 기준은 링크가 아닌 원본이고 맨 앞에 온다', () => {
+    expect(doc('commit')).toHaveLength(1);
+    const commit = doc('commit')[0];
+    expect(commit.real_path).toBe(join(HUB, '.claude', 'skills', 'commit', 'SKILL.md'));
+    expect([...commit.projects].sort()).toEqual(['hub', 'other', 'toy']);
+    expect(commit.locations.map((l) => l.project)).toEqual(['hub', 'toy', 'other']);
+    expect(commit.locations.every((l) => !l.work_copy)).toBe(true);
   });
 
   it('호출 수·불린 턴·중단을 따로 센다(같은 턴 두 번 = 턴 하나)', () => {
@@ -144,16 +142,88 @@ describe('buildDocsOverview — 헛도는 호출·정리 후보·요약', () => 
   });
 
   it('요약 — 불림·미사용·90일 미사용·헛도는 호출, 손볼 문서는 규칙 결과를 합치기 전에는 null', () => {
-    // 호출은 이름으로 붙는다(requests 에 작업 경로가 없어 파일에 귀속할 수 없다) — 이름이 같은 other 의 commit 도
-    //   같은 호출 수를 받아 "불림" 이 2 다. 프로젝트로 좁히면(project=) 그 프로젝트 세션의 호출만 남는다.
     expect(overview.summary).toEqual({
-      docs: overview.docs.length,
-      called: 2,
-      unused: overview.docs.length - 2,
+      docs: 4, // commit·push·old-report·fresh
+      called: 1,
+      unused: 3,
       unused_90d: overview.cleanup.filter((c) => c.reason === 'unused-90d').length,
       ghost_calls: 1,
+      copy_only: 0,
       needs_fix: null,
     });
+  });
+});
+
+describe('같은 이름의 벌 — 작업 복사본·내용이 다른 벌·프로젝트로 좁히기', () => {
+  /** 카탈로그 행 하나. 파일은 만들지 않는다 — 내용은 저장된 해시로 견준다. */
+  const copy = (d: SpyglassDatabase, root: string, name: string, hash: string, opts: { source?: string; description?: string; manual?: boolean } = {}): number => {
+    const { id } = d.instance.query(
+      `INSERT INTO meta_documents (type, name, source, source_root, file_path, description, frontmatter_json, first_seen_at)
+       VALUES ('skill', ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    ).get(name, opts.source ?? 'projectSettings', root, join(root, '.claude/skills', name, 'SKILL.md'), opts.description ?? '',
+      opts.manual ? '{"disable-model-invocation":true}' : null, NOW - 200 * DAY) as { id: number };
+    d.instance.run('INSERT INTO meta_document_versions (meta_document_id, content_hash, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?)', [id, hash, 1, 1]);
+    return id;
+  };
+  const HOME = homedir();
+  const P = join(HOME, 'w', 'p');
+  let d: SpyglassDatabase;
+  const view = (project?: string) => buildDocsOverview(d.instance, { from: NOW - 30 * DAY, to: NOW, project }, NOW);
+  const row = (name: string, project?: string) => view(project).docs.find((r) => r.name === name);
+
+  beforeAll(() => {
+    d = new SpyglassDatabase({ dbPath: join(TMP, 'copies.db'), autoInit: true });
+    // 복사본이 먼저 등록돼 번호가 더 작다 — 그래도 기준은 원본이다.
+    copy(d, join(P, 'work', '.worktrees', 'p', 'a'), 'commit', 'branch', { description: '브랜치의 커밋' });
+    copy(d, P, 'commit', 'v1', { description: '커밋한다' });
+    copy(d, join(P, '.claude', '.tmp', 'x', 'repo'), 'commit', 'v1');
+    copy(d, join(P, '.claude', '.tmp', 'x', 'repo'), 'only-in-copy', 'z');
+    copy(d, join(P, 'qa'), 'e2e', 'q');
+    copy(d, join(HOME, '.dotfiles', 'dot'), 'dot-skill', 'd');
+    copy(d, join(HOME, '.dotfiles', 'dot', 'qa'), 'dot-module', 'm');
+    copy(d, join(HOME, '.claude'), 'mine', 'u', { source: 'userSettings' });
+    // 이름이 같고 내용이 다른 두 프로젝트
+    copy(d, join(HOME, 'w', 'one'), 'report', 'r1', { description: '첫째 보고서' });
+    copy(d, join(HOME, 'w', 'two'), 'report', 'r2', { manual: true });
+  });
+  afterAll(() => d.close());
+
+  it('작업 복사본은 세지 않고 위치에만 남긴다. 복사본에만 있는 이름은 수만 준다', () => {
+    const o = view();
+    expect(o.docs.map((r) => r.name).sort()).toEqual(['commit', 'dot-module', 'dot-skill', 'e2e', 'mine', 'report']);
+    expect(o.summary).toMatchObject({ docs: 6, called: 0, unused: 6, copy_only: 1 });
+    expect(o.cleanup.map((c) => c.name)).not.toContain('only-in-copy');
+    const commit = row('commit')!;
+    expect(commit.real_path).toBe(join(P, '.claude/skills/commit/SKILL.md'));
+    expect(commit.has_description).toBe(true);
+    expect(commit.projects).toEqual(['p']);
+    expect(commit.locations.map((l) => [l.project, l.work_copy])).toEqual([['p', false], ['a', true], ['repo', true]]);
+  });
+
+  it('내용이 다른 벌 수 — 작업 복사본의 내용은 넣지 않는다', () => {
+    expect(row('commit')!.content_variants).toBe(1);
+    expect(row('report')!.content_variants).toBe(2);
+  });
+
+  it('프로젝트로 좁히면 그 프로젝트의 벌이 기준이다 — 번호는 그대로고 다른 위치도 남는다', () => {
+    const all = row('report')!;
+    const two = row('report', 'two')!;
+    expect(all).toMatchObject({ real_path: join(HOME, 'w/one/.claude/skills/report/SKILL.md'), has_description: true, auto_invocable: true });
+    expect(two).toMatchObject({ id: all.id, real_path: join(HOME, 'w/two/.claude/skills/report/SKILL.md'), has_description: false, auto_invocable: false });
+    expect(two.locations.map((l) => l.project)).toEqual(['two', 'one']);
+  });
+
+  it('점 폴더는 다른 뿌리 아래 남은 경로에서만 찾는다', () => {
+    const isCopy = (root: string, ...others: string[]) => makeIsWorkCopy([root, ...others], HOME)({ source: 'projectSettings', source_root: root });
+    const dot = join(HOME, '.dotfiles');
+    expect(isCopy(join(dot, 'p'), join(dot, 'p', 'qa'))).toBe(false);
+    expect(isCopy(join(dot, 'p', 'qa'), join(dot, 'p'))).toBe(false);
+    expect(isCopy(join(dot, 'p'), dot)).toBe(false);
+    expect(isCopy(join(dot, 'p'), HOME, '/')).toBe(false); // 홈과 그 위는 다른 뿌리로 치지 않는다
+    expect(isCopy(`${P}.worktrees/a`, P)).toBe(false); // 옆에 둔 워크트리
+    expect(isCopy(join(P, 'work/.worktrees/p/a'), P)).toBe(true);
+    expect(isCopy(join(P, '.claude/.tmp/x'), P)).toBe(true);
+    expect(makeIsWorkCopy([HOME, P, join(P, '.claude')], HOME)({ source: 'userSettings', source_root: join(P, '.claude') })).toBe(false);
   });
 });
 
@@ -182,8 +252,7 @@ describe('mergeDocsHealth — 규칙 기반 놓침(HR2) 응답에 추가만 한�
     expect(merged.summary.needs_fix).toBe(1);
     expect(merged.docs[0].name).toBe('push');
     expect(merged.docs[0].rule).toEqual({ called_turns: 4, manual_turns: 25, held_turns: 1, hit_rate: 0.14, broad: false });
-    // 이름이 같은 다른 파일(other 의 commit)에도 같은 규칙 결과를 붙인다 — 규칙은 이름으로 걸린다.
-    expect(merged.docs.filter((d) => d.name === 'commit').every((d) => d.rule?.called_turns === 43)).toBe(true);
+    expect(merged.docs.find((d) => d.name === 'commit')!.rule?.called_turns).toBe(43);
     expect(merged.docs.find((d) => d.name === 'old-report')!.rule).toBeNull();
   });
 

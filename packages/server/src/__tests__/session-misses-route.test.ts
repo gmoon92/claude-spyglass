@@ -150,7 +150,15 @@ describe('요약을 찍기 전 — 오늘 세션', () => {
       expect(await idOfCommit()).toBe(ids.commit!);
       db.instance.query(`UPDATE sessions SET project_name = 'elsewhere' WHERE id = 's1'`).run();
       expect(await idOfCommit()).toBe(userId);
+      // 다른 프로젝트에만 있는 이름도 같은 문서라 연다
+      db.instance.query(`UPDATE meta_documents SET source = 'projectSettings', source_root = '/work/other' WHERE id = ?`).run(userId);
+      expect(await idOfCommit()).toBe(ids.commit!);
+      // 작업 복사본에만 있는 이름은 문서 건강에 행이 없다
+      db.instance.query(`DELETE FROM meta_documents WHERE id = ?`).run(userId);
+      db.instance.query(`UPDATE meta_documents SET source_root = ? WHERE id = ?`).run(join(ROOT, '.worktrees', 'a'), ids.commit!);
+      expect(await idOfCommit()).toBeNull();
     } finally {
+      db.instance.query(`UPDATE meta_documents SET source_root = ? WHERE id = ?`).run(ROOT, ids.commit!);
       db.instance.query(`UPDATE sessions SET project_name = 'hub' WHERE id = 's1'`).run();
       db.instance.query(`DELETE FROM meta_documents WHERE id = ?`).run(userId);
     }
