@@ -41,7 +41,7 @@ function respond(url: string): unknown {
         tokenBreakdown: { input: 600_000, output: 200_000, cacheCreation: 1_900_000, cacheRead: 24_400_000 } } };
   }
   if (url.startsWith('/api/stats/cache')) return { hitRate: 0.9, cacheReadTokens: 24_400_000, cacheCreationTokens: 1_900_000 };
-  if (url.startsWith('/api/requests?')) return missed;
+  if (url.startsWith('/api/requests?')) return missed.slice(0, Number(new URL(url, 'http://x').searchParams.get('limit')));
   if (url.startsWith('/api/requests/top')) {
     return [
       { id: 'r1', session_id: 'sess-aaaa1111', turn_id: 'sess-aaaa1111-T3', tokens_total: 20_600, tool_name: 'Write', type: 'tool_call' },
@@ -181,5 +181,15 @@ describe('홈 — 시안 배치(4b-3)', () => {
     await settle();
     expect(count('/api/requests?')).toBe(1);
     expect([bars()[9], bars()[24]]).toEqual(['100%', '100%']);
+  });
+
+  it('그동안의 요청이 200건을 넘어도 30분 막대의 가운데가 비지 않는다', async () => {
+    const t = Date.now();
+    useSSEStore.setState({ ...initialSSEState });
+    missed = Array.from({ length: 600 }, (_, i) => ({ id: `m${i}`, session_id: 's', type: 'prompt', timestamp: t - i * 2_980 - 1_000 }));
+    await mount();
+    await act(async () => { useSSEStore.getState().markResync(); });
+    await settle();
+    expect([...container.querySelectorAll<HTMLElement>('.home-spark-bar')].filter((b) => b.style.height === '0%')).toHaveLength(0);
   });
 });

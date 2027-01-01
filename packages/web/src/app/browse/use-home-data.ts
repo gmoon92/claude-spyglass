@@ -31,6 +31,8 @@ import { buildModelUsageParams, dayKey, rangeKey, rangeToMetricParams, rangeToPa
 export const TOP_REQUESTS_LIMIT = 3;
 /** 막대가 보이는 기간. */
 const RECENT_MS = 30 * 60_000;
+/** 그 기간의 요청을 다 받는 수(서버 상한) — 모자라면 막대 가운데가 비어 일이 없던 것처럼 보인다. */
+const MISSED_LIMIT = 5000;
 const TIMEOUT_MS = 8000;
 
 /** 「요청」 칸 — 최근 30분 요약. */
@@ -206,7 +208,7 @@ export function useHomeData({ activeRange, resyncs, liveKey }: UseHomeDataOption
   useScreenEffect(() => {
     if (resyncs === 0) return undefined;
     const ctrl = new AbortController();
-    void fetchRequestsResult({ range: { from: Date.now() - RECENT_MS } }, ctrl.signal).then(({ rows, failed }) => {
+    void fetchRequestsResult({ limit: MISSED_LIMIT, range: { from: Date.now() - RECENT_MS } }, ctrl.signal).then(({ rows, failed }) => {
       if (!failed && !ctrl.signal.aborted) setMissed(rows.map((r) => ({ id: String(r.id), timestamp: Number(r.timestamp) })));
     });
     return () => ctrl.abort();
