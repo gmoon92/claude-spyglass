@@ -178,7 +178,7 @@ describe('trayMenuRows — ①⑥⑦ (1단계 줄, 수정 시안 문구)', () =>
   });
 
   it('수집 공백은 홈, 디스크는 설정, 첫 실행은 "시작하기" + "첫 기록 대기"', () => {
-    expect(rows(judgeTray(input({ status: status({ gap: { from: 1, to: 2 } }) })))[0]).toMatchObject({ label: '수집 공백', action: { type: 'open', path: '/' } });
+    expect(rows(judgeTray(input({ status: status({ gap: { from: 1, to: 2 } }) })))[0]).toMatchObject({ label: '수집 공백', action: { type: 'open', path: '/settings#hooks' } });
     expect(rows(judgeTray(input({ status: status({ disk: 'warn' }) })))[0]).toMatchObject({ label: '저장 공간 부족', action: { type: 'open', path: '/settings#config' } });
     expect(rows(judgeTray(input({ status: status({ lastEventAt: null, hooksReason: 'idle' }) })))[0]).toMatchObject({ label: '시작하기', detail: '첫 기록 대기', action: { type: 'open', path: '/' } });
   });

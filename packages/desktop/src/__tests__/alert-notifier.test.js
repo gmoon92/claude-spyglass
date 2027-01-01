@@ -27,7 +27,7 @@ describe('alertMessage', () => {
   });
   it('수집 끊김은 훅 설정으로, 많이 쓴 날은 홈으로. 모르는 종류는 띄우지 않는다', () => {
     expect(message({ id: 1, at: NOW, kind: 'silence', count: 1, session: null }).path).toBe('/settings#hooks');
-    expect(message({ id: 1, at: NOW, kind: 'usage', count: 1, session: null }).path).toBe('/');
+    expect(message({ id: 1, at: NOW, kind: 'usage', count: 1, session: null }).path).toBe('/usage');
     expect(message({ id: 1, at: NOW, kind: 'later', count: 1, session: null })).toBeNull();
   });
 });

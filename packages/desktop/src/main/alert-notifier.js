@@ -36,7 +36,7 @@ export function alertMessage(a, { now, locale, masked }) {
         : { title: names[0], body: [`${a.pct}%`, full ?? reset].join(' · '), path: LIMITS_PATH };
     }
     case 'silence': return { title: t.silence, body: t.silenceBody, path: '/settings#hooks' };
-    case 'usage': return { title: t.usage, body: t.usageBody, path: '/' };
+    case 'usage': return { title: t.usage, body: t.usageBody, path: '/usage' };
     default: return null;
   }
 }

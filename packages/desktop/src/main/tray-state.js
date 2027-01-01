@@ -196,7 +196,7 @@ export function trayMenuRows(j, ctx) {
     case 'quota-rejected':
       status.push(row(j.quota.window === 'five' ? t.quotaRejectedFive : t.quotaRejectedWeek, { detail: reset(j.quota.resetsAt), action: open(LIMITS_PATH) }));
       break;
-    case 'gap': status.push(row(t.gap, { action: open('/') })); break;
+    case 'gap': status.push(row(t.gap, { action: open('/settings#hooks') })); break;
     // 디스크는 설정의 "서버와 저장 공간" 줄(웹 sheet-logic 의 config 줄, id=config)에 있다 — 그 구역으로.
     case 'disk': status.push(row(t.disk, { action: open('/settings#config') })); break;
     default: status.push(row(t.normal, { detail: t.lastRecord(ago(t, ctx.now, j.lastEventAt ?? ctx.now)), action: open('/') }));
