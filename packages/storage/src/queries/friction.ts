@@ -283,16 +283,18 @@ function friction(s: FrictionCounts): number {
 function successEndsIn(db: Database, span: FailureSpan): number[] {
   const fromTs = span.first_at - SUCCESS_LOOKBACK_MS;
   type Call = Pick<Request, 'id' | 'timestamp' | 'duration_ms'>;
-  // 하위 에이전트 기록에서 옮긴 행(subagent-transcript)은 어느 에이전트인지 남지 않아 부모의 성공으로 잘못 센다.
+  // 하위 에이전트 기록에서 옮긴 행(subagent-transcript)은 끝난 훅이 늦게라도 와야 어느 에이전트인지 안다. 모르는 것을 세면 부모의 성공이 된다.
   const hot = db.query<Call, [string, number, number, string, string | null]>(
     `SELECT id, timestamp, duration_ms FROM requests
       WHERE session_id = ? AND type = 'tool_call' AND timestamp >= ? AND timestamp < ?
         AND tool_name = ? AND agent_id IS ?
-        AND (event_type IS NULL OR event_type = 'tool') AND source IS NOT 'subagent-transcript'`,
+        AND (event_type IS NULL OR event_type = 'tool')
+        AND NOT (source IS 'subagent-transcript' AND agent_id IS NULL)`,
   ).all(span.session_id, fromTs, span.last_at, span.tool_name, span.agent_id);
   const archived = loadArchivedRequestRows(db, { fromTs, toTs: span.last_at, sessionId: span.session_id }).filter((r) =>
     r.type === 'tool_call' && r.tool_name === span.tool_name && (r.agent_id ?? null) === span.agent_id
-    && (r.event_type == null || r.event_type === 'tool') && r.source !== 'subagent-transcript');
+    && (r.event_type == null || r.event_type === 'tool')
+    && !(r.source === 'subagent-transcript' && r.agent_id == null));
   // 저장된 시각은 시작이다. 시작 훅을 놓쳐 끝날 때 만든 행(tool-)만 끝이다.
   return [...hot, ...archived].map((r) => (r.id.startsWith('tool-') ? r.timestamp : r.timestamp + (r.duration_ms ?? 0)));
 }
