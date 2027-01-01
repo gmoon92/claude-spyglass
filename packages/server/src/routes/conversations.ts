@@ -18,6 +18,7 @@
  */
 
 import { getConversationRows, getSessionWindowActivity } from '@spyglass/storage';
+import { hideAndCut } from '@spyglass/types';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 /** 한 번에 fetch 하는 행 상한 — 일주일치 전문 payload 디코딩 비용 안전장치 */
@@ -175,5 +176,5 @@ function summarizeSession(db: Parameters<RouteHandler>[1], s: ConversationSessio
 
 function firstLine(text: string, max: number): string {
   const line = text.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
-  return line.length > max ? `${line.slice(0, max)}…` : line;
+  return hideAndCut(line, max, '…');
 }

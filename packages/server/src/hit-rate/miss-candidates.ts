@@ -25,6 +25,7 @@
  * @module server/hit-rate/miss-candidates
  */
 
+import { hideSecrets } from '@spyglass/types';
 import { posix } from 'node:path';
 import type { PromptInstruction, PromptOrigin } from '../hook/prompt-origin';
 import { buildMatchIndex, excerptAround, overlapSpans, scorePrompt, tokenize, type DocScore, type MatchIndex, type Token } from './match';
@@ -325,7 +326,7 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
         score: Math.round(s.score * 1000) / 1000,
         name_hit: s.name_hit,
         overlap: spans,
-        excerpt: excerptAround(g.text, spans[0]),
+        excerpt: excerptAround(hideSecrets(g.text), spans[0]),
       });
     }
   }

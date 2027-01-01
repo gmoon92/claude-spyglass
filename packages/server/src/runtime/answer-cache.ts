@@ -34,6 +34,9 @@ function warmedAggregates(now: number): string[] {
   ];
 }
 
+/** 「오늘」의 하루 그림(web use-day.ts). 늘 새로 읽는 조회라 답은 쓰지 않고, 디스크에서 처음 읽는 일만 미리 한다. */
+const DAY_PICTURE = '/api/picture/day?range=day';
+
 /** 들고 있는 답. changes 는 물은 때의 쓰기 수(changeCount) — 그대로면 그 뒤로 기록이 늘지 않았다. 파일에서 읽은 답은 걸린 시간을 모른다. */
 interface Held extends LastAnswer { changes: number; doneAt: number; tookMs: number | null }
 
@@ -46,7 +49,7 @@ function lastResponse(a: Pick<Held, 'asked' | 'body' | 'tookMs'>, retryAfterMs: 
 }
 
 export interface CachedReadRunner extends ReadRunner {
-  /** 홈이 처음 부르는 집계와 되풀이한 부탁을 하나씩 미리 세어 둔다. 그동안 온 화면의 요청은 많아야 하나를 기다린다. */
+  /** 홈이 처음 부르는 집계와 되풀이한 부탁, 맨 뒤에 하루 그림을 하나씩 미리 세어 둔다. 그동안 온 화면의 요청은 많아야 하나를 기다린다. */
   warm(): Promise<void>;
   /** 마지막 답을 모두 버린다(파일도) — 기록을 정리한 뒤, 지운 글이 답에 남지 않게. */
   forget(): void;
@@ -129,6 +132,8 @@ export function withLastAnswers(reader: ReadRunner, opts: {
         const asked = ask(url, now);
         await (running.find((r) => isSame(r.asked, asked)) ?? start(url, asked, opts.changeCount())).done;
       }
+      // 대화의 글이 든 답이라 들고 있지도 파일에 남기지도 않는다.
+      await reader.read(new URL(DAY_PICTURE, 'http://127.0.0.1'));
     },
     forget(): void {
       last = [];

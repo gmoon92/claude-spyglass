@@ -9,7 +9,7 @@
  *     movesTurnTable 을 받았으면 turnTable 을 함께 보낸다
  *   받음 { id, dbPath, statusAt } → 보냄 { id, facts }
  *   받음 { id, dbPath, alertsAt } → 보냄 { id, alerts }
- *   던지면 보냄 { id, error }
+ *   던지면 보냄 { id, error }. 「또」(/api/again)만은 DB 파일이 잠깐 안 열린 것이면 202 computing 을 보낸다
  *   받음 { type: 'turn-table', dbPath, turnTable } → 답하지 않는다. 다른 Worker 가 준 판 번호 표를 이어받는다
  *   받음 { type: 'close' } → DB 를 닫고 끝난다
  *
@@ -20,6 +20,8 @@ import { putTurnTable, takeTurnTable, type TurnTable } from '../domain/turn-vers
 import { runReadRoute } from '../routes/read-routes';
 import { readStatusDbFacts } from '../status/db-facts';
 import { readAlertFacts } from '../alerts/facts';
+import { isFileDenied } from '@spyglass/storage';
+import { jsonResponse } from '../routes/_shared';
 
 declare const self: Worker;
 
@@ -38,6 +40,17 @@ function open({ dbPath, cacheKb }: Opening): Database {
   return db;
 }
 
+/** 「또」는 켠 뒤 채우는 동안의 답이 있다. macOS 가 DB 파일을 잠깐 못 열게 하는 것도 그 답으로 준다 — 「못 읽음」이면 사람이 고칠 것이 있는 줄 안다. */
+const AGAIN_RETRY_MS = 1_500;
+async function readOrFilling(url: string, run: () => Promise<Response>): Promise<Response> {
+  try {
+    return await run();
+  } catch (err) {
+    if (!isFileDenied(err) || !/^\/api\/again(\/|$)/.test(new URL(url).pathname)) throw err;
+    return jsonResponse({ success: true, status: 'computing', retry_after_ms: AGAIN_RETRY_MS }, 202);
+  }
+}
+
 type ReadMessage = { id: number } & Opening & ({ get: string } | { statusAt: number } | { alertsAt: number });
 
 self.onmessage = async (event: MessageEvent<ReadMessage | { type: 'close' } | ({ type: 'turn-table'; turnTable: TurnTable } & Opening)>) => {
@@ -51,19 +64,18 @@ self.onmessage = async (event: MessageEvent<ReadMessage | { type: 'close' } | ({
     process.exit(0); // Worker 안의 process.exit 는 이 Worker 만 끝낸다
   }
   try {
-    const conn = open(m);
     if ('statusAt' in m) {
-      self.postMessage({ id: m.id, facts: readStatusDbFacts(conn, m.statusAt) });
+      self.postMessage({ id: m.id, facts: readStatusDbFacts(open(m), m.statusAt) });
       return;
     }
     if ('alertsAt' in m) {
-      self.postMessage({ id: m.id, alerts: readAlertFacts(conn, m.alertsAt) });
+      self.postMessage({ id: m.id, alerts: readAlertFacts(open(m), m.alertsAt) });
       return;
     }
     const start = performance.now();
-    const res = await runReadRoute(new Request(m.get), conn);
+    const res = await readOrFilling(m.get, () => runReadRoute(new Request(m.get), open(m)));
     const body = await res.arrayBuffer();
-    self.postMessage({ id: m.id, status: res.status, body, ms: Math.round(performance.now() - start), turnTable: m.movesTurnTable ? takeTurnTable(conn) : undefined }, [body]);
+    self.postMessage({ id: m.id, status: res.status, body, ms: Math.round(performance.now() - start), turnTable: m.movesTurnTable ? takeTurnTable(open(m)) : undefined }, [body]);
   } catch (err) {
     self.postMessage({ id: m.id, error: err instanceof Error ? err.message : String(err) });
   }

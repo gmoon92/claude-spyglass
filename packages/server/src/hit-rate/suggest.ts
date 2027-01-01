@@ -12,6 +12,8 @@
  * @module server/hit-rate/suggest
  */
 
+import { HIDDEN } from '@spyglass/types';
+
 /** 넣을 말이 되려면 나와야 하는 "맞음" 프롬프트 수. */
 export const ADD_MIN = 3;
 /** 반례가 되려면 나와야 하는 "아님" 프롬프트 수. */
@@ -39,7 +41,7 @@ const WORD = /[가-힣]+|[A-Za-z][A-Za-z0-9_-]*/g;
 /** 원문 → 서로 다른 말들(표면형, 영어는 소문자). */
 export function wordsOf(text: string): string[] {
   const out = new Set<string>();
-  for (const m of text.matchAll(WORD)) {
+  for (const m of text.replaceAll(HIDDEN, ' ').matchAll(WORD)) {
     let w = m[0];
     if (/^[A-Za-z]/.test(w)) w = w.toLowerCase();
     else {
@@ -75,6 +77,12 @@ function frequent(texts: readonly string[], min: number): string[] {
   return [...count].filter(([, c]) => c >= min).sort((a, b) => b[1] - a[1]).map(([w]) => w);
 }
 
+/** 부탁 min 개 이상에 나오는데 설명에는 없는 말(대소문자 무시, 부분 문자열). */
+export function wordsToAdd(asks: readonly string[], description: string | null, min: number): string[] {
+  const desc = (description ?? '').toLowerCase();
+  return frequent(asks, min).filter((w) => !desc.includes(w.toLowerCase())).slice(0, WORDS_MAX);
+}
+
 /**
  * @param judged 판정 최근순.
  * @param description 지금 설명 — 이미 들어 있는 말(대소문자 무시, 부분 문자열)은 넣을 말에서 뺀다.
@@ -82,8 +90,7 @@ function frequent(texts: readonly string[], min: number): string[] {
 export function buildSuggest(judged: readonly JudgedText[], description: string | null): Suggest {
   const yes = judged.filter((j) => j.verdict === 'yes' && j.text).map((j) => j.text!);
   const no = judged.filter((j) => j.verdict === 'no' && j.text).map((j) => j.text!);
-  const desc = (description ?? '').toLowerCase();
-  const add = frequent(yes, ADD_MIN).filter((w) => !desc.includes(w.toLowerCase())).slice(0, WORDS_MAX);
+  const add = wordsToAdd(yes, description, ADD_MIN);
   const addSet = new Set(add);
   const counter = frequent(no, COUNTER_MIN).filter((w) => !addSet.has(w)).slice(0, WORDS_MAX);
   return {

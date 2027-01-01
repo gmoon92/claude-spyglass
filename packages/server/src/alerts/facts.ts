@@ -9,12 +9,10 @@
 import type { Database } from 'bun:sqlite';
 import { detectCurrentContext } from '@spyglass/metrics';
 import {
-  getFrictionSummary, getLimitStates, getRequestAfterSilence, getTypicalDay, isWorkerSession, listLiveSessions, LIVE_STALE_THRESHOLD_MS,
+  getFrictionSummary, getLimitStates, getRequestAfterSilence, getTypicalDay, isWorkerSession, listAsks, listLiveSessions, LIVE_STALE_THRESHOLD_MS, STUCK_STREAK,
   type LimitState, type TypicalDay,
 } from '@spyglass/storage';
 
-/** 같은 도구가 이만큼 이어서 실패하면 알린다. */
-const FAILURE_STREAK = 4;
 /** 연속 실패를 찾는 기간과, 마지막 실패가 이보다 오래됐으면 이미 지나간 일로 보는 시간. */
 const FAILURE_WINDOW_MS = 30 * 60_000;
 const FAILURE_FRESH_MS = 10 * 60_000;
@@ -23,6 +21,8 @@ export interface AlertFacts {
   /** 컨텍스트가 85% 이상인 세션(판정은 metrics detectCurrentContext). */
   contexts: Array<{ session_id: string; pct: number }>;
   failures: Array<{ session_id: string; tool: string; streak: number }>;
+  /** 답을 기다리는 물음. 글은 싣지 않는다. */
+  asks: Array<{ session_id: string; asked_at: number }>;
   limits: LimitState[];
   /** 훅이 30분 조용한 뒤 온 첫 Claude 요청. 프록시를 쓰지 않으면 늘 null. */
   silence: { last_event_at: number; request_at: number } | null;
@@ -44,9 +44,10 @@ export function readAlertFacts(db: Database, now: number): AlertFacts {
       const c = detectCurrentContext(db, id);
       return c.stage === 'critical' ? [{ session_id: id, pct: Math.round(c.latest_pct * 100) }] : [];
     }), []),
-    failures: read(() => getFrictionSummary(db, { fromTs: now - FAILURE_WINDOW_MS, toTs: now, repeatMin: FAILURE_STREAK }).repeated_failures
+    failures: read(() => getFrictionSummary(db, { fromTs: now - FAILURE_WINDOW_MS, toTs: now, repeatMin: STUCK_STREAK }).repeated_failures
       .filter((r) => watched.includes(r.session_id) && now - r.last_at <= FAILURE_FRESH_MS)
       .map((r) => ({ session_id: r.session_id, tool: r.tool_name, streak: r.streak })), []),
+    asks: read(() => listAsks(db, now).map((a) => ({ session_id: a.sessionId, asked_at: a.at })), []),
     limits: read(() => getLimitStates(db, now), []),
     silence: read(() => getRequestAfterSilence(db, LIVE_STALE_THRESHOLD_MS, now), null),
     usage: read(() => getTypicalDay(db, now), null),

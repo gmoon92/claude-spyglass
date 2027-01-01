@@ -320,8 +320,10 @@ describe('대화 기록 늘어난 부분만 읽기 — 옛 구현과 같은 결�
       db.instance.run(`CREATE TRIGGER slow_save AFTER INSERT ON requests WHEN NEW.type = 'response'
         BEGIN SELECT COUNT(*) FROM nums a, nums b WHERE a.n + b.n > 0; END`);
       const savedPerStep: number[] = [];
+      let watching = true; // 남의 타이머도 여기로 온다. 이 시험이 끝난 뒤에 도는 것은 닫힌 DB 를 세지 않는다
       const realSetTimeout = globalThis.setTimeout;
       const timer = spyOn(globalThis, 'setTimeout').mockImplementation(((step: () => void, ms: number) => realSetTimeout(() => {
+        if (!watching) { step(); return; }
         const before = responses(db).length;
         step();
         savedPerStep.push(responses(db).length - before);
@@ -331,6 +333,7 @@ describe('대화 기록 늘어난 부분만 읽기 — 옛 구현과 같은 결�
         hookArrives();
         await backlogSaved();
       } finally {
+        watching = false;
         timer.mockRestore();
       }
       expect(savedPerStep.length).toBeGreaterThan(5);

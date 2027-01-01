@@ -28,7 +28,7 @@
 
 import type { Database } from 'bun:sqlite';
 import { applyCorsHeaders } from '@spyglass/types';
-import type { UsageLimits } from '@spyglass/storage';
+import { markHookToolsAsked, type UsageLimits } from '@spyglass/storage';
 import { jsonResponse, compressResponse } from './routes/_shared';
 import { sessionMissesRouter } from './routes/session-misses';
 import { runReadRoute } from './routes/read-routes';
@@ -38,6 +38,7 @@ import { getReadRunner } from './runtime/read-runner';
 import { hubMeasureRouter } from './routes/hub-measure';
 import { projectAliasesRouter } from './routes/project-aliases';
 import { nowAwayRouter } from './routes/now-away';
+import { againDoorRouter } from './routes/again-door';
 import { docsHealthVerdictsRouter } from './routes/docs-health-verdicts';
 import { docsHealthRouter } from './routes/docs-health';
 import { docsHealthCasesRouter } from './routes/docs-health-cases';
@@ -48,6 +49,9 @@ import { settingsRouter } from './routes/settings';
 import { statusRouter } from './routes/status';
 import { alertsRouter } from './routes/alerts';
 import { updatePromptRouter } from './routes/update-prompt';
+import { codeCommitRouter } from './routes/code-history';
+import { talkFileSavedRouter } from './routes/talk-files';
+import { thisComputerRouter } from './routes/this-computer';
 
 // =============================================================================
 // 라우터 fan-out
@@ -116,6 +120,10 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   const awayResponse = await nowAwayRouter(req, db);
   if (awayResponse) return awayResponse;
 
+  // /api/again 의 쓰는 쪽과 문서 파일을 읽는 것(GET /api/again 과 /one 은 routes/read-routes.ts).
+  const doorResponse = await againDoorRouter(req, db);
+  if (doorResponse) return doorResponse;
+
   // /api/graph/* — 비동기 라우터 (LadybugClient.query 가 async). 기존 SQLite 라우트와
   //   완전히 분리된 prefix 라 우선순위는 상대적이지 않다.
   const graphResponse = await graphRouter(req, db);
@@ -143,8 +151,16 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
     if (res) return res;
   }
 
+  if (method === 'GET' && path === '/api/hook-tools') markHookToolsAsked(db); // 이때부터 모은다
+
   // 나머지 GET 은 DB 만 읽는다 — 서버에서는 Worker 가 읽는다(runtime/read-runner.ts).
   const reader = getReadRunner();
+  const computer = await thisComputerRouter(req, db, async (at) => (reader ? reader.get(at) : runReadRoute(new Request(at), db)));
+  if (computer) return computer;
+  const commit = await codeCommitRouter(req, db);
+  if (commit) return commit;
+  const saved = await talkFileSavedRouter(req, db);
+  if (saved) return saved;
   const res = reader && method === 'GET' ? await reader.get(url, req.signal) : await runReadRoute(req, db);
   return path === '/api/usage/limits' && res.ok ? withUsageSnapshot(res) : res;
 }

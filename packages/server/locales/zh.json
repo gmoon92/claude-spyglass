@@ -8,16 +8,16 @@
         "unavailable": "无法检查 orphan 行 (数据库缺失或错误)"
       },
       "zero-response-turns": {
-        "ok": "0 个 response 的 turn: 0",
-        "warn": "0 个 response 的 turn: {count}",
+        "ok": "0个 response 的 turn: 0",
+        "warn": "0个 response 的 turn: {count}",
         "hint": "tool-only turn(正常) 或 Stop/proxy fallback 全部缺失(异常)。需单独检查",
-        "unavailable": "无法检查 0 个 response 的 turn"
+        "unavailable": "无法检查 0个 response 的 turn"
       },
       "long-proxy-responses": {
-        "ok": "超过 120 秒的 proxy 响应: 0",
-        "warn": "超过 120 秒的 proxy 响应: {count}",
+        "ok": "超过 120秒的 proxy 响应: 0",
+        "warn": "超过 120秒的 proxy 响应: {count}",
         "hint": "v23(P1-E) 精确匹配路径不受影响。仅 fallback 时间交叉链接路径存在残余风险 — 仅供参考",
-        "unavailable": "无法检查超过 120 秒的 proxy 响应"
+        "unavailable": "无法检查超过 120秒的 proxy 响应"
       },
       "duplicate-responses": {
         "ok": "重复 response: 0",
@@ -32,17 +32,17 @@
         "unavailable": "无法检查 mismatched turn_id"
       },
       "unlinked-tool-calls": {
-        "ok": "tool_call api_request_id 匹配率 100% ({total} 行)",
-        "ok-sample": "tool_call {total} 行 (样本不足，跳过匹配率评估)",
+        "ok": "tool_call api_request_id 匹配率 100% ({total}行)",
+        "ok-sample": "tool_call {total}行 (样本不足，跳过匹配率评估)",
         "ok-partial": "tool_call api_request_id 未匹配 {unlinked}/{total} ({pct}%)",
         "warn": "tool_call api_request_id 未匹配 {unlinked}/{total} ({pct}%)",
         "hint": "怀疑 proxy SSE 的 tool_use 捕获遗漏或 hook 到达顺序反转 (ADR-001 P1-E)",
         "unavailable": "无法检查 tool_call api_request_id 匹配",
-        "no-recent": "最近 1 小时内无 tool_call (检查跳过)"
+        "no-recent": "最近 1小时内无 tool_call (检查跳过)"
       },
       "orphan-proxy-tool-uses": {
         "ok": "proxy_tool_uses orphan: 0",
-        "ok-with-count": "proxy_tool_uses orphan {count} 行 (通常是用户取消的 tool_use)",
+        "ok-with-count": "proxy_tool_uses orphan {count}行 (通常是用户取消的 tool_use)",
         "unavailable": "无法检查 proxy_tool_uses orphan"
       }
     },
@@ -98,7 +98,7 @@
         "migration-lag-hint": "请重启 spyglass 服务器。如仍存在，请查看服务器日志"
       },
       "hooks": {
-        "receiving": "正在收集事件 · 最后事件 {minutes} 分钟前",
+        "receiving": "正在收集事件 · 最后事件 {minutes}分钟前",
         "idle": "等待事件 — 最近未使用 Claude Code",
         "profile-incomplete": "部分钩子缺失: {events}",
         "profile-incomplete-hint": "请在 设置 > 钩子 中点击 [修复]",
@@ -120,7 +120,7 @@
         "idle": "等待 API 用量 — 最近无请求",
         "not-installed": "未设置代理 — 令牌数显示为估算值",
         "not-installed-hint": "请在 设置 > 代理 中安装",
-        "bypassed": "最近 24 小时内有 {count} 个会话未经过代理",
+        "bypassed": "最近 24小时内有 {count}个会话未经过代理",
         "bypassed-hint": "请在新终端中重启 Claude Code (IDE 或脚本运行可能不经过代理)",
         "corrupted": "Shell 配置文件中的 spyglass 代理块已损坏",
         "corrupted-hint": "请在 设置 > 代理 中重新安装"
@@ -138,7 +138,7 @@
         "absent": "无配置文件 — 使用默认值",
         "parse-error": "配置文件错误 — 正在使用默认值 ({path}: {error})",
         "parse-error-hint": "请修正 application.yml 格式后重启服务器",
-        "ignored-keys": "设置文件中写了但未被使用的键 {count} 个：{keys}",
+        "ignored-keys": "设置文件中写了但未被使用的键 {count}个：{keys}",
         "ignored-keys-hint": "这些键在当前版本中已移除或名称有误。请从 application.yml 中删除。正确的名称可用 spyglass config 查看"
       },
       "graph": {
@@ -151,7 +151,7 @@
         "no-data": "无订阅额度信息 — 使用 API 密钥或尚未观测到",
         "warning": "接近订阅额度",
         "warning-hint": "请在 spyglass 界面顶部栏查看额度恢复时间",
-        "throttled": "最近 1 小时请求被拒 {count} 次 (HTTP 429)",
+        "throttled": "最近 1小时请求被拒 {count}次 (HTTP 429)",
         "throttled-hint": "Claude Code 会自动重试。如持续出现，请稍作休息",
         "rejected": "已达订阅额度 — 恢复前请求将被拒绝",
         "rejected-hint": "请等待额度恢复(见 spyglass 界面顶部栏)"
@@ -163,9 +163,9 @@
     "db-permission-fail": "DB 权限修复失败: {path}",
     "hook-permission-ok": "钩子脚本权限已修复: chmod +x {path}",
     "hook-permission-fail": "钩子脚本权限修复失败",
-    "dup-removed": "已删除重复 response {count} 行 (ADR-001 P1-A)",
-    "mismatch-fixed": "已修复 mismatched turn_id {count} 行 (ADR-001 P1-A)",
-    "orphan-mapped": "已 retrospective 映射 orphan turn_id {count} 行 (ADR-001 P1-B)",
+    "dup-removed": "已删除重复 response {count}行 (ADR-001 P1-A)",
+    "mismatch-fixed": "已修复 mismatched turn_id {count}行 (ADR-001 P1-A)",
+    "orphan-mapped": "已 retrospective 映射 orphan turn_id {count}行 (ADR-001 P1-B)",
     "data-fix-fail": "数据一致性修复失败: {error}"
   },
   "cli": {
@@ -198,7 +198,7 @@
       "summary-dry-run-tail": "actual changes were NOT written. Re-run without --dry-run to apply."
     },
     "stop": {
-      "active-sessions": "有 {count} 个 Claude 会话正在使用代理。停止服务器会导致这些会话的请求失败。",
+      "active-sessions": "有 {count}个 Claude 会话正在使用代理。停止服务器会导致这些会话的请求失败。",
       "confirm": "仍然停止吗? [y/N]",
       "cancelled": "未停止。",
       "use-force": "如需仍然停止，请运行 spyglass stop --force。"

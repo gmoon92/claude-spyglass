@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createProxyRequest, createRequest, createSession, getProjectToolStats, getProxyHourlyStats, getSessionDailyStats, SpyglassDatabase } from '@spyglass/storage';
+import { apiRouter } from '../../api';
 import { startUsageSync, usageStep } from '../usage-sync';
 
 const T0 = Date.UTC(2026, 5, 10, 12);
@@ -167,14 +168,28 @@ describe('한 걸음', () => {
     expect(count('SELECT COUNT(*) AS n FROM api_calls')).toBe(2);
   });
 
+  it('훅과 도구는 그 주소를 처음 부른 때부터 모은다', async () => {
+    const filling = async () => (await (await apiRouter(new Request('http://localhost/api/hook-tools'), db())).json() as { data: { filling: boolean } }).data.filling;
+    const fill = () => { for (let i = 0; i < 1_000 && usageStep(db(), () => {}) !== 400; i++); };
+    const filled = () => count("SELECT COUNT(*) AS n FROM metadata WHERE key = 'hook_runs_filled'");
+    fill();
+    expect(filled()).toBe(0);
+    expect(await filling()).toBe(true);
+    fill();
+    expect(filled()).toBe(1);
+    expect(await filling()).toBe(false);
+  });
+
   it('할 일이 없으면 쓰지 않고, 실패하면 알린 뒤 길게 쉰다', () => {
     add('a');
     const seen: Array<[string, boolean]> = [];
     const step = () => usageStep(db(), (what, err) => { seen.push([what, err === null]); });
-    step();
+    // 지난 기록을 다 채울 때까지 — 하루 합계는 한 걸음에 하루다.
+    const days = Math.ceil((Date.now() - T0) / 86_400_000);
+    for (let i = 0; step() !== 400; i++) expect(i).toBeLessThanOrEqual(days);
     const writes = () => count('SELECT total_changes() AS n');
     const before = writes();
-    expect(step()).toBe(400);
+    for (let i = 0; i < 20; i++) expect(step()).toBe(400);
     expect(writes()).toBe(before);
 
     add('b');
@@ -182,7 +197,7 @@ describe('한 걸음', () => {
     seen.length = 0;
     expect(step()).toBe(5000);
     // 한 종류가 실패해도 나머지는 센다.
-    expect(seen).toEqual([['recount of usage', false], ['recount of tools', true], ['recount of find', true], ['api_calls backfill', true], ['find_texts backfill', true]]);
+    expect(seen).toEqual([['recount of usage', false], ['recount of tools', true], ['recount of find', true], ['api_calls backfill', true], ['find_texts backfill', true], ['day_totals backfill', true], ['count of walls', true], ['count of said', true], ['tools in talks', true], ['hook runs', true], ['collect of code edits', true]]);
     db().run('DROP TRIGGER stop_calls');
     step();
     expect(count('SELECT COUNT(*) AS n FROM api_calls')).toBe(2);

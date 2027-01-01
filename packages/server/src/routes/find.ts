@@ -1,8 +1,9 @@
 /**
  * /api/find, /api/files/history 라우트 — 내가 친 말, Claude 의 답, 내가 정한 것, 고친 파일을 글로 찾는다.
  *
- *   - GET /api/find?q=&kind=mine|answer|decision|file&scope=all&before=&limit=50  → { success, data: FindResponse } (@spyglass/types find.ts)
+ *   - GET /api/find?q=&project=&kind=mine|answer|decision|file&scope=all&before=&limit=50  → { success, data: FindResponse } (@spyglass/types find.ts)
  *       q      : 찾을 낱말. 여럿이면 모두 든 글만. 영문은 크고 작음을 가리지 않는다. % 와 _ 도 글자다. 비면 빈 목록
+ *       project: 그 프로젝트의 대화에서만. 없으면 모두에서 찾고, 이름이 맞는 프로젝트도 하나 준다
  *       kind   : 없으면 네 종류를 섞어 준다
  *       scope  : all 이면 워커의 답, 턴 중간의 답, 임시 폴더의 파일까지
  *       before : 앞 쪽의 next, 또는 시각(ms)
@@ -12,10 +13,10 @@
  *
  *   - GET /api/files/history?path=<경로>  → { success, data: FileHistoryResponse } — 편집 도구로 고친 때와 그때 한 부탁. path 가 없으면 400
  *
- * 의존성: @spyglass/storage findTexts·getFoundOne·getFileHistory, routes/sessions.ts firstHumanPrompt(대화 이름), domain/session-title.ts(부탁의 글)
+ * 의존성: @spyglass/storage findTexts·findTalkProject·getFoundOne·getFileHistory, routes/sessions.ts firstHumanPrompt(대화 이름), domain/session-title.ts(부탁의 글)
  */
 import type { Database } from 'bun:sqlite';
-import { findTexts, getFileHistory, getFoundOne, parseBefore, projectAliasNumbers } from '@spyglass/storage';
+import { findTalkProject, findTexts, getFileHistory, getFoundOne, parseBefore, projectAliasNumbers } from '@spyglass/storage';
 import { FIND_KINDS, type FindKind } from '@spyglass/types';
 import { titleText } from '../domain/session-title';
 import { jsonResponse, parseListLimit, type RouteHandler } from './_shared';
@@ -40,14 +41,17 @@ export const findRouter: RouteHandler = (_req, db, url, path, method) => {
   if (scope !== undefined && scope !== 'all') return bad('scope must be all');
   if (before !== undefined && !parseBefore(before)) return bad('before must be a ms epoch integer or the next of the previous page');
 
-  const found = findTexts(db, { q: param('q') ?? '', kind, all: scope === 'all', before, limit: limit.limit });
+  const q = param('q') ?? '';
+  const inside = param('project');
+  const found = findTexts(db, { q, kind, project: inside, all: scope === 'all', before, limit: limit.limit });
+  const project = inside === undefined && before === undefined ? findTalkProject(db, Date.now(), q) : null;
   const numbers = projectAliasNumbers(db);
   const rows = named(db, found.rows).map((r) => ({ ...r, projectAliasNo: (r.project !== null && numbers.get(r.project)) || null }));
-  return jsonResponse({ success: true, data: { ...found, rows } });
+  return jsonResponse({ success: true, data: { ...found, project, rows } });
 };
 
 /** 줄마다 대화 이름을 붙인다. */
-function named<T extends { sessionId: string }>(db: Database, rows: T[]): Array<T & { name: string | null }> {
+export function named<T extends { sessionId: string }>(db: Database, rows: T[]): Array<T & { name: string | null }> {
   const names = new Map<string, string | null>();
   return rows.map((r) => {
     if (!names.has(r.sessionId)) names.set(r.sessionId, firstHumanPrompt(db, r.sessionId)?.text ?? null);
@@ -57,13 +61,13 @@ function named<T extends { sessionId: string }>(db: Database, rows: T[]): Array<
 
 function foundOne(db: Database, id: string | null): Response {
   if (!id) return jsonResponse({ success: false, error: 'id is required' }, 400);
-  const one = getFoundOne(db, id);
+  const one = getFoundOne(db, id, Date.now());
   if (!one) return jsonResponse({ success: false, error: 'Found text not found' }, 404);
   return jsonResponse({ success: true, data: { ...one, ask: titleOf(one.ask), nextAsk: titleOf(one.nextAsk) } });
 }
 
 /** 그림만 붙인 부탁처럼 글이 남지 않으면 null 이다. */
-const titleOf = (text: string | null): string | null => (text === null ? null : titleText(text) || null);
+export const titleOf = (text: string | null): string | null => (text === null ? null : titleText(text) || null);
 
 function fileHistory(db: Database, file: string | null): Response {
   if (!file) return jsonResponse({ success: false, error: 'path is required' }, 400);

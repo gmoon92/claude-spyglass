@@ -15,16 +15,20 @@
  *   - 컨텍스트: summarizeSessionAnomalies 의 context_saturation 중 latest_*·stage·awaiting_post_compact
  *   - 마찰: getFrictionSummary(sessionId) 의 totals·repeated_failures
  *   - 사용량(비용 무게): getSessionUsageWeights — 세션 목록 행 usage_weight 와 같은 값(5.2 기획 D3, 사실 줄 「사용량」)
+ *   - 평소 대화의 쓴 양: getUsualTalkWeight — 세션 하나의 요약에만 있다(usual_weight). 이 대화의 부탁이 하나뿐이거나 견줄 대화가 적으면 null
+ *   - 고친 파일의 수: countEditedFiles — 세션 하나의 요약에만 있다(edited_files)
  *
  *   소비자: 허브 orca-workflow(workers.sh), 세션 turns 원문 대신 쓰는 요약 입력.
  */
 
 import type { Database } from 'bun:sqlite';
 import {
+  countEditedFiles,
   getCleanedSessionTotals,
   getFrictionSummary,
   getSessionSummaryCore,
   getSessionUsageWeights,
+  getUsualTalkWeight,
   listSessionIdsForSummary,
 } from '@spyglass/storage';
 import { summarizeSessionAnomalies } from '../domain/anomaly-enricher';
@@ -93,7 +97,7 @@ export const sessionSummaryRouter: RouteHandler = (_req, db, url, path, method) 
       const cleaned = getCleanedSessionTotals(db, id);
       return jsonResponse({ success: false, error: 'Session not found', ...(cleaned ? { cleaned } : {}) }, 404);
     }
-    return jsonResponse({ success: true, data });
+    return jsonResponse({ success: true, data: { ...data, usual_weight: getUsualTalkWeight(db, id, Date.now()), edited_files: countEditedFiles(db, id) } });
   }
 
   return null;

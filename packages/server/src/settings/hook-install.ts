@@ -58,10 +58,13 @@ function isPlainObject(v: unknown): v is Record<string, JsonValue> {
  * 이벤트 값(matcher 묶음 배열)을 훅 하나당 한 줄로 편다.
  *   보이는 문구: `[matcher] command` (matcher 가 없거나 '*' 이면 생략). command 가 없으면 JSON 그대로.
  *   비교 키: matcher + 훅 객체 전체 JSON — timeout 같은 옵션만 바뀌어도 다르다고 본다.
+ *   options: 명령 말고 적힌 것. 지워지는 줄과 생기는 줄의 문구가 같을 때만 뒤에 붙여 무엇이 다른지 보인다.
  */
-function hookLines(value: JsonValue | undefined): Array<{ key: string; text: string }> {
+interface HookLine { key: string; text: string; options?: string }
+
+function hookLines(value: JsonValue | undefined): HookLine[] {
   if (!Array.isArray(value)) return value === undefined ? [] : [{ key: JSON.stringify(value), text: JSON.stringify(value) }];
-  const out: Array<{ key: string; text: string }> = [];
+  const out: HookLine[] = [];
   for (const group of value) {
     if (!isPlainObject(group) || !Array.isArray(group.hooks)) {
       out.push({ key: JSON.stringify(group), text: JSON.stringify(group) });
@@ -71,10 +74,27 @@ function hookLines(value: JsonValue | undefined): Array<{ key: string; text: str
     const prefix = matcher && matcher !== '*' ? `[${matcher}] ` : '';
     for (const hook of group.hooks) {
       const cmd = isPlainObject(hook) && typeof hook.command === 'string' ? hook.command : JSON.stringify(hook);
-      out.push({ key: `${matcher}\u0000${JSON.stringify(hook)}`, text: `${prefix}${cmd}` });
+      const { command: _command, type: _type, ...options } = isPlainObject(hook) ? hook : {};
+      out.push({ key: `${matcher}\u0000${JSON.stringify(hook)}`, text: `${prefix}${cmd}`, options: JSON.stringify(options) });
     }
   }
   return out;
+}
+
+/** lines 가운데 other 에 없는 것. 같은 훅이 둘이었다가 하나가 되면 그 하나도 없어진 것이다. */
+function linesMissingFrom(other: HookLine[], lines: HookLine[]): HookLine[] {
+  const left = new Map<string, number>();
+  for (const { key } of other) left.set(key, (left.get(key) ?? 0) + 1);
+  return lines.filter(({ key }) => {
+    const n = left.get(key) ?? 0;
+    left.set(key, n - 1);
+    return n <= 0;
+  });
+}
+
+function textsOf(lines: HookLine[], opposite: HookLine[]): string[] {
+  const same = new Set(opposite.map((l) => l.text));
+  return lines.map((l) => (l.options && same.has(l.text) ? `${l.text} ${l.options}` : l.text));
 }
 
 /**
@@ -100,10 +120,10 @@ export function describeHookChanges(current: SettingsObject, merged: SettingsObj
     }
     const b = hookLines(before[event]);
     const a = hookLines(after[event]);
-    const aKeys = new Set(a.map((l) => l.key));
-    const bKeys = new Set(b.map((l) => l.key));
-    const removed = b.filter((l) => !aKeys.has(l.key)).map((l) => l.text);
-    const added = a.filter((l) => !bKeys.has(l.key)).map((l) => l.text);
+    const gone = linesMissingFrom(a, b);
+    const fresh = linesMissingFrom(b, a);
+    const removed = textsOf(gone, fresh);
+    const added = textsOf(fresh, gone);
     changes.push({
       event,
       kind: had ? 'replaced' : 'added',

@@ -30,6 +30,8 @@ export interface StatusItem {
 export interface StatusReport {
   overall: StatusLevel;
   checkedAt: number;
+  /** 기록을 읽지 못했다 — 마지막 시각의 null 이 「받은 적 없음」이 아니라 「모름」이다. */
+  recordsUnread: boolean;
   items: StatusItem[];
 }
 
@@ -37,6 +39,7 @@ export interface StatusInputs {
   now: number;
   /** "최근" 의 기준(ms) — 활성 세션 판정과 같은 30분(LIVE_STALE_THRESHOLD_MS). */
   recentMs: number;
+  recordsUnread: boolean;
   version: {
     runningVersion: string;
     latestTag: string | null;
@@ -146,7 +149,7 @@ export function evaluateStatus(input: StatusInputs): StatusReport {
     evaluateLimits(input),
   ];
   const overall = items.reduce<StatusLevel>((worst, it) => (LEVEL_RANK[it.level] > LEVEL_RANK[worst] ? it.level : worst), 'ok');
-  return { overall, checkedAt: input.now, items };
+  return { overall, checkedAt: input.now, recordsUnread: input.recordsUnread, items };
 }
 
 function item(id: StatusId, level: StatusLevel, reason: string, fix: string | null, detail: Record<string, unknown>): StatusItem {

@@ -15,6 +15,7 @@ import type { Database } from 'bun:sqlite';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import type { WorkerState } from '../docs-health/worker-memo';
+import { hideBody } from '../domain/hide-body';
 
 // =============================================================================
 // 응답 타입
@@ -81,6 +82,7 @@ export interface ApiResponse<T = unknown> {
 
 /**
  * 통일된 JSON 응답. 모든 routes/* 라우터가 이 함수를 사용 — API 응답 contract SSoT.
+ * 비밀번호와 키의 값은 여기서 가린다. 본문을 직접 만드는 곳(sessions.ts turnsResponse, sse.ts)은 스스로 가린다.
  *
  * CORS 헤더는 여기서 부여하지 않는다 — origin 허용 판단·헤더 부여는 /api/* 진입점
  * (api.ts apiRouter)에서 SSoT(@spyglass/types corsHeaders)를 1회 경유해 모든 응답에
@@ -88,7 +90,7 @@ export interface ApiResponse<T = unknown> {
  * 없도록 하기 위함이며, 와일드카드('*')는 이 전환으로 완전히 제거됐다.
  */
 export function jsonResponse(body: ApiResponse, status = 200): Response {
-  return new Response(JSON.stringify(body), {
+  return new Response(JSON.stringify(hideBody(body)), {
     status,
     headers: {
       'Content-Type': 'application/json',

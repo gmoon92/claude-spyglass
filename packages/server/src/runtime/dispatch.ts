@@ -194,6 +194,12 @@ export async function handleRequest(req: Request, db: SpyglassDatabase): Promise
       }
     }
 
+    // 메뉴 막대의 작은 창(packages/web/menubar.html). 앱이 띄운다.
+    if (path === '/menubar.html') {
+      const file = webFile(path);
+      if (await file.exists()) return new Response(file, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    }
+
     // SPA fallback (P4-10 / P1-02 §5-2): React Router v6 직접진입·새로고침(/meta-docs, /settings 등)이
     // 404 가 되지 않도록 잔여 GET 을 index.html 로 폴백한다. api/events/collect/v1/health/assets/locales/
     // favicon 분기는 이 지점 이전에 이미 return 하므로, 여기 도달하는 건 라우터가 클라이언트에서

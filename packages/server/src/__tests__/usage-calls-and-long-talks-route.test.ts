@@ -68,7 +68,21 @@ describe('GET /api/usage/tool-calls', () => {
     expect([short.rows.map((x) => x.id), short.lastFailed?.id]).toEqual([['running'], 'failed']);
     expect((await get<ToolCallsResponse>(`/tool-calls?from=${FROM}&failed=1`)).rows.map((x) => x.id)).toEqual(['failed']);
   });
-  it('from 이 없으면 400', async () => { expect((await route('/tool-calls')).status).toBe(400); });
+  it('tool 을 주면 그 도구의 실패만이다. 내가 끊은 것은 세지 않는다', async () => {
+    createRequest(db.instance, {
+      id: 'run-sh', session_id: 'run', timestamp: NOW - 4 * MIN, type: 'tool_call', event_type: 'pre_tool', tool_name: 'Bash', tool_detail: 'make', tool_use_id: 'use-sh',
+      tokens_input: 0, tokens_output: 0, tokens_total: 0, duration_ms: 1,
+    } as Parameters<typeof createRequest>[1]);
+    event('f3', 'PostToolUseFailure', 'run', NOW - 4 * MIN + 10, { tool_name: 'Bash', tool_use_id: 'use-sh' });
+    const of = (tool: string, more = '') => get<ToolCallsResponse>(`/tool-calls?from=${FROM}&failed=1&tool=${tool}${more}`);
+    const read = await of('Read');
+    expect([read.failed, read.rows.map((x) => [x.id, x.state]), read.lastFailed?.id]).toEqual([1, [['failed', 'failed']], 'failed']);
+    expect((await of('Bash')).rows.map((x) => x.id)).toEqual(['run-sh']);
+    expect(await of('Edit')).toEqual({ total: 0, failed: 0, lastFailed: null, rows: [] });
+  });
+  it('from 이 없거나 tool 을 failed 없이 주면 400', async () => {
+    expect([(await route('/tool-calls')).status, (await route(`/tool-calls?from=${FROM}&tool=Read`)).status]).toEqual([400, 400]);
+  });
 });
 
 describe('GET /api/usage/long-talks', () => {

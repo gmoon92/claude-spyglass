@@ -16,6 +16,9 @@ describe('wordsOf', () => {
   it('영어는 소문자, 흔한 말·한 글자는 뺀다', () => {
     expect(wordsOf('Push the branch 좀 그냥')).toEqual(['push', 'branch']);
   });
+  it('가린 자리는 말이 아니다', () => {
+    expect(wordsOf('배포 token=[가림]')).toEqual(['배포', 'token']);
+  });
 });
 
 describe('buildSuggest', () => {

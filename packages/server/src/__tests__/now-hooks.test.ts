@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { NowLeftResponse, NowResponse, ToolCallsResponse } from '@spyglass/types';
-import { SpyglassDatabase } from '@spyglass/storage';
+import type { NowLeftResponse, NowResponse, TalkShape, TalksResponse, ToolCallsResponse } from '@spyglass/types';
+import { drainRecountQueue, RECOUNT_KINDS, SpyglassDatabase } from '@spyglass/storage';
+import { readAlertFacts } from '../alerts/facts';
 import { apiRouter } from '../api';
 import { eventsCollectHandler } from '../events';
 import { handleHookHttpRequest } from '../hook';
 
 const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
 const NOW = new Date(2027, 0, 1, 15, 0, 0).getTime();
 const TOOL_HOOKS = ['PreToolUse', 'PostToolUse', 'UserPromptSubmit'];
 let dir: string;
@@ -95,9 +97,10 @@ describe('하위 에이전트의 물음', () => {
     await hook('UserPromptSubmit', { prompt: '그만하고 목록만 보여 줘' });
     expect(await asked()).toEqual([]);
   });
-  it('주 대화만 일하다 모두 30분 조용하면 하다 만 일에 물음으로 남는다', async () => {
+  it('주 대화만 일하다 조용해져도 하루를 기다리고, 그 뒤에는 하다 만 일에 물음으로 남는다', async () => {
     await run('t3', 'ls');
-    const { rows } = await get<NowLeftResponse>('/api/now/left', clock + 31 * MIN);
+    expect((await now(clock + 31 * MIN)).waiting).toMatchObject([{ text: 'rm -r out' }]);
+    const { rows } = await get<NowLeftResponse>('/api/now/left', clock + DAY + MIN);
     expect(rows).toMatchObject([{ kind: 'question', items: ['rm -r out'] }]);
   });
 });
@@ -209,8 +212,61 @@ describe('치우기', () => {
     expect(seen.text).toBe('rm -r out');
     await away({ key: seen.key, kind: seen.kind, at: seen.at });
     expect(await asked()).toEqual(['rm -r tmp']);
-    expect((await get<NowLeftResponse>('/api/now/left', clock + 31 * MIN)).rows).toMatchObject([{ items: ['rm -r tmp'] }]);
+    expect((await get<NowLeftResponse>('/api/now/left', clock + DAY + MIN)).rows).toMatchObject([{ items: ['rm -r tmp'] }]);
   });
+
+  it('물음의 수는 메뉴 막대, 알림, 「대화」가 하루 내내 같고, 그 뒤에는 하다 만 일에만 있다', async () => {
+    const start = async (id: string, answered = true): Promise<void> => {
+      const from = { session_id: id };
+      await hook('UserPromptSubmit', { ...from, prompt: '결과 폴더를 정리해 줘' });
+      await hook('PreToolUse', { ...from, ...bash(`${id}-1`, 'ls') });
+      await hook('PostToolUse', { ...from, ...bash(`${id}-1`, 'ls'), tool_response: { stdout: 'ok' } });
+      if (answered) db.instance.query("INSERT INTO requests (id, session_id, timestamp, type, preview) VALUES (?, ?, ?, 'response', '폴더를 봤습니다.')").run(`answer-${id}`, id, clock);
+      await hook('PreToolUse', { ...from, ...bash(`${id}-2`, 'rm -r out') });
+      await hook('PermissionRequest', { ...from, ...bash(`${id}-2`, 'rm -r out') }, 50);
+    };
+    for (const id of ['kept', 'away', 'answered']) await start(id);
+    await start('first', false); // 첫 부탁에서 바로 물어 아직 답이 없다
+    await hook('PostToolUse', { session_id: 'answered', ...bash('answered-2', 'rm -r out'), tool_response: { stdout: 'ok' } });
+    await hook('Stop', { session_id: 'answered' });
+    const seen = (await now()).waiting.find((w) => w.sessionId === 'away')!;
+    await away({ key: seen.key, kind: seen.kind, at: seen.at });
+
+    while (drainRecountQueue(db.instance, RECOUNT_KINDS) > 0);
+
+    const asked = clock;
+    const both = ['first', 'kept'];
+    const placesAt = async (at: number) => ({
+      // desktop tray-state.js 가 세는 대로.
+      tray: (await now(at)).waiting.filter((w) => w.kind !== 'stuck').map((w) => w.sessionId).sort(),
+      alerts: readAlertFacts(db.instance, at).asks.map((a) => a.session_id).sort(),
+      talks: (await get<TalksResponse>('/api/talks', at)).rows.filter((r) => r.waiting).map((r) => r.sessionId).sort(),
+      left: (await get<NowLeftResponse>('/api/now/left', at)).rows.filter((r) => r.kind === 'question').map((r) => r.sessionId).sort(),
+    });
+    for (const after of [MIN, 31 * MIN, 23 * 60 * MIN]) {
+      expect(await placesAt(asked + after)).toEqual({ tray: both, alerts: both, talks: both, left: [] });
+    }
+    expect(await placesAt(asked + DAY + MIN)).toEqual({ tray: [], alerts: [], talks: [], left: both });
+  });
+});
+
+it('계속 실패하는 대화의 상태는 「오늘」, 「대화」, 그림이 같다. 답을 마쳐야 멈춘 것이다', async () => {
+  const fail = async (i: number): Promise<void> => {
+    await hook('PreToolUse', bash(`f${i}`, 'cat sales.csv'));
+    await hook('PostToolUseFailure', { ...bash(`f${i}`, 'cat sales.csv'), error: 'Exit code 1\ncat: sales.csv: No such file or directory' });
+  };
+  const seen = async () => {
+    const [today, { rows: [talk] }, { live }] = [await now(), await get<TalksResponse>('/api/talks?id=s1', clock + 1_000), await get<TalkShape>('/api/picture/talk?id=s1', clock + 1_000)];
+    return { today: today.waiting.map((w) => [w.kind, w.stopped ?? false]), running: today.running.length, talk: [talk.state, talk.live], live };
+  };
+  await hook('UserPromptSubmit', { prompt: '판매 표를 읽어 줘' });
+  expect(await seen()).toEqual({ today: [], running: 1, talk: ['running', true], live: true });
+  for (const i of [1, 2, 3]) await fail(i);
+  expect(await seen()).toEqual({ today: [['stuck', false]], running: 0, talk: ['stuck', true], live: true });
+  await hook('Stop');
+  expect(await seen()).toEqual({ today: [['stuck', true]], running: 0, talk: ['stuck', false], live: false });
+  await hook('SessionEnd');
+  expect(await seen()).toEqual({ today: [], running: 0, talk: ['ended', false], live: false });
 });
 
 describe('요청 기록의 상태', () => {

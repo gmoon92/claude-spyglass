@@ -50,6 +50,14 @@ it('next 를 before 로 주면 이어진다', async () => {
   expect(await ids(`${q}&before=${encodeURIComponent(data.next!)}`)).toEqual(['last']);
 });
 
+it('이름이 맞는 프로젝트를 첫 쪽에 함께 준다. 그 안에서 찾는 중이면 주지 않는다', async () => {
+  const projectOf = async (query: string): Promise<string | null> => (await call(query)).data.project;
+  expect([await projectOf('?q=sho'), await projectOf(`?q=${encodeURIComponent('표')}`), await projectOf('?q=sho&before=1')]).toEqual(['shop', null, null]);
+  const { data } = await call(`?q=${encodeURIComponent('표')}&project=shop`);
+  expect([data.project, data.rows.length]).toEqual([null, 2]);
+  expect(await ids(`?q=${encodeURIComponent('표')}&project=blog`)).toEqual([]);
+});
+
 it('낱말이 없으면 빈 목록, 모르는 인자 값은 400 이다', async () => {
   expect((await call('?q=')).data.rows).toEqual([]);
   for (const bad of ['kind=x', 'scope=mine', 'before=x', 'limit=0']) expect((await call(`?q=a&${bad}`)).status).toBe(400);

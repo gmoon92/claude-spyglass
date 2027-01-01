@@ -44,6 +44,7 @@ function report(items: Array<[StatusItem['id'], string, StatusItem['level']]>): 
   return {
     overall: 'ok',
     checkedAt: Date.now(),
+    recordsUnread: false,
     items: items.map(([id, reason, level]) => ({ id, reason, level, fix: null, detail: DETAIL })),
   };
 }
@@ -82,6 +83,7 @@ describe('statusCheckResults — 설정 파일의 쓰이지 않는 키 (1a82009 
   const withIgnored = (keys: string[]): StatusReport => ({
     overall: 'ok',
     checkedAt: Date.now(),
+    recordsUnread: false,
     items: [{ id: 'config', level: 'ok', reason: 'valid', fix: null, detail: { path: '/h/a.yml', error: null, ignoredKeys: keys } }],
   });
 
@@ -106,7 +108,7 @@ describe('statusCheckResults — 설정 파일의 쓰이지 않는 키 (1a82009 
 });
 
 describe('loadStatusReport', () => {
-  const remote: StatusReport = { overall: 'warn', checkedAt: 1, items: [] };
+  const remote: StatusReport = { overall: 'warn', checkedAt: 1, recordsUnread: false, items: [] };
 
   it('서버가 응답하면 그 결과를 쓴다(화면과 같은 값)', async () => {
     let calledUrl = '';
@@ -120,7 +122,7 @@ describe('loadStatusReport', () => {
   });
 
   it('서버가 없거나 옛 서버(404)면 같은 함수로 로컬 계산', async () => {
-    const local: StatusReport = { overall: 'ok', checkedAt: 2, items: [] };
+    const local: StatusReport = { overall: 'ok', checkedAt: 2, recordsUnread: false, items: [] };
     expect(await loadStatusReport({ origin: 'http://127.0.0.1:1', fetchImpl: async () => { throw new Error('ECONNREFUSED'); }, local: async () => local })).toEqual(local);
     expect(await loadStatusReport({ origin: 'http://127.0.0.1:1', fetchImpl: async () => new Response('{}', { status: 404 }), local: async () => local })).toEqual(local);
   });

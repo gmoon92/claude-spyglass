@@ -2,7 +2,8 @@
  * alerts/log.ts — 알린 것의 기록(최근 50개)과 「그만 보기」. metadata 표에 둔다.
  *
  * - 세션 이름은 적지 않는다. 읽을 때 sessions 에서 찾는다 — 정리로 지워진 세션의 이름이 여기 남지 않게.
- * - 5분 안에 같은 종류가 3개를 넘으면 하나로 묶는다. 묶음은 번호를 지켜, 세션이 더해져도 앱이 다시 띄우지 않는다.
+ * - 물음의 글도 적지 않는다. 앱이 /api/now 에서 가져다 쓴다.
+ * - 5분 안에 같은 종류가 3개를 넘으면 하나로 묶는다(물음은 저마다 답해야 하므로 묶지 않는다). 묶음은 번호를 지켜, 세션이 더해져도 앱이 다시 띄우지 않는다.
  * - 「그만 보기」한 종류는 기록도 하지 않는다. 다시 켜면 그때 이어지고 있는 일부터 알린다.
  *
  * 호출 흐름: alerts/watch.ts → recordAlerts · routes/alerts.ts → listAlerts·setMuted · routes/status.ts → recentAlerts(앱이 OS 알림으로 띄운다)
@@ -64,7 +65,7 @@ export function recordAlerts(db: Database, candidates: AlertCandidate[], now: nu
   for (const [kind, found] of Map.groupBy(fresh, (c) => c.kind)) {
     const recent = alerts.filter((a) => a.kind === kind && now - a.at < GROUP_WINDOW_MS);
     const count = recent.reduce((n, a) => n + a.count, 0) + found.length;
-    if (found[0].detail.session_id && count > GROUP_OVER) {
+    if (kind !== 'waiting' && found[0].detail.session_id && count > GROUP_OVER) {
       const group = recent.find((a) => a.count > 1);
       alerts = [...alerts.filter((a) => !recent.includes(a)), { id: group?.id ?? ++lastId, at: group?.at ?? now, kind, count }];
     } else {

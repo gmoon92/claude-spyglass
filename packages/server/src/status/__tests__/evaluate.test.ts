@@ -19,6 +19,7 @@ function healthy(): StatusInputs {
   return {
     now: NOW,
     recentMs: 30 * MIN,
+    recordsUnread: false,
     version: {
       runningVersion: '4.14.0', latestTag: 'v4.14.0', checkStatus: 'ok', lastCheckedAt: NOW - 5 * MIN,
       restartRequired: false, updateChannel: 'brew', update: { state: 'none', version: null },

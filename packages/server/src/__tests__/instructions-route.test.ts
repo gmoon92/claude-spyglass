@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { unlinkSync } from 'node:fs';
 import { SpyglassDatabase, createProxyRequest, createEvent } from '@spyglass/storage';
+import type { LoadedFile } from '@spyglass/types';
 import { apiRouter } from '../api';
 
 const SUFFIX = `${Date.now()}-${process.pid}-${crypto.randomUUID().slice(0, 8)}`;
@@ -111,8 +112,8 @@ describe('GET /api/instructions/footprint', () => {
     load('recent', now - 60_000);
     load('old', now - 31 * 24 * 60 * 60_000);
     const res = await apiRouter(new Request('http://x/api/instructions/at-start'), db.instance);
-    const { data } = (await res!.json()) as { data: Array<{ path: string; sessions: number; since: number }> };
-    expect(data.filter((r) => r.path === '/at-start/CLAUDE.md')).toEqual([{ path: '/at-start/CLAUDE.md', sessions: 1, since: now - 60_000 }]);
+    const { data } = (await res!.json()) as { data: LoadedFile[] };
+    expect(data.filter((r) => r.path === '/at-start/CLAUDE.md')).toEqual([{ path: '/at-start/CLAUDE.md', sessions: 1, since: now - 60_000, recent: [{ sessionId: 'recent', at: now - 60_000 }], bytes: null }]);
   });
 
   it('POST 는 처리하지 않는다', async () => {

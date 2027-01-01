@@ -39,7 +39,15 @@ const db = new SpyglassDatabase({ dbPath: join(TEST_DIR, 'test.db'), autoInit: t
 afterAll(() => closeDatabase());
 
 function get(path: string, accept?: string): Promise<Response> {
-  const headers: Record<string, string> = {};
+  return open(path, BROWSER, accept);
+}
+
+/** 앱이 먼저이고, 맥의 브라우저로도 볼 수 있다. 무엇으로 열었는지는 가르지 않는다. */
+const BROWSER = 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/148.0.0.0 Safari/537.36';
+const APP = `${BROWSER} Electron/42.2.0`;
+
+function open(path: string, userAgent: string, accept?: string): Promise<Response> {
+  const headers: Record<string, string> = { 'user-agent': userAgent };
   if (accept) headers.accept = accept;
   return handleRequest(new Request('http://localhost' + path, { method: 'GET', headers }), db);
 }
@@ -75,6 +83,12 @@ describe.if(hasDist)('dispatch 정적 서빙 — dist 진입/SPA fallback/mime (
     expect(html).toContain('id="react-root"');
   });
 
+  it.each(['/', '/sessions/abc', '/docs?x=1', '/menubar.html'])('브라우저로 열어도 앱의 창과 같은 화면이 나온다: %s', async (path) => {
+    const [browser, app] = await Promise.all([open(path, BROWSER), open(path, APP)]);
+    expect([browser.status, browser.headers.get('content-type')]).toEqual([200, 'text/html; charset=utf-8']);
+    expect(await browser.text()).toBe(await app.text());
+  });
+
   it('React Router 직접진입(/meta-docs, /settings, 딥링크)은 404 아닌 index.html(SPA fallback)', async () => {
     for (const p of ['/meta-docs', '/settings', '/sessions/abc']) {
       const res = await get(p);
@@ -82,6 +96,12 @@ describe.if(hasDist)('dispatch 정적 서빙 — dist 진입/SPA fallback/mime (
       expect(res.headers.get('content-type')).toContain('text/html');
       expect(await res.text()).toContain('id="react-root"');
     }
+  });
+
+  it.if(existsSync(DIST_INDEX.replace('index.html', 'menubar.html')))('/menubar.html 은 창이 아니라 메뉴 막대의 작은 창', async () => {
+    const res = await get('/menubar.html');
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(await res.text()).toContain('id="menubar"');
   });
 
   it('진입 HTML 은 classic i18n 스크립트(i18n.js 포함)를 미포함하고 CSS24 외부화 태그만 포함', async () => {

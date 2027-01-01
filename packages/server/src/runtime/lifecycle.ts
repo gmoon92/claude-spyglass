@@ -31,7 +31,7 @@ import { legacyPortFetch } from './legacy-port';
 import { writeRuntimeInfo, removeRuntimeInfo } from './runtime-info';
 import { startAppBundleWatch } from './app-bundle-watch';
 import {
-  SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures, ensureInterruptSourceSince,
+  SpyglassDatabase, getDatabase, closeDatabase, logVerbose, backfillMetaUsageFailures, ensureInterruptSourceSince, ensureMcpDetailSince,
   migrateSystemRemindersToCas, runVacuumMaintenance, getActiveKey,
 } from '@spyglass/storage';
 import {
@@ -56,7 +56,11 @@ import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-run
 import { getAnswerCache, setAnswerCache, withLastAnswers } from './answer-cache';
 import { createReadRunner, getReadRunner, setReadRunner } from './read-runner';
 import { startUsageSync } from './usage-sync';
+import { startAgainWatch } from '../again/watch';
 import { startAlertWatch } from '../alerts/watch';
+import { runningTalks } from '../routes/this-computer';
+import { withoutClosedTalks } from '../this-computer/closed-talks';
+import { readProcesses } from '../this-computer/processes';
 import { handleRequest } from './dispatch';
 import { installServerStdioMirror } from './stdio-mirror';
 import { awaitInFlight, getInFlightCount } from './in-flight';
@@ -90,6 +94,7 @@ let stopping = false;
 /** 데스크톱 앱이 띄운 서버의 번들 확인 멈춤 함수(app-bundle-watch.ts) — 그 밖의 서버는 null. */
 let stopBundleWatch: (() => void) | null = null;
 let stopUsageSync: (() => void) | null = null;
+let stopAgainWatch: (() => void) | null = null;
 let stopAlertWatch: (() => void) | null = null;
 
 /**
@@ -139,6 +144,12 @@ export function startServer(options: {
     ensureInterruptSourceSince(db.instance, Date.now());
   } catch (err) {
     console.warn('[Server] interrupt source start skipped:', err);
+  }
+  // 이 뒤로 적는 MCP 이름표는 비밀 칸에서 고르지 않는다. 그 앞의 줄만 내보낼 때 다시 만든다.
+  try {
+    ensureMcpDetailSince(db.instance, Date.now());
+  } catch (err) {
+    console.warn('[Server] mcp detail start skipped:', err);
   }
 
   // 허브 요약 #1: 과거 Skill/Agent 실패를 stats_meta_usage_hourly 에 1회 반영(metadata 키로 재실행 방지).
@@ -198,6 +209,7 @@ export function startServer(options: {
 
   // Migration 094: 모델 호출 표를 쓰기 Worker 가 채우고, 새 기록의 표시를 비운다.
   stopUsageSync = startUsageSync(db.instance);
+  stopAgainWatch = startAgainWatch(db.instance);
 
   // Migration 082: 이전 Bash 행의 원문 명령을 배경에서 채운다 — 문서 건강 계산이 행마다 payload 를 읽지 않게. 시작을 막지 않는다.
   {
@@ -254,7 +266,9 @@ export function startServer(options: {
   });
   setAnswerCache(answers);
   setReadRunner(answers);
-  stopAlertWatch = startAlertWatch(db.instance, answers.alertFacts);
+  const main = db.instance;
+  stopAlertWatch = startAlertWatch(main, async (now) =>
+    withoutClosedTalks(main, await answers.alertFacts(now), { talks: () => runningTalks(main), processes: readProcesses }));
   setTimeout(() => { if (getAnswerCache() === answers) void answers.warm(); }, HOME_WARM_DELAY_MS).unref?.();
 
   // 문서 건강(/api/docs-health) 예열 — 서버가 뜬 뒤 배경에서 기본 매개변수의 계산을 띄워 캐시를 채운다.
@@ -369,6 +383,8 @@ export async function stopServer(): Promise<void> {
   getReadRunner()?.stop();
   stopUsageSync?.();
   stopUsageSync = null;
+  stopAgainWatch?.();
+  stopAgainWatch = null;
   // 그래프 동기화는 새 tick 만 멈춘다 — timer 가 살아 있으면 DB close 뒤에도 발화한다. 그래프는 맨 뒤(7)에서 닫는다.
   pauseGraphSyncWorker();
 

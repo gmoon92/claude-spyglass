@@ -5,7 +5,7 @@
  *  - 홈 「비싼 세션」 이 /api/usage/today top_sessions(오늘 고정)라 기간 단추(7일·30일·전체·직접 지정)를 따르지 못했다.
  *
  * 검증 범위:
- *  - 기간 없이 = 보관 기록 전체. 무게(입력 1·출력 5) 큰 순, 세션 단위 합. 모양 { session_id, weight, tokens }.
+ *  - 기간 없이 = 보관 기록 전체. 무게(입력 1·출력 5) 큰 순, 세션 단위 합. 모양 { session_id, weight, tokens, name, alias_no }.
  *  - from/to(ms, 둘 다 포함)로 좁히면 그 안의 호출만 더한다 — 순위가 바뀐다.
  *  - limit 기본 3, 1~20 로 자름. project 로 그 프로젝트 세션만. from/to 가 정수가 아니면 400.
  */
@@ -39,6 +39,7 @@ beforeAll(() => {
   createSession(db.instance, { id: 'tiny', project_name: 'beta', started_at: BASE });
   // old: 오래전에 크게 씀(무게 1000).
   call('o1', 'old', BASE + 1_000, 1_000);
+  createRequest(db.instance, { id: 'p1', session_id: 'old', timestamp: BASE + 900, type: 'prompt', event_type: 'prompt', turn_id: 'p1', preview: '가짜 표 만들기', prompt_origin: 'human' } as Parameters<typeof createRequest>[1]);
   // mid: 두 번에 나눠 씀(무게 300 + 출력 100×5 = 800).
   call('m1', 'mid', BASE + 5_000, 300);
   call('m2', 'mid', BASE + 6_000, 0, 100);
@@ -54,7 +55,7 @@ afterAll(() => {
 
 interface TopResponse {
   success: boolean;
-  data: Array<{ session_id: string; weight: number; tokens: number }>;
+  data: Array<{ session_id: string; weight: number; tokens: number; name: string | null; alias_no: number | null }>;
   meta: { from: number | null; to: number | null; limit: number; project: string | null };
   error?: string;
 }
@@ -70,9 +71,9 @@ describe('GET /api/usage/top-sessions', () => {
     const body = await get();
     expect(body.success).toBe(true);
     expect(body.data).toEqual([
-      { session_id: 'old', weight: 1000, tokens: 1000 },
-      { session_id: 'mid', weight: 800, tokens: 400 },
-      { session_id: 'new', weight: 600, tokens: 600 },
+      { session_id: 'old', weight: 1000, tokens: 1000, name: '가짜 표 만들기', alias_no: 1 },
+      { session_id: 'mid', weight: 800, tokens: 400, name: null, alias_no: 2 },
+      { session_id: 'new', weight: 600, tokens: 600, name: null, alias_no: 3 },
     ]);
     expect(body.meta).toEqual({ from: null, to: null, limit: 3, project: null });
   });

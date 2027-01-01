@@ -34,8 +34,37 @@ afterAll(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
 it('이름은 처음 한 말, 마지막 부탁은 마지막에 내가 친 말이다', async () => {
   const { data } = await call('?limit=1');
   expect(data).toMatchObject({ filling: false, rows: [{ projectAliasNo: 1, aliasNo: 2 }] });
-  expect(data.rows).toMatchObject([{ sessionId: 'two', name: '분기 보고서 만들기', lastAsk: '그래프도 넣어 줘', answer: '넣었습니다.', rest: '둘째 쪽에 있습니다.', waiting: null }]);
+  expect(data.rows).toMatchObject([{ sessionId: 'two', name: '분기 보고서 만들기', lastAsk: '그래프도 넣어 줘', tellingAsk: '그래프도 넣어 줘', answer: '넣었습니다.', rest: '둘째 쪽에 있습니다.', waiting: null }]);
   expect((await call(`?limit=1&before=${data.next}`)).data).toMatchObject({ rows: [{ sessionId: 'one' }], next: null });
+});
+
+it('project 로 그 프로젝트의 대화만 준다', async () => {
+  expect((await call('?project=shop')).data.rows).toHaveLength(2);
+  expect((await call('?project=blog')).data.rows).toEqual([]);
+});
+
+it('마지막 부탁은 맞장구여도 마지막 말이다. 이름을 가를 말만 맞장구를 건너뛴다', async () => {
+  const at = Date.now() - 1000;
+  createSession(db.instance, { id: 'nod', project_name: 'nod', started_at: at });
+  const say = (n: number, preview: string): void => { createRequest(db.instance, { id: `nod${n}`, session_id: 'nod', turn_id: `nod-t${n}`, timestamp: at + n, type: 'prompt', prompt_origin: 'human', preview }); };
+  const asks = async (): Promise<(string | null)[]> => { const r = (await call('?id=nod')).data.rows[0]!; return [r.lastAsk, r.tellingAsk]; };
+  say(0, '응, 바로 해줘');
+  expect(await asks()).toEqual(['응, 바로 해줘', '응, 바로 해줘']);
+  say(1, '합계 칸을 더해 줘');
+  say(2, '네 계속해줘');
+  say(3, 'Sounds good, continue.');
+  expect(await asks()).toEqual(['Sounds good, continue.', '합계 칸을 더해 줘']);
+  say(4, '응 그런데 표는 빼 줘');
+  expect(await asks()).toEqual(['응 그런데 표는 빼 줘', '응 그런데 표는 빼 줘']);
+});
+
+it('sort 로 차례를 고른다. 모르는 정렬은 400 이다', async () => {
+  expect([(await call('?sort=full')).data.rows.length, (await call('?sort=x')).status]).toEqual([2, 400]);
+});
+
+it('group 으로 묶음 하나를, folds 로 접은 묶음의 수를 준다. 모르는 묶음은 400 이다', async () => {
+  expect([(await call('?group=open')).data.rows.length, (await call('/folds')).data]).toEqual([2, { once: 0, given: 0 }] as never);
+  expect((await call('?group=x')).status).toBe(400);
 });
 
 it('id 로 하나를 준다. 없는 대화는 404, 읽을 수 없는 before 는 400 이다', async () => {

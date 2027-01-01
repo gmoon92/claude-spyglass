@@ -45,6 +45,7 @@ beforeEach(() => {
   mkdirSync(join(dist, 'web'));
   writeFileSync(join(dist, 'web/index.html'), '<!doctype html><div id="root"></div>');
   for (const bin of BINS) writeServer(bin, fromSource());
+  for (const mac of ['mac-arm64', 'mac']) for (const lang of ['ko', 'en', 'ja', 'zh_CN']) mkdirSync(join(dist, 'desktop', mac, APP, `${lang}.lproj`));
 });
 afterEach(() => rmSync(dist, { recursive: true, force: true }));
 

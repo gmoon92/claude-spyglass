@@ -1,10 +1,10 @@
-/** GET /api/talks/asks·did·steps·length·raw — 사람의 부탁만 가려 범위를 세우는가. 단계의 모양은 storage talk-asks.test.ts 가 본다. */
+/** GET /api/talks/asks·did·steps·tools·reads·length·raw — 사람의 부탁만 가려 범위를 세우는가. 단계의 모양은 storage talk-asks.test.ts 가 본다. */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStepsResponse } from '@spyglass/types';
-import { createProxyRequest, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
+import type { TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkReads, TalkStepsResponse, TalkTools } from '@spyglass/types';
+import { createEvent, createProxyRequest, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 
 const dir = mkdtempSync(join(tmpdir(), 'talk-asks-route-'));
@@ -48,6 +48,23 @@ it('사람의 부탁만 새것부터 준다. 분류 전인 것은 글로 가린�
 
 it('자동으로 이어 간 턴의 일은 앞 부탁에 들고, 답 없이 끊긴 마지막 부탁은 stopped 다', async () => {
   expect((await call<TalkDidResponse>('did', { id: ID })).data.did).toEqual({ a1: 'edit', a3: 'stopped' });
+});
+
+it('tools: 쓴 도구를 준다', async () => {
+  const { data } = await call<TalkTools>('tools', { id: ID });
+  expect(data.tools.map((t) => [t.kind, t.calls]).sort()).toEqual([['edit', 1], ['read', 1]]);
+});
+
+it('reads: 저절로 실린 규칙은 한 번씩, 스킬은 부른 수와 함께 준다. 맡긴 에이전트의 것은 뺀다', async () => {
+  const loaded = (event_id: string, file_path: string, more: object = {}): void => {
+    createEvent(db.instance, { event_id, event_type: 'InstructionsLoaded', session_id: 'reads', timestamp: T, payload: JSON.stringify({ file_path }), ...more } as Parameters<typeof createEvent>[1]);
+  };
+  createSession(db.instance, { id: 'reads', project_name: 'shop', started_at: T });
+  loaded('l1', '/w/shop/CLAUDE.md');
+  loaded('l2', '/w/shop/CLAUDE.md');
+  loaded('l3', '/w/shop/sub.md', { agent_id: 'sub' });
+  for (const id of ['k1', 'k2']) createRequest(db.instance, { id, session_id: 'reads', turn_id: 't', timestamp: T, type: 'tool_call', event_type: 'tool', tool_name: 'Skill', tool_detail: 'commit' } as Parameters<typeof createRequest>[1]);
+  expect((await call<TalkReads>('reads', { id: 'reads' })).data).toEqual({ rules: ['/w/shop/CLAUDE.md'], skills: [{ name: 'commit', calls: 2 }] });
 });
 
 describe('steps', () => {

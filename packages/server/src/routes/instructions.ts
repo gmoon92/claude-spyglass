@@ -12,8 +12,8 @@
  *       limit       : 표본으로 읽을 세션 수(최근 활동 순, 기본 200, 최대 1000)
  *       trend       : 1 이면 reminder_bytes.by_day(일별 추이)도 계산한다. 기본 끔 — 기간 안 모든 요청의 reminder 를 읽어 느리다.
  *
- *   - GET /api/instructions/at-start?from=&to=   → data: [{ path, sessions, since }] 많이 실린 것부터. 기본 최근 30일
- *       대화를 열 때 실린 규칙 파일. 「문서」 화면의 「늘 실리는 규칙」이 쓴다. 작업 복사본은 뺀다.
+ *   - GET /api/instructions/at-start?from=&to=   → data: LoadedFile[] 많이 실린 것부터. 기본 최근 30일
+ *       대화를 열 때 실린 규칙 파일. 「문서」의 패널 LoadedPanel 이 쓴다. 작업 복사본은 뺀다.
  *
  *   소비자: 허브 cc-docs-refactor 의 문서 진단(문서 단위 주입 바이트·로드 빈도 보조 입력).
  *   의존: @spyglass/storage getInstructionFootprint

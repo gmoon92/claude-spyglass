@@ -15,6 +15,9 @@
  *
  *   상태: 200 ready·stale(문서 건강과 같은 모양), 202 computing, 404 모르는 docId, 500 계산 실패.
  *
+ *   GET /api/docs-health/docs/:docId/asks?from=&to=&project=
+ *     문서를 부른 부탁과 불렀어야 했던 부탁(@spyglass/types DocAsks). 기간과 상태는 /cases 와 같다.
+ *
  *   GET /api/docs-health/docs/:docId/effect?project=   (HR6 고친 뒤 효과, 5.2)
  *     기간과 무관하다(고친 날 전후 14일 고정 창). project 는 비교 프로젝트 요청(없으면 서버가 고른다).
  *     응답 data: docs-health/doc-effect DocEffectData, 고친 적 없으면 { changed_at: null }. 저장된 표만 읽어 늘 200(계산 대기 없음).
@@ -31,16 +34,18 @@
  */
 
 import type { Database } from 'bun:sqlite';
-import { listDocVerdicts, listTurnToolCounts } from '@spyglass/storage';
+import type { DocAsk, DocAsks } from '@spyglass/types';
+import { listDocVerdicts, listFlowCalls, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
 import { copiesOfId, resolveDoc } from '../docs-health/doc-copies';
 import { buildDocEffect } from '../docs-health/doc-effect';
 import { getDocProjectsState } from '../docs-health/doc-projects';
 import { buildDocCases, INSTEAD_TOOLS_LIMIT } from '../hit-rate/doc-cases';
 import { getDocsHealthState, type DocsHealthResult } from '../hit-rate/service';
+import { wordsToAdd } from '../hit-rate/suggest';
 import { DEFAULT_WINDOW_MS, cacheKeyOf, numParam } from './docs-health';
 import { jsonResponse, workerStateResponse, type RouteHandler } from './_shared';
 
-const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/cases$/;
+const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/(cases|asks)$/;
 const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
 const NAME_PATH = /^\/api\/docs-health\/docs\/(\d+)\/name$/;
 const PROJECTS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/projects$/;
@@ -72,6 +77,35 @@ function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { 
     p.instead_tools = [...sum].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, INSTEAD_TOOLS_LIMIT).map(([tool]) => tool);
   });
   return { ...data, rules_unread: value.rules_unread };
+}
+
+const CALLED_MAX = 200;
+/** 넣을 말이 되려면 나와야 하는 안 불린 부탁 수. */
+const WORD_MIN = 2;
+
+function asksOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number; project?: string }): DocAsks | null {
+  const doc = resolveDoc(db, docId, range.project);
+  if (!doc) return null;
+  const turns = new Map<string, { session_id: string; turn_id: string; at: number }>();
+  for (const c of listFlowCalls(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
+    const key = `${c.session_id}\u0000${c.turn_id}`;
+    if (c.kind === doc.kind && c.name === doc.name && !turns.has(key)) turns.set(key, { session_id: c.session_id, turn_id: c.turn_id, at: c.timestamp });
+  }
+  const newest = (rows: ReadonlyArray<{ session_id: string; turn_id: string; at: number }>): typeof rows => [...rows].sort((a, b) => b.at - a.at);
+  const called = newest([...turns.values()]).slice(0, CALLED_MAX);
+  const missed = newest(doc.kind === 'skill' ? value.missed[doc.name] ?? [] : []);
+  const info = listFlowTurnInfo(db, [...missed, ...called]);
+  const askOf = ({ session_id, turn_id, at }: { session_id: string; turn_id: string; at: number }): DocAsk => {
+    const turn = info.get(`${session_id}\u0000${turn_id}`);
+    return { sessionId: session_id, turnId: turn_id, at, project: turn?.project ?? null, text: turn?.excerpt ?? null };
+  };
+  const asks = missed.map(askOf);
+  return {
+    description: doc.description?.trim() || null,
+    missed: asks,
+    called: called.map(askOf),
+    words: wordsToAdd(asks.flatMap((a) => a.text ?? []), doc.description, WORD_MIN),
+  };
 }
 
 export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method) => {
@@ -115,7 +149,7 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
     case 'failed':
       return jsonResponse({ success: false, error: state.error }, 500);
     default: {
-      const data = casesOf(db, docId, state.value, { from, to, project });
+      const data = (m[2] === 'asks' ? asksOf : casesOf)(db, docId, state.value, { from, to, project });
       if (!data) return jsonResponse({ success: false, error: 'doc not found' }, 404);
       return state.status === 'stale'
         ? jsonResponse({ success: true, status: 'stale', data, retry_after_ms: state.retryAfterMs })

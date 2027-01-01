@@ -98,7 +98,7 @@
         "migration-lag-hint": "spyglass サーバーを再起動してください。続く場合はサーバーログを確認してください"
       },
       "hooks": {
-        "receiving": "イベント収集中 · 最後のイベント {minutes} 分前",
+        "receiving": "イベント収集中 · 最後のイベント {minutes}分前",
         "idle": "イベント待機中 — 最近 Claude Code の使用なし",
         "profile-incomplete": "一部のフックがありません: {events}",
         "profile-incomplete-hint": "設定画面 > フックで [修正] を押してください",
@@ -120,7 +120,7 @@
         "idle": "API 使用量待機中 — 最近のリクエストなし",
         "not-installed": "プロキシが設定されていません — トークン数は推定値で表示されます",
         "not-installed-hint": "設定画面 > プロキシからインストールしてください",
-        "bypassed": "直近 24 時間でプロキシを経由しなかったセッション {count} 件",
+        "bypassed": "直近 24時間でプロキシを経由しなかったセッション {count}件",
         "bypassed-hint": "新しいターミナルで Claude Code を再起動してください (IDE・スクリプト実行はプロキシを経由しない場合があります)",
         "corrupted": "シェル設定ファイルの spyglass プロキシブロックが壊れています",
         "corrupted-hint": "設定画面 > プロキシから再インストールしてください"
@@ -138,7 +138,7 @@
         "absent": "設定ファイルなし — 既定値で動作",
         "parse-error": "設定ファイルエラー — 既定値で動作中 ({path}: {error})",
         "parse-error-hint": "application.yml の形式を修正してからサーバーを再起動してください",
-        "ignored-keys": "設定ファイルに書かれているが使われていないキー {count} 個: {keys}",
+        "ignored-keys": "設定ファイルに書かれているが使われていないキー {count}個: {keys}",
         "ignored-keys-hint": "このバージョンで廃止されたか、名前が間違っているキーです。application.yml から削除してください。正しい名前は spyglass config で確認できます"
       },
       "graph": {
@@ -151,7 +151,7 @@
         "no-data": "サブスクリプション上限の情報なし — API キー利用か、まだ観測なし",
         "warning": "サブスクリプション上限に近づいています",
         "warning-hint": "上限が戻る時刻は spyglass 画面の上部バーで確認してください",
-        "throttled": "直近 1 時間のリクエスト拒否 {count} 回 (HTTP 429)",
+        "throttled": "直近 1時間のリクエスト拒否 {count}回 (HTTP 429)",
         "throttled-hint": "Claude Code が自動で再試行します。続く場合は少し時間を空けてください",
         "rejected": "サブスクリプション上限に到達 — 戻るまでリクエストは拒否されます",
         "rejected-hint": "上限が戻る時刻まで待ってください(spyglass 画面の上部バー)"
@@ -198,7 +198,7 @@
       "summary-dry-run-tail": "actual changes were NOT written. Re-run without --dry-run to apply."
     },
     "stop": {
-      "active-sessions": "プロキシを使っている Claude セッションが {count} 件あります。サーバーを止めるとそのセッションのリクエストが失敗します。",
+      "active-sessions": "プロキシを使っている Claude セッションが {count}件あります。サーバーを止めるとそのセッションのリクエストが失敗します。",
       "confirm": "それでも止めますか? [y/N]",
       "cancelled": "止めませんでした。",
       "use-force": "それでも止める場合は spyglass stop --force を実行してください。"

@@ -5,10 +5,12 @@
  *   srp-redesign Phase 2: api.ts(406줄) 분해 결과.
  *   변경 이유: "proxy_requests 노출 정책·payload 디코딩 변경".
  *
- *   포함 라우트 (3개):
+ *   포함 라우트 (5개):
  *   - GET /api/proxy-requests          — HTTP 레벨 메트릭
  *   - GET /api/proxy-requests/stats    — 프록시 집계 통계
  *   - GET /api/proxy-requests/:id/messages — payload(zstd) 디코드 후 messages 추출
+ *   - GET /api/proxy-requests/first    — 내 요청 하나의 첫 호출(K19). 모양은 @spyglass/types talk-sent.ts
+ *   - GET /api/proxy-requests/:id/sent — 그 호출에 실린 글의 이름과 크기. part 를 주면 그 글의 전문
  */
 
 import {
@@ -19,6 +21,8 @@ import {
   getRecentProxyRequests,
   reconstructProxyPayloadText,
 } from '@spyglass/storage';
+import { hideBody } from '../domain/hide-body';
+import { firstCallOf, sentOf, sentTextOf } from '../domain/sent-text';
 import { jsonResponse, limitMeta, parseListLimit, pathPart, takeList, type RouteHandler } from './_shared';
 
 export const proxyRouter: RouteHandler = (_req, db, url, path, method) => {
@@ -45,6 +49,20 @@ export const proxyRouter: RouteHandler = (_req, db, url, path, method) => {
       : Date.now() - 24 * 60 * 60 * 1000; // 기본 24시간
     const stats = getProxyStats(db, sinceMs);
     return jsonResponse({ success: true, data: stats });
+  }
+
+  if (path === '/api/proxy-requests/first' && method === 'GET') {
+    const talk = url.searchParams.get('session_id');
+    if (!talk) return jsonResponse({ success: false, error: 'session_id is required' }, 400);
+    return jsonResponse({ success: true, data: firstCallOf(db, talk, url.searchParams.get('turn_id')) });
+  }
+
+  if (/^\/api\/proxy-requests\/[^/]+\/sent$/.test(path) && method === 'GET') {
+    const row = getProxyRequestById(db, pathPart(path.split('/')[3]));
+    if (!row) return jsonResponse({ success: false, error: 'proxy request not found' }, 404);
+    const part = url.searchParams.get('part');
+    const data = part === null ? sentOf(db, row) : sentTextOf(db, row, part);
+    return data ? jsonResponse({ success: true, data }) : jsonResponse({ success: false, error: 'part not found' }, 404);
   }
 
   // GET /api/proxy-requests/:id/messages — payload(zstd) 디코드 후 user messages + system_hash 반환
@@ -78,7 +96,7 @@ export const proxyRouter: RouteHandler = (_req, db, url, path, method) => {
         id: row.id,
         system_hash: row.system_hash,
         system_byte_size: row.system_byte_size,
-        messages,
+        messages: hideBody(messages, true), // 도구에 넣은 것 그대로라 수로 된 비밀번호도 온다
         ...(decodeError ? { decode_error: decodeError } : {}),
       },
     });

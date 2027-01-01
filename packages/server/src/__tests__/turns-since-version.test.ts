@@ -69,6 +69,16 @@ async function sameAsSliced(what: string): Promise<void> {
   }
 }
 
+it('비밀번호와 키는 나눠 받은 답에서도 가려진다', async () => {
+  prompt('secret', 1, { preview: '키는 sk-sample-not-real-0123456789 이다' });
+  for (const query of ['', '&since_version=']) {
+    const text = JSON.stringify((await read(query)).data);
+    expect(text).toContain('[가림]');
+    expect(text).not.toContain('sk-sample');
+  }
+  db.instance.run("DELETE FROM requests WHERE id = 'p-secret'");
+});
+
 const tokens = (n: number) => ({ tokens_input: n, tokens_output: n, tokens_total: n * 2 });
 const prompt = (turn: string, at: number, more = {}) => createRequest(db.instance, {
   id: `p-${turn}`, session_id: S, timestamp: T0 + at, type: 'prompt', turn_id: turn, model: MODEL, preview: `묻기 ${turn}`, ...tokens(1), ...more,

@@ -8,15 +8,19 @@
 import type { Database } from 'bun:sqlite';
 import { metricsRouter } from '@spyglass/metrics';
 import { jsonResponse } from './_shared';
+import { againRouter } from './again';
+import { codeHistoryRouter } from './code-history';
 import { conversationsRouter } from './conversations';
 import { dashboardRouter } from './dashboard';
 import { eventsRouter } from './events';
 import { findRouter } from './find';
 import { frictionRouter } from './friction';
 import { homeRouter } from './home';
+import { hookToolsRouter } from './hook-tools';
 import { instructionsRouter } from './instructions';
 import { metaDocsRouter } from './meta-docs';
 import { nowRouter } from './now';
+import { pictureRouter } from './picture';
 import { projectsRouter } from './projects';
 import { proxyRouter } from './proxy';
 import { proxyActiveSessionsRouter } from './proxy-active-sessions';
@@ -30,7 +34,10 @@ import { sessionsContextRouter } from './sessions-context';
 import { statsRouter } from './stats';
 import { systemPromptsRouter } from './system-prompts';
 import { talkAsksRouter } from './talk-asks';
+import { talkFilesRouter } from './talk-files';
+import { talkSavingsRouter } from './talk-savings';
 import { talksRouter } from './talks';
+import { thisComputerTalksRouter } from './this-computer-talks';
 import { usageLimitsRouter } from './usage-limits';
 import { usageTodayRouter } from './usage-today';
 
@@ -48,9 +55,14 @@ const READ_ROUTERS = [
   homeRouter,
   nowRouter,
   findRouter,
+  codeHistoryRouter,
   repeatsRouter,
+  againRouter,
+  hookToolsRouter,
   talksRouter,
   talkAsksRouter,
+  talkFilesRouter,
+  talkSavingsRouter,
   eventsRouter,
   frictionRouter,
   instructionsRouter,
@@ -58,8 +70,10 @@ const READ_ROUTERS = [
   proxyActiveSessionsRouter,
   usageLimitsRouter,
   usageTodayRouter,
+  pictureRouter,
   projectsRouter,
   systemPromptsRouter,
+  thisComputerTalksRouter,
 ];
 
 /** 맞는 라우트를 부른다. 없으면 404. */

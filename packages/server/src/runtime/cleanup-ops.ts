@@ -23,7 +23,7 @@ import { Database } from 'bun:sqlite';
 import { chmodSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
-  archiveProxyBodies, deleteOldData, deleteOldestRows, FileArchiveStore, firstStepSize, getArchiveDir, nextStepSize, previewRetention, readRowsBefore, rebuildStatsHourly, statsHourlyDiffers, retentionTotalRowBytes,
+  archiveProxyBodies, deleteOldData, deleteOldestRows, FileArchiveStore, firstStepSize, getArchiveDir, nextStepSize, openForWrite, previewRetention, readRowsBefore, rebuildStatsHourly, statsHourlyDiffers, retentionTotalRowBytes,
   runVacuumMaintenance, settleUsage, WAL_MODE_PRAGMAS,
   type ArchiveStore, type RetentionPreview,
 } from '@spyglass/storage';
@@ -90,12 +90,12 @@ function openForRead(dbPath: string, queryOnly: boolean): Database {
 
 /** 쓰기 연결 — 서버 연결과 같은 PRAGMA(외래 키·busy_timeout 등, storage schema.ts WAL_MODE_PRAGMAS). */
 export function openWritable(dbPath: string): Database {
-  const db = new Database(dbPath);
-  // connection.ts enableWalMode 와 같은 방식 — 주석을 걷고 문장마다 실행한다.
-  for (const pragma of WAL_MODE_PRAGMAS.replace(/--[^\n]*/g, '').split(';').map((p) => p.trim()).filter(Boolean)) {
-    db.prepare(pragma).run();
-  }
-  return db;
+  return openForWrite(dbPath, (db) => {
+    // connection.ts enableWalMode 와 같은 방식 — 주석을 걷고 문장마다 실행한다.
+    for (const pragma of WAL_MODE_PRAGMAS.replace(/--[^\n]*/g, '').split(';').map((p) => p.trim()).filter(Boolean)) {
+      db.run(pragma);
+    }
+  });
 }
 
 /** 미리보기 — 읽다가 일시 오류(malformed·no such table)가 나면 새 연결로 한 번만 다시 읽는다(cas-stats-worker.ts 와 같은 이유). */

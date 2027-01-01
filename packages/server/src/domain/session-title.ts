@@ -16,7 +16,8 @@
  * 의존성: hook/prompt-origin.ts (순수 함수)
  */
 
-import type { SessionPromptPreview } from '@spyglass/storage';
+import { isNod, type SessionPromptPreview } from '@spyglass/storage';
+import { hideSecrets } from '@spyglass/types';
 import { classifyPromptOrigin, promptHead } from '../hook/prompt-origin';
 
 /** 제목 글 최대 길이. 화면은 한 줄로 더 줄여 보이고, 응답이 미리보기(2000자)만큼 커지지 않게 자른다. */
@@ -38,9 +39,13 @@ export function pickFirstHumanPrompt(candidates: readonly SessionPromptPreview[]
   return null;
 }
 
+/** 이름이 같은 대화를 가를 말 — 맞장구가 아닌 마지막 말. 맞장구뿐이면 그것을 준다. candidates 는 늦은 것부터다. */
+export const pickTellingAsk = (candidates: readonly SessionPromptPreview[]): FirstHumanPrompt | null =>
+  pickFirstHumanPrompt(candidates.filter((c) => c.text !== null && !isNod(titleText(c.text)))) ?? pickFirstHumanPrompt(candidates);
+
 /** 입력을 한 줄 제목으로. 태그만 있으면 빈 글이다. */
 export function titleText(raw: string): string {
-  return promptHead(raw)
+  return promptHead(hideSecrets(raw))
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { createRequest, createSession, runMigrations } from '@spyglass/storage';
+import { createEvent, createRequest, createSession, runMigrations } from '@spyglass/storage';
 import { sessionsRouter } from '../routes/sessions';
 import { apiRouter } from '../api';
 import { toolSource } from '../mcp-tool-name';
@@ -82,6 +82,51 @@ describe('GET /api/tool-stats — 프로젝트 없이 전체', () => {
     expect(rows['mcp__plugin_context7_context7__query-docs'].source).toEqual({ kind: 'plugin', name: 'context7_context7' });
     expect(rows['Skill(commit-tools:commit)'].source).toEqual({ kind: 'plugin', name: 'commit-tools' });
     expect(rows['Skill(commit)'].source).toEqual({ kind: 'builtin', name: null });
+  });
+
+  it.each(['Bearer ', 'Authorization: Basic ', 'password: ', 'ghp_'])('이름표의 괄호 앞에서 잘린 키도 가린다: %s', async (head) => {
+    const key = 'mAdeUpKeyForTest'.repeat(6);
+    for (const tool of ['Agent', 'Skill']) call('a1', tool, `배포 서버 점검 ${head}${key}`.slice(0, 80));
+    const names = (await get('/api/tool-stats')).map((r) => r.tool_name as string).filter((name) => name.includes('배포 서버 점검'));
+    expect(names.toSorted()).toEqual(['Agent', 'Skill'].map((tool) => `${tool}(배포 서버 점검 ${head === 'ghp_' ? '' : head}[가림])`));
+  });
+});
+
+describe('GET /api/tool-stats/turns — 도구 하나를 쓴 요청', () => {
+  const ask = (id: string, turn: string, at: number, text: string): void => {
+    createRequest(db, { id, session_id: 'a1', turn_id: turn, timestamp: at, type: 'prompt', event_type: 'user_prompt', preview: text });
+  };
+  const used = (id: string, turn: string, tool: string, at: number, detail = 'x'): void => {
+    createRequest(db, { id, session_id: 'a1', turn_id: turn, timestamp: at, type: 'tool_call', tool_name: tool, tool_detail: detail, event_type: 'tool', duration_ms: 1 });
+  };
+  const failed = (id: string, tool: string, at: number, more: object = {}): void => {
+    createEvent(db, { event_id: id, event_type: 'PostToolUseFailure', session_id: 'a1', timestamp: at, payload: JSON.stringify({ tool_name: tool, tool_input: {}, ...more }) });
+  };
+  const turnsOf = async (query: string) => (await get(`/api/tool-stats/turns?${query}`)).map((r) => [r.turnId, r.text]);
+
+  it('요청마다 한 줄, 새것부터. 스킬은 이름까지 같은 것만', async () => {
+    ask('p1', 't1', now - 50_000, '장바구니 고쳐 줘');
+    ask('p2', 't2', now - 30_000, '배포해 줘');
+    used('u1', 't1', 'Grep', now - 49_000);
+    used('u2', 't1', 'Grep', now - 48_000);
+    used('u3', 't2', 'Grep', now - 29_000);
+    used('u4', 't2', 'Skill', now - 28_000, '배포 절차');
+    expect(await turnsOf('tool=Grep')).toEqual([['t2', '배포해 줘'], ['t1', '장바구니 고쳐 줘']]);
+    expect(await turnsOf(`tool=${encodeURIComponent('Skill(배포 절차)')}`)).toEqual([['t2', '배포해 줘']]);
+  });
+
+  it('실패는 도구 통계의 실패와 같은 것만 세고, 바로 앞에 온 요청에 잇는다. 사람이 멈춘 것은 뺀다', async () => {
+    ask('p1', 't1', now - 50_000, '장바구니 고쳐 줘');
+    ask('p2', 't2', now - 30_000, '배포해 줘');
+    failed('f1', 'Grep', now - 40_000);
+    failed('f2', 'Grep', now - 20_000, { is_interrupt: true });
+    failed('f3', 'Edit', now - 20_000);
+    expect(await turnsOf('tool=Grep&failed=1')).toEqual([['t1', '장바구니 고쳐 줘']]);
+  });
+
+  it('도구를 안 주면 400', async () => {
+    const url = new URL('http://localhost/api/tool-stats/turns');
+    expect((sessionsRouter(new Request(url), db, url, url.pathname, 'GET') as Response).status).toBe(400);
   });
 });
 

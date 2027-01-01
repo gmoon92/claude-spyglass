@@ -53,7 +53,8 @@ export interface RuleMissesResult {
    * auto_invocable: false 면 자동 호출 대상이 아닌 문서(K2) — rule_hits 의 놓침을 세지 않는다.
    */
   rules: Array<HitRule & { broad: boolean; auto_invocable: boolean }>;
-  rule_hits: Array<RuleHit & { broad: boolean; auto_invocable: boolean }>;
+  /** missed_days: 안 불린 턴이 있는 날과 그 수(이 Mac 의 날짜). 더하면 manual_turns 다. */
+  rule_hits: Array<RuleHit & { broad: boolean; auto_invocable: boolean; missed_days: Array<{ date: string; n: number }> }>;
   rule_summary: JudgeResult['summary'] & {
     /** payload 를 풀어 원문을 본 Bash 행 수(응답 시간 진단용). */
     decoded_commands: number;
@@ -67,20 +68,25 @@ export interface RuleMissesResult {
 /**
  * 문서 건강 계산 결과 — 규칙 기반 놓침(HR2) 필드 + 문서 건강 필드 + 설명 매칭 놓침 후보(HR3a, 5.1).
  * `miss` 는 GET /api/docs-health/docs/:docId/cases 가 쓰는 서버 안 값이다 — /api/docs-health 응답에서는 뺀다(원문 발췌가 들어 있다).
+ * `missed` 는 규칙으로 안 불린 턴 모두 — GET /api/docs-health/docs/:docId/asks 만 쓴다.
  * `flow` 는 연계 흐름(HR4) — GET /api/docs-health/flow·/flow/evidence 가 쓰고 /api/docs-health 응답에서는 뺀다.
  */
 export type DocsHealthResult = RuleMissesResult & DocsOverview & {
   miss: MissCandidatesResult;
+  missed: MissedTurns;
   flow: DocsFlowResult;
   /** 읽지 못해 빠진 규칙이 있다 — 히트율이 틀릴 수 있어 오래 캐시하지 않고, 화면은 「규칙 없음」 대신 읽지 못했다고 보인다. */
   rules_unread: boolean;
 };
 
+/** 문서 이름 → 규칙으로 안 불린 턴. rule_hits 의 manual_turns 와 수가 같다. */
+export type MissedTurns = Record<string, Array<{ session_id: string; turn_id: string; at: number }>>;
+
 /** 문서 건강 한 번 계산(캐시 없음) — 동기 경로(getDocsHealth)와 Worker(docs-health/compute-worker)가 같이 쓴다. */
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
   const judged = judgeRange(db, range, now);
   const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
-  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -471,7 +477,7 @@ function judgeRange(
   db: Database,
   range: DocsHealthRange,
   now: number,
-): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; rules_unread: boolean } {
+): { result: RuleMissesResult; turns: TurnVerdict[]; manualOnly: Set<string>; prompts: JudgePrompt[]; rules_unread: boolean; missed: MissedTurns } {
   const { rules, unread_roots } = collectRules(db);
   const rules_unread = unread_roots.size > 0;
   const manualOnly = listManualOnlyDocNames(db);
@@ -510,13 +516,19 @@ function judgeRange(
     rules,
     { gitRootOf: makeGitRootOf(), homeDir: homedir() },
   );
-  return { turns: judged.turns, manualOnly, prompts, rules_unread, result: {
+  const missed: MissedTurns = {};
+  for (const { doc, verdict, session_id, turn_id, at } of judged.turns) {
+    if (verdict === 'manual' && !manualOnly.has(doc)) (missed[doc] ??= []).push({ session_id, turn_id, at });
+  }
+  return { turns: judged.turns, manualOnly, prompts, rules_unread, missed, result: {
     range: { from: range.from, to: range.to },
     rules: rules.map((r) => ({ ...r, broad: isBroadRule(r.signatures), auto_invocable: !manualOnly.has(r.doc) })),
     rule_hits: judged.docs.map((h) => {
       const flags = { broad: isBroadRule(h.signatures), auto_invocable: !manualOnly.has(h.doc) };
       // 모델이 부를 수 없게 만든 문서를 "놓쳤다" 고 하면 틀린 지적이다 — 놓침·근거를 비우고 불린 수만 둔다(K2).
-      return flags.auto_invocable ? { ...h, ...flags } : { ...h, ...flags, manual_turns: 0, hit_rate: null, evidence: [] };
+      return flags.auto_invocable
+        ? { ...h, ...flags, missed_days: daysOf(missed[h.doc] ?? []) }
+        : { ...h, ...flags, manual_turns: 0, hit_rate: null, evidence: [], missed_days: [] };
     }),
     rule_summary: {
       ...judged.summary,
@@ -526,6 +538,15 @@ function judgeRange(
     },
   } };
 }
+
+const daysOf = (turns: ReadonlyArray<{ at: number }>): Array<{ date: string; n: number }> => {
+  const days = new Map<string, number>();
+  for (const { at } of turns) {
+    const date = new Date(at).toLocaleDateString('en-CA');
+    days.set(date, (days.get(date) ?? 0) + 1);
+  }
+  return [...days].map(([date, n]) => ({ date, n })).sort((a, b) => (a.date < b.date ? -1 : 1));
+};
 
 /**
  * 압축 이벤트를 읽을 세션 — 규칙 문서 스킬을 부른 적 있는 세션만. 압축은 '지침 적용 중'

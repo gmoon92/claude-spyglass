@@ -5,7 +5,11 @@
  * 호출 흐름: lifecycle startServer → startUsageSync / stopServer → 돌려받은 함수
  */
 import type { Database } from 'bun:sqlite';
-import { backfillApiCalls, backfillFindTexts, drainRecountQueue, keepTrimmedSums, RECOUNT_KINDS } from '@spyglass/storage';
+import {
+  backfillApiCalls, backfillDayTotals, backfillFindTexts, collectCodeEdits, countSaid, countTalkTools, countWalls, drainRecountQueue,
+  isHookToolsAsked, keepTrimmedSums, RECOUNT_KINDS,
+} from '@spyglass/storage';
+import { countHookRuns } from '../hook-times/count';
 import { runtimeWorkerSpec } from './worker-code';
 
 /** 한 번에 세는 표시 수. */
@@ -24,6 +28,13 @@ const RESPAWN_MAX_MS = 60_000;
 const BACKFILLS: Array<[what: string, step: (db: Database) => boolean]> = [
   ['api_calls backfill', backfillApiCalls],
   ['find_texts backfill', backfillFindTexts],
+  ['day_totals backfill', (db) => backfillDayTotals(db)],
+  ['count of walls', countWalls], // 새로 들어온 것도 여기서 센다
+  ['count of said', countSaid], // 새 말이 있으면 한 시간에 한 번까지
+  // 아래 둘은 그 패널을 처음 본 때부터, 1분에 한 번까지
+  ['tools in talks', (db) => !isHookToolsAsked(db) || countTalkTools(db)],
+  ['hook runs', (db) => !isHookToolsAsked(db) || countHookRuns(db)],
+  ['collect of code edits', (db) => collectCodeEdits(db)], // 새로 들어온 것도 여기서 모은다
 ];
 
 /** report(무엇, null) = 됐다. */

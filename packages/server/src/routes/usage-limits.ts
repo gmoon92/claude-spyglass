@@ -19,14 +19,18 @@
  *                           runtime/usage-snapshot.ts) — 기억이 메인에 있어 Worker 에서 도는 이 라우트는 프록시 값만 준다.
  *   조직 ID 는 넣지 않는다. 해석 규칙은 storage queries/usage-limits.ts.
  *
- * 의존성: @spyglass/storage getUsageLimits
+ * GET /api/usage/limits/week — 7일 한도가 차 온 길. 모양은 @spyglass/types limit-week.ts.
+ *
+ * 의존성: @spyglass/storage getUsageLimits · getLimitWeek
  * 호출 흐름: api.ts → routes/read-routes.ts → usageLimitsRouter
  */
 
-import { getUsageLimits } from '@spyglass/storage';
+import { getLimitWeek, getUsageLimits } from '@spyglass/storage';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 export const usageLimitsRouter: RouteHandler = (_req, db, _url, path, method) => {
-  if (path !== '/api/usage/limits' || method !== 'GET') return null;
+  if (method !== 'GET') return null;
+  if (path === '/api/usage/limits/week') return jsonResponse({ success: true, data: getLimitWeek(db, Date.now()) });
+  if (path !== '/api/usage/limits') return null;
   return jsonResponse({ success: true, data: getUsageLimits(db, Date.now()) });
 };

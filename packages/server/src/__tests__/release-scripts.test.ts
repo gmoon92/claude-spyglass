@@ -65,7 +65,8 @@ case "$1 $2" in
     [[ -f "$FAKE_GH_STORE/exists" ]] ;;
   "release create")
     touch "$FAKE_GH_STORE/exists"
-    for a in "$@"; do [[ "$a" == "--draft" ]] && touch "$FAKE_GH_STORE/draft"; done ;;
+    for a in "$@"; do [[ "$a" == "--draft" ]] && touch "$FAKE_GH_STORE/draft"; done
+    true ;;
   "release upload")
     [[ -f "$FAKE_GH_STORE/exists" ]] || exit 1
     for a in "\${@:3}"; do [[ -f "$a" ]] && cp "$a" "$FAKE_GH_STORE/assets/"; done ;;
@@ -218,6 +219,7 @@ describe('release-local.sh — draft 로 만들고 tap 뒤에 공개', () => {
     expect(r.status).toBe(0);
     expect(releaseCalls(sb)).toEqual(['view', 'create --draft', 'upload', 'download', 'view', 'edit --draft=false']);
     expect(existsSync(join(sb.store, 'draft'))).toBe(false); // 공개됨
+    expect(readFileSync(sb.log, 'utf8')).toContain(' --latest');
 
     const formula = remoteFormula(sb);
     expect(formula).toContain(`  version "${V}"`);
@@ -498,6 +500,59 @@ describe('릴리스 워크플로 — 시험이 통과해야 tap 을 갱신하고
       expect(runs(result, 'success', false)).toBe(false);
       expect(runs(result, 'skipped', true)).toBe(false);
       if (result !== 'skipped') expect(runs('success', result, true)).toBe(false);
+    }
+  });
+
+  /** 워크플로 단계의 셸을 GitHub 처럼(bash -eo pipefail) 그대로 돌린다. */
+  const step = (name: string, job: string, title: string): string => {
+    const found = workflow(name).jobs[job].steps.find((s: { name?: string }) => s.name === title);
+    if (!found) throw new Error(`${name} ${job} 에 '${title}' 단계가 없다`);
+    return found.run;
+  };
+  const shell = (script: string, cwd: string, env: Record<string, string>) => {
+    const r = spawnSync('bash', ['-eo', 'pipefail', '-c', script], { cwd, encoding: 'utf8', env, timeout: 60_000 });
+    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+  };
+
+  it('정식 판은 Latest 로, 시험판은 시험판으로 나간다', () => {
+    const sb = makeSandbox();
+    try {
+      const create = step('release.yml', 'create-release', 'Create release if absent');
+      const at = (TAG: string) => {
+        rmSync(join(sb.store, 'exists'), { force: true });
+        writeFileSync(sb.log, '');
+        expect(shell(create, sb.repo, { ...sb.env, TAG, GITHUB_REPOSITORY: REPO }).status).toBe(0);
+        return readFileSync(sb.log, 'utf8').split('\n').find((l) => l.startsWith('gh release create'));
+      };
+      expect(at('v5.8.0')).toBe(`gh release create v5.8.0 --repo ${REPO} --title v5.8.0 --generate-notes --draft`);
+      expect(at('v5.8.0-rc.1')).toContain('--prerelease');
+
+      // 공개 단계 — 정식 판은 Latest 로 못 박고, 시험판에는 붙이지 않는다.
+      const publish = step('release.yml', 'tap', 'Publish release (after tap)');
+      const edited = (RELEASE_TAG: string) => {
+        writeFileSync(sb.log, '');
+        expect(shell(publish, sb.repo, { ...sb.env, RELEASE_TAG, GITHUB_REPOSITORY: REPO, RUNNER_TEMP: sb.dir }).status).toBe(0);
+        return readFileSync(sb.log, 'utf8').trim();
+      };
+      expect(edited('v5.8.0')).toBe(`gh release edit v5.8.0 --repo ${REPO} --notes-file ${sb.dir}/release-notes.md --draft=false --latest`);
+      expect(edited('v5.8.0-rc.1')).not.toContain('--latest');
+    } finally {
+      rmSync(sb.dir, { recursive: true, force: true });
+    }
+  });
+
+  it('태그와 릴리스를 지우거나 옮기는 명령이 릴리스 길 어디에도 없다', () => {
+    const files = [
+      ...readdirSync(join(PROJECT_ROOT, '.github/workflows')).map((n) => join('.github/workflows', n)),
+      ...readdirSync(join(PROJECT_ROOT, 'scripts')).filter((n) => n.endsWith('.sh') && n !== 'test-release-automation.sh').map((n) => join('scripts', n)),
+    ];
+    const risky = /git\b[^|&;]*\btag\s+(-\w*[dfm]|--delete|--force)|git\b[^|&;]*\bpush\b[^|&;]*(\s-\w*[fd]\b|--force|--delete|--tags|--mirror|\s:|\s\+)|gh release delete|git\/refs/;
+    const hits = files.flatMap((f) => readFileSync(join(PROJECT_ROOT, f), 'utf8').split('\n')
+      .filter((l) => !/^\s*#/.test(l) && risky.test(l)).map((l) => `${f}: ${l.trim()}`));
+    expect(hits).toEqual([]);
+    // 검사식이 정말 잡는지
+    for (const bad of ['git tag -f v1.0.0', 'git -C x tag -d v1.0.0', 'git push -f origin v1.0.0', 'git push origin :refs/tags/v1.0.0', 'git push origin --delete v1.0.0', 'gh release delete v1.0.0']) {
+      expect([bad, risky.test(bad)]).toEqual([bad, true]);
     }
   });
 

@@ -46,6 +46,8 @@ import {
   projectAliasNumbers,
   getSessionSubagentRuns,
   getSessionToolStats,
+  listFlowTurnInfo,
+  listToolTurns,
   getTurnsBySession,
   listSessionTurns,
   getTurnPromptOrigins,
@@ -64,8 +66,12 @@ import { EVENTS_MAX_LIMIT, jsonResponse, parseListLimit, pathPart, takeList, typ
 import { toolSource } from '../mcp-tool-name';
 import { pickFirstHumanPrompt } from '../domain/session-title';
 import { turnOrigin, turnOriginMap } from '../domain/turn-origin';
+import { hideBody } from '../domain/hide-body';
 import { changedTurns } from '../domain/turn-versions';
-import { keepNewReminderBlocks } from '@spyglass/types';
+import { keepNewReminderBlocks, type ToolTurn } from '@spyglass/types';
+
+const TOOL_TURNS = 50;
+const TOOL_TURNS_WINDOW_MS = 30 * 24 * 60 * 60_000;
 
 /**
  * 4.17 F31: 세션 제목 = 첫 사람 입력. 상세(GET /api/sessions/:id)와 목록이 같은 함수로 같은 글을 낸다.
@@ -329,7 +335,7 @@ function turnsResponse(db: Database, url: URL, turns: Array<NormalizedTurn & { o
   const same = new URL(url);
   same.searchParams.delete('since_version');
   same.searchParams.sort();
-  const { json, version, partial, removed } = changedTurns(db, same.pathname + same.search, turns, asked);
+  const { json, version, partial, removed } = changedTurns(db, same.pathname + same.search, hideBody(turns), asked);
   // 턴은 견줄 때 이미 JSON 으로 바꿨다 — 큰 세션을 두 번 바꾸지 않게 그대로 이어 붙인다.
   const body = `{"success":true,"data":[${json.join(',')}],"prologue":[],"meta":${JSON.stringify({ ...meta, version, partial, removed })}}`;
   return new Response(body, { headers: { 'Content-Type': 'application/json' } });
@@ -543,6 +549,19 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
   // GET /api/tool-stats?from&to&project? (P3, ADR-006) — 프로젝트를 고르지 않으면 전체. 도구 탭의 기본 요청.
   if (path === '/api/tool-stats' && method === 'GET') {
     return toolStatsResponse(db, url, url.searchParams.get('project') || null);
+  }
+
+  // GET /api/tool-stats/turns?tool=&failed=1 — 그 도구를 쓴(실패한) 요청을 새것부터 50개까지. 기간은 최근 30일.
+  if (path === '/api/tool-stats/turns' && method === 'GET') {
+    const tool = url.searchParams.get('tool');
+    if (!tool) return jsonResponse({ success: false, error: 'tool is required' }, 400);
+    const turns = listToolTurns(db, { tool, failed: url.searchParams.get('failed') === '1', fromTs: Date.now() - TOOL_TURNS_WINDOW_MS, limit: TOOL_TURNS });
+    const info = listFlowTurnInfo(db, turns.filter((r): r is typeof r & { turn_id: string } => r.turn_id !== null));
+    const data = turns.map((r): ToolTurn => {
+      const i = info.get(`${r.session_id}\u0000${r.turn_id}`);
+      return { sessionId: r.session_id, turnId: r.turn_id, at: r.at, text: i?.excerpt ?? null, project: i?.project ?? null };
+    });
+    return jsonResponse({ success: true, data });
   }
 
   // GET /api/projects/:name/tool-stats (ADR-004 meta-docs-tool-stats) — /api/tool-stats?project= 의 별칭(옛 화면 호환).

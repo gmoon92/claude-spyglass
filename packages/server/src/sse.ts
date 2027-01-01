@@ -13,6 +13,7 @@
  *   화면은 오류를 받거나 핑이 멎으면 다시 붙고, 빠진 구간은 다시 읽어 메운다(web app/app-sse.ts markResync, tui useSSE refill).
  */
 
+import { hideBody } from './domain/hide-body';
 import type { NormalizedRequest } from './domain/request-normalizer';
 import { corsHeaders, SSE_PING_MS } from '@spyglass/types';
 import { logVerbose } from '@spyglass/storage';
@@ -35,6 +36,7 @@ export type SSEEventType =
   | 'session_update'
   | 'token_update'
   | 'stats_update'
+  | 'again_update' // 「또」의 금이나 물을 것이 바뀌었다(again/door.ts)
   | 'ping'
   | 'server_shutdown';
 
@@ -132,7 +134,7 @@ function sendEvent(controller: Controller, event: SSEEvent): void {
  */
 export function broadcastUpdate(event: Omit<SSEEvent, 'timestamp'>): void {
   const fullEvent: SSEEvent = {
-    ...event,
+    ...hideBody(event),
     timestamp: Date.now(),
   };
   for (const controller of [...connections.keys()]) sendEvent(controller, fullEvent);

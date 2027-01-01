@@ -1,27 +1,14 @@
 /**
- * cli/open.ts — `spyglass open` 명령.
+ * cli/open.ts — `spyglass open`. 맥에 앱이 있으면 앱을, 없으면 서버의 화면을 브라우저로 연다.
  *
- * 책임:
- *   - 로컬 spyglass 데몬의 health 를 확인하고 대시보드를 시스템 브라우저로 연다.
- *   - 미실행 시 actionable guidance 출력 (interactive prompt 금지).
- *
- * 의존성:
- *   - runtime/config 의 PORT/HOST (env 변경을 그대로 따른다)
- *   - macOS `open`, Linux `xdg-open`, Windows `cmd /c start` 분기로 외부 브라우저 호출
- *
- * 호출 흐름:
- *   daemon.ts dispatchDaemonCommand('open')
- *     → openCommand()
- *         → waitForServer() — 1초 timeout × 5회 (200ms 간격) retry
- *             ├─ 200 OK   → openBrowser → Case A 또는 Case D
- *             └─ 모두 fail → Case B 안내 (exit 1)
- *
- * 비범위:
- *   - daemon 자동 시작, interactive prompt, lifecycle 추론.
- *   - update banner / OS notification.
+ * 앱은 서버가 꺼져 있으면 스스로 켜므로 앱을 열 때는 서버를 기다리지 않는다.
+ * 앱이 있는데 못 열면 브라우저로 넘어가지 않고 그렇다고 적는다.
+ * 묻지 않는다 — 브라우저로 열 서버가 꺼져 있으면 칠 명령을 적고 1 로 끝난다.
+ * 의존성: app/open-app.ts, runtime/config 의 PORT·HOST. 호출 흐름: runtime/daemon.ts → openCommand
  */
 
 import { spawn } from 'node:child_process';
+import { openApp } from '../app/open-app';
 import { PORT, HOST } from '../runtime/config';
 
 const FETCH_TIMEOUT_MS = 1000;
@@ -63,7 +50,7 @@ async function waitForServer(): Promise<boolean> {
 function openBrowser(url: string): boolean {
   const cmd =
     process.platform === 'darwin' ? 'open' :
-    process.platform === 'win32'  ? 'cmd'  :
+    process.platform === 'win32' ? 'cmd' :
     'xdg-open';
   const args =
     process.platform === 'win32' ? ['/c', 'start', '', url] :
@@ -78,16 +65,17 @@ function openBrowser(url: string): boolean {
   }
 }
 
-/**
- * `spyglass open` 진입점.
- *
- * 출력 정책:
- *   - Case A (서버 실행 중)   : "[Open] Opened <url>"           exit 0
- *   - Case B (서버 미실행)    : actionable guidance              exit 1
- *   - Case C (startup race)   : "[Open] Waiting..." 1회 + 위 처리
- *   - Case D (브라우저 실패)  : URL 출력 fallback                exit 0
- */
 export async function openCommand(): Promise<void> {
+  const app = process.platform === 'darwin' ? await openApp() : 'missing';
+  if (app === 'opened') {
+    console.log('[Open] Opened Claude Spyglass.');
+    return;
+  }
+  if (app === 'failed') {
+    console.log('[Open] Could not open the app. Open Claude Spyglass from your Applications folder.');
+    process.exit(1);
+  }
+
   const url = `http://${HOST}:${PORT}`;
   const ready = await waitForServer();
 

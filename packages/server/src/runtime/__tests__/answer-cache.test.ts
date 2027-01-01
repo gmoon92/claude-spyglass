@@ -160,7 +160,7 @@ describe('마지막 답', () => {
     expect((await tooOld).status).toBe(503);
   });
 
-  it('미리 세어 둔 답을 홈의 첫 요청이 받는다 — 하나씩 센다', async () => {
+  it('미리 세어 둔 답을 홈의 첫 요청이 받는다 — 하나씩 세고, 맨 뒤의 하루 그림은 읽기만 하고 남기지 않는다', async () => {
     const midnight = new Date(at).setHours(0, 0, 0, 0);
     const warmed = cache.warm();
     for (let i = 0; i < 7; i++) {
@@ -168,11 +168,18 @@ describe('마지막 답', () => {
       answer(`v${i}`);
       await Bun.sleep(0);
     }
+    expect(asked.map((a) => a.path)).toEqual(['/api/picture/day?range=day']);
+    answer('그림의 글');
     await warmed;
     later(5_000);
     expect(await json(cache.get(url(`/api/home/summary?today=${midnight}`)))).toMatchObject({ computed_at: at, data: 'v0' });
     expect(await json(cache.get(url(`/api/stats/cache?from=${midnight}&to=${at + 5_000}`)))).toMatchObject({ computed_at: at, data: 'v3' });
     expect(await json(cache.get(url('/api/repeats')))).toMatchObject({ computed_at: at, data: 'v6' });
+    const day = cache.get(url('/api/picture/day?range=day'));
+    answer('새 그림');
+    expect(await json(day)).toEqual({ success: true, data: '새 그림' });
+    cache.stop();
+    expect(readFileSync(file, 'utf8')).not.toContain('그림의 글');
   });
 });
 

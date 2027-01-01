@@ -497,37 +497,67 @@ export async function applyHookProfile(
 // =============================================================================
 
 /**
- * 이벤트 하나 병합 — current 의 spyglass 훅만 빼고 profile 묶음을 그 자리에 넣는다.
+ * 이벤트 하나 병합 — spyglass 훅만 profile 의 것으로 맞춘다. 다른 도구의 훅은 차례, 묶음, matcher 가 그대로다.
  *
- *   - 묶음({ matcher, hooks: [...] })에서 spyglass 훅(표시가 있거나 profile 의 훅과 똑같은 훅)만 뺀다. 다른 훅이 남은 묶음은 그대로 두고, spyglass 훅만
- *     있던 묶음은 없앤다. 처음부터 비어 있던 묶음이나 모양이 다른 항목은 건드리지 않는다.
- *   - profile 묶음은 spyglass 훅이 처음 있던 자리에 넣는다(없었으면 맨 뒤). 그래서 한 번 설치한 뒤 다시 설치하면
- *     결과가 같아 "바꿀 것 없음" 이 된다 — 맨 뒤에만 붙이면 다른 훅이 뒤에 있을 때마다 순서가 바뀌어 매번 쓴다.
+ *   - 모든 도구에 걸린 묶음에 spyglass 훅이 있으면 그 묶음 안에서 맞춘다. 이미 profile 과 같으면 묶음은 한 글자도 바뀌지 않는다.
+ *     다른 도구의 훅과 한 묶음이어도 나누지 않는다 — 사용자가 묶어 둔 모양이다.
+ *   - 그런 묶음이 없으면 profile 묶음을 spyglass 훅이 처음 있던 자리에 넣는다(없었으면 맨 뒤).
+ *   - 나머지 spyglass 훅(겹친 것, matcher 가 좁은 묶음의 것)은 뺀다. 그것만 있던 묶음은 없앤다.
+ *     처음부터 비어 있던 묶음이나 모양이 다른 항목은 건드리지 않는다.
  *   - current 가 배열이 아니면(Claude Code 가 읽지 못하는 모양) profile 값으로 바꾼다. 원래 값은 백업에 남는다.
  */
 function mergeHookEvent(current: JsonValue | undefined, profile: JsonValue): JsonValue {
   if (!Array.isArray(current) || !Array.isArray(profile)) return profile;
-  const profileHooks = new Set(
-    profile.flatMap((g) => (isPlainObject(g) && Array.isArray(g.hooks) ? g.hooks.map((h) => JSON.stringify(h)) : [])),
-  );
-  const isOurs = (h: JsonValue) => isSpyglassHook(h) || profileHooks.has(JSON.stringify(h));
+  const wanted = profile.flatMap((g) => (isHookGroup(g) ? g.hooks : []));
+  const wantedKeys = new Set(wanted.map((h) => JSON.stringify(h)));
+  const isOurs = (h: JsonValue) => isSpyglassHook(h) || wantedKeys.has(JSON.stringify(h));
+  const isRight = (g: HookGroup) => [...wantedKeys].every((key) => g.hooks.some((h) => JSON.stringify(h) === key));
+
+  const homes = profile.every((g) => isHookGroup(g) && coversEveryTool(g))
+    ? current.filter((g): g is HookGroup => isHookGroup(g) && coversEveryTool(g) && g.hooks.some(isOurs))
+    : [];
+  const home = homes.find(isRight) ?? homes[0];
+
   const kept: JsonValue[] = [];
   let insertAt: number | null = null;
   for (const group of current) {
-    if (!isPlainObject(group) || !Array.isArray(group.hooks)) {
+    if (!isHookGroup(group) || !group.hooks.some(isOurs)) {
       kept.push(group);
       continue;
     }
+    if (group === home) {
+      kept.push({ ...group, hooks: isRight(group) ? withoutRepeats(group.hooks, isOurs, wantedKeys) : replaceFirst(group.hooks, isOurs, wanted) });
+      continue;
+    }
+    insertAt ??= kept.length;
     const others = group.hooks.filter((h) => !isOurs(h));
-    if (others.length === group.hooks.length) {
-      kept.push(group);
-      continue;
-    }
-    if (insertAt === null) insertAt = kept.length;
     if (others.length > 0) kept.push({ ...group, hooks: others });
   }
-  kept.splice(insertAt ?? kept.length, 0, ...profile);
+  if (!home) kept.splice(insertAt ?? kept.length, 0, ...profile);
   return kept;
+}
+
+type HookGroup = Record<string, JsonValue> & { hooks: JsonValue[] };
+
+function isHookGroup(group: JsonValue): group is HookGroup {
+  return isPlainObject(group) && Array.isArray(group.hooks);
+}
+
+/** Claude Code 는 matcher 가 없거나 비었거나 '*' 이면 모든 도구에 건다. */
+function coversEveryTool({ matcher }: HookGroup): boolean {
+  return matcher === undefined || matcher === '' || matcher === '*';
+}
+
+/** 맞는 훅은 처음 것만 두고 나머지 spyglass 훅을 뺀다. */
+function withoutRepeats(hooks: JsonValue[], isOurs: (h: JsonValue) => boolean, wanted: ReadonlySet<string>): JsonValue[] {
+  const left = new Set(wanted);
+  return hooks.filter((h) => !isOurs(h) || left.delete(JSON.stringify(h)));
+}
+
+/** 첫 spyglass 훅의 자리에 wanted 를 넣고 나머지 spyglass 훅을 뺀다. */
+function replaceFirst(hooks: JsonValue[], isOurs: (h: JsonValue) => boolean, wanted: JsonValue[]): JsonValue[] {
+  const first = hooks.findIndex(isOurs);
+  return hooks.flatMap((h, i) => (i === first ? wanted : isOurs(h) ? [] : [h]));
 }
 
 /**

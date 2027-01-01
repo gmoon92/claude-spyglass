@@ -1,17 +1,18 @@
 /**
  * alerts/judge.ts — 읽은 값에서 알릴 일을 고른다(순수). 같은 일을 다시 알리지 않는 것은 once 로 넘겨 alerts/log.ts 가 지킨다.
  *
- * 종류 다섯: 컨텍스트 85% · 같은 도구 4번 연속 실패 · 구독 한도 · 수집 끊김 · 평소 하루의 3배.
+ * 종류 여섯: 컨텍스트 85% · 같은 도구 4번 연속 실패 · 구독 한도 · 수집 끊김 · 평소 하루의 3배 · 5분 넘게 답하지 않은 물음.
  * 한도는 우리 문턱을 두지 않는다 — 응답 헤더의 status 가 allowed_warning·rejected 일 때만 알린다.
  */
 import type { AlertFacts } from './facts';
 
-export const ALERT_KINDS = ['context', 'failures', 'limit', 'silence', 'usage'] as const;
+export const ALERT_KINDS = ['context', 'failures', 'limit', 'silence', 'usage', 'waiting'] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
 export interface AlertDetail {
   session_id?: string;
   pct?: number;
+  asked_at?: number;
   tool?: string;
   streak?: number;
   window?: 'five_hour' | 'seven_day';
@@ -29,6 +30,9 @@ export interface AlertCandidate {
 
 /** 끊긴 것 같은 첫 요청 뒤 이만큼 기다린다 — 쉬다가 다시 쓰면 첫 요청이 훅보다 몇 초 먼저 온다. */
 const SILENCE_CONFIRM_MS = 5 * 60_000;
+/** 물음은 대개 이보다 먼저 답한다. */
+const WAITING_MS = 5 * 60_000;
+const WEEK_MS = 7 * 24 * 60 * 60_000;
 const USAGE_RATIO = 3;
 const USAGE_MIN_HISTORY_MS = 14 * 24 * 60 * 60_000;
 
@@ -39,6 +43,11 @@ export function judgeAlerts(facts: AlertFacts, now: number): AlertCandidate[] {
 
   for (const c of facts.contexts) out.push({ kind: 'context', detail: c, once: daily(`context|${c.session_id}`) });
   for (const f of facts.failures) out.push({ kind: 'failures', detail: f, once: daily(`failures|${f.session_id}`) });
+
+  for (const a of facts.asks) {
+    if (now - a.asked_at < WAITING_MS) continue;
+    out.push({ kind: 'waiting', detail: a, once: [{ key: `waiting|${a.session_id}|${a.asked_at}`, until: a.asked_at + WEEK_MS }] });
+  }
 
   for (const l of facts.limits) {
     if (l.status !== 'allowed_warning' && l.status !== 'rejected') continue;

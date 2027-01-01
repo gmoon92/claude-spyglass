@@ -51,7 +51,7 @@ export async function collectStatusInputs(
   // 새 버전·다시 시작만·마이그레이션 지연·진행·실패는 업데이트 판정 한 곳(update/decide.ts)에서.
   const update = currentUpdate(db, now);
 
-  // null = DB 오류 — 수신 시각 모름
+  // null = DB 오류. 수신 시각을 모른다는 것은 recordsUnread 로 따로 알린다.
   const signals = facts.signals ?? { lastEventAt: null, lastProxyRequestAt: null, bypassedSessions: 0, windowSeconds: 86400 };
 
   const disk = getDiskStatus(dirname(DB_PATH));
@@ -60,6 +60,7 @@ export async function collectStatusInputs(
   return {
     now,
     recentMs: LIVE_STALE_THRESHOLD_MS,
+    recordsUnread: facts.signals === null,
     version: {
       runningVersion: v.runningVersion,
       latestTag: v.latestTag,

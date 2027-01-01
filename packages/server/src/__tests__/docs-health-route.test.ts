@@ -25,6 +25,8 @@ const PRODUCT = join(ROOT, 'workspace', 'product');
 let db: SpyglassDatabase;
 const NOW = Date.now();
 let seq = 0;
+// 앞 120자의 끝에 걸리는 지어낸 키. 자른 뒤에 가리면 앞부분이 남는다.
+const KEY = `ghp_${'a1'.repeat(18)}`;
 
 const req = (p: Record<string, unknown>): void => {
   seq += 1;
@@ -33,7 +35,7 @@ const req = (p: Record<string, unknown>): void => {
   } as never);
 };
 const prompt = (turn: string, text: string): void =>
-  req({ session_id: 's1', turn_id: turn, type: 'prompt', payload: JSON.stringify({ prompt: text, cwd: ROOT }) });
+  req({ session_id: 's1', turn_id: turn, type: 'prompt', preview: text, payload: JSON.stringify({ prompt: text, cwd: ROOT }) });
 const bash = (turn: string, command: string, cwd = ROOT): void =>
   req({
     session_id: 's1', turn_id: turn, type: 'tool_call', tool_name: 'Bash', event_type: 'tool', tool_detail: command.slice(0, 80),
@@ -65,7 +67,7 @@ beforeAll(() => {
     timestamp: NOW - 60_000 + seq * 10, payload: JSON.stringify({ trigger: 'auto' }),
   });
   // T3 사람: 앞 80자가 cd 로 차서 잘린 손 커밋(놓침) + 제품 레포 안 푸시(세지 않음).
-  prompt('T3', '정리하고 올려 줘');
+  prompt('T3', `정리하고 올려 줘 ${'가'.repeat(100)} ${KEY}`);
   bash('T3', `cd ${ROOT} && bun test ./packages/server/src/__tests__/a.test.ts ./packages/b.test.ts && git commit -m c`);
   bash('T3', 'git push origin main', PRODUCT);
   // T4 사람: 루트에서 손 푸시(놓침).
@@ -104,6 +106,21 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(hit('push').evidence.map((e: any) => e.turn_id)).toEqual(['T4']);
     expect(hit('notify')).toMatchObject({ called_turns: 0, manual_turns: 0, hit_rate: null });
     expect(body.data.rule_summary).toMatchObject({ human_turns: 3, auto_only_turns: 0, unknown_turns: 0 });
+  });
+
+  it('문서 하나의 부탁 — 안 부른 부탁의 수가 목록과 같고, 자르기 전에 비밀값을 가린다', async () => {
+    clearDocsHealthCache();
+    const { body } = await get();
+    const { manual_turns, missed_days } = body.data.rule_hits.find((h: any) => h.doc === 'commit');
+    expect(missed_days.reduce((n: number, d: any) => n + d.n, 0)).toBe(manual_turns);
+    const { id } = body.data.docs.find((d: any) => d.name === 'commit');
+    const res = await apiRouter(new Request(`http://127.0.0.1:45277/api/docs-health/docs/${id}/asks`), db.instance);
+    const { data } = (await res.json()) as any;
+    expect(data.missed.map((a: any) => a.turnId)).toEqual(['T3']);
+    expect(data.missed).toHaveLength(manual_turns);
+    expect(data.called.map((a: any) => [a.turnId, a.text])).toEqual([['T1', '커밋해 줘']]);
+    expect(data.missed[0].text).toStartWith('정리하고 올려 줘');
+    expect(data.missed[0].text).not.toContain('ghp_');
   });
 
   it('payload 는 서명이 맞은 Bash 행(저장소 판정용 cwd)만 푼다 — 원문은 tool_command 로 본다(082)', async () => {

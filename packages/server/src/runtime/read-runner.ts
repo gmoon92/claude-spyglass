@@ -2,9 +2,9 @@
  * runtime/read-runner.ts — 화면 조회를 Worker 에 맡기는 실행기 (5.3.2)
  *
  * 책임:
- *  - 조회를 세 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 하다 만 일, 그리고 세션 하나를 처음부터 세는 isSessionDeep),
- *    세션 전체를 처음 받는 조회(isWholeSession), 나머지(목록·세션 상세·상태·홈 요약). 집계나 큰 세션이 길어도 목록과 홈,
- *    다른 세션의 턴은 기다리지 않는다. 셋째 Worker 는 처음 쓸 때 띄운다.
+ *  - 조회를 세 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 하다 만 일, 줄일 수 있는 사용량, 그리고 세션 하나를 처음부터 세는 isSessionDeep),
+ *    세션 전체를 처음 받는 조회(isWholeSession)와 상태·사용량 한도(LIMITS), 나머지(목록·세션 상세·홈 요약·하루 그림·지금). 집계나 큰 세션이
+ *    길어도 목록과 홈, 다른 세션의 턴은 기다리지 않는다. 셋째 Worker 는 처음 쓸 때 — 켠 뒤 첫 상태 조회에서 — 띄운다.
  *  - 세션 전체를 준 판 번호 표(domain/turn-versions.ts)는 답보다 먼저 목록 줄로 옮긴다 — 그 뒤 바뀐 턴은 목록 줄이 고른다.
  *  - 줄의 차례는 상태·알림 → 방금 누른 세션(isPressing, 나중에 누른 것부터) → 나머지(온 차례)다.
  *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
@@ -37,15 +37,26 @@ const HOME = '/api/home/summary';
 /** 집계 줄에서 도는 조회. 끝이 / 면 그 아래 모두. */
 const HEAVY = ['/api/dashboard', '/api/usage/today', '/api/usage/top-sessions', '/api/usage/top-asks', '/api/usage/long-talks', '/api/usage/tool-calls', '/api/friction/week', '/api/stats/', '/api/metrics/', '/api/requests/top', '/api/repeats', '/api/instructions/at-start'];
 const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? path.startsWith(p) : path === p));
-/** 세션 하나를 처음부터 세는 조회 — 큰 세션을 디스크에서 처음 읽으면 몇 초 걸린다. 세션마다 달라 마지막 답을 들고 있지 않는다(isAggregate 아님). */
+/** 누른 것 하나를 처음부터 세는 조회(대화의 요약, 막힌 곳, 「자세히」의 한 일과 대화 길이, 파일의 코드 변경 이력, 호출 하나에 실린 글) — 큰 세션을 디스크에서 처음 읽으면 몇 초 걸린다. 세션마다 달라 마지막 답을 들고 있지 않는다(isAggregate 아님). */
 const isSessionDeep = ({ pathname, searchParams }: URL): boolean =>
-  /^\/api\/sessions\/[^/]+\/summary$/.test(pathname) || (pathname === '/api/friction' && searchParams.has('session_id'));
+  /^\/api\/sessions\/[^/]+\/summary$/.test(pathname) || pathname === '/api/talks/did' || pathname === '/api/talks/length' || pathname === '/api/code/file'
+  || /^\/api\/proxy-requests\/[^/]+\/sent$/.test(pathname) || (pathname === '/api/friction' && searchParams.has('session_id'));
 /** 하다 만 일 — 이레치 기록을 훑는다. 치운 줄이 옛 답으로 다시 보이지 않게 마지막 답을 들고 있지 않는다(isAggregate 아님). */
 const LEFT_WORK = '/api/now/left';
+/** 훅·도구별 시간과 토큰 — 한 달을 처음 읽으면 1초 안팎 걸린다. 다 모은 뒤에 「모으는 중」인 옛 답을 주지 않게 마지막 답을 들고 있지 않는다(isAggregate 아님). */
+const HOOK_TOOLS = '/api/hook-tools';
+/** 줄일 수 있는 사용량 — 큰 대화는 몇 초 걸린다. 그 대화의 첫 화면이 기다리는 값이 아니라서 한 일과 길이보다 먼저 서지 않는다(isPressing 아님). */
+const SAVINGS = '/api/talks/savings';
+/** 반복되는 문제의 목록 — 「오늘」이 `/api/now` 와 함께 묻는데, 큰 문장은 이것을 기다리지 않는다. 손본 줄이 옛 답으로 다시 보이지 않게 마지막 답을 들고 있지 않는다(isAggregate 아님). */
+const AGAIN = '/api/again';
 /** 세션 전체를 처음 받는 조회 — 가장 큰 세션은 디스크에서 1.5초를 읽는다. 최근 턴(limit)과 바뀐 턴(since_version=번호)은 목록 줄에 남는다. */
 const isWholeSession = ({ pathname, searchParams }: URL): boolean =>
   /^\/api\/sessions\/[^/]+\/turns$/.test(pathname) && searchParams.get('payload') === '0'
   && !searchParams.has('limit') && !searchParams.has('since_turn') && !searchParams.get('since_version');
+/** 사용량 한도 — 곁의 패널이 첫 화면과 함께 묻는다. 파일 캐시가 비면 0.5초 안팎이라, 하루 그림과 「지금」이 기다리지 않게 상태와 함께 셋째 줄에서 돈다. */
+const LIMITS = ['/api/usage/limits', '/api/usage/limits/week'];
+/** 「이 컴퓨터」에 적을 대화의 이름 — 첫 화면과 함께 묻는데, 셋째 줄에서는 상태와 한도 뒤에 서서 가장 늦다. 마지막 답을 들고 있지 않는다(isAggregate 아님). */
+const TALK_NAMES = '/api/this-computer/talks';
 /** 누른 세션의 첫 화면이 기다리는 조회 — 최근 턴과 머리의 값. */
 const isPressing = (url: URL): boolean =>
   isSessionDeep(url) || (/^\/api\/sessions\/[^/]+\/turns$/.test(url.pathname) && url.searchParams.has('limit'));
@@ -245,7 +256,7 @@ export function createReadRunner(dbPath: string): ReadRunner {
   const read = (url: URL, signal?: AbortSignal): Promise<Reply> => {
     if (signal?.aborted) return Promise.resolve(LEFT);
     const asked = ask(url, Date.now());
-    const lane = isHeavy(url.pathname) || isSessionDeep(url) || url.pathname === LEFT_WORK ? heavy : isWholeSession(url) ? whole : light;
+    const lane = isHeavy(url.pathname) || isSessionDeep(url) || url.pathname === LEFT_WORK || url.pathname === SAVINGS || url.pathname === HOOK_TOOLS || url.pathname === AGAIN || url.pathname === TALK_NAMES ? heavy : isWholeSession(url) || LIMITS.includes(url.pathname) ? whole : light;
     waiting = waiting.filter((w) => !w.job.started);
     const join = (w: Waiting): Promise<Reply> => {
       w.askers += 1;
@@ -276,7 +287,7 @@ export function createReadRunner(dbPath: string): ReadRunner {
     read,
     get: async (url, signal) => toResponse(await read(url, signal)),
     async statusFacts(now) {
-      const r = await light.run({ statusAt: now }, 0).done;
+      const r = await whole.run({ statusAt: now }, 0).done;
       if (!r.facts) throw new Error(r.error ?? 'read worker failed');
       return r.facts;
     },

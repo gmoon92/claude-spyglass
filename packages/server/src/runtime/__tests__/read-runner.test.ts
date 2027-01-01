@@ -3,7 +3,7 @@
  * 나누기와 겹침은 가짜 Worker 로, 값과 배선은 진짜 Worker 로 본다.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout, setSystemTime, spyOn } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createProxyRequest, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
@@ -73,7 +73,8 @@ describe('조회 나누기', () => {
     light.answer(['s1']);
     expect(await json(list)).toEqual({ success: true, data: ['s1'] });
     const facts = runner.statusFacts(1);
-    light.send({ id: light.got.at(-1)!.id, facts: { todaySessions: 3 } });
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    FakeWorker.all[2]!.send({ id: FakeWorker.all[2]!.got[0]!.id, facts: { todaySessions: 3 } });
     expect(await facts).toMatchObject({ todaySessions: 3 });
     heavy.answer('done');
     expect(await json(slow)).toEqual({ success: true, data: 'done' });
@@ -106,6 +107,32 @@ describe('조회 나누기', () => {
     expect(isAggregate('/api/now/left')).toBe(false);
   });
 
+  it('반복되는 문제를 먼저 물어도 지금 움직일 일은 바로 시작한다. 하나를 연 조회는 목록 줄에 남는다', async () => {
+    const walls = runner.get(url('/api/again'));
+    const now = runner.get(url('/api/now'));
+    await until(() => light.got.length === 1 && heavy.got.length === 1);
+    expect([asked(heavy), asked(light)]).toEqual([['/api/again'], ['/api/now']]);
+    light.answer(1);
+    heavy.answer(2);
+    await Promise.all([walls, now]);
+    const one = runner.get(url('/api/again/one?id=w'));
+    await until(() => light.got.length === 2);
+    light.answer(3);
+    await one;
+    expect(isAggregate('/api/again')).toBe(false);
+  });
+
+  it('훅과 도구를 읽는 동안에도 대화 목록은 바로 시작한다. 마지막 답은 들고 있지 않는다', async () => {
+    const tools = runner.get(url('/api/hook-tools'));
+    const list = runner.get(url('/api/sessions?limit=10'));
+    await until(() => light.got.length === 1 && heavy.got.length === 1);
+    expect(asked(heavy)).toEqual(['/api/hook-tools']);
+    light.answer(1);
+    heavy.answer(2);
+    await Promise.all([tools, list]);
+    expect(isAggregate('/api/hook-tools')).toBe(false);
+  });
+
   it('늘 실리는 규칙을 세는 동안에도 누른 대화는 바로 시작한다. 마지막 답을 들고 있는다', async () => {
     const rules = runner.get(url('/api/instructions/at-start'));
     const turns = runner.get(url('/api/sessions/a/turns?limit=10'));
@@ -117,14 +144,22 @@ describe('조회 나누기', () => {
     expect(isAggregate('/api/instructions/at-start')).toBe(true);
   });
 
-  it('상태 조회는 기다리는 목록 조회보다 먼저 한다', async () => {
-    const all = [runner.get(url('/api/sessions')), runner.get(url('/api/requests')), runner.statusFacts(7)];
-    expect(light.got.map((m) => m.get)).toEqual(['http://127.0.0.1:45277/api/sessions']);
+  it('상태와 한도는 셋째 줄, 「이 컴퓨터」의 이름은 집계 줄에서 돈다 — 그동안 하루 그림과 지금은 기다리지 않고, 상태가 줄의 맨 앞이다', async () => {
+    const names = '/api/this-computer/talks';
+    const limits = ['/api/usage/limits/week', '/api/usage/limits'];
+    const all = [...[...limits, names].map((p) => runner.get(url(p))), runner.statusFacts(7), runner.get(url('/api/picture/day?range=day')), runner.get(url('/api/now'))];
+    await until(() => FakeWorker.all[2]?.got.length === 1);
+    const third = FakeWorker.all[2]!;
     light.answer(1);
-    expect(light.got.at(-1)!.statusAt).toBe(7);
-    light.send({ id: light.got.at(-1)!.id, facts: {} });
     light.answer(2);
+    expect(asked(light)).toEqual(['/api/picture/day?range=day', '/api/now']);
+    third.send({ id: third.got.at(-1)!.id, facts: {} });
+    for (let i = 0; i < 2; i += 1) third.answer(i);
+    expect(asked(third)).toEqual(['status', ...limits]);
+    expect(asked(heavy)).toEqual([names]);
+    heavy.answer(1);
     await Promise.all(all);
+    expect(isAggregate(names)).toBe(false);
   });
 
   const turns50 = (id: string): string => `/api/sessions/${id}/turns?payload=0&reminders=new&limit=50`;
@@ -145,6 +180,42 @@ describe('조회 나누기', () => {
     expect(asked(light).at(-1)).toBe('/api/friction');
     light.answer(3);
     await home;
+  });
+
+  it('큰 대화의 한 일과 길이를 세는 동안에도 지금과 대화 목록, 그 대화의 부탁은 바로 시작한다', async () => {
+    const deep = ['did', 'length'].map((what) => runner.get(url(`/api/talks/${what}?id=big`)));
+    const quick = ['/api/now', '/api/sessions?limit=10', '/api/talks/asks?id=big', '/api/talks/steps?id=big&turn=t1'];
+    const all = quick.map((path) => runner.get(url(path)));
+    for (const path of quick) light.answer(path);
+    await Promise.all(all);
+    expect(asked(light)).toEqual(quick);
+    expect(asked(heavy)).toEqual(['/api/talks/did?id=big']); // 아직 도는 중이다
+    heavy.answer(1);
+    heavy.answer(2);
+    await Promise.all(deep);
+    expect(isAggregate('/api/talks/length')).toBe(false);
+  });
+
+  it('줄일 수 있는 사용량을 세는 동안 대화 목록은 바로 시작하고, 기다리는 줄에서는 대화의 길이가 먼저다', async () => {
+    const running = runner.get(url('/api/talks/did?id=big'));
+    const waiting = ['savings', 'length'].map((what) => runner.get(url(`/api/talks/${what}?id=big`)));
+    const list = runner.get(url('/api/sessions?limit=10'));
+    expect(asked(light)).toEqual(['/api/sessions?limit=10']);
+    light.answer(1);
+    await list;
+    for (const n of [1, 2, 3]) heavy.answer(n);
+    await Promise.all([running, ...waiting]);
+    expect(asked(heavy)).toEqual(['/api/talks/did?id=big', '/api/talks/length?id=big', '/api/talks/savings?id=big']);
+  });
+
+  it('파일의 코드 변경 이력을 여는 동안에도 대화 목록은 바로 시작한다', async () => {
+    const file = runner.get(url('/api/code/file?path=/repo/cart.js'));
+    const list = runner.get(url('/api/sessions?limit=10'));
+    light.answer('/api/sessions?limit=10');
+    await list;
+    expect([asked(light), asked(heavy)]).toEqual([['/api/sessions?limit=10'], ['/api/code/file?path=/repo/cart.js']]);
+    heavy.answer(1);
+    await file;
   });
 
   const whole = (id: string, version = ''): string => `/api/sessions/${id}/turns?payload=0&reminders=new&since_version=${version}`;
@@ -405,6 +476,20 @@ describe('진짜 Worker', () => {
     setReadRunner(runner);
     const there = await call(path);
     expect({ ...there, body: stable(there.body) }).toEqual({ ...here, body: stable(here.body) });
+  });
+
+  it('DB 파일을 잠깐 못 열면 「또」는 채우는 중이고, 열리면 그 Worker 가 그대로 답한다', async () => {
+    const path = join(dir, 'denied.db');
+    const own = new SpyglassDatabase({ dbPath: path, autoInit: true });
+    const reader = createReadRunner(path);
+    chmodSync(path, 0);
+    const denied = await reader.get(url('/api/again'));
+    expect([denied.status, await denied.json()]).toEqual([202, { success: true, status: 'computing', retry_after_ms: 1500 }]);
+    expect((await reader.get(url('/api/sessions'))).status).toBe(503); // 다른 조회의 화면은 이 답을 모른다
+    chmodSync(path, 0o600);
+    expect((await reader.get(url('/api/again'))).status).toBe(200);
+    reader.stop();
+    own.close();
   });
 
   it('알림 판정에 쓸 값도 Worker 가 읽는다', async () => {

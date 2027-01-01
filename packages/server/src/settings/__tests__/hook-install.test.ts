@@ -99,12 +99,18 @@ describe('describeHookChanges', () => {
     expect(changes[1].foreignRemoved).toEqual([]);
   });
 
-  it('옵션(timeout)만 바뀐 spyglass 훅은 replaced 지만 다른 도구 삭제는 없다', () => {
+  it('옵션(timeout)만 바뀐 spyglass 훅은 무엇이 바뀌는지 옵션까지 적는다. 다른 도구 삭제는 없다', () => {
     const cmd = 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh';
     const current: SettingsObject = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd, timeout: 5 }] }] } };
     const merged: SettingsObject = { hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd, timeout: 1 }] }] } };
     const [c] = describeHookChanges(current, merged);
-    expect(c).toMatchObject({ kind: 'replaced', removed: [cmd], added: [cmd], foreignRemoved: [] });
+    expect(c).toMatchObject({ kind: 'replaced', removed: [`${cmd} {"timeout":5}`], added: [`${cmd} {"timeout":1}`], foreignRemoved: [] });
+  });
+
+  it('같은 훅이 둘이었다가 하나가 되면 지워지는 줄로 적는다', () => {
+    const hook = { type: 'command', command: 'bash $SPYGLASS_DIR/hooks/spyglass-collect.sh' };
+    const [c] = describeHookChanges({ hooks: { Stop: [{ hooks: [hook, hook] }] } }, { hooks: { Stop: [{ hooks: [hook] }] } });
+    expect(c).toMatchObject({ kind: 'replaced', removed: [hook.command], added: [] });
   });
 });
 
@@ -178,7 +184,7 @@ describe('applyHookProfile — 다른 도구의 훅을 남긴다 (ops#1)', () =>
     expect(commandsOf(after.hooks.PreToolUse)).toEqual([OTHER_TOOL, SPY]);
   });
 
-  it('예전 spyglass 훅은 새 것으로 바꾸고, 같은 묶음에 넣어 둔 다른 훅은 남긴다', async () => {
+  it('예전 spyglass 훅은 그 자리에서 새 것으로 바꾸고, 같은 묶음에 넣어 둔 다른 훅과 나누지 않는다', async () => {
     writeSettings({
       hooks: {
         Stop: [
@@ -191,7 +197,47 @@ describe('applyHookProfile — 다른 도구의 훅을 남긴다 (ops#1)', () =>
     const after = JSON.parse(readSettings());
     expect(commandsOf(after.hooks.Stop)).toEqual([SPY, 'say done', 'notify-send stop']);
     const profile = JSON.parse(readFileSync(join(REPO, 'docs', 'examples', 'settings.hooks.full.json'), 'utf-8'));
-    expect(after.hooks.Stop[0]).toEqual(profile.hooks.Stop[0]);
+    expect(after.hooks.Stop).toEqual([
+      { matcher: '*', hooks: [profile.hooks.Stop[0].hooks[0], { type: 'command', command: 'say done' }] },
+      { hooks: [{ type: 'command', command: 'notify-send stop' }] },
+    ]);
+  });
+
+  describe('남의 훅의 차례, 묶음, matcher', () => {
+    const ours = (): unknown => JSON.parse(readFileSync(join(REPO, 'docs', 'examples', 'settings.hooks.full.json'), 'utf-8')).hooks.Stop[0].hooks[0];
+    const other = (command: string): object => ({ timeout: 30, command, type: 'command' });
+    /** 설치한 뒤의 Stop. 적힌 글 그대로 견준다. */
+    const installed = async (stop: unknown[]): Promise<string> => {
+      writeSettings({ hooks: { Stop: stop } });
+      await applyHookProfile('full');
+      return JSON.stringify(JSON.parse(readSettings()).hooks.Stop);
+    };
+    const preview = async () => (await (await route('/api/settings/hooks/preview?profile=full'))!.json()) as {
+      data: { noop: boolean; changes: Array<{ event: string; kind: string; removed: string[]; added: string[] }> };
+    };
+
+    it.each([
+      ['한 묶음의 가운데', () => [{ hooks: [other('say a'), ours(), other('say b')] }]],
+      ['빈 matcher', () => [{ matcher: '', hooks: [ours(), other('say a')] }]],
+      ['모든 도구의 matcher, 모르는 칸', () => [{ hooks: [other('say a')], matcher: 'Bash' }, { note: '내 메모', hooks: [other('say b'), ours()], matcher: '*' }, { hooks: [] }, 'memo']],
+    ])('이미 맞는 훅이 있으면 한 글자도 바뀌지 않는다 — %s', async (_, make) => {
+      const stop = make();
+      expect(await installed(stop)).toBe(JSON.stringify(stop));
+      const { data } = await preview();
+      expect([data.noop, data.changes.filter((c) => c.kind !== 'unchanged')]).toEqual([true, []]);
+    });
+
+    it('겹친 우리 훅과 좁은 묶음의 우리 훅만 빠지고, 미리보기가 그 둘을 적는다', async () => {
+      const stop = [{ matcher: 'Bash', hooks: [other('say a'), ours()] }, { hooks: [other('say b'), ours(), other('say c'), ours()] }];
+      writeSettings({ hooks: { Stop: stop } });
+      expect((await preview()).data.changes.find((c) => c.event === 'Stop')).toMatchObject({ kind: 'replaced', removed: [`[Bash] ${SPY}`, SPY], added: [] });
+      expect(await installed(stop)).toBe(JSON.stringify([{ matcher: 'Bash', hooks: [other('say a')] }, { hooks: [other('say b'), ours(), other('say c')] }]));
+    });
+
+    it('좁은 묶음에만 있던 우리 훅은 빼고 모든 도구의 묶음으로 따로 넣는다', async () => {
+      expect(await installed([{ matcher: 'Bash', hooks: [other('say a'), ours()] }, { hooks: [other('say b')] }]))
+        .toBe(JSON.stringify([{ hooks: [ours()] }, { matcher: 'Bash', hooks: [other('say a')] }, { hooks: [other('say b')] }]));
+    });
   });
 
   it('다시 설치해도 바뀌지 않는다 — 다른 도구 훅이 섞여 있어도 쓰지 않고 백업도 늘지 않는다', async () => {

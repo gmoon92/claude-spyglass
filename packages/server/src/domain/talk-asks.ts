@@ -6,11 +6,13 @@
  */
 import type { Database } from 'bun:sqlite';
 import {
-  getAskDid, getAskSteps, getLastMainRequestId, getProxyRequestById, getTalk, getTalkLengthBars, listAskCandidates,
+  getAskDid, getAskSteps, getLastMainRequestId, getProxyRequestById, getTalk, getTalkLengthBars, getTalkTurn, hasAnswered, listAskCandidates,
   reconstructProxyPayloadText, turnStartedAt,
 } from '@spyglass/storage';
 import { detectCurrentContext } from '@spyglass/metrics';
-import type { AskDid, TalkAsk, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStepsResponse } from '@spyglass/types';
+import type { AskDid, TalkAsk, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStepsResponse, TalkTurn } from '@spyglass/types';
+import { hideAndCut, stripToolNotices } from '@spyglass/types';
+import { promptHead, promptInputOf } from '../hook/prompt-origin';
 import { pickFirstHumanPrompt } from './session-title';
 
 /** 화면이 한 번에 그릴 수 있는 만큼. 긴 대화의 글은 수 MB 다. */
@@ -30,7 +32,10 @@ export function didOf(db: Database, sessionId: string, now: number): TalkDidResp
   const did: Record<string, AskDid> = Object.fromEntries(getAskDid(db, sessionId, asks));
   const last = asks.at(-1);
   const talk = last && getTalk(db, now, sessionId);
-  if (last && talk && talk.state !== 'answered') did[last.id] = talk.state ?? 'stopped';
+  if (!last || !talk || talk.state === 'answered') return did;
+  // 치운 물음은 종류를 모르니 한 일을 그대로 둔다.
+  const state = talk.state === 'waiting' ? talk.waiting?.kind : talk.state !== 'ended' ? talk.state : hasAnswered(db, sessionId) ? undefined : 'stopped';
+  if (state) did[last.id] = state;
   return did;
 }
 
@@ -44,6 +49,16 @@ export function stepsOf(db: Database, sessionId: string, turn: string, now: numb
   const waiting = next ? null : getTalk(db, now, sessionId)?.waiting;
   if (waiting?.text && (waiting.kind === 'permission' || waiting.kind === 'question')) found.steps.push({ kind: waiting.kind, text: waiting.text });
   return { ask: ask.id, ...found };
+}
+
+/** 차례 하나. 도는 사이에 이어 친 말도 그 차례의 내 말이다. */
+export function turnOf(db: Database, sessionId: string, turnId: string): TalkTurn | null {
+  const found = getTalkTurn(db, sessionId, turnId);
+  if (!found) return null;
+  const { inputs, ...turn } = found;
+  const mine = inputs.filter((i) => promptInputOf({ stored_origin: i.origin, stored_instruction: null }, i.text).origin === 'human');
+  const ask = mine.map((i) => stripToolNotices(promptHead(i.text ?? '')).trim()).filter((text) => text !== '').join('\n\n');
+  return { ...turn, origin: mine.length > 0 ? 'human' : 'auto', ask: ask || null };
 }
 
 /** 한 턴에 부탁이 둘이면 뒤의 것이다. 자동으로 이어 간 턴이면 그 앞의 부탁이다. 모르는 턴이면 -1. */
@@ -72,7 +87,7 @@ export function rawOf(db: Database, sessionId: string): TalkRawResponse {
     const text = JSON.stringify(m, null, 2);
     size += text.length;
     if (size > RAW_MAX && kept.length > 0) break;
-    kept.unshift(text.slice(0, RAW_MAX));
+    kept.unshift(hideAndCut(text, RAW_MAX));
   }
   return { text: kept.join(',\n'), cut: kept.length < messages.length || size > RAW_MAX };
 }

@@ -28,8 +28,9 @@
  *  - TaskUpdate: response.statusChange로 "#1 in_progress→completed" 표시
  *  - 다른 도구는 PreToolUse 표시와 동일하게 fallback
  *
- * 의존성: 없음 (순수 함수)
+ * 의존성: @spyglass/types mcpDetail (순수 함수)
  */
+import { mcpDetail } from '@spyglass/types';
 
 /**
  * 도구별 파라미터 요약 문자열 반환.
@@ -177,12 +178,9 @@ export function extractToolDetail(
     }
 
     default: {
-      // mcp__* 공통: 첫 번째 의미 있는 문자열 필드 반환
+      // mcp__* 공통: 비밀 칸이 아닌 첫 글. 값만 남으면 뒤에서는 비밀인지 알 수 없다
       if (toolName.startsWith('mcp__')) {
-        const firstStr = Object.values(toolInput).find(
-          (v) => typeof v === 'string' && v.length > 2,
-        );
-        return firstStr ? (firstStr as string).slice(0, 80) : null;
+        return mcpDetail(toolInput);
       }
       return null;
     }

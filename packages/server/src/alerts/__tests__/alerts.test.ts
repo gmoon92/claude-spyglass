@@ -1,5 +1,5 @@
 /**
- * 알림 다섯 종류 — 무엇을 알리고(facts·judge), 같은 일을 몇 번 알리고(log), 화면이 무엇을 받는지(routes/alerts).
+ * 알림 여섯 종류 — 무엇을 알리고(facts·judge), 같은 일을 몇 번 알리고(log), 화면이 무엇을 받는지(routes/alerts).
  * 실제 OS 알림은 데스크톱 앱이 띄운다. 여기서는 기록까지만 본다.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
@@ -52,6 +52,35 @@ function request(at: number, over: { org?: string; limits?: Record<string, strin
 }
 const five = (status: string, resetsAt = NOW + 60 * MIN) => ({
   '5h-status': status, '5h-utilization': '0.91', '5h-reset': String(resetsAt / 1000),
+});
+
+describe('오래 선 물음', () => {
+  const ask = (sessionId: string, at: number, command = 'deploy') => createEvent(db, {
+    event_id: `e${++seq}`, event_type: 'PermissionRequest', session_id: sessionId, timestamp: at,
+    payload: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }),
+  });
+
+  test('5분부터 한 물음에 한 번. 다음 물음은 다시 알린다', () => {
+    session('s1');
+    ask('s1', NOW);
+    check(NOW + 4 * MIN);
+    expect(kinds()).toEqual([]);
+    for (const after of [5, 6, 31, 23 * 60]) check(NOW + after * MIN);
+    expect(listAlerts(db)).toMatchObject([{ kind: 'waiting', asked_at: NOW, session: { id: 's1' } }]);
+    hook('s1', NOW + DAY - 30 * MIN); // 답하지 않고 새로 부탁했다
+    ask('s1', NOW + DAY - 29 * MIN);
+    check(NOW + DAY - 23 * MIN);
+    expect(kinds()).toEqual(['waiting', 'waiting']);
+  });
+
+  test('워커의 물음은 알리지 않고, 여럿이어도 묶지 않으며, 물음의 글은 기록에 남기지 않는다', () => {
+    session('worker', { hub_role: 'worker' });
+    ask('worker', NOW);
+    for (const id of ['a', 'b', 'c', 'd', 'e']) { session(id); ask(id, NOW, 'deploy --token abc'); }
+    check(NOW + 6 * MIN);
+    expect(listAlerts(db).map((a) => a.session?.id).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(JSON.stringify(db.query('SELECT * FROM metadata').all())).not.toContain('deploy');
+  });
 });
 
 describe('같은 도구 연속 실패', () => {

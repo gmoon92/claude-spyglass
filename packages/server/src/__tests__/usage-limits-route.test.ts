@@ -104,3 +104,11 @@ describe('GET /api/usage/limits', () => {
     expect((await call('POST')).status).toBe(404);
   });
 });
+
+it('GET /api/usage/limits/week 는 차 온 길을 주고 조직 ID 를 내지 않는다', async () => {
+  const res = await apiRouter(new Request('http://127.0.0.1:45277/api/usage/limits/week'), db.instance);
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { success: boolean; data: object };
+  expect(body.success).toBe(true);
+  expect(Object.keys(body.data).sort()).toEqual(['last', 'points', 'resets_at', 'since']);
+});

@@ -58,11 +58,11 @@ it('마지막으로 본 때가 정수가 아니면 400', async () => {
 
 it('하다 만 일에도 대화 이름을 붙인다', async () => {
   createSession(db.instance, { id: 'left', project_name: 'shop', started_at: NOW - DAY });
-  prompt('left', NOW - 3 * 60 * MIN, '재고 표 정리');
-  event('left', 'PermissionRequest', NOW - 2 * 60 * MIN, { tool_name: 'Bash', tool_input: { command: 'ls' } });
+  prompt('left', NOW - 27 * 60 * MIN, '재고 표 정리');
+  event('left', 'PermissionRequest', NOW - 26 * 60 * MIN, { tool_name: 'Bash', tool_input: { command: 'ls' } });
   const res = await apiRouter(new Request('http://x/api/now/left'), db.instance);
   expect(((await res.json()) as { data: NowLeftResponse }).data).toEqual({
     asOf: NOW,
-    rows: [{ key: 'question:left', kind: 'question', sessionId: 'left', name: '재고 표 정리', project: 'shop', projectAliasNo: 1, at: NOW - 2 * 60 * MIN, left: 1, total: 1, items: ['ls'] }],
+    rows: [{ key: 'question:left', kind: 'question', sessionId: 'left', name: '재고 표 정리', project: 'shop', projectAliasNo: 1, at: NOW - 26 * 60 * MIN, left: 1, total: 1, items: ['ls'], until: null }],
   });
 });
