@@ -98,6 +98,8 @@ describe('useFeedRows', () => {
       expect(full).toHaveLength(FEED_SEED_LIMIT);
       expect(full).not.toContain('old');
       expect(ids(run({ feed: old, feedBeforeSeed: new WeakSet(old), seedRequests: seed(rows.slice(1)) })).at(-1)).toBe('old');
+      // 먼저 시작해 조회 뒤에 끝난 긴 도구는 빠진 사이의 줄이 아니라 방금 온 줄이다.
+      expect(ids(run({ feed: old, seedRequests: seed(rows) })).at(-1)).toBe('old');
     });
   });
 });

@@ -31,9 +31,9 @@ const EMPTY_ROWS: RequestRowData[] = [];
 function mergeNewestFirst(feed: readonly FeedRowLike[], seed: readonly FeedRowLike[], feedBeforeSeed: WeakSet<object>): FeedRowLike[] {
   const place = new Map(seed.map((r, i) => [r.id, i]));
   // 연결이 끊긴 사이 채워진 모델·토큰은 시드에만 있다. 갱신된 라이브 행은 새 객체라 읽기 전의 것과 구별된다.
-  // 시드가 상한까지 찼으면 그보다 옛 라이브 행과의 사이가 비었을 수 있어, 이어진 구간만 남긴다.
+  // 시드가 상한까지 찼으면 읽기 전에 있던 그보다 옛 행과의 사이가 비었을 수 있어, 이어진 구간만 남긴다.
   const seedEnd = seed.length >= FEED_SEED_LIMIT ? Number(seed[seed.length - 1].timestamp) : -Infinity;
-  const live = feed.filter((r) => !(Number(r.timestamp) < seedEnd) && !(place.has(r.id) && feedBeforeSeed.has(r)));
+  const live = feed.filter((r) => !feedBeforeSeed.has(r) || !(place.has(r.id) || Number(r.timestamp) < seedEnd));
   const liveIds = new Set(live.map((r) => r.id));
   const at = (r: FeedRowLike): number => place.get(r.id) ?? -1;
   return [...live, ...seed.filter((r) => !liveIds.has(r.id))]
