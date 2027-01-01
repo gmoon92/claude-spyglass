@@ -218,6 +218,11 @@ export interface CleanupCandidate {
   last_called_at: number | null;
 }
 
+export interface CopyOnlyDoc {
+  kind: string;
+  name: string;
+}
+
 export interface DocsOverview {
   docs: DocHealthRow[];
   /** 중단 출처가 켜진 시각(ms, 서버 값). 화면은 날짜를 계산하지 않고 이 값을 머리 툴팁에 적는다. 없으면 null. */
@@ -225,6 +230,8 @@ export interface DocsOverview {
   summary: DocsHealthSummary;
   ghost: GhostCall[];
   cleanup: CleanupCandidate[];
+  /** 작업 복사본에만 있는 문서(이름순) — docs 에 없다. 옛 서버면 빈 목록. */
+  copy_only_docs: CopyOnlyDoc[];
 }
 
 export interface DocsHealth {
@@ -369,6 +376,10 @@ function parseCleanup(o: Obj): CleanupCandidate | null {
   };
 }
 
+function parseCopyOnly(o: Obj): CopyOnlyDoc | null {
+  return typeof o.kind === 'string' && typeof o.name === 'string' ? { kind: o.kind, name: o.name } : null;
+}
+
 function parseSummary(o: Obj): DocsHealthSummary {
   return {
     docs: num(o.docs),
@@ -396,6 +407,7 @@ function parseOverview(r: Obj): DocsOverview | 'absent' | 'invalid' {
     summary: parseSummary(r.summary),
     ghost: rows(r.ghost, parseGhost),
     cleanup: rows(r.cleanup, parseCleanup),
+    copy_only_docs: rows(r.copy_only_docs, parseCopyOnly),
   };
 }
 

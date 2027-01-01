@@ -54,6 +54,7 @@ import {
   computeRowCounts,
   countMetaDocsByProject,
   filterMetaDocsByProject,
+  withoutCopyOnly,
   type MetaDocRow,
   type MetaDocSortKey,
   type SortDir,
@@ -195,17 +196,26 @@ export function MetaDocsLayout(): ReactElement {
   // SSE 재연결 신호 — 끊긴 동안의 호출은 feed 로 오지 않으므로 이것으로도 다시 집계한다.
   const resyncs = useSSEStore((s) => s.resyncs);
 
+  // flow 날짜 범위 — 카탈로그와 동일 activeRange→{from,to}. MetaDocsFlow 에 주입해 unified-flow
+  //   fetch 의 fromTs/toTs 로 전파(폐기된 window.__getDateRange 전역 대체). activeRange 변경 시만 재계산.
+  const flowRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
+
+  // 문서 건강(5.0) — 카탈로그와 같은 프로젝트·기간으로 읽는다.
+  const docsHealth = useDocsHealth({ from: flowRange.from, to: flowRange.to, project: selectedProject }, rangeKey(activeRange));
+  const copyOnly = docsHealth.data?.overview?.copy_only_docs;
+
   const [includeDeleted, setIncludeDeleted] = useState(false);
   // 카탈로그 데이터 + 좌측 프로젝트 시드.
   const catalogView = (project: string | null): string => viewKey('catalog', rangeKey(activeRange), project === GLOBAL_PROJECT_KEY ? null : project, includeDeleted);
   const rowsView = catalogView(selectedProject);
   const allView = catalogView(null);
   const [keptRows, putRows] = useKept<MetaDocRow[]>(rowsView);
-  const rows = keptRows ?? NO_DOCS;
+  // 작업 복사본에만 있는 문서는 여기서 뺀다 — 줄과 모든 수(왼쪽·요약·거르기)가 이 목록에서 나와 서로 맞는다.
+  const rows = useMemo(() => withoutCopyOnly(keptRows ?? NO_DOCS, copyOnly), [keptRows, copyOnly]);
   // 왼쪽 프로젝트 표 수의 근거 — 프로젝트 없이 받은 전체 카탈로그. rows 는 고른 프로젝트로 좁혀 받으므로 그걸로 세면
   //   프로젝트를 골랐다 '전체'로 돌아와도 그 프로젝트 값이 남았다(5.0.1 디자이너 3 대조 #7). allKey = 받은 조건(기간·삭제 포함·동기화).
   const [keptAll, putAll] = useKept<MetaDocRow[]>(allView);
-  const allRows = keptAll ?? null;
+  const allRows = useMemo(() => (keptAll ? withoutCopyOnly(keptAll, copyOnly) : null), [keptAll, copyOnly]);
   const allKeyRef = useRef<string | null>(null);
   // 카탈로그 첫 응답 대기 — true 면 빈 상태 대신 스켈레톤(프로젝트 전환/초기 로딩 오해 방지). 받은 적이 있는 조건이면 다시 읽는 동안에도 false.
   // 조건(열쇠)으로 그리는 중에 정한다 — effect 에서 켜면 그 전 한 프레임 동안 빈 표와 0 이 보인다(검증 DH-5).
@@ -318,13 +328,7 @@ export function MetaDocsLayout(): ReactElement {
     return row?.name && row.type ? { type: row.type, name: row.name, id: toFlowId(row.id) } : null;
   }, [activeRow, typeFiltered, detailDocId, recenteredAt]);
 
-  // flow 날짜 범위 — 카탈로그와 동일 activeRange→{from,to}. MetaDocsFlow 에 주입해 unified-flow
-  //   fetch 의 fromTs/toTs 로 전파(폐기된 window.__getDateRange 전역 대체). activeRange 변경 시만 재계산.
-  const flowRange = useMemo(() => rangeToParams(activeRange), [activeRange]);
-
-  // 문서 건강(5.0) — 같은 프로젝트·기간으로 읽는다. 상세는 주소 /docs/:docId 가 출처(ADR-001): 새로고침해도 같은 상세,
-  //   닫기·Esc 는 /docs. 문서 행을 누르면 그래프 중심도 그 문서로 옮긴다.
-  const docsHealth = useDocsHealth({ from: flowRange.from, to: flowRange.to, project: selectedProject }, rangeKey(activeRange));
+  // 상세는 주소 /docs/:docId 가 출처(ADR-001): 새로고침해도 같은 상세, 닫기·Esc 는 /docs. 문서 행을 누르면 그래프 중심도 그 문서로 옮긴다.
   const navigate = useNavigate();
   // [문서]/[도구] 탭의 출처는 주소 — /docs/tools 면 [도구], 그 밖(/docs·/docs/:id 상세)은 [문서](5.1 C9).
   //   예전엔 탭이 store 에만 있어 /docs/tools 로 열어도 [문서] 였고, [도구] 를 눌러도 주소가 /docs 그대로였다.

@@ -9,6 +9,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useAppStore } from '../../stores/app-store';
+import { useViewStore } from '../../stores/view-store';
+import { docsHealthEnvelope, mergedData } from '../../test-support/docs-health-fixture';
 import { ensureDom } from '../../test-support/ensure-dom';
 
 ensureDom();
@@ -127,5 +129,60 @@ describe('고른 줄 = 주소의 문서', () => {
     expect(chosen()).toEqual([]);
     expect(useAppStore.getState().selectedProject).toBe('toy');
     expect([...container.querySelectorAll('.meta-docs-table tr[data-name]')].map((r) => r.getAttribute('data-name'))).toEqual(['judge']);
+  });
+});
+
+describe('작업 복사본에만 있는 문서', () => {
+  const src = (id: number, root: string) => ({ id, source: 'projectSettings', source_root: root, file_path: `${root}/SKILL.md`, deleted_at: null });
+  const DOCS = [
+    { id: 41, type: 'skill', name: 'commit', invocations: 9, source_root: '/w/hub', sources: [src(41, '/w/hub')] },
+    { id: 42, type: 'skill', name: 'draft', invocations: 2, source_root: '/w/hub/.worktrees/a', sources: [src(42, '/w/hub/.worktrees/a')] },
+    { id: 43, type: 'skill', name: 'trial', invocations: 0, source_root: '/w/hub/.worktrees/a', sources: [src(43, '/w/hub/.worktrees/a')] },
+    { id: 44, type: 'agent', name: 'draft', invocations: 0, source_root: '/w/hub', sources: [src(44, '/w/hub')] },
+    { id: null, type: 'skill', name: 'gone', invocations: 1 },
+  ];
+  const COPY_ONLY = [{ kind: 'skill', name: 'draft' }, { kind: 'skill', name: 'trial' }];
+  const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); }); };
+  const open = async (at: string, health: Promise<unknown>) => {
+    useViewStore.setState({ views: new Map() });
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/docs-health?')) return json(docsHealthEnvelope(await health));
+      return json({ data: url.includes('/api/meta-docs') ? DOCS : [] });
+    }) as unknown as typeof fetch;
+    await act(async () => { root.render(<MemoryRouter initialEntries={[at]}><MetaDocsLayout /><LocationProbe /></MemoryRouter>); });
+    await settle();
+  };
+  const lines = () => [...container.querySelectorAll('.meta-docs-table tr[data-name]')].map((r) => `${r.getAttribute('data-type')} ${r.getAttribute('data-name')}`).sort();
+  const card = (v: string) => Number(container.querySelector(`.meta-docs-summary-card[data-value="${v}"] .meta-docs-summary-card-value`)!.textContent);
+  const total = () => Number(container.querySelector('tr[data-project="__global__"] .cell-proj-meta-count')!.textContent);
+  /** 요약 카드의 합 = 왼쪽 전체 수 = 줄 수. */
+  const expectCounts = (n: number) => expect([card('used') + card('unused') + card('orphan'), total(), lines().length]).toEqual([n, n, n]);
+
+  it('서버가 알려 준 문서의 줄을 빼고 수도 줄과 맞는다 — 종류가 다른 같은 이름은 남는다', async () => {
+    await open('/docs', Promise.resolve({ ...mergedData(), copy_only_docs: COPY_ONLY }));
+    expect(lines()).toEqual(['agent draft', 'skill commit', 'skill gone']);
+    expectCounts(3);
+  });
+
+  it('문서 건강이 아직 안 왔으면 모두 보이고, 오면 뺀다', async () => {
+    let arrive!: (v: unknown) => void;
+    await open('/docs', new Promise((ok) => { arrive = ok; }));
+    expectCounts(5);
+    await act(async () => arrive({ ...mergedData(), copy_only_docs: COPY_ONLY }));
+    await settle();
+    expectCounts(3);
+  });
+
+  it('옛 서버면 모두 보인다', async () => {
+    await open('/docs', Promise.resolve(mergedData()));
+    expectCounts(5);
+  });
+
+  it('옛 주소로 열면 찾을 수 없는 문서라고 알리고 고른 줄이 없다', async () => {
+    await open('/docs/42', Promise.resolve({ ...mergedData(), copy_only_docs: COPY_ONLY }));
+    expect(path).toBe('/docs/42');
+    expect(container.querySelector('.dh-detail-dock')!.textContent).toContain('ui:docs-health.detail.not-found.title');
+    expect(container.querySelector('.meta-docs-table tr[aria-selected="true"]')).toBeNull();
   });
 });

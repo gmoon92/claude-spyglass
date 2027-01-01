@@ -91,6 +91,16 @@ export function filterMetaDocsByProject(
   return out;
 }
 
+/**
+ * 작업 복사본에만 있는 문서의 줄을 뺀다. 어느 문서인지는 서버(/api/docs-health copy_only_docs)가 정한다 —
+ * 아직 안 왔거나 옛 서버면 모두 남는다.
+ */
+export function withoutCopyOnly(rows: MetaDocRow[], copyOnly: ReadonlyArray<{ kind: string; name: string }> | undefined): MetaDocRow[] {
+  if (!copyOnly?.length) return rows;
+  const keys = new Set(copyOnly.map((d) => `${d.kind}\u0000${d.name}`));
+  return rows.filter((r) => r.id == null || !keys.has(`${String(r.type ?? '')}\u0000${String(r.name ?? '')}`));
+}
+
 /** 좌측 프로젝트 표의 항목 수. */
 export interface MetaDocProjectCounts {
   /** 프로젝트 basename → 그 경로에 정의된 문서 수. */

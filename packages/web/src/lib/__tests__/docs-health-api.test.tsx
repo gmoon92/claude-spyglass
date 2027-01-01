@@ -106,6 +106,12 @@ describe('parseDocsHealth — 응답 정규화', () => {
     expect(d.overview!.ghost).toEqual([]);
     expect(d.overview!.cleanup).toEqual([]);
   });
+
+  it('작업 복사본에만 있는 문서 — 준 순서대로 읽고, 옛 서버면 빈 목록이다', () => {
+    const copy_only_docs = [{ kind: 'agent', name: 'a' }, { kind: 'skill', name: 'b' }];
+    expect(parseDocsHealth({ ...mergedData(), copy_only_docs })!.overview!.copy_only_docs).toEqual(copy_only_docs);
+    expect(parseDocsHealth(mergedData())!.overview!.copy_only_docs).toEqual([]);
+  });
 });
 
 describe('ruleRatio — 비율 또는 사례 수(기획 K5)', () => {
