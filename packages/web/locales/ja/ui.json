@@ -1407,6 +1407,7 @@
   "talks.found.not-chosen": "選んだ答えの記録がありません",
   "talks.found.others": "選ばなかったもの: {{others}}",
   "talks.found.quote": "「{{text}}」",
+  "talks.gone.head": "この会話の記録は残っていません",
   "talks.last.head": "最後の答えは過去の記録にあります",
   "talks.left.todo": "残り: {{items}}",
   "talks.missing.todo": "Claude Code の {{folder}} のウィンドウで、ファイルのあるフォルダを伝えてください。",

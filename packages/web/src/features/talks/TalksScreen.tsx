@@ -93,7 +93,7 @@ export function TalksScreen(): ReactElement {
   const rows = talks.rows ?? [];
   if (openId) first.current = null;
   else if (!rows.some((r) => r.sessionId === first.current)) first.current = rows[0]?.sessionId ?? null;
-  const talk = rows.find((r) => r.sessionId === (openId ?? first.current)) ?? (talks.missing ? rows[0] : undefined) ?? null;
+  const talk = rows.find((r) => r.sessionId === (openId ?? first.current)) ?? null;
   const openHistory = useOpenHistory(talk?.sessionId ?? '');
 
   const input = {
@@ -135,6 +135,8 @@ export function TalksScreen(): ReactElement {
   }
 
   const names = namesOf(rows);
+  // 다른 대화를 대신 보이면 그 답을 이 대화의 답으로 읽는다.
+  const absent = talks.absent === 'down' ? down(talks.retry) : talks.absent === 'gone' ? { head: t('ui:talks.gone.head') } : null;
   const words = talkWords({ ...input, privacy, left: talks.left });
   return (
     <>
@@ -143,7 +145,7 @@ export function TalksScreen(): ReactElement {
         items={rows.map((r) => ({ id: r.sessionId, name: privacy.masked ? (r.aliasNo === null ? privacy.project(r.projectAliasNo, r.project) : privacy.session(r.aliasNo, r.name)) : names.get(r.sessionId)!.trim().replace(/\s+/g, ' '), why: words(r).why }))}
         selected={talk?.sessionId ?? null}
         onSelect={(id) => keep(sessionPath(id))}
-        detail={history.on ? history.detail : talk && words(talk).detail}
+        detail={history.on ? history.detail : talk ? words(talk).detail : absent}
         rest={talks.more ? { label: t('ui:talks.more'), run: talks.more } : talks.filling ? { label: t('ui:talks.filling'), run: talks.retry } : undefined}
         empty={history.on || talks.rows === undefined ? undefined : talks.rows === null ? down(talks.retry) : talks.filling ? { head: t('ui:talks.filling') } : { head: t('ui:talks.empty.head'), todo: t('ui:talks.empty.todo') }}
         back={history.on ? history.back : back}

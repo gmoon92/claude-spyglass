@@ -57,8 +57,8 @@ function useMore(): (load: () => Promise<void>) => void {
 export interface TalksFeed {
   /** 읽는 중이면 undefined, 읽지 못했으면 null. */
   rows: readonly Talk[] | null | undefined;
-  /** 주소의 대화가 어디에도 없다. */
-  missing: boolean;
+  /** 주소의 대화가 기록에 없으면 gone, 읽지 못했으면 down. */
+  absent: 'gone' | 'down' | null;
   /** 대화마다 남은 할 일. */
   left: ReadonlyMap<string, NowLeft>;
   more: (() => void) | undefined;
@@ -112,7 +112,7 @@ export function useTalks(openId: string | null, reading: boolean): TalksFeed {
 
   return {
     rows: list && withOpened(list.rows, opened?.talk),
-    missing: absent && (opened === null || opened?.talk === null),
+    absent: !absent || opened === undefined ? null : opened === null ? 'down' : opened.talk === null ? 'gone' : null,
     left: new Map((left ?? []).filter((l) => l.kind === 'todo').map((l) => [l.sessionId, l])),
     more: list?.next ? () => loadMore(async () => {
       const older = await readTalks(MORE_ROWS, list.next!)(new AbortController().signal);

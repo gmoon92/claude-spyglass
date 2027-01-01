@@ -89,6 +89,7 @@ describe('화면', () => {
   let history: FileHistoryResponse;
   let asked: string[];
   let fail: boolean;
+  let failing: string;
   let filling: boolean;
   const copied = vi.fn((_: string) => Promise.resolve());
   const q = <E extends HTMLElement>(s: string): E | null => container.querySelector<E>(s);
@@ -116,14 +117,14 @@ describe('화면', () => {
 
   beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
   beforeEach(() => {
-    talks = [talk('a', 1), talk('b', 2)]; next = null; others = {}; lefts = []; hits = { rows: [] }; asked = []; fail = false; filling = false; copied.mockClear();
+    talks = [talk('a', 1), talk('b', 2)]; next = null; others = {}; lefts = []; hits = { rows: [] }; asked = []; fail = false; failing = ''; filling = false; copied.mockClear();
     one = { ask: '장바구니 합계가 틀려', answer: { first: '할인을 두 번 뺍니다', rest: '마지막 것을 지웠습니다.', text: '전문', cut: false }, nextAsk: '시험도', decision: null };
     history = { from: NOW, filling: false, rows: [], clashes: [], days: 1 };
     const ok = (data: unknown, status = 200): Response => new Response(JSON.stringify({ success: status === 200, data }), { status });
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       const url = new URL(input, 'http://x');
       asked.push(url.pathname + url.search);
-      if (fail) return ok(null, 500);
+      if (fail || (failing && url.search.includes(failing))) return ok(null, 500);
       const p = url.searchParams;
       switch (url.pathname) {
         case '/api/talks': {
@@ -191,14 +192,25 @@ describe('화면', () => {
     expect([names(), on(), q('.pane-row[aria-current] span')!.textContent]).toEqual([['이름 n', '이름 a', '이름 b'], '이름 a', 'ui:now.answered.why']);
   });
 
-  it('목록에 없는 대화도 주소로 열린다. 없는 대화면 첫 줄이다', async () => {
+  it('목록에 없는 대화도 주소로 열린다', async () => {
     others = { w: talk('w', 50) };
     await open('/sessions/w');
     expect([on(), text('h1')]).toEqual(['이름 w', '답 w']);
   });
-  it('모르는 대화의 주소면 첫 줄이 골라진다', async () => {
+  it('기록에 없는 대화의 주소면 다른 대화의 답을 보이지 않는다', async () => {
     await open('/sessions/nope');
-    expect(on()).toBe('이름 a');
+    expect([on(), text('h1'), names().length]).toEqual([undefined, 'ui:talks.gone.head', 2]);
+    await click('이름 a');
+    expect(text('h1')).toBe('답 a');
+  });
+  it('그 대화를 읽지 못했으면 다시 시도할 수 있다', async () => {
+    others = { w: talk('w', 50) };
+    failing = 'id=w';
+    await open('/sessions/w');
+    expect(text('h1')).toBe('ui:now.down.head');
+    failing = '';
+    await click('ui:now.down.button');
+    expect(text('h1')).toBe('답 w');
   });
 
   it('더 불러오면 아래에 붙는다', async () => {

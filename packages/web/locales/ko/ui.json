@@ -1407,6 +1407,7 @@
   "talks.found.not-chosen": "고른 답이 기록에 없습니다",
   "talks.found.others": "고르지 않은 것: {{others}}",
   "talks.found.quote": "「{{text}}」",
+  "talks.gone.head": "남아 있는 기록이 없습니다",
   "talks.last.head": "마지막 답은 지난 기록에 있습니다",
   "talks.left.todo": "남은 일: {{items}}",
   "talks.missing.todo": "Claude Code 의 {{folder}} 창으로 가서 파일이 있는 폴더를 알려 주세요.",

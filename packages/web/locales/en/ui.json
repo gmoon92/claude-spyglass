@@ -1409,6 +1409,7 @@
   "talks.found.not-chosen": "No choice was recorded",
   "talks.found.others": "Not chosen: {{others}}",
   "talks.found.quote": "“{{text}}”",
+  "talks.gone.head": "No record of this conversation is left",
   "talks.last.head": "The last answer is in the history",
   "talks.left.todo": "Left to do: {{items}}",
   "talks.missing.todo": "Go to the {{folder}} window in Claude Code and say which folder the file is in.",

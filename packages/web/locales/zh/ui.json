@@ -1407,6 +1407,7 @@
   "talks.found.not-chosen": "没有选择记录",
   "talks.found.others": "未选：{{others}}",
   "talks.found.quote": "“{{text}}”",
+  "talks.gone.head": "没有保留这段对话的记录",
   "talks.last.head": "最后的回答在历史记录里",
   "talks.left.todo": "剩余：{{items}}",
   "talks.missing.todo": "请到 Claude Code 的 {{folder}} 窗口，告诉它文件在哪个文件夹。",
