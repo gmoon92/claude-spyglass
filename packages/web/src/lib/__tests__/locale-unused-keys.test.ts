@@ -156,6 +156,9 @@ export function dynamicValues(src: string): Record<string, string[]> {
     // TimelineMeta.tsx groupText(kind, part): 기간이 있으면 -period.
     'ui:html.timeline-meta.': ['quality', 'volume'].flatMap((k) => ['label', 'aria'].flatMap((p) => [`${k}-group-${p}`, `${k}-group-${p}-period`])),
     'ui:main.date-filter.': cross(DATE_RANGE_PRESETS, ['label', 'title']),
+    // features/talk-history/history-words.ts: 한 일(types AskDid)과 단계(TalkStep 의 kind).
+    'ui:history.did.': ['edit', 'write', 'agent', 'run', 'read', 'use', 'answer', 'permission', 'question', 'stuck', 'running', 'stopped'],
+    'ui:history.step.': ['edit', 'write', 'skill', 'agent', 'use', 'web', 'question', 'permission'],
     // app/browse/HomeHeading.tsx 홈 머리 기간 단추(5.2 4b-3): t(`ui:home-period.${v}`).
     'ui:home-period.': [...HOME_PERIODS],
     // cache-stats ratioLabel — 읽기 70% 이상 stable, 아니면 building.
