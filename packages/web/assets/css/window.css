@@ -4,6 +4,7 @@
 
 .app-shell.win { grid-template-columns: var(--win-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--win-bg); word-break: keep-all; overflow-wrap: anywhere; }
 /* 띄어 쓰지 않는 말은 keep-all 이면 줄을 바꾸지 못한다. */
+:lang(ko) .app-shell.win { word-break: keep-all; }
 :lang(ja) .app-shell.win { word-break: auto-phrase; }
 :lang(zh) .app-shell.win { word-break: normal; }
 /* 눈금 — 고른 메뉴, 고른 줄, 으뜸 단추가 함께 쓴다 */
