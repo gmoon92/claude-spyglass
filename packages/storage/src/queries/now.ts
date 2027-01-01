@@ -48,11 +48,13 @@ export function getNow(db: Database, { now, since }: { now: number; since: numbe
   const asking = mine.filter((s) => s.state === 'waiting').map((s) => askOf(db, s));
   const asked = new Set(asking.map((w) => w.sessionId));
   const stuck = stuckRows(db, now, mine.filter((s) => s.state !== 'ended' && !asked.has(s.id)));
+  // 막힌 채 답을 마친 대화는 끝난 것이 아니다.
+  const blocked = new Set(stuck.map((w) => w.sessionId));
   const byAge = (a: WaitingRow, b: WaitingRow): number => a.at - b.at;
   return {
     asOf: now,
     waiting: [...asking.sort(byAge), ...stuck.sort(byAge)].filter((w) => !isPutAway(db, w.kind, w)),
-    finished: finishedRows(db, now, since, states),
+    finished: finishedRows(db, now, since, states.filter((s) => !blocked.has(s.id))),
     running: mine.filter((s) => s.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
       .map((s) => ({ sessionId: s.id, project: s.project, at: s.startedAt, doing: doingOf(db, s.id, now) })),
   };

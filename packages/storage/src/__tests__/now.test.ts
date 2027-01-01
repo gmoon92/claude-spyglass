@@ -77,6 +77,15 @@ describe('막힘', () => {
     failure(sessionId, NOW - 4 * MIN, '판매 표 읽기');
   };
 
+  it('막힌 채 답을 마친 대화는 끝난 대화로 또 올리지 않는다', () => {
+    session('s1');
+    request('s1', 'prompt', NOW - 7 * MIN);
+    failThrice('s1');
+    event('s1', 'Stop', NOW - 3 * MIN);
+    expect(read().waiting).toHaveLength(1);
+    expect(read().finished.rows).toEqual([]);
+  });
+
   it('세 번 이어 실패하고 멈춘 대화는 까닭과 해 본 일을 준다', () => {
     session('s1');
     request('s1', 'prompt', NOW - 7 * MIN, { turn: 't1' });
