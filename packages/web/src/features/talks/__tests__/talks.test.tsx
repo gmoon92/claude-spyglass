@@ -311,6 +311,18 @@ describe('화면', () => {
     await type('합계 ');
     expect([here, q<HTMLInputElement>('input')!.value]).toEqual([`/find?${new URLSearchParams({ q: '합계' }).toString()}`, '합계 ']);
   });
+  it.each([
+    ['상세', found('mine'), 'id=mine', '할인을 두 번 뺍니다'],
+    ['파일의 내력', found('file', { path: 'a/cart.ts' }), 'path=', 'ui:talks.file.head'],
+  ])('찾은 줄을 읽지 못했으면 다시 시도할 수 있다 — %s', async (_, row, broken, head) => {
+    hits = { rows: [row] };
+    failing = broken;
+    await open('/find?q=합계');
+    expect(text('h1')).toBe('ui:now.down.head');
+    failing = '';
+    await click('ui:now.down.button');
+    expect(text('h1')).toBe(head);
+  });
 
   it('찾기 — 고른 답을 그대로 첫 문장으로 쓴다', async () => {
     hits = { rows: [found('decision', { text: '합계는 어디에 둘까요? → 맨 위' })] };

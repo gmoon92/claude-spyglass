@@ -97,8 +97,9 @@ export function TalksScreen(): ReactElement {
   const nearDocs = none ? (near?.overview?.docs ?? []).filter((d) => d.name.toLowerCase().includes(q.toLowerCase())).slice(0, NEAR_MAX) : [];
 
   const row = finding ? found?.rows.find((r) => r.id === params.get('row')) ?? found?.rows[0] ?? null : null;
-  const one = useRead(row && row.kind !== 'file' ? viewKey('found', row.id) : null, readFoundOne(row?.id ?? ''));
-  const fileHistory = useRead(row?.kind === 'file' ? viewKey('file-history', row.path) : null, readFileHistory(row?.path ?? ''));
+  const [again, setAgain] = useState(0);
+  const one = useRead(row && row.kind !== 'file' ? viewKey('found', row.id) : null, readFoundOne(row?.id ?? ''), again);
+  const fileHistory = useRead(row?.kind === 'file' ? viewKey('file-history', row.path) : null, readFileHistory(row?.path ?? ''), again);
 
   // 주소에 대화가 없으면 첫 줄이다. 새 대화가 위에 붙어도 보던 것을 그대로 둔다.
   const first = useRef<string | null>(null);
@@ -124,7 +125,7 @@ export function TalksScreen(): ReactElement {
 
   if (finding) {
     const doc = nearDocs.find((d) => `doc:${d.id}` === params.get('row')) ?? nearDocs[0];
-    const detail = row ? foundDetail(input, row, one, fileHistory, retryFind)
+    const detail = row ? foundDetail(input, row, one, fileHistory, () => setAgain((n) => n + 1))
       : doc ? { head: doc.name, action: { label: t('ui:talks.near.button'), run: () => leave(docsPath(String(doc.id))) } } : null;
     return (
       <>
