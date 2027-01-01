@@ -157,22 +157,23 @@ describe('정렬 머리', () => {
     expect(sorted).toEqual(['name', 'name']);
   });
 
-  it('메타 문서 행: Enter 로 고르고, 고른 행은 aria-selected', () => {
+  it('메타 문서 행: Enter 로 고르고, 고른 행은 aria-selected(이름이 같아도 종류가 다르면 아니다)', () => {
     const picked: string[] = [];
     render(
       <MetaDocsCatalog
         rows={[
           { id: 1, type: 'skill', name: 'commit', invocations: 3 },
           { id: 2, type: 'skill', name: 'push', invocations: 1 },
+          { id: 3, type: 'agent', name: 'push', invocations: 1 },
         ]}
-        activeRowName="push"
+        activeRow={{ type: 'skill', name: 'push', id: 2 }}
         onRowClick={(r) => picked.push(String(r.name))}
       />,
     );
     const commit = host.querySelector<HTMLElement>('tr[data-name="commit"]')!;
     expect(commit.tabIndex).toBe(0);
     expect(commit.getAttribute('aria-selected')).toBe('false');
-    expect(host.querySelector('tr[data-name="push"]')!.getAttribute('aria-selected')).toBe('true');
+    expect([...host.querySelectorAll('tr[aria-selected="true"]')].map((r) => `${r.getAttribute('data-type')} ${r.getAttribute('data-name')}`)).toEqual(['skill push']);
     key(commit, 'Enter');
     expect(picked).toEqual(['commit']);
   });

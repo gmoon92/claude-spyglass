@@ -742,7 +742,7 @@ export function MetaDocsLayout(): ReactElement {
               matched={typeFiltered.length > 0}
               onSort={onSort}
               onRowClick={onRowClick}
-              activeRowName={flowRow?.name ?? null}
+              activeRow={flowRow}
               tableRef={catalogTableRef}
               loading={catalogLoading}
               agentModels={agentModels}
