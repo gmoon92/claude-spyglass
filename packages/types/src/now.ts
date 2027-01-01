@@ -66,6 +66,7 @@ export interface NowResponse {
   running: NowRunning[];
 }
 
+/** at 은 todo 면 할 일이 마지막으로 바뀐 때, question 이면 물은 때다. 한 대화가 두 종류로 다 나올 수 있다. 새것부터. */
 export interface NowLeft extends NowPlace {
   /** todo: 끝내지 않은 할 일이 있음, question: 30분 넘게 답하지 않은 허락이나 물음에서 멈춤 */
   kind: 'todo' | 'question';

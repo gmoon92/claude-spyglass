@@ -196,7 +196,7 @@ function lastAnswer(db: Database, sessionId: string, now: number): string | null
 }
 
 /** 저장된 글. 키가 없거나 깨졌으면 null. */
-function readable(value: string | null, algo: string | null): string | null {
+export function readable(value: string | null, algo: string | null): string | null {
   try {
     return decodeText(value, algo, getActiveKey());
   } catch {
@@ -238,7 +238,8 @@ function inputText(input: ToolInput): string | null {
   return null;
 }
 
-function parse(payload: string): object {
+/** 저장된 payload. 깨졌으면 빈 것. */
+export function parse(payload: string): object {
   try {
     const value: unknown = JSON.parse(payload);
     return value && typeof value === 'object' ? value : {};

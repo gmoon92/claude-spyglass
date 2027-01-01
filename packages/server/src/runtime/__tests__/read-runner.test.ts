@@ -10,7 +10,7 @@ import { createProxyRequest, createRequest, createSession, SpyglassDatabase } fr
 import { apiRouter } from '../../api';
 import { clearToolStatsCache } from '../../routes/tool-stats-cache';
 import { invalidateStatusCache } from '../../routes/status';
-import { createReadRunner, setReadRunner, type ReadRunner } from '../read-runner';
+import { createReadRunner, isAggregate, setReadRunner, type ReadRunner } from '../read-runner';
 
 setDefaultTimeout(30_000);
 
@@ -91,6 +91,17 @@ describe('조회 나누기', () => {
     expect(heavy.got.length).toBe(1); // 아직 도는 중이다
     heavy.answer('done');
     await slow;
+  });
+
+  it('하다 만 일을 훑는 동안에도 지금 움직일 일은 바로 시작한다. 치운 줄이 남지 않게 마지막 답은 들고 있지 않는다', async () => {
+    const left = runner.get(url('/api/now/left'));
+    const now = runner.get(url('/api/now'));
+    await until(() => light.got.length === 1 && heavy.got.length === 1);
+    expect(heavy.got[0].get).toEndWith('/api/now/left');
+    light.answer(1);
+    heavy.answer(2);
+    await Promise.all([left, now]);
+    expect(isAggregate('/api/now/left')).toBe(false);
   });
 
   it('상태 조회는 기다리는 목록 조회보다 먼저 한다', async () => {
@@ -312,7 +323,7 @@ describe('진짜 Worker', () => {
     return { status: res.status, type: res.headers.get('Content-Type'), body: await res.json() };
   };
   /** 부를 때마다 바뀌는 값(지금 시각·걸린 시간·맥의 남은 디스크)을 지운다. */
-  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['at', 'checkedAt', 'computed_at', 'computed_ms', 'generated_at', 'as_of', 'from', 'to', 'freeBytes'].includes(k) ? null : x)));
+  const stable = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (['at', 'checkedAt', 'computed_at', 'computed_ms', 'generated_at', 'as_of', 'asOf', 'from', 'to', 'freeBytes'].includes(k) ? null : x)));
 
   const PATHS = [
     '/api/dashboard', `/api/dashboard?from=${NOW - 86_400_000}`, '/api/home/summary', '/api/usage/today', '/api/usage/top-sessions', '/api/usage/week', '/api/usage/limits',
@@ -322,7 +333,7 @@ describe('진짜 Worker', () => {
     '/api/sessions/s1/compactions', '/api/sessions/s1/subagent-usage', '/api/sessions/context?ids=s1', '/api/sessions/activity?ids=s1',
     '/api/requests', '/api/requests/top', '/api/requests/by-type/prompt', '/api/requests/p1/payload', '/api/projects', '/api/projects/hub/sessions',
     '/api/friction', '/api/friction/week', '/api/events', '/api/conversations?session_id=s1', '/api/instructions/footprint', '/api/proxy-requests', '/api/proxy-requests/stats',
-    '/api/proxy/active-sessions', '/api/system-prompts', '/api/meta-docs', '/api/status', '/api/requests?limit=-1', '/api/none',
+    '/api/proxy/active-sessions', '/api/system-prompts', '/api/meta-docs', '/api/now', '/api/now/left', '/api/status', '/api/requests?limit=-1', '/api/none',
   ];
   it.each(PATHS)('%s — 메인 스레드에서 읽은 것과 같은 응답', async (path) => {
     setReadRunner(null);

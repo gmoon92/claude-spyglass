@@ -1,9 +1,9 @@
-/** GET /api/now — 이름과 마지막 부탁을 붙이고, 마지막으로 본 때를 해석한다. 무엇을 올리는지는 storage now.test.ts 가 본다. */
+/** GET /api/now, /api/now/left — 이름과 마지막 부탁을 붙이고, 마지막으로 본 때를 해석한다. 무엇을 올리는지는 storage now.test.ts·now-left.test.ts 가 본다. */
 import { afterAll, beforeAll, expect, it, setSystemTime } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { NowResponse } from '@spyglass/types';
+import type { NowLeftResponse, NowResponse } from '@spyglass/types';
 import { createEvent, createRequest, createSession, SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 
@@ -54,4 +54,15 @@ it('마지막으로 본 때가 없으면 하루, 너무 오래됐으면 이레�
 
 it('마지막으로 본 때가 정수가 아니면 400', async () => {
   expect((await call('?since=어제')).status).toBe(400);
+});
+
+it('하다 만 일에도 대화 이름을 붙인다', async () => {
+  createSession(db.instance, { id: 'left', project_name: 'shop', started_at: NOW - DAY });
+  prompt('left', NOW - 3 * 60 * MIN, '재고 표 정리');
+  event('left', 'PermissionRequest', NOW - 2 * 60 * MIN, { tool_name: 'Bash', tool_input: { command: 'ls' } });
+  const res = await apiRouter(new Request('http://x/api/now/left'), db.instance);
+  expect(((await res.json()) as { data: NowLeftResponse }).data).toEqual({
+    asOf: NOW,
+    rows: [{ key: 'question:left', kind: 'question', sessionId: 'left', name: '재고 표 정리', project: 'shop', at: NOW - 2 * 60 * MIN, left: 1, total: 1, items: ['ls'] }],
+  });
 });

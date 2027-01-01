@@ -2,7 +2,7 @@
  * runtime/read-runner.ts — 화면 조회를 Worker 에 맡기는 실행기 (5.3.2)
  *
  * 책임:
- *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 그리고 세션 하나를 처음부터 세는 isSessionDeep)와
+ *  - 조회를 두 Worker 에 나눈다: 집계(HEAVY — 대시보드·사용량·통계·지표, 하다 만 일, 그리고 세션 하나를 처음부터 세는 isSessionDeep)와
  *    나머지(목록·세션 상세·상태·홈 요약). 집계가 길어도 목록과 홈, 다른 세션의 턴은 기다리지 않는다.
  *  - 줄의 차례는 상태·알림 → 방금 누른 세션(isPressing, 나중에 누른 것부터) → 나머지(온 차례)다.
  *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
@@ -33,6 +33,8 @@ const isHeavy = (path: string): boolean => HEAVY.some((p) => (p.endsWith('/') ? 
 /** 세션 하나를 처음부터 세는 조회 — 큰 세션을 디스크에서 처음 읽으면 몇 초 걸린다. 세션마다 달라 마지막 답을 들고 있지 않는다(isAggregate 아님). */
 const isSessionDeep = ({ pathname, searchParams }: URL): boolean =>
   /^\/api\/sessions\/[^/]+\/summary$/.test(pathname) || (pathname === '/api/friction' && searchParams.has('session_id'));
+/** 하다 만 일 — 이레치 기록을 훑는다. 치운 줄이 옛 답으로 다시 보이지 않게 마지막 답을 들고 있지 않는다(isAggregate 아님). */
+const LEFT_WORK = '/api/now/left';
 /** 누른 세션의 첫 화면이 기다리는 조회 — 최근 턴과 머리의 값. */
 const isPressing = (url: URL): boolean =>
   isSessionDeep(url) || (/^\/api\/sessions\/[^/]+\/turns$/.test(url.pathname) && url.searchParams.has('limit'));
@@ -216,7 +218,7 @@ export function createReadRunner(dbPath: string): ReadRunner {
   const read = (url: URL, signal?: AbortSignal): Promise<Reply> => {
     if (signal?.aborted) return Promise.resolve(LEFT);
     const asked = ask(url, Date.now());
-    const lane = isHeavy(url.pathname) || isSessionDeep(url) ? heavy : light;
+    const lane = isHeavy(url.pathname) || isSessionDeep(url) || url.pathname === LEFT_WORK ? heavy : light;
     waiting = waiting.filter((w) => !w.job.started);
     const join = (w: Waiting): Promise<Reply> => {
       w.askers += 1;
