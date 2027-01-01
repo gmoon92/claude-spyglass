@@ -7,7 +7,7 @@
  * 의존성: @spyglass/storage listTalks·getTalk, domain/session-title.ts(이름과 마지막 부탁)
  */
 import type { Database } from 'bun:sqlite';
-import { getLastPromptPreviews, getTalk, listTalks, parseTalkPosition, type TalkRow } from '@spyglass/storage';
+import { foundSpan, getLastPromptPreviews, getTalk, listTalks, parseTalkPosition, type TalkRow } from '@spyglass/storage';
 import type { Talk, TalksResponse } from '@spyglass/types';
 import { pickFirstHumanPrompt } from '../domain/session-title';
 import { jsonResponse, parseListLimit, type RouteHandler } from './_shared';
@@ -19,7 +19,7 @@ export const talksRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path !== '/api/talks' || method !== 'GET') return null;
   const asOf = Date.now();
   const answer = (rows: TalkRow[], next: string | null): Response => {
-    const data: TalksResponse = { asOf, rows: rows.map((r) => named(db, r, asOf)), next };
+    const data: TalksResponse = { asOf, filling: foundSpan(db).filling, rows: rows.map((r) => named(db, r, asOf)), next };
     return jsonResponse({ success: true, data });
   };
   const id = url.searchParams.get('id');

@@ -35,7 +35,7 @@ export interface FindOptions {
   limit: number;
 }
 
-type UnnamedRow = Omit<FindRow, 'name'>;
+type UnnamedRow = Omit<FindRow, 'name' | 'projectAliasNo'>;
 export type FindResult = Omit<FindResponse, 'rows'> & { rows: UnnamedRow[] };
 
 interface Hit { at: number; id: string; part: number; kind: FindKind; text: string | null }

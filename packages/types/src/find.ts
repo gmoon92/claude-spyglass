@@ -4,7 +4,7 @@
  *   GET /api/find/one?id=<줄의 id>                     → FoundOne
  *   GET /api/files/history?path=                       → FileHistoryResponse
  *
- * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, text, path, ask, 그리고 FoundOne 의 모든 글. 그때는 글로 찾지도 않는다.
+ * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, project, text, path, ask, 그리고 FoundOne 의 모든 글. 그때는 글로 찾지도 않는다.
  *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
@@ -23,6 +23,8 @@ export interface FindRow {
   /** 대화 이름 — 내가 처음 한 말. 사람이 한 말이 없으면 null. */
   name: string | null;
   project: string | null;
+  /** 이름을 가릴 때 프로젝트 대신 보일 번호. 아직 없으면 null. */
+  projectAliasNo: number | null;
   /** 찾은 자리 둘레의 글. file 은 경로다. */
   text: string;
   /** text 가 글의 일부인가. 전문은 그 턴에 있다. */

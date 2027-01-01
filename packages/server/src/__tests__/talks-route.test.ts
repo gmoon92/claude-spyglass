@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TalksResponse } from '@spyglass/types';
-import { createRequest, createSession, drainRecountQueue, RECOUNT_KINDS, SpyglassDatabase } from '@spyglass/storage';
+import { backfillFindTexts, createRequest, createSession, drainRecountQueue, RECOUNT_KINDS, SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 
 const dir = mkdtempSync(join(tmpdir(), 'talks-route-'));
@@ -33,6 +33,7 @@ afterAll(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
 
 it('이름은 처음 한 말, 마지막 부탁은 마지막에 내가 친 말이다', async () => {
   const { data } = await call('?limit=1');
+  expect(data).toMatchObject({ filling: false, rows: [{ projectAliasNo: 1, aliasNo: 2 }] });
   expect(data.rows).toMatchObject([{ sessionId: 'two', name: '분기 보고서 만들기', lastAsk: '그래프도 넣어 줘', answer: '넣었습니다.', rest: '둘째 쪽에 있습니다.', waiting: null }]);
   expect((await call(`?limit=1&before=${data.next}`)).data).toMatchObject({ rows: [{ sessionId: 'one' }], next: null });
 });
@@ -41,4 +42,11 @@ it('id 로 하나를 준다. 없는 대화는 404, 읽을 수 없는 before 는 
   expect((await call('?id=one')).data.rows.map((r) => r.sessionId)).toEqual(['one']);
   expect((await call('?id=none')).status).toBe(404);
   expect((await call('?before=x')).status).toBe(400);
+});
+
+it('지난 기록을 담는 동안에는 다 준 것이 아니라고 알린다', async () => {
+  db.instance.run("DELETE FROM metadata WHERE key = 'find_texts_covered_from'");
+  expect((await call('')).data).toMatchObject({ filling: true, next: null });
+  while (!backfillFindTexts(db.instance));
+  expect((await call('')).data.filling).toBe(false);
 });

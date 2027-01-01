@@ -34,7 +34,7 @@ afterAll(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
 it('이름은 그 대화에서 처음 한 말이고, 없으면 null 이다', async () => {
   const { status, data } = await call(`?q=${encodeURIComponent('표')}`);
   expect(status).toBe(200);
-  expect(data.rows.map((r) => [r.id, r.name, r.project])).toEqual([['no-name', null, 'shop'], ['last', '분기 보고서 만들기', 'shop']]);
+  expect(data.rows.map((r) => [r.id, r.name, r.project, r.projectAliasNo])).toEqual([['no-name', null, 'shop', 1], ['last', '분기 보고서 만들기', 'shop', 1]]);
   expect(data).toMatchObject({ from: T, filling: false, next: null, days: [{ day: '2026-12-20', n: 2 }] });
 });
 

@@ -15,7 +15,7 @@
  * 의존성: @spyglass/storage findTexts·getFoundOne·getFileHistory, routes/sessions.ts firstHumanPrompt(대화 이름), domain/session-title.ts(부탁의 글)
  */
 import type { Database } from 'bun:sqlite';
-import { findTexts, getFileHistory, getFoundOne, parseBefore } from '@spyglass/storage';
+import { findTexts, getFileHistory, getFoundOne, parseBefore, projectAliasNumbers } from '@spyglass/storage';
 import { FIND_KINDS, type FindKind } from '@spyglass/types';
 import { titleText } from '../domain/session-title';
 import { jsonResponse, parseListLimit, type RouteHandler } from './_shared';
@@ -41,7 +41,9 @@ export const findRouter: RouteHandler = (_req, db, url, path, method) => {
   if (before !== undefined && !parseBefore(before)) return bad('before must be a ms epoch integer or the next of the previous page');
 
   const found = findTexts(db, { q: param('q') ?? '', kind, all: scope === 'all', before, limit: limit.limit });
-  return jsonResponse({ success: true, data: { ...found, rows: named(db, found.rows) } });
+  const numbers = projectAliasNumbers(db);
+  const rows = named(db, found.rows).map((r) => ({ ...r, projectAliasNo: (r.project !== null && numbers.get(r.project)) || null }));
+  return jsonResponse({ success: true, data: { ...found, rows } });
 };
 
 /** 줄마다 대화 이름을 붙인다. */

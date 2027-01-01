@@ -72,15 +72,16 @@ function rowsOf(db: Database, now: number, ids: string[]): TalkRow[] {
   const asking = [...states.values()].filter((s) => s.last === 'waiting' && s.state !== 'ended').map((s) => askOf(db, s));
   const asked = new Set(asking.map((w) => w.sessionId));
   const live = [...states.values()].filter((s) => s.state !== 'ended' && s.state !== 'silent' && !asked.has(s.id));
-  const at = db.query(`SELECT ${LAST_AT} AS at FROM sessions s WHERE s.id = ?2`);
+  const session = db.query(`SELECT ${LAST_AT} AS at, s.alias_no AS aliasNo FROM sessions s WHERE s.id = ?2`);
   const waiting = new Map([...asking, ...(live.length > 0 ? stuckRows(db, now, live) : [])].map((w) => [w.sessionId, w]));
   return ids.flatMap((id) => {
     const s = states.get(id);
     if (!s) return [];
     const ask = waiting.get(id) ?? null;
     const { first, rest } = answerParts(lastAnswer(db, id) ?? '');
+    const { at, aliasNo } = session.get(now, id) as { at: number | null; aliasNo: number | null };
     return [{
-      sessionId: id, at: (at.get(now, id) as { at: number | null }).at ?? s.startedAt, project: s.project, folder: ask ? ask.folder : folderOf(db, id, now),
+      sessionId: id, at: at ?? s.startedAt, project: s.project, projectAliasNo: s.projectAliasNo, aliasNo, folder: ask ? ask.folder : folderOf(db, id, now),
       state: ask?.kind ?? (s.state === 'running' ? 'running' : isAnswered(db, s) ? 'answered' : null),
       waiting: ask, answer: first, rest,
     }];
