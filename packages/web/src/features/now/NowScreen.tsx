@@ -181,7 +181,7 @@ export function NowScreen(): ReactElement {
   return (
     <>
       <PaneScreen
-        items={shown.map((r) => ({ id: r.item.key, name: nameOf(r.item), why: wordsOf(r).why }))}
+        items={shown.map((r) => ({ id: r.item.key, name: nameOf(r.item), why: wordsOf(r).why, copy: { id: r.item.sessionId } }))}
         selected={current?.key ?? null}
         onSelect={select}
         detail={detail}
@@ -191,7 +191,7 @@ export function NowScreen(): ReactElement {
           label: t('ui:now.fold'),
           open: open !== null,
           onToggle: () => setFold(open ? null : folded),
-          items: (open ?? []).map((f) => ({ id: f.key, name: nameOf(f), why: words.folded(f).why })),
+          items: (open ?? []).map((f) => ({ id: f.key, name: nameOf(f), why: words.folded(f).why, copy: { id: f.sessionId } })),
         } : undefined}
         empty={{ head: t('ui:now.none'), alone: true }}
         back={back}

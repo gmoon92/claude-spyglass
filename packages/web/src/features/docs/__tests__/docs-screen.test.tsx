@@ -122,6 +122,7 @@ it('잘 불린 문서는 고른 것의 프로젝트만 읽는다', async () => {
   answers['/api/docs-health/docs/'] = () => [];
   await open('/docs/good');
   expect(names()).toEqual(['used', 'some']);
+  expect(q('.pane-row')!.dataset.copyPath).toBe('/w/used.md');
   await click('.pane-row:not([aria-current])');
   await settle();
   expect(here).toBe('/docs/4');

@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
+import type { PaneItem } from '../../components/pane/PaneList';
 import { PaneScreen } from '../../components/pane/PaneScreen';
 import { usePaneToast } from '../../components/pane/use-pane-toast';
 import { useBack, useLeave, useStay } from '../../app/window/use-return';
@@ -46,6 +47,9 @@ function rowsOf(group: DocGroup, { health, repeats, loaded, tools, effects }: Do
     case 'tools': return done(tools ? toolRows(tools) : [], tools);
   }
 }
+
+/** 그 줄의 파일. 사본이 여럿이면 첫째다. */
+const pathOf = (r: DocsRow): string | null => ('path' in r ? r.path : 'file' in r ? r.file : 'paths' in r ? r.paths[0] ?? null : null);
 
 export function DocsScreen(): ReactElement {
   const { t, i18n } = useTranslation();
@@ -119,7 +123,7 @@ export function DocsScreen(): ReactElement {
       },
     },
   });
-  const itemOf = (r: DocsRow): { id: string; name: string; why: string } => { const { name, why } = words(r); return { id: r.id, name, why }; };
+  const itemOf = (r: DocsRow): PaneItem => { const { name, why } = words(r); return { id: r.id, name, why, copy: { path: pathOf(r) } }; };
 
   return (
     <>
