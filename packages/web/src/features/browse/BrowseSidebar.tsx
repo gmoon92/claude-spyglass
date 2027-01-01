@@ -13,7 +13,7 @@
 // 수평 너비 드래그 핸들(.panel-resize-handle)은 그대로 둔다. 프로젝트 ↔ 세션 상하 분할 핸들은 프로젝트 표가 없어져 뺐다.
 // 호출 흐름: SessionsLayout → <BrowseSidebar/> (.main-layout 의 왼쪽 칸 aside.left-panel)
 
-import { useEffect, useMemo, useRef, useState, useCallback, type ReactElement } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, useCallback, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type ProjectLike, type SessionLike } from './Sidebar';
 import { SessionListRow } from './SessionListRow';
@@ -23,7 +23,7 @@ import { LoadFailed } from '../../components/LoadFailed';
 import { SearchBox } from '../../components/SearchBox';
 import { useSSEStore } from '../../stores/sse-store';
 import { useRetention } from '../../lib/retention';
-import { fmt } from '../../lib/formatters';
+import { fmt, fmtRelative } from '../../lib/formatters';
 import { usePersistentFlag } from '../../lib/persistent-flag';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useFrictionBySession } from '../../lib/friction-api';
@@ -37,6 +37,35 @@ import { ShellIcon } from '../../app/shell/ShellIcon';
 
 /** 정렬 기억 — 켜짐 = 컨텍스트 높은 순, 꺼짐 = 최근(D4). */
 const SORT_CONTEXT_KEY = 'spyglass.sessions-sort-context';
+
+interface SessionRowsProps {
+  rows: readonly SessionLike[];
+  selectedSession: string | null;
+  ctxById: ReturnType<typeof useSessionsContext>;
+  activityById: ReturnType<typeof useSessionsActivity>;
+  frictionById: ReturnType<typeof useFrictionBySession>;
+  onSelect: (id: string) => void;
+}
+
+/** 목록의 행들 — 새 세션 하나에 사이드바는 여러 번 그려진다. 행이 2,000개일 수 있어 값이 바뀐 때에만 훑는다. */
+const SessionRows = memo(function SessionRows({ rows, selectedSession, ctxById, activityById, frictionById, onSelect }: SessionRowsProps): ReactElement {
+  return (
+    <>
+      {rows.map((s) => (
+        <SessionListRow
+          key={s.id}
+          s={s}
+          selected={selectedSession === s.id}
+          ctx={ctxById[s.id] ?? null}
+          activity={activityById[s.id] ?? null}
+          friction={frictionById.get(s.id) ?? null}
+          when={fmtRelative(s.last_activity_at ?? s.started_at)}
+          onSelect={onSelect}
+        />
+      ))}
+    </>
+  );
+});
 
 export interface BrowseSidebarProps {
   projects: readonly ProjectLike[];
@@ -152,7 +181,7 @@ export function BrowseSidebar({
     return () => box.removeEventListener('scroll', look);
   }, [showing, view.total, more]);
 
-  let body: ReactElement | ReactElement[];
+  let body: ReactElement;
   if (firstLoad) {
     body = <SessionSkeletonRows />;
   } else if (!view.rows.length && sessionsLoadFailed) {
@@ -172,17 +201,16 @@ export function BrowseSidebar({
       </tr>
     );
   } else {
-    body = view.rows.map((s) => (
-      <SessionListRow
-        key={s.id}
-        s={s}
-        selected={selectedSession === s.id}
-        ctx={ctxById[s.id] ?? null}
-        activity={activityById[s.id] ?? null}
-        friction={frictionById.get(s.id) ?? null}
+    body = (
+      <SessionRows
+        rows={view.rows}
+        selectedSession={selectedSession}
+        ctxById={ctxById}
+        activityById={activityById}
+        frictionById={frictionById}
         onSelect={selectSession}
       />
-    ));
+    );
   }
 
   return (

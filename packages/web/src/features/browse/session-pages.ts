@@ -30,6 +30,15 @@ const pagesKey = (list: string): string => viewKey('sessions-asked', list);
 export const askedOf = (list: string): number => (readView(pagesKey(list))?.value as number | undefined) ?? SESSIONS_PAGE;
 export const resetPages = (list: string): void => { if (askedOf(list) !== SESSIONS_PAGE) putView(pagesKey(list), SESSIONS_PAGE); };
 
+/** 다시 읽은 목록에서 내용이 그대로인 줄은 앞서 받은 객체를 쓴다 — 바뀐 줄만 다시 그려진다. */
+export function keepSameRows<T extends { id: string }>(before: readonly T[], rows: readonly T[]): T[] {
+  const old = new Map(before.map((s) => [s.id, s]));
+  return rows.map((s) => {
+    const was = old.get(s.id);
+    return was && JSON.stringify(was) === JSON.stringify(s) ? was : s;
+  });
+}
+
 export interface SessionPages {
   /** 서버에 청할 줄 수. */
   asked: number;

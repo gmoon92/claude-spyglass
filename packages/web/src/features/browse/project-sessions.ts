@@ -16,8 +16,11 @@ import { useScreenEffect } from '../../lib/screen-visible';
 import { fetchSessionsByProject, type RangeParams } from '../../api/fetchers';
 import { latestRead } from '../../lib/latest-read';
 import { readView, useKept, viewKey } from '../../stores/view-store';
-import { askedOf, useSessionPages, type MoreSessions } from './session-pages';
+import { askedOf, keepSameRows, useSessionPages, type MoreSessions } from './session-pages';
 import type { Session } from '@spyglass/types';
+
+/** 이름을 맞춘 줄 — 목록이 바뀔 때마다 새로 만들면 그 줄이 모두 다시 그려진다. */
+const renamed = new WeakMap<object, object>();
 
 /**
  * 전체 목록에 고른 프로젝트의 세션을 더한다. 더하거나 고칠 것이 없으면 같은 배열(참조 유지).
@@ -25,7 +28,14 @@ import type { Session } from '@spyglass/types';
  */
 export function mergeSessionLists<T extends { id: string; project_name: string }>(all: readonly T[], extra: readonly T[], project: string | null): T[] {
   if (project === null || extra.length === 0) return all as T[];
-  const named = (s: T): T => (s.project_name === project ? s : { ...s, project_name: project });
+  const named = (s: T): T => {
+    if (s.project_name === project) return s;
+    const was = renamed.get(s) as T | undefined;
+    if (was?.project_name === project) return was;
+    const now = { ...s, project_name: project };
+    renamed.set(s, now);
+    return now;
+  };
   const left = new Map(extra.map((s) => [s.id, s]));
   const merged = all.map((s) => (left.delete(s.id) ? named(s) : s));
   return left.size === 0 && merged.every((s, i) => s === all[i]) ? (all as T[]) : [...merged, ...[...left.values()].map(named)];
@@ -64,7 +74,7 @@ export function useProjectSessions(project: string | null, range: RangeParams, r
       fetchSessionsByProject(project, asked, signal, { from, to }),
     ).then((r) => {
       const ok = r !== null && !r.failed;
-      if (ok && asked === askedOf(view)) put({ rows: r.rows, total: r.total ?? r.rows.length });
+      if (ok && asked === askedOf(view)) put({ rows: keepSameRows((readView(view)?.value as KeptSessions | undefined)?.rows ?? [], r.rows), total: r.total ?? r.rows.length });
       if (!here || ok) return;
       setFailed(true);
       if (!readView(view)) put({ rows: [], total: 0 }); // 보던 목록이 있으면 지우지 않는다

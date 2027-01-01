@@ -14,7 +14,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { fetchAllSessionsResult } from '../../api/fetchers';
 import { latestRead } from '../../lib/latest-read';
-import { askedOf, useSessionPages, type MoreSessions } from '../../features/browse/session-pages';
+import { askedOf, keepSameRows, useSessionPages, type MoreSessions } from '../../features/browse/session-pages';
 import { rangeKey, rangeToParams } from '../compute-range';
 import type { ActiveRange } from '../../stores/app-store';
 import { useSSEStore } from '../../stores/sse-store';
@@ -87,8 +87,8 @@ export function useSessionsSeed(activeRange: ActiveRange, screen: 'home' | 'sess
         // 실패면 직전 목록을 두고 실패만 표시한다(ops #15) — 빈 배열로 덮으면 "세션 없음" 으로 보였다.
         //   읽는 사이 다른 화면에서 목록을 더 펼쳤으면 짧은 답으로 덮지 않는다.
         if (r && !r.failed && asked === askedOf(name)) {
-          const rows = r.rows as unknown as Parameters<typeof setSessions>[0];
-          const shown = useSSEStore.getState().sessionsRange;
+          const { sessions, sessionsRange: shown } = useSSEStore.getState();
+          const rows = keepSameRows(sessions, r.rows as unknown as typeof sessions);
           // 떠난 뒤 다른 기간의 목록이 떠 있으면 덮지 않고 이 기간의 지난 목록으로만 둔다.
           if (here || shown === null || shown === name) setSessions(rows, name);
           else putView(viewKey('sessions', name), rows);

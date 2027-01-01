@@ -12,7 +12,7 @@
  */
 import { memo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fmtRelative, fmtToken } from '../../lib/formatters';
+import { fmtToken } from '../../lib/formatters';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { copyTarget } from '../../lib/copy-target';
 import { rowKeyProps } from '../../lib/keyboard-a11y';
@@ -21,7 +21,7 @@ import { sessionContextChip, type SessionContextLike } from '../../components/re
 import type { SessionActivityLike } from '../../components/render/SessionRow';
 import { BloatedSysBadge } from '../../components/render/anomaly-badges';
 import { StatusActive, StatusStale } from '../../components/design-system/icons';
-import { getBloatedSysFor } from '../../stores/anomaly-store';
+import { useAnomalyStore } from '../../stores/anomaly-store';
 import { sessionAliasOf, sessionTitleOf } from '../session-detail/session-title';
 import type { SessionLike } from './Sidebar';
 
@@ -38,6 +38,8 @@ export interface SessionListRowProps {
   /** 한 일 요약 — null 이면 아직 못 받음(빈 줄로 자리만). */
   activity: SessionActivityLike | null;
   friction: FrictionRepeat | null;
+  /** 마지막 활동 「3분 전」 — 목록이 계산해 준다. 내용이 그대로인 행은 다시 그리지 않아 여기서 계산하면 멈춰 있는다. */
+  when: string;
   onSelect: (id: string) => void;
 }
 
@@ -45,7 +47,7 @@ function liveStateOf(s: SessionLike): string {
   return s.live_state || (s.ended_at ? 'ended' : 'live');
 }
 
-export const SessionListRow = memo(function SessionListRow({ s, selected, ctx, activity, friction, onSelect }: SessionListRowProps): ReactElement {
+export const SessionListRow = memo(function SessionListRow({ s, selected, ctx, activity, friction, when, onSelect }: SessionListRowProps): ReactElement {
   const { t: tBase } = useTranslation();
   const t = tBase as unknown as (key: string, vars?: Record<string, unknown>) => string;
   const pa = usePrivacyAlias();
@@ -59,10 +61,10 @@ export const SessionListRow = memo(function SessionListRow({ s, selected, ctx, a
     ? pa.session(alias.session, rawTitle)
     : rawTitle || (autoOnly ? t('ui:detail-view.auto-only-title') : `${s.id.slice(0, 8)}…`);
   const project = s.project_name ? pa.project(alias.project, s.project_name) : '';
-  const lastAt = s.last_activity_at ?? s.started_at;
   const chip = sessionContextChip(ctx, live, t);
   const activityCells = ACTIVITY_CELLS.filter((c) => (activity?.[c.field] ?? 0) > 0);
-  const bloated = s.bloated_sys || getBloatedSysFor(s.id);
+  const known = useAnomalyStore((a) => a.bloatedBySession[s.id] ?? null);
+  const bloated = s.bloated_sys || known;
   const select = (): void => onSelect(s.id);
 
   return (
@@ -95,7 +97,7 @@ export const SessionListRow = memo(function SessionListRow({ s, selected, ctx, a
         </div>
         <div className="session-list-meta">
           {project ? <span className="session-list-project" data-tip={project}>{project}</span> : null}
-          <span className="session-list-time">{fmtRelative(lastAt)}</span>
+          <span className="session-list-time">{when}</span>
           <BloatedSysBadge bloatedSys={bloated} variant="dot" t={t} />
         </div>
       </td>

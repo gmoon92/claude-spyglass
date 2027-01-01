@@ -50,7 +50,7 @@ beforeEach(() => {
   useAppStore.setState({ selectedProject: null, selectedSession: null, rightView: 'default' });
   useSSEStore.setState({ ...initialSSEState });
 });
-afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 8; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 async function open(): Promise<void> {
@@ -144,6 +144,24 @@ it('새 세션이 오면 바로 다시 읽고 이어 받은 것은 남는다. �
   expect(lists).toHaveLength(1);
   await pass(MISSED_GAP_MS);
   expect(lists).toHaveLength(2);
+});
+
+it('다시 읽어도 그대로인 줄은 다시 그리지 않고, 「몇 분 전」 은 흐른다', async () => {
+  const min = 60_000;
+  const now = Date.now();
+  sessions = [row(0, 'alpha'), row(1, 'alpha'), row(2, 'alpha')].map((s, i) => ({ ...s, last_activity_at: now - (i + 1) * 10 * min }));
+  await open();
+  const before = useSSEStore.getState().sessions;
+  const times = (): string[] => [...host.querySelectorAll('.session-list-time')].map((e) => e.textContent!);
+  expect(times()).toEqual([10, 20, 30].map((n) => expect.stringContaining(String(n))));
+  sessions = sessions.map((s, i) => (i === 1 ? { ...s, first_human_prompt: { text: '바뀐 글' } } : { ...s }));
+  vi.spyOn(Date, 'now').mockReturnValue(now + 5 * min);
+  act(() => useSSEStore.getState().markResync());
+  await settle();
+  const after = useSSEStore.getState().sessions;
+  expect(after.map((s, i) => s === before[i])).toEqual([true, false, true]);
+  expect(host.querySelector('#browserSessionsBody')!.textContent).toContain('바뀐 글');
+  expect(times()).toEqual([15, 25, 35].map((n) => expect.stringContaining(String(n))));
 });
 
 it('프로젝트를 고르면 그 프로젝트의 모든 수를 적고 옛 이름의 세션까지 끝에 보인다. 바꾸면 처음 길이부터다', async () => {
