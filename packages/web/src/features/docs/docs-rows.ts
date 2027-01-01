@@ -140,7 +140,7 @@ export const copyRows = (data: DocsHealth): CopyRow[] =>
 export const goodRows = (data: DocsHealth, now: number): GoodRow[] =>
   catalogRows(data, now).filter((r) => r.kind === 'good').sort((a, b) => b.calls - a.calls);
 
-/** 번호로 연 문서. 지워진 사본의 번호도 같은 문서로 찾는다. 없으면 null. */
+/** 번호로 연 문서. 접힌 사본의 번호도 같은 문서로 찾는다. 없으면 null. 지워진 사본의 번호는 use-docs-feed 가 바꿔 준다. */
 export function docOf(data: DocsHealth, id: string, now: number): RuleRow | NeverRow | GoodRow | FreshRow | null {
   const doc = docRowsById(data.overview?.docs ?? []).get(Number(id));
   if (!doc) return null;

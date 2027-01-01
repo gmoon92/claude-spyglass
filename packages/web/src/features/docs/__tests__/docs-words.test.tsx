@@ -109,16 +109,16 @@ describe('고칠 것', () => {
 describe('문서는 한 묶음에만 있다', () => {
   const data = health([
     doc(1, 'push', { has_description: false }), doc(2, 'old'), doc(3, 'new', { first_seen_at: NOW - 2 * DAY }), doc(4, 'blank', { has_description: false, first_seen_at: NOW - DAY }), doc(9, 'called', { has_description: false, calls: 2 }),
-    doc(5, 'used', { calls: 41 }), doc(6, 'some', { calls: 4 }), doc(7, 'older', { first_seen_at: NOW - 99 * DAY, last_called_at: NOW - 40 * DAY, past_ids: [70] }),
+    doc(5, 'used', { calls: 41 }), doc(6, 'some', { calls: 4 }), doc(7, 'older', { first_seen_at: NOW - 99 * DAY, last_called_at: NOW - 40 * DAY }),
     doc(8, 'copies', { content_variants: 2, locations: [1, 2, 3].map((i) => ({ id: 80 + i, file_path: `/w/${i}/SKILL.md`, work_copy: i === 3 })) }),
   ], [hit('push', 1, 5)]);
   it('안 불린 문서는 손댈 수 있는 것부터이고, 이틀 된 문서는 넣지 않는다. 설명이 비었어도 불렸으면 잘 불린 문서다', () => {
     expect(names(neverRows(data, NOW))).toEqual(['never:copies', 'never:blank', 'never:older', 'never:old']);
     expect(names(goodRows(data, NOW))).toEqual(['good:used', 'good:some', 'good:called']);
   });
-  it('번호로 열면 묶음이 정해진다. 목록에 없는 새 문서도, 지워진 사본의 번호도 열린다', () => {
+  it('번호로 열면 묶음이 정해진다. 목록에 없는 새 문서도, 접힌 사본의 번호도 열린다', () => {
     const at = (id: string): string => { const row = docOf(data, id, NOW); return `${groupOfDoc(row)}:${row?.kind}`; };
-    expect(['1', '3', '5', '70', '82', '999'].map(at)).toEqual(['fix:rule', 'never:fresh', 'good:good', 'never:never', 'never:never', 'fix:undefined']);
+    expect(['1', '3', '5', '82', '999'].map(at)).toEqual(['fix:rule', 'never:fresh', 'good:good', 'never:never', 'fix:undefined']);
   });
   it('이름이 같은 에이전트와 스킬은 종류를 붙여 가른다', () => {
     const twins = health([doc(1, 'designer', { kind: 'agent' }), doc(2, 'designer'), doc(3, 'solo')]);

@@ -51,7 +51,7 @@ const visit = async (path: string): Promise<void> => { await act(async () => go(
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   sent = [];
-  answers = { '/api/docs-health?': () => HEALTH, '/api/repeats': () => REPEATS, '/api/now/away': () => ({}) };
+  answers = { '/api/docs-health?': () => HEALTH, '/api/repeats': () => REPEATS, '/api/now/away': () => ({}), '/api/docs-health/docs/999/name': () => null };
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     sent.push(`${init?.method ?? 'GET'} ${input} ${String(init?.body ?? '')}`.trim());
     const key = Object.keys(answers).find((k) => input.startsWith(k));
@@ -116,6 +116,21 @@ it.each([
   await open(path);
   expect(head()).toBe(text);
   expect(q<HTMLSelectElement>('.pane-pick select')!.value).toBe(group);
+});
+
+it('지워진 사본의 번호면 서버에 이름을 물어 그 문서를 연다. 답이 올 때까지 다른 줄을 보이지 않는다', async () => {
+  let give = (): void => undefined;
+  answers['/api/docs-health/docs/70/name'] = () => new Promise((r) => { give = () => r({ kind: 'skill', name: 'old' }); });
+  await open('/docs/70');
+  expect([names(), head()]).toEqual([[], undefined]);
+  await act(async () => give());
+  await settle();
+  expect([head(), q<HTMLSelectElement>('.pane-pick select')!.value, here]).toEqual(['ui:docsView.never.head', 'never', '/docs/70']);
+});
+
+it('목록에 있는 번호면 이름을 묻지 않는다', async () => {
+  await open('/docs/2');
+  expect(sent.filter((s) => s.includes('/name'))).toEqual([]);
 });
 
 it('잘 불린 문서는 고른 것의 프로젝트만 읽는다', async () => {

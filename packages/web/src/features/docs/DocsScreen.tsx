@@ -65,23 +65,23 @@ export function DocsScreen(): ReactElement {
 
   const place = placeOf(pathname);
   const now = Date.now();
-  /** 번호로 연 문서. 목록에 없는 문서도 여기서 찾는다. */
-  const opened = (health: DocsHealthState): ReturnType<typeof docOf> => (place.group === null && place.id && health.data ? docOf(health.data, place.id, now) : null);
-  const groupOf = (health: DocsHealthState): DocGroup | null => place.group ?? (health.status === 'loading' ? null : groupOfDoc(opened(health)));
-  const feed = useDocsFeed((health) => {
-    const group = groupOf(health);
+  type DocId = DocsFeed['docId'];
+  const opened = (health: DocsHealthState, id: DocId): ReturnType<typeof docOf> => (id && health.data ? docOf(health.data, id, now) : null);
+  const groupOf = (health: DocsHealthState, id: DocId): DocGroup | null => place.group ?? (health.status === 'loading' || id === undefined ? null : groupOfDoc(opened(health, id)));
+  const feed = useDocsFeed(place.group === null ? place.id : null, (health, id) => {
+    const group = groupOf(health, id);
     if (group !== 'good' || !health.data) return { group, goodDoc: null };
-    return { group, goodDoc: Number(opened(health)?.id ?? goodRows(health.data, now)[0]?.id ?? NaN) || null };
+    return { group, goodDoc: Number(opened(health, id)?.id ?? goodRows(health.data, now)[0]?.id ?? NaN) || null };
   });
-  const { health, repeats, loaded, tools, effects, projects } = feed;
-  const group = groupOf(health);
+  const { health, docId, repeats, loaded, tools, effects, projects } = feed;
+  const group = groupOf(health, docId);
   const { rows, ready, failed } = useMemo(
     () => (group ? rowsOf(group, feed, dropped ?? [], now) : { rows: [], ready: false, failed: false }),
     [group, health.data, health.status, repeats, loaded, tools, effects, dropped],
   );
   const copies = useMemo(() => (group === 'never' && health.data ? copyRows(health.data) : []), [group, health.data]);
 
-  const asked = place.group === null ? opened(health) : [...rows, ...copies].find((r) => r.id === place.id) ?? null;
+  const asked = place.group === null ? opened(health, docId) : [...rows, ...copies].find((r) => r.id === place.id) ?? null;
   // 주소의 줄을 아직 못 찾았으면 다 읽을 때까지 다른 줄을 고르지 않는다 — 골랐다가 바뀌면 깜빡인다.
   const current = asked ?? (place.id === null || ready ? rows[0] ?? null : null);
 

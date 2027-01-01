@@ -8,8 +8,8 @@
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { RepeatsResponse } from '@spyglass/types';
-import { useDocsHealth, type DocsHealthState } from '../../lib/docs-health-api';
-import { fetchDocEffect, fetchDocProjects, type DocEffect, type ProjectCompareRow } from '../../lib/docs-health-cases-api';
+import { docRowsById, useDocsHealth, type DocsHealthState } from '../../lib/docs-health-api';
+import { fetchDocEffect, fetchDocProjects, useOldDocName, type DocEffect, type ProjectCompareRow } from '../../lib/docs-health-cases-api';
 import { noteAnswer, noteBusy, readRereadingStale, type OnNote } from '../../lib/reread-stale';
 import { useScreenEffect } from '../../lib/screen-visible';
 import { useKept, viewKey } from '../../stores/view-store';
@@ -59,8 +59,21 @@ function useRead<T>(view: string | null, read: Read<T>, asked: number): T | null
   return value;
 }
 
+/** 주소의 번호가 가리키는 문서의 번호. 목록에 없으면 지워진 사본의 번호일 수 있어 서버에 묻는다. 답을 기다리면 undefined, 모르는 번호면 null. */
+function useDocId(asked: string | null, { data }: DocsHealthState): string | null | undefined {
+  const docs = data?.overview?.docs;
+  const listed = useMemo(() => !asked || !docs || docRowsById(docs).has(Number(asked)), [asked, docs]);
+  const old = useOldDocName(listed ? null : Number(asked));
+  if (listed) return asked;
+  if (!old) return old;
+  const doc = docs?.find((d) => d.kind === old.kind && d.name === old.name);
+  return doc ? String(doc.id) : null;
+}
+
 export interface DocsFeed {
   health: DocsHealthState;
+  /** 번호로 연 문서. useDocId 를 본다. */
+  docId: string | null | undefined;
   repeats: RepeatsResponse | null | undefined;
   loaded: RuleAtStart[] | null | undefined;
   tools: ToolStatRow[] | null | undefined;
@@ -69,12 +82,16 @@ export interface DocsFeed {
   retry: () => void;
 }
 
-/** @param look 문서 건강의 답으로 정한 묶음(아직 모르면 null)과, 고른 잘 불린 문서의 번호. */
-export function useDocsFeed(look: (health: DocsHealthState) => { group: DocGroup | null; goodDoc: number | null }): DocsFeed {
+/**
+ * @param openId 주소에 적힌 문서 번호.
+ * @param look   문서 건강의 답으로 정한 묶음(아직 모르면 null)과, 고른 잘 불린 문서의 번호.
+ */
+export function useDocsFeed(openId: string | null, look: (health: DocsHealthState, docId: string | null | undefined) => { group: DocGroup | null; goodDoc: number | null }): DocsFeed {
   const [asked, setAsked] = useState(0);
   // 기간을 주지 않는다 — 서버가 미리 세어 두는 기본 30일을 그대로 쓴다.
   const health = useDocsHealth({}, 'docs');
-  const { group: open, goodDoc } = look(health);
+  const docId = useDocId(openId, health);
+  const { group: open, goodDoc } = look(health, docId);
   const ruled = useMemo(() => (open === 'after' && health.data ? ruledDocs(health.data).map((d) => d.id) : []), [open, health.data]);
 
   const repeats = useRead(open === 'fix' ? viewKey('docs-repeats') : null, readRepeats, asked);
@@ -97,5 +114,5 @@ export function useDocsFeed(look: (health: DocsHealthState) => { group: DocGroup
 
   const { refresh } = health;
   const retry = useCallback(() => { refresh(); setAsked((n) => n + 1); }, [refresh]);
-  return { health, repeats, loaded, tools, projects, retry, effects: open === 'after' && health.data && ruled.length === 0 ? {} : effects };
+  return { health, docId, repeats, loaded, tools, projects, retry, effects: open === 'after' && health.data && ruled.length === 0 ? {} : effects };
 }
