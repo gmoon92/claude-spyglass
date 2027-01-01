@@ -1,8 +1,9 @@
 /**
  * find.ts — 찾기 화면과 서버가 함께 쓰는 조회의 모양.
  *   GET /api/find?q=&kind=&scope=all&before=&limit=50  → FindResponse
+ *   GET /api/files/history?path=                       → FileHistoryResponse
  *
- * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, text, path. 그때는 글로 찾지도 않는다.
+ * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, text, path, ask. 그때는 글로 찾지도 않는다.
  *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
@@ -42,4 +43,32 @@ export interface FindResponse {
   next: string | null;
   /** 찾은 날마다의 줄 수, 새 날부터. 쪽과 상관없이 모두 센다. day 는 이 Mac 의 날짜(YYYY-MM-DD). */
   days: Array<{ day: string; n: number }>;
+}
+
+/** 한 턴에서 그 파일을 고친 것. */
+export interface FileEdit {
+  /** 그 턴에서 마지막으로 고친 때. */
+  at: number;
+  sessionId: string;
+  turnId: string | null;
+  /** 그 턴을 시작한 부탁. 기록에 없으면 null. */
+  ask: string | null;
+  /** me: 내가 친 말, other: 다른 세션이 맡긴 일이나 알림. 부탁이 기록에 없으면 null. */
+  askBy: 'me' | 'other' | null;
+  /** 고친 횟수. */
+  edits: number;
+}
+
+/** 편집 도구로 고친 것만 안다. 셸 명령으로 고친 것은 들지 않는다. */
+export interface FileHistoryResponse {
+  /** 이때부터의 고침을 찾았다. 찾을 기록이 없으면 null. */
+  from: number | null;
+  /** 지난 기록을 아직 담는 중인가. */
+  filling: boolean;
+  /** 새것부터. */
+  rows: FileEdit[];
+  /** 두 대화가 30분 안에 잇달아 고친 때, 새것부터. 번갈아 여러 번 고쳐도 이어진 동안은 하나다. */
+  clashes: Array<{ at: number; sessionIds: [string, string]; turnIds: [string | null, string | null] }>;
+  /** 고친 날의 수. */
+  days: number;
 }

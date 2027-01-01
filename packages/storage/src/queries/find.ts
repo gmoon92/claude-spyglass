@@ -57,11 +57,7 @@ export function parseBefore(raw: string): Position | null {
 }
 
 export function findTexts(db: Database, { q, kind, all = false, before, limit }: FindOptions): FindResult {
-  const covered = getMetadata(db, FIND_TEXTS_COVERED_KEY);
-  const filling = covered !== '0';
-  const from = filling
-    ? (covered === null ? null : Number(covered))
-    : (db.query('SELECT MIN(at) AS t FROM find_texts').get() as { t: number | null }).t;
+  const { from, filling } = foundSpan(db);
   const words = wordsOf(q);
   if (words.length === 0) return { from, filling, rows: [], next: null, days: [] };
 
@@ -145,7 +141,15 @@ function around(full: string, found: number, max: number): { text: string; start
   return { text: full.slice(start, end), start };
 }
 
-function localDay(at: number): string {
+/** 담아 둔 기간. */
+export function foundSpan(db: Database): Pick<FindResponse, 'from' | 'filling'> {
+  const covered = getMetadata(db, FIND_TEXTS_COVERED_KEY);
+  if (covered !== '0') return { from: covered === null ? null : Number(covered), filling: true };
+  return { from: (db.query('SELECT MIN(at) AS t FROM find_texts').get() as { t: number | null }).t, filling: false };
+}
+
+/** 이 Mac 의 날짜. */
+export function localDay(at: number): string {
   const d = new Date(at);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

@@ -38,7 +38,8 @@ export function pickFirstHumanPrompt(candidates: readonly SessionPromptPreview[]
   return null;
 }
 
-function titleText(raw: string): string {
+/** 입력을 한 줄 제목으로. 태그만 있으면 빈 글이다. */
+export function titleText(raw: string): string {
   return promptHead(raw)
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')

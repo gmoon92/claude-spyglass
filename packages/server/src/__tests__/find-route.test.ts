@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FindResponse } from '@spyglass/types';
+import type { FileHistoryResponse, FindResponse } from '@spyglass/types';
 import { createRequest, createSession, drainRecountQueue, RECOUNT_KINDS, SpyglassDatabase } from '@spyglass/storage';
 import { apiRouter } from '../api';
 
@@ -53,4 +53,19 @@ it('next 를 before 로 주면 이어진다', async () => {
 it('낱말이 없으면 빈 목록, 모르는 인자 값은 400 이다', async () => {
   expect((await call('?q=')).data.rows).toEqual([]);
   for (const bad of ['kind=x', 'scope=mine', 'before=x', 'limit=0']) expect((await call(`?q=a&${bad}`)).status).toBe(400);
+});
+
+it('파일의 내력은 부탁을 한 줄로 다듬어 붙인다. 경로가 없으면 400 이다', async () => {
+  const add = (id: string, p: object): void => {
+    createRequest(db.instance, { id, session_id: 'talk', timestamp: T, type: 'prompt', ...p } as Parameters<typeof createRequest>[1]);
+  };
+  add('ask', { turn_id: 't2', prompt_origin: 'human', preview: '시간 초과를\n  30초로' });
+  add('image', { turn_id: 't3', prompt_origin: 'human', preview: '<image>' });
+  for (const turn_id of ['t2', 't3']) add(`edit-${turn_id}`, { turn_id, type: 'tool_call', event_type: 'tool', tool_name: 'Edit', tool_detail: '/repo/로그인 창.ts', timestamp: T + Number(turn_id[1]) });
+  drainRecountQueue(db.instance, RECOUNT_KINDS);
+
+  const get = (query: string): Promise<Response> => apiRouter(new Request(`http://x/api/files/history${query}`), db.instance);
+  const { data } = (await (await get(`?path=${encodeURIComponent('/repo/로그인 창.ts')}`)).json()) as { data: FileHistoryResponse };
+  expect(data.rows.map((r) => [r.turnId, r.ask, r.askBy])).toEqual([['t3', null, 'me'], ['t2', '시간 초과를 30초로', 'me']]);
+  expect((await get('')).status).toBe(400);
 });

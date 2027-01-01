@@ -1,5 +1,5 @@
 /**
- * /api/find 라우트 — 내가 친 말, Claude 의 답, 내가 정한 것, 고친 파일을 글로 찾는다.
+ * /api/find, /api/files/history 라우트 — 내가 친 말, Claude 의 답, 내가 정한 것, 고친 파일을 글로 찾는다.
  *
  *   - GET /api/find?q=&kind=mine|answer|decision|file&scope=all&before=&limit=50  → { success, data: FindResponse } (@spyglass/types find.ts)
  *       q      : 찾을 낱말. 여럿이면 모두 든 글만. 영문은 크고 작음을 가리지 않는다. % 와 _ 도 글자다. 비면 빈 목록
@@ -8,10 +8,14 @@
  *       before : 앞 쪽의 next, 또는 시각(ms)
  *       limit  : 1~200
  *
- * 의존성: @spyglass/storage findTexts, routes/sessions.ts firstHumanPrompt(대화 이름)
+ *   - GET /api/files/history?path=<경로>  → { success, data: FileHistoryResponse } — 편집 도구로 고친 때와 그때 한 부탁. path 가 없으면 400
+ *
+ * 의존성: @spyglass/storage findTexts·getFileHistory, routes/sessions.ts firstHumanPrompt(대화 이름), domain/session-title.ts(부탁의 글)
  */
-import { findTexts, parseBefore } from '@spyglass/storage';
+import type { Database } from 'bun:sqlite';
+import { findTexts, getFileHistory, parseBefore } from '@spyglass/storage';
 import { FIND_KINDS, type FindKind } from '@spyglass/types';
+import { titleText } from '../domain/session-title';
 import { jsonResponse, parseListLimit, type RouteHandler } from './_shared';
 import { firstHumanPrompt } from './sessions';
 
@@ -19,7 +23,9 @@ const MAX_LIMIT = 200;
 const isKind = (v: string): v is FindKind => (FIND_KINDS as readonly string[]).includes(v);
 
 export const findRouter: RouteHandler = (_req, db, url, path, method) => {
-  if (path !== '/api/find' || method !== 'GET') return null;
+  if (method !== 'GET') return null;
+  if (path === '/api/files/history') return fileHistory(db, url.searchParams.get('path'));
+  if (path !== '/api/find') return null;
   const param = (key: string): string | undefined => url.searchParams.get(key) || undefined;
   const kind = param('kind');
   const scope = param('scope');
@@ -39,3 +45,11 @@ export const findRouter: RouteHandler = (_req, db, url, path, method) => {
   };
   return jsonResponse({ success: true, data: { ...found, rows: found.rows.map((r) => ({ ...r, name: nameOf(r.sessionId) })) } });
 };
+
+function fileHistory(db: Database, file: string | null): Response {
+  if (!file) return jsonResponse({ success: false, error: 'path is required' }, 400);
+  const history = getFileHistory(db, file);
+  // 그림만 붙인 부탁처럼 글이 남지 않으면 null 이다. 누가 했는지는 그대로 둔다.
+  const rows = history.rows.map((r) => ({ ...r, ask: r.ask === null ? null : titleText(r.ask) || null }));
+  return jsonResponse({ success: true, data: { ...history, rows } });
+}
