@@ -58,4 +58,27 @@ describe('useFeedRows', () => {
     expect(r.filteredFeedRows.map((x) => x.id)).toEqual(['p']);
     expect(r.feedTimestamps).toEqual([2, 1]);
   });
+
+  describe('끊겼다 다시 이은 뒤 — 그동안의 행은 라이브로 오지 않고 시드에만 있다', () => {
+    const ids = (r: FeedRows) => r.filteredFeedRows.map((x) => x.id);
+    const before = [{ id: 'b', type: 'prompt', timestamp: 20 }, { id: 'a', type: 'prompt', timestamp: 10 }];
+    const missed = [{ id: 'd', type: 'prompt', timestamp: 40 }, { id: 'c', type: 'prompt', timestamp: 30 }, ...before];
+
+    it('그동안의 행이 먼저 있던 라이브 행 위에, 이은 뒤 온 행은 그 위에 놓인다', () => {
+      expect(ids(run({ feed: live(before), seedRequests: seed(missed) }))).toEqual(['d', 'c', 'b', 'a']);
+      expect(ids(run({ feed: live([{ id: 'e', type: 'prompt', timestamp: 50 }, ...before]), seedRequests: seed(missed) }))).toEqual(['e', 'd', 'c', 'b', 'a']);
+    });
+
+    it('같은 시각의 행은 시드에서 왔든 라이브로 왔든 순서가 같다', () => {
+      const x = { id: 'x', type: 'prompt', timestamp: 5 };
+      const y = { id: 'y', type: 'prompt', timestamp: 5 };
+      const orders = [
+        run({ seedRequests: seed([y, x]) }),
+        run({ feed: live([x]), seedRequests: seed([y, x]) }),
+        run({ feed: live([y]), seedRequests: seed([y, x]) }),
+        run({ feed: live([x, y]), seedRequests: seed([y, x]) }),
+      ].map((r) => ids(r).join());
+      expect(new Set(orders).size).toBe(1);
+    });
+  });
 });

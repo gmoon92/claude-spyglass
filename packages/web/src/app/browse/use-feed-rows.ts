@@ -2,7 +2,7 @@
  * app/browse/use-feed-rows.ts — 최근 요청 표에 보일 행 만들기(라이브 피드 + 초기 시드, 프로젝트·종류·검색 필터).
  *
  * 책임(파생만, 요청·effect 없음):
- *  - 라이브 feed(head=최신)와 초기 시드를 id 로 합친다(같은 id 는 라이브 우선).
+ *  - 라이브 feed(head=최신)와 시드를 id 로 합쳐 시각순으로 세운다(같은 id 는 라이브 우선).
  *  - 프로젝트 필터가 있으면 그 프로젝트 세션 행만 — SSE 행에는 project_name 이 없어 세션 id 로 거른다(project-filter.ts).
  *  - 타임라인 입력(feedTimestamps)은 종류·검색 필터 전 행에서 만든다(feed 변경 시에만 갱신, 병목 #2).
  *  - 종류 필터(sub-type 은 data-sub-type, 그 외 data-type)와 검색 haystack 으로 표 행을 거른다(원본 feed-interactions.js).
@@ -22,6 +22,16 @@ export type FeedRowLike = { id?: string | null; [k: string]: unknown };
 
 /** 필터와 다른 시드 대신 쓰는 빈 배열 — 매 렌더 새 배열을 만들지 않게(memo 보존). */
 const EMPTY_ROWS: RequestRowData[] = [];
+
+/**
+ * 최근 것부터. 끊긴 동안의 행은 시드에만 있어, 라이브 뒤에 붙이기만 하면 더 새 행이 옛 행 아래에 놓인다.
+ * 같은 시각이면 id 로 가른다 — 시드에 있던 행이 라이브로 바뀌어도 자리가 바뀌지 않게.
+ */
+function newestFirst(a: FeedRowLike, b: FeedRowLike): number {
+  const gap = Number(b.timestamp) - Number(a.timestamp);
+  if (gap) return gap;
+  return String(a.id) < String(b.id) ? 1 : -1;
+}
 
 export interface FeedRowsArgs {
   /** sse-store.feed(라이브, head=최신). */
@@ -59,7 +69,7 @@ export function useFeedRows({
   const feedRows: FeedRowLike[] = useMemo(() => {
     const liveIds = new Set(feed.map((r) => r.id));
     const seedTail = seedForFilter.filter((r) => !liveIds.has(r.id as string));
-    const rows = [...(feed as unknown as FeedRowLike[]), ...(seedTail as unknown as FeedRowLike[])];
+    const rows = [...(feed as unknown as FeedRowLike[]), ...(seedTail as unknown as FeedRowLike[])].sort(newestFirst);
     return filterRowsByProject(rows as Array<FeedRowLike & { session_id?: unknown }>, filterIds);
   }, [feed, seedForFilter, filterIds]);
 
