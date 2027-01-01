@@ -116,7 +116,7 @@ describe('홈 비싼 세션 — 기간을 따른다(K3)', () => {
     globalThis.fetch = vi.fn(async (u: RequestInfo | URL) => (/\/api\/sessions\/gone0001-aaaa(\/summary)?(\?|$)/.test(String(u))
       ? new Response(JSON.stringify({ success: false, error: 'Session not found' }), { status: 404 })
       : new Response(JSON.stringify({ success: true, data: [] }), { status: 200 }))) as unknown as typeof fetch;
-    useAppStore.setState({ turnFocus: 'largest' });
+    useAppStore.setState({ turnFocus: { sessionId: 'gone0001-aaaa', largest: true } });
     await act(async () => { root.render(<MemoryRouter initialEntries={['/sessions/gone0001-aaaa']}><SessionsLayout /></MemoryRouter>); });
     await settle();
     expect(container.querySelector('#chartSection')!.textContent).toContain('gone0001');

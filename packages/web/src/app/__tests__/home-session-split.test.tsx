@@ -37,6 +37,8 @@ const PROJECTS = [
 const req = (id: string, session: string) => ({ id, session_id: session, type: 'prompt', timestamp: NOW - 100, preview: id });
 
 let urls: string[] = [];
+/** 세션 상세가 받는 턴. */
+let turns: unknown[] = [];
 const realFetch = globalThis.fetch;
 const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
@@ -71,6 +73,7 @@ function stubFetch(): void {
       weight: 1200, tokens: 2000, typical_weight: null, ratio: null, days_of_history: 3, as_of: NOW, day_start: NOW - 3_600_000,
       days: [{ day_start: NOW - 3_600_000, weight: 1200 }], top_sessions: [],
     };
+    else if (pathname.endsWith('/turns')) data = turns;
     return json({ success: true, data });
   }) as unknown as typeof fetch;
 }
@@ -128,6 +131,7 @@ const projectOf = (p: string): Array<string | null> =>
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   urls = [];
+  turns = [];
   stubFetch();
   useAppStore.setState({ selectedProject: null, selectedSession: null, rightView: 'default', searchQuery: '', activeRange: 'all' as never, turnFocus: null });
   useSSEStore.setState({ sessions: [], feed: [] } as never);
@@ -244,6 +248,20 @@ describe('턴을 골라 연 상세는 그 턴이 보이는 흐름 탭이다 — 
       root = createRoot(container);
       useAppStore.setState({ selectedSession: null, rightView: 'default', turnFocus: null });
     }
+  });
+
+  it.each(['/sessions/a1', '/sessions/b1'])('%s 를 본 뒤 홈에서 비싼 세션을 누르면 그 세션의 가장 큰 턴이 골라진다', async (seen) => {
+    const turn = (n: number, tokens: number) => ({ turn_id: `T${n}`, turn_index: n, prompt: { id: `p${n}`, type: 'prompt', preview: `in ${n}`, timestamp: n }, summary: { total_tokens: tokens }, items: [], tool_calls: [], responses: [] });
+    turns = [turn(3, 1), turn(2, 900), turn(1, 1)];
+    const picked = () => container.querySelector<HTMLElement>('#turnList li.is-selected')?.dataset.turn;
+    await mount(seen);
+    expect(picked()).toBe('T3');
+    act(() => go('/'));
+    await flush();
+    await act(async () => { container.querySelector<HTMLElement>('[data-home-expensive] .usage-top-row button, button.usage-top-row')!.click(); });
+    await flush();
+    expect(where).toBe('/sessions/a1');
+    expect(picked()).toBe('T2');
   });
 
   it('근거 턴 주소(?turn=)로 열 때도 같다', async () => {

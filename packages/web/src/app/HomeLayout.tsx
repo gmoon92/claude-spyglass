@@ -111,14 +111,14 @@ export function HomeLayout(): ReactElement {
   // 홈 비싼 세션(4.17 AS-13) — 그 세션 상세를 가장 큰 턴을 고른 채로 연다(상세가 턴을 받으면 고르고 표지를 지운다).
   const openSessionLargestTurn = useCallback(
     (id: string) => {
-      setTurnFocus('largest');
+      setTurnFocus({ sessionId: id, largest: true });
       openSession(id);
     },
     [setTurnFocus, openSession],
   );
   const openRequestTurn = useCallback(
     (id: string, turnId: string | null) => {
-      if (turnId) setTurnFocus({ turnId });
+      if (turnId) setTurnFocus({ sessionId: id, turnId });
       openSession(id);
     },
     [setTurnFocus, openSession],

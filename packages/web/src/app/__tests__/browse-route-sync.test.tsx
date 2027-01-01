@@ -124,7 +124,7 @@ describe('옛 /meta-docs → /docs', () => {
 describe('BrowseRouteSync — 근거 턴 주소 ?turn=(5.0.0 D4)', () => {
   it('/sessions/:id?turn=<턴> 으로 들어오면(새로 고침 포함) 세션을 열고 그 턴을 고르라고 표지를 단다, 주소는 그대로', () => {
     mount(['/sessions/abc?turn=t-9']);
-    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'abc', rightView: 'detail', turnFocus: { turnId: 't-9' } });
+    expect(useAppStore.getState()).toMatchObject({ selectedSession: 'abc', rightView: 'detail', turnFocus: { sessionId: 'abc', turnId: 't-9' } });
     expect(where).toBe('/sessions/abc?turn=t-9');
   });
   it('turn 이 없으면 표지를 달지 않는다', () => {

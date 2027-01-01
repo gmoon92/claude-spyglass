@@ -26,11 +26,11 @@ import { chartModeToDonutMode, DONUT_MODES, type DonutMode, type ChartMode } fro
  *   - 'settings' : 메인 영역 전체가 진단/Hook/Graph DB/Proxy 설정 패널.
  */
 /**
- * 세션 상세를 열 때 고를 턴(SessionDetailContainer useTurnFocus 가 받기가 끝난 뒤 고르고 지운다).
- *  - 'largest'      : 홈 비싼 세션 — 가장 큰 턴(4.17 AS-13).
- *  - { turnId }     : 문서 건강 근거 턴 — 주소 /sessions/:id?turn=<turnId> 의 그 턴(5.0.0 D4·DH-8). 이 세션에 없으면 무시.
+ * 세션 상세를 열 때 고를 턴(SessionDetailContainer useTurnFocus 가 고르고 지운다). 다른 세션을 열면 쓰지 않고 버린다.
+ *  - largest        : 홈 비싼 세션 — 가장 큰 턴(4.17 AS-13).
+ *  - turnId         : 문서 건강 근거 턴 — 주소 /sessions/:id?turn=<turnId> 의 그 턴(5.0.0 D4·DH-8). 이 세션에 없으면 무시.
  */
-export type TurnFocus = 'largest' | { turnId: string } | null;
+export type TurnFocus = { sessionId: string; largest: true } | { sessionId: string; turnId: string } | null;
 
 export type AppMode = 'browse' | 'metadocs' | 'settings';
 
@@ -74,7 +74,7 @@ export interface AppStoreState {
   // ── 기존 라우팅 상태 (state.js:19-27) ──
   rightView: string;
   /**
-   * 세션 상세를 열 때 한 번만 쓰는 턴 고르기 표지(TurnFocus — 홈 비싼 세션 'largest', 근거 턴 { turnId }).
+   * 세션 상세를 열 때 한 번만 쓰는 턴 고르기 표지(TurnFocus — 홈 비싼 세션 largest, 근거 턴 turnId).
    * 상세가 턴을 다 받으면 그 턴을 고르고 null 로 되돌린다. 근거 턴은 주소 ?turn= 이 출처라 새로 고침해도 다시 달린다.
    */
   turnFocus: TurnFocus;

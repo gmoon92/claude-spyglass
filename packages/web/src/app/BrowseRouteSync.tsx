@@ -49,7 +49,7 @@ export function BrowseRouteSync(): null {
       if (s.rightView !== 'detail') s.setRightView('detail');
       // ?turn=<턴>(문서 건강 근거 턴) — 상세가 받기를 마친 뒤 그 턴을 고른다(useTurnFocus). 주소는 그대로 둬 새로 고침해도 같다.
       const turnId = turnIdFromSearch(location.search);
-      if (turnId) s.setTurnFocus({ turnId });
+      if (turnId) s.setTurnFocus({ sessionId: id, turnId });
     } else if (s.rightView === 'detail') {
       // 뒤로 가기 등으로 세션 주소를 벗어났다 — 상세를 닫고 선택 표시도 푼다(ESC 와 같은 결과).
       s.setRightView('default');

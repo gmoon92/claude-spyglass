@@ -473,10 +473,10 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
   });
 
   it.each([
-    ['가장 큰 턴', 'largest' as const],
-    ['50턴 앞의 특정 턴', { turnId: 't3' }],
-  ])('%s: 그 턴이 올 때까지 기다렸다가 고른다', async (_name, turnFocus) => {
-    const id = `focus-${typeof turnFocus}`;
+    ['가장 큰 턴', 'focus-largest', { largest: true as const }],
+    ['50턴 앞의 특정 턴', 'focus-far', { turnId: 't3' }],
+  ])('%s: 그 턴이 올 때까지 기다렸다가 고른다', async (_name, id, which) => {
+    const turnFocus = { sessionId: id, ...which };
     useAppStore.setState({ turnFocus });
     await open(id);
     await answer(`/${id}/turns?`, recent);
@@ -489,7 +489,7 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
   });
 
   it('50턴 안의 특정 턴은 나머지를 기다리지 않고 고른다', async () => {
-    useAppStore.setState({ turnFocus: { turnId: 't90' } });
+    useAppStore.setState({ turnFocus: { sessionId: 'focus-near', turnId: 't90' } });
     await open('focus-near');
     await answer('/focus-near/turns?', recent);
     expect(selected()).toBe('t90');
@@ -497,7 +497,7 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
   });
 
   it('찾던 턴을 못 받은 채 다른 턴을 고르면, 나중에 채워져도 고른 턴에 머문다', async () => {
-    useAppStore.setState({ turnFocus: { turnId: 't3' } });
+    useAppStore.setState({ turnFocus: { sessionId: 'focus-failed', turnId: 't3' } });
     await open('focus-failed');
     await answer('/focus-failed/turns?', recent);
     await answer('/focus-failed/turns?', {}, 500);
@@ -508,6 +508,47 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
     await answer('/focus-failed/turns?', recent);
     await answer('/focus-failed/turns?', whole);
     expect(selected()).toBe('t100');
+  });
+
+  it.each([['받지 못한', true], ['받는 중인', false]])('고를 턴을 %s 세션을 떠나 다른 세션을 열면, 그 세션은 최신 턴으로 열린다', async (_name, failed) => {
+    const [next, left] = [`seen-${failed}`, `left-${failed}`];
+    await open(next);
+    await answer(`/${next}/turns?`, recent);
+    await answer(`/${next}/turns?`, whole);
+    useAppStore.setState({ turnFocus: { sessionId: left, largest: true } });
+    await open(left);
+    await answer(`/${left}/turns?`, recent);
+    if (failed) await answer(`/${left}/turns?`, {}, 500);
+    await open(next);
+    await answer(`/${next}/turns?`, { ...whole, data: [], meta: { ...whole.meta, partial: true } });
+    expect(rows()).toBe(TOTAL);
+    expect(selected()).toBe('t120');
+    expect(useAppStore.getState().turnFocus).toBeNull();
+  });
+
+  it('이미 본 세션도 가장 큰 턴으로 열린다 — 새로 온 턴이 더 크면 그 턴이다', async () => {
+    await open('seen-largest');
+    await answer('/seen-largest/turns?', recent);
+    await answer('/seen-largest/turns?', whole);
+    await render(<p />);
+    useAppStore.setState({ turnFocus: { sessionId: 'seen-largest', largest: true } });
+    await open('seen-largest');
+    expect(selected()).toBe('t3'); // 가진 턴으로 바로 고른다
+    await answer('/seen-largest/turns?', { data: [row(121, 5_000)], prologue: [], meta: { total: 121, auto_count: AUTO, version: 'k.2', partial: true, removed: [] } });
+    expect(selected()).toBe('t121');
+    expect(useAppStore.getState().turnFocus).toBeNull();
+  });
+
+  it('첫 조회가 실패해도 다시 읽어 오면 고를 턴을 고른다', async () => {
+    useAppStore.setState({ turnFocus: { sessionId: 'focus-retry', largest: true } });
+    await open('focus-retry');
+    await answer('/focus-retry/turns?', {}, 500);
+    act(() => container.querySelector<HTMLElement>('.load-failed-retry')!.click());
+    await flush();
+    await answer('/focus-retry/turns?', recent);
+    await answer('/focus-retry/turns?', whole);
+    await marks(); // 실패를 보이던 자리에 목록이 이제 붙어 행 표시를 처음 묻는다
+    expect(selected()).toBe('t3');
   });
 
   it('요청 탭은 건수를 전체가 온 뒤에 보이고, 걸러서 0건이어도 아직 「요청 없음」이라 하지 않는다', async () => {
