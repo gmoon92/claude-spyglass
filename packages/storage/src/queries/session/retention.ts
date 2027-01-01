@@ -75,8 +75,8 @@ function deleteRowsBefore(db: Database, beforeTimestamp: number): void {
   run('DELETE FROM requests WHERE timestamp < ?', beforeTimestamp);
   //    찾기용 표(Migration 098)는 트리거가 함께 지운다. 보관 파일로 옮긴 행의 글만 남아 있어 여기서 지운다.
   run('DELETE FROM find_texts WHERE at < ?', beforeTimestamp);
-  //    치운 표시(Migration 099)는 그때까지의 기록에만 듣는다 — 그 기록이 없어지면 쓸 데가 없다.
-  run('DELETE FROM put_away WHERE at < ?', beforeTimestamp);
+  //    치운 표시(Migration 099)는 그때까지의 기록에만 듣는다 — 그 기록이 없어지면 쓸 데가 없다. 「이건 아님」은 앞으로 할 말에도 듣는다.
+  run("DELETE FROM put_away WHERE at < ? AND kind <> 'repeat'", beforeTimestamp);
 
   // 1b. proxy CAS: 삭제 대상 proxy_requests 가 참조하던 artifact 의 ref_count 차감 — proxy_requests DELETE 보다 선행.
   releaseProxyArtifacts(db, 'p.timestamp < ?', [beforeTimestamp]);

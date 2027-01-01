@@ -9,6 +9,7 @@ import { FIND_RECOUNT } from '../queries/find-texts';
 import { putAway } from '../queries/now-away';
 import { getRepeats } from '../queries/repeats';
 import { createRequest } from '../queries/request/write';
+import { deleteOldData } from '../queries/session/retention';
 import { drainRecountQueue } from '../queries/usage/recount-queue';
 import { resetEncryptionRuntime } from '../runtime/encryption';
 
@@ -131,6 +132,38 @@ describe('이건 아님', () => {
     for (let i = 4; i < 7; i++) say('회의록 세 줄로 짧게 줄여 줘', T + i * DAY);
     expect(texts()).toEqual([]);
   });
+
+  it('그 말의 기록이 기한이 지나 모두 지워져도 다시 나오지 않는다. 다른 부탁은 나온다', () => {
+    for (let i = 0; i < 3; i++) say('회의록 세 줄로 줄여 줘', T + i * DAY);
+    putAway(db, { kind: 'repeat', key: repeats()[0]!.key, at: T + 3 * DAY });
+    for (let i = 40; i < 43; i++) {
+      say('이 회의록도 세 줄로 줄여 줘', T + i * DAY);
+      say('배포 결과를 표로 알려 줘', T + i * DAY);
+    }
+    deleteOldData(db, T + 30 * DAY);
+    expect(repeats().map((r) => r.asks[0]!.text)).toEqual(['배포 결과를 표로 알려 줘']);
+  });
+
+  it('비슷한 다른 부탁까지 빼지 않는다', () => {
+    for (let i = 0; i < 4; i++) say('회의록 세 줄로 줄여 줘', T + i * DAY);
+    for (let i = 0; i < 3; i++) say('배포 결과 세 줄로 줄여 줘', T + i * DAY);
+    const two = repeats();
+    expect(two).toHaveLength(2);
+    for (const [i, r] of two.entries()) {
+      db.run('DELETE FROM put_away');
+      putAway(db, { kind: 'repeat', key: r.key, at: T });
+      expect(texts()).toEqual([two[1 - i]!.asks.map((a) => a.text)]);
+    }
+  });
+
+  it('긴 말도 알아본다. 열쇠에는 말의 글이 없고 200자를 넘지 않는다', () => {
+    const long = Array.from({ length: 24 }, (_, i) => `항목${String.fromCharCode(0xac00 + i * 97)}${i}`).join(' ');
+    for (let i = 0; i < 3; i++) say(long, T + i * DAY);
+    const { key } = repeats()[0]!;
+    expect(key).toMatch(/^[\w.-]{1,200}$/);
+    putAway(db, { kind: 'repeat', key, at: T });
+    expect(texts()).toEqual([]);
+  });
 });
 
 describe('암호', () => {
@@ -149,5 +182,19 @@ describe('암호', () => {
     expect(repeats()[0]!.asks[0]!.text).toBe('회의록 세 줄로 줄여 줘');
     turn('1', generateKey().toString('base64'));
     expect(texts()).toEqual([]);
+  });
+
+  it('암호를 켜기 앞뒤에 뺀 것을 모두 알아본다', () => {
+    turn(undefined, undefined);
+    for (let i = 0; i < 3; i++) say('회의록 세 줄로 줄여 줘', T + i * DAY);
+    const plain = repeats()[0]!.key;
+    turn('1', generateKey().toString('base64'));
+    const sealed = repeats()[0]!.key;
+    expect(sealed).not.toBe(plain);
+    for (const key of [plain, sealed]) {
+      db.run('DELETE FROM put_away');
+      putAway(db, { kind: 'repeat', key, at: T });
+      expect(texts()).toEqual([]);
+    }
   });
 });

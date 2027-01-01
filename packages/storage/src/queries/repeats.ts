@@ -10,7 +10,8 @@ import type { Database } from 'bun:sqlite';
 import { ORCA_NUDGE_RE, type Repeat } from '@spyglass/types';
 import { getActiveKey } from '../runtime/encryption';
 import { localDay, openText } from './find';
-import { isPutAway } from './now-away';
+import { putAwayKeys } from './now-away';
+import { matchPrints, printOf } from './repeat-print';
 
 const SIMILAR = 0.45;
 const MIN_ASKS = 3;
@@ -37,26 +38,29 @@ const ASSENT = new RegExp(`^(${[
   'はい|うん|それで|その(まま|通り)|お願いします|進めて(ください)?|続けて(ください)?|好的?|可以|继续|就这样|按(你的)?推荐(来|做)?|行|是的?',
 ].join('|')})$`);
 
-interface Ask { id: string; at: number; sessionId: string; turnId: string | null; text: string; day: string }
+interface Ask { at: number; sessionId: string; turnId: string | null; text: string; day: string; pairs: string[] }
 
 export function getRepeats(db: Database): Repeat[] {
   const asks = readAsks(db);
-  return groupSimilar(asks)
-    .filter((g) => !g.members.some((a) => isPutAway(db, 'repeat', { key: a.id, at: 0 })))
-    .map((g) => toRepeat(db, g))
+  const key = getActiveKey();
+  const away = putAwayKeys(db, 'repeat');
+  const groups = groupSimilar(asks);
+  const hidden = matchPrints(away, groups.map((g) => g.center.pairs), asks.map((a) => a.pairs), key, SIMILAR);
+  return groups.filter((_, i) => !hidden.has(i))
+    .map((g) => toRepeat(db, g, printOf(g.center.pairs, key)))
     .sort((a, b) => b.count - a.count || b.asks[0]!.at - a.asks[0]!.at);
 }
 
-/** 묶을 말, 옛것부터. clean 은 견줄 때만 쓰는 글이다. */
-function readAsks(db: Database): Array<Ask & { clean: string }> {
-  const rows = db.query(`SELECT request_id, at, session_id, turn_id, text, text_algo FROM find_texts
+/** 묶을 말, 옛것부터. */
+function readAsks(db: Database): Ask[] {
+  const rows = db.query(`SELECT at, session_id, turn_id, text, text_algo FROM find_texts
     WHERE kind = 'mine' AND session_id NOT IN (SELECT id FROM sessions WHERE hub_role = 'worker') ORDER BY at, request_id`)
-    .values() as Array<[string, number, string, string | null, string, string | null]>;
+    .values() as Array<[number, string, string | null, string, string | null]>;
   const key = getActiveKey();
   const scripted = new Map<string, boolean>();
   const lastAt = new Map<string, number>();
-  const asks: Array<Ask & { clean: string }> = [];
-  for (const [id, at, sessionId, turnId, raw, algo] of rows) {
+  const asks: Ask[] = [];
+  for (const [at, sessionId, turnId, raw, algo] of rows) {
     const text = openText(raw, algo, key)?.replace(ORCA_NUDGE_RE, ' ').trim();
     if (!text || SLASH_COMMAND.test(text)) continue;
     const clean = text.normalize('NFC').replace(CODE_NAME, ' ').toLowerCase().replace(NOT_WORDS, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -66,9 +70,17 @@ function readAsks(db: Database): Array<Ask & { clean: string }> {
     const before = lastAt.get(clean);
     lastAt.set(clean, at);
     if (before !== undefined && at - before < SAME_ASK_MS) continue;
-    asks.push({ id, at, sessionId, turnId, text, day: localDay(at), clean });
+    asks.push({ at, sessionId, turnId, text, day: localDay(at), pairs: pairsOf(clean) });
   }
   return asks;
+}
+
+/** 겹치지 않는 두 글자 조각. */
+function pairsOf(clean: string): string[] {
+  const s = clean.replaceAll(' ', '');
+  const set = new Set<string>();
+  for (let i = 0; i + 2 <= s.length; i++) set.add(s.slice(i, i + 2));
+  return [...set];
 }
 
 /** 스크립트가 `claude -p` 로 넣은 말인가. 훅에는 표시가 없고 API 요청에만 있어, 프록시를 거치지 않은 세션은 사람의 것으로 본다. */
@@ -80,8 +92,8 @@ export function isScripted(db: Database, sessionId: string): boolean {
 
 interface Group { /** 비슷한 말이 가장 많은 것. */ center: Ask; members: Ask[] }
 
-function groupSimilar(asks: Array<Ask & { clean: string }>): Group[] {
-  const near = neighbors(asks.map((a) => a.clean));
+function groupSimilar(asks: Ask[]): Group[] {
+  const near = neighbors(asks.map((a) => a.pairs));
   const order = asks.map((_, i) => i).sort((a, b) => near[b]!.length - near[a]!.length || b - a);
   const used = new Set<number>();
   const groups: Group[] = [];
@@ -97,15 +109,9 @@ function groupSimilar(asks: Array<Ask & { clean: string }>): Group[] {
 }
 
 /** 글마다 비슷한 글의 번호(자기도 든다). */
-function neighbors(texts: string[]): number[][] {
+function neighbors(pairs: string[][]): number[][] {
   /** 조각 → 그 조각이 든 글의 번호. */
   const found = new Map<string, number[]>();
-  const pairs = texts.map((t) => {
-    const s = t.replaceAll(' ', '');
-    const set = new Set<string>();
-    for (let i = 0; i + 2 <= s.length; i++) set.add(s.slice(i, i + 2));
-    return [...set];
-  });
   pairs.forEach((set, i) => {
     for (const p of set) {
       const list = found.get(p);
@@ -114,9 +120,9 @@ function neighbors(texts: string[]): number[][] {
     }
   });
   // 1 을 더한다 — 기록이 적을 때는 되풀이한 말의 조각이 거의 모든 글에 있어, 그냥 두면 무게가 0 이 된다.
-  const weight = (p: string): number => Math.log(1 + texts.length / found.get(p)!.length);
+  const weight = (p: string): number => Math.log(1 + pairs.length / found.get(p)!.length);
   const norm = pairs.map((set) => Math.sqrt(set.reduce((sum, p) => sum + weight(p) ** 2, 0)));
-  const score = new Float64Array(texts.length);
+  const score = new Float64Array(pairs.length);
   return pairs.map((set, i) => {
     const touched: number[] = [];
     for (const p of set) {
@@ -132,15 +138,14 @@ function neighbors(texts: string[]): number[][] {
   });
 }
 
-/** 말이 더해지면 묶음의 글이 달라지므로 열쇠는 한 말의 id 다. 그 말이 든 묶음은 「이건 아님」으로 뺀 것이다. */
-function toRepeat(db: Database, { center, members }: Group): Repeat {
+function toRepeat(db: Database, { members }: Group, key: string): Repeat {
   const skills = members.map((m) => skillsOf(db, m));
   const calls = new Map<string, number>();
   for (const names of skills) for (const n of names) calls.set(n, (calls.get(n) ?? 0) + 1);
   const [name, called] = [...calls].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0] ?? ['', 0];
   const doc = called > 0 && called >= members.length * MIN_CALLED ? { kind: 'skill' as const, name } : null;
   return {
-    key: center.id,
+    key,
     count: members.length,
     days: new Set(members.map((m) => m.day)).size,
     asks: members.map(({ at, sessionId, turnId, text }, i) => ({ at, sessionId, turnId, text, called: doc !== null && skills[i]!.includes(name) }))
