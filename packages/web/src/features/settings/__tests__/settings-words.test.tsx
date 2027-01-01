@@ -12,7 +12,7 @@ import { settingsWords, type SettingsWordsInput } from '../settings-words';
 import type { StorageUsage } from '../storage-logic';
 import { STATUS_EXAMPLE, withItem } from './status-fixture';
 
-const K = 'ui:settingsView';
+const K = 'ui:settings-pane';
 const at = (id: 'version' | 'hooks' | 'proxy' | 'disk' | 'config', level: 'ok' | 'warn' | 'error', reason: string, base: StatusPayload, detail = {}): StatusPayload => withItem(id, { level, reason, detail }, base);
 const OK = at('disk', 'ok', 'enough', at('hooks', 'ok', 'receiving', at('proxy', 'ok', 'receiving', at('version', 'ok', 'up-to-date', at('config', 'ok', 'valid', STATUS_EXAMPLE)))));
 const USAGE: StorageUsage = {

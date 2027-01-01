@@ -32,7 +32,7 @@ export interface DocsWordsInput {
 }
 export interface DocsWords { name: string; why: string; detail: PaneDetail }
 
-const K = 'ui:docsView';
+const K = 'ui:docs-view';
 const DAY = 24 * 60 * 60_000;
 /** 이보다 적게 불린 문서는 「잘 불린다」고 하지 않는다. */
 const WELL_CALLED = 5;

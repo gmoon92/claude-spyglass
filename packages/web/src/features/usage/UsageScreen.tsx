@@ -18,7 +18,7 @@ import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useUsageData } from './usage-data';
 import { USAGE_FAILED_PATH, USAGE_REQUESTS_PATH, usageRows, type UsageDetail } from './usage-rows';
 
-const K = 'ui:usageView';
+const K = 'ui:usage-view';
 
 export function UsageScreen(): ReactElement {
   const { t, i18n } = useTranslation();

@@ -158,12 +158,12 @@ export function dynamicValues(src: string): Record<string, string[]> {
     'ui:html.timeline-meta.': ['quality', 'volume'].flatMap((k) => ['label', 'aria'].flatMap((p) => [`${k}-group-${p}`, `${k}-group-${p}-period`])),
     'ui:main.date-filter.': cross(DATE_RANGE_PRESETS, ['label', 'title']),
     // features/docs: 묶음의 이름과 빈 말, 종류를 붙인 이름, 줄의 상태마다 다른 말.
-    'ui:docsView.group.': [...DOC_GROUPS],
-    'ui:docsView.empty.': [...DOC_GROUPS],
-    'ui:docsView.named.': [...DOC_KINDS],
-    'ui:docsView.rule.': cross(['often', 'sometimes'], ['head', 'why']),
-    'ui:docsView.after.': cross(['kept', 'less', 'still'], ['head', 'why']),
-    'ui:docsView.tool.': cross(['often', 'sometimes', 'rarely'], ['head', 'why']),
+    'ui:docs-view.group.': [...DOC_GROUPS],
+    'ui:docs-view.empty.': [...DOC_GROUPS],
+    'ui:docs-view.named.': [...DOC_KINDS],
+    'ui:docs-view.rule.': cross(['often', 'sometimes'], ['head', 'why']),
+    'ui:docs-view.after.': cross(['kept', 'less', 'still'], ['head', 'why']),
+    'ui:docs-view.tool.': cross(['often', 'sometimes', 'rarely'], ['head', 'why']),
     // features/talks: 막힌 까닭마다 다른 할 일, 찾은 것의 종류(types FIND_KINDS), 그것이 나온 자리(대화 이름이 없으면 -unnamed).
     'ui:talks.': ['missing', 'fail'].flatMap((k) => [`${k}.todo`, `${k}.todo-hidden`]),
     'ui:talks.found.kind.': ['mine', 'answer', 'decision', 'file'],

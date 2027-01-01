@@ -116,11 +116,11 @@ describe('앱 틀 안의 알림', () => {
     for (let i = 0; i < 2; i += 1) {
       await press(host.querySelector('[data-page="settings"]'));
       const find = (css: string, text: string): Element | null => [...host.querySelectorAll(css)].find((e) => e.textContent!.includes(text)) ?? null;
-      await vi.waitFor(() => expect(find('.pane-row', 'settingsView.bell.name')).not.toBeNull());
-      await press(find('.pane-row', 'settingsView.bell.name'));
+      await vi.waitFor(() => expect(find('.pane-row', 'settings-pane.bell.name')).not.toBeNull());
+      await press(find('.pane-row', 'settings-pane.bell.name'));
       if (!host.querySelector('.pane-more')) await press(host.querySelector('.pane-quiet[aria-expanded]'));
       await press(find('.pane-more .pane-quiet', 'limit'));
-      await vi.waitFor(() => expect(host.querySelector('.pane-row[aria-current]')?.textContent).toContain('usageView.limit'));
+      await vi.waitFor(() => expect(host.querySelector('.pane-row[aria-current]')?.textContent).toContain('usage-view.limit'));
     }
   });
 });

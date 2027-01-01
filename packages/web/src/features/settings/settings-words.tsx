@@ -59,7 +59,7 @@ export interface SettingsWordsInput {
 }
 export interface SettingsWords { name: string; why: string; detail: PaneDetail | null }
 
-const V = 'ui:settingsView';
+const V = 'ui:settings-pane';
 const S = 'ui:settings-view.sheet';
 const KINDS = Object.keys(KIND_KEYS) as AlertKind[];
 /** 「자세히」에서 여는 최근 알림의 수. */

@@ -101,9 +101,9 @@ export function DocsScreen(): ReactElement {
     const next = rows[i + 1] ?? rows[i - 1];
     keep(docsPath(next?.id ?? 'fix'));
     void putAway('repeat', key, at).then((ok) => {
-      if (!ok) { show(); notify(t('ui:docsView.drop-failed')); }
+      if (!ok) { show(); notify(t('ui:docs-view.drop-failed')); }
     });
-    notify(t('ui:docsView.drop-done'), () => {
+    notify(t('ui:docs-view.drop-done'), () => {
       show();
       keep(docsPath(rows[i].id));
       void bringBack('repeat', key).then((ok) => {
@@ -122,8 +122,8 @@ export function DocsScreen(): ReactElement {
       requests: () => leave(USAGE_FAILED_PATH),
       retry: feed.retry,
       copy: (id, text) => {
-        const done = t('ui:docsView.copied');
-        void copyToClipboard(text, (label) => (label === done ? setCopied(id) : notify(t('ui:docsView.copy-failed'))), done);
+        const done = t('ui:docs-view.copied');
+        void copyToClipboard(text, (label) => (label === done ? setCopied(id) : notify(t('ui:docs-view.copy-failed'))), done);
       },
     },
   });
@@ -134,8 +134,8 @@ export function DocsScreen(): ReactElement {
       <PaneScreen
         groups={{
           value: group ?? 'fix',
-          label: t('ui:docsView.group-label'),
-          options: DOC_GROUPS.map((value) => ({ value, label: t(`ui:docsView.group.${value}`) })),
+          label: t('ui:docs-view.group-label'),
+          options: DOC_GROUPS.map((value) => ({ value, label: t(`ui:docs-view.group.${value}`) })),
           onChange: (value) => keep(docsPath(value)),
         }}
         items={rows.map(itemOf)}
@@ -144,7 +144,7 @@ export function DocsScreen(): ReactElement {
         detail={current && words(current).detail}
         onRemove={current && 'key' in current ? () => drop(current.key) : undefined}
         fold={copies.length > 0 ? {
-          label: t('ui:docsView.fold'),
+          label: t('ui:docs-view.fold'),
           open: folding,
           onToggle: () => {
             setFolding(!folding);
@@ -153,8 +153,8 @@ export function DocsScreen(): ReactElement {
           items: folding ? copies.map(itemOf) : [],
         } : undefined}
         empty={!ready || current ? undefined : failed
-          ? { head: t('ui:docsView.down.head'), action: { label: t('ui:docsView.down.button'), run: feed.retry } }
-          : { head: t(`ui:docsView.empty.${group ?? 'fix'}`) }}
+          ? { head: t('ui:docs-view.down.head'), action: { label: t('ui:docs-view.down.button'), run: feed.retry } }
+          : { head: t(`ui:docs-view.empty.${group ?? 'fix'}`) }}
         back={back}
       />
       {toast}

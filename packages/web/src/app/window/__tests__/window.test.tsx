@@ -185,7 +185,7 @@ describe('창', () => {
 
   it('설정은 서버가 보내는 옛 이름의 주소로도 그 줄이 열린다', async () => {
     await open('/settings#storage');
-    await vi.waitFor(() => expect(q('.pane-row[aria-current="true"]')!.textContent).toContain('ui:settingsView.disk.name'));
+    await vi.waitFor(() => expect(q('.pane-row[aria-current="true"]')!.textContent).toContain('ui:settings-pane.disk.name'));
   });
 
   it('? 는 설정에서도 도움말 창을 열고 Esc 가 닫는다', async () => {

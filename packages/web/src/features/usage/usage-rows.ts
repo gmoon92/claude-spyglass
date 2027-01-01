@@ -18,7 +18,7 @@ import { resetLabel, STALE_MS, type QuotaInput } from '../topbar/quota-view';
 import type { WeekUsage } from '../weekly/weekly-data';
 import { callKind, callText } from './call-text';
 
-const K = 'ui:usageView';
+const K = 'ui:usage-view';
 export type T = (key: string, vars?: Record<string, unknown>) => string;
 
 export const USAGE_IDS = ['today', 'top', 'full', 'week', 'limit', 'requests'] as const;

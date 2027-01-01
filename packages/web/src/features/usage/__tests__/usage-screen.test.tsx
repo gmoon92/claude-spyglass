@@ -68,18 +68,18 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 describe('주소와 줄', () => {
   it('줄 여섯이 서고 첫 줄이 골라진다. 줄을 고르면 주소가 바뀐다', async () => {
     await open();
-    expect(names()).toEqual(['today.name', 'top.name', 'full.name', 'week.name', 'limit.week', 'requests.name'].map((k) => `ui:usageView.${k}`));
-    expect(head()).toBe('ui:usageView.today.head-less');
+    expect(names()).toEqual(['today.name', 'top.name', 'full.name', 'week.name', 'limit.week', 'requests.name'].map((k) => `ui:usage-view.${k}`));
+    expect(head()).toBe('ui:usage-view.today.head-less');
     await click('.pane-row:nth-of-type(3)');
-    expect([here, head()]).toEqual(['/usage/full', 'ui:usageView.full.head']);
+    expect([here, head()]).toEqual(['/usage/full', 'ui:usage-view.full.head']);
   });
   it('줄의 주소로 들어오면 그 줄, 모르는 줄이면 첫 줄이다', async () => {
     await open('/usage/week');
-    expect(head()).toBe('ui:usageView.week.head-less');
+    expect(head()).toBe('ui:usage-view.week.head-less');
     act(() => root.unmount());
     root = createRoot(container);
     await open('/usage/none');
-    expect(head()).toBe('ui:usageView.today.head-less');
+    expect(head()).toBe('ui:usage-view.today.head-less');
   });
 });
 
@@ -99,7 +99,7 @@ describe('읽는 때', () => {
   it('모두 읽지 못하면 그렇다고 말하고, 단추를 누르면 다시 읽는다', async () => {
     answers = {};
     await open();
-    expect(q('.pane-none h1')!.textContent).toBe('ui:usageView.failed');
+    expect(q('.pane-none h1')!.textContent).toBe('ui:usage-view.failed');
     answers = { ...ANSWERS };
     await click('.pane-btn');
     await settle();
@@ -111,7 +111,7 @@ describe('단추', () => {
   it('오늘 → 비싼 부탁 → 그 대화', async () => {
     await open();
     await click('.pane-btn');
-    expect([here, head()]).toEqual(['/usage/top', 'ui:usageView.top.head']);
+    expect([here, head()]).toEqual(['/usage/top', 'ui:usage-view.top.head']);
     await click('.pane-btn');
     expect(here).toBe('/sessions/s6/all/t1');
   });
@@ -119,17 +119,17 @@ describe('단추', () => {
     await open('/usage/week');
     await click('.pane-btn');
     expect(copied).toHaveBeenCalledTimes(1);
-    expect(q('.pane-toast')!.textContent).toBe('ui:usageView.copied');
+    expect(q('.pane-toast')!.textContent).toBe('ui:usage-view.copied');
   });
   it('요청 기록 — 줄을 누르면 그 대화로 가고, 실패만 볼 수 있다', async () => {
     await open('/usage/requests');
     const lines = (): number => document.querySelectorAll('.pane-lines .pane-line').length;
     expect([lines(), asked('failed=1')]).toEqual([2, 0]);
     await click('.pane-quiet', 'ui:pane.more');
-    await click('.pane-quiet', 'ui:usageView.requests.only-failed');
+    await click('.pane-quiet', 'ui:usage-view.requests.only-failed');
     await settle();
     expect(lines()).toBe(1);
-    await click('.pane-quiet', 'ui:usageView.requests.show-all');
+    await click('.pane-quiet', 'ui:usage-view.requests.show-all');
     expect(lines()).toBe(2);
     await click('.pane-lines .pane-line');
     expect(here).toBe('/sessions/s2/all/t7');
@@ -144,19 +144,19 @@ describe('단추', () => {
     broken = [];
     answers['/api/usage/tool-calls'] = { total: 1, failed: 0, lastFailed: null, rows: [call('c1')] };
     await open('/usage/requests?failed=1');
-    expect([head(), lines()]).toEqual(['ui:usageView.requests.head-none', 1]);
+    expect([head(), lines()]).toEqual(['ui:usage-view.requests.head-none', 1]);
   });
   it('실패만 읽지 못하면 모든 요청을 실패처럼 두지 않고, 다시 읽거나 모두 볼 수 있다', async () => {
     const lines = (): number => document.querySelectorAll('.pane-lines .pane-line').length;
     broken = null;
     await open('/usage/requests?failed=1');
-    expect([head(), lines()]).toEqual(['ui:usageView.failed', 0]);
+    expect([head(), lines()]).toEqual(['ui:usage-view.failed', 0]);
     broken = [failedCall];
     await click('.pane-btn');
     await settle();
-    expect([head(), lines()]).toEqual(['ui:usageView.requests.head', 1]);
+    expect([head(), lines()]).toEqual(['ui:usage-view.requests.head', 1]);
     await click('.pane-quiet', 'ui:pane.more');
-    await click('.pane-quiet', 'ui:usageView.requests.show-all');
+    await click('.pane-quiet', 'ui:usage-view.requests.show-all');
     expect([here, lines()]).toEqual(['/usage/requests', 2]);
   });
 });

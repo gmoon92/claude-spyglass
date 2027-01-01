@@ -68,8 +68,8 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 
 it('고칠 것 — 규칙이 먼저, 되풀이한 부탁이 그 아래다. 지나친 자리의 기록으로 간다', async () => {
   await open('/docs');
-  expect(names()).toEqual(['ui:docsView.rule.name', '줄여 줘', '고쳐 줘']);
-  expect(head()).toBe('ui:docsView.rule.often.head');
+  expect(names()).toEqual(['ui:docs-view.rule.name', '줄여 줘', '고쳐 줘']);
+  expect(head()).toBe('ui:docs-view.rule.often.head');
   await click('.pane-acts .pane-quiet', 'ui:pane.more');
   await click('.pane-more .pane-quiet');
   expect(here).toContain('/sessions/s1');
@@ -83,7 +83,7 @@ it('부탁이 먼저 와도 규칙을 기다린다', async () => {
   expect([names(), head()]).toEqual([[], undefined]);
   await act(async () => give());
   await settle();
-  expect(names()[0]).toBe('ui:docsView.rule.name');
+  expect(names()[0]).toBe('ui:docs-view.rule.name');
 });
 
 it('지난 기록을 담는 동안에는 「없음」이라고 하지 않는다', async () => {
@@ -97,10 +97,10 @@ it('정말 없으면 없다고, 못 읽었으면 다시 시도하라고 한다',
   answers['/api/docs-health?'] = () => ({ ...HEALTH, rule_hits: [] });
   answers['/api/repeats'] = () => ({ ...REPEATS, rows: [] });
   await open('/docs');
-  expect(head()).toBe('ui:docsView.empty.fix');
+  expect(head()).toBe('ui:docs-view.empty.fix');
   answers['/api/tool-stats'] = () => null;
   await visit('/docs/tools');
-  expect(head()).toBe('ui:docsView.down.head');
+  expect(head()).toBe('ui:docs-view.down.head');
   answers['/api/tool-stats'] = () => [{ tool_name: 'Bash', call_count: 10, error_count: 5 }];
   await click('.pane-btn');
   await settle();
@@ -110,8 +110,8 @@ it('정말 없으면 없다고, 못 읽었으면 다시 시도하라고 한다',
 });
 
 it.each([
-  ['/docs/1', 'ui:docsView.rule.often.head', 'fix'], ['/docs/2', 'ui:docsView.never.head', 'never'], ['/docs/4', 'ui:docsView.good.head-some', 'good'],
-  ['/docs/5', 'ui:docsView.fresh.head', 'never'], ['/docs/999', 'ui:docsView.rule.often.head', 'fix'], ['/docs/never/skill%3Acopied', 'ui:docsView.fold-head', 'never'],
+  ['/docs/1', 'ui:docs-view.rule.often.head', 'fix'], ['/docs/2', 'ui:docs-view.never.head', 'never'], ['/docs/4', 'ui:docs-view.good.head-some', 'good'],
+  ['/docs/5', 'ui:docs-view.fresh.head', 'never'], ['/docs/999', 'ui:docs-view.rule.often.head', 'fix'], ['/docs/never/skill%3Acopied', 'ui:docs-view.fold-head', 'never'],
 ])('%s 로 열면 그 문서의 묶음과 상세가 열린다', async (path, text, group) => {
   await open(path);
   expect(head()).toBe(text);
@@ -125,7 +125,7 @@ it('지워진 사본의 번호면 서버에 이름을 물어 그 문서를 연�
   expect([names(), head()]).toEqual([[], undefined]);
   await act(async () => give());
   await settle();
-  expect([head(), q<HTMLSelectElement>('.pane-pick select')!.value, here]).toEqual(['ui:docsView.never.head', 'never', '/docs/70']);
+  expect([head(), q<HTMLSelectElement>('.pane-pick select')!.value, here]).toEqual(['ui:docs-view.never.head', 'never', '/docs/70']);
 });
 
 it('목록에 있는 번호면 이름을 묻지 않는다', async () => {
@@ -146,24 +146,24 @@ it('잘 불린 문서는 고른 것의 프로젝트만 읽는다', async () => {
 
 it('부탁을 빼면 바로 숨고 다음 줄로 간다. 되돌리면 있던 자리로 온다. 저장하지 못하면 다시 보인다', async () => {
   await open('/docs/fix/k1');
-  expect(head()).toBe('ui:docsView.repeat.head');
+  expect(head()).toBe('ui:docs-view.repeat.head');
   await click('.pane-acts .pane-quiet', 'ui:pane.more');
-  await click('.pane-more .pane-quiet', 'ui:docsView.drop');
+  await click('.pane-more .pane-quiet', 'ui:docs-view.drop');
   await settle();
-  expect(names()).toEqual(['ui:docsView.rule.name', '고쳐 줘']);
+  expect(names()).toEqual(['ui:docs-view.rule.name', '고쳐 줘']);
   expect(here).toBe('/docs/fix/k2');
   expect(sent).toContain('POST /api/now/away {"kind":"repeat","key":"k1","at":20}');
   await click('.pane-toast button');
   await settle();
-  expect(names()).toEqual(['ui:docsView.rule.name', '줄여 줘', '고쳐 줘']);
+  expect(names()).toEqual(['ui:docs-view.rule.name', '줄여 줘', '고쳐 줘']);
   expect(here).toBe('/docs/fix/k1');
   expect(sent).toContain('DELETE /api/now/away?kind=repeat&key=k1');
 
   answers['/api/now/away'] = () => null;
-  await click('.pane-more .pane-quiet', 'ui:docsView.drop');
+  await click('.pane-more .pane-quiet', 'ui:docs-view.drop');
   await settle();
   expect(names()).toHaveLength(3);
-  expect(q('.pane-toast')!.textContent).toBe('ui:docsView.drop-failed');
+  expect(q('.pane-toast')!.textContent).toBe('ui:docs-view.drop-failed');
 });
 
 it('작업 복사본에만 있는 문서는 접힌 줄에 있다', async () => {
@@ -178,7 +178,7 @@ it('고친 결과는 규칙이 있는 문서에만 묻는다', async () => {
   answers['/api/docs-health/docs/1/effect'] = () => ({ status: 'ready', changed_at: NOW - 20 * DAY, window_days: 14, min_turns: 20, before: side(4), after: side(0) });
   await open('/docs/after');
   expect(names()).toEqual(['push']);
-  expect(head()).toBe('ui:docsView.after.kept.head');
+  expect(head()).toBe('ui:docs-view.after.kept.head');
   expect(sent.filter((s) => s.includes('/effect'))).toHaveLength(1);
 });
 
@@ -186,7 +186,7 @@ it('되돌리기를 저장하지 못하면 그렇다고 알리고 다시 숨긴�
   await open('/docs/fix/k1');
   const all = names();
   await click('.pane-acts .pane-quiet', 'ui:pane.more');
-  await click('.pane-more .pane-quiet', 'ui:docsView.drop');
+  await click('.pane-more .pane-quiet', 'ui:docs-view.drop');
   await settle();
   const left = names();
   expect(left).toHaveLength(all.length - 1);
@@ -206,11 +206,11 @@ describe('고친 결과를 못 읽은 문서', () => {
   });
   it('「없음」이라고 하지 않고, 단추를 누르면 다시 읽는다', async () => {
     await open('/docs/after');
-    expect([names(), head()]).toEqual([['push'], 'ui:docsView.down.head']);
+    expect([names(), head()]).toEqual([['push'], 'ui:docs-view.down.head']);
     answers['/api/docs-health/docs/1/effect'] = () => none;
     await click('.pane-btn');
     await settle();
-    expect([names(), head()]).toEqual([[], 'ui:docsView.empty.after']);
+    expect([names(), head()]).toEqual([[], 'ui:docs-view.empty.after']);
   });
   it('지난번에 읽은 결과가 있으면 그것을 둔다', async () => {
     const side = (miss: number): Obj => ({ human_turns: 30, miss });
@@ -221,6 +221,6 @@ describe('고친 결과를 못 읽은 문서', () => {
     root = createRoot(container);
     await open('/docs/after');
     expect(sent.filter((s) => s.includes('/docs/1/effect'))).toHaveLength(2);
-    expect(head()).toBe('ui:docsView.after.kept.head');
+    expect(head()).toBe('ui:docs-view.after.kept.head');
   });
 });

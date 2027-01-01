@@ -65,11 +65,11 @@ export function SettingsScreen(): ReactElement {
     [bundle.data, status.data, status.loading],
   );
   const copy = (text: string, done: () => void): void => {
-    void copyToClipboard(text, (label) => (label === 'Copied' ? done() : notify(t('ui:settingsView.copy-failed'))));
+    void copyToClipboard(text, (label) => (label === 'Copied' ? done() : notify(t('ui:settings-pane.copy-failed'))));
   };
   const fix = (action: SheetAction): void => {
     switch (action.kind) {
-      case 'copy': copy(action.text ?? '', () => notify(t('ui:settingsView.copied'))); break;
+      case 'copy': copy(action.text ?? '', () => notify(t('ui:settings-pane.copied'))); break;
       case 'open-update': useVersionStore.getState().openModal(false); break;
       case 'recheck': recheck(); break;
       case 'restart-graph': install.ask('restart-graph'); break;
@@ -83,8 +83,8 @@ export function SettingsScreen(): ReactElement {
   const muteKinds = (kinds: readonly AlertKind[]): void => {
     const before = alerts?.muted ?? [];
     void mute(kinds).then((ok) => {
-      if (!ok) notify(t('ui:settingsView.bell.failed'));
-      else if (Math.abs(kinds.length - before.length) > 1) notify(t('ui:settingsView.bell.done'), () => void mute(before));
+      if (!ok) notify(t('ui:settings-pane.bell.failed'));
+      else if (Math.abs(kinds.length - before.length) > 1) notify(t('ui:settings-pane.bell.done'), () => void mute(before));
     });
   };
 
@@ -119,14 +119,14 @@ export function SettingsScreen(): ReactElement {
         selected={row}
         onSelect={(id) => { if (!install.busy) install.close(); stay(settingsPath(id as SettingsRowId)); }}
         detail={all.find((x) => x.id === row)?.detail ?? null}
-        back={asking ? { label: t('ui:settingsView.link.name'), run: () => { if (!install.busy) install.close(); } } : back}
+        back={asking ? { label: t('ui:settings-pane.link.name'), run: () => { if (!install.busy) install.close(); } } : back}
       />
       {install.preview ? (
         <InstallPreviewPanel
           t={t}
           hook={install.preview.hook}
           proxy={install.preview.proxy}
-          place={t('ui:settingsView.link.undo-place')}
+          place={t('ui:settings-pane.link.undo-place')}
           busy={install.busy}
           error={install.refused && t(install.refused.key, install.refused.vars)}
           onApply={install.apply}
@@ -141,7 +141,7 @@ export function SettingsScreen(): ReactElement {
           onStarted={cleanup.started}
           onDone={cleanup.finished}
           onClose={cleanup.close}
-          onCopy={(text) => copy(text, () => notify(t('ui:settingsView.copied')))}
+          onCopy={(text) => copy(text, () => notify(t('ui:settings-pane.copied')))}
         />
       ) : null}
       {toast}

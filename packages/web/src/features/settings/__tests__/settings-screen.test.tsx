@@ -14,7 +14,7 @@ import { useViewStore } from '../../../stores/view-store';
 import { SettingsScreen } from '../SettingsScreen';
 import { STATUS_EXAMPLE, withItem } from './status-fixture';
 
-const K = 'ui:settingsView';
+const K = 'ui:settings-pane';
 const S = 'ui:settings-view.sheet';
 const BROKEN = withItem('hooks', { level: 'error', reason: 'not-registered' });
 const PREVIEW = {

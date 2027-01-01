@@ -2,7 +2,7 @@
 import type { ToolCall } from '@spyglass/types';
 import type { T } from './usage-rows';
 
-const K = 'ui:usageView.call';
+const K = 'ui:usage-view.call';
 
 /** mcp__서버__도구 는 도구 이름만. */
 const bare = (tool: string): string => tool.split('__').at(-1)!.replaceAll('_', ' ');
