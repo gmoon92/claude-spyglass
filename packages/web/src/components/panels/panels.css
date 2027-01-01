@@ -1,0 +1,120 @@
+/* panels.css — 오른쪽 패널. 판 하나씩 제 높이만큼 떠 있다. 비치는 재질은 app/window/frame.css.
+   값은 themes/base.css 와 테마의 것만 쓴다. */
+.panels { display: flex; flex-direction: column; letter-spacing: -.01em; gap: var(--space-3); flex: none; box-sizing: border-box; width: calc(var(--panel-w) + var(--space-3)); min-height: 0; padding: 0 var(--space-3) var(--space-2) 0; overflow: hidden auto; scrollbar-width: none; color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); }
+/* 처음 여는 동안: 크기를 정하는 답이 다 올 때까지 자리에만 있다(stand-store.ts) */
+.panels[data-waiting] { position: relative; }
+.panels[data-waiting] > .panel { visibility: hidden; }
+.panels-wait { position: absolute; top: 0; left: 0; margin: 0; padding: var(--space-4); color: var(--sub); font-size: var(--text-small); }
+/* 좁은 창: 본문을 밀지 않고 위에 뜬다. 비치면 밑의 글과 섞여 비치지 않는다 */
+.panels[data-over] { position: fixed; z-index: 6; top: var(--bar-h); right: 0; bottom: 0; }
+.panels[data-over] .panel { background: var(--face); backdrop-filter: none; box-shadow: var(--shadow), 0 0 0 1px var(--line); }
+.panel { flex: none; padding: var(--space-4); border-radius: var(--radius-panel); }
+.panel header { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-1); }
+.panel h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--text-head); line-height: 1.35; letter-spacing: -.02em; font-weight: var(--w-mid); overflow-wrap: anywhere; }
+.panel h2 button { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; }
+.panel h2 svg { flex: none; width: 14px; height: 14px; fill: none; stroke: var(--sub); stroke-width: 2; stroke-linecap: round; opacity: 0; transition: opacity var(--quick), translate var(--quick) var(--ease); }
+.panel h2 .fill { fill: var(--sub); stroke: none; }
+.panel h2 button:is(:hover, :focus-visible) svg { translate: 2px 0; opacity: 1; }
+.panel p { margin: 0 0 var(--space-3); color: var(--sub); font-size: var(--text-small); }
+.panel .panel-say { min-height: var(--ctl-h); margin: 0; color: var(--sub); font-size: var(--text-small); }
+.panel-say button { padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-ctl); background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: inherit; }
+.panels-button, .panel-move, .panel-close { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-ctl); background: none; color: inherit; }
+.panels-button { width: var(--ctl-h); height: var(--ctl-h); }
+.panels-button svg, .panel-move svg, .panel-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.panels-button .fill { fill: currentColor; stroke: none; }
+.panel-move svg { stroke-width: 2.6; }
+.panel-close { color: var(--sub); }
+.panel-close:hover { color: var(--ink); }
+.panel-close svg { width: 14px; height: 14px; }
+.panels-button:hover, .panel-move:hover, .panel-close:hover { background: var(--hover); }
+.panels-button:focus-visible, .panels button:focus-visible, .panel-menu button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.panel-menu { position: fixed; z-index: 20; top: 0; left: 0; width: max-content; max-width: var(--panel-w); max-height: calc(100vh - var(--space-4)); padding: var(--space-1); overflow: hidden auto; border-radius: var(--radius-card); background: var(--lift); box-shadow: var(--shadow), 0 0 0 1px var(--line); color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); }
+.panel-menu button { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-ctl); background: none; color: inherit; font: inherit; text-align: start; }
+.panels button, .panel-menu button { letter-spacing: inherit; }
+.panel-menu button:hover { background: var(--hover); }
+.panel-menu b { font-weight: var(--w-mid); }
+.panel-menu span { display: block; color: var(--sub); font-size: var(--text-small); }
+.panel-menu [aria-checked=true] { background: var(--chosen); }
+.panel-menu [aria-disabled] b { color: var(--sub); }
+
+/* 패널의 속이 함께 쓰는 것 */
+.panel small { color: var(--sub); font-size: var(--text-small); }
+.panel-pair { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.panel-pair > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel-pair > :last-child { flex: none; }
+.panel-pair b { font-weight: var(--w-mid); }
+.panel-pair span small { margin-inline-start: var(--space-2); }
+.panel-pair a { color: inherit; text-decoration: none; }
+.panel-pair button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.panel-pair :is(a, button):hover { color: var(--brand); }
+.panel-group + .panel-group { margin-top: var(--space-4); }
+.panel-group h3 { margin: 0 0 var(--space-1); font-size: var(--text-small); font-weight: var(--w-mid); }
+.panel-group ul { margin: 0; padding: 0; list-style: none; }
+.panel-group li { min-height: var(--space-5); }
+.panel-do { height: var(--ctl-h); margin-top: var(--space-4); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-ctl); background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-weight: var(--w-mid); }
+.panel-do:disabled { opacity: .38; }
+.meter { position: relative; height: 8px; margin: var(--space-1) 0; border-radius: var(--radius-bar); background: var(--weave-0); box-shadow: inset 0 0 0 1px var(--line); }
+.meter b { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-bar); background: var(--water); }
+.meter i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
+
+/* 도구와 걸린 시간 */
+.tool-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.tool-slow { display: block; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+.tool-slow small { color: var(--sub); font-size: var(--text-tick); }
+.tool-slow:hover .panel-pair { color: var(--brand); }
+
+/* 누르면 그 밑이 펴지는 줄과 그 속의 요청들 */
+.panel-fold { border-top: 1px solid var(--line); }
+.panel-fold > button { width: 100%; padding: var(--space-2) 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--text-small); text-align: start; }
+.panel-fold > button[data-two] { padding: var(--space-3) 0; line-height: 1.5; }
+.panel-fold > button[data-two] small { font-size: var(--text-body); font-weight: var(--w); }
+.panel-fold > div.panel-pair { padding: var(--space-2) 0; }
+.panel-fold > button > :first-child { flex: 1; }
+.panel-fold > button b { display: block; overflow: hidden; text-overflow: ellipsis; }
+.panel-fold .meter { display: block; height: 4px; margin: var(--space-1) 0 0; }
+.meter[data-long] b { background: var(--call); }
+.panel-in { padding-bottom: var(--space-3); }
+.panel-in > small { display: block; }
+.panel-links { display: grid; gap: var(--space-1); }
+:is(.panel-in, .panel-turns) a { color: inherit; text-decoration: none; }
+:is(.panel-in, .panel-turns) a:hover { color: var(--brand); }
+.panel .panel-path { margin: 0; overflow-wrap: anywhere; }
+.panel-turns { margin: var(--space-1) 0 0; padding: 0; list-style: none; font-size: var(--text-small); }
+.panel-turns a { display: block; padding: var(--space-1) 0; }
+.panel-turns a > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.panel-in .panel-fold { padding-inline-start: var(--space-3); }
+.panel-fold + p { margin: var(--space-2) 0 0; }
+.panel-text { display: block; max-height: 240px; box-sizing: border-box; padding: var(--space-2) var(--space-3); overflow: auto; border-radius: var(--radius-ctl); background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); font: var(--w) var(--text-small)/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.panel-more { padding: var(--space-1) 0; border: 0; background: none; color: var(--brand); font: inherit; font-size: var(--text-small); }
+
+/* 한도 */
+/* 이번 창이 차 온 길. 면은 단추 위에 얹지만 누름은 아래의 날이 받는다 */
+.limit-days { --plot: 72px; position: relative; display: grid; grid-template-columns: repeat(var(--days), 1fr); margin: var(--space-4) 0 var(--space-3); border-top: 1px dashed var(--sub); }
+.limit-full { position: absolute; z-index: 1; top: 2px; left: 0; color: var(--sub); font-size: var(--text-tick); pointer-events: none; }
+.limit-days button { display: block; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-bar); background: none; color: inherit; font: inherit; }
+.limit-days i { display: block; height: var(--plot); border-bottom: 1px solid var(--line); }
+.limit-days small { display: block; margin-top: 2px; overflow: hidden; font-size: var(--text-tick); text-align: center; }
+.limit-days [aria-current] small { color: var(--ink); font-weight: var(--w-mid); }
+.limit-roads { position: absolute; top: 0; left: 0; right: 0; height: var(--plot); pointer-events: none; }
+.limit-roads svg { display: block; width: 100%; height: calc(100% - var(--tick-line)); overflow: visible; }
+.limit-roads path { fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.limit-roads .now { fill: var(--water); }
+.limit-roads .was { fill: var(--water); opacity: .28; }
+.limit-roads .was-edge { stroke: var(--water); stroke-width: 1; }
+.limit-roads .was-in { stroke: var(--ink); stroke-width: 1; opacity: .5; }
+.limit-roads .here { stroke: var(--ink); stroke-width: 6; }
+.limit-roads .hit { stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+/* 자리는 last-seat.ts 가 선을 보고 정한다 */
+.limit-roads span { position: absolute; top: 0; right: var(--space-2); color: var(--sub); font-size: var(--text-tick); line-height: 1.4; white-space: nowrap; pointer-events: auto; }
+.panel .limit-last-say { color: var(--sub); font-variant-numeric: tabular-nums; }
+.limit-last-say b { color: var(--ink); font-weight: var(--w-mid); }
+.limit-line + .limit-line { margin-top: var(--space-3); }
+/* 그림을 되감은 동안 패널은 지금의 것이다. 내용만 옅고 「지금」은 또렷하다 */
+.panel > :not(header) { transition: opacity var(--move); }
+/* 값은 읽은 뒤에 옅은 데서 나타난다 */
+@starting-style { .panel > :not(header, .panel-say) { opacity: 0; } }
+.panels[data-past] .panel > :not(header) { opacity: .5; }
+.panel-now { flex: none; color: var(--ink); font-size: var(--text-small); font-weight: var(--w-mid); }
+
+/* 알려 줄 것이 없는 패널은 자리를 차지하지 않는다. */
+.panel:has([data-nothing]) { display: none; }

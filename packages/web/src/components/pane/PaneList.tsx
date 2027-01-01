@@ -3,9 +3,10 @@
  *
  * 보이는 줄만 그린다(pane-window). 호출 흐름: PaneScreen → <PaneList/>.
  */
-import { useRef, type ReactElement } from 'react';
+import { useRef, type ReactElement, type ReactNode } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { copyTarget, type CopyValue } from '../../lib/copy-target';
+import { macFileProps } from '../../lib/mac-files';
 import { usePrivacyMask } from '../../lib/privacy-mask';
 import { DRAW_ALL, ROW_HEIGHT, drawnRows, scrollToRow } from './pane-window';
 import { useView } from './use-view';
@@ -16,8 +17,12 @@ export interface PaneItem {
   name: string;
   /** 짧은 까닭. */
   why: string;
+  /** 이름 앞의 기호. 글을 못 읽어도 찾아야 하는 줄에만 둔다. */
+  mark?: ReactNode;
   /** 맥 앱에서 오른쪽을 눌러 복사할 번호나 경로. 가리는 중에는 붙지 않는다. */
   copy?: CopyValue;
+  /** 파일의 줄이면 그 경로. 앱에서 끌어다 놓고 스페이스로 미리 본다. */
+  file?: string | null;
 }
 
 export function PaneList({ items, selected, onSelect }: {
@@ -64,11 +69,13 @@ export function PaneList({ items, selected, onSelect }: {
             className="pane-row"
             data-list-row={x.id}
             {...copyTarget(x.copy ?? {}, masked)}
+            {...(x.file && !masked ? macFileProps(x.file) : {})}
             style={{ top: i * ROW_HEIGHT }}
             aria-current={on ? 'true' : undefined}
             tabIndex={on || (at < 0 && i === 0) ? 0 : -1}
             onClick={() => onSelect(x.id)}
           >
+            {x.mark}
             <b>{x.name}</b>
             <span>{x.why}</span>
           </button>

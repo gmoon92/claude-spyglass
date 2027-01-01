@@ -10,7 +10,9 @@
  */
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { useScreenKeys } from '../../lib/screen-keys';
+import { useTheme } from '../../themes/theme-store';
 import { PaneIcon } from './PaneIcon';
 import { PaneList, type PaneItem } from './PaneList';
 import { PaneSearch, type PaneSearchProps } from './PaneSearch';
@@ -19,10 +21,12 @@ export interface PaneLink { label: string; run: () => void }
 export interface PaneAction extends PaneLink { disabled?: boolean }
 
 export interface PaneDetail {
-  /** 먼저 읽힐 한 문장. 두 줄에서 자른다. */
+  /** 먼저 읽힐 한 문장. 두 줄에서 자르고, 잘렸으면 「자세히」에 전문이 나온다. */
   head: string;
   /** 할 일 한 문장. */
   todo?: string;
+  /** 고르는 것만 있는 상세. 있으면 문장과 단추 대신 이것만 서고, head 는 화면 읽기의 이름이 된다. */
+  whole?: ReactNode;
   /** 가운데 하나(PaneMiddle). */
   middle?: ReactNode;
   /** 으뜸 단추. 보낼 말의 빈칸이 비어 있으면 누르지 않고 그 칸으로 간다. */
@@ -58,6 +62,7 @@ export interface PaneScreenProps {
 
 export function PaneScreen({ items, selected, onSelect, detail, onRemove, search, groups, rest, fold, empty, back }: PaneScreenProps): ReactElement {
   const { t } = useTranslation();
+  const { attributes } = useTheme();
   const main = useRef<HTMLElement>(null);
   const [openedFor, setOpenedFor] = useState<string | null>(null);
 
@@ -68,6 +73,14 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
   const more = shown?.more;
   const opens = more && 'lead' in more ? more : null;
   const moreOpen = opens !== null && openedFor !== null && openedFor === selected;
+  const [cutHead, setCutHead] = useState<string | null>(null);
+  useBeforePaint(() => {
+    const h1 = moreOpen ? main.current?.querySelector('h1') : null;
+    // 글꼴에 따라 한 줄이어도 줄 높이를 조금 넘는다(중국어). 줄의 절반보다 많이 넘쳐야 잘린 것이다.
+    const half = h1 ? (parseFloat(getComputedStyle(h1).lineHeight) || 0) / 2 : 0;
+    setCutHead(h1 && h1.scrollHeight - h1.clientHeight > half ? h1.textContent : null);
+  }, [moreOpen, shown?.head]);
+  const code = opens && [cutHead, opens.code].filter(Boolean).join('\n');
 
   const select = (id: string): void => {
     if (id === selected) return;
@@ -110,13 +123,13 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
 
   if (alone) {
     return (
-      <div className="pane pane--alone">
+      <div className="pane pane--alone" {...attributes}>
         <main ref={main} className="pane-none"><h1>{empty.head}</h1>{button}{foldButton}</main>
       </div>
     );
   }
   return (
-    <div className="pane">
+    <div className="pane" {...attributes}>
       <div className="pane-list">
         {search ? <PaneSearch {...search} /> : null}
         {groups ? (
@@ -133,9 +146,9 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
         {folded.length > 0 ? <PaneList items={folded} selected={selected} onSelect={select} /> : null}
       </div>
       {/* 다른 줄을 고르면 스크롤이 맨 위에서 시작한다. */}
-      <main key={selected ?? ''} ref={main} className="pane-detail">
+      <main key={selected ?? ''} ref={main} className="pane-detail" aria-label={shown?.whole ? shown.head : undefined}>
         {back ? <button type="button" className="pane-back" onClick={back.run}><PaneIcon name="left" />{back.label}</button> : null}
-        {shown ? (
+        {shown?.whole ? <div>{shown.whole}</div> : shown ? (
           <div>
             <h1>{shown.head}</h1>
             {shown.todo ? <p className="pane-todo">{shown.todo}</p> : null}
@@ -152,7 +165,7 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
             {opens && moreOpen ? (
               <section className="pane-more">
                 <p>{opens.lead}</p>
-                {opens.code ? <code>{opens.code}</code> : null}
+                {code ? <code>{code}</code> : null}
                 {opens.links?.length ? <div className="pane-acts"><Links links={opens.links} /></div> : null}
               </section>
             ) : null}

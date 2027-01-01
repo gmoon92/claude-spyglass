@@ -1,0 +1,73 @@
+/* this-computer.css — 「이 컴퓨터」: 패널의 작은 모습과 본문에 크게 연 판. 값은 themes/base.css 와 테마의 것만 쓴다. */
+.mac-now button, .mac-board button { border: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.panel .mac-share, .mac-board .mac-share { margin: 0 0 var(--space-2); color: var(--sub); font-size: var(--text-small); }
+.mac-share b { color: var(--ink); font-size: var(--text-title); font-weight: var(--w-big); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+
+/* 지난 한 시간의 그림. 패널에서는 좌우 끝까지 간다 */
+.mac-hour { position: relative; height: 48px; margin: 0 calc(-1 * var(--space-4)); border-bottom: 1px solid var(--line); }
+.mac-hour[data-tall] { height: 128px; margin: var(--space-4) 0 0; }
+.mac-hour svg { display: block; width: 100%; height: 100%; }
+.mac-hour .other { fill: var(--rest); opacity: .3; }
+.mac-hour .claude { fill: var(--live); opacity: .42; }
+.mac-hour .edge { fill: none; stroke: var(--live); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mac-hour .half { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); color: var(--dim); font-size: var(--text-tick); text-align: end; pointer-events: none; }
+.mac-hour .yet { position: absolute; inset: 0 auto 0 0; display: grid; align-content: center; box-sizing: border-box; padding: 0 var(--space-4); color: var(--sub); font-size: var(--text-small); line-height: 1.3; }
+.mac-hour > i { position: absolute; top: 0; bottom: 0; width: calc(100% / 60); }
+.mac-hour > i:hover { background: var(--hover); }
+
+.mac-now .mac-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); width: 100%; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); font-size: var(--text-small); }
+.mac-row > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mac-row b { font-weight: var(--w-mid); }
+.mac-row span { color: var(--sub); }
+.mac-row > :nth-child(even) { text-align: end; font-variant-numeric: tabular-nums; }
+.mac-row:hover b:first-child { text-decoration: underline; text-underline-offset: 4px; }
+.mac-now .mac-sum { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-3) 0 0; color: var(--sub); font-size: var(--text-small); font-weight: var(--w-mid); font-variant-numeric: tabular-nums; }
+.mac-sum:hover { color: var(--ink); }
+.mac-sum [data-group=waiting], .mac-board [data-group=waiting] h2 { color: var(--call); }
+.mac-sum .kit-icon { margin-inline-start: auto; }
+
+/* 크게 연 판. 덮인 그림은 빼 두어 움직이지 않게 한다 */
+.today > .mac-board { position: absolute; inset: 0; z-index: 3; }
+.today:has(> .mac-board) > .today-pic { display: none; }
+.mac-board { container-type: inline-size; box-sizing: border-box; height: 100%; padding: var(--space-5) var(--space-6) var(--space-6); overflow: hidden auto; background: var(--face); color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); }
+.mac-board > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.mac-board h1 { margin: 0; font-size: var(--text-title); font-weight: var(--w-big); letter-spacing: -.03em; }
+.mac-board > header button, .mac-board .mac-do { flex: none; min-height: var(--ctl-h); padding: 0 var(--space-3); border-radius: var(--radius-ctl); font-weight: var(--w-mid); }
+.mac-board > header button:hover, .mac-board .mac-do:hover, .mac-board .mac-held:hover { background: var(--hover); }
+.mac-board button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.mac-board .mac-whole { display: flex; gap: var(--space-4); margin: 0; color: var(--sub); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.mac-board .mac-axis { display: flex; justify-content: space-between; margin: var(--space-1) 0 var(--space-5); color: var(--sub); font-size: var(--text-small); }
+.mac-axis b { color: var(--ink); font-weight: var(--w-mid); }
+.mac-axis i { display: inline-block; margin-inline-end: var(--space-2); width: 10px; height: 10px; border-radius: var(--radius-bar); }
+.mac-axis .claude { background: var(--live); }
+.mac-axis .other { margin-inline-start: var(--space-3); background: var(--rest); }
+.mac-board .mac-held { display: block; box-sizing: border-box; width: 100%; padding: var(--space-3) var(--space-4); border-radius: var(--radius-card); background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); }
+.mac-board .mac-held[aria-pressed=true] { background: var(--chosen); }
+.mac-held b { display: block; font-weight: var(--w-mid); }
+.mac-held + .mac-whole { margin: var(--space-2) var(--space-4) 0; }
+.mac-held span { color: var(--sub); font-size: var(--text-small); }
+.mac-board h2 { margin: var(--space-5) 0 0; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); font-size: var(--text-body); font-weight: var(--w-mid); }
+.mac-board h2 span { color: var(--sub); font-variant-numeric: tabular-nums; }
+.mac-board ul { margin: 0; padding: 0; list-style: none; }
+.mac-line { display: grid; grid-template-columns: minmax(0, 1fr) 176px 168px 112px 88px 72px; gap: var(--space-4); align-items: center; min-height: 56px; border-bottom: 1px solid var(--line); font-size: var(--text-small); }
+.mac-line[data-closing] { grid-template-columns: minmax(0, 1fr) auto 112px 88px 72px; }
+/* 모은 줄에는 한 시간의 띠가 없다. 그 칸까지 이름을 넓혀 끝의 수가 잘리지 않게 한다 */
+.mac-line[data-unnamed] .who { grid-column: span 2; }
+.mac-line:hover { background: var(--hover); }
+.mac-line b { font-weight: var(--w-mid); }
+.mac-line > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mac-line .who { padding: var(--space-2) 0; }
+.mac-line .who > * { display: block; overflow: hidden; text-overflow: ellipsis; }
+.mac-line .who b { font-size: var(--text-body); }
+.mac-line .who span, .mac-line .apps, .mac-line .num:last-child { color: var(--sub); }
+.mac-line .num { text-align: end; font-variant-numeric: tabular-nums; }
+/* 일함은 꽉 찬 칸, 나를 기다림은 반 높이, 쉼은 가는 줄. 색을 몰라도 높이로 갈린다 */
+.mac-strip { position: relative; height: 16px; }
+.mac-strip i { position: absolute; bottom: 0; min-width: 1px; border-radius: var(--radius-bar); }
+.mac-strip [data-state=working] { height: 16px; background: var(--live); }
+.mac-strip [data-state=waiting] { height: 8px; background: var(--call); }
+.mac-strip [data-state=idle] { height: 2px; background: var(--rest); }
+@container (max-width: 860px) {
+  .mac-line { grid-template-columns: minmax(0, 1fr) 128px 112px 88px 72px; }
+  .mac-line .apps { display: none; }
+}

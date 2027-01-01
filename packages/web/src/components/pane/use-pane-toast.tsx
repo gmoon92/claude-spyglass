@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useScreen } from '../../lib/screen-visible';
+import { useTheme } from '../../themes/theme-store';
 import { ScreenPortal } from '../ScreenPortal';
 
 const SHOW_MS = 2200;
@@ -17,6 +18,7 @@ interface Line { text: string; undo?: () => void }
 export function usePaneToast(): [ReactElement | null, (text: string, undo?: () => void) => void] {
   const { t } = useTranslation();
   const { visible } = useScreen();
+  const { attributes } = useTheme();
   const [line, setLine] = useState<Line | null>(null);
   useEffect(() => {
     if (!line) return undefined;
@@ -27,7 +29,7 @@ export function usePaneToast(): [ReactElement | null, (text: string, undo?: () =
   const undo = line?.undo;
   return [line && visible ? (
     <ScreenPortal>
-      <div className="pane-toast" role="status">
+      <div className="pane-toast" role="status" {...attributes}>
         {line.text}
         {undo ? <button type="button" onClick={() => { setLine(null); undo(); }}>{t('ui:pane.undo')}</button> : null}
       </div>

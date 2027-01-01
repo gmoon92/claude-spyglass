@@ -10,12 +10,14 @@ import { useScreen } from '../../lib/screen-visible';
 export interface PaneSearchProps {
   value: string;
   placeholder: string;
+  /** 칸이 좁을 때 보일 짧은 글. 읽어 주는 이름은 그대로 placeholder 다. */
+  short?: string;
   onChange: (value: string) => void;
   /** 늘어나면 이 칸으로 온다(⌘K). app-store 의 searchFocusSignal 을 넣는다. */
   focusSignal?: number;
 }
 
-export function PaneSearch({ value, placeholder, onChange, focusSignal }: PaneSearchProps): ReactElement {
+export function PaneSearch({ value, placeholder, short, onChange, focusSignal }: PaneSearchProps): ReactElement {
   const input = useRef<HTMLInputElement>(null);
   const { visible } = useScreen();
   // 한글을 치는 중의 글자로는 찾지 않는다. 그동안 칸에 보일 글은 여기 둔다.
@@ -35,7 +37,7 @@ export function PaneSearch({ value, placeholder, onChange, focusSignal }: PaneSe
       className="pane-field"
       data-pane-search
       value={typing ?? value}
-      placeholder={placeholder}
+      placeholder={short ?? placeholder}
       aria-label={placeholder}
       onChange={(e) => {
         if ((e.nativeEvent as InputEvent).isComposing) setTyping(e.target.value);

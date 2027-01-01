@@ -15,7 +15,7 @@ import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { DRAW_ALL, LINE_HEIGHT, ROW_HEIGHT, drawnRows, scrollToRow } from '../pane-window';
 import { PaneScreen, type PaneDetail, type PaneScreenProps } from '../PaneScreen';
 import { PaneBars, PaneChoices, PaneCode, PaneSay } from '../PaneMiddle';
-import { PaneRows } from '../PaneRows';
+import { PaneRows, type PaneRow } from '../PaneRows';
 import { usePaneToast } from '../use-pane-toast';
 
 const WEB = join(__dirname, '../../../..');
@@ -191,6 +191,19 @@ describe('틀', () => {
     expect(q('.pane-more')).toBeNull();
   });
 
+  it.each([[2, '자세한 글'], [31, '자세한 글긴 제목']])('제목이 줄 높이 31px 에서 %spx 넘치면 「자세히」는 「%s」이다', (over, said) => {
+    const styles = getComputedStyle;
+    vi.stubGlobal('getComputedStyle', (el: Element) => (el.tagName === 'H1' ? { lineHeight: '31.2px' } : styles(el)));
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(62);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(62 + over);
+    show({ detail: () => ({ head: '긴 제목', more: { lead: '자세한 글' } }) });
+    press(' ', {}, document);
+    const text = q('.pane-more')!.textContent;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    expect(text).toBe(said);
+  });
+
   it('Esc 는 「자세히」, 온 곳, 접힌 줄 차례로 닫는다', () => {
     const back = vi.fn(), onToggle = vi.fn();
     const fold = { label: '답이 와 있는 대화', open: true, onToggle, items: rows(1, 'f') };
@@ -350,6 +363,83 @@ describe('틀', () => {
     height.mockRestore();
   });
 
+  describe('펼친 줄과 읽던 자리', () => {
+    const VIEW = 700, OPEN = 300;
+    let tall: number;
+    beforeEach(() => {
+      tall = OPEN;
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(VIEW);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        return 'open' in this.dataset ? (this.querySelector('ul') ? tall : LINE_HEIGHT) : 0;
+      });
+      // 브라우저처럼 목록의 끝에서 멈춘다.
+      let scrolled = 0;
+      vi.spyOn(HTMLElement.prototype, 'scrollTop', 'get').mockImplementation(() => scrolled);
+      vi.spyOn(HTMLElement.prototype, 'scrollTop', 'set').mockImplementation((to) => {
+        scrolled = Math.max(0, Math.min(to, parseFloat(q('.pane-lines')?.style.height ?? '0') - VIEW));
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+    /** 새것부터 n 개. open 은 부탁의 번호다. */
+    const asks = (n: number, open: number | null, lines?: string[]): PaneRow[] =>
+      Array.from({ length: n }, (_, i) => n - i).map((k) => ({ id: `a${k}`, name: `부탁 ${k}`, run: () => {}, open: k === open, lines: k === open ? lines : undefined }));
+    const draw = (rows: PaneRow[]): HTMLElement => { show({ detail: () => ({ head: 'h', middle: <PaneRows rows={rows} /> }) }); return q('.pane-detail')!; };
+
+    it('맨 처음 부탁을 열면 늦게 온 단계까지 보인다. 그 뒤로는 자리를 옮기지 않는다', () => {
+      const detail = draw(asks(200, 1));
+      draw(asks(200, 1, ['읽음']));
+      const top = 199 * LINE_HEIGHT;
+      expect(detail.scrollTop + VIEW).toBeGreaterThanOrEqual(top + OPEN);
+      expect(detail.scrollTop).toBeLessThan(top);
+      detail.scrollTop -= 100;
+      const at = detail.scrollTop;
+      draw(asks(200, 1, ['읽음', '고침']));
+      expect(detail.scrollTop).toBe(at);
+    });
+
+    it('단계를 기다리는 동안 다른 곳으로 옮겨 갔으면 데려오지 않는다', () => {
+      const detail = draw(asks(200, 1));
+      detail.scrollTop = 1000;
+      draw(asks(200, 1, ['읽음']));
+      expect(detail.scrollTop).toBe(1000);
+    });
+
+    it('새 부탁이 위에 붙으면 읽던 줄이 그 자리에 있다. 맨 위를 보고 있으면 새 부탁이 보인다', () => {
+      const detail = draw(asks(200, null));
+      draw(asks(201, null));
+      expect(detail.scrollTop).toBe(0);
+      detail.scrollTop = 3000;
+      draw(asks(203, null));
+      expect(detail.scrollTop).toBe(3000 + 2 * LINE_HEIGHT);
+    });
+
+    it('지나온 펼친 부탁이 길어지면 그만큼 옮기고, 아래에 있으면 그대로다. 차례가 바뀐 목록은 따라가지 않는다', () => {
+      const detail = draw(asks(200, 199, ['읽음']));
+      detail.scrollTop = 3000;
+      tall = OPEN + 50;
+      draw(asks(200, 199, ['읽음', '고침']));
+      expect(detail.scrollTop).toBe(3050);
+      draw(asks(200, 199, ['읽음', '고침']).reverse());
+      expect(detail.scrollTop).toBe(3050);
+      const below = draw(asks(200, 100, ['읽음']));
+      const at = below.scrollTop;
+      tall = OPEN;
+      draw(asks(200, 100, ['읽음', '고침']));
+      expect(below.scrollTop).toBe(at);
+    });
+
+    it('접어 둔 앞의 단계는 누르면 그 자리에서 펼쳐지고, 다시 누르면 접힌다', () => {
+      draw([{ id: 'a', name: '부탁', run: () => {}, open: true, lines: ['고침'], earlier: { label: '앞의 단계 2개', lines: ['읽음', '찾음'] } }]);
+      const words = (): string[] => [...container.querySelectorAll('.pane-lines li')].map((e) => e.textContent ?? '');
+      const fold = (): void => act(() => q('.pane-lines li button')!.click());
+      expect(words()).toEqual(['앞의 단계 2개', '고침']);
+      fold();
+      expect(words()).toEqual(['앞의 단계 2개', '읽음', '찾음', '고침']);
+      fold();
+      expect(words()).toEqual(['앞의 단계 2개', '고침']);
+    });
+  });
+
   describe('온 곳으로 돌아가기', () => {
     it('그 화면에서 다른 줄을 골라도 온 줄로 돌아간다. 메뉴로 열면 단추가 없다', () => {
       let here = '', go!: (path: string) => void, leave!: (path: string) => void, stay!: (path: string) => void, back: ReturnType<typeof useBack>;
@@ -362,15 +452,15 @@ describe('틀', () => {
       act(() => root.render(<MemoryRouter initialEntries={['/?row=n2']}><Spy /></MemoryRouter>));
       expect(back).toBeUndefined();
       act(() => leave('/sessions/a'));
-      expect(back!.label).toBe('ui:window.now');
+      expect(back!.label).toBe('ui:window.today');
       act(() => leave('/docs/3'));
       act(() => stay('/docs/4'));
       expect(here).toBe('/docs/4');
       act(() => back!.run());
-      expect([here, back!.label]).toEqual(['/sessions/a', 'ui:window.now']);
+      expect([here, back!.label]).toEqual(['/sessions/a', 'ui:window.today']);
       act(() => back!.run());
       expect([here, back]).toEqual(['/?row=n2', undefined]);
-      act(() => go('/usage'));
+      act(() => go('/docs'));
       expect(back).toBeUndefined();
     });
   });
@@ -400,6 +490,12 @@ describe('생김새', () => {
   });
   it('쓰는 이름이 모두 design-tokens.css 에 있다', () => {
     for (const [name] of CSS.matchAll(/--win-[\w-]+/g)) expect(tokens).toContain(`${name}:`);
+  });
+  it('판의 색 이름은 모두 테마의 값을 따른다. 테마를 읽기 전에는 잇지 않는다', () => {
+    const [, when, body] = /(:is\(\.pane, \.pane-toast\)[^{]+)\{([^}]+)\}/.exec(CSS)!;
+    expect(when).toContain(":not([data-theme=''])");
+    const named = [...tokens.matchAll(/(--win-[\w-]+): #/g)].map((m) => m[1]);
+    for (const name of new Set(named)) expect(body).toMatch(new RegExp(`${name}: var\\(--(?!win-)`));
   });
   it('새 창에는 새 그림만 쓰고, 이모지와 글자 그림이 없다', () => {
     for (const dir of ['src/components/pane', 'src/app/window', 'src/features/now']) {
