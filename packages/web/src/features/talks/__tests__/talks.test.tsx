@@ -6,8 +6,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { FileHistoryResponse, FindResponse, FindRow, FoundOne, NowLeft, NowWaiting, Talk } from '@spyglass/types';
+import { AppRoutes } from '../../../app/App';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 import { useViewStore } from '../../../stores/view-store';
@@ -101,17 +102,24 @@ describe('화면', () => {
     await act(async () => [...container.querySelectorAll<HTMLElement>('button')].find((e) => e.textContent?.includes(label))!.click());
     await settle();
   };
-  const type = async (value: string): Promise<void> => {
+  const put = (value: string, event: Event): Promise<void> => act(async () => {
     const input = q<HTMLInputElement>('input')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(event);
+  });
+  const type = async (value: string): Promise<void> => {
+    await put(value, new Event('input', { bubbles: true }));
     await settle(320);
   };
-  function Spy(): null { const l = useLocation(); here = l.pathname + l.search; return null; }
-  const open = async (path = '/sessions'): Promise<void> => {
-    await act(async () => root.render(<MemoryRouter initialEntries={[path]}><Spy /><TalksScreen /></MemoryRouter>));
+  /** 한글을 치다가 다른 곳을 누른다. 브라우저는 누름보다 먼저 조합을 끝낸다. */
+  const composeAndLeave = async (value: string): Promise<void> => {
+    await put(value, new InputEvent('input', { bubbles: true, isComposing: true }));
+    await act(async () => { q('input')!.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })); });
+  };
+  let go: (path: string) => void;
+  function Spy(): null { go = useNavigate(); const l = useLocation(); here = l.pathname + l.search; return null; }
+  const open = async (path = '/sessions', screen = <TalksScreen />): Promise<void> => {
+    await act(async () => root.render(<MemoryRouter initialEntries={[path]}><Spy />{screen}</MemoryRouter>));
     await settle();
   };
 
@@ -260,6 +268,48 @@ describe('화면', () => {
     await type('합계');
     await type('');
     expect([here, on()]).toEqual(['/sessions/b', '이름 b']);
+  });
+
+  it('치고 바로 다른 대화를 누르면 그 대화가 열린 채다', async () => {
+    hits = { rows: [found('mine')] };
+    await open('/sessions/a');
+    await put('합', new Event('input', { bubbles: true }));
+    await click('이름 b');
+    await settle(320);
+    expect([here, on(), q<HTMLInputElement>('input')!.value]).toEqual(['/sessions/b', '이름 b', '']);
+  });
+  it('한글을 치다가 찾은 줄을 누르면 그 줄에 남는다', async () => {
+    hits = { rows: [found('mine', { text: '첫째 줄' }), found('mine', { id: 'mine:2', text: '둘째 줄' })] };
+    await open('/find?q=합');
+    await composeAndLeave('합계');
+    await click('둘째 줄');
+    await settle(320);
+    expect([on(), q<HTMLInputElement>('input')!.value]).toEqual(['둘째 줄', '합']);
+  });
+  it('한글을 치다가 지난 기록을 열면 그 기록에 남는다', async () => {
+    hits = { rows: [found('mine')] };
+    await open('/find?q=합');
+    await click('ui:pane.more');
+    await composeAndLeave('합계');
+    await click('ui:now.read');
+    await settle(320);
+    expect(here).toBe('/sessions/s3/all/t3');
+  });
+  it('한글을 치다가 메뉴를 누르면 그 화면에 남고, 돌아와도 치던 말로 찾지 않는다', async () => {
+    await open('/sessions/a', <AppRoutes />);
+    await composeAndLeave('합계');
+    await act(async () => go('/usage'));
+    await settle(320);
+    expect(here).toBe('/usage');
+    await act(async () => go('/sessions/a'));
+    await settle(320);
+    expect([here, q<HTMLInputElement>('input')!.value]).toEqual(['/sessions/a', '']);
+  });
+  it('낱말 사이를 띄우고 쉬어도 띄어 쓴 것이 남는다', async () => {
+    hits = { rows: [found('mine')] };
+    await open('/sessions/a');
+    await type('합계 ');
+    expect([here, q<HTMLInputElement>('input')!.value]).toEqual([`/find?${new URLSearchParams({ q: '합계' }).toString()}`, '합계 ']);
   });
 
   it('찾기 — 고른 답을 그대로 첫 문장으로 쓴다', async () => {

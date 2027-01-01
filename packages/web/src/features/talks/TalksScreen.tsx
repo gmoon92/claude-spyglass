@@ -12,9 +12,11 @@ import { PaneScreen, type PaneDetail } from '../../components/pane/PaneScreen';
 import { usePaneToast } from '../../components/pane/use-pane-toast';
 import { SESSIONS_PATH, sessionPath } from '../../app/browse-route';
 import { useBack, useLeave, useStay } from '../../app/window/use-return';
+import { useBeforePaint } from '../../hooks/use-before-paint';
 import { copyToClipboard } from '../../lib/clipboard';
 import { useDocsHealth, type DocsHealth } from '../../lib/docs-health-api';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
+import { useScreen, useScreenEffect } from '../../lib/screen-visible';
 import { useAppStore } from '../../stores/app-store';
 import { viewKey } from '../../stores/view-store';
 import { docsPath } from '../docs/docs-rows';
@@ -42,7 +44,8 @@ function talkIdOf(pathname: string): string | null {
 export function TalksScreen(): ReactElement {
   const { t: translate, i18n } = useTranslation();
   const t = translate as T;
-  const { pathname, search } = useLocation();
+  const { pathname, search, key } = useLocation();
+  const { visit } = useScreen();
   const privacy = usePrivacyAlias();
   const keep = useStay();
   const leave = useLeave();
@@ -64,11 +67,20 @@ export function TalksScreen(): ReactElement {
   const [typed, setTyped] = useState<string | null>(null);
   const before = useRef(SESSIONS_PATH);
   if (pathname !== FIND_PATH) before.current = pathname;
-  useEffect(() => {
+  // 줄이나 메뉴를 눌러 옮겼으면 치던 말을 버린다. 남겨 두면 누른 것을 찾기가 덮는다.
+  const finds = useRef(false);
+  useBeforePaint(() => {
+    if (!finds.current) setTyped(null);
+    finds.current = false;
+  }, [key, visit]);
+  useScreenEffect(() => {
     if (typed === null) return undefined;
     const timer = setTimeout(() => {
       const next = typed.trim();
-      if (next !== q) keep(next === '' ? before.current : findPath(next));
+      if (next !== q) {
+        finds.current = true;
+        keep(next === '' ? before.current : findPath(next));
+      }
       setTyped(next === typed ? null : typed);
     }, TYPING_MS);
     return () => clearTimeout(timer);
