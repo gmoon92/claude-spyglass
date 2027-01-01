@@ -46,9 +46,10 @@ export function PaneRows({ rows }: { rows: readonly PaneRow[] }): ReactElement {
   });
   useBeforePaint(() => {
     if (followed.current === openId) return;
-    followed.current = openId;
+    if (openId === null) { followed.current = null; return; }
     const el = scroller.current;
-    if (openId === null || !el || !box.current || el.clientHeight === 0) return;
+    if (!el || !box.current || el.clientHeight === 0) return;
+    followed.current = openId;
     const top = box.current.offsetTop + at * LINE_HEIGHT;
     // 펼친 줄이 이미 보이면 그대로, 아니면 위쪽에 놓는다. 글은 아래로 펼쳐진다.
     if (scrollToRow(top, el.scrollTop, el.clientHeight, LINE_HEIGHT) !== el.scrollTop) el.scrollTop = Math.max(0, top - ABOVE);

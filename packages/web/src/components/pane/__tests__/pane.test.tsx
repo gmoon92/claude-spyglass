@@ -93,6 +93,47 @@ describe('틀', () => {
     expect(q('.pane-detail h1')!.textContent).toBe('문장 r2');
   });
 
+  describe('고른 줄 데려오기', () => {
+    const draw = (items: ReturnType<typeof rows>, selected: string): void =>
+      act(() => root.render(<PaneScreen items={items} selected={selected} onSelect={() => {}} detail={{ head: 'h' }} />));
+    const top = (): number => q('.pane-list')!.scrollTop;
+    const seen = (id: string): boolean => {
+      const at = Number(id.slice(1)) * ROW_HEIGHT - top();
+      return at >= 0 && at + ROW_HEIGHT <= 700 && q(`[data-list-row="${id}"]`) !== null;
+    };
+    let height: { mockRestore: () => void; mockReturnValue: (n: number) => unknown };
+    beforeEach(() => { height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700); });
+    afterEach(() => height.mockRestore());
+
+    it('처음 그릴 때부터 보인다. 그 둘레의 줄도 함께 그린다', () => {
+      draw(rows(5000), 'r3000');
+      expect(seen('r3000')).toBe(true);
+      expect(seen('r2995')).toBe(true);
+    });
+    it('목록이 늦게 오거나 그 줄이 늦게 와도 보인다', () => {
+      draw([], 'r3000');
+      draw(rows(100), 'r3000');
+      expect(top()).toBe(0);
+      draw(rows(5000), 'r3000');
+      expect(seen('r3000')).toBe(true);
+    });
+    it('접힌 줄에 다녀와도 다시 데려온다', () => {
+      const fold = { label: '답이 와 있는 대화', open: true, onToggle: () => {}, items: rows(1, 'f') };
+      const go = (selected: string): void => act(() => root.render(<PaneScreen items={rows(200)} fold={fold} selected={selected} onSelect={() => {}} detail={{ head: 'h' }} />));
+      go('r0');
+      go('f0');
+      q('.pane-list')!.scrollTop = 9000;
+      go('r0');
+      expect(seen('r0')).toBe(true);
+    });
+    it('한 번 데려온 뒤에는 새 줄이 들어와도 사람이 보던 자리를 옮기지 않는다', () => {
+      draw(rows(5000), 'r3000');
+      q('.pane-list')!.scrollTop = 130;
+      draw([...rows(3, 'new'), ...rows(5000)], 'r3000');
+      expect(top()).toBe(130);
+    });
+  });
+
   it('Tab 으로 들어가는 줄은 하나다', () => {
     show();
     expect(document.querySelectorAll('.pane-row[tabindex="0"]')).toHaveLength(1);

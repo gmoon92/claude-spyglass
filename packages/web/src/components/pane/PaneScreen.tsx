@@ -58,7 +58,6 @@ export interface PaneScreenProps {
 
 export function PaneScreen({ items, selected, onSelect, detail, onRemove, search, groups, rest, fold, empty, back }: PaneScreenProps): ReactElement {
   const { t } = useTranslation();
-  const scroller = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null);
   const [openedFor, setOpenedFor] = useState<string | null>(null);
 
@@ -118,7 +117,7 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
   }
   return (
     <div className="pane">
-      <div ref={scroller} className="pane-list">
+      <div className="pane-list">
         {search ? <PaneSearch {...search} /> : null}
         {groups ? (
           <div className="pane-pick">
@@ -128,10 +127,10 @@ export function PaneScreen({ items, selected, onSelect, detail, onRemove, search
             <PaneIcon name="fold" />
           </div>
         ) : null}
-        <PaneList items={items} selected={selected} scroller={scroller} onSelect={select} />
+        <PaneList items={items} selected={selected} onSelect={select} />
         {rest ? <button type="button" className="pane-fold pane-rest" onClick={rest.run}>{rest.label}</button> : null}
         {foldButton}
-        {folded.length > 0 ? <PaneList items={folded} selected={selected} scroller={scroller} onSelect={select} /> : null}
+        {folded.length > 0 ? <PaneList items={folded} selected={selected} onSelect={select} /> : null}
       </div>
       {/* 다른 줄을 고르면 스크롤이 맨 위에서 시작한다. */}
       <main key={selected ?? ''} ref={main} className="pane-detail">

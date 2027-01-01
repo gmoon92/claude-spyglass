@@ -3,7 +3,7 @@
  *
  * 보이는 줄만 그린다(pane-window). 호출 흐름: PaneScreen → <PaneList/>.
  */
-import { useRef, type ReactElement, type RefObject } from 'react';
+import { useRef, type ReactElement } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
 import { DRAW_ALL, ROW_HEIGHT, drawnRows, scrollToRow } from './pane-window';
 import { useView } from './use-view';
@@ -16,26 +16,26 @@ export interface PaneItem {
   why: string;
 }
 
-export function PaneList({ items, selected, scroller, onSelect }: {
+export function PaneList({ items, selected, onSelect }: {
   items: readonly PaneItem[];
   selected: string | null;
-  /** 스크롤되는 목록 칸. */
-  scroller: RefObject<HTMLElement>;
   onSelect: (id: string) => void;
 }): ReactElement {
   const box = useRef<HTMLDivElement>(null);
   const at = items.findIndex((x) => x.id === selected);
-  const view = useView(box, scroller, items.length > DRAW_ALL, ROW_HEIGHT);
+  // 부모의 ref 는 처음 그릴 때 이 effect 보다 늦게 채워진다. 스크롤되는 칸을 여기서 찾는다.
+  const scroller = useRef<HTMLElement | null>(null);
+  useBeforePaint(() => { scroller.current = box.current?.closest<HTMLElement>('.pane-list') ?? null; }, []);
 
-  // 고른 줄이 바뀌었을 때만 따라간다. 새 줄이 들어와 자리가 밀린 것으로는 움직이지 않는다.
+  // 고른 줄이 바뀌었을 때와 그 줄이 처음 나타났을 때만 따라간다. 새 줄이 들어와 자리가 밀린 것으로는 움직이지 않는다.
   // 숨겼다 다시 보인 화면에서도 effect 가 한 번 더 돈다. 그때 움직이면 보던 자리를 잃는다.
   const followed = useRef<string | null>(null);
   useBeforePaint(() => {
     const el = scroller.current;
-    if (followed.current === selected) return;
-    followed.current = selected;
-    if (!el || !box.current || at < 0) return;
+    if (followed.current === selected || !el || !box.current) return;
+    if (at < 0) { followed.current = null; return; }
     if (el.clientHeight > 0) {
+      followed.current = selected;
       const next = scrollToRow(box.current.offsetTop + at * ROW_HEIGHT, el.scrollTop, el.clientHeight);
       if (next !== el.scrollTop) el.scrollTop = next;
     }
@@ -43,7 +43,9 @@ export function PaneList({ items, selected, scroller, onSelect }: {
     if (focused instanceof HTMLElement && focused.matches('[data-list-row]') && el.contains(focused)) {
       box.current.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true });
     }
-  }, [selected]);
+  }, [selected, at < 0]);
+  // 데려온 자리를 잰다. 먼저 재면 그 둘레가 한 번 비어 보인다.
+  const view = useView(box, scroller, items.length > DRAW_ALL, ROW_HEIGHT);
 
   return (
     <div ref={box} className="pane-rows" style={{ height: items.length * ROW_HEIGHT }}>
