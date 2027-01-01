@@ -94,6 +94,11 @@ describe('repeatHint', () => {
   it('「실패 0」 요약이나 파일 이름에 든 낱말은 오류가 아니다 — 설명으로 넘어간다', () => {
     expect(hint('Exit code 1\nFAIL 0, WARN 0\n0 errors\nsrc/error-page.ts\nmissing.md', '검사 돌리기')).toEqual({ from: 'description', text: '검사 돌리기' });
   });
+  it('빈칸 없이 아주 긴 줄도 바로 끝난다', () => {
+    const t0 = performance.now();
+    hint(`Exit code 1\n${'x'.repeat(30_000)}\nerror${'y'.repeat(30_000)}`);
+    expect(performance.now() - t0).toBeLessThan(100);
+  });
   it('색 코드는 빼고 200자까지', () => {
     expect(hint('Exit code 1\n\u001b[31merror\u001b[0m: bad')?.text).toBe('error: bad');
     expect(hint(`Exit code 1\nerror: ${'x'.repeat(500)}`)?.text).toHaveLength(200);
