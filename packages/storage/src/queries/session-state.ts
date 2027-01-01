@@ -1,0 +1,87 @@
+/**
+ * 세션의 지금 상태 — 마지막 기록 하나로 정한다.
+ *
+ * 끝남(ended) → 소식 끊김(silent, 마지막 기록이 30분을 넘음) → 나를 기다림(waiting) · 쉬는 중(resting) · 도는 중(running) 순으로 맞는 것.
+ * 쉬는 중은 「내 답을 기다림」이 아니다. 다음 일을 기다리는 워커도 들어 있다.
+ *
+ * 한계
+ *  - 허락한 뒤 도구가 끝날 때까지는 새 기록이 없어 기다리는 중으로 남는다.
+ *  - 허락을 묻는 동안 뒤에서 도는 하위 에이전트가 기록을 남기면 도는 중으로 보인다.
+ */
+import type { Database } from 'bun:sqlite';
+import { canonicalProjectNameExpr } from './project-alias';
+import { LIVE_STALE_THRESHOLD_MS } from './session';
+
+export type LastRecord = 'waiting' | 'resting' | 'running';
+export type SessionState = 'ended' | 'silent' | LastRecord;
+
+export interface SessionStateRow {
+  id: string;
+  project: string;
+  hubRole: string | null;
+  state: SessionState;
+  /** 마지막 기록의 종류 — 소식이 끊긴 세션이 무엇을 하다 멈췄는지. */
+  last: LastRecord;
+  /** 이 상태가 시작된 때. 뒤따르는 알림이 아니라 물은 때·답을 마친 때다. */
+  startedAt: number;
+}
+
+/**
+ * 일이 아닌 이벤트. SubagentStop 은 답을 마친(Stop) 바로 뒤에 자주 와서, 세면 쉬는 세션이 1분 동안 도는 것으로 보인다.
+ */
+const NOT_WORK = ['MessageDisplay', 'ConfigChange', 'CwdChanged', 'InstructionsLoaded', 'TaskCreated', 'TaskCompleted', 'SubagentStop'];
+
+/** 상태가 시작된 때를 찾느라 거슬러 볼 이벤트 수 — 물음과 알림, 답과 알림이 짝을 이룬다. */
+const LOOK_BACK = 6;
+
+interface EventRow { event_type: string; notification_type: string | null; timestamp: number }
+
+function kindOf(e: EventRow): LastRecord {
+  if (e.event_type === 'PermissionRequest' || e.notification_type === 'permission_prompt') return 'waiting';
+  if (['Stop', 'StopFailure', 'TeammateIdle'].includes(e.event_type) || e.notification_type === 'idle_prompt') return 'resting';
+  return 'running';
+}
+
+/** activeSince 뒤에 기록이 있는 세션의 상태. now 뒤의 기록은 보지 않는다. */
+export function listSessionStates(db: Database, { now, activeSince }: { now: number; activeSince: number }): SessionStateRow[] {
+  // 세션마다 마지막 시각만 색인에서 먼저 보고, 남은 세션만 행을 읽는다.
+  const sessions = db.query(`
+    SELECT * FROM (
+      SELECT s.id, ${canonicalProjectNameExpr(db, 's.project_name')} AS project, s.hub_role AS hubRole, s.ended_at AS endedAt,
+             MAX(COALESCE((SELECT MAX(timestamp) FROM claude_events WHERE session_id = s.id AND timestamp <= ?1), 0),
+                 COALESCE((SELECT MAX(timestamp) FROM requests WHERE session_id = s.id AND timestamp <= ?1), 0)) AS seenAt
+        FROM sessions s
+    ) WHERE seenAt > 0 AND seenAt >= ?2
+  `).all(now, activeSince) as Array<{ id: string; project: string; hubRole: string | null; endedAt: number | null }>;
+  const events = db.query(`
+    SELECT event_type, notification_type, timestamp FROM claude_events
+     WHERE session_id = ? AND timestamp <= ? AND event_type NOT IN (${NOT_WORK.map((t) => `'${t}'`).join(', ')})
+     ORDER BY timestamp DESC, id DESC LIMIT ${LOOK_BACK}
+  `);
+  // 답(response)은 뺀다 — 답을 마친 것은 Stop 이 말한다.
+  const lastRequest = db.query(`
+    SELECT timestamp FROM requests WHERE session_id = ? AND timestamp <= ? AND type IN ('prompt', 'tool_call')
+     ORDER BY timestamp DESC LIMIT 1
+  `);
+
+  return sessions.flatMap(({ id, project, hubRole, endedAt }) => {
+    const recent = events.all(id, now) as EventRow[];
+    const requestAt = (lastRequest.get(id, now) as { timestamp: number } | null)?.timestamp ?? 0;
+    const lastAt = Math.max(recent[0]?.timestamp ?? 0, requestAt);
+    if (lastAt < activeSince || lastAt === 0) return [];
+
+    let last: LastRecord = 'running';
+    let startedAt = lastAt;
+    if (recent[0] && recent[0].timestamp >= requestAt) {
+      last = kindOf(recent[0]);
+      if (last !== 'running') {
+        for (const e of recent) {
+          if (kindOf(e) !== last || e.timestamp < requestAt) break;
+          startedAt = e.timestamp;
+        }
+      }
+    }
+    const state = endedAt !== null && endedAt <= now ? 'ended' : now - lastAt > LIVE_STALE_THRESHOLD_MS ? 'silent' : last;
+    return [{ id, project, hubRole, state, last, startedAt }];
+  });
+}
