@@ -72,7 +72,7 @@ function readAsks(db: Database): Array<Ask & { clean: string }> {
 }
 
 /** 스크립트가 `claude -p` 로 넣은 말인가. 훅에는 표시가 없고 API 요청에만 있어, 프록시를 거치지 않은 세션은 사람의 것으로 본다. */
-function isScripted(db: Database, sessionId: string): boolean {
+export function isScripted(db: Database, sessionId: string): boolean {
   const r = db.query('SELECT client_user_agent AS ua FROM proxy_requests WHERE session_id = ? ORDER BY timestamp DESC LIMIT 1')
     .get(sessionId) as { ua: string | null } | null;
   return r?.ua?.includes('sdk-cli') ?? false;

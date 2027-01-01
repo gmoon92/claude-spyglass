@@ -29,6 +29,7 @@ import { sessionsActivityRouter } from './sessions-activity';
 import { sessionsContextRouter } from './sessions-context';
 import { statsRouter } from './stats';
 import { systemPromptsRouter } from './system-prompts';
+import { talksRouter } from './talks';
 import { usageLimitsRouter } from './usage-limits';
 import { usageTodayRouter } from './usage-today';
 
@@ -47,6 +48,7 @@ const READ_ROUTERS = [
   nowRouter,
   findRouter,
   repeatsRouter,
+  talksRouter,
   eventsRouter,
   frictionRouter,
   instructionsRouter,

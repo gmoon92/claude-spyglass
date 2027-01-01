@@ -156,6 +156,7 @@ export { backfillFindTexts } from './queries/find-texts'; // 찾을 글만 모�
 export { findTexts, parseBefore } from './queries/find';
 export { getFileHistory } from './queries/find-history';
 export { getRepeats } from './queries/repeats';
+export { getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';
 export { drainRecountQueue } from './queries/usage/recount-queue';
 export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';

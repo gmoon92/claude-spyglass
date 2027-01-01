@@ -12,6 +12,7 @@ import type { Database } from 'bun:sqlite';
 import type { NowFinished, NowRunning, NowWaiting } from '@spyglass/types';
 import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
+import { firstSentence } from './answer-text';
 import { getEventsByTypesInRange } from './event';
 import { getFrictionSummary, type FrictionRepeatRow } from './friction';
 import type { FrictionCause } from './friction-cause';
@@ -92,7 +93,7 @@ function questionsOf(input: ToolInput): WaitingRow['questions'] {
 }
 
 /** 연속 실패 뒤로 끝난 일도 새 입력도 없는 대화. 대부분은 몇 초 만에 다른 길을 찾으므로 그것까지 올리면 할 일이 아닌 줄이 된다. */
-function stuckRows(db: Database, now: number, sessions: SessionStateRow[]): WaitingRow[] {
+export function stuckRows(db: Database, now: number, sessions: SessionStateRow[]): WaitingRow[] {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const from = now - LIVE_STALE_THRESHOLD_MS;
   // 묶음은 창 앞에서 시작했을 수 있어 한 창만큼 더 읽는다.
@@ -204,12 +205,6 @@ export function readable(value: string | null, algo: string | null): string | nu
   }
 }
 
-/** 꾸밈 기호를 걷은 첫 문장. */
-function firstSentence(text: string): string | null {
-  const line = text.split('\n').map((l) => l.replace(/^[\s#>*+-]+/, '').replace(/\*\*|`/g, '').trim()).find((l) => l !== '');
-  return line?.match(/^.*?[.!?。](?=\s|$)/)?.[0].slice(0, TEXT_MAX) ?? line?.slice(0, TEXT_MAX) ?? null;
-}
-
 /** 그때 돌던 턴. */
 function turnAt(db: Database, sessionId: string, at: number): string | null {
   const row = db.query(`
@@ -219,7 +214,7 @@ function turnAt(db: Database, sessionId: string, at: number): string | null {
 }
 
 /** 대화 창을 연 폴더의 이름. 작업하며 옮겨 다닌 폴더는 창의 폴더가 아니라서, 연 기록이 없을 때만 마지막 작업 폴더를 쓴다. */
-function folderOf(db: Database, sessionId: string, at: number): string | null {
+export function folderOf(db: Database, sessionId: string, at: number): string | null {
   const starts = getEventsByTypesInRange(db, { eventTypes: ['SessionStart'], sessionId, toTs: at, rareInSession: true, limit: 50 });
   // 압축 뒤의 시작은 그때 일하던 폴더를 적는다.
   const opened = starts.find((e) => e.cwd && e.source !== 'compact')?.cwd;

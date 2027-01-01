@@ -42,17 +42,19 @@ function kindOf(e: EventRow): LastRecord {
   return 'running';
 }
 
-/** activeSince 뒤에 기록이 있는 세션의 상태. now 뒤의 기록은 보지 않는다. */
-export function listSessionStates(db: Database, { now, activeSince }: { now: number; activeSince: number }): SessionStateRow[] {
+/** activeSince 뒤에 기록이 있는 세션의 상태. now 뒤의 기록은 보지 않는다. sessionIds 를 주면 그 세션만 읽는다. */
+export function listSessionStates(
+  db: Database, { now, activeSince, sessionIds }: { now: number; activeSince: number; sessionIds?: readonly string[] },
+): SessionStateRow[] {
   // 세션마다 마지막 시각만 색인에서 먼저 보고, 남은 세션만 행을 읽는다.
   const sessions = db.query(`
     SELECT * FROM (
       SELECT s.id, ${canonicalProjectNameExpr(db, 's.project_name')} AS project, s.hub_role AS hubRole, s.ended_at AS endedAt,
              MAX(COALESCE((SELECT MAX(timestamp) FROM claude_events WHERE session_id = s.id AND timestamp <= ?1), 0),
                  COALESCE((SELECT MAX(timestamp) FROM requests WHERE session_id = s.id AND timestamp <= ?1), 0)) AS seenAt
-        FROM sessions s
+        FROM sessions s ${sessionIds ? 'WHERE s.id IN (SELECT value FROM json_each(?3))' : ''}
     ) WHERE seenAt > 0 AND seenAt >= ?2
-  `).all(now, activeSince) as Array<{ id: string; project: string; hubRole: string | null; endedAt: number | null }>;
+  `).all(now, activeSince, ...(sessionIds ? [JSON.stringify(sessionIds)] : [])) as Array<{ id: string; project: string; hubRole: string | null; endedAt: number | null }>;
   const events = db.query(`
     SELECT event_type, notification_type, timestamp FROM claude_events
      WHERE session_id = ? AND timestamp <= ? AND event_type NOT IN (${NOT_WORK.map((t) => `'${t}'`).join(', ')})
