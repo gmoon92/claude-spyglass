@@ -13,6 +13,7 @@
 --
 -- 갱신: 본문을 풀어야 해서 SQL 만으로는 담지 못한다. 트리거는 바뀐 행의 id 만 recount_queue(094, kind = 'find')에 적고, 담는 일은
 --   쓰기 Worker 가 한다. 지우기는 풀 것이 없으므로 트리거가 원본과 같은 트랜잭션에서 한다.
+--   이미 적힌 표시는 WHERE NOT EXISTS 로 거른다. OR IGNORE 는 바깥 문장이 UPSERT(request_payloads 저장)면 듣지 않아, 본문의 저장까지 되돌린다.
 --   requests 를 새로 만드는 마이그레이션은 트리거도 다시 만들어야 한다.
 --
 -- 채우기: 지난 행은 쓰기 Worker 가 최신부터 채운다. metadata 의 find_texts_covered_from 이 어디까지 채웠는지다(0 = 모두).
@@ -44,7 +45,8 @@ WHEN NEW.type = 'response' OR (NEW.type = 'prompt' AND NEW.prompt_origin = 'huma
   OR (NEW.type = 'tool_call' AND COALESCE(NEW.event_type, 'tool') = 'tool'
       AND NEW.tool_name IN ('AskUserQuestion', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit'))
 BEGIN
-  INSERT OR IGNORE INTO recount_queue (kind, session_id, item) VALUES ('find', '', NEW.id);
+  INSERT INTO recount_queue (kind, session_id, item) SELECT 'find', '', NEW.id
+   WHERE NOT EXISTS (SELECT 1 FROM recount_queue WHERE kind = 'find' AND session_id = '' AND item = NEW.id);
 END;
 
 -- 도구 호출은 끝날 때, 프롬프트는 누가 쳤는지 나중에 정해질 때 여기로 들어온다.
@@ -54,7 +56,8 @@ AFTER UPDATE OF timestamp, session_id, turn_id, type, event_type, tool_name, too
 WHEN NEW.type IN ('response', 'prompt')
   OR NEW.tool_name IN ('AskUserQuestion', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit')
 BEGIN
-  INSERT OR IGNORE INTO recount_queue (kind, session_id, item) VALUES ('find', '', NEW.id);
+  INSERT INTO recount_queue (kind, session_id, item) SELECT 'find', '', NEW.id
+   WHERE NOT EXISTS (SELECT 1 FROM recount_queue WHERE kind = 'find' AND session_id = '' AND item = NEW.id);
 END;
 
 -- 끝난 행의 본문만 나중에 채워지기도 한다(고른 답이 늦게 온다).
@@ -63,7 +66,8 @@ CREATE TRIGGER trg_find_after_payload_update
 AFTER UPDATE OF payload ON request_payloads
 WHEN EXISTS (SELECT 1 FROM requests r WHERE r.id = NEW.request_id AND (r.type = 'prompt' OR r.tool_name = 'AskUserQuestion'))
 BEGIN
-  INSERT OR IGNORE INTO recount_queue (kind, session_id, item) VALUES ('find', '', NEW.request_id);
+  INSERT INTO recount_queue (kind, session_id, item) SELECT 'find', '', NEW.request_id
+   WHERE NOT EXISTS (SELECT 1 FROM recount_queue WHERE kind = 'find' AND session_id = '' AND item = NEW.request_id);
 END;
 
 -- 보관 파일로 옮기는 행(archive_index 에 먼저 적고 지운다)은 지운 것이 아니라 그대로 둔다. 그 뒤의 기한은 정리(session/retention.ts)가 지킨다.
