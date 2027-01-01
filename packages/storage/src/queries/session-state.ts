@@ -1,12 +1,12 @@
 /**
- * 세션의 지금 상태 — 마지막 기록 하나로 정한다.
+ * 세션의 지금 상태.
  *
  * 끝남(ended) → 소식 끊김(silent, 마지막 기록이 30분을 넘음) → 나를 기다림(waiting) · 쉬는 중(resting) · 도는 중(running) 순으로 맞는 것.
+ * 나를 기다림은 에이전트마다 본다 — 주 대화나 하위 에이전트 가운데 하나라도 물은 뒤로 제 기록이 없으면 기다린다. 나머지는 마지막 기록 하나로 정한다.
  * 쉬는 중은 「내 답을 기다림」이 아니다. 다음 일을 기다리는 워커도 들어 있다.
  *
  * 한계
  *  - 허락한 뒤 도구가 끝날 때까지는 새 기록이 없어 기다리는 중으로 남는다.
- *  - 허락을 묻는 동안 뒤에서 도는 하위 에이전트가 기록을 남기면 도는 중으로 보인다.
  */
 import type { Database } from 'bun:sqlite';
 import { canonicalProjectNameExpr } from './project-alias';
@@ -27,19 +27,52 @@ export interface SessionStateRow {
 }
 
 /**
- * 일이 아닌 이벤트. SubagentStop 은 답을 마친(Stop) 바로 뒤에 자주 와서, 세면 쉬는 세션이 1분 동안 도는 것으로 보인다.
+ * 상태를 바꾸지 않는 이벤트. SubagentStop 은 답을 마친(Stop) 바로 뒤에 자주 와서, 세면 쉬는 세션이 1분 동안 도는 것으로 보인다.
+ * 창을 열고 닫거나 압축하는 것도 일이 아니다 — 세면 이어 열기만 한 대화가 30분 동안 도는 것으로 보인다.
  */
-const NOT_WORK = ['MessageDisplay', 'ConfigChange', 'CwdChanged', 'InstructionsLoaded', 'TaskCreated', 'TaskCompleted', 'SubagentStop'];
+const NOT_WORK = [
+  'MessageDisplay', 'ConfigChange', 'CwdChanged', 'InstructionsLoaded', 'TaskCreated', 'TaskCompleted', 'SubagentStop',
+  'SessionStart', 'SessionEnd', 'PreCompact', 'PostCompact',
+];
+const sqlList = (types: readonly string[]): string => types.map((t) => `'${t}'`).join(', ');
+/** 허락 알림은 물음(PermissionRequest)을 뒤따를 뿐이고, 누가 물었는지도 없다. */
+const WORK_SQL = (notWork: readonly string[]): string => `event_type NOT IN (${sqlList(notWork)}) AND notification_type IS NOT 'permission_prompt'`;
 
-/** 상태가 시작된 때를 찾느라 거슬러 볼 이벤트 수 — 물음과 알림, 답과 알림이 짝을 이룬다. */
+/** 상태가 시작된 때를 찾느라 거슬러 볼 이벤트 수 — 답과 알림이 짝을 이룬다. */
 const LOOK_BACK = 6;
 
 interface EventRow { event_type: string; notification_type: string | null; timestamp: number }
 
-function kindOf(e: EventRow): LastRecord {
-  if (e.event_type === 'PermissionRequest' || e.notification_type === 'permission_prompt') return 'waiting';
-  if (['Stop', 'StopFailure', 'TeammateIdle'].includes(e.event_type) || e.notification_type === 'idle_prompt') return 'resting';
-  return 'running';
+const isRest = (e: EventRow): boolean => ['Stop', 'StopFailure', 'TeammateIdle'].includes(e.event_type) || e.notification_type === 'idle_prompt';
+
+/**
+ * 세션마다 아직 답하지 않은 물음 가운데 가장 먼저 물은 때. 에이전트마다 제 마지막 기록보다 뒤에 물은 것만 남는다.
+ * 끝난 하위 에이전트와 닫은 창의 물음, 내가 다음 말을 한 뒤의 물음은 뺀다 — 허락 창이 떠 있으면 말을 할 수 없다.
+ */
+function pendingAsks(db: Database, { now, activeSince, sessionIds }: { now: number; activeSince: number; sessionIds: ReadonlySet<string> }): Map<string, number> {
+  const asks = db.query(`
+    SELECT session_id AS id, COALESCE(agent_id, '') AS agent, timestamp AS at FROM claude_events
+     WHERE event_type = 'PermissionRequest' AND timestamp >= ? AND timestamp <= ? ORDER BY timestamp
+  `).all(activeSince, now) as Array<{ id: string; agent: string; at: number }>;
+  const movedOn = db.query(`
+    SELECT 1 FROM claude_events
+     WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND (
+       (event_type = 'SessionEnd' AND ?2 <> '')
+       OR (COALESCE(agent_id, '') = ?2 AND event_type <> 'PermissionRequest' AND ${WORK_SQL(NOT_WORK.filter((t) => t !== 'SubagentStop'))})
+     )
+    UNION ALL
+    SELECT 1 FROM requests
+     WHERE session_id = ?1 AND timestamp > ?3 AND timestamp <= ?4 AND source IS NOT 'subagent-transcript' AND (
+       (type = 'tool_call' AND COALESCE(agent_id, '') = ?2)
+       OR (type = 'prompt' AND (?2 = '' OR prompt_origin = 'human'))
+     )
+    LIMIT 1
+  `);
+  const first = new Map<string, number>();
+  for (const { id, agent, at } of asks) {
+    if (sessionIds.has(id) && !first.has(id) && !movedOn.get(id, agent, at, now)) first.set(id, at);
+  }
+  return first;
 }
 
 /** activeSince 뒤에 기록이 있는 세션의 상태. now 뒤의 기록은 보지 않는다. sessionIds 를 주면 그 세션만 읽는다. */
@@ -57,7 +90,7 @@ export function listSessionStates(
   `).all(now, activeSince, ...(sessionIds ? [JSON.stringify(sessionIds)] : [])) as Array<{ id: string; project: string; hubRole: string | null; endedAt: number | null }>;
   const events = db.query(`
     SELECT event_type, notification_type, timestamp FROM claude_events
-     WHERE session_id = ? AND timestamp <= ? AND event_type NOT IN (${NOT_WORK.map((t) => `'${t}'`).join(', ')})
+     WHERE session_id = ? AND timestamp <= ? AND ${WORK_SQL(NOT_WORK)}
      ORDER BY timestamp DESC, id DESC LIMIT ${LOOK_BACK}
   `);
   // 답(response)은 뺀다 — 답을 마친 것은 Stop 이 말한다.
@@ -65,6 +98,8 @@ export function listSessionStates(
     SELECT timestamp FROM requests WHERE session_id = ? AND timestamp <= ? AND type IN ('prompt', 'tool_call')
      ORDER BY timestamp DESC LIMIT 1
   `);
+
+  const asked = pendingAsks(db, { now, activeSince, sessionIds: new Set(sessions.map((s) => s.id)) });
 
   return sessions.flatMap(({ id, project, hubRole, endedAt }) => {
     const recent = events.all(id, now) as EventRow[];
@@ -74,16 +109,20 @@ export function listSessionStates(
 
     let last: LastRecord = 'running';
     let startedAt = lastAt;
-    if (recent[0] && recent[0].timestamp >= requestAt) {
-      last = kindOf(recent[0]);
-      if (last !== 'running') {
-        for (const e of recent) {
-          if (kindOf(e) !== last || e.timestamp < requestAt) break;
-          startedAt = e.timestamp;
-        }
+    const askedAt = asked.get(id);
+    if (askedAt !== undefined) {
+      last = 'waiting';
+      startedAt = askedAt;
+    } else if (recent[0] && recent[0].timestamp >= requestAt && isRest(recent[0])) {
+      last = 'resting';
+      for (const e of recent) {
+        if (!isRest(e) || e.timestamp < requestAt) break;
+        startedAt = e.timestamp;
       }
     }
-    const state = endedAt !== null && endedAt <= now ? 'ended' : now - lastAt > LIVE_STALE_THRESHOLD_MS ? 'silent' : last;
+    // 같은 대화를 연 다른 창이 남아 있으면 닫은 뒤에도 기록이 이어진다.
+    const ended = endedAt !== null && endedAt <= now && lastAt <= endedAt;
+    const state = ended ? 'ended' : now - lastAt > LIVE_STALE_THRESHOLD_MS ? 'silent' : last;
     return [{ id, project, hubRole, state, last, startedAt }];
   });
 }

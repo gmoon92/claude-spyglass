@@ -104,12 +104,16 @@ export function stuckRows(db: Database, now: number, sessions: SessionStateRow[]
     SELECT 1 FROM requests WHERE session_id = ? AND timestamp > ? AND timestamp <= ?
        AND (type = 'prompt' OR (type = 'tool_call' AND (event_type IS NULL OR event_type = 'tool'))) LIMIT 1
   `);
+  // 하위 에이전트 둘이 같은 도구에서 막히면 열쇠가 같다. 가장 길게 막힌 것만 올린다.
+  const seen = new Set<string>();
   return runs.flatMap((run) => {
     const s = byId.get(run.session_id);
-    if (!s || run.last_at < from || movedOn.get(run.session_id, run.last_at, now)) return [];
+    const key = `stuck:${run.session_id}:${run.tool_name}`;
+    if (!s || seen.has(key) || run.last_at < from || movedOn.get(run.session_id, run.last_at, now)) return [];
+    seen.add(key);
     const inputs = inputsOf(db, run);
     return [{
-      key: `stuck:${s.id}:${run.tool_name}`, kind: 'stuck' as const, sessionId: s.id, project: s.project, folder: folderOf(db, s.id, run.last_at), at: run.last_at,
+      key, kind: 'stuck' as const, sessionId: s.id, project: s.project, folder: folderOf(db, s.id, run.last_at), at: run.last_at,
       turnId: turnAt(db, s.id, run.last_at), tool: run.tool_name, text: run.cause?.line ?? (run.hint?.from === 'error' ? run.hint.text : null),
       cause: run.cause ? { kind: run.cause.kind, word: causeWord(run.cause, inputs) } : null,
       tries: [...new Set(inputs.map(inputText).filter((t) => t !== null))].slice(-TRIES_MAX), questions: [], count: run.streak,
