@@ -43,7 +43,7 @@ export function ExpensiveSessions({ top, sessions, periodLabel, asOf, onOpenSess
     <section className="home-card home-expensive" data-home-expensive aria-label={t('ui:usage-insights.top-label')} aria-busy={loading || undefined}>
       <header className="home-card-head">
         <h2 className="home-card-title" data-tip={t('ui:usage-insights.top-tip')}>{t('ui:usage-insights.top-label')}</h2>
-        <span className="home-card-period" data-tip={t('ui:home-models.period-tip')}>{periodLabel}{asOf}</span>
+        <span className="home-card-period" data-tip={t('ui:usage-insights.top-period-tip')}>{periodLabel}{asOf}</span>
       </header>
       <div className="home-expensive-body">
         {list ?? (loading ? (
