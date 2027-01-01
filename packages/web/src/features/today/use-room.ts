@@ -1,0 +1,86 @@
+/**
+ * features/today/use-room.ts — 그림의 값이 놓일 안쪽. 왼쪽 위의 글과 아래의 카드가 차지한 높이를 재어 뺀다
+ *
+ * 그림은 창 끝까지 번지고 값만 이 안쪽에 선다. 글이 길어지거나 창이 바뀌면 다시 잰다.
+ */
+import { useRef, useState, type RefObject } from 'react';
+import { useBeforePaint } from '../../hooks/use-before-paint';
+import { PLACE } from '../../components/frame/use-frame';
+import type { Box, Inset } from '../../themes/types';
+
+/** 글이나 카드가 없을 때 그림 위에 두는 사이. */
+const BARE_TOP = PLACE.bar + 20;
+/** 그림 밑에 시각을 적는 자리. */
+const AXIS = 46;
+/** 둥근 시계는 글의 밑이 아니라 옆에 서고, 시각을 둘레에 적는다. besideAsk 는 글의 왼쪽 8, 글의 너비 240(today.css), 그림과의 사이 24 다. */
+const ROUND = { beside: 150, besideAsk: 272, top: PLACE.bar + 8, axis: 24 } as const;
+
+interface Measured { leadEnd: number; leadRight: number; titleEnd: number; dock: number; over: Box | undefined }
+
+const NONE: Measured = { leadEnd: 0, leadRight: 0, titleEnd: 0, dock: 0, over: undefined };
+const sameBox = (a: Box | undefined, b: Box | undefined): boolean => a === b || (!!a && !!b && a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom);
+const same = (a: Measured, b: Measured): boolean => a.leadEnd === b.leadEnd && a.leadRight === b.leadRight && a.titleEnd === b.titleEnd && a.dock === b.dock && sameBox(a.over, b.over);
+
+/** 글자와 단추가 실제로 차지한 네모. 칸은 글보다 넓다. 그림과 같은 자리(.today)에서 잰다. */
+function wordsBox(box: HTMLElement): Box | undefined {
+  const seen: DOMRect[] = Array.from(box.querySelectorAll('button, code'), (el) => el.getBoundingClientRect());
+  const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  while (walk.nextNode()) {
+    range.selectNodeContents(walk.currentNode);
+    const at = range.getBoundingClientRect?.();
+    if (at) seen.push(at);
+  }
+  const drawn = seen.filter((r) => r.width > 0 && r.height > 0);
+  const from = box.offsetParent?.getBoundingClientRect();
+  if (!drawn.length || !from) return undefined;
+  return {
+    left: Math.floor(Math.min(...drawn.map((r) => r.left)) - from.left), top: Math.floor(Math.min(...drawn.map((r) => r.top)) - from.top),
+    right: Math.ceil(Math.max(...drawn.map((r) => r.right)) - from.left), bottom: Math.ceil(Math.max(...drawn.map((r) => r.bottom)) - from.top),
+  };
+}
+
+/** 지금 지켜보는 칸들. */
+interface Watched { lead: HTMLElement | null; dock: HTMLElement | null; blank: HTMLElement | null; key: string; stop: () => void }
+
+/**
+ * @param blank 볼 기록이 없을 때 가운데에 서는 글.
+ * @param shown 글과 카드의 모양이 바뀌면 달라지는 글. 달라지면 그리기 전에 다시 잰다.
+ * @param round 둥근 그림을 그리는 테마인가.
+ */
+export function useRoom(
+  { lead, dock, blank }: { lead: RefObject<HTMLElement>; dock: RefObject<HTMLElement>; blank: RefObject<HTMLElement> }, frame: Inset,
+  { shown, round, asked }: { shown: string; round: boolean; asked: boolean },
+): Inset {
+  const [m, setM] = useState<Measured>(NONE);
+  const watched = useRef<Watched | null>(null);
+  // 되감기를 시작하고 끝낼 때처럼 글의 칸이 새것으로 바뀌면 그것을 지켜본다. 옛 칸을 보고 있으면 옛 글의 높이가 남는다.
+  useBeforePaint(() => {
+    const was = watched.current;
+    const key = [shown, frame.left, frame.right].join();
+    if (was && was.key === key && was.lead === lead.current && was.dock === dock.current && was.blank === blank.current) return;
+    was?.stop();
+    const measure = (): void => {
+      const top = lead.current;
+      const title = top?.querySelector('h1');
+      const words = top ?? blank.current;
+      const next: Measured = {
+        leadEnd: top ? top.offsetTop + top.offsetHeight : 0, leadRight: top ? top.offsetLeft + top.offsetWidth : 0,
+        titleEnd: top && title ? top.offsetTop + title.offsetTop + title.offsetHeight : 0, dock: dock.current?.offsetHeight ?? 0,
+        over: words ? wordsBox(words) : undefined,
+      };
+      setM((old) => (same(old, next) ? old : next));
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    for (const el of [lead.current, dock.current, blank.current]) if (el) sizes.observe(el);
+    watched.current = { lead: lead.current, dock: dock.current, blank: blank.current, key, stop: () => sizes.disconnect() };
+  });
+  useBeforePaint(() => () => { watched.current?.stop(); watched.current = null; }, []);
+
+  const bottom = (m.dock ? m.dock + PLACE.gap : 0) + (round ? ROUND.axis : AXIS);
+  if (round) {
+    return { left: frame.left + (asked ? ROUND.besideAsk : ROUND.beside), right: frame.right, top: asked && m.titleEnd ? m.titleEnd + PLACE.gap : ROUND.top, bottom, over: m.over };
+  }
+  return { left: frame.left, right: frame.right, top: m.leadEnd ? m.leadEnd + PLACE.gap : BARE_TOP, bottom, text: m.leadRight, say: m.leadEnd ? m.over?.right ?? 0 : 0, over: m.over };
+}

@@ -1,0 +1,67 @@
+/* detail.css — 「오늘」의 상세. 그림은 위의 띠로 남고 그 밑이 굴러간다. */
+.today[data-opened] { --band: 120px; overflow: auto; background: var(--face); }
+.today[data-opened] .today-pic { position: sticky; inset: 0 0 auto; z-index: 2; height: var(--band); border-bottom: 1px solid var(--line); background: var(--face); }
+.detail { container-type: inline-size; padding: var(--space-5) var(--space-6) var(--space-6); animation: detail-in var(--move) var(--ease); }
+@keyframes detail-in { from { opacity: 0; translate: 0 12px; } }
+@media (prefers-reduced-motion: reduce) { .detail { animation: none; } }
+.detail button:hover { color: var(--ink); }
+.detail h2 { font-size: var(--text-head); font-weight: var(--w-big); margin: 0; }
+.detail h2 small { font-weight: var(--w); }
+
+.detail > header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-4); }
+.detail > header > div:first-child { min-width: 0; }
+.detail > header > div:last-child { display: flex; flex: none; gap: var(--space-2); }
+.detail h1 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--text-title); font-weight: var(--w-big); line-height: 1.3; letter-spacing: -.03em; text-wrap: balance; }
+.detail header p { color: var(--sub); font-size: var(--text-small); }
+.detail header p > * + *::before { content: '·'; margin: 0 var(--space-1); }
+.detail .today-used > button { color: var(--ink); }
+
+.today :is(.detail-plain, .detail-text, .detail-only) { height: var(--ctl-h); padding: 0 var(--space-3); border-radius: var(--radius-ctl); font-size: var(--text-small); white-space: nowrap; }
+.today .detail-plain { background: var(--chosen); font-weight: var(--w-mid); }
+.today .detail-text { color: var(--sub); }
+.today :is(.detail-plain, .detail-text):hover { background: var(--hover); }
+.today .detail-only { display: flex; align-items: center; gap: var(--space-1); max-width: 100%; height: 28px; margin-bottom: var(--space-2); border-radius: var(--radius-tag); background: var(--chosen); }
+.detail-only span { overflow: hidden; text-overflow: ellipsis; }
+
+.detail-cols { display: grid; grid-template-columns: minmax(260px, 5fr) 7fr; grid-template-rows: auto 1fr; gap: var(--space-5) var(--space-6); align-items: start; }
+.detail-asks { min-width: 0; }
+.detail-cols .detail-asks { grid-row: 1 / 3; grid-column: 2; }
+@container (min-width: 900px) {
+  .detail-cols { grid-template-columns: minmax(300px, 5fr) 7fr 168px; grid-template-rows: auto; }
+  .detail-cols .detail-asks { grid-row: 1; }
+}
+
+/* 목록을 내려도 방울은 그 자리에 있다 */
+.detail-left { position: sticky; top: calc(var(--band) + var(--space-4)); display: grid; gap: var(--space-2); }
+.detail-bubbles { height: 300px; }
+.detail-bubbles svg { display: block; overflow: visible; width: 100%; height: 100%; }
+.detail-bubbles circle { fill: currentColor; stroke: var(--face); stroke-width: 1; }
+.detail-bubbles .hollow { fill-opacity: .2; stroke: currentColor; stroke-width: 2; }
+.detail-bubbles text { fill: var(--ink); stroke: var(--face); stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; font-size: var(--text-tick); font-weight: var(--w-big); text-anchor: middle; pointer-events: none; }
+.detail-bubbles g { transition: opacity var(--quick); }
+.detail-bubbles [data-off] { opacity: .14; }
+.detail-bubbles [data-lit] { opacity: 1; }
+.detail-bubbles [data-lit] circle { stroke: var(--ink); stroke-width: 2.5; }
+
+.detail-ask { scroll-margin: calc(var(--band) + var(--space-4)) 0 var(--space-5); border-bottom: 1px solid var(--line); }
+.detail-ask > button { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: var(--space-3); width: calc(100% + 2 * var(--space-2)); margin-inline: calc(-1 * var(--space-2)); padding: var(--space-3) var(--space-2); }
+.detail-ask > button > i { border-radius: var(--radius-bar); }
+.detail-ask b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: var(--w-mid); overflow-wrap: anywhere; }
+.detail-ask [aria-expanded=true] b { -webkit-line-clamp: none; user-select: text; white-space: pre-wrap; }
+.detail-ask small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail em { font-style: normal; font-weight: var(--w-big); }
+:is(.detail-ask > button:hover, .detail-ask[data-lit] > button, .today .detail-group:hover, .detail-shares button:hover) { background: var(--hover); }
+.detail-more { display: grid; gap: var(--space-3); padding: 0 0 var(--space-4) calc(var(--space-3) + 8px); color: var(--sub); font-size: var(--text-small); }
+.detail-more > div { display: flex; gap: var(--space-2); }
+.today .detail-group { display: flex; justify-content: space-between; align-items: center; width: calc(100% + 2 * var(--space-2)); margin: var(--space-4) calc(-1 * var(--space-2)) 0; padding: var(--space-3) var(--space-2); border-block: 1px solid var(--line); }
+.detail-group b { font-weight: var(--w-mid); }
+.detail-none { padding: var(--space-3) 0; color: var(--sub); font-size: var(--text-small); }
+
+.detail-shares h2 { margin-bottom: var(--space-1); font-size: var(--text-body); }
+.detail-shares button + h2 { margin-top: var(--space-4); }
+.detail-shares button { position: relative; display: flex; justify-content: space-between; gap: var(--space-2); width: calc(100% + 2 * var(--space-2)); margin-inline: calc(-1 * var(--space-2)); padding: var(--space-1) var(--space-2) var(--space-3); font-size: var(--text-small); }
+.detail-shares span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detail-shares b { font-weight: var(--w-mid); }
+.detail-shares i { position: absolute; bottom: 4px; left: var(--space-2); height: 4px; border-radius: var(--radius-bar); background: var(--water); }
+.detail-shares [aria-pressed=true] { font-weight: var(--w-big); }
+.detail-shares [aria-pressed=true] i { background: var(--brand); }

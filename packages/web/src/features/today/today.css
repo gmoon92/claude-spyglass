@@ -1,0 +1,157 @@
+/* today.css — 「오늘」. 그림이 창 전체이고 글과 카드는 그 위에 놓인다. 값은 themes/base.css 와 테마의 것만 쓴다.
+   왼쪽은 메뉴의 끝(--nav-w)과 간격 하나, 오른쪽은 패널이 있으면 그만큼 비킨다. components/frame/use-frame.ts 의 PLACE 와 같다. */
+.today { --left: calc(var(--nav-w) + var(--space-4)); --right: var(--space-3); position: relative; min-width: 0; min-height: 0; height: 100%; overflow: hidden; color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.win[data-slim] .today { --left: calc(var(--nav-slim) + var(--space-4)); }
+.win[data-nav-hidden] .today { --left: var(--space-4); }
+.win:has(> .panels:not([data-over])) .today { --right: calc(var(--panel-w) + var(--space-5)); }
+.today-pic { position: absolute; inset: 0; }
+.today :is(h1, p, dl, dd, ul) { margin: 0; padding: 0; }
+.today button { border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: default; }
+.today :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.today small { font-size: var(--text-small); color: var(--sub); }
+
+/* ── 왼쪽 위의 글. 빈 곳의 누름은 그림으로 보낸다 ── */
+.today-lead { position: absolute; top: calc(var(--bar-h) + var(--space-4)); left: calc(var(--left) + var(--space-2)); max-width: min(600px, calc(100% - var(--left) - var(--right) - var(--space-4))); pointer-events: none; }
+.today-lead :is(button, code, .today-kinds) { pointer-events: auto; }
+.today-lead h1 { font-size: var(--text-big); font-weight: var(--w-big); line-height: 1.15; letter-spacing: -.04em; text-wrap: balance; text-shadow: 0 1px 18px var(--bg); }
+.today-lead > p { margin-top: var(--space-1); text-wrap: balance; text-shadow: 0 1px 12px var(--bg); }
+.today-nums { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-top: var(--space-4) !important; }
+.today-nums dt { font-size: var(--text-tick); color: var(--sub); }
+.today-nums dd { font-size: var(--text-head); font-weight: var(--w-mid); }
+
+/* ── 처음 읽는 동안: 글의 자리를 잡아 두어 값이 와도 그림이 밀리지 않는다. 1초 안에 읽으면 글을 보이지 않는다 ── */
+.today-reading { min-height: 148px; }
+.today-reading[data-ask] { min-height: 198px; }
+.today-reading p { color: var(--sub); font-size: var(--text-head); font-weight: var(--w-mid); animation: today-in var(--grow) var(--ease) 1s backwards; }
+.today[data-first] > :is(.today-lead:not(.today-reading), .today-limits), .today[data-first] .today-dock > * { animation: today-in var(--grow) var(--ease); }
+@keyframes today-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .today :is(.today-lead, .today-limits, .today-reading p, .today-dock > *) { animation-duration: 1ms; } }
+
+/* 사용량을 누르면 무게를 달기 전의 수 넷 */
+.today-used { position: relative; }
+.today-used > button { padding: 0; text-decoration: underline dotted; text-decoration-color: var(--dim); text-underline-offset: 4px; }
+.today-used > button:hover { text-decoration-color: currentColor; }
+.today-kinds { position: absolute; z-index: 3; top: calc(100% + var(--space-2)); left: 0; display: grid; gap: var(--space-2); width: max-content; max-width: var(--panel-w); padding: var(--space-4); border-radius: var(--radius-card); background: var(--lift); box-shadow: var(--shadow), 0 0 0 1px var(--line); font-size: var(--text-small); font-weight: var(--w); }
+.today-lead h1 .today-used > button { text-decoration-thickness: 2px; }
+.today-lead h1 .today-kinds { line-height: 1.5; letter-spacing: -.01em; text-shadow: none; }
+.today-line .today-kinds { white-space: normal; }
+.today-kinds > span { display: flex; justify-content: space-between; gap: var(--space-5); }
+.today-kinds i { font-style: normal; color: var(--sub); }
+.today-kinds b { font-weight: var(--w-mid); }
+/* 둥근 그림은 사용량을 가운데에 그린다. 그 구멍(그림 지름의 40%)에 글 없는 단추를 얹는다. 상세는 그려진 글의 아래에 선다 */
+.today-round { position: absolute; z-index: 1; container-type: size; display: grid; place-items: center; pointer-events: none; }
+.today-round > .today-used { width: 40cqmin; aspect-ratio: 1; pointer-events: auto; }
+.today-round > .today-used > button { width: 100%; height: 100%; border-radius: 50%; }
+.today-round > .today-used > button:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); }
+.today-round .today-kinds { top: calc(50% + 12cqmin); left: 50%; translate: -50% 0; }
+
+/* ── 나를 기다리는 일 ── */
+.today-lead[data-ask] { max-width: min(560px, calc(100% - var(--left) - var(--right) - var(--space-4))); }
+/* 서버가 멈춘 동안의 그림과 물음은 지금 값이 아니라 옅다 */
+.today-pic, .today-lead[data-ask] > * { transition: opacity var(--move); }
+.today[data-stopped] :is(.today-pic, .today-lead[data-ask] > :not(.today-cut)) { opacity: .6; }
+/* 기록이 끊긴 때의 한 줄. 물음의 위에 선다 */
+.today-lead .today-cut { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); }
+.today-cut button { text-decoration: underline; text-underline-offset: 4px; }
+.today-lead button:disabled { opacity: .5; }
+.today-lead .today-who { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0; }
+.today-who em { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; font-size: var(--text-small); font-style: normal; }
+.today-who :is(em, b) { flex: none; color: var(--lead-call, var(--call-text, var(--call))); font-weight: var(--w-mid); }
+.today-who b::before { content: '·'; margin-inline: calc(var(--space-1) * -1) var(--space-1); color: var(--ink); font-weight: var(--w); }
+.today-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 줄 수를 자르는 칸은 글자의 그림자도 네모나게 자른다. 그래서 칸에 그림자를 준다 */
+.today-lead[data-ask] h1 { line-height: 1.1; letter-spacing: -.045em; text-shadow: none; filter: drop-shadow(0 1px 9px var(--bg)); display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+.today-lead code { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: fit-content; max-width: 100%; box-sizing: border-box; margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-ctl); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: inset 0 0 0 1px var(--line); font: var(--w) var(--text-small)/1.4 var(--mono); overflow-wrap: anywhere; user-select: text; }
+.today-go { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+.today .today-main { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; height: var(--ctl-h); padding: 0 var(--space-4); border-radius: var(--radius-ctl); background: var(--brand); color: var(--brand-ink); font-weight: var(--w-mid); white-space: nowrap; }
+.today .today-main:hover { background: color-mix(in oklab, var(--brand) 88%, var(--ink)); }
+.today .today-quiet { flex: none; color: var(--sub); font-size: var(--text-small); }
+.today .today-quiet:hover { color: var(--ink); }
+.today-asks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); margin-top: var(--space-3) !important; list-style: none; }
+/* 좁으면 대화의 이름과 기다린 시간이 아랫줄로 내려간다. 잘리는 것은 이름뿐이다 */
+.today-asks button { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); max-width: 100%; padding: 0; }
+.today-asks button > small { display: flex; min-width: 0; max-width: 100%; white-space: pre; }
+.today-asks button > small > span { overflow: hidden; text-overflow: ellipsis; }
+.today-asks button > small > b { flex: none; font-weight: inherit; }
+.today-asks button:hover > :is(span, small:only-child) { text-decoration: underline; text-underline-offset: 4px; }
+.today-lead .today-line { margin-top: var(--space-3); font-size: var(--text-small); }
+/* 이름과 값은 한 덩이다. 줄은 덩이 사이에서만 바뀐다 */
+.today-line { display: flex; flex-wrap: wrap; }
+.today-line > * { white-space: nowrap; }
+.today-line > :not(:last-child)::after { content: '·'; margin: 0 var(--space-1); color: var(--sub); font-weight: var(--w); }
+.today-line b { font-weight: var(--w-mid); }
+
+/* ── 한도 한 줄 ── */
+.today .today-limits { position: absolute; top: calc(var(--bar-h) + var(--space-3)); right: calc(var(--right) + var(--space-3)); display: flex; gap: var(--space-2); padding: var(--space-1) 0; color: var(--sub); font-size: var(--text-small); text-shadow: 0 1px 12px var(--bg); }
+.today-limits > span { white-space: nowrap; }
+.today-limits b { color: var(--ink); font-weight: var(--w-mid); }
+.today .today-limits:hover { color: var(--ink); }
+.today-limits > span + span::before { content: '·'; margin-inline-end: var(--space-2); color: var(--sub); }
+.today[data-theme=landscape][data-mode=dark] .today-limits { border-radius: var(--radius-ctl); background: var(--under, transparent); box-shadow: 0 0 18px 12px var(--under, transparent); color: var(--ink); }
+
+/* ── 그림 아래의 줄과 카드 ── */
+.today-dock { position: absolute; right: var(--right); bottom: var(--space-3); left: var(--left); display: grid; gap: var(--space-2); }
+.today-dock:empty { display: none; }
+/* 처음 여는 동안: 크기를 정하는 답이 다 올 때까지 자리에만 있다(use-stand.ts) */
+.today-dock[data-waiting] { visibility: hidden; }
+.today .today-wait { position: absolute; bottom: var(--space-3); left: calc(var(--left) + var(--space-2)); color: var(--sub); font-size: var(--text-small); text-shadow: 0 1px 12px var(--bg); }
+/* 사용량 상위의 줄이 올 자리. 밑의 .top-talk 와 같은 높이다 */
+.today-names { height: 28px; }
+.today-dock > [data-wide] { width: calc(100% + var(--panel-w) + var(--space-3)); }
+.today :is(.today-strip, .today-cards button) { display: flex; align-items: center; gap: var(--space-3); min-width: 0; border-radius: var(--radius-card); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: inset 0 0 0 1px var(--line); }
+.today :is(.today-strip, .today-cards button):hover { background: var(--glass-on); }
+.today :is(.today-strip, .today-cards button) { transition: background var(--quick), scale var(--quick) var(--ease); }
+.today :is(.today-strip, .today-cards button):active { scale: .99; }
+@media (prefers-reduced-motion: reduce) { .today :is(.today-strip, .today-cards button) { transition: none; } }
+.today .today-strip { min-height: 56px; padding: var(--space-2) var(--space-4); }
+.today-strip > span:not(.today-road), .today-cards button > span:last-child { min-width: 0; }
+.today-dock :is(.today-strip, .today-cards) :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 반복되는 문제의 둘째 문장은 좁으면 두 줄까지 넘긴다. 할 수 있는 일이 문장의 끝에 있다 */
+.today-dock .today-strip small { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.today-dock :is(.today-strip, .today-cards) b { font-size: var(--text-small); font-weight: var(--w-mid); }
+.today-road { flex: 1; min-width: 120px; max-width: 300px; height: 40px; margin-inline-start: auto; }
+.today-cards { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--space-2); }
+.today-cards button { padding: var(--space-2); }
+.today-mini { flex: none; width: 48px; height: 48px; }
+
+/* 되감은 동안 지금의 것은 옅다 */
+.today-cards, .today-limits { transition: opacity var(--move); }
+.today[data-past] :is(.today-cards, .today-limits) { opacity: .5; }
+.today-strip .today-layer { flex: none; width: 10px; height: 32px; border-radius: var(--radius-bar); }
+.today-strip .today-layer + span { min-width: 0; }
+.today-strip .today-layer ~ svg { margin-inline-start: auto; }
+
+/* 메뉴가 좁으면 많이 쓴 대화의 이름이 한 줄로 내려온다 */
+.today-dock .top-talks { display: flex; gap: 0 var(--space-1); min-width: 0; }
+.today-dock .top-talks h3 { display: none; }
+.today-dock .top-talks .top-talk { flex: 0 1 auto; width: auto; min-width: 0; height: 28px; }
+.today-dock .top-talks .top-talk:last-child { flex: none; }
+
+/* ── 볼 기록이 없을 때 ── */
+.today-blank { position: absolute; inset: 0 var(--right) 0 var(--left); display: grid; place-content: center; justify-items: center; gap: var(--space-3); text-align: center; }
+.today-blank h1 { font-size: var(--text-big); font-weight: var(--w-big); line-height: 1.2; letter-spacing: -.04em; text-wrap: balance; }
+.today-blank p { color: var(--sub); }
+
+/* 둥근 시계는 글의 옆에 선다 */
+.today[data-theme=clock] .today-lead { max-width: 270px; }
+.today[data-theme=clock] .today-lead[data-ask] { max-width: 600px; }
+.today[data-theme=clock] .today-lead[data-ask] > :not(h1, .today-who, .today-cut) { max-width: 240px; }
+.today[data-theme=clock] .today-go { flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.today[data-theme=clock] .today-nums { flex-direction: column; gap: var(--space-3); }
+
+/* 좁은 창에서는 한 줄이 둥근 판까지 닿는다 */
+@media (max-width: 1099px) {
+  .today[data-theme=clock] .today-limits { flex-direction: column; align-items: flex-end; gap: 0; }
+  .today[data-theme=clock] .today-limits > span + span::before { content: none; }
+}
+@media (max-width: 959px) { .today-limits [data-gone] { display: none; } }
+
+/* 낮은 창: 물음을 줄여 그림에 자리를 준다 */
+@media (max-height: 700px) {
+  .today-lead[data-ask] h1 { font-size: var(--text-title); line-height: 1.25; letter-spacing: -.03em; }
+  .today-lead[data-ask] :is(code, .today-go, .today-line) { margin-top: var(--space-2); }
+}
+
+/* 패널 밑으로 넓힌 줄도 눌린다. 패널의 칸은 창 끝까지 내려와 있다 */
+.win[data-spread] > .panels:not([data-over]) { pointer-events: none; }
+.win[data-spread] > .panels > .panel { pointer-events: auto; }

@@ -9,8 +9,10 @@
 import type { NowAwayKind, NowLeft, NowWaiting } from '@spyglass/types';
 import type { PaneDetail, PaneLink } from '../../components/pane/PaneScreen';
 import { PaneChoices, PaneCode, PaneSay } from '../../components/pane/PaneMiddle';
+import { whenName } from '../../components/picture/words';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
 import type { FoldRow } from './now-rows';
+import { stuckHead } from './stuck-head';
 
 export interface NowActions {
   /** 그 부탁을 펼친 기록으로 간다. */
@@ -39,22 +41,20 @@ const ASK_MAX = 60;
 /** 이어서 시킬 말에 적는 할 일의 수. 더 길면 읽기 어렵고, 나머지는 그 대화가 안다. */
 const LEFT_MAX = 3;
 
-/** 「6분 전」. 문장에 들어가므로 1분이 안 돼도 1분으로 적는다. */
-export function agoText(ms: number, lang: string): string {
-  const minutes = Math.max(1, Math.floor(ms / 60_000));
-  const [n, unit] = minutes < 60 ? [minutes, 'minute' as const] : minutes < 24 * 60 ? [Math.floor(minutes / 60), 'hour' as const] : [Math.floor(minutes / 1440), 'day' as const];
-  const text = new Intl.RelativeTimeFormat(lang, { numeric: 'always' }).format(-n, unit);
-  return lang === 'ja' ? text.replace(/\s/g, '') : text;
-}
-
 const shorten = (text: string): string => {
   const line = text.trim().split(/\s*\n/)[0];
   return line.length > ASK_MAX ? `${line.slice(0, ASK_MAX).trimEnd()}…` : line;
 };
 
+/** 남은 할 일을 말하는 까닭과 첫 문장. 날짜를 기다리는 일은 멈춘 것이 아니다. 대화 화면도 같은 말을 쓴다. */
+export function leftSays(t: NowWordsInput['t'], lang: string, { until }: Pick<NowLeft, 'until'>): { why: string; head: string } {
+  if (until === null) return { why: t('ui:now.left.why'), head: t('ui:now.left.head') };
+  return { why: t('ui:now.until.why'), head: t('ui:now.until.head', { day: new Intl.DateTimeFormat(lang, { month: 'long', day: 'numeric' }).format(until) }) };
+}
+
 export function nowWords({ t, lang, privacy, now, filled, copied, act }: NowWordsInput): { waiting: (w: NowWaiting) => Words; folded: (f: FoldRow) => Words } {
   const { masked } = privacy;
-  const ago = (at: number): string => agoText(now - at, lang);
+  const ago = (at: number): string => whenName(at, now, lang);
   const history = (x: { sessionId: string; turnId: string | null }): PaneLink => ({ label: t('ui:now.read'), run: () => act.read(x.sessionId, x.turnId) });
   const away = (x: { kind: NowAwayKind; key: string; at: number }): PaneLink => ({ label: t('ui:now.away'), run: () => act.putAway(x) });
   const copying = (key: string, label: string, text: string, note: string): Pick<PaneDetail, 'action'> =>
@@ -94,11 +94,11 @@ export function nowWords({ t, lang, privacy, now, filled, copied, act }: NowWord
     return {
       why: t('ui:now.missing.why'),
       detail: {
-        head: t('ui:now.missing.head'),
+        head: t(stuckHead(w)),
         todo: todoOf(w.key, t('ui:now.missing.todo')),
         middle: <PaneSay text={before} blank={{ value, placeholder: t('ui:now.missing.blank'), onChange: (v) => act.fill(w.key, v) }} after={after} />,
         ...copying(w.key, t('ui:now.copy-say'), before + value.trim() + after, t('ui:now.paste')),
-        more: { lead: t('ui:now.missing.lead', { n: w.count, ago: ago(w.at) }), code: w.text ?? undefined, links: [history(w), away(w)] },
+        more: { lead: w.stopped ? t('ui:now.missing.lead', { n: w.count, ago: ago(w.at) }) : t('ui:now.fail.lead', { n: w.count }), code: w.text ?? undefined, links: [history(w), away(w)] },
       },
     };
   };
@@ -109,7 +109,7 @@ export function nowWords({ t, lang, privacy, now, filled, copied, act }: NowWord
     return {
       why: t('ui:now.fail.why'),
       detail: {
-        head: t(same ? 'ui:now.fail.head-same' : 'ui:now.fail.head'),
+        head: t(stuckHead(w)),
         todo: t('ui:now.fail.todo'),
         middle: w.text ? <PaneCode text={masked ? privacy.content(w.text) : w.text} /> : null,
         action: history(w),
@@ -137,13 +137,18 @@ export function nowWords({ t, lang, privacy, now, filled, copied, act }: NowWord
         },
       };
     }
+    const { why, head } = leftSays(t, lang, l);
+    if (l.until !== null) {
+      const lead = t('ui:now.until.lead', { total: l.total, left: l.left });
+      return { why, detail: { head, action: read, more: { lead, code: masked ? undefined : l.items.join('\n'), links: [away(l)] } } };
+    }
     const items = l.items.slice(0, LEFT_MAX).join(', ');
     const say = t('ui:now.left.say', { items });
     const lead = t('ui:now.left.lead', { total: l.total, left: l.left, ago: ago(l.at) });
     return {
-      why: t('ui:now.left.why'),
-      detail: masked || !items ? { head: t('ui:now.left.head'), action: read, more: { lead, links: [away(l)] } } : {
-        head: t('ui:now.left.head'),
+      why,
+      detail: masked || !items ? { head, action: read, more: { lead, links: [away(l)] } } : {
+        head,
         todo: todoOf(l.key, t('ui:now.left.todo')),
         middle: <PaneSay text={say} />,
         ...copying(l.key, t('ui:now.copy-say'), say, t('ui:now.paste')),

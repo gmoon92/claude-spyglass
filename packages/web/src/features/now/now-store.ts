@@ -14,9 +14,13 @@ interface NowState {
   data: NowResponse | null;
   /** 아직 모르면 undefined. 그동안은 아무것도 그리지 않는다 — 그렸다가 바뀌면 깜빡인다. */
   blank: NowBlank | null | undefined;
+  /** 서버가 멈췄으면 보이는 값을 읽은 때. 돌고 있으면 null. */
+  stopped: number | null;
+  /** 그림에 기록이 하나라도 있었다. 첫 화면이 넣는다. */
+  seen: boolean;
   away: Away;
   /** 바로 다시 읽는다. use-now-feed 가 넣는다. */
   refresh: () => void;
 }
 
-export const useNowStore = create<NowState>(() => ({ data: null, blank: undefined, away: {}, refresh: () => undefined }));
+export const useNowStore = create<NowState>(() => ({ data: null, blank: undefined, stopped: null, seen: false, away: {}, refresh: () => undefined }));
