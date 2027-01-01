@@ -126,6 +126,11 @@ function createLane(dbPath: string, name: string) {
       .catch((err: unknown) => { if (starting === mine) lose(err instanceof Error ? err.message : String(err)); });
   };
   start();
+  const line = (job: Job): void => {
+    const at = job.rank === 2 ? -1 : queue.findIndex((j) => j.rank >= job.rank);
+    if (at < 0) queue.push(job);
+    else queue.splice(at, 0, job);
+  };
 
   return {
     run(message: object, rank: Rank = 2): Job {
@@ -135,12 +140,16 @@ function createLane(dbPath: string, name: string) {
         job.settle({ error: 'read worker is not running', retryAfterMs: retryAfterMs() });
         return job;
       }
-      const at = rank === 2 ? -1 : queue.findIndex((j) => j.rank >= rank);
-      if (at < 0) queue.push(job);
-      else queue.splice(at, 0, job);
+      line(job);
       if (!worker && !starting) start();
       next();
       return job;
+    },
+    /** 기다리는 조회를 또 물었다 — 방금 누른 것처럼 다시 세운다. 온 차례를 지키는 조회는 그대로 둔다. */
+    again(job: Job): void {
+      if (job.rank === 2 || !queue.includes(job)) return;
+      queue = queue.filter((j) => j !== job);
+      line(job);
     },
     stop(): void {
       stopped = true;
@@ -192,14 +201,16 @@ export function createReadRunner(dbPath: string): ReadRunner {
 
   const read = (url: URL): Promise<Reply> => {
     const asked = ask(url, Date.now());
+    const lane = isHeavy(url.pathname) || isSessionDeep(url) ? heavy : light;
     waiting = waiting.filter((w) => !w.job.started);
     const same = waiting.find((w) => isSame(w.asked, asked));
     if (same) {
       same.asked = asked;
       same.job.message = { get: url.href };
+      lane.again(same.job);
       return same.job.done;
     }
-    const job = (isHeavy(url.pathname) || isSessionDeep(url) ? heavy : light).run({ get: url.href }, isPressing(url) ? 1 : 2);
+    const job = lane.run({ get: url.href }, isPressing(url) ? 1 : 2);
     waiting.push({ asked, job });
     // 시작하지 못하고 끝나기도 한다(Worker 가 죽음) — 남겨 두면 다음 요청이 그 실패를 받는다.
     void job.done.then(() => { waiting = waiting.filter((w) => w.job !== job); });

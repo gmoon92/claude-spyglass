@@ -135,6 +135,14 @@ describe('조회 나누기', () => {
     await Promise.all([...stats, ...all]);
   });
 
+  it('앞서 누른 세션을 다시 누르면 기다리던 조회가 맨 앞으로 온다', async () => {
+    const all = ['x', 'a', 'b', 'c', 'a'].flatMap((id) => [runner.get(url(turns50(id))), runner.get(url(`/api/sessions/${id}/summary`))]);
+    for (let i = 0; i < 4; i += 1) { light.answer(i); heavy.answer(i); }
+    expect(asked(light)).toEqual(['x', 'a', 'c', 'b'].map(turns50));
+    expect(asked(heavy)).toEqual(['x', 'a', 'c', 'b'].map((id) => `/api/sessions/${id}/summary`));
+    await Promise.all(all);
+  });
+
   it('집계가 밀려 있고 세션을 계속 눌러도 알림 판정은 도는 것 하나만 기다린다', async () => {
     const before = ['/api/dashboard', '/api/stats/tools', '/api/sessions/a/summary'].map((p) => runner.get(url(p)));
     const alerts = runner.alertFacts(7);
