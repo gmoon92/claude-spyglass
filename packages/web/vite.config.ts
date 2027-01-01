@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import type { Plugin, ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import { spyglassBaseUrl } from '../types/src/settings';
+import { localeVersion } from './locale-version';
 
 // P4-10: 운영 진입 전환 — build input = index.html(#react-root) + 데몬 정적 자산 외부화 plugin.
 // - 기존 Vanilla CSS 자산(assets/css/*.css)은 데몬(/assets/*)이 직접 서빙한다. Vite 번들 그래프에
@@ -101,6 +102,17 @@ function externalizeDaemonAssets(): Plugin {
   };
 }
 
+/** 문구를 읽는 주소(src/lib/i18n.ts)에 붙일 값을 빌드에만 넣는다. */
+function injectLocaleVersion(): Plugin {
+  return {
+    name: 'spyglass-locale-version',
+    apply: 'build',
+    config: () => ({
+      define: { __LOCALE_VERSION__: JSON.stringify(localeVersion(resolve(__dirname, 'locales'))) },
+    }),
+  };
+}
+
 const proxy = Object.fromEntries(
   PROXY_PREFIXES.map((prefix): [string, ProxyOptions] => [
     prefix,
@@ -124,7 +136,7 @@ const proxy = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [react(), externalizeDaemonAssets()],
+  plugins: [react(), injectLocaleVersion(), externalizeDaemonAssets()],
   base: '/',
   // 데몬 dispatch 가 /assets/ prefix 로만 정적 파일을 찾으므로(dispatch.ts:135)
   // 산출 자산 디렉토리를 'assets' 로 고정해 URL 계약을 유지한다.

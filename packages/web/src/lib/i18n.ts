@@ -58,6 +58,15 @@ export function resolveInitialLang(): string {
 }
 
 /**
+ * 문구 파일 주소. 서버가 문구를 5분 저장하라고 답해서, 값이 없으면 판을 올린 직후 옛 문구로 그려져
+ *   새 열쇠가 이름 그대로 보인다. 값은 빌드만 넣는다(vite.config) — 개발 서버와 시험에는 없다.
+ */
+function localeUrl(language: string, namespace: string): string {
+  const url = `/locales/${language}/${namespace}.json`;
+  return typeof __LOCALE_VERSION__ === 'string' ? `${url}?v=${__LOCALE_VERSION__}` : url;
+}
+
+/**
  * ns 단위 lazy fetch backend — /locales/{lng}/{ns}.json. fetch 실패는 빈 리소스({})로 graceful 폴백
  *   (오프라인/jsdom 상대경로 fetch 실패 시 callback(null,{})로 changeLanguage 정상 resolve — i18next-http-backend
  *   가 실패를 에러로 넘겨 hang 시키던 문제 회피). 정상 환경에선 ns JSON 을 그대로 로드.
@@ -66,7 +75,7 @@ const lazyNsBackend: BackendModule = {
   type: 'backend',
   init: () => { /* 옵션 없음 */ },
   read(language: string, namespace: string, callback: ReadCallback): void {
-    fetch(`/locales/${language}/${namespace}.json`)
+    fetch(localeUrl(language, namespace))
       .then((res) => (res.ok ? res.json() : {}))
       // 중첩 JSON 이 와도 평평한 키로 펴서 싣는다(keySeparator:false 와 짝).
       .then((data) => callback(null, flattenLocale(data)))
