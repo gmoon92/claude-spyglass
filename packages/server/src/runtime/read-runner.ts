@@ -7,6 +7,7 @@
  *  - 줄의 차례는 상태·알림 → 방금 누른 세션(isPressing, 나중에 누른 것부터) → 나머지(온 차례)다.
  *  - 겹친 조회를 묶는다. 아직 시작하지 않은 같은 조회에 붙고, 그 조회는 가장 나중 요청의 기간으로 읽는다. 도는 조회에는 붙지 않는다 —
  *    새 기록 신호를 받고 다시 읽는 요청이, 그 기록 전에 시작한 결과를 받지 않게. 그래서 같은 조회는 도는 것 하나, 기다리는 것 하나를 넘지 않는다.
+ *  - 물은 화면이 모두 떠난(signal) 조회는 시작하기 전이면 줄에서 뺀다. 이미 도는 것은 끝까지 돈다.
  *  - Worker 가 죽거나 뜨지 못하면 걸린 조회를 503 으로 끝내고, 다음 조회 때 다시 띄운다. 메인 스레드에서 대신 읽지 않는다 —
  *    그러면 디스크가 느릴 때 모든 세션이 다시 멈춘다.
  *
@@ -45,15 +46,19 @@ type Rank = 0 | 1 | 2;
 interface Job { message: object; rank: Rank; done: Promise<Reply>; settle: (r: Reply) => void; started: boolean }
 
 export interface ReadRunner {
-  get(url: URL): Promise<Response>;
+  /** signal 은 물은 쪽이 떠났다는 신호다. 주지 않으면 끝까지 기다리는 것으로 본다. */
+  get(url: URL, signal?: AbortSignal): Promise<Response>;
   /** get 과 같지만 응답으로 싸지 않은 Worker 의 답. */
-  read(url: URL): Promise<Reply>;
+  read(url: URL, signal?: AbortSignal): Promise<Reply>;
   /** /api/status 의 DB 읽기 — 줄 맨 앞에 선다. 읽지 못하면 던진다. */
   statusFacts(now: number): Promise<StatusDbFacts>;
   /** 알림 판정의 DB 읽기 — 줄 맨 앞에 선다. 읽지 못하면 던진다. */
   alertFacts(now: number): Promise<AlertFacts>;
   stop(): void;
 }
+
+/** 물은 쪽이 모두 떠난 조회의 답 — 받을 화면이 없다. */
+const LEFT: Reply = { error: 'the client left' };
 
 /** Worker 하나와 그 앞의 줄. 조회를 하나씩 맡긴다. */
 function createLane(dbPath: string, name: string) {
@@ -151,6 +156,12 @@ function createLane(dbPath: string, name: string) {
       queue = queue.filter((j) => j !== job);
       line(job);
     },
+    /** 아직 시작하지 않았으면 줄에서 뺀다. */
+    drop(job: Job): void {
+      if (!queue.includes(job)) return;
+      queue = queue.filter((j) => j !== job);
+      job.settle(LEFT);
+    },
     stop(): void {
       stopped = true;
       starting = null;
@@ -194,32 +205,47 @@ export const toResponse = (r: Reply): Response => (failed(r)
   ? jsonResponse({ success: false, error: r.error, retry_after_ms: r.retryAfterMs }, 503)
   : new Response(r.body, { status: r.status, headers: { 'Content-Type': 'application/json' } }));
 
+/** 아직 시작하지 않은 조회와, 그 답을 기다리는 요청 수. */
+interface Waiting { asked: Asked; job: Job; askers: number }
+
 export function createReadRunner(dbPath: string): ReadRunner {
   const heavy = createLane(dbPath, 'aggregate');
   const light = createLane(dbPath, 'list');
-  let waiting: Array<{ asked: Asked; job: Job }> = [];
+  let waiting: Waiting[] = [];
 
-  const read = (url: URL): Promise<Reply> => {
+  const read = (url: URL, signal?: AbortSignal): Promise<Reply> => {
+    if (signal?.aborted) return Promise.resolve(LEFT);
     const asked = ask(url, Date.now());
     const lane = isHeavy(url.pathname) || isSessionDeep(url) ? heavy : light;
     waiting = waiting.filter((w) => !w.job.started);
+    const join = (w: Waiting): Promise<Reply> => {
+      w.askers += 1;
+      signal?.addEventListener('abort', () => {
+        w.askers -= 1;
+        if (w.askers > 0) return;
+        waiting = waiting.filter((other) => other !== w);
+        lane.drop(w.job);
+      }, { once: true });
+      return w.job.done;
+    };
     const same = waiting.find((w) => isSame(w.asked, asked));
     if (same) {
       same.asked = asked;
       same.job.message = { get: url.href };
       lane.again(same.job);
-      return same.job.done;
+      return join(same);
     }
     const job = lane.run({ get: url.href }, isPressing(url) ? 1 : 2);
-    waiting.push({ asked, job });
+    const added: Waiting = { asked, job, askers: 0 };
+    waiting.push(added);
     // 시작하지 못하고 끝나기도 한다(Worker 가 죽음) — 남겨 두면 다음 요청이 그 실패를 받는다.
     void job.done.then(() => { waiting = waiting.filter((w) => w.job !== job); });
-    return job.done;
+    return join(added);
   };
 
   return {
     read,
-    get: async (url) => toResponse(await read(url)),
+    get: async (url, signal) => toResponse(await read(url, signal)),
     async statusFacts(now) {
       const r = await light.run({ statusAt: now }, 0).done;
       if (!r.facts) throw new Error(r.error ?? 'read worker failed');

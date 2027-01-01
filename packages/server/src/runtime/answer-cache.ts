@@ -118,7 +118,8 @@ export function withLastAnswers(reader: ReadRunner, opts: {
     read: reader.read,
     statusFacts: reader.statusFacts,
     alertFacts: reader.alertFacts,
-    get: (url) => (isAggregate(url.pathname) ? get(url) : reader.get(url)),
+    // 집계는 떠난 뒤에도 끝까지 센다 — 다음에 열 때 그 답을 바로 준다.
+    get: (url, signal) => (isAggregate(url.pathname) ? get(url) : reader.get(url, signal)),
     async warm() {
       const count = homeAggregates(0).length;
       for (let i = 0; i < count; i++) {

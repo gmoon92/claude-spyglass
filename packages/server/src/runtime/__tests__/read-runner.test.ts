@@ -143,6 +143,47 @@ describe('조회 나누기', () => {
     await Promise.all(all);
   });
 
+  it('떠난 세션의 기다리던 조회는 하지 않는다 — 홈 통계가 바로 다음이다', async () => {
+    const left = new AbortController();
+    const all = ['a', 'b', 'c'].flatMap((id) => [
+      runner.get(url(`/api/sessions/${id}/summary`), left.signal), runner.get(url(`/api/friction?session_id=${id}&from=0&turns=1`), left.signal),
+    ]);
+    const home = runner.get(url('/api/dashboard'));
+    left.abort();
+    heavy.answer('a');
+    expect(asked(heavy)).toEqual(['/api/sessions/a/summary', '/api/dashboard']); // 이미 시작한 것은 끝까지 돈다
+    heavy.answer('home');
+    expect(await json(home)).toEqual({ success: true, data: 'home' });
+    await Promise.all(all); // 떠난 요청도 끝난다
+    expect(heavy.got.length).toBe(2);
+  });
+
+  it('여럿이 기다리는 조회는 모두 떠나야 빠진다', async () => {
+    const running = runner.get(url('/api/requests'));
+    const [first, second, third] = [new AbortController(), new AbortController(), new AbortController()];
+    const gone = [runner.get(url(turns50('a')), first.signal), runner.get(url(turns50('a')), second.signal)];
+    first.abort();
+    const stays = runner.get(url(turns50('a')), third.signal);
+    second.abort();
+    const late = runner.get(url(turns50('b')), first.signal); // 줄에 서기 전에 떠났다
+    light.answer('running');
+    light.answer(['t1']);
+    expect(asked(light)).toEqual(['/api/requests', turns50('a')]);
+    expect(await json(stays)).toEqual({ success: true, data: ['t1'] });
+    await Promise.all([running, ...gone, late]);
+
+    // 모두 떠난 뒤 다시 물으면 새로 선다.
+    const busy = runner.get(url('/api/requests'));
+    const left = new AbortController();
+    const dropped = runner.get(url(turns50('c')), left.signal);
+    left.abort();
+    const again = runner.get(url(turns50('c')));
+    light.answer('busy');
+    light.answer(['t2']);
+    expect(await json(again)).toEqual({ success: true, data: ['t2'] });
+    await Promise.all([busy, dropped]);
+  });
+
   it('집계가 밀려 있고 세션을 계속 눌러도 알림 판정은 도는 것 하나만 기다린다', async () => {
     const before = ['/api/dashboard', '/api/stats/tools', '/api/sessions/a/summary'].map((p) => runner.get(url(p)));
     const alerts = runner.alertFacts(7);
@@ -312,6 +353,19 @@ describe('진짜 Worker', () => {
     const before = await total();
     createProxyRequest(db.instance, { id: 'x2', timestamp: NOW, method: 'POST', path: '/v1/messages', status_code: 200, session_id: 's1', turn_id: 'T1', model: 'claude-sonnet-5-6', tokens_input: 100, tokens_output: 0, response_time_ms: 9 } as never);
     expect(await total()).toBe(before + 100);
+  });
+
+  it('화면이 연결을 끊은 것이 줄까지 전해진다', async () => {
+    const { promise: arrived, resolve } = Promise.withResolvers<AbortSignal | undefined>();
+    setReadRunner({ ...runner, get: async (_url, signal) => { resolve(signal); await until(() => signal?.aborted === true); return new Response(); } });
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (req) => apiRouter(req, db.instance) });
+    const left = new AbortController();
+    const asking = fetch(new URL('/api/sessions/s1/summary', server.url), { signal: left.signal }).catch(() => null);
+    const signal = await arrived;
+    left.abort();
+    await asking;
+    await until(() => signal!.aborted);
+    await server.stop(true);
   });
 
   it('조회가 도는 동안 메인 스레드에서 DB 를 읽지 않는다', async () => {

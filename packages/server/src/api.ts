@@ -140,6 +140,6 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
 
   // 나머지 GET 은 DB 만 읽는다 — 서버에서는 Worker 가 읽는다(runtime/read-runner.ts).
   const reader = getReadRunner();
-  const res = reader && method === 'GET' ? await reader.get(url) : await runReadRoute(req, db);
+  const res = reader && method === 'GET' ? await reader.get(url, req.signal) : await runReadRoute(req, db);
   return path === '/api/usage/limits' && res.ok ? withUsageSnapshot(res) : res;
 }
