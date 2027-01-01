@@ -292,6 +292,18 @@ describe('화면', () => {
     await settle();
     expect(names()).toEqual(['이름 a']);
   });
+  it('되돌리기가 실패하면 알리고, 줄은 치운 채로 둔다', async () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => (init?.method === 'DELETE' ? Promise.resolve(new Response('{}', { status: 500 })) : real(input, init))));
+    await open([waiting('a'), waiting('b')]);
+    await press('Backspace');
+    data = answer([waiting('b')]);
+    await click('.pane-toast button');
+    await settle();
+    expect(q('.pane-toast')!.textContent).toBe('ui:now.back-failed');
+    expect(names()).toEqual(['이름 b']);
+    expect(count()).toContain('1');
+  });
 
   it('할 일이 없는 날 — 한 문장과 접힌 한 줄. 하다 만 일은 첫 줄이 뜬 뒤에 읽어 아래에 붙인다', async () => {
     lefts = [left('z')];

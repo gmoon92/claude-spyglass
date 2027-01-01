@@ -926,6 +926,7 @@
   "now.away": "收起此项",
   "now.away-done": "已收起",
   "now.away-failed": "未能收起",
+  "now.back-failed": "未能恢复",
   "now.close": "关闭",
   "now.copied": "已复制",
   "now.copy-failed": "未能复制",

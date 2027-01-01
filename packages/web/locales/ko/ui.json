@@ -926,6 +926,7 @@
   "now.away": "치우기",
   "now.away-done": "치웠습니다",
   "now.away-failed": "치우지 못했습니다",
+  "now.back-failed": "되돌리지 못했습니다",
   "now.close": "닫기",
   "now.copied": "복사했습니다",
   "now.copy-failed": "복사하지 못했습니다",

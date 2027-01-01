@@ -927,6 +927,7 @@
   "now.away": "Put away",
   "now.away-done": "Put away",
   "now.away-failed": "Couldn’t put it away",
+  "now.back-failed": "Couldn’t bring it back",
   "now.close": "Close",
   "now.copied": "Copied",
   "now.copy-failed": "Couldn’t copy",

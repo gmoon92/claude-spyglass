@@ -143,7 +143,10 @@ export function NowScreen(): ReactElement {
     });
     notify(t('ui:now.away-done'), () => {
       undo();
-      void bringBack(kind, key).then(refresh);
+      void bringBack(kind, key).then((ok) => {
+        if (ok) refresh();
+        else { hide(); notify(t('ui:now.back-failed')); }
+      });
     });
   };
 

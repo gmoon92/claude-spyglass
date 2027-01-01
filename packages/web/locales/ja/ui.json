@@ -926,6 +926,7 @@
   "now.away": "片付ける",
   "now.away-done": "片付けました",
   "now.away-failed": "片付けられませんでした",
+  "now.back-failed": "元に戻せませんでした",
   "now.close": "閉じる",
   "now.copied": "コピーしました",
   "now.copy-failed": "コピーできませんでした",
