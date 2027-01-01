@@ -1,6 +1,6 @@
 name: test
 on:
-  push: { branches: [main, ship/5.8.0] }
+  push: { branches: [main] }
   pull_request: { branches: [main] }
 permissions: { contents: read }
 concurrency:
