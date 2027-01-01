@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { MetaDocsLayout } from '../MetaDocsLayout';
 import { useAppStore } from '../../stores/app-store';
 import { ensureDom } from '../../test-support/ensure-dom';
@@ -19,7 +19,8 @@ const json = (body: unknown): Response => new Response(JSON.stringify(body), { s
 let container: HTMLDivElement;
 let root: Root;
 let path = '';
-function LocationProbe(): null { path = useLocation().pathname; return null; }
+let go: NavigateFunction;
+function LocationProbe(): null { path = useLocation().pathname; go = useNavigate(); return null; }
 
 beforeEach(() => {
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
@@ -68,5 +69,63 @@ describe('카탈로그 행 → 문서 상세', () => {
     expect(row.hasAttribute('tabindex')).toBe(false);
     act(() => { row.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(path).toBe('/docs');
+  });
+});
+
+describe('고른 줄 = 주소의 문서', () => {
+  const src = (id: number, root: string) => ({ id, source: 'projectSettings', source_root: root, file_path: `${root}/SKILL.md`, deleted_at: null });
+  const DOCS = [
+    { id: 41, type: 'skill', name: 'commit', invocations: 9, source_root: '/w/hub', sources: [src(41, '/w/hub')] },
+    { id: 42, type: 'skill', name: 'push', invocations: 3, source_root: '/w/hub', sources: [src(42, '/w/hub'), src(77, '/w/hub/.worktrees/a')] },
+    { id: 43, type: 'agent', name: 'judge', invocations: 1, source_root: '/w/toy', sources: [src(43, '/w/toy')] },
+  ];
+  const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); }); };
+  const open = async (at: string, catalog: Promise<unknown> = Promise.resolve(DOCS)) => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) =>
+      json({ data: String(input).includes('/api/meta-docs') ? await catalog : [] })) as unknown as typeof fetch;
+    await act(async () => { root.render(<MemoryRouter initialEntries={[at]}><MetaDocsLayout /><LocationProbe /></MemoryRouter>); });
+    await settle();
+  };
+  const chosen = () => [...container.querySelectorAll('.meta-docs-table tr[aria-selected="true"]')].map((r) => r.getAttribute('data-name'));
+  const click = (name: string) => act(() => {
+    container.querySelector(`.meta-docs-table tr[data-name="${name}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+
+  it('주소로 바로 열면 그 문서가 고른 줄이다 — 사본 번호로 열어도 같고 주소는 그대로다', async () => {
+    await open('/docs/42');
+    expect(chosen()).toEqual(['push']);
+    await act(async () => go('/docs/77'));
+    expect(chosen()).toEqual(['push']);
+    expect(path).toBe('/docs/77');
+  });
+
+  it('목록이 늦게 와도 첫 문서가 아니라 주소의 문서를 고른다', async () => {
+    let arrive!: (rows: unknown) => void;
+    await open('/docs/42', new Promise((ok) => { arrive = ok; }));
+    expect(chosen()).toEqual([]);
+    await act(async () => arrive(DOCS));
+    await settle();
+    expect(chosen()).toEqual(['push']);
+  });
+
+  it('다른 줄을 누른 뒤 뒤로 가면 고른 줄도 돌아온다', async () => {
+    await open('/docs/42');
+    click('judge');
+    expect([path, chosen()]).toEqual(['/docs/43', ['judge']]);
+    await act(async () => go(-1));
+    expect([path, chosen()]).toEqual(['/docs/42', ['push']]);
+  });
+
+  it('없는 번호면 고른 줄이 없다', async () => {
+    await open('/docs/999');
+    expect(chosen()).toEqual([]);
+  });
+
+  it('프로젝트 거르기에 걸려 목록에 없으면 고른 줄이 없고 거르기는 그대로다', async () => {
+    useAppStore.setState({ selectedProject: 'toy' });
+    await open('/docs/42', Promise.resolve([{ ...DOCS[1], invocations: 0 }, DOCS[2]]));
+    expect(chosen()).toEqual([]);
+    expect(useAppStore.getState().selectedProject).toBe('toy');
+    expect([...container.querySelectorAll('.meta-docs-table tr[data-name]')].map((r) => r.getAttribute('data-name'))).toEqual(['judge']);
   });
 });

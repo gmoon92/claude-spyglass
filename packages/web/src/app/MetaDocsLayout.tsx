@@ -110,6 +110,11 @@ function toFlowId(id: number | string | null | undefined): number | null {
   return null;
 }
 
+/** 문서 번호의 행 — 카탈로그 행은 이름당 하나라 같은 이름의 다른 위치(sources[].id)로 열어도 찾는다. */
+function rowOfDocId(rows: MetaDocRow[], docId: number): MetaDocRow | undefined {
+  return rows.find((r) => toFlowId(r.id) === docId || (r.sources ?? []).some((l) => toFlowId(l.id) === docId));
+}
+
 function pickFlowRow(rows: MetaDocRow[]): FlowActiveRow | null {
   let pick = rows.find((r) => r.id != null && (r.invocations ?? 0) > 0);
   if (!pick) pick = rows.find((r) => r.id != null);
@@ -301,8 +306,17 @@ export function MetaDocsLayout(): ReactElement {
     [rows, display],
   );
 
-  // flow 활성 행 — 명시 지정 우선, 없으면 정렬 대상 첫 초점 행 자동 선택.
-  const flowRow = useMemo(() => activeRow ?? pickFlowRow(typeFiltered), [activeRow, typeFiltered]);
+  // flow 활성 행이자 카탈로그의 고른 줄. 상세가 열려 있으면 주소의 문서다 — 주소로 바로 열거나 뒤로 가도 맞는다.
+  //   목록에 아직 없거나 거르기에 걸렸으면 고른 줄이 없다. 그래프에서 가운데를 바꾸면 그 상세에 있는 동안은 바꾼 문서가 우선.
+  //   상세가 없으면 명시 지정 우선, 없으면 정렬 대상 첫 초점 행 자동 선택.
+  const detailDocId = docIdFromPath(pathname);
+  const [recenteredAt, setRecenteredAt] = useState<number | null>(null);
+  useEffect(() => setRecenteredAt((at) => (at === detailDocId ? at : null)), [detailDocId]);
+  const flowRow = useMemo((): FlowActiveRow | null => {
+    if (detailDocId === null || recenteredAt === detailDocId) return activeRow ?? pickFlowRow(typeFiltered);
+    const row = rowOfDocId(typeFiltered, detailDocId);
+    return row?.name && row.type ? { type: row.type, name: row.name, id: toFlowId(row.id) } : null;
+  }, [activeRow, typeFiltered, detailDocId, recenteredAt]);
 
   // flow 날짜 범위 — 카탈로그와 동일 activeRange→{from,to}. MetaDocsFlow 에 주입해 unified-flow
   //   fetch 의 fromTs/toTs 로 전파(폐기된 window.__getDateRange 전역 대체). activeRange 변경 시만 재계산.
@@ -312,7 +326,6 @@ export function MetaDocsLayout(): ReactElement {
   //   닫기·Esc 는 /docs. 문서 행을 누르면 그래프 중심도 그 문서로 옮긴다.
   const docsHealth = useDocsHealth({ from: flowRange.from, to: flowRange.to, project: selectedProject }, rangeKey(activeRange));
   const navigate = useNavigate();
-  const detailDocId = docIdFromPath(pathname);
   // [문서]/[도구] 탭의 출처는 주소 — /docs/tools 면 [도구], 그 밖(/docs·/docs/:id 상세)은 [문서](5.1 C9).
   //   예전엔 탭이 store 에만 있어 /docs/tools 로 열어도 [문서] 였고, [도구] 를 눌러도 주소가 /docs 그대로였다.
   useEffect(() => {
@@ -322,11 +335,10 @@ export function MetaDocsLayout(): ReactElement {
   // 상세를 옆에 붙일지(본문 폭 DOCK_MIN_BODY_PX 이상) 서랍으로 띄울지 — 본문 폭을 재서 dh-drawer 를 붙인다(meta-docs.css 설명).
   const docsBodyRef = useRef<HTMLDivElement>(null);
   const drawer = useNarrowerThan(docsBodyRef, DOCK_MIN_BODY_PX);
-  // 상세 패널 '문서 정보' 의 토큰 — 문서 표에서 토큰 칸을 빼며 옮겼다(5.0.1 대조 #2). 카탈로그 행은 이름당 하나라
-  //   같은 이름의 다른 경로(sources[].id)로 열어도 찾는다.
+  // 상세 패널 '문서 정보' 의 토큰 — 문서 표에서 토큰 칸을 빼며 옮겼다(5.0.1 대조 #2).
   const detailTokens = useMemo(() => {
     if (detailDocId === null) return null;
-    const row = rows.find((r) => Number(r.id) === detailDocId || (r.sources ?? []).some((l) => Number(l.id) === detailDocId));
+    const row = rowOfDocId(rows, detailDocId);
     if (!row) return null;
     return { total: row.total_tokens ?? 0, agentRun: row.type === 'agent' ? agentTokens?.get(String(row.name ?? '')) ?? null : null };
   }, [detailDocId, rows, agentTokens]);
@@ -736,7 +748,7 @@ export function MetaDocsLayout(): ReactElement {
               project={selectedProject}
               dateRange={flowRange}
               rangeName={rangeKey(activeRange)}
-              onRecenter={(row: FlowActiveRow) => setActiveRow(row)}
+              onRecenter={(row: FlowActiveRow) => { setActiveRow(row); setRecenteredAt(detailDocId); }}
               docCount={catalogLoading ? undefined : projectFiltered.length}
               pending={catalogLoading}
               projectAliasNo={docsHealth.data?.project_alias_no}
