@@ -1,13 +1,14 @@
 /**
  * find.ts — 찾기 화면과 서버가 함께 쓰는 조회의 모양.
- *   GET /api/find?q=&kind=&scope=all&before=&limit=50  → FindResponse
- *   GET /api/find/one?id=<줄의 id>                     → FoundOne
- *   GET /api/files/history?path=                       → FileHistoryResponse
+ *   GET /api/find?q=&project=&kind=&scope=all&before=&limit=50  → FindResponse
+ *   GET /api/find/one?id=<줄의 id>                              → FoundOne
+ *   GET /api/files/history?path=                                → FileHistoryResponse
  *
  * 시각은 모두 ms. 가리기를 켜면 화면이 숨길 글: name, project, text, path, ask, 그리고 FoundOne 의 모든 글. 그때는 글로 찾지도 않는다.
  *
- * 의존성: 없음(웹 번들에도 들어간다).
+ * 의존성: talks.ts(웹 번들에도 들어간다).
  */
+import type { Talk } from './talks';
 
 /** mine: 내가 친 말, answer: Claude 의 답, decision: 물음과 내가 고른 답, file: 편집 도구로 고친 파일 */
 export const FIND_KINDS = ['mine', 'answer', 'decision', 'file'] as const;
@@ -40,12 +41,16 @@ export interface FindResponse {
   from: number | null;
   /** 지난 기록을 아직 담는 중인가 — from 이 더 앞으로 간다. */
   filling: boolean;
-  /** 새것부터. file 은 파일마다 마지막으로 고친 때 한 줄. */
+  /** 찾는 말과 이름이 맞는 프로젝트 하나. 첫 쪽에만 있고, 없거나 이미 프로젝트 안에서 찾는 중이면 null. */
+  project: string | null;
+  /** 새것부터. file 은 파일마다 마지막으로 고친 때 한 줄이고, 이름이 찾는 말과 똑같은 파일은 첫 쪽 맨 위에 limit 과 따로 온다. */
   rows: FindRow[];
   /** 다음 쪽을 부를 before. 더 없으면 null. */
   next: string | null;
   /** 찾은 날마다의 줄 수, 새 날부터. 쪽과 상관없이 모두 센다. day 는 이 Mac 의 날짜(YYYY-MM-DD). */
   days: Array<{ day: string; n: number }>;
+  /** 종류마다의 줄 수. 한 종류만 물어도 모두 센다. */
+  kinds: Record<FindKind, number>;
 }
 
 /** 찾은 줄 하나의 앞뒤. 내 말과 답, 정한 것만 있다 — 파일은 FileHistoryResponse 를 본다. */
@@ -63,6 +68,8 @@ export interface FoundOne {
     /** 답이 더 길어 앞부분만 남았는가. */
     cut: boolean;
   } | null;
+  /** 내 말에 아직 답이 없고 그 뒤로 한 말도 없을 때 그 대화의 지금 상태. 나머지는 null. */
+  state: Talk['state'] | null;
   /** 그다음에 내가 한 말. */
   nextAsk: string | null;
   /** 정한 것을 찾았을 때. 고르지 않았으면 chosen 이 null 이다. */

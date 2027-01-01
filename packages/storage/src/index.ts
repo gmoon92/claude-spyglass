@@ -143,34 +143,65 @@ export {
   type ProjectStatusMetrics,
 } from './domain/session-status';
 export { isWorkerSession } from './domain/worker-session';
-export { getLastPromptPreviews, getNow } from './queries/now';
+export { getLastPromptPreviews, getNow, hasAnswered, listAsks } from './queries/now';
 export { AWAY_KINDS, bringBack, putAway } from './queries/now-away';
 export { listLeft } from './queries/now-left';
 export { cacheHitRate, rowTokensSql } from './domain/token-math';
 // 사용량(비용 무게)과 오늘 평소 대비 — 4.17 F05(ADR-002). 웹·데스크톱은 받은 값만 그린다.
 export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weight';
-export { getTopAsks } from './queries/usage/top-asks';
-export { getToolCalls } from './queries/usage/tool-calls';
+export { getTopAsks, turnOfPrompt, type TopAskRow } from './queries/usage/top-asks';
+export { handedFrom } from './queries/handed-from';
+export { getFailedCallsOf, getToolCalls } from './queries/usage/tool-calls';
 export { listSessionStates } from './queries/session-state';
+export { getClaudeHomes, getRunningTalks, type RunningTalkRow } from './queries/running-talks';
 // 모델 호출 표(Migration 094) — 쓰기 Worker 가 뒤에서 채우고 비운다(server runtime/usage-sync.ts).
 export { backfillApiCalls, keepTrimmedSums } from './queries/usage/api-calls';
 export { backfillFindTexts, retryLockedFindTexts } from './queries/find-texts'; // 찾을 글만 모은 표(Migration 098)
 export { findTexts, parseBefore, foundSpan } from './queries/find';
 export { getFileHistory } from './queries/find-history';
+export { collectCodeEdits } from './queries/code-edits'; // 코드 한 줄을 찾는 표(Migration 103)
+export { codeSpan, findCodeLine, getCodeChange, getCodeFile, hasCodeEdits, type CodeFile, type CodeHitRow } from './queries/code-history';
 export { getFoundOne } from './queries/find-one';
+export { isNod } from './queries/nods';
 export { getRepeats } from './queries/repeats';
-export { getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';
-export { getAskDid, getAskSteps, getTalkLengthBars, listAskCandidates, turnStartedAt } from './queries/talk-asks';
-export { getLastMainRequestId } from './queries/proxy';
+export { countWalls, isCountingWalls } from './queries/again/walls'; // 「또」의 표(Migration 101)
+export { countSaid } from './queries/again/said';
+export { againFolders, getAgain } from './queries/again/read';
+export { docName, dropMark, isDoor, marksOf, saveMark, waitingMarks, type Mark } from './queries/again/marks';
+export { getAgainOne } from './queries/again/one';
+// 훅·도구별 시간과 토큰(Migration 104)
+export { getHookFile, markHookRunsFilled, putHookRuns, talkPaths } from './queries/hook-tools/hook-runs';
+export { isHookToolsAsked, markHookToolsAsked } from './queries/hook-tools/asked';
+export { countTalkTools } from './queries/hook-tools/talk-tools';
+export { getHookTools } from './queries/hook-tools/read';
+export { localDay } from './queries/find';
+export { countTalkFolds, findTalkProject, getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';
+export { countEditedFiles, getAskDid, getAskSteps, getTalkLengthBars, listAskCandidates, turnStartedAt } from './queries/talk-asks';
+export { getTalkFiles, isTalkFile, type TalkFileRow } from './queries/talk-files';
+export { getTalkSavings } from './queries/talk-savings';
+export { getFirstMainRequestId, getLastMainRequestId } from './queries/proxy';
 export { drainRecountQueue } from './queries/usage/recount-queue';
 export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';
+export { getAskWhy, getDayAsks } from './queries/picture-asks';
+export { getDocDays } from './queries/picture-docs';
+export { getTalkReads } from './queries/talk-reads';
+export { getTalkTools } from './queries/talk-tools';
+export { getTalkTurn, kindOf, nameOfInput, type TurnInput } from './queries/talk-turn';
+export { turnStarts } from './queries/request/turn';
+export { getTalkStep } from './queries/talk-step';
+export { getDayDays, getDayHours, namedTalks } from './queries/picture-day';
+export { getDayRewind } from './queries/picture-rewind';
+export { getTalkMinis, getTalkShape } from './queries/picture-talk';
+export { getUsualTalkWeight } from './queries/usual-talk';
+export { backfillDayTotals } from './queries/day-totals';
 export { settleUsage } from './queries/usage/settle';
 export { getUsageToday, getTypicalDay, type TypicalDay, getTopUsageSessions, getSessionUsageWeights, getCleanedSessionTotals, type CleanedSessionTotals, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 export { getUsageWeek, type UsageWeek, type UsageWeekProject } from './queries/request/usage-week';
 // 문서 건강(4.17 HR1·HR7) — 문서별 불린 턴·중단, 365일 마지막 호출.
 export { getMetaDocTurnStats, getMetaDocLastCalls, docKey, type DocTurnStats, type DocLastCall, type DocTurnStatsFilter } from './queries/docs-health';
 // 문서 중단 출처(5.1 K12) — 대화 본문의 중단 결과를 Skill·Agent 행에 잇고, 출처가 켜진 시각을 남긴다.
+export { ensureMcpDetailSince } from './queries/request/mcp-detail';
 export { markToolUsesInterrupted, ensureInterruptSourceSince, getInterruptSourceSince } from './queries/interrupt-source';
 
 // =============================================================================
@@ -238,6 +269,8 @@ export {
   getSessionToolStats,
   // 프로젝트 범위 도구 성능 통계 (ADR-004 meta-docs-tool-stats)
   getProjectToolStats,
+  listToolTurns,
+  type ToolTurnRef,
   // 타입
   type CreateRequestParams,
   type UpdateRequestParams,
@@ -308,6 +341,7 @@ export {
   type FootprintFilter,
   type FootprintFile,
   type FootprintSummary,
+  sliceInstructions,
   type InstructionBlock,
 } from './queries/instruction-footprint';
 
@@ -422,6 +456,7 @@ export {
   FRICTION_EVENT_TYPES,
   FRICTION_DEFAULT_LIMIT,
   FRICTION_MAX_LIMIT,
+  STUCK_STREAK,
   type FrictionFilter,
   type FrictionSummary,
   type FrictionCounts,
@@ -498,7 +533,7 @@ export {
   type ProxySystemUsageStats,
 } from './queries/proxy';
 export { getActiveProxySessions, type ActiveProxySession, type ActiveProxySessions } from './queries/proxy-active-sessions';
-export { USAGE_STALE_MS, getUsageLimits, getLimitStates, type LimitState, type UsageLimits, type UsageLimitWindow, type UsageLimitWindowState } from './queries/usage-limits';
+export { USAGE_STALE_MS, getLimitWeek, getUsageLimits, getLimitStates, type LimitState, type UsageLimits, type UsageLimitWindow, type UsageLimitWindowState } from './queries/usage-limits';
 export { getCollectionSignals, getRequestAfterSilence, BYPASS_WINDOW_MS, type CollectionSignals } from './queries/collection-signals';
 
 // =============================================================================
@@ -648,6 +683,7 @@ export { pruneFlushedOutbox } from './queries/outbox-prune';
 // VACUUM 전략 SSoT — 일일 정리와 1회성 이관 직후 회수에서 쓴다.
 export { rebuildStatsHourly, statsHourlyDiffers } from './queries/stats/build-aggregate';
 export { firstStepSize, nextStepSize } from './runtime/lock-step';
+export { isFileDenied, openForWrite } from './runtime/open-for-write';
 export { runVacuumMaintenance, type VacuumResult, type VacuumAction } from './runtime/vacuum';
 
 // 정보성 콘솔 출력 게이트 (server·storage-graph·meta-docs 가 동일 스위치를 보는 SSoT)

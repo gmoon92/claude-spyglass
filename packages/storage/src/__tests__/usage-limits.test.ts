@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createProxyRequest } from '../queries/proxy';
-import { getLimitStates, getUsageLimits } from '../queries/usage-limits';
+import { getLimitStates, getLimitWeek, getUsageLimits } from '../queries/usage-limits';
 
 const NOW = Date.UTC(2026, 11, 10, 14, 0); // 2026-12-10 14:00Z
 const SEC = (ms: number) => String(Math.floor(ms / 1000));
@@ -236,5 +236,62 @@ describe('getLimitStates', () => {
     expect(getLimitStates(db, NOW).filter((s) => s.window === 'seven_day').map((s) => [s.account, s.status, s.used_percentage])).toEqual([
       ['org-a', 'allowed_warning', 99], ['org-b', 'allowed', 10],
     ]);
+  });
+});
+
+describe('getLimitWeek', () => {
+  const RESET = NOW + 30 * H;
+  const SINCE = RESET - 7 * 24 * H;
+  const week = (used: string, reset = RESET) => ({ '7d-reset': SEC(reset), '7d-utilization': used });
+
+  test('시간마다 가장 찬 값을 주고, 늦게 온 낮은 값으로 내려가지 않는다', () => {
+    insert(SINCE + H, week('0.02'));
+    insert(SINCE + H + 60_000, week('0.05'));
+    insert(SINCE + 5 * H, week('0.04'));
+    insert(NOW - 60_000, week('0.375'));
+    expect(getLimitWeek(db, NOW)).toEqual({
+      since: SINCE, resets_at: RESET,
+      points: [{ at: SINCE + H + 60_000, used: 5 }, { at: SINCE + 5 * H, used: 5 }, { at: NOW - 60_000, used: 37.5 }],
+      last: null,
+    });
+  });
+
+  test('앞 창, 다른 계정, 읽을 수 없는 값과 잇지 않는다', () => {
+    insert(SINCE - H, week('0.9', SINCE));
+    insert(SINCE + H, week('0.9', RESET - 24 * H));
+    insert(SINCE + 2 * H, week('0.8'), 'org-b');
+    insert(SINCE + 3 * H, {});
+    insert(NOW - 60_000, week('0.1'));
+    db.run("UPDATE proxy_requests SET rate_limit_json = '깨진 글' WHERE rate_limit_json = '{}'");
+    expect(getLimitWeek(db, NOW).points).toEqual([{ at: NOW - 60_000, used: 10 }]);
+  });
+
+  test('본 적이 없으면 비어 있고, 다시 0 이 된 뒤 새 답이 없으면 시작한 때만 준다', () => {
+    expect(getLimitWeek(db, NOW)).toEqual({ since: null, resets_at: null, points: [], last: null });
+    insert(NOW - 3 * H, week('0.7', NOW - H));
+    expect(getLimitWeek(db, NOW)).toEqual({ since: NOW - H, resets_at: null, points: [], last: { since: NOW - H - 7 * 24 * H, points: [{ at: NOW - 3 * H, used: 70 }] } });
+  });
+
+  test('같은 계정의 바로 앞 창을 따로 준다', () => {
+    insert(SINCE - 50 * H, week('0.3', SINCE));
+    insert(SINCE - 3 * H, week('0.74', SINCE));
+    insert(SINCE - 2 * H, week('0.99', SINCE), 'org-b');
+    insert(SINCE - 1000, week('0', RESET)); // 창이 바뀌는 사이에 보냈다
+    insert(NOW - 60_000, week('0.1'));
+    expect(getLimitWeek(db, NOW).last).toEqual({ since: SINCE - 7 * 24 * H, points: [{ at: SINCE - 50 * H, used: 30 }, { at: SINCE - 3 * H, used: 74 }] });
+  });
+
+  test('앞의 것이 다른 계정이거나 한 주 넘게 떨어졌으면 없다', () => {
+    insert(SINCE - 3 * H, week('0.7', SINCE), 'org-b');
+    insert(SINCE - 8 * 24 * H, week('0.7', SINCE - 7 * 24 * H - H));
+    insert(NOW - 60_000, week('0.1'));
+    expect(getLimitWeek(db, NOW).last).toBeNull();
+  });
+
+  test('한 시간에 기록이 많아도 마지막에 온 것들에서 가장 찬 값을 찾는다', () => {
+    for (let i = 0; i < 40; i++) insert(SINCE + H + i * 1000, week(String((i + 1) / 100)));
+    insert(SINCE + H + 41_000, week('0.02'));
+    insert(NOW - 60_000, week('0.5'));
+    expect(getLimitWeek(db, NOW).points[0]).toEqual({ at: SINCE + H + 41_000, used: 40 });
   });
 });

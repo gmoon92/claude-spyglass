@@ -55,10 +55,21 @@ describe('나를 기다리는 일', () => {
     }]);
   });
 
-  it('30분을 넘긴 물음과 워커의 물음은 올리지 않는다', () => {
+  it('물음과 명령은 비밀값을 가린 뒤 4,000자에서 자른다', () => {
+    const key = 'sk-sample-not-real-0123456789';
+    session('s1');
+    session('s2');
+    event('s1', 'PermissionRequest', NOW - MIN, { tool_name: 'Bash', tool_input: { command: `${'가'.repeat(3_990)} ${key}` } });
+    event('s2', 'PermissionRequest', NOW - MIN, { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: `${key} 를 쓸까요?`, options: [{ label: `${key} 로` }] }] } });
+    const of = (id: string) => read().waiting.find((w) => w.sessionId === id);
+    expect(of('s1')?.text).toBe(`${'가'.repeat(3_990)} [가림]`);
+    expect(of('s2')).toMatchObject({ text: '[가림] 를 쓸까요?', questions: [{ text: '[가림] 를 쓸까요?', choices: ['[가림] 로'] }] });
+  });
+
+  it('하루를 넘긴 물음과 워커의 물음은 올리지 않는다', () => {
     session('old');
     session('w', 'worker');
-    event('old', 'PermissionRequest', NOW - 31 * MIN, { tool_name: 'Bash' });
+    event('old', 'PermissionRequest', NOW - (24 * 60 + 1) * MIN, { tool_name: 'Bash' });
     event('w', 'PermissionRequest', NOW - MIN, { tool_name: 'Bash' });
     expect(read().waiting).toEqual([]);
   });
@@ -115,7 +126,7 @@ describe('막힘', () => {
     event('s1', 'Stop', NOW - 3 * MIN);
     expect(read().waiting).toMatchObject([{
       key: 'stuck:s1:Bash', kind: 'stuck', at: NOW - 4 * MIN, turnId: 't1', tool: 'Bash', cause: { kind: 'missing-path', word: 'sales.csv' },
-      text: 'cat: sales.csv: No such file or directory', tries: ['cat sales.csv', 'cat data/sales.csv'], count: 3,
+      text: 'cat: sales.csv: No such file or directory', tries: ['cat sales.csv', 'cat data/sales.csv'], count: 3, stopped: true,
     }]);
   });
 
@@ -142,6 +153,16 @@ describe('막힘', () => {
     const of = (id: string) => read().waiting.find((w) => w.sessionId === id);
     expect(of('s1')).toMatchObject({ cause: null, text: 'fatal: remote refused' });
     expect(of('s2')).toMatchObject({ cause: null, text: null, tries: ['git push'] });
+  });
+
+  it('답을 마치지 않았으면 멈췄다고 하지 않는다. 작업 중에는 되풀이하지 않고, 치우면 작업 중으로 돌아간다', () => {
+    session('s1');
+    request('s1', 'prompt', NOW - 7 * MIN);
+    failThrice('s1');
+    const { waiting, running } = read();
+    expect([waiting.map((w) => [w.kind, w.stopped]), running]).toEqual([[['stuck', undefined]], []]);
+    putAway(db, { kind: 'stuck', key: waiting[0].key, at: waiting[0].at });
+    expect(read()).toMatchObject({ waiting: [], running: [{ sessionId: 's1' }] });
   });
 
   it('그 뒤로 다른 일을 해냈거나 새로 말을 걸었으면 막힌 것이 아니다', () => {
@@ -175,6 +196,21 @@ describe('그사이 끝난 대화', () => {
       rows: [{ key: 'finished:s1', sessionId: 's1', project: 'shop', projectAliasNo: null, at: NOW - 10 * MIN, turnId: 't1', answer: '표를 만들었습니다.', files: 2 }],
       more: 0, workers: 0,
     });
+  });
+
+  it('마지막으로 한 말 뒤에 한 일이 더 있으면 답으로 적지 않는다. 막힌 일도 한 일이고, 하위 에이전트가 한 일은 아니다', () => {
+    for (const id of ['s1', 's2', 's3']) {
+      session(id);
+      request(id, 'prompt', NOW - 20 * MIN);
+      request(id, 'response', NOW - 12 * MIN, { preview: '이제 표를 고치겠습니다.' });
+      event(id, 'Stop', NOW - 10 * MIN);
+    }
+    request('s1', 'tool_call', NOW - 11 * MIN, { tool: 'Edit', detail: '/w/a.md' });
+    failure('s2', NOW - 11 * MIN, 'cat sales.csv');
+    request('s3', 'tool_call', NOW - 11 * MIN, { tool: 'Read', detail: '/w/a.md' });
+    db.query("UPDATE requests SET agent_id = 'sub' WHERE session_id = 's3' AND type = 'tool_call'").run();
+    const { rows } = read().finished;
+    expect(Object.fromEntries(rows.map((r) => [r.sessionId, r.answer]))).toEqual({ s1: null, s2: null, s3: '이제 표를 고치겠습니다.' });
   });
 
   it('답한 지 5분이 안 된 대화는 끝남에도 도는 중에도 없고 따로 알린다. 워커는 알리지 않는다', () => {

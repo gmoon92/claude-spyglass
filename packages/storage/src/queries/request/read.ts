@@ -17,6 +17,7 @@ import type { Request, RequestType } from '../../schema';
 import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
 import { iterateRows } from '../../runtime/iterate-rows';
+import { refreshMcpDetails } from './mcp-detail';
 import { inScope, scopeSql, type ProjectScope } from '../project-scope';
 import { queryPartitioned, getArchiveDir, loadArchiveRows, FileArchiveStore, archiveHasRowsInRange, getArchiveIndexRows } from '../../archive';
 
@@ -31,13 +32,9 @@ type DecodableRequestRow = {
   preview?: string | null;
   preview_algo?: string | null;
 };
-function decodeRequestRow<T extends DecodableRequestRow>(row: T | null): T | null {
-  if (row) {
-    const key = getActiveKey();
-    if (row.payload != null) row.payload = decodeText(row.payload, row.payload_algo, key) ?? row.payload;
-    if (row.preview != null) row.preview = decodeText(row.preview, row.preview_algo, key) ?? row.preview;
-  }
-  return row;
+/** 행을 풀고, 예전에 쌓인 MCP 이름표를 다시 만든다. */
+function readRows<T extends DecodableRequestRow & Parameters<typeof refreshMcpDetails>[1][number]>(db: Database, rows: T[]): T[] {
+  return refreshMcpDetails(db, decodeRequestRows(rows));
 }
 /**
  * 모듈 내부 공유 헬퍼 — conversation.ts 등 request 하위 read 모듈이 동일 복호 정책을
@@ -164,12 +161,13 @@ export function getRequestById(
   // storage-payload-detach 단계 C(Migration 063): payload 는 request_payloads off-row 테이블에 있다.
   //   단건 상세는 payload 가 필요하므로 LEFT JOIN 으로 회수(p.payload/payload_algo). requests 본체엔
   //   payload 컬럼이 없으므로(DROP) r.* 와 충돌하지 않는다. decodeRequestRow 가 row.payload 를 복호.
-  return decodeRequestRow(db.query(
+  const row = db.query(
     `SELECT r.*, p.payload, p.payload_algo
        FROM requests r
        LEFT JOIN request_payloads p ON p.request_id = r.id
       WHERE r.id = ?`
-  ).get(id) as RequestQueryResult | null);
+  ).get(id) as RequestQueryResult | null;
+  return row && readRows(db, [row])[0]!;
 }
 
 // =============================================================================
@@ -205,7 +203,7 @@ export function getAllRequests(
     loadArchive: (idx) => loadRequestArchiveRows(db, idx).filter((r) => inScope(scope, r.session_id)),
     tsOf: (r) => r.timestamp,
   });
-  return decodeRequestRows(merged);
+  return readRows(db, merged);
 }
 
 /**
@@ -243,7 +241,7 @@ export function getRequestsBySession(
       merged = [...hot, ...arch].sort((a, b) => b.timestamp - a.timestamp).slice(0, limit);
     }
   }
-  return decodeRequestRows(merged);
+  return readRows(db, merged);
 }
 
 /**
@@ -278,7 +276,7 @@ export function getRequestsByType(
     loadArchive: (idx) => loadRequestArchiveRows(db, idx).filter((r) => r.type === type && inScope(scope, r.session_id)),
     tsOf: (r) => r.timestamp,
   });
-  return decodeRequestRows(merged.slice(offset, offset + limit));
+  return readRows(db, merged.slice(offset, offset + limit));
 }
 
 /**
@@ -325,7 +323,7 @@ export function getRequestsWithFilter(
 
   const sql = `SELECT * FROM requests ${whereClause} ORDER BY timestamp DESC ${limitClause} ${offsetClause}`;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return decodeRequestRows(db.query(sql).all(...params as any[]) as RequestQueryResult[]);
+  return readRows(db, db.query(sql).all(...params as any[]) as RequestQueryResult[]);
 }
 
 /** getTopTokenRequests 결과 행 — payload 원문(사용자 입력·도구 입출력 전체)은 싣지 않는다. */
@@ -391,7 +389,7 @@ export function getTopTokenRequests(
 ): TopTokenRequest[] {
   if (!sessionId) {
     const rows = topTokenRowsFromIndex(db, limit, range, scope);
-    if (rows) return decodeRequestRows(rows);
+    if (rows) return readRows(db, rows);
   }
   const where: string[] = [];
   const params: Array<string | number> = [];
@@ -402,7 +400,7 @@ export function getTopTokenRequests(
 
   const sql = `SELECT ${topColumns(db)} FROM requests${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`
     + ' ORDER BY tokens_total DESC, timestamp DESC LIMIT ?';
-  return decodeRequestRows(db.query(sql).all(...params, limit) as TopTokenRequest[]);
+  return readRows(db, db.query(sql).all(...params, limit) as TopTokenRequest[]);
 }
 
 // =============================================================================
@@ -421,7 +419,7 @@ export function getChildRequestsByParentToolUseId(
   parentToolUseId: string
 ): RequestQueryResult[] {
   // Agent sub-transcript 펼침은 payload 가 필요 → request_payloads LEFT JOIN(단계 C).
-  return decodeRequestRows(db.query(
+  return readRows(db, db.query(
     `SELECT r.*, p.payload, p.payload_algo
        FROM requests r
        LEFT JOIN request_payloads p ON p.request_id = r.id
@@ -442,7 +440,7 @@ export function getChildRequestsByParents(
   if (parentToolUseIds.length === 0) return {};
   const placeholders = parentToolUseIds.map(() => '?').join(',');
   // 배치 sub-transcript 회수도 payload 필요 → request_payloads LEFT JOIN(단계 C).
-  const rows = decodeRequestRows(db.query(
+  const rows = readRows(db, db.query(
     `SELECT r.*, p.payload, p.payload_algo
        FROM requests r
        LEFT JOIN request_payloads p ON p.request_id = r.id

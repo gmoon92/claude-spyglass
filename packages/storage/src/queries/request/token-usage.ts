@@ -84,7 +84,7 @@ function collectCalls(db: Database, fromTs?: number, toTs?: number, scope?: Proj
 }
 
 /** fromTs 뒤에 쓰고 정리로 세션 행이 지워진 세션까지 넣은 범위 — 어느 프로젝트였는지는 합계에 복사해 둔 이름으로 안다. */
-function withGoneSessions(db: Database, scope: ProjectScope | null, fromTs = 0): ProjectScope | null {
+export function withGoneSessions(db: Database, scope: ProjectScope | null, fromTs = 0): ProjectScope | null {
   if (!scope) return null;
   const m = projectNameIn(db, 'project_name', scope.project);
   const gone = db.query(`SELECT DISTINCT session_id AS id FROM usage_by_session_hour
@@ -264,7 +264,7 @@ export interface UsageTopSession {
 }
 
 /** 홈 14일 막대 칸 수(오늘 포함). */
-const USAGE_CHART_DAYS = 14;
+export const USAGE_CHART_DAYS = 14;
 /** 홈 비싼 세션 수. */
 const USAGE_TOP_SESSIONS = 3;
 
@@ -289,7 +289,7 @@ export function getTopUsageSessions(
 
 /** 세션 행이 지워진 세션은 화면의 세션 목록에 없다 — 합계에 복사해 둔 프로젝트 이름을 붙인다. */
 function withCopiedProject(db: Database, sessions: UsageTopSession[]): UsageTopSession[] {
-  const copied = db.query(`SELECT ${canonicalProjectNameExpr(db, 'project_name')} AS name FROM usage_by_session_hour
+  const copied = db.query(`SELECT ${canonicalProjectNameExpr(db, 'u.project_name')} AS name FROM usage_by_session_hour u
     WHERE session_id = ?1 AND project_name IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sessions WHERE id = ?1)
     ORDER BY hour DESC LIMIT 1`);
   let numbers: Map<string, number> | undefined;
@@ -332,19 +332,19 @@ export function sumBySession(calls: UsageRow[]): Map<string, SessionSum> {
 }
 
 
-/** 평소 비교에 쓰는 지난 날 수. */
-const USAGE_TODAY_DAYS = 14;
+/** 평소를 재는 날의 수. 보는 날의 앞이고, 보는 날 자신은 들지 않는다. */
+export const USUAL_DAYS = 14;
 /** 쓴 날이 이보다 적으면 평소와 비교하지 않는다(ADR-002 CON-007). */
-const USAGE_TODAY_MIN_DAYS = 7;
+export const USAGE_TODAY_MIN_DAYS = 7;
 
 /** 서버가 도는 Mac 의 로컬 자정(ms). 서버·화면·메뉴 막대가 같은 기기라 로컬 시간대가 사용자 시간대다. */
-function localDayStart(ts: number): number {
+export function localDayStart(ts: number): number {
   const d = new Date(ts);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
 
-function median(xs: number[]): number {
+export function median(xs: number[]): number {
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
@@ -373,8 +373,8 @@ export function getUsageToday(db: Database, now: number = Date.now(), project: P
     d.setDate(d.getDate() - daysAgo);
     return d.getTime();
   };
-  const scope = withGoneSessions(db, project, startOf(USAGE_TODAY_DAYS));
-  const between = usageReader(db, startOf(USAGE_TODAY_DAYS), now, scope);
+  const scope = withGoneSessions(db, project, startOf(USUAL_DAYS));
+  const between = usageReader(db, startOf(USUAL_DAYS), now, scope);
   const keptFrom = rawKeptFrom(db);
   /** 그날 자정부터 지금과 같은 시각까지의 무게. */
   const untilNow = (start: number): number => {
@@ -384,7 +384,7 @@ export function getUsageToday(db: Database, now: number = Date.now(), project: P
     return sumWeight(between(start, lastHour - 1)) + sumWeight(between(lastHour, lastHour + HOUR_MS - 1)) * (end - lastHour) / HOUR_MS;
   };
 
-  const past = Array.from({ length: USAGE_TODAY_DAYS }, (_, i) => {
+  const past = Array.from({ length: USUAL_DAYS }, (_, i) => {
     const start = startOf(i + 1);
     return { ...sumDay(start, between(start, startOf(i) - 1)), untilNow: untilNow(start) };
   });
@@ -420,12 +420,17 @@ export interface TypicalDay {
 }
 
 /**
- * 오늘 쓴 양과 평소 하루 — 평소 하루는 홈 14일 막대의 지난 날 가운데 쓴 날의 하루치 중앙값이고, 오늘은 넣지 않는다.
+ * 오늘 쓴 양과 평소 하루 — 평소 하루는 오늘의 앞 14일 가운데 쓴 날의 하루치 중앙값이고, 오늘은 넣지 않는다.
  * getUsageToday 의 ratio 는 「같은 시각까지」 견주어 새벽에는 평소 값이 0 에 가깝다. 많이 쓴 날을 가려내는 데는 하루치를 쓴다.
  */
 export function getTypicalDay(db: Database, now: number): TypicalDay {
   const { weight, days } = getUsageToday(db, now);
-  const used = days.slice(0, -1).map((d) => d.weight).filter((w) => w > 0);
+  // 14일 막대에는 오늘이 들어 앞선 날이 열사흘뿐이다.
+  const next = new Date(days[0]!.day_start);
+  const first = next.setDate(next.getDate() - 1);
+  const end = days[0]!.day_start - 1;
+  const oldest = sumDay(first, usageReader(db, first, end)(first, end)).weight;
+  const used = [oldest, ...days.slice(0, -1).map((d) => d.weight)].filter((w) => w > 0);
   const { t } = db.query(`SELECT MIN(t) AS t FROM (
     SELECT MIN(hour) AS t FROM usage_by_session_hour UNION ALL SELECT MIN(timestamp) FROM proxy_requests UNION ALL SELECT MIN(timestamp) FROM requests)`)
     .get() as { t: number | null };

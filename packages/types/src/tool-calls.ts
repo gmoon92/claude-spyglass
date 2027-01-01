@@ -1,5 +1,5 @@
 /**
- * tool-calls.ts — 요청 기록. GET /api/usage/tool-calls?from=&to=&limit=&failed=1 → ToolCallsResponse
+ * tool-calls.ts — 요청 기록. GET /api/usage/tool-calls?from=&to=&limit=&failed=1[&tool=] → ToolCallsResponse
  *
  * 가리기를 켜면 화면이 숨길 글: detail.
  *
@@ -19,7 +19,7 @@ export interface ToolCall {
 }
 
 export interface ToolCallsResponse {
-  /** 그 기간의 호출 모두. */
+  /** 그 기간의 호출 모두. tool 을 주면 이 답의 모든 값이 그 도구의 것이고, rows 는 실패만이다. */
   total: number;
   failed: number;
   lastFailed: ToolCall | null;

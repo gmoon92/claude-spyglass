@@ -48,7 +48,7 @@ function editsOf(db: Database, path: string): Edit[] {
 interface Prompt { at: number; preview: string | null; preview_algo: string | null; prompt_origin: string | null }
 
 /** 그 턴을 시작한 부탁. */
-function askOf(db: Database, { sessionId, turnId }: Edit): Pick<FileEdit, 'ask' | 'askBy'> {
+export function askOf(db: Database, { sessionId, turnId }: Pick<Edit, 'sessionId' | 'turnId'>): Pick<FileEdit, 'ask' | 'askBy'> {
   const prompt = turnId === null ? null : db.query(`SELECT timestamp AS at, preview, preview_algo, prompt_origin FROM requests
     WHERE session_id = ? AND type = 'prompt' AND turn_id = ? ORDER BY timestamp LIMIT 1`).get(sessionId, turnId) as Prompt | null;
   if (!prompt) return { ask: null, askBy: null };

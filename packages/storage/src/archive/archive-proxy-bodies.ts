@@ -32,6 +32,7 @@ import { decodeBlob } from '../payload-codec';
 import { releaseArtifactRefs } from '../artifacts/release-refs';
 import { readIndexes } from '../queries/session/read-ahead';
 import { firstStepSize, nextStepSize } from '../runtime/lock-step';
+import { openForWrite } from '../runtime/open-for-write';
 import type { FileArchiveStore } from './archive-store';
 import { insertArchiveIndexRows, type ArchiveIndexRow } from './archive-index';
 
@@ -103,7 +104,7 @@ export function archiveProxyBodies(
     }
     for (const [file, group] of byFile) {
       closeReader(opts.store.dir, file); // 쓰는 동안 열린 읽기 핸들은 닫는다
-      const adb = new Database(join(opts.store.dir, file), { create: true });
+      const adb = openForWrite(join(opts.store.dir, file));
       try {
         adb.exec(SCHEMA);
         const has = adb.query('SELECT 1 FROM chunks WHERE id = ?');

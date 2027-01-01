@@ -23,6 +23,7 @@
 import type { Database } from 'bun:sqlite';
 import { resolveSystemReminders } from '../system-reminder';
 import type { Request } from '../../schema';
+import { refreshMcpDetails } from './mcp-detail';
 import { ACTIVE_REQUEST_FILTER_SQL } from './read';
 import { getMainThreadContextByTurn } from '../proxy';
 import { decodeText } from '../../payload-codec';
@@ -194,10 +195,10 @@ export interface TurnRef {
 }
 
 /**
- * 세션의 모든 턴과 번호(최신 먼저). getTurnsBySession 의 턴·번호와 같다.
+ * 세션의 모든 턴과 시작한 때(앞선 것부터). getTurnsBySession 의 턴·차례와 같다.
  * 색인만 읽는다 — 큰 세션의 행을 모두 읽으면 디스크에서 1초가 넘는다.
  */
-export function listSessionTurns(db: Database, sessionId: string): TurnRef[] {
+export function turnStarts(db: Database, sessionId: string): Array<{ turn_id: string; at: number }> {
   const firsts = db.query<{ tool: number; turn_id: string; at: number }, [string]>(`
     SELECT type = 'tool_call' AS tool, turn_id, MIN(timestamp) AS at
     FROM requests INDEXED BY idx_requests_session_type_turn_ts
@@ -218,8 +219,12 @@ export function listSessionTurns(db: Database, sessionId: string): TurnRef[] {
   }
   return [...startedAt]
     .sort(([a, x], [b, y]) => x - y || (a < b ? -1 : 1))
-    .map(([turn_id], i) => ({ turn_id, turn_index: i + 1 }))
-    .reverse();
+    .map(([turn_id, at]) => ({ turn_id, at }));
+}
+
+/** 세션의 모든 턴과 번호(최신 먼저). */
+export function listSessionTurns(db: Database, sessionId: string): TurnRef[] {
+  return turnStarts(db, sessionId).map(({ turn_id }, i) => ({ turn_id, turn_index: i + 1 })).reverse();
 }
 
 /** 턴마다 입력 출처를 정하는 값(getTurnsBySession 의 prompt 와 같은 행). preview 는 출처가 저장되지 않은 옛 행에만 싣는다. */
@@ -355,6 +360,7 @@ export function getTurnsBySession(
       if (row.payload != null) row.payload = decodeText(row.payload, row.payload_algo, key) ?? row.payload;
       if (row.preview != null) row.preview = decodeText(row.preview, row.preview_algo, key) ?? row.preview;
     }
+    refreshMcpDetails(db, allRows);
   }
 
   // ─── 2. 메모리 1-pass — turn 별 summary + type 별 분류 ───
@@ -657,7 +663,7 @@ export function getOrphanRowsBySession(db: Database, sessionId: string): Request
   for (const r of rows) {
     if (r.payload != null) r.payload = decodeText(r.payload, r.payload_algo, key) ?? r.payload;
   }
-  return rows;
+  return refreshMcpDetails(db, rows);
 }
 
 /**

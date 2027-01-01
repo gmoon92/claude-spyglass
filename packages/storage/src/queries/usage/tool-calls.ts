@@ -9,10 +9,13 @@
 import type { Database } from 'bun:sqlite';
 import type { ToolCall, ToolCallsResponse } from '@spyglass/types';
 import { getEventsByTypesInRange, parsePayload } from '../event';
+import { refreshCallDetails } from '../request/mcp-detail';
 import { TOOL_FAILURE_SCAN_LIMIT } from '../request/tool-failure';
+import { readFailureCounts, readToolSums } from '../request/tool-hours';
+import { LIVE_STALE_THRESHOLD_MS } from '../session';
 import { listSessionStates, movedOnReader } from '../session-state';
 
-interface FailurePayload { tool_use_id?: string; is_interrupt?: boolean }
+interface FailurePayload { tool_name?: string; tool_use_id?: string; is_interrupt?: boolean }
 interface CallRow { id: string; sessionId: string; turnId: string | null; at: number; tool: string; detail: string | null; useId: string | null; agent: string; open: number }
 
 export function getToolCalls(db: Database, { fromTs, toTs, limit, failedOnly }: { fromTs: number; toTs: number; limit: number; failedOnly: boolean }): ToolCallsResponse {
@@ -41,6 +44,8 @@ export function getToolCalls(db: Database, { fromTs, toTs, limit, failedOnly }: 
     const session = states.get(r.sessionId);
     if (!session || (session.state !== 'waiting' && session.state !== 'running') || stopped.has(r.useId ?? '')) return null;
     if (session.asks.some((a) => a.callId === r.id)) return 'asking';
+    // 물음을 오래 기다리는 대화에 남은 다른 호출은 도는 것이 아니다.
+    if (toTs - session.lastAt > LIVE_STALE_THRESHOLD_MS) return null;
     return movedOn({ sessionId: r.sessionId, agent: r.agent, at: r.at, now: toTs }) ? null : 'running';
   };
   const shape = (r: CallRow): ToolCall[] => {
@@ -48,5 +53,35 @@ export function getToolCalls(db: Database, { fromTs, toTs, limit, failedOnly }: 
     return state ? [{ id: r.id, sessionId: r.sessionId, turnId: r.turnId, at: r.at, tool: r.tool, detail: r.detail, state }] : [];
   };
   const { n } = db.query("SELECT COUNT(*) AS n FROM requests WHERE type = 'tool_call' AND tool_name IS NOT NULL AND timestamp >= ? AND timestamp <= ?").get(fromTs, toTs) as { n: number };
-  return { total: n, failed: failed.size, lastFailed: failedRows(1).flatMap(shape)[0] ?? null, rows: rows.flatMap(shape).slice(0, limit) };
+  return { total: n, failed: failed.size, lastFailed: refreshCallDetails(db, failedRows(1).flatMap(shape))[0] ?? null, rows: refreshCallDetails(db, rows.flatMap(shape).slice(0, limit)) };
+}
+
+/** 한 번에 읽는 실패 이벤트. 다른 도구의 것이 섞여 있다. */
+const FAILED_PAGE = 200;
+
+/**
+ * 한 도구의 실패만. 몇 주를 물어도 되게 호출을 훑지 않는다 — 수는 「문서」의 도구 줄과 같은 합계에서 읽고, 줄은 새 실패부터 모자라지 않을 만큼만 읽는다.
+ * tool 은 기록에 적힌 이름이다(mcp__서버__도구).
+ */
+export function getFailedCallsOf(db: Database, tool: string, { fromTs, toTs, limit }: { fromTs: number; toTs: number; limit: number }): ToolCallsResponse {
+  const failed = readFailureCounts(db, { fromTs, toTs, sourceOnly: false }, (name) => name).get(tool) ?? 0;
+  const runs = (readToolSums(db, { fromTs, toTs }) ?? []).reduce((n, s) => (s.tool_name === tool ? n + s.runs : n), 0);
+  const ids = new Set<string>();
+  for (let to = toTs; ids.size < Math.min(limit, failed);) {
+    const page = getEventsByTypesInRange(db, { eventTypes: ['PostToolUseFailure'], fromTs, toTs: to, limit: FAILED_PAGE });
+    for (const e of page) {
+      const p = parsePayload(e.payload) as FailurePayload;
+      if (p.tool_name === tool && p.is_interrupt !== true && typeof p.tool_use_id === 'string') ids.add(p.tool_use_id);
+    }
+    // 같은 ms 의 나머지를 빠뜨리지 않게 마지막 시각부터 다시 읽는다.
+    const last = page.at(-1)?.timestamp;
+    if (page.length < FAILED_PAGE || last === undefined) break;
+    to = last < to ? last : to - 1;
+  }
+  const rows = refreshCallDetails(db, (db.query(`
+    SELECT id, session_id AS sessionId, turn_id AS turnId, timestamp AS at, tool_name AS tool, tool_detail AS detail
+      FROM requests INDEXED BY idx_requests_tool_use_id WHERE tool_use_id IN (SELECT value FROM json_each(?)) AND type = 'tool_call'
+     ORDER BY timestamp DESC, id DESC LIMIT ?
+  `).all(JSON.stringify([...ids]), limit) as Array<Omit<ToolCall, 'state'>>).map((r): ToolCall => ({ ...r, state: 'failed' })));
+  return { total: runs + failed, failed, lastFailed: rows[0] ?? null, rows };
 }

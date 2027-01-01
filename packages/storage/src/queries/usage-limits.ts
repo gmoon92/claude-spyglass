@@ -23,10 +23,11 @@
  *   - 퍼센트는 소수 첫째 자리까지(0.45 × 100 = 45.000…01 같은 부동소수 잔여를 지운다).
  *
  * 프록시를 거치지 않은 세션의 값은 server runtime/usage-snapshot.ts 가 상태 줄 파일에서 읽어 이 값과 합친다.
- * 호출 흐름: server routes/usage-limits.ts → getUsageLimits(db, Date.now())
+ * 호출 흐름: server routes/usage-limits.ts → getUsageLimits · getLimitWeek(db, Date.now())
  */
 
 import type { Database } from 'bun:sqlite';
+import type { LimitWeek, LimitWeekPoint } from '@spyglass/types';
 
 export interface UsageLimitWindow {
   /** 창 사용률(0~100). */
@@ -111,6 +112,64 @@ export function getUsageLimits(db: Database, nowMs: number): UsageLimits {
     refilled_at: { five_hour: five.refilledAt, seven_day: week.refilledAt },
     five_hour_full_at: five.window ? fiveHourFullAt(readPace(db, nowMs).filter((o) => o.account === row.anthropic_org_id), nowMs) : null,
   };
+}
+
+const WEEK_MS = 7 * 86_400_000;
+const HOUR_MS = 3_600_000;
+
+/** 7일 창이 차 온 길과 같은 계정의 바로 앞 창(T25). 마지막 관측의 계정과 창을 지금 것으로 본다. */
+export function getLimitWeek(db: Database, nowMs: number): LimitWeek {
+  const none: LimitWeek = { since: null, resets_at: null, points: [], last: null };
+  const last = latestByEnd(db.query(SQL_LATEST_CANDIDATES).all() as CandidateRow[]);
+  const resetsAt = last && weekResetOf(last.rate_limit_json);
+  if (!last || !resetsAt) return none;
+  const org = last.anthropic_org_id;
+  // 다시 0 이 되고 아직 새 답이 없다.
+  if (resetsAt <= nowMs) return { ...none, since: resetsAt, last: weekBefore(db, org, resetsAt) };
+  const since = resetsAt - WEEK_MS;
+  return { since, resets_at: resetsAt, points: weekPoints(db, org, resetsAt, nowMs), last: weekBefore(db, org, since) };
+}
+
+function weekResetOf(json: string): number | null {
+  try {
+    return epochSecToMs((JSON.parse(json) as Record<string, string>)['7d-reset']);
+  } catch {
+    return null;
+  }
+}
+
+/** 한 주 넘게 떨어진 것은 바로 앞이 아니다. 창이 바뀌는 사이에 보낸 요청은 새 창의 값을 받아 오므로 건너뛴다. */
+function weekBefore(db: Database, org: string | null, since: number): LimitWeek['last'] {
+  const rows = db.query(`SELECT rate_limit_json AS json FROM proxy_requests
+    WHERE rate_limit_json IS NOT NULL AND anthropic_org_id IS ? AND timestamp < ? AND timestamp >= ? ORDER BY timestamp DESC LIMIT ${LATEST_CANDIDATES}`)
+    .all(org, since, since - WEEK_MS) as { json: string }[];
+  const resetsAt = rows.map((r) => weekResetOf(r.json)).find((at) => at !== null && at < since + WEEK_MS - HOUR_MS);
+  if (!resetsAt) return null;
+  const points = weekPoints(db, org, resetsAt, since);
+  return points.length > 0 ? { since: resetsAt - WEEK_MS, points } : null;
+}
+
+/** 시간마다 읽는 마지막 기록의 수. 동시에 돈 요청은 답이 뒤바뀌어 와 하나만 보면 낮은 값일 수 있다. */
+const PER_HOUR = 5;
+
+/**
+ * 창 하나가 차 온 길 — 시간마다 가장 찬 값. 계정과 리셋 시각이 같은 것만 잇는다.
+ * 창 안에서 사용률은 줄지 않는다. 그래서 그 시간의 모든 기록을 풀지 않고 마지막 몇 개만 보고, 앞의 값보다 낮으면 앞의 값으로 둔다.
+ */
+function weekPoints(db: Database, org: string | null, resetsAt: number, to: number): LimitWeekPoint[] {
+  const lastOf = db.query(`SELECT timestamp AS at, rate_limit_json AS json FROM proxy_requests
+    WHERE rate_limit_json IS NOT NULL AND timestamp >= ? AND timestamp < ? AND anthropic_org_id IS ? ORDER BY timestamp DESC LIMIT ${PER_HOUR}`);
+  const points: LimitWeekPoint[] = [];
+  const since = resetsAt - WEEK_MS;
+  for (let hour = Math.floor(since / HOUR_MS) * HOUR_MS; hour <= to; hour += HOUR_MS) {
+    const seen = (lastOf.all(Math.max(hour, since), Math.min(hour + HOUR_MS, to + 1), org) as { at: number; json: string }[]).flatMap(({ at, json }) => {
+      const reset = weekResetOf(json);
+      const used = reset !== null && Math.abs(reset - resetsAt) < HOUR_MS ? Number((JSON.parse(json) as Record<string, string>)['7d-utilization'] ?? NaN) : NaN;
+      return Number.isFinite(used) ? [{ at, used: Math.round(used * 1000) / 10 }] : [];
+    });
+    if (seen.length > 0) points.push({ at: seen[0]!.at, used: Math.max(points.at(-1)?.used ?? 0, ...seen.map((x) => x.used)) });
+  }
+  return points;
 }
 
 /** 속도를 재는 기간과, 재는 데 필요한 가장 짧은 자료. */

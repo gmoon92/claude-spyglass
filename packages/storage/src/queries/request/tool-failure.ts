@@ -31,6 +31,7 @@ export const TOOL_FAILURE_SCAN_LIMIT = 20_000;
 
 /** 실패 1건 — 집계 입력. */
 export interface ToolFailure {
+  at: number;
   session_id: string;
   /** raw tool_name (Agent·Skill 포함 원본). */
   tool_name: string;
@@ -90,7 +91,7 @@ export function getToolFailures(db: Database, f: ToolFailureFilter = {}): ToolFa
     const p = parsePayload(e.payload);
     if (p.is_interrupt === true) return;
     const tool = p.tool_name || 'unknown';
-    out.push({ session_id: e.session_id, tool_name: tool, tool_detail: toolDetail(tool, p.tool_input) });
+    out.push({ at: e.timestamp, session_id: e.session_id, tool_name: tool, tool_detail: toolDetail(tool, p.tool_input) });
   });
   return out;
 }
@@ -105,7 +106,7 @@ export function getToolFailures(db: Database, f: ToolFailureFilter = {}): ToolFa
 function forEachFailureEvent(
   db: Database,
   f: ToolFailureFilter,
-  visit: (e: { session_id: string; payload: string }) => void,
+  visit: (e: { timestamp: number; session_id: string; payload: string }) => void,
 ): void {
   let toTs = f.toTs;
   let limit = TOOL_FAILURE_SCAN_LIMIT;
@@ -113,7 +114,7 @@ function forEachFailureEvent(
   let seenAtEdge = new Set<string>();
   for (;;) {
     const events = getEventsByTypesInRange(db, {
-      eventTypes: ['PostToolUseFailure'], fromTs: f.fromTs, toTs, sessionId: f.sessionId, limit,
+      eventTypes: ['PostToolUseFailure'], fromTs: f.fromTs, toTs, sessionId: f.sessionId, rareInSession: true, limit,
     });
     let fresh = 0;
     for (const e of events) {

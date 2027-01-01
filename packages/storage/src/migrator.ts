@@ -329,6 +329,22 @@ function flushPanicLog(error: unknown, file: string | null): void {
   }
 }
 
+/** 맥이 멀쩡한 파일을 잠깐 못 열게 할 때가 있다(EPERM, EBUSY). 쉬었다 다시 읽는 간격. */
+const READ_WAITS_MS = [50, 200, 500, 1_000];
+
+/** 잠깐 못 읽는 것만 다시 읽는다. 끝내 안 되거나 다른 까닭이면 그 오류를 그대로 던진다. */
+export function readAgain<T>(read: () => T, waits: readonly number[] = READ_WAITS_MS): T {
+  for (const wait of waits) {
+    try {
+      return read();
+    } catch (error) {
+      if (!['EPERM', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      Bun.sleepSync(wait);
+    }
+  }
+  return read();
+}
+
 /**
  * 파일 기반 마이그레이션 실행
  *
@@ -359,7 +375,7 @@ export function runMigrations(db: Database, debug: boolean = false): void {
     // migrations/ 디렉토리의 .sql 파일 목록 조회 및 정렬
     let files: string[];
     try {
-      files = readdirSync(MIGRATIONS_DIR)
+      files = readAgain(() => readdirSync(MIGRATIONS_DIR))
         .filter(f => f.endsWith('.sql'))
         .sort();
     } catch (error) {
@@ -381,7 +397,8 @@ export function runMigrations(db: Database, debug: boolean = false): void {
 
     const appVersion = readAppVersion();
 
-    // 각 마이그레이션 파일 순차 실행
+    // 적용하기 전에 모두 읽는다 — 중간의 파일을 못 읽어 앞의 것만 적용된 채 멈추지 않게.
+    const pending: Array<{ file: string; version: number; sql: string }> = [];
     for (const file of files) {
       currentFile = file;
       // ADR-002 가드 — 파일명에서 버전 파싱 (999 초과는 throw)
@@ -401,12 +418,13 @@ export function runMigrations(db: Database, debug: boolean = false): void {
         continue;
       }
 
-      const filePath = join(MIGRATIONS_DIR, file);
+      pending.push({ file, version, sql: readAgain(() => readFileSync(join(MIGRATIONS_DIR, file), 'utf8')) });
+    }
 
+    // 각 마이그레이션 파일 순차 실행
+    for (const { file, version, sql } of pending) {
+      currentFile = file;
       try {
-        // SQL 파일 읽기
-        const sql = readFileSync(filePath, 'utf8');
-
         if (debug) {
           console.log(`[migrator] Applying ${file}...`);
         }

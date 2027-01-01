@@ -69,11 +69,19 @@ export function projectNameIn(db: Database, column: string, name: string): { sql
 
 /**
  * 프로젝트 단위 GROUP BY 용 SQL 식 — 별칭이면 대표 이름으로 바꿔 한 그룹으로 합친다.
- * 테이블이 없으면 컬럼 그대로.
+ * 테이블이 없으면 컬럼 그대로. column 에는 표 이름을 붙인다 — 그냥 project_name 이면 별칭 표의 칸으로 읽혀 바뀌지 않는다.
  */
 export function canonicalProjectNameExpr(db: Database, column: string): string {
   if (!hasAliasTable(db)) return column;
   return `COALESCE((SELECT a.project_name FROM project_aliases a WHERE a.alias = ${column}), ${column})`;
+}
+
+/** 대화마다 지금의 프로젝트 이름. 정리로 세션 행이 지워진 대화는 합계에 복사해 둔 이름이고, 모르면 null. */
+export function projectsOf(db: Database, sessionIds: string[]): Record<string, string | null> {
+  const copied = '(SELECT u.project_name FROM usage_by_session_hour u WHERE u.session_id = j.value AND u.project_name IS NOT NULL LIMIT 1)';
+  const rows = db.query(`SELECT j.value AS id, ${canonicalProjectNameExpr(db, `COALESCE(s.project_name, ${copied})`)} AS name
+    FROM json_each(?) j LEFT JOIN sessions s ON s.id = j.value`).all(JSON.stringify(sessionIds)) as Array<{ id: string; name: string | null }>;
+  return Object.fromEntries(rows.map((r) => [r.id, r.name]));
 }
 
 export function listProjectAliases(db: Database): ProjectAliasRow[] {

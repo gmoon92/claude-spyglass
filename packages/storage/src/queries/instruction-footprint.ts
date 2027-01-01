@@ -8,14 +8,14 @@
  *  - claude_events 의 InstructionsLoaded 이벤트(file_path·memory_type·load_reason)로 파일별 로드 횟수를 센다.
  *  - 최신 시스템 프롬프트 크기를 함께 돌려주고, 요청하면 system_reminder 크기의 일별 추이도 돌려준다.
  *
- * 외부 노출: getInstructionFootprint, parseInstructionBlocks
- * 호출자: server routes/instructions.ts (GET /api/instructions/footprint)
+ * 외부 노출: getInstructionFootprint, parseInstructionBlocks, sliceInstructions
+ * 호출자: server routes/instructions.ts (GET /api/instructions/footprint), domain/sent-text.ts(sliceInstructions)
  * 의존: queries/event.ts getEventsByTypesInRange
  *
  * 한계:
  *  - 블록 분할은 Claude Code 가 붙이는 `Contents of <경로> (<설명>):` 줄 형식에 기댄다. 형식이 바뀌면
  *    파일별 바이트(avg_bytes 등)가 비고, InstructionsLoaded 기반 로드 집계만 남는다(깨지지 않고 비는 쪽으로 실패).
- *  - 스킬·에이전트 목록은 system_reminder 에서 찾지 못했다(별도 첨부 위치로 보이나 확인 못 함) — 집계에 없다.
+ *  - 스킬 설명은 system_reminder 가 아니라 messages 의 role 이 system 인 글에 있어 집계에 없다.
  *  - 표본은 "세션별 가장 최근 요청 1건" 이다. 같은 세션의 지침 구성이 중간에 바뀌면 마지막 상태만 반영된다.
  */
 
@@ -48,6 +48,9 @@ export interface InstructionBlock {
 const MARKER = /^Contents of (.+?)(?: \(([^)\n]*)\))?:[ \t]*$/gm;
 const REMINDER_CLOSE = '</system-reminder>';
 
+/** 지침 파일 하나가 실린 자리. start 는 마커 줄의 처음이고 end 는 들지 않는다. */
+export interface InstructionSlice { path: string; description: string | null; start: number; end: number; body: string }
+
 /**
  * system_reminder 텍스트를 지침 파일 블록으로 나눈다.
  *
@@ -55,21 +58,25 @@ const REMINDER_CLOSE = '</system-reminder>';
  * 같은 파일이 여러 번 실리면(압축 뒤 재첨부 등) 실린 만큼 각각 한 항목으로 돌려준다.
  */
 export function parseInstructionBlocks(text: string): InstructionBlock[] {
+  return sliceInstructions(text).map(({ path, description, body }) => ({ file_path: path, description, bytes: Buffer.byteLength(body, 'utf8') }));
+}
+
+/** 나눈 자리와 본문까지. */
+export function sliceInstructions(text: string): InstructionSlice[] {
   const markers: Array<{ start: number; bodyStart: number; path: string; description: string | null }> = [];
   for (const m of text.matchAll(MARKER)) {
     const start = m.index ?? 0;
     markers.push({ start, bodyStart: start + m[0].length, path: m[1], description: m[2] ?? null });
   }
-  const blocks: InstructionBlock[] = [];
+  const slices: InstructionSlice[] = [];
   for (let i = 0; i < markers.length; i++) {
     const cur = markers[i];
     let end = i + 1 < markers.length ? markers[i + 1].start : text.length;
     const close = text.indexOf(REMINDER_CLOSE, cur.bodyStart);
     if (close !== -1 && close < end) end = close;
-    const body = text.slice(cur.bodyStart, end).trim();
-    blocks.push({ file_path: cur.path, description: cur.description, bytes: Buffer.byteLength(body, 'utf8') });
+    slices.push({ path: cur.path, description: cur.description, start: cur.start, end, body: text.slice(cur.bodyStart, end).trim() });
   }
-  return blocks;
+  return slices;
 }
 
 // =============================================================================

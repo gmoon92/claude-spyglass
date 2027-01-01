@@ -6,7 +6,7 @@
 import type { Database } from 'bun:sqlite';
 import type { NowAwayKind } from '@spyglass/types';
 
-export const AWAY_KINDS: readonly NowAwayKind[] = ['permission', 'question', 'stuck', 'finished', 'todo', 'repeat'];
+export const AWAY_KINDS: readonly NowAwayKind[] = ['permission', 'question', 'stuck', 'finished', 'todo', 'repeat', 'wall'];
 
 /** at 은 사람이 본 줄의 때다. 그 뒤에 온 기록은 본 적이 없으니 치우지 않는다. */
 export function putAway(db: Database, { kind, key, at }: { kind: NowAwayKind; key: string; at: number }): void {

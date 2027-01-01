@@ -130,6 +130,9 @@ export type { DocSource, PackedDocs } from './packed-strings';
 // 빌트인·플러그인 정의 판정 — 카탈로그·문서 건강 공용(단일 출처)
 export { BUILTIN_AGENTS, BUILTIN_SKILLS, isExternalDocName } from './external-docs';
 export { keepNewReminderBlocks } from './system-reminder';
+export { HIDDEN, hideAndCut, hideLines, hideSecrets, hideSecretValue, isSecretName } from './hide-secrets';
+export { hideFields, mcpDetail } from './hide-fields';
+export type { HideOptions } from './hide-fields';
 // 사람 글에 붙은 도구 알림 걷기 — 출처 분류·매칭(server)과 판정 발췌(storage) 공용(단일 출처)
 export { ORCA_NUDGE_RE, stripToolNotices } from './tool-notices';
 // 문서 건강 계산 제한 시간 — Worker 제한(server)과 화면 대기(web) 공용(단일 출처)
@@ -139,13 +142,30 @@ export { lastWeekOf, type LastWeek } from './week';
 export type { TopAsk, TopAsksResponse } from './top-asks';
 export type { LongTalk, LongTalksResponse } from './long-talks';
 export type { ToolCall, ToolCallsResponse } from './tool-calls';
+export { weekLimitOf } from './picture';
+export { FOG_FROM, LOW_FROM, lowOf, RAIN_FROM, seasonOf, skyAt, STUCK_GROUP_MS } from './weather';
+export type { Season, Sky, StuckRun } from './weather';
+export type {
+  AskSum, AsksWhole, AskWhy, DayAlive, DayAsk, DayAsks, DayDay, DayDays, DayHour, DayHours, DayPicture, DayRewind, DayRewindAnswer, DayTalks, DayUsed, DocAsk, DocAsks, DocDay,
+  DocDays, DocRow, LoadedFile, PictureFrame, PictureMark, PictureScale, ClearMark, TalkMark, RewindAsk, RewindStep, TalkCell, TalkCompaction, TalkMini, TalkMiniCell, TalkMinis, TalkOneTurn, TalkShape, ToolTurn,
+  WeekLimit, WeekLimitSource,
+} from './picture';
 
 export { FIND_KINDS, type FileEdit, type FileHistoryResponse, type FindKind, type FindResponse, type FindRow, type FoundOne } from './find';
+export { codeLine, isTellingLine, type CodeChange, type CodeCommitResponse, type CodeEdit, type CodeFileResponse, type CodeHit, type CodeLineResponse, type CodeText } from './code-history';
 export type { Repeat, RepeatedAsk, RepeatsResponse } from './repeats';
-export type { Talk, TalksResponse } from './talks';
-export type { AskDid, TalkAsk, TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStep, TalkStepsResponse } from './talk-asks';
-export type { NowAwayKind, NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting } from './now';
+export type { AgainAsk, AgainDoc, AgainDocChoice, AgainDoor, AgainHit, AgainOne, AgainPath, AgainResponse, AgainRow } from './again';
+export { AGAIN_ASK_OPENERS } from './again';
+export type { HookRow, HookSlow, HookTimes, HookToolsAnswer, HookToolsAt, ServerTool, ToolServer } from './hook-tools';
+export type { Talk, TalkFolds, TalkGroup, TalkSort, TalksResponse } from './talks';
+export type { TalkFile, TalkFileSavedResponse, TalkFilesResponse } from './talk-files';
+export type { CacheBreak, SavingCause, SavingCell, SavingItem, SavingPart, TalkSavings } from './talk-savings';
+export type { FirstCall, SentGroup, SentKind, SentPart, SentResponse, SentText } from './talk-sent';
+export type { AskDid, TalkAsk, TalkAsksResponse, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkReads, TalkStep, TalkStepBody, TalkStepPart, TalkStepsResponse, TalkTool, TalkTools, TalkTurn, TalkTurnStep } from './talk-asks';
+export type { ComputerProgram, ComputerTalk, ComputerTalkState, ThisComputer } from './this-computer';
+export type { NowAwayKind, NowFinished, NowLeft, NowLeftResponse, NowResponse, NowRunning, NowWaiting, TalkState } from './now';
 // SSE 핑 간격(server)과 조용해진 연결을 버리는 규칙(web·tui) 공용(단일 출처)
 export { createSilenceCheck, SSE_PING_MS, SSE_SILENCE_MS, type SSELine } from './sse';
 // 바뀐 턴만 받아 합치기 — 화면(web)이 쓰고 server 시험이 계약을 고정한다
 export { mergeChangedTurns } from './changed-turns';
+export type { LimitWeek, LimitWeekPoint } from './limit-week';

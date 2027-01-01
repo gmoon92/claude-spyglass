@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createRequest } from '../queries/request/write';
-import { getAskDid, getAskSteps, getTalkLengthBars } from '../queries/talk-asks';
+import { countEditedFiles, getAskDid, getAskSteps, getTalkLengthBars } from '../queries/talk-asks';
 
 let db: Database;
 let seq = 0;
@@ -26,6 +26,15 @@ beforeEach(() => {
   db.run("INSERT INTO sessions (id, project_name, started_at) VALUES ('s', 'shop', 0)");
 });
 afterEach(() => db.close());
+
+it('고친 파일은 겹치지 않게 세고, 맡긴 일이 고친 것도 세고, 임시 파일은 뺀다', () => {
+  tool(1, 'Write', '/p/a.ts');
+  tool(2, 'Edit', '/p/a.ts');
+  tool(3, 'Edit', '/p/b.ts', { agent_id: 'sub' });
+  tool(4, 'Write', '/private/tmp/x.py');
+  tool(5, 'Read', '/p/c.ts');
+  expect([countEditedFiles(db, 's'), countEditedFiles(db, 'none')]).toEqual([2, 0]);
+});
 
 describe('한 일', () => {
   const did = () => Object.fromEntries(getAskDid(db, 's', [{ id: 'a', at: 10 }, { id: 'b', at: 20 }, { id: 'c', at: 30 }]));
@@ -87,11 +96,11 @@ describe('단계', () => {
     expect(steps()).toEqual([{ kind: 'use', name: 'chrome' }, { kind: 'question', text: '어느 쪽인가요?' }]);
   });
 
-  it('많으면 명령을 앞에서부터 덜고 파일은 남긴다', () => {
-    for (let i = 0; i < 14; i++) tool(i, 'Bash', `run ${i}`);
-    tool(20, 'Edit', '/p/a.ts');
+  it('많으면 마지막 것들을 한 차례 그대로 주고, 앞에서 던 수를 준다', () => {
+    tool(0, 'Edit', '/p/a.ts');
+    for (let i = 1; i <= 202; i++) tool(i, 'Bash', `run ${i}`);
     const r = getAskSteps(db, 's', ALL);
-    expect([r.steps.length, r.more, r.steps[0], r.steps.at(-1)]).toEqual([12, 3, { kind: 'run', text: 'run 3' }, { kind: 'edit', name: 'a.ts' }]);
+    expect([r.steps.length, r.more, r.steps[0], r.steps.at(-1)]).toEqual([200, 3, { kind: 'run', text: 'run 3' }, { kind: 'run', text: 'run 202' }]);
   });
 
   it('되풀이했거나 끝내 풀지 못한 실패만 준다. 내가 멈춘 것은 실패가 아니다', () => {

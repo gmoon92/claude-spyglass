@@ -5,10 +5,11 @@
  * @see docs/planning/03-adr.md - ADR-002
  */
 
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import { WAL_MODE_PRAGMAS } from './schema';
 import { runMigrations } from './migrator';
 import { assertLiveDataAllowed } from './runtime/live-data-guard';
+import { openForWrite } from './runtime/open-for-write';
 import { setting } from '@spyglass/types';
 import fs from 'fs';
 
@@ -73,13 +74,8 @@ export class SpyglassDatabase {
     const dbDir = this.options.dbPath.substring(0, this.options.dbPath.lastIndexOf('/'));
     this.ensureDirectory(dbDir);
 
-    // 데이터베이스 연결
-    this.db = new Database(this.options.dbPath, { create: true });
-
-    // WAL 모드 설정
-    if (this.options.walMode) {
-      this.enableWalMode();
-    }
+    // 데이터베이스 연결 + WAL 모드 설정
+    this.db = openForWrite(this.options.dbPath, this.options.walMode ? (db) => this.enableWalMode(db) : undefined);
 
     // 스키마 초기화
     if (this.options.autoInit) {
@@ -147,7 +143,7 @@ export class SpyglassDatabase {
   }
 
   /** WAL 모드 활성화 */
-  private enableWalMode(): void {
+  private enableWalMode(db: Database): void {
     const pragmas = WAL_MODE_PRAGMAS
       .replace(/--[^\n]*/g, '')
       .split(';')
@@ -155,12 +151,12 @@ export class SpyglassDatabase {
       .filter(p => p.length > 0);
 
     for (const pragma of pragmas) {
-      this.db.prepare(pragma).run();
+      db.run(pragma);
     }
 
     if (this.options.debug) {
       // WAL 모드 확인
-      const result = this.db.query("PRAGMA journal_mode;").get() as { journal_mode: string };
+      const result = db.query("PRAGMA journal_mode;").get() as { journal_mode: string };
       console.log(`[SpyglassDB] Journal mode: ${result?.journal_mode}`);
     }
   }

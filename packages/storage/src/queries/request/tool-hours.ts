@@ -12,7 +12,7 @@
  * 원본이 지워진 시간의 합계는 굳은 값이다. 정리가 지우기 직전에 settleToolHours 로 밀린 시간을 마저 세고, 그 뒤로는 다시 세지 않는다.
  * 기간의 시작이 없으면 원본이 남은 기간만 센다 — 다른 화면의 「전체」와 맞춘다. 굳은 시간은 시작을 준 조회만 읽는다.
  * 호출 흐름: server runtime/usage-worker.ts → drainRecountQueue(RECOUNT_KINDS) / session/retention.ts → settleToolHours /
- *   aggregate-tool.ts → readToolSums·readFailureCounts / aggregate-strip.ts → readFailureCounts
+ *   aggregate-tool.ts → readToolSums·readFailureCounts / aggregate-strip.ts → readFailureCounts / picture-talk.ts → readTalkTools
  */
 
 import type { Database } from 'bun:sqlite';
@@ -278,6 +278,33 @@ export function readFailureCounts(
     }
     for (const r of fullHours<{ tool_name: string; tool_detail: string; failures: number }>(db, 'failures', 'failures > 0', spans, scope)) {
       add(r, r.failures);
+    }
+    return out;
+  })();
+}
+
+export interface TalkTools { runs: Map<string, number>; failed: number }
+
+/** 이 대화들이 fromTs 부터 쓴 도구와 실패 수. 합계에는 대화 색인이 없어 시간으로 좁힌다. */
+export function readTalkTools(db: Database, talkIds: string[], fromTs: number): Map<string, TalkTools> {
+  return db.transaction((): Map<string, TalkTools> => {
+    const spans = spansOf(db, fromTs, undefined);
+    const out = new Map(talkIds.map((id): [string, TalkTools] => [id, { runs: new Map(), failed: 0 }]));
+    const add = (id: string, tool: string, runs: number, failed: number): void => {
+      const talk = out.get(id);
+      if (!talk) return;
+      if (runs > 0 && tool !== '') talk.runs.set(tool, (talk.runs.get(tool) ?? 0) + runs);
+      talk.failed += failed;
+    };
+    for (const [start, end] of spans.pieces) {
+      const { table, where } = toolCallSource(db, start);
+      const rows = db.query(`SELECT session_id, COALESCE(tool_name, '') AS tool, COUNT(*) AS runs FROM ${table}
+        WHERE timestamp >= ? AND timestamp < ? AND ${where} GROUP BY 1, 2`).all(start, end) as Array<{ session_id: string; tool: string; runs: number }>;
+      for (const r of rows) add(r.session_id, r.tool, r.runs, 0);
+      for (const f of getToolFailures(db, { fromTs: start, toTs: end - 1 })) add(f.session_id, f.tool_name, 0, 1);
+    }
+    for (const r of fullHours<{ session_id: string; tool_name: string; runs: number; failures: number }>(db, 'session_id, runs, failures', '1=1', spans, null)) {
+      add(r.session_id, r.tool_name, r.runs, r.failures);
     }
     return out;
   })();

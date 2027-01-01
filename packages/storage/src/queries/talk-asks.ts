@@ -6,14 +6,15 @@
  * 호출자: server domain/talk-asks.ts
  */
 import type { Database } from 'bun:sqlite';
-import type { AskDid, TalkStep } from '@spyglass/types';
+import { hideAndCut, hideSecrets, type AskDid, type TalkStep } from '@spyglass/types';
 import { firstSentence } from './answer-text';
 import { getEventsByTypesInRange } from './event';
 import { parse, readable } from './now';
 import { getMainThreadContextByTurn } from './proxy';
 import type { SessionPromptPreview } from './session/prompt-previews';
 
-const STEPS_MAX = 12;
+/** 한 부탁의 단계는 보통 열여섯, 많으면 수백이다. 화면은 마지막 몇 개만 보이고 나머지를 접는다. */
+const STEPS_MAX = 200;
 const TEXT_MAX = 200;
 const FAILURES_MAX = 200;
 const BARS = 8;
@@ -36,8 +37,16 @@ export function turnStartedAt(db: Database, sessionId: string, turnId: string): 
   return (db.query('SELECT MIN(timestamp) AS at FROM requests WHERE session_id = ? AND turn_id = ?').get(sessionId, turnId) as { at: number | null }).at;
 }
 
-const EDITS = new Set(['Edit', 'MultiEdit', 'NotebookEdit']);
-const SEARCHES = new Set(['Grep', 'Glob', 'WebSearch']);
+export const EDITS = new Set(['Edit', 'MultiEdit', 'NotebookEdit']);
+
+/** 그 대화가, turnId 를 주면 그 요청이 편집 도구로 만들거나 고친 파일의 수. 임시 폴더의 것은 뺀다. 명령으로 바꾼 것은 모른다. */
+export function countEditedFiles(db: Database, talkId: string, turnId?: string): number {
+  const rows = db.query(`SELECT DISTINCT tool_detail AS path FROM requests
+    WHERE session_id = ? ${turnId === undefined ? '' : 'AND turn_id = ?'} AND type = 'tool_call' AND event_type = 'tool'
+      AND tool_name IN ('Write', 'Edit', 'MultiEdit', 'NotebookEdit') AND tool_detail <> ''`).all(...(turnId === undefined ? [talkId] : [talkId, turnId])) as Array<{ path: string }>;
+  return rows.filter(({ path }) => !isTemp(path)).length;
+}
+export const SEARCHES = new Set(['Grep', 'Glob', 'WebSearch']);
 /** 임시 폴더는 사람이 볼 파일이 아니다. */
 const isTemp = (path: string): boolean => /^(\/private)?\/tmp\/|\/\.tmp\//.test(path);
 
@@ -82,7 +91,7 @@ interface Range { from: number; /** 이 시각은 들지 않는다. 마지막 �
 interface ToolRow { at: number; tool: string; detail: string | null; command: string | null; algo: string | null }
 interface FailurePayload { tool_name?: string; tool_input?: Record<string, unknown>; is_interrupt?: boolean }
 
-/** 한 부탁에서 한 일, 앞선 것부터. 많으면 명령과 찾은 것을 앞에서부터 덜고 그 수를 more 로 준다. */
+/** 한 부탁에서 한 일, 앞선 것부터. 많으면 마지막 것들만 주고 앞에서 던 수를 more 로 준다. */
 export function getAskSteps(db: Database, sessionId: string, { from, to }: Range): { steps: TalkStep[]; more: number; answer: string | null } {
   const last = (to ?? Number.MAX_SAFE_INTEGER) - 1;
   const tools = db.query(`
@@ -95,7 +104,7 @@ export function getAskSteps(db: Database, sessionId: string, { from, to }: Range
      WHERE session_id = ? AND type = 'response' AND timestamp >= ? AND timestamp <= ? AND agent_id IS NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, from, last) as { preview: string | null; preview_algo: string | null } | null;
   const placed = [...stepsOf(tools), ...failuresOf(db, sessionId, from, last, tools.at(-1)?.at ?? 0)].sort((a, b) => a.at - b.at).map((x) => x.step);
-  const steps = shorten(placed);
+  const steps = placed.slice(-STEPS_MAX);
   return { steps, more: placed.length - steps.length, answer: firstSentence(readable(answer?.preview ?? null, answer?.preview_algo ?? null) ?? '') };
 }
 
@@ -125,7 +134,7 @@ function stepsOf(rows: ToolRow[]): Placed[] {
       continue;
     }
     if (!r.detail) continue;
-    const text = r.detail.slice(0, TEXT_MAX);
+    const text = hideAndCut(r.detail, TEXT_MAX);
     if (r.tool === 'Read') once(r.at, 'read', { kind: 'read', count: read.size, name: read.size === 1 ? baseName(r.detail) : null });
     else if (EDITS.has(r.tool) || r.tool === 'Write') {
       // 쓰고 나서 고친 파일은 한 줄이면 된다.
@@ -139,7 +148,7 @@ function stepsOf(rows: ToolRow[]): Placed[] {
   return out;
 }
 
-const baseName = (path: string): string => path.split(/[\\/]/).findLast((x) => x !== '') ?? path;
+export const baseName = (path: string): string => path.split(/[\\/]/).findLast((x) => x !== '') ?? path;
 
 /** 이름이 같은 파일이 또 있으면 폴더를 붙인다. */
 function nameAmong(path: string, all: readonly string[]): string {
@@ -148,9 +157,10 @@ function nameAmong(path: string, all: readonly string[]): string {
 }
 
 /** 명령의 첫 줄. 주석과 폴더를 옮기는 앞머리는 무엇을 했는지 말해 주지 않는다. */
-function commandLine(command: string): string {
-  const lines = command.split('\n').map((l) => l.trim().replace(/^cd\s+("[^"]*"|'[^']*'|[^\s;&]+)\s*(&&|;|$)\s*/, '')).filter((l) => l !== '' && !l.startsWith('#'));
-  return (lines[0] ?? command.trim()).slice(0, TEXT_MAX);
+export function commandLine(command: string): string {
+  const hidden = hideSecrets(command);
+  const lines = hidden.split('\n').map((l) => l.trim().replace(/^cd\s+("[^"]*"|'[^']*'|[^\s;&]+)\s*(&&|;|$)\s*/, '')).filter((l) => l !== '' && !l.startsWith('#'));
+  return (lines[0] ?? hidden.trim()).slice(0, TEXT_MAX);
 }
 
 /** 한 번 실패하고 다른 길을 찾은 것은 뺀다 — 거의 모든 부탁에 있다. 되풀이했거나 그 뒤로 끝낸 일이 없는 것만 준다. */
@@ -168,20 +178,11 @@ function failuresOf(db: Database, sessionId: string, from: number, last: number,
   return [...same.values()].filter((f) => f.count > 1 || f.at > doneAt).map(({ at, text, count }) => ({ at, step: { kind: 'failed', text, count } }));
 }
 
-function failedText(tool: string, input: Record<string, unknown>): string {
+export function failedText(tool: string, input: Record<string, unknown>): string {
   if (typeof input.command === 'string') return commandLine(input.command);
   if (typeof input.file_path === 'string') return baseName(input.file_path);
   const other = ['description', 'pattern', 'url', 'query'].map((f) => input[f]).find((v): v is string => typeof v === 'string' && v.trim() !== '');
-  return other?.trim().slice(0, TEXT_MAX) ?? tool;
-}
-
-/** 무엇이 바뀌었나(파일)와 어디서 막혔나가 명령 한 줄보다 중요하다. */
-function shorten(steps: TalkStep[]): TalkStep[] {
-  let over = steps.length - STEPS_MAX;
-  if (over <= 0) return steps;
-  const light = new Set<TalkStep['kind']>(['run', 'web', 'use']);
-  const kept = steps.filter((s) => !(light.has(s.kind) && over-- > 0));
-  return kept.slice(0, STEPS_MAX);
+  return other ? hideAndCut(other.trim(), TEXT_MAX) : tool;
 }
 
 /** 대화가 길어진 모습 — 턴을 앞뒤로 여덟 묶음으로 나눠 묶음의 마지막 길이를 준다. */

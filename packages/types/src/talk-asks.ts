@@ -1,8 +1,8 @@
 /**
- * talk-asks.ts — 대화의 「자세히」. GET /api/talks/asks·did·steps·length·raw 의 답
+ * talk-asks.ts — 대화의 「자세히」. GET /api/talks/asks·did·steps·turn·length·raw 의 답
  *
  * 시각은 모두 ms. 서버는 문장을 만들지 않는다 — 한 일은 종류로 주고 화면이 말로 바꾼다.
- * 가리기를 켜면 화면이 숨길 글: TalkAsk.text, TalkStep 의 name·text, answer, TalkRaw.text.
+ * 가리기를 켜면 화면이 숨길 글: TalkAsk.text, TalkStep 의 name·text, answer, TalkRaw.text, TalkTurn 의 ask·answer 와 단계의 name·error.
  *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
@@ -45,10 +45,103 @@ export interface TalkStepsResponse {
   ask: string;
   /** 한 차례대로. */
   steps: TalkStep[];
-  /** 싣지 않은 단계의 수. */
+  /** 많아서 싣지 않은 앞쪽 단계의 수. */
   more: number;
   /** 마지막 답의 첫 문장. */
   answer: string | null;
+}
+
+/** 차례에서 한 일 하나. 부른 것마다 한 줄이다. */
+export interface TalkTurnStep {
+  id: string;
+  at: number;
+  /** use 는 나머지 도구이고 name 이 도구의 이름이다. */
+  kind: 'read' | 'search' | 'edit' | 'write' | 'run' | 'skill' | 'agent' | 'question' | 'use';
+  /** 파일의 이름(경로 아님), 명령의 설명이나 첫 줄, 찾은 말, 「물음 → 고른 답」. */
+  name: string;
+  ms: number | null;
+  /** 막혔으면 받은 오류의 원문. */
+  error: string | null;
+  /** 막힌 것의 실마리. 막히지 않았거나 아는 것이 없으면 없다. */
+  wall?: {
+    /** 흔한 오류의 풀이를 찾는 열쇠. again.ts AgainRow.explain 과 같다. */
+    explain: string | null;
+    /** /api/again 의 같은 줄. 그 목록에 없으면 되풀이된 것이 아니다. 늘 나는 것(없는 파일, 한 번 쓴 스크립트)은 null. */
+    again: string | null;
+  };
+}
+
+/** 넣거나 받은 글 하나. */
+export interface TalkStepPart {
+  /** 도구가 쓰는 칸의 이름(command, file.content). 글만 받았으면 null. */
+  name: string | null;
+  text: string;
+  /** 길어서 싣지 않은 뒤의 글자 수. */
+  more: number;
+}
+
+/** GET /api/talks/step?id=&step=&at= — 한 일 하나에 넣은 것과 받은 것. 본문을 정리한 것은 둘 다 비어 있다. 비밀번호와 키는 서버가 가려 준다. */
+export interface TalkStepBody { given: TalkStepPart[]; got: TalkStepPart[] }
+
+/** GET /api/talks/turn?id=&turn= — 차례 하나의 처음부터 끝까지. 비밀번호와 키는 서버가 가려 준다. */
+export interface TalkTurn {
+  turnId: string;
+  at: number;
+  /** 몇 번째 차례인가(1부터)와 이 대화의 차례 수. */
+  index: number;
+  turns: number;
+  /** 앞뒤 차례. */
+  prev: string | null;
+  next: string | null;
+  /** auto 는 알림 따위로 저절로 이어진 차례다. */
+  origin: 'human' | 'auto';
+  /** 내가 친 말의 전문. 저절로 이어졌거나 그림만 보냈으면 null. */
+  ask: string | null;
+  /** 마지막 답의 전문. */
+  answer: string | null;
+  /** 답이 없을 때, 일하는 도중에 마지막으로 한 말과 그때. 그 뒤에 한 일이 더 있다. 답이 있거나 한 말이 없으면 null. */
+  midway: { at: number; text: string } | null;
+  /** 앞선 것부터 200개까지. */
+  steps: TalkTurnStep[];
+  /** 200개 뒤의 수. */
+  more: number;
+  /** 쓴 양과 Claude 를 부른 횟수. 맡긴 에이전트의 것도 든다. */
+  weight: number;
+  calls: number;
+  model: string | null;
+  /** 가장 찼을 때의 토큰과 한도. 모르면 둘 다 null. */
+  peak: number | null;
+  window_max: number | null;
+  /** 끝난 일이 없으면 null. */
+  ms: number | null;
+}
+
+/** 도구 한 종류. */
+export interface TalkTool {
+  kind: TalkTurnStep['kind'];
+  /** kind 가 use 일 때 그 도구의 이름. */
+  name: string | null;
+  /** 부른 횟수와 그 가운데 막힌 것. */
+  calls: number;
+  failed: number;
+  /** 걸린 시간의 합. 걸린 시간을 모르는 종류(스킬, 맡긴 일, 물음)면 null. */
+  ms: number | null;
+}
+
+/** GET /api/talks/tools?id= — 무엇을 많이 했고 무엇이 오래 걸렸나. 맡긴 에이전트가 한 일은 들지 않는다. */
+export interface TalkTools {
+  /** 오래 걸린 것부터. */
+  tools: TalkTool[];
+  /** 가장 오래 걸린 하나. 잰 것이 없으면 null. */
+  slowest: { turnId: string; kind: TalkTurnStep['kind']; name: string; ms: number } | null;
+}
+
+/** GET /api/talks/reads?id= — 이 대화에 실린 규칙 파일과 불린 스킬. 놓친 것은 /api/sessions/:id/misses 다. */
+export interface TalkReads {
+  /** 규칙 파일의 경로. 저절로 실린 것만이다. */
+  rules: string[];
+  /** 많이 불린 것부터. */
+  skills: { name: string; calls: number }[];
 }
 
 /** GET /api/talks/length?id= */

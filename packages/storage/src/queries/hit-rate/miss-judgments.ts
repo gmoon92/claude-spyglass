@@ -15,7 +15,7 @@
  * 의존성: payload-codec encodeText·decodeText, runtime/encryption(미리보기와 같은 암호화 규칙).
  */
 import type { Database } from 'bun:sqlite';
-import { stripToolNotices } from '@spyglass/types';
+import { hideSecrets, stripToolNotices } from '@spyglass/types';
 import { decodeText, encodeText } from '../../payload-codec';
 import { getActiveKey, shouldEncrypt } from '../../runtime/encryption';
 
@@ -123,7 +123,9 @@ type RawRow = Omit<DocVerdictRow, 'excerpt'> & { excerpt: string | null; excerpt
 function toRow(r: RawRow): DocVerdictRow {
   let excerpt: string | null = null;
   try {
-    excerpt = decodeText(r.excerpt, r.excerpt_algo, getActiveKey());
+    // 받는 쪽이 낱말로 쪼갠다. 쪼갠 키는 알아볼 수 없다.
+    const saved = decodeText(r.excerpt, r.excerpt_algo, getActiveKey());
+    excerpt = saved && hideSecrets(saved);
   } catch {
     excerpt = null; // 키가 바뀌었거나 없음 — 판정은 남기고 발췌만 비운다
   }

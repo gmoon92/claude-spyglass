@@ -713,6 +713,13 @@ const MAIN_THREAD_CONDITION = `COALESCE(tools_count, 0) > 0
         AND NOT (COALESCE(tools_count, 0) = 1 AND COALESCE(messages_count, 0) <= 1)
         AND ${NOT_COMPACT_SUMMARY}`;
 
+/** 그 대화의 마지막 본체 요청 가운데 본문이 아직 표에 있는 것. 없으면 null. */
+export function getLastMainManifest(db: Database, sessionId: string): { at: number; manifest: string } | null {
+  return db.query(`SELECT timestamp AS at, payload_manifest AS manifest FROM proxy_requests
+    WHERE session_id = ? AND payload_manifest_algo = 'chunks/v2' AND payload_manifest IS NOT NULL AND ${MAIN_THREAD_CONDITION}
+    ORDER BY timestamp DESC LIMIT 1`).get(sessionId) as { at: number; manifest: string } | null;
+}
+
 /**
  * 세션의 "현재 컨텍스트" proxy 행 — 가장 최근 대화 본체 요청을 반환.
  *
@@ -766,6 +773,14 @@ export function getMainThreadContextByTurn(db: Database, sessionId: string, turn
   return out;
 }
 
+/** 그 차례의 첫 대화 본체 요청의 id. 사용량 수집을 거치지 않은 차례면 null. */
+export function getFirstMainRequestId(db: Database, sessionId: string, turnId: string): string | null {
+  const row = db.query<{ id: string }, [string, string]>(
+    `SELECT id FROM proxy_requests INDEXED BY idx_proxy_requests_session_turn_ts WHERE session_id = ? AND turn_id = ? AND ${MAIN_THREAD_CONDITION} ORDER BY timestamp, rowid LIMIT 1`,
+  ).get(sessionId, turnId);
+  return row?.id ?? null;
+}
+
 /** 마지막으로 보낸 대화 본체 요청의 id. 제목 만들기나 하위 에이전트의 요청은 내 대화의 글이 아니다. */
 export function getLastMainRequestId(db: Database, sessionId: string): string | null {
   const row = db.query<{ id: string }, [string]>(
@@ -774,37 +789,22 @@ export function getLastMainRequestId(db: Database, sessionId: string): string | 
   return row?.id ?? null;
 }
 
-/**
- * 시각 ts 바로 앞(before) 또는 바로 뒤(after)의 대화 본체 요청 — 압축 전후 컨텍스트 측정용.
- *
- * 후보 조건은 getLatestContextProxyForSession 과 같은 순서(본체 → 도구 있는 행)로 대체하되, 대체 단계에서도
- * 압축 요약 요청은 뺀다(압축 전 값이라 "압축 후" 로 잡히면 줄어든 양이 0 으로 보인다).
- * "가장 최근 행" 단계는 두지 않는다 — 전후 비교에 부가 질의 값이 끼면 압축량이 엉뚱하게 나온다.
- *
- * 호출자: queries/compaction.ts getSessionCompactions.
- *
- * @param direction 'before' = timestamp < ts 중 가장 늦은 행, 'after' = timestamp > ts 중 가장 이른 행
- * @returns 후보 없으면 null
- */
-export function getMainThreadContextProxyNear(
-  db: Database,
-  sessionId: string,
-  ts: number,
-  direction: 'before' | 'after',
-): SessionContextProxyRow | null {
-  const cmp = direction === 'before' ? '<' : '>';
-  const order = direction === 'before' ? 'DESC' : 'ASC';
-  for (const cond of [MAIN_THREAD_CONDITION, `COALESCE(tools_count, 0) > 0 AND ${NOT_COMPACT_SUMMARY}`]) {
-    const row = db.query<SessionContextProxyRow, [string, number]>(
-      `SELECT timestamp, model, tokens_input, tokens_output,
-              cache_read_tokens, cache_creation_tokens, anthropic_beta
-         FROM proxy_requests
-        WHERE session_id = ? AND timestamp ${cmp} ? AND ${cond}
-        ORDER BY timestamp ${order} LIMIT 1`,
-    ).get(sessionId, ts);
-    if (row) return row;
-  }
-  return null;
+/** 요청 하나가 대화 본체 요청(MAIN_THREAD_CONDITION)인지 묻는 함수. 본체면 beta 헤더를, 아니면 null 을 준다. 호출자: usage/talk-calls.ts */
+export function mainThreadRequest(db: Database): (id: string) => { beta: string | null } | null {
+  const row = db.query<{ beta: string | null }, [string]>(`SELECT anthropic_beta AS beta FROM proxy_requests WHERE id = ? AND ${MAIN_THREAD_CONDITION}`);
+  return (id) => row.get(id);
+}
+
+export interface ProxyCallFacts { api: string | null; messages: number | null; tools: number; main: boolean }
+
+/** 프록시 호출의 응답 번호, 메시지와 도구의 수, 대화 본체인지. 부를 때마다 넓은 행을 하나 읽는다. */
+export function proxyCallReader(db: Database): (id: string) => ProxyCallFacts | null {
+  const query = db.query(`SELECT api_request_id AS api, messages_count AS messages, COALESCE(tools_count, 0) AS tools, (${MAIN_THREAD_CONDITION}) AS main
+    FROM proxy_requests WHERE id = ?`);
+  return (id) => {
+    const row = query.get(id) as (Omit<ProxyCallFacts, 'main'> & { main: number }) | null;
+    return row && { ...row, main: row.main === 1 };
+  };
 }
 
 // =============================================================================

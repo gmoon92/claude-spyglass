@@ -10,12 +10,13 @@ import { getActiveKey } from '../runtime/encryption';
 import { answerParts } from './answer-text';
 import { openText } from './find';
 import { decisionsOf, PREVIEW_MAX, type ToolBody } from './find-texts';
+import { getTalk } from './talks';
 
 interface Text { at: number; text: string; algo: string | null }
 interface Row extends Text { requestId: string; part: number; kind: string; sessionId: string }
 
 /** 없거나 파일이면 null. */
-export function getFoundOne(db: Database, id: string): FoundOne | null {
+export function getFoundOne(db: Database, id: string, now: number): FoundOne | null {
   const row = rowOf(db, id);
   if (!row || row.kind === 'file') return null;
   const open = (t: Text | null): string | null => t && openText(t.text, t.algo, getActiveKey());
@@ -27,6 +28,7 @@ export function getFoundOne(db: Database, id: string): FoundOne | null {
   return {
     ask: open(ask),
     answer: answer ? { ...answerParts(answer), text: answer, cut: answer.length >= PREVIEW_MAX } : null,
+    state: row.kind === 'mine' && !answer && !next ? getTalk(db, now, row.sessionId)?.state ?? null : null,
     nextAsk: open(next),
     decision: row.kind === 'decision' ? decisionOf(db, row) : null,
   };

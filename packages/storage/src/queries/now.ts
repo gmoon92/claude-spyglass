@@ -6,10 +6,11 @@
  * 사람이 쓰는 대화로 본다 — 놓치면 나를 기다리는 물음이 사라진다.
  *
  * 이름(name)과 마지막 부탁(ask)은 입력이 사람 것인지 가리는 규칙이 서버에 있어 여기서 주지 않는다.
- * 호출자: server routes/now.ts (GET /api/now)
+ * 호출자: server routes/now.ts (GET /api/now), alerts/facts.ts(listAsks)
  */
 import type { Database } from 'bun:sqlite';
-import type { NowFinished, NowRunning, NowWaiting } from '@spyglass/types';
+import type { NowFinished, NowRunning, NowWaiting, TalkState } from '@spyglass/types';
+import { hideAndCut } from '@spyglass/types';
 import { decodeText } from '../payload-codec';
 import { getActiveKey } from '../runtime/encryption';
 import { firstSentence } from './answer-text';
@@ -17,20 +18,24 @@ import { getEventsByTypesInRange, parsePayload as parse } from './event';
 import { getFrictionSummary, type FrictionRepeatRow } from './friction';
 import type { FrictionCause } from './friction-cause';
 import { isPutAway } from './now-away';
+import { refreshMcpDetails } from './request/mcp-detail';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 import type { SessionPromptPreview } from './session/prompt-previews';
 import { listSessionStates, type SessionStateRow } from './session-state';
+import { hasWorkedAfter } from './talk-turn';
 
 export { parse };
 
 const FINISHED_ROWS = 5;
 const TEXT_MAX = 200;
+/** 기다리는 물음은 앱 밖에서 이것만 보고 답하므로 길게 준다. */
+const ASK_MAX = 4_000;
 /** 답한 뒤 이만큼 조용해야 끝난 것으로 본다 — 하위 에이전트를 쓴 대화의 절반 넘게가 5분 안에 스스로 이어 간다. */
 const QUIET_MS = 5 * 60_000;
 /** 막힘에 싣는 해 본 일의 수. */
 const TRIES_MAX = 5;
-/** 마지막 부탁의 후보 수 — 마지막 입력이 알림이면 그 앞을 본다. */
-const ASK_CANDIDATES = 5;
+/** 마지막 부탁의 후보 수 — 마지막 입력이 알림이나 짧은 맞장구면 그 앞을 본다. */
+const ASK_CANDIDATES = 20;
 
 const URGENCY: ReadonlyArray<NowWaiting['kind']> = ['permission', 'question', 'stuck'];
 
@@ -53,19 +58,57 @@ export const isHubWorker = (s: Pick<SessionStateRow, 'hubRole'>): boolean => s.h
 export function getNow(db: Database, { now, since }: { now: number; since: number }): NowSummary {
   const states = listSessionStates(db, { now, activeSince: Math.min(since, now - LIVE_STALE_THRESHOLD_MS) });
   const mine = states.filter((s) => !isHubWorker(s));
-  const asking = mine.filter((s) => s.state === 'waiting').flatMap((s) => firstAsk(db, s) ?? []);
-  const stuck = stuckRows(db, now, mine.filter((s) => s.state !== 'ended' && s.state !== 'waiting'));
-  // 막힌 채 답을 마친 대화는 끝난 것이 아니다.
-  const blocked = new Set(stuck.map((w) => w.sessionId));
+  const shown = shownStates(db, now, mine);
+  const is = (s: SessionStateRow, state: TalkState): boolean => shown.get(s.id)?.state === state;
   const byUrgency = (a: WaitingRow, b: WaitingRow): number => URGENCY.indexOf(a.kind) - URGENCY.indexOf(b.kind) || a.at - b.at;
   return {
     asOf: now,
-    waiting: [...asking, ...stuck.filter((w) => !isPutAway(db, w.kind, w))].sort(byUrgency),
-    finished: finishedRows(db, now, since, states.filter((s) => !blocked.has(s.id))),
-    running: mine.filter((s) => s.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
+    waiting: [...shown.values()].flatMap((s) => s.asks).sort(byUrgency),
+    // 막힌 채 답을 마친 대화는 끝난 것이 아니다.
+    finished: finishedRows(db, now, since, states.filter((s) => !is(s, 'stuck'))),
+    // 막힌 줄이 이미 나온 대화는 되풀이하지 않는다.
+    running: mine.filter((s) => s.state === 'running' && shown.get(s.id)!.asks.length === 0).sort((a, b) => b.startedAt - a.startedAt)
       .map((s) => ({ sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, at: s.startedAt, doing: doingOf(db, s.id, now) })),
-    settling: mine.filter((s) => s.state === 'resting' && !blocked.has(s.id) && now - s.startedAt < QUIET_MS).map((s) => s.id),
+    settling: mine.filter((s) => s.state === 'resting' && is(s, 'answered') && now - s.startedAt < QUIET_MS).map((s) => s.id),
   };
+}
+
+export interface ShownState {
+  state: TalkState;
+  /** 일하는 중이거나 나를 기다린다. */
+  live: boolean;
+  /** 나를 기다리는 까닭, 늦은 것부터. 치운 것은 없으므로 waiting 과 stuck 이어도 빌 수 있다. */
+  asks: WaitingRow[];
+}
+
+/**
+ * 화면에 보일 상태를 정하는 한 곳. 「오늘」, 「대화」, 그림, 메뉴 막대가 모두 이 값을 읽는다.
+ * 마지막 기록만으로 아는 것(session-state.ts)에 이어진 실패와, 창을 닫거나 기록이 끊긴 뒤에도 답을 마쳤는지를 더한다.
+ */
+export function shownStates(db: Database, now: number, sessions: SessionStateRow[]): Map<string, ShownState> {
+  const working = sessions.filter((s) => s.state === 'running' || s.state === 'resting');
+  const stuck = Map.groupBy(working.length > 0 ? stuckRows(db, now, working) : [], (w) => w.sessionId);
+  return new Map(sessions.map((s): [string, ShownState] => {
+    if (s.state === 'waiting') return [s.id, { state: 'waiting', live: true, asks: [firstAsk(db, s)].filter((w) => w !== null) }];
+    const failing = stuck.get(s.id);
+    if (failing) return [s.id, { state: 'stuck', live: s.state === 'running', asks: failing.filter((w) => !isPutAway(db, w.kind, w)).sort((a, b) => b.at - a.at) }];
+    if (s.state === 'running') return [s.id, { state: 'running', live: true, asks: [] }];
+    return [s.id, { state: s.state === 'ended' ? 'ended' : s.last === 'resting' || hasAnswered(db, s.id) ? 'answered' : 'stopped', live: false, asks: [] }];
+  }));
+}
+
+/** 답을 마친 뒤로 새 일이 없는가. 설정이 바뀐 기록 따위가 뒤에 남으면 마지막 기록만으로는 알 수 없다. */
+export function hasAnswered(db: Database, sessionId: string): boolean {
+  return db.query(`
+    SELECT 1 FROM claude_events WHERE session_id = ?1 AND event_type IN ('Stop', 'StopFailure')
+       AND timestamp >= COALESCE((SELECT MAX(timestamp) FROM requests WHERE session_id = ?1 AND type IN ('prompt', 'tool_call')), 0) LIMIT 1
+  `).get(sessionId) !== null;
+}
+
+/** 내 대화마다 지금 답을 기다리는 물음. */
+export function listAsks(db: Database, now: number): WaitingRow[] {
+  return listSessionStates(db, { now, activeSince: now - LIVE_STALE_THRESHOLD_MS })
+    .filter((s) => s.state === 'waiting' && !isHubWorker(s)).flatMap((s) => firstAsk(db, s) ?? []);
 }
 
 interface ToolInput { questions?: unknown; [field: string]: unknown }
@@ -91,7 +134,7 @@ export function askOf(db: Database, s: SessionStateRow, at: number = s.startedAt
   return {
     key: `${kind}:${s.id}`, kind, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, folder: folderOf(db, s.id, at), at,
     turnId: turnAt(db, s.id, at), tool,
-    text: kind === 'question' ? questions[0]?.text ?? null : inputText(input), cause: null, tries: [], questions, count: 1,
+    text: kind === 'question' ? questions[0]?.text ?? null : inputText(input, ASK_MAX), cause: null, tries: [], questions, count: 1,
   };
 }
 
@@ -99,13 +142,13 @@ function questionsOf(input: ToolInput): WaitingRow['questions'] {
   if (!Array.isArray(input.questions)) return [];
   return (input.questions as Array<{ question?: unknown; options?: Array<{ label?: unknown }> }>).flatMap((q) =>
     typeof q?.question !== 'string' ? [] : [{
-      text: q.question,
-      choices: (Array.isArray(q.options) ? q.options : []).flatMap((o) => (typeof o?.label === 'string' ? [o.label] : [])),
+      text: hideAndCut(q.question, ASK_MAX),
+      choices: (Array.isArray(q.options) ? q.options : []).flatMap((o) => (typeof o?.label === 'string' ? [hideAndCut(o.label, ASK_MAX)] : [])),
     }]);
 }
 
 /** 연속 실패 뒤로 끝난 일도 새 입력도 없는 대화. 대부분은 몇 초 만에 다른 길을 찾으므로 그것까지 올리면 할 일이 아닌 줄이 된다. */
-export function stuckRows(db: Database, now: number, sessions: SessionStateRow[]): WaitingRow[] {
+function stuckRows(db: Database, now: number, sessions: SessionStateRow[]): WaitingRow[] {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   const from = now - LIVE_STALE_THRESHOLD_MS;
   // 묶음은 창 앞에서 시작했을 수 있어 한 창만큼 더 읽는다.
@@ -126,7 +169,8 @@ export function stuckRows(db: Database, now: number, sessions: SessionStateRow[]
       key, kind: 'stuck' as const, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, folder: folderOf(db, s.id, run.last_at), at: run.last_at,
       turnId: turnAt(db, s.id, run.last_at), tool: run.tool_name, text: run.cause?.line ?? (run.hint?.from === 'error' ? run.hint.text : null),
       cause: run.cause ? { kind: run.cause.kind, word: causeWord(run.cause, inputs) } : null,
-      tries: [...new Set(inputs.map(inputText).filter((t) => t !== null))].slice(-TRIES_MAX), questions: [], count: run.streak,
+      tries: [...new Set(inputs.map((i) => inputText(i)).filter((t) => t !== null))].slice(-TRIES_MAX), questions: [], count: run.streak,
+      ...(s.last === 'resting' && { stopped: true as const }),
     }];
   });
 }
@@ -184,12 +228,14 @@ function finishedRows(db: Database, now: number, since: number, states: SessionS
 const EDIT_SQL = `tool_name IN ('Edit', 'Write') AND event_type = 'tool' AND tool_detail IS NOT NULL
        AND tool_detail NOT LIKE '/private/tmp/%' AND tool_detail NOT LIKE '%/.tmp/%'`;
 
-function doingOf(db: Database, sessionId: string, now: number): string | null {
+/** 도는 대화가 지금 하는 일. */
+export function doingOf(db: Database, sessionId: string, now: number): string | null {
   const row = db.query(`
-    SELECT type, tool_name, tool_detail FROM requests
+    SELECT id, timestamp, type, tool_name, tool_detail FROM requests
      WHERE session_id = ? AND timestamp <= ? AND type IN ('prompt', 'tool_call') ORDER BY timestamp DESC LIMIT 1
-  `).get(sessionId, now) as { type: string; tool_name: string | null; tool_detail: string | null } | null;
-  return row?.type === 'tool_call' ? row.tool_detail ?? row.tool_name : null;
+  `).get(sessionId, now) as { id: string; timestamp: number; type: string; tool_name: string | null; tool_detail: string | null } | null;
+  if (row) refreshMcpDetails(db, [row]);
+  return row?.type !== 'tool_call' ? null : row.tool_detail === null ? row.tool_name : hideAndCut(row.tool_detail, TEXT_MAX);
 }
 
 /** 그때까지의 입력 가운데 사람 것이거나 아직 분류 전인 것, 늦은 것부터. 사람 것인지는 서버가 가린다. */
@@ -204,12 +250,13 @@ export function getLastPromptPreviews(db: Database, sessionId: string, at: numbe
   }));
 }
 
+/** 나에게 마지막으로 한 말. 그 뒤에 한 일이 더 있으면 답이 아니라 도중의 말이다(talks.ts 의 답과 같은 기준). */
 function lastAnswer(db: Database, sessionId: string, now: number): string | null {
   const row = db.query(`
-    SELECT preview, preview_algo FROM requests
+    SELECT timestamp AS at, preview, preview_algo FROM requests
      WHERE session_id = ? AND type = 'response' AND timestamp <= ? AND agent_id IS NULL ORDER BY timestamp DESC LIMIT 1
-  `).get(sessionId, now) as { preview: string | null; preview_algo: string | null } | null;
-  return firstSentence(readable(row?.preview ?? null, row?.preview_algo ?? null) ?? '');
+  `).get(sessionId, now) as { at: number; preview: string | null; preview_algo: string | null } | null;
+  return row && !hasWorkedAfter(db, sessionId, row.at) ? firstSentence(readable(row.preview, row.preview_algo) ?? '') : null;
 }
 
 /** 저장된 글. 키가 없거나 깨졌으면 null. */
@@ -222,7 +269,7 @@ export function readable(value: string | null, algo: string | null): string | nu
 }
 
 /** 그때 돌던 턴. */
-function turnAt(db: Database, sessionId: string, at: number): string | null {
+export function turnAt(db: Database, sessionId: string, at: number): string | null {
   const row = db.query(`
     SELECT turn_id FROM requests WHERE session_id = ? AND timestamp <= ? AND turn_id IS NOT NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, at) as { turn_id: string } | null;
@@ -237,14 +284,28 @@ export function folderOf(db: Database, sessionId: string, at: number): string | 
   const cwd = opened ?? (db.query(`
     SELECT cwd FROM claude_events WHERE session_id = ? AND timestamp <= ? AND cwd IS NOT NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, at) as { cwd: string } | null)?.cwd;
-  return cwd?.split(/[\\/]/).findLast((name) => name !== '') ?? null;
+  return cwd ? folderName(cwd) : null;
+}
+
+const folderName = (cwd: string): string | null => cwd.split(/[\\/]/).findLast((name) => name !== '') ?? null;
+
+/** 여러 대화의 folderOf. 창을 연 기록은 모든 대화의 것을 훑어야 나와서, 대화마다 따로 읽으면 줄 수만큼 느려진다. */
+export function foldersOf(db: Database, sessionIds: string[], at: number): Map<string, string | null> {
+  const starts = db.query(`
+    SELECT session_id AS id, cwd FROM claude_events
+     WHERE rowid IN (SELECT rowid FROM claude_events INDEXED BY idx_events_type_time WHERE event_type = 'SessionStart'
+       INTERSECT SELECT rowid FROM claude_events INDEXED BY idx_events_session_time WHERE session_id IN (SELECT value FROM json_each(?)))
+       AND timestamp <= ? AND cwd <> '' AND source IS NOT 'compact' ORDER BY timestamp, rowid
+  `).all(JSON.stringify(sessionIds), at) as Array<{ id: string; cwd: string }>;
+  const last = new Map(starts.map((s) => [s.id, s.cwd]));
+  return new Map(sessionIds.map((id) => [id, last.has(id) ? folderName(last.get(id)!) : folderOf(db, id, at)]));
 }
 
 /** 무엇을 하려 했나 — 사람이 읽을 설명이 있으면 그것, 없으면 명령이나 대상. */
-function inputText(input: ToolInput): string | null {
+function inputText(input: ToolInput, max = TEXT_MAX): string | null {
   for (const field of ['command', 'description', 'file_path', 'pattern', 'url', 'query']) {
     const value = input[field];
-    if (typeof value === 'string' && value.trim() !== '') return value.trim().slice(0, TEXT_MAX);
+    if (typeof value === 'string' && value.trim() !== '') return hideAndCut(value.trim(), max);
   }
   return null;
 }

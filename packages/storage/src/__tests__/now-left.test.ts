@@ -48,7 +48,7 @@ describe('끝내지 않은 할 일', () => {
     update('s1', '#3 pending→deleted', NOW - 78 * MIN);
     update('s1', '#4 → in_progress', NOW - 77 * MIN);
     expect(read()).toEqual([{
-      key: 'todo:s1', kind: 'todo', sessionId: 's1', project: 'shop', projectAliasNo: null, at: NOW - 77 * MIN, left: 2, total: 4, items: ['할 일 4', '할 일 5'],
+      key: 'todo:s1', kind: 'todo', sessionId: 's1', project: 'shop', projectAliasNo: null, at: NOW - 77 * MIN, left: 2, total: 4, items: ['할 일 4', '할 일 5'], until: null,
     }]);
   });
 
@@ -99,6 +99,40 @@ describe('끝내지 않은 할 일', () => {
     expect(read()).toMatchObject([{ left: 1, total: 1, items: [] }]);
   });
 
+  describe('날짜를 기다리는 할 일', () => {
+    const dated = (days: number, time = ''): string => {
+      const d = new Date(NOW + days * DAY);
+      return `기다림: ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}${time} · 표 보내기`;
+    };
+    const day = (days: number, hour = 0, minute = 0): number => { const d = new Date(NOW + days * DAY); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, minute).getTime(); };
+    const leftOf = (...subjects: string[]) => {
+      session('s1');
+      subjects.forEach((subject, i) => create('s1', i + 1, NOW - 90 * MIN, subject));
+      return read()[0]!;
+    };
+
+    it('남은 것이 모두 그러면 가장 이른 때를 준다', () => {
+      const [later, sooner] = [dated(3), dated(2, ' 09:37 이후')];
+      expect(leftOf(later, sooner)).toMatchObject({ left: 2, items: [later, sooner], until: day(2, 9, 37) });
+    });
+    it('해를 적지 않으면 가장 가까운 해다', () => {
+      // NOW 는 1970년 1월이다.
+      expect(leftOf('기다림: 2-3 · 표 보내기').until).toBe(new Date(1970, 1, 3).getTime());
+    });
+    it('해를 적지 않은 지난해 끝의 날짜를 올해 끝으로 읽지 않는다', () => {
+      expect(leftOf('기다림: 12-31 · 표 보내기').until).toBeNull();
+    });
+    it('다른 할 일이 있거나 날짜가 지났으면 이어서 할 일이다. 이어서 시킬 글에 기다리는 일은 넣지 않는다', () => {
+      expect(leftOf(dated(3), '그림 그리기')).toMatchObject({ left: 2, items: ['그림 그리기'], until: null });
+    });
+    it('지난 날짜는 더 기다리지 않는다', () => {
+      expect(leftOf(dated(-1))).toMatchObject({ items: [dated(-1)], until: null });
+    });
+    it.each(['기다림: 팀장 · 2-3 표', '기다림: 3-4명 답', '2-3 표 보내기', '기다림: 5.4.3 배포'])('날짜를 기다리는 것이 아니다: %s', (subject) => {
+      expect(leftOf(subject).until).toBeNull();
+    });
+  });
+
   it('도는 대화, 방금 쉬기 시작한 대화, 워커는 뺀다. 끝낸 대화는 넣는다', () => {
     session('live');
     session('rest');
@@ -120,25 +154,25 @@ describe('끝내지 않은 할 일', () => {
 });
 
 describe('답하지 않은 물음', () => {
-  it('30분을 넘긴 물음은 물은 것 모두를, 허락은 하려던 일을 준다', () => {
+  it('하루를 넘긴 물음은 물은 것 모두를, 허락은 하려던 일을 준다', () => {
     session('q');
     session('p');
-    ask('q', NOW - 50 * MIN, 'AskUserQuestion', { questions: [{ question: '표를 나눌까요?' }, { question: '이름은요?' }] });
-    ask('p', NOW - 40 * MIN, 'Bash', { command: 'rm -r out', description: '결과 폴더 지우기' });
+    ask('q', NOW - DAY - 50 * MIN, 'AskUserQuestion', { questions: [{ question: '표를 나눌까요?' }, { question: '이름은요?' }] });
+    ask('p', NOW - DAY - 40 * MIN, 'Bash', { command: 'rm -r out', description: '결과 폴더 지우기' });
     expect(read()).toEqual([
-      { key: 'question:p', kind: 'question', sessionId: 'p', project: 'shop', projectAliasNo: null, at: NOW - 40 * MIN, left: 1, total: 1, items: ['rm -r out'] },
-      { key: 'question:q', kind: 'question', sessionId: 'q', project: 'shop', projectAliasNo: null, at: NOW - 50 * MIN, left: 2, total: 2, items: ['표를 나눌까요?', '이름은요?'] },
+      { key: 'question:p', kind: 'question', sessionId: 'p', project: 'shop', projectAliasNo: null, at: NOW - DAY - 40 * MIN, left: 1, total: 1, items: ['rm -r out'], until: null },
+      { key: 'question:q', kind: 'question', sessionId: 'q', project: 'shop', projectAliasNo: null, at: NOW - DAY - 50 * MIN, left: 2, total: 2, items: ['표를 나눌까요?', '이름은요?'], until: null },
     ]);
   });
 
-  it('30분 안의 물음, 답한 물음, 닫은 대화의 물음, 워커의 물음은 뺀다', () => {
+  it('하루 안의 물음, 답한 물음, 닫은 대화의 물음, 워커의 물음은 뺀다', () => {
     session('new');
     session('answered');
-    session('closed', { endedAt: NOW - 40 * MIN });
+    session('closed', { endedAt: NOW - DAY - 40 * MIN });
     session('w', { role: 'worker' });
-    ask('new', NOW - 20 * MIN, 'Bash', {});
-    for (const id of ['answered', 'closed', 'w']) ask(id, NOW - 50 * MIN, 'Bash', {});
-    event('answered', 'PostToolUse', NOW - 45 * MIN);
+    ask('new', NOW - DAY, 'Bash', {});
+    for (const id of ['answered', 'closed', 'w']) ask(id, NOW - DAY - 50 * MIN, 'Bash', {});
+    event('answered', 'PostToolUse', NOW - DAY - 45 * MIN);
     expect(read()).toEqual([]);
   });
 });
@@ -154,10 +188,10 @@ describe('치운 줄', () => {
     expect(read()).toMatchObject([{ left: 2 }]);
   });
 
-  it('기다릴 때 허락으로 치운 물음은 30분이 지나도 나오지 않는다', () => {
+  it('기다릴 때 허락으로 치운 물음은 하루가 지나도 나오지 않는다', () => {
     session('s1');
-    ask('s1', NOW - 50 * MIN, 'Bash', {});
-    putAway(db, { kind: 'permission', key: 'permission:s1', at: NOW - 45 * MIN });
+    ask('s1', NOW - DAY - 50 * MIN, 'Bash', {});
+    putAway(db, { kind: 'permission', key: 'permission:s1', at: NOW - DAY - 45 * MIN });
     expect(read()).toEqual([]);
   });
 });

@@ -3,6 +3,7 @@
  * 하나라도 세지 못하면 던진다. 부르는 쪽은 원본을 그대로 두고 다음에 다시 한다.
  */
 import type { Database } from 'bun:sqlite';
+import { backfillDayTotals } from '../day-totals';
 import { backfillApiCalls } from './api-calls';
 import { RECOUNT_KINDS } from './recount-kinds';
 import { drainRecountQueue } from './recount-queue';
@@ -15,4 +16,5 @@ const orThrow = (kind: string, err: unknown): void => {
 export function settleUsage(db: Database, pause: () => void = () => {}): void {
   while (!backfillApiCalls(db)) pause();
   while (drainRecountQueue(db, RECOUNT_KINDS, 100, orThrow) > 0) pause();
+  while (!backfillDayTotals(db)) pause();
 }

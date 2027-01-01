@@ -40,6 +40,12 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'requests.tool_command': { policy: 'codec', algo: 'tool_command_algo' }, // Migration 082 — Bash 원문 앞 4,096자
   'miss_judgments.excerpt': { policy: 'codec', algo: 'excerpt_algo' }, // Migration 083 — 판정 근거 프롬프트 앞 80자(미리보기와 같은 암호화)
   'find_texts.text': { policy: 'codec', algo: 'text_algo' }, // Migration 098 — 훑어 찾으려고 평문은 압축하지 않는다
+  'again_groups.text': { policy: 'codec', algo: 'text_algo' }, // Migration 101
+  'again_groups.sample': { policy: 'codec', algo: 'sample_algo' },
+  'again_marks.line': { policy: 'codec', algo: 'line_algo' },
+  'again_marks.prints': { policy: 'codec', algo: 'prints_algo' },
+  'hook_names.command': { policy: 'codec', algo: 'command_algo' }, // Migration 104
+  'hook_files.state': { policy: 'codec', algo: 'state_algo' },
   'system_prompts.content': { policy: 'codec', algo: 'content_algo' },
   'proxy_requests.payload': { policy: 'codec', algo: 'payload_algo' }, // 레거시(비 conversation) — CAS 행은 NULL
   'artifacts.stored_bytes': { policy: 'cas' },
@@ -72,6 +78,12 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'archive_index.archive_file': small(1_024),
   'doc_loads.cwd': small(1_024), // Migration 090
   'doc_loads.file_path': small(4_096), // 훅이 준 경로 그대로 — macOS·리눅스 경로 상한
+  'again_marks.doc_path': small(4_096), // Migration 101
+  'again_days.ats': small(16_384), // Migration 102 — 나온 때 하나가 14바이트
+  'hook_runs.ms': small(65_536), // Migration 104 — 한 대화의 하루에 실행마다 몇 글자
+  'hook_runs.slow': small(256),
+  'hook_files.path': small(1_024),
+  'talk_tools.tools': small(65_536), // 도구 하나에 수십 글자
   'archive_stats_hourly.duration_ms_sketch': small(16_384),
   'kuzu_outbox.last_error': small(4_096),
   'anomaly_thresholds.notes': small(2_048),
@@ -108,6 +120,14 @@ const ID_COLUMNS = [
   'recount_queue.kind', 'recount_queue.session_id', 'recount_queue.item',
   'find_texts.request_id', 'find_texts.kind', 'find_texts.session_id', 'find_texts.turn_id', 'find_texts.text_algo', // Migration 098
   'put_away.kind', 'put_away.key', // Migration 099
+  'day_totals.day', 'day_totals.project_name', 'day_totals.models', 'day_totals.tz', // Migration 100 — models 는 모델 이름과 수의 JSON
+  'again_groups.kind', 'again_groups.sort', 'again_groups.key', 'again_groups.tool', 'again_groups.explain', // Migration 101
+  'again_groups.text_algo', 'again_groups.sample_algo', 'again_days.day', 'again_days.session_id',
+  'again_marks.key', 'again_marks.how', 'again_marks.line_algo', 'again_marks.prints_algo',
+  'code_edits.request_id', 'code_edits.kind', 'code_edits.marks', // Migration 103 — marks 는 줄마다 6바이트 지문
+  'hook_names.key', 'hook_names.event', 'hook_names.tool', 'hook_names.command_algo', // Migration 104
+  'hook_runs.day', 'hook_runs.session_id', 'hook_waits.day', 'hook_waits.session_id',
+  'hook_files.session_id', 'hook_files.state_algo', 'talk_tools.session_id',
   'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
   'project_alias_numbers.project_name', // Migration 081 — 가리기 별칭 번호의 프로젝트 이름 키
   'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',

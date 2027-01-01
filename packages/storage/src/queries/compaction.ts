@@ -6,20 +6,21 @@
  *
  * 의존성:
  *   - queries/event.ts getEventsByTypesInRange — PreCompact·SessionStart·PostCompact (Hot/Archive 병합, payload 복호)
- *   - queries/proxy.ts getMainThreadContextProxyNear — 압축 직전·직후의 대화 본체 요청
+ *   - queries/usage/talk-calls.ts — 압축 직전·직후의 대화 본체 호출
  *   - domain/model-limits.ts getModelMaxTokens — 비율 계산용 한도
  *
  * 호출 흐름: GET /api/sessions/:id/compactions (server routes/session-compactions.ts) → getSessionCompactions.
  *
  * 압축 한 번에 Claude Code 훅은 PreCompact(시작, trigger) → SessionStart(source=compact, 완료) → PostCompact(완료,
  * trigger·요약) 순으로 온다. 훅 등록 상태에 따라 일부만 올 수 있어, 시작이 없으면 완료 이벤트로 한 건을 만든다.
+ * 시작만 있고 대화가 이어졌으면 압축되지 않은 것이라(취소, 훅이 막음) 이력에 넣지 않는다.
  *
  * @module queries/compaction
  */
 
 import type { Database } from 'bun:sqlite';
 import { getEventsByTypesInRange } from './event';
-import { getMainThreadContextProxyNear, type SessionContextProxyRow } from './proxy';
+import { contextOf, mainCallReader, talkCalls, type TalkCall } from './usage/talk-calls';
 import { getModelMaxTokens } from '../domain/model-limits';
 
 /** 완료 이벤트(SessionStart compact·PostCompact)를 직전 압축에 묶는 최대 간격. 압축 요약 생성 시간보다 넉넉히. */
@@ -36,18 +37,14 @@ export interface SessionCompaction {
   completed_at: number | null;
   /** 'auto'(자동 압축) | 'manual'(/compact). 훅 payload 에 없으면 null. */
   trigger: 'auto' | 'manual' | null;
-  /** 압축 직전 대화 본체 요청의 컨텍스트 토큰. 없으면 null. */
+  /** 압축 직전 본체 호출의 컨텍스트 토큰. 앞 압축이 끝난 뒤의 것만 본다. 없으면 null. */
   pre_tokens: number | null;
   pre_at: number | null;
-  /** 압축 뒤 첫 대화 본체 요청의 컨텍스트 토큰. 아직 요청이 없으면 null(측정 대기). */
+  /** 압축 뒤 첫 본체 호출의 컨텍스트 토큰. 다음 압축이 시작되기 전의 것만 본다. 없으면 null. */
   post_tokens: number | null;
   post_at: number | null;
   /** 비율 계산용 한도 — 압축 전 요청의 모델 기준(없으면 압축 후 요청). 둘 다 없으면 null. */
   window_max: number | null;
-}
-
-function contextTokensOf(row: SessionContextProxyRow): number {
-  return (row.tokens_input ?? 0) + (row.cache_read_tokens ?? 0) + (row.cache_creation_tokens ?? 0);
 }
 
 function triggerOf(payload: unknown): 'auto' | 'manual' | null {
@@ -92,18 +89,47 @@ export function getSessionCompactions(db: Database, sessionId: string): SessionC
     }
   }
 
-  return list.map((c) => {
-    const pre = getMainThreadContextProxyNear(db, sessionId, c.at, 'before');
-    const post = getMainThreadContextProxyNear(db, sessionId, c.completed_at ?? c.at, 'after');
-    const limitRow = pre ?? post;
-    const windowMax = limitRow ? getModelMaxTokens(db, limitRow.model, limitRow.anthropic_beta) : 0;
+  if (list.length === 0) return [];
+
+  const calls = talkCalls(db, sessionId);
+  const main = mainCallReader(db);
+  /** [after, before] 를 뺀 사이의 본체 호출 가운데 앞 끝(first)이나 뒤 끝의 것. */
+  const pick = (after: number, before: number, first: boolean): Measured | null => {
+    const step = first ? 1 : -1;
+    for (let k = first ? firstAfter(calls, after) : firstAfter(calls, before - 1) - 1; k >= 0 && k < calls.length; k += step) {
+      const call = calls[k]!;
+      if (first ? call.ts >= before : call.ts <= after) return null;
+      const request = main(call);
+      if (request) return { call, beta: request.beta };
+    }
+    return null;
+  };
+  const shown = list.filter((c, i) => c.completed_at !== null || (i === list.length - 1 && pick(c.at, Infinity, true) === null));
+  return shown.map((c, i) => {
+    const pre = pick(shown[i - 1]?.completed_at ?? -Infinity, c.at, false);
+    const post = c.completed_at === null ? null : pick(c.completed_at, shown[i + 1]?.at ?? Infinity, true);
+    const measured = pre ?? post;
     return {
       ...c,
-      pre_tokens: pre ? contextTokensOf(pre) : null,
-      pre_at: pre?.timestamp ?? null,
-      post_tokens: post ? contextTokensOf(post) : null,
-      post_at: post?.timestamp ?? null,
-      window_max: windowMax > 0 ? windowMax : null,
+      pre_tokens: pre ? contextOf(pre.call) : null,
+      pre_at: pre?.call.ts ?? null,
+      post_tokens: post ? contextOf(post.call) : null,
+      post_at: post?.call.ts ?? null,
+      window_max: measured ? getModelMaxTokens(db, measured.call.model, measured.beta) : null,
     };
   });
+}
+
+interface Measured { call: TalkCall; beta: string | null }
+
+/** ts 뒤의 첫 호출의 자리. */
+function firstAfter(calls: TalkCall[], ts: number): number {
+  let lo = 0;
+  let hi = calls.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (calls[mid]!.ts <= ts) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }

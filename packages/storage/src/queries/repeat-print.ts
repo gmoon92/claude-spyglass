@@ -1,9 +1,9 @@
 /**
  * 「이건 아님」으로 뺀 부탁의 지문 — 그 말의 기록이 기한이 지나 지워진 뒤에도 같은 부탁을 알아본다.
  *
- * 뺀 표시(put_away, Migration 099)는 암호 저장을 켜도 평문이라 말의 글을 남기지 않는다. 두 글자 조각마다 4,096칸 가운데 한 칸의 번호만 적는다 —
+ * 뺀 표시(put_away, Migration 099)는 암호 저장을 켜도 평문이라 말의 글을 남기지 않는다. 조각마다 4,096칸 가운데 한 칸의 번호만 적는다 —
  * 한 칸에 여러 조각이 들어 지문에서 글을 되살릴 수 없다. 암호 열쇠가 있으면 그 열쇠로 섞어, 짐작한 말을 견줘 볼 수도 없게 한다.
- * 호출자: queries/repeats.ts
+ * 호출자: queries/repeats.ts, queries/again/said.ts
  */
 import { createHmac } from 'node:crypto';
 
@@ -29,14 +29,14 @@ function read(print: string): Print | null {
 }
 
 /**
- * 지문마다 가장 비슷한 묶음 하나의 번호. 하나의 표시가 비슷한 다른 부탁까지 숨기지 않는다.
- * 드문 칸일수록 무겁게 재는 것은 말끼리 견줄 때와 같다. texts 는 모든 말의, centers 는 묶음의 가운데 말의 조각이다.
+ * 지문마다 글과 얼마나 비슷한가(0~1). 드문 칸일수록 무겁게 재는 것은 말끼리 견줄 때와 같다.
+ * texts 는 무게를 낼 모든 말의, centers 는 견줄 글의 조각이다. 읽을 수 없거나 열쇠가 없는 지문은 모두 0 이다.
  */
-export function matchPrints(prints: string[], centers: string[][], texts: string[][], key: Buffer | null, similar: number): Set<number> {
-  const matched = new Set<number>();
+export function scorePrints(prints: string[], centers: string[][], texts: string[][], key: Buffer | null): number[][] {
+  const scores = prints.map(() => centers.map(() => 0));
+  const known = prints.map(read);
   for (const mix of ['p', 's'] as const) {
-    const known = prints.map(read).filter((p) => p?.mix === mix) as Print[];
-    if (known.length === 0 || (mix === 's' && !key)) continue;
+    if (!known.some((p) => p?.mix === mix) || (mix === 's' && !key)) continue;
     const memo = new Map<string, number>();
     const slotsOf = (pairs: string[]): number[] => [...new Set(pairs.map((p) => {
       const slot = memo.get(p) ?? slotOf(p, mix === 's' ? key : null);
@@ -47,15 +47,26 @@ export function matchPrints(prints: string[], centers: string[][], texts: string
     for (const t of texts) for (const s of slotsOf(t)) found[s]!++;
     const weigh = (slots: number[]): number => slots.reduce((n, s) => n + Math.log(1 + texts.length / Math.max(1, found[s]!)) ** 2, 0);
     const groups = centers.map(slotsOf);
-    for (const { slots, upTo } of known) {
+    known.forEach((print, i) => {
+      if (print?.mix !== mix) return;
+      const { slots, upTo } = print;
       const whole = weigh([...slots]);
-      const scores = groups.map((g) => {
+      scores[i] = groups.map((g) => {
         const mine = g.filter((s) => s <= upTo);
         return weigh(mine.filter((s) => slots.has(s))) / (Math.sqrt(weigh(mine) * whole) || 1);
       });
-      const best = scores.indexOf(Math.max(...scores));
-      if (scores[best]! >= similar) matched.add(best);
-    }
+    });
   }
-  return matched;
+  return scores;
+}
+
+/** 가장 큰 값의 번호. similar 에 못 미치면 -1. */
+export function bestOf(scores: number[], similar: number): number {
+  const best = scores.indexOf(Math.max(...scores));
+  return best >= 0 && scores[best]! >= similar ? best : -1;
+}
+
+/** 지문마다 가장 비슷한 묶음 하나의 번호. 하나의 표시가 비슷한 다른 부탁까지 숨기지 않는다. centers 는 묶음의 가운데 말의 조각이다. */
+export function matchPrints(prints: string[], centers: string[][], texts: string[][], key: Buffer | null, similar: number): Set<number> {
+  return new Set(scorePrints(prints, centers, texts, key).map((s) => bestOf(s, similar)).filter((i) => i >= 0));
 }

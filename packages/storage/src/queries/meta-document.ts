@@ -530,7 +530,7 @@ function compareUsage(a: MetaDocUsageRow, b: MetaDocUsageRow): number {
   return (b.last_used_at ?? -Infinity) - (a.last_used_at ?? -Infinity);
 }
 
-const aliasKey = (type: string, name: string): string => `${type}\u0000${name}`;
+export const aliasKey = (type: string, name: string): string => `${type}\u0000${name}`;
 
 /**
  * 정의 파일 위치에서 나오는 호출 이름 — 스킬은 폴더 이름(`skills/<dir>/SKILL.md`), 에이전트·명령은 파일 이름.
@@ -550,7 +550,7 @@ export function metaDocCallAlias(type: MetaDocType, filePath: string | null): st
  * (type, 별칭) → 정의 이름. 지금 있는 정의(삭제 안 됨)만 보고, 별칭이 다른 정의의 이름과 같으면
  * 그 정의가 이긴다(별칭으로 가로채지 않는다).
  */
-function buildAliasMap(rows: ReadonlyArray<Omit<MetaDocUsageRow, 'failures'>>): Map<string, string> {
+export function buildAliasMap(rows: ReadonlyArray<Pick<MetaDocUsageRow, 'id' | 'type' | 'name' | 'file_path' | 'deleted_at'>>): Map<string, string> {
   const names = new Set<string>();
   for (const r of rows) if (r.id != null && r.deleted_at == null) names.add(aliasKey(r.type, r.name));
   const map = new Map<string, string>();

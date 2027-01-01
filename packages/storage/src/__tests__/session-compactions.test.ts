@@ -140,6 +140,37 @@ describe('getSessionCompactions', () => {
     expect(c.window_max).toBe(1_000_000);
   });
 
+  it('시작만 있고 대화가 이어졌으면 압축으로 세지 않는다', () => {
+    proxy('s', 1_000, 500_000);
+    event('PreCompact', 's', 2_000, { trigger: 'auto' });
+    proxy('s', 3_000, 510_000);
+    expect(getSessionCompactions(db, 's')).toEqual([]);
+  });
+
+  it('전후 값을 이웃한 압축 너머에서 집지 않는다', () => {
+    proxy('s', 1_000, 800_000);
+    event('PreCompact', 's', 2_000, { trigger: 'auto' });
+    event('SessionStart', 's', 3_000, {}, 'compact');
+    event('PreCompact', 's', 200_000, { trigger: 'manual' });
+    event('SessionStart', 's', 201_000, {}, 'compact');
+    proxy('s', 202_000, 40_000);
+    expect(getSessionCompactions(db, 's').map((c) => [c.pre_tokens, c.post_tokens])).toEqual([[800_000, null], [null, 40_000]]);
+  });
+
+  it('프록시를 거치지 않은 호출은 훅이 남긴 값으로 잰다 — 하위 에이전트의 것은 뺀다', () => {
+    db.run("INSERT INTO sessions (id, project_name, started_at) VALUES ('s', '가나', 1)");
+    const hook = (id: string, ts: number, ctx: number, agent: string | null = null) => db.run(
+      `INSERT INTO requests (id, session_id, timestamp, type, event_type, model, agent_id, api_request_id, tokens_input, tokens_output)
+       VALUES (?, 's', ?, 'tool_call', 'tool', 'claude-opus-5-5', ?, ?, ?, 1)`, [id, ts, agent, `m-${id}`, ctx]);
+    hook('a', 1_000, 600_000);
+    hook('b', 1_500, 9_000, 'agent-1');
+    event('PreCompact', 's', 2_000, { trigger: 'auto' });
+    event('SessionStart', 's', 3_000, {}, 'compact');
+    hook('c', 3_500, 8_000, 'agent-1');
+    hook('d', 4_000, 50_000);
+    expect(getSessionCompactions(db, 's')).toMatchObject([{ pre_tokens: 600_000, pre_at: 1_000, post_tokens: 50_000, post_at: 4_000 }]);
+  });
+
   it('드문 종류를 두 색인으로 골라도 답과 순서가 같다 — 같은 시각, 다른 세션, 기간, 상한', () => {
     const kinds = ['PreCompact', 'PostToolBatch', 'SessionStart', 'MessageDisplay', 'PostCompact'];
     for (let i = 0; i < 120; i += 1) {

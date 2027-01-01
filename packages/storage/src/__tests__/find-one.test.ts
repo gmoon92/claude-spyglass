@@ -21,9 +21,9 @@ afterEach(() => db.close());
 const add = (id: string, timestamp: number, p: Partial<CreateRequestParams>): string => createRequest(db, { id, session_id: 's', turn_id: 't', timestamp, type: 'prompt', ...p });
 const say = (id: string, at: number, preview: string, p: Partial<CreateRequestParams> = {}): string => add(id, at, { prompt_origin: 'human', preview, ...p });
 const answer = (id: string, at: number, preview: string, p: Partial<CreateRequestParams> = {}): string => add(id, at, { type: 'response', preview, ...p });
-const one = (id: string) => {
+const one = (id: string, now = 1_000) => {
   drainRecountQueue(db, [FIND_RECOUNT], 1_000, (_kind, err) => { if (err) throw err; });
-  return getFoundOne(db, id);
+  return getFoundOne(db, id, now);
 };
 
 it('내 말에는 다음에 말하기 전까지의 마지막 답을 잇는다', () => {
@@ -36,7 +36,7 @@ it('내 말에는 다음에 말하기 전까지의 마지막 답을 잇는다', 
   answer('later', 21, '통과했습니다.');
   const text = '할인을 두 번 뺍니다. 마지막 것을 지웠습니다.';
   expect(one('a')).toEqual({
-    ask: '합계가 틀려', answer: { first: '할인을 두 번 뺍니다.', rest: '마지막 것을 지웠습니다.', text, cut: false }, nextAsk: '시험도 돌려 줘', decision: null,
+    ask: '합계가 틀려', answer: { first: '할인을 두 번 뺍니다.', rest: '마지막 것을 지웠습니다.', text, cut: false }, state: null, nextAsk: '시험도 돌려 줘', decision: null,
   });
   expect(one('mid')).toMatchObject({ ask: '합계가 틀려', answer: { text: '찾아 보겠습니다.' }, nextAsk: '시험도 돌려 줘' });
   expect(one('b')).toMatchObject({ answer: { first: '통과했습니다.', rest: null }, nextAsk: null });
@@ -48,6 +48,15 @@ it('답이 아직 없으면 null 이고, 앞부분만 남은 답은 그렇다고
   answer('long', 21, '가'.repeat(2_500));
   expect(one('a')!.answer).toBeNull();
   expect(one('b')!.answer!.cut).toBe(true);
+});
+
+it('답이 아직 없으면 그 대화의 지금 상태를 준다. 그 뒤로 말을 더 했거나 답이 있으면 주지 않는다', () => {
+  say('a', 10, '하나');
+  say('b', 20, '둘');
+  expect([one('a')!.state, one('b')!.state]).toEqual([null, 'running']);
+  expect(one('b', 24 * 60 * 60_000)!.state).toBe('stopped');
+  answer('end', 21, '끝');
+  expect(one('b')!.state).toBeNull();
 });
 
 it('정한 것은 물음마다 고른 답과 고르지 않은 보기를 나눈다', () => {

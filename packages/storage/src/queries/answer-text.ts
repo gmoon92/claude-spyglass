@@ -3,6 +3,8 @@
  *
  * 호출자: queries/now.ts, queries/talks.ts
  */
+import { hideSecrets } from '@spyglass/types';
+
 const FIRST_MAX = 200;
 const REST_MAX = 300;
 
@@ -18,9 +20,12 @@ export function firstSentence(text: string): string | null {
   return answerParts(text).first;
 }
 
-/** rest 는 첫 문장 뒤의 글을 한 줄로 이은 것이고, 길면 문장 끝에서 자른다. 없으면 null. */
+/**
+ * rest 는 첫 문장 뒤의 글을 한 줄로 이은 것이고, 길면 문장 끝에서 자른다. 없으면 null.
+ * 키는 나누기 전에 가린다. 나눈 뒤에는 여러 줄에 걸친 키의 머리와 몸이 떨어져 알아볼 수 없다.
+ */
 export function answerParts(text: string): { first: string | null; rest: string | null } {
-  const [line, ...others] = linesOf(text);
+  const [line, ...others] = linesOf(hideSecrets(text));
   if (line === undefined) return { first: null, rest: null };
   const first = sentence(line);
   const rest = [line.slice(first.length).trim(), ...others].filter((l) => l !== '').join(' ');

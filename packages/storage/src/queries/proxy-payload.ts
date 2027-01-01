@@ -151,6 +151,26 @@ export function reconstructProxyPayloadText(db: Database, row: PayloadRow): Reco
   return { text: null, error: null };
 }
 
+/**
+ * 그 호출이 처음부터 실어 보낸 도구의 글. 나중에 불러오는 도구(defer_loading)는 캐시의 앞머리에 들지 않아 뺀다.
+ * 메시지는 읽지 않는다. 본문을 Archive 로 옮겼거나 조각이 없으면 null.
+ */
+export function readSentTools(db: Database, requestId: string): string | null {
+  const row = db.query('SELECT payload_manifest AS manifest, payload_manifest_algo AS algo FROM proxy_requests WHERE id = ?')
+    .get(requestId) as { manifest: string | null; algo: string | null } | null;
+  if (row?.algo !== MANIFEST_CHUNKS) return null;
+  try {
+    const ids = parseManifest(row.manifest);
+    const store = new SqliteArtifactStore(db, 0, { key: getActiveKey() });
+    const envelope = JSON.parse(decoder.decode(store.loadByIds([ids[0]!])[0]!)) as Record<string, unknown>;
+    const refs = (Array.isArray(envelope.tools) ? envelope.tools : []) as Array<{ $spyref: number }>;
+    const tools = store.loadByIds(refs.map((r) => ids[r.$spyref]!)).map((b) => JSON.parse(decoder.decode(b)) as { defer_loading?: boolean });
+    return JSON.stringify(tools.filter((t) => !t.defer_loading), (key, value: unknown) => (key === 'cache_control' ? undefined : value));
+  } catch {
+    return null;
+  }
+}
+
 // =============================================================================
 // 레거시 → CAS 대량 백필 (정공법 C)
 // =============================================================================

@@ -25,6 +25,7 @@
  */
 
 import type { Database } from 'bun:sqlite';
+import { hideAndCut } from '@spyglass/types';
 import type { Request } from '../schema';
 import { getEventsByTypesInRange, type ClaudeEvent } from './event';
 import { repeatCause, repeatHint, type FrictionHint, type FrictionRepeatCause } from './friction-cause';
@@ -43,6 +44,8 @@ export const FRICTION_EVENT_TYPES = [
 export const FRICTION_ERROR_MAX_CHARS = 200;
 /** 같은 도구 실패가 이 간격 이내로 이어지면 한 묶음(연속)으로 본다. */
 export const REPEAT_GAP_MS = 10 * 60 * 1000;
+/** 이만큼 잇달아 실패하면 거듭 막힌 것이다 — 알림, 그림의 표시, 하루 합계가 같이 쓴다. */
+export const STUCK_STREAK = 4;
 /** 첫 실패보다 이만큼 먼저 시작한 성공까지 찾는다. 더 오래 걸린 호출은 천에 하나도 안 되는데, 늘리면 그만큼 행을 더 읽는다. */
 const SUCCESS_LOOKBACK_MS = 10 * 60 * 1000;
 /** 읽을 이벤트 수 상한 기본/최대. */
@@ -62,6 +65,8 @@ export interface FrictionFilter {
   repeatMin?: number;
   /** repeated_failures 마다 흔한 까닭(cause)과, 모르면 단서(hint)를 붙인다. */
   causes?: boolean;
+  /** 실패 기록만 읽는다 — 연속 실패만 볼 때. 나머지 수는 0 이다. */
+  failuresOnly?: boolean;
 }
 
 export interface FrictionCounts {
@@ -145,11 +150,11 @@ function parsePayload(e: ClaudeEvent): FailurePayload {
 function clipError(error: unknown): string | null {
   if (typeof error !== 'string' || error === '') return null;
   const firstLine = error.split('\n', 1)[0].trim();
-  return firstLine.length > FRICTION_ERROR_MAX_CHARS ? firstLine.slice(0, FRICTION_ERROR_MAX_CHARS) : firstLine;
+  return hideAndCut(firstLine, FRICTION_ERROR_MAX_CHARS);
 }
 
 /** 이어진 실패 후보 — 이 구간에서 끝난 성공을 찾는다. */
-interface FailureSpan {
+export interface FailureSpan {
   session_id: string;
   agent_id: string | null;
   tool_name: string;
@@ -280,7 +285,7 @@ function friction(s: FrictionCounts): number {
 }
 
 /** 구간 안에서 끝난 성공의 시각들. */
-function successEndsIn(db: Database, span: FailureSpan): number[] {
+export function successEndsIn(db: Database, span: FailureSpan): number[] {
   const fromTs = span.first_at - SUCCESS_LOOKBACK_MS;
   type Call = Pick<Request, 'id' | 'timestamp' | 'duration_ms'>;
   // 하위 에이전트 기록에서 옮긴 행(subagent-transcript)은 끝난 훅이 늦게라도 와야 어느 에이전트인지 안다. 모르는 것을 세면 부모의 성공이 된다.
@@ -307,10 +312,11 @@ function successEndsIn(db: Database, span: FailureSpan): number[] {
 export function getFrictionSummary(db: Database, f: FrictionFilter): FrictionSummary {
   const limit = Math.min(Math.max(1, f.limit ?? FRICTION_DEFAULT_LIMIT), FRICTION_MAX_LIMIT);
   const events = getEventsByTypesInRange(db, {
-    eventTypes: [...FRICTION_EVENT_TYPES],
+    eventTypes: f.failuresOnly ? ['PostToolUseFailure'] : [...FRICTION_EVENT_TYPES],
     fromTs: f.fromTs,
     toTs: f.toTs,
     sessionId: f.sessionId,
+    rareInSession: f.failuresOnly,
     cwdPrefix: f.cwdPrefix,
     limit,
   });

@@ -26,13 +26,14 @@ afterEach(() => db.close());
 const T = new Date(2026, 11, 20, 12).getTime();
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** 말 하나와 그 턴에서 불린 스킬. 턴의 이름은 id 와 같다. */
-const say = (preview: string, at: number, { skills = [], session = 'mine' }: { skills?: string[]; session?: string } = {}): string => {
+/** 말 하나와 그 턴에서 불린 스킬, 그리고 답(없으면 기록에 없는 것). 턴의 이름은 id 와 같다. */
+const say = (preview: string, at: number, { skills = [], session = 'mine', answer }: { skills?: string[]; session?: string; answer?: string } = {}): string => {
   const id = `p${seq++}`;
   createRequest(db, { id, session_id: session, turn_id: id, timestamp: at, type: 'prompt', prompt_origin: 'human', preview });
   skills.forEach((tool_detail, i) => createRequest(db, {
     id: `${id}-s${i}`, session_id: session, turn_id: id, timestamp: at + 1, type: 'tool_call', event_type: 'tool', tool_name: 'Skill', tool_detail,
   }));
+  if (answer) createRequest(db, { id: `${id}-a`, session_id: session, turn_id: id, timestamp: at + 2, type: 'response', preview: answer });
   return id;
 };
 const repeats = () => {
@@ -57,8 +58,21 @@ describe('묶기', () => {
     }]);
   });
 
+  it('영어에서도 달리 말한 같은 부탁은 묶고, 흔한 낱말만 같은 부탁은 묶지 않는다', () => {
+    const same = ['Show the total first in tables', 'Put the total first in the table', 'In tables, show totals first'];
+    const others = ['Move the old orders', 'List the old orders that have no address', 'Move sold-out items to the end'];
+    same.forEach((text, i) => say(text, T + i * DAY));
+    others.forEach((text, i) => say(text, T + i * DAY + HOUR));
+    expect(texts()).toEqual([same.toReversed()]);
+  });
+
   it('같은 날에만 한 말은 몇 번이든 묶지 않는다', () => {
     for (let i = 0; i < 5; i++) say('회의록 세 줄로 줄여 줘', T + i * HOUR);
+    expect(texts()).toEqual([]);
+  });
+
+  it('자정을 넘겨도 하루 안에 몰아서 한 말은 묶지 않는다', () => {
+    for (const at of [T + 11 * HOUR, T + 13 * HOUR, T + 14 * HOUR]) say('회의록 세 줄로 줄여 줘', at);
     expect(texts()).toEqual([]);
   });
 
@@ -84,12 +98,29 @@ describe('부탁이 아닌 것', () => {
     expect(texts()).toEqual([]);
   });
 
+  it.each(['한 번 더 「네」 라고만 답해.', '다른 말 없이 ok 라고만 답해 줘', '네만 답해', 'just reply with ok', 'reply with exactly pong', '「はい」とだけ答えて', '只回答是'])('답할 말을 정해 준 것: %s', (text) => {
+    thrice(text);
+    expect(texts()).toEqual([]);
+  });
+  it.each(['오류 로그만 출력해 줘', '회의록에서 결론만 말해 줘', '시험을 돌리고 통과하면 네 라고만 답해', 'only answer the open review questions'])('일이 있는 말은 남는다: %s', (text) => {
+    thrice(text);
+    expect(texts()).toHaveLength(1);
+  });
+
   it('워커가 받은 말과 스크립트가 넣은 말은 넣지 않는다', () => {
     db.run(`INSERT INTO proxy_requests (id, timestamp, method, path, session_id, client_user_agent)
       VALUES ('x', ?, 'POST', '/v1/messages', 'script', 'claude-cli/2.1 (external, sdk-cli)')`, [T]);
     thrice('회의록 세 줄로 줄여 줘', { session: 'worker' });
     thrice('회의록 세 줄로 줄여 줘', { session: 'script' });
     expect(texts()).toEqual([]);
+  });
+
+  it('도구도 안 쓰고 답도 짧은 때가 절반을 넘으면 뺀다. 답이 기록에 없는 때는 세지 않는다', () => {
+    ['네', undefined, '네', '부탁한 일을 마쳤습니다. 바뀐 곳은 두 군데입니다.'].forEach((answer, i) => say('회의록 세 줄로 줄여 줘', T + i * DAY, { answer }));
+    expect(texts()).toEqual([]);
+    say('회의록 세 줄로 줄여 줘', T + 4 * DAY, { answer: '네', skills: ['weather'] });
+    say('회의록 세 줄로 줄여 줘', T + 5 * DAY);
+    expect(repeats().map((r) => r.count)).toEqual([6]);
   });
 
   it('긴 클래스 이름이 같은 것으로는 묶지 않는다. 제품 이름은 낱말로 본다', () => {

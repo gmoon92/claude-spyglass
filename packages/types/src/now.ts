@@ -40,6 +40,8 @@ export interface NowWaiting extends NowPlace {
   tries: string[];
   /** question 에서 물은 것 모두와 고를 답. 나머지는 빈다. */
   questions: Array<{ text: string; choices: string[] }>;
+  /** stuck 에서 실패한 채 답을 마치고 섰으면 true. 없으면 다른 길을 찾는 중일 수 있어 멈췄다고 말하지 않는다. */
+  stopped?: true;
   /** stuck 에서 이어진 실패 수. 나머지는 1. */
   count: number;
 }
@@ -73,17 +75,25 @@ export interface NowResponse {
 
 /** at 은 todo 면 할 일이 마지막으로 바뀐 때, question 이면 물은 때다. 한 대화가 두 종류로 다 나올 수 있다. 새것부터. */
 export interface NowLeft extends NowPlace {
-  /** todo: 끝내지 않은 할 일이 있음, question: 30분 넘게 답하지 않은 허락이나 물음에서 멈춤 */
+  /** todo: 끝내지 않은 할 일이 있음, question: 하루 넘게 답하지 않은 허락이나 물음에서 멈춤 */
   kind: 'todo' | 'question';
   /** 남은 수와 모두. question 은 물음의 수. */
   left: number;
   total: number;
-  /** 남은 할 일의 제목, 또는 물음의 글. */
+  /** 남은 할 일의 제목, 또는 물음의 글. 날짜를 기다리는 할 일은 남은 것이 모두 그럴 때만 넣는다. */
   items: string[];
+  /** 남은 할 일이 모두 날짜를 기다리면 그 가운데 가장 이른 때. 그때가 지났거나 다른 할 일이 있으면 null. */
+  until: number | null;
 }
 
-/** 치울 수 있는 줄의 종류. repeat 은 되풀이한 부탁의 「이건 아님」이다. */
-export type NowAwayKind = NowWaiting['kind'] | NowLeft['kind'] | 'finished' | 'repeat';
+/**
+ * 화면에 보일 대화의 상태. 서버의 한 함수(storage queries/now.ts shownStates)가 정하고 화면은 다시 정하지 않는다.
+ * waiting: 입력 필요, stuck: 계속 실패, running: 작업 중, answered: 답을 마침, stopped: 일하던 도중에 기록이 끊김, ended: 창을 닫음
+ */
+export type TalkState = 'waiting' | 'stuck' | 'running' | 'answered' | 'stopped' | 'ended';
+
+/** 치울 수 있는 줄의 종류. repeat 과 wall 은 「또」(again.ts)의 「이건 아님」이다. */
+export type NowAwayKind = NowWaiting['kind'] | NowLeft['kind'] | 'finished' | 'repeat' | 'wall';
 
 export interface NowLeftResponse {
   asOf: number;

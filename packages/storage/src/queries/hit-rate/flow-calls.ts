@@ -15,7 +15,7 @@ import { ACTIVE_REQUEST_FILTER_SQL } from '../request/read';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
 import { decodeText } from '../../payload-codec';
 import { getActiveKey } from '../../runtime/encryption';
-import { stripToolNotices } from '@spyglass/types';
+import { hideSecrets, stripToolNotices } from '@spyglass/types';
 import type { HitRateRange } from './events';
 
 export interface FlowCallRow {
@@ -95,7 +95,9 @@ export function listFlowTurnInfo(
   for (const r of rows) {
     let text: string | null = null;
     try {
-      text = r.preview == null ? null : decodeText(r.preview, r.preview_algo, key);
+      // 자르기 전에 가린다. 잘린 비밀값은 모양을 알아볼 수 없다.
+      const whole = r.preview == null ? null : decodeText(r.preview, r.preview_algo, key);
+      text = whole === null ? null : hideSecrets(whole);
     } catch {
       text = null;
     }

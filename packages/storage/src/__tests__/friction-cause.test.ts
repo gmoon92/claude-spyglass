@@ -82,6 +82,13 @@ describe('repeatCause', () => {
 describe('repeatHint', () => {
   const hint = (error: string, description?: string) => repeatHint([{ error, description }]);
 
+  it('앞이나 가운데를 줄여도 잘린 키가 남지 않는다', () => {
+    for (let n = 0; n < 300; n++) {
+      const line = `error: ${'a '.repeat(n)}sk-sample-not-real-0123456789 ${'b '.repeat(40)}: No such file or directory`;
+      for (const text of [hint(line)!.text, classifyFailure(line)!.line]) expect(text).not.toMatch(/sample|real|0123|6789/);
+    }
+  });
+
   it('종료 번호뿐인 첫 줄과 호출 자취 머리를 건너뛰고 오류로 보이는 마지막 줄', () => {
     expect(hint('Exit code 1\nerror: first\nok\nfatal: not a git repository\ndone', '상태 보기')).toEqual({ from: 'error', text: 'fatal: not a git repository' });
     expect(hint('Exit code 1\nTraceback (most recent call last):\n  File "a.py", line 1\nTypeError: bad operand')).toEqual({ from: 'error', text: 'TypeError: bad operand' });

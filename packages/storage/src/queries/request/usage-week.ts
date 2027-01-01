@@ -9,7 +9,7 @@
 import type { Database } from 'bun:sqlite';
 import { lastWeekOf } from '@spyglass/types';
 import { projectAliasNumbers } from '../alias-numbers';
-import { canonicalProjectNameExpr } from '../project-alias';
+import { projectsOf } from '../project-alias';
 import { round, sumBySession, sumDay, usageReader, type UsageDay } from './token-usage';
 
 const TOP_PROJECTS = 3;
@@ -72,12 +72,8 @@ function recordedSince(db: Database, dayStart: number): boolean {
 }
 
 function topProjects(db: Database, sessions: ReturnType<typeof sumBySession>): UsageWeekProject[] {
-  // 세션 행이 정리로 지워졌으면 합계에 복사해 둔 이름을 쓴다.
-  const copied = '(SELECT u.project_name FROM usage_by_session_hour u WHERE u.session_id = j.value AND u.project_name IS NOT NULL LIMIT 1)';
-  const rows = db.query(`SELECT j.value AS id, ${canonicalProjectNameExpr(db, `COALESCE(s.project_name, ${copied})`)} AS name
-    FROM json_each(?) j LEFT JOIN sessions s ON s.id = j.value`).all(JSON.stringify([...sessions.keys()])) as Array<{ id: string; name: string | null }>;
   const weights = new Map<string, number>();
-  for (const { id, name } of rows) if (name) weights.set(name, (weights.get(name) ?? 0) + sessions.get(id)!.weight);
+  for (const [id, name] of Object.entries(projectsOf(db, [...sessions.keys()]))) if (name) weights.set(name, (weights.get(name) ?? 0) + sessions.get(id)!.weight);
   const top = [...weights].filter(([, w]) => w > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, TOP_PROJECTS);
   if (top.length === 0) return [];
   const numbers = projectAliasNumbers(db);

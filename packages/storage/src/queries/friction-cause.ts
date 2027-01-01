@@ -4,6 +4,7 @@
  * 맡은 일: 오류문 → 유형과 그 근거가 된 한 줄. 처방 문구는 화면의 언어리소스에 있다.
  * 확실한 모양만 본다. 어느 것에도 맞지 않으면 null 이고, 그때는 단서(repeatHint — 오류로 보이는 줄, 없으면 명령 설명)를 준다.
  */
+import { hideAndCut, hideSecrets } from '@spyglass/types';
 
 /**
  * missing-path: 없는 파일·폴더, no-glob-match: 셸이 별표(*)에 맞는 파일을 못 찾음,
@@ -50,7 +51,7 @@ export function classifyFailure(error: string): FrictionCause | null {
   const tailStart = Math.max(0, lines.length - TAIL_LINES);
   for (let i = lines.length - 1; i >= tailStart; i--) {
     const kind = kindOf(lines, i);
-    if (kind) return { kind, line: cutLine(lines[i]) };
+    if (kind) return { kind, line: cutLine(hideSecrets(lines[i])) };
   }
   return null;
 }
@@ -62,7 +63,7 @@ function kindOf(lines: string[], i: number): FrictionCauseKind | null {
   return DATA_EXCEPTION.test(line) && endsTraceback(lines, i) ? 'unexpected-data' : null;
 }
 
-/** 상한까지 자른다. 까닭이 줄 끝에 있으면 앞을, 아니면 뒤를 줄여 까닭을 남긴다. */
+/** 상한까지 자른다. 앞이 잘린 키는 알아볼 수 없어 가린 줄을 받는다. 까닭이 줄 끝에 있으면 앞을, 아니면 뒤를 줄여 까닭을 남긴다. */
 function cutLine(line: string): string {
   if (line.length <= FRICTION_CAUSE_LINE_MAX_CHARS || !MISSING_AT_END.test(line)) return line.slice(0, FRICTION_CAUSE_LINE_MAX_CHARS);
   return `…${line.slice(1 - FRICTION_CAUSE_LINE_MAX_CHARS)}`;
@@ -126,8 +127,8 @@ function errorLine(error: string): string | null {
 export function repeatHint(failures: Array<{ error: string; description?: string }>): FrictionHint | null {
   for (let i = failures.length - 1; i >= 0; i--) {
     const line = errorLine(failures[i].error);
-    if (line) return { from: 'error', text: keepEnds(line, 60, FRICTION_CAUSE_LINE_MAX_CHARS - 61) };
+    if (line) return { from: 'error', text: keepEnds(hideSecrets(line), 60, FRICTION_CAUSE_LINE_MAX_CHARS - 61) };
   }
   const description = failures.at(-1)?.description?.trim();
-  return description ? { from: 'description', text: description.slice(0, FRICTION_CAUSE_LINE_MAX_CHARS) } : null;
+  return description ? { from: 'description', text: hideAndCut(description, FRICTION_CAUSE_LINE_MAX_CHARS) } : null;
 }

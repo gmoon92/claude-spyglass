@@ -36,7 +36,7 @@ interface Found { kind: FindKind; texts: string[]; /** 암호로 담을 글인�
 
 const isSealed = (algo: string | null): boolean => algo?.includes('aes') ?? false;
 /** 원본이 암호였으면 설정을 끈 뒤에 담아도 암호다. */
-const mustSeal = (algo: string | null): boolean => isSealed(algo) || shouldEncrypt();
+export const mustSeal = (algo: string | null): boolean => isSealed(algo) || shouldEncrypt();
 
 /** 지금 열쇠로 풀 수 없는 글. 열쇠가 돌아오면 풀릴 수 있다. */
 class LockedText extends Error {}

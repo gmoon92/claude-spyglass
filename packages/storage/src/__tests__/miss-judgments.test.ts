@@ -61,6 +61,12 @@ describe('upsertDocVerdict — 처음 판정', () => {
     ]);
   });
 
+  test('발췌의 비밀번호는 가려서 준다. 받는 쪽이 낱말로 쪼개면 알아볼 수 없다', () => {
+    prompt('s1', 's1-T3', NOW - DAY, 'DB_PASSWORD=made-up-1 로 커밋해 줘');
+    upsertDocVerdict(db, { turn_id: 's1-T3', ...commit, verdict: 'yes', judged_at: NOW });
+    expect(listDocVerdicts(db, commit).map((r) => r.excerpt)).toEqual(['DB_PASSWORD=[가림] 로 커밋해 줘']);
+  });
+
   test('원문에도 판정에도 없는 턴은 저장하지 않는다', () => {
     expect(upsertDocVerdict(db, { turn_id: 'nope-T9', ...commit, verdict: 'yes', judged_at: NOW })).toBeNull();
     expect(listDocVerdicts(db, commit)).toEqual([]);

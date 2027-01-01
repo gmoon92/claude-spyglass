@@ -89,11 +89,35 @@ describe('범위', () => {
     expect(ids('login', { kind: 'file', all: true })).toEqual(['a2', 'tmp']);
   });
 
+  it('이름이 찾는 말과 똑같은 파일은 더 새 줄보다 위다. 쪽을 넘겨도 한 번만 나온다', () => {
+    edit('same', '/repo/src/Cart.ts');
+    edit('longer', '/repo/src/shopping-cart.ts', { timestamp: T + 2 });
+    say('talk', 'cart.ts 를 고쳐 줘', { timestamp: T + 1 });
+    expect(ids('cart.ts')).toEqual(['same', 'longer', 'talk']);
+    expect(ids('src/cart.ts')).toEqual(['same']);
+    expect(ids('cart')).toEqual(['longer', 'talk', 'same']);
+    const first = find('cart.ts', { limit: 1 });
+    expect(first.rows.map((r) => r.id)).toEqual(['same', 'longer']);
+    expect(ids('cart.ts', { before: first.next! })).toEqual(['talk']);
+    expect(first.days).toEqual([{ day: '2026-12-20', n: 3 }]);
+  });
+
+  it('프로젝트를 주면 그 대화에서만 찾는다. 합친 옛 이름도 같다', () => {
+    db.run("INSERT INTO sessions (id, project_name, started_at) VALUES ('old', 'p-old', 1), ('other', 'q', 1)");
+    db.run("INSERT INTO project_aliases (alias, project_name) VALUES ('p-old', 'p')");
+    say('a', '배포');
+    say('b', '배포', { session_id: 'old', timestamp: T - 1 });
+    say('c', '배포', { session_id: 'other', timestamp: T - 2 });
+    for (const project of ['p', 'p-old']) expect(ids('배포', { project })).toEqual(['a', 'b']);
+    expect(ids('배포', { project: '없음' })).toEqual([]);
+  });
+
   it('종류를 고르면 그것만 준다', () => {
     say('m', '배포해 줘');
     answer('r', '배포했다', { timestamp: T + 1 });
     expect(ids('배포')).toEqual(['r', 'm']);
     expect(ids('배포', { kind: 'mine' })).toEqual(['m']);
+    for (const kind of [undefined, 'mine', 'file'] as const) expect(find('배포', { kind }).kinds).toEqual({ mine: 1, answer: 1, decision: 0, file: 0 });
   });
 });
 
@@ -126,6 +150,24 @@ describe('쪽과 날', () => {
 });
 
 describe('보여 줄 글', () => {
+  it('앞에 키가 있어도 mark 가 찾은 낱말을 가리키고, 잘린 키가 남지 않는다', () => {
+    const key = 'sk-sample-not-real-0123456789';
+    answer('near', `키는 ${key} 이고 로그인은 됩니다`);
+    for (let n = 0; n < 40; n++) answer(`far-${n}`, `${'가 '.repeat(300 + n)}${key} 로그인 ${'나 '.repeat(300)}`);
+    const { rows } = find('로그인', { limit: 50 });
+    expect(rows).toHaveLength(41);
+    for (const row of rows) {
+      expect(row.text.substr(...row.mark)).toBe('로그인');
+      expect(row.text).not.toMatch(/sample|real|0123|6789/);
+    }
+  });
+
+  it('키로 찾으면 가린 자리를 가리킨다', () => {
+    answer('k', '키는 sk-sample-not-real-0123456789 이다');
+    const [row] = find('sk-sample-not-real-0123456789').rows;
+    expect(row!.text.substr(...row!.mark)).toBe('[가림]');
+  });
+
   it('긴 답은 찾은 자리 둘레만 주고, mark 가 그 안의 낱말을 가리킨다', () => {
     answer('long', `${'가😀'.repeat(300)}Login${'나😀'.repeat(300)}`);
     const [row] = find('login').rows;
@@ -133,6 +175,16 @@ describe('보여 줄 글', () => {
     expect(row!.text.length).toBeLessThanOrEqual(300);
     expect(row!.text.substr(...row!.mark)).toBe('Login');
     expect(row!.text.isWellFormed()).toBe(true);
+  });
+
+  it('잘린 글은 문장이나 낱말의 처음부터 준다', () => {
+    const tail = ' 뒤에 이어지는 글입니다.'.repeat(40);
+    answer('sentence', `${'앞 글입니다. '.repeat(50)}합계를 login 에서 고쳤습니다.${tail}`);
+    answer('word', `${'앞에서이어지는글 '.repeat(50)}login 입니다${tail}`, { turn_id: 'w', timestamp: T - 1 });
+    answer('dash', `${'가'.repeat(400)} - 나머지 login${tail}`, { turn_id: 'd', timestamp: T - 2 });
+    const rows = find('login').rows;
+    expect(rows.map((r) => r.text.slice(0, 8))).toEqual(['합계를 logi', '앞에서이어지는글', '나머지 logi']);
+    expect(rows.map((r) => r.text.substr(...r.mark))).toEqual(['login', 'login', 'login']);
   });
 
   it('짧은 글은 그대로 준다', () => {

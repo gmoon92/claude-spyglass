@@ -15,9 +15,14 @@ export interface RuleAtStart {
   sessions: number;
   /** 기간 안에서 처음 실린 때. */
   since: number;
+  /** 요즘 대화 다섯까지, 새것부터. */
+  recent: { sessionId: string; at: number }[];
+  /** 마지막으로 실린 판의 크기. 실린 뒤에 파일이 바뀌었거나 아직 재지 않았으면 null. */
+  bytes: number | null;
 }
 
 const MAX_EVENTS = 100_000;
+const RECENT = 5;
 /** 규칙 파일이 제자리에 있는 점 폴더. 이것을 떼고도 점 폴더가 남으면 작업 복사본이다. */
 const RULE_HOME = /(^|\/)\.claude(\/rules(\/[^/.][^/]*)*)?\/[^/]+$/;
 
@@ -30,20 +35,24 @@ function copyTest(db: Database): (path: string) => boolean {
 
 /** 많이 실린 것부터. */
 export function getRulesAtStart(db: Database, range: { from: number; to: number }): RuleAtStart[] {
-  const files = new Map<string, { sessions: Set<string>; since: number }>();
+  const files = new Map<string, Map<string, number>>();
   const events = getEventsByTypesInRange(db, { eventTypes: ['InstructionsLoaded'], fromTs: range.from, toTs: range.to, limit: MAX_EVENTS });
   for (const e of events) {
     let p: { file_path?: unknown; load_reason?: unknown };
     try { p = JSON.parse(e.payload); } catch { continue; }
     if (p.load_reason !== 'session_start' || typeof p.file_path !== 'string') continue;
     const file = files.get(p.file_path);
-    if (file) {
-      file.sessions.add(e.session_id);
-      file.since = Math.min(file.since, e.timestamp);
-    } else files.set(p.file_path, { sessions: new Set([e.session_id]), since: e.timestamp });
+    if (file) file.set(e.session_id, Math.min(file.get(e.session_id) ?? Infinity, e.timestamp));
+    else files.set(p.file_path, new Map([[e.session_id, e.timestamp]]));
   }
+  // MAX 와 함께 고른 bytes 는 가장 늦은 줄의 것이다(sqlite).
+  const sizes = new Map((db.query(`SELECT file_path, bytes, MAX(loaded_at) FROM doc_loads
+    WHERE source = 'instructions' AND bytes IS NOT NULL AND loaded_at >= ? AND loaded_at <= ? GROUP BY file_path`).all(range.from, range.to) as { file_path: string; bytes: number }[]).map((r) => [r.file_path, r.bytes]));
   const isCopy = copyTest(db);
   return [...files].filter(([path]) => !isCopy(path))
-    .map(([path, f]) => ({ path, sessions: f.sessions.size, since: f.since }))
+    .map(([path, file]) => {
+      const opened = [...file].map(([sessionId, at]) => ({ sessionId, at })).sort((a, b) => b.at - a.at);
+      return { path, sessions: opened.length, since: opened.at(-1)!.at, recent: opened.slice(0, RECENT), bytes: sizes.get(path) ?? null };
+    })
     .sort((a, b) => b.sessions - a.sessions || (a.path < b.path ? -1 : 1));
 }
