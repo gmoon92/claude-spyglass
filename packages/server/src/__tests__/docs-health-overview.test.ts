@@ -218,15 +218,11 @@ describe('같은 이름의 벌 — 작업 복사본·내용이 다른 벌·프�
     expect(two.locations.map((l) => l.project)).toEqual(['two', 'one']);
   });
 
-  it('번호는 작업 복사본이 아닌 벌의 것이고 프로젝트로 좁혀도 같다 — 지워진 벌의 번호는 past_ids 에 남는다', () => {
+  it('번호는 작업 복사본이 아닌 벌의 것이고 프로젝트로 좁혀도 같다', () => {
     const idOf = (name: string, root: string) =>
       (d.instance.query('SELECT id FROM meta_documents WHERE name = ? AND source_root = ?').get(name, root) as { id: number }).id;
     const main = idOf('commit', P);
     expect([row('commit')!.id, row('commit', 'two')!.id]).toEqual([main, main]);
-    const gone = copy(d, join(P, 'work', '.worktrees', 'p', 'gone'), 'commit', 'old');
-    d.instance.run('UPDATE meta_documents SET deleted_at = 1 WHERE id = ?', [gone]);
-    expect(row('commit')!.past_ids).toEqual([gone]);
-    expect(row('report')!.past_ids).toEqual([]);
   });
 
   it('점 폴더는 다른 뿌리 아래 남은 경로에서만 찾는다', () => {

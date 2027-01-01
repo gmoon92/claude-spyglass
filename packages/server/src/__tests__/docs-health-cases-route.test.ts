@@ -127,6 +127,8 @@ describe('GET /api/docs-health/docs/:docId/cases', () => {
       const effect = await get(`/api/docs-health/docs/${commitId}/effect`);
       expect(effect.status).toBe(200);
       expect(await get(`/api/docs-health/docs/${copyId}/effect`)).toEqual(effect);
+      expect(await get(`/api/docs-health/docs/${copyId}/name`)).toEqual({ status: 200, body: { success: true, data: { kind: 'skill', name: 'commit' } } });
+      expect((await get('/api/docs-health/docs/999999/name')).status).toBe(404);
     } finally {
       await verdict('DELETE', `?turn_id=T1&doc_id=${copyId}`);
       db.instance.query('DELETE FROM meta_documents WHERE id = ?').run(copyId);

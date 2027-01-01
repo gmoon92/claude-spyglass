@@ -144,8 +144,6 @@ export interface DocLocation {
 /** (종류, 이름) 하나에 한 행(docs-health/overview DocHealthRow). */
 export interface DocHealthRow {
   id: number;
-  /** 지워진 벌의 번호 — 옛 주소로 열어도 이 문서다. 옛 서버면 빈 목록. */
-  past_ids: number[];
   kind: string;
   name: string;
   real_path: string | null;
@@ -174,11 +172,11 @@ export interface DocHealthRow {
 }
 
 /**
- * 문서 번호 → 행. 접혀 안 보이거나 지워진 사본의 번호(주소·링크·프로젝트로 좁힌 카탈로그 행)도 같은 문서로 찾는다.
+ * 문서 번호 → 행. 접혀 안 보이는 사본의 번호(주소·링크·프로젝트로 좁힌 카탈로그 행)도 같은 문서로 찾는다.
+ * 지워진 사본의 번호는 여기 없다 — docs-health-cases-api useOldDocName 이 서버에 묻는다.
  */
 export function docRowsById(docs: readonly DocHealthRow[]): Map<number, DocHealthRow> {
   const byId = new Map<number, DocHealthRow>();
-  for (const d of docs) for (const id of d.past_ids) byId.set(id, d);
   for (const d of docs) for (const l of d.locations) if (l.id !== null) byId.set(l.id, d);
   for (const d of docs) byId.set(d.id, d);
   return byId;
@@ -337,7 +335,6 @@ function parseDocRow(o: Obj): DocHealthRow | null {
   if (!isNum(o.id) || typeof o.name !== 'string' || o.name === '' || typeof o.kind !== 'string') return null;
   return {
     id: o.id,
-    past_ids: Array.isArray(o.past_ids) ? o.past_ids.filter(isNum) : [],
     kind: o.kind,
     name: o.name,
     real_path: strOrNull(o.real_path),

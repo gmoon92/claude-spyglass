@@ -54,8 +54,6 @@ export interface DocRuleResult {
 export interface DocHealthRow {
   /** 대표 번호 — 작업 복사본이 아닌 벌의 카탈로그 행 id(doc-copies representativeOf). */
   id: number;
-  /** 같은 문서의 지워진 벌의 번호. 워크트리를 지운 뒤 옛 주소(/docs/:id)로 열어도 이 문서다. */
-  past_ids: number[];
   kind: string;
   name: string;
   /** 기준 벌의 실제 파일 — 설명(has_description)도 이 벌의 값이다. 프로젝트로 좁히면 그 프로젝트의 벌. */
@@ -162,8 +160,8 @@ function hasDescription(d: string | null): boolean {
 const nameKey = (kind: string, name: string): string => docKey(kind === 'command' ? 'skill' : kind, name);
 
 /** 지워진 등록 행. */
-function listDeletedRows(db: Database): Array<{ id: number; type: string; name: string; source: string; source_root: string | null }> {
-  return db.query('SELECT id, type, name, source, source_root FROM meta_documents WHERE deleted_at IS NOT NULL ORDER BY id').all() as ReturnType<typeof listDeletedRows>;
+function listDeletedRows(db: Database): Array<{ type: string; name: string; source: string; source_root: string | null }> {
+  return db.query('SELECT type, name, source, source_root FROM meta_documents WHERE deleted_at IS NOT NULL').all() as ReturnType<typeof listDeletedRows>;
 }
 
 const projectOf = (root: string | null): string | null => (root ? basename(root) : null);
@@ -199,11 +197,8 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const ghost: GhostCall[] = [];
   const unregistered: GhostCall[] = [];
   const deletedNames = new Set<string>();
-  const pastIds = new Map<string, number[]>();
   for (const r of listDeletedRows(db)) {
     if (!isWorkCopy(r)) deletedNames.add(nameKey(r.type, r.name)); // 워크트리에서만 시험한 이름은 등록이 지워진 것이 아니다
-    const key = docKey(r.type, r.name);
-    pastIds.set(key, [...(pastIds.get(key) ?? []), r.id]);
   }
   // 등록된 적 없는데 `플러그인:이름` 으로도 불린 이름은 그 플러그인 문서를 짧게 부른 것이다. 기간 밖에서 불렸어도 안다(365일 요약).
   //   이름에 ':' 가 든 사용자 문서(등록된 이름)는 플러그인이 아니다.
@@ -247,7 +242,6 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const realPath = definition.file_path ? realpathOf(definition.file_path) : null;
     const row: DocHealthRow = {
       id: representativeOf(own).id!,
-      past_ids: pastIds.get(key) ?? [],
       kind: r.type,
       name: r.name,
       real_path: realPath,

@@ -13,10 +13,11 @@
  * 계약(서버 담당): cases = 매칭(dev-server), verdicts = 판정 저장(메타), effect·projects = release CI.
  *   서버는 판정을 (turn_id, 문서 종류, 문서 이름)으로 저장하고 요청의 doc_id 를 그 키로 바꾼다 — 웹은 doc_id 만 보낸다.
  *
- * 의존성: fetch, ./docs-health-api(COMPUTING_GIVE_UP_MS·RATE_MIN_CASES·DocsHealthQuery). 화면과 무관하다.
+ * 의존성: react, fetch, ./docs-health-api(COMPUTING_GIVE_UP_MS·RATE_MIN_CASES·DocsHealthQuery). 화면과 무관하다.
  * 호출 흐름: 문서 건강 상세 패널(features/docs-health/judge) → useDocCases·fetchDocEffect·fetchDocProjects → parse*
  *   → caseRate·effectComparable 로 숫자를 고른다. 판정 단추 → saveVerdict(되돌리기 → deleteVerdict) → 다시 읽기.
  */
+import { useEffect, useState } from 'react';
 import { COMPUTING_GIVE_UP_MS, RATE_MIN_CASES, type DocsHealthQuery } from './docs-health-api';
 
 const GLOBAL_PROJECT_KEY = '__global__';
@@ -423,6 +424,27 @@ export function fetchDocProjects(
   onNote?: (rows: ProjectCompareRow[]) => void,
 ): Promise<DocRead<ProjectCompareRow[]>> {
   return readDoc(docUrl(docId, 'projects', q), parseDocProjects, signal, onNote && ((rows) => { onNote(rows); return true; }));
+}
+
+/**
+ * 개요 목록에 없는 번호가 어느 문서였나 — 지워진 사본의 번호로 연 옛 주소. 물을 번호가 없으면(null) 묻지 않는다.
+ * 답을 기다리는 동안은 undefined, 모르는 번호이거나 못 읽었으면 null.
+ */
+export function useOldDocName(docId: number | null): { kind: string; name: string } | null | undefined {
+  const [answer, setAnswer] = useState<{ docId: number; doc: { kind: string; name: string } | null } | null>(null);
+  useEffect(() => {
+    if (docId === null) return;
+    const ctrl = new AbortController();
+    void readDoc(
+      docUrl(docId, 'name', {}),
+      (raw) => (isObj(raw) && typeof raw.kind === 'string' && typeof raw.name === 'string' ? { kind: raw.kind, name: raw.name } : null),
+      ctrl.signal,
+    ).then((r) => {
+      if (!ctrl.signal.aborted) setAnswer({ docId, doc: r.kind === 'ready' ? r.data : null });
+    });
+    return () => ctrl.abort();
+  }, [docId]);
+  return docId !== null && answer?.docId === docId ? answer.doc : undefined;
 }
 
 async function write(url: string, init: RequestInit): Promise<boolean> {

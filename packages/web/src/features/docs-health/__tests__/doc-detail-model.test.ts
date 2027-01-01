@@ -70,14 +70,6 @@ describe('buildDocDetail', () => {
     expect(buildDocDetail(parseDocsHealth(raw)!, 11)!.mergedLocations).toBe(1);
   });
 
-  it('지워진 사본의 번호로도 같은 문서가 열린다', () => {
-    const raw = mergedData() as { docs: Array<Record<string, unknown>> };
-    raw.docs.find((r) => r.id === 11)!.past_ids = [903, 12]; // 살아 있는 번호(12)가 먼저다
-    const d = parseDocsHealth(raw)!;
-    expect(buildDocDetail(d, 903)!.row.name).toBe('push');
-    expect(buildDocDetail(d, 12)!.row.name).toBe('pm');
-  });
-
   it('규칙이 없는 문서', () => {
     const m = buildDocDetail(data(), 12);
     expect(m?.rules).toEqual([]);

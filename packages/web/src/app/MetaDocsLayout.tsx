@@ -87,6 +87,7 @@ import { useFloatingMenuPosition } from '../components/use-floating-menu-positio
 import { LangSwitcher } from '../components/LangSwitcher';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { docRowsById, useDocsHealth, type DocHealthRow } from '../lib/docs-health-api';
+import { useOldDocName } from '../lib/docs-health-cases-api';
 import { DocsHealthOverview, type OpenDocTarget } from '../features/docs-health/DocsHealthOverview';
 import { DocsHealthCleanup } from '../features/docs-health/DocsHealthCleanup';
 import { DocsHealthDetail } from '../features/docs-health/DocsHealthDetail';
@@ -323,7 +324,10 @@ export function MetaDocsLayout(): ReactElement {
   //   상세가 없으면 명시 지정 우선, 없으면 정렬 대상 첫 초점 행 자동 선택.
   const detailDocId = docIdFromPath(pathname);
   const healthDocs = docsHealth.data?.overview?.docs;
-  const detailDoc = useMemo(() => (detailDocId === null || !healthDocs ? undefined : docRowsById(healthDocs).get(detailDocId)), [detailDocId, healthDocs]);
+  const listedDoc = useMemo(() => (detailDocId === null || !healthDocs ? undefined : docRowsById(healthDocs).get(detailDocId)), [detailDocId, healthDocs]);
+  const oldDocId = healthDocs && !listedDoc ? detailDocId : null;
+  const oldName = useOldDocName(oldDocId);
+  const detailDoc = listedDoc ?? (oldName ? healthDocs?.find((d) => d.kind === oldName.kind && d.name === oldName.name) : undefined);
   const [recenteredAt, setRecenteredAt] = useState<number | null>(null);
   useEffect(() => setRecenteredAt((at) => (at === detailDocId ? at : null)), [detailDocId]);
   const flowRow = useMemo((): FlowActiveRow | null => {
@@ -767,8 +771,8 @@ export function MetaDocsLayout(): ReactElement {
           {detailDocId !== null ? (
             <aside className="dh-detail-dock" aria-label={tx('ui:docs-health.section.aria')} tabIndex={-1} ref={detailDockRef}>
               <DocsHealthDetail
-                data={docsHealth.data}
-                docId={detailDocId}
+                data={oldDocId !== null && oldName === undefined ? null : docsHealth.data}
+                docId={listedDoc ? detailDocId : detailDoc?.id ?? detailDocId}
                 tokens={detailTokens}
                 project={selectedProject}
                 dateRange={flowRange}

@@ -24,6 +24,10 @@
  *     from·to 는 /cases 와 같은 기본(최근 30일). project 를 주면 그 프로젝트 행만.
  *     응답 data: { rows: docs-health/doc-projects ProjectCompareRow[] }. 상태: 200 ready·stale, 202 computing, 500 계산 실패
  *     (docs-health/worker-memo — Worker 에서 계산하고 5초 메모), 404 모르는 docId.
+ *
+ *   GET /api/docs-health/docs/:docId/name
+ *     번호 → { kind, name }. 지워진 사본의 번호로 연 옛 주소를 푼다 — 목록에는 살아 있는 벌의 번호(locations[].id)만 싣는다.
+ *     상태: 200, 404 모르는 docId 이거나 같은 이름의 살아 있는 문서가 없음.
  */
 
 import type { Database } from 'bun:sqlite';
@@ -38,6 +42,7 @@ import { jsonResponse, workerStateResponse, type RouteHandler } from './_shared'
 
 const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/cases$/;
 const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
+const NAME_PATH = /^\/api\/docs-health\/docs\/(\d+)\/name$/;
 const PROJECTS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/projects$/;
 
 function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number; project?: string }) {
@@ -71,6 +76,11 @@ function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { 
 
 export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method) => {
   if (method !== 'GET' || !path.startsWith('/api/docs-health/docs/')) return null;
+  const nm = NAME_PATH.exec(path);
+  if (nm) {
+    const doc = copiesOfId(db, Number(nm[1]))[0];
+    return doc ? jsonResponse({ success: true, data: { kind: doc.kind, name: doc.name } }) : jsonResponse({ success: false, error: 'doc not found' }, 404);
+  }
   const fx = EFFECT_PATH.exec(path);
   if (fx) {
     const requested = url.searchParams.get('project') || null;
