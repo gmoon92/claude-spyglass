@@ -9,7 +9,7 @@
 import type { PaneDetail, PaneLink } from '../../components/pane/PaneScreen';
 import { PaneChoices, PaneSay } from '../../components/pane/PaneMiddle';
 import type { PrivacyAlias } from '../../lib/privacy-alias';
-import type { AfterRow, DocsRow, NeverRow, RuleRow, ToolRow } from './docs-rows';
+import type { AfterRow, DocKind, DocsRow, NeverRow, RuleRow, ToolRow } from './docs-rows';
 
 export interface DocsActions {
   /** 그 부탁을 펼친 기록으로 간다. */
@@ -41,7 +41,7 @@ export function dayText(at: number, lang: string): string {
 
 /** 「0.2초」 「3분」. 문장에 들어가므로 단위를 줄이지 않는다. */
 export function spanText(ms: number, lang: string): string {
-  const s = Math.max(0.1, ms / 1000);
+  const s = ms / 1000;
   const [value, unit] = s < 60 ? [s, 'second'] : [s / 60, 'minute'];
   const text = new Intl.NumberFormat(lang, { style: 'unit', unit, unitDisplay: 'long', maximumFractionDigits: value < 10 && unit === 'second' ? 1 : 0 }).format(value);
   return lang === 'ja' ? text.replace(/\s/g, '') : text;
@@ -58,6 +58,7 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
   const copying = (id: string, label: string, text: string): Pick<PaneDetail, 'action'> =>
     ({ action: copied === id ? { label: say('copied'), run: () => undefined, disabled: true } : { label, run: () => act.copy(id, text), disabled: masked } });
   const pathCode = (path: string | null): string | undefined => (path ? privacy.path(path) : undefined);
+  const named = ({ doc, type }: { doc: string; type: DocKind | null }): string => (type ? say(`named.${type}`, { doc }) : doc);
   const drop = (key: string): PaneLink => ({ label: say('drop'), run: () => act.drop(key) });
 
   const rule = (r: RuleRow): DocsWords => {
@@ -87,7 +88,7 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
       : r.firstSeenAt !== null && now - r.firstSeenAt >= DAY ? say('never.lead', { n: n(Math.floor((now - r.firstSeenAt) / DAY)) }) : null;
     const todo = { blank: 'never.todo-blank', differs: many ? 'never.todo-differs' : 'never.todo', unused: 'never.todo' }[r.why];
     return {
-      name: r.doc,
+      name: named(r),
       why: say(r.why === 'blank' ? 'never.why-blank' : 'never.why'),
       detail: {
         head: say(r.why === 'blank' ? 'never.head-blank' : r.lastCalledAt === null ? 'never.head' : 'never.head-called'),
@@ -135,7 +136,7 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
         head: say(`tool.${r.fails}.head`, { name: r.name }),
         todo: say(r.fails === 'rarely' ? 'nothing' : 'tool.todo'),
         action: r.fails === 'rarely' ? undefined : { label: say('tool.open'), run: act.requests },
-        more: { lead: r.usualMs ? `${count} ${say('tool.usual', { span: spanText(r.usualMs, lang) })}` : count },
+        more: { lead: r.usualMs ? `${count} ${say('tool.usual', { span: spanText(r.usualMs, lang) })}` : count, code: r.full ?? undefined },
       },
     };
   };
@@ -177,7 +178,7 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
       case 'good': {
         const well = row.calls >= WELL_CALLED;
         return {
-          name: row.doc,
+          name: named(row),
           why: say(well ? 'good.why' : 'good.why-some'),
           detail: {
             head: say(well ? 'good.head' : 'good.head-some'),
@@ -187,7 +188,7 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
         };
       }
       case 'fresh': return {
-        name: row.doc,
+        name: named(row),
         why: say('fresh.why'),
         detail: { head: say('fresh.head'), todo: say('fresh.todo'), more: row.path ? { lead: say('fresh.lead'), code: pathCode(row.path) } : undefined },
       };

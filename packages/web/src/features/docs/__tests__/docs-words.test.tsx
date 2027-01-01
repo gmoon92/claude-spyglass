@@ -108,17 +108,21 @@ describe('고칠 것', () => {
 
 describe('문서는 한 묶음에만 있다', () => {
   const data = health([
-    doc(1, 'push', { has_description: false }), doc(2, 'old'), doc(3, 'new', { first_seen_at: NOW - 2 * DAY }), doc(4, 'blank', { has_description: false, calls: 3 }),
+    doc(1, 'push', { has_description: false }), doc(2, 'old'), doc(3, 'new', { first_seen_at: NOW - 2 * DAY }), doc(4, 'blank', { has_description: false, first_seen_at: NOW - DAY }), doc(9, 'called', { has_description: false, calls: 2 }),
     doc(5, 'used', { calls: 41 }), doc(6, 'some', { calls: 4 }), doc(7, 'older', { first_seen_at: NOW - 99 * DAY, last_called_at: NOW - 40 * DAY, past_ids: [70] }),
     doc(8, 'copies', { content_variants: 2, locations: [1, 2, 3].map((i) => ({ id: 80 + i, file_path: `/w/${i}/SKILL.md`, work_copy: i === 3 })) }),
   ], [hit('push', 1, 5)]);
-  it('안 불린 문서는 손댈 수 있는 것부터이고, 이틀 된 문서는 넣지 않는다', () => {
+  it('안 불린 문서는 손댈 수 있는 것부터이고, 이틀 된 문서는 넣지 않는다. 설명이 비었어도 불렸으면 잘 불린 문서다', () => {
     expect(names(neverRows(data, NOW))).toEqual(['never:copies', 'never:blank', 'never:older', 'never:old']);
-    expect(names(goodRows(data, NOW))).toEqual(['good:used', 'good:some']);
+    expect(names(goodRows(data, NOW))).toEqual(['good:used', 'good:some', 'good:called']);
   });
   it('번호로 열면 묶음이 정해진다. 목록에 없는 새 문서도, 지워진 사본의 번호도 열린다', () => {
     const at = (id: string): string => { const row = docOf(data, id, NOW); return `${groupOfDoc(row)}:${row?.kind}`; };
     expect(['1', '3', '5', '70', '82', '999'].map(at)).toEqual(['fix:rule', 'never:fresh', 'good:good', 'never:never', 'never:never', 'fix:undefined']);
+  });
+  it('이름이 같은 에이전트와 스킬은 종류를 붙여 가른다', () => {
+    const twins = health([doc(1, 'designer', { kind: 'agent' }), doc(2, 'designer'), doc(3, 'solo')]);
+    expect(neverRows(twins, NOW).map((r) => words()(r).name)).toEqual(['designer 에이전트', 'designer 스킬', 'solo']);
   });
   it('경로는 작업 복사본을 빼고 복사한다', () => {
     const copy = vi.fn();
@@ -161,12 +165,14 @@ describe('고친 뒤', () => {
 });
 
 it('도구는 많이 쓴 것부터이고, 실패한 만큼만 말한다', () => {
-  const rows = toolRows([{ tool_name: 'Read', call_count: 2444, error_count: 24 }, { tool_name: 'Bash', call_count: 2838, error_count: 43, p50_duration_ms: 210 }, { tool_name: 'Web', call_count: 10, error_count: 3 }, { tool_name: 'None', call_count: 0 }, { tool_name: 'Edit', call_count: 5 }]);
-  expect(rows.map((r) => `${r.name}:${r.fails}`)).toEqual(['Bash:sometimes', 'Read:rarely', 'Web:often', 'Edit:rarely']);
+  const rows = toolRows([{ tool_name: 'Read', call_count: 2444, error_count: 24 }, { tool_name: 'Bash', call_count: 2838, error_count: 43, p50_duration_ms: 210 }, { tool_name: 'Web', call_count: 10, error_count: 3 }, { tool_name: 'None', call_count: 0 }, { tool_name: 'Edit', call_count: 5, p50_duration_ms: 20 },
+    { tool_name: 'Skill(push)', call_count: 9 }, { tool_name: 'mcp__a-b__get_page', call_count: 1 }]);
+  expect(rows.map((r) => `${r.name}:${r.fails}`)).toEqual(['Bash:sometimes', 'Read:rarely', 'Web:often', 'Edit:rarely', 'get_page:rarely']);
+  expect(code(words()(rows[4]))).toBe('mcp__a-b__get_page');
   expect(lead(words()(rows[0]))).toBe('30일 동안 2,838번 가운데 43번 실패했습니다. 보통 0.2초 걸립니다.');
   expect(lead(words()(rows[3]))).toBe('30일 동안 5번 썼고 실패한 적이 없습니다.');
 });
-it.each([['ko', 210, '0.2초'], ['en', 12_400, '12 seconds'], ['ja', 210, '0.2秒'], ['ko', 180_000, '3분'], ['ko', 20, '0.1초']])('걸린 시간 %s %i', (lang, ms, text) => expect(spanText(ms, lang)).toBe(text));
+it.each([['ko', 210, '0.2초'], ['en', 12_400, '12 seconds'], ['ja', 210, '0.2秒'], ['ko', 180_000, '3분']])('걸린 시간 %s %i', (lang, ms, text) => expect(spanText(ms, lang)).toBe(text));
 
 describe('모든 줄의 말', () => {
   const SECRET = '비밀';

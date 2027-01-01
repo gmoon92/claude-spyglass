@@ -17,15 +17,18 @@ export type DocGroup = (typeof DOC_GROUPS)[number];
 export interface RuleRow { kind: 'rule'; id: string; doc: string; often: boolean; total: number; missed: number; commands: string[]; file: string | null; sentence: string; last: { sessionId: string; turnId: string } | null }
 export interface RepeatRow { kind: 'repeat'; id: string; key: string; asks: string[]; lastAt: number }
 export interface UncalledRow { kind: 'uncalled'; id: string; key: string; doc: string; ask: string; sometimes: boolean; path: string | null }
-export interface NeverRow { kind: 'never'; id: string; doc: string; why: 'differs' | 'blank' | 'unused'; paths: string[]; firstSeenAt: number | null; lastCalledAt: number | null }
-export interface GoodRow { kind: 'good'; id: string; doc: string; calls: number; path: string | null }
+/** 에이전트와 스킬의 이름이 같을 때만 종류를 붙인다. */
+const DOC_KINDS = ['agent', 'skill', 'command'] as const;
+export type DocKind = (typeof DOC_KINDS)[number];
+export interface NeverRow { kind: 'never'; id: string; doc: string; type: DocKind | null; why: 'differs' | 'blank' | 'unused'; paths: string[]; firstSeenAt: number | null; lastCalledAt: number | null }
+export interface GoodRow { kind: 'good'; id: string; doc: string; type: DocKind | null; calls: number; path: string | null }
 /** 아직 지켜보는 문서. 목록에는 없고 주소로만 열린다. */
-export interface FreshRow { kind: 'fresh'; id: string; doc: string; path: string | null }
+export interface FreshRow { kind: 'fresh'; id: string; doc: string; type: DocKind | null; path: string | null }
 /** 작업 복사본에만 있는 문서. 이름만 안다. */
 export interface CopyRow { kind: 'copy'; id: string; doc: string }
 export interface LoadRow { kind: 'load'; id: string; name: string; path: string; sessions: number; since: number }
 export interface AfterRow { kind: 'after'; id: string; doc: string; path: string | null; effect: DocEffect }
-export interface ToolRow { kind: 'tool'; id: string; name: string; calls: number; failures: number; fails: 'often' | 'sometimes' | 'rarely'; usualMs: number | null }
+export interface ToolRow { kind: 'tool'; id: string; name: string; /** 이름을 줄였을 때의 본디 이름. */ full: string | null; calls: number; failures: number; fails: 'often' | 'sometimes' | 'rarely'; usualMs: number | null }
 export type DocsRow = RuleRow | RepeatRow | UncalledRow | NeverRow | GoodRow | FreshRow | CopyRow | LoadRow | AfterRow | ToolRow;
 
 export interface RuleAtStart { path: string; sessions: number; since: number }
@@ -105,16 +108,21 @@ export function askRows(repeats: readonly Repeat[], data: DocsHealth | null, dro
 const NEVER_ORDER = ['differs', 'blank', 'unused'] as const;
 
 function neverWhy(d: DocHealthRow, now: number): NeverRow['why'] | null {
+  if (d.calls > 0) return null;
   if (!d.has_description) return 'blank';
-  if (d.calls > 0 || d.first_seen_at === null || now - d.first_seen_at < WATCH_MS) return null;
+  if (d.first_seen_at === null || now - d.first_seen_at < WATCH_MS) return null;
   return (d.content_variants ?? 1) > 1 ? 'differs' : 'unused';
 }
 
 /** 카탈로그의 문서마다 한 줄. 어느 묶음의 줄인지는 kind 가 말한다. 규칙을 지나친 문서는 「고칠 것」에만 있다. */
 function catalogRows(data: DocsHealth, now: number): Array<NeverRow | GoodRow | FreshRow> {
   const fix = new Set(fixable(data).map((h) => `${h.kind}:${h.doc}`));
-  return (data.overview?.docs ?? []).filter((d) => !fix.has(keyOf(d))).map((d) => {
-    const base = { id: String(d.id), doc: d.name };
+  const docs = data.overview?.docs ?? [];
+  const seen = new Set<string>(), shared = new Set<string>();
+  for (const { name } of docs) (seen.has(name) ? shared : seen).add(name);
+  return docs.filter((d) => !fix.has(keyOf(d))).map((d) => {
+    const type = (shared.has(d.name) && DOC_KINDS.find((k) => k === d.kind)) || null;
+    const base = { id: String(d.id), doc: d.name, type };
     const why = neverWhy(d, now);
     if (why) return { ...base, kind: 'never', why, paths: realPaths(d), firstSeenAt: d.first_seen_at, lastCalledAt: d.last_called_at };
     return d.calls > 0 ? { ...base, kind: 'good', calls: d.calls, path: docPathOf(d) } : { ...base, kind: 'fresh', path: docPathOf(d) };
@@ -177,11 +185,18 @@ export function afterRows(docs: readonly DocHealthRow[], effects: Readonly<Recor
   }).sort((a, b) => order(a.effect) - order(b.effect) || b.effect.changed_at - a.effect.changed_at);
 }
 
+/** 스킬과 에이전트는 문서 묶음에 있다. */
+const IS_DOC = /^(Skill|Agent)\(/;
+/** 이보다 짧으면 얼마나 걸리는지 말할 것이 없다. */
+const FELT_MS = 50;
+
 export function toolRows(stats: readonly ToolStatRow[]): ToolRow[] {
   return stats.flatMap((s): ToolRow[] => {
     const calls = s.call_count ?? 0, failures = s.error_count ?? 0;
-    if (!s.tool_name || calls === 0) return [];
+    if (!s.tool_name || calls === 0 || IS_DOC.test(s.tool_name)) return [];
+    const name = s.tool_name.startsWith('mcp__') ? s.tool_name.split('__').slice(2).join('__') || s.tool_name : s.tool_name;
+    const usual = s.p50_duration_ms ?? 0;
     const share = failures / calls;
-    return [{ kind: 'tool', id: `tools/${s.tool_name}`, name: s.tool_name, calls, failures, fails: share > 0.1 ? 'often' : share > 0.01 ? 'sometimes' : 'rarely', usualMs: s.p50_duration_ms || null }];
+    return [{ kind: 'tool', id: `tools/${s.tool_name}`, name, full: name === s.tool_name ? null : s.tool_name, calls, failures, fails: share > 0.1 ? 'often' : share > 0.01 ? 'sometimes' : 'rarely', usualMs: usual >= FELT_MS ? usual : null }];
   }).sort((a, b) => b.calls - a.calls);
 }
