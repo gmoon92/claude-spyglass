@@ -39,7 +39,7 @@ describe('나를 기다리는 일', () => {
     request('s1', 'prompt', NOW - 5 * MIN, { turn: 't1' });
     event('s1', 'PermissionRequest', NOW - 4 * MIN, { tool_name: 'Bash', tool_input: { command: 'rm -r out', description: '결과 폴더 지우기' } });
     expect(read().waiting).toEqual([{
-      key: 'permission:s1', kind: 'permission', sessionId: 's1', project: 'shop', folder: null, at: NOW - 4 * MIN, turnId: 't1', tool: 'Bash',
+      key: 'permission:s1', kind: 'permission', sessionId: 's1', project: 'shop', projectAliasNo: null, folder: null, at: NOW - 4 * MIN, turnId: 't1', tool: 'Bash',
       text: 'rm -r out', cause: null, tries: [], questions: [], count: 1,
     }]);
   });
@@ -172,7 +172,7 @@ describe('그사이 끝난 대화', () => {
     request('s1', 'response', NOW - 10 * MIN, { turn: 't1', preview: '## **표를 만들었습니다.** 두 파일입니다.\n\n- a.md' });
     event('s1', 'Stop', NOW - 10 * MIN);
     expect(read().finished).toEqual({
-      rows: [{ key: 'finished:s1', sessionId: 's1', project: 'shop', at: NOW - 10 * MIN, turnId: 't1', answer: '표를 만들었습니다.', files: 2 }],
+      rows: [{ key: 'finished:s1', sessionId: 's1', project: 'shop', projectAliasNo: null, at: NOW - 10 * MIN, turnId: 't1', answer: '표를 만들었습니다.', files: 2 }],
       more: 0, workers: 0,
     });
   });
@@ -221,8 +221,8 @@ it('도는 대화는 지금 하는 일을 주고, 입력만 받았으면 모른�
   request('s1', 'tool_call', NOW - MIN, { tool: 'Read', detail: '/w/a.md' });
   request('s2', 'prompt', NOW - 2 * MIN);
   expect(read().running).toEqual([
-    { sessionId: 's1', project: 'shop', at: NOW - MIN, doing: '/w/a.md' },
-    { sessionId: 's2', project: 'shop', at: NOW - 2 * MIN, doing: null },
+    { sessionId: 's1', project: 'shop', projectAliasNo: null, at: NOW - MIN, doing: '/w/a.md' },
+    { sessionId: 's2', project: 'shop', projectAliasNo: null, at: NOW - 2 * MIN, doing: null },
   ]);
 });
 

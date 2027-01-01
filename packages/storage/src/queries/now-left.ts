@@ -39,7 +39,7 @@ function todoRows(db: Database, range: { from: number; now: number }, sessions: 
     const row = { key: `todo:${s.id}`, at: mine.at(-1)!.at };
     if (isPutAway(db, 'todo', row)) return [];
     return [{
-      ...row, kind: 'todo' as const, sessionId: s.id, project: s.project,
+      ...row, kind: 'todo' as const, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo,
       left: open.length, total: todos.filter((t) => t.state !== 'gone').length, items: subjectsOf(db, s.id, open),
     }];
   });
@@ -119,6 +119,6 @@ function questionRows(db: Database, sessions: SessionStateRow[]): LeftRow[] {
     if (isPutAway(db, 'question', row) || isPutAway(db, ask.kind, ask)) return [];
     const items = ask.questions.length > 0 ? ask.questions.map((q) => q.text) : ask.text === null ? [] : [ask.text];
     const count = Math.max(1, items.length);
-    return [{ ...row, kind: 'question' as const, sessionId: s.id, project: s.project, left: count, total: count, items }];
+    return [{ ...row, kind: 'question' as const, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, left: count, total: count, items }];
   });
 }

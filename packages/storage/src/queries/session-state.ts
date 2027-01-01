@@ -9,6 +9,7 @@
  *  - 허락한 뒤 도구가 끝날 때까지는 새 기록이 없어 기다리는 중으로 남는다.
  */
 import type { Database } from 'bun:sqlite';
+import { projectAliasNumbers } from './alias-numbers';
 import { canonicalProjectNameExpr } from './project-alias';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 
@@ -18,6 +19,7 @@ export type SessionState = 'ended' | 'silent' | LastRecord;
 export interface SessionStateRow {
   id: string;
   project: string;
+  projectAliasNo: number | null;
   hubRole: string | null;
   state: SessionState;
   /** 마지막 기록의 종류 — 소식이 끊긴 세션이 무엇을 하다 멈췄는지. */
@@ -100,6 +102,7 @@ export function listSessionStates(
   `);
 
   const asked = pendingAsks(db, { now, activeSince, sessionIds: new Set(sessions.map((s) => s.id)) });
+  const aliasNumbers = projectAliasNumbers(db);
 
   return sessions.flatMap(({ id, project, hubRole, endedAt }) => {
     const recent = events.all(id, now) as EventRow[];
@@ -123,6 +126,6 @@ export function listSessionStates(
     // 같은 대화를 연 다른 창이 남아 있으면 닫은 뒤에도 기록이 이어진다.
     const ended = endedAt !== null && endedAt <= now && lastAt <= endedAt;
     const state = ended ? 'ended' : now - lastAt > LIVE_STALE_THRESHOLD_MS ? 'silent' : last;
-    return [{ id, project, hubRole, state, last, startedAt }];
+    return [{ id, project, projectAliasNo: aliasNumbers.get(project) ?? null, hubRole, state, last, startedAt }];
   });
 }

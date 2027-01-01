@@ -62,7 +62,7 @@ export function getNow(db: Database, { now, since }: { now: number; since: numbe
     waiting: [...asking, ...stuck].sort(byUrgency).filter((w) => !isPutAway(db, w.kind, w)),
     finished: finishedRows(db, now, since, states.filter((s) => !blocked.has(s.id))),
     running: mine.filter((s) => s.state === 'running').sort((a, b) => b.startedAt - a.startedAt)
-      .map((s) => ({ sessionId: s.id, project: s.project, at: s.startedAt, doing: doingOf(db, s.id, now) })),
+      .map((s) => ({ sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, at: s.startedAt, doing: doingOf(db, s.id, now) })),
     settling: mine.filter((s) => s.state === 'resting' && !blocked.has(s.id) && now - s.startedAt < QUIET_MS).map((s) => s.id),
   };
 }
@@ -79,7 +79,7 @@ export function askOf(db: Database, s: SessionStateRow): WaitingRow {
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : [];
   const kind = tool === 'AskUserQuestion' ? 'question' : 'permission';
   return {
-    key: `${kind}:${s.id}`, kind, sessionId: s.id, project: s.project, folder: folderOf(db, s.id, s.startedAt), at: s.startedAt,
+    key: `${kind}:${s.id}`, kind, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, folder: folderOf(db, s.id, s.startedAt), at: s.startedAt,
     turnId: turnAt(db, s.id, s.startedAt), tool,
     text: kind === 'question' ? questions[0]?.text ?? null : inputText(input), cause: null, tries: [], questions, count: 1,
   };
@@ -113,7 +113,7 @@ export function stuckRows(db: Database, now: number, sessions: SessionStateRow[]
     seen.add(key);
     const inputs = inputsOf(db, run);
     return [{
-      key, kind: 'stuck' as const, sessionId: s.id, project: s.project, folder: folderOf(db, s.id, run.last_at), at: run.last_at,
+      key, kind: 'stuck' as const, sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, folder: folderOf(db, s.id, run.last_at), at: run.last_at,
       turnId: turnAt(db, s.id, run.last_at), tool: run.tool_name, text: run.cause?.line ?? (run.hint?.from === 'error' ? run.hint.text : null),
       cause: run.cause ? { kind: run.cause.kind, word: causeWord(run.cause, inputs) } : null,
       tries: [...new Set(inputs.map(inputText).filter((t) => t !== null))].slice(-TRIES_MAX), questions: [], count: run.streak,
@@ -162,7 +162,7 @@ function finishedRows(db: Database, now: number, since: number, states: SessionS
   `);
   return {
     rows: mine.slice(0, FINISHED_ROWS).map((s) => ({
-      key: finishedKey(s.id), sessionId: s.id, project: s.project, at: s.startedAt, turnId: turnAt(db, s.id, s.startedAt),
+      key: finishedKey(s.id), sessionId: s.id, project: s.project, projectAliasNo: s.projectAliasNo, at: s.startedAt, turnId: turnAt(db, s.id, s.startedAt),
       answer: lastAnswer(db, s.id, now), files: (edited.get(s.id, since, now) as { n: number }).n,
     })),
     more: Math.max(0, mine.length - FINISHED_ROWS),

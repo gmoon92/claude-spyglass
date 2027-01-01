@@ -188,3 +188,9 @@ it('하위 에이전트 둘이 같은 도구에서 막혀도 줄은 하나다', 
   const keys = (await now()).waiting.map((w) => w.key);
   expect(keys).toEqual(['stuck:s1:Bash']);
 });
+
+it('프로젝트마다 가릴 때 쓸 번호를 준다', async () => {
+  await hook('UserPromptSubmit', { prompt: '정리해 줘' });
+  await ask('t1', 'git push');
+  expect((await now()).waiting[0].projectAliasNo).toBe(1);
+});

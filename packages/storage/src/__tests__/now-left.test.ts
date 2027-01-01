@@ -48,7 +48,7 @@ describe('끝내지 않은 할 일', () => {
     update('s1', '#3 pending→deleted', NOW - 78 * MIN);
     update('s1', '#4 → in_progress', NOW - 77 * MIN);
     expect(read()).toEqual([{
-      key: 'todo:s1', kind: 'todo', sessionId: 's1', project: 'shop', at: NOW - 77 * MIN, left: 2, total: 4, items: ['할 일 4', '할 일 5'],
+      key: 'todo:s1', kind: 'todo', sessionId: 's1', project: 'shop', projectAliasNo: null, at: NOW - 77 * MIN, left: 2, total: 4, items: ['할 일 4', '할 일 5'],
     }]);
   });
 
@@ -126,8 +126,8 @@ describe('답하지 않은 물음', () => {
     ask('q', NOW - 50 * MIN, 'AskUserQuestion', { questions: [{ question: '표를 나눌까요?' }, { question: '이름은요?' }] });
     ask('p', NOW - 40 * MIN, 'Bash', { command: 'rm -r out', description: '결과 폴더 지우기' });
     expect(read()).toEqual([
-      { key: 'question:p', kind: 'question', sessionId: 'p', project: 'shop', at: NOW - 40 * MIN, left: 1, total: 1, items: ['결과 폴더 지우기'] },
-      { key: 'question:q', kind: 'question', sessionId: 'q', project: 'shop', at: NOW - 50 * MIN, left: 2, total: 2, items: ['표를 나눌까요?', '이름은요?'] },
+      { key: 'question:p', kind: 'question', sessionId: 'p', project: 'shop', projectAliasNo: null, at: NOW - 40 * MIN, left: 1, total: 1, items: ['rm -r out'] },
+      { key: 'question:q', kind: 'question', sessionId: 'q', project: 'shop', projectAliasNo: null, at: NOW - 50 * MIN, left: 2, total: 2, items: ['표를 나눌까요?', '이름은요?'] },
     ]);
   });
 

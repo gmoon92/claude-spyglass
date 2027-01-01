@@ -63,6 +63,6 @@ it('하다 만 일에도 대화 이름을 붙인다', async () => {
   const res = await apiRouter(new Request('http://x/api/now/left'), db.instance);
   expect(((await res.json()) as { data: NowLeftResponse }).data).toEqual({
     asOf: NOW,
-    rows: [{ key: 'question:left', kind: 'question', sessionId: 'left', name: '재고 표 정리', project: 'shop', at: NOW - 2 * 60 * MIN, left: 1, total: 1, items: ['ls'] }],
+    rows: [{ key: 'question:left', kind: 'question', sessionId: 'left', name: '재고 표 정리', project: 'shop', projectAliasNo: 1, at: NOW - 2 * 60 * MIN, left: 1, total: 1, items: ['ls'] }],
   });
 });

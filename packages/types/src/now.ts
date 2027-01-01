@@ -2,10 +2,11 @@
  * now.ts — 「지금」 화면과 서버가 함께 쓰는 조회의 모양.
  *   GET /api/now?since=<마지막으로 본 때, ms>  → NowResponse
  *   GET /api/now/left                          → NowLeftResponse
- *   POST·DELETE /api/now/away { key, kind }     → 치우기와 되돌리기. 치운 뒤 새 기록이 생기면 다시 나온다
+ *   POST /api/now/away { key, kind, at }        → 치우기. at 은 화면이 본 줄의 at 그대로. 그 뒤에 새 기록이 생기면 다시 나온다
+ *   DELETE /api/now/away?key=&kind=            → 되돌리기
  *
  * 시각은 모두 ms. 서버는 문장을 만들지 않는다 — 까닭은 종류로 주고 화면이 말로 바꾼다. 기록에 없는 값은 null.
- * 가리기를 켜면 화면이 숨길 글: name, ask, text, word, tries, questions, answer, doing, items. 나머지에는 업무 글이 없다.
+ * 가리기를 켜면 화면이 숨길 글: name, project, folder, ask, text, word, tries, questions, answer, doing, items. project 는 projectAliasNo 로 만든 가린 이름으로 바꾼다.
  *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
@@ -17,6 +18,8 @@ interface NowPlace {
   /** 대화 이름 — 내가 처음 한 말. 사람이 한 말이 없으면 null. */
   name: string | null;
   project: string;
+  /** 가린 이름(프로젝트 n)에 쓰는 번호. 없으면 null. */
+  projectAliasNo: number | null;
   at: number;
 }
 
