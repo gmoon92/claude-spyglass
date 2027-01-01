@@ -485,4 +485,11 @@ code, pre, kbd, samp {
   --rail-w: 68px;                   /* 시안 실제 그리드 값(토큰 72px 가 아니라 68px) */
   --icon-s: 16px;
   --frame-shadow: 0 18px 60px rgb(0 0 0 / .25);
+
+  /* 창(옆 메뉴 | 목록 | 상세). 글자는 셋뿐이고, 색은 으뜸 단추에만 쓴다. */
+  --win-bg: #17191b; --win-side: #1d2022; --win-raised: #2a2e32; --win-focus: #3a4046; --win-line: #26292c;
+  --win-text-1: #f4f6f8; --win-text-2: #b4bcc4; --win-text-3: #8b949d;
+  --win-accent: #2f6fd6; --win-on-accent: #fff;
+  --win-big: 24px; --win-mid: 16px; --win-base: 14px;
+  --win-side-w: 168px; --win-list-w: 300px;
 }

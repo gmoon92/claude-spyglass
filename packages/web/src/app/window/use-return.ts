@@ -1,0 +1,48 @@
+/**
+ * app/window/use-return.ts — 다른 화면으로 넘어갔다가 온 곳으로 돌아오기
+ *
+ * 떠날 때 온 곳의 주소를 새 주소의 state 에 적는다. 방문 기록을 한 칸 되돌리는 방식은 그 화면에서 다른 줄을
+ * 고르면 어긋난다. 보던 줄과 스크롤 자리는 숨겨 둔 화면(KeepScreens)에 그대로 있다.
+ *
+ * 호출 흐름: 화면 → useLeave()(주소) · useReturn() → PaneScreen back · AppShell(Esc).
+ */
+import { useCallback, useMemo } from 'react';
+import { useLocation, useNavigate, type Location } from 'react-router-dom';
+import { pageOf, type Page } from './pages';
+
+interface From { path: string; state: unknown }
+
+const fromOf = (location: Location): From | null => {
+  const from = (location.state as { from?: From } | null)?.from;
+  return typeof from?.path === 'string' ? from : null;
+};
+
+/** 다른 화면의 주소를 연다. 돌아올 곳을 함께 적는다. */
+export function useLeave(): (path: string) => void {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return useCallback((path) => {
+    const from: From = { path: location.pathname + location.search + location.hash, state: location.state };
+    navigate(path, { state: { from } });
+  }, [navigate, location]);
+}
+
+/** 같은 화면에서 다른 줄을 고른다. 돌아갈 곳은 그대로 둔다. */
+export function useStay(): (path: string) => void {
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  return useCallback((path) => navigate(path, { replace: true, state }), [navigate, state]);
+}
+
+/** 온 곳. 메뉴로 열었으면 null. */
+export function useReturn(): { page: Page; back: () => void } | null {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return useMemo(() => {
+    const from = fromOf(location);
+    return from && {
+      page: pageOf(from.path.split(/[?#]/)[0]),
+      back: () => navigate(from.path, { replace: true, state: from.state }),
+    };
+  }, [navigate, location]);
+}

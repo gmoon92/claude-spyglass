@@ -1,0 +1,33 @@
+/* window.css — 창: 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다.
+   그림은 통과한 시안(mockups/final) 그대로다. 색과 글자 크기는 design-tokens.css 의 --win-* 만 쓴다. */
+
+.app-shell.win { grid-template-columns: var(--win-side-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); background: var(--win-bg); word-break: keep-all; }
+.app-shell.win.win--side-hidden { grid-template-columns: minmax(0, 1fr); }
+.win > .product-view { grid-column: 2; grid-row: 1; }
+.win--side-hidden > .product-view { grid-column: 1; }
+
+/* ── 옆 메뉴 ── */
+.win-side { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 16px 12px; background: var(--win-side); color: var(--win-text-2); font-size: var(--win-base); line-height: 1.5; }
+.win-side button, .win-note-alone button { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
+.win-side button:focus-visible, .win-note-alone button:focus-visible { outline: 2px solid var(--win-text-3); outline-offset: -2px; }
+.win-side .win-nav { display: flex; flex: none; justify-content: space-between; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; line-height: 34px; white-space: nowrap; }
+.win-side .win-nav:hover { color: var(--win-text-1); }
+.win-side .win-nav[aria-current] { color: var(--win-text-1); font-weight: 600; background: var(--win-raised); }
+.win-side-end { margin-top: auto; }
+.win-side .win-gear { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 8px; color: var(--win-text-3); }
+.win-side .win-gear:hover { color: var(--win-text-1); }
+.win-side .win-gear[aria-current] { color: var(--win-text-1); background: var(--win-raised); }
+.win-gear .icon { width: 18px; height: 18px; }
+
+/* 연결이나 설정이 잘못됐을 때와 업데이트가 있을 때만 나오는 한 줄 */
+.win-note { display: block; width: 100%; padding: 8px 10px; border-radius: 8px; color: var(--win-text-1); }
+.win-note:hover:not(:disabled) { background: var(--win-raised); }
+.win-note-alone { position: fixed; z-index: 30; left: 12px; bottom: 12px; max-width: 280px; border-radius: 8px; background: var(--win-raised); color: var(--win-text-1); font-size: var(--win-base); }
+
+/* ── 화면이 제 칸을 그리는 자리 ── */
+.main-layout.main-layout--panes, html:not(.app-ready).preinit-left-panel-hidden .main-layout.main-layout--panes { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+
+/* ── 설정 맨 위: 알림 · 가리기 · 도움말 ── */
+.settings-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: var(--space-4); }
+.settings-tools button { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--win-line); border-radius: 8px; background: none; color: var(--win-text-2); font: inherit; font-size: var(--win-base); }
+.settings-tools button:hover, .settings-tools button[aria-pressed="true"], .settings-tools button[aria-expanded="true"] { background: var(--win-raised); color: var(--win-text-1); }

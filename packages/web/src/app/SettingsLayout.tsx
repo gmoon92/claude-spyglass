@@ -13,6 +13,7 @@ import type { ReactElement } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SettingsSheet } from '../features/settings';
+import { SettingsTools } from './SettingsTools';
 import { Toast } from '../components/settings/Toast';
 import { useWhenHidden } from '../lib/screen-visible';
 
@@ -43,7 +44,7 @@ export function SettingsLayout(): ReactElement {
       aria-label={t('ui:html.settings.root-aria')}
     >
       <div className="settings-content">
-        <SettingsSheet onCopy={onCopy} focusId={hash.replace(/^#/, '') || undefined} focusNonce={key} />
+        <SettingsSheet tools={<SettingsTools />} onCopy={onCopy} focusId={hash.replace(/^#/, '') || undefined} focusNonce={key} />
       </div>
       {toast && <Toast message={toast} onDone={() => setToast(null)} />}
     </section>

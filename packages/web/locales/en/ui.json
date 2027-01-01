@@ -576,7 +576,7 @@
   "html.requests-panel.search-placeholder": "Search model, tool, message",
   "html.settings.root-aria": "Settings panel",
   "html.sidebar-toggle.aria": "Toggle left panel",
-  "html.sidebar-toggle.title": "Toggle left panel (⌘B)",
+  "html.sidebar-toggle.title": "Toggle left panel",
   "html.syslib-body-aria": "System prompt library",
   "html.timeline-meta.aria": "Summary stats",
   "html.timeline-meta.avg-label": "Avg tool call",
@@ -1319,5 +1319,16 @@
   "weekly.this-mac": "Recorded on this Mac",
   "weekly.this-mac-tip": "Usage on other Macs is not included",
   "weekly.title": "Weekly summary",
-  "weekly.used": "Usage last week"
+  "weekly.used": "Usage last week",
+  "window.docs": "Docs",
+  "window.menu": "Menu",
+  "window.now": "Now",
+  "window.offline": "Lost connection to the server",
+  "window.sessions": "Sessions",
+  "window.settings": "Settings",
+  "window.tools": "Alerts, masking and help",
+  "window.update-available": "A new version is available",
+  "window.update-failed": "Update failed",
+  "window.update-installing": "Updating",
+  "window.usage": "Usage"
 }

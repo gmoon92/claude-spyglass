@@ -15,11 +15,12 @@
  * 의존성: react-router-dom(useLocation), react-i18next, quota-view, app/shell/ShellIcon.
  * 호출 흐름: AppShell → AppStatusBar actions → <QuotaChip/>
  */
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { Skeleton } from '../../components/Skeleton';
+import { useScreenEffect, useWhenHidden } from '../../lib/screen-visible';
 import { HOME_ANCHORS } from '../../app/browse-route';
 import { quotaChip, readQuota, readStatusLimits, type QuotaChipView as View, type QuotaInput } from './quota-view';
 import type { StatusItem } from '../../lib/status-api';
@@ -29,7 +30,7 @@ const LIMITS_INTERVAL_MS = 60_000;
 /** GET /api/usage/limits — 실패하면 이전 값을 둔다(끊긴 동안 마지막 수신값). enabled=false 면 읽지 않는다. */
 export function useUsageLimits(enabled = true): QuotaInput | null {
   const [q, setQ] = useState<QuotaInput | null>(null);
-  useEffect(() => {
+  useScreenEffect(() => {
     if (!enabled) return;
     let ctrl: AbortController | null = null;
     const load = async (): Promise<void> => {
@@ -70,8 +71,10 @@ export function QuotaChipView({ view, observedAt, count429, last429At, initially
   const [open, setOpen] = useState(initiallyOpen);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (initiallyOpen) setOpen(true); }, [initiallyOpen]);
-  useEffect(() => {
+  // 같은 주소로 다시 들어와도 연다. 숨은 동안 열려 있으면 다른 화면의 Esc 를 빼앗는다.
+  useScreenEffect(() => { if (initiallyOpen) setOpen(true); }, [initiallyOpen]);
+  useWhenHidden(() => setOpen(false));
+  useScreenEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent): void => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false); };
     // capture — 전역 Esc 체인보다 먼저 받아 팝오버만 닫는다.

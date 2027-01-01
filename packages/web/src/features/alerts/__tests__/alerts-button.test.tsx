@@ -1,8 +1,9 @@
-/** 레일의 알림 — 목록 줄, 가리기, 누르면 갈 곳, 종류별 그만 보기와 되돌리기, 읽지 못했을 때. */
+/** 설정의 알림 — 목록 줄, 가리기, 누르면 갈 곳, 종류별 그만 보기와 되돌리기, 읽지 못했을 때. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
+import { AppRoutes } from '../../../app/App';
 import { AppShell } from '../../../app/AppShell';
 import { ensureDom } from '../../../test-support/ensure-dom';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
@@ -63,7 +64,7 @@ describe('AlertsButton', () => {
     await press(row('limit').querySelector('.alert-go'));
     await open();
     await press(row('context').querySelector('.alert-go'));
-    expect(gone).toEqual(['/sessions/s1', '/#limits', '/sessions']);
+    expect(gone).toEqual(['/sessions/s1', '/usage#limits', '/sessions']);
   });
 
   it('가리기가 켜지면 프로젝트 이름을 보이지 않는다', async () => {
@@ -111,9 +112,10 @@ describe('앱 틀 안의 알림', () => {
       if (path === '/api/alerts') return Response.json({ success: true, data: server });
       return path === '/api/usage/limits' ? Response.json({ success: true, data: limits }) : new Response('', { status: 503 });
     });
-    await act(async () => { root.render(<MemoryRouter><AppShell><div /></AppShell></MemoryRouter>); });
-    await vi.waitFor(() => expect(host.querySelector('#limits')).not.toBeNull());
+    await act(async () => { root.render(<MemoryRouter initialEntries={['/settings']}><AppShell><AppRoutes /></AppShell></MemoryRouter>); });
     for (let i = 0; i < 2; i += 1) {
+      await press(host.querySelector('[data-page="settings"]'));
+      await vi.waitFor(() => expect(host.querySelector('[data-alerts-toggle]')).not.toBeNull());
       expect(host.querySelector('.quota-fly')).toBeNull();
       await open();
       await press(row('limit').querySelector('.alert-go'));

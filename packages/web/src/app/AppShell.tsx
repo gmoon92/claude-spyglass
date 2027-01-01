@@ -5,19 +5,19 @@
 //   chrome gap(.manual-verify-p4-07 §5)을 메운다. 콘텐츠(AppRoutes)를 chrome 으로 감싼다.
 //
 // 결선:
-//   - 틀(주 화면 v4): AppStatusBar(상단 줄) / AppRail(레일) | section.product-view(띠 + .main-layout).
-//   - AppRail: 현재 칸은 주소(pathToRailPage), 누르면 navigate(railPath) — store→URL 고정 navigate 없음(ADR-417 ADR-001).
-//   - ErrorBanner: SSE onError → connected=false 시 노출, onRetry 는 강제 reload(원본 retryBtn 동치).
+//   - 틀: SideMenu(옆 메뉴와 설정 그림) | section.product-view(띠 + .main-layout).
+//   - 화면은 주소(pageOf), 누르면 navigate(pagePath) — store→URL 고정 navigate 없음(ADR-417 ADR-001).
+//   - 설정 그림 위의 한 줄(sideNote): 연결 끊김 · 설정 잘못 · 업데이트. 평소에는 없다.
 //     SSE 생명주기(onOpen/onError)는 본 셸이 보유한 connected 상태와 SSEBinding 으로 결선.
-//   - 도움말: 상단 줄 `?`(onHelp) — 꼬리말은 없앴다(시안에 없음).
-//   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 상단 줄 배지(TopUpdateBadge — 한 곳)·확인 창(UpdateDialog)·띠(UpdateBands).
+//   - 알림 · 가리기 · 도움말은 설정 안(SettingsTools).
+//   - 업데이트: useVersionCheck 폴링 + useUpdateFlow(features/update) → 확인 창(UpdateDialog)·띠(UpdateBands).
 //   - DashboardWarning: useVersionCheck.isShallow + localStorage dismiss(원본 SHALLOW_DISMISS_KEY).
 //
 // SSR 안전: 모든 fetch/EventSource 는 useEffect(useSSE/useVersionCheck) 안 → renderToStaticMarkup 미발화.
 //
 // 레이어(architecture.md §1.3): app 셸 → features(dashboard) + hooks(use-sse) + stores 정방향.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useSSE } from '../hooks/use-sse';
@@ -26,18 +26,15 @@ import { useAppStore } from '../stores/app-store';
 import { buildAppSSECallbacks } from './app-sse';
 import { pathToAppMode } from './app-mode-route';
 import { useTranslation } from 'react-i18next';
-import { AppRail, pathToRailPage, railPath, type RailPage } from './AppRail';
+import { pageOf, pagePath, type Page } from './window/pages';
+import { SideMenu } from './window/SideMenu';
+import { sideNote, type SideNote } from './window/side-note';
+import { useReturn } from './window/use-return';
+import { SESSIONS_PATH } from './browse-route';
 import { useBeforePaint } from '../hooks/use-before-paint';
-import { AppStatusBar } from './AppStatusBar';
-import { TopStatus, useTopStatus } from '../features/topbar/TopStatus';
-import { useDocsToFix } from '../features/topbar/use-top-data';
-import { QuotaChip } from '../features/topbar/QuotaChip';
-import { TopUpdateBadge } from '../features/topbar/TopUpdateBadge';
-import { MaskingBadge } from '../features/topbar/MaskingBadge';
-import { ErrorBanner } from './ErrorBanner';
+import { useTopStatus } from '../features/topbar/TopStatus';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
-import { useOpenRoute } from './use-open-route';
 import { DashboardWarning } from './DashboardWarning';
 import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
@@ -45,6 +42,7 @@ import { UpdateDialog } from '../features/update/UpdateDialog';
 import { UpdateBands } from '../features/update/UpdateBands';
 import { WeeklyBand } from '../features/weekly/WeeklyBand';
 import { useVersionStore } from '../stores/version-store';
+import { useHelpStore } from '../stores/help-store';
 import { copyToClipboard } from '../lib/clipboard';
 
 /** shallow warning dismiss 영속 키 — version-check.js SHALLOW_DISMISS_KEY(:50) 1:1. */
@@ -71,17 +69,16 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
-  const openRoute = useOpenRoute();
 
   // 레거시 모드(body[data-app-mode] CSS 게이트용) — 현재 경로에서 도출(SSR 결정적, store hydrate 무관).
   const activeMode = pathToAppMode(location.pathname);
-  // 레일 현재 칸 — 주소가 출처(ADR-417 ADR-001). 누르면 그 화면 주소로 바로 간다(store→URL 고정 navigate 없음).
-  const railPage = pathToRailPage(location.pathname);
-  // 세션 칸은 마지막으로 연 세션 상세로(없으면 세션 목록 /sessions).
+  // 지금 화면 — 주소가 출처(ADR-417 ADR-001). 누르면 그 화면 주소로 바로 간다(store→URL 고정 navigate 없음).
+  const page = pageOf(location.pathname);
+  // 「대화」는 마지막으로 연 대화로(없으면 목록 /sessions).
   const selectedSession = useAppStore((s) => s.selectedSession);
   const [lastSession, setLastSession] = useState<string | null>(null);
   useEffect(() => { if (selectedSession) setLastSession(selectedSession); }, [selectedSession]);
-  const onRail = useCallback((page: RailPage) => navigate(railPath(page, lastSession)), [navigate, lastSession]);
+  const onSelect = useCallback((to: Page) => navigate(pagePath(to, lastSession)), [navigate, lastSession]);
 
   // body[data-app-mode] 동기화 — 레거시 main.js#applyAppMode(:73-123) 의 선언적 대체.
   //   레거시 CSS(left-panel/settings-view/meta-docs)는 body[data-app-mode="browse|metadocs|settings"]
@@ -108,11 +105,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   );
   useSSE(useMemo(() => buildAppSSECallbacks(lifecycle), [lifecycle]));
 
-  // 상단 줄 전체 상태·조건 칸(T-1·T-5) — 같은 값으로 레일 설정 점(고칠 것 = 오류 조건)도 정한다.
-  const { view: topStatus, limits, pending: statusPending } = useTopStatus(connected);
-  const settingsAlert = topStatus.all.some((c) => c.tone === 'danger');
-  // 레일 문서 건강 칸 숫자(손볼 문서 수) — 없으면 숨김.
-  const docsToFix = useDocsToFix();
+  // 설정이 잘못됐나 — 설정 그림 위의 한 줄이 쓴다.
+  const { view: topStatus } = useTopStatus(connected);
 
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
   //   결과를 version-store 에 기록해, 위치가 분리된 사이드바 배지(트리거)와 셸 모달/경고(오버레이)가
@@ -130,7 +124,11 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   //   다시 연결, 띠. 확인 창 열림은 version-store 가 소유(사이드바 배지가 연다).
   const updateFlow = useUpdateFlow({ refresh, lang: i18n.language });
 
-  // 좌측 패널 접기(#btnPanelCollapse + ⌘B) — 원본 main.js#toggleLeftPanel(:911) + 단축키(:917).
+  // 옆 메뉴 접기(⌘B).
+  const [sideHidden, setSideHidden] = useState(false);
+  const onToggleSide = useCallback(() => setSideHidden((v) => !v), []);
+
+  // 좌측 패널 접기(#btnPanelCollapse) — 원본 main.js#toggleLeftPanel(:911).
   //   .main-layout 에 left-panel-hidden 클래스를 토글(원본 클래스 1:1).
   const [leftPanelHidden, setLeftPanelHidden] = useState(false);
   // 칸 너비는 접기를 누른 그 화면에서만 움직인다 — 늘 걸어 두면 설정에서 나올 때 왼쪽 칸이 0 에서 벌어지는 것이 보인다.
@@ -140,41 +138,54 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
     setToggledAt(location.key);
   }, [location.key]);
   const panelMoves = toggledAt === location.key ? ' panel-moves' : '';
-  // 홈에는 왼쪽 패널이 없다(5.2 4a-1) — .main-layout 을 오른쪽 1칸으로 쓰고, 접기 단추·⌘B 는 그리지·받지 않는다.
+  // 「지금」과 사용량에는 왼쪽 패널이 없다 — .main-layout 을 한 칸으로 쓰고, 접기 단추를 그리지 않는다.
   //   설정 화면은 body[data-app-mode] CSS 로 같은 일을 하지만, 그 속성은 마운트 뒤 붙어 새로고침 때 칸이 밀린다(5.0.1 ST7) —
   //   여기는 렌더에서 바로 클래스를 붙인다.
-  const homeScreen = activeMode === 'browse' && railPage === 'home';
+  const single = page === 'now' || page === 'usage';
   // 세션 화면만의 배치(left-panel.css) — 숨겨 둔 세션 목록이 다른 화면의 배치를 바꾸지 않게 클래스로 고른다.
-  const screenClass = homeScreen ? ' main-layout--single' : railPage === 'sessions' ? ' main-layout--sessions' : '';
-  useEffect(() => {
-    const doc = (globalThis as { document?: Document }).document;
-    if (!doc) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'b') return;
-      if (homeScreen) return;
-      e.preventDefault();
-      toggleLeftPanel();
-    };
-    doc.addEventListener('keydown', onKey);
-    return () => doc.removeEventListener('keydown', onKey);
-  }, [toggleLeftPanel, homeScreen]);
+  const screenClass = page === 'now' ? ' main-layout--panes' : page === 'usage' ? ' main-layout--single' : page === 'sessions' ? ' main-layout--sessions' : '';
 
   // shallow dismiss 로컬 상태 — 초기값은 localStorage 영속분 반영(원본 applyShallowWarning dismiss 판정).
   const [shallowDismissed, setShallowDismissed] = useState<boolean>(() => readShallowDismissed());
 
-  // 키보드 단축키 도움말 모달(레거시 keyboard.js + renderKbdHelpModal 복원) — 상단 줄 `?` 버튼과
-  //   `?` 키 모두 토글(레거시 btnHelpOpen→toggleKbdHelp 1:1). 전역 keydown(/·⌘F·1-7·ESC 체인)은
-  //   use-keyboard-shortcuts 훅이 단일 소유.
-  const [helpOpen, setHelpOpen] = useState(false);
-  const onHelp = useCallback(() => setHelpOpen((v) => !v), []);
-  const onCloseHelp = useCallback(() => setHelpOpen(false), []);
+  // 도움말 창 — 설정의 단추와 `?` 키가 연다. 전역 keydown 은 use-keyboard-shortcuts 훅이 단일 소유.
+  const helpOpen = useHelpStore((s) => s.open);
+  const onHelp = useHelpStore((s) => s.toggle);
+  const onCloseHelp = useHelpStore((s) => s.close);
+  // 찾는 칸은 대화 목록 위에 있다. 그 화면이 그려진 뒤에 신호를 보낸다 — SearchBox 는 숨은 동안의 신호를 버린다.
+  const finding = useRef(false);
+  const onFind = useCallback(() => {
+    finding.current = true;
+    navigate(SESSIONS_PATH, { replace: location.pathname === SESSIONS_PATH });
+  }, [navigate, location.pathname]);
+  useEffect(() => {
+    if (!finding.current) return undefined;
+    finding.current = false;
+    const timer = window.setTimeout(() => useAppStore.getState().requestSearchFocus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [location.key]);
+  // 다른 화면의 「대화 보기」로 넘어왔으면 Esc 는 그 화면으로 — 숨겨 둔 화면이라 보던 줄과 스크롤이 그대로다.
+  const cameFrom = useReturn();
+  const onReturn = useCallback(() => {
+    cameFrom?.back();
+    return cameFrom !== null;
+  }, [cameFrom]);
   // 「모든 세션」 표(검색·종류 필터)는 세션 화면에만 있다 — 홈에서 Esc·/·1-7 은 아무 일도 하지 않는다.
-  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: railPage === 'sessions', docsSearch: railPage === 'docs' });
+  useKeyboardShortcuts({ helpOpen, onToggleHelp: onHelp, onCloseHelp, feedSearch: page === 'sessions', docsSearch: page === 'docs', onToggleSide, onFind, onReturn });
 
   const onRetry = useCallback(() => {
     // 원본 retryBtn → 재연결. SSE 컨트롤러는 자체 5초 backoff 재연결하므로, 즉시 재시도는 reload 동치.
     try { (globalThis as { location?: Location }).location?.reload(); } catch { /* noop */ }
   }, []);
+
+  const updateState = useVersionStore((s) => s.update.state);
+  const openUpdate = useVersionStore((s) => s.openModal);
+  const note = sideNote({ connected, restarting: updateFlow.restarting, conditions: topStatus.all, update: updateState });
+  const onNote = useCallback((n: SideNote) => {
+    if (n.kind === 'offline') onRetry();
+    else if (n.kind === 'settings') navigate(n.path);
+    else openUpdate(false);
+  }, [onRetry, navigate, openUpdate]);
 
   const onDismissShallow = useCallback(() => {
     try {
@@ -189,29 +200,22 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   return (
     <>
-      {/* 주 화면 v4 틀(시안 product()): 1행 상단 줄(가로 전체) / 2행 레일 | 화면. 화면 칸 안에 연결 끊김·업데이트 띠,
-          그 아래 기존 레이아웃 그리드(.main-layout — 왼쪽 패널 + 내용)가 들어간다. */}
-      <div className="app-shell" data-testid="app-shell">
-      <AppStatusBar
-        status={<TopStatus view={topStatus} onGo={(path) => navigate(path)} />}
-        actions={<><QuotaChip limits={limits} pending={statusPending} /><TopUpdateBadge /><MaskingBadge /></>}
-        helpOpen={helpOpen}
-        onHelp={onHelp}
-      />
-      <AppRail page={railPage} docsToFix={docsToFix} settingsAlert={settingsAlert} onSelect={onRail} onGo={openRoute} />
+      {/* 옆 메뉴 | 화면. 창은 스크롤되지 않고 칸만 스크롤된다. 「지금」은 제 칸(목록 | 상세)을 그리고,
+          다른 화면은 기존 레이아웃 그리드(.main-layout — 왼쪽 패널 + 내용)에 들어간다. */}
+      <div className={`app-shell win${sideHidden ? ' win--side-hidden' : ''}`} data-testid="app-shell">
+      <SideMenu page={page} todo={null} note={note} hidden={sideHidden} onSelect={onSelect} onNote={onNote} />
       <section className="product-view">
-      <ErrorBanner visible={!connected} onRetry={onRetry} />
       <UpdateBands
         restarting={updateFlow.restarting}
         done={updateFlow.done}
         doneUrl={updateFlow.doneUrl}
         onCloseDone={updateFlow.onCloseDone}
       />
-      <WeeklyBand wait={!connected || updateFlow.restarting || !!updateFlow.done} />
+      {page === 'usage' ? <WeeklyBand wait={!connected || updateFlow.restarting || !!updateFlow.done} /> : null}
 
-      <div className={`main-layout${screenClass}${!homeScreen && leftPanelHidden ? ' left-panel-hidden' : ''}${panelMoves}`}>
-        {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — ⌘B 단축키와 동작 공유. 홈에는 왼쪽 패널이 없어 그리지 않는다. */}
-        {homeScreen ? null : <button
+      <div className={`main-layout${screenClass}${!single && leftPanelHidden ? ' left-panel-hidden' : ''}${panelMoves}`}>
+        {/* 좌측 패널 접기 토글(원본 sidebar-edge-toggle) — 왼쪽 패널이 있는 화면에만. */}
+        {single ? null : <button
           className="sidebar-edge-toggle"
           id="btnPanelCollapse"
           type="button"

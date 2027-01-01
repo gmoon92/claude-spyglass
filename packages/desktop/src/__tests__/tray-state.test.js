@@ -286,7 +286,7 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
       '—',
       ['열기', '', ''], ['종료', '', ''],
     ]);
-    expect(rows(j2())[2].action).toEqual({ type: 'open', path: '/#limits' });
+    expect(rows(j2())[2].action).toEqual({ type: 'open', path: '/usage#limits' });
   });
 
   it('② 는 한도 값이 없으면(API 키·수집 전·오래된 값) 묶음째 없다, 창 하나만 있으면 그 줄만', () => {
@@ -310,9 +310,9 @@ describe('trayMenuRows — ②③④⑤ (수정 시안: 한 줄 = 한 정보)', 
     expect(flat(rows(j2(), { limits: noTime })).find((r) => r[0] === '5시간')).toEqual(['5시간', '다시 참', '다시 찼습니다.']);
   });
 
-  it('① 한도 막힘 — "5시간 한도 도달" + 부제목 "15:40 다시 참" → 홈 한도 칸(/#limits)', () => {
+  it('① 한도 막힘 — "5시간 한도 도달" + 부제목 "15:40 다시 참" → 홈 한도 칸(/usage#limits)', () => {
     const j = j2({ quota: { window: 'five', status: 'rejected', pct: 100, resetsAt: at(10, 15, 40) } });
-    expect(rows(j)[0]).toMatchObject({ label: '5시간 한도 도달', detail: '15:40 다시 참', action: { type: 'open', path: '/#limits' } });
+    expect(rows(j)[0]).toMatchObject({ label: '5시간 한도 도달', detail: '15:40 다시 참', action: { type: 'open', path: '/usage#limits' } });
     const w = j2({ quota: { window: 'week', status: 'rejected', pct: 100, resetsAt: at(14, 9, 0) } });
     expect(flat(rows(w))[0]).toEqual(['주간 한도 도달', '', '월 09:00 다시 참']);
   });
@@ -439,7 +439,7 @@ describe('③ 평소 이 시각엔 거의 안 씀(기획 대장 결정 msg_40eaf
   it('quiet 면 배수 배지 없이 "오늘 사용량" + 부제목 "평소 이 시각엔 거의 안 씀"', () => {
     const rs = trayMenuRows(judgeTray(input()), { now: NOW, locale: 'ko', today: { ratio: null, sessions: 2, quiet: true } });
     const row = rs.find((r) => r.label === '오늘 사용량');
-    expect(row).toMatchObject({ detail: '평소 이 시각엔 거의 안 씀', action: { type: 'open', path: '/' } });
+    expect(row).toMatchObject({ detail: '평소 이 시각엔 거의 안 씀', action: { type: 'open', path: '/usage' } });
     expect(row.value).toBeUndefined();
     expect(rs.some((r) => r.label === '오늘 세션')).toBe(false);
   });

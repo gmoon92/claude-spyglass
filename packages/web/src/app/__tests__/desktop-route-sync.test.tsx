@@ -48,10 +48,10 @@ describe('DesktopRouteSync', () => {
   });
 
   it('이미 그 앵커에 있으면 떼었다가 다시 붙인다', async () => {
-    mount('/#limits');
-    await press('/#limits');
-    expect([...new Set(seen)]).toEqual(['/#limits', '/']);
-    expect(seen.at(-1)).toBe('/#limits');
+    mount('/usage#limits');
+    await press('/usage#limits');
+    expect([...new Set(seen)]).toEqual(['/usage#limits', '/usage']);
+    expect(seen.at(-1)).toBe('/usage#limits');
   });
 
   it('화면이 내려가면 등록을 거두고, 다리가 없는 브라우저에서는 아무 일도 없다', () => {

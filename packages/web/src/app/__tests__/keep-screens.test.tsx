@@ -229,9 +229,9 @@ describe('네 화면', () => {
   const main = (id: string): Element | null => container.querySelector(id);
   const HOME = '[data-testid="home-main"]';
 
-  it('오가도 네 화면의 DOM 이 그대로고 하나만 보인다', async () => {
+  it('오가도 다섯 화면의 DOM 이 그대로고 하나만 보인다', async () => {
     await open('/');
-    const paths = ['/', '/sessions', '/docs', '/settings'];
+    const paths = ['/', '/sessions', '/docs', '/usage', '/settings'];
     const tops = (): HTMLElement[] => [...container.children].filter((e) => !hidden(e)) as HTMLElement[];
     const first = new Map<string, HTMLElement[]>();
     for (const p of paths) {
@@ -248,7 +248,7 @@ describe('네 화면', () => {
   });
 
   it('숨은 화면은 창을 다시 볼 때 읽지 않는다', async () => {
-    await open('/');
+    await open('/usage');
     asked = [];
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(asked.length).toBeGreaterThan(0);
@@ -258,7 +258,7 @@ describe('네 화면', () => {
     expect(asked).toEqual([]);
   });
 
-  for (const p of ['/', '/sessions', '/sessions/s1', '/docs', '/docs/11', '/docs/tools', '/settings']) {
+  for (const p of ['/usage', '/sessions', '/sessions/s1', '/docs', '/docs/11', '/docs/tools', '/settings']) {
     it(`${p} — 다시 보일 때 같은 것을 두 번 읽지 않고, 숨은 동안에는 새 기록이 와도 읽지 않는다`, async () => {
       const away = p === '/settings' ? '/docs' : '/settings';
       await open(p);

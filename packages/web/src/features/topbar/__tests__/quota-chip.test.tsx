@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ensureDom } from '../../../test-support/ensure-dom';
+import { ScreenContext } from '../../../lib/screen-visible';
 import { QuotaChip, QuotaChipView } from '../QuotaChip';
 import type { QuotaChipView as View } from '../quota-view';
 
@@ -160,9 +161,32 @@ describe('QuotaChip — 데이터·앵커', () => {
 
   it('#limits 로 들어오면 팝오버가 열려 있다', async () => {
     respond(ok);
-    act(() => root.render(<MemoryRouter initialEntries={['/#limits']}><QuotaChip /></MemoryRouter>));
+    act(() => root.render(<MemoryRouter initialEntries={['/usage#limits']}><QuotaChip /></MemoryRouter>));
     await flush();
     expect(container.querySelector('.quota-chip')?.getAttribute('aria-expanded')).toBe('true');
+  });
+  it('화면이 숨으면 팝오버를 닫고 읽지 않는다 — Esc 는 보이는 화면으로 간다. 같은 주소로 다시 오면 열린다', async () => {
+    respond(ok);
+    const show = async (visible: boolean, visit: number): Promise<void> => {
+      await act(async () => root.render(
+        <MemoryRouter initialEntries={['/usage#limits']}><ScreenContext.Provider value={{ visible, visit }}><QuotaChip /></ScreenContext.Provider></MemoryRouter>,
+      ));
+      await flush();
+    };
+    const expanded = (): string | null | undefined => container.querySelector('.quota-chip')?.getAttribute('aria-expanded');
+    await show(true, 1);
+    expect(expanded()).toBe('true');
+    await show(false, 1);
+    const asked = vi.mocked(globalThis.fetch).mock.calls.length;
+    const esc = vi.fn();
+    document.addEventListener('keydown', esc);
+    act(() => { window.dispatchEvent(new Event('focus')); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    document.removeEventListener('keydown', esc);
+    expect(esc).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(globalThis.fetch).mock.calls.length).toBe(asked);
+    expect(expanded()).toBe('false');
+    await show(true, 2);
+    expect(expanded()).toBe('true');
   });
   it('구독이 아니면(state none) 칸이 없다', async () => {
     respond({ state: 'none', observed_at: Date.now(), status: null, representative_claim: null, five_hour: null, seven_day: null });
@@ -178,7 +202,7 @@ describe('QuotaChip — 데이터·앵커', () => {
       id: 'limits', level: 'warn', reason: 'throttled', fix: 'settings#limits',
       detail: { five_hour: { used_percentage: 62, resets_at: Date.now() + 3600e3, status: 'allowed' }, seven_day: null, observed_at: Date.now(), count_429_1h: 3, last_429_at: Date.now() },
     } as const;
-    act(() => root.render(<MemoryRouter initialEntries={['/#limits']}><QuotaChip limits={item as never} /></MemoryRouter>));
+    act(() => root.render(<MemoryRouter initialEntries={['/usage#limits']}><QuotaChip limits={item as never} /></MemoryRouter>));
     await flush();
     expect(spy).not.toHaveBeenCalled();
     expect(container.querySelector('.quota-chip')?.className).toContain('neutral');

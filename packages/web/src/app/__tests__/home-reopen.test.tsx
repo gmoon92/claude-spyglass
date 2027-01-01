@@ -83,10 +83,9 @@ const shown = (): Record<string, string | null> => ({
   requests: /70\d/.exec(container.querySelector('[data-home-detail-col="requests"]')?.textContent ?? '')?.[0] ?? null,
   tokens: /10\d/.exec(container.querySelector('[data-home-detail-body]')?.textContent ?? '')?.[0] ?? null,
   topRequest: /Tool\d/.exec(container.querySelector('[data-home-detail-body]')?.textContent ?? '')?.[0] ?? null,
-  active: container.querySelector('[data-pulse="active"] b')?.textContent ?? null,
 });
 const VALUES = (i: number): Record<string, string> => ({
-  usage: 'shown', model: `model-${i}`, expensive: 'shown', requests: `70${i}`, tokens: `10${i}`, topRequest: `Tool${i}`, active: String(40 + i),
+  usage: 'shown', model: `model-${i}`, expensive: 'shown', requests: `70${i}`, tokens: `10${i}`, topRequest: `Tool${i}`,
 });
 
 describe('홈을 다시 열기', () => {
@@ -99,14 +98,9 @@ describe('홈을 다시 열기', () => {
     await open();
     expect(shown()).toEqual(VALUES(1));
     // 지난 값을 보이면서도 새 값은 전과 같이 묻는다.
-    for (const path of ['/api/usage/today', '/api/usage/top-sessions', '/api/metrics/model-usage', '/api/requests/top', '/api/home/summary', '/api/stats/cache', '/api/sessions/active']) {
+    for (const path of ['/api/usage/today', '/api/usage/top-sessions', '/api/metrics/model-usage', '/api/requests/top', '/api/home/summary', '/api/stats/cache']) {
       expect(urls.some((u) => u.includes(path)), path).toBe(true);
     }
-    // 「활동 중·막힌 곳」은 지난 값이면 잘못 누르게 되므로 무거운 집계보다 먼저 묻는다.
-    const nth = (path: string): number => urls.findIndex((u) => u.startsWith(path));
-    const firstAggregate = Math.min(...['/api/home/summary', '/api/metrics/', '/api/usage/', '/api/stats/', '/api/requests/top'].map(nth).filter((i) => i >= 0));
-    expect(nth('/api/sessions/active')).toBeLessThan(firstAggregate);
-    expect(nth('/api/friction')).toBeLessThan(firstAggregate);
   });
 
   it('새 값이 오면 바뀌고, 다시 읽기가 실패하면 보던 값이 남는다', async () => {
@@ -128,7 +122,7 @@ describe('홈을 다시 열기', () => {
     leave();
     outer = { computed_at: Date.now() - 3_600_000, compute_ms: 5 };
     await open();
-    // 오늘 사용량 · 모델별 · 비싼 세션 · 최근 30분 · 오늘 토큰 · 토큰 많이 쓴 요청 (「지금 볼 것」은 늘 새로 센다)
+    // 오늘 사용량 · 모델별 · 비싼 세션 · 최근 30분 · 오늘 토큰 · 토큰 많이 쓴 요청
     expect(times()).toEqual(Array(6).fill('ui:as-of'));
   });
 
@@ -185,11 +179,10 @@ describe('기간을 바꾸고 기다릴 때', () => {
 });
 
 describe('틀은 그대로, 값만 채운다', () => {
-  /** 값과 무관해야 하는 것 — 1차 카드의 칸, 「지금 볼 것」 줄, 「자세히」 줄 이름, 2차 카드의 목록 칸. */
+  /** 값과 무관해야 하는 것 — 1차 카드의 칸, 「자세히」 줄 이름, 2차 카드의 목록 칸. */
   const frame = (): Record<string, unknown> => ({
     usage: ['.usage-head', '.usage-number .usage-compare', '.usage-chart-body', '.usage-chart-dates', '.usage-method > summary']
       .filter((s) => container.querySelector(`[data-home-primary] ${s}`) !== null),
-    pulse: [...container.querySelectorAll('[data-pulse]')].map((e) => e.getAttribute('data-pulse')),
     detail: [...container.querySelectorAll('.home-kv > dt')].map((e) => e.textContent),
     bodies: ['.home-models-body', '.home-expensive-body', '.home-top-req-body'].filter((s) => container.querySelector(s) !== null),
   });

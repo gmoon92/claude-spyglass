@@ -58,24 +58,6 @@ it('세션을 열면 세션마다 한 번씩만 묻는다', async () => {
   expect(own.filter((p, i) => own.indexOf(p) !== i)).toEqual([]);
 });
 
-it('홈의 기간을 바꿔도 「지금 볼 것」은 다시 읽지 않는다', async () => {
-  await open('/', <HomeLayout />);
-  expect(count('/api/sessions/active')).toBe(1);
-  await act(async () => { useAppStore.setState({ activeRange: { type: 'preset', value: 'all' } } as never); });
-  await settle();
-  expect(count('/api/sessions')).toBe(2);
-  expect(count('/api/sessions/active')).toBe(1);
-});
-
-it('기간을 바꾼 뒤에도 세션이 새로 열리면 「지금 볼 것」을 바로 다시 읽는다', async () => {
-  await open('/', <HomeLayout />);
-  await act(async () => { useAppStore.setState({ activeRange: { type: 'preset', value: 'all' } } as never); });
-  await settle();
-  await act(async () => { useSSEStore.getState().applySessionUpdate({ session_id: 'c', action: 'started' } as never); });
-  await settle();
-  expect(count('/api/sessions/active')).toBe(2);
-});
-
 it('열어 둔 세션에 새 턴이 쌓이면 사용량을 다시 읽는다', async () => {
   await open(`/sessions/${ID}`, <SessionsLayout />);
   turns = 3;

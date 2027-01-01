@@ -134,11 +134,11 @@ export function trayBesideText(j, ctx) {
 
 /**
  * 창에서 열 주소 — 웹 app/browse-route.ts 와 같은 모양(ADR-417 ADR-001: URL 이 화면 상태의 출처).
- *   세션 목록 /sessions, 세션 상세 /sessions/:id(id 는 인코딩), 홈 한도 칸 /#limits(칸이 그려지면 웹이 스크롤한다).
+ *   세션 목록 /sessions, 세션 상세 /sessions/:id(id 는 인코딩), 사용량의 한도 칸 /usage#limits(칸이 그려지면 웹이 스크롤한다).
  */
 export const SESSIONS_PATH = '/sessions';
 export const sessionPath = (id) => `${SESSIONS_PATH}/${encodeURIComponent(id)}`;
-export const LIMITS_PATH = '/#limits';
+export const LIMITS_PATH = '/usage#limits';
 
 /** ④ 에 보이는 손볼 세션 수 — 넘치면 "세션 더 보기 n개" 한 줄(기획 상태 변형). */
 const ATTENTION_ROWS = 3;
@@ -228,10 +228,10 @@ export function trayMenuRows(j, ctx) {
   // ③ 오늘 — 평소 대비(서버 ratio)가 있으면 사용량, 없으면(기록 부족·옛 서버) 세션 수, 오늘 기록 0 이면 줄 없음.
   const today = [];
   if (showDetail && ctx.today) {
-    if (ctx.today.ratio !== null) today.push(row(t.todayUsage, { value: t.ratio(ratioValue(ctx.today.ratio)), detail: t.todayUsageDetail, action: open('/') }));
+    if (ctx.today.ratio !== null) today.push(row(t.todayUsage, { value: t.ratio(ratioValue(ctx.today.ratio)), detail: t.todayUsageDetail, action: open('/usage') }));
     // 평소 이 시각 값이 0(기록은 충분) — 배수 배지 없이 "오늘 사용량 / 평소 이 시각엔 거의 안 씀"(기획 대장 결정).
-    else if (ctx.today.quiet) today.push(row(t.todayUsage, { detail: t.todayQuiet, action: open('/') }));
-    else if (ctx.today.sessions > 0) today.push(row(t.todaySessions, { value: t.count(ctx.today.sessions), action: open('/') }));
+    else if (ctx.today.quiet) today.push(row(t.todayUsage, { detail: t.todayQuiet, action: open('/usage') }));
+    else if (ctx.today.sessions > 0) today.push(row(t.todaySessions, { value: t.count(ctx.today.sessions), action: open('/usage') }));
   }
 
   // ④ 손볼 세션 — 가리기가 켜져 있으면 이름 대신 번호(화면 공유 중 메뉴를 열어도 세션 이름이 드러나지 않게, 기획 결정 2).

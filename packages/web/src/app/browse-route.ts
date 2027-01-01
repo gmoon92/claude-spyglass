@@ -5,12 +5,14 @@
  *  - URL 이 화면 상태의 단일 출처다(ADR-001 결정 1). 세션 상세 주소 /sessions/:id 를 만들고 읽는다.
  *    세션 화면(목록 + 「모든 세션」 표)은 /sessions, 상세는 /sessions/:id — 둘 다 SessionsLayout(5.2 4a-1).
  *  - 옛 주소 /?session=<id>(메뉴 막대가 4.17 이전에 보내던 모양)를 세션 id 로 읽는다 — BrowseRouteSync 가 바꿔 보낸다.
- *  - 홈 앵커: 한도 칸은 /#limits. 칸 컴포넌트(F04 웹)는 id={HOME_ANCHORS.limits} 를 달기만 하면 된다.
+ *  - 앵커: 한도 칸은 /usage#limits. 칸 컴포넌트(F04 웹)는 id={HOME_ANCHORS.limits} 를 달기만 하면 된다.
  *    scrollToAnchor 는 그 요소가 그려져 있으면 스크롤한다(없으면 false — 호출처가 다음 프레임에 다시).
  *
- * 의존성: 없음(순수 — document 는 인자로 받는다).
+ * 의존성: app-mode-route(사용량 주소). 순수 — document 는 인자로 받는다.
  * 호출 흐름: BrowseRouteSync(주소 ↔ store) · 데스크톱 메뉴 막대(같은 모양의 주소를 연다 — desktop tray-state.js)
  */
+
+import { USAGE_PATH } from './app-mode-route';
 
 /** 세션 화면(목록 + 「모든 세션」 표) 경로 — 상세를 닫으면(← · Esc) 여기로 간다(D1). */
 export const SESSIONS_PATH = '/sessions';
@@ -55,14 +57,19 @@ export function legacySessionId(search: string): string | null {
 
 /** 홈 화면의 앵커 id — 주소 /#<id> 로 그 칸을 연다. */
 export const HOME_ANCHORS = {
-  /** 구독 한도 칸 — 주 화면 v4 에서 상단 줄로 갔다(QuotaChip 이 이 id 를 달고, 해시가 이 값이면 팝오버를 연다).
-   *  메뉴 막대 ② 한도 줄·① 한도 도달이 /#limits 로 연다. */
+  /** 구독 한도 칸 — 사용량 머리의 QuotaChip 이 이 id 를 달고, 해시가 이 값이면 팝오버를 연다.
+   *  메뉴 막대의 한도 줄이 /usage#limits 로 연다. */
   limits: 'limits',
 } as const;
 
-/** 홈 앵커 주소 — 예: /#limits */
+/** 앵커 주소 — 예: /usage#limits. 한도 칸은 사용량 화면에 있다. */
 export function homeAnchorPath(anchor: keyof typeof HOME_ANCHORS): string {
-  return `/#${HOME_ANCHORS[anchor]}`;
+  return `${USAGE_PATH}#${HOME_ANCHORS[anchor]}`;
+}
+
+/** 옛 한도 주소(/#limits)를 지금 주소로 바꾼다 — 앱이 웹보다 먼저 깔려 있으면 메뉴 막대가 옛 주소를 보낸다. */
+export function currentRoute(route: string): string {
+  return route === `/#${HOME_ANCHORS.limits}` ? homeAnchorPath('limits') : route;
 }
 
 /**

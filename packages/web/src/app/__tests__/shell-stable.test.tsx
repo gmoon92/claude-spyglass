@@ -56,10 +56,6 @@ describe('화면을 옮길 때', () => {
     act(() => root.render(<MemoryRouter initialEntries={['/docs']}><AppShell><Probe /></AppShell></MemoryRouter>));
   });
 
-  it('첫 상태를 받기 전에는 한도 칸 자리에 스켈레톤이 있다', () => {
-    expect(container.querySelector('.status-actions > .quota-chip .sk')).not.toBeNull();
-  });
-
   it('⌘F 는 세션 화면과 문서 건강에서만 찾기로 이어진다', () => {
     const signal = (): number => useAppStore.getState().searchFocusSignal;
     const find = (): void => act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', metaKey: true, bubbles: true, cancelable: true })); });
@@ -228,7 +224,7 @@ describe('탭을 한참 숨겼다 다시 볼 때', () => {
   const show = (on: boolean): void => act(() => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')); });
   const pass = (ms: number): void => act(() => { vi.advanceTimersByTime(ms); });
   const last = () => sources[sources.length - 1];
-  const band = (): Element | null => container.querySelector('.error-banner');
+  const band = (): Element | null => container.querySelector('[data-side-note="offline"]');
 
   beforeEach(() => {
     vi.useFakeTimers();

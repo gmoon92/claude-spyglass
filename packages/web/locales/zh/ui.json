@@ -576,7 +576,7 @@
   "html.requests-panel.search-placeholder": "搜索模型、工具、消息",
   "html.settings.root-aria": "设置面板",
   "html.sidebar-toggle.aria": "切换左侧面板",
-  "html.sidebar-toggle.title": "切换左侧面板 (⌘B)",
+  "html.sidebar-toggle.title": "切换左侧面板",
   "html.syslib-body-aria": "系统提示词库",
   "html.timeline-meta.aria": "摘要指标",
   "html.timeline-meta.avg-label": "平均工具调用",
@@ -1317,5 +1317,16 @@
   "weekly.this-mac": "此 Mac 的记录",
   "weekly.this-mac-tip": "不包含在其他 Mac 上的用量",
   "weekly.title": "每周摘要",
-  "weekly.used": "上周用量"
+  "weekly.used": "上周用量",
+  "window.docs": "文档",
+  "window.menu": "菜单",
+  "window.now": "现在",
+  "window.offline": "与服务器的连接已断开",
+  "window.sessions": "对话",
+  "window.settings": "设置",
+  "window.tools": "通知、遮盖和帮助",
+  "window.update-available": "有新版本",
+  "window.update-failed": "更新失败",
+  "window.update-installing": "正在更新",
+  "window.usage": "用量"
 }

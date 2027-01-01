@@ -94,10 +94,10 @@ describe('sparkCounts', () => {
 });
 
 describe('홈 — 시안 배치(4b-3)', () => {
-  it('머리 「홈」·기간 단추 다섯·「주간 요약」, 카드 순서는 시안대로', async () => {
+  it('머리 「사용량」·기간 단추 다섯·「주간 요약」, 카드 순서는 시안대로', async () => {
     await mount();
     const head = $('[data-home-heading]')!;
-    expect(head.querySelector('h1')!.textContent).toBe('ui:rail.home');
+    expect(head.querySelector('h1')!.textContent).toBe('ui:window.usage');
     expect([...head.querySelectorAll('[data-period]')].map((b) => b.getAttribute('data-period'))).toEqual(['today', '7d', '30d', 'all']);
     expect(head.querySelector('[data-period="today"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(head.querySelector('#dateFilter .ds-dropdown-trigger')!.textContent).toBe('ui:home-period.custom');
@@ -106,8 +106,6 @@ describe('홈 — 시안 배치(4b-3)', () => {
     for (let i = 1; i < order.length; i++) expect(follows(order[i - 1], order[i])).toBe(true);
     expect($('[data-home-ledger] [data-home-models]')).not.toBeNull();
     expect($('[data-home-ledger] [data-home-expensive]')).not.toBeNull();
-    // 지금 볼 것 머리에 제 기간(H13).
-    expect($('.home-pulse .home-card-period')!.textContent).toBe('ui:home-pulse.period');
   });
 
   it('기간 단추는 기간을 따르는 조회만 다시 읽는다 — 최근 30분·오늘 조회는 그대로(B1·D2)', async () => {

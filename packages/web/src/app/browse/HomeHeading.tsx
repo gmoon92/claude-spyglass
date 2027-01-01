@@ -24,6 +24,8 @@ import { LangSwitcher } from '../../components/LangSwitcher';
 import { useFloatingMenuPosition } from '../../components/use-floating-menu-position';
 import { presetExceedsRetention, useRetentionState } from '../../lib/retention';
 import { useAppStore, type PresetValue } from '../../stores/app-store';
+import { QuotaChip } from '../../features/topbar/QuotaChip';
+import type { StatusItem } from '../../lib/status-api';
 
 /** 머리 기간 단추 — 시안 periodButtons 순서. 직접 지정은 따로. */
 export const HOME_PERIODS: PresetValue[] = ['today', '7d', '30d', 'all'];
@@ -40,7 +42,12 @@ function useNowMinute(): number {
 }
 
 /** late — 누른 기간의 값을 오래 기다리는 중. 누른 단추에 점을 보인다(단추 여백 안이라 폭은 그대로). */
-export function HomeHeading({ late = false }: { late?: boolean }): ReactElement {
+export function HomeHeading({ late = false, limits, limitsPending = false }: {
+  late?: boolean;
+  /** 서버 한도 판정. 없으면 한도 칸이 따로 읽는다. */
+  limits?: StatusItem<'limits'>;
+  limitsPending?: boolean;
+}): ReactElement {
   const { t, i18n } = useTranslation();
   const activeRange = useAppStore((s) => s.activeRange);
   const setActiveRange = useAppStore((s) => s.setActiveRange);
@@ -73,10 +80,11 @@ export function HomeHeading({ late = false }: { late?: boolean }): ReactElement 
     <header className="home-heading" data-home-heading>
       <div className="home-heading-title">
         {/* screen-title — 세션 화면 머리(4c)와 같은 클래스로 모양을 맞춘다. */}
-        <h1 className="screen-title">{t('ui:rail.home')}</h1>
+        <h1 className="screen-title">{t('ui:window.usage')}</h1>
         <span className="home-heading-sub data-num">{`${dateText} ${timeText}`}</span>
       </div>
       <div className="home-heading-tools">
+        <QuotaChip limits={limits} pending={limitsPending} />
         <Link className="home-tool-btn" data-home-weekly to={WEEKLY_PATH}>{t('ui:weekly.title')}</Link>
         {/* 이 브라우저에서 처음 열 때만 — 어떤 단추가 있을지 알 때까지 자리만 두고 보이지 않는다(보였다가 사라지면 줄이 움직인다). */}
         <div className="home-period" {...(retentionPending ? { 'data-pending': '' } : {})} {...(late ? { 'data-late': '' } : {})} role="group" aria-label={t('ui:home-period.aria')} data-tip={t('ui:home-period.tip')}>

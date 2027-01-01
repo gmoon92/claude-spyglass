@@ -69,8 +69,14 @@ describe('AppRoutes — 화면 코드를 받는 동안', () => {
 });
 
 describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
-  it('"/" → 홈 레이아웃(세션 목록·최근 요청 표 없음)', async () => {
+  it('"/" → 지금 화면', async () => {
     const html = await renderAt('/');
+    expect(html).toContain('data-testid="now-screen"');
+    expect(html).not.toContain('data-testid="home-main"');
+  });
+
+  it('"/usage" → 쓴 양(세션 목록·최근 요청 표 없음)', async () => {
+    const html = await renderAt('/usage');
     expect(html).toContain('data-testid="home-main"');
     expect(html).toContain('data-home-primary');
     expect(html).not.toContain('data-testid="browse-sidebar"');
@@ -118,15 +124,15 @@ describe('AppRoutes — 경로 → 레이아웃 마운트 매핑', () => {
     expect(html).not.toContain('data-testid="home-main"');
   });
 
-  it('미지 경로 → 홈 폴백(main.js applyAppMode 무효값 가드 1:1)', async () => {
+  it('모르는 주소 → 지금 화면', async () => {
     const html = await renderAt('/no-such-route');
-    expect(html).toContain('data-testid="home-main"');
+    expect(html).toContain('data-testid="now-screen"');
   });
 });
 
 describe('레이아웃 마운트 계약 — 핵심 컨테이너 region', () => {
   it('홈 레이아웃은 「모델별 사용량」 카드를 마운트한다 — 요청 추이 타임라인·도넛은 없다(4b-1 K4)', async () => {
-    const html = await renderAt('/');
+    const html = await renderAt('/usage');
     expect(html).toContain('data-home-models');
     expect(html).not.toContain('id="timelineChart"');
     expect(html).toContain('data-testid="home-main"');

@@ -80,9 +80,10 @@ export function buildAppMenu(plan = null, { goTo, find } = {}) {
     {
       label: m.view,
       submenu: [
-        { label: m.home, accelerator: 'CmdOrCtrl+1', click: () => goTo?.('/') },
+        { label: m.now, accelerator: 'CmdOrCtrl+1', click: () => goTo?.('/') },
         { label: m.sessions, accelerator: 'CmdOrCtrl+2', click: () => goTo?.('/sessions') },
         { label: m.docs, accelerator: 'CmdOrCtrl+3', click: () => goTo?.('/docs') },
+        { label: m.usage, accelerator: 'CmdOrCtrl+4', click: () => goTo?.('/usage') },
         { type: 'separator' },
         { role: 'reload', label: m.reload },
         { role: 'forceReload', label: m.forceReload },

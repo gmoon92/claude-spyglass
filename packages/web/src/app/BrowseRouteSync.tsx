@@ -10,7 +10,7 @@
  *    고정 경로를 다시 쓰는 것이 아니라 "사용자가 고른 것" 을 주소에 남기는 것이라 CON-002 와 부딪히지 않는다 —
  *    주소와 같으면 아무것도 하지 않아 주소 → store → 주소 고리가 생기지 않는다.
  *    상세를 닫으면 세션 목록(/sessions)으로 간다 — 「← 모든 세션」 과 Esc 는 같은 동작(5.2 D1).
- *  - 홈 앵커(/#limits 등, browse-route.ts HOME_ANCHORS): 그 칸이 그려지면 스크롤한다. 데이터가 늦게 와 칸이
+ *  - 앵커(/usage#limits 등, browse-route.ts HOME_ANCHORS): 그 칸이 그려지면 스크롤한다. 데이터가 늦게 와 칸이
  *    나중에 생길 수 있어 몇 초 동안 프레임마다 다시 찾는다.
  *  - /sessions/:id?turn=<턴>(문서 건강 근거 턴): 세션을 열고 store.turnFocus 에 그 턴을 단다 — 상세가 그 턴을 고른다.
  *  - 탐색 화면이 아닐 때(/docs·/settings)는 아무것도 하지 않는다.
@@ -22,7 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppStore } from '../stores/app-store';
 import { pathToAppMode } from './app-mode-route';
-import { SESSIONS_PATH, legacySessionId, scrollToAnchor, sessionIdFromPath, sessionPath, turnIdFromSearch } from './browse-route';
+import { SESSIONS_PATH, currentRoute, legacySessionId, scrollToAnchor, sessionIdFromPath, sessionPath, turnIdFromSearch } from './browse-route';
 
 /** 앵커 칸이 그려지기를 기다리는 최대 프레임 수(약 3초 @60fps). */
 const ANCHOR_WAIT_FRAMES = 180;
@@ -42,6 +42,11 @@ export function BrowseRouteSync(): null {
       navigate({ pathname: sessionPath(legacy), hash: location.hash }, { replace: true });
       return;
     }
+    const here = location.pathname + location.hash;
+    if (currentRoute(here) !== here) {
+      navigate(currentRoute(here), { replace: true });
+      return;
+    }
     const id = sessionIdFromPath(location.pathname);
     const s = useAppStore.getState();
     if (id) {
@@ -56,7 +61,7 @@ export function BrowseRouteSync(): null {
       s.setSelectedSession(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, location.hash]);
 
   // store → 주소(사용자가 화면에서 고르거나 닫음). ★첫 렌더는 건너뛴다 — 주소 → store effect 가 store 를 맞추기
   //   전이라, 그대로 비교하면 /sessions/abc 직접 진입이 곧바로 / 로 덮인다(AppModeSync 의 deep-link-race-fix 와 같은 이유).

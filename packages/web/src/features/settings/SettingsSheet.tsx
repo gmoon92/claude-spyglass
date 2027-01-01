@@ -133,6 +133,8 @@ interface PreviewState {
 type UndoKind = 'hooks' | 'proxy';
 
 export interface SettingsSheetProps {
+  /** 머리 바로 아래 자리 — 알림·가리기·도움말(app/SettingsTools). */
+  tools?: ReactNode;
   onCopy: (text: string) => void;
   /** 처음 열 때 스크롤할 구역 id(location.hash). */
   focusId?: string;
@@ -278,6 +280,7 @@ function useJumpTo(id: string | undefined, nonce: string | undefined, settled: b
 }
 
 export function SettingsSheet({
+  tools,
   onCopy,
   focusId,
   focusNonce,
@@ -599,6 +602,7 @@ export function SettingsSheet({
           {t(`${K}.recheck`)}
         </button>
       </header>
+      {tools}
 
       {!status.data && !status.loading && (
         <div className="sheet-line sheet-line--error" role="alert">

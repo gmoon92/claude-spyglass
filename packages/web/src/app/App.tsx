@@ -8,7 +8,7 @@
 //   AppRoutes  — Routes 정의(테스트 진입점: MemoryRouter 로 감싸 경로별 레이아웃 마운트 검증).
 //   AppModeSync— URL → app-store.appMode 단방향 동기(applyAppMode 의 선언적 대체, app-mode-route SSoT).
 //   BrowseRouteSync — 세션 상세 주소(/sessions/:id)·홈 앵커 ↔ 탐색 화면 상태(ADR-417 ADR-001).
-//   HomeLayout('/')·SessionsLayout('/sessions'·'/sessions/:id') — 5.2 4a-1 에서 BrowseLayout 을 둘로 갈랐다.
+//   NowScreen('/')·HomeLayout('/usage')·SessionsLayout('/sessions'·'/sessions/:id') — 5.2 4a-1 에서 BrowseLayout 을 둘로 갈랐다.
 //
 // init 순서(tasks.json verify §2: store hydrate → 라우터 마운트 → SSE 연결):
 //   1) store hydrate: app-store persist 미들웨어가 모듈 로드 시 자동 복원(activeRange). 별도 호출 불요.
@@ -29,7 +29,8 @@ import {
 import { useAppStore } from '../stores/app-store';
 import { useRetention } from '../lib/retention';
 import { LEGACY_METADOCS_PATH, ROUTE_PATHS, WEEKLY_PATH, pathToAppMode } from './app-mode-route';
-import { pathToRailPage, type RailPage } from './AppRail';
+import { pageOf, type Page } from './window/pages';
+import { NowScreen } from '../features/now/NowScreen';
 import { BrowseRouteSync } from './BrowseRouteSync';
 import { DesktopRouteSync } from './DesktopRouteSync';
 import { HomeLayout } from './HomeLayout';
@@ -114,10 +115,11 @@ export function LegacyMetaDocsRedirect(): ReactElement {
   return <Navigate replace to={{ pathname: `${ROUTE_PATHS.metadocs}${rest}`, search, hash }} />;
 }
 
-type Screen = RailPage | 'weekly';
+type Screen = Page | 'weekly';
 
 const SCREENS: ReadonlyArray<readonly [Screen, ReactElement]> = [
-  ['home', <HomeLayout />],
+  ['now', <NowScreen />],
+  ['usage', <HomeLayout />],
   ['sessions', <SessionsLayout />],
   ['docs', <MetaDocsLayout />],
   ['settings', <SettingsLayout />],
@@ -126,18 +128,19 @@ const SCREENS: ReadonlyArray<readonly [Screen, ReactElement]> = [
 
 /**
  * 주소 → 화면(테스트 진입점). 라우터 컨텍스트(Browser/Memory)는 호출처가 제공한다.
- *   '/'·그 외       → HomeLayout(미지 경로 폴백 — main.js applyAppMode 무효값 가드 1:1)
+ *   '/'·그 외       → NowScreen(모르는 주소도)
+ *   '/usage'       → HomeLayout(쓴 양. 새 화면이 나올 때까지)
  *   '/sessions'·'/sessions/:id' → SessionsLayout(세션을 열고 닫아도 다시 마운트되지 않는다)
  *   '/docs/*'      → MetaDocsLayout(4.17 문서 건강 주소, '/docs/tools' 는 [도구] 탭 자리)
  *   '/meta-docs/*' → '/docs' 로 바꿔 보냄. 남겨 두는 화면이 아니다 — 다시 보일 때 또 옮겨 간다.
  *   '/settings'    → SettingsLayout
- *   '/weekly'      → WeeklyView(주간 요약. 레일은 홈 칸)
+ *   '/weekly'      → WeeklyView(지난주 요약. 메뉴는 사용량)
  * 화면은 저마다 주소를 읽어 상세를 정한다. 떠난 화면은 떼지 않고 숨겨 둔다(KeepScreens).
  */
 export function AppRoutes(): ReactElement {
   const location = useLocation();
   const legacy = `${location.pathname}/`.startsWith(`${LEGACY_METADOCS_PATH}/`);
-  const page: Screen = location.pathname === WEEKLY_PATH ? 'weekly' : pathToRailPage(location.pathname);
+  const page: Screen = location.pathname === WEEKLY_PATH ? 'weekly' : pageOf(location.pathname);
   // 옮겨 가는 동안에는 보던 화면을 그대로 둔다.
   const last = useRef<{ page: Screen; location: Location } | null>(null);
   if (!legacy) last.current = { page, location };

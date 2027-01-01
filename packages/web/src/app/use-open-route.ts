@@ -3,10 +3,11 @@
  *
  * 앵커는 바뀔 때만 칸을 열어, 한도 창을 닫은 뒤 같은 주소로 다시 가면 아무 일도 일어나지 않는다.
  *
- * 호출 흐름: 데스크톱 메뉴 막대(DesktopRouteSync) · 레일의 알림(AppShell) → open(주소) → navigate.
+ * 호출 흐름: 데스크톱 메뉴 막대(DesktopRouteSync) · 설정의 알림(SettingsTools) → open(주소) → navigate.
  */
 import { useCallback, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { currentRoute } from './browse-route';
 
 export function useOpenRoute(): (route: string) => void {
   const navigate = useNavigate();
@@ -24,7 +25,8 @@ export function useOpenRoute(): (route: string) => void {
     latest.current.navigate(route, { replace: true });
   }, [here]);
 
-  return useCallback((route) => {
+  return useCallback((to) => {
+    const route = currentRoute(to);
     reattach.current = null;
     if (latest.current.here !== route) { latest.current.navigate(route); return; }
     const at = route.indexOf('#');

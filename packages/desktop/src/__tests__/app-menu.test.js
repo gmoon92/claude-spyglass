@@ -37,9 +37,10 @@ describe('앱 메뉴', () => {
   it.each([
     ['CmdOrCtrl+,', '설정…', '/settings'],
     ['CmdOrCtrl+F', '찾기', 'find'],
-    ['CmdOrCtrl+1', '홈', '/'],
-    ['CmdOrCtrl+2', '세션', '/sessions'],
-    ['CmdOrCtrl+3', '문서 건강', '/docs'],
+    ['CmdOrCtrl+1', '지금', '/'],
+    ['CmdOrCtrl+2', '대화', '/sessions'],
+    ['CmdOrCtrl+3', '문서', '/docs'],
+    ['CmdOrCtrl+4', '사용량', '/usage'],
   ])('%s 는 %s', (key, label, want) => {
     build('ko');
     const found = byKey(key);

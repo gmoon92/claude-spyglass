@@ -576,7 +576,7 @@
   "html.requests-panel.search-placeholder": "モデル・ツール・メッセージを検索",
   "html.settings.root-aria": "設定パネル",
   "html.sidebar-toggle.aria": "左パネルを切り替え",
-  "html.sidebar-toggle.title": "左パネルを切り替え (⌘B)",
+  "html.sidebar-toggle.title": "左パネルを切り替え",
   "html.syslib-body-aria": "システムプロンプトライブラリ",
   "html.timeline-meta.aria": "サマリー指標",
   "html.timeline-meta.avg-label": "平均ツール実行",
@@ -1317,5 +1317,16 @@
   "weekly.this-mac": "この Mac の記録",
   "weekly.this-mac-tip": "ほかの Mac での使用量は含まれません",
   "weekly.title": "週間まとめ",
-  "weekly.used": "先週の使用量"
+  "weekly.used": "先週の使用量",
+  "window.docs": "文書",
+  "window.menu": "メニュー",
+  "window.now": "今",
+  "window.offline": "サーバーとの接続が切れました",
+  "window.sessions": "会話",
+  "window.settings": "設定",
+  "window.tools": "通知、マスク、ヘルプ",
+  "window.update-available": "新しいバージョンがあります",
+  "window.update-failed": "更新できませんでした",
+  "window.update-installing": "更新しています",
+  "window.usage": "使用量"
 }

@@ -21,9 +21,9 @@ import { useBeforePaint } from '../hooks/use-before-paint';
 
 /**
  * 남겨 두는 화면 수(보이는 것 포함). 넘으면 가장 오래전에 본 화면부터 뗀다.
- * 레일의 네 칸을 돌아가며 누르는 것이 흔한 사용이라 넷은 모두 남긴다. 화면이 더 생겨도 DOM 과 상태가 함께 늘지 않게 여기서 막는다.
+ * 메뉴 넷과 설정을 돌아가며 누르는 것이 흔한 사용이라 다섯은 모두 남긴다. 화면이 더 생겨도 DOM 과 상태가 함께 늘지 않게 여기서 막는다.
  */
-export const KEPT_SCREENS = 4;
+export const KEPT_SCREENS = 5;
 
 const NEVER = new Promise<never>(() => undefined);
 

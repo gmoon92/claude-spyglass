@@ -9,6 +9,7 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { USAGE_PATH } from '../../app/app-mode-route';
 import { ShellIcon } from '../../app/shell/ShellIcon';
 import { Chevron } from '../../components/design-system/icons/Chevron';
 import { LoadFailed } from '../../components/LoadFailed';
@@ -228,7 +229,7 @@ export function WeeklyView(): ReactElement {
         <div className="home-heading-tools">
           <span className="weekly-copied" role="status">{copied === 'copied' ? t(`${K}.copied`) : copied === 'failed' ? t(`${K}.copy-failed`) : ''}</span>
           <button type="button" className="home-tool-btn" disabled={!settled} onClick={() => void copy()}><ShellIcon name="copy" />{t(`${K}.copy`)}</button>
-          <Link className="home-tool-btn" to="/"><ShellIcon name="arrow-left" />{t('ui:rail.home')}</Link>
+          <Link className="home-tool-btn" to={USAGE_PATH}><ShellIcon name="arrow-left" />{t('ui:window.usage')}</Link>
         </div>
       </header>
       <div className="weekly-cols">

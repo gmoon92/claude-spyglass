@@ -9,13 +9,13 @@
 import type { ReactElement } from 'react';
 import { useLocation } from 'react-router-dom';
 import { SkeletonRows } from '../components/Skeleton';
-import { WEEKLY_PATH, pathToAppMode } from './app-mode-route';
+import { USAGE_PATH, WEEKLY_PATH, pathToAppMode } from './app-mode-route';
 
 const FRAME_ROWS = 12;
 
 export function RouteFrame(): ReactElement {
   const { pathname } = useLocation();
-  if (pathname === WEEKLY_PATH) return <main className="right-panel layout-loading"><SkeletonRows rows={FRAME_ROWS} /></main>;
+  if (pathname === WEEKLY_PATH || pathname === USAGE_PATH) return <main className="right-panel layout-loading"><SkeletonRows rows={FRAME_ROWS} /></main>;
   if (pathToAppMode(pathname) === 'settings') {
     return (
       <section id="settingsView" className="settings-view settings-view--router layout-loading">

@@ -91,16 +91,6 @@ describe('홈 시작하기', () => {
     expect(home).not.toBeNull();
     expect(document.activeElement).toBe(home);
   });
-  it('첫 기록 세션이 SSE 로 오면 지금 볼 것이 1분을 기다리지 않고 활동 중을 다시 읽는다(F4)', async () => {
-    hasRecords = true;
-    await mount();
-    const calls = (): number => (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls
-      .filter(([u]) => String(u).includes('/api/sessions/active')).length;
-    const before = calls();
-    await act(async () => { useSSEStore.setState({ sessions: [{ id: 's-new', project_name: 'p', started_at: Date.now(), ended_at: null }] } as never); });
-    for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
-    expect(calls()).toBeGreaterThan(before);
-  });
   it('기록이 있으면 지금 홈 그대로', async () => {
     hasRecords = true;
     await mount();

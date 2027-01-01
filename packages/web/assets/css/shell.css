@@ -84,7 +84,7 @@
 }
 
 /* ── 레일: 최근 알림 — 크기는 처음부터 고정(읽는 동안에도 창이 늘지 않는다) ── */
-.alerts-fly { position: fixed; z-index: 60; left: 76px; bottom: 12px; width: 380px; height: min(480px, calc(100vh - 72px)); display: flex; flex-direction: column; background: var(--l4-float); border: 1px solid var(--line-strong); border-radius: var(--radius-m); box-shadow: var(--frame-shadow); }
+.alerts-fly { position: fixed; z-index: 60; left: calc(var(--win-side-w) + 12px); bottom: 12px; width: 380px; height: min(480px, calc(100vh - 72px)); display: flex; flex-direction: column; background: var(--l4-float); border: 1px solid var(--line-strong); border-radius: var(--radius-m); box-shadow: var(--frame-shadow); }
 .alerts-fly:focus { outline: none; }
 .alerts-fly h2 { margin: 0; padding: 14px 16px 8px; font-size: 14px; font-weight: var(--fw-medium); color: var(--text-1); }
 .alerts-fly button { background: none; border: 0; border-radius: var(--radius-s); color: var(--text-3); font: inherit; font-size: var(--fs-small); cursor: pointer; }

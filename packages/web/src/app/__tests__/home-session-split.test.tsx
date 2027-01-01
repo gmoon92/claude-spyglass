@@ -4,7 +4,6 @@
  * 재현한 문제(나누기 전 BrowseLayout 하나가 '/'·'/sessions/:id' 를 함께 그렸다):
  *  - 세션 상세로 바로 들어가도 홈 조회(/api/home/summary·stats/cache·model-usage·usage/today·requests·지금 볼 것)가 돌았다.
  *  - 상세를 닫으면(← · Esc) 세션 목록이 아니라 홈(/)으로 갔다.
- *  - 홈 진입 때 지금 볼 것이 활동 중·막힌 곳을 두 번 읽었다(세션 시드가 도착하며 다시 읽기 신호가 바뀜).
  *  - 홈 숫자가 왼쪽 프로젝트 선택을 따라 좁혀졌다(K2: 홈은 늘 모든 프로젝트).
  *
  * 하네스: 라우트(AppRoutes)와 주소 맞추기(BrowseRouteSync)를 MemoryRouter 로 실제 마운트하고 fetch 대역으로 URL 을 모은다.
@@ -177,25 +176,6 @@ describe('상세 닫기 — 세션 목록(/sessions)으로 간다(D1)', () => {
   });
 });
 
-describe('홈 직접 진입 — 지금 볼 것은 한 번만 읽는다', () => {
-  it('세션 시드가 도착해도 활동 중·막힌 곳을 다시 읽지 않는다', async () => {
-    await mount('/');
-    expect(container.querySelector('[data-pulse="active"]')).not.toBeNull();
-    expect(count('/api/sessions/active')).toBe(1);
-    expect(pulseFriction()).toBe(1);
-  });
-
-  it('시드 뒤 SSE 로 세션이 새로 열리면 바로 다시 읽는다(F4 유지)', async () => {
-    await mount('/');
-    const before = count('/api/sessions/active');
-    await act(async () => {
-      useSSEStore.setState({ sessions: [...useSSEStore.getState().sessions, { id: 'c1', project_name: 'alpha', started_at: NOW, ended_at: null }] } as never);
-    });
-    await flush();
-    expect(count('/api/sessions/active')).toBe(before + 1);
-  });
-});
-
 describe('홈은 늘 모든 프로젝트(K2·D11) — 프로젝트 선택은 세션 화면 목록·표만 좁힌다', () => {
   it('세션 화면에서 프로젝트를 고른 뒤 홈으로 가도 홈 요청에 project= 가 없고 프로젝트 칩도 없다', async () => {
     await mount('/sessions');
@@ -210,9 +190,9 @@ describe('홈은 늘 모든 프로젝트(K2·D11) — 프로젝트 선택은 세
     // 세션 화면 표는 그 프로젝트로 좁힌다.
     expect(projectOf('/api/requests')).toContain('beta');
     urls = [];
-    act(() => go('/'));
+    act(() => go('/usage'));
     await flush();
-    expect(where).toBe('/');
+    expect(where).toBe('/usage');
     for (const p of ['/api/home/summary', '/api/stats/cache', '/api/usage/today']) {
       const seen = projectOf(p);
       expect([p, seen.length > 0]).toEqual([p, true]);
@@ -234,7 +214,7 @@ describe('턴을 골라 연 상세는 그 턴이 보이는 흐름 탭이다 — 
   it.each(['requests', 'llm'])('마지막 탭 %s — 홈의 토큰 많이 쓴 요청·비싼 세션', async (tab) => {
     for (const row of ['[data-top-request="r1"]', '[data-home-expensive] .usage-top-row']) {
       act(() => useAppStore.setState({ detailTab: tab }));
-      await mount('/');
+      await mount('/usage');
       const target = container.querySelector<HTMLElement>(row)!;
       await act(async () => { (target.matches('button') ? target : target.querySelector('button') ?? target).click(); });
       await flush();

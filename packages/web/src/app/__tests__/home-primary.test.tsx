@@ -58,13 +58,12 @@ const $ = (s: string) => container.querySelector<HTMLElement>(s);
 const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('홈 1차 자리', () => {
-  it('사용량 카드와 지금 볼 것이 옛 요약(차트 카드)보다 위', async () => {
+  it('사용량 카드가 옛 요약(차트 카드)보다 위', async () => {
     act(() => root.render(<MemoryRouter><HomeLayout /></MemoryRouter>));
     await flush();
     const primary = $('[data-home-primary]')!;
     expect(primary).not.toBeNull();
     expect(primary.querySelector('.usage-insights')).not.toBeNull();
-    expect(primary.querySelector('[data-pulse="active"]')).not.toBeNull();
     expect(before(primary, $('#chartSection')!)).toBe(true);
     // 차트 카드 안에는 더 이상 사용량 카드가 없다.
     expect($('#chartSection .usage-insights')).toBeNull();

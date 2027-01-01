@@ -576,7 +576,7 @@
   "html.requests-panel.search-placeholder": "모델·도구·메시지 검색",
   "html.settings.root-aria": "설정 패널",
   "html.sidebar-toggle.aria": "왼쪽 패널 토글",
-  "html.sidebar-toggle.title": "왼쪽 패널 토글 (⌘B)",
+  "html.sidebar-toggle.title": "왼쪽 패널 토글",
   "html.syslib-body-aria": "시스템 프롬프트 라이브러리",
   "html.timeline-meta.aria": "요약 지표",
   "html.timeline-meta.avg-label": "평균 도구 실행",
@@ -1317,5 +1317,16 @@
   "weekly.this-mac": "이 Mac 기록",
   "weekly.this-mac-tip": "다른 Mac 에서 쓴 양은 들어 있지 않습니다",
   "weekly.title": "주간 요약",
-  "weekly.used": "지난주 쓴 양"
+  "weekly.used": "지난주 쓴 양",
+  "window.docs": "문서",
+  "window.menu": "메뉴",
+  "window.now": "지금",
+  "window.offline": "서버와 연결이 끊겼습니다",
+  "window.sessions": "대화",
+  "window.settings": "설정",
+  "window.tools": "알림과 가리기, 도움말",
+  "window.update-available": "새 버전이 있습니다",
+  "window.update-failed": "업데이트하지 못했습니다",
+  "window.update-installing": "업데이트하는 중",
+  "window.usage": "사용량"
 }

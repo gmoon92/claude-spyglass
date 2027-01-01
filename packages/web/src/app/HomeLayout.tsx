@@ -25,16 +25,14 @@ import { useSSEStore } from '../stores/sse-store';
 import { useAppStore } from '../stores/app-store';
 import { usePersistentFlag } from '../lib/persistent-flag';
 import { useRetention } from '../lib/retention';
-import { useChangeCount } from '../lib/change-count';
 import { useLastReady } from '../lib/use-last-ready';
 import { useLate } from '../lib/use-late';
 import { rangeKey } from './compute-range';
 import { usageTodayView, useUsageToday } from '../lib/usage-insights-api';
-import { useStatus } from '../lib/status-api';
+import { findStatusItem, useStatus } from '../lib/status-api';
 import { fmtToken } from '../lib/formatters';
 import { HomeDetail } from '../features/dashboard/HomeDetail';
 import { UsageInsightsLoading, UsageInsightsView, usageHasContent } from '../features/dashboard/UsageInsights';
-import { HomePulse } from '../features/dashboard/HomePulse';
 import { ModelUsageBars } from '../features/dashboard/ModelUsageBars';
 import { ExpensiveSessions } from '../features/dashboard/ExpensiveSessions';
 import { topSessionsView, useTopUsageSessions } from './browse/use-top-usage-sessions';
@@ -72,7 +70,7 @@ export function HomeLayout(): ReactElement {
   const sumPeriodLabel = isAll ? tx('ui:home-period.all') : periodLabel;
 
   // 세션 목록 시드 — 비싼 세션 제목·시작하기 판정·지금 볼 것 다시 읽기 신호가 쓴다(목록은 세션 화면에서 그린다).
-  const { sessionsLoading, sessionsFresh } = useSessionsSeed(activeRange, 'home');
+  const { sessionsLoading } = useSessionsSeed(activeRange, 'home');
   // 라이브 재조회 신호 — 피드 맨 앞 행 id. feed 스토어는 마운트 시 빈 배열이라 첫 SSE 요청부터 작동. 홈은 늘 모든 프로젝트(K2).
   const feedHeadId = feed.length > 0 ? String((feed[0] as { id?: unknown }).id ?? feed.length) : '';
   // 홈 '자세히'(5.0.0 홈 v4 H-5) — 요청(최근 30분)·토큰(오늘)·토큰 많이 쓴 요청은 2차 자리 아래로 접는다.
@@ -90,15 +88,11 @@ export function HomeLayout(): ReactElement {
 
   // 시작하기(F07) — 서버가 받은 기록이 전혀 없을 때만 홈 대신 3단계. 상태는 진입·포커스 때만 다시 읽고(주기는 상단 줄 몫),
   //   첫 기록 도착은 SSE 로 세션·요청이 들어오는 순간 안다(liveCount). 보이다 사라지면 띠 '첫 기록이 들어왔습니다' 한 번.
-  const { data: statusData } = useStatus({ intervalMs: 0 });
+  const { data: statusData, loading: statusPending } = useStatus({ intervalMs: 0 });
   const liveCount = sessions.length + feed.length;
   const setup = gettingStartedView(statusData, liveCount, tx);
   const showSetup = setup.show;
   const firstRecord = useFirstRecordNotice(showSetup);
-  // 지금 볼 것 다시 읽기 신호 — 세션이 새로 열리거나 닫히면(SSE) 바로 활동 중을 다시 센다(F4).
-  //   목록은 기간을 따르고 「지금 볼 것」은 따르지 않는다 — 첫 시드나 다른 기간의 목록이 와서 수가 달라진 것은 세지 않는다.
-  const openSessions = sessions.reduce((n, s) => n + ((s as { ended_at?: number | null }).ended_at == null ? 1 : 0), 0);
-  const pulseKey = String(useChangeCount(rangeKey(activeRange), sessionsFresh ? `${sessions.length}:${openSessions}` : undefined));
 
   // 세션 열기 — store 를 바꾸면 BrowseRouteSync 가 /sessions/:id 로 옮긴다(세션 화면이 상세를 그린다).
   const openSession = useCallback(
@@ -147,7 +141,7 @@ export function HomeLayout(): ReactElement {
   return (
     <main className={showSetup ? 'right-panel right-panel--setup' : 'right-panel'} data-testid="home-main" tabIndex={-1}>
       {/* 화면 머리 — 「홈」·지금 날짜와 시각·기간 단추(B3·H12). 시작하기 상태에서도 화면 이름은 「홈」. */}
-      <HomeHeading late={late} />
+      <HomeHeading late={late} limits={statusData ? findStatusItem(statusData, 'limits') ?? undefined : undefined} limitsPending={statusPending} />
       {showSetup ? <GettingStarted view={setup} onGo={(path) => navigate(path)} /> : null}
       {firstRecord.visible && !showSetup ? <FirstRecordNotice onClose={firstRecord.dismiss} /> : null}
       {/* 홈 1차 자리(5.0.0 홈 v4 D1·H-1) — 사용량 카드(평소 대비·14일 막대)와 지금 볼 것(활동 중·막힌 곳·손볼 문서).
@@ -169,7 +163,6 @@ export function HomeLayout(): ReactElement {
               <p className="usage-empty-text">{tx('ui:empty-state.no-records')}</p>
             </section>
           )}
-          <HomePulse onOpenSession={openSession} refreshKey={pulseKey} />
         </section>
       )}
       {/* 2차 자리 — 기간 단추를 따르는 카드(B1). 모델별 사용량이 예전 「자세히」 모델 도넛을 대신한다(K4). */}
