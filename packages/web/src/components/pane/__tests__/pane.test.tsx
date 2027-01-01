@@ -151,6 +151,21 @@ describe('틀', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['BUTTON', 'SUMMARY'])('옆 메뉴처럼 목록 밖의 %s 을 누른 뒤라도 ↓ 로 줄을 고르면 Enter 는 으뜸 단추다', (tag) => {
+    const run = vi.fn();
+    show({ detail: () => ({ head: 'h', action: { label: '읽기', run } }) });
+    const outside = document.body.appendChild(document.createElement(tag));
+    outside.tabIndex = 0;
+    outside.focus();
+    press('Enter', {}, document.activeElement!);
+    expect(run).not.toHaveBeenCalled();
+    press('ArrowDown', {}, document.activeElement!);
+    expect(document.activeElement === outside).toBe(false);
+    press('Enter', {}, document.activeElement!);
+    expect(run).toHaveBeenCalledTimes(1);
+    outside.remove();
+  });
+
   it('보낼 말의 빈칸이 비어 있으면 그 칸으로 가고, 채우면 그 칸에서 Enter 로 눌린다', () => {
     const run = vi.fn();
     const withBlank = (value: string) => () => ({ head: 'h', middle: <PaneSay text="파일은 " blank={{ value, placeholder: '폴더 이름', onChange: () => {} }} after=" 안에 있어" />, action: { label: '복사', run } });

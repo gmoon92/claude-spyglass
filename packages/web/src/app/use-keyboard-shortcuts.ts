@@ -147,6 +147,8 @@ export function useKeyboardShortcuts({ helpOpen, onToggleHelp, onCloseHelp, feed
         return true;
       }
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && keys.move && (searching || !typing) && !isIn(e.target, 'select')) {
+        // 마우스로 누른 메뉴에 초점이 남아 있으면, 줄을 고른 뒤의 Enter 가 메뉴를 다시 누른다.
+        if (actsOnItsOwn(e.target)) (e.target as HTMLElement).blur();
         keys.move(e.key === 'ArrowDown' ? 1 : -1);
         return true;
       }
