@@ -4,7 +4,7 @@
  * 검증 핵심:
  *  - 이벤트 종류별 카운트(도구 실패·중단·권한 요청/거부·API 실패·압축)와 세션·도구별 분해
  *  - 오류문은 첫 줄 200자만 노출
- *  - 연속 실패(repeated_failures): 같은 도구가 끊김 없이 이어지고 간격이 10분 이내일 때만 묶임
+ *  - 연속 실패(repeated_failures): 같은 도구가 끊김 없이 이어지고 간격이 10분 이내일 때만 묶임. 그 사이에 끝난 성공이 있으면 끊김
  *  - SQL 단계 필터(타입·기간·세션·cwd 접두)와 limit 상한(CwdChanged 같은 잡음에 밀리지 않음)
  */
 
@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
 import { createEvent, type ClaudeEvent } from '../queries/event';
+import { createRequest } from '../queries/request/write';
 import {
   getFrictionSummary,
   summarizeFriction,
@@ -202,5 +203,73 @@ describe('getFrictionSummary — DB 조회', () => {
     expect(r.repeated_failures).toEqual([]);
     expect(r.scanned_events).toBe(0);
     expect(r.truncated).toBe(false);
+  });
+});
+
+describe('getFrictionSummary — 실패 사이에 끝난 성공', () => {
+  /** 끝난 호출. 저장되는 시각은 시작이라 끝은 걸린 시간을 더한 때다. */
+  const call = (session: string, startedAt: number, tool: string, extra: Partial<Parameters<typeof createRequest>[1]> = {}) =>
+    createRequest(db, {
+      id: `pre-${++seq}`, session_id: session, timestamp: startedAt, type: 'tool_call', tool_name: tool,
+      tool_use_id: `tu-${seq}`, event_type: 'tool', duration_ms: 10, ...extra,
+    });
+  const streaks = () => getFrictionSummary(db, {}).repeated_failures.map((r) => [r.streak, r.first_at, r.last_at]);
+  const byAgent = (agent: string, e: ClaudeEvent): ClaudeEvent => ({ ...e, agent_id: agent });
+
+  it('같은 도구가 사이에 성공하면 연속이 아니다', () => {
+    insert(fail('a', 1000, 'Bash'), fail('a', 2000, 'Bash'), fail('a', 3000, 'Bash'));
+    call('a', 2500, 'Bash');
+    expect(streaks()).toEqual([]);
+  });
+
+  it('성공 뒤에 다시 이어진 실패는 그때부터 센다', () => {
+    insert(...[1000, 2000, 3000, 4000, 5000].map((t) => fail('a', t, 'Bash')));
+    call('a', 2500, 'Bash');
+    expect(streaks()).toEqual([[3, 3000, 5000]]);
+  });
+
+  it('다른 도구나 다른 세션의 성공, 아직 끝나지 않은 호출은 끊지 않는다', () => {
+    insert(fail('a', 1000, 'Bash'), fail('a', 2000, 'Bash'), fail('a', 3000, 'Bash'));
+    call('a', 1500, 'Read');
+    call('b', 1500, 'Bash');
+    call('a', 1500, 'Bash', { event_type: 'pre_tool', duration_ms: 0 });
+    expect(streaks()).toEqual([[3, 1000, 3000]]);
+  });
+
+  it('오래 걸린 성공은 시작이 아니라 끝난 때로 본다', () => {
+    insert(fail('a', 1000, 'Bash'), fail('a', 2000, 'Bash'), fail('a', 3000, 'Bash'));
+    call('a', 1500, 'Bash', { duration_ms: 60_000 }); // 사이에 시작해 마지막 실패 뒤에 끝남
+    expect(streaks()).toEqual([[3, 1000, 3000]]);
+    call('a', 100, 'Bash', { duration_ms: 2400 }); // 첫 실패 전에 시작해 사이에 끝남
+    expect(streaks()).toEqual([]);
+  });
+
+  it('나란히 부른 호출은 끝난 차례로 본다', () => {
+    insert(fail('a', 1000, 'Bash'), fail('a', 1100, 'Bash'), fail('a', 1200, 'Bash'));
+    call('a', 990, 'Bash', { duration_ms: 500 }); // 함께 시작했지만 셋이 모두 실패한 뒤에 끝남
+    expect(streaks()).toEqual([[3, 1000, 1200]]);
+  });
+
+  it('시작 기록을 놓친 호출은 저장된 시각이 이미 끝이다', () => {
+    insert(fail('a', 1000, 'Bash'), fail('a', 2000, 'Bash'), fail('a', 3000, 'Bash'));
+    call('a', 2500, 'Bash', { id: 'tool-1', duration_ms: 60_000 });
+    expect(streaks()).toEqual([]);
+  });
+
+  it('에이전트마다 따로 센다 — 남의 성공은 끊지 않고 남의 실패는 잇지 않는다', () => {
+    insert(
+      fail('a', 1000, 'Bash'), fail('a', 2000, 'Bash'), fail('a', 3000, 'Bash'),
+      byAgent('w1', fail('a', 1500, 'Read')), byAgent('w1', fail('a', 2500, 'Read')), byAgent('w2', fail('a', 2600, 'Read')),
+    );
+    call('a', 2200, 'Bash', { agent_id: 'w1' });
+    call('a', 2300, 'Bash', { id: 'sub-1', source: 'subagent-transcript', duration_ms: 0 }); // 누구인지 남지 않는 하위 에이전트 기록
+    expect(streaks()).toEqual([[3, 1000, 3000]]);
+  });
+
+  it('끊긴 묶음의 까닭은 남은 실패에서만 고른다', () => {
+    const glob = { error: 'Exit code 1\n(eval):1: no matches found: *.x' };
+    insert(fail('a', 1000, 'Bash', glob), fail('a', 2000, 'Bash', glob), ...[3000, 4000, 5000].map((t) => fail('a', t, 'Bash')));
+    call('a', 2500, 'Bash');
+    expect(getFrictionSummary(db, { causes: true }).repeated_failures).toMatchObject([{ streak: 3, cause: null }]);
   });
 });

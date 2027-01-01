@@ -3,7 +3,7 @@
  *
  * 책임:
  *  - claude_events 의 마찰성 이벤트를 세션·기간·cwd 로 거른 뒤 세션별·도구별로 센다.
- *  - 새 테이블 없이 기존 claude_events 만 읽는다(읽기 전용 집계).
+ *  - 새 테이블 없이 기존 claude_events 를 읽는다(읽기 전용 집계). 연속 실패 후보가 있을 때만 그 구간의 requests 를 더 읽는다.
  *
  * 외부 노출: getFrictionSummary(DB 조회 + 집계), summarizeFriction(이미 읽은 이벤트의 순수 집계),
  *   locateRepeatTurns(연속 실패 묶음에 턴 번호·세션 별칭을 붙임 — 도구 탭 '막힌 곳', 5.1 C8)
@@ -14,15 +14,19 @@
  *
  * 한계:
  *  - 사용자 중단은 requests.tool_interrupted 가 비어 있어, PostToolUseFailure payload 의 is_interrupt 로 센다.
- *  - 성공한 도구 호출은 claude_events 에 없다. 그래서 "연속 실패"(repeated_failures)는 같은 세션의
- *    실패 이벤트 열에서 같은 도구가 끊김 없이 이어진 것을 뜻하고, 사이에 낀 성공 호출은 알 수 없다.
+ *  - "연속 실패"(repeated_failures)는 한 에이전트의 같은 도구 실패가 이어지고 그 사이에 끝난 성공이 없는 것이다. 성공한 호출은
+ *    claude_events 에 없어 requests 에서 찾는다(실패한 호출은 pre_tool 로 남아 섞이지 않는다). 성공의 끝은 시작 + 걸린 시간이라
+ *    허락을 기다린 시간만큼 이르게 볼 수 있다.
+ *  - 하위 에이전트는 부모와 세션이 같지만 따로 센다. 나란히 도는 다른 에이전트의 성공이 막힌 에이전트를 가리고,
+ *    서로 다른 에이전트의 실패가 한 묶음으로 이어지기 때문이다.
  *  - 오류문(last_error)에는 경로·토큰이 섞일 수 있어 첫 줄 앞부분만 돌려준다.
  */
 
 import type { Database } from 'bun:sqlite';
+import type { Request } from '../schema';
 import { getEventsByTypesInRange, type ClaudeEvent } from './event';
 import { repeatCause, type FrictionRepeatCause } from './friction-cause';
-import { ACTIVE_REQUEST_FILTER_SQL } from './request/read';
+import { ACTIVE_REQUEST_FILTER_SQL, loadArchivedRequestRows } from './request/read';
 
 /** 마찰로 세는 event_type. 이 목록이 집계 대상의 SSoT. */
 export const FRICTION_EVENT_TYPES = [
@@ -37,6 +41,8 @@ export const FRICTION_EVENT_TYPES = [
 export const FRICTION_ERROR_MAX_CHARS = 200;
 /** 같은 도구 실패가 이 간격 이내로 이어지면 한 묶음(연속)으로 본다. */
 export const REPEAT_GAP_MS = 10 * 60 * 1000;
+/** 첫 실패보다 이만큼 먼저 시작한 성공까지 찾는다. 더 오래 걸린 호출은 천에 하나도 안 되는데, 늘리면 그만큼 행을 더 읽는다. */
+const SUCCESS_LOOKBACK_MS = 10 * 60 * 1000;
 /** 읽을 이벤트 수 상한 기본/최대. */
 export const FRICTION_DEFAULT_LIMIT = 5000;
 export const FRICTION_MAX_LIMIT = 20000;
@@ -137,14 +143,40 @@ function clipError(error: unknown): string | null {
   return firstLine.length > FRICTION_ERROR_MAX_CHARS ? firstLine.slice(0, FRICTION_ERROR_MAX_CHARS) : firstLine;
 }
 
+/** 이어진 실패 후보 — 이 구간에서 끝난 성공을 찾는다. */
+interface FailureSpan {
+  session_id: string;
+  agent_id: string | null;
+  tool_name: string;
+  first_at: number;
+  last_at: number;
+}
+
+interface Failure {
+  tool: string;
+  at: number;
+  error: string;
+}
+
+/** 두 실패 사이에 끝난 성공이 있는 자리마다 나눈다. */
+function splitAtSuccess(run: Failure[], successEnds: number[]): Failure[][] {
+  const out: Failure[][] = [[run[0]]];
+  for (let i = 1; i < run.length; i++) {
+    if (successEnds.some((end) => end > run[i - 1].at && end < run[i].at)) out.push([]);
+    out[out.length - 1].push(run[i]);
+  }
+  return out;
+}
+
 /**
  * 이미 읽은 이벤트를 집계한다(순수 함수 — DB 접근 없음).
  *
  * @param events 순서 무관. 내부에서 시간 오름차순으로 정렬한다.
+ * @param opts.successEndsIn 그 구간에서 끝난 성공의 시각들. 주지 않으면 성공이 없었던 것으로 본다.
  */
 export function summarizeFriction(
   events: ClaudeEvent[],
-  opts: { repeatMin?: number; causes?: boolean } = {},
+  opts: { repeatMin?: number; causes?: boolean; successEndsIn?: (span: FailureSpan) => number[] } = {},
 ): Omit<FrictionSummary, 'scanned_events' | 'truncated'> {
   const repeatMin = Math.max(2, opts.repeatMin ?? 3);
   const sorted = events.slice().sort((a, b) => a.timestamp - b.timestamp);
@@ -152,8 +184,8 @@ export function summarizeFriction(
   const totals = emptyCounts();
   const sessions = new Map<string, FrictionSessionRow>();
   const tools = new Map<string, FrictionToolRow>();
-  // 세션별 실패 이벤트 열 — 연속 실패 계산용.
-  const failureSeq = new Map<string, Array<{ tool: string; at: number; error: string }>>();
+  // 세션·에이전트별 실패 이벤트 열 — 연속 실패 계산용.
+  const failureSeq = new Map<string, { session_id: string; agent_id: string | null; seq: Failure[] }>();
 
   for (const e of sorted) {
     let s = sessions.get(e.session_id);
@@ -178,9 +210,11 @@ export function summarizeFriction(
         t.last_at = e.timestamp;
         t.last_error = clipError(p.error) ?? t.last_error;
 
-        const seq = failureSeq.get(e.session_id) ?? [];
-        seq.push({ tool, at: e.timestamp, error: opts.causes && typeof p.error === 'string' ? p.error : '' });
-        failureSeq.set(e.session_id, seq);
+        const agentId = e.agent_id ?? null;
+        const key = `${e.session_id}|${agentId ?? ''}`;
+        let actor = failureSeq.get(key);
+        if (!actor) { actor = { session_id: e.session_id, agent_id: agentId, seq: [] }; failureSeq.set(key, actor); }
+        actor.seq.push({ tool, at: e.timestamp, error: opts.causes && typeof p.error === 'string' ? p.error : '' });
         break;
       }
       case 'PermissionRequest': totals.permission_requests++; s.permission_requests++; break;
@@ -192,21 +226,26 @@ export function summarizeFriction(
   }
 
   const repeated: FrictionRepeatRow[] = [];
-  for (const [sessionId, seq] of failureSeq) {
+  for (const { session_id, agent_id, seq } of failureSeq.values()) {
     let runStart = 0;
     for (let i = 1; i <= seq.length; i++) {
       const prev = seq[i - 1];
       const cur = seq[i];
       const continues = cur !== undefined && cur.tool === prev.tool && cur.at - prev.at <= REPEAT_GAP_MS;
       if (continues) continue;
-      const len = i - runStart;
-      if (len >= repeatMin) {
+      const candidate = seq.slice(runStart, i);
+      runStart = i;
+      if (candidate.length < repeatMin) continue;
+      const successEnds = opts.successEndsIn?.({
+        session_id, agent_id, tool_name: prev.tool, first_at: candidate[0].at, last_at: prev.at,
+      }) ?? [];
+      for (const run of splitAtSuccess(candidate, successEnds)) {
+        if (run.length < repeatMin) continue;
         repeated.push({
-          session_id: sessionId, tool_name: prev.tool, streak: len, first_at: seq[runStart].at, last_at: prev.at,
-          ...(opts.causes ? { cause: repeatCause(seq.slice(runStart, i).map((x) => x.error)) } : {}),
+          session_id, tool_name: prev.tool, streak: run.length, first_at: run[0].at, last_at: run[run.length - 1].at,
+          ...(opts.causes ? { cause: repeatCause(run.map((x) => x.error)) } : {}),
         });
       }
-      runStart = i;
     }
   }
 
@@ -227,6 +266,24 @@ function friction(s: FrictionCounts): number {
   return s.tool_failures + s.permission_requests + s.permission_denied + s.stop_failures;
 }
 
+/** 구간 안에서 끝난 성공의 시각들. */
+function successEndsIn(db: Database, span: FailureSpan): number[] {
+  const fromTs = span.first_at - SUCCESS_LOOKBACK_MS;
+  type Call = Pick<Request, 'id' | 'timestamp' | 'duration_ms'>;
+  // 하위 에이전트 기록에서 옮긴 행(subagent-transcript)은 어느 에이전트인지 남지 않아 부모의 성공으로 잘못 센다.
+  const hot = db.query<Call, [string, number, number, string, string | null]>(
+    `SELECT id, timestamp, duration_ms FROM requests
+      WHERE session_id = ? AND type = 'tool_call' AND timestamp >= ? AND timestamp < ?
+        AND tool_name = ? AND agent_id IS ?
+        AND (event_type IS NULL OR event_type = 'tool') AND source IS NOT 'subagent-transcript'`,
+  ).all(span.session_id, fromTs, span.last_at, span.tool_name, span.agent_id);
+  const archived = loadArchivedRequestRows(db, { fromTs, toTs: span.last_at, sessionId: span.session_id }).filter((r) =>
+    r.type === 'tool_call' && r.tool_name === span.tool_name && (r.agent_id ?? null) === span.agent_id
+    && (r.event_type == null || r.event_type === 'tool') && r.source !== 'subagent-transcript');
+  // 저장된 시각은 시작이다. 시작 훅을 놓쳐 끝날 때 만든 행(tool-)만 끝이다.
+  return [...hot, ...archived].map((r) => (r.id.startsWith('tool-') ? r.timestamp : r.timestamp + (r.duration_ms ?? 0)));
+}
+
 /**
  * 기간·세션·cwd 로 거른 마찰 이벤트를 읽어 집계한다.
  *
@@ -243,7 +300,7 @@ export function getFrictionSummary(db: Database, f: FrictionFilter): FrictionSum
     limit,
   });
   return {
-    ...summarizeFriction(events, { repeatMin: f.repeatMin, causes: f.causes }),
+    ...summarizeFriction(events, { repeatMin: f.repeatMin, causes: f.causes, successEndsIn: (span) => successEndsIn(db, span) }),
     scanned_events: events.length,
     truncated: events.length >= limit,
   };

@@ -67,6 +67,15 @@ describe('같은 도구 연속 실패', () => {
     expect(listAlerts(db)).toMatchObject([{ kind: 'failures', tool: 'Bash', streak: 4, count: 1, session: { id: 's1', project_name: 'demo-app' } }]);
   });
 
+  test('사이에 같은 도구가 성공했으면 네 번 실패해도 알리지 않는다', () => {
+    session('s1');
+    fail('s1', 4);
+    db.query("INSERT INTO requests (id, session_id, timestamp, type, tool_name, event_type, duration_ms) VALUES ('pre-ok', 's1', ?, 'tool_call', 'Bash', 'tool', 100)")
+      .run(NOW - MIN - 1500);
+    check();
+    expect(kinds()).toEqual([]);
+  });
+
   test('워커와 끝난 세션, 10분 넘게 지난 실패는 뺀다. 사용자가 보는 메인은 알린다', () => {
     session('hub-worker', { hub_role: 'worker', orca_terminal: 'term_1' });
     session('orca-only', { orca_terminal: 'term_2' });
