@@ -240,6 +240,7 @@ describe('metricsRouter — 데이터 반영', () => {
     // total=3 → alpha 66.7, beta 33.3 (round(x*1000)/10)
     expect(byModel.alpha.percentage).toBe(66.7);
     expect(byModel.beta.percentage).toBe(33.3);
+    expect([byModel.alpha.weight, byModel.beta.weight]).toEqual([200, 50]);
   });
 
   it('model-usage: project 파라미터로 프로젝트별 스코프', async () => {

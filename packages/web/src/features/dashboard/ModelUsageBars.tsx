@@ -2,7 +2,8 @@
  * features/dashboard/ModelUsageBars.tsx — 홈 「모델별 사용량」: 모델마다 이름 칩 · 얇은 막대 · % (5.2 4b-1, 컨펌 K4·기획 H10)
  *
  * 책임:
- *  - 예전 「자세히」 의 모델 도넛을 대신한다. 비율은 기간 안 토큰 합 기준(요청 수가 아니라 쓴 양), 큰 순.
+ *  - 예전 「자세히」 의 모델 도넛을 대신한다. 비율은 기간 안 사용량(서버가 준 weight) 기준, 큰 순.
+ *    토큰 합은 캐시 읽기가 대부분이라 컨텍스트를 오래 쥔 모델이 커 보인다.
  *  - Claude 계열(haiku·sonnet·opus·fable·mythos)은 제 색, 그 밖(외부·모르는 모델)은 회색(시안 modelBars — 「Claude 계열 색 + 그 밖은 회색」).
  *    모델 이름은 칩(ModelChip)이 그대로 보인다 — '모델 불명' 으로 뭉개지 않는다(원장 모델 표시).
  *  - 목록 칸은 다섯 줄 높이로 고정한다 — 기간마다 모델 수가 달라도 카드가 늘거나 줄지 않는다. 더 많으면 칸 안에서 굴린다.
@@ -25,25 +26,26 @@ const CLAUDE_FAMILIES = new Set(['haiku', 'sonnet', 'opus', 'fable', 'mythos']);
 
 export interface ModelShare {
   model: string;
-  /** 기간 안 토큰 합 대비 %(소수 한 자리). */
+  /** 기간 안 사용량 합 대비 %(소수 한 자리). */
   pct: number;
   /** 막대 색 — Claude 계열 이름 또는 'other'. */
   tone: string;
 }
 
-/** /api/metrics/model-usage 행 → 토큰 큰 순 비율. 모양이 틀리거나 합이 0 이면 빈 배열. */
+/** /api/metrics/model-usage 행 → 사용량 큰 순 비율. 옛 서버는 weight 를 주지 않아 토큰 합으로 센다. 모양이 틀리거나 합이 0 이면 빈 배열. */
 export function modelShares(rows: unknown): ModelShare[] {
   if (!Array.isArray(rows)) return [];
   const list = rows
-    .map((r) => (r && typeof r === 'object' ? (r as { model?: unknown; total_tokens?: unknown }) : {}))
-    .filter((r): r is { model: string; total_tokens: number } => typeof r.model === 'string' && typeof r.total_tokens === 'number' && r.total_tokens > 0);
-  const total = list.reduce((s, r) => s + r.total_tokens, 0);
+    .map((r) => (r && typeof r === 'object' ? (r as { model?: unknown; total_tokens?: unknown; weight?: unknown }) : {}))
+    .map((r) => ({ model: r.model, used: r.weight ?? r.total_tokens }))
+    .filter((r): r is { model: string; used: number } => typeof r.model === 'string' && typeof r.used === 'number' && r.used > 0);
+  const total = list.reduce((s, r) => s + r.used, 0);
   if (total <= 0) return [];
   return [...list]
-    .sort((a, b) => b.total_tokens - a.total_tokens)
+    .sort((a, b) => b.used - a.used)
     .map((r) => {
       const cls = modelClassOf(r.model);
-      return { model: r.model, pct: Math.round((r.total_tokens / total) * 1000) / 10, tone: CLAUDE_FAMILIES.has(cls) ? cls : 'other' };
+      return { model: r.model, pct: Math.round((r.used / total) * 1000) / 10, tone: CLAUDE_FAMILIES.has(cls) ? cls : 'other' };
     });
 }
 

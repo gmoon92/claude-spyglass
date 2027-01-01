@@ -3,7 +3,7 @@
  *
  * 단정:
  *  - 홈에는 도넛(#typeChart)·요청 타임라인(#timelineChart) 캔버스가 없다.
- *  - 「모델별 사용량」 카드가 모델마다 한 줄(이름 칩·막대·%)을 토큰이 큰 순으로 보인다. 비율은 기간 안 토큰 합 기준.
+ *  - 「모델별 사용량」 카드가 모델마다 한 줄(이름 칩·막대·%)을 사용량이 큰 순으로 보인다. 비율은 기간 안 사용량 합 기준(옛 서버라 사용량이 없으면 토큰 합).
  *  - Claude 계열(haiku·sonnet·opus·fable·mythos)은 제 색, 그 밖(외부·모르는 모델)은 회색. 모델 이름은 뭉개지 않는다.
  *  - 카드 머리에 기간 표시(기간 단추를 따른다 — B1). 기록이 없으면 '기록 없음' 한 줄.
  */
@@ -25,8 +25,15 @@ const MODELS = [
   { model: 'claude-fable-5-2', request_count: 5, total_tokens: 100 },
 ];
 
-describe('modelShares — 토큰 기준 비율, 큰 순', () => {
-  it('토큰 합으로 나눈 %(소수 한 자리), 큰 순, Claude 계열만 제 색 분류', () => {
+describe('modelShares — 사용량 기준 비율, 큰 순', () => {
+  it('사용량(weight)으로 나누고 줄 세운다 — 캐시 읽기만 많은 모델이 앞서지 않는다', () => {
+    const rows = modelShares([
+      { model: 'claude-sonnet-5-5', total_tokens: 900, weight: 25 },
+      { model: 'claude-opus-5-5', total_tokens: 100, weight: 75 },
+    ]);
+    expect(rows.map((r) => [r.model, r.pct])).toEqual([['claude-opus-5-5', 75], ['claude-sonnet-5-5', 25]]);
+  });
+  it('옛 서버라 사용량이 없으면 토큰 합으로 나눈 %(소수 한 자리), 큰 순, Claude 계열만 제 색 분류', () => {
     const rows = modelShares(MODELS);
     expect(rows.map((r) => [r.model, r.pct, r.tone])).toEqual([
       ['claude-opus-5-5', 60, 'opus'],
@@ -35,8 +42,9 @@ describe('modelShares — 토큰 기준 비율, 큰 순', () => {
       ['claude-fable-5-2', 10, 'fable'],
     ]);
   });
-  it('토큰이 0 이거나 모양이 틀리면 빈 배열', () => {
+  it('쓴 양이 0 이거나 모양이 틀리면 빈 배열', () => {
     expect(modelShares([{ model: 'x', total_tokens: 0 }])).toEqual([]);
+    expect(modelShares([{ model: 'x', total_tokens: 0, weight: 0 }])).toEqual([]);
     expect(modelShares(null)).toEqual([]);
   });
 });

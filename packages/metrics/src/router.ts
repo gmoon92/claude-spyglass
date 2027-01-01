@@ -83,6 +83,7 @@ export async function metricsRouter(req: Request, db: Database): Promise<Respons
       request_count: r.request_count,
       total_tokens: r.total_tokens,
       avg_tokens: Math.round(r.avg_tokens),
+      weight: r.weight,
       percentage: total > 0 ? Math.round((r.request_count / total) * 1000) / 10 : 0,
     }));
     return jsonResponse({ success: true, data, meta }, cors);

@@ -40,6 +40,7 @@ export function getModelUsageStats(
     request_count: m.requests,
     total_tokens: m.tokens_total,
     avg_tokens: m.requests > 0 ? m.tokens_total / m.requests : 0,
+    weight: m.weight,
   }));
 }
 

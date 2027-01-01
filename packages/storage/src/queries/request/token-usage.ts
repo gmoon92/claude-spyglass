@@ -128,6 +128,8 @@ export interface TokenUsageByModelRow {
   cache_read_tokens: number;
   /** 입력 + 출력 + 캐시 쓰기 + 캐시 읽기. */
   tokens_total: number;
+  /** 사용량(usageWeight, 소수 첫째 자리). */
+  weight: number;
 }
 
 /**
@@ -142,7 +144,7 @@ export function getTokenUsageByModel(
     if (!c.model || /^<.*>$/.test(c.model)) continue;
     let m = byModel.get(c.model);
     if (!m) {
-      m = { model: c.model, requests: 0, tokens_input: 0, tokens_output: 0, cache_creation_tokens: 0, cache_read_tokens: 0, tokens_total: 0 };
+      m = { model: c.model, requests: 0, tokens_input: 0, tokens_output: 0, cache_creation_tokens: 0, cache_read_tokens: 0, tokens_total: 0, weight: 0 };
       byModel.set(c.model, m);
     }
     m.requests += c.calls;
@@ -151,6 +153,10 @@ export function getTokenUsageByModel(
     m.cache_creation_tokens += c.cacheCreation;
     m.cache_read_tokens += c.cacheRead;
     m.tokens_total += callTotal(c);
+  }
+  for (const m of byModel.values()) {
+    const weight = usageWeight({ input: m.tokens_input, output: m.tokens_output, cacheCreation: m.cache_creation_tokens, cacheRead: m.cache_read_tokens });
+    m.weight = Math.round(weight * 10) / 10;
   }
   return [...byModel.values()].filter((m) => m.requests > 0).sort((a, b) => b.requests - a.requests || b.tokens_total - a.tokens_total);
 }

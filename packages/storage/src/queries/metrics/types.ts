@@ -9,6 +9,8 @@ export interface ModelUsageRow {
   request_count: number;
   total_tokens: number;
   avg_tokens: number;
+  /** 사용량(storage domain/usage-weight). 모델끼리 견줄 때 쓴다. */
+  weight: number;
 }
 
 export interface ModelCacheMatrixRow {

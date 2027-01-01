@@ -80,10 +80,10 @@ describe('모델 도넛·모델별 캐시 표는 API 호출을 센다', () => {
       tokens_input: 999, tokens_total: 999 });
   }
 
-  test('도넛: 호출 수·4종 합, prompt 행은 세지 않는다', () => {
+  test('도넛: 호출 수·4종 합·사용량, prompt 행은 세지 않는다', () => {
     seedCalls();
     const rows = getModelUsageStats(db, T0 - 1000, T0 + 1000);
-    expect(rows).toEqual([{ model: 'alpha', request_count: 2, total_tokens: 2150, avg_tokens: 1075 }]);
+    expect(rows).toEqual([{ model: 'alpha', request_count: 2, total_tokens: 2150, avg_tokens: 1075, weight: 415 }]);
   });
 
   test('도넛: 프로젝트 범위', () => {
