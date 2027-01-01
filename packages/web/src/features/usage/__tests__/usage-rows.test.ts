@@ -65,7 +65,7 @@ describe('가장 비싼 부탁', () => {
   });
   it('워커의 부탁이면 글 상자가 없다', () => {
     const d = one('top', { asks: [ask({ worker: true, name: null, ask: null })] });
-    expect([d.why, d.say]).toEqual(['워커가 한 일', undefined]);
+    expect([d.why, d.say]).toEqual(['하위 작업', undefined]);
   });
 });
 
