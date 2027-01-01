@@ -17,6 +17,8 @@
  *  - "연속 실패"(repeated_failures)는 한 에이전트의 같은 도구 실패가 이어지고 그 사이에 끝난 성공이 없는 것이다. 성공한 호출은
  *    claude_events 에 없어 requests 에서 찾는다(실패한 호출은 pre_tool 로 남아 섞이지 않는다). 성공의 끝은 시작 + 걸린 시간이라
  *    허락을 기다린 시간만큼 이르게 볼 수 있다.
+ *  - 묶음의 실패가 모두 출력 없는 「Exit code 1」뿐이면 막힌 것으로 보지 않는다 — grep 처럼 찾은 것이 없다는 뜻인 때가 많다.
+ *    아무 말 없이 실패하는 명령을 되풀이한 것도 함께 빠진다. 실패 수에는 그대로 센다.
  *  - 하위 에이전트는 부모와 세션이 같지만 따로 센다. 나란히 도는 다른 에이전트의 성공이 막힌 에이전트를 가리고,
  *    서로 다른 에이전트의 실패가 한 묶음으로 이어지기 때문이다.
  *  - 오류문(last_error)에는 경로·토큰이 섞일 수 있어 첫 줄 앞부분만 돌려준다.
@@ -158,6 +160,8 @@ interface FailureSpan {
 interface Failure {
   tool: string;
   at: number;
+  /** 출력 없이 「Exit code 1」 뿐 */
+  silent: boolean;
   error: string;
   description?: string;
 }
@@ -220,7 +224,7 @@ export function summarizeFriction(
         if (!actor) { actor = { session_id: e.session_id, agent_id: agentId, seq: [] }; failureSeq.set(key, actor); }
         const description = opts.causes ? p.tool_input?.description : undefined;
         actor.seq.push({
-          tool, at: e.timestamp, error: opts.causes && typeof p.error === 'string' ? p.error : '',
+          tool, at: e.timestamp, silent: typeof p.error === 'string' && p.error.trim() === 'Exit code 1', error: opts.causes && typeof p.error === 'string' ? p.error : '',
           ...(typeof description === 'string' ? { description } : {}),
         });
         break;
@@ -248,7 +252,7 @@ export function summarizeFriction(
         session_id, agent_id, tool_name: prev.tool, first_at: candidate[0].at, last_at: prev.at,
       }) ?? [];
       for (const run of splitAtSuccess(candidate, successEnds)) {
-        if (run.length < repeatMin) continue;
+        if (run.length < repeatMin || run.every((x) => x.silent)) continue;
         const cause = opts.causes ? repeatCause(run.map((x) => x.error)) : null;
         repeated.push({
           session_id, tool_name: prev.tool, streak: run.length, first_at: run[0].at, last_at: run[run.length - 1].at,

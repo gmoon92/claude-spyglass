@@ -70,7 +70,7 @@ describe('events 조회 병합 — 이주 전/후 동일', () => {
     for (const i of [1, 2, 3]) {
       createEvent(db, {
         event_id: `f${i}`, event_type: 'PostToolUseFailure', session_id: 's1', timestamp: DAY * 10 + i * 1000,
-        payload: JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1' }),
+        payload: JSON.stringify({ tool_name: 'Bash', error: 'Exit code 1\nerror: bad' }),
       });
     }
     const streaks = () => getFrictionSummary(db, {}).repeated_failures.map((r) => r.streak);

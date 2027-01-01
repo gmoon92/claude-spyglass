@@ -39,7 +39,7 @@ function fail(sessionId: string, times: number, lastAt = NOW - MIN, tool = 'Bash
   for (let i = times - 1; i >= 0; i--) {
     createEvent(db, {
       event_id: `e${++seq}`, event_type: 'PostToolUseFailure', session_id: sessionId, timestamp: lastAt - i * 1000,
-      payload: JSON.stringify({ tool_name: tool, error: 'Exit code 1' }),
+      payload: JSON.stringify({ tool_name: tool, error: 'Exit code 1\nerror: bad' }),
     });
   }
 }

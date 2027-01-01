@@ -273,3 +273,20 @@ describe('getFrictionSummary — 실패 사이에 끝난 성공', () => {
     expect(getFrictionSummary(db, { causes: true }).repeated_failures).toMatchObject([{ streak: 3, cause: null }]);
   });
 });
+
+describe('말없이 끝난 명령', () => {
+  const quiet = (at: number, error = 'Exit code 1') => fail('a', at, 'Bash', { error });
+  const runs = (events: ClaudeEvent[]) => summarizeFriction(events).repeated_failures.map((r) => r.streak);
+
+  it('출력 없이 Exit code 1 로만 끝난 묶음은 막힌 것이 아니다 — 실패 수에는 센다', () => {
+    const r = summarizeFriction([quiet(1), quiet(2, 'Exit code 1\n'), quiet(3)]);
+    expect(r.repeated_failures).toEqual([]);
+    expect(r.totals.tool_failures).toBe(3);
+  });
+
+  it('하나라도 글이 있거나 다른 번호면 그대로 둔다', () => {
+    expect(runs([quiet(1), quiet(2, 'Exit code 1\nerror: bad'), quiet(3)])).toEqual([3]);
+    expect(runs([quiet(1), quiet(2, 'Exit code 124'), quiet(3)])).toEqual([3]);
+    expect(runs([1, 2, 3].map((t) => fail('a', t, 'Bash', { error: undefined })))).toEqual([3]);
+  });
+});
