@@ -55,9 +55,9 @@ it('낱말이 없으면 빈 목록, 모르는 인자 값은 400 이다', async (
   for (const bad of ['kind=x', 'scope=mine', 'before=x', 'limit=0']) expect((await call(`?q=a&${bad}`)).status).toBe(400);
 });
 
-it('파일의 내력은 부탁을 한 줄로 다듬어 붙인다. 경로가 없으면 400 이다', async () => {
+it('파일의 내력은 부탁을 한 줄로 다듬고 대화 이름을 붙인다. 경로가 없으면 400 이다', async () => {
   const add = (id: string, p: object): void => {
-    createRequest(db.instance, { id, session_id: 'talk', timestamp: T, type: 'prompt', ...p } as Parameters<typeof createRequest>[1]);
+    createRequest(db.instance, { id, session_id: 'talk', timestamp: T + 1, type: 'prompt', ...p } as Parameters<typeof createRequest>[1]);
   };
   add('ask', { turn_id: 't2', prompt_origin: 'human', preview: '시간 초과를\n  30초로' });
   add('image', { turn_id: 't3', prompt_origin: 'human', preview: '<image>' });
@@ -66,6 +66,6 @@ it('파일의 내력은 부탁을 한 줄로 다듬어 붙인다. 경로가 없�
 
   const get = (query: string): Promise<Response> => apiRouter(new Request(`http://x/api/files/history${query}`), db.instance);
   const { data } = (await (await get(`?path=${encodeURIComponent('/repo/로그인 창.ts')}`)).json()) as { data: FileHistoryResponse };
-  expect(data.rows.map((r) => [r.turnId, r.ask, r.askBy])).toEqual([['t3', null, 'me'], ['t2', '시간 초과를 30초로', 'me']]);
+  expect(data.rows.map((r) => [r.turnId, r.ask, r.askBy, r.name])).toEqual([['t3', null, 'me', '분기 보고서 만들기'], ['t2', '시간 초과를 30초로', 'me', '분기 보고서 만들기']]);
   expect((await get('')).status).toBe(400);
 });

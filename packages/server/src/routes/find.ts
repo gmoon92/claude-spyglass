@@ -38,18 +38,22 @@ export const findRouter: RouteHandler = (_req, db, url, path, method) => {
   if (before !== undefined && !parseBefore(before)) return bad('before must be a ms epoch integer or the next of the previous page');
 
   const found = findTexts(db, { q: param('q') ?? '', kind, all: scope === 'all', before, limit: limit.limit });
-  const names = new Map<string, string | null>();
-  const nameOf = (sessionId: string): string | null => {
-    if (!names.has(sessionId)) names.set(sessionId, firstHumanPrompt(db, sessionId)?.text ?? null);
-    return names.get(sessionId)!;
-  };
-  return jsonResponse({ success: true, data: { ...found, rows: found.rows.map((r) => ({ ...r, name: nameOf(r.sessionId) })) } });
+  return jsonResponse({ success: true, data: { ...found, rows: named(db, found.rows) } });
 };
+
+/** 줄마다 대화 이름을 붙인다. */
+function named<T extends { sessionId: string }>(db: Database, rows: T[]): Array<T & { name: string | null }> {
+  const names = new Map<string, string | null>();
+  return rows.map((r) => {
+    if (!names.has(r.sessionId)) names.set(r.sessionId, firstHumanPrompt(db, r.sessionId)?.text ?? null);
+    return { ...r, name: names.get(r.sessionId)! };
+  });
+}
 
 function fileHistory(db: Database, file: string | null): Response {
   if (!file) return jsonResponse({ success: false, error: 'path is required' }, 400);
   const history = getFileHistory(db, file);
   // 그림만 붙인 부탁처럼 글이 남지 않으면 null 이다. 누가 했는지는 그대로 둔다.
-  const rows = history.rows.map((r) => ({ ...r, ask: r.ask === null ? null : titleText(r.ask) || null }));
+  const rows = named(db, history.rows).map((r) => ({ ...r, ask: r.ask === null ? null : titleText(r.ask) || null }));
   return jsonResponse({ success: true, data: { ...history, rows } });
 }

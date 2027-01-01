@@ -13,10 +13,11 @@ import { foundSpan, localDay, openText } from './find';
 /** 이 안에 다른 대화가 또 고쳤으면 서로 모르고 덮었을 수 있다. */
 const CLASH_MS = 30 * 60_000;
 
+type UnnamedHistory = Omit<FileHistoryResponse, 'rows'> & { rows: Array<Omit<FileEdit, 'name'>> };
 interface Edit { at: number; sessionId: string; turnId: string | null }
 
 /** ask 는 입력의 원문이다. 한 줄로 다듬는 규칙은 서버에 있다. */
-export function getFileHistory(db: Database, path: string): FileHistoryResponse {
+export function getFileHistory(db: Database, path: string): UnnamedHistory {
   const edits = editsOf(db, path.normalize('NFC'));
   const turns = new Map<string, Edit & { edits: number }>();
   for (const e of edits) {
