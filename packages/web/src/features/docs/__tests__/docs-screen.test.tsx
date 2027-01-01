@@ -3,7 +3,7 @@
  *
  * 주소가 여는 줄, 다 읽기 전에 「없음」이라고 하지 않는지, 뺀 부탁이 숨고 되돌아오는지 본다. 값은 모두 지어낸 것이다.
  */
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
@@ -41,7 +41,7 @@ const click = (s: string, text?: string): Promise<void> => act(async () => {
   const all = [...document.querySelectorAll<HTMLElement>(s)];
   (text ? all.find((e) => e.textContent === text) : all[0])!.click();
 });
-function Spy(): null { const l = useLocation(); here = l.pathname; go = useNavigate(); return null; }
+function Spy(): null { const l = useLocation(); here = l.pathname + l.search; go = useNavigate(); return null; }
 const open = async (path: string): Promise<void> => {
   await act(async () => root.render(<MemoryRouter initialEntries={[path]}><Spy /><DocsScreen /></MemoryRouter>));
   await settle();
@@ -106,7 +106,7 @@ it('정말 없으면 없다고, 못 읽었으면 다시 시도하라고 한다',
   await settle();
   expect(names()).toEqual(['Bash']);
   await click('.pane-btn');
-  expect(here).toBe('/usage/requests');
+  expect(here).toBe('/usage/requests?failed=1');
 });
 
 it.each([
@@ -180,4 +180,47 @@ it('고친 결과는 규칙이 있는 문서에만 묻는다', async () => {
   expect(names()).toEqual(['push']);
   expect(head()).toBe('ui:docsView.after.kept.head');
   expect(sent.filter((s) => s.includes('/effect'))).toHaveLength(1);
+});
+
+it('되돌리기를 저장하지 못하면 그렇다고 알리고 다시 숨긴다', async () => {
+  await open('/docs/fix/k1');
+  const all = names();
+  await click('.pane-acts .pane-quiet', 'ui:pane.more');
+  await click('.pane-more .pane-quiet', 'ui:docsView.drop');
+  await settle();
+  const left = names();
+  expect(left).toHaveLength(all.length - 1);
+  answers['/api/now/away'] = () => null;
+  await click('.pane-toast button');
+  await settle();
+  expect(q('.pane-toast')!.textContent).toBe('ui:now.back-failed');
+  expect(names()).toEqual(left);
+});
+
+describe('고친 결과를 못 읽은 문서', () => {
+  const none = { status: 'none', changed_at: null };
+  beforeEach(() => {
+    answers['/api/docs-health?'] = () => ({ ...HEALTH, rules: [...HEALTH.rules, { ...HEALTH.rules[0], doc: 'used', signatures: ['x y'] }] });
+    answers['/api/docs-health/docs/1/effect'] = () => null;
+    answers['/api/docs-health/docs/3/effect'] = () => none;
+  });
+  it('「없음」이라고 하지 않고, 단추를 누르면 다시 읽는다', async () => {
+    await open('/docs/after');
+    expect([names(), head()]).toEqual([['push'], 'ui:docsView.down.head']);
+    answers['/api/docs-health/docs/1/effect'] = () => none;
+    await click('.pane-btn');
+    await settle();
+    expect([names(), head()]).toEqual([[], 'ui:docsView.empty.after']);
+  });
+  it('지난번에 읽은 결과가 있으면 그것을 둔다', async () => {
+    const side = (miss: number): Obj => ({ human_turns: 30, miss });
+    answers['/api/docs-health/docs/1/effect'] = () => ({ status: 'ready', changed_at: NOW - 20 * DAY, window_days: 14, min_turns: 20, before: side(4), after: side(0) });
+    await open('/docs/after');
+    answers['/api/docs-health/docs/1/effect'] = () => null;
+    act(() => root.unmount());
+    root = createRoot(container);
+    await open('/docs/after');
+    expect(sent.filter((s) => s.includes('/docs/1/effect'))).toHaveLength(2);
+    expect(head()).toBe('ui:docsView.after.kept.head');
+  });
 });

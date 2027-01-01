@@ -90,8 +90,9 @@ export function useUsageData(failedOnly: boolean): [data: UsageData, retry: () =
     week: weekUsage,
     blocked: useRead(viewKey('usage-blocked', week.from), loadBlocked, turn),
     limits: useRead(viewKey('usage-limits'), loadLimits, turn),
-    // 실패만 읽는 동안에는 보던 줄을 둔다.
-    calls: failedOnly ? failed ?? calls : calls,
+    // 실패만 읽는 동안에는 보던 줄을 둔다. 오늘 실패가 없으면 빈 목록 대신 모두를 둔다.
+    calls: failedOnly && failed && (failed.failed > 0 || !calls) ? failed : calls,
+    failedUnread: failedOnly && failed === null,
   }, () => { retry(); retryWeek(); }];
 }
 

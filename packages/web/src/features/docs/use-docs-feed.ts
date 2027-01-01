@@ -12,7 +12,7 @@ import { docRowsById, useDocsHealth, type DocsHealthState } from '../../lib/docs
 import { fetchDocEffect, fetchDocProjects, useOldDocName, type DocEffect, type ProjectCompareRow } from '../../lib/docs-health-cases-api';
 import { noteAnswer, noteBusy, readRereadingStale, type OnNote } from '../../lib/reread-stale';
 import { useScreenEffect } from '../../lib/screen-visible';
-import { useKept, viewKey } from '../../stores/view-store';
+import { readView, useKept, viewKey } from '../../stores/view-store';
 import type { ToolStatRow } from '../dashboard/tool-stats-sort';
 import { fetchProjectToolStats } from '../meta-docs/tool-stats-fetcher';
 import { ruledDocs, type DocGroup, type RuleAtStart } from './docs-rows';
@@ -70,6 +70,9 @@ function useDocId(asked: string | null, { data }: DocsHealthState): string | nul
   return doc ? String(doc.id) : null;
 }
 
+/** 문서 번호 → 고친 결과. 고친 적이 없으면 null, 못 읽었으면 번호가 없다. */
+type DocEffects = Record<number, DocEffect | null>;
+
 export interface DocsFeed {
   health: DocsHealthState;
   /** 번호로 연 문서. useDocId 를 본다. */
@@ -77,7 +80,7 @@ export interface DocsFeed {
   repeats: RepeatsResponse | null | undefined;
   loaded: RuleAtStart[] | null | undefined;
   tools: ToolStatRow[] | null | undefined;
-  effects: Record<number, DocEffect | null> | null | undefined;
+  effects: DocEffects | null | undefined;
   projects: ProjectCompareRow[] | null | undefined;
   retry: () => void;
 }
@@ -97,8 +100,10 @@ export function useDocsFeed(openId: string | null, look: (health: DocsHealthStat
   const repeats = useRead(open === 'fix' ? viewKey('docs-repeats') : null, readRepeats, asked);
   const loaded = useRead(open === 'load' ? viewKey('docs-loaded') : null, readLoaded, asked);
   const tools = useRead(open === 'tools' ? viewKey('docs-tools') : null, readTools, asked);
-  const effects = useRead<Record<number, DocEffect | null>>(ruled.length > 0 ? viewKey('docs-effects', ...ruled) : null, async (signal) => {
-    const found: Record<number, DocEffect | null> = {};
+  const effectsView = viewKey('docs-effects', ...ruled);
+  const effects = useRead<DocEffects>(ruled.length > 0 ? effectsView : null, async (signal) => {
+    // 이번에 못 읽은 문서는 지난 결과를 그대로 둔다.
+    const found: DocEffects = { ...(readView(effectsView)?.value as DocEffects | undefined) };
     // 문서마다 앞뒤 기록을 세므로 한꺼번에 묻지 않는다.
     for (const id of ruled) {
       const r = await fetchDocEffect(id, null, signal);

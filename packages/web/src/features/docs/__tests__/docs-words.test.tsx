@@ -10,7 +10,7 @@ import { parseDocsHealth, type DocsHealth } from '../../../lib/docs-health-api';
 import type { DocEffect } from '../../../lib/docs-health-cases-api';
 import { maskText, type PrivacyAlias, type PrivacyKind } from '../../../lib/privacy-alias';
 import { LANGS, loadLocale } from '../../../test-support/locales';
-import { afterRows, askRows, docOf, docsPath, goodRows, groupOfDoc, loadRows, neverRows, placeOf, ruledDocs, ruleRows, toolRows, type DocsRow } from '../docs-rows';
+import { afterRows, askRows, docOf, docsPath, goodRows, groupOfDoc, loadRows, neverRows, placeOf, ruledDocs, ruleRows, toolRows, type AfterRow, type DocsRow } from '../docs-rows';
 import { docsWords, spanText, type DocsWords } from '../docs-words';
 
 const NOW = new Date(2027, 0, 1, 12).getTime();
@@ -51,7 +51,7 @@ const words = ({ lang = 'ko', masked = false, topProject = null as string | null
   };
   const mask = (kind: PrivacyKind) => (value: string | null | undefined): string => maskText(kind, value, { masked, t });
   const privacy: PrivacyAlias = { masked, session: (_, x) => mask('session')(x), project: (_, x) => mask('project')(x), input: mask('input'), path: mask('path'), content: mask('content') };
-  return docsWords({ t, lang, privacy, now: NOW, copied: null, topProject, act: { read: vi.fn(), copy: vi.fn(), drop: vi.fn(), requests: vi.fn(), ...act } });
+  return docsWords({ t, lang, privacy, now: NOW, copied: null, topProject, act: { read: vi.fn(), copy: vi.fn(), drop: vi.fn(), requests: vi.fn(), retry: vi.fn(), ...act } });
 };
 const names = (rows: readonly DocsRow[]): string[] => rows.map((r) => `${r.kind}:${'doc' in r ? r.doc : r.id}`);
 const lead = (w: DocsWords): string => (w.detail.more && 'lead' in w.detail.more ? w.detail.more.lead : '');
@@ -160,7 +160,7 @@ describe('고친 뒤', () => {
     expect(words()(rows[3]).detail.todo).toBe('9일 뒤에 결과가 나옵니다.');
   });
   it('0번이라고 쓰지 않는다', () => {
-    for (const [before, after] of [[0, 0], [0, 3], [4, 0]]) expect(lead(words()({ ...rows[0], effect: effect({}, before, after) }))).not.toMatch(/(^|\D)0번/);
+    for (const [before, after] of [[0, 0], [0, 3], [4, 0]]) expect(lead(words()({ ...rows[0] as AfterRow, effect: effect({}, before, after) }))).not.toMatch(/(^|\D)0번/);
   });
 });
 
@@ -187,7 +187,7 @@ describe('모든 줄의 말', () => {
     ...afterRows(data.overview!.docs, { 1: effect({}, 2, 2), 2: effect({ status: 'short' }), 3: effect({ status: 'waiting', days_left: 1 }) }), ...toolRows([{ tool_name: 'Bash', call_count: 10, error_count: 5 }]),
   ];
   it.each(LANGS)('%s: 빠진 말이 없고 덜 보인다', (lang) => {
-    expect(new Set(rows.map((r) => r.kind)).size).toBe(9);
+    expect(new Set(rows.map((r) => r.kind)).size).toBe(10);
     for (const w of rows.map(words({ lang }))) {
       expect(w.name && w.why && w.detail.head).toBeTruthy();
       expect(allText(w)).not.toContain('{{');
@@ -197,7 +197,7 @@ describe('모든 줄의 말', () => {
     for (const row of rows) {
       const w = words({ masked: true })(row);
       expect(allText(w)).not.toContain(SECRET);
-      if (row.kind !== 'tool') expect(w.detail.action?.disabled ?? true).toBe(true);
+      if (row.kind !== 'tool' && row.kind !== 'unread') expect(w.detail.action?.disabled ?? true).toBe(true);
     }
   });
   it('자세히의 원문은 가리지 않을 때만 그대로다', () => expect(code(words()(ruleRows(data)[0]))).toBe(`${SECRET} 문장`));

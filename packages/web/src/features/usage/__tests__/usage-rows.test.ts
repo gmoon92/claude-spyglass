@@ -10,7 +10,7 @@ const plain = (masked: boolean): PrivacyAlias => {
   return { masked, input: hide('입력 가림'), path: hide('경로 가림'), content: hide('내용 가림'), session: (_, v) => hide('세션')(v), project: (n, v) => hide(`프로젝트 ${n}`)(v) };
 };
 const NOW = new Date(2027, 0, 1, 20).getTime();
-const NONE: UsageData = { today: null, asks: null, models: null, talks: null, week: null, blocked: null, limits: null, calls: null };
+const NONE: UsageData = { today: null, asks: null, models: null, talks: null, week: null, blocked: null, limits: null, calls: null, failedUnread: false };
 const rows = (data: Partial<UsageData>, masked = false) => usageRows({ ...NONE, ...data }, { t, locale: 'ko', privacy: plain(masked), now: NOW });
 const one = (id: UsageId, data: Partial<UsageData>, masked = false): { name: string; why: string } & UsageDetail => {
   const row = rows(data, masked).find((r) => r.id === id)!;

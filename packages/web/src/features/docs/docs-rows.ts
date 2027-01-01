@@ -28,8 +28,10 @@ export interface FreshRow { kind: 'fresh'; id: string; doc: string; type: DocKin
 export interface CopyRow { kind: 'copy'; id: string; doc: string }
 export interface LoadRow { kind: 'load'; id: string; name: string; path: string; sessions: number; since: number }
 export interface AfterRow { kind: 'after'; id: string; doc: string; path: string | null; effect: DocEffect }
+/** 결과를 못 읽은 문서. 빼면 견줄 것이 없는 문서와 구별되지 않는다. */
+export interface UnreadRow { kind: 'unread'; id: string; doc: string; path: string | null }
 export interface ToolRow { kind: 'tool'; id: string; name: string; /** 이름을 줄였을 때의 본디 이름. */ full: string | null; calls: number; failures: number; fails: 'often' | 'sometimes' | 'rarely'; usualMs: number | null }
-export type DocsRow = RuleRow | RepeatRow | UncalledRow | NeverRow | GoodRow | FreshRow | CopyRow | LoadRow | AfterRow | ToolRow;
+export type DocsRow = RuleRow | RepeatRow | UncalledRow | NeverRow | GoodRow | FreshRow | CopyRow | LoadRow | AfterRow | UnreadRow | ToolRow;
 
 export interface RuleAtStart { path: string; sessions: number; since: number }
 
@@ -175,14 +177,16 @@ export function ruledDocs(data: DocsHealth): DocHealthRow[] {
   return (data.overview?.docs ?? []).filter((d) => ruled.has(keyOf(d)));
 }
 
-/** 고친 적이 없거나(null) 앞의 기록이 지워져(trimmed) 영영 견줄 수 없는 문서는 뺀다. */
-export function afterRows(docs: readonly DocHealthRow[], effects: Readonly<Record<number, DocEffect | null>>): AfterRow[] {
+/** 고친 적이 없거나(null) 앞의 기록이 지워져(trimmed) 영영 견줄 수 없는 문서는 뺀다. effects 에 번호가 없으면 못 읽은 것이고, 맨 뒤에 둔다. */
+export function afterRows(docs: readonly DocHealthRow[], effects: Readonly<Record<number, DocEffect | null>>): Array<AfterRow | UnreadRow> {
   const order = (e: DocEffect): number => (e.status !== 'ready' ? (e.status === 'waiting' ? 2 : 3) : (e.after.miss ?? 0) > 0 ? 0 : 1);
-  return docs.flatMap((d): AfterRow[] => {
+  const unread = docs.filter((d) => effects[d.id] === undefined).map((d): UnreadRow => ({ kind: 'unread', id: `after/${d.name}`, doc: d.name, path: docPathOf(d) }));
+  const read = docs.flatMap((d): AfterRow[] => {
     const effect = effects[d.id];
     if (!effect || effect.status === 'trimmed' || (effect.status === 'ready' && (effect.before.miss === null || effect.after.miss === null))) return [];
     return [{ kind: 'after', id: `after/${d.name}`, doc: d.name, path: docPathOf(d), effect }];
   }).sort((a, b) => order(a.effect) - order(b.effect) || b.effect.changed_at - a.effect.changed_at);
+  return [...read, ...unread];
 }
 
 /** 스킬과 에이전트는 문서 묶음에 있다. */

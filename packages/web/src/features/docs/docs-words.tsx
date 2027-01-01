@@ -17,6 +17,7 @@ export interface DocsActions {
   copy: (id: string, text: string) => void;
   drop: (key: string) => void;
   requests: () => void;
+  retry: () => void;
 }
 export interface DocsWordsInput {
   t: (key: string, vars?: Record<string, unknown>) => string;
@@ -147,6 +148,7 @@ export function docsWords({ t, lang, privacy, now, copied, topProject, act }: Do
       case 'never': return never(row);
       case 'after': return after(row);
       case 'tool': return tool(row);
+      case 'unread': return { name: row.doc, why: t(`${K}.down.head`), detail: { head: t(`${K}.down.head`), action: { label: t(`${K}.down.button`), run: act.retry } } };
       case 'repeat': {
         const asks = row.asks.map(oneLine);
         return {

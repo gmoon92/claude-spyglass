@@ -10,7 +10,7 @@ import { UsageScreen } from '../UsageScreen';
 
 const NOW = Date.now();
 const call = (id: string, over: object = {}) => ({ id, sessionId: 's2', turnId: 't7', at: NOW, tool: 'Read', detail: '/w/shop/notes.md', state: 'done', ...over });
-const broken = call('c9', { tool: 'Bash', detail: 'bun run report', state: 'failed' });
+const failedCall = call('c9', { tool: 'Bash', detail: 'bun run report', state: 'failed' });
 const day = (weight: number) => ({ day_start: NOW, weight, tokens: 1, sessions: 1 });
 const ANSWERS: Record<string, unknown> = {
   '/api/usage/today': { weight: 8_200_000, tokens: 1, typical_weight: 10_300_000, ratio: 0.8, days_of_history: 14, days: [day(3), day(8)], top_sessions: [] },
@@ -20,7 +20,7 @@ const ANSWERS: Record<string, unknown> = {
   '/api/usage/week': { weight: 40, prev_weight: 50, cache_read_tokens: 0, days: [day(1), day(2)], projects: [{ project_name: 'shop', project_alias_no: 4, weight: 9 }] },
   '/api/friction/week': { runs: [], run_count: 2, prev_run_count: 6 },
   '/api/usage/limits': { state: 'ok', observed_at: NOW, seven_day: { used_percentage: 40, resets_at: NOW + 86_400_000, status: 'allowed' } },
-  '/api/usage/tool-calls': { total: 40, failed: 1, lastFailed: broken, rows: [call('c1'), broken] },
+  '/api/usage/tool-calls': { total: 40, failed: 1, lastFailed: failedCall, rows: [call('c1'), failedCall] },
 };
 
 let container: HTMLDivElement;
@@ -28,6 +28,8 @@ let root: Root;
 let here = '';
 let calls: string[];
 let answers: Record<string, unknown>;
+/** 실패만 물었을 때의 줄. null 이면 답하지 못한다. */
+let broken: object[] | null;
 const copied = vi.fn(() => Promise.resolve());
 
 function Spy(): null { const l = useLocation(); here = l.pathname + l.search; return null; }
@@ -47,12 +49,13 @@ const asked = (part: string): number => calls.filter((c) => c.includes(part)).le
 
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
-  calls = []; answers = { ...ANSWERS }; copied.mockClear();
+  calls = []; answers = { ...ANSWERS }; broken = [failedCall]; copied.mockClear();
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     calls.push(input);
     const body = answers[input.split('?')[0]];
-    if (body === undefined) return new Response('{}', { status: 500 });
-    const data = input.includes('failed=1') ? { ...(body as object), rows: [broken] } : body;
+    const onlyFailed = input.includes('failed=1');
+    if (body === undefined || (onlyFailed && broken === null)) return new Response('{}', { status: 500 });
+    const data = onlyFailed ? { ...(body as object), rows: broken } : body;
     return new Response(JSON.stringify({ success: true, data }));
   }));
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: copied } });
@@ -130,6 +133,31 @@ describe('단추', () => {
     expect(lines()).toBe(2);
     await click('.pane-lines .pane-line');
     expect(here).toBe('/sessions/s2/all/t7');
+  });
+  it('실패만 보는 주소로 열면 실패만 있고, 오늘 실패가 없으면 그렇다고 하고 모두를 둔다', async () => {
+    const lines = (): number => document.querySelectorAll('.pane-lines .pane-line').length;
+    await open('/usage/requests?failed=1');
+    expect(lines()).toBe(1);
+    act(() => root.unmount());
+    root = createRoot(container);
+    useViewStore.setState({ views: new Map() });
+    broken = [];
+    answers['/api/usage/tool-calls'] = { total: 1, failed: 0, lastFailed: null, rows: [call('c1')] };
+    await open('/usage/requests?failed=1');
+    expect([head(), lines()]).toEqual(['ui:usageView.requests.head-none', 1]);
+  });
+  it('실패만 읽지 못하면 모든 요청을 실패처럼 두지 않고, 다시 읽거나 모두 볼 수 있다', async () => {
+    const lines = (): number => document.querySelectorAll('.pane-lines .pane-line').length;
+    broken = null;
+    await open('/usage/requests?failed=1');
+    expect([head(), lines()]).toEqual(['ui:usageView.failed', 0]);
+    broken = [failedCall];
+    await click('.pane-btn');
+    await settle();
+    expect([head(), lines()]).toEqual(['ui:usageView.requests.head', 1]);
+    await click('.pane-quiet', 'ui:pane.more');
+    await click('.pane-quiet', 'ui:usageView.requests.show-all');
+    expect([here, lines()]).toEqual(['/usage/requests', 2]);
   });
 });
 

@@ -7,6 +7,7 @@
  * 호출 흐름: UsageScreen → usageRows(data, ctx) → PaneScreen.
  */
 import type { LongTalk, ToolCall, ToolCallsResponse, TopAsk } from '@spyglass/types';
+import { USAGE_PATH } from '../../app/app-mode-route';
 import { historyPath } from '../../app/window/pages';
 import { modelClassOf } from '../../components/render/model-classify';
 import { fmt, fmtToken } from '../../lib/formatters';
@@ -23,6 +24,10 @@ export type T = (key: string, vars?: Record<string, unknown>) => string;
 export const USAGE_IDS = ['today', 'top', 'full', 'week', 'limit', 'requests'] as const;
 export type UsageId = (typeof USAGE_IDS)[number];
 
+export const USAGE_REQUESTS_PATH = `${USAGE_PATH}/requests`;
+/** 요청 기록에서 실패만. */
+export const USAGE_FAILED_PATH = `${USAGE_REQUESTS_PATH}?failed=1`;
+
 export interface WeekBlocked { count: number | null; prev: number | null }
 
 /** undefined: 아직 읽는 중, null: 없거나 읽지 못함. */
@@ -35,6 +40,8 @@ export interface UsageData {
   blocked: WeekBlocked | null | undefined;
   limits: QuotaInput | null | undefined;
   calls: ToolCallsResponse | null | undefined;
+  /** 실패만 보려 했으나 읽지 못했다. */
+  failedUnread: boolean;
 }
 
 export interface UsageCtx { t: T; locale: string; privacy: PrivacyAlias; now: number }
@@ -45,6 +52,8 @@ export interface UsageDetail {
   say?: string;
   bars?: { values: number[]; usual?: number; label: string; from: string; to: string };
   calls?: Array<{ id: string; name: string; why: string; path: string }>;
+  /** 다시 읽는 단추를 둔다. */
+  retry?: boolean;
   button?: { label: string; path: string } | { label: string; copy: string };
   more?: { lead: string; links?: Array<{ label: string; path: string }>; failedOnly?: boolean };
 }
@@ -82,7 +91,7 @@ export function usageRows(data: UsageData, ctx: UsageCtx): UsageRow[] {
     full: data.talks && fullRow(data.talks, ctx),
     week: data.week && weekRow(data.week, data.blocked ?? null, ctx),
     limit: data.limits && limitRow(data.limits, ctx),
-    requests: data.calls && requestsRow(data.calls, ctx),
+    requests: data.calls && requestsRow(data.calls, data.failedUnread, ctx),
   };
   const reading = Object.values(bodies).includes(undefined);
   return USAGE_IDS.flatMap((id) => {
@@ -226,13 +235,15 @@ function limitRow(q: QuotaInput, { t, locale, now }: UsageCtx): Body | null {
   };
 }
 
-function requestsRow(calls: ToolCallsResponse, { t, privacy }: UsageCtx): Body | null {
+function requestsRow(calls: ToolCallsResponse, failedUnread: boolean, { t, privacy }: UsageCtx): Body | null {
   if (calls.total === 0) return null;
   const states: Record<ToolCall['state'], string> = {
     failed: t(`${K}.requests.failed`), asking: t(`${K}.requests.asking`), running: t(`${K}.requests.running`), done: t(`${K}.requests.done`),
   };
+  const why = t(`${K}.requests.why`);
+  if (failedUnread) return { why, detail: { head: t(`${K}.failed`), retry: true, more: { lead: t(`${K}.requests.count`, { total: fmt(calls.total) }), failedOnly: true } } };
   return {
-    why: t(`${K}.requests.why`),
+    why,
     detail: {
       head: calls.lastFailed ? t(`${K}.requests.head`, { what: callKind(calls.lastFailed.tool, t) }) : t(`${K}.requests.head-none`),
       todo: t(`${K}.requests.todo`),

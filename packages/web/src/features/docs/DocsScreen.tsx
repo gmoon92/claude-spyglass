@@ -12,12 +12,12 @@ import { PaneScreen } from '../../components/pane/PaneScreen';
 import { usePaneToast } from '../../components/pane/use-pane-toast';
 import { useBack, useLeave, useStay } from '../../app/window/use-return';
 import { historyPath } from '../../app/window/pages';
-import { USAGE_PATH } from '../../app/app-mode-route';
 import { copyToClipboard } from '../../lib/clipboard';
 import type { DocsHealthState } from '../../lib/docs-health-api';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { readView, useKept, viewKey } from '../../stores/view-store';
 import { bringBack, putAway } from '../now/now-api';
+import { USAGE_FAILED_PATH } from '../usage/usage-rows';
 import { afterRows, askRows, copyRows, DOC_GROUPS, docOf, docsPath, goodRows, groupOfDoc, loadRows, neverRows, placeOf, ruledDocs, ruleRows, toolRows, type DocGroup, type DocsRow } from './docs-rows';
 import { docsWords } from './docs-words';
 import { useDocsFeed, type DocsFeed } from './use-docs-feed';
@@ -96,7 +96,8 @@ export function DocsScreen(): ReactElement {
     const at = repeats?.rows.find((r) => r.key === key)?.asks[0]?.at;
     if (i < 0 || at === undefined) return;
     const show = (): void => putDropped(droppedNow().filter((k) => k !== key));
-    putDropped([...droppedNow(), key]);
+    const hide = (): void => putDropped([...droppedNow(), key]);
+    hide();
     const next = rows[i + 1] ?? rows[i - 1];
     keep(docsPath(next?.id ?? 'fix'));
     void putAway('repeat', key, at).then((ok) => {
@@ -105,7 +106,9 @@ export function DocsScreen(): ReactElement {
     notify(t('ui:docsView.drop-done'), () => {
       show();
       keep(docsPath(rows[i].id));
-      void bringBack('repeat', key);
+      void bringBack('repeat', key).then((ok) => {
+        if (!ok) { hide(); notify(t('ui:now.back-failed')); }
+      });
     });
   };
 
@@ -116,7 +119,8 @@ export function DocsScreen(): ReactElement {
     act: {
       read: (sessionId, turnId) => leave(historyPath(sessionId, turnId)),
       drop,
-      requests: () => leave(`${USAGE_PATH}/requests`),
+      requests: () => leave(USAGE_FAILED_PATH),
+      retry: feed.retry,
       copy: (id, text) => {
         const done = t('ui:docsView.copied');
         void copyToClipboard(text, (label) => (label === done ? setCopied(id) : notify(t('ui:docsView.copy-failed'))), done);
