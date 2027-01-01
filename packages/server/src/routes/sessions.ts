@@ -17,7 +17,7 @@
  *   - GET /api/sessions/:id/subagent-usage  (4.17 F26 — 서브에이전트 실행별 실제 사용량, 칩 키 agent_tool_use_id)
  *   - GET /api/sessions/:id/events
  *   - GET /api/sessions/:id  (catch-all — 마지막에 배치, 4.17 F31 first_human_prompt 포함)
- *   - GET /api/projects/:name/sessions  (같은 first_human_prompt)
+ *   - GET /api/projects/:name/sessions  (같은 first_human_prompt · meta.total·returned 도 /api/sessions 와 같다)
  *   - GET /api/tool-stats?project&from&to (P3 — 프로젝트 없으면 전체, 행마다 source)
  *   - GET /api/projects/:name/tool-stats  (ADR-004 — /api/tool-stats?project= 별칭)
  *
@@ -501,7 +501,8 @@ const helperFallthrough: RouteHandler = (_req, db, url, path, method) => {
     const toTs = url.searchParams.get('to') ? parseInt(url.searchParams.get('to')!, 10) : undefined;
     const { rows, meta } = takeList(page, (n) => getSessionsByProject(db, projectName, n, fromTs, toTs, Date.now(), withPayload(url)));
     const sessions = withUsageWeight(db, withProjectAliasNo(db, withFirstHumanPrompt(db, rows)));
-    return jsonResponse({ success: true, data: sessions, meta: { total: sessions.length, ...meta } });
+    const total = meta.truncated ? countVisibleSessions(db, { fromTs, toTs, projectName }) : sessions.length;
+    return jsonResponse({ success: true, data: sessions, meta: { total, returned: sessions.length, ...meta } });
   }
 
   // GET /api/tool-stats?from&to&project? (P3, ADR-006) — 프로젝트를 고르지 않으면 전체. 도구 탭의 기본 요청.

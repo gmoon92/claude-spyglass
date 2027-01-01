@@ -113,13 +113,17 @@ describe('목록 API limit 상한', () => {
     expect(all.meta).not.toHaveProperty('truncated');
   });
 
-  it('/api/sessions — 잘려도 total 은 기간 안 모든 세션 수, returned 는 준 줄 수', async () => {
-    expect((await get('/api/sessions?limit=1')).meta).toMatchObject({ total: 2, returned: 1, truncated: true });
-    expect((await get('/api/sessions?limit=2')).meta).toMatchObject({ total: 2, returned: 2 });
-    createSession(db.instance, { id: 's3', project_name: 'p', started_at: BASE - 10_000 });
-    createRequest(db.instance, { id: 'older', session_id: 's3', timestamp: BASE - 10_000, type: 'prompt' });
-    expect((await get(`/api/sessions?limit=1&from=${BASE - 1}`)).meta.total).toBe(2);
-    expect((await get('/api/sessions?limit=1')).meta.total).toBe(3);
+  it.each(['/api/sessions', '/api/projects/p/sessions'])('%s — 잘려도 total 은 기간 안 모든 세션 수, returned 는 준 줄 수', async (path) => {
+    const before = (await get(path)).data.length;
+    expect((await get(`${path}?limit=1`)).meta).toMatchObject({ total: before, returned: 1, truncated: true });
+    expect((await get(`${path}?limit=${before}`)).meta).toMatchObject({ total: before, returned: before });
+    for (const project_name of ['p', 'q']) {
+      const id = `older-${project_name}-${path.length}`;
+      createSession(db.instance, { id, project_name, started_at: BASE - 10_000 });
+      createRequest(db.instance, { id, session_id: id, timestamp: BASE - 10_000, type: 'prompt' });
+    }
+    expect((await get(`${path}?limit=1&from=${BASE - 1}`)).meta.total).toBe(2);
+    expect((await get(`${path}?limit=1`)).meta.total).toBe((await get(path)).data.length);
   });
 
   it('자를 때 오래된 쪽이 빠진다 — 세션 프록시 목록은 오래된 순이어도 최신 행이 남는다', async () => {
