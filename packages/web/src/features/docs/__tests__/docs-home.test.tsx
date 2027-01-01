@@ -1,0 +1,388 @@
+/**
+ * docs-home.test.tsx — 「문서」의 한눈과 「또」 하나
+ *
+ * 수가 어긋나지 않는지, 줄 끝에 하나만 보이는지, 복사한 것만 적는지, 없는 문서를 누를 수 없는지 본다. 값은 모두 지어낸 것이다.
+ */
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import type { AgainOne, AgainResponse, AgainRow } from '@spyglass/types';
+import { setPrivacyMask } from '../../../lib/privacy-mask';
+import { useSSEStore } from '../../../stores/sse-store';
+import { useViewStore } from '../../../stores/view-store';
+import { DocsScreen } from '../DocsScreen';
+import { AGAIN_ASK_OPENERS } from '../../../../../types/src/again';
+import { docRequest } from '../doc-request';
+import { sidesOf, weaveOf, type WeaveRow } from '../docs-weave';
+
+const at = (day: string): number => new Date(`${day}T10:00:00`).getTime();
+const row = (id: string, over: Partial<AgainRow> = {}): AgainRow => ({
+  id, kind: 'stuck', hits: Array.from({ length: 30 }, (_, i) => (i % 7 === 3 ? 1 : 0)), door: null, goal: null, ahead: 0, top: 1, stopped: false,
+  name: `no such file: ${id}`, tool: 'Bash', explain: null, times: 5, talks: 4, days: 4, first: at('2027-03-04'), last: at('2027-03-25'),
+  clear: 5, can_stop: false, clear_talks: 3, back: 0, copied: null, maybe: null, door_at: null, ...over,
+});
+const said = (id: string, over: Partial<AgainRow> = {}): AgainRow => row(id, { kind: 'said', name: `${id} 줄로 줄여 줘`, tool: null, ...over });
+const door = { how: 'copied', day: '2027-03-20', exact: true, doc: { name: 'CLAUDE.md', path: '/w/CLAUDE.md' }, line: '세 줄로' } as const;
+const feed = (rows: AgainRow[], over: Partial<AgainResponse> = {}): AgainResponse => ({ asOf: 0, from: '2027-03-01', to: '2027-03-30', recorded_from: '2027-01-01', filling: false, rows, away: [], ...over });
+const DAYS = { from: '2027-03-01', to: '2027-03-30', docs: [
+  { name: 'report', kind: 'skill', days: [{ date: '2027-03-02', calls: 1 }, { date: '2027-03-05', calls: 12 }], edited: [] },
+  { name: 'gone', kind: 'skill', days: [{ date: '2027-03-02', calls: 2 }, { date: '2027-03-06', calls: 2 }], edited: [] },
+  { name: 'single', kind: 'agent', days: [{ date: '2027-03-09', calls: 1 }], edited: [] },
+] };
+const doc = (id: number, name: string, kind = 'skill', over = {}) => ({ id, name, kind, real_path: `/w/${name}.md`, locations: [], has_description: true, calls: 3, auto_invocable: true, ...over });
+const HEALTH = { range: { from: 0, to: 1 }, rule_summary: {}, summary: {}, rules: [], rule_hits: [], copy_only_docs: [], docs: [
+  doc(7, 'report', 'skill', { rule: { called_turns: 6, manual_turns: 4, held_turns: 0, hit_rate: 0.6, broad: false } }), doc(8, 'single', 'agent'), doc(9, 'idle', 'command', { calls: 0 }),
+] };
+
+const ask = (turnId: string, day: string, said: string | null) => ({ sessionId: 's', turnId, at: at(day), project: null, text: said });
+const ASKS = { description: '보고서를 쓴다', missed: [ask('m1', '2027-03-05', '분기 매출 정리해 줘'), ask('m2', '2027-03-06', null)], called: [ask('c1', '2027-03-05', '보고서 써 줘')], words: ['매출'] };
+const HIT = { doc: 'report', kind: 'skill', called_turns: 6, manual_turns: 4, missed_days: [{ date: '2027-03-05', n: 3 }, { date: '2027-03-06', n: 1 }] };
+
+let container: HTMLDivElement;
+let root: Root;
+let here = '';
+let sent: string[];
+let answers: Record<string, unknown>;
+const all = (s: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(s)];
+const text = (s: string): string => all(s).map((e) => e.textContent).join('|');
+const settle = (ms = 10): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const click = async (s: string, has?: string): Promise<void> => {
+  await act(async () => { all(s).find((e) => !has || e.textContent!.includes(has))!.click(); });
+  await settle();
+};
+function Spy(): null { const l = useLocation(); here = l.pathname + l.search; return null; }
+const open = async (path: string): Promise<void> => {
+  await act(async () => root.render(<MemoryRouter initialEntries={[path]}><Spy /><Routes><Route path="/docs/*" element={<DocsScreen />} /><Route path="*" element={null} /></Routes></MemoryRouter>));
+  await settle();
+};
+
+beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => {
+  sent = [];
+  answers = { '/api/again/one': null, '/api/again?': null, '/api/picture/docs': DAYS, '/api/docs-health?': HEALTH, '/api/docs-health/docs/7/asks': ASKS };
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    if (init?.method) { sent.push(`${init.method} ${input} ${String(init.body ?? '')}`.trim()); return new Response('{"success":true}'); }
+    const key = Object.keys(answers).find((k) => `${input}?`.startsWith(k));
+    const data = key === undefined ? null : answers[key];
+    return data === null ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ success: true, data }));
+  }));
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(() => Promise.resolve()) } });
+  useViewStore.setState({ views: new Map() });
+  localStorage.clear();
+  useSSEStore.setState({ againMoves: 0 });
+  container = document.body.appendChild(document.createElement('div'));
+  root = createRoot(container);
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); act(() => setPrivacyMask(false)); });
+
+it('다섯까지 보이고, 나머지와 멎은 것과 뺀 것을 더하면 찾은 수와 같다', async () => {
+  answers['/api/again?'] = feed([...['a', 'b', 'c', 'd', 'e', 'f'].map((id) => row(id)), said('g'), said('z', { stopped: true, door_at: door })], { away: [row('x')] });
+  await open('/docs');
+  expect(all('.again-row').map((e) => e.dataset.again)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  for (const fold of ['again.rest', 'again.stopped-n', 'again.away-n']) await click('.docs-fold', fold);
+  expect(all('.again-row').map((e) => e.dataset.again)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'z', 'x']);
+  await click('.again-row[data-again=x] .again-end button');
+  expect(sent.at(-1)).toContain('DELETE /api/now/away');
+});
+
+it('아직 모르는 것, 없는 것, 못 읽은 것을 가른다', async () => {
+  answers['/api/again?'] = feed([], { recorded_from: '2027-03-28' });
+  await open('/docs');
+  expect(text('h1')).toBe('ui:first.again-soon');
+  answers['/api/again?'] = feed([], { filling: true });
+  await act(async () => useSSEStore.getState().markAgainMoved());
+  await settle();
+  expect(text('.docs-top')).toBe('ui:first.again-filling');
+  answers['/api/again?'] = feed([]);
+  await act(async () => useSSEStore.getState().markAgainMoved());
+  await settle();
+  expect(text('h1')).toBe('ui:first.again-none');
+});
+
+it('못 읽으면 없다고 하지 않고 다시 읽게 한다', async () => {
+  await open('/docs');
+  expect(text('h1')).toBe('ui:unread.head');
+  answers['/api/again?'] = feed([row('a')]);
+  await click('.docs-top button');
+  expect(all('.again-row')).toHaveLength(1);
+});
+
+it('둘 다 못 읽어도 그 말과 단추는 하나뿐이고, 누르면 둘 다 다시 읽는다', async () => {
+  answers['/api/picture/docs'] = null;
+  await open('/docs');
+  expect(text('.docs-top')).toContain('ui:unread.head');
+  expect(all('button').filter((b) => b.textContent === 'ui:now.down.button')).toHaveLength(1);
+  expect(text('.docs-weave')).toBe('');
+  answers['/api/again?'] = feed([row('a')]);
+  answers['/api/picture/docs'] = DAYS;
+  await click('.docs-top button');
+  expect(all('.again-row')).toHaveLength(1);
+  expect(text('.docs-weave h2')).toBe('ui:docs-home.title');
+});
+
+it('문서만 못 읽었으면 그 자리에서 말한다', async () => {
+  answers['/api/again?'] = feed([row('a')]);
+  answers['/api/picture/docs'] = null;
+  await open('/docs');
+  expect(text('.docs-top')).not.toContain('ui:unread.head');
+  expect(text('.docs-weave')).toContain('ui:unread.head');
+});
+
+it('줄 끝에는 그 줄의 다음 일 하나만 보인다', async () => {
+  answers['/api/again?'] = feed([
+    said('copy'), row('ask'), said('wait', { copied: { at: 1, line: '세 줄로' } }),
+    row('maybe', { maybe: { doc: door.doc, day: '2027-03-21' }, copied: { at: 1, line: null } }),
+    said('few', { door_at: door, door: 19, hits: Array(30).fill(0), can_stop: false }),
+    said('many', { door_at: door, door: 19, hits: Array(30).fill(0), can_stop: true }),
+    said('back', { door_at: door, door: 19, hits: Array.from({ length: 30 }, (_, i) => (i === 19 || i === 25 ? 2 : 0)), can_stop: true, back: 2 }),
+    row('today', { door_at: door, door: 29, clear: 0 }), row('again-today', { door_at: door, door: 29, clear: 0, back: 1 }),
+  ]);
+  await open('/docs');
+  await click('.docs-fold', 'again.rest');
+  const end = (id: string): string => text(`.again-row[data-again=${id}] .again-end`);
+  expect(end('copy')).toBe('ui:again.word.copy-line');
+  expect(end('ask')).toBe('ui:again.word.ask');
+  expect(end('wait')).toBe('ui:again.word.copied-not-in');
+  expect(end('maybe')).toContain('ui:again.word.is-this');
+  // 며칠만 나온 것에는 멎는다고 적지 않는다.
+  expect(end('few')).toContain('ui:again.talks-since');
+  expect(end('many')).toContain('ui:again.word.fourteen');
+  expect(end('back')).toContain('ui:again.word.back');
+  // 오늘 넣은 것은 그 뒤에 나왔을 때만 다시 나왔다고 한다.
+  expect(end('today')).toContain('ui:again.today-added');
+  expect(end('again-today')).toContain('ui:again.today-again');
+});
+
+it('넣을 줄은 줄 끝에서 바로 복사하고, 복사하지 못했으면 적지 않는다', async () => {
+  answers['/api/again?'] = feed([said('copy')]);
+  await open('/docs');
+  const write = vi.mocked(navigator.clipboard.writeText);
+  write.mockRejectedValueOnce(new Error('no'));
+  await click('.again-end button');
+  expect(sent.filter((s) => s.includes('/copied'))).toEqual([]);
+  await click('.again-end button');
+  expect(write).toHaveBeenLastCalledWith('copy 줄로 줄여 줘');
+  expect(sent.find((s) => s.includes('/copied'))).toBe('POST /api/again/copied {"id":"copy","line":"copy 줄로 줄여 줘"}');
+  expect(here).toBe('/docs');
+});
+
+it('부탁할 글은 상세에서 다 보고 복사한다. 여는 것만으로는 적지 않는다', async () => {
+  answers['/api/again?'] = feed([row('ask')]);
+  const one: AgainOne = { row: row('ask'), kinds: [], hits: [{ at: at('2027-03-25'), cell: 24, sessionId: 's1', name: '첫 부탁', alias_no: 3, turnId: 't1', text: 'no such file', did: 'ls *.md', next: null }],
+    ask: { cases: [{ day: '2027-03-25', line: 'no such file', did: 'ls *.md' }], worked: [], fence: '```' } };
+  answers['/api/again/one'] = one;
+  await open('/docs');
+  await click('.again-end button');
+  expect(here).toBe('/docs?again=ask');
+  expect(sent.filter((s) => s.includes('/copied'))).toEqual([]);
+  const shown = text('.again-paper pre');
+  expect(shown).toContain('ls *.md');
+  await click('.again-acts .main');
+  expect(navigator.clipboard.writeText).toHaveBeenCalledWith(shown);
+  expect(sent.find((s) => s.includes('/copied'))).toBe('POST /api/again/copied {"id":"ask","line":null}');
+  await click('.again-hit .kit-btn');
+  expect(here).toBe('/sessions/s1/all/t1');
+});
+
+it('고른 날의 것이 밝혀진다. 이건 아님이면 빼고 돌아간다', async () => {
+  const hit = (cell: number, day: string) => ({ at: at(day), cell, sessionId: `s${cell}`, name: null, alias_no: null, turnId: null, text: `말 ${cell}`, did: null, next: null });
+  answers['/api/again?'] = feed([said('a')]);
+  answers['/api/again/one'] = { row: said('a'), kinds: [], ask: null, hits: [hit(24, '2027-03-25'), hit(17, '2027-03-18')] };
+  await open('/docs?again=a&day=2027-03-18');
+  expect(text('.again-hit[data-on] .again-text')).toBe('말 17');
+  await click('.again-not');
+  expect(sent.at(-1)).toContain('/api/now/away');
+  expect(here).toBe('/docs');
+});
+
+it('고른 날의 줄로 한 번만 옮긴다. 다시 읽을 때는 그대로 둔다', async () => {
+  const moved: string[] = [];
+  const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+  const orig = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: HTMLElement) { moved.push(this.querySelector('.again-text')!.textContent!); };
+  try {
+    const hit = (cell: number, day: string) => ({ at: at(day), sessionId: 's', name: null, alias_no: null, turnId: 't', cell, did: null, next: null, text: day });
+    answers['/api/again?'] = feed([said('a')]);
+    answers['/api/again/one'] = { row: said('a'), kinds: [], ask: null, hits: [hit(24, '2027-03-25'), hit(17, '2027-03-18')] };
+    await open('/docs?again=a');
+    expect(moved).toEqual([]);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await open('/docs?again=a&day=2027-03-18');
+    expect(moved).toEqual(['2027-03-18']);
+    await act(async () => useSSEStore.getState().markAgainMoved());
+    await settle();
+    expect(moved).toHaveLength(1);
+  } finally { proto.scrollIntoView = orig; }
+});
+
+it('넣을 줄의 코드 낱말은 한 덩이로 서고, 글은 그대로다', async () => {
+  const line = '`--include` 처럼 감싸고 `find` 를 쓴다';
+  answers['/api/again?'] = feed([said('a', { name: line })]);
+  answers['/api/again/one'] = { row: said('a', { name: line }), kinds: [], ask: null, hits: [] };
+  await open('/docs?again=a');
+  expect(all('.again-code').map((e) => e.textContent)).toEqual(['`--include`', '`find`']);
+  expect(text('.again-paper pre')).toBe(line);
+});
+
+it('결 — 지금 없는 문서는 이름만 보이고, 고칠 것이 먼저, 하루만 불린 것과 안 불린 것은 접힌다', async () => {
+  answers['/api/again?'] = feed([]);
+  await open('/docs');
+  await settle();
+  expect(all('.docs-row').map((e) => e.firstElementChild!.textContent)).toEqual(['report', 'gone']);
+  expect(all('.docs-row')[0].dataset.fix).toBe('true');
+  expect(text('.docs-gone')).toBe('gone');
+  await click('.docs-fold', 'docs-home.once');
+  await click('.docs-fold', 'docs-home.unused');
+  expect(text('.docs-names')).toBe('idle');
+  await click('.docs-open', 'report');
+  expect(here).toBe('/docs/7');
+});
+
+it('고른 종류는 화면을 새로 열어도 그대로다. 모르는 값이면 모든 종류다', async () => {
+  answers['/api/again?'] = feed([]);
+  const again = async (): Promise<void> => {
+    await act(async () => root.unmount());
+    useViewStore.setState({ views: new Map() });
+    root = createRoot(container);
+    await open('/docs');
+    await settle();
+  };
+  await open('/docs');
+  await settle();
+  await click('.docs-find button', 'docs-home.kind-all');
+  await click('[role=menuitemradio]', 'docs-home.kind-agent');
+  await again();
+  expect(text('.docs-find button')).toBe('ui:docs-home.kind-agent');
+  expect(text('.docs-row')).toBe('');
+  expect(text('.docs-fold')).toBe('ui:docs-home.once');
+  localStorage.setItem('spyglass:docs-kind', 'rule');
+  await again();
+  expect(text('.docs-find button')).toBe('ui:docs-home.kind-all');
+});
+
+it('결의 칸 — 기록이 시작되기 전은 모르는 날이다', () => {
+  expect(weaveOf(DAYS as never, null, 1).rest[0].cells.slice(0, 5)).toEqual([null, 2, 0, 0, 0]);
+});
+
+// ── 문서 하나 ──
+const openDoc = async (path = '/docs/7'): Promise<void> => {
+  answers['/api/docs-health?'] = { ...HEALTH, rule_hits: [HIT] };
+  answers['/api/again?'] = feed([]);
+  await open(path);
+};
+
+it('안 불린 때의 내 말이 나오고, 날을 고르면 그날의 불린 말도 함께 나온다', async () => {
+  await openDoc();
+  expect(text('h1')).toBe('report');
+  expect(text('.again-hit .again-text')).toBe('분기 매출 정리해 줘|ui:docs-detail.ask-gone');
+  await click('.docs-band [data-cell="4"]');
+  expect(here).toBe('/docs/7?day=2027-03-05');
+  expect(text('.again-hit .again-text')).toBe('분기 매출 정리해 줘|보고서 써 줘');
+  await click('.docs-day button');
+  expect(here).toBe('/docs/7');
+});
+
+it.each([
+  [{ human_turns: 40, instructed_turns: 6, unknown_turns: 2, auto_only_turns: 9 }, ['counted-mine', 'counted-sent', 'counted-unknown']],
+  [{ human_turns: 0, instructed_turns: 0, unknown_turns: 0, auto_only_turns: 9 }, ['counted-mine']],
+])('물음표를 누르면 무엇으로 셌는지 펴진다. 0회인 것은 빼되 내 요청은 늘 적는다 %#', async (rule_summary, lines) => {
+  answers['/api/again?'] = feed([]);
+  answers['/api/docs-health?'] = { ...HEALTH, rule_hits: [HIT], rule_summary };
+  await open('/docs/7');
+  expect(all('.docs-sum li')).toHaveLength(0);
+  await click('.docs-sum button');
+  expect(all('.docs-sum button')[0]!.getAttribute('aria-expanded')).toBe('true');
+  expect(text('.docs-sum li')).toBe(lines.map((k) => `ui:docs-detail.${k}`).join('|'));
+  await click('.docs-sum button');
+  expect(all('.docs-sum li')).toHaveLength(0);
+});
+
+it('사용되지 않은 때를 셀 수 없는 문서에는 물음표가 없다', async () => {
+  answers['/api/again?'] = feed([]);
+  await open('/docs/8');
+  expect(text('.docs-sum')).toContain('ui:docs-detail.no-rule');
+  expect(all('.docs-sum button')).toHaveLength(0);
+});
+
+it('한눈에서 칸을 누르면 그날로 열린다', async () => {
+  await openDoc('/docs');
+  await click('.docs-row[data-fix] [data-cell="5"]');
+  expect(here).toBe('/docs/7?day=2027-03-06');
+});
+
+it('넣을 만한 말을 누르면 그 낱말이 든 지난 말이 나오고, 안 불린 때면 그렇다고 적는다', async () => {
+  const found = (id: string, turnId: string, day: string) => ({ id, turnId, sessionId: 's', at: at(day), kind: 'mine', name: null, project: null, projectAliasNo: null, text: '분기 매출 정리해 줘', cut: false, mark: [3, 2], path: null });
+  answers['/api/find'] = { from: 0, filling: false, project: null, next: null, rows: [found('a', 'm1', '2027-03-05'), found('b', 'x', '2027-03-04'), found('old', 'y', '2027-02-04')], days: [{ day: '2027-03-05', n: 1 }, { day: '2027-03-04', n: 1 }, { day: '2027-02-04', n: 1 }] };
+  await openDoc();
+  await click('.docs-words button', '매출');
+  await settle(300);
+  expect(all('.again-hit')).toHaveLength(2);
+  expect(text('.again-hit mark')).toBe('매출|매출');
+  expect(text('.again-hit').split('ui:docs-detail.was-missed')).toHaveLength(2);
+  await click('section > button', 'ui:docs-detail.copy-desc');
+  expect(navigator.clipboard.writeText).toHaveBeenCalledWith('보고서를 쓴다 매출');
+  await click('.docs-words button', '매출');
+  expect(text('.again-hit .again-text')).toContain('ui:docs-detail.ask-gone');
+});
+
+it('고쳐 달라는 글에 경로와 지금 설명과 안 불린 부탁이 있고, 첫 줄은 또 한 말로 세지 않는 줄이다', async () => {
+  for (const lang of ['ko', 'en', 'ja', 'zh']) {
+    const words = (await import(`../../../../locales/${lang}/ui.json`)).default as Record<string, string>;
+    const t = (key: string, vars: Record<string, unknown> = {}): string => words[key.slice(3)]!.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(vars[k]));
+    const plain = { input: (s: string | null | undefined) => s ?? '', path: (s: string | null | undefined) => s ?? '' };
+    const out = docRequest(t, plain, { path: '/w/report.md', asks: ASKS });
+    expect(AGAIN_ASK_OPENERS).toContain(out.split('\n')[0]);
+    for (const part of ['/w/report.md', '보고서를 쓴다', '- 분기 매출 정리해 줘']) expect(out).toContain(part);
+  }
+});
+
+it('앞뒤 7일은 뒤가 다 찬 마지막 고친 날로 견주고, 앞에 쓴 일이 적으면 견주지 않는다', () => {
+  const weave = (edited: number[], cells: Array<number | null> = Array(30).fill(1)): WeaveRow => ({ key: 'skill:a', name: 'a', id: 1, path: null, cells, days: 30, missed: null, missedCells: null, edited });
+  expect(sidesOf(weave([]))).toBeNull();
+  expect(sidesOf(weave([10, 27]))).toMatchObject({ cell: 10, state: 'ready', of: 'calls', before: 7, after: 7 });
+  expect(sidesOf(weave([27]))).toMatchObject({ cell: 27, state: 'soon' });
+  expect(sidesOf(weave([10], Array.from({ length: 30 }, (_, i) => (i > 10 ? 1 : 0))))).toMatchObject({ state: 'few' });
+  expect(sidesOf(weave([10], Array.from({ length: 30 }, (_, i) => (i < 5 ? null : 3))))).toMatchObject({ state: 'few' });
+});
+
+it('지워진 사본의 번호면 지금 번호로 옮기고, 모르는 번호면 지금 없는 문서라고 적는다', async () => {
+  answers['/api/docs-health/docs/70/name'] = { kind: 'skill', name: 'report' };
+  await openDoc('/docs/70');
+  expect([here, text('h1')]).toEqual(['/docs/7', 'report']);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await open('/docs/71');
+  expect(text('h1')).toBe('ui:docs-home.gone');
+});
+
+it('막힌 것은 어느 대화였는지와 그다음에 됐는지가 먼저고, 원문과 명령은 펼치면 나온다', async () => {
+  const hit = { at: at('2027-03-25'), sessionId: 's', name: '보고서 고쳐 줘', alias_no: 1, turnId: 't', cell: 24, did: 'cat a.md', next: null, text: 'Exit code 2\nno such file' };
+  answers['/api/again?'] = feed([row('a')]);
+  answers['/api/again/one'] = { row: row('a'), hits: [hit, { ...hit, at: hit.at + 1, name: null, next: { at: hit.at + 9, did: 'cat b.md', failed: false } }], kinds: [], ask: null } satisfies Partial<Record<keyof AgainOne, unknown>>;
+  await open('/docs?again=a');
+  expect(text('.again-talk')).toBe('보고서 고쳐 줘|ui:talks.file.no-ask');
+  expect(text('.again-hit summary')).toBe('ui:again.next-none|ui:again.next-ok');
+  expect(text('.again-hit details pre')).toBe('Exit code 2\nno such file|cat a.md|Exit code 2\nno such file|cat a.md|cat b.md');
+  expect(text('.again-band + .again-axis .now')).toBe('ui:again.today');
+});
+
+it('오른쪽 클릭으로 문서의 줄은 경로를, 요청의 줄은 번호를 복사한다. 가리는 중에는 없다', async () => {
+  const copies = (s: string): Array<string | undefined> => all(s).map((e) => e.dataset.copyPath ?? e.dataset.copyId);
+  await openDoc('/docs');
+  await click('.docs-fold', 'docs-home.unused');
+  expect(copies('.docs-row')).toEqual(['/w/report.md', undefined]);
+  expect(copies('.docs-names button')).toEqual(['/w/idle.md']);
+  await click('.docs-open', 'report');
+  expect(copies('.again-hit')).toEqual(['m1', 'm2']);
+  await act(async () => setPrivacyMask(true));
+  expect(all('.again-hit')).toHaveLength(2);
+  expect(all('[data-copy-path], [data-copy-id]')).toHaveLength(0);
+});
+
+it.each(['/docs/fix', '/docs/tools', '/docs/tools/Bash', '/docs/never/skill%3Acopied'])('옛 묶음의 주소 %s 는 한눈으로 간다', async (old) => {
+  await open(old);
+  expect(here).toBe('/docs');
+  expect(text('.docs-row')).toContain('report');
+});
