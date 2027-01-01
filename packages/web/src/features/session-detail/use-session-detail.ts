@@ -170,6 +170,8 @@ function wholeTurns(view: string): HeldTurns | undefined {
   const kept = readView(view)?.value as HeldTurns | undefined;
   return kept?.totals ? undefined : kept;
 }
+/** 최근 턴만 가지고 있다. 아무 턴도 없으면 채울 앞의 턴도 없다. */
+const holdsRecentOnly = (view: string): boolean => (readView(view)?.value as HeldTurns | null | undefined)?.totals !== undefined;
 /**
  * 턴을 읽는다. 전체를 가졌으면 그 뒤에 바뀐 턴만 묻고, 아니면 최근 턴을 먼저 받아 보인 뒤 전체를 받는다.
  * base 는 물을 때 가진 것 — 답은 여기에 맞춰 온다.
@@ -275,7 +277,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       if (fast) setFreshId(sessionId);
       else {
         putHeld(null); // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
-        setUnfilledId(sessionId);
+        if (holdsRecentOnly(view)) setUnfilledId(sessionId);
       }
     })();
     return () => left.abort();
@@ -307,7 +309,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       // 실패면 직전 턴을 그대로 둔다 — 빈 결과로 덮으면 상세 화면이 통째로 비었다(ops #16).
       if (ctrl.signal.aborted) return;
       if (!answer) {
-        setUnfilledId(sessionId);
+        if (holdsRecentOnly(view)) setUnfilledId(sessionId);
         return;
       }
       putHeld(applyAnswer(view, answer));

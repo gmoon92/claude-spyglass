@@ -414,6 +414,19 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
     expect(container.querySelector('#turnList .load-failed')).toBeNull();
   });
 
+  it('첫 조회가 실패한 뒤 다시 읽어 최근 턴이 오면, 나머지를 받는 동안은 실패가 아니라 받는 중이다', async () => {
+    await open('long-10');
+    await answer('/long-10/turns?', {}, 500);
+    act(() => container.querySelector<HTMLElement>('.load-failed-retry')!.click());
+    await flush();
+    await answer('/long-10/turns?', recent);
+    expect(rows()).toBe(50);
+    expect(container.querySelector('.load-failed')).toBeNull();
+    expect(container.querySelector('#turnList')!.getAttribute('aria-busy')).toBe('true');
+    await answer('/long-10/turns?', {}, 500);
+    expect(container.querySelector('#turnList .load-failed')).not.toBeNull();
+  });
+
   it('채우는 중에 화면을 떠나도 이어서 받고, 다른 세션에 다녀오면 다시 채운다', async () => {
     await open('long-5');
     await answer('/long-5/turns?', recent);
