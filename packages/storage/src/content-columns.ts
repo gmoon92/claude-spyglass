@@ -39,6 +39,7 @@ export const CONTENT_COLUMNS: Record<string, ContentPolicy> = {
   'request_payloads.payload': { policy: 'codec', algo: 'payload_algo' },
   'requests.tool_command': { policy: 'codec', algo: 'tool_command_algo' }, // Migration 082 — Bash 원문 앞 4,096자
   'miss_judgments.excerpt': { policy: 'codec', algo: 'excerpt_algo' }, // Migration 083 — 판정 근거 프롬프트 앞 80자(미리보기와 같은 암호화)
+  'find_texts.text': { policy: 'codec', algo: 'text_algo' }, // Migration 098 — 훑어 찾으려고 평문은 압축하지 않는다
   'system_prompts.content': { policy: 'codec', algo: 'content_algo' },
   'proxy_requests.payload': { policy: 'codec', algo: 'payload_algo' }, // 레거시(비 conversation) — CAS 행은 NULL
   'artifacts.stored_bytes': { policy: 'cas' },
@@ -105,6 +106,7 @@ const ID_COLUMNS = [
   'api_calls.session_id', 'api_calls.call_key', 'api_calls.model', 'api_calls.agent_id', // Migration 094
   'usage_by_session_hour.session_id', 'usage_by_session_hour.model', 'usage_by_session_hour.project_name',
   'recount_queue.kind', 'recount_queue.session_id', 'recount_queue.item',
+  'find_texts.request_id', 'find_texts.kind', 'find_texts.session_id', 'find_texts.turn_id', 'find_texts.text_algo', // Migration 098
   'metadata.key', 'model_limits.pattern', 'project_aliases.alias', 'project_aliases.project_name',
   'project_alias_numbers.project_name', // Migration 081 — 가리기 별칭 번호의 프로젝트 이름 키
   'proxy_requests.id', 'proxy_requests.method', 'proxy_requests.path', 'proxy_requests.model',

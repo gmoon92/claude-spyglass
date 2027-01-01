@@ -5,7 +5,7 @@
  * 호출 흐름: lifecycle startServer → startUsageSync / stopServer → 돌려받은 함수
  */
 import type { Database } from 'bun:sqlite';
-import { backfillApiCalls, drainRecountQueue, keepTrimmedSums, RECOUNT_KINDS } from '@spyglass/storage';
+import { backfillApiCalls, backfillFindTexts, drainRecountQueue, keepTrimmedSums, RECOUNT_KINDS } from '@spyglass/storage';
 import { runtimeWorkerSpec } from './worker-code';
 
 /** 한 번에 세는 표시 수. */
@@ -20,6 +20,12 @@ const RETRY_MS = 5_000;
 const RESPAWN_MS = 1_000;
 const RESPAWN_MAX_MS = 60_000;
 
+/** 지난 기록을 채우는 일 — 다 채웠으면 true. 한 걸음에 하나씩만 한다. */
+const BACKFILLS: Array<[what: string, step: (db: Database) => boolean]> = [
+  ['api_calls backfill', backfillApiCalls],
+  ['find_texts backfill', backfillFindTexts],
+];
+
 /** report(무엇, null) = 됐다. */
 type Report = (what: string, err: unknown) => void;
 
@@ -33,12 +39,20 @@ export function usageStep(db: Database, report: Report): number {
   const drained = drainRecountQueue(db, RECOUNT_KINDS, DRAIN_ROWS, (kind, err) => note(`recount of ${kind}`, err));
   let done = false;
   if (drained < DRAIN_ROWS) {
-    // 한 종류를 세지 못해도 채우기는 나아간다.
-    try {
-      done = backfillApiCalls(db);
-      note('api_calls backfill', null);
-    } catch (err) {
-      note('api_calls backfill', err);
+    // 한 종류를 세지 못해도 채우기는 나아가고, 앞의 채우기가 실패해도 다음 것은 한다.
+    done = true;
+    for (const [what, step] of BACKFILLS) {
+      let filled = false;
+      try {
+        filled = step(db);
+        note(what, null);
+      } catch (err) {
+        note(what, err);
+        continue;
+      }
+      if (filled) continue;
+      done = false;
+      break;
     }
   }
   if (failed) return RETRY_MS;

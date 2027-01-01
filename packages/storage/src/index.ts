@@ -148,6 +148,7 @@ export { cacheHitRate, rowTokensSql } from './domain/token-math';
 export { USAGE_WEIGHT, usageWeight, type TokenParts } from './domain/usage-weight';
 // 모델 호출 표(Migration 094) — 쓰기 Worker 가 뒤에서 채우고 비운다(server runtime/usage-sync.ts).
 export { backfillApiCalls, keepTrimmedSums } from './queries/usage/api-calls';
+export { backfillFindTexts } from './queries/find-texts'; // 찾을 글만 모은 표(Migration 098)
 export { drainRecountQueue } from './queries/usage/recount-queue';
 export { usageCells } from './queries/usage/usage-rows';
 export { RECOUNT_KINDS } from './queries/usage/recount-kinds';

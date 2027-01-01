@@ -33,6 +33,7 @@ Claude Spyglass SQLite 데이터베이스 스키마 설명서입니다.
 | `stats_hourly` | hook 요청 사전 집계 (시간 + event_type 차원) | — |
 | `api_calls` | 모델 호출 하나 = 한 행 (프록시 기록, 없으면 훅 기록. 원본과 같은 기간만) | — |
 | `usage_by_session_hour` | 모델 호출의 합계 (시간 × 세션 × 모델, 요약 보존 기간) | — |
+| `find_texts` | 찾을 글만 모은 표 — 사람이 친 말, 답 앞 2,000자, 물음과 고른 답, 고친 파일 경로 (Migration 098. 원본과 함께 지워지고, 암호 저장이면 암호문) | — |
 | `recount_queue` | 다시 셀 호출의 대기열 — 트리거가 적고 쓰기 Worker 가 비운다 | — |
 | `anomaly_thresholds` | bloated-sys / agent-spike 임계값 SSoT — (project_id, model_id) 기준 warn_pct / critical_pct | — |
 | `kuzu_outbox` | 그래프(Ladybug) sync 대기열 — requests/sessions 변경을 트리거로 적재 | — |

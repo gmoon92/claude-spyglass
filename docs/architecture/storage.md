@@ -192,6 +192,13 @@ erDiagram
         TEXT session_id PK
         TEXT item PK
     }
+    find_texts {
+        TEXT request_id PK
+        INTEGER part PK
+        TEXT kind
+        INTEGER at
+        TEXT text
+    }
     model_limits {
         TEXT pattern PK
         INTEGER max_tokens
@@ -232,6 +239,8 @@ erDiagram
     proxy_requests }o..o{ recount_queue : "INSERT/UPDATE/DELETE 트리거"
     recount_queue }o..o{ api_calls : "쓰기 Worker 가 다시 센다"
     api_calls }o..o{ usage_by_session_hour : "쓰기 Worker 가 더한다"
+    recount_queue }o..o{ find_texts : "쓰기 Worker 가 담는다"
+    requests }o..o{ find_texts : "DELETE 트리거"
     requests }o..o{ kuzu_outbox : "AFTER INSERT/UPDATE 트리거"
     sessions }o..o{ kuzu_outbox : "AFTER INSERT 트리거"
 ```
@@ -244,6 +253,7 @@ erDiagram
 - **카탈로그·정규화**: `system_prompts`, `meta_documents`, `meta_doc_resolutions`, `model_limits`
 - **사전 집계**: `stats_hourly`, `usage_by_session_hour`
 - **모델 호출**: `api_calls`, 대기열 `recount_queue`
+- **찾기**: `find_texts`
 - **운영 메타**: `metadata`, `anomaly_thresholds`
 - **그래프 sync 큐**: `kuzu_outbox`
 - **시스템 메타**: `_migrations`
