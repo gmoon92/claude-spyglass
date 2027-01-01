@@ -166,7 +166,7 @@ const CONTRACTS: Contract[] = [
     // HR2(규칙 기반 놓침) 필드 + 문서 건강 필드(docs-health/overview mergeDocsHealth)
     path: '/api/docs-health',
     shape: 'object',
-    required: ['range', 'rules', 'rule_hits', 'rule_summary', 'rule_summary.held_groups', 'docs', 'summary', 'ghost', 'unregistered', 'cleanup', 'project_alias_no'],
+    required: ['range', 'rules', 'rule_hits', 'rule_summary', 'rule_summary.held_groups', 'docs', 'summary', 'ghost', 'unregistered', 'cleanup', 'copy_only_docs', 'project_alias_no'],
   },
   // 문서 하나의 판정 대기·판정 기록·히트율 구성(5.1 HR3a — 웹 중간 대장 합의 계약). 시드 첫 문서(reviewer) id = 1.
   {

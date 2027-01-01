@@ -128,11 +128,11 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(second.body.data).toEqual(first.body.data);
   });
 
-  it('HR2 필드는 그대로 두고 문서 건강 필드(docs·summary·ghost·unregistered·cleanup·interrupts_since·rules_unread)를 더한다', async () => {
+  it('HR2 필드는 그대로 두고 문서 건강 필드(docs·summary·ghost·unregistered·cleanup·copy_only_docs·interrupts_since·rules_unread)를 더한다', async () => {
     clearDocsHealthCache();
     const { body } = await get();
     expect(Object.keys(body.data).sort()).toEqual(
-      ['cleanup', 'docs', 'ghost', 'interrupts_since', 'project_alias_no', 'range', 'rule_hits', 'rule_summary', 'rules', 'rules_unread', 'summary', 'unregistered'],
+      ['cleanup', 'copy_only_docs', 'docs', 'ghost', 'interrupts_since', 'project_alias_no', 'range', 'rule_hits', 'rule_summary', 'rules', 'rules_unread', 'summary', 'unregistered'],
     );
     // 카탈로그에 있는 commit 문서 행에 규칙 결과가 붙는다(이름으로).
     const commit = body.data.docs.find((d: any) => d.name === 'commit');
@@ -140,8 +140,18 @@ describe('GET /api/docs-health — 규칙 기반 놓침', () => {
     expect(body.data.summary.needs_fix).toBe(2); // commit·push 놓침
   });
 
-  it('shape=packed 는 docs 모양만 다르고 풀면 기본 응답과 같다', async () => {
+  it('shape=packed 는 docs 모양만 다르고 풀면 기본 응답과 같다 — 작업 복사본에만 있는 문서의 이름도 실린다', async () => {
+    const copy = join(ROOT, '.worktrees', 'a');
+    for (const [type, name] of [['skill', 'only-b'], ['agent', 'only-a']] as const) {
+      upsertMetaDocument(db.instance, {
+        type, name, source: 'projectSettings', source_root: copy, file_path: join(copy, '.claude', name),
+        description: '', user_invocable: false, frontmatter_json: null, seen_at: NOW,
+      });
+    }
+    clearDocsHealthCache();
     const { body: full } = await get();
+    expect(full.data.copy_only_docs).toEqual([{ kind: 'agent', name: 'only-a' }, { kind: 'skill', name: 'only-b' }]);
+    expect(full.data.summary.copy_only).toBe(2);
     const { body } = await get('?shape=packed');
     expect(full.data.docs.length).toBeGreaterThan(0);
     expect(Array.isArray(body.data.docs)).toBe(false);

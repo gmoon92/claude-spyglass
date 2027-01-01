@@ -5,7 +5,7 @@
  *  - toy 가 허브의 .claude/skills 폴더를 통째로 링크해 쓴다 → 같은 실제 파일이 카탈로그에 두 행(DF2).
  *    문서 건강은 (종류, 이름) 하나에 한 행, 걸린 프로젝트는 projects·locations 로 보인다(source_roots·sources 를 쉬운 이름으로).
  *  - other 는 이름만 같은 자기 commit 을 갖는다 → 같은 행이고 「내용이 다른 2벌」이다.
- *  - 워크트리·임시 폴더의 작업 복사본은 세지 않는다. 복사본에만 있는 이름은 수만 준다.
+ *  - 워크트리·임시 폴더의 작업 복사본은 세지 않는다. 복사본에만 있는 문서는 수와 이름만 따로 준다.
  *  - 이름이 바뀐 뒤에도 옛 이름(gpt-review, 지워진 등록 행이 남아 있다)으로 불린 호출 → 헛도는 호출(ghost).
  *  - 90일 넘게 안 불린 문서 → 정리 후보. 새로 생긴 지 90일이 안 된 문서는 후보가 아니다.
  *  - 규칙 기반 놓침(HR2, meta 워커)의 rule_hits 는 그대로 두고 문서 행에 붙이며, 손볼 문서 수(needs_fix)를 낸다.
@@ -179,6 +179,7 @@ describe('같은 이름의 벌 — 작업 복사본·내용이 다른 벌·프�
     copy(d, P, 'commit', 'v1', { description: '커밋한다' });
     copy(d, join(P, '.claude', '.tmp', 'x', 'repo'), 'commit', 'v1');
     copy(d, join(P, '.claude', '.tmp', 'x', 'repo'), 'only-in-copy', 'z');
+    copy(d, join(P, '.claude', '.tmp', 'x', 'repo'), 'draft-copy', 'z');
     copy(d, join(P, 'qa'), 'e2e', 'q');
     copy(d, join(HOME, '.dotfiles', 'dot'), 'dot-skill', 'd');
     copy(d, join(HOME, '.dotfiles', 'dot', 'qa'), 'dot-module', 'm');
@@ -189,10 +190,12 @@ describe('같은 이름의 벌 — 작업 복사본·내용이 다른 벌·프�
   });
   afterAll(() => d.close());
 
-  it('작업 복사본은 세지 않고 위치에만 남긴다. 복사본에만 있는 이름은 수만 준다', () => {
+  it('작업 복사본은 세지 않고 위치에만 남긴다. 복사본에만 있는 문서는 수와 이름만 따로 준다', () => {
     const o = view();
     expect(o.docs.map((r) => r.name).sort()).toEqual(['commit', 'dot-module', 'dot-skill', 'e2e', 'mine', 'report']);
-    expect(o.summary).toMatchObject({ docs: 6, called: 0, unused: 6, copy_only: 1 });
+    expect(o.summary).toMatchObject({ docs: 6, called: 0, unused: 6, copy_only: 2 });
+    expect(o.copy_only_docs).toEqual([{ kind: 'skill', name: 'draft-copy' }, { kind: 'skill', name: 'only-in-copy' }]);
+    expect(view('two').copy_only_docs).toEqual(o.copy_only_docs);
     expect(o.cleanup.map((c) => c.name)).not.toContain('only-in-copy');
     const commit = row('commit')!;
     expect(commit.real_path).toBe(join(P, '.claude/skills/commit/SKILL.md'));

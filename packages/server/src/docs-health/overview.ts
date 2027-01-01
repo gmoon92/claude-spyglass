@@ -12,7 +12,7 @@
  * 이름 정리(DF2): 목록 라우트의 source_roots·sources 는 웹 카탈로그가 쓰므로 그대로 두고, 여기서는
  *   real_path(기준 벌의 실제 파일) · projects(걸린 프로젝트 폴더 이름) · locations(위치마다 id·project·source·file_path)로 준다.
  * 호출은 이름으로 붙는다(requests 에 작업 경로가 없다) — 벌마다 같은 수가 복사돼 있어 더하지 않는다. 프로젝트로 좁히면 그 프로젝트
- *   세션의 호출만 센다. 작업 복사본은 위치에만 남기고, 복사본에만 있는 이름은 수(copy_only)만 준다. 규칙은 doc-copies.ts.
+ *   세션의 호출만 센다. 작업 복사본은 위치에만 남기고, 복사본에만 있는 이름은 수(copy_only)와 목록(copy_only_docs)으로만 준다. 규칙은 doc-copies.ts.
  *
  * 의존성: @spyglass/storage(listMetaDocsWithUsage·getMetaDocTurnStats·getMetaDocLastCalls·getSubagentUsage·docKey),
  *   routes/meta-docs(groupMetaDocsByName·makeRealpathOf·buildSourceRootExistsCache), ./doc-copies(작업 복사본·기준 벌).
@@ -137,6 +137,8 @@ export interface DocsOverview {
   /** 등록된 적 없는 이름으로 불린 호출 — 어디서 정의했는지 모른다. */
   unregistered: GhostCall[];
   cleanup: CleanupCandidate[];
+  /** 작업 복사본에만 있는 문서(이름순) — docs 에 없다. 수는 summary.copy_only. */
+  copy_only_docs: Array<{ kind: string; name: string }>;
 }
 
 export interface DocsOverviewArgs {
@@ -202,7 +204,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     if (name.includes(':') && !registered.has(key)) pluginNames.add(nameKey(kind, name.slice(name.lastIndexOf(':') + 1)));
   }
   const cleanup: CleanupCandidate[] = [];
-  let copyOnly = 0;
+  const copyOnly: DocsOverview['copy_only_docs'] = [];
 
   for (const r of folded) {
     const key = docKey(r.type, r.name);
@@ -220,7 +222,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     }
     const own = r.sources.filter((s) => !isWorkCopy(s));
     if (own.length === 0) {
-      copyOnly += 1;
+      copyOnly.push({ kind: r.type, name: r.name });
       continue;
     }
     const definition = byId.get(definitionOf(own).id)!;
@@ -263,6 +265,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     }
   }
 
+  copyOnly.sort((a, b) => a.name.localeCompare(b.name) || a.kind.localeCompare(b.kind));
   const called = docs.filter((d) => d.calls > 0).length;
   return {
     docs,
@@ -273,12 +276,13 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
       unused: docs.length - called,
       unused_90d: cleanup.filter((c) => c.reason === 'unused-90d').length,
       ghost_calls: ghost.length,
-      copy_only: copyOnly,
+      copy_only: copyOnly.length,
       needs_fix: null,
     },
     ghost,
     unregistered,
     cleanup,
+    copy_only_docs: copyOnly,
   };
 }
 
@@ -326,6 +330,7 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
     ghost: overview.ghost,
     unregistered: overview.unregistered,
     cleanup: overview.cleanup,
+    copy_only_docs: overview.copy_only_docs,
   };
 }
 

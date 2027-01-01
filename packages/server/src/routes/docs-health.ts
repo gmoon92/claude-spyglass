@@ -17,7 +17,9 @@
  *                    called_turns 는 guided_turns(앞서 부르고 압축 없음 — 지침 적용 중)를 포함한다. 로컬 주소 대상 실행은 세지 않는다.
  *                    "턴" 은 사람 턴 묶음. evidence = [{ session_id, turn_id, at, command_excerpt }]
  *     rule_summary : { human_turns, instructed_turns, auto_only_turns, unknown_turns, decoded_commands }
- *     docs·summary·ghost·cleanup : 문서 건강 개요(실제 파일 하나에 한 행, 규칙 결과는 docs[].rule) — docs-health/overview.ts
+ *     docs·summary·ghost·cleanup : 문서 건강 개요((종류, 이름) 하나에 한 행, 위치는 모두 docs[].locations, 규칙 결과는 docs[].rule) — docs-health/overview.ts
+ *     unregistered   : 등록된 적 없는 이름으로 불린 호출(ghost 는 등록이 지워진 이름만)
+ *     copy_only_docs : [{ kind, name }] — 작업 복사본에만 있는 문서, 이름순. docs 와 그 수에는 없다(수는 summary.copy_only)
  *     docs[].rate : { called, rule_miss, recall_miss, judged_miss, denominator } — 히트율 구성(5.1 K1, overview docRate). 모든 행에 있고 사례가 없으면
  *                   denominator 0(필드가 없으면 옛 서버 — K5 구분). judged_miss 는 판정 표(083)를 응답 때 읽는다(캐시 아님).
  *     project_alias_no : { [project_name]: n } — 가리기 별칭 '프로젝트 n' 번호(5.0.1 E5). 걸린 프로젝트·규칙 범위·저장소 루트
