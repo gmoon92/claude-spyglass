@@ -5,6 +5,7 @@
  * 답을 끝까지 받아 두되, 서버에 쌓이지 않게 「무엇」마다 하나만 돈다 — 같은 조건이면 나눠 쓰고, 조건이 바뀌면 앞의 것을 끊는다.
  *
  * 답하지 않는 서버에 묶이지 않게 READ_LIMIT_MS 가 지나면 끊고 null 로 끝낸다 — 다음 부름은 새로 읽는다.
+ * 이어서 여러 번 묻는 읽기는 다음 물음을 시작할 때 restart 를 불러 제한을 새로 센다 — 앞 답이 늦은 만큼 뒤 물음의 시간이 줄지 않게.
  *
  * 호출 흐름: 데이터 훅 → latestRead(무엇, 열쇠, 읽기) → 답(끊겼거나 실패면 null).
  */
@@ -19,15 +20,20 @@ interface Running {
 
 const running = new Map<string, Running>();
 
-export function latestRead<T>(kind: string, key: string, load: (signal: AbortSignal) => Promise<T | null>): Promise<T | null> {
+export function latestRead<T>(kind: string, key: string, load: (signal: AbortSignal, restart: () => void) => Promise<T | null>): Promise<T | null> {
   const now = running.get(kind);
   if (now?.key === key) return now.result as Promise<T | null>;
   now?.controller.abort();
   const controller = new AbortController();
   const { signal } = controller;
-  const timer = setTimeout(() => controller.abort(), READ_LIMIT_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const restart = (): void => {
+    clearTimeout(timer);
+    if (!signal.aborted) timer = setTimeout(() => controller.abort(), READ_LIMIT_MS);
+  };
+  restart();
   const cut = new Promise<null>((resolve) => signal.addEventListener('abort', () => resolve(null), { once: true }));
-  const result = Promise.race([load(signal), cut])
+  const result = Promise.race([load(signal, restart), cut])
     .then((value) => (signal.aborted ? null : value))
     .finally(() => {
       clearTimeout(timer);

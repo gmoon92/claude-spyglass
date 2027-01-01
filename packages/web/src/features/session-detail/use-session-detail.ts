@@ -177,7 +177,7 @@ const holdsRecentOnly = (view: string): boolean => (readView(view)?.value as Hel
  * base 는 물을 때 가진 것 — 답은 여기에 맞춰 온다.
  */
 interface TurnsAnswer { base: HeldTurns | undefined; result: SessionTurnsResult }
-async function readTurns(view: string, sessionId: string, signal: AbortSignal): Promise<TurnsAnswer | null> {
+async function readTurns(view: string, sessionId: string, signal: AbortSignal, restart?: () => void): Promise<TurnsAnswer | null> {
   const base = wholeTurns(view);
   if (!base) {
     const recent = await fetchSessionTurns(sessionId, signal, { includePayload: false, limit: RECENT_TURNS });
@@ -185,6 +185,7 @@ async function readTurns(view: string, sessionId: string, signal: AbortSignal): 
     if (!recent.totals) return { base, result: recent };
     // 묻는 사이 다른 읽기가 전체를 받아 두었으면 덮지 않는다.
     if (!wholeTurns(view)) putView(view, { turns: mergeKept(view, recent.turns), prologue: recent.prologue, totals: recent.totals } satisfies HeldTurns);
+    restart?.();
   }
   const result = await fetchSessionTurns(sessionId, signal, { includePayload: false, sinceVersion: base?.version });
   return result.failed ? null : { base, result };
@@ -194,7 +195,7 @@ async function readTurns(view: string, sessionId: string, signal: AbortSignal): 
  */
 async function rereadTurns(view: string, sessionId: string, signal: AbortSignal): Promise<TurnsAnswer | null> {
   if (!wholeTurns(view)) {
-    const filled = await latestRead('session-turns', sessionId, (own) => readTurns(view, sessionId, own));
+    const filled = await latestRead('session-turns', sessionId, (own, restart) => readTurns(view, sessionId, own, restart));
     if (!filled) return null;
     putView(view, applyAnswer(view, filled));
   }
@@ -270,7 +271,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       //   스파인은 payload 불요(비활성 turn=마커만), 활성 turn 행/펼침은 preview/tool_detail 폴백으로
       //   기능적으로 렌더된다. payload 는 활성 turn 으로 전환될 때만 on-demand 로 채운다(아래 effect) —
       //   세션 전체를 background 로 당기던 낭비 제거. 본 turn 만 로드하므로 세션 크기와 무관하게 일정.
-      const fast = await latestRead('session-turns', sessionId, (signal) => readTurns(view, sessionId, signal));
+      const fast = await latestRead('session-turns', sessionId, (signal, restart) => readTurns(view, sessionId, signal, restart));
       answered();
       if (fast) putHeld(applyAnswer(view, fast));
       if (left.signal.aborted) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다

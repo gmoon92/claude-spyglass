@@ -126,7 +126,7 @@ export function useBlockedRuns(project: string | null): BlockedState {
   useScreenEffect(() => {
     if (!picked) return undefined;
     let here = true;
-    void latestRead('blocked-runs', BLOCKED_VIEW, fetchBlockedRuns).then((next) => {
+    void latestRead('blocked-runs', BLOCKED_VIEW, (signal) => fetchBlockedRuns(signal)).then((next) => {
       if (here || next !== null) put(next);
       if (here) setFailedNow(next === null);
     });

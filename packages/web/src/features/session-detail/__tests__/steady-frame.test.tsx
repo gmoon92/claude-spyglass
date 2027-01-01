@@ -427,6 +427,19 @@ describe('처음 여는 긴 세션 — 최근 턴부터 보이고 나머지를 �
     expect(container.querySelector('#turnList .load-failed')).not.toBeNull();
   });
 
+  it('최근 턴이 늦게 와도 나머지를 받을 시간은 줄지 않는다', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    await open('long-11');
+    await act(async () => { vi.advanceTimersByTime(12_000); });
+    await answer('/long-11/turns?', recent);
+    await act(async () => { vi.advanceTimersByTime(19_000); });
+    await flush();
+    expect(container.querySelector('#turnList .load-failed')).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(1_500); });
+    await flush();
+    expect(container.querySelector('#turnList .load-failed')).not.toBeNull(); // 답하지 않는 서버에는 끝까지 묶이지 않는다
+  });
+
   it('채우는 중에 화면을 떠나도 이어서 받고, 다른 세션에 다녀오면 다시 채운다', async () => {
     await open('long-5');
     await answer('/long-5/turns?', recent);
