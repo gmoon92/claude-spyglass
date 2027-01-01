@@ -56,7 +56,7 @@ describe('마지막 답', () => {
   });
 
   it('세션 하나를 세는 조회는 들고 있지 않는다 — 세션마다 답이 쌓인다', async () => {
-    for (const path of ['/api/sessions/s1/summary', '/api/friction?session_id=s1&from=0&turns=1']) {
+    for (const path of ['/api/sessions/s1/summary', '/api/friction?session_id=s1&from=0&turns=1', '/api/sessions/s1/turns?payload=0&reminders=new&since_version=']) {
       await hold(path, 'old');
       const again = cache.get(url(path));
       answer('new');
