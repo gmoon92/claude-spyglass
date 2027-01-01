@@ -38,7 +38,10 @@ beforeAll(() => {
   doc('cc:fetch', null); // 이름에 ':' 가 든 사용자 문서 — 플러그인이 아니다
   doc('old-name', NOW - 3_600_000);
   doc('old-slash', NOW - 3_600_000);
+  doc('report', NOW - 3_600_000);
   call('Skill', 'commit');
+  call('Skill', 'report');           // 지워진 이름 — 끝이 같은 플러그인 스킬이 있어도 ghost
+  call('Skill', 'tools:report');
   call('Agent', 'Explore');          // 내장 에이전트
   call('Skill', 'claude-in-chrome'); // 내장 스킬
   call('Skill', 'git:commit');       // 플러그인
@@ -62,9 +65,9 @@ afterAll(() => {
 describe('buildDocsOverview — 내장·플러그인 호출은 ghost 가 아니다', () => {
   it('ghost·정리 후보(ghost)·ghost_calls 에 진짜 옛 이름만 남는다', () => {
     const o = buildDocsOverview(db.instance, { from: NOW - 86_400_000, to: NOW }, NOW);
-    expect(o.ghost.map((g) => g.name).sort()).toEqual(['old-name', 'old-slash']);
-    expect(o.cleanup.filter((c) => c.reason === 'ghost').map((c) => c.name).sort()).toEqual(['old-name', 'old-slash']);
-    expect(o.summary.ghost_calls).toBe(2);
+    expect(o.ghost.map((g) => g.name).sort()).toEqual(['old-name', 'old-slash', 'report']);
+    expect(o.cleanup.filter((c) => c.reason === 'ghost').map((c) => c.name).sort()).toEqual(['old-name', 'old-slash', 'report']);
+    expect(o.summary.ghost_calls).toBe(3);
   });
 
   it('등록된 적 없는 이름은 따로 주고 정리 후보에 넣지 않는다', () => {

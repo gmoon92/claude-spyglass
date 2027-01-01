@@ -203,7 +203,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const key = docKey(r.type, r.name);
     pastIds.set(key, [...(pastIds.get(key) ?? []), r.id]);
   }
-  // `플러그인:이름` 으로도 불린 이름은 그 플러그인 문서를 짧게 부른 것이다. 기간 밖에서 불렸어도 안다(365일 요약).
+  // 등록된 적 없는데 `플러그인:이름` 으로도 불린 이름은 그 플러그인 문서를 짧게 부른 것이다. 기간 밖에서 불렸어도 안다(365일 요약).
   //   이름에 ':' 가 든 사용자 문서(등록된 이름)는 플러그인이 아니다.
   const registered = new Set(folded.filter((r) => r.id != null).map((r) => docKey(r.type, r.name)));
   const pluginNames = new Set<string>();
@@ -218,13 +218,13 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const key = docKey(r.type, r.name);
     if (r.id == null) {
       // 빌트인·플러그인 정의 호출은 정상 사용이라 헛도는 호출이 아니다(카탈로그와 같은 규칙 — @spyglass/types).
-      if (r.invocations === 0 || isExternalDocName(r.type, r.name) || pluginNames.has(nameKey(r.type, r.name))) continue;
+      if (r.invocations === 0 || isExternalDocName(r.type, r.name)) continue;
       const call: GhostCall = { kind: r.type, name: r.name, calls: r.invocations, last_used_at: r.last_used_at };
-      if (!deletedNames.has(nameKey(r.type, r.name))) {
-        unregistered.push(call);
-      } else {
+      if (deletedNames.has(nameKey(r.type, r.name))) {
         ghost.push(call);
         cleanup.push({ kind: r.type, name: r.name, id: null, reason: 'ghost', last_called_at: lastCalls.get(key)?.last_called_at ?? r.last_used_at });
+      } else if (!pluginNames.has(nameKey(r.type, r.name))) {
+        unregistered.push(call);
       }
       continue;
     }
