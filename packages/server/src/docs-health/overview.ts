@@ -3,7 +3,8 @@
  *
  * 책임:
  *  - buildDocsOverview: 카탈로그(listMetaDocsWithUsage)를 (종류, 이름) 하나에 한 행으로 접고(카탈로그 group=name 과 같은 식·같은 번호),
- *    불린 턴·중단(기간), 365일 마지막 호출, 에이전트의 실제 모델을 붙인다. 카탈로그에 없는 이름의 호출은 ghost,
+ *    불린 턴·중단(기간), 365일 마지막 호출, 에이전트의 실제 모델을 붙인다. 지워진 등록 행이 있는 이름의 호출은 ghost,
+ *    등록된 적 없는 이름의 호출은 unregistered(손볼 일이 아니라 정리 후보에 넣지 않는다),
  *    90일 넘게 안 불린 문서(생긴 지 90일 넘은 것만)와 ghost 는 cleanup 후보 목록이다 — 파일은 고치지 않는다.
  *  - mergeDocsHealth: 규칙 기반 놓침(HR2, hit-rate/service — meta 워커)의 응답을 그대로 두고 docs·summary·ghost·cleanup 을
  *    **추가만** 한다. 규칙 결과는 이름으로 문서 행에 붙이고(rule), 놓침이 있는 규칙 문서 수를 needs_fix 로 낸다.
@@ -131,7 +132,10 @@ export interface DocsOverview {
   /** 중단 출처가 켜진 시각(ms) — 화면이 머리 툴팁 날짜로 쓴다. 아직 안 켜졌으면 null(모든 행 interrupts null). */
   interrupts_since: number | null;
   summary: DocsHealthSummary;
+  /** 이름이 바뀌었거나 지워진 문서의 이름으로 불린 호출. */
   ghost: GhostCall[];
+  /** 등록된 적 없는 이름으로 불린 호출 — 어디서 정의했는지 모른다. */
+  unregistered: GhostCall[];
   cleanup: CleanupCandidate[];
 }
 
@@ -145,6 +149,15 @@ export interface DocsOverviewArgs {
 function hasDescription(d: string | null): boolean {
   const t = (d ?? '').trim();
   return t !== '' && t !== '|' && t !== '>' && t !== '|-' && t !== '>-';
+}
+
+/** 이름을 견줄 때의 종류 — 스킬은 `/이름` 으로도 불려 명령으로 남을 수 있다(등록이 지워지면 어느 쪽인지 모른다). */
+const nameKey = (kind: string, name: string): string => docKey(kind === 'command' ? 'skill' : kind, name);
+
+/** 지워진 등록 행이 있는 이름. */
+function listDeletedNames(db: Database): Set<string> {
+  const rows = db.query('SELECT DISTINCT type, name FROM meta_documents WHERE deleted_at IS NOT NULL').all() as Array<{ type: string; name: string }>;
+  return new Set(rows.map((r) => nameKey(r.type, r.name)));
 }
 
 const projectOf = (root: string | null): string | null => (root ? basename(root) : null);
@@ -178,6 +191,16 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
   const cleanupBefore = now - CLEANUP_UNUSED_DAYS * DAY_MS;
   const docs: DocHealthRow[] = [];
   const ghost: GhostCall[] = [];
+  const unregistered: GhostCall[] = [];
+  const deletedNames = listDeletedNames(db);
+  // `플러그인:이름` 으로도 불린 이름은 그 플러그인 문서를 짧게 부른 것이다. 기간 밖에서 불렸어도 안다(365일 요약).
+  //   이름에 ':' 가 든 사용자 문서(등록된 이름)는 플러그인이 아니다.
+  const registered = new Set(folded.filter((r) => r.id != null).map((r) => docKey(r.type, r.name)));
+  const pluginNames = new Set<string>();
+  for (const key of lastCalls.keys()) {
+    const [kind, name] = key.split('\u0000') as [string, string];
+    if (name.includes(':') && !registered.has(key)) pluginNames.add(nameKey(kind, name.slice(name.lastIndexOf(':') + 1)));
+  }
   const cleanup: CleanupCandidate[] = [];
   let copyOnly = 0;
 
@@ -185,8 +208,12 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
     const key = docKey(r.type, r.name);
     if (r.id == null) {
       // 빌트인·플러그인 정의 호출은 정상 사용이라 헛도는 호출이 아니다(카탈로그와 같은 규칙 — @spyglass/types).
-      if (r.invocations > 0 && !isExternalDocName(r.type, r.name)) {
-        ghost.push({ kind: r.type, name: r.name, calls: r.invocations, last_used_at: r.last_used_at });
+      if (r.invocations === 0 || isExternalDocName(r.type, r.name) || pluginNames.has(nameKey(r.type, r.name))) continue;
+      const call: GhostCall = { kind: r.type, name: r.name, calls: r.invocations, last_used_at: r.last_used_at };
+      if (!deletedNames.has(nameKey(r.type, r.name))) {
+        unregistered.push(call);
+      } else {
+        ghost.push(call);
         cleanup.push({ kind: r.type, name: r.name, id: null, reason: 'ghost', last_called_at: lastCalls.get(key)?.last_called_at ?? r.last_used_at });
       }
       continue;
@@ -250,6 +277,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
       needs_fix: null,
     },
     ghost,
+    unregistered,
     cleanup,
   };
 }
@@ -296,6 +324,7 @@ export function mergeDocsHealth<T extends { rule_hits?: RuleHitLike[] }>(
     interrupts_since: overview.interrupts_since,
     summary: { ...overview.summary, needs_fix: needsFix },
     ghost: overview.ghost,
+    unregistered: overview.unregistered,
     cleanup: overview.cleanup,
   };
 }

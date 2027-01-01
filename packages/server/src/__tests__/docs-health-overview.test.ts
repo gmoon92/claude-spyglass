@@ -6,7 +6,7 @@
  *    문서 건강은 (종류, 이름) 하나에 한 행, 걸린 프로젝트는 projects·locations 로 보인다(source_roots·sources 를 쉬운 이름으로).
  *  - other 는 이름만 같은 자기 commit 을 갖는다 → 같은 행이고 「내용이 다른 2벌」이다.
  *  - 워크트리·임시 폴더의 작업 복사본은 세지 않는다. 복사본에만 있는 이름은 수만 준다.
- *  - 이름이 바뀐 뒤에도 옛 이름(gpt-review)으로 불린 호출 → 헛도는 호출(ghost).
+ *  - 이름이 바뀐 뒤에도 옛 이름(gpt-review, 지워진 등록 행이 남아 있다)으로 불린 호출 → 헛도는 호출(ghost).
  *  - 90일 넘게 안 불린 문서 → 정리 후보. 새로 생긴 지 90일이 안 된 문서는 후보가 아니다.
  *  - 규칙 기반 놓침(HR2, meta 워커)의 rule_hits 는 그대로 두고 문서 행에 붙이며, 손볼 문서 수(needs_fix)를 낸다.
  */
@@ -76,7 +76,8 @@ beforeAll(() => {
   call('commit', 't1', NOW - 2 * DAY + 1000); // 같은 턴 두 번
   call('commit', 't2', NOW - DAY, { interrupted: true });
   call('old-report', 't0', NOW - 120 * DAY); // 120일 전 — 365일 요약에만 의미
-  call('gpt-review', 't3', NOW - DAY); // 카탈로그에 없는 옛 이름
+  call('gpt-review', 't3', NOW - DAY); // 이름이 바뀌어 등록이 지워진 옛 이름
+  db.instance.run(`INSERT INTO meta_documents (type, name, source, source_root, deleted_at) VALUES ('skill', 'gpt-review', 'projectSettings', ?, ?)`, [HUB, NOW - 5 * DAY]);
 
   // 중단 출처(5.1 K12)는 3일 전에 켜졌다 — 30일 기간은 걸치고, 그보다 앞선 기간은 셀 수 없다.
   ensureInterruptSourceSince(db.instance, NOW - 3 * DAY);
@@ -128,7 +129,7 @@ describe('buildDocsOverview — 문서 행', () => {
 });
 
 describe('buildDocsOverview — 헛도는 호출·정리 후보·요약', () => {
-  it('카탈로그에 없는 이름으로 불린 호출은 ghost', () => {
+  it('등록이 지워진 이름으로 불린 호출은 ghost', () => {
     expect(overview.ghost).toEqual([expect.objectContaining({ kind: 'skill', name: 'gpt-review', calls: 1 })]);
   });
 

@@ -9,7 +9,7 @@
 
 /** Claude Code 가 직접 정의한 빌트인 에이전트 이름 — 사용자 파일에 정의가 없어 카탈로그에 등록되지 않는다. */
 export const BUILTIN_AGENTS: ReadonlySet<string> = new Set([
-  'general-purpose', 'Explore', 'Plan', 'statusline-setup', 'claude-code-guide', 'output-style-setup',
+  'general-purpose', 'Explore', 'Plan', 'statusline-setup', 'claude-code-guide', 'output-style-setup', 'fork',
 ]);
 
 /** Claude Code 가 직접 정의한 빌트인 스킬 이름. */
