@@ -7,6 +7,7 @@
  *    가장 큰 턴(largest)은 전체가 있어야 안다. 지난번에 받은 턴이 있으면 그것으로 바로 고르고, 새 답이 오면 한 번 더 본다 —
  *    그사이 온 턴이 더 클 수 있다. 특정 턴(문서 건강 근거 턴, 주소 ?turn=)은 목록에 있으면 바로 고르고,
  *    새로 다 받았는데도 없으면(잘렸거나 지워짐) 조용히 무시한다.
+ *    새 답은 표지가 달린 뒤에 물은 답이다 — 그전에 물은 답에는 방금 생긴 턴이 없을 수 있다.
  *  - 다른 세션의 표지는 쓰지 않는다. 그 세션을 떠나 이 세션을 보고 있으면 지우고, 숨은 화면이면 둔다 —
  *    홈에서 누른 표지는 세션 화면이 아직 앞 세션을 든 채 숨어 있을 때 달린다(KeepScreens).
  *
@@ -40,7 +41,7 @@ export function focusNeedsRest(focus: TurnFocus, sessionId: string, turns: Reado
   return 'largest' in focus || !turns.some((t) => t.turn_id === focus.turnId);
 }
 
-/** 턴을 어디까지 받았나 — 다 받지 못함(최근 턴만 왔거나 실패) · 지난번에 받은 전체 · 새로 받은 전체. */
+/** 턴을 어디까지 받았나 — 다 받지 못함(최근 턴만 왔거나 실패) · 표지가 달리기 전에 물은 전체 · 달린 뒤에 물은 전체. */
 export type TurnsArrival = 'partial' | 'old' | 'fresh';
 
 export function useTurnFocus(sessionId: string, turns: ReadonlyArray<TurnLike>, arrival: TurnsArrival, pick: (turnId: string) => void): void {

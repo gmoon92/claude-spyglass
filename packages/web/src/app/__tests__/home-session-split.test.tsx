@@ -20,6 +20,7 @@ import { pathToRailPage } from '../AppRail';
 import { useKeyboardShortcuts } from '../use-keyboard-shortcuts';
 import { useAppStore } from '../../stores/app-store';
 import { useSSEStore } from '../../stores/sse-store';
+import { useViewStore } from '../../stores/view-store';
 import { statusEnvelope } from '../../test-support/status-fixture';
 import { ensureDom } from '../../test-support/ensure-dom';
 
@@ -262,6 +263,61 @@ describe('턴을 골라 연 상세는 그 턴이 보이는 흐름 탭이다 — 
     await flush();
     expect(where).toBe('/sessions/a1');
     expect(picked()).toBe('T2');
+  });
+
+  describe('이미 본 세션에 턴이 새로 생긴 뒤', () => {
+    const turn = (n: number, tokens = 1) => ({ turn_id: `T${n}`, turn_index: n, prompt: { id: `p${n}`, type: 'prompt', preview: `in ${n}`, timestamp: n }, summary: { total_tokens: tokens }, items: [], tool_calls: [], responses: [] });
+    const picked = () => container.querySelector<HTMLElement>('#turnList li.is-selected')?.dataset.turn;
+    const grow = () => { turns = [turn(5), turn(4, 5000), turn(3), turn(2, 900), turn(1)]; };
+    const reconnect = async () => {
+      await act(async () => { useSSEStore.setState({ resyncs: useSSEStore.getState().resyncs + 1 } as never); });
+      await flush();
+    };
+    beforeEach(async () => {
+      useViewStore.setState({ views: new Map() });
+      turns = [turn(3), turn(2, 900), turn(1)];
+      await mount('/sessions/a1');
+      expect(picked()).toBe('T3');
+    });
+
+    it('홈에 있는 동안 생긴 턴의 주소를 열면 그 턴이 골라진다', async () => {
+      act(() => go('/'));
+      await flush();
+      grow();
+      act(() => go('/sessions/a1?turn=T4'));
+      await flush();
+      expect(picked()).toBe('T4');
+      expect(useAppStore.getState().turnFocus).toBeNull();
+    });
+
+    it('홈에 있는 동안 더 큰 턴이 생겼으면 비싼 세션에서 그 턴으로 열린다', async () => {
+      act(() => go('/'));
+      await flush();
+      grow();
+      await act(async () => { container.querySelector<HTMLElement>('[data-home-expensive] .usage-top-row button, button.usage-top-row')!.click(); });
+      await flush();
+      expect(picked()).toBe('T4');
+      expect(useAppStore.getState().turnFocus).toBeNull();
+    });
+
+    it('보는 중에 아직 받지 않은 턴의 주소를 열면, 다음에 읽은 답에서 그 턴을 고른다', async () => {
+      grow();
+      act(() => go('/sessions/a1?turn=T4'));
+      await flush();
+      await reconnect();
+      expect(picked()).toBe('T4');
+    });
+
+    it('새로 읽어도 없는 턴이면 표지를 지우고, 뒤에 생겨도 옮기지 않는다', async () => {
+      act(() => go('/'));
+      await flush();
+      act(() => go('/sessions/a1?turn=T4'));
+      await flush();
+      expect(useAppStore.getState().turnFocus).toBeNull();
+      grow();
+      await reconnect();
+      expect(picked()).toBe('T5');
+    });
   });
 
   it('근거 턴 주소(?turn=)로 열 때도 같다', async () => {

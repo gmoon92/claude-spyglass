@@ -27,6 +27,7 @@ import { fetchSessionTurns, fetchTurnPayloads, type SessionTurnsResult, type Tur
 import { latestRead } from '../../lib/latest-read';
 import { sameJson } from '../../lib/same-json';
 import { useLivePace } from '../../lib/live-pace';
+import { useAppStore, type TurnFocus } from '../../stores/app-store';
 import { useSSEStore } from '../../stores/sse-store';
 import { putView, readView, useKept, viewKey } from '../../stores/view-store';
 
@@ -60,6 +61,8 @@ export interface UseSessionDetailResult {
   rest: RestTurns | null;
   /** 보이는 턴이 지난번에 받은 값이다(다시 연 뒤 새 응답 전) — 센 시각을 적는다. */
   old: boolean;
+  /** 가장 나중에 온 답을 물을 때 달려 있던 턴 고르기 표지 — 지금 표지와 다르면 그 답은 표지보다 먼저 물은 것이다. */
+  askedFocus: TurnFocus;
 }
 
 /** 아직 오지 않은 앞의 턴. */
@@ -174,21 +177,23 @@ function wholeTurns(view: string): HeldTurns | undefined {
 const holdsRecentOnly = (view: string): boolean => (readView(view)?.value as HeldTurns | null | undefined)?.totals !== undefined;
 /**
  * 턴을 읽는다. 전체를 가졌으면 그 뒤에 바뀐 턴만 묻고, 아니면 최근 턴을 먼저 받아 보인 뒤 전체를 받는다.
- * base 는 물을 때 가진 것 — 답은 여기에 맞춰 온다.
+ * base 는 물을 때 가진 것 — 답은 여기에 맞춰 온다. focus 는 물을 때 달려 있던 턴 고르기 표지다.
  */
-interface TurnsAnswer { base: HeldTurns | undefined; result: SessionTurnsResult }
+interface TurnsAnswer { base: HeldTurns | undefined; result: SessionTurnsResult; focus: TurnFocus }
 async function readTurns(view: string, sessionId: string, signal: AbortSignal, restart?: () => void): Promise<TurnsAnswer | null> {
   const base = wholeTurns(view);
+  let focus = useAppStore.getState().turnFocus;
   if (!base) {
     const recent = await fetchSessionTurns(sessionId, signal, { includePayload: false, limit: RECENT_TURNS });
     if (recent.failed) return null;
-    if (!recent.totals) return { base, result: recent };
+    if (!recent.totals) return { base, result: recent, focus };
     // 묻는 사이 다른 읽기가 전체를 받아 두었으면 덮지 않는다.
     if (!wholeTurns(view)) putView(view, { turns: mergeKept(view, recent.turns), prologue: recent.prologue, totals: recent.totals } satisfies HeldTurns);
     restart?.();
+    focus = useAppStore.getState().turnFocus;
   }
   const result = await fetchSessionTurns(sessionId, signal, { includePayload: false, sinceVersion: base?.version });
-  return result.failed ? null : { base, result };
+  return result.failed ? null : { base, result, focus };
 }
 /**
  * 다시 읽는다. 앞의 턴을 채우는 중이면 그 받기를 이어 쓰고(큰 세션 25MB 를 처음부터 또 받지 않게), 그사이 바뀐 턴만 더 묻는다.
@@ -236,7 +241,10 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
   const loadFailed = !!sessionId && held === null;
   const loading = !!sessionId && held === undefined;
   // 이번에 연 뒤 새로 받은 세션 — 아직이면 보이는 턴은 지난 값이라 시각을 적는다.
-  const [freshId, setFreshId] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<{ sessionId: string; focus: TurnFocus } | null>(null);
+  const markFresh = useCallback((id: string, { focus }: TurnsAnswer) => {
+    setFresh((cur) => (cur?.sessionId === id && cur.focus === focus ? cur : { sessionId: id, focus }));
+  }, []);
   // 앞의 턴을 채우지 못한 세션. 다시 읽는 동안에도 지우지 않는다 — 읽던 목록이 불러오는 중으로 바뀌었다 돌아오지 않게.
   const [unfilledId, setUnfilledId] = useState<string | null>(null);
   const totals = held?.totals;
@@ -275,14 +283,14 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
       answered();
       if (fast) putHeld(applyAnswer(view, fast));
       if (left.signal.aborted) return; // 떠난 뒤에 온 답은 다음에 열 때를 위해 두기만 한다
-      if (fast) setFreshId(sessionId);
+      if (fast) markFresh(sessionId, fast);
       else {
         putHeld(null); // 보던 턴이 있으면 그대로 두고, 처음이면 실패로 보인다
         if (holdsRecentOnly(view)) setUnfilledId(sessionId);
       }
     })();
     return () => left.abort();
-  }, [sessionId, begin, view, putHeld]);
+  }, [sessionId, begin, view, putHeld, markFresh]);
 
   // ── SSE 라이브 갱신(레거시 refreshDetailSession 등가, React 포트 미이식분 복원) ──
   //   진행 중 세션 상세를 보는 동안 새 요청이 SSE 로 도착하면(sse-store.feed 에 prepend), 그 세션의
@@ -314,10 +322,10 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
         return;
       }
       putHeld(applyAnswer(view, answer));
-      setFreshId(sessionId);
+      markFresh(sessionId, answer);
     });
     return () => ctrl.abort();
-  }, [sessionId, begin, tick, resyncs, view, putHeld]);
+  }, [sessionId, begin, tick, resyncs, view, putHeld, markFresh]);
 
   // 활성 턴 ID — 명시값 우선, 없으면 최신 턴(turn-views.js:923-925).
   //   흐름 탭을 내려 읽는 동안은 그때 보던 턴에 머문다 — 새 턴이 와도 읽던 표가 통째로 바뀌지 않는다. 맨 위로 올라오면 다시 최신 턴이다.
@@ -400,6 +408,7 @@ export function useSessionDetail(sessionId: string | null | undefined): UseSessi
     loading,
     loadFailed,
     rest,
-    old: held != null && freshId !== sessionId && !(rest && !rest.failed),
+    old: held != null && fresh?.sessionId !== sessionId && !(rest && !rest.failed),
+    askedFocus: fresh?.focus ?? null,
   };
 }

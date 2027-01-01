@@ -188,11 +188,12 @@ export function SessionDetailContainer({
     loadFailed,
     rest,
     old,
+    askedFocus,
   } = useSessionDetail(sessionId);
-  // 홈 비싼 세션에서 열었으면(store.turnFocus) 가장 큰 턴을 고른다(4.17 AS-13).
-  useTurnFocus(sessionId, turns, loading || loadFailed || rest !== null ? 'partial' : old ? 'old' : 'fresh', setActiveTurnId);
-  // 고를 턴이 아직 안 왔으면 흐름 탭은 받는 중으로 둔다 — 최신 턴을 보였다가 그 턴으로 건너뛰지 않게.
   const turnFocus = useAppStore((s) => s.turnFocus);
+  // 홈 비싼 세션에서 열었으면(store.turnFocus) 가장 큰 턴을 고른다(4.17 AS-13).
+  useTurnFocus(sessionId, turns, loading || loadFailed || rest !== null ? 'partial' : old || askedFocus !== turnFocus ? 'old' : 'fresh', setActiveTurnId);
+  // 고를 턴이 아직 안 왔으면 흐름 탭은 받는 중으로 둔다 — 최신 턴을 보였다가 그 턴으로 건너뛰지 않게.
   const setTurnFocus = useAppStore((s) => s.setTurnFocus);
   const seeking = rest !== null && !rest.failed && focusNeedsRest(turnFocus, sessionId, turns);
   // 채우지 못한 목록에서 스스로 고르거나 읽기 시작했으면, 나중에 채워져도 찾던 턴으로 옮기지 않는다.
