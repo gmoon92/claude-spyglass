@@ -40,28 +40,29 @@ export function computeMissCandidates(db: Database, range: MissRange): MissCandi
     // 사람 글에 붙은 Orca 알림은 사람이 친 말이 아니다 — 걷어 낸 글로 점수·발췌를 만든다.
     text: p.text === null ? null : stripToolNotices(p.text),
   }));
-  // 설명과 자동 호출 여부는 화면에 보이는 기준 벌의 것. 쓸 수 있던 프로젝트와 시각은 모델이 부를 수 있는 벌을 모두 본다
-  //   (워크트리에서도 그 문서를 부른다). 작업 복사본에만 있는 문서는 개요처럼 뺀다.
-  const { isWorkCopy, definitionOf } = docCopyRules(db, range.project);
+  // 모든 벌을 넘긴다 — 쓸 수 있던 프로젝트와 직접 부른 수는 벌마다 본다. 설명은 앞의 것을 쓰므로(findMissCandidates)
+  //   화면에 보이는 기준 벌을 맨 앞에 둔다. 기준 벌이 수동 전용이면 모델이 부를 수 있는 벌 가운데서 고른다.
+  const { definitionOf } = docCopyRules(db, range.project);
   const copiesOfDoc = new Map<string, MatchDocRow[]>();
   for (const d of listMatchDocs(db)) {
     const key = docKey(d.kind, d.name);
     const copies = copiesOfDoc.get(key);
     if (copies) copies.push(d); else copiesOfDoc.set(key, [d]);
   }
-  const docs = [...copiesOfDoc.values()].flatMap((copies) => {
-    if (copies.every(isWorkCopy)) return [];
-    const { description, auto_invocable } = definitionOf(copies);
-    return copies.filter((d) => d.auto_invocable).map((d) => ({
-      kind: d.kind,
-      name: d.name,
-      description,
-      auto_invocable,
-      global: GLOBAL_SOURCES.has(d.source) || (d.source !== 'projectSettings' && !d.source_root),
-      projects: d.source === 'projectSettings' && d.source_root ? [projectOfRoot(d.source_root)] : [],
-      first_seen_at: d.first_seen_at,
-    }));
+  const ordered = [...copiesOfDoc.values()].flatMap((copies) => {
+    const auto = copies.filter((d) => d.auto_invocable);
+    const first = definitionOf(auto.length > 0 ? auto : copies);
+    return [first, ...copies.filter((d) => d !== first)];
   });
+  const docs = ordered.map((d) => ({
+    kind: d.kind,
+    name: d.name,
+    description: d.description,
+    auto_invocable: d.auto_invocable,
+    global: GLOBAL_SOURCES.has(d.source) || (d.source !== 'projectSettings' && !d.source_root),
+    projects: d.source === 'projectSettings' && d.source_root ? [projectOfRoot(d.source_root)] : [],
+    first_seen_at: d.first_seen_at,
+  }));
   const calls = listMatchCalls(db, r);
   return findMissCandidates({ prompts, docs, calls, compactions: listCompactionTimes(db, r, calls.map((c) => c.session_id)) });
 }

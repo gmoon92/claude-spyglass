@@ -21,8 +21,8 @@
  *   → 문서 건강 Worker(docs-health/compute-worker.ts) → buildSessionMisses.
  */
 import type { Database } from 'bun:sqlite';
-import { getMetadata, getSessionById, listMatchDocs, listSessionTurnMisses, logVerbose } from '@spyglass/storage';
-import { docCopyRules, manualOnlyOf } from '../docs-health/doc-copies';
+import { getMetadata, getSessionById, listManualOnlyDocNames, listMatchDocs, listSessionTurnMisses, logVerbose } from '@spyglass/storage';
+import { docCopyRules } from '../docs-health/doc-copies';
 import { TURN_SNAPSHOT_TO_KEY } from '../docs-health/turn-snapshot';
 import { createWorkerMemo, type WorkerState } from '../docs-health/worker-memo';
 import { isBroadRule, type HitRule } from './rules';
@@ -133,10 +133,10 @@ export function buildSessionMisses(
     const { rules, unread_roots } = collectRules(db);
     if (unread_roots.size > 0) rulesUnread = true;
     const broad = broadDocKeys(rules);
-    const isManualOnly = manualOnlyOf(db);
+    const manualOnly = listManualOnlyDocNames(db);
     const docIdOf = docIdResolver(db, getSessionById(db, sessionId)?.project_name);
     for (const r of rows) {
-      if (r.kind === 'command' || isManualOnly(r.doc) || broad.has(`${r.kind}\u0000${r.doc}`)) continue;
+      if (r.kind === 'command' || manualOnly.has(r.doc) || broad.has(`${r.kind}\u0000${r.doc}`)) continue;
       const last = turns.at(-1);
       const miss = { doc: r.doc, doc_id: docIdOf(r.kind, r.doc), kind: r.kind, excerpt: r.excerpt };
       if (last && last.turn_id === r.turn_id) last.misses.push(miss);

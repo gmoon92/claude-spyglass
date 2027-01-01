@@ -4,8 +4,9 @@
  *  - 작업 복사본: 프로젝트 문서의 뿌리가 카탈로그의 다른 뿌리 안에 있고, 그 뿌리 아래 **남은 경로**에 점으로 시작하는 폴더가
  *    있으면(`.worktrees/…`, `.claude/.tmp/…`) 복사본이다. 전체 경로로 보면 ~/.dotfiles 에 둔 프로젝트가 모두 빠진다.
  *    홈 폴더(와 그 위)는 「다른 뿌리」로 치지 않는다 — 홈이 뿌리로 등록되면 같은 일이 생긴다.
- *  - 기준 벌: 설명·자동 호출 여부·경로·고친 이력을 어느 벌에서 읽을지. 개요·규칙 놓침·판정 후보·상세 조회·세션 놓침이 같은 식을 쓴다.
- *  - 규칙 뿌리: 규칙 문장을 읽을 곳. 작업 복사본은 빼고, 프로젝트로 좁히면 그 프로젝트와 사용자 공용만.
+ *  - 기준 벌: 화면에 보일 설명·경로·고친 이력을 어느 벌에서 읽을지. 개요·판정 후보·상세 조회·세션 놓침이 같은 식을 쓴다.
+ *  - 규칙 뿌리: 화면에 규칙 문장을 보일 곳. 작업 복사본은 빼고, 프로젝트로 좁히면 그 프로젝트와 사용자 공용만.
+ *  - 놓침 판정은 여기 규칙으로 거르지 않는다 — 모든 벌의 규칙으로, 명령을 친 저장소의 규칙과 견준다(hit-rate/service judgeRange).
  *
  * 호출: overview.ts, doc-effect.ts, doc-projects.ts, hit-rate/{service,miss-service,session-misses}.ts, routes/docs-health-cases.ts.
  */
@@ -89,32 +90,12 @@ export function copiesOf(db: Database, doc: Pick<MatchDocRow, 'kind' | 'name'>):
   return listMatchDocs(db).filter((d) => d.kind === doc.kind && d.name === doc.name);
 }
 
-/** 규칙 문장을 읽을 뿌리 — 작업 복사본은 빼고, 프로젝트로 좁히면 그 프로젝트와 사용자 공용만. */
+/** 화면에 규칙 문장을 보일 뿌리 — 작업 복사본은 빼고, 프로젝트로 좁히면 그 프로젝트와 사용자 공용만. */
 export function docRuleRoots(db: Database, project?: string | null): ReturnType<typeof listRuleRoots> {
   const roots = listRuleRoots(db);
   const isWorkCopy = makeIsWorkCopy(roots.map((r) => r.root));
   const names = project ? new Set(resolveProjectNames(db, project)) : null;
   return roots.filter(({ source, root }) => source === 'userSettings' || (!isWorkCopy({ source, source_root: root }) && (!names || names.has(basename(root)))));
-}
-
-/**
- * 자동 호출 대상이 아닌(`disable-model-invocation: true`) 문서 이름인가 — 놓침을 세지 않는다(5.1 기획 K2).
- * 규칙은 스킬 이름으로 걸리므로 그 이름의 스킬 기준 벌로 본다. 스킬이 없으면 같은 이름의 다른 문서로 본다. 등록이 없으면 아니다.
- */
-export function manualOnlyOf(db: Database, project?: string | null): (name: string) => boolean {
-  const { definitionOf } = docCopyRules(db, project);
-  const docs = listMatchDocs(db);
-  const known = new Map<string, boolean>();
-  return (name) => {
-    let manual = known.get(name);
-    if (manual === undefined) {
-      const named = docs.filter((d) => d.name === name);
-      const skills = named.filter((d) => d.kind === 'skill');
-      manual = named.length > 0 && !definitionOf(skills.length > 0 ? skills : named).auto_invocable;
-      known.set(name, manual);
-    }
-    return manual;
-  };
 }
 
 /** 주소의 문서 번호 → 같은 문서의 살아 있는 벌. 접혀 안 보이거나 지워진 벌의 번호여도 된다. 모르는 번호면 빈 목록. */
@@ -123,10 +104,10 @@ export function copiesOfId(db: Database, id: number): MatchDocRow[] {
   return doc ? copiesOf(db, doc) : [];
 }
 
-/** 주소의 문서 번호 → 기준 벌. 살아 있는 벌이 없으면 null. */
+/** 주소의 문서 번호 → 기준 벌. 자동 호출 여부는 개요 행처럼 모든 벌로 정한다. 살아 있는 벌이 없으면 null. */
 export function resolveDoc(db: Database, id: number, project?: string | null): MatchDocRow | null {
   const copies = copiesOfId(db, id);
-  return copies.length > 0 ? docCopyRules(db, project).definitionOf(copies) : null;
+  return copies.length > 0 ? { ...docCopyRules(db, project).definitionOf(copies), auto_invocable: copies.some((c) => c.auto_invocable) } : null;
 }
 
 /** 문서 행 id → 마지막으로 본 내용 해시. 동기화가 저장해 둔 값이라 파일을 읽지 않는다. */

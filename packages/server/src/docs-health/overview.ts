@@ -58,7 +58,7 @@ export interface DocHealthRow {
   past_ids: number[];
   kind: string;
   name: string;
-  /** 기준 벌의 실제 파일 — 설명(has_description)·auto_invocable 도 이 벌의 값이다. 프로젝트로 좁히면 그 프로젝트의 벌. */
+  /** 기준 벌의 실제 파일 — 설명(has_description)도 이 벌의 값이다. 프로젝트로 좁히면 그 프로젝트의 벌. */
   real_path: string | null;
   projects: string[];
   /** 등록된 위치 전부(작업 복사본 포함). 기준 벌이 맨 앞. */
@@ -68,7 +68,7 @@ export interface DocHealthRow {
   /** 실제 파일이 real_path 와 같은 위치 수(링크 포함, 작업 복사본 제외). 내용만 같고 따로 있는 파일은 세지 않는다. */
   same_file_locations: number;
   /**
-   * 모델이 스스로 부를 수 있나 — `disable-model-invocation: true` 면 false. false 문서는 놓침을 세지 않고
+   * 모델이 스스로 부를 수 있나 — 모든 벌이 `disable-model-invocation: true` 면 false(놓침 판정과 같은 기준). false 문서는 놓침을 세지 않고
    * 손볼 문서 수·정리 후보에 넣지 않는다(5.1 기획 K2). 표시는 행에 남긴다.
    */
   auto_invocable: boolean;
@@ -257,7 +257,7 @@ export function buildDocsOverview(db: Database, args: DocsOverviewArgs, now: num
         .map((s) => ({ id: s.id!, project: projectOf(s.source_root), source: s.source, file_path: s.file_path, work_copy: isWorkCopy(s) })),
       content_variants: variants || null,
       same_file_locations: own.filter((s) => s.file_path != null && realpathOf(s.file_path) === realPath).length,
-      auto_invocable: definition.auto_invocable !== false,
+      auto_invocable: r.sources.some((s) => byId.get(s.id)!.auto_invocable !== false),
       has_description: hasDescription(definition.description),
       calls: r.invocations,
       failures: r.failures,

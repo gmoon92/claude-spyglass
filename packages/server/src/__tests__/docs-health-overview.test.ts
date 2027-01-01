@@ -214,7 +214,7 @@ describe('같은 이름의 벌 — 작업 복사본·내용이 다른 벌·프�
     const all = row('report')!;
     const two = row('report', 'two')!;
     expect(all).toMatchObject({ real_path: join(HOME, 'w/one/.claude/skills/report/SKILL.md'), has_description: true, auto_invocable: true });
-    expect(two).toMatchObject({ id: all.id, real_path: join(HOME, 'w/two/.claude/skills/report/SKILL.md'), has_description: false, auto_invocable: false });
+    expect(two).toMatchObject({ id: all.id, real_path: join(HOME, 'w/two/.claude/skills/report/SKILL.md'), has_description: false, auto_invocable: true }); // 놓침처럼 모든 벌로 정한다
     expect(two.locations.map((l) => l.project)).toEqual(['two', 'one']);
   });
 
