@@ -43,7 +43,7 @@ export function mergeSessionLists<T extends { id: string; project_name: string }
 
 /**
  * 선택 프로젝트의 세션(기간 안). 프로젝트·기간·재연결 신호가 바뀌면 다시 읽는다.
- * 실패하면 직전 값을 둔다(전체 목록은 그대로 보이므로 따로 실패 표시는 하지 않는다).
+ * 실패하면 직전 값을 둔다. 직전 값도 없으면 failed — 전체 목록에서 거른 줄만으로는 이 프로젝트의 수를 말할 수 없다.
  */
 const NO_SESSIONS: Session[] = [];
 
@@ -51,6 +51,8 @@ export interface ProjectSessions {
   rows: Session[];
   /** 고른 프로젝트의 첫 답 전 — 전체 목록에 그 프로젝트 세션이 없을 때 「데이터 없음」 을 먼저 보이지 않게. */
   loading: boolean;
+  /** 고른 프로젝트의 첫 답을 받지 못했다. */
+  failed: boolean;
   /** 이 프로젝트에 아직 받지 않은 세션이 있으면 더 부르는 길. */
   more: MoreSessions | null;
 }
@@ -64,27 +66,28 @@ export function useProjectSessions(project: string | null, range: RangeParams, r
   const view = projectSessionsView(project, range);
   const [kept, put] = useKept<KeptSessions>(view);
   const { asked, attempt, more } = useSessionPages(view);
-  const [failed, setFailed] = useState(false);
+  const [failedView, setFailedView] = useState<string | null>(null);
   useScreenEffect(() => {
     if (!project) return;
     let here = true;
-    setFailed(false);
+    setFailedView(null);
     // 답이 오기 전에 떠나도 그 답은 받아 둔다(lib/latest-read).
     void latestRead('project-sessions', `${view}#${resyncs}#${asked}#${attempt}`, (signal) =>
       fetchSessionsByProject(project, asked, signal, { from, to }),
     ).then((r) => {
       const ok = r !== null && !r.failed;
       if (ok && asked === askedOf(view)) put({ rows: keepSameRows((readView(view)?.value as KeptSessions | undefined)?.rows ?? [], r.rows), total: r.total ?? r.rows.length });
-      if (!here || ok) return;
-      setFailed(true);
-      if (!readView(view)) put({ rows: [], total: 0 }); // 보던 목록이 있으면 지우지 않는다
+      if (here && !ok) setFailedView(view);
     });
     return () => { here = false; };
   }, [project, from, to, resyncs, view, put, asked, attempt]);
   const rows = kept?.rows ?? NO_SESSIONS;
+  const failed = failedView === view;
+  const first = project !== null && kept === undefined;
   return {
     rows,
-    loading: project !== null && kept === undefined,
+    loading: first && !failed,
+    failed: first && failed,
     more: useMemo(() => (project ? more(rows.length, kept?.total, failed) : null), [project, more, rows, kept, failed]),
   };
 }

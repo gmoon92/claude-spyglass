@@ -25,7 +25,7 @@ const beta = [5000, 5001, 5002].map((i) => row(i, 'beta'));
 let host: HTMLDivElement;
 let root: Root;
 let sessions: Row[];
-let down: boolean;
+let down: boolean | 'project';
 /** 답을 늦출 때 넣는다. */
 let wait: Promise<void> | null;
 let lists: string[];
@@ -46,7 +46,7 @@ beforeEach(() => {
     }
     lists.push(`${project ?? '*'} ${url.searchParams.get('limit')}`);
     await wait;
-    if (down) return new Response('', { status: 500 });
+    if (down === true || (down && project)) return new Response('', { status: 500 });
     const all = project ? sessions.filter((s) => s.project_name.startsWith(project)) : sessions;
     return new Response(JSON.stringify({ success: true, data: all.slice(0, Number(url.searchParams.get('limit'))), meta: { total: all.length } }));
   }));
@@ -149,6 +149,22 @@ it('처음부터 받지 못한 목록을 다시 부르는 동안 0건으로 보�
   await answer();
   expect(head()).toContain('(1,203)');
 });
+
+it.each([['목록에 없던 프로젝트', 'beta', 0, '(3)'], ['일부만 보이는 프로젝트', 'alpha', 500, '(1,200)']])(
+  '%s의 세션을 받지 못하면 수를 적지 않고 다시 부를 길을 둔다', async (_name, project, shown, total) => {
+    await open();
+    down = 'project';
+    await pick(project);
+    await until(() => ids().length >= shown);
+    expect(ids()).toHaveLength(shown);
+    expect(box().textContent).not.toContain('no-data');
+    expect([head(), foot()]).toEqual(['', '']);
+    const answer = await retryHeld();
+    expect([head(), foot()]).toEqual(['', '']);
+    await answer();
+    expect(head()).toContain(total);
+    expect(retry()).toBeNull();
+  });
 
 it('새 세션이 오면 바로 다시 읽고 이어 받은 것은 남는다. 이어지는 것은 간격을 두고 한 번에 읽는다', async () => {
   await open();

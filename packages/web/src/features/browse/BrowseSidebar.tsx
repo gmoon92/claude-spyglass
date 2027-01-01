@@ -78,9 +78,9 @@ export interface BrowseSidebarProps {
   onSelectSession?: (id: string) => void;
   /** 「모든 세션 · 최근 요청」 행 — /sessions 로. */
   onSelectAll?: () => void;
-  /** 세션 목록 첫 응답 전 — 빈 목록을 스켈레톤으로. */
+  /** 이 목록의 첫 응답 전 — 빈 목록을 스켈레톤으로. 전체 목록에서 거른 줄이 먼저 보일 수 있다. */
   sessionsLoading?: boolean;
-  /** 세션 목록 조회 실패(ops #15) — 「불러오지 못함 [다시 시도]」. */
+  /** 이 목록을 한 번도 받지 못했다(ops #15) — 「불러오지 못함 [다시 시도]」. */
   sessionsLoadFailed?: boolean;
 }
 
@@ -158,7 +158,7 @@ export function BrowseSidebar({
   const total = search ? view.total : Math.max(view.total, more?.total ?? 0);
   // 개수를 모를 때(첫 응답 전·불러오기 실패)는 머리·발 개수를 비운다 — 가짜 「0개」 를 보이지 않는다(H1 · F8 · D8).
   const firstLoad = Boolean(sessionsLoading) && view.total === 0;
-  const countUnknown = firstLoad || (sessions.length === 0 && Boolean(sessionsLoadFailed));
+  const countUnknown = Boolean(sessionsLoading) || Boolean(sessionsLoadFailed);
   const rangeText = countUnknown
     ? null
     : search && more
@@ -288,6 +288,8 @@ export function BrowseSidebar({
         </table>
         {!hidden && more?.state === 'failed' ? (
           <LoadFailed onRetry={more.load ?? undefined} />
+        ) : !hidden && sessionsLoadFailed && view.rows.length > 0 ? (
+          <LoadFailed onRetry={markResync} />
         ) : showMore && !firstLoad ? (
           <button type="button" className="sessions-list-more" disabled={!hidden && more?.state === 'loading'} onClick={showMore}>
             {t(hidden ? 'ui:sessions-list.more' : more?.state === 'loading' ? 'ui:html.detail-loading' : 'ui:sessions-list.load-more')}

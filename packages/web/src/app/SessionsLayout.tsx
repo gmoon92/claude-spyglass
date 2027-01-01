@@ -177,11 +177,11 @@ export function SessionsLayout(): ReactElement {
         more={projectFilter ? projectSessions.more : moreSessions}
         selectedProject={projectFilter}
         selectedSession={openSession}
-        sessionsLoading={sessionsLoading || projectSessions.loading}
+        sessionsLoading={projectFilter ? projectSessions.loading : sessionsLoading}
         onSelectProject={handleSelectProject}
         onSelectSession={handleSelectSession}
         onSelectAll={handleSelectAll}
-        sessionsLoadFailed={sessionsLoadFailed}
+        sessionsLoadFailed={projectFilter ? projectSessions.failed : sessionsLoadFailed}
       />
 
       <main className="right-panel" data-testid="sessions-main" tabIndex={-1}>
