@@ -160,7 +160,7 @@ const CONTRACTS: Contract[] = [
   {
     path: '/api/friction/week',
     shape: 'object',
-    required: ['from', 'to', 'runs'],
+    required: ['from', 'to', 'runs', 'run_count', 'prev_run_count'],
   },
   {
     // HR2(규칙 기반 놓침) 필드 + 문서 건강 필드(docs-health/overview mergeDocsHealth)

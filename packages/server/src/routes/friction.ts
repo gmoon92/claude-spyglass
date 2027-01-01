@@ -18,8 +18,10 @@
  *                    cause 가 null 이면 단서(hint: {from: 'error' | 'description', text} | null)를 준다. 경로와 업무 글이 섞인다.
  *                    세션마다 턴을 한 번 더 읽으므로 홈처럼 자주 부르는 곳은 주지 않는다.
  *
- *   - GET /api/friction/week — 지난주(types/week.ts)에 가장 길게 막힌 곳 3개(주간 요약)
- *       응답: { success, data: { from, to, runs } }. runs 는 같은 기간을 turns=1 로 읽은 repeated_failures 의 앞 3개와 같다.
+ *   - GET /api/friction/week — 지난주(types/week.ts)에 가장 길게 막힌 곳 3개(주간 요약)와 막힌 일의 수
+ *       응답: { success, data: { from, to, runs, run_count, prev_run_count } }. 수는 repeated_failures 묶음의 수이고 prev 는 그 앞 주다.
+ *       읽을 수 있는 이벤트 수를 넘긴 주는 다 세지 못해 null 이다. 그 앞 주를 처음부터 기록했는지는 보지 않는다(/api/usage/week prev_weight 가 말한다).
+ *       runs 는 같은 기간을 turns=1 로 읽은 repeated_failures 의 앞 3개와 같다.
  *       한 주를 다 읽고 턴은 3개만 찾는다. 디스크가 바쁘면 1초를 넘기도 해 집계 줄에서 돈다(read-runner HEAVY).
  *
  *   소비자: 허브 task-observer 의 객관 신호 보조 입력.
@@ -45,9 +47,14 @@ function numParam(url: URL, key: string): number | undefined {
 
 export const frictionRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path === '/api/friction/week' && method === 'GET') {
-    const { from, to } = lastWeekOf(Date.now());
-    const { repeated_failures } = getFrictionSummary(db, { fromTs: from, toTs: to, causes: true, limit: FRICTION_MAX_LIMIT });
-    return jsonResponse({ success: true, data: { from, to, runs: locateRepeatTurns(db, repeated_failures.slice(0, WEEK_RUNS)) } });
+    const { from, to, prevFrom } = lastWeekOf(Date.now());
+    const week = getFrictionSummary(db, { fromTs: from, toTs: to, causes: true, limit: FRICTION_MAX_LIMIT });
+    const prev = getFrictionSummary(db, { fromTs: prevFrom, toTs: from - 1, limit: FRICTION_MAX_LIMIT });
+    const countOf = (s: typeof week): number | null => (s.truncated ? null : s.repeated_failures.length);
+    return jsonResponse({
+      success: true,
+      data: { from, to, runs: locateRepeatTurns(db, week.repeated_failures.slice(0, WEEK_RUNS)), run_count: countOf(week), prev_run_count: countOf(prev) },
+    });
   }
   if (path !== '/api/friction' || method !== 'GET') return null;
 

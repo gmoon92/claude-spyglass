@@ -187,5 +187,7 @@ describe('GET /api/friction/week', () => {
     expect(body.runs.map((r: { session_id: string; streak: number }) => [r.session_id, r.streak])).toEqual([['w6', 6], ['w5', 5], ['w4', 4]]);
     expect(body.runs[0]).toMatchObject({ cause: { kind: 'missing-path', count: 6 }, hint: null });
     expect(body.runs).toEqual((await read(`?turns=1&from=${from}&to=${to}`)).repeated_failures.slice(0, 3));
+    // 막힌 일의 수는 셋에서 자르지 않고, 그 앞 주의 수와 견줄 수 있게 준다.
+    expect([body.run_count, body.prev_run_count]).toEqual([4, 1]);
   });
 });
