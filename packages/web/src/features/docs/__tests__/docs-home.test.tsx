@@ -355,12 +355,13 @@ it('종류로 거르면 남은 줄이 제자리를 찾아 미끄러지고, 차�
   await open('/docs');
   expect(names()).toEqual(['b1', 'a1', 'a2', 'a3', 'a4']);
   const { slid, stop } = watchSlides();
+  const moved = (): string[] => slid.map((n) => text(`[data-slides="${n}"] > :first-child`));
   try {
     await pickSift('order-most');
     expect([names(), slid]).toEqual([['a4', 'a3', 'b1', 'a2', 'a1'], []]);
     await click('.docs-find [aria-haspopup]', 'kind-all');
     await click('[role=menuitemradio]', 'kind-agent');
-    expect([names(), slid]).toEqual([['a4', 'a3', 'a2', 'a1'], ['agent:a2', 'agent:a1']]);
+    expect([names(), moved()]).toEqual([['a4', 'a3', 'a2', 'a1'], ['a2', 'a1']]);
     await pickSift('show-used');
     slid.length = 0;
     await click('.docs-sift .kit-btn.text');
@@ -688,6 +689,14 @@ it('오른쪽 클릭으로 문서의 줄은 경로를, 요청의 줄은 번호�
   await act(async () => setPrivacyMask(true));
   expect(all('.again-hit')).toHaveLength(2);
   expect(all('[data-copy-path], [data-copy-id]')).toHaveLength(0);
+});
+
+it('이름을 가리면 줄의 코드에도 원래 이름이 남지 않는다', async () => {
+  await open('/docs');
+  const code = (): string => all('.docs-row').map((e) => e.outerHTML).join('');
+  expect(code()).toContain('report');
+  await act(async () => setPrivacyMask(true));
+  expect(code()).not.toContain('report');
 });
 
 it.each(['/docs/fix', '/docs/tools', '/docs/tools/Bash', '/docs/never/skill%3Acopied'])('옛 묶음의 주소 %s 는 한눈으로 간다', async (old) => {
