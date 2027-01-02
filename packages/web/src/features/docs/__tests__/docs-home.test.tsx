@@ -418,6 +418,35 @@ it('세는 데 오래 걸리면 지난 목록을 곧바로 세운다. 새 값이
   expect(lines().slice(0, 3)).toEqual(['report*', 'followed', '+once 1']);
 });
 
+it('걸러 두었으면 새 값에서 그 쪽이 아닌 줄은 빠지고, 새로 그 쪽이 된 줄은 [더 보기] 뒤에 든다', async () => {
+  localStorage.setItem('spyglass:docs-sift', 'unused,name');
+  const rest = ['alpha', 'zeta'].map((name) => use(name, 'unused', null, 'command'));
+  const docs = ['alpha', 'idle', 'aged', 'zeta'].map((name, i) => doc(20 + i, name, 'command'));
+  const turned = (idle: string, aged: string) => ({ uses: [...rest, use('idle', idle, null, 'command'), use('aged', aged, null, 'command')], docs, rule_hits: [] });
+  answers['/api/docs-health?'] = { ...HEALTH, ...turned('used', 'unused') };
+  const { done } = countLong(turned('unused', 'used'));
+  await open('/docs');
+  expect(names()).toEqual(['alpha', 'idle', 'zeta']);
+  done();
+  await settle(600);
+  expect(lines()).toEqual(['alpha', 'zeta', '+ui:docs-home.more']);
+  await click('.docs-weave > .docs-fold');
+  expect(names()).toEqual(['alpha', 'zeta', 'aged']);
+});
+
+it('접은 줄도 새 값에서 쪽이 바뀌면 그쪽 접은 줄로 옮긴다. 접은 것과 위에 선 것을 더하면 그 쪽의 수다', async () => {
+  const docs = [doc(7, 'report'), doc(21, 'idle', 'command'), doc(22, 'aged', 'command')];
+  const turned = (idle: string, aged: string) => ({ uses: [use('report', 'used', '2027-03-05'), use('idle', idle, null, 'command'), use('aged', aged, null, 'command')], docs, rule_hits: [] });
+  answers['/api/docs-health?'] = { ...HEALTH, ...turned('unsure', 'unused') };
+  const { done } = countLong(turned('unused', 'unused'));
+  await open('/docs');
+  expect(lines()).toContain('+fold ui:docs-home.show-unused 2');
+  done();
+  await settle(600);
+  expect(lines()).toContain('+fold ui:docs-home.show-unused 1');
+  expect(lines()).toContain('+fold ui:docs-home.show-unsure 1');
+});
+
 it('지난 목록도 없으면 불린 문서의 줄을 1초 안에 세우고, 늦게 안 것은 줄 끝과 접은 줄에만 든다', async () => {
   const { done } = countLong(null);
   await open('/docs');

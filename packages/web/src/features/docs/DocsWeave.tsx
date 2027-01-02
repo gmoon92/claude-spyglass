@@ -95,9 +95,13 @@ export function DocsWeave({ weave, ahead, told, onDoc }: { weave: WeaveRead; ahe
   const chosen = [sift.show !== 'all' && t(SHOW_KEYS[sift.show]), sift.order !== 'recent' && t(ORDER_KEYS[sift.order])].filter(Boolean);
   const plain = chosen.length === 0 && !wanted;
   const look = firstLook(plain ? laid.filter(fits) : []);
-  const fold = (f: (typeof FOLDS)[number]): WeaveRow[] => (plain ? [...look[f], ...added.filter((r) => lateFold(r) === f)] : []);
-  const before = plain ? look.rest : sorted(laid.filter((r) => fits(r) && shows(r)), sift.order);
-  const after = plain ? added.filter((r) => lateFold(r) === 'rest') : sorted(added.filter(shows), sift.order);
+  const fresh = (r: WeaveRow): WeaveRow => now.get(r.key) ?? r;
+  // 새 값에서 쪽이 바뀐 줄은 처음 선 자리에 두지 않고 늦게 온 줄과 함께 옮긴다.
+  const loose = plain ? [...added, ...FOLDS.flatMap((f) => look[f].map(fresh).filter((r) => lateFold(r) !== f))] : [];
+  const fold = (f: (typeof FOLDS)[number]): WeaveRow[] => [...look[f].filter((r) => lateFold(fresh(r)) === f), ...loose.filter((r) => lateFold(r) === f)];
+  const before = plain ? look.rest : sorted(laid.filter((r) => fits(r) && shows(r) && shows(fresh(r))), sift.order);
+  const standing = new Set(before.map((r) => r.key));
+  const after = plain ? loose.filter((r) => lateFold(r) === 'rest') : sorted(pool.filter((r) => shows(r) && !standing.has(r.key)), sift.order);
   const cut = plain ? Math.max(0, SHOWN - look.fix.length) : cutAt(before.length || after.length, PAGE);
   // 이어 붙일 [더 보기]가 없으면 늦게 온 것은 접은 줄의 아래에 선다. 접은 줄이 밀리지 않는다.
   const apart = plain && before.length <= cut;
