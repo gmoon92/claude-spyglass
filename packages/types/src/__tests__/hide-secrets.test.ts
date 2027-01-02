@@ -98,9 +98,23 @@ describe('가운데에서 잘리고 뒤에 글이 이어진 키', () => {
     for (const after of ['"}', '\\"}"', '\\n다음', ' 다음']) expect(hideSecrets(`앞\n${head}gLMzAlOgAsMIsmqK${after}`)).toBe(`앞\n${head}${H}${after}`);
   });
 
+  it('대문자와 밑줄로 된 값도 설정에 적힌 것이면 가린다', () => {
+    for (const text of ['API_KEY=QWZB_TKXR_MNPV', '{"secret": "QWZB_TKXR_MNPV"}', 'password: QWZB_TKXR_MNPV\nport: 1', 'token = "QWZB_TKXR_MNPV"']) expect(hideSecrets(text)).not.toContain('QWZB');
+  });
+
+  it('이름 붙은 값 안에 잘린 키처럼 생긴 조각이 있어도 값을 통째로 가린다', () => {
+    for (const inner of ['glpat-QW3ZB7T', 'AKIAQW3ZB', 'sk-qW3zB', 'Bearer mAdeUpqZxW', 'npm_qW3zB']) {
+      expect(hideSecrets(`{"password": "one ${inner} two", "n": 1}`)).toBe(`{"password": "${H}", "n": 1}`);
+      expect(hideSecrets(`secret = 'one ${inner} two' 를`)).toBe(`secret = '${H}' 를`);
+      if (!inner.startsWith('Bearer')) expect(hideSecrets(`"Authorization": "${inner}[qwzbtkxrmnpv를`)).not.toContain('qwzb');
+      // 표의 칸에 담겨 닫는 따옴표 뒤에 한글이 붙은 것
+      expect(hideSecrets(`\`"token": "${inner}"를\` | \`src/app/start-up.ts\` 가`)).not.toContain(inner.slice(-5));
+    }
+  });
+
   it.each([
     'sk-learn 을 쓴다', 'sk-circle12 { top: 0 }', '.sk-fading-circle .sk-circle3 {', 'lang="sk-SK"', '.sk-line--sm .sk-block--inline {', "['sk-or-v1-', 'sk-proj-', 'sk-admin-']", '`sk-sample-not-real-…` 처럼 적는다', 'npm_config_registry=x', 'value: "npm_xxxxxxxxxxxxxxxxxxxx" 로 적는다', 'npm_package_version 과 npm_token 을 본다', 'hf_hub_download(repo)', 'hf_gpt2 와 hf_model3 을 쓴다', 'SG.value, SG.getItem(x)', 'ASIAPACIFIC 지역', 'ASIAN 과 ASIA2024 를 본다', 'AKIA 로 시작한다',
-    'exports.adjustTokenSVGAttrs = adjustTokenSVGAttrs;', 'Bearer authentication… 을 본다', 'token: 12345 까지', 'token: parseJSONToken, secret: readXMLSecret }', 'password: getURLParams }', 'Bearer userAccessToken 을', 'const token = innerHTMLToken;', 'token: refreshing the page [see below]', 'login({ token: authStore.currentUserID })', 'const token = [...list];', 'secret: string, ...rest',
+    'exports.adjustTokenSVGAttrs = adjustTokenSVGAttrs;', 'Bearer authentication… 을 본다', 'token: MAX_RETRY_COUNT, next', 'secret: DEFAULT_SESSION_SECRET_NAME }', 'Authorization: PROXY_AUTH_HEADER, x', 'sk-work-tree 와 sk-back-trace 를 쓴다', 'token: 12345 까지', 'token: parseJSONToken, secret: readXMLSecret }', 'password: getURLParams }', 'Bearer userAccessToken 을', 'const token = innerHTMLToken;', 'token: refreshing the page [see below]', 'login({ token: authStore.currentUserID })', 'const token = [...list];', 'secret: string, ...rest',
   ])('이름과 코드는 그대로 둔다: %s', (text) => {
     for (const whole of [text, `앞\n${text}\n뒤`, JSON.stringify({ out: text })]) expect(hideSecrets(whole)).toBe(whole);
   });
