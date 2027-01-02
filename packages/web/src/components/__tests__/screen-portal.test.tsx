@@ -20,7 +20,7 @@ const ALLOWED: Record<string, string> = {
 /** body 에 바로 붙여도 되는 파일과 까닭. 모두 스스로 지운다. */
 const APPENDING: Record<string, string> = {
   'lib/opening.ts': '닫힌 상세가 접히는 모습 — 눌리지도 읽히지도 않고, 다 접히거나 화면이 떼이면 사라진다',
-  'lib/settling.ts': '닫힌 고르기와 마지막 패널이 옅어지는 모습 — 눌리지도 읽히지도 않고, 다 옅어지거나 부른 부품이 떼이면 사라진다',
+  'hooks/use-settling.ts': '닫힌 고르기와 마지막 패널이 옅어지는 모습 — 눌리지도 읽히지도 않고, 다 옅어지거나 부른 부품이 떼이면 사라진다',
   'themes/window-face.ts': '테마의 색을 읽는 보이지 않는 요소 — 읽고 바로 뗀다',
 };
 

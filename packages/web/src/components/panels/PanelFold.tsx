@@ -1,6 +1,6 @@
 /** components/panels/PanelFold.tsx — 누르면 그 밑이 펴지는 줄. 펴기 전에는 속을 그리지 않는다(읽지도 않는다). */
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { useFoldSlide } from '../../lib/settling';
+import { useFoldSlide } from '../../hooks/use-settling';
 
 /** two: 이름이 두 줄인 것. */
 export function PanelFold({ name, value, two, children }: { name: ReactNode; value?: ReactNode; two?: boolean; children: ReactNode }): ReactElement {

@@ -6,7 +6,7 @@
 import { Component, Suspense, useEffect, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLeave } from '../../app/window/use-return';
-import { usePanelSlide } from '../../lib/settling';
+import { usePanelSlide } from '../../hooks/use-settling';
 import { useWhenHidden } from '../../lib/screen-visible';
 import { useLate } from '../../lib/use-late';
 import { useTheme } from '../../themes/theme-store';
