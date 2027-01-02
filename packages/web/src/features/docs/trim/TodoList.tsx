@@ -15,6 +15,7 @@ import { useTalkApp } from '../../../lib/talk-app';
 import { keepSift, keptSift } from '../docs-sift';
 import { CopyAsk } from './CopyAsk';
 import { askOf, dateOf, gainOf, kindOf, nameOf, twigWords, whyOf } from './trim-words';
+import { standing } from './tree-spec';
 import { leaveOut, pickTrim, useTrimStore } from './use-trim';
 
 /** 한 번에 보이는 후보. */
@@ -25,20 +26,22 @@ export type Go = (path: string) => void;
 
 export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
   const { t } = useTranslation();
-  const { pick, all } = useTrimStore();
+  const { pick, all, failed } = useTrimStore();
   const { items, excluded, left_out: out } = trim;
   const shown = all ? items : items.slice(0, SHOWN);
   const open = pick ?? items[0]?.key;
   // 그림에서 다섯 밖의 것을 골랐으면 그것도 보인다.
   const far = items.find((i) => i.key === open && !shown.includes(i));
+  const rows = far ? [...shown, far] : shown;
+  const rest = items.length - rows.length;
   return (
     <div className="kit trim-list kit-num">
-      {items.length === 0 ? <p>{t(trim.waiting ? 'ui:docs-home.filling' : 'ui:trim.none')}</p> : null}
-      {[...shown, ...(far ? [far] : [])].map((item) => <Card key={item.key} item={item} since={trim.since} open={item.key === open} go={go} />)}
-      {items.length > shown.length ? <button type="button" className="kit-btn text" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: items.length - shown.length, count: items.length - shown.length })}</button> : null}
+      {items.length === 0 ? <p>{t(trim.waiting ? 'ui:docs-home.filling' : trim.unused_from !== null ? 'ui:trim.young' : 'ui:trim.none')}</p> : null}
+      {rows.map((item) => <Card key={item.key} item={item} since={trim.since} open={item.key === open} go={go} />)}
+      {rest > 0 ? <button type="button" className="kit-btn text" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: rest, count: rest })}</button> : null}
       <div className="trim-foot">
         {out !== null && out.total > 0 ? <LeftOut n={out.total} /> : null}
-        {excluded.length > 0 ? <Fold name={t('ui:trim.excluded', { n: excluded.length })}>{excluded.map((item) => <Excluded key={item.key} item={item} />)}</Fold> : null}
+        {excluded.length > 0 ? <Fold name={t('ui:trim.excluded', { n: excluded.length })} open={excluded.some((i) => i.key === failed)}>{excluded.map((item) => <Excluded key={item.key} item={item} />)}</Fold> : null}
         <Fold name={t('ui:trim.show-words')}><Twigs trim={trim} /></Fold>
         {trim.unused_from !== null ? <p>{t('ui:trim.young-note', { from: dateOf(trim.since), date: dateOf(trim.unused_from) })}</p> : null}
         <p>{t('ui:trim.no-change')}</p>
@@ -47,7 +50,11 @@ export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
   );
 }
 
-const Fold = ({ name, children }: { name: string; children: ReactNode }): ReactElement => <details><summary>{name}</summary>{children}</details>;
+/** open: 처음에만 본다. 하나뿐이던 것을 되돌리다 저장하지 못하면 칸이 사라졌다 다시 서므로, 그때 연 채로 선다. */
+function Fold({ name, open = false, children }: { name: string; open?: boolean; children: ReactNode }): ReactElement {
+  const [start] = useState(open);
+  return <details open={start}><summary>{name}</summary>{children}</details>;
+}
 
 function Card({ item, since, open, go }: { item: TrimItem; since: string; open: boolean; go: Go }): ReactElement {
   const { t } = useTranslation();
@@ -122,12 +129,18 @@ function Twigs({ trim }: { trim: Trim }): ReactElement {
   const hide = usePrivacyAlias();
   return (
     <>
-      {trim.branches.filter((b) => b.docs.length > 0).map((b) => (
+      {trim.branches.map((b) => ({ kind: b.kind, docs: standing(trim, b) })).filter((b) => b.docs.length > 0).map((b) => (
         <div key={b.kind} className="trim-twigs">
           <b>{t(branchName(b.kind))} {b.docs.length}</b>
           {b.docs.map((d) => <p key={d.key} className="trim-pair"><span data-tip={hide.path(d.name)} data-tip-cut="">{hide.path(d.name)}</span><span>{twigWords(t, b.kind, d)}</span></p>)}
         </div>
       ))}
+      {trim.talks.length > 0 ? (
+        <div className="trim-twigs">
+          <b>{t('ui:trim.key-talk')} {trim.talks.length}</b>
+          {trim.talks.map(({ session_id: id, name }) => <p key={id} className="trim-pair">{name === null ? <span>{t('ui:trim.kind-talk')}</span> : <span data-tip={hide.input(name)} data-tip-cut="">{hide.input(name)}</span>}</p>)}
+        </div>
+      ) : null}
     </>
   );
 }

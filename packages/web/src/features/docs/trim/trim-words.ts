@@ -41,7 +41,7 @@ export function whyOf(t: T, hide: Hide, item: TrimItem, since: string): string {
         const { talk_days: n, last_used: day, old_name: old } = item.why;
         return [t('ui:trim.why-doc', { n }), day !== null && old !== null ? t('ui:trim.last-old', { date: dateOf(day), name: hide.path(old) }) : last(day)];
       }
-      case 'repeated-rule': return [t('ui:trim.why-rule', { name: hide.path(otherPlace(item.why)), n: item.why.count, count: item.why.count })];
+      case 'repeated-rule': return [t('ui:trim.why-rule', { name: hide.path(otherPlace(item)), n: item.why.count, count: item.why.count })];
       case 'unused-tool': return [t('ui:trim.why-unused'), last(item.why.last_used), item.why.talks > 0 ? t('ui:trim.why-tool-talks', { n: item.why.talks, count: item.why.talks }) : null];
       case 'slow-hook': return [t('ui:trim.why-hook', { n: item.why.times, count: item.why.times })];
       case 'long-talk': return [t('ui:trim.why-long')];
@@ -51,8 +51,8 @@ export function whyOf(t: T, hide: Hide, item: TrimItem, since: string): string {
   return said.filter(Boolean).join(' ');
 }
 
-/** 이름이 같은 CLAUDE.md 둘도 갈리게 적는다. */
-const otherPlace = ({ places }: TrimWhy['repeated-rule']): string => shortNames(places)[1];
+/** 이 문서가 아닌 쪽. 이름이 같은 CLAUDE.md 둘도 갈리게 적는다. */
+const otherPlace = ({ place, why: { places } }: { place: string | null; why: TrimWhy['repeated-rule'] }): string => shortNames(places)[places[0] === place ? 1 : 0];
 
 /** 줄어드는 양과 그것이 무엇인지. 재지 못했으면 null. */
 export function gainOf(t: T, item: TrimItem): { value: string; what: string } | null {
@@ -82,19 +82,23 @@ function archiveOf(place: string, kind: string): string {
   return `${end < 0 ? '~/.claude/' : text.slice(0, end + '.claude/'.length)}archive/${kind}s/`;
 }
 
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
+
 /** Claude 에게 보낼 글. 대화는 글이 아니라 그 창을 연다. */
 export function askOf(t: T, item: TrimItem): string | null {
+  const name = oneLine(item.name);
   switch (item.kind) {
-    case 'unused-doc': return item.place === null ? null : t('ui:trim.ask-doc', { name: item.name, path: placeText(item.place), archive: archiveOf(item.place, item.doc?.kind ?? 'skill') });
+    case 'unused-doc': return item.place === null ? null : t('ui:trim.ask-doc', { name, path: placeText(item.place), archive: archiveOf(item.place, item.doc?.kind ?? 'skill') });
     case 'repeated-rule': return t('ui:trim.ask-rule', { a: placeText(item.why.places[0]), b: placeText(item.why.places[1]) });
-    case 'unused-tool': return t('ui:trim.ask-tool', { name: item.name });
-    case 'slow-hook': return t('ui:trim.ask-hook', { name: item.name, n: item.why.times, count: item.why.times });
+    case 'unused-tool': return t('ui:trim.ask-tool', { name });
+    case 'slow-hook': return t('ui:trim.ask-hook', { name, n: item.why.times, count: item.why.times });
     default: return null;
   }
 }
 
 /** 옮긴 것은 옮긴 자리를 알 때만, 끈 서버는 늘. 겹친 문장은 되돌릴 이름이 없다. */
-export function restoreOf(t: T, { how, name, from, to }: TrimDone): string | null {
+export function restoreOf(t: T, { how, name: given, from, to }: TrimDone): string | null {
+  const name = oneLine(given);
   if (how === 'unloaded') return from === null ? t('ui:trim.ask-on', { name }) : t('ui:trim.ask-on-at', { name, from: placeText(from) });
   return how === 'moved' && from !== null && to !== null ? t('ui:trim.ask-back', { name, from: placeText(unit(to)), to: placeText(unit(from)) }) : null;
 }
@@ -111,7 +115,8 @@ export const cutOf = ({ before, after }: TrimDone): string | null => (before ===
 /** 올렸을 때와 글로 읽는 목록의 말. 규칙과 훅은 사용된 날을 세지 않는다. */
 export function twigWords(t: T, branch: Trim['branches'][number]['kind'], { days_30: n }: TrimTwig): string | null {
   if (n === null) return null;
-  return branch === 'problem' ? t('ui:trim.calm-days', { n, count: n }) : t('ui:trim.used-days', { n });
+  if (branch !== 'problem') return t('ui:trim.used-days', { n });
+  return n === 0 ? t('ui:again.today-again') : t('ui:trim.calm-days', { n, count: n });
 }
 
 export interface Lead { title: string; sub: string | null }

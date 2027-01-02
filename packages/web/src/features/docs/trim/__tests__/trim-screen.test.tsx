@@ -26,7 +26,8 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   [answer, canPut, sent, copied] = [trimUsual, true, [], null];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    if (init?.method === 'POST') { sent.push([url, JSON.parse(String(init.body))]); return new Response('{}', { status: canPut ? 200 : 500 }); }
+    // 답은 누른 모습이 한 번 그려진 뒤에 온다
+    if (init?.method === 'POST') { sent.push([url, JSON.parse(String(init.body))]); await new Promise((next) => { setTimeout(next, 0); }); return new Response('{}', { status: canPut ? 200 : 500 }); }
     const data = String(url).startsWith('/api/trim') ? answer : null;
     return new Response(JSON.stringify({ success: data !== null, data }), { status: data === null ? 500 : 200 });
   }));
@@ -69,8 +70,8 @@ describe('다듬을 것', () => {
     expect(names()).toEqual(trimTwelve.items.map((i) => i.name));
   });
   it('복사하면 글이 담기고 아직 바뀐 것이 없다고 말한다', async () => {
+    answer = { ...trimUsual, items: trimUsual.items.filter((i) => i.name === 'compost-guide') }; // 첫 것은 펴져 있다
     await render(<TodoPanel />);
-    await press(button('compost-guide'));
     await press(button('ui:talks.turn.copy-ask'));
     expect(copied).toBe('ui:trim.ask-doc');
     expect(host.textContent).toContain('ui:trim.copied-note');
@@ -91,6 +92,39 @@ describe('다듬을 것', () => {
     const row = all('.trim-pair').find((p) => p.textContent!.startsWith(first.name))!;
     await press(button('ui:pane.undo', row));
     expect(names()).toContain(first.name);
+  });
+  it('저장하지 못하면 그것이 펴진 채로 까닭이 보인다. 다섯 밖의 것과 하나뿐이던 되돌리기도 그렇다', async () => {
+    answer = { ...trimTwelve, excluded: trimUsual.excluded.slice(0, 1) };
+    canPut = false;
+    const far = trimTwelve.items[8];
+    useTrimStore.setState({ pick: far.key });
+    await render(<TodoPanel />);
+    expect(names()).toHaveLength(6);
+    await press(button('ui:trim.leave-out', all('[data-open]')[0]));
+    expect(all('[data-open]').map((c) => c.querySelector('b')!.textContent)).toEqual([far.name]);
+    expect(all('[data-open]')[0].textContent).toContain('ui:again.failed');
+    const undo = () => all('details').find((d) => d.textContent!.includes('ui:pane.undo')) as HTMLDetailsElement;
+    const was = undo();
+    was.open = true;
+    await press(button('ui:pane.undo', was));
+    const fold = undo();
+    expect(fold).not.toBe(was);
+    expect([fold.open, fold.textContent!.includes('ui:again.failed')]).toEqual([true, true]);
+  });
+  it('열린 대화는 모두 글로도 읽힌다', async () => {
+    const talks = Array.from({ length: 10 }, (_, i) => ({ session_id: `s${i}`, name: i === 9 ? null : `대화 ${i}`, state: 'normal' as const }));
+    answer = { ...trimUsual, talks: talks as Trim['talks'] };
+    await render(<TodoPanel />);
+    const list = all('.trim-twigs').at(-1)!;
+    expect(list.querySelector('b')!.textContent).toBe('ui:trim.key-talk 10');
+    expect(list.querySelectorAll('p')).toHaveLength(10);
+    expect(list.textContent).toContain('대화 8');
+  });
+  it('기록이 모자라 가리지 못할 때는 없다고 하지 않는다', async () => {
+    answer = { ...trimNone, unused_from: '2026-06-01' };
+    await render(<TodoPanel />);
+    expect(host.textContent).toContain('ui:trim.young');
+    expect(host.textContent).not.toContain('ui:trim.none');
   });
   it('대화는 복사하지 않고 연다', async () => {
     answer = { ...trimUsual, items: trimUsual.items.filter((i) => i.kind === 'long-talk') };

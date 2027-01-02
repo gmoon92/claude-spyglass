@@ -34,13 +34,13 @@ export const pickTrim = (key: string): void => useTrimStore.setState({ pick: key
 
 const without = (put: TrimStore['put'], keys: readonly string[]): TrimStore['put'] => Object.fromEntries(Object.entries(put).filter(([key]) => !keys.includes(key)));
 
-/** 누른 것을 먼저 옮겨 보이고, 저장하지 못하면 제자리로 돌린다. */
+/** 누른 것을 먼저 옮겨 보인다. 저장하지 못하면 제자리로 돌리고, 접혀서 말이 안 보이지 않게 다시 편다. */
 export async function leaveOut(key: string, on: boolean): Promise<void> {
   useTrimStore.setState(({ put, pick }) => ({ put: { ...put, [key]: on }, pick: on && pick === key ? null : pick, failed: null }));
   const ok = await fetch('/api/trim/excluded', {
     method: 'POST', signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, on }),
   }).then((res) => res.ok, () => false);
-  useTrimStore.setState(({ put, moves }) => (ok ? { moves: moves + 1 } : { put: without(put, [key]), failed: key }));
+  useTrimStore.setState(({ put, pick, moves }) => (ok ? { moves: moves + 1 } : { put: without(put, [key]), failed: key, pick: on ? key : pick }));
 }
 
 /** 아직 답에 없는 제외와 되돌리기를 얹는다. 차례는 서버의 것이라 되돌린 것은 다시 읽을 때까지 맨 뒤에 선다. */

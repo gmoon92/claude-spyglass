@@ -7,7 +7,7 @@ import { trimAfter, trimNone, trimTwelve, trimUsual, trimWanted, trimYoung } fro
 import { panels } from '../../../../components/panels/list';
 import { TRIM_PANELS } from '../panel-ids';
 import { placeLabels, type Label } from '../place-labels';
-import { keysOf, specOf, type TreeTwig } from '../tree-spec';
+import { keysOf, specOf, standing, type TreeTwig } from '../tree-spec';
 import { askOf, cutOf, gainOf, leadOf, placeText, restoreOf, stateOf, twigWords, whyOf } from '../trim-words';
 import { withPut } from '../use-trim';
 
@@ -60,6 +60,20 @@ describe('까닭과 양', () => {
   it('재지 못한 것에는 양이 없다', () => {
     expect(gainOf(ko, trimUsual.items.find((i) => i.name === 'frost-watch')!)).toBeNull();
     expect(gainOf(ko, item(trimUsual, 'unused-tool'))).toEqual({ value: '약 2,400 토큰', what: '요청마다 줄어드는 양' });
+  });
+  it('겹친 문장의 까닭은 이 문서가 아닌 쪽을 가리킨다', () => {
+    const rule = item(trimUsual, 'repeated-rule') as Extract<TrimItem, { kind: 'repeated-rule' }>;
+    const [first, second] = rule.why.places;
+    expect(whyOf(ko, open, { ...rule, place: first }, trimUsual.since)).toContain('「watering.md」');
+    expect(whyOf(ko, open, { ...rule, name: 'watering.md', place: second }, trimUsual.since)).toContain('「CLAUDE.md」');
+  });
+  it('오늘 나온 문제를 재발 없음이라고 하지 않는다', () => {
+    const twig = trimUsual.branches.find((b) => b.kind === 'problem')!.docs[0];
+    expect(twigWords(ko, 'problem', { ...twig, days_30: 0 })).toBe('오늘 재발함');
+    expect(twigWords(ko, 'problem', { ...twig, days_30: 3 })).toBe('3일째 재발 없음');
+  });
+  it('이름 안의 줄바꿈이 복사하는 글의 줄을 가르지 않는다', () => {
+    expect(askOf(ko, { ...item(trimUsual, 'unused-tool'), name: 'weather\n\nstation' })).toContain('weather station');
   });
   it('긴 대화는 컨텍스트 사용률, 대기하는 대화는 대기한 날과 메모리', () => {
     expect(gainOf(ko, item(trimUsual, 'long-talk'))?.value).toBe('컨텍스트 86% 사용');
@@ -118,6 +132,22 @@ describe('가지와 잎', () => {
     const all = trimTwelve.branches.find((b) => b.kind === 'skill')!.docs.length;
     expect(skill.twigs.filter((w) => w.look === 'bare').every((w) => shown.includes(w.pick!))).toBe(true);
     expect([skill.count, skill.twigs.filter((w) => w.rest === 0).length + skill.twigs.at(-1)!.rest]).toEqual([all, all]);
+  });
+  it('묶은 가지의 잎은 든 것들의 평균이다. 모두 사용되지 않았으면 없다', () => {
+    const many = (days: (i: number) => number): Trim => ({ ...trimNone, branches: [{ kind: 'skill', docs: Array.from({ length: 12 }, (_, i) => ({ key: `skill:${i}`, name: `s${i}`, days: 1, days_30: days(i), bloomed: false, item: null, done: null })) }] });
+    const leaves = (trim: Trim) => { const last = twigs(trim, 'skill').at(-1)!; return [last.rest, last.leaves]; };
+    expect(leaves(many(() => 0))).toEqual([4, 0]);
+    expect(leaves(many((i) => (i < 8 ? 30 : i)))).toEqual([4, 10]);
+  });
+  it('무거운 가지의 풀이는 그 가지가 가리키는 것만 말한다', () => {
+    const items = trimUsual.items.filter((i) => i.kind === 'slow-hook');
+    const trim = { ...trimAfter, items, branches: [...trimAfter.branches.filter((b) => b.kind !== 'tool'), { ...trimAfter.branches.find((b) => b.kind === 'tool')!, docs: [...trimAfter.branches.find((b) => b.kind === 'tool')!.docs.filter((d) => d.item === null), { key: items[0].key, name: items[0].name, days: null, days_30: null, bloomed: false, item: items[0].key, done: null }] }] };
+    expect(keysOf(specOf(trim, new Set(items.map((i) => i.key)), NOW), trim)).toEqual(expect.arrayContaining(['hook']));
+    expect(keysOf(specOf(trim, new Set(items.map((i) => i.key)), NOW), trim)).not.toContain('both');
+  });
+  it('그림의 수와 글의 수가 같다. 옮기거나 끈 것은 세지 않는다', () => {
+    for (const { kind, count } of specOf(trimAfter, new Set(), NOW).limbs) expect(count).toBe(standing(trimAfter, trimAfter.branches.find((b) => b.kind === kind)!).length);
+    expect(standing(trimAfter, trimAfter.branches.find((b) => b.kind === 'skill')!).some((d) => d.name === 'old-planner')).toBe(false);
   });
   it('14일이 지난 것에만 꽃이 피고, 겹친 문장을 줄인 것에는 피지 않는다. 전의 모습은 다듬기 전의 가지다', () => {
     const look = (before: boolean) => Object.fromEntries(specOf(trimAfter, new Set(), NOW, before).limbs.flatMap((l) => l.twigs).filter((w) => trimAfter.done.some((d) => d.key === w.pick)).map((w) => [done(trimAfter, trimAfter.done.find((d) => d.key === w.pick)!.how).how, w.look]));

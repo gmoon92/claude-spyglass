@@ -28,17 +28,23 @@ const MOST_SHOOTS = 8;
 const MOST_MONTHS = 12;
 /** 규칙은 사용된 날을 세지 않아 늘 같은 수다. 마른 가지로 보이지 않는다. */
 const RULE_LEAVES = 12;
-const REST_LEAVES = 20;
 const MOST_LEAVES = 30;
 
 const LOOKS: Partial<Record<TrimItem['kind'], TwigLook>> = { 'unused-doc': 'bare', 'repeated-rule': 'twist', 'unused-tool': 'heavy', 'slow-hook': 'heavy' };
 const MONTH_MS = 30 * 86_400_000;
 
+/** 지금 있는 것. 옮기거나 끈 것은 더는 읽히지 않아 뺀다. 겹친 문장을 줄인 문서는 그대로 있다. */
+export function standing({ done }: Trim, { docs }: TrimBranch): TrimTwig[] {
+  const gone = new Set(done.filter((d) => d.how !== 'sentences_cut').map((d) => d.key));
+  return docs.filter((d) => d.done === null || !gone.has(d.done));
+}
+
 /** @param shown 목록에 선 후보의 key. 다섯 밖의 후보는 묶은 가지에 든다. before: 다듬기 전의 모습. */
 export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, before = false): TreeSpec {
   const items = new Map(trim.items.map((i) => [i.key, i]));
   const done = new Map(trim.done.map((d) => [d.key, d]));
-  const limbs = trim.branches.map(({ kind, docs }): TreeLimb => {
+  const limbs = trim.branches.map((branch): TreeLimb => {
+    const { kind, docs } = branch;
     const look = (d: TrimTwig): TwigLook => {
       const was = d.done === null ? undefined : done.get(d.done);
       if (was) return before ? LOOKS[was.kind] ?? null : was.state === 'quiet' ? 'grown' : 'cut';
@@ -48,11 +54,10 @@ export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, befo
     const leaves = (d: TrimTwig): number => (kind === 'rule' ? RULE_LEAVES : Math.min(MOST_LEAVES, d.days_30 ?? 0));
     const own = docs.filter((d) => d.item === null || !items.has(d.item) || shown.has(d.item)).slice(0, MOST_TWIGS);
     const twigs = own.map((d): TreeTwig => ({ id: d.key, pick: d.done ?? (d.item !== null && items.has(d.item) ? d.item : null), twig: d, leaves: leaves(d), look: look(d), rest: 0 }));
-    const rest = docs.length - own.length;
-    if (rest > 0) twigs.push({ id: `${kind} rest`, pick: null, twig: null, leaves: REST_LEAVES, look: null, rest });
-    // 옮기거나 끈 것은 더는 읽히지 않는다. 겹친 문장을 줄인 문서는 그대로 있다.
-    const gone = before ? 0 : docs.filter((d) => d.done !== null && done.has(d.done) && done.get(d.done)!.how !== 'sentences_cut').length;
-    return { kind, count: docs.length - gone, twigs };
+    const rest = docs.filter((d) => !own.includes(d));
+    // 묶은 가지는 든 것들의 평균이다. 모두 사용되지 않았으면 잎이 없다.
+    if (rest.length > 0) twigs.push({ id: `${kind} rest`, pick: null, twig: null, leaves: Math.round(rest.reduce((sum, d) => sum + leaves(d), 0) / rest.length), look: null, rest: rest.length });
+    return { kind, count: before ? docs.length : standing(trim, branch).length, twigs };
   });
   const order = { long: 0, idle: 1, normal: 2 } as const;
   const shoots = trim.talks.map((talk): TreeShoot => {
@@ -68,8 +73,8 @@ export type KeyName = 'leaf' | 'unused' | 'same' | 'tool' | 'hook' | 'both' | 't
 /** 그림에 있는 것만 풀어 적는다. */
 export function keysOf(spec: TreeSpec, trim: Trim): KeyName[] {
   const looks = new Set(spec.limbs.flatMap((l) => l.twigs.map((w) => w.look)));
-  const drawn = new Set(spec.limbs.flatMap((l) => l.twigs.map((w) => w.pick)));
-  const has = (kind: TrimItem['kind']): boolean => [...trim.items, ...trim.done].some((i) => i.kind === kind && drawn.has(i.key));
+  const weighs = new Set(spec.limbs.flatMap((l) => l.twigs.filter((w) => w.look === 'heavy').map((w) => w.pick)));
+  const has = (kind: TrimItem['kind']): boolean => [...trim.items, ...trim.done].some((i) => i.kind === kind && weighs.has(i.key));
   const heavy: KeyName | false = looks.has('heavy') && (has('unused-tool') ? (has('slow-hook') ? 'both' : 'tool') : 'hook');
   const names: Array<KeyName | false> = [
     spec.limbs.some((l) => l.twigs.some((w) => w.leaves > 0)) && 'leaf', looks.has('bare') && 'unused', looks.has('twist') && 'same', heavy,
