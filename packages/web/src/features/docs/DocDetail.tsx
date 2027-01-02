@@ -14,6 +14,7 @@ import { Icon } from '../../components/kit/Icon';
 import { copyTarget } from '../../lib/copy-target';
 import { distinctRules, docPathOf, docRowsById, useDocsHealth, type DocHealthRow, type DocsHealth } from '../../lib/docs-health-api';
 import { useOldDocName } from '../../lib/docs-health-cases-api';
+import { PLAIN_FIELD } from '../../lib/plain-field';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useLiveRead } from '../../lib/use-live-read';
 import { clockWords, dayOfCell, dayWords, firstCell } from './again/again-words';
@@ -132,7 +133,7 @@ function Describe({ asks, path, word, onWord, notify }: { asks: DocAsks | null; 
       <section>
         <h2>{t('ui:docs-detail.try')}</h2>
         <p className="kit-sub kit-small">{t('ui:docs-detail.try-what')}</p>
-        <label className="kit-field"><Icon name="find" tone="brand" /><input type="search" value={word} aria-label={t('ui:docs-detail.try')} placeholder={words[0] ?? t('ui:docs-detail.try-word')} onChange={(e) => onWord(e.target.value)} /></label>
+        <label className="kit-field"><Icon name="find" tone="brand" /><input type="search" {...PLAIN_FIELD} value={word} aria-label={t('ui:docs-detail.try')} placeholder={words[0] ?? t('ui:docs-detail.try-word')} onChange={(e) => onWord(e.target.value)} /></label>
         {words.length > 0 ? (
           <p className="docs-words"><span className="kit-sub kit-small">{t('ui:docs-detail.words')}</span>{words.map((w) => <button type="button" key={w} className="kit-btn plain" aria-pressed={w === added} onClick={() => onWord(w === added ? '' : w)}>{hide.input(w)}</button>)}</p>
         ) : null}

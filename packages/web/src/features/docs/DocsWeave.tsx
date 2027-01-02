@@ -10,6 +10,7 @@ import { Icon } from '../../components/kit/Icon';
 import { PanelMenu } from '../../components/panels/PanelMenu';
 import { copyTarget, type CopyTargetProps } from '../../lib/copy-target';
 import { docPathOf, useDocsHealth } from '../../lib/docs-health-api';
+import { PLAIN_FIELD } from '../../lib/plain-field';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useLiveRead } from '../../lib/use-live-read';
 import { dayOfCell, dayWords, firstCell } from './again/again-words';
@@ -63,7 +64,7 @@ export function DocsWeave({ ahead, recorded, told, onDoc }: { ahead: number; rec
         {none ? null : (
           <>
             <p className="kit-sub kit-small">{t('ui:docs-home.called', { n: weave.called })}{weave.never && weave.never.length > 0 ? ` · ${t('ui:docs-home.never', { n: weave.never.length })}` : ''}</p>
-            <label className="kit-field"><Icon name="find" tone="brand" /><input type="search" value={word} placeholder={t('ui:docs-home.find')} aria-label={t('ui:docs-home.find')} onChange={(e) => setWord(e.target.value)} /></label>
+            <label className="kit-field"><Icon name="find" tone="brand" /><input type="search" {...PLAIN_FIELD} value={word} placeholder={t('ui:docs-home.find')} aria-label={t('ui:docs-home.find')} onChange={(e) => setWord(e.target.value)} /></label>
             <PanelMenu
               className="kit-btn plain" align="end" label={t('ui:docs-home.kind')} icon={t(KIND_KEYS[kind])}
               items={KINDS.map((k) => ({ key: k, name: t(KIND_KEYS[k]), one: true, checked: k === kind, pick: () => putKind(k) }))}
