@@ -7,10 +7,13 @@
  *   부분 인덱스 idx_requests_meta_doc(tool_name IN ('Agent','Skill'))를 타도록 시각 조건은 인덱스를 못 쓰게 둔다
  *   (match-inputs.ts listMatchCalls 와 같은 이유 — 플래너가 시각 인덱스를 고르면 30일 전체 행을 훑는다).
  *
+ * listCallBatches: 앞뒤로 사용된 문서가 나란히 부른 것을 가르는 데 쓴다.
  * listFlowTurnInfo: 근거 턴 몇 개의 프로젝트·프롬프트 발췌(GET /api/docs-health/flow/evidence, 메인 스레드 — 화면에 보일 만큼만).
  * 호출자: server hit-rate/service computeDocsHealth(Worker 안), routes/docs-health-flow.ts.
  */
 import type { Database } from 'bun:sqlite';
+import { BATCH_EVENT } from '../event';
+import { indexedBy } from '../first-screen-indexes';
 import { ACTIVE_REQUEST_FILTER_SQL } from '../request/read';
 import { canonicalProjectNameExpr, projectNameIn } from '../project-alias';
 import { decodeText } from '../../payload-codec';
@@ -26,6 +29,10 @@ export interface FlowCallRow {
   timestamp: number;
   tool_use_id: string | null;
   parent_tool_use_id: string | null;
+  /** 부른 쪽. 내 대화면 null. */
+  agent_id: string | null;
+  /** 끝난 기록이 왔다. 도는 중이거나 멈춘 에이전트는 아니고, 부른 수에도 들지 않는다. */
+  done: boolean;
 }
 
 /** 기간 안 Skill·Agent 호출. 시간 오름차순, tool_use_id 마다 한 행. */
@@ -42,19 +49,68 @@ export function listFlowCalls(db: Database, range: HitRateRange): FlowCallRow[] 
   const rows = db
     .query(
       `SELECT r.session_id, r.turn_id, CASE r.tool_name WHEN 'Skill' THEN 'skill' ELSE 'agent' END AS kind,
-              r.tool_detail AS name, r.timestamp, r.tool_use_id, r.parent_tool_use_id
+              r.tool_detail AS name, r.timestamp, r.tool_use_id, r.parent_tool_use_id, r.agent_id,
+              r.event_type IS NULL OR r.event_type != 'pre_tool' AS done
        FROM requests r ${join}
        WHERE r.tool_name IN ('Agent', 'Skill') AND r.tool_detail IS NOT NULL AND ${ACTIVE_REQUEST_FILTER_SQL} AND ${conds.join(' AND ')}
        ORDER BY r.timestamp ASC, r.id ASC`,
     )
-    .all(...params) as FlowCallRow[];
-  const seen = new Set<string>();
-  return rows.filter((r) => {
-    if (!r.tool_use_id) return true;
-    if (seen.has(r.tool_use_id)) return false;
-    seen.add(r.tool_use_id);
-    return true;
+    .all(...params) as Array<Omit<FlowCallRow, 'done'> & { done: number }>;
+  const seen = new Map<string, FlowCallRow>();
+  return rows.flatMap((r) => {
+    const row = { ...r, done: r.done === 1 };
+    const first = r.tool_use_id ? seen.get(r.tool_use_id) : undefined;
+    if (first) {
+      first.done ||= row.done;
+      return [];
+    }
+    if (r.tool_use_id) seen.set(r.tool_use_id, row);
+    return [row];
   });
+}
+
+/** 어느 묶음에 들었는지 찾을 부름. */
+export type BatchedCall = Pick<FlowCallRow, 'session_id' | 'agent_id' | 'timestamp'> & { tool_use_id: string };
+
+/** 부름이 든 묶음은 바로 다음에 끝난 것이다. 앞 묶음이 늦게 적혀 차례가 바뀌었을 때 더 보는 수. */
+const BATCHES_AHEAD = 2;
+
+/**
+ * 한 응답에서 함께 부른 것을 가른다: 부름의 tool_use_id → 그것이 든 묶음 이벤트의 번호. 못 찾으면 없다.
+ * 시각으로 짐작하지 않고 묶음에 적힌 번호를 본다. 본문을 풀어야 해서, 부름마다 부른 쪽의 바로 뒤 묶음부터 찾으면 멈춘다.
+ */
+export function listCallBatches(db: Database, calls: ReadonlyArray<BatchedCall>): Map<string, number> {
+  const batches = (when: string): string => `SELECT id, payload, payload_algo FROM claude_events ${indexedBy(db, 'idx_events_tool_batch', 'idx_events_session_time')}
+    WHERE session_id = ?1 AND event_type = '${BATCH_EVENT}' AND agent_id IS ?2 AND ${when}`;
+  const after = db.query(batches(`timestamp >= ?3 ORDER BY timestamp, id LIMIT ${1 + BATCHES_AHEAD}`));
+  const before = db.query(batches('timestamp < ?3 ORDER BY timestamp DESC, id DESC LIMIT 1'));
+  const key = getActiveKey();
+  const idsIn = new Map<number, ReadonlySet<string>>();
+  const out = new Map<string, number>();
+  for (const c of calls) {
+    // 받은 때로 적힌 옛 부름은 제 묶음보다 늦을 수 있어 앞의 것도 하나 본다.
+    for (const q of [after, before]) {
+      for (const b of q.all(c.session_id, c.agent_id, c.timestamp) as Array<{ id: number; payload: string | null; payload_algo: string | null }>) {
+        let ids = idsIn.get(b.id);
+        if (!ids) idsIn.set(b.id, ids = toolIdsOf(b.payload, b.payload_algo, key));
+        if (!ids.has(c.tool_use_id)) continue;
+        out.set(c.tool_use_id, b.id);
+        break;
+      }
+      if (out.has(c.tool_use_id)) break;
+    }
+  }
+  return out;
+}
+
+/** 깨졌거나 열쇠가 없는 기록이면 비어 있다. */
+function toolIdsOf(payload: string | null, algo: string | null, key: ReturnType<typeof getActiveKey>): ReadonlySet<string> {
+  try {
+    const { tool_calls } = JSON.parse(decodeText(payload, algo, key) ?? '{}') as { tool_calls?: Array<{ tool_use_id?: string }> };
+    return new Set((tool_calls ?? []).flatMap((t) => t.tool_use_id ?? []));
+  } catch {
+    return new Set();
+  }
 }
 
 export interface FlowTurnInfo {

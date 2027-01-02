@@ -25,6 +25,8 @@ export interface SessionSummaryFacts {
   lastAt?: number | null;
   /** 편집 도구로 만들거나 고친 파일의 수. */
   editedFiles?: number | null;
+  /** 서브에이전트에게 맡긴 일이 있나. 옛 서버라 모르면 null. */
+  hasSubagents?: boolean | null;
   /** 무게를 달기 전의 토큰. 더하면 원 토큰이다. */
   tokens?: SessionTokens | null;
   /** 원본이 정리된 세션에만 있다 — 남은 합계. */
@@ -70,6 +72,7 @@ export function parseSessionSummary(raw: unknown): SessionSummaryFacts | null {
     usualWeight: numOrNull(raw.usual_weight),
     lastAt: numOrNull(raw.last_activity_at),
     editedFiles: numOrNull(raw.edited_files),
+    hasSubagents: typeof raw.has_subagents === 'boolean' ? raw.has_subagents : null,
     tokens: tokensOf(tokens),
   };
 }

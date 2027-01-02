@@ -14,6 +14,7 @@ import { timeText, type TimeUnit } from '../../lib/duration';
 import { PLAIN_FIELD } from '../../lib/plain-field';
 import { usePrivacyAlias } from '../../lib/privacy-alias';
 import { useKept, viewKey } from '../../stores/view-store';
+import { Icon } from '../kit/Icon';
 import { PanelRead } from './PanelRead';
 import { unfoldPanels, useNarrow } from './panels-store';
 import { groupName, groupOf, TOOL_GROUPS, toggleSift, toolName, useSift } from './talk-sift';
@@ -79,17 +80,20 @@ function Tools({ value, talkId }: { value: TalkTools; talkId: string }): ReactEl
   return (
     <>
       <p className="tool-say">{t('ui:panels.tool-say')}</p>
-      <input
-        type="text" {...PLAIN_FIELD} className="tool-find" value={typing ?? seek} placeholder={t('ui:panels.tool-find')} aria-label={t('ui:panels.tool-find')}
-        onChange={(e) => { const composing = (e.nativeEvent as InputEvent).isComposing; setTyping(composing ? e.target.value : null); if (!composing) setSeek(e.target.value); }}
-        onCompositionEnd={(e) => { setTyping(null); setSeek(e.currentTarget.value); }}
-        onKeyDown={(e) => {
-          // 적은 것이 있으면 Esc 는 그것만 지운다. 거른 것까지 함께 풀지 않는다.
-          if (e.key !== 'Escape' || !seek || e.nativeEvent.isComposing) return;
-          e.stopPropagation();
-          setSeek('');
-        }}
-      />
+      <label className="kit-field">
+        <Icon name="find" />
+        <input
+          type="text" {...PLAIN_FIELD} className="tool-find" value={typing ?? seek} placeholder={t('ui:panels.tool-find')} aria-label={t('ui:panels.tool-find')}
+          onChange={(e) => { const composing = (e.nativeEvent as InputEvent).isComposing; setTyping(composing ? e.target.value : null); if (!composing) setSeek(e.target.value); }}
+          onCompositionEnd={(e) => { setTyping(null); setSeek(e.currentTarget.value); }}
+          onKeyDown={(e) => {
+            // 적은 것이 있으면 Esc 는 그것만 지운다. 거른 것까지 함께 풀지 않는다.
+            if (e.key !== 'Escape' || !seek || e.nativeEvent.isComposing) return;
+            e.stopPropagation();
+            setSeek('');
+          }}
+        />
+      </label>
       <div className="tool-groups" role="group" aria-label={t('ui:panels.tool-title')}>
         {TOOL_GROUPS.map((g) => <button key={g} type="button" aria-pressed={g === group} disabled={!canSift || !tools.some((tool) => groupOf(tool) === g)} onClick={() => { setSeek(''); toggleSift(talkId, { group: g }); }}>{groupName(t, g)}</button>)}
       </div>

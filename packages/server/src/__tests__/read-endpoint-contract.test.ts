@@ -191,6 +191,11 @@ const CONTRACTS: Contract[] = [
     required: ['range', 'groups', 'nodes', 'edges', 'top'],
   },
   {
+    path: '/api/docs-health/pairs',
+    shape: 'object',
+    required: ['docs', 'links'],
+  },
+  {
     path: '/api/settings/storage',
     shape: 'object',
     required: ['total_bytes', 'items', 'saved_bytes', 'disk_free_bytes', 'daily_growth_bytes', 'last_cleanup', 'cleanup_job'],
@@ -277,14 +282,14 @@ describe('Read Endpoint Contract — Zero-Regression 게이트', () => {
 // /api/docs-health 계산 중 계약(5.0.0 — 계산은 Worker): 값이 아직 없으면 202 + status·retry_after_ms, data 없음.
 //   웹(useDocsHealth·레일)이 같은 본문으로 파서를 테스트한다. 위 200 계약은 실행기 없음(동기) 경로다.
 describe('Read Endpoint Contract — /api/docs-health 계산 중(202)', () => {
-  it('값이 없고 Worker 가 계산 중이면 202 { success, status:computing, retry_after_ms }', async () => {
+  it('값이 없고 Worker 가 계산 중이면 202 { success, status:computing, retry_after_ms, list }', async () => {
     clearDocsHealthCache();
     setDocsHealthRunner({ compute: () => new Promise(() => {}), computeTurnHits: () => new Promise(() => {}) });
     try {
       const res = await apiRouter(new Request('http://localhost/api/docs-health'), db.instance);
       expect(res!.status).toBe(202);
       const body = await res!.json() as Record<string, unknown>;
-      expect(Object.keys(body).sort()).toEqual(['retry_after_ms', 'status', 'success']);
+      expect(Object.keys(body).sort()).toEqual(['list', 'retry_after_ms', 'status', 'success']);
       expect(body).toMatchObject({ success: true, status: 'computing' });
     } finally {
       setDocsHealthRunner(null);

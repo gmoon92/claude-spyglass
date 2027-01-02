@@ -1,11 +1,12 @@
 /**
  * features/docs/docs-weave.ts — 문서의 결: 문서마다 30일 가운데 불린 날(순수)
  *
- * 날마다의 수는 /api/picture/docs, 번호와 안 불린 횟수는 /api/docs-health 에서 온다. 둘은 종류와 이름으로 잇는다.
- * 건강 값을 아직 못 읽었으면 번호가 없어 누를 수 없고, 고칠 것도 가르지 않는다.
+ * 날마다의 수는 /api/picture/docs, 어느 쪽인지(사용됨, 사용되지 않음, 알 수 없음, 지금 없음)와 번호와 안 불린 횟수는
+ * /api/docs-health 에서 온다. 둘은 종류와 이름으로 잇는다. 어느 쪽인지는 서버의 한 곳이 정하고 여기서 다시 세지 않는다.
+ * 건강 값을 못 읽었으면 불린 문서만 있고, 번호가 없어 누를 수 없고, 고칠 것도 가르지 않는다.
  */
 import type { DocDays } from '@spyglass/types';
-import { docPathOf, type DocHealthRow, type DocsHealth } from '../../lib/docs-health-api';
+import { docPathOf, type DocHealthRow, type DocsList, type DocUseState } from '../../lib/docs-health-api';
 
 export const DAYS = 30;
 /** 펴기 전에 보이는 줄. */
@@ -27,16 +28,13 @@ export interface WeaveRow {
   missedCells: number[] | null;
   /** 고친 날의 칸, 옛것부터. */
   edited: number[];
-}
-
-export interface Weave {
-  fix: WeaveRow[];
-  rest: WeaveRow[];
-  /** 하루만 불린 것. */
-  once: WeaveRow[];
-  /** 한 번도 안 불린 문서. 건강 값을 못 읽었으면 null. */
-  never: DocHealthRow[] | null;
-  called: number;
+  state: DocUseState;
+  /** 칸을 더한 수. 글이 실려 있어 따른 것은 부른 것이 아니라 들지 않는다. */
+  calls: number;
+  /** 마지막으로 사용된 날. 30일보다 앞일 수 있다. 기록이 없으면 null. */
+  last: string | null;
+  /** 이름만 바꾼 문서의 새 이름. */
+  renamed: string | null;
 }
 
 export const keyOf = ({ kind, name }: { kind: string; name: string }): string => `${kind}:${name}`;
@@ -50,31 +48,34 @@ const missedOf = (doc: DocHealthRow | undefined): WeaveRow['missed'] => {
 
 const inMonth = (cell: number): boolean => cell >= 0 && cell < DAYS;
 
-/** @param first 기록이 시작된 칸. 그 앞은 안 불린 날이 아니라 모르는 날이다. */
-export function weaveOf(days: DocDays, health: DocsHealth | null, first: number): Weave {
-  const docs = health?.overview?.docs ?? [];
-  const byKey = new Map(docs.map((d) => [keyOf(d), d]));
+/**
+ * 문서마다 한 줄.
+ * @param first 기록이 시작된 칸. 그 앞은 안 불린 날이 아니라 모르는 날이다.
+ */
+export function weaveOf(days: DocDays, health: DocsList | null, first: number): WeaveRow[] {
+  const docs = new Map((health?.overview?.docs ?? []).map((d) => [keyOf(d), d]));
   const missedDays = new Map((health?.rule_hits ?? []).map((h) => [keyOf({ kind: h.kind, name: h.doc }), h.missed_days]));
-  const rows = days.docs.flatMap((d): WeaveRow[] => {
+  const uses = new Map((health?.overview?.uses ?? []).map((u) => [keyOf(u), u]));
+  const drawn = new Map(days.docs.map((d) => [keyOf(d), d]));
+  return [...new Set([...drawn.keys(), ...uses.keys()])].flatMap((key): WeaveRow[] => {
+    const [use, doc, row] = [uses.get(key), docs.get(key), drawn.get(key)];
     const cells = Array.from({ length: DAYS }, (_, i): number | null => (i < first ? null : 0));
-    for (const { date, calls } of d.days) {
-      const cell = cellOf(days.from, date);
-      if (inMonth(cell)) cells[cell] = calls;
-    }
-    const missed = missedOf(byKey.get(keyOf(d)));
-    const missedCells = Array.from({ length: DAYS }, () => 0);
-    for (const { date, n } of missedDays.get(keyOf(d)) ?? []) if (inMonth(cellOf(days.from, date))) missedCells[cellOf(days.from, date)] = n;
+    for (const { date, calls } of row?.days ?? []) if (inMonth(cellOf(days.from, date))) cells[cellOf(days.from, date)] = calls;
     const called = cells.filter((n) => n).length;
-    const doc = byKey.get(keyOf(d));
-    return called === 0 ? [] : [{ key: keyOf(d), name: d.name, id: doc?.id ?? null, path: doc ? docPathOf(doc) : null, cells, days: called, missed, missedCells: missed && missed.n > 0 ? missedCells : null, edited: [...new Set(d.edited.map((day) => cellOf(days.from, day)))].filter(inMonth).sort((a, b) => a - b) }];
-  }).sort((a, b) => b.days - a.days || a.name.localeCompare(b.name));
-  const fix = rows.filter((r) => (r.missed?.n ?? 0) > 0).sort((a, b) => b.missed!.n - a.missed!.n);
-  const rest = rows.filter((r) => !fix.includes(r));
-  const seen = new Set(rows.map((r) => r.key));
-  return {
-    fix, rest: rest.filter((r) => r.days > 1), once: rest.filter((r) => r.days === 1),
-    never: health?.overview ? docs.filter((d) => !seen.has(keyOf(d)) && d.calls === 0) : null, called: rows.length,
-  };
+    if (called === 0 && !use) return [];
+    const missed = missedOf(doc);
+    const missedCells = Array.from({ length: DAYS }, () => 0);
+    for (const { date, n } of missedDays.get(key) ?? []) if (inMonth(cellOf(days.from, date))) missedCells[cellOf(days.from, date)] = n;
+    const lastCell = cells.findLastIndex((n) => n);
+    const lastDrawn = lastCell < 0 ? '' : row!.days.reduce((a, d) => (d.calls > 0 && d.date > a ? d.date : a), '');
+    return [{
+      key, name: (use ?? row)!.name, id: doc?.id ?? null, path: doc ? docPathOf(doc) : null, cells, days: called, missed, missedCells: missed && missed.n > 0 ? missedCells : null,
+      edited: [...new Set(row?.edited.map((day) => cellOf(days.from, day)))].filter(inMonth).sort((a, b) => a - b),
+      // 서버가 센 뒤에 막 불린 것은 칸이 먼저 안다.
+      state: use?.state === 'gone' || called === 0 ? use!.state : 'used',
+      calls: cells.reduce<number>((a, n) => a + (n ?? 0), 0), last: [use?.last_used ?? '', lastDrawn].sort().at(-1) || null, renamed: use?.renamed_to ?? null,
+    }];
+  });
 }
 
 const SIDE = 7;

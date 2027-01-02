@@ -89,15 +89,15 @@ export function ProjectCompare({ read: r, docName, aliasNos = {} }: ProjectCompa
             {rows.map((x) => (
               <Fragment key={x.project}>
                 <tr>
-                  <td className={DH_MASK_CLASS}><PrivacyGuard kind="project" aliasNo={aliasNo(x.project)}>{x.project}</PrivacyGuard></td>
+                  <td className={DH_MASK_CLASS}>{x.project === '' ? t('ui:docs-panels.projects-unknown') : <PrivacyGuard kind="project" aliasNo={aliasNo(x.project)}>{x.project}</PrivacyGuard>}</td>
                   <td className="num-col data-num">{fmt(x.called)}</td>
                   <td className="num-col data-num">{fmt(x.rule_miss + x.recall_miss + x.judged_miss)}</td>
                   <td className="num-col"><RateText row={x} /></td>
-                  {x.has_rule === null
+                  {x.project === '' ? <td className="dhd-faint">-</td> : x.has_rule === null
                     ? <td className="dhd-faint" data-tip={t('ui:docs-health.projects.rule-unread-tip')}>{t('ui:docs-health.projects.rule-unread')}</td>
                     : <td className={x.has_rule ? undefined : 'dhd-faint'}>{t(x.has_rule ? 'ui:docs-health.projects.rule-yes' : 'ui:docs-health.projects.rule-no')}</td>}
                 </tr>
-                {anyRule && x.has_rule === false ? (
+                {anyRule && x.project !== '' && x.has_rule === false ? (
                   <tr className="dhd-compare-note">
                     <td colSpan={5} className={DH_MASK_CLASS}>
                       {t('ui:docs-health.projects.no-rule-note', { project: pa.project(aliasNo(x.project), x.project), name: docName })}

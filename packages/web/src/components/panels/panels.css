@@ -35,6 +35,13 @@
 .panel-menu b { font-weight: var(--w-mid); }
 .panel-menu span { display: block; color: var(--sub); font-size: var(--text-small); }
 .panel-menu [aria-checked=true] { background: var(--chosen); }
+.panel-menu p { margin: 0; padding: var(--space-2) var(--space-3) var(--space-1); color: var(--sub); font-size: var(--text-small); font-weight: var(--w-mid); }
+.panel-menu [role=group] button { display: flex; align-items: center; gap: var(--space-3); }
+.panel-menu [role=group] b { flex: 1; }
+.panel-menu small { color: var(--sub); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.panel-menu [role=group] [role=menuitemradio]::before { content: ''; flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--sub); border-radius: 50%; }
+.panel-menu [role=group] [aria-checked=true] { background: none; }
+.panel-menu [role=group] [aria-checked=true]::before { border: 4px solid var(--brand-mark); }
 .panel-menu [aria-disabled] b { color: var(--sub); }
 
 /* 패널의 속이 함께 쓰는 것 */
@@ -59,7 +66,7 @@
 
 /* 도구와 걸린 시간 */
 .tool-say { margin: 0 0 var(--space-3); color: var(--sub); font-size: var(--text-small); }
-.tool-find { box-sizing: border-box; width: 100%; height: var(--ctl-h); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-ctl); background: var(--lift); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: var(--text-small); }
+.tool-find { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: var(--text-small); }
 .tool-find::placeholder { color: var(--sub); }
 .tool-groups { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-3) 0 var(--space-2); }
 .tool-groups button { padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-tag); background: none; color: var(--sub); font: inherit; font-size: var(--text-small); font-weight: var(--w-mid); }
@@ -68,8 +75,15 @@
 .tool-groups button:disabled { opacity: .38; }
 .tool-rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 calc(-1 * var(--space-2)); padding: 0; list-style: none; }
 .tool-rows li > * { display: block; box-sizing: border-box; width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-ctl); background: none; color: inherit; font: inherit; text-align: start; }
-.tool-rows button:hover { background: var(--hover); }
-.tool-rows button[aria-pressed=true] { background: var(--chosen); }
+.tool-rows :is(button, a):hover { background: var(--hover); }
+.tool-rows :is([aria-pressed=true], [aria-current]) { background: var(--chosen); }
+.tool-rows a { text-decoration: none; }
+.panel .sub-sum { margin-bottom: var(--space-2); font-variant-numeric: tabular-nums; }
+/* 좁으면 뒤의 덩이가 통째로 내려간다. 「4%」만 남지 않는다. */
+.sub-sum > * { display: inline-block; }
+.sub-sum b { color: var(--ink); font-size: var(--text-body); font-weight: var(--w-mid); }
+.sub-loose { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.panel .sub-loose > p { margin-bottom: var(--space-1); }
 .tool-rows .meter { display: block; }
 .tool-slow { display: block; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
 .tool-slow small { color: var(--sub); font-size: var(--text-tick); }

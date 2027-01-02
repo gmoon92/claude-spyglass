@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import type { AgainRow, LoadedFile } from '@spyglass/types';
+import type { AgainRow, DocLink, LoadedFile } from '@spyglass/types';
 import { usePanelsStore } from '../../../components/panels/panels-store';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
@@ -15,7 +15,7 @@ import { groupTools, type SourcedTool } from '../panels/tool-groups';
 import { LoadedPanel, LONG } from '../panels/LoadedPanel';
 import { PairsPanel } from '../panels/PairsPanel';
 import { ProjectsPanel } from '../panels/ProjectsPanel';
-import { pairsOf, type Flow } from '../panels/pairs';
+import { pairsOf } from '../panels/pairs';
 
 /** 주소의 앞머리마다 답. null 이면 실패다. */
 let answers: Record<string, unknown>;
@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 const skill = (name: string) => ({ kind: 'skill' as const, name });
-const edge = (a: string, b: string, turns: number, rel: Flow['edges'][number]['rel'] = 'same') => ({ key: `${rel}:${a}>${b}`, from: skill(a), to: skill(b), rel, turns });
+const edge = (a: string, b: string, turns: number, ordered = true): DocLink => ({ key: `${a}${ordered ? '>' : '~'}${b}`, from: skill(a), to: skill(b), ordered, turns });
 const Where = (): ReactElement => <i id="where">{useLocation().pathname}</i>;
 const settle = () => act(async () => { await new Promise((done) => { setTimeout(done, 0); }); });
 const render = async (node: ReactElement, at = '/docs') => {
@@ -67,20 +67,19 @@ const button = (text: string) => [...host.querySelectorAll('button')].find((b) =
 const where = () => host.querySelector('#where')!.textContent;
 
 describe('함께 사용된 문서', () => {
-  it('차례만 다른 이음은 한 짝으로 더하고, 다음 요청에서 이어진 것은 뺀다', () => {
-    const flow = { edges: [edge('가', '나', 3), edge('나', '가', 2), edge('가', '다', 4, 'child'), edge('가', '라', 9, 'next'), edge('나', '라', 0)] };
-    expect(pairsOf(flow).map((p) => [p.docs.map((d) => d.name).join('+'), p.turns, p.keys.length])).toEqual([['가+나', 5, 2], ['가+다', 4, 1]]);
-    expect(pairsOf(flow, 'skill:나').map((p) => p.docs.map((d) => d.name))).toEqual([['나', '가']]);
+  it('차례가 다르거나 차례를 모르는 이음은 한 짝으로 더한다', () => {
+    const links = [edge('가', '나', 3), edge('나', '가', 2), edge('가', '나', 1, false), edge('가', '다', 4)];
+    expect(pairsOf(links).map((p) => [p.docs.map((d) => d.name).join('+'), p.turns, p.keys.length])).toEqual([['가+나', 6, 3], ['가+다', 4, 1]]);
   });
 
   it('여섯까지 보이고, 짝을 누르면 그 요청들이 펴지며 거기서 대화로 간다', async () => {
-    answers['/api/docs-health/flow'] = { edges: [edge('보고서', '표', 8), ...Array.from({ length: 7 }, (_, i) => edge(`문서${i}`, '표', 7 - i))] };
+    answers['/api/docs-health/pairs'] = { docs: [], links: [edge('보고서', '표', 8), ...Array.from({ length: 7 }, (_, i) => edge(`문서${i}`, '표', 7 - i))] };
     answers['/api/docs-health/flow/evidence'] = { total: 8, turns: Array.from({ length: 8 }, (_, i) => ({ session_id: 's1', turn_id: `t${i}`, at: 1000 + i, excerpt: `분기 보고서 ${i}` })) };
     await render(<PairsPanel />);
     expect(rows()).toHaveLength(6);
     expect(urls.some((u) => u.includes('evidence'))).toBe(false);
     await click(rows()[0]);
-    expect(urls.at(-1)).toContain('key=same:보고서>표');
+    expect(urls.at(-1)).toContain('key=보고서>표');
     expect(host.querySelectorAll('.panel-turns li')).toHaveLength(5);
     await click(host.querySelector('.panel-more'));
     expect(host.querySelectorAll('.panel-turns li')).toHaveLength(8);
@@ -88,17 +87,14 @@ describe('함께 사용된 문서', () => {
     expect(where()).toBe('/sessions/s1/all/t0');
   });
 
-  it('문서 하나를 열어 두면 그 문서의 짝만, 없으면 없다고 한다', async () => {
-    answers['/api/docs-health/flow'] = { edges: [edge('가', '나', 8), edge('표', '보고서', 2)] };
+  it('문서 하나를 열어 두어도 모든 짝이다. 그 문서의 것은 상세에 있다', async () => {
+    answers['/api/docs-health/pairs'] = { docs: [], links: [edge('가', '나', 8), edge('표', '보고서', 2)] };
     await render(<PairsPanel />, '/docs/1');
-    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('보고서표')]);
-    answers['/api/docs-health/flow'] = { edges: [edge('가', '나', 8)] };
-    await render(<PairsPanel />, '/docs/1');
-    expect(host.textContent).toContain('ui:docs-panels.pairs-none-doc');
+    expect(rows()).toHaveLength(2);
   });
 
   it('이름을 가리면 요청의 글을 보이지 않는다', async () => {
-    answers['/api/docs-health/flow'] = { edges: [edge('보고서', '표', 1)] };
+    answers['/api/docs-health/pairs'] = { docs: [], links: [edge('보고서', '표', 1)] };
     answers['/api/docs-health/flow/evidence'] = { total: 1, turns: [{ session_id: 's1', turn_id: 't1', at: 1000, excerpt: '비밀 계획' }] };
     setPrivacyMask(true);
     await render(<PairsPanel />);
@@ -174,7 +170,7 @@ describe('반복되는 문제 모두와 도구', () => {
 
 describe('프로젝트별 비교', () => {
   const row = (project: string, called: number, rule_miss: number, has_rule = true) => ({ project, called, rule_miss, recall_miss: 0, judged_miss: 0, human_turns: 10, has_rule });
-  const ask = (turnId: string, project: string) => ({ sessionId: 's1', turnId, at: 1000, text: `글 ${turnId}`, project });
+  const ask = (turnId: string, project: string | null) => ({ sessionId: 's1', turnId, at: 1000, text: `글 ${turnId}`, project });
 
   it('안 사용된 때가 많은 프로젝트부터. 펴면 그 프로젝트의 것만 나오고, 규칙이 없으면 알린다', async () => {
     answers['/api/docs-health/docs/1/projects'] = { rows: [row('블로그', 5, 0), row('쇼핑몰', 2, 3, false), row('안 씀', 0, 0)] };
@@ -191,6 +187,16 @@ describe('프로젝트별 비교', () => {
     await render(<ProjectsPanel />, '/docs/1');
     expect(host.textContent!.split('ui:docs-panels.projects-no-rule')).toHaveLength(2);
     expect(host.querySelector('.panel-fold:last-of-type ~ .panel-say')?.textContent).toBe('ui:docs-panels.projects-no-rules');
+  });
+
+  it('프로젝트를 모르는 대화의 것도 한 줄로 내고, 펴면 그 요청이 나온다. 규칙이 없다고는 하지 않는다', async () => {
+    answers['/api/docs-health/docs/1/projects'] = { rows: [row('블로그', 5, 1), row('', 2, 3, false)] };
+    answers['/api/docs-health/docs/1/asks'] = { description: null, missed: [ask('t1', '블로그'), ask('t2', null), ask('t3', '')], called: [], words: [] };
+    await render(<ProjectsPanel />, '/docs/1');
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining('ui:docs-panels.projects-unknown'), expect.stringContaining('블로그')]);
+    await click(rows()[0]);
+    expect([...host.querySelectorAll('.panel-turns li')].map((li) => li.textContent)).toEqual([expect.stringContaining('글 t2'), expect.stringContaining('글 t3')]);
+    expect(host.textContent).not.toContain('ui:docs-panels.projects-no-rule');
   });
 
   it('문서를 안 열었으면 읽지 않고, 프로젝트가 하나면 비교할 것이 없다고 한다', async () => {

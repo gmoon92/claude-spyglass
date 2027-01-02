@@ -45,6 +45,10 @@ beforeEach(() => {
     }
     limit(NOW - m * MIN, .5 - m / 2000);
   }
+  // 일하는 사이에 자동 알림이 끼고, 답은 그 뒤에 끝났다.
+  ask('b', NOW - 9 * MIN, { turn_id: 'b-mine' });
+  ask('b', NOW - 8 * MIN, { turn_id: 'b-note', prompt_origin: 'auto' });
+  event('Stop', 'b', NOW - 7 * MIN);
   ask('b', NOW - 2 * MIN);
   for (let i = 0; i < 4; i++) { // 한 번에 함께 부른 도구는 하나로 센다. 막힘마다 묶음을 끝낸다
     event('PostToolUseFailure', 'b', NOW - (100 - i) * MIN, { tool_name: 'Glob', error: 'no such thing' });
@@ -68,7 +72,7 @@ const done = (from: number) => getDayAlive(db, { from, now: NOW, project: null, 
 describe('첫 화면의 조회', () => {
   it('색인이 하나도 없을 때, 하나씩 늘 때, 다 섰을 때 값이 같다', () => {
     const before = screen();
-    expect(before.picture.alive!.done.length).toBeGreaterThan(0);
+    expect(before.picture.alive!.done.some((d) => d.turnId === 'b-mine')).toBe(true);
     expect(before.picture.alive!.stuck.length).toBeGreaterThan(0);
     for (const index of FIRST_SCREEN_INDEXES) {
       createIndex(db, index);
@@ -106,7 +110,7 @@ describe.each([['색인이 없을 때', false], ['색인이 다 섰을 때', tru
 
   it('내 부탁은 맡긴 대화의 것과 저절로 들어온 말을 빼고 센다', () => {
     ask('a', NOW - MIN, { prompt_origin: 'task_notification' });
-    expect(countMyAsks(db, NOW - DAY, NOW)).toBe(41);
+    expect(countMyAsks(db, NOW - DAY, NOW)).toBe(42);
   });
 
   it('자정과 지금에 걸친 부탁은 세고, 그 앞과 뒤의 것은 세지 않는다', () => {

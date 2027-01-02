@@ -15,18 +15,21 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Glob } from 'bun';
 import type { Database } from 'bun:sqlite';
-import { logVerbose, listCompactionTimes, listEarlierCalls, listFlowCalls, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type MeasureQuery, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow } from '@spyglass/storage';
+import { logVerbose, listCallBatches, listCompactionTimes, listEarlierCalls, listFlowCalls, listForkedSpans, listHitRateEvents, listManualOnlyDocNames, listMatchDocs, listMetaDocNames, listReloadedSkills, listRuleRoots, loadBashCommands, type BatchedCall, type MeasureQuery, namerOf, rawKeptFrom, TOOL_COMMAND_MAX, type TurnHitSummaryRow, useWindowStart } from '@spyglass/storage';
 import { extractRules, isBroadRule, makeSignatureMatcher, type HitRule } from './rules';
 import { reloadedInTranscript } from './transcript-reloads';
 import { buildGroups, judgeRuleMisses, type JudgeCommand, type JudgeDeps, type JudgePrompt, type JudgeResult, type RuleHit, type TurnVerdict } from './judge';
+import { buildPairs, firstUses, type DocPairsResult, type PairUse } from '../docs-health/doc-pairs';
 import { buildFlow, type DocsFlowResult, type FlowCall, type FlowDocKind } from '../docs-health/flow';
 import { promptInputOf } from '../hook/prompt-origin';
 import { directDocOfPrompt } from './direct-call';
 import { buildDocsOverview, mergeDocsHealth, type DocsOverview } from '../docs-health/overview';
 import { docRuleRoots } from '../docs-health/doc-copies';
+import { docUses, type DocUse } from '../docs-health/doc-uses';
+import { keepList } from '../docs-health/kept-list';
 import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
@@ -76,9 +79,16 @@ export type DocsHealthResult = RuleMissesResult & DocsOverview & {
   miss: MissCandidatesResult;
   missed: MissedTurns;
   flow: DocsFlowResult;
+  /** 함께 사용된 문서와 차례. GET /api/docs-health/pairs·/flow/evidence 만 쓴다. */
+  pairs: DocPairsResult;
   /** 읽지 못해 빠진 규칙이 있다 — 히트율이 틀릴 수 있어 오래 캐시하지 않고, 화면은 「규칙 없음」 대신 읽지 못했다고 보인다. */
   rules_unread: boolean;
+  /** 문서마다 최근 30일에 어느 쪽인지. 기간도 프로젝트도 고르지 않았을 때만 있다. */
+  uses: DocUseNow[] | null;
 };
+
+/** 화면의 거르기와 정렬이 쓰는 값(docs-health/doc-uses). last_used 는 마지막으로 사용된 날(YYYY-MM-DD). */
+export type DocUseNow = Omit<DocUse, 'days'> & { last_used: string | null };
 
 /** 문서 이름 → 규칙으로 안 불린 턴. rule_hits 의 manual_turns 와 수가 같다. */
 export type MissedTurns = Record<string, Array<{ session_id: string; turn_id: string; at: number }>>;
@@ -87,7 +97,9 @@ export type MissedTurns = Record<string, Array<{ session_id: string; turn_id: st
 export function computeDocsHealth(db: Database, range: DocsHealthRange, now: number = Date.now()): DocsHealthResult {
   const judged = judgeRange(db, range, now);
   const merged = mergeDocsHealth(judged.result, buildDocsOverview(db, range, now));
-  return { ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, flow: computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
+  const whole = range.project === undefined && range.session === undefined && range.to >= now && range.from === useWindowStart(now);
+  const uses = whole ? docUses(db, merged, now, { from: range.from, hits: turnHitsOf(judged) }).docs.map(({ days, ...use }) => ({ ...use, last_used: days.at(-1) ?? null })) : null;
+  return { uses, ...attachMissCandidates(merged, computeMissCandidates(db, range)), rules: rulesToShow(db, judged.result, range.project), missed: judged.missed, ...computeDocsFlow(db, range, judged), rules_unread: judged.rules_unread };
 }
 
 /**
@@ -109,25 +121,50 @@ function computeDocsFlow(
   db: Database,
   range: DocsHealthRange,
   judged: { turns: TurnVerdict[]; uncounted: ReadonlySet<string>; prompts: JudgePrompt[]; result: RuleMissesResult },
-): DocsFlowResult {
+): { flow: DocsFlowResult; pairs: DocPairsResult } {
   const { groups, byTurn } = buildGroups(judged.prompts);
   const commands = new Set(listMatchDocs(db).filter((d) => d.kind === 'command').map((d) => d.name));
   const callsOf = new Map<object, FlowCall[]>(groups.map((g) => [g, []]));
+  const usesOf = new Map<object, PairUse[]>(groups.map((g) => [g, []]));
+  const nameOf = namerOf(db);
+  const saidAt = new Map<string, number>();
+  const use = (group: object, kind: FlowDocKind, name: string, from: number, to = from, tool_use_id: string | null = null): void => void usesOf.get(group)!.push({ ...nameOf(kind, name), from, to, tool_use_id });
+  const callOf = new Map<string, BatchedCall>();
   for (const p of judged.prompts) {
+    const turn = `${p.session_id}\u0000${p.turn_id}`;
+    saidAt.set(turn, Math.min(p.timestamp, saidAt.get(turn) ?? p.timestamp));
     if (!p.direct_doc) continue;
-    const g = byTurn.get(`${p.session_id}\u0000${p.turn_id}`);
+    const g = byTurn.get(turn);
     const kind: FlowDocKind = commands.has(p.direct_doc) ? 'command' : 'skill';
-    if (g) callsOf.get(g)!.push({ kind, name: p.direct_doc, timestamp: p.timestamp, tool_use_id: null, parent_tool_use_id: null });
+    if (!g) continue;
+    callsOf.get(g)!.push({ kind, name: p.direct_doc, timestamp: p.timestamp, tool_use_id: null, parent_tool_use_id: null });
+    use(g, kind, p.direct_doc, p.timestamp);
   }
   for (const c of listFlowCalls(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
     const g = byTurn.get(`${c.session_id}\u0000${c.turn_id}`);
-    if (g) callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
+    if (!g) continue;
+    callsOf.get(g)!.push({ kind: c.kind, name: c.name, timestamp: c.timestamp, tool_use_id: c.tool_use_id, parent_tool_use_id: c.parent_tool_use_id });
+    if (!c.done) continue;
+    use(g, c.kind, c.name, c.timestamp, c.timestamp, c.tool_use_id);
+    if (c.tool_use_id) callOf.set(c.tool_use_id, { ...c, tool_use_id: c.tool_use_id });
   }
-  return buildFlow({
-    groups: groups.map((g) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin, calls: callsOf.get(g)! })),
+  for (const c of listForkedSpans(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
+    const turn = `${c.session_id}\u0000${c.turn_id}`;
+    const g = byTurn.get(turn);
+    if (!g) continue;
+    use(g, 'skill', c.name, Math.max(c.after ?? 0, saidAt.get(turn)!), c.called_at, c.tool_use_id);
+    callOf.set(c.tool_use_id, { ...c, timestamp: c.called_at });
+  }
+  const of = (g: (typeof groups)[number]) => ({ session_id: g.session_id, turn_id: g.turn_id, at: g.at, origin: g.origin });
+  // 묶음은 본문을 풀어야 안다. 두 문서를 함께 쓴 요청에서, 차례를 정하는 부름만 찾는다.
+  const deciding = [...usesOf.values()].map(firstUses).filter((first) => first.size > 1).flatMap((first) => [...first.values()].flatMap((u) => callOf.get(u.tool_use_id ?? '') ?? []));
+  const pairs = buildPairs(groups.map((g) => ({ ...of(g), uses: usesOf.get(g)! })), listCallBatches(db, deciding));
+  const flow = buildFlow({
+    groups: groups.map((g) => ({ ...of(g), calls: callsOf.get(g)! })),
     verdicts: judged.turns.filter((t) => t.doc !== '' && !(t.verdict === 'manual' && judged.uncounted.has(t.doc))),
     ruledDocs: new Set(judged.result.rules.map((r) => r.doc)),
   });
+  return { flow, pairs };
 }
 
 /** 결과 캐시 상한 — 기간(from·to)마다 키가 달라 두면 계속 쌓인다. 결과 하나가 큰 프로젝트에서 약 0.6MB 다. */
@@ -206,9 +243,11 @@ const failures = new Map<string, { at: number; error: string }>();
  * 이보다 오래된 실패는 기다리던 화면이 없던 것(기동 뒤 예열 등)이라 버리고 새로 계산한다.
  */
 export const FAILURE_NOTICE_MS = 30_000;
-/** 직전 계산 시간(ms) — 계산 중 응답의 다시 읽기 간격 추정. */
+/** 직전 계산 시간(ms) — 지난 값을 보이는 동안 다시 읽을 간격. */
 let lastComputeMs: number | null = null;
 const DEFAULT_RETRY_AFTER_MS = 1_500;
+/** 보일 값이 없을 때 다시 읽을 간격. 화면이 비어 있으니 끝나자마자 가까이 받게 한다. 계산을 새로 띄우지 않아 가볍다. */
+const COMPUTING_RETRY_MS = 500;
 
 /** 실행기를 넣는다. null = 동기 계산(기본). */
 export function setDocsHealthRunner(next: DocsHealthRunner | null): void {
@@ -230,7 +269,7 @@ function retryAfterMs(): number {
   return lastComputeMs !== null ? Math.max(500, Math.min(10_000, Math.round(lastComputeMs))) : DEFAULT_RETRY_AFTER_MS;
 }
 
-function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange, now: number): void {
+function kick(db: Database, active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange, now: number): void {
   if (inflight.has(cacheKey)) return;
   const started = Date.now();
   const job = active
@@ -239,6 +278,11 @@ function kick(active: DocsHealthRunner, cacheKey: string, range: DocsHealthRange
       lastComputeMs = Date.now() - started;
       remember(cacheKey, value, now, lastComputeMs);
       failures.delete(cacheKey);
+      try {
+        keepList(db, value);
+      } catch (err) {
+        logVerbose(`[docs-health] list not kept: ${err instanceof Error ? err.message : String(err)}`);
+      }
     })
     .catch((err: unknown) => {
       const error = err instanceof Error ? err.message : String(err);
@@ -275,7 +319,7 @@ export function getDocsHealthState(
   }
   const active = activeDocsHealthRunner();
   if (hit) {
-    if (active) kick(active, cacheKey, range, now);
+    if (active) kick(db, active, cacheKey, range, now);
     return { status: 'stale', value: hit.value, retryAfterMs: retryAfterMs() };
   }
   const failed = failures.get(cacheKey);
@@ -284,8 +328,8 @@ export function getDocsHealthState(
     if (now - failed.at < FAILURE_NOTICE_MS) return { status: 'failed', error: failed.error };
   }
   if (!active) return { status: 'failed', error: 'docs-health worker is not running' };
-  kick(active, cacheKey, range, now);
-  return { status: 'computing', retryAfterMs: retryAfterMs() };
+  kick(db, active, cacheKey, range, now);
+  return { status: 'computing', retryAfterMs: COMPUTING_RETRY_MS };
 }
 
 // -----------------------------------------------------------------------------
@@ -395,6 +439,24 @@ function* ruleTextsOf(root: string, source: 'projectSettings' | 'userSettings'):
   }
 }
 
+/**
+ * 다른 문서의 이름이 나올 수 있는 글: 규칙과 CLAUDE.md, 그리고 files 의 문서. 스킬은 그 폴더의 .md 까지 본다.
+ * unread: 있는데 읽지 못한 것이 있다. 이때는 「어디에도 안 나온다」고 말할 수 없다.
+ */
+export function readDocTexts(db: Database, files: Iterable<string>): { texts: Array<{ path: string; text: string }>; unread: boolean } {
+  const before = unreadCount;
+  const texts = new Map<string, string>();
+  for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) texts.set(path, text);
+  for (const file of files) {
+    const all = basename(file) === 'SKILL.md' ? (ruleDirFiles(dirname(file)) ?? []).filter((p) => !p.includes('/node_modules/')) : [file];
+    for (const path of all) {
+      const read = ruleFileText(path);
+      if (read) texts.set(path, read.text);
+    }
+  }
+  return { texts: [...texts].map(([path, text]) => ({ path, text })), unread: unreadCount !== before };
+}
+
 export interface CollectedRules {
   rules: HitRule[];
   /** 규칙 파일을 다 읽지 못한 뿌리 — 규칙의 repo_root 와 같은 값(null = 사용자 전역 문서). 여기 없는 뿌리에 규칙이 없으면 정말 없다. */
@@ -465,12 +527,15 @@ export interface TurnHits {
  * 놓침을 세지 않는 문서의 manual 행은 남기지 않는다.
  */
 export function computeTurnHits(db: Database, range: DocsHealthRange, now: number = Date.now()): TurnHits {
-  const { turns, uncounted, rules_unread, result: { rule_hits } } = judgeRange(db, range, now);
+  return turnHitsOf(judgeRange(db, range, now));
+}
+
+function turnHitsOf({ turns, uncounted, rules_unread, result: { rule_hits } }: ReturnType<typeof judgeRange>): TurnHits {
   const rows = turns
     .filter((t) => !(t.verdict === 'manual' && uncounted.has(t.doc)))
     .map((t) => ({
       session_id: t.session_id, turn_id: t.turn_id, turn_at: t.at, origin: t.origin,
-      doc: t.doc, kind: t.kind, verdict: t.verdict, held_why: t.held_why, excerpt: t.excerpt,
+      doc: t.doc, kind: t.kind, verdict: t.verdict, held_why: t.held_why, forked: t.forked, excerpt: t.excerpt,
     }));
   return { rows, rules_unread, broad: rule_hits.filter((h) => h.broad).map((h) => h.doc) };
 }

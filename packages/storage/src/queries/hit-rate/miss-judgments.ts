@@ -102,14 +102,14 @@ export function listDocVerdicts(
 /** 기간(턴 시각)·프로젝트 안 문서별 판정 "맞음" 수. 키는 `${kind}:${name}`. */
 export function countJudgedMisses(
   db: Database,
-  args: { fromTs: number; toTs: number; project?: string },
+  args: { fromTs: number; toTs: number; project?: string | null },
 ): Map<string, number> {
   const params: Array<string | number> = [args.fromTs, args.toTs];
   let where = "verdict = 'yes' AND turn_at >= ? AND turn_at <= ?";
   if (args.project) {
     where += ' AND project = ?';
     params.push(args.project);
-  }
+  } else if (args.project === null) where += " AND COALESCE(project, '') = ''";
   const rows = db.query(`SELECT kind, doc, COUNT(*) AS n FROM miss_judgments WHERE ${where} GROUP BY kind, doc`).all(...params) as Array<{ kind: string; doc: string; n: number }>;
   return new Map(rows.map((r) => [`${r.kind}:${r.doc}`, r.n]));
 }

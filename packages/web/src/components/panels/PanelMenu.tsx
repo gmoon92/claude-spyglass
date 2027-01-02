@@ -15,8 +15,20 @@ export interface PanelMenuItem {
   blocked?: boolean;
   /** 하나만 고르는 줄. 고르면 닫힌다. */
   one?: boolean;
+  /** one 이어도 고른 뒤에 메뉴가 남는다. */
+  stay?: boolean;
+  /** 이 줄이 드는 묶음의 머리글. 이어진 줄의 머리글이 같으면 한 묶음이다. */
+  group?: string;
+  /** 줄 끝에 적는 수. */
+  count?: number;
   pick: () => void;
 }
+
+const groupsOf = (items: readonly PanelMenuItem[]): Array<[string | undefined, PanelMenuItem[]]> => {
+  const groups: Array<[string | undefined, PanelMenuItem[]]> = [];
+  for (const item of items) if (groups.at(-1)?.[0] === item.group && groups.length > 0) groups.at(-1)![1].push(item); else groups.push([item.group, [item]]);
+  return groups;
+};
 
 export function PanelMenu({ label, icon, items, className, button, align, onOpen }: {
   label: string; icon: ReactNode; items: readonly PanelMenuItem[]; className: string; button?: RefObject<HTMLButtonElement>;
@@ -65,14 +77,17 @@ export function PanelMenu({ label, icon, items, className, button, align, onOpen
       {open ? (
         <ScreenPortal>
           <div ref={menu} role="menu" aria-label={label} className="panel-menu" style={style} onKeyDown={onKeyDown} {...attributes}>
-            {items.map(({ key, name, what, checked, blocked, one, pick }) => (
+            {groupsOf(items).map(([head, list]) => {
+              const rows = list.map(({ key, name, what, checked, blocked, one, stay, count, pick }) => (
               <button
                 key={key} type="button" tabIndex={-1} role={checked === undefined ? 'menuitem' : one ? 'menuitemradio' : 'menuitemcheckbox'} aria-checked={checked} aria-disabled={blocked || undefined}
-                onClick={() => { if (blocked) return; if (checked === undefined || one) close(); pick(); }}
+                onClick={() => { if (blocked) return; if (checked === undefined || (one && !stay)) close(); pick(); }}
               >
-                <b>{name}</b>{what ? <span>{what}</span> : null}
+                <b>{name}</b>{what ? <span>{what}</span> : null}{count === undefined ? null : <small>{count}</small>}
               </button>
-            ))}
+              ));
+              return head ? <div key={head} role="group" aria-label={head}><p aria-hidden="true">{head}</p>{rows}</div> : rows;
+            })}
           </div>
         </ScreenPortal>
       ) : null}

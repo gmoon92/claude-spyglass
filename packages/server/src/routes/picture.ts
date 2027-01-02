@@ -3,6 +3,7 @@
  *
  *   - GET /api/picture/day?range=day|week|month[&project=]  → { success, data: DayPicture }. range 를 빼면 day, 다른 값이면 400.
  *   - GET /api/picture/rewind[?project=]  → { success, data: DayRewindAnswer }. 하루 그림과 그것을 되감을 5분 칸.
+ *     하루(day, rewind)의 끝난 요청을 아직 다 세지 못했으면 status:'stale'·retry_after_ms 를 붙인다. 나머지는 답한 뒤에 센다(runtime/read-worker.ts).
  *   - GET /api/picture/asks?from=&to=[&project=][&talk=][&who=mine|workers]  → { success, data: DayAsks }. from 은 꼭 있어야 하고 to 를 빼면 지금까지다.
  *   - GET /api/picture/ask?id=  → { success, data: AskWhy }. 모르는 부탁이면 404.
  *   - GET /api/picture/talk?id=  → { success, data: TalkShape }. 모르는 대화면 404.
@@ -14,12 +15,14 @@
  */
 import type { Database } from 'bun:sqlite';
 import type { DayAsks, DayHours, DayPicture, DayRewindAnswer, TalkMinis } from '@spyglass/types';
-import { getAskWhy, getDayAsks, getDayDays, getDayHours, getDayRewind, getDocDays, getLastPromptPreviews, getTalkMinis, getTalkShape, namedTalks, resolveProjectScope } from '@spyglass/storage';
+import { getAskWhy, getDayAsks, getDayDays, getDayHours, getDayRewind, getDocDays, getLastPromptPreviews, getTalkMinis, getTalkShape, isDayDoneLeft, namedTalks, resolveProjectScope } from '@spyglass/storage';
 import { pickFirstHumanPrompt } from '../domain/session-title';
 import { jsonResponse, parseMsParam, type RouteHandler } from './_shared';
 import { firstHumanPrompt } from './sessions';
 
 const MINIS_MAX = 100;
+/** 늦게 세는 것은 대개 이 안에 끝난다. 덜 끝났으면 화면이 간격을 늘려 가며 다시 묻는다. */
+const COUNT_AGAIN_MS = 2_000;
 const bad = (error: string, status = 400): Response => jsonResponse({ success: false, error }, status);
 
 export const pictureRouter: RouteHandler = (_req, db, url, path, method) => {
@@ -28,13 +31,14 @@ export const pictureRouter: RouteHandler = (_req, db, url, path, method) => {
   if (path === '/api/picture/day') {
     const range = q.get('range') ?? 'day';
     if (range !== 'day' && range !== 'week' && range !== 'month') return bad('range must be day, week or month');
-    return jsonResponse({ success: true, data: readDay(db, Date.now(), range, q.get('project')) });
+    const data = readDay(db, Date.now(), range, q.get('project'));
+    return jsonResponse({ success: true, ...(range === 'day' && countingStill(db)), data });
   }
   if (path === '/api/picture/rewind') {
     const now = Date.now();
     const project = q.get('project');
     const day = readDay(db, now, 'day', project) as DayHours;
-    return jsonResponse({ success: true, data: { ...getDayRewind(db, { now, talks: day.talks, project: resolveProjectScope(db, project) }), day } satisfies DayRewindAnswer });
+    return jsonResponse({ success: true, ...countingStill(db), data: { ...getDayRewind(db, { now, talks: day.talks, project: resolveProjectScope(db, project) }), day } satisfies DayRewindAnswer });
   }
   if (path === '/api/picture/asks') {
     const [from, to, who] = [parseMsParam(q.get('from')), parseMsParam(q.get('to')), q.get('who') || null];
@@ -58,6 +62,9 @@ export const pictureRouter: RouteHandler = (_req, db, url, path, method) => {
   }
   return null;
 };
+
+/** 방금 읽은 하루에 아직 세지 못한 것이 남았으면 응답 바깥에 붙일 칸. */
+const countingStill = (db: Database) => (isDayDoneLeft(db) ? { status: 'stale' as const, retry_after_ms: COUNT_AGAIN_MS } : {});
 
 function readAsks(db: Database, filter: Parameters<typeof getDayAsks>[1]): DayAsks {
   const asks = getDayAsks(db, filter);

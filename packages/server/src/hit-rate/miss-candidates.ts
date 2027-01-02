@@ -71,6 +71,8 @@ export interface CandidateCall {
   kind: 'skill' | 'agent';
   name: string;
   timestamp: number;
+  /** 갈라 실행됐다. 글이 실리지 않아 뒤 묶음에서는 부른 적이 없는 것과 같다. */
+  forked?: boolean;
 }
 
 export interface MissCandidate {
@@ -241,7 +243,7 @@ export function findMissCandidates(input: MissCandidatesInput): MissCandidatesRe
     for (const k of keysOfName(c.name)) {
       if (!k.startsWith(`${c.kind}\u0000`)) continue;
       g?.called.add(k);
-      calledAt(c.session_id, k, c.timestamp);
+      if (!c.forked) calledAt(c.session_id, k, c.timestamp);
     }
   }
   for (const g of groups) {

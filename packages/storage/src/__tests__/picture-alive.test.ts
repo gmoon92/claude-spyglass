@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '../migrator';
-import { getDayAlive } from '../queries/picture-alive';
+import { fillDayDone, getDayAlive } from '../queries/picture-alive';
 import { keepUsualStep } from '../queries/usual-step';
 import { RECOUNT_KINDS } from '../queries/usage/recount-kinds';
 import { drainRecountQueue } from '../queries/usage/recount-queue';
@@ -75,6 +75,88 @@ describe('끝난 부탁', () => {
     ask('w', NOW - 20 * MIN); event('Stop', 'w', NOW - 19 * MIN);
     ask('b', NOW - 5 * MIN);
     expect(read().done).toMatchObject([{ talkId: 'a', at: NOW - 45 * MIN }, { talkId: 'a', at: NOW - 30 * MIN }]);
+  });
+
+  describe('일하는 사이에 낀 자동 알림', () => {
+    const turn = (ts: number, id: string, origin = 'human') => request('prompt', 'a', ts, { prompt_origin: origin, turn_id: id });
+    const stop = (ts: number) => event('Stop', 'a', ts);
+
+    it('알림 뒤에 끝난 답은 앞의 내 부탁이 끝난 것이고, 고친 파일은 이어진 차례를 모두 센다', () => {
+      turn(NOW - 50 * MIN, 't1');
+      edit('a', NOW - 49 * MIN, 't1', '/w/a.ts');
+      turn(NOW - 48 * MIN, 'note-1', 'auto');
+      edit('a', NOW - 47 * MIN, 'note-1', '/w/a.ts');
+      turn(NOW - 46 * MIN, 'note-2', 'auto');
+      edit('a', NOW - 45 * MIN, 'note-2', '/w/b.ts');
+      event('SessionStart', 'a', NOW - 60 * MIN);
+      stop(NOW - 44 * MIN);
+      stop(NOW - 43 * MIN);
+      expect(read().done).toEqual([{ talkId: 'a', at: NOW - 44 * MIN, turnId: 't1', files: 2 }]);
+      expect(read().done).toHaveLength(1);
+    });
+
+    it('답이 끝난 뒤에 온 알림의 답은 세지 않는다. 앞의 답이 끝난 표시가 알림보다 조금 늦게 적혀도 같다', () => {
+      turn(NOW - 50 * MIN, 't1');
+      stop(NOW - 45 * MIN);
+      turn(NOW - 44 * MIN, 'note-1', 'auto');
+      stop(NOW - 43 * MIN);
+      turn(NOW - 40 * MIN, 't2');
+      turn(NOW - 35 * MIN, 'note-2', 'auto');
+      stop(NOW - 35 * MIN + 300);
+      stop(NOW - 34 * MIN);
+      expect(read().done).toMatchObject([{ at: NOW - 45 * MIN, turnId: 't1' }, { at: NOW - 35 * MIN + 300, turnId: 't2' }]);
+    });
+
+    it('내가 멈춘 부탁은 뒤에 온 알림의 답으로 끝난 것이 되지 않는다', () => {
+      event('SessionStart', 'a', NOW - 60 * MIN);
+      turn(NOW - 50 * MIN, 't1');
+      event('PostToolUseFailure', 'a', NOW - 48 * MIN, { tool_name: 'Glob', is_interrupt: true });
+      turn(NOW - 40 * MIN, 'note-1', 'auto');
+      stop(NOW - 38 * MIN);
+      expect(read().done).toEqual([]);
+    });
+
+    it('내 부탁이 없는 알림의 답은 세지 않는다', () => {
+      event('SessionStart', 'a', NOW - 60 * MIN);
+      turn(NOW - 50 * MIN, 'note-1', 'auto');
+      stop(NOW - 48 * MIN);
+      expect(read().done).toEqual([]);
+    });
+
+    describe('새로 찾을 것이 많을 때', () => {
+      /** 알림 뒤에 답이 끝난 부탁 하나. 두 차례가 파일을 하나씩 고쳤다. */
+      const long = (min: number, id: string) => {
+        turn(NOW - min * MIN, id);
+        edit('a', NOW - (min - 1) * MIN, id, `/w/${id}-1.ts`);
+        turn(NOW - (min - 2) * MIN, `${id}-note`, 'auto');
+        edit('a', NOW - (min - 3) * MIN, `${id}-note`, `/w/${id}-2.ts`);
+        stop(NOW - (min - 4) * MIN);
+      };
+      const ids = () => read().done.map((d) => [d.turnId, d.files]);
+      const LONG = Array.from({ length: 20 }, (_, i): [string, number] => [`t${i}`, 2]);
+      beforeEach(() => {
+        event('SessionStart', 'a', NOW - 700 * MIN);
+        LONG.forEach(([id], i) => long(600 - i * 20, id));
+        turn(NOW - 100 * MIN, 'mine');
+        stop(NOW - 99 * MIN);
+      });
+
+      it('먼저 바로 아는 것으로 답하고, 그 뒤에 나눠 찾은 것은 다음 물음부터 제 차례에 든다', () => {
+        expect(ids()).toEqual([['mine', 0]]);
+        expect(fillDayDone(db)).toBe(true);
+        expect(ids()).toEqual([...LONG.slice(0, 8), ['mine', 0]]); // 다 찾기 전에 물어도 찾은 것은 든다
+        while (fillDayDone(db));
+        expect(ids()).toEqual([...LONG, ['mine', 0]]);
+        expect(fillDayDone(db)).toBe(false);
+      });
+
+      it('다 찾은 뒤에 새로 끝난 것은 그 물음에 바로 든다', () => {
+        read();
+        while (fillDayDone(db));
+        long(30, 'new');
+        expect(ids()).toEqual([...LONG, ['mine', 0], ['new', 2]]);
+      });
+    });
   });
 
   const edit = (s: string, ts: number, turn: string, path: string, more: Record<string, string> = {}) =>
