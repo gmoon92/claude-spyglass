@@ -38,6 +38,7 @@ import { getReadRunner } from './runtime/read-runner';
 import { hubMeasureRouter } from './routes/hub-measure';
 import { projectAliasesRouter } from './routes/project-aliases';
 import { nowAwayRouter } from './routes/now-away';
+import { trimRouter } from './routes/trim';
 import { againDoorRouter } from './routes/again-door';
 import { docsHealthVerdictsRouter } from './routes/docs-health-verdicts';
 import { docsHealthRouter } from './routes/docs-health';
@@ -51,7 +52,7 @@ import { alertsRouter } from './routes/alerts';
 import { updatePromptRouter } from './routes/update-prompt';
 import { codeCommitRouter } from './routes/code-history';
 import { talkFileSavedRouter } from './routes/talk-files';
-import { thisComputerRouter } from './routes/this-computer';
+import { thisComputerRouter, type ReadInside } from './routes/this-computer';
 
 // =============================================================================
 // 라우터 fan-out
@@ -151,11 +152,14 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
     if (res) return res;
   }
 
-  if (method === 'GET' && path === '/api/hook-tools') markHookToolsAsked(db); // 이때부터 모은다
+  if (method === 'GET' && (path === '/api/hook-tools' || path === '/api/trim')) markHookToolsAsked(db); // 이때부터 모은다
 
   // 나머지 GET 은 DB 만 읽는다 — 서버에서는 Worker 가 읽는다(runtime/read-runner.ts).
   const reader = getReadRunner();
-  const computer = await thisComputerRouter(req, db, async (at) => (reader ? reader.get(at) : runReadRoute(new Request(at), db)));
+  const readInside: ReadInside = async (at) => (reader ? reader.get(at) : runReadRoute(new Request(at), db));
+  const trim = await trimRouter(req, db, readInside);
+  if (trim) return trim;
+  const computer = await thisComputerRouter(req, db, readInside);
   if (computer) return computer;
   const commit = await codeCommitRouter(req, db);
   if (commit) return commit;

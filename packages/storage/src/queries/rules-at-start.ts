@@ -26,7 +26,8 @@ const RECENT = 5;
 /** 규칙 파일이 제자리에 있는 점 폴더. 이것을 떼고도 점 폴더가 남으면 작업 복사본이다. */
 const RULE_HOME = /(^|\/)\.claude(\/rules(\/[^/.][^/]*)*)?\/[^/]+$/;
 
-function copyTest(db: Database): (path: string) => boolean {
+/** 그 경로가 작업 복사본의 규칙 파일인가. */
+export function copyTest(db: Database): (path: string) => boolean {
   const home = homedir();
   // 홈이 뿌리로 등록되면 점 폴더에 둔 프로젝트가 모두 복사본이 된다.
   const roots = listRuleRoots(db).map((r) => `${r.root}/`).filter((r) => !`${home}/`.startsWith(r));
