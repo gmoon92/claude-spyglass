@@ -347,7 +347,7 @@ it('고른 것은 다시 열어도 그대로고 [초기화] 한 번에 처음으
   expect(text('.docs-sift button')).toBe('ui:docs-home.sift');
 });
 
-it('종류로 거르면 남은 줄이 제자리를 찾아 미끄러지고, 차례를 바꾸면 바로 바뀐다', async () => {
+it('종류로 거르면 남은 줄이 제자리를 찾아 미끄러지고, 차례를 바꾸거나 초기화로 차례까지 돌아가면 바로 바뀐다', async () => {
   // 하루만 불린 문서는 접은 줄에 들어간다. 모두 이틀 넘게 불린 것으로 둔다.
   const made = [['b1', 'skill', 2, 3], ['a1', 'agent', 1, 2], ['a2', 'agent', 2, 2], ['a3', 'agent', 5, 2], ['a4', 'agent', 9, 2]] as const;
   answers['/api/picture/docs'] = { ...DAYS, docs: made.map(([name, kind, calls, days]) => ({ name, kind, days: Array.from({ length: days }, (_, i) => ({ date: `2027-03-1${i}`, calls })), edited: [] })) };
@@ -361,6 +361,10 @@ it('종류로 거르면 남은 줄이 제자리를 찾아 미끄러지고, 차�
     await click('.docs-find [aria-haspopup]', 'kind-all');
     await click('[role=menuitemradio]', 'kind-agent');
     expect([names(), slid]).toEqual([['a4', 'a3', 'a2', 'a1'], ['agent:a2', 'agent:a1']]);
+    await pickSift('show-used');
+    slid.length = 0;
+    await click('.docs-sift .kit-btn.text');
+    expect([names(), slid]).toEqual([['a1', 'a2', 'a3', 'a4'], []]);
   } finally { stop(); }
 });
 

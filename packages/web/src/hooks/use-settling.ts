@@ -174,7 +174,7 @@ function useSettle(key: string, before: () => Looked | null, after: (was: Looked
 const rowName = (el: HTMLElement): string => el.dataset.slides ?? '';
 const rowsIn = (box: Element): HTMLElement[] => [...box.querySelectorAll<HTMLElement>('[data-slides]')];
 
-/** 화면에 보이던 줄과 보이는 줄의 절반 넘게가 그대로인가. */
+/** 화면에 보이던 줄과 보이는 줄의 절반 이상이 그대로인가. */
 function isMostlySame(was: Looked, els: readonly HTMLElement[], place: Element): boolean {
   const view = windowOf(place);
   const now = new Set(els.filter((el) => isIn(el.getBoundingClientRect(), view)).map(rowName));
@@ -183,10 +183,18 @@ function isMostlySame(was: Looked, els: readonly HTMLElement[], place: Element):
   return same * 2 >= Math.max(before.length, now.size);
 }
 
+/** 남은 줄끼리의 차례가 그대로인가. 차례가 바뀌면 줄이 엇갈려 지나가며 글이 포개진다. */
+function isSameOrder(was: Looked, els: readonly HTMLElement[]): boolean {
+  const names = els.map(rowName), now = new Set(names);
+  const before = [...was].filter(([name, seen]) => now.has(name) && !ghosts.has(seen.el)).map(([name]) => name);
+  const kept = new Set(before);
+  return names.filter((name) => kept.has(name)).every((name, i) => name === before[i]);
+}
+
 /**
  * 거르기, 제외와 되돌리기. 줄마다 data-slides 에 바뀌지 않는 이름을 적는다.
+ * 줄이 거의 다 바뀌거나 차례가 바뀌면 눈으로 따라갈 수 없어 바로 바뀐다. 정렬은 key 에 넣지 않는다.
  * @param box 줄을 담은 칸. 빠지는 줄의 모습도 이 안에 잠깐 놓인다.
- * 줄이 거의 다 바뀌면 따라갈 줄이 없어 바로 바뀐다. 정렬은 key 에 넣지 않는다.
  * @param key 거른 것의 이름. 이것이 바뀐 그리기에서만 움직인다. 새 기록이 들어와 밀린 것으로는 움직이지 않게, 줄의 이름을 이어 붙여 주지 않는다.
  */
 export function useRowsSlide(box: RefObject<HTMLElement>, key: string): void {
@@ -194,7 +202,7 @@ export function useRowsSlide(box: RefObject<HTMLElement>, key: string): void {
     const place = box.current;
     if (!place) return;
     const rows = rowsIn(place);
-    if (isMostlySame(was, rows, place)) { settle(was, rows, rowName, place); return; }
+    if (isMostlySame(was, rows, place) && isSameOrder(was, rows)) { settle(was, rows, rowName, place); return; }
     rows.forEach(stop);
     [...ghosts].filter(([, of]) => of.place === place).forEach(([copy]) => gone(copy));
   });

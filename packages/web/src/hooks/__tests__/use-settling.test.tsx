@@ -59,9 +59,9 @@ function Rows({ rows, by }: { rows: string[]; by: string }): ReactElement {
 }
 
 it('남는 줄은 옛 자리에서 미끄러지고, 빠지는 줄은 옅어지고, 새 줄은 옅게 나타난다', async () => {
-  await show(<Rows by="1" rows={['a', 'b', 'c']} />);
-  const now = await since(() => show(<Rows by="2" rows={['c', 'a', 'd']} />));
-  expect(slid(now)).toEqual([['c', 'translate(0px, 20px)'], ['a', 'translate(0px, -10px)']]);
+  await show(<Rows by="1" rows={['b', 'a', 'c']} />);
+  const now = await since(() => show(<Rows by="2" rows={['a', 'c', 'd']} />));
+  expect(slid(now)).toEqual([['a', 'translate(0px, 10px)'], ['c', 'translate(0px, 10px)']]);
   expect(cameIn(now)).toEqual(['d']);
   expect(wentOut(now)).toEqual(['b']);
 });
@@ -122,10 +122,11 @@ it('새 기록이 들어와 밀린 줄은 움직이지 않는다', async () => {
   expect(await since(() => show(<Rows by="1" rows={['new', 'a', 'b']} />))).toEqual([]);
 });
 it('움직이는 도중에 또 누르면 앞의 것을 버리고 지금 보이는 자리에서 간다', async () => {
-  await show(<Rows by="1" rows={['a', 'b']} />);
-  const first = await since(() => show(<Rows by="2" rows={['b', 'a']} />));
+  await show(<Rows by="1" rows={['x', 'a', 'b']} />);
+  const first = (await since(() => show(<Rows by="2" rows={['a', 'b']} />))).filter((m) => m.name !== 'x');
+  expect(first).toHaveLength(2);
   drift = { a: -4 };
-  const second = await since(() => show(<Rows by="3" rows={['b', 'a']} />));
+  const second = await since(() => show(<Rows by="3" rows={['a', 'b']} />));
   expect(first.every((m) => m.cancelled)).toBe(true);
   expect(slid(second)).toEqual([['a', 'translate(0px, -4px)']]);
 });
@@ -159,6 +160,11 @@ it('보이는 줄이 절반 넘게 바뀌면 바로 바뀌고, 사라지던 줄�
   await show(<Rows by="2" rows={['b', 'c']} />);
   expect(ghosts()).toHaveLength(1);
   expect(await since(() => show(<Rows by="3" rows={['x', 'y', 'b']} />))).toEqual([]);
+  expect(ghosts()).toEqual([]);
+});
+it('남은 줄끼리 차례가 바뀌면 줄이 엇갈리며 포개지므로 바로 바뀐다', async () => {
+  await show(<Rows by="1" rows={['a', 'b', 'c']} />);
+  expect(await since(() => show(<Rows by="2" rows={['c', 'a']} />))).toEqual([]);
   expect(ghosts()).toEqual([]);
 });
 it('「동작 줄이기」면 바로 바뀐다', async () => {
