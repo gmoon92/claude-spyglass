@@ -244,7 +244,8 @@ export const toResponse = (r: Reply): Response => (failed(r)
 /** 아직 시작하지 않은 조회와, 그 답을 기다리는 요청 수. */
 interface Waiting { asked: Asked; job: Job; askers: number }
 
-export function createReadRunner(dbPath: string): ReadRunner {
+/** onRead: 화면의 조회마다 그 답을 알린다(graph-start.ts). */
+export function createReadRunner(dbPath: string, onRead?: (reading: Promise<Reply>) => void): ReadRunner {
   const heavy = createLane(dbPath, 'aggregate', { setup: { cacheKb: CACHE_KB } });
   const light = createLane(dbPath, 'list', { setup: { cacheKb: CACHE_KB } });
   const whole = createLane(dbPath, 'whole session', {
@@ -282,6 +283,7 @@ export function createReadRunner(dbPath: string): ReadRunner {
     waiting.push(added);
     // 시작하지 못하고 끝나기도 한다(Worker 가 죽음) — 남겨 두면 다음 요청이 그 실패를 받는다.
     void job.done.then(() => { waiting = waiting.filter((w) => w.job !== job); });
+    onRead?.(job.done);
     return join(added);
   };
 

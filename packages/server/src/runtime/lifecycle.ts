@@ -57,6 +57,7 @@ import { getAnswerCache, setAnswerCache, withLastAnswers } from './answer-cache'
 import { createReadRunner, getReadRunner, setReadRunner } from './read-runner';
 import { startUsageSync } from './usage-sync';
 import { startIndexBuild } from './index-build';
+import { createGraphStart, setGraphStart, type GraphStart } from './graph-start';
 import { startAgainWatch } from '../again/watch';
 import { startAlertWatch } from '../alerts/watch';
 import { runningTalks } from '../routes/this-computer';
@@ -97,6 +98,7 @@ let stopBundleWatch: (() => void) | null = null;
 let stopUsageSync: (() => void) | null = null;
 let stopAgainWatch: (() => void) | null = null;
 let stopIndexBuild: (() => void) | null = null;
+let graphStart: GraphStart | null = null;
 let stopAlertWatch: (() => void) | null = null;
 
 /**
@@ -185,10 +187,12 @@ export function startServer(options: {
   }
 
   // Graph projection sync worker — 그래프는 항상 켜진 상태로 고정 (v4.3.x).
-  //   - native binding 의 lazy import 까지 모두 본 호출 안에서 일어남.
+  //   - 그래프는 첫 화면이 다 찬 뒤에 연다(graph-start.ts). 그동안의 기록은 outbox 에 남아 이어서 들어간다.
   //   - 실패해도 main loop 영향 없음 — try/catch 흡수 + 회로 OPEN.
+  graphStart = createGraphStart();
+  setGraphStart(graphStart);
   try {
-    startGraphSyncWorker();
+    startGraphSyncWorker(graphStart.ready);
   } catch (e) {
     console.error('[Server] graph sync worker failed to start (continuing without graph):', e);
   }
@@ -264,7 +268,7 @@ export function startServer(options: {
   // 화면 조회(GET)도 Worker 에서 — 디스크를 기다리는 조회 하나가 훅·프록시·화면 파일을 멈추지 않게.
   // 집계의 마지막 답은 다시 켠 뒤에도 바로 준다. 켠 직후에는 홈이 쓰는 집계를 미리 센다.
   const written = db.instance.query('SELECT total_changes() AS n');
-  const answers = withLastAnswers(createReadRunner(dbPath), {
+  const answers = withLastAnswers(createReadRunner(dbPath, graphStart.watch), {
     dbPath, version: getVersionCache().currentVersion, changeCount: () => (written.get() as { n: number }).n,
   });
   setAnswerCache(answers);
@@ -390,6 +394,8 @@ export async function stopServer(): Promise<void> {
   stopAgainWatch = null;
   stopIndexBuild?.();
   stopIndexBuild = null;
+  graphStart?.stop();
+  graphStart = null;
   // 그래프 동기화는 새 tick 만 멈춘다 — timer 가 살아 있으면 DB close 뒤에도 발화한다. 그래프는 맨 뒤(7)에서 닫는다.
   pauseGraphSyncWorker();
 
@@ -444,6 +450,7 @@ export async function stopServer(): Promise<void> {
   }
   setDocsHealthRunner(null);
   setReadRunner(null);
+  setGraphStart(null);
   setAnswerCache(null);
   docsHealthRunner = null;
 
