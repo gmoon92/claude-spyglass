@@ -1,5 +1,5 @@
 /**
- * pointed-at.test.ts — 세 테마의 하루 그림에서 마우스로도 읽히는 것. 키보드는 값에서 차례를 내므로 테마와 상관없이 읽힌다.
+ * pointed-at.test.ts — 모든 테마의 하루 그림에서 마우스로도 읽히는 것. 키보드는 값에서 차례를 내므로 테마와 상관없이 읽힌다.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ko from '../../../locales/ko/ui.json';

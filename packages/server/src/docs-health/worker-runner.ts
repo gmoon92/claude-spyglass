@@ -24,6 +24,7 @@ import { workerCodeUrl } from '../runtime/worker-code';
 import type { DocsHealthRange, DocsHealthResult, DocsHealthRunner, TurnHits } from '../hit-rate/service';
 import type { SessionMissesData } from '../hit-rate/session-misses';
 import type { DocProjectsData, ProjectMisses } from './doc-projects';
+import type { TrimDocs, TrimDocsInput } from '../trim/docs';
 
 /** 다시 띄우기 간격 — 한 번의 실패는 곧 회복하고, 계속 실패하면 요청마다 띄우지 않는다. */
 const RESPAWN_MIN_MS = 5_000;
@@ -148,7 +149,7 @@ export function createWorkerRunner(dbPath: string): WorkerRunner {
 
   start();
 
-  const send = <T>(op: 'docs-health' | 'turn-hits' | 'session-misses' | 'doc-projects' | MeasureOp, range: DocsHealthRange | (DocsHealthRange & { docId: number; misses: ProjectMisses }) | MeasureQuery, now: number): Promise<T> =>
+  const send = <T>(op: 'docs-health' | 'turn-hits' | 'session-misses' | 'doc-projects' | 'trim' | MeasureOp, range: DocsHealthRange | TrimDocsInput | (DocsHealthRange & { docId: number; misses: ProjectMisses }) | MeasureQuery, now: number): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       if (!isUsable()) {
         reject(new Error('docs-health worker is not running'));
@@ -170,6 +171,7 @@ export function createWorkerRunner(dbPath: string): WorkerRunner {
     measure: (op, query) => send(op, query, query.to),
     sessionMisses: (session, now) => send<SessionMissesData>('session-misses', { from: 0, to: now, session }, now),
     docProjects: (docId, range, misses, now) => send<DocProjectsData>('doc-projects', { ...range, docId, misses }, now),
+    trimDocs: (input, now) => send<TrimDocs>('trim', input, now),
     stop(): void {
       stopped = true;
       starting = null;

@@ -33,6 +33,15 @@
 }
 /* 그림을 지우거나 남기는 데만 쓰는 검정. 화면에 보이지 않는다 */
 /* check-pictures #000000 */
+/* 「문서」의 「다듬기」: 하늘, 땅, 줄기, 잎, 다듬을 것과 다듬은 자리 */
+[data-theme=landscape] {
+  --air-1: #d3e6ea; --air-2: #f6ecd6; --disc: #fff6de; --soil: #c3cfb9; --soil-low: #a9bda8; --grass: #86a374; --bark: #6a5143; --bark-lit: #987762; --tree-ring: #dcc2a2; --leaf-1: #2f7468;
+  --leaf-2: #4f9a7b; --leaf-3: #86b970; --dry: #a98d70; --tangle: #96517a; --load: #7c6a58; --sprout: #ffc12e; --sprout-line: #9a6a00; --tree-glow: #ffe48a; --bloom: #f08bb0; --bloom-eye: #fff2c9; --cut: #f2dfc4;
+}
+[data-theme=landscape][data-mode=dark] {
+  --air-1: #0d2234; --air-2: #2b4453; --disc: #2f5262; --soil: #16303a; --soil-low: #0b1c27; --grass: #3f6a62; --bark: #8f705b; --bark-lit: #b9967b; --tree-ring: #e6ccab; --leaf-1: #3f8f83;
+  --leaf-2: #63b393; --leaf-3: #9ccb86; --dry: #d8c2a4; --tangle: #cf8db4; --load: #ab9780; --sprout: #ffd766; --sprout-line: #d09a2a; --tree-glow: #ffcf5c; --bloom: #ffb0c8; --bloom-eye: #fff0c4; --cut: #f0dcc0;
+}
 /* 안내 카드의 그림(components/notice/NoticeView.tsx). 늘 밤이라 밝기로 가르지 않는다. 뒤의 것과 앞의 땅은 264×114 칸의 모양이다 */
 [data-theme=landscape] {
   --view-high: #0d2234; --view-low: #2b4453; --view-far: #3f8f83; --view-land: #16303a;

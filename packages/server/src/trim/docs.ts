@@ -1,0 +1,273 @@
+/**
+ * trim/docs.ts — 「다듬기」의 문서 쪽: 사용되지 않은 문서, 겹친 문장, 규칙과 스킬의 가지, 후보였던 문서의 지금.
+ *
+ * 파일 수백 개를 읽으므로 문서 계산 Worker 에서만 돈다(docs-health/compute-worker op 'trim'). DB 도 파일도 고치지 않는다.
+ * 문서 목록은 폴더를 맞출 때만 새로워져, 막 옮긴 문서가 그 안에 남아 있다. 그래서 원래 자리의 파일을 직접 본다.
+ *
+ * 호출 흐름: routes/trim.ts → runner.trimDocs → trimDocs → trim/answer.ts
+ */
+import type { Database } from 'bun:sqlite';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import {
+  copyTest, docDeletedAt, docKey, firstCallsByProject, getRulesAtStart, listDocFiles, listLoadedRulePaths, listRenamedDocs, listTrimSeen, localDay, metaDocCallAlias, reconstructProxyPayloadText, talksByInstruction, tokensAtStart, useWindowStart, wantedAgain,
+  type MetaDocType, type TrimSeen,
+} from '@spyglass/storage';
+import type { TrimLeftOut } from '@spyglass/types';
+import { docCopyRules, latestContentHashes } from '../docs-health/doc-copies';
+import { canonicalProject } from '../docs-health/doc-effect';
+import { docUses } from '../docs-health/doc-uses';
+import type { DocHealthRow, DocsOverview } from '../docs-health/overview';
+import { unusedDocs } from '../docs-health/unused-docs';
+import { printOf } from './print';
+import { QUIET_DAYS, type Fate, type Found } from './seen';
+import { sentencesOf } from './sentences';
+import { listedDocs, textTokens } from './size';
+
+const DAY_MS = 86_400_000;
+/** 대화를 시작할 때 읽는 양은 최근 이만큼의 대화로 잰다. */
+const START_MS = 7 * DAY_MS;
+/** 원본이 남아 있어 다시 찾았는지 볼 수 있는 동안. */
+const RAW_MS = 29 * DAY_MS;
+const ARCHIVE_DEPTH = 5;
+const ARCHIVE_MAX = 2_000;
+
+export type TrimDocsInput = Pick<DocsOverview, 'docs' | 'ghost'>;
+
+export interface UnusedFound extends Found { kind: 'unused-doc'; doc: { id: number; kind: string }; place: string; talk_days: number; last_used: string | null; old_name: string | null }
+export interface RepeatedFound extends Found { kind: 'repeated-rule'; place: string; places: [string, string]; sentences: string[] }
+export interface DocTwig { key: string; name: string; days: number | null; days_30: number | null; last: string | null; /** 규칙의 것은 묶을 때 정한다(trim/answer.ts). */ item: string | null }
+
+export interface TrimDocs {
+  /** 읽지 못한 글이 있어 어느 문서가 후보인지 모른다. 이때 unused 는 비어 있다. */
+  unread: boolean;
+  unused: UnusedFound[];
+  left_out: Record<TrimLeftOut, number>;
+  repeated: RepeatedFound[];
+  start_tokens: number | null;
+  rules: DocTwig[];
+  skills: DocTwig[];
+  /** trim_seen 의 key → 지금. */
+  fates: Record<string, Fate>;
+}
+
+/** 문서 목록의 내용 해시와 같은 셈(meta-docs scanner). */
+const contentHash = (path: string): string | null => {
+  try {
+    return createHash('sha256').update(readFileSync(path)).digest('hex');
+  } catch {
+    return null;
+  }
+};
+/** 볼 수 없으면 null. 없다고 말하지 않는다. */
+function isThere(path: string): boolean | null {
+  try {
+    return statSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    return null;
+  }
+}
+/** 디스크를 뺐거나 폴더의 이름을 바꾸면 그 안의 문서가 모두 없어 보인다. */
+const folderStands = (path: string): boolean => {
+  const at = path.lastIndexOf('/.claude/');
+  return existsSync(at < 0 ? dirname(path) : path.slice(0, at));
+};
+export const docItemKey = (kind: string, name: string): string => `unused-doc:${kind}:${name}`;
+
+const placesOf = (doc: DocHealthRow): string[] => doc.locations.flatMap((l) => (l.work_copy || l.file_path === null ? [] : [l.file_path]));
+
+export function trimDocs(db: Database, input: TrimDocsInput, now: number): TrimDocs {
+  const from = useWindowStart(now);
+  const seen = listTrimSeen(db);
+  // 볼 수 없는 것은 있다고 본다. 모든 자리에서 없어진 것만 뺀다.
+  const docs = input.docs.filter((d) => { const places = placesOf(d); return places.length === 0 || places.some((p) => isThere(p) !== false); });
+  const list = { docs, ghost: input.ghost };
+  const uses = docUses(db, list, now);
+  const unused = unusedDocs(db, list, uses, now);
+  const sizeOf = sizer(db, now);
+
+  const found = unused.docs.flatMap(({ doc, last_used, old_name, talk_days }): UnusedFound[] => {
+    const place = placesOf(doc).find((p) => isThere(p));
+    if (place === undefined) return [];
+    return [{
+      key: docItemKey(doc.kind, doc.name), kind: 'unused-doc', name: doc.name, doc: { id: doc.id, kind: doc.kind }, place, prints: contentHash(place), tokens: sizeOf(doc),
+      talk_days, last_used, old_name,
+    }];
+  });
+  const repeated = repeatedRules(db, from);
+
+  const first = new Date(from).toLocaleDateString('en-CA');
+  const useOf = new Map(uses.docs.map((u) => [docKey(u.kind, u.name), u.days]));
+  const items = new Set(found.map((f) => f.key));
+  return {
+    unread: unused.texts_unread, unused: found, repeated, start_tokens: tokensAtStart(db, now - START_MS, now + 1),
+    left_out: unused.left_out,
+    rules: getRulesAtStart(db, { from, to: now }).filter((r) => isThere(r.path)).map((r): DocTwig => ({
+      key: `rule:${printOf(r.path)}`, name: basename(r.path), days: null, days_30: null, last: null, item: null,
+    })),
+    skills: docs.map((d): DocTwig => {
+      const days = useOf.get(docKey(d.kind, d.name)) ?? [];
+      const key = docItemKey(d.kind, d.name);
+      return { key: `${d.kind}:${d.name}`, name: d.name, days: days.length, days_30: days.filter((day) => day >= first).length, last: days.at(-1) ?? null, item: items.has(key) ? key : null };
+    }),
+    fates: fatesOf(db, docs, seen, now),
+  };
+}
+
+/** 문서의 이름과 설명이 대화를 시작할 때 차지하는 토큰. 그 문서가 걸리는 프로젝트마다 첫 호출에 실린 줄의 가운데 값이다. 스킬이 많은 곳에서는 이름만 실려 프로젝트마다 크게 다르다. 실린 것을 못 보면 null. */
+function sizer(db: Database, now: number): (doc: DocHealthRow) => number | null {
+  let lists: Map<string, Map<string, string>> | null = null;
+  const read = (): Map<string, Map<string, string>> => new Map([...firstCallsByProject(db, now - START_MS)].flatMap(([project, row]) => {
+    try {
+      const { text } = reconstructProxyPayloadText(db, row);
+      return text ? [[project, listedDocs(text)] as const] : [];
+    } catch {
+      return [];
+    }
+  }));
+  return ({ kind, name, locations }) => {
+    lists ??= read();
+    const own = locations.filter((l) => !l.work_copy);
+    const anywhere = own.some((l) => l.source !== 'projectSettings' || l.project === null);
+    const projects = anywhere ? [...lists.keys()] : own.map((l) => canonicalProject(db, l.project!));
+    const names = [name, ...own.map((l) => metaDocCallAlias(kind as MetaDocType, l.file_path))];
+    const sizes = [...new Set(projects)].flatMap((project) => {
+      const line = names.map((n) => (n === null ? undefined : lists!.get(project)?.get(n))).find((l) => l !== undefined);
+      return line === undefined ? [] : [textTokens(line)];
+    }).sort((a, b) => a - b);
+    return sizes.length === 0 ? null : sizes[sizes.length >> 1]!;
+  };
+}
+
+const pairKey = (a: string, b: string): string => `repeated-rule:${printOf(`${a}\n${b}`)}`;
+const sentencesIn = (path: string): string[] | null => {
+  try {
+    return sentencesOf(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+/** 30일에 한 대화에 함께 실린 두 문서에 똑같이 있는 문장. 같은 파일의 사본과 작업 복사본은 보지 않는다. */
+function repeatedRules(db: Database, from: number): RepeatedFound[] {
+  const isCopy = copyTest(db);
+  const talks = talksByInstruction(db, from);
+  const files = new Map<string, string[]>();
+  const known = new Set<string>();
+  for (const path of [...talks.keys()].filter((p) => !isCopy(p)).sort()) {
+    const sentences = sentencesIn(path);
+    if (!sentences?.length) continue;
+    const real = realpathSync(path);
+    const print = contentHash(path)!;
+    if (known.has(real) || known.has(print)) continue;
+    known.add(real).add(print);
+    files.set(path, sentences);
+  }
+  const holders = new Map<string, string[]>();
+  for (const [path, sentences] of files) for (const s of sentences) holders.set(s, [...(holders.get(s) ?? []), path]);
+  const pairs = new Map<string, RepeatedFound>();
+  for (const [sentence, paths] of holders) {
+    for (const [i, a] of paths.entries()) for (const b of paths.slice(i + 1)) {
+      const key = pairKey(a, b);
+      const pair = pairs.get(key);
+      if (pair) pair.sentences.push(sentence);
+      else if (![...talks.get(a)!].some((t) => talks.get(b)!.has(t))) continue;
+      else pairs.set(key, { key, kind: 'repeated-rule', name: basename(b), place: b, places: [a, b], sentences: [sentence], prints: null, tokens: null });
+    }
+  }
+  return [...pairs.values()].map((p) => ({ ...p, tokens: textTokens(p.sentences.join('\n')), prints: JSON.stringify({ places: p.places, sentences: p.sentences.map(printOf) }) }));
+}
+
+// ── 후보였던 것의 지금 ──────────────────────────────────────────────────────
+
+function fatesOf(db: Database, docs: readonly DocHealthRow[], seen: readonly TrimSeen[], now: number): Record<string, Fate> {
+  const rows = seen.filter((r) => r.kind !== 'unused-tool');
+  if (rows.length === 0) return {};
+  const read = liveHashes(db);
+  const known = new Map<string, string | null>();
+  // 줄마다 같은 폴더를 뒤지므로 한 번 읽은 파일은 다시 읽지 않는다.
+  const hashOf = (path: string): string | null => {
+    if (!known.has(path)) known.set(path, contentHash(path));
+    return known.get(path)!;
+  };
+  return Object.fromEntries(rows.map((r) => [r.key, r.kind === 'repeated-rule' ? ruleFate(db, r, now) : docFate(db, r, docs, { read, hashOf }, now)]));
+}
+
+/** 한쪽에서 그 문장이 모두 사라지고 다른 쪽에 모두 남아 있을 때만 다듬은 것이다. 파일이 없어졌으면 이름만 바꾼 것인지 먼저 본다. */
+function ruleFate(db: Database, r: TrimSeen, now: number): Fate {
+  const { places: [a, b], sentences } = JSON.parse(r.prints!) as { places: [string, string]; sentences: string[] };
+  const prints = [a, b].map((path) => {
+    const there = isThere(path);
+    if (there === null || (!there && !folderStands(path))) return null;
+    return new Set(there ? sentencesIn(path)?.map(printOf) : []);
+  });
+  const [inA, inB] = prints;
+  if (!inA || !inB) return { now: 'unknown' };
+  if (sentences.some((s) => inA.has(s) && inB.has(s))) return { now: 'here' };
+  const cut = sentences.every((s) => inA.has(s)) ? b : sentences.every((s) => inB.has(s)) ? a : null;
+  if (cut === null) return { now: 'mixed' };
+  if (!isThere(cut)) {
+    const others = new Set([...filesUnder(dirname(cut), 2), ...listLoadedRulePaths(db, useWindowStart(now))].filter((path) => path !== a && path !== b));
+    for (const path of others) {
+      const own = new Set(sentencesIn(path)?.map(printOf));
+      if (sentences.every((s) => own.has(s))) return { now: 'moved_name' };
+    }
+  }
+  return { now: 'gone', at: statSync(cut, { throwIfNoEntry: false })?.mtimeMs ?? now, place: cut, name: basename(cut), to: null, wanted: null };
+}
+
+/** 내용의 해시 → 지금 읽히는 자리. 작업 복사본의 것은 아니다. 이름을 바꾼 것을 가르는 데 쓴다. */
+function liveHashes(db: Database): () => Set<string> {
+  let hashes: Set<string> | null = null;
+  return () => {
+    if (hashes) return hashes;
+    const { isWorkCopy } = docCopyRules(db);
+    const byId = latestContentHashes(db);
+    hashes = new Set(listDocFiles(db).flatMap((d) => (byId.has(d.id) && !isWorkCopy(d) && existsSync(d.file_path) ? [byId.get(d.id)!] : [])));
+    return hashes;
+  };
+}
+
+function docFate(db: Database, r: TrimSeen, docs: readonly DocHealthRow[], { read, hashOf }: { read: () => Set<string>; hashOf: (path: string) => string | null }, now: number): Fate {
+  const [, kind, ...rest] = r.key.split(':');
+  const name = rest.join(':');
+  const place = r.place!;
+  const there = isThere(place);
+  if (there || docs.some((d) => d.kind === kind && d.name === name && placesOf(d).some((p) => isThere(p)))) return { now: 'here' };
+  if (there === null || !folderStands(place)) return { now: 'unknown' };
+  // 목록이 아직 모르는 새 이름은 같은 종류의 폴더에서 바로 찾는다.
+  const unit = basename(place) === 'SKILL.md' ? dirname(place) : place;
+  if (listRenamedDocs(db).has(docKey(kind!, name)) || (r.prints !== null && (read().has(r.prints) || filesUnder(dirname(unit), 2).some((f) => hashOf(f) === r.prints)))) return { now: 'moved_name' };
+
+  const at = place.lastIndexOf('/.claude/');
+  const moved = r.moved_to !== null && isThere(r.moved_to) ? r.moved_to
+    : r.prints === null || at < 0 ? null : filesUnder(join(place.slice(0, at), '.claude/archive'), ARCHIVE_DEPTH).find((f) => hashOf(f) === r.prints) ?? null;
+  // 폴더째 옮기면 안의 파일은 그대로라, 폴더의 바뀐 때가 옮긴 때다.
+  const leftAt = moved === null ? docDeletedAt(db, place) : Math.round(statSync(basename(moved) === 'SKILL.md' ? dirname(moved) : moved).ctimeMs);
+  // 마지막으로 후보였던 날보다 앞이면 다른 사본의 때다.
+  const gone = r.gone_at ?? (leftAt === null || leftAt > now || localDay(leftAt) < r.seen_day ? now : leftAt);
+  const names = [name, metaDocCallAlias(kind as MetaDocType, place)].filter((n) => n !== null);
+  return { now: 'gone', at: gone, to: moved, wanted: now - gone > RAW_MS ? null : wantedAgain(db, gone, QUIET_DAYS, { names, place }) };
+}
+
+/** 그 폴더 아래의 .md. 숨은 폴더는 보지 않고, 너무 많으면 거기까지만. */
+function filesUnder(folder: string, depth: number): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, left: number): void => {
+    let entries: ReturnType<typeof list>;
+    try {
+      entries = list(dir);
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (out.length >= ARCHIVE_MAX) return;
+      if (e.isDirectory() && left > 1 && !e.name.startsWith('.') && e.name !== 'node_modules') walk(join(dir, e.name), left - 1);
+      else if (e.isFile() && e.name.endsWith('.md')) out.push(join(dir, e.name));
+    }
+  };
+  const list = (dir: string) => readdirSync(dir, { withFileTypes: true });
+  walk(folder, depth);
+  return out;
+}

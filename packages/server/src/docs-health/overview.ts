@@ -310,6 +310,9 @@ export interface RuleHitLike {
   auto_invocable?: boolean;
 }
 
+/** 부를 만한 때 안 불린 적이 있어 「문서」의 맨 위에 고칠 것으로 나오는 문서. */
+export const isToFix = ({ rule, auto_invocable }: Pick<DocHealthRow, 'rule' | 'auto_invocable'>): boolean => auto_invocable && rule !== null && !rule.broad && rule.manual_turns > 0;
+
 /**
  * 규칙 기반 놓침 응답(range·rules·rule_hits·rule_summary)에 문서 건강 필드를 더한다. HR2 필드는 바꾸지 않는다.
  * 작업 복사본에만 있는 문서는 열 수 없어 손볼 문서로 세지 않는다.

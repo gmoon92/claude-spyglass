@@ -32,7 +32,7 @@ export const PACKAGES: Record<string, readonly string[]> = {
 };
 
 /** 테마의 이름. 폴더와 같은지는 structure.test.ts 가 본다. */
-export const THEMES = ['clock', 'landscape', 'stone'];
+export const THEMES = ['clock', 'landscape', 'stone', 'tree'];
 
 /** 화면의 층. 제 층이거나 더 낮은 층만 부른다. */
 const LAYERS: Record<string, number> = { schema: 0, lib: 0, api: 1, stores: 1, hooks: 2, themes: 2, components: 3, features: 4, app: 5, menubar: 6, main: 6 };

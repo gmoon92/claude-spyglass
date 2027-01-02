@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import type { Picked } from '../../themes/types';
 
-export type PanelScene = 'today' | 'talk' | 'docs';
+export type PanelScene = 'today' | 'talk' | 'docs' | 'trim';
 
 /** 장면이 지금 보이는 것. 패널은 이것만 보고 무엇을 읽을지 정한다. */
 export interface PanelPlace {

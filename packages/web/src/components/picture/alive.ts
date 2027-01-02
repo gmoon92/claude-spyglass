@@ -4,12 +4,15 @@
  * 금은 @spyglass/types weather.ts 에 있다. 시각(at) 하나로 정하므로 되감은 하루도 같은 길을 지난다.
  * 안개, 비, 구름이라는 말은 글에 쓰지 않는다. 테마마다 다른 모습이기 때문이다.
  */
-import type { DayAlive, DayHour, PictureMark, Sky } from '@spyglass/types';
+import type { DayAlive, DayHour, PictureMark, Season, Sky } from '@spyglass/types';
 import { LOW_FROM, lowOf, seasonOf, skyAt } from '../../../../types/src/weather';
 import { toolWords } from '../../lib/wall-words';
 import type { QuotaInput } from '../../features/topbar/quota-view';
 import type { ThemeAlive, ThemeSky } from '../../themes/types';
 import { clockName, type T } from './words';
+
+/** 이 컴퓨터가 있는 곳의 철. */
+export const seasonHere = (at: number): Season => seasonOf(at, Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 const HOUR_MS = 3_600_000;
 /** 한도를 본 지 이보다 오래되면 지금 것이 아니다. */
@@ -43,7 +46,7 @@ export function aliveOf(alive: DayAlive | undefined, { at, quota, t }: { at: num
       return sky ? [{ ...sky, talkId: run.talkId, tool: toolWords(t, run.tool), text: skyText(t, sky), turnId: run.turnId }] : [];
     }),
     low: lowOf([five, week]),
-    season: seasonOf(at, Intl.DateTimeFormat().resolvedOptions().timeZone),
+    season: seasonHere(at),
   };
 }
 

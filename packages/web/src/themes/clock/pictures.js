@@ -8,11 +8,13 @@
   const hourOf = (t) => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60; };
   function mount(el, opts, draw) { // 그림 하나의 살림: 크기, 처음 한 번 솟기, 멈추기
     const cv = document.createElement('canvas'); cv.style.cssText = 'display:block;width:100%;height:100%'; el.replaceChildren(cv);
-    let o = { ...opts }, raf = 0, grow = 0, memo = {}, look = null; const css = (n) => (memo[n] ??= (look ??= getComputedStyle(el)).getPropertyValue(n).trim());
+    let o = { ...opts }, raf = 0, grow = 0, step = null, memo = {}, look = null; const css = (n) => (memo[n] ??= (look ??= getComputedStyle(el)).getPropertyValue(n).trim());
     // 떼어 낸 칸에서는 테마의 색이 비어 있다
     const paint = (keep) => { if (!cv.isConnected || o.width < 24 || o.height < 24) return; if (!keep) { memo = {}; look = getComputedStyle(el); FONT = look.fontFamily; } const k = Math.max(2, devicePixelRatio || 1), W = Math.round(o.width * k), h = Math.round(o.height * k), g = cv.getContext('2d'); if (cv.width !== W || cv.height !== h) { cv.width = W; cv.height = h; } else { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.setLineDash([]); g.clearRect(0, 0, W, h); } g.setTransform(k, 0, 0, k, 0, 0); g.lineCap = 'butt'; draw(g, o, grow, css); };
-    const rise = () => { cancelAnimationFrame(raf); if (o.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches) { grow = 1; return paint(); } const t0 = performance.now(), step = (t) => { const k = Math.max(0, Math.min(1, (t - t0) / 600)); grow = 1 - (1 - k) ** 3; paint(); if (k < 1) raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); };
-    rise(); return { rise, paint, css, renew() { if (grow >= 1) paint(); }, set(n) { Object.assign(o, n); if (grow >= 1) paint(); }, destroy() { cancelAnimationFrame(raf); el.replaceChildren(); }, get o() { return o; } };
+    const end = () => { cancelAnimationFrame(raf); if (step) step(1); step = null; grow = 1; paint(); };
+    // 선 만큼에서 이어 선다. by 는 값을 앞의 것에서 새것으로 옮긴다(0~1)
+    const on = (by) => { cancelAnimationFrame(raf); step = by; if (o.motion === false || matchMedia('(prefers-reduced-motion: reduce)').matches) return end(); const t0 = performance.now(), from = grow, go = (t) => { const k = 1 - (1 - Math.max(0, Math.min(1, (t - t0) / 600))) ** 3; if (k >= 1) return end(); if (step) step(k); grow = from + (1 - from) * k; paint(); raf = requestAnimationFrame(go); }; raf = requestAnimationFrame(go); };
+    on(null); return { on, end, paint, css, renew() { if (grow >= 1) paint(); }, set(n) { Object.assign(o, n); if (step) end(); else if (grow >= 1) paint(); }, destroy() { cancelAnimationFrame(raf); el.replaceChildren(); }, get o() { return o; } };
   }
   // 글의 자리는 뼈대의 o.seat 가 정한다(components/picture/seats.ts). 못 앉은 글은 null 이라 그리지 않는다
   const PILL = { x: 7, y: 3.8 }, seatIn = (g, o, area, held, labels) => o.seat(area, held, labels, (t, size, weight) => { g.font = `${weight} ${size}px ${FONT}`; return g.measureText(t).width; }), blot = (x, y, r) => ({ left: x - r, top: y - r, right: x + r, bottom: y + r });
@@ -117,7 +119,7 @@
   }
 
   function talk(el, values, opts) { // 위에서 시작해 한 바퀴. 바깥으로 쓴 양, 안쪽으로 컨텍스트
-    let v = values, spots = [];
+    let v = values, goal = values, spots = [];
     const m = mount(el, opts, (g, o, grow, css) => {
       const S = Math.min(o.width, o.height), c = S / 2, R = c, dx = (o.width - S) / 2, dy = (o.height - S) / 2, n = v.cells.length, gap = .22, a0 = -Math.PI / 2 + gap / 2, step = (TAU - gap) / n, mid = R * .56, out = S < 300 ? R * .93 : Math.min(R * .93, R - 20) /* 맨 위의 「처음」과 「지금」 아래에서 멈춘다 */, full = o.text?.filled || '컨텍스트 사용'; g.font = `500 12px ${FONT}`; const inn = S < 300 ? R * .2 : Math.min(R * .3, Math.max(R * .2, g.measureText(full).width / 2 + 10)); /* 가운데 글이 점선에 닿지 않게 */ g.translate(dx, dy); spots = [];
       g.fillStyle = css('--ring'); wedge(g, c, inn, out, a0, a0 + step * n); const w = (k) => Math.max(.002, step * k);
@@ -130,7 +132,9 @@
       const held = v.cells.flatMap((q, i) => [...cover(c, mid, mid + Math.max(2, (out - mid) * q.weight / v.scale.max), a0 + (i + .5) * step - w(.38), a0 + (i + .5) * step + w(.38)), ...(q.failed ? [blot(...polar(c, Math.min(out, mid + Math.max(2, (out - mid) * q.weight / v.scale.max) + 7), a0 + (i + .5) * step), 3.5)] : [])]), seats = seatIn(g, o, { left: -dx, top: -dy, right: S + dx, bottom: S + dy }, held, say), line = (r) => { g.beginPath(); g.arc(c, c, r, a0, a0 + step * n); g.stroke(); };
       if (roomy && seats[2]) { g.lineWidth = 1; g.strokeStyle = css('--ink'); g.globalAlpha = .3; line(tr); const q = seats[2], y = (q.top + q.bottom) / 2, x = c + Math.sqrt(Math.max(0, tr * tr - (y - c) ** 2)); if (q.left > c + out) { g.beginPath(); g.moveTo(x, y); g.lineTo(q.left, y); g.stroke(); } /* 시계 밖의 수는 줄로 잇는다 */ g.globalAlpha = 1; } if (filled && seats[5]) { g.setLineDash([2, 4]); g.lineWidth = 1.5; g.strokeStyle = css('--sub'); line(inn); g.setLineDash([]); } seats.forEach((q, i) => write(g, css, q, say[i]));
     });
-    return { update(x) { v = x; m.rise(); }, set: m.set, destroy: m.destroy, hit(x, y) { const S = Math.min(m.o.width, m.o.height), px = x - m.o.width / 2, py = y - m.o.height / 2, d = Math.hypot(px, py); if (d < S * .09 || d > S / 2) return null; let a = Math.atan2(py, px) + Math.PI / 2; if (a < 0) a += TAU; return spots[Math.floor((a - .11) / (TAU - .22) * v.cells.length)] || null; } };
+    // 두 값의 사이. 새로 온 칸만 안쪽에서 자라고, 칸을 다시 묶어 짝이 없어진 것은 제 길이다
+    const carried = (a, b, k) => { if (k >= 1) return b; const was = new Map(a.cells.map((q, i) => [q.turnId ?? i, q])), on = (x, y) => x + (y - x) * k; return { ...b, scale: { ...b.scale, max: on(a.scale.max, b.scale.max) }, cells: b.cells.map((q, i) => { const z = was.get(q.turnId ?? i), from = z ? z.weight : i < a.cells.length ? q.weight : 0; return { ...q, weight: on(from, q.weight), peak: q.peak == null || !z || z.peak == null ? q.peak : on(z.peak, q.peak) }; }) }; };
+    return { update(x) { if (JSON.stringify(x) === JSON.stringify(goal)) return; const from = v; goal = x; m.on((k) => { v = carried(from, x, k); }); }, set: m.set, destroy: m.destroy, hit(x, y) { const S = Math.min(m.o.width, m.o.height), px = x - m.o.width / 2, py = y - m.o.height / 2, d = Math.hypot(px, py); if (d < S * .09 || d > S / 2) return null; let a = Math.atan2(py, px) + Math.PI / 2; if (a < 0) a += TAU; return spots[Math.floor((a - .11) / (TAU - .22) * v.cells.length)] || null; } };
   }
 
   function talkMini(el, q, opts) { // 작은 시계: 바늘의 자리와 색이 시각, 크기가 쓴 양, 테의 무늬가 한 일
@@ -153,7 +157,7 @@
       d.hits.forEach((n, i) => { if (!n) return; g.globalAlpha = dim(i); const c = X(i) + cw / 2; if (stuck) { const hh = 10 + (mid - 14) * n / d.top * grow, w = Math.min(cw - 3, 18); g.fillStyle = css('--call'); g.beginPath(); g.roundRect(c - w / 2, mid + 6 - hh, w, hh, 4); g.fill(); } else { const r = (4 + 5 * Math.sqrt(n / d.top)) * (.4 + .6 * grow); g.fillStyle = css('--face'); g.beginPath(); g.arc(c, mid, r + 2, 0, TAU); g.fill(); g.fillStyle = css('--weave-3'); g.beginPath(); g.arc(c, mid, r, 0, TAU); g.fill(); g.fillStyle = css('--face'); g.globalAlpha = .9; g.beginPath(); g.arc(c, mid, r * .36, 0, TAU); g.fill(); } });
       if (d.door != null) { const x = X(d.door); g.globalAlpha = 1; g.strokeStyle = g.fillStyle = css('--ink'); g.lineWidth = 2; g.beginPath(); g.moveTo(x, mid + 12); g.lineTo(x, 9); g.stroke(); g.beginPath(); g.arc(x, 8, 4.5, 0, TAU); g.fill(); }
     });
-    return { update(n) { d = n; m.rise(); }, set: m.set, destroy: m.destroy, hit(x) { const i = Math.floor(x / m.o.width * N()); return i < 0 || i >= N() ? null : { kind: 'day', id: i, value: d.hits[i] ?? (i < 30 ? null : 0), x: (i + .5) * m.o.width / N(), y: 6 }; } };
+    return { update(n) { d = n; m.end(); }, set: m.set, destroy: m.destroy, hit(x) { const i = Math.floor(x / m.o.width * N()); return i < 0 || i >= N() ? null : { kind: 'day', id: i, value: d.hits[i] ?? (i < 30 ? null : 0), x: (i + .5) * m.o.width / N(), y: 6 }; } };
   }
   return { label: '시계', round: true, day, talk, talkMini, path };
 })();

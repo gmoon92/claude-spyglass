@@ -28,6 +28,15 @@
   --ring: #0f141d; --shadow: 0 18px 50px rgba(0, 0, 0, .45);
   --mist: rgba(176, 188, 208, .78); --mist-end: rgba(176, 188, 208, .06); --low: rgba(0, 0, 0, .6); --low-end: rgba(0, 0, 0, 0);
 }
+/* 「문서」의 「다듬기」: 하늘, 땅, 줄기, 잎, 다듬을 것과 다듬은 자리. 뒤의 원에 눈금 열둘을 긋는다 */
+[data-theme=clock] {
+  --air-1: #cfe2f6; --air-2: #f3f0e2; --disc: #f9fbff; --soil: #c0cfdd; --soil-low: #a3b7cb; --grass: #7f9dae; --bark: #5d5650; --bark-lit: #8b8177; --tree-ring: #dcd0bb; --leaf-1: #1f7868;
+  --leaf-2: #3f9f86; --leaf-3: #86bf7c; --dry: #9f917f; --tangle: #8556b8; --load: #6f6d70; --sprout: #ffb91f; --sprout-line: #946200; --tree-glow: #ffe08a; --bloom: #ee82ad; --bloom-eye: #fff2c9; --cut: #efe2cf; --trim-hours: 1;
+}
+[data-theme=clock][data-mode=dark] {
+  --air-1: #0e1626; --air-2: #223452; --disc: #26395a; --soil: #18222f; --soil-low: #0b1017; --grass: #476076; --bark: #857a70; --bark-lit: #afa295; --tree-ring: #e2d4bc; --leaf-1: #35907c;
+  --leaf-2: #56b79a; --leaf-3: #97d08e; --dry: #cfc0ab; --tangle: #b690ec; --load: #a09c9a; --sprout: #ffd75e; --sprout-line: #c8952a; --tree-glow: #ffcf5c; --bloom: #ffadca; --bloom-eye: #fff0c4; --cut: #eee0cb;
+}
 /* 안내 카드의 그림(components/notice/NoticeView.tsx). 늘 밤이라 밝기로 가르지 않는다. 뒤의 것과 앞의 땅은 264×114 칸의 모양이다 */
 [data-theme=clock] {
   --view-high: #0e1626; --view-low: #223452; --view-far: #8b96a8; --view-land: #18222f;

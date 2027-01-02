@@ -6,9 +6,9 @@ import { ThemeThumb } from './ThemeThumb';
 import './theme-picker.css';
 
 /** 이름의 열쇠. 모르는 폴더는 폴더 이름을 그대로 쓴다. */
-export const THEME_NAME_KEYS: Record<string, string> = { clock: 'ui:themes.clock', landscape: 'ui:themes.landscape', stone: 'ui:themes.stone' };
+export const THEME_NAME_KEYS: Record<string, string> = { clock: 'ui:themes.clock', landscape: 'ui:themes.landscape', stone: 'ui:themes.stone', tree: 'ui:themes.tree' };
 /** 처음 켰을 때의 것이 맨 앞이다. */
-const ORDER = ['landscape', 'stone', 'clock'];
+const ORDER = ['landscape', 'stone', 'clock', 'tree'];
 const placeOf = (name: string): number => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
 
 export function ThemePicker(): ReactElement | null {

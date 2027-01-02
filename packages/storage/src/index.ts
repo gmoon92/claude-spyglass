@@ -175,7 +175,9 @@ export { getAgainOne } from './queries/again/one';
 export { getHookFile, markHookRunsFilled, putHookRuns, talkPaths } from './queries/hook-tools/hook-runs';
 export { isHookToolsAsked, markHookToolsAsked } from './queries/hook-tools/asked';
 export { countTalkTools } from './queries/hook-tools/talk-tools';
-export { getHookTools } from './queries/hook-tools/read';
+export { getHookTools, TOKENS_PER_WORD } from './queries/hook-tools/read';
+export { listTrimExcluded, listTrimSeen, saveTrimSeen, setTrimExcluded, type TrimSeen } from './queries/trim-seen';
+export { docDeletedAt, firstCallsByProject, listDocFiles, recordedSince, serverGoneSince, serverUseDays, talksByInstruction, talksWithServer, tokensAtStart, wantedAgain, type Wanted } from './queries/trim-sizes';
 export { localDay } from './queries/find';
 export { countTalkFolds, findTalkProject, getTalk, listTalks, parseTalkPosition, type TalkRow } from './queries/talks';
 export { countEditedFiles, getAskDid, getAskSteps, getTalkLengthBars, listAskCandidates, turnStartedAt } from './queries/talk-asks';
@@ -339,7 +341,7 @@ export {
 export { getSessionCompactions, type SessionCompaction } from './queries/compaction';
 
 // 지침 문서 주입 현황 (GET /api/instructions/footprint) — system_reminder 블록 파싱 + InstructionsLoaded 집계, 새 테이블 없음
-export { getRulesAtStart, type RuleAtStart } from './queries/rules-at-start';
+export { copyTest, getRulesAtStart, listLoadedRulePaths, type RuleAtStart } from './queries/rules-at-start';
 export {
   getInstructionFootprint,
   parseInstructionBlocks,
@@ -388,6 +390,8 @@ export {
 
 // 프로젝트 범위 — 대시보드 집계를 한 프로젝트로 좁힘(?project=, 프로젝트 선택 전체 적용)
 export { resolveProjectScope, scopeSql, inScope, type ProjectScope } from './queries/project-scope';
+
+export { ranCommands } from './queries/ran-commands';
 
 // 규칙 기반 놓침 판정용 사건 읽기 (HR2, GET /api/docs-health) — 읽기 전용, 저장하지 않음
 export {
