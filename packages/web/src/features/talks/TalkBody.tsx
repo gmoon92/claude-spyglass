@@ -105,14 +105,28 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
     return () => document.removeEventListener('keydown', key);
   }, [open]);
   useBeforePaint(() => { if (main.current) main.current.scrollTop = 0; }, [turn, cell, asks]);
+  // 이어 보낸 말의 묶음에서 뒤의 말을 눌렀으면 그 말이 보이는 자리에서 연다.
+  const shown = one && one !== 'gone' ? one : null;
+  const isLater = shown !== null && shown.turnId === turn && shown.asks.findIndex((a) => a.turnId === turn) > 0;
+  useBeforePaint(() => { if (isLater) main.current?.querySelector('[data-opened]')?.scrollIntoView?.({ block: 'center' }); }, [turn, isLater]);
 
   // 새 차례가 오면 보던 차례는 더는 마지막이 아니다. 그 차례를 열 때 마지막이었는지로 읽는 중인지를 가린다.
-  const tail = shape && shape !== 'gone' ? shape.tail : NO_TURNS;
+  // 대화의 모양이 열어 둔 요청보다 먼저 읽히면 새 차례가 그 요청에 든 것인지 아직 모른다. 읽힐 때까지 앞의 목록을 둔다.
+  const count = cells.reduce((n, c) => n + c.turns, 0);
+  const arrived = shape && shape !== 'gone' ? shape.tail : NO_TURNS;
+  const known = useRef(arrived);
+  if (turn === null || shown === null || shown.turns >= count) known.current = arrived;
+  const tail = known.current;
   const opening = `${turn}|${cell}|${asks}|${tail.length > 0}`;
-  const stay = useRef({ opening: '', last: true });
-  if (stay.current.opening !== opening) stay.current = { opening, last: !asks && !cell && (turn === null || turn === tail.at(-1)) };
+  const stay = useRef({ opening: '', last: true, read: false });
+  if (stay.current.opening !== opening) stay.current = { opening, last: !asks && !cell && (turn === null || turn === tail.at(-1)), read: false };
+  if (!stay.current.read && !cell && shown !== null && shown.turnId === turn) stay.current = { opening, last: shown.next === null, read: true };
+  // 마지막 차례가 열어 둔 요청에 들었으면 이미 화면에 있다.
+  const isShown = !cell && !asks && shown !== null && shown.turnId === turn && shown.next === null;
   const [midway, setMidway] = useState(false);
-  const { fresh, latest } = useFollow({ talkId: id, turns: tail, whole: turn === null && !asks && !cell, reading: !stay.current.last || midway || words.length > 0, show: (to) => onTurn(to) });
+  const { fresh, latest } = useFollow({
+    talkId: id, turns: tail, whole: isShown || (turn === null && !asks && !cell), reading: !isShown && (!stay.current.last || midway || words.length > 0), show: (to) => { if (!isShown) onTurn(to); },
+  });
   const onScroll = ({ currentTarget: el }: UIEvent): void => setMidway(el.scrollTop > EDGE && el.scrollHeight - el.clientHeight - el.scrollTop > EDGE);
 
   const top = <Top id={id} talk={talk} name={name} small={only !== null} topToday={topToday} back={back} />;
@@ -126,7 +140,7 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
   const detail = one === undefined ? null
     : one === null ? <Blank head={t('ui:now.down.head')} action={{ label: t('ui:now.down.button'), run: retry }} />
     : one === 'gone' ? <Blank head={t('ui:talks.turn.gone')} />
-    : <><TurnWay key={one.turnId} id={id} turn={one} talk={talk} words={words} /><Facts facts={turnFacts(t, one)} /><TurnSplit turn={one} /></>;
+    : <><TurnWay key={one.index} id={id} turn={one} talk={talk} words={words} onNext={beside(1)} /><Facts facts={turnFacts(t, one)} /><TurnSplit turn={one} /></>;
   if (only !== null) return page(<>{top}{detail}</>);
 
   const turns = starts.at(-1)! + cells.at(-1)!.turns - 1;
@@ -142,7 +156,7 @@ export function TalkBody({ id, talk, name, absent, topToday, turn, cell, asks, w
       {open ? (
         <>
           <div className="talks-nav">
-            <h2 className="kit-num">{asks ? t('ui:talks.asks') : listed ? t('ui:talks.turn.many', { at: clockName(listed.at), n: listed.turns, human: listed.human }) : one && one !== 'gone' ? t('ui:talks.turn.nth', { n: one.index }) : ''}</h2>
+            <h2 className="kit-num">{asks ? t('ui:talks.asks') : listed ? t('ui:talks.turn.many', { at: clockName(listed.at), n: listed.turns, human: listed.human }) : shown === null ? '' : shown.asks.length > 1 ? t('ui:talks.turn.span', { from: shown.index, to: shown.to }) : t('ui:talks.turn.nth', { n: shown.index })}</h2>
             <span>
               {!asks && <button type="button" className="kit-btn text" disabled={!beside(-1)} onClick={beside(-1)}>{t('ui:talks.turn.prev')}</button>}
               {!asks && <button type="button" className="kit-btn text" disabled={!beside(1)} onClick={beside(1)}>{t('ui:talks.turn.next')}</button>}
@@ -166,7 +180,7 @@ function startsOf(cells: readonly TalkCell[]): number[] {
 function cellOf(starts: readonly number[], cells: readonly TalkCell[], turn: string, one: TalkTurn | Gone | null | undefined): number {
   const first = cells.findIndex((c) => c.turnId === turn);
   if (first >= 0 || !one || one === 'gone' || one.turnId !== turn) return first;
-  return starts.findLastIndex((n) => n <= one.index);
+  return starts.findLastIndex((n) => n <= one.place);
 }
 
 /** 아직 살아 있는 대화의 머리에 적는 말. 나머지는 작업 중이다. */

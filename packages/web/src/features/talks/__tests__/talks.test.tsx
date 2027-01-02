@@ -43,7 +43,7 @@ const cells = (n: number): TalkCell[] => Array.from({ length: n }, (_, i) => ({
 const turnOf = (id: string, turns: number): TalkTurn => {
   const index = Number(id.slice(1));
   return {
-    turnId: id, at: NOW, index, turns, prev: index > 1 ? `t${index - 1}` : null, next: index < turns ? `t${index + 1}` : null, origin: 'human', ask: `장바구니 합계가 틀려 ${id}`, answer: `할인을 두 번 뺍니다 ${id}`, midway: null,
+    turnId: id, place: index, at: NOW, index, to: index, turns, prev: index > 1 ? `t${index - 1}` : null, next: index < turns ? `t${index + 1}` : null, origin: 'human', asks: [{ turnId: id, at: NOW, text: `장바구니 합계가 틀려 ${id}` }], notices: [], end: 'done', error: null, answer: `할인을 두 번 뺍니다 ${id}`, midway: null,
     steps: Array.from({ length: 14 }, (_, i) => ({ id: `s${i}`, at: NOW, kind: 'edit' as const, name: `cart-${i}.ts`, ms: 1000, error: i === 1 ? '파일이 없습니다' : null })),
     more: 0, weight: 700, calls: 5, model: 'claude-opus-4-1', peak: 9, window_max: 100, ms: 74_000,
   };
@@ -494,6 +494,78 @@ describe('화면', () => {
     midway = { answer: null, midway: { at: NOW + 2, text: '하나만 남았습니다' }, steps: [step('앞', NOW + 1), step('뒤', NOW + 3)] };
     await open('/sessions/a');
     expect([...container.querySelectorAll('.talks-way .step, .talks-way .none')].map((e) => e.querySelector('.talks-did > span')?.textContent ?? e.textContent)).toEqual(['앞', '하나만 남았습니다', '뒤', 'ui:talks.turn.no-answer']);
+  });
+
+  const did = (id: string, at: number) => ({ id, at: NOW + at, kind: 'run' as const, name: id, ms: 1000, error: null });
+  const way = (): string[] => [...container.querySelectorAll('.talks-way :is(.ask, .step, .notices, .none, .answer)')].map((e) => e.querySelector('.talks-did > span, .say')?.textContent ?? e.querySelector('button')?.textContent ?? e.textContent!);
+
+  it('일하는 사이에 온 알림은 그 자리에 한 줄이다. 누르면 첫 줄이 다섯까지 펴지고, 가리는 중에는 펴지지 않는다', async () => {
+    turns = 3;
+    midway = { to: 1, next: null, steps: [did('앞', 1), did('뒤', 9)], notices: Array.from({ length: 7 }, (_, i) => ({ at: NOW + 2 + i, text: `알림 ${i}` })) };
+    await open('/sessions/a/all/t1');
+    expect(way()).toEqual(['장바구니 합계가 틀려 t1', '앞', 'ui:talks.turn.notices', '뒤', '할인을 두 번 뺍니다 t1']);
+    await click('ui:talks.turn.notices');
+    expect([...container.querySelectorAll('.notices p')].map((e) => e.textContent!.replace(/^.*(?=알림)/, ''))).toEqual(['알림 0', '알림 1', '알림 2', '알림 3', '알림 4', 'ui:talks.turn.cut']);
+    act(() => setPrivacyMask(true));
+    expect([q('.notices button'), container.textContent!.includes('알림 0')]).toEqual([null, false]);
+    act(() => setPrivacyMask(false));
+  });
+
+  it('이어 보낸 내 말은 보낸 자리에 모두 서고 답은 마지막 말 아래에 한 번이다. 앞의 말에는 답으로 가는 줄이 있다', async () => {
+    turns = 2;
+    midway = { index: 1, to: 2, prev: null, next: null, asks: [{ turnId: 't1', at: NOW, text: '첫 말' }, { turnId: 't2', at: NOW + 5, text: '둘째 말' }], steps: [did('앞', 1), did('뒤', 9)], answer: '둘 다 했습니다' };
+    await open('/sessions/a/all/t2');
+    expect(way()).toEqual(['첫 말', '앞', '둘째 말', '뒤', '둘 다 했습니다']);
+    expect([container.querySelectorAll('.below').length, q('.below')!.closest('.talks-part')!.textContent!.includes('첫 말')]).toEqual([1, true]);
+    expect([text('.talks-nav h2'), q('[data-opened] .say')?.textContent, text('.talks-facts')!.includes('ui:talks.fact.used-together')]).toEqual(['ui:talks.turn.span', '둘째 말', true]);
+    expect([...container.querySelectorAll('.ask .kit-btn')].map((e) => e.textContent)).toEqual(['ui:talks.turn.copy-ask', 'ui:talks.turn.copy-ask']);
+  });
+
+  const ENDS: Array<[string, Partial<TalkTurn>, string]> = [
+    ['글 없이 일만 하고 끝남', { end: 'done' }, 'ui:talks.turn.worked'],
+    ['일도 답도 없이 끝남', { end: 'done', steps: [] }, 'ui:talks.turn.no-answer'],
+    ['오류로 끝남', { end: 'failed', error: 'API Error: 529' }, 'ui:talks.turn.failedAPI Error: 529'],
+    ['내가 멈춤', { end: 'stopped' }, 'ui:talks.turn.stopped'],
+    ['끝남 표시가 없음', { end: null }, 'ui:talks.turn.no-answer'],
+  ];
+  it.each(ENDS)('답이 없으면 까닭을 아는 데까지만 적는다: %s', async (_, end, words) => {
+    turns = 2;
+    midway = { answer: null, ...end };
+    await open('/sessions/a/all/t1');
+    expect(text('.none')).toBe(words);
+  });
+
+  it('답하기 전에 다음 요청을 보냈고 이어졌는지 모르면 다음 요청으로 간다', async () => {
+    turns = 2;
+    midway = { end: 'next', answer: null };
+    await open('/sessions/a/all/t1');
+    expect([text('.none span'), q('.below')]).toEqual(['ui:talks.turn.asked-next', null]);
+    await act(async () => q('.none button')!.click());
+    await settle();
+    expect(here).toBe('/sessions/a/all/t2');
+  });
+
+  it('보던 요청에 알림이 끼고 답이 와도 보던 자리 그대로다. 펴 둔 것도 접히지 않는다', async () => {
+    const more = async (n: number, now: Partial<TalkTurn>): Promise<void> => {
+      turns = n;
+      midway = now;
+      await act(async () => useSSEStore.setState((s) => ({ resyncs: s.resyncs + 1 })));
+      await settle();
+    };
+    const panels = usePanelsStore.getState();
+    const many = Array.from({ length: 14 }, (_, i) => did(`일 ${i}`, i + 1));
+    talks[0] = talk('a', 1, { state: 'running', live: true });
+    turns = 2;
+    midway = { end: null, answer: null, next: null, steps: many };
+    await open('/sessions/a/all/t2');
+    expect(text('.none[data-working]')).toBe('ui:talks.running.why');
+    await click('ui:talks.turn.rest');
+    act(turnOnFollow);
+    q('.talks-body')!.scrollTop = 30;
+    await more(3, { end: null, answer: null, next: null, index: 2, steps: many, notices: [{ at: NOW + 20, text: '알림' }] });
+    await more(3, { answer: '다 했습니다', next: null, index: 2, steps: many, notices: [{ at: NOW + 20, text: '알림' }] });
+    expect([here, q('.talks-new'), q('.talks-body')!.scrollTop, container.querySelectorAll('.step').length, text('.answer .say')]).toEqual(['/sessions/a/all/t2', null, 30, 14, '다 했습니다']);
+    act(() => usePanelsStore.setState(panels, true));
   });
 
   it('내 요청이 기록에 없는 대화는 남은 사용량과 도구를 말한다. 아무것도 없을 때에만 없다고 한다', async () => {

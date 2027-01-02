@@ -44,8 +44,8 @@ afterAll(() => db.close());
 
 it('내 말과 답은 전문이고, 한 일은 막힌 것까지 차례대로다. 에이전트가 한 일과 내가 멈춘 것은 세우지 않는다', async () => {
   const t = await turn('t1');
-  expect(t.ask?.startsWith(`표를 고쳐 줘. 키는 ${HIDDEN} 야.\n가`)).toBe(true);
-  expect(t.ask!.length).toBeGreaterThan(3000);
+  expect(t.asks[0]?.text?.startsWith(`표를 고쳐 줘. 키는 ${HIDDEN} 야.\n가`)).toBe(true);
+  expect(t.asks[0]!.text!.length).toBeGreaterThan(3000);
   expect([t.answer, t.midway]).toEqual(['고쳤습니다.\n둘째 줄', null]);
   expect(t.steps.map((s) => [s.kind, s.name, s.ms, s.error])).toEqual([
     ['read', '표.csv', 20, null], ['run', '표 올리기', 7, `거절됨 ${HIDDEN}`], ['run', 'make', 20, null],
@@ -111,6 +111,6 @@ it('마지막 말 뒤에 한 일이 더 있으면 답이 아니라 도중의 말
 });
 
 it('저절로 이어진 차례는 내 말도 답도 없다. 모르는 차례는 404, turn 이 없으면 400 이다', async () => {
-  expect(await turn('t2')).toMatchObject({ origin: 'auto', ask: null, answer: null, steps: [], prev: 't1', next: null, ms: null });
+  expect(await turn('t2')).toMatchObject({ origin: 'auto', asks: [], answer: null, steps: [], prev: 't1', next: null, ms: null });
   expect([(await call('talks/turn?id=s&turn=no')).status, (await call('talks/turn?id=s')).status]).toEqual([404, 400]);
 });

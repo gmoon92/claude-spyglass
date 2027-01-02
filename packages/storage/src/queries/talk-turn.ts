@@ -1,9 +1,10 @@
 /**
- * 차례 하나 — 무엇을 시켰고, 무엇을 했고, 어디서 막혔고, 무엇이라고 답했나. 응답의 모양은 @spyglass/types talk-asks.ts TalkTurn.
+ * 요청 하나 — 무엇을 시켰고, 무엇을 했고, 어디서 막혔고, 무엇이라고 답했나. 응답의 모양은 @spyglass/types talk-asks.ts TalkTurn.
  *
- * 차례의 범위는 그때부터 다음 차례 앞까지다. 한살이의 칸(picture-talk.ts)과 같은 셈이라, 차례의 쓴 양을 더하면 칸의 쓴 양이다.
+ * 범위는 내가 한 말부터 그 답까지다. 사이에 낀 차례를 한 묶음으로 보는 규칙은 turn-group.ts 에만 있다. 묶음은 대화를 빈틈없이 나누므로
+ * 묶음의 쓴 양을 더하면 한살이의 칸(picture-talk.ts)을 더한 것과 같다.
  * 하위 에이전트가 한 일은 단계로 세우지 않고, 쓴 양에만 든다. 글의 비밀번호와 키는 여기서 가린다.
- * 친 말이 사람 것인지 가리는 규칙은 서버에 있어 그 차례의 입력을 모두 준다.
+ * 친 말이 사람 것인지 가리는 규칙은 서버에 있어 묶음의 입력을 모두 준다.
  * 호출자: server domain/talk-asks.ts
  */
 import type { Database } from 'bun:sqlite';
@@ -17,6 +18,7 @@ import { parse, readable } from './now';
 import { fullestReader, spentBy } from './picture-talk';
 import { turnStarts } from './request/turn';
 import { baseName, commandLine, EDITS, failedText, SEARCHES } from './talk-asks';
+import { groupOf, saidAtEnd, type FindStops, type TurnGroup } from './turn-group';
 import { talkCalls } from './usage/talk-calls';
 
 /** 보통 열여섯 안쪽이다. 화면은 처음 열둘만 펴 둔다. */
@@ -24,31 +26,44 @@ const STEPS_MAX = 200;
 const NAME_MAX = 200;
 const ERROR_MAX = 4_000;
 
-export interface TurnInput { id: string; origin: string | null; text: string | null }
-export type TalkTurnRow = Omit<TalkTurn, 'ask' | 'origin'> & { inputs: TurnInput[] };
+export interface TurnInput { id: string; turnId: string; at: number; origin: string | null; text: string | null }
+export type TalkTurnRow = Omit<TalkTurn, 'asks' | 'notices' | 'origin' | 'to'> & { inputs: TurnInput[]; /** 묶음의 차례, 앞선 것부터. */ own: string[] };
 
 interface Body { prompt?: string; text?: string; tool_input?: Record<string, unknown> }
 interface Failure extends Body { tool_name?: string; error?: string; is_interrupt?: boolean; duration_ms?: number }
 
-/** 모르는 차례면 null. */
-export function getTalkTurn(db: Database, talkId: string, turnId: string): TalkTurnRow | null {
+/** 모르는 차례면 null. findStops 는 대화 기록 파일에서 내가 멈춘 흔적을 찾는다. */
+export function getTalkTurn(db: Database, talkId: string, turnId: string, findStops: FindStops): TalkTurnRow | null {
   const turns = turnStarts(db, talkId);
   const i = turns.findIndex((t) => t.turn_id === turnId);
   if (i < 0) return null;
+  const group = groupOf(db, talkId, turns, i, findStops);
+  const own = turns.slice(group.from, group.to + 1).map((t) => t.turn_id);
+  const { at } = turns[group.from]!;
   // 첫 차례보다 앞선 기록은 첫 차례의 것이다.
-  const range: Range = { from: i === 0 ? 0 : turns[i]!.at, to: turns[i + 1]?.at ?? Number.MAX_SAFE_INTEGER };
+  const range: Range = { from: group.from === 0 ? 0 : at, to: turns[group.to + 1]?.at ?? Number.MAX_SAFE_INTEGER };
   const calls = talkCalls(db, talkId).filter((c) => c.ts >= range.from && c.ts < range.to);
   const steps = stepsOf(db, talkId, range);
   const { end } = db.query(`SELECT MAX(timestamp + COALESCE(duration_ms, 0)) AS end FROM requests
-    WHERE session_id = ? AND turn_id = ? AND type IN ('tool_call', 'response')`).get(talkId, turnId) as { end: number | null };
+    WHERE session_id = ? AND turn_id IN (SELECT value FROM json_each(?)) AND type IN ('tool_call', 'response')`).get(talkId, JSON.stringify(own)) as { end: number | null };
   const said = lastSaid(db, talkId, range);
-  const isMidway = said !== null && steps.some((s) => s.at > said.at);
+  const answer = answerOf(group, said !== null && steps.some((s) => s.at > said.at) ? null : said?.text ?? null);
+  const error = group.end === 'failed' ? hideAndCut(group.said ?? '', ERROR_MAX) || null : null;
   return {
-    turnId, at: turns[i]!.at, index: i + 1, turns: turns.length, prev: turns[i - 1]?.turn_id ?? null, next: turns[i + 1]?.turn_id ?? null,
-    inputs: inputsOf(db, talkId, range), answer: isMidway ? null : said?.text ?? null, midway: isMidway ? said : null, steps: steps.slice(0, STEPS_MAX), more: Math.max(0, steps.length - STEPS_MAX),
-    ...spentBy(calls), calls: calls.length, ...fullestReader(db)(calls), ms: end === null ? null : end - turns[i]!.at,
+    turnId, place: i + 1, own, at, index: group.from + 1, turns: turns.length, prev: turns[group.from - 1]?.turn_id ?? null, next: turns[group.to + 1]?.turn_id ?? null,
+    inputs: inputsOf(db, talkId, range), end: group.end, error,
+    // Claude Code 는 오류 글도 답처럼 적는다. 같은 글을 두 번 보이지 않는다.
+    answer, midway: answer !== null || said?.text === error ? null : said, steps: steps.slice(0, STEPS_MAX), more: Math.max(0, steps.length - STEPS_MAX),
+    ...spentBy(calls), calls: calls.length, ...fullestReader(db)(calls), ms: end === null ? null : end - at,
   };
 }
+
+/**
+ * 묶음의 답. said 는 그 뒤에 한 일이 없는 마지막 말이다. 그런 말이 기록에 없어도 끝날 때 훅이 준 글이 있으면 그것이 답이다.
+ * 끝남 표시를 모으지 않은 기록은 마지막 말이 답인지 더 알 길이 없어 답으로 본다.
+ */
+const answerOf = (group: TurnGroup, said: string | null): string | null =>
+  group.end === 'done' ? said ?? (group.said && hideSecrets(group.said)) : group.end === null && !group.known ? said : null;
 
 /** to 는 들지 않는다. */
 interface Range { from: number; to: number }
@@ -64,9 +79,9 @@ const textOf = (row: Saved, field: 'prompt' | 'text'): string | null => {
 };
 
 function inputsOf(db: Database, talkId: string, { from, to }: Range): TurnInput[] {
-  const rows = db.query(`SELECT r.id, r.prompt_origin AS origin, r.preview, r.preview_algo, p.payload, p.payload_algo FROM requests r LEFT JOIN request_payloads p ON p.request_id = r.id
-    WHERE r.session_id = ? AND r.type = 'prompt' AND r.timestamp >= ? AND r.timestamp < ? ORDER BY r.timestamp, r.id`).all(talkId, from, to) as Array<Saved & { id: string; origin: string | null }>;
-  return rows.map((r) => ({ id: r.id, origin: r.origin, text: textOf(r, 'prompt') }));
+  const rows = db.query(`SELECT r.id, r.turn_id AS turnId, r.timestamp AS at, r.prompt_origin AS origin, r.preview, r.preview_algo, p.payload, p.payload_algo FROM requests r LEFT JOIN request_payloads p ON p.request_id = r.id
+    WHERE r.session_id = ? AND r.type = 'prompt' AND r.timestamp >= ? AND r.timestamp < ? ORDER BY r.timestamp, r.id`).all(talkId, from, to) as Array<Saved & Omit<TurnInput, 'text'>>;
+  return rows.map((r) => ({ id: r.id, turnId: r.turnId, at: r.at, origin: r.origin, text: textOf(r, 'prompt') }));
 }
 
 /** 그 사이에 마지막으로 한 말. 그 뒤에 한 일이 없으면 답이다. */
@@ -83,6 +98,21 @@ export function hasWorkedAfter(db: Database, talkId: string, at: number): boolea
   // 막힌 것은 본문을 읽어야 사람이 멈춘 것인지 안다. 그때 뒤로 하나도 없으면 읽지 않는다.
   if (!db.query(`SELECT 1 FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ? AND timestamp > ? AND event_type = 'PostToolUseFailure' LIMIT 1`).get(talkId, at)) return false;
   return failuresOf(db, talkId, { from: at + 1, to: Number.MAX_SAFE_INTEGER }).length > 0;
+}
+
+/**
+ * 그 대화의 마지막 답. said 는 기록에 남은 마지막 말이다. 그 뒤로 일한 것이 있거나, 말 없이 끝난 요청이 더 있거나, 말이 남지 않았으면
+ * 마지막으로 끝날 때 훅이 준 글을 본다. 마지막 요청이 아직 끝나지 않았으면 앞의 답이고, 일한 것이 더 있으면 null.
+ */
+export function lastAnswerText(db: Database, talkId: string, said: { at: number; text: string } | null, now: number): string | null {
+  const asked = (db.query(`SELECT MAX(timestamp) AS at FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = ? AND type = 'prompt' AND timestamp <= ?`).get(talkId, now) as { at: number | null }).at ?? 0;
+  const last = said && !hasWorkedAfter(db, talkId, said.at) ? said : null;
+  if (last && last.at >= asked) return last.text;
+  const end = db.query(`SELECT event_type AS type, timestamp AS at, payload, payload_algo AS algo FROM claude_events INDEXED BY idx_events_session_time
+    WHERE session_id = ?1 AND timestamp <= ?2 AND timestamp >= ?3
+      AND agent_id IS NULL AND event_type IN ('Stop', 'StopFailure') ORDER BY timestamp DESC LIMIT 1`).get(talkId, now, asked) as { type: string; at: number; payload: string; algo: string | null } | null;
+  if (!end && last) return last.text;
+  return end?.type === 'Stop' && !hasWorkedAfter(db, talkId, end.at) ? saidAtEnd(readable(end.payload, end.algo) ?? '') : null;
 }
 
 /** 단계로 세우는 끝난 일. 하위 에이전트가 한 일은 뺀다. */

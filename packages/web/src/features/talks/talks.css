@@ -92,16 +92,37 @@
 .talks-asks small { flex: none; min-width: 88px; }
 .talks-asks button > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .talks-way { position: relative; padding: var(--space-2) var(--space-5) var(--space-4); }
-.talks-way > div { position: relative; padding: 0 0 var(--space-5) var(--space-7); }
-.talks-way > div::before { content: ''; position: absolute; left: 11px; top: 14px; bottom: -14px; width: 2px; background: var(--weave-1); }
-.talks-way > div:last-child::before { display: none; }
-.talks-way > div::after { content: ''; position: absolute; left: 4px; top: 6px; width: 16px; height: 16px; border-radius: var(--radius-bar); background: var(--weave-3); }
-.talks-way > .ask::after { border-radius: 50%; background: var(--brand-mark); }
-.talks-way > .step { padding-bottom: var(--space-3); font-size: var(--text-small); }
-.talks-way > .step::after { left: 6px; top: 5px; width: 12px; height: 12px; background: var(--weave-2); }
-.talks-way > .step[data-stuck]::after { left: 2px; width: 20px; background: var(--call); }
-.talks-way > .none::after { background: var(--face); box-shadow: inset 0 0 0 2px var(--weave-2); }
-.talks-way > .asks::after { background: var(--call); }
+.talks-way :is(.ask, .step, .notices, .asks, .answer, .none) { position: relative; padding: 0 0 var(--space-5) var(--space-7); }
+.talks-way :is(.ask, .step, .notices, .asks, .answer, .none)::before { content: ''; position: absolute; left: 11px; top: 14px; bottom: -14px; width: 2px; background: var(--weave-1); }
+.talks-end > ::before { display: none; }
+.talks-way :is(.ask, .step, .notices, .asks, .answer, .none)::after { content: ''; position: absolute; left: 4px; top: 6px; width: 16px; height: 16px; border-radius: var(--radius-bar); background: var(--weave-3); }
+.talks-way .ask::after { border-radius: 50%; background: var(--brand-mark); }
+.talks-way .step { padding-bottom: var(--space-3); font-size: var(--text-small); }
+.talks-way .step::after { left: 6px; top: 5px; width: 12px; height: 12px; background: var(--weave-2); }
+.talks-way .step[data-stuck]::after { left: 2px; width: 20px; background: var(--call); }
+.talks-way .none::after { background: var(--face); box-shadow: inset 0 0 0 2px var(--weave-2); }
+.talks-way .asks::after { background: var(--call); }
+/* 낀 알림: 길의 마디보다 작고 속이 빈 점 */
+.talks-way .notices { display: grid; justify-items: start; gap: var(--space-1); padding-bottom: var(--space-3); overflow-wrap: anywhere; }
+.talks-way .notices::after { left: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--face); box-shadow: inset 0 0 0 2px var(--weave-2); }
+.talks-way :is(.notices button, .below):hover { color: var(--ink); }
+.notices button::after { content: '+'; margin-inline-start: var(--space-2); }
+.notices button[aria-expanded=true]::after { content: '−'; }
+/* 한 번에 답한 내 말들: 첫 말부터 마지막 말까지 내 말의 색으로 잇는다 */
+.talks-part[data-tied] > ::before { left: 10px; width: 4px; background: var(--brand-mark); }
+.talks-way .ask > small { display: block; }
+.talks-way .below { display: block; margin-top: var(--space-1); }
+.below::after { content: '↓'; margin-inline-start: var(--space-1); }
+/* 답이 올 자리: 무엇이 오든 첫 줄의 높이가 같다 */
+.talks-way .none { min-height: 48px; }
+.talks-way .none > b { font-weight: var(--w-mid); }
+.talks-way .none[data-working] { color: var(--live); }
+.talks-way .none[data-working]::after { background: var(--live); box-shadow: none; animation: talks-working 1.6s var(--ease) infinite alternate; }
+@keyframes talks-working { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .talks-way .none[data-working]::after { animation: none; } }
+.talks-way .none[data-stuck] { display: grid; justify-items: start; gap: var(--space-2); color: var(--call); }
+.talks-way .none[data-stuck]::after { background: var(--call); box-shadow: none; }
+.talks .none[data-stuck] code { color: var(--sub); overflow-wrap: anywhere; user-select: text; }
 .talks-way .talks-did { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; border-radius: var(--radius-bar); font-size: inherit; }
 .talks-did > b { flex: none; min-width: 64px; font-weight: var(--w-mid); }
 .talks-did > span { flex: 1; min-width: 0; overflow: hidden; color: var(--sub); white-space: nowrap; text-overflow: ellipsis; }
