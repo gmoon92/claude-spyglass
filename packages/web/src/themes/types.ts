@@ -135,7 +135,7 @@ export interface PictureText {
 }
 
 /** inset 은 창 전체에 까는 그림에만 온다. */
-export interface PictureOptions { width: number; height: number; inset?: Inset; dark: boolean; pick: Picked | null; /** still 이면 거짓이다. */ motion: boolean; /** 글자가 앉을 자리를 정한다. 그림 안의 글은 모두 이것을 거친다. */ seat: typeof seatLabels; /** 움직이는 빠르기. 뼈대가 창의 형편을 보고 정하고, 도중에 set 으로 바뀐다. */ pace: Pace; text: PictureText }
+export interface PictureOptions { width: number; height: number; inset?: Inset; dark: boolean; pick: Picked | null; /** 도구로 거르고 남은 요청(TalkCell.turnId). 나머지는 옅게 그린다. null 이면 모두 제 색이다. 대화의 그림에만 온다. */ lit?: readonly string[] | null; /** still 이면 거짓이다. */ motion: boolean; /** 글자가 앉을 자리를 정한다. 그림 안의 글은 모두 이것을 거친다. */ seat: typeof seatLabels; /** 움직이는 빠르기. 뼈대가 창의 형편을 보고 정하고, 도중에 set 으로 바뀐다. */ pace: Pace; text: PictureText }
 
 export interface PictureHandle<V> {
   update(values: V): void;

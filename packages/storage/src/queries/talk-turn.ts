@@ -50,7 +50,7 @@ export function getTalkTurn(db: Database, talkId: string, turnId: string, findSt
   const answer = answerOf(group, said !== null && steps.some((s) => s.at > said.at) ? null : said?.text ?? null);
   const error = group.end === 'failed' ? hideAndCut(group.said ?? '', ERROR_MAX) || null : null;
   return {
-    turnId, place: i + 1, own, at, index: group.from + 1, turns: turns.length, prev: turns[group.from - 1]?.turn_id ?? null, next: turns[group.to + 1]?.turn_id ?? null,
+    turnId, place: i + 1, own, at, index: group.from + 1, last: group.to + 1, turns: turns.length, prev: turns[group.from - 1]?.turn_id ?? null, next: turns[group.to + 1]?.turn_id ?? null,
     inputs: inputsOf(db, talkId, range), end: group.end, error,
     // Claude Code 는 오류 글도 답처럼 적는다. 같은 글을 두 번 보이지 않는다.
     answer, midway: answer !== null || said?.text === error ? null : said, steps: steps.slice(0, STEPS_MAX), more: Math.max(0, steps.length - STEPS_MAX),

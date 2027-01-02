@@ -134,6 +134,23 @@ describe('네 그림', () => {
   });
 });
 
+describe('거르기', () => {
+  const dull = () => new Set(boxes().filter((b) => b.dataset.dull !== undefined).map((b) => b.dataset.hit));
+  const sifted = (lit: readonly string[] | null) => <Picture kind="talk" data={talk} label="" lit={lit} />;
+  it('남은 요청은 처음부터, 그리고 바뀔 때마다 있던 그림에 간다. 테마를 바꿔도 남는다', async () => {
+    await show(sifted(['t-1']));
+    expect(dull()).toEqual(new Set(['turn t-0', 'turn t-2']));
+    const was = drawn();
+    await show(sifted([]));
+    expect([dull().size, drawn()]).toEqual([3, was]);
+    await show(sifted(null));
+    expect(dull().size).toBe(0);
+    await show(sifted(['t-0']));
+    await act(async () => { await chooseTheme('other'); });
+    expect(dull()).toEqual(new Set(['turn t-1', 'turn t-2']));
+  });
+});
+
 describe('고르기', () => {
   it.each([['day', hours], ['day', week], ['talk', talk], ['path', path]] as const)('%s: 키보드로 고른 것과 마우스로 고른 것이 같은 기록을 준다', async (kind, data) => {
     const opened: PictureItem[] = [];

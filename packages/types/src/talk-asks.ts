@@ -106,6 +106,8 @@ export interface TalkTurn {
   index: number;
   to: number;
   turns: number;
+  /** 묶음의 마지막 차례가 몇 번째인가. 내 말 뒤에 저절로 이어진 차례도 든다. */
+  last: number;
   /** 앞뒤 묶음의 차례. */
   prev: string | null;
   next: string | null;
@@ -139,6 +141,8 @@ export interface TalkTurn {
 
 /** 도구 한 종류. */
 export interface TalkTool {
+  /** 이 대화 안에서 이 도구를 가리키는 이름. tool-turns 의 tool 에 그대로 넣는다. */
+  key: string;
   kind: TalkTurnStep['kind'];
   /** kind 가 use 일 때 그 도구의 이름. */
   name: string | null;
@@ -147,6 +151,10 @@ export interface TalkTool {
   failed: number;
   /** 걸린 시간의 합. 걸린 시간을 모르는 종류(스킬, 맡긴 일, 물음)면 null. */
   ms: number | null;
+  /** 이 도구를 쓴 차례가 몇 번째인가(1부터), 앞선 것부터. 패널의 수, 그림의 밝은 것, 거른 목록이 모두 이것을 센다. */
+  turns: number[];
+  /** 밖에서 연결한 도구(MCP)면 true. */
+  linked?: true;
 }
 
 /** GET /api/talks/tools?id= — 무엇을 많이 했고 무엇이 오래 걸렸나. 맡긴 에이전트가 한 일은 들지 않는다. */
@@ -155,7 +163,22 @@ export interface TalkTools {
   tools: TalkTool[];
   /** 가장 오래 걸린 하나. 잰 것이 없으면 null. */
   slowest: { turnId: string; kind: TalkTurnStep['kind']; name: string; ms: number } | null;
+  /** 이 대화의 차례 수. */
+  of: number;
 }
+
+/** 그 도구를 쓴 차례 하나. */
+export interface TalkToolTurn {
+  /** 몇 번째 차례인가(1부터). */
+  place: number;
+  turnId: string;
+  at: number;
+  /** 그 도구로 한 일의 이름, 앞선 것부터 셋까지. 같은 이름은 한 번이다. */
+  did: Pick<TalkTurnStep, 'kind' | 'name'>[];
+}
+
+/** GET /api/talks/tool-turns?id=&tool=&from=&to= — from 번째부터 to 번째까지의 차례 가운데 그 도구를 쓴 것. tool 은 TalkTool.key 이고 여럿이면 하나라도 쓴 것이다. */
+export interface TalkToolTurns { rows: TalkToolTurn[] }
 
 /** GET /api/talks/reads?id= — 이 대화에 실린 규칙 파일과 불린 스킬. 놓친 것은 /api/sessions/:id/misses 다. */
 export interface TalkReads {

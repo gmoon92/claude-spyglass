@@ -1,5 +1,5 @@
 /** tools-panel.test.tsx — 「도구와 걸린 시간」. 값은 모두 지어냈고 번역을 읽지 않아 문구는 열쇠로 온다. */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,10 +7,11 @@ import type { TalkTool, TalkTools } from '@spyglass/types';
 import { i18next } from '../../../lib/i18n';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { useViewStore } from '../../../stores/view-store';
+import { dropSift, useSiftStore } from '../talk-sift';
 import { ToolsPanel, tookName } from '../ToolsPanel';
 import type { PanelPlace } from '../types';
 
-const tool = (kind: TalkTool['kind'], calls: number, ms: number | null, more: Partial<TalkTool> = {}): TalkTool => ({ kind, name: null, calls, failed: 0, ms, ...more });
+const tool = (kind: TalkTool['kind'], calls: number, ms: number | null, more: Partial<TalkTool> = {}): TalkTool => ({ key: more.name ? `${kind} ${more.name}` : kind, kind, name: null, calls, failed: 0, ms, turns: [1, 2], ...more });
 const SLOW = { turnId: 't3', kind: 'run' as const, name: '시험 돌리기', ms: 252_000 };
 
 let answer: TalkTools;
@@ -42,28 +43,88 @@ const rows = (): string[] => [...host.querySelectorAll('.tool-rows li')].map((li
 const bars = (): string[] => [...host.querySelectorAll<HTMLElement>('.meter b')].map((b) => b.style.width);
 const button = (words: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.includes(words));
 
-it('막대는 잰 시간의 몫이고, 시간을 모르는 것은 횟수만 적는다', async () => {
-  answer = { tools: [tool('run', 78, 300_000, { failed: 3 }), tool('edit', 24, 100_000), tool('agent', 2, null)], slowest: null };
+it('줄은 그 도구를 쓴 요청이 많은 것부터이고 막대는 그 몫이다. 시간을 모르는 것은 횟수까지만 적는다', async () => {
+  answer = { tools: [tool('run', 78, 300_000, { failed: 3, turns: [2] }), tool('edit', 24, 100_000, { turns: [1, 2, 3, 4] }), tool('agent', 2, null, { turns: [3, 4] })], slowest: null, of: 9 };
   await show({ talkId: 's 1' });
   expect(urls).toContain('/api/talks/tools?id=s%201');
-  expect(rows()).toEqual([expect.stringContaining('ui:panels.tool-run'), expect.stringContaining('ui:panels.tool-edit'), 'ui:panels.tool-agentui:panels.times']);
-  expect(rows().map((r) => r.includes('ui:panels.tool-failed'))).toEqual([true, false, false]);
-  expect(bars()).toEqual(['75%', '25%']);
+  expect(rows()).toEqual([
+    expect.stringMatching(/^ui:usage-view\.call\.edit.*times · /), expect.stringMatching(/^ui:panels\.tool-agent.*times$/), expect.stringMatching(/^ui:usage-view\.call\.command.*tool-failed · /),
+  ]);
+  expect(bars()).toEqual(['100%', '50%', '25%']);
   expect(host.querySelector('.tool-slow')).toBeNull();
 });
 
+describe('거르기', () => {
+  const MCP = tool('use', 3, 10, { name: 'shop: find_item', linked: true });
+  const pressed = (): string[] => [...host.querySelectorAll('[aria-pressed=true]')].map((b) => b.textContent!.split('ui:panels.tool-asks')[0]!);
+  const click = (words: string): Promise<void> => act(async () => button(words)!.click());
+  const input = (): HTMLInputElement => host.querySelector('input')!;
+  const put = (value: string, event: Event): Promise<void> => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), value);
+    input().dispatchEvent(event);
+  });
+  beforeEach(() => {
+    dropSift();
+    answer = { tools: [tool('read', 9, 10), tool('edit', 3, 10), tool('run', 2, 10), tool('skill', 1, null), tool('use', 1, 1, { name: 'ToolSearch' }), MCP], slowest: null, of: 9 };
+  });
+
+  it('종류를 누르면 그 종류만 남고, 쓰지 않은 종류는 누르지 못한다', async () => {
+    await show({ talkId: 's1' });
+    const groups = [...host.querySelectorAll<HTMLButtonElement>('.tool-groups button')];
+    expect(groups.map((b) => [b.textContent!.split('.').at(-1), b.disabled])).toEqual([['file', false], ['run', false], ['search', true], ['agent', true], ['linked', false]]);
+    await click('tool-group.linked');
+    expect([rows().length, pressed(), useSiftStore.getState().pick]).toEqual([1, ['ui:panels.tool-group.linked'], { group: 'linked' }]);
+    await click('tool-group.linked');
+    expect([rows().length, pressed(), useSiftStore.getState().pick]).toEqual([6, [], null]);
+  });
+
+  it('도구를 누르면 그 도구와 종류가 함께 눌린 모습이고, 다시 누르면 풀린다', async () => {
+    await show({ talkId: 's1' });
+    await click('call.edit');
+    expect([pressed(), rows().length]).toEqual([['ui:panels.tool-group.file', 'ui:usage-view.call.edit'], 2]);
+    await click('call.edit');
+    expect([pressed(), rows().length]).toEqual([[], 6]);
+  });
+
+  it('이름으로 찾는다. 한글을 치는 중에는 그대로 두고, Esc 는 적은 것만 지운다', async () => {
+    await show({ talkId: 's1' });
+    await click('call.edit');
+    await put('FIND_', new Event('input', { bubbles: true }));
+    expect(rows()).toEqual([expect.stringContaining('shop: find_item')]);
+    await put('ㅈ', new InputEvent('input', { bubbles: true, isComposing: true }));
+    expect([rows().length, input().value]).toEqual([1, 'ㅈ']);
+    await put('없는 것', new Event('input', { bubbles: true }));
+    expect(host.textContent).toContain('ui:panels.tool-no-match');
+    const above = vi.fn();
+    document.addEventListener('keydown', above);
+    const esc = (): Promise<void> => act(async () => { input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await esc();
+    expect([input().value, above.mock.calls.length, useSiftStore.getState().pick]).toEqual(['', 0, { tool: 'edit' }]);
+    await esc();
+    expect(above).toHaveBeenCalledOnce();
+    document.removeEventListener('keydown', above);
+  });
+
+  it('요청이 하나인 대화에서는 거르지 못하고 그렇게 말한다', async () => {
+    answer = { ...answer, of: 1 };
+    await show({ talkId: 's1' });
+    expect([...host.querySelectorAll('button')].every((b) => b.disabled)).toBe(true);
+    expect(host.textContent).toContain('ui:panels.tool-one');
+  });
+});
+
 it('가장 오래 걸린 하나를 누르면 그 차례로 간다. 가리는 동안은 이름 대신 종류만 적는다', async () => {
-  answer = { tools: [tool('run', 1, 252_000)], slowest: SLOW };
+  answer = { tools: [tool('run', 1, 252_000)], slowest: SLOW, of: 9 };
   await show({ talkId: 's1' });
   const slow = host.querySelector('.tool-slow')!;
   expect([slow.textContent, slow.getAttribute('href')]).toEqual([expect.stringContaining('시험 돌리기'), '/sessions/s1?turn=t3']);
   await act(async () => setPrivacyMask(true));
   expect(host.textContent).not.toContain('시험 돌리기');
-  expect(host.querySelector('.tool-slow')!.textContent).toContain('ui:panels.tool-run');
+  expect(host.querySelector('.tool-slow')!.textContent).toContain('ui:usage-view.call.command');
 });
 
 it('도구가 많으면 여섯까지 보이고 나머지는 펼친다', async () => {
-  answer = { tools: Array.from({ length: 9 }, (_, i) => tool('use', 1, 1000, { name: `도구 ${i}` })), slowest: null };
+  answer = { tools: Array.from({ length: 9 }, (_, i) => tool('use', 1, 1000, { name: `도구 ${i}` })), slowest: null, of: 9 };
   await show({ talkId: 's1' });
   expect(rows()).toHaveLength(6);
   await act(async () => button('ui:panels.more')!.click());
@@ -71,7 +132,7 @@ it('도구가 많으면 여섯까지 보이고 나머지는 펼친다', async ()
 });
 
 it('고른 대화가 없으면 읽지 않고, 쓴 도구가 없으면 그렇게 말한다', async () => {
-  answer = { tools: [], slowest: null };
+  answer = { tools: [], slowest: null, of: 9 };
   await show({ talkId: null });
   expect([host.textContent, urls.filter((u) => u.startsWith('/api'))]).toEqual(['ui:panels.pick', []]);
   await show({ talkId: 's1' });

@@ -19,7 +19,7 @@ const WORDS = { ko, en, ja, zh };
 const WINDOWS = [[720, 600, 84], [960, 700, 200], [1200, 875, 200]] as const;
 
 const written: Written[] = [];
-beforeEach(() => openRoom(written));
+beforeEach(() => { written.length = 0; openRoom(written); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], path]))('%s', (theme, path) => {
@@ -53,4 +53,17 @@ describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], p
     }
     expect(found).toEqual([]);
   }, 30_000);
+});
+
+it('돌: 낮고 넓은 대화 그림에서 눈금의 글이 왼쪽의 돌 위에 앉지 않는다', async () => {
+  await folders.pictures['./stone/pictures.js']();
+  const box = document.body.appendChild(document.createElement('div'));
+  const [height, n] = [200, 50];
+  // 처음 몇 막대만 낮아, 눈금의 글이 설 곳은 그 위뿐이다.
+  const cells = Array.from({ length: n }, (_, i) => ({ at: Date.UTC(2027, 0, 1) + i * 600_000, turnId: `t${i}`, turns: 1, human: 1, weight: i < 6 ? 15 : 60 + (i * 37) % 40, model: null, peak: 50, window_max: 100, tools: {}, edits: 0, failed: 0, compacted: 0, rest_before_min: 0 }));
+  const values = { view: 'talk', id: 'a', cells, marks: [], ended: true, scale: { max: 100, ticks: [50], word: '요청 1개의 사용량' } };
+  (window.SpyTheme!.stone as ThemePictures).talk(box, values as never, { width: 590, height, dark: true, pick: null, motion: false, pace: 'still', seat: seatLabels, text: wordsIn('ko', ko, null) }).destroy();
+  box.remove();
+  expect(written.length).toBeGreaterThan(0);
+  expect(written.filter((w) => w.left < height * .98).map((w) => w.text)).toEqual([]);
 });

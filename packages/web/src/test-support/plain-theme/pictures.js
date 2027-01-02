@@ -15,6 +15,7 @@
         if (hit) box.dataset.hit = `${hit.kind} ${hit.id}`;
         if (hit?.at) box.dataset.at = hit.at;
         if (picked) box.dataset.picked = '';
+        if (hit?.kind === 'turn' && o.lit && !o.lit.includes(hit.id)) box.dataset.dull = '';
         return box;
       }));
     };

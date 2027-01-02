@@ -16,6 +16,7 @@ import { chooseProject, useFrameStore } from '../../components/frame/frame-store
 import { useTopToday } from '../../components/frame/use-day';
 import { Icon } from '../../components/kit/Icon';
 import { PaneSearch } from '../../components/pane/PaneSearch';
+import { dropSift, useSiftStore } from '../../components/panels/talk-sift';
 import { SavingsBoard } from '../../components/panels/savings/SavingsBoard';
 import { useSize } from '../../components/picture/surroundings';
 import { useBeforePaint } from '../../hooks/use-before-paint';
@@ -170,6 +171,8 @@ export function TalksScreen(): ReactElement {
   if (file === null) came.current = id;
   // 패널은 오른쪽에 보이는 대화를 따른다.
   useEffect(() => useFrameStore.setState({ talk: id }), [id]);
+  // 도구로 거른 것은 그 대화의 것이다. 다른 대화로 가면 푼다.
+  useEffect(() => { if (id !== null && useSiftStore.getState().talkId !== id) dropSift(); }, [id]);
   const folded = FOLDS.flatMap((f) => (unfolded.includes(f) ? feeds[f].rows ?? [] : []));
   const known = [...listed, ...folded].find((r) => r.sessionId === id) ?? null;
   const alone = useTalk(known || file !== null ? null : id, talks.again);
@@ -217,6 +220,7 @@ export function TalksScreen(): ReactElement {
     back: () => {
       if (file !== null) closeFile();
       else if (savings !== null) closeSavings();
+      else if (((turn === null && !asks) || arrived.current?.path === pathname + search) && dropSift()) return true;
       else if (back && arrived.current?.path === pathname + search) back.run();
       else if (turn !== null || asks) openTurn(null);
       else if (finding) keep(before.current);
