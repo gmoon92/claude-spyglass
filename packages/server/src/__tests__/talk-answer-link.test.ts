@@ -155,6 +155,22 @@ it('앞 차례의 끝남 표시가 새 글보다 조금 늦게 적혀도 앞 차
   expect(brief(await open('2'))).toEqual(['done', '했습니다', 1]);
 });
 
+it('마지막 요청이 답을 훅에만 남겼으면 대화의 마지막 답도 앞 요청의 것이 아니라 그 글이다', async () => {
+  const last = (): string | null => getTalk(db, T + 50 * SECOND, s)!.answer;
+  mine('1', 0, '표를 채워 줘'); said('1', 3, '채웠습니다'); event(3, 'Stop');
+  mine('2', 10, '합계는?');
+  expect(last()).toBe('채웠습니다'); // 아직 끝나지 않았다
+  event(14, 'Stop', { payload: { last_assistant_message: '서른입니다' } });
+  expect([last(), (await open('2')).answer]).toEqual(['서른입니다', '서른입니다']);
+  mine('3', 20, '평균은?'); event(22, 'StopFailure', { payload: { error: 'overloaded' } });
+  expect([last(), (await open('3')).answer]).toEqual([null, null]);
+});
+
+it('알림이 깨운 일 사이에 내가 말했으면 걸린 시간은 내 말부터이고 쓴 양은 묶음의 것이다', async () => {
+  notice('1', 0); said('1', 1, '보겠습니다'); tool('1', 3, 5); mine('2', 5, '합계도'); said('2', 20, '했습니다'); event(20, 'Stop');
+  expect(await open('2')).toMatchObject({ answer: '했습니다', at: T, ms: 15 * SECOND, calls: 2 });
+});
+
 it('끝나기 전에는 답이 없고, 끝나면 같은 자리에 답이 선다', async () => {
   mine('1', 0, '표를 채워 줘'); tool('1', 8, 5); mine('2', 10, '합계도'); said('2', 14, '이제 합계를 보겠습니다');
   expect(await open('1')).toMatchObject({ end: null, answer: null, midway: { text: '이제 합계를 보겠습니다' }, next: null });

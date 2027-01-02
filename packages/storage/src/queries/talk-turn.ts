@@ -101,14 +101,17 @@ export function hasWorkedAfter(db: Database, talkId: string, at: number): boolea
 }
 
 /**
- * 그 대화의 마지막 답. said 는 기록에 남은 마지막 말이다. 그 뒤로 일한 것이 있거나 말이 남지 않았으면 마지막으로 끝날 때 훅이 준 글을 본다.
- * 내가 그 뒤에 말했거나 일이 이어지고 있으면 null.
+ * 그 대화의 마지막 답. said 는 기록에 남은 마지막 말이다. 그 뒤로 일한 것이 있거나, 말 없이 끝난 요청이 더 있거나, 말이 남지 않았으면
+ * 마지막으로 끝날 때 훅이 준 글을 본다. 마지막 요청이 아직 끝나지 않았으면 앞의 답이고, 일한 것이 더 있으면 null.
  */
 export function lastAnswerText(db: Database, talkId: string, said: { at: number; text: string } | null, now: number): string | null {
-  if (said && !hasWorkedAfter(db, talkId, said.at)) return said.text;
+  const asked = (db.query(`SELECT MAX(timestamp) AS at FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE session_id = ? AND type = 'prompt' AND timestamp <= ?`).get(talkId, now) as { at: number | null }).at ?? 0;
+  const last = said && !hasWorkedAfter(db, talkId, said.at) ? said : null;
+  if (last && last.at >= asked) return last.text;
   const end = db.query(`SELECT event_type AS type, timestamp AS at, payload, payload_algo AS algo FROM claude_events INDEXED BY idx_events_session_time
-    WHERE session_id = ?1 AND timestamp <= ?2 AND timestamp >= COALESCE((SELECT MAX(timestamp) FROM requests WHERE session_id = ?1 AND type = 'prompt' AND timestamp <= ?2), 0)
-      AND agent_id IS NULL AND event_type IN ('Stop', 'StopFailure') ORDER BY timestamp DESC LIMIT 1`).get(talkId, now) as { type: string; at: number; payload: string; algo: string | null } | null;
+    WHERE session_id = ?1 AND timestamp <= ?2 AND timestamp >= ?3
+      AND agent_id IS NULL AND event_type IN ('Stop', 'StopFailure') ORDER BY timestamp DESC LIMIT 1`).get(talkId, now, asked) as { type: string; at: number; payload: string; algo: string | null } | null;
+  if (!end && last) return last.text;
   return end?.type === 'Stop' && !hasWorkedAfter(db, talkId, end.at) ? saidAtEnd(readable(end.payload, end.algo) ?? '') : null;
 }
 

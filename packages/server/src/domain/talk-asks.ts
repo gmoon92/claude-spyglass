@@ -68,7 +68,9 @@ export function turnOf(db: Database, sessionId: string, turnId: string): TalkTur
   });
   const first = asks[0];
   const notices = first ? inputs.filter((i) => i.at >= first.at && !isMine(i)).map((i) => ({ at: i.at, text: noticeLine(i.text ?? '') })) : [];
-  return { ...turn, to: turn.index + Math.max(0, own.indexOf(asks.at(-1)?.turnId ?? '')), origin: first ? 'human' : 'auto', asks, notices };
+  // 알림이 깨운 일 사이에 내가 말했으면 걸린 시간은 내 말부터 센다. 쓴 양은 묶음의 것 그대로다.
+  const ms = first && turn.ms !== null ? turn.at + turn.ms - first.at : turn.ms;
+  return { ...turn, ms: ms !== null && ms >= 0 ? ms : null, to: turn.index + Math.max(0, own.indexOf(asks.at(-1)?.turnId ?? '')), origin: first ? 'human' : 'auto', asks, notices };
 }
 
 /** 알림에서 읽을 만한 첫 줄. 작업 알림은 무엇이 끝났는지 summary 에 적힌다. */
