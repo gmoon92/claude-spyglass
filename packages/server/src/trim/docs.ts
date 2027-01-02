@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import {
-  copyTest, docDeletedAt, docKey, firstCallsByProject, getRulesAtStart, listDocFiles, listRenamedDocs, listTrimSeen, metaDocCallAlias, reconstructProxyPayloadText, talksByInstruction, tokensAtStart, useWindowStart, wantedAgain,
+  copyTest, docDeletedAt, docKey, firstCallsByProject, getRulesAtStart, listDocFiles, listLoadedRulePaths, listRenamedDocs, listTrimSeen, localDay, metaDocCallAlias, reconstructProxyPayloadText, talksByInstruction, tokensAtStart, useWindowStart, wantedAgain,
   type MetaDocType, type TrimSeen,
 } from '@spyglass/storage';
 import type { TrimLeftOut } from '@spyglass/types';
@@ -115,7 +115,7 @@ export function trimDocs(db: Database, input: TrimDocsInput, now: number): TrimD
   };
 }
 
-/** 문서의 이름과 설명이 대화를 시작할 때 차지하는 토큰. 그 문서가 걸리는 프로젝트의 첫 호출에 실린 줄로 잰다. 실린 것을 못 보면 null. */
+/** 문서의 이름과 설명이 대화를 시작할 때 차지하는 토큰. 그 문서가 걸리는 프로젝트마다 첫 호출에 실린 줄의 가운데 값이다. 스킬이 많은 곳에서는 이름만 실려 프로젝트마다 크게 다르다. 실린 것을 못 보면 null. */
 function sizer(db: Database, now: number): (doc: DocHealthRow) => number | null {
   let lists: Map<string, Map<string, string>> | null = null;
   const read = (): Map<string, Map<string, string>> => new Map([...firstCallsByProject(db, now - START_MS)].flatMap(([project, row]) => {
@@ -132,11 +132,11 @@ function sizer(db: Database, now: number): (doc: DocHealthRow) => number | null 
     const anywhere = own.some((l) => l.source !== 'projectSettings' || l.project === null);
     const projects = anywhere ? [...lists.keys()] : own.map((l) => canonicalProject(db, l.project!));
     const names = [name, ...own.map((l) => metaDocCallAlias(kind as MetaDocType, l.file_path))];
-    for (const project of projects) for (const n of names) {
-      const line = n === null ? undefined : lists.get(project)?.get(n);
-      if (line !== undefined) return textTokens(line);
-    }
-    return null;
+    const sizes = [...new Set(projects)].flatMap((project) => {
+      const line = names.map((n) => (n === null ? undefined : lists!.get(project)?.get(n))).find((l) => l !== undefined);
+      return line === undefined ? [] : [textTokens(line)];
+    }).sort((a, b) => a - b);
+    return sizes.length === 0 ? null : sizes[sizes.length >> 1]!;
   };
 }
 
@@ -185,11 +185,17 @@ function fatesOf(db: Database, docs: readonly DocHealthRow[], seen: readonly Tri
   const rows = seen.filter((r) => r.kind !== 'unused-tool');
   if (rows.length === 0) return {};
   const read = liveHashes(db);
-  return Object.fromEntries(rows.map((r) => [r.key, r.kind === 'repeated-rule' ? ruleFate(r, now) : docFate(db, r, docs, read, now)]));
+  const known = new Map<string, string | null>();
+  // 줄마다 같은 폴더를 뒤지므로 한 번 읽은 파일은 다시 읽지 않는다.
+  const hashOf = (path: string): string | null => {
+    if (!known.has(path)) known.set(path, contentHash(path));
+    return known.get(path)!;
+  };
+  return Object.fromEntries(rows.map((r) => [r.key, r.kind === 'repeated-rule' ? ruleFate(db, r, now) : docFate(db, r, docs, { read, hashOf }, now)]));
 }
 
-/** 한쪽에서 그 문장이 모두 사라지고 다른 쪽에 모두 남아 있을 때만 다듬은 것이다. */
-function ruleFate(r: TrimSeen, now: number): Fate {
+/** 한쪽에서 그 문장이 모두 사라지고 다른 쪽에 모두 남아 있을 때만 다듬은 것이다. 파일이 없어졌으면 이름만 바꾼 것인지 먼저 본다. */
+function ruleFate(db: Database, r: TrimSeen, now: number): Fate {
   const { places: [a, b], sentences } = JSON.parse(r.prints!) as { places: [string, string]; sentences: string[] };
   const prints = [a, b].map((path) => {
     const there = isThere(path);
@@ -201,6 +207,13 @@ function ruleFate(r: TrimSeen, now: number): Fate {
   if (sentences.some((s) => inA.has(s) && inB.has(s))) return { now: 'here' };
   const cut = sentences.every((s) => inA.has(s)) ? b : sentences.every((s) => inB.has(s)) ? a : null;
   if (cut === null) return { now: 'mixed' };
+  if (!isThere(cut)) {
+    const others = new Set([...filesUnder(dirname(cut), 2), ...listLoadedRulePaths(db, useWindowStart(now))].filter((path) => path !== a && path !== b));
+    for (const path of others) {
+      const own = new Set(sentencesIn(path)?.map(printOf));
+      if (sentences.every((s) => own.has(s))) return { now: 'moved_name' };
+    }
+  }
   return { now: 'gone', at: statSync(cut, { throwIfNoEntry: false })?.mtimeMs ?? now, place: cut, name: basename(cut), to: null, wanted: null };
 }
 
@@ -216,7 +229,7 @@ function liveHashes(db: Database): () => Set<string> {
   };
 }
 
-function docFate(db: Database, r: TrimSeen, docs: readonly DocHealthRow[], hashes: () => Set<string>, now: number): Fate {
+function docFate(db: Database, r: TrimSeen, docs: readonly DocHealthRow[], { read, hashOf }: { read: () => Set<string>; hashOf: (path: string) => string | null }, now: number): Fate {
   const [, kind, ...rest] = r.key.split(':');
   const name = rest.join(':');
   const place = r.place!;
@@ -225,14 +238,15 @@ function docFate(db: Database, r: TrimSeen, docs: readonly DocHealthRow[], hashe
   if (there === null || !folderStands(place)) return { now: 'unknown' };
   // 목록이 아직 모르는 새 이름은 같은 종류의 폴더에서 바로 찾는다.
   const unit = basename(place) === 'SKILL.md' ? dirname(place) : place;
-  if (listRenamedDocs(db).has(docKey(kind!, name)) || (r.prints !== null && (hashes().has(r.prints) || filesUnder(dirname(unit), 2).some((f) => contentHash(f) === r.prints)))) return { now: 'moved_name' };
+  if (listRenamedDocs(db).has(docKey(kind!, name)) || (r.prints !== null && (read().has(r.prints) || filesUnder(dirname(unit), 2).some((f) => hashOf(f) === r.prints)))) return { now: 'moved_name' };
 
   const at = place.lastIndexOf('/.claude/');
   const moved = r.moved_to !== null && isThere(r.moved_to) ? r.moved_to
-    : r.prints === null || at < 0 ? null : filesUnder(join(place.slice(0, at), '.claude/archive'), ARCHIVE_DEPTH).find((f) => contentHash(f) === r.prints) ?? null;
+    : r.prints === null || at < 0 ? null : filesUnder(join(place.slice(0, at), '.claude/archive'), ARCHIVE_DEPTH).find((f) => hashOf(f) === r.prints) ?? null;
   // 폴더째 옮기면 안의 파일은 그대로라, 폴더의 바뀐 때가 옮긴 때다.
-  const movedAt = moved === null ? null : statSync(basename(moved) === 'SKILL.md' ? dirname(moved) : moved).ctimeMs;
-  const gone = r.gone_at ?? Math.round(movedAt ?? Math.min(docDeletedAt(db, kind!, name) ?? now, now));
+  const leftAt = moved === null ? docDeletedAt(db, place) : Math.round(statSync(basename(moved) === 'SKILL.md' ? dirname(moved) : moved).ctimeMs);
+  // 마지막으로 후보였던 날보다 앞이면 다른 사본의 때다.
+  const gone = r.gone_at ?? (leftAt === null || leftAt > now || localDay(leftAt) < r.seen_day ? now : leftAt);
   const names = [name, metaDocCallAlias(kind as MetaDocType, place)].filter((n) => n !== null);
   return { now: 'gone', at: gone, to: moved, wanted: now - gone > RAW_MS ? null : wantedAgain(db, gone, QUIET_DAYS, { names, place }) };
 }

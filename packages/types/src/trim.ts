@@ -120,7 +120,7 @@ export interface Trim {
   start: { tokens: number | null; docs: number | null; before_tokens: number | null };
   /** 보일 차례대로 모두. */
   items: TrimItem[];
-  /** 「목록」의 「최근 30일에 사용되지 않음」의 수. 세는 중이거나 기록이 30일이 안 됐으면 null. */
+  /** 「목록」의 「최근 30일에 사용되지 않음」의 수. 세는 중이거나 기록이 30일이 안 됐으면 null. 막 옮긴 문서는 목록이 폴더를 맞출 때까지 그쪽에만 남아 그만큼 적다. */
   unused: number | null;
   /** items 와 excluded 의 unused-doc 에 total 을 더하면 unused 와 같다. unused 가 null 이면 null. */
   left_out: { total: number; by: Record<TrimLeftOut, number> } | null;

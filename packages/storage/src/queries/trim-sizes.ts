@@ -66,9 +66,9 @@ export function talksByInstruction(db: Database, from: number): Map<string, Set<
 export const listDocFiles = (db: Database): Array<{ id: number; source: string; source_root: string | null; file_path: string }> =>
   db.query('SELECT id, source, source_root, file_path FROM meta_documents WHERE deleted_at IS NULL AND file_path IS NOT NULL').all() as Array<{ id: number; source: string; source_root: string | null; file_path: string }>;
 
-/** 목록이 이 문서가 없어진 것을 본 때. 본 적이 없으면 null. */
-export const docDeletedAt = (db: Database, kind: string, name: string): number | null =>
-  (db.query('SELECT MAX(deleted_at) AS at FROM meta_documents WHERE type = ? AND name = ?').get(kind, name) as { at: number | null }).at;
+/** 목록이 이 파일이 없어진 것을 본 때. 본 적이 없으면 null. 이름이 같은 사본의 것을 가져오지 않게 자리로 찾는다. */
+export const docDeletedAt = (db: Database, path: string): number | null =>
+  (db.query('SELECT MAX(deleted_at) AS at FROM meta_documents WHERE file_path = ?').get(path) as { at: number | null }).at;
 
 // ── 서버 ────────────────────────────────────────────────────────────────────
 

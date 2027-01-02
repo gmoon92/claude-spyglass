@@ -49,7 +49,7 @@ function world(name: string, { since = 120, talkDays = 12 } = {}) {
     db.query(`INSERT INTO meta_documents (type, name, source, source_root, file_path, description, first_seen_at, frontmatter_json) VALUES ('skill', ?, 'projectSettings', ?, ?, '설명', ?, '{}')`).run(id, root, path, noon(since));
     return path;
   };
-  const talk = (id: string, at: number): void => void createSession(db, { id, project_name: 'garden', started_at: at });
+  const talk = (id: string, at: number, project = 'garden'): void => void createSession(db, { id, project_name: project, started_at: at });
   const ask = (talkId: string, turn: string, at: number): void =>
     void createRequest(db, { id: `r${++seq}`, session_id: talkId, turn_id: `${talkId}-${turn}`, timestamp: at, type: 'prompt', prompt_origin: 'human', preview: '꽃을 심을 자리를 골라 줘' } as never);
   const tool = (talkId: string, turn: string, at: number, tool_name: string, tool_detail: string, event_type = 'tool'): void =>
@@ -57,8 +57,8 @@ function world(name: string, { since = 120, talkDays = 12 } = {}) {
   const load = (talkId: string, at: number, path: string): void => insertDocLoads(db, [{
     source: 'instructions', ref_id: `l${++seq}`, session_id: talkId, agent_id: null, cwd: root, loaded_at: at, file_path: path, content_hash: null, bytes: null, status: 'ok', part: 'full',
   }]);
-  const call = (talkId: string, at: number, tokens: number, tools: string[] = ['Read', 'Edit']): void => {
-    const body = JSON.stringify({ system: '안내', tools: tools.map((t) => ({ name: t, description: '설명', input_schema: {} })), messages: [{ role: 'user', content: [{ type: 'text', text: `<system-reminder>\nThe following skills are available for use:\n\n${LISTED}\n</system-reminder>` }, { type: 'text', text: '꽃을 심을 자리를 골라 줘' }] }] });
+  const call = (talkId: string, at: number, tokens: number, tools: string[] = ['Read', 'Edit'], listed = LISTED): void => {
+    const body = JSON.stringify({ system: '안내', tools: tools.map((t) => ({ name: t, description: '설명', input_schema: {} })), messages: [{ role: 'user', content: [{ type: 'text', text: `<system-reminder>\nThe following skills are available for use:\n\n${listed}\n</system-reminder>` }, { type: 'text', text: '꽃을 심을 자리를 골라 줘' }] }] });
     const id = `c${++seq}`;
     createProxyRequest(db, { id, timestamp: at, method: 'POST', path: '/v1/messages', session_id: talkId, tools_count: tools.length, tool_names: JSON.stringify(tools), messages_count: 1, tokens_input: tokens, system_preview: '안내', payload_manifest_algo: 'chunks/v2' });
     storeProxyPayloadChunks(db, id, splitConversation(body)!.chunks, at);
@@ -106,6 +106,25 @@ describe('후보', () => {
     expect(t.unused).toBe(t.items.filter((i) => i.kind === 'unused-doc').length + t.excluded.length + t.left_out!.total);
     expect(t.start).toMatchObject({ tokens: 18_004, before_tokens: null });
     expect(branch(t, 'skill').map((d) => [d.name, d.days_30, d.item])).toEqual([['old-planner', 0, 'unused-doc:skill:old-planner'], ['water-plan', 1, null]]);
+    w.close();
+  });
+
+  it('어디서나 쓰는 스킬의 크기는 프로젝트마다 실린 줄의 가운데 값이다', async () => {
+    const w = world('sizes');
+    w.skill('old-planner');
+    const size = async () => { const saves = item(await w.get(), 'unused-doc')!.saves; return saves && 'tokens' in saves ? saves.tokens : null; };
+    const whole = await size();
+    w.db.query("UPDATE meta_documents SET source = 'userSettings'").run();
+    // 스킬이 많은 프로젝트에서는 이름만 실린다. 가장 새 대화가 거기여도 그 값이 되지 않는다.
+    w.talk('pond', noon(0) - 2 * DAY, 'pond');
+    w.call('pond', noon(0) - 2 * DAY + 1_000, 18_000, undefined, '- old-planner\n- water-plan');
+    w.talk('roof', noon(0) - DAY + 60_000, 'roof');
+    w.call('roof', noon(0) - DAY + 61_000, 18_000, undefined, '- old-planner\n- water-plan');
+    expect(whole).toBeGreaterThan(20);
+    expect(await size()).toBeLessThan(10);
+    w.talk('yard', noon(3), 'yard');
+    w.call('yard', noon(3) + 1_000, 18_000);
+    expect(await size()).toBe(whole);
     w.close();
   });
 
@@ -185,6 +204,18 @@ describe('다듬은 것', () => {
     gone.close();
   });
 
+  it('같은 이름의 사본이 전에 지워졌거나 보관 폴더에 이미 있어도 옮긴 날은 오늘이다', async () => {
+    const w = world('old-copies');
+    w.skill('old-planner');
+    w.db.query(`INSERT INTO meta_documents (type, name, source, source_root, file_path, description, first_seen_at, frontmatter_json, deleted_at)
+      VALUES ('skill', 'old-planner', 'projectSettings', '/gone/garden', '/gone/garden/.claude/skills/old-planner/SKILL.md', '설명', ?, '{}', ?)`).run(noon(110), noon(60));
+    await w.get();
+    mkdirSync(join(w.root, 'elsewhere'));
+    renameSync(join(w.root, '.claude/skills/old-planner'), join(w.root, 'elsewhere/old-planner'));
+    expect((await w.get()).done).toMatchObject([{ on: dayOf(NOW), to: null, state: 'watching', quiet_days: 0 }]);
+    w.close();
+  });
+
   it('옮긴 뒤에 시작한 요청에서 부르거나 열려고 한 것만 다시 찾은 것이다', async () => {
     const w = world('wanted');
     w.skill('old-planner');
@@ -228,6 +259,22 @@ describe('다듬은 것', () => {
     for (const path of two.paths) writeFileSync(path, '- 다른 글\n');
     expect((await two.w.get()).done).toEqual([]);
     two.w.close();
+  });
+
+  it('규칙 파일의 이름만 바꾸면 문장을 줄인 것이 아니고, 파일을 지우면 줄인 것이다', async () => {
+    const w = world('rule-renamed');
+    const both = `- ${SAME[0]}\n- ${SAME[1]}\n`;
+    const [a, b, c] = [w.file('CLAUDE.md', both), w.file('.claude/rules/watering.md', `${both}\n- 다른 글`), join(w.root, '.claude/rules/water.md')];
+    for (const path of [a, b]) w.load('t1', noon(1), path);
+    await w.get();
+    renameSync(b, c);
+    expect((await w.get()).done).toEqual([]);
+    w.load('t1', noon(1) + 5_000, c);
+    const t = await w.get();
+    expect([t.done, t.items.filter((i) => i.kind === 'repeated-rule').length]).toEqual([[], 1]);
+    rmSync(c);
+    expect((await w.get()).done).toMatchObject([{ kind: 'repeated-rule', from: c, on: dayOf(NOW) }]);
+    w.close();
   });
 });
 
