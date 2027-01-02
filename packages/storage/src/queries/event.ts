@@ -155,13 +155,14 @@ export function getEventsByTypesInRange(db: Database, f: EventRangeFilter): Clau
   const rare = f.rareInSession === true && !!f.sessionId;
   // rare 는 아래에서 고른 rowid 로만 읽는다. 적지 않으면 통계가 있는 DB 에서 그 기간의 모든 행을 읽는 길을 고르기도 한다.
   const by = rare ? 'NOT INDEXED' : `INDEXED BY ${f.sessionId ? 'idx_events_session_time' : 'idx_events_type_time'}`;
+  const inRange = `${f.fromTs === undefined ? '' : ' AND timestamp >= ?'}${f.toTs === undefined ? '' : ' AND timestamp <= ?'}`;
+  const times = [f.fromTs, f.toTs].filter((t) => t !== undefined);
+  // 겹칠 때도 기간 안만 읽는다. 기간을 밖에서만 거르면 부를 때마다 그 종류의 모든 행을 색인에서 읽는다.
   const where: string[] = [rare
-    ? `rowid IN (SELECT rowid FROM claude_events INDEXED BY idx_events_type_time WHERE ${ofTypes}
-        INTERSECT SELECT rowid FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ?)`
-    : ofTypes];
-  const params: unknown[] = rare ? [...f.eventTypes, f.sessionId] : [...f.eventTypes];
-  if (f.fromTs !== undefined) { where.push('timestamp >= ?'); params.push(f.fromTs); }
-  if (f.toTs !== undefined) { where.push('timestamp <= ?'); params.push(f.toTs); }
+    ? `rowid IN (SELECT rowid FROM claude_events INDEXED BY idx_events_type_time WHERE ${ofTypes}${inRange}
+        INTERSECT SELECT rowid FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ?${inRange})`
+    : `${ofTypes}${inRange}`];
+  const params: unknown[] = rare ? [...f.eventTypes, ...times, f.sessionId, ...times] : [...f.eventTypes, ...times];
   if (f.sessionId && !rare) { where.push('session_id = ?'); params.push(f.sessionId); }
   if (f.cwdPrefix) { where.push('substr(cwd, 1, ?) = ?'); params.push(f.cwdPrefix.length, f.cwdPrefix); }
   // 같은 시각의 순서는 세션 색인을 거꾸로 읽을 때와 같게 rowid 로 정한다.

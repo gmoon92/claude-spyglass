@@ -10,7 +10,7 @@
  *  - 내가 또 보낸 말은 이어서 일한 증거가 있을 때만 잇는다: 그 말을 가로질러 돈 도구, 또는 그 말 뒤 첫 호출에 도구 결과와
  *    「일하는 중에 새 메시지」 안내가 함께 실린 것. 가로질러 돈 호출은 멈춘 자리에도 남아 증거가 아니다. 모르면 잇지 않는다.
  *  - 끝남 표시를 모은 적이 없는 대화는 무엇도 알 수 없어 차례마다 한 묶음이다.
- * 호출자: talk-turn.ts
+ * 호출자: talk-turn.ts, picture-alive.ts
  */
 import type { Database } from 'bun:sqlite';
 import type { TurnEnd } from '@spyglass/types';
@@ -25,7 +25,7 @@ const EVENTS_MAX = 500;
 const BEFORE_MS = 5_000;
 const AFTER_MS = 1_500;
 /** 훅은 나란히 돌아, 앞 차례의 표시가 새 글보다 늦게 적히기도 한다. 그 안에 끝나는 차례는 없다. */
-const LATE_MS = 1_000;
+export const LATE_MS = 1_000;
 const SETTLED_MAX = 5_000;
 
 const INTERRUPTED = '[Request interrupted by user';
@@ -80,7 +80,7 @@ function judge(db: Database, talkId: string, turns: readonly TurnStart[], i: num
   const to = next?.at ?? Number.MAX_SAFE_INTEGER;
   const split = (how: TurnEnd | null, said: string | null = null): Gap => ({ join: false, end: how && { how, said }, known: true });
 
-  const events = getEventsByTypesInRange(db, { eventTypes: [...ENDS, 'PostToolUseFailure'], sessionId: talkId, fromTs: from, toTs: next ? to + LATE_MS - 1 : to, limit: EVENTS_MAX })
+  const events = getEventsByTypesInRange(db, { eventTypes: [...ENDS, 'PostToolUseFailure'], sessionId: talkId, fromTs: from, toTs: next ? to + LATE_MS - 1 : to, rareInSession: true, limit: EVENTS_MAX })
     .filter((e) => {
       const late = e.event_type === 'SessionEnd' || e.event_type === 'PostToolUseFailure' ? 0 : LATE_MS;
       return !e.agent_id && e.timestamp >= from + late && (!next || e.timestamp < to + late);
@@ -117,22 +117,36 @@ const collectsEnds = (db: Database, talkId: string, before: number): boolean =>
   || (archiveHasRowsInRange(db, 'claude_events', null, before)
     && getEventsByTypesInRange(db, { eventTypes: ENDS, sessionId: talkId, toTs: before - 1, limit: 1 }).length > 0);
 
-const endedSince = (db: Database, talkId: string, at: number): boolean =>
-  db.query(`SELECT 1 FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ? AND timestamp >= ? AND agent_id IS NULL AND event_type IN ('Stop', 'StopFailure', 'SessionEnd') LIMIT 1`).get(talkId, at) !== null;
+/** 대화마다 알고 있는 마지막 끝남 표시의 때. 차례마다 다시 찾으면 그 대화의 사건을 하나씩 디스크에서 연다. */
+const lastEndOf = new WeakMap<Database, Map<string, number>>();
+
+function endedSince(db: Database, talkId: string, at: number): boolean {
+  const known = lastEndOf.get(db) ?? new Map<string, number>();
+  lastEndOf.set(db, known);
+  if ((known.get(talkId) ?? -Infinity) >= at) return true;
+  // 종류와 대화의 색인을 먼저 겹쳐 맞는 행만 연다.
+  const last = (db.query(`SELECT MAX(timestamp) AS at FROM claude_events NOT INDEXED WHERE agent_id IS NULL AND id IN (
+      SELECT id FROM claude_events INDEXED BY idx_events_type_time WHERE event_type IN ('Stop', 'StopFailure', 'SessionEnd') AND timestamp >= ?2
+      INTERSECT SELECT id FROM claude_events INDEXED BY idx_events_session_time WHERE session_id = ?1 AND timestamp >= ?2)`).get(talkId, at) as { at: number | null }).at;
+  if (last === null) return false;
+  if (known.size >= SETTLED_MAX) known.clear();
+  known.set(talkId, last);
+  return true;
+}
 
 const MAIN_TOOL = `session_id = ? AND type = 'tool_call' AND agent_id IS NULL`;
 
 const interruptedToolAt = (db: Database, talkId: string, from: number, to: number): number =>
-  (db.query(`SELECT MAX(timestamp) AS at FROM requests WHERE ${MAIN_TOOL} AND timestamp >= ? AND timestamp < ? AND tool_interrupted = 1`).get(talkId, from, to) as { at: number | null }).at ?? 0;
+  (db.query(`SELECT MAX(timestamp) AS at FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE ${MAIN_TOOL} AND timestamp >= ? AND timestamp < ? AND tool_interrupted = 1`).get(talkId, from, to) as { at: number | null }).at ?? 0;
 
 /** 그 사이에 마지막으로 도구를 시작하거나 말한 때. 없으면 0. */
 const lastWorkAt = (db: Database, talkId: string, from: number, to: number): number =>
-  (db.query(`SELECT MAX(timestamp) AS at FROM requests
+  (db.query(`SELECT MAX(timestamp) AS at FROM requests INDEXED BY idx_requests_session_type_ts_asc
     WHERE session_id = ? AND type IN ('tool_call', 'response') AND agent_id IS NULL AND timestamp >= ? AND timestamp < ?`).get(talkId, from, to) as { at: number | null }).at ?? 0;
 
 /** 다음 글보다 먼저 시작해 그 뒤에 끝난 도구. 끝나지 않은 것은 멈춘 것일 수 있어 세지 않는다. */
 const hasToolAcross = (db: Database, talkId: string, from: number, to: number): boolean =>
-  db.query(`SELECT 1 FROM requests WHERE ${MAIN_TOOL} AND timestamp >= ? AND timestamp < ? AND timestamp + duration_ms >= ?
+  db.query(`SELECT 1 FROM requests INDEXED BY idx_requests_session_type_ts_asc WHERE ${MAIN_TOOL} AND timestamp >= ? AND timestamp < ? AND timestamp + duration_ms >= ?
     AND (event_type IS NULL OR event_type = 'tool') AND COALESCE(tool_interrupted, 0) != 1 LIMIT 1`).get(talkId, from, to, to) !== null;
 
 /** 누가 보냈는지 모르는 글은 내 것으로 본다. 잘못 잇는 것보다 모른다고 하는 것이 낫다. */
