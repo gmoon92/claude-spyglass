@@ -162,7 +162,7 @@ function Scene({ trim, now, season, go }: { trim: Trim; now: number; season: str
       </div>
       {narrow ? (
         <div className="trim-under">
-          <section><h2>{t('ui:trim.todo-title')}</h2><TodoList trim={trim} go={go} /></section>
+          <section><h2>{t('ui:trim.todo-title')}</h2><TodoList trim={trim} go={go} under /></section>
           {trim.done.length > 0 ? <section><h2>{t('ui:trim.done-title')}</h2><DoneList trim={trim} /></section> : null}
         </div>
       ) : null}

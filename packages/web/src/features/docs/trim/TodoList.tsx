@@ -26,7 +26,8 @@ export const SHOWN = 5;
 /** go 로 연 화면은 닫으면 여기로 돌아온다. */
 export type Go = (path: string) => void;
 
-export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
+/** under 는 머리 바로 아래에 서는 좁은 창. 머리가 세지 못했다고 말했으므로 여기서는 되풀이하지 않는다. */
+export function TodoList({ trim, go, under = false }: { trim: Trim; go: Go; under?: boolean }): ReactElement {
   const { t } = useTranslation();
   const { pick, all, failed } = useTrimStore();
   const { items, excluded, left_out: out } = trim;
@@ -42,7 +43,7 @@ export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
   useRowsSlide(list, excluded.map((i) => i.key).sort().join('\n'));
   return (
     <div ref={list} className="kit trim-list kit-num">
-      {items.length > 0 ? null : trim.gap ? <Gap of={trim.gap} /> : <p>{t(trim.waiting ? 'ui:docs-home.filling' : trim.unused_from !== null ? 'ui:trim.young' : 'ui:trim.none')}</p>}
+      {items.length > 0 ? null : trim.gap ? under ? null : <Gap of={trim.gap} /> : <p>{t(trim.waiting ? 'ui:docs-home.filling' : trim.unused_from !== null ? 'ui:trim.young' : 'ui:trim.none')}</p>}
       {rows.map((item) => <Card key={item.key} slides={keys.indexOf(item.key)} item={item} since={trim.since} open={item.key === open} go={go} />)}
       {rest > 0 ? <button type="button" className="kit-btn plain trim-more" data-slides="rest" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: rest, count: rest })}</button> : null}
       <div className="trim-foot" data-slides="foot">

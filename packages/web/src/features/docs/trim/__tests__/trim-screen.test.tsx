@@ -141,6 +141,17 @@ describe('문서를 세지 못했을 때', () => {
     await reread();
     expect(host.querySelector('.trim-lead h1')!.textContent).toBe('ui:trim.none');
   });
+  it('좁은 창은 머리 아래에 목록이 서므로 머리만 말한다', async () => {
+    openRoom();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 1099px)', addEventListener() {}, removeEventListener() {} }));
+    for (const [gap, word] of [['failed', 'ui:unread.head'], ['unread', 'ui:trim.gap-unread']] as const) {
+      answer = { ...trimNone, gap };
+      await render(<DocsScreen key={gap} />);
+      await reread();
+      expect(lead()).toContain(word);
+      expect(host.querySelector('.trim-under')!.textContent).not.toContain(word);
+    }
+  });
   it('다듬은 것이 있으면 머리는 그것을 말하고 못 읽은 것을 아래에 적는다', async () => {
     openRoom();
     answer = { ...trimAfter, items: [], gap: 'unread' };
