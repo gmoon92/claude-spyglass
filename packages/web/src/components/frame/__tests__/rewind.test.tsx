@@ -166,6 +166,17 @@ describe('손잡이', () => {
     expect(box.querySelector('i')!.textContent).toBe('true');
     expect(drawn.length).toBe(count);
   });
+  it('아직 세는 중에 받은 하루는 다음에 잡을 때 다시 받는다', async () => {
+    let whole = false;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { if (url.startsWith('/api/picture/rewind')) asked += 1; return new Response(JSON.stringify({ success: true, data: answer, ...(!whole && { status: 'stale', retry_after_ms: 2_000 }) })); }));
+    await show();
+    const grab = async () => { await act(async () => stepRewind(-1)); await wait(0); expect(until()).toBe(at(15)); act(() => backToNow()); await wait(700); };
+    await grab();
+    whole = true;
+    await grab();
+    await grab();
+    expect(asked).toBe(2);
+  });
   it('상세를 열거나 화면을 떠나면 바로 지금이다', async () => {
     await show();
     await act(async () => stepRewind(-1));

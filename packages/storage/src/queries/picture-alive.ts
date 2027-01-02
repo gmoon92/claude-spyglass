@@ -117,6 +117,9 @@ function doneIn(db: Database, from: number, now: number): DayAlive['done'] {
   return [...first.values()];
 }
 
+/** 방금의 답이 빼고 남긴 것이 있나. 있으면 화면이 곧 다시 물어야 그 수를 본다. */
+export const isDayDoneLeft = (db: Database): boolean => (leftOf.get(db)?.talks.size ?? 0) > 0;
+
 /** 지난 물음이 남긴 것을 한 대화에서 몇 개 찾아 둔다. 답한 뒤에, 다른 물음이 끼어들 틈을 두고 부른다. 더 남았으면 true. */
 export function fillDayDone(db: Database): boolean {
   const left = leftOf.get(db);

@@ -567,10 +567,12 @@ describe('진짜 Worker', () => {
       createEvent(q, { event_id: `e${i}`, event_type: 'Stop', session_id: 'p', timestamp: at + 40_000, payload: '{}' } as never);
     }
     const reader = createReadRunner(path);
-    const count = async (): Promise<number> => ((await json(reader.get(url('/api/picture/day')))) as { data: { alive: { done: unknown[] } } }).data.alive.done.length;
-    expect(await count()).toBe(0);
-    while (await count() < 10) await Bun.sleep(100);
-    expect(await count()).toBe(10);
+    const read = async () => (await json(reader.get(url('/api/picture/day')))) as { status?: string; data: { alive: { done: unknown[] } } };
+    const first = await read();
+    expect([first.status, first.data.alive.done.length]).toEqual(['stale', 0]);
+    let last = first;
+    while (last.status === 'stale') { await Bun.sleep(100); last = await read(); }
+    expect([last.status, last.data.alive.done.length]).toEqual([undefined, 10]);
     reader.stop();
     own.close();
   });
