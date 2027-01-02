@@ -69,6 +69,14 @@ it('답이 아직 없으면 수집이 적은 부모로 잇고, 그 호출이 다
   expect(runs.get('g3')).toMatchObject({ name: null, turnId: null, type: 'finder' });
 });
 
+it('답을 모르는 호출 하나를 두 실행이 부모로 가리키면 어느 것도 잇지 않는다', () => {
+  hand(10, 'a', null);
+  hand(110, 'b', null);
+  for (const run of ['g1', 'g2']) work(120, run, { parent_tool_use_id: 'b' });
+  work(20, 'g3', { parent_tool_use_id: 'a' });
+  expect([...byId()].map(([id, r]) => [id, r.name, r.turnId]).sort()).toEqual([['g1', null, null], ['g2', null, null], ['g3', 'a 일', 't1']]);
+});
+
 it('서브에이전트가 또 맡긴 일은 처음 맡긴 요청으로 거슬러 오른다. 처음을 모르면 이것도 모른다', () => {
   hand(10, 'a', 'g1');
   hand(210, 'b', 'g2', 'g1'); // g1 이 셋째 요청 때 맡겼다

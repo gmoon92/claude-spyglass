@@ -76,19 +76,20 @@ function tokensTotal(r: { tokens_input: number; tokens_output: number; cache_cre
 
 /**
  * 서브에이전트 실행(agent_id) 단위 CTE — calls·sub·runs·run_model. 실행의 모델·토큰 판정의 단일 출처.
- *   1) sub: where 에 맞는 서브에이전트 행. columns = 호출자가 더 쓰는 열
+ *   1) sub: where 에 맞는 서브에이전트 행. columns = 호출자가 더 쓰는 열.
+ *      once = 한 번만 읽어 둔다. 대화 하나면 실행마다 그 대화를 다시 읽지 않아 빠르고, 기간이면 실행 번호의 색인이 더 빠르다
  *   2) runs: 실행 단위 → 대표 agent_type·훅 기록 모델·시각 범위
  *   3) calls: 실행이 부른 모델 호출(agentCalls)을 실행·모델·추정마다 더한 것. n 이 호출 수다. 첫 인자로 callsParam 을 묶는다
  *   4) run_model: 실행의 모델 = proxy 모델 중 가장 많이 쓰인 것(없으면 호출자가 훅 기록 모델로), 토큰 합
  * 호출자: getSubagentUsage(종류 × 모델 집계), getSessionSubagentRuns(세션의 실행별 값).
  */
-function runCtes(where: string, columns = ''): string {
+function runCtes(where: string, columns = '', once = false): string {
   return `    WITH calls AS MATERIALIZED (
       SELECT value ->> 0 AS agent_id, value ->> 1 AS model, value ->> 2 AS estimated,
              value ->> 3 AS ti, value ->> 4 AS t_out, value ->> 5 AS tcc, value ->> 6 AS tcr, value ->> 7 AS n
         FROM json_each(?)
     ),
-    sub AS (
+    sub AS ${once ? 'MATERIALIZED ' : ''}(
       SELECT r.session_id, r.agent_id, r.agent_type, r.model, r.timestamp${columns}
         FROM requests r
        WHERE ${where}
@@ -214,7 +215,7 @@ const MAX_PARENT_DEPTH = 8;
  */
 export function getSessionSubagentRuns(db: Database, sessionId: string): SessionSubagentRun[] {
   const sql = `
-    ${runCtes('r.agent_id IS NOT NULL AND r.session_id = ?', ', r.parent_tool_use_id, r.turn_id')},
+    ${runCtes('r.agent_id IS NOT NULL AND r.session_id = ?', ', r.parent_tool_use_id, r.turn_id', true)},
     up(agent_id, tid, depth) AS (
       SELECT DISTINCT agent_id, parent_tool_use_id, 0 FROM sub WHERE parent_tool_use_id IS NOT NULL
       UNION

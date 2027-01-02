@@ -2,7 +2,7 @@
  * 대화가 서브에이전트에게 맡긴 일 — 얼마나 썼고, 얼마나 걸렸고, 어느 요청이 맡겼나. 응답의 모양은 @spyglass/types talk-asks.ts TalkSubagents.
  *
  * 쓴 양은 대화 전체(picture-talk.ts)와 같은 호출을 같은 무게로 더한다. 그래서 몫이 대화를 넘지 않는다.
- * 맡긴 호출은 그 답에 적힌 실행 번호(agentId)로 잇는다. 답을 아직 모르면 수집이 적은 부모를 쓰되, 다른 실행의 것으로 밝혀진 호출이면 잇지 않는다.
+ * 맡긴 호출은 그 답에 적힌 실행 번호(agentId)로 잇는다. 답을 아직 모르면 수집이 적은 부모를 쓰되, 다른 실행의 것으로 밝혀졌거나 둘이 함께 가리키는 호출이면 잇지 않는다.
  * 모델을 정하는 규칙은 stats/subagent-usage.ts 에만 있다.
  * 호출자: server routes/talk-asks.ts, routes/session-summary.ts
  */
@@ -61,10 +61,12 @@ function handedBy(db: Database, talkId: string, known: ReadonlyMap<string, Sessi
   }));
   const found = new Map<string, Handed>();
   for (const call of calls.values()) if (call.run !== null) found.set(call.run, call);
+  // 호출 하나는 실행 하나만 시작한다. 둘이 같은 호출을 가리키면 적어도 하나는 틀렸다.
+  const guessed = new Map<string, string[]>();
   for (const [id, { agent_tool_use_id: parent }] of known) {
-    const call = parent === null ? undefined : calls.get(parent);
-    if (call && call.run === null && !found.has(id)) found.set(id, call);
+    if (parent !== null && calls.get(parent)?.run === null && !found.has(id)) guessed.set(parent, [...(guessed.get(parent) ?? []), id]);
   }
+  for (const [parent, [id, ...others]] of guessed) if (others.length === 0) found.set(id!, calls.get(parent)!);
   return found;
 }
 
