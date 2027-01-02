@@ -292,7 +292,7 @@
       });
     }
 
-    /** 풀린 오류: 그 자리의 땅에서 빛이 번진다. front 는 나무에 스미는 빛이다. */
+    /** 풀린 오류: 그 자리의 땅에서 빛이 번진다. front 는 나무에 스미는 빛이다. 잎의 빛깔은 대화라 옅게만 스민다. */
     function rays(g, front) {
       const { css, o, isDay, xOf, ground, foot, S, seen, small } = G;
       if (!isDay || small) return;
@@ -300,7 +300,7 @@
         if (q.open || !q.solved || seen <= q.to) return;
         const x = xOf(q.to), R = Math.max(70, (foot - S.top) * .36), f = g.createRadialGradient(x, ground, 4, x, ground, R);
         f.addColorStop(0, css('--ray')); f.addColorStop(.4, css('--ray') + 'b0'); f.addColorStop(1, css('--ray') + '00');
-        g.fillStyle = f; g.globalAlpha = front ? .9 : o.dark ? .55 : 1;
+        g.fillStyle = f; g.globalAlpha = front ? .3 : o.dark ? .55 : 1;
         if (front) g.globalCompositeOperation = o.dark ? 'overlay' : 'soft-light';
         g.fillRect(x - R, ground - R, R * 2, R);
         g.globalCompositeOperation = 'source-over';
@@ -398,15 +398,17 @@
           bird(g, css, s.x + turn * (9 * k + i * step), y - 10 * size, size);
         } }));
       });
-      // 작업 중: 「지금」의 땅에 켜진 빛. 나무가 흔들리지 않을 때도 보인다
+      // 작업 중: 「지금」의 땅에 누운 빛. 나무가 흔들리지 않을 때도 보인다. 동그랗게 서면 둘이 눈으로 읽힌다
       const here = trees.findIndex((b) => b.isNow);
       v.marks.filter((q) => q.kind === 'running').forEach((q, i, all) => {
-        const x = Math.max(x0, xNow - i * Math.min(13, 91 / all.length) * k), y = ground - 1;
+        const x = Math.max(x0, xNow - i * Math.min(18, 91 / all.length) * k), y = ground + 1;
         out.push({ kind: 'mark', id: q.talkId + q.kind, x, y, near: 7, tree: here, onGround: true, draw: (g) => {
-          const halo = g.createRadialGradient(x, y, 1, x, y, 16 * k);
+          const halo = g.createRadialGradient(0, 0, 1, 0, 0, 16 * k);
           halo.addColorStop(0, css('--live') + 'b0'); halo.addColorStop(1, css('--live') + '00');
-          g.fillStyle = halo; g.beginPath(); g.arc(x, y, 16 * k, 0, TAU); g.fill();
-          g.fillStyle = css('--live'); g.strokeStyle = css('--lift'); g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 4.5 * k, 0, TAU); g.fill(); g.stroke();
+          g.save(); g.translate(x, y); g.scale(1, 7 / 16);
+          g.fillStyle = halo; g.beginPath(); g.arc(0, 0, 16 * k, 0, TAU); g.fill();
+          g.restore();
+          g.fillStyle = css('--live'); g.beginPath(); g.ellipse(x, y, 7 * k, 2.6 * k, 0, 0, TAU); g.fill();
         } });
       });
       return out;
