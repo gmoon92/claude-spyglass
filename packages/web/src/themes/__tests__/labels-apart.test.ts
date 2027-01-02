@@ -77,6 +77,9 @@ describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], p
             box.remove();
             const at = `${lang} ${width} ${name} ${share}`, all = written.map((w) => w.text).join(' ');
             found.push(...touching(written).map((pair) => `${at}: ${pair}`), ...written.filter((w) => w.left < 0 || w.right > width - menu - 40).map((w) => `${at}: 「${w.text}」가 밖으로 나감`));
+            // 시계의 가운데 글은 점선(반지름의 30%까지) 안에 든다
+            const dots = Math.min(width - menu - 40, Math.round(height * .55)) * .3;
+            if (theme === 'clock') found.push(...written.filter((w) => text.filled.includes(w.text) && w.right - w.left > dots).map((w) => `${at}: 「${w.text}」가 점선을 넘음`));
             if (!all.includes(`${Math.round(share * 100)}%`)) found.push(`${at}: 몫이 없음`);
             else if (base.why === 'model' && !all.includes(lang === 'en' ? '1M' : '100万') && !all.includes('100만')) found.push(`${at}: 무엇으로 나눴는지 없음`);
           }
