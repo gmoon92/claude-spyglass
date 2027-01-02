@@ -240,6 +240,20 @@ export interface DocsOverview {
   cleanup: CleanupCandidate[];
   /** 작업 복사본에만 있는 문서(이름순) — docs 에 없다. 옛 서버면 빈 목록. */
   copy_only_docs: CopyOnlyDoc[];
+  /** 문서마다 최근 30일에 어느 쪽인가. 기간이나 프로젝트를 골랐으면 null. 화면에서 다시 세지 않는다. */
+  uses: DocUse[] | null;
+}
+
+export type DocUseState = 'used' | 'unused' | 'unsure' | 'gone';
+
+export interface DocUse {
+  kind: string;
+  name: string;
+  state: DocUseState;
+  /** 마지막으로 사용된 날(YYYY-MM-DD). 기록이 없으면 null. */
+  last_used: string | null;
+  /** 이름만 바꾼 문서의 새 이름. */
+  renamed_to: string | null;
 }
 
 export interface DocsHealth {
@@ -391,6 +405,14 @@ function parseCopyOnly(o: Obj): CopyOnlyDoc | null {
   return typeof o.kind === 'string' && typeof o.name === 'string' ? { kind: o.kind, name: o.name } : null;
 }
 
+const USE_STATES: readonly string[] = ['used', 'unused', 'unsure', 'gone'] satisfies DocUseState[];
+
+function parseUse(o: Obj): DocUse | null {
+  if (typeof o.kind !== 'string' || typeof o.name !== 'string' || !USE_STATES.includes(o.state as string)) return null;
+  const word = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  return { kind: o.kind, name: o.name, state: o.state as DocUseState, last_used: word(o.last_used), renamed_to: word(o.renamed_to) };
+}
+
 function parseSummary(o: Obj): DocsHealthSummary {
   return {
     docs: num(o.docs),
@@ -419,6 +441,7 @@ function parseOverview(r: Obj): DocsOverview | 'absent' | 'invalid' {
     ghost: rows(r.ghost, parseGhost),
     cleanup: rows(r.cleanup, parseCleanup),
     copy_only_docs: rows(r.copy_only_docs, parseCopyOnly),
+    uses: Array.isArray(r.uses) ? rows(r.uses, parseUse) : null,
   };
 }
 

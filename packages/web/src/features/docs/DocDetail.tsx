@@ -58,8 +58,7 @@ export function DocDetail({ id, day, recorded, notify, onDay, onMoved, onClose }
   const first = days ? firstCell(days.from, recorded) : 0;
   const row = useMemo(() => {
     if (!days || !doc) return null;
-    const { fix, rest, once } = weaveOf(days, health, first);
-    return [...fix, ...rest, ...once].find((r) => r.key === keyOf(doc)) ?? null;
+    return weaveOf(days, health, first).find((r) => r.key === keyOf(doc) && r.days > 0) ?? null;
   }, [days, health, doc, first]);
 
   const shut = <button type="button" className="kit-btn text" onClick={onClose}>{t('ui:again.close')}</button>;

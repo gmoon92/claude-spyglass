@@ -35,6 +35,13 @@
 .panel-menu b { font-weight: var(--w-mid); }
 .panel-menu span { display: block; color: var(--sub); font-size: var(--text-small); }
 .panel-menu [aria-checked=true] { background: var(--chosen); }
+.panel-menu p { margin: 0; padding: var(--space-2) var(--space-3) var(--space-1); color: var(--sub); font-size: var(--text-small); font-weight: var(--w-mid); }
+.panel-menu [role=group] button { display: flex; align-items: center; gap: var(--space-3); }
+.panel-menu [role=group] b { flex: 1; }
+.panel-menu small { color: var(--sub); font-size: var(--text-small); font-variant-numeric: tabular-nums; }
+.panel-menu [role=group] [role=menuitemradio]::before { content: ''; flex: none; width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--sub); border-radius: 50%; }
+.panel-menu [role=group] [aria-checked=true] { background: none; }
+.panel-menu [role=group] [aria-checked=true]::before { border: 4px solid var(--brand-mark); }
 .panel-menu [aria-disabled] b { color: var(--sub); }
 
 /* 패널의 속이 함께 쓰는 것 */
