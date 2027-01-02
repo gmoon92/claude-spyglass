@@ -16,7 +16,7 @@
  * 의존성: hit-rate/service computeDocsHealth(규칙 놓침 + 개요 + 설명 매칭 놓침 후보)·computeTurnHits(턴 단위 히트 요약, E4),
  *   hit-rate/session-misses buildSessionMisses(op 'session-misses' — range.session 하나의 턴별 놓침),
  *   ./doc-projects buildDocProjects(op 'doc-projects' — range.docId 문서 하나의 프로젝트 비교),
- *   ../trim/docs trimDocs(op 'trim' — 「다듬기」의 문서 쪽. range 는 이미 셈한 문서 목록).
+ *   ../trim/docs trimDocs(op 'trim' — 「다듬기」의 문서 쪽. range 는 이미 셈한 문서 목록)·trimFates(op 'trim-fates' — 후보였던 파일의 지금).
  */
 import { Database } from 'bun:sqlite';
 import {
@@ -31,7 +31,7 @@ import type { MeasureOp } from '../hub-measure/service';
 import { buildSessionMisses } from '../hit-rate/session-misses';
 import { resolveDoc } from './doc-copies';
 import { buildDocProjects, type DocProjectsData, type ProjectMisses } from './doc-projects';
-import { trimDocs, type TrimDocsInput } from '../trim/docs';
+import { trimDocs, trimFates, type TrimDocsInput, type TrimFatesInput } from '../trim/docs';
 
 declare const self: Worker;
 
@@ -64,6 +64,7 @@ type ComputeMessage = { id: number; dbPath: string; now: number } & (
   | { op: 'session-misses'; range: DocsHealthRange & { session: string } }
   | { op: 'doc-projects'; range: DocsHealthRange & { docId: number; misses: ProjectMisses } }
   | { op: 'trim'; range: TrimDocsInput }
+  | { op: 'trim-fates'; range: TrimFatesInput }
   | { op?: 'docs-health' | 'turn-hits'; range: DocsHealthRange }
   | { op: MeasureOp; range: MeasureQuery }
 );
@@ -84,6 +85,7 @@ function compute(conn: Database, m: ComputeMessage): unknown {
     case 'session-misses': return buildSessionMisses(conn, m.range.session, { now: m.now });
     case 'doc-projects': return docProjects(conn, m.range);
     case 'trim': return trimDocs(conn, m.range, m.now);
+    case 'trim-fates': return trimFates(conn, m.range, m.now);
     default: return computeDocsHealth(conn, m.range, m.now);
   }
 }

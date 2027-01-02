@@ -34,7 +34,8 @@ import { attachMissCandidates, computeMissCandidates } from './miss-service';
 import type { MissCandidatesResult } from './miss-candidates';
 import type { SessionMissesData } from './session-misses';
 import type { DocProjectsData, ProjectMisses } from '../docs-health/doc-projects';
-import type { TrimDocs, TrimDocsInput } from '../trim/docs';
+import type { TrimDocs, TrimDocsInput, TrimFatesInput } from '../trim/docs';
+import type { Fate } from '../trim/seen';
 import type { MeasureOp, MeasureResults } from '../hub-measure/service';
 
 export const DOCS_HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -229,6 +230,8 @@ export interface DocsHealthRunner {
   docProjects?(docId: number, range: DocsHealthRange, misses: ProjectMisses, now: number): Promise<DocProjectsData>;
   /** 「다듬기」의 문서 쪽(trim/docs) — 위와 같은 이유. */
   trimDocs?(input: TrimDocsInput, now: number): Promise<TrimDocs>;
+  /** 「다듬기」의 후보였던 파일이 지금 있나. 위의 것과 달리 읽을 때마다 본다. */
+  trimFates?(input: TrimFatesInput, now: number): Promise<Record<string, Fate>>;
 }
 
 /** 지금 계산을 맡길 수 있는 실행기. 없거나 다시 띄우기 전이면 null. */
