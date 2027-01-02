@@ -6,7 +6,7 @@
  *
  * 호출 흐름: App.AppRoutes → <TodayScreen/>.
  */
-import { useEffect, useMemo, useRef, type ReactElement, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NowWaiting } from '@spyglass/types';
@@ -54,6 +54,8 @@ import './today.css';
 const HOOKS_PATH = `${ROUTE_PATHS.settings}#hooks`;
 /** Esc 를 먼저 받을 것들. */
 const FLOATING = '[role="dialog"], [role="menu"], .today-used > [aria-expanded="true"]';
+/** 값을 받은 그림이 왼쪽 위의 글을 기다리는 시간. 글이 커지면 산이 낮아지므로 함께 선다. 보통은 몇 ms 안에 온다. */
+export const WORDS_MS = 200;
 
 export function TodayScreen(): ReactElement {
   const { t, i18n } = useTranslation();
@@ -95,7 +97,8 @@ export function TodayScreen(): ReactElement {
   const reading = !plain && stopped === null && !(filled && blank !== undefined);
   const shown = [theme, opened, plain, stopped, reading, filled, asked, !!glance.again, glance.cards.length, slim, i18n.language].join();
   const docked = glance.sized ? [opened, !!glance.again, glance.cards.length, slim].join() : null;
-  const measured = useRoom({ lead, dock, blank: middle }, frame, { shown, round, asked, docked, drawn: day.value !== null });
+  const held = useHeld(day.value !== null, reading && !opened);
+  const measured = useRoom({ lead, dock, blank: middle }, frame, { shown, round, asked, docked, drawn: day.value !== null && !held });
 
   const up = useStand(opened || bare || stopped !== null || glance.sized);
   const late = useLate(up || reading ? null : 'dock');
@@ -142,7 +145,7 @@ export function TodayScreen(): ReactElement {
   return (
     <div className="today" ref={whole} data-opened={opened || undefined} data-first={fresh || undefined} data-past={until !== null || undefined} data-stopped={(stopped !== null && !bare) || undefined} aria-busy={reading || undefined} {...attributes}>
       <div className="today-pic" onClick={release}>
-        <Picture kind="day" data={bare && !sky ? null : then ?? day.value} rewind={rewind} pick={opened ? band : pick} inset={opened ? undefined : room} onOpen={open} label={t(range === 'day' ? 'ui:today.picture' : 'ui:today.picture-days')} />
+        <Picture kind="day" data={held || (bare && !sky) ? null : then ?? day.value} rewind={rewind} pick={opened ? band : pick} inset={opened ? undefined : room} onOpen={open} label={t(range === 'day' ? 'ui:today.picture' : 'ui:today.picture-days')} />
       </div>
       {place.kind === 'computer' && <ComputerBoard />}
       {(place.kind === 'day' || place.kind === 'hour') && (
@@ -181,6 +184,20 @@ export function TodayScreen(): ReactElement {
       ))}
     </div>
   );
+}
+
+/** 처음 서는 그림을 아직 붙들고 있나. 한 번 서면 다시 붙들지 않는다. */
+function useHeld(came: boolean, reading: boolean): boolean {
+  const [tired, setTired] = useState(false);
+  const stood = useRef(false);
+  if (came && (!reading || tired)) stood.current = true;
+  const held = came && !stood.current;
+  useEffect(() => {
+    if (!held) return undefined;
+    const id = setTimeout(() => setTired(true), WORDS_MS);
+    return () => clearTimeout(id);
+  }, [held]);
+  return held;
 }
 
 /** 창을 켜고 처음 그리는 동안인가. 이때만 값이 옅은 데서 나타난다. 기간이나 프로젝트를 바꾸거나, 상세를 열거나, 되감으면 끝난다. */
