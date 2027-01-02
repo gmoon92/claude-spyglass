@@ -1,9 +1,10 @@
 /**
  * doc-flow.test.tsx — 문서 상세의 「앞뒤로 사용된 문서」
  *
- * 서버가 준 수를 그대로 그리는지, 그림 없이도 읽히고 눌리는지, 늦을 때 자리를 잡는지 본다. 값은 모두 지어낸 것이다.
+ * 서버가 준 수를 그대로 그리는지, 그림 없이도 읽히고 눌리는지, 늦어도 먼저 선 것이 밀리지 않는지 본다. 값은 모두 지어낸 것이다.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -141,25 +142,46 @@ describe('누르기', () => {
 });
 
 describe('늦거나 못 읽을 때', () => {
-  it('세는 중이면 이름과 자리와 그 글을 먼저 보이고, 답이 와도 잡은 자리를 놓지 않는다', async () => {
+  it('세는 중이면 이름과 그 글을 먼저 보이고, 그림의 아래는 그림이 선 뒤에 세운다', async () => {
     answers['/api/docs-health?'] = COMPUTING;
     await open(COMPUTING);
     expect(text('h1')).toBe('report');
     await settle(350);
     expect(text('.docs-around [role=status]')).toBe('docs-flow.waiting');
-    expect(all('[data-held]')).toHaveLength(2);
-    expect(all('.docs-cols')).toHaveLength(0);
     answers['/api/docs-health?'] = HEALTH;
+    await settle(1800);
+    // 그림의 높이를 아직 모르니 그 아래를 세우지 않는다. 세우면 그림이 올 때 밀린다.
+    expect(all('.docs-sum')).toHaveLength(1);
+    expect(all('.docs-cols')).toHaveLength(0);
     answers['/api/docs-health/pairs'] = FULL;
     await settle(2000);
     expect(all('.docs-flow-map, .docs-cols')).toHaveLength(2);
-    expect(all('[data-held]')).toHaveLength(2);
   });
 
-  it('곧 오면 자리를 따로 잡지 않는다', async () => {
+  it('요청의 목록이 늦으면 그 답까지 온 뒤에 아래를 세운다. 먼저 선 파일의 자리가 밀리지 않는다', async () => {
+    answers['/api/docs-health/docs/7/asks'] = COMPUTING;
     await open(FULL);
+    await settle(350);
     expect(all('.docs-flow-map')).toHaveLength(1);
-    expect(all('[data-held]')).toHaveLength(0);
+    expect(all('.docs-cols')).toHaveLength(0);
+    answers['/api/docs-health/docs/7/asks'] = { description: '보고서를 쓴다', missed: [], called: [], words: [] };
+    await settle(1800);
+    expect(all('.docs-cols')).toHaveLength(1);
+  });
+
+  it('요청의 목록을 다시 읽는 동안에도 먼저 선 것은 그대로다', async () => {
+    await open(FULL);
+    const file = all('.docs-cols section').at(-2)!;
+    answers['/api/docs-health/docs/7/asks'] = COMPUTING;
+    await press(all('.docs-cols button').find((b) => b.textContent === 'now.down.button'));
+    expect(file.isConnected).toBe(true);
+  });
+
+  it('날짜 줄의 자리는 늦게 오든 곧 오든 같다. 그래서 그림의 제목이 늘 같은 곳에 선다', () => {
+    const css = readFileSync('src/features/docs/docs-flow.css', 'utf8');
+    expect(css.match(/^.*\.docs-when\b.*$/gm)).toEqual(['.docs-when { display: flow-root; min-height: 108px; }']);
+    // 빨간 줄이 있을 때 목록의 줄 높이(60)가 걸리면 그 자리를 넘는다.
+    expect(readFileSync('src/features/docs/docs.css', 'utf8')).toMatch(/^\.docs \.docs-band, .*\{ min-height: 0;/m);
   });
 
   it('못 읽으면 없다고 하지 않고 다시 읽게 한다', async () => {

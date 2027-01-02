@@ -190,6 +190,8 @@ export { getAskWhy, getDayAsks } from './queries/picture-asks';
 export { getDocDays } from './queries/picture-docs';
 export { getTalkReads } from './queries/talk-reads';
 export { getTalkTools, getTalkToolTurns } from './queries/talk-tools';
+export { getTalkSubagents, hasSubagents } from './queries/talk-subagents';
+export { getDocRuns } from './queries/doc-runs';
 export { getTalkTurn, kindOf, nameOfInput, type TurnInput } from './queries/talk-turn';
 export { groupOf, type FindStops, type Stopped, type TurnGroup } from './queries/turn-group';
 export { turnStarts } from './queries/request/turn';
@@ -407,7 +409,7 @@ export { listCompactionTimes, type CompactionTime } from './queries/hit-rate/com
 export { getTranscriptPath, listReloadedSkills, type CompactionSpan } from './queries/hit-rate/reloads';
 export { listEarlierCalls, type EarlierCall } from './queries/hit-rate/earlier-calls';
 // 연계 흐름 입력 (5.1 HR4) — 기간 안 Skill·Agent 호출과 부모 호출 ID
-export { listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type FlowCallRow, type FlowTurnInfo } from './queries/hit-rate/flow-calls';
+export { listCallBatches, listFlowCalls, listFlowTurnInfo, FLOW_EXCERPT_MAX, type BatchedCall, type FlowCallRow, type FlowTurnInfo } from './queries/hit-rate/flow-calls';
 // 설명 매칭 놓침 후보 입력 읽기 (HR3a 5.1, 문서 건강 Worker 안) — 읽기 전용, 저장하지 않음
 export {
   listMatchPrompts,

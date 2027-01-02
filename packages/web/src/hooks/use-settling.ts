@@ -9,7 +9,9 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { useBeforePaint } from './use-before-paint';
 import { canMove, EASE, EASE_SHUT, msOf } from '../lib/opening';
 
-interface Seen { el: HTMLElement; box: DOMRect; dim: number; scrolled: [number, number][] }
+/** 보이던 바탕. 베낀 것은 이름표(고른 줄, 패널)를 떼므로 그것으로 정해지던 바탕을 함께 잃는다. */
+type Ground = Record<'backgroundColor' | 'boxShadow' | 'backdropFilter', string>;
+interface Seen { el: HTMLElement; box: DOMRect; dim: number; scrolled: [number, number][]; ground?: Ground }
 type Looked = Map<string, Seen>;
 
 const moving = new WeakMap<Element, Animation[]>();
@@ -24,10 +26,13 @@ const play = (el: HTMLElement, frames: Keyframe[], length: '--move' | '--quick',
 const stop = (el: Element): void => { moving.get(el)?.forEach((a) => a.cancel()); moving.delete(el); };
 
 /** 지금 보이는 자리와 짙기. 떼이면 굴린 만큼을 잃으므로 함께 적는다. */
-const see = (el: HTMLElement): Seen => ({
-  el, box: el.getBoundingClientRect(), dim: moving.has(el) ? Number(getComputedStyle(el).opacity) : 1,
-  scrolled: [...el.querySelectorAll('*')].flatMap((n, i): [number, number][] => (n.scrollTop ? [[i, n.scrollTop]] : [])),
-});
+function see(el: HTMLElement): Seen {
+  const { opacity, backgroundColor, boxShadow, backdropFilter = '' } = getComputedStyle(el);
+  return {
+    el, box: el.getBoundingClientRect(), dim: moving.has(el) ? Number(opacity) : 1, ground: { backgroundColor, boxShadow, backdropFilter },
+    scrolled: [...el.querySelectorAll('*')].flatMap((n, i): [number, number][] => (n.scrollTop ? [[i, n.scrollTop]] : [])),
+  };
+}
 
 /** 굴리는 칸에서 보이는 만큼. 그 밖에 있던 것은 미끄러져 오지 않는다. */
 function windowOf(place: Element): { top: number; bottom: number } {
@@ -57,7 +62,7 @@ function rename(all: readonly Element[]): void {
 }
 
 /** 떼인 것을 베껴 보던 자리에 놓고 옅게 지운다. 그림(canvas)은 베껴지지 않아 따로 옮긴다. */
-function fade({ el, box, dim, scrolled }: Seen, parent: Element, name: string, isOver = false): void {
+function fade({ el, box, dim, scrolled, ground }: Seen, parent: Element, name: string, isOver = false): void {
   if (!canMove(el) || box.width === 0 || box.height === 0) return;
   const copy = el.cloneNode(true) as HTMLElement;
   const drawn = el.querySelectorAll('canvas');
@@ -66,12 +71,14 @@ function fade({ el, box, dim, scrolled }: Seen, parent: Element, name: string, i
   rename(all);
   for (const n of all) {
     for (const mark of ['data-list-row', 'data-slides', 'data-panel', 'aria-current']) n.removeAttribute(mark);
-    if (n.style) n.style.animation = 'none';
+    // 새로 놓인 것이라 @starting-style 을 타면 속이 사라졌다 다시 나타난다.
+    if (n.style) Object.assign(n.style, { animation: 'none', transition: 'none' });
   }
   copy.setAttribute('aria-hidden', 'true');
   copy.setAttribute('inert', '');
-  copy.dataset.closing = '';
-  Object.assign(copy.style, { position: 'absolute', inset: 'auto', left: '0', top: '0', margin: '0', width: `${box.width}px`, height: `${box.height}px`, maxHeight: 'none', boxSizing: 'border-box', transform: 'none', pointerEvents: 'none' });
+  // 접히는 상세의 data-closing 은 불투명한 바탕을 입으므로(assets/css/app-feel.css) 이름을 달리한다.
+  copy.dataset.fading = '';
+  Object.assign(copy.style, ground, { position: 'absolute', inset: 'auto', left: '0', top: '0', margin: '0', width: `${box.width}px`, height: `${box.height}px`, maxHeight: 'none', boxSizing: 'border-box', transform: 'none', pointerEvents: 'none' });
   // 줄은 맨 앞에 두어 밑에서 올라오는 것이 그 위를 덮게 하고, 떠 있던 것은 그대로 위에 둔다.
   if (isOver) parent.append(copy); else parent.prepend(copy);
   const inside = copy.querySelectorAll('*');
@@ -95,9 +102,12 @@ function gone(copy: HTMLElement): void { stop(copy); ghosts.delete(copy); copy.r
 function look(els: Iterable<HTMLElement>, nameOf: (el: HTMLElement) => string, place: Element | null): Looked {
   const seen: Looked = new Map();
   for (const [copy, of] of ghosts) if (of.place === place) seen.set(of.name, see(copy));
-  // 긴 목록에서 안 보이는 줄의 속까지 읽지 않는다. 안 적은 것은 settle 이 새로 온 것으로 친다.
+  // 긴 목록에서 안 보이는 것은 자리만 적고 속까지 읽지 않는다.
   const view = place && windowOf(place);
-  for (const el of els) if (!view || isIn(el.getBoundingClientRect(), view)) seen.set(nameOf(el), see(el));
+  for (const el of els) {
+    const box = el.getBoundingClientRect();
+    seen.set(nameOf(el), !view || isIn(box, view) ? see(el) : { el, box, dim: 1, scrolled: [] });
+  }
   return seen;
 }
 
@@ -107,18 +117,25 @@ function settle(was: Looked, els: readonly HTMLElement[], nameOf: (el: HTMLEleme
   els.forEach(stop);
   const now = els.map((el): [HTMLElement, DOMRect] => [el, el.getBoundingClientRect()]);
   const stays = new Set(els.map(nameOf));
+  const left: DOMRect[] = [];
   for (const [name, seen] of was) {
     const isGhost = ghosts.has(seen.el);
     if (isGhost && stays.has(name)) gone(seen.el);
-    else if (!isGhost && !stays.has(name) && !seen.el.isConnected && isIn(seen.box, view)) fade(seen, place, name);
+    else if (!isGhost && !stays.has(name) && !seen.el.isConnected && isIn(seen.box, view)) { fade(seen, place, name); left.push(seen.box); }
   }
   const ground = groundOf(place);
   for (const [el, box] of now) {
     if (!canMove(el) || !isIn(box, view)) continue;
     const seen = was.get(nameOf(el));
-    if (!seen || !isIn(seen.box, view)) { play(el, [from ?? { opacity: 0 }, from ? { transform: 'none', opacity: 1 } : { opacity: 1 }], from ? '--move' : '--quick'); continue; }
-    const [x, y] = [seen.box.left - box.left, seen.box.top - box.top];
     const worn = ground && solidOf(getComputedStyle(el).backgroundColor) === 0 ? { backgroundColor: ground } : {};
+    if (!seen && from) { play(el, [from, { transform: 'none', opacity: 1 }], '--move'); continue; }
+    // 긴 목록의 먼 데서 오는 줄은 미끄러지지 않는다. 빠진 줄의 자리에 서면 바탕으로 덮어 두 글이 포개지지 않게 한다.
+    if (!seen || (!from && !isIn(seen.box, view))) {
+      const over = left.some((b) => Math.abs(b.top - box.top) < box.height && Math.abs(b.left - box.left) < box.width) ? worn : {};
+      play(el, [{ opacity: 0, ...over }, { opacity: 1, ...over }], '--quick');
+      continue;
+    }
+    const [x, y] = [seen.box.left - box.left, seen.box.top - box.top];
     if (x || y) play(el, [{ transform: `translate(${x}px, ${y}px)`, ...worn }, { transform: 'none', ...worn }], '--move');
     if (seen.dim < 1) play(el, [{ opacity: seen.dim }, { opacity: 1 }], '--quick');
   }
@@ -184,7 +201,7 @@ function below(el: Element, until: string): HTMLElement[] {
 }
 
 /**
- * 접고 펴기. 누른 줄은 그대로 있고, 밑의 것이 옛 자리에서 미끄러지고, 속은 옅게 나타나고 사라진다.
+ * 접고 펴기. 누른 줄은 그대로 있고, 펴면 밑의 것이 옛 자리에서 미끄러지고 속은 옅게 나타난다. 접으면 바로 바뀐다.
  * @param fold 누르는 줄과 속을 함께 담은 칸. 속은 이 칸의 마지막 자식이다.
  * @param until 밑의 것을 어디까지 볼까. 함께 굴리는 칸의 선택자.
  */
@@ -197,7 +214,13 @@ export function useFoldSlide(fold: RefObject<HTMLElement>, open: boolean, until:
     const under = below(fold.current, until);
     names.current = new Map(under.map((el, i) => [el, String(i)]));
     return look([...under, ...inner()], nameOf, fold.current);
-  }, (was) => { if (fold.current) settle(was, [...names.current.keys()].filter((el) => el.isConnected).concat(inner()), nameOf, fold.current); });
+  }, (was) => {
+    if (!fold.current) return;
+    const els = [...names.current.keys()].filter((el) => el.isConnected).concat(inner());
+    // 접으면 패널의 테두리가 바로 줄어 미끄러지는 글이 밖에 보인다. 그래서 접을 때는 바로 바뀐다.
+    if (open) settle(was, els, nameOf, fold.current);
+    else els.forEach(stop);
+  });
 }
 
 const panelName = (el: HTMLElement): string => el.dataset.panel ?? '';

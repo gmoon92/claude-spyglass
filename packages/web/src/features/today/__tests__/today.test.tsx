@@ -283,7 +283,7 @@ it('아래 카드는 패널보다 밑에 있을 때만 패널의 밑까지 넓�
   useNowStore.setState({ data: answer([], [done('x')]) });
   const panels = document.createElement('aside');
   panels.className = 'panels';
-  panels.innerHTML = '<section class="panel" data-closing></section><section class="panel" data-panel="a"></section>';
+  panels.innerHTML = '<section class="panel" data-fading></section><section class="panel" data-panel="a"></section>';
   const [fading, sliding] = panels.children as unknown as HTMLElement[];
   Object.defineProperties(fading, { offsetTop: { value: 80 }, offsetHeight: { value: 900 } });
   Object.defineProperties(sliding, { offsetTop: { value: 80 }, offsetHeight: { value: 620 } });

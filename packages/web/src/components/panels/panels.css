@@ -75,8 +75,15 @@
 .tool-groups button:disabled { opacity: .38; }
 .tool-rows { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0 calc(-1 * var(--space-2)); padding: 0; list-style: none; }
 .tool-rows li > * { display: block; box-sizing: border-box; width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-ctl); background: none; color: inherit; font: inherit; text-align: start; }
-.tool-rows button:hover { background: var(--hover); }
-.tool-rows button[aria-pressed=true] { background: var(--chosen); }
+.tool-rows :is(button, a):hover { background: var(--hover); }
+.tool-rows :is([aria-pressed=true], [aria-current]) { background: var(--chosen); }
+.tool-rows a { text-decoration: none; }
+.panel .sub-sum { margin-bottom: var(--space-2); font-variant-numeric: tabular-nums; }
+/* 좁으면 뒤의 덩이가 통째로 내려간다. 「4%」만 남지 않는다. */
+.sub-sum > * { display: inline-block; }
+.sub-sum b { color: var(--ink); font-size: var(--text-body); font-weight: var(--w-mid); }
+.sub-loose { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.panel .sub-loose > p { margin-bottom: var(--space-1); }
 .tool-rows .meter { display: block; }
 .tool-slow { display: block; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
 .tool-slow small { color: var(--sub); font-size: var(--text-tick); }

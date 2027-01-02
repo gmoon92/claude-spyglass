@@ -90,7 +90,7 @@ export const ROUTES: Record<string, Make | Skip> = {
   '/api/conversations': spans,
   '/api/dashboard': plain,
   '/api/docs-health': () => ['', '?shape=packed'],
-  ...Object.fromEntries(['cases', 'asks', 'effect', 'name', 'projects'].map((name) => [`/api/docs-health/docs/*/${name}`, ({ docs }: Ids) => docs])),
+  ...Object.fromEntries(['cases', 'asks', 'runs', 'effect', 'name', 'projects'].map((name) => [`/api/docs-health/docs/*/${name}`, ({ docs }: Ids) => docs])),
   '/api/docs-health/flow': plain, '/api/docs-health/pairs': () => ['', '?doc=skill:commit'], '/api/docs-health/flow/evidence': ({ flows }) => flows.map((key) => `?key=${e(key)}`), '/api/docs-health/verdicts': WRITES,
   '/api/events': plain, '/api/events/stats': plain,
   '/api/events/by-type/*': ({ events }) => events,
@@ -145,7 +145,7 @@ export const ROUTES: Record<string, Make | Skip> = {
   '/api/talks': ({ talks }) => ['?limit=200', '?sort=full&limit=200', ...talks.map((id) => `?id=${id}`)],
   '/api/talks/folds': plain, '/api/talks/file-saved': OUTSIDE,
   '/api/talks/files': byTalk(), '/api/talks/savings': byTalk(), '/api/talks/asks': byTalk(), '/api/talks/did': byTalk(), '/api/talks/tools': byTalk(),
-  '/api/talks/reads': byTalk(), '/api/talks/length': byTalk(), '/api/talks/raw': byTalk(),
+  '/api/talks/subagents': byTalk(), '/api/talks/reads': byTalk(), '/api/talks/length': byTalk(), '/api/talks/raw': byTalk(),
   '/api/talks/tool-turns': ({ tools }) => tools.map(([talk, key]) => `?id=${talk}&tool=${e(key!)}&from=1&to=99`),
   '/api/talks/steps': ({ turns }) => turns.map(([talk, turn]) => `?id=${talk}&turn=${e(turn!)}`),
   '/api/talks/step': ({ steps }) => steps.map(([talk, step, at]) => `?id=${talk}&step=${e(step!)}&at=${at}`),
@@ -244,7 +244,7 @@ export async function seed(db: SpyglassDatabase, dir: string): Promise<void> {
         { oldStart: 1, oldLines: 2, newStart: 1, newLines: 3, lines: ['+앞', ...key.split('\n').slice(0, 3).map((l) => `+${l}`)] },
         { oldStart: 9, oldLines: 2, newStart: 9, newLines: 3, lines: [...key.split('\n').slice(1).map((l) => ` ${l}`), '+// 둘째로 더한 줄이다'] }] }],
       ['Read', { file_path: '/work/shop/k.pem' }, { type: 'text', file: { filePath: '/work/shop/k.pem', content: key, numLines: 8, startLine: 1, totalLines: 8 } }],
-      ['Agent', { description: `살핀다 ${key}`, prompt: said, subagent_type: 'Explore' }, { content: [{ type: 'text', text: answer }] }],
+      ['Agent', { description: `살핀다 ${key}`, prompt: said, subagent_type: 'Explore' }, { agentId: `${sid}-g`, content: [{ type: 'text', text: answer }] }],
       ['WebFetch', { url: key, prompt: said }, { result: answer }],
       ['AskUserQuestion', { questions: [question] }, { answers: { [question.question]: key } }],
       ['mcp__box__send', { text: said, note: key }, { ok: key }],
@@ -265,7 +265,8 @@ export async function seed(db: SpyglassDatabase, dir: string): Promise<void> {
       await hook(sid, 'PreToolUse', call);
       await (typeof response === 'string' ? hook(sid, 'PostToolUseFailure', { ...call, error: response }) : hook(sid, 'PostToolUse', { ...call, tool_response: response }));
     }
-    await hook(sid, 'SubagentStop', { agent_id: 'g1', agent_type: 'Explore', last_assistant_message: answer });
+    await hook(sid, 'PostToolUse', { agent_id: `${sid}-g`, agent_type: 'Explore', tool_name: 'Grep', tool_input: { pattern: key }, tool_response: {}, tool_use_id: `${sid}-in` });
+    await hook(sid, 'SubagentStop', { agent_id: `${sid}-g`, agent_type: 'Explore', last_assistant_message: answer });
     let lines = '';
     for (const text of [answer, `${key}\n여기까지입니다.`]) { // 둘째 답은 키로 바로 시작한다
       lines += `${JSON.stringify({ type: 'assistant', uuid: `${sid}${lines.length}`, timestamp: new Date(clock).toISOString(), sessionId: sid, message: { id: `msg_${sid}${lines.length}`, role: 'assistant', model: 'claude-x', content: [{ type: 'text', text }], usage: { input_tokens: 10, output_tokens: 20 } } })}\n`;
