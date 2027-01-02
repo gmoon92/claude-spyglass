@@ -14,6 +14,7 @@ const OTHER_DAY = { weekday: { weekday: 'short' }, date: { month: 'short', day: 
 export function clockLabel(at, now, locale, other) {
   const lang = pickLang(locale);
   const write = (options) => new Intl.DateTimeFormat(lang, options).format(at);
-  const time = write({ hour: 'numeric', minute: '2-digit', hourCycle: lang === 'en' ? 'h12' : 'h23' });
+  // 「PM」만 다음 줄로 떨어지지 않게 붙는 빈칸으로 잇는다. 창도 같다.
+  const time = write({ hour: 'numeric', minute: '2-digit', hourCycle: lang === 'en' ? 'h12' : 'h23' }).replace(/\s(?=[AP]M$)/, '\u00a0');
   return new Date(at).toDateString() === new Date(now).toDateString() ? time : `${write(OTHER_DAY[other])} ${time}`;
 }

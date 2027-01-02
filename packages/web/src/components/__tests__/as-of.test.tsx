@@ -23,7 +23,7 @@ it('10초가 지나면 센 시각이 나타나고, 새 값이 오면 사라진�
   act(() => { vi.advanceTimersByTime(OLD_AFTER_MS - 1); });
   expect(box.textContent).toBe('');
   act(() => { vi.advanceTimersByTime(1); });
-  expect(box.textContent).toBe('ui:as-of 4:32 AM');
+  expect(box.textContent).toBe('ui:as-of 4:32\u00a0AM');
   act(() => putView('a|1', 2));
   expect(box.textContent).toBe('');
 });
@@ -31,5 +31,5 @@ it('10초가 지나면 센 시각이 나타나고, 새 값이 오면 사라진�
 it('어제 센 값이면 날짜도 적는다', () => {
   putView('a|1', 1, new Date(2026, 11, 27, 23, 5).getTime());
   act(() => root.render(<AsOf view="a|1" />));
-  expect(box.textContent).toMatch(/12.*27.*11:05 PM/);
+  expect(box.textContent).toMatch(/12.*27.*11:05\u00a0PM/);
 });

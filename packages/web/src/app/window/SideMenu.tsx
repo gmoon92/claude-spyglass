@@ -18,6 +18,9 @@ const UPDATE_KEYS = {
   available: 'ui:window.update-available', installing: 'ui:window.update-installing', failed: 'ui:window.update-failed',
 } as const;
 
+/** 영어 「Conversations」와 일본어 「ドキュメント」는 좁은 메뉴에 들어가지 않는다. */
+const SHORT_NAME_KEYS: Partial<Record<Page, string>> = { sessions: 'ui:window.sessions-short', docs: 'ui:window.docs-short' };
+
 export interface SideMenuProps {
   page: Page;
   /** 지금 할 일의 수. 0 과 모름(null)은 보이지 않는다. */
@@ -38,8 +41,7 @@ export function SideMenu({ page, todo, note, asking = false, hidden, slim, talks
   const { t } = useTranslation();
   const { attributes } = useTheme();
   const line = note && <NoteLine note={note} asking={asking} onNote={onNote} />;
-  /** 영어 「Conversations」는 좁은 메뉴에 들어가지 않는다. */
-  const nameOf = (p: Page): string => t(slim && p === 'sessions' ? 'ui:window.sessions-short' : PAGE_NAME_KEYS[p]);
+  const nameOf = (p: Page): string => t((slim && SHORT_NAME_KEYS[p]) || PAGE_NAME_KEYS[p]);
   if (hidden) return line && <div className="win-note-alone" {...attributes}>{line}</div>;
   const item = (p: Page, name: string, count: number | null): ReactElement => (
     <button key={p} type="button" className="win-nav" data-page={p} aria-current={p === page ? 'page' : undefined} aria-label={p === 'settings' ? t('ui:window.look-say') : undefined} onClick={() => onSelect(p)}>

@@ -114,11 +114,11 @@ describe('말', () => {
   });
   it('시작과 마지막은 하루 안이면 시각, 날을 넘기면 날이다', () => {
     const at = (d: number, h: number): number => new Date(2026, 11, d, h, 5).getTime();
-    expect([spanText(at(20, 9), at(20, 13), at(20, 14), null), spanText(at(20, 9), at(20, 13), at(20, 14), '지금'), spanText(at(18, 9), at(20, 13), at(20, 14), null)]).toEqual(['9:05 AM – 1:05 PM', '9:05 AM – 지금', 'Dec 18 – Dec 20']);
+    expect([spanText(at(20, 9), at(20, 13), at(20, 14), null), spanText(at(20, 9), at(20, 13), at(20, 14), '지금'), spanText(at(18, 9), at(20, 13), at(20, 14), null)]).toEqual(['9:05\u00a0AM – 1:05\u00a0PM', '9:05\u00a0AM – 지금', 'Dec 18 – Dec 20']);
   });
   it('시작과 마지막이 같은 분이면 시각 하나다', () => {
     const at = new Date(2026, 11, 20, 9, 5).getTime();
-    expect([spanText(at, at + 20_000, at, null), spanText(at, at + 20_000, at, '지금')]).toEqual(['9:05 AM', '9:05 AM – 지금']);
+    expect([spanText(at, at + 20_000, at, null), spanText(at, at + 20_000, at, '지금')]).toEqual(['9:05\u00a0AM', '9:05\u00a0AM – 지금']);
   });
   it('날은 오늘과 어제, 그 앞은 날짜다', () => {
     const now = new Date(2026, 11, 20, 1).getTime();
@@ -334,6 +334,13 @@ describe('화면', () => {
     expect(copied).toHaveBeenCalledWith('ui:talks.wall.ask\n\n파일이 없습니다');
     await click('ui:talks.wall.again');
     expect(here).toBe('/docs?again=w.edit-before-read');
+  });
+
+  it('할 일의 `이름` 표는 화면에서 코드로 그린다', async () => {
+    (globalThis as unknown as { __setTestT: (fn: (key: string) => string) => void }).__setTestT((key) => (key.endsWith('-line') ? '먼저 `Read` 로 연다' : key));
+    walls = [{ explain: 'edit-before-read', again: null }];
+    await open();
+    expect([text('.talks-wall .kit-sub'), text('.talks-wall .kit-sub code')]).toEqual(['먼저 Read 로 연다', 'Read']);
   });
 
   it('칸에 차례가 여럿이면 그 칸의 내 말을 먼저 고른다', async () => {

@@ -99,6 +99,8 @@
 .docs .again-not { justify-self: start; margin-inline-start: calc(var(--space-3) * -1); }
 .again-pick { display: grid; gap: var(--space-1); max-height: 360px; overflow: auto; }
 .docs .again-pick > button:not(.kit-btn) { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-ctl); }
+.again-pick > button > span:first-child { min-width: 0; }
+.again-pick > button small { display: block; overflow-wrap: anywhere; }
 .docs .again-pick > button:not(.kit-btn):hover { background: var(--hover); }
 .docs .again-kinds { margin: 0; padding: 0; list-style: none; }
 .again-kinds li { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-small); overflow-wrap: anywhere; }

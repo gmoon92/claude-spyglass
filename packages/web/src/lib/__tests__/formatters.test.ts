@@ -268,7 +268,7 @@ describe('fmtTimestamp', () => {
     expect(result).toContain(':');
   });
 
-  it('오늘 시간은 시각을 적는다(영어는 5:56 PM)', () => {
+  it('오늘 시간은 시각을 적는다(영어는 5:56\u00a0PM)', () => {
     // fmtRelative가 빈 문자열을 반환하는 경우는 없지만, 로직상 그럴 수 있음
     const ts = new Date().getTime();
     const result = fmtTimestamp(ts);
@@ -292,7 +292,7 @@ describe('fmtClock', () => {
     expect(fmtTimestamp(ts).startsWith(result)).toBe(true);
   });
 
-  it.each([['en', '1:05 PM'], ['ko', '13:05']])('시각은 영어만 오전과 오후다: %s', (lang, clock) => {
+  it.each([['en', '1:05\u00a0PM'], ['ko', '13:05']])('시각은 영어만 오전과 오후다: %s', (lang, clock) => {
     const was = vi.spyOn(i18next, 'language', 'get').mockReturnValue(lang);
     expect(fmtClock(new Date(2026, 11, 20, 13, 5).getTime())).toContain(clock);
     was.mockRestore();

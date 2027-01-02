@@ -14,11 +14,14 @@ const write = (at: number, lang: string, options: Intl.DateTimeFormatOptions): s
 export const isEnglish = (lang: string): boolean => lang.startsWith('en');
 const isChinese = (lang: string): boolean => lang.startsWith('zh');
 
+/** 「7:42」 다음 줄에 「PM」만 떨어지지 않게 붙는 빈칸으로 잇는다. */
+const joined = (time: string): string => time.replace(/\s(?=[AP]M$)/, '\u00a0');
+
 /** 「19:42」, 영어는 「7:42 PM」. */
-export const clockName = (at: number, lang: string): string => write(at, lang, { hour: 'numeric', minute: '2-digit', hourCycle: isEnglish(lang) ? 'h12' : 'h23' });
+export const clockName = (at: number, lang: string): string => joined(write(at, lang, { hour: 'numeric', minute: '2-digit', hourCycle: isEnglish(lang) ? 'h12' : 'h23' }));
 
 /** 「19시」, 영어는 「7 PM」, 중국어는 「19点」. Intl 은 중국어에서 글말인 「时」를 준다. */
-export const hourName = (at: number, lang: string): string => (isChinese(lang) ? `${new Date(at).getHours()}点` : write(at, lang, { hour: 'numeric', hourCycle: isEnglish(lang) ? 'h12' : 'h23' }));
+export const hourName = (at: number, lang: string): string => (isChinese(lang) ? `${new Date(at).getHours()}点` : joined(write(at, lang, { hour: 'numeric', hourCycle: isEnglish(lang) ? 'h12' : 'h23' })));
 
 /** 「화요일」. 중국어는 긴 꼴도 「周二」다. */
 export const weekdayName = (at: number, lang: string, style: 'long' | 'short' = 'long'): string => write(at, lang, { weekday: isChinese(lang) ? 'short' : style });

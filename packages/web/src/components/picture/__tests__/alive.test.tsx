@@ -41,8 +41,8 @@ describe('테마에 주는 값', () => {
   it('막힌 때의 날씨와 글을 준다', () => {
     const [cleared, open] = values().sky!;
     expect(cleared).toMatchObject({ from: NOON - 30 * MIN, to: NOON - 20 * MIN, kind: 'fog', level: .25, open: false, solved: true, tool: 'ui:again.tool.glob' });
-    expect(cleared.text).toBe('ui:living.stuck 11:30 AM 3 · ui:living.cleared 11:40 AM');
-    expect(open).toMatchObject({ kind: 'rain', level: .7, open: true, text: 'ui:living.stuck 12:10 PM 5' });
+    expect(cleared.text).toBe('ui:living.stuck 11:30\u00a0AM 3 · ui:living.cleared 11:40\u00a0AM');
+    expect(open).toMatchObject({ kind: 'rain', level: .7, open: true, text: 'ui:living.stuck 12:10\u00a0PM 5' });
   });
   it('끝난 부탁은 끝난 시각의 칸에 센다', () => {
     const { hours } = values();
@@ -115,7 +115,7 @@ describe('테마에 주는 값', () => {
 describe('글', () => {
   it.each([[null, null], [.5, 'ui:living.pace-less'], [1, 'ui:living.pace-same'], [2.04, 'ui:living.pace-more 2.0']])('평소의 %s배면 %s', (times, want) => expect(paceText(t, times)).toBe(want));
   it('읽어 주는 글에는 안 풀린 막힘과 가까운 한도만 든다', () => {
-    expect(aliveText(t, values().sky!, quota(20, 85), NOW)).toBe('ui:living.stuck 12:10 PM 5, ui:again.tool.bash. ui:living.limit-week 85');
+    expect(aliveText(t, values().sky!, quota(20, 85), NOW)).toBe('ui:living.stuck 12:10\u00a0PM 5, ui:again.tool.bash. ui:living.limit-week 85');
     expect(aliveText(t, [], quota(20, 84), NOW)).toBe('');
   });
 });

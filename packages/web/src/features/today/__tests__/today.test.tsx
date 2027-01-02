@@ -404,6 +404,17 @@ describe('볼 기록이 없을 때', () => {
 });
 
 describe('한도 한 줄', () => {
+  it('왼쪽 위의 이름이 비킬 만큼 제 너비를 그림의 칸에 적고, 줄이 사라지면 지운다', async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(298);
+    const limits = { week: { pct: 62, resetsAt: NOW + 3 * 86_400_000 }, five: null, observedAt: NOW } as never;
+    await act(async () => { root.render(<MemoryRouter><LimitLine limits={limits} now={NOW} /></MemoryRouter>); });
+    const written = (): string => box.style.getPropertyValue('--limits-w');
+    if (!box.querySelector('.today-limits')) act(() => togglePanel('today', TODAY_PANELS.limit));
+    expect(written()).toBe('298px');
+    await act(async () => { root.render(<MemoryRouter><LimitLine limits={null} now={NOW} /></MemoryRouter>); });
+    expect(written()).toBe('');
+    wide.mockRestore();
+  });
   it('한도 패널을 켜고 끄는 동안 화면이 그대로 산다', async () => {
     const limits = { week: { pct: 62, resetsAt: NOW + 3 * 86_400_000 }, five: null, observedAt: NOW } as never;
     await act(async () => { root.render(<MemoryRouter><LimitLine limits={limits} now={NOW} /></MemoryRouter>); });

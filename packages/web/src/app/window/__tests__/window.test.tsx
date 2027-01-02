@@ -17,6 +17,7 @@ import { useNowStore } from '../../../features/now/now-store';
 import { useViewStore } from '../../../stores/view-store';
 import { LANGS, msg } from '../../../test-support/locales';
 import { MENU_PAGES, pageOf, pagePath } from '../pages';
+import { SideMenu } from '../SideMenu';
 import { sideNote } from '../side-note';
 import { FRAME_START, useFrameStore } from '../../../components/frame/frame-store';
 import { panels } from '../../../components/panels/list';
@@ -186,6 +187,13 @@ describe('창', () => {
     const rules = readFileSync(join(__dirname, '../../../../assets/css/header.css'), 'utf8').match(/^#lang-switcher.*\{$/gm)!;
     expect(rules.length).toBeGreaterThan(0);
     for (const rule of rules) expect(rule).toContain(':not(.win-lang *)');
+  });
+
+  it.each([[true, ['ui:window.today', 'ui:window.sessions-short', 'ui:window.docs-short']], [false, ['ui:window.today', 'ui:window.sessions', 'ui:window.docs']]])('좁은 메뉴(%s)는 짧은 이름을 쓴다', async (slim, names) => {
+    await open('/', <SideMenu page="today" todo={null} note={null} hidden={false} slim={slim} talks={false} onSelect={() => undefined} onNote={() => undefined} />);
+    const menu = [...document.querySelectorAll('.win-side')].at(-1)!;
+    expect([...menu.querySelectorAll('.win-nav:not([data-page=settings])')].map((e) => e.textContent)).toEqual(names);
+    for (const lang of LANGS) expect([...msg(lang, 'ui:window.docs-short')!].length, lang).toBeLessThanOrEqual(4);
   });
 
   it('연결이 끊기면 한 줄이 나오고, 이어지면 사라진다', async () => {

@@ -14,6 +14,7 @@ import { useViewStore } from '../../../stores/view-store';
 import { DocsScreen } from '../DocsScreen';
 import { AGAIN_ASK_OPENERS } from '../../../../../types/src/again';
 import { docRequest } from '../doc-request';
+import { docPlaces } from '../again/doc-places';
 import { sidesOf, weaveOf, type WeaveRow } from '../docs-weave';
 
 const at = (day: string): number => new Date(`${day}T10:00:00`).getTime();
@@ -385,4 +386,24 @@ it.each(['/docs/fix', '/docs/tools', '/docs/tools/Bash', '/docs/never/skill%3Aco
   await open(old);
   expect(here).toBe('/docs');
   expect(text('.docs-row')).toContain('report');
+});
+
+it('이름이 같은 문서만 곁에 프로젝트를 적고, 프로젝트도 같으면 경로를 적는다', () => {
+  const docs = (...paths: string[]) => paths.map((path) => ({ name: path.split('/').at(-1)!, path }));
+  expect(docPlaces(docs('/Users/me/shop/CLAUDE.md', '/Users/me/.claude/CLAUDE.md', '/Users/me/shop/.claude/rules/shell.md'))).toEqual(['shop', '~/.claude', null]);
+  expect(docPlaces(docs('/Users/me/shop/.claude/rules/shell.md', '/Users/me/blog/.claude/rules/a/shell.md'))).toEqual(['shop', 'blog']);
+  expect(docPlaces(docs('/Users/me/shop/CLAUDE.md', '/Users/me/shop/.claude/CLAUDE.md', '/Users/me/blog/CLAUDE.md'))).toEqual(['~/shop/CLAUDE.md', '~/shop/.claude/CLAUDE.md', 'blog']);
+  expect(docPlaces(docs('/Users/me/CLAUDE.md', '/Users/me/.claude/CLAUDE.md', '/Users/me/shop/CLAUDE.md'))).toEqual(['~', '~/.claude', 'shop']);
+});
+
+it('문서를 고르는 목록에서 「CLAUDE.md」 둘이 다르게 읽힌다. 이름을 가리면 곁의 말도 없다', async () => {
+  answers['/api/again?'] = feed([row('a')]);
+  answers['/api/again/one'] = { row: row('a'), kinds: [], ask: null, hits: [] };
+  answers['/api/again/docs'] = [{ name: 'CLAUDE.md', path: '/Users/me/shop/CLAUDE.md', changed: at('2027-03-25') }, { name: 'CLAUDE.md', path: '/Users/me/blog/CLAUDE.md', changed: at('2027-03-24') }];
+  await open('/docs?again=a');
+  await click('.again-acts button', 'ui:again.word.added');
+  const names = (): string[] => all('.again-pick button > :first-child').map((e) => e.textContent!);
+  expect(names()).toEqual(['CLAUDE.mdshop', 'CLAUDE.mdblog']);
+  act(() => setPrivacyMask(true));
+  expect(names()).toEqual(['ui:privacy.path', 'ui:privacy.path']);
 });

@@ -187,9 +187,9 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
           <Note>{t(`${C}.too-large`)}</Note>
         </div>
         <div className="fix-actions">
-          <button type="button" className="control quiet" onClick={onClose}><ShellIcon name="close" /><span>{t(`${C}.close`)}</span></button>
-          <button ref={firstRef} type="button" className="control primary" data-cleanup-recalc onClick={recountAfterTooLarge}>
-            <ShellIcon name="refresh" /><span>{t(`${C}.recalc`)}</span>
+          <button type="button" className="pane-quiet" onClick={onClose}>{t(`${C}.close`)}</button>
+          <button ref={firstRef} type="button" className="pane-btn" data-cleanup-recalc onClick={recountAfterTooLarge}>
+            {t(`${C}.recalc`)}
           </button>
         </div>
       </>
@@ -219,8 +219,8 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
         </ol>
         <p className="cleanup-steps-note"><ShellIcon name="info" />{t(`${C}.keep-collecting`)}</p>
         <div className="fix-actions">
-          <button ref={firstRef} type="button" className="control quiet" data-cleanup-close onClick={onClose}>
-            <ShellIcon name="close" /><span>{t(`${C}.close-window`)}</span>
+          <button ref={firstRef} type="button" className="pane-quiet" data-cleanup-close onClick={onClose}>
+            {t(`${C}.close-window`)}
           </button>
         </div>
       </>
@@ -250,13 +250,13 @@ export function CleanupDialog(props: CleanupDialogProps): ReactElement {
         </div>
         {startError ? <p className="fix-error" role="alert"><ShellIcon name="error" />{startError}</p> : null}
         <div className="fix-actions">
-          <button type="button" className="control quiet" onClick={onClose}><ShellIcon name="close" /><span>{t(`${C}.close`)}</span></button>
-          <button type="button" className="control quiet" data-cleanup-copy onClick={() => onCopy(cleanupDiagText(job))}>
-            <ShellIcon name="copy" /><span>{t(`${C}.copy-diag`)}</span>
+          <button type="button" className="pane-quiet" onClick={onClose}>{t(`${C}.close`)}</button>
+          <button type="button" className="pane-quiet" data-cleanup-copy onClick={() => onCopy(cleanupDiagText(job))}>
+            {t(`${C}.copy-diag`)}
           </button>
-          <button ref={firstRef} type="button" className="control primary" disabled={busy}
+          <button ref={firstRef} type="button" className="pane-btn" disabled={busy}
             data-cleanup-again={late ? 'reclaim' : 'retry'} onClick={late ? reclaim : retry}>
-            <ShellIcon name="refresh" /><span>{t(late ? `${C}.reclaim-again` : `${C}.retry`)}</span>
+            {t(late ? `${C}.reclaim-again` : `${C}.retry`)}
           </button>
         </div>
         <details className="fold">
@@ -422,27 +422,27 @@ function ChooseBody({ t, titleId, firstRef, preview, failed, loading, days, setD
       </div>
       {startError ? <p className="fix-error" role="alert" data-cleanup-start-error><ShellIcon name="error" />{startError}</p> : null}
       <div className="fix-actions">
-        <button ref={firstRef} type="button" className="control quiet" data-cleanup-cancel onClick={onClose}>
-          <ShellIcon name="close" /><span>{t(`${C}.cancel`)}</span>
+        <button ref={firstRef} type="button" className="pane-quiet" data-cleanup-cancel onClick={onClose}>
+          {t(`${C}.cancel`)}
         </button>
         {failed ? (
-          <button type="button" className="control primary" data-cleanup-recalc onClick={onRecalc}>
-            <ShellIcon name="refresh" /><span>{t(`${C}.recalc`)}</span>
+          <button type="button" className="pane-btn" data-cleanup-recalc onClick={onRecalc}>
+            {t(`${C}.recalc`)}
           </button>
         ) : (
           <>
             {advice === 'no-split' && period ? (
-              <button type="button" className="control quiet" data-cleanup-copy
+              <button type="button" className="pane-quiet" data-cleanup-copy
                 onClick={() => onCopy(['spyglass cleanup too large', `days: ${period.days}`, `sessions: ${period.sessions}`, `cutoff: ${period.cutoff}`].join('\n'))}>
-                <ShellIcon name="copy" /><span>{t(`${C}.copy-diag`)}</span>
+                {t(`${C}.copy-diag`)}
               </button>
             ) : null}
-          <button type="button" className="control primary" data-cleanup-run disabled={!calc || none || tooLarge || noRoom || busy} onClick={onRun}>
-            <span>{
+          <button type="button" className="pane-btn" data-cleanup-run disabled={!calc || none || tooLarge || noRoom || busy} onClick={onRun}>
+            {
               !calc || none ? t(`${C}.run-none`)
                 : noBackup && !noRoom ? t(`${C}.run-no-backup`, { count: period.sessions })
                   : t(`${C}.run`, { count: period.sessions })
-            }</span>
+            }
           </button>
           </>
         )}

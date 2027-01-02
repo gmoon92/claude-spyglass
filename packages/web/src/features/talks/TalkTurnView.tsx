@@ -4,7 +4,7 @@
  * 한 일을 누르면 넣은 것과 받은 것이 그 밑에 펴진다. 답이 없으면 없는 까닭을 아는 데까지만 적는다. 가리기가 켜지면 말, 파일, 명령, 오류를 모두 가리고 펴기와 복사도 없다.
  * 호출 흐름: TalkBody → <TurnWay/> · turnFacts(…) · <TurnSplit/>.
  */
-import { Fragment, useRef, useState, type ReactElement } from 'react';
+import { Fragment, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AgainResponse, Talk, TalkStepPart, TalkTurn, TalkTurnStep } from '@spyglass/types';
 import { againPath } from '../../app/browse-route';
@@ -30,6 +30,9 @@ const SPLIT = 3;
 
 const nameOf = (privacy: PrivacyAlias, { kind, name }: TalkTurnStep): string => (FILES.has(kind) ? privacy.path(name) : privacy.content(name));
 
+/** 문서에 넣을 글이라 `이름` 꼴의 표가 들어 있다. 화면에서만 코드로 그린다. */
+const codeWords = (text: string): ReactNode[] => text.split(/`([^`\n]+)`/).map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
+
 /** 오류의 풀이와 할 일. 모르는 오류면 원문만 두고, 다른 대화에서도 난 것이면 그리로 가는 길을 준다. */
 function Wall({ wall, error }: { wall: NonNullable<TalkTurnStep['wall']>; error: string }): ReactElement | null {
   const { t } = useTranslation();
@@ -39,7 +42,7 @@ function Wall({ wall, error }: { wall: NonNullable<TalkTurnStep['wall']>; error:
   return (
     <div className="talks-wall">
       {means !== null && <p><b>{name}</b> {means}</p>}
-      {todo !== null && <p className="kit-sub">{todo}</p>}
+      {todo !== null && <p className="kit-sub">{codeWords(todo)}</p>}
       {means !== null && !privacy.masked && <CopyButton text={`${t('ui:talks.wall.ask')}\n\n${error}`} label={t('ui:talks.wall.copy')} />}
       {wall.again !== null && <Repeated id={wall.again} />}
     </div>

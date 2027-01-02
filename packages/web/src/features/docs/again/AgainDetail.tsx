@@ -17,6 +17,7 @@ import { useLiveRead } from '../../../lib/use-live-read';
 import { cutAt } from '../cut-at';
 import { AgainAxis, AgainPicture } from './AgainRows';
 import { clockWords, dayOfCell, dayWords, endOf, nameWords, requestText, rowWords, timesWords } from './again-words';
+import { docPlaces } from './doc-places';
 import { useAgainOne, type AgainActs, type AgainFeed } from './use-again';
 import { useLineCopy } from './use-line-copy';
 
@@ -195,14 +196,15 @@ function PickDoc({ row, acts, onDone }: { row: AgainRow; acts: AgainActs; onDone
   const [all, setAll] = useState(false);
   const docs = read.value ?? [];
   const shown = all ? docs.length : cutAt(docs.length, DOCS);
+  const places = docPlaces(docs);
   return (
     <div className="again-pick">
       <h3>{t('ui:again.pick-doc')}</h3>
       <label className="kit-sub kit-small">{t('ui:again.pick-day')} <input type="date" max={today} value={day} onChange={(e) => setDay(e.target.value || today)} /></label>
       {read.failed ? <p className="kit-sub">{t('ui:unread.head')}</p> : read.value && docs.length === 0 ? <p className="kit-sub">{t('ui:again.pick-none')}</p> : null}
-      {docs.slice(0, shown).map((d) => (
+      {docs.slice(0, shown).map((d, i) => (
         <button type="button" key={d.path} data-tip={hide.path(d.path)} onClick={() => { acts.door(row, d.path, day); onDone(); }}>
-          <b>{hide.path(d.name)}</b><span className="kit-sub kit-small">{t('ui:again.pick-changed', { date: dayWords(d.changed) })}</span>
+          <span><b>{hide.path(d.name)}</b>{places[i] && !hide.masked ? <small className="kit-sub kit-small">{places[i]}</small> : null}</span><span className="kit-sub kit-small">{t('ui:again.pick-changed', { date: dayWords(d.changed) })}</span>
         </button>
       ))}
       {docs.length > shown ? <button type="button" className="kit-btn text" onClick={() => setAll(true)}>{t('ui:again.hits-more', { n: docs.length - shown })}</button> : null}
