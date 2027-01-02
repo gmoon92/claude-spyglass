@@ -11,6 +11,7 @@ import type { AgainOne, AgainResponse, AgainRow } from '@spyglass/types';
 import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { useSSEStore } from '../../../stores/sse-store';
 import { useViewStore } from '../../../stores/view-store';
+import { watchSlides } from '../../../test-support/slid-rows';
 import { DocsScreen } from '../DocsScreen';
 import { AGAIN_ASK_OPENERS } from '../../../../../types/src/again';
 import { docRequest } from '../doc-request';
@@ -52,7 +53,7 @@ let sent: string[];
 let answers: Record<string, unknown>;
 const all = (s: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(s)];
 const text = (s: string): string => all(s).map((e) => e.textContent).join('|');
-const names = (): Array<string | null> => all('.docs-row').map((e) => e.firstElementChild!.textContent);
+const names = (): Array<string | null> => all('.docs-row:not([data-fading])').map((e) => e.firstElementChild!.textContent);
 const settle = (ms = 10): Promise<void> => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 const click = async (s: string, has?: string): Promise<void> => {
   await act(async () => { all(s).find((e) => !has || e.textContent!.includes(has))!.click(); });
@@ -344,6 +345,23 @@ it('고른 것은 다시 열어도 그대로고 [초기화] 한 번에 처음으
   localStorage.setItem('spyglass:docs-sift', 'never,loud');
   await again();
   expect(text('.docs-sift button')).toBe('ui:docs-home.sift');
+});
+
+it('종류로 거르면 남은 줄이 제자리를 찾아 미끄러지고, 차례를 바꾸면 바로 바뀐다', async () => {
+  // 하루만 불린 문서는 접은 줄에 들어간다. 모두 이틀 넘게 불린 것으로 둔다.
+  const made = [['b1', 'skill', 2, 3], ['a1', 'agent', 1, 2], ['a2', 'agent', 2, 2], ['a3', 'agent', 5, 2], ['a4', 'agent', 9, 2]] as const;
+  answers['/api/picture/docs'] = { ...DAYS, docs: made.map(([name, kind, calls, days]) => ({ name, kind, days: Array.from({ length: days }, (_, i) => ({ date: `2027-03-1${i}`, calls })), edited: [] })) };
+  answers['/api/docs-health?'] = { ...HEALTH, uses: made.map(([name, kind]) => use(name, 'used', '2027-03-11', kind)), docs: [] };
+  await open('/docs');
+  expect(names()).toEqual(['b1', 'a1', 'a2', 'a3', 'a4']);
+  const { slid, stop } = watchSlides();
+  try {
+    await pickSift('order-most');
+    expect([names(), slid]).toEqual([['a4', 'a3', 'b1', 'a2', 'a1'], []]);
+    await click('.docs-find [aria-haspopup]', 'kind-all');
+    await click('[role=menuitemradio]', 'kind-agent');
+    expect([names(), slid]).toEqual([['a4', 'a3', 'a2', 'a1'], ['agent:a2', 'agent:a1']]);
+  } finally { stop(); }
 });
 
 it('맞는 것이 없으면 무엇으로 걸렀는지 적고, [모두 보기]는 찾는 말과 종류까지 처음으로 돌린다', async () => {
