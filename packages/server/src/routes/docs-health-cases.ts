@@ -18,6 +18,10 @@
  *   GET /api/docs-health/docs/:docId/asks?from=&to=&project=
  *     문서를 부른 부탁과 불렀어야 했던 부탁(@spyglass/types DocAsks). 기간과 상태는 /cases 와 같다.
  *
+ *   GET /api/docs-health/docs/:docId/runs?from=&to=&project=
+ *     에이전트 문서가 실행된 횟수와 쓴 양, 실제로 쓴 모델(@spyglass/types DocRuns). 기간은 /cases 와 같다. 저장된 표만 읽어 늘 200.
+ *     상태: 200, 404 모르는 docId.
+ *
  *   GET /api/docs-health/docs/:docId/effect?project=   (HR6 고친 뒤 효과, 5.2)
  *     기간과 무관하다(고친 날 전후 14일 고정 창). project 는 비교 프로젝트 요청(없으면 서버가 고른다).
  *     응답 data: docs-health/doc-effect DocEffectData, 고친 적 없으면 { changed_at: null }. 저장된 표만 읽어 늘 200(계산 대기 없음).
@@ -35,7 +39,7 @@
 
 import type { Database } from 'bun:sqlite';
 import type { DocAsk, DocAsks } from '@spyglass/types';
-import { listDocVerdicts, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
+import { getDocRuns, listDocVerdicts, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
 import { copiesOfId, resolveDoc } from '../docs-health/doc-copies';
 import { buildDocEffect } from '../docs-health/doc-effect';
 import { getDocProjectsState, missesByProject } from '../docs-health/doc-projects';
@@ -48,6 +52,7 @@ import { jsonResponse, workerStateResponse, type RouteHandler } from './_shared'
 const CASES_PATH = /^\/api\/docs-health\/docs\/(\d+)\/(cases|asks)$/;
 const EFFECT_PATH = /^\/api\/docs-health\/docs\/(\d+)\/effect$/;
 const NAME_PATH = /^\/api\/docs-health\/docs\/(\d+)\/name$/;
+const RUNS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/runs$/;
 const PROJECTS_PATH = /^\/api\/docs-health\/docs\/(\d+)\/projects$/;
 
 function casesOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number; project?: string }) {
@@ -121,6 +126,12 @@ export const docsHealthCasesRouter: RouteHandler = (_req, db, url, path, method)
   }
   const now = Date.now();
   const { range, key } = docsRange(now, url.searchParams);
+
+  const rn = RUNS_PATH.exec(path);
+  if (rn) {
+    const doc = resolveDoc(db, Number(rn[1]), range.project);
+    return doc ? jsonResponse({ success: true, data: getDocRuns(db, doc.name, range) }) : jsonResponse({ success: false, error: 'doc not found' }, 404);
+  }
 
   const pj = PROJECTS_PATH.exec(path);
   if (pj) {

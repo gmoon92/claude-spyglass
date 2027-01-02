@@ -8,18 +8,19 @@
  *   - GET /api/talks/step?id=&step=&at= → 한 일 하나에 넣은 것과 받은 것. step 과 at 은 turn 이 준 단계의 id 와 시각. 모르는 단계면 404
  *   - GET /api/talks/tools?id=         → 도구마다 부른 횟수와 걸린 시간, 가장 오래 걸린 하나
  *   - GET /api/talks/tool-turns?id=&tool=&from=&to= → from 번째부터 to 번째까지의 차례 가운데 그 도구(TalkTool.key, 여럿 가능)를 쓴 것
+ *   - GET /api/talks/subagents?id=     → 서브에이전트에게 맡긴 일마다의 쓴 양, 걸린 시간, 모델, 맡긴 요청
  *   - GET /api/talks/reads?id=         → 실린 규칙 파일과 불린 스킬
  *   - GET /api/talks/length?id=        → 대화 길이
  *   - GET /api/talks/raw?id=           → 마지막으로 보낸 글의 끝부분
  *
  * 의존성: domain/talk-asks.ts
  */
-import { getTalkReads, getTalkStep, getTalkTools, getTalkToolTurns } from '@spyglass/storage';
+import { getTalkReads, getTalkStep, getTalkSubagents, getTalkTools, getTalkToolTurns } from '@spyglass/storage';
 import { didOf, lengthOf, listAsks, rawOf, stepsOf, turnOf } from '../domain/talk-asks';
 import { jsonResponse, type RouteHandler } from './_shared';
 
 export const talkAsksRouter: RouteHandler = (_req, db, url, path, method) => {
-  const what = /^\/api\/talks\/(asks|did|steps|step|turn|tools|tool-turns|reads|length|raw)$/.exec(path)?.[1];
+  const what = /^\/api\/talks\/(asks|did|steps|step|turn|tools|tool-turns|subagents|reads|length|raw)$/.exec(path)?.[1];
   if (!what || method !== 'GET') return null;
   const id = url.searchParams.get('id');
   const turn = url.searchParams.get('turn');
@@ -41,6 +42,7 @@ export const talkAsksRouter: RouteHandler = (_req, db, url, path, method) => {
     case 'step': return answer(getTalkStep(db, id, step!, at));
     case 'tools': return answer(getTalkTools(db, id));
     case 'tool-turns': return answer(getTalkToolTurns(db, id, tools, from, to));
+    case 'subagents': return answer(getTalkSubagents(db, id));
     case 'reads': return answer(getTalkReads(db, id));
     case 'length': return answer(lengthOf(db, id));
     default: return answer(rawOf(db, id));

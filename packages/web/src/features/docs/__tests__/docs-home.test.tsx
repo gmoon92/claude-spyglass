@@ -627,6 +627,14 @@ it('앞뒤 7일은 뒤가 다 찬 마지막 고친 날로 견주고, 앞에 쓴 
   expect(sidesOf(weave([10], Array.from({ length: 30 }, (_, i) => (i < 5 ? null : 3))))).toMatchObject({ state: 'few' });
 });
 
+it.each([['/docs/7', 'ui:docs-detail.edited-missed'], ['/docs/8', 'ui:docs-detail.edited']])('고치기 앞뒤의 제목은 세는 것을 따른다 %s', async (path, title) => {
+  answers['/api/picture/docs'] = { ...DAYS, docs: DAYS.docs.map((d) => ({ ...d, edited: ['2027-03-12'] })) };
+  answers['/api/docs-health/docs/8/asks'] = ASKS;
+  answers['/api/docs-health/docs/8/runs'] = { runs: 0, guessed: 0, weight: 0, models: [] };
+  await openDoc(path);
+  expect(all('.docs-cols h2').map((e) => e.firstChild!.textContent)).toContain(title);
+});
+
 it('지워진 사본의 번호면 지금 번호로 옮기고, 모르는 번호면 지금 없는 문서라고 적는다', async () => {
   answers['/api/docs-health/docs/70/name'] = { kind: 'skill', name: 'report' };
   await openDoc('/docs/70');
@@ -684,4 +692,44 @@ it('문서를 고르는 목록에서 「CLAUDE.md」 둘이 다르게 읽힌다.
   expect(names()).toEqual(['CLAUDE.mdshop', 'CLAUDE.mdblog']);
   act(() => setPrivacyMask(true));
   expect(names()).toEqual(['ui:privacy.path', 'ui:privacy.path']);
+});
+
+it('에이전트 문서에는 최근 30일의 실행이 나온다. 답이 올 때까지 아래도 함께 기다린다', async () => {
+  const runs = { runs: 5, guessed: 2, weight: 400, models: [{ model: 'claude-haiku-5-5', runs: 4, weight: 300 }, { model: null, runs: 1, weight: 100 }] };
+  answers['/api/docs-health/docs/8/asks'] = ASKS;
+  answers['/api/docs-health/docs/8/runs'] = runs;
+  let come = (): void => {};
+  const held = new Promise<void>((done) => { come = done; });
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => { if (input.endsWith('/runs')) await held; return real(input, init); }));
+  await openDoc('/docs/8');
+  expect(all('.docs-runs, .docs-cols')).toHaveLength(0);
+  come();
+  await settle();
+  expect(all('.docs-runs ~ .docs-cols')).toHaveLength(1);
+  expect(all('.docs-runs li > span > b').map((b) => b.textContent).filter(Boolean)).toEqual(['Haiku 5.5', 'ui:today.unknown']);
+  expect(all('.docs-runs .meter b').map((b) => b.style.width)).toEqual(['75%', '25%']);
+  expect(all('.docs-runs li > span > b + span').map((b) => b.textContent)).toEqual(['ui:panels.times · 300', 'ui:panels.times · 100']);
+  expect(text('.docs-runs')).toContain('ui:docs-detail.runs-guessed');
+});
+
+it('사용된 적 없는 문서도 오른쪽 칸에 제목이 먼저 선다', async () => {
+  answers['/api/docs-health/docs/8/asks'] = { ...ASKS, missed: [], called: [] };
+  answers['/api/docs-health/docs/8/runs'] = { runs: 0, guessed: 0, weight: 0, models: [] };
+  await openDoc('/docs/8');
+  const right = all('.docs-cols').at(-1)!.lastElementChild!.querySelector('section')!;
+  expect([...right.children].map((e) => e.textContent)).toEqual(['ui:docs-detail.asks-called', 'ui:docs-detail.asks-none']);
+});
+
+it('스킬 문서에는 실행이 나오지 않는다', async () => {
+  await openDoc();
+  expect([all('.docs-cols').length, all('.docs-runs').length]).toEqual([1, 0]);
+});
+
+it.each([[{ runs: 0, guessed: 0, weight: 0, models: [] }, 'ui:docs-detail.runs-none'], [null, 'ui:panels.broken']])('실행이 없거나 못 읽었으면 그렇게 적고 아래는 보인다 %#', async (runs, say) => {
+  answers['/api/docs-health/docs/8/asks'] = ASKS;
+  answers['/api/docs-health/docs/8/runs'] = runs;
+  await openDoc('/docs/8');
+  expect(text('.docs-runs p')).toContain(say);
+  expect(all('.docs-runs ~ .docs-cols')).toHaveLength(1);
 });

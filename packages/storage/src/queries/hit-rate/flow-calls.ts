@@ -72,7 +72,7 @@ export function listFlowCalls(db: Database, range: HitRateRange): FlowCallRow[] 
 /** 어느 묶음에 들었는지 찾을 부름. */
 export type BatchedCall = Pick<FlowCallRow, 'session_id' | 'agent_id' | 'timestamp'> & { tool_use_id: string };
 
-/** 부름이 든 묶음은 바로 다음에 끝난 것이다. 그 이벤트가 빠졌을 때 더 보는 수. */
+/** 부름이 든 묶음은 바로 다음에 끝난 것이다. 앞 묶음이 늦게 적혀 차례가 바뀌었을 때 더 보는 수. */
 const BATCHES_AHEAD = 2;
 
 /**
@@ -90,7 +90,7 @@ export function listCallBatches(db: Database, calls: ReadonlyArray<BatchedCall>)
   for (const c of calls) {
     // 받은 때로 적힌 옛 부름은 제 묶음보다 늦을 수 있어 앞의 것도 하나 본다.
     for (const q of [after, before]) {
-      for (const b of q.iterate(c.session_id, c.agent_id, c.timestamp) as Iterable<{ id: number; payload: string | null; payload_algo: string | null }>) {
+      for (const b of q.all(c.session_id, c.agent_id, c.timestamp) as Array<{ id: number; payload: string | null; payload_algo: string | null }>) {
         let ids = idsIn.get(b.id);
         if (!ids) idsIn.set(b.id, ids = toolIdsOf(b.payload, b.payload_algo, key));
         if (!ids.has(c.tool_use_id)) continue;

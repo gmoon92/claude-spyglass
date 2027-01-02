@@ -5,7 +5,6 @@
  */
 import type { FindKind, FindRow } from '@spyglass/types';
 import { clockName, dayName, spanName } from '../../components/picture/words';
-import { modelChipLabel, modelClassOf } from '../../components/render/model-classify';
 import { timeText, type TimeUnit } from '../../lib/duration';
 import { getLocale } from '../../lib/i18n-utils';
 import { dateName } from '../../lib/when';
@@ -57,7 +56,7 @@ export function timesOf(t: T, used: number, usual: number | null): string {
   return t('ui:talks.fact.used-times', { n: new Intl.NumberFormat(getLocale(), { maximumFractionDigits: times < 10 ? 1 : 0 }).format(times) });
 }
 
-export const modelName = (model: string): string => modelChipLabel(model, modelClassOf(model));
+export { modelName } from '../../components/render/model-classify';
 export const percent = (peak: number, max: number): string => `${Math.min(100, Math.round((peak / max) * 100))}%`;
 
 /** 제목 표시나 문장 끝에서 남은 부호. 「.env」나 「-v」처럼 글에 붙은 것은 이름의 일부다. */

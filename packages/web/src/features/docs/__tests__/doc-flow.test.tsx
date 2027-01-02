@@ -169,6 +169,14 @@ describe('늦거나 못 읽을 때', () => {
     expect(all('.docs-cols')).toHaveLength(1);
   });
 
+  it('요청의 목록을 다시 읽는 동안에도 먼저 선 것은 그대로다', async () => {
+    await open(FULL);
+    const file = all('.docs-cols section').at(-2)!;
+    answers['/api/docs-health/docs/7/asks'] = COMPUTING;
+    await press(all('.docs-cols button').find((b) => b.textContent === 'now.down.button'));
+    expect(file.isConnected).toBe(true);
+  });
+
   it('날짜 줄의 자리는 늦게 오든 곧 오든 같다. 그래서 그림의 제목이 늘 같은 곳에 선다', () => {
     const css = readFileSync('src/features/docs/docs-flow.css', 'utf8');
     expect(css.match(/^.*\.docs-when\b.*$/gm)).toEqual(['.docs-when { display: flow-root; min-height: 108px; }']);
