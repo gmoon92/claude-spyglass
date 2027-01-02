@@ -151,6 +151,20 @@ it('목록이 짧아져 굴린 자리가 당겨지면 화면에서 보이던 자
   box.mockImplementation(function (this: Element) { scrolled = document.querySelectorAll('[data-slides="r0"]').length ? 100 : 0; return before.call(this); });
   expect(slid(await since(() => show(<Rows by="2" rows={many.slice(10)} />)))).toEqual([]);
 });
+it('목록이 짧아져 줄을 담은 칸째 내려오면 줄이 칸 위의 제목을 덮으므로 바로 바뀐다', async () => {
+  // 줄 위에 높이 30 의 제목이 있다. 마지막 줄이 빠지면 20 만큼 굴려 둔 칸이 제자리로 내려온다.
+  const many = ['a', 'b', 'c', 'd', 'e'];
+  const box = vi.mocked(Element.prototype.getBoundingClientRect);
+  const before = box.getMockImplementation()!;
+  box.mockImplementation(function (this: Element) {
+    const pulled = document.querySelector('[data-slides="e"]') ? 20 : 0;
+    scrolled = pulled - 30;
+    return this.querySelector('[data-slides]') ? new DOMRect(0, -pulled, 100, 100) : before.call(this);
+  });
+  await show(<Rows by="1" rows={many} />);
+  expect(await since(() => show(<Rows by="2" rows={many.slice(0, 4)} />))).toEqual([]);
+  expect(ghosts()).toEqual([]);
+});
 it('화면 밖에서 오는 줄은 먼 데서 오지 않고 바로 위의 줄과 같은 만큼만 온다', async () => {
   const many = Array.from({ length: 20 }, (_, i) => `r${i}`);
   await show(<Rows by="1" rows={many} />);
