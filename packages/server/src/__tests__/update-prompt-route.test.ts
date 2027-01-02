@@ -1,5 +1,5 @@
 /**
- * 업데이트 확인 창 API 응답 형태 — GET/POST /api/update/prompt(물어본 버전·완료 띠 본 버전), GET /api/update/notes(바뀐 점).
+ * 업데이트 확인 창 API 응답 형태 — GET/POST /api/update/prompt(물어본 버전·완료 띠 본 버전), GET /api/update/notes(처음 열 때 오래 걸리는 판인지).
  * update-flow-plan 결정 1·2·5·9: 버전마다 한 번 묻고, 기록은 서버에 둬 웹 탭·앱이 같은 버전을 두 번 묻지 않는다.
  * 격리: 메모리 DB + 마이그레이션, GitHub 조회는 전역 fetch 를 테스트 동안만 바꾼다.
  */
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { runMigrations } from '@spyglass/storage';
 import { updatePromptRouter } from '../routes/update-prompt';
-import { extractHighlights, resetReleaseNotesCache, fetchReleaseNotes } from '../update/release-notes';
+import { resetReleaseNotesCache, fetchReleaseNotes } from '../update/release-notes';
 
 let db: Database;
 const realFetch = globalThis.fetch;
@@ -58,48 +58,37 @@ describe('/api/update/prompt', () => {
   });
 });
 
-const BODY = [
-  '## 한국어', '', '### 무엇이 좋아졌나', '',
-  '- **프로젝트를 고르면 대시보드 전체가 좁혀집니다.**', '  - 하위 설명은 빼야 함',
-  '- **토큰 숫자가 서로 맞습니다.**', '- `brew` 로 [업데이트](https://x) 합니다', '- 넷째는 안 나옴', '',
-  '## English', '', '- **Filter by project everywhere.**', '- Tokens match.',
-].join('\n');
-
-describe('extractHighlights', () => {
-  it('언어 절의 첫 수준 목록 3개, 꾸밈 제거', () => {
-    expect(extractHighlights(BODY, 'ko')).toEqual([
-      '프로젝트를 고르면 대시보드 전체가 좁혀집니다.', '토큰 숫자가 서로 맞습니다.', 'brew 로 업데이트 합니다',
-    ]);
-    expect(extractHighlights(BODY, 'ja')).toEqual(['Filter by project everywhere.', 'Tokens match.']);
-  });
-  it('절이 없으면 본문 전체에서', () => {
-    expect(extractHighlights('- a\n- b', 'ko')).toEqual(['a', 'b']);
-  });
-});
-
 describe('GET /api/update/notes', () => {
-  it('바뀐 점 + 릴리스 페이지, 같은 태그는 한 번만 묻는다', async () => {
-    let calls = 0;
-    globalThis.fetch = (async () => { calls++; return new Response(JSON.stringify({ body: BODY }), { status: 200 }); }) as never;
-    const r = await call('/api/update/notes?tag=v4.16.2&lang=ko');
-    expect(r.body.data).toEqual({
-      tag: 'v4.16.2',
-      url: 'https://github.com/gmoon92/claude-spyglass/releases/tag/v4.16.2',
-      items: ['프로젝트를 고르면 대시보드 전체가 좁혀집니다.', '토큰 숫자가 서로 맞습니다.', 'brew 로 업데이트 합니다'],
-    });
-    await call('/api/update/notes?tag=4.16.2&lang=en');
-    expect(calls).toBe(1);
+  const answer = (body: string) => (async () => new Response(JSON.stringify({ body }), { status: 200 })) as never;
+
+  it('배포 글에 숨긴 표시가 있을 때만 처음 열 때 오래 걸린다고 한다', async () => {
+    globalThis.fetch = answer('## English\n\n- a\n\n<!-- slow-first-open -->');
+    expect((await call('/api/update/notes?tag=v9.9.1&lang=ko')).body.data).toMatchObject({ tag: 'v9.9.1', slowFirstOpen: true });
+    globalThis.fetch = answer('## English\n\n- a');
+    expect((await call('/api/update/notes?tag=v9.9.2&lang=ko')).body.data).toMatchObject({ tag: 'v9.9.2', slowFirstOpen: false });
   });
 
-  it('가져오지 못하면 링크만(items 빈 배열), 10분 안에는 다시 묻지 않는다', async () => {
+  it('5.8.2 까지의 화면이 읽는 모양이 남아 있다 — 줄은 없고 링크만', async () => {
+    globalThis.fetch = answer('- a');
+    expect((await call('/api/update/notes?tag=v5.8.2&lang=ko')).body.data).toMatchObject({
+      url: 'https://github.com/gmoon92/claude-spyglass/releases/tag/v5.8.2', items: [],
+    });
+  });
+
+  it('같은 태그는 한 번만 묻는다. 읽지 못하면 말하지 않고, 10분 안에는 다시 묻지 않는다', async () => {
     let calls = 0;
     const failing = (async () => { calls++; return new Response('limit', { status: 403 }); }) as never;
     const t0 = 1_000_000;
-    expect((await fetchReleaseNotes('v9.9.9', 'ko', failing, t0))?.items).toEqual([]);
+    expect((await fetchReleaseNotes('v9.9.9', 'ko', failing, t0))?.slowFirstOpen).toBe(false);
     await fetchReleaseNotes('v9.9.9', 'ko', failing, t0 + 60_000);
     expect(calls).toBe(1);
     await fetchReleaseNotes('v9.9.9', 'ko', failing, t0 + 10 * 60_000);
     expect(calls).toBe(2);
+
+    const ok = (async () => { calls++; return new Response(JSON.stringify({ body: 'x' }), { status: 200 }); }) as never;
+    await fetchReleaseNotes('v9.9.8', 'ko', ok, t0);
+    await fetchReleaseNotes('9.9.8', 'en', ok, t0);
+    expect(calls).toBe(3);
   });
 
   it('태그 형식이 아니면 400', async () => {

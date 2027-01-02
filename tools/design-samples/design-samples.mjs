@@ -5,6 +5,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stable, valueTables } from './value-tables.mjs';
 
 // ───── 자리: 값 파일이 옮겨 가면 여기만 고친다. 모두 저장소 루트에서 센다 ─────
 const WEB = 'packages/web/src';
@@ -20,7 +21,7 @@ const ROOT_FROM_HERE = '../..';
 const COMMAND = 'bun tools/design-samples/design-samples.mjs';
 
 // ───── 사람이 적는 것: 이름마다 쓰는 자리. 새 기호를 더하면 ICON_USE 에 한 줄 ─────
-const THEME_NAMES = { landscape: '풍경', stone: '돌', clock: '시계' };
+const THEME_NAMES = { landscape: '풍경', stone: '돌', clock: '시계', tree: '나무' };
 const ICON_USE = {
   today: '메뉴 「오늘」', sessions: '메뉴 「대화」', docs: '메뉴 「문서」', settings: '메뉴 맨 아래의 설정',
   find: '찾는 칸', panel: '패널을 켜고 끄는 단추', copy: '복사 단추', shell: '대화가 있는 앱 열기',
@@ -34,9 +35,9 @@ const ICON_USE = {
 // 함께 쓰는 굵기(.kit-icon)와 다른 굵기로 그리는 기호. 굵기는 이 규칙에서 읽는다
 const ICON_RULE = { panel: '.panels-button svg', dots: '.panel-move svg', 'close-2': '.panel-close svg', 'go-2': '.mac-sum svg' };
 const COLOR_GROUPS = [
-  ['바탕과 면', { bg: '창 바탕', face: '면(본문, 읽는 장면)', lift: '떠 있는 것, 고른 칸', line: '테두리, 가르는 금' }],
+  ['바탕과 면', { bg: '창 바탕', face: '면(본문, 읽는 장면)', lift: '떠 있는 것, 이어진 고르기의 고른 칸, 대화 목록의 고른 줄', line: '테두리, 가르는 금' }],
   ['글', { ink: '본문 글', sub: '곁의 글', dim: '가장 흐린 글(눈금, 시각)', 'lead-sub': '그림 위 왼쪽 위의 곁글', 'lead-call': '그림 위 왼쪽 위의 주홍 글', 'call-text': '그림 위의 주홍 글', under: '그림 위 한 줄의 받침' }],
-  ['테마색', { brand: '으뜸 단추, 고른 것, 지금, 키보드 테두리', 'brand-ink': '테마색 위의 글', 'brand-mark': '기호의 채운 조각' }],
+  ['테마색', { brand: '으뜸 단추, 지금, 키보드 테두리, 하나를 고르는 칸의 테두리', 'brand-ink': '테마색 위의 글', 'brand-mark': '기호의 채운 조각' }],
   ['대화', { t1: '대화 1', t2: '대화 2', t3: '대화 3', t4: '대화 4', t5: '대화 5', rest: '기타' }],
   ['상태', { call: '입력 필요, 반복된 오류', 'call-ink': '주홍 위의 글', live: '작업 중' }],
   ['덧칠과 그림자', { hover: '올렸을 때 덧칠', press: '눌렀을 때 덧칠', shadow: '떠 있는 것의 그림자' }],
@@ -53,7 +54,7 @@ const TYPE_SAMPLES = {
 };
 const TYPE_USE = {
   big: ['--w-big', '화면의 큰 값 하나'], title: ['--w-big', '장면과 대화의 이름'], head: ['--w-mid', '작은 제목'],
-  body: ['--w', '본문, 메뉴'], small: ['--w', '곁의 설명, 상태'], tick: ['--w', '눈금, 작은 표'],
+  body: ['--w', '본문, 메뉴'], small: ['--w', '곁의 설명, 상태'], tick: ['--w', '눈금, 꼬리표'],
 };
 
 // ───── 읽기 ─────
@@ -120,7 +121,7 @@ function parseIcons(source) {
 
 // ───── 쓰는 곳 ─────
 /** 테마의 값을 쓰는 폴더만 읽는다: 제 css 가 있는 폴더와 WITHOUT_CSS. 옛 화면까지 다 열면 시험이 몇십 초 걸린다. */
-const WITHOUT_CSS = ['components/frame'];
+const WITHOUT_CSS = ['components/frame', 'lib'];
 const sources = list(WEB, { recursive: true }).filter((f) => /\.(css|tsx?|js)$/.test(f) && !/__tests__|test-support/.test(f)).sort();
 const themed = [...new Set([...sources.filter((f) => f.endsWith('.css')).map(dirname), ...WITHOUT_CSS])];
 const code = sources.filter((f) => themed.some((folder) => f.startsWith(`${folder}/`)))
@@ -434,13 +435,13 @@ function partsColumn(theme, mode, x0) {
     BUTTONS.forEach(([kind, label], i) => {
       const x = x0 + 100 + i * 112;
       const has = baseRules.some((r) => r.selectors.includes(`.kit-btn.${kind}`));
-      if (has) out.push(box(x, y, 100, ctl, styleOf(['kit-btn', kind, ...extra]), env, `${label} 단추`, { size: 13 }));
+      if (has) out.push(box(x, y, 100, ctl, styleOf(['kit-btn', kind, ...extra]), env, `${label} 단추`));
       else if (!extra.length) out.push(absent(x, y, 100, ctl, env, `${label} 단추`));
     });
     y += ctl + 14;
   }
 
-  head('이어진 고르기, 작은 표', '.win-seg');
+  head('이어진 고르기, 꼬리표', '.win-seg');
   const seg = styleOf(['win-seg']);
   const segPad = px(seg.padding, env);
   const segH = px(exact('.win-seg button').height, env);
@@ -450,7 +451,7 @@ function partsColumn(theme, mode, x0) {
     out.push(box(x0 + 24 + segPad + i * 72, y + segPad, 72, segH, style, env, label));
   });
   ['고름', '올림', '그대로'].forEach((label, i) => out.push(text(x0 + 24 + segPad + i * 72 + 36, y + segH + segPad * 2 + 14, label, { size: 10, fill: sub, anchor: 'middle' })));
-  out.push(absent(x0 + 300, y + 4, 100, 28, env, '작은 표'));
+  out.push(absent(x0 + 300, y + 4, 100, 28, env, '꼬리표'));
   y += segH + segPad * 2 + 20;
 
   head('입력칸', '.kit-field');
@@ -550,14 +551,18 @@ function overviewSvg() {
   return svg(1200, y, '한눈에 보는 색, 글꼴, 기호', [rect(0, 0, 1200, y, env['--face']), ...body]);
 }
 
+const more = valueTables({ WEB, MONO, DESKTOP_MAIN: 'packages/desktop/src/main/main.js', appFiles: code.map(([file]) => file), usedToken, NOWHERE, LOCALE: 'packages/web/locales/ko/ui.json', read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact });
+
 const indexMd = () => [
   '# 견본', '', '이 글이 답하는 물음: 색, 기호, 글자, 부품을 눈으로 보려면 어디를 여나?', '', MARK, '',
   '| 보고 싶은 것 | 견본 |', '|---|---|',
   ...themes.map((t) => `| ${t.name} 테마의 색 | [color-${t.id}.md](color-${t.id}.md) |`),
   '| 기호 | [icons.md](icons.md) |', '| 글자 | [type.md](type.md) |', '| 단추, 칸, 패널, 모서리, 간격 | [parts.md](parts.md) |', '| 한 장에 모은 것 | [overview.svg](overview.svg) |',
+  ...more.index.map(([label, name]) => `| ${label} | [${name}](${name}) |`),
   '', '## 읽은 값 파일', '', ...[...SOURCES.base, ...themes.map((t) => `${SOURCES.themes}/${t.id}/tokens.css`), ...SOURCES.icons].map((p) => `- \`${p}\``),
+  '', '값 이름이 없는 것(선, 커서, 상태 같은 것)은 지금의 앱이 쓰는 css 와 코드를 모두 읽어 센다.',
   '', '## 다시 만들기', '', '```bash', COMMAND, `${COMMAND} --check`, '```', '',
-  '값 파일을 고치면 첫 줄로 다시 만든다. 둘째 줄은 견본이 옛것이면 0 이 아닌 값으로 끝난다.',
+  '값이나 css 를 고치면 첫 줄로 다시 만든다. 둘째 줄은 값이 새로 생기거나 바뀌거나 없어졌는데 견본이 그대로면 0 이 아닌 값으로 끝난다. 쓰인 수와 파일 목록은 견주지 않는다.',
 ].join('\n') + '\n';
 
 // ───── 내기 ─────
@@ -565,6 +570,7 @@ const files = new Map([
   ['README.md', indexMd()], ['overview.svg', overviewSvg()], ['icons.svg', iconSvg()], ['icons.md', iconMd()],
   ['type.svg', typeSvg()], ['type.md', typeMd()], ['parts.md', partsMd()],
   ...themes.flatMap((t) => [[`color-${t.id}.svg`, colorSvg(t)], [`color-${t.id}.md`, colorMd(t)], [`parts-${t.id}.svg`, partsSvg(t)]]),
+  ...more.files,
 ]);
 const dir = join(ROOT, OUT);
 const existing = () => { try { return list(OUT).filter((f) => /\.(svg|md)$/.test(f)); } catch (error) { if (error.code === 'ENOENT') return []; throw error; } };
@@ -572,7 +578,7 @@ const unnamed = icons.map((i) => i.name).filter((n) => !ICON_USE[n]);
 
 /** 처음 달라진 줄. 어느 값이 바뀌었는지 여기서 보인다. */
 function firstChange(saved, now) {
-  const [a, b] = [saved.split('\n'), now.split('\n')];
+  const [a, b] = [stable(saved).split('\n'), stable(now).split('\n')];
   const n = b.findIndex((line, i) => line !== a[i]);
   return `${n < 0 ? b.length + 1 : n + 1}째 줄`;
 }
@@ -581,7 +587,7 @@ export function check() {
   return [
     ...[...files].flatMap(([name, body]) => {
       const saved = readOr(`${OUT}/${name}`, null);
-      return saved === body ? [] : [saved === null ? `없음: ${OUT}/${name}` : `값과 다름: ${OUT}/${name} ${firstChange(saved, body)}`];
+      return stable(saved ?? undefined) === stable(body) ? [] : [saved === null ? `없음: ${OUT}/${name}` : `값과 다름: ${OUT}/${name} ${firstChange(saved, body)}`];
     }),
     ...existing().filter((name) => !files.has(name)).map((name) => `남은 옛 견본: ${OUT}/${name}`),
     ...unnamed.map((name) => `쓰는 자리가 없는 기호: ${name} (도구의 ICON_USE 에 적는다)`),

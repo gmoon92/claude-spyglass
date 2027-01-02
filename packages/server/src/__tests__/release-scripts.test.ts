@@ -30,6 +30,7 @@ import { spawnSync } from 'child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, chmodSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
+import { releaseNotesIn4 } from './release-notes-sample';
 
 setDefaultTimeout(60_000); // git 을 여러 번 부른다 — 기계가 바쁘면 기본 5초를 넘긴다
 
@@ -149,11 +150,13 @@ function makeSandbox(): Sandbox {
   writeExec(join(bin, 'pgrep'), '#!/bin/sh\nif [ -n "$FAKE_PGREP_HIT" ]; then echo "$FAKE_PGREP_HIT"; exit 0; fi\nexit 1\n');
 
   // 스크립트 저장소 — 실제 스크립트·템플릿 + 가짜 빌드, 태그 v9.9.9
-  for (const s of ['release-local.sh', 'release-notes.sh', 'update-tap.sh', 'bump-version.sh', 'release-gate.sh']) {
+  for (const s of ['release-local.sh', 'release-notes.sh', 'check-release-notes.mjs', 'update-tap.sh', 'bump-version.sh', 'release-gate.sh']) {
     cpSync(join(PROJECT_ROOT, 'scripts', s), join(repo, 'scripts', s));
   }
   cpSync(join(PROJECT_ROOT, 'tap-template'), join(repo, 'tap-template'), { recursive: true });
   writeExec(join(repo, 'scripts', 'build-release-assets.sh'), FAKE_BUILD);
+  mkdirSync(join(repo, 'docs', 'releases'), { recursive: true });
+  writeFileSync(join(repo, 'docs', 'releases', `${TAG}.md`), releaseNotesIn4(TAG));
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-qm', 'init');
@@ -536,6 +539,32 @@ describe('릴리스 워크플로 — 시험이 통과해야 tap 을 갱신하고
       };
       expect(edited('v5.8.0')).toBe(`gh release edit v5.8.0 --repo ${REPO} --notes-file ${sb.dir}/release-notes.md --draft=false --latest`);
       expect(edited('v5.8.0-rc.1')).not.toContain('--latest');
+    } finally {
+      rmSync(sb.dir, { recursive: true, force: true });
+    }
+  });
+
+  it('네 언어가 모자란 배포 노트면 태그를 만들지 않고, 갖추면 만든다', () => {
+    const sb = makeSandbox();
+    try {
+      const tagStep = step('auto-release.yml', 'tag', 'Create tag from package.json version');
+      const next = 'v9.9.10';
+      const notes = join(sb.repo, 'docs', 'releases', `${next}.md`);
+      git(sb.repo, 'remote', 'add', 'origin', sb.tapRemote);
+      mkdirSync(join(sb.repo, 'packages', 'desktop'), { recursive: true });
+      for (const f of ['package.json', 'packages/desktop/package.json']) writeFileSync(join(sb.repo, f), '{"version":"9.9.10"}');
+      const run = () => shell(tagStep, sb.repo, { ...sb.env, GITHUB_SHA: 'HEAD', GITHUB_OUTPUT: join(sb.dir, 'out') });
+      const made = () => git(sb.repo, 'tag', '--list', next);
+
+      expect(run().status).not.toBe(0);
+      writeFileSync(notes, releaseNotesIn4(next).replace('## 日本語', '## Japanese'));
+      expect(run().status).not.toBe(0);
+      expect(made()).toBe('');
+
+      writeFileSync(notes, releaseNotesIn4(next));
+      const ok = run();
+      expect([ok.status, ok.out]).toEqual([0, expect.stringContaining(`${next} 생성`)]);
+      expect(made()).toBe(next);
     } finally {
       rmSync(sb.dir, { recursive: true, force: true });
     }

@@ -248,8 +248,9 @@ it('테마의 그림이 찾는 말은 모두 준다. 빠지면 어느 언어에�
   // usedPast 는 지난 시점을 볼 때의 말이다. 앱은 지난 시점을 그리지 않는다.
   const given = new Set([...Object.keys(pictureText((key) => key, 7)), 'usedPast']);
   const asked = Object.values(import.meta.glob<string>('../../../themes/*/pictures.js', { query: '?raw', import: 'default', eager: true }))
-    .map((code) => [...code.matchAll(/(?:\b[Tf]|\.text)\??\.(\w+)(?:\([^|?]*\))? *(?:\|\||\?\?) *['"`[]/g)].map((m) => m[1]));
-  expect(asked.map((words) => words.length > 0)).toEqual([true, true, true]);
+    .map((code) => [/(?:\b[Tf]|\.text)\??\.(\w+)(?:\([^|?]*\))? *(?:\|\||\?\?) *['"`[]/g, ...(/\bT = o\.text\b/.test(code) ? [/\bT\??\.(\w+)/g] : [])].flatMap((used) => [...code.matchAll(used)].map((m) => m[1])));
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter((words) => words.length === 0)).toEqual([]);
   expect([...new Set(asked.flat())].filter((word) => !given.has(word))).toEqual([]);
 });
 

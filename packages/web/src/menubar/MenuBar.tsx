@@ -53,12 +53,14 @@ const ICONS = {
 };
 const Icon = ({ name }: { name: keyof typeof ICONS }): ReactElement => <svg className={name} viewBox="0 0 20 20" aria-hidden="true">{ICONS[name]}</svg>;
 
-/** 그림에서 글이 설 자리. 둥근 시계는 글의 오른쪽에, 돌은 물음이 서서 낮아졌을 때만 오른쪽에 선다. */
-const insetOf = (theme: string | null, small: boolean): PictureProps<'day'>['inset'] => {
-  if (theme === 'clock') return { left: small ? 212 : 156, right: 12, top: 8, bottom: 8 };
-  if (theme === 'stone') return small ? { left: 148, right: 4, top: 12, bottom: 20 } : { left: 4, right: 4, top: 60, bottom: 20 };
-  return undefined;
+/** 글이 설 자리를 비우고 남는 그림의 안쪽. 적지 않은 테마는 글 뒤까지 그린다. 둥근 시계는 글의 오른쪽에, 돌과 나무는 물음이 서서 낮아졌을 때만 오른쪽에 선다. */
+const BELOW = { left: 4, right: 4, top: 60, bottom: 20 }, BESIDE = { left: 148, right: 4, top: 12, bottom: 20 };
+const INSETS: Record<string, Record<'tall' | 'low', PictureProps<'day'>['inset']>> = {
+  clock: { tall: { left: 156, right: 12, top: 8, bottom: 8 }, low: { left: 212, right: 12, top: 8, bottom: 8 } },
+  stone: { tall: BELOW, low: BESIDE },
+  tree: { tall: BELOW, low: BESIDE },
 };
+const insetOf = (theme: string | null, small: boolean): PictureProps<'day'>['inset'] => INSETS[theme ?? '']?.[small ? 'low' : 'tall'];
 
 export function MenuBar(): ReactElement {
   const { t } = useTranslation();

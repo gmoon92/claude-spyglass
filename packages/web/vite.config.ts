@@ -138,6 +138,8 @@ const proxy = Object.fromEntries(
 );
 
 export default defineConfig({
+  // 타입 꾸러미에서 값을 부르는 길. index.ts 는 node 의 모듈까지 끌어와 브라우저에서 못 쓴다. tsconfig.json 의 paths 와 같아야 한다.
+  resolve: { alias: { '@spyglass/types/release-notes': resolve(__dirname, '../types/src/release-notes.ts') } },
   plugins: [react(), injectLocaleVersion(), externalizeDaemonAssets()],
   base: '/',
   // 데몬 dispatch 가 /assets/ prefix 로만 정적 파일을 찾으므로(dispatch.ts:135)

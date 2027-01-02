@@ -2,7 +2,8 @@ export type Lang = 'ko' | 'en' | 'ja' | 'zh';
 
 export const SUPPORTED_LANGS: readonly Lang[] = ['ko', 'en', 'ja', 'zh'] as const;
 
-export const DEFAULT_LANG: Lang = 'ko';
+/** 시스템의 언어를 모르거나 네 말에 없을 때. 화면과 데스크톱도 영어다. */
+export const DEFAULT_LANG: Lang = 'en';
 
 export interface LangMeta {
   code: Lang;

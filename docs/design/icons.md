@@ -32,7 +32,7 @@
 
 1. 자리를 고른다. 메뉴의 기호는 `app/window/icons.tsx`, 장면 안의 기호는 `components/kit/Icon.tsx` 의 `SHAPES` 다.
 2. `이름: <><path d="…" /><circle className="fill" … /></>,` 처럼 한 줄로 적는다. 선은 길, `className="fill"` 은 채운 조각이다.
-3. `viewBox="0 0 20 20"` 안에 그린다. 화면에도 20px 로 선다. 선의 굵기(2)와 둥근 끝은 `kit-icon` 이 주므로 적지 않는다. 화면 읽기에는 숨으니 뜻은 곁의 글이나 단추의 이름이 말한다.
+3. `viewBox="0 0 20 20"` 안에 그린다. `kit-icon` 은 20px 로 선다. 패널의 닫기처럼 더 작게 쓰는 곳은 그 자리의 css 가 크기를 정한다. 선의 굵기(2)와 둥근 끝은 `kit-icon` 이 주므로 적지 않는다. 화면 읽기에는 숨으니 뜻은 곁의 글이나 단추의 이름이 말한다.
 4. 색을 적지 않는다. 테마색이나 상태의 색은 `tone` 으로 고른다.
 5. `<Icon name="이름" />` 으로 쓴다.
 6. `tools/design-samples/design-samples.mjs` 의 `ICON_USE` 에 쓰는 자리를 한 줄 적고 견본을 다시 만든다. 빠뜨리면 `--check` 가 떨어진다.

@@ -133,9 +133,8 @@ describe('공통 레이아웃 css', () => {
   ])('%s %s 는 스크롤 막대 자리를 늘 잡아 둔다', (file, selector) => {
     expect(rule(file, selector)).toContain('scrollbar-gutter: stable');
   });
-  it('상단 오른쪽 묶음과 업데이트 완료 띠는 다른 칸을 밀지 않는다', () => {
+  it('상단 오른쪽 묶음은 다른 칸을 밀지 않는다', () => {
     expect(rule('shell.css', '.status-actions')).toContain('display: contents');
-    expect(rule('shell.css', '.notice[data-band="done"]')).toContain('position: absolute');
   });
   it('알림 패널이 열린 동안 주간 요약 띠를 감춘다 — 덮인 띠의 닫기 단추만 옆으로 나오지 않는다', () => {
     expect(rule('shell.css', 'body:has(.alerts-fly) .notice[data-band="weekly"]')).toContain('visibility: hidden');
