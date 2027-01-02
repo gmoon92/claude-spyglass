@@ -7,7 +7,8 @@ import { createProxyRequest, createRequest, createSession, deleteOldData, insert
 import type { Trim, TrimItem } from '@spyglass/types';
 import { apiRouter } from '../api';
 import { clearDocsHealthCache, computeDocsHealth, computeTurnHits, setDocsHealthRunner } from '../hit-rate/service';
-import { clearTrimMemo } from '../routes/trim';
+import { runReadRoute } from '../routes/read-routes';
+import { clearTrimMemo, trimRouter } from '../routes/trim';
 import { trimDocs, trimFates } from '../trim/docs';
 
 const TMP = realpathSync(mkdtempSync(join(tmpdir(), 'spyglass-trim-')));
@@ -426,6 +427,62 @@ describe('열어 둔 화면', () => {
         await new Promise((done) => setTimeout(done, 1));
       }
       expect(tried).toBe(3); // 5초, 10초, 20초를 쉰다
+    } finally {
+      setSystemTime();
+      w.close();
+    }
+  });
+
+  it('한 번만 물어도 문서 건강에 이어 끝까지 센다', async () => {
+    const w = world('asked-once');
+    w.skill('old-planner');
+    const ran: string[] = [];
+    clearDocsHealthCache();
+    clearTrimMemo();
+    setDocsHealthRunner({
+      compute: async (range, t) => { ran.push('문서 건강'); return computeDocsHealth(w.db, range, t); }, computeTurnHits: async (range, t) => computeTurnHits(w.db, range, t),
+      trimDocs: async (input, t) => { ran.push('다듬기'); return trimDocs(w.db, input, t); }, trimFates: async (input, t) => { ran.push('지금 있나'); return trimFates(w.db, input, t); },
+    });
+    try {
+      await apiRouter(new Request('http://x/api/trim'), w.db);
+      for (let i = 0; i < 200 && ran.length < 3; i++) await new Promise((done) => setTimeout(done, 5));
+      expect(ran).toEqual(['문서 건강', '다듬기', '지금 있나']);
+      expect(item(await w.read(), 'unused-doc')?.name).toBe('old-planner');
+      expect(ran).toHaveLength(3);
+    } finally {
+      w.close();
+    }
+  });
+
+  it('처음 세는 동안에는 1초마다 묻게 하고 기록은 한 번만 세며, 다 세면 기록도 새로 센다', async () => {
+    const w = world('counting');
+    w.skill('old-planner');
+    const start = Date.now();
+    let finish = (): void => {};
+    const held = new Promise<void>((done) => { finish = done; });
+    clearDocsHealthCache();
+    clearTrimMemo();
+    setDocsHealthRunner({
+      compute: async (range, t) => { await held; return computeDocsHealth(w.db, range, t); }, computeTurnHits: async (range, t) => computeTurnHits(w.db, range, t),
+      trimDocs: async (input, t) => trimDocs(w.db, input, t), trimFates: async (input, t) => trimFates(w.db, input, t),
+    });
+    let records = 0;
+    const ask = async (sec: number) => {
+      setSystemTime(new Date(start + sec * 1_000));
+      const res = await trimRouter(new Request('http://x/api/trim'), w.db, async (url) => { if (url.pathname === '/api/trim/records') records++; return runReadRoute(new Request(url), w.db); });
+      return (await res!.json()) as { data: Trim; status?: string; retry_after_ms?: number; computed_at?: number };
+    };
+    try {
+      for (const sec of [0, 1, 2]) expect(await ask(sec)).toMatchObject({ status: 'stale', retry_after_ms: 1_000, computed_at: start + sec * 1_000, data: { waiting: true } });
+      expect(records).toBe(1);
+      await ask(40); // 오래 걸리면 기록은 다시 센다
+      expect(records).toBe(2);
+      finish();
+      let last = await ask(41);
+      for (let i = 0; i < 200 && last.data.waiting; i++) { await new Promise((done) => setTimeout(done, 5)); last = await ask(41); }
+      expect(last.data.waiting).toBe(false);
+      expect(last.computed_at).toBeUndefined();
+      expect(records).toBe(3);
     } finally {
       setSystemTime();
       w.close();
