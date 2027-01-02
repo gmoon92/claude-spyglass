@@ -49,7 +49,7 @@ export function SideMenu({ page, todo, note, card = null, asking = false, hidden
   const { open, toggle } = useUnfold(card);
   const rows = useShownShares().length;
   const fit = useNoticeFit(nav, card, slim || hidden, [i18n.language, attributes['data-theme'], talks && rows, note?.kind].join());
-  const line = note && !(note.kind === 'update' && card) ? <NoteLine note={note} asking={asking} onNote={onNote} /> : null;
+  const line = note && !(note.kind === 'update' && card && card.id !== 'star') ? <NoteLine note={note} asking={asking} onNote={onNote} /> : null;
   const chip = card && fit === 'chip' ? <NoticeChip notice={card} slim={slim} open={open} onToggle={toggle} /> : null;
   const out = card && chip && open ? (
     <div className="notice-out" data-beside={hidden ? 'alone' : slim ? 'slim' : 'wide'} {...attributes}><NoticeCard notice={card} fit="out" /></div>

@@ -100,6 +100,8 @@ describe('안내 카드의 자리', () => {
     expect(q('[data-side-note=settings]')).not.toBeNull();
     show({ note: { kind: 'update', state: 'available' }, card: null });
     expect(q('[data-side-note=update]')!.textContent).toBe('ui:top.update.available');
+    show({ card: { ...notice, id: 'star' }, note: { kind: 'update', state: 'available' } });
+    expect(q('[data-side-note=update]')).not.toBeNull();
   });
 
   it('테마가 바뀌어도 그림은 늘 밤이다', () => {

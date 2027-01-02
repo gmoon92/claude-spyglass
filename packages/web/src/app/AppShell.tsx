@@ -53,6 +53,9 @@ import { DashboardWarning } from './DashboardWarning';
 import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
 import { updateNotice } from '../features/update/update-notice';
+import { isBadTime, starNotice } from '../features/star/star-notice';
+import { useStar } from '../features/star/use-star';
+import { usePrivacyMask } from '../lib/privacy-mask';
 import { useVersionStore } from '../stores/version-store';
 import { useHelpStore } from '../stores/help-store';
 import { copyToClipboard } from '../lib/clipboard';
@@ -130,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   useSSE(useMemo(() => buildAppSSECallbacks(lifecycle), [lifecycle]));
 
   // 설정이 잘못됐나 — 설정 위의 한 줄이 쓴다.
-  const { view: topStatus, status, pending: statusPending } = useTopStatus(connected);
+  const { view: topStatus, status, limits, pending: statusPending } = useTopStatus(connected);
 
   // 버전 폴링 — 단일 폴러(앱 전체에서 AppShell 1곳만). SSR 에서는 effect 미발화 → 초기 loading/null/false.
   //   결과를 version-store 에 기록해, 위치가 분리된 사이드바 배지(트리거)와 셸 모달/경고(오버레이)가
@@ -209,7 +212,18 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const noSide = nowBlank === 'first';
   // 끊긴 동안에는 업데이트할 수 없고, 첫 화면이 크게 말하는 동안에는 그 말이 먼저다. 메뉴에서 직접 확인한 결과는 언제나 보인다.
   const quiet = !updateFlow.found && (noSide || side?.kind === 'offline' || (nowBlank !== null && !updateFlow.restarting));
-  const card = quiet ? null : updateNotice(updateFlow, t, i18n.language);
+  const update = quiet ? null : updateNotice(updateFlow, t, i18n.language);
+  const [masked] = usePrivacyMask();
+  const star = useStar({
+    here: page === 'today',
+    busy: isBadTime({
+      update: update !== null || updateFlow.done !== null, todo: now.todo, blank: nowBlank !== null,
+      used: [limits?.detail.five_hour, limits?.detail.seven_day].map((w) => w?.used_percentage ?? 0),
+      wrong: (note !== null && note.kind !== 'update') || (isShallow && !shallowDismissed),
+      masked, away: helpOpen || page === 'settings',
+    }),
+  });
+  const card = update ?? starNotice(star, t);
   useMenuSlide(sideHidden || noSide ? 0 : slim ? PLACE.navSlim : PLACE.nav);
   const onNote = useCallback((n: SideNote) => {
     if (n.kind === 'offline') onRetry();

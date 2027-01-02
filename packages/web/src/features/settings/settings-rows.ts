@@ -7,7 +7,7 @@ import { findStatusItem, type StatusPayload } from '../../lib/status-api';
 import type { DiagnosticBundle } from './install-sources';
 import { conditionalLines, hooksLine, proxyLine, serverLine, type SheetLine } from './sheet-logic';
 
-export const SETTINGS_ROWS = ['look', 'link', 'disk', 'bell', 'mask', 'dev', 'keys', 'help'] as const;
+export const SETTINGS_ROWS = ['look', 'link', 'disk', 'bell', 'mask', 'dev', 'keys', 'help', 'github'] as const;
 export type SettingsRowId = (typeof SETTINGS_ROWS)[number];
 
 /** 이름 없이 오면 맨 앞의 「언어와 테마」다. 읽지 못하는 말로 떠도 메뉴의 지구본을 누르면 언어가 바로 보인다. 나머지는 옛 칸 이름이고, 모르는 이름은 모두 「연결」이다. */

@@ -49,6 +49,7 @@ import { settingsRouter } from './routes/settings';
 import { statusRouter } from './routes/status';
 import { alertsRouter } from './routes/alerts';
 import { updatePromptRouter } from './routes/update-prompt';
+import { noticeStarRouter } from './routes/notice-star';
 import { codeCommitRouter } from './routes/code-history';
 import { talkFileSavedRouter } from './routes/talk-files';
 import { thisComputerRouter } from './routes/this-computer';
@@ -135,10 +136,13 @@ async function dispatchApi(req: Request, db: Database): Promise<Response> {
   if (settingsResponse) return settingsResponse;
 
   // /api/status — 상태 한 번에(비동기 — settings.json·셸 프로필 파일 IO). 대시보드 한 줄·설정 한 장·doctor 공용 판정.
-  // /api/update/prompt·/api/update/notes — 업데이트 확인 창의 기록·바뀐 점(비동기 — POST 본문·GitHub 조회).
+  // /api/update/prompt·/api/update/notes — 업데이트 안내의 기록·배포 글의 표시(비동기 — POST 본문·GitHub 조회).
   //   /api/update(POST 설치)는 versionRouter 의 정확 일치라 겹치지 않는다.
   const updatePromptResponse = await updatePromptRouter(req, db);
   if (updatePromptResponse) return updatePromptResponse;
+
+  const noticeStarResponse = await noticeStarRouter(req, db);
+  if (noticeStarResponse) return noticeStarResponse;
 
   const alertsResponse = await alertsRouter(req, db);
   if (alertsResponse) return alertsResponse;

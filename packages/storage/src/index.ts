@@ -198,7 +198,7 @@ export { getDayDays, getDayHours, namedTalks } from './queries/picture-day';
 export { getDayRewind } from './queries/picture-rewind';
 export { getTalkMinis, getTalkShape } from './queries/picture-talk';
 export { getUsualTalkWeight } from './queries/usual-talk';
-export { backfillDayTotals, recountDocCalls, recountMissedDocs } from './queries/day-totals';
+export { backfillDayTotals, countRecordDays, recountDocCalls, recountMissedDocs } from './queries/day-totals';
 export { settleUsage } from './queries/usage/settle';
 export { getUsageToday, getTypicalDay, type TypicalDay, getTopUsageSessions, getSessionUsageWeights, getCleanedSessionTotals, type CleanedSessionTotals, type UsageToday, type UsageDay, type UsageTopSession } from './queries/request/token-usage';
 export { getUsageWeek, type UsageWeek, type UsageWeekProject } from './queries/request/usage-week';
