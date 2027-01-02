@@ -10,6 +10,7 @@ import ko from '../../../locales/ko/ui.json';
 import zh from '../../../locales/zh/ui.json';
 import { contextTexts } from '../../components/picture/context-words';
 import { seatLabels } from '../../components/picture/seats';
+import { usedName } from '../../components/picture/words';
 import { i18next } from '../../lib/i18n';
 import { drawings, LANGS, touching, wordsIn, type Written } from '../../test-support/drawn-pictures';
 import { openRoom } from '../../test-support/theme-room';
@@ -59,7 +60,7 @@ describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], p
 
 describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], path]))('%s: 컨텍스트의 기준을 적은 대화', (theme, path) => {
   afterEach(async () => { await i18next.changeLanguage('ko'); });
-  it.each([['자동 압축 기준', { max: 400_000, why: 'default' }], ['모델의 한도', { max: 1_000_000, why: 'model' }]] as const)('%s: 글이 겹치지 않고, 모델의 한도로 나눴으면 그 수가 보인다', async (_, base) => {
+  it.each([['자동 압축 기준', { max: 400_000, why: 'default' }], ['모델의 한도', { max: 1_000_000, why: 'model' }], ['소수점이 든 모델의 한도', { max: 1_500_000, why: 'model' }]] as const)('%s: 글이 겹치지 않고, 모델의 한도로 나눴으면 그 수가 보인다', async (_, base) => {
     await folders.pictures[path]();
     const found: string[] = [];
     for (const lang of LANGS) {
@@ -81,7 +82,7 @@ describe.each(Object.keys(folders.pictures).map((path) => [path.split('/')[1], p
             const dots = Math.min(width - menu - 40, Math.round(height * .55)) * .3;
             if (theme === 'clock') found.push(...written.filter((w) => text.filled.includes(w.text) && w.right - w.left > dots).map((w) => `${at}: 「${w.text}」가 점선을 넘음`));
             if (!all.includes(`${Math.round(share * 100)}%`)) found.push(`${at}: 몫이 없음`);
-            else if (base.why === 'model' && !all.includes(lang === 'en' ? '1M' : '100万') && !all.includes('100만')) found.push(`${at}: 무엇으로 나눴는지 없음`);
+            else if (base.why === 'model' && !all.includes(usedName(base.max))) found.push(`${at}: 무엇으로 나눴는지 없음`);
           }
         }
       }
