@@ -58,7 +58,7 @@ function Card({ item, since, open, go }: { item: TrimItem; since: string; open: 
     <section className="trim-card" data-open={open || undefined}>
       <button type="button" className="trim-row" aria-expanded={open} onClick={() => pickTrim(open ? '' : item.key)}>
         <b data-tip={name} data-tip-cut="">{name}</b>{gain && !open ? <b>{gain.value}</b> : null}
-        <span>{kindOf(t, item)}. {whyOf(t, hide, item, since)}</span>
+        <span>{t('ui:trim.kind-why', { kind: kindOf(t, item), why: whyOf(t, hide, item, since) })}</span>
       </button>
       {open ? <Opened item={item} gain={gain} go={go} /> : null}
     </section>

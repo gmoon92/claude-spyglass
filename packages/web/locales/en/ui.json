@@ -2318,6 +2318,7 @@
   "trim.kind-rule": "Rule",
   "trim.kind-talk": "Open conversation",
   "trim.kind-tool": "Tool",
+  "trim.kind-why": "{{kind}}. {{why}}",
   "trim.last-old": "Last used on {{date}} under its old name, “{{name}}”.",
   "trim.last-used": "Last used on {{date}}.",
   "trim.leave-out": "Remove from list",

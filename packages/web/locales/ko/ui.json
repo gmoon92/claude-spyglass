@@ -2242,6 +2242,7 @@
   "trim.kind-rule": "규칙",
   "trim.kind-talk": "열려 있는 대화",
   "trim.kind-tool": "도구",
+  "trim.kind-why": "{{kind}}. {{why}}",
   "trim.last-old": "마지막으로 사용된 날은 {{date}}이고, 그때의 이름은 「{{name}}」입니다.",
   "trim.last-used": "마지막으로 사용된 날은 {{date}}입니다.",
   "trim.leave-out": "목록에서 제외",

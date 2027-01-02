@@ -2242,6 +2242,7 @@
   "trim.kind-rule": "ルール",
   "trim.kind-talk": "開いている会話",
   "trim.kind-tool": "ツール",
+  "trim.kind-why": "{{kind}}。{{why}}",
   "trim.last-old": "{{date}}に以前の名前「{{name}}」で使用されたのが最後です。",
   "trim.last-used": "最後に使用された日は{{date}}です。",
   "trim.leave-out": "リストから除外",

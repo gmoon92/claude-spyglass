@@ -2242,6 +2242,7 @@
   "trim.kind-rule": "规则",
   "trim.kind-talk": "打开中的对话",
   "trim.kind-tool": "工具",
+  "trim.kind-why": "{{kind}}。{{why}}",
   "trim.last-old": "最后一次是 {{date}} 以旧名称“{{name}}”使用。",
   "trim.last-used": "最后使用于 {{date}}。",
   "trim.leave-out": "从列表中移除",
