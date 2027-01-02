@@ -13,7 +13,9 @@
  * @module server/hit-rate/service
  */
 
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync, statSync, type Stats } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { Glob } from 'bun';
@@ -388,8 +390,7 @@ const unreadPaths = new Set<string>();
 let unreadCount = 0;
 
 /** 경로마다 마지막 답을 기억하는 읽기. 없으면 null, 다른 오류면 직전 답, 직전 답도 없으면 경고하고 null. */
-function makeRuleRead<T>(read: (path: string, last: T | undefined) => T): (path: string) => T | null {
-  const lastByPath = new Map<string, T | null>();
+function makeRuleRead<T>(read: (path: string, last: T | undefined) => T, lastByPath = new Map<string, T | null>()): (path: string) => T | null {
   return (path) => {
     const last = lastByPath.get(path);
     try {
@@ -427,16 +428,45 @@ const ruleDirFiles = makeRuleRead<string[]>((dir) => {
   }
 });
 
+interface DocFile { stamp: string; text: string; /** 문서 목록의 내용 해시와 같은 셈. 파일이 아니면 null. */ hash: string | null }
+const docFiles = new Map<string, DocFile | null>();
+const stampOf = (st: Stats): string => `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+const docFileOf = (stamp: string, bytes: Buffer): DocFile => ({ stamp, text: bytes.toString('utf8'), hash: createHash('sha256').update(bytes).digest('hex') });
 /**
  * 규칙 파일의 글. 바뀌지 않은 파일(stamp 가 같음)은 다시 열지 않는다 — 파일 하나를 여는 데 수십 ms 가 걸리는 기계가 있어
  * (실시간 검사) 뿌리 수십 개의 파일 수백 개를 매번 열면 계산보다 읽기가 오래 걸린다. 모두 담아도 수 MB 다(848개 118만 자 실측).
  */
-const ruleFileText = makeRuleRead<{ stamp: string; text: string }>((path, last) => {
+export const ruleFileText = makeRuleRead<DocFile>((path, last) => {
   const st = statSync(path);
-  const stamp = `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
+  const stamp = stampOf(st);
   if (last?.stamp === stamp) return last;
-  return { stamp, text: st.isFile() ? readFileSync(path, 'utf8') : '' };
-});
+  return st.isFile() ? docFileOf(stamp, readFileSync(path)) : { stamp, text: '', hash: null };
+}, docFiles);
+
+/** 여는 데 드는 것은 거의 기다림이라 나란히 열면 짧다. 더 늘려도 거의 줄지 않는다. */
+const OPEN_AT_ONCE = 8;
+/**
+ * 담아 둔 글이 없거나 바뀐 파일을 나란히 열어 담는다. 열지 못한 것은 적지 않는다 — 없는지 읽지 못했는지는 ruleFileText 가 다시 열어 보고 가른다.
+ * @param opened 하나를 열 때마다. 오래 걸려도 멈춘 것이 아님을 알린다.
+ */
+export async function openDocFiles(paths: Iterable<string>, opened: () => void): Promise<void> {
+  const left = new Set(paths).values();
+  const open = async (): Promise<void> => {
+    for (const path of left) {
+      try {
+        const st = statSync(path);
+        const stamp = stampOf(st);
+        if (st.isFile() && docFiles.get(path)?.stamp !== stamp) docFiles.set(path, docFileOf(stamp, await readFile(path)));
+      } catch { /* ruleFileText 가 가른다 */ }
+      opened();
+    }
+  };
+  await Promise.all(Array.from({ length: OPEN_AT_ONCE }, open));
+}
+
+/** 스킬은 그 폴더의 .md 까지. */
+const withSkillFolders = (files: Iterable<string>): string[] =>
+  [...files].flatMap((file) => (basename(file) === 'SKILL.md' ? (ruleDirFiles(dirname(file)) ?? []).filter((p) => !p.includes('/node_modules/')) : [file]));
 
 /** 한 뿌리에서 읽을 규칙 파일의 글(있는 것만). */
 function* ruleTextsOf(root: string, source: 'projectSettings' | 'userSettings'): Generator<{ path: string; text: string }> {
@@ -462,8 +492,11 @@ const importsIn = (path: string, text: string): string[] => [...text.matchAll(IM
  * 그리고 files 의 문서. 스킬은 그 폴더의 .md 까지 본다.
  * unread: 있는데 읽지 못한 것이 있다. 이때는 「어디에도 안 나온다」고 말할 수 없다.
  */
-export function readDocTexts(db: Database, files: Iterable<string>, now: number = Date.now()): { texts: Array<{ path: string; text: string }>; unread: boolean } {
-  const before = unreadCount;
+export async function readDocTexts(db: Database, files: Iterable<string>, now: number, opened: () => void): Promise<{ texts: Array<{ path: string; text: string }>; unread: boolean }> {
+  const own = withSkillFolders(files);
+  const loaded = listLoadedRulePaths(db, useWindowStart(now));
+  await openDocFiles([...loaded, ...own], opened);
+  const before = unreadCount; // 여기부터는 기다리지 않아 다른 읽기와 섞이지 않는다
   const texts = new Map<string, string>();
   const addRule = (path: string, text: string | undefined, depth = 0): void => {
     if (text === undefined || texts.has(path)) return;
@@ -471,13 +504,10 @@ export function readDocTexts(db: Database, files: Iterable<string>, now: number 
     if (depth < IMPORT_DEPTH) for (const to of importsIn(path, text)) addRule(to, ruleFileText(to)?.text, depth + 1);
   };
   for (const { source, root } of listRuleRoots(db)) for (const { path, text } of ruleTextsOf(root, source)) addRule(path, text);
-  for (const path of listLoadedRulePaths(db, useWindowStart(now))) addRule(path, ruleFileText(path)?.text);
-  for (const file of files) {
-    const all = basename(file) === 'SKILL.md' ? (ruleDirFiles(dirname(file)) ?? []).filter((p) => !p.includes('/node_modules/')) : [file];
-    for (const path of all) {
-      const read = ruleFileText(path);
-      if (read) texts.set(path, read.text);
-    }
+  for (const path of loaded) addRule(path, ruleFileText(path)?.text);
+  for (const path of own) {
+    const read = ruleFileText(path);
+    if (read) texts.set(path, read.text);
   }
   return { texts: [...texts].map(([path, text]) => ({ path, text })), unread: unreadCount !== before };
 }

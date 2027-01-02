@@ -337,14 +337,14 @@ describe('압축되어 모르는 것', () => {
 });
 
 describe('사용되지 않아 다듬을 문서', () => {
-  const found = (w: World, list: DocsOverview = computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW)) => {
+  const found = async (w: World, list: DocsOverview = computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW)) => {
     const uses = docUses(w.db, list, NOW);
-    const { docs, ...rest } = unusedDocs(w.db, list, uses, NOW);
+    const { docs, ...rest } = await unusedDocs(w.db, list, uses, NOW);
     // 후보와 뺀 것을 더하면 거르기의 「사용되지 않음」이다.
     // 「문서」를 셀 때 함께 센 것을 그대로 써도 같다.
     const kept = lastDocUses(w.db, NOW);
     expect(kept?.seen).not.toBeNull();
-    expect(unusedDocs(w.db, list, kept!, NOW)).toEqual({ docs, ...rest });
+    expect(await unusedDocs(w.db, list, kept!, NOW)).toEqual({ docs, ...rest });
     expect(docs.length + Object.values(rest.left_out).reduce((a, n) => a + n, 0)).toBe(uses.docs.filter((d) => d.state === 'unused').length);
     return { names: docs.map((d) => [d.doc.name, d.last_used, d.talk_days]).sort(), old: docs.flatMap((d) => d.old_name ?? []), ...rest };
   };
@@ -355,7 +355,7 @@ describe('사용되지 않아 다듬을 문서', () => {
     return w;
   };
 
-  it('생긴 지 30일이 넘고, 대화한 날이 10일을 넘고, 다른 글에 이름이 없을 때만 나온다', () => {
+  it('생긴 지 30일이 넘고, 대화한 날이 10일을 넘고, 다른 글에 이름이 없을 때만 나온다', async () => {
     const w = world('trim');
     try {
       w.file('CLAUDE.md', '- 배포할 때는 named-by-rule을 씁니다.\n- lonely-two 는 다른 문서다\n');
@@ -374,9 +374,9 @@ describe('사용되지 않아 다듬을 문서', () => {
       w.prompt('old', 'T1', at(40)); w.call('old', 'T1', at(40) + SEC, 'once', 'Agent');
       for (let n = 1; n <= 10; n++) { w.prompt(`t${n}`, 'T1', at(n)); w.prompt(`t${n}`, 'T2', at(n) + MIN); }
       for (const [tool, name] of [['Skill', 'busy'], ['Agent', 'helper']] as const) w.call('t1', 'T1', at(1) + SEC, name, tool);
-      expect(found(w)).toMatchObject({ names: [], left_out: { new: 1, by_hand: 1, few_talks: 6, named: 0, script_ran: 0, to_fix: 0 } });
+      expect(await found(w)).toMatchObject({ names: [], left_out: { new: 1, by_hand: 1, few_talks: 6, named: 0, script_ran: 0, to_fix: 0 } });
       w.prompt('t11', 'T1', at(11));
-      const { names, left_out, texts_unread } = found(w);
+      const { names, left_out, texts_unread } = await found(w);
       expect(names.sort()).toEqual([['lonely', null, 11], ['once', day(40), 11]]);
       expect(left_out).toEqual({ new: 1, by_hand: 1, few_talks: 1, named: 3, script_ran: 0, to_fix: 0 });
       expect(texts_unread).toBe(false);
@@ -385,7 +385,7 @@ describe('사용되지 않아 다듬을 문서', () => {
     }
   });
 
-  it('그동안 폴더의 파일을 명령이나 훅으로 돌린 스킬은 뺀다. 글만 읽었거나 31일 전에 돌린 것은 아니다', () => {
+  it('그동안 폴더의 파일을 명령이나 훅으로 돌린 스킬은 뺀다. 글만 읽었거나 31일 전에 돌린 것은 아니다', async () => {
     const w = talked('ran');
     try {
       for (const n of ['by-path', 'by-cd', 'by-long', 'by-old', 'by-open', 'by-hook', 'only-read', 'only-seen', 'path', 'long-ago']) w.doc('skill', n);
@@ -403,7 +403,7 @@ describe('사용되지 않아 다듬을 문서', () => {
       w.bash('t1', 'T1', at(31), 'bash .claude/skills/long-ago/run.sh');
       putHookRuns(w.db, { path: '/기록.jsonl', sessionId: 't1', offset: 1, state: '', waits: new Map(), hooks: [
         { event: 'Stop', tool: '', command: 'bash .claude/skills/by-hook/hook.sh', day: day(2), runs: 1, late: 0, due: 0, ms: [3], saved: 0, slow: [] }] }, NOW);
-      const { names, left_out } = found(w);
+      const { names, left_out } = await found(w);
       expect(names.map(([n]) => n)).toEqual(['helper', 'long-ago', 'only-read', 'only-seen', 'path']);
       expect(left_out).toMatchObject({ script_ran: 6, named: 0 });
     } finally {
@@ -412,21 +412,21 @@ describe('사용되지 않아 다듬을 문서', () => {
   });
 
   /** 저마다 스킬 하나를 두고 그 명령을 한 번 적는다. 명령의 X 는 그 스킬의 폴더다. */
-  const leftAfter = (name: string, commands: string[]): { kept: string[]; ran: number } => {
+  const leftAfter = async (name: string, commands: string[]): Promise<{ kept: string[]; ran: number }> => {
     const w = talked(name);
     try {
       commands.forEach((c, i) => {
         w.doc('skill', `tool-${i}`);
         w.bash('t1', 'T1', at(1) + i, c.replaceAll('X', `/여기/.claude/skills/tool-${i}`).replaceAll('NAME', `tool-${i}`));
       });
-      const { names, left_out } = found(w);
+      const { names, left_out } = await found(w);
       return { kept: names.map(([n]) => commands[Number(String(n).slice('tool-'.length))]!), ran: left_out.script_ran };
     } finally {
       w.close();
     }
   };
 
-  it('폴더를 어떻게 적어 돌렸든 돌린 것이다', () => {
+  it('폴더를 어떻게 적어 돌렸든 돌린 것이다', async () => {
     const ran = [
       'S=X && bash $S/run.sh',
       'S="X"; python3 "$S/a.py"',
@@ -451,10 +451,10 @@ describe('사용되지 않아 다듬을 문서', () => {
       'X/run.sh SKILL.md',
       'X/make.md.sh',
     ];
-    expect(leftAfter('ran-forms', ran)).toEqual({ kept: [], ran: ran.length });
+    expect(await leftAfter('ran-forms', ran)).toEqual({ kept: [], ran: ran.length });
   });
 
-  it('글만 가리키거나 보기만 한 명령은 돌린 것이 아니다', () => {
+  it('글만 가리키거나 보기만 한 명령은 돌린 것이 아니다', async () => {
     const seen = [
       'python3 줄-수.py X/SKILL.md "X/recipes/a.md"',
       'ls -la X 2>/dev/null',
@@ -466,10 +466,10 @@ describe('사용되지 않아 다듬을 문서', () => {
       'ls .claude/skills; bash NAME-more/run.sh',
       'bash NAME/run.sh; bash /여기/NAME/run.sh; ls /여기/skills/other',
     ];
-    expect(leftAfter('seen-forms', seen)).toEqual({ kept: seen, ran: 0 });
+    expect(await leftAfter('seen-forms', seen)).toEqual({ kept: seen, ran: 0 });
   });
 
-  it('하위 폴더의 CLAUDE.md 와, 규칙이 @ 로 불러온 글에 이름이 나와도 뺀다', () => {
+  it('하위 폴더의 CLAUDE.md 와, 규칙이 @ 로 불러온 글에 이름이 나와도 뺀다', async () => {
     const w = talked('texts');
     try {
       for (const n of ['in-sub', 'in-import', 'in-import-of-sub', 'in-old-sub', 'nowhere']) w.doc('skill', n);
@@ -480,7 +480,7 @@ describe('사용되지 않아 다듬을 문서', () => {
       const loaded = (path: string, text: string, loaded_at: number): DocLoadRow =>
         ({ source: 'instructions', ref_id: `l${++seq}`, session_id: 't1', agent_id: null, cwd: null, loaded_at, file_path: w.file(path, text), content_hash: null, bytes: null, status: 'ok', part: 'full' });
       insertDocLoads(w.db, [loaded('qa/CLAUDE.md', '- in-sub 를 쓴다\n- @role.md', at(29)), loaded('old/CLAUDE.md', '- in-old-sub 를 쓴다', at(31))]);
-      const { names, left_out, texts_unread } = found(w);
+      const { names, left_out, texts_unread } = await found(w);
       expect(texts_unread).toBe(false);
       expect(names.map(([n]) => n)).toEqual(['in-old-sub', 'nowhere']);
       expect(left_out.named).toBe(3);
@@ -489,7 +489,7 @@ describe('사용되지 않아 다듬을 문서', () => {
     }
   });
 
-  it('「문서」가 고칠 것으로 올린 것은 뺀다. 까닭이 둘이면 먼저 맞는 하나에만 센다', () => {
+  it('「문서」가 고칠 것으로 올린 것은 뺀다. 까닭이 둘이면 먼저 맞는 하나에만 센다', async () => {
     const w = talked('fix');
     try {
       for (const n of ['to-fix', 'too-broad', 'never-missed', 'ran-and-fix']) w.doc('skill', n);
@@ -497,7 +497,7 @@ describe('사용되지 않아 다듬을 문서', () => {
       const list = computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW);
       const rule = { called_turns: 0, manual_turns: 2, held_turns: 0, compacted_turns: 0, hit_rate: 0, broad: false };
       const rules: Record<string, typeof rule> = { 'to-fix': rule, 'ran-and-fix': rule, 'too-broad': { ...rule, broad: true }, 'never-missed': { ...rule, manual_turns: 0 } };
-      const { names, left_out } = found(w, { ...list, docs: list.docs.map((d) => ({ ...d, rule: rules[d.name]! })) });
+      const { names, left_out } = await found(w, { ...list, docs: list.docs.map((d) => ({ ...d, rule: rules[d.name]! })) });
       expect(names.map(([n]) => n)).toEqual(['never-missed', 'too-broad']);
       expect(left_out).toMatchObject({ script_ran: 1, to_fix: 1 });
     } finally {
@@ -505,7 +505,7 @@ describe('사용되지 않아 다듬을 문서', () => {
     }
   });
 
-  it('이름을 바꿨으면 옛 이름으로 사용된 날까지 보고, 그날의 이름을 함께 준다. 그동안 옛 이름으로 부른 것은 뺀다', () => {
+  it('이름을 바꿨으면 옛 이름으로 사용된 날까지 보고, 그날의 이름을 함께 준다. 그동안 옛 이름으로 부른 것은 뺀다', async () => {
     const w = talked('renamed');
     try {
       w.doc('skill', 'was-name', { dir: 'moved', gone: true });
@@ -518,7 +518,7 @@ describe('사용되지 않아 다듬을 문서', () => {
       w.doc('skill', 'was-wanted', { dir: 'wanted', gone: true });
       w.doc('skill', 'new-wanted', { dir: 'wanted' });
       w.call('t29', 'T1', at(29), 'was-wanted');
-      const { names, old, left_out } = found(w);
+      const { names, old, left_out } = await found(w);
       expect(names).toEqual([['kept-name', day(40), 11], ['now-name', day(60), 11]]);
       expect(old).toEqual(['was-name']);
       expect(left_out.named).toBe(1);

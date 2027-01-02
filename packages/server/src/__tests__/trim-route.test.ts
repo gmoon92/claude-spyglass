@@ -1,6 +1,6 @@
 /** GET /api/trim 과 POST /api/trim/excluded. 지어낸 폴더와 기록으로, 옮기고 되돌리는 것까지 본다. */
 import { afterAll, beforeAll, describe, expect, it, setSystemTime } from 'bun:test';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createProxyRequest, createRequest, createSession, deleteOldData, insertDocLoads, pruneSummaryTables, SpyglassDatabase, splitConversation, storeProxyPayloadChunks } from '@spyglass/storage';
@@ -134,6 +134,16 @@ describe('후보', () => {
       const tokens = await size();
       if (isWhole) expect(tokens).toBe(whole); else expect(tokens).toBeLessThan(10);
     }
+    w.close();
+  });
+
+  it('링크로 이어진 같은 문서는 겹친 것이 아니다', async () => {
+    const w = world('linked');
+    const own = w.file('CLAUDE.md', `- ${SAME[0]}\n`);
+    const link = join(dirname(own), 'AGENTS.md');
+    symlinkSync(own, link);
+    for (const path of [own, link]) w.load('t1', noon(1), path);
+    expect(item(await w.get(), 'repeated-rule')).toBeUndefined();
     w.close();
   });
 
