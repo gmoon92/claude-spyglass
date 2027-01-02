@@ -36,7 +36,7 @@ function Filled({ value: { runs, weight, guessed, models } }: { value: Runs }): 
         <ul>
           {models.map((m) => (
             <li key={m.model ?? ''}>
-              <span><b>{m.model ? modelName(m.model) : t('ui:today.unknown')}</b><span>{times(m.runs)} {usedName(m.weight)}</span></span>
+              <span><b>{m.model ? modelName(m.model) : t('ui:today.unknown')}</b><span>{[times(m.runs), m.weight > 0 && usedName(m.weight)].filter(Boolean).join(' · ')}</span></span>
               <span className="meter" aria-hidden="true"><b style={{ width: `${weight > 0 ? (m.weight / weight) * 100 : 0}%` }} /></span>
             </li>
           ))}

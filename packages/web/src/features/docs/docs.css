@@ -82,6 +82,7 @@
 .again-band + .again-axis { display: block; height: 18px; margin-bottom: var(--space-5); }
 .docs-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
 .docs-cols h2 { margin-bottom: var(--space-2); font-size: var(--text-body); }
+.docs-cols h2 > small { font-size: var(--text-small); font-weight: var(--w); }
 .docs-cols h3 { font-size: var(--text-small); font-weight: var(--w-mid); }
 .again-side { display: grid; gap: var(--space-5); }
 .again-side > .kit-btn { justify-self: start; }

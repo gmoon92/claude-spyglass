@@ -193,7 +193,7 @@ function Edited({ row, days }: { row: WeaveRow; days: DocDays }): ReactElement |
   );
   return (
     <section className="kit-num">
-      <h2>{t('ui:docs-detail.edited', { date: dayWords(dayOfCell(days.from, cell)) })}</h2>
+      <h2>{t('ui:docs-detail.edited')} <small className="kit-sub">{dayWords(dayOfCell(days.from, cell))}</small></h2>
       {state === 'ready' ? <div className="docs-sides">{side(t('ui:docs-detail.before'), before)}{side(t('ui:docs-detail.after'), after)}</div>
         : <p className="kit-sub">{state === 'soon' ? t('ui:docs-detail.soon', { date: dayWords(dayOfCell(days.from, cell + 8)) }) : t('ui:docs-detail.few')}</p>}
       {near.length > 0 ? <p className="kit-sub kit-small">{t('ui:docs-detail.near', { names: near.slice(0, NEAR).map((n) => hide.path(n)).join(', ') })}{near.length > NEAR ? ` ${t('ui:docs-detail.near-more', { n: near.length - NEAR })}` : ''}</p> : null}

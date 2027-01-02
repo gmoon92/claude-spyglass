@@ -701,10 +701,10 @@ it('에이전트 문서에는 최근 30일의 실행이 나온다. 답이 올 �
   expect(all('.docs-runs ~ .docs-cols')).toHaveLength(1);
   expect(all('.docs-runs li > span > b').map((b) => b.textContent).filter(Boolean)).toEqual(['Haiku 5.5', 'ui:today.unknown']);
   expect(all('.docs-runs .meter b').map((b) => b.style.width)).toEqual(['75%', '25%']);
+  expect(all('.docs-runs li > span > b + span').map((b) => b.textContent)).toEqual(['ui:panels.times · 300', 'ui:panels.times · 100']);
   expect(text('.docs-runs')).toContain('ui:docs-detail.runs-guessed');
 });
 
-it('스킬 문서에는 실행이 나오지 않는다', async () => {
 it('사용된 적 없는 문서도 오른쪽 칸에 제목이 먼저 선다', async () => {
   answers['/api/docs-health/docs/8/asks'] = { ...ASKS, missed: [], called: [] };
   answers['/api/docs-health/docs/8/runs'] = { runs: 0, guessed: 0, weight: 0, models: [] };
@@ -713,6 +713,7 @@ it('사용된 적 없는 문서도 오른쪽 칸에 제목이 먼저 선다', as
   expect([...right.children].map((e) => e.textContent)).toEqual(['ui:docs-detail.asks-called', 'ui:docs-detail.asks-none']);
 });
 
+it('스킬 문서에는 실행이 나오지 않는다', async () => {
   await openDoc();
   expect([all('.docs-cols').length, all('.docs-runs').length]).toEqual([1, 0]);
 });
