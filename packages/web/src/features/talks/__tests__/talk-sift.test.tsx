@@ -11,6 +11,7 @@ import type { Talk, TalkCell, TalkTool, TalkTurn, TalkTurnStep } from '@spyglass
 import { dropSift } from '../../../components/panels/talk-sift';
 import { ToolsPanel } from '../../../components/panels/ToolsPanel';
 import type { PictureProps } from '../../../components/picture/Picture';
+import { setPrivacyMask } from '../../../lib/privacy-mask';
 import { screenKeys } from '../../../lib/screen-keys';
 import { initialSSEState, useSSEStore } from '../../../stores/sse-store';
 import { useViewStore } from '../../../stores/view-store';
@@ -100,7 +101,7 @@ beforeEach(async () => {
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); setPrivacyMask(false); });
 
 it('패널의 수, 목록의 줄, 그림의 밝은 칸이 같고, 남은 요청은 모두 그 도구를 쓴 것이다', async () => {
   for (const [id, kind, name] of [['a', 'edit', '파일 고치기'], ['a', 'run', '명령 실행'], ['b', 'run', '명령 실행']] as const) {
@@ -142,6 +143,16 @@ it('종류는 그 종류의 도구 가운데 하나라도 쓴 요청이다', asy
   await press(find('파일', '.tool-groups button'));
   const right = [...new Set([...placesOf('read', 40), ...placesOf('edit', 40)])];
   expect([lines().length, lit()]).toEqual([right.length, right.length]);
+});
+
+it('이름을 가리면 거른 줄의 코드에도 요청의 글과 파일 이름이 남지 않는다', async () => {
+  await open('/sessions/a');
+  await press(tool('파일 고치기'));
+  const code = (): string => lines().map((e) => e.outerHTML).join('');
+  expect(code()).toMatch(/요청 \d+.*파일 \d+/);
+  act(() => setPrivacyMask(true));
+  expect(lines()).toHaveLength(placesOf('edit', 40).length);
+  expect(code()).not.toMatch(/요청 \d|파일 \d/);
 });
 
 it('더 거르면 그대로 남는 요청은 옛 자리에서 미끄러지고, 풀면 사이에 줄이 끼어 바로 바뀐다', async () => {

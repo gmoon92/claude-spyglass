@@ -69,6 +69,12 @@ export function DocsWeave({ weave, ahead, told, onDoc }: { weave: WeaveRead; ahe
   const [all, setAll] = useState(false);
   const menu = useRef<HTMLButtonElement>(null);
   const place = useRef<HTMLElement>(null);
+  // key 에는 이름이 들어 있어 가리기를 켜도 남는다. 처음 본 차례의 번호로 부르고, 줄의 차례가 바뀌어도 그대로 둔다.
+  const slides = useRef(new Map<string, number>()).current;
+  const slideOf = (key: string): number => {
+    if (!slides.has(key)) slides.set(key, slides.size);
+    return slides.get(key)!;
+  };
   useRowsSlide(place, `${kept.kind} ${kept.show}`);
   const [base, setBase] = useState<{ of: string; rows: readonly WeaveRow[] } | null>(null);
   // 지난 목록도 없이 세는 중이면 불린 문서만 안다. 어느 쪽인지로 걸러 두었거나 불린 것이 없으면 보일 줄이 아직 없다.
@@ -120,7 +126,7 @@ export function DocsWeave({ weave, ahead, told, onDoc }: { weave: WeaveRead; ahe
   };
   const row = (was: WeaveRow): ReactElement => {
     const r = now.get(was.key) ?? was;
-    return <Row key={r.key} row={r} tall={(was.missed?.n ?? 0) > 0 && stood.has(r.key)} from={days.from} first={first} most={sift.order === 'most'} name={hide.path(r.name)} renamed={r.renamed === null ? null : hide.path(r.renamed)} copy={copyTarget({ path: r.path }, hide.masked)} onDoc={onDoc} />;
+    return <Row key={r.key} slides={slideOf(r.key)} row={r} tall={(was.missed?.n ?? 0) > 0 && stood.has(r.key)} from={days.from} first={first} most={sift.order === 'most'} name={hide.path(r.name)} renamed={r.renamed === null ? null : hide.path(r.renamed)} copy={copyTarget({ path: r.path }, hide.masked)} onDoc={onDoc} />;
   };
   const why = [wanted && t('ui:docs-home.why-word', { word: wanted }), sift.kind !== 'all' && t(KIND_KEYS[sift.kind]), sift.show !== 'all' && t(SHOW_KEYS[sift.show])].filter(Boolean).join(' · ');
   return (
@@ -208,11 +214,11 @@ function Tail({ row: { state, calls, days, last, missed }, most, renamed }: { ro
 }
 
 /** @param tall 고칠 것으로 선 줄. 늦게 안 것은 줄의 높이를 바꾸지 않고 줄 끝에만 적는다. */
-function Row({ row, tall, from, first, most, name, renamed, copy, onDoc }: { row: WeaveRow; tall: boolean; from: string; first: number; most: boolean; name: string; renamed: string | null; copy: CopyTargetProps; onDoc: (id: number, day?: string) => void }): ReactElement {
+function Row({ slides, row, tall, from, first, most, name, renamed, copy, onDoc }: { slides: number; row: WeaveRow; tall: boolean; from: string; first: number; most: boolean; name: string; renamed: string | null; copy: CopyTargetProps; onDoc: (id: number, day?: string) => void }): ReactElement {
   const { t } = useTranslation();
   const { id, missed } = row;
   return (
-    <div className="docs-row" data-slides={row.key} data-fix={tall || undefined} {...copy}>
+    <div className="docs-row" data-slides={slides} data-fix={tall || undefined} {...copy}>
       {id === null
         ? <span className={row.state === 'gone' ? 'docs-gone' : undefined} data-tip={row.state === 'gone' ? t('ui:docs-home.gone') : undefined}>{name}</span>
         : <button type="button" className="docs-open" onClick={() => onDoc(id)}>{name}</button>}

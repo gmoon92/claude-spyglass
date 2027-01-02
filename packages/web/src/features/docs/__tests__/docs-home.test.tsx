@@ -291,6 +291,8 @@ it('창을 켜 둔 채 자정이 지나면 칸과 안 사용된 횟수와 그때
   }
 });
 
+/** 미끄러진 줄의 번호로 지금 선 줄의 이름을 찾는다. */
+const namesAt = (slid: readonly string[]): string[] => slid.map((n) => text(`[data-slides="${n}"] > :first-child`));
 const pickSift = async (...keys: string[]): Promise<void> => {
   await click('.docs-sift [aria-haspopup]');
   for (const key of keys) await click('[role=menuitemradio]', `docs-home.${key}`);
@@ -360,7 +362,7 @@ it('종류로 거르면 남은 줄이 제자리를 찾아 미끄러지고, 차�
     expect([names(), slid]).toEqual([['a4', 'a3', 'b1', 'a2', 'a1'], []]);
     await click('.docs-find [aria-haspopup]', 'kind-all');
     await click('[role=menuitemradio]', 'kind-agent');
-    expect([names(), slid]).toEqual([['a4', 'a3', 'a2', 'a1'], ['agent:a2', 'agent:a1']]);
+    expect([names(), namesAt(slid)]).toEqual([['a4', 'a3', 'a2', 'a1'], ['a2', 'a1']]);
     await pickSift('show-used');
     slid.length = 0;
     await click('.docs-sift .kit-btn.text');
@@ -454,6 +456,24 @@ it('걸러 두었으면 새 값에서 그 쪽이 아닌 줄은 빠지고, 새로
   expect(lines()).toEqual(['alpha', 'zeta', '+ui:docs-home.more']);
   await click('.docs-weave > .docs-fold');
   expect(names()).toEqual(['alpha', 'zeta', 'aged']);
+});
+
+it('늦게 온 값에서 문서의 차례가 바뀐 뒤 걸러도 남은 줄은 모두 제 옛 자리에서 미끄러진다', async () => {
+  localStorage.setItem('spyglass:docs-sift', 'unused,recent');
+  const stood = [use('a1', 'unused', null), use('b1', 'unused', null, 'agent'), use('b2', 'unused', null, 'agent')];
+  answers['/api/picture/docs'] = { ...DAYS, docs: [] };
+  answers['/api/docs-health?'] = { ...HEALTH, uses: [use('late', 'unused', null), ...stood], docs: [] };
+  const { done } = countLong({ uses: stood, docs: [], rule_hits: [] });
+  await open('/docs');
+  done();
+  await settle(600);
+  expect(lines()).toEqual(['a1', 'b1', 'b2', '+ui:docs-home.more']);
+  const { slid, stop } = watchSlides();
+  try {
+    await click('.docs-find [aria-haspopup]', 'kind-all');
+    await click('[role=menuitemradio]', 'kind-agent');
+    expect([names(), namesAt(slid)]).toEqual([['b1', 'b2'], ['b1', 'b2']]);
+  } finally { stop(); }
 });
 
 it('접은 줄도 새 값에서 쪽이 바뀌면 그쪽 접은 줄로 옮긴다. 접은 것과 위에 선 것을 더하면 그 쪽의 수다', async () => {
@@ -701,6 +721,14 @@ it('오른쪽 클릭으로 문서의 줄은 경로를, 요청의 줄은 번호�
   await act(async () => setPrivacyMask(true));
   expect(all('.again-hit')).toHaveLength(2);
   expect(all('[data-copy-path], [data-copy-id]')).toHaveLength(0);
+});
+
+it('이름을 가리면 줄의 코드에도 원래 이름이 남지 않는다', async () => {
+  await open('/docs');
+  const code = (): string => all('.docs-row').map((e) => e.outerHTML).join('');
+  expect(code()).toContain('report');
+  await act(async () => setPrivacyMask(true));
+  expect(code()).not.toContain('report');
 });
 
 it.each(['/docs/fix', '/docs/tools', '/docs/tools/Bash', '/docs/never/skill%3Acopied'])('옛 묶음의 주소 %s 는 한눈으로 간다', async (old) => {
