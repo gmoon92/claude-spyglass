@@ -153,10 +153,10 @@
 | `--unripe` | 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
 | `--usual` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
 | `--view-far` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
-| `--view-far-shape` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
+| `--view-far-shape` | 풍경, 돌, 시계, 나무 | 값 파일 `themes/<테마>/tokens.css` |
 | `--view-high` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
 | `--view-land` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
-| `--view-land-shape` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
+| `--view-land-shape` | 풍경, 돌, 시계, 나무 | 값 파일 `themes/<테마>/tokens.css` |
 | `--view-low` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
 | `--water` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |
 | `--weave-0` | 풍경, 돌, 시계, 나무 | [풍경](color-landscape.md) [돌](color-stone.md) [시계](color-clock.md) [나무](color-tree.md) |

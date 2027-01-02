@@ -205,6 +205,13 @@ function icon(name, x, y, size, ink, mark) {
 
 // 색 ─ 테마마다 한 장, 밝음과 어두움을 나란히
 const colorNames = (theme) => Object.keys(theme.light).map((k) => k.slice(2));
+// 값으로 가른다. 색과 그라데이션만 색 칸이 되고, 수 하나는 표에만 적고, 나머지(모양의 path 같은 것)는 이름만 남긴다
+const stopsOf = (value) => {
+  const stops = value.split(',').map((s) => s.trim().match(/^([\d.]+) (#[0-9a-f]{6})$/i));
+  return stops.length > 1 && stops.every(Boolean) ? stops : null;
+};
+const kindOf = (value) => (color(value) || stopsOf(value) ? 'paint' : /^-?(\d*\.)?\d+(px|%|m?s)?$/.test(value) ? 'number' : 'other');
+const artKind = (theme, name) => kindOf(resolveVar(envOf(theme, 'light')[`--${name}`], envOf(theme, 'light')));
 const groupsOf = (theme) => {
   const names = colorNames(theme);
   const known = new Set(COLOR_GROUPS.flatMap(([, uses]) => Object.keys(uses)));
@@ -243,23 +250,22 @@ function colorSvg(theme) {
     }
     y += 36;
     out.push(text(x + 24, y, '그림 안에서만', { size: 13, weight: 650, fill: sub }));
-    art.forEach((name, n) => {
+    const chips = art.filter((name) => artKind(theme, name) === 'paint');
+    chips.forEach((name, n) => {
       const cx = x + 24 + (n % 4) * 112;
       const cy = y + 12 + Math.floor(n / 4) * 48;
       const value = resolveVar(env[`--${name}`], env);
-      const stops = value.split(',').map((s) => s.trim().match(/^([\d.]+) (#[0-9a-f]{6})$/i));
-      if (stops.length > 1 && stops.every(Boolean)) {
+      const stops = stopsOf(value);
+      if (stops) {
         const id = `g-${mode}-${name}`;
         const last = Number(stops.at(-1)[1]) || 1;
         out.push(`<linearGradient id="${id}">${stops.map((s) => `<stop offset="${+(s[1] / last).toFixed(3)}" stop-color="${s[2]}"/>`).join('')}</linearGradient><rect x="${cx}" y="${cy}" width="100" height="24" rx="4" fill="url(#${id})"/>`);
-      } else if (color(value)) {
-        out.push(rect(cx, cy, 100, 24, value, paint('stroke', env['--line']), 4));
       } else {
-        out.push(text(cx + 50, cy + 16, value, { size: 11, fill: ink, font: MONO, anchor: 'middle' }));
+        out.push(rect(cx, cy, 100, 24, value, paint('stroke', env['--line']), 4));
       }
       out.push(text(cx, cy + 38, `--${name}`, { size: 10, fill: sub, font: MONO }));
     });
-    const height = y + 12 + Math.ceil(art.length / 4) * 48 + 16;
+    const height = y + 12 + Math.ceil(chips.length / 4) * 48 + 16;
     const shadow = resolveVar(env['--shadow'], env).match(/^0 (\d+)px (\d+)px (rgba\([^)]+\))/);
     const defs = shadow ? `<filter id="drop-${mode}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="${shadow[1] / 3}" stdDeviation="${shadow[2] / 8}" flood-color="${hex(color(shadow[3]))}" flood-opacity="${color(shadow[3]).a}"/></filter>` : '';
     return { out: [defs, ...out], height, bg: env['--bg'] };
@@ -280,7 +286,9 @@ function colorMd(theme) {
   ];
   for (const [, rows] of groups) for (const [name, use] of rows) lines.push(`| \`--${name}\` | ${cell(light, name)} | ${ratio(light, name)} | ${cell(dark, name)} | ${ratio(dark, name)} | ${usedToken(name, theme.id) ? use : NOWHERE} |`);
   lines.push('', '## 그림 안에서만 쓰는 값', '', '이 테마의 `pictures.js` 만 읽는다. 단추와 글에는 쓰지 않는다.', '', '| 이름 | 밝음 | 어두움 |', '|---|---|---|');
-  for (const name of art) lines.push(`| \`--${name}\`${usedToken(name, theme.id) ? '' : ` ${NOWHERE}`} | ${cell(light, name)} | ${cell(dark, name)} |`);
+  const shown = art.filter((name) => artKind(theme, name) !== 'other');
+  for (const name of shown) lines.push(`| \`--${name}\`${usedToken(name, theme.id) ? '' : ` ${NOWHERE}`} | ${cell(light, name)} | ${cell(dark, name)} |`);
+  if (shown.length < art.length) lines.push('', '모양을 그리는 값은 여기에 적지 않는다. 이름은 [테마마다 다른 값](names-theme.md)에, 값은 값 파일에 있다.');
   return `${lines.join('\n')}\n`;
 }
 
@@ -551,7 +559,7 @@ function overviewSvg() {
   return svg(1200, y, '한눈에 보는 색, 글꼴, 기호', [rect(0, 0, 1200, y, env['--face']), ...body]);
 }
 
-const more = valueTables({ WEB, MONO, DESKTOP_MAIN: 'packages/desktop/src/main/main.js', appFiles: code.map(([file]) => file), usedToken, NOWHERE, LOCALE: 'packages/web/locales/ko/ui.json', read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact });
+const more = valueTables({ WEB, MONO, DESKTOP_MAIN: 'packages/desktop/src/main/main.js', appFiles: code.map(([file]) => file), artKind, usedToken, NOWHERE, LOCALE: 'packages/web/locales/ko/ui.json', read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact });
 
 const indexMd = () => [
   '# 견본', '', '이 글이 답하는 물음: 색, 기호, 글자, 부품을 눈으로 보려면 어디를 여나?', '', MARK, '',

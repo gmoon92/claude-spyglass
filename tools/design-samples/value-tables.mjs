@@ -46,7 +46,7 @@ function parse(css, file) {
 }
 
 export function valueTables(ctx) {
-  const { WEB, DESKTOP_MAIN, appFiles, usedToken, NOWHERE, LOCALE, read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact } = ctx;
+  const { WEB, DESKTOP_MAIN, appFiles, artKind, usedToken, NOWHERE, LOCALE, read, list, MARK, FONT, baseVars, themes, envOf, px, color, paint, resolveVar, text, rect, svg, box, icon, styleOf, exact } = ctx;
 
   const inAreas = (pattern) => AREAS.flatMap((area) => list(`${WEB}/${area}`, { recursive: true }).filter((f) => pattern.test(f) && !/__tests__|test-support/.test(f)).map((f) => `${area}/${f}`)).sort();
   const rules = inAreas(/\.css$/).flatMap((file) => parse(read(`${WEB}/${file}`), file));
@@ -285,7 +285,7 @@ export function valueTables(ctx) {
   const namesThemeMd = () => [
     '# 테마마다 다른 값', '', '이 글이 답하는 물음: css 에서 본 이 이름은 어느 테마에 있고 어디를 보나?', '', MARK, '',
     ...table(['이름', '있는 테마', '보는 곳'], themeNames.map((n) => [code(n), themes.filter((t) => n in t.light).map((t) => t.name).join(', '),
-      n === '--shadow' ? '[그림자](shadows.md)' : themes.map((t) => `[${t.name}](color-${t.id}.md)`).join(' ')])),
+      n === '--shadow' ? '[그림자](shadows.md)' : themes.every((t) => t.light[n] && artKind(t, n.slice(2)) === 'other') ? '값 파일 `themes/<테마>/tokens.css`' : themes.map((t) => `[${t.name}](color-${t.id}.md)`).join(' ')])),
   ].join('\n') + '\n';
 
   // ───── 하지 않는 것의 본보기 ─────
