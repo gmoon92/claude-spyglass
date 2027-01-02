@@ -3,7 +3,7 @@
  *
  * 왼쪽은 지금 설명과 대어 보기, 고치기 앞뒤, 파일의 자리. 오른쪽은 안 불린 때(없으면 불린 때)의 내 말이다.
  * 대어 보기는 낱말이 든 지난 내 말을 찾을 뿐이다. 그 낱말을 넣으면 불린다고 말하지 않고, 파일도 고치지 않는다.
- * 늦으면(앱을 막 켜서 세는 중이면) 이름부터 보이고 날짜 줄의 자리를 잡아 둔다. 높이를 모르는 그림의 아래는 그림이 선 뒤에 보인다.
+ * 늦으면(앱을 막 켜서 세는 중이면) 이름부터 보인다. 날짜 줄의 자리는 늘 같고, 높이를 모르는 그림의 아래는 그림이 선 뒤에 보인다.
  * 그래서 늦게 와도 먼저 선 것이 밀리지 않는다.
  * 호출 흐름: DocsScreen → <DocDetail/> → /api/docs-health/docs/:id/asks · /api/docs-health/pairs · /api/picture/docs · /api/docs-health · /api/find.
  */
@@ -62,9 +62,9 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
 
   const waiting = !doc || daysRead.waiting || around.waiting || asks.waiting;
   const late = useLate(waiting ? 'doc' : null);
-  // 곧 오면 한 번에 그리고, 늦으면 자리를 잡는다. 잡은 자리는 이 문서를 보는 동안 그대로다.
-  const [place, setPlace] = useState<'none' | 'held' | 'drawn'>('none');
-  if (place === 'none' && (late || !waiting)) setPlace(late ? 'held' : 'drawn');
+  // 곧 오면 한 번에 그리고, 늦으면 찾는 중이라고 적는다.
+  const [shown, setShown] = useState(false);
+  if (!shown && (late || !waiting)) setShown(true);
 
   const first = days ? firstCell(days.from, recorded) : 0;
   const row = useMemo(() => {
@@ -83,11 +83,11 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
     : doc.rule?.broad ? t('ui:docs-detail.broad-rule')
       : doc.rule === null ? t(health?.rules_unread ? 'ui:docs-detail.rules-unread' : 'ui:docs-detail.no-rule') : null;
   const head = <header className="docs-head"><h1>{hide.path(named.name)}</h1>{shut}</header>;
-  if (place === 'none') return head;
+  if (!shown) return head;
   return (
     <>
       {head}
-      <div className="docs-when" data-held={place === 'held' || undefined}>
+      <div className="docs-when">
         {doc && !daysRead.waiting ? (
           <div className="docs-sum kit-sub kit-num">
             <p>{[

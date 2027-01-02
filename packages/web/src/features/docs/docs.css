@@ -118,7 +118,7 @@
 .docs .docs-sum .kit-btn { width: 24px; height: 24px; padding: 0; font-weight: var(--w-mid); }
 .docs .docs-sum ul { flex-basis: 100%; margin: var(--space-1) 0 0; padding: 0; list-style: none; }
 .docs-band { display: block; margin: var(--space-4) 0 var(--space-5); }
-.docs .docs-band, .docs .docs-band:hover { border-top: 0; background: none; box-shadow: none; }
+.docs .docs-band, .docs .docs-band:hover { min-height: 0; border-top: 0; background: none; box-shadow: none; }
 .docs-band .docs-cells { width: 100%; }
 .docs-band .docs-cells:not([data-two]) i { height: 28px; }
 .docs-desc { white-space: pre-wrap; user-select: text; }
