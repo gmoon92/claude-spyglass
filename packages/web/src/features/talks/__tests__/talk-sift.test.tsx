@@ -106,7 +106,7 @@ it('패널의 수, 목록의 줄, 그림의 밝은 칸이 같고, 남은 요청�
     dropSift();
     await open(`/sessions/${id}`);
     const button = tool(name)!;
-    const n = numbers(button.querySelector('.panel-pair')!.textContent!)[0];
+    const n = numbers(button.querySelector('small')!.textContent!)[0];
     await press(button);
     const right = placesOf(kind, TALKS[id]![0]);
     expect([n, lines().length, lit(), numbers(host.querySelector('.talks-nav h2')!.textContent!)]).toEqual([right.length, right.length, right.length, [TALKS[id]![0], right.length]]);

@@ -43,20 +43,32 @@ const rows = (): string[] => [...host.querySelectorAll('.tool-rows li')].map((li
 const bars = (): string[] => [...host.querySelectorAll<HTMLElement>('.meter b')].map((b) => b.style.width);
 const button = (words: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.includes(words));
 
-it('줄은 그 도구를 쓴 요청이 많은 것부터이고 막대는 그 몫이다. 시간을 모르는 것은 횟수까지만 적는다', async () => {
+it('줄은 오래 걸린 것부터이고 막대는 잰 시간의 몫이다. 시간을 모르는 것은 막대 없이 요청 수와 횟수만 적는다', async () => {
   answer = { tools: [tool('run', 78, 300_000, { failed: 3, turns: [2] }), tool('edit', 24, 100_000, { turns: [1, 2, 3, 4] }), tool('agent', 2, null, { turns: [3, 4] })], slowest: null, of: 9 };
   await show({ talkId: 's 1' });
   expect(urls).toContain('/api/talks/tools?id=s%201');
-  expect(rows()).toEqual([
-    expect.stringMatching(/^ui:usage-view\.call\.edit.*times · /), expect.stringMatching(/^ui:panels\.tool-agent.*times$/), expect.stringMatching(/^ui:usage-view\.call\.command.*tool-failed · /),
+  expect([...host.querySelectorAll('.tool-rows li')].map((li) => [...li.querySelectorAll('.panel-pair > *')].map((e) => e.textContent))).toEqual([
+    ['ui:usage-view.call.command', tookName(300_000)], ['ui:usage-view.call.edit', tookName(100_000)], ['ui:panels.tool-agent', ''],
   ]);
-  expect(bars()).toEqual(['100%', '50%', '25%']);
+  expect([...host.querySelectorAll('.tool-rows small')].map((s) => s.textContent)).toEqual([
+    'ui:panels.tool-asks · ui:panels.times · ui:panels.tool-failed', 'ui:panels.tool-asks · ui:panels.times', 'ui:panels.tool-asks · ui:panels.times',
+  ]);
+  expect(bars()).toEqual(['75%', '25%']);
   expect(host.querySelector('.tool-slow')).toBeNull();
+});
+
+it('거르거나 찾아도 남은 줄의 막대는 길이가 그대로다', async () => {
+  dropSift();
+  answer = { tools: [tool('run', 7, 300_000), tool('edit', 2, 100_000)], slowest: null, of: 9 };
+  await show({ talkId: 's1' });
+  await act(async () => button('call.edit')!.click());
+  expect(bars()).toEqual(['25%']);
+  dropSift();
 });
 
 describe('거르기', () => {
   const MCP = tool('use', 3, 10, { name: 'shop: find_item', linked: true });
-  const pressed = (): string[] => [...host.querySelectorAll('[aria-pressed=true]')].map((b) => b.textContent!.split('ui:panels.tool-asks')[0]!);
+  const pressed = (): string[] => [...host.querySelectorAll('[aria-pressed=true]')].map((b) => (b.querySelector('.panel-pair > b') ?? b).textContent!);
   const click = (words: string): Promise<void> => act(async () => button(words)!.click());
   const input = (): HTMLInputElement => host.querySelector('input')!;
   const put = (value: string, event: Event): Promise<void> => act(async () => {

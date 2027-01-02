@@ -1411,7 +1411,7 @@
   "panels.tool-no-match": "No matching tools",
   "panels.tool-none": "No tools used yet",
   "panels.tool-one": "Nothing to filter in a conversation with one request",
-  "panels.tool-say": "Bars show how many requests used each tool. Select one to see only those requests.",
+  "panels.tool-say": "Bars show time spent. Select a tool to see only the requests that used it.",
   "panels.tool-skill": "Skill",
   "panels.tool-slowest": "Longest single step",
   "panels.tool-title": "Tools and time",

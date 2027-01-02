@@ -1363,7 +1363,7 @@
   "panels.tool-no-match": "一致するツールはありません",
   "panels.tool-none": "まだツールを使っていません",
   "panels.tool-one": "リクエストが1件の会話では絞り込めません",
-  "panels.tool-say": "棒は、そのツールを使ったリクエストの数です。選ぶと、そのリクエストだけを表示します。",
+  "panels.tool-say": "棒はかかった時間です。選ぶと、そのツールを使ったリクエストだけを表示します。",
   "panels.tool-skill": "スキル",
   "panels.tool-slowest": "いちばん時間がかかったもの",
   "panels.tool-title": "ツールとかかった時間",
