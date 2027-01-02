@@ -63,6 +63,7 @@
 .today-lead[data-ask] h1 { line-height: 1.1; letter-spacing: -.045em; text-shadow: none; filter: drop-shadow(0 1px 9px var(--bg)); display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
 .today-lead code { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: fit-content; max-width: 100%; box-sizing: border-box; margin-top: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-ctl); background: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: inset 0 0 0 1px var(--line); font: var(--w) var(--text-small)/1.4 var(--mono); overflow-wrap: anywhere; user-select: text; }
 .today-go { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-3); }
+.today-go small { text-wrap: balance; }
 .today .today-main { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; height: var(--ctl-h); padding: 0 var(--space-4); border-radius: var(--radius-ctl); background: var(--brand); color: var(--brand-ink); font-weight: var(--w-mid); white-space: nowrap; }
 .today .today-main:hover { background: color-mix(in oklab, var(--brand) 88%, var(--ink)); }
 .today .today-quiet { flex: none; color: var(--sub); font-size: var(--text-small); }
@@ -145,6 +146,12 @@
   .today[data-theme=clock] .today-limits > span + span::before { content: none; }
 }
 @media (max-width: 959px) { .today-limits [data-gone] { display: none; } }
+/* 가장 좁은 창: 한도 둘을 두 줄로 세워 기다린 시간과 떼고, 둘째 줄은 물음의 첫 줄보다 위에서 끝난다 */
+@media (max-width: 799px) {
+  .today .today-limits { flex-direction: column; align-items: flex-end; gap: 0; padding: 0; line-height: 1.3; }
+  .today .today-limits > span + span::before { content: none; }
+  .today-lead .today-who { max-width: calc(100% - 160px); }
+}
 
 /* 낮은 창: 물음을 줄여 그림에 자리를 준다 */
 @media (max-height: 700px) {

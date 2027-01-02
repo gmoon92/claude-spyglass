@@ -235,7 +235,7 @@ describe('SettingsSheet', () => {
       expect(row('saved').classList.contains('storage-kv-row--secondary')).toBe(true);
       expect(row('saved').previousElementSibling).toBe(row('used'));
       expect(row('saved').querySelector('.storage-kv-label')!.getAttribute('data-tip')).toBe('ui:help.glossary.compression-saved.desc');
-      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('3:00 AM');
+      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('3:00\u00a0AM');
       expect(row('last-cleanup').querySelector('.storage-kv-sub')!.textContent).toContain('cleaned-older');
       expect(row('retention').textContent).toContain('retention-raw');
       // [자세히] — 잴 수 없는 항목·하루 증가 빈 상태.
@@ -315,7 +315,7 @@ describe('SettingsSheet', () => {
       await act(async () => { await new Promise((r) => setTimeout(r, 1_700)); });
       expect(cleanupJobFetcher).toHaveBeenCalled();
       expect(storageCalls).toBe(2);
-      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('3:00 AM');
+      expect(row('last-cleanup').querySelector('.storage-kv-value')!.textContent).toBe('3:00\u00a0AM');
     });
 
     it('이어서 끝낸 정리가 백업 둘을 남기면 끝 알림에 백업 문장을 붙이고, 저장 공간에 줄로도 남긴다', async () => {

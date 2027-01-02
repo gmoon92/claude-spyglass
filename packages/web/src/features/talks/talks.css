@@ -70,7 +70,7 @@
 
 /* 둘째 줄로 넘어가도 윗줄과 세로 줄이 맞는다 */
 .talks-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); align-items: start; justify-items: start; gap: var(--space-2) var(--space-3); margin-top: auto; padding: var(--space-4) var(--space-5); }
-.talks .talks-facts > * { color: var(--sub); font-size: var(--text-small); }
+.talks .talks-facts > * { color: var(--sub); font-size: var(--text-small); text-wrap: balance; }
 .talks-facts b { display: block; color: var(--ink); font-size: var(--text-body); font-weight: var(--w-mid); }
 .talks .talks-facts [data-stuck], .talks-facts [data-stuck] b { color: var(--call); }
 .talks .talks-facts [data-stuck] { font-weight: var(--w-mid); }
@@ -124,6 +124,7 @@
 .talks-wall { max-width: 620px; margin-top: var(--space-2); }
 .talks-wall:empty { display: none; }
 .talks-way .talks-wall p { display: block; }
+.talks .talks-wall p code { display: inline; margin: 0; padding: 0 var(--space-1); border-radius: var(--radius-bar); }
 .talks-wall .kit-btn { vertical-align: top; }
 .talks-wall .kit-btn + .kit-btn { margin-inline-start: 0; }
 .talks-waiting > b { font-weight: var(--w-mid); }

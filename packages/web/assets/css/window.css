@@ -70,16 +70,16 @@
 .pane-box > code { display: block; max-height: 11em; overflow: auto; }
 .pane-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 28px; }
 /* 으뜸 단추는 앱 아이콘을 옆으로 늘인 것이다: 고리와, 고리를 가로지르는 눈금 둘 */
-.pane .pane-btn { position: relative; height: var(--win-btn-h); margin: 0 8px; padding: 0 22px; border-radius: var(--win-r-btn); box-shadow: inset 0 0 0 var(--win-ring) var(--win-mark); color: var(--win-text-1); font-weight: var(--win-w-on); }
+:is(.pane, .fix-dialog) .pane-btn { position: relative; height: var(--win-btn-h); margin: 0 8px; padding: 0 22px; border-radius: var(--win-r-btn); box-shadow: inset 0 0 0 var(--win-ring) var(--win-mark); color: var(--win-text-1); font-weight: var(--win-w-on); }
 .pane-btn::before { left: -8px; width: 15px; }
 .pane-btn::after { right: -8px; width: 15px; }
-.pane .pane-btn:hover, .pane .pane-btn:disabled { background: var(--win-raised); }
-.pane .pane-btn:disabled { box-shadow: none; color: var(--win-text-2); }
+:is(.pane, .fix-dialog) .pane-btn:hover, :is(.pane, .fix-dialog) .pane-btn:disabled { background: var(--win-raised); }
+:is(.pane, .fix-dialog) .pane-btn:disabled { box-shadow: none; color: var(--win-text-2); }
 .pane-btn:disabled::before, .pane-btn:disabled::after { display: none; }
 /* 초점 테두리는 눈금 바깥에 둔다 */
-.pane .pane-btn:focus-visible { outline-offset: 10px; }
-.pane .pane-quiet { color: var(--win-text-3); }
-.pane .pane-quiet:hover { color: var(--win-text-1); }
+:is(.pane, .fix-dialog) .pane-btn:focus-visible { outline-offset: 10px; }
+:is(.pane, .fix-dialog) .pane-quiet { color: var(--win-text-3); }
+:is(.pane, .fix-dialog) .pane-quiet:hover { color: var(--win-text-1); }
 .pane-note { margin-top: 12px; color: var(--win-text-3); }
 .pane-note--first { margin-top: 28px; }
 .pane-note--first + .pane-acts, .pane-more .pane-acts { margin-top: 20px; }

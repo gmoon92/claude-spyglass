@@ -19,7 +19,7 @@
 .win :is(.win-side, .panel, .win-seg, .win-project, .win-lang, .win-masked, .win-rewind, .panels-button) { background-color: var(--glass); backdrop-filter: var(--glass-blur); box-shadow: inset 0 0 0 1px var(--line); }
 
 /* ── 메뉴 ── */
-.win-side { display: flex; flex-direction: column; gap: var(--space-1); box-sizing: border-box; width: calc(var(--nav-w) - var(--space-2)); min-height: 0; margin: var(--space-2) 0 var(--space-2) var(--space-2); padding: var(--space-7) var(--space-2) var(--space-2); overflow: hidden auto; scrollbar-width: none; border-radius: var(--radius-panel); color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; }
+.win-side { display: flex; flex-direction: column; gap: var(--space-1); box-sizing: border-box; width: calc(var(--nav-w) - var(--space-2)); min-height: 0; margin: var(--space-2) 0 var(--space-2) var(--space-2); padding: var(--space-2); overflow: hidden auto; scrollbar-width: none; border-radius: var(--radius-panel); color: var(--ink); font: var(--w) var(--text-body)/1.5 var(--font); letter-spacing: -.01em; }
 .win-side button, .win-head button, .win-note-alone button { flex: none; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: default; }
 .win-side :focus-visible, .win-head :focus-visible, .win-note-alone :focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
 .win-side .win-nav { position: relative; display: flex; align-items: center; gap: var(--space-3); width: 100%; height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-ctl); color: var(--sub); font-weight: var(--w-mid); white-space: nowrap; transition: background var(--quick), color var(--quick); }
@@ -101,8 +101,8 @@ html[data-desktop-app] .win-grip { cursor: grab; }
 /* 메뉴를 접으면 창의 단추 셋이 머리 위에 온다 */
 html[data-desktop-app] .win[data-nav-hidden] .win-head { padding-inline-start: calc(var(--space-7) + var(--space-6)); }
 html[data-desktop-app] .win[data-nav-hidden] > .notice { margin-inline-start: 80px; }
-/* 전체 화면에는 창의 단추 셋이 없다 */
-html[data-full-screen] .win .win-side { padding-top: var(--space-2); }
+/* 브라우저와 전체 화면에는 창의 단추 셋이 없다 */
+html[data-desktop-app]:not([data-full-screen]) .win-side { padding-top: var(--space-7); }
 html[data-desktop-app][data-full-screen] .win[data-nav-hidden] .win-head { padding-inline-start: var(--space-5); }
 html[data-desktop-app][data-full-screen] .win[data-nav-hidden] > .notice { margin-inline-start: 0; }
 /* 끄는 자리는 그 위에 뜬 것의 누름까지 가져간다 */

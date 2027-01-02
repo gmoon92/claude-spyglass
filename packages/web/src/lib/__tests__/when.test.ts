@@ -26,6 +26,10 @@ describe('때를 적는 법은 네 언어에서 하나다', () => {
     expect([ago(5_000), ago(130 * MINUTE), ago(1440 * MINUTE), plain(dateName(new Date(2025, 0, 5).getTime(), NOW, lang))]).toEqual([minute, hours, day, old]);
   });
 
+  it('영어의 오전과 오후는 붙는 빈칸으로 이어져 「PM」만 다음 줄로 떨어지지 않는다', () => {
+    expect([clockName(NOW, 'en'), hourName(NOW, 'en')]).toEqual(['7:42\u00a0PM', '7\u00a0PM']);
+  });
+
   it('자정은 0시다', () => {
     const midnight = new Date(2027, 0, 5).getTime();
     expect(['ko', 'ja', 'zh'].map((lang) => hourName(midnight, lang))).toEqual(['0시', '0時', '0点']);

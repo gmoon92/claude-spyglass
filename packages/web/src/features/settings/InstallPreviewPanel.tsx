@@ -245,11 +245,11 @@ export function InstallPreviewPanel({ t, hook, proxy, place, busy, error = null,
         {!loading && !allNoop && <p className="fix-undo" data-undo-note={undoKeys.join(' ')}><ShellIcon name="ok" />{undoNote}</p>}
         {error && <p className="fix-error" role="alert" data-preview-error><ShellIcon name="error" />{error}</p>}
         <div className="fix-actions">
-          <button ref={cancelRef} type="button" className="control quiet" data-preview-cancel disabled={busy} onClick={onCancel}>
-            <ShellIcon name="close" /><span>{t(`${P}.cancel`)}</span>
+          <button ref={cancelRef} type="button" className="pane-quiet" data-preview-cancel disabled={busy} onClick={onCancel}>
+            {t(`${P}.cancel`)}
           </button>
-          <button type="button" className="control primary" data-preview-apply disabled={loading || busy || blocked} onClick={onApply}>
-            <ShellIcon name="ok" /><span>{busy ? t('ui:settings-view.sheet.action.working') : t(`${P}.apply`)}</span>
+          <button type="button" className="pane-btn" data-preview-apply disabled={loading || busy || blocked} onClick={onApply}>
+            {busy ? t('ui:settings-view.sheet.action.working') : t(`${P}.apply`)}
           </button>
         </div>
         {hook && <HookFolds t={t} data={hook} masked={masked} />}

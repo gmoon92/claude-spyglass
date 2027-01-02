@@ -229,6 +229,7 @@ body:has(.alerts-fly) .notice[data-band="weekly"] { visibility: hidden; }
 .fix-dialog[data-theme]:not([data-theme='']) {
   --text-1: var(--ink); --text-2: var(--sub); --text-3: var(--dim); --text-4: var(--dim); --l1-frame: var(--bg); --l3-raised: var(--face); --l4-float: var(--lift);
   --line-strong: var(--line); --edge: var(--line); --on-brand: var(--brand-ink); --brand-hover: color-mix(in oklab, var(--brand) 88%, var(--ink)); --radius-m: var(--radius-card);
+  --win-raised: var(--hover); --win-text-1: var(--ink); --win-text-2: var(--sub); --win-text-3: var(--dim); --win-mark: var(--brand-mark);
 }
 @keyframes fix-dialog-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .fix-dialog { animation: none; } }
@@ -243,7 +244,11 @@ body:has(.alerts-fly) .notice[data-band="weekly"] { visibility: hidden; }
 .fix-error { background: var(--error-soft); }
 .fix-error > .icon { color: var(--error); margin-top: 2px; }
 .fix-warn ul { margin: 6px 0 0 16px; }
-.fix-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+/* 단추의 꼴은 설정과 같다(window.css 의 .pane-btn, .pane-quiet) */
+.fix-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px 20px; margin-top: 20px; }
+.fix-actions button { padding: 0; border: 0; background: none; font: inherit; cursor: default; }
+.fix-actions .pane-quiet:disabled { opacity: .6; }
+.fix-actions button:focus-visible { outline: 2px solid var(--win-mark); outline-offset: 2px; }
 .fix-dialog .fold { margin-top: 10px; border-top: 1px solid var(--edge); }
 .fix-dialog .fold summary { min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; list-style: none; color: var(--text-2); }
 .fix-dialog .fold summary::-webkit-details-marker { display: none; }
