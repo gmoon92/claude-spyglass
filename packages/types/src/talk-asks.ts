@@ -2,7 +2,7 @@
  * talk-asks.ts — 대화의 「자세히」. GET /api/talks/asks·did·steps·turn·length·raw 의 답
  *
  * 시각은 모두 ms. 서버는 문장을 만들지 않는다 — 한 일은 종류로 주고 화면이 말로 바꾼다.
- * 가리기를 켜면 화면이 숨길 글: TalkAsk.text, TalkStep 의 name·text, answer, TalkRaw.text, TalkTurn 의 ask·answer 와 단계의 name·error.
+ * 가리기를 켜면 화면이 숨길 글: TalkAsk.text, TalkStep 의 name·text, answer, TalkRaw.text, TalkTurn 의 asks·notices·error·answer·midway 와 단계의 name·error.
  *
  * 의존성: 없음(웹 번들에도 들어간다).
  */
@@ -83,23 +83,44 @@ export interface TalkStepPart {
 /** GET /api/talks/step?id=&step=&at= — 한 일 하나에 넣은 것과 받은 것. 본문을 정리한 것은 둘 다 비어 있다. 비밀번호와 키는 서버가 가려 준다. */
 export interface TalkStepBody { given: TalkStepPart[]; got: TalkStepPart[] }
 
-/** GET /api/talks/turn?id=&turn= — 차례 하나의 처음부터 끝까지. 비밀번호와 키는 서버가 가려 준다. */
+/** 내가 한 말 하나. text 는 전문이고, 그림만 보냈으면 null. */
+export interface TurnAsk { turnId: string; at: number; text: string | null }
+
+/**
+ * 묶음이 어떻게 끝났나. done: 일이 끝났다는 표시가 있다, failed: 오류로 끝났다, stopped: 내가 멈췄다,
+ * next: 답하기 전에 내가 다음 요청을 보냈고 이어서 일했는지는 모른다. 끝났다는 표시가 아직 없거나 기록에 남지 않았으면 null.
+ */
+export type TurnEnd = 'done' | 'failed' | 'stopped' | 'next';
+
+/**
+ * GET /api/talks/turn?id=&turn= — 내가 한 말부터 그 답까지. 비밀번호와 키는 서버가 가려 준다.
+ * 일하는 사이에 온 자동 알림과 내가 이어 보낸 말의 차례는 한 묶음이다. 그 가운데 어느 차례를 물어도 같은 묶음을 준다.
+ */
 export interface TalkTurn {
+  /** 물어본 차례와 그것이 몇 번째인가(1부터). */
   turnId: string;
+  place: number;
+  /** 묶음의 첫 차례가 시작한 때. */
   at: number;
-  /** 몇 번째 차례인가(1부터)와 이 대화의 차례 수. */
+  /** 묶음의 첫 차례와 내 말이 든 마지막 차례가 몇 번째인가(1부터)와 이 대화의 차례 수. */
   index: number;
+  to: number;
   turns: number;
-  /** 앞뒤 차례. */
+  /** 앞뒤 묶음의 차례. */
   prev: string | null;
   next: string | null;
   /** auto 는 알림 따위로 저절로 이어진 차례다. */
   origin: 'human' | 'auto';
-  /** 내가 친 말의 전문. 저절로 이어졌거나 그림만 보냈으면 null. */
-  ask: string | null;
+  /** 내가 한 말, 앞선 것부터. 저절로 이어졌으면 비었다. */
+  asks: TurnAsk[];
+  /** 내 말 뒤에 낀 자동 알림의 첫 줄, 앞선 것부터. */
+  notices: Array<{ at: number; text: string }>;
+  end: TurnEnd | null;
+  /** 오류로 끝났을 때 그 오류. 기록에 없으면 null. */
+  error: string | null;
   /** 마지막 답의 전문. */
   answer: string | null;
-  /** 답이 없을 때, 일하는 도중에 마지막으로 한 말과 그때. 그 뒤에 한 일이 더 있다. 답이 있거나 한 말이 없으면 null. */
+  /** 답이 없을 때, 일하는 도중에 마지막으로 한 말과 그때. 답이 있거나 한 말이 없으면 null. */
   midway: { at: number; text: string } | null;
   /** 앞선 것부터 200개까지. */
   steps: TalkTurnStep[];
@@ -112,7 +133,7 @@ export interface TalkTurn {
   /** 가장 찼을 때의 토큰과 한도. 모르면 둘 다 null. */
   peak: number | null;
   window_max: number | null;
-  /** 끝난 일이 없으면 null. */
+  /** 첫 말부터 마지막 일이 끝날 때까지. 끝난 일이 없으면 null. */
   ms: number | null;
 }
 

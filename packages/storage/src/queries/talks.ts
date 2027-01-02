@@ -16,7 +16,7 @@ import { canonicalProjectNameExpr, resolveProjectNames } from './project-alias';
 import { isScripted } from './repeats';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 import { ASK_WAIT_MS, listSessionStates, type SessionStateRow } from './session-state';
-import { hasWorkedAfter } from './talk-turn';
+import { lastAnswerText } from './talk-turn';
 
 export type TalkRow = Omit<Talk, 'name' | 'lastAsk' | 'tellingAsk' | 'waiting' | 'left'> & { waiting: WaitingRow | null; left: LeftRow | null };
 
@@ -148,8 +148,7 @@ function rowsOf(db: Database, now: number, ids: string[]): TalkRow[] {
     if (!s) return [];
     const { state, live, asks } = shown.get(id)!;
     const ask = asks[0] ?? null;
-    const said = lastSaid(db, id);
-    const { first, rest } = answerParts(said === null || hasWorkedAfter(db, id, said.at) ? '' : said.text);
+    const { first, rest } = answerParts(lastAnswerText(db, id, lastSaid(db, id), now) ?? '');
     const { at, aliasNo } = session.get(now, id) as { at: number | null; aliasNo: number | null };
     return [{
       sessionId: id, at: at ?? s.startedAt, project: s.project, projectAliasNo: s.projectAliasNo, aliasNo, folder: ask ? ask.folder : folders.get(id) ?? null,

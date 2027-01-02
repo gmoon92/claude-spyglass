@@ -151,6 +151,43 @@ export function reconstructProxyPayloadText(db: Database, row: PayloadRow): Reco
   return { text: null, error: null };
 }
 
+/** 보낸 메시지의 조각. 글만 보낸 메시지는 text 조각 하나로 본다. */
+export interface SentPart { type?: string; text?: unknown }
+
+/** 그 호출이 마지막 답 뒤에 새로 실어 보낸 조각, 앞선 것부터. 앞의 메시지는 풀지 않는다. 글이 남지 않았거나 풀지 못하면 빈 목록. */
+export function readSentTail(db: Database, requestId: string): SentPart[] {
+  try {
+    const row = db.query('SELECT id, payload, payload_algo, payload_manifest, payload_manifest_algo FROM proxy_requests WHERE id = ?').get(requestId) as PayloadRow | null;
+    if (!row) return [];
+    const { messages, read } = row.payload_manifest_algo === MANIFEST_CHUNKS ? sentChunks(db, row.payload_manifest) : sentWhole(db, row);
+    const tail: SentPart[] = [];
+    for (const m of messages.toReversed()) {
+      const { role, content } = read(m);
+      if (role === 'assistant') break;
+      tail.unshift(...(typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content as SentPart[] : []));
+    }
+    return tail;
+  } catch {
+    return [];
+  }
+}
+
+interface SentMessage { role?: string; content?: unknown }
+interface SentMessages { messages: unknown[]; read: (message: unknown) => SentMessage }
+
+function sentChunks(db: Database, manifest: string | null | undefined): SentMessages {
+  const ids = parseManifest(manifest);
+  const store = new SqliteArtifactStore(db, 0, { key: getActiveKey() });
+  const load = (seq: number): unknown => JSON.parse(decoder.decode(store.loadByIds([ids[seq]!])[0]!));
+  const { messages } = load(0) as { messages?: Array<{ $spyref: number }> };
+  return { messages: messages ?? [], read: (m) => load((m as { $spyref: number }).$spyref) as SentMessage };
+}
+
+function sentWhole(db: Database, row: PayloadRow): SentMessages {
+  const { messages } = JSON.parse(reconstructProxyPayloadText(db, row).text ?? '{}') as { messages?: unknown[] };
+  return { messages: messages ?? [], read: (m) => m as SentMessage };
+}
+
 /**
  * 그 호출이 처음부터 실어 보낸 도구의 글. 나중에 불러오는 도구(defer_loading)는 캐시의 앞머리에 들지 않아 뺀다.
  * 메시지는 읽지 않는다. 본문을 Archive 로 옮겼거나 조각이 없으면 null.

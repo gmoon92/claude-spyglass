@@ -22,7 +22,7 @@ import { refreshMcpDetails } from './request/mcp-detail';
 import { LIVE_STALE_THRESHOLD_MS } from './session';
 import type { SessionPromptPreview } from './session/prompt-previews';
 import { listSessionStates, type SessionStateRow } from './session-state';
-import { hasWorkedAfter } from './talk-turn';
+import { lastAnswerText } from './talk-turn';
 
 export { parse };
 
@@ -256,7 +256,7 @@ function lastAnswer(db: Database, sessionId: string, now: number): string | null
     SELECT timestamp AS at, preview, preview_algo FROM requests
      WHERE session_id = ? AND type = 'response' AND timestamp <= ? AND agent_id IS NULL ORDER BY timestamp DESC LIMIT 1
   `).get(sessionId, now) as { at: number; preview: string | null; preview_algo: string | null } | null;
-  return row && !hasWorkedAfter(db, sessionId, row.at) ? firstSentence(readable(row.preview, row.preview_algo) ?? '') : null;
+  return firstSentence(lastAnswerText(db, sessionId, row && { at: row.at, text: readable(row.preview, row.preview_algo) ?? '' }, now) ?? '');
 }
 
 /** 저장된 글. 키가 없거나 깨졌으면 null. */

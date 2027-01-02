@@ -190,6 +190,7 @@ export { getDocDays } from './queries/picture-docs';
 export { getTalkReads } from './queries/talk-reads';
 export { getTalkTools } from './queries/talk-tools';
 export { getTalkTurn, kindOf, nameOfInput, type TurnInput } from './queries/talk-turn';
+export { groupOf, type FindStops, type Stopped, type TurnGroup } from './queries/turn-group';
 export { turnStarts } from './queries/request/turn';
 export { getTalkStep } from './queries/talk-step';
 export { getDayDays, getDayHours, namedTalks } from './queries/picture-day';

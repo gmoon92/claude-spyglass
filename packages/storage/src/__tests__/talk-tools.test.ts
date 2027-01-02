@@ -39,7 +39,7 @@ it('종류로 모으고 오래 걸린 것부터 준다. 차례들의 단계를 �
     { kind: 'use', name: 'shop find_item', calls: 1, failed: 0, ms: 5 },
   ]);
   expect(slowest).toEqual({ turnId: 't2', kind: 'run', name: '시험 돌리기', ms: 900 });
-  expect(tools.reduce((n, t) => n + t.calls, 0)).toBe(['t1', 't2'].reduce((n, t) => n + getTalkTurn(db, 's', t)!.steps.length, 0));
+  expect(tools.reduce((n, t) => n + t.calls, 0)).toBe(['t1', 't2'].reduce((n, t) => n + getTalkTurn(db, 's', t, () => null)!.steps.length, 0));
 });
 
 it('스킬, 맡긴 일, 물음은 걸린 시간을 모른다', () => {

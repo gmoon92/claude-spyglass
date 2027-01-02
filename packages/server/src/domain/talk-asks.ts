@@ -7,16 +7,18 @@
 import type { Database } from 'bun:sqlite';
 import {
   getAskDid, getAskSteps, getLastMainRequestId, getProxyRequestById, getTalk, getTalkLengthBars, getTalkTurn, hasAnswered, listAskCandidates,
-  reconstructProxyPayloadText, turnStartedAt,
+  reconstructProxyPayloadText, turnStartedAt, type TurnInput,
 } from '@spyglass/storage';
 import { detectCurrentContext } from '@spyglass/metrics';
-import type { AskDid, TalkAsk, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStepsResponse, TalkTurn } from '@spyglass/types';
+import type { AskDid, TalkAsk, TalkDidResponse, TalkLengthResponse, TalkRawResponse, TalkStepsResponse, TalkTurn, TurnAsk } from '@spyglass/types';
 import { hideAndCut, stripToolNotices } from '@spyglass/types';
 import { promptHead, promptInputOf } from '../hook/prompt-origin';
+import { findStops } from './transcript-stop';
 import { pickFirstHumanPrompt } from './session-title';
 
 /** 화면이 한 번에 그릴 수 있는 만큼. 긴 대화의 글은 수 MB 다. */
 const RAW_MAX = 20_000;
+const NOTICE_MAX = 200;
 
 /** 내가 한 부탁, 앞선 것부터. 글이 없는 것(그림만 보낸 것)은 보일 말이 없어 뺀다. */
 export function listAsks(db: Database, sessionId: string): TalkAsk[] {
@@ -51,14 +53,29 @@ export function stepsOf(db: Database, sessionId: string, turn: string, now: numb
   return { ask: ask.id, ...found };
 }
 
-/** 차례 하나. 도는 사이에 이어 친 말도 그 차례의 내 말이다. */
+/** 내가 한 말부터 그 답까지. 묶음의 어느 차례를 물어도 같다. */
 export function turnOf(db: Database, sessionId: string, turnId: string): TalkTurn | null {
-  const found = getTalkTurn(db, sessionId, turnId);
+  const found = getTalkTurn(db, sessionId, turnId, findStops);
   if (!found) return null;
-  const { inputs, ...turn } = found;
-  const mine = inputs.filter((i) => promptInputOf({ stored_origin: i.origin, stored_instruction: null }, i.text).origin === 'human');
-  const ask = mine.map((i) => stripToolNotices(promptHead(i.text ?? '')).trim()).filter((text) => text !== '').join('\n\n');
-  return { ...turn, origin: mine.length > 0 ? 'human' : 'auto', ask: ask || null };
+  const { inputs, own, ...turn } = found;
+  const isMine = (i: TurnInput): boolean => promptInputOf({ stored_origin: i.origin, stored_instruction: null }, i.text).origin === 'human';
+  const mine = inputs.filter(isMine);
+  const asks = own.flatMap((id): TurnAsk[] => {
+    // 한 차례에 이어 친 말도 그 차례의 내 말이다.
+    const said = mine.filter((i) => i.turnId === id);
+    const text = said.map((i) => stripToolNotices(promptHead(i.text ?? '')).trim()).filter((x) => x !== '').join('\n\n');
+    return said.length === 0 ? [] : [{ turnId: id, at: said[0]!.at, text: text || null }];
+  });
+  const first = asks[0];
+  const notices = first ? inputs.filter((i) => i.at >= first.at && !isMine(i)).map((i) => ({ at: i.at, text: noticeLine(i.text ?? '') })) : [];
+  return { ...turn, to: turn.index + Math.max(0, own.indexOf(asks.at(-1)?.turnId ?? '')), origin: first ? 'human' : 'auto', asks, notices };
+}
+
+/** 알림에서 읽을 만한 첫 줄. 작업 알림은 무엇이 끝났는지 summary 에 적힌다. */
+function noticeLine(text: string): string {
+  const body = promptHead(text);
+  const line = (/<summary>([\s\S]*?)<\/summary>/.exec(body)?.[1] ?? body).replace(/<[^>]*>/g, ' ').split('\n').map((x) => x.trim()).find((x) => x !== '');
+  return hideAndCut(line ?? '', NOTICE_MAX);
 }
 
 /** 한 턴에 부탁이 둘이면 뒤의 것이다. 자동으로 이어 간 턴이면 그 앞의 부탁이다. 모르는 턴이면 -1. */

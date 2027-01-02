@@ -781,6 +781,14 @@ export function getFirstMainRequestId(db: Database, sessionId: string, turnId: s
   return row?.id ?? null;
 }
 
+/** 그 사이에 처음 보낸 대화 본체 요청의 id. before 는 들지 않는다. */
+export function getFirstMainRequestIdSince(db: Database, sessionId: string, at: number, before: number): string | null {
+  const row = db.query<{ id: string }, [string, number, number]>(
+    `SELECT id FROM proxy_requests WHERE session_id = ? AND timestamp >= ? AND timestamp < ? AND ${MAIN_THREAD_CONDITION} ORDER BY timestamp, rowid LIMIT 1`,
+  ).get(sessionId, at, before);
+  return row?.id ?? null;
+}
+
 /** 마지막으로 보낸 대화 본체 요청의 id. 제목 만들기나 하위 에이전트의 요청은 내 대화의 글이 아니다. */
 export function getLastMainRequestId(db: Database, sessionId: string): string | null {
   const row = db.query<{ id: string }, [string]>(
