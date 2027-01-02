@@ -27,9 +27,12 @@ let front: number[] = [];
 /** 곧게 내려 그은 선과 봉우리에 얹은 눈의 짙기. */
 let drops: number[] = [];
 let snows: number[] = [];
+/** 옅게 겹친 장(위 끝과 짙기). 그리고 하늘을 새로 칠한 수. */
+let veils: { y: number; alpha: number }[] = [];
+let skies = 0;
 let waiting: FrameRequestCallback[] = [];
 let clock = 0;
-const clean = (): void => { outline = []; written = []; drops = []; snows = []; };
+const clean = (): void => { outline = []; written = []; drops = []; snows = []; veils = []; skies = 0; };
 const frame = (ms: number): void => {
   clock += ms;
   const due = waiting;
@@ -61,6 +64,8 @@ beforeEach(() => {
         if (key === 'stroke') return () => { if (path.length === 1 && path[0].x === start.x && path[0].y < GROUND) drops.push(alpha()); };
         if (key === 'lineTo') return (x: number, y: number) => path.push({ x, y });
         if (key === 'clearRect') return (_x: number, _y: number, w: number, h: number) => { if (w === SIZE.width && h === SIZE.height) outline = []; }; // 한 장을 처음부터 다시 그린다
+        if (key === 'fillRect') return (x: number, y: number, w: number, h: number) => { if (!x && !y && w === SIZE.width && h === GROUND + 2) skies++; };
+        if (key === 'drawImage') return (...at: number[]) => { if (at.length === 9 && at[7] === SIZE.width && at[6] >= 0 && alpha() < 1) veils.push({ y: at[6], alpha: alpha() }); };
         if (key === 'fillText') return (text: string) => written.push(text);
         if (key === 'fill') return () => {
           if (path.length === 14) snows.push(alpha()); // 눈의 아래쪽은 톱니 열셋이다
@@ -139,6 +144,22 @@ describe('풍경은 앞 윤곽에서 이어진다', () => {
     expect([...new Set(written)].sort()).toEqual([...new Set(after.written)].sort());
     frame(60);
     expect(written).toEqual([]);
+    picture.destroy();
+  });
+  it('하늘과 물에 어린 빛은 앞의 것을 걷으며 바뀌고, 그동안 하늘을 다시 칠하지 않는다', async () => {
+    const picture = await stand(HOURS);
+    press(picture, WEEK);
+    let before = 1;
+    for (const ms of [40, 40, 50]) {
+      frame(ms);
+      expect(veils.map((q) => q.y)).toEqual([0, GROUND]);
+      expect(veils[0].alpha).toBe(veils[1].alpha);
+      expect(veils[0].alpha).toBeLessThan(before);
+      expect(skies).toBe(0);
+      before = veils[0].alpha;
+    }
+    frame(MOVE);
+    expect(veils).toEqual([]);
     picture.destroy();
   });
   it('눈과 이름에서 봉우리로 내린 선은 산이 거의 선 뒤에 옅은 데서 나타난다', async () => {

@@ -40,10 +40,14 @@
   for (let k = 1; k < 4; k++) { line((y) => ground - y * (1 - k * .2) + k * 3); c.strokeStyle = rgba(P.dark ? P.deep : P.usual, (P.dark ? .17 - k * .03 : .34 - k * .06) * (1 - far * .55)); c.lineWidth = 5 - k; c.stroke(); }
   c.restore(); c.save(); c.globalAlpha = a; c.beginPath(); let on = false; for (let i = 0; i < n; i++) { if (ys[i] < .6) { on = false; continue; } on ? c.lineTo(i * step, ground - ys[i]) : c.moveTo(i * step, ground - ys[i]); on = true; } c.strokeStyle = rgba(P.usual, P.dark ? .36 : .75); c.lineWidth = 1; c.stroke(); c.restore();
  }
- // 물. 위의 그림을 뒤집어 비춘다
- function lake(c, P, src, w, h, ground, hourAt, dpr) {
+ // 물의 바탕. 그 시각의 하늘이 어린다
+ function pool(c, P, w, h, ground, hourAt) {
   const g = c.createLinearGradient(0, 0, w, 0), base = P.lake; for (let i = 0; i <= 20; i++) { const [z, o] = skyAt(P, hourAt((w * i) / 20)); g.addColorStop(i / 20, mix(mix(o, z, .45), base, P.dark ? .5 : .28)); }
-  c.fillStyle = g; c.fillRect(0, ground, w, h - ground); const d = Math.min(h - ground, ground), q = .62;
+  c.fillStyle = g; c.fillRect(0, ground, w, h - ground);
+ }
+ // 물의 바탕 위에 위의 그림을 뒤집어 비춘다
+ function lake(c, P, src, w, h, ground, dpr) {
+  const base = P.lake, d = Math.min(h - ground, ground), q = .62;
   c.save(); c.globalAlpha = P.dark ? .34 : .4; c.translate(0, ground); c.scale(1, -q); c.drawImage(src, 0, (ground - d / q) * dpr, w * dpr, (d / q) * dpr, 0, -d / q, w, d / q); c.restore();
   c.fillStyle = fade(c, ground, h, [0, rgba(base, 0)], [1, rgba(base, P.dark ? .96 : .82)]); c.fillRect(0, ground, w, h - ground);
   const r = rng(4); for (let i = 0; i < w / 9; i++) { const k = r(), x = r() * w, l = 8 + k * 70 * r(); c.fillStyle = rgba(P.usual, (P.dark ? .1 : .5) * (1 - k * .75)); c.fillRect(x, ground + 3 + k * k * (h - ground), l, 1); }
@@ -153,6 +157,11 @@ const along = (x0, x1, y, first) => [...first.map((x) => ({ x, y, align: 'left' 
   const outline = () => { if (!G) return []; if (carry) { const rest = left(); return G.hull.map((y, i) => Math.max(lift(y, i), rest[i])); } const k = 1 - (1 - clamp(G.risen * 1.5 - (G.m.kind === 'hour' ? 0 : .15), 0, 1)) ** 3; return G.hull.map((y) => y * k); };
   // 가는 동안에는 처음 한 번만 그리고 그 장을 다시 쓴다
   const once = (name, paintOn) => { if (!carry) return paintOn(bc); if (!carry[name]) { const b = (carry[name] = sheet(cv.width, cv.height)), k = b.getContext('2d'); k.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); paintOn(k); } bc.drawImage(carry[name], 0, 0, G.w, G.h); };
+  // 앞 하늘과 그 하늘이 어린 물을 한 장 떠 두고 새것 위에서 걷는다. 도중이면 지금 섞여 보이는 것을 뜬다
+  const alike = () => [cv.width, cv.height, G.ground, G.P.dark].join();
+  const part = (c, pic, y) => c.drawImage(pic, 0, y * G.dpr, G.w * G.dpr, (G.h - y) * G.dpr, 0, y, G.w, G.h - y);
+  const leave = (c, y) => { if (!carry.before || carry.e >= 1) return; c.globalAlpha = 1 - carry.e; part(c, carry.before.pic, y); c.globalAlpha = 1; };
+  const above = () => { const { w, h, dpr, P, ground, hourAt } = G, pic = sheet(cv.width, cv.height), c = pic.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); if (carry) { part(c, carry.sky, 0); leave(c, 0); } else { sky(c, P, w, ground, hourAt); pool(c, P, w, h, ground, hourAt); } return { pic, like: alike() }; };
   const size = () => { const l = G.full ? G.S.left : 0, W = G.full ? G.w - l - G.S.right + 4 : G.w; fx.width = Math.round(W * G.dpr); fx.height = Math.round(G.ground * G.dpr); fx.style.left = l + 'px'; fx.style.width = W + 'px'; fx.style.height = G.ground + 'px'; G.fl = l; };
   const doneOf = (v, at) => (id) => { const have = new Map((v.hours || []).map((h) => [h.hour_ts, h.done && h.done[id]])); have.made = new Map((v.hours || []).map((h) => [h.hour_ts, h.made && h.made[id]])); return at.flatMap((t, i) => { const k = have.get(t) || 0, five = k > 5 ? Math.min(4, Math.floor(k / 5)) : 0; let left = Math.min(k, have.made.get(t) || 0); return Array.from({ length: five + (five ? k % 5 : k) }, (_, j) => { const made = Math.min(left, j < five ? 5 : 1); left -= made; return { i, j, t, five: j < five, made, id: 'd' + id + t + (j < five ? 'f' + j : j - five) }; }); }); };
   const yOf = (ys, x) => ys[clamp(Math.round(x / 2), 0, ys.length - 1)] || 0, hot = () => (o.pick && o.pick.kind === 'talk' ? o.pick.id : null);
@@ -172,7 +181,8 @@ const along = (x0, x1, y, first) => [...first.map((x) => ({ x, y, align: 'left' 
   function scene(grow) {
    const { w, h, m, P, ground, small, X, Y, gap, hourAt, dpr } = G, c = bc; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); const up = (ys, d) => { if (carry) return ys.map(lift); const k = clamp(grow * 1.5 - d * .5, 0, 1), e = 1 - (1 - k) ** 3; return e === 1 ? ys : ys.map((y) => y * e); };
    const nowX = G.nowX, nowH = m.kind === 'hour' ? hourOf(v.until || m.now) : 17.2, haze = skyAt(P, m.kind === 'hour' ? 14 : 17.2)[1], night = nowH < 5.6 || nowH > 19.4, arc = Math.sin(clamp((nowH - 5) / 14, 0, 1) * Math.PI), sr = small ? 9 : clamp(h * .04, 14, 23), said = G.S.say || G.S.text || 0, shy = said ? clamp((said + sr + 70 - nowX) / 70, 0, 1) : 0, sy0 = Math.max(sr + 8, Math.min(ground - h * .14 - (night ? .8 : arc) * h * .42, m.kind === 'hour' ? h : Y(m.total[G.n - 1]) - sr * 1.7)), sy = sy0 + Math.max(0, G.S.top + sr + 22 - sy0) * shy; G.sun = { ...(G.full ? aside(nowX, sy, sr) : { x: nowX, y: sy }), r: sr };
-   once('sky', (c) => { G.hor = sky(c, P, w, ground, hourAt); if (night) moon(c, P, G.sun.x, G.sun.y, sr); else sun(c, P, G.sun.x, G.sun.y, sr, h * .46, w, ground); lowCloud(c); rainCloud(c); hush(c); if (grow > .8) G.places.forEach((q) => { if (!q.s) return; halo(c, P, q.x, q.y, q.s, .5); }); });
+   once('sky', (c) => { G.hor = sky(c, P, w, ground, hourAt); if (carry) pool(c, P, w, h, ground, hourAt); }); if (carry) leave(c, 0);
+   once('air', (c) => { if (night) moon(c, P, G.sun.x, G.sun.y, sr); else sun(c, P, G.sun.x, G.sun.y, sr, h * .46, w, ground); lowCloud(c); rainCloud(c); hush(c); if (grow > .8) G.places.forEach((q) => { if (!q.s) return; halo(c, P, q.x, q.y, q.s, .5); }); });
    G.sway = []; G.woods = []; G.blooms = []; const hor = G.hor; if (carry) ridge(c, P, { ys: left(), step: 2, ground, col: P.rest, far: .3, haze, hor }); const dusk = m.kind === 'hour' ? clamp(nowH > 12 ? (nowH - 18) / 3 : (6.6 - nowH) / 2.4, 0, 1) : 0, snowy = v.season === 'winter', leaf = (k) => (v.season === 'spring' ? mix(k, P.spring, .38) : v.season === 'autumn' ? mix(k, P.autumn, .42) : k), busy = new Set(calm() || small ? [] : (v.live || []).map((q) => q.talkId)), sel = hot(), dim = (id) => (sel != null && m.talks.some((t) => t.id === sel) && id !== sel ? .22 : 1);
    if (m.kind === 'hour') {
     mist(c, P, up(G.total, 0), ground, sel === 'rest' ? 2.4 : 1);
@@ -185,7 +195,7 @@ const along = (x0, x1, y, first) => [...first.map((x) => ({ x, y, align: 'left' 
    }
    if (m.kind !== 'hour' && !small) m.total.forEach((q, i) => { if (q) return; c.beginPath(); c.arc(X(i), ground - 5, 3, 0, 7); c.strokeStyle = P.dark ? rgba(P.ink, .8) : rgba(P.deep, .6); c.lineWidth = 1.4; c.stroke(); });
    if (v.typical && m.kind !== 'hour') once('cloud', (c) => cloud(c, P, w, Y(v.typical), small));
-   c.save(); lake(c, P, back, w, h, ground, hourAt, dpr); c.restore(); if (G.sway.length) { c.save(); c.globalAlpha = P.dark ? .3 : .34; c.translate(0, ground); c.scale(1, -.62); G.sway.forEach((q) => tree(c, P, { ...q, y: q.y - ground, snow: false })); c.restore(); } if (snowy && !small) { const r = rng(8); c.fillStyle = rgba(P.snow, P.dark ? .34 : .85); c.beginPath(); c.moveTo(0, ground + 1); for (let x = 0; x <= w + 22; x += 22) c.lineTo(x, ground - .4 - r() * 2.2); c.lineTo(w + 22, ground + 1); c.fill(); } if (!small && grow > .8) shore().forEach((q) => lily(c, P, q, v.season)); grain(c, w, h, P.dark); if (!small) { once('words', marksAndText); if (carry && late()) tie(c); }
+   if (carry) { part(c, carry.sky, ground); leave(c, ground); } else pool(c, P, w, h, ground, hourAt); c.save(); lake(c, P, back, w, h, ground, dpr); c.restore(); if (G.sway.length) { c.save(); c.globalAlpha = P.dark ? .3 : .34; c.translate(0, ground); c.scale(1, -.62); G.sway.forEach((q) => tree(c, P, { ...q, y: q.y - ground, snow: false })); c.restore(); } if (snowy && !small) { const r = rng(8); c.fillStyle = rgba(P.snow, P.dark ? .34 : .85); c.beginPath(); c.moveTo(0, ground + 1); for (let x = 0; x <= w + 22; x += 22) c.lineTo(x, ground - .4 - r() * 2.2); c.lineTo(w + 22, ground + 1); c.fill(); } if (!small && grow > .8) shore().forEach((q) => lily(c, P, q, v.season)); grain(c, w, h, P.dark); if (!small) { once('words', marksAndText); if (carry && late()) tie(c); }
   }
   // 재발 없음이 된 날의 자리. 많아야 셋이고, 넘거나 붙으면 큰 꽃 하나가 여럿을 뜻한다
   function shore() { const { m, X, gap, ground, S, w } = G, px = (t) => (m.kind === 'hour' ? (t < m.at[0] || t > (v.until || m.now) ? null : clamp(X(0) - gap / 2 + ((t - m.at[0]) / 36e5) * gap, S.left + 16, w - S.right - 16)) : (() => { const i = m.at.findIndex((a) => dayKey(a) === dayKey(t)); return i < 0 ? null : X(i); })()), out = []; (v.marks || []).filter((k) => k.kind === 'clear').sort((a, b) => a.at - b.at).forEach((b) => { const x = px(b.at); if (x != null) out.push({ x, y: ground + 1, s: 15, list: [b] }); }); while (out.length > 1) { let n = 1; out.forEach((q, i) => { if (i && q.x - out[i - 1].x < out[n].x - out[n - 1].x) n = i; }); if (out.length < 4 && out[n].x - out[n - 1].x >= 30) break; const q = out[n]; out.splice(n - 1, 2, { ...q, s: 20, list: [...out[n - 1].list, ...q.list] }); } return (G.shore = out); }
@@ -302,11 +312,11 @@ const along = (x0, x1, y, first) => [...first.map((x) => ({ x, y, align: 'left' 
   function idle() { clearTimeout(timer); if (!live || document.hidden || !moving()) return; const now = performance.now(), turn = turning(); if (!turn && now >= gust.at + gust.len) { const [len, rest] = breath(); gust = { at: now + (gust.len ? rest : 500), len }; } timer = setTimeout(() => { const t = performance.now(); let set = false; born.forEach((t0, id) => { if (t - t0 > 1700) { born.delete(id); set = true; } }); petals.forEach((a, id) => { if (t - a.t0 > LEAF) petals.delete(id); }); if (tw) { const k = (t - tw.t) / tw.ms; v = k < 1 ? blend(tw.a, goal, ease(k)) : goal; if (k >= 1) tw = null; set = true; place(); } if (set) scene(1); if (from || set) front(t); else alive(t); idle(); }, tw ? (tw.ms > 1e3 ? 50 : 90) : born.size || gone.length || petals.size ? 33 : !turn && now < gust.at ? gust.at - now : from ? 83 : o.pace === 'slow' ? 250 : 125); }
   const seen = () => { if (!document.hidden) { airT = 0; idle(); } else clearTimeout(timer); }; document.addEventListener('visibilitychange', seen);
   // 다 선 모습을 한 번 그려 안 바뀌는 장을 떠 두고, 윤곽이 가는 동안만 화면의 장마다 그린다
-  function slide(was, t0) {
-   const ms = (parseFloat(getComputedStyle(el).getPropertyValue('--move')) || .32) * 1000; carry = { was, t0, e: 1, k: 0, places: G.places }; scene(1);
+  function slide(was, t0, before) {
+   const ms = (parseFloat(getComputedStyle(el).getPropertyValue('--move')) || .32) * 1000; carry = { was, t0, e: 1, k: 0, places: G.places, before: before && before.like === alike() ? before : null }; scene(1);
    const go = (t) => { if (!live) return; const k = (t - t0) / ms; if (k >= 1) { carry = null; scene(1); front(t); idle(); return; } carry.k = Math.max(0, k); carry.e = settle(carry.k); carry.places = stood(); scene(1); front(t); raf = requestAnimationFrame(go); }; go(performance.now());
   }
-  function draw(rise, was, t0 = performance.now()) { cancelAnimationFrame(raf); clearTimeout(timer); clearTimeout(pend); from = tw = carry = null; v = goal; born.clear(); petals.clear(); gone = []; if (!(o.width > 0 && o.height > 0)) return; lay(); G.sway = []; G.places = places(); G.wx = weather(); air.clear(); G.first = true; if (was && !calm() && !document.hidden) return slide(was, t0); if (!rise || calm()) { scene(1); front(performance.now()); idle(); return; } const go = (t) => { const k = clamp((t - t0) / 600, 0, 1); G.risen = k; scene(k); if (k > .8) front(t); else { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(back, 0, 0); } if (k < 1 && live) raf = requestAnimationFrame(go); else idle(); }; G.risen = .02; scene(.02); c.drawImage(back, 0, 0); raf = requestAnimationFrame(go); }
+  function draw(rise, was, t0 = performance.now(), before) { cancelAnimationFrame(raf); clearTimeout(timer); clearTimeout(pend); from = tw = carry = null; v = goal; born.clear(); petals.clear(); gone = []; if (!(o.width > 0 && o.height > 0)) return; lay(); G.sway = []; G.places = places(); G.wx = weather(); air.clear(); G.first = true; if (was && !calm() && !document.hidden) return slide(was, t0, before); if (!rise || calm()) { scene(1); front(performance.now()); idle(); return; } const go = (t) => { const k = clamp((t - t0) / 600, 0, 1); G.risen = k; scene(k); if (k > .8) front(t); else { c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(back, 0, 0); } if (k < 1 && live) raf = requestAnimationFrame(go); else idle(); }; G.risen = .02; scene(.02); c.drawImage(back, 0, 0); raf = requestAnimationFrame(go); }
   // 새 값. 조금 바뀌면 한 장을 새로 그려 겹치고, 크게 바뀌면 값을 이어 다시 그린다. 시각이 넘어가면 한 칸이 미끄러진다
   const top = (t) => new Date(t).setMinutes(0, 0, 0), maxOf = (q) => (q.scale && q.scale.max) || G.max, keys = (q) => ['rest', ...q.talks.map((t) => t.id)];
   const clears = (q) => (q.marks || []).filter((k) => k.kind === 'clear');
@@ -330,13 +340,13 @@ const along = (x0, x1, y, first) => [...first.map((x) => ({ x, y, align: 'left' 
    update(nv) {
     if (!nv.until) whole = nv; if (nv.until || (goal.until && nv.view === goal.view)) { goal = nv; return draw(false); }
     if (G && !calm() && o.width > 0 && o.height > 0) {
-     if (turned(nv)) { goal = nv; return draw(false, shown && performance.now() - shown.t < 20 ? shown.ys : outline()); }
-     if (carry) { goal = nv; return draw(false, carry.was, carry.t0); }
+     if (turned(nv)) { goal = nv; return draw(false, shown && performance.now() - shown.t < 20 ? shown.ys : outline(), undefined, above()); }
+     if (carry) { goal = nv; return draw(false, carry.was, carry.t0, carry.before); }
     }
     if (calm() || !G || !nv.hours || nv.view !== v.view || !(o.width > 0 && o.height > 0)) { goal = nv; return draw(false); } if (marked(nv) !== marked(goal)) return grown(nv); const far = Math.abs(nv.now - goal.now); const big = risen(nv, 3) || far > 6e5; if (!big && far / 36e5 * G.gap < 1 && !risen(nv, .5)) { v.live = goal.live = nv.live; return; } /* 3px 아래로 자란 것은 모았다가 10초에 한 번, 잇지 않고 그린다 */
     const wait = (far > 6e5 ? 300 : !big || o.pace === 'slow' ? 1e4 : 2500) - (performance.now() - last); if (wait <= 0) return grown(nv, far <= 6e5); clearTimeout(pend); pend = setTimeout(() => live && grown(nv, far <= 6e5), wait);
    },
-   set(n) { const was = hot(), only = Object.keys(n).every((k) => k === 'pick'), still = calm(); /* 기간을 누르면 글의 자리가 값보다 먼저 온다. 바로 뒤에 올 값이 이을 윤곽은 지금 보이는 것이다 */ shown = { ys: outline(), t: performance.now() }; o = { ...o, ...n }; if (Object.keys(n).every((k) => k === 'pace') && still === calm()) return carry ? undefined : idle(); if (carry && !('width' in n || 'height' in n)) return draw(false, carry.was, carry.t0); if (!only) return draw(false); if (was !== hot()) scene(1); front(performance.now()); },
+   set(n) { const was = hot(), only = Object.keys(n).every((k) => k === 'pick'), still = calm(); /* 기간을 누르면 글의 자리가 값보다 먼저 온다. 바로 뒤에 올 값이 이을 윤곽은 지금 보이는 것이다 */ shown = { ys: outline(), t: performance.now() }; o = { ...o, ...n }; if (Object.keys(n).every((k) => k === 'pace') && still === calm()) return carry ? undefined : idle(); if (carry && !('width' in n || 'height' in n)) return draw(false, carry.was, carry.t0, carry.before); if (!only) return draw(false); if (was !== hot()) scene(1); front(performance.now()); },
    // 되감기의 손잡이가 설 자리와, 그 자리의 시각
    handle: () => (G && G.full && G.m.kind === 'hour' ? { x: G.nowX, y: G.ground + 20 } : null),
    timeAt: (x) => (G && G.m.kind === 'hour' ? clamp(G.m.at[0] + ((x - G.x0) / G.gap) * 36e5, G.m.at[0], v.now) : null),
