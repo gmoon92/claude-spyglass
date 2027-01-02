@@ -269,7 +269,7 @@ export function TalksScreen(): ReactElement {
             {SORTS.map((s) => <button key={s} type="button" aria-pressed={s === sort} onClick={() => chooseSort(s)}>{t(`ui:talks.sort.${s}`)}</button>)}
           </div>
         )}
-        <TalkRows rows={rows} top={topToday} selected={id} byFull={sort === 'full'} order={talks.order} stood={talks.stood} came={from} onSelect={openTalk} />
+        <TalkRows rows={rows} top={topToday} selected={id} byFull={sort === 'full'} stood={talks.stood} came={from} onSelect={openTalk} />
         {talks.more ? more(t('ui:talks.more'), talks.more) : talks.filling && rows.length > 0 ? more(t('ui:talks.filling'), talks.retry) : null}
         {folds && FOLDS.filter((f) => folds[f] > 0).map((f) => {
           const open = unfolded.includes(f);
