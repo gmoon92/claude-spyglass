@@ -24,6 +24,9 @@
 | 색은 무엇을 뜻하나, 밝고 어두운 바탕 | [color.md](color.md) | [견본](samples/README.md)의 테마마다의 색 | `web/themes/<이름>/tokens.css` |
 | 글자 크기와 굵기, 줄바꿈 | [typography.md](typography.md) | [글자](samples/type.md), [줄 높이와 글자 사이](samples/type-detail.md) | `web/themes/base.css` |
 | 간격은 얼마, 모서리는 얼마나 둥글게 | [components.md](components.md) | [간격과 모서리](samples/spacing.md) | `web/themes/base.css` |
+| 틀 사이와 창 가장자리, Mac 창 단추의 자리 | [layout.md](layout.md) | [틀의 간격](samples/frame.md) | `web/app/window/frame.css` |
+| 새 화면의 바탕과 면 | [layout.md](layout.md) | [바탕과 면](samples/surfaces.md) | `web/themes/base.css` |
+| 목록의 줄, 가로 막대, 고른 것의 색 | [color.md](color.md), [components.md](components.md) | [줄과 막대](samples/rows.md) | 화면마다의 css |
 | 선은 몇 px | 없음 | [선 굵기](samples/lines.md) | css 곳곳 |
 | 그림자를 어디에 | [color.md](color.md) | [그림자](samples/shadows.md) | `web/themes/<이름>/tokens.css` |
 | 커서 모양 | 없음 | [커서](samples/cursors.md) | css 곳곳 |
@@ -47,7 +50,8 @@
 | 단추(으뜸, 보통, 위험, 글) | [components.md](components.md) | `web/components/kit/kit.css` |
 | 이어진 고르기(하루, 한 주, 30일) | [components.md](components.md) | `web/app/window/frame.css` |
 | 입력칸 | [components.md](components.md), [상태 표](samples/states.md) | `web/components/kit/kit.css` |
-| 카드, 작은 표, 상태 표시 | [components.md](components.md), [부품 견본](samples/parts.md) | `web/components/kit/kit.css` |
+| 카드, 꼬리표, 상태 표시 | [components.md](components.md), [부품 견본](samples/parts.md) | `web/components/kit/kit.css` |
+| 목록의 줄, 빈 목록, 가로 막대 | [components.md](components.md), [줄과 막대](samples/rows.md) | 화면마다의 css |
 | 값 표(올리면 뜨는 것) | [components.md](components.md) | `web/components/picture/picture.css` |
 | 안내 카드 | [parts/notice-card.md](parts/notice-card.md) | 아직 정해지지 않음 |
 | 패널, 닫기 | [components.md](components.md), [layout.md](layout.md) | `web/components/panels/` |
@@ -74,8 +78,8 @@
 | `--ctl-h` | 누를 것의 높이 | [크기와 상태](samples/states.md) |
 | `--shadow` | 떠 있는 것의 그림자 | [그림자](samples/shadows.md) |
 | `--slim-at`, `--win-min-*` | 창의 너비 | [창 너비](samples/widths.md) |
-| `--bar-h`, `--nav-*`, `--panel-w` | 창의 틀 | [layout.md](layout.md) |
-| `--bar-min`, `--tick-line` | 그래프 | [charts.md](charts.md) |
+| `--bar-h`, `--nav-*`, `--panel-w` | 창의 틀 | [값 이름 모두](samples/names.md), [틀의 간격](samples/frame.md) |
+| `--bar-min`, `--tick-line` | 그래프 | [값 이름 모두](samples/names.md) |
 
 ## 화면 이름으로 찾기
 
