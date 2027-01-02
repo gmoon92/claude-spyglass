@@ -69,6 +69,9 @@ describe('업데이트 안내', () => {
     expect(shown).toMatchObject({ act: { label: '다시 시도' }, line: '5.9.0 그대로 쓸 수 있음' });
     expect(shown.more!.text).toContain('로컬 변경이 있어 업데이트할 수 없습니다');
     expect(shown.more!.text).toContain('error: x');
+    const inApp = show(flowOf({ state: 'failed', command: 'x' }), 'ko');
+    expect([inApp.act!.label, ...inApp.rest!.map((r) => r.label)]).toEqual(['다시 시도', '닫기']);
+    expect(inApp.more!.act!.label).toBe('명령 복사');
     const onCopyCommand = vi.fn();
     const byHand = show(flowOf({ state: 'failed', command: 'x' }, { primary: 'copy', onCopyCommand }), 'ko');
     byHand.act!.onClick();

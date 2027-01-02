@@ -27,8 +27,8 @@ export interface Notice {
   link?: { label: string; href: string; onOpen?: () => void };
   act?: NoticeAct & { tip?: string; quiet?: boolean };
   rest?: NoticeAct[];
-  /** 「자세히」를 눌러야 보이는 긴 글. */
-  more?: { label: string; text: string };
+  /** 「자세히」를 눌러야 보이는 긴 글과, 그 아래의 단추. */
+  more?: { label: string; text: string; act?: NoticeAct };
   onEsc?: () => void;
   /** 자리가 모자라 단추 하나로 접혔을 때의 글. slim 은 기호와 작은 이름만 남는 메뉴의 것. */
   chip: { wide: string; slim: string };
@@ -60,6 +60,7 @@ export function NoticeCard({ notice, fit, focus }: { notice: Notice; fit: Notice
       {link ? <a className="notice-news" href={link.href} target="_blank" rel="noopener noreferrer" onClick={link.onOpen}>{link.label}<Icon name="go" /></a> : null}
       {act ? <button type="button" className={`kit-btn ${act.quiet ? 'plain' : 'main'}`} data-tip={act.tip} onClick={act.onClick}>{act.label}</button> : null}
       {more && reading ? <pre>{more.text}</pre> : null}
+      {more?.act && reading ? <button type="button" className="kit-btn plain" onClick={more.act.onClick}>{more.act.label}</button> : null}
       {more || rest.length ? <div className="notice-rest">{more ? <button type="button" className="kit-btn text" aria-expanded={reading} onClick={() => setReading(!reading)}>{more.label}</button> : null}{rest.map(({ label, onClick }) => <button key={label} type="button" className="kit-btn text" onClick={onClick}>{label}</button>)}</div> : null}
     </section>
   );

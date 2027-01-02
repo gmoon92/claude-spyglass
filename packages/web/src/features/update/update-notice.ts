@@ -23,6 +23,10 @@ const WHY: Record<UpdateFailReason, string> = {
 };
 const STEP = { download: 'ui:update.progress.download', install: 'ui:update.progress.install', restart: 'ui:update.progress.restart' } as const;
 
+/** 사람이 불렀거나 시킨 일의 경과라 언제나 보여야 하는가. 저절로 뜨는 것은 새 버전과 끝난 뒤뿐이다. */
+export const isCalled = ({ info, open, auto, found }: UpdateFlow): boolean =>
+  found !== null || info.state === 'installing' || (open && (info.state === 'failed' || !auto));
+
 export function updateNotice(flow: UpdateFlow, t: Say, lang: string): Notice | null {
   const { info, found } = flow;
   if (found) return foundNotice(flow, t);
@@ -87,11 +91,11 @@ function failed(flow: UpdateFlow, t: Say): Notice {
     note: t(WHY[reason] ?? WHY.other),
     wrong: true,
     act: retry ?? (info.command ? copy : undefined),
-    rest: [...(retry && info.command ? [copy] : []), { label: t('ui:update.dialog.close'), onClick: flow.onLater }],
-    more: { label: t('ui:update.failed.details'), text: [t(`ui:update.failed.reason.${reason}`), ...(info.failure?.log ?? [])].join('\n') },
+    rest: [{ label: t('ui:update.dialog.close'), onClick: flow.onLater }],
+    more: { label: t('ui:update.failed.details'), text: [t(`ui:update.failed.reason.${reason}`), ...(info.failure?.log ?? [])].join('\n'), act: retry && info.command ? copy : undefined },
     onEsc: flow.onLater,
     chip: { wide: t('ui:top.update.failed'), slim: t('ui:top.update.failed') },
-    asked: !flow.auto,
+    asked: true,
   };
 }
 

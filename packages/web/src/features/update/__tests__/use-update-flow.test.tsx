@@ -56,8 +56,9 @@ describe('useUpdateFlow', () => {
   const refresh = vi.fn<() => Promise<VersionPayload | null>>();
   const reload = vi.fn();
 
+  let hold = false;
   function Probe(): null {
-    flow = useUpdateFlow({ refresh, reload });
+    flow = useUpdateFlow({ refresh, reload, hold });
     return null;
   }
   async function mount(): Promise<void> {
@@ -68,6 +69,7 @@ describe('useUpdateFlow', () => {
 
   beforeEach(() => {
     statusHasRecords = true;
+    hold = false;
     vi.mocked(api.fetchPrompt).mockResolvedValue({ promptedVersion: null, doneSeenVersion: null });
     vi.mocked(api.savePrompt).mockClear();
     vi.mocked(api.startUpdate).mockReset();
@@ -117,6 +119,18 @@ describe('useUpdateFlow', () => {
     await mount();
     expect(flow.open).toBe(true);
     expect(api.savePrompt).toHaveBeenCalledWith({ promptedVersion: 'v4.16.2' });
+  });
+
+  it('묻지 말아야 할 때는 열지도 적지도 않고, 그때가 지나면 한 번 묻는다', async () => {
+    hold = true;
+    setServer(available);
+    await mount();
+    expect(flow.open).toBe(false);
+    expect(api.savePrompt).not.toHaveBeenCalled();
+    hold = false;
+    await mount();
+    expect(flow.open).toBe(true);
+    expect(api.savePrompt).toHaveBeenCalledOnce();
   });
 
   it('[나중에] 로 닫은 뒤에는 다시 자동으로 열지 않는다(배지만 남는다)', async () => {

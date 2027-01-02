@@ -47,12 +47,13 @@ import { historyPath, historyPlace } from '../features/talk-history/paths';
 import { useBeforePaint } from '../hooks/use-before-paint';
 import { useTopStatus } from '../features/topbar/TopStatus';
 import { useNowFeed } from '../features/now/use-now-feed';
+import { useNowStore } from '../features/now/now-store';
 import { KeyboardHelpModal } from './KeyboardHelpModal';
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts';
 import { DashboardWarning } from './DashboardWarning';
 import { useVersionCheck } from '../features/dashboard';
 import { useUpdateFlow } from '../features/update/use-update-flow';
-import { updateNotice } from '../features/update/update-notice';
+import { isCalled, updateNotice } from '../features/update/update-notice';
 import { isBadTime, starNotice } from '../features/star/star-notice';
 import { useStar } from '../features/star/use-star';
 import { usePrivacyMask } from '../lib/privacy-mask';
@@ -149,7 +150,9 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
 
   // 업데이트 흐름(update-flow-plan) — 서버·앱 상태 합치기, 처음 발견한 버전 한 번 자동으로 묻기, [지금 업데이트],
   //   다시 연결. 안내가 열렸는지는 version-store 가 안다(메뉴의 한 줄과 설정이 연다).
-  const updateFlow = useUpdateFlow({ refresh });
+  // 첫 화면이 무엇을 말할지 모르는 동안(undefined)에도 저절로 묻지 않는다. 물은 것으로 적히면 다시 묻지 않는다.
+  const busy = useNowStore((s) => s.blank !== null) && page === 'today';
+  const updateFlow = useUpdateFlow({ refresh, hold: !connected || busy });
   const now = useNowFeed(status, statusPending, !connected && !updateFlow.restarting);
   const nowBlank = page === 'today' ? now.blank : null;
 
@@ -210,8 +213,8 @@ export function AppShell({ children }: { children: ReactNode }): ReactElement {
   const note = nowBlank && side?.kind !== 'offline' ? null : side;
   // 처음 깐 날에는 볼 기록이 없어 연결하는 단추 하나만 둔다.
   const noSide = nowBlank === 'first';
-  // 끊긴 동안에는 업데이트할 수 없고, 첫 화면이 크게 말하는 동안에는 그 말이 먼저다. 메뉴에서 직접 확인한 결과는 언제나 보인다.
-  const quiet = !updateFlow.found && (noSide || side?.kind === 'offline' || (nowBlank !== null && !updateFlow.restarting));
+  // 끊긴 동안에는 업데이트할 수 없고, 첫 화면이 크게 말하는 동안에는 그 말이 먼저다. 사람이 연 것, 진행, 실패는 언제나 보인다.
+  const quiet = !isCalled(updateFlow) && (side?.kind === 'offline' || nowBlank !== null);
   const update = quiet ? null : updateNotice(updateFlow, t, i18n.language);
   const [masked] = usePrivacyMask();
   const star = useStar({

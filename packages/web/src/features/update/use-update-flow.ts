@@ -32,6 +32,8 @@ const COPIED_MS = 1800;
 export interface UseUpdateFlowOptions {
   /** 한 번 받기(useVersionCheck refresh). 받지 못하면 null. */
   refresh: () => Promise<VersionPayload | null>;
+  /** 지금은 저절로 묻지 않는다. 풀리면 그때 묻는다. */
+  hold?: boolean;
   /** 테스트 주입. */
   reload?: () => void;
   copy?: (text: string) => Promise<void>;
@@ -72,7 +74,7 @@ function defaultOpenUrl(url: string): void {
 }
 
 export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
-  const { refresh, reload = reloadPage, copy = defaultCopy, openUrl = defaultOpenUrl } = options;
+  const { refresh, hold = false, reload = reloadPage, copy = defaultCopy, openUrl = defaultOpenUrl } = options;
   const serverUpdate = useVersionStore((s) => s.view.update);
   const runningVersion = useVersionStore((s) => s.view.runningVersion ?? s.view.currentVersion);
   const open = useVersionStore((s) => s.modalOpen);
@@ -131,12 +133,19 @@ export function useUpdateFlow(options: UseUpdateFlowOptions): UpdateFlow {
   // 처음 발견한 버전 → 한 번 자동으로 연다(결정 1). 연 즉시 서버에 기록한다.
   //   시작하기로 시작한 실행이면 열지도 기록하지도 않는다 — 다음 실행에 같은 버전을 한 번 묻는다.
   useEffect(() => {
-    if (open || setupAtLaunch !== false || !shouldAutoOpen(info, prompt?.promptedVersion)) return;
+    if (hold || open || setupAtLaunch !== false || !shouldAutoOpen(info, prompt?.promptedVersion)) return;
     const version = info.version as string;
     setPrompt((p) => (p ? { ...p, promptedVersion: version } : p));
     void savePrompt({ promptedVersion: version });
     openModal(true);
-  }, [info, prompt?.promptedVersion, open, openModal, setupAtLaunch]);
+  }, [info, prompt?.promptedVersion, open, openModal, setupAtLaunch, hold]);
+
+  // 진행을 보던 화면에는 실패도 나온다. 맥의 대화상자에서 눌렀거나 도중에 새로고침했으면 안내를 연 적이 없다.
+  const wasGoing = useRef(false);
+  useEffect(() => {
+    if (wasGoing.current && info.state === 'failed' && !open) openModal(false);
+    wasGoing.current = info.state === 'installing';
+  }, [info.state, open, openModal]);
 
   // 누른 뒤에 말한다. 누르고 나면 서버가 내려가므로 안내가 떴을 때 미리 읽는다.
   const [slowVersion, setSlowVersion] = useState<string | null>(null);
