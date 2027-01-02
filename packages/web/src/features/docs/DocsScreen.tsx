@@ -4,6 +4,7 @@
  *   /docs                      한눈: 또 나온 일과 문서의 결
  *   /docs?again=<번호>&day=    「또」 하나. day 가 있으면 그날을 밝힌다
  *   /docs/<번호>?day=          문서 하나. day 가 있으면 그날의 부탁만 보인다
+ *   /docs?view=trim            두 번째 보기 「다듬기」
  *   /docs?hooks=1              훅·도구별 시간과 토큰을 크게 연 판
  *   그 밖의 /docs/…            옛 묶음의 주소. 한눈으로 보낸다
  *
@@ -22,13 +23,16 @@ import { AgainDetail } from './again/AgainDetail';
 import { useAgain, useAgainActs } from './again/use-again';
 import { DocDetail } from './DocDetail';
 import { DocsHome } from './DocsHome';
-import { DOCS_BASE, docsPath } from '../../lib/docs-path';
+import { TrimScreen } from './trim/TrimScreen';
+import { DOCS_BASE, docsPath, docsView } from '../../lib/docs-path';
 import './docs.css';
 
 const docPath = (id: number, day?: string | null): string => `${docsPath(id)}${day ? `?${new URLSearchParams({ day })}` : ''}`;
 
 export function DocsScreen(): ReactElement {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const leave = useLeave();
+  if (docsView(pathname, search) === 'trim') return <TrimScreen go={leave} />;
   const doc = /^\/docs\/(\d+)\/?$/.exec(pathname)?.[1];
   return doc !== undefined || pathname.replace(/\/$/, '') === DOCS_BASE ? <DocsScene doc={doc === undefined ? null : Number(doc)} /> : <Navigate to={DOCS_BASE} replace />;
 }

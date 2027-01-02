@@ -1,0 +1,79 @@
+/**
+ * features/docs/trim/tree-spec.ts — 값을 나무의 가지와 잎으로 바꾼다(순수). 사용량은 어디에도 넣지 않는다.
+ *
+ * 후보, 다듬은 것, 가지는 key 로 잇는다. 이름이 같은 문서가 둘일 수 있다.
+ */
+import type { Trim, TrimBranch, TrimItem, TrimTwig } from '@spyglass/types';
+
+/** bare: 사용되지 않음, twist: 겹친 문장, heavy: 사용되지 않은 도구와 시간을 초과한 훅, cut: 다듬은 자리, grown: 다듬은 뒤 14일이 지남, bloom: 재발 없음. */
+export type TwigLook = 'bare' | 'twist' | 'heavy' | 'cut' | 'grown' | 'bloom' | null;
+export interface TreeTwig {
+  /** 가지마다 하나. 그림은 이것으로 모양을 정하므로 다시 그려도 같다. */
+  id: string;
+  /** 누르면 고르는 것(후보나 다듬은 것의 key). 고를 것이 없으면 null. */
+  pick: string | null;
+  twig: TrimTwig | null;
+  leaves: number;
+  look: TwigLook;
+  /** 묶은 가지에 든 수. 묶지 않았으면 0. */
+  rest: number;
+}
+export interface TreeLimb { kind: TrimBranch['kind']; count: number; twigs: TreeTwig[] }
+export interface TreeShoot { id: string; pick: string | null; /** 이름을 모르면 null. */ name: string | null; look: 'normal' | 'long' | 'idle' }
+export interface TreeSpec { months: number; young: boolean; limbs: TreeLimb[]; shoots: TreeShoot[] }
+
+/** 가지 하나에 따로 그리는 작은 가지. 나머지는 하나로 묶는다. */
+const MOST_TWIGS = 8;
+const MOST_SHOOTS = 8;
+const MOST_MONTHS = 12;
+/** 규칙은 사용된 날을 세지 않아 늘 같은 수다. 마른 가지로 보이지 않는다. */
+const RULE_LEAVES = 12;
+const REST_LEAVES = 20;
+const MOST_LEAVES = 30;
+
+const LOOKS: Partial<Record<TrimItem['kind'], TwigLook>> = { 'unused-doc': 'bare', 'repeated-rule': 'twist', 'unused-tool': 'heavy', 'slow-hook': 'heavy' };
+const MONTH_MS = 30 * 86_400_000;
+
+/** @param shown 목록에 선 후보의 key. 다섯 밖의 후보는 묶은 가지에 든다. before: 다듬기 전의 모습. */
+export function specOf(trim: Trim, shown: ReadonlySet<string>, now: number, before = false): TreeSpec {
+  const items = new Map(trim.items.map((i) => [i.key, i]));
+  const done = new Map(trim.done.map((d) => [d.key, d]));
+  const limbs = trim.branches.map(({ kind, docs }): TreeLimb => {
+    const look = (d: TrimTwig): TwigLook => {
+      const was = d.done === null ? undefined : done.get(d.done);
+      if (was) return before ? LOOKS[was.kind] ?? null : was.state === 'quiet' ? 'grown' : 'cut';
+      const item = d.item === null ? undefined : items.get(d.item);
+      return item ? LOOKS[item.kind] ?? null : d.bloomed ? 'bloom' : null;
+    };
+    const leaves = (d: TrimTwig): number => (kind === 'rule' ? RULE_LEAVES : Math.min(MOST_LEAVES, d.days_30 ?? 0));
+    const own = docs.filter((d) => d.item === null || !items.has(d.item) || shown.has(d.item)).slice(0, MOST_TWIGS);
+    const twigs = own.map((d): TreeTwig => ({ id: d.key, pick: d.done ?? (d.item !== null && items.has(d.item) ? d.item : null), twig: d, leaves: leaves(d), look: look(d), rest: 0 }));
+    const rest = docs.length - own.length;
+    if (rest > 0) twigs.push({ id: `${kind} rest`, pick: null, twig: null, leaves: REST_LEAVES, look: null, rest });
+    // 옮기거나 끈 것은 더는 읽히지 않는다. 겹친 문장을 줄인 문서는 그대로 있다.
+    const gone = before ? 0 : docs.filter((d) => d.done !== null && done.has(d.done) && done.get(d.done)!.how !== 'sentences_cut').length;
+    return { kind, count: docs.length - gone, twigs };
+  });
+  const order = { long: 0, idle: 1, normal: 2 } as const;
+  const shoots = trim.talks.map((talk): TreeShoot => {
+    const item = trim.items.find((i) => i.session_id === talk.session_id);
+    return { id: talk.session_id, pick: item?.key ?? null, name: talk.name, look: item ? talk.state : 'normal' };
+  }).sort((a, b) => order[a.look] - order[b.look]).slice(0, MOST_SHOOTS);
+  const months = Math.max(1, Math.min(MOST_MONTHS, Math.round((now - new Date(`${trim.since}T12:00:00`).getTime()) / MONTH_MS)));
+  return { months, young: months < 2, limbs, shoots };
+}
+
+export type KeyName = 'leaf' | 'unused' | 'same' | 'tool' | 'hook' | 'both' | 'talk' | 'done' | 'calm';
+
+/** 그림에 있는 것만 풀어 적는다. */
+export function keysOf(spec: TreeSpec, trim: Trim): KeyName[] {
+  const looks = new Set(spec.limbs.flatMap((l) => l.twigs.map((w) => w.look)));
+  const drawn = new Set(spec.limbs.flatMap((l) => l.twigs.map((w) => w.pick)));
+  const has = (kind: TrimItem['kind']): boolean => [...trim.items, ...trim.done].some((i) => i.kind === kind && drawn.has(i.key));
+  const heavy: KeyName | false = looks.has('heavy') && (has('unused-tool') ? (has('slow-hook') ? 'both' : 'tool') : 'hook');
+  const names: Array<KeyName | false> = [
+    spec.limbs.some((l) => l.twigs.some((w) => w.leaves > 0)) && 'leaf', looks.has('bare') && 'unused', looks.has('twist') && 'same', heavy,
+    spec.shoots.length > 0 && 'talk', (looks.has('cut') || looks.has('grown')) && 'done', (looks.has('grown') || looks.has('bloom')) && 'calm',
+  ];
+  return names.filter((n): n is KeyName => n !== false);
+}

@@ -1,0 +1,210 @@
+/** trim-screen.test.tsx — 「다듬기」의 패널 둘과 장면. 번역을 읽지 않아 글은 열쇠로 온다. 값은 지어낸 것이다. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import type { Trim } from '@spyglass/types';
+import { setPrivacyMask } from '../../../../lib/privacy-mask';
+import { useThemeStore } from '../../../../themes/theme-store';
+import { onPanels, togglePanel, usePanelsStore } from '../../../../components/panels/panels-store';
+import { initialSSEState, useSSEStore } from '../../../../stores/sse-store';
+import { openRoom } from '../../../../test-support/theme-room';
+import { trimAfter, trimNone, trimTwelve, trimUsual, trimWanted } from '../../../../test-support/trim-fixture';
+import { DocsScreen } from '../../DocsScreen';
+import { keptSift } from '../../docs-sift';
+import { TrimPanel } from '../TrimPanel';
+import { resetTrim, useTrimStore } from '../use-trim';
+
+let answer: Trim | null;
+let canPut: boolean;
+let sent: unknown[];
+let copied: string | null;
+let root: Root;
+let host: HTMLElement;
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  [answer, canPut, sent, copied] = [trimUsual, true, [], null];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') { sent.push([url, JSON.parse(String(init.body))]); return new Response('{}', { status: canPut ? 200 : 500 }); }
+    const data = String(url).startsWith('/api/trim') ? answer : null;
+    return new Response(JSON.stringify({ success: data !== null, data }), { status: data === null ? 500 : 200 });
+  }));
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => { copied = text; } } });
+  useSSEStore.setState(initialSSEState);
+  localStorage.clear();
+  resetTrim();
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  setPrivacyMask(false);
+  useThemeStore.setState({ chosen: null, shown: null });
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const TodoPanel = (): ReactElement => <TrimPanel of="todo" go={useNavigate()} />;
+const DonePanel = (): ReactElement => <TrimPanel of="done" go={useNavigate()} />;
+const Where = (): ReactElement => { const { pathname, search } = useLocation(); return <i id="where">{pathname + search}</i>; };
+const settle = () => act(async () => { await new Promise((next) => { setTimeout(next, 0); }); });
+const render = async (node: ReactElement, at = '/docs?view=trim') => {
+  await act(async () => { root.render(<MemoryRouter initialEntries={[at]}>{node}<Where /></MemoryRouter>); });
+  await settle();
+};
+const all = (query: string): HTMLElement[] => [...host.querySelectorAll<HTMLElement>(query)];
+const names = (): string[] => all('.trim-row > b:first-child').map((b) => b.textContent!);
+const button = (text: string, from: ParentNode = host): HTMLElement => [...from.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent!.includes(text))!;
+const press = async (el: HTMLElement) => { await act(async () => { el.click(); }); await settle(); };
+
+describe('다듬을 것', () => {
+  it('서버의 차례대로 다섯을 보이고 첫 것이 펴진다. 나머지는 수로 적고 누르면 모두 보인다', async () => {
+    answer = trimTwelve;
+    await render(<TodoPanel />);
+    expect(names()).toEqual(trimTwelve.items.slice(0, 5).map((i) => i.name));
+    expect(all('[data-open] .trim-row > b:first-child').map((b) => b.textContent)).toEqual([trimTwelve.items[0].name]);
+    await press(button('ui:trim.rest'));
+    expect(names()).toEqual(trimTwelve.items.map((i) => i.name));
+  });
+  it('복사하면 글이 담기고 아직 바뀐 것이 없다고 말한다', async () => {
+    await render(<TodoPanel />);
+    await press(button('compost-guide'));
+    await press(button('ui:talks.turn.copy-ask'));
+    expect(copied).toBe('ui:trim.ask-doc');
+    expect(host.textContent).toContain('ui:trim.copied-note');
+    expect(sent).toEqual([]);
+  });
+  it('제외하면 바로 빠지고 되돌리면 돌아온다. 저장하지 못하면 제자리에 남고 알린다', async () => {
+    await render(<TodoPanel />);
+    const [first] = trimUsual.items;
+    await press(button('ui:trim.leave-out'));
+    expect(sent).toEqual([['/api/trim/excluded', { key: first.key, on: true }]]);
+    expect(names()).not.toContain(first.name);
+    canPut = false;
+    const [next] = names();
+    await press(button('ui:trim.leave-out'));
+    expect(names()).toContain(next);
+    expect(host.textContent).toContain('ui:again.failed');
+    canPut = true;
+    const row = all('.trim-pair').find((p) => p.textContent!.startsWith(first.name))!;
+    await press(button('ui:pane.undo', row));
+    expect(names()).toContain(first.name);
+  });
+  it('대화는 복사하지 않고 연다', async () => {
+    answer = { ...trimUsual, items: trimUsual.items.filter((i) => i.kind === 'long-talk') };
+    await render(<TodoPanel />);
+    expect(button('ui:talks.turn.copy-ask')).toBeUndefined();
+    await press(button('ui:frame.open-talk'));
+    expect(host.querySelector('#where')!.textContent).toBe('/sessions/s-long');
+  });
+  it('문서의 상세로 가는 줄은 스킬, 에이전트, 명령에만 있다', async () => {
+    for (const item of trimUsual.items) {
+      answer = { ...trimUsual, items: [item], excluded: [] };
+      await act(async () => { root.render(null); });
+      resetTrim();
+      await render(<TodoPanel />);
+      expect(button('ui:docs-panels.open-doc') !== undefined, item.kind).toBe(item.kind === 'unused-doc');
+    }
+  });
+  it('뺀 수의 [목록 보기]는 「최근 30일에 사용되지 않음」으로 거른 목록을 연다', async () => {
+    await render(<TodoPanel />);
+    await press(button('ui:trim.open-list'));
+    expect(host.querySelector('#where')!.textContent).toBe('/docs');
+    expect(keptSift()).toMatchObject({ kind: 'all', show: 'unused' });
+  });
+  it('이름을 가리면 이름, 문장, 경로가 보이지 않고 복사할 수 없다', async () => {
+    setPrivacyMask(true);
+    for (const item of trimUsual.items) {
+      answer = { ...trimUsual, items: [item], excluded: [] };
+      await act(async () => { root.render(null); });
+      resetTrim();
+      await render(<TodoPanel />);
+      const shown = host.innerHTML;
+      for (const secret of [item.name, item.place, ...(item.kind === 'repeated-rule' ? item.why.sentences : [])]) if (secret) expect(shown, item.kind).not.toContain(secret);
+      expect(button('ui:talks.turn.copy-ask')).toBeUndefined();
+    }
+  });
+});
+
+describe('다듬은 것', () => {
+  it('다시 찾은 것이 먼저 서고, 겹친 문장에는 상태와 되돌리기가 없다', async () => {
+    answer = trimWanted;
+    await render(<DonePanel />);
+    const rows = all('.trim-done');
+    expect(rows[0].textContent).toContain('ui:trim.need');
+    const cut = rows.find((r) => r.textContent!.includes('ui:trim.how-cut'))!;
+    expect(cut.textContent).not.toMatch(/ui:trim\.(quiet|need|restore)/);
+    expect(cut.textContent).toContain('−60');
+    expect(rows.filter((r) => r.textContent!.includes('ui:trim.restore'))).toHaveLength(2);
+  });
+  it('전의 값을 모르면 견주는 단추가 없다', async () => {
+    answer = trimAfter;
+    await render(<DonePanel />);
+    expect(button('ui:trim.pair')).toBeDefined();
+    answer = { ...trimAfter, start: { ...trimAfter.start, before_tokens: null } };
+    await act(async () => { root.render(null); });
+    await render(<DonePanel />);
+    expect(button('ui:trim.pair')).toBeUndefined();
+  });
+});
+
+/** jsdom 은 크기를 모른다. 그림 칸은 1400x800, 이름표는 90x26 이고 풀이는 그 바닥에 있다. */
+const giveSizes = (): void => {
+  const of = (name: 'offsetWidth' | 'offsetHeight' | 'offsetTop', size: (el: HTMLElement) => number) => vi.spyOn(HTMLElement.prototype, name, 'get').mockImplementation(function (this: HTMLElement) { return size(this); });
+  of('offsetWidth', (el) => (el.tagName === 'CANVAS' ? 1400 : el.dataset.name ? 90 : 240));
+  of('offsetHeight', (el) => (el.tagName === 'CANVAS' ? 800 : el.dataset.name ? 26 : 60));
+  of('offsetTop', (el) => (el.classList.contains('trim-keys') ? 740 : 40));
+};
+
+describe('장면', () => {
+  beforeEach(() => {
+    openRoom();
+    // 넓은 창
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  });
+
+  it('테마의 색을 읽기 전에는 그리지 않는다', async () => {
+    giveSizes();
+    useThemeStore.setState({ chosen: 'landscape', shown: null });
+    await render(<DocsScreen />);
+    expect(host.querySelector('.trim h1')!.textContent).toBe('ui:trim.count');
+    expect(all('button.trim-mark').every((el) => el.style.visibility === 'hidden')).toBe(true);
+    expect(HTMLCanvasElement.prototype.getContext).not.toHaveBeenCalled();
+  });
+  it('이름표를 누르면 그것이 펴지고, 닫아 둔 패널이면 켜진다', async () => {
+    giveSizes();
+    useThemeStore.setState({ chosen: 'landscape', shown: { name: 'landscape', pictures: {} as never } });
+    await render(<DocsScreen />);
+    const marks = all('button.trim-mark').filter((el) => el.style.visibility !== 'hidden');
+    expect(marks.length).toBeGreaterThan(2);
+    const item = trimUsual.items.find((i) => i.name === marks.at(-1)!.textContent)!;
+    const isOn = () => onPanels(usePanelsStore.getState(), 'trim').some((p) => p.id === 'trim-todo');
+    if (isOn()) togglePanel('trim', 'trim-todo');
+    expect(isOn()).toBe(false);
+    await press(marks.at(-1)!);
+    expect(useTrimStore.getState().pick).toBe(item.key);
+    expect(isOn()).toBe(true);
+  });
+  it('/docs?view=trim 에서 머리와 풀이가 선다', async () => {
+    await render(<DocsScreen />);
+    expect(host.querySelector('.trim h1')!.textContent).toBe('ui:trim.count');
+    expect(host.querySelector('.trim canvas')!.getAttribute('aria-label')).toBe('ui:trim.picture');
+    expect(all('.trim-keys li').length).toBeGreaterThan(3);
+  });
+  it('문서의 수와 대화의 이름을 모르면 적지 않는다', async () => {
+    answer = { ...trimUsual, start: { ...trimUsual.start, docs: null }, talks: trimUsual.talks.map((talk) => ({ ...talk, name: null })) } as unknown as Trim;
+    await render(<DocsScreen />);
+    expect(host.textContent).toContain('ui:trim.num-start');
+    expect(host.textContent).not.toContain('ui:trim.num-docs');
+  });
+  it('읽지 못하면 없다고 하지 않고 다시 읽게 한다', async () => {
+    answer = null;
+    await render(<DocsScreen />);
+    expect(host.textContent).toContain('ui:unread.head');
+    answer = trimNone;
+    await press(button('ui:now.down.button'));
+    expect(host.querySelector('.trim h1')!.textContent).toBe('ui:trim.none');
+  });
+});

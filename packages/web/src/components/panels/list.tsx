@@ -1,5 +1,5 @@
 /** components/panels/list.tsx — 패널의 목록. 여기 적힌 차례로 고르는 메뉴에 서고, 처음 켜 두는 것도 이 차례로 쌓인다. */
-import { TODAY_COMPUTER_PATH, TODAY_PANELS } from '../../app/today-route';
+import { TODAY_COMPUTER_PATH, TODAY_PANELS } from '../../lib/scene-path';
 import { FollowPanel, followBlocked } from './follow/FollowPanel';
 import { FOLLOW_ID } from './follow/id';
 import { HookToolsPanel } from './hook-tools/HookToolsPanel';
@@ -20,6 +20,7 @@ import type { Panel } from './types';
 const PairsPanel = later(() => import('../../features/docs/panels/PairsPanel').then((m) => m.PairsPanel));
 const LoadedPanel = later(() => import('../../features/docs/panels/LoadedPanel').then((m) => m.LoadedPanel));
 const AgainPanel = later(() => import('../../features/docs/panels/AgainPanel').then((m) => m.AgainPanel));
+const TrimPanel = later(() => import('../../features/docs/trim/TrimPanel').then((m) => m.TrimPanel));
 const ProjectsPanel = later(() => import('../../features/docs/panels/ProjectsPanel').then((m) => m.ProjectsPanel));
 
 /** id 는 옛 주소와 알림이 켜는 이름이다(app/today-route.ts TODAY_PANELS). */
@@ -37,5 +38,7 @@ export const panels: Panel[] = [
   { id: 'load', titleKey: 'ui:panels.load-title', whatKey: 'ui:panels.load-what', scenes: ['docs'], first: true, render: () => <LoadedPanel /> },
   { id: 'hook-tools', titleKey: 'ui:load.title', whatKey: 'ui:load.what', scenes: ['docs'], open: (_place, go) => go(HOOK_TOOLS_PATH), render: () => <HookToolsPanel /> },
   { id: 'again', titleKey: 'ui:docs-panels.again-title', whatKey: 'ui:docs-panels.again-what', scenes: ['docs'], render: () => <AgainPanel /> },
+  { id: 'trim-todo', titleKey: 'ui:trim.todo-title', whatKey: 'ui:trim.todo-what', scenes: ['trim'], first: true, render: (_place, go) => <TrimPanel of="todo" go={go} /> },
+  { id: 'trim-done', titleKey: 'ui:trim.done-title', whatKey: 'ui:trim.done-what', scenes: ['trim'], first: true, render: (_place, go) => <TrimPanel of="done" go={go} /> },
   { id: 'projects', titleKey: 'ui:docs-panels.projects-title', whatKey: 'ui:docs-panels.projects-what', scenes: ['docs'], render: () => <ProjectsPanel /> },
 ];
