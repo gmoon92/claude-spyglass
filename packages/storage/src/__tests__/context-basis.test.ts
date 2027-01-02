@@ -2,9 +2,10 @@
  * 컨텍스트를 무엇으로 나누나 — 설정 파일을 읽어 기준과 까닭이 맞게 나오는지. 값은 모두 지어낸 것이다.
  * 기대 값은 공식 글(자동 압축의 기준, 상태줄의 used_percentage)의 식을 따로 적어 낸 것이다.
  */
-import { afterAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { afterAll, describe, expect, it, spyOn } from 'bun:test';
+import * as fs from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ContextWhy } from '@spyglass/types';
 import { basisOf } from '../domain/context-basis';
@@ -89,5 +90,48 @@ describe('나누는 값과 까닭', () => {
   it('설정 파일의 다른 환경 변수는 담지 않는다', () => {
     const read = rules(env({ ANTHROPIC_API_KEY: '지어낸 열쇠', DISABLE_AUTO_COMPACT: '1' }));
     expect(read.files.flatMap((f) => [...f.env.keys()])).toEqual(['DISABLE_AUTO_COMPACT']);
+  });
+});
+
+describe('맥이 허락을 묻는 폴더에서 연 대화', () => {
+  const guarded = mkdtempSync(join(homedir(), 'work-'));
+  const documents = join(homedir(), 'Documents');
+  afterAll(() => rmSync(guarded, { recursive: true, force: true }));
+
+  /** 연 경로 모두와 걸린 설정. 사용자 설정은 30만이다. */
+  function opened(cwd: string): { paths: string[]; files: number; window: number | null } {
+    const home = mkdtempSync(join(top, 'home-'));
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ autoCompactWindow: 300 * K }));
+    const spies = (['statSync', 'lstatSync', 'readFileSync', 'readdirSync', 'readlinkSync'] as const).map((name) => spyOn(fs, name));
+    try {
+      const { files } = compactRules(cwd, home);
+      return { paths: spies.flatMap((s) => s.mock.calls.map((c) => String(c[0]))), files: files.length, window: files[0]?.window ?? null };
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  }
+  const inside = (paths: string[], folder: string): string[] => paths.filter((p) => p === folder || p.startsWith(`${folder}/`));
+
+  it('그 아래를 한 번도 열지 않고 사용자 설정은 쓴다', () => {
+    for (const [cwd, folder] of [[join(documents, 'work/app'), documents], ['/Volumes/disk/app', '/Volumes']] as const) {
+      const { paths, files, window } = opened(cwd);
+      expect(inside(paths, folder)).toEqual([]);
+      expect([files, window]).toEqual([1, 300 * K]);
+    }
+  });
+
+  it('링크가 가리키는 폴더와 작업 복사본의 본래 저장소도 열지 않는다', () => {
+    symlinkSync(join(documents, 'work'), join(guarded, 'link'));
+    expect(inside(opened(join(guarded, 'link/app')).paths, documents)).toEqual([]);
+    mkdirSync(join(guarded, 'plain'));
+    symlinkSync(join(documents, 'shared'), join(guarded, 'plain/.claude'));
+    expect(opened(join(guarded, 'plain')).paths.filter((p) => p.startsWith(join(guarded, 'plain/.claude/')))).toEqual([]);
+    const copy = join(guarded, 'copy');
+    mkdirSync(join(copy, '.claude'), { recursive: true });
+    writeFileSync(join(copy, '.git'), `gitdir: ${join(documents, 'work/.git/worktrees/copy')}\n`);
+    writeFileSync(join(copy, '.claude/settings.json'), JSON.stringify({ autoCompactWindow: 200 * K }));
+    const { paths, window } = opened(copy);
+    expect(inside(paths, documents)).toEqual([]);
+    expect(window).toBe(200 * K);
   });
 });

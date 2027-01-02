@@ -625,6 +625,7 @@ export {
   EXTENDED_MAX_TOKENS,
 } from './domain/model-limits';
 export { talkBasis, type BasisCall, type TalkBasis } from './queries/usage/context-basis';
+export { fileState } from './runtime/file-state';
 export { projectRoot } from './runtime/project-root';
 
 // =============================================================================

@@ -3,12 +3,14 @@
  *
  * 자동 압축의 것만 꺼낸다. 설정 파일에는 열쇠도 들어 있어 나머지는 담지도 적지도 않는다.
  * 터미널에서 직접 준 환경 변수와 시작할 때의 --autocompact 는 남는 곳이 없어 모른다.
+ * 맥이 허락을 묻는 폴더에서 연 대화는 그 폴더의 설정을 보지 않는다. 목록과 알림이 스스로 읽어, 아무것도 누르지 않았는데 창이 뜬다.
  * 호출자: queries/usage/context-basis.ts
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { COMPACT_ENV, LEAST_WINDOW, modelKey, type CompactFile, type CompactRules } from '../domain/context-basis';
+import { fileState } from './file-state';
 import { projectRoot } from './project-root';
 
 /** 목록은 대화 수백 개를 한 번에 묻는다. */
@@ -30,9 +32,7 @@ function keep<T>(key: string, run: () => T): T {
   return value;
 }
 
-/** 방금 바꾼 설정을 바로 읽어야 할 때. */
-export const forgetCompactRules = (): void => kept.clear();
-
+const mayOpen = (path: string): boolean => fileState(path) === 'here';
 const isMissing = (e: unknown): boolean => ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '');
 const fieldsOf = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 const windowIn = (v: unknown): number | null => (typeof v === 'number' && v >= LEAST_WINDOW ? v : null);
@@ -70,19 +70,22 @@ function managedPaths(folder: string): string[] {
 }
 
 /**
- * @param cwd 대화를 연 폴더. 모르면 null 이고 프로젝트의 설정은 보지 않는다.
+ * @param openedIn 대화를 연 폴더. 모르면 null 이고 프로젝트의 설정은 보지 않는다.
  * @param home 그 대화의 Claude Code 설정 폴더. 모르면 null 이고 이 컴퓨터의 것을 본다.
  */
-export function compactRules(cwd: string | null, home: string | null): CompactRules {
+export function compactRules(openedIn: string | null, home: string | null): CompactRules {
   const user = home ?? (process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'));
-  return keep(`${cwd}\n${user}`, () => {
+  return keep(`${openedIn}\n${user}`, () => {
+    const cwd = openedIn !== null && mayOpen(openedIn) ? openedIn : null;
     const managed = MANAGED[process.platform];
-    const root = cwd === null ? null : projectRoot(cwd, homedir());
+    const root = cwd === null ? null : projectRoot(cwd, homedir(), mayOpen);
     const paths = [
       ...(managed ? managedPaths(managed) : []),
       // 혼자 쓰는 설정은 본래 저장소의 것이 이기고, 함께 쓰는 설정은 연 폴더의 것이다.
-      ...[root, cwd].flatMap((dir) => (dir === null ? [] : [join(dir, '.claude', 'settings.local.json')])),
-      ...(cwd === null ? [] : [join(cwd, '.claude', 'settings.json')]),
+      ...[
+        ...[root, cwd].flatMap((dir) => (dir === null ? [] : [join(dir, '.claude', 'settings.local.json')])),
+        ...(cwd === null ? [] : [join(cwd, '.claude', 'settings.json')]),
+      ].filter(mayOpen),
       join(user, 'settings.json'),
     ];
     const read = [...new Set(paths)].map((path) => keep(path, () => readRules(path)));
