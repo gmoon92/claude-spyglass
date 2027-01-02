@@ -24,9 +24,12 @@ let outline: number[] = [];
 let written: string[] = [];
 /** 마지막에 칠한 산 하나의 윤곽. 대화가 하나면 그 대화의 색 있는 산이다. */
 let front: number[] = [];
+/** 곧게 내려 그은 선과 봉우리에 얹은 눈의 짙기. */
+let drops: number[] = [];
+let snows: number[] = [];
 let waiting: FrameRequestCallback[] = [];
 let clock = 0;
-const clean = (): void => { outline = []; written = []; };
+const clean = (): void => { outline = []; written = []; drops = []; snows = []; };
 const frame = (ms: number): void => {
   clock += ms;
   const due = waiting;
@@ -49,14 +52,18 @@ beforeEach(() => {
   const plain = vi.mocked(HTMLCanvasElement.prototype.getContext).getMockImplementation() ?? (() => paper());
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
     const page = plain.call(this, kind as never) as unknown as Record<string, unknown>;
-    let path: { x: number; y: number }[] = [];
+    let path: { x: number; y: number }[] = [], start = { x: 0, y: 0 };
+    const alpha = (): number => (page.globalAlpha as number | undefined) ?? 1;
     return new Proxy(page, {
       get: (from, key: string) => {
         if (key === 'beginPath') return () => { path = []; };
+        if (key === 'moveTo') return (x: number, y: number) => { start = { x, y }; };
+        if (key === 'stroke') return () => { if (path.length === 1 && path[0].x === start.x && path[0].y < GROUND) drops.push(alpha()); };
         if (key === 'lineTo') return (x: number, y: number) => path.push({ x, y });
         if (key === 'clearRect') return (_x: number, _y: number, w: number, h: number) => { if (w === SIZE.width && h === SIZE.height) outline = []; }; // 한 장을 처음부터 다시 그린다
         if (key === 'fillText') return (text: string) => written.push(text);
         if (key === 'fill') return () => {
+          if (path.length === 14) snows.push(alpha()); // 눈의 아래쪽은 톱니 열셋이다
           if (path.length < SIZE.width / 2) return; // 산과 안개만 2px 마다 잇는다
           front = [];
           path.forEach(({ x, y }) => { if (y <= GROUND) front[x / 2] = GROUND - y; });
@@ -132,6 +139,23 @@ describe('풍경은 앞 윤곽에서 이어진다', () => {
     expect([...new Set(written)].sort()).toEqual([...new Set(after.written)].sort());
     frame(60);
     expect(written).toEqual([]);
+    picture.destroy();
+  });
+  it('눈과 이름에서 봉우리로 내린 선은 산이 거의 선 뒤에 옅은 데서 나타난다', async () => {
+    const high = { ...days('month', Array.from({ length: 30 }, (_, i) => (i === 20 ? 90 : 20))), typical: 20 } as Day;
+    const hidden = { ...today({}), scale: scale(130), hours: [{ hour_ts: TODAY + 11 * HOUR, a: 40, b: 90, rest: 0 }, ...[12, 13, 14].map((hour) => ({ hour_ts: TODAY + hour * HOUR, a: 40, rest: 0 }))] } as unknown as Day;
+    const picture = await stand(WEEK);
+    for (const [to, seen] of [[high, () => snows], [hidden, () => drops]] as const) {
+      press(picture, to);
+      expect(seen()).toEqual([]);
+      frame(MOVE / 2);
+      expect(seen()).toEqual([]);
+      frame(MOVE / 3);
+      expect(seen()).toEqual([expect.closeTo(.5, 2)]);
+      frame(MOVE);
+      expect(seen()).toEqual([1]);
+      settle();
+    }
     picture.destroy();
   });
   it('가는 동안 올려 보아도 새 기간의 값으로 읽는다', async () => {
