@@ -147,13 +147,27 @@ describe('늦거나 못 읽을 때', () => {
     expect(text('h1')).toBe('report');
     await settle(350);
     expect(text('.docs-around [role=status]')).toBe('docs-flow.waiting');
-    expect(all('[data-held]')).toHaveLength(2);
-    expect(all('.docs-cols')).toHaveLength(0);
+    expect(all('.docs-when[data-held]')).toHaveLength(1);
     answers['/api/docs-health?'] = HEALTH;
+    await settle(1800);
+    // 그림의 높이를 아직 모르니 그 아래를 세우지 않는다. 세우면 그림이 올 때 밀린다.
+    expect(all('.docs-sum')).toHaveLength(1);
+    expect(all('.docs-cols')).toHaveLength(0);
     answers['/api/docs-health/pairs'] = FULL;
     await settle(2000);
     expect(all('.docs-flow-map, .docs-cols')).toHaveLength(2);
-    expect(all('[data-held]')).toHaveLength(2);
+    expect(all('.docs-when[data-held]')).toHaveLength(1);
+  });
+
+  it('요청의 목록이 늦으면 그 답까지 온 뒤에 아래를 세운다. 먼저 선 파일의 자리가 밀리지 않는다', async () => {
+    answers['/api/docs-health/docs/7/asks'] = COMPUTING;
+    await open(FULL);
+    await settle(350);
+    expect(all('.docs-flow-map')).toHaveLength(1);
+    expect(all('.docs-cols')).toHaveLength(0);
+    answers['/api/docs-health/docs/7/asks'] = { description: '보고서를 쓴다', missed: [], called: [], words: [] };
+    await settle(1800);
+    expect(all('.docs-cols')).toHaveLength(1);
   });
 
   it('곧 오면 자리를 따로 잡지 않는다', async () => {

@@ -3,7 +3,8 @@
  *
  * 왼쪽은 지금 설명과 대어 보기, 고치기 앞뒤, 파일의 자리. 오른쪽은 안 불린 때(없으면 불린 때)의 내 말이다.
  * 대어 보기는 낱말이 든 지난 내 말을 찾을 뿐이다. 그 낱말을 넣으면 불린다고 말하지 않고, 파일도 고치지 않는다.
- * 늦으면(앱을 막 켜서 세는 중이면) 이름부터 보이고 아래의 자리를 잡아 둔다. 늦게 와도 먼저 선 것이 밀리지 않는다.
+ * 늦으면(앱을 막 켜서 세는 중이면) 이름부터 보이고 날짜 줄의 자리를 잡아 둔다. 높이를 모르는 그림의 아래는 그림이 선 뒤에 보인다.
+ * 그래서 늦게 와도 먼저 선 것이 밀리지 않는다.
  * 호출 흐름: DocsScreen → <DocDetail/> → /api/docs-health/docs/:id/asks · /api/docs-health/pairs · /api/picture/docs · /api/docs-health · /api/find.
  */
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
@@ -59,7 +60,7 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
   const around = useLiveRead<DocAround>(named ? `/api/docs-health/pairs?${new URLSearchParams({ doc: keyOf(named) })}` : null, undefined, useLocalDay());
   const [word, setWord] = useState('');
 
-  const waiting = !doc || daysRead.waiting || around.waiting;
+  const waiting = !doc || daysRead.waiting || around.waiting || asks.waiting;
   const late = useLate(waiting ? 'doc' : null);
   // 곧 오면 한 번에 그리고, 늦으면 자리를 잡는다. 잡은 자리는 이 문서를 보는 동안 그대로다.
   const [place, setPlace] = useState<'none' | 'held' | 'drawn'>('none');
@@ -98,10 +99,10 @@ export function DocDetail({ id, day, recorded, notify, onDay, onDoc, onMoved, on
         ) : null}
         {row && days ? <div className="docs-row docs-band" data-fix={row.missedCells ? '' : undefined}><Cells row={row} from={days.from} first={first} on={day} onDay={(d) => onDay(d === day ? null : d)} /></div> : null}
       </div>
-      <div className="docs-around" data-held={place === 'held' || undefined}>
+      <div className="docs-around">
         <DocFlow read={around} idOf={(d) => docs?.find((o) => keyOf(o) === keyOf(d))?.id ?? null} onDoc={onDoc} />
       </div>
-      {doc && !daysRead.waiting ? (
+      {doc && !waiting ? (
         <div className="docs-cols">
           <div className="again-side">
             <Describe asks={asks.value} path={docPathOf(doc)} word={word} onWord={setWord} notify={notify} />
