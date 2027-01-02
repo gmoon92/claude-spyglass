@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { SpyglassDatabase, createEvent, createRequest, createSession, deleteOldData, insertDocLoads, putHookRuns, setMetadata, useWindowStart, type DocLoadRow } from '@spyglass/storage';
-import { docUses, type DocUse } from '../docs-health/doc-uses';
+import { docUses, lastDocUses, type DocUse } from '../docs-health/doc-uses';
 import { buildDocsOverview, type DocsOverview } from '../docs-health/overview';
 import { SLASH_BACKFILL_DONE_KEY, backfillSlashCommands } from '../hook/slash-command-backfill';
 import { snapshotTurnHits } from '../docs-health/turn-snapshot';
@@ -249,6 +249,45 @@ describe('「문서」의 거르기가 읽는 값', () => {
     }
   });
 
+  it('판정이 적힌 적 없어도 30일을 두 번 판정하지 않는다. 보존 경계까지 모자란 때만 더 판정한다', () => {
+    const w = world('once');
+    try {
+      w.file('CLAUDE.md', RULE);
+      w.doc('skill', 'commit');
+      w.prompt('s', 'T1', at(31)); w.call('s', 'T1', at(31) + SEC, 'commit');
+      w.prompt('s', 'T2', at(30, 16)); w.bash('s', 'T2', at(30, 16) + SEC, 'git commit -m a');
+      const query = w.db.query.bind(w.db);
+      const judged: unknown[][] = [];
+      w.db.query = ((sql: string) => {
+        const st = query(sql);
+        return sql.includes("r.tool_name = 'Bash'") ? { all: (...p: never[]) => { judged.push(p); return st.all(...p); } } : st;
+      }) as typeof w.db.query;
+      const from = useWindowStart(NOW);
+      const list = computeDocsHealth(w.db, { from, to: NOW }, NOW);
+      expect(judged).toEqual([[from, NOW], [NOW - 30 * DAY, from - 1]]);
+      expect(lastDocUses(w.db, NOW)?.docs.find((d) => d.name === 'commit')?.days).toEqual([day(31), day(30)]);
+      expect(lastDocUses(w.db, NOW)?.docs).toEqual(docUses(w.db, list, NOW).docs);
+    } finally {
+      w.close();
+    }
+  });
+
+  it('「문서」를 셀 때 함께 센 것을 그날 안에는 다시 세지 않고 준다', () => {
+    const w = world('kept');
+    try {
+      w.doc('skill', 'report');
+      w.prompt('a', 'T1', at(2)); w.call('a', 'T1', at(2) + SEC, 'report');
+      computeDocsHealth(w.db, { from: at(2), to: NOW }, NOW);
+      expect(lastDocUses(w.db, NOW)).toBeNull(); // 30일을 센 것이 아니다
+      const list = computeDocsHealth(w.db, { from: useWindowStart(NOW), to: NOW }, NOW);
+      expect(lastDocUses(w.db, NOW)).toEqual({ ...docUses(w.db, list, NOW), seen: { ran_folders: new Set(), talked: new Map([['hub', new Set([day(2)])]]) } });
+      expect(lastDocUses(w.db, NOW)?.docs).toMatchObject([{ name: 'report', days: [day(2)] }]);
+      expect(lastDocUses(w.db, NOW + DAY)).toBeNull();
+    } finally {
+      w.close();
+    }
+  });
+
   it('기간이나 프로젝트를 고른 계산에는 없다', () => {
     const w = world('ranged');
     try {
@@ -302,6 +341,10 @@ describe('사용되지 않아 다듬을 문서', () => {
     const uses = docUses(w.db, list, NOW);
     const { docs, ...rest } = unusedDocs(w.db, list, uses, NOW);
     // 후보와 뺀 것을 더하면 거르기의 「사용되지 않음」이다.
+    // 「문서」를 셀 때 함께 센 것을 그대로 써도 같다.
+    const kept = lastDocUses(w.db, NOW);
+    expect(kept?.seen).not.toBeNull();
+    expect(unusedDocs(w.db, list, kept!, NOW)).toEqual({ docs, ...rest });
     expect(docs.length + Object.values(rest.left_out).reduce((a, n) => a + n, 0)).toBe(uses.docs.filter((d) => d.state === 'unused').length);
     return { names: docs.map((d) => [d.doc.name, d.last_used, d.talk_days]).sort(), old: docs.flatMap((d) => d.old_name ?? []), ...rest };
   };
@@ -345,18 +388,24 @@ describe('사용되지 않아 다듬을 문서', () => {
   it('그동안 폴더의 파일을 명령이나 훅으로 돌린 스킬은 뺀다. 글만 읽었거나 31일 전에 돌린 것은 아니다', () => {
     const w = talked('ran');
     try {
-      for (const n of ['by-path', 'by-cd', 'by-long', 'by-hook', 'only-read', 'only-seen', 'path', 'long-ago']) w.doc('skill', n);
+      for (const n of ['by-path', 'by-cd', 'by-long', 'by-old', 'by-open', 'by-hook', 'only-read', 'only-seen', 'path', 'long-ago']) w.doc('skill', n);
       w.doc('agent', 'helper');
       w.bash('t1', 'T1', at(1) + 1, 'python3 "/여기 저기/.claude/skills/by-path/scripts/run.py" --all');
       w.bash('t1', 'T1', at(1) + 2, 'cd .claude/skills/by-cd && ./run.sh');
       w.bash('t1', 'T1', at(1) + 3, `cat <<'E'\n${'글 '.repeat(3_000)}\nE\nbash .claude/skills/by-long/run.sh`);
+      // 명령을 따로 적지 않던 때의 것은 앞 80자만 있다.
+      w.bash('t1', 'T1', at(1) + 5, `echo ${'가'.repeat(80)}; bash .claude/skills/by-old/run.sh`);
+      w.db.run("UPDATE requests SET tool_command = NULL, tool_command_algo = NULL, tool_detail = substr(tool_detail, 1, 80) WHERE tool_detail LIKE '%by-old%'");
+      // 끝나지 않은 명령도 돌린 것이다.
+      w.bash('t1', 'T1', at(1) + 6, 'bash .claude/skills/by-open/serve.sh');
+      w.db.run("UPDATE requests SET event_type = 'pre_tool' WHERE tool_detail LIKE '%by-open%'");
       w.bash('t1', 'T1', at(1) + 4, 'cat .claude/skills/only-read/SKILL.md .claude/agents/helper.md; ls .claude/skills/only-seen/');
       w.bash('t1', 'T1', at(31), 'bash .claude/skills/long-ago/run.sh');
       putHookRuns(w.db, { path: '/기록.jsonl', sessionId: 't1', offset: 1, state: '', waits: new Map(), hooks: [
         { event: 'Stop', tool: '', command: 'bash .claude/skills/by-hook/hook.sh', day: day(2), runs: 1, late: 0, due: 0, ms: [3], saved: 0, slow: [] }] }, NOW);
       const { names, left_out } = found(w);
       expect(names.map(([n]) => n)).toEqual(['helper', 'long-ago', 'only-read', 'only-seen', 'path']);
-      expect(left_out).toMatchObject({ script_ran: 4, named: 0 });
+      expect(left_out).toMatchObject({ script_ran: 6, named: 0 });
     } finally {
       w.close();
     }
