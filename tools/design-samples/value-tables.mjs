@@ -151,7 +151,7 @@ export function valueTables(ctx) {
     `단추의 높이는 \`--ctl-h\`(\`${baseVars['--ctl-h']}\`) 하나다. 그보다 작은 것은 아래 표에서 높이를 따로 적은 것이다. 단추의 상태를 눈으로 보려면 [부품 견본](parts.md)을 연다.`,
     '', '● 는 그 상태의 모양을 css 가 따로 그린다는 뜻이다. `—` 는 따로 그리지 않는다. 키보드 테는 `.kit :focus-visible` 하나가 `.kit` 안의 모든 것에 두른다.',
     '', '누름은 표와 따로 모든 단추에 `--press` 가 한 겹 깔린다(`packages/web/assets/css/app-feel.css`). 「누름」 칸은 그 위에 더 그리는 것이고, 배수는 줄어드는 크기다.',
-    '', '누를 것의 가장 작은 크기는 정하지 않았다.',
+    '', '여기는 지금의 css 에서 뽑은 크기다. 새것의 가장 작은 크기는 [새로 만들 때의 기준](../components.md#새로-만들-때의-기준)에 있다.',
   ], ['누를 것(올림이나 누름을 그리는 것)', table(['css 의 이름', '파일', '크기', ...STATES.map(([n]) => n)], clickable.map((k) => [code(k), code(shortFile(parts.get(k).file)), sizeText(parts.get(k).size), ...marks(k)]))],
   ['입력칸', table(['css 의 이름', '파일', '크기', ...STATES.map(([n]) => n)], sorted([...parts.keys()].filter((k) => /input|field|textarea|select\b|search/i.test(k) && (parts.get(k).size.size || parts.get(k).states.size))).map((k) => [code(k), code(shortFile(parts.get(k).file)), sizeText(parts.get(k).size), ...marks(k)]))]);
 
@@ -228,14 +228,14 @@ export function valueTables(ctx) {
   const heldRows = sorted(uniq(rules.flatMap((r) => r.selectors.flatMap(expand)).filter((s) => HELD.test(s) && !/:not\([^)]*\[|:hover/.test(s))))
     .map((s) => [s, look(ruleOf(s))]).filter(([, v]) => v !== '—').map(([s, v]) => [code(s), v]);
   const rowsMd = () => doc('목록의 줄, 가로 막대, 고른 것', '줄 하나와 막대 하나는 어떻게 생겼고, 고른 것은 무슨 색인가?', [
-    '함께 쓰는 줄 부품은 아직 없다. 화면마다 제 줄을 갖는다. 새 목록은 하는 일이 가장 가까운 줄을 따른다.'],
+    '함께 쓰는 줄 부품은 아직 없다. 화면마다 제 줄을 갖는다. 새 목록은 [새로 만들 때의 기준](../components.md#새로-만들-때의-기준)을 따른다.'],
     ['목록의 줄', table(['줄', 'css 의 이름', '높이', '안쪽', '사이', '모서리', '올림', '고름'], rowRows)],
     ['빈 목록', table(['목록', 'css 의 이름', '안쪽', '사이', '위의 금'], ruleRows(EMPTY, 'padding', 'gap', 'border-top'))],
     ['가로 막대', table(['부분', 'css 의 이름', '두께·너비', '모서리', '색', '테'], ruleRows(BARS, ['height', 'width'], 'border-radius', 'background', 'box-shadow'))],
     ['고른 것의 모양', table(['css 의 이름', '모양'], heldRows)]);
 
   // ───── 바탕과 면 ─────
-  const SURFACES = [['--wash', '창의 맨 뒤. 그림이 창 전체인 화면에서는 그림이 대신한다'], ['--glass', '바탕이나 그림 위에 얹는 틀: 메뉴, 패널, 창 머리의 단추'], ['--glass-on', '비치는 판에 올렸을 때'], ['--face', '읽는 화면의 둥근 면, 그림 위에 뜬 패널'], ['--lift', '면 위에 떠 있는 것: 보통 단추, 카드, 메뉴, 고른 칸'], ['--bg', '면 안으로 들어간 것: 입력칸, 코드 칸']];
+  const SURFACES = [['--wash', '창의 맨 뒤. 그림이 창 전체인 화면에서는 그림이 대신한다'], ['--glass', '바탕이나 그림 위에 얹는 틀: 메뉴, 창 안에 놓인 패널, 창 머리의 단추'], ['--glass-on', '비치는 판에 올렸을 때'], ['--face', '읽는 화면의 둥근 면, 좁은 창에서 위에 뜬 패널'], ['--lift', '면 위에 올라온 것: 보통 단추, 카드, 메뉴, 고른 칸'], ['--bg', '면 안으로 들어간 것: 입력칸, 코드 칸']];
   const painted = decls.filter((d) => /^background(-color)?$/.test(d.prop));
   const surfacesSvg = () => {
     const env = light;
@@ -252,7 +252,7 @@ export function valueTables(ctx) {
       text(290, 174, '입력칸, 코드 칸', { size: 11, fill: env['--sub'] }),
     ]);
   };
-  const surfacesMd = () => doc('바탕과 면', '새 화면에 바탕과 면을 어느 차례로 고르나?', ['뒤에서 앞으로 고른다.', '', '![창의 맨 뒤부터 입력칸까지의 차례](surfaces.svg)', '', '그림이 주인공인 화면은 그림이 창 끝까지 가고 틀만 비치는 판으로 얹는다. 글과 목록을 읽는 화면은 둥근 면 하나에 놓는다.'],
+  const surfacesMd = () => doc('바탕과 면', '새 화면에 바탕과 면을 어느 차례로 고르나?', ['뒤에서 앞으로 고른다.', '', '![창의 맨 뒤부터 입력칸까지의 차례](surfaces.svg)', '', '「오늘」처럼 화면 하나가 그림 한 장이면 그림이 창 끝까지 가고 틀만 비치는 판으로 얹는다. 「대화」처럼 목록과 글 사이에 그림이 들면 읽는 면(둥근 면 하나) 안에 놓는다.'],
     ['차례', table(['차례', '이름', '놓이는 것'], SURFACES.map(([name, what], i) => [i + 1, code(name), what]))],
     ['지금 쓰는 곳', table(['이름', 'css 의 이름'], SURFACES.map(([name]) => [code(name), loose(uniq(painted.filter((d) => d.value.includes(`var(${name})`)).flatMap((d) => d.selectors)).map(code).join(' '))]))]);
 
