@@ -18,7 +18,7 @@ function Scene({ words, height, middle }: { words: 'now' | 'past' | null; height
   const lead = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const blank = useRef<HTMLDivElement>(null);
-  room = useRoom({ lead, dock, blank }, FRAME, { shown: 'same', round: false, asked: false });
+  room = useRoom({ lead, dock, blank }, FRAME, { shown: 'same', round: false, asked: false, docked: 'same', drawn: true });
   return (
     <section>
       {words && <div key={words} className="lead" ref={lead} data-height={height}><button type="button">글</button></div>}

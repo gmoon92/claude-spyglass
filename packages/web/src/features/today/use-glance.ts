@@ -28,7 +28,9 @@ export interface Glance {
   /** 가장 잦은 반복되는 문제 가운데 아직 손보지 않은 것. */
   again: AgainRow | null;
   came: { answered: number; workers: number } | null;
-  /** 반복되는 문제와 카드의 답이 다 왔나. 읽지 못한 것도 답이다. */
+  /** 아직 답이 오지 않은 것. 읽지 못한 것도 답이다. */
+  unsure: { again: boolean; cards: boolean };
+  /** 반복되는 문제와 카드의 답이 다 왔나. */
   sized: boolean;
   retry: () => void;
 }
@@ -57,12 +59,14 @@ export function useGlance(away: Away | null): Glance {
   const usage = useMemo(() => (today.value ? parseUsageToday(today.value) : null), [today.value]);
   const sum = useMemo(() => (day.value && usage ? sumOf(day.value, usage) : null), [day.value, usage]);
   const asks = useMemo(() => (now?.waiting ?? []).filter(notAway(put)).sort((a, b) => a.at - b.at), [now, put]);
+  const unsure = { again: walls.waiting, cards: away ? missed.waiting || left.waiting : now === null };
   return {
     sum, asks, cards, minis: minis.waiting ? null : minis.value?.talks ?? {},
     failed: day.failed || today.failed,
     again: walls.value?.rows.find((r) => r.door_at === null && (r.kind === 'stuck' || r.name !== null)) ?? null,
     came: seen && away ? { answered: seen.finished.rows.length + seen.finished.more, workers: seen.finished.workers } : null,
-    sized: !walls.waiting && !minis.waiting && (away ? !missed.waiting && !left.waiting : now !== null),
+    unsure,
+    sized: !unsure.again && !unsure.cards && !minis.waiting,
     retry: () => { refresh(); day.again(); today.again(); },
   };
 }

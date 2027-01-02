@@ -2,6 +2,7 @@
  * features/today/use-room.ts — 그림의 값이 놓일 안쪽. 왼쪽 위의 글과 아래의 카드가 차지한 높이를 재어 뺀다
  *
  * 그림은 창 끝까지 번지고 값만 이 안쪽에 선다. 글이 길어지거나 창이 바뀌면 다시 잰다.
+ * 아래에 무엇이 서는지 알기 전에 그림이 서면, 비워 둔 자리(Dock.tsx)에 아무것도 오지 않아도 그대로 둔다. 땅이 한 번 내려가지 않게 하는 것이다.
  */
 import { useRef, useState, type RefObject } from 'react';
 import { useBeforePaint } from '../../hooks/use-before-paint';
@@ -47,26 +48,34 @@ interface Watched { lead: HTMLElement | null; dock: HTMLElement | null; blank: H
  * @param blank 볼 기록이 없을 때 가운데에 서는 글.
  * @param shown 글과 카드의 모양이 바뀌면 달라지는 글. 달라지면 그리기 전에 다시 잰다.
  * @param round 둥근 그림을 그리는 테마인가.
+ * @param docked 아래에 선 것이 바뀌면 달라지는 글. 무엇이 설지 아직 모르면 null.
+ * @param drawn 그림이 그릴 값을 받았나.
  */
 export function useRoom(
   { lead, dock, blank }: { lead: RefObject<HTMLElement>; dock: RefObject<HTMLElement>; blank: RefObject<HTMLElement> }, frame: Inset,
-  { shown, round, asked }: { shown: string; round: boolean; asked: boolean },
+  { shown, round, asked, docked, drawn }: { shown: string; round: boolean; asked: boolean; docked: string | null; drawn: boolean },
 ): Inset {
   const [m, setM] = useState<Measured>(NONE);
   const watched = useRef<Watched | null>(null);
+  /** 그림이 먼저 서며 비워 둔 높이와, 그 뒤에 선 것. 선 것이 또 바뀌면 비워 둔 것을 거둔다. */
+  const kept = useRef<{ height: number; docked: string | null }>({ height: 0, docked: null });
   // 되감기를 시작하고 끝낼 때처럼 글의 칸이 새것으로 바뀌면 그것을 지켜본다. 옛 칸을 보고 있으면 옛 글의 높이가 남는다.
   useBeforePaint(() => {
     const was = watched.current;
-    const key = [shown, frame.left, frame.right].join();
+    const key = [shown, frame.left, frame.right, docked, drawn].join();
     if (was && was.key === key && was.lead === lead.current && was.dock === dock.current && was.blank === blank.current) return;
     was?.stop();
+    if (docked !== null && kept.current.docked !== null && kept.current.docked !== docked) kept.current.height = 0;
+    kept.current.docked = docked;
     const measure = (): void => {
+      const stands = dock.current?.offsetHeight ?? 0;
+      if (docked === null && drawn) kept.current.height = Math.max(kept.current.height, stands);
       const top = lead.current;
       const title = top?.querySelector('h1');
       const words = top ?? blank.current;
       const next: Measured = {
         leadEnd: top ? top.offsetTop + top.offsetHeight : 0, leadRight: top ? top.offsetLeft + top.offsetWidth : 0,
-        titleEnd: top && title ? top.offsetTop + title.offsetTop + title.offsetHeight : 0, dock: dock.current?.offsetHeight ?? 0,
+        titleEnd: top && title ? top.offsetTop + title.offsetTop + title.offsetHeight : 0, dock: dock.current ? Math.max(stands, kept.current.height) : 0,
         over: words ? wordsBox(words) : undefined,
       };
       setM((old) => (same(old, next) ? old : next));
