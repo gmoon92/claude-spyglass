@@ -6,6 +6,7 @@
  * 요청은 hit-rate/judge buildGroups 의 묶음이고, 연계 흐름(flow.ts)처럼 사람의 말과 새 지시로 시작한 것만 센다.
  *
  * 호출: hit-rate/service computeDocsFlow → buildPairs → GET /api/docs-health/pairs(문서 하나는 aroundOf), 요청 목록은 /flow/evidence.
+ *   문서 하나를 쓴 요청들(uses)은 routes/docs-health-cases 의 asks 가 읽는다.
  */
 import type { DocAround, DocLink, DocNear, DocNearSide, DocPairs, PairDoc } from '@spyglass/types';
 import type { FlowEvidenceRef, FlowGroup } from './flow';
@@ -16,7 +17,17 @@ export interface PairUse extends PairDoc {
   to: number;
 }
 
+/** 문서를 쓴 요청. 그 요청에서 여러 번 불렀어도 하나다. */
+export interface UsedTurn {
+  session_id: string;
+  turn_id: string;
+  /** 부를 때마다의 때, 이른 것부터. 갈라 실행된 스킬은 끝난 때라 문서의 사용된 날과 같은 날이다. */
+  times: number[];
+}
+
 export interface DocPairsResult extends DocPairs {
+  /** 「종류:이름」 → 그 문서를 쓴 요청들. 수는 docs 의 turns 와 같다. */
+  uses: Map<string, UsedTurn[]>;
   /** 줄의 키 → 그 요청들(새것부터)과 수. */
   evidence: Map<string, { total: number; turns: FlowEvidenceRef[] }>;
 }
@@ -29,6 +40,7 @@ export function buildPairs(groups: ReadonlyArray<FlowGroup & { uses: ReadonlyArr
   const docs = new Map<string, DocPairs['docs'][number]>();
   const links = new Map<string, DocLink>();
   const refs = new Map<string, FlowEvidenceRef[]>();
+  const usedIn: DocPairsResult['uses'] = new Map();
 
   for (const { uses, origin, session_id, turn_id, at } of groups) {
     if (origin !== 'human' && origin !== 'instructed') continue;
@@ -43,6 +55,9 @@ export function buildPairs(groups: ReadonlyArray<FlowGroup & { uses: ReadonlyArr
       const doc = docs.get(aKey) ?? { kind: a.kind, name: a.name, turns: 0 };
       doc.turns += 1;
       docs.set(aKey, doc);
+      const turns = usedIn.get(aKey) ?? [];
+      turns.push({ session_id, turn_id, times: uses.filter((u) => keyOf(u) === aKey).map((u) => u.to).sort((x, y) => x - y) });
+      usedIn.set(aKey, turns);
       for (const [bKey, b] of used.slice(i + 1)) {
         const ordered = isBefore(a, b) || isBefore(b, a);
         const [from, to] = isBefore(b, a) ? [b, a] : [a, b];
@@ -63,6 +78,7 @@ export function buildPairs(groups: ReadonlyArray<FlowGroup & { uses: ReadonlyArr
     docs: [...docs.values()].sort((a, b) => b.turns - a.turns || (keyOf(a) < keyOf(b) ? -1 : 1)),
     links: [...links.values()].sort((a, b) => b.turns - a.turns || (a.key < b.key ? -1 : 1)),
     evidence,
+    uses: usedIn,
   };
 }
 

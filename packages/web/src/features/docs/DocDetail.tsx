@@ -226,9 +226,9 @@ function Asks({ asks, failed, retry, day, onAll }: { asks: DocAsks | null; faile
   if (failed) return <section><p className="kit-sub">{t('ui:unread.head')} <button type="button" className="kit-btn text" onClick={retry}>{t('ui:now.down.button')}</button></p></section>;
   if (!asks) return null;
   const { missed, called } = asks;
-  const onDay = (list: DocAsk[]): DocAsk[] => (day === null ? list : list.filter((a) => new Date(a.at).toLocaleDateString('en-CA') === day));
+  const onDay = <A extends DocAsk>(list: A[], timesOf: (a: A) => number[]): A[] => (day === null ? list : list.filter((a) => timesOf(a).some((at) => new Date(at).toLocaleDateString('en-CA') === day)));
   const lists = day === null ? [missed.length > 0 ? ['ui:docs-detail.asks-missed', missed] as const : ['ui:docs-detail.asks-called', called] as const]
-    : [['ui:docs-detail.asks-missed', onDay(missed)] as const, ['ui:docs-detail.asks-called', onDay(called)] as const].filter(([, list]) => list.length > 0);
+    : [['ui:docs-detail.asks-missed', onDay(missed, (a) => [a.at])] as const, ['ui:docs-detail.asks-called', onDay(called, (a) => a.times)] as const].filter(([, list]) => list.length > 0);
   return (
     <div className="again-side">
       {day === null ? null : <p className="docs-day"><b>{dayWords(day)}</b><button type="button" className="kit-btn text" onClick={onAll}>{t('ui:docs-detail.all-days')}</button></p>}

@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SpyglassDatabase, createEvent, createRequest, createSession } from '@spyglass/storage';
-import type { DocLink, DocPairs } from '@spyglass/types';
+import type { DocAround, DocAsks, DocDays, DocLink, DocPairs } from '@spyglass/types';
 import { apiRouter } from '../api';
 import { aroundOf, buildPairs, type PairUse } from '../docs-health/doc-pairs';
 import { clearDocsHealthCache } from '../hit-rate/service';
@@ -125,6 +125,51 @@ describe('사용으로 세는 것', () => {
     say('auto', 'auto-1', START, '알림', 'auto'); call('auto', 'auto-1', START + 1, 'words'); call('auto', 'auto-1', START + 2, 'report');
     clearDocsHealthCache();
     expect(await linksOf('words', 'report')).toEqual([]);
+  });
+});
+
+describe('문서 하나의 요청 목록', () => {
+  const DAY = 24 * 60 * MIN;
+  const dayOf = (at: number): string => new Date(at).toLocaleDateString('en-CA');
+  const seen = async (): Promise<{ asks: DocAsks; of: number; days: Record<string, number> }> => {
+    clearDocsHealthCache();
+    const { id } = db.query("SELECT id FROM meta_documents WHERE name = 'memo'").get() as { id: number };
+    const res = await apiRouter(new Request('http://x/api/picture/docs'), db);
+    const row = ((await res!.json()) as { data: DocDays }).data.docs.find((d) => d.name === 'memo')!;
+    return { asks: await read<DocAsks>(`docs/${id}/asks`), of: (await read<DocAround>('pairs?doc=skill:memo')).turns, days: Object.fromEntries(row.days.map((d) => [d.date, d.calls])) };
+  };
+  /** 목록의 부를 때마다의 때를 날마다 센 것. */
+  const daysOf = ({ called }: DocAsks): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const at of called.flatMap((a) => a.times)) out[dayOf(at)] = (out[dayOf(at)] ?? 0) + 1;
+    return out;
+  };
+
+  it('도구, 「/이름」, 「/폴더이름」, 갈라 실행으로 부른 것이 모두 있고, 부른 수와 사용된 날과 그림의 수가 같다', async () => {
+    createSession(db, { id: 'memo', project_name: 'hub', started_at: START - 3 * DAY });
+    db.query("INSERT INTO meta_documents (type, name, source, source_root, file_path, description) VALUES ('skill', 'memo', 'projectSettings', ?, ?, '글')").run(ROOT, join(ROOT, '.claude/skills/memo-pad/SKILL.md'));
+    say('memo', 'memo-1', START - 2 * DAY); for (const i of [1, 2, 3]) call('memo', 'memo-1', START - 2 * DAY + i, 'memo');
+    say('memo', 'memo-2', START, '/memo 적어 줘');
+    say('memo', 'memo-3', START + MIN, '/memo-pad 적어 줘');
+    say('memo', 'memo-4', START + 2 * MIN); forked('memo', START + 2 * MIN + 9, 'memo');
+    say('memo', 'memo-5', START + 3 * MIN); call('memo', 'memo-5', START + 3 * MIN + 1, 'memo'); call('memo', 'memo-5', START + 3 * MIN + DAY / 1e4, 'memo');
+    const { asks, of, days } = await seen();
+    expect(asks.called.map((a) => [a.turnId, a.times.length])).toEqual([['memo-5', 2], ['memo-4', 1], ['memo-3', 1], ['memo-2', 1], ['memo-1', 3]]);
+    expect(asks.called.map((a) => a.at)).toEqual(asks.called.map((a) => a.times[0]!));
+    expect(asks.called[1]!.times).toEqual([START + 2 * MIN + 9]); // 갈라 실행된 것은 날짜 칸처럼 끝난 때다
+    expect(of).toBe(asks.called.length);
+    expect(daysOf(asks)).toEqual(days);
+  });
+
+  it('어느 요청에서 불렀는지 모르거나 저절로 시작한 것은 넣지 않고, 요청 표에 줄을 더하지 않는다', async () => {
+    const before = await seen();
+    createSession(db, { id: 'lost', project_name: 'hub', started_at: START });
+    forked('lost', START + 9, 'memo');
+    say('auto', 'auto-2', START + MIN, '알림', 'auto'); call('auto', 'auto-2', START + MIN + 1, 'memo');
+    const rows = (): unknown => db.query('SELECT COUNT(*) AS n FROM requests').get();
+    const was = rows();
+    const after = await seen();
+    expect([after.asks.called, after.of, rows()]).toEqual([before.asks.called, before.of, was]);
   });
 });
 

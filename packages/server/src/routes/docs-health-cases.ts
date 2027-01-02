@@ -35,7 +35,7 @@
 
 import type { Database } from 'bun:sqlite';
 import type { DocAsk, DocAsks } from '@spyglass/types';
-import { listDocVerdicts, listFlowCalls, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
+import { listDocVerdicts, listFlowTurnInfo, listTurnToolCounts } from '@spyglass/storage';
 import { copiesOfId, resolveDoc } from '../docs-health/doc-copies';
 import { buildDocEffect } from '../docs-health/doc-effect';
 import { getDocProjectsState, missesByProject } from '../docs-health/doc-projects';
@@ -86,13 +86,10 @@ const WORD_MIN = 2;
 function asksOf(db: Database, docId: number, value: DocsHealthResult, range: { from: number; to: number; project?: string }): DocAsks | null {
   const doc = resolveDoc(db, docId, range.project);
   if (!doc) return null;
-  const turns = new Map<string, { session_id: string; turn_id: string; at: number }>();
-  for (const c of listFlowCalls(db, { fromTs: range.from, toTs: range.to, project: range.project })) {
-    const key = `${c.session_id}\u0000${c.turn_id}`;
-    if (c.kind === doc.kind && c.name === doc.name && !turns.has(key)) turns.set(key, { session_id: c.session_id, turn_id: c.turn_id, at: c.timestamp });
-  }
   const newest = (rows: ReadonlyArray<{ session_id: string; turn_id: string; at: number }>): typeof rows => [...rows].sort((a, b) => b.at - a.at);
-  const called = newest([...turns.values()]).slice(0, CALLED_MAX);
+  // 그림(앞뒤로 사용된 문서)과 같은 값이다. 여기서 다시 모으면 둘의 수가 갈라진다.
+  const used = (value.pairs.uses.get(`${doc.kind}:${doc.name}`) ?? []).map((u) => ({ ...u, at: u.times[0]! }));
+  const called = used.sort((a, b) => b.at - a.at).slice(0, CALLED_MAX);
   const missed = newest(doc.kind === 'skill' ? value.missed[doc.name] ?? [] : []);
   const info = listFlowTurnInfo(db, [...missed, ...called]);
   const askOf = ({ session_id, turn_id, at }: { session_id: string; turn_id: string; at: number }): DocAsk => {
@@ -103,7 +100,7 @@ function asksOf(db: Database, docId: number, value: DocsHealthResult, range: { f
   return {
     description: doc.description?.trim() || null,
     missed: asks,
-    called: called.map(askOf),
+    called: called.map((u) => ({ ...askOf(u), times: u.times })),
     words: wordsToAdd(asks.flatMap((a) => a.text ?? []), doc.description, WORD_MIN),
   };
 }
