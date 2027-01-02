@@ -13,6 +13,7 @@ import { trimAfter, trimNone, trimTwelve, trimUsual, trimWanted } from '../../..
 import { DocsScreen } from '../../DocsScreen';
 import { keptSift } from '../../docs-sift';
 import { TrimPanel } from '../TrimPanel';
+import { TrimBody } from '../TrimScreen';
 import { resetTrim, useTrimRead, useTrimStore } from '../use-trim';
 
 let answer: Trim | null;
@@ -61,6 +62,22 @@ const all = (query: string): HTMLElement[] => [...host.querySelectorAll<HTMLElem
 const names = (): string[] => all('.trim-row > b:first-child').map((b) => b.textContent!);
 const button = (text: string, from: ParentNode = host): HTMLElement => [...from.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent!.includes(text))!;
 const press = async (el: HTMLElement) => { await act(async () => { el.click(); }); await settle(); };
+
+describe('속을 아직 받지 못했을 때', () => {
+  it('값은 기다리지 않고 읽고, 그동안은 값을 기다릴 때와 같은 모습이다. 받으면 그 자리에 선다', async () => {
+    openRoom();
+    let come = (): void => {};
+    vi.spyOn(TrimBody, 'came').mockReturnValue(false);
+    vi.spyOn(TrimBody, 'preload').mockReturnValue(new Promise((done) => { come = done; }));
+    await render(<DocsScreen />);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).startsWith('/api/trim'))).toBe(true);
+    expect([all('.trim[data-season] > .trim-stage > .trim-lead').length, host.querySelector('.kit-big')]).toEqual([1, null]);
+    await vi.waitFor(() => expect(host.querySelector('.trim-lead [role=status]')!.textContent).toBe('ui:panels.reading'));
+    await act(async () => come());
+    await vi.waitFor(() => expect(host.querySelector('.trim-lead .kit-big')).not.toBeNull());
+    expect(host.querySelector('[role=status]')).toBeNull();
+  });
+});
 
 describe('한 답', () => {
   it('세는 중에 답이 바뀌어도 머리와 패널이 저마다 읽지 않는다', async () => {

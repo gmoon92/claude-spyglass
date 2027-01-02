@@ -6,9 +6,12 @@
  * 호출 흐름: AppShell → useStar({ here, busy }) → star-notice.ts → 메뉴의 안내 카드.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { afterFirstStand } from '../../lib/first-stand';
 import { openRepo, tellStar } from '../../lib/star';
 
 export const SETTLE_MS = 3 * 60_000;
+/** 첫 화면이 선 지 이만큼 뒤에 서버에 처음 묻는다. 띄울 때까지 3분이 있어 서두를 까닭이 없다. */
+export const ASK_MS = 6_000;
 const OTHER_WINDOW = '[role="dialog"], [role="alertdialog"], [aria-modal="true"]';
 
 export interface Star {
@@ -34,7 +37,7 @@ export function useStar({ here, busy }: { here: boolean; busy: boolean }): Star 
       const day = new Date().toDateString();
       if (!inFront() || opened.current.day === day) return;
       opened.current = { day, at: Date.now() };
-      void tellStar('open').then((r) => setDue(r.due === true));
+      afterFirstStand(ASK_MS, () => { void tellStar('open').then((r) => setDue(r.due === true)); });
     };
     look();
     window.addEventListener('focus', look);

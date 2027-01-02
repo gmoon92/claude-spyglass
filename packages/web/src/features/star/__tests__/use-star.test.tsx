@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { REPO_URL } from '@spyglass/types/release-notes';
-import { SETTLE_MS, useStar, type Star } from '../use-star';
+import { firstStood, forgetFirstStand } from '../../../lib/first-stand';
+import { ASK_MS, SETTLE_MS, useStar, type Star } from '../use-star';
 import { isBadTime, starNotice, type Around } from '../star-notice';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,6 +18,7 @@ const focus = vi.spyOn(document, 'hasFocus');
 
 beforeEach(() => {
   did = []; due = true; turn = 1;
+  firstStood();
   vi.useFakeTimers({ now: new Date('2030-03-01T12:00:00') });
   focus.mockReturnValue(true);
   vi.stubGlobal('open', opened.mockReset());
@@ -40,9 +42,29 @@ async function start(props: Place = { here: true, busy: false }): Promise<{ resu
   await pass(0);
   return { result, rerender };
 }
-const pass = (ms: number): Promise<void> => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+/** 첫 물음의 답이 그려진 다음에 나머지를 보낸다. 한 번에 보내면 답이 시각이 다 지난 뒤에 그려진다. */
+const pass = async (ms: number): Promise<void> => {
+  const first = Math.min(ms, ASK_MS);
+  for (const part of [first, ms - first]) await act(async () => { await vi.advanceTimersByTimeAsync(part); });
+};
 
 describe('띄울 때', () => {
+  it('첫 화면이 선 뒤에 처음 묻는다. 3분은 그래도 연 때부터 센다', async () => {
+    forgetFirstStand();
+    const { result } = await start();
+    await pass(8_000);
+    expect(did).toEqual([]);
+    firstStood();
+    await pass(ASK_MS - 1);
+    expect(did).toEqual([]);
+    await pass(1);
+    expect(did).toEqual(['open']);
+    await pass(SETTLE_MS - 8_000 - ASK_MS - 1);
+    expect(result.current.turn).toBeNull();
+    await pass(1);
+    expect([did, result.current.turn]).toEqual([['open', 'show'], 1]);
+  });
+
   it('오늘 연 지 3분이 지나야 묻고 띄운다', async () => {
     const { result } = await start();
     await pass(SETTLE_MS - 1);
