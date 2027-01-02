@@ -107,6 +107,25 @@ it('늦은 것을 보는 중에 누르면 바로 바꾼다', async () => {
   await open('c');
   expect(visible()).toBe('본문-c-자리 패널-c-자리');
 });
+it('패널이 본문보다 한 걸음 늦게 알아도, 늦은 것을 보다가 읽어 둔 대화를 누르면 패널이 읽을 때까지 늦은 것이다', async () => {
+  function Lagging({ of }: { of: string }): ReactElement {
+    const [at, setAt] = useState(of);
+    useLayoutEffect(() => setAt(of), [of]);
+    return <><OnePiece of={of}><Reads part="본문" of={of} /></OnePiece><aside><OnePiece of={at}><Reads part="패널" of={at} /></OnePiece></aside></>;
+  }
+  const go = (of: string) => act(async () => { root.render(<Lagging of={of} />); });
+  answers.set('본문:c', '3');
+  await go('a');
+  await go('b');
+  await pass(LATE_AFTER_MS);
+  const lates: boolean[] = [];
+  const end = useTurn.subscribe((s) => lates.push(s.late));
+  await go('c');
+  expect([visible(), lates]).toEqual(['본문-c-3 패널-c-자리', [true]]);
+  await answer(['패널:c', '3']);
+  end();
+  expect([visible(), lates]).toEqual(['본문-c-3 패널-c-3', [true, false]]);
+});
 it('답이 오류여도 답이다. 오류의 모습으로 한 번에 바꾼다', async () => {
   await open('b');
   await answer(['본문:b', null], ['패널:b', null]);

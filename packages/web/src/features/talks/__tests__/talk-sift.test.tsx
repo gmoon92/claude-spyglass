@@ -119,6 +119,23 @@ it('패널의 수, 목록의 줄, 그림의 밝은 칸이 같고, 남은 요청�
   }
 });
 
+it('다른 대화를 눌러도 그 대화가 설 때까지 앞 대화의 거르기가 그대로이고, 서면 풀린다', async () => {
+  await open('/sessions/a');
+  await press(tool('명령 실행'));
+  const n = placesOf('run', 40).length;
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let release = (): void => undefined;
+  vi.mocked(fetch).mockImplementation((input, init) => (String(input) === '/api/picture/talk?id=b'
+    ? new Promise((done) => { release = () => done(answer(input, init)); }) : answer(input, init)));
+  await press(find('이름 b', '.talks-row'));
+  expect([isSifted(), lines().length]).toEqual([true, n]);
+  await act(async () => release());
+  await settle();
+  expect([host.querySelector('.talks-body h1')!.textContent, isSifted(), lines().length]).toEqual(['이름 b', false, 0]);
+  await press(find('이름 a', '.talks-row'));
+  expect(isSifted(), '돌아와도 풀려 있다').toBe(false);
+});
+
 it('종류는 그 종류의 도구 가운데 하나라도 쓴 요청이다', async () => {
   await open('/sessions/a');
   await press(find('파일', '.tool-groups button'));
