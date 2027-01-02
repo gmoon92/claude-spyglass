@@ -39,6 +39,7 @@ const BANNED: Record<'ko' | 'en' | 'ja' | 'zh', Array<[RegExp, string]>> = {
     [/실시간 세션|Live Pulse/, '활성 세션'],
     [/Anomaly|비정상 패턴/, '이상 감지'],
     [/정상 (?:동작|작동) 중/, '정상'],
+    [/낱말/, '단어'],
   ],
   en: [
     [/Hit Rate/, 'Cache hit rate'],
@@ -137,6 +138,38 @@ it('용어집의 「쓰지 않을 말」이 한국어에 남은 것보다 늘지
     if (re) (hits[k.split('.')[0]!] ??= []).push(`${k} = ${v.slice(0, 60)} (${re.source})`);
   }
   expect(Object.entries(hits).filter(([head, list]) => list.length > (LEFT[head] ?? 0))).toEqual([]);
+});
+
+/** 글이 실제로 하는 일, 화면에서 쓰는 말과 어긋났던 자리. [무엇, 언어, 열쇠, 글이 맞아야 하는 식] */
+const SAYS: Array<[string, string, string, RegExp]> = [
+  ['설정 파일에 넣는 것은 여러 줄이다', 'ko', 'ui:fix.proxy-sentence', /^(?!.*한 줄)/],
+  ['설정 파일에 넣는 것은 여러 줄이다', 'en', 'ui:fix.proxy-sentence', /^(?!.*one line)/i],
+  ['설정 파일에 넣는 것은 여러 줄이다', 'ja', 'ui:fix.proxy-sentence', /^(?!.*1行)/],
+  ['설정 파일에 넣는 것은 여러 줄이다', 'zh', 'ui:fix.proxy-sentence', /^(?!.*一行)/],
+  ['누가 알리는지 적는다', 'ko', 'ui:settings-pane.bell.head', /앱이/],
+  ['누가 알리는지 적는다', 'en', 'ui:settings-pane.bell.head', /\bapp\b/i],
+  ['누가 알리는지 적는다', 'ja', 'ui:settings-pane.bell.head', /アプリ/],
+  ['누가 알리는지 적는다', 'zh', 'ui:settings-pane.bell.head', /应用会/],
+  ['새 판을 까는 중은 화면 새로 고침과 다른 말이다', 'ja', 'ui:window.update-installing', /アップデート/],
+  ['값은 그 화면이 보이는 동안에만 쌓인다', 'ko', 'ui:mac.hour-since', /보는 동안/],
+  ['값은 그 화면이 보이는 동안에만 쌓인다', 'en', 'ui:mac.hour-since', /\bwhile\b/i],
+  ['값은 그 화면이 보이는 동안에만 쌓인다', 'ja', 'ui:mac.hour-since', /表示中/],
+  ['값은 그 화면이 보이는 동안에만 쌓인다', 'zh', 'ui:mac.hour-since', /显示此画面时/],
+];
+
+it.each(SAYS)('%s: %s %s', (_why, lang, key, re) => {
+  expect(loadValues(lang).get(key)).toMatch(re);
+});
+
+it('일본어 정렬 단추 둘은 가장 좁은 목록에서 한 줄에 선다', () => {
+  // 216px 목록에서 좌우 여백과 단추 안 여백, 사이를 빼면 13px 전각 글자 12자까지 들어간다.
+  const values = loadValues('ja');
+  const letters = [...values.get('ui:talks.sort.recent')!, ...values.get('ui:talks.sort.full')!];
+  expect(letters.length).toBeLessThanOrEqual(12);
+});
+
+it('설치 안내는 화면을 「Spyglass 화면」, 앱을 「앱」이라 부른다', () => {
+  expect(readFileSync(join(LOCALES_DIR, '../../../docs/install-guide.md'), 'utf8')).not.toContain('대시보드');
 });
 
 it('용어집에서 「쓰지 않을 말」을 읽는다', () => {
