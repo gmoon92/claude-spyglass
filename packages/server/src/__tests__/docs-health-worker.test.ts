@@ -6,11 +6,11 @@ import type { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout, setSystemTime, spyOn } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { SpyglassDatabase, createRequest, createSession } from '@spyglass/storage';
 import { apiRouter } from '../api';
 import { snapshotTurnHits, TURN_SNAPSHOT_TO_KEY } from '../docs-health/turn-snapshot';
-import { clearDocsHealthCache, getDocsHealthState, setDocsHealthRunner } from '../hit-rate/service';
+import { clearDocsHealthCache, getDocsHealthState, openDocFiles, ruleFileText, setDocsHealthRunner } from '../hit-rate/service';
 import { createWorkerRunner, type WorkerRunner } from '../docs-health/worker-runner';
 
 // Worker 마다 모듈 125개를 새로 불러온다 — 기계가 바쁘면 기본 5초로는 모자란다.
@@ -78,6 +78,48 @@ describe('Worker 실행기', () => {
       turns: [{ turn_id: 'T1', turn_at: expect.any(Number), misses: [{ doc: 'commit', doc_id: expect.any(Number), kind: 'skill', excerpt: 'git commit -m a' }] }],
       rules_unread: false,
     });
+  });
+});
+
+describe('파일을 여는 동안 기다리는 계산', () => {
+  it('뒤에 맡긴 계산과 닫기가 앞지르지 않는다', async () => {
+    const load = db.instance.query("INSERT INTO doc_loads (source, ref_id, session_id, loaded_at, file_path, status) VALUES ('instructions', ?, 's1', ?, ?, 'ok')");
+    for (let i = 0; i < 200; i++) { // 몇 개면 다음 계산을 받기 전에 다 열린다
+      const file = join(ROOT, `part-${i}`, 'CLAUDE.md');
+      mkdirSync(dirname(file));
+      writeFileSync(file, `- ${i}번째 마당은 아침마다 먼저 쓸고 길을 낸 다음에 문을 엽니다.\n`);
+      load.run(`l${i}`, NOW - 60_000, file);
+    }
+    const worker = new Worker(new URL('../docs-health/compute-worker.ts', import.meta.url).href);
+    const got: unknown[] = [];
+    await new Promise<void>((done) => {
+      worker.addEventListener('close', () => done());
+      worker.onmessage = ({ data }: MessageEvent<{ ready?: true; id?: number; ok?: boolean }>) => {
+        if (data.id !== undefined) got.push([data.id, data.ok]);
+        if (!data.ready) return;
+        worker.postMessage({ id: 1, op: 'trim', dbPath: DB_PATH, now: NOW, range: { docs: [], ghost: [] } });
+        worker.postMessage({ id: 2, op: 'turn-hits', dbPath: DB_PATH, now: NOW, range: { from: NOW - 86_400_000, to: NOW } });
+        worker.postMessage({ type: 'close' });
+      };
+    });
+    expect(got).toEqual([[1, true], [2, true]]);
+  });
+});
+
+describe('문서를 나란히 여는 것', () => {
+  it('하나씩 연 것과 글도 해시도 같고, 열지 못한 것은 없다고 적지 않는다', async () => {
+    const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('마당의 우물\n'), Buffer.from([0xff])]);
+    const [together, alone, later] = ['together.md', 'alone.md', 'later.md'].map((n) => join(TMP, n)) as [string, string, string];
+    writeFileSync(together, bytes);
+    writeFileSync(alone, bytes);
+    let opened = 0;
+    await openDocFiles([together, later], () => { opened++; });
+    writeFileSync(later, '나중에 생긴 글');
+    const { text, hash } = ruleFileText(alone)!;
+    expect(ruleFileText(together)).toMatchObject({ text, hash });
+    expect(hash).toBe(new Bun.CryptoHasher('sha256').update(bytes).digest('hex'));
+    expect(ruleFileText(later)?.text).toBe('나중에 생긴 글');
+    expect(opened).toBe(2);
   });
 });
 
