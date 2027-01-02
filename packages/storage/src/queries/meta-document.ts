@@ -582,14 +582,19 @@ const namedRows = (db: Database): MetaDocUsageRow[] =>
 /** 지운 것까지 모든 등록 행으로 만든 docNamer. */
 export const namerOf = (db: Database): ReturnType<typeof docNamer> => docNamer(namedRows(db));
 
-/** 폴더(파일) 이름이 문서 이름과 다른 스킬과 명령: 폴더 이름 → 문서. 둘이 같은 폴더 이름이면 명령이 이긴다. */
-export function slashAliases(db: Database): Map<string, { kind: MetaDocType; name: string }> {
-  const aliases = buildAliasMap(namedRows(db));
-  const bySlash = new Map<string, { kind: MetaDocType; name: string }>();
-  for (const kind of ['skill', 'command'] as const) {
-    for (const [key, name] of aliases) if (key.startsWith(aliasKey(kind, ''))) bySlash.set(key.slice(aliasKey(kind, '').length), { kind, name });
+/**
+ * 폴더(파일) 이름이 문서 이름과 다른 스킬과 명령: 폴더 이름 → 그 이름의 문서들.
+ * sure 는 「/폴더이름」이 어느 문서인지 아나. 문서가 둘이거나, 바로 그 이름인 문서가 따로 있으면 모른다.
+ */
+export function slashAliases(db: Database): Map<string, { docs: Array<{ kind: MetaDocType; name: string }>; sure: boolean }> {
+  const live = namedRows(db).filter((r) => r.deleted_at == null && r.type !== 'agent');
+  const names = new Set(live.map((r) => r.name));
+  const byFolder = new Map<string, Map<string, { kind: MetaDocType; name: string }>>();
+  for (const { type: kind, name, file_path } of live) {
+    const folder = metaDocCallAlias(kind, file_path);
+    if (folder && folder !== name) byFolder.set(folder, (byFolder.get(folder) ?? new Map()).set(aliasKey(kind, name), { kind, name }));
   }
-  return bySlash;
+  return new Map([...byFolder].map(([folder, docs]) => [folder, { docs: [...docs.values()], sure: docs.size === 1 && !names.has(folder) }]));
 }
 
 /** 별칭 이름으로 잡힌 미등록 행을 정의 행(같은 이름의 모든 경로 행)에 더하고 미등록 행은 지운다. */

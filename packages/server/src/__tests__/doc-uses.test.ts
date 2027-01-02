@@ -189,6 +189,22 @@ describe('모르는 것은 사용되지 않음이 아니다', () => {
   });
 });
 
+describe('폴더 이름이 겹치는 문서', () => {
+  it('어느 문서를 불렀는지 모르니, 사용된 기록이 없으면 알 수 없음이다', () => {
+    const w = world('shared');
+    try {
+      for (const [name, dir] of [['first-name', 'shared'], ['commit', 'commit'], ['other-commit', 'commit'], ['used-name', 'twin'], ['twin-name', 'twin'], ['plain', 'plain']] as const) w.doc('skill', name, { dir });
+      w.doc('command', 'second-name', { dir: 'shared' });
+      w.prompt('s', 'T1', at(3)); w.call('s', 'T1', at(3) + SEC, 'used-name');
+      expect(Object.values(usesOf(w)).map((d) => [d.name, d.state]).sort()).toEqual([
+        ['commit', 'unused'], ['first-name', 'unsure'], ['other-commit', 'unsure'], ['plain', 'unused'], ['second-name', 'unsure'], ['twin-name', 'unsure'], ['used-name', 'used'],
+      ]);
+    } finally {
+      w.close();
+    }
+  });
+});
+
 describe('압축되어 모르는 것', () => {
   it('모르는 때만 있으면 알 수 없음이고, 사용된 날이 하루라도 있으면 사용됨이다. 30일이 지나면 사용되지 않음이다', async () => {
     const w = world('unsure');

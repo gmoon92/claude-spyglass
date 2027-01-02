@@ -56,10 +56,13 @@ const SQL_IN_CATALOG = `
 
 /**
  * 부른 이름의 문서 이름. 카탈로그(스킬·명령, 지워지지 않음)에 그 이름이 있으면 그대로, 폴더 이름이면 그 문서의 이름, 아니면 null.
+ * 같은 폴더 이름의 문서가 둘이면 어느 것인지 몰라 null 이다.
  * prompt-expansion.ts 도 쓴다.
  */
 export function catalogDocName(db: Database, called: string): string | null {
-  return db.query(SQL_IN_CATALOG).get(called) !== null ? called : slashAliases(db).get(called)?.name ?? null;
+  if (db.query(SQL_IN_CATALOG).get(called) !== null) return called;
+  const alias = slashAliases(db).get(called);
+  return alias?.sure ? alias.docs[0]!.name : null;
 }
 
 /** 저장할 slash_command — 후보가 카탈로그(스킬·명령)에 있을 때만 그 문서의 이름, 아니면 null. */

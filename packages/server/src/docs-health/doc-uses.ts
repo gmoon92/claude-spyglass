@@ -75,8 +75,9 @@ export function docUses(db: Database, list: Pick<DocsOverview, 'docs' | 'ghost'>
     else if (t.turn_at >= from) unsure.add(key);
   }
 
-  // 폴더 이름으로 부른 것이 적히지 않던 때가 30일 안에 있으면 그 문서는 모른다.
-  if (slashNamesKnownFrom(db) > from) for (const { kind, name } of slashAliases(db).values()) unsure.add(docKey(kind, name));
+  // 폴더 이름으로 부른 것이 어느 문서인지 모르거나, 적히지 않던 때가 30일 안에 있으면 그 문서는 모른다.
+  const late = slashNamesKnownFrom(db) > from;
+  for (const { docs, sure } of slashAliases(db).values()) if (late || !sure) for (const { kind, name } of docs) unsure.add(docKey(kind, name));
 
   const first = dayOf(from);
   const useOf = ({ kind, name }: { kind: string; name: string }, gone: boolean): DocUse => {

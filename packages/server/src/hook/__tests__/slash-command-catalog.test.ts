@@ -24,10 +24,10 @@ const TEST_DB_PATH = join(tmpdir(), `spyglass-slash-${Date.now()}-${process.pid}
 let db: SpyglassDatabase;
 const NOW = Date.now();
 
-function doc(type: 'skill' | 'command' | 'agent', name: string, file = `${name}.md`): void {
+function doc(type: 'skill' | 'command' | 'agent', name: string, file = `${name}.md`, root = '/repo'): void {
   upsertMetaDocument(db.instance, {
-    type, name, source: 'projectSettings', source_root: '/repo',
-    file_path: `/repo/.claude/${type}s/${file}`, description: null,
+    type, name, source: 'projectSettings', source_root: root,
+    file_path: `${root}/.claude/${type}s/${file}`, description: null,
     user_invocable: type !== 'agent', frontmatter_json: null, seen_at: NOW,
   });
 }
@@ -71,6 +71,12 @@ describe('resolveSlashCommand — 카탈로그에 있는 이름만', () => {
       expect(resolveSlashCommand(db.instance, prompt)).toBe(expected);
     });
   }
+
+  it('두 문서가 같은 폴더 이름이면 어느 것인지 몰라 남기지 않는다', () => {
+    doc('skill', 'guest-name', 'folder-name/SKILL.md', '/guest');
+    expect(resolveSlashCommand(db.instance, '/folder-name')).toBeNull();
+    expect(resolveSlashCommand(db.instance, '/guest-name')).toBe('guest-name');
+  });
 
   it('지워진 문서는 카탈로그에 없는 것으로 본다', () => {
     db.instance.query("UPDATE meta_documents SET deleted_at = ? WHERE name = 'commit'").run(NOW);
