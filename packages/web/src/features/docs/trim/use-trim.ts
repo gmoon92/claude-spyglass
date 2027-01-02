@@ -25,12 +25,14 @@ interface TrimStore {
   /** 저장하지 못한 것의 key. */
   failed: string | null;
   moves: number;
+  /** 못 셌다고 한 뒤로 아직 세지 못했나. */
+  stuck: boolean;
   /** 서버의 답. 누른 것은 얹지 않았다. */
   read: LiveRead<Trim>;
 }
 
 const UNREAD: LiveRead<Trim> = { value: null, waiting: true, failed: false, again: () => undefined };
-const START: TrimStore = { pick: null, all: false, pair: false, put: {}, failed: null, moves: 0, read: UNREAD };
+const START: TrimStore = { pick: null, all: false, pair: false, put: {}, failed: null, moves: 0, stuck: false, read: UNREAD };
 export const useTrimStore = create<TrimStore>()(() => START);
 export const resetTrim = (): void => useTrimStore.setState(START);
 
@@ -55,6 +57,9 @@ export function withPut(trim: Trim, put: TrimStore['put']): Trim {
   return { ...trim, items: [...trim.items.filter((i) => !out.includes(i)), ...back], excluded: [...out, ...trim.excluded.filter((i) => !back.includes(i))] };
 }
 
+/** 문서를 다시 세게 한다. LiveRead.again 과 달리 받은 값을 비우지 않아 나머지 후보와 나무가 그대로 있다. */
+export const recount = (): void => useTrimStore.setState(({ moves }) => ({ moves: moves + 1, stuck: false }));
+
 /** 화면만 부른다. */
 export function useTrimRead(): void {
   const day = useLocalDay();
@@ -62,7 +67,7 @@ export function useTrimRead(): void {
   const put = useTrimStore((s) => s.put);
   const { value, waiting, failed, again } = useLiveRead<Trim>('/api/trim', true, `${day} ${moves}`);
   // 그려지기 전에 적어 머리와 패널이 한 번에 바뀐다.
-  useLayoutEffect(() => { useTrimStore.setState({ read: { value, waiting, failed, again } }); }, [value, waiting, failed, again]);
+  useLayoutEffect(() => { useTrimStore.setState(({ stuck }) => ({ read: { value, waiting, failed, again }, stuck: value?.gap === 'failed' || (stuck && value?.waiting === true) })); }, [value, waiting, failed, again]);
   useLayoutEffect(() => () => useTrimStore.setState({ read: UNREAD }), []);
   // 답이 따라왔으면 얹은 것을 걷는다. 남기면 다른 창에서 바꾼 것을 덮는다.
   useEffect(() => {
@@ -72,8 +77,12 @@ export function useTrimRead(): void {
   }, [value, put]);
 }
 
+/** 새 기록이 오면 서버가 또 센다. 그때마다 세는 중으로 바꾸면 못 셌다는 말이 깜빡인다. 사람이 [다시 시도]를 누른 때만 세는 중을 보인다. */
+export const keepGap = (trim: Trim, stuck: boolean): Trim => (stuck && trim.waiting ? { ...trim, waiting: false, gap: 'failed' } : trim);
+
 export function useTrim(): LiveRead<Trim> {
   const read = useTrimStore((s) => s.read);
   const put = useTrimStore((s) => s.put);
-  return useMemo(() => ({ ...read, value: read.value && withPut(read.value, put) }), [read, put]);
+  const stuck = useTrimStore((s) => s.stuck);
+  return useMemo(() => ({ ...read, value: read.value && keepGap(withPut(read.value, put), stuck) }), [read, put, stuck]);
 }

@@ -13,12 +13,12 @@ import { onPanels, togglePanel, useNarrow, usePanelsStore } from '../../../compo
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
 import { useTheme } from '../../../themes/theme-store';
 import { DoneList } from './DoneList';
-import { branchName, SHOWN, TodoList, type Go } from './TodoList';
+import { branchName, Gap, SHOWN, TodoList, type Go } from './TodoList';
 import { TRIM_PANELS } from './panel-ids';
 import { isDrawn, keysOf, specOf, type KeyName, type TreeLimb, type TreeShoot, type TreeTwig } from './tree-spec';
 import { gainOf, howOf, leadOf, nameOf, tokensName, twigWords } from './trim-words';
 import { TrimTree, type TreeName, type TrimTreeProps } from './TrimTree';
-import { pickTrim, useTrimStore } from './use-trim';
+import { pickTrim, recount, useTrimStore } from './use-trim';
 
 const KEYS: Record<KeyName, { name: string; color: string; shape?: 'line' | 'dot' }> = {
   leaf: { name: 'ui:trim.key-leaf', color: 'leaf-2' },
@@ -147,6 +147,8 @@ function Scene({ trim, now, season, go }: { trim: Trim; now: number; season: str
         <header ref={setLead} className="trim-lead">
           <h1 className="kit-big">{title}</h1>
           {sub === null ? null : <p>{sub}</p>}
+          {trim.gap && trim.items.length + trim.done.length > 0 ? <Gap of={trim.gap} /> : null}
+          {trim.gap === 'failed' && trim.items.length + trim.done.length === 0 ? <button type="button" className="kit-btn main" onClick={recount}>{t('ui:now.down.button')}</button> : null}
           {paired ? null : (
             <dl>
               {tokens === null ? null : <div><dt>{t('ui:trim.num-start')}</dt><dd>{tokensName(t, tokens)}</dd></div>}

@@ -120,10 +120,13 @@ export function twigWords(t: T, branch: Trim['branches'][number]['kind'], { days
   return n === 0 ? t('ui:again.today-again') : t('ui:trim.calm-days', { n, count: n });
 }
 
+/** 문서를 세지 못했으면 다듬을 것이 없다고 하지 않는다. */
+const GAPS = { failed: 'ui:unread.head', unread: 'ui:trim.gap-unread' } as const;
+
 export interface Lead { title: string; sub: string | null }
 
-/** 머리. 다시 찾은 것, 다듬을 것, 다듬은 것, 모으는 중, 없음의 차례로 하나만 말한다. */
-export function leadOf(t: T, { items, done, saved, waiting, unused_from, since }: Trim): Lead {
+/** 머리. 다시 찾은 것, 다듬을 것, 다듬은 것, 세지 못함, 모으는 중, 없음의 차례로 하나만 말한다. 앞의 셋이면 세지 못한 것은 TrimBody 가 아래에 적는다. */
+export function leadOf(t: T, { items, done, saved, waiting, gap, unused_from, since }: Trim): Lead {
   const wanted = done.filter((d) => d.state === 'wanted').length;
   if (wanted > 0) return { title: t('ui:trim.wanted', { n: wanted }), sub: t('ui:trim.wanted-sub', { n: wanted, of: done.length, count: done.length }) };
   const young = unused_from !== null;
@@ -131,5 +134,6 @@ export function leadOf(t: T, { items, done, saved, waiting, unused_from, since }
   if (waiting) return { title: t('ui:docs-home.filling'), sub: null };
   const sized = done.filter((d) => d.before !== null && d.after !== null).length;
   if (done.length > 0) return saved !== null && saved > 0 ? { title: t('ui:trim.saved', { n: saved.toLocaleString() }), sub: t('ui:trim.saved-sub', { n: sized, count: sized }) } : { title: t('ui:trim.done-count', { n: done.length }), sub: null };
+  if (gap) return { title: t(GAPS[gap]), sub: gap === 'unread' ? t('ui:trim.gap-unread-sub') : null };
   return young ? { title: t('ui:trim.young'), sub: t('ui:trim.young-sub') } : { title: t('ui:trim.none'), sub: t('ui:trim.since', { date: dateOf(since) }) };
 }

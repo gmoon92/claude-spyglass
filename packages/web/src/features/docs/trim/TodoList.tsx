@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import type { Trim, TrimItem } from '@spyglass/types';
 import { Icon } from '../../../components/kit/Icon';
+import { LoadFailed } from '../../../components/LoadFailed';
 import { useRowsSlide } from '../../../hooks/use-settling';
 import { DOCS_BASE, docsPath } from '../../../lib/docs-path';
 import { usePrivacyAlias } from '../../../lib/privacy-alias';
@@ -17,7 +18,7 @@ import { keepSift, keptSift } from '../docs-sift';
 import { CopyAsk } from './CopyAsk';
 import { askOf, dateOf, gainOf, kindOf, nameOf, twigWords, whyOf } from './trim-words';
 import { standing } from './tree-spec';
-import { leaveOut, pickTrim, useTrimStore } from './use-trim';
+import { leaveOut, pickTrim, recount, useTrimStore } from './use-trim';
 
 /** 한 번에 보이는 후보. */
 export const SHOWN = 5;
@@ -41,7 +42,7 @@ export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
   useRowsSlide(list, excluded.map((i) => i.key).sort().join('\n'));
   return (
     <div ref={list} className="kit trim-list kit-num">
-      {items.length === 0 ? <p>{t(trim.waiting ? 'ui:docs-home.filling' : trim.unused_from !== null ? 'ui:trim.young' : 'ui:trim.none')}</p> : null}
+      {items.length > 0 ? null : trim.gap ? <Gap of={trim.gap} /> : <p>{t(trim.waiting ? 'ui:docs-home.filling' : trim.unused_from !== null ? 'ui:trim.young' : 'ui:trim.none')}</p>}
       {rows.map((item) => <Card key={item.key} slides={keys.indexOf(item.key)} item={item} since={trim.since} open={item.key === open} go={go} />)}
       {rest > 0 ? <button type="button" className="kit-btn plain trim-more" data-slides="rest" onClick={() => useTrimStore.setState({ all: true })}>{t('ui:trim.rest', { n: rest, count: rest })}</button> : null}
       <div className="trim-foot" data-slides="foot">
@@ -53,6 +54,12 @@ export function TodoList({ trim, go }: { trim: Trim; go: Go }): ReactElement {
       </div>
     </div>
   );
+}
+
+/** 문서에서 세지 못한 것. 읽지 못한 문서가 있을 때는 서버가 스스로 다시 세므로 단추가 없다. */
+export function Gap({ of }: { of: NonNullable<Trim['gap']> }): ReactElement {
+  const { t } = useTranslation();
+  return of === 'failed' ? <LoadFailed onRetry={recount} /> : <p role="status">{t('ui:trim.gap-unread-note')}</p>;
 }
 
 /** open: 처음에만 본다. 하나뿐이던 것을 되돌리다 저장하지 못하면 칸이 사라졌다 다시 서므로, 그때 연 채로 선다. */
